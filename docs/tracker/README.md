@@ -107,14 +107,14 @@
 | ID | 項目 | 状態 | 実装 | 残り |
 | --- | --- | --- | --- | --- |
 | T7-01 | Cargo workspace・`rust-toolchain.toml`・`Cargo.lock`・lint の設定 | 完了 | `crates/` | — |
-| T7-02 | quiche の下限（0.29.3 以上）の検査 | 完了 | `crates/hushway/tests/supply_chain.rs` | CI で実行する（T7-07） |
+| T7-02 | quiche の下限（0.29.3 以上）の検査 | 完了 | `crates/hushway/tests/supply_chain.rs`（CI で実行） | — |
 | T7-03 | IPC（Protocol Buffers・版付き・16 MiB の上限・共通の検証例） | 完了 | `Ipc/{Wire,Message}`・`hushway::ipc`・`proto/owl/ipc/v1` | — |
 | T7-04 | IPC の口：Windows の名前付きパイプ（所有者だけの ACL・最初のインスタンス・リモートの拒否・PID・トークンの定数時間の比較・1 接続） | 完了 | `Ipc/Pipe` | — |
 | T7-05 | IPC の口：Unix Domain Socket（権限 0700 の使い捨てのフォルダ・先取りの拒否・PID・1 接続） | 一部 | `Ipc/Pipe`（読み書きは Windows と共通） | Linux・macOS の CI で、共通のテストと結合テストが通ることを確かめる |
 | T7-06 | hushway の起動・監督・再起動の方針・停止の理由の表示（hushway が止まっても記帳が続く） | 完了 | `Infrastructure/Engine`・`app/Main.hs` | — |
 | T7-07 | CI（quiche の下限・`cargo audit`・Haskell の依存の勧告・要件 ID の一覧・テスト・Git のないテスト・ベンチ） | 一部 | `.github/workflows/ci.yml`・`.github/actions/setup`・`ci/`・`justfile` | lint は Linux、owl・hushway は Windows・Linux・macOS、hasskey は Windows と Linux。手元の `just ci` と同じ検査で、ベンチは動くことだけを確かめる（GREEN との比較は手元の `just bench-compare`）。規則のデータの検査（13.10）は `cabal test` に含む。残り：3 つの OS で通ることの確認 |
 | T7-08 | `owl serve`（同期の間だけ常駐）・`owl sync start / stop / status` | 完了 | `Infrastructure/Sync/{Control,Serve}`・`Query/SyncView`・`Interface/{Controller,Presenter}/Sync/Service` | 最終同期日時と、未同期・隔離中の件数は転送（Phase 9）で加える |
-| T7-09 | justfile（`build`・`test`・`lint`・`run`・`bench`・`bench-save`・`bench-compare`・`ci`） | 完了 | `justfile`・`bench/` | — |
+| T7-09 | justfile（`build`・`test`・`test-without-git`・`lint`・`run`・`bench`・`bench-save`・`bench-compare`・`ci`） | 完了 | `justfile`・`bench/` | — |
 
 ## Phase 8：Peer の認証・ペアリング・Membership（一部）
 
@@ -149,7 +149,7 @@
 | T10-03 | TUI：右下の通信の表示と、画面の遷移を待つ間の処理中の表示 | 一部 | `Presenter/{Network/Pulse,Activity}`・`Tui.transit` | 処理中の表示の View と `transit` には自動テストがない |
 | T10-04 | 説明系の読み取りモデル：trace・graph・explain（`*Explanation`）（6.13） | 未着手 | — | FR-TRC-*・FR-GRP-* |
 | T10-05 | 参照・ラベル・log・意味的差分（6.14） | 一部 | `Query/History`（記録時点・認識時点） | `owl log`・`label`・`diff` |
-| T10-06 | 11.2 のコマンド（`owl init`・`taxpayer`・`status`・`account`・`period`・`policy`・`opening`・`evidence`・`import`・`match`・`add`・`event`・`decide`・`review`・`journal`・`post`・`reverse`・`amend`・`assess`・`items`・`asset`・`clear`・`reconcile`・`show`・`find`・`log`・`label`・`trace`・`graph`・`explain`・`diff`・`check`・`close`・`report`・`export`・`compliance`・`storage`・`peer`・`sync`・`backup`・`restore`・`migrate`・`cache`・`redact`・`unlock`） | 一部 | 起動引数・帳簿の保守・電子取引の原本取込、検索、保存先、検証、調査向け出力、索引再構築 | 残りのコマンドの入口と表示を足す |
+| T10-06 | 11.2 のコマンド（`owl init`・`taxpayer`・`status`・`account`・`period`・`policy`・`opening`・`evidence`・`import`・`match`・`add`・`event`・`decide`・`review`・`journal`・`post`・`reverse`・`amend`・`assess`・`items`・`asset`・`clear`・`reconcile`・`show`・`find`・`log`・`label`・`trace`・`graph`・`explain`・`diff`・`check`・`close`・`report`・`export`・`compliance`・`storage`・`peer`・`sync`・`backup`・`restore`・`migrate`・`cache`・`redact`・`unlock`） | 一部 | 起動引数・帳簿の保守・`serve`・`sync start / stop / status`・電子取引の原本取込、検索、保存先、検証、調査向け出力、索引再構築 | 残りのコマンドの入口と表示を足す |
 | T10-07 | 出力の形式・エラー表示・終了コード（11.4〜11.6） | 一部 | 起動の引数の誤り（終了コード 2）。TUI の失敗の表示はコード・何が・なぜ・どう直すか（`Catalog/Failure/{Journal,Request}`：仕訳と入力の詰め替えの全規則） | 他のコンテキストの規則の文言（今は規則の名前を表示）。付録 D のコードの残り |
 | T10-08 | 出力（`owl export`、CSV・JSON） | 未着手 | — | FR-EXP-* |
 | T10-09 | 受入の筋書き（25.7）と AC-001〜AC-099 | 一部 | テストのある AC は [`test/Acceptance/Coverage.md`](../../test/Acceptance/Coverage.md) | 同表で「なし」の AC |

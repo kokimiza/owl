@@ -20,6 +20,7 @@ import Support.Platform (within)
 #if defined(mingw32_HOST_OS)
 import Data.Bits ((.|.))
 import Data.Foldable (for_)
+import Data.List (isSuffixOf)
 import Foreign.Marshal.Alloc (allocaBytes)
 import Foreign.Marshal.Array (peekArray, withArrayLen)
 import Foreign.Ptr (castPtr)
@@ -148,6 +149,15 @@ currentSid = do
         unquote = filter (/= '"')
 
 
+{- | DACL が、この SID の利用者だけに許すものなら 'Nothing'、違えばその DACL。
+Windows は、組込みの Administrator（RID 500）の SID を @LA@ と略して示す（CI の利用者がこれにあたる）。
+-}
+onlyFor :: String -> String -> Maybe String
+onlyFor sid dacl
+    | dacl `elem` ["D:P(A;;FA;;;" <> name <> ")" | name <- sid : ["LA" | "-500" `isSuffixOf` sid]] = Nothing
+    | otherwise = Just dacl
+
+
 -- | 同じ名前の口を、インスタンス数の上限なしで作ろうとする（別のプロセスの役）。
 squat :: FilePath -> OpenMode -> IO HANDLE
 squat name access = createNamedPipe name access (pIPE_TYPE_BYTE .|. pIPE_WAIT) pIPE_UNLIMITED_INSTANCES 512 512 0 Nothing
@@ -158,7 +168,15 @@ protection = do
     it "NFR-SEC-012 lets only the current user open either pipe" $
         withPipes \_ p -> do
             sid <- currentSid
-            pipeAccess p `shouldReturn` Right (replicate 2 ("D:P(A;;FA;;;" <> sid <> ")"))
+            access <- pipeAccess p
+            fmap (map (onlyFor sid)) access `shouldBe` Right [Nothing, Nothing]
+    it "NFR-SEC-012 takes LA for the built-in Administrator only, and nobody else for the current user" do
+        let
+            admin = "S-1-5-21-1-2-3-500"
+            user = "S-1-5-21-1-2-3-1001"
+        map (onlyFor admin) ["D:P(A;;FA;;;LA)", "D:P(A;;FA;;;" <> admin <> ")"] `shouldBe` [Nothing, Nothing]
+        for_ ["D:P(A;;FA;;;LA)", "D:P(A;;FA;;;WD)", "D:P(A;;FA;;;" <> user <> ")(A;;FA;;;WD)", "D:(A;;FA;;;" <> user <> ")"] \dacl ->
+            onlyFor user dacl `shouldBe` Just dacl
     it "NFR-SEC-014 refuses a name someone else created first, so hushway cannot be led to them" $
         for_ [("-up", pIPE_ACCESS_INBOUND), ("-down", pIPE_ACCESS_OUTBOUND)] \(suffix, access) -> do
             name <- newPipeName
