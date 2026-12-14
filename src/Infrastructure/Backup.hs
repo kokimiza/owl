@@ -13,8 +13,7 @@
 * 復元の照合は、目録に記録した正本の末端（Tx ID と 'TxDigest'）と件数を、復元した帳簿のものと比べる。
   末端の 'TxDigest' は親の 'TxDigest' の連鎖ですべての Tx を覆い、帳簿の状態は Tx から決定論的に再生されるので、
   一致すれば試算表・確定報告を含む会計の状態も一致する（NFR-BKP-004）。
-* 原本（証憑）は含めない。保存先（Storage Provider）に置くもので、@--with-originals@ は Storage Provider（Phase 4）が
-  できるまで 'OriginalsUnsupported' で断る（未対応の操作を成功として扱わない）。
+* 原本（証憑）は含めない。保存先（Storage Provider）に置くもので、@--with-originals@ は原本を含むバックアップ形式に対応するまで 'OriginalsUnsupported' で断る（未対応の操作を成功として扱わない）。
 * 端末ローカル領域（@.owl/@）・派生データ・秘密鍵は含めない。
 
 目録そのものは平文だが、そのハッシュと末端を署名・暗号化した要約（@sealed@）を併記し、復元時に照合する。
@@ -93,7 +92,7 @@ data BackupError
       BackupStore StoreError
     | -- | 帳簿のフォルダでない（@owl.toml@ がない）
       NotABook FilePath
-    | -- | 原本を含めるには Storage Provider（Phase 4）が要る
+    | -- | 原本を含むバックアップ形式には未対応
       OriginalsUnsupported
     | -- | 書き先が既にある（既存のバックアップ・帳簿を上書きしない。NFR-BKP-005）
       TargetExists FilePath

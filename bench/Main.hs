@@ -35,6 +35,7 @@ import Domain.Book
     , bookLedger
     , bookYears
     , checkBook
+    , emptyBookState
     , emptyCheckInputs
     )
 import Domain.Book.Account (AccountType (..))
@@ -85,6 +86,7 @@ import Domain.Evidence qualified as Evidence
 import Domain.Office qualified as Office
 import Domain.Period.FiscalYear qualified as Year
 import Domain.Reporting qualified as Report
+import Query.EvidenceSearch qualified as Search
 import Query.OpenItemView qualified as OpenItems
 
 
@@ -342,6 +344,8 @@ main = do
         latest = AtTime (UTCTime (fromGregorian 2100 1 1) 0)
         ledgerOf = bookLedger . historyState
         evidenceSizes = [100, 400]
+    let
+        searchRows = mapMaybe (Search.projectEvidence emptyBookState) (Evidence.findAllEvidence (acquired 400))
     defaultMain
         [ bgroup
             "crypto"
@@ -427,6 +431,15 @@ main = do
             , bench
                 "check the book (300 transactions)"
                 (whnf (length . show . checkBook emptyCheckInputs) (historyState many))
+            ]
+        , bgroup
+            "electronic"
+            [ bench
+                "search 400"
+                ( whnf
+                    (length . filter (Search.matches (Search.Search Nothing Nothing Nothing Nothing (Just "trade"))))
+                    searchRows
+                )
             ]
         , bgroup
             "evidence"

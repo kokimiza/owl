@@ -1,0 +1,65 @@
+{
+  "confirmOriginals": {
+    "text": "この期間の機密情報を含む原本を平文で出力します。続行するには yes を入力してください。"
+  },
+  "cancelledExport": {
+    "text": "出力を中止しました。"
+  },
+  "checkDisk": {
+    "text": "ファイル、保存先、権限、出力先を確認してください。"
+  },
+  "badReference": {
+    "text": "証憑または保存先を一意に特定できる ID を指定してください。"
+  },
+  "noDecision": {
+    "text": "要確認。評価の記録がありません。"
+  },
+  "practiceLabel": {
+    "text": "検索方法と免除条件の申告"
+  },
+  "priorDecision": {
+    "text": "記録済みの評価と根拠"
+  },
+  "pastObservation": {
+    "text": "最終観測と日時（UTC）、経過時間。現在のアクセス可否は未確認です。"
+  },
+  "staleIndex": {
+    "text": "古い索引に差分を反映しました。"
+  },
+  "noIndex": {
+    "text": "索引を利用できないため正本の状態から検索しました。"
+  },
+  "orphanLabel": {
+    "text": "CHK-STG-03  正本から参照されていない原本"
+  },
+  "rowsLabel": {
+    "text": "件数"
+  },
+  "noBook": {
+    "text": "先に帳簿を初期化してください。"
+  },
+  "unknownField": {
+    "text": "未確認"
+  },
+  "checkResult": {
+    "text": "照合結果"
+  },
+  "missingSource": {
+    "text": "出典を確認できないため要確認です。"
+  },
+  "indexCreated": {
+    "text": "暗号化索引を再構築しました。"
+  },
+  "currentIndex": {
+    "text": "索引は最新です。"
+  },
+  "alreadyAdded": {
+    "text": "この原本は登録済みです。"
+  },
+  "verifiedRows": {
+    "text": "照合済み"
+  },
+  "noLocation": {
+    "text": "対象の原本に有効な所在がありません。"
+  }
+}

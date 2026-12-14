@@ -311,6 +311,21 @@ library
         Infrastructure.Engine
         Infrastructure.Device
         Infrastructure.NetworkDemo
+        Infrastructure.OpenBook.Session
+        Infrastructure.Originals
+        Infrastructure.Storage.Local
+        Infrastructure.Store.SearchIndex
+        Infrastructure.Store.BookKey
+        Query.EvidenceSearch
+        Query.Compliance.InspectionExport
+        Application.Command.Evidence.ImportOriginal
+        Application.Port.Evidence.ImportOriginal
+        Application.Command.Storage.VerifyOriginal
+        Application.Command.Storage.RegisterStorage
+        Application.Port.Storage.VerifyOriginal
+        Application.Port.Storage.RegisterStorage
+        Application.Command.Compliance.RecordInspectionExport
+        Application.Port.Compliance.RecordInspectionExport
         Infrastructure.OpenBook
         Infrastructure.RuleData
         Interface.Preferences
@@ -424,6 +439,9 @@ library
         Interface.View.Network.Pulse
         Interface.Cli
         Interface.Maintenance
+        Interface.Controller.Evidence.Originals
+        Interface.Presenter.Evidence.Search
+        Interface.Catalog.Cli.Originals
         Interface.Catalog.Book.Maintenance
         Interface.Catalog.Cli.Maintenance
         Interface.Presenter.Book.Maintenance
@@ -440,6 +458,8 @@ library
         brick,
         containers,
         bytestring,
+        cassava ==0.5.4.1,
+        direct-sqlite ==2.3.29,
         crypton ==2.3.0,
         ram,
         directory,
@@ -681,6 +701,11 @@ test-suite owl-test
         Interface.Presenter.LegalRule.ReviewSpec
         Interface.Presenter.ActivitySpec
         Interface.Presenter.Network.PulseSpec
+        Application.Command.Evidence.ImportOriginalSpec
+        Application.Command.Compliance.RecordInspectionExportSpec
+        Application.Command.Storage.VerifyOriginalSpec
+        Application.Command.Storage.RegisterStorageSpec
+        Infrastructure.OriginalsSpec
         Infrastructure.OpenBookSpec
         Interface.PreferencesSpec
         Interface.Controller.Preferences.SettingsSpec
@@ -694,6 +719,7 @@ test-suite owl-test
         Interface.TuiSpec
     build-depends:
         owl,
+        cassava,
         aeson,
         bytestring,
         crypton,

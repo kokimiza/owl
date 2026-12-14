@@ -11,7 +11,6 @@ import System.Directory (createDirectoryIfMissing, doesDirectoryExist)
 import System.FilePath ((</>))
 import Test.Hspec
 
-import Data.Aeson qualified as Aeson
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
@@ -26,10 +25,7 @@ import Domain.Shared.Digest (sha256)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Codec (canonicalJson, encodeTxBody)
 import Infrastructure.Crypto.Envelope (Header (..), inspectHeader)
-import Infrastructure.Crypto.Recovery (RecoveryCode, newRecoveryCode)
 import Infrastructure.OpenBook
-import Infrastructure.Store.Initialize (initializeBook, recoverBookKeys, rotateBookKeys)
-import Infrastructure.Store.Migration (migrateBook)
 import Infrastructure.Store.Object (objectFiles)
 import Infrastructure.Store.Tx (StoredBook (..), loadBook)
 import Support.AppFixtures (createRequest, purchase)

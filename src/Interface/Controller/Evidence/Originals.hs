@@ -1,0 +1,127 @@
+module Interface.Controller.Evidence.Originals (runOriginals) where
+
+import Data.Foldable (toList)
+import Data.Maybe (fromMaybe, isNothing)
+import Data.Text (Text)
+import Data.Time.Clock (getCurrentTime)
+import Data.UUID.Types (UUID)
+import System.IO (hFlush, hIsTerminalDevice, stderr, stdin)
+
+import Data.Text qualified as T
+import Data.Text.IO qualified as TIO
+import Data.UUID.Types qualified as UUID
+
+import Application.Port.Resolve.Reference (displayEvidenceIn, resolveEvidence)
+import Domain.Book (bookEvidence, bookStorage)
+import Domain.Shared.Actor (Actor (..))
+import Domain.Shared.Id (Id (..))
+import Domain.Shared.IdResolution (ResolutionResult (..), displayIdAmong, resolveId)
+import Domain.Shared.Money (Currency (..), Money (..))
+import Infrastructure.OpenBook
+import Interface.Catalog.Cli.Originals
+import Interface.Catalog.Language (Language)
+import Interface.Catalog.Token (defaultActorName, yesNoTokens)
+import Interface.Cli (OriginalAction (..))
+import Interface.Presenter.Book.Maintenance (Outcome (..))
+import Interface.Presenter.Evidence.Search (presentOriginal)
+import Interface.Presenter.Failure (plainLabels, presentFailure)
+import Interface.Presenter.Notice (Notice (..), Tone (..))
+
+import Domain.Evidence qualified as E
+import Domain.Storage qualified as S
+
+
+runOriginals
+    :: Language -> KeyStore -> UUID -> FilePath -> Maybe FilePath -> OriginalAction -> IO Outcome
+runOriginals lang keys peer root directory action =
+    openBook keys peer (User defaultActorName) root >>= \case
+        Left err -> pure (failure (NotSaved err))
+        Right b
+            | isNothing (openedRepository b) -> pure (failed [noBookText lang])
+            | otherwise -> run b
+    where
+        failure err = Outcome (presentFailure lang plainLabels err) 4
+        failed lines' = Outcome (Notice Failed lines') 4
+        done lines' = Outcome (Notice Succeeded lines') 0
+        problem = \case
+            CommitFailed err -> failure err
+            AlreadyRegistered (Id key) -> failed [alreadyAddedText lang, UUID.toText key]
+            NoLocation -> failed [noLocationText lang]
+            err -> failed [T.show err, checkDiskText lang]
+        status = \case
+            Refreshed -> staleIndexText lang
+            Unavailable -> noIndexText lang
+            Rebuilt -> indexCreatedText lang
+            CurrentIndex -> currentIndexText lang
+        run b = case action of
+            AddElectronic file day total name -> do
+                let
+                    fields =
+                        E.noDocumentFields {
+                            E.dfTransactionDate = Just day
+                            , E.dfAmount = Just (Money JPY total)
+                            , E.dfCounterpartyName = Just name
+                            }
+                outcome <- importOriginal b disk file fields
+                pure
+                    ( either
+                        problem
+                        (\(saved, e) -> done [displayEvidenceIn (bookEvidence (openedState saved)) e])
+                        outcome
+                    )
+            SearchElectronic query -> do
+                (fresh, ids) <- searchOriginals b query
+                now <- getCurrentTime
+                pure (done (status fresh : count ids : concatMap (presentOriginal lang now state) ids))
+            RebuildIndex -> do
+                result <- rebuildIndex b
+                pure (if result == Unavailable then failed [checkDiskText lang] else done [status result])
+            AddStorage kind dir -> do
+                result <- registerDisk b kind dir
+                pure (either problem (\(_, key) -> done [displayIdAmong (key : stores) key]) result)
+            ListStorage ->
+                pure
+                    ( done
+                        [ T.unwords
+                            [ displayIdAmong stores (S.storageId p)
+                            , T.show (S.providerType (S.storageInput p))
+                            , T.unwords (map T.show (toList (S.capabilities (S.storageInput p))))
+                            ]
+                        | p <- providers
+                        ]
+                    )
+            VerifyElectronic evidence storage -> case (traverse (resolveEvidence (bookEvidence state)) evidence, traverse resolveStorage storage) of
+                (Right e, Just s) -> do
+                    results <-
+                        verifySelected
+                            b
+                            disk
+                            e
+                            s
+                            (\(Id key) result -> TIO.hPutStrLn stderr (T.unwords [UUID.toText key, T.show result]))
+                    pure (either problem (report . snd) results)
+                _ -> pure (failed [badReferenceText lang])
+            ExportElectronic start end out -> do
+                TIO.hPutStrLn stderr (T.unwords [confirmOriginalsText lang, T.show start, T.show end, T.pack out])
+                hFlush stderr
+                terminal <- hIsTerminalDevice stdin
+                confirmed <-
+                    if terminal then (== Just True) . (`lookup` yesNoTokens) . T.strip <$> TIO.getLine else pure False
+                if not confirmed
+                    then pure (failed [cancelledExportText lang])
+                    else do
+                        results <- exportOriginals b disk start end out
+                        pure (either problem (report . snd) results)
+            where
+                disk = fromMaybe (defaultDisk b) directory
+                state = openedState b
+                providers = S.findAllStorage (bookStorage state)
+                stores = map S.storageId providers
+                resolveStorage text = case resolveId text stores of
+                    Resolved key -> Just key
+                    _ -> Nothing
+        count :: [a] -> Text
+        count rows = T.unwords [rowsLabelText lang, T.show (length rows)]
+        report results = case [T.unwords [T.show i, T.show result] | (i, result) <- zip [1 :: Int ..] results, result /= S.Passed] of
+            [] -> done [verifiedRowsText lang, count results]
+            failures -> failed (checkResultText lang : count results : failures)

@@ -65,7 +65,7 @@ import Domain.Shared.DateRange (DateRange)
 import Domain.Shared.Id
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Validation (check, toEither)
-import Domain.Storage (LocationId)
+import Domain.Storage (LocationId, VerificationResult (..))
 import Domain.Taxpayer (PeriodProfile (..), TaxPeriodId)
 
 
@@ -164,6 +164,7 @@ data PreservationCommand
     | RecalculateRetention ObligationId Reason
     | -- | 評価し直す日
       ReleaseObligation ObligationId Reason Day
+    | RecordInspectionExport DateRange (Id 'KEvidence) VerificationResult PreservationRecord
     | RecordPreservation PreservationRecord
     | DeclarePractice TaxPeriodId PracticeDeclaration
     | -- | 評価の時刻・確認を新しいとみなす長さ・置き換える評価
@@ -176,6 +177,7 @@ data PreservationEvent
     | ObligationEstablished PreservationObligation
     | RetentionRecalculated ObligationId RetentionRecord
     | ObligationReleased ObligationId Reason [LegalRuleRef]
+    | InspectionExported DateRange (Id 'KEvidence) VerificationResult
     | PreservationRecorded PreservationRecord
     | PracticeDeclared TaxPeriodId PracticeDeclaration
     | ComplianceAssessed ComplianceAssessment
@@ -293,6 +295,15 @@ decide context command state = case command of
         case retentionStatus today (recordedResult record) of
             Expired _ -> Right [ObligationReleased i r (retentionRefs (recordedResult record))]
             status -> Left [ObligationActive i status]
+    RecordInspectionExport period e result record -> withEvidence e \_ -> do
+        measures <- case result of
+            Passed ->
+                decide
+                    context
+                    (RecordPreservation record {recordEvidence = e, recordMeasure = ExportedForInspection})
+                    state
+            _ -> Right []
+        pure (InspectionExported period e result : measures)
     RecordPreservation record -> withEvidence (recordEvidence record) \_ ->
         toEither $
             [PreservationRecorded record]
@@ -381,6 +392,7 @@ applyEvent s = \case
             }
     RetentionRecalculated i record -> onObligation i (addRetention record)
     ObligationReleased i r refs -> onObligation i (releaseObligation r refs)
+    InspectionExported {} -> s
     PreservationRecorded r ->
         s {
             records = Map.insert (recordId r) r (records s)

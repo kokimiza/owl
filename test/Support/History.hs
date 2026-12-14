@@ -20,7 +20,7 @@ import Control.Monad (void)
 import Data.Foldable (for_)
 import Data.IORef (IORef, modifyIORef', newIORef, readIORef)
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (fromMaybe, listToMaybe)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..), nominalDay, secondsToDiffTime)
@@ -60,6 +60,7 @@ import Application.Command.Clearing.RecordClearing (recordClearing)
 import Application.Command.Closing.ClosePeriod (closePeriod)
 import Application.Command.Closing.CloseYear (closeYear)
 import Application.Command.Closing.ReopenClose (reopenClose)
+import Application.Command.Compliance.RecordInspectionExport (recordInspectionExport)
 import Application.Command.Contract.ChangeContract (changeContract)
 import Application.Command.Contract.RegisterContract (registerContract)
 import Application.Command.Contract.TerminateContract (terminateContract)
@@ -149,6 +150,7 @@ import Application.Port.Clearing.RecordClearing (RecordClearingResponse (..))
 import Application.Port.Closing.ClosePeriod
 import Application.Port.Closing.CloseYear
 import Application.Port.Closing.ReopenClose
+import Application.Port.Compliance.RecordInspectionExport (InspectionRequest (..))
 import Application.Port.Contract.ChangeContract
 import Application.Port.Contract.RegisterContract
 import Application.Port.Contract.TerminateContract
@@ -233,7 +235,6 @@ import Domain.Book
     , BookState
     , TxHeader
     , bookAssessments
-    , bookContracts
     , bookEvidence
     , bookLedger
     , emptyBookState
@@ -258,6 +259,7 @@ import Domain.Reconciliation (DifferenceKind (..))
 import Domain.Reporting (Issuance (..), IssueChannel (..), ReportBasis (..), ReportKind (..))
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Check (checkId)
+import Domain.Shared.DateRange (mkDateRange)
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.Money (Currency (JPY), Money (..))
 import Domain.Shared.Reason (mkReason)
@@ -988,6 +990,14 @@ richHistory = recording \r -> do
     inBook "assess compliance" $ withEvidence \i _ ->
         WritePreservation
             (Preservation.AssessCompliance (mkId 9007) i (on (fromGregorian 2027 3 5)) (30 * nominalDay) Nothing)
+    scope <-
+        maybe
+            (fail "inspection period")
+            pure
+            (mkDateRange (fromGregorian 2027 3 1) (fromGregorian 2027 3 31))
+    _ <- commit r "inspection export" \env state -> do
+        i <- requested (resolved (resolveEvidence (bookEvidence state) reissued))
+        recordInspectionExport env state (InspectionRequest scope ((i, Storage.Passed) :| []))
     inBook "assess tax" $ withEvidence \i _ -> WriteTax (Tax.AssessTax (mkId 9008) (taxInput i) (on (fromGregorian 2027 3 5)))
     inBook "reassess tax" $ withEvidence \i _ ->
         WriteTax

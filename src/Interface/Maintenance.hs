@@ -31,6 +31,7 @@ import Interface.Catalog.Cli.Maintenance
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (defaultCurrency, defaultTimeZone)
 import Interface.Cli (Invocation (..))
+import Interface.Controller.Evidence.Originals (runOriginals)
 import Interface.Preferences (loadLanguage)
 import Interface.Presenter.Book.Maintenance
 import Interface.Presenter.Failure (plainLabels, presentFailure)
@@ -48,6 +49,7 @@ runMaintenance keys peer invocation = do
         MigrateBook book dry -> Just <$> runMigration lang keys peer book dry
         RecoverBook book -> Just <$> runRecovery lang keys peer book
         RotateKeysBook book -> Just <$> runRotation lang keys peer book
+        Originals book disk action -> Just <$> runOriginals lang keys peer book disk action
         CheckBook book -> Just . presentCheck lang <$> checkBook keys peer book
         UnlockBook book -> Just . presentUnlock lang <$> unlockBook book
         BackupBook book dest originals -> Just . presentBackup lang <$> backupBook keys book peer originals dest now

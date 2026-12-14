@@ -55,6 +55,12 @@ deviceUnusableText lang path = deviceUnusable (localeOf lang) (T.pack path)
 -- | サブコマンドの書き方（語とオプションは言語によらない）。
 commandUsage :: Command -> Text
 commandUsage = \case
+    Evidence ->
+        "owl evidence add FILE --electronic --date DATE --amount JPY --counterparty NAME | search [--date DATE | --from DATE --to DATE] [--amount JPY | --min JPY --max JPY] [--counterparty NAME] [--disk DIR] [--book DIR]"
+    Storage ->
+        "owl storage add local|external DIR | list | verify [--evidence ID] [--storage ID] [--disk DIR] [--book DIR]"
+    Compliance -> "owl compliance export --from DATE --to DATE --out NEW_DIR [--disk DIR] [--book DIR]"
+    Cache -> "owl cache rebuild [--book DIR]"
     Check -> "owl check [--book DIR]"
     Unlock -> "owl unlock --force [--book DIR]"
     Backup -> "owl backup DEST [--book DIR] [--with-originals] | owl backup verify PATH"

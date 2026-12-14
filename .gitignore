@@ -45,3 +45,6 @@ bench/*.csv
 tx/
 .owl/
 store/
+!src/Infrastructure/Store/
+!test/Infrastructure/Store/
+/originals/

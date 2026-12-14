@@ -166,7 +166,7 @@ NFR-MNT-006 に従い、以下に限定する。Haskell 側はネットワーク
 | directory, filepath, process | ファイル操作、プロセス（hushway の起動） | Infrastructure |
 | unix（POSIX）／Win32（Windows） | ディスクへの同期、IPC の接続元の確認、OS の資格情報ストア | Infrastructure |
 | proto-lens（候補） | IPC の Protocol Buffers（Phase 7 で確定） | Infrastructure |
-| SQLite のバインディング（暗号化に対応するもの。Phase 4 で確定） | 検索用の索引（9.13.2） | Infrastructure |
+| `direct-sqlite`（メモリ上の DB を直列化して全体を暗号化） | 検索用の索引（9.13.2） | Infrastructure |
 | toml-parser | TOML の読込（DEC-004）・法令の規則のデータ | Infrastructure |
 | binary | 状態キャッシュの直列化 | Infrastructure |
 | cassava | CSV の字句解析 | Infrastructure |

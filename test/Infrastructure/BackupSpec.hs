@@ -91,7 +91,7 @@ spec = do
                         KeyMap.keys o
                             `shouldMatchList` ["catalog", "sealed"]
                     _ -> expectationFailure "no catalog"
-        it "refuses --with-originals until a storage provider exists, writing nothing" $
+        it "refuses --with-originals for the metadata-only backup format, writing nothing" $
             withTempDir \book -> withTempDir \dest -> do
                 saved book =<< closingHistory
                 backupBook testKeys book testPeer True dest now `shouldReturn` Left OriginalsUnsupported

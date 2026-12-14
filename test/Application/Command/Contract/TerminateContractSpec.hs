@@ -19,7 +19,7 @@ import Domain.Contract
     , isActiveOn
     , terminatedOn
     )
-import Support.AppFixtures
+import Support.AppFixtures hiding (registered)
 
 
 lease :: ContractInput

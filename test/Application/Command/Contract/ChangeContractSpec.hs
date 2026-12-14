@@ -19,7 +19,7 @@ import Domain.Contract
     , contractNoticeDays
     , findContract
     )
-import Support.AppFixtures
+import Support.AppFixtures hiding (registered)
 
 
 lease :: ContractInput

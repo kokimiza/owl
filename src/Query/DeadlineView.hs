@@ -19,8 +19,8 @@ import Domain.Taxpayer (currentProfiles, findTaxpayer)
 
 -- | 期間 [from, until] の期限を期限日の順に返す。
 upcomingDeadlines :: Day -> Day -> [DeadlineRule] -> BookState -> [Deadline]
-upcomingDeadlines from until rules state =
-    deriveDeadlines from until rules profiles contracts
+upcomingDeadlines from end rules state =
+    deriveDeadlines from end rules profiles contracts
     where
         profiles = maybe [] currentProfiles (findTaxpayer (bookTaxpayer state))
         contracts = findAllContracts (bookContracts state)

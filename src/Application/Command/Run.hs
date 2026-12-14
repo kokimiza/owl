@@ -33,8 +33,8 @@ import Domain.Event (DomainEvent (..))
 
 commitCommands :: CommandEnv -> BookState -> NonEmpty BookCommand -> Either AppError (Committed ())
 commitCommands env state commands = do
-    (_, events) <- first Rejected (foldM step (state, []) (toList commands))
-    planned <- maybe (Left NothingToRecord) Right (nonEmpty events)
+    (_, reversed) <- first Rejected (foldM step (state, []) (toList commands))
+    planned <- maybe (Left NothingToRecord) Right (nonEmpty (reverse reversed))
     book <- maybe (Left (Rejected [])) Right (bookOf planned)
     let
         header =
@@ -51,7 +51,7 @@ commitCommands env state commands = do
         -- 前のコマンドのイベントを仮に適用した状態で、次のコマンドを判断する
         step (provisional, done) command = do
             new <- decide command provisional
-            pure (foldl' applyEvent provisional new, done <> new)
+            pure (foldl' applyEvent provisional new, foldl' (flip (:)) done new)
         bookOf planned = case bookIdentity state of
             Just existing -> Just (bookId existing)
             Nothing -> createdBook planned

@@ -4,7 +4,7 @@
 
 - 状態：**完了**（設計どおりに実装し、テストがある）・**一部**（一部だけ実装、または設計と違う形で仮に実装）・**未着手**
 - 優先度は要件定義書の P0〜P3。Phase の番号と優先度は別物で、P0 はすべて Phase 2〜10 で完成させる。
-- 確かめた時点：`cabal test` 1559 件・`cargo nextest` 96 件がすべて通る。`cabal build all` は警告がない。`just lint` は通る。
+- Phase 4 の確認（Windows、GHC 9.14.1）：`cabal build all`、`cabal test` 1,757 件（原本の統合テスト 30 件を含む）、`fourmolu --mode check src test app bench` が通る。Rust は前回確認時の `cargo nextest` 96 件。
 
 ## 全体の状況
 
@@ -14,13 +14,13 @@
 | 1 | — | 文書の整備 | 完了（実装に合わせて更新を続ける） |
 | 2 | P0 | 会計上の変更の管理 | 完了 |
 | 3 | P0 | 証憑と法定保存のドメイン | 完了（拠点・取引先の View と画面は Phase 10） |
-| 4 | P0 | Storage Provider・検索・税務調査向けの出力 | 未着手 |
+| 4 | P0 | Storage Provider・検索・税務調査向けの出力 | 完了 |
 | 5 | P0 | Canonical Store・バックアップと復元 | 完了 |
 | 6 | P0 | 暗号・鍵・データ移行 | 完了（一部は Phase 8 の Membership に依存） |
 | 7 | P0 | Rust の workspace・IPC・プロセスの監督・justfile・CI | 一部 |
 | 8 | P0 | Exporter の確認・2 台の接続・Peer の認証・ペアリング・Membership | 一部 |
 | 9 | P0 | 2 台の同期 | 一部（Gossip・再送・送信の待ち行列） |
-| 10 | P0 | CLI の全コマンド・受入・性能・公開ドキュメント | 一部（TUI の一部のみ） |
+| 10 | P0 | CLI の全コマンド・受入・性能・公開ドキュメント | 一部（TUI・CLI の一部） |
 | 11〜16 | P1 | 仕訳辞書・Full Mesh・探索エンジン・NAS/S3・スキャナ保存・インボイス・完全な税務調査向けの出力・管理会計 | 未着手 |
 | 18 | P1 | 契約台帳・期限エンジン | 一部（ドメインと導出まで） |
 | 19 | P1 | 制作資産・補助金、法人化・承継・関係当事者、源泉徴収・申告後の事象、エージェント主体・承継アクセス | 未着手（設計のみ。6.28〜6.31） |
@@ -70,15 +70,17 @@
 | T3-09 | 補助科目（6.1.3・6.23.3）：Account 集約の子エンティティ、指定必須、明細の補助科目の検証（MS5・J13）、`SubaccountBalanceView`（MS6） | 完了 | `Domain/Book/Account`・`Domain/Ledger/PostingService`・`Application/Command/Chart/{Add,Change,Deactivate,Reactivate}Subaccount`・`SetSubaccountRequirement`・`Query/SubaccountBalanceView`・`Domain/Book/Readiness`（CHK-MST-03） | — |
 | T3-10 | 取引先（Counterparty、6.23.2）：登録・変更・無効化、登録番号の形式（MS7）、Fact・JournalLine・Evidence の取引先を自由文字列から `CounterpartyId` へ（保存形式の変更は初回リリース前） | 完了 | `Domain/Counterparty`・`Domain/{Fact,Evidence,Ledger/PostingService}`（参照の検証。取消・訂正は元の参照を引き継ぐ）・`Domain/Book/Readiness`（CHK-MST-02）・`Application/Command/Master/{Register,Change,Deactivate,Reactivate}Counterparty`・`Application/Command/Evidence/ChangeEvidenceCounterparty`。取引の一括記録は取引先を名称で受け取り、同じ名称の有効な取引先がなければ同じ Tx で登録する | `CounterpartyView` と TUI のマスタ画面は T10-06・T10-16。設計書 3.4 の `Domain/Master/` への移動（Office・Counterparty）は未実施 |
 
-## Phase 4：Storage Provider・検索・税務調査向けの出力（未着手）
+## Phase 4：Storage Provider・検索・税務調査向けの出力（完了）
 
 | ID | 項目 | 状態 | 実装 | 残り |
 | --- | --- | --- | --- | --- |
-| T4-01 | ローカルの Storage Provider（9.12） | 未着手 | — | 未対応の操作を成功として扱わない |
-| T4-02 | 原本の取込と検証（ハッシュの照合・所在の確認日時） | 未着手 | — | 原本が取れないときに欠落を隠さない |
-| T4-03 | 暗号化した検索用の索引（9.13） | 未着手 | — | Canonical Store から再構築できること |
-| T4-04 | 電子取引データの検索（取引年月日・金額・取引先） | 未着手 | — | AC-078 |
-| T4-05 | 最小限の税務調査向けの出力（原本と一覧・一致の確認） | 未着手 | — | AC-079 |
+| T4-01 | ローカルの Storage Provider（9.12） | 完了 | `Infrastructure.Storage.Local`、`owl storage add`（`local`・`external`）と `owl storage list`。保存先の識別、操作の可否、未対応時の拒否（ST2） | NAS・S3 は P1 |
+| T4-02 | 原本の取込と検証 | 完了 | `owl evidence add --electronic`・`storage verify`。原本のディスクへの同期・再読込、暗号化した所在、存在・読取・ハッシュと観測日時。未参照原本の検出と再利用（CHK-STG-03） | — |
+| T4-03 | 暗号化した検索用の索引（9.13） | 完了 | `Infrastructure.Store.SearchIndex`。メモリ上の SQLite 全体を認証付き暗号化。末端の照合・差分更新、破損時の再構築、`owl cache rebuild` | — |
+| T4-04 | 電子取引データの検索 | 完了 | `Query.EvidenceSearch`・`owl evidence search`。確認済みの取引年月日・金額の範囲と取引先の複合条件、運用の申告・記録済みの評価と根拠の表示（AC-078） | — |
+| T4-05 | 最小限の税務調査向けの出力 | 完了 | `Query.Compliance.InspectionExport`・`owl compliance export`。期間指定、出力前確認、原本・CSV・書面用一覧、再読込照合、失敗理由、`InspectionExported` と照合成功時の保存措置（AC-079） | 完全な出力は P1 |
+
+[操作例と原本の扱い](../design/09-persistence/12-storage-provider.md#9124-ローカルでの操作例)。統合テストは `test/Infrastructure/OriginalsSpec.hs`。
 
 ## Phase 5：Canonical Store・バックアップと復元（完了）
 
@@ -98,7 +100,7 @@
 | --- | --- | --- | --- | --- |
 | T6-01 | 正規化 JSON・Ed25519 の署名・XChaCha20-Poly1305 の暗号化（9.8） | 完了 | `Infrastructure.Crypto`（crypton）・`Crypto.Envelope`（RFC 8785 正規化・アルゴリズム ID・AAD に見出し）・Tx/Manifest/バックアップ要約の封印と読込時の検証。改ざん・鍵違い・差替えは拒否（P-20 テスト） | — |
 | T6-02 | 鍵の保管・包装・更新・復旧コード | 完了 | `Crypto.KeyStore`（OS 資格情報ストア、fail-closed）・鍵包装（X25519+HKDF、往復テスト）・`owl init` の復旧コード表示と確認・復旧パッケージ（全 DEK/EEK 版、Argon2id）・`owl peer recover`・`owl peer rotate-keys`（新版で以後のオブジェクトを暗号化、古い版は保持、分岐中は拒否） | 新端末への `KeyEnvelope` 配布は Membership（Phase 8、T8-04/T8-05）と一緒に。状態キャッシュ（9.13）の暗号化は未実装 |
-| T6-03 | データ移行（9.16、`owl migrate`） | 完了 | `Store.Migration`（`--dry-run`、移行前後の状態・件数・完全性の照合、一致したときだけ切替、移行元は `.migrated-v1/` に保全） | 旧形式の証憑原本（`evidence/sha256/`）がある帳簿は、Storage Provider（Phase 4）ができるまで中止する |
+| T6-03 | データ移行（9.16、`owl migrate`） | 完了 | `Store.Migration`（`--dry-run`、移行前後の状態・件数・完全性の照合、一致したときだけ切替、移行元は `.migrated-v1/` に保全） | 旧形式の原本（`evidence/sha256/`）の移行は対象外。該当時は変更せず中止する |
 
 ## Phase 7：Rust の workspace・IPC・プロセスの監督（一部）
 
@@ -147,7 +149,7 @@
 | T10-03 | TUI：右下の通信の表示と、画面の遷移を待つ間の処理中の表示 | 一部 | `Presenter/{Network/Pulse,Activity}`・`Tui.transit` | 処理中の表示の View と `transit` には自動テストがない |
 | T10-04 | 説明系の読み取りモデル：trace・graph・explain（`*Explanation`）（6.13） | 未着手 | — | FR-TRC-*・FR-GRP-* |
 | T10-05 | 参照・ラベル・log・意味的差分（6.14） | 一部 | `Query/History`（記録時点・認識時点） | `owl log`・`label`・`diff` |
-| T10-06 | 11.2 のコマンド（`owl init`・`taxpayer`・`status`・`account`・`period`・`policy`・`opening`・`evidence`・`import`・`match`・`add`・`event`・`decide`・`review`・`journal`・`post`・`reverse`・`amend`・`assess`・`items`・`asset`・`clear`・`reconcile`・`show`・`find`・`log`・`label`・`trace`・`graph`・`explain`・`diff`・`check`・`close`・`report`・`export`・`compliance`・`storage`・`peer`・`sync`・`backup`・`restore`・`migrate`・`cache`・`redact`・`unlock`） | 未着手 | 起動の引数（`--offline`・`--network-demo`・`--listen`・`--dial`）だけ | ユースケースは揃っているので、入口と表示を足す |
+| T10-06 | 11.2 のコマンド（`owl init`・`taxpayer`・`status`・`account`・`period`・`policy`・`opening`・`evidence`・`import`・`match`・`add`・`event`・`decide`・`review`・`journal`・`post`・`reverse`・`amend`・`assess`・`items`・`asset`・`clear`・`reconcile`・`show`・`find`・`log`・`label`・`trace`・`graph`・`explain`・`diff`・`check`・`close`・`report`・`export`・`compliance`・`storage`・`peer`・`sync`・`backup`・`restore`・`migrate`・`cache`・`redact`・`unlock`） | 一部 | 起動引数・帳簿の保守・電子取引の原本取込、検索、保存先、検証、調査向け出力、索引再構築 | 残りのコマンドの入口と表示を足す |
 | T10-07 | 出力の形式・エラー表示・終了コード（11.4〜11.6） | 一部 | 起動の引数の誤り（終了コード 2）。TUI の失敗の表示はコード・何が・なぜ・どう直すか（`Catalog/Failure/{Journal,Request}`：仕訳と入力の詰め替えの全規則） | 他のコンテキストの規則の文言（今は規則の名前を表示）。付録 D のコードの残り |
 | T10-08 | 出力（`owl export`、CSV・JSON） | 未着手 | — | FR-EXP-* |
 | T10-09 | 受入の筋書き（25.7）と AC-001〜AC-099 | 一部 | テストのある AC は [`test/Acceptance/Coverage.md`](../../test/Acceptance/Coverage.md) | 同表で「なし」の AC |
@@ -207,7 +209,5 @@
 
 依存の順に並べる。P0 を P1 より先に終える。
 
-1. **Phase 5・6**（T5-01〜T5-07・T6-01〜T6-03）：Canonical Store と暗号。Manifest（T5-03）と鍵（T6-02）が、Phase 8・9 の残りの前提になる。
-2. **Phase 4**（T4-01〜T4-05）：Storage Provider と検索。Phase 3 と Canonical Store に依存する。
-3. **Phase 8・9 の残り**（T8-03〜T8-05・T9-03〜T9-09）、`owl serve`（T7-08）、Unix Domain Socket（T7-05）、CI（T7-07）。
-4. **Phase 10**（T10-04〜T10-16。拠点・取引先の View と TUI のマスタ画面（T3-08・T3-10 の残り）を含む）：コマンドの入口・説明系・受入・性能・公開ドキュメント。ここで初回リリースを判定する。
+1. **Phase 8・9 の残り**（T8-03〜T8-05・T9-03〜T9-09）、`owl serve`（T7-08）、Unix Domain Socket（T7-05）、CI（T7-07）。
+2. **Phase 10**（T10-04〜T10-16。拠点・取引先の View と TUI のマスタ画面（T3-08・T3-10 の残り）を含む）：コマンドの入口・説明系・受入・性能・公開ドキュメント。ここで初回リリースを判定する。

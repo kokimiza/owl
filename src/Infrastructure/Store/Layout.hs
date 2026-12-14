@@ -27,6 +27,8 @@ module Infrastructure.Store.Layout
     , guarded
     , withLock
     , unlock
+    , syncFile
+    , renameDurably
     , writeDurably
     , leftovers
     , readStrict

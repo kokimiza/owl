@@ -11,6 +11,7 @@
 -}
 module Interface.Cli
     ( Invocation (..)
+    , OriginalAction (..)
     , Launch (..)
     , NetworkChoice (..)
     , LaunchError (..)
@@ -20,15 +21,23 @@ module Interface.Cli
     )
 where
 
+import Control.Monad (guard)
 import Data.List (isPrefixOf, partition)
-import Data.Maybe (fromMaybe, isJust)
+import Data.Maybe (fromMaybe, isJust, isNothing)
 import Data.Text (Text)
+import Data.Time.Calendar (Day)
+import Text.Read (readMaybe)
 
 import Data.Text qualified as T
+
+import Query.EvidenceSearch (Search (..))
+
+import Domain.Storage qualified as S
 
 
 data Invocation
     = OpenTui Launch
+    | Originals FilePath (Maybe FilePath) OriginalAction
     | InitBook FilePath [(String, String)]
     | MigrateBook FilePath Bool
     | RecoverBook FilePath
@@ -44,8 +53,89 @@ data Invocation
 
 
 -- | 使い方を示すサブコマンド。
-data Command = Check | Unlock | Backup | Restore | Init | Migrate | Recover | RotateKeys
+data Command
+    = Check
+    | Unlock
+    | Backup
+    | Restore
+    | Init
+    | Migrate
+    | Recover
+    | RotateKeys
+    | Evidence
+    | Storage
+    | Compliance
+    | Cache
     deriving stock (Bounded, Enum, Eq, Show)
+
+
+data OriginalAction
+    = AddElectronic FilePath Day Integer Text
+    | SearchElectronic Search
+    | VerifyElectronic (Maybe Text) (Maybe Text)
+    | AddStorage S.ProviderType FilePath
+    | ListStorage
+    | RebuildIndex
+    | ExportElectronic Day Day FilePath
+    deriving stock (Eq, Show)
+
+
+originalCommand :: Command -> [String] -> Either LaunchError Invocation
+originalCommand cmd args = maybe (Left (CommandUsage cmd)) Right do
+    (keys, make, rest) <- case (cmd, args) of
+        (Evidence, "add" : file : options)
+            | not ("--" `isPrefixOf` file) ->
+                Just (["--disk", "--date", "--amount", "--counterparty", "--electronic"], add file, options)
+        (Evidence, "search" : options) ->
+            Just (["--date", "--from", "--to", "--amount", "--min", "--max", "--counterparty"], search, options)
+        (Storage, "verify" : options) -> Just (["--disk", "--evidence", "--storage"], verify, options)
+        (Storage, "add" : kind : dir : options) | not ("--" `isPrefixOf` dir) -> do
+            storage <- lookup kind [("local", S.LocalFilesystem), ("external", S.ExternalDisk)]
+            Just ([], const (Just (AddStorage storage dir)), options)
+        (Storage, "list" : options) -> Just ([], const (Just ListStorage), options)
+        (Compliance, "export" : options) -> Just (["--disk", "--from", "--to", "--out"], export, options)
+        (Cache, "rebuild" : options) -> Just ([], const (Just RebuildIndex), options)
+        _ -> Nothing
+    options <- pairs ("--book" : keys) rest
+    Originals (fromMaybe "." (lookup "--book" options)) (lookup "--disk" options) <$> make options
+    where
+        pairs _ [] = Just []
+        pairs allowed (k : xs) = do
+            guard (k `elem` allowed)
+            (value, rest) <- case (k, xs) of
+                ("--electronic", _) -> Just ("yes", xs)
+                (_, v : vs) | not ("--" `isPrefixOf` v), not (null v) -> Just (v, vs)
+                _ -> Nothing
+            ((k, value) :) <$> pairs (filter (/= k) allowed) rest
+        add file opts = do
+            guard (isJust (lookup "--electronic" opts))
+            name <- T.strip . T.pack <$> lookup "--counterparty" opts
+            guard (not (T.null name))
+            AddElectronic file
+                <$> (lookup "--date" opts >>= readMaybe)
+                <*> (lookup "--amount" opts >>= readMaybe)
+                <*> pure name
+        verify opts =
+            Just (VerifyElectronic (T.pack <$> lookup "--evidence" opts) (T.pack <$> lookup "--storage" opts))
+        export opts = do
+            start <- lookup "--from" opts >>= readMaybe
+            end <- lookup "--to" opts >>= readMaybe
+            guard (start <= end)
+            ExportElectronic start end <$> lookup "--out" opts
+        search opts = do
+            (start, end) <- bounds "--date" "--from" "--to" opts
+            (low, high) <- bounds "--amount" "--min" "--max" opts
+            pure (SearchElectronic (Search start end low high (T.pack <$> lookup "--counterparty" opts)))
+        bounds
+            :: (Ord a, Read a) => String -> String -> String -> [(String, String)] -> Maybe (Maybe a, Maybe a)
+        bounds exact lower upper opts = do
+            value <- traverse readMaybe (lookup exact opts)
+            lo <- traverse readMaybe (lookup lower opts)
+            hi <- traverse readMaybe (lookup upper opts)
+            guard (all (\x -> all (x <=) hi) lo)
+            case value of
+                Nothing -> pure (lo, hi)
+                Just _ -> (value, value) <$ guard (isNothing lo && isNothing hi)
 
 
 data Launch = Launch {
@@ -76,6 +166,10 @@ data LaunchError
 
 parseInvocation :: [String] -> Either LaunchError Invocation
 parseInvocation = \case
+    "evidence" : args -> originalCommand Evidence args
+    "storage" : args -> originalCommand Storage args
+    "compliance" : args -> originalCommand Compliance args
+    "cache" : args -> originalCommand Cache args
     "init" : dir : rest | not ("--" `isPrefixOf` dir) -> InitBook dir <$> initOptions rest
     "init" : _ -> Left (CommandUsage Init)
     "migrate" : "--to" : "2" : rest -> case partition (== "--dry-run") rest of

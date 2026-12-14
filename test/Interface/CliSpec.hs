@@ -8,6 +8,18 @@ import Interface.Cli
 
 spec :: Spec
 spec = describe "parseLaunch" $ do
+    it "AC-079 rejects inverted export ranges before opening a book" do
+        parseInvocation
+            ["compliance", "export", "--from", "2026-02-01", "--to", "2026-01-01", "--out", "new"]
+            `shouldBe` Left (CommandUsage Compliance)
+    it "AC-078 refuses conflicting amounts instead of dropping one" do
+        parseInvocation ["evidence", "search", "--amount", "10", "--min", "2"]
+            `shouldBe` Left (CommandUsage Evidence)
+    it "ST2 refuses unsupported provider kinds" do
+        parseInvocation ["storage", "add", "s3", "example"] `shouldBe` Left (CommandUsage Storage)
+    it "ST4 parses a scoped verification" do
+        parseInvocation ["storage", "verify", "--disk", "disk", "--evidence", "EVD-123456"]
+            `shouldBe` Right (Originals "." (Just "disk") (VerifyElectronic (Just "EVD-123456") Nothing))
     it "T6-02 treats an incomplete init as a command usage error" $
         parseInvocation ["init"] `shouldSatisfy` \case
             Left (CommandUsage _) -> True

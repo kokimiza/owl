@@ -44,3 +44,21 @@ data StorageError
 ## 9.12.3. 検証
 
 `owl storage verify [--evidence EVD-…] [--storage <id>]` は、所在ごとに存在・読取・ハッシュを確かめ、`EvidenceVerified` と `AvailabilityObserved` を記録する。結果は時刻と組で持ち、過去の成功を現在の状態として表示しない（ST4）。大量の原本の検証は進捗を表示し、中断しても検証済みの記録は残る（NFR-PRF-004）。
+
+## 9.12.4. ローカルでの操作例
+
+帳簿のフォルダで実行する。他の場所からは各コマンドに `--book DIR` を付ける。
+
+```sh
+owl evidence add invoice.pdf --electronic --date 2026-04-01 --amount 12800 --counterparty "株式会社サンプル"
+owl storage list
+owl storage verify
+owl evidence search --from 2026-04-01 --to 2026-04-30 --min 10000 --max 20000 --counterparty サンプル
+owl cache rebuild
+owl compliance export --from 2026-04-01 --to 2026-04-30 --out inspection-april
+```
+
+- 取込で指定する日付、円単位の整数金額、書類に記載された取引先名は利用者が確認した値として記録する。日付と金額の範囲は両端を含む。単一の値は `--date`、`--amount` で指定できる。
+- 既定の保存先は帳簿直下の `originals/`。初回取込で登録する。外付けディスクは `owl storage add external DIR` で登録し、取込・検証・出力時に `--disk DIR` で接続先を指定する。登録済みの保存先の識別情報を照合し、一致しない保存先は到達不能として扱う。パスは正本に記録しない。`owl check` は既定のフォルダの未参照原本を報告する。
+- `owl compliance export` は期間と出力先を表示し、端末で `yes` を受け取ってから新しいフォルダを作る。`index.csv` と `index.txt`、照合した原本（`originals/`）は平文なので出力先のアクセス権に注意する。期間を判断できない証憑は未確認として一覧に載せ、原本は出力しない。未取得・不一致の行は一覧の `verification` 列と標準エラーの行番号（データの先頭が 1）で確認できる。失敗があれば終了コードは 0 以外になる。
+- 検索結果は保存の運用の申告と記録済みの評価を区別する。原本の最新の観測には日時と経過時間を付け、現在のアクセス可否は検証するまで未確認とする。
