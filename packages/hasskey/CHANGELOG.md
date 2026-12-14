@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0.1 — 2026-12-14
+
+- Fixed the build on Windows: `Setup.hs` passed the test suite to Cabal as
+  an executable, and Cabal refused the package. Programs now also link the
+  C++ standard library that the BLE bridge needs. No API changes.
+- `Setup.hs` picks the newest Windows SDK that has both the Bluetooth headers
+  and `WindowsApp.lib`, compares SDK versions as numbers, and uses the
+  architecture being built for.
+
 ## 1.1.0.0 — 2026-12-12
 
 - **Breaking:** `verifiedUserId` is renamed `unauthenticatedUserId`. The

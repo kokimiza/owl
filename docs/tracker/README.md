@@ -110,7 +110,7 @@
 | T7-04 | IPC の口：Windows の名前付きパイプ（所有者だけの ACL・最初のインスタンス・リモートの拒否・PID・トークンの定数時間の比較・1 接続） | 完了 | `Ipc/Pipe` | — |
 | T7-05 | IPC の口：Unix Domain Socket | 未着手 | `PipeUnsupported` を返す | Linux・macOS で動かす |
 | T7-06 | hushway の起動・監督・再起動の方針・停止の理由の表示（hushway が止まっても記帳が続く） | 完了 | `Infrastructure/Engine`・`app/Main.hs` | — |
-| T7-07 | CI（quiche の下限・`cargo audit`・テスト・ベンチ） | 未着手 | — | 手元では `just ci`（lint・test・bench）で同じ検査をしている。CI ではベンチがすべて動くことを確かめる（GREEN との比較は手元の `just bench-compare`）。P0 の要件 ID のうちテスト名に現れないものを列挙する検査（13.9）と規則のデータの検査（13.10）も入れる。`.github/workflows/` はまだない |
+| T7-07 | CI（quiche の下限・`cargo audit`・テスト・ベンチ） | 一部 | `.github/workflows/ci.yml`・`.github/actions/setup`・`test/Support/Platform.hs` | lint は Linux、owl・hushway・hasskey は Windows と Linux。Linux では IPC が要るテストを理由付きの保留にする（T7-05 で実行に変わる）。手元の `just ci` と同じ検査で、ベンチは動くことだけを確かめる（GREEN との比較は手元の `just bench-compare`）。残り：macOS、Haskell の依存の脆弱性の確認、Git を PATH から外したジョブ、P0 の要件 ID のうちテスト名に現れないものを列挙する検査（13.9）、規則のデータの検査（13.10） |
 | T7-08 | `owl serve`（同期の間だけ常駐） | 未着手 | — | 今は TUI を開いている間だけ hushway を監督する |
 | T7-09 | justfile（`build`・`test`・`lint`・`run`・`bench`・`bench-save`・`bench-compare`・`ci`） | 完了 | `justfile`・`bench/` | — |
 
@@ -169,7 +169,7 @@
 | T12-01 | 12 | 10 台規模の Full Mesh | 未着手 |
 | T12-02 | 12 | 所在の共有と Discovery Lease（6.21.5） | 未着手 |
 | T12-03 | 12 | hasskey の API の追加（呼出し側のチャレンジ・assertion の取出し・保存した assertion の再検証、6.25.10） | 完了（`authenticateChallenge`・`AssertionEvidence`・`verifyEvidence`・`es256KeyBytes`／`es256KeyFromBytes`） |
-| T12-04 | 12 | 利用者と本人確認（ActorRegistry・`ActorClaim`・承認の検証・Quarantine の「承認」・`owl actor`、6.25） | 一部（Actor ドメインと承認の検証は実装済み。基盤は `Infrastructure.Passkey.organizationRPId` だけ。依存は Hackage の hasskey 1.1.0.0。登録・サインイン・承認の IO と `owl actor` は未実装） |
+| T12-04 | 12 | 利用者と本人確認（ActorRegistry・`ActorClaim`・承認の検証・Quarantine の「承認」・`owl actor`、6.25） | 一部（Actor ドメインと承認の検証は実装済み。基盤は `Infrastructure.Passkey.organizationRPId` だけ。依存は Hackage の hasskey 1.1.0.1。登録・サインイン・承認の IO と `owl actor` は未実装） |
 | T13-01 | 13 | Rust の探索エンジン | 未着手 |
 | T13-02 | 13 | NAS（SMB・NFS）・S3 互換の Storage Provider | 未着手 |
 | T14-01 | 14 | スキャナ保存の評価 | 未着手 |

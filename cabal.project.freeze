@@ -95,7 +95,7 @@ constraints: any.Cabal ==3.16.0.0,
              hashable -arch-native -random-initial-seed,
              any.haskell-lexer ==1.2.1,
              any.haraglide ==0.1.0.0,
-             any.hasskey ==1.1.0.0,
+             any.hasskey ==1.1.0.1,
              any.hpke ==0.4.0,
              any.hsc2hs ==0.68.10,
              hsc2hs -in-ghc-tree,
@@ -203,4 +203,4 @@ constraints: any.Cabal ==3.16.0.0,
              any.zlib ==0.7.1.1,
              zlib -bundled-c-zlib +non-blocking-ffi -pkg-config,
              any.zlib-clib ==1.4
-index-state: hackage.haskell.org 2026-12-12T13:28:29Z
+index-state: hackage.haskell.org 2026-12-14T00:58:23Z

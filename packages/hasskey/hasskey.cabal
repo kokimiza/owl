@@ -1,6 +1,6 @@
 cabal-version: 3.8
 name:          hasskey
-version:       1.1.0.0
+version:       1.1.0.1
 synopsis:      Phone passkeys for native Haskell programs, without a browser or a domain
 description:
     Register and authenticate passkeys on a phone from a native program:
@@ -70,10 +70,12 @@ library
         time >=1.15 && <1.16,
         websockets >=0.13 && <0.14
     if os(windows)
-        build-depends: Win32 >=2.14 && <2.15
+        build-depends: Win32 >=2.14 && <2.15, system-cxx-std-lib ==1.0
         cxx-sources: cbits/windows_ble.cpp
         cxx-options: -std=c++20 -fms-extensions -Wno-nonportable-include-path -Wno-ignored-attributes
         extra-libraries: WindowsApp
+        -- system-cxx-std-lib only affects linking; GHC always reports it as unused.
+        ghc-options: -Wno-unused-packages
     if os(linux)
         c-sources: cbits/linux_ble.c
         cc-options: -Wall -Wextra
@@ -115,10 +117,12 @@ test-suite hasskey-test
         time >=1.15 && <1.16,
         websockets >=0.13 && <0.14
     if os(windows)
-        build-depends: Win32 >=2.14 && <2.15
+        build-depends: Win32 >=2.14 && <2.15, system-cxx-std-lib ==1.0
         cxx-sources: cbits/windows_ble.cpp
         cxx-options: -std=c++20 -fms-extensions -Wno-nonportable-include-path -Wno-ignored-attributes
         extra-libraries: WindowsApp
+        -- system-cxx-std-lib only affects linking; GHC always reports it as unused.
+        ghc-options: -Wno-unused-packages
     if os(linux)
         c-sources: cbits/linux_ble.c
         cc-options: -Wall -Wextra

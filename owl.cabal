@@ -483,6 +483,7 @@ test-suite owl-test
         Support.AppFixtures
         Support.History
         Support.SourceFiles
+        Support.Platform
         Support.TempDir
         Support.Store
         Support.Rules

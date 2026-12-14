@@ -33,6 +33,7 @@ import Infrastructure.Ipc.Message
 import Infrastructure.OpenBook (Failure, OpenBook, openBook, runUseCase)
 import Query.NetworkPulse
 import Support.AppFixtures (createRequest, purchase)
+import Support.Platform (requiringIpc)
 import Support.Store (initializeTestBook, testKeys)
 import Support.TempDir (withTempDir)
 
@@ -148,7 +149,7 @@ spec = do
             , n <- [0, 1]
             ]
                 `shouldBe` replicate 8 Nothing
-    describe "with hushway (Windows)" $ do
+    requiringIpc $ describe "with hushway" $ do
         it "NFR-REL-005 reports a missing executable once and does not retry" $ do
             any0 <- loopback "0"
             withWatched (config "no-such-hushway.exe" peerA any0 [] unregistered) \_ seen -> do
