@@ -33,12 +33,12 @@ profile taxpayerType consumption from to = do
             }
 
 
-corpProfile :: MonadFail m => m PeriodProfile
-corpProfile = profile Corporation TaxableBusiness (day 2026 4 1) (day 2027 3 31)
+corpProfileFixture :: MonadFail m => m PeriodProfile
+corpProfileFixture = profile Corporation TaxableBusiness (day 2026 4 1) (day 2027 3 31)
 
 
-individualProfile :: MonadFail m => m PeriodProfile
-individualProfile = profile IndividualBusiness ExemptBusiness (day 2026 1 1) (day 2026 12 31)
+individualProfileFixture :: MonadFail m => m PeriodProfile
+individualProfileFixture = profile IndividualBusiness ExemptBusiness (day 2026 1 1) (day 2026 12 31)
 
 
 corpFilingRule :: DeadlineRule
@@ -67,8 +67,8 @@ consumptionRule =
         }
 
 
-rentContract :: Maybe Contract
-rentContract =
+rentContractFixture :: Maybe Contract
+rentContractFixture =
     either
         (const Nothing)
         (\events -> findContract (mkId 1) (foldl' applyEvent emptyContracts events))
@@ -90,9 +90,9 @@ rentContract =
 
 spec :: Spec
 spec = do
-    corpProfile <- runIO corpProfile
-    individualProfile <- runIO individualProfile
-    rentContract <- runIO (maybe (fail "rent contract fixture") pure rentContract)
+    corpProfile <- runIO corpProfileFixture
+    individualProfile <- runIO individualProfileFixture
+    rentContract <- runIO (maybe (fail "rent contract fixture") pure rentContractFixture)
     describe "deriveTaxDeadlines（FR-DLN-001）" $ do
         it "法人: 事業年度末の2か月後の月末が期限になる" $ do
             let

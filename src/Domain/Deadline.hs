@@ -155,10 +155,10 @@ appliesTo rule profile =
 
 
 {- | 課税期間ごとの属性と規則から税務系の期限を導出する。
-期間 [from, until] に入る期限だけを、期限日の順に返す。
+期間 [from, end] に入る期限だけを、期限日の順に返す。
 -}
 deriveTaxDeadlines :: Day -> Day -> [DeadlineRule] -> [PeriodProfile] -> [Deadline]
-deriveTaxDeadlines from until rules profiles =
+deriveTaxDeadlines from end rules profiles =
     sortOn
         deadlineDueOn
         [ Deadline {
@@ -174,7 +174,7 @@ deriveTaxDeadlines from until rules profiles =
         , appliesTo rule profile
         , let
             due = dueOn rule profile
-        , from <= due && due <= until
+        , from <= due && due <= end
         ]
 
 
@@ -182,7 +182,7 @@ deriveTaxDeadlines from until rules profiles =
 解約済みの契約からは導出しない。
 -}
 deriveContractDeadlines :: Day -> Day -> [Contract] -> [Deadline]
-deriveContractDeadlines from until contracts =
+deriveContractDeadlines from end contracts =
     sortOn deadlineDueOn (noticeDeadlines <> paymentDeadlines)
     where
         live = filter (maybe True (from <) . terminatedOn) contracts
@@ -196,7 +196,7 @@ deriveContractDeadlines from until contracts =
                 }
             | c <- live
             , Just due <- [noticeDeadline c]
-            , from <= due && due <= until
+            , from <= due && due <= end
             , isActiveOn due c
             ]
         paymentDeadlines =
@@ -208,13 +208,13 @@ deriveContractDeadlines from until contracts =
                 , deadlineAmount = fmap paymentAmount (contractPayment (contractContent c))
                 }
             | c <- live
-            , due <- paymentDaysBetween from until c
+            , due <- paymentDaysBetween from end c
             ]
 
 
 -- | 税務系と契約系を合わせて期限日の順に返す。
 deriveDeadlines :: Day -> Day -> [DeadlineRule] -> [PeriodProfile] -> [Contract] -> [Deadline]
-deriveDeadlines from until rules profiles contracts =
+deriveDeadlines from end rules profiles contracts =
     sortOn
         deadlineDueOn
-        (deriveTaxDeadlines from until rules profiles <> deriveContractDeadlines from until contracts)
+        (deriveTaxDeadlines from end rules profiles <> deriveContractDeadlines from end contracts)

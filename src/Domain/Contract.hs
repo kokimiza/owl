@@ -151,7 +151,7 @@ noticeDeadline c =
 契約終了日・解約日を過ぎた分は含めない。
 -}
 paymentDaysBetween :: Day -> Day -> Contract -> [Day]
-paymentDaysBetween from until c = case contractPayment input of
+paymentDaysBetween from end c = case contractPayment input of
     Nothing -> []
     Just terms ->
         takeWhile (<= limit)
@@ -163,7 +163,7 @@ paymentDaysBetween from until c = case contractPayment input of
         input = contractContent c
         limit =
             minimum
-                (until : maybe [] pure (contractEndsOn input) <> maybe [] (\d -> [addDays (-1) d]) (terminatedOn c))
+                (end : maybe [] pure (contractEndsOn input) <> maybe [] (\d -> [addDays (-1) d]) (terminatedOn c))
 
 
 emptyContracts :: ContractState
