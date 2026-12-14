@@ -71,3 +71,50 @@ spec = describe "parseLaunch" $ do
                        , (["--network-demo", "--listen", "1.2.3.4:1"], Left ConflictingOptions)
                        , (["--listen", "1.2.3.4:1", "--listen", "1.2.3.4:2"], Left ConflictingOptions)
                        ]
+    describe "owl serve and owl sync" $ do
+        it "FR-SYN-009 listens on the LAN by default, for the book in the working folder" $ do
+            parseInvocation ["serve"] `shouldBe` Right (ServeBook (Service "." "0.0.0.0:4433" []))
+            parseInvocation ["sync", "start"] `shouldBe` Right (StartSync (Service "." "0.0.0.0:4433" []))
+            parseInvocation ["sync", "stop"] `shouldBe` Right (StopSync ".")
+            parseInvocation ["sync", "status"] `shouldBe` Right (ShowSync ".")
+        it "takes the book, where to listen and whom to dial, in any order" $ do
+            let
+                service = Service "books" "127.0.0.1:5000" ["192.168.1.20:4433", "192.168.1.21:4433"]
+                options =
+                    [ "--dial"
+                    , "192.168.1.20:4433"
+                    , "--book"
+                    , "books"
+                    , "--listen"
+                    , "127.0.0.1:5000"
+                    , "--dial"
+                    , "192.168.1.21:4433"
+                    ]
+            parseInvocation ("serve" : options) `shouldBe` Right (ServeBook service)
+            parseInvocation ("sync" : "start" : options) `shouldBe` Right (StartSync service)
+            parseInvocation ["sync", "stop", "--book", "books"] `shouldBe` Right (StopSync "books")
+            parseInvocation ["sync", "status", "--book", "books"] `shouldBe` Right (ShowSync "books")
+        it "reads back the options it hands to the process it starts" $ do
+            let
+                service = Service "books" "127.0.0.1:5000" ["192.168.1.20:4433", "192.168.1.21:4433"]
+            parseInvocation (["serve", "--book", "books"] <> serviceOptions service)
+                `shouldBe` Right (ServeBook service)
+        it "refuses what it does not understand instead of opening a folder of that name" $ do
+            map
+                parseInvocation
+                [ ["serve", "books"]
+                , ["serve", "--offline"]
+                , ["serve", "--listen"]
+                , ["serve", "--book", "a", "--book", "b"]
+                , ["serve", "--listen", "--dial"]
+                ]
+                `shouldBe` replicate 5 (Left (CommandUsage Serve))
+            map
+                parseInvocation
+                [ ["sync"]
+                , ["sync", "resolve"]
+                , ["sync", "stop", "--dial", "1.2.3.4:1"]
+                , ["sync", "status", "books"]
+                , ["sync", "start", "--offline"]
+                ]
+                `shouldBe` replicate 5 (Left (CommandUsage Sync))

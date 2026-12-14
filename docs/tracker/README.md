@@ -4,7 +4,7 @@
 
 - 状態：**完了**（設計どおりに実装し、テストがある）・**一部**（一部だけ実装、または設計と違う形で仮に実装）・**未着手**
 - 優先度は要件定義書の P0〜P3。Phase の番号と優先度は別物で、P0 はすべて Phase 2〜10 で完成させる。
-- Phase 4 の確認（Windows、GHC 9.14.1）：`cabal build all`、`cabal test` 1,757 件（原本の統合テスト 30 件を含む）、`fourmolu --mode check src test app bench` が通る。Rust は前回確認時の `cargo nextest` 96 件。
+- Phase 7 の確認（Windows、GHC 9.14.1）：`just lint`、`just test`（`cabal test` 1,790 件、`cargo nextest` 96 件）、`just test-without-git` が通る。Linux・macOS は CI で確かめる。
 
 ## 全体の状況
 
@@ -110,10 +110,10 @@
 | T7-02 | quiche の下限（0.29.3 以上）の検査 | 完了 | `crates/hushway/tests/supply_chain.rs` | CI で実行する（T7-07） |
 | T7-03 | IPC（Protocol Buffers・版付き・16 MiB の上限・共通の検証例） | 完了 | `Ipc/{Wire,Message}`・`hushway::ipc`・`proto/owl/ipc/v1` | — |
 | T7-04 | IPC の口：Windows の名前付きパイプ（所有者だけの ACL・最初のインスタンス・リモートの拒否・PID・トークンの定数時間の比較・1 接続） | 完了 | `Ipc/Pipe` | — |
-| T7-05 | IPC の口：Unix Domain Socket | 未着手 | `PipeUnsupported` を返す | Linux・macOS で動かす |
+| T7-05 | IPC の口：Unix Domain Socket（権限 0700 の使い捨てのフォルダ・先取りの拒否・PID・1 接続） | 一部 | `Ipc/Pipe`（読み書きは Windows と共通） | Linux・macOS の CI で、共通のテストと結合テストが通ることを確かめる |
 | T7-06 | hushway の起動・監督・再起動の方針・停止の理由の表示（hushway が止まっても記帳が続く） | 完了 | `Infrastructure/Engine`・`app/Main.hs` | — |
-| T7-07 | CI（quiche の下限・`cargo audit`・テスト・ベンチ） | 一部 | `.github/workflows/ci.yml`・`.github/actions/setup`・`test/Support/Platform.hs` | lint は Linux、owl・hushway・hasskey は Windows と Linux。Linux では IPC が要るテストを理由付きの保留にする（T7-05 で実行に変わる）。手元の `just ci` と同じ検査で、ベンチは動くことだけを確かめる（GREEN との比較は手元の `just bench-compare`）。残り：macOS、Haskell の依存の脆弱性の確認、Git を PATH から外したジョブ、P0 の要件 ID のうちテスト名に現れないものを列挙する検査（13.9）、規則のデータの検査（13.10） |
-| T7-08 | `owl serve`（同期の間だけ常駐） | 未着手 | — | 今は TUI を開いている間だけ hushway を監督する |
+| T7-07 | CI（quiche の下限・`cargo audit`・Haskell の依存の勧告・要件 ID の一覧・テスト・Git のないテスト・ベンチ） | 一部 | `.github/workflows/ci.yml`・`.github/actions/setup`・`ci/`・`justfile` | lint は Linux、owl・hushway は Windows・Linux・macOS、hasskey は Windows と Linux。手元の `just ci` と同じ検査で、ベンチは動くことだけを確かめる（GREEN との比較は手元の `just bench-compare`）。規則のデータの検査（13.10）は `cabal test` に含む。残り：3 つの OS で通ることの確認 |
+| T7-08 | `owl serve`（同期の間だけ常駐）・`owl sync start / stop / status` | 完了 | `Infrastructure/Sync/{Control,Serve}`・`Query/SyncView`・`Interface/{Controller,Presenter}/Sync/Service` | 最終同期日時と、未同期・隔離中の件数は転送（Phase 9）で加える |
 | T7-09 | justfile（`build`・`test`・`lint`・`run`・`bench`・`bench-save`・`bench-compare`・`ci`） | 完了 | `justfile`・`bench/` | — |
 
 ## Phase 8：Peer の認証・ペアリング・Membership（一部）
@@ -209,5 +209,5 @@
 
 依存の順に並べる。P0 を P1 より先に終える。
 
-1. **Phase 8・9 の残り**（T8-03〜T8-05・T9-03〜T9-09）、`owl serve`（T7-08）、Unix Domain Socket（T7-05）、CI（T7-07）。
+1. **Phase 8・9 の残り**（T8-03〜T8-05・T9-03〜T9-09）、Linux・macOS の CI での確認（T7-05・T7-07）。
 2. **Phase 10**（T10-04〜T10-16。拠点・取引先の View と TUI のマスタ画面（T3-08・T3-10 の残り）を含む）：コマンドの入口・説明系・受入・性能・公開ドキュメント。ここで初回リリースを判定する。

@@ -1,0 +1,30 @@
+{
+  "running": {
+    "$params": { "started": "Text", "changed": "Text" },
+    "text": "The sync process is running: started {started}, this state since {changed} (UTC)."
+  },
+  "notRunning": { "text": "The sync process is not running. Bookkeeping does not depend on it." },
+  "endedUnasked": {
+    "$params": { "changed": "Text" },
+    "text": "The sync process ended without being asked to. Its last state is from {changed} (UTC)."
+  },
+  "statusUnreadable": { "text": "The saved state of the sync process cannot be read." },
+  "statusNotYet": { "text": "The sync process is running but has not reported its state yet." },
+  "authenticatedPeer": {
+    "$params": { "peer": "Text" },
+    "text": "authenticated device {peer}"
+  },
+  "notSyncedYet": { "text": "Not checked: this version connects and announces updates but does not transfer records yet, so the last sync time and the numbers of pending and quarantined records are unknown." },
+  "started": { "text": "Started the sync process." },
+  "stopped": { "text": "Stopped the sync process." },
+  "nothingToStop": { "text": "The sync process was not running." },
+  "noBook": {
+    "$params": { "path": "Text" },
+    "text": "Not a book folder: {path}. Specify it with --book."
+  },
+  "alreadyServing": { "text": "The sync process is already running for this book. See owl sync status." },
+  "gaveUp": { "text": "The sync process ended because hushway cannot run." },
+  "startUnconfirmed": { "text": "The sync process was started, but it is not confirmed to be listening. See owl sync status." },
+  "startFailed": { "text": "The sync process could not be started, or ended right away. Run owl serve to see why." },
+  "stopUnconfirmed": { "text": "Asked the sync process to stop, but it is still running. See owl sync status." }
+}

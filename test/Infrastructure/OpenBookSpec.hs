@@ -16,7 +16,8 @@ import Domain.Book (bookLedger, emptyBookState)
 import Domain.Shared.Actor (Actor (..))
 import Infrastructure.OpenBook
 import Infrastructure.Store.Manifest (saveSeen, seenFile)
-import Infrastructure.Store.Object (objectFiles)
+import Infrastructure.Store.Object (objectPath)
+import Infrastructure.Store.Tx (loadBook, storedTxs, stxObject)
 import Query.NetworkPulse (TrustCheck (..))
 import Support.AppFixtures (createRequest, purchase)
 import Support.Store (initializeTestBook, storedTxCount, testKeys, testPeer)
@@ -91,12 +92,16 @@ spec = describe "OpenBook" $ do
             checks `shouldSatisfy` elem RollbackUndetectable
             checks `shouldSatisfy` notElem NoRollback
         it "9.4.2 reports a mismatch with the manifest instead of a verified chain" $ withTempDir \root -> do
-            _ <- twoTxs root
-            files <- objectFiles root
-            case [f | (Just _, f) <- files] of
-                f : _ -> do
-                    removeFile f
-                    checks <- openedChecks <$> opened root
+            recorded <- twoTxs root
+            stored <- loadBook testKeys root testPeer >>= either (fail . show) pure
+            -- 保存オブジェクトの列挙順は Tx の順序と無関係。親を残し、末端だけを欠落させる。
+            case openedTips recorded of
+                [tip] | Just tx <- Map.lookup tip (storedTxs stored) -> do
+                    removeFile (objectPath root (stxObject tx))
+                    reopened <- opened root
+                    reportProblems (openedReport reopened) `shouldContain` [TipMissing tip]
+                    let
+                        checks = openedChecks reopened
                     [c | c@(IntegrityBroken _) <- checks] `shouldSatisfy` (not . null)
                     [c | c@(ChainVerified _) <- checks] `shouldBe` []
-                [] -> expectationFailure "no objects"
+                tips -> expectationFailure ("expected one stored tip, got " <> show tips)

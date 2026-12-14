@@ -98,6 +98,7 @@ library
         Query.DeadlineView
         Query.MasterView
         Query.NetworkPulse
+        Query.SyncView
         Query.ReportLineageView
         Query.SubaccountBalanceView
         Query.SubsequentEventView
@@ -309,6 +310,8 @@ library
         Infrastructure.Ipc.Message
         Infrastructure.Ipc.Pipe
         Infrastructure.Engine
+        Infrastructure.Sync.Control
+        Infrastructure.Sync.Serve
         Infrastructure.Device
         Infrastructure.NetworkDemo
         Infrastructure.OpenBook.Session
@@ -440,11 +443,14 @@ library
         Interface.Cli
         Interface.Maintenance
         Interface.Controller.Evidence.Originals
+        Interface.Controller.Sync.Service
         Interface.Presenter.Evidence.Search
         Interface.Catalog.Cli.Originals
+        Interface.Catalog.Cli.Sync
         Interface.Catalog.Book.Maintenance
         Interface.Catalog.Cli.Maintenance
         Interface.Presenter.Book.Maintenance
+        Interface.Presenter.Sync.Service
         Interface.Tui
         Interface.Utf8
     other-modules:
@@ -484,7 +490,9 @@ library
         build-depends: Win32
         extra-libraries: advapi32
     else
-        build-depends: unix
+        build-depends:
+            network,
+            unix
 
 executable owl
     import:           shared
@@ -663,10 +671,13 @@ test-suite owl-test
         Query.DeadlineViewSpec
         Query.MasterViewSpec
         Query.NetworkPulseSpec
+        Query.SyncViewSpec
         Infrastructure.Ipc.WireSpec
         Infrastructure.Ipc.MessageSpec
         Infrastructure.Ipc.PipeSpec
         Infrastructure.EngineSpec
+        Infrastructure.Sync.ControlSpec
+        Infrastructure.Sync.ServeSpec
         Infrastructure.DeviceSpec
         Interface.Controller.Book.CreateBookSpec
         Interface.Controller.Transaction.RecordTransactionSpec
@@ -701,6 +712,7 @@ test-suite owl-test
         Interface.Presenter.LegalRule.ReviewSpec
         Interface.Presenter.ActivitySpec
         Interface.Presenter.Network.PulseSpec
+        Interface.Presenter.Sync.ServiceSpec
         Application.Command.Evidence.ImportOriginalSpec
         Application.Command.Compliance.RecordInspectionExportSpec
         Application.Command.Storage.VerifyOriginalSpec
@@ -738,7 +750,10 @@ test-suite owl-test
         vty
     if os(windows)
         build-depends: Win32
-    build-tool-depends: hspec-discover:hspec-discover
+    else
+        build-depends: network
+    -- owl 自身：起動と停止のテストが実行する
+    build-tool-depends: hspec-discover:hspec-discover, owl:owl
 
 
 -- 実行時間とメモリの計測（CLAUDE.md 8 の REFACTOR。just bench）

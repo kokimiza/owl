@@ -5,6 +5,9 @@
 //! Windows では `<名前>-up`（hushway → owl）と `<名前>-down`（owl → hushway）の 2 本の Named Pipe、
 //! Unix では `<名前>` の Unix Domain Socket を使う。ログは出さない。
 
+// 画面を持たない owl serve から起動されたとき、Windows が空のコンソールの窓を開かないようにする。
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 use std::io::BufRead;
 use std::process::ExitCode;
 

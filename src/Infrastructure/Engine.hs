@@ -21,6 +21,7 @@ module Infrastructure.Engine
     , Engine
     , withEngine
     , announce
+    , givenUp
     , watchBook
     , checkHello
     , restartAfter
@@ -37,6 +38,7 @@ import Control.Concurrent.MVar
     , putMVar
     , readMVar
     , takeMVar
+    , tryReadMVar
     )
 import Control.Exception (IOException, bracket, finally, try)
 import Data.Bits (xor, (.|.))
@@ -61,10 +63,8 @@ import System.Process
 
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
-import Data.UUID.Types qualified as UUID
 
 import Infrastructure.Crypto.KeyStore (KeyStore)
-import Infrastructure.IdGen (newIdSupply)
 import Infrastructure.Ipc.Message
 import Infrastructure.Ipc.Pipe
 import Infrastructure.Store.Manifest (manifestAnnouncement)
@@ -106,14 +106,15 @@ data EngineEvents = EngineEvents {
 data Engine = Engine {
     engineCurrent :: MVar (Maybe Pipes)
     , engineLatest :: MVar (Maybe (Word64, ByteString))
+    , engineGivenUp :: MVar EngineStop
     }
 
 
 -- | hushway を監督しながら @body@ を行う。@body@ が終われば hushway を止める。
 withEngine :: EngineConfig -> EngineEvents -> (Engine -> IO a) -> IO a
 withEngine config events body = do
-    engine <- Engine <$> newMVar Nothing <*> newMVar Nothing
-    bracket (forkIO (supervise config events engine)) killThread \_ -> body engine
+    engine <- Engine <$> newMVar Nothing <*> newMVar Nothing <*> newEmptyMVar
+    bracket (forkIO (supervise config events engine >>= putMVar (engineGivenUp engine))) killThread \_ -> body engine
 
 
 {- | 自端末の帳簿の更新を告知する。hushway が動いていなければ 'False' を返し、
@@ -144,6 +145,11 @@ watchBook keys interval root peer engine = go Nothing
             go next
 
 
+-- | 起動し直すのを諦めていれば、最後に止まった理由（'onStopped' で知らせた後に分かる）。
+givenUp :: Engine -> IO (Maybe EngineStop)
+givenUp = tryReadMVar . engineGivenUp
+
+
 -- | hushway の名乗り：版が一致し、トークンが一致する（定数時間で比べる）。
 checkHello :: ByteString -> FromEngine -> Bool
 checkHello token = \case
@@ -171,7 +177,8 @@ restartAfter stop failures = case stop of
         maxFailures = 3
 
 
-supervise :: EngineConfig -> EngineEvents -> Engine -> IO ()
+-- | 起動し直しながら動かし続け、諦めたら最後の理由を返す。
+supervise :: EngineConfig -> EngineEvents -> Engine -> IO EngineStop
 supervise config events engine = go 0
     where
         go failures = do
@@ -180,16 +187,15 @@ supervise config events engine = go 0
             let
                 failures' = if listened then 0 else failures + 1
             case restartAfter stop failures' of
-                Nothing -> pure ()
+                Nothing -> pure stop
                 Just delay -> threadDelay delay >> go failures'
 
 
 -- | hushway を一度起動し、止まるまで仲立ちする。止まった理由と、待受まで至ったか。
 runOnce :: EngineConfig -> EngineEvents -> Engine -> IO (EngineStop, Bool)
 runOnce config events engine = do
-    name <- (\supply -> "\\\\.\\pipe\\owl-" <> UUID.toString (supply 0)) <$> newIdSupply
+    name <- newPipeName
     openPipes name >>= \case
-        Left PipeUnsupported -> pure (EngineMissing, False)
         Left _ -> pure (EngineCrashed, False)
         Right pipes -> do
             helpers <- newIORef []

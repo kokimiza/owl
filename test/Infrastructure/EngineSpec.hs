@@ -11,9 +11,7 @@ import Control.Monad (forever)
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.Text (Text)
 import Data.UUID.Types (UUID, fromWords)
-import System.Directory (doesFileExist, exeExtension)
-import System.Environment (lookupEnv)
-import System.FilePath ((<.>), (</>))
+import System.Directory (findExecutable)
 import System.Timeout (timeout)
 import Test.Hspec
 
@@ -33,7 +31,7 @@ import Infrastructure.Ipc.Message
 import Infrastructure.OpenBook (Failure, OpenBook, openBook, runUseCase)
 import Query.NetworkPulse
 import Support.AppFixtures (createRequest, purchase)
-import Support.Platform (requiringIpc)
+import Support.Platform (hushwayExecutable)
 import Support.Store (initializeTestBook, testKeys)
 import Support.TempDir (withTempDir)
 
@@ -55,17 +53,6 @@ testAuth self =
         (\e _ claimed proof -> pure (proof == exporterBytes e <> uuidBytes claimed))
     where
         uuidBytes = LBS.toStrict . UUID.toByteString
-
-
-hushway :: IO FilePath
-hushway = do
-    path <-
-        maybe ("crates" </> "target" </> "debug" </> "hushway" <.> exeExtension) id
-            <$> lookupEnv "OWL_HUSHWAY"
-    found <- doesFileExist path
-    if found
-        then pure path
-        else fail ("hushway not found (cargo build -p hushway): " <> path)
 
 
 loopback :: Text -> IO Address
@@ -149,7 +136,7 @@ spec = do
             , n <- [0, 1]
             ]
                 `shouldBe` replicate 8 Nothing
-    requiringIpc $ describe "with hushway" $ do
+    describe "with hushway" $ do
         it "NFR-REL-005 reports a missing executable once and does not retry" $ do
             any0 <- loopback "0"
             withWatched (config "no-such-hushway.exe" peerA any0 [] unregistered) \_ seen -> do
@@ -162,22 +149,21 @@ spec = do
         it "NFR-REL-005 notices at once when the process exits without connecting" $ do
             any0 <- loopback "0"
             -- hushway でないプロセスは引数を読めずにすぐ終わる
-            let
-                notHushway = "C:\\Windows\\System32\\whoami.exe"
+            notHushway <- findExecutable "whoami" >>= required "whoami"
             withWatched (config notHushway peerA any0 [] unregistered) \_ seen -> do
                 (stop, _) <- awaitSeenFor 3000000 seen \case
                     Lost s -> Just s
                     _ -> Nothing
                 stop `shouldBe` Just EngineCrashed
         it "FR-SYN-003 starts hushway, which listens where it was told" $ do
-            exe <- hushway
+            exe <- hushwayExecutable
             any0 <- loopback "0"
             withWatched (config exe peerA any0 [] unregistered) \_ seen -> do
                 addr <- expectSeen seen "listening" listeningOn
                 T.isPrefixOf "127.0.0.1:" addr `shouldBe` True
                 addr `shouldNotBe` "127.0.0.1:0"
         it "NFR-REL-005 says why it cannot listen, and does not retry" $ do
-            exe <- hushway
+            exe <- hushwayExecutable
             any0 <- loopback "0"
             withWatched (config exe peerA any0 [] unregistered) \_ first -> do
                 addr <- expectSeen first "listening" listeningOn
@@ -190,7 +176,7 @@ spec = do
                     threadDelay 1500000
                     timeout 100000 (readChan second) >>= (`shouldBe` Nothing)
         it "FR-SYN-003 two devices authenticate each other through owl and hear each other's announcements" $ do
-            exe <- hushway
+            exe <- hushwayExecutable
             any0 <- loopback "0"
             withWatched (config exe peerA any0 [] (testAuth peerA)) \alice aliceSeen -> do
                 addr <- expectSeen aliceSeen "alice listening" listeningOn
@@ -210,7 +196,7 @@ spec = do
                         _ -> Nothing
                         >>= (`shouldBe` (peerA, 5))
         it "FR-SYN-003 NFR-SEC-014 owl refuses a proof that does not verify, and nobody is authenticated" $ do
-            exe <- hushway
+            exe <- hushwayExecutable
             any0 <- loopback "0"
             let
                 forger = Authenticator (\_ _ _ -> pure (Just (BS.replicate 48 0x66))) (\_ _ _ _ -> pure True)
@@ -224,7 +210,7 @@ spec = do
                     refused `shouldBe` Just LocalRefused
                     [p | Heard (Authenticated _ p) <- earlier] `shouldBe` []
         it "FR-SYN-003 a device hears of records committed to the other device's book" $ do
-            exe <- hushway
+            exe <- hushwayExecutable
             any0 <- loopback "0"
             withTempDir \book ->
                 withWatched (config exe peerA any0 [] (testAuth peerA)) \alice aliceSeen ->
@@ -251,7 +237,7 @@ spec = do
                             sent <- collectFor 500000 aliceSeen
                             length [n | Heard (Announced n _) <- sent, n == 2] `shouldBe` 1
         it "FR-SYN-003 NFR-REL-005 an announcement made before hushway is up is sent once it is" $ do
-            exe <- hushway
+            exe <- hushwayExecutable
             any0 <- loopback "0"
             withWatched (config exe peerA any0 [] (testAuth peerA)) \alice aliceSeen -> do
                 announce alice 3 (BS.replicate 32 0x33) `shouldReturn` False
@@ -263,7 +249,7 @@ spec = do
                         _ -> Nothing
                         >>= (`shouldBe` (peerA, 3))
         it "FR-SYN-003 NFR-SEC-014 an unregistered device declines, and nobody is authenticated" $ do
-            exe <- hushway
+            exe <- hushwayExecutable
             any0 <- loopback "0"
             withWatched (config exe peerA any0 [] (testAuth peerA)) \_ aliceSeen -> do
                 addr <- expectSeen aliceSeen "alice listening" listeningOn

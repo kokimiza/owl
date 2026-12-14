@@ -3,9 +3,13 @@
 set windows-shell := ["pwsh", "-NoLogo", "-NoProfile", "-Command"]
 
 cargo_manifest := "crates/Cargo.toml"
+python := if os() == "windows" { "python" } else { "python3" }
 
 # owl が起動する hushway（開発中はビルドしたものを使う）
 export OWL_HUSHWAY := justfile_directory() / "crates" / "target" / "debug" / ("hushway" + if os() == "windows" { ".exe" } else { "" })
+
+# 検査のスクリプトの日本語の出力を、Windows でも UTF-8 にする
+export PYTHONUTF8 := "1"
 
 # hushway を先にビルドする（owl の結合テストが起動する）
 build:
@@ -17,10 +21,16 @@ test: build
     cargo test --doc --locked --manifest-path {{cargo_manifest}}
     cabal test
 
+# Git のない PATH で owl のテストを実行する（設計書 13.13）
+test-without-git: build
+    {{python}} ci/without_git.py
+
 lint:
     cargo fmt --manifest-path {{cargo_manifest}} --check
     cargo clippy --manifest-path {{cargo_manifest}} --all-targets --locked -- -D warnings
     cargo audit --file crates/Cargo.lock
+    {{python}} ci/advisories.py
+    {{python}} ci/requirements.py
     fourmolu --mode check src test app bench
 
 # 実行時間と割り当て量の計測（CLAUDE.md 8 の REFACTOR）。各ベンチは 30 秒で打ち切る
@@ -36,10 +46,10 @@ bench-save:
 # REFACTOR 後に GREEN と比べる：実行時間が 20% 以上遅い、または割り当て量が 5% 以上多いと失敗する
 bench-compare:
     {{bench_run}}"--timeout 30 --baseline bench/green.csv --fail-if-slower 20 --csv bench/refactor.csv"
-    python bench/compare.py bench/green.csv bench/refactor.csv 5
+    {{python}} bench/compare.py bench/green.csv bench/refactor.csv 5
 
 # CI と同じ検査（ベンチは比較せず、すべて動くことを確かめる）
-ci: lint test bench
+ci: lint test test-without-git bench
 
 # owl を起動する（引数はそのまま渡す。例：just run --dial 192.168.1.20:4433 books）
 run *args: build

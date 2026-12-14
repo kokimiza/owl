@@ -132,7 +132,7 @@ src/
     Crypto/                       -- AEAD・署名・鍵の包装・KeyStore（OS の資格情報ストア）（9.8）
     Passkey.hs                    -- hasskey による本人確認の IO（QR・BLE・規格の中継サービス）（6.25.10）
     Ipc/                          -- hushway との IPC（9.9）
-    Sync/                         -- owl serve：Quarantine・昇格・統合の実行（9.11）
+    Sync/                         -- owl serve の本体（Serve.hs）と起動・停止・状態（Control.hs）（9.9.1）、Quarantine・昇格・統合の実行（9.11）
     Storage/                      -- Storage Provider のアダプタ（9.12）
     Index/                        -- 状態キャッシュ・SQLite の索引（9.13）
     Backup.hs  Migration.hs  -- 9.14, 9.16

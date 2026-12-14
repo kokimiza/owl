@@ -54,12 +54,12 @@ jobs:
           key: lint-${{ runner.os }}-${{ hashFiles('crates/Cargo.lock', 'crates/rust-toolchain.toml') }}
       - run: just lint
 
-  # owl と hushway。その OS にない機能のテストは、理由付きの保留になる（test/Support/Platform.hs）
+  # owl と hushway
   owl:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
@@ -93,7 +93,18 @@ jobs:
             ~/.cargo/registry
             crates/target
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      - run: just test
+      - run: just test 2>&1 | tee -a "$RUNNER_TEMP/test.log"
+      # テストの実行から Git を隠し、Git がなくても同じ結果になることを確かめる（設計書 13.13、AC-091）
+      - run: just test-without-git 2>&1 | tee -a "$RUNNER_TEMP/test.log"
+      # ログを開かなくても、落ちたテストが実行結果のページで分かるようにする
+      - name: Report failed tests
+        if: failure()
+        run: |
+          [ -f "$RUNNER_TEMP/test.log" ] || exit 0
+          failed="$(sed $'s/\x1b\\[[0-9;]*m//g' "$RUNNER_TEMP/test.log" | sed -n -e '/^Failures:/,/^Randomized/p' -e '/ FAIL \[/p' -e '/^error/p' | head -n 80)"
+          failed="${failed//'%'/%25}"
+          failed="${failed//$'\r'/}"
+          echo "::error title=Failed tests::${failed//$'\n'/%0A}"
       - run: just bench
 
   # Hackage に出す配布物を展開してビルドする（リポジトリにだけあるファイルへの依存を見つける）

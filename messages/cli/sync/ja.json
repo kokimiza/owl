@@ -1,0 +1,18 @@
+{
+  "running": { "text": "同期のプロセスは動いています：開始 {started}、この状態になった時刻 {changed}（UTC）。" },
+  "notRunning": { "text": "同期のプロセスは動いていません。記帳はこのまま続けられます。" },
+  "endedUnasked": { "text": "同期のプロセスは、停止の指示なしに終わっています。最後の状態は {changed}（UTC）のものです。" },
+  "statusUnreadable": { "text": "同期のプロセスが保存した状態を読めません。" },
+  "statusNotYet": { "text": "同期のプロセスは動いていますが、まだ状態を知らせていません。" },
+  "authenticatedPeer": { "text": "認証済みの端末 {peer}" },
+  "notSyncedYet": { "text": "未確認：この版は接続と更新の告知だけを行い、記録はまだ転送しません。最終同期日時と、未同期・隔離中の件数は分かりません。" },
+  "started": { "text": "同期のプロセスを起動しました。" },
+  "stopped": { "text": "同期のプロセスを停止しました。" },
+  "nothingToStop": { "text": "同期のプロセスは動いていませんでした。" },
+  "noBook": { "text": "帳簿のフォルダではありません：{path}。--book で指定してください。" },
+  "alreadyServing": { "text": "この帳簿の同期のプロセスは既に動いています。owl sync status で確かめてください。" },
+  "gaveUp": { "text": "hushway が動かないため、同期のプロセスは終わりました。" },
+  "startUnconfirmed": { "text": "同期のプロセスを起動しましたが、待受を確かめられていません。owl sync status で確かめてください。" },
+  "startFailed": { "text": "同期のプロセスを起動できないか、起動した直後に終わりました。owl serve を実行すると理由を確かめられます。" },
+  "stopUnconfirmed": { "text": "停止を指示しましたが、同期のプロセスはまだ動いています。owl sync status で確かめてください。" }
+}

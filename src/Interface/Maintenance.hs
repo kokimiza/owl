@@ -3,6 +3,7 @@
 -}
 module Interface.Maintenance
     ( runMaintenance
+    , runService
     )
 where
 
@@ -32,19 +33,32 @@ import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (defaultCurrency, defaultTimeZone)
 import Interface.Cli (Invocation (..))
 import Interface.Controller.Evidence.Originals (runOriginals)
+import Interface.Controller.Sync.Service (runServe, runSyncStart, runSyncStatus, runSyncStop)
 import Interface.Preferences (loadLanguage)
 import Interface.Presenter.Book.Maintenance
 import Interface.Presenter.Failure (plainLabels, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
+import Query.SyncView (SyncView)
 
 
--- | この端末（@peer@、鍵の置き場 @keys@）として実行する。画面を開く起動（'OpenTui'）は何もせず成功を返す。
+-- | 同期のプロセスの本体を、@serve@ で終わるまで動かす。
+runService :: ((SyncView -> IO ()) -> IO (Either SyncFailure ())) -> IO ExitCode
+runService serve = do
+    lang <- loadLanguage
+    runServe lang serve >>= report
+
+
+-- | この端末（@peer@、鍵の置き場 @keys@）として実行する。画面を開く起動（'OpenTui'）と同期のプロセスの本体（'ServeBook'、'runService'）は何もせず成功を返す。
 runMaintenance :: KeyStore -> UUID -> Invocation -> IO ExitCode
 runMaintenance keys peer invocation = do
     lang <- loadLanguage
     now <- getCurrentTime
     outcome <- case invocation of
         OpenTui _ -> pure Nothing
+        ServeBook _ -> pure Nothing
+        StartSync service -> Just <$> runSyncStart lang service
+        StopSync book -> Just <$> runSyncStop lang book
+        ShowSync book -> Just <$> runSyncStatus lang book
         InitBook book options -> Just <$> initBook lang keys peer book options
         MigrateBook book dry -> Just <$> runMigration lang keys peer book dry
         RecoverBook book -> Just <$> runRecovery lang keys peer book
@@ -55,13 +69,16 @@ runMaintenance keys peer invocation = do
         BackupBook book dest originals -> Just . presentBackup lang <$> backupBook keys book peer originals dest now
         VerifyBackup path -> Just . presentVerify lang <$> verifyBackup path
         RestoreBook from to -> Just . presentRestore lang <$> restoreBook keys from to peer
-    case outcome of
-        Nothing -> pure ExitSuccess
-        Just (Outcome notice code) -> do
-            traverse_
-                (TIO.hPutStrLn (if noticeTone notice == Succeeded then stdout else stderr))
-                (noticeLines notice)
-            pure (if code == 0 then ExitSuccess else ExitFailure code)
+    maybe (pure ExitSuccess) report outcome
+
+
+-- | 結果の知らせを示し、終了コードにする。
+report :: Outcome -> IO ExitCode
+report (Outcome notice code) = do
+    traverse_
+        (TIO.hPutStrLn (if noticeTone notice == Succeeded then stdout else stderr))
+        (noticeLines notice)
+    pure (if code == 0 then ExitSuccess else ExitFailure code)
 
 
 initBook :: Language -> KeyStore -> UUID -> FilePath -> [(String, String)] -> IO Outcome

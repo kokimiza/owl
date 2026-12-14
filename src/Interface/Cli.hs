@@ -7,11 +7,16 @@
 * @owl backup verify PATH@：バックアップの照合（鍵は要らない）
 * @owl restore BACKUP DIR@：空のフォルダへの復元と検証
 
+* @owl serve [--listen ADDR] [--dial ADDR]… [--book DIR]@：同期のプロセスとして、止めるまで動く（9.9.1）
+* @owl sync start [同じ引数] | stop [--book DIR] | status [--book DIR]@：同期のプロセスの起動・停止・確認
+
 通信の選択は値として返すだけで、hushway の起動は起動する側（@app/Main.hs@）が基盤層に任せる。
 -}
 module Interface.Cli
     ( Invocation (..)
     , OriginalAction (..)
+    , Service (..)
+    , serviceOptions
     , Launch (..)
     , NetworkChoice (..)
     , LaunchError (..)
@@ -49,6 +54,11 @@ data Invocation
     | VerifyBackup FilePath
     | -- | バックアップ・復元先
       RestoreBook FilePath FilePath
+    | -- | 同期のプロセスの本体
+      ServeBook Service
+    | StartSync Service
+    | StopSync FilePath
+    | ShowSync FilePath
     deriving stock (Eq, Show)
 
 
@@ -66,6 +76,8 @@ data Command
     | Storage
     | Compliance
     | Cache
+    | Serve
+    | Sync
     deriving stock (Bounded, Enum, Eq, Show)
 
 
@@ -138,6 +150,22 @@ originalCommand cmd args = maybe (Left (CommandUsage cmd)) Right do
                 Just _ -> (value, value) <$ guard (isNothing lo && isNothing hi)
 
 
+-- | 同期のプロセスの帳簿・待ち受けるアドレス・接続する相手（まだ読んでいない文字列）。
+data Service = Service {
+    serviceBook :: FilePath
+    , serviceListen :: Text
+    , serviceDial :: [Text]
+    }
+    deriving stock (Eq, Show)
+
+
+-- | 帳簿のほかの引数。起動するプロセスに渡す（'parseInvocation' で読み戻せる）。
+serviceOptions :: Service -> [String]
+serviceOptions service =
+    ["--listen", T.unpack (serviceListen service)]
+        <> concat [["--dial", T.unpack peer] | peer <- serviceDial service]
+
+
 data Launch = Launch {
     launchBook :: FilePath
     , launchNetwork :: NetworkChoice
@@ -186,8 +214,31 @@ parseInvocation = \case
     "backup" : rest -> backup Nothing Nothing False rest
     ["restore", from, to] -> Right (RestoreBook from to)
     "restore" : _ -> Left (CommandUsage Restore)
+    "serve" : rest -> ServeBook <$> service Serve rest
+    "sync" : "start" : rest -> StartSync <$> service Sync rest
+    "sync" : "stop" : rest -> StopSync <$> bookOnly Sync rest
+    "sync" : "status" : rest -> ShowSync <$> bookOnly Sync rest
+    "sync" : _ -> Left (CommandUsage Sync)
     args -> OpenTui <$> parseLaunch args
     where
+        service command args = maybe (Left (CommandUsage command)) Right do
+            options <- valued args
+            let
+                given name = [v | (k, v) <- options, k == name]
+            guard (length (given "--book") <= 1 && length (given "--listen") <= 1)
+            pure
+                ( Service
+                    (fromMaybe "." (lookup "--book" options))
+                    (maybe defaultListen T.pack (lookup "--listen" options))
+                    (map T.pack (given "--dial"))
+                )
+        valued = \case
+            [] -> Just []
+            option : value : rest
+                | option `elem` ["--book", "--listen", "--dial"]
+                , not ("--" `isPrefixOf` value) ->
+                    ((option, value) :) <$> valued rest
+            _ -> Nothing
         initOptions [] = Right []
         initOptions (option : value : rest)
             | option

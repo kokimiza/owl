@@ -11,6 +11,8 @@
   .owl/lock/owner.json                   書込の排他と、その保持者
   .owl/tmp/                              書込の一時ファイル（中断で残れば 'leftovers'）
   .owl/state/manifest-seen.toml          各端末について最後に受け入れた Manifest の番号
+  .owl/state/sync-status.json            同期のプロセスの最後の状態（'Infrastructure.Sync.Control'）
+  .owl/run/                              動いている同期のプロセスのロックと停止の要求
 @
 -}
 module Infrastructure.Store.Layout
@@ -24,6 +26,7 @@ module Infrastructure.Store.Layout
     , manifestsDir
     , lockDir
     , stateDir
+    , runDir
     , guarded
     , withLock
     , unlock
@@ -212,7 +215,15 @@ data LockOwner = LockOwner {
     deriving stock (Eq, Show)
 
 
-storeDir, objectsDir, manifestsDir, localDir, lockDir, tmpDir, stateDir :: FilePath -> FilePath
+storeDir
+    , objectsDir
+    , manifestsDir
+    , localDir
+    , lockDir
+    , tmpDir
+    , stateDir
+    , runDir
+        :: FilePath -> FilePath
 storeDir root = root </> "store"
 objectsDir root = storeDir root </> "objects"
 manifestsDir root = storeDir root </> "manifests"
@@ -220,6 +231,7 @@ localDir root = root </> ".owl"
 lockDir root = localDir root </> "lock"
 tmpDir root = localDir root </> "tmp"
 stateDir root = localDir root </> "state"
+runDir root = localDir root </> "run"
 
 
 -- | 環境の失敗（IO 例外）を 'StoreError' に変換する。非同期例外は捕捉しない。

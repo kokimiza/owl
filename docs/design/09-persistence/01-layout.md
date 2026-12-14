@@ -12,10 +12,12 @@
   .owl/                                  # 端末ローカル領域。正本ではない。バックアップの対象外
     config.toml                          # 端末ごとの設定（利用者名・表示言語）
     lock/  tmp/                          # 書込の排他と一時ファイル（9.5）
+    run/                                 # 同期のプロセスのロックと停止の要求（9.9.1）
     quarantine/                          # 受信して検証前のデータ（9.11.6）
     cache/                               # 状態キャッシュ・検索用の索引（9.13）
     sandbox/<sandbox-id>/                # 仮想帳簿（6.24.8）。同期しない
     state/manifest-seen.toml             # 各端末について最後に受け入れた Manifest の番号（9.4.3）
+    state/sync-status.json               # 同期のプロセスの状態（9.9.1）。会計データを含まない
 ```
 
 端末の Peer ID は帳簿によらず端末に一つで、利用者のデータフォルダの `owl/device-id` に置く（`Infrastructure.Device`）。帳簿のフォルダを複製しても Peer ID は複製されない。公開鍵と秘密鍵の置き場は 9.8 で決める。
@@ -42,6 +44,7 @@ organization = "0193f1c2-7a4e-7c11-9d2a-3f9a2c7171e1"  # Organization ID
 | 秘密鍵 | OS の資格情報ストア（9.8.2） | 復旧鍵で組織の鍵を取り戻し、端末を登録し直す |
 | 派生データ | `.owl/cache/` | 正本から再構築する（9.13） |
 | 検証前のデータ | `.owl/quarantine/` | 他の端末から再受信する |
+| 同期のプロセスの制御と状態 | `.owl/run/`・`state/sync-status.json` | `owl sync start` で作り直される（9.9.1） |
 | 仮想帳簿 | `.owl/sandbox/` | 失われても正本に影響しない。必要なら作り直す（6.24.8） |
 
 ## 9.1.3. 証憑の原本

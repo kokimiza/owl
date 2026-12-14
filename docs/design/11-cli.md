@@ -67,6 +67,7 @@
 | `owl peer` | `invite / join <コード> / list / show / role <peer> <役割> / revoke <peer> --reason / rotate-keys / recover` | FR-MEM-* | P0 |
 | `owl actor` | `setup / invite <表示名> [--role owner|member] / invite --passkey-for <Actor> / join <コード> / list / show <Actor> / role <Actor> <役割> / retire <Actor> --reason / passkey revoke <Actor> <パスキー> --reason / policy require|optional`。承認を求める操作は QR を表示してスマートフォンでの本人確認を待つ。どのコマンドも `--approve` で任意に承認できる | FR-ACT-* | P1 |
 | `owl signin` / `owl signout` / `owl whoami` | この端末でのサインイン（`signin [<Actor>]`）・サインアウト・今の主体と種類とセッションの期限 | FR-ACT-010 | P1 |
+| `owl serve` | `[--book <dir>] [--listen <アドレス>] [--dial <アドレス>]…`。同期のプロセスを前面で動かし、状態が変わるたびに示す。Ctrl+C か `owl sync stop` で終わる（9.9.1） | FR-SYN-009, FR-DST-002 | P0 |
 | `owl sync` | `start / stop / status / conflicts / resolve --keep <系列> --reason / quarantine [--discard <id>]` | FR-SYN-*, FR-DST-* | P0 |
 | `owl backup` | `<dest> [--with-originals] / verify <path>` | NFR-BKP-*, 9.14 | P0 |
 | `owl restore` | `<backup> <dir>` | NFR-BKP-003〜005 | P0 |
@@ -150,7 +151,7 @@ EVD-5b7c20d9  Invoice (electronic transaction)            NEEDS REVIEW
 | 0 | 成功（`check` / `status`：Error・Warning・Not Checked なし） |
 | 1 | `DomainError`（不変条件違反等）、`check`：Error あり |
 | 2 | 引数の誤り |
-| 3 | `check`：Warning または Not Checked のみ（Error なし） |
+| 3 | `check`：Warning または Not Checked のみ（Error なし）。`sync status`：指示なしに終わっている、通信に失敗している、状態を読めない |
 | 4 | `InfrastructureError`（ロック、読込不能、形式未対応、書込失敗、復号・署名・鍵、保存先、IPC、ネットワーク） |
 | 5 | 確認が必要（`--yes` なしの非対話実行） |
 | 70 | 実行時例外（内部エラー。3.6） |

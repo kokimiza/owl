@@ -61,6 +61,9 @@ commandUsage = \case
         "owl storage add local|external DIR | list | verify [--evidence ID] [--storage ID] [--disk DIR] [--book DIR]"
     Compliance -> "owl compliance export --from DATE --to DATE --out NEW_DIR [--disk DIR] [--book DIR]"
     Cache -> "owl cache rebuild [--book DIR]"
+    Serve -> "owl serve [--listen ADDR] [--dial ADDR]... [--book DIR]"
+    Sync ->
+        "owl sync start [--listen ADDR] [--dial ADDR]... [--book DIR] | stop [--book DIR] | status [--book DIR]"
     Check -> "owl check [--book DIR]"
     Unlock -> "owl unlock --force [--book DIR]"
     Backup -> "owl backup DEST [--book DIR] [--with-originals] | owl backup verify PATH"

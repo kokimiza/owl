@@ -1,21 +1,29 @@
 {- | OS による違いをテストで扱う唯一の場所。OS の名前ではなく、製品がその機能を持つかで判断する。
-機能がない環境では、理由を示して保留にする（黙って飛ばさない）。実装が入れば、そのまま実行される。
+OS にない機能のテストは、ここに確認を足し、理由を示して保留にする（黙って飛ばさない）。
 -}
-module Support.Platform (requiringIpc) where
+module Support.Platform (hushwayExecutable, within) where
 
+import System.Directory (doesFileExist, exeExtension)
+import System.Environment (lookupEnv)
+import System.FilePath ((<.>), (</>))
+import System.Timeout (timeout)
 import Test.Hspec
 
-import Data.UUID.Types qualified as UUID
 
-import Infrastructure.IdGen (newIdSupply)
-import Infrastructure.Ipc.Pipe (PipeError (PipeUnsupported), closePipes, openPipes)
+-- | ビルドした hushway（@OWL_HUSHWAY@、なければ @crates/target/debug/@）。なければ保留にせず失敗にする。
+hushwayExecutable :: IO FilePath
+hushwayExecutable = do
+    path <-
+        maybe ("crates" </> "target" </> "debug" </> "hushway" <.> exeExtension) id
+            <$> lookupEnv "OWL_HUSHWAY"
+    found <- doesFileExist path
+    if found
+        then pure path
+        else fail ("hushway not found (cargo build -p hushway): " <> path)
 
 
--- | hushway との IPC が要るテスト。口がない OS だけを保留にし、それ以外の失敗はテスト自身に報告させる。
-requiringIpc :: Spec -> Spec
-requiringIpc = before_ do
-    supply <- newIdSupply
-    openPipes ("\\\\.\\pipe\\owl-probe-" <> UUID.toString (supply 0)) >>= \case
-        Left PipeUnsupported -> pendingWith "この OS の IPC の口は未実装（T7-05）"
-        Left _ -> pure ()
-        Right pipes -> closePipes pipes
+-- | 別のプロセス・スレッドを待つテストに上限（秒）を付ける。待ち続けずに、時間切れとして失敗させる。
+within :: Int -> Spec -> Spec
+within seconds = around_ \test ->
+    timeout (seconds * 1000000) test
+        >>= maybe (expectationFailure ("no result in " <> show seconds <> " s")) pure
