@@ -8,9 +8,11 @@ owl（Haskell）                 会計・税務・法定保存の判断、受�
   owl serve                    同期の間だけ常駐する。hushway を子プロセスとして起動する
     ⇅ IPC（Protocol Buffers・版付き。Unix Domain Socket／Windows Named Pipe。同じ利用者・起動した子プロセスに限定）
 hushway（Rust）     QUIC（quiche・ALPN owl/1）・mDNS・Gossip・Anti-Entropy・転送・帯域制御、ファイル探索
+shittaka（Rust）    探索・類似検索（Qdrant Edge）。Haskell が作る最小限の検索用射影だけを受け取り、
+                    候補の識別子・スコア・索引の鮮度だけを返す（要件定義 8.31、DEC-041）
 ```
 
-- Rust のプロセスには、平文の会計データ・証憑、データを復号できる鍵、端末の身元を表す鍵を渡さない。例外は通信路専用の使い捨ての TLS 鍵だけである（NFR-SEC-011）。
+- hushway には、平文の会計データ・証憑、データを復号できる鍵、端末の身元を表す鍵を渡さない。例外は通信路専用の使い捨ての TLS 鍵だけである（NFR-SEC-011）。shittaka については DEC-041 の範囲に限る例外として、Haskell が作る最小限の検索用射影だけを保護付き IPC で渡す。鍵・正本・原本・所在は渡さず、平文をディスクとログに残さない。
 - Rust のプロセスに会計・税務・法定保存の判断を実装しない。Rust のプロセスが止まっても記帳を続けられる（FR-DST-002）。
 - 詳細は 9.9（プロセスと IPC）、9.10（P2P 通信）、9.11（同期）。
 
@@ -145,6 +147,7 @@ test/
 crates/                           -- Rust の Cargo workspace
   rust-toolchain.toml  Cargo.toml  Cargo.lock  rustfmt.toml  clippy.toml
   hushway/                        -- Peer 同士の QUIC の専用通信路：Full Mesh・Gossip・Anti-Entropy・転送・mDNS
+  shittaka/                       -- 探索・類似検索（Qdrant Edge）：候補 ID・スコア・鮮度だけを返す（要件 8.31）
   owl-ipc/                        -- prost による IPC の型（Phase 7）
 ```
 
@@ -185,6 +188,7 @@ NFR-MNT-006 に従い、以下に限定する。Haskell 側はネットワーク
 | mDNS のクレート（Phase 7 で選定） | Peer の発見 |
 | tokio | 非同期 I/O。quiche は hushway が 1 つの UDP ソケットの上で直接駆動し、受け取ったデータグラムを宛先の接続 ID で振り分ける。tokio-quiche は使わない（依存が 300 を超え、保守の終わったクレートを含むため。供給網を小さく保つ） |
 | proptest | テスト（性質テスト） |
+| qdrant-edge（導入ゲートの実測で判断。要件 8.31 FR-SRH-011） | 探索・類似検索（shittaka の内部に閉じる） |
 
 - 静的検査を厳しく強制する：`unsafe_code` は `forbid`。clippy の `all`・`pedantic`・`nursery`・`cargo` を `deny` とし、本体では `unwrap`・`expect`・`panic`・添字・`as` の変換・標準出力への出力を禁止する（テストでは許す）。`cargo fmt --check` と `cargo clippy --all-targets -- -D warnings` が通らなければ CI を止める。
 - 速度：release は `lto = "fat"`・`codegen-units = 1`・`opt-level = 3`。速さのために安全性の検査・`unsafe` を足さない。

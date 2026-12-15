@@ -1,0 +1,16 @@
+[package]
+name = "shittaka"
+description = "OWL の探索・類似検索を担う内部コンポーネント（Qdrant Edge。近似検索の候補だけを返し、判断はしない）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+proptest = "1"

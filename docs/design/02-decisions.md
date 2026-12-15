@@ -1,6 +1,6 @@
 # 2. 採用仕様の具体化
 
-要件定義書 第29章の採用仕様（DEC-001〜DEC-035）と制約（29.1〜29.3）を、本書でどのように具体化したかを示す。
+要件定義書 第29章の採用仕様（DEC-001〜DEC-041）と制約（29.1〜29.3）を、本書でどのように具体化したかを示す。
 
 本章の「DEC-nnn」は要件定義書の採用仕様 ID である。会計判断の識別子（`DEC-` に 16 進 8 桁が続く表示形式、5.2）とは別物である。
 
@@ -36,7 +36,7 @@
 | DEC-026 | quiche（0.29.3 以上）の Raw QUIC、ALPN `owl/1`、mDNS、Gossip、Anti-Entropy、接続の移行の無効化 | 認証・Gossip・オブジェクト・原本のストリームを分けて優先度を付ける。Anti-Entropy は暗号化済みのオブジェクトの ID の集合で照合する。 | 9.10, 9.11 |
 | DEC-027 | 対等な Peer、Membership の署名付きイベント | Membership 集約、Epoch、ペアリング、失効の判定。 | 6.22, 9.10.3 |
 | DEC-028 | AEAD、Ed25519、鍵の分離、OS の資格情報ストア、チャネルバインディング | XChaCha20-Poly1305、Ed25519、X25519 による鍵の包装、Argon2id による復旧鍵。TLS Exporter の値への署名で Peer を認証する。 | 9.8, 9.10.2 |
-| DEC-029 | 派生データ | 状態キャッシュ・SQLite の索引・スナップショットは暗号化した派生データとし、`owl cache rebuild` で再構築できる。 | 9.13 |
+| DEC-029 | 派生データ | 状態キャッシュ・SQLite の索引・shittaka の探索索引・スナップショットは派生データとし、`owl cache rebuild` で再構築できる。平文の索引は書かない。 | 9.13 |
 | DEC-030 | Quarantine と失効の判定 | 10 段階の検証。失効は Tx の Epoch と失効の Epoch で判定する。 | 9.11.6, 6.22.2 |
 | DEC-031 | 抹消できる値はソルト付きのハッシュで署名 | 抹消できる値を `RedactableValue` に分け、Tx には `RedactionHash` を持つ。鍵の破棄を保存義務の手段にしない。 | 9.15 |
 | DEC-032 | 規則の値は一次資料で確認、確認状態、専門家の確認を前提にしない | `ReviewStatus`（`Draft`・`PrimarySourceChecked`）と出典。判定には規則の版・出典・一次資料の確認日を表示する（`presentRuleBasis`）。専門家の確認を記録する状態や、それを条件とする操作を作らない。専門家に見せる資料は任意の出力（FR-RUL-007、P1） | 6.19 |
@@ -45,6 +45,7 @@
 | DEC-035 | 確率的資金繰り予測。KM を基準、離散時間生存モデルとモンテカルロ法で分布と資金不足の確率。複雑なモデルはバックテストで改善した場合だけ採用 | 6.24.7（補対数対数リンク・打切りを含む尤度・初到達時刻・CFaR・評価指標・`ForecastSpec` による再現性） |
 | DEC-036 | 利用者の本人確認はスマートフォンのパスキー（hasskey）。RP ID は組織の識別子から導く。日常は端末ごとの期限付きのサインイン、重要な操作は記録の内容への署名（承認）。どちらも Tx に残し、受信側が独立に検証する。電子署名ではない。登録は招待に一本化する。本人確認できないときに承認を省かない | ActorRegistry・`ActorClaim`（`Declared`・`Registered`・`SignedIn`・`Approved`）・SessionDigest・ApprovalDigest・`verifySession`・`verifyApproval`・招待（`ActorInvited`・`ActorJoined`）・Quarantine の「承認」の段階・`Infrastructure.Passkey`（owl のプロセス。hushway に担わせない）・所有の証明（`CredentialProof`。権限と分ける）・AU1〜AU13（6.25） |
 | DEC-040 | 表示文言は haraglide（JSON 定義→型付きメッセージ関数生成）で統制する | 文言の正本は `messages/` の JSON（ベース英語）。訳し漏れ・余分キー・パラメータ不一致は生成時エラー。生成コードはコミットしない。言語決定は入口で一度だけ（保存済み設定＞環境＞英語）。プレゼンテーション層のリテラル禁止は LiteralSpec で検査を維持・拡張 | 11.7.2 |
+| DEC-041 | 探索・類似検索は shittaka（Qdrant Edge）。SQLite の法定検索と併存。最小射影の IPC は NFR-SEC-011 の例外 | `crates/shittaka`（非公開内部クレート）。射影は Query 層の純粋関数、起動・IPC・索引の暗号化は Infrastructure、表示は Interface。候補 ID・スコア・鮮度だけを返し Haskell が照合する。索引は同期せず各端末で再構築。Qdrant Edge 依存は導入ゲート（要件 8.31 FR-SRH-011）の実測で判断する | 3.1, 9.13.2, 要件 8.31 |
 
 ## 2.2. 技術選定・会計・初期リリースの制約
 
