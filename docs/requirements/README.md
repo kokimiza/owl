@@ -8,7 +8,7 @@
 | 策定日 | 2026年12月4日 |
 | 製品形態 | オープンソース会計システム |
 | インターフェース | CLI（Command Line Interface） |
-| 開発言語 | Haskell（会計・税務・法定保存の中核）、Rust（通信・ファイル探索の内部コンポーネント） |
+| 開発言語 | Haskell（会計・税務・法定保存の中核）、Rust（通信・ファイル探索・探索検索の内部コンポーネント） |
 | 設計方針 | Domain-Driven Design / Clean Architecture |
 | 運用方式 | ローカルファースト・中央サーバーなしの P2P |
 | 会計思想 | IFRS-oriented Accounting |
@@ -54,6 +54,7 @@
   - [8.28. 事業者のライフサイクルと関係当事者](08-functional/28-entity-lifecycle.md)
   - [8.29. 源泉徴収と申告後の事象](08-functional/29-tax-filing-events.md)
   - [8.30. エージェント主体と承継時のアクセス](08-functional/30-agent-succession-access.md)
+  - [8.31. 探索・類似検索（shittaka）](08-functional/31-exploratory-search.md)
 - [9. 追跡可能性に関する要件](09-traceability.md)
 - [10. 訂正および取消に関する要件](10-correction.md)
 - [11. 会計期間および締め管理](11-closing.md)

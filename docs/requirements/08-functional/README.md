@@ -30,3 +30,4 @@
 - [8.28. 事業者のライフサイクルと関係当事者](28-entity-lifecycle.md)
 - [8.29. 源泉徴収と申告後の事象](29-tax-filing-events.md)
 - [8.30. エージェント主体と承継時のアクセス](30-agent-succession-access.md)
+- [8.31. 探索・類似検索（shittaka）](31-exploratory-search.md)

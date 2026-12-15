@@ -1,19 +1,20 @@
-# owl（Haskell）と hushway（Rust）をまとめてビルド・テスト・検査する（CLAUDE.md 2）。
+# owl（Haskell）と hushway・shittaka（Rust）をまとめてビルド・テスト・検査する（CLAUDE.md 2）。
 
 set windows-shell := ["pwsh", "-NoLogo", "-NoProfile", "-Command"]
 
 cargo_manifest := "crates/Cargo.toml"
 python := if os() == "windows" { "python" } else { "python3" }
 
-# owl が起動する hushway（開発中はビルドしたものを使う）
+# owl が起動する hushway・shittaka（開発中はビルドしたものを使う）
 export OWL_HUSHWAY := justfile_directory() / "crates" / "target" / "debug" / ("hushway" + if os() == "windows" { ".exe" } else { "" })
+export OWL_SHITTAKA := justfile_directory() / "crates" / "target" / "debug" / ("shittaka" + if os() == "windows" { ".exe" } else { "" })
 
 # 検査のスクリプトの日本語の出力を、Windows でも UTF-8 にする
 export PYTHONUTF8 := "1"
 
-# hushway を先にビルドする（owl の結合テストが起動する）
+# hushway・shittaka を先にビルドする（owl の結合テストが起動する）
 build:
-    cargo build --locked --manifest-path {{cargo_manifest}} -p hushway
+    cargo build --locked --manifest-path {{cargo_manifest}} -p hushway -p shittaka
     cabal build all
 
 test: build

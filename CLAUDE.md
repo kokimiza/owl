@@ -1,6 +1,6 @@
 # OWL 開発の約束事
 
-ローカルファーストな会計システム「OWL」。会計の中核は Haskell、通信とファイル探索は Rust の内部コンポーネントで、中央 Hub を持たない P2P で動く。理念は "Accounting you can explain."（証憑から数字まで、理由が追える会計）。
+ローカルファーストな会計システム「OWL」。会計の中核は Haskell、通信・ファイル探索・探索検索は Rust の内部コンポーネントで、中央 Hub を持たない P2P で動く。理念は "Accounting you can explain."（証憑から数字まで、理由が追える会計）。
 
 ## 1. 文書と優先順位
 
@@ -22,7 +22,7 @@
 - Haskell：GHC 9.14.1 / cabal 3.18.2.0 / HLS 2.15.0.0（ghcup）。`cabal.project` の `with-compiler` と `index-state`、`cabal.project.freeze` で固定している。勝手に変えない。
 - `default-language: GHC2024`、`OverloadedStrings`、`-Wall` ほか警告ゼロを保つ。
 - テストは `cabal test`。テストの main（`test/Main.hs`）で標準出力を UTF-8 に固定している（Windows コンソールで日本語のテスト名が落ちるため）。
-- Rust：`crates/` に Cargo workspace を置く（Peer の通信路 `crates/hushway`）。Rust 1.100.1（`rust-toolchain.toml`）・edition 2024・`Cargo.lock` で固定し、勝手に変えない。lint は `crates/Cargo.toml` の `[workspace.lints]`（`unsafe_code` は forbid、clippy の all・pedantic・nursery・cargo を deny）。`cargo fmt --check` と `cargo clippy --all-targets -- -D warnings` を通す。テストは cargo-nextest で実行する（`crates/` で `cargo nextest run --locked`）。nextest は doctest を実行しないので、doctest を書いたら `cargo test --doc` も通す。hushway 単体は Haskell の Phase 3〜6 と並行して進め、IPC と `owl serve` の結合は Phase 7 で行う。
+- Rust：`crates/` に Cargo workspace を置く（Peer の通信路 `crates/hushway`、探索・類似検索 `crates/shittaka`。どちらも非公開の内部クレートで `publish = false`）。Rust 1.100.1（`rust-toolchain.toml`）・edition 2024・`Cargo.lock` で固定し、勝手に変えない。lint は `crates/Cargo.toml` の `[workspace.lints]`（`unsafe_code` は forbid、clippy の all・pedantic・nursery・cargo を deny）。`cargo fmt --check` と `cargo clippy --all-targets -- -D warnings` を通す。テストは cargo-nextest で実行する（`crates/` で `cargo nextest run --locked`）。nextest は doctest を実行しないので、doctest を書いたら `cargo test --doc` も通す。hushway 単体は Haskell の Phase 3〜6 と並行して進め、IPC と `owl serve` の結合は Phase 7 で行う。
 - quiche は **0.29.3 以上が必須**（CVE-2026-11941・12707・12523。0.29.2 以下は不可）。下限を Cargo.toml と CI で検査し、CI で `cargo audit` を実行して、既知の脆弱性があればリリースを止める。例外にするなら責任者・理由・期限・代替策を記録する。
 - **使用する quiche（0.29.3 以上。現在は 0.30.1）の公開 API で TLS Exporter の値を取り出せることを、最初のプロトタイプで実コードによって確かめる**（阻止条件）。取り出せなければ、代わりの方式を勝手に作らず、Architecture Decision としてレビューに出す。内部 API への依存や unsafe なメモリ操作を足さない。
 - Phase 7 以降のビルドとテストは justfile（`just build` / `just test` / `just lint`）にまとめ、cabal と cargo の両方を実行する。
@@ -35,6 +35,7 @@
   owl（Haskell）               会計・税務・法定保存の判断、受信データの検証と正本への昇格、暗号鍵の管理
     ⇅ IPC（Protocol Buffers・版付き。Unix Domain Socket／Windows Named Pipe。ローカルユーザーに限定）
   hushway（Rust）   QUIC（quiche・ALPN owl/1）・mDNS・Gossip・Anti-Entropy・転送・帯域制御、ファイル探索
+  shittaka（Rust）  探索・類似検索（Qdrant Edge）。最小限の検索用射影だけを受け取り、候補 ID・スコア・鮮度だけを返す
   ```
 
 - 層と配置（Haskell）：
@@ -53,13 +54,14 @@
     Infrastructure/     IO（Canonical Store・暗号と鍵・Storage Provider・IPC・乱数・時計。Git に依存しない）
       Store/            保存データへのアクセス（DAO に相当）：Tx・Manifest・保存オブジェクトごとに 1 モジュール
       OpenBook          IO の外殻：帳簿の読込 → 純粋なユースケース → 確定した Tx の追記
-  crates/               Rust の Cargo workspace（hushway：QUIC の専用通信路）
+  crates/               Rust の Cargo workspace（hushway：QUIC の専用通信路、shittaka：探索・類似検索）
   ```
 
 - アプリケーション層は**ユースケースごとに 1 モジュール**とし、まとめファイル（`Handlers.hs`・`Request.hs` など）を作らない。ユースケースを足すときは `Port/<コンテキスト>/<ユースケース>.hs`（リクエスト・レスポンス DTO）と `Command/<コンテキスト>/<ユースケース>.hs`（ハンドラ）を 1 つずつ足し、テストも同じ単位で `test/Application/Command/<コンテキスト>/<ユースケース>Spec.hs` に置く。共通部分だけを `Command/{Env,Error,Run}`・`Port/Resolve/{Error,Value,Reference,Input}` に置く（`Input` は複数のユースケースが共有する入力：事実の内容・仕訳明細・会計判断）。
 - プレゼンテーション層も**機能ごとに 1 モジュール**とし、1 ファイルにまとめない：`Controller/<コンテキスト>/<ユースケース>.hs`・`Presenter/<コンテキスト>/<ユースケース>.hs`・`View/<コンテキスト>/<画面>.hs`。共通部分だけを `Controller/Form`・`Presenter/{Notice,Failure}`・`View/{Name,Theme,Notice,Form}` に置き、テストも同じ単位で `test/Interface/...Spec.hs` に置く。
 - **プレゼンテーション層（Controller・Presenter・View と Interface 直下の Forms・Maintenance・Tui）に文字列・文字のリテラルを書かない**（`Interface.LiteralSpec` で検査。CLI オプション名・環境変数名の構文リテラルだけ許容）。画面の文言の正本は `messages/<コンテキスト>/<機能>/{en,ja}.json` で、haraglide（DEC-040）が生成する型付きメッセージ関数を `Interface.Catalog.<コンテキスト>.<機能>` のラッパーから引く。訳し漏れ・余分なキー・パラメータ不一致は生成時のエラーになる（設計書 11.7.2）。言語決定は入口で一度だけ行う（保存済み設定＞`OWL_LANG`＞`LANG`＞`LC_ALL`＞英語。`Interface.Preferences.resolveLanguage`）。入力する語と入力欄は言語に依存させない（`Catalog.Token`・機能ごとの入力欄の型）。
 - 利用者設定（言語・カラーテーマ・通信の表示の秒数）は端末ごとの値で、帳簿に記録せず同期もしない（`Interface.Preferences`）。読めなければ知らせてから既定値を使う。
+- **shittaka との連携も基盤層の責務**：検索用射影の作成は Query 層の純粋関数、起動・監督・IPC・索引の暗号化は Infrastructure、表示は Interface。プレゼンテーション層は shittaka・IPC を import しない（要件定義 8.31、DEC-041）。
 - **hushway との連携は基盤層の責務**：起動・監督・IPC は `Infrastructure.Engine`・`Infrastructure.Ipc.*` が担い、起動の組み立て（`app/Main.hs`）が画面に `NetworkFeed`（通信の出来事と停止の理由）として渡す。プレゼンテーション層は hushway・IPC を import しない。IPC の符号化は `.proto` からコードを生成せず、Rust（prost の derive）と Haskell（手書き）の両方を `proto/owl/ipc/v1/vectors.txt` の例で検証する。
 - 応答に含める短縮 ID は、確定後の帳簿内で一意になる表示形式（`display*In`）で返す。
 - Command も Query も入口（ハンドラ）は Domain の外にある。ただし **Command 側の業務判断はドメイン層だけが担う**。ハンドラは受け取った状態でリクエストを解決し、ドメインの判断を一つの Tx にまとめて返すだけで、業務規則も IO も持たない。
@@ -75,13 +77,13 @@
 - 因果関係は Tx DAG（親 Tx の集合）で表す。記録日時は順序の根拠にしない。
 - **P2P は中核機能**で、中央 Hub・常時稼働ノードを前提にしない。会計上の競合がない分岐は、既存の `mergeBranches`（MG1〜MG3）を再利用して統合 Tx を自動で作る。統合 Tx は会計上の新しい判断を含めず、`owl log` と説明系の照会に必ず表示する。ID は正規化した親の集合と統合規則の版から決定論的に導き、主体・署名・到着時刻を混ぜない。同じ ID で内容が同じなら重複として 1 つにまとめ、内容が違えば不正（Equivocation）として拒否する。複数の Peer の署名は、内容とは別の Attestation として持つ。競合がある分岐は自動で確定しない。分岐中も通常の記帳は止めないが、締め・期間の再開・方針の変更・Membership の変更は、安全に確定できない限り拒否する。締めとの競合は、記録日時の比較ではなく Tx DAG・会計日・締めと転記のイベントから判断する。
 - 受信データは Quarantine に置き、Haskell が検証を終えてから正本に昇格させる。受信しただけで正規のデータとして扱わない。Peer が失効した後に作った記録は受け入れない。判定は Tx を作った時点の Membership Epoch と失効イベントの照合で行い、失効前に正当に作られて遅れて届いた記録まで拒否しない。
-- **ネットワークエンジンは Rust、会計の中核は Haskell。** Rust に会計・税務・法定保存の判断を実装しない。Rust に平文の会計データ・証憑と、データを復号できる鍵・Peer の身元を表す鍵を渡さない。例外は、通信路専用の使い捨ての TLS 鍵だけ（起動ごとにメモリ上で生成し、保存も再利用もしない）。Peer の認証は、Haskell が TLS Exporter の値・双方の Peer ID・Organization ID・Repository ID・ALPN・Membership Epoch・プロトコルの版・接続上の役割に署名し、双方の Haskell が相手の署名を検証して行う。Exporter の値と秘密鍵は、ログに出さず、保存せず、Gossip で共有しない。接続の移行（connection migration）は無効にするが、これは脆弱性の修正の代わりではない。Rust のプロセスが止まっても記帳を続けられるようにする。
+- **ネットワークエンジンは Rust、会計の中核は Haskell。** Rust に会計・税務・法定保存の判断を実装しない。hushway に平文の会計データ・証憑と、データを復号できる鍵・Peer の身元を表す鍵を渡さない。例外は、通信路専用の使い捨ての TLS 鍵だけ（起動ごとにメモリ上で生成し、保存も再利用もしない）。shittaka については DEC-041 の範囲に限る例外として、Haskell が作る最小限の検索用射影だけを保護付きローカル IPC で渡す。鍵・正本・証憑の原本・所在は渡さず、平文をディスクとログに残さない。この例外を他の Rust コンポーネントに広げない。Peer の認証は、Haskell が TLS Exporter の値・双方の Peer ID・Organization ID・Repository ID・ALPN・Membership Epoch・プロトコルの版・接続上の役割に署名し、双方の Haskell が相手の署名を検証して行う。Exporter の値と秘密鍵は、ログに出さず、保存せず、Gossip で共有しない。接続の移行（connection migration）は無効にするが、これは脆弱性の修正の代わりではない。Rust のプロセスが止まっても記帳を続けられるようにする。
 - **HTTP/3 は採用しない。** quiche を Raw QUIC（ALPN `owl/1`）で使う。HTTP の要求・応答を模倣する層を作らない。
 - **証憑の原本は自動で複製しない。** 原本は Storage Provider に置き、利用者が明示的に要求したときだけ転送する。**証憑のメタデータは暗号化して P2P で同期する**（平文を Gossip に流さない）。
 - **法定保存は標準機能。** 保存義務・実施した保存措置・ファイルの所在の確認を混同しない。保存先があること、ハッシュが一致すること、同期が終わったこと、過去に確認できたことだけでは、法令に適合したと判定しない。判断できない条件があれば `NeedsReview` とする。法令の規則は版付きの不変なデータとして持ち、if 文に固定値で埋め込まない。過去の判定を現在の規則で黙って再評価しない。
 - 電子取引データは紙への出力だけで代わりにしない。検索要件の免除は、適用の経路（基準期間の売上高・整理した書面・ダウンロードの求めへの対応など）とその根拠を判定して記録する。OWL に出力機能があることだけでは免除が成立したとしない。ハッシュの一致や追記型のログだけで、真実性の要件を満たしたとしない（採用した改ざん防止の措置と業務の運用を合わせて評価する）。
 - 保存期間は登録日からの固定年数で計算しない。起算日と期間は、書類の区分・申告の種類・課税期間・仕入税額控除との関係などから規則で決め、複数の保存義務があれば最も長いものを考慮する。期限を過ぎても自動で削除せず、削除の前に保存義務を評価し直す。
-- 検索用 Index（SQLite を許容する）・状態キャッシュ・スナップショットは派生データとし、Canonical Store から再構築できるようにする。
+- 検索用 Index（法定検索の SQLite と、探索検索の shittaka）・状態キャッシュ・スナップショットは派生データとし、Canonical Store から再構築できるようにする。探索検索の結果とスコアを法定保存の評価に使わない。
 - セキュリティ上重要な処理を、黙って弱い方式に切り替えない。署名の検証に失敗したら拒否し、暗号化に失敗したら保存しない。認証情報・秘密鍵を Tx・Manifest・Git・ログ・IPC・平文の設定ファイルに書かない。ログに平文の摘要・取引先・金額・証憑の本文を出さない。
 - 設計上の優先順位は Security > Performance > Reliability > Convenience。ただし、セキュリティを理由に操作性を不必要に損なわない。性能を理由に、法定保存の要件・データの完全性・会計上の不変条件を緩めない。
 
