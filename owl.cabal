@@ -308,6 +308,8 @@ library
         Infrastructure.Store.Tx
         Infrastructure.Ipc.Wire
         Infrastructure.Ipc.Message
+        Infrastructure.Ipc.Search
+        Infrastructure.Shittaka
         Infrastructure.Ipc.Pipe
         Infrastructure.Engine
         Infrastructure.Sync.Control
@@ -320,6 +322,7 @@ library
         Infrastructure.Store.SearchIndex
         Infrastructure.Store.BookKey
         Query.EvidenceSearch
+        Query.ExploratorySearch
         Query.Compliance.InspectionExport
         Application.Command.Evidence.ImportOriginal
         Application.Port.Evidence.ImportOriginal
@@ -447,6 +450,9 @@ library
         Interface.Presenter.Evidence.Search
         Interface.Catalog.Cli.Originals
         Interface.Catalog.Cli.Sync
+        Interface.Catalog.Search.Explore
+        Interface.Controller.Search.Explore
+        Interface.Presenter.Search.Explore
         Interface.Catalog.Book.Maintenance
         Interface.Catalog.Cli.Maintenance
         Interface.Presenter.Book.Maintenance
@@ -672,8 +678,12 @@ test-suite owl-test
         Query.MasterViewSpec
         Query.NetworkPulseSpec
         Query.SyncViewSpec
+        Query.ExploratorySearchSpec
         Infrastructure.Ipc.WireSpec
         Infrastructure.Ipc.MessageSpec
+        Infrastructure.Ipc.SearchSpec
+        Infrastructure.ShittakaSpec
+        Interface.Presenter.Search.ExploreSpec
         Infrastructure.Ipc.PipeSpec
         Infrastructure.EngineSpec
         Infrastructure.Sync.ControlSpec

@@ -29,7 +29,7 @@ test-without-git: build
 lint:
     cargo fmt --manifest-path {{cargo_manifest}} --check
     cargo clippy --manifest-path {{cargo_manifest}} --all-targets --locked -- -D warnings
-    cargo audit --file crates/Cargo.lock
+    {{python}} ci/cargo_audit.py
     {{python}} ci/advisories.py
     {{python}} ci/requirements.py
     fourmolu --mode check src test app bench

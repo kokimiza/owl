@@ -8,6 +8,9 @@
 //! このクレートは非公開の内部コンポーネントで、hushway と同じく
 //! workspace の `publish = false` を継承する。
 
+pub mod index;
+pub mod ipc;
+
 use std::collections::HashSet;
 use std::fmt;
 
@@ -21,7 +24,7 @@ pub const MAX_LIMIT: usize = 100;
 pub const MAX_ID_BYTES: usize = 128;
 
 /// 入力の検証の失敗。入力の内容そのものは含めない（ログに平文を出さないため）。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ValidationError {
     /// 識別子が空である。
     EmptyId,

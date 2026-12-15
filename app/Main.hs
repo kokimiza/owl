@@ -25,6 +25,7 @@ import Infrastructure.Engine
     )
 import Infrastructure.Ipc.Message (Address, parseAddress)
 import Infrastructure.NetworkDemo (runNetworkDemo)
+import Infrastructure.Shittaka (exploreOnce)
 import Infrastructure.Sync.Serve (serveBook)
 import Interface.Cli
     ( Invocation (..)
@@ -34,7 +35,7 @@ import Interface.Cli
     , Service (..)
     , parseInvocation
     )
-import Interface.Maintenance (runMaintenance, runService)
+import Interface.Maintenance (runExploration, runMaintenance, runService)
 import Interface.Presenter.Network.Pulse (Source (..))
 import Interface.Tui (NetworkFeed (..), failDevice, failLaunch, runTui)
 import Interface.Utf8 (forceUtf8)
@@ -59,6 +60,9 @@ main = do
             -- 読めないアドレスは、プロセスを起動する前に断る
             traverse_ address (serviceListen service : serviceDial service)
             runMaintenance osKeyStore peer invocation >>= exitWith
+        ExploreBook book text limit -> do
+            exe <- componentPath "OWL_SHITTAKA" "shittaka"
+            runExploration osKeyStore peer book text limit (exploreOnce exe) >>= exitWith
         other -> runMaintenance osKeyStore peer other >>= exitWith
 
 
@@ -93,7 +97,12 @@ engineConfig peer listen dial = do
 
 -- | 環境変数 @OWL_HUSHWAY@、なければ owl と同じフォルダの hushway。
 hushwayPath :: IO FilePath
-hushwayPath =
-    lookupEnv "OWL_HUSHWAY" >>= \case
+hushwayPath = componentPath "OWL_HUSHWAY" "hushway"
+
+
+-- | 環境変数 @variable@ の場所、なければ owl と同じフォルダの @name@。
+componentPath :: String -> String -> IO FilePath
+componentPath variable name =
+    lookupEnv variable >>= \case
         Just path -> pure path
-        Nothing -> (`replaceFileName` ("hushway" <.> exeExtension)) <$> getExecutablePath
+        Nothing -> (`replaceFileName` (name <.> exeExtension)) <$> getExecutablePath

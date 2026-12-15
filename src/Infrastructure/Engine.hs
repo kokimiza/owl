@@ -24,7 +24,10 @@ module Infrastructure.Engine
     , givenUp
     , watchBook
     , checkHello
+    , sameToken
     , restartAfter
+    , exitedOrTimedOut
+    , hex
     )
 where
 
@@ -153,11 +156,15 @@ givenUp = tryReadMVar . engineGivenUp
 -- | hushway の名乗り：版が一致し、トークンが一致する（定数時間で比べる）。
 checkHello :: ByteString -> FromEngine -> Bool
 checkHello token = \case
-    Hello version offered ->
-        version == protocolVersion
-            && BS.length offered == BS.length token
-            && BS.foldl' (.|.) 0 (BS.packZipWith xor offered token) == 0
+    Hello version offered -> version == protocolVersion && sameToken token offered
     _ -> False
+
+
+-- | セッショントークンが一致する（長さが同じで、中身を定数時間で比べる）。
+sameToken :: ByteString -> ByteString -> Bool
+sameToken token offered =
+    BS.length offered == BS.length token
+        && BS.foldl' (.|.) 0 (BS.packZipWith xor offered token) == 0
 
 
 {- | 止まった理由と、待受に至らずに続いた起動の回数（待受まで至ったら 0）から、起動し直すまでの待ち（マイクロ秒）。
@@ -308,7 +315,7 @@ helper helpers action = do
     takeMVar result
 
 
--- | hushway が接続してくるのを待つのをやめるとき：プロセスが終わったか、上限（10 秒）を過ぎた。
+-- | 子プロセス（hushway・shittaka）が接続してくるのを待つのをやめるとき：プロセスが終わったか、上限（10 秒）を過ぎた。
 exitedOrTimedOut :: ProcessHandle -> IO ()
 exitedOrTimedOut process = go (0 :: Int)
     where

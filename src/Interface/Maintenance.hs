@@ -4,11 +4,13 @@
 module Interface.Maintenance
     ( runMaintenance
     , runService
+    , runExploration
     )
 where
 
 import Control.Exception (bracket)
 import Data.Foldable (traverse_)
+import Data.Text (Text)
 import Data.Time.Calendar (addDays, addGregorianYearsClip)
 import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
@@ -33,6 +35,7 @@ import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (defaultCurrency, defaultTimeZone)
 import Interface.Cli (Invocation (..))
 import Interface.Controller.Evidence.Originals (runOriginals)
+import Interface.Controller.Search.Explore (Explorer, runExplore)
 import Interface.Controller.Sync.Service (runServe, runSyncStart, runSyncStatus, runSyncStop)
 import Interface.Preferences (loadLanguage)
 import Interface.Presenter.Book.Maintenance
@@ -48,6 +51,13 @@ runService serve = do
     runServe lang serve >>= report
 
 
+-- | 探索検索（@owl explore@）を、起動の組み立てが渡した探索検索の部品で行う。
+runExploration :: KeyStore -> UUID -> FilePath -> Text -> Int -> Explorer -> IO ExitCode
+runExploration keys peer book text limit explore = do
+    lang <- loadLanguage
+    runExplore lang keys peer book text limit explore >>= report
+
+
 -- | この端末（@peer@、鍵の置き場 @keys@）として実行する。画面を開く起動（'OpenTui'）と同期のプロセスの本体（'ServeBook'、'runService'）は何もせず成功を返す。
 runMaintenance :: KeyStore -> UUID -> Invocation -> IO ExitCode
 runMaintenance keys peer invocation = do
@@ -59,6 +69,7 @@ runMaintenance keys peer invocation = do
         StartSync service -> Just <$> runSyncStart lang service
         StopSync book -> Just <$> runSyncStop lang book
         ShowSync book -> Just <$> runSyncStatus lang book
+        ExploreBook {} -> pure Nothing
         InitBook book options -> Just <$> initBook lang keys peer book options
         MigrateBook book dry -> Just <$> runMigration lang keys peer book dry
         RecoverBook book -> Just <$> runRecovery lang keys peer book

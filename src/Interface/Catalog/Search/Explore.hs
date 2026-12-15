@@ -1,0 +1,72 @@
+{-# LANGUAGE TemplateHaskell #-}
+
+{- | 文言：探索検索（@owl explore@、要件定義 8.31）。内部の部品名は出さない（FR-SRH-002）。
+文言の正本は @messages/search/explore/@ の JSON 定義。
+-}
+module Interface.Catalog.Search.Explore
+    ( approximateText
+    , rebuiltText
+    , noHitsText
+    , evidenceLabelText
+    , journalLabelText
+    , scoreLabelText
+    , emptyQueryText
+    , queryTooLongText
+    , queryControlText
+    , limitRangeText
+    , missingText
+    , untrustedText
+    , stoppedText
+    , rejectedText
+    , stillWorksText
+    , noBookText
+    )
+where
+
+import Data.Text (Text)
+import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, settingsDirectory)
+
+import Interface.Catalog.Language (Language, localeOf)
+
+
+$( haraglideDispatcher
+    defaultSettings {settingsDirectory = "messages/search/explore", settingsBaseLocale = "en"}
+    ["en", "ja"]
+ )
+
+
+approximateText, noHitsText, evidenceLabelText, journalLabelText, scoreLabelText :: Language -> Text
+approximateText = approximate . localeOf
+noHitsText = noHits . localeOf
+evidenceLabelText = evidenceLabel . localeOf
+journalLabelText = journalLabel . localeOf
+scoreLabelText = scoreLabel . localeOf
+
+
+rebuiltText :: Language -> Int -> Text
+rebuiltText = rebuilt . localeOf
+
+
+emptyQueryText, queryControlText :: Language -> Text
+emptyQueryText = emptyQuery . localeOf
+queryControlText = queryControl . localeOf
+
+
+queryTooLongText, limitRangeText :: Language -> Int -> Text
+queryTooLongText = queryTooLong . localeOf
+limitRangeText = limitRange . localeOf
+
+
+missingText
+    , untrustedText
+    , stoppedText
+    , rejectedText
+    , stillWorksText
+    , noBookText
+        :: Language -> Text
+missingText = missing . localeOf
+untrustedText = untrusted . localeOf
+stoppedText = stopped . localeOf
+rejectedText = rejected . localeOf
+stillWorksText = stillWorks . localeOf
+noBookText = noBook . localeOf

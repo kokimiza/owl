@@ -23,6 +23,7 @@ engineModules =
     , "Infrastructure.Ipc"
     , "Infrastructure.NetworkDemo"
     , "Infrastructure.Device"
+    , "Infrastructure.Shittaka"
     ]
 
 
@@ -42,10 +43,12 @@ spec = describe "the presentation layer" $ do
         importsOf
             "import Data.Text (Text)\nimport qualified Infrastructure.Engine as E\n-- import Infrastructure.Ipc\n"
             `shouldBe` ["Data.Text", "Infrastructure.Engine"]
-    it "does not import the hushway integration, which belongs to the infrastructure layer" $ do
-        files <- haskellFiles "src/Interface"
-        length files `shouldSatisfy` (> 10)
-        found <- forM files \file -> do
-            source <- T.unpack . TE.decodeUtf8Lenient <$> BS.readFile file
-            pure [(file, m) | m <- importsOf source, any (`isPrefixOf` m) engineModules]
-        concat found `shouldBe` []
+    it
+        "FR-SRH-002 does not import the hushway or shittaka integration, which belongs to the infrastructure layer"
+        $ do
+            files <- haskellFiles "src/Interface"
+            length files `shouldSatisfy` (> 10)
+            found <- forM files \file -> do
+                source <- T.unpack . TE.decodeUtf8Lenient <$> BS.readFile file
+                pure [(file, m) | m <- importsOf source, any (`isPrefixOf` m) engineModules]
+            concat found `shouldBe` []

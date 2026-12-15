@@ -118,3 +118,26 @@ spec = describe "parseLaunch" $ do
                 , ["sync", "start", "--offline"]
                 ]
                 `shouldBe` replicate 5 (Left (CommandUsage Sync))
+    describe "owl explore" $ do
+        it "FR-SRH-001 takes the words to search for, in the working folder, with ten candidates by default" $
+            parseInvocation ["explore", "コピー用紙"] `shouldBe` Right (ExploreBook "." "コピー用紙" 10)
+        it "FR-SRH-005 takes the limit and the book in any order" $ do
+            parseInvocation ["explore", "--limit", "5", "電気", "--book", "books"]
+                `shouldBe` Right (ExploreBook "books" "電気" 5)
+            parseInvocation ["explore", "--book", "books", "電気", "--limit", "50"]
+                `shouldBe` Right (ExploreBook "books" "電気" 50)
+        it "FR-SRH-005 leaves the range of the limit to the query, which explains it" $
+            parseInvocation ["explore", "電気", "--limit", "0"] `shouldBe` Right (ExploreBook "." "電気" 0)
+        it "FR-SRH-005 refuses a missing text, a second text, a bad limit and repeated options" $
+            map
+                parseInvocation
+                [ ["explore"]
+                , ["explore", "--limit", "5"]
+                , ["explore", "a", "b"]
+                , ["explore", "a", "--limit", "ten"]
+                , ["explore", "a", "--limit"]
+                , ["explore", "a", "--limit", "1", "--limit", "2"]
+                , ["explore", "a", "--book", "x", "--book", "y"]
+                , ["explore", "a", "--offline"]
+                ]
+                `shouldBe` replicate 8 (Left (CommandUsage Explore))

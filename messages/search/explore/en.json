@@ -1,0 +1,27 @@
+{
+  "approximate": { "text": "Exploratory search: the results are approximate and may miss or wrongly include records. For the legal search of electronic transactions, use owl evidence search." },
+  "rebuilt": {
+    "$params": { "count": "Int" },
+    "text": "The index was rebuilt from {count} records of this book just now."
+  },
+  "noHits": { "text": "No candidates." },
+  "evidenceLabel": { "text": "evidence" },
+  "journalLabel": { "text": "journal" },
+  "scoreLabel": { "text": "similarity" },
+  "emptyQuery": { "text": "Enter the words to search for." },
+  "queryTooLong": {
+    "$params": { "max": "Int" },
+    "text": "The search words are too long (up to {max} bytes)."
+  },
+  "queryControl": { "text": "The search words contain control characters." },
+  "limitRange": {
+    "$params": { "max": "Int" },
+    "text": "--limit must be between 1 and {max}."
+  },
+  "missing": { "text": "Exploratory search is unavailable: its component is not installed or could not start." },
+  "untrusted": { "text": "Exploratory search is unavailable: the component that connected could not be confirmed." },
+  "stopped": { "text": "Exploratory search is unavailable: its component stopped before answering." },
+  "rejected": { "text": "Exploratory search is unavailable: its component refused the search data." },
+  "stillWorks": { "text": "Bookkeeping and the legal search keep working as before." },
+  "noBook": { "text": "Initialize a book first." }
+}

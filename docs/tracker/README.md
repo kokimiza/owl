@@ -26,7 +26,7 @@
 | 19 | P1 | 制作資産・補助金、法人化・承継・関係当事者、源泉徴収・申告後の事象、エージェント主体・承継アクセス | 未着手（設計のみ。6.28〜6.31） |
 | 20 | P2 | ロイヤリティの変動対価、決算期変更・廃業・清算、継続企業の評価記録 | 未着手（設計のみ。6.28、6.29） |
 | 17 | P2 | 予算・費用配賦・資金繰り予測の高度なモデル | 未着手 |
-| 21 | P1 | 探索・類似検索（shittaka、要件 8.31） | 一部（要件定義とクレートの雛形まで。IPC・索引・画面は未着手） |
+| 21 | P1 | 探索・類似検索（shittaka、要件 8.31・8.32） | 一部（`owl explore` まで実装。Linux・macOS の CI の確認待ち。8.32 の候補の提示は未着手） |
 
 ## Phase 0：会計の中核（完了）
 
@@ -212,11 +212,12 @@
 
 | ID | 項目 | 状態 | 実装 | 残り |
 | --- | --- | --- | --- | --- |
-| T21-01 | 要件定義（8.31）と DEC-041、NFR-SEC-011 の例外範囲の明示 | 一部 | `docs/requirements/08-functional/31-exploratory-search.md`・`29-decisions.md`・`20-non-functional.md`、設計書 2・3.1・9.9・9.13、`CLAUDE.md` | 未決事項（保存方式・埋め込み・検索対象・日本語トークナイズ）の決定 |
-| T21-02 | `crates/shittaka` の雛形（非公開内部クレート、IPC 境界の中核型と入力検証、bin） | 一部 | `crates/shittaka`（`SearchDocument`・`SearchQuery`・`Candidate`・`IndexStatus` と異常系テスト） | Qdrant Edge 依存は実測の結果いったん入れない（要件 8.31.7。353 パッケージ、heapless の勧告）。導入ゲートを満たしたら索引の構築・差分更新 |
-| T21-03 | Haskell 側の射影（Query 層の純粋関数）と候補の照合 | 未着手 | — | `Query.ExploratorySearch`・`Query.SearchDocument`（候補名） |
-| T21-04 | shittaka の起動・監督・IPC（Infrastructure）と索引の暗号化 | 未着手 | — | 保存方式の決定が前提。平文の shard は置かない |
-| T21-05 | 探索検索の画面・コマンド（Interface）と鮮度・近似の表示 | 未着手 | — | 入口の形は未決 |
+| T21-01 | 要件定義（8.31）と DEC-041、NFR-SEC-011 の例外範囲の明示、未決事項の決定 | 完了 | `docs/requirements/08-functional/31-exploratory-search.md`（8.31.6 の決定・8.31.7 の受容）・`29-decisions.md`、設計書 9.9.1・9.13 | — |
+| T21-02 | `crates/shittaka`：Qdrant Edge 0.9.0 の揮発性の索引（BM25・鍵付きハッシュ・起動時の掃除）と IPC | 一部 | `crates/shittaka/src/{index,ipc}.rs`・`ipc/wire.rs`・`main.rs`、`tests/{index,ipc}.rs`、`proto/owl/search/v1/`、`ci/cargo_audit.py`（勧告の例外。期限 2027-06-30） | Linux・macOS の CI でのビルドとテスト、release ビルドの時間とサイズの計測 |
+| T21-03 | Haskell 側の射影（Query 層の純粋関数）と候補の照合 | 完了 | `Query.ExploratorySearch`、`test/Query/ExploratorySearchSpec.hs` | — |
+| T21-04 | shittaka の起動・IPC（Infrastructure） | 完了 | `Infrastructure.Shittaka`・`Infrastructure.Ipc.Search`、`test/Infrastructure/{ShittakaSpec,Ipc/SearchSpec}.hs` | — |
+| T21-05 | 探索検索のコマンド（Interface）と鮮度・近似の表示 | 一部 | `owl explore`（`Interface.Controller.Search.Explore`・`Interface.Presenter.Search.Explore`・`messages/search/explore/`） | 画面（TUI）への組み込み |
+| T21-06 | 類似に基づく候補の提示（要件 8.32：似た仕訳・重複の疑い・逸脱・分類・契約） | 未着手 | `docs/requirements/08-functional/32-similarity-suggestions.md` | 用途ごとの射影の拡張と読み取りモデル（`*Explanation`） |
 
 ## 次に取り組む順
 

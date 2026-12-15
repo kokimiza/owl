@@ -64,6 +64,7 @@ commandUsage = \case
     Serve -> "owl serve [--listen ADDR] [--dial ADDR]... [--book DIR]"
     Sync ->
         "owl sync start [--listen ADDR] [--dial ADDR]... [--book DIR] | stop [--book DIR] | status [--book DIR]"
+    Explore -> "owl explore TEXT [--limit N] [--book DIR]"
     Check -> "owl check [--book DIR]"
     Unlock -> "owl unlock --force [--book DIR]"
     Backup -> "owl backup DEST [--book DIR] [--with-originals] | owl backup verify PATH"

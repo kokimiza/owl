@@ -87,6 +87,7 @@ import Domain.Office qualified as Office
 import Domain.Period.FiscalYear qualified as Year
 import Domain.Reporting qualified as Report
 import Query.EvidenceSearch qualified as Search
+import Query.ExploratorySearch qualified as Explore
 import Query.OpenItemView qualified as OpenItems
 
 
@@ -378,6 +379,20 @@ main = do
         , bgroup
             "query"
             [ bench "journal view (300 transactions)" (whnf (length . show . journalView) (ledgerOf many))
+            , bench
+                "exploratory projection (300 transactions)"
+                (whnf (sum . map (T.length . Explore.documentText) . Explore.projectDocuments) (historyState many))
+            , bench
+                "exploratory matching (300 documents, 100 candidates)"
+                ( whnf
+                    ( \docs ->
+                        length
+                            ( Explore.exploreHits
+                                (Explore.matchCandidates docs [(Explore.documentId d, 1) | d <- take 100 (reverse docs)])
+                            )
+                    )
+                    (Explore.projectDocuments (historyState many))
+                )
             , bench "open items (300 transactions)" (whnf (openItems (ledgerOf many)) (txsOf many))
             , bench
                 "subaccount balances (300 transactions)"

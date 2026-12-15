@@ -1,0 +1,18 @@
+{
+  "approximate": { "text": "探索検索：結果は近似で、漏れや誤りがありえます。電子取引の法定の検索には owl evidence search を使ってください。" },
+  "rebuilt": { "text": "この帳簿の記録 {count} 件から、いま索引を作り直しました。" },
+  "noHits": { "text": "候補はありません。" },
+  "evidenceLabel": { "text": "証憑" },
+  "journalLabel": { "text": "仕訳" },
+  "scoreLabel": { "text": "類似度" },
+  "emptyQuery": { "text": "探す言葉を入力してください。" },
+  "queryTooLong": { "text": "探す言葉が長すぎます（{max} バイトまで）。" },
+  "queryControl": { "text": "探す言葉に制御文字が含まれています。" },
+  "limitRange": { "text": "--limit は 1 から {max} までの数で指定してください。" },
+  "missing": { "text": "探索検索は使えません：部品が入っていないか、起動できません。" },
+  "untrusted": { "text": "探索検索は使えません：接続してきた部品を確かめられません。" },
+  "stopped": { "text": "探索検索は使えません：部品が答える前に止まりました。" },
+  "rejected": { "text": "探索検索は使えません：部品が検索のデータを受け付けませんでした。" },
+  "stillWorks": { "text": "記帳と法定の検索はそのまま使えます。" },
+  "noBook": { "text": "先に帳簿を初期化してください。" }
+}

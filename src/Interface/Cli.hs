@@ -9,6 +9,7 @@
 
 * @owl serve [--listen ADDR] [--dial ADDR]… [--book DIR]@：同期のプロセスとして、止めるまで動く（9.9.1）
 * @owl sync start [同じ引数] | stop [--book DIR] | status [--book DIR]@：同期のプロセスの起動・停止・確認
+* @owl explore TEXT [--limit N] [--book DIR]@：探索検索（近似。要件定義 8.31）。既定の件数は 10
 
 通信の選択は値として返すだけで、hushway の起動は起動する側（@app/Main.hs@）が基盤層に任せる。
 -}
@@ -59,6 +60,8 @@ data Invocation
     | StartSync Service
     | StopSync FilePath
     | ShowSync FilePath
+    | -- | 帳簿・探す言葉・候補の件数の上限（範囲は探索検索のクエリが確かめる）
+      ExploreBook FilePath Text Int
     deriving stock (Eq, Show)
 
 
@@ -78,6 +81,7 @@ data Command
     | Cache
     | Serve
     | Sync
+    | Explore
     deriving stock (Bounded, Enum, Eq, Show)
 
 
@@ -219,6 +223,7 @@ parseInvocation = \case
     "sync" : "stop" : rest -> StopSync <$> bookOnly Sync rest
     "sync" : "status" : rest -> ShowSync <$> bookOnly Sync rest
     "sync" : _ -> Left (CommandUsage Sync)
+    "explore" : rest -> explore Nothing Nothing Nothing rest
     args -> OpenTui <$> parseLaunch args
     where
         service command args = maybe (Left (CommandUsage command)) Right do
@@ -259,6 +264,14 @@ parseInvocation = \case
             [] -> Right "."
             ["--book", dir] -> Right dir
             _ -> Left (CommandUsage command)
+        explore book text limit = \case
+            [] -> case text of
+                Just t -> Right (ExploreBook (fromMaybe "." book) t (fromMaybe defaultExploreLimit limit))
+                Nothing -> Left (CommandUsage Explore)
+            "--book" : dir : rest | Nothing <- book -> explore (Just dir) text limit rest
+            "--limit" : n : rest | Nothing <- limit, Just l <- readMaybe n -> explore book text (Just l) rest
+            t : rest | Nothing <- text, not ("--" `isPrefixOf` t) -> explore book (Just (T.pack t)) limit rest
+            _ -> Left (CommandUsage Explore)
         backup book dest originals = \case
             [] -> case dest of
                 Just d -> Right (BackupBook (fromMaybe "." book) d originals)
@@ -296,6 +309,11 @@ parseLaunch = go (Chosen Nothing False False Nothing [])
                     | offline chosen = NetworkOff
                     | demo chosen = NetworkDemo
                     | otherwise = NetworkLive (fromMaybe defaultListen (listen chosen)) (dial chosen)
+
+
+-- | 探索検索の候補の件数の既定。
+defaultExploreLimit :: Int
+defaultExploreLimit = 10
 
 
 -- | 同じ LAN の端末から届くよう、すべてのアドレスで待ち受ける（設計書 9.10.1）。

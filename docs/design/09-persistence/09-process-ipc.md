@@ -8,8 +8,8 @@ owl serve（Haskell。常駐）       同期の間だけ動く。受信データ
 owl（Haskell。TUI）              画面を開いている間、owl serve と同じく hushway を監督する
   ⇅ IPC（Protocol Buffers・版付き）
 hushway（Rust）       常駐する owl の子プロセス。QUIC・mDNS・Gossip・Anti-Entropy・転送・帯域制御、ファイル探索
-shittaka（Rust）      探索・類似検索の子プロセス（未実装。要件定義 8.31、DEC-041）。
-                      最小限の検索用射影だけを受け取り、候補 ID・スコア・鮮度だけを返す
+shittaka（Rust）      探索・類似検索の子プロセス（要件定義 8.31、DEC-041）。探索検索のたびに起動し、答えたら終わる。
+                      最小限の検索用射影だけを受け取り、候補 ID・スコアだけを返す
 ```
 
 - 利用者には単一の製品として見せる。`owl sync start` が `owl serve` を起動し、`owl serve` が hushway を子プロセスとして起動する。`owl sync stop` で両方を止める。TUI（引数なしの `owl`）は、画面を開いている間 hushway を子プロセスとして起動・監督し、画面を閉じると止める（`--offline` で起動しない。11.7.1）。
@@ -22,7 +22,9 @@ shittaka（Rust）      探索・類似検索の子プロセス（未実装。�
 - `owl sync start` は、`owl serve` をこの端末の画面から切り離して起動し（標準入出力も引き継がない）、待受を確かめてから終わる。待受に至らなければ、`owl serve` が残した理由を示す。`owl sync stop` は停止の要求（`.owl/run/stop`）を置いて終わるのを待つだけで、プロセスを強制終了しない。`owl serve` を前面で動かしているときは Ctrl+C でも止まる。
 - `owl serve` は同期の状態を `.owl/state/sync-status.json` に書き、`owl sync status` はそれを読む（端末ごとの接続状態・最終同期日時・未同期の件数・隔離中の件数、FR-SYN-009）。会計データの平文は書かない。状態は止まるときに消すので、動いていないのに状態が残っていれば、指示なしに終わったものとして最後の状態の時刻とともに示す。読めない状態を「問題なし」と見せない。最終同期日時と、未同期・隔離中の件数は、転送（9.11）を実装するまで「分からない」と示す。
 - TUI と `owl serve` は同じアドレスで待ち受けるので、`owl serve` が動いている間に開いた TUI は、アドレスの使用中を通信の表示に示す（記帳はできる。TUI の側の通信が要らなければ `--offline`）。
-- shittaka の起動・監督・IPC は基盤層が担い、検索用射影の作成は Query 層の純粋関数、表示は Interface が担う。IPC の保護（接続元のプロセス確認・セッショントークン・1 接続）は hushway と同じ方式とし、詳細は実装時に本節へ足す。shittaka が止まっても記帳と法定検索は止めない。
+- shittaka の起動と IPC は基盤層（`Infrastructure.Shittaka`・`Infrastructure.Ipc.Search`）が担い、検索用射影の作成と候補の照合は Query 層の純粋関数（`Query.ExploratorySearch`）、表示は Interface（`owl explore`）が担う。画面は shittaka と IPC を import せず、起動の組み立て（`app/Main.hs`）が探索の関数を渡す。shittaka が止まっても記帳と法定検索は止めない。
+- shittaka は常駐しない。`owl explore` のたびに、owl が口を作り（hushway と同じ `Infrastructure.Ipc.Pipe`：利用者だけの口・接続元の PID の照合・1 接続）、shittaka を起動して標準入力でセッショントークンを渡す。shittaka は `Hello`（版とトークン）を送り、owl は定数時間でトークンを比べてから、射影（`Document` の列）と `Query` を送る。shittaka は `Results`（識別子とスコア）か `Rejected`（理由だけ。入力の内容は含まない）を返す。定義は `proto/owl/search/v1/search.proto`、符号化の例は同じフォルダの `vectors.txt` で、Rust と Haskell の両方のテストが同じ例を使う。
+- 失敗は探索検索だけを使えなくし、理由を区別して示す：実行ファイルがない・起動できない（`SearchMissing`）、接続した相手・版・トークンが合わない（`SearchUntrusted`）、答える前に止まった（`SearchStopped`）、射影を拒否した（`SearchRejected`）。起動し直さない（次の `owl explore` で改めて起動する）。実行ファイルの場所は `OWL_SHITTAKA`、なければ owl と同じフォルダ。
 - hushway が止まった・IPC の確認に失敗したら、owl は理由を示して起動し直す。待受まで至らない起動が続く間は 1 秒・2 秒・4 秒と間隔を延ばし、3 回で諦める（待受まで至れば数え直す）。実行ファイルがない・待受できない・端末の Peer ID を読めないときは、起動し直しても直らないので起動し直さない。どの場合も記帳は止めない。
 
 ## 9.9.2. 責務の分担
