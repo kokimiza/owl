@@ -4,7 +4,8 @@
     "recordingTransaction": { "text": "recording the transaction" },
     "reversingJournal": { "text": "reversing the journal" },
     "savingSettings": { "text": "saving settings" },
-    "savingMaster": { "text": "saving master data" }
+    "savingMaster": { "text": "saving master data" },
+    "searching": { "text": "searching" }
   },
   "elapsed": {
     "$params": { "seconds": "Int" },

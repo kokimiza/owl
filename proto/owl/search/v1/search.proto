@@ -12,9 +12,12 @@ package owl.search.v1;
 // プロトコルの版。Hello で確かめ、違えば接続を切る。
 // 1：この定義
 //
-// 順序：shittaka が Hello を送る → owl が Document を 0 個以上送る → owl が Query を送る →
-// shittaka が Results か Rejected を返す（Query を続けてよい）。owl が口を閉じたら終わる。
-// Document を拒否したときは Rejected を返して終わる（以後の Query に答えない）。
+// 順序：shittaka が Hello を送る → owl が Document を 0 個以上送る（shittaka は索引に加えた件数が
+// 64 の倍数になるたびに Progress を返す）→ owl が Seal を送る → shittaka が Ready を返す →
+// owl が Query を送り、shittaka が Results か Rejected を返す（Query を続けてよい）。owl が口を閉じたら終わる。
+// owl は Document を送る間も Progress を読む（読まなければ双方の口が詰まる）。
+// Seal より前の Query、Seal より後の Document・Seal は Malformed として拒否する。
+// 拒否したときは Rejected を返して終わる（以後のメッセージに答えない）。
 
 // ---- owl → shittaka ----
 
@@ -22,6 +25,7 @@ message ToSearch {
   oneof body {
     Document document = 1;
     Query query = 2;
+    Seal seal = 3;
   }
 }
 
@@ -37,6 +41,9 @@ message Document {
   string text = 3;  // 1〜64 KiB。改行・タブ以外の制御文字を含まない
 }
 
+// 文書を送り終えた。
+message Seal {}
+
 message Query {
   string text = 1;  // 1〜4 KiB
   uint32 limit = 2; // 1〜100
@@ -49,6 +56,8 @@ message FromSearch {
     Hello hello = 1;
     Results results = 2;
     Rejected rejected = 3;
+    Progress progress = 4;
+    Ready ready = 5;
   }
 }
 
@@ -66,6 +75,16 @@ message Results {
 message Candidate {
   string id = 1;
   float score = 2;  // 有限の値
+}
+
+// 索引に加えた文書の件数（その時点まで）。
+message Progress {
+  uint32 indexed = 1;
+}
+
+// 準備ができた。count は索引の文書の件数。
+message Ready {
+  uint32 count = 1;
 }
 
 // 入力の内容は含めない。

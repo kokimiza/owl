@@ -26,7 +26,7 @@
 | 19 | P1 | 制作資産・補助金、法人化・承継・関係当事者、源泉徴収・申告後の事象、エージェント主体・承継アクセス | 未着手（設計のみ。6.28〜6.31） |
 | 20 | P2 | ロイヤリティの変動対価、決算期変更・廃業・清算、継続企業の評価記録 | 未着手（設計のみ。6.28、6.29） |
 | 17 | P2 | 予算・費用配賦・資金繰り予測の高度なモデル | 未着手 |
-| 21 | P1 | 探索・類似検索（shittaka、要件 8.31・8.32） | 一部（`owl explore` まで実装。Linux・macOS の CI の確認待ち。8.32 の候補の提示は未着手） |
+| 21 | P1 | 探索・類似検索（shittaka、要件 8.31・8.32） | 一部（`owl explore` と TUI の探索検索の画面まで実装。Linux・macOS の CI の確認待ち。8.32 の候補の提示は未着手） |
 
 ## Phase 0：会計の中核（完了）
 
@@ -216,7 +216,7 @@
 | T21-02 | `crates/shittaka`：Qdrant Edge 0.9.0 の揮発性の索引（BM25・鍵付きハッシュ・起動時の掃除）と IPC | 一部 | `crates/shittaka/src/{index,ipc}.rs`・`ipc/wire.rs`・`main.rs`、`tests/{index,ipc}.rs`、`proto/owl/search/v1/`、`ci/cargo_audit.py`（勧告の例外。期限 2027-06-30） | Linux・macOS の CI でのビルドとテスト、release ビルドの時間とサイズの計測 |
 | T21-03 | Haskell 側の射影（Query 層の純粋関数）と候補の照合 | 完了 | `Query.ExploratorySearch`、`test/Query/ExploratorySearchSpec.hs` | — |
 | T21-04 | shittaka の起動・IPC（Infrastructure） | 完了 | `Infrastructure.Shittaka`・`Infrastructure.Ipc.Search`、`test/Infrastructure/{ShittakaSpec,Ipc/SearchSpec}.hs` | — |
-| T21-05 | 探索検索のコマンド（Interface）と鮮度・近似の表示 | 一部 | `owl explore`（`Interface.Controller.Search.Explore`・`Interface.Presenter.Search.Explore`・`messages/search/explore/`） | 画面（TUI）への組み込み |
+| T21-05 | 探索検索のコマンド・画面（Interface）と鮮度・近似の表示、画面での索引の準備と進捗（FR-SRH-013） | 完了 | `owl explore`（`Interface.Controller.Search.Explore`・`Interface.Presenter.Search.Explore`・`messages/search/explore/`）、TUI の探索検索の画面（`/`。`Interface.Tui` の `indexing`・`Interface.View.Search.Explore`）、`Seal`・`Progress`・`Ready`（`search.proto`）、`test/Interface/TuiSpec.hs` | — |
 | T21-06 | 類似に基づく候補の提示（要件 8.32：似た仕訳・重複の疑い・逸脱・分類・契約） | 未着手 | `docs/requirements/08-functional/32-similarity-suggestions.md` | 用途ごとの射影の拡張と読み取りモデル（`*Explanation`） |
 
 ## 次に取り組む順

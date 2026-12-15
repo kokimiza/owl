@@ -4,7 +4,8 @@
     "recordingTransaction": { "text": "取引を記録中" },
     "reversingJournal": { "text": "仕訳を取消中" },
     "savingSettings": { "text": "設定を保存中" },
-    "savingMaster": { "text": "マスタを保存中" }
+    "savingMaster": { "text": "マスタを保存中" },
+    "searching": { "text": "探索検索中" }
   },
   "elapsed": { "text": " · {seconds} 秒" }
 }

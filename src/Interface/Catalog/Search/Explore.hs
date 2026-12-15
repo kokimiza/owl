@@ -20,6 +20,12 @@ module Interface.Catalog.Search.Explore
     , rejectedText
     , stillWorksText
     , noBookText
+    , currentText
+    , titleText
+    , queryLabelText
+    , noAnswerText
+    , preparingText
+    , notReadyText
     )
 where
 
@@ -43,8 +49,21 @@ journalLabelText = journalLabel . localeOf
 scoreLabelText = scoreLabel . localeOf
 
 
-rebuiltText :: Language -> Int -> Text
+rebuiltText, currentText :: Language -> Int -> Text
 rebuiltText = rebuilt . localeOf
+currentText = current . localeOf
+
+
+titleText, queryLabelText, noAnswerText :: Language -> Text
+titleText = title . localeOf
+queryLabelText = queryLabel . localeOf
+noAnswerText = noAnswer . localeOf
+
+
+-- | 索引に加えた件数と対象の件数。
+preparingText, notReadyText :: Language -> Int -> Int -> Text
+preparingText = preparing . localeOf
+notReadyText = notReady . localeOf
 
 
 emptyQueryText, queryControlText :: Language -> Text

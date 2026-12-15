@@ -14,8 +14,8 @@ use prost::Message;
 use shittaka::index::{Index, IndexError};
 use shittaka::ipc::wire::{self, from_search, to_search};
 use shittaka::ipc::{
-    IpcError, MAX_MESSAGE, Request, SessionToken, decode_request, encode_hello, encode_rejected,
-    encode_results, read_frame, serve, write_frame,
+    IpcError, MAX_MESSAGE, PROGRESS_EVERY, Request, SessionToken, decode_request, encode_hello,
+    encode_progress, encode_ready, encode_rejected, encode_results, read_frame, serve, write_frame,
 };
 use shittaka::{Candidate, DocumentId, DocumentKind, SearchDocument, SearchQuery};
 
@@ -69,6 +69,7 @@ fn fr_srh_010_owl_to_search_vectors_read_into_the_expected_requests() {
         decode_request(&vector("owl-to-search", "query")),
         Ok(Request::Query(SearchQuery::new("toner".to_owned(), 10).expect("query")))
     );
+    assert_eq!(decode_request(&vector("owl-to-search", "seal")), Ok(Request::Seal));
 }
 
 #[test]
@@ -84,6 +85,9 @@ fn fr_srh_010_search_to_owl_vectors_match_the_encoding() {
         encode_rejected(wire::Reason::DuplicateId),
         vector("search-to-owl", "rejected-duplicate-id")
     );
+    assert_eq!(encode_progress(64), vector("search-to-owl", "progress"));
+    assert_eq!(encode_ready(3), vector("search-to-owl", "ready"));
+    assert_eq!(encode_ready(0), vector("search-to-owl", "ready-empty"));
 }
 
 fn to_search(body: to_search::Body) -> Vec<u8> {
@@ -100,6 +104,10 @@ fn document(id: &str, kind: wire::Kind, text: &str) -> Vec<u8> {
 
 fn query(text: &str, limit: u32) -> Vec<u8> {
     to_search(to_search::Body::Query(wire::Query { text: text.to_owned(), limit }))
+}
+
+fn seal() -> Vec<u8> {
+    to_search(to_search::Body::Seal(wire::Seal {}))
 }
 
 #[test]
@@ -191,6 +199,7 @@ fn fr_srh_010_session_says_hello_then_answers_each_query() {
         &[
             document("e-1", wire::Kind::Evidence, "コピー用紙 文具店"),
             document("j-1", wire::Kind::Journal, "電気料金"),
+            seal(),
             query("コピー用紙", 10),
             query("電気料金", 10),
             query("zebra", 10),
@@ -198,13 +207,66 @@ fn fr_srh_010_session_says_hello_then_answers_each_query() {
         temp_index,
     );
     assert_eq!(result, Ok(()));
-    assert_eq!(replies.len(), 4);
+    assert_eq!(replies.len(), 5);
     assert!(
         matches!(&replies[0], from_search::Body::Hello(h) if h.version == 1 && h.token == (0..32).collect::<Vec<u8>>())
     );
-    assert_eq!(result_ids(&replies[1]), vec!["e-1"]);
-    assert_eq!(result_ids(&replies[2]), vec!["j-1"]);
-    assert_eq!(result_ids(&replies[3]), Vec::<String>::new());
+    assert!(matches!(&replies[1], from_search::Body::Ready(r) if r.count == 2));
+    assert_eq!(result_ids(&replies[2]), vec!["e-1"]);
+    assert_eq!(result_ids(&replies[3]), vec!["j-1"]);
+    assert_eq!(result_ids(&replies[4]), Vec::<String>::new());
+}
+
+#[test]
+fn fr_srh_013_progress_is_reported_while_indexing_and_ready_after_the_seal() {
+    let total = 2 * PROGRESS_EVERY + 2;
+    let mut messages: Vec<Vec<u8>> = (0..total)
+        .map(|n| document(&format!("j-{n}"), wire::Kind::Journal, &format!("摘要 {n}")))
+        .collect();
+    messages.push(seal());
+    let (result, replies) = session(&messages, temp_index);
+    assert_eq!(result, Ok(()));
+    let after_hello: Vec<String> = replies
+        .iter()
+        .skip(1)
+        .map(|body| match body {
+            from_search::Body::Progress(p) => format!("progress {}", p.indexed),
+            from_search::Body::Ready(r) => format!("ready {}", r.count),
+            other => format!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        after_hello,
+        vec![
+            format!("progress {PROGRESS_EVERY}"),
+            format!("progress {}", 2 * PROGRESS_EVERY),
+            format!("ready {total}"),
+        ]
+    );
+}
+
+#[test]
+fn fr_srh_013_empty_index_is_ready_with_zero_documents() {
+    let (result, replies) = session(&[seal(), query("電気料金", 10)], temp_index);
+    assert_eq!(result, Ok(()));
+    assert!(matches!(&replies[1], from_search::Body::Ready(r) if r.count == 0));
+    assert_eq!(result_ids(&replies[2]), Vec::<String>::new());
+}
+
+#[test]
+fn fr_srh_013_out_of_order_messages_are_rejected() {
+    let cases = [
+        vec![document("a", wire::Kind::Journal, "電気料金"), query("電気料金", 10)],
+        vec![seal(), document("a", wire::Kind::Journal, "電気料金")],
+        vec![seal(), seal()],
+    ];
+    for messages in cases {
+        let (result, replies) = session(&messages, temp_index);
+        assert_eq!(result, Err(IpcError::Rejected(wire::Reason::Malformed)));
+        assert!(
+            matches!(replies.last(), Some(from_search::Body::Rejected(r)) if r.reason == i32::from(wire::Reason::Malformed))
+        );
+    }
 }
 
 #[test]

@@ -1,10 +1,14 @@
 # search.proto の符号化の例。Rust（crates/shittaka/tests/ipc.rs）と Haskell（test/Infrastructure/Ipc/SearchSpec.hs）が
 # 同じ例で、互いの実装が定義どおりに符号化・読み取りすることを確かめる。
 # 書式：<向き> <名前> <ToSearch または FromSearch の 16 進>（長さの前置は含まない）
-# 値：トークン 00..1f、識別子 e-1 / a、テキスト「コピー」/ toner、スコア 1.5 / 0.25
+# 値：トークン 00..1f、識別子 e-1 / a、テキスト「コピー」/ toner、スコア 1.5 / 0.25、進み具合 64、件数 3 / 0
 owl-to-search document 0a120a03652d3110011a09e382b3e38394e383bc
 owl-to-search query 12090a05746f6e6572100a
 search-to-owl hello 0a2408011220000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
 search-to-owl results 12160a0a0a03652d31150000c03f0a080a0161150000803e
 search-to-owl no-results 1200
 search-to-owl rejected-duplicate-id 1a020804
+owl-to-search seal 1a00
+search-to-owl progress 22020840
+search-to-owl ready 2a020803
+search-to-owl ready-empty 2a00

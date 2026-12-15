@@ -2,15 +2,17 @@
 module Infrastructure.ShittakaSpec (spec) where
 
 import Data.Either (isLeft)
+import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.Text (Text)
 import System.Directory (exeExtension)
 import System.FilePath ((<.>), (</>))
 import Test.Hspec
 
+import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
 import Domain.Shared.Id (Id (..))
-import Infrastructure.Shittaka (exploreOnce)
+import Infrastructure.Shittaka (exploreOnce, withSearch)
 import Query.ExploratorySearch
 import Support.Platform (hushwayExecutable, shittakaExecutable, within)
 
@@ -53,3 +55,27 @@ spec = within 120 $ describe "exploreOnce" do
         q <- query "電気料金"
         result <- exploreOnce exe docs q
         result `shouldSatisfy` isLeft
+
+    describe "withSearch" do
+        it "FR-SRH-013 reports progress while indexing and answers several queries after it is ready" do
+            exe <- shittakaExecutable
+            seen <- newIORef []
+            let
+                many = [doc n ("摘要 " <> T.show n) | n <- [1 .. 130]] <> docs'
+                docs' = [doc 1001 "電気料金 事務所"]
+            electricity <- query "電気料金"
+            zebra <- query "zebra"
+            result <- withSearch exe many (\n -> modifyIORef' seen (n :)) \ask -> do
+                first <- ask electricity
+                second <- ask zebra
+                pure (fmap (map fst) first, second)
+            result `shouldBe` Right (Right [documentId (doc 1001 "")], Right [])
+            reverse <$> readIORef seen `shouldReturn` [64, 128]
+        it "FR-SRH-013 is ready at once for an empty projection" do
+            exe <- shittakaExecutable
+            q <- query "電気料金"
+            withSearch exe [] (const (pure ())) ($ q) `shouldReturn` Right (Right [])
+        it "FR-SRH-007 does not hand out the query port when the projection is refused" do
+            exe <- shittakaExecutable
+            withSearch exe [doc 1 "電気料金", doc 1 "コピー用紙"] (const (pure ())) (const (pure ()))
+                `shouldReturn` Left (SearchRejected RejectedDuplicate)

@@ -36,6 +36,8 @@ searchVersion = 1
 data ToSearch
     = SendDocument SearchDocument
     | SendQuery ExploreQuery
+    | -- | 文書を送り終えた
+      SealDocuments
     deriving stock (Eq, Show)
 
 
@@ -45,6 +47,10 @@ data FromSearch
     | -- | 識別子とスコア（shittaka が並べた順）
       SearchResults [(Text, Float)]
     | SearchRefused RejectReason
+    | -- | 索引に加えた件数
+      SearchProgress Int
+    | -- | 準備ができた（索引の件数）
+      SearchReady Int
     deriving stock (Eq, Show)
 
 
@@ -54,6 +60,7 @@ encodeToSearch =
         SendDocument d ->
             message 1 (text 1 (documentId d) <> varint 2 (kind (documentKey d)) <> text 3 (documentText d))
         SendQuery q -> message 2 (text 1 (queryText q) <> varint 2 (fromIntegral (queryLimit q)))
+        SealDocuments -> message 3 mempty
     where
         text n = bytes n . TE.encodeUtf8
         kind = \case
@@ -64,7 +71,7 @@ encodeToSearch =
 -- | 読めない・定義に合わないメッセージは 'Nothing'。
 decodeFromSearch :: ByteString -> Maybe FromSearch
 decodeFromSearch input = do
-    (n, body) <- decodeFields input >>= lastOf [1, 2, 3]
+    (n, body) <- decodeFields input >>= lastOf [1 .. 5]
     fields <- case body of
         Bytes b -> decodeFields b
         _ -> Nothing
@@ -75,8 +82,14 @@ decodeFromSearch input = do
             guard (version <= fromIntegral (maxBound :: Word32) && BS.length token == tokenLength)
             pure (SearchHello (fromIntegral version) token)
         2 -> SearchResults <$> traverse candidate [v | (1, v) <- fields]
-        _ -> varintAt 1 fields >>= fmap SearchRefused . reason
+        3 -> varintAt 1 fields >>= fmap SearchRefused . reason
+        4 -> SearchProgress <$> count fields
+        _ -> SearchReady <$> count fields
     where
+        count fields = do
+            n <- varintAt 1 fields
+            guard (n <= fromIntegral (maxBound :: Word32))
+            pure (fromIntegral n)
         candidate = \case
             Bytes b -> do
                 fields <- decodeFields b

@@ -61,6 +61,9 @@ spec = do
             v <- vector "owl-to-search" "document"
             -- 例と同じ値なら同じバイト列になる（識別子だけ差し替える）
             BS.drop 7 v `shouldBe` BS.drop (2 + 2 + 36) (encodeToSearch (SendDocument d))
+        it "FR-SRH-013 encodes the end of the documents as in the shared vectors" do
+            v <- vector "owl-to-search" "seal"
+            encodeToSearch SealDocuments `shouldBe` v
         it "FR-SRH-010 marks journal documents with their kind" do
             let
                 d = SearchDocument (JournalKey (Id (UUID.fromWords 1 2 3 4))) "摘要"
@@ -96,6 +99,17 @@ spec = do
         it "reads a candidate without a score as score zero (the proto3 default)" do
             decodeFromSearch (build (message 2 (message 1 (bytes 1 "a"))))
                 `shouldBe` Just (SearchResults [("a", 0)])
+        it "FR-SRH-013 reads progress and readiness as in the shared vectors" do
+            progress <- vector "search-to-owl" "progress"
+            decodeFromSearch progress `shouldBe` Just (SearchProgress 64)
+            ready <- vector "search-to-owl" "ready"
+            decodeFromSearch ready `shouldBe` Just (SearchReady 3)
+            empty <- vector "search-to-owl" "ready-empty"
+            decodeFromSearch empty `shouldBe` Just (SearchReady 0)
+        it "FR-SRH-013 refuses a count that does not fit or has the wrong type" do
+            decodeFromSearch (build (message 4 (varint 1 (2 ^ (32 :: Int))))) `shouldBe` Nothing
+            decodeFromSearch (build (message 5 (bytes 1 "x"))) `shouldBe` Nothing
+            decodeFromSearch (build (message 6 mempty)) `shouldBe` Nothing
         it "FR-SRH-010 refuses garbage and empty messages" do
             decodeFromSearch (BS.pack [0xff, 0xff]) `shouldBe` Nothing
             decodeFromSearch BS.empty `shouldBe` Nothing

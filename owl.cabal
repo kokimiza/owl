@@ -420,6 +420,7 @@ library
         Interface.View.Master.MasterList
         Interface.Presenter.Preferences.Settings
         Interface.View.Preferences.Settings
+        Interface.View.Search.Explore
         Interface.Catalog.Token
         Interface.Controller.Form
         Interface.Controller.Book.CreateBook

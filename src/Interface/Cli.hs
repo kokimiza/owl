@@ -23,6 +23,7 @@ module Interface.Cli
     , LaunchError (..)
     , Command (..)
     , parseInvocation
+    , defaultExploreLimit
     , parseLaunch
     )
 where

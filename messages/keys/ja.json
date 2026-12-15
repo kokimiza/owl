@@ -7,7 +7,12 @@
     "previousField": { "text": "前の欄" },
     "submit": { "text": "送信" }
   },
+  "explore": {
+    "back": { "text": "戻る" },
+    "search": { "text": "検索" }
+  },
   "journal": {
+    "explore": { "text": "探索検索" },
     "masterData": { "text": "マスタ" },
     "newTransaction": { "text": "取引の記録" },
     "next": { "text": "次へ" },

@@ -11,6 +11,7 @@ module Interface.Catalog.Keys
     , masterKeys
     , formKeys
     , lookupKeys
+    , exploreKeys
     , hintLine
     )
 where
@@ -30,6 +31,7 @@ import Interface.Controller.Keys (ScreenKeys (..))
 import Interface.Controller.Master.Lookup (LookupKey (..))
 import Interface.Controller.Master.MasterList (MasterKey (..), MasterTab (..))
 import Interface.Controller.Preferences.Settings (SettingsKey (..))
+import Interface.Controller.Search.Explore (ExploreKey (..))
 
 
 $( haraglideDispatcher
@@ -56,6 +58,7 @@ journalKeys lang = ScreenKeys keys say
             ReverseSelected -> [bind 'r']
             OpenMasterFromJournal -> [masterKey]
             OpenSettings -> [bind 's']
+            OpenExplore -> [bind '/']
             Quit -> [bind 'q', bind Vty.KEsc]
         say = \case
             JournalPrevious -> journalPrevious locale
@@ -64,6 +67,7 @@ journalKeys lang = ScreenKeys keys say
             ReverseSelected -> journalReverseSelected locale
             OpenMasterFromJournal -> journalMasterData locale
             OpenSettings -> journalSettings locale
+            OpenExplore -> journalExplore locale
             Quit -> journalQuit locale
 
 
@@ -172,6 +176,19 @@ lookupKeys lang = ScreenKeys keys say
             PickAcceptNext -> lookupFillInNextField locale
             PickAcceptPrevious -> lookupFillInPreviousField locale
             PickClose -> lookupClose locale
+
+
+-- | 探索検索の画面（文字は探す言葉の欄に入る）。
+exploreKeys :: Language -> ScreenKeys ExploreKey
+exploreKeys lang = ScreenKeys keys say
+    where
+        locale = localeOf lang
+        keys = \case
+            RunSearch -> [bind Vty.KEnter]
+            CloseExplore -> [bind Vty.KEsc]
+        say = \case
+            RunSearch -> exploreSearch locale
+            CloseExplore -> exploreBack locale
 
 
 -- | 下部の案内の 1 行：キー（複数なら @/@ で区切る）と説明を並べる。

@@ -7,7 +7,12 @@
     "previousField": { "text": "previous field" },
     "submit": { "text": "submit" }
   },
+  "explore": {
+    "back": { "text": "back" },
+    "search": { "text": "search" }
+  },
   "journal": {
+    "explore": { "text": "explore" },
     "masterData": { "text": "master data" },
     "newTransaction": { "text": "new transaction" },
     "next": { "text": "next" },

@@ -3,6 +3,9 @@ module Interface.Tui
     ( FormKind (..)
     , submit
     , NetworkFeed (..)
+    , Indexer
+    , TuiEvent (..)
+    , indexing
     , runTui
     , failLaunch
     , failDevice
@@ -12,11 +15,12 @@ where
 import Brick.BChan (BChan, newBChan, writeBChan, writeBChanNonBlocking)
 import Brick.Focus (FocusRing, focusGetCurrent, focusNext, focusPrev, focusRing, focusRingCursor)
 import Brick.Keybindings (handleKey)
-import Brick.Main (App (..), customMainWithDefaultVty, halt)
+import Brick.Main (App (..), customMainWithDefaultVty, halt, showCursorNamed)
 import Brick.Types (BrickEvent (..), EventM, Widget, nestEventM')
 import Brick.Widgets.Core (Padding (..), padBottom, vBox)
 import Brick.Widgets.Edit (Editor, applyEdit, editorText, getEditContents, handleEditorEvent)
 import Control.Concurrent (forkIO, killThread, threadDelay)
+import Control.Concurrent.MVar (MVar, newMVar, putMVar, readMVar, takeMVar, tryTakeMVar)
 import Control.Exception
     ( SomeAsyncException
     , SomeException
@@ -28,8 +32,9 @@ import Control.Exception
 import Control.Monad (forever, unless, void)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.State.Strict (get, put)
+import Data.Foldable (traverse_)
 import Data.List (findIndex)
-import Data.Maybe (fromMaybe, isJust, isNothing)
+import Data.Maybe (catMaybes, fromMaybe, isJust, isNothing)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.Time.Clock (UTCTime, getCurrentTime)
@@ -52,7 +57,8 @@ import Infrastructure.OpenBook
 import Interface.Catalog.Activity (Activity (..))
 import Interface.Catalog.Header (crumbSeparator, versionLabel)
 import Interface.Catalog.Keys
-    ( formKeys
+    ( exploreKeys
+    , formKeys
     , hintLine
     , journalKeys
     , lookupKeys
@@ -61,8 +67,9 @@ import Interface.Catalog.Keys
     )
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Launch (deviceUnusableText, launchErrorText, usageText)
+import Interface.Catalog.Search.Explore (noAnswerText, queryLabelText, titleText)
 import Interface.Catalog.Token (defaultActorName)
-import Interface.Cli (LaunchError)
+import Interface.Cli (LaunchError, defaultExploreLimit)
 import Interface.Controller.Book.CreateBook (bookFields, bookUseCase)
 import Interface.Controller.Book.Recovery (recoveryFields)
 import Interface.Controller.Form (FormKey (..))
@@ -84,6 +91,7 @@ import Interface.Controller.Preferences.Settings
     , adjust
     , moveRow
     )
+import Interface.Controller.Search.Explore (Asker, ExploreKey (..), Indexer)
 import Interface.Controller.Transaction.RecordTransaction (transactionFields)
 import Interface.Forms
 import Interface.Preferences
@@ -108,12 +116,20 @@ import Interface.Presenter.Master.MasterList
     , presentMaster
     )
 import Interface.Presenter.Network.Pulse (PulsePanel (..), Source (..), presentPulse)
-import Interface.Presenter.Notice (Notice (..))
+import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Interface.Presenter.Preferences.Settings
     ( SettingsScreen (..)
     , presentPreferencesError
     , presentSaved
     , presentSettings
+    )
+import Interface.Presenter.Search.Explore
+    ( Freshness (..)
+    , presentExplore
+    , presentIndexing
+    , presentNotReady
+    , presentQueryError
+    , presentUnavailable
     )
 import Interface.View.Form (belowField, drawForm, withPreface)
 import Interface.View.Header (belowHeader, drawHeader)
@@ -124,8 +140,16 @@ import Interface.View.Name (Name (..))
 import Interface.View.Network.Pulse (drawPulse)
 import Interface.View.Notice (drawFooter)
 import Interface.View.Preferences.Settings (drawSettings)
+import Interface.View.Search.Explore (drawExplore)
 import Interface.View.Theme (attributes)
 import Paths_owl (version)
+import Query.ExploratorySearch
+    ( ExploreUnavailable (..)
+    , SearchDocument
+    , matchCandidates
+    , mkExploreQuery
+    , projectDocuments
+    )
 import Query.NetworkPulse
     ( EngineStop
     , NetworkPulseView
@@ -158,6 +182,17 @@ data Mode where
     Setting :: SettingsRow -> Preferences -> Mode
     -- | マスタ画面：選んだタブと、表の中で選んだ行。
     Viewing :: MasterTab -> Int -> Mode
+    -- | 探索検索の画面：探す言葉の欄と、最後の結果の行。
+    Exploring :: Editor Text Name -> [Text] -> Mode
+
+
+-- | 探索検索の索引の状態（FR-SRH-013）。
+data Finder
+    = -- | 準備中：索引に加えた件数と対象の件数
+      Preparing Int Int
+    | -- | 準備完了：索引にした射影と問い合わせの口
+      Prepared [SearchDocument] Asker
+    | Unprepared ExploreUnavailable
 
 
 data Tui = Tui {
@@ -175,11 +210,14 @@ data Tui = Tui {
     , pending :: Maybe (Activity, UTCTime)
     -- ^ 待っている遷移と、待ち始めた時刻
     , events :: BChan TuiEvent
+    , finder :: Finder
+    , projections :: MVar [SearchDocument]
+    -- ^ 索引を作り直させる射影（索引の準備のスレッドが受け取る）
     }
 
 
 {- | 画面の外から届く出来事：時間の経過、hushway の通信の様子・停止、待っていた遷移の結果と、
-遷移の処理の不具合（画面のスレッドで投げ直す）。
+遷移の処理の不具合（画面のスレッドで投げ直す）、探索検索の索引の準備の進み具合・準備完了・失敗。
 -}
 data TuiEvent
     = Tick
@@ -187,6 +225,9 @@ data TuiEvent
     | Lost EngineStop
     | Finished (Tui -> Tui)
     | Crashed SomeException
+    | Indexing Int Int
+    | Explorable [SearchDocument] Asker
+    | Unexplorable ExploreUnavailable
 
 
 fillOut :: Ord f => FormKind f -> Back -> [(f, Text)] -> Mode
@@ -284,6 +325,7 @@ app =
         appDraw = draw
         , appChooseCursor = \t -> case mode t of
             Filling _ _ ring _ _ -> focusRingCursor (const ring) t
+            Exploring _ _ -> showCursorNamed ExploreField
             _ -> const Nothing
         , appHandleEvent = handle
         , appStartEvent = pure ()
@@ -295,7 +337,7 @@ draw :: Tui -> [Widget Name]
 draw t =
     drawPulse
         1
-        activity
+        activities
         panel
         : drawFooter footer
         : underHeader case mode t of
@@ -323,13 +365,27 @@ draw t =
                     overlay <> [form]
             Setting row draft -> [drawSettings (presentSettings row draft) (notice t)]
             Viewing tab row -> [drawMaster (master t tab) row (notice t)]
+            Exploring editor results ->
+                [ drawExplore
+                    (queryLabelText lang)
+                    editor
+                    (if null results then [noAnswerText lang] else results)
+                    (notice t)
+                ]
     where
         lang = language t
         lifetime = fromIntegral (prefPulseSeconds (shown t))
-        activity = presentActivity lang (clock t) (frame t) <$> pending t
+        -- 遷移を待つ行と、探索検索の索引の準備の行（FR-SRH-013）
+        activities =
+            catMaybes
+                [ presentActivity lang (clock t) (frame t) <$> pending t
+                , case finder t of
+                    Preparing indexed total -> Just (presentIndexing lang (frame t) indexed total)
+                    _ -> Nothing
+                ]
         panel = presentPulse lang (source t) lifetime (clock t) (frame t) (pulse t)
         -- 右下の通信表示（行数＋状態）と最下行の操作案内の分だけ、画面の下部を空ける
-        reserved = 1 + 1 + length (panelRows panel) + maybe 0 (const 1) activity
+        reserved = 1 + 1 + length (panelRows panel) + length activities
         -- 重ねる一覧は最上行の下へずらし、画面そのもの（最後のレイヤー）は最上行の下に並べる
         underHeader layers = case reverse layers of
             screen : overlays ->
@@ -353,6 +409,7 @@ draw t =
                 in
                     masterTitle m : [name | (name, True) <- masterTabs m]
             Setting row draft -> [settingsTitle (presentSettings row draft)]
+            Exploring _ _ -> crumbs Browsing <> [titleText lang]
             Filling kind back ring fields picking ->
                 crumbs (backMode back)
                     <> [formTitle lang kind]
@@ -368,6 +425,7 @@ draw t =
                 Nothing -> hintLine (keyHints (formKeys lang (isJust (lookupContext kind ring fields))))
             Setting row draft -> settingsHelp (presentSettings row draft)
             Viewing tab _ -> masterHelp (master t tab)
+            Exploring _ _ -> hintLine (keyHints (exploreKeys lang))
         suggesting = \case
             Just (Suggesting n) -> Just n
             _ -> Nothing
@@ -386,12 +444,16 @@ handle event = do
         (_, AppEvent (Lost stop)) -> put t {pulse = loseEngine stop (pulse t)}
         (_, AppEvent (Finished done)) -> put (done t) {pending = Nothing}
         (_, AppEvent (Crashed e)) -> liftIO (throwIO e)
+        (_, AppEvent (Indexing indexed total)) -> put t {finder = Preparing indexed total}
+        (_, AppEvent (Explorable indexed ask)) -> put t {finder = Prepared indexed ask}
+        (_, AppEvent (Unexplorable why)) -> put t {finder = Unprepared why}
         -- 遷移を待つ間はキーを受け付けない（同じ操作を二重に送らない）
         (_, VtyEvent _) | isJust (pending t) -> pure ()
         (Browsing, VtyEvent (Vty.EvKey key [])) -> browse t key
         (Filling kind back ring fields picking, VtyEvent (Vty.EvKey key mods)) -> fill t kind back ring fields picking key mods
         (Setting row draft, VtyEvent (Vty.EvKey key [])) -> setting t row draft key
         (Viewing tab row, VtyEvent (Vty.EvKey key [])) -> viewing t tab row key
+        (Exploring editor results, VtyEvent (Vty.EvKey key mods)) -> exploring t editor results key mods
         _ -> pure ()
     where
         browse t key = void $ dispatch (journalKeys (language t)) key [] \case
@@ -407,6 +469,34 @@ handle event = do
                 [] -> pure ()
             OpenSettings -> put t {mode = Setting minBound (prefs t), notice = Nothing}
             OpenMasterFromJournal -> put (openMaster t)
+            -- 準備完了の知らせを受けるまでは開かず、進み具合か使えない理由を示す（FR-SRH-013）
+            OpenExplore -> case explorer t of
+                Right _ -> put t {mode = Exploring (editorText ExploreField (Just 1) mempty) [], notice = Nothing}
+                Left said -> put t {notice = Just said}
+        exploring t editor results key mods = do
+            handled <- dispatch (exploreKeys lang) key mods \case
+                CloseExplore -> put t {mode = Browsing, notice = Nothing}
+                RunSearch -> case (mkExploreQuery (T.concat (getEditContents editor)) defaultExploreLimit, explorer t) of
+                    (Left err, _) -> put t {notice = Just (Notice Failed [presentQueryError lang err])}
+                    (_, Left said) -> put t {notice = Just said}
+                    (Right query, Right (documents, ask)) -> transit t Searching do
+                        answer <- ask query
+                        pure \current -> case (mode current, answer) of
+                            (Exploring e _, Right candidates) ->
+                                current {
+                                    mode =
+                                        Exploring
+                                            e
+                                            (presentExplore lang Reflecting (bookState current) (matchCandidates documents candidates))
+                                    , notice = Nothing
+                                    }
+                            (_, Left why) -> current {notice = Just (Notice Failed (presentUnavailable lang why))}
+                            _ -> current
+            unless handled do
+                edited <- nestEventM' editor (handleEditorEvent event)
+                put t {mode = Exploring edited results}
+            where
+                lang = language t
         viewing t tab row key = void $ dispatch (masterKeys (language t) tab) key [] \case
             NextTab -> put t {mode = Viewing (nextTab tab) 0}
             PreviousTab -> put t {mode = Viewing (previousTab tab) 0}
@@ -471,6 +561,7 @@ handle event = do
                             put t {mode = fillOut (RecoveryForm code form) back recoveryFields, notice = Nothing}
                         | otherwise -> transit t (formActivity kind) do
                             (next, said) <- submit (language t) (openedBook t) kind form
+                            traverse_ (reindex t) next
                             pure \current -> case next of
                                 Just s ->
                                     current {
@@ -529,6 +620,54 @@ handle event = do
             | otherwise = pure (field, editor)
 
 
+{- | 探索検索の問い合わせの口と、索引にした射影。索引が今の帳簿の射影を反映していなければ使わず、
+準備の進み具合か使えない理由を返す（古い索引の結果を今の結果として見せない、FR-SRH-006・013）。
+-}
+explorer :: Tui -> Either Notice ([SearchDocument], Asker)
+explorer t = case finder t of
+    Prepared indexed ask
+        | indexed == current -> Right (indexed, ask)
+        | otherwise -> Left (presentNotReady lang 0 (length current))
+    Preparing indexed total -> Left (presentNotReady lang indexed total)
+    Unprepared why -> Left (Notice Failed (presentUnavailable lang why))
+    where
+        lang = language t
+        current = projectDocuments (bookState t)
+
+
+-- | 帳簿が変わって射影も変わったら、索引を作り直させる（FR-SRH-013）。
+reindex :: Tui -> OpenBook -> IO ()
+reindex t s =
+    unless (projected == projectDocuments (bookState t)) do
+        _ <- tryTakeMVar (projections t)
+        putMVar (projections t) projected
+    where
+        projected = projectDocuments (openedState s)
+
+
+{- | 探索検索の索引を、渡された射影ごとに作り直し続ける（FR-SRH-013）。準備の進み具合・準備完了・失敗を
+画面に知らせ、準備ができたら次の射影が届くまで問い合わせの口を開けておく。失敗しても記帳は止めない（FR-SRH-007）。
+-}
+indexing :: Indexer -> BChan TuiEvent -> MVar [SearchDocument] -> IO ()
+indexing indexer events projections' = forever do
+    documents <- takeMVar projections'
+    let
+        total = length documents
+        -- 進み具合は詰まれば捨てる（表示だけ）。準備完了と失敗は捨てない
+        progress n = void (writeBChanNonBlocking events (Indexing n total))
+        serve ask = writeBChan events (Explorable documents ask) >> void (readMVar projections')
+    writeBChan events (Indexing 0 total)
+    result <- tryJust synchronous (indexer documents progress serve)
+    case result of
+        Right (Right ()) -> pure ()
+        Right (Left why) -> writeBChan events (Unexplorable why)
+        Left _ -> writeBChan events (Unexplorable SearchStopped)
+
+
+synchronous :: SomeException -> Maybe SomeException
+synchronous e = maybe (Just e) (const Nothing) (fromException @SomeAsyncException e)
+
+
 -- | 画面のキーの一覧で振り分ける。受け付けたキーなら 'True'（衝突はテストで防ぎ、ここでは受け付けない）。
 dispatch
     :: (Bounded k, Enum k, Ord k, Show k)
@@ -545,8 +684,6 @@ transit t activity work = do
     started <- liftIO getCurrentTime
     _ <- liftIO (forkIO (tryJust synchronous work >>= writeBChan (events t) . either Crashed Finished))
     put t {pending = Just (activity, started)}
-    where
-        synchronous e = maybe (Just e) (const Nothing) (fromException @SomeAsyncException e)
 
 
 {- | 右下の通信の表示に流すもの（設計書 11.7.1）。何を流すか（hushway・偽の通信・なし）は起動する側が決め、
@@ -580,9 +717,11 @@ failDevice path = do
     exitWith (ExitFailure 4)
 
 
--- | 帳簿のフォルダ @root@ を、この端末（@peer@、鍵の置き場 @keys@）として開く。
-runTui :: NetworkFeed -> KeyStore -> UUID -> FilePath -> IO ()
-runTui feed keys peer root = do
+{- | 帳簿のフォルダ @root@ を、この端末（@peer@、鍵の置き場 @keys@）として開く。
+探索検索の索引は @indexer@ で、開いた帳簿の射影から裏で作り始める（FR-SRH-013）。
+-}
+runTui :: NetworkFeed -> Indexer -> KeyStore -> UUID -> FilePath -> IO ()
+runTui feed indexer keys peer root = do
     name <- maybe defaultActorName T.pack <$> firstJust [lookupEnv "USERNAME", lookupEnv "USER"]
     actor <- either (\e -> failWith [T.show e]) pure (mkUser name)
     day <- localDay . zonedTimeToLocalTime <$> getZonedTime
@@ -597,31 +736,39 @@ runTui feed keys peer root = do
         Right s -> do
             events <- newBChan 64
             void (forkIO (ticking events))
+            let
+                documents = projectDocuments (openedState s)
+            projections' <- newMVar documents
             -- 出来事は詰まれば捨てる（表示だけ）。停止の理由は捨てない
             let
                 network = feedRun feed (void . writeBChanNonBlocking events . Heard) (writeBChan events . Lost)
+            -- 索引の準備のスレッドは、閉じるときに止まるのを待たない。shittaka の答えを待つ読み込みは
+            -- 中断できないため。owl が終われば口が閉じ、shittaka は索引を消して終わる
             (_, vty) <- bracket (forkIO network) killThread \_ ->
-                customMainWithDefaultVty
-                    (Just events)
-                    app
-                    ( Tui
-                        s
-                        ( if isNothing (bookIdentity (openedState s))
-                            then fillOut BookForm ToJournal (bookFields day)
-                            else Browsing
+                bracket (forkIO (indexing indexer events projections')) (void . forkIO . killThread) \_ ->
+                    customMainWithDefaultVty
+                        (Just events)
+                        app
+                        ( Tui
+                            s
+                            ( if isNothing (bookIdentity (openedState s))
+                                then fillOut BookForm ToJournal (bookFields day)
+                                else Browsing
+                            )
+                            0
+                            warning
+                            day
+                            (checked now s emptyPulse)
+                            (feedSource feed)
+                            now
+                            0
+                            chosen
+                            file
+                            Nothing
+                            events
+                            (Preparing 0 (length documents))
+                            projections'
                         )
-                        0
-                        warning
-                        day
-                        (checked now s emptyPulse)
-                        (feedSource feed)
-                        now
-                        0
-                        chosen
-                        file
-                        Nothing
-                        events
-                    )
             Vty.shutdown vty
     where
         -- ponytail: 表示の有無にかかわらず一定間隔で描き直す。負荷が問題になれば行があるときだけにする

@@ -32,6 +32,7 @@ data Activity
     | ReversingJournal
     | SavingSettings
     | SavingMaster
+    | Searching
     deriving stock (Bounded, Enum, Eq, Show)
 
 
@@ -42,6 +43,7 @@ activityText lang = \case
     ReversingJournal -> activityReversingJournal (localeOf lang)
     SavingSettings -> activitySavingSettings (localeOf lang)
     SavingMaster -> activitySavingMaster (localeOf lang)
+    Searching -> activitySearching (localeOf lang)
 
 
 -- | 待った秒数（1 秒以上のときだけ添える）。

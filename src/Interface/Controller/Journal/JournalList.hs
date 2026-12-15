@@ -12,5 +12,6 @@ data JournalKey
     | ReverseSelected
     | OpenMasterFromJournal
     | OpenSettings
+    | OpenExplore
     | Quit
     deriving stock (Bounded, Enum, Eq, Ord, Show)
