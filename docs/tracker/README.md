@@ -27,6 +27,7 @@
 | 20 | P2 | ロイヤリティの変動対価、決算期変更・廃業・清算、継続企業の評価記録 | 未着手（設計のみ。6.28、6.29） |
 | 17 | P2 | 予算・費用配賦・資金繰り予測の高度なモデル | 未着手 |
 | 21 | P1 | 探索・類似検索（shittaka、要件 8.31・8.32） | 一部（`owl explore` と TUI の探索検索の画面まで実装。Linux・macOS の CI の確認待ち。8.32 の候補の提示は未着手） |
+| 22 | P2 | 制作台帳（リソース管理、要件 8.33・DEC-042） | 未着手（設計のみ。6.32。実装は段階ゲートの後） |
 
 ## Phase 0：会計の中核（完了）
 
@@ -218,6 +219,17 @@
 | T21-04 | shittaka の起動・IPC（Infrastructure） | 完了 | `Infrastructure.Shittaka`・`Infrastructure.Ipc.Search`、`test/Infrastructure/{ShittakaSpec,Ipc/SearchSpec}.hs` | — |
 | T21-05 | 探索検索のコマンド・画面（Interface）と鮮度・近似の表示、画面での索引の準備と進捗（FR-SRH-013） | 完了 | `owl explore`（`Interface.Controller.Search.Explore`・`Interface.Presenter.Search.Explore`・`messages/search/explore/`）、TUI の探索検索の画面（`/`。`Interface.Tui` の `indexing`・`Interface.View.Search.Explore`）、`Seal`・`Progress`・`Ready`（`search.proto`）、`test/Interface/TuiSpec.hs` | — |
 | T21-06 | 類似に基づく候補の提示（要件 8.32：似た仕訳・重複の疑い・逸脱・分類・契約） | 未着手 | `docs/requirements/08-functional/32-similarity-suggestions.md` | 用途ごとの射影の拡張と読み取りモデル（`*Explanation`） |
+
+## Phase 22：制作台帳（リソース管理、P2、未着手）
+
+要件定義 8.33・DEC-042。制作管理をタスク管理ではなくリソース管理として扱い、実体・ブレイクダウン・状態・見積対実績の 4 要件を会計を核として再定義する。判断系譜モジュール（シグナル・決めごと）は P3。実装は段階ゲート（運用実験、実物の増加、支出説明の必要）の後に行う。
+
+| ID | 項目 | 状態 | 実装 | 残り |
+| --- | --- | --- | --- | --- |
+| T22-01 | 要件定義（8.33）と DEC-042、設計書 6.32 | 完了 | `docs/requirements/08-functional/33-production-ledger.md`・`29-decisions.md`、`docs/design/06-domain/32-production-ledger.md` | — |
+| T22-02 | 運用実験：道具なしの時間記録の継続、ブレイクダウン自動抽出の一致率、原価が意思決定を変えた事例の記録（FR-PLG-014） | 未着手 | — | 実験の実施と指標の記録。前提が崩れたら要件を見直す |
+| T22-03 | コア実体・ブレイクダウン・状態・見積対実績（6.32） | 未着手（設計のみ） | — | 段階ゲートの後に実装 |
+| T22-04 | 判断系譜モジュール（シグナル・決めごと、P3） | 未着手（設計のみ） | — | コアの後に実装 |
 
 ## 次に取り組む順
 
