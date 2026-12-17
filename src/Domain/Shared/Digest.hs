@@ -56,6 +56,8 @@ data HashPurpose
       CredentialProofPurpose
     | -- | 利用者の招待の秘密（6.25.8）
       InvitationPurpose
+    | -- | 端末のペアリングの招待の秘密（6.22.4）
+      PeerInvitationPurpose
 
 
 class KnownPurpose (p :: HashPurpose) where
@@ -90,6 +92,9 @@ instance KnownPurpose 'CredentialProofPurpose where purposeLabel _ = "credential
 
 
 instance KnownPurpose 'InvitationPurpose where purposeLabel _ = "actor-invitation"
+
+
+instance KnownPurpose 'PeerInvitationPurpose where purposeLabel _ = "peer-invitation"
 
 
 -- | ハッシュのアルゴリズム。用途と版を合わせた ID（'digestAlgorithm'）は保存・表示のときだけ作る。

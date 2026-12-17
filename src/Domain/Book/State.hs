@@ -27,6 +27,7 @@ module Domain.Book.State
     , bookStorage
     , bookTax
     , bookRedactions
+    , bookMembership
     , recordTransaction
     , hasTransaction
     , hasAnyTransaction
@@ -62,6 +63,7 @@ import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
 import Domain.Ledger.Journal qualified as Journal
 import Domain.LegalRule qualified as LegalRule
+import Domain.Membership qualified as Membership
 import Domain.Office qualified as Office
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Policy qualified as Policy
@@ -99,6 +101,7 @@ data BookState = BookState {
     , storageState :: Storage.StorageState
     , taxState :: Tax.TaxState
     , redactionState :: Redaction.RedactionState
+    , membershipState :: Membership.MembershipState
     , headState :: Maybe (Id 'KTx)
     , transactions :: Map (Id 'KTx) TxHeader
     }
@@ -132,6 +135,7 @@ emptyBookState =
         Storage.emptyStorage
         Tax.emptyTaxState
         Redaction.emptyRedactions
+        Membership.emptyMembership
         Nothing
         Map.empty
 
@@ -237,6 +241,10 @@ bookRedactions :: BookState -> Redaction.RedactionState
 bookRedactions = redactionState
 
 
+bookMembership :: BookState -> Membership.MembershipState
+bookMembership = membershipState
+
+
 -- | Tx を記録し、末端にする。
 recordTransaction :: TxHeader -> BookState -> BookState
 recordTransaction header state =
@@ -304,3 +312,5 @@ applyEvent state = \case
     StorageEvent event -> state {storageState = Storage.applyEvent (bookStorage state) event}
     TaxEvent event -> state {taxState = Tax.applyEvent (bookTax state) event}
     RedactionEvent event -> state {redactionState = Redaction.applyEvent (bookRedactions state) event}
+    MembershipEvent event ->
+        state {membershipState = Membership.applyEvent (bookMembership state) event}

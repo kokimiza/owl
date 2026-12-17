@@ -16,9 +16,9 @@
 | 3 | P0 | 証憑と法定保存のドメイン | 完了（拠点・取引先の View と画面は Phase 10） |
 | 4 | P0 | Storage Provider・検索・税務調査向けの出力 | 完了 |
 | 5 | P0 | Canonical Store・バックアップと復元 | 完了 |
-| 6 | P0 | 暗号・鍵・データ移行 | 完了（一部は Phase 8 の Membership に依存） |
+| 6 | P0 | 暗号・鍵・データ移行 | 完了 |
 | 7 | P0 | Rust の workspace・IPC・プロセスの監督・justfile・CI | 一部 |
-| 8 | P0 | Exporter の確認・2 台の接続・Peer の認証・ペアリング・Membership | 一部 |
+| 8 | P0 | Exporter の確認・2 台の接続・Peer の認証・ペアリング・Membership | 完了 |
 | 9 | P0 | 2 台の同期 | 一部（Gossip・再送・送信の待ち行列） |
 | 10 | P0 | CLI の全コマンド・受入・性能・公開ドキュメント | 一部（TUI・CLI の一部） |
 | 11〜16 | P1 | 仕訳辞書・Full Mesh・探索エンジン・NAS/S3・スキャナ保存・インボイス・完全な税務調査向けの出力・管理会計 | 未着手 |
@@ -26,7 +26,7 @@
 | 19 | P1 | 制作資産・補助金、法人化・承継・関係当事者、源泉徴収・申告後の事象、エージェント主体・承継アクセス | 未着手（設計のみ。6.28〜6.31） |
 | 20 | P2 | ロイヤリティの変動対価、決算期変更・廃業・清算、継続企業の評価記録 | 未着手（設計のみ。6.28、6.29） |
 | 17 | P2 | 予算・費用配賦・資金繰り予測の高度なモデル | 未着手 |
-| 21 | P1 | 探索・類似検索（shittaka、要件 8.31・8.32） | 一部（`owl explore` まで実装。Linux・macOS の CI の確認待ち。8.32 の候補の提示は未着手） |
+| 21 | P1 | 探索・類似検索（shittaka、要件 8.31・8.32） | 一部（`owl explore` と TUI の探索検索の画面まで実装。Linux・macOS の CI の確認待ち。8.32 の候補の提示は未着手） |
 
 ## Phase 0：会計の中核（完了）
 
@@ -100,7 +100,7 @@
 | ID | 項目 | 状態 | 実装 | 残り |
 | --- | --- | --- | --- | --- |
 | T6-01 | 正規化 JSON・Ed25519 の署名・XChaCha20-Poly1305 の暗号化（9.8） | 完了 | `Infrastructure.Crypto`（crypton）・`Crypto.Envelope`（RFC 8785 正規化・アルゴリズム ID・AAD に見出し）・Tx/Manifest/バックアップ要約の封印と読込時の検証。改ざん・鍵違い・差替えは拒否（P-20 テスト） | — |
-| T6-02 | 鍵の保管・包装・更新・復旧コード | 完了 | `Crypto.KeyStore`（OS 資格情報ストア、fail-closed）・鍵包装（X25519+HKDF、往復テスト）・`owl init` の復旧コード表示と確認・復旧パッケージ（全 DEK/EEK 版、Argon2id）・`owl peer recover`・`owl peer rotate-keys`（新版で以後のオブジェクトを暗号化、古い版は保持、分岐中は拒否） | 新端末への `KeyEnvelope` 配布は Membership（Phase 8、T8-04/T8-05）と一緒に。状態キャッシュ（9.13）の暗号化は未実装 |
+| T6-02 | 鍵の保管・包装・更新・復旧コード | 完了 | `Crypto.KeyStore`（OS 資格情報ストア、fail-closed）・鍵包装（X25519+HKDF、往復テスト）・`owl init` の復旧コード表示と確認・復旧パッケージ（全 DEK/EEK 版、Argon2id）・`owl peer recover`・`owl peer rotate-keys`（新版で以後のオブジェクトを暗号化、古い版は保持、分岐中は拒否） | 状態キャッシュ（9.13）の暗号化は未実装 |
 | T6-03 | データ移行（9.16、`owl migrate`） | 完了 | `Store.Migration`（`--dry-run`、移行前後の状態・件数・完全性の照合、一致したときだけ切替、移行元は `.migrated-v1/` に保全） | 旧形式の原本（`evidence/sha256/`）の移行は対象外。該当時は変更せず中止する |
 
 ## Phase 7：Rust の workspace・IPC・プロセスの監督（一部）
@@ -117,15 +117,15 @@
 | T7-08 | `owl serve`（同期の間だけ常駐）・`owl sync start / stop / status` | 完了 | `Infrastructure/Sync/{Control,Serve}`・`Query/SyncView`・`Interface/{Controller,Presenter}/Sync/Service` | 最終同期日時と、未同期・隔離中の件数は転送（Phase 9）で加える |
 | T7-09 | justfile（`build`・`test`・`test-without-git`・`lint`・`run`・`bench`・`bench-save`・`bench-compare`・`ci`） | 完了 | `justfile`・`bench/` | — |
 
-## Phase 8：Peer の認証・ペアリング・Membership（一部）
+## Phase 8：Peer の認証・ペアリング・Membership（完了）
 
 | ID | 項目 | 状態 | 実装 | 残り |
 | --- | --- | --- | --- | --- |
 | T8-01 | 阻止条件：quiche の公開 API で TLS Exporter の値を取り出せることの確認 | 完了 | `hushway::exporter`・`tests/exporter.rs`（quiche 0.30.1） | — |
 | T8-02 | 2 台の QUIC 接続（Raw QUIC・ALPN `owl/1`・connection migration の無効化・使い捨ての TLS 鍵） | 完了 | `hushway::{node,tls}`、`EngineSpec` の 2 台の結合テスト | — |
-| T8-03 | Peer の認証の手順（ストリーム 0 での証明の交換と判定の中継） | 一部 | `hushway::auth`・`Engine` の `Authenticator` | owl 側の署名と検証がまだなく、`unregistered` がすべて拒否する（鍵は T6-02 に依存） |
-| T8-04 | ペアリング（9.10.3、`owl peer invite/join`） | 未着手 | — | — |
-| T8-05 | Membership と失効・Membership Epoch（6.22） | 未着手 | — | AC-084 |
+| T8-03 | Peer の認証の手順（ストリーム 0 での証明の交換と判定の中継） | 完了 | `hushway::auth`・`Engine` の `Authenticator`・`Infrastructure.Membership`（署名と検証、Membership に基づく判定。未知の Epoch・失効後・組織や帳簿の不一致は拒否） | 相手の Epoch が新しい場合の同期してからの再試行は Phase 9 |
+| T8-04 | ペアリング（9.10.3、`owl peer invite/join`） | 完了 | `owl peer invite/join/list/show/role/revoke`・招待コードと HMAC・指紋の承認・`KeyEnvelope` の配布（全 DEK/EEK 版）・認証後のペイロード（hushway は中身を解釈しない） | 参加には帳簿の複製が要る（正本の転送は Phase 9）。QR コード表示は未実装 |
+| T8-05 | Membership と失効・Membership Epoch（6.22） | 完了 | `Domain.Membership`・Epoch の Tx/Manifest への組込み・失効と鍵の更新・復旧（Root 鍵の署名で全端末を失効）・読込時の作成者検証 | AC-084。失効後に作られた受信 Tx の拒否は Quarantine（Phase 9） |
 
 ## Phase 9：2 台の同期（一部）
 
@@ -216,12 +216,12 @@
 | T21-02 | `crates/shittaka`：Qdrant Edge 0.9.0 の揮発性の索引（BM25・鍵付きハッシュ・起動時の掃除）と IPC | 一部 | `crates/shittaka/src/{index,ipc}.rs`・`ipc/wire.rs`・`main.rs`、`tests/{index,ipc}.rs`、`proto/owl/search/v1/`、`ci/cargo_audit.py`（勧告の例外。期限 2027-06-30） | Linux・macOS の CI でのビルドとテスト、release ビルドの時間とサイズの計測 |
 | T21-03 | Haskell 側の射影（Query 層の純粋関数）と候補の照合 | 完了 | `Query.ExploratorySearch`、`test/Query/ExploratorySearchSpec.hs` | — |
 | T21-04 | shittaka の起動・IPC（Infrastructure） | 完了 | `Infrastructure.Shittaka`・`Infrastructure.Ipc.Search`、`test/Infrastructure/{ShittakaSpec,Ipc/SearchSpec}.hs` | — |
-| T21-05 | 探索検索のコマンド（Interface）と鮮度・近似の表示 | 一部 | `owl explore`（`Interface.Controller.Search.Explore`・`Interface.Presenter.Search.Explore`・`messages/search/explore/`） | 画面（TUI）への組み込み |
+| T21-05 | 探索検索のコマンド・画面（Interface）と鮮度・近似の表示、画面での索引の準備と進捗（FR-SRH-013） | 完了 | `owl explore`（`Interface.Controller.Search.Explore`・`Interface.Presenter.Search.Explore`・`messages/search/explore/`）、TUI の探索検索の画面（`/`。`Interface.Tui` の `indexing`・`Interface.View.Search.Explore`）、`Seal`・`Progress`・`Ready`（`search.proto`）、`test/Interface/TuiSpec.hs` | — |
 | T21-06 | 類似に基づく候補の提示（要件 8.32：似た仕訳・重複の疑い・逸脱・分類・契約） | 未着手 | `docs/requirements/08-functional/32-similarity-suggestions.md` | 用途ごとの射影の拡張と読み取りモデル（`*Explanation`） |
 
 ## 次に取り組む順
 
 依存の順に並べる。P0 を P1 より先に終える。
 
-1. **Phase 8・9 の残り**（T8-03〜T8-05・T9-03〜T9-09）、Linux・macOS の CI での確認（T7-05・T7-07）。
+1. **Phase 9 の残り**（T9-03〜T9-09）、Linux・macOS の CI での確認（T7-05・T7-07）。
 2. **Phase 10**（T10-04〜T10-16。拠点・取引先の View と TUI のマスタ画面（T3-08・T3-10 の残り）を含む）：コマンドの入口・説明系・受入・性能・公開ドキュメント。ここで初回リリースを判定する。

@@ -1,0 +1,138 @@
+{
+  "inviteCode": {
+    "$params": {
+      "code": "Text"
+    },
+    "text": "Invite code (valid for 15 minutes, single use): {code}"
+  },
+  "inviteWaiting": {
+    "text": "Waiting for the new device to join. Enter this code on the new device with: owl peer join <code>"
+  },
+  "inviteApprove": {
+    "$params": {
+      "fingerprint": "Text"
+    },
+    "text": "A device with fingerprint {fingerprint} wants to join. Approve only if the same fingerprint is shown on that device. Approve? [y/N]"
+  },
+  "inviteJoined": {
+    "$params": {
+      "peer": "Text"
+    },
+    "text": "Registered device {peer}."
+  },
+  "joinFingerprint": {
+    "$params": {
+      "fingerprint": "Text"
+    },
+    "text": "This device's fingerprint: {fingerprint}. Check that the same fingerprint is shown on the inviting device."
+  },
+  "joinDone": {
+    "$params": {
+      "epoch": "Int"
+    },
+    "text": "Joined the organization (membership epoch {epoch}). The book can now be opened on this device."
+  },
+  "membersHeading": {
+    "$params": {
+      "epoch": "Int"
+    },
+    "text": "Devices (membership epoch {epoch}):"
+  },
+  "memberLine": {
+    "$params": {
+      "peer": "Text",
+      "role": "Text",
+      "state": "Text"
+    },
+    "text": "{peer}  {role}  {state}"
+  },
+  "memberSelf": {
+    "text": "this device"
+  },
+  "memberActive": {
+    "text": "active"
+  },
+  "memberRevoked": {
+    "$params": {
+      "epoch": "Int"
+    },
+    "text": "revoked at epoch {epoch}"
+  },
+  "roleOwner": {
+    "text": "owner"
+  },
+  "roleBookkeeper": {
+    "text": "bookkeeper"
+  },
+  "roleViewer": {
+    "text": "viewer"
+  },
+  "noOrganization": {
+    "text": "This book has no organization yet, and this device cannot create one (the organization root key is not on this device)."
+  },
+  "noBookCopy": {
+    "text": "There is no copy of the book here. Restore a backup of the book first, then join."
+  },
+  "bookMismatch": {
+    "text": "The invite code is for a different book than the copy here."
+  },
+  "alreadyMember": {
+    "text": "This device is already registered."
+  },
+  "pairingFailed": {
+    "text": "Pairing failed. Check the invite code and that the inviting device is waiting, then try again."
+  },
+  "inviteExpired": {
+    "text": "The invite expired. Issue a new invite code."
+  },
+  "recoveryCodeMismatch": {
+    "text": "The recovery code does not match, so nothing was changed."
+  },
+  "keyUnavailable": {
+    "text": "A required key is not available on this device (E-CRY-001). Check the OS credential store."
+  },
+  "roleChanged": {
+    "$params": {
+      "peer": "Text",
+      "epoch": "Int"
+    },
+    "text": "Changed the role of {peer} (effective from membership epoch {epoch})."
+  },
+  "revoked": {
+    "$params": {
+      "peer": "Text",
+      "epoch": "Int"
+    },
+    "text": "Revoked {peer} (effective from membership epoch {epoch}) and rotated the data encryption key. Records already on that device cannot be erased remotely; records from now on use a key it cannot decrypt."
+  },
+  "peerNotFound": {
+    "$params": {
+      "peer": "Text"
+    },
+    "text": "No device matches {peer}."
+  },
+  "peerAmbiguous": {
+    "$params": {
+      "peer": "Text"
+    },
+    "text": "More than one device matches {peer}. Give more of the ID."
+  },
+  "badInviteCode": {
+    "text": "That invite code cannot be read. Copy the whole code shown on the inviting device."
+  },
+  "badAddress": {
+    "$params": {
+      "address": "Text"
+    },
+    "text": "That address cannot be read: {address}. Use host:port, for example 192.168.1.12:4433."
+  },
+  "terminalRequired": {
+    "text": "This needs a terminal (for the recovery code)."
+  },
+  "recoveryPrompt": {
+    "text": "Enter the recovery code:"
+  },
+  "badReason": {
+    "text": "Give a reason for revocation with --reason."
+  }
+}

@@ -23,5 +23,20 @@
   "stopped": { "text": "Exploratory search is unavailable: its component stopped before answering." },
   "rejected": { "text": "Exploratory search is unavailable: its component refused the search data." },
   "stillWorks": { "text": "Bookkeeping and the legal search keep working as before." },
-  "noBook": { "text": "Initialize a book first." }
+  "noBook": { "text": "Initialize a book first." },
+  "current": {
+    "$params": { "count": "Int" },
+    "text": "The index reflects {count} records of this book."
+  },
+  "title": { "text": "Exploratory search" },
+  "queryLabel": { "text": "Search words" },
+  "preparing": {
+    "$params": { "indexed": "Int", "total": "Int" },
+    "text": "preparing the exploratory search index {indexed}/{total}"
+  },
+  "notReady": {
+    "$params": { "indexed": "Int", "total": "Int" },
+    "text": "The exploratory search index is being prepared ({indexed}/{total} records). It opens once ready."
+  },
+  "noAnswer": { "text": "Press Enter to search." }
 }

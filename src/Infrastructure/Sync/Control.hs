@@ -132,6 +132,8 @@ startSync exe options root = inBook root do
                         , -- Unix では new_session が新しいグループも作る（先にグループを作ると、セッションを作れない）
                           create_group = os == "mingw32"
                         , new_session = True
+                        , -- 呼び出し側の出力パイプ等を引き継がない（読み手が待ち続けないように）
+                          close_fds = True
                         }
             pure process
         confirm :: Int -> ProcessHandle -> IO (Either SyncFailure SyncView)

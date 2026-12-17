@@ -17,7 +17,7 @@ use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep_until};
 
 use crate::auth::{
-    Action, AuthFrame, AuthHandshake, AuthStatus, MAX_PROOF, PeerId, RejectReason, Role,
+    Action, AuthFrame, AuthHandshake, AuthStatus, MAX_PAIR_PAYLOAD, PeerId, RejectReason, Role,
 };
 use crate::exporter::{self, Exporter};
 use crate::frame::{self, FrameReader};
@@ -36,7 +36,7 @@ const SERVER_GOSSIP_STREAM: u64 = 3;
 const AUTH_URGENCY: u8 = 0;
 const GOSSIP_URGENCY: u8 = 5;
 /// 認証のフレームの中身の上限（種類の 1 バイト＋証明）。
-const AUTH_FRAME_MAX: usize = 1 + MAX_PROOF;
+const AUTH_FRAME_MAX: usize = 1 + MAX_PAIR_PAYLOAD;
 /// 同時に持つ接続の上限。LAN の端末の数に十分な値。
 const MAX_CONNECTIONS: usize = 64;
 /// 送るデータグラムの大きさ。
@@ -44,7 +44,7 @@ const MAX_DATAGRAM: usize = 1350;
 /// 新しい接続を受け付ける Initial パケットの最小の大きさ（RFC 9000 14.1。増幅攻撃を防ぐ）。
 const MIN_INITIAL: usize = 1200;
 /// 送信待ちの上限：認証は数フレーム分、Gossip は相手が読まずに溜まる量の上限。
-const AUTH_OUTBOX: usize = 4 * (AUTH_FRAME_MAX + 4);
+const AUTH_OUTBOX: usize = 4 * 1029 + AUTH_FRAME_MAX + 4;
 const GOSSIP_OUTBOX: usize = 64 * 1024;
 /// owl との通り道の容量。
 const CHANNEL: usize = 256;
@@ -78,6 +78,13 @@ pub enum Command {
         conn: ConnId,
         /// 受け入れるか
         accepted: bool,
+    },
+    /// 認証の後にペアリングの受け渡しを送る（9.10.3）
+    PairPayload {
+        /// 接続
+        conn: ConnId,
+        /// 受け渡す値（中身は解釈しない）
+        payload: Vec<u8>,
     },
     /// 自端末の Manifest が更新された。認証済みの端末に告知する（9.11.2）
     Announce {
@@ -115,6 +122,13 @@ pub enum Event {
         conn: ConnId,
         /// 相手
         peer: PeerId,
+    },
+    /// 認証の後にペアリングの受け渡しが届いた（9.10.3）
+    PairPayload {
+        /// 接続
+        conn: ConnId,
+        /// 受け渡された値（中身は解釈しない）
+        payload: Vec<u8>,
     },
     /// 接続が閉じた
     Closed {
@@ -517,6 +531,9 @@ impl Conn {
                         out.push(Event::Authenticated { conn: self.id, peer });
                     }
                 },
+                Action::PairPayload(payload) => {
+                    out.push(Event::PairPayload { conn: self.id, payload });
+                },
                 Action::Reject(reason) => self.reject(reason, out),
             }
         }
@@ -794,6 +811,12 @@ impl Driver {
             Command::PeerVerdict { conn, accepted } => {
                 if let Some(c) = self.conns.iter_mut().find(|c| c.id == conn) {
                     let actions = c.auth.on_local_verdict(accepted);
+                    c.apply(actions, &mut self.pending);
+                }
+            },
+            Command::PairPayload { conn, payload } => {
+                if let Some(c) = self.conns.iter_mut().find(|c| c.id == conn) {
+                    let actions = c.auth.on_local_pair(payload);
                     c.apply(actions, &mut self.pending);
                 }
             },

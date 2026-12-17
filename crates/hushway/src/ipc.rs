@@ -15,7 +15,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::mpsc;
 use zeroize::Zeroize;
 
-use crate::auth::{MAX_PROOF, PeerId, RejectReason, Role};
+use crate::auth::{MAX_PAIR_PAYLOAD, MAX_PROOF, PeerId, RejectReason, Role};
 use crate::gossip::ManifestHash;
 use crate::node::{self, Command, ConnId, Event, NodeError, Telemetry};
 
@@ -102,6 +102,13 @@ pub enum NodeCommand {
         /// 受け入れるか
         accepted: bool,
     },
+    /// 認証の後にペアリングの受け渡しを送る
+    PairPayload {
+        /// 接続
+        conn: ConnId,
+        /// 受け渡す値
+        payload: Vec<u8>,
+    },
     /// 自端末の Manifest の告知
     Announce {
         /// Manifest の番号
@@ -118,6 +125,7 @@ impl From<NodeCommand> for Command {
             NodeCommand::AuthProof { conn, proof } => Self::AuthProof { conn, proof },
             NodeCommand::Decline { conn } => Self::Decline { conn },
             NodeCommand::PeerVerdict { conn, accepted } => Self::PeerVerdict { conn, accepted },
+            NodeCommand::PairPayload { conn, payload } => Self::PairPayload { conn, payload },
             NodeCommand::Announce { seq, hash } => Self::Announce { seq, hash },
         }
     }
@@ -179,12 +187,18 @@ pub fn decode_request(bytes: &[u8]) -> Result<Request, IpcError> {
             conn: ConnId(proof.conn),
             proof: proof.proof,
         },
-        Body::AuthProof(_) => return Err(IpcError::Malformed),
         Body::AuthDecline(decline) => NodeCommand::Decline { conn: ConnId(decline.conn) },
         Body::PeerVerdict(verdict) => NodeCommand::PeerVerdict {
             conn: ConnId(verdict.conn),
             accepted: verdict.accepted,
         },
+        Body::PairPayload(pair) if pair.payload.len() <= MAX_PAIR_PAYLOAD => {
+            NodeCommand::PairPayload {
+                conn: ConnId(pair.conn),
+                payload: pair.payload,
+            }
+        },
+        Body::AuthProof(_) | Body::PairPayload(_) => return Err(IpcError::Malformed),
         Body::Announce(announce) => NodeCommand::Announce {
             seq: announce.seq,
             hash: ManifestHash::new(announce.hash).ok_or(IpcError::Malformed)?,
@@ -295,6 +309,10 @@ pub fn encode_event(event: &Event) -> Vec<u8> {
                 peer: peer.0.to_vec(),
             }))
         },
+        Event::PairPayload { conn, payload } => from_engine(Body::PairPayload(wire::PairPayload {
+            conn: conn.0,
+            payload: payload.clone(),
+        })),
         Event::Closed { conn } => from_engine(Body::Closed(wire::Closed { conn: conn.0 })),
         Event::ManifestAnnounced { conn, origin, seq, hash } => {
             from_engine(Body::ManifestAnnounced(wire::ManifestAnnounced {

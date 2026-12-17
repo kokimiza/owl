@@ -1,7 +1,14 @@
 {- | 探索検索（@owl explore@、要件定義 8.31）：帳簿を開き、射影を作って探索検索に渡し、候補を正本と照合して示す。
 探索検索の部品は起動の組み立て（@app/Main.hs@）が関数として渡す。画面はその部品と IPC を知らない（FR-SRH-002）。
 -}
-module Interface.Controller.Search.Explore (Explorer, runExplore) where
+module Interface.Controller.Search.Explore
+    ( Asker
+    , Explorer
+    , Indexer
+    , ExploreKey (..)
+    , runExplore
+    )
+where
 
 import Data.Maybe (isNothing)
 import Data.Text (Text)
@@ -19,8 +26,26 @@ import Interface.Presenter.Search.Explore
 import Query.ExploratorySearch
 
 
--- | 射影とクエリから候補（識別子とスコア）を得る。
-type Explorer = [SearchDocument] -> ExploreQuery -> IO (Either ExploreUnavailable [(Text, Float)])
+-- | クエリから候補（識別子とスコア、探索検索が並べた順）を得る。
+type Asker = ExploreQuery -> IO (Either ExploreUnavailable [(Text, Float)])
+
+
+-- | 射影の索引を一度だけ作り、クエリの候補を得る（@owl explore@）。
+type Explorer = [SearchDocument] -> Asker
+
+
+{- | 射影の索引を作り（索引に加えた件数を知らせる）、準備ができたら問い合わせの口を渡す（画面、FR-SRH-013）。
+口は渡した関数が返るまで使え、返ると索引を消す。
+-}
+type Indexer =
+    [SearchDocument] -> (Int -> IO ()) -> (Asker -> IO ()) -> IO (Either ExploreUnavailable ())
+
+
+-- | 探索検索の画面の操作（既定のキーと説明は 'Interface.Catalog.Keys'）。
+data ExploreKey
+    = RunSearch
+    | CloseExplore
+    deriving stock (Bounded, Enum, Eq, Ord, Show)
 
 
 runExplore :: Language -> KeyStore -> UUID -> FilePath -> Text -> Int -> Explorer -> IO Outcome
@@ -39,4 +64,7 @@ runExplore lang keys peer root text limit explore = case mkExploreQuery text lim
                         Left why -> pure (Outcome (Notice Failed (presentUnavailable lang why)) 4)
                         Right candidates ->
                             pure
-                                (Outcome (Notice Succeeded (presentExplore lang state (matchCandidates documents candidates))) 0)
+                                ( Outcome
+                                    (Notice Succeeded (presentExplore lang RebuiltNow state (matchCandidates documents candidates)))
+                                    0
+                                )

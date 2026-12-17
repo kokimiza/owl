@@ -8,7 +8,7 @@
 /// owl → shittaka。
 #[derive(Clone, PartialEq, Eq, prost::Message)]
 pub struct ToSearch {
-    #[prost(oneof = "to_search::Body", tags = "1, 2")]
+    #[prost(oneof = "to_search::Body", tags = "1, 2, 3")]
     pub body: Option<to_search::Body>,
 }
 
@@ -23,6 +23,8 @@ pub mod to_search {
         Document(super::Document),
         #[prost(message, tag = "2")]
         Query(super::Query),
+        #[prost(message, tag = "3")]
+        Seal(super::Seal),
     }
 }
 
@@ -53,10 +55,13 @@ pub struct Query {
     pub limit: u32,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, prost::Message)]
+pub struct Seal {}
+
 /// shittaka → owl。
 #[derive(Clone, PartialEq, prost::Message)]
 pub struct FromSearch {
-    #[prost(oneof = "from_search::Body", tags = "1, 2, 3")]
+    #[prost(oneof = "from_search::Body", tags = "1, 2, 3, 4, 5")]
     pub body: Option<from_search::Body>,
 }
 
@@ -73,6 +78,10 @@ pub mod from_search {
         Results(super::Results),
         #[prost(message, tag = "3")]
         Rejected(super::Rejected),
+        #[prost(message, tag = "4")]
+        Progress(super::Progress),
+        #[prost(message, tag = "5")]
+        Ready(super::Ready),
     }
 }
 
@@ -102,6 +111,18 @@ pub struct Candidate {
 pub struct Rejected {
     #[prost(enumeration = "Reason", tag = "1")]
     pub reason: i32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, prost::Message)]
+pub struct Progress {
+    #[prost(uint32, tag = "1")]
+    pub indexed: u32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, prost::Message)]
+pub struct Ready {
+    #[prost(uint32, tag = "1")]
+    pub count: u32,
 }
 
 /// 拒否の理由。

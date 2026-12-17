@@ -82,7 +82,7 @@ spec = do
     describe "the shared vectors" $ do
         it "covers every vector in the file" $ do
             vs <- loadVectors
-            Map.size vs `shouldBe` 20
+            Map.size vs `shouldBe` 22
         it "encodes every owl-to-engine message exactly as Rust reads it" $ do
             vs <- loadVectors
             let
@@ -95,8 +95,9 @@ spec = do
                     , ("peer-verdict-accepted", Just (PeerVerdict 7 True))
                     , ("peer-verdict-refused", Just (PeerVerdict 7 False))
                     , ("announce", Just (Announce 300 (BS.replicate 4 0xab)))
+                    , ("pair-payload", Just (PairPayload 7 (BS.pack [1, 2, 3])))
                     ]
-            length expected `shouldBe` 7
+            length expected `shouldBe` 8
             mapM_
                 (\(name, msg) -> (name, encodeToEngine <$> msg) `shouldBe` (name, vector vs "owl-to-engine" name))
                 expected
@@ -116,8 +117,9 @@ spec = do
                     , ("telemetry-gossip-heard", (\o -> EngineTelemetry (GossipHeard (ConnNo 2) o 5)) <$> filled 0xa1)
                     , ("telemetry-send-failed", Just (EngineTelemetry (SendFailed NetworkUnreachable)))
                     , ("telemetry-announced", Just (EngineTelemetry (Announced 4 2)))
+                    , ("pair-payload", Just (PairReceived 7 (BS.pack [1, 2, 3])))
                     ]
-            length expected `shouldBe` 12
+            length expected `shouldBe` 13
             mapM_
                 (\(name, msg) -> (name, vector vs "engine-to-owl" name >>= decodeFromEngine) `shouldBe` (name, msg))
                 expected
@@ -146,6 +148,7 @@ spec = do
                         (varint 1 7 <> bytes 2 (BS.replicate 32 0) <> varint 3 2 <> bytes 4 (BS.replicate 15 1))
                     )
                 , ("proof 1025", fromEngine 4 (varint 1 7 <> bytes 2 (BS.replicate 1025 0)))
+                , ("pair 262145", fromEngine 9 (varint 1 7 <> bytes 2 (BS.replicate 262145 0)))
                 , ("peer 17", fromEngine 5 (varint 1 3 <> bytes 2 (BS.replicate 17 0)))
                 , ("hash empty", fromEngine 7 (varint 1 3 <> bytes 2 (BS.replicate 16 1) <> varint 3 4))
                 ,

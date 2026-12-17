@@ -38,6 +38,7 @@ spec = do
                 mapM_ (wellFormed . masterKeys lang) [minBound .. maxBound]
                 mapM_ (wellFormed . formKeys lang) [False, True]
                 wellFormed (lookupKeys lang)
+                wellFormed (exploreKeys lang)
             )
             [minBound .. maxBound]
 

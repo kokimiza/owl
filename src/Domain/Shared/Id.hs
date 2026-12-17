@@ -182,6 +182,15 @@ instance HasPrefix 'KStorage where prefix _ = "STG"
 instance HasPrefix 'KLocation where prefix _ = "LOC"
 
 
+instance HasPrefix 'KPeer where prefix _ = "PEER"
+
+
+instance HasPrefix 'KOrganization where prefix _ = "ORG"
+
+
+instance HasPrefix 'KInvitation where prefix _ = "INV"
+
+
 instance HasPrefix 'KVerification where prefix _ = "VRF"
 
 

@@ -1,15 +1,17 @@
-{- | 帳簿の識別 @owl.toml@（設計書 9.1.1・9.7）：帳簿の形式の版と Repository ID（= 'BookId'）。
+{- | 帳簿の識別 @owl.toml@（設計書 9.1.1・9.7）：帳簿の形式の版、Repository ID（= 'BookId'）、組織 ID。
 
 会計上の意味を持つ情報は置かない（DEC-004）。帳簿の ID は 'BookCreated' の帳簿 ID と一致しなければならず（INV-016）、
-読込で各 Tx の @repository@ と照らし合わせる。
-ponytail: 組織 ID（@book.organization@）は Organization（Phase 8）を作るときに足す。
+読込で各 Tx の @repository@ と照らし合わせる。組織 ID は Membership の組織と一致しなければならない。
+組織のない既存の帳簿では組織 ID を書かない。
 -}
 module Infrastructure.Store.Identity
     ( bookFormat
     , identityFile
     , loadBookFormat
     , loadIdentity
+    , loadIdentityOrganization
     , saveIdentity
+    , saveIdentityWithOrganization
     )
 where
 
@@ -25,6 +27,7 @@ import Data.UUID.Types qualified as UUID
 import Toml qualified
 
 import Domain.Book (BookId)
+import Domain.Membership (OrganizationId)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Store.Layout (StoreError (..), readStrict, writeDurably)
 
@@ -56,7 +59,16 @@ loadBookFormat root = do
 
 -- | まだなければ 'Nothing'。新しすぎる形式は 'UnsupportedFormat'、読めなければ 'Unreadable'。
 loadIdentity :: FilePath -> IO (Either StoreError (Maybe BookId))
-loadIdentity root = do
+loadIdentity root = fmap (fmap fst) <$> loadIdentityFile root
+
+
+-- | 組織 ID（書かれていなければ 'Nothing'）。
+loadIdentityOrganization :: FilePath -> IO (Either StoreError (Maybe OrganizationId))
+loadIdentityOrganization root = fmap (>>= snd) <$> loadIdentityFile root
+
+
+loadIdentityFile :: FilePath -> IO (Either StoreError (Maybe (BookId, Maybe OrganizationId)))
+loadIdentityFile root = do
     exists <- doesFileExist file
     if not exists
         then pure (Right Nothing)
@@ -76,21 +88,27 @@ loadIdentity root = do
                 GT -> Left (UnsupportedFormat file format)
                 LT -> Left (Unreadable file ("未知の帳簿の形式 " <> show format))
                 EQ -> case Toml.decode t of
-                    Toml.Success [] (IdentityFile book) -> Right book
+                    Toml.Success [] (IdentityFile book org) -> Right (book, org)
                     Toml.Success ws _ -> Left (Unreadable file (unwords ws))
                     Toml.Failure es -> Left (Unreadable file (unwords es))
 
 
 -- | 書く（同じ ID なら同じ内容になる）。帳簿の最初の Tx の前に書く。
 saveIdentity :: FilePath -> BookId -> IO ()
-saveIdentity root (Id book) =
+saveIdentity root book = saveIdentityWithOrganization root book Nothing
+
+
+saveIdentityWithOrganization :: FilePath -> BookId -> Maybe OrganizationId -> IO ()
+saveIdentityWithOrganization root (Id book) org =
     writeDurably root True (identityFile root) . TLE.encodeUtf8 . TL.fromStrict $
         T.unlines
-            [ "# 帳簿の識別（設計書 9.1.1）。会計上の情報は置かない。"
-            , "[book]"
-            , "format = " <> T.show bookFormat
-            , "id = \"" <> UUID.toText book <> "\""
-            ]
+            ( [ "# 帳簿の識別（設計書 9.1.1）。会計上の情報は置かない。"
+              , "[book]"
+              , "format = " <> T.show bookFormat
+              , "id = \"" <> UUID.toText book <> "\""
+              ]
+                <> ["organization = \"" <> UUID.toText o <> "\"" | Just (Id o) <- [org]]
+            )
 
 
 newtype FormatOnly = FormatOnly Int
@@ -100,13 +118,22 @@ instance FromValue FormatOnly where
     fromValue = parseTableFromValue (FormatOnly <$> reqKeyOf "book" (parseTableFromValue formatKey))
 
 
-newtype IdentityFile = IdentityFile BookId
+data IdentityFile = IdentityFile BookId (Maybe OrganizationId)
 
 
 instance FromValue IdentityFile where
     fromValue =
         parseTableFromValue
-            (IdentityFile <$> reqKeyOf "book" (parseTableFromValue (formatKey *> reqKeyOf "id" bookIdOf)))
+            ( uncurry IdentityFile
+                <$> reqKeyOf
+                    "book"
+                    ( parseTableFromValue
+                        ( (,)
+                            <$> (formatKey *> reqKeyOf "id" bookIdOf)
+                            <*> optKeyOf "organization" orgIdOf
+                        )
+                    )
+            )
 
 
 formatKey :: ParseTable l Int
@@ -117,3 +144,9 @@ bookIdOf :: Value' l -> Matcher l BookId
 bookIdOf v = do
     raw <- fromValue v
     maybe (failAt (Toml.valueAnn v) "not a book id") (pure . Id) (UUID.fromText raw)
+
+
+orgIdOf :: Value' l -> Matcher l OrganizationId
+orgIdOf v = do
+    raw <- fromValue v
+    maybe (failAt (Toml.valueAnn v) "not an organization id") (pure . Id) (UUID.fromText raw)

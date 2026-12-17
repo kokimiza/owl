@@ -80,14 +80,23 @@ data Authenticator = Authenticator {
     authProve :: Exporter -> ConnRole -> UUID -> IO (Maybe ByteString)
     , authVerify :: Exporter -> ConnRole -> UUID -> ByteString -> IO Bool
     -- ^ 相手の証明を検証する
+    , authPair :: UUID -> IO (Maybe ByteString)
+    -- ^ 認証の後に相手へ渡すペアリングの値（9.10.3）。なければ 'Nothing'
+    , authPaired :: UUID -> ByteString -> IO (Maybe ByteString)
+    -- ^ 認証の後に相手から届いたペアリングの値。返した値は相手へ送り返す
     }
 
 
 {- | Organization・Membership にまだ登録していない端末。証明を出さず（辞退する）、相手の証明も受け入れない。
-鍵管理と Membership（Phase 6・8）までの本番の振る舞いで、正しくない相手を認証済みとして見せない。
+正しくない相手を認証済みとして見せない。
 -}
 unregistered :: Authenticator
-unregistered = Authenticator (\_ _ _ -> pure Nothing) (\_ _ _ _ -> pure False)
+unregistered =
+    Authenticator
+        (\_ _ _ -> pure Nothing)
+        (\_ _ _ _ -> pure False)
+        (\_ -> pure Nothing)
+        (\_ _ -> pure Nothing)
 
 
 data EngineConfig = EngineConfig {
@@ -276,9 +285,23 @@ runOnce config events engine = do
                             Just (exporter, role, claimed) -> authVerify (engineAuthenticator config) exporter role claimed proof
                             Nothing -> pure False
                         send pipes (PeerVerdict conn accepted)
-                        relay pipes inbox listened (Map.delete conn challenges)
+                        relay pipes inbox listened challenges
                     ConnectionClosed conn -> relay pipes inbox listened (Map.delete conn challenges)
-                    PeerAuthenticated _ _ -> relay pipes inbox listened challenges
+                    PeerAuthenticated conn peer -> do
+                        payload <- authPair (engineAuthenticator config) peer
+                        case payload >>= limitedPair of
+                            Just bytes -> send pipes (PairPayload conn bytes)
+                            Nothing -> pure ()
+                        relay pipes inbox listened challenges
+                    PairReceived conn payload -> do
+                        reply <- case Map.lookup conn challenges of
+                            Just (_, _, claimed) ->
+                                authPaired (engineAuthenticator config) claimed payload
+                            Nothing -> pure Nothing
+                        case reply >>= limitedPair of
+                            Just bytes -> send pipes (PairPayload conn bytes)
+                            Nothing -> pure ()
+                        relay pipes inbox listened challenges
                     -- ponytail: Anti-Entropy（Phase 9）までは告知を表示するだけで、取りに行かない
                     ManifestAnnounced {} -> relay pipes inbox listened challenges
                     EngineTelemetry telemetry -> do
@@ -290,6 +313,9 @@ runOnce config events engine = do
         send pipes message = () <$ writeMessage pipes (encodeToEngine message)
         limited proof
             | BS.length proof <= proofLimit = Just proof
+            | otherwise = Nothing
+        limitedPair payload
+            | BS.length payload <= pairPayloadLimit = Just payload
             | otherwise = Nothing
 
 

@@ -36,6 +36,7 @@ message ToEngine {
     AuthDecline auth_decline = 4;
     PeerVerdict peer_verdict = 5;
     Announce announce = 6;
+    PairPayload pair_payload = 7;
   }
 }
 
@@ -70,6 +71,13 @@ message Announce {
   bytes hash = 2;             // Manifest の ObjectHash（1〜64 バイト）
 }
 
+// 認証の後のペアリングの受け渡し（9.10.3）。中身は owl 同士の値で、hushway は解釈しない。
+// 包装された鍵と公開鍵だけを含み、秘密鍵・平文の鍵は含まない。262144 バイト以下。
+message PairPayload {
+  uint64 conn = 1;
+  bytes payload = 2;
+}
+
 // ---- engine → owl ----
 
 message FromEngine {
@@ -82,6 +90,7 @@ message FromEngine {
     Closed closed = 6;
     ManifestAnnounced manifest_announced = 7;
     Telemetry telemetry = 8;
+    PairPayload pair_payload = 9;
   }
 }
 

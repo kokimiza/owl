@@ -1,8 +1,9 @@
 {- | 起動の組み立て（composition root）：引数を読み、この端末の Peer ID を読み、画面を開くか、
-画面を開かないサブコマンド（同期のプロセス・検査・バックアップなど）を実行する。画面を開くときは通信の表示に何を流すかを決める。
+画面を開かないサブコマンド（同期のプロセス・検査・バックアップなど）を実行する。画面を開くときは通信の表示に何を流すかと、
+探索検索の索引を作る部品を決める。
 
 hushway の起動・監督は基盤層（'Infrastructure.Engine'）が担い、画面は届いた出来事を表示するだけ。
-Organization・Membership（Phase 6・8）までは、どの端末にも証明を出さない（'unregistered'）。
+Peer 認証は Membership に基づく（'membershipAuthenticator'。設計書 9.10.2）。
 -}
 module Main (main) where
 
@@ -19,13 +20,13 @@ import Infrastructure.Device (DeviceError (..), deviceFile, loadPeerId)
 import Infrastructure.Engine
     ( EngineConfig (..)
     , EngineEvents (..)
-    , unregistered
     , watchBook
     , withEngine
     )
 import Infrastructure.Ipc.Message (Address, parseAddress)
+import Infrastructure.Membership (membershipAuthenticator)
 import Infrastructure.NetworkDemo (runNetworkDemo)
-import Infrastructure.Shittaka (exploreOnce)
+import Infrastructure.Shittaka (exploreOnce, withSearch)
 import Infrastructure.Sync.Serve (serveBook)
 import Interface.Cli
     ( Invocation (..)
@@ -35,7 +36,7 @@ import Interface.Cli
     , Service (..)
     , parseInvocation
     )
-import Interface.Maintenance (runExploration, runMaintenance, runService)
+import Interface.Maintenance (runExploration, runMaintenance, runPeerCommand, runService)
 import Interface.Presenter.Network.Pulse (Source (..))
 import Interface.Tui (NetworkFeed (..), failDevice, failLaunch, runTui)
 import Interface.Utf8 (forceUtf8)
@@ -54,14 +55,17 @@ main = do
     case invocation of
         OpenTui launch -> openTui peer launch
         ServeBook service -> do
-            config <- engineConfig peer (serviceListen service) (serviceDial service)
+            config <- engineConfig peer (serviceBook service) (serviceListen service) (serviceDial service)
             runService (serveBook osKeyStore (serviceBook service) config) >>= exitWith
         StartSync service -> do
             -- 読めないアドレスは、プロセスを起動する前に断る
             traverse_ address (serviceListen service : serviceDial service)
             runMaintenance osKeyStore peer invocation >>= exitWith
+        Peers book action -> do
+            exe <- hushwayPath
+            runPeerCommand exe osKeyStore peer book action >>= exitWith
         ExploreBook book text limit -> do
-            exe <- componentPath "OWL_SHITTAKA" "shittaka"
+            exe <- shittakaPath
             runExploration osKeyStore peer book text limit (exploreOnce exe) >>= exitWith
         other -> runMaintenance osKeyStore peer other >>= exitWith
 
@@ -72,9 +76,11 @@ openTui peer launch = do
         NetworkOff -> pure (NetworkFeed Live \_ _ -> pure ())
         NetworkDemo -> pure (NetworkFeed Demo \heard _ -> runNetworkDemo heard)
         NetworkLive listen dial -> do
-            config <- engineConfig peer listen dial
+            config <- engineConfig peer (launchBook launch) listen dial
             pure (NetworkFeed Live (live config (launchBook launch)))
-    runTui feed osKeyStore peer (launchBook launch)
+    -- 探索検索の索引は画面の裏で作る（準備の間は右下に進み具合を示す）
+    exe <- shittakaPath
+    runTui feed (withSearch exe) osKeyStore peer (launchBook launch)
 
 
 address :: Text -> IO Address
@@ -87,17 +93,29 @@ live config book heard lost =
     withEngine config (EngineEvents heard lost) (watchBook osKeyStore 2000000 book (enginePeer config))
 
 
-engineConfig :: UUID -> Text -> [Text] -> IO EngineConfig
-engineConfig peer listen dial = do
+engineConfig :: UUID -> FilePath -> Text -> [Text] -> IO EngineConfig
+engineConfig peer book listen dial = do
     exe <- hushwayPath
     listenAt <- address listen
     dialAt <- traverse address dial
-    pure (EngineConfig exe peer listenAt dialAt unregistered)
+    pure
+        ( EngineConfig
+            exe
+            peer
+            listenAt
+            dialAt
+            (membershipAuthenticator osKeyStore book peer)
+        )
 
 
 -- | 環境変数 @OWL_HUSHWAY@、なければ owl と同じフォルダの hushway。
 hushwayPath :: IO FilePath
 hushwayPath = componentPath "OWL_HUSHWAY" "hushway"
+
+
+-- | 環境変数 @OWL_SHITTAKA@、なければ owl と同じフォルダの shittaka。
+shittakaPath :: IO FilePath
+shittakaPath = componentPath "OWL_SHITTAKA" "shittaka"
 
 
 -- | 環境変数 @variable@ の場所、なければ owl と同じフォルダの @name@。

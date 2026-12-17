@@ -1,7 +1,7 @@
 {- | View：画面の右下に重ねる通信の表示（設計書 11.7.1）。
 
-上が古く下が新しい行を右に揃え、最下行に状態を置く。画面の遷移を待つ間は、通信の行と状態の間に
-処理中の行を別の色で挟む。下の画面は、表示のない所から透けて見える。
+上が古く下が新しい行を右に揃え、最下行に状態を置く。画面の遷移を待つ間と探索検索の索引の準備の間は、
+通信の行と状態の間に処理中の行を別の色で挟む。下の画面は、表示のない所から透けて見える。
 -}
 module Interface.View.Network.Pulse
     ( drawPulse
@@ -33,12 +33,12 @@ import Interface.View.Theme (activityAttr, pulseAttr)
 
 
 -- | 右下のレイヤー。最下行から @above@ 行だけ上に置く（操作の案内を隠さない）。
-drawPulse :: Int -> Maybe ActivityRow -> PulsePanel -> Widget Name
-drawPulse above activity panel = bottomRight above (vBox (map line rows))
+drawPulse :: Int -> [ActivityRow] -> PulsePanel -> Widget Name
+drawPulse above activities panel = bottomRight above (vBox (map line rows))
     where
         rows =
             map pulse (panelRows panel)
-                <> [(activityAttr, activityGlyph a, activityLine a) | Just a <- [activity]]
+                <> [(activityAttr, activityGlyph a, activityLine a) | a <- activities]
                 <> [pulse (panelStatus panel)]
         pulse r = (pulseAttr (pulseMood r) (pulseFade r), pulseGlyph r, pulseText r)
         width = foldr (max . rowWidth) 0 rows

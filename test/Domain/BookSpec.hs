@@ -12,6 +12,7 @@ import Domain.Shared.Actor (Actor (User))
 import Domain.Shared.DateRange (mkDateRange)
 import Domain.Shared.Money (Currency (JPY))
 import Domain.Shared.Ref (EntityRef (..))
+import Support.AppFixtures (dummyFounder)
 import Support.Fixtures
 import Support.LedgerFixtures (decisionId, draft, eid, fromDecision, line)
 
@@ -40,7 +41,17 @@ office = O.OfficeInput "本店" (O.OfficeAddress Nothing ("東京都千代田区
 
 
 create :: Day -> [A.AccountId] -> BookCommand
-create yearStart = CreateBook (mkId 1000) settings (mkId 900) office yearStart (day 2027 12 31)
+create yearStart accountIds =
+    CreateBook
+        (mkId 1000)
+        settings
+        (mkId 900)
+        office
+        yearStart
+        (day 2027 12 31)
+        accountIds
+        (mkId 800)
+        dummyFounder
 
 
 start :: BookCommand
@@ -120,6 +131,8 @@ spec = do
                     (day 2027 1 1)
                     (day 2027 12 31)
                     ids
+                    (mkId 800)
+                    dummyFounder
                 )
                 emptyBookState
                 `shouldRejectWith` BookOfficeError O.BlankOfficeName

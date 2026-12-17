@@ -64,7 +64,7 @@
 | `owl export` | `journal | report | trace | all` `--format csv|json --out` | FR-EXP-* | P0 |
 | `owl compliance` | `status [--evidence EVD | --period] / retention [EVD] / rules [--show <rule>] / reassess [--scope] / export --from --to --out [--format csv|text]` | FR-PRS-*, FR-ETX-*, FR-RET-*, FR-RUL-*, FR-INS-* | P0（完全な出力は P1） |
 | `owl storage` | `add <種類> <場所> [--encrypt] / list / show / verify [--evidence --storage] / locate <EVD> / retire` | FR-STG-* | P0（ローカル）、P1（NAS・S3） |
-| `owl peer` | `invite / join <コード> / list / show / role <peer> <役割> / revoke <peer> --reason / rotate-keys / recover` | FR-MEM-* | P0 |
+| `owl peer` | `invite [--listen アドレス] [--address アドレス] [--role owner\|bookkeeper\|viewer] / join <コード> / list / show [<peer>] / role <peer> <役割> / revoke <peer> --reason <理由> / rotate-keys / recover`（`show` の省略時は自端末。`<peer>` は短縮 ID でもよい） | FR-MEM-* | P0 |
 | `owl actor` | `setup / invite <表示名> [--role owner|member] / invite --passkey-for <Actor> / join <コード> / list / show <Actor> / role <Actor> <役割> / retire <Actor> --reason / passkey revoke <Actor> <パスキー> --reason / policy require|optional`。承認を求める操作は QR を表示してスマートフォンでの本人確認を待つ。どのコマンドも `--approve` で任意に承認できる | FR-ACT-* | P1 |
 | `owl signin` / `owl signout` / `owl whoami` | この端末でのサインイン（`signin [<Actor>]`）・サインアウト・今の主体と種類とセッションの期限 | FR-ACT-010 | P1 |
 | `owl serve` | `[--book <dir>] [--listen <アドレス>] [--dial <アドレス>]…`。同期のプロセスを前面で動かし、状態が変わるたびに示す。Ctrl+C か `owl sync stop` で終わる（9.9.1） | FR-SYN-009, FR-DST-002 | P0 |
@@ -236,3 +236,13 @@ EVD-5b7c20d9  Invoice (electronic transaction)            NEEDS REVIEW
 - **承認**：承認を求める操作の確定で、同じ QR の画面を重ね、何を承認するか（操作の種類と対象の短縮 ID）を示す。中断・拒否・時間切れは、理由を区別して示し、確定しない（AU5）。
 - **キー**：仕訳の一覧から `i` でサインイン、`o` でサインアウト。キー案内は他の画面と同じく受理キーから作る。
 - 設定（11.7.2）に、既定の Actor・起動時にサインインを求めるか・セッションの長さ（最大 12 時間）・TUI の終了でサインアウトするかを置く。端末ごとの値で、帳簿に記録しない。
+### 11.7.5. 探索検索の画面
+
+画面を開くと、探索検索の索引の準備を裏で始める（要件定義 FR-SRH-013）。記帳の操作は待たせない。
+
+- 準備：`Interface.Tui` の索引の準備のスレッド（`indexing`）が、開いた帳簿の射影（`Query.ExploratorySearch.projectDocuments`）を、起動の組み立てが渡す `Indexer`（`Infrastructure.Shittaka.withSearch`）に渡す。準備の間は、右下の処理中の区画（11.7.1）に「探索検索の索引を準備中 加えた件数/対象の件数」をスピナーとともに出す。遷移の待ちと違い、キーは受け付ける。shittaka の準備完了（`Ready`）を受けたら行を消し、問い合わせの口を画面に渡す。
+- 開く：仕訳の一覧で `/`。準備完了の前は開かず、準備中であることと進み具合を知らせる。準備に失敗していれば理由と、記帳と法定の検索は使えることを知らせる（FR-SRH-007）。索引にした射影が今の帳簿の射影と違えば（作り直しの知らせが届く前）、準備中として扱う（FR-SRH-006）。
+- 画面：探す言葉の欄（1 行）と、その下に結果。Enter で検索し（遷移の待ちとして「探索検索中」を出す）、Esc で一覧に戻る。結果は `owl explore` と同じく、近似であること・鮮度（索引がこの帳簿の記録 N 件を反映していること）・候補（種別・短縮 ID・類似度・冒頭）の順に示す。候補は表示の前に今の射影と照合する。件数の上限は `owl explore` の既定と同じ 10。
+- 作り直し：入力欄の送信で帳簿が変わり、射影も変わったら、索引の準備のスレッドに新しい射影を渡す。スレッドは開いていた口を閉じ（shittaka は索引を消して終わる）、新しい射影で準備をやり直す。
+- 閉じる：画面を閉じるときは、索引の準備のスレッドが止まるのを待たない（shittaka の答えを待つ読み込みは中断できないため）。owl が終われば口が閉じ、shittaka は索引を消して終わる。
+

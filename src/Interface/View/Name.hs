@@ -10,4 +10,5 @@ data Name
     | JournalList
     | MasterList
     | LookupList
+    | ExploreField
     deriving stock (Eq, Ord, Show)

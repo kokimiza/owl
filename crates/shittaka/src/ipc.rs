@@ -20,6 +20,8 @@ use crate::{DocumentId, DocumentKind, SearchDocument, SearchQuery, ValidationErr
 pub const VERSION: u32 = 1;
 /// メッセージの最大長（バイト）。
 pub const MAX_MESSAGE: usize = 16 * 1024 * 1024;
+/// 索引に加えた文書がこの件数に達するごとに、進み具合を知らせる。
+pub const PROGRESS_EVERY: u32 = 64;
 /// セッショントークンの長さ（バイト）。
 pub const TOKEN_LEN: usize = 32;
 
@@ -97,6 +99,8 @@ pub enum Request {
     Document(SearchDocument),
     /// クエリ
     Query(SearchQuery),
+    /// 文書を送り終えた
+    Seal,
 }
 
 /// owl からのメッセージを読み、確かめる。
@@ -125,6 +129,7 @@ pub fn decode_request(bytes: &[u8]) -> Result<Request, wire::Reason> {
                 .map(Request::Query)
                 .map_err(reason)
         },
+        Body::Seal(wire::Seal {}) => Ok(Request::Seal),
     }
 }
 
@@ -174,6 +179,18 @@ pub fn encode_results(candidates: &[crate::Candidate]) -> Vec<u8> {
     }))
 }
 
+/// 索引に加えた件数の知らせ。
+#[must_use]
+pub fn encode_progress(indexed: u32) -> Vec<u8> {
+    from_search(wire::from_search::Body::Progress(wire::Progress { indexed }))
+}
+
+/// 準備ができた知らせ（索引の件数）。
+#[must_use]
+pub fn encode_ready(count: u32) -> Vec<u8> {
+    from_search(wire::from_search::Body::Ready(wire::Ready { count }))
+}
+
 /// 拒否の知らせ。
 #[must_use]
 pub fn encode_rejected(reason: wire::Reason) -> Vec<u8> {
@@ -219,6 +236,9 @@ pub fn write_frame(writer: &mut impl Write, body: &[u8]) -> Result<(), IpcError>
 
 /// owl との対話を、口が閉じるまで続ける。索引は `create` で作り、終わると消える。
 ///
+/// 文書を受け取る間は [`PROGRESS_EVERY`] 件ごとに進み具合を知らせ、`Seal` を受けたら準備完了を返す。
+/// それより後に `Query` に答える。順序に合わないメッセージは `Malformed` として拒否する。
+///
 /// # Errors
 ///
 /// 読み書きの失敗。拒否したとき（理由は owl に送ってから返す）。
@@ -232,21 +252,35 @@ pub fn serve(
     let Ok(mut index) = create() else {
         return reject(&mut writer, wire::Reason::IndexFailed);
     };
+    let mut sealed = false;
     while let Some(body) = read_frame(&mut reader)? {
-        match decode_request(&body) {
-            Ok(Request::Document(document)) => {
+        match (sealed, decode_request(&body)) {
+            (false, Ok(Request::Document(document))) => {
                 if let Err(error) = index.add(&document) {
                     return reject(&mut writer, index_reason(error));
                 }
+                let indexed = indexed(&index)?;
+                if indexed % PROGRESS_EVERY == 0 {
+                    write_frame(&mut writer, &encode_progress(indexed))?;
+                }
             },
-            Ok(Request::Query(query)) => match index.search(&query) {
+            (false, Ok(Request::Seal)) => {
+                sealed = true;
+                write_frame(&mut writer, &encode_ready(indexed(&index)?))?;
+            },
+            (true, Ok(Request::Query(query))) => match index.search(&query) {
                 Ok(candidates) => write_frame(&mut writer, &encode_results(&candidates))?,
                 Err(error) => return reject(&mut writer, index_reason(error)),
             },
-            Err(why) => return reject(&mut writer, why),
+            (_, Ok(_)) => return reject(&mut writer, wire::Reason::Malformed),
+            (_, Err(why)) => return reject(&mut writer, why),
         }
     }
     Ok(())
+}
+
+fn indexed(index: &Index) -> Result<u32, IpcError> {
+    u32::try_from(index.len()).map_err(|_| IpcError::TooLarge)
 }
 
 const fn index_reason(error: IndexError) -> wire::Reason {

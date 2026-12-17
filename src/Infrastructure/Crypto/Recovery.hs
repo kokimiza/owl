@@ -10,6 +10,7 @@ module Infrastructure.Crypto.Recovery
     , initializeKeys
     , recoverKeys
     , rotateKeys
+    , verifyRecoveryPackage
     )
 where
 
@@ -349,3 +350,23 @@ freshSlot keys repo peer slot =
             key <- liftIO (getRandomBytes 32)
             saveSlot keys repo peer slot key
             pure key
+
+
+-- | 復旧コードがパッケージを開け、この端末の鍵と一致するか（鍵は変えない）。
+verifyRecoveryPackage
+    :: KeyStore -> UUID -> UUID -> RecoveryCode -> ByteString -> IO Bool
+verifyRecoveryPackage keys repo peer (RecoveryCode code) package =
+    case openPackage repo code package of
+        Left _ -> pure False
+        Right (Package _ root _ versions) -> do
+            heldRoot <- readKey keys repo peer RootKey
+            held <- traverse heldVersion (zip [1 ..] versions)
+            pure (same heldRoot root && and held)
+    where
+        same held expected = case held of
+            Right (Just bytes) -> BA.constEq bytes expected
+            _ -> False
+        heldVersion (v, (dek, eek)) = do
+            heldDek <- readKey keys repo peer (DataKey v)
+            heldEek <- readKey keys repo peer (EvidenceKey v)
+            pure (same heldDek dek && same heldEek eek)
