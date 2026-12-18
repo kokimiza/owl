@@ -40,6 +40,7 @@ import Domain.Event
 import Domain.Shared.Reason (mkReason)
 import Domain.Shared.Ref (EntityRef (..))
 
+import Domain.Actor qualified as Actor
 import Domain.Assessment qualified as A
 import Domain.Asset qualified as Asset
 import Domain.Book.Account qualified as Account
@@ -53,6 +54,7 @@ import Domain.Decision qualified as Decision
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
+import Domain.JournalTemplate qualified as JournalTemplate
 import Domain.Ledger.Journal qualified as Journal
 import Domain.LegalRule qualified as LegalRule
 import Domain.Membership qualified as Membership
@@ -141,6 +143,11 @@ decideInBook book command state = case command of
     WriteMembership membershipContext membership ->
         events BookMembershipError MembershipEvent $
             Membership.decide membershipContext membership (bookMembership state)
+    WriteActor actorContext actorCommand -> case bookActors state of
+        Nothing -> Left [ActorRegistryUnavailable]
+        Just registry ->
+            events BookActorError ActorEvent $
+                Actor.decide actorContext actorCommand registry
     ChangeBookSetting setting reason ->
         single BookSettingError BookEvent $
             Settings.changeSetting (not (null (Journal.findPostedEntries ledger))) setting reason book
@@ -190,6 +197,13 @@ decideInBook book command state = case command of
             BookCounterpartyError
             CounterpartyEvent
             (Counterparty.decide counterparty (bookCounterparties state))
+    WriteJournalTemplate template ->
+        events
+            BookJournalTemplateError
+            JournalTemplateEvent
+            (JournalTemplate.decide templateContext template (bookJournalTemplates state))
+    ExpandJournalTemplate entry templateId date description amounts reason ->
+        expandJournalTemplate entry templateId date description amounts reason
     WriteContract contract ->
         events BookContractError ContractEvent $
             Contract.decide
@@ -270,6 +284,29 @@ decideInBook book command state = case command of
                 (Period.findFirstDay (bookYears state))
                 (bookCounterparties state)
         posting = Correction.postingContextFor context ledger (bookClearing state)
+        templateContext =
+            JournalTemplate.JournalTemplateContext chart (bookCounterparties state)
+        -- 展開は下書きの記録だけ（MS8）。辞書 ID は下書きに残さない
+        expandJournalTemplate entry templateId date description amounts reason =
+            case JournalTemplate.findJournalTemplate templateId (bookJournalTemplates state) of
+                Nothing ->
+                    Left [BookJournalTemplateError (JournalTemplate.JournalTemplateNotFound templateId)]
+                Just template -> do
+                    draft <-
+                        first
+                            (map BookJournalTemplateError)
+                            ( JournalTemplate.expandTemplate
+                                templateContext
+                                date
+                                description
+                                amounts
+                                reason
+                                template
+                            )
+                    events
+                        BookJournalError
+                        JournalEvent
+                        (Journal.decide posting (Journal.CreateDraft entry draft) ledger)
         decisionContext =
             Decision.DecisionContext
                 (bookFacts state)

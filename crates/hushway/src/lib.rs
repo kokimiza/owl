@@ -10,6 +10,7 @@ pub mod frame;
 pub mod gossip;
 pub mod ipc;
 pub mod mdns;
+pub mod mesh;
 pub mod node;
 pub mod outbox;
 pub mod retry;

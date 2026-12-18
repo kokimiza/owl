@@ -93,8 +93,8 @@ settingsKeys lang = ScreenKeys keys say
             OpenMasterFromSettings -> settingsMasterDataDiscardChanges locale
 
 
-{- | マスタ画面のキー。編集の操作はタブごとに使えるものだけを受け付け、案内にも出す
-（仕訳辞書は未実装なので編集の操作を出さない）。
+{- | マスタ画面のキー。編集の操作はタブごとに使えるものだけを受け付け、案内にも出す。
+仕訳辞書は追加・変更・使用の停止と再開に加え、下書きへの展開（MS8）を受け付ける。
 -}
 masterKeys :: Language -> MasterTab -> ScreenKeys MasterKey
 masterKeys lang tab = ScreenKeys keys say
@@ -105,13 +105,14 @@ masterKeys lang tab = ScreenKeys keys say
             PreviousTab -> [bind Vty.KLeft, bind Vty.KBackTab]
             MasterPrevious -> [bind Vty.KUp]
             MasterNext -> [bind Vty.KDown]
-            AddItem -> on [OfficesTab, AccountsTab, CounterpartiesTab] 'n'
-            EditItem -> on [OfficesTab, AccountsTab, CounterpartiesTab] 'e'
-            ToggleItem -> on [OfficesTab, AccountsTab, CounterpartiesTab] 'd'
+            AddItem -> on [OfficesTab, AccountsTab, CounterpartiesTab, TemplatesTab] 'n'
+            EditItem -> on [OfficesTab, AccountsTab, CounterpartiesTab, TemplatesTab] 'e'
+            ToggleItem -> on [OfficesTab, AccountsTab, CounterpartiesTab, TemplatesTab] 'd'
             MakePrimary -> on [OfficesTab] 'p'
             MoveItem -> on [AccountsTab] 'v'
             AddSubItem -> on [AccountsTab] 'b'
             RequirementItem -> on [AccountsTab] 'o'
+            ApplyItem -> on [TemplatesTab] 'a'
             CloseMaster -> [bind Vty.KEsc, masterKey]
             QuitFromMaster -> [bind 'q']
         on tabs c = [bind c | tab `elem` tabs]
@@ -129,6 +130,7 @@ masterKeys lang tab = ScreenKeys keys say
             MoveItem -> masterMove locale
             AddSubItem -> masterAddSubAccount locale
             RequirementItem -> masterSubAccountRequired locale
+            ApplyItem -> masterApplyTemplate locale
             CloseMaster -> masterBack locale
             QuitFromMaster -> masterQuit locale
 

@@ -217,6 +217,8 @@ data ToEngine
       FetchEvidence UUID UUID Word64
     | -- | 今すぐ照合する（接続番号、0 はすべて）
       SyncNow Word64
+    | -- | Discovery Lease の告知（owl が署名した不透明なバイト列、1〜1024 バイト。6.21.5）
+      LeaseAnnounce ByteString
     deriving stock (Eq, Show)
 
 
@@ -242,6 +244,8 @@ data FromEngine
     | -- | 原本の区切り（接続・送った端末・証憑 ID・位置・全体・包装した転送鍵・nonce・暗号文・ハッシュ）
       EvidenceChunk Word64 UUID UUID Word64 Word64 ByteString ByteString ByteString ByteString
     | EvidenceFailed UUID UUID Word64
+    | -- | Discovery Lease の告知が届いた（接続・送った端末・不透明な告知。検証は owl）
+      LeaseAnnounced Word64 UUID ByteString
     deriving stock (Eq, Show)
 
 
@@ -283,6 +287,7 @@ encodeToEngine =
         FetchEvidence peer evidence offset ->
             message 14 (bytes 1 (uuidBytes peer) <> bytes 2 (uuidBytes evidence) <> varint 3 offset)
         SyncNow conn -> message 15 (varint 1 conn)
+        LeaseAnnounce announcement -> message 16 (bytes 1 announcement)
     where
         address (Address ip port) = bytes 1 ip <> varint 2 (fromIntegral port)
 
@@ -290,7 +295,7 @@ encodeToEngine =
 -- | 読めない・定義に合わないメッセージは 'Nothing'。
 decodeFromEngine :: ByteString -> Maybe FromEngine
 decodeFromEngine input = do
-    (n, body) <- decodeFields input >>= lastOf [1 .. 17]
+    (n, body) <- decodeFields input >>= lastOf [1 .. 18]
     fields <- case body of
         Bytes b -> decodeFields b
         _ -> Nothing
@@ -302,6 +307,7 @@ decodeFromEngine input = do
         proof = blob 2 >>= \b -> b <$ guard (BS.length b <= proofLimit)
         pair = blob 2 >>= \b -> b <$ guard (BS.length b <= pairPayloadLimit)
         hash i = blob i >>= \b -> b <$ guard (BS.length b >= 1 && BS.length b <= 64)
+        lease i = blob i >>= \b -> b <$ guard (BS.length b >= 1 && BS.length b <= 1024)
     case n of
         1 -> Hello <$> (u64 1 >>= narrow) <*> sized tokenLength 2
         2 -> StartFailed <$> (u64 1 >>= startFailure)
@@ -330,6 +336,7 @@ decodeFromEngine input = do
                 <*> blob 8
                 <*> hash 9
         17 -> EvidenceFailed <$> peer 1 <*> peer 2 <*> u64 3
+        18 -> LeaseAnnounced <$> u64 1 <*> peer 2 <*> lease 3
         _ -> Nothing
 
 

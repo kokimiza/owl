@@ -20,8 +20,9 @@
 | 7 | P0 | Rust の workspace・IPC・プロセスの監督・justfile・CI | 完了 |
 | 8 | P0 | Exporter の確認・2 台の接続・Peer の認証・ペアリング・Membership | 完了 |
 | 9 | P0 | 2 台の同期 | 完了（実 LAN・実 QUIC は VM の UDP 制約で未検証。残りの細部は Phase 9 の表） |
-| 10 | P0 | CLI の全コマンド・受入・性能・公開ドキュメント | 一部（TUI・CLI の一部） |
-| 11〜16 | P1 | 仕訳辞書・Full Mesh・探索エンジン・NAS/S3・スキャナ保存・インボイス・完全な税務調査向けの出力・管理会計 | 未着手 |
+| 10 | P0 | CLI の全コマンド・受入・性能・公開ドキュメント | 一部（痩せ版：説明系・export・性質テスト同期暗号まで。残りは後回し） |
+| 11 | P1 | 仕訳辞書 | 一部（ドメイン・Application・Query・TUI まで。CLI `owl master template` は未実装） |
+| 12〜16 | P1 | Full Mesh・探索エンジン・NAS/S3・スキャナ保存・インボイス・完全な税務調査向けの出力・管理会計 | 未着手 |
 | 18 | P1 | 契約台帳・期限エンジン | 一部（ドメインと導出まで） |
 | 19 | P1 | 制作資産・補助金、法人化・承継・関係当事者、源泉徴収・申告後の事象、エージェント主体・承継アクセス | 未着手（設計のみ。6.28〜6.31） |
 | 20 | P2 | ロイヤリティの変動対価、決算期変更・廃業・清算、継続企業の評価記録 | 未着手（設計のみ。6.28、6.29） |
@@ -136,44 +137,55 @@
 | T9-02 | 再送と送信の待ち行列 | 完了 | `hushway::{retry,outbox}` | — |
 | T9-03 | Anti-Entropy（Manifest の照合と欠落の補完） | 完了 | `hushway::sync`（範囲ハッシュ・Want）・`Infrastructure.Sync.Store`・IPC 在庫/オブジェクト/Manifest 要求。接続時・5 分周期・告知契機・`SyncNow` | 実 LAN・実 QUIC は VM の UDP 制約で未検証。AC-088 |
 | T9-04 | 転送・帯域制御 | 完了 | 同期/原本ストリーム分離、urgency 優先度、トークンバケット（同期 8 MiB/s・原本 1 MiB/s・同時原本 2） | 構成員変更 Tx の優先クラスは hushway からは判別できず同期ストリーム一括。flush 時ペーシングなし |
-| T9-05 | Quarantine と検証・正本への昇格 | 完了 | `Infrastructure.Sync.Store`（形式・帳簿・復号・正規化・署名・Membership/Epoch・権限・DAG・ドメイン、親待ち再検証、`owl sync quarantine [--discard]`） | 承認検証は Phase 12 T12-04。AC-087 |
+| T9-05 | Quarantine と検証・正本への昇格 | 完了 | `Infrastructure.Sync.Store`（形式・帳簿・復号・正規化・署名・Membership/Epoch・権限・DAG・ドメイン、親待ち再検証、`owl sync quarantine [--discard]`） | 承認検証は T12-04 で実装。AC-087 |
 | T9-06 | 決定論的な統合 Tx・Attestation・Equivocation の拒否 | 完了 | `Application.Command.Merge`（親 ID 順・UUIDv8・無署名内容の再計算検証）、Attestation オブジェクト、同一 Tx ID 異 digest・同一オブジェクト ID 異内容の証拠保全 | AC-085 |
 | T9-07 | 競合と解決 Tx（`owl sync conflicts/resolve`） | 完了 | `conflictReport`（試算表の差を含む）・`resolveBranches`（除外 Tx と理由を記録、履歴に残す）・CLI | AC-086 |
 | T9-08 | 原本の明示的な取得（`owl evidence fetch`） | 完了 | `Infrastructure.Sync.Fetch`・転送鍵（EEK 包装）・ChunkHash・ContentHash 照合・所在/検証の同一 Tx 記録 | ハッシュ不一致時の `EvidenceVerified (Failed)` 記録は未実装。AC-089 |
 | T9-09 | mDNS による発見 | 完了 | `hushway::mdns`（`_owl._udp`、TXT は不透明な組織値のみ、認証まで同期しない） | IPv4 のみ。実 LAN 未検証 |
 
-## Phase 10：CLI・受入・性能・公開ドキュメント（一部）
+## Phase 10：CLI・受入・性能・公開ドキュメント（一部・痩せ版）
+
+Phase 10 は痩せ版として、**説明系の読み取りモデルと最小の CLI 入口（T10-04）・出力 `owl export` の最小入口（T10-08）・性質テストの同期・暗号 P-17〜P-21（T10-11 の一部）だけを今回の範囲**とし、その範囲は完了した。痩せ版の範囲外として後回しにし、次に取り組む順には入れないもの：
+
+- CLI 全コマンドの残り（T10-06 の残り）と `owl graph` のフィルタ用オプション、TUI の説明画面・出力画面
+- 受入 AC の残り（T10-09）と AC-029・AC-030 の通し確認
+- 性能の目標値との照合（T10-12）と射影の最適化（trace／graph／export）
+- 処理時間の表示（T10-14・T10-15）
+- 公開ドキュメント（T10-13）と初回リリース判定（T10-10）
+- T10-03・T10-05・T10-07 の残りと、性質テスト P-04〜P-08・P-10〜P-16
+
+実 LAN・実 QUIC の同期は VM の UDP 制約で未検証のまま分離する（Phase 9 の表）。
 
 | ID | 項目 | 状態 | 実装 | 残り |
 | --- | --- | --- | --- | --- |
 | T10-01 | TUI：帳簿の作成・取引の記録・仕訳の取消・仕訳の一覧 | 完了 | `Interface/*` | — |
 | T10-02 | TUI：設定（言語・カラーテーマ・通信の表示の秒数）と日英の表示 | 完了 | `Interface/Preferences`・`Catalog/*` | — |
 | T10-03 | TUI：右下の通信の表示と、画面の遷移を待つ間の処理中の表示 | 一部 | `Presenter/{Network/Pulse,Activity}`・`Tui.transit` | 処理中の表示の View と `transit` には自動テストがない |
-| T10-04 | 説明系の読み取りモデル：trace・graph・explain（`*Explanation`）（6.13） | 未着手 | — | FR-TRC-*・FR-GRP-* |
+| T10-04 | 説明系の読み取りモデル：trace・graph・explain（`*Explanation`）（6.13） | 一部（読み取りモデルと最小の CLI 入口） | `Query/Traceability`（Tx 履歴から関係を導出し、記録 Tx・終了 Tx・取消訂正の理由・不足を刻む射影、方向・深さ・関係/種類/期間フィルタ・上限・過去時点の探索、由来経路、参照完全性・循環の検出）・`Query/Explanation`（残高・判断・表示行・未消込明細・任意記録の説明）・`owl trace`・`owl graph`・`owl explain` の最小入口（`Interface/{Controller,Presenter,Catalog}/Traceability/Explain`、`messages/traceability/explain/`） | `owl graph` の `--relations`・`--kinds`・`--period` の CLI オプション、TUI の説明画面、射影の性能（300 取引で約 380 ms。Tx ごとの全状態再導出をやめる最適化）は T10-06・T10-12。受入 AC-029・AC-030 の通し確認は T10-09 |
 | T10-05 | 参照・ラベル・log・意味的差分（6.14） | 一部 | `Query/History`（記録時点・認識時点） | `owl log`・`label`・`diff` |
 | T10-06 | 11.2 のコマンド（`owl init`・`taxpayer`・`status`・`account`・`period`・`policy`・`opening`・`evidence`・`import`・`match`・`add`・`event`・`decide`・`review`・`journal`・`post`・`reverse`・`amend`・`assess`・`items`・`asset`・`clear`・`reconcile`・`show`・`find`・`log`・`label`・`trace`・`graph`・`explain`・`diff`・`check`・`close`・`report`・`export`・`compliance`・`storage`・`peer`・`sync`・`backup`・`restore`・`migrate`・`cache`・`redact`・`unlock`） | 一部 | 起動引数・帳簿の保守・`serve`・`sync start / stop / status`・電子取引の原本取込、検索、保存先、検証、調査向け出力、索引再構築 | 残りのコマンドの入口と表示を足す |
 | T10-07 | 出力の形式・エラー表示・終了コード（11.4〜11.6） | 一部 | 起動の引数の誤り（終了コード 2）。TUI の失敗の表示はコード・何が・なぜ・どう直すか（`Catalog/Failure/{Journal,Request}`：仕訳と入力の詰め替えの全規則） | 他のコンテキストの規則の文言（今は規則の名前を表示）。付録 D のコードの残り |
-| T10-08 | 出力（`owl export`、CSV・JSON） | 未着手 | — | FR-EXP-* |
+| T10-08 | 出力（`owl export`、CSV・JSON） | 一部（最小入口） | `Query/Export`（仕訳明細・確定報告の表示行・追跡ノード/関係・全体（仕訳・マスタ・報告・証憑メタデータ・関係）の構造化モデル、期間/科目（子孫）/取引先フィルタ、欠落の列挙）・`Infrastructure/ExportFile`（UTF-8・LF、CSV 引用と数式注入防止、JSON 整形、金額は最小単位の文字列、上書き・帳簿内書込の拒否）・`owl export journal\|report [REPORT]\|trace [ID]\|all`（`--format`・`--out` 省略時は標準出力・`--period`/`--from`/`--to`/`--at`/`--account`/`--counterparty`、平文と欠落を標準エラーと先頭コメントに明示） | TUI の出力画面、`all` の残りの集約（資産・消込・照合・契約・納税者・法定保存・保存先・構成員は欠落として明示）、trace/all の射影性能（T10-12）は残り。hledger は T15-02、専門家向け資料は T15-03 |
 | T10-09 | 受入の筋書き（25.7）と AC-001〜AC-099 | 一部 | テストのある AC は [`test/Acceptance/Coverage.md`](../../test/Acceptance/Coverage.md) | 同表で「なし」の AC |
 | T10-10 | 13.14 の 13 項目（25.13） | 未着手 | — | 初回リリースの判定 |
-| T10-11 | 性質テスト P-01〜P-24（13 章） | 一部 | P-01・P-02・P-03・P-09・P-22・P-23・P-24 | P-17〜P-21（同期・暗号）ほか |
+| T10-11 | 性質テスト P-01〜P-24（13 章） | 一部（痩せ版の範囲は完了） | P-01・P-02・P-03・P-09・P-17（統合の決定性）・P-18（受信順序・重複、Anti-Entropy の照合を含む）・P-19（Quarantine の受理・拒否）・P-20（封印・署名・鍵包装・改ざん拒否）・P-21（失効 Epoch）・P-22・P-23・P-24 | P-04〜P-08・P-10〜P-16 は後回し |
 | T10-12 | 性能の測定（12.4） | 一部 | `bench/`（tasty-bench：実行時間と割り当て量。`just bench-save`・`just bench-compare`） | 12.4 の目標値との照合 |
 | T10-13 | 公開ドキュメント（12.7） | 未着手 | `CHANGELOG.md` は雛形のまま | — |
 | T10-14 | 処理時間の表示：全体の時間と件数（11.7.3、UX-020） | 未着手 | — | `Infrastructure/Timing.timed`（単調な時計・`evaluate . force`）、レスポンス DTO と読み取りモデルの `NFData`、完了の行 |
-| T10-16 | TUI：マスタ画面（拠点・科目・取引先・仕訳辞書のタブ）、全画面共通の `m`、受理キーから生成する下部のキー案内（11.7、FR-MST-006） | 完了 | `Query/MasterView`（科目表・拠点・取引先の一覧）・`Interface/Controller/{Keys,Journal/JournalList,Master/MasterList}`・`Interface/Catalog/{Keys,Master/MasterList}`・`Interface/Presenter/Master/MasterList`・`Interface/View/Master/MasterList`（`Brick.Widgets.Table`）・`Tui`（全画面のキーを `Brick.Keybindings` で振り分け）。AC-097 | 仕訳辞書のタブは P1（FR-MST-005）まで空 |
+| T10-16 | TUI：マスタ画面（拠点・科目・取引先・仕訳辞書のタブ）、全画面共通の `m`、受理キーから生成する下部のキー案内（11.7、FR-MST-006） | 完了 | `Query/MasterView`（科目表・拠点・取引先の一覧）・`Interface/Controller/{Keys,Journal/JournalList,Master/MasterList}`・`Interface/Catalog/{Keys,Master/MasterList}`・`Interface/Presenter/Master/MasterList`・`Interface/View/Master/MasterList`（`Brick.Widgets.Table`）・`Tui`（全画面のキーを `Brick.Keybindings` で振り分け）。AC-097 | 仕訳辞書のタブは T11-01 で実装 |
 | T10-17 | TUI：マスタの項目を受ける入力欄の候補と、`Ctrl+Space` で重ねて開くマスタ（11.7、FR-MST-007） | 完了 | `Query/MasterView`（`suggest*`）・`Interface/Controller/Master/Lookup`・`Interface/{Catalog,Presenter,View}/Master/Lookup`・`Interface/Forms`（`fieldLookup`）・`Tui`。AC-098 | 端末ごとの `Ctrl+Space` の届き方（`Ctrl+@` も受け付ける）は手元の端末で確かめる |
-| T10-18 | TUI：マスタ画面からの拠点・科目・補助科目・取引先の登録・変更・使用の停止と再開（11.7、FR-MST-008） | 完了 | `Interface/{Controller,Catalog,Presenter}/{Master,Chart}/*`（ユースケースごと 18）・`Interface/Forms`（`masterForm`）・`Tui`。AC-099 | 仕訳辞書の編集は P1（FR-MST-005） |
+| T10-18 | TUI：マスタ画面からの拠点・科目・補助科目・取引先の登録・変更・使用の停止と再開（11.7、FR-MST-008） | 完了 | `Interface/{Controller,Catalog,Presenter}/{Master,Chart}/*`（ユースケースごと 18）・`Interface/Forms`（`masterForm`）・`Tui`。AC-099 | 仕訳辞書の編集は T11-01 で実装 |
 | T10-15 | 処理時間の表示：内訳（読込・再生・保存・照会）（11.7.3） | 未着手 | — | 基盤層が段階ごとに `TimingSink` に書く。T10-14 の後 |
 
-## Phase 11〜17：P1・P2（未着手）
+## Phase 11〜17：P1・P2
 
 | ID | Phase | 項目 | 状態 |
 | --- | --- | --- | --- |
-| T11-01 | 11 | 仕訳辞書（JournalTemplate、6.23.4。MS8） | 未着手 |
-| T12-01 | 12 | 10 台規模の Full Mesh | 未着手 |
-| T12-02 | 12 | 所在の共有と Discovery Lease（6.21.5） | 未着手 |
+| T11-01 | 11 | 仕訳辞書（JournalTemplate、6.23.4。MS8） | 一部。完了：`Domain/JournalTemplate` 集約・参照検証・展開（下書きのみ）、Book 統合・Codec、Application 5 入口、Query、TUI マスタ画面の仕訳辞書タブでの編集と `a` 展開。残り：CLI `owl master template`、失敗説明の文言（現状は規則名のみ、マスタ共通）、`owl export all` への含有、trace の TPL ノード |
+| T12-01 | 12 | 10 台規模の Full Mesh | 一部。完了：接続計画 `hushway::mesh`（発見の重複除去・自端末／未指定アドレスへの接続拒否・容量・期限・失敗時の指数バックオフ・認証済み重複接続の決定的な解消・認証済み相手への再接続抑制）と node への組み込み、10 台の全結合のシミュレーション（45 接続）。残り・未検証：実 QUIC／mDNS／LAN での 10 台同期（VM の UDP 制限で未検証）。待ち受けアドレスが未指定（`0.0.0.0`）のときは mDNS の A レコードが使えないため、実 LAN では明示的な待ち受け IP の指定か、インターフェースアドレスの選択が要る |
+| T12-02 | 12 | 所在の共有と Discovery Lease（6.21.5） | 一部。完了：Lease の判定（組織・帳簿・保存先への束縛、世代によるフェンシング、期限・時計のずれ、同じ世代の競合の不信、再走査の理由）と候補の絞り込み（全体のハッシュだけで同一と確定）、署名付き告知の検証（構成員の署名鍵・Epoch・範囲）とローカル保存、Gossip／IPC での中継（認証済み接続だけ、hushway は中身を解釈しない）、担当の取得（`claimLease`）。残り：実際の保存先の走査と Lease の利用は Phase 13 の Storage Provider 待ち（走査する側がまだない）。実 LAN での告知の伝播は未検証 |
 | T12-03 | 12 | hasskey の API の追加（呼出し側のチャレンジ・assertion の取出し・保存した assertion の再検証、6.25.10） | 完了（`authenticateChallenge`・`AssertionEvidence`・`verifyEvidence`・`es256KeyBytes`／`es256KeyFromBytes`） |
-| T12-04 | 12 | 利用者と本人確認（ActorRegistry・`ActorClaim`・承認の検証・Quarantine の「承認」・`owl actor`、6.25） | 一部（Actor ドメインと承認の検証は実装済み。基盤は `Infrastructure.Passkey.organizationRPId` だけ。依存は Hackage の hasskey 1.1.0.1。登録・サインイン・承認の IO と `owl actor` は未実装） |
+| T12-04 | 12 | 利用者と本人確認（ActorRegistry・`ActorClaim`・承認の検証・Quarantine の「承認」・`owl actor`、6.25） | 一部。完了：ActorRegistry の Book 統合（Membership と同じ Epoch、サインイン／アウトは Epoch を進めない）、`ActorClaim` の Tx 形式（名乗りは従来形式のまま）と承認・所有の証明のダイジェスト、`credentialProofs` の保存、hasskey による証拠の検証（RP ID・UV・署名）と登録・認証の IO、下書き→承認→確定の二段実行（失敗時は変更しない）、承認必須の操作の確定時の強制、受信側の検証（Quarantine の承認段と読込時の検証：改変・移し替え・停止後の承認・証明の欠落・承認なしの必須操作を拒否）、`owl actor setup / invite / join / list / show / role / retire / passkey revoke / policy` と `owl signin / signout / whoami`、既定の利用者の設定と端末ローカルのセッション、主体の段を区別する表示。残り・未検証：実機のスマートフォンでの登録・サインイン・承認（VM では不可、証拠の検証は固定鍵で作った本物の形の証拠で確認）、TUI のサインイン画面と `owl init` への組み込み、任意の承認 `--approve`、復旧（Organization Root 鍵）へのパスキー初期化の組み込み（受信側の AU7 の検証は実装済み）、鍵の更新（`owl peer rotate-keys`）への承認の組み込み、通常の記帳コマンド全体への主体の段の反映（`owl actor` 系と承認必須の操作では反映済み） |
 | T13-01 | 13 | Rust の探索エンジン | 未着手 |
 | T13-02 | 13 | NAS（SMB・NFS）・S3 互換の Storage Provider | 未着手 |
 | T14-01 | 14 | スキャナ保存の評価 | 未着手 |
@@ -233,6 +245,11 @@
 
 ## 次に取り組む順
 
-依存の順に並べる。P0 を P1 より先に終える。
+Phase 10 の痩せ版（説明系・export・性質テスト同期暗号）は完了し、Phase 10 の残りは後回しにする。Phase 11 の仕訳辞書は一部（残りは上表）、Phase 12 は可能な範囲を実装した（実 LAN・実機のパスキーは未検証として分離、上表）。次は Phase 13 以降だが、着手は指示を待つ。
 
-1. **Phase 10**（T10-03〜T10-15）：説明系の読み取りモデル（T10-04）とコマンドの入口（T10-06）を先に、次に受入（T10-09）・性質テスト（T10-11）・性能（T10-12）、最後に公開ドキュメント（T10-13）と初回リリース判定（T10-10）。
+1. **Phase 13**（T13-01・T13-02）：Rust の探索エンジン、NAS・S3 互換の Storage Provider（Discovery Lease の走査側もここ）。
+2. **Phase 14**（T14-01〜T14-05）：スキャナ保存・インボイス・仕入税額控除・判断規則と自動提案・特定電磁的記録の税務上の効果。
+3. **Phase 15**（T15-01〜T15-03）：完全な税務調査向けの出力・hledger 形式の出力・専門家に見せる資料。
+4. **Phase 16**（T16-01〜T16-06）：管理会計（明細の分類・部門・定期取引・逆仕訳・資金繰り予測・仮想帳簿）。
+
+Phase 10 の後回し分（T10-03・T10-05〜T10-07・T10-09・T10-10・T10-12〜T10-15 と性質テストの残り）は、この後に戻る。

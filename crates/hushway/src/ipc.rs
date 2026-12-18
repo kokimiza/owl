@@ -16,7 +16,7 @@ use tokio::sync::mpsc;
 use zeroize::Zeroize;
 
 use crate::auth::{MAX_PAIR_PAYLOAD, MAX_PROOF, PeerId, RejectReason, Role};
-use crate::gossip::ManifestHash;
+use crate::gossip::{MAX_LEASE_ANNOUNCEMENT, ManifestHash};
 use crate::node::{self, Command, ConnId, Event, NodeError, Telemetry};
 use crate::sync::ObjectId;
 
@@ -189,6 +189,11 @@ pub enum NodeCommand {
         /// 接続（None はすべて）
         conn: Option<ConnId>,
     },
+    /// Discovery Lease の告知（中身は解釈しない。6.21.5）
+    AnnounceLease {
+        /// owl が署名した告知のバイト列
+        announcement: Vec<u8>,
+    },
 }
 
 impl From<NodeCommand> for Command {
@@ -232,6 +237,7 @@ impl From<NodeCommand> for Command {
                 Self::FetchEvidence { peer, evidence, offset }
             },
             NodeCommand::SyncNow { conn } => Self::SyncNow { conn },
+            NodeCommand::AnnounceLease { announcement } => Self::AnnounceLease { announcement },
         }
     }
 }
@@ -354,7 +360,17 @@ pub fn decode_request(bytes: &[u8]) -> Result<Request, IpcError> {
         Body::SyncNow(sync) => NodeCommand::SyncNow {
             conn: (sync.conn != 0).then_some(ConnId(sync.conn)),
         },
-        Body::AuthProof(_) | Body::PairPayload(_) | Body::Inventory(_) | Body::EvidenceData(_) => {
+        Body::LeaseAnnounce(lease)
+            if !lease.announcement.is_empty()
+                && lease.announcement.len() <= MAX_LEASE_ANNOUNCEMENT =>
+        {
+            NodeCommand::AnnounceLease { announcement: lease.announcement }
+        },
+        Body::AuthProof(_)
+        | Body::PairPayload(_)
+        | Body::Inventory(_)
+        | Body::EvidenceData(_)
+        | Body::LeaseAnnounce(_) => {
             return Err(IpcError::Malformed);
         },
     };
@@ -548,6 +564,13 @@ pub fn encode_event(event: &Event) -> Vec<u8> {
                 peer: peer.0.to_vec(),
                 evidence: evidence.to_vec(),
                 reason: *reason,
+            }))
+        },
+        Event::LeaseAnnounced { conn, from, announcement } => {
+            from_engine(Body::LeaseAnnounced(wire::LeaseAnnounced {
+                conn: conn.0,
+                from: from.0.to_vec(),
+                announcement: announcement.clone(),
             }))
         },
         Event::Telemetry(telemetry) => from_engine(Body::Telemetry(wire_telemetry(*telemetry))),

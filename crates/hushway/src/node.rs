@@ -23,8 +23,11 @@ use crate::auth::{
 };
 use crate::exporter::{self, Exporter};
 use crate::frame::{self, FrameReader};
-use crate::gossip::{GOSSIP_FRAME_MAX, GossipEntry, Heard, ManifestHash, Rumors};
+use crate::gossip::{
+    GOSSIP_FRAME_MAX, GossipEntry, GossipFrame, Heard, MAX_LEASE_ANNOUNCEMENT, ManifestHash, Rumors,
+};
 use crate::mdns;
+use crate::mesh::{Existing, MeshAction, MeshPlanner};
 use crate::outbox::Outbox;
 use crate::retry::{self, RetryKey};
 use crate::sync::{
@@ -201,7 +204,12 @@ pub enum Command {
         /// 再開位置
         offset: u64,
     },
-    /// 今すぐ照合する（接続、None はすべて）
+    /// Discovery Lease の告知を認証済みの端末へ送る（中身は解釈しない。6.21.5）
+    AnnounceLease {
+        /// owl が署名した告知のバイト列
+        announcement: Vec<u8>,
+    },
+    /// 今すぐ照合する（接続番号。`None` は認証済みのすべて）
     SyncNow {
         /// 接続
         conn: Option<ConnId>,
@@ -258,6 +266,15 @@ pub enum Event {
         seq: u64,
         /// Manifest の `ObjectHash`
         hash: ManifestHash,
+    },
+    /// Discovery Lease の告知が届いた（検証は owl が行う）
+    LeaseAnnounced {
+        /// 接続
+        conn: ConnId,
+        /// 送ってきた端末
+        from: PeerId,
+        /// 告知のバイト列（中身は解釈しない）
+        announcement: Vec<u8>,
     },
     /// 在庫がほしい
     InventoryRequest {
@@ -539,6 +556,7 @@ pub async fn start_with_discovery(
         pending_manifests: HashMap::new(),
         pending_evidence: HashMap::new(),
         discovery,
+        mesh: MeshPlanner::new(),
         mdns_socket: None,
         last_mdns: None,
         last_anti_entropy: Instant::now(),
@@ -558,6 +576,8 @@ struct Conn {
     scid: Vec<u8>,
     quic: quiche::Connection,
     role: Role,
+    /// 相手のアドレス（接続した側では相手の待ち受け、受けた側では相手の送信元）
+    remote: SocketAddr,
     auth: AuthHandshake,
     reader: FrameReader,
     started: bool,
@@ -611,7 +631,7 @@ impl Conn {
     fn drive(
         &mut self,
         out: &mut Vec<Event>,
-        heard: &mut Vec<(ConnId, GossipEntry)>,
+        heard: &mut Vec<(ConnId, GossipFrame)>,
         sync: &mut Vec<(ConnId, SyncFrame)>,
     ) {
         if self.quic.is_closed() || self.quic.is_draining() || !self.quic.is_established() {
@@ -704,19 +724,19 @@ impl Conn {
     fn read_gossip(
         &mut self,
         out: &mut Vec<Event>,
-        heard: &mut Vec<(ConnId, GossipEntry)>,
+        heard: &mut Vec<(ConnId, GossipFrame)>,
     ) -> bool {
         let stream = self.gossip_streams().1;
         let mut buf = [0_u8; 4096];
         while let Ok((len, _fin)) = self.quic.stream_recv(stream, &mut buf) {
-            let entries: Result<Vec<GossipEntry>, ()> = self
+            let entries: Result<Vec<GossipFrame>, ()> = self
                 .gossip_reader
                 .push(buf.get(..len).unwrap_or_default())
                 .map_err(drop)
                 .and_then(|frames| {
                     frames
                         .iter()
-                        .map(|f| GossipEntry::decode(f).map_err(drop))
+                        .map(|f| GossipFrame::decode(f).map_err(drop))
                         .collect()
                 });
             let Ok(entries) = entries else {
@@ -731,8 +751,12 @@ impl Conn {
 
     /// 自分の告知のストリームで告知を送る。
     fn send_gossip(&mut self, entry: &GossipEntry, out: &mut Vec<Event>) {
+        self.send_gossip_frame(&GossipFrame::Entry(entry.clone()), out);
+    }
+
+    fn send_gossip_frame(&mut self, frame: &GossipFrame, out: &mut Vec<Event>) {
         let stream = self.gossip_streams().0;
-        let _sent = self.send_framed(stream, &entry.encode(), GOSSIP_FRAME_MAX, out);
+        let _sent = self.send_framed(stream, &frame.encode(), GOSSIP_FRAME_MAX, out);
     }
 
     fn read_sync(
@@ -908,6 +932,8 @@ struct Driver {
     pending_manifests: HashMap<u64, ConnId>,
     pending_evidence: HashMap<u64, (ConnId, ObjectId)>,
     discovery: Vec<u8>,
+    /// Full Mesh の接続計画（T12-01）
+    mesh: MeshPlanner,
     mdns_socket: Option<UdpSocket>,
     last_mdns: Option<Instant>,
     last_anti_entropy: Instant,
@@ -964,6 +990,15 @@ impl Driver {
             self.periodic().await;
             self.flush().await;
             for gone in self.conns.extract_if(.., |c| c.quic.is_closed()) {
+                // 自分から張った接続の成否を計画に返し、失敗した相手への再接続を間引く。
+                if gone.role == Role::Client {
+                    if gone.is_authenticated() {
+                        self.mesh.succeeded(gone.remote);
+                    } else {
+                        self.mesh
+                            .failed(gone.remote, self.epoch.elapsed());
+                    }
+                }
                 self.pending
                     .push(Event::Telemetry(Telemetry::Closed { conn: gone.id }));
                 self.pending.push(Event::Closed { conn: gone.id });
@@ -990,7 +1025,7 @@ impl Driver {
     }
 
     /// 認証が済んだ接続に知っている告知を送り、届いた告知を判断して owl に知らせ、中継する。
-    fn gossip(&mut self, heard: Vec<(ConnId, GossipEntry)>) {
+    fn gossip(&mut self, heard: Vec<(ConnId, GossipFrame)>) {
         let known = self.rumors.known();
         for conn in &mut self.conns {
             if conn.is_authenticated() && !conn.sync_open {
@@ -1013,9 +1048,12 @@ impl Driver {
                 for entry in &known {
                     conn.send_gossip(entry, &mut self.pending);
                 }
+                for announcement in self.rumors.known_leases() {
+                    conn.send_gossip_frame(&GossipFrame::Lease(announcement), &mut self.pending);
+                }
             }
         }
-        for (from, entry) in heard {
+        for (from, frame) in heard {
             let Some(sender) = self
                 .conns
                 .iter()
@@ -1023,6 +1061,28 @@ impl Driver {
                 .and_then(|c| c.peer)
             else {
                 continue;
+            };
+            let entry = match frame {
+                GossipFrame::Entry(entry) => entry,
+                GossipFrame::Lease(announcement) => {
+                    if self.rumors.hear_lease(announcement.clone()) {
+                        self.conns
+                            .iter_mut()
+                            .filter(|c| c.id != from && c.gossip_open)
+                            .for_each(|c| {
+                                c.send_gossip_frame(
+                                    &GossipFrame::Lease(announcement.clone()),
+                                    &mut self.pending,
+                                );
+                            });
+                        self.pending.push(Event::LeaseAnnounced {
+                            conn: from,
+                            from: sender,
+                            announcement,
+                        });
+                    }
+                    continue;
+                },
             };
             let verdict = self.rumors.hear(sender, entry.clone());
             if verdict == Heard::Ignored {
@@ -1246,6 +1306,40 @@ impl Driver {
             }
         }
         self.mdns(now).await;
+        self.apply_mesh_plan();
+    }
+
+    /// Full Mesh の接続計画を適用する（T12-01）：発見した相手へ接続し、重複を閉じる。
+    fn apply_mesh_plan(&mut self) {
+        let existing: Vec<Existing> = self
+            .conns
+            .iter()
+            .filter(|c| !c.quic.is_closed())
+            .map(|c| Existing {
+                conn: c.id.0,
+                addr: c.remote,
+                role: c.role,
+                peer: c.peer,
+                authenticated: c.is_authenticated(),
+            })
+            .collect();
+        let actions =
+            self.mesh
+                .plan(self.addr, self.local, &existing, MAX_CONNECTIONS, self.epoch.elapsed());
+        for action in actions {
+            match action {
+                MeshAction::Dial(to) => self.command(Command::Connect(to)),
+                MeshAction::Close(conn) => {
+                    if let Some(c) = self
+                        .conns
+                        .iter_mut()
+                        .find(|c| c.id == ConnId(conn))
+                    {
+                        c.abort();
+                    }
+                },
+            }
+        }
     }
 
     async fn mdns(&mut self, now: Instant) {
@@ -1295,10 +1389,9 @@ impl Driver {
             }
         }
         for addr in found_addrs {
-            if self.conns.len() < MAX_CONNECTIONS {
-                self.command(Command::Connect(addr));
-            }
+            self.mesh.observe(addr, self.epoch.elapsed());
         }
+        self.apply_mesh_plan();
     }
 
     fn telemetry(&mut self, telemetry: Telemetry) {
@@ -1385,7 +1478,7 @@ impl Driver {
             &mut self.server,
         )
         .ok()?;
-        let id = self.add(scid, quic, Role::Server);
+        let id = self.add(scid, quic, Role::Server, from);
         self.telemetry(Telemetry::Incoming { conn: id, from });
         Some(self.conns.len().saturating_sub(1))
     }
@@ -1394,6 +1487,17 @@ impl Driver {
     fn command(&mut self, command: Command) {
         match command {
             Command::Connect(to) => {
+                // 既に同じ相手へ接続中なら重ねて張らない（Full Mesh の重複防止。T12-01）。
+                // ペアリング・原本取得の明示的な接続も、既存の接続があればそれで足りる。
+                if self
+                    .conns
+                    .iter()
+                    .any(|c| c.role == Role::Client && c.remote == to && !c.quic.is_closed())
+                {
+                    return;
+                }
+                self.mesh.observe(to, self.epoch.elapsed());
+                self.mesh.attempted(to, self.epoch.elapsed());
                 let quic = (self.conns.len() < MAX_CONNECTIONS)
                     .then(fresh_scid)
                     .flatten()
@@ -1403,12 +1507,12 @@ impl Driver {
                             .ok()
                             .map(|quic| (scid, quic))
                     });
-                match quic {
-                    Some((scid, quic)) => {
-                        let id = self.add(scid, quic, Role::Client);
-                        self.telemetry(Telemetry::Dialing { conn: id, to });
-                    },
-                    None => self.telemetry(Telemetry::DialFailed { to }),
+                if let Some((scid, quic)) = quic {
+                    let id = self.add(scid, quic, Role::Client, to);
+                    self.telemetry(Telemetry::Dialing { conn: id, to });
+                } else {
+                    self.mesh.failed(to, self.epoch.elapsed());
+                    self.telemetry(Telemetry::DialFailed { to });
                 }
             },
             Command::AuthProof { conn, proof } => {
@@ -1547,6 +1651,17 @@ impl Driver {
                         .push(Event::EvidenceFailed { peer, evidence, reason: 7 }),
                 }
             },
+            Command::AnnounceLease { announcement } => {
+                if !announcement.is_empty() && announcement.len() <= MAX_LEASE_ANNOUNCEMENT {
+                    self.rumors.announce_lease(announcement.clone());
+                    for conn in self.conns.iter_mut().filter(|c| c.gossip_open) {
+                        conn.send_gossip_frame(
+                            &GossipFrame::Lease(announcement.clone()),
+                            &mut self.pending,
+                        );
+                    }
+                }
+            },
             Command::SyncNow { conn } => {
                 self.inventory_known = false;
                 let conns: Vec<ConnId> = self
@@ -1565,7 +1680,13 @@ impl Driver {
         }
     }
 
-    fn add(&mut self, scid: Vec<u8>, quic: quiche::Connection, role: Role) -> ConnId {
+    fn add(
+        &mut self,
+        scid: Vec<u8>,
+        quic: quiche::Connection,
+        role: Role,
+        remote: SocketAddr,
+    ) -> ConnId {
         let id = ConnId(self.next);
         self.next += 1;
         self.conns.push(Conn {
@@ -1573,6 +1694,7 @@ impl Driver {
             scid,
             quic,
             role,
+            remote,
             auth: AuthHandshake::new(role, self.local),
             reader: FrameReader::new(AUTH_FRAME_MAX),
             started: false,

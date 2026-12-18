@@ -15,7 +15,7 @@ import Data.Map.Strict qualified as Map
 import Domain.Evidence (AcquisitionMethod (..))
 import Domain.LegalRule hiding (applyEvent, decide)
 import Domain.Preservation
-import Domain.Shared.Actor (Actor (..))
+import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.DateRange (containsDay)
 import Domain.Shared.Id (Id)
 import Domain.Shared.Money (Money (..))
@@ -88,7 +88,7 @@ tamperRecord m =
         Nothing
         (TamperPrevention m)
         now
-        (User "owner")
+        (declaredUser "owner")
         "受領時にタイムスタンプが付いている"
         Nothing
 
@@ -226,7 +226,7 @@ spec = do
                         Nothing
                         ExportedForInspection
                         now
-                        (User "owner")
+                        (declaredUser "owner")
                         "一覧を出力"
                         Nothing
             resultOf (Just set) ok {ciDeclaration = Just denied, ciRecords = exported : ciRecords ok}
@@ -256,7 +256,16 @@ spec = do
                 resultOf (Just set) ok {ciTransactionDay = earlier} `shouldBe` NeedsReview
         it "uses a search function only when the index is built" $ do
             let
-                withIndex = PreservationRecord (mkId 22) evidence Nothing SearchIndexBuilt now (User "owner") "索引を作成" Nothing
+                withIndex =
+                    PreservationRecord
+                        (mkId 22)
+                        evidence
+                        Nothing
+                        SearchIndexBuilt
+                        now
+                        (declaredUser "owner")
+                        "索引を作成"
+                        Nothing
                 searching = Just (declaredYes set SearchFunction)
             resultOf (Just set) ok {ciDeclaration = searching} `shouldNotBe` Compliant
             resultOf (Just set) ok {ciDeclaration = searching, ciRecords = withIndex : ciRecords ok}

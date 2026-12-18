@@ -34,6 +34,9 @@ module Application.Port.Resolve.Input
     , toOfficeInput
     , CounterpartyRequest (..)
     , resolveCounterpartyInput
+    , TemplateLineRequest (..)
+    , JournalTemplateRequest (..)
+    , resolveJournalTemplateInput
     )
 where
 
@@ -100,6 +103,7 @@ import Domain.Evidence
     , EvidenceInput (..)
     )
 import Domain.Fact (FactContent (..), FactDates, FactKind, KnowledgeInput)
+import Domain.JournalTemplate (JournalTemplateInput (..), TemplateLine (..))
 import Domain.Ledger.Journal
     ( EntryId
     , EntryKind (..)
@@ -518,3 +522,45 @@ resolveCounterpartyInput request =
     where
         registration raw =
             resolved (maybe (Left [InvalidRegistrationNumber raw]) Right (mkInvoiceRegistrationNumber raw))
+
+
+{- | 仕訳辞書の明細。科目はコード、補助科目は科目の中のコード、取引先は短縮 ID（@CP-@）で指定する。
+金額は空欄にでき、記帳のときに入力する（FR-MST-005）。
+-}
+data TemplateLineRequest = TemplateLineRequest {
+    tlrAccount :: Text
+    , tlrSubaccount :: Maybe Text
+    , tlrCounterparty :: Maybe Text
+    , tlrSide :: Side
+    , tlrAmount :: Maybe Integer
+    }
+    deriving stock (Eq, Show)
+
+
+-- | 仕訳辞書の内容（FR-MST-005）。参照が使えるかはドメインが判断する。
+data JournalTemplateRequest = JournalTemplateRequest {
+    jtrName :: Text
+    , jtrSearchTerms :: [Text]
+    , jtrDescription :: Text
+    , jtrLines :: NonEmpty TemplateLineRequest
+    }
+    deriving stock (Eq, Show)
+
+
+resolveJournalTemplateInput :: BookState -> JournalTemplateRequest -> Resolving JournalTemplateInput
+resolveJournalTemplateInput state request =
+    JournalTemplateInput (jtrName request) (jtrSearchTerms request) (jtrDescription request)
+        <$> traverse lineOf (jtrLines request)
+    where
+        chart = bookChart state
+        lineOf line =
+            ( \(account, subaccount) party amount ->
+                TemplateLine account subaccount party (tlrSide line) amount
+            )
+                <$> resolved accountOf
+                <*> traverse (resolved . resolveCounterparty (bookCounterparties state)) (tlrCounterparty line)
+                <*> traverse (resolved . resolveAmount) (tlrAmount line)
+            where
+                accountOf = do
+                    account <- resolveAccount chart (tlrAccount line)
+                    (account,) <$> traverse (resolveSubaccount chart account (tlrAccount line)) (tlrSubaccount line)

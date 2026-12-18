@@ -30,6 +30,7 @@
     "previous": { "text": "前へ" }
   },
   "master": {
+    "applyTemplate": { "text": "下書きに展開" },
     "add": { "text": "追加" },
     "addSubAccount": { "text": "補助科目の追加" },
     "back": { "text": "戻る" },

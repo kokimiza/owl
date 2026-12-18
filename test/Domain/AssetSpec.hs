@@ -11,7 +11,7 @@ import Domain.Asset
 import Domain.Book.Account (Side (..))
 import Domain.Counterparty (emptyCounterparties)
 import Domain.Period.FiscalYear (PeriodId (..))
-import Domain.Shared.Actor (Actor (User))
+import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Money (RoundingMethod (..), minor, toMoney)
 import Domain.Shared.Ref (EntityRef (..))
 import Support.Fixtures
@@ -54,7 +54,7 @@ recognition =
         []
         []
         Nothing
-        (User "owner")
+        (declaredUser "owner")
         acquired
         acquired
         False

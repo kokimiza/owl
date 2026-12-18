@@ -82,7 +82,7 @@ spec = do
     describe "the shared vectors" $ do
         it "covers every vector in the file" $ do
             vs <- loadVectors
-            Map.size vs `shouldBe` 39
+            Map.size vs `shouldBe` 41
         it "encodes every owl-to-engine message exactly as Rust reads it" $ do
             vs <- loadVectors
             let
@@ -111,8 +111,9 @@ spec = do
                     , ("evidence-refused", Just (EvidenceRefused 9 3))
                     , ("fetch-evidence", FetchEvidence <$> filled 0xb0 <*> filled 0xc0 <*> Just 10)
                     , ("sync-now", Just (SyncNow 3))
+                    , ("lease-announce", Just (LeaseAnnounce (BS.pack [1, 2, 3])))
                     ]
-            length expected `shouldBe` 17
+            length expected `shouldBe` 18
             mapM_
                 (\(name, msg) -> (name, encodeToEngine <$> msg) `shouldBe` (name, vector vs "owl-to-engine" name))
                 expected
@@ -159,8 +160,9 @@ spec = do
                             <*> Just (BS.replicate 32 0x11)
                         )
                     , ("evidence-failed", EvidenceFailed <$> filled 0xb0 <*> filled 0xc0 <*> Just 3)
+                    , ("lease-announced", (\f -> LeaseAnnounced 3 f (BS.pack [1, 2, 3])) <$> filled 0xa1)
                     ]
-            length expected `shouldBe` 21
+            length expected `shouldBe` 22
             mapM_
                 (\(name, msg) -> (name, vector vs "engine-to-owl" name >>= decodeFromEngine) `shouldBe` (name, msg))
                 expected

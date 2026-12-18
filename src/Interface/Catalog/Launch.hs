@@ -65,6 +65,13 @@ commandUsage = \case
     Sync ->
         "owl sync start [--listen ADDR] [--dial ADDR]... [--book DIR] | stop [--book DIR] | status [--book DIR] | conflicts [--book DIR] | resolve --keep TIP --reason REASON [--book DIR] | quarantine [--discard ID [--force]] [--book DIR]"
     Explore -> "owl explore TEXT [--limit N] [--book DIR]"
+    Trace -> "owl trace ID [--up | --down] [--book DIR]"
+    Graph ->
+        "owl graph ID [--depth N] [--limit N] [--up | --down] [--as-of DATE | --at TX] [--book DIR]"
+    Explain ->
+        "owl explain ID | balance ACCOUNT [--as-of DATE] | figure REPORT FIGURE-KEY [--book DIR]"
+    Export ->
+        "owl export journal | report [REPORT] | trace [ID] | all [--format csv|json|text] [--out NEW_FILE] [--period YYYY-MM | --from DATE --to DATE] [--at TX] [--account ACCOUNT] [--counterparty CP] [--book DIR]"
     Check -> "owl check [--book DIR]"
     Unlock -> "owl unlock --force [--book DIR]"
     Backup -> "owl backup DEST [--book DIR] [--with-originals] | owl backup verify PATH"
@@ -74,5 +81,8 @@ commandUsage = \case
     Migrate -> "owl migrate --to 2 [--dry-run] [--book DIR]"
     Recover -> "owl peer recover [--book DIR]"
     RotateKeys -> "owl peer rotate-keys [--book DIR]"
+    Actor ->
+        "owl actor setup NAME [--passkey] [--label LABEL] [--require-approval] | invite NAME [--role owner|member] | invite --passkey-for ACTOR | join CODE [--label LABEL] | list | show [ACTOR] | role ACTOR owner|member | retire ACTOR --reason REASON | passkey revoke ACTOR LABEL --reason REASON | policy require|optional [--book DIR]"
+    SignIn -> "owl signin [ACTOR] [--book DIR] | owl signout [--book DIR] | owl whoami [--book DIR]"
     Peer ->
         "owl peer invite [--listen ADDR] [--address ADDR] [--role owner|bookkeeper|viewer] [--book DIR] | join CODE [--book DIR] | list [--book DIR] | show [PEER] [--book DIR] | role PEER owner|bookkeeper|viewer [--book DIR] | revoke PEER --reason REASON [--book DIR]"

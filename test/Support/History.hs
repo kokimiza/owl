@@ -113,12 +113,17 @@ import Application.Command.Journal.PostJournal (postJournal)
 import Application.Command.Journal.RemoveJournalLine (removeJournalLine)
 import Application.Command.Journal.ReverseJournal (reverseJournal)
 import Application.Command.LegalRule.AdoptRuleSet (adoptRuleSet)
+import Application.Command.Master.ApplyJournalTemplate (applyJournalTemplate)
 import Application.Command.Master.ChangeCounterparty (changeCounterparty)
+import Application.Command.Master.ChangeJournalTemplate (changeJournalTemplate)
 import Application.Command.Master.ChangeOffice (changeOffice)
 import Application.Command.Master.CloseOffice (closeOffice)
 import Application.Command.Master.DeactivateCounterparty (deactivateCounterparty)
+import Application.Command.Master.DeactivateJournalTemplate (deactivateJournalTemplate)
 import Application.Command.Master.ReactivateCounterparty (reactivateCounterparty)
+import Application.Command.Master.ReactivateJournalTemplate (reactivateJournalTemplate)
 import Application.Command.Master.RegisterCounterparty (registerCounterparty)
+import Application.Command.Master.RegisterJournalTemplate (registerJournalTemplate)
 import Application.Command.Master.RegisterOffice (registerOffice)
 import Application.Command.Membership.AddPeer (addPeer)
 import Application.Command.Membership.InvitePeer (invitePeer)
@@ -207,12 +212,17 @@ import Application.Port.Journal.PostJournal
 import Application.Port.Journal.RemoveJournalLine
 import Application.Port.Journal.ReverseJournal
 import Application.Port.LegalRule.AdoptRuleSet (AdoptRuleSetRequest (..))
+import Application.Port.Master.ApplyJournalTemplate
 import Application.Port.Master.ChangeCounterparty
+import Application.Port.Master.ChangeJournalTemplate
 import Application.Port.Master.ChangeOffice
 import Application.Port.Master.CloseOffice
 import Application.Port.Master.DeactivateCounterparty
+import Application.Port.Master.DeactivateJournalTemplate
 import Application.Port.Master.ReactivateCounterparty
+import Application.Port.Master.ReactivateJournalTemplate
 import Application.Port.Master.RegisterCounterparty
+import Application.Port.Master.RegisterJournalTemplate
 import Application.Port.Master.RegisterOffice
 import Application.Port.Membership.AddPeer (AddPeerRequest (..))
 import Application.Port.Membership.ChangePeerRole (ChangePeerRoleRequest (..))
@@ -293,9 +303,10 @@ import Domain.Membership
 import Domain.Policy (StandardRef (IAS1), Treatment (..))
 import Domain.Reconciliation (DifferenceKind (..))
 import Domain.Reporting (Issuance (..), IssueChannel (..), ReportBasis (..), ReportKind (..))
-import Domain.Shared.Actor (Actor (..))
+import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Check (checkId)
 import Domain.Shared.DateRange (mkDateRange)
+import Domain.Shared.Digest (sha256)
 import Domain.Shared.Epoch (Epoch)
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.Money (Currency (JPY), Money (..))
@@ -320,6 +331,7 @@ import Support.AppFixtures
     , statementRequest
     , statementRows
     , supplierRequest
+    , templateRequest
     , valuationRequest
     )
 import Support.Rules (bundledRule, bundledRules)
@@ -351,7 +363,7 @@ data History = History {
 historyEnv :: Word64 -> CommandEnv
 historyEnv seed =
     CommandEnv {
-        envActor = User "owner"
+        envActor = declaredUser "owner"
         , envRecordedAt = UTCTime (fromGregorian 2027 3 1) (secondsToDiffTime (fromIntegral seed))
         , envBookZone = minutesToTimeZone 540
         , envIds =
@@ -359,6 +371,11 @@ historyEnv seed =
                 UUID.fromWords64 (0x0197000000007000 + seed) (0x8000000000000000 + seed * 0x10000 + fromIntegral n)
         , envPeer = dummyPeer
         , envFounder = Just dummyFounder
+        , envApproval = Nothing
+        , envCredentialProofs = []
+        , envProofAssertions = []
+        , envProofDigest = sha256 ""
+        , envDraft = False
         }
 
 
@@ -497,6 +514,49 @@ richHistory = recording \r -> do
         deactivateCounterparty e s (DeactivateCounterpartyRequest supplier "取引停止")
     _ <- commit r "reactivate counterparty" \e s ->
         reactivateCounterparty e s (ReactivateCounterpartyRequest supplier "取引再開")
+
+    -- 仕訳辞書（登録・変更・使用停止・再開・下書きへの展開。展開では確定しない）
+    template <-
+        responseJournalTemplate <$> commit r "register journal template" \e s ->
+            registerJournalTemplate
+                e
+                s
+                ( RegisterJournalTemplateRequest
+                    templateRequest {
+                        jtrLines =
+                            TemplateLineRequest "5110" Nothing (Just supplier) Debit Nothing
+                                :| [TemplateLineRequest "1012" (Just "01") Nothing Credit Nothing]
+                        }
+                )
+    _ <- commit r "change journal template" \e s ->
+        changeJournalTemplate
+            e
+            s
+            ( ChangeJournalTemplateRequest
+                template
+                templateRequest {
+                    jtrName = "消耗品の購入（改）"
+                    , jtrLines =
+                        TemplateLineRequest "5110" Nothing (Just supplier) Debit Nothing
+                            :| [TemplateLineRequest "1012" (Just "01") Nothing Credit Nothing]
+                    }
+                "名称の整理"
+            )
+    _ <- commit r "apply journal template" \e s ->
+        applyJournalTemplate
+            e
+            s
+            ( ApplyJournalTemplateRequest
+                template
+                (fromGregorian 2027 4 5)
+                Nothing
+                [(1, 3000), (2, 3000)]
+                "辞書から手入力"
+            )
+    _ <- commit r "deactivate journal template" \e s ->
+        deactivateJournalTemplate e s (DeactivateJournalTemplateRequest template "使わない")
+    _ <- commit r "reactivate journal template" \e s ->
+        reactivateJournalTemplate e s (ReactivateJournalTemplateRequest template "また使う")
 
     -- 契約台帳（登録・変更・解約）
     lease <-
@@ -1003,7 +1063,7 @@ richHistory = recording \r -> do
                     location
                     Storage.ContentHashVerified
                     (on (fromGregorian 2027 3 3))
-                    (User "owner")
+                    (declaredUser "owner")
                     "sha256"
                     (Just (Evidence.artifactHash artifact))
                     (Just (Evidence.artifactHash artifact))
@@ -1024,7 +1084,7 @@ richHistory = recording \r -> do
                     (Just obligation)
                     (Preservation.TamperPrevention Preservation.TimestampReceived)
                     (on (fromGregorian 2027 3 4))
-                    (User "owner")
+                    (declaredUser "owner")
                     "受領時のタイムスタンプ"
                     (Just location)
                 )

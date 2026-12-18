@@ -30,6 +30,7 @@
     "previous": { "text": "previous" }
   },
   "master": {
+    "applyTemplate": { "text": "expand into a draft" },
     "add": { "text": "add" },
     "addSubAccount": { "text": "add sub-account" },
     "back": { "text": "back" },

@@ -15,11 +15,13 @@ module Interface.Preferences
     , resolveLanguage
     , loadLanguage
     , loadChosenPreferences
+    , loadDefaultActor
+    , saveDefaultActor
     )
 where
 
 import Control.Exception (IOException, try)
-import Data.Aeson (FromJSON (..), ToJSON (..), object, withObject, (.:), (.=))
+import Data.Aeson (FromJSON (..), ToJSON (..), object, withObject, (.:), (.:?), (.=))
 import Data.Aeson.Types (Parser)
 import Data.Maybe (mapMaybe)
 import Data.Text (Text)
@@ -58,6 +60,8 @@ data Preferences = Preferences {
     , prefTheme :: Theme
     , prefPulseSeconds :: Int
     -- ^ 通信の表示の行が消えるまでの秒数（'pulseChoices' のどれか）
+    , prefDefaultActor :: Maybe Text
+    -- ^ この端末の既定の利用者（Actor ID、6.25.3）。秘密ではない
     }
     deriving stock (Eq, Show)
 
@@ -69,7 +73,7 @@ data PreferencesError
 
 
 defaultPreferences :: Preferences
-defaultPreferences = Preferences English Phosphor 6
+defaultPreferences = Preferences English Phosphor 6 Nothing
 
 
 -- | 選べる秒数（昇順）。
@@ -122,6 +126,7 @@ instance ToJSON Stored where
             , "language" .= languageCode (prefLanguage p)
             , "theme" .= themeCode (prefTheme p)
             , "pulseSeconds" .= prefPulseSeconds p
+            , "defaultActor" .= prefDefaultActor p
             ]
 
 
@@ -136,6 +141,7 @@ instance FromJSON Stored where
                         <$> (o .: "language" >>= fromCode languageCode)
                         <*> (o .: "theme" >>= fromCode themeCode)
                         <*> (o .: "pulseSeconds" >>= \s -> if s `elem` pulseChoices then pure s else fail "duration")
+                        <*> o .:? "defaultActor"
 
 
 fromCode :: (Bounded a, Enum a) => (a -> Text) -> Text -> Parser a
@@ -203,3 +209,22 @@ loadChosenPreferences = do
                     resolveLanguage saved (map T.pack environment)
                 }
     pure (chosen, loaded)
+
+
+-- | 既定の利用者（Actor ID の文字列）。設定が読めなければ 'Nothing'。
+loadDefaultActor :: IO (Maybe Text)
+loadDefaultActor = do
+    file <- preferencesFile
+    loaded <- loadPreferences file
+    pure (either (const Nothing) prefDefaultActor loaded)
+
+
+-- | 既定の利用者を保存する。他の設定は保つ。
+saveDefaultActor :: Text -> IO ()
+saveDefaultActor actor = do
+    file <- preferencesFile
+    loaded <- loadPreferences file
+    let
+        base = either (const defaultPreferences) id loaded
+    _ <- savePreferences file base {prefDefaultActor = Just actor}
+    pure ()

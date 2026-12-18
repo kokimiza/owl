@@ -15,7 +15,7 @@ import System.Environment (getArgs, getExecutablePath, lookupEnv)
 import System.Exit (exitWith)
 import System.FilePath (replaceFileName, (<.>))
 
-import Domain.Shared.Actor (Actor (..))
+import Domain.Shared.Actor (declaredUser)
 import Infrastructure.Crypto.KeyStore (osKeyStore)
 import Infrastructure.Device (DeviceError (..), deviceFile, loadPeerId)
 import Infrastructure.Engine
@@ -109,7 +109,7 @@ engineConfig peer book listen dial = do
     exe <- hushwayPath
     listenAt <- address listen
     dialAt <- traverse address dial
-    discovery <- discoveryValue osKeyStore book peer (User "owner")
+    discovery <- discoveryValue osKeyStore book peer (declaredUser "owner")
     pure
         ( EngineConfig
             exe
@@ -118,7 +118,7 @@ engineConfig peer book listen dial = do
             dialAt
             (membershipAuthenticator osKeyStore book peer)
             discovery
-            (bookSyncHandler osKeyStore book peer (User "owner"))
+            (bookSyncHandler osKeyStore book peer (declaredUser "owner"))
         )
 
 

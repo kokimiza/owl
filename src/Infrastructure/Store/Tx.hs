@@ -24,6 +24,7 @@ module Infrastructure.Store.Tx
     , StoredTx (..)
     , LoadReport (..)
     , appendTx
+    , appendTxWithProofs
     , appendMigratedTx
     , loadBook
     , storedTips
@@ -48,7 +49,9 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
 
+import Domain.Actor.Registry (PasskeyEvidence)
 import Domain.Book
+import Domain.Book.State (recordTransaction)
 import Domain.Event (DomainEvent (..))
 import Domain.Membership
     ( MembershipEvent (..)
@@ -61,11 +64,12 @@ import Domain.Membership
     )
 import Domain.Shared.Digest (ManifestHash, TxDigest, sha256)
 import Domain.Shared.Id (Id (..), Kind (KTx))
+import Infrastructure.ActorValidation (validateActorTx)
 import Infrastructure.Codec
     ( TxBody (..)
     , canonicalJson
     , decodeTxBody
-    , encodeTxBody
+    , encodeTxBodyWithProofs
     , recordMigration
     )
 import Infrastructure.Crypto.KeyStore (KeyStore)
@@ -206,7 +210,14 @@ loadBook keys root peer = guarded do
                     encoded <-
                         first
                             (const "親の参照が欠けている")
-                            (encodeTxBody (`Map.lookup` bodyParents tx) (bodyPeer tx) (bodyEpoch tx) header (bodyEvents tx))
+                            ( encodeTxBodyWithProofs
+                                (`Map.lookup` bodyParents tx)
+                                (bodyPeer tx)
+                                (bodyEpoch tx)
+                                header
+                                (bodyEvents tx)
+                                (bodyCredentialProofs tx)
+                            )
                     when (recordMigration (bodyMigratedFrom tx) encoded /= body) (Left "正規化されていない表現")
                     pure (StoredTx tx (sha256 (LBS.toStrict (canonicalJson body))) objectId)
         -- 同じ Tx ID：内容が同じなら重複として一つに、違えば Equivocation（9.3.4）
@@ -294,11 +305,54 @@ assemble peer book table own seen left = do
                     | txId h `Set.member` excluded = Right (recordExcludedTransaction h state)
                     | otherwise = case Map.lookup (txId h) canonical of
                         Nothing -> replayTransaction h [] state
-                        Just stored ->
-                            validateMembershipTx state (stxBody stored)
-                                >> replayTransaction h (bodyEvents (stxBody stored)) state
+                        Just stored -> do
+                            ancestor <- ancestorState state h
+                            validateMembershipTx ancestor (stxBody stored)
+                            validateActorForLoad ancestor (stxBody stored)
+                            replayTransaction h (bodyEvents (stxBody stored)) state
+                -- 分岐していないときは再生中の状態がそのまま祖先。
+                -- 分岐しているときは、親からたどれる Tx だけを再生し直す
+                -- （別の系列の利用者の変更で判定しないため）。
+                ancestorState state h
+                    | not (isDiverged lineage) = Right state
+                    | otherwise =
+                        replayHistory
+                            [ (ancestorHeader, eventsOf ancestorHeader)
+                            | ancestorHeader <- lineageOrder lineage
+                            , txId ancestorHeader `Set.member` ancestorsOf h
+                            ]
+                ancestorsOf h = go Set.empty (txParents (txLink h))
+                    where
+                        go visited [] = visited
+                        go visited (t : rest)
+                            | t `Set.member` visited = go visited rest
+                            | otherwise = case Map.lookup t canonical of
+                                Nothing -> go (Set.insert t visited) rest
+                                Just stored ->
+                                    go
+                                        (Set.insert t visited)
+                                        (txParents (txLink (bodyHeader (stxBody stored))) <> rest)
+                eventsOf h = maybe [] (bodyEvents . stxBody) (Map.lookup (txId h) canonical)
             state <- first StoreReplay (foldM replay emptyBookState (lineageOrder lineage))
             pure (StoredBook (Just book) canonical (Just lineage) state own seen report [])
+
+
+{- | 本人確認を祖先の登録簿で確かめる（6.25.4）。
+
+正本に既にある Tx でも、承認の改変・移し替え・停止後の承認は読込で拒否する。
+-}
+validateActorForLoad :: BookState -> TxBody -> Either TransactionError ()
+validateActorForLoad state body =
+    case encodeTxBodyWithProofs
+        (`Map.lookup` bodyParents body)
+        (bodyPeer body)
+        (bodyEpoch body)
+        (bodyHeader body)
+        (bodyEvents body)
+        (bodyCredentialProofs body) of
+        Left _ -> Left ActorTxRejected
+        Right value ->
+            either (const (Left ActorTxRejected)) Right (validateActorTx state value body)
 
 
 {- | Membership のイベントの作者を確かめる（6.22.3、FR-MEM-005）。
@@ -381,7 +435,21 @@ appendTx
     -> TxHeader
     -> [DomainEvent]
     -> IO (Either StoreError (Word64, TxDigest))
-appendTx keys = appendMigratedTx keys Nothing
+appendTx keys root peer expected header events =
+    appendTxWithProofs keys root peer expected header events []
+
+
+-- | 所有の証明（6.25.2）を伴う Tx を追記する。
+appendTxWithProofs
+    :: KeyStore
+    -> FilePath
+    -> UUID
+    -> [Id 'KTx]
+    -> TxHeader
+    -> [DomainEvent]
+    -> [PasskeyEvidence]
+    -> IO (Either StoreError (Word64, TxDigest))
+appendTxWithProofs keys = appendMigratedTx keys Nothing
 
 
 appendMigratedTx
@@ -392,8 +460,9 @@ appendMigratedTx
     -> [Id 'KTx]
     -> TxHeader
     -> [DomainEvent]
+    -> [PasskeyEvidence]
     -> IO (Either StoreError (Word64, TxDigest))
-appendMigratedTx keys origin root peer expected header events = guarded $ withLock root peer do
+appendMigratedTx keys origin root peer expected header events proofs = guarded $ withLock root peer do
     loaded <- loadBook keys root peer
     case loaded of
         Left e -> pure (Left e)
@@ -411,8 +480,13 @@ appendMigratedTx keys origin root peer expected header events = guarded $ withLo
                     epochBefore = membershipEpoch (bookMembership (storedState current))
                     epochAfter =
                         membershipEpoch
-                            (bookMembership (foldl' applyEvent (storedState current) events))
-                case encodeTxBody digestOf peer epochBefore header events of
+                            ( bookMembership
+                                ( recordTransaction
+                                    header
+                                    (foldl' applyEvent (storedState current) events)
+                                )
+                            )
+                case encodeTxBodyWithProofs digestOf peer epochBefore header events proofs of
                     Left missing -> pure (Left (Stale (sort expected) [missing]))
                     Right originalBody -> do
                         ids <- newIdSupply

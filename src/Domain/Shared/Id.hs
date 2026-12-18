@@ -45,6 +45,7 @@ data Kind
     | KOffice
     | KSubaccount
     | KCounterparty
+    | KJournalTemplate
     | KTaxpayer
     | KTaxAssessment
     | KObligation
@@ -158,6 +159,9 @@ instance HasPrefix 'KSubaccount where prefix _ = "SUB"
 instance HasPrefix 'KCounterparty where prefix _ = "CP"
 
 
+instance HasPrefix 'KJournalTemplate where prefix _ = "TPL"
+
+
 instance HasPrefix 'KContract where prefix _ = "CTR"
 
 
@@ -192,6 +196,12 @@ instance HasPrefix 'KInvitation where prefix _ = "INV"
 
 
 instance HasPrefix 'KVerification where prefix _ = "VRF"
+
+
+instance HasPrefix 'KActor where prefix _ = "ACT"
+
+
+instance HasPrefix 'KSession where prefix _ = "SES"
 
 
 -- | 表示形式：接頭辞と UUID 末尾 8 桁（乱数部）。

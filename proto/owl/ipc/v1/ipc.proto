@@ -45,6 +45,7 @@ message ToEngine {
     EvidenceRefused evidence_refused = 13;
     FetchEvidence fetch_evidence = 14;
     SyncNow sync_now = 15;
+    LeaseAnnounce lease_announce = 16;
   }
 }
 
@@ -138,6 +139,12 @@ message SyncNow {
   uint64 conn = 1;
 }
 
+// Discovery Lease の告知（6.21.5）。announcement は owl が署名した不透明なバイト列で、
+// hushway は中身を解釈せず認証済みの端末へ中継するだけ（1〜1024 バイト）。
+message LeaseAnnounce {
+  bytes announcement = 1;
+}
+
 // ---- engine → owl ----
 
 message FromEngine {
@@ -159,6 +166,7 @@ message FromEngine {
     EvidenceRequest evidence_request = 15;
     EvidenceChunk evidence_chunk = 16;
     EvidenceFailed evidence_failed = 17;
+    LeaseAnnounced lease_announced = 18;
   }
 }
 
@@ -314,4 +322,11 @@ message EvidenceFailed {
   bytes peer = 1;             // 16 バイト
   bytes evidence = 2;         // 16 バイト
   uint64 reason = 3;
+}
+
+// Discovery Lease の告知が届いた（6.21.5）。署名と Membership の検証は owl が行う。
+message LeaseAnnounced {
+  uint64 conn = 1;
+  bytes from = 2;             // 送ってきた端末（16 バイト）
+  bytes announcement = 3;     // 不透明な告知（1〜1024 バイト）
 }

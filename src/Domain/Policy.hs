@@ -23,6 +23,7 @@ module Domain.Policy
     , PolicyState
     , emptyPolicyState
     , findPolicyVersion
+    , allPolicyVersions
     , applicablePolicy
     , policyVersionsDuring
     , PolicyCommand (..)
@@ -199,6 +200,11 @@ emptyPolicyState = PolicyState Map.empty
 
 findPolicyVersion :: PolicyRef -> PolicyState -> Maybe PolicyVersion
 findPolicyVersion ref (PolicyState versions) = find ((== ref) . versionRef) versions
+
+
+-- | 採用した方針の全版（有効日の順）。説明系の読み取りモデルが使う。
+allPolicyVersions :: PolicyState -> [PolicyVersion]
+allPolicyVersions (PolicyState versions) = Map.elems versions
 
 
 applicablePolicy :: Day -> PolicyState -> Maybe PolicyVersion

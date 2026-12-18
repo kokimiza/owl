@@ -18,6 +18,7 @@ import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
+import Domain.Actor (ActorEvent)
 import Domain.Assessment (AssessmentEvent)
 import Domain.Asset (AssetEvent)
 import Domain.Book (TxHeader (..), TxLink (..))
@@ -32,6 +33,7 @@ import Domain.Event (DomainEvent)
 import Domain.Evidence (EvidenceEvent)
 import Domain.Fact (FactEvent)
 import Domain.Ingestion (IngestionEvent)
+import Domain.JournalTemplate (JournalTemplateEvent)
 import Domain.Ledger.JournalEntry (JournalEvent)
 import Domain.LegalRule (LegalRuleEvent)
 import Domain.Membership (MembershipEvent)
@@ -102,6 +104,7 @@ allEventTags =
         , namesOf "ReportEvent" (Proxy :: Proxy ReportEvent)
         , namesOf "OfficeEvent" (Proxy :: Proxy OfficeEvent)
         , namesOf "CounterpartyEvent" (Proxy :: Proxy CounterpartyEvent)
+        , namesOf "JournalTemplateEvent" (Proxy :: Proxy JournalTemplateEvent)
         , namesOf "ContractEvent" (Proxy :: Proxy ContractEvent)
         , namesOf "TaxpayerEvent" (Proxy :: Proxy TaxpayerEvent)
         , namesOf "PreservationEvent" (Proxy :: Proxy PreservationEvent)
@@ -109,6 +112,7 @@ allEventTags =
         , namesOf "TaxEvent" (Proxy :: Proxy TaxEvent)
         , namesOf "RedactionEvent" (Proxy :: Proxy RedactionEvent)
         , namesOf "MembershipEvent" (Proxy :: Proxy MembershipEvent)
+        , namesOf "ActorEvent" (Proxy :: Proxy ActorEvent)
         ]
 
 
@@ -222,7 +226,13 @@ spec = do
                         | bytes <- encodedHistory rich <> encodedHistory closing
                         , Just t <- map eventTags (encodedEvents bytes)
                         ]
-            Set.toList (Set.fromList allEventTags `Set.difference` seen) `shouldBe` []
+            -- 利用者のイベントは、承認・証明を伴うため履歴の手順では作らない。
+            -- 符号化の往復は Infrastructure.ActorTxSpec で確かめる。
+            Set.toList
+                ( Set.fromList [tag | tag@(outer, _) <- allEventTags, outer /= "ActorEvent"]
+                    `Set.difference` seen
+                )
+                `shouldBe` []
             Set.toList (seen `Set.difference` Set.fromList allEventTags) `shouldBe` []
 
     describe "ST2 §6.1 決定的な形式" $ do

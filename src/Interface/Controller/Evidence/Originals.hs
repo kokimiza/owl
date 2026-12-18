@@ -13,7 +13,7 @@ import Data.UUID.Types qualified as UUID
 
 import Application.Port.Resolve.Reference (displayEvidenceIn, resolveEvidence)
 import Domain.Book (bookEvidence, bookStorage)
-import Domain.Shared.Actor (Actor (..))
+import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.IdResolution (ResolutionResult (..), displayIdAmong, resolveId)
 import Domain.Shared.Money (Currency (..), Money (..))
@@ -34,7 +34,7 @@ import Domain.Storage qualified as S
 runOriginals
     :: Language -> KeyStore -> UUID -> FilePath -> Maybe FilePath -> OriginalAction -> IO Outcome
 runOriginals lang keys peer root directory action =
-    openBook keys peer (User defaultActorName) root >>= \case
+    openBook keys peer (declaredUser defaultActorName) root >>= \case
         Left err -> pure (failure (NotSaved err))
         Right b
             | isNothing (openedRepository b) -> pure (failed [noBookText lang])

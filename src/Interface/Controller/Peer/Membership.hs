@@ -16,7 +16,7 @@ import Data.Text qualified as T
 import Data.Text.IO qualified as TIO
 
 import Domain.Membership (memberPeer)
-import Domain.Shared.Actor (Actor (User))
+import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..), parseId)
 import Domain.Shared.IdResolution (ResolutionResult (..), resolveId)
 import Domain.Shared.Reason (mkReason)
@@ -116,7 +116,7 @@ runPeers lang exe keys peer book = \case
                                     (pure . presentRevoked lang target . snd)
     where
         withSession act =
-            openBook keys peer (User defaultActorName) book
+            openBook keys peer (declaredUser defaultActorName) book
                 >>= either (pure . presentPeerError lang . PeerStore) \session ->
                     ensureOrganization session
                         >>= either (pure . presentPeerError lang) act

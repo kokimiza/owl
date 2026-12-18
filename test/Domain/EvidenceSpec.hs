@@ -20,7 +20,7 @@ import Domain.LegalRule.Ref
     , mkRuleId
     , mkRuleVersion
     )
-import Domain.Shared.Actor (Actor (..))
+import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (LineId (..))
 import Domain.Shared.Ref
 import Support.Fixtures
@@ -53,7 +53,7 @@ acquired =
     Acquisition {
         acquisitionMethod = WebDownload
         , acquiredAt = UTCTime (day 2027 1 10) 3600
-        , acquiredBy = User "owner"
+        , acquiredBy = declaredUser "owner"
         , acquisitionSource = Just "https://vendor.example/invoices"
         }
 

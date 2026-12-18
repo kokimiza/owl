@@ -8,7 +8,7 @@ import Test.QuickCheck (checkCoverage, cover, elements, forAll)
 
 import Domain.Book
 import Domain.Event
-import Domain.Shared.Actor (Actor (User))
+import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.DateRange (mkDateRange)
 import Domain.Shared.Money (Currency (JPY))
 import Domain.Shared.Ref (EntityRef (..))
@@ -74,7 +74,7 @@ withTransaction n command state verify =
                         (mkId 1000)
                         (mkId n)
                         (maybe Genesis Follows (bookHead state))
-                        (User "owner")
+                        (declaredUser "owner")
                         (UTCTime (day 2027 1 10) 0)
             in
                 either (expectationFailure . show) verify (applyTransaction header (event :| events) state)
@@ -106,7 +106,7 @@ spec = do
             case decide start emptyBookState of
                 Right (event : events) -> do
                     let
-                        header = TxHeader (mkId 1000) (mkId 1001) Genesis (User "owner") (UTCTime (day 2027 1 1) 0)
+                        header = TxHeader (mkId 1000) (mkId 1001) Genesis (declaredUser "owner") (UTCTime (day 2027 1 1) 0)
                     case applyTransaction header (event :| events) emptyBookState of
                         Left err -> expectationFailure (show err)
                         Right state -> do

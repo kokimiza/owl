@@ -160,7 +160,8 @@ async fn serve_until(
             | Event::ReceivedManifest { .. }
             | Event::EvidenceRequest { .. }
             | Event::EvidenceChunk { .. }
-            | Event::EvidenceFailed { .. } => None,
+            | Event::EvidenceFailed { .. }
+            | Event::LeaseAnnounced { .. } => None,
             Event::Closed { conn: _ } => {
                 log.closed += 1;
                 None

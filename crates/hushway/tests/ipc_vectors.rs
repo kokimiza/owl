@@ -148,6 +148,10 @@ fn owl_to_engine_vectors_read_into_the_expected_requests() {
             }),
         ),
         ("sync-now", Request::Command(NodeCommand::SyncNow { conn: Some(ConnId(3)) })),
+        (
+            "lease-announce",
+            Request::Command(NodeCommand::AnnounceLease { announcement: vec![1, 2, 3] }),
+        ),
     ];
     for (name, request) in expected {
         assert_eq!(decode_request(&vector("owl-to-engine", name)), Ok(request), "{name}");
@@ -273,6 +277,14 @@ fn engine_to_owl_vectors_are_what_the_engine_writes() {
             }),
         ),
         (
+            "lease-announced",
+            encode_event(&Event::LeaseAnnounced {
+                conn: ConnId(3),
+                from: A1,
+                announcement: vec![1, 2, 3],
+            }),
+        ),
+        (
             "evidence-failed",
             encode_event(&Event::EvidenceFailed {
                 peer: B0,
@@ -304,5 +316,5 @@ fn the_auth_challenge_vector_has_the_defined_fields() {
 
 #[test]
 fn every_vector_is_checked() {
-    assert_eq!(vectors().len(), 39, "add a check when a vector is added");
+    assert_eq!(vectors().len(), 41, "add a check when a vector is added");
 }

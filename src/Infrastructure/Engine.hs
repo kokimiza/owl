@@ -26,6 +26,7 @@ module Infrastructure.Engine
     , announce
     , fetchEvidence
     , syncNow
+    , announceLease
     , givenUp
     , watchBook
     , checkHello
@@ -123,6 +124,8 @@ data SyncHandler = SyncHandler {
     , syncEvidenceFailed :: UUID -> UUID -> Word64 -> IO ()
     , -- 認証が済んだ端末
       syncAuthenticated :: UUID -> IO ()
+    , -- Discovery Lease の告知が届いた（送った端末・不透明な告知。検証は受け手）
+      syncLeaseAnnounced :: UUID -> ByteString -> IO ()
     }
 
 
@@ -152,6 +155,7 @@ noSync =
         (const (pure ()))
         (\_ _ _ -> pure ())
         (const (pure ()))
+        (\_ _ -> pure ())
 
 
 data EngineConfig = EngineConfig {
@@ -232,6 +236,21 @@ syncNow engine =
         Nothing -> pure False
         Just pipes ->
             either (const False) (const True) <$> writeMessage pipes (encodeToEngine (SyncNow 0))
+
+
+{- | Discovery Lease の告知を認証済みの端末へ送る（6.21.5）。
+告知は owl が署名した不透明なバイト列で、hushway は中身を解釈しない。
+hushway が動いていなければ 'False'（告知は期限付きなので、再送は呼び出し側が決める）。
+-}
+announceLease :: Engine -> ByteString -> IO Bool
+announceLease engine announcement
+    | BS.null announcement || BS.length announcement > 1024 = pure False
+    | otherwise =
+        readMVar (engineCurrent engine) >>= \case
+            Nothing -> pure False
+            Just pipes ->
+                either (const False) (const True)
+                    <$> writeMessage pipes (encodeToEngine (LeaseAnnounce announcement))
 
 
 uuidBytes' :: UUID -> ByteString
@@ -445,6 +464,9 @@ runOnce config events engine = do
                         relay pipes inbox listened challenges
                     EvidenceFailed from evidence reason -> do
                         syncEvidenceFailed (engineSync config) from evidence reason
+                        relay pipes inbox listened challenges
+                    LeaseAnnounced _conn from announcement -> do
+                        syncLeaseAnnounced (engineSync config) from announcement
                         relay pipes inbox listened challenges
                     EngineTelemetry telemetry -> do
                         case telemetry of

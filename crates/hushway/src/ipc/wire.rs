@@ -26,7 +26,10 @@ pub enum Role {
 /// owl → engine。
 #[derive(Clone, PartialEq, Eq, prost::Message)]
 pub struct ToEngine {
-    #[prost(oneof = "to_engine::Body", tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15")]
+    #[prost(
+        oneof = "to_engine::Body",
+        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16"
+    )]
     pub body: Option<to_engine::Body>,
 }
 
@@ -67,6 +70,8 @@ pub mod to_engine {
         FetchEvidence(super::FetchEvidence),
         #[prost(message, tag = "15")]
         SyncNow(super::SyncNow),
+        #[prost(message, tag = "16")]
+        LeaseAnnounce(super::LeaseAnnounce),
     }
 }
 
@@ -194,12 +199,18 @@ pub struct SyncNow {
     pub conn: u64,
 }
 
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct LeaseAnnounce {
+    #[prost(bytes = "vec", tag = "1")]
+    pub announcement: Vec<u8>,
+}
+
 /// engine → owl。
 #[derive(Clone, PartialEq, Eq, prost::Message)]
 pub struct FromEngine {
     #[prost(
         oneof = "from_engine::Body",
-        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17"
+        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18"
     )]
     pub body: Option<from_engine::Body>,
 }
@@ -245,6 +256,8 @@ pub mod from_engine {
         EvidenceChunk(super::EvidenceChunk),
         #[prost(message, tag = "17")]
         EvidenceFailed(super::EvidenceFailed),
+        #[prost(message, tag = "18")]
+        LeaseAnnounced(super::LeaseAnnounced),
     }
 }
 
@@ -488,4 +501,14 @@ pub struct EvidenceFailed {
     pub evidence: Vec<u8>,
     #[prost(uint64, tag = "3")]
     pub reason: u64,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct LeaseAnnounced {
+    #[prost(uint64, tag = "1")]
+    pub conn: u64,
+    #[prost(bytes = "vec", tag = "2")]
+    pub from: Vec<u8>,
+    #[prost(bytes = "vec", tag = "3")]
+    pub announcement: Vec<u8>,
 }

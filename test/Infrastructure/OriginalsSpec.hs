@@ -18,7 +18,7 @@ import Data.Text qualified as T
 
 import Application.Command.Book.CreateBook (createBook)
 import Domain.Book (bookPreservation, bookStorage)
-import Domain.Shared.Actor (Actor (..))
+import Domain.Shared.Actor (Actor (..), declaredUser)
 import Domain.Shared.Money (Currency (..), Money (..))
 import Infrastructure.OpenBook
 import Infrastructure.Storage.Local (requireOperation)
@@ -68,7 +68,7 @@ query = Search (Just day) (Just day) (Just amount) (Just amount) (Just "EXAMPLE"
 
 
 reopen :: FilePath -> IO OpenBook
-reopen dir = expectRight (openBook testKeys testPeer (User "owner") dir)
+reopen dir = expectRight (openBook testKeys testPeer (declaredUser "owner") dir)
 
 
 withOriginal :: ActionWith Fixture -> IO ()
