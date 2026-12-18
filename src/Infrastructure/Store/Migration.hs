@@ -27,6 +27,7 @@ import Data.UUID.Types qualified as UUID
 
 import Domain.Shared.Check (checkStatus, isBlocking)
 import Domain.Shared.Digest (sha256)
+import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Codec
     ( TxBody (..)
@@ -148,7 +149,7 @@ migrateBook keys root peer dry confirm = guarded $ withLock root peer $ runExcep
                 either
                     (const (throwError (StoreFailed MigrationParentMissing)))
                     pure
-                    (encodeTxBody (`Map.lookup` digests) peer header events)
+                    (encodeTxBody (`Map.lookup` digests) peer (Epoch 1) header events)
             let
                 body = recordMigration (Just digest) value
                 object = ids n

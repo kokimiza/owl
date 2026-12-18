@@ -8,6 +8,11 @@
 * @owl restore BACKUP DIR@：空のフォルダへの復元と検証
 
 * @owl serve [--listen ADDR] [--dial ADDR]… [--book DIR]@：同期のプロセスとして、止めるまで動く（9.9.1）
+* @owl peer invite [--listen ADDR] [--address ADDR] [--role owner|bookkeeper|viewer] [--book DIR]@：端末の招待（6.22.4）
+* @owl peer join コード [--book DIR]@：招待コードで参加する（帳簿の複製があること）
+* @owl peer list|show [端末] [--book DIR]@：構成員の表示
+* @owl peer role 端末 役割 [--book DIR]@：役割の変更
+* @owl peer revoke 端末 --reason 理由 [--book DIR]@：端末の失効と鍵の更新
 * @owl sync start [同じ引数] | stop [--book DIR] | status [--book DIR]@：同期のプロセスの起動・停止・確認
 * @owl explore TEXT [--limit N] [--book DIR]@：探索検索（近似。要件定義 8.31）。既定の件数は 10
 
@@ -16,6 +21,8 @@
 module Interface.Cli
     ( Invocation (..)
     , OriginalAction (..)
+    , PeerAction (..)
+    , SecretText (..)
     , Service (..)
     , serviceOptions
     , Launch (..)
@@ -37,6 +44,7 @@ import Text.Read (readMaybe)
 
 import Data.Text qualified as T
 
+import Domain.Membership (MemberRole (..))
 import Query.EvidenceSearch (Search (..))
 
 import Domain.Storage qualified as S
@@ -63,6 +71,29 @@ data Invocation
     | ShowSync FilePath
     | -- | 帳簿・探す言葉・候補の件数の上限（範囲は探索検索のクエリが確かめる）
       ExploreBook FilePath Text Int
+    | -- | 帳簿・端末の操作
+      Peers FilePath PeerAction
+    deriving stock (Eq, Show)
+
+
+-- | 招待コード。中身を表示しない（設計書 11.5）。
+newtype SecretText = SecretText {secretText :: Text}
+    deriving stock Eq
+
+
+instance Show SecretText where
+    show _ = "<招待コード>"
+
+
+data PeerAction
+    = -- | 待ち受けるアドレス・コードに書くアドレス・役割
+      InvitePeerAction (Maybe Text) (Maybe Text) MemberRole
+    | JoinPeerAction SecretText
+    | ListPeersAction
+    | ShowPeerAction (Maybe Text)
+    | ChangePeerRoleAction Text MemberRole
+    | -- | 端末・失効の理由
+      RevokePeerAction Text Text
     deriving stock (Eq, Show)
 
 
@@ -83,6 +114,7 @@ data Command
     | Serve
     | Sync
     | Explore
+    | Peer
     deriving stock (Bounded, Enum, Eq, Show)
 
 
@@ -211,6 +243,7 @@ parseInvocation = \case
     "migrate" : _ -> Left (CommandUsage Migrate)
     "peer" : "recover" : rest -> RecoverBook <$> bookOnly Recover rest
     "peer" : "rotate-keys" : rest -> RotateKeysBook <$> bookOnly RotateKeys rest
+    "peer" : rest -> peerCommand rest
     "check" : rest -> CheckBook <$> bookOnly Check rest
     "unlock" : rest -> case partition (== "--force") rest of
         ([_], others) -> UnlockBook <$> bookOnly Unlock others
@@ -261,6 +294,59 @@ parseInvocation = \case
                 more <- initOptions rest
                 if option `elem` map fst more then Left (CommandUsage Init) else Right ((option, value) : more)
         initOptions _ = Left (CommandUsage Init)
+        peerCommand args = maybe (Left (CommandUsage Peer)) Right do
+            (positional, options) <- peerArgs args
+            let
+                book = fromMaybe "." (lookup "--book" options)
+                roleOf word = lookup word [("owner", Owner), ("bookkeeper", Bookkeeper), ("viewer", Viewer)]
+            case positional of
+                ["invite"] -> do
+                    guard (all (`elem` ["--book", "--listen", "--address", "--role"]) (map fst options))
+                    role <- maybe (Just Bookkeeper) roleOf (lookup "--role" options)
+                    pure
+                        ( Peers
+                            book
+                            ( InvitePeerAction
+                                (T.pack <$> lookup "--listen" options)
+                                (T.pack <$> lookup "--address" options)
+                                role
+                            )
+                        )
+                ["join", code] -> do
+                    guard (all (== "--book") (map fst options))
+                    pure (Peers book (JoinPeerAction (SecretText (T.pack code))))
+                ["list"] -> do
+                    guard (all (== "--book") (map fst options))
+                    pure (Peers book ListPeersAction)
+                ["show"] -> do
+                    guard (all (== "--book") (map fst options))
+                    pure (Peers book (ShowPeerAction Nothing))
+                ["show", peer] -> do
+                    guard (all (== "--book") (map fst options))
+                    pure (Peers book (ShowPeerAction (Just (T.pack peer))))
+                ["role", peer, word] -> do
+                    guard (all (== "--book") (map fst options))
+                    role <- roleOf word
+                    pure (Peers book (ChangePeerRoleAction (T.pack peer) role))
+                ["revoke", peer] -> do
+                    guard (all (`elem` ["--book", "--reason"]) (map fst options))
+                    reason <- lookup "--reason" options
+                    guard (not (null reason))
+                    pure (Peers book (RevokePeerAction (T.pack peer) (T.pack reason)))
+                _ -> Nothing
+        peerArgs = go [] []
+            where
+                go positional options = \case
+                    [] -> Just (reverse positional, reverse options)
+                    option : value : rest
+                        | option `elem` ["--book", "--listen", "--address", "--role", "--reason"]
+                        , not ("--" `isPrefixOf` value)
+                        , not (null value)
+                        , option `notElem` map fst options ->
+                            go positional ((option, value) : options) rest
+                    value : rest
+                        | not ("--" `isPrefixOf` value) -> go (value : positional) options rest
+                    _ -> Nothing
         bookOnly command = \case
             [] -> Right "."
             ["--book", dir] -> Right dir

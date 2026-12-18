@@ -15,6 +15,9 @@ use std::fmt;
 /// 証明（署名）の長さの上限（バイト）。
 pub const MAX_PROOF: usize = 1024;
 
+/// ペアリングの受け渡し（包装された鍵など）の長さの上限（バイト。9.10.3）。
+pub const MAX_PAIR_PAYLOAD: usize = 256 * 1024;
+
 /// 端末の識別子（UUID）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PeerId(pub [u8; 16]);
@@ -37,6 +40,8 @@ pub enum AuthFrame {
     Proof(Vec<u8>),
     /// 相手の証明に対する owl の判定
     Verdict(bool),
+    /// 認証の後に交わすペアリングの受け渡し（中身は解釈しない。9.10.3）
+    Pair(Vec<u8>),
 }
 
 /// フレームを読めない。
@@ -59,6 +64,7 @@ impl std::error::Error for AuthError {}
 const TAG_HELLO: u8 = 1;
 const TAG_PROOF: u8 = 2;
 const TAG_VERDICT: u8 = 3;
+const TAG_PAIR: u8 = 4;
 
 impl AuthFrame {
     /// バイト列にする（先頭 1 バイトが種類）。
@@ -68,6 +74,7 @@ impl AuthFrame {
             Self::Hello(PeerId(id)) => [&[TAG_HELLO][..], id].concat(),
             Self::Proof(proof) => [&[TAG_PROOF][..], proof].concat(),
             Self::Verdict(accepted) => vec![TAG_VERDICT, u8::from(*accepted)],
+            Self::Pair(payload) => [&[TAG_PAIR][..], payload].concat(),
         }
     }
 
@@ -86,6 +93,9 @@ impl AuthFrame {
             },
             Some((&TAG_VERDICT, [0])) => Ok(Self::Verdict(false)),
             Some((&TAG_VERDICT, [1])) => Ok(Self::Verdict(true)),
+            Some((&TAG_PAIR, payload)) if payload.len() <= MAX_PAIR_PAYLOAD => {
+                Ok(Self::Pair(payload.to_vec()))
+            },
             _ => Err(AuthError::Malformed),
         }
     }
@@ -131,6 +141,8 @@ pub enum Action {
     PeerProof(Vec<u8>),
     /// 双方が受け入れた。他のストリームを開いてよい
     Authenticated,
+    /// 認証の後に届いたペアリングの受け渡しを owl に渡す
+    PairPayload(Vec<u8>),
     /// 接続を切る
     Reject(RejectReason),
 }
@@ -183,6 +195,12 @@ impl AuthHandshake {
 
     /// 相手のフレームを処理する。手順に合わなければ接続を切る。
     pub fn on_frame(&mut self, frame: AuthFrame) -> Vec<Action> {
+        if self.status == AuthStatus::Authenticated {
+            return match frame {
+                AuthFrame::Pair(payload) => vec![Action::PairPayload(payload)],
+                _ => Vec::new(),
+            };
+        }
         if !self.is_pending() {
             return Vec::new();
         }
@@ -195,6 +213,7 @@ impl AuthHandshake {
                 self.peer_proof = true;
                 vec![Action::PeerProof(proof)]
             },
+            AuthFrame::Pair(_) => self.reject(RejectReason::ProtocolViolation),
             AuthFrame::Verdict(accepted) => {
                 if !self.sent_proof || self.peer_verdict.is_some() {
                     return self.reject(RejectReason::ProtocolViolation);
@@ -247,6 +266,14 @@ impl AuthHandshake {
             return self.reject(RejectReason::LocalOutOfOrder);
         }
         self.reject(RejectReason::LocalDeclined)
+    }
+
+    /// 認証の後にペアリングの受け渡しを送る。認証の前・上限超えは手順違反として接続を切る。
+    pub fn on_local_pair(&mut self, payload: Vec<u8>) -> Vec<Action> {
+        if self.status != AuthStatus::Authenticated || payload.len() > MAX_PAIR_PAYLOAD {
+            return self.reject(RejectReason::LocalOutOfOrder);
+        }
+        vec![Action::Send(AuthFrame::Pair(payload))]
     }
 
     /// owl の判定を相手に伝える。拒否なら接続を切る。

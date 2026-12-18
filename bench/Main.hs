@@ -83,6 +83,7 @@ import Domain.Book.Account qualified as Account
 import Domain.Contract qualified as Contract
 import Domain.Deadline qualified as Deadline
 import Domain.Evidence qualified as Evidence
+import Domain.Membership qualified as Membership
 import Domain.Office qualified as Office
 import Domain.Period.FiscalYear qualified as Year
 import Domain.Reporting qualified as Report
@@ -320,7 +321,7 @@ encodeTx header events =
     either
         (const "")
         canonicalJson
-        (encodeTxBody (\(Id u) -> Just (sha256Text (T.pack (show u)))) UUID.nil header events)
+        (encodeTxBody (\(Id u) -> Just (sha256Text (T.pack (show u)))) UUID.nil (Epoch 1) header events)
 
 
 decodeTx :: LBS.ByteString -> Either String [DomainEvent]
@@ -516,6 +517,15 @@ main = do
             , bench "verify 200 approvals" (whnf verifyApprovals (actorRegistry 200))
             ]
         , bgroup
+            "membership"
+            [ bench
+                "judge 200 members at their epoch"
+                (whnf judgeMembers (membershipState 200))
+            , bench
+                "decide a revocation among 200 members"
+                (whnf decideRevocation (membershipState 200))
+            ]
+        , bgroup
             "contract and deadline"
             [ bench
                 "derive deadlines from 200 contracts (3 years)"
@@ -679,3 +689,69 @@ contracts n =
                     }
             | i <- [1 .. n]
             ]
+
+
+-- | 端末 n 台の組織（先頭が Owner）。登録はイベントの適用で組み立てる。
+membershipState :: Int -> Membership.MembershipState
+membershipState n =
+    foldl'
+        Membership.applyEvent
+        ( Membership.applyEvent
+            Membership.emptyMembership
+            ( Membership.OrganizationCreated
+                (Id (fromWords 1 2 3 4))
+                (keyOf 250)
+                (peerOf 0)
+                (signingOf 0)
+                (exchangeOf 0)
+            )
+        )
+        [ Membership.PeerAdded
+            (Id (fromWords 5 6 7 (fromIntegral i)))
+            (peerOf i)
+            (signingOf i)
+            (exchangeOf i)
+            Membership.Bookkeeper
+        | i <- [1 .. n]
+        ]
+    where
+        peerOf i = Id (fromWords 9 10 11 (fromIntegral i))
+        keyOf i =
+            fromMaybe (error "bench root key") (Membership.mkOrganizationRootKey (BS.replicate 32 i))
+        signingOf i =
+            fromMaybe
+                (error "bench signing key")
+                (Membership.mkMemberSigningKey (BS.pack (replicate 31 1 <> [fromIntegral i])))
+        exchangeOf i =
+            fromMaybe
+                (error "bench exchange key")
+                (Membership.mkMemberExchangeKey (BS.pack (replicate 31 2 <> [fromIntegral i])))
+
+
+judgeMembers :: Membership.MembershipState -> Int
+judgeMembers state =
+    length
+        [ ()
+        | i <- [1 .. 200]
+        , Membership.hasPermissionAt
+            (Id (fromWords 9 10 11 (fromIntegral i)))
+            Membership.WriteAccounting
+            (Membership.membershipEpoch state)
+            state
+        ]
+
+
+decideRevocation :: Membership.MembershipState -> Int
+decideRevocation state =
+    either
+        length
+        length
+        ( Membership.decide
+            (Membership.MembershipContext (Id (fromWords 9 10 11 0)) (UTCTime (fromGregorian 2027 1 1) 0) False)
+            ( Membership.RevokePeer
+                (Id (fromWords 9 10 11 200))
+                (either (error "bench reason") id (mkReason "bench"))
+                2
+            )
+            state
+        )

@@ -17,16 +17,24 @@ module Support.History
 where
 
 import Control.Monad (void)
+import Crypto.Error (CryptoFailable (..))
 import Data.Foldable (for_)
 import Data.IORef (IORef, modifyIORef', newIORef, readIORef)
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (fromMaybe)
+import Data.Maybe
+    ( fromJust
+    , fromMaybe
+    )
 import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..), nominalDay, secondsToDiffTime)
 import Data.Time.LocalTime (minutesToTimeZone)
 import Data.Word (Word64)
 
+import Crypto.PubKey.Curve25519 qualified as X25519
+import Crypto.PubKey.Ed25519 qualified as Ed
+import Data.ByteArray qualified as BA
+import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
@@ -112,6 +120,12 @@ import Application.Command.Master.DeactivateCounterparty (deactivateCounterparty
 import Application.Command.Master.ReactivateCounterparty (reactivateCounterparty)
 import Application.Command.Master.RegisterCounterparty (registerCounterparty)
 import Application.Command.Master.RegisterOffice (registerOffice)
+import Application.Command.Membership.AddPeer (addPeer)
+import Application.Command.Membership.InvitePeer (invitePeer)
+import Application.Command.Membership.RecordDataKeyRotation (recordDataKeyRotation)
+import Application.Command.Membership.RecordInvitationFailure (recordInvitationFailure)
+import Application.Command.Membership.RecoverOwner (recoverOwner)
+import Application.Command.Membership.RevokePeer (revokePeer)
 import Application.Command.Period.AddFiscalYear (addFiscalYear)
 import Application.Command.Policy.AdoptPolicyVersion (adoptPolicyVersion)
 import Application.Command.Reconciliation.ConfirmReconciliation (confirmReconciliation)
@@ -200,6 +214,13 @@ import Application.Port.Master.DeactivateCounterparty
 import Application.Port.Master.ReactivateCounterparty
 import Application.Port.Master.RegisterCounterparty
 import Application.Port.Master.RegisterOffice
+import Application.Port.Membership.AddPeer (AddPeerRequest (..))
+import Application.Port.Membership.ChangePeerRole (ChangePeerRoleRequest (..))
+import Application.Port.Membership.InvitePeer (InvitePeerRequest (..), InvitePeerResponse (..))
+import Application.Port.Membership.RecordDataKeyRotation (RecordDataKeyRotationRequest (..))
+import Application.Port.Membership.RecordInvitationFailure (RecordInvitationFailureRequest (..))
+import Application.Port.Membership.RecoverOwner (RecoverOwnerRequest (..))
+import Application.Port.Membership.RevokePeer (RevokePeerRequest (..))
 import Application.Port.Period.AddFiscalYear
 import Application.Port.Policy.AdoptPolicyVersion
 import Application.Port.Reconciliation.ConfirmReconciliation
@@ -237,6 +258,7 @@ import Domain.Book
     , bookAssessments
     , bookEvidence
     , bookLedger
+    , bookMembership
     , emptyBookState
     , emptyCheckInputs
     )
@@ -254,12 +276,27 @@ import Domain.Evidence
 import Domain.Fact (FactKind (..), FactRelationKind (..), InitialFactStatus (..))
 import Domain.Ingestion (RawRow (..))
 import Domain.LegalRule (LegalRule (..), LegalRuleCommand (..))
+import Domain.Membership
+    ( MemberExchangeKey
+    , MemberRole (..)
+    , MemberSigningKey
+    , OrganizationId
+    , PeerId
+    , hashInvitationSecret
+    , membershipEpoch
+    , membershipOrganization
+    , mkInvitationSecret
+    , mkMemberExchangeKey
+    , mkMemberSigningKey
+    , ownerRecoveryMessage
+    )
 import Domain.Policy (StandardRef (IAS1), Treatment (..))
 import Domain.Reconciliation (DifferenceKind (..))
 import Domain.Reporting (Issuance (..), IssueChannel (..), ReportBasis (..), ReportKind (..))
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Check (checkId)
 import Domain.Shared.DateRange (mkDateRange)
+import Domain.Shared.Epoch (Epoch)
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.Money (Currency (JPY), Money (..))
 import Domain.Shared.Reason (mkReason)
@@ -270,6 +307,8 @@ import Support.AppFixtures
     , capitalize
     , createRequest
     , draftRequest
+    , dummyFounder
+    , dummyPeer
     , errorAssessment
     , evidenceRequest
     , payment
@@ -286,6 +325,7 @@ import Support.AppFixtures
 import Support.Rules (bundledRule, bundledRules)
 import Support.TaxpayerFixtures (individualProfile)
 
+import Application.Command.Membership.ChangePeerRole qualified as ChangeRoleCmd
 import Domain.Evidence qualified as Evidence
 import Domain.Preservation qualified as Preservation
 import Domain.Redaction qualified as Redaction
@@ -317,6 +357,8 @@ historyEnv seed =
         , envIds =
             mkIdSupply \n ->
                 UUID.fromWords64 (0x0197000000007000 + seed) (0x8000000000000000 + seed * 0x10000 + fromIntegral n)
+        , envPeer = dummyPeer
+        , envFounder = Just dummyFounder
         }
 
 
@@ -1012,6 +1054,71 @@ richHistory = recording \r -> do
         pure
             (WritePreservation (Preservation.ReleaseObligation obligation expired (fromGregorian 2040 1 1)) :| [])
     inBook "redact original" $ withEvidence \i _ -> Redact (Redaction.RedactOriginal i expired (fromGregorian 2040 1 1))
+    -- Membership：招待・失敗・追加・役割変更・失効・鍵更新・復旧
+    let
+        memberKey n = fromJust (mkMemberSigningKey (edPub n))
+        memberExchange n = fromJust (mkMemberExchangeKey (xPub n))
+        edPub n = case Ed.secretKey (BS.replicate 32 n) of
+            CryptoPassed secret -> BA.convert (Ed.toPublic secret)
+            CryptoFailed _ -> error "history key"
+        xPub n = case X25519.secretKey (BS.replicate 32 n) of
+            CryptoPassed secret -> BA.convert (X25519.toPublic secret)
+            CryptoFailed _ -> error "history key"
+        secondPeer = Id (UUID.fromWords64 0x0196000000007000 0x80000000000000f1)
+        thirdPeer = Id (UUID.fromWords64 0x0196000000007000 0x80000000000000f2)
+        inviteSecret = fromJust (mkInvitationSecret (BS.replicate 32 9))
+    invite <-
+        commit r "invite peer" \e s ->
+            invitePeer
+                e
+                s
+                ( InvitePeerRequest
+                    (UTCTime (fromGregorian 2027 3 1) (secondsToDiffTime 3600))
+                    (hashInvitationSecret inviteSecret)
+                )
+    _ <-
+        commit r "invitation failure" \e s ->
+            recordInvitationFailure e s (RecordInvitationFailureRequest (responseInvite invite))
+    _ <-
+        commit r "add peer" \e s ->
+            addPeer
+                e
+                s
+                ( AddPeerRequest
+                    (responseInvite invite)
+                    inviteSecret
+                    secondPeer
+                    (memberKey 4)
+                    (memberExchange 5)
+                    Bookkeeper
+                )
+    _ <-
+        commit r "change peer role" \e s ->
+            ChangeRoleCmd.changePeerRole e s (ChangePeerRoleRequest secondPeer Viewer)
+    _ <-
+        commit r "revoke peer" \e s ->
+            revokePeer
+                e
+                s
+                (RevokePeerRequest secondPeer (fromJust (either (const Nothing) Just (mkReason "端末の交換"))) 2)
+    _ <- commit r "rotate data key" \e s -> recordDataKeyRotation e s (RecordDataKeyRotationRequest 3)
+    _ <-
+        commit r "recover owner" \e s ->
+            recoverOwner
+                e
+                s
+                ( RecoverOwnerRequest
+                    thirdPeer
+                    (memberKey 6)
+                    (memberExchange 7)
+                    ( rootSignature
+                        (fromJust (membershipOrganization (bookMembership s)))
+                        (membershipEpoch (bookMembership s))
+                        thirdPeer
+                        (memberKey 6)
+                        (memberExchange 7)
+                    )
+                )
     pure ()
 
 
@@ -1034,3 +1141,14 @@ closingHistory = recording \r -> do
 -- | ドメインのコマンドを直接使う記録の識別子（ユースケースの識別子とは上位の語で分ける）。
 mkId :: Word64 -> Id k
 mkId n = Id (UUID.fromWords64 0x0198000000007000 (0x8000000000000000 + n))
+
+
+-- | Organization Root 鍵（種 3）による復旧の署名。
+rootSignature
+    :: OrganizationId -> Epoch -> PeerId -> MemberSigningKey -> MemberExchangeKey -> BS.ByteString
+rootSignature org epoch peer signing exchange =
+    case Ed.secretKey (BS.replicate 32 3) of
+        CryptoPassed secret ->
+            BA.convert
+                (Ed.sign secret (Ed.toPublic secret) (ownerRecoveryMessage org epoch peer signing exchange))
+        CryptoFailed _ -> error "history root key"

@@ -4,6 +4,8 @@
 -}
 module Interface.Catalog.Token
     ( yesNoTokens
+    , approvalTokens
+    , defaultPeerListen
     , factKindTokens
     , treatmentTokens
     , entityKindTokens
@@ -37,6 +39,16 @@ import Domain.Policy (Treatment (..))
 -- | 「はい」と読めない答えを同意として扱わない（J10 の明示的な要求など）。
 yesNoTokens :: [(Text, Bool)]
 yesNoTokens = [("yes", True), ("no", False)]
+
+
+-- | 端末の参加を承認する答え。これ以外は承認しない。
+approvalTokens :: [Text]
+approvalTokens = ["y", "yes"]
+
+
+-- | 端末の招待で待ち受ける既定のアドレス。
+defaultPeerListen :: Text
+defaultPeerListen = "0.0.0.0:4433"
 
 
 factKindTokens :: [(Text, FactKind)]

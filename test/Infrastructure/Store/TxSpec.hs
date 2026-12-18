@@ -29,6 +29,7 @@ import Application.Port.Chart.AddAccount
 import Domain.Book
 import Domain.Event (DomainEvent)
 import Domain.Shared.Digest (TxDigest, sha256)
+import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..), Kind (KTx))
 import Infrastructure.Codec (TxBody (..), canonicalJson, encodeTxBody)
 import Infrastructure.IdGen (generateId)
@@ -118,7 +119,7 @@ placeRaw :: FilePath -> UUID -> (Id 'KTx -> Maybe TxDigest) -> Saved -> IO TxDig
 placeRaw root peer digestOf (h, es) = do
     registerTestKeys (txBook h)
     Id objectId <- generateId
-    case encodeTxBody digestOf peer h es of
+    case encodeTxBody digestOf peer (Epoch 1) h es of
         Left missing -> fail ("no digest for " <> show missing)
         Right body -> do
             createDirectoryIfMissing True (takeDirectory (objectPath root objectId))

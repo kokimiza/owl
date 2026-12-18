@@ -64,7 +64,7 @@
 | `owl export` | `journal | report | trace | all` `--format csv|json --out` | FR-EXP-* | P0 |
 | `owl compliance` | `status [--evidence EVD | --period] / retention [EVD] / rules [--show <rule>] / reassess [--scope] / export --from --to --out [--format csv|text]` | FR-PRS-*, FR-ETX-*, FR-RET-*, FR-RUL-*, FR-INS-* | P0（完全な出力は P1） |
 | `owl storage` | `add <種類> <場所> [--encrypt] / list / show / verify [--evidence --storage] / locate <EVD> / retire` | FR-STG-* | P0（ローカル）、P1（NAS・S3） |
-| `owl peer` | `invite / join <コード> / list / show / role <peer> <役割> / revoke <peer> --reason / rotate-keys / recover` | FR-MEM-* | P0 |
+| `owl peer` | `invite [--listen アドレス] [--address アドレス] [--role owner\|bookkeeper\|viewer] / join <コード> / list / show [<peer>] / role <peer> <役割> / revoke <peer> --reason <理由> / rotate-keys / recover`（`show` の省略時は自端末。`<peer>` は短縮 ID でもよい） | FR-MEM-* | P0 |
 | `owl actor` | `setup / invite <表示名> [--role owner|member] / invite --passkey-for <Actor> / join <コード> / list / show <Actor> / role <Actor> <役割> / retire <Actor> --reason / passkey revoke <Actor> <パスキー> --reason / policy require|optional`。承認を求める操作は QR を表示してスマートフォンでの本人確認を待つ。どのコマンドも `--approve` で任意に承認できる | FR-ACT-* | P1 |
 | `owl signin` / `owl signout` / `owl whoami` | この端末でのサインイン（`signin [<Actor>]`）・サインアウト・今の主体と種類とセッションの期限 | FR-ACT-010 | P1 |
 | `owl serve` | `[--book <dir>] [--listen <アドレス>] [--dial <アドレス>]…`。同期のプロセスを前面で動かし、状態が変わるたびに示す。Ctrl+C か `owl sync stop` で終わる（9.9.1） | FR-SYN-009, FR-DST-002 | P0 |

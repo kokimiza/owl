@@ -19,8 +19,11 @@ data Member = Member                          -- 子
   , revokedAt :: Maybe (Epoch, Reason) }
 ```
 
-- 端末の追加・権限の変更・失効は、`ManageMembership` の権限を持つ端末が署名したイベントとして記録する（FR-MEM-005）。
-- Epoch は Tx の署名対象に含める（9.3）。受信した Tx の正当性は「Tx を作った時点の Epoch で、その端末が有効だったか」で判定する。
+- 端末の追加・権限の変更・失効は、`ManageMembership` の権限を持つ端末が署名したイベントとして記録する（FR-MEM-005）。読込時にも、Membership の Tx の作成者がその Epoch で `ManageMembership` を持っていたことを確かめる。
+- Epoch は組織の作成時に 1 で、構成員の変更を記録した Tx の次の Epoch から変更が効く（変更の Tx 自体は変更前の Epoch で作る）。Epoch は Tx の署名対象に含める（9.3）。受信した Tx の正当性は「Tx を作った時点の Epoch で、その端末が有効だったか」で判定する。
+- 権限は役割から導く。`Owner` は `WriteAccounting`・`ManageMembership`・`RetrieveEvidence` のすべて、`Bookkeeper` は `WriteAccounting` と `RetrieveEvidence`、`Viewer` は `RetrieveEvidence` だけを持つ。
+- 失効した端末の記録は消さない。再登録（MB3）は新しい署名鍵と鍵交換鍵で行い、古い Epoch の記録は古い鍵で判定できるよう、端末ごとの登録の区間をすべて残す。署名鍵・鍵交換鍵の再利用は、同じ端末でも他の端末でも拒否する。
+- `OrganizationCreated` は Organization Root 鍵の公開鍵を記録する。Root 鍵の署名による復旧（`RecoverOwner`）は、新しい Owner を登録し、それまで有効だった他の端末をすべて失効させる（Root 鍵の保持が最終の権限であり、全端末を失った場合の手順であるため。9.8.5）。
 
 ## 6.22.2. 失効の判定
 
@@ -44,10 +47,10 @@ validAt :: Membership -> PeerId -> Epoch -> Either MembershipError Member
 
 ## 6.22.4. ペアリング
 
-1. 既存の端末（Owner）で `owl peer invite` を実行し、一回限りの招待コード（組織 ID・帳簿 ID・招待の秘密・期限）を表示する。
-2. 新しい端末で `owl peer join <コード>` を実行する。新しい端末は Peer 署名鍵を生成し、公開鍵を招待の秘密で認証して送る（9.10.3）。
-3. 既存の端末が `PeerAdded`（新しい Epoch）に署名し、データ暗号化鍵を新しい端末の公開鍵で包んで渡す（9.8.3）。
-4. 招待コードは一度使ったら無効になる。期限切れも拒否する。
+1. 既存の端末（`ManageMembership` を持つ端末）で `owl peer invite [--role owner|bookkeeper|viewer]` を実行し、一回限りの招待コード（組織 ID・帳簿 ID・招待 ID・招待の秘密・期限・招待した端末のアドレス）を表示して、参加を待つ。役割の既定は `bookkeeper`。招待の秘密は招待したプロセスのメモリにだけ置き、記録するのはハッシュだけである。そのプロセスが終われば招待は使えなくなり、新しい招待を発行する。
+2. 新しい端末で `owl peer join <コード>` を実行する。新しい端末には帳簿の複製（バックアップの復元など）があることが前提で、複製がなければ参加を拒否する。正本そのものの転送は同期（9.11）が担う。新しい端末は Peer 署名鍵と鍵交換鍵を生成し、公開鍵を招待の秘密で認証して送る（9.10.3）。
+3. 招待した端末の利用者が指紋を確かめて承認したら、既存の端末が `PeerAdded`（新しい Epoch）に署名し、DEK・EEK の全版を新しい端末の鍵交換公開鍵で包んで渡す（9.8.3）。
+4. 招待コードは一度使ったら無効になる。期限（既定 15 分、最大 24 時間）を過ぎた招待も拒否する。失敗した試行は `PeerInvitationFailed` として記録し、5 回失敗した招待は無効になる。
 
 ## 6.22.5. コマンドとイベント
 
@@ -59,7 +62,7 @@ validAt :: Membership -> PeerId -> Epoch -> Either MembershipError Member
 | `ChangePeerRole` | `PeerRoleChanged` |
 | `RevokePeer` | `PeerRevoked`（同じ Tx で `DataKeyRotated`） |
 | `RecoverOwner` | `OwnerRecovered`（Organization Root 鍵の署名。9.8.5）。利用者のパスキーの初期化を求めたときは同じ Tx に `ActorCredentialsReset`（6.25） |
-| `RotateDataKey` | `DataKeyRotated`（鍵そのものは含めず、版と包んだ鍵の参照だけ） |
+| `RotateDataKey` | `DataKeyRotated`（鍵そのものは含めず、版だけ。包んだ鍵は `KeyEnvelope` オブジェクトとして正本に置く。9.8.3） |
 
 ## 6.22.6. テスト観点
 

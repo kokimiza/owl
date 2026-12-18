@@ -108,12 +108,27 @@ decodeObject keys peer (Id repository) expected bytes = case Envelope.inspectHea
             case dek >>= (\k -> Envelope.authenticateObject repository expected k bytes) of
                 Left e -> pure (Left e)
                 Right (author, epoch, verify) -> do
-                    pinned <- required keys repository peer (TrustedSigner author epoch)
+                    -- ピンは端末の登録時の Epoch に置く。Epoch が進んだ後の Tx は、
+                    -- その Epoch 以下で最も新しいピンで確かめる（新しい鍵で戻った端末の
+                    -- 古い Tx が、新しい鍵では検証できないようにするため）。
+                    pinned <- pinnedSigner keys repository peer author epoch
                     pure do
                         key <- pinned
                         case Ed.publicKey key of
                             CryptoFailed _ -> Left "登録された公開鍵が不正"
                             CryptoPassed public -> verify public
+
+
+pinnedSigner :: KeyStore -> UUID -> UUID -> UUID -> Word32 -> IO (Either String ScrubbedBytes)
+pinnedSigner keys repository peer author epoch
+    | epoch == 0 = pure (Left "帳簿の鍵がこの端末に登録されていない")
+    | otherwise =
+        readKey keys repository peer (TrustedSigner author epoch) >>= \case
+            Left _ -> pure (Left "E-CRY-001 KeyStoreUnavailable")
+            Right (Just key) -> pure (Right key)
+            Right Nothing
+                | epoch == 1 -> pure (Left "帳簿の鍵がこの端末に登録されていない")
+                | otherwise -> pinnedSigner keys repository peer author (epoch - 1)
 
 
 required :: KeyStore -> UUID -> UUID -> KeySlot -> IO (Either String ScrubbedBytes)

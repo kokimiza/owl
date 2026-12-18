@@ -9,6 +9,7 @@ module Infrastructure.Ipc.Message
     , maxMessage
     , tokenLength
     , proofLimit
+    , pairPayloadLimit
     , Address
     , addressIp
     , addressPort
@@ -71,6 +72,11 @@ tokenLength = 32
 -- | 証明の長さの上限（バイト）。
 proofLimit :: Int
 proofLimit = 1024
+
+
+-- | ペアリングの受け渡しの長さの上限（バイト。9.10.3）。
+pairPayloadLimit :: Int
+pairPayloadLimit = 256 * 1024
 
 
 -- | アドレス（IPv4 は 4 バイト、IPv6 は 16 バイト）。
@@ -195,6 +201,7 @@ data ToEngine
     | AuthDecline Word64
     | PeerVerdict Word64 Bool
     | Announce Word64 ByteString
+    | PairPayload Word64 ByteString
     deriving stock (Eq, Show)
 
 
@@ -208,6 +215,7 @@ data FromEngine
     | ConnectionClosed Word64
     | ManifestAnnounced Word64 UUID Word64 ByteString
     | EngineTelemetry Telemetry
+    | PairReceived Word64 ByteString
     deriving stock (Eq, Show)
 
 
@@ -220,6 +228,7 @@ encodeToEngine =
         AuthDecline conn -> message 4 (varint 1 conn)
         PeerVerdict conn accepted -> message 5 (varint 1 conn <> varint 2 (if accepted then 1 else 0))
         Announce n hash -> message 6 (varint 1 n <> bytes 2 hash)
+        PairPayload conn payload -> message 7 (varint 1 conn <> bytes 2 payload)
     where
         address (Address ip port) = bytes 1 ip <> varint 2 (fromIntegral port)
 
@@ -227,7 +236,7 @@ encodeToEngine =
 -- | 読めない・定義に合わないメッセージは 'Nothing'。
 decodeFromEngine :: ByteString -> Maybe FromEngine
 decodeFromEngine input = do
-    (n, body) <- decodeFields input >>= lastOf [1 .. 8]
+    (n, body) <- decodeFields input >>= lastOf [1 .. 9]
     fields <- case body of
         Bytes b -> decodeFields b
         _ -> Nothing
@@ -237,6 +246,7 @@ decodeFromEngine input = do
         sized len i = blob i >>= \b -> b <$ guard (BS.length b == len)
         peer i = blob i >>= uuidOf
         proof = blob 2 >>= \b -> b <$ guard (BS.length b <= proofLimit)
+        pair = blob 2 >>= \b -> b <$ guard (BS.length b <= pairPayloadLimit)
         hash i = blob i >>= \b -> b <$ guard (BS.length b >= 1 && BS.length b <= 64)
     case n of
         1 -> Hello <$> (u64 1 >>= narrow) <*> sized tokenLength 2
@@ -246,7 +256,9 @@ decodeFromEngine input = do
         5 -> PeerAuthenticated <$> u64 1 <*> peer 2
         6 -> ConnectionClosed <$> u64 1
         7 -> ManifestAnnounced <$> u64 1 <*> peer 2 <*> u64 3 <*> hash 4
-        _ -> EngineTelemetry <$> telemetry fields
+        8 -> EngineTelemetry <$> telemetry fields
+        9 -> PairReceived <$> u64 1 <*> pair
+        _ -> Nothing
 
 
 telemetry :: Fields -> Maybe Telemetry

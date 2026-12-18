@@ -28,6 +28,7 @@ import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
 import Domain.Ledger.Journal qualified as Journal
 import Domain.LegalRule qualified as LegalRule
+import Domain.Membership qualified as Membership
 import Domain.Office qualified as Office
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Policy qualified as Policy
@@ -42,7 +43,16 @@ import Domain.Taxpayer qualified as Taxpayer
 
 data BookCommand
     = -- | 帳簿・初回拠点・会計年度・標準勘定科目の識別子。
-      CreateBook BookId BookInput Office.OfficeId Office.OfficeInput Day Day [Account.AccountId]
+      CreateBook
+        BookId
+        BookInput
+        Office.OfficeId
+        Office.OfficeInput
+        Day
+        Day
+        [Account.AccountId]
+        Membership.OrganizationId
+        Membership.OrganizationFounder
     | ChangeBookSetting BookSetting Reason
     | WriteFact Fact.FactCommand
     | WriteJournal Journal.JournalCommand
@@ -71,6 +81,7 @@ data BookCommand
     | IssueReport Report.ReportId Report.Issuance
     | FinalizeReport Report.ReportId Report.ReportSpec Report.ReportEdition
     | AmendReport Report.ReportId Report.ReportEdition
+    | WriteMembership Membership.MembershipContext Membership.MembershipCommand
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -112,4 +123,6 @@ data BookError
     | RestatementNeedsJudgedPriorPeriodError A.AssessmentId
     | RetrospectiveNeedsPolicyChange Decision.DecisionId
     | PolicyNotRetrospective PolicyRef
+    | BookMembershipError Membership.MembershipError
+    | FounderUnavailable
     deriving stock (Data, Eq, Generic, Show)

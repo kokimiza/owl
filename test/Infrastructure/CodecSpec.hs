@@ -34,6 +34,7 @@ import Domain.Fact (FactEvent)
 import Domain.Ingestion (IngestionEvent)
 import Domain.Ledger.JournalEntry (JournalEvent)
 import Domain.LegalRule (LegalRuleEvent)
+import Domain.Membership (MembershipEvent)
 import Domain.Office (OfficeEvent)
 import Domain.Period.FiscalYear (PeriodEvent)
 import Domain.Policy (PolicyEvent)
@@ -43,6 +44,7 @@ import Domain.Redaction (RedactionEvent)
 import Domain.Reporting (ReportEvent)
 import Domain.Shared.DateRange (DateRange)
 import Domain.Shared.Digest (ContentHash, TxDigest, digestHex, parseSha256, sha256Text)
+import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..), Kind (KFact, KTx))
 import Domain.Shared.Money (Currency (JPY), Money (..), Positive)
 import Domain.Shared.Reason (Reason)
@@ -106,6 +108,7 @@ allEventTags =
         , namesOf "StorageEvent" (Proxy :: Proxy StorageEvent)
         , namesOf "TaxEvent" (Proxy :: Proxy TaxEvent)
         , namesOf "RedactionEvent" (Proxy :: Proxy RedactionEvent)
+        , namesOf "MembershipEvent" (Proxy :: Proxy MembershipEvent)
         ]
 
 
@@ -136,7 +139,11 @@ parentDigest (Id u) = sha256Text (T.pack (show u))
 
 
 encodeTx :: TxHeader -> [DomainEvent] -> LBS.ByteString
-encodeTx header events = either (const "") canonicalJson (encodeTxBody (Just . parentDigest) testPeer header events)
+encodeTx header events =
+    either
+        (const "")
+        canonicalJson
+        (encodeTxBody (Just . parentDigest) testPeer (Epoch 1) header events)
 
 
 decodeTx :: LBS.ByteString -> Either String (TxHeader, [DomainEvent])

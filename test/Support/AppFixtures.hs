@@ -5,6 +5,7 @@
 -}
 module Support.AppFixtures where
 
+import Crypto.Error (CryptoFailable (..))
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
@@ -13,6 +14,10 @@ import Data.Time.Clock (UTCTime (..))
 import Data.Time.LocalTime (minutesToTimeZone)
 import Data.Word (Word64)
 
+import Crypto.PubKey.Curve25519 qualified as X25519
+import Crypto.PubKey.Ed25519 qualified as Ed
+import Data.ByteArray qualified as BA
+import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
@@ -107,10 +112,18 @@ import Domain.LegalRule
     , mkRuleSetVersion
     , mkRuleVersion
     )
+import Domain.Membership
+    ( OrganizationFounder (..)
+    , PeerId
+    , mkMemberExchangeKey
+    , mkMemberSigningKey
+    , mkOrganizationRootKey
+    )
 import Domain.Office (findPrimaryOffice, officeId)
 import Domain.Policy (StandardRef (IAS8), Treatment (..))
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Check (checkId)
+import Domain.Shared.Id (Id (..))
 import Interface.Controller.Form (Form)
 import Interface.Controller.Transaction.RecordTransaction (TransactionField (..))
 import Interface.Presenter.Notice (Notice (..))
@@ -129,6 +142,28 @@ at :: Day -> UTCTime
 at d = UTCTime d 0
 
 
+-- | テスト用の端末と、組織を作る端末の公開鍵（実鍵ではない）。
+dummyPeer :: PeerId
+dummyPeer = Id (UUID.fromWords64 0x0194d0aa5b1e7c3d 0x9e2f1a2b3c4d5e6f) -- Support.Store.testPeer と同じ端末
+
+
+-- | 種 3（Root）・1（署名）・2（鍵交換）から導いた実鍵。復旧の署名も確かめられる。
+dummyFounder :: OrganizationFounder
+dummyFounder =
+    OrganizationFounder
+        dummyPeer
+        (fromMaybe (error "fixture root key") (mkOrganizationRootKey (edPublic 3)))
+        (fromMaybe (error "fixture signing key") (mkMemberSigningKey (edPublic 1)))
+        (fromMaybe (error "fixture exchange key") (mkMemberExchangeKey (xPublic 2)))
+    where
+        edPublic n = case Ed.secretKey (BS.replicate 32 n) of
+            CryptoPassed secret -> BA.convert (Ed.toPublic secret)
+            CryptoFailed _ -> error "fixture key"
+        xPublic n = case X25519.secretKey (BS.replicate 32 n) of
+            CryptoPassed secret -> BA.convert (X25519.toPublic secret)
+            CryptoFailed _ -> error "fixture key"
+
+
 envOn :: Word64 -> CommandEnv
 envOn seed =
     CommandEnv {
@@ -136,6 +171,8 @@ envOn seed =
         , envRecordedAt = at (fromGregorian 2027 3 1)
         , envBookZone = minutesToTimeZone 540
         , envIds = supplyFrom seed
+        , envPeer = dummyPeer
+        , envFounder = Just dummyFounder
         }
 
 

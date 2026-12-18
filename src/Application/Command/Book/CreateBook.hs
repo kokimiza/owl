@@ -13,7 +13,7 @@ import Application.Port.Book.CreateBook
 import Application.Port.Resolve.Error (resolved)
 import Application.Port.Resolve.Input (toOfficeInput)
 import Application.Port.Resolve.Value (resolveCurrency)
-import Domain.Book (BookCommand (..), BookState)
+import Domain.Book (BookCommand (..), BookError (..), BookState)
 import Domain.Book.Settings (BookInput (..), Entity (..))
 import Domain.Shared.Id (displayId)
 
@@ -38,6 +38,7 @@ createBook env state request = do
                 , functionalCurrency = currency
                 , displayTimeZone = cbTimeZone request
                 }
+    founder <- maybe (Left (Rejected [FounderUnavailable])) Right (envFounder env)
     committed <-
         commitCommands
             env
@@ -50,6 +51,8 @@ createBook env state request = do
                 (cbYearStart request)
                 (cbYearEnd request)
                 accounts
+                (freshId (3 + standardAccountCount) env)
+                founder
                 :| []
             )
     pure (CreateBookResponse (displayId book) <$ committed)

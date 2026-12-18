@@ -55,6 +55,7 @@ import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
 import Domain.Ledger.Journal qualified as Journal
 import Domain.LegalRule qualified as LegalRule
+import Domain.Membership qualified as Membership
 import Domain.Office qualified as Office
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Policy qualified as Policy
@@ -69,9 +70,10 @@ import Domain.Taxpayer qualified as Taxpayer
 
 decide :: BookCommand -> BookState -> Either [BookError] [DomainEvent]
 decide command state = case command of
-    CreateBook i settings officeId office yearStart yearEnd ids
+    CreateBook i settings officeId office yearStart yearEnd ids org founder
         | isJust (bookIdentity state) -> Left [BookAlreadyCreated]
-        | otherwise -> createInitialState state i settings (officeId, office) yearStart yearEnd ids
+        | otherwise ->
+            createInitialState state i settings (officeId, office) yearStart yearEnd ids org founder
     _ -> case bookIdentity state of
         Nothing -> Left [BookNotCreated]
         Just book -> do
@@ -87,8 +89,10 @@ createInitialState
     -> Day
     -> Day
     -> [Account.AccountId]
+    -> Membership.OrganizationId
+    -> Membership.OrganizationFounder
     -> Either [BookError] [DomainEvent]
-createInitialState state i settings (officeId, office) start end ids = do
+createInitialState state i settings (officeId, office) start end ids org founder = do
     created <- BookEvent <$> first (map BookSettingError) (Settings.createBook i settings)
     offices <-
         first
@@ -109,7 +113,19 @@ createInitialState state i settings (officeId, office) start end ids = do
                 (bookPolicies state)
             )
     pure
-        (created : map OfficeEvent offices <> (period : reverse accountEvents) <> map PolicyEvent policies)
+        ( created
+            : MembershipEvent
+                ( Membership.OrganizationCreated
+                    org
+                    (Membership.founderRootKey founder)
+                    (Membership.founderPeer founder)
+                    (Membership.founderSigningKey founder)
+                    (Membership.founderExchangeKey founder)
+                )
+            : map OfficeEvent offices
+                <> (period : reverse accountEvents)
+                <> map PolicyEvent policies
+        )
     where
         addAccount (chart, events) account = do
             event <-
@@ -122,6 +138,9 @@ createInitialState state i settings (officeId, office) start end ids = do
 decideInBook :: Book -> BookCommand -> BookState -> Either [BookError] [DomainEvent]
 decideInBook book command state = case command of
     CreateBook {} -> Left [BookAlreadyCreated]
+    WriteMembership membershipContext membership ->
+        events BookMembershipError MembershipEvent $
+            Membership.decide membershipContext membership (bookMembership state)
     ChangeBookSetting setting reason ->
         single BookSettingError BookEvent $
             Settings.changeSetting (not (null (Journal.findPostedEntries ledger))) setting reason book

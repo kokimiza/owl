@@ -57,6 +57,7 @@ impl Side {
                 },
                 Action::PeerProof(proof) => self.pending_verdict = Some(proof),
                 Action::Authenticated => self.authenticated += 1,
+                Action::PairPayload(_) => {},
                 Action::Reject(reason) => self.rejected = Some(reason),
             }
         }
@@ -165,6 +166,7 @@ fn any_frame() -> impl Strategy<Value = AuthFrame> {
         any::<[u8; 16]>().prop_map(|id| AuthFrame::Hello(PeerId(id))),
         prop::collection::vec(any::<u8>(), 0..=MAX_PROOF).prop_map(AuthFrame::Proof),
         any::<bool>().prop_map(AuthFrame::Verdict),
+        prop::collection::vec(any::<u8>(), 0..=1024).prop_map(AuthFrame::Pair),
     ]
 }
 
@@ -326,4 +328,40 @@ fn a_decline_before_the_challenge_or_after_proving_is_out_of_order() {
     let _challenged = late.on_frame(AuthFrame::Hello(CLIENT));
     let _proved = late.on_local_proof(vec![1]);
     assert_eq!(late.on_local_decline(), vec![Action::Reject(RejectReason::LocalOutOfOrder)]);
+}
+
+#[test]
+fn a_pair_payload_before_authentication_is_a_violation() {
+    let mut server = server_challenged();
+    let actions = server.on_frame(AuthFrame::Pair(vec![1, 2, 3]));
+    assert_eq!(actions, [Action::Reject(RejectReason::ProtocolViolation)]);
+    assert!(violated(&server));
+}
+
+#[test]
+fn a_pair_payload_after_authentication_reaches_owl() {
+    let mut client = Side::new(Role::Client, CLIENT, true);
+    let mut server = Side::new(Role::Server, SERVER, true);
+    run(&mut client, &mut server, &[0, 1, 2, 3]);
+    assert_eq!(server.machine.status(), AuthStatus::Authenticated);
+    assert_eq!(
+        server
+            .machine
+            .on_frame(AuthFrame::Pair(vec![4, 5])),
+        [Action::PairPayload(vec![4, 5])]
+    );
+    assert_eq!(server.machine.on_local_pair(vec![6]), [Action::Send(AuthFrame::Pair(vec![6]))]);
+}
+
+#[test]
+fn an_oversized_pair_payload_is_not_sent() {
+    let mut client = Side::new(Role::Client, CLIENT, true);
+    let mut server = Side::new(Role::Server, SERVER, true);
+    run(&mut client, &mut server, &[0, 1, 2, 3]);
+    assert_eq!(
+        server
+            .machine
+            .on_local_pair(vec![0; hushway::auth::MAX_PAIR_PAYLOAD + 1]),
+        [Action::Reject(RejectReason::LocalOutOfOrder)]
+    );
 }

@@ -67,6 +67,7 @@ library
         Domain.Actor.Approval
         Domain.Actor.Assertion
         Domain.Actor.Registry
+        Domain.Membership
         Domain.Storage
         Domain.Storage.Location
         Domain.Storage.Provider
@@ -130,6 +131,22 @@ library
         Application.Port.Chart.ReactivateSubaccount
         Application.Command.Chart.SetSubaccountRequirement
         Application.Port.Chart.SetSubaccountRequirement
+        Application.Command.Membership.InvitePeer
+        Application.Port.Membership.InvitePeer
+        Application.Command.Membership.AddPeer
+        Application.Port.Membership.AddPeer
+        Application.Command.Membership.ChangePeerRole
+        Application.Port.Membership.ChangePeerRole
+        Application.Command.Membership.RevokePeer
+        Application.Port.Membership.RevokePeer
+        Application.Command.Membership.RecoverOwner
+        Application.Port.Membership.RecoverOwner
+        Application.Command.Membership.RecordDataKeyRotation
+        Application.Port.Membership.RecordDataKeyRotation
+        Application.Command.Membership.CreateOrganization
+        Application.Port.Membership.CreateOrganization
+        Application.Command.Membership.RecordInvitationFailure
+        Application.Port.Membership.RecordInvitationFailure
         Application.Command.Master.RegisterOffice
         Application.Port.Master.RegisterOffice
         Application.Command.Contract.RegisterContract
@@ -303,6 +320,7 @@ library
         Infrastructure.Passkey
         Infrastructure.Store.Layout
         Infrastructure.Store.Identity
+        Infrastructure.Store.KeyEnvelope
         Infrastructure.Store.Object
         Infrastructure.Store.Manifest
         Infrastructure.Store.Tx
@@ -312,10 +330,12 @@ library
         Infrastructure.Shittaka
         Infrastructure.Ipc.Pipe
         Infrastructure.Engine
+        Infrastructure.Membership
         Infrastructure.Sync.Control
         Infrastructure.Sync.Serve
         Infrastructure.Device
         Infrastructure.NetworkDemo
+        Infrastructure.OpenBook.Peers
         Infrastructure.OpenBook.Session
         Infrastructure.Originals
         Infrastructure.Storage.Local
@@ -451,13 +471,16 @@ library
         Interface.Presenter.Evidence.Search
         Interface.Catalog.Cli.Originals
         Interface.Catalog.Cli.Sync
+        Interface.Catalog.Cli.Peer
         Interface.Catalog.Search.Explore
         Interface.Controller.Search.Explore
+        Interface.Controller.Peer.Membership
         Interface.Presenter.Search.Explore
         Interface.Catalog.Book.Maintenance
         Interface.Catalog.Cli.Maintenance
         Interface.Presenter.Book.Maintenance
         Interface.Presenter.Sync.Service
+        Interface.Presenter.Peer.Membership
         Interface.Tui
         Interface.Utf8
     other-modules:
@@ -528,6 +551,7 @@ test-suite owl-test
         Domain.Preservation.RetentionSpec
         Domain.PreservationSpec
         Domain.StorageSpec
+        Domain.MembershipSpec
         Domain.ActorSpec
         Domain.Actor.BoundarySpec
         Domain.TaxSpec
@@ -584,6 +608,7 @@ test-suite owl-test
         Application.Command.Fact.RevokeFactLinkSpec
         Application.Command.Decision.ProposeDecisionSpec
         Application.Command.Assessment.ConfirmAssessmentSpec
+        Application.Command.Membership.InvitePeerSpec
         Application.Command.Assessment.ProposeAssessmentSpec
         Application.Command.Assessment.SupersedeAssessmentSpec
         Application.Command.Assessment.WithdrawAssessmentSpec
@@ -687,6 +712,7 @@ test-suite owl-test
         Interface.Presenter.Search.ExploreSpec
         Infrastructure.Ipc.PipeSpec
         Infrastructure.EngineSpec
+        Infrastructure.MembershipSpec
         Infrastructure.Sync.ControlSpec
         Infrastructure.Sync.ServeSpec
         Infrastructure.DeviceSpec
@@ -724,6 +750,7 @@ test-suite owl-test
         Interface.Presenter.ActivitySpec
         Interface.Presenter.Network.PulseSpec
         Interface.Presenter.Sync.ServiceSpec
+        Interface.Presenter.Peer.MembershipSpec
         Application.Command.Evidence.ImportOriginalSpec
         Application.Command.Compliance.RecordInspectionExportSpec
         Application.Command.Storage.VerifyOriginalSpec
@@ -784,6 +811,7 @@ benchmark owl-bench
         aeson,
         bytestring,
         containers,
+        crypton,
         tasty-bench,
         ram,
         text,

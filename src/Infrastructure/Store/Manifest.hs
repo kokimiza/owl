@@ -5,7 +5,7 @@
 * @tips@ は Tx DAG の末端と 'TxDigest'。末端から親の 'TxDigest' をたどれば、すべての Tx が保護される。
 * @.owl/state/manifest-seen.toml@ に、各端末について最後に受け入れた @seq@ を置き、巻き戻しを検出する（9.4.3）。
 
-Envelope が署名と暗号化を担い、鍵の版は Envelope の見出しに記録される。組織・Epoch の欄は Phase 8。
+Envelope が署名と暗号化を担い、鍵の版は Envelope の見出しに記録される。@epoch@ は Manifest が表す状態の Membership Epoch。
 -}
 module Infrastructure.Store.Manifest
     ( Manifest (..)
@@ -49,6 +49,7 @@ import Toml qualified
 
 import Domain.Book (BookId)
 import Domain.Shared.Digest (ManifestHash, TxDigest, sha256)
+import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id, Kind (KTx))
 import Infrastructure.Codec (Stored (..), canonicalJson, parseStored, version)
 import Infrastructure.Crypto.KeyStore (KeyStore)
@@ -65,6 +66,7 @@ import Infrastructure.Store.Object (decodeObject, encodeObject)
 
 data Manifest = Manifest {
     manifestPeer :: UUID
+    , manifestEpoch :: Epoch
     , manifestSeq :: Word64
     , manifestPrevious :: Maybe ManifestHash
     , manifestTips :: Map (Id 'KTx) TxDigest
@@ -78,6 +80,10 @@ data Manifest = Manifest {
 
 manifestFormat :: Int
 manifestFormat = 1
+
+
+epochValue :: Epoch -> Integer
+epochValue (Epoch n) = toInteger n
 
 
 manifestPath :: FilePath -> UUID -> FilePath
@@ -95,7 +101,7 @@ encodeManifest book m =
         [ "format" .= manifestFormat
         , "repository" .= toStored book
         , "peer" .= toStored (manifestPeer m)
-        , "epoch" .= (1 :: Int)
+        , "epoch" .= epochValue (manifestEpoch m)
         , "seq" .= manifestSeq m
         , "previous" .= maybe Aeson.Null toStored (manifestPrevious m)
         , "tips"
@@ -114,12 +120,16 @@ decodeManifest book = Aeson.parseEither $ Aeson.withObject "Manifest" \o -> do
         else
             Manifest
                 <$> field o "peer"
+                <*> (o .: "epoch" >>= epochOf)
                 <*> o .: "seq"
                 <*> (o .: "previous" >>= \case Aeson.Null -> pure Nothing; v -> Just <$> stored v)
                 <*> (Map.fromList <$> (o .: "tips" >>= traverse tipOf))
                 <*> o .: "txCount"
                 <*> field o "createdAt"
     where
+        epochOf n
+            | n >= 1 = pure (Epoch n)
+            | otherwise = fail "Membership Epoch が不正"
         stored :: Stored a => Value -> Aeson.Parser a
         stored = either fail pure . parseStored
         field o k = o .: k >>= stored

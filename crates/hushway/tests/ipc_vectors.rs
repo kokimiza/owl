@@ -87,6 +87,10 @@ fn owl_to_engine_vectors_read_into_the_expected_requests() {
             "announce",
             Request::Command(NodeCommand::Announce { seq: 300, hash: hash(vec![0xab; 4]) }),
         ),
+        (
+            "pair-payload",
+            Request::Command(NodeCommand::PairPayload { conn: ConnId(7), payload: vec![1, 2, 3] }),
+        ),
     ];
     for (name, request) in expected {
         assert_eq!(decode_request(&vector("owl-to-engine", name)), Ok(request), "{name}");
@@ -111,6 +115,10 @@ fn engine_to_owl_vectors_are_what_the_engine_writes() {
             encode_event(&Event::Authenticated { conn: ConnId(3), peer: B0 }),
         ),
         ("closed", encode_event(&Event::Closed { conn: ConnId(3) })),
+        (
+            "pair-payload",
+            encode_event(&Event::PairPayload { conn: ConnId(7), payload: vec![1, 2, 3] }),
+        ),
         (
             "manifest-announced",
             encode_event(&Event::ManifestAnnounced {
@@ -182,5 +190,5 @@ fn the_auth_challenge_vector_has_the_defined_fields() {
 
 #[test]
 fn every_vector_is_checked() {
-    assert_eq!(vectors().len(), 20, "add a check when a vector is added");
+    assert_eq!(vectors().len(), 22, "add a check when a vector is added");
 }
