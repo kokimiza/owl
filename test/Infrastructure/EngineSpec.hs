@@ -51,6 +51,8 @@ testAuth self =
     Authenticator
         (\e _ _ -> pure (Just (exporterBytes e <> uuidBytes self)))
         (\e _ claimed proof -> pure (proof == exporterBytes e <> uuidBytes claimed))
+        (\_ -> pure Nothing)
+        (\_ _ -> pure Nothing)
     where
         uuidBytes = LBS.toStrict . UUID.toByteString
 
@@ -199,7 +201,12 @@ spec = do
             exe <- hushwayExecutable
             any0 <- loopback "0"
             let
-                forger = Authenticator (\_ _ _ -> pure (Just (BS.replicate 48 0x66))) (\_ _ _ _ -> pure True)
+                forger =
+                    Authenticator
+                        (\_ _ _ -> pure (Just (BS.replicate 48 0x66)))
+                        (\_ _ _ _ -> pure True)
+                        (\_ -> pure Nothing)
+                        (\_ _ -> pure Nothing)
             withWatched (config exe peerA any0 [] (testAuth peerA)) \_ aliceSeen -> do
                 addr <- expectSeen aliceSeen "alice listening" listeningOn
                 aliceAt <- required "address" (parseAddress addr)

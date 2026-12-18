@@ -29,6 +29,7 @@ import Domain.Fact (FactEvent)
 import Domain.Ingestion (IngestionEvent)
 import Domain.Ledger.JournalEntry (JournalEvent)
 import Domain.LegalRule (LegalRuleEvent)
+import Domain.Membership (MembershipEvent)
 import Domain.Office (OfficeEvent)
 import Domain.Period.FiscalYear (PeriodEvent)
 import Domain.Policy (PolicyEvent)
@@ -67,6 +68,7 @@ data DomainEvent
     | StorageEvent StorageEvent
     | TaxEvent TaxEvent
     | RedactionEvent RedactionEvent
+    | MembershipEvent MembershipEvent
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -96,4 +98,5 @@ isBookWide = \case
     TaxpayerEvent _ -> True
     BookEvent _ -> True
     ClosingEvent _ -> True
+    MembershipEvent _ -> True
     _ -> False

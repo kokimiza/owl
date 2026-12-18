@@ -55,8 +55,9 @@ import Data.Text qualified as T
 
 import Application.Command.Env (CommandEnv (..), Committed (..), mkIdSupply)
 import Application.Command.Error (AppError)
-import Domain.Book (BookState, TxHeader (..), bookEvidence)
+import Domain.Book (BookState, TxHeader (..), bookEvidence, bookMembership)
 import Domain.Book.Transaction (isDiverged)
+import Domain.Membership (membershipOrganization)
 import Domain.Shared.Actor (Actor)
 import Domain.Shared.Digest (TxDigest, digestHex)
 import Domain.Shared.Id (Id (..), Kind (..))
@@ -80,6 +81,7 @@ import Infrastructure.Crypto.Recovery
     , recoveryWords
     )
 import Infrastructure.IdGen (newIdSupply)
+import Infrastructure.Membership (founderOf)
 import Infrastructure.Storage.Local (StorageError (..), orphans, storageIO)
 import Infrastructure.Store.Initialize
     ( initializeBook
@@ -222,7 +224,21 @@ runUseCase session useCase
             supply i = case (openedRepository session, openedTips session, i) of
                 (Just (Id repository), [], 1) -> repository
                 _ -> ids i
-        case useCase (CommandEnv (openedActor session) now zone (mkIdSupply supply)) (openedState session) of
+        founder <- case openedRepository session of
+            Just (Id repository)
+                | membershipOrganization (bookMembership (openedState session)) == Nothing ->
+                    founderOf (openedKeys session) repository (openedPeer session)
+            _ -> pure Nothing
+        case useCase
+            ( CommandEnv
+                (openedActor session)
+                now
+                zone
+                (mkIdSupply supply)
+                (Id (openedPeer session))
+                founder
+            )
+            (openedState session) of
             Left e -> pure (Left (Refused e))
             Right c -> do
                 saved <-

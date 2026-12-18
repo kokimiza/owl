@@ -148,6 +148,7 @@ async fn serve_until(
                 log.announced.push((origin, seq));
                 None
             },
+            Event::PairPayload { conn: _, payload: _ } => None,
             Event::Closed { conn: _ } => {
                 log.closed += 1;
                 None

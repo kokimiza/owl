@@ -26,7 +26,7 @@ pub enum Role {
 /// owl → engine。
 #[derive(Clone, PartialEq, Eq, prost::Message)]
 pub struct ToEngine {
-    #[prost(oneof = "to_engine::Body", tags = "1, 2, 3, 4, 5, 6")]
+    #[prost(oneof = "to_engine::Body", tags = "1, 2, 3, 4, 5, 6, 7")]
     pub body: Option<to_engine::Body>,
 }
 
@@ -49,6 +49,8 @@ pub mod to_engine {
         PeerVerdict(super::PeerVerdict),
         #[prost(message, tag = "6")]
         Announce(super::Announce),
+        #[prost(message, tag = "7")]
+        PairPayload(super::PairPayload),
     }
 }
 
@@ -99,7 +101,7 @@ pub struct Announce {
 /// engine → owl。
 #[derive(Clone, PartialEq, Eq, prost::Message)]
 pub struct FromEngine {
-    #[prost(oneof = "from_engine::Body", tags = "1, 2, 3, 4, 5, 6, 7, 8")]
+    #[prost(oneof = "from_engine::Body", tags = "1, 2, 3, 4, 5, 6, 7, 8, 9")]
     pub body: Option<from_engine::Body>,
 }
 
@@ -126,6 +128,8 @@ pub mod from_engine {
         ManifestAnnounced(super::ManifestAnnounced),
         #[prost(message, tag = "8")]
         Telemetry(super::Telemetry),
+        #[prost(message, tag = "9")]
+        PairPayload(super::PairPayload),
     }
 }
 
@@ -270,4 +274,13 @@ pub enum IoFailure {
     HostUnreachable = 3,
     ConnectionReset = 4,
     Other = 5,
+}
+
+/// 認証の後のペアリングの受け渡し（9.10.3）。両方向で同じ形。
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct PairPayload {
+    #[prost(uint64, tag = "1")]
+    pub conn: u64,
+    #[prost(bytes = "vec", tag = "2")]
+    pub payload: Vec<u8>,
 }

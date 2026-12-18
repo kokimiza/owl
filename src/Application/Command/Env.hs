@@ -23,6 +23,7 @@ import Data.UUID.Types (UUID)
 import Domain.Book (BookState, TxHeader)
 import Domain.Event (DomainEvent)
 import Domain.Fact (KnowledgeInput (..))
+import Domain.Membership (OrganizationFounder, PeerId)
 import Domain.Shared.Actor (Actor)
 import Domain.Shared.Id (Id (..), Kind (..))
 
@@ -52,6 +53,10 @@ data CommandEnv = CommandEnv {
     , envBookZone :: TimeZone
     -- ^ 記録日時における帳簿の時間帯（夏時間を含むオフセット）。
     , envIds :: IdSupply
+    , envPeer :: PeerId
+    -- ^ この Tx を作る端末（Membership の判断と Tx の作者）。
+    , envFounder :: Maybe OrganizationFounder
+    -- ^ 帳簿の作成時に組織を作る端末の公開鍵。作成以外では使わない。
     }
 
 

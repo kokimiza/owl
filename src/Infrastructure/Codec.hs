@@ -33,6 +33,8 @@ import Control.Monad (unless, when)
 import Data.Aeson (Value (..), object, (.:), (.=))
 import Data.Aeson.RFC8785 (encodeCanonical)
 import Data.Aeson.Types (JSONPathElement (Key), Parser, parseEither, (<?>))
+import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
+import Data.ByteString (ByteString)
 import Data.Foldable (toList)
 import Data.Kind (Type)
 import Data.List (find)
@@ -45,6 +47,7 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.Time.Clock (UTCTime)
 import Data.UUID.Types (UUID)
+import Data.Word (Word32)
 import GHC.Generics
 
 import Data.Aeson qualified as Aeson
@@ -54,6 +57,7 @@ import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 
 import Domain.Book (TxHeader (..), TxLink (..))
@@ -68,6 +72,7 @@ import Domain.Shared.Digest
     , digestHex
     , parseDigest
     )
+import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..), Kind (KTx), PolicyId, mkPolicyId)
 import Domain.Shared.Money (Money, Positive, mkPositive, toMoney)
 import Domain.Shared.Reason (Reason, mkReason, reasonToText)
@@ -86,6 +91,7 @@ import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
 import Domain.Ledger.JournalEntry qualified as Journal
 import Domain.LegalRule qualified as LegalRule
+import Domain.Membership qualified as Membership
 import Domain.Office qualified as Office
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Policy qualified as Policy
@@ -133,6 +139,8 @@ eventVersion = 1
 data TxBody = TxBody {
     bodyHeader :: TxHeader
     , bodyPeer :: UUID
+    , bodyEpoch :: Epoch
+    -- ^ Tx を作った時点の Membership Epoch（6.22.2）。
     , bodyParents :: Map (Id 'KTx) TxDigest
     , bodyEvents :: [DomainEvent]
     , bodyMigratedFrom :: Maybe TxDigest
@@ -142,8 +150,8 @@ data TxBody = TxBody {
 
 -- | Tx の body を作る。親の 'TxDigest' は @digestOf@ で引く。引けない親があれば、その ID を返す（作らない）。
 encodeTxBody
-    :: (Id 'KTx -> Maybe TxDigest) -> UUID -> TxHeader -> [DomainEvent] -> Either (Id 'KTx) Value
-encodeTxBody digestOf peer header events = do
+    :: (Id 'KTx -> Maybe TxDigest) -> UUID -> Epoch -> TxHeader -> [DomainEvent] -> Either (Id 'KTx) Value
+encodeTxBody digestOf peer (Epoch epoch) header events = do
     link <- linkValue (txLink header)
     pure
         ( object
@@ -152,7 +160,7 @@ encodeTxBody digestOf peer header events = do
             , "tx" .= toStored (txId header)
             , "link" .= link
             , "peer" .= toStored peer
-            , "epoch" .= (1 :: Int)
+            , "epoch" .= epoch
             , "actor" .= toStored (txActor header)
             , "recordedAt" .= toStored (txRecordedAt header)
             , "events" .= map versioned events
@@ -182,15 +190,18 @@ decodeTxBody = parseEither $ Aeson.withObject "Tx" \o -> do
             <*> field o "actor"
             <*> field o "recordedAt"
     peer <- field o "peer"
-    version "Membership Epoch" 1 =<< o .: "epoch"
+    epoch <- o .: "epoch" >>= epochOf
     events <- o .: "events" >>= traverse eventOf
     origin <- traverse parseOrigin (KeyMap.lookup "migratedFrom" o)
-    pure (TxBody header peer (Map.fromList parents) events origin)
+    pure (TxBody header peer epoch (Map.fromList parents) events origin)
     where
         parseOrigin = Aeson.withObject "MigratedFrom" \o -> do
             version "移行元の形式" 1 =<< o .: "format"
             field o "digest"
         field o k = o .: k >>= fromStored
+        epochOf n
+            | n >= 1 = pure (Epoch n)
+            | otherwise = fail "Membership Epoch が不正"
         refOf = Aeson.withObject "parent" \o -> (,) <$> field o "tx" <*> field o "digest"
         linkOf = Aeson.withObject "link" \o ->
             case (KeyMap.lookup "genesis" o, KeyMap.lookup "follows" o, KeyMap.lookup "merges" o) of
@@ -706,6 +717,55 @@ instance Stored Decision.EstimateBasis
 
 
 instance Stored Decision.Outcome
+
+
+-- | バイト列は16進文字列で保存する（公開鍵・署名）。
+instance Stored ByteString where
+    toStored = String . TE.decodeUtf8 . convertToBase Base16
+    fromStored = Aeson.withText "ByteString" \t ->
+        either fail pure (convertFromBase Base16 (TE.encodeUtf8 t))
+
+
+instance Stored Epoch where
+    toStored (Epoch n) = Aeson.toJSON n
+    fromStored v = do
+        n <- Aeson.parseJSON v
+        if n >= 1 then pure (Epoch n) else fail "Membership Epoch が不正"
+
+
+instance Stored Word32 where
+    toStored = Aeson.toJSON
+    fromStored = Aeson.parseJSON
+
+
+instance Stored Membership.MemberRole
+
+
+instance Stored Membership.Permission
+
+
+instance Stored Membership.MemberSigningKey where
+    toStored = toStored . Membership.memberSigningKeyBytes
+    fromStored v =
+        fromStored v
+            >>= maybe (fail "端末の署名公開鍵が不正") pure . Membership.mkMemberSigningKey
+
+
+instance Stored Membership.MemberExchangeKey where
+    toStored = toStored . Membership.memberExchangeKeyBytes
+    fromStored v =
+        fromStored v
+            >>= maybe (fail "端末の鍵交換公開鍵が不正") pure . Membership.mkMemberExchangeKey
+
+
+instance Stored Membership.OrganizationRootKey where
+    toStored = toStored . Membership.organizationRootKeyBytes
+    fromStored v =
+        fromStored v
+            >>= maybe (fail "Organization Root 公開鍵が不正") pure . Membership.mkOrganizationRootKey
+
+
+instance Stored Membership.MembershipEvent
 
 
 instance Stored DomainEvent

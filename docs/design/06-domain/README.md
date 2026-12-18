@@ -33,3 +33,4 @@
 - [6.29. EntityLifecycle（法人化・承継・関係当事者・継続企業）](29-entity-lifecycle.md)
 - [6.30. Withholding と申告後の事象（源泉徴収・訂正申告・更正）](30-tax-filing-events.md)
 - [6.31. AgentActor と承継アクセス（エージェント主体・死後承継）](31-agent-succession-access.md)
+- [6.32. ProductionLedger（制作台帳・リソース管理）](32-production-ledger.md)

@@ -74,3 +74,5 @@ commandUsage = \case
     Migrate -> "owl migrate --to 2 [--dry-run] [--book DIR]"
     Recover -> "owl peer recover [--book DIR]"
     RotateKeys -> "owl peer rotate-keys [--book DIR]"
+    Peer ->
+        "owl peer invite [--listen ADDR] [--address ADDR] [--role owner|bookkeeper|viewer] [--book DIR] | join CODE [--book DIR] | list [--book DIR] | show [PEER] [--book DIR] | role PEER owner|bookkeeper|viewer [--book DIR] | revoke PEER --reason REASON [--book DIR]"

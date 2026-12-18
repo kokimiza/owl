@@ -1,0 +1,95 @@
+-- | 端末の一覧と失敗の表示（設計書 6.22・11.6）。失効済みを現役として見せない。
+module Interface.Presenter.Peer.MembershipSpec (spec) where
+
+import Data.Maybe (fromJust)
+import Data.UUID.Types (UUID)
+import Test.Hspec
+
+import Data.ByteString qualified as BS
+import Data.Text qualified as T
+import Data.UUID.Types qualified as UUID
+
+import Domain.Membership
+import Domain.Shared.Epoch (Epoch (..))
+import Domain.Shared.Id (Id (..))
+import Infrastructure.OpenBook (PeerError (..))
+import Interface.Catalog.Language (Language (..))
+import Interface.Presenter.Book.Maintenance (Outcome (..))
+import Interface.Presenter.Notice (Notice (..), Tone (..))
+import Interface.Presenter.Peer.Membership
+
+
+spec :: Spec
+spec = do
+    describe "端末の一覧" do
+        it "FR-MEM-003 失効済みは失効として示し、現役と混ぜない" do
+            let
+                outcome = presentMembers Japanese own (Just org) (Epoch 3) members
+                lines' = noticeLines (outcomeNotice outcome)
+            outcomeExit outcome `shouldBe` 0
+            noticeTone (outcomeNotice outcome) `shouldBe` Succeeded
+            case lines' of
+                [_heading, selfLine, revokedLine] -> do
+                    T.unpack selfLine `shouldContain` "この端末"
+                    T.unpack revokedLine `shouldContain` "失効"
+                    T.unpack revokedLine `shouldNotContain` "有効"
+                unexpected -> expectationFailure ("unexpected lines: " <> show unexpected)
+        it "英語でも役割と状態を示す" do
+            let
+                lines' =
+                    noticeLines (outcomeNotice (presentMembers English own (Just org) (Epoch 3) members))
+            case lines' of
+                [_heading, selfLine, revokedLine] -> do
+                    T.unpack selfLine `shouldContain` "owner"
+                    T.unpack revokedLine `shouldContain` "revoked"
+                unexpected -> expectationFailure ("unexpected lines: " <> show unexpected)
+    describe "失敗" do
+        it "失敗ごとに違う文面と終了コードを返す" do
+            let
+                errors =
+                    [ PeerNoBook
+                    , PeerNoOrganization
+                    , PeerBookMismatch
+                    , PeerAlreadyJoined
+                    , PeerPairingFailed
+                    , PeerInviteExpired
+                    , PeerRecoveryCodeMismatch
+                    , PeerKeyUnavailable
+                    ]
+                outcomes = map (presentPeerError Japanese) errors
+            map outcomeExit outcomes `shouldBe` [4, 1, 1, 1, 4, 1, 1, 4]
+            length
+                ( foldr
+                    (\o acc -> if o `elem` acc then acc else o : acc)
+                    []
+                    (map (noticeLines . outcomeNotice) outcomes)
+                )
+                `shouldBe` length errors
+            map (noticeTone . outcomeNotice) outcomes `shouldBe` replicate (length errors) Failed
+
+
+own :: UUID
+own = UUID.fromWords64 0x0196000000007000 0x8000000000000001
+
+
+other :: UUID
+other = UUID.fromWords64 0x0196000000007000 0x8000000000000002
+
+
+org :: OrganizationId
+org = Id (UUID.fromWords64 0x0196000000007000 0x8000000000000006)
+
+
+key :: Int -> MemberSigningKey
+key n = fromJust (mkMemberSigningKey (BS.replicate 32 (fromIntegral n)))
+
+
+exchangeKey :: Int -> MemberExchangeKey
+exchangeKey n = fromJust (mkMemberExchangeKey (BS.replicate 32 (fromIntegral n)))
+
+
+members :: [Member]
+members =
+    [ mkMemberSegment (Id own) (key 1) (exchangeKey 1) Owner (Epoch 1) Nothing
+    , mkMemberSegment (Id other) (key 2) (exchangeKey 2) Bookkeeper (Epoch 2) (Just (Epoch 3))
+    ]

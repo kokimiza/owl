@@ -32,3 +32,4 @@
 - [8.30. エージェント主体と承継時のアクセス](30-agent-succession-access.md)
 - [8.31. 探索・類似検索（shittaka）](31-exploratory-search.md)
 - [8.32. 類似に基づく候補の提示](32-similarity-suggestions.md)
+- [8.33. 制作台帳（リソース管理）](33-production-ledger.md)

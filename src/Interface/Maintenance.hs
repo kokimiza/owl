@@ -5,6 +5,7 @@ module Interface.Maintenance
     ( runMaintenance
     , runService
     , runExploration
+    , runPeerCommand
     )
 where
 
@@ -32,15 +33,21 @@ import Domain.Shared.Actor (Actor (User))
 import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Maintenance
 import Interface.Catalog.Language (Language)
-import Interface.Catalog.Token (defaultCurrency, defaultTimeZone)
-import Interface.Cli (Invocation (..))
+import Interface.Catalog.Token
+    ( defaultActorName
+    , defaultCurrency
+    , defaultTimeZone
+    )
+import Interface.Cli (Invocation (..), PeerAction)
 import Interface.Controller.Evidence.Originals (runOriginals)
+import Interface.Controller.Peer.Membership (runPeers)
 import Interface.Controller.Search.Explore (Explorer, runExplore)
 import Interface.Controller.Sync.Service (runServe, runSyncStart, runSyncStatus, runSyncStop)
 import Interface.Preferences (loadLanguage)
 import Interface.Presenter.Book.Maintenance
 import Interface.Presenter.Failure (plainLabels, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
+import Interface.Presenter.Peer.Membership (presentPeerError)
 import Query.SyncView (SyncView)
 
 
@@ -58,6 +65,13 @@ runExploration keys peer book text limit explore = do
     runExplore lang keys peer book text limit explore >>= report
 
 
+-- | 端末の登録・失効・ペアリング（@owl peer@）。hushway の場所は起動の組み立てが渡す。
+runPeerCommand :: FilePath -> KeyStore -> UUID -> FilePath -> PeerAction -> IO ExitCode
+runPeerCommand exe keys peer book action = do
+    lang <- loadLanguage
+    runPeers lang exe keys peer book action >>= report
+
+
 -- | この端末（@peer@、鍵の置き場 @keys@）として実行する。画面を開く起動（'OpenTui'）と同期のプロセスの本体（'ServeBook'、'runService'）は何もせず成功を返す。
 runMaintenance :: KeyStore -> UUID -> Invocation -> IO ExitCode
 runMaintenance keys peer invocation = do
@@ -70,6 +84,7 @@ runMaintenance keys peer invocation = do
         StopSync book -> Just <$> runSyncStop lang book
         ShowSync book -> Just <$> runSyncStatus lang book
         ExploreBook {} -> pure Nothing
+        Peers {} -> pure Nothing
         InitBook book options -> Just <$> initBook lang keys peer book options
         MigrateBook book dry -> Just <$> runMigration lang keys peer book dry
         RecoverBook book -> Just <$> runRecovery lang keys peer book
@@ -176,9 +191,9 @@ runRecovery lang keys peer root = do
             case readRecoveryCode input of
                 Left _reason -> pure (Outcome (Notice Failed [recoveryCodeUnreadableText lang]) 1)
                 Right code ->
-                    recoverBookKeys keys root peer code >>= \case
-                        Left e -> pure (Outcome (presentFailure lang plainLabels (NotSaved e)) 1)
-                        Right () ->
+                    recoverOwnership keys peer root code >>= \case
+                        Left e -> pure (presentPeerError lang e)
+                        Right _ ->
                             checkBook keys peer root >>= \case
                                 Left e -> pure (Outcome (presentFailure lang plainLabels (NotSaved e)) 1)
                                 Right checked -> pure (Outcome (Notice Succeeded [recoveredVerifiedText lang (checkedTxs checked)]) 0)
@@ -197,14 +212,17 @@ runRotation lang keys peer root = do
             case readRecoveryCode input of
                 Left _reason -> pure (Outcome (Notice Failed [recoveryCodeUnreadableText lang]) 1)
                 Right code ->
-                    rotateBookKeys keys root peer code >>= \case
+                    openBook keys peer (User defaultActorName) root >>= \case
                         Left e -> pure (Outcome (presentFailure lang plainLabels (NotSaved e)) 1)
-                        Right version ->
-                            pure
-                                ( Outcome
-                                    ( Notice
-                                        Succeeded
-                                        [keysRotatedText lang (fromIntegral version)]
-                                    )
-                                    0
-                                )
+                        Right session ->
+                            rotateWithDistribution session code >>= \case
+                                Left e -> pure (presentPeerError lang e)
+                                Right (_session, version) ->
+                                    pure
+                                        ( Outcome
+                                            ( Notice
+                                                Succeeded
+                                                [keysRotatedText lang (fromIntegral version)]
+                                            )
+                                            0
+                                        )

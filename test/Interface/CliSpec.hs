@@ -3,6 +3,7 @@ module Interface.CliSpec (spec) where
 
 import Test.Hspec
 
+import Domain.Membership (MemberRole (..))
 import Interface.Cli
 
 
@@ -141,3 +142,55 @@ spec = describe "parseLaunch" $ do
                 , ["explore", "a", "--offline"]
                 ]
                 `shouldBe` replicate 8 (Left (CommandUsage Explore))
+    describe "owl peer" $ do
+        it "FR-MEM-001 parses invite with defaults and options" $ do
+            parseInvocation ["peer", "invite"]
+                `shouldBe` Right (Peers "." (InvitePeerAction Nothing Nothing Bookkeeper))
+            parseInvocation
+                [ "peer"
+                , "invite"
+                , "--role"
+                , "viewer"
+                , "--listen"
+                , "0.0.0.0:5000"
+                , "--address"
+                , "192.168.1.12:5000"
+                , "--book"
+                , "books"
+                ]
+                `shouldBe` Right
+                    (Peers "books" (InvitePeerAction (Just "0.0.0.0:5000") (Just "192.168.1.12:5000") Viewer))
+        it "FR-MEM-001 parses join and hides the code in Show" $ do
+            parseInvocation ["peer", "join", "owl-peer-invite/1.secret"]
+                `shouldBe` Right (Peers "." (JoinPeerAction (SecretText "owl-peer-invite/1.secret")))
+            show (SecretText "owl-peer-invite/1.secret") `shouldNotContain` "secret"
+        it "FR-MEM-002 parses list, show, role and revoke" $ do
+            parseInvocation ["peer", "list"] `shouldBe` Right (Peers "." ListPeersAction)
+            parseInvocation ["peer", "show"] `shouldBe` Right (Peers "." (ShowPeerAction Nothing))
+            parseInvocation ["peer", "show", "PEER-12345678"]
+                `shouldBe` Right (Peers "." (ShowPeerAction (Just "PEER-12345678")))
+            parseInvocation ["peer", "role", "PEER-12345678", "owner"]
+                `shouldBe` Right (Peers "." (ChangePeerRoleAction "PEER-12345678" Owner))
+            parseInvocation ["peer", "revoke", "PEER-12345678", "--reason", "紛失"]
+                `shouldBe` Right (Peers "." (RevokePeerAction "PEER-12345678" "紛失"))
+        it "FR-MEM-003 refuses unknown roles, missing reasons and unknown subcommands" $
+            map
+                parseInvocation
+                [ ["peer"]
+                , ["peer", "bogus"]
+                , ["peer", "invite", "--role", "admin"]
+                , ["peer", "invite", "--role"]
+                , ["peer", "join"]
+                , ["peer", "join", "a", "b"]
+                , ["peer", "list", "extra"]
+                , ["peer", "role", "PEER-1"]
+                , ["peer", "role", "PEER-1", "admin"]
+                , ["peer", "revoke", "PEER-1"]
+                , ["peer", "revoke", "PEER-1", "--reason"]
+                , ["peer", "list", "--book", "x", "--book", "y"]
+                ]
+                `shouldBe` replicate 12 (Left (CommandUsage Peer))
+        it "keeps recover and rotate-keys" $ do
+            parseInvocation ["peer", "recover"] `shouldBe` Right (RecoverBook ".")
+            parseInvocation ["peer", "rotate-keys", "--book", "books"]
+                `shouldBe` Right (RotateKeysBook "books")

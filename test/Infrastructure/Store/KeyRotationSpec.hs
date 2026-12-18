@@ -22,6 +22,7 @@ import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Domain.Book (TxHeader (..))
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Digest (sha256)
+import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Codec (canonicalJson, encodeTxBody)
 import Infrastructure.Crypto.Envelope (Header (..), inspectHeader)
@@ -118,7 +119,10 @@ spec = describe "Phase 6 鍵と移行" do
             forM_ txs \(header, events) -> do
                 -- 親のダイジェストは開発形式にはない。encodeTxBody が親参照を作るためだけに仮の値を渡す。
                 body <-
-                    either (fail . show) pure (encodeTxBody (const (Just (sha256 "legacy"))) testPeer header events)
+                    either
+                        (fail . show)
+                        pure
+                        (encodeTxBody (const (Just (sha256 "legacy"))) testPeer (Epoch 1) header events)
                 let
                     Id tx = txId header
                     dir = root </> "tx" </> "2027" </> "03"

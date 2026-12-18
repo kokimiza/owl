@@ -42,15 +42,25 @@ import Data.Set (Set)
 import Data.UUID.Types (UUID)
 import Data.Word (Word64)
 
+import Data.Aeson qualified as Aeson
 import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Domain.Book
-import Domain.Event (DomainEvent)
+import Domain.Event (DomainEvent (..))
+import Domain.Membership
+    ( MembershipEvent (..)
+    , Permission (..)
+    , hasPermissionAt
+    , membershipEpoch
+    , membershipOrganization
+    , validAt
+    , verifyOwnerRecovery
+    )
 import Domain.Shared.Digest (ManifestHash, TxDigest, sha256)
-import Domain.Shared.Id (Id, Kind (KTx))
+import Domain.Shared.Id (Id (..), Kind (KTx))
 import Infrastructure.Codec
     ( TxBody (..)
     , canonicalJson
@@ -60,7 +70,13 @@ import Infrastructure.Codec
     )
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.IdGen (newIdSupply)
-import Infrastructure.Store.Identity (loadIdentity, saveIdentity)
+import Infrastructure.Store.Identity
+    ( identityFile
+    , loadIdentity
+    , loadIdentityOrganization
+    , saveIdentityWithOrganization
+    )
+import Infrastructure.Store.KeyEnvelope (KeyEnvelope, decodeKeyEnvelope)
 import Infrastructure.Store.Layout
 import Infrastructure.Store.Manifest
 import Infrastructure.Store.Object (decodeObject, encodeObject, objectFiles, objectPath)
@@ -86,6 +102,8 @@ data StoredBook = StoredBook {
     , storedManifest :: Maybe (Manifest, ManifestHash)
     , storedSeen :: Map UUID Word64
     , storedReport :: LoadReport
+    , storedKeyEnvelopes :: [KeyEnvelope]
+    -- ^ 鍵配布の記録（9.8.3）。署名の検証は使うときに行う
     }
     deriving stock (Eq, Show)
 
@@ -123,6 +141,7 @@ storedHistory b = [(bodyHeader (stxBody t), bodyEvents (stxBody t)) | t <- Map.e
 loadBook :: KeyStore -> FilePath -> UUID -> IO (Either StoreError StoredBook)
 loadBook keys root peer = guarded do
     identity <- loadIdentity root
+    identityOrg <- loadIdentityOrganization root
     files <- objectFiles root
     left <- leftovers root
     case identity of
@@ -131,16 +150,29 @@ loadBook keys root peer = guarded do
             | null files -> pure (Right (emptyStore left))
             | otherwise -> pure (Left (MissingIdentity root))
         Right (Just book) -> do
-            decoded <- traverse (readTx book) files
+            case identityOrg of
+                Left e -> pure (Left e)
+                Right org -> loadWithOrg book org files left
+    where
+        loadWithOrg book identityOrg files left = do
+            decoded <- traverse (readObject book) files
             manifest <- loadManifest keys root book peer
             seen <- loadSeen root
             pure do
-                txs <- sequenceA decoded
-                table <- foldM collect Map.empty txs
+                objects <- sequenceA decoded
+                table <- foldM collect Map.empty [tx | Left tx <- objects]
                 own <- manifest
                 stored <- assemble peer book table own (fromMaybe Map.empty seen) left
-                pure stored {storedReport = (storedReport stored) {reportSeenLost = isNothing seen}}
-    where
+                case (identityOrg, membershipOrganization (bookMembership (storedState stored))) of
+                    (Just org, Just actual)
+                        | actual /= org ->
+                            Left (Unreadable (identityFile root) "組織 ID が Membership と一致しない")
+                    _ ->
+                        pure
+                            stored {
+                                storedReport = (storedReport stored) {reportSeenLost = isNothing seen}
+                                , storedKeyEnvelopes = [e | Right e <- objects]
+                                }
         emptyStore left =
             StoredBook
                 Nothing
@@ -150,8 +182,16 @@ loadBook keys root peer = guarded do
                 Nothing
                 Map.empty
                 (LoadReport [] [] [] Nothing left False)
-        readTx book (named, file) = do
+                []
+        readObject book (named, file) = do
             bytes <- readStrict file
+            case Aeson.eitherDecodeStrict bytes of
+                -- KeyEnvelope は DEK で暗号化しない（9.8.3）。署名の検証は使うときに行う
+                Right value
+                    | Right envelope <- decodeKeyEnvelope value ->
+                        pure (Right (Right envelope))
+                _ -> fmap (fmap Left) (readTx book named file bytes)
+        readTx book named file bytes = do
             decoded <- decodeObject keys peer book named bytes
             pure case named of
                 Nothing -> Left (Unreadable file "ファイル名がオブジェクトの ID でない")
@@ -166,7 +206,7 @@ loadBook keys root peer = guarded do
                     encoded <-
                         first
                             (const "親の参照が欠けている")
-                            (encodeTxBody (`Map.lookup` bodyParents tx) (bodyPeer tx) header (bodyEvents tx))
+                            (encodeTxBody (`Map.lookup` bodyParents tx) (bodyPeer tx) (bodyEpoch tx) header (bodyEvents tx))
                     when (recordMigration (bodyMigratedFrom tx) encoded /= body) (Left "正規化されていない表現")
                     pure (StoredTx tx (sha256 (LBS.toStrict (canonicalJson body))) objectId)
         -- 同じ Tx ID：内容が同じなら重複として一つに、違えば Equivocation（9.3.4）
@@ -237,15 +277,52 @@ assemble peer book table own seen left = do
                 left
                 False
     if Map.null canonical
-        then pure (StoredBook (Just book) canonical Nothing emptyBookState own seen report)
+        then pure (StoredBook (Just book) canonical Nothing emptyBookState own seen report [])
         else do
             let
                 headers = map (bodyHeader . stxBody) (Map.elems canonical)
             lineage <- first StoreLineage (linearize headers)
             let
-                replay state h = replayTransaction h (maybe [] (bodyEvents . stxBody) (Map.lookup (txId h) canonical)) state
+                replay state h = case Map.lookup (txId h) canonical of
+                    Nothing -> replayTransaction h [] state
+                    Just stored ->
+                        validateMembershipTx state (stxBody stored)
+                            >> replayTransaction h (bodyEvents (stxBody stored)) state
             state <- first StoreReplay (foldM replay emptyBookState (lineageOrder lineage))
-            pure (StoredBook (Just book) canonical (Just lineage) state own seen report)
+            pure (StoredBook (Just book) canonical (Just lineage) state own seen report [])
+
+
+{- | Membership のイベントの作者を確かめる（6.22.3、FR-MEM-005）。
+変更は、その Tx の Epoch で ManageMembership を持っていた端末の署名でなければならない。
+署名そのものは Envelope の検証で確かめている。組織の作成は最初の Tx にだけ現れる。
+-}
+validateMembershipTx :: BookState -> TxBody -> Either TransactionError ()
+validateMembershipTx state body = traverse_ checkEvent (bodyEvents body)
+    where
+        membership = bookMembership state
+        author = Id (bodyPeer body)
+        epoch = bodyEpoch body
+        checkEvent = \case
+            MembershipEvent event -> case event of
+                OrganizationCreated {}
+                    | membershipOrganization membership == Nothing -> Right ()
+                    | otherwise -> Left (MembershipTxRejected)
+                OwnerRecovered peer signing exchange signature
+                    | verifyOwnerRecovery membership peer signing exchange signature -> Right ()
+                    | otherwise -> Left (MembershipTxRejected)
+                DataKeyRotated _
+                    | epoch <= membershipEpoch membership
+                    , Just _ <- validAt author epoch membership ->
+                        Right ()
+                    | otherwise -> Left (MembershipTxRejected)
+                _
+                    | epoch <= membershipEpoch membership
+                    , hasPermissionAt author ManageMembership epoch membership ->
+                        Right ()
+                    | otherwise ->
+                        Left (MembershipTxRejected)
+            _ -> Right ()
+        traverse_ f = foldr (\x acc -> f x >> acc) (Right ())
 
 
 -- | 末端から親をたどって到達できる Tx（表にない親はたどらない）。
@@ -322,7 +399,11 @@ appendMigratedTx keys origin root peer expected header events = guarded $ withLo
             | otherwise -> do
                 let
                     digestOf t = stxDigest <$> Map.lookup t (storedTxs current)
-                case encodeTxBody digestOf peer header events of
+                    epochBefore = membershipEpoch (bookMembership (storedState current))
+                    epochAfter =
+                        membershipEpoch
+                            (bookMembership (foldl' applyEvent (storedState current) events))
+                case encodeTxBody digestOf peer epochBefore header events of
                     Left missing -> pure (Left (Stale (sort expected) [missing]))
                     Right originalBody -> do
                         ids <- newIdSupply
@@ -346,6 +427,7 @@ appendMigratedTx keys origin root peer expected header events = guarded $ withLo
                             manifest =
                                 Manifest
                                     peer
+                                    epochAfter
                                     next
                                     (snd <$> storedManifest current)
                                     tips
@@ -354,7 +436,13 @@ appendMigratedTx keys origin root peer expected header events = guarded $ withLo
                         sealed <- encodeObject keys peer objectId book "Tx" body >>= either fail pure
                         sealedManifest <- sealManifest keys book (ids 1) manifest >>= either fail pure
                         when (Map.null (storedTxs current) && null (reportUnreachable (storedReport current))) $
-                            saveIdentity root book
+                            saveIdentityWithOrganization
+                                root
+                                book
+                                ( case [org | MembershipEvent (OrganizationCreated org _ _ _ _) <- events] of
+                                    org : _ -> Just org
+                                    [] -> Nothing
+                                )
                         writeDurably root False final sealed
                         writeDurably root True (manifestPath root peer) sealedManifest
                         saveSeen root (Map.insert peer next (storedSeen current))

@@ -31,6 +31,8 @@ data TransactionError
     | EmptyTransaction
     | MergeWithEvents
     | MergeWithSingleParent
+    | -- | Membership の変更の作者に権限がない、または復旧の署名が一致しない（6.22.3）
+      MembershipTxRejected
     deriving stock (Data, Eq, Generic, Show)
 
 
