@@ -333,6 +333,10 @@ library
         Infrastructure.Membership
         Infrastructure.Sync.Control
         Infrastructure.Sync.Serve
+        Infrastructure.Sync.Handler
+        Infrastructure.Sync.Store
+        Infrastructure.Sync.Fetch
+        Infrastructure.Sync.Overview
         Infrastructure.Device
         Infrastructure.NetworkDemo
         Infrastructure.OpenBook.Peers
@@ -346,8 +350,10 @@ library
         Query.Compliance.InspectionExport
         Application.Command.Evidence.ImportOriginal
         Application.Port.Evidence.ImportOriginal
+        Application.Command.Storage.RecordFetchedOriginal
         Application.Command.Storage.VerifyOriginal
         Application.Command.Storage.RegisterStorage
+        Application.Port.Storage.RecordFetchedOriginal
         Application.Port.Storage.VerifyOriginal
         Application.Port.Storage.RegisterStorage
         Application.Command.Compliance.RecordInspectionExport
@@ -467,6 +473,8 @@ library
         Interface.Cli
         Interface.Maintenance
         Interface.Controller.Evidence.Originals
+        Interface.Controller.Evidence.Fetch
+        Interface.Presenter.Evidence.Fetch
         Interface.Controller.Sync.Service
         Interface.Presenter.Evidence.Search
         Interface.Catalog.Cli.Originals
@@ -715,6 +723,8 @@ test-suite owl-test
         Infrastructure.MembershipSpec
         Infrastructure.Sync.ControlSpec
         Infrastructure.Sync.ServeSpec
+        Infrastructure.Sync.FetchSpec
+        Infrastructure.Sync.StoreSpec
         Infrastructure.DeviceSpec
         Interface.Controller.Book.CreateBookSpec
         Interface.Controller.Transaction.RecordTransactionSpec

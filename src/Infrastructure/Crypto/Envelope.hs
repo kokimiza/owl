@@ -3,6 +3,7 @@ module Infrastructure.Crypto.Envelope
     ( Header (..)
     , encryptObject
     , authenticateObject
+    , openUnsignedObject
     , inspectHeader
     )
 where
@@ -148,3 +149,32 @@ authenticateObject repo expected dek input = do
             unless (LBS.toStrict (encodeCanonical value) == bytes) (Left "非正規の署名データ")
             pure (kind, body)
         )
+
+
+{- | 統合 Tx（9.3.3）のように署名を持たないオブジェクトを開く。
+署名者の欄が nil のときだけ許し、内容の正しさは呼び出し側が親から計算し直して確かめる。
+DEK の認証付き暗号が、組織の鍵を持つ者だけが作れたことを保証する。
+-}
+openUnsignedObject
+    :: UUID -> Maybe UUID -> ScrubbedBytes -> ByteString -> Either String (Text, Value)
+openUnsignedObject repo expected dek input = do
+    (h, payload) <- inspectHeader input
+    unless (repo == repository h && all (== objectId h) expected) (Left "帳簿またはオブジェクトの ID が違う")
+    let
+        (nonce, sealed) = BS.splitAt 24 payload
+    bytes <- open dek nonce (magic <> headerBytes h <> "\n") sealed
+    value <- A.eitherDecodeStrict bytes
+    (kind, body, signature) <-
+        A.parseEither
+            ( A.withObject "signed object" \o ->
+                (,,) <$> o .: "kind" <*> o .: "body" <*> o .: "signature"
+            )
+            value
+    (peer, _epoch) <- signer body
+    sigPeer <-
+        A.parseEither (A.withObject "signature" \o -> o .: "peer") signature
+    unless (peer == nilUuid && sigPeer == nilUuid) (Left "署名者または署名方式が不正")
+    unless (LBS.toStrict (encodeCanonical value) == bytes) (Left "非正規の署名データ")
+    pure (kind, body)
+    where
+        nilUuid = read "00000000-0000-0000-0000-000000000000"

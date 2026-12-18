@@ -24,6 +24,7 @@ module Infrastructure.Store.Layout
     , storeDir
     , objectsDir
     , manifestsDir
+    , localDir
     , lockDir
     , stateDir
     , runDir

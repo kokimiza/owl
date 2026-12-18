@@ -253,6 +253,21 @@ fn owl_answering_out_of_order_rejects_the_connection() {
 }
 
 #[test]
+fn nfr_sec_014_application_streams_may_only_arrive_after_we_accept_the_peer_proof() {
+    let mut server = server_challenged();
+    assert!(!server.peer_proof_accepted(), "nothing has been judged");
+    let _ignored = server.on_local_proof(vec![5]);
+    let _ignored = server.on_frame(AuthFrame::Proof(vec![6]));
+    assert!(!server.peer_proof_accepted(), "the proof is still being judged");
+    let _ignored = server.on_local_verdict(true);
+    assert!(
+        server.peer_proof_accepted(),
+        "we accepted the peer; its verdict may still be in flight"
+    );
+    assert_eq!(server.status(), AuthStatus::Pending);
+}
+
+#[test]
 fn an_oversized_local_proof_is_not_sent() {
     let mut server = server_challenged();
     assert_eq!(

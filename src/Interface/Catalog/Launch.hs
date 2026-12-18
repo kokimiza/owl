@@ -56,14 +56,14 @@ deviceUnusableText lang path = deviceUnusable (localeOf lang) (T.pack path)
 commandUsage :: Command -> Text
 commandUsage = \case
     Evidence ->
-        "owl evidence add FILE --electronic --date DATE --amount JPY --counterparty NAME | search [--date DATE | --from DATE --to DATE] [--amount JPY | --min JPY --max JPY] [--counterparty NAME] [--disk DIR] [--book DIR]"
+        "owl evidence add FILE --electronic --date DATE --amount JPY --counterparty NAME | search [--date DATE | --from DATE --to DATE] [--amount JPY | --min JPY --max JPY] [--counterparty NAME] [--disk DIR] [--book DIR] | fetch ID [--from PEER] [--dial ADDR]... [--disk DIR] [--book DIR]"
     Storage ->
         "owl storage add local|external DIR | list | verify [--evidence ID] [--storage ID] [--disk DIR] [--book DIR]"
     Compliance -> "owl compliance export --from DATE --to DATE --out NEW_DIR [--disk DIR] [--book DIR]"
     Cache -> "owl cache rebuild [--book DIR]"
     Serve -> "owl serve [--listen ADDR] [--dial ADDR]... [--book DIR]"
     Sync ->
-        "owl sync start [--listen ADDR] [--dial ADDR]... [--book DIR] | stop [--book DIR] | status [--book DIR]"
+        "owl sync start [--listen ADDR] [--dial ADDR]... [--book DIR] | stop [--book DIR] | status [--book DIR] | conflicts [--book DIR] | resolve --keep TIP --reason REASON [--book DIR] | quarantine [--discard ID [--force]] [--book DIR]"
     Explore -> "owl explore TEXT [--limit N] [--book DIR]"
     Check -> "owl check [--book DIR]"
     Unlock -> "owl unlock --force [--book DIR]"

@@ -119,6 +119,73 @@ spec = describe "parseLaunch" $ do
                 , ["sync", "start", "--offline"]
                 ]
                 `shouldBe` replicate 5 (Left (CommandUsage Sync))
+    describe "owl sync conflicts, resolve and quarantine" $ do
+        it "FR-DST-008 parses conflicts with an optional book" $ do
+            parseInvocation ["sync", "conflicts"] `shouldBe` Right (SyncConflicts ".")
+            parseInvocation ["sync", "conflicts", "--book", "books"]
+                `shouldBe` Right (SyncConflicts "books")
+        it "FR-DST-008 parses resolve with keep, reason and book in any order" $ do
+            parseInvocation ["sync", "resolve", "--keep", "TX-12345678", "--reason", "こちらを残す"]
+                `shouldBe` Right (ResolveSync "." "TX-12345678" "こちらを残す")
+            parseInvocation
+                ["sync", "resolve", "--reason", "理由", "--book", "books", "--keep", "TX-12345678"]
+                `shouldBe` Right (ResolveSync "books" "TX-12345678" "理由")
+        it "FR-SYN-005 parses quarantine list and discard, with force only for discard" $ do
+            parseInvocation ["sync", "quarantine"] `shouldBe` Right (SyncQuarantine "." Nothing False)
+            parseInvocation ["sync", "quarantine", "--discard", "abc123", "--book", "books"]
+                `shouldBe` Right (SyncQuarantine "books" (Just "abc123") False)
+            parseInvocation ["sync", "quarantine", "--force", "--discard", "abc123"]
+                `shouldBe` Right (SyncQuarantine "." (Just "abc123") True)
+        it "refuses missing keep or reason, blank reasons and stray force" $
+            map
+                parseInvocation
+                [ ["sync", "resolve", "--keep", "TX-1"]
+                , ["sync", "resolve", "--reason", "理由"]
+                , ["sync", "resolve", "--keep", "TX-1", "--reason", "  "]
+                , ["sync", "resolve", "--keep", "TX-1", "--keep", "TX-2", "--reason", "理由"]
+                , ["sync", "quarantine", "--force"]
+                , ["sync", "quarantine", "--discard"]
+                , ["sync", "conflicts", "books"]
+                ]
+                `shouldBe` replicate 7 (Left (CommandUsage Sync))
+    describe "owl evidence fetch" $ do
+        it "FR-EVD-011 parses fetch with from, dial, disk and book in any order" $ do
+            parseInvocation ["evidence", "fetch", "EVD-12345678"]
+                `shouldBe` Right (FetchEvidence "." Nothing "EVD-12345678" Nothing [])
+            parseInvocation
+                [ "evidence"
+                , "fetch"
+                , "EVD-12345678"
+                , "--dial"
+                , "192.168.1.20:4433"
+                , "--from"
+                , "PEER-12345678"
+                , "--disk"
+                , "disk"
+                , "--dial"
+                , "192.168.1.21:4433"
+                , "--book"
+                , "books"
+                ]
+                `shouldBe` Right
+                    ( FetchEvidence
+                        "books"
+                        (Just "disk")
+                        "EVD-12345678"
+                        (Just "PEER-12345678")
+                        ["192.168.1.20:4433", "192.168.1.21:4433"]
+                    )
+        it "FR-EVD-011 refuses a missing id, repeated options and extra arguments" $
+            map
+                parseInvocation
+                [ ["evidence", "fetch"]
+                , ["evidence", "fetch", "--from", "PEER-1"]
+                , ["evidence", "fetch", "EVD-1", "extra"]
+                , ["evidence", "fetch", "EVD-1", "--from", "PEER-1", "--from", "PEER-2"]
+                , ["evidence", "fetch", "EVD-1", "--dial"]
+                , ["evidence", "fetch", "EVD-1", "--bogus", "x"]
+                ]
+                `shouldBe` replicate 6 (Left (CommandUsage Evidence))
     describe "owl explore" $ do
         it "FR-SRH-001 takes the words to search for, in the working folder, with ten candidates by default" $
             parseInvocation ["explore", "コピー用紙"] `shouldBe` Right (ExploreBook "." "コピー用紙" 10)

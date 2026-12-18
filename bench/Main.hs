@@ -26,6 +26,7 @@ import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
 import Application.Command.Book.CreateBook (createBook)
+import Application.Command.Merge (conflictReport, mergeBranchesWithDigests, mergedTx)
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Domain.Actor.Assertion (PasskeyAssertion (..))
 import Domain.Book
@@ -39,7 +40,7 @@ import Domain.Book
     , emptyCheckInputs
     )
 import Domain.Book.Account (AccountType (..))
-import Domain.Book.Transaction (linearize)
+import Domain.Book.Transaction (TxLink (..), linearize)
 import Domain.Counterparty (emptyCounterparties)
 import Domain.Decision (PeriodEffect (..))
 import Domain.Event (DomainEvent)
@@ -328,6 +329,15 @@ decodeTx :: LBS.ByteString -> Either String [DomainEvent]
 decodeTx bytes = bodyEvents <$> (eitherDecode bytes >>= decodeTxBody)
 
 
+-- | 末端から空の Tx で二つに分岐した履歴（統合・競合判定の計測用）。
+diverged :: History -> [(TxHeader, [DomainEvent])]
+diverged h = txs <> [(branch 9101, []), (branch 9102, [])]
+    where
+        txs = [(header, toList events) | (header, events) <- historyTxs h]
+        tip = txId (fst (last txs))
+        branch n = (fst (last txs)) {txId = Id (fromWords 0 0 0 n), txLink = Follows tip}
+
+
 main :: IO ()
 main = do
     let
@@ -414,6 +424,20 @@ main = do
                 "knowledge at (rich)"
                 (whnf (length . show . knowledgeAt (fromGregorian 2027 12 31)) (historyState rich))
             , bench "lineage (closing)" (whnf (either (const ()) deepForce . linearize . map fst) (txsOf closing))
+            ]
+        , bgroup
+            "sync"
+            [ bench
+                "merge diverged (closing)"
+                ( whnf
+                    ( either (const 0) (length . show . mergedTx)
+                        . mergeBranchesWithDigests (Id (fromWords 0 0 0 9101)) mempty
+                    )
+                    (diverged closing)
+                )
+            , bench
+                "conflict report (closing)"
+                (whnf (either (const 0) (length . show) . conflictReport) (diverged closing))
             ]
         , bgroup
             "reporting"

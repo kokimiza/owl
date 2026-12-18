@@ -20,6 +20,7 @@ import Data.Graph (SCC (..), flattenSCC, stronglyConnComp)
 import Data.List (sortOn)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe, listToMaybe)
+import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
 import GHC.Generics (Generic)
 
@@ -38,6 +39,8 @@ data TxLink
     = Genesis
     | Follows (Id 'KTx)
     | Merges (NonEmpty (Id 'KTx)) [Id 'KTx]
+    | -- | 親・残す系列の再生順・除外する Tx・理由（9.11.7）
+      Resolves (NonEmpty (Id 'KTx)) [Id 'KTx] [Id 'KTx] Text
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -46,6 +49,7 @@ txParents = \case
     Genesis -> []
     Follows p -> [p]
     Merges (p :| ps) _ -> p : ps
+    Resolves (p :| ps) _ _ _ -> p : ps
 
 
 data TxHeader = TxHeader {
@@ -129,6 +133,20 @@ linearize headers = do
                 case (ps, mergeOrder placed order) of
                     (_ : _, Just added)
                         | Set.fromList order == expected && length order == Set.size expected ->
+                            Right (h : reverse added <> base)
+                    _ -> Left [InvalidMerge (txId h)]
+            Resolves (p :| ps) order excluded _ -> do
+                base <- chain p
+                others <- traverse chain ps
+                let
+                    placed = Set.fromList (map txId base)
+                    allOthers = Set.fromList (map txId (concat others)) `Set.difference` placed
+                    wanted = Set.fromList (order <> excluded)
+                case (ps, mergeOrder placed (order <> excluded)) of
+                    (_ : _, Just added)
+                        | wanted == allOthers
+                        , length (order <> excluded) == Set.size wanted
+                        , Set.null (Set.fromList order `Set.intersection` Set.fromList excluded) ->
                             Right (h : reverse added <> base)
                     _ -> Left [InvalidMerge (txId h)]
         -- order の各 Tx は、親がすべて先に並んでいなければならない

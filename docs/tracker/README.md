@@ -17,9 +17,9 @@
 | 4 | P0 | Storage Provider・検索・税務調査向けの出力 | 完了 |
 | 5 | P0 | Canonical Store・バックアップと復元 | 完了 |
 | 6 | P0 | 暗号・鍵・データ移行 | 完了 |
-| 7 | P0 | Rust の workspace・IPC・プロセスの監督・justfile・CI | 一部 |
+| 7 | P0 | Rust の workspace・IPC・プロセスの監督・justfile・CI | 完了 |
 | 8 | P0 | Exporter の確認・2 台の接続・Peer の認証・ペアリング・Membership | 完了 |
-| 9 | P0 | 2 台の同期 | 一部（Gossip・再送・送信の待ち行列） |
+| 9 | P0 | 2 台の同期 | 完了（実 LAN・実 QUIC は VM の UDP 制約で未検証。残りの細部は Phase 9 の表） |
 | 10 | P0 | CLI の全コマンド・受入・性能・公開ドキュメント | 一部（TUI・CLI の一部） |
 | 11〜16 | P1 | 仕訳辞書・Full Mesh・探索エンジン・NAS/S3・スキャナ保存・インボイス・完全な税務調査向けの出力・管理会計 | 未着手 |
 | 18 | P1 | 契約台帳・期限エンジン | 一部（ドメインと導出まで） |
@@ -104,7 +104,7 @@
 | T6-02 | 鍵の保管・包装・更新・復旧コード | 完了 | `Crypto.KeyStore`（OS 資格情報ストア、fail-closed）・鍵包装（X25519+HKDF、往復テスト）・`owl init` の復旧コード表示と確認・復旧パッケージ（全 DEK/EEK 版、Argon2id）・`owl peer recover`・`owl peer rotate-keys`（新版で以後のオブジェクトを暗号化、古い版は保持、分岐中は拒否） | 状態キャッシュ（9.13）の暗号化は未実装 |
 | T6-03 | データ移行（9.16、`owl migrate`） | 完了 | `Store.Migration`（`--dry-run`、移行前後の状態・件数・完全性の照合、一致したときだけ切替、移行元は `.migrated-v1/` に保全） | 旧形式の原本（`evidence/sha256/`）の移行は対象外。該当時は変更せず中止する |
 
-## Phase 7：Rust の workspace・IPC・プロセスの監督（一部）
+## Phase 7：Rust の workspace・IPC・プロセスの監督（完了）
 
 | ID | 項目 | 状態 | 実装 | 残り |
 | --- | --- | --- | --- | --- |
@@ -112,9 +112,9 @@
 | T7-02 | quiche の下限（0.29.3 以上）の検査 | 完了 | `crates/hushway/tests/supply_chain.rs`（CI で実行） | — |
 | T7-03 | IPC（Protocol Buffers・版付き・16 MiB の上限・共通の検証例） | 完了 | `Ipc/{Wire,Message}`・`hushway::ipc`・`proto/owl/ipc/v1` | — |
 | T7-04 | IPC の口：Windows の名前付きパイプ（所有者だけの ACL・最初のインスタンス・リモートの拒否・PID・トークンの定数時間の比較・1 接続） | 完了 | `Ipc/Pipe` | — |
-| T7-05 | IPC の口：Unix Domain Socket（権限 0700 の使い捨てのフォルダ・先取りの拒否・PID・1 接続） | 一部 | `Ipc/Pipe`（読み書きは Windows と共通） | Linux・macOS の CI で、共通のテストと結合テストが通ることを確かめる |
+| T7-05 | IPC の口：Unix Domain Socket（権限 0700 の使い捨てのフォルダ・先取りの拒否・PID・1 接続） | 完了 | `Ipc/Pipe`（読み書きは Windows と共通）。Linux・macOS の CI で確認 | — |
 | T7-06 | hushway の起動・監督・再起動の方針・停止の理由の表示（hushway が止まっても記帳が続く） | 完了 | `Infrastructure/Engine`・`app/Main.hs` | — |
-| T7-07 | CI（quiche の下限・`cargo audit`・Haskell の依存の勧告・要件 ID の一覧・テスト・Git のないテスト・ベンチ） | 一部 | `.github/workflows/ci.yml`・`.github/actions/setup`・`ci/`・`justfile` | lint は Linux、owl・hushway は Windows・Linux・macOS、hasskey は Windows と Linux。手元の `just ci` と同じ検査で、ベンチは動くことだけを確かめる（GREEN との比較は手元の `just bench-compare`）。規則のデータの検査（13.10）は `cabal test` に含む。残り：3 つの OS で通ることの確認 |
+| T7-07 | CI（quiche の下限・`cargo audit`・Haskell の依存の勧告・要件 ID の一覧・テスト・Git のないテスト・ベンチ） | 完了 | `.github/workflows/ci.yml`・`.github/actions/setup`・`ci/`・`justfile`。lint、hasskey（Windows・Linux）、owl（Windows・Linux・macOS）が CI で成功 | — |
 | T7-08 | `owl serve`（同期の間だけ常駐）・`owl sync start / stop / status` | 完了 | `Infrastructure/Sync/{Control,Serve}`・`Query/SyncView`・`Interface/{Controller,Presenter}/Sync/Service` | 最終同期日時と、未同期・隔離中の件数は転送（Phase 9）で加える |
 | T7-09 | justfile（`build`・`test`・`test-without-git`・`lint`・`run`・`bench`・`bench-save`・`bench-compare`・`ci`） | 完了 | `justfile`・`bench/` | — |
 
@@ -128,19 +128,19 @@
 | T8-04 | ペアリング（9.10.3、`owl peer invite/join`） | 完了 | `owl peer invite/join/list/show/role/revoke`・招待コードと HMAC・指紋の承認・`KeyEnvelope` の配布（全 DEK/EEK 版）・認証後のペイロード（hushway は中身を解釈しない） | 参加には帳簿の複製が要る（正本の転送は Phase 9）。QR コード表示は未実装 |
 | T8-05 | Membership と失効・Membership Epoch（6.22） | 完了 | `Domain.Membership`・Epoch の Tx/Manifest への組込み・失効と鍵の更新・復旧（Root 鍵の署名で全端末を失効）・読込時の作成者検証 | AC-084。失効後に作られた受信 Tx の拒否は Quarantine（Phase 9） |
 
-## Phase 9：2 台の同期（一部）
+## Phase 9：2 台の同期（完了）
 
 | ID | 項目 | 状態 | 実装 | 残り |
 | --- | --- | --- | --- | --- |
 | T9-01 | Gossip（告知・中継・本人の告知の優先・新しく認証された端末への送信） | 完了 | `hushway::gossip`・`Engine.watchBook` | — |
 | T9-02 | 再送と送信の待ち行列 | 完了 | `hushway::{retry,outbox}` | — |
-| T9-03 | Anti-Entropy（Manifest の照合と欠落の補完） | 未着手 | — | AC-088。Manifest（T5-03）に依存 |
-| T9-04 | 転送・帯域制御 | 未着手 | — | — |
-| T9-05 | Quarantine と検証・正本への昇格 | 未着手 | — | AC-087。失効後に作られた Tx の拒否 |
-| T9-06 | 決定論的な統合 Tx・Attestation・Equivocation の拒否 | 一部 | `mergeBranches`（MG1〜MG3） | 9.3.3 の規則による ID、Attestation、Equivocation。AC-085 |
-| T9-07 | 競合と解決 Tx（`owl sync conflicts/resolve`） | 未着手 | — | AC-086 |
-| T9-08 | 原本の明示的な取得（`owl evidence fetch`） | 未着手 | — | AC-089 |
-| T9-09 | mDNS による発見 | 未着手 | — | 今は `--dial` で相手を指定する |
+| T9-03 | Anti-Entropy（Manifest の照合と欠落の補完） | 完了 | `hushway::sync`（範囲ハッシュ・Want）・`Infrastructure.Sync.Store`・IPC 在庫/オブジェクト/Manifest 要求。接続時・5 分周期・告知契機・`SyncNow` | 実 LAN・実 QUIC は VM の UDP 制約で未検証。AC-088 |
+| T9-04 | 転送・帯域制御 | 完了 | 同期/原本ストリーム分離、urgency 優先度、トークンバケット（同期 8 MiB/s・原本 1 MiB/s・同時原本 2） | 構成員変更 Tx の優先クラスは hushway からは判別できず同期ストリーム一括。flush 時ペーシングなし |
+| T9-05 | Quarantine と検証・正本への昇格 | 完了 | `Infrastructure.Sync.Store`（形式・帳簿・復号・正規化・署名・Membership/Epoch・権限・DAG・ドメイン、親待ち再検証、`owl sync quarantine [--discard]`） | 承認検証は Phase 12 T12-04。AC-087 |
+| T9-06 | 決定論的な統合 Tx・Attestation・Equivocation の拒否 | 完了 | `Application.Command.Merge`（親 ID 順・UUIDv8・無署名内容の再計算検証）、Attestation オブジェクト、同一 Tx ID 異 digest・同一オブジェクト ID 異内容の証拠保全 | AC-085 |
+| T9-07 | 競合と解決 Tx（`owl sync conflicts/resolve`） | 完了 | `conflictReport`（試算表の差を含む）・`resolveBranches`（除外 Tx と理由を記録、履歴に残す）・CLI | AC-086 |
+| T9-08 | 原本の明示的な取得（`owl evidence fetch`） | 完了 | `Infrastructure.Sync.Fetch`・転送鍵（EEK 包装）・ChunkHash・ContentHash 照合・所在/検証の同一 Tx 記録 | ハッシュ不一致時の `EvidenceVerified (Failed)` 記録は未実装。AC-089 |
+| T9-09 | mDNS による発見 | 完了 | `hushway::mdns`（`_owl._udp`、TXT は不透明な組織値のみ、認証まで同期しない） | IPv4 のみ。実 LAN 未検証 |
 
 ## Phase 10：CLI・受入・性能・公開ドキュメント（一部）
 
@@ -235,5 +235,4 @@
 
 依存の順に並べる。P0 を P1 より先に終える。
 
-1. **Phase 9 の残り**（T9-03〜T9-09）、Linux・macOS の CI での確認（T7-05・T7-07）。
-2. **Phase 10**（T10-04〜T10-16。拠点・取引先の View と TUI のマスタ画面（T3-08・T3-10 の残り）を含む）：コマンドの入口・説明系・受入・性能・公開ドキュメント。ここで初回リリースを判定する。
+1. **Phase 10**（T10-03〜T10-15）：説明系の読み取りモデル（T10-04）とコマンドの入口（T10-06）を先に、次に受入（T10-09）・性質テスト（T10-11）・性能（T10-12）、最後に公開ドキュメント（T10-13）と初回リリース判定（T10-10）。

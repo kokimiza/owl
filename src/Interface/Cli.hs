@@ -14,6 +14,10 @@
 * @owl peer role 端末 役割 [--book DIR]@：役割の変更
 * @owl peer revoke 端末 --reason 理由 [--book DIR]@：端末の失効と鍵の更新
 * @owl sync start [同じ引数] | stop [--book DIR] | status [--book DIR]@：同期のプロセスの起動・停止・確認
+* @owl sync conflicts [--book DIR]@：分岐の競合の確認（9.11.7）
+* @owl sync resolve --keep 系列 --reason 理由 [--book DIR]@：残す系列を選んで競合を解決する
+* @owl sync quarantine [--discard ID [--force]] [--book DIR]@：隔離中のデータの確認と破棄（9.11.6）
+* @owl evidence fetch ID [--from 端末] [--dial ADDR]… [--disk DIR] [--book DIR]@：原本の明示的な取得（9.11.8）
 * @owl explore TEXT [--limit N] [--book DIR]@：探索検索（近似。要件定義 8.31）。既定の件数は 10
 
 通信の選択は値として返すだけで、hushway の起動は起動する側（@app/Main.hs@）が基盤層に任せる。
@@ -36,6 +40,7 @@ module Interface.Cli
 where
 
 import Control.Monad (guard)
+import Data.Char (isSpace)
 import Data.List (isPrefixOf, partition)
 import Data.Maybe (fromMaybe, isJust, isNothing)
 import Data.Text (Text)
@@ -69,6 +74,13 @@ data Invocation
     | StartSync Service
     | StopSync FilePath
     | ShowSync FilePath
+    | SyncConflicts FilePath
+    | -- | 帳簿・残す系列の末端・解決の理由
+      ResolveSync FilePath Text Text
+    | -- | 帳簿・捨てる Quarantine の ID・Equivocation の証拠も捨てるか
+      SyncQuarantine FilePath (Maybe Text) Bool
+    | -- | 帳簿・保存先・証憑・取得先の端末・接続する相手
+      FetchEvidence FilePath (Maybe FilePath) Text (Maybe Text) [Text]
     | -- | 帳簿・探す言葉・候補の件数の上限（範囲は探索検索のクエリが確かめる）
       ExploreBook FilePath Text Int
     | -- | 帳簿・端末の操作
@@ -231,6 +243,7 @@ data LaunchError
 
 parseInvocation :: [String] -> Either LaunchError Invocation
 parseInvocation = \case
+    "evidence" : "fetch" : args -> fetchCommand args
     "evidence" : args -> originalCommand Evidence args
     "storage" : args -> originalCommand Storage args
     "compliance" : args -> originalCommand Compliance args
@@ -256,6 +269,9 @@ parseInvocation = \case
     "sync" : "start" : rest -> StartSync <$> service Sync rest
     "sync" : "stop" : rest -> StopSync <$> bookOnly Sync rest
     "sync" : "status" : rest -> ShowSync <$> bookOnly Sync rest
+    "sync" : "conflicts" : rest -> SyncConflicts <$> bookOnly Sync rest
+    "sync" : "resolve" : rest -> syncResolve rest
+    "sync" : "quarantine" : rest -> syncQuarantine rest
     "sync" : _ -> Left (CommandUsage Sync)
     "explore" : rest -> explore Nothing Nothing Nothing rest
     args -> OpenTui <$> parseLaunch args
@@ -346,6 +362,61 @@ parseInvocation = \case
                             go positional ((option, value) : options) rest
                     value : rest
                         | not ("--" `isPrefixOf` value) -> go (value : positional) options rest
+                    _ -> Nothing
+        syncResolve args = maybe (Left (CommandUsage Sync)) Right do
+            options <- valuedOptions ["--book", "--keep", "--reason"] args
+            keep <- lookup "--keep" options
+            reason <- lookup "--reason" options
+            guard (any (not . isSpace) reason)
+            pure (ResolveSync (fromMaybe "." (lookup "--book" options)) (T.pack keep) (T.pack reason))
+        syncQuarantine args = maybe (Left (CommandUsage Sync)) Right do
+            let
+                (forces, rest) = partition (== "--force") args
+            guard (length forces <= 1)
+            options <- valuedOptions ["--book", "--discard"] rest
+            guard (null forces || isJust (lookup "--discard" options))
+            pure
+                ( SyncQuarantine
+                    (fromMaybe "." (lookup "--book" options))
+                    (T.pack <$> lookup "--discard" options)
+                    (not (null forces))
+                )
+        fetchCommand args = maybe (Left (CommandUsage Evidence)) Right do
+            (evidence, options) <- case args of
+                evidence : rest
+                    | not ("--" `isPrefixOf` evidence)
+                    , not (null evidence) ->
+                        (evidence,) <$> fetchOptions rest
+                _ -> Nothing
+            pure
+                ( FetchEvidence
+                    (fromMaybe "." (lookup "--book" options))
+                    (lookup "--disk" options)
+                    (T.pack evidence)
+                    (T.pack <$> lookup "--from" options)
+                    [T.pack dial | (key, dial) <- options, key == "--dial"]
+                )
+        fetchOptions = go []
+            where
+                go acc = \case
+                    [] -> Just (reverse acc)
+                    option : value : rest
+                        | option `elem` ["--book", "--disk", "--from", "--dial"]
+                        , not ("--" `isPrefixOf` value)
+                        , not (null value)
+                        , option == "--dial" || option `notElem` map fst acc ->
+                            go ((option, value) : acc) rest
+                    _ -> Nothing
+        valuedOptions allowed = go []
+            where
+                go acc = \case
+                    [] -> Just (reverse acc)
+                    option : value : rest
+                        | option `elem` allowed
+                        , not ("--" `isPrefixOf` value)
+                        , not (null value)
+                        , option `notElem` map fst acc ->
+                            go ((option, value) : acc) rest
                     _ -> Nothing
         bookOnly command = \case
             [] -> Right "."

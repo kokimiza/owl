@@ -75,6 +75,7 @@ import Infrastructure.Engine
     ( Authenticator (..)
     , EngineConfig (..)
     , EngineEvents (..)
+    , noSync
     , withEngine
     )
 import Infrastructure.Ipc.Message (Address, Exporter, exporterBytes, parseAddress)
@@ -249,7 +250,7 @@ waitForJoin exe session book@(Id repository) org invite secret expires listen ro
                             pure Nothing
                         else pure Nothing
                 }
-        config = EngineConfig exe peer listen [] authenticator
+        config = EngineConfig exe peer listen [] authenticator BS.empty noSync
         events =
             EngineEvents
                 ( \case
@@ -548,7 +549,7 @@ dialJoin exe keys peer root book address signing exchange code = do
         listen = case parseAddress "0.0.0.0:0" of
             Just a -> a
             Nothing -> address
-        config = EngineConfig exe peer listen [address] authenticator
+        config = EngineConfig exe peer listen [address] authenticator BS.empty noSync
         events =
             EngineEvents
                 ( \case

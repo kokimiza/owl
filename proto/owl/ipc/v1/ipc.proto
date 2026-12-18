@@ -37,6 +37,14 @@ message ToEngine {
     PeerVerdict peer_verdict = 5;
     Announce announce = 6;
     PairPayload pair_payload = 7;
+    Inventory inventory = 8;
+    ObjectData object_data = 9;
+    ObjectMissing object_missing = 10;
+    ManifestData manifest_data = 11;
+    EvidenceData evidence_data = 12;
+    EvidenceRefused evidence_refused = 13;
+    FetchEvidence fetch_evidence = 14;
+    SyncNow sync_now = 15;
   }
 }
 
@@ -44,6 +52,7 @@ message ToEngine {
 message Start {
   bytes peer_id = 1;          // 自端末の Peer ID（16 バイト）
   SocketAddress listen = 2;   // 待ち受けるアドレス
+  bytes discovery = 3;        // mDNS の不透明な組織の値（32 バイト、空なら発見しない）
 }
 
 message Connect {
@@ -78,6 +87,57 @@ message PairPayload {
   bytes payload = 2;
 }
 
+// Anti-Entropy の在庫。ids は 16 バイトずつ並べたオブジェクト ID。
+message Inventory {
+  uint64 request = 1;
+  bytes ids = 2;
+}
+
+// 転送する暗号化オブジェクト。hushway は中身を読めない。
+message ObjectData {
+  uint64 request = 1;
+  bytes id = 2;               // 16 バイト
+  bytes body = 3;
+}
+
+message ObjectMissing {
+  uint64 request = 1;
+  bytes id = 2;               // 16 バイト
+}
+
+message ManifestData {
+  uint64 request = 1;
+  uint64 seq = 2;
+  bytes body = 3;             // 空ならまだない
+}
+
+// 原本の区切り。転送鍵は EEK で包装され、区切りごとに暗号化されている。
+message EvidenceData {
+  uint64 request = 1;
+  uint64 offset = 2;
+  uint64 total = 3;
+  bytes wrapped = 4;
+  bytes nonce = 5;
+  bytes ciphertext = 6;
+  bytes hash = 7;             // ChunkHash（32 バイト）
+}
+
+message EvidenceRefused {
+  uint64 request = 1;
+  uint64 reason = 2;
+}
+
+message FetchEvidence {
+  bytes peer = 1;             // 16 バイト
+  bytes evidence = 2;         // 16 バイト
+  uint64 offset = 3;          // 再開位置
+}
+
+// 今すぐ照合する。conn が 0 なら認証済みのすべて。
+message SyncNow {
+  uint64 conn = 1;
+}
+
 // ---- engine → owl ----
 
 message FromEngine {
@@ -91,6 +151,14 @@ message FromEngine {
     ManifestAnnounced manifest_announced = 7;
     Telemetry telemetry = 8;
     PairPayload pair_payload = 9;
+    InventoryRequest inventory_request = 10;
+    ObjectRequest object_request = 11;
+    ManifestRequest manifest_request = 12;
+    ReceivedObject received_object = 13;
+    ReceivedManifest received_manifest = 14;
+    EvidenceRequest evidence_request = 15;
+    EvidenceChunk evidence_chunk = 16;
+    EvidenceFailed evidence_failed = 17;
   }
 }
 
@@ -193,4 +261,57 @@ enum IoFailure {
   IO_FAILURE_HOST_UNREACHABLE = 3;
   IO_FAILURE_CONNECTION_RESET = 4;
   IO_FAILURE_OTHER = 5;
+}
+
+message InventoryRequest {
+  uint64 request = 1;
+}
+
+message ObjectRequest {
+  uint64 request = 1;
+  bytes id = 2;               // 16 バイト
+}
+
+message ManifestRequest {
+  uint64 request = 1;
+}
+
+message ReceivedObject {
+  uint64 conn = 1;
+  bytes from = 2;             // 16 バイト
+  bytes id = 3;               // 16 バイト
+  bytes hash = 4;             // ObjectHash（32 バイト）
+  bytes body = 5;
+}
+
+message ReceivedManifest {
+  uint64 conn = 1;
+  bytes from = 2;             // 16 バイト
+  bytes body = 3;
+}
+
+message EvidenceRequest {
+  uint64 request = 1;
+  uint64 conn = 2;
+  bytes from = 3;             // 16 バイト
+  bytes evidence = 4;         // 16 バイト
+  uint64 offset = 5;
+}
+
+message EvidenceChunk {
+  uint64 conn = 1;
+  bytes from = 2;             // 16 バイト
+  bytes evidence = 3;         // 16 バイト
+  uint64 offset = 4;
+  uint64 total = 5;
+  bytes wrapped = 6;
+  bytes nonce = 7;
+  bytes ciphertext = 8;
+  bytes hash = 9;             // ChunkHash（32 バイト）
+}
+
+message EvidenceFailed {
+  bytes peer = 1;             // 16 バイト
+  bytes evidence = 2;         // 16 バイト
+  uint64 reason = 3;
 }

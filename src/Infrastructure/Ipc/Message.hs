@@ -195,13 +195,28 @@ exporterBytes (Exporter b) = b
 
 -- | owl → hushway。
 data ToEngine
-    = Start UUID Address
+    = -- | 自端末・待ち受けるアドレス・mDNS の不透明な組織の値（32 バイト、なければ空）
+      Start UUID Address ByteString
     | Connect Address
     | AuthProof Word64 ByteString
     | AuthDecline Word64
     | PeerVerdict Word64 Bool
     | Announce Word64 ByteString
     | PairPayload Word64 ByteString
+    | -- | Anti-Entropy の在庫（要求番号・16 バイトずつ並べたオブジェクト ID）
+      Inventory Word64 ByteString
+    | -- | 転送する暗号化オブジェクト（要求番号・オブジェクト ID・バイト列）
+      ObjectData Word64 UUID ByteString
+    | ObjectMissing Word64 UUID
+    | -- | 自端末の Manifest（要求番号・seq・バイト列）
+      ManifestData Word64 Word64 ByteString
+    | -- | 原本の区切り（要求番号・位置・全体・包装した転送鍵・nonce・暗号文・区切りのハッシュ）
+      EvidenceData Word64 Word64 Word64 ByteString ByteString ByteString ByteString
+    | EvidenceRefused Word64 Word64
+    | -- | 原本の取得（相手の端末・証憑 ID・再開位置）
+      FetchEvidence UUID UUID Word64
+    | -- | 今すぐ照合する（接続番号、0 はすべて）
+      SyncNow Word64
     deriving stock (Eq, Show)
 
 
@@ -216,19 +231,58 @@ data FromEngine
     | ManifestAnnounced Word64 UUID Word64 ByteString
     | EngineTelemetry Telemetry
     | PairReceived Word64 ByteString
+    | InventoryRequest Word64
+    | ObjectRequest Word64 UUID
+    | ManifestRequest Word64
+    | -- | 受け取った暗号化オブジェクト（接続・送った端末・オブジェクト ID・ObjectHash・バイト列）
+      ReceivedObject Word64 UUID UUID ByteString ByteString
+    | ReceivedManifest Word64 UUID ByteString
+    | -- | 原本の要求（要求番号・接続・要求した端末・証憑 ID・位置）
+      EvidenceRequest Word64 Word64 UUID UUID Word64
+    | -- | 原本の区切り（接続・送った端末・証憑 ID・位置・全体・包装した転送鍵・nonce・暗号文・ハッシュ）
+      EvidenceChunk Word64 UUID UUID Word64 Word64 ByteString ByteString ByteString ByteString
+    | EvidenceFailed UUID UUID Word64
     deriving stock (Eq, Show)
 
 
 encodeToEngine :: ToEngine -> ByteString
 encodeToEngine =
     run . \case
-        Start peer listen -> message 1 (bytes 1 (uuidBytes peer) <> message 2 (address listen))
+        Start peer listen discovery ->
+            message
+                1
+                ( bytes 1 (uuidBytes peer)
+                    <> message 2 (address listen)
+                    <> if BS.null discovery then mempty else bytes 3 discovery
+                )
         Connect to -> message 2 (message 1 (address to))
         AuthProof conn proof -> message 3 (varint 1 conn <> bytes 2 proof)
         AuthDecline conn -> message 4 (varint 1 conn)
         PeerVerdict conn accepted -> message 5 (varint 1 conn <> varint 2 (if accepted then 1 else 0))
         Announce n hash -> message 6 (varint 1 n <> bytes 2 hash)
         PairPayload conn payload -> message 7 (varint 1 conn <> bytes 2 payload)
+        Inventory request ids -> message 8 (varint 1 request <> bytes 2 ids)
+        ObjectData request objectId body ->
+            message 9 (varint 1 request <> bytes 2 (uuidBytes objectId) <> bytes 3 body)
+        ObjectMissing request objectId ->
+            message 10 (varint 1 request <> bytes 2 (uuidBytes objectId))
+        ManifestData request manifestSeq body ->
+            message 11 (varint 1 request <> varint 2 manifestSeq <> bytes 3 body)
+        EvidenceData request offset total wrapped nonce ciphertext hash ->
+            message
+                12
+                ( varint 1 request
+                    <> varint 2 offset
+                    <> varint 3 total
+                    <> bytes 4 wrapped
+                    <> bytes 5 nonce
+                    <> bytes 6 ciphertext
+                    <> bytes 7 hash
+                )
+        EvidenceRefused request reason -> message 13 (varint 1 request <> varint 2 reason)
+        FetchEvidence peer evidence offset ->
+            message 14 (bytes 1 (uuidBytes peer) <> bytes 2 (uuidBytes evidence) <> varint 3 offset)
+        SyncNow conn -> message 15 (varint 1 conn)
     where
         address (Address ip port) = bytes 1 ip <> varint 2 (fromIntegral port)
 
@@ -236,7 +290,7 @@ encodeToEngine =
 -- | 読めない・定義に合わないメッセージは 'Nothing'。
 decodeFromEngine :: ByteString -> Maybe FromEngine
 decodeFromEngine input = do
-    (n, body) <- decodeFields input >>= lastOf [1 .. 9]
+    (n, body) <- decodeFields input >>= lastOf [1 .. 17]
     fields <- case body of
         Bytes b -> decodeFields b
         _ -> Nothing
@@ -258,6 +312,24 @@ decodeFromEngine input = do
         7 -> ManifestAnnounced <$> u64 1 <*> peer 2 <*> u64 3 <*> hash 4
         8 -> EngineTelemetry <$> telemetry fields
         9 -> PairReceived <$> u64 1 <*> pair
+        10 -> InventoryRequest <$> u64 1
+        11 -> ObjectRequest <$> u64 1 <*> peer 2
+        12 -> ManifestRequest <$> u64 1
+        13 -> ReceivedObject <$> u64 1 <*> peer 2 <*> peer 3 <*> hash 4 <*> blob 5
+        14 -> ReceivedManifest <$> u64 1 <*> peer 2 <*> blob 3
+        15 -> EvidenceRequest <$> u64 1 <*> u64 2 <*> peer 3 <*> peer 4 <*> u64 5
+        16 ->
+            EvidenceChunk
+                <$> u64 1
+                <*> peer 2
+                <*> peer 3
+                <*> u64 4
+                <*> u64 5
+                <*> blob 6
+                <*> blob 7
+                <*> blob 8
+                <*> hash 9
+        17 -> EvidenceFailed <$> peer 1 <*> peer 2 <*> u64 3
         _ -> Nothing
 
 

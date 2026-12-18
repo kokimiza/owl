@@ -82,13 +82,17 @@ spec = do
     describe "the shared vectors" $ do
         it "covers every vector in the file" $ do
             vs <- loadVectors
-            Map.size vs `shouldBe` 22
+            Map.size vs `shouldBe` 39
         it "encodes every owl-to-engine message exactly as Rust reads it" $ do
             vs <- loadVectors
             let
                 v6 = mkAddress (BS.pack ([0xfe, 0x80] <> replicate 13 0 <> [1])) 4433
                 expected =
-                    [ ("start", Start <$> uuidOf [1 .. 16] <*> ipv4 [0, 0, 0, 0] 4433)
+                    [ ("start", (\p a -> Start p a BS.empty) <$> uuidOf [1 .. 16] <*> ipv4 [0, 0, 0, 0] 4433)
+                    ,
+                        ( "start-discovery"
+                        , (\p a -> Start p a (BS.replicate 32 0xd0)) <$> uuidOf [1 .. 16] <*> ipv4 [0, 0, 0, 0] 4433
+                        )
                     , ("connect", Connect <$> v6)
                     , ("auth-proof", Just (AuthProof 7 (BS.pack [1, 2, 3])))
                     , ("auth-decline", Just (AuthDecline 7))
@@ -96,8 +100,19 @@ spec = do
                     , ("peer-verdict-refused", Just (PeerVerdict 7 False))
                     , ("announce", Just (Announce 300 (BS.replicate 4 0xab)))
                     , ("pair-payload", Just (PairPayload 7 (BS.pack [1, 2, 3])))
+                    , ("inventory", Just (Inventory 9 (BS.replicate 16 0xa1 <> BS.replicate 16 0xb0)))
+                    , ("object-data", (\i -> ObjectData 9 i (BS.pack [1, 2, 3])) <$> filled 0xa1)
+                    , ("object-missing", ObjectMissing 9 <$> filled 0xa1)
+                    , ("manifest-data", Just (ManifestData 9 4 (BS.pack [5, 6])))
+                    ,
+                        ( "evidence-data"
+                        , Just (EvidenceData 9 10 100 (BS.pack [1]) (BS.pack [2]) (BS.pack [3, 4]) (BS.replicate 32 0x11))
+                        )
+                    , ("evidence-refused", Just (EvidenceRefused 9 3))
+                    , ("fetch-evidence", FetchEvidence <$> filled 0xb0 <*> filled 0xc0 <*> Just 10)
+                    , ("sync-now", Just (SyncNow 3))
                     ]
-            length expected `shouldBe` 8
+            length expected `shouldBe` 17
             mapM_
                 (\(name, msg) -> (name, encodeToEngine <$> msg) `shouldBe` (name, vector vs "owl-to-engine" name))
                 expected
@@ -118,8 +133,34 @@ spec = do
                     , ("telemetry-send-failed", Just (EngineTelemetry (SendFailed NetworkUnreachable)))
                     , ("telemetry-announced", Just (EngineTelemetry (Announced 4 2)))
                     , ("pair-payload", Just (PairReceived 7 (BS.pack [1, 2, 3])))
+                    , ("inventory-request", Just (InventoryRequest 9))
+                    , ("object-request", ObjectRequest 9 <$> filled 0xa1)
+                    , ("manifest-request", Just (ManifestRequest 9))
+                    ,
+                        ( "received-object"
+                        , ReceivedObject 3
+                            <$> filled 0xb0
+                            <*> filled 0xa1
+                            <*> Just (BS.replicate 32 0x11)
+                            <*> Just (BS.pack [1, 2, 3])
+                        )
+                    , ("received-manifest", (\f -> ReceivedManifest 3 f (BS.pack [5, 6])) <$> filled 0xb0)
+                    , ("evidence-request", EvidenceRequest 9 3 <$> filled 0xb0 <*> filled 0xc0 <*> Just 10)
+                    ,
+                        ( "evidence-chunk"
+                        , EvidenceChunk 3
+                            <$> filled 0xb0
+                            <*> filled 0xc0
+                            <*> Just 10
+                            <*> Just 100
+                            <*> Just (BS.pack [1])
+                            <*> Just (BS.pack [2])
+                            <*> Just (BS.pack [3, 4])
+                            <*> Just (BS.replicate 32 0x11)
+                        )
+                    , ("evidence-failed", EvidenceFailed <$> filled 0xb0 <*> filled 0xc0 <*> Just 3)
                     ]
-            length expected `shouldBe` 13
+            length expected `shouldBe` 21
             mapM_
                 (\(name, msg) -> (name, vector vs "engine-to-owl" name >>= decodeFromEngine) `shouldBe` (name, msg))
                 expected

@@ -18,6 +18,7 @@ use zeroize::Zeroize;
 use crate::auth::{MAX_PAIR_PAYLOAD, MAX_PROOF, PeerId, RejectReason, Role};
 use crate::gossip::ManifestHash;
 use crate::node::{self, Command, ConnId, Event, NodeError, Telemetry};
+use crate::sync::ObjectId;
 
 /// プロトコルの版。
 pub const VERSION: u32 = 1;
@@ -73,6 +74,8 @@ pub enum Request {
         peer: PeerId,
         /// 待ち受けるアドレス
         listen: SocketAddr,
+        /// mDNS の不透明な組織の値（空なら発見しない）
+        discovery: Vec<u8>,
     },
     /// 駆動部への指示
     Command(NodeCommand),
@@ -116,6 +119,76 @@ pub enum NodeCommand {
         /// Manifest の `ObjectHash`
         hash: ManifestHash,
     },
+    /// 在庫
+    Inventory {
+        /// 要求番号
+        request: u64,
+        /// オブジェクト ID
+        ids: Vec<ObjectId>,
+    },
+    /// 転送する暗号化オブジェクト
+    ObjectData {
+        /// 要求番号
+        request: u64,
+        /// オブジェクト ID
+        id: ObjectId,
+        /// バイト列
+        bytes: Vec<u8>,
+    },
+    /// 求められたオブジェクトがない
+    ObjectMissing {
+        /// 要求番号
+        request: u64,
+        /// オブジェクト ID
+        id: ObjectId,
+    },
+    /// 自端末の Manifest
+    ManifestData {
+        /// 要求番号
+        request: u64,
+        /// seq
+        seq: u64,
+        /// バイト列
+        bytes: Vec<u8>,
+    },
+    /// 原本の区切り
+    EvidenceData {
+        /// 要求番号
+        request: u64,
+        /// 位置
+        offset: u64,
+        /// 全体
+        total: u64,
+        /// 包装した転送鍵
+        wrapped: Vec<u8>,
+        /// nonce
+        nonce: Vec<u8>,
+        /// 暗号文
+        ciphertext: Vec<u8>,
+        /// `ChunkHash`
+        hash: [u8; 32],
+    },
+    /// 原本を渡せない
+    EvidenceRefused {
+        /// 要求番号
+        request: u64,
+        /// 理由の種類
+        reason: u64,
+    },
+    /// 原本の取得を求める
+    FetchEvidence {
+        /// 相手の端末
+        peer: PeerId,
+        /// 証憑 ID
+        evidence: ObjectId,
+        /// 再開位置
+        offset: u64,
+    },
+    /// 今すぐ照合する
+    SyncNow {
+        /// 接続（None はすべて）
+        conn: Option<ConnId>,
+    },
 }
 
 impl From<NodeCommand> for Command {
@@ -127,6 +200,38 @@ impl From<NodeCommand> for Command {
             NodeCommand::PeerVerdict { conn, accepted } => Self::PeerVerdict { conn, accepted },
             NodeCommand::PairPayload { conn, payload } => Self::PairPayload { conn, payload },
             NodeCommand::Announce { seq, hash } => Self::Announce { seq, hash },
+            NodeCommand::Inventory { request, ids } => Self::Inventory { request, ids },
+            NodeCommand::ObjectData { request, id, bytes } => {
+                Self::ObjectData { request, id, bytes }
+            },
+            NodeCommand::ObjectMissing { request, id } => Self::ObjectMissing { request, id },
+            NodeCommand::ManifestData { request, seq, bytes } => {
+                Self::ManifestData { request, seq, bytes }
+            },
+            NodeCommand::EvidenceData {
+                request,
+                offset,
+                total,
+                wrapped,
+                nonce,
+                ciphertext,
+                hash,
+            } => Self::EvidenceData {
+                request,
+                offset,
+                total,
+                wrapped,
+                nonce,
+                ciphertext,
+                hash,
+            },
+            NodeCommand::EvidenceRefused { request, reason } => {
+                Self::EvidenceRefused { request, reason }
+            },
+            NodeCommand::FetchEvidence { peer, evidence, offset } => {
+                Self::FetchEvidence { peer, evidence, offset }
+            },
+            NodeCommand::SyncNow { conn } => Self::SyncNow { conn },
         }
     }
 }
@@ -177,9 +282,13 @@ pub fn decode_request(bytes: &[u8]) -> Result<Request, IpcError> {
         <wire::ToEngine as prost::Message>::decode(bytes).map_err(|_| IpcError::Malformed)?;
     let command = match message.body.ok_or(IpcError::Malformed)? {
         Body::Start(start) => {
+            if !(start.discovery.is_empty() || start.discovery.len() == 32) {
+                return Err(IpcError::Malformed);
+            }
             return Ok(Request::Start {
                 peer: peer_id(&start.peer_id)?,
                 listen: socket_addr(start.listen.as_ref())?,
+                discovery: start.discovery,
             });
         },
         Body::Connect(connect) => NodeCommand::Connect(socket_addr(connect.to.as_ref())?),
@@ -198,13 +307,66 @@ pub fn decode_request(bytes: &[u8]) -> Result<Request, IpcError> {
                 payload: pair.payload,
             }
         },
-        Body::AuthProof(_) | Body::PairPayload(_) => return Err(IpcError::Malformed),
         Body::Announce(announce) => NodeCommand::Announce {
             seq: announce.seq,
             hash: ManifestHash::new(announce.hash).ok_or(IpcError::Malformed)?,
         },
+        Body::Inventory(inventory) if inventory.ids.len() % 16 == 0 => NodeCommand::Inventory {
+            request: inventory.request,
+            ids: inventory.ids.as_chunks::<16>().0.to_vec(),
+        },
+        Body::ObjectData(object) => NodeCommand::ObjectData {
+            request: object.request,
+            id: object_id(&object.id)?,
+            bytes: object.body,
+        },
+        Body::ObjectMissing(missing) => NodeCommand::ObjectMissing {
+            request: missing.request,
+            id: object_id(&missing.id)?,
+        },
+        Body::ManifestData(manifest) => NodeCommand::ManifestData {
+            request: manifest.request,
+            seq: manifest.seq,
+            bytes: manifest.body,
+        },
+        Body::EvidenceData(evidence)
+            if evidence.wrapped.len() <= 4096 && evidence.nonce.len() <= 64 =>
+        {
+            NodeCommand::EvidenceData {
+                request: evidence.request,
+                offset: evidence.offset,
+                total: evidence.total,
+                wrapped: evidence.wrapped,
+                nonce: evidence.nonce,
+                ciphertext: evidence.ciphertext,
+                hash: hash32(&evidence.hash)?,
+            }
+        },
+        Body::EvidenceRefused(refused) => NodeCommand::EvidenceRefused {
+            request: refused.request,
+            reason: refused.reason,
+        },
+        Body::FetchEvidence(fetch) => NodeCommand::FetchEvidence {
+            peer: peer_id(&fetch.peer)?,
+            evidence: object_id(&fetch.evidence)?,
+            offset: fetch.offset,
+        },
+        Body::SyncNow(sync) => NodeCommand::SyncNow {
+            conn: (sync.conn != 0).then_some(ConnId(sync.conn)),
+        },
+        Body::AuthProof(_) | Body::PairPayload(_) | Body::Inventory(_) | Body::EvidenceData(_) => {
+            return Err(IpcError::Malformed);
+        },
     };
     Ok(Request::Command(command))
+}
+
+fn object_id(bytes: &[u8]) -> Result<ObjectId, IpcError> {
+    <[u8; 16]>::try_from(bytes).map_err(|_| IpcError::Malformed)
+}
+
+fn hash32(bytes: &[u8]) -> Result<[u8; 32], IpcError> {
+    <[u8; 32]>::try_from(bytes).map_err(|_| IpcError::Malformed)
 }
 
 fn peer_id(bytes: &[u8]) -> Result<PeerId, IpcError> {
@@ -286,6 +448,7 @@ pub fn encode_start_failed(failure: wire::Failure) -> Vec<u8> {
 
 /// 駆動部の知らせを owl へのメッセージにする。
 #[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn encode_event(event: &Event) -> Vec<u8> {
     use wire::from_engine::Body;
     match event {
@@ -320,6 +483,71 @@ pub fn encode_event(event: &Event) -> Vec<u8> {
                 origin: origin.0.to_vec(),
                 seq: *seq,
                 hash: hash.as_bytes().to_vec(),
+            }))
+        },
+        Event::InventoryRequest { request } => {
+            from_engine(Body::InventoryRequest(wire::InventoryRequest { request: *request }))
+        },
+        Event::ObjectRequest { request, id } => {
+            from_engine(Body::ObjectRequest(wire::ObjectRequest {
+                request: *request,
+                id: id.to_vec(),
+            }))
+        },
+        Event::ManifestRequest { request } => {
+            from_engine(Body::ManifestRequest(wire::ManifestRequest { request: *request }))
+        },
+        Event::ReceivedObject { conn, from, id, hash, bytes } => {
+            from_engine(Body::ReceivedObject(wire::ReceivedObject {
+                conn: conn.0,
+                from: from.0.to_vec(),
+                id: id.to_vec(),
+                hash: hash.to_vec(),
+                body: bytes.clone(),
+            }))
+        },
+        Event::ReceivedManifest { conn, from, bytes } => {
+            from_engine(Body::ReceivedManifest(wire::ReceivedManifest {
+                conn: conn.0,
+                from: from.0.to_vec(),
+                body: bytes.clone(),
+            }))
+        },
+        Event::EvidenceRequest { request, conn, from, evidence, offset } => {
+            from_engine(Body::EvidenceRequest(wire::EvidenceRequest {
+                request: *request,
+                conn: conn.0,
+                from: from.0.to_vec(),
+                evidence: evidence.to_vec(),
+                offset: *offset,
+            }))
+        },
+        Event::EvidenceChunk {
+            conn,
+            from,
+            evidence,
+            offset,
+            total,
+            wrapped,
+            nonce,
+            ciphertext,
+            hash,
+        } => from_engine(Body::EvidenceChunk(wire::EvidenceChunk {
+            conn: conn.0,
+            from: from.0.to_vec(),
+            evidence: evidence.to_vec(),
+            offset: *offset,
+            total: *total,
+            wrapped: wrapped.clone(),
+            nonce: nonce.clone(),
+            ciphertext: ciphertext.clone(),
+            hash: hash.to_vec(),
+        })),
+        Event::EvidenceFailed { peer, evidence, reason } => {
+            from_engine(Body::EvidenceFailed(wire::EvidenceFailed {
+                peer: peer.0.to_vec(),
+                evidence: evidence.to_vec(),
+                reason: *reason,
             }))
         },
         Event::Telemetry(telemetry) => from_engine(Body::Telemetry(wire_telemetry(*telemetry))),
@@ -482,10 +710,10 @@ where
     let Some(first) = read_frame(&mut reader).await? else {
         return Ok(());
     };
-    let Request::Start { peer, listen } = decode_request(&first)? else {
+    let Request::Start { peer, listen, discovery } = decode_request(&first)? else {
         return Err(IpcError::OutOfOrder);
     };
-    let mut node = match node::start(peer, listen).await {
+    let mut node = match node::start_with_discovery(peer, listen, discovery).await {
         Ok(node) => node,
         Err(e) => {
             let failure = start_failure(&e);

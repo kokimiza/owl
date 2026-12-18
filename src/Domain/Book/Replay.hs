@@ -3,15 +3,19 @@ module Domain.Book.Replay
     ( TransactionError (..)
     , applyTransaction
     , replayTransaction
+    , replayHistory
+    , recordExcludedTransaction
     )
 where
 
-import Control.Monad (unless, when)
+import Control.Monad (foldM, unless, when)
 import Data.Data (Data)
 import Data.Foldable (for_, toList)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (isJust)
 import GHC.Generics (Generic)
+
+import Data.Set qualified as Set
 
 import Domain.Book.Settings hiding (applyEvent)
 import Domain.Book.State
@@ -55,6 +59,9 @@ replayTransaction header events state = do
         (Merges (_ :| []) _, _) -> Left MergeWithSingleParent
         (Merges _ _, _ : _) -> Left MergeWithEvents
         (Merges _ _, []) -> Right ()
+        (Resolves (_ :| []) _ _ _, _) -> Left MergeWithSingleParent
+        (Resolves _ _ _ _, _ : _) -> Left MergeWithEvents
+        (Resolves _ _ _ _, []) -> Right ()
         (_, []) -> Left EmptyTransaction
         _ -> Right ()
     admit header events state
@@ -83,3 +90,22 @@ admit header events state = do
         (Nothing, _) -> Left MissingBookCreation
     when (hasTransaction (txId header) state) do
         Left (DuplicateTransaction (txId header))
+
+
+{- | 線形化した履歴を再生する。解決 Tx で除外された Tx は履歴に残すが、イベントは適用しない（9.11.7）。
+除外された Tx の子も除外集合に含まれることを 'linearize' が保証する。
+-}
+replayHistory :: [(TxHeader, [DomainEvent])] -> Either TransactionError BookState
+replayHistory txs = foldM step emptyBookState txs
+    where
+        excluded = Set.fromList [i | (h, _) <- txs, Resolves _ _ xs _ <- [txLink h], i <- xs]
+        step state (header, events)
+            | txId header `Set.member` excluded =
+                -- 帳簿の作成を含む除外はありえない（共通の祖先は除外されない）。記録だけ残す
+                pure (recordTransaction header state)
+            | otherwise = replayTransaction header events state
+
+
+-- | 解決 Tx で除外された Tx を、イベントを適用せずに履歴へ記録する。
+recordExcludedTransaction :: TxHeader -> BookState -> BookState
+recordExcludedTransaction = recordTransaction

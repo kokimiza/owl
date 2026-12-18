@@ -148,7 +148,19 @@ async fn serve_until(
                 log.announced.push((origin, seq));
                 None
             },
-            Event::PairPayload { conn: _, payload: _ } => None,
+            Event::InventoryRequest { request } => {
+                Some(Command::Inventory { request, ids: Vec::new() })
+            },
+            Event::ObjectRequest { request, id } => Some(Command::ObjectMissing { request, id }),
+            Event::ManifestRequest { request } => {
+                Some(Command::ManifestData { request, seq: 0, bytes: Vec::new() })
+            },
+            Event::PairPayload { .. }
+            | Event::ReceivedObject { .. }
+            | Event::ReceivedManifest { .. }
+            | Event::EvidenceRequest { .. }
+            | Event::EvidenceChunk { .. }
+            | Event::EvidenceFailed { .. } => None,
             Event::Closed { conn: _ } => {
                 log.closed += 1;
                 None

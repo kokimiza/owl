@@ -87,12 +87,12 @@ AC-001〜AC-099（要件定義書）と、その ID を含むテストの対応�
 | AC-081 | `test/Domain/PreservationSpec.hs` | あり |
 | AC-082 | — | なし |
 | AC-083 | — | なし |
-| AC-084 | — | なし |
-| AC-085 | — | なし |
-| AC-086 | — | なし |
-| AC-087 | — | なし |
-| AC-088 | — | なし |
-| AC-089 | — | なし |
+| AC-084 | `test/Infrastructure/MembershipSpec.hs` | あり |
+| AC-085 | `test/Application/Command/MergeSpec.hs`, `test/Infrastructure/Sync/StoreSpec.hs` | あり |
+| AC-086 | `test/Application/Command/MergeSpec.hs`, `test/Infrastructure/Sync/StoreSpec.hs` | あり |
+| AC-087 | `test/Infrastructure/Sync/StoreSpec.hs` | あり |
+| AC-088 | `test/Infrastructure/Sync/StoreSpec.hs` | あり |
+| AC-089 | `test/Infrastructure/Sync/FetchSpec.hs`, `test/Interface/CliSpec.hs` | あり |
 | AC-090 | — | なし |
 | AC-091 | — | なし |
 | AC-092 | — | なし |

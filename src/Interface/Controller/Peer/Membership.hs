@@ -20,7 +20,7 @@ import Domain.Shared.Actor (Actor (User))
 import Domain.Shared.Id (Id (..), parseId)
 import Domain.Shared.IdResolution (ResolutionResult (..), resolveId)
 import Domain.Shared.Reason (mkReason)
-import Infrastructure.OpenBook
+import Infrastructure.OpenBook hiding (Malformed)
 import Interface.Catalog.Cli.Maintenance (recoveryCodeUnreadableText)
 import Interface.Catalog.Cli.Peer
 import Interface.Catalog.Language (Language)

@@ -61,5 +61,29 @@
   },
   "noLocation": {
     "text": "対象の原本に有効な所在がありません。"
-  }
+  },
+  "fetchDone": { "text": "原本 {evidence} を端末 {peer} から取得し（{bytes} バイト）、ハッシュを照合して所在を記録しました。" },
+  "fetchAlreadyLocal": { "text": "原本 {evidence} は既にこの保存先にあります（{bytes} バイト）。取得はしていません。" },
+  "fetchBadEvidence": { "text": "証憑を一意に特定できる ID を指定してください：{evidence}" },
+  "fetchBadPeer": { "text": "現役の構成員の端末ではありません：{peer}" },
+  "fetchAmbiguousPeer": { "text": "端末が一意に定まりません：{peer}。桁を増やすか正式な ID を指定してください。" },
+  "fetchBadAddress": { "text": "ポート付きのアドレスではありません：{address}" },
+  "fetchNoBook": { "text": "先に帳簿を初期化してください。" },
+  "fetchNotFound": { "text": "証憑が見つかりません：{evidence}" },
+  "fetchPeerUnavailable": { "text": "その端末は現役の構成員ではないため、原本を取得できません：{peer}" },
+  "fetchNoCandidate": { "text": "原本を提供できる他の現役端末がいません。先に端末を登録するか、構成員を確かめてください。" },
+  "fetchNotPermitted": { "text": "この端末には原本を取得する権限がありません。" },
+  "fetchEngineUnavailable": { "text": "hushway が動かないため、原本を取得できませんでした：{reason}" },
+  "fetchTimedOut": { "text": "認証済みの端末または原本の区切りを待って時間切れになりました。相手で owl serve が動いて届くか確かめるか、--dial を指定してください。" },
+  "fetchRefused": { "text": "端末 {peer} が原本の提供を断りました：{reason}" },
+  "fetchRefusedUnreadable": { "text": "帳簿を読めませんでした" },
+  "fetchRefusedPermission": { "text": "この端末に権限がありません" },
+  "fetchRefusedMissing": { "text": "原本を持っていません" },
+  "fetchRefusedOffset": { "text": "求めた位置が不正でした" },
+  "fetchRefusedCrypto": { "text": "原本を暗号化できませんでした" },
+  "fetchRefusedOther": { "text": "理由コード {code}" },
+  "fetchInvalidPiece": { "text": "受け取った区切りがつながらなかったため、何も保存していません。" },
+  "fetchDecryptFailed": { "text": "受け取った区切りを復号できなかったため、何も保存していません。" },
+  "fetchHashMismatch": { "text": "取得した原本が証憑のハッシュと合わなかったため、何も保存していません。" },
+  "fetchFailed": { "text": "原本を取得できませんでした：{reason}" }
 }

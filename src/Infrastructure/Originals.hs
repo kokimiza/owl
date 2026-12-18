@@ -13,6 +13,8 @@ module Infrastructure.Originals
     , exportOriginals
     , checkOriginals
     , defaultDisk
+    , readLocalOriginal
+    , recordFetchedOriginalFile
     )
 where
 
@@ -35,10 +37,12 @@ import Data.Text.Encoding qualified as TE
 
 import Application.Command.Compliance.RecordInspectionExport
 import Application.Command.Evidence.ImportOriginal
+import Application.Command.Storage.RecordFetchedOriginal (recordFetchedOriginal)
 import Application.Command.Storage.RegisterStorage (registerStorage)
 import Application.Command.Storage.VerifyOriginal
 import Application.Port.Compliance.RecordInspectionExport
 import Application.Port.Evidence.ImportOriginal
+import Application.Port.Storage.RecordFetchedOriginal
 import Application.Port.Storage.RegisterStorage (RegisterStorageRequest (..))
 import Application.Port.Storage.VerifyOriginal
 import Domain.Book (bookEvidence, bookStorage)
@@ -289,3 +293,62 @@ copyChecked b disk local target e = go ObjectMissing
                 reasonFor err
                     | reason == BadHash = BadHash
                     | otherwise = err
+
+
+-- | 自端末の保存先にある原本を読む（他の端末への提供用、9.11.8）。
+readLocalOriginal :: OpenBook -> FilePath -> E.EvidenceId -> IO (Maybe BS.ByteString)
+readLocalOriginal b disk evidenceId =
+    case E.findEvidence evidenceId (bookEvidence (openedState b)) of
+        Nothing -> pure Nothing
+        Just evidence -> do
+            local <- localInput disk
+            let
+                go [] = pure Nothing
+                go (location : rest) =
+                    readLocation b disk local location >>= \case
+                        Right bytes
+                            | E.hashContent bytes == E.contentHash evidence -> pure (Just bytes)
+                        _ -> go rest
+            go (locationsOf b evidence)
+
+
+{- | 取得した原本を自端末の保存先に書き、所在と検証を同じ Tx で記録する（9.11.8）。
+ハッシュが一致しなければ保存せず、失敗を返す。
+-}
+recordFetchedOriginalFile
+    :: OpenBook
+    -> FilePath
+    -> E.EvidenceId
+    -> T.Text
+    -> BS.ByteString
+    -> IO (Either OriginalError OpenBook)
+recordFetchedOriginalFile b disk evidenceId custodian bytes = runExceptT do
+    evidence <-
+        maybe (throwError NoLocation) pure (E.findEvidence evidenceId (bookEvidence (openedState b)))
+    let
+        observed = E.hashContent bytes
+    unless (observed == E.contentHash evidence) (throwError OutputMismatch)
+    key <- liftIO (currentDataKey b) >>= maybe (throwError KeyUnavailable) pure
+    storage (storageIO (createDirectoryIfMissing True disk))
+    provider <- storage (localInput disk)
+    let
+        artifact = E.artifactId (E.originalArtifact evidence)
+    locator <-
+        liftIO (sealLocator key (TE.encodeUtf8 (T.pack (objectName evidenceId artifact))))
+            >>= maybe (throwError KeyUnavailable) pure
+    storage (writeOriginal disk evidenceId artifact bytes)
+    fst
+        <$> commit
+            ( runUseCase b \env st ->
+                recordFetchedOriginal
+                    env
+                    st
+                    ( RecordFetchedOriginalRequest
+                        evidenceId
+                        provider
+                        locator
+                        custodian
+                        (E.contentHash evidence)
+                        observed
+                    )
+            )

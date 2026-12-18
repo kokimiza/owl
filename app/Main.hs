@@ -15,6 +15,7 @@ import System.Environment (getArgs, getExecutablePath, lookupEnv)
 import System.Exit (exitWith)
 import System.FilePath (replaceFileName, (<.>))
 
+import Domain.Shared.Actor (Actor (..))
 import Infrastructure.Crypto.KeyStore (osKeyStore)
 import Infrastructure.Device (DeviceError (..), deviceFile, loadPeerId)
 import Infrastructure.Engine
@@ -27,6 +28,7 @@ import Infrastructure.Ipc.Message (Address, parseAddress)
 import Infrastructure.Membership (membershipAuthenticator)
 import Infrastructure.NetworkDemo (runNetworkDemo)
 import Infrastructure.Shittaka (exploreOnce, withSearch)
+import Infrastructure.Sync.Handler (bookSyncHandler, discoveryValue)
 import Infrastructure.Sync.Serve (serveBook)
 import Interface.Cli
     ( Invocation (..)
@@ -36,7 +38,13 @@ import Interface.Cli
     , Service (..)
     , parseInvocation
     )
-import Interface.Maintenance (runExploration, runMaintenance, runPeerCommand, runService)
+import Interface.Maintenance
+    ( runEvidenceFetch
+    , runExploration
+    , runMaintenance
+    , runPeerCommand
+    , runService
+    )
 import Interface.Presenter.Network.Pulse (Source (..))
 import Interface.Tui (NetworkFeed (..), failDevice, failLaunch, runTui)
 import Interface.Utf8 (forceUtf8)
@@ -64,6 +72,9 @@ main = do
         Peers book action -> do
             exe <- hushwayPath
             runPeerCommand exe osKeyStore peer book action >>= exitWith
+        FetchEvidence book disk evidence from dial -> do
+            exe <- hushwayPath
+            runEvidenceFetch exe osKeyStore peer book disk evidence from dial >>= exitWith
         ExploreBook book text limit -> do
             exe <- shittakaPath
             runExploration osKeyStore peer book text limit (exploreOnce exe) >>= exitWith
@@ -98,6 +109,7 @@ engineConfig peer book listen dial = do
     exe <- hushwayPath
     listenAt <- address listen
     dialAt <- traverse address dial
+    discovery <- discoveryValue osKeyStore book peer (User "owner")
     pure
         ( EngineConfig
             exe
@@ -105,6 +117,8 @@ engineConfig peer book listen dial = do
             listenAt
             dialAt
             (membershipAuthenticator osKeyStore book peer)
+            discovery
+            (bookSyncHandler osKeyStore book peer (User "owner"))
         )
 
 
