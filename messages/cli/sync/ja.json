@@ -33,6 +33,8 @@
   "conflictBookWide": { "text": "一方の系列にある帳簿全体への変更：{txs}" },
   "conflictInvalid": { "text": "統合すると新しいエラーが生じます：{checks}" },
 
+  "conflictTrialBalanceBalance": { "$params": { "balance": "Text", "tip": "Text" }, "text": "{tip}={balance}" },
+  "conflictTrialBalanceSeparator": { "text": "、" },
   "conflictTrialBalanceDiff": { "$params": { "account": "Text", "balances": "Text" }, "text": "試算表の差 {account}：{balances}（借方を正とする）。" },
   "conflictNoTrialBalanceDiff": { "text": "系列の間に試算表の差はありません（転記済み仕訳の残高は一致しています）。" },
   "conflictGuidance": { "text": "解決するには、残す系列の末端を選んで owl sync resolve --keep TIP --reason REASON を実行してください。除外した Tx は帳簿に残ります。必要な操作は解決後にやり直してください。" },

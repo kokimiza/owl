@@ -81,6 +81,8 @@
     "text": "Merging would create new errors: {checks}"
   },
 
+  "conflictTrialBalanceBalance": { "$params": { "balance": "Text", "tip": "Text" }, "text": "{tip}={balance}" },
+  "conflictTrialBalanceSeparator": { "text": ", " },
   "conflictTrialBalanceDiff": { "$params": { "account": "Text", "balances": "Text" }, "text": "Trial-balance difference {account}: {balances} (debit positive)." },
   "conflictNoTrialBalanceDiff": { "text": "No trial-balance difference between the branches (posted journal balances agree)." },
   "conflictGuidance": { "text": "To resolve, keep one branch tip: owl sync resolve --keep TIP --reason REASON. Excluded transactions stay in the book; redo any operations you still need after resolving." },

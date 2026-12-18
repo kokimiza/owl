@@ -198,8 +198,8 @@ presentConflicts lang = \case
                     lang
                     (T.unwords (filter (not . T.null) [diffAccountCode d, diffAccountName d]))
                     ( T.intercalate
-                        ", "
-                        [ displayTx tip <> "=" <> T.show balance
+                        (conflictTrialBalanceSeparatorText lang)
+                        [ conflictTrialBalanceBalanceText lang (displayTx tip) (T.show balance)
                         | (tip, balance) <- diffBalances d
                         ]
                     )

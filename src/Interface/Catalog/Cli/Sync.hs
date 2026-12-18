@@ -38,6 +38,8 @@ module Interface.Catalog.Cli.Sync
     , conflictBookWideText
     , conflictInvalidText
     , conflictTrialBalanceDiffText
+    , conflictTrialBalanceBalanceText
+    , conflictTrialBalanceSeparatorText
     , conflictNoTrialBalanceDiffText
     , conflictGuidanceText
     , resolveDoneText
@@ -227,6 +229,15 @@ conflictInvalidText lang = conflictInvalid (localeOf lang)
 conflictTrialBalanceDiffText :: Language -> Text -> Text -> Text
 conflictTrialBalanceDiffText lang account balances =
     conflictTrialBalanceDiff (localeOf lang) account balances
+
+
+conflictTrialBalanceBalanceText :: Language -> Text -> Text -> Text
+conflictTrialBalanceBalanceText lang tip balance =
+    conflictTrialBalanceBalance (localeOf lang) balance tip
+
+
+conflictTrialBalanceSeparatorText :: Language -> Text
+conflictTrialBalanceSeparatorText lang = conflictTrialBalanceSeparator (localeOf lang)
 
 
 conflictNoTrialBalanceDiffText :: Language -> Text
