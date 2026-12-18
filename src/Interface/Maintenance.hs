@@ -6,6 +6,7 @@ module Interface.Maintenance
     , runService
     , runExploration
     , runPeerCommand
+    , runEvidenceFetch
     )
 where
 
@@ -39,10 +40,19 @@ import Interface.Catalog.Token
     , defaultTimeZone
     )
 import Interface.Cli (Invocation (..), PeerAction)
+import Interface.Controller.Evidence.Fetch (runFetchEvidence)
 import Interface.Controller.Evidence.Originals (runOriginals)
 import Interface.Controller.Peer.Membership (runPeers)
 import Interface.Controller.Search.Explore (Explorer, runExplore)
-import Interface.Controller.Sync.Service (runServe, runSyncStart, runSyncStatus, runSyncStop)
+import Interface.Controller.Sync.Service
+    ( runServe
+    , runSyncConflicts
+    , runSyncQuarantine
+    , runSyncResolve
+    , runSyncStart
+    , runSyncStatus
+    , runSyncStop
+    )
 import Interface.Preferences (loadLanguage)
 import Interface.Presenter.Book.Maintenance
 import Interface.Presenter.Failure (plainLabels, presentFailure)
@@ -72,6 +82,22 @@ runPeerCommand exe keys peer book action = do
     runPeers lang exe keys peer book action >>= report
 
 
+-- | 原本の明示的な取得（@owl evidence fetch@）。hushway の場所は起動の組み立てが渡す。
+runEvidenceFetch
+    :: FilePath
+    -> KeyStore
+    -> UUID
+    -> FilePath
+    -> Maybe FilePath
+    -> Text
+    -> Maybe Text
+    -> [Text]
+    -> IO ExitCode
+runEvidenceFetch exe keys peer book disk evidence from dials = do
+    lang <- loadLanguage
+    runFetchEvidence lang exe keys peer book disk evidence from dials >>= report
+
+
 -- | この端末（@peer@、鍵の置き場 @keys@）として実行する。画面を開く起動（'OpenTui'）と同期のプロセスの本体（'ServeBook'、'runService'）は何もせず成功を返す。
 runMaintenance :: KeyStore -> UUID -> Invocation -> IO ExitCode
 runMaintenance keys peer invocation = do
@@ -82,7 +108,11 @@ runMaintenance keys peer invocation = do
         ServeBook _ -> pure Nothing
         StartSync service -> Just <$> runSyncStart lang service
         StopSync book -> Just <$> runSyncStop lang book
-        ShowSync book -> Just <$> runSyncStatus lang book
+        ShowSync book -> Just <$> runSyncStatus lang keys peer book
+        SyncConflicts book -> Just <$> runSyncConflicts lang keys peer book
+        ResolveSync book keep reason -> Just <$> runSyncResolve lang keys peer book keep reason
+        SyncQuarantine book discard force -> Just <$> runSyncQuarantine lang book discard force
+        FetchEvidence {} -> pure Nothing
         ExploreBook {} -> pure Nothing
         Peers {} -> pure Nothing
         InitBook book options -> Just <$> initBook lang keys peer book options

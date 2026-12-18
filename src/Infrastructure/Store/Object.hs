@@ -105,18 +105,22 @@ decodeObject keys peer (Id repository) expected bytes = case Envelope.inspectHea
             pure (Left "帳簿またはオブジェクトの ID が違う")
         | otherwise -> do
             dek <- required keys repository peer (DataKey (Envelope.keyVersion header))
-            case dek >>= (\k -> Envelope.authenticateObject repository expected k bytes) of
-                Left e -> pure (Left e)
-                Right (author, epoch, verify) -> do
-                    -- ピンは端末の登録時の Epoch に置く。Epoch が進んだ後の Tx は、
-                    -- その Epoch 以下で最も新しいピンで確かめる（新しい鍵で戻った端末の
-                    -- 古い Tx が、新しい鍵では検証できないようにするため）。
-                    pinned <- pinnedSigner keys repository peer author epoch
-                    pure do
-                        key <- pinned
-                        case Ed.publicKey key of
-                            CryptoFailed _ -> Left "登録された公開鍵が不正"
-                            CryptoPassed public -> verify public
+            case dek of
+                Right k
+                    | Right unsigned <- Envelope.openUnsignedObject repository expected k bytes ->
+                        pure (Right unsigned)
+                _ -> case dek >>= (\k -> Envelope.authenticateObject repository expected k bytes) of
+                    Left e -> pure (Left e)
+                    Right (author, epoch, verify) -> do
+                        -- ピンは端末の登録時の Epoch に置く。Epoch が進んだ後の Tx は、
+                        -- その Epoch 以下で最も新しいピンで確かめる（新しい鍵で戻った端末の
+                        -- 古い Tx が、新しい鍵では検証できないようにするため）。
+                        pinned <- pinnedSigner keys repository peer author epoch
+                        pure do
+                            key <- pinned
+                            case Ed.publicKey key of
+                                CryptoFailed _ -> Left "登録された公開鍵が不正"
+                                CryptoPassed public -> verify public
 
 
 pinnedSigner :: KeyStore -> UUID -> UUID -> UUID -> Word32 -> IO (Either String ScrubbedBytes)

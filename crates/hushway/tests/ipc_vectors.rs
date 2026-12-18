@@ -64,6 +64,15 @@ fn owl_to_engine_vectors_read_into_the_expected_requests() {
             Request::Start {
                 peer: PeerId(core::array::from_fn(|i| u8::try_from(i + 1).expect("small"))),
                 listen: "0.0.0.0:4433".parse().expect("an address"),
+                discovery: Vec::new(),
+            },
+        ),
+        (
+            "start-discovery",
+            Request::Start {
+                peer: PeerId(core::array::from_fn(|i| u8::try_from(i + 1).expect("small"))),
+                listen: "0.0.0.0:4433".parse().expect("an address"),
+                discovery: vec![0xd0; 32],
             },
         ),
         (
@@ -91,6 +100,54 @@ fn owl_to_engine_vectors_read_into_the_expected_requests() {
             "pair-payload",
             Request::Command(NodeCommand::PairPayload { conn: ConnId(7), payload: vec![1, 2, 3] }),
         ),
+        (
+            "inventory",
+            Request::Command(NodeCommand::Inventory {
+                request: 9,
+                ids: vec![[0xa1; 16], [0xb0; 16]],
+            }),
+        ),
+        (
+            "object-data",
+            Request::Command(NodeCommand::ObjectData {
+                request: 9,
+                id: [0xa1; 16],
+                bytes: vec![1, 2, 3],
+            }),
+        ),
+        (
+            "object-missing",
+            Request::Command(NodeCommand::ObjectMissing { request: 9, id: [0xa1; 16] }),
+        ),
+        (
+            "manifest-data",
+            Request::Command(NodeCommand::ManifestData { request: 9, seq: 4, bytes: vec![5, 6] }),
+        ),
+        (
+            "evidence-data",
+            Request::Command(NodeCommand::EvidenceData {
+                request: 9,
+                offset: 10,
+                total: 100,
+                wrapped: vec![1],
+                nonce: vec![2],
+                ciphertext: vec![3, 4],
+                hash: [0x11; 32],
+            }),
+        ),
+        (
+            "evidence-refused",
+            Request::Command(NodeCommand::EvidenceRefused { request: 9, reason: 3 }),
+        ),
+        (
+            "fetch-evidence",
+            Request::Command(NodeCommand::FetchEvidence {
+                peer: B0,
+                evidence: [0xc0; 16],
+                offset: 10,
+            }),
+        ),
+        ("sync-now", Request::Command(NodeCommand::SyncNow { conn: Some(ConnId(3)) })),
     ];
     for (name, request) in expected {
         assert_eq!(decode_request(&vector("owl-to-engine", name)), Ok(request), "{name}");
@@ -98,6 +155,7 @@ fn owl_to_engine_vectors_read_into_the_expected_requests() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn engine_to_owl_vectors_are_what_the_engine_writes() {
     let token =
         SessionToken::from_hex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
@@ -166,6 +224,62 @@ fn engine_to_owl_vectors_are_what_the_engine_writes() {
             "telemetry-announced",
             encode_event(&Event::Telemetry(Telemetry::Announced { seq: 4, peers: 2 })),
         ),
+        ("inventory-request", encode_event(&Event::InventoryRequest { request: 9 })),
+        (
+            "object-request",
+            encode_event(&Event::ObjectRequest { request: 9, id: [0xa1; 16] }),
+        ),
+        ("manifest-request", encode_event(&Event::ManifestRequest { request: 9 })),
+        (
+            "received-object",
+            encode_event(&Event::ReceivedObject {
+                conn: ConnId(3),
+                from: B0,
+                id: [0xa1; 16],
+                hash: [0x11; 32],
+                bytes: vec![1, 2, 3],
+            }),
+        ),
+        (
+            "received-manifest",
+            encode_event(&Event::ReceivedManifest {
+                conn: ConnId(3),
+                from: B0,
+                bytes: vec![5, 6],
+            }),
+        ),
+        (
+            "evidence-request",
+            encode_event(&Event::EvidenceRequest {
+                request: 9,
+                conn: ConnId(3),
+                from: B0,
+                evidence: [0xc0; 16],
+                offset: 10,
+            }),
+        ),
+        (
+            "evidence-chunk",
+            encode_event(&Event::EvidenceChunk {
+                conn: ConnId(3),
+                from: B0,
+                evidence: [0xc0; 16],
+                offset: 10,
+                total: 100,
+                wrapped: vec![1],
+                nonce: vec![2],
+                ciphertext: vec![3, 4],
+                hash: [0x11; 32],
+            }),
+        ),
+        (
+            "evidence-failed",
+            encode_event(&Event::EvidenceFailed {
+                peer: B0,
+                evidence: [0xc0; 16],
+                reason: 3,
+            }),
+        ),
     ];
     for (name, bytes) in written {
         assert_eq!(bytes, vector("engine-to-owl", name), "{name}");
@@ -190,5 +304,5 @@ fn the_auth_challenge_vector_has_the_defined_fields() {
 
 #[test]
 fn every_vector_is_checked() {
-    assert_eq!(vectors().len(), 22, "add a check when a vector is added");
+    assert_eq!(vectors().len(), 39, "add a check when a vector is added");
 }

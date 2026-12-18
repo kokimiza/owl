@@ -9,9 +9,11 @@ pub mod exporter;
 pub mod frame;
 pub mod gossip;
 pub mod ipc;
+pub mod mdns;
 pub mod node;
 pub mod outbox;
 pub mod retry;
+pub mod sync;
 pub mod tls;
 
 /// ALPN。HTTP/3 は使わない（設計書 9.10.1）。

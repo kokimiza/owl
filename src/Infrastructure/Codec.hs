@@ -171,7 +171,19 @@ encodeTxBody digestOf peer (Epoch epoch) header events = do
         linkValue = \case
             Genesis -> Right (object ["genesis" .= True])
             Follows p -> (\r -> object ["follows" .= r]) <$> ref p
-            Merges parents order -> (\rs -> object ["merges" .= rs, "order" .= toStored order]) <$> traverse ref (toList parents)
+            Merges parents order ->
+                (\rs -> object ["merges" .= rs, "rule" .= ("owl-merge/1" :: Text), "order" .= toStored order])
+                    <$> traverse ref (toList parents)
+            Resolves parents order excluded reason ->
+                ( \rs ->
+                    object
+                        [ "resolves" .= rs
+                        , "order" .= toStored order
+                        , "excluded" .= toStored excluded
+                        , "reason" .= reason
+                        ]
+                )
+                    <$> traverse ref (toList parents)
         versioned event = case toStored event of
             Object o -> Object (KeyMap.insert "v" (Aeson.toJSON eventVersion) o)
             other -> other
@@ -204,15 +216,26 @@ decodeTxBody = parseEither $ Aeson.withObject "Tx" \o -> do
             | otherwise = fail "Membership Epoch が不正"
         refOf = Aeson.withObject "parent" \o -> (,) <$> field o "tx" <*> field o "digest"
         linkOf = Aeson.withObject "link" \o ->
-            case (KeyMap.lookup "genesis" o, KeyMap.lookup "follows" o, KeyMap.lookup "merges" o) of
-                (Just (Bool True), Nothing, Nothing) -> pure (Genesis, [])
-                (Nothing, Just p, Nothing) -> (\r -> (Follows (fst r), [r])) <$> refOf p
-                (Nothing, Nothing, Just ps) -> do
+            case ( KeyMap.lookup "genesis" o
+                 , KeyMap.lookup "follows" o
+                 , KeyMap.lookup "merges" o
+                 , KeyMap.lookup "resolves" o
+                 ) of
+                (Just (Bool True), Nothing, Nothing, Nothing) -> pure (Genesis, [])
+                (Nothing, Just p, Nothing, Nothing) -> (\r -> (Follows (fst r), [r])) <$> refOf p
+                (Nothing, Nothing, Just ps, Nothing) -> do
                     refs <- fromStoredList ps
                     order <- field o "order"
                     parents <- maybe (fail "merges が空") pure (nonEmpty (map fst refs))
                     pure (Merges parents order, refs)
-                _ -> fail "link は genesis・follows・merges のどれか一つ"
+                (Nothing, Nothing, Nothing, Just ps) -> do
+                    refs <- fromStoredList ps
+                    order <- field o "order"
+                    excluded <- field o "excluded"
+                    reason <- field o "reason"
+                    parents <- maybe (fail "resolves が空") pure (nonEmpty (map fst refs))
+                    pure (Resolves parents order excluded reason, refs)
+                _ -> fail "link は genesis・follows・merges・resolves のどれか一つ"
         fromStoredList = Aeson.withArray "merges" (traverse refOf . toList)
         eventOf = Aeson.withObject "event" \o -> do
             version "イベントの版" eventVersion =<< o .: "v"

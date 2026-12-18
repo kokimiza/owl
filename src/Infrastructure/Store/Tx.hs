@@ -283,11 +283,20 @@ assemble peer book table own seen left = do
                 headers = map (bodyHeader . stxBody) (Map.elems canonical)
             lineage <- first StoreLineage (linearize headers)
             let
-                replay state h = case Map.lookup (txId h) canonical of
-                    Nothing -> replayTransaction h [] state
-                    Just stored ->
-                        validateMembershipTx state (stxBody stored)
-                            >> replayTransaction h (bodyEvents (stxBody stored)) state
+                excluded =
+                    Set.fromList
+                        [ i
+                        | h <- lineageOrder lineage
+                        , Resolves _ _ xs _ <- [txLink h]
+                        , i <- xs
+                        ]
+                replay state h
+                    | txId h `Set.member` excluded = Right (recordExcludedTransaction h state)
+                    | otherwise = case Map.lookup (txId h) canonical of
+                        Nothing -> replayTransaction h [] state
+                        Just stored ->
+                            validateMembershipTx state (stxBody stored)
+                                >> replayTransaction h (bodyEvents (stxBody stored)) state
             state <- first StoreReplay (foldM replay emptyBookState (lineageOrder lineage))
             pure (StoredBook (Just book) canonical (Just lineage) state own seen report [])
 

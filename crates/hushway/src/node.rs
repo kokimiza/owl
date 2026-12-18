@@ -7,6 +7,7 @@
 //! 通信の様子は [`Telemetry`] として流す。型の決まった値だけで、自由な文字列・Exporter の値・証明は含まない。
 //! テレメトリは揮発性で、owl が受け取りきれなければ捨てる。
 
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::io;
 use std::net::SocketAddr;
@@ -22,8 +23,13 @@ use crate::auth::{
 use crate::exporter::{self, Exporter};
 use crate::frame::{self, FrameReader};
 use crate::gossip::{GOSSIP_FRAME_MAX, GossipEntry, Heard, ManifestHash, Rumors};
+use crate::mdns;
 use crate::outbox::Outbox;
 use crate::retry::{self, RetryKey};
+use crate::sync::{
+    EVIDENCE_BYTES_PER_SEC, IdRange, LEAF_IDS, MAX_EVIDENCE_TRANSFERS, ObjectId, RateLimiter,
+    SYNC_BYTES_PER_SEC, SYNC_FRAME_MAX, SyncFrame, missing, object_hash, range_digest, range_ids,
+};
 use crate::tls::{self, EphemeralIdentity, TlsError};
 
 /// 認証に使うストリーム（クライアントが開く最初の双方向ストリーム）。
@@ -35,6 +41,18 @@ const SERVER_GOSSIP_STREAM: u64 = 3;
 /// ストリームの優先度（小さいほど先）。認証 ＞ Gossip（9.11.5）。
 const AUTH_URGENCY: u8 = 0;
 const GOSSIP_URGENCY: u8 = 5;
+/// 同期ストリーム（双方向）。クライアントは 4、サーバーは 1。
+const CLIENT_SYNC_STREAM: u64 = 4;
+const SERVER_SYNC_STREAM: u64 = 1;
+/// 原本のストリーム（単方向）。クライアントは 6、サーバーは 7。
+const CLIENT_EVIDENCE_STREAM: u64 = 6;
+const SERVER_EVIDENCE_STREAM: u64 = 7;
+const SYNC_URGENCY: u8 = 2;
+const EVIDENCE_URGENCY: u8 = 7;
+const SYNC_OUTBOX: usize = 32 * 1024 * 1024;
+/// Anti-Entropy の定期照合（9.11.3、既定 5 分）。
+const ANTI_ENTROPY_INTERVAL: Duration = Duration::from_secs(300);
+const MDNS_INTERVAL: Duration = Duration::from_secs(30);
 /// 認証のフレームの中身の上限（種類の 1 バイト＋証明）。
 const AUTH_FRAME_MAX: usize = 1 + MAX_PAIR_PAYLOAD;
 /// 同時に持つ接続の上限。LAN の端末の数に十分な値。
@@ -93,6 +111,76 @@ pub enum Command {
         /// Manifest の `ObjectHash`
         hash: ManifestHash,
     },
+    /// 在庫（Anti-Entropy の照合対象）
+    Inventory {
+        /// 要求番号
+        request: u64,
+        /// オブジェクト ID
+        ids: Vec<ObjectId>,
+    },
+    /// 転送する暗号化オブジェクト
+    ObjectData {
+        /// 要求番号
+        request: u64,
+        /// オブジェクト ID
+        id: ObjectId,
+        /// バイト列
+        bytes: Vec<u8>,
+    },
+    /// 求められたオブジェクトがない
+    ObjectMissing {
+        /// 要求番号
+        request: u64,
+        /// オブジェクト ID
+        id: ObjectId,
+    },
+    /// 自端末の Manifest
+    ManifestData {
+        /// 要求番号
+        request: u64,
+        /// seq
+        seq: u64,
+        /// バイト列（空ならまだない）
+        bytes: Vec<u8>,
+    },
+    /// 原本の区切り
+    EvidenceData {
+        /// 要求番号
+        request: u64,
+        /// 位置
+        offset: u64,
+        /// 全体
+        total: u64,
+        /// 包装した転送鍵
+        wrapped: Vec<u8>,
+        /// nonce
+        nonce: Vec<u8>,
+        /// 暗号文
+        ciphertext: Vec<u8>,
+        /// `ChunkHash`
+        hash: [u8; 32],
+    },
+    /// 原本を渡せない
+    EvidenceRefused {
+        /// 要求番号
+        request: u64,
+        /// 理由の種類
+        reason: u64,
+    },
+    /// 原本の取得を求める
+    FetchEvidence {
+        /// 相手の端末
+        peer: PeerId,
+        /// 証憑 ID
+        evidence: ObjectId,
+        /// 再開位置
+        offset: u64,
+    },
+    /// 今すぐ照合する（接続、None はすべて）
+    SyncNow {
+        /// 接続
+        conn: Option<ConnId>,
+    },
 }
 
 /// 駆動部から owl への知らせ。
@@ -145,6 +233,88 @@ pub enum Event {
         seq: u64,
         /// Manifest の `ObjectHash`
         hash: ManifestHash,
+    },
+    /// 在庫がほしい
+    InventoryRequest {
+        /// 要求番号
+        request: u64,
+    },
+    /// オブジェクトがほしい
+    ObjectRequest {
+        /// 要求番号
+        request: u64,
+        /// オブジェクト ID
+        id: ObjectId,
+    },
+    /// 自端末の Manifest がほしい
+    ManifestRequest {
+        /// 要求番号
+        request: u64,
+    },
+    /// 暗号化オブジェクトを受け取った
+    ReceivedObject {
+        /// 接続
+        conn: ConnId,
+        /// 送った端末
+        from: PeerId,
+        /// オブジェクト ID
+        id: ObjectId,
+        /// `ObjectHash`
+        hash: [u8; 32],
+        /// バイト列
+        bytes: Vec<u8>,
+    },
+    /// Manifest を受け取った
+    ReceivedManifest {
+        /// 接続
+        conn: ConnId,
+        /// 送った端末
+        from: PeerId,
+        /// バイト列
+        bytes: Vec<u8>,
+    },
+    /// 原本の区切りを求められた
+    EvidenceRequest {
+        /// 要求番号
+        request: u64,
+        /// 接続
+        conn: ConnId,
+        /// 要求した端末
+        from: PeerId,
+        /// 証憑 ID
+        evidence: ObjectId,
+        /// 位置
+        offset: u64,
+    },
+    /// 原本の区切りを受け取った
+    EvidenceChunk {
+        /// 接続
+        conn: ConnId,
+        /// 送った端末
+        from: PeerId,
+        /// 証憑 ID
+        evidence: ObjectId,
+        /// 位置
+        offset: u64,
+        /// 全体
+        total: u64,
+        /// 包装した転送鍵
+        wrapped: Vec<u8>,
+        /// nonce
+        nonce: Vec<u8>,
+        /// 暗号文
+        ciphertext: Vec<u8>,
+        /// `ChunkHash`
+        hash: [u8; 32],
+    },
+    /// 原本を取得できなかった
+    EvidenceFailed {
+        /// 相手の端末
+        peer: PeerId,
+        /// 証憑 ID
+        evidence: ObjectId,
+        /// 理由の種類
+        reason: u64,
     },
     /// 通信の様子（揮発性）
     Telemetry(Telemetry),
@@ -304,6 +474,19 @@ pub struct Node {
 ///
 /// ソケットを開けないとき、TLS の身元・設定を作れないとき。
 pub async fn start(local: PeerId, bind: SocketAddr) -> Result<Node, NodeError> {
+    start_with_discovery(local, bind, Vec::new()).await
+}
+
+/// mDNS の不透明な組織の値つきで始める。空なら発見しない。
+///
+/// # Errors
+///
+/// ソケットを開けないとき、TLS の身元・設定を作れないとき。
+pub async fn start_with_discovery(
+    local: PeerId,
+    bind: SocketAddr,
+    discovery: Vec<u8>,
+) -> Result<Node, NodeError> {
     let socket = UdpSocket::bind(bind).await?;
     let addr = socket.local_addr()?;
     let identity = EphemeralIdentity::generate()?;
@@ -324,12 +507,26 @@ pub async fn start(local: PeerId, bind: SocketAddr) -> Result<Node, NodeError> {
         retries: Vec::new(),
         pending: vec![Event::Telemetry(Telemetry::Listening { addr })],
         outbox,
+        inventory: BTreeSet::new(),
+        inventory_known: false,
+        next_request: 1,
+        pending_objects: HashMap::new(),
+        pending_manifests: HashMap::new(),
+        pending_evidence: HashMap::new(),
+        discovery,
+        mdns_socket: None,
+        last_mdns: None,
+        last_anti_entropy: Instant::now(),
+        sync_limiter: RateLimiter::new(SYNC_BYTES_PER_SEC),
+        evidence_limiter: RateLimiter::new(EVIDENCE_BYTES_PER_SEC),
+        evidence_inflight: 0,
     };
     drop(tokio::spawn(driver.run(inbox)));
     Ok(Node { addr, commands, events })
 }
 
 /// 一つの接続。
+#[allow(clippy::struct_excessive_bools)]
 struct Conn {
     id: ConnId,
     /// 自分が選んだ接続 ID（相手から届くパケットの宛先。待ち受けた側では Retry で渡した値）
@@ -346,6 +543,12 @@ struct Conn {
     /// 流量制御で書けなかった残り
     auth_out: Outbox,
     gossip_out: Outbox,
+    sync_reader: FrameReader,
+    evidence_reader: FrameReader,
+    sync_out: Outbox,
+    evidence_out: Outbox,
+    sync_open: bool,
+    sync_started: bool,
 }
 
 impl Conn {
@@ -354,6 +557,20 @@ impl Conn {
     }
 
     /// 自分の告知を送るストリームと、相手の告知が届くストリーム。
+    const fn sync_streams(&self) -> (u64, u64) {
+        match self.role {
+            Role::Client => (CLIENT_SYNC_STREAM, SERVER_SYNC_STREAM),
+            Role::Server => (SERVER_SYNC_STREAM, CLIENT_SYNC_STREAM),
+        }
+    }
+
+    const fn evidence_streams(&self) -> (u64, u64) {
+        match self.role {
+            Role::Client => (CLIENT_EVIDENCE_STREAM, SERVER_EVIDENCE_STREAM),
+            Role::Server => (SERVER_EVIDENCE_STREAM, CLIENT_EVIDENCE_STREAM),
+        }
+    }
+
     const fn gossip_streams(&self) -> (u64, u64) {
         match self.role {
             Role::Client => (CLIENT_GOSSIP_STREAM, SERVER_GOSSIP_STREAM),
@@ -366,7 +583,12 @@ impl Conn {
     }
 
     /// ハンドシェイクの後の認証を進め、届いたストリームを読む。届いた告知は `heard` に足す。
-    fn drive(&mut self, out: &mut Vec<Event>, heard: &mut Vec<(ConnId, GossipEntry)>) {
+    fn drive(
+        &mut self,
+        out: &mut Vec<Event>,
+        heard: &mut Vec<(ConnId, GossipEntry)>,
+        sync: &mut Vec<(ConnId, SyncFrame)>,
+    ) {
         if self.quic.is_closed() || self.quic.is_draining() || !self.quic.is_established() {
             return;
         }
@@ -379,7 +601,11 @@ impl Conn {
             let actions = self.auth.start();
             self.apply(actions, out);
         }
-        if !self.pump(AUTH_STREAM, out) || !self.pump(self.gossip_streams().0, out) {
+        if !self.pump(AUTH_STREAM, out)
+            || !self.pump(self.gossip_streams().0, out)
+            || !self.pump(self.sync_streams().0, out)
+            || !self.pump(self.evidence_streams().0, out)
+        {
             return;
         }
         let readable: Vec<u64> = self.quic.readable().collect();
@@ -391,8 +617,11 @@ impl Conn {
                 if self.is_authenticated() && !self.read_gossip(out, heard) {
                     return;
                 }
+            } else if stream == self.sync_streams().1 || stream == self.evidence_streams().1 {
+                if self.is_authenticated() && !self.read_sync(stream, out, sync) {
+                    return;
+                }
             } else if self.is_authenticated() {
-                // ponytail: 認証後の他のストリーム（転送）はまだ扱わないので読み捨てる
                 let _ignored = self
                     .quic
                     .stream_shutdown(stream, quiche::Shutdown::Read, 0);
@@ -462,6 +691,46 @@ impl Conn {
         let _sent = self.send_framed(stream, &entry.encode(), GOSSIP_FRAME_MAX, out);
     }
 
+    fn read_sync(
+        &mut self,
+        stream: u64,
+        out: &mut Vec<Event>,
+        sync: &mut Vec<(ConnId, SyncFrame)>,
+    ) -> bool {
+        let mut buf = vec![0_u8; 65536];
+        while let Ok((len, _fin)) = self.quic.stream_recv(stream, &mut buf) {
+            let reader = if stream == self.sync_streams().1 {
+                &mut self.sync_reader
+            } else {
+                &mut self.evidence_reader
+            };
+            let frames = reader.push(buf.get(..len).unwrap_or_default());
+            let decoded: Result<Vec<SyncFrame>, ()> = frames.map_err(drop).and_then(|frames| {
+                frames
+                    .iter()
+                    .map(|f| SyncFrame::decode(f).ok_or(()))
+                    .collect()
+            });
+            let Ok(decoded) = decoded else {
+                out.push(Event::Telemetry(Telemetry::StreamRefused { conn: self.id, stream }));
+                self.abort();
+                return false;
+            };
+            sync.extend(decoded.into_iter().map(|f| (self.id, f)));
+        }
+        true
+    }
+
+    fn send_sync(&mut self, frame: &SyncFrame, out: &mut Vec<Event>) {
+        let stream = self.sync_streams().0;
+        let _sent = self.send_framed(stream, &frame.encode(), SYNC_FRAME_MAX, out);
+    }
+
+    fn send_evidence(&mut self, frame: &SyncFrame, out: &mut Vec<Event>) {
+        let stream = self.evidence_streams().0;
+        let _sent = self.send_framed(stream, &frame.encode(), SYNC_FRAME_MAX, out);
+    }
+
     /// フレームにして送信待ちに足し、書けるだけ書く。残りは書けるようになってから送る。
     /// 相手が読まずに上限まで溜まったら接続を切って `false`。
     fn send_framed(&mut self, stream: u64, bytes: &[u8], max: usize, out: &mut Vec<Event>) -> bool {
@@ -477,8 +746,25 @@ impl Conn {
 
     /// 送信待ちを書けるだけ書く。ストリームが使えなくなっていたら接続を切って `false`。
     fn pump(&mut self, stream: u64, out: &mut Vec<Event>) -> bool {
-        let Self { quic, auth_out, gossip_out, .. } = self;
-        let outbox = if stream == AUTH_STREAM { auth_out } else { gossip_out };
+        let sync_stream = self.sync_streams().0;
+        let evidence_stream = self.evidence_streams().0;
+        let Self {
+            quic,
+            auth_out,
+            gossip_out,
+            sync_out,
+            evidence_out,
+            ..
+        } = self;
+        let outbox = if stream == AUTH_STREAM {
+            auth_out
+        } else if stream == sync_stream {
+            sync_out
+        } else if stream == evidence_stream {
+            evidence_out
+        } else {
+            gossip_out
+        };
         if outbox
             .pump(|bytes| quic.stream_send(stream, bytes, false))
             .is_ok()
@@ -493,6 +779,10 @@ impl Conn {
     const fn outbox(&mut self, stream: u64) -> &mut Outbox {
         if stream == AUTH_STREAM {
             &mut self.auth_out
+        } else if stream == self.sync_streams().0 {
+            &mut self.sync_out
+        } else if stream == self.evidence_streams().0 {
+            &mut self.evidence_out
         } else {
             &mut self.gossip_out
         }
@@ -567,6 +857,19 @@ struct Driver {
     retries: Vec<(Vec<u8>, SocketAddr)>,
     pending: Vec<Event>,
     outbox: mpsc::Sender<Event>,
+    inventory: BTreeSet<ObjectId>,
+    inventory_known: bool,
+    next_request: u64,
+    pending_objects: HashMap<u64, (ConnId, ObjectId)>,
+    pending_manifests: HashMap<u64, ConnId>,
+    pending_evidence: HashMap<u64, (ConnId, ObjectId)>,
+    discovery: Vec<u8>,
+    mdns_socket: Option<UdpSocket>,
+    last_mdns: Option<Instant>,
+    last_anti_entropy: Instant,
+    sync_limiter: RateLimiter,
+    evidence_limiter: RateLimiter,
+    evidence_inflight: usize,
 }
 
 /// 駆動部を起こしたもの。
@@ -585,7 +888,8 @@ impl Driver {
                 .iter()
                 .filter_map(|c| c.quic.timeout())
                 .min()
-                .unwrap_or(Duration::from_secs(60));
+                .unwrap_or(Duration::from_secs(1))
+                .min(Duration::from_secs(1));
             let wake = tokio::select! {
                 received = self.socket.recv_from(&mut buf) => Wake::Datagram(received),
                 command = inbox.recv() => Wake::Command(command),
@@ -607,10 +911,13 @@ impl Driver {
                     .for_each(|c| c.quic.on_timeout()),
             }
             let mut heard = Vec::new();
+            let mut sync = Vec::new();
             for conn in &mut self.conns {
-                conn.drive(&mut self.pending, &mut heard);
+                conn.drive(&mut self.pending, &mut heard, &mut sync);
             }
             self.gossip(heard);
+            self.sync_frames(sync);
+            self.periodic().await;
             self.flush().await;
             for gone in self.conns.extract_if(.., |c| c.quic.is_closed()) {
                 self.pending
@@ -642,6 +949,17 @@ impl Driver {
     fn gossip(&mut self, heard: Vec<(ConnId, GossipEntry)>) {
         let known = self.rumors.known();
         for conn in &mut self.conns {
+            if conn.is_authenticated() && !conn.sync_open {
+                conn.sync_open = true;
+                let sync_stream = conn.sync_streams().0;
+                let evidence_stream = conn.evidence_streams().0;
+                let _ignored = conn
+                    .quic
+                    .stream_priority(sync_stream, SYNC_URGENCY, false);
+                let _ignored = conn
+                    .quic
+                    .stream_priority(evidence_stream, EVIDENCE_URGENCY, true);
+            }
             if conn.is_authenticated() && !conn.gossip_open {
                 conn.gossip_open = true;
                 let own = conn.gossip_streams().0;
@@ -684,6 +1002,258 @@ impl Driver {
                 seq: entry.seq,
                 hash: entry.hash,
             });
+        }
+    }
+
+    const fn request(&mut self) -> u64 {
+        let request = self.next_request;
+        self.next_request += 1;
+        request
+    }
+
+    fn start_sync(&mut self, conn_id: ConnId) {
+        if !self.inventory_known {
+            let request = self.request();
+            self.pending
+                .push(Event::InventoryRequest { request });
+            return;
+        }
+        if let Some(conn) = self
+            .conns
+            .iter_mut()
+            .find(|c| c.id == conn_id && c.is_authenticated())
+        {
+            conn.sync_started = true;
+            conn.send_sync(&SyncFrame::ManifestQuery, &mut self.pending);
+            conn.send_sync(&SyncFrame::RangeQuery { range: IdRange::all() }, &mut self.pending);
+        }
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn sync_frames(&mut self, frames: Vec<(ConnId, SyncFrame)>) {
+        for (conn_id, frame) in frames {
+            let Some(peer) = self
+                .conns
+                .iter()
+                .find(|c| c.id == conn_id && c.is_authenticated())
+                .and_then(|c| c.peer)
+            else {
+                continue;
+            };
+            match frame {
+                SyncFrame::RangeQuery { range } => {
+                    let (count, hash) = range_digest(&self.inventory, range);
+                    let ids = if count <= u64::try_from(LEAF_IDS).unwrap_or(u64::MAX) {
+                        range_ids(&self.inventory, range)
+                    } else {
+                        Vec::new()
+                    };
+                    if let Some(conn) = self.conns.iter_mut().find(|c| c.id == conn_id) {
+                        conn.send_sync(
+                            &SyncFrame::RangeReply { range, count, hash, ids },
+                            &mut self.pending,
+                        );
+                    }
+                },
+                SyncFrame::RangeReply { range, count, hash, ids } => {
+                    let (local_count, local_hash) = range_digest(&self.inventory, range);
+                    if count == local_count && hash == local_hash {
+                        continue;
+                    }
+                    if !ids.is_empty() || count <= u64::try_from(LEAF_IDS).unwrap_or(u64::MAX) {
+                        let want = missing(&self.inventory, &ids);
+                        if !want.is_empty()
+                            && let Some(conn) = self.conns.iter_mut().find(|c| c.id == conn_id)
+                        {
+                            conn.send_sync(&SyncFrame::Want { ids: want }, &mut self.pending);
+                        }
+                    } else if let Some((left, right)) = range.split()
+                        && let Some(conn) = self.conns.iter_mut().find(|c| c.id == conn_id)
+                    {
+                        conn.send_sync(&SyncFrame::RangeQuery { range: left }, &mut self.pending);
+                        conn.send_sync(&SyncFrame::RangeQuery { range: right }, &mut self.pending);
+                    }
+                },
+                SyncFrame::Want { ids } => {
+                    for id in ids.into_iter().take(1024) {
+                        let request = self.request();
+                        let _ignored = self
+                            .pending_objects
+                            .insert(request, (conn_id, id));
+                        self.pending
+                            .push(Event::ObjectRequest { request, id });
+                    }
+                },
+                SyncFrame::Object { id, hash, bytes } => {
+                    let _ignored = self.inventory.insert(id);
+                    self.pending.push(Event::ReceivedObject {
+                        conn: conn_id,
+                        from: peer,
+                        id,
+                        hash,
+                        bytes,
+                    });
+                },
+                SyncFrame::ObjectMissing { .. } => {},
+                SyncFrame::ManifestQuery => {
+                    let request = self.request();
+                    let _ignored = self.pending_manifests.insert(request, conn_id);
+                    self.pending
+                        .push(Event::ManifestRequest { request });
+                },
+                SyncFrame::Manifest { bytes, .. } => {
+                    if !bytes.is_empty() {
+                        self.pending.push(Event::ReceivedManifest {
+                            conn: conn_id,
+                            from: peer,
+                            bytes,
+                        });
+                    }
+                },
+                SyncFrame::EvidenceQuery { evidence, offset } => {
+                    if self.evidence_inflight >= MAX_EVIDENCE_TRANSFERS {
+                        if let Some(conn) = self.conns.iter_mut().find(|c| c.id == conn_id) {
+                            conn.send_sync(
+                                &SyncFrame::EvidenceRefused { evidence, reason: 6 },
+                                &mut self.pending,
+                            );
+                        }
+                        continue;
+                    }
+                    self.evidence_inflight += 1;
+                    let request = self.request();
+                    let _ignored = self
+                        .pending_evidence
+                        .insert(request, (conn_id, evidence));
+                    self.pending.push(Event::EvidenceRequest {
+                        request,
+                        conn: conn_id,
+                        from: peer,
+                        evidence,
+                        offset,
+                    });
+                },
+                SyncFrame::EvidenceChunk {
+                    evidence,
+                    offset,
+                    total,
+                    wrapped,
+                    nonce,
+                    ciphertext,
+                    hash,
+                } => {
+                    let plain_len =
+                        u64::try_from(ciphertext.len().saturating_sub(16)).unwrap_or(u64::MAX);
+                    self.pending.push(Event::EvidenceChunk {
+                        conn: conn_id,
+                        from: peer,
+                        evidence,
+                        offset,
+                        total,
+                        wrapped,
+                        nonce,
+                        ciphertext,
+                        hash,
+                    });
+                    let next = offset + plain_len;
+                    if next < total
+                        && let Some(conn) = self.conns.iter_mut().find(|c| c.id == conn_id)
+                    {
+                        conn.send_sync(
+                            &SyncFrame::EvidenceQuery { evidence, offset: next },
+                            &mut self.pending,
+                        );
+                    }
+                },
+                SyncFrame::EvidenceRefused { evidence, reason } => {
+                    self.pending
+                        .push(Event::EvidenceFailed { peer, evidence, reason });
+                },
+            }
+        }
+    }
+
+    async fn periodic(&mut self) {
+        let now = Instant::now();
+        // 認証済みで未開始の接続の照合を始める
+        let unstarted: Vec<ConnId> = self
+            .conns
+            .iter()
+            .filter(|c| c.is_authenticated() && !c.sync_started)
+            .map(|c| c.id)
+            .collect();
+        for conn_id in unstarted {
+            self.start_sync(conn_id);
+        }
+        if now.duration_since(self.last_anti_entropy) >= ANTI_ENTROPY_INTERVAL {
+            self.last_anti_entropy = now;
+            self.inventory_known = false;
+            let conns: Vec<ConnId> = self
+                .conns
+                .iter()
+                .filter(|c| c.is_authenticated())
+                .map(|c| c.id)
+                .collect();
+            for conn_id in conns {
+                if let Some(conn) = self.conns.iter_mut().find(|c| c.id == conn_id) {
+                    conn.sync_started = false;
+                }
+                self.start_sync(conn_id);
+            }
+        }
+        self.mdns(now).await;
+    }
+
+    async fn mdns(&mut self, now: Instant) {
+        if self.discovery.is_empty() {
+            return;
+        }
+        if self.mdns_socket.is_none() {
+            let socket =
+                UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, mdns::MULTICAST.1)).await;
+            if let Ok(socket) = socket {
+                let _ignored =
+                    socket.join_multicast_v4(mdns::MULTICAST.0, std::net::Ipv4Addr::UNSPECIFIED);
+                self.mdns_socket = Some(socket);
+            } else {
+                return;
+            }
+        }
+        let due = self
+            .last_mdns
+            .is_none_or(|last| now.duration_since(last) >= MDNS_INTERVAL);
+        if due {
+            self.last_mdns = Some(now);
+            if let Some(socket) = &self.mdns_socket {
+                let instance = hex_bytes(self.discovery.get(..8).unwrap_or_default());
+                let packet = mdns::advertisement(&instance, &self.discovery, self.addr);
+                let _ignored = socket.send_to(&packet, mdns::MULTICAST).await;
+                let _ignored = socket
+                    .send_to(&mdns::query(), mdns::MULTICAST)
+                    .await;
+            }
+        }
+        // 届いた広告を読み、同じ組織の端末に接続する（認証までは同期しない）
+        let mut buf = [0_u8; 2048];
+        let mut found_addrs = Vec::new();
+        if let Some(socket) = &self.mdns_socket {
+            while let Ok((len, _from)) =
+                tokio::time::timeout(Duration::from_millis(1), socket.recv_from(&mut buf))
+                    .await
+                    .unwrap_or_else(|_| Err(io::Error::from(io::ErrorKind::WouldBlock)))
+            {
+                if let Some(found) = mdns::parse_advertisement(buf.get(..len).unwrap_or_default()) {
+                    let ours = hex_bytes(&self.discovery);
+                    if found.org == ours && found.addr != self.addr {
+                        found_addrs.push(found.addr);
+                    }
+                }
+            }
+        }
+        for addr in found_addrs {
+            if self.conns.len() < MAX_CONNECTIONS {
+                self.command(Command::Connect(addr));
+            }
         }
     }
 
@@ -776,6 +1346,7 @@ impl Driver {
         Some(self.conns.len().saturating_sub(1))
     }
 
+    #[allow(clippy::too_many_lines)]
     fn command(&mut self, command: Command) {
         match command {
             Command::Connect(to) => {
@@ -829,6 +1400,124 @@ impl Driver {
                 }
                 self.telemetry(Telemetry::Announced { seq, peers });
             },
+            Command::Inventory { ids, .. } => {
+                self.inventory = ids.into_iter().collect();
+                self.inventory_known = true;
+                let conns: Vec<ConnId> = self
+                    .conns
+                    .iter()
+                    .filter(|c| c.is_authenticated() && !c.sync_started)
+                    .map(|c| c.id)
+                    .collect();
+                for conn_id in conns {
+                    self.start_sync(conn_id);
+                }
+            },
+            Command::ObjectData { request, id, bytes } => {
+                if let Some((conn_id, wanted)) = self.pending_objects.remove(&request)
+                    && wanted == id
+                    && self
+                        .sync_limiter
+                        .allow(self.epoch.elapsed(), u64::try_from(bytes.len()).unwrap_or(u64::MAX))
+                    && let Some(conn) = self.conns.iter_mut().find(|c| c.id == conn_id)
+                {
+                    conn.send_sync(
+                        &SyncFrame::Object { id, hash: object_hash(&bytes), bytes },
+                        &mut self.pending,
+                    );
+                }
+            },
+            Command::ObjectMissing { request, id } => {
+                if let Some((conn_id, _)) = self.pending_objects.remove(&request)
+                    && let Some(conn) = self.conns.iter_mut().find(|c| c.id == conn_id)
+                {
+                    conn.send_sync(&SyncFrame::ObjectMissing { id }, &mut self.pending);
+                }
+            },
+            Command::ManifestData { request, seq, bytes } => {
+                if let Some(conn_id) = self.pending_manifests.remove(&request)
+                    && let Some(conn) = self.conns.iter_mut().find(|c| c.id == conn_id)
+                {
+                    conn.send_sync(&SyncFrame::Manifest { seq, bytes }, &mut self.pending);
+                }
+            },
+            Command::EvidenceData {
+                request,
+                offset,
+                total,
+                wrapped,
+                nonce,
+                ciphertext,
+                hash,
+            } => {
+                self.evidence_inflight = self.evidence_inflight.saturating_sub(1);
+                if let Some((conn_id, evidence)) = self.pending_evidence.remove(&request)
+                    && self.evidence_limiter.allow(
+                        self.epoch.elapsed(),
+                        u64::try_from(ciphertext.len()).unwrap_or(u64::MAX),
+                    )
+                    && let Some(conn) = self.conns.iter_mut().find(|c| c.id == conn_id)
+                {
+                    conn.send_evidence(
+                        &SyncFrame::EvidenceChunk {
+                            evidence,
+                            offset,
+                            total,
+                            wrapped,
+                            nonce,
+                            ciphertext,
+                            hash,
+                        },
+                        &mut self.pending,
+                    );
+                }
+            },
+            Command::EvidenceRefused { request, reason } => {
+                self.evidence_inflight = self.evidence_inflight.saturating_sub(1);
+                if let Some((conn_id, evidence)) = self.pending_evidence.remove(&request)
+                    && let Some(conn) = self.conns.iter_mut().find(|c| c.id == conn_id)
+                {
+                    conn.send_sync(
+                        &SyncFrame::EvidenceRefused { evidence, reason },
+                        &mut self.pending,
+                    );
+                }
+            },
+            Command::FetchEvidence { peer, evidence, offset } => {
+                let target = self
+                    .conns
+                    .iter()
+                    .find(|c| c.is_authenticated() && c.peer == Some(peer))
+                    .map(|c| c.id);
+                match target {
+                    Some(conn_id) => {
+                        if let Some(conn) = self.conns.iter_mut().find(|c| c.id == conn_id) {
+                            conn.send_sync(
+                                &SyncFrame::EvidenceQuery { evidence, offset },
+                                &mut self.pending,
+                            );
+                        }
+                    },
+                    None => self
+                        .pending
+                        .push(Event::EvidenceFailed { peer, evidence, reason: 7 }),
+                }
+            },
+            Command::SyncNow { conn } => {
+                self.inventory_known = false;
+                let conns: Vec<ConnId> = self
+                    .conns
+                    .iter()
+                    .filter(|c| c.is_authenticated() && conn.is_none_or(|wanted| wanted == c.id))
+                    .map(|c| c.id)
+                    .collect();
+                for conn_id in conns {
+                    if let Some(c) = self.conns.iter_mut().find(|c| c.id == conn_id) {
+                        c.sync_started = false;
+                    }
+                    self.start_sync(conn_id);
+                }
+            },
         }
     }
 
@@ -848,6 +1537,12 @@ impl Driver {
             gossip_open: false,
             auth_out: Outbox::new(AUTH_OUTBOX),
             gossip_out: Outbox::new(GOSSIP_OUTBOX),
+            sync_reader: FrameReader::new(SYNC_FRAME_MAX),
+            evidence_reader: FrameReader::new(SYNC_FRAME_MAX),
+            sync_out: Outbox::new(SYNC_OUTBOX),
+            evidence_out: Outbox::new(SYNC_OUTBOX),
+            sync_open: false,
+            sync_started: false,
         });
         id
     }
@@ -880,4 +1575,12 @@ fn fresh_scid() -> Option<Vec<u8>> {
     let mut id = vec![0_u8; quiche::MAX_CONN_ID_LEN];
     boring::rand::rand_bytes(&mut id).ok()?;
     Some(id)
+}
+
+fn hex_bytes(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes.iter().fold(String::new(), |mut acc, b| {
+        let _ignored = write!(acc, "{b:02x}");
+        acc
+    })
 }

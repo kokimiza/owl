@@ -7,7 +7,9 @@ import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import System.Timeout (timeout)
 import Test.Hspec
 
-import Infrastructure.Engine (EngineConfig (..), unregistered)
+import Data.ByteString qualified as BS
+
+import Infrastructure.Engine (EngineConfig (..), noSync, unregistered)
 import Infrastructure.Ipc.Message (parseAddress)
 import Infrastructure.Sync.Control
 import Infrastructure.Sync.Serve (serveBook)
@@ -21,7 +23,7 @@ import Support.TempDir (withTempDir)
 config :: FilePath -> IO EngineConfig
 config exe = do
     listen <- maybe (fail "address") pure (parseAddress "127.0.0.1:0")
-    pure (EngineConfig exe testPeer listen [] unregistered)
+    pure (EngineConfig exe testPeer listen [] unregistered BS.empty noSync)
 
 
 spec :: Spec

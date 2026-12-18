@@ -3,6 +3,7 @@ module Application.Command.MergeSpec (spec) where
 
 import Data.Foldable (toList)
 import Data.IORef (newIORef, readIORef, writeIORef)
+import Data.List (sortOn)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import Data.Word (Word64)
@@ -18,11 +19,14 @@ import Application.Command.Fact.RecordFact (recordFact)
 import Application.Command.Fact.RetractFact (retractFact)
 import Application.Command.Fact.ReviseFact (reviseFact)
 import Application.Command.Journal.CreateDraftJournal (createDraftJournal)
+import Application.Command.Journal.PostJournal (postJournal)
 import Application.Command.Merge
 import Application.Port.Chart.AddAccount
 import Application.Port.Fact.RecordFact
 import Application.Port.Fact.RetractFact
 import Application.Port.Fact.ReviseFact
+import Application.Port.Journal.CreateDraftJournal (CreateDraftJournalResponse (..))
+import Application.Port.Journal.PostJournal (PostJournalRequest (..))
 import Application.Port.Resolve.Input (FactContentRequest (..))
 import Domain.Book hiding (createBook)
 import Domain.Event (DomainEvent (..), isBookWide, touchedRecords)
@@ -111,14 +115,14 @@ spec = do
                         -- 統合後の帳簿にコマンドを続けられる
                         next <- fork 303 (recordOther "統合後の記録") (mergedState merged)
                         txLink (committedTx next) `shouldBe` Follows (txId header)
-        it "puts the branch of the merging terminal first whichever branch it is" $ do
+        it "AC-085 is deterministic whichever terminal merges" $ do
             (h, _) <- base
             a <- fork 300 (recordOther "A") (historyState h)
             b <- fork 301 (recordOther "B") (historyState h)
             let
                 txs = baseTxs h <> [stored a, stored b]
-            fmap (txLink . mergedTx) (mergeAt 302 (committedTx b) txs)
-                `shouldBe` Right (Merges (txId (committedTx b) :| [txId (committedTx a)]) [txId (committedTx a)])
+            fmap mergedTx (mergeAt 302 (committedTx a) txs)
+                `shouldBe` fmap mergedTx (mergeAt 999 (committedTx b) txs)
         it "rejects a merge when nothing diverged or when the local tip is not a tip" $ do
             (h, _) <- base
             a <- fork 300 (recordOther "A") (historyState h)
@@ -228,3 +232,62 @@ spec = do
             chart <- fork 301 (addLeaf "5196") (historyState h)
             concatMap (toList . touchedRecords) (snd (stored revised)) `shouldSatisfy` (not . null)
             concatMap (toList . touchedRecords) (snd (stored chart)) `shouldBe` []
+
+    describe "AC-086 競合の確認と解決 Tx" $ do
+        it "reports the conflict and resolves by excluding the other branch without deleting it" $ do
+            (h, fact) <- base
+            local <-
+                fork
+                    300
+                    ( \e s ->
+                        reviseFact
+                            e
+                            s
+                            (ReviseFactRequest Nothing fact CorrectsRecord purchaseContent {fcAmount = 1} "金額の誤り")
+                    )
+                    (historyState h)
+            incoming <-
+                fork 301 (\e s -> retractFact e s (RetractFactRequest Nothing fact "二重登録")) (historyState h)
+            let
+                txs = baseTxs h <> [stored local, stored incoming]
+            conflictReport txs `shouldSatisfy` either (const False) (not . null . conflictKinds)
+            case resolveBranches (historyEnv 302) (txId (committedTx local)) "金額の訂正を残す" txs of
+                Left e -> expectationFailure (show e)
+                Right resolved -> do
+                    txLink (mergedTx resolved) `shouldSatisfy` \case
+                        Resolves _ _ excluded reason -> excluded == [txId (committedTx incoming)] && reason == "金額の訂正を残す"
+                        _ -> False
+                    bookFacts (mergedState resolved) `shouldBe` bookFacts (committedState local)
+                    linearize (map fst txs <> [mergedTx resolved])
+                        `shouldSatisfy` either (const False) ((== [txId (mergedTx resolved)]) . toList . lineageTips)
+        it "FR-DST-008 reports the trial-balance difference between branches" $ do
+            (h, _) <- base
+            drafted <- fork 300 (\e s -> createDraftJournal e s draftRequest) (historyState h)
+            posted <-
+                fork
+                    301
+                    (\e s -> postJournal e s (PostJournalRequest (responseDraftEntry (committedResponse drafted)) []))
+                    (committedState drafted)
+            other <- fork 302 (recordOther "B") (historyState h)
+            let
+                txs = baseTxs h <> [stored drafted, stored posted, stored other]
+            case conflictReport txs of
+                Left e -> expectationFailure (show e)
+                Right report -> do
+                    let
+                        byCode =
+                            [ (diffAccountCode d, sortOn snd (diffBalances d))
+                            | d <- conflictTrialBalance report
+                            ]
+                    byCode
+                        `shouldMatchList` [ ("5110", [(txId (committedTx other), 0), (txId (committedTx posted), 3000)])
+                                          , ("1011", [(txId (committedTx posted), -3000), (txId (committedTx other), 0)])
+                                          ]
+        it "rejects resolving an unknown tip or with an empty reason" $ do
+            (h, _) <- base
+            a <- fork 300 (recordOther "A") (historyState h)
+            b <- fork 301 (recordOther "B") (historyState h)
+            let
+                txs = baseTxs h <> [stored a, stored b]
+            resolveBranches (historyEnv 302) (txId (committedTx a)) "" txs
+                `shouldSatisfy` either (const True) (const False)

@@ -1,0 +1,203 @@
+{- | 同期の受け渡しの実装（設計書 9.11）。
+
+hushway が運ぶ暗号化オブジェクト・Manifest・原本の区切りを、帳簿の正本とつなぐ。
+受信オブジェクトは Quarantine で検証してから昇格し、原本は権限を確かめてから
+転送鍵（EEK で包装）で暗号化した区切りで渡す。
+-}
+module Infrastructure.Sync.Handler
+    ( bookSyncHandler
+    , discoveryValue
+    , sealEvidencePiece
+    , openEvidencePiece
+    , evidenceChunkSize
+    )
+where
+
+import Crypto.Random (getRandomBytes)
+import Data.ByteArray (ScrubbedBytes)
+import Data.ByteString (ByteString)
+import Data.Word (Word64)
+
+import Crypto.Hash qualified as Hash
+import Data.ByteArray qualified as BA
+import Data.ByteString qualified as BS
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
+import Data.UUID.Types qualified as UUID
+
+import Domain.Book (bookMembership)
+import Domain.Membership
+    ( Permission (..)
+    , hasPermissionAt
+    , membershipEpoch
+    , membershipOrganization
+    )
+import Domain.Shared.Actor (Actor)
+import Domain.Shared.Id (Id (..))
+import Infrastructure.Crypto.KeyStore (KeySlot (..), KeyStore, readKey)
+import Infrastructure.Engine (EvidencePiece (..), SyncHandler (..))
+import Infrastructure.OpenBook.Session (OpenBook (..), openBook)
+import Infrastructure.Originals (defaultDisk, readLocalOriginal)
+import Infrastructure.Sync.Store
+    ( ownManifestBytes
+    , receiveManifest
+    , receiveObject
+    , syncObjectBytes
+    )
+
+import Infrastructure.Crypto qualified as Crypto
+import Infrastructure.Sync.Store qualified as SyncStore
+
+
+evidenceChunkSize :: Int
+evidenceChunkSize = 64 * 1024
+
+
+-- | mDNS に載せる不透明な組織の値。組織 ID そのものは載せない（9.10.1）。
+discoveryValue :: KeyStore -> FilePath -> UUID.UUID -> Actor -> IO ByteString
+discoveryValue keys root peer actor = do
+    opened <- openBook keys peer actor root
+    pure case opened of
+        Right b
+            | Just (Id org) <- membershipOrganization (bookMembership (openedState b)) ->
+                BA.convert (Hash.hashWith Hash.SHA256 (TE.encodeUtf8 ("owl/discovery/1" <> UUID.toText org)))
+        _ -> BS.empty
+
+
+bookSyncHandler :: KeyStore -> FilePath -> UUID.UUID -> Actor -> SyncHandler
+bookSyncHandler keys root peer actor =
+    SyncHandler {
+        syncInventory = SyncStore.syncInventory root
+        , syncObject = syncObjectBytes root
+        , syncManifest = ownManifestBytes keys root peer
+        , syncReceived = \from objectId body -> do
+            _ <- receiveObject keys root peer from objectId body
+            pure ()
+        , syncReceivedManifest = \from body -> do
+            _ <- receiveManifest keys root peer from body
+            pure ()
+        , syncEvidence = serveEvidence keys root peer actor
+        , syncEvidenceChunk = const (pure ())
+        , syncEvidenceFailed = \_ _ _ -> pure ()
+        , syncAuthenticated = const (pure ())
+        }
+
+
+serveEvidence
+    :: KeyStore
+    -> FilePath
+    -> UUID.UUID
+    -> Actor
+    -> UUID.UUID
+    -> UUID.UUID
+    -> Word64
+    -> IO (Either Word64 EvidencePiece)
+serveEvidence keys root peer actor requester evidence offset = do
+    opened <- openBook keys peer actor root
+    case opened of
+        Left _ -> pure (Left 1)
+        Right b
+            | not
+                ( hasPermissionAt
+                    (Id requester)
+                    RetrieveEvidence
+                    (membershipEpoch (bookMembership (openedState b)))
+                    (bookMembership (openedState b))
+                ) ->
+                pure (Left 2)
+            | otherwise -> do
+                bytes <- readLocalOriginal b (defaultDisk b) (Id evidence)
+                case bytes of
+                    Nothing -> pure (Left 3)
+                    Just whole
+                        | offset > fromIntegral (BS.length whole) -> pure (Left 4)
+                        | otherwise -> do
+                            let
+                                chunk =
+                                    BS.take evidenceChunkSize (BS.drop (fromIntegral offset) whole)
+                            sealed <- sealEvidencePiece keys b evidence offset (fromIntegral (BS.length whole)) chunk
+                            pure case sealed of
+                                Nothing -> Left 5
+                                Just (wrapped, nonce, ciphertext, hash) ->
+                                    Right
+                                        EvidencePiece {
+                                            piecePeer = peer
+                                            , pieceEvidence = evidence
+                                            , pieceOffset = offset
+                                            , pieceTotal = fromIntegral (BS.length whole)
+                                            , pieceWrappedKey = wrapped
+                                            , pieceNonce = nonce
+                                            , pieceCiphertext = ciphertext
+                                            , pieceHash = hash
+                                            }
+
+
+-- | 転送鍵を作り EEK で包装し、区切りを暗号化する。ChunkHash は暗号文の SHA-256。
+sealEvidencePiece
+    :: KeyStore
+    -> OpenBook
+    -> UUID.UUID
+    -> Word64
+    -> Word64
+    -> ByteString
+    -> IO (Maybe (ByteString, ByteString, ByteString, ByteString))
+sealEvidencePiece keys b evidence offset total chunk = do
+    eek <- evidenceKey keys b
+    case eek of
+        Nothing -> pure Nothing
+        Just key -> do
+            transferKey <- getRandomBytes 32 :: IO ScrubbedBytes
+            wrapped <- Crypto.seal key (aad evidence offset total) (BA.convert transferKey :: ByteString)
+            sealed <- Crypto.seal transferKey (aad evidence offset total) chunk
+            pure case (wrapped, sealed) of
+                (Right (wrapNonce, wrappedKey), Right (nonce, ciphertext)) ->
+                    Just
+                        ( wrapNonce <> wrappedKey
+                        , nonce
+                        , ciphertext
+                        , BA.convert (Hash.hashWith Hash.SHA256 ciphertext)
+                        )
+                _ -> Nothing
+
+
+openEvidencePiece
+    :: KeyStore -> OpenBook -> EvidencePiece -> IO (Maybe ByteString)
+openEvidencePiece keys b piece
+    | BA.convert (Hash.hashWith Hash.SHA256 (pieceCiphertext piece)) /= pieceHash piece =
+        pure Nothing
+    | otherwise = do
+        eek <- evidenceKey keys b
+        pure case eek of
+            Nothing -> Nothing
+            Just key -> do
+                let
+                    (wrapNonce, wrappedKey) = BS.splitAt 24 (pieceWrappedKey piece)
+                    aad' = aad (pieceEvidence piece) (pieceOffset piece) (pieceTotal piece)
+                transferKey <- either (const Nothing) Just (Crypto.open key wrapNonce aad' wrappedKey)
+                either
+                    (const Nothing)
+                    Just
+                    (Crypto.open (BA.convert transferKey) (pieceNonce piece) aad' (pieceCiphertext piece))
+
+
+aad :: UUID.UUID -> Word64 -> Word64 -> ByteString
+aad evidence offset total =
+    TE.encodeUtf8
+        ( "owl/evidence-transfer/1"
+            <> UUID.toText evidence
+            <> ":"
+            <> T.pack (show offset <> ":" <> show total)
+        )
+
+
+evidenceKey :: KeyStore -> OpenBook -> IO (Maybe ScrubbedBytes)
+evidenceKey keys b = case openedRepository b of
+    Nothing -> pure Nothing
+    Just (Id repository) -> go 1 Nothing
+        where
+            go version latest
+                | version > 10000 = pure latest
+                | otherwise =
+                    readKey keys repository (openedPeer b) (EvidenceKey version) >>= \case
+                        Right (Just key) -> go (version + 1) (Just key)
+                        _ -> pure latest

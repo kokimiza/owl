@@ -15,12 +15,17 @@ crypton の ScrubbedBytes は鍵管理（Phase 6）と合わせて入れる。
 -}
 module Infrastructure.Engine
     ( Authenticator (..)
+    , SyncHandler (..)
+    , EvidencePiece (..)
+    , noSync
     , unregistered
     , EngineConfig (..)
     , EngineEvents (..)
     , Engine
     , withEngine
     , announce
+    , fetchEvidence
+    , syncNow
     , givenUp
     , watchBook
     , checkHello
@@ -48,7 +53,7 @@ import Data.Bits (xor, (.|.))
 import Data.ByteString (ByteString)
 import Data.Char (intToDigit)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
-import Data.UUID.Types (UUID)
+import Data.UUID.Types (UUID, toWords)
 import Data.Word (Word64)
 import System.Entropy (getEntropy)
 import System.IO (hClose, hPutStr)
@@ -99,12 +104,65 @@ unregistered =
         (\_ _ -> pure Nothing)
 
 
+{- | 同期の受け渡し（9.11）。hushway は暗号化オブジェクトと告知だけを運び、
+中身の検証・昇格・原本の提供は owl がここで行う。
+-}
+data SyncHandler = SyncHandler {
+    -- 在庫のオブジェクト ID
+    syncInventory :: IO [UUID]
+    , syncObject :: UUID -> IO (Maybe ByteString)
+    , -- 自端末の Manifest（seq とバイト列）
+      syncManifest :: IO (Maybe (Word64, ByteString))
+    , -- 受け取ったオブジェクト（送った端末・オブジェクト ID・バイト列）
+      syncReceived :: UUID -> UUID -> ByteString -> IO ()
+    , syncReceivedManifest :: UUID -> ByteString -> IO ()
+    , -- 原本の要求（要求した端末・証憑 ID・位置）→ 区切りか拒否の理由
+      syncEvidence :: UUID -> UUID -> Word64 -> IO (Either Word64 EvidencePiece)
+    , -- 原本の区切りが届いた
+      syncEvidenceChunk :: EvidencePiece -> IO ()
+    , syncEvidenceFailed :: UUID -> UUID -> Word64 -> IO ()
+    , -- 認証が済んだ端末
+      syncAuthenticated :: UUID -> IO ()
+    }
+
+
+-- | 原本の区切り。転送鍵は EEK で包装し、区切りごとに ChunkHash を付ける（9.11.8）。
+data EvidencePiece = EvidencePiece {
+    piecePeer :: UUID
+    , pieceEvidence :: UUID
+    , pieceOffset :: Word64
+    , pieceTotal :: Word64
+    , pieceWrappedKey :: ByteString
+    , pieceNonce :: ByteString
+    , pieceCiphertext :: ByteString
+    , pieceHash :: ByteString
+    }
+    deriving stock (Eq, Show)
+
+
+noSync :: SyncHandler
+noSync =
+    SyncHandler
+        (pure [])
+        (const (pure Nothing))
+        (pure Nothing)
+        (\_ _ _ -> pure ())
+        (\_ _ -> pure ())
+        (\_ _ _ -> pure (Left 1))
+        (const (pure ()))
+        (\_ _ _ -> pure ())
+        (const (pure ()))
+
+
 data EngineConfig = EngineConfig {
     engineExecutable :: FilePath
     , enginePeer :: UUID
     , engineListen :: Address
     , engineDial :: [Address]
     , engineAuthenticator :: Authenticator
+    , engineDiscovery :: ByteString
+    -- ^ mDNS に載せる不透明な組織の値（32 バイト）。空なら発見しない
+    , engineSync :: SyncHandler
     }
 
 
@@ -155,6 +213,41 @@ watchBook keys interval root peer engine = go Nothing
                 _ -> pure announced
             threadDelay interval
             go next
+
+
+-- | 認証済みの相手に原本の取得を求める（9.11.8）。hushway が動いていなければ 'False'。
+fetchEvidence :: Engine -> UUID -> UUID -> Word64 -> IO Bool
+fetchEvidence engine peer evidence offset =
+    readMVar (engineCurrent engine) >>= \case
+        Nothing -> pure False
+        Just pipes ->
+            either (const False) (const True)
+                <$> writeMessage pipes (encodeToEngine (FetchEvidence peer evidence offset))
+
+
+-- | 認証済みの相手と今すぐ Anti-Entropy の照合をする。
+syncNow :: Engine -> IO Bool
+syncNow engine =
+    readMVar (engineCurrent engine) >>= \case
+        Nothing -> pure False
+        Just pipes ->
+            either (const False) (const True) <$> writeMessage pipes (encodeToEngine (SyncNow 0))
+
+
+uuidBytes' :: UUID -> ByteString
+uuidBytes' = BS.pack . uuidWords
+    where
+        uuidWords u =
+            let
+                (a, b, c, d) = toWords u
+            in
+                concatMap wordBytes [a, b, c, d]
+        wordBytes w =
+            [ fromIntegral (w `div` 16777216)
+            , fromIntegral (w `div` 65536)
+            , fromIntegral (w `div` 256)
+            , fromIntegral w
+            ]
 
 
 -- | 起動し直すのを諦めていれば、最後に止まった理由（'onStopped' で知らせた後に分かる）。
@@ -255,7 +348,9 @@ runOnce config events engine = do
                     started <-
                         mapM
                             (writeMessage pipes . encodeToEngine)
-                            (Start (enginePeer config) (engineListen config) : map Connect (engineDial config))
+                            ( Start (enginePeer config) (engineListen config) (engineDiscovery config)
+                                : map Connect (engineDial config)
+                            )
                     if all (either (const False) (const True)) started
                         then
                             ( do
@@ -288,6 +383,7 @@ runOnce config events engine = do
                         relay pipes inbox listened challenges
                     ConnectionClosed conn -> relay pipes inbox listened (Map.delete conn challenges)
                     PeerAuthenticated conn peer -> do
+                        syncAuthenticated (engineSync config) peer
                         payload <- authPair (engineAuthenticator config) peer
                         case payload >>= limitedPair of
                             Just bytes -> send pipes (PairPayload conn bytes)
@@ -302,8 +398,54 @@ runOnce config events engine = do
                             Just bytes -> send pipes (PairPayload conn bytes)
                             Nothing -> pure ()
                         relay pipes inbox listened challenges
-                    -- ponytail: Anti-Entropy（Phase 9）までは告知を表示するだけで、取りに行かない
-                    ManifestAnnounced {} -> relay pipes inbox listened challenges
+                    ManifestAnnounced {} -> do
+                        send pipes (SyncNow 0)
+                        relay pipes inbox listened challenges
+                    InventoryRequest request -> do
+                        ids <- syncInventory (engineSync config)
+                        send pipes (Inventory request (BS.concat (map uuidBytes' ids)))
+                        relay pipes inbox listened challenges
+                    ObjectRequest request objectId -> do
+                        body <- syncObject (engineSync config) objectId
+                        send pipes (maybe (ObjectMissing request objectId) (ObjectData request objectId) body)
+                        relay pipes inbox listened challenges
+                    ManifestRequest request -> do
+                        manifest <- syncManifest (engineSync config)
+                        case manifest of
+                            Just (manifestSeq, body) -> send pipes (ManifestData request manifestSeq body)
+                            Nothing -> send pipes (ManifestData request 0 BS.empty)
+                        relay pipes inbox listened challenges
+                    ReceivedObject _ from objectId _hash body -> do
+                        syncReceived (engineSync config) from objectId body
+                        relay pipes inbox listened challenges
+                    ReceivedManifest _ from body -> do
+                        syncReceivedManifest (engineSync config) from body
+                        relay pipes inbox listened challenges
+                    EvidenceRequest request _conn from evidence offset -> do
+                        piece <- syncEvidence (engineSync config) from evidence offset
+                        case piece of
+                            Left reason -> send pipes (EvidenceRefused request reason)
+                            Right p ->
+                                send
+                                    pipes
+                                    ( EvidenceData
+                                        request
+                                        (pieceOffset p)
+                                        (pieceTotal p)
+                                        (pieceWrappedKey p)
+                                        (pieceNonce p)
+                                        (pieceCiphertext p)
+                                        (pieceHash p)
+                                    )
+                        relay pipes inbox listened challenges
+                    EvidenceChunk _ from evidence offset total wrapped nonce ciphertext hash -> do
+                        syncEvidenceChunk
+                            (engineSync config)
+                            (EvidencePiece from evidence offset total wrapped nonce ciphertext hash)
+                        relay pipes inbox listened challenges
+                    EvidenceFailed from evidence reason -> do
+                        syncEvidenceFailed (engineSync config) from evidence reason
+                        relay pipes inbox listened challenges
                     EngineTelemetry telemetry -> do
                         case telemetry of
                             Listening _ -> atomicModifyIORef' listened (const (True, ()))

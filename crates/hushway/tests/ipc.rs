@@ -50,6 +50,7 @@ fn request(body: to_engine::Body) -> Vec<u8> {
 fn start(peer: PeerId, listen: SocketAddr) -> Vec<u8> {
     request(to_engine::Body::Start(wire::Start {
         peer_id: peer.0.to_vec(),
+        discovery: Vec::new(),
         listen: Some(address(listen)),
     }))
 }
@@ -94,6 +95,7 @@ fn every_request_is_read_into_its_typed_value() -> TestResult {
         decode_request(&start(ALICE, "0.0.0.0:4433".parse()?))?,
         Request::Start {
             peer: ALICE,
+            discovery: Vec::new(),
             listen: "0.0.0.0:4433".parse()?
         }
     );
@@ -143,12 +145,18 @@ fn nfr_sec_014_requests_with_wrong_lengths_or_missing_parts_are_refused() {
         // Peer ID が 16 バイトでない
         request(to_engine::Body::Start(wire::Start {
             peer_id: vec![1; 15],
+            discovery: Vec::new(),
             listen: Some(address(local())),
         })),
         // 待ち受けるアドレスがない・壊れている
-        request(to_engine::Body::Start(wire::Start { peer_id: vec![1; 16], listen: None })),
         request(to_engine::Body::Start(wire::Start {
             peer_id: vec![1; 16],
+            discovery: Vec::new(),
+            listen: None,
+        })),
+        request(to_engine::Body::Start(wire::Start {
+            peer_id: vec![1; 16],
+            discovery: Vec::new(),
             listen: Some(wire::SocketAddress { ip: vec![127, 0, 0], port: 1 }),
         })),
         request(to_engine::Body::Connect(wire::Connect {

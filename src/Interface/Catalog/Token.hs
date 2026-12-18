@@ -22,6 +22,7 @@ module Interface.Catalog.Token
     , tokenOf
     , tokensOf
     , listSeparator
+    , hyphen
     , digitSeparator
     )
 where
@@ -104,6 +105,11 @@ defaultRoles = [Supplier]
 -- | 一つの欄に複数の語を書くときの区切り。
 listSeparator :: Char
 listSeparator = ','
+
+
+-- | UUID の区切り（末尾の省略形を比べるときに除く）。
+hyphen :: Text
+hyphen = "-"
 
 
 -- | 複数の値の語（'listSeparator' と空白で区切る）。

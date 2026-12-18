@@ -26,7 +26,7 @@ pub enum Role {
 /// owl → engine。
 #[derive(Clone, PartialEq, Eq, prost::Message)]
 pub struct ToEngine {
-    #[prost(oneof = "to_engine::Body", tags = "1, 2, 3, 4, 5, 6, 7")]
+    #[prost(oneof = "to_engine::Body", tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15")]
     pub body: Option<to_engine::Body>,
 }
 
@@ -51,6 +51,22 @@ pub mod to_engine {
         Announce(super::Announce),
         #[prost(message, tag = "7")]
         PairPayload(super::PairPayload),
+        #[prost(message, tag = "8")]
+        Inventory(super::Inventory),
+        #[prost(message, tag = "9")]
+        ObjectData(super::ObjectData),
+        #[prost(message, tag = "10")]
+        ObjectMissing(super::ObjectMissing),
+        #[prost(message, tag = "11")]
+        ManifestData(super::ManifestData),
+        #[prost(message, tag = "12")]
+        EvidenceData(super::EvidenceData),
+        #[prost(message, tag = "13")]
+        EvidenceRefused(super::EvidenceRefused),
+        #[prost(message, tag = "14")]
+        FetchEvidence(super::FetchEvidence),
+        #[prost(message, tag = "15")]
+        SyncNow(super::SyncNow),
     }
 }
 
@@ -60,6 +76,8 @@ pub struct Start {
     pub peer_id: Vec<u8>,
     #[prost(message, optional, tag = "2")]
     pub listen: Option<SocketAddress>,
+    #[prost(bytes = "vec", tag = "3")]
+    pub discovery: Vec<u8>,
 }
 
 #[derive(Clone, PartialEq, Eq, prost::Message)]
@@ -98,10 +116,91 @@ pub struct Announce {
     pub hash: Vec<u8>,
 }
 
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct Inventory {
+    #[prost(uint64, tag = "1")]
+    pub request: u64,
+    #[prost(bytes = "vec", tag = "2")]
+    pub ids: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct ObjectData {
+    #[prost(uint64, tag = "1")]
+    pub request: u64,
+    #[prost(bytes = "vec", tag = "2")]
+    pub id: Vec<u8>,
+    #[prost(bytes = "vec", tag = "3")]
+    pub body: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct ObjectMissing {
+    #[prost(uint64, tag = "1")]
+    pub request: u64,
+    #[prost(bytes = "vec", tag = "2")]
+    pub id: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct ManifestData {
+    #[prost(uint64, tag = "1")]
+    pub request: u64,
+    #[prost(uint64, tag = "2")]
+    pub seq: u64,
+    #[prost(bytes = "vec", tag = "3")]
+    pub body: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct EvidenceData {
+    #[prost(uint64, tag = "1")]
+    pub request: u64,
+    #[prost(uint64, tag = "2")]
+    pub offset: u64,
+    #[prost(uint64, tag = "3")]
+    pub total: u64,
+    #[prost(bytes = "vec", tag = "4")]
+    pub wrapped: Vec<u8>,
+    #[prost(bytes = "vec", tag = "5")]
+    pub nonce: Vec<u8>,
+    #[prost(bytes = "vec", tag = "6")]
+    pub ciphertext: Vec<u8>,
+    #[prost(bytes = "vec", tag = "7")]
+    pub hash: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct EvidenceRefused {
+    #[prost(uint64, tag = "1")]
+    pub request: u64,
+    #[prost(uint64, tag = "2")]
+    pub reason: u64,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct FetchEvidence {
+    #[prost(bytes = "vec", tag = "1")]
+    pub peer: Vec<u8>,
+    #[prost(bytes = "vec", tag = "2")]
+    pub evidence: Vec<u8>,
+    #[prost(uint64, tag = "3")]
+    pub offset: u64,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct SyncNow {
+    #[prost(uint64, tag = "1")]
+    pub conn: u64,
+}
+
 /// engine → owl。
 #[derive(Clone, PartialEq, Eq, prost::Message)]
 pub struct FromEngine {
-    #[prost(oneof = "from_engine::Body", tags = "1, 2, 3, 4, 5, 6, 7, 8, 9")]
+    #[prost(
+        oneof = "from_engine::Body",
+        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17"
+    )]
     pub body: Option<from_engine::Body>,
 }
 
@@ -130,6 +229,22 @@ pub mod from_engine {
         Telemetry(super::Telemetry),
         #[prost(message, tag = "9")]
         PairPayload(super::PairPayload),
+        #[prost(message, tag = "10")]
+        InventoryRequest(super::InventoryRequest),
+        #[prost(message, tag = "11")]
+        ObjectRequest(super::ObjectRequest),
+        #[prost(message, tag = "12")]
+        ManifestRequest(super::ManifestRequest),
+        #[prost(message, tag = "13")]
+        ReceivedObject(super::ReceivedObject),
+        #[prost(message, tag = "14")]
+        ReceivedManifest(super::ReceivedManifest),
+        #[prost(message, tag = "15")]
+        EvidenceRequest(super::EvidenceRequest),
+        #[prost(message, tag = "16")]
+        EvidenceChunk(super::EvidenceChunk),
+        #[prost(message, tag = "17")]
+        EvidenceFailed(super::EvidenceFailed),
     }
 }
 
@@ -283,4 +398,94 @@ pub struct PairPayload {
     pub conn: u64,
     #[prost(bytes = "vec", tag = "2")]
     pub payload: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct InventoryRequest {
+    #[prost(uint64, tag = "1")]
+    pub request: u64,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct ObjectRequest {
+    #[prost(uint64, tag = "1")]
+    pub request: u64,
+    #[prost(bytes = "vec", tag = "2")]
+    pub id: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct ManifestRequest {
+    #[prost(uint64, tag = "1")]
+    pub request: u64,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct ReceivedObject {
+    #[prost(uint64, tag = "1")]
+    pub conn: u64,
+    #[prost(bytes = "vec", tag = "2")]
+    pub from: Vec<u8>,
+    #[prost(bytes = "vec", tag = "3")]
+    pub id: Vec<u8>,
+    #[prost(bytes = "vec", tag = "4")]
+    pub hash: Vec<u8>,
+    #[prost(bytes = "vec", tag = "5")]
+    pub body: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct ReceivedManifest {
+    #[prost(uint64, tag = "1")]
+    pub conn: u64,
+    #[prost(bytes = "vec", tag = "2")]
+    pub from: Vec<u8>,
+    #[prost(bytes = "vec", tag = "3")]
+    pub body: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct EvidenceRequest {
+    #[prost(uint64, tag = "1")]
+    pub request: u64,
+    #[prost(uint64, tag = "2")]
+    pub conn: u64,
+    #[prost(bytes = "vec", tag = "3")]
+    pub from: Vec<u8>,
+    #[prost(bytes = "vec", tag = "4")]
+    pub evidence: Vec<u8>,
+    #[prost(uint64, tag = "5")]
+    pub offset: u64,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct EvidenceChunk {
+    #[prost(uint64, tag = "1")]
+    pub conn: u64,
+    #[prost(bytes = "vec", tag = "2")]
+    pub from: Vec<u8>,
+    #[prost(bytes = "vec", tag = "3")]
+    pub evidence: Vec<u8>,
+    #[prost(uint64, tag = "4")]
+    pub offset: u64,
+    #[prost(uint64, tag = "5")]
+    pub total: u64,
+    #[prost(bytes = "vec", tag = "6")]
+    pub wrapped: Vec<u8>,
+    #[prost(bytes = "vec", tag = "7")]
+    pub nonce: Vec<u8>,
+    #[prost(bytes = "vec", tag = "8")]
+    pub ciphertext: Vec<u8>,
+    #[prost(bytes = "vec", tag = "9")]
+    pub hash: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct EvidenceFailed {
+    #[prost(bytes = "vec", tag = "1")]
+    pub peer: Vec<u8>,
+    #[prost(bytes = "vec", tag = "2")]
+    pub evidence: Vec<u8>,
+    #[prost(uint64, tag = "3")]
+    pub reason: u64,
 }
