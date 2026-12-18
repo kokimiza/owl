@@ -4,7 +4,11 @@ module Interface.CliSpec (spec) where
 import Data.Time.Calendar (fromGregorian)
 import Test.Hspec
 
+import Data.Text qualified as T
+
 import Domain.Membership (MemberRole (..))
+import Interface.Catalog.Language (Language (..))
+import Interface.Catalog.Launch (launchErrorText, usageText)
 import Interface.Cli
 import Query.Export (ExportFormat (..))
 import Query.Traceability (Direction (..))
@@ -14,6 +18,11 @@ import Domain.Actor.Registry qualified as ActorRegistry
 
 spec :: Spec
 spec = describe "parseLaunch" $ do
+    it "UX-019 names an unknown command and shows usage in Japanese" $ do
+        launchErrorText Japanese (UnknownCommand "unknowncmd")
+            `shouldSatisfy` T.isInfixOf "unknowncmd"
+        usageText Japanese `shouldSatisfy` T.isInfixOf "report [REPORT] [--format csv|json|text]"
+        usageText Japanese `shouldSatisfy` T.isInfixOf "journal [--format csv|json]"
     it "AC-079 rejects inverted export ranges before opening a book" do
         parseInvocation
             ["compliance", "export", "--from", "2026-02-01", "--to", "2026-01-01", "--out", "new"]

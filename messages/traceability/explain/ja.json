@@ -399,5 +399,95 @@
   },
   "waiverLegalException": {
     "text": "法令上の例外"
+  },
+  "decisionRecognition": {
+    "text": "認識"
+  },
+  "decisionNonRecognition": {
+    "text": "非認識"
+  },
+  "decisionMeasurement": {
+    "text": "測定"
+  },
+  "decisionClassification": {
+    "text": "分類"
+  },
+  "decisionEstimate": {
+    "text": "見積り"
+  },
+  "decisionSettlement": {
+    "text": "決済"
+  },
+  "treatmentExpense": {
+    "text": "費用"
+  },
+  "treatmentCapitalize": {
+    "text": "有形固定資産計上"
+  },
+  "treatmentPayable": {
+    "text": "未払計上"
+  },
+  "treatmentReceivable": {
+    "text": "未収計上"
+  },
+  "treatmentRevenue": {
+    "text": "収益認識"
+  },
+  "treatmentSettle": {
+    "text": "未消込決済"
+  },
+  "treatmentTransfer": {
+    "text": "資金移動"
+  },
+  "treatmentOwnerEquity": {
+    "text": "事業主資本"
+  },
+  "treatmentBorrow": {
+    "text": "借入"
+  },
+  "treatmentRepay": {
+    "text": "返済"
+  },
+  "treatmentNoEntry": {
+    "text": "仕訳なし"
+  },
+  "treatmentDepreciate": {
+    "text": "減価償却"
+  },
+  "treatmentDispose": {
+    "text": "処分"
+  },
+  "treatmentOther": {
+    "text": "その他：{detail}",
+    "$params": {
+      "detail": "Text"
+    }
+  },
+  "decisionProposed": {
+    "text": "提案"
+  },
+  "decisionConfirmed": {
+    "text": "確定"
+  },
+  "decisionSuperseded": {
+    "text": "置換え済み"
+  },
+  "decisionWithdrawn": {
+    "text": "取下げ済み"
+  },
+  "reportTrial": {
+    "text": "試算表"
+  },
+  "reportBalanceSheet": {
+    "text": "貸借対照表"
+  },
+  "reportIncome": {
+    "text": "損益計算書"
+  },
+  "basisPosted": {
+    "text": "確定のみ"
+  },
+  "basisDrafts": {
+    "text": "下書き含む"
   }
 }

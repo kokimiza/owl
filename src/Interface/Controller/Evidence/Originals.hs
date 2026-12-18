@@ -47,7 +47,10 @@ runOriginals lang keys peer root directory action =
             CommitFailed err -> failure err
             AlreadyRegistered (Id key) -> failed [alreadyAddedText lang, UUID.toText key]
             NoLocation -> failed [noLocationText lang]
-            err -> failed [T.show err, checkDiskText lang]
+            StorageProblem err -> failed [storageErrorText lang err, checkDiskText lang]
+            KeyUnavailable -> failed [errKeyUnavailableText lang]
+            InvalidPeriod -> failed [errInvalidPeriodText lang]
+            OutputMismatch -> failed [errOutputMismatchText lang]
         status = \case
             Refreshed -> staleIndexText lang
             Unavailable -> noIndexText lang
@@ -72,7 +75,12 @@ runOriginals lang keys peer root directory action =
             SearchElectronic query -> do
                 (fresh, ids) <- searchOriginals b query
                 now <- getCurrentTime
-                pure (done (status fresh : count ids : concatMap (presentOriginal lang now state) ids))
+                pure
+                    ( done
+                        ( [status fresh | fresh `elem` [Refreshed, Unavailable]]
+                            <> (count ids : concatMap (presentOriginal lang now state) ids)
+                        )
+                    )
             RebuildIndex -> do
                 result <- rebuildIndex b
                 pure (if result == Unavailable then failed [checkDiskText lang] else done [status result])
@@ -84,8 +92,8 @@ runOriginals lang keys peer root directory action =
                     ( done
                         [ T.unwords
                             [ displayIdAmong stores (S.storageId p)
-                            , T.show (S.providerType (S.storageInput p))
-                            , T.unwords (map T.show (toList (S.capabilities (S.storageInput p))))
+                            , providerText lang (S.providerType (S.storageInput p))
+                            , T.unwords (map (operationText lang) (toList (S.capabilities (S.storageInput p))))
                             ]
                         | p <- providers
                         ]
@@ -98,7 +106,7 @@ runOriginals lang keys peer root directory action =
                             disk
                             e
                             s
-                            (\(Id key) result -> TIO.hPutStrLn stderr (T.unwords [UUID.toText key, T.show result]))
+                            (\(Id key) result -> TIO.hPutStrLn stderr (T.unwords [UUID.toText key, verifyResultText lang result]))
                     pure (either problem (report . snd) results)
                 _ -> pure (failed [badReferenceText lang])
             ExportElectronic start end out -> do
@@ -122,6 +130,9 @@ runOriginals lang keys peer root directory action =
                     _ -> Nothing
         count :: [a] -> Text
         count rows = T.unwords [rowsLabelText lang, T.show (length rows)]
-        report results = case [T.unwords [T.show i, T.show result] | (i, result) <- zip [1 :: Int ..] results, result /= S.Passed] of
+        report results = case [ T.unwords [T.show i, verifyResultText lang result]
+                              | (i, result) <- zip [1 :: Int ..] results
+                              , result /= S.Passed
+                              ] of
             [] -> done [verifiedRowsText lang, count results]
             failures -> failed (checkResultText lang : count results : failures)

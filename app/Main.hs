@@ -10,7 +10,7 @@ module Main (main) where
 import Data.Foldable (traverse_)
 import Data.Text (Text)
 import Data.UUID.Types (UUID)
-import System.Directory (exeExtension)
+import System.Directory (doesDirectoryExist, exeExtension)
 import System.Environment (getArgs, getExecutablePath, lookupEnv)
 import System.Exit (exitWith)
 import System.FilePath (replaceFileName, (<.>))
@@ -61,7 +61,9 @@ main = do
             Left (DeviceIdUnreadable path) -> failDevice path
             Left (DeviceIdNotSaved path) -> failDevice path
     case invocation of
-        OpenTui launch -> openTui peer launch
+        OpenTui launch -> do
+            exists <- doesDirectoryExist (launchBook launch)
+            if exists then openTui peer launch else failLaunch (UnknownCommand (launchBook launch))
         ServeBook service -> do
             config <- engineConfig peer (serviceBook service) (serviceListen service) (serviceDial service)
             runService (serveBook osKeyStore (serviceBook service) config) >>= exitWith

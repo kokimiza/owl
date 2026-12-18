@@ -22,7 +22,7 @@
 * @owl trace ID [--up | --down] [--book DIR]@：由来と訂正の連鎖（設計書 6.13、FR-TRC-011）
 * @owl graph ID [--depth N] [--limit N] [--up | --down] [--as-of DATE | --at TX] [--book DIR]@：会計グラフ（FR-GRP-*）
 * @owl explain ID | balance ACCOUNT [--as-of DATE] | figure REPORT FIGURE-KEY [--book DIR]@：根拠付きの説明（FR-TRC-013・014・020）
-* @owl export journal | report [REPORT] | trace [ID] | all [--format csv|json|text] [--out NEW_FILE] [--period YYYY-MM | --from DATE --to DATE] [--at TX] [--account ACCOUNT] [--counterparty CP] [--book DIR]@：外部形式への出力（設計書 10.4、FR-EXP-*）。--out がなければ標準出力
+* @owl export journal [--format csv|json] | report [REPORT] [--format csv|json|text] | trace [ID] [--format json] | all [--format json] [--out NEW_FILE] [--period YYYY-MM | --from DATE --to DATE] [--at TX] [--account ACCOUNT] [--counterparty CP] [--book DIR]@：外部形式への出力（設計書 10.4、FR-EXP-*）。--out がなければ標準出力
 
 通信の選択は値として返すだけで、hushway の起動は起動する側（@app/Main.hs@）が基盤層に任せる。
 -}
@@ -324,7 +324,8 @@ data NetworkChoice
 
 
 data LaunchError
-    = UnknownOption String
+    = UnknownCommand String
+    | UnknownOption String
     | MissingValue String
     | ExtraArgument String
     | ConflictingOptions

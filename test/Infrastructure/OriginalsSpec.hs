@@ -183,6 +183,9 @@ spec = around withOriginal $ describe "electronic originals" do
                 output = T.unlines (presentOriginal Japanese now saved.openedState key)
             output `shouldSatisfy` T.isInfixOf name
             output `shouldSatisfy` T.isInfixOf "要確認"
+            output `shouldSatisfy` (not . T.isInfixOf "LocalFilesystem")
+            output `shouldSatisfy` (not . T.isInfixOf "ListObjects")
+            output `shouldSatisfy` (not . T.isInfixOf "Unconfirmed")
         it "AC-078 combines inclusive bounds and case-folded names" \f -> do
             searchOriginals f.book query `shouldReturn` (Rebuilt, [f.evidence])
         for_

@@ -30,6 +30,7 @@ $( haraglideDispatcher
 
 launchErrorText :: Language -> LaunchError -> Text
 launchErrorText lang = \case
+    UnknownCommand command -> errorUnknownCommand locale (T.pack command)
     UnknownOption option -> errorUnknownOption locale (T.pack option)
     MissingValue option -> errorMissingValue locale (T.pack option)
     ExtraArgument arg -> errorExtraArgument locale (T.pack arg)
@@ -71,7 +72,7 @@ commandUsage = \case
     Explain ->
         "owl explain ID | balance ACCOUNT [--as-of DATE] | figure REPORT FIGURE-KEY [--book DIR]"
     Export ->
-        "owl export journal | report [REPORT] | trace [ID] | all [--format csv|json|text] [--out NEW_FILE] [--period YYYY-MM | --from DATE --to DATE] [--at TX] [--account ACCOUNT] [--counterparty CP] [--book DIR]"
+        "owl export journal [--format csv|json] | report [REPORT] [--format csv|json|text] | trace [ID] [--format json] | all [--format json] [--out NEW_FILE] [--period YYYY-MM | --from DATE --to DATE] [--at TX] [--account ACCOUNT] [--counterparty CP] [--book DIR]"
     Check -> "owl check [--book DIR]"
     Unlock -> "owl unlock --force [--book DIR]"
     Backup -> "owl backup DEST [--book DIR] [--with-originals] | owl backup verify PATH"

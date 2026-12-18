@@ -53,6 +53,7 @@ import Domain.Book
     , bookReconciliation
     , bookReports
     )
+import Domain.Shared.Actor (actorNameText)
 import Domain.Shared.Id (displayId, displayPolicyRef)
 import Domain.Shared.Money (Money (..))
 import Domain.Shared.Reason (reasonToText)
@@ -62,7 +63,9 @@ import Interface.Catalog.Traceability.Explain
 import Query.Explanation
 import Query.Traceability
 
+import Domain.Decision qualified as Decision
 import Domain.Evidence qualified as Evidence
+import Domain.Reporting.Statement qualified as Report
 
 
 presentTraceTree :: Language -> BookState -> Text -> TraceTree -> [Text]
@@ -136,9 +139,9 @@ presentDecisionExplanation lang state explanation =
     , T.unwords
         [ displayDecisionIn (bookDecisions state) (decisionExplanationId explanation)
         , kindLabelText lang
-        , T.show (decisionExplanationKind explanation)
+        , decisionKindText lang (decisionExplanationKind explanation)
         , treatmentLabelText lang
-        , T.show (decisionExplanationTreatment explanation)
+        , treatmentText lang (decisionExplanationTreatment explanation)
         ]
     , labelled (reasonLabelText lang) (reasonToText (decisionExplanationReason explanation))
     ]
@@ -159,16 +162,16 @@ presentDecisionExplanation lang state explanation =
         <> [ labelled (basisLabelText lang) (T.unwords [name, value])
            | (name, value) <- decisionExplanationBasisFacts explanation
            ]
-        <> [ labelled (estimatesLabelText lang) (T.show estimate)
+        <> [ labelled (estimatesLabelText lang) (estimateLine estimate)
            | estimate <- decisionExplanationEstimates explanation
            ]
-        <> [ labelled (calculationLabelText lang) (T.show calculation)
+        <> [ labelled (calculationLabelText lang) (calculationLine calculation)
            | Just calculation <- [decisionExplanationCalculation explanation]
            ]
-        <> [ labelled (actorLabelText lang) (T.show (decisionExplanationActor explanation))
+        <> [ labelled (actorLabelText lang) (actorNameText (decisionExplanationActor explanation))
            , labelled (decidedOnLabelText lang) (T.show (decisionExplanationDecidedOn explanation))
            , labelled (effectiveOnLabelText lang) (T.show (decisionExplanationEffectiveOn explanation))
-           , labelled (statusLabelText lang) (T.show (decisionExplanationStatus explanation))
+           , labelled (statusLabelText lang) (decisionStatusText lang (decisionExplanationStatus explanation))
            , labelled
                 (journalsLabelText lang)
                 (T.unwords (map (displayEntryIn (bookLedger state)) (decisionExplanationJournals explanation)))
@@ -192,7 +195,7 @@ presentFigureExplanation lang state explanation =
         , figureExplanationLabel explanation
         , amountText (figureExplanationAmount explanation)
         ]
-    , labelled (specLabelText lang) (T.show (figureExplanationSpec explanation))
+    , labelled (specLabelText lang) (specLine lang (figureExplanationSpec explanation))
     , labelled
         (policyLabelText lang)
         (T.unwords (map displayPolicyRef (figureExplanationPolicies explanation)))
@@ -431,3 +434,32 @@ displayNode state = \case
         RefOffice i -> displayOfficeIn (bookOffices state) i
         RefCounterparty i -> displayCounterpartyIn (bookCounterparties state) i
         RefSubaccount i -> displayId i
+
+
+estimateLine :: Decision.EstimateBasis -> Text
+estimateLine estimate =
+    T.unwords
+        [ Decision.estimateName estimate
+        , T.show (Decision.estimateValue estimate)
+        , Decision.estimateUnit estimate
+        , T.show (Decision.estimateEffectiveOn estimate)
+        ]
+
+
+calculationLine :: Decision.Calculation -> Text
+calculationLine calculation =
+    T.unwords
+        ( Decision.calculationMethod calculation
+            : [T.unwords [name, T.show value] | (name, value) <- Decision.calculationInputs calculation]
+                <> Decision.calculationSteps calculation
+                <> [amountText (Decision.calculationResult calculation)]
+        )
+
+
+specLine :: Language -> Report.ReportSpec -> Text
+specLine lang spec =
+    T.unwords
+        [ reportKindText lang (Report.reportKind spec)
+        , reportBasisText lang (Report.reportBasis spec)
+        , displayId (Report.reportAt spec)
+        ]
