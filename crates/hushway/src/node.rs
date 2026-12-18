@@ -1,8 +1,8 @@
 //! 1 つの UDP ソケットで複数の QUIC 接続を待ち受け・接続する駆動部（設計書 9.10）。
 //!
 //! 受け取ったデータグラムは宛先の接続 ID で接続に振り分ける。認証（[`crate::auth`]）は
-//! クライアントの双方向ストリーム 0 で行う。相手の証明を受け入れる前に他のストリームへ
-//! データが届いたら接続を切り、受け入れた後・認証が済む前に届いた分は読まずに置く。
+//! クライアントの双方向ストリーム 0 で行う。告知は認証が済むまで読まずに置き、
+//! 同期・原本は相手の証明を受け入れる前に届いたら接続を切る。
 //!
 //! owl とのやり取りは [`Command`] と [`Event`] で行う（IPC の 9.9.4 に対応する）。
 //! 通信の様子は [`Telemetry`] として流す。型の決まった値だけで、自由な文字列・Exporter の値・証明は含まない。
@@ -69,6 +69,30 @@ const GOSSIP_OUTBOX: usize = 64 * 1024;
 const CHANNEL: usize = 256;
 /// 認証の失敗で接続を閉じるときのアプリケーションのエラーコード。
 const CLOSE_AUTH: u64 = 1;
+
+/// 認証用以外の既知のストリームにデータが届いたときの扱い。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StreamGate {
+    /// 読んで処理する
+    Read,
+    /// 読まずに置く（流量制御で量は限られ、owl には渡らない）
+    Hold,
+    /// 接続を切る
+    Refuse,
+}
+
+/// 告知は認証が済むまで読まずに置く（FR-MEM-001）。同期・原本は、相手の証明を
+/// 受け入れた後に相手の判定とすれ違って届く分だけ置き、それより前は切る
+/// （NFR-SEC-014）。
+const fn stream_gate(gossip: bool, authenticated: bool, peer_proof_accepted: bool) -> StreamGate {
+    if authenticated {
+        StreamGate::Read
+    } else if gossip || peer_proof_accepted {
+        StreamGate::Hold
+    } else {
+        StreamGate::Refuse
+    }
+}
 
 /// この端末の中での接続の番号（QUIC の接続 ID とは別の、外に出してよい値）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -614,28 +638,32 @@ impl Conn {
             if stream == AUTH_STREAM {
                 self.read_auth(out);
             } else if stream == self.gossip_streams().1 {
-                // 相手が先に認証を終えて送った告知は、こちらの認証が済むまで読まずに置く（量は流量制御で限られる）。
-                // ただし相手の証明を受け入れる前に届いたものは、正当な相手ではありえないので接続を切る
-                if self.is_authenticated() {
-                    if !self.read_gossip(out, heard) {
-                        return;
-                    }
-                } else if !self.auth.peer_proof_accepted() {
-                    out.push(Event::Telemetry(Telemetry::StreamRefused { conn: self.id, stream }));
-                    self.abort();
+                // 認証が済む前の告知は読まずに置く。owl には渡らず、量は流量制御で限られる
+                // （FR-MEM-001）。認証が失敗すれば接続ごと閉じる
+                if stream_gate(true, self.is_authenticated(), self.auth.peer_proof_accepted())
+                    == StreamGate::Read
+                    && !self.read_gossip(out, heard)
+                {
                     return;
                 }
             } else if stream == self.sync_streams().1 || stream == self.evidence_streams().1 {
-                // 同期・原本も告知と同じ。相手の判定とすれ違って届く分だけ読まずに置き、
+                // 同期・原本は、相手の判定とすれ違って届く分だけ読まずに置き、
                 // 相手の証明を受け入れる前に届いたものは接続を切る（NFR-SEC-014）
-                if self.is_authenticated() {
-                    if !self.read_sync(stream, out, sync) {
+                match stream_gate(false, self.is_authenticated(), self.auth.peer_proof_accepted()) {
+                    StreamGate::Read => {
+                        if !self.read_sync(stream, out, sync) {
+                            return;
+                        }
+                    },
+                    StreamGate::Hold => {},
+                    StreamGate::Refuse => {
+                        out.push(Event::Telemetry(Telemetry::StreamRefused {
+                            conn: self.id,
+                            stream,
+                        }));
+                        self.abort();
                         return;
-                    }
-                } else if !self.auth.peer_proof_accepted() {
-                    out.push(Event::Telemetry(Telemetry::StreamRefused { conn: self.id, stream }));
-                    self.abort();
-                    return;
+                    },
                 }
             } else if self.is_authenticated() {
                 let _ignored = self
@@ -1599,4 +1627,23 @@ fn hex_bytes(bytes: &[u8]) -> String {
         let _ignored = write!(acc, "{b:02x}");
         acc
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{StreamGate, stream_gate};
+
+    #[test]
+    fn fr_mem_001_gossip_before_authentication_is_held_unread() {
+        assert_eq!(stream_gate(true, false, false), StreamGate::Hold);
+        assert_eq!(stream_gate(true, false, true), StreamGate::Hold);
+        assert_eq!(stream_gate(true, true, true), StreamGate::Read);
+    }
+
+    #[test]
+    fn nfr_sec_014_sync_and_evidence_before_peer_proof_are_refused() {
+        assert_eq!(stream_gate(false, false, false), StreamGate::Refuse);
+        assert_eq!(stream_gate(false, false, true), StreamGate::Hold);
+        assert_eq!(stream_gate(false, true, true), StreamGate::Read);
+    }
 }
