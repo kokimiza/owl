@@ -375,20 +375,23 @@ projectTrace history
                             else Map.findWithDefault [] (txId header) eventsOf
                     state' = BookState.recordTransaction header (foldl' BookState.applyEvent state events)
                     edgesNow = stateEdges state'
-                    seenEdges' =
-                        foldl'
-                            ( \acc edge ->
-                                Map.insertWith
-                                    (\new old -> mergeEdgeRecord old new)
-                                    (edgeKey edge)
-                                    (edge {edgeRecordedIn = Just (txRefOf header)})
-                                    acc
-                            )
-                            seenEdges
-                            edgesNow
+                    seenEdges' = foldl' recordEdge seenEdges edgesNow
+                    recordEdge acc edge = case Map.lookup (edgeKey edge) acc of
+                        Just old
+                            | not (edgeActive old && not (edgeActive edge)) -> acc
+                        _ ->
+                            Map.insertWith
+                                (\new old -> mergeEdgeRecord old new)
+                                (edgeKey edge)
+                                (edge {edgeRecordedIn = Just (txRefOf header)})
+                                acc
                     seenNodes' =
                         foldl'
-                            (\acc ref -> Map.insertWith (\_ old -> old) ref (txRefOf header) acc)
+                            ( \acc ref ->
+                                if ref `Map.member` acc
+                                    then acc
+                                    else Map.insert ref (txRefOf header) acc
+                            )
                             seenNodes
                             (Map.keys (stateNodes state'))
                 in
@@ -460,6 +463,7 @@ buildProjection state txOrder merges excluded fromHistory edgeRecords nodeRecord
         fromHistory
     where
         currentEdges = stateEdges state
+        currentKeys = Set.fromList (map edgeKey currentEdges)
         edges =
             sortOn edgeSortKey $
                 [ case Map.lookup (edgeKey e) edgeRecords of
@@ -475,7 +479,7 @@ buildProjection state txOrder merges excluded fromHistory edgeRecords nodeRecord
                     -- 現在の状態に残っていない関係（下書きの破棄など）も履歴として残す
                     <> [ recorded {edgeActive = False}
                        | (key, recorded) <- Map.toList edgeRecords
-                       , key `Set.notMember` Set.fromList (map edgeKey currentEdges)
+                       , key `Set.notMember` currentKeys
                        ]
         baseNodes = stateNodes state
         referenced = Set.fromList (concatMap (\e -> [edgeFrom e, edgeTo e]) edges)
