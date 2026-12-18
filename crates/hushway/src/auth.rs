@@ -316,4 +316,14 @@ impl AuthHandshake {
     pub const fn status(&self) -> AuthStatus {
         self.status
     }
+
+    /// owl が相手の証明を受け入れたか。相手の判定が届く前でも真になる。
+    ///
+    /// 相手はこちらの判定を受け取ってからでなければ認証済みにならないので、
+    /// 認証用のストリーム以外のデータが届いてよいのは、この後だけである
+    /// （相手の判定とすれ違って届く分は、認証が済むまで読まずに置く）。
+    #[must_use]
+    pub const fn peer_proof_accepted(&self) -> bool {
+        matches!(self.judged, Some(true))
+    }
 }

@@ -1,7 +1,8 @@
 //! 1 つの UDP ソケットで複数の QUIC 接続を待ち受け・接続する駆動部（設計書 9.10）。
 //!
 //! 受け取ったデータグラムは宛先の接続 ID で接続に振り分ける。認証（[`crate::auth`]）は
-//! クライアントの双方向ストリーム 0 で行い、認証が済むまで他のストリームにデータが届いたら接続を切る。
+//! クライアントの双方向ストリーム 0 で行う。相手の証明を受け入れる前に他のストリームへ
+//! データが届いたら接続を切り、受け入れた後・認証が済む前に届いた分は読まずに置く。
 //!
 //! owl とのやり取りは [`Command`] と [`Event`] で行う（IPC の 9.9.4 に対応する）。
 //! 通信の様子は [`Telemetry`] として流す。型の決まった値だけで、自由な文字列・Exporter の値・証明は含まない。
@@ -613,12 +614,27 @@ impl Conn {
             if stream == AUTH_STREAM {
                 self.read_auth(out);
             } else if stream == self.gossip_streams().1 {
-                // 相手が先に認証を終えて送った告知は、こちらの認証が済むまで読まずに置く（量は流量制御で限られる）
-                if self.is_authenticated() && !self.read_gossip(out, heard) {
+                // 相手が先に認証を終えて送った告知は、こちらの認証が済むまで読まずに置く（量は流量制御で限られる）。
+                // ただし相手の証明を受け入れる前に届いたものは、正当な相手ではありえないので接続を切る
+                if self.is_authenticated() {
+                    if !self.read_gossip(out, heard) {
+                        return;
+                    }
+                } else if !self.auth.peer_proof_accepted() {
+                    out.push(Event::Telemetry(Telemetry::StreamRefused { conn: self.id, stream }));
+                    self.abort();
                     return;
                 }
             } else if stream == self.sync_streams().1 || stream == self.evidence_streams().1 {
-                if self.is_authenticated() && !self.read_sync(stream, out, sync) {
+                // 同期・原本も告知と同じ。相手の判定とすれ違って届く分だけ読まずに置き、
+                // 相手の証明を受け入れる前に届いたものは接続を切る（NFR-SEC-014）
+                if self.is_authenticated() {
+                    if !self.read_sync(stream, out, sync) {
+                        return;
+                    }
+                } else if !self.auth.peer_proof_accepted() {
+                    out.push(Event::Telemetry(Telemetry::StreamRefused { conn: self.id, stream }));
+                    self.abort();
                     return;
                 }
             } else if self.is_authenticated() {
