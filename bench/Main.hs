@@ -223,6 +223,7 @@ acquired n = foldl' step Evidence.emptyEvidenceState [1 .. n]
                             (UTCTime (fromGregorian 2027 1 1) 0)
                             (declaredUser "owner")
                             Nothing
+                            Nothing
                     , Evidence.eiKind = Evidence.Invoice
                     , Evidence.eiNote = Nothing
                     }

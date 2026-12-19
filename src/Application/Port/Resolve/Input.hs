@@ -101,6 +101,7 @@ import Domain.Evidence
     , ArtifactId
     , DocumentKind
     , EvidenceInput (..)
+    , ScanInfo
     )
 import Domain.Fact (FactContent (..), FactDates, FactKind, KnowledgeInput)
 import Domain.JournalTemplate (JournalTemplateInput (..), TemplateLine (..))
@@ -444,6 +445,8 @@ data EvidenceFileRequest = EvidenceFileRequest {
     , efSource :: Maybe Text
     -- ^ 取得元（送信者・URL など）
     , efNote :: Maybe Text
+    , efScan :: Maybe ScanInfo
+    -- ^ スキャナ保存の読み取り情報（スキャンした紙のときだけ）
     }
     deriving stock (Eq, Show)
 
@@ -459,7 +462,7 @@ resolveEvidenceInput artifact actor at request =
             , eiSize = efSize request
             , eiMediaType = efMediaType request
             , eiOriginalName = efOriginalName request
-            , eiAcquisition = Acquisition (efMethod request) at actor (efSource request)
+            , eiAcquisition = Acquisition (efMethod request) at actor (efSource request) (efScan request)
             , eiKind = efKind request
             , eiNote = efNote request
             }

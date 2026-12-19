@@ -81,6 +81,8 @@ library
         Domain.Preservation.Obligation
         Domain.Preservation.Practice
         Domain.Tax
+        Domain.Tax.Measures
+        Domain.Tax.Registration
         Domain.Redaction
         Domain.Fact
         Domain.Policy
@@ -611,12 +613,15 @@ test-suite owl-test
         Infrastructure.RuleDataSpec
         Domain.TaxpayerSpec
         Domain.Preservation.RetentionSpec
+        Domain.Preservation.ScannerSpec
         Domain.PreservationSpec
         Domain.StorageSpec
         Domain.Storage.DiscoverySpec
         Domain.MembershipSpec
         Domain.ActorSpec
         Domain.Actor.BoundarySpec
+        Domain.Tax.InputCreditSpec
+        Domain.Tax.MeasuresSpec
         Domain.TaxSpec
         Domain.RedactionSpec
         Application.Command.MergeSpec
@@ -755,6 +760,7 @@ test-suite owl-test
         Domain.EvidenceSpec
         Domain.LegalRuleSpec
         Domain.FactSpec
+        Domain.Policy.DecisionRuleSpec
         Domain.PolicySpec
         Domain.DecisionSpec
         Domain.IngestionSpec

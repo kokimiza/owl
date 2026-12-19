@@ -388,7 +388,7 @@ importOriginal b disk file fields = runExceptT do
     when (isNothing reused) (storage (writeOriginal disk e a bytes))
     now <- liftIO getCurrentTime
     let
-        acquisition = E.Acquisition E.ElectronicTransaction now (openedActor b) Nothing
+        acquisition = E.Acquisition E.ElectronicTransaction now (openedActor b) Nothing Nothing
         media = case T.toLower (T.pack (takeExtension file)) of
             ".pdf" -> "application/pdf"
             ".csv" -> "text/csv"

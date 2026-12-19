@@ -60,6 +60,7 @@ data Kind
     | KSession
     | KInvitation
     | KContract
+    | KRegistrationCheck
 
 
 newtype Id (k :: Kind) = Id UUID

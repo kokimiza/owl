@@ -247,6 +247,7 @@ import Application.Port.Resolve.Reference
     ( displayAssessmentIn
     , displayEntryIn
     , resolveAssessment
+    , resolveCounterparty
     , resolveEntry
     , resolveEvidence
     )
@@ -266,6 +267,7 @@ import Domain.Book
     , BookState
     , TxHeader
     , bookAssessments
+    , bookCounterparties
     , bookEvidence
     , bookLedger
     , bookMembership
@@ -343,6 +345,7 @@ import Domain.Preservation qualified as Preservation
 import Domain.Redaction qualified as Redaction
 import Domain.Storage qualified as Storage
 import Domain.Tax qualified as Tax
+import Domain.Tax.Registration qualified as Registration
 import Domain.Taxpayer qualified as Taxpayer
 
 
@@ -784,6 +787,8 @@ richHistory = recording \r -> do
                 Nothing
                 Nothing
                 Nothing
+                Nothing
+                Nothing
             )
     _ <- commit r "link evidence to counterparty" \e s ->
         changeEvidenceCounterparty e s (ChangeEvidenceCounterpartyRequest reissued (Just supplier) "請求元")
@@ -979,6 +984,11 @@ richHistory = recording \r -> do
                 (Just (Money JPY 100000))
                 (Just (Money JPY 10000))
                 (ruleId twoTenths)
+                Nothing
+                Nothing
+                Nothing
+                Nothing
+                Nothing
     inBook "adopt bundled rules" \_ -> pure (WriteLegalRules (AdoptRuleSet jp) :| [])
     inBook "register taxpayer" \_ ->
         pure
@@ -1101,6 +1111,24 @@ richHistory = recording \r -> do
         i <- requested (resolved (resolveEvidence (bookEvidence state) reissued))
         recordInspectionExport env state (InspectionRequest scope ((i, Storage.Passed) :| []))
     inBook "assess tax" $ withEvidence \i _ -> WriteTax (Tax.AssessTax (mkId 9008) (taxInput i) (on (fromGregorian 2027 3 5)))
+    inBook "check registration" \state -> do
+        counterparty <- requested (resolved (resolveCounterparty (bookCounterparties state) supplier))
+        pure
+            ( WriteTax
+                ( Tax.CheckRegistration
+                    Registration.RegistrationCheck {
+                        Registration.checkId = mkId 9010
+                        , Registration.checkCounterparty = counterparty
+                        , Registration.checkNumber = "T1234567890123"
+                        , Registration.checkFormatValid = False
+                        , Registration.checkStatus =
+                            Registration.RegistrationActive (fromGregorian 2023 10 1) Nothing
+                        , Registration.checkCheckedAt = on (fromGregorian 2027 3 5)
+                        , Registration.checkSource = "適格請求書発行事業者公表サイト"
+                        }
+                )
+                :| []
+            )
     inBook "reassess tax" $ withEvidence \i _ ->
         WriteTax
             ( Tax.ReassessTax

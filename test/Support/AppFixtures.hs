@@ -329,6 +329,7 @@ evidenceRequest c =
         , efMethod = EmailAttachment
         , efSource = Just "billing@kizai.example"
         , efNote = Nothing
+        , efScan = Nothing
         }
 
 

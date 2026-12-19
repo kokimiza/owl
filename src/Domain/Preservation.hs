@@ -53,7 +53,7 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
 
-import Domain.Evidence (AcquisitionMethod)
+import Domain.Evidence (AcquisitionMethod, DocumentKind, ScanInfo)
 import Domain.LegalRule (LegalRuleRef, RuleSet, RuleSetVersion)
 import Domain.Preservation.Classification
 import Domain.Preservation.Compliance
@@ -142,6 +142,10 @@ data EvidenceFacts = EvidenceFacts {
     factAcquisition :: AcquisitionMethod
     , factAcquiredOn :: Day
     -- ^ 取得（授受）した日。電子取引の取引の日として使う
+    , factScan :: Maybe ScanInfo
+    -- ^ スキャンした原本の読み取りの事実（スキャナ保存の評価に使う）
+    , factDocumentKind :: Maybe DocumentKind
+    -- ^ 書類の業務上の種類（重要書類・一般書類の判定に使う）
     }
 
 
@@ -346,6 +350,8 @@ decide context command state = case command of
                     , ciTransactionDay = day
                     , ciNow = at
                     , ciFreshness = freshness
+                    , ciScan = factScan facts
+                    , ciDocumentKind = factDocumentKind facts
                     }
             (result, refs, findings) = assessCompliance set input
         pure

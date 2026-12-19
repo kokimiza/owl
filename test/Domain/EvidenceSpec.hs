@@ -55,6 +55,7 @@ acquired =
         , acquiredAt = UTCTime (day 2027 1 10) 3600
         , acquiredBy = declaredUser "owner"
         , acquisitionSource = Just "https://vendor.example/invoices"
+        , acquisitionScan = Nothing
         }
 
 
@@ -238,6 +239,57 @@ spec = do
             shouldAccept (run [] (AcquireEvidence (evd 1) (input 'a') {eiSize = 0}))
         it "finds evidence by content hash" $
             evidenceId <$> findEvidenceByHash (hashOf 'b') (stateFrom registered) `shouldBe` Just (evd 2)
+        it "FR-SCN-001 records the scan facts of a scanned paper original" $ do
+            let
+                scan =
+                    ScanInfo {
+                        scanResolutionDpi = Just 300
+                        , scanGradationLevels = Just 256
+                        , scanColor = Just ColorScan
+                        , scanDocumentSize = Just "A4"
+                        , scanDevice = Just "複合機"
+                        }
+                scanned =
+                    acquired {
+                        acquisitionMethod = ScannedPaper
+                        , acquisitionScan = Just scan
+                        }
+            e <-
+                expectEvidence (evd 1) (stateFrom [AcquireEvidence (evd 1) (input 'a') {eiAcquisition = scanned}])
+            acquisitionScan (artifactAcquisition (originalArtifact e)) `shouldBe` Just scan
+        it "FR-SCN-001 rejects scan facts on a non-scanned original and non-positive scan values" $ do
+            let
+                scan = ScanInfo (Just 300) (Just 256) (Just ColorScan) Nothing Nothing
+            run
+                []
+                (AcquireEvidence (evd 1) (input 'a') {eiAcquisition = acquired {acquisitionScan = Just scan}})
+                `shouldRejectWith` InvalidScanInfo
+            run
+                []
+                ( AcquireEvidence
+                    (evd 1)
+                    (input 'a') {
+                        eiAcquisition =
+                            acquired {
+                                acquisitionMethod = ScannedPaper
+                                , acquisitionScan = Just scan {scanResolutionDpi = Just 0}
+                                }
+                        }
+                )
+                `shouldRejectWith` InvalidScanInfo
+            run
+                []
+                ( AcquireEvidence
+                    (evd 1)
+                    (input 'a') {
+                        eiAcquisition =
+                            acquired {
+                                acquisitionMethod = ScannedPaper
+                                , acquisitionScan = Just scan {scanGradationLevels = Just (-1)}
+                                }
+                        }
+                )
+                `shouldRejectWith` InvalidScanInfo
 
     describe "SupersedeEvidence（FR-EVD-006, E2）：内容は置換せず、新しい証憑との関係を残す" $ do
         let

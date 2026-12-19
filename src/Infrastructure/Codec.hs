@@ -114,6 +114,7 @@ import Domain.Shared.Money qualified as Money
 import Domain.Shared.Ref qualified as Ref
 import Domain.Storage qualified as Storage
 import Domain.Tax qualified as Tax
+import Domain.Tax.Registration qualified as Registration
 import Domain.Taxpayer qualified as Taxpayer
 
 
@@ -973,6 +974,12 @@ instance Stored Evidence.DocumentKind
 instance Stored Evidence.AcquisitionMethod
 
 
+instance Stored Evidence.ScanColor
+
+
+instance Stored Evidence.ScanInfo
+
+
 instance Stored Evidence.Acquisition
 
 
@@ -1234,6 +1241,18 @@ instance Stored Policy.StandardRef
 
 
 instance Stored Policy.Treatment
+
+
+instance Stored Policy.RuleCondition
+
+
+instance Stored Policy.RuleLineTemplate
+
+
+instance Stored Policy.RuleOutcome
+
+
+instance Stored Policy.DecisionRule
 
 
 instance Stored Reconciliation.DifferenceKind
@@ -1559,6 +1578,18 @@ instance Stored Tax.TaxAssessment
 
 
 instance Stored Tax.TaxEvent
+
+
+instance Stored Registration.RegistrationStatus
+
+
+instance Stored Registration.RegistrationCheck
+
+
+instance Stored Registration.RegistrationStanding
+
+
+instance Stored Evidence.TaxRateAmount
 
 
 instance Stored Redaction.RedactionEvent
