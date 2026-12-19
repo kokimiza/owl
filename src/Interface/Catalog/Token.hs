@@ -38,8 +38,8 @@ import Data.Text qualified as T
 
 import Domain.Book.Account (Side (..))
 import Domain.Book.Settings (EntityKind (..))
-import Domain.Counterparty (CounterpartyRole (..))
 import Domain.Fact (FactKind (..))
+import Domain.Master.Counterparty (CounterpartyRole (..))
 import Domain.Policy (Treatment (..))
 
 

@@ -10,11 +10,11 @@ import Data.Set qualified as Set
 import Domain.Book.Account hiding (applyEvent, decide)
 import Domain.Clearing
 import Domain.Correction (CorrectionContext (..))
-import Domain.Counterparty (emptyCounterparties)
 import Domain.Event
 import Domain.Ledger.Journal hiding (applyEvent, decide)
 import Domain.Management (emptyManagement)
-import Domain.Office (emptyOffices)
+import Domain.Master.Counterparty (emptyCounterparties)
+import Domain.Master.Office (emptyOffices)
 import Query.OpenItemView (OpenItemProjection, emptyOpenItemProjection)
 import Support.Fixtures
 import Support.LedgerFixtures

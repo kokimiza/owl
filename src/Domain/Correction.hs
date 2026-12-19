@@ -40,7 +40,6 @@ import Domain.Clearing
     , origination
     , resolution
     )
-import Domain.Counterparty (CounterpartyState)
 import Domain.Ledger.Journal
     ( EntryId
     , JournalCommand (..)
@@ -52,7 +51,8 @@ import Domain.Ledger.Journal
     , lineIds
     )
 import Domain.Management (ManagementState)
-import Domain.Office (OfficeState)
+import Domain.Master.Counterparty (CounterpartyState)
+import Domain.Master.Office (OfficeState)
 import Domain.Period.FiscalYear (PeriodLookupResult)
 import Domain.Shared.Id (LineId)
 import Domain.Shared.Money (minor, toMoney)

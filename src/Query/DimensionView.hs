@@ -49,7 +49,7 @@ import Domain.Management
     , tagHistory
     )
 import Domain.Management.Tags
-import Domain.Office (OfficeId)
+import Domain.Master.Office (OfficeId)
 import Domain.Shared.DateRange (DateRange, containsDay)
 import Domain.Shared.Id (LineId (..))
 

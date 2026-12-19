@@ -39,6 +39,28 @@ module Domain.Management
     , occurrences
     , isOccurrenceDay
 
+      -- * 予算と費用配賦
+    , Budget
+    , budgetId
+    , budgetFiscalYear
+    , budgetEditions
+    , BudgetEdition (..)
+    , BudgetCellKey (..)
+    , AllocationRule
+    , allocationId
+    , allocationVersions
+    , AllocationVersion (..)
+    , BasisKind (..)
+    , AllocationPresentation (..)
+    , BasisValue (..)
+    , AllocationResult (..)
+    , AllocationLineResult (..)
+    , calculateAllocation
+    , mkAllocationRule
+    , allocationVersionAt
+    , allocationPostingKey
+    , draftAllocation
+
       -- * 状態
     , ManagementState
     , emptyManagement
@@ -48,6 +70,10 @@ module Domain.Management
     , findAllDepartments
     , findRecurring
     , findAllRecurring
+    , findBudget
+    , findAllBudgets
+    , findAllocation
+    , findAllAllocations
     , hierarchyAt
     , hierarchyVersions
     , isLeafDepartment
@@ -78,7 +104,7 @@ where
 import Data.Data (Data)
 import Data.Foldable (toList, traverse_)
 import Data.List (sortOn)
-import Data.List.NonEmpty (NonEmpty)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
 import Data.Maybe (isJust, isNothing, mapMaybe)
 import Data.Text (Text)
@@ -90,14 +116,6 @@ import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
-import Domain.JournalTemplate
-    ( JournalTemplateId
-    , JournalTemplateState
-    , TemplateLine (..)
-    , findJournalTemplate
-    , journalTemplateContent
-    , jtLines
-    )
 import Domain.Ledger.JournalEntry
     ( DraftInput (..)
     , EntryId
@@ -135,11 +153,23 @@ import Domain.Ledger.JournalEntry
     , reversedBy
     )
 import Domain.Management.Tags
-import Domain.Office (OfficeId, OfficeState, closedOn, findOffice, officeContent, openedOn)
-import Domain.Period.FiscalYear (PeriodLookupResult (..), PeriodStatus (..))
+import Domain.Master.JournalTemplate
+    ( JournalTemplateId
+    , JournalTemplateState
+    , TemplateLine (..)
+    , findJournalTemplate
+    , journalTemplateContent
+    , jtLines
+    )
+import Domain.Master.Office (OfficeId, OfficeState, closedOn, findOffice, officeContent, openedOn)
+import Domain.Period.FiscalYear
+    ( FiscalYearId
+    , PeriodLookupResult (..)
+    , PeriodStatus (..)
+    )
 import Domain.Shared.DateRange (DateRange, rangeEnd, rangeStart)
 import Domain.Shared.Id (Id (..), LineId (..))
-import Domain.Shared.Money (Positive)
+import Domain.Shared.Money (Currency (..), Money (..), Positive, mkPositive, toMoney)
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Validation (check, failure, toEither)
 
@@ -248,6 +278,200 @@ data TagReassignment = TagReassignment {
     deriving stock (Data, Eq, Generic, Show)
 
 
+-- 予算（6.24.5） --------------------------------------------------------------
+
+-- | 予算のセル：勘定科目 × 期間 × 分析軸の割当。
+data BudgetCellKey = BudgetCellKey {
+    bcAccount :: Account.AccountId
+    , bcPeriod :: PeriodKey
+    , bcTags :: LineTags
+    }
+    deriving stock (Data, Eq, Generic, Ord, Show)
+
+
+-- | 予算の版（当初・修正）。追記だけし、過去の版は変えない。
+data BudgetEdition = BudgetEdition {
+    beLabel :: Text
+    , beReason :: Reason
+    , beCells :: Map BudgetCellKey Money
+    }
+    deriving stock (Data, Eq, Generic, Show)
+
+
+data Budget = Budget {
+    budgetId :: BudgetId
+    , budgetFiscalYear :: FiscalYearId
+    , budgetEditions :: NonEmpty BudgetEdition
+    }
+    deriving stock (Data, Eq, Generic, Show)
+
+
+-- 費用配賦（6.24.6） ----------------------------------------------------------
+
+-- | 配賦の基準の種類。
+data BasisKind
+    = AreaBasis
+    | HeadcountBasis
+    | SalesBasis
+    | WorkHoursBasis
+    | CustomBasis Text
+    deriving stock (Data, Eq, Generic, Ord, Show)
+
+
+-- | 配賦の表示：同じ科目のまま割当を付けるか、表示区分の科目へ振り替えるか。
+data AllocationPresentation
+    = SameLineAllocation
+    | ReclassifyAllocation Account.AccountId
+    deriving stock (Data, Eq, Generic, Ord, Show)
+
+
+data AllocationVersion = AllocationVersion {
+    avEffectiveFrom :: Day
+    , avSourceAccount :: Account.AccountId
+    , avSourceTags :: LineTags
+    , avTargets :: NonEmpty LineTags
+    , avBasis :: BasisKind
+    , avPresentation :: AllocationPresentation
+    }
+    deriving stock (Data, Eq, Generic, Show)
+
+
+data AllocationRule = AllocationRule {
+    allocationId :: AllocationId
+    , allocationVersions :: Map Day AllocationVersion
+    }
+    deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 配賦先ごとの基準の値と、その出典・測定日。
+data BasisValue = BasisValue {
+    bvTarget :: LineTags
+    , bvValue :: Rational
+    , bvSource :: Text
+    , bvMeasuredOn :: Day
+    }
+    deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 配賦の1行：丸める前の値・結果・端数の配分を記録する（MG14）。
+data AllocationLineResult = AllocationLineResult {
+    alTarget :: LineTags
+    , alBasisValue :: Rational
+    , alExact :: Rational
+    , alAmount :: Integer
+    , alRemainderBonus :: Bool
+    }
+    deriving stock (Data, Eq, Generic, Show)
+
+
+data AllocationResult = AllocationResult {
+    arRule :: AllocationId
+    , arVersionFrom :: Day
+    , arPeriod :: PeriodKey
+    , arSourceAmount :: Integer
+    , arLines :: [AllocationLineResult]
+    }
+    deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 配賦規則を作る（版の集合から。状態への登録は 'AdoptAllocationVersion'）。
+mkAllocationRule :: AllocationId -> Map Day AllocationVersion -> AllocationRule
+mkAllocationRule = AllocationRule
+
+
+-- | その日に有効な配賦規則の版。
+allocationVersionAt :: Day -> AllocationRule -> Maybe AllocationVersion
+allocationVersionAt day rule =
+    snd <$> Map.lookupLE day (allocationVersions rule)
+
+
+{- | 配賦額の計算（6.24.6、MG14）。
+
+丸める前は有理数で持ち、切り捨ての端数は小数部の大きい順
+（同順位は配賦先の順）に1ずつ配る。合計は配賦元に一致し、
+配賦額は非負になる。配賦元が負・基準が負・基準の欠落・
+基準の合計が0の場合は拒否する。
+-}
+calculateAllocation
+    :: AllocationRule
+    -> Day
+    -> PeriodKey
+    -> Integer
+    -> [BasisValue]
+    -> Either [ManagementError] AllocationResult
+calculateAllocation rule day period amount basisValues =
+    case allocationVersionAt day rule of
+        Nothing -> Left [AllocationVersionNotFound (allocationId rule) day]
+        Just version ->
+            let
+                targets = toList (avTargets version)
+                byTarget = Map.fromList [(bvTarget b, b) | b <- basisValues]
+                missing = [t | t <- targets, Map.notMember t byTarget]
+                weights = [maybe 0 bvValue (Map.lookup t byTarget) | t <- targets]
+                totalWeight = sum weights
+                errors =
+                    [AllocationSourceNegative amount | amount < 0]
+                        <> [AllocationBasisMissing t | t <- missing]
+                        <> [ AllocationBasisNegative t w
+                           | (t, w) <- zip targets weights
+                           , w < 0
+                           ]
+                        <> [AllocationBasisTotalZero | totalWeight <= 0]
+            in
+                if not (null errors)
+                    then Left errors
+                    else
+                        let
+                            exacts =
+                                [ fromInteger amount * w / totalWeight
+                                | w <- weights
+                                ]
+                            floors' = map floor exacts
+                            remainder = fromInteger (amount - sum floors') :: Int
+                            ranked =
+                                sortOn
+                                    (\(i, t, e) -> (negate (e - fromInteger (floor e)), t, i))
+                                    (zip3 [0 :: Int ..] targets exacts)
+                            bonusIndexes =
+                                Set.fromList [i | (i, _, _) <- take remainder ranked]
+                            lines' =
+                                [ AllocationLineResult {
+                                    alTarget = t
+                                    , alBasisValue = w
+                                    , alExact = e
+                                    , alAmount = f + (if Set.member i bonusIndexes then 1 else 0)
+                                    , alRemainderBonus = Set.member i bonusIndexes
+                                    }
+                                | (i, t, w, e, f) <-
+                                    zip5 [0 :: Int ..] targets weights exacts floors'
+                                ]
+                        in
+                            Right
+                                AllocationResult {
+                                    arRule = allocationId rule
+                                    , arVersionFrom = avEffectiveFrom version
+                                    , arPeriod = period
+                                    , arSourceAmount = amount
+                                    , arLines = lines'
+                                    }
+    where
+        zip5 as bs cs ds es =
+            [(a, b, c, d, e) | (a, (b, (c, (d, e)))) <- zip as (zip bs (zip cs (zip ds es)))]
+
+
+-- | 配賦の転記キー（MG15：同じ規則・同じ期間の確定は高々一つ）。
+allocationPostingKey :: AllocationId -> PeriodKey -> PostingKey
+allocationPostingKey i period =
+    PostingKey
+        ( "allocation/"
+            <> uuidText i
+            <> "/"
+            <> T.show (periodKeyYear period)
+            <> "-"
+            <> T.show (periodKeyMonth period)
+        )
+
+
 -- 状態 ----------------------------------------------------------------------
 
 data ManagementState = ManagementState {
@@ -258,13 +482,15 @@ data ManagementState = ManagementState {
     , tagOverrides :: Map LineId LineTags
     , tagHistoryRev :: [TagReassignment]
     , withdrawn :: Map EntryId Reason
+    , budgets :: Map BudgetId Budget
+    , allocations :: Map AllocationId AllocationRule
     }
     deriving stock (Data, Eq, Generic, Show)
 
 
 emptyManagement :: ManagementState
 emptyManagement =
-    ManagementState Map.empty Map.empty Map.empty Map.empty Map.empty [] Map.empty
+    ManagementState Map.empty Map.empty Map.empty Map.empty Map.empty [] Map.empty Map.empty Map.empty
 
 
 findDimension :: DimensionId -> ManagementState -> Maybe Dimension
@@ -289,6 +515,22 @@ findRecurring i = Map.lookup i . recurring
 
 findAllRecurring :: ManagementState -> [RecurringTransaction]
 findAllRecurring = Map.elems . recurring
+
+
+findBudget :: BudgetId -> ManagementState -> Maybe Budget
+findBudget i = Map.lookup i . budgets
+
+
+findAllBudgets :: ManagementState -> [Budget]
+findAllBudgets = Map.elems . budgets
+
+
+findAllocation :: AllocationId -> ManagementState -> Maybe AllocationRule
+findAllocation i = Map.lookup i . allocations
+
+
+findAllAllocations :: ManagementState -> [AllocationRule]
+findAllAllocations = Map.elems . allocations
 
 
 hierarchyVersions :: ManagementState -> [HierarchyVersion]
@@ -358,6 +600,8 @@ data ManagementCommand
     | ChangeRecurringAmount RecurringId Day [(Int, Positive)] Reason
     | StopRecurring RecurringId Reason
     | ReassignLineTags EntryId Int LineTags Reason
+    | RecordBudgetEdition BudgetId FiscalYearId BudgetEdition
+    | AdoptAllocationVersion AllocationId AllocationVersion
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -374,6 +618,8 @@ data ManagementEvent
     | RecurringStopped RecurringId Reason
     | LineTagsReassigned TagReassignment
     | ReversalWithdrawn EntryId Reason
+    | BudgetEditionRecorded BudgetId FiscalYearId BudgetEdition
+    | AllocationVersionAdopted AllocationId AllocationVersion
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -425,6 +671,19 @@ data ManagementError
     | ReversalPeriodNotOpen EntryId Day
     | ReversalAlreadyDrafted EntryId EntryId
     | DraftRejected [Journal.JournalError]
+    | BlankBudgetLabel
+    | BudgetFiscalYearMismatch BudgetId FiscalYearId FiscalYearId
+    | DuplicateAllocationTarget LineTags
+    | BlankBasisKind
+    | AllocationNotFound AllocationId
+    | AllocationVersionNotFound AllocationId Day
+    | AllocationVersionExists AllocationId Day
+    | AllocationSourceNegative Integer
+    | AllocationSourceNotPositive Integer
+    | AllocationBasisMissing LineTags
+    | AllocationBasisNegative LineTags Rational
+    | AllocationBasisTotalZero
+    | AllocationAlreadyDrafted AllocationId PeriodKey EntryId
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -518,6 +777,50 @@ decide ctx command state = case command of
             then Right [RecurringStopped i r]
             else Left [RecurringAlreadyStopped i]
     ReassignLineTags entry lineNo' tags r -> reassign entry lineNo' tags r
+    RecordBudgetEdition i fiscalYear edition ->
+        toEither $
+            [BudgetEditionRecorded i fiscalYear edition]
+                <$ ( check (not (blank (beLabel edition))) BlankBudgetLabel
+                        *> case findBudget i state of
+                            Nothing -> check True BlankBudgetLabel
+                            Just budget ->
+                                check
+                                    (budgetFiscalYear budget == fiscalYear)
+                                    ( BudgetFiscalYearMismatch
+                                        i
+                                        (budgetFiscalYear budget)
+                                        fiscalYear
+                                    )
+                   )
+    AdoptAllocationVersion i version ->
+        let
+            targets = toList (avTargets version)
+            duplicates =
+                [ t
+                | t <- targets
+                , length (filter (== t) targets) > 1
+                ]
+        in
+            toEither $
+                [AllocationVersionAdopted i version]
+                    <$ ( traverse_ (failure . pure . DuplicateAllocationTarget) duplicates
+                            *> check
+                                ( case avBasis version of
+                                    CustomBasis name -> not (blank name)
+                                    _ -> True
+                                )
+                                BlankBasisKind
+                            *> check
+                                ( maybe
+                                    True
+                                    ( Map.notMember
+                                        (avEffectiveFrom version)
+                                        . allocationVersions
+                                    )
+                                    (findAllocation i state)
+                                )
+                                (AllocationVersionExists i (avEffectiveFrom version))
+                       )
     where
         withDimension i k = maybe (Left [DimensionNotFound i]) k (findDimension i state)
         withRecurring i k = maybe (Left [RecurringNotFound i]) k (findRecurring i state)
@@ -699,6 +1002,46 @@ applyEvent state = \case
             , tagHistoryRev = reassignment : tagHistoryRev state
             }
     ReversalWithdrawn i r -> state {withdrawn = Map.insert i r (withdrawn state)}
+    BudgetEditionRecorded i fiscalYear edition ->
+        state {
+            budgets =
+                Map.alter
+                    ( \case
+                        Nothing -> Just (Budget i fiscalYear (edition :| []))
+                        Just budget ->
+                            Just
+                                budget {
+                                    budgetEditions =
+                                        budgetEditions budget <> (edition :| [])
+                                    }
+                    )
+                    i
+                    (budgets state)
+            }
+    AllocationVersionAdopted i version ->
+        state {
+            allocations =
+                Map.alter
+                    ( \case
+                        Nothing ->
+                            Just
+                                ( AllocationRule
+                                    i
+                                    (Map.singleton (avEffectiveFrom version) version)
+                                )
+                        Just rule ->
+                            Just
+                                rule {
+                                    allocationVersions =
+                                        Map.insert
+                                            (avEffectiveFrom version)
+                                            version
+                                            (allocationVersions rule)
+                                    }
+                    )
+                    i
+                    (allocations state)
+            }
     where
         onDimension i f = state {dimensions = Map.adjust f i (dimensions state)}
 
@@ -1012,3 +1355,137 @@ reversalWithdrawalsFor ledger state targets reason =
     , isJust (reversalPlan entry)
     , not (isReversalWithdrawn i state)
     ]
+
+
+{- | 費用配賦の下書きを作る（6.24.6、MG14・MG15）。
+
+配賦元の金額は、その期間に確定した仕訳のうち配賦元の科目・割当に
+一致する明細の借方−貸方。配賦先へ借方、配賦元へ貸方の下書きを
+作り、確定は利用者が行う。同じ規則・同じ期間の下書き・確定が
+既にあれば作らない（やり直しは前の配賦を取り消してから）。
+-}
+draftAllocation
+    :: ManagementContext
+    -> EntryId
+    -> AllocationId
+    -> PeriodKey
+    -> Day
+    -> [BasisValue]
+    -> ManagementState
+    -> Either [ManagementError] (JournalEvent, AllocationResult)
+draftAllocation ctx newEntry i period day basisValues state =
+    case findAllocation i state of
+        Nothing -> Left [AllocationNotFound i]
+        Just rule -> case allocationVersionAt day rule of
+            Nothing -> Left [AllocationVersionNotFound i day]
+            Just version ->
+                case existingAllocationEntry ctx i period of
+                    Just existing ->
+                        Left [AllocationAlreadyDrafted i period existing]
+                    Nothing ->
+                        let
+                            amount = sourceAmount ctx state version period
+                        in
+                            if amount <= 0
+                                then Left [AllocationSourceNotPositive amount]
+                                else do
+                                    result <-
+                                        calculateAllocation rule day period amount basisValues
+                                    event <- allocationDraft ctx newEntry version day result
+                                    pure (event, result)
+
+
+sourceAmount
+    :: ManagementContext -> ManagementState -> AllocationVersion -> PeriodKey -> Integer
+sourceAmount ctx state version period =
+    sum
+        [ signed line
+        | entry <- findPostedEntries (managementLedger ctx)
+        , periodKeyOfDay (accountingDate entry) == period
+        , line <- journalLines entry
+        , lineAccount line == avSourceAccount version
+        , effectiveTags state entry line == avSourceTags version
+        ]
+    where
+        signed line =
+            let
+                minorAmount = minor (toMoney (lineAmount line))
+            in
+                case lineSide line of
+                    Account.Debit -> minorAmount
+                    Account.Credit -> negate minorAmount
+
+
+existingAllocationEntry :: ManagementContext -> AllocationId -> PeriodKey -> Maybe EntryId
+existingAllocationEntry ctx i period =
+    case [ entryId e
+         | e <- allEntries (managementLedger ctx)
+         , origin e == FromAllocation i period
+            || postingKey e == Just (allocationPostingKey i period)
+         ] of
+        x : _ -> Just x
+        [] -> Nothing
+
+
+allocationDraft
+    :: ManagementContext
+    -> EntryId
+    -> AllocationVersion
+    -> Day
+    -> AllocationResult
+    -> Either [ManagementError] JournalEvent
+allocationDraft _ newEntry version day result =
+    case traverse positiveOf (filter ((> 0) . alAmount) (arLines result)) of
+        Left errors -> Left errors
+        Right debitLines ->
+            case mkPositive (Money JPY (arSourceAmount result)) of
+                Left _ -> Left [AllocationSourceNotPositive (arSourceAmount result)]
+                Right creditAmount ->
+                    let
+                        creditLine =
+                            LineInput {
+                                liAccount = avSourceAccount version
+                                , liSubaccount = Nothing
+                                , liSide = Account.Credit
+                                , liAmount = creditAmount
+                                , liCounterparty = Nothing
+                                , liDueDate = Nothing
+                                , liMemo = Nothing
+                                , liResource = Nothing
+                                , liTags = avSourceTags version
+                                }
+                        input =
+                            DraftInput {
+                                diKind = Regular
+                                , diDate = day
+                                , diDescription = "費用配賦"
+                                , diLines = debitLines <> [creditLine]
+                                , diOrigin = FromAllocation (arRule result) (arPeriod result)
+                                , diPostingKey =
+                                    Just (allocationPostingKey (arRule result) (arPeriod result))
+                                , diReversal = Nothing
+                                }
+                    in
+                        either
+                            (Left . pure . DraftRejected)
+                            (Right . JournalDrafted)
+                            (createDraftEntry newEntry input)
+    where
+        positiveOf line =
+            case mkPositive (Money JPY (alAmount line)) of
+                Left _ -> Left [AllocationSourceNotPositive (alAmount line)]
+                Right amount ->
+                    Right
+                        LineInput {
+                            liAccount = case avPresentation version of
+                                SameLineAllocation -> avSourceAccount version
+                                ReclassifyAllocation account -> account
+                            , liSubaccount = Nothing
+                            , liSide = Account.Debit
+                            , liAmount = amount
+                            , liCounterparty = Nothing
+                            , liDueDate = Nothing
+                            , liMemo = Nothing
+                            , liResource = Nothing
+                            , liTags = alTarget line
+                            }

@@ -139,6 +139,9 @@ pub struct ObjectData {
     pub id: Vec<u8>,
     #[prost(bytes = "vec", tag = "3")]
     pub body: Vec<u8>,
+    /// 構成員の変更・鍵の更新を含む Tx か（9.11.5 の優先クラス）
+    #[prost(bool, tag = "4")]
+    pub priority: bool,
 }
 
 #[derive(Clone, PartialEq, Eq, prost::Message)]

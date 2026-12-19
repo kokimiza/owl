@@ -13,7 +13,7 @@ import Application.Port.Master.RegisterJournalTemplate
 import Application.Port.Resolve.Input (resolveJournalTemplateInput)
 import Application.Port.Resolve.Reference (displayJournalTemplateIn)
 import Domain.Book (BookCommand (..), BookState, bookJournalTemplates)
-import Domain.JournalTemplate (JournalTemplateCommand (..))
+import Domain.Master.JournalTemplate (JournalTemplateCommand (..))
 
 
 registerJournalTemplate

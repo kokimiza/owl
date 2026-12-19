@@ -35,11 +35,11 @@ import Domain.Management.Tags (emptyLineTags)
 import Domain.Shared.Money (toMoney)
 import Domain.Shared.Ref (EntityRef (..))
 
-import Domain.Counterparty qualified as Counterparty
 import Domain.Decision qualified as Decision
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
 import Domain.Ledger.Journal qualified as Journal
+import Domain.Master.Counterparty qualified as Counterparty
 
 
 recordTransaction

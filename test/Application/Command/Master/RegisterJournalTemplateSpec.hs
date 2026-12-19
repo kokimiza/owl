@@ -13,7 +13,7 @@ import Application.Port.Resolve.Input (JournalTemplateRequest (..), TemplateLine
 import Application.Port.Resolve.Reference (resolveJournalTemplate)
 import Domain.Book (bookJournalTemplates)
 import Domain.Book.Account (Side (..))
-import Domain.JournalTemplate (findJournalTemplate, isActive, journalTemplateContent, jtName)
+import Domain.Master.JournalTemplate (findJournalTemplate, isActive, journalTemplateContent, jtName)
 import Support.AppFixtures
 
 

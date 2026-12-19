@@ -21,7 +21,7 @@ import Application.Port.Master.RegisterCounterparty
 import Application.Port.Resolve.Input (CounterpartyRequest (..))
 import Domain.Book (BookState, bookChart, bookCounterparties, bookJournalTemplates, bookOffices)
 import Domain.Book.Account (AccountType (..), code, findAllAccounts)
-import Domain.Counterparty (CounterpartyRole (..))
+import Domain.Master.Counterparty (CounterpartyRole (..))
 import Query.MasterView
 import Support.AppFixtures (bookCreated, envOn, expectCommitted, withTemplate)
 

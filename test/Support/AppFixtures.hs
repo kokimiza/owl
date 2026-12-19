@@ -114,6 +114,7 @@ import Domain.LegalRule
     , mkRuleSetVersion
     , mkRuleVersion
     )
+import Domain.Master.Office (findPrimaryOffice, officeId)
 import Domain.Membership
     ( OrganizationFounder (..)
     , PeerId
@@ -121,7 +122,6 @@ import Domain.Membership
     , mkMemberSigningKey
     , mkOrganizationRootKey
     )
-import Domain.Office (findPrimaryOffice, officeId)
 import Domain.Policy (StandardRef (IAS8), Treatment (..))
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Check (checkId)
@@ -131,7 +131,7 @@ import Interface.Controller.Form (Form)
 import Interface.Controller.Transaction.RecordTransaction (TransactionField (..))
 import Interface.Presenter.Notice (Notice (..))
 
-import Domain.Counterparty qualified as Counterparty
+import Domain.Master.Counterparty qualified as Counterparty
 
 
 -- | 区別できる UUID を返す識別子の供給。@seed@ ごとに上位だけが異なる。

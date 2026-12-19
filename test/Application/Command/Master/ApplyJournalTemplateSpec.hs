@@ -17,7 +17,6 @@ import Application.Port.Master.DeactivateJournalTemplate
 import Application.Port.Resolve.Input (JournalTemplateRequest (..))
 import Domain.Book (bookJournalTemplates, bookLedger)
 import Domain.Event (DomainEvent (..))
-import Domain.JournalTemplate (findAllJournalTemplates, journalTemplateContent, jtDescription)
 import Domain.Ledger.Journal
     ( EntryStatus (..)
     , description
@@ -26,6 +25,11 @@ import Domain.Ledger.Journal
     , findPostedEntries
     , journalLines
     , lineAmount
+    )
+import Domain.Master.JournalTemplate
+    ( findAllJournalTemplates
+    , journalTemplateContent
+    , jtDescription
     )
 import Domain.Shared.Money (minor, toMoney)
 import Support.AppFixtures

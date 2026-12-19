@@ -93,16 +93,6 @@ import Domain.Book.Settings
     , bookContents
     , bookId
     )
-import Domain.Counterparty
-    ( CounterpartyId
-    , CounterpartyInput (..)
-    , counterpartyContent
-    , counterpartyId
-    , counterpartyStatus
-    , findAllCounterparties
-    , findCounterparty
-    , registrationNumberText
-    )
 import Domain.Decision
     ( AccountingDecision
     , Calculation (..)
@@ -185,7 +175,17 @@ import Domain.LegalRule
     , ruleSetVersionText
     , ruleVersionNumber
     )
-import Domain.Office
+import Domain.Master.Counterparty
+    ( CounterpartyId
+    , CounterpartyInput (..)
+    , counterpartyContent
+    , counterpartyId
+    , counterpartyStatus
+    , findAllCounterparties
+    , findCounterparty
+    , registrationNumberText
+    )
+import Domain.Master.Office
     ( OfficeAddress (..)
     , OfficeInput (..)
     , closedOn
@@ -325,11 +325,11 @@ import Query.Traceability
     )
 
 import Domain.Book.Account qualified as Account
-import Domain.Counterparty qualified as Counterparty
 import Domain.Decision qualified as Decision
 import Domain.Evidence qualified as Evidence
 import Domain.LegalRule qualified as LegalRule
-import Domain.Office qualified as Office
+import Domain.Master.Counterparty qualified as Counterparty
+import Domain.Master.Office qualified as Office
 
 
 data ExportFormat = ExportCsv | ExportJson | ExportText | ExportHledgerFormat
@@ -712,6 +712,7 @@ originKindCode = \case
     OpeningBalance -> "opening-balance"
     FromRecurrence _ -> "recurrence"
     ScheduledReversalOf _ -> "scheduled-reversal"
+    FromAllocation _ _ -> "allocation"
 
 
 originRelated :: Origin -> Maybe EntryId

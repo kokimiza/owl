@@ -100,13 +100,13 @@ import GHC.Generics (Generic)
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
-import Domain.Counterparty
+import Domain.LegalRule.Ref (LegalRuleRef (..), ReviewStatus (..), RuleId, RuleVersion)
+import Domain.Master.Counterparty
     ( CounterpartyId
     , CounterpartyProblem
     , CounterpartyState
     , findCounterpartyProblem
     )
-import Domain.LegalRule.Ref (LegalRuleRef (..), ReviewStatus (..), RuleId, RuleVersion)
 import Domain.Shared.Actor (Actor)
 import Domain.Shared.Check (CheckResult)
 import Domain.Shared.Digest (ContentHash, parseSha256, sha256)

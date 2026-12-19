@@ -355,9 +355,9 @@ import Support.TaxpayerFixtures (individualProfile)
 import Application.Command.Membership.ChangePeerRole qualified as ChangeRoleCmd
 import Domain.Book.Account qualified as Account
 import Domain.Evidence qualified as Evidence
-import Domain.JournalTemplate qualified as JournalTemplate
 import Domain.Ledger.Journal qualified as Journal
 import Domain.Management qualified as Management
+import Domain.Master.JournalTemplate qualified as JournalTemplate
 import Domain.Preservation qualified as Preservation
 import Domain.Redaction qualified as Redaction
 import Domain.Storage qualified as Storage

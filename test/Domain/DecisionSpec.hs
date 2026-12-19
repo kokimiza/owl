@@ -8,8 +8,8 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import Domain.Book.Account (AccountId, Side (..))
-import Domain.Counterparty (emptyCounterparties)
 import Domain.Decision hiding (decisionId)
+import Domain.Master.Counterparty (emptyCounterparties)
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Change (ChangeCategory (..))
 import Domain.Shared.Id (PolicyRef (..))

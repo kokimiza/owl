@@ -7,11 +7,11 @@ import Data.Time.Calendar (Day)
 import Data.Set qualified as Set
 
 import Domain.Book.Account hiding (applyEvent, decide)
-import Domain.Counterparty (emptyCounterparties)
 import Domain.Ledger.Journal
 import Domain.Management (ManagementState, emptyManagement)
 import Domain.Management.Tags (emptyLineTags)
-import Domain.Office (OfficeState, emptyOffices)
+import Domain.Master.Counterparty (emptyCounterparties)
+import Domain.Master.Office (OfficeState, emptyOffices)
 import Domain.Shared.Id
 import Support.Fixtures
 

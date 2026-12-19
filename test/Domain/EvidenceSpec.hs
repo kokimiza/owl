@@ -10,7 +10,6 @@ import Test.QuickCheck (checkCoverage, cover, elements, forAll, frequency, vecto
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
-import Domain.Counterparty (CounterpartyCommand (..), CounterpartyId, CounterpartyProblem (..))
 import Domain.Evidence
 import Domain.LegalRule.Ref
     ( LegalRuleRef (..)
@@ -19,6 +18,11 @@ import Domain.LegalRule.Ref
     , RuleVersion
     , mkRuleId
     , mkRuleVersion
+    )
+import Domain.Master.Counterparty
+    ( CounterpartyCommand (..)
+    , CounterpartyId
+    , CounterpartyProblem (..)
     )
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (LineId (..))

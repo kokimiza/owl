@@ -101,7 +101,7 @@ spec = do
                     , ("announce", Just (Announce 300 (BS.replicate 4 0xab)))
                     , ("pair-payload", Just (PairPayload 7 (BS.pack [1, 2, 3])))
                     , ("inventory", Just (Inventory 9 (BS.replicate 16 0xa1 <> BS.replicate 16 0xb0)))
-                    , ("object-data", (\i -> ObjectData 9 i (BS.pack [1, 2, 3])) <$> filled 0xa1)
+                    , ("object-data", (\i -> ObjectData 9 i (BS.pack [1, 2, 3]) True) <$> filled 0xa1)
                     , ("object-missing", ObjectMissing 9 <$> filled 0xa1)
                     , ("manifest-data", Just (ManifestData 9 4 (BS.pack [5, 6])))
                     ,

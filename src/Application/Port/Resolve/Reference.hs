@@ -96,15 +96,6 @@ import Domain.Book.Account
 import Domain.Clearing (ClearingId, ClearingState, clearingId, findAllClearings)
 import Domain.Closing (CloseId, ClosingState, allCloses, closeId)
 import Domain.Contract (ContractId, ContractState, contractId, findAllContracts)
-import Domain.Counterparty
-    ( CounterpartyId
-    , CounterpartyInput (..)
-    , CounterpartyState
-    , counterpartyContent
-    , counterpartyId
-    , findAllCounterparties
-    , isActive
-    )
 import Domain.Decision (DecisionId, DecisionState, allDecisions, decisionId)
 import Domain.Evidence
     ( EvidenceId
@@ -129,12 +120,6 @@ import Domain.Ingestion
     , importId
     , observationId
     )
-import Domain.JournalTemplate
-    ( JournalTemplateId
-    , JournalTemplateState
-    , findAllJournalTemplates
-    , journalTemplateId
-    )
 import Domain.Ledger.Journal
     ( EntryId
     , LedgerState
@@ -142,7 +127,22 @@ import Domain.Ledger.Journal
     , findDraftEntries
     , findPostedEntries
     )
-import Domain.Office (OfficeId, OfficeState, findAllOffices, officeId)
+import Domain.Master.Counterparty
+    ( CounterpartyId
+    , CounterpartyInput (..)
+    , CounterpartyState
+    , counterpartyContent
+    , counterpartyId
+    , findAllCounterparties
+    , isActive
+    )
+import Domain.Master.JournalTemplate
+    ( JournalTemplateId
+    , JournalTemplateState
+    , findAllJournalTemplates
+    , journalTemplateId
+    )
+import Domain.Master.Office (OfficeId, OfficeState, findAllOffices, officeId)
 import Domain.Policy (findPolicyVersion)
 import Domain.Reconciliation
     ( ReconciliationId

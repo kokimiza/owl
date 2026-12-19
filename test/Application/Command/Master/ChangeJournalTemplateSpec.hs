@@ -9,7 +9,7 @@ import Application.Port.Master.ChangeJournalTemplate
 import Application.Port.Resolve.Input (JournalTemplateRequest (..))
 import Application.Port.Resolve.Reference (resolveJournalTemplate)
 import Domain.Book (bookJournalTemplates)
-import Domain.JournalTemplate (findJournalTemplate, journalTemplateContent, jtName)
+import Domain.Master.JournalTemplate (findJournalTemplate, journalTemplateContent, jtName)
 import Support.AppFixtures
 
 

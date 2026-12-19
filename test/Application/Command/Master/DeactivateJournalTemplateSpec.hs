@@ -10,7 +10,7 @@ import Application.Port.Master.DeactivateJournalTemplate
 import Application.Port.Master.ReactivateJournalTemplate
 import Application.Port.Resolve.Reference (resolveJournalTemplate)
 import Domain.Book (bookJournalTemplates)
-import Domain.JournalTemplate (findJournalTemplate, isActive)
+import Domain.Master.JournalTemplate (findJournalTemplate, isActive)
 import Support.AppFixtures
 
 

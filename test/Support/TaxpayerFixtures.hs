@@ -15,8 +15,8 @@ import Data.Time.Calendar (Day, fromGregorian)
 
 import Data.Text qualified as T
 
-import Domain.Counterparty (mkInvoiceRegistrationNumber)
 import Domain.LegalRule (RuleSetVersion, TaxpayerType (..), mkRuleSetVersion)
+import Domain.Master.Counterparty (mkInvoiceRegistrationNumber)
 import Domain.Period.FiscalYear (FiscalYearId (..))
 import Domain.Shared.DateRange (DateRange, mkDateRange)
 import Domain.Shared.Money (Currency (..), Money (..))

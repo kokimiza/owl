@@ -28,7 +28,8 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 
-import Domain.Book (bookMembership, bookStorage)
+import Domain.Book (TxHeader (..), bookMembership, bookStorage)
+import Domain.Event (DomainEvent (..))
 import Domain.Membership
     ( Permission (..)
     , hasPermissionAt
@@ -85,7 +86,7 @@ bookSyncHandler :: KeyStore -> FilePath -> UUID.UUID -> Actor -> SyncHandler
 bookSyncHandler keys root peer actor =
     SyncHandler {
         syncInventory = SyncStore.syncInventory root
-        , syncObject = syncObjectBytes root
+        , syncObject = syncObjectWithPriority keys root peer actor
         , syncManifest = ownManifestBytes keys root peer
         , syncReceived = \from objectId body -> do
             _ <- receiveObject keys root peer from objectId body
@@ -295,3 +296,33 @@ claimLease keys root peer actor storage duration reason = do
                             _ -> pure Nothing
                     Right decision -> pure (Just (decision, Nothing))
         _ -> pure Nothing
+
+
+{- | 転送するオブジェクトと、その優先クラス（9.11.5）。
+構成員の変更・利用者の構成の変更を含む Tx は優先する。鍵の更新は
+Envelope の鍵の版で表れ Tx には現れないため、ここでは構成員の変更だけを見る。
+-}
+syncObjectWithPriority
+    :: KeyStore -> FilePath -> UUID.UUID -> Actor -> UUID.UUID -> IO (Maybe (Bool, ByteString))
+syncObjectWithPriority keys root peer actor objectId = do
+    bytes <- syncObjectBytes root objectId
+    case bytes of
+        Nothing -> pure Nothing
+        Just body -> do
+            opened <- openBook keys peer actor root
+            let
+                priority = case opened of
+                    Right b ->
+                        any
+                            ( \(header, events) ->
+                                txId header == Id objectId
+                                    && any isPriorityEvent events
+                            )
+                            (openedTxHistory b)
+                    Left _ -> False
+            pure (Just (priority, body))
+    where
+        isPriorityEvent = \case
+            MembershipEvent _ -> True
+            ActorEvent _ -> True
+            _ -> False

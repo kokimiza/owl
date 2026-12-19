@@ -26,8 +26,8 @@ import GHC.Generics (Generic)
 
 import Data.Text qualified as T
 
-import Domain.Counterparty (CounterpartyId, mkInvoiceRegistrationNumber)
 import Domain.Evidence (DocumentFields (..), TaxRateAmount (..))
+import Domain.Master.Counterparty (CounterpartyId, mkInvoiceRegistrationNumber)
 import Domain.Shared.Id (Id, Kind (KRegistrationCheck))
 import Domain.Shared.Money (minor)
 

@@ -64,7 +64,7 @@ import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 
 import Domain.Actor.Approval (ActorClaim (..))
-import Domain.Book (TxHeader (..), TxLink (..))
+import Domain.Book (BookState, TxHeader (..), TxLink (..))
 import Domain.Event (DomainEvent)
 import Domain.Shared.Change (ChangeCategory)
 import Domain.Shared.DateRange (DateRange, mkDateRange, rangeEnd, rangeStart)
@@ -91,18 +91,18 @@ import Domain.Book.Settings qualified as Settings
 import Domain.Clearing.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
 import Domain.Contract qualified as Contract
-import Domain.Counterparty qualified as Counterparty
 import Domain.Decision qualified as Decision
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
-import Domain.JournalTemplate qualified as JournalTemplate
 import Domain.Ledger.JournalEntry qualified as Journal
 import Domain.LegalRule qualified as LegalRule
 import Domain.Management qualified as Management
 import Domain.Management.Tags qualified as Tags
+import Domain.Master.Counterparty qualified as Counterparty
+import Domain.Master.JournalTemplate qualified as JournalTemplate
+import Domain.Master.Office qualified as Office
 import Domain.Membership qualified as Membership
-import Domain.Office qualified as Office
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Policy qualified as Policy
 import Domain.Preservation qualified as Preservation
@@ -142,9 +142,7 @@ txFormat :: Int
 txFormat = 2
 
 
-{- | 2：明細の分類（LineTags）・逆仕訳の予定・勘定科目の軸の要否を追加（6.24）。
-版 1 のイベントは、欠けた項目を既定値で補って読む。
--}
+-- | イベントの形式の版。
 eventVersion :: Int
 eventVersion = 2
 
@@ -333,7 +331,7 @@ decodeTxBody = parseEither $ Aeson.withObject "Tx" \o -> do
         eventOf = Aeson.withObject "event" \o -> do
             v <- o .: "v"
             eventVersionAtLeast v
-            fromStored (upgradeEvent v (Object (KeyMap.delete "v" o)))
+            fromStored (Object (KeyMap.delete "v" o))
 
 
 -- | 移行専用。開発形式の親参照と数値の金額を読み取る。
@@ -361,7 +359,7 @@ decodeDevelopmentTx bytes = Aeson.eitherDecode bytes >>= parseEither (Aeson.with
         event = Aeson.withObject "event" \o -> do
             v <- o .: "v"
             eventVersionAtLeast v
-            fromStored (upgradeEvent v (convertMoney (Object (KeyMap.delete "v" o))))
+            fromStored (convertMoney (Object (KeyMap.delete "v" o)))
         convertMoney = \case
             Object o
                 | Just (String "Money") <- KeyMap.lookup "tag" o ->
@@ -388,52 +386,12 @@ version what supported v = do
     unless (v == supported) (fail ("未知の" <> what <> " " <> show v))
 
 
--- | 読めるイベントの版は 1 から 'eventVersion' まで。
 eventVersionAtLeast :: Int -> Parser ()
 eventVersionAtLeast v = do
     when
         (v > eventVersion)
         (fail ("イベントの版 " <> show v <> " はこの OWL より新しい。OWL を更新すること"))
-    unless (v >= 1) (fail ("未知のイベントの版 " <> show v))
-
-
-{- | 版 1 のイベントに、版 2 で足した項目の既定値を補う。
-
-明細の分類は空、逆仕訳の予定はなし、勘定科目の軸の要否は空。
-正本のバイト列は変えず、復号のときにだけ補う。
--}
-upgradeEvent :: Int -> Value -> Value
-upgradeEvent v value
-    | v >= 2 = value
-    | otherwise = go value
-    where
-        emptyTags =
-            object
-                [ "tag" .= String "LineTags"
-                , "tagOffice" .= Null
-                , "tagDepartment" .= Null
-                , "tagCustom" .= Array mempty
-                ]
-        go = \case
-            Object o -> Object (KeyMap.map go (patch o))
-            Array xs -> Array (fmap go xs)
-            other -> other
-        patch o = case KeyMap.lookup "tag" o of
-            Just (String "JournalLine") -> case KeyMap.lookup "contents" o of
-                Just (Array contents)
-                    | length contents == 9 ->
-                        KeyMap.insert
-                            "contents"
-                            (Array (contents <> pure emptyTags))
-                            o
-                _ -> o
-            Just (String "JournalEntry") ->
-                KeyMap.insertWith (\_ old -> old) "reversalPlan" Null o
-            Just (String "Account") ->
-                KeyMap.insertWith (\_ old -> old) "axisRequirements" (Array mempty) o
-            Just (String "LineInput") ->
-                KeyMap.insertWith (\_ old -> old) "liTags" emptyTags o
-            _ -> o
+    unless (v == eventVersion) (fail ("未知のイベントの版 " <> show v))
 
 
 -- | RFC 8785 に従った正規化 JSON（9.2.3）。
@@ -1470,6 +1428,24 @@ instance Stored Management.RecurringInput
 instance Stored Management.TagReassignment
 
 
+instance Stored Tags.PeriodKey
+
+
+instance Stored Management.BudgetCellKey
+
+
+instance Stored Management.BudgetEdition
+
+
+instance Stored Management.BasisKind
+
+
+instance Stored Management.AllocationPresentation
+
+
+instance Stored Management.AllocationVersion
+
+
 instance Stored Management.ManagementEvent
 
 
@@ -1690,3 +1666,177 @@ instance Stored Evidence.TaxRateAmount
 
 
 instance Stored Redaction.RedactionEvent
+
+
+-- * 状態キャッシュ（9.13.1）：集約の状態も同じ形で保存する
+
+
+instance Stored Account.ChartState
+
+
+instance Stored Period.FiscalYearState
+
+
+instance Stored Policy.PolicyState
+
+
+instance Stored Fact.FactState
+
+
+instance Stored Journal.LedgerState
+
+
+instance Stored Evidence.EvidenceState
+
+
+instance Stored Assessment.AssessmentState
+
+
+instance Stored LegalRule.LegalRuleState
+
+
+instance Stored Decision.DecisionState
+
+
+instance Stored Ingestion.IngestionState
+
+
+instance Stored Clearing.ClearingState
+
+
+instance Stored Reconciliation.ReconciliationState
+
+
+instance Stored Asset.AssetState
+
+
+instance Stored Closing.ClosingState
+
+
+instance Stored Reporting.ReportState
+
+
+instance Stored Office.OfficeState
+
+
+instance Stored Counterparty.CounterpartyState
+
+
+instance Stored JournalTemplate.JournalTemplateState
+
+
+instance Stored Contract.ContractState
+
+
+instance Stored Taxpayer.TaxpayerState
+
+
+instance Stored Preservation.PreservationState
+
+
+instance Stored Storage.StorageState
+
+
+instance Stored Tax.TaxState
+
+
+instance Stored Redaction.RedactionState
+
+
+instance Stored Membership.MembershipState
+
+
+instance Stored ActorRegistry.ActorRegistry
+
+
+instance Stored Management.ManagementState
+
+
+instance Stored BookState
+
+
+instance Stored Office.Office
+
+
+instance Stored Counterparty.Counterparty
+
+
+instance Stored JournalTemplate.JournalTemplate
+
+
+instance Stored Contract.Contract
+
+
+instance Stored Taxpayer.Taxpayer
+
+
+instance Stored Storage.StorageProvider
+
+
+instance Stored Storage.StorageLocation
+
+
+instance Stored Management.Budget
+
+
+instance Stored Management.AllocationRule
+
+
+instance Stored Membership.Organization
+
+
+instance Stored Membership.Member
+
+
+instance Stored Membership.Invite
+
+
+instance Stored ActorRegistry.Actor
+
+
+instance Stored Management.Dimension
+
+
+instance Stored TxHeader
+
+
+instance Stored Counterparty.CounterpartyStatus
+
+
+instance Stored JournalTemplate.JournalTemplateStatus
+
+
+instance Stored ActorRegistry.ActorCredential
+
+
+instance Stored ActorRegistry.ActorInvitation
+
+
+instance Stored Management.Department
+
+
+instance Stored Membership.InviteOutcome
+
+
+instance Stored Storage.Observation
+
+
+instance Stored Taxpayer.ProfileRecord
+
+
+instance Stored TxLink
+
+
+instance Stored ActorRegistry.ActorSession
+
+
+instance Stored Management.RecurringTransaction
+
+
+instance Stored Storage.LocationStatus
+
+
+instance Stored Storage.ObservationSource
+
+
+instance Stored Management.RecurringStatus

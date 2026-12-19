@@ -146,6 +146,8 @@ pub enum NodeCommand {
         id: ObjectId,
         /// バイト列
         bytes: Vec<u8>,
+        /// 構成員の変更・鍵の更新を含む Tx か（9.11.5）
+        priority: bool,
     },
     /// 求められたオブジェクトがない
     ObjectMissing {
@@ -218,8 +220,8 @@ impl From<NodeCommand> for Command {
             NodeCommand::PairPayload { conn, payload } => Self::PairPayload { conn, payload },
             NodeCommand::Announce { seq, hash } => Self::Announce { seq, hash },
             NodeCommand::Inventory { request, ids } => Self::Inventory { request, ids },
-            NodeCommand::ObjectData { request, id, bytes } => {
-                Self::ObjectData { request, id, bytes }
+            NodeCommand::ObjectData { request, id, bytes, priority } => {
+                Self::ObjectData { request, id, bytes, priority }
             },
             NodeCommand::ObjectMissing { request, id } => Self::ObjectMissing { request, id },
             NodeCommand::ManifestData { request, seq, bytes } => {
@@ -358,6 +360,7 @@ pub fn decode_request(bytes: &[u8]) -> Result<Request, IpcError> {
             request: object.request,
             id: object_id(&object.id)?,
             bytes: object.body,
+            priority: object.priority,
         },
         Body::ObjectMissing(missing) => NodeCommand::ObjectMissing {
             request: missing.request,

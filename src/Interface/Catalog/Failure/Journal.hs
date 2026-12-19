@@ -16,8 +16,8 @@ import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, s
 
 import Data.Text qualified as T
 
-import Domain.Counterparty (CounterpartyProblem (..))
 import Domain.Ledger.JournalEntry (JournalError (..), PostingKey (..))
+import Domain.Master.Counterparty (CounterpartyProblem (..))
 import Domain.Period.FiscalYear (PeriodId (..))
 import Domain.Shared.Id (displayId)
 import Domain.Shared.Money (Money (..))

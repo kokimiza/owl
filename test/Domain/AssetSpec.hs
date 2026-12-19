@@ -9,7 +9,7 @@ import Data.Map.Strict qualified as Map
 
 import Domain.Asset
 import Domain.Book.Account (Side (..))
-import Domain.Counterparty (emptyCounterparties)
+import Domain.Master.Counterparty (emptyCounterparties)
 import Domain.Period.FiscalYear (PeriodId (..))
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Money (RoundingMethod (..), minor, toMoney)

@@ -113,13 +113,13 @@ import Domain.Book.Account qualified as Account
 import Domain.Book.State qualified as BookState
 import Domain.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
-import Domain.Counterparty qualified as Counterparty
 import Domain.Decision qualified as Decision
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
 import Domain.Ledger.Journal qualified as Journal
-import Domain.Office qualified as Office
+import Domain.Master.Counterparty qualified as Counterparty
+import Domain.Master.Office qualified as Office
 import Domain.Policy qualified as Policy
 import Domain.Reconciliation qualified as Reconciliation
 import Domain.Reporting qualified as Report
@@ -682,6 +682,7 @@ stateEdges state =
                     Journal.Manual _ -> []
                     Journal.OpeningBalance -> []
                     Journal.FromRecurrence _ -> []
+                    Journal.FromAllocation _ _ -> []
                     Journal.ScheduledReversalOf original ->
                         [ (mkEdge Reverses (entity (RefJournal (Journal.entryId entry))) (entity (RefJournal original))) {
                             edgeEffectiveOn = Just (Journal.accountingDate entry)

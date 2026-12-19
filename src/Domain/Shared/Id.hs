@@ -66,6 +66,8 @@ data Kind
     | KDepartment
     | KRecurring
     | KSandbox
+    | KBudget
+    | KAllocation
 
 
 newtype Id (k :: Kind) = Id UUID
@@ -217,6 +219,12 @@ instance HasPrefix 'KDimensionValue where prefix _ = "DMV"
 
 
 instance HasPrefix 'KDepartment where prefix _ = "DEP"
+
+
+instance HasPrefix 'KBudget where prefix _ = "BDG"
+
+
+instance HasPrefix 'KAllocation where prefix _ = "ALC"
 
 
 instance HasPrefix 'KRecurring where prefix _ = "RCR"

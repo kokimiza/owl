@@ -37,10 +37,10 @@ library
         Domain.Shared.Epoch
         Domain.Book.Account
         Domain.Contract
-        Domain.Counterparty
-        Domain.JournalTemplate
+        Domain.Master.Counterparty
+        Domain.Master.JournalTemplate
         Domain.Deadline
-        Domain.Office
+        Domain.Master.Office
         Domain.Management.Tags
         Domain.Management
         Domain.Sandbox
@@ -115,6 +115,9 @@ library
         Query.RecurringView
         Query.ReversalView
         Query.Forecast
+        Query.AdvancedForecast
+        Query.BudgetVarianceView
+        Query.AllocationView
         Query.SandboxView
         Query.ActorView
         Query.Traceability
@@ -346,6 +349,7 @@ library
         Infrastructure.IdGen
         Infrastructure.ActorValidation
         Infrastructure.Passkey
+        Infrastructure.QrCode
         Infrastructure.Store.Layout
         Infrastructure.Store.Identity
         Infrastructure.Store.KeyEnvelope
@@ -380,6 +384,7 @@ library
         Infrastructure.Storage.Sealed
         Infrastructure.Storage.Scan
         Infrastructure.Store.SearchIndex
+        Infrastructure.Store.StateCache
         Infrastructure.Store.BookKey
         Query.EvidenceSearch
         Query.ExploratorySearch
@@ -496,8 +501,11 @@ library
         Interface.Controller.Master.MasterList
         Interface.Catalog.Keys
         Interface.Catalog.Master.MasterList
+        Interface.Catalog.Management.Budget
         Interface.Presenter.Master.MasterList
+        Interface.Presenter.Management.Budget
         Interface.View.Master.MasterList
+        Interface.View.Management.Budget
         Interface.Presenter.Preferences.Settings
         Interface.View.Preferences.Settings
         Interface.View.Search.Explore
@@ -576,6 +584,7 @@ library
         filepath,
         haraglide ==0.1.*,
         hasskey ==1.1.*,
+        qrcode-core >=0.9.12 && <0.10,
         mtl,
         process,
         text,
@@ -754,11 +763,13 @@ test-suite owl-test
         Domain.Book.AccountSpec
         Domain.Book.SubaccountSpec
         Domain.ContractSpec
-        Domain.CounterpartySpec
-        Domain.JournalTemplateSpec
+        Domain.Master.CounterpartySpec
+        Domain.Master.JournalTemplateSpec
         Domain.DeadlineSpec
-        Domain.OfficeSpec
+        Domain.Master.OfficeSpec
         Domain.ManagementSpec
+        Domain.BudgetAllocationSpec
+        Query.AdvancedForecastSpec
         Domain.SandboxSpec
         Query.ForecastSpec
         Domain.Book.AccountPropertySpec

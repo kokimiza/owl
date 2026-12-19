@@ -29,11 +29,11 @@ import Domain.Book.Account
     , subaccountRequirement
     , subaccountStatus
     )
-import Domain.Counterparty (CounterpartyState, findCounterpartyProblem)
 import Domain.Ledger.JournalEntry
 import Domain.Management (ManagementState, TagProblem (..), validateLineTags)
 import Domain.Management.Tags (Axis (..), AxisRequirement (..), hasAxisValue, tagCustom)
-import Domain.Office (OfficeState)
+import Domain.Master.Counterparty (CounterpartyState, findCounterpartyProblem)
+import Domain.Master.Office (OfficeState)
 import Domain.Period.FiscalYear (PeriodLookupResult (..), PeriodStatus (..))
 import Domain.Shared.Id (Id, Kind (..))
 

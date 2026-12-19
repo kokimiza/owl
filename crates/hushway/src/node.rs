@@ -154,6 +154,8 @@ pub enum Command {
         id: ObjectId,
         /// バイト列
         bytes: Vec<u8>,
+        /// 構成員の変更・鍵の更新を含む Tx か（9.11.5）
+        priority: bool,
     },
     /// 求められたオブジェクトがない
     ObjectMissing {
@@ -558,6 +560,7 @@ pub async fn start_with_discovery(
         discovery,
         mesh: MeshPlanner::new(),
         mdns_socket: None,
+        mdns_socket_v6: None,
         last_mdns: None,
         last_anti_entropy: Instant::now(),
         sync_limiter: RateLimiter::new(SYNC_BYTES_PER_SEC),
@@ -794,6 +797,19 @@ impl Conn {
         let _sent = self.send_framed(stream, &frame.encode(), SYNC_FRAME_MAX, out);
     }
 
+    /// 構成員の変更・鍵の更新を含む Tx は送信待ちの先頭側に入れる（9.11.5）。
+    fn send_sync_priority(&mut self, frame: &SyncFrame, out: &mut Vec<Event>) {
+        let stream = self.sync_streams().0;
+        let queued = frame::encode(&frame.encode(), SYNC_FRAME_MAX)
+            .is_ok_and(|framed| self.outbox(stream).push_priority(&framed).is_ok());
+        if !queued {
+            out.push(Event::Telemetry(Telemetry::StreamBlocked { conn: self.id, stream }));
+            self.abort();
+            return;
+        }
+        let _sent = self.pump(stream, out);
+    }
+
     fn send_evidence(&mut self, frame: &SyncFrame, out: &mut Vec<Event>) {
         let stream = self.evidence_streams().0;
         let _sent = self.send_framed(stream, &frame.encode(), SYNC_FRAME_MAX, out);
@@ -935,6 +951,7 @@ struct Driver {
     /// Full Mesh の接続計画（T12-01）
     mesh: MeshPlanner,
     mdns_socket: Option<UdpSocket>,
+    mdns_socket_v6: Option<UdpSocket>,
     last_mdns: Option<Instant>,
     last_anti_entropy: Instant,
     sync_limiter: RateLimiter,
@@ -1357,6 +1374,13 @@ impl Driver {
                 return;
             }
         }
+        if self.mdns_socket_v6.is_none()
+            && let Ok(socket) =
+                UdpSocket::bind((std::net::Ipv6Addr::UNSPECIFIED, mdns::MULTICAST_V6.1)).await
+        {
+            let _ignored = socket.join_multicast_v6(&mdns::MULTICAST_V6.0, 0);
+            self.mdns_socket_v6 = Some(socket);
+        }
         let due = self
             .last_mdns
             .is_none_or(|last| now.duration_since(last) >= MDNS_INTERVAL);
@@ -1370,11 +1394,33 @@ impl Driver {
                     .send_to(&mdns::query(), mdns::MULTICAST)
                     .await;
             }
+            if let Some(socket) = &self.mdns_socket_v6 {
+                let instance = hex_bytes(self.discovery.get(..8).unwrap_or_default());
+                let packet = mdns::advertisement(&instance, &self.discovery, self.addr);
+                let _ignored = socket.send_to(&packet, mdns::MULTICAST_V6).await;
+                let _ignored = socket
+                    .send_to(&mdns::query(), mdns::MULTICAST_V6)
+                    .await;
+            }
         }
         // 届いた広告を読み、同じ組織の端末に接続する（認証までは同期しない）
         let mut buf = [0_u8; 2048];
         let mut found_addrs = Vec::new();
         if let Some(socket) = &self.mdns_socket {
+            while let Ok((len, _from)) =
+                tokio::time::timeout(Duration::from_millis(1), socket.recv_from(&mut buf))
+                    .await
+                    .unwrap_or_else(|_| Err(io::Error::from(io::ErrorKind::WouldBlock)))
+            {
+                if let Some(found) = mdns::parse_advertisement(buf.get(..len).unwrap_or_default()) {
+                    let ours = hex_bytes(&self.discovery);
+                    if found.org == ours && found.addr != self.addr {
+                        found_addrs.push(found.addr);
+                    }
+                }
+            }
+        }
+        if let Some(socket) = &self.mdns_socket_v6 {
             while let Ok((len, _from)) =
                 tokio::time::timeout(Duration::from_millis(1), socket.recv_from(&mut buf))
                     .await
@@ -1561,7 +1607,7 @@ impl Driver {
                     self.start_sync(conn_id);
                 }
             },
-            Command::ObjectData { request, id, bytes } => {
+            Command::ObjectData { request, id, bytes, priority } => {
                 if let Some((conn_id, wanted)) = self.pending_objects.remove(&request)
                     && wanted == id
                     && self
@@ -1569,10 +1615,12 @@ impl Driver {
                         .allow(self.epoch.elapsed(), u64::try_from(bytes.len()).unwrap_or(u64::MAX))
                     && let Some(conn) = self.conns.iter_mut().find(|c| c.id == conn_id)
                 {
-                    conn.send_sync(
-                        &SyncFrame::Object { id, hash: object_hash(&bytes), bytes },
-                        &mut self.pending,
-                    );
+                    let frame = SyncFrame::Object { id, hash: object_hash(&bytes), bytes };
+                    if priority {
+                        conn.send_sync_priority(&frame, &mut self.pending);
+                    } else {
+                        conn.send_sync(&frame, &mut self.pending);
+                    }
                 }
             },
             Command::ObjectMissing { request, id } => {
@@ -1723,8 +1771,14 @@ impl Driver {
         }
         let mut packet = [0_u8; MAX_DATAGRAM];
         for conn in &mut self.conns {
-            // ponytail: ペーシング（SendInfo::at）は使わず即座に送る。転送の帯域制御で入れる
+            // ペーシング（9.11.5）：quiche の示す送信時刻まで待ってから送る
             while let Ok((len, info)) = conn.quic.send(&mut packet) {
+                if let Some(wait) = info
+                    .at
+                    .checked_duration_since(std::time::Instant::now())
+                {
+                    tokio::time::sleep(wait).await;
+                }
                 let datagram = packet.get(..len).unwrap_or_default();
                 if let Err(e) = self.socket.send_to(datagram, info.to).await {
                     self.pending

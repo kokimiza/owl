@@ -58,8 +58,8 @@ import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Domain.Book.Account (AccountId, Side (..), SubaccountId)
-import Domain.Counterparty (CounterpartyId)
 import Domain.Fact (FactContent (..), FactKind)
+import Domain.Master.Counterparty (CounterpartyId)
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.DateRange (DateRange, containsDay, rangeStart)
 import Domain.Shared.Id (PolicyId, PolicyRef (..), defaultPolicyId)

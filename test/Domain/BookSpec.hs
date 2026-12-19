@@ -18,10 +18,10 @@ import Support.LedgerFixtures (decisionId, draft, eid, fromDecision, line)
 
 import Domain.Book.Account qualified as A
 import Domain.Closing qualified as C
-import Domain.Counterparty qualified as Cp
 import Domain.Fact qualified as F
 import Domain.Ledger.Journal qualified as J
-import Domain.Office qualified as O
+import Domain.Master.Counterparty qualified as Cp
+import Domain.Master.Office qualified as O
 import Domain.Period.FiscalYear qualified as FY
 import Domain.Policy qualified as P
 import Domain.Reporting qualified as R

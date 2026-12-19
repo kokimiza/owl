@@ -19,6 +19,11 @@ module Interface.Catalog.Retro
     , meterEmpty
     , fillChar
     , spaceText
+    , barLevels
+    , axisMark
+    , bandOpen
+    , bandClose
+    , fillText
     )
 where
 
@@ -56,3 +61,16 @@ meterFull, meterEmpty, fillChar :: Char
 meterFull = '█'
 meterEmpty = '░'
 fillChar = '─'
+
+
+-- | 棒グラフ・スパークラインの8段階（低い順）。
+barLevels :: [Text]
+barLevels = map T.singleton "▁▂▃▄▅▆▇█"
+
+
+axisMark, bandOpen, bandClose :: Text
+fillText :: Text
+fillText = "─"
+axisMark = "│"
+bandOpen = "├"
+bandClose = "┤"

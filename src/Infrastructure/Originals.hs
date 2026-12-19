@@ -677,7 +677,7 @@ readLocalOriginal b disk evidenceId =
 
 
 {- | 取得した原本を自端末の保存先に書き、所在と検証を同じ Tx で記録する（9.11.8）。
-ハッシュが一致しなければ保存せず、失敗を返す。
+ハッシュが一致しなければ保存せず、所在と検証（Failed HashMismatch）を記録して失敗を返す。
 -}
 recordFetchedOriginalFile
     :: OpenBook
@@ -691,7 +691,6 @@ recordFetchedOriginalFile b disk evidenceId custodian bytes = runExceptT do
         maybe (throwError NoLocation) pure (E.findEvidence evidenceId (bookEvidence (openedState b)))
     let
         observed = E.hashContent bytes
-    unless (observed == E.contentHash evidence) (throwError OutputMismatch)
     key <- liftIO (currentDataKey b) >>= maybe (throwError KeyUnavailable) pure
     storage (storageIO (createDirectoryIfMissing True disk))
     provider <- providerForDisk b disk
@@ -700,19 +699,26 @@ recordFetchedOriginalFile b disk evidenceId custodian bytes = runExceptT do
     locator <-
         liftIO (sealLocator key (TE.encodeUtf8 (T.pack (objectName evidenceId artifact))))
             >>= maybe (throwError KeyUnavailable) pure
-    storage (writeOriginal disk evidenceId artifact bytes)
-    fst
-        <$> commit
-            ( runUseCase b \env st ->
-                recordFetchedOriginal
-                    env
-                    st
-                    ( RecordFetchedOriginalRequest
-                        evidenceId
-                        provider
-                        locator
-                        custodian
-                        (E.contentHash evidence)
-                        observed
-                    )
-            )
+    let
+        record =
+            commit
+                ( runUseCase b \env st ->
+                    recordFetchedOriginal
+                        env
+                        st
+                        ( RecordFetchedOriginalRequest
+                            evidenceId
+                            provider
+                            locator
+                            custodian
+                            (E.contentHash evidence)
+                            observed
+                        )
+                )
+    if observed == E.contentHash evidence
+        then do
+            storage (writeOriginal disk evidenceId artifact bytes)
+            fst <$> record
+        else do
+            _ <- record
+            throwError OutputMismatch

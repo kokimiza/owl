@@ -12,9 +12,9 @@ import Test.Hspec
 
 import Data.Map.Strict qualified as Map
 
-import Domain.Counterparty (CounterpartyId)
 import Domain.Evidence (DocumentFields (..), TaxRateAmount (..), noDocumentFields)
 import Domain.LegalRule hiding (applyEvent, decide)
+import Domain.Master.Counterparty (CounterpartyId)
 import Domain.Shared.Money (Currency (..), Money (..), RoundingMethod (..))
 import Domain.Shared.Ref (EntityRef (..))
 import Domain.Tax

@@ -12,7 +12,8 @@ Tx の正当性は「Tx を作った時点の Epoch で、その端末が有効�
 秘密の照合は 'AddPeer' の判断の中で行い、秘密は Tx に残らない。
 -}
 module Domain.Membership
-    ( OrganizationId
+    ( Organization
+    , OrganizationId
     , PeerId
     , InviteId
     , MemberSigningKey

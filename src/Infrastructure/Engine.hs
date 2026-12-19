@@ -116,7 +116,7 @@ unregistered =
 data SyncHandler = SyncHandler {
     -- 在庫のオブジェクト ID
     syncInventory :: IO [UUID]
-    , syncObject :: UUID -> IO (Maybe ByteString)
+    , syncObject :: UUID -> IO (Maybe (Bool, ByteString))
     , -- 自端末の Manifest（seq とバイト列）
       syncManifest :: IO (Maybe (Word64, ByteString))
     , -- 受け取ったオブジェクト（送った端末・オブジェクト ID・バイト列）
@@ -478,7 +478,13 @@ runOnce config events engine = do
                         relay pipes inbox listened challenges
                     ObjectRequest request objectId -> do
                         body <- syncObject (engineSync config) objectId
-                        send pipes (maybe (ObjectMissing request objectId) (ObjectData request objectId) body)
+                        send
+                            pipes
+                            ( maybe
+                                (ObjectMissing request objectId)
+                                (\(priority, bytes) -> ObjectData request objectId bytes priority)
+                                body
+                            )
                         relay pipes inbox listened challenges
                     ManifestRequest request -> do
                         manifest <- syncManifest (engineSync config)

@@ -100,6 +100,7 @@ message ObjectData {
   uint64 request = 1;
   bytes id = 2;               // 16 バイト
   bytes body = 3;
+  bool priority = 4;          // 構成員の変更・鍵の更新を含む Tx（9.11.5）
 }
 
 message ObjectMissing {

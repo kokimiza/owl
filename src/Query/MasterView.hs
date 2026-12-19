@@ -43,16 +43,16 @@ import Domain.Book.Account
     , Side
     , SubaccountRequirement
     )
-import Domain.Counterparty (CounterpartyId, CounterpartyRole, CounterpartyState)
-import Domain.JournalTemplate (JournalTemplateId, JournalTemplateState)
-import Domain.Office (OfficeId, OfficeState)
+import Domain.Master.Counterparty (CounterpartyId, CounterpartyRole, CounterpartyState)
+import Domain.Master.JournalTemplate (JournalTemplateId, JournalTemplateState)
+import Domain.Master.Office (OfficeId, OfficeState)
 import Domain.Shared.Id (displayId)
 import Domain.Shared.Money (minor, toMoney)
 
 import Domain.Book.Account qualified as Account
-import Domain.Counterparty qualified as Counterparty
-import Domain.JournalTemplate qualified as JournalTemplate
-import Domain.Office qualified as Office
+import Domain.Master.Counterparty qualified as Counterparty
+import Domain.Master.JournalTemplate qualified as JournalTemplate
+import Domain.Master.Office qualified as Office
 
 
 data ChartSection = ChartSection {

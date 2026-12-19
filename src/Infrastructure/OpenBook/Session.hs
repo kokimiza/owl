@@ -104,6 +104,7 @@ import Infrastructure.Store.Tx
     , StoredTx (..)
     , appendTxWithProofs
     , loadBook
+    , loadBookFull
     , storedHistory
     , storedTips
     , unlock
@@ -309,7 +310,7 @@ data BookCheck = BookCheck {
 -- | 正本をすべて読み込み、照合・線形化・再生する（9.6）。読めなければ 'StoreError'。
 checkBook :: KeyStore -> UUID -> FilePath -> IO (Either StoreError BookCheck)
 checkBook keys peer root =
-    loadBook keys root peer >>= \case
+    loadBookFull keys root peer >>= \case
         Left err -> pure (Left err)
         Right b -> do
             files <- storageIO (orphans (root </> "originals") (bookEvidence (storedState b)))

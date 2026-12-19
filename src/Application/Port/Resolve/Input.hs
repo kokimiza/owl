@@ -82,11 +82,6 @@ import Domain.Book
 import Domain.Book.Account (Side)
 import Domain.Clearing (AllocationInput (..), ClearingInput (..))
 import Domain.Closing (Ack (..))
-import Domain.Counterparty
-    ( CounterpartyInput (..)
-    , CounterpartyRole
-    , mkInvoiceRegistrationNumber
-    )
 import Domain.Decision
     ( Amends (..)
     , DecisionInput (..)
@@ -104,7 +99,6 @@ import Domain.Evidence
     , ScanInfo
     )
 import Domain.Fact (FactContent (..), FactDates, FactKind, KnowledgeInput)
-import Domain.JournalTemplate (JournalTemplateInput (..), TemplateLine (..))
 import Domain.Ledger.Journal
     ( EntryId
     , EntryKind (..)
@@ -113,7 +107,13 @@ import Domain.Ledger.Journal
     , correctionGroup
     )
 import Domain.Management.Tags (emptyLineTags)
-import Domain.Office (OfficeAddress (..), OfficeInput (..))
+import Domain.Master.Counterparty
+    ( CounterpartyInput (..)
+    , CounterpartyRole
+    , mkInvoiceRegistrationNumber
+    )
+import Domain.Master.JournalTemplate (JournalTemplateInput (..), TemplateLine (..))
+import Domain.Master.Office (OfficeAddress (..), OfficeInput (..))
 import Domain.Period.FiscalYear (FiscalYearId (..))
 import Domain.Policy (StandardRef, Treatment)
 import Domain.Shared.Actor (Actor)

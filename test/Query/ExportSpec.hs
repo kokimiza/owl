@@ -22,7 +22,6 @@ import Domain.Book.Account
     , findAccountByCode
     , parent
     )
-import Domain.Counterparty (counterpartyId, findAllCounterparties)
 import Domain.Event (DomainEvent (..))
 import Domain.Ledger.Journal
     ( DraftInput (..)
@@ -35,6 +34,7 @@ import Domain.Ledger.Journal
     , findPostedEntries
     )
 import Domain.Management.Tags (emptyLineTags)
+import Domain.Master.Counterparty (counterpartyId, findAllCounterparties)
 import Domain.Reporting (allReports, finalizedId)
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.Money (Currency (JPY), Money (..), mkPositive)

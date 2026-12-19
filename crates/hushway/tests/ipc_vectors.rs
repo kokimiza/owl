@@ -117,6 +117,7 @@ fn owl_to_engine_vectors_read_into_the_expected_requests() {
                 request: 9,
                 id: [0xa1; 16],
                 bytes: vec![1, 2, 3],
+                priority: true,
             }),
         ),
         (

@@ -96,15 +96,17 @@ import GHC.Generics (Generic)
 import Data.Map.Strict qualified as Map
 
 import Domain.Book.Account (AccountId, Side (..), SubaccountId, opposite)
-import Domain.Counterparty (CounterpartyId, CounterpartyProblem)
 import Domain.Management.Tags
-    ( Axis
+    ( AllocationId
+    , Axis
     , DepartmentId
     , DimensionId
     , DimensionValueId
     , LineTags
     , Occurrence
+    , PeriodKey
     )
+import Domain.Master.Counterparty (CounterpartyId, CounterpartyProblem)
 import Domain.Period.FiscalYear (PeriodId)
 import Domain.Shared.Id
 import Domain.Shared.Money
@@ -139,6 +141,8 @@ data Origin
       FromRecurrence Occurrence
     | -- | 期首の取崩し（6.24.4、MG12）。誤りを正す取消（'ReversalOf'）とは別の由来
       ScheduledReversalOf EntryId
+    | -- | 費用配賦から作った下書き（6.24.6、MG15）。確定は利用者の操作による
+      FromAllocation AllocationId PeriodKey
     deriving stock (Data, Eq, Generic, Show)
 
 

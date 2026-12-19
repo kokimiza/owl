@@ -11,11 +11,11 @@ import Test.QuickCheck hiding (reason)
 import Data.Map.Strict qualified as Map
 
 import Domain.Book.Account hiding (applyEvent, decide)
-import Domain.JournalTemplate (TemplateLine (..), emptyJournalTemplates)
 import Domain.Ledger.Journal hiding (applyEvent, decide, management, offices)
 import Domain.Management
 import Domain.Management.Tags
-import Domain.Office (OfficeAddress (..), OfficeId, OfficeInput (..), emptyOffices)
+import Domain.Master.JournalTemplate (TemplateLine (..), emptyJournalTemplates)
+import Domain.Master.Office (OfficeAddress (..), OfficeId, OfficeInput (..), emptyOffices)
 import Domain.Shared.DateRange (DateRange, mkDateRange)
 import Domain.Shared.Id (Id, Kind (..), LineId (..))
 import Query.DimensionView
@@ -26,7 +26,7 @@ import Support.LedgerFixtures
 
 import Domain.Book.Account qualified as Account
 import Domain.Ledger.Journal qualified as Journal
-import Domain.Office qualified as Office
+import Domain.Master.Office qualified as Office
 
 
 dimId :: DimensionId

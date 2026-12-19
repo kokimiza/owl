@@ -15,13 +15,13 @@
 | 0 | — | 会計の中核 | 完了 | 12（12/0/0） |
 | 1 | — | 文書の整備 | 一部 | 1（0/1/0） |
 | 2 | P0 | 会計上の変更の管理 | 完了 | 6（6/0/0） |
-| 3 | P0 | 証憑と法定保存のドメイン | 一部 | 10（8/2/0） |
+| 3 | P0 | 証憑と法定保存のドメイン | 一部 | 10（9/1/0） |
 | 4 | P0 | Storage Provider・検索・税務調査向けの出力 | 完了 | 5（5/0/0） |
-| 5 | P0 | Canonical Store・バックアップと復元 | 一部 | 7（6/1/0） |
-| 6 | P0 | 暗号・鍵・データ移行 | 一部 | 3（2/1/0） |
+| 5 | P0 | Canonical Store・バックアップと復元 | 完了 | 7（7/0/0） |
+| 6 | P0 | 暗号・鍵・データ移行 | 完了 | 3（3/0/0） |
 | 7 | P0 | Rust の workspace・IPC・プロセスの監督・justfile・CI | 完了 | 9（9/0/0） |
 | 8 | P0 | Peer の認証・ペアリング・Membership | 一部 | 5（4/1/0） |
-| 9 | P0 | 2 台の同期 | 一部 | 9（5/4/0） |
+| 9 | P0 | 2 台の同期 | 一部 | 9（7/2/0） |
 | 10 | P0 | CLI・受入・性能・公開ドキュメント | 一部 | 18（4/10/4） |
 | 11 | P1 | 仕訳辞書 | 一部 | 1（0/1/0） |
 | 12 | P1 | Full Mesh・Discovery Lease・Actor/承認 | 一部 | 4（1/3/0） |
@@ -29,7 +29,7 @@
 | 14 | P1 | スキャナ保存・インボイス・仕入税額控除・判断規則・特定電磁的記録 | 一部 | 5（0/5/0） |
 | 15 | P1 | 税務調査向けの出力・hledger 形式の出力・専門家に見せる資料 | 一部 | 3（0/3/0） |
 | 16 | P1 | 管理会計 | 一部 | 6（0/6/0） |
-| 17 | P2 | 予算・費用配賦・資金繰り予測の高度なモデル | 未着手 | 3（0/0/3） |
+| 17 | P2 | 予算・費用配賦・資金繰り予測の高度なモデル | 一部 | 3（0/3/0） |
 | 18 | P1 | 契約台帳・期限エンジン | 一部 | 2（0/2/0） |
 | 19 | P1 | 制作資産・補助金・法人化/承継・関係当事者・源泉徴収/申告・主体/承継アクセス | 未着手 | 8（0/0/8） |
 | 20 | P2 | ロイヤリティの変動対価・決算期変更/廃業/清算・継続企業の評価記録 | 未着手 | 3（0/0/3） |
@@ -76,14 +76,14 @@
 | --- | --- | --- | --- | --- | --- |
 | T3-01 | Evidence の拡張（6.3）：原本（子エンティティ・Artifact ID・取得経路・取得日時・取得者・取得元）、書類の種類（FR-EVD-001 の全種）、記載事項の抽出値と確認値（確認の履歴）、Waiver の理由（未入手・紛失） | 完了 | `Domain/Evidence`・`Application/Command/Evidence/ConfirmDocumentFields` | — | 異なるアルゴリズムのハッシュの比較の禁止（E8）は T5-01、複数の所在（AC-074）は T3-05 |
 | T3-02 | Taxpayer：課税期間ごとの属性（申告の種類・青色申告・課税状態・インボイスの登録・会計期間・課税期間・規則の版）と `ConsumptionTaxMethod` の履歴（6.18） | 完了 | `Domain/Taxpayer`・`Taxpayer/{Profile,Method}` | — | 計算方式の適用可否は規則のデータで評価（2割・3割特例の境界は規則から読む）。AC-075・TP1〜TP5 |
-| T3-03 | LegalRule（6.19）：規則の型（対象・施行日と適用期間・前提・値・例外・評価の版・出典・確認状態）、規則の検査、規則の組、評価の日による版の選択（`RuleGap`）、帳簿への採用の記録（`RuleSetAdopted`）、判定の根拠の表示（FR-RUL-006。専門家の確認を待つ状態は持たない）、法令上の例外の Waiver、同梱の規則のデータ（`rules/jp` の 19 規則、組の版 `jp-2026.12`。一次資料で 2026-12-09 に確認）とその読込 | 一部 | `Domain/LegalRule`・`Domain/LegalRule/Ref`・`Application/Command/LegalRule/AdoptRuleSet`・`Interface/Presenter/LegalRule/Review`・`Infrastructure/RuleData`・`rules/jp` | 3割特例の根拠条項の番号（国税庁の案内で確認、条番号は未確認）。法人の特定事項記載書類（2026-04-01 以後開始の事業年度）は書類の区分を足すときに登録 | — |
+| T3-03 | LegalRule（6.19）：規則の型（対象・施行日と適用期間・前提・値・例外・評価の版・出典・確認状態）、規則の検査、規則の組、評価の日による版の選択（`RuleGap`）、帳簿への採用の記録（`RuleSetAdopted`）、判定の根拠の表示（FR-RUL-006。専門家の確認を待つ状態は持たない）、法令上の例外の Waiver、同梱の規則のデータ（`rules/jp` の 19 規則、組の版 `jp-2026.12`。一次資料で確認、3割特例は平成28年改正法附則第51条の3）とその読込 | 一部 | `Domain/LegalRule`・`Domain/LegalRule/Ref`・`Application/Command/LegalRule/AdoptRuleSet`・`Interface/Presenter/LegalRule/Review`・`Infrastructure/RuleData`・`rules/jp` | 法人の特定事項記載書類（2026-04-01 以後開始の事業年度）は書類の区分を足すときに登録 | — |
 | T3-04 | Preservation：保存区分・保存義務・保存措置・運用の申告・評価（`NeedsReview`）・保存期間の計算・電子取引データの検索要件の免除と猶予の評価・削除を止める理由（6.20） | 完了 | `Domain/Preservation`・`Preservation/{Classification,Retention,Obligation,Measure,Practice,Compliance}` | — | 税務調査向けの出力（`RecordInspectionExport`）は T4。P-22・P-23・P-24 と法令の境界値のテストあり |
 | T3-05 | Storage：保存先・所在・検証・可用性の観測・所在の削除（6.21） | 完了 | `Domain/Storage`・`Storage/{Provider,Location}` | — | ST1〜ST6・AC-072・AC-074。実際の読み書きは T4 |
 | T3-06 | Tax の P0 部分：TaxAssessment 集約（6.16.1・6.16.4） | 完了 | `Domain/Tax` | — | 判定は規則の根拠か `RuleGap` を持ち、再評価は置き換えの記録。登録状況・仕入税額控除は P1（T14-02・T14-03） |
 | T3-07 | 例外的な削除（redaction、9.15・DEC-022・DEC-031）のドメイン：原本の削除と保存義務の評価 | 完了 | `Domain/Redaction`・`Evidence` の `Redacted` | — | 値の抹消（`RedactionHash`・値のオブジェクト）と `owl redact` は Canonical Store（T5）の後 |
-| T3-08 | 拠点（Office、6.23.1）：帳簿作成時の初回拠点、主たる拠点の切替・閉鎖（MS1・MS2）、CHK-MST-01 | 完了 | `Domain/Office`・`Application/Command/Master/{RegisterOffice,ChangeOffice,SetPrimaryOffice,CloseOffice}`・帳簿作成画面の拠点の入力欄 | — | `OfficeView`・`owl master office` は T10-06・T10-16 |
+| T3-08 | 拠点（Office、6.23.1）：帳簿作成時の初回拠点、主たる拠点の切替・閉鎖（MS1・MS2）、CHK-MST-01 | 完了 | `Domain/Master/Office`・`Application/Command/Master/{RegisterOffice,ChangeOffice,SetPrimaryOffice,CloseOffice}`・帳簿作成画面の拠点の入力欄 | — | `OfficeView`・`owl master office` は T10-06・T10-16 |
 | T3-09 | 補助科目（6.1.3・6.23.3）：Account 集約の子エンティティ、指定必須、明細の補助科目の検証（MS5・J13）、`SubaccountBalanceView`（MS6） | 完了 | `Domain/Book/Account`・`Domain/Ledger/PostingService`・`Application/Command/Chart/{Add,Change,Deactivate,Reactivate}Subaccount`・`SetSubaccountRequirement`・`Query/SubaccountBalanceView`・`Domain/Book/Readiness`（CHK-MST-03） | — | — |
-| T3-10 | 取引先（Counterparty、6.23.2）：登録・変更・無効化、登録番号の形式（MS7）、Fact・JournalLine・Evidence の取引先を自由文字列から `CounterpartyId` へ（保存形式の変更は初回リリース前） | 一部 | `Domain/Counterparty`・`Domain/{Fact,Evidence,Ledger/PostingService}`（参照の検証。取消・訂正は元の参照を引き継ぐ）・`Domain/Book/Readiness`（CHK-MST-02）・`Application/Command/Master/{Register,Change,Deactivate,Reactivate}Counterparty`・`Application/Command/Evidence/ChangeEvidenceCounterparty`。取引の一括記録は取引先を名称で受け取り、同じ名称の有効な取引先がなければ同じ Tx で登録する | `CounterpartyView` と TUI のマスタ画面は T10-06・T10-16。設計書 3.4 の `Domain/Master/` への移動（Office・Counterparty）は未実施 | — |
+| T3-10 | 取引先（Counterparty、6.23.2）：登録・変更・無効化、登録番号の形式（MS7）、Fact・JournalLine・Evidence の取引先を自由文字列から `CounterpartyId` へ | 完了 | `Domain/Master/Counterparty`（Office とともに `Domain/Master/` へ移動）・`Domain/{Fact,Evidence,Ledger/PostingService}`（参照の検証）・`Domain/Book/Readiness`（CHK-MST-02）・`Application/Command/Master/{Register,Change,Deactivate,Reactivate}Counterparty`・`Query/MasterView.counterpartyView` と TUI マスタ画面（T10-16） | — | — |
 
 ## Phase 4：Storage Provider・検索・税務調査向けの出力（完了）
 
@@ -95,7 +95,7 @@
 | T4-04 | 電子取引データの検索 | 完了 | `Query.EvidenceSearch`・`owl evidence search`。確認済みの取引年月日・金額の範囲と取引先の複合条件、運用の申告・記録済みの評価と根拠の表示（AC-078） | — | — |
 | T4-05 | 最小限の税務調査向けの出力 | 完了 | `Query.Compliance.InspectionExport`・`owl compliance export`。期間指定、出力前確認、原本・CSV・書面用一覧、再読込照合、失敗理由、`InspectionExported` と照合成功時の保存措置（AC-079） | — | 完全な出力は P1 |
 
-## Phase 5：Canonical Store・バックアップと復元（一部）
+## Phase 5：Canonical Store・バックアップと復元（完了）
 
 | ID | 項目 | 状態 | 完了範囲 | 残り・未検証 | 関連・備考 |
 | --- | --- | --- | --- | --- | --- |
@@ -103,16 +103,16 @@
 | T5-02 | Tx DAG（親 Tx の集合、9.3） | 完了 | `Codec`（Tx 本体の形式 2：親を Tx ID と `TxDigest` で参照）・`Store.Tx` | — | — |
 | T5-03 | Manifest（9.4） | 完了 | `Store.Manifest`（端末ごと・seq・前の Manifest のハッシュ・末端・Tx の数）・巻き戻しの検出・`Engine.watchBook` の告知 | — | — |
 | T5-04 | 原子的な書込（ロック・fsync・rename、9.5） | 完了 | `Store.Layout`（`withLock`・`writeDurably`）・`owl unlock`・9.5.3 の障害の注入 | — | — |
-| T5-05 | 読込・検証・再生（9.6） | 一部 | `Store.Tx.loadBook`（照合の失敗は照会のみ・Equivocation の拒否）・`owl check`・右下の確認の表示 | 状態キャッシュ（9.13）は未実装（毎回すべて読む。性能の話で、正しさには影響しない） | — |
+| T5-05 | 読込・検証・再生（9.6） | 完了 | `Store.Tx.loadBook`（照合の失敗は照会のみ・Equivocation の拒否）・状態キャッシュ（9.13.1、`Store.StateCache`：DEK で暗号化、接頭辞一致で差分再生、`owl check` は全件再生）・右下の確認の表示 | — | — |
 | T5-06 | 形式の版（9.7） | 完了 | `owl.toml` の `book.format`・Envelope・Tx 本体・Manifest・目録の版 | — | — |
 | T5-07 | バックアップと復元（9.14） | 完了 | `Infrastructure/Backup`・`owl backup`・`owl backup verify`・`owl restore` | — | 目録のハッシュと末端は署名・暗号化した要約で照合する。差分・遠隔・世代管理・自動のバックアップは候補（未定） |
 
-## Phase 6：暗号・鍵・データ移行（一部）
+## Phase 6：暗号・鍵・データ移行（完了）
 
 | ID | 項目 | 状態 | 完了範囲 | 残り・未検証 | 関連・備考 |
 | --- | --- | --- | --- | --- | --- |
 | T6-01 | 正規化 JSON・Ed25519 の署名・XChaCha20-Poly1305 の暗号化（9.8） | 完了 | `Infrastructure.Crypto`（crypton）・`Crypto.Envelope`（RFC 8785 正規化・アルゴリズム ID・AAD に見出し）・Tx/Manifest/バックアップ要約の封印と読込時の検証。改ざん・鍵違い・差替えは拒否（P-20 テスト） | — | — |
-| T6-02 | 鍵の保管・包装・更新・復旧コード | 一部 | `Crypto.KeyStore`（OS 資格情報ストア、fail-closed）・鍵包装（X25519+HKDF、往復テスト）・`owl init` の復旧コード表示と確認・復旧パッケージ（全 DEK/EEK 版、Argon2id）・`owl peer recover`・`owl peer rotate-keys`（新版で以後のオブジェクトを暗号化、古い版は保持、分岐中は拒否） | 状態キャッシュ（9.13）の暗号化は未実装 | — |
+| T6-02 | 鍵の保管・包装・更新・復旧コード | 完了 | `Crypto.KeyStore`（OS 資格情報ストア、fail-closed）・鍵包装（X25519+HKDF、往復テスト）・`owl init` の復旧コード表示と確認・復旧パッケージ（全 DEK/EEK 版、Argon2id）・`owl peer recover`・`owl peer rotate-keys`（新版で以後のオブジェクトを暗号化、古い版は保持、分岐中は拒否） | — | — |
 | T6-03 | データ移行（9.16、`owl migrate`） | 完了 | `Store.Migration`（`--dry-run`、移行前後の状態・件数・完全性の照合、一致したときだけ切替、移行元は `.migrated-v1/` に保全） | — | 旧形式の原本（`evidence/sha256/`）の移行は対象外。該当時は変更せず中止する |
 
 ## Phase 7：Rust の workspace・IPC・プロセスの監督・justfile・CI（完了）
@@ -136,7 +136,7 @@
 | T8-01 | 阻止条件：quiche の公開 API で TLS Exporter の値を取り出せることの確認 | 完了 | `hushway::exporter`・`tests/exporter.rs`（quiche 0.30.1） | — | — |
 | T8-02 | 2 台の QUIC 接続（Raw QUIC・ALPN `owl/1`・connection migration の無効化・使い捨ての TLS 鍵） | 完了 | `hushway::{node,tls}`、`EngineSpec` の 2 台の結合テスト | — | — |
 | T8-03 | Peer の認証の手順（ストリーム 0 での証明の交換と判定の中継） | 完了 | `hushway::auth`・`Engine` の `Authenticator`・`Infrastructure.Membership`（署名と検証、Membership に基づく判定。未知の Epoch・失効後・組織や帳簿の不一致は拒否） | — | 相手の Epoch が新しい場合の同期してからの再試行は Phase 9 |
-| T8-04 | ペアリング（9.10.3、`owl peer invite/join`） | 一部 | `owl peer invite/join/list/show/role/revoke`・招待コードと HMAC・指紋の承認・`KeyEnvelope` の配布（全 DEK/EEK 版）・認証後のペイロード（hushway は中身を解釈しない） | 参加には帳簿の複製が要る（正本の転送は Phase 9）。QR コード表示は未実装 | — |
+| T8-04 | ペアリング（9.10.3、`owl peer invite/join`） | 一部 | `owl peer invite/join/list/show/role/revoke`・招待コードと HMAC・招待コードの QR 表示（`Infrastructure.QrCode`）・指紋の承認・`KeyEnvelope` の配布（全 DEK/EEK 版）・認証後のペイロード（hushway は中身を解釈しない） | 参加には帳簿の複製が要る（正本の転送は Phase 9） | — |
 | T8-05 | Membership と失効・Membership Epoch（6.22） | 完了 | `Domain.Membership`・Epoch の Tx/Manifest への組込み・失効と鍵の更新・復旧（Root 鍵の署名で全端末を失効）・読込時の作成者検証 | — | AC-084。失効後に作られた受信 Tx の拒否は Quarantine（Phase 9） |
 
 ## Phase 9：2 台の同期（一部）
@@ -146,12 +146,12 @@
 | T9-01 | Gossip（告知・中継・本人の告知の優先・新しく認証された端末への送信） | 完了 | `hushway::gossip`・`Engine.watchBook` | — | — |
 | T9-02 | 再送と送信の待ち行列 | 完了 | `hushway::{retry,outbox}` | — | — |
 | T9-03 | Anti-Entropy（Manifest の照合と欠落の補完） | 一部 | `hushway::sync`（範囲ハッシュ・Want）・`Infrastructure.Sync.Store`・IPC 在庫/オブジェクト/Manifest 要求。接続時・5 分周期・告知契機・`SyncNow` | 実 LAN・実 QUIC は VM の UDP 制約で未検証。AC-088 | — |
-| T9-04 | 転送・帯域制御 | 一部 | 同期/原本ストリーム分離、urgency 優先度、トークンバケット（同期 8 MiB/s・原本 1 MiB/s・同時原本 2） | 構成員変更 Tx の優先クラスは hushway からは判別できず同期ストリーム一括。flush 時ペーシングなし | — |
+| T9-04 | 転送・帯域制御 | 完了 | 同期/原本ストリーム分離、urgency 優先度、トークンバケット（同期 8 MiB/s・原本 1 MiB/s・同時原本 2）、構成員・利用者構成の変更 Tx の優先クラス（owl が IPC で伝え、hushway の送信待ちで先頭側に入れる。鍵の更新は Tx に現れないため対象外）、flush 時のペーシング（quiche の送信時刻を待つ） | — | — |
 | T9-05 | Quarantine と検証・正本への昇格 | 完了 | `Infrastructure.Sync.Store`（形式・帳簿・復号・正規化・署名・Membership/Epoch・権限・DAG・ドメイン、親待ち再検証、`owl sync quarantine [--discard]`） | — | 承認検証は T12-04 で実装。AC-087 |
 | T9-06 | 決定論的な統合 Tx・Attestation・Equivocation の拒否 | 完了 | `Application.Command.Merge`（親 ID 順・UUIDv8・無署名内容の再計算検証）、Attestation オブジェクト、同一 Tx ID 異 digest・同一オブジェクト ID 異内容の証拠保全 | — | AC-085 |
 | T9-07 | 競合と解決 Tx（`owl sync conflicts/resolve`） | 完了 | `conflictReport`（試算表の差を含む）・`resolveBranches`（除外 Tx と理由を記録、履歴に残す）・CLI | — | AC-086 |
-| T9-08 | 原本の明示的な取得（`owl evidence fetch`） | 一部 | `Infrastructure.Sync.Fetch`・転送鍵（EEK 包装）・ChunkHash・ContentHash 照合・所在/検証の同一 Tx 記録 | ハッシュ不一致時の `EvidenceVerified (Failed)` 記録は未実装。AC-089 | — |
-| T9-09 | mDNS による発見 | 一部 | `hushway::mdns`（`_owl._udp`、TXT は不透明な組織値のみ、認証まで同期しない） | IPv4 のみ。実 LAN 未検証 | — |
+| T9-08 | 原本の明示的な取得（`owl evidence fetch`） | 完了 | `Infrastructure.Sync.Fetch`・転送鍵（EEK 包装）・ChunkHash・ContentHash 照合・所在/検証の同一 Tx 記録。ハッシュ不一致時は保存せず所在と `EvidenceVerified (Failed HashMismatch)` を記録 | — | AC-089 |
+| T9-09 | mDNS による発見 | 一部 | `hushway::mdns`（`_owl._udp`、A/AAAA、ff02::fb と 224.0.0.251、TXT は不透明な組織値のみ、認証まで同期しない） | 実 LAN 未検証（IPv4・IPv6 の両方で広告・発見する） | — |
 
 ## Phase 10：CLI・受入・性能・公開ドキュメント（一部）
 
@@ -227,13 +227,13 @@
 | T16-05 | 確率的資金繰り予測：Kaplan–Meier・離散時間生存モデル・モンテカルロ法・初到達時刻・CFaR・バックテストと評価指標・`ForecastSpec`（6.24.7） | 一部 | `Query.Forecast` 純粋関数（Kaplan–Meier、補対数対数・person-period 集約・IRLS、SplitMix64 による再現可能なモンテカルロ、中央値と予測区間、期日ベース基準、初到達・資金不足確率と Wilson 区間・CFaR・期待ショートフォール・必要な流動性、学習不足時は確率的予測を出さない、MAE/RMSE/MASE/Brier/CRPS/Pinball/被覆率/較正、ローリングオリジン検証と「基準より改善した場合だけ採用可能」） | 帳簿（未消込明細・定期取引）から入力を組み立てる入口と CLI/TUI、取引先区分ごとの推定（現状は全体の推定＋疎な取引先の警告）、説明変数の自動導出 | — |
 | T16-06 | 仮想帳簿（6.24.8。MG16・MG17） | 一部 | `Domain.Sandbox`（起点＋仮想イベント列、正本と同じ検証、締め・報告承認／交付・Membership 等は拒否、正本を変えない MG16、報告は承認不可・出力ラベル MG17）、`SandboxView`（起点・差分・古さ） | 端末ローカル保存（`.owl/sandbox/`）と CLI/TUI 入口、起点の祖先だけの再生との接続 | — |
 
-## Phase 17：予算・費用配賦・資金繰り予測の高度なモデル（未着手）
+## Phase 17：予算・費用配賦・資金繰り予測の高度なモデル（一部）
 
 | ID | 項目 | 状態 | 完了範囲 | 残り・未検証 | 関連・備考 |
 | --- | --- | --- | --- | --- | --- |
-| T17-01 | 予算と予実差異（6.24.5） | 未着手 | — | 項目の実装 | — |
-| T17-02 | 費用配賦（6.24.6。MG14・MG15） | 未着手 | — | 項目の実装 | — |
-| T17-03 | 多状態モデル・BSTS・階層ベイズ（6.24.7.3・6.24.7.5） | 未着手 | — | 項目の実装 | — |
+| T17-01 | 予算と予実差異（6.24.5） | 一部 | `Budget` 集約（版の追記・会計年度の一致検証）、`BudgetVarianceView`（確定／下書き実績の集計、予算にないセルの実績も表示、比率は有理数）、管理会計画面の予算タブ（表・達成率メーター・推移） | CLI/TUI 本体への組み込み（Mode・キー）、予算の入力画面 | — |
+| T17-02 | 費用配賦（6.24.6。MG14・MG15） | 一部 | `AllocationRule` の版、`calculateAllocation`（有理数・端数配分・MG14 の性質テスト）、`draftAllocation`（配賦元実績から下書き、転記キーで二重防止 MG15）、`AllocationView`、配賦タブ（表・構成比メーター） | CLI/TUI 本体への組み込み、基準値の入力画面 | — |
+| T17-03 | 多状態モデル・BSTS・階層ベイズ（6.24.7.3・6.24.7.5） | 一部 | `Query.AdvancedForecast`：競合リスクの累積発生（Aalen–Johansen）、吸収マルコフ連鎖（基本行列・吸収確率）、部分決済比率、階層ベイズ離散時間ハザード（変量効果の部分プーリング、Metropolis-within-Gibbs、決定的シード）、BSTS（局所線形トレンド＋季節、カルマンフィルタ、予測区間）、複合ポアソン、採用ゲート、予測タブ（区間の帯・スパークライン） | スパイク・アンド・スラブの説明変数選択、収入・支出の誤差共分散、帳簿からの入力組立と CLI/TUI 本体への組み込み、実データでのバックテスト | Scott & Varian (2014)、Aalen & Johansen (1978)、Saini et al. (2024) |
 
 ## Phase 18：契約台帳・期限エンジン（一部）
 

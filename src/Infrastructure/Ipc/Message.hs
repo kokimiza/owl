@@ -208,8 +208,8 @@ data ToEngine
     | PairPayload Word64 ByteString
     | -- | Anti-Entropy の在庫（要求番号・16 バイトずつ並べたオブジェクト ID）
       Inventory Word64 ByteString
-    | -- | 転送する暗号化オブジェクト（要求番号・オブジェクト ID・バイト列）
-      ObjectData Word64 UUID ByteString
+    | -- | 転送する暗号化オブジェクト（要求番号・オブジェクト ID・バイト列・優先クラスか）
+      ObjectData Word64 UUID ByteString Bool
     | ObjectMissing Word64 UUID
     | -- | 自端末の Manifest（要求番号・seq・バイト列）
       ManifestData Word64 Word64 ByteString
@@ -294,8 +294,14 @@ encodeToEngine =
         Announce n hash -> message 6 (varint 1 n <> bytes 2 hash)
         PairPayload conn payload -> message 7 (varint 1 conn <> bytes 2 payload)
         Inventory request ids -> message 8 (varint 1 request <> bytes 2 ids)
-        ObjectData request objectId body ->
-            message 9 (varint 1 request <> bytes 2 (uuidBytes objectId) <> bytes 3 body)
+        ObjectData request objectId body priority ->
+            message
+                9
+                ( varint 1 request
+                    <> bytes 2 (uuidBytes objectId)
+                    <> bytes 3 body
+                    <> varint 4 (if priority then 1 else 0)
+                )
         ObjectMissing request objectId ->
             message 10 (varint 1 request <> bytes 2 (uuidBytes objectId))
         ManifestData request manifestSeq body ->

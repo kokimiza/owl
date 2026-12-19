@@ -43,12 +43,12 @@ import Domain.Book
     )
 import Domain.Book.Account (AccountType (..), Side (..))
 import Domain.Book.Transaction (TxLink (..), linearize)
-import Domain.Counterparty (emptyCounterparties)
 import Domain.Decision (PeriodEffect (..))
 import Domain.Event (DomainEvent)
 import Domain.Evidence (hashContent)
 import Domain.Ledger.JournalEntry (LedgerState, findPostedEntries, lineIds)
 import Domain.LegalRule
+import Domain.Master.Counterparty (emptyCounterparties)
 import Domain.Preservation.Retention
     ( DocumentCategory (..)
     , RetentionInput (..)
@@ -119,12 +119,13 @@ import Domain.Book.Account qualified as Account
 import Domain.Contract qualified as Contract
 import Domain.Deadline qualified as Deadline
 import Domain.Evidence qualified as Evidence
-import Domain.JournalTemplate qualified as JournalTemplate
+import Domain.Master.JournalTemplate qualified as JournalTemplate
+import Domain.Master.Office qualified as Office
 import Domain.Membership qualified as Membership
-import Domain.Office qualified as Office
 import Domain.Period.FiscalYear qualified as Year
 import Domain.Reporting qualified as Report
 import Domain.Storage.Discovery qualified as Discovery
+import Query.AdvancedForecast qualified as Advanced
 import Query.EvidenceSearch qualified as Search
 import Query.ExploratorySearch qualified as Explore
 import Query.Forecast qualified as Forecast
@@ -477,6 +478,37 @@ main = do
             , bench
                 "kaplan-meier (1000 observations)"
                 (whnf (length . Forecast.kaplanMeier) benchTraining)
+            , bench
+                "bsts forecast (48 points, 500 draws)"
+                ( whnf
+                    ( length
+                        . show
+                        . Advanced.fitBsts (Advanced.BstsSpec 12 12 42 500)
+                    )
+                    [100 + fromIntegral (t `mod` 12) | t <- [0 .. 47 :: Int]]
+                )
+            , bench
+                "hierarchical hazard (400 observations, 500 iterations)"
+                ( whnf
+                    (length . show . Advanced.fitHierarchicalHazard 42 500)
+                    [ Advanced.GroupObservation
+                        (T.pack ("group" <> show (i `mod` 8)))
+                        1
+                        (even i)
+                        []
+                    | i <- [1 .. 400 :: Int]
+                    ]
+                )
+            , bench
+                "absorbing markov (12 bands)"
+                ( whnf
+                    (length . show . uncurry Advanced.absorbingAnalysis)
+                    ( [ [if i == j then 0.5 else if j == i + 1 then 0.3 else 0 | j <- [0 .. 11 :: Int]]
+                      | i <- [0 .. 11 :: Int]
+                      ]
+                    , replicate 12 [0.15, 0.05]
+                    )
+                )
             ]
         , bgroup
             "crypto"

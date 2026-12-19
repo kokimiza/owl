@@ -60,7 +60,6 @@ import GHC.Generics (Generic)
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
-import Domain.Counterparty (CounterpartyId, mkInvoiceRegistrationNumber)
 import Domain.LegalRule
     ( Condition
     , EffectivePeriod (..)
@@ -79,6 +78,7 @@ import Domain.LegalRule
     , selectRule
     , selectRuleOverlapping
     )
+import Domain.Master.Counterparty (CounterpartyId, mkInvoiceRegistrationNumber)
 import Domain.Shared.DateRange (containsDay, rangeEnd, rangeStart)
 import Domain.Shared.Id
 import Domain.Shared.Money

@@ -14,7 +14,7 @@ import Application.Port.Resolve.Error (resolved)
 import Application.Port.Resolve.Reference (displayJournalTemplateIn, resolveJournalTemplate)
 import Application.Port.Resolve.Value (resolveReason)
 import Domain.Book (BookCommand (..), BookState, bookJournalTemplates)
-import Domain.JournalTemplate (JournalTemplateCommand (..))
+import Domain.Master.JournalTemplate (JournalTemplateCommand (..))
 
 
 reactivateJournalTemplate

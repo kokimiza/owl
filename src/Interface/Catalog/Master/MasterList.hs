@@ -17,7 +17,7 @@ import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, s
 import Data.Text qualified as T
 
 import Domain.Book.Account (AccountType (..))
-import Domain.Counterparty (CounterpartyRole (..))
+import Domain.Master.Counterparty (CounterpartyRole (..))
 import Interface.Catalog.Language (Language, localeOf)
 import Interface.Controller.Master.MasterList (MasterTab (..))
 
