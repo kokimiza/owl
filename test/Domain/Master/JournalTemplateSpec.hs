@@ -6,10 +6,14 @@ import Data.Maybe (isNothing)
 import Test.Hspec hiding (after)
 
 import Domain.Book.Account (AccountCommand (..), ChartState, Side (..), SubaccountRequirement (..))
-import Domain.Master.Counterparty (CounterpartyCommand (..), CounterpartyId, CounterpartyProblem (..))
-import Domain.Master.JournalTemplate
 import Domain.Ledger.JournalEntry (DraftInput (..), EntryKind (..), LineInput (..), Origin (..))
 import Domain.Management.Tags (emptyLineTags)
+import Domain.Master.Counterparty
+    ( CounterpartyCommand (..)
+    , CounterpartyId
+    , CounterpartyProblem (..)
+    )
+import Domain.Master.JournalTemplate
 import Domain.Shared.Money (Currency (..), Money (..))
 import Support.Fixtures
 

@@ -102,5 +102,7 @@ writeStateCache key root cache = do
                 dir = root </> ".owl" </> "cache"
                 path = stateCachePath root
                 tmp = path <> ".tmp"
-            _ <- try (createDirectoryIfMissing True dir >> BS.writeFile tmp (nonce <> cipher) >> renameFile tmp path) :: IO (Either IOException ())
+            _ <-
+                try (createDirectoryIfMissing True dir >> BS.writeFile tmp (nonce <> cipher) >> renameFile tmp path)
+                    :: IO (Either IOException ())
             pure ()

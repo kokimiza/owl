@@ -139,8 +139,8 @@ competingRisksCif hazards
 
 data AbsorbingAnalysis = AbsorbingAnalysis {
     aaFundamental :: [[Double]]
--- ^ 基本行列 N=(I-Q)^-1。
-    , aaAbsorption :: [[Double]]
+    , -- \^ 基本行列 N=(I-Q)^-1。
+      aaAbsorption :: [[Double]]
     -- ^ 吸収確率 B = NR（列は決済・貸倒れ）。
     , aaExpectedSojourn :: [Double]
     -- ^ 各帯から吸収までの期待期間（N の行和）。
@@ -342,8 +342,8 @@ data GroupObservation = GroupObservation {
 
 data HierarchicalHazardFit = HierarchicalHazardFit {
     hhIntercept :: Double
--- ^ 全体の切片（事後平均）。
-    , hhGroupEffects :: [(Text, Double)]
+    , -- \^ 全体の切片（事後平均）。
+      hhGroupEffects :: [(Text, Double)]
     -- ^ 群ごとの変量効果 b_i（事後平均、部分プーリング済み）。
     , hhSigma :: Double
     -- ^ 変量効果の標準偏差 σ（事後平均）。
@@ -481,8 +481,8 @@ normalLogPdf mean sd x =
 
 data BstsSpec = BstsSpec {
     bsSeasonalPeriod :: Int
--- ^ 季節周期 S（1 なら季節成分なし）。
-    , bsHorizon :: Int
+    , -- \^ 季節周期 S（1 なら季節成分なし）。
+      bsHorizon :: Int
     , bsSeed :: Word64
     , bsDraws :: Int
     }
@@ -491,8 +491,8 @@ data BstsSpec = BstsSpec {
 
 data BstsForecast = BstsForecast {
     bfQuantiles :: [(Double, Double, Double)]
--- ^ 期間ごとの（下限10%・中央値・上限90%）。
-    , bfLevel :: Double
+    , -- \^ 期間ごとの（下限10%・中央値・上限90%）。
+      bfLevel :: Double
     , bfTrend :: Double
     , bfObservationSd :: Double
     }
@@ -728,8 +728,8 @@ fitBsts spec series
 
 data CompoundPoissonEstimate = CompoundPoissonEstimate {
     cpRate :: Double
--- ^ 期間あたりの発生頻度 ν。
-    , cpAmountMean :: Double
+    , -- \^ 期間あたりの発生頻度 ν。
+      cpAmountMean :: Double
     , cpAmountVariance :: Double
     , cpPeriodMean :: Double
     -- ^ 期間合計の平均 ν・E[Y]。
