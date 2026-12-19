@@ -99,6 +99,8 @@ import Domain.Ingestion qualified as Ingestion
 import Domain.JournalTemplate qualified as JournalTemplate
 import Domain.Ledger.JournalEntry qualified as Journal
 import Domain.LegalRule qualified as LegalRule
+import Domain.Management qualified as Management
+import Domain.Management.Tags qualified as Tags
 import Domain.Membership qualified as Membership
 import Domain.Office qualified as Office
 import Domain.Period.FiscalYear qualified as Period
@@ -140,8 +142,11 @@ txFormat :: Int
 txFormat = 2
 
 
+{- | 2：明細の分類（LineTags）・逆仕訳の予定・勘定科目の軸の要否を追加（6.24）。
+版 1 のイベントは、欠けた項目を既定値で補って読む。
+-}
 eventVersion :: Int
-eventVersion = 1
+eventVersion = 2
 
 
 -- | 保存した Tx の body：ヘッダ・作成した端末・親の 'TxDigest'・イベント。
@@ -326,8 +331,9 @@ decodeTxBody = parseEither $ Aeson.withObject "Tx" \o -> do
                 _ -> fail "link は genesis・follows・merges・resolves のどれか一つ"
         fromStoredList = Aeson.withArray "merges" (traverse refOf . toList)
         eventOf = Aeson.withObject "event" \o -> do
-            version "イベントの版" eventVersion =<< o .: "v"
-            fromStored (Object (KeyMap.delete "v" o))
+            v <- o .: "v"
+            eventVersionAtLeast v
+            fromStored (upgradeEvent v (Object (KeyMap.delete "v" o)))
 
 
 -- | 移行専用。開発形式の親参照と数値の金額を読み取る。
@@ -353,8 +359,9 @@ decodeDevelopmentTx bytes = Aeson.eitherDecode bytes >>= parseEither (Aeson.with
                 (Nothing, Nothing, Just ps) -> Merges <$> fromStored ps <*> field o "order"
                 _ -> fail "移行元の親参照が不正"
         event = Aeson.withObject "event" \o -> do
-            version "イベントの版" eventVersion =<< o .: "v"
-            fromStored (convertMoney (Object (KeyMap.delete "v" o)))
+            v <- o .: "v"
+            eventVersionAtLeast v
+            fromStored (upgradeEvent v (convertMoney (Object (KeyMap.delete "v" o))))
         convertMoney = \case
             Object o
                 | Just (String "Money") <- KeyMap.lookup "tag" o ->
@@ -379,6 +386,54 @@ version :: String -> Int -> Int -> Parser ()
 version what supported v = do
     when (v > supported) (fail (what <> " " <> show v <> " はこの OWL より新しい。OWL を更新すること"))
     unless (v == supported) (fail ("未知の" <> what <> " " <> show v))
+
+
+-- | 読めるイベントの版は 1 から 'eventVersion' まで。
+eventVersionAtLeast :: Int -> Parser ()
+eventVersionAtLeast v = do
+    when
+        (v > eventVersion)
+        (fail ("イベントの版 " <> show v <> " はこの OWL より新しい。OWL を更新すること"))
+    unless (v >= 1) (fail ("未知のイベントの版 " <> show v))
+
+
+{- | 版 1 のイベントに、版 2 で足した項目の既定値を補う。
+
+明細の分類は空、逆仕訳の予定はなし、勘定科目の軸の要否は空。
+正本のバイト列は変えず、復号のときにだけ補う。
+-}
+upgradeEvent :: Int -> Value -> Value
+upgradeEvent v value
+    | v >= 2 = value
+    | otherwise = go value
+    where
+        emptyTags =
+            object
+                [ "tag" .= String "LineTags"
+                , "tagOffice" .= Null
+                , "tagDepartment" .= Null
+                , "tagCustom" .= Array mempty
+                ]
+        go = \case
+            Object o -> Object (KeyMap.map go (patch o))
+            Array xs -> Array (fmap go xs)
+            other -> other
+        patch o = case KeyMap.lookup "tag" o of
+            Just (String "JournalLine") -> case KeyMap.lookup "contents" o of
+                Just (Array contents)
+                    | length contents == 9 ->
+                        KeyMap.insert
+                            "contents"
+                            (Array (contents <> pure emptyTags))
+                            o
+                _ -> o
+            Just (String "JournalEntry") ->
+                KeyMap.insertWith (\_ old -> old) "reversalPlan" Null o
+            Just (String "Account") ->
+                KeyMap.insertWith (\_ old -> old) "axisRequirements" (Array mempty) o
+            Just (String "LineInput") ->
+                KeyMap.insertWith (\_ old -> old) "liTags" emptyTags o
+            _ -> o
 
 
 -- | RFC 8785 に従った正規化 JSON（9.2.3）。
@@ -1374,6 +1429,48 @@ instance Stored JournalTemplate.JournalTemplateInput
 
 
 instance Stored JournalTemplate.JournalTemplateEvent
+
+
+instance Stored Tags.Axis
+
+
+instance Stored Tags.AxisRequirement
+
+
+instance Stored Tags.LineTags
+
+
+instance Stored Tags.Occurrence
+
+
+instance Stored Journal.ReversalPlan
+
+
+instance Stored Management.DimensionStatus
+
+
+instance Stored Management.DimensionValue
+
+
+instance Stored Management.DepartmentInput
+
+
+instance Stored Management.HierarchyVersion
+
+
+instance Stored Management.DayOfMonth
+
+
+instance Stored Management.Schedule
+
+
+instance Stored Management.RecurringInput
+
+
+instance Stored Management.TagReassignment
+
+
+instance Stored Management.ManagementEvent
 
 
 instance Stored Contract.ContractKind

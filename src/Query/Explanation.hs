@@ -84,6 +84,8 @@ data BalanceGroupKey
     | ByReversal Journal.EntryId Reason
     | ByCorrection Journal.EntryId
     | ByOpening
+    | ByRecurrence Journal.EntryId
+    | ByScheduledReversal Journal.EntryId
     deriving stock (Eq, Ord, Show)
 
 
@@ -240,6 +242,8 @@ explainBalance projection accountId asOf =
             Journal.CorrectionOf original _ _ -> ByCorrection original
             Journal.AdjustmentOf original _ -> ByCorrection original
             Journal.OpeningBalance -> ByOpening
+            Journal.FromRecurrence _ -> ByRecurrence (contributionEntry contribution)
+            Journal.ScheduledReversalOf original -> ByScheduledReversal original
         decisionFacts decision =
             maybe [] (Map.keys . Decision.decisionBasedOn) $
                 Decision.findDecision decision (bookDecisions state)

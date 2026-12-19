@@ -59,6 +59,7 @@ import Domain.Book.Account
     )
 import Domain.Counterparty (CounterpartyId, CounterpartyProblem, CounterpartyState)
 import Domain.Ledger.JournalEntry (DraftInput (..), EntryKind (..), LineInput (..), Origin (..))
+import Domain.Management.Tags (emptyLineTags)
 import Domain.Shared.Id
 import Domain.Shared.Money (Currency (..), Money (..), Positive, minor, toMoney)
 import Domain.Shared.Reason (Reason)
@@ -329,7 +330,7 @@ expandTemplate
     -> Either [JournalTemplateError] DraftInput
 expandTemplate context date description amounts reason template =
     toEither $
-        DraftInput Regular date chosenDescription lines' (Manual reason) Nothing
+        DraftInput Regular date chosenDescription lines' (Manual reason) Nothing Nothing
             <$ ( check (isActive template) (JournalTemplateInactive (journalTemplateId template))
                     *> check (not (any blank description)) BlankJournalTemplateDescription
                     *> validateReferences context content
@@ -351,6 +352,7 @@ expandTemplate context date description amounts reason template =
                 Nothing
                 Nothing
                 Nothing
+                emptyLineTags
             | (n, line) <- numbered
             , Just amount <- [amountOf n line]
             ]

@@ -36,6 +36,7 @@ import Domain.Ingestion (IngestionEvent)
 import Domain.JournalTemplate (JournalTemplateEvent)
 import Domain.Ledger.JournalEntry (JournalEvent)
 import Domain.LegalRule (LegalRuleEvent)
+import Domain.Management (ManagementEvent)
 import Domain.Membership (MembershipEvent)
 import Domain.Office (OfficeEvent)
 import Domain.Period.FiscalYear (PeriodEvent)
@@ -113,6 +114,7 @@ allEventTags =
         , namesOf "RedactionEvent" (Proxy :: Proxy RedactionEvent)
         , namesOf "MembershipEvent" (Proxy :: Proxy MembershipEvent)
         , namesOf "ActorEvent" (Proxy :: Proxy ActorEvent)
+        , namesOf "ManagementEvent" (Proxy :: Proxy ManagementEvent)
         ]
 
 
@@ -250,7 +252,7 @@ spec = do
                     T.isInfixOf "\n" text `shouldBe` False
                     T.isInfixOf ": " text `shouldBe` False
                     T.isInfixOf "\"format\":2" text `shouldBe` True
-                    T.isInfixOf "\"v\":1" text `shouldBe` True
+                    T.isInfixOf "\"v\":2" text `shouldBe` True
                     T.isInfixOf "\"genesis\":true" text `shouldBe` True
                     canonicalJson <$> decode @Value bytes `shouldBe` Just bytes
                 [] -> expectationFailure "empty history"
@@ -271,7 +273,48 @@ spec = do
                 decodeTx (tamper (atKey "format" (const (Number 1))) bytes) `shouldSatisfy` rejected
         it "rejects a newer event version" $
             withFirstTx \bytes ->
-                decodeTx (tamper (firstEvent (atKey "v" (const (Number 2)))) bytes) `shouldSatisfy` rejected
+                decodeTx (tamper (firstEvent (atKey "v" (const (Number 3)))) bytes) `shouldSatisfy` rejected
+        it "reads a version 1 event by filling the fields added in version 2" $ do
+            h <- closingHistory
+            let
+                downgrade = \case
+                    Object o ->
+                        Object
+                            ( KeyMap.map
+                                downgrade
+                                ( KeyMap.delete
+                                    "reversalPlan"
+                                    ( KeyMap.delete
+                                        "axisRequirements"
+                                        (KeyMap.delete "liTags" (patchLine o))
+                                    )
+                                )
+                            )
+                    Array xs -> Array (fmap downgrade xs)
+                    other -> other
+                patchLine o = case (KeyMap.lookup "tag" o, KeyMap.lookup "contents" o) of
+                    (Just (String "JournalLine"), Just (Array contents)) ->
+                        KeyMap.insert "contents" (Array (take 9 (toList contents) `asArray` contents)) o
+                    _ -> o
+                asArray xs _ = foldr (\x acc -> pure x <> acc) mempty xs
+                toVersion1 bytes =
+                    tamper
+                        ( atKey "events" \case
+                            Array es ->
+                                toJSON
+                                    [ case downgrade event of
+                                        Object o -> Object (KeyMap.insert "v" (Number 1) o)
+                                        other -> other
+                                    | event <- toList es
+                                    ]
+                            other -> other
+                        )
+                        bytes
+            sequence_
+                [ decodeTx (toVersion1 (encodeTx header (toList events)))
+                    `shouldBe` Right (header, toList events)
+                | (header, events) <- historyTxs h
+                ]
         it "rejects an unknown event kind" $
             withFirstTx \bytes ->
                 decodeTx (tamper (firstEvent (atKey "tag" (const (String "BogusEvent")))) bytes)

@@ -61,6 +61,11 @@ data Kind
     | KInvitation
     | KContract
     | KRegistrationCheck
+    | KDimension
+    | KDimensionValue
+    | KDepartment
+    | KRecurring
+    | KSandbox
 
 
 newtype Id (k :: Kind) = Id UUID
@@ -203,6 +208,21 @@ instance HasPrefix 'KActor where prefix _ = "ACT"
 
 
 instance HasPrefix 'KSession where prefix _ = "SES"
+
+
+instance HasPrefix 'KDimension where prefix _ = "DIM"
+
+
+instance HasPrefix 'KDimensionValue where prefix _ = "DMV"
+
+
+instance HasPrefix 'KDepartment where prefix _ = "DEP"
+
+
+instance HasPrefix 'KRecurring where prefix _ = "RCR"
+
+
+instance HasPrefix 'KSandbox where prefix _ = "SBX"
 
 
 -- | 表示形式：接頭辞と UUID 末尾 8 桁（乱数部）。

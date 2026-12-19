@@ -681,6 +681,12 @@ stateEdges state =
                         [derived decision | decision <- toList decisions]
                     Journal.Manual _ -> []
                     Journal.OpeningBalance -> []
+                    Journal.FromRecurrence _ -> []
+                    Journal.ScheduledReversalOf original ->
+                        [ (mkEdge Reverses (entity (RefJournal (Journal.entryId entry))) (entity (RefJournal original))) {
+                            edgeEffectiveOn = Just (Journal.accountingDate entry)
+                            }
+                        ]
                     Journal.ReversalOf original reason ->
                         [ (mkEdge Reverses (entity (RefJournal (Journal.entryId entry))) (entity (RefJournal original))) {
                             edgeEffectiveOn = Just (Journal.accountingDate entry)

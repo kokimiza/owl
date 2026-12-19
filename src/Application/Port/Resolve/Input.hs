@@ -112,6 +112,7 @@ import Domain.Ledger.Journal
     , LineInput (..)
     , correctionGroup
     )
+import Domain.Management.Tags (emptyLineTags)
 import Domain.Office (OfficeAddress (..), OfficeInput (..))
 import Domain.Period.FiscalYear (FiscalYearId (..))
 import Domain.Policy (StandardRef, Treatment)
@@ -181,6 +182,7 @@ resolveLineInput state request =
             , liDueDate = lrDueDate request
             , liMemo = lrMemo request
             , liResource = resource
+            , liTags = emptyLineTags
             }
     )
         <$> resolved accountOf

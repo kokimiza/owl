@@ -41,6 +41,9 @@ library
         Domain.JournalTemplate
         Domain.Deadline
         Domain.Office
+        Domain.Management.Tags
+        Domain.Management
+        Domain.Sandbox
         Domain.Book
         Domain.Book.Command
         Domain.Book.Context
@@ -108,6 +111,11 @@ library
         Query.SubaccountBalanceView
         Query.SubsequentEventView
         Query.OpenItemView
+        Query.DimensionView
+        Query.RecurringView
+        Query.ReversalView
+        Query.Forecast
+        Query.SandboxView
         Query.ActorView
         Query.Traceability
         Query.Export
@@ -510,6 +518,8 @@ library
         Interface.Presenter.Network.Pulse
         Interface.View.Name
         Interface.View.Theme
+        Interface.View.Retro
+        Interface.Catalog.Retro
         Interface.View.Notice
         Interface.View.Header
         Interface.Catalog.Header
@@ -748,6 +758,9 @@ test-suite owl-test
         Domain.JournalTemplateSpec
         Domain.DeadlineSpec
         Domain.OfficeSpec
+        Domain.ManagementSpec
+        Domain.SandboxSpec
+        Query.ForecastSpec
         Domain.Book.AccountPropertySpec
         Domain.Period.FiscalYearSpec
         Domain.Ledger.JournalSpec
@@ -858,6 +871,7 @@ test-suite owl-test
         Interface.CliSpec
         Interface.Utf8Spec
         Interface.View.NoticeSpec
+        Interface.View.RetroSpec
         Infrastructure.Crypto.RecoverySpec
         Interface.TuiSpec
     build-depends:

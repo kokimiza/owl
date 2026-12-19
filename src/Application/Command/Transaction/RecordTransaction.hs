@@ -31,6 +31,7 @@ import Domain.Book
     , bookLedger
     )
 import Domain.Book.Account (Side (..))
+import Domain.Management.Tags (emptyLineTags)
 import Domain.Shared.Money (toMoney)
 import Domain.Shared.Ref (EntityRef (..))
 
@@ -88,6 +89,7 @@ recordTransaction env state request = do
                 , Journal.liDueDate = Nothing
                 , Journal.liMemo = Nothing
                 , Journal.liResource = Nothing
+                , Journal.liTags = emptyLineTags
                 }
         content =
             Fact.FactContent {

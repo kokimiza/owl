@@ -13,6 +13,9 @@ module Interface.Catalog.Export.Export
     , omissionFigureContributionsText
     , omissionOtherAggregatesText
     , omissionRecordDetailsText
+    , omissionHledgerDetailsText
+    , omissionAdvisorMappingText
+    , unsupportedScopeText
     , omissionUnknownText
     , noBookText
     , divergedText
@@ -67,10 +70,16 @@ omissionEvidenceOriginalsText = omissionEvidenceOriginals . localeOf
 omissionFigureContributionsText
     , omissionOtherAggregatesText
     , omissionRecordDetailsText
+    , omissionHledgerDetailsText
+    , omissionAdvisorMappingText
+    , unsupportedScopeText
         :: Language -> Text
 omissionFigureContributionsText = omissionFigureContributions . localeOf
 omissionOtherAggregatesText = omissionOtherAggregates . localeOf
 omissionRecordDetailsText = omissionRecordDetails . localeOf
+omissionHledgerDetailsText = omissionHledgerDetails . localeOf
+omissionAdvisorMappingText = omissionAdvisorMapping . localeOf
+unsupportedScopeText = unsupportedScope . localeOf
 
 
 omissionUnknownText :: Language -> Text -> Text

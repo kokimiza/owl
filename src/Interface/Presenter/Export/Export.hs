@@ -36,6 +36,8 @@ presentOmission lang = \case
     OmissionFigureContributions -> omissionFigureContributionsText lang
     OmissionOtherAggregates -> omissionOtherAggregatesText lang
     OmissionRecordDetails -> omissionRecordDetailsText lang
+    OmissionHledgerDetails -> omissionHledgerDetailsText lang
+    OmissionAdvisorMapping -> omissionAdvisorMappingText lang
 
 
 presentExportError :: Language -> ExportError -> Text
@@ -47,6 +49,7 @@ presentExportError lang = \case
     UnknownExportAccount _ -> unknownAccountText lang
     UnknownExportCounterparty _ -> unknownCounterpartyText lang
     UnknownExportSubaccount _ -> unknownSubaccountText lang
+    UnsupportedExportScope -> unsupportedScopeText lang
 
 
 presentExportFileError :: Language -> ExportFileError -> Text

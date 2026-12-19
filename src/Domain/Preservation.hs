@@ -28,6 +28,11 @@ module Domain.Preservation
     , findDeclaration
     , findAssessment
     , findAssessmentsOf
+    , allClassifications
+    , allObligations
+    , allPreservationRecords
+    , allDeclarations
+    , allComplianceAssessments
     , EvidenceFacts (..)
     , PreservationContext (..)
     , PreservationCommand (..)
@@ -126,6 +131,31 @@ findDeclaration p = fmap NonEmpty.head . Map.lookup p . declarations
 
 findAssessment :: ComplianceId -> PreservationState -> Maybe ComplianceAssessment
 findAssessment i = Map.lookup i . assessments
+
+
+-- | すべての保存区分の履歴（証憑ごと、新しい記録が先頭。完全な税務調査向けの出力用）。
+allClassifications :: PreservationState -> [(Id 'KEvidence, [Classification])]
+allClassifications = map (fmap toList) . Map.toList . classifications
+
+
+-- | すべての保存義務（義務 ID の順）。
+allObligations :: PreservationState -> [PreservationObligation]
+allObligations = Map.elems . obligations
+
+
+-- | すべての保存措置の記録（記録 ID の順）。
+allPreservationRecords :: PreservationState -> [PreservationRecord]
+allPreservationRecords = Map.elems . records
+
+
+-- | すべての運用の申告（課税期間ごと、新しい記録が先頭）。
+allDeclarations :: PreservationState -> [(TaxPeriodId, [PracticeDeclaration])]
+allDeclarations = map (fmap toList) . Map.toList . declarations
+
+
+-- | すべての法定保存の評価（評価 ID の順）。
+allComplianceAssessments :: PreservationState -> [ComplianceAssessment]
+allComplianceAssessments = Map.elems . assessments
 
 
 -- | 証憑の評価（新しい評価が先頭）。

@@ -72,7 +72,7 @@ commandUsage = \case
     Explain ->
         "owl explain ID | balance ACCOUNT [--as-of DATE] | figure REPORT FIGURE-KEY [--book DIR]"
     Export ->
-        "owl export journal [--format csv|json] | report [REPORT] [--format csv|json|text] | trace [ID] [--format json] | all [--format json] [--out NEW_FILE] [--period YYYY-MM | --from DATE --to DATE] [--at TX] [--account ACCOUNT] [--counterparty CP] [--book DIR]"
+        "owl export journal|report [REPORT]|trace [ID]|all|inspection|hledger|advisor [blue-return|income-expense|consumption-tax|corporate-statements|account-breakdown|business-overview] [--format csv|json|text|hledger] [--out NEW_FILE] [--period YYYY-MM | --from DATE --to DATE] [--at TX] [--account ACCOUNT] [--counterparty CP] [--book DIR]"
     Check -> "owl check [--book DIR]"
     Unlock -> "owl unlock --force [--book DIR]"
     Backup -> "owl backup DEST [--book DIR] [--with-originals] | owl backup verify PATH"

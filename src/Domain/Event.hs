@@ -31,6 +31,7 @@ import Domain.Ingestion (IngestionEvent)
 import Domain.JournalTemplate (JournalTemplateEvent)
 import Domain.Ledger.JournalEntry (JournalEvent)
 import Domain.LegalRule (LegalRuleEvent)
+import Domain.Management (ManagementEvent)
 import Domain.Membership (MembershipEvent)
 import Domain.Office (OfficeEvent)
 import Domain.Period.FiscalYear (PeriodEvent)
@@ -73,6 +74,7 @@ data DomainEvent
     | RedactionEvent RedactionEvent
     | MembershipEvent MembershipEvent
     | ActorEvent ActorEvent
+    | ManagementEvent ManagementEvent
     deriving stock (Data, Eq, Generic, Show)
 
 

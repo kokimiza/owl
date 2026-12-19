@@ -13,6 +13,11 @@ module Interface.Catalog.Keys
     , lookupKeys
     , exploreKeys
     , hintLine
+    , helpTitleText
+    , helpCloseText
+    , helpCloseKeysText
+    , isHelpCloseKey
+    , helpSections
     )
 where
 
@@ -27,7 +32,7 @@ import Graphics.Vty qualified as Vty
 import Interface.Catalog.Language (Language, localeOf)
 import Interface.Controller.Form (FormKey (..))
 import Interface.Controller.Journal.JournalList (JournalKey (..))
-import Interface.Controller.Keys (ScreenKeys (..))
+import Interface.Controller.Keys (ScreenKeys (..), keyHints)
 import Interface.Controller.Master.Lookup (LookupKey (..))
 import Interface.Controller.Master.MasterList (MasterKey (..), MasterTab (..))
 import Interface.Controller.Preferences.Settings (SettingsKey (..))
@@ -52,13 +57,14 @@ journalKeys lang = ScreenKeys keys say
     where
         locale = localeOf lang
         keys = \case
-            JournalPrevious -> [bind Vty.KUp]
-            JournalNext -> [bind Vty.KDown]
+            JournalPrevious -> [bind Vty.KUp, bind 'k']
+            JournalNext -> [bind Vty.KDown, bind 'j']
             NewTransaction -> [bind 'n']
             ReverseSelected -> [bind 'r']
             OpenMasterFromJournal -> [masterKey]
             OpenSettings -> [bind 's']
             OpenExplore -> [bind '/']
+            JournalHelp -> [bind '?']
             Quit -> [bind 'q', bind Vty.KEsc]
         say = \case
             JournalPrevious -> journalPrevious locale
@@ -68,6 +74,7 @@ journalKeys lang = ScreenKeys keys say
             OpenMasterFromJournal -> journalMasterData locale
             OpenSettings -> journalSettings locale
             OpenExplore -> journalExplore locale
+            JournalHelp -> journalHelp locale
             Quit -> journalQuit locale
 
 
@@ -76,12 +83,13 @@ settingsKeys lang = ScreenKeys keys say
     where
         locale = localeOf lang
         keys = \case
-            SettingsPrevious -> [bind Vty.KUp]
-            SettingsNext -> [bind Vty.KDown]
+            SettingsPrevious -> [bind Vty.KUp, bind 'k']
+            SettingsNext -> [bind Vty.KDown, bind 'j']
             ValuePrevious -> [bind Vty.KLeft]
             ValueNext -> [bind Vty.KRight]
             SaveSettings -> [bind Vty.KEnter]
             CancelSettings -> [bind Vty.KEsc]
+            SettingsHelp -> [bind '?']
             OpenMasterFromSettings -> [masterKey]
         say = \case
             SettingsPrevious -> settingsPrevious locale
@@ -90,6 +98,7 @@ settingsKeys lang = ScreenKeys keys say
             ValueNext -> settingsNextValue locale
             SaveSettings -> settingsSave locale
             CancelSettings -> settingsCancel locale
+            SettingsHelp -> settingsHelp locale
             OpenMasterFromSettings -> settingsMasterDataDiscardChanges locale
 
 
@@ -103,8 +112,8 @@ masterKeys lang tab = ScreenKeys keys say
         keys = \case
             NextTab -> [bind Vty.KRight, bind '\t']
             PreviousTab -> [bind Vty.KLeft, bind Vty.KBackTab]
-            MasterPrevious -> [bind Vty.KUp]
-            MasterNext -> [bind Vty.KDown]
+            MasterPrevious -> [bind Vty.KUp, bind 'k']
+            MasterNext -> [bind Vty.KDown, bind 'j']
             AddItem -> on [OfficesTab, AccountsTab, CounterpartiesTab, TemplatesTab] 'n'
             EditItem -> on [OfficesTab, AccountsTab, CounterpartiesTab, TemplatesTab] 'e'
             ToggleItem -> on [OfficesTab, AccountsTab, CounterpartiesTab, TemplatesTab] 'd'
@@ -113,6 +122,7 @@ masterKeys lang tab = ScreenKeys keys say
             AddSubItem -> on [AccountsTab] 'b'
             RequirementItem -> on [AccountsTab] 'o'
             ApplyItem -> on [TemplatesTab] 'a'
+            MasterHelp -> [bind '?']
             CloseMaster -> [bind Vty.KEsc, masterKey]
             QuitFromMaster -> [bind 'q']
         on tabs c = [bind c | tab `elem` tabs]
@@ -131,6 +141,7 @@ masterKeys lang tab = ScreenKeys keys say
             AddSubItem -> masterAddSubAccount locale
             RequirementItem -> masterSubAccountRequired locale
             ApplyItem -> masterApplyTemplate locale
+            MasterHelp -> masterHelp locale
             CloseMaster -> masterBack locale
             QuitFromMaster -> masterQuit locale
 
@@ -165,8 +176,8 @@ lookupKeys lang = ScreenKeys keys say
     where
         locale = localeOf lang
         keys = \case
-            PickPrevious -> [bind Vty.KUp]
-            PickNext -> [bind Vty.KDown]
+            PickPrevious -> [bind Vty.KUp, bind 'k']
+            PickNext -> [bind Vty.KDown, bind 'j']
             PickAccept -> [bind Vty.KEnter]
             PickAcceptNext -> [bind '\t']
             PickAcceptPrevious -> [bind Vty.KBackTab]
@@ -207,3 +218,36 @@ keyName b
     | b == bind Vty.KRight = "→"
     | b == ctrl ' ' || b == ctrl '@' = "Ctrl+Space"
     | otherwise = ppBinding b
+
+
+-- | ヘルプ画面の題と閉じ方。
+helpTitleText, helpCloseText, helpCloseKeysText :: Language -> Text
+helpTitleText lang = helpTitle (localeOf lang)
+helpCloseText lang = helpClose (localeOf lang)
+helpCloseKeysText lang = helpCloseKeys (localeOf lang)
+
+
+{- | ヘルプ画面の中身：画面ごとに、受理キーから生成した案内（キーと説明）。
+案内と受理キーがずれないよう、'keyHints' と同じ出所から作る。
+-}
+helpSections :: Language -> [(Text, [(Text, Text)])]
+helpSections lang =
+    [ (helpJournal locale, entries (journalKeys lang))
+    , (helpMaster locale, entries (masterKeys lang AccountsTab))
+    , (helpSettings locale, entries (settingsKeys lang))
+    , (helpForm locale, entries (formKeys lang True))
+    , (helpLookup locale, entries (lookupKeys lang))
+    , (helpExplore locale, entries (exploreKeys lang))
+    ]
+    where
+        locale = localeOf lang
+        entries :: (Bounded k, Enum k, Ord k, Show k) => ScreenKeys k -> [(Text, Text)]
+        entries keys =
+            [ (T.intercalate "/" (nubOrd (map keyName bs)), description)
+            | (bs, description) <- keyHints keys
+            ]
+
+
+-- | ヘルプを閉じるキー（Esc・?・q）。元の画面に戻るだけで、終了はしない。
+isHelpCloseKey :: Vty.Key -> Bool
+isHelpCloseKey key = key `elem` [Vty.KEsc, Vty.KChar '?', Vty.KChar 'q']

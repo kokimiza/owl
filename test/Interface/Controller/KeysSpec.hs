@@ -50,7 +50,7 @@ spec = do
         it "is left to the input fields on a form" $
             any (\l -> accepts (formKeys English l) (bind 'm')) [False, True] `shouldBe` False
         it "shows the keys in the hint line" $
-            hintLine (keyHints (journalKeys Japanese)) `shouldSatisfy` \line -> all (`elem` T.words line) ["m", "↑", "q/Esc"]
+            hintLine (keyHints (journalKeys Japanese)) `shouldSatisfy` \line -> all (`elem` T.words line) ["m", "↑/k", "↓/j", "?", "q/Esc"]
 
     describe "マスタ画面のタブ" $ do
         it "switches tabs with Tab and Shift+Tab, wrapping at the ends" $ do

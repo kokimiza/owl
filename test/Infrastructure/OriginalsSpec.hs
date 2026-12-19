@@ -293,6 +293,12 @@ spec = around withOriginal $ describe "electronic originals" do
                 _ -> expectationFailure "Expected one CSV data row"
             recorded <- measures f
             recorded `shouldContain` [P.ExportedForInspection]
+            -- FR-INS-005: 同じフォルダに完全版の区画（会計記録・判定・訂正・監査の証跡）
+            complete <- BS.readFile (out </> "complete.json")
+            complete `shouldSatisfy` BS.isInfixOf "\"kind\": \"inspection\""
+            complete `shouldSatisfy` BS.isInfixOf "\"audit_trail\""
+            complete `shouldSatisfy` BS.isInfixOf "\"needs_review\""
+            complete `shouldSatisfy` BS.isInfixOf "\"encrypted\": false"
         it "FR-INS-004 lists missing originals without recording success" \f -> do
             path <- original f.disk
             removeFile path

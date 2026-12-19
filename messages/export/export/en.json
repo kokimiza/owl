@@ -21,6 +21,12 @@
     "text": "No finalized report in the selected range. Finalize a report first, or widen the range."
   },
   "omission": {
+    "advisorMapping": {
+      "text": "Undecided: which field of the filing document each figure belongs to. Figures are grouped by account with their basis; do not treat this as a completed form, an expert guarantee, or a tax authority certification."
+    },
+    "hledgerDetails": {
+      "text": "Omitted in hledger format: decision rationale, relations, evidence, and unbalanced drafts (excluded count is in the file header). The OWL book remains the original."
+    },
     "decisionRationale": {
       "text": "Omitted: the rationale of accounting decisions (use the JSON format or owl explain)."
     },
@@ -111,5 +117,8 @@
       "path": "Text"
     },
     "text": "Wrote {count} rows to {path}."
+  },
+  "unsupportedScope": {
+    "text": "This export does not accept --account or --counterparty filters, because a partial export would break balances or hide records. Narrow by date instead."
   }
 }

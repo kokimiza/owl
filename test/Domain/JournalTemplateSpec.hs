@@ -9,6 +9,7 @@ import Domain.Book.Account (AccountCommand (..), ChartState, Side (..), Subaccou
 import Domain.Counterparty (CounterpartyCommand (..), CounterpartyId, CounterpartyProblem (..))
 import Domain.JournalTemplate
 import Domain.Ledger.JournalEntry (DraftInput (..), EntryKind (..), LineInput (..), Origin (..))
+import Domain.Management.Tags (emptyLineTags)
 import Domain.Shared.Money (Currency (..), Money (..))
 import Support.Fixtures
 
@@ -367,11 +368,12 @@ spec = do
                             , diDate = day 2027 4 5
                             , diDescription = "消耗品の購入"
                             , diLines =
-                                [ LineInput supplies Nothing Debit (pos 3000) (Just supplier) Nothing Nothing Nothing
-                                , LineInput bank (Just bankSub) Credit (pos 3000) Nothing Nothing Nothing Nothing
+                                [ LineInput supplies Nothing Debit (pos 3000) (Just supplier) Nothing Nothing Nothing emptyLineTags
+                                , LineInput bank (Just bankSub) Credit (pos 3000) Nothing Nothing Nothing Nothing emptyLineTags
                                 ]
                             , diOrigin = Manual why
                             , diPostingKey = Nothing
+                            , diReversal = Nothing
                             }
                     )
         it "固定した金額はそのまま使い、上書きもできる" $ do

@@ -22,7 +22,7 @@
 * @owl trace ID [--up | --down] [--book DIR]@：由来と訂正の連鎖（設計書 6.13、FR-TRC-011）
 * @owl graph ID [--depth N] [--limit N] [--up | --down] [--as-of DATE | --at TX] [--book DIR]@：会計グラフ（FR-GRP-*）
 * @owl explain ID | balance ACCOUNT [--as-of DATE] | figure REPORT FIGURE-KEY [--book DIR]@：根拠付きの説明（FR-TRC-013・014・020）
-* @owl export journal [--format csv|json] | report [REPORT] [--format csv|json|text] | trace [ID] [--format json] | all [--format json] [--out NEW_FILE] [--period YYYY-MM | --from DATE --to DATE] [--at TX] [--account ACCOUNT] [--counterparty CP] [--book DIR]@：外部形式への出力（設計書 10.4、FR-EXP-*）。--out がなければ標準出力
+* @owl export journal [--format csv|json] | report [REPORT] [--format csv|json|text] | trace [ID] [--format json] | all [--format json] | inspection [--format json|text] | hledger [--format hledger] | advisor [書類] [--format csv|json|text] [--out NEW_FILE] [--period YYYY-MM | --from DATE --to DATE] [--at TX] [--account ACCOUNT] [--counterparty CP] [--book DIR]@：外部形式への出力（設計書 10.4・6.19.6・6.20.8、FR-EXP-*・FR-INS-005・FR-INT-001・FR-RUL-007）。inspection・hledger・advisor は科目・取引先で絞れない。advisor の書類は blue-return・income-expense・consumption-tax・corporate-statements・account-breakdown・business-overview（省略時は課税期間の属性から決める）。--out がなければ標準出力
 
 通信の選択は値として返すだけで、hushway の起動は起動する側（@app/Main.hs@）が基盤層に任せる。
 -}
@@ -62,7 +62,7 @@ import Data.Text qualified as T
 import Domain.Actor.Registry (ActorRole)
 import Domain.Membership (MemberRole (..))
 import Query.EvidenceSearch (Search (..))
-import Query.Export (ExportFormat (..))
+import Query.Export (ExportFormat (..), parseAdvisorDocument)
 import Query.Traceability (Direction (..))
 
 import Domain.Actor.Registry qualified as ActorRegistry
@@ -177,7 +177,14 @@ data AsOfInput = AsOfCurrent | AsOfDayInput Day | AsOfTxInput Text
 
 
 -- | 出力の種類（設計書 10.4）。対象は report の報告 ID と trace の起点で、未解決の文字列。
-data ExportKindInput = ExportJournal | ExportReport | ExportTrace | ExportAll
+data ExportKindInput
+    = ExportJournal
+    | ExportReport
+    | ExportTrace
+    | ExportAll
+    | ExportInspection
+    | ExportHledger
+    | ExportAdvisor
     deriving stock (Eq, Show)
 
 
@@ -754,10 +761,16 @@ parseInvocation = \case
                 "report" : rest -> exportArgs ExportReport True rest
                 "trace" : rest -> exportArgs ExportTrace True rest
                 "all" : rest -> exportArgs ExportAll False rest
+                "inspection" : rest -> exportArgs ExportInspection False rest
+                "hledger" : rest -> exportArgs ExportHledger False rest
+                "advisor" : rest -> exportArgs ExportAdvisor True rest
                 _ -> Nothing
             format <- case lookup "--format" options of
                 Nothing -> Just (defaultFormat kind)
-                Just raw -> lookup raw [("csv", ExportCsv), ("json", ExportJson), ("text", ExportText)]
+                Just raw ->
+                    lookup
+                        raw
+                        [("csv", ExportCsv), ("json", ExportJson), ("text", ExportText), ("hledger", ExportHledgerFormat)]
             guard (formatAllowed kind format)
             period <- traverse validPeriod (lookup "--period" options)
             from <- traverse readMaybe (lookup "--from" options)
@@ -767,6 +780,15 @@ parseInvocation = \case
             guard (kind /= ExportReport || isNothing (lookup "--counterparty" options))
             guard (kind /= ExportTrace || isNothing (lookup "--account" options))
             guard (kind /= ExportTrace || isNothing (lookup "--counterparty" options))
+            guard
+                ( kind `notElem` [ExportInspection, ExportHledger, ExportAdvisor]
+                    || isNothing (lookup "--account" options)
+                )
+            guard
+                ( kind `notElem` [ExportInspection, ExportHledger, ExportAdvisor]
+                    || isNothing (lookup "--counterparty" options)
+                )
+            guard (kind /= ExportAdvisor || all (isJust . parseAdvisorDocument . T.pack) target)
             pure
                 ( ExportBook
                     (fromMaybe "." (lookup "--book" options))
@@ -789,11 +811,17 @@ parseInvocation = \case
                     ExportReport -> ExportCsv
                     ExportTrace -> ExportJson
                     ExportAll -> ExportJson
+                    ExportInspection -> ExportJson
+                    ExportHledger -> ExportHledgerFormat
+                    ExportAdvisor -> ExportJson
                 formatAllowed kind format = case kind of
-                    ExportJournal -> format /= ExportText
-                    ExportReport -> True
+                    ExportJournal -> format `elem` [ExportCsv, ExportJson]
+                    ExportReport -> format /= ExportHledgerFormat
                     ExportTrace -> format == ExportJson
                     ExportAll -> format == ExportJson
+                    ExportInspection -> format `elem` [ExportJson, ExportText]
+                    ExportHledger -> format == ExportHledgerFormat
+                    ExportAdvisor -> format `elem` [ExportCsv, ExportJson, ExportText]
                 validPeriod raw = case raw of
                     [y1, y2, y3, y4, '-', m1, m2]
                         | all isDigitChar [y1, y2, y3, y4, m1, m2]

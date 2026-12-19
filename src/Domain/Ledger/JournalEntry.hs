@@ -16,6 +16,7 @@ module Domain.Ledger.JournalEntry
     , EntryKind (..)
     , EntryStatus (..)
     , Origin (..)
+    , ReversalPlan (..)
     , PostingKey (..)
     , LineInput (..)
     , DraftInput (..)
@@ -32,6 +33,7 @@ module Domain.Ledger.JournalEntry
     , lineDueDate
     , lineMemo
     , lineResource
+    , lineTags
 
       -- * 集約ルート
     , JournalEntry
@@ -44,6 +46,7 @@ module Domain.Ledger.JournalEntry
     , postingKey
     , entryStatus
     , reversedBy
+    , reversalPlan
     , lineIds
     , findLine
 
@@ -94,6 +97,14 @@ import Data.Map.Strict qualified as Map
 
 import Domain.Book.Account (AccountId, Side (..), SubaccountId, opposite)
 import Domain.Counterparty (CounterpartyId, CounterpartyProblem)
+import Domain.Management.Tags
+    ( Axis
+    , DepartmentId
+    , DimensionId
+    , DimensionValueId
+    , LineTags
+    , Occurrence
+    )
 import Domain.Period.FiscalYear (PeriodId)
 import Domain.Shared.Id
 import Domain.Shared.Money
@@ -124,7 +135,16 @@ data Origin
     | -- | 差額修正：元の仕訳を残し差額だけを記録する（K5）。対象はグループの根
       AdjustmentOf EntryId (NonEmpty (Id 'KDecision))
     | OpeningBalance
+    | -- | 定期取引の発生回から作った下書き（6.24.3、MG9）。確定は利用者の操作による
+      FromRecurrence Occurrence
+    | -- | 期首の取崩し（6.24.4、MG12）。誤りを正す取消（'ReversalOf'）とは別の由来
+      ScheduledReversalOf EntryId
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 逆仕訳の予定（6.24.4）。見越・繰延を 'reverseOn' に取り崩す計画で、仕訳と一緒に記録する。
+newtype ReversalPlan = ReversalPlan {reverseOn :: Day}
+    deriving stock (Data, Eq, Generic, Ord, Show)
 
 
 data LineInput = LineInput {
@@ -136,6 +156,7 @@ data LineInput = LineInput {
     , liDueDate :: Maybe Day
     , liMemo :: Maybe Text
     , liResource :: Maybe (Id 'KResource)
+    , liTags :: LineTags
     }
     deriving stock (Data, Eq, Generic, Show)
 
@@ -147,6 +168,7 @@ data DraftInput = DraftInput {
     , diLines :: [LineInput]
     , diOrigin :: Origin
     , diPostingKey :: Maybe PostingKey
+    , diReversal :: Maybe ReversalPlan
     }
     deriving stock (Data, Eq, Generic, Show)
 
@@ -187,6 +209,16 @@ data JournalError
     | AmendmentOnlyViaCommand
     | CorrectionGroupMismatch [EntryId]
     | NoEffectiveChange
+    | -- | 必須の分析軸が欠けた明細（MG2）。明細番号と軸
+      RequiredAxisMissing Int Axis
+    | -- | 使わない軸に割り当てた明細（MG2）
+      AxisNotUsedOnLine Int Axis
+    | -- | 会計日に有効でない・使用停止した分析軸の値（MG3）
+      DimensionValueUnavailable Int DimensionId DimensionValueId
+    | -- | 会計日に使えない拠点（未登録・開設前・閉鎖後。MG3）
+      OfficeUnavailableOnLine Int (Id 'KOffice)
+    | -- | 会計日に有効な版で末端でない・開設中でない部門（MG7）
+      DepartmentUnavailableOnLine Int DepartmentId
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -203,6 +235,7 @@ data JournalLine
         (Maybe Day)
         (Maybe Text)
         (Maybe (Id 'KResource))
+        LineTags
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -217,6 +250,7 @@ pattern LineView
     -> Maybe Day
     -> Maybe Text
     -> Maybe (Id 'KResource)
+    -> LineTags
     -> JournalLine
 pattern LineView {
     lineNo
@@ -228,6 +262,7 @@ pattern LineView {
     , lineDueDate
     , lineMemo
     , lineResource
+    , lineTags
     } <-
     JournalLine
         lineNo
@@ -239,6 +274,7 @@ pattern LineView {
         lineDueDate
         lineMemo
         lineResource
+        lineTags
 
 
 {-# COMPLETE LineView #-}
@@ -256,6 +292,7 @@ toLine n li =
         (liDueDate li)
         (liMemo li)
         (liResource li)
+        (liTags li)
 
 
 -- 集約ルート ----------------------------------------------------------------
@@ -271,6 +308,7 @@ data JournalEntry = JournalEntry {
     , postingKey :: Maybe PostingKey
     , entryStatus :: EntryStatus
     , reversedBy :: Maybe EntryId
+    , reversalPlan :: Maybe ReversalPlan
     }
     deriving stock (Data, Eq, Generic, Show)
 
@@ -318,6 +356,7 @@ draftEntry i di
                 , postingKey = diPostingKey di
                 , entryStatus = Draft
                 , reversedBy = Nothing
+                , reversalPlan = diReversal di
                 }
     where
         isReversalOrigin (ReversalOf _ _) = True
@@ -460,10 +499,11 @@ reverseEntry new day r e
                 , postingKey = Nothing
                 , entryStatus = Draft
                 , reversedBy = Nothing
+                , reversalPlan = Nothing
                 }
     where
-        reverseLine (LineView n account subaccount side amount counterparty due memo resource) =
-            JournalLine n account subaccount (opposite side) amount counterparty due memo resource
+        reverseLine (LineView n account subaccount side amount counterparty due memo resource tags) =
+            JournalLine n account subaccount (opposite side) amount counterparty due memo resource tags
 
 
 -- 台帳 ----------------------------------------------------------------------

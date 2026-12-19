@@ -66,6 +66,7 @@ import Domain.Shared.Actor (actorNameText)
 import Domain.Shared.DateRange (mkDateRange)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore (readCredential, writeCredential)
+import Infrastructure.ExportFile (renderExport)
 import Infrastructure.IdGen (generateId)
 import Infrastructure.OpenBook.Session
 import Infrastructure.Storage.Local
@@ -98,6 +99,13 @@ import Infrastructure.Store.BookKey
 import Infrastructure.Store.SearchIndex
 import Query.Compliance.InspectionExport
 import Query.EvidenceSearch
+import Query.Export
+    ( ExportFormat (ExportJson)
+    , ExportScope (..)
+    , emptyExportScope
+    , inspectionExport
+    )
+import Query.Traceability (projectTrace)
 
 import Domain.Evidence qualified as E
 import Domain.Storage qualified as S
@@ -571,6 +579,18 @@ exportOriginals b disk start end out = runExceptT do
     let
         state = openedState b
         rows = inspectionRows period state
+    -- 完全版（FR-INS-005）の区画を先に作る。履歴を再生できなければ、
+    -- 原本だけの一式を完全なものとして渡さない。
+    complete <- case projectTrace (openedTxHistory b) of
+        Left _ -> throwError OutputMismatch
+        Right projection ->
+            case inspectionExport
+                ExportJson
+                emptyExportScope {scopeFrom = Just start, scopeTo = Just end}
+                state
+                projection of
+                Left _ -> throwError OutputMismatch
+                Right document -> pure (renderExport [] document)
     storage (storageIO (createDirectory out >> createDirectory (out </> "originals")))
     local <- liftIO (localInput disk)
     entries <- forM rows \row -> do
@@ -599,6 +619,7 @@ exportOriginals b disk start end out = runExceptT do
         csv = LBS.toStrict (Csv.encode (columns : map (values period) table))
     saveChecked (out </> "index.csv") csv
     saveChecked (out </> "index.txt") (TE.encodeUtf8 (printable period table))
+    saveChecked (out </> "complete.json") complete
     case NE.nonEmpty results of
         Nothing -> pure (b, [])
         Just items -> do

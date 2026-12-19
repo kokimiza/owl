@@ -67,6 +67,9 @@ renderExport comments document =
         ExportText ->
             T.unlines (map commentLine comments)
                 <> fromMaybeText (documentText document)
+        ExportHledgerFormat ->
+            T.unlines (map commentLine comments)
+                <> fromMaybeText (documentText document)
     where
         fromMaybeText = maybe "" id
 

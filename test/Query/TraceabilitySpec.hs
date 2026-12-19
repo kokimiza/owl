@@ -301,6 +301,7 @@ spec = do
                             , diLines = []
                             , diOrigin = FromDecisions (unknownDecision :| [])
                             , diPostingKey = Nothing
+                            , diReversal = Nothing
                             }
                 state = applyEvent emptyBookState (JournalEvent (JournalDrafted draft))
                 projection = projectTraceState state

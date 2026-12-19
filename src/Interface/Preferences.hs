@@ -50,6 +50,8 @@ data Theme
       Phosphor
     | -- | 琥珀色の端末
       Amber
+    | -- | レトロ（丸い罫線と鮮やかな札）
+      Retro
     | -- | 色を使わない（明るさと太さだけ）
       Monochrome
     deriving stock (Bounded, Enum, Eq, Ord, Show)
@@ -158,6 +160,7 @@ themeCode :: Theme -> Text
 themeCode = \case
     Phosphor -> "phosphor"
     Amber -> "amber"
+    Retro -> "retro"
     Monochrome -> "monochrome"
 
 

@@ -34,6 +34,7 @@ import Domain.Ledger.Journal
     , entryId
     , findPostedEntries
     )
+import Domain.Management.Tags (emptyLineTags)
 import Domain.Reporting (allReports, finalizedId)
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.Money (Currency (JPY), Money (..), mkPositive)
@@ -216,11 +217,12 @@ spec = do
                                     , diDate = fromGregorian 2027 3 1
                                     , diDescription = "下書き仕訳"
                                     , diLines =
-                                        [ LineInput d Nothing Debit amount Nothing Nothing Nothing Nothing
-                                        , LineInput c Nothing Credit amount Nothing Nothing Nothing Nothing
+                                        [ LineInput d Nothing Debit amount Nothing Nothing Nothing Nothing emptyLineTags
+                                        , LineInput c Nothing Credit amount Nothing Nothing Nothing Nothing emptyLineTags
                                         ]
                                     , diOrigin = Manual why
                                     , diPostingKey = Nothing
+                                    , diReversal = Nothing
                                     }
                             )
                     let
@@ -375,3 +377,221 @@ spec = do
             -- 証憑の所在（保存先のパス）は出さない
             map (field "location") (listField "evidence" json)
                 `shouldBe` replicate (length (listField "evidence" json)) Nothing
+
+    describe "FR-INS-005 完全な税務調査向けの出力（T15-01）" do
+        it
+            "includes accounting records, decisions, tax and preservation assessments, corrections and the audit trail"
+            do
+                history <- richHistory
+                projection <- projectionOf history
+                document <-
+                    expectRight
+                        (inspectionExport ExportJson emptyExportScope (historyState history) projection)
+                json <- maybe (fail "no json") pure (documentJson document)
+                textField "kind" json `shouldBe` Just "inspection"
+                field "copy_not_original" json `shouldBe` Just (ValueBool True)
+                field "encrypted" json `shouldBe` Just (ValueBool False)
+                listField "journal" json `shouldSatisfy` (not . null)
+                listField "decisions" json `shouldSatisfy` (not . null)
+                isJust (field "tax" json) `shouldBe` True
+                isJust (field "preservation" json) `shouldBe` True
+                isJust (field "taxpayer" json) `shouldBe` True
+                listField "legal_rules" json `shouldSatisfy` (not . null)
+                -- 訂正・取消の履歴と監査の証跡（関係・記録 Tx）
+                isJust (field "corrections" json) `shouldBe` True
+                isJust (field "audit_trail" json) `shouldBe` True
+                isJust (field "needs_review" json) `shouldBe` True
+                -- 原本そのものは含めず、欠落として明示する（原本は compliance export）
+                codes document `shouldContain` ["evidence-originals"]
+                codes document `shouldNotContain` ["other-aggregates"]
+                map (field "location") (listField "evidence" json)
+                    `shouldBe` replicate (length (listField "evidence" json)) Nothing
+        it "renders a text summary and refuses csv and partial filters" do
+            sc <- scenario
+            history <- richHistory
+            projection <- projectionOf history
+            document <-
+                expectRight
+                    (inspectionExport ExportText emptyExportScope (historyState history) projection)
+            body <- maybe (fail "no text") pure (documentText document)
+            body `shouldSatisfy` T.isInfixOf "inspection"
+            inspectionExport ExportCsv emptyExportScope (scState sc) projection
+                `shouldBe` Left (UnsupportedExportFormat ExportCsv)
+            case findAllCounterparties (bookCounterparties (scState sc)) of
+                [] -> expectationFailure "no counterparty"
+                first : _ ->
+                    inspectionExport
+                        ExportJson
+                        emptyExportScope {scopeCounterparty = Just (counterpartyId first)}
+                        (scState sc)
+                        projection
+                        `shouldBe` Left UnsupportedExportScope
+
+    describe "FR-INT-001 hledger 形式の出力（T15-02）" do
+        it "writes balanced transactions with dates, account paths and signed JPY amounts" do
+            sc <- scenario
+            document <- expectRight (hledgerExport emptyExportScope (scState sc))
+            documentFormat document `shouldBe` ExportHledgerFormat
+            body <- maybe (fail "no text") pure (documentText document)
+            let
+                ls = T.lines body
+                postings = filter (T.isPrefixOf "    ") ls
+                amounts =
+                    [ read (T.unpack amount) :: Integer
+                    | line <- postings
+                    , (amount, currency) <- zip (T.words line) (drop 1 (T.words line))
+                    , currency == "JPY"
+                    ]
+            -- 仕訳 2 件・明細 4 行、貸借は符号付きで合計ゼロ
+            length postings `shouldBe` 4
+            sum amounts `shouldBe` 0
+            amounts `shouldSatisfy` all (/= 0)
+            ls `shouldSatisfy` any (T.isInfixOf "機材の購入")
+            body `shouldSatisfy` T.isInfixOf " JPY"
+            body `shouldSatisfy` T.isInfixOf "owl_entry:"
+            mapM_ (\code -> codes document `shouldContain` [code]) ["hledger-details", "evidence-originals"]
+        it "escapes separators in descriptions and account names instead of breaking the journal" do
+            sc <- scenario
+            let
+                state = scState sc
+                chart = bookChart state
+                debit = accountId <$> findAccountByCode "1111" chart
+                credit = accountId <$> findAccountByCode "2012" chart
+                positive = either (const Nothing) Just (mkPositive (Money JPY 7000))
+                reason = either (const Nothing) Just (mkReason "記号の確認")
+            case (debit, credit, positive, reason) of
+                (Just d, Just c, Just amount, Just why) -> do
+                    draft <-
+                        expectRight
+                            ( createDraftEntry
+                                (Id (UUID.fromWords 0 0 0 78))
+                                DraftInput {
+                                    diKind = Regular
+                                    , diDate = fromGregorian 2027 3 2
+                                    , diDescription = "a;b\nc  d"
+                                    , diLines =
+                                        [ LineInput d Nothing Debit amount Nothing Nothing Nothing Nothing emptyLineTags
+                                        , LineInput c Nothing Credit amount Nothing Nothing Nothing Nothing emptyLineTags
+                                        ]
+                                    , diOrigin = Manual why
+                                    , diPostingKey = Nothing
+                                    , diReversal = Nothing
+                                    }
+                            )
+                    let
+                        withDraft = applyEvent state (JournalEvent (JournalDrafted draft))
+                    document <- expectRight (hledgerExport emptyExportScope withDraft)
+                    body <- maybe (fail "no text") pure (documentText document)
+                    -- 摘要の ; と改行でコメント化・行分割しない。下書きは ! で示す
+                    body `shouldSatisfy` (not . T.isInfixOf "a;b")
+                    body `shouldSatisfy` T.isInfixOf "! a"
+                    -- どの行も日付行・明細行・コメント行・空行のどれか
+                    T.lines body
+                        `shouldSatisfy` all
+                            ( \line ->
+                                T.null line
+                                    || T.isPrefixOf ";" line
+                                    || T.isPrefixOf "    " line
+                                    || T.isPrefixOf "20" line
+                            )
+                _ -> expectationFailure "fixture accounts are missing"
+        it "refuses account and counterparty filters that would unbalance transactions" do
+            sc <- scenario
+            case findAllCounterparties (bookCounterparties (scState sc)) of
+                [] -> expectationFailure "no counterparty"
+                first : _ ->
+                    hledgerExport
+                        emptyExportScope {scopeCounterparty = Just (counterpartyId first)}
+                        (scState sc)
+                        `shouldBe` Left UnsupportedExportScope
+
+    describe "FR-RUL-007 専門家に見せる資料（T15-03）" do
+        it "parses the document codes and rejects unknown ones" do
+            map
+                parseAdvisorDocument
+                [ "blue-return"
+                , "income-expense"
+                , "consumption-tax"
+                , "corporate-statements"
+                , "account-breakdown"
+                , "business-overview"
+                ]
+                `shouldBe` map
+                    Just
+                    [ AdvisorBlueReturn
+                    , AdvisorIncomeExpense
+                    , AdvisorConsumptionTax
+                    , AdvisorCorporateStatements
+                    , AdvisorAccountBreakdown
+                    , AdvisorBusinessOverview
+                    ]
+            parseAdvisorDocument "tax-return" `shouldBe` Nothing
+            map advisorDocumentCode [minBound .. maxBound]
+                `shouldBe` [ "blue-return"
+                           , "income-expense"
+                           , "consumption-tax"
+                           , "corporate-statements"
+                           , "account-breakdown"
+                           , "business-overview"
+                           ]
+        it "puts needs-review first and gives every figure its basis and undecided mapping" do
+            sc <- scenario
+            document <-
+                expectRight
+                    (advisorExport ExportJson emptyExportScope (Just AdvisorBlueReturn) (scState sc))
+            json <- maybe (fail "no json") pure (documentJson document)
+            textField "kind" json `shouldBe` Just "advisor"
+            -- 先頭の区画が要確認であること（キーの順序で確かめる）
+            case json of
+                ValueObject pairs ->
+                    map fst pairs
+                        `shouldSatisfy` \keys ->
+                            case (lookup "needs_review" (zip keys [0 :: Int ..]), lookup "figures" (zip keys [0 :: Int ..])) of
+                                (Just n, Just f) -> n < f
+                                _ -> False
+                _ -> expectationFailure "not an object"
+            let
+                figures = listField "figures" json
+            figures `shouldSatisfy` (not . null)
+            map (textField "mapping_status") figures
+                `shouldBe` replicate (length figures) (Just "undecided")
+            map (field "basis") figures `shouldSatisfy` all isJust
+            map (textField "net_minor") figures `shouldSatisfy` all isJust
+            -- 申告書そのもの・専門家の保証・当局の認定ではないこと
+            listField "notices" json
+                `shouldContain` [ValueText "not-a-filing-form", ValueText "not-an-expert-guarantee"]
+            codes document `shouldContain` ["advisor-field-mapping"]
+            isJust (field "sources" json) `shouldBe` True
+        it "derives consumption-tax figures from recorded assessments only" do
+            history <- richHistory
+            document <-
+                expectRight
+                    ( advisorExport
+                        ExportJson
+                        emptyExportScope
+                        (Just AdvisorConsumptionTax)
+                        (historyState history)
+                    )
+            json <- maybe (fail "no json") pure (documentJson document)
+            isJust (field "tax_assessments" json) `shouldBe` True
+            textField "document" json `shouldBe` Just "consumption-tax"
+        it "renders text and csv, and refuses partial filters" do
+            sc <- scenario
+            text <-
+                expectRight
+                    (advisorExport ExportText emptyExportScope Nothing (scState sc))
+            body <- maybe (fail "no text") pure (documentText text)
+            body `shouldSatisfy` T.isInfixOf "advisor"
+            csv <-
+                expectRight (advisorExport ExportCsv emptyExportScope Nothing (scState sc))
+            table <- maybe (fail "no table") pure (documentTable csv)
+            mapM_ (\column -> tableColumns table `shouldContain` [column]) ["net_minor", "mapping_status"]
+            case findAllCounterparties (bookCounterparties (scState sc)) of
+                [] -> expectationFailure "no counterparty"
+                first : _ ->
+                    advisorExport
+                        ExportJson
+                        emptyExportScope {scopeCounterparty = Just (counterpartyId first)}
+                        Nothing
+                        (scState sc)
+                        `shouldBe` Left UnsupportedExportScope

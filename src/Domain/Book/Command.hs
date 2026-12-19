@@ -12,6 +12,7 @@ import GHC.Generics (Generic)
 
 import Domain.Book.Readiness (CheckInputs (..))
 import Domain.Book.Settings hiding (applyEvent)
+import Domain.Management.Tags (Occurrence)
 import Domain.Shared.Id
 import Domain.Shared.Money (Positive)
 import Domain.Shared.Reason (Reason)
@@ -32,6 +33,7 @@ import Domain.Ingestion qualified as Ingestion
 import Domain.JournalTemplate qualified as JournalTemplate
 import Domain.Ledger.Journal qualified as Journal
 import Domain.LegalRule qualified as LegalRule
+import Domain.Management qualified as Management
 import Domain.Membership qualified as Membership
 import Domain.Office qualified as Office
 import Domain.Period.FiscalYear qualified as Period
@@ -96,6 +98,11 @@ data BookCommand
     | AmendReport Report.ReportId Report.ReportEdition
     | WriteMembership Membership.MembershipContext Membership.MembershipCommand
     | WriteActor Actor.ActorContext Actor.ActorCommand
+    | WriteManagement Management.ManagementCommand
+    | -- | 定期取引の発生回の下書き（MG9）。新しい仕訳 ID と発生回。確定はしない
+      DraftRecurrence Journal.EntryId Occurrence
+    | -- | 期首の取崩しの下書き（MG11）。新しい仕訳 ID、元の仕訳、今日。確定はしない
+      DraftScheduledReversal Journal.EntryId Journal.EntryId Day
     deriving stock (Eq, Show)
 
 
@@ -142,4 +149,5 @@ data BookError
     | BookActorError Actor.ActorError
     | ActorRegistryUnavailable
     | FounderUnavailable
+    | BookManagementError Management.ManagementError
     deriving stock (Data, Eq, Generic, Show)

@@ -35,6 +35,8 @@ module Domain.Tax
     , emptyTaxState
     , findTaxAssessment
     , findTaxAssessmentsOf
+    , allTaxAssessments
+    , allRegistrationChecks
     , findRegistrationChecksOf
     , registrationStandingOn
     , TaxContext (..)
@@ -267,6 +269,16 @@ emptyTaxState = TaxState Map.empty Map.empty []
 
 findTaxAssessment :: TaxAssessmentId -> TaxState -> Maybe TaxAssessment
 findTaxAssessment i = Map.lookup i . assessments
+
+
+-- | すべての税務判定（税務調査向け・専門家向けの出力用。順序は判定 ID の順）。
+allTaxAssessments :: TaxState -> [TaxAssessment]
+allTaxAssessments = Map.elems . assessments
+
+
+-- | すべての登録状況の確認（新しい確認が先頭）。
+allRegistrationChecks :: TaxState -> [RegistrationCheck]
+allRegistrationChecks = registrationChecks
 
 
 -- | 対象の判定（新しい判定が先頭）。

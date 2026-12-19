@@ -83,7 +83,17 @@ import Interface.Presenter.Master.Lookup (presentLookup)
 import Interface.Presenter.Master.MasterList (presentMaster)
 import Interface.View.Notice (wrapLine)
 import Query.Explanation (explainBalance)
-import Query.Export (ExportFormat (..), allExport, emptyExportScope, journalExport, traceExport)
+import Query.Export
+    ( AdvisorDocument (AdvisorBlueReturn)
+    , ExportFormat (..)
+    , advisorExport
+    , allExport
+    , emptyExportScope
+    , hledgerExport
+    , inspectionExport
+    , journalExport
+    , traceExport
+    )
 import Query.History (RecordedAt (..), asRecordedAt, knowledgeAt)
 import Query.JournalView (journalView)
 import Query.MasterView (suggestJournalTemplates)
@@ -117,6 +127,7 @@ import Domain.Reporting qualified as Report
 import Domain.Storage.Discovery qualified as Discovery
 import Query.EvidenceSearch qualified as Search
 import Query.ExploratorySearch qualified as Explore
+import Query.Forecast qualified as Forecast
 import Query.OpenItemView qualified as OpenItems
 
 
@@ -438,6 +449,36 @@ main = do
         searchRows = mapMaybe (Search.projectEvidence emptyBookState) (Evidence.findAllEvidence (acquired 400))
     defaultMain
         [ bgroup
+            "management"
+            [ bench
+                "cash flow forecast (1000 runs, 20 items)"
+                ( whnf
+                    ( length
+                        . show
+                        . Forecast.cashFlowForecast
+                            Forecast.ForecastSpec {
+                                Forecast.fsBaseTx = Nothing
+                                , Forecast.fsOrigin = fromGregorian 2027 4 1
+                                , Forecast.fsHorizon = 12
+                                , Forecast.fsStep = Forecast.WeekStep
+                                , Forecast.fsFloor = Money JPY 0
+                                , Forecast.fsRuns = 1000
+                                , Forecast.fsSeed = 42
+                                , Forecast.fsModel = "settlement-dts/1"
+                                , Forecast.fsLevels = [1 / 2, 4 / 5, 19 / 20]
+                                }
+                            (Money JPY 1000000)
+                            Nothing
+                            benchTraining
+                            benchForecastItems
+                    )
+                    []
+                )
+            , bench
+                "kaplan-meier (1000 observations)"
+                (whnf (length . Forecast.kaplanMeier) benchTraining)
+            ]
+        , bgroup
             "crypto"
             [ bench "seal 4 KiB" (whnfIO (either (const 0) (BS.length . snd) <$> seal cryptoKey aad plaintext))
             , bench "open 4 KiB" (whnf (either (const 0) BS.length . open cryptoKey nonce aad) ciphertext)
@@ -586,6 +627,37 @@ main = do
                             BS.length (renderExport [] (traceExport emptyExportScope Nothing projection))
                     )
                     rich
+                )
+            , bench
+                "inspection json (rich)"
+                ( whnf
+                    ( \h -> case projectTrace (txsOf h) of
+                        Left _ -> 0
+                        Right projection ->
+                            either
+                                (const 0)
+                                (BS.length . renderExport [])
+                                (inspectionExport ExportJson emptyExportScope (historyState h) projection)
+                    )
+                    rich
+                )
+            , bench
+                "hledger (300 transactions)"
+                ( whnf
+                    ( either (const 0) (BS.length . renderExport [])
+                        . hledgerExport emptyExportScope
+                        . historyState
+                    )
+                    many
+                )
+            , bench
+                "advisor json (300 transactions)"
+                ( whnf
+                    ( either (const 0) (BS.length . renderExport [])
+                        . advisorExport ExportJson emptyExportScope (Just AdvisorBlueReturn)
+                        . historyState
+                    )
+                    many
                 )
             , bench
                 "all json (rich)"
@@ -1062,4 +1134,24 @@ benchCandidates =
         (i == 4096)
         True
     | i <- [1 .. 1000 :: Int]
+    ]
+
+
+benchTraining :: [Forecast.SettlementObservation]
+benchTraining =
+    [ Forecast.SettlementObservation
+        "bench"
+        Nothing
+        100000
+        (10 + i `mod` 50)
+        (i `mod` 5 /= 0)
+        [fromIntegral (i `mod` 2)]
+    | i <- [1 .. 1000 :: Int]
+    ]
+
+
+benchForecastItems :: [Forecast.ForecastItem]
+benchForecastItems =
+    [ Forecast.ForecastItem "bench" (100000 * fromIntegral i) 10 2 [0] Nothing
+    | i <- [1 .. 20 :: Int]
     ]

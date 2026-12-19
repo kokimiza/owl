@@ -76,6 +76,11 @@ codeOf = \case
     AmendmentOnlyViaCommand -> "E-JNL-026"
     CorrectionGroupMismatch _ -> "E-JNL-027"
     NoEffectiveChange -> "E-JNL-028"
+    RequiredAxisMissing _ _ -> "E-MGT-001"
+    AxisNotUsedOnLine _ _ -> "E-MGT-002"
+    DimensionValueUnavailable _ _ _ -> "E-MGT-003"
+    OfficeUnavailableOnLine _ _ -> "E-MGT-004"
+    DepartmentUnavailableOnLine _ _ -> "E-MGT-005"
 
 
 textOf :: Language -> FailureLabels -> JournalError -> (Text, Text, Text)
@@ -249,6 +254,31 @@ textOf lang FailureLabels {accountLabel = account, subaccountLabel = subaccount,
         ( noEffectiveChangeWhat locale
         , noEffectiveChangeWhy locale
         , noEffectiveChangeFix locale
+        )
+    RequiredAxisMissing n _ ->
+        ( requiredAxisMissingWhat locale n
+        , requiredAxisMissingWhy locale
+        , requiredAxisMissingFix locale
+        )
+    AxisNotUsedOnLine n _ ->
+        ( axisNotUsedOnLineWhat locale n
+        , axisNotUsedOnLineWhy locale
+        , axisNotUsedOnLineFix locale
+        )
+    DimensionValueUnavailable n _ _ ->
+        ( dimensionValueUnavailableWhat locale n
+        , dimensionValueUnavailableWhy locale
+        , dimensionValueUnavailableFix locale
+        )
+    OfficeUnavailableOnLine n _ ->
+        ( officeUnavailableOnLineWhat locale n
+        , officeUnavailableOnLineWhy locale
+        , officeUnavailableOnLineFix locale
+        )
+    DepartmentUnavailableOnLine n _ ->
+        ( departmentUnavailableOnLineWhat locale n
+        , departmentUnavailableOnLineWhy locale
+        , departmentUnavailableOnLineFix locale
         )
     where
         locale = localeOf lang

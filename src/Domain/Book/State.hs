@@ -30,6 +30,7 @@ module Domain.Book.State
     , bookRedactions
     , bookMembership
     , bookActors
+    , bookManagement
     , recordTransaction
     , hasTransaction
     , hasAnyTransaction
@@ -68,6 +69,7 @@ import Domain.Ingestion qualified as Ingestion
 import Domain.JournalTemplate qualified as JournalTemplate
 import Domain.Ledger.Journal qualified as Journal
 import Domain.LegalRule qualified as LegalRule
+import Domain.Management qualified as Management
 import Domain.Membership qualified as Membership
 import Domain.Office qualified as Office
 import Domain.Period.FiscalYear qualified as Period
@@ -109,6 +111,7 @@ data BookState = BookState {
     , redactionState :: Redaction.RedactionState
     , membershipState :: Membership.MembershipState
     , actorState :: Maybe ActorRegistry.ActorRegistry
+    , managementState :: Management.ManagementState
     , -- この Tx で Membership の変更により Epoch が進んだか（利用者の変更の適用 Epoch の判定）
       epochAdvancedInTx :: Bool
     , -- この Tx に利用者の構成の変更があり、記録のときに Epoch を進めるか
@@ -149,6 +152,7 @@ emptyBookState =
         Redaction.emptyRedactions
         Membership.emptyMembership
         Nothing
+        Management.emptyManagement
         False
         False
         Nothing
@@ -269,6 +273,10 @@ bookActors :: BookState -> Maybe ActorRegistry.ActorRegistry
 bookActors = actorState
 
 
+bookManagement :: BookState -> Management.ManagementState
+bookManagement = managementState
+
+
 {- | Tx を記録し、末端にする。
 
 利用者の構成の変更を含む Tx は、Membership の変更で既に進んでいなければ、
@@ -364,6 +372,8 @@ applyEvent state = \case
                     epochAdvancedInTx state
                         || Membership.membershipEpoch after > before
                 }
+    ManagementEvent event ->
+        state {managementState = Management.applyEvent (bookManagement state) event}
     ActorEvent event ->
         state {
             actorState =

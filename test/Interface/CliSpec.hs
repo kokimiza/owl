@@ -21,8 +21,8 @@ spec = describe "parseLaunch" $ do
     it "UX-019 names an unknown command and shows usage in Japanese" $ do
         launchErrorText Japanese (UnknownCommand "unknowncmd")
             `shouldSatisfy` T.isInfixOf "unknowncmd"
-        usageText Japanese `shouldSatisfy` T.isInfixOf "report [REPORT] [--format csv|json|text]"
-        usageText Japanese `shouldSatisfy` T.isInfixOf "journal [--format csv|json]"
+        usageText Japanese `shouldSatisfy` T.isInfixOf "inspection|hledger|advisor"
+        usageText Japanese `shouldSatisfy` T.isInfixOf "[--format csv|json|text|hledger]"
     it "AC-079 rejects inverted export ranges before opening a book" do
         parseInvocation
             ["compliance", "export", "--from", "2026-02-01", "--to", "2026-01-01", "--out", "new"]
@@ -493,3 +493,65 @@ spec = describe "parseLaunch" $ do
                 , ["export", "journal", "--from", "not-a-date"]
                 ]
                 `shouldBe` replicate 18 (Left (CommandUsage Export))
+        it "T15-01 T15-02 T15-03 parses inspection, hledger and advisor exports" $ do
+            parseInvocation ["export", "inspection"]
+                `shouldBe` Right
+                    ( ExportBook
+                        "."
+                        ( ExportAction
+                            ExportInspection
+                            Nothing
+                            ExportJson
+                            Nothing
+                            Nothing
+                            Nothing
+                            Nothing
+                            Nothing
+                            Nothing
+                            Nothing
+                        )
+                    )
+            parseInvocation ["export", "hledger", "--format", "hledger", "--out", "books.journal"]
+                `shouldBe` Right
+                    ( ExportBook
+                        "."
+                        ( ExportAction
+                            ExportHledger
+                            Nothing
+                            ExportHledgerFormat
+                            (Just "books.journal")
+                            Nothing
+                            Nothing
+                            Nothing
+                            Nothing
+                            Nothing
+                            Nothing
+                        )
+                    )
+            parseInvocation ["export", "advisor", "blue-return", "--format", "text"]
+                `shouldBe` Right
+                    ( ExportBook
+                        "."
+                        ( ExportAction
+                            ExportAdvisor
+                            (Just "blue-return")
+                            ExportText
+                            Nothing
+                            Nothing
+                            Nothing
+                            Nothing
+                            Nothing
+                            Nothing
+                            Nothing
+                        )
+                    )
+            map
+                parseInvocation
+                [ ["export", "inspection", "--format", "csv"]
+                , ["export", "inspection", "--account", "2012"]
+                , ["export", "hledger", "--format", "json"]
+                , ["export", "hledger", "--counterparty", "CP-12345678"]
+                , ["export", "advisor", "bogus"]
+                , ["export", "advisor", "blue-return", "--account", "2012"]
+                ]
+                `shouldBe` replicate 6 (Left (CommandUsage Export))

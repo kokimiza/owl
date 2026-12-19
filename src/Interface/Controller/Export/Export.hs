@@ -137,6 +137,18 @@ buildDocument lang book action = do
         ExportAll -> do
             trace <- needProjection lang projection
             exportError lang (allExport scope state trace)
+        ExportInspection -> do
+            trace <- needProjection lang projection
+            exportError lang (inspectionExport (exportFormat action) scope state trace)
+        ExportHledger ->
+            exportError lang (hledgerExport scope state)
+        ExportAdvisor -> do
+            document <- case exportTarget action of
+                Nothing -> Right Nothing
+                Just raw -> case parseAdvisorDocument raw of
+                    Just parsed -> Right (Just parsed)
+                    Nothing -> Left (Outcome (Notice Failed [badReferenceText lang raw]) 2)
+            exportError lang (advisorExport (exportFormat action) scope document state)
     where
         resolve :: Language -> Either [RequestError] a -> Either Outcome a
         resolve language = either (Left . badReference language) Right
@@ -175,7 +187,7 @@ stateAt lang book action = case exportAt action of
         projection <- project (ancestorsOf target history)
         pure (projectionState projection, Just projection)
     Nothing
-        | exportKind action `elem` [ExportTrace, ExportAll] -> do
+        | exportKind action `elem` [ExportTrace, ExportAll, ExportInspection] -> do
             projection <- project history
             pure (openedState book, Just projection)
         | otherwise -> pure (openedState book, Nothing)
