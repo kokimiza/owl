@@ -228,6 +228,14 @@ data OriginalAction
     | SearchElectronic Search
     | VerifyElectronic (Maybe Text) (Maybe Text)
     | AddStorage S.ProviderType FilePath
+    | -- | NAS（NFS か・サーバー・共有名・マウント先）
+      AddNas Bool Text Text FilePath
+    | -- | S3 互換（エンドポイント・リージョン・バケット・prefix）
+      AddS3 Text Text Text Text
+    | -- | 原本を保存先へ暗号化して置く（証憑・保存先）
+      PutStorage (Maybe Text) (Maybe Text)
+    | -- | 保存先を走査する（保存先・明示的な再走査か）
+      ScanStorageAction (Maybe Text) Bool
     | ListStorage
     | RebuildIndex
     | ExportElectronic Day Day FilePath
@@ -243,9 +251,18 @@ originalCommand cmd args = maybe (Left (CommandUsage cmd)) Right do
         (Evidence, "search" : options) ->
             Just (["--date", "--from", "--to", "--amount", "--min", "--max", "--counterparty"], search, options)
         (Storage, "verify" : options) -> Just (["--disk", "--evidence", "--storage"], verify, options)
+        (Storage, "add" : "nas" : dir : options)
+            | not ("--" `isPrefixOf` dir) ->
+                Just (["--server", "--share", "--protocol"], addNas dir, options)
+        (Storage, "add" : "s3" : options) ->
+            Just (["--endpoint", "--bucket", "--region", "--prefix"], addS3, options)
         (Storage, "add" : kind : dir : options) | not ("--" `isPrefixOf` dir) -> do
             storage <- lookup kind [("local", S.LocalFilesystem), ("external", S.ExternalDisk)]
             Just ([], const (Just (AddStorage storage dir)), options)
+        (Storage, "put" : options) ->
+            Just (["--disk", "--evidence", "--storage"], putStorage, options)
+        (Storage, "scan" : options) ->
+            Just (["--disk", "--storage", "--force"], scanStorage, options)
         (Storage, "list" : options) -> Just ([], const (Just ListStorage), options)
         (Compliance, "export" : options) -> Just (["--disk", "--from", "--to", "--out"], export, options)
         (Cache, "rebuild" : options) -> Just ([], const (Just RebuildIndex), options)
@@ -258,6 +275,7 @@ originalCommand cmd args = maybe (Left (CommandUsage cmd)) Right do
             guard (k `elem` allowed)
             (value, rest) <- case (k, xs) of
                 ("--electronic", _) -> Just ("yes", xs)
+                ("--force", _) -> Just ("yes", xs)
                 (_, v : vs) | not ("--" `isPrefixOf` v), not (null v) -> Just (v, vs)
                 _ -> Nothing
             ((k, value) :) <$> pairs (filter (/= k) allowed) rest
@@ -271,6 +289,33 @@ originalCommand cmd args = maybe (Left (CommandUsage cmd)) Right do
                 <*> pure name
         verify opts =
             Just (VerifyElectronic (T.pack <$> lookup "--evidence" opts) (T.pack <$> lookup "--storage" opts))
+        addNas dir opts = do
+            server <- T.pack <$> lookup "--server" opts
+            share <- T.pack <$> lookup "--share" opts
+            protocol <- case lookup "--protocol" opts of
+                Nothing -> Just False
+                Just "smb" -> Just False
+                Just "nfs" -> Just True
+                Just _ -> Nothing
+            pure (AddNas protocol server share dir)
+        addS3 opts = do
+            endpoint <- T.pack <$> lookup "--endpoint" opts
+            bucket <- T.pack <$> lookup "--bucket" opts
+            pure
+                ( AddS3
+                    endpoint
+                    (maybe "us-east-1" T.pack (lookup "--region" opts))
+                    bucket
+                    (maybe "" T.pack (lookup "--prefix" opts))
+                )
+        putStorage opts =
+            Just (PutStorage (T.pack <$> lookup "--evidence" opts) (T.pack <$> lookup "--storage" opts))
+        scanStorage opts =
+            Just
+                ( ScanStorageAction
+                    (T.pack <$> lookup "--storage" opts)
+                    (isJust (lookup "--force" opts))
+                )
         export opts = do
             start <- lookup "--from" opts >>= readMaybe
             end <- lookup "--to" opts >>= readMaybe

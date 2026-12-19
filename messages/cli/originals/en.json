@@ -338,5 +338,35 @@
   },
   "errStorageBadHash": {
     "text": "the stored object hash does not match"
+  },
+  "errStorageEndpoint": {
+    "text": "the storage endpoint is not supported"
+  },
+  "errStorageConfig": {
+    "text": "check the storage configuration (endpoint and credentials)"
+  },
+  "scanWaiting": {
+    "text": "Another device holds the discovery lease for this storage, so nothing was scanned. Use --force to rescan anyway."
+  },
+  "scanDone": {
+    "text": "{candidates} candidates, {identified} identified, {recorded} new locations recorded, {skipped} skipped.",
+    "$params": {
+      "candidates": "Int",
+      "identified": "Int",
+      "recorded": "Int",
+      "skipped": "Int"
+    }
+  },
+  "scanTruncated": {
+    "text": "The scan hit its limit and was truncated; the candidates are not complete."
+  },
+  "scanDespite": {
+    "text": "Another device holds the lease, but the explicit request rescanned anyway."
+  },
+  "putDone": {
+    "text": "Encrypted the original into the storage, read it back, verified it, and recorded the location."
+  },
+  "s3CredentialsMissing": {
+    "text": "No S3 credentials. Set OWL_S3_ACCESS_KEY_ID and OWL_S3_SECRET_ACCESS_KEY before registering; they are stored in the OS credential store."
   }
 }

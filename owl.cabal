@@ -364,6 +364,11 @@ library
         Infrastructure.ExportFile
         Infrastructure.Storage.Discovery
         Infrastructure.Storage.Local
+        Infrastructure.Storage.S3
+        Infrastructure.Storage.Nas
+        Infrastructure.Storage.Registry
+        Infrastructure.Storage.Sealed
+        Infrastructure.Storage.Scan
         Infrastructure.Store.SearchIndex
         Infrastructure.Store.BookKey
         Query.EvidenceSearch
@@ -372,9 +377,11 @@ library
         Application.Command.Evidence.ImportOriginal
         Application.Port.Evidence.ImportOriginal
         Application.Command.Storage.RecordFetchedOriginal
+        Application.Command.Storage.RecordDiscoveredOriginal
         Application.Command.Storage.VerifyOriginal
         Application.Command.Storage.RegisterStorage
         Application.Port.Storage.RecordFetchedOriginal
+        Application.Port.Storage.RecordDiscoveredOriginal
         Application.Port.Storage.VerifyOriginal
         Application.Port.Storage.RegisterStorage
         Application.Command.Compliance.RecordInspectionExport
@@ -593,6 +600,7 @@ test-suite owl-test
     ghc-options:        -threaded
     other-modules:
         Support.AppFixtures
+        Support.FakeS3
         Support.History
         Support.SourceFiles
         Support.Platform
@@ -784,6 +792,10 @@ test-suite owl-test
         Infrastructure.EngineSpec
         Infrastructure.MembershipSpec
         Infrastructure.Storage.DiscoverySpec
+        Infrastructure.Storage.S3Spec
+        Infrastructure.Storage.NasSpec
+        Infrastructure.Storage.Phase13Spec
+        Infrastructure.Storage.ProviderConfigSpec
         Infrastructure.Sync.ControlSpec
         Infrastructure.Sync.ServeSpec
         Infrastructure.Sync.FetchSpec

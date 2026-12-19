@@ -59,7 +59,7 @@ commandUsage = \case
     Evidence ->
         "owl evidence add FILE --electronic --date DATE --amount JPY --counterparty NAME | search [--date DATE | --from DATE --to DATE] [--amount JPY | --min JPY --max JPY] [--counterparty NAME] [--disk DIR] [--book DIR] | fetch ID [--from PEER] [--dial ADDR]... [--disk DIR] [--book DIR]"
     Storage ->
-        "owl storage add local|external DIR | list | verify [--evidence ID] [--storage ID] [--disk DIR] [--book DIR]"
+        "owl storage add local|external DIR | add nas DIR --server HOST --share NAME [--protocol smb|nfs] | add s3 --endpoint URL --bucket NAME [--region REGION] [--prefix PREFIX] | list | verify [--evidence ID] [--storage ID] [--disk DIR] | scan --storage ID --disk DIR [--force] | put --evidence ID --storage ID [--disk DIR] [--book DIR]"
     Compliance -> "owl compliance export --from DATE --to DATE --out NEW_DIR [--disk DIR] [--book DIR]"
     Cache -> "owl cache rebuild [--book DIR]"
     Serve -> "owl serve [--listen ADDR] [--dial ADDR]... [--book DIR]"

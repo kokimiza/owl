@@ -70,7 +70,8 @@ main = do
         StartSync service -> do
             -- 読めないアドレスは、プロセスを起動する前に断る
             traverse_ address (serviceListen service : serviceDial service)
-            runMaintenance osKeyStore peer invocation >>= exitWith
+            exe <- hushwayPath
+            runMaintenance exe osKeyStore peer invocation >>= exitWith
         Peers book action -> do
             exe <- hushwayPath
             runPeerCommand exe osKeyStore peer book action >>= exitWith
@@ -80,7 +81,9 @@ main = do
         ExploreBook book text limit -> do
             exe <- shittakaPath
             runExploration osKeyStore peer book text limit (exploreOnce exe) >>= exitWith
-        other -> runMaintenance osKeyStore peer other >>= exitWith
+        other -> do
+            exe <- hushwayPath
+            runMaintenance exe osKeyStore peer other >>= exitWith
 
 
 openTui :: UUID -> Launch -> IO ()

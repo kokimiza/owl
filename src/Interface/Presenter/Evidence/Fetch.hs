@@ -83,6 +83,7 @@ presentFetchError lang = \case
         OutputMismatch -> failed 4 [fetchHashMismatchText lang]
         StorageProblem storageErr -> failed 4 [storageErrorText lang storageErr, checkDiskText lang]
         KeyUnavailable -> failed 4 [errKeyUnavailableText lang]
+        BadStorageConfig -> failed 4 [errStorageConfigText lang]
         InvalidPeriod -> failed 4 [errInvalidPeriodText lang]
         AlreadyRegistered _ -> failed 4 [alreadyAddedText lang]
         NoLocation -> failed 4 [noLocationText lang]

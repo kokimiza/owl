@@ -55,8 +55,15 @@ module Interface.Catalog.Cli.Originals
     , verifyResultText
     , storageErrorText
     , errKeyUnavailableText
+    , errStorageConfigText
     , errInvalidPeriodText
     , errOutputMismatchText
+    , scanWaitingText
+    , scanDoneText
+    , scanTruncatedText
+    , scanDespiteText
+    , putDoneText
+    , s3CredentialsMissingText
     )
 where
 
@@ -343,6 +350,35 @@ errKeyUnavailableText :: Language -> Text
 errKeyUnavailableText lang = errKeyUnavailable (localeOf lang)
 
 
+errStorageConfigText :: Language -> Text
+errStorageConfigText lang = errStorageConfig (localeOf lang)
+
+
+scanWaitingText :: Language -> Text
+scanWaitingText lang = scanWaiting (localeOf lang)
+
+
+scanDoneText :: Language -> Int -> Int -> Int -> Int -> Text
+scanDoneText lang candidates identified recorded skipped =
+    scanDone (localeOf lang) candidates identified recorded skipped
+
+
+scanTruncatedText :: Language -> Text
+scanTruncatedText lang = scanTruncated (localeOf lang)
+
+
+scanDespiteText :: Language -> Text
+scanDespiteText lang = scanDespite (localeOf lang)
+
+
+putDoneText :: Language -> Text
+putDoneText lang = putDone (localeOf lang)
+
+
+s3CredentialsMissingText :: Language -> Text
+s3CredentialsMissingText lang = s3CredentialsMissing (localeOf lang)
+
+
 errInvalidPeriodText :: Language -> Text
 errInvalidPeriodText lang = errInvalidPeriod (localeOf lang)
 
@@ -360,5 +396,6 @@ storageErrorText lang = \case
     UnsupportedOperation op -> errStorageUnsupported loc (operationText lang op)
     ProviderFailure -> errStorageFailure loc
     BadHash -> errStorageBadHash loc
+    EndpointUnsupported -> errStorageEndpoint loc
     where
         loc = localeOf lang

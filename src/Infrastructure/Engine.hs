@@ -27,6 +27,8 @@ module Infrastructure.Engine
     , fetchEvidence
     , syncNow
     , announceLease
+    , scanStorage
+    , ScanOutcome (..)
     , givenUp
     , watchBook
     , checkHello
@@ -41,6 +43,7 @@ import Control.Concurrent (forkIO, killThread, threadDelay)
 import Control.Concurrent.Chan (newChan, readChan, writeChan)
 import Control.Concurrent.MVar
     ( MVar
+    , modifyMVar
     , modifyMVar_
     , newEmptyMVar
     , newMVar
@@ -54,6 +57,7 @@ import Data.Bits (xor, (.|.))
 import Data.ByteString (ByteString)
 import Data.Char (intToDigit)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
+import Data.Text (Text)
 import Data.UUID.Types (UUID, toWords)
 import Data.Word (Word64)
 import System.Entropy (getEntropy)
@@ -69,6 +73,7 @@ import System.Process
     , terminateProcess
     , waitForProcess
     )
+import System.Timeout (timeout)
 
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
@@ -181,13 +186,15 @@ data Engine = Engine {
     engineCurrent :: MVar (Maybe Pipes)
     , engineLatest :: MVar (Maybe (Word64, ByteString))
     , engineGivenUp :: MVar EngineStop
+    , engineScans :: MVar (Word64, Map.Map Word64 (MVar ScanOutcome, [ScanCandidate]))
+    -- ^ 走査の要求番号と、応答を待つ場所（候補は分割して届く）
     }
 
 
 -- | hushway を監督しながら @body@ を行う。@body@ が終われば hushway を止める。
 withEngine :: EngineConfig -> EngineEvents -> (Engine -> IO a) -> IO a
 withEngine config events body = do
-    engine <- Engine <$> newMVar Nothing <*> newMVar Nothing <*> newEmptyMVar
+    engine <- Engine <$> newMVar Nothing <*> newMVar Nothing <*> newEmptyMVar <*> newMVar (0, Map.empty)
     bracket (forkIO (supervise config events engine >>= putMVar (engineGivenUp engine))) killThread \_ -> body engine
 
 
@@ -251,6 +258,51 @@ announceLease engine announcement
             Just pipes ->
                 either (const False) (const True)
                     <$> writeMessage pipes (encodeToEngine (LeaseAnnounce announcement))
+
+
+-- | 保存先の走査の結果。失敗は空の候補とは区別する。
+data ScanOutcome
+    = ScanDone [ScanCandidate] Word64 Bool
+    | ScanFailed ScanFailure
+    deriving stock (Eq, Show)
+
+
+{- | hushway に保存先のフォルダを走査させる（6.21.5・9.9.2）。
+
+候補の場所・大きさ・ハッシュだけを受け取り、平文の中身は流れない。
+hushway が動いていない・時間切れの場合は 'Nothing'（走査できなかったことを
+空の結果として見せない）。上限は呼び出し側が決め、hushway が範囲を確かめる。
+-}
+scanStorage
+    :: Engine
+    -> Text
+    -- ^ 保存先のフォルダ
+    -> (Word64, Word64, Word64, Bool)
+    -- ^ 件数上限・深さ上限・全体ハッシュの大きさ上限・全体ハッシュを読むか
+    -> IO (Maybe ScanOutcome)
+scanStorage engine root (entries, depth, fileBytes, full) = do
+    reply <- newEmptyMVar
+    request <- modifyMVar (engineScans engine) \(next, pending) ->
+        pure ((next + 1, Map.insert (next + 1) (reply, []) pending), next + 1)
+    sent <-
+        readMVar (engineCurrent engine) >>= \case
+            Nothing -> pure False
+            Just pipes ->
+                either (const False) (const True)
+                    <$> writeMessage pipes (encodeToEngine (ScanStorage request root entries depth fileBytes full))
+    if not sent
+        then Nothing <$ forget request
+        else do
+            outcome <- timeout scanTimeoutMicros (takeMVar reply)
+            case outcome of
+                Just result -> pure (Just result)
+                Nothing -> Nothing <$ forget request
+    where
+        forget request =
+            modifyMVar_ (engineScans engine) \(next, pending) ->
+                pure (next, Map.delete request pending)
+        -- 大きな保存先の全体ハッシュは時間がかかる。10 分で打ち切る。
+        scanTimeoutMicros = 10 * 60 * 1000000
 
 
 uuidBytes' :: UUID -> ByteString
@@ -468,6 +520,9 @@ runOnce config events engine = do
                     LeaseAnnounced _conn from announcement -> do
                         syncLeaseAnnounced (engineSync config) from announcement
                         relay pipes inbox listened challenges
+                    ScanResult request candidates skipped truncated failure done -> do
+                        deliverScan engine request candidates skipped truncated failure done
+                        relay pipes inbox listened challenges
                     EngineTelemetry telemetry -> do
                         case telemetry of
                             Listening _ -> atomicModifyIORef' listened (const (True, ()))
@@ -481,6 +536,31 @@ runOnce config events engine = do
         limitedPair payload
             | BS.length payload <= pairPayloadLimit = Just payload
             | otherwise = Nothing
+
+
+-- | 走査の応答を集め、最後の分割で待っている呼び出しへ渡す。知らない要求番号は捨てる。
+deliverScan
+    :: Engine -> Word64 -> [ScanCandidate] -> Word64 -> Bool -> Maybe ScanFailure -> Bool -> IO ()
+deliverScan engine request candidates skipped truncated failure done = do
+    ready <- modifyMVar (engineScans engine) \(next, pending) ->
+        case Map.lookup request pending of
+            Nothing -> pure ((next, pending), Nothing)
+            Just (reply, gathered)
+                | not done ->
+                    pure ((next, Map.insert request (reply, gathered <> candidates) pending), Nothing)
+                | otherwise ->
+                    pure
+                        ( (next, Map.delete request pending)
+                        , Just
+                            ( reply
+                            , case failure of
+                                Just problem -> ScanFailed problem
+                                Nothing -> ScanDone (gathered <> candidates) skipped truncated
+                            )
+                        )
+    case ready of
+        Just (reply, outcome) -> putMVar reply outcome
+        Nothing -> pure ()
 
 
 {- | 読めたメッセージを順に渡す。'Nothing' は口が閉じた・読めない（ここで終わる）、

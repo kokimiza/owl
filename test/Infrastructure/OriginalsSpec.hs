@@ -119,7 +119,7 @@ spec = around withOriginal $ describe "electronic originals" do
             duplicate <- registerDisk saved S.LocalFilesystem external
             isLeft duplicate `shouldBe` True
             storedTxCount f.root `shouldReturn` 3
-        for_ [S.DeleteObject, S.MoveObject, S.CheckRetention, S.EnumerateCandidates] \op ->
+        for_ [S.DeleteObject, S.MoveObject, S.CheckRetention] \op ->
             it ("ST2 rejects " <> show op) \_ -> do
                 requireOperation op `shouldBe` Left (UnsupportedOperation op)
     describe "importOriginal" do

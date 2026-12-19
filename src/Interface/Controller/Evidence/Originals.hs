@@ -5,9 +5,12 @@ import Data.Maybe (fromMaybe, isNothing)
 import Data.Text (Text)
 import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
+import System.Environment (lookupEnv)
 import System.IO (hFlush, hIsTerminalDevice, stderr, stdin)
 
+import Data.ByteArray qualified as BA
 import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
 import Data.Text.IO qualified as TIO
 import Data.UUID.Types qualified as UUID
 
@@ -32,8 +35,16 @@ import Domain.Storage qualified as S
 
 
 runOriginals
-    :: Language -> KeyStore -> UUID -> FilePath -> Maybe FilePath -> OriginalAction -> IO Outcome
-runOriginals lang keys peer root directory action =
+    :: Language
+    -> FilePath
+    -- ^ hushway の実行ファイル（走査で使う）
+    -> KeyStore
+    -> UUID
+    -> FilePath
+    -> Maybe FilePath
+    -> OriginalAction
+    -> IO Outcome
+runOriginals lang exe keys peer root directory action =
     openBook keys peer (declaredUser defaultActorName) root >>= \case
         Left err -> pure (failure (NotSaved err))
         Right b
@@ -49,6 +60,7 @@ runOriginals lang keys peer root directory action =
             NoLocation -> failed [noLocationText lang]
             StorageProblem err -> failed [storageErrorText lang err, checkDiskText lang]
             KeyUnavailable -> failed [errKeyUnavailableText lang]
+            BadStorageConfig -> failed [errStorageConfigText lang]
             InvalidPeriod -> failed [errInvalidPeriodText lang]
             OutputMismatch -> failed [errOutputMismatchText lang]
         status = \case
@@ -87,6 +99,52 @@ runOriginals lang keys peer root directory action =
             AddStorage kind dir -> do
                 result <- registerDisk b kind dir
                 pure (either problem (\(_, key) -> done [displayIdAmong (key : stores) key]) result)
+            AddNas isNfs server share dir -> do
+                result <-
+                    registerNas
+                        b
+                        (if isNfs then Nfs else Smb)
+                        server
+                        share
+                        dir
+                pure (either problem (\(_, key) -> done [displayIdAmong (key : stores) key]) result)
+            AddS3 endpoint region bucket prefix -> case mkS3Config endpoint region bucket prefix of
+                Left _ -> pure (failed [errStorageConfigText lang])
+                Right config -> do
+                    keyId <- lookupEnv "OWL_S3_ACCESS_KEY_ID"
+                    secret <- lookupEnv "OWL_S3_SECRET_ACCESS_KEY"
+                    case (keyId, secret) of
+                        (Just keyId', Just secret')
+                            | not (null keyId') && not (null secret') -> do
+                                result <-
+                                    registerS3
+                                        b
+                                        config
+                                        ( S3Credentials
+                                            (T.pack keyId')
+                                            (BA.convert (TE.encodeUtf8 (T.pack secret')))
+                                        )
+                                pure
+                                    ( either
+                                        problem
+                                        (\(_, key) -> done [displayIdAmong (key : stores) key])
+                                        result
+                                    )
+                        _ -> pure (failed [s3CredentialsMissingText lang])
+            PutStorage evidence storage ->
+                case (traverse (resolveEvidence (bookEvidence state)) evidence, traverse resolveStorage storage) of
+                    (Right (Just e), Just (Just s)) -> do
+                        result <- putOriginalToS3 b disk e s
+                        pure (either problem (const (done [putDoneText lang])) result)
+                    _ -> pure (failed [badReferenceText lang])
+            ScanStorageAction storage force ->
+                case traverse resolveStorage storage of
+                    Just (Just s) -> do
+                        result <- scanOriginals exe keys peer b s disk force
+                        pure case result of
+                            Left err -> problem err
+                            Right report -> presentScan state report
+                    _ -> pure (failed [badReferenceText lang])
             ListStorage ->
                 pure
                     ( done
@@ -130,6 +188,23 @@ runOriginals lang keys peer root directory action =
                     _ -> Nothing
         count :: [a] -> Text
         count rows = T.unwords [rowsLabelText lang, T.show (length rows)]
+        presentScan state report = case scanOutcome report of
+            WaitingForLease -> Outcome (Notice Failed [scanWaitingText lang]) 4
+            kind ->
+                done
+                    ( [scanDespiteText lang | kind == ScannedDespiteLease]
+                        <> [ scanDoneText
+                                lang
+                                (scanCandidates report)
+                                (length (scanIdentified report))
+                                (scanRecorded report)
+                                (scanSkipped report)
+                           ]
+                        <> [scanTruncatedText lang | scanTruncated report]
+                        <> [ T.unwords [displayEvidenceIn (bookEvidence state) e, locator]
+                           | (e, locator) <- scanIdentified report
+                           ]
+                    )
         report results = case [ T.unwords [T.show i, verifyResultText lang result]
                               | (i, result) <- zip [1 :: Int ..] results
                               , result /= S.Passed

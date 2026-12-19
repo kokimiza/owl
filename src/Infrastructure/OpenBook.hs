@@ -11,6 +11,13 @@ module Infrastructure.OpenBook
     , authenticateStoredCredential
     , passkeyOptions
     , module Infrastructure.Originals
+    , scanOriginals
+    , NasProtocol (..)
+    , S3Config
+    , mkS3Config
+    , S3Credentials (..)
+    , ScanReport (..)
+    , ScanOutcomeKind (..)
     , module Infrastructure.ExportFile
     , module Infrastructure.Sync.Control
 
@@ -53,6 +60,9 @@ import Infrastructure.Passkey
     , authenticateStoredCredential
     , registerPasskey
     )
+import Infrastructure.Storage.Nas (NasProtocol (..))
+import Infrastructure.Storage.S3 (S3Config, S3Credentials (..), mkS3Config)
+import Infrastructure.Storage.Scan (ScanOutcomeKind (..), ScanReport (..), scanOriginals)
 import Infrastructure.Sync.Control (SyncFailure (..), startSync, stopSync, syncBook, syncReport)
 import Infrastructure.Sync.Fetch (FetchError (..), FetchResult (..), fetchOriginal)
 import Infrastructure.Sync.Overview (isWaitingReason, quarantineWaiting, syncCounts)

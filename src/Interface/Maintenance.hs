@@ -102,8 +102,8 @@ runEvidenceFetch exe keys peer book disk evidence from dials = do
 
 
 -- | この端末（@peer@、鍵の置き場 @keys@）として実行する。画面を開く起動（'OpenTui'）と同期のプロセスの本体（'ServeBook'、'runService'）は何もせず成功を返す。
-runMaintenance :: KeyStore -> UUID -> Invocation -> IO ExitCode
-runMaintenance keys peer invocation = do
+runMaintenance :: FilePath -> KeyStore -> UUID -> Invocation -> IO ExitCode
+runMaintenance exe keys peer invocation = do
     lang <- loadLanguage
     now <- getCurrentTime
     outcome <- case invocation of
@@ -128,7 +128,7 @@ runMaintenance keys peer invocation = do
         MigrateBook book dry -> Just <$> runMigration lang keys peer book dry
         RecoverBook book -> Just <$> runRecovery lang keys peer book
         RotateKeysBook book -> Just <$> runRotation lang keys peer book
-        Originals book disk action -> Just <$> runOriginals lang keys peer book disk action
+        Originals book disk action -> Just <$> runOriginals lang exe keys peer book disk action
         CheckBook book -> Just . presentCheck lang <$> checkBook keys peer book
         UnlockBook book -> Just . presentUnlock lang <$> unlockBook book
         BackupBook book dest originals -> Just . presentBackup lang <$> backupBook keys book peer originals dest now

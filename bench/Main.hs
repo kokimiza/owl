@@ -67,6 +67,15 @@ import Infrastructure.Codec (TxBody (..), canonicalJson, decodeTxBody, encodeTxB
 import Infrastructure.Crypto (open, seal)
 import Infrastructure.ExportFile (renderExport)
 import Infrastructure.Ipc.Message (ToEngine (..), encodeToEngine, parseAddress, renderAddress)
+import Infrastructure.Storage.S3
+    ( S3Credentials (..)
+    , S3Request (..)
+    , S3Response (..)
+    , mkS3Config
+    , parseHttpResponse
+    , signRequest
+    )
+import Infrastructure.Storage.Sealed (openOriginal, sealOriginal)
 import Interface.Catalog.Language (Language (..))
 import Interface.Presenter.Journal.JournalList (presentJournal)
 import Interface.Presenter.LegalRule.Review (presentRuleBasis)
@@ -380,6 +389,20 @@ diverged h = txs <> [(branch 9101, []), (branch 9102, [])]
         branch n = (fst (last txs)) {txId = Id (fromWords 0 0 0 n), txLink = Follows tip}
 
 
+benchS3Config = either (error . show) id (mkS3Config "http://127.0.0.1:9000" "us-east-1" "bucket" "owl/")
+
+
+benchS3Credentials = S3Credentials "AKIDEXAMPLE" (BA.convert (BS.replicate 32 9))
+
+
+benchS3Request =
+    S3Request "PUT" "/bucket/owl/object" [] (BS.replicate 65536 42)
+
+
+benchHttpResponse =
+    "HTTP/1.1 200 OK\r\nContent-Length: 65536\r\n\r\n" <> BS.replicate 65536 42
+
+
 main :: IO ()
 main = do
     let
@@ -387,6 +410,13 @@ main = do
         plaintext = BS.replicate 4096 42
         aad = "owl/benchmark"
     (nonce, ciphertext) <- seal cryptoKey aad plaintext >>= either fail pure
+    benchSealed <-
+        sealOriginal
+            (1, BA.convert (BS.replicate 32 7))
+            (Id (fromWords 0 0 0 1))
+            (Id (fromWords 0 0 0 2))
+            (BS.replicate 65536 42)
+            >>= maybe (fail "seal") pure
     rich <- richHistory
     closing <- closingHistory
     many <- transactions 300
@@ -699,6 +729,44 @@ main = do
             , bench
                 "narrow 1000 candidates"
                 (whnf (length . Discovery.narrowed . Discovery.narrowCandidates benchWanted) benchCandidates)
+            ]
+        , bgroup
+            "storage provider"
+            [ bench
+                "sign S3 request"
+                ( whnf
+                    (length . show . signRequest benchS3Config benchS3Credentials benchNow)
+                    benchS3Request
+                )
+            , bench
+                "parse HTTP response 64 KiB"
+                (whnf (either (const 0) (BS.length . responseBody) . parseHttpResponse) benchHttpResponse)
+            , bench
+                "seal original 64 KiB"
+                ( whnfIO
+                    ( fmap
+                        (maybe 0 BS.length)
+                        ( sealOriginal
+                            (1, BA.convert (BS.replicate 32 7))
+                            (Id (fromWords 0 0 0 1))
+                            (Id (fromWords 0 0 0 2))
+                            (BS.replicate 65536 42)
+                        )
+                    )
+                )
+            , bench
+                "open original 64 KiB"
+                ( whnfIO
+                    ( fmap
+                        (maybe 0 BS.length)
+                        ( openOriginal
+                            (\_ -> pure (Just (BA.convert (BS.replicate 32 7))))
+                            (Id (fromWords 0 0 0 1))
+                            (Id (fromWords 0 0 0 2))
+                            benchSealed
+                        )
+                    )
+                )
             ]
         , bgroup
             "membership"
