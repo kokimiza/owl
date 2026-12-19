@@ -74,6 +74,11 @@ impl Outbox {
     ) -> Result<(), quiche::Error> {
         while let Some(frame) = self.frames.front() {
             let rest = frame.get(self.sent..).unwrap_or_default();
+            if rest.is_empty() {
+                drop(self.frames.pop_front());
+                self.sent = 0;
+                continue;
+            }
             match write(rest) {
                 Ok(0) | Err(quiche::Error::Done) => break,
                 Ok(n) => {
