@@ -281,8 +281,8 @@ originalCommand cmd args = maybe (Left (CommandUsage cmd)) Right do
         pairs allowed (k : xs) = do
             guard (k `elem` allowed)
             (value, rest) <- case (k, xs) of
-                ("--electronic", _) -> Just ("yes", xs)
-                ("--force", _) -> Just ("yes", xs)
+                ("--electronic", _) -> Just ("はい", xs)
+                ("--force", _) -> Just ("はい", xs)
                 (_, v : vs) | not ("--" `isPrefixOf` v), not (null v) -> Just (v, vs)
                 _ -> Nothing
             ((k, value) :) <$> pairs (filter (/= k) allowed) rest

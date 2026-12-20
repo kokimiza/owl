@@ -24,6 +24,13 @@ module Interface.Catalog.Retro
     , bandOpen
     , bandClose
     , fillText
+    , ellipsisText
+    , overflowText
+    , segmentGlyphs
+    , zeroMark
+    , actualMark
+    , meterFullText
+    , meterEmptyText
     )
 where
 
@@ -71,6 +78,37 @@ barLevels = map T.singleton "▁▂▃▄▅▆▇█"
 axisMark, bandOpen, bandClose :: Text
 fillText :: Text
 fillText = "─"
+
+
+ellipsisText :: Text
+ellipsisText = "…"
+
+
 axisMark = "│"
+
+
 bandOpen = "├"
+
+
 bandClose = "┤"
+
+
+-- | 達成率が100%を超えた分の記号（満ちた部分と見分けられる濃さ）。
+overflowText :: Text
+overflowText = "▓"
+
+
+-- | 積み上げ棒の区画ごとの記号（色が使えなくても凡例と対応が取れる）。
+segmentGlyphs :: [Text]
+segmentGlyphs = map T.singleton "█▓▒░▚▞▙▟"
+
+
+-- | 予測区間の帯のゼロ線と、実績の重ね描きの記号。
+zeroMark, actualMark :: Text
+zeroMark = "┊"
+actualMark = "◆"
+
+
+meterFullText, meterEmptyText :: Text
+meterFullText = T.singleton meterFull
+meterEmptyText = T.singleton meterEmpty

@@ -51,6 +51,11 @@ codeOf = \case
     InvalidDateRange _ _ -> "E-SHR-009"
     InvalidRegistrationNumber _ -> "E-MST-005"
     AmbiguousCounterpartyName _ _ -> "E-MST-006"
+    UnknownDepartment _ -> "E-MGT-006"
+    AmbiguousDepartment _ _ -> "E-MGT-007"
+    InvalidTaxAmount _ -> "E-TAX-001"
+    InvalidClearingLine _ -> "E-CLR-001"
+    ClearingRequiresPosted -> "E-CLR-002"
 
 
 textOf :: Language -> RequestError -> (Text, Text, Text)
@@ -124,6 +129,31 @@ textOf lang = \case
         ( ambiguousCounterpartyNameWhat locale (T.intercalate listSeparator cs)
         , ambiguousCounterpartyNameWhy locale
         , ambiguousCounterpartyNameFix locale
+        )
+    UnknownDepartment name ->
+        ( unknownDepartmentWhat locale name
+        , unknownDepartmentWhy locale
+        , unknownDepartmentFix locale
+        )
+    AmbiguousDepartment name cs ->
+        ( ambiguousDepartmentWhat locale name (T.intercalate listSeparator cs)
+        , ambiguousDepartmentWhy locale
+        , ambiguousDepartmentFix locale
+        )
+    InvalidTaxAmount amount ->
+        ( invalidTaxAmountWhat locale amount
+        , invalidTaxAmountWhy locale
+        , invalidTaxAmountFix locale
+        )
+    InvalidClearingLine line ->
+        ( invalidClearingLineWhat locale line
+        , invalidClearingLineWhy locale
+        , invalidClearingLineFix locale
+        )
+    ClearingRequiresPosted ->
+        ( clearingRequiresPostedWhat locale
+        , clearingRequiresPostedWhy locale
+        , clearingRequiresPostedFix locale
         )
     where
         locale = localeOf lang

@@ -36,7 +36,7 @@ populated = do
                 ( registerCounterparty
                     (envOn seed)
                     s
-                    (RegisterCounterpartyRequest (CounterpartyRequest name kana Nothing (Supplier :| [])))
+                    (RegisterCounterpartyRequest (CounterpartyRequest name kana Nothing Nothing Nothing (Supplier :| [])))
                 )
     c1 <- register s0 2 "東京商事" (Just "トウキョウショウジ")
     c2 <- register (committedState c1) 3 "大阪物産" Nothing

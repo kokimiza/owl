@@ -10,6 +10,7 @@ module Interface.Presenter.Master.MasterList
 where
 
 import Data.Text (Text)
+import Data.Time.Calendar (fromGregorian)
 
 import Data.Text qualified as T
 
@@ -27,6 +28,8 @@ import Interface.Controller.Keys (keyHints)
 import Interface.Controller.Master.JournalTemplateForm (formatTemplateLines)
 import Interface.Controller.Master.MasterList (MasterTab (..))
 import Query.MasterView
+
+import Domain.Master.Counterparty qualified as Counterparty
 
 
 -- | 表の行：会計要素などの見出しと、項目の行（列は見出しと同じ数）。項目の行は、編集に使う項目を持つ。
@@ -76,12 +79,30 @@ presentMaster lang tab book =
                 , NoOfficesYet
                 )
             AccountsTab ->
-                ( [CodeColumn, NameColumn, KindColumn, SubaccountColumn, StatusColumn]
-                , concatMap chartSection (chartView (bookChart book))
+                (
+                    [ CodeColumn
+                    , NameColumn
+                    , KindColumn
+                    , SubaccountColumn
+                    , BalanceColumn
+                    , NormalSideColumn
+                    , TaxColumn
+                    , PresentationColumn
+                    , StatusColumn
+                    ]
+                , concatMap chartSection (chartViewWithBalances (fromGregorian 9999 12 31) book)
                 , NoAccountsYet
                 )
             CounterpartiesTab ->
-                ( [NameColumn, KanaColumn, RegistrationColumn, RolesColumn, StatusColumn]
+                (
+                    [ NameColumn
+                    , KanaColumn
+                    , RegistrationColumn
+                    , RolesColumn
+                    , PaymentTermsColumn
+                    , InvoiceCheckedColumn
+                    , StatusColumn
+                    ]
                 , map counterpartyCells (counterpartyView (bookCounterparties book))
                 , NoCounterpartiesYet
                 )
@@ -101,14 +122,22 @@ presentMaster lang tab book =
                 , orNone T.show (officeClosedOn o)
                 , if officePrimary o then say PrimaryMark else mempty
                 ]
-        chartSection sec = SectionRow (say (ElementName (sectionElement sec))) : map chartCells (sectionRows sec)
-        chartCells r =
+        chartSection sec =
+            SectionRow (say (ElementName (sectionElement sec)))
+                : map (chartCells (sectionElement sec)) (sectionRows sec)
+        chartCells element r =
             ItemRow
                 (AccountItem r)
                 [ indentBy (chartDepth r) (chartCode r)
                 , chartName r
                 , say kind
                 , maybe mempty say requirement
+                , T.show (chartBalance r)
+                , maybe (say NoValue) (say . SideName) (chartNormalSide r)
+                , maybe (say NoValue) (say . TaxName) (chartTaxTreatment r)
+                , if T.null (chartPresentation r)
+                    then say (ElementName element)
+                    else chartPresentation r
                 , status (chartActive r)
                 ]
             where
@@ -124,9 +153,24 @@ presentMaster lang tab book =
                 , orNone id (counterpartyRowKana c)
                 , orNone id (counterpartyRowRegistration c)
                 , listed lang (map (say . RoleName) (counterpartyRowRoles c))
+                , orNone id (counterpartyRowPaymentTerms c)
+                , maybe (say InvoiceUnchecked) T.show (counterpartyRowInvoiceCheckedOn c)
                 , status (counterpartyRowActive c)
                 ]
 
+        templateLineText line =
+            T.unwords $
+                [ say (SideName (templateLineSide line))
+                , templateLineAccountCode line
+                , templateLineAccountName line
+                ]
+                    <> maybe [] pure (templateLineSubaccountCode line)
+                    <> maybe [] (pure . T.show) (templateLineAmount line)
+                    <> maybe [] pure counterpartyName
+            where
+                counterpartyName =
+                    Counterparty.counterpartyName . Counterparty.counterpartyContent
+                        <$> (templateLineCounterparty line >>= flip Counterparty.findCounterparty (bookCounterparties book))
         templateCells t =
             ItemRow
                 ( TemplateItem
@@ -146,6 +190,6 @@ presentMaster lang tab book =
                 [ journalTemplateRowName t
                 , listed lang (journalTemplateRowSearchTerms t)
                 , journalTemplateRowDescription t
-                , say (TemplateLineCount (length (journalTemplateRowLines t)))
+                , listed lang (map templateLineText (journalTemplateRowLines t))
                 , status (journalTemplateRowActive t)
                 ]

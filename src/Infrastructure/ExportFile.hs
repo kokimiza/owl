@@ -1,6 +1,9 @@
 {- | エクスポートの符号化と書込（設計書 10.4）。
 
-符号化は UTF-8（BOM なし）・改行 LF 固定（設計書 12 章）。CSV は RFC 4180 の引用で、
+符号化は UTF-8 固定（設計書 12 章）。CSV は Excel でそのまま開けるよう
+BOM 付き UTF-8・改行 CRLF とし、日本語の見出し行を先頭に置く（コメントを
+見出しの前に置くと表計算ソフトが表として読めないため、注記は標準エラーと
+JSON の封筒・出力ウィザードの確認画面で示す）。CSV は RFC 4180 の引用で、
 表計算ソフトが数式として実行する先頭文字（@=@・@+@・@-@・@@@）を持つ文字列セルには
 @'@ を前置する（数値セルはそのまま）。JSON はキーの順序を保つ整形出力で、
 金額は読み取りモデル側で文字列になっている。
@@ -79,14 +82,18 @@ commentLine comment = "# " <> T.unwords (T.words comment)
 
 
 csvText :: [Text] -> Maybe ExportTable -> Text
-csvText comments table =
-    T.unlines $
-        map commentLine comments
-            <> case table of
-                Nothing -> []
-                Just (ExportTable columns rows) ->
-                    T.intercalate "," (map csvCellText columns)
-                        : map (T.intercalate "," . map csvCell) rows
+csvText _comments table =
+    "\xFEFF"
+        <> T.concat
+            ( map
+                (<> "\r\n")
+                ( case table of
+                    Nothing -> []
+                    Just (ExportTable _columns headers rows) ->
+                        T.intercalate "," (map csvCellText headers)
+                            : map (T.intercalate "," . map csvCell) rows
+                )
+            )
 
 
 csvCell :: ExportValue -> Text

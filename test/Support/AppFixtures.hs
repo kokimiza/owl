@@ -189,7 +189,7 @@ createRequest =
     CreateBookRequest {
         cbName = "my-business"
         , cbEntityName = "山田商店"
-        , cbEntityKind = SoleProprietor
+        , cbEntityKind = Corporation
         , cbCurrency = "JPY"
         , cbTimeZone = "Asia/Tokyo"
         , cbYearStart = fromGregorian 2027 1 1
@@ -230,6 +230,12 @@ bookCreated :: IO BookState
 bookCreated = committedState <$> expectCommitted (createBook (envOn 1) emptyBookState createRequest)
 
 
+-- | 明細表の 1 行（補助科目・部門・税区分・支払期日・取引先・摘要なし）。
+simpleLine :: Side -> Text -> Integer -> TransactionLineRequest
+simpleLine side account amount =
+    TransactionLineRequest account Nothing side amount Nothing Nothing Nothing Nothing Nothing
+
+
 -- | 機材 100,000 円を未払金で購入（UC-003 の縮小版）。
 purchase :: RecordTransactionRequest
 purchase =
@@ -238,13 +244,12 @@ purchase =
         , rtDate = fromGregorian 2027 2 10
         , rtDescription = "機材の購入"
         , rtCounterparty = Just "機材商事"
-        , rtAmount = 100000
-        , rtDebit = "1111"
-        , rtCredit = "2012"
+        , rtLines = simpleLine Debit "1111" 100000 :| [simpleLine Credit "2012" 100000]
         , rtTreatment = CapitalizePPE
         , rtReason = Just "事業用の機材として資産計上"
-        , rtRecordReason = "請求書に基づき手入力"
+        , rtRecordReason = Just "請求書に基づき手入力"
         , rtEvidence = []
+        , rtClearings = []
         , rtPost = True
         }
 
@@ -256,9 +261,7 @@ payment =
         rtKind = Payment
         , rtDate = fromGregorian 2027 2 28
         , rtDescription = "未払金の支払"
-        , rtAmount = 60000
-        , rtDebit = "2012"
-        , rtCredit = "1012"
+        , rtLines = simpleLine Debit "2012" 60000 :| [simpleLine Credit "1012" 60000]
         , rtTreatment = SettleOpenItem
         , rtReason = Just "未払金の一部支払"
         }
@@ -713,15 +716,15 @@ filled fields typed = Map.fromList typed `Map.union` Map.fromList fields
 -- | 'purchase' と同じ取引を入力欄に打ち込んだもの。
 purchaseTyped :: [(TransactionField, Text)]
 purchaseTyped =
-    [ (DateField, "2027-02-10")
+    [ (KindField, "仕入")
+    , (DateField, "2027-02-10")
     , (DescriptionField, "機材の購入")
     , (CounterpartyField, "機材商事")
-    , (AmountField, "100,000")
-    , (DebitField, "1111")
-    , (CreditField, "2012")
-    , (TreatmentField, "capitalize-ppe")
+    , (LinesField, "借方|1111|100,000; 貸方|2012|100,000")
+    , (TreatmentField, "有形固定資産計上")
     , (ReasonField, "事業用の機材として資産計上")
     , (ManualReasonField, "請求書に基づき手入力")
+    , (PostField, "はい")
     ]
 
 
@@ -762,7 +765,14 @@ ruleSet v n rate =
 
 -- | 取引先の入力（仕入先、登録番号あり）。
 supplierRequest :: CounterpartyRequest
-supplierRequest = CounterpartyRequest "機材商事" (Just "キザイショウジ") (Just "T1234567890123") (Counterparty.Supplier :| [])
+supplierRequest =
+    CounterpartyRequest
+        "機材商事"
+        (Just "キザイショウジ")
+        (Just "T1234567890123")
+        (Just "月末締め翌月末払い")
+        Nothing
+        (Counterparty.Supplier :| [])
 
 
 -- | 取引先を 1 つ登録した帳簿と、その表示用の ID。

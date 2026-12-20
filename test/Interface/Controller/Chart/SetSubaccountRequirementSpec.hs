@@ -15,7 +15,7 @@ spec = describe "setSubaccountRequirementRequest" $ do
         setSubaccountRequirementRequest
             ( filled
                 (setSubaccountRequirementFields "1012" False)
-                [(SetSubaccountRequirementRequired, "yes"), (SetSubaccountRequirementReason, "口座ごとに管理")]
+                [(SetSubaccountRequirementRequired, "はい"), (SetSubaccountRequirementReason, "口座ごとに管理")]
             )
             `shouldBe` Right (SetSubaccountRequirementRequest "1012" True "口座ごとに管理")
     it "FR-MST-003 offers one field for every part of the request" $
@@ -23,4 +23,4 @@ spec = describe "setSubaccountRequirementRequest" $ do
     it "FR-MST-003 stops an unreadable field and names it" $
         setSubaccountRequirementRequest
             (filled (setSubaccountRequirementFields "1012" False) [(SetSubaccountRequirementRequired, "maybe")])
-            `shouldBe` Left [FieldError SetSubaccountRequirementRequired (NotOneOf ["yes", "no"])]
+            `shouldBe` Left [FieldError SetSubaccountRequirementRequired (NotOneOf ["はい", "いいえ"])]

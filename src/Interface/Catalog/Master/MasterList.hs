@@ -16,7 +16,8 @@ import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, s
 
 import Data.Text qualified as T
 
-import Domain.Book.Account (AccountType (..))
+import Domain.Book.Account (AccountType (..), Side (..))
+import Domain.Management.Tags (TaxTreatment (..))
 import Domain.Master.Counterparty (CounterpartyRole (..))
 import Interface.Catalog.Language (Language, localeOf)
 import Interface.Controller.Master.MasterList (MasterTab (..))
@@ -50,6 +51,12 @@ data MasterText
     | SearchTermsColumn
     | DescriptionColumn
     | LinesColumn
+    | BalanceColumn
+    | NormalSideColumn
+    | TaxColumn
+    | PresentationColumn
+    | PaymentTermsColumn
+    | InvoiceCheckedColumn
     | -- 値
       SummaryKind
     | PostableKind
@@ -67,6 +74,9 @@ data MasterText
     | NoAccountsYet
     | NoTemplatesYet
     | TemplateLineCount Int
+    | SideName Side
+    | TaxName TaxTreatment
+    | InvoiceUnchecked
     deriving stock (Eq, Show)
 
 
@@ -96,6 +106,12 @@ masterText lang = \case
     SearchTermsColumn -> columnSearchTermsColumn (localeOf lang)
     DescriptionColumn -> columnDescriptionColumn (localeOf lang)
     LinesColumn -> columnLinesColumn (localeOf lang)
+    BalanceColumn -> columnBalanceColumn (localeOf lang)
+    NormalSideColumn -> columnNormalSideColumn (localeOf lang)
+    TaxColumn -> columnTaxColumn (localeOf lang)
+    PresentationColumn -> columnPresentationColumn (localeOf lang)
+    PaymentTermsColumn -> columnPaymentTermsColumn (localeOf lang)
+    InvoiceCheckedColumn -> columnInvoiceCheckedColumn (localeOf lang)
     SummaryKind -> valueSummaryKind (localeOf lang)
     PostableKind -> valuePostableKind (localeOf lang)
     SubaccountKind -> valueSubaccountKind (localeOf lang)
@@ -113,6 +129,14 @@ masterText lang = \case
     NoAccountsYet -> emptyNoAccountsYet (localeOf lang)
     NoTemplatesYet -> emptyNoTemplatesYet (localeOf lang)
     TemplateLineCount n -> valueTemplateLineCount (localeOf lang) n
+    SideName Debit -> valueSideDebit (localeOf lang)
+    SideName Credit -> valueSideCredit (localeOf lang)
+    TaxName Taxable10 -> valueTaxTaxable10 (localeOf lang)
+    TaxName Taxable8 -> valueTaxTaxable8 (localeOf lang)
+    TaxName NonTaxable -> valueTaxNonTaxable (localeOf lang)
+    TaxName NotSubjectToTax -> valueTaxNotSubjectToTax (localeOf lang)
+    TaxName ExportExempt -> valueTaxExportExempt (localeOf lang)
+    InvoiceUnchecked -> valueInvoiceUnchecked (localeOf lang)
 
 
 -- | 科目表の階層の字下げ（1 段に 2 文字）。

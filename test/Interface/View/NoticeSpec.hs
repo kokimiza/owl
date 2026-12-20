@@ -16,7 +16,7 @@ spec = describe "wrapLine（検証エラーの選択肢一覧を右端で切ら�
         wrapLine 80 "短い行" `shouldBe` ["短い行"]
     it "breaks a long line without spaces by display width" $ do
         let
-            line = "会計処理：次のどれかを入力してください：expense、capitalize-ppe、recognize-payable"
+            line = "会計処理：次のどれかを入力してください：費用計上、有形固定資産計上、未払金計上"
             wrapped = wrapLine 40 line
         T.concat wrapped `shouldBe` line
         length wrapped `shouldSatisfy` (> 1)

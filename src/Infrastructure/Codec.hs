@@ -1395,6 +1395,12 @@ instance Stored Tags.Axis
 instance Stored Tags.AxisRequirement
 
 
+instance Stored Tags.TaxTreatment
+
+
+instance Stored Tags.LineTax
+
+
 instance Stored Tags.LineTags
 
 

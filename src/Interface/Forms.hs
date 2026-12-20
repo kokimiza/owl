@@ -410,8 +410,6 @@ fieldLabel lang = \case
 -- | 欄が受けるマスタ。候補と @Ctrl+Space@ のマスタの参照はこの欄でだけ使える（FR-MST-007）。
 fieldLookup :: FormKind f -> f -> Maybe Lookup
 fieldLookup kind field = case (kind, field) of
-    (TransactionForm, DebitField) -> Just PostableAccounts
-    (TransactionForm, CreditField) -> Just PostableAccounts
     (TransactionForm, CounterpartyField) -> Just Counterparties
     (CloseOfficeForm, CloseOfficeSuccessor) -> Just Offices
     (AddAccountForm, AddAccountParent) -> Just SummaryAccounts
@@ -525,6 +523,8 @@ masterForm today tab item key = case (key, item) of
                     (counterpartyRowName c)
                     (counterpartyRowKana c)
                     (counterpartyRowRegistration c)
+                    (counterpartyRowPaymentTerms c)
+                    (counterpartyRowInvoiceCheckedOn c)
                     (counterpartyRowRoles c)
                 )
             )

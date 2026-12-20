@@ -515,6 +515,8 @@ data CounterpartyRequest = CounterpartyRequest {
     cpName :: Text
     , cpKana :: Maybe Text
     , cpRegistrationNumber :: Maybe Text
+    , cpPaymentTerms :: Maybe Text
+    , cpInvoiceCheckedOn :: Maybe Day
     , cpRoles :: NonEmpty CounterpartyRole
     }
     deriving stock (Eq, Show)
@@ -522,7 +524,15 @@ data CounterpartyRequest = CounterpartyRequest {
 
 resolveCounterpartyInput :: CounterpartyRequest -> Resolving CounterpartyInput
 resolveCounterpartyInput request =
-    (\number -> CounterpartyInput (cpName request) (cpKana request) number (cpRoles request))
+    ( \number ->
+        CounterpartyInput
+            (cpName request)
+            (cpKana request)
+            number
+            (cpPaymentTerms request)
+            (cpInvoiceCheckedOn request)
+            (cpRoles request)
+    )
         <$> traverse registration (cpRegistrationNumber request)
     where
         registration raw =

@@ -13,13 +13,13 @@ spec :: Spec
 spec = do
     describe "parseTemplateLines" $ do
         it "reads account, sub-account, side, amount and counterparty" $
-            parseTemplateLines "5110::dr::CP-12345678; 1012:01:cr:3000"
+            parseTemplateLines "5110::借方::CP-12345678; 1012:01:貸方:3000"
                 `shouldBe` Just
                     ( TemplateLineRequest "5110" Nothing (Just "CP-12345678") Debit Nothing
                         :| [TemplateLineRequest "1012" (Just "01") Nothing Credit (Just 3000)]
                     )
         it "reads the short form without a sub-account" $
-            parseTemplateLines "5110:dr:3,000;1012:cr"
+            parseTemplateLines "5110:借方:3,000;1012:貸方"
                 `shouldBe` Just
                     ( TemplateLineRequest "5110" Nothing Nothing Debit (Just 3000)
                         :| [TemplateLineRequest "1012" Nothing Nothing Credit Nothing]
@@ -28,9 +28,9 @@ spec = do
             parseTemplateLines "" `shouldBe` Nothing
             parseTemplateLines "5110" `shouldBe` Nothing
             parseTemplateLines "5110:xx:100" `shouldBe` Nothing
-            parseTemplateLines "5110:dr:abc" `shouldBe` Nothing
-            parseTemplateLines ":dr:100" `shouldBe` Nothing
-            parseTemplateLines "5110:dr:100:extra:more:fields" `shouldBe` Nothing
+            parseTemplateLines "5110:借方:abc" `shouldBe` Nothing
+            parseTemplateLines ":借方:100" `shouldBe` Nothing
+            parseTemplateLines "5110:借方:100:extra:more:fields" `shouldBe` Nothing
     describe "formatTemplateLines" $
         it "round-trips through parseTemplateLines" $ do
             let

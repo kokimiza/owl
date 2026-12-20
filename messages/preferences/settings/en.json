@@ -1,29 +1,60 @@
 {
-  "languageLabel": { "text": "Language" },
+  "languageLabel": {
+    "text": "Language"
+  },
   "languageName": {
-    "english": { "text": "English" },
-    "japanese": { "text": "日本語" }
+    "english": {
+      "text": "English"
+    },
+    "japanese": {
+      "text": "日本語"
+    }
   },
   "notSaved": {
-    "$params": { "path": "Text" },
+    "$params": {
+      "path": "Text"
+    },
     "text": "The settings could not be saved: {path}. They apply until owl quits."
   },
-  "pulseLabel": { "text": "Network lines last" },
-  "saved": { "text": "Settings saved." },
+  "pulseLabel": {
+    "text": "Network lines last"
+  },
+  "saved": {
+    "text": "Settings saved."
+  },
   "seconds": {
-    "$params": { "seconds": "Int" },
+    "$params": {
+      "seconds": "Int"
+    },
     "text": "{seconds} s"
   },
   "theme": {
-    "amber": { "text": "amber" },
-    "retro": { "text": "retro arcade" },
-    "monochrome": { "text": "monochrome" },
-    "phosphor": { "text": "phosphor green" }
+    "amber": {
+      "text": "amber"
+    },
+    "retro": {
+      "text": "retro arcade"
+    },
+    "monochrome": {
+      "text": "monochrome"
+    },
+    "phosphor": {
+      "text": "phosphor green"
+    },
+    "business": {
+      "text": "business standard"
+    }
   },
-  "themeLabel": { "text": "Color theme" },
-  "title": { "text": "Settings" },
+  "themeLabel": {
+    "text": "Color theme"
+  },
+  "title": {
+    "text": "Settings"
+  },
   "unreadable": {
-    "$params": { "path": "Text" },
+    "$params": {
+      "path": "Text"
+    },
     "text": "The settings file cannot be read: {path}. Using the defaults."
   }
 }

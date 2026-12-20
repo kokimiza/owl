@@ -1,0 +1,106 @@
+{
+  "cannotWrite": {
+    "$params": {
+      "reason": "Text"
+    },
+    "text": "この内容では書き出せません：{reason}"
+  },
+  "confirmHint": {
+    "text": "確認の行で Enter を押すと書き出します。"
+  },
+  "confirmLabel": {
+    "text": "この内容で書き出す"
+  },
+  "destinationHint": {
+    "text": "保存場所の行で文字を入力して変更できます。既存ファイルは上書きしません。帳簿フォルダの中には書けません。"
+  },
+  "destinationLabel": {
+    "text": "保存場所"
+  },
+  "failed": {
+    "$params": {
+      "reason": "Text"
+    },
+    "text": "書いていません：{reason}"
+  },
+  "missing": {
+    "$params": {
+      "items": "Text"
+    },
+    "text": "欠落・含まれないもの：{items}"
+  },
+  "missingNone": {
+    "text": "欠落：ありません"
+  },
+  "needsReview": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "要確認：{count}件（出力の中に要確認として保持します）"
+  },
+  "periodAll": {
+    "text": "全期間"
+  },
+  "periodLabel": {
+    "text": "対象期間"
+  },
+  "periodLastMonth": {
+    "text": "前月"
+  },
+  "periodThisMonth": {
+    "text": "当月"
+  },
+  "periodThisYear": {
+    "text": "当年（1月1日〜12月31日）"
+  },
+  "plaintext": {
+    "text": "警告：出力は平文で暗号化されません。写しであり正本ではありません。保存場所を確認してください。"
+  },
+  "previewTitle": {
+    "text": "書き出す前の確認"
+  },
+  "purposeAdvisor": {
+    "text": "税理士・専門家へ提出（専門家向け資料CSV）"
+  },
+  "purposeInspection": {
+    "text": "税務調査へ提出（完全版テキスト。原本一式は owl compliance export）"
+  },
+  "purposeInternal": {
+    "text": "社内確認（仕訳帳CSV）"
+  },
+  "purposeLabel": {
+    "text": "提出先・目的"
+  },
+  "purposeOther": {
+    "text": "他システム連携（hledger形式）"
+  },
+  "purposeReport": {
+    "text": "決算報告（確定報告CSV）"
+  },
+  "range": {
+    "$params": {
+      "from": "Text",
+      "to": "Text"
+    },
+    "text": "範囲：{from} 〜 {to}（会計日）"
+  },
+  "rangeAll": {
+    "text": "範囲：全期間の記録"
+  },
+  "rows": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "件数：{count}行"
+  },
+  "title": {
+    "text": "出力ウィザード"
+  },
+  "written": {
+    "$params": {
+      "count": "Int",
+      "path": "Text"
+    },
+    "text": "{count}行を{path}に書きました。"
+  }
+}

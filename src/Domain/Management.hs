@@ -325,8 +325,10 @@ data AllocationPresentation
     deriving stock (Data, Eq, Generic, Ord, Show)
 
 
+-- | 配賦規則の版。名前は画面で規則を識別する業務語。
 data AllocationVersion = AllocationVersion {
-    avEffectiveFrom :: Day
+    avName :: Text
+    , avEffectiveFrom :: Day
     , avSourceAccount :: Account.AccountId
     , avSourceTags :: LineTags
     , avTargets :: NonEmpty LineTags
@@ -675,6 +677,7 @@ data ManagementError
     | BudgetFiscalYearMismatch BudgetId FiscalYearId FiscalYearId
     | DuplicateAllocationTarget LineTags
     | BlankBasisKind
+    | BlankAllocationName
     | AllocationNotFound AllocationId
     | AllocationVersionNotFound AllocationId Day
     | AllocationVersionExists AllocationId Day
@@ -803,7 +806,8 @@ decide ctx command state = case command of
         in
             toEither $
                 [AllocationVersionAdopted i version]
-                    <$ ( traverse_ (failure . pure . DuplicateAllocationTarget) duplicates
+                    <$ ( check (not (blank (avName version))) BlankAllocationName
+                            *> traverse_ (failure . pure . DuplicateAllocationTarget) duplicates
                             *> check
                                 ( case avBasis version of
                                     CustomBasis name -> not (blank name)

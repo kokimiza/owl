@@ -1,0 +1,69 @@
+-- | 財務レビュー用の読み取りモデル：仕訳帳・試算表・元帳・財務諸表・未処理・監査。
+module Query.FinancialViewSpec (spec) where
+
+import Data.Time.Calendar (fromGregorian)
+import Test.Hspec
+
+import Application.Command.Env (Committed (..))
+import Application.Command.Transaction.RecordTransaction (recordTransaction)
+import Domain.Book.Account (AccountType (..), Side (..))
+import Query.FinancialView
+import Support.AppFixtures
+
+
+spec :: Spec
+spec = describe "financialView" $ do
+    it "仕訳帳の行に借方・貸方科目と金額、取引先、状態、証憑の有無を持つ" $ do
+        c <- expectCommitted . (\s -> recordTransaction (envOn 2) s purchase) =<< bookCreated
+        case journalBook (committedState c) of
+            [row] -> do
+                map bookLineAccountName (bookDebitLines row) `shouldBe` ["工具器具備品"]
+                map bookLineAccountName (bookCreditLines row) `shouldBe` ["未払金"]
+                map bookLineAmount (bookDebitLines row) `shouldBe` [100000]
+                bookCounterpartyNames row `shouldBe` ["機材商事"]
+                bookEvidenceCount row `shouldBe` 0
+                bookTotal row `shouldBe` 100000
+            rows -> expectationFailure ("expected one row, got " <> show (length rows))
+    it "絞り込みは科目名・取引先・摘要に効き、空なら全件を返す" $ do
+        c <- expectCommitted . (\s -> recordTransaction (envOn 2) s purchase) =<< bookCreated
+        let
+            rows = journalBook (committedState c)
+        length (filterJournalBook "未払" rows) `shouldBe` 1
+        length (filterJournalBook "機材商事" rows) `shouldBe` 1
+        filterJournalBook "存在しない" rows `shouldBe` []
+        filterJournalBook "" rows `shouldBe` rows
+    it "試算表の借方合計と貸方合計が一致し、通常残高側と表示区分を持つ" $ do
+        c <- expectCommitted . (\s -> recordTransaction (envOn 2) s purchase) =<< bookCreated
+        let
+            rows = trialBalance (fromGregorian 2027 12 31) (committedState c)
+            payable = [r | r <- rows, balanceCode r == "2012"]
+        sum (map balanceDebit rows) `shouldBe` sum (map balanceCredit rows)
+        map balanceNormalSide payable `shouldBe` [Credit]
+        map balanceAmount payable `shouldBe` [100000]
+        map balancePresentation payable `shouldSatisfy` all (/= "")
+    it "総勘定元帳は科目ごとの残高推移を持ち、補助元帳は取引先別に集計する" $ do
+        c <- expectCommitted . (\s -> recordTransaction (envOn 2) s purchase) =<< bookCreated
+        let
+            state = committedState c
+        map ledgerRunningBalance (generalLedger state) `shouldContain` [100000]
+        map subledgerLabel (subledger state) `shouldContain` ["機材商事"]
+    it "BSとPLが要素別に分かれ、月次ダッシュボードと未処理・監査が導出できる" $ do
+        c <- expectCommitted . (\s -> recordTransaction (envOn 2) s purchase) =<< bookCreated
+        let
+            state = committedState c
+            day = fromGregorian 2027 2 28
+        map balanceType (financialStatementRows [Asset, Liability, Equity] day state)
+            `shouldSatisfy` all (`elem` [Asset, Liability, Equity])
+        dashboardPayables (monthlyDashboard day state) `shouldBe` 100000
+        map pendingKind (pendingItems day state) `shouldContain` [PendingEvidence]
+        map auditKind (auditRows state) `shouldContain` [AuditPosted]
+        length (evidenceCheckRows state) `shouldBe` 0
+        map clearingLabel (clearingRows day state) `shouldContain` ["機材商事"]
+        managementRows day state `shouldBe` [] -- 資産・負債のみの取引は部門損益に出ない
+    it "空の帳簿では各一覧が空で、合計は零になる" $ do
+        s <- bookCreated
+        journalBook s `shouldBe` []
+        journalTotals [] `shouldBe` (0, 0, 0)
+        pendingItems (fromGregorian 2027 2 28) s `shouldBe` []
+    it "税区分は明細の属性として保持できる" $
+        taxRateOf Taxable10 `shouldBe` Just (1 / 10)

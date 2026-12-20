@@ -5,6 +5,7 @@
 -}
 module Interface.Presenter.Export.Export
     ( presentExportWarnings
+    , presentOmission
     , presentExportError
     , presentExportFileError
     , presentExportWritten

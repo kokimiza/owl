@@ -49,6 +49,7 @@ settingsText lang = \case
     PulseLabel -> pulseLabel locale
     LanguageName English -> languageNameEnglish locale
     LanguageName Japanese -> languageNameJapanese locale
+    ThemeName Business -> themeBusiness locale
     ThemeName Phosphor -> themePhosphor locale
     ThemeName Amber -> themeAmber locale
     ThemeName Retro -> themeRetro locale

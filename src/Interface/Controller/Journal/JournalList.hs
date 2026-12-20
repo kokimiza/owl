@@ -13,6 +13,13 @@ data JournalKey
     | OpenMasterFromJournal
     | OpenSettings
     | OpenExplore
+    | OpenFinance
+    | OpenManagement
+    | OpenExport
+    | FilterJournal
+    | JournalPagePrevious
+    | JournalPageNext
+    | ApproveSelected
     | JournalHelp
     | Quit
     deriving stock (Bounded, Enum, Eq, Ord, Show)

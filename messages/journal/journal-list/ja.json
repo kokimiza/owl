@@ -1,12 +1,158 @@
 {
-  "adjusts": { "text": "{entry} の差額修正" },
-  "corrects": { "text": "{entry} の訂正" },
-  "label": { "text": " 仕訳帳 " },
-  "noEntriesYet": { "text": "仕訳はまだありません。n で取引を記録します。" },
-  "reversedBy": { "text": "{entry} で取消" },
-  "reverses": { "text": "{entry} の取消" },
+  "adjusts": {
+    "text": "{entry} の差額修正"
+  },
+  "corrects": {
+    "text": "{entry} の訂正"
+  },
+  "label": {
+    "text": " 仕訳帳 "
+  },
+  "noEntriesYet": {
+    "text": "仕訳はまだありません。n で取引を記録します。"
+  },
+  "reversedBy": {
+    "text": "{entry} で取消"
+  },
+  "reverses": {
+    "text": "{entry} の取消"
+  },
   "status": {
-    "draft": { "text": "下書き" },
-    "posted": { "text": "確定" }
+    "draft": {
+      "text": "下書き"
+    },
+    "posted": {
+      "text": "確定"
+    }
+  },
+  "header": {
+    "date": {
+      "text": "日付"
+    },
+    "debitAccount": {
+      "text": "借方科目"
+    },
+    "debitAmount": {
+      "text": "借方金額"
+    },
+    "creditAccount": {
+      "text": "貸方科目"
+    },
+    "creditAmount": {
+      "text": "貸方金額"
+    },
+    "counterparty": {
+      "text": "取引先"
+    },
+    "description": {
+      "text": "摘要"
+    },
+    "tax": {
+      "text": "税区分"
+    },
+    "evidence": {
+      "text": "証憑"
+    },
+    "status": {
+      "text": "状態"
+    }
+  },
+  "summary": {
+    "$params": {
+      "count": "Int",
+      "debit": "Text",
+      "credit": "Text"
+    },
+    "text": "{count} 件　借方合計 {debit} 円　貸方合計 {credit} 円（単位：円、税込・税抜は明細の税区分による）"
+  },
+  "detailTitle": {
+    "text": "明細"
+  },
+  "tax": {
+    "taxable10": {
+      "text": "課税10%"
+    },
+    "taxable8": {
+      "text": "課税8%（軽減）"
+    },
+    "nonTaxable": {
+      "text": "非課税"
+    },
+    "notSubject": {
+      "text": "対象外"
+    },
+    "exportExempt": {
+      "text": "免税"
+    },
+    "unset": {
+      "text": "未設定"
+    },
+    "inclusive": {
+      "text": "（税込）"
+    },
+    "exclusive": {
+      "text": "（税抜）"
+    }
+  },
+  "evidenceNone": {
+    "text": "なし"
+  },
+  "evidenceCount": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "{count} 件"
+  },
+  "evidenceWaived": {
+    "text": "不要と宣言"
+  },
+  "idDetail": {
+    "$params": {
+      "entry": "Text"
+    },
+    "text": "仕訳ID（補助情報）：{entry}"
+  },
+  "lineDetail": {
+    "$params": {
+      "side": "Text",
+      "account": "Text",
+      "amount": "Text",
+      "tax": "Text",
+      "taxAmount": "Text",
+      "department": "Text",
+      "counterparty": "Text",
+      "due": "Text",
+      "memo": "Text"
+    },
+    "text": "{side}　{account}　{amount} 円　{tax}　税額 {taxAmount} 円　{department}　{counterparty}　支払期日 {due}　{memo}"
+  },
+  "side": {
+    "debit": {
+      "text": "借方"
+    },
+    "credit": {
+      "text": "貸方"
+    }
+  },
+  "noValue": {
+    "text": "—"
+  },
+  "joinedSeparator": {
+    "text": "・"
+  },
+  "filterLabel": {
+    "$params": {
+      "query": "Text"
+    },
+    "text": "絞り込み：{query}"
+  },
+  "emptyFiltered": {
+    "text": "絞り込みに合う仕訳はありません。"
+  },
+  "approved": {
+    "$params": {
+      "entry": "Text"
+    },
+    "text": "下書き {entry} を確定（承認）しました。"
   }
 }

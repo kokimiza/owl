@@ -13,11 +13,11 @@ spec = do
     describe "adjust" $ do
         it "UX-019 steps the language and wraps around at both ends" $ do
             map prefLanguage (take 3 (iterate (adjust LanguageRow Next) defaultPreferences))
-                `shouldBe` [English, Japanese, English]
-            prefLanguage (adjust LanguageRow Previous defaultPreferences) `shouldBe` Japanese
+                `shouldBe` [Japanese, English, Japanese]
+            prefLanguage (adjust LanguageRow Previous defaultPreferences) `shouldBe` English
         it "steps the theme through every theme" $
-            map prefTheme (take 5 (iterate (adjust ThemeRow Next) defaultPreferences))
-                `shouldBe` [Phosphor, Amber, Retro, Monochrome, Phosphor]
+            map prefTheme (take 6 (iterate (adjust ThemeRow Next) defaultPreferences))
+                `shouldBe` [Business, Phosphor, Amber, Retro, Monochrome, Business]
         it "steps the pulse seconds through the choices in order and wraps around" $ do
             let
                 from2 = defaultPreferences {prefPulseSeconds = 2}

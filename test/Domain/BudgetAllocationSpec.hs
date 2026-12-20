@@ -22,6 +22,9 @@ import Domain.Shared.Reason (Reason)
 import Query.BudgetVarianceView
 import Support.Fixtures (mkId, reason)
 
+import Domain.Book qualified
+import Domain.Event qualified
+
 
 budget1 :: BudgetId
 budget1 = mkId 710001
@@ -83,7 +86,8 @@ rule =
         ( Map.singleton
             (fromGregorian 2026 1 1)
             AllocationVersion {
-                avEffectiveFrom = fromGregorian 2026 1 1
+                avName = "家賃配賦"
+                , avEffectiveFrom = fromGregorian 2026 1 1
                 , avSourceAccount = acctRent
                 , avSourceTags = emptyLineTags
                 , avTargets = tagsA :| [tagsB, tagsC]
@@ -248,6 +252,12 @@ spec = do
             allocationVersionAt (fromGregorian 2026 6 1) rule
                 `shouldBe` Just version
             allocationVersionAt (fromGregorian 2025 1 1) rule `shouldBe` Nothing
+        it "規則名が空なら拒否する" $ do
+            let
+                version =
+                    (head (Map.elems (allocationVersions rule))) {avName = " "}
+            decide ctx (AdoptAllocationVersion alloc1 version) emptyManagement
+                `shouldSatisfy` isLeft
         it "配賦先の重複は拒否する" $ do
             let
                 version =
@@ -265,14 +275,21 @@ spec = do
                         ctx
                         (RecordBudgetEdition budget1 (FiscalYearId "FY2026") edition1)
                         emptyManagement
-                state = foldl applyEvent emptyManagement evs
-                view = budgetVarianceView state emptyLedger budget1 Nothing False
+                management = foldl applyEvent emptyManagement evs
+                state =
+                    foldl
+                        Domain.Book.applyEvent
+                        Domain.Book.emptyBookState
+                        (map Domain.Event.ManagementEvent evs)
+                view = budgetVarianceView state budget1 Nothing False
+            length (findAllBudgets management) `shouldBe` 1
             fmap (length . bvvRows) view `shouldBe` Just 2
             fmap (map bvrVariance . bvvRows) view
-                `shouldBe` Just [Money JPY (-100000), Money JPY (-100000)]
-            fmap (map bvrRatio . bvvRows) view `shouldBe` Just [Just (-1), Just (-1)]
+                `shouldBe` Just [-100000, -100000]
+            fmap (map bvrVarianceRatio . bvvRows) view
+                `shouldBe` Just [Just (-1), Just (-1)]
         it "予算がなければNothing" $
-            budgetVarianceView emptyManagement emptyLedger budget1 Nothing False
+            budgetVarianceView Domain.Book.emptyBookState budget1 Nothing False
                 `shouldBe` Nothing
 
 

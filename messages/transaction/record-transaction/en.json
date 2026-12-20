@@ -1,24 +1,110 @@
 {
   "field": {
-    "amount": { "text": "Amount" },
-    "counterparty": { "text": "Counterparty" },
-    "credit": { "text": "Credit account" },
-    "date": { "text": "Date" },
-    "debit": { "text": "Debit account" },
-    "description": { "text": "Description" },
-    "kind": { "text": "Kind" },
-    "manualReason": { "text": "Why entered by hand" },
-    "post": { "text": "Post" },
-    "reason": { "text": "Reason" },
-    "treatment": { "text": "Treatment" }
+    "kind": {
+      "text": "Kind"
+    },
+    "date": {
+      "text": "Transaction date"
+    },
+    "description": {
+      "text": "Description"
+    },
+    "counterparty": {
+      "text": "Counterparty"
+    },
+    "lines": {
+      "text": "Journal lines (side|account|amount|sub-account|department|tax|included/excluded|tax amount|due date|counterparty|memo; lines separated by ;)"
+    },
+    "evidence": {
+      "text": "Evidence (IDs, comma-separated, optional)"
+    },
+    "clearings": {
+      "text": "Clearing targets (account|origination|this line|amount; separated by ;, optional)"
+    },
+    "treatment": {
+      "text": "Treatment"
+    },
+    "reason": {
+      "text": "Reason (optional)"
+    },
+    "manualReason": {
+      "text": "Manual-entry reason (required only when posting without evidence)"
+    },
+    "post": {
+      "text": "Post (no = draft)"
+    }
   },
   "recordedDraft": {
-    "$params": { "decision": "Text", "entry": "Text", "fact": "Text" },
+    "$params": {
+      "decision": "Text",
+      "entry": "Text",
+      "fact": "Text"
+    },
     "text": "Recorded fact {fact}, decision {decision} and journal entry {entry} (draft, not posted)."
   },
   "recordedPosted": {
-    "$params": { "decision": "Text", "entry": "Text", "fact": "Text" },
+    "$params": {
+      "decision": "Text",
+      "entry": "Text",
+      "fact": "Text"
+    },
     "text": "Recorded fact {fact}, decision {decision} and journal entry {entry} (posted)."
   },
-  "title": { "text": "Record a transaction" }
+  "title": {
+    "text": "Record a transaction"
+  },
+  "confirmTitle": {
+    "text": "Confirm the transaction"
+  },
+  "confirmLine": {
+    "$params": {
+      "line": "Text"
+    },
+    "text": "Line: {line}"
+  },
+  "confirmDebitTotal": {
+    "$params": {
+      "amount": "Integer"
+    },
+    "text": "Debit total: {amount} yen"
+  },
+  "confirmCreditTotal": {
+    "$params": {
+      "amount": "Integer"
+    },
+    "text": "Credit total: {amount} yen"
+  },
+  "confirmDifference": {
+    "$params": {
+      "amount": "Integer"
+    },
+    "text": "Difference: {amount} yen"
+  },
+  "confirmTaxTotal": {
+    "$params": {
+      "amount": "Integer"
+    },
+    "text": "Tax total: {amount} yen"
+  },
+  "confirmEvidence": {
+    "$params": {
+      "evidence": "Text"
+    },
+    "text": "Evidence: {evidence}"
+  },
+  "confirmClearings": {
+    "$params": {
+      "clearings": "Text"
+    },
+    "text": "Clearing targets: {clearings}"
+  },
+  "confirmPost": {
+    "text": "This will be posted."
+  },
+  "confirmDraft": {
+    "text": "This will be recorded as a draft."
+  },
+  "confirmHint": {
+    "text": "Enter to record, Esc to return to the form."
+  }
 }

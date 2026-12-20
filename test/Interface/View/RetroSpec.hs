@@ -18,7 +18,14 @@ import Interface.Catalog.Language (Language (..))
 import Interface.Controller.Keys (keyHints)
 import Interface.Controller.Master.MasterList (MasterTab (..))
 import Interface.Preferences (Theme (..))
-import Interface.View.Retro (meterRatio, spinnerFrame)
+import Interface.View.Retro
+    ( intervalCells
+    , meterRatio
+    , ratioMeterCells
+    , sparklineText
+    , spinnerFrame
+    , stackedWidths
+    )
 import Interface.View.Theme
     ( attributes
     , badgeAttr
@@ -89,3 +96,57 @@ spec = do
                 `shouldSatisfy` T.isInfixOf "?"
             hintLine (keyHints (masterKeys Japanese AccountsTab))
                 `shouldSatisfy` T.isInfixOf "?"
+    describe "stackedWidths（構成比の積み上げ棒）" do
+        it "割り当てた幅の合計が棒の幅に一致し、割合に比例する" do
+            stackedWidths 40 [1 / 2, 3 / 10, 1 / 5] `shouldBe` [20, 12, 8]
+            sum (stackedWidths 37 [1, 1, 1]) `shouldBe` 37
+            stackedWidths 10 [0, 1] `shouldBe` [0, 10]
+        it "合計が0・幅が0・負の構成比では棒を作らない" do
+            stackedWidths 40 [0, 0] `shouldBe` [0, 0]
+            stackedWidths 0 [1, 1] `shouldBe` [0, 0]
+            stackedWidths 10 [-1, 1] `shouldBe` [0, 10]
+            stackedWidths 10 [] `shouldBe` []
+        it "正の構成比の合計が正なら幅の合計は常に棒の幅" $
+            property $
+                forAll (chooseInt (1, 60)) $ \width ->
+                    let
+                        widths = stackedWidths width [3, 1, 4, 1, 5]
+                    in
+                        sum widths == width && all (>= 0) widths
+    describe "ratioMeterCells（達成率メーター）" do
+        it "100%までは満ち具合、100%超は超過分を別に示す" do
+            ratioMeterCells 20 0 `shouldBe` (0, 0)
+            ratioMeterCells 20 (1 / 2) `shouldBe` (10, 0)
+            ratioMeterCells 20 1 `shouldBe` (20, 0)
+            ratioMeterCells 20 (3 / 2) `shouldBe` (20, 10)
+            ratioMeterCells 20 (5 / 4) `shouldBe` (20, 5)
+        it "負の比率と巨大な超過でも範囲を出ない" do
+            ratioMeterCells 20 (-1 / 2) `shouldBe` (0, 0)
+            ratioMeterCells 20 100 `shouldBe` (20, 10)
+            ratioMeterCells 0 1 `shouldBe` (0, 0)
+    describe "sparklineText（推移のスパークライン）" do
+        it "最小値と最大値で正規化し、負値も段に表れる" do
+            sparklineText [0, 5, 10] `shouldBe` "▁▅█"
+            sparklineText [-10, 0, 10] `shouldBe` "▁▅█"
+            T.length (sparklineText [3, 1, 4, 1, 5, 9]) `shouldBe` 6
+        it "平らな系列は中間の段、空は空状態の記号" do
+            sparklineText [7, 7, 7] `shouldBe` "▄▄▄"
+            sparklineText [0, 0] `shouldBe` "▄▄"
+            sparklineText [] `shouldBe` "· · ·"
+    describe "intervalCells（予測区間の帯）" do
+        it "下限・中央値・上限とゼロ線・実績の位置を示す" do
+            let
+                cells = intervalCells 21 (-100) 100 (-50, 0, 50) Nothing
+            T.length cells `shouldBe` 21
+            T.index cells 5 `shouldBe` '├'
+            T.index cells 10 `shouldBe` '│'
+            T.index cells 15 `shouldBe` '┤'
+            -- ゼロ線は中央値と重なれば中央値を優先し、離れれば見える
+            T.index (intervalCells 21 (-100) 100 (20, 50, 80) Nothing) 10
+                `shouldBe` '┊'
+            T.index (intervalCells 21 (-100) 100 (-50, 0, 50) (Just 25)) 12
+                `shouldBe` '◆'
+        it "尺度が不正・幅が0なら空状態の記号" do
+            intervalCells 0 0 100 (10, 20, 30) Nothing `shouldBe` "· · ·"
+            intervalCells 10 100 100 (10, 20, 30) Nothing `shouldBe` "· · ·"
+            intervalCells 10 100 0 (10, 20, 30) Nothing `shouldBe` "· · ·"

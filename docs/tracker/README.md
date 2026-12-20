@@ -157,14 +157,14 @@
 
 | ID | 項目 | 状態 | 完了範囲 | 残り・未検証 | 関連・備考 |
 | --- | --- | --- | --- | --- | --- |
-| T10-01 | TUI：帳簿の作成・取引の記録・仕訳の取消・仕訳の一覧 | 完了 | `Interface/*` | — | — |
-| T10-02 | TUI：設定（言語・カラーテーマ・通信の表示の秒数）と日英の表示 | 完了 | `Interface/Preferences`・`Catalog/*` | — | — |
+| T10-01 | TUI：帳簿の作成・取引の記録・仕訳の取消・仕訳の一覧 | 一部 | `Interface/*`。仕訳帳（借方/貸方・取引先・摘要・税区分・証憑・状態・単位・詳細ペイン・絞り込み・件数/合計）、財務画面11タブ（月次・試算表・総勘定元帳・補助元帳・BS/PL・未処理・証憑確認・消込・管理会計・監査）、管理会計画面（予算予実・費用配賦・資金繰り予測タブ、対象期間・科目・部門・予算と版の選択）、出力ウィザード（提出先・目的・期間・範囲・欠落・要確認・保存場所の確認）、取引情報＋仕訳明細表入力（複数明細・補助科目・部門・税区分/税額・支払期日・証憑・消込対象）、日本語業務語、下書き初期値と確認画面、Enterは次欄・Ctrl+S送信（IME衝突回避） | 実端末でのIME・全角幅の目視確認（2000件サンプルのスクリーンショット24枚は撮影済み） | 財務レビュー改善第1弾 |
+| T10-02 | TUI：設定（言語・カラーテーマ・通信の表示の秒数）と日英の表示 | 一部 | `Interface/Preferences`・`Catalog/*`。初期設定は日本語・業務用標準テーマ（Retroは任意）、ヘルプは現在画面優先 | 実端末でのテーマ・全角幅の目視確認 | 財務レビュー改善第1弾 |
 | T10-03 | TUI：右下の通信の表示と、画面の遷移を待つ間の処理中の表示 | 一部 | `Presenter/{Network/Pulse,Activity}`・`Tui.transit` | 処理中の表示の View と `transit` には自動テストがない | — |
 | T10-04 | 説明系の読み取りモデル：trace・graph・explain（`*Explanation`）（6.13） | 一部 | `Query/Traceability`（Tx 履歴から関係を導出し、記録 Tx・終了 Tx・取消訂正の理由・不足を刻む射影、方向・深さ・関係/種類/期間フィルタ・上限・過去時点の探索、由来経路、参照完全性・循環の検出）・`Query/Explanation`（残高・判断・表示行・未消込明細・任意記録の説明）・`owl trace`・`owl graph`・`owl explain` の最小入口（`Interface/{Controller,Presenter,Catalog}/Traceability/Explain`、`messages/traceability/explain/`） | `owl graph` の `--relations`・`--kinds`・`--period` の CLI オプション、TUI の説明画面、射影の性能（300 取引で約 380 ms。Tx ごとの全状態再導出をやめる最適化）は T10-06・T10-12。受入 AC-029・AC-030 の通し確認は T10-09 | 読み取りモデルと最小の CLI 入口 |
 | T10-05 | 参照・ラベル・log・意味的差分（6.14） | 一部 | `Query/History`（記録時点・認識時点） | `owl log`・`label`・`diff` | — |
 | T10-06 | 11.2 のコマンド（`owl init`・`taxpayer`・`status`・`account`・`period`・`policy`・`opening`・`evidence`・`import`・`match`・`add`・`event`・`decide`・`review`・`journal`・`post`・`reverse`・`amend`・`assess`・`items`・`asset`・`clear`・`reconcile`・`show`・`find`・`log`・`label`・`trace`・`graph`・`explain`・`diff`・`check`・`close`・`report`・`export`・`compliance`・`storage`・`peer`・`sync`・`backup`・`restore`・`migrate`・`cache`・`redact`・`unlock`） | 一部 | 起動引数・帳簿の保守・`serve`・`sync start / stop / status`・電子取引の原本取込、検索、保存先、検証、調査向け出力、索引再構築 | 残りのコマンドの入口と表示を足す | — |
 | T10-07 | 出力の形式・エラー表示・終了コード（11.4〜11.6） | 一部 | 起動の引数の誤り（終了コード 2）。TUI の失敗の表示はコード・何が・なぜ・どう直すか（`Catalog/Failure/{Journal,Request}`：仕訳と入力の詰め替えの全規則） | 他のコンテキストの規則の文言（今は規則の名前を表示）。付録 D のコードの残り | — |
-| T10-08 | 出力（`owl export`、CSV・JSON） | 一部 | `Query/Export`（仕訳明細・確定報告の表示行・追跡ノード/関係・全体（仕訳・マスタ・報告・証憑メタデータ・関係）の構造化モデル、期間/科目（子孫）/取引先フィルタ、欠落の列挙）・`Infrastructure/ExportFile`（UTF-8・LF、CSV 引用と数式注入防止、JSON 整形、金額は最小単位の文字列、上書き・帳簿内書込の拒否）・`owl export journal\|report [REPORT]\|trace [ID]\|all`（`--format`・`--out` 省略時は標準出力・`--period`/`--from`/`--to`/`--at`/`--account`/`--counterparty`、平文と欠落を標準エラーと先頭コメントに明示） | TUI の出力画面、`all` の残りの集約（資産・消込・照合・契約・納税者・法定保存・保存先・構成員は欠落として明示）、trace/all の射影性能（T10-12）は残り。hledger は T15-02、専門家向け資料は T15-03 | 最小入口 |
+| T10-08 | 出力（`owl export`、CSV・JSON） | 一部 | `Query/Export`（仕訳明細・確定報告の表示行・追跡ノード/関係・全体（仕訳・マスタ・報告・証憑メタデータ・関係）の構造化モデル、期間/科目（子孫）/取引先フィルタ、欠落の列挙）・`Infrastructure/ExportFile`（CSV は BOM 付き UTF-8・CRLF・日本語見出し行で Excel で開ける、CSV 引用と数式注入防止、JSON 整形、金額は最小単位の文字列、上書き・帳簿内書込の拒否）・`owl export journal\|report [REPORT]\|trace [ID]\|all`（`--format`・`--out` 省略時は標準出力・`--period`/`--from`/`--to`/`--at`/`--account`/`--counterparty`、平文と欠落を標準エラーに明示）。CSV 列は日本語列名（金額は単位付き）、仕訳は借方/貸方金額・貸借区分・消費税区分・証憑ファイル名・要確認/要確認理由/根拠/導出方法を保持し、金額は通常残高側を正、消費税は課税標準額/消費税額/控除税額に分離、期間指定は全集計に一貫（取引日未記録は要確認として明示）。TUI 出力ウィザード（T10-01）からも書き出せる） | `all` の残りの集約（資産・消込・照合・契約・納税者・法定保存・保存先・構成員は欠落として明示）、trace/all の射影性能（T10-12）は残り。hledger は T15-02、専門家向け資料は T15-03 | 最小入口 |
 | T10-09 | 受入の筋書き（25.7）と AC-001〜AC-099 | 一部 | テストのある AC は [`test/Acceptance/Coverage.md`](../../test/Acceptance/Coverage.md) | 同表で「なし」の AC | — |
 | T10-10 | 13.14 の 13 項目（25.13） | 未着手 | — | 初回リリースの判定 | — |
 | T10-11 | 性質テスト P-01〜P-24（13 章） | 一部 | P-01・P-02・P-03・P-09・P-17（統合の決定性）・P-18（受信順序・重複、Anti-Entropy の照合を含む）・P-19（Quarantine の受理・拒否）・P-20（封印・署名・鍵包装・改ざん拒否）・P-21（失効 Epoch）・P-22・P-23・P-24 | P-04〜P-08・P-10〜P-16 は後回し | 痩せ版の範囲は完了 |
@@ -172,7 +172,7 @@
 | T10-13 | 公開ドキュメント（12.7） | 未着手 | — | 公開ドキュメントの作成 | `CHANGELOG.md` は雛形のまま |
 | T10-14 | 処理時間の表示：全体の時間と件数（11.7.3、UX-020） | 未着手 | — | `Infrastructure/Timing.timed`（単調な時計・`evaluate . force`）、レスポンス DTO と読み取りモデルの `NFData`、完了の行 | — |
 | T10-15 | 処理時間の表示：内訳（読込・再生・保存・照会）（11.7.3） | 未着手 | — | 基盤層が段階ごとに `TimingSink` に書く。T10-14 の後 | — |
-| T10-16 | TUI：マスタ画面（拠点・科目・取引先・仕訳辞書のタブ）、全画面共通の `m`、受理キーから生成する下部のキー案内（11.7、FR-MST-006） | 完了 | `Query/MasterView`（科目表・拠点・取引先の一覧）・`Interface/Controller/{Keys,Journal/JournalList,Master/MasterList}`・`Interface/Catalog/{Keys,Master/MasterList}`・`Interface/Presenter/Master/MasterList`・`Interface/View/Master/MasterList`（`Brick.Widgets.Table`）・`Tui`（全画面のキーを `Brick.Keybindings` で振り分け）。AC-097 | — | 仕訳辞書のタブは T11-01 で実装 |
+| T10-16 | TUI：マスタ画面（拠点・科目・取引先・仕訳辞書のタブ）、全画面共通の `m`、受理キーから生成する下部のキー案内（11.7、FR-MST-006） | 一部 | `Query/MasterView`（科目表・拠点・取引先の一覧。科目は残高・通常残高側・直近明細の税区分・表示区分・階層、取引先は支払条件・インボイス確認状態、仕訳辞書は明細表）・`Interface/{Controller,Catalog,Presenter,View}/Master/*`・`Tui`。AC-097 | 実データ量での表示確認・スクリーンショットは最終弾 | 法人向け初期科目・純資産統一を含む |
 | T10-17 | TUI：マスタの項目を受ける入力欄の候補と、`Ctrl+Space` で重ねて開くマスタ（11.7、FR-MST-007） | 一部 | `Query/MasterView`（`suggest*`）・`Interface/Controller/Master/Lookup`・`Interface/{Catalog,Presenter,View}/Master/Lookup`・`Interface/Forms`（`fieldLookup`）・`Tui`。AC-098 | 端末ごとの `Ctrl+Space` の届き方（`Ctrl+@` も受け付ける）は手元の端末で確かめる | — |
 | T10-18 | TUI：マスタ画面からの拠点・科目・補助科目・取引先の登録・変更・使用の停止と再開（11.7、FR-MST-008） | 完了 | `Interface/{Controller,Catalog,Presenter}/{Master,Chart}/*`（ユースケースごと 18）・`Interface/Forms`（`masterForm`）・`Tui`。AC-099 | — | 仕訳辞書の編集は T11-01 で実装 |
 
@@ -180,7 +180,7 @@
 
 | ID | 項目 | 状態 | 完了範囲 | 残り・未検証 | 関連・備考 |
 | --- | --- | --- | --- | --- | --- |
-| T11-01 | 仕訳辞書（JournalTemplate、6.23.4。MS8） | 一部 | `Domain/JournalTemplate` 集約・参照検証・展開（下書きのみ）、Book 統合・Codec、Application 5 入口、Query、TUI マスタ画面の仕訳辞書タブでの編集と `a` 展開 | CLI `owl master template`、失敗説明の文言（現状は規則名のみ、マスタ共通）、`owl export all` への含有、trace の TPL ノード | — |
+| T11-01 | 仕訳辞書（JournalTemplate、6.23.4。MS8） | 一部 | `Domain/JournalTemplate` 集約・参照検証・展開（下書きのみ）、Book 統合・Codec、Application 5 入口、Query、TUI マスタ画面の仕訳辞書タブでの編集と `a` 展開、明細表表示（借方/貸方の業務語・科目名・取引先名） | CLI `owl master template`、失敗説明の文言（現状は規則名のみ、マスタ共通）、`owl export all` への含有、trace の TPL ノード | — |
 
 ## Phase 12：Full Mesh・Discovery Lease・Actor/承認（一部）
 
@@ -212,28 +212,28 @@
 
 | ID | 項目 | 状態 | 完了範囲 | 残り・未検証 | 関連・備考 |
 | --- | --- | --- | --- | --- | --- |
-| T15-01 | 完全な税務調査向けの出力（会計記録・判定・訂正の履歴・監査の証跡） | 一部 | `owl export inspection`（JSON／テキスト。仕訳・マスタ・報告・証憑メタデータ・判断の詳細・税務判定と登録確認（規則の版・出典・確認状態）・法定保存の分類／義務／措置／申告／評価・納税者属性・採用規則・訂正／反対／調整の履歴・監査の証跡（trace）・要確認一覧・平文と保証でない旨の注記。原本は含めず欠落を明示）と、`owl compliance export` の一式への `complete.json` 同梱（最小版は置き換えず区画追加、設計書 6.20.8）。科目・取引先の部分フィルタは黙って無視せず拒否 | 資産・消込・照合・契約・保存先・構成員の区画（`all` と同じく欠落側）、TUI の出力画面、実地の税務調査での受領確認は未検証 | — |
+| T15-01 | 完全な税務調査向けの出力（会計記録・判定・訂正の履歴・監査の証跡） | 一部 | `owl export inspection`（JSON／テキスト。仕訳・マスタ・報告・証憑メタデータ・判断の詳細・税務判定と登録確認（規則の版・出典・確認状態）・法定保存の分類／義務／措置／申告／評価・納税者属性・採用規則・訂正／反対／調整の履歴・監査の証跡（trace）・要確認一覧・平文と保証でない旨の注記。原本は含めず欠落を明示）と、`owl compliance export` の一式（README 表紙：対象法人・期間・件数・欠落・検証結果・ファイル一覧とハッシュ・検索方法・原本対応表、原本は連番_取引年月日_取引先_元の名前.拡張子の人間向けファイル名、`index.csv` 日本語列（分類・検証結果・文書種別・発行者・受領者・消費税額・関連仕訳・勘定科目・要確認）、仕訳帳・総勘定元帳・試算表・貸借対照表・損益計算書の人間向け CSV 同梱、`complete.json`）。科目・取引先の部分フィルタは黙って無視せず拒否 | 資産・消込・照合・契約・保存先・構成員の区画（`all` と同じく欠落側）、実地の税務調査での受領確認は未検証 | — |
 | T15-02 | hledger 形式の出力 | 一部 | `owl export hledger`（journal 形式、hledger.org の journal manual／SPEC-journal 2026-12-19 確認。借方正・貸方負で取引内合計ゼロをテスト検証、階層科目名、区切り文字・連続空白・改行の置換、下書きは `!`、貸借不一致の下書きは除外して件数を明示、取引先・メモ・owl の ID はタグコメント、欠落（判断の根拠・関係・原本・明細の付随情報）を明示） | 実 hledger バイナリでの読み込みは未検証（この環境に hledger がない）、Beancount 形式は未対応、金額は最小単位整数＋通貨コードで小数表記にはしない（yu レビュー待ち） | — |
-| T15-03 | 専門家に見せる資料（6.19.6、FR-RUL-007：青色申告決算書・消費税申告・法人の決算書と内訳明細書などに対応する数字と根拠。任意の出力で、どの操作の条件にもしない） | 一部 | `owl export advisor [blue-return\|income-expense\|consumption-tax\|corporate-statements\|account-breakdown\|business-overview]`（JSON／CSV／テキスト。要確認を先頭に、各数字に導出方法・構成仕訳・明細数を添え、確定仕訳のみ集計、消費税は記録された税務判定の集計のみで判定なき数字は作らない。申告書の様式そのものは作らず、専門家の保証・税務当局の認定でない旨と、任意の出力でどの操作の条件にもならない旨を明記。書類名・付表名の一次資料は国税庁の様式一覧（2026-12-19 確認、出典 URL を資料に含む）） | 未確定：申告書の欄単位の対応付けは一次資料で裏が取れていないため全数字 `mapping_status: undecided` と明記し、推測で欄に当てはめていない。残り：欄対応の確定（様式の精査と yu／専門家の確認待ち。確認を前提にする手順は作らない）、株主資本等変動計算書の内訳、TUI 入口 | — |
+| T15-03 | 専門家に見せる資料（6.19.6、FR-RUL-007：青色申告決算書・消費税申告・法人の決算書と内訳明細書などに対応する数字と根拠。任意の出力で、どの操作の条件にもしない） | 一部 | `owl export advisor [blue-return\|income-expense\|consumption-tax\|corporate-statements\|account-breakdown\|business-overview]`（JSON／CSV／テキスト。要確認を先頭に、各数字に導出方法・構成仕訳・明細数を添え、確定仕訳のみ集計、消費税は記録された税務判定の集計のみで判定なき数字は作らない。申告書の様式そのものは作らず、専門家の保証・税務当局の認定でない旨と、任意の出力でどの操作の条件にもならない旨を明記。書類名・付表名の一次資料は国税庁の様式一覧（2026-12-19 確認、出典 URL を資料に含む）。CSV は日本語列名・BOM 付き、金額は通常残高側を正、消費税は課税標準額/消費税額/控除税額に分離、期間指定は税務判定の集計にも一貫し、要確認・根拠・導出方法を CSV でも保持。TUI 出力ウィザードからも書き出せる） | 未確定：申告書の欄単位の対応付けは一次資料で裏が取れていないため全数字 `mapping_status: undecided` と明記し、推測で欄に当てはめていない。残り：欄対応の確定（様式の精査と yu／専門家の確認待ち。確認を前提にする手順は作らない）、株主資本等変動計算書の内訳 | — |
 
 ## Phase 16：管理会計（一部）
 
 | ID | 項目 | 状態 | 完了範囲 | 残り・未検証 | 関連・備考 |
 | --- | --- | --- | --- | --- | --- |
-| T16-01 | 明細の分類 `LineTags`（拠点・部門・分析軸）、勘定科目ごとの要否、割当の変更、`DimensionView`（6.24.1。MG1〜MG5） | 一部 | `Domain.Management.Tags`（`LineTags`・`Axis`・`AxisRequirement`）、明細への組込み、勘定科目の要否（`SetAxisRequirement`）、転記検証（MG2・MG3）、分析軸と値の集約・使用停止、再分類イベント（MG4）、`DimensionView`（未割当明示・残高照合・変更履歴）、Book 統合・Codec（イベント版 2、版 1 は既定値で補って読む）、失敗文言 E-MGT-001〜005 | CLI/TUI 入口、明細入力での割当指定（Application の入力 DTO）、`owl export all` への含有 | — |
-| T16-02 | 部門と部門階層の版（6.24.2。MG6〜MG8） | 一部 | 部門集約、階層の版（循環・重複・未登録の拒否 MG6）、末端だけ割当可能（MG7）、部門ロールアップと組替え表示・拠点×部門集計（MG8） | CLI/TUI 入口 | — |
+| T16-01 | 明細の分類 `LineTags`（拠点・部門・分析軸）、勘定科目ごとの要否、割当の変更、`DimensionView`（6.24.1。MG1〜MG5） | 一部 | `Domain.Management.Tags`（`LineTags`・`Axis`・`AxisRequirement`）、明細への組込み、勘定科目の要否（`SetAxisRequirement`）、転記検証（MG2・MG3）、分析軸と値の集約・使用停止、再分類イベント（MG4）、`DimensionView`（未割当明示・残高照合・変更履歴）、Book 統合・Codec（イベント版 2、版 1 は既定値で補って読む）、失敗文言 E-MGT-001〜005、取引明細表入力での部門・税区分指定（Application DTO・TUI） | CLI 入口、拠点・分析軸の明細入力指定、`owl export all` への含有 | — |
+| T16-02 | 部門と部門階層の版（6.24.2。MG6〜MG8） | 一部 | 部門集約、階層の版（循環・重複・未登録の拒否 MG6）、末端だけ割当可能（MG7）、部門ロールアップと組替え表示・拠点×部門集計（MG8）、取引明細表入力で部門コード/名称を指定 | 部門マスタの CLI/TUI 入口 | — |
 | T16-03 | 定期取引と発生回の下書き（6.24.3。MG9・MG10） | 一部 | 定期取引集約（仕訳辞書参照・直接明細・周期・金額履歴・停止）、発生回の導出（月末寄せ）、下書き生成（`FromRecurrence`・転記キー・二重防止 MG9、確定しない）、`RecurringView`（未処理・証憑未確認） | CLI/TUI 入口、証憑との紐付け（現状は常に証憑未確認） | — |
 | T16-04 | 逆仕訳の予定と期首の取崩しの下書き（6.24.4。MG11〜MG13） | 一部 | 仕訳への `ReversalPlan`、取崩し下書き（貸借反転・タグ引継ぎ・転記キー MG11・MG12、確定しない）、取消・訂正と同じ判断での予定取りやめ（MG13、Book の取消・訂正経路に組込み）、`ReversalView` | CLI/TUI 入口、訂正後仕訳への予定付け替えの入力 | — |
-| T16-05 | 確率的資金繰り予測：Kaplan–Meier・離散時間生存モデル・モンテカルロ法・初到達時刻・CFaR・バックテストと評価指標・`ForecastSpec`（6.24.7） | 一部 | `Query.Forecast` 純粋関数（Kaplan–Meier、補対数対数・person-period 集約・IRLS、SplitMix64 による再現可能なモンテカルロ、中央値と予測区間、期日ベース基準、初到達・資金不足確率と Wilson 区間・CFaR・期待ショートフォール・必要な流動性、学習不足時は確率的予測を出さない、MAE/RMSE/MASE/Brier/CRPS/Pinball/被覆率/較正、ローリングオリジン検証と「基準より改善した場合だけ採用可能」） | 帳簿（未消込明細・定期取引）から入力を組み立てる入口と CLI/TUI、取引先区分ごとの推定（現状は全体の推定＋疎な取引先の警告）、説明変数の自動導出 | — |
+| T16-05 | 確率的資金繰り予測：Kaplan–Meier・離散時間生存モデル・モンテカルロ法・初到達時刻・CFaR・バックテストと評価指標・`ForecastSpec`（6.24.7） | 一部 | `Query.Forecast` 純粋関数（Kaplan–Meier、補対数対数・person-period 集約・IRLS、SplitMix64 による再現可能なモンテカルロ、中央値と予測区間、期日ベース基準、初到達・資金不足確率と Wilson 区間・CFaR・期待ショートフォール・必要な流動性、学習不足時は確率的予測を出さない、MAE/RMSE/MASE/Brier/CRPS/Pinball/被覆率/較正、ローリングオリジン検証と「基準より改善した場合だけ採用可能」）、管理会計画面の資金繰り予測タブを TUI 本体へ組み込み（対象期間・科目・部門の選択付き）） | 帳簿（未消込明細・定期取引）から入力を組み立てる入口と CLI、取引先区分ごとの推定（現状は全体の推定＋疎な取引先の警告）、説明変数の自動導出 | — |
 | T16-06 | 仮想帳簿（6.24.8。MG16・MG17） | 一部 | `Domain.Sandbox`（起点＋仮想イベント列、正本と同じ検証、締め・報告承認／交付・Membership 等は拒否、正本を変えない MG16、報告は承認不可・出力ラベル MG17）、`SandboxView`（起点・差分・古さ） | 端末ローカル保存（`.owl/sandbox/`）と CLI/TUI 入口、起点の祖先だけの再生との接続 | — |
 
 ## Phase 17：予算・費用配賦・資金繰り予測の高度なモデル（一部）
 
 | ID | 項目 | 状態 | 完了範囲 | 残り・未検証 | 関連・備考 |
 | --- | --- | --- | --- | --- | --- |
-| T17-01 | 予算と予実差異（6.24.5） | 一部 | `Budget` 集約（版の追記・会計年度の一致検証）、`BudgetVarianceView`（確定／下書き実績の集計、予算にないセルの実績も表示、比率は有理数）、管理会計画面の予算タブ（表・達成率メーター・推移） | CLI/TUI 本体への組み込み（Mode・キー）、予算の入力画面 | — |
-| T17-02 | 費用配賦（6.24.6。MG14・MG15） | 一部 | `AllocationRule` の版、`calculateAllocation`（有理数・端数配分・MG14 の性質テスト）、`draftAllocation`（配賦元実績から下書き、転記キーで二重防止 MG15）、`AllocationView`、配賦タブ（表・構成比メーター） | CLI/TUI 本体への組み込み、基準値の入力画面 | — |
-| T17-03 | 多状態モデル・BSTS・階層ベイズ（6.24.7.3・6.24.7.5） | 一部 | `Query.AdvancedForecast`：競合リスクの累積発生（Aalen–Johansen）、吸収マルコフ連鎖（基本行列・吸収確率）、部分決済比率、階層ベイズ離散時間ハザード（変量効果の部分プーリング、Metropolis-within-Gibbs、決定的シード）、BSTS（局所線形トレンド＋季節、カルマンフィルタ、予測区間）、複合ポアソン、採用ゲート、予測タブ（区間の帯・スパークライン） | スパイク・アンド・スラブの説明変数選択、収入・支出の誤差共分散、帳簿からの入力組立と CLI/TUI 本体への組み込み、実データでのバックテスト | Scott & Varian (2014)、Aalen & Johansen (1978)、Saini et al. (2024) |
+| T17-01 | 予算と予実差異（6.24.5） | 一部 | `Budget` 集約（版の追記・会計年度の一致検証）、`BudgetVarianceView`（確定／下書き実績の集計、予算にないセルの実績も表示、比率は有理数）、管理会計画面の予算予実タブ（表・達成率メーター・推移）を TUI 本体へ組み込み（対象期間・科目・部門・予算と版の選択、財務画面の管理会計タブ（部門別損益）からも到達可能） | 予算の入力画面 | — |
+| T17-02 | 費用配賦（6.24.6。MG14・MG15） | 一部 | `AllocationRule` の版、`calculateAllocation`（有理数・端数配分・MG14 の性質テスト）、`draftAllocation`（配賦元実績から下書き、転記キーで二重防止 MG15）、`AllocationView`、費用配賦タブ（表・構成比メーター、配賦基準値・端数処理前配賦額の表示）を TUI 本体へ組み込み（対象期間・科目・部門の選択付き） | CLI 入口、配賦基準値の入力画面 | — |
+| T17-03 | 多状態モデル・BSTS・階層ベイズ（6.24.7.3・6.24.7.5） | 一部 | `Query.AdvancedForecast`：競合リスクの累積発生（Aalen–Johansen）、吸収マルコフ連鎖（基本行列・吸収確率）、部分決済比率、階層ベイズ離散時間ハザード（変量効果の部分プーリング、Metropolis-within-Gibbs、決定的シード）、BSTS（局所線形トレンド＋季節、カルマンフィルタ、予測区間）、複合ポアソン、採用ゲート、資金繰り予測タブ（区間の帯・スパークライン）を TUI 本体へ組み込み（対象期間・科目・部門の選択付き） | スパイク・アンド・スラブの説明変数選択、収入・支出の誤差共分散、帳簿からの入力組立と CLI 入口、実データでのバックテスト | Scott & Varian (2014)、Aalen & Johansen (1978)、Saini et al. (2024) |
 
 ## Phase 18：契約台帳・期限エンジン（一部）
 
@@ -273,7 +273,7 @@
 | T21-02 | `crates/shittaka`：Qdrant Edge 0.9.0 の揮発性の索引（BM25・鍵付きハッシュ・起動時の掃除）と IPC | 一部 | `crates/shittaka/src/{index,ipc}.rs`・`ipc/wire.rs`・`main.rs`、`tests/{index,ipc}.rs`、`proto/owl/search/v1/`、`ci/cargo_audit.py`（勧告の例外。期限 2027-06-30） | Linux・macOS の CI でのビルドとテスト、release ビルドの時間とサイズの計測 | — |
 | T21-03 | Haskell 側の射影（Query 層の純粋関数）と候補の照合 | 完了 | `Query.ExploratorySearch`、`test/Query/ExploratorySearchSpec.hs` | — | — |
 | T21-04 | shittaka の起動・IPC（Infrastructure） | 完了 | `Infrastructure.Shittaka`・`Infrastructure.Ipc.Search`、`test/Infrastructure/{ShittakaSpec,Ipc/SearchSpec}.hs` | — | — |
-| T21-05 | 探索検索のコマンド・画面（Interface）と鮮度・近似の表示、画面での索引の準備と進捗（FR-SRH-013） | 完了 | `owl explore`（`Interface.Controller.Search.Explore`・`Interface.Presenter.Search.Explore`・`messages/search/explore/`）、TUI の探索検索の画面（`/`。`Interface.Tui` の `indexing`・`Interface.View.Search.Explore`）、`Seal`・`Progress`・`Ready`（`search.proto`）、`test/Interface/TuiSpec.hs` | — | — |
+| T21-05 | 探索検索のコマンド・画面（Interface）と鮮度・近似の表示、画面での索引の準備と進捗（FR-SRH-013） | 完了 | `owl explore`（`Interface.Controller.Search.Explore`・`Interface.Presenter.Search.Explore`・`messages/search/explore/`）、TUI の探索検索の画面（`/`。対象範囲・スコア意味の明示、候補選択と仕訳帳/証憑確認への詳細遷移、Ctrl+S検索）、`Seal`・`Progress`・`Ready`（`search.proto`）、`test/Interface/TuiSpec.hs` | 実索引での遷移の目視確認 | — |
 | T21-06 | 類似に基づく候補の提示（要件 8.32：似た仕訳・重複の疑い・逸脱・分類・契約） | 未着手 | — | 用途ごとの射影の拡張と読み取りモデル（`*Explanation`） | 要件定義は `docs/requirements/08-functional/32-similarity-suggestions.md` |
 
 ## Phase 22：制作台帳（リソース管理）（一部）

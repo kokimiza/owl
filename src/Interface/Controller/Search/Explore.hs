@@ -44,6 +44,9 @@ type Indexer =
 -- | 探索検索の画面の操作（既定のキーと説明は 'Interface.Catalog.Keys'）。
 data ExploreKey
     = RunSearch
+    | NextCandidate
+    | PreviousCandidate
+    | OpenCandidate
     | CloseExplore
     deriving stock (Bounded, Enum, Eq, Ord, Show)
 

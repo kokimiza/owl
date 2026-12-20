@@ -27,6 +27,7 @@ csvDocument =
             Just
                 ( ExportTable
                     ["description", "amount_minor", "note"]
+                    ["摘要", "金額（円）", "備考"]
                     [ [ValueText "機材, \"特注\"\n二行目", ValueText "100000", ValueText "=SUM(A1:A2)"]
                     , [ValueText "+危険", ValueText "-500", ValueText "@参照"]
                     , [ValueText "通常", ValueInteger 42, ValueNull]
@@ -63,22 +64,20 @@ jsonDocument =
 spec :: Spec
 spec = do
     describe "renderExport CSV" do
-        it "FR-EXP-006 writes UTF-8 with LF, leading comments and RFC 4180 quoting" do
+        it "Excelで開けるCSV：BOM・日本語見出し行が先頭・CRLF・RFC 4180引用" do
             let
                 bytes = renderExport ["写しであり正本ではありません", "平文です"] csvDocument
                 text = TE.decodeUtf8 bytes
-            BS.isInfixOf "\r" bytes `shouldBe` False
+            BS.take 3 bytes `shouldBe` BS.pack [0xEF, 0xBB, 0xBF]
             text
-                `shouldBe` "# 写しであり正本ではありません\n\
-                           \# 平文です\n\
-                           \description,amount_minor,note\n\
-                           \\"機材, \"\"特注\"\"\n二行目\",100000,'=SUM(A1:A2)\n\
-                           \'+危険,-500,'@参照\n\
-                           \通常,42,\n"
-        it "keeps a comment on one line even if it contains a newline" do
+                `shouldBe` "\xFEFF摘要,金額（円）,備考\r\n\
+                           \\"機材, \"\"特注\"\"\n二行目\",100000,'=SUM(A1:A2)\r\n\
+                           \'+危険,-500,'@参照\r\n\
+                           \通常,42,\r\n"
+        it "見出し行の前にコメントを置かない（注記は標準エラーと封筒で示す）" do
             let
                 text = TE.decodeUtf8 (renderExport ["一行目\n二行目"] csvDocument)
-            text `shouldSatisfy` T.isPrefixOf "# 一行目 二行目\n"
+            text `shouldSatisfy` T.isPrefixOf "\xFEFF摘要,"
 
     describe "renderExport JSON" do
         it "writes deterministic pretty JSON with escaped strings and a final LF" do

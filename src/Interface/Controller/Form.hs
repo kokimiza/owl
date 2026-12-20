@@ -18,6 +18,7 @@ module Interface.Controller.Form
     , choice
     , choices
     , date
+    , optionalDate
     , amount
     , yesNo
     , showDay
@@ -74,6 +75,8 @@ data FieldProblem
     | NotOneOf [Text]
     | NotTemplateLines
     | NotTemplateAmounts
+    | NotTransactionLines
+    | NotClearingTargets
     deriving stock (Eq, Show)
 
 
@@ -122,6 +125,15 @@ choices form key table = required form key parse (NotOneOf (map fst table))
 -- | 存在しない日（2 月 30 日など）は読み取れない。
 date :: Ord f => Form f -> f -> Fields f Day
 date form key = required form key (iso8601ParseM . T.unpack) NotADate
+
+
+-- | 空なら省く日付の欄。
+optionalDate :: Ord f => Form f -> f -> Fields f (Maybe Day)
+optionalDate form key = case toEither (text form key) of
+    Left errors -> failure errors
+    Right raw
+        | T.null raw -> ok Nothing
+        | otherwise -> maybe (failure [FieldError key NotADate]) (ok . Just) (iso8601ParseM (T.unpack raw))
 
 
 -- | 桁区切りのカンマを許す、符号のない整数（最小通貨単位）。

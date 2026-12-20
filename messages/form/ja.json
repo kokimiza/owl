@@ -1,13 +1,29 @@
 {
-  "choiceSeparator": { "text": "、" },
-  "missing": { "text": "{label}：入力が必要です" },
-  "notADate": { "text": "{label}：日付として読めません（YYYY-MM-DD）" },
-  "notAnAmount": { "text": "{label}：金額として読めません（数字。カンマで区切ってもよい）" },
-  "notOneOf": { "text": "{label}：次のどれかを入力してください：{choices}" }
-  ,"notTemplateLines": {
-    "text": "{label}：明細の形でない（科目:補助科目:dr/cr:金額:取引先 を ; で区切る）"
+  "choiceSeparator": {
+    "text": "、"
+  },
+  "missing": {
+    "text": "{label}：入力が必要です"
+  },
+  "notADate": {
+    "text": "{label}：日付として読めません（YYYY-MM-DD）"
+  },
+  "notAnAmount": {
+    "text": "{label}：金額として読めません（数字。カンマで区切ってもよい）"
+  },
+  "notOneOf": {
+    "text": "{label}：次のどれかを入力してください：{choices}"
+  },
+  "notTemplateLines": {
+    "text": "{label}：明細の形でない（科目:補助科目:借方/貸方:金額:取引先 を ; で区切る）"
   },
   "notTemplateAmounts": {
     "text": "{label}：金額の指定の形でない（明細番号=金額 をカンマ区切り）"
+  },
+  "notTransactionLines": {
+    "text": "{label}：明細表の形でない（貸借|科目|金額|補助科目|部門|税区分|税込税抜|税額|支払期日|取引先|摘要 を ; で区切る）"
+  },
+  "notClearingTargets": {
+    "text": "{label}：消込対象の形でない（科目|発生明細|今回明細番号|金額 を ; で区切る）"
   }
 }

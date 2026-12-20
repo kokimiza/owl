@@ -1,59 +1,185 @@
 {
-  "masterTitle": { "text": " Master data " },
+  "masterTitle": {
+    "text": " Master data "
+  },
   "tabName": {
-    "officesTab": { "text": "Offices" },
-    "accountsTab": { "text": "Accounts" },
-    "counterpartiesTab": { "text": "Counterparties" },
-    "templatesTab": { "text": "Journal templates" }
+    "officesTab": {
+      "text": "Offices"
+    },
+    "accountsTab": {
+      "text": "Accounts"
+    },
+    "counterpartiesTab": {
+      "text": "Counterparties"
+    },
+    "templatesTab": {
+      "text": "Journal templates"
+    }
   },
   "elementName": {
-    "asset": { "text": "Assets" },
-    "liability": { "text": "Liabilities" },
-    "equity": { "text": "Equity" },
-    "income": { "text": "Income" },
-    "expense": { "text": "Expenses" }
+    "asset": {
+      "text": "Assets"
+    },
+    "liability": {
+      "text": "Liabilities"
+    },
+    "equity": {
+      "text": "Equity"
+    },
+    "income": {
+      "text": "Income"
+    },
+    "expense": {
+      "text": "Expenses"
+    }
   },
   "column": {
-    "codeColumn": { "text": "Code" },
-    "nameColumn": { "text": "Name" },
-    "kindColumn": { "text": "Kind" },
-    "subaccountColumn": { "text": "Sub-accounts" },
-    "statusColumn": { "text": "Status" },
-    "openedColumn": { "text": "Opened" },
-    "closedColumn": { "text": "Closed" },
-    "primaryColumn": { "text": "Primary" },
-    "kanaColumn": { "text": "Reading" },
-    "registrationColumn": { "text": "Invoice registration" },
-    "rolesColumn": { "text": "Roles" },
-    "searchTermsColumn": { "text": "Search terms" },
-    "descriptionColumn": { "text": "Description" },
-    "linesColumn": { "text": "Lines" }
+    "codeColumn": {
+      "text": "Code"
+    },
+    "nameColumn": {
+      "text": "Name"
+    },
+    "kindColumn": {
+      "text": "Kind"
+    },
+    "subaccountColumn": {
+      "text": "Sub-accounts"
+    },
+    "statusColumn": {
+      "text": "Status"
+    },
+    "openedColumn": {
+      "text": "Opened"
+    },
+    "closedColumn": {
+      "text": "Closed"
+    },
+    "primaryColumn": {
+      "text": "Primary"
+    },
+    "kanaColumn": {
+      "text": "Reading"
+    },
+    "registrationColumn": {
+      "text": "Invoice registration"
+    },
+    "rolesColumn": {
+      "text": "Roles"
+    },
+    "searchTermsColumn": {
+      "text": "Search terms"
+    },
+    "descriptionColumn": {
+      "text": "Description"
+    },
+    "linesColumn": {
+      "text": "Lines"
+    },
+    "balanceColumn": {
+      "text": "Balance (yen)"
+    },
+    "normalSideColumn": {
+      "text": "Normal side"
+    },
+    "taxColumn": {
+      "text": "Tax"
+    },
+    "presentationColumn": {
+      "text": "Presentation"
+    },
+    "paymentTermsColumn": {
+      "text": "Payment terms"
+    },
+    "invoiceCheckedColumn": {
+      "text": "Invoice checked"
+    }
   },
   "value": {
     "templateLineCount": {
-      "$params": { "count": "Int" },
+      "$params": {
+        "count": "Int"
+      },
       "text": "{count} lines"
     },
-    "summaryKind": { "text": "summary" },
-    "postableKind": { "text": "postable" },
-    "subaccountKind": { "text": "sub-account" },
-    "subaccountRequired": { "text": "required" },
-    "subaccountOptional": { "text": "optional" },
-    "activeStatus": { "text": "active" },
-    "inactiveStatus": { "text": "inactive" },
-    "primaryMark": { "text": "primary" },
-    "noValue": { "text": "—" }
+    "summaryKind": {
+      "text": "summary"
+    },
+    "postableKind": {
+      "text": "postable"
+    },
+    "subaccountKind": {
+      "text": "sub-account"
+    },
+    "subaccountRequired": {
+      "text": "required"
+    },
+    "subaccountOptional": {
+      "text": "optional"
+    },
+    "activeStatus": {
+      "text": "active"
+    },
+    "inactiveStatus": {
+      "text": "inactive"
+    },
+    "primaryMark": {
+      "text": "primary"
+    },
+    "noValue": {
+      "text": "—"
+    },
+    "sideDebit": {
+      "text": "Debit"
+    },
+    "sideCredit": {
+      "text": "Credit"
+    },
+    "taxTaxable10": {
+      "text": "Taxable 10%"
+    },
+    "taxTaxable8": {
+      "text": "Taxable 8%"
+    },
+    "taxNonTaxable": {
+      "text": "Non-taxable"
+    },
+    "taxNotSubjectToTax": {
+      "text": "Not subject to tax"
+    },
+    "taxExportExempt": {
+      "text": "Export exempt"
+    },
+    "invoiceUnchecked": {
+      "text": "Unchecked"
+    }
   },
   "roleName": {
-    "customer": { "text": "customer" },
-    "supplier": { "text": "supplier" },
-    "other": { "text": "other" }
+    "customer": {
+      "text": "Customer"
+    },
+    "supplier": {
+      "text": "Supplier"
+    },
+    "other": {
+      "text": "Other"
+    }
   },
   "empty": {
-    "noCounterpartiesYet": { "text": "No counterparties yet." },
-    "noOfficesYet": { "text": "No offices yet." },
-    "noAccountsYet": { "text": "No accounts yet." },
-    "noTemplatesYet": { "text": "No journal templates yet." }
+    "noCounterpartiesYet": {
+      "text": "No counterparties yet."
+    },
+    "noOfficesYet": {
+      "text": "No offices yet."
+    },
+    "noAccountsYet": {
+      "text": "No accounts yet."
+    },
+    "noTemplatesYet": {
+      "text": "No journal templates yet."
+    }
   },
-  "listedSeparator": { "text": ", " }
+  "listedSeparator": {
+    "text": ", "
+  }
 }

@@ -104,7 +104,7 @@ baseState = runM emptyLedger baseCommands
 
 
 tagsA :: LineTags
-tagsA = LineTags (Just office1) (Just deptLeaf) (Map.singleton dimId valA)
+tagsA = LineTags (Just office1) (Just deptLeaf) (Map.singleton dimId valA) Nothing
 
 
 taggedLine :: AccountId -> Side -> Integer -> LineTags -> LineInput

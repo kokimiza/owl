@@ -36,6 +36,8 @@ changeCounterpartyFieldLabel lang = \case
     ChangeCounterpartyName -> fieldChangeCounterpartyName (localeOf lang)
     ChangeCounterpartyKana -> fieldChangeCounterpartyKana (localeOf lang)
     ChangeCounterpartyRegistration -> fieldChangeCounterpartyRegistration (localeOf lang)
+    ChangeCounterpartyPaymentTerms -> fieldChangeCounterpartyPaymentTerms (localeOf lang)
+    ChangeCounterpartyInvoiceCheckedOn -> fieldChangeCounterpartyInvoiceCheckedOn (localeOf lang)
     ChangeCounterpartyRoles -> fieldChangeCounterpartyRoles (localeOf lang)
     ChangeCounterpartyReason -> fieldChangeCounterpartyReason (localeOf lang)
 

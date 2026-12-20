@@ -6,6 +6,7 @@
 -}
 module Interface.Controller.Keys
     ( ScreenKeys (..)
+    , HelpScreen (..)
     , screenDispatcher
     , keyHints
     , everyAction
@@ -26,6 +27,20 @@ import Data.Functor.Identity (Identity (..))
 import Data.Text (Text)
 
 import Data.Text qualified as T
+
+
+-- | ヘルプで現在画面を先頭に出すための画面の区分。
+data HelpScreen
+    = JournalHelpScreen
+    | FinanceHelpScreen
+    | MasterHelpScreen
+    | SettingsHelpScreen
+    | FormHelpScreen
+    | LookupHelpScreen
+    | ExploreHelpScreen
+    | ManagementHelpScreen
+    | ExportHelpScreen
+    deriving stock (Bounded, Enum, Eq, Ord, Show)
 
 
 -- | 画面の操作ごとの既定のキーと説明。

@@ -46,7 +46,9 @@ import Interface.Catalog.Language (Language (..), languageOfLocale, localeOf)
 
 -- | 画面の色の組。
 data Theme
-    = -- | 緑の燐光（既定）
+    = -- | 業務用標準（既定。落ち着いた青と白）
+      Business
+    | -- | 緑の燐光
       Phosphor
     | -- | 琥珀色の端末
       Amber
@@ -75,7 +77,7 @@ data PreferencesError
 
 
 defaultPreferences :: Preferences
-defaultPreferences = Preferences English Phosphor 6 Nothing
+defaultPreferences = Preferences Japanese Business 6 Nothing
 
 
 -- | 選べる秒数（昇順）。
@@ -158,6 +160,7 @@ languageCode = \case
 
 themeCode :: Theme -> Text
 themeCode = \case
+    Business -> "business"
     Phosphor -> "phosphor"
     Amber -> "amber"
     Retro -> "retro"
@@ -165,7 +168,7 @@ themeCode = \case
 
 
 {- | 言語決定の一元化（設計書 11.7.2）：保存済み設定があればそれを優先し、
-なければ環境（@OWL_LANG@、@LANG@、@LC_ALL@ の順）から解決し、最後は英語。
+なければ環境（@OWL_LANG@、@LANG@、@LC_ALL@ の順）から解決し、最後は日本語。
 解決は haraglide の 'resolveLocale' で入口に一度だけ行う。
 -}
 resolveLanguage :: Maybe Language -> [Text] -> Language
@@ -176,7 +179,7 @@ resolveLanguage saved environment =
             LocalePreference {
                 preferredExplicit = localeOf <$> saved
                 , preferredEnvironment = mapMaybe environmentLocale environment
-                , preferredFallback = localeOf English
+                , preferredFallback = localeOf Japanese
                 }
         )
     where

@@ -94,7 +94,7 @@ spec = do
                         , "accounting_date"
                         , "account_code"
                         , "account_name"
-                        , "side"
+                        , "side_label"
                         , "amount_minor"
                         , "currency"
                         , "description"
@@ -109,7 +109,7 @@ spec = do
                     fromMaybe (-1) (lookup name (zip (tableColumns table) [0 ..]))
                 cell name row = row !! column name
                 amounts = map (cell "amount_minor") (tableRows table)
-                sides = map (cell "side") (tableRows table)
+                sides = map (cell "side_label") (tableRows table)
                 descriptions = map (cell "description") (tableRows table)
             amounts
                 `shouldBe` map
@@ -118,7 +118,7 @@ spec = do
             sides
                 `shouldBe` map
                     ValueText
-                    ["debit", "credit", "debit", "credit"]
+                    ["借方", "貸方", "借方", "貸方"]
             descriptions
                 `shouldSatisfy` all
                     (`elem` [ValueText "機材の購入", ValueText "未払金の支払"])
@@ -128,6 +128,27 @@ spec = do
             map (cell "decision_ids") (tableRows table)
                 `shouldSatisfy` all (/= ValueText "")
             map (cell "fact_ids") (tableRows table)
+                `shouldSatisfy` all (/= ValueText "")
+            -- 人間向けCSV：日本語列名・借方/貸方金額・税区分・証憑・要確認・根拠・導出方法
+            tableHeaders table
+                `shouldSatisfy` \headers ->
+                    all
+                        (`elem` headers)
+                        [ "会計日"
+                        , "勘定科目名"
+                        , "借方金額（円）"
+                        , "貸方金額（円）"
+                        , "消費税区分"
+                        , "証憑ファイル名"
+                        , "要確認"
+                        , "根拠"
+                        , "導出方法"
+                        ]
+            map (cell "debit_amount_yen") (tableRows table)
+                `shouldBe` map ValueText ["100000", "", "60000", ""]
+            map (cell "credit_amount_yen") (tableRows table)
+                `shouldBe` map ValueText ["", "100000", "", "60000"]
+            map (cell "derivation") (tableRows table)
                 `shouldSatisfy` all (/= ValueText "")
 
         it "FR-INT-003 FR-EXP-006 marks the JSON envelope as a plaintext copy and lists omissions" do
@@ -414,7 +435,7 @@ spec = do
                 expectRight
                     (inspectionExport ExportText emptyExportScope (historyState history) projection)
             body <- maybe (fail "no text") pure (documentText document)
-            body `shouldSatisfy` T.isInfixOf "inspection"
+            body `shouldSatisfy` T.isInfixOf "税務調査向け出力"
             inspectionExport ExportCsv emptyExportScope (scState sc) projection
                 `shouldBe` Left (UnsupportedExportFormat ExportCsv)
             case findAllCounterparties (bookCounterparties (scState sc)) of
@@ -581,11 +602,27 @@ spec = do
                 expectRight
                     (advisorExport ExportText emptyExportScope Nothing (scState sc))
             body <- maybe (fail "no text") pure (documentText text)
-            body `shouldSatisfy` T.isInfixOf "advisor"
+            body `shouldSatisfy` T.isInfixOf "青色申告決算書に対応する資料"
             csv <-
                 expectRight (advisorExport ExportCsv emptyExportScope Nothing (scState sc))
             table <- maybe (fail "no table") pure (documentTable csv)
-            mapM_ (\column -> tableColumns table `shouldContain` [column]) ["net_minor", "mapping_status"]
+            mapM_
+                (\column -> tableColumns table `shouldContain` [column])
+                [ "net_minor"
+                , "normal_balance_yen"
+                , "taxable_base_yen"
+                , "tax_amount_yen"
+                , "deduction_yen"
+                , "needs_review_label"
+                , "basis"
+                , "derivation"
+                , "mapping_status"
+                ]
+            tableHeaders table
+                `shouldSatisfy` \headers ->
+                    all
+                        (`elem` headers)
+                        ["金額（円）", "課税標準額（円）", "消費税額（円）", "控除税額（円）", "要確認", "根拠", "導出方法"]
             case findAllCounterparties (bookCounterparties (scState sc)) of
                 [] -> expectationFailure "no counterparty"
                 first : _ ->

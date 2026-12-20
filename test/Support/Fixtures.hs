@@ -139,7 +139,14 @@ unused = AccountUsage {balanceIsZero = True, hasOpenItems = False}
 
 
 supplierInput :: Counterparty.CounterpartyInput
-supplierInput = Counterparty.CounterpartyInput "機材商事" Nothing Nothing (Counterparty.Supplier :| [])
+supplierInput =
+    Counterparty.CounterpartyInput
+        "機材商事"
+        Nothing
+        Nothing
+        (Just "月末締め翌月末払い")
+        Nothing
+        (Counterparty.Supplier :| [])
 
 
 -- | コマンドを順に適用した取引先の状態。拒否されたコマンドは反映しない（拒否は各 Spec で検証する）。

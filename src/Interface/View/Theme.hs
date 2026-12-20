@@ -107,6 +107,7 @@ progressAttr = styleAttr ProgressStyle
 -- | テーマごとの罫線。色を使わないテーマは ascii で引く（レトロは丸い罫線）。
 borderStyleFor :: Theme -> BorderStyle
 borderStyleFor = \case
+    Business -> unicode
     Phosphor -> unicode
     Amber -> unicodeBold
     Retro -> unicodeRounded
@@ -201,6 +202,7 @@ bright theme = \case
         _ -> Vty.brightGreen
     Bad -> Vty.brightRed
     Calm -> case theme of
+        Business -> Vty.brightBlue
         Amber -> Vty.yellow
         Retro -> Vty.brightMagenta
         _ -> Vty.brightCyan
@@ -211,6 +213,7 @@ normal theme = \case
         _ -> Vty.green
     Bad -> Vty.red
     Calm -> case theme of
+        Business -> Vty.blue
         Amber -> Vty.brightBlack
         Retro -> Vty.magenta
         _ -> Vty.cyan
@@ -219,6 +222,7 @@ normal theme = \case
 -- | 札とキーの地の色（レトロはシアン）。
 badgeColour :: Theme -> Vty.Color
 badgeColour = \case
+    Business -> Vty.brightWhite
     Retro -> Vty.brightCyan
     Amber -> Vty.brightYellow
     _ -> Vty.brightGreen
@@ -227,6 +231,7 @@ badgeColour = \case
 -- | パネルの罫線とステータスバーの色（レトロはマゼンタ）。
 panelColour :: Theme -> Vty.Color
 panelColour = \case
+    Business -> Vty.blue
     Retro -> Vty.brightMagenta
     Amber -> Vty.yellow
     _ -> Vty.green

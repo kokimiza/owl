@@ -1,33 +1,64 @@
--- | 単純な取引の一括記録（要件 7.1, UX-018）：リクエストとレスポンス（Port）。
+-- | 取引情報と仕訳明細表の一括記録（要件 7.1, UX-018）：リクエストとレスポンス（Port）。
 module Application.Port.Transaction.RecordTransaction
-    ( RecordTransactionRequest (..)
+    ( TransactionLineRequest (..)
+    , ClearingTargetRequest (..)
+    , RecordTransactionRequest (..)
     , RecordTransactionResponse (..)
     )
 where
 
+import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
+import Domain.Book.Account (Side)
 import Domain.Fact (FactKind)
+import Domain.Management.Tags (LineTax)
 import Domain.Policy (Treatment)
 
 
--- | 単純な取引を一つの操作で記録する。事実・判断・仕訳は別々の記録として作られる。
+-- | 仕訳明細表の 1 行。科目・補助科目はコード、部門はコードまたは名称、取引先は名称で指定する。
+data TransactionLineRequest = TransactionLineRequest {
+    tlAccount :: Text
+    , tlSubaccount :: Maybe Text
+    , tlSide :: Side
+    , tlAmount :: Integer
+    , tlCounterparty :: Maybe Text
+    -- ^ 空なら取引情報の取引先を使う
+    , tlDepartment :: Maybe Text
+    , tlTax :: Maybe LineTax
+    , tlDueDate :: Maybe Day
+    , tlMemo :: Maybe Text
+    }
+    deriving stock (Eq, Show)
+
+
+-- | 今回の明細で消し込む既存明細。明細番号は仕訳明細表の 1 始まり。
+data ClearingTargetRequest = ClearingTargetRequest {
+    ctAccount :: Text
+    , ctOrigination :: Text
+    -- ^ 発生側の既存明細（@JE-xxxxxxxx/n@）
+    , ctLine :: Int
+    , ctAmount :: Integer
+    }
+    deriving stock (Eq, Show)
+
+
+-- | 取引を一つの操作で記録する。事実・判断・仕訳は別々の記録として作られる。
 data RecordTransactionRequest = RecordTransactionRequest {
     rtKind :: FactKind
     , rtDate :: Day
     , rtDescription :: Text
     , rtCounterparty :: Maybe Text
     -- ^ 取引先の名称。同じ名称の有効な取引先があれば参照し、なければ同じ Tx で登録する
-    , rtAmount :: Integer
-    , rtDebit :: Text
-    , rtCredit :: Text
+    , rtLines :: NonEmpty TransactionLineRequest
     , rtTreatment :: Treatment
     , rtReason :: Maybe Text
     -- ^ 会計判断の理由。省略時はドメインが既定理由を使えるかを判断する
-    , rtRecordReason :: Text
-    -- ^ 経済的事実を手入力で記録する理由（FR-EVT-003）
+    , rtRecordReason :: Maybe Text
+    -- ^ 手入力の理由。証憑なしで確定する例外時だけ必須
     , rtEvidence :: [Text]
+    , rtClearings :: [ClearingTargetRequest]
     , rtPost :: Bool
     }
     deriving stock (Eq, Show)

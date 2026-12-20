@@ -103,6 +103,7 @@ library
         Query.History
         Query.CorrectionView
         Query.JournalView
+        Query.FinancialView
         Query.DeadlineView
         Query.MasterView
         Query.NetworkPulse
@@ -118,6 +119,7 @@ library
         Query.AdvancedForecast
         Query.BudgetVarianceView
         Query.AllocationView
+        Query.ManagementView
         Query.SandboxView
         Query.ActorView
         Query.Traceability
@@ -501,6 +503,7 @@ library
         Interface.Controller.Master.MasterList
         Interface.Catalog.Keys
         Interface.Catalog.Master.MasterList
+        Interface.Controller.Management.Budget
         Interface.Catalog.Management.Budget
         Interface.Presenter.Master.MasterList
         Interface.Presenter.Management.Budget
@@ -521,6 +524,10 @@ library
         Interface.Presenter.Transaction.RecordTransaction
         Interface.Presenter.Journal.ReverseJournal
         Interface.Presenter.Journal.JournalList
+        Interface.Controller.Finance.FinanceList
+        Interface.Catalog.Finance.FinanceList
+        Interface.Presenter.Finance.FinanceList
+        Interface.View.Finance.FinanceList
         Interface.Presenter.LegalRule.Review
         Interface.Presenter.Activity
         Interface.Presenter.Network.Pulse
@@ -554,6 +561,10 @@ library
         Interface.Catalog.Export.Export
         Interface.Presenter.Export.Export
         Interface.Controller.Export.Export
+        Interface.Controller.Export.Wizard
+        Interface.Catalog.Export.Wizard
+        Interface.Presenter.Export.Wizard
+        Interface.View.Export.Wizard
         Interface.Controller.Traceability.Explain
         Interface.Presenter.Traceability.Explain
         Interface.Catalog.Book.Maintenance
@@ -744,6 +755,7 @@ test-suite owl-test
         Support.PasskeyFixture
         Support.LedgerFixtures
         Support.ClearingFixtures
+        Support.ManagementFixtures
         Domain.Shared.MoneySpec
         Domain.Shared.ReasonSpec
         Domain.Shared.IdSpec
@@ -772,6 +784,9 @@ test-suite owl-test
         Query.AdvancedForecastSpec
         Domain.SandboxSpec
         Query.ForecastSpec
+        Query.BudgetVarianceViewSpec
+        Query.AllocationViewSpec
+        Query.ManagementViewSpec
         Domain.Book.AccountPropertySpec
         Domain.Period.FiscalYearSpec
         Domain.Ledger.JournalSpec
@@ -805,6 +820,7 @@ test-suite owl-test
         Query.ExportSpec
         Query.SubaccountBalanceViewSpec
         Query.JournalViewSpec
+        Query.FinancialViewSpec
         Query.DeadlineViewSpec
         Query.MasterViewSpec
         Query.NetworkPulseSpec
@@ -839,6 +855,7 @@ test-suite owl-test
         Interface.Presenter.Transaction.RecordTransactionSpec
         Interface.Presenter.Journal.ReverseJournalSpec
         Interface.Presenter.Journal.JournalListSpec
+        Interface.Presenter.Finance.FinanceListSpec
         Interface.Presenter.Master.MasterListSpec
         Interface.Controller.KeysSpec
         Interface.FormsSpec
@@ -883,6 +900,8 @@ test-suite owl-test
         Interface.Utf8Spec
         Interface.View.NoticeSpec
         Interface.View.RetroSpec
+        Interface.Presenter.Management.BudgetSpec
+        Interface.Presenter.Export.WizardSpec
         Infrastructure.Crypto.RecoverySpec
         Interface.TuiSpec
     build-depends:

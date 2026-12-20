@@ -16,7 +16,8 @@ cid = mkId
 
 
 input :: CounterpartyInput
-input = CounterpartyInput "株式会社東京商事" (Just "トウキョウショウジ") Nothing (Supplier :| [])
+input =
+    CounterpartyInput "株式会社東京商事" (Just "トウキョウショウジ") Nothing (Just "月末締め翌月末払い") Nothing (Supplier :| [])
 
 
 -- | コマンドを順に適用した状態。途中で拒否されたら失敗の理由を返す。

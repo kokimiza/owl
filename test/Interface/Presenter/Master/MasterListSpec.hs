@@ -36,7 +36,7 @@ spec = do
             s <- bookCreated
             let
                 rows = masterRows (presentMaster Japanese AccountsTab s)
-            [t | SectionRow t <- rows] `shouldBe` ["資産", "負債", "資本", "収益", "費用"]
+            [t | SectionRow t <- rows] `shouldBe` ["資産", "負債", "純資産", "収益", "費用"]
             let
                 current = [cells | ItemRow _ cells <- rows, any ((== "10") . T.strip) cells]
             case current of

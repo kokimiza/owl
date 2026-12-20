@@ -35,5 +35,7 @@ fieldErrorText lang label = \case
     NotOneOf names -> notOneOf locale (T.intercalate (choiceSeparator locale) names) label
     NotTemplateLines -> notTemplateLines locale label
     NotTemplateAmounts -> notTemplateAmounts locale label
+    NotTransactionLines -> notTransactionLines locale label
+    NotClearingTargets -> notClearingTargets locale label
     where
         locale = localeOf lang

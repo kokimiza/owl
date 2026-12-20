@@ -22,7 +22,7 @@ spec = describe "createBook" $ do
     it "creates the book, its fiscal year, the standard chart and the default policy in one transaction" $ do
         c <- expectCommitted (createBook (envOn 1) emptyBookState createRequest)
         fmap (const ()) (bookIdentity (committedState c)) `shouldBe` Just ()
-        length (findAllAccounts (bookChart (committedState c))) `shouldBe` 65
+        length (findAllAccounts (bookChart (committedState c))) `shouldBe` 67
         txLink (committedTx c) `shouldBe` Genesis
         NE.head (committedEvents c) `shouldSatisfy` \case BookEvent _ -> True; _ -> False
     it "responds with the book's display id" $ do

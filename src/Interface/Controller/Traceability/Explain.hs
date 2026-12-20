@@ -155,6 +155,9 @@ presentRequestError lang = \case
     AmbiguousCounterpartyName reference candidates ->
         ambiguousReferenceText lang reference (T.unwords candidates)
     UnknownAccountCode reference -> unknownReferenceText lang reference
+    UnknownDepartment reference -> unknownReferenceText lang reference
+    AmbiguousDepartment reference candidates ->
+        ambiguousReferenceText lang reference (T.unwords candidates)
     UnknownSubaccountCode reference _ -> unknownReferenceText lang reference
     WrongReferenceKind reference -> malformedReferenceText lang reference
     MalformedReference reference -> malformedReferenceText lang reference

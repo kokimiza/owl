@@ -38,6 +38,7 @@ import Data.List.NonEmpty (NonEmpty)
 import Data.Map.Strict (Map)
 import Data.Maybe (isNothing)
 import Data.Text (Text)
+import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
@@ -75,6 +76,10 @@ data CounterpartyInput = CounterpartyInput {
     counterpartyName :: Text
     , counterpartyKana :: Maybe Text
     , counterpartyRegistration :: Maybe InvoiceRegistrationNumber
+    , counterpartyPaymentTerms :: Maybe Text
+    -- ^ 支払条件（例：月末締め翌月末払い）
+    , counterpartyInvoiceCheckedOn :: Maybe Day
+    -- ^ 適格請求書発行事業者であることを確認した日。未確認なら 'Nothing'
     , counterpartyRoles :: NonEmpty CounterpartyRole
     }
     deriving stock (Data, Eq, Generic, Show)
@@ -122,6 +127,7 @@ data CounterpartyError
     | CounterpartyNotFound CounterpartyId
     | BlankCounterpartyName
     | BlankCounterpartyKana
+    | BlankCounterpartyPaymentTerms
     | DuplicateCounterpartyRole CounterpartyRole
     | CounterpartyUnchanged CounterpartyId
     | CounterpartyAlreadyInactive CounterpartyId
@@ -159,6 +165,7 @@ validateInput :: CounterpartyInput -> Validation [CounterpartyError] ()
 validateInput i =
     check (not (blank (counterpartyName i))) BlankCounterpartyName
         *> check (not (any blank (counterpartyKana i))) BlankCounterpartyKana
+        *> check (not (any blank (counterpartyPaymentTerms i))) BlankCounterpartyPaymentTerms
         *> traverse_ (failure . pure . DuplicateCounterpartyRole) (duplicates (toList (counterpartyRoles i)))
     where
         blank = T.null . T.strip

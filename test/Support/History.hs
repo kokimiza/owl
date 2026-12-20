@@ -1282,7 +1282,7 @@ richHistory = recording \r -> do
         pure (DraftRecurrence (mkId 9110) (Occurrence recurring (fromGregorian 2027 2 28)) :| [])
     inBook "post tagged journal" \state ->
         let
-            tags = LineTags Nothing (Just departmentLeaf) (Map.singleton dimension dimensionValue)
+            tags = LineTags Nothing (Just departmentLeaf) (Map.singleton dimension dimensionValue) Nothing
             draft =
                 Journal.DraftInput
                     Journal.Regular
@@ -1305,7 +1305,7 @@ richHistory = recording \r -> do
                 ( Management.ReassignLineTags
                     (mkId 9111)
                     2
-                    (LineTags Nothing (Just departmentLeaf) Map.empty)
+                    (LineTags Nothing (Just departmentLeaf) Map.empty Nothing)
                     managementReason
                 )
                 :| []

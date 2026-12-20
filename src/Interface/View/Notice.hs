@@ -34,7 +34,7 @@ import Interface.Catalog.Retro (ngMark, okMark)
 import Interface.Preferences (Theme)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Interface.View.Name (Name)
-import Interface.View.Retro (statusBar)
+import Interface.View.Retro (statusBar, wrapLine)
 import Interface.View.Theme (failedAttr, succeededAttr)
 
 
@@ -59,25 +59,6 @@ wrapped :: Text -> Widget n
 wrapped line = Widget Greedy Fixed $ do
     c <- getContext
     render (vBox (map txt (wrapLine (availWidth c) line)))
-
-
--- | 表示幅 @width@ で行を割る（全角は 2 桁）。幅が 1 以下なら割らない。
-wrapLine :: Int -> Text -> [Text]
-wrapLine width line
-    | width <= 1 = [line]
-    | otherwise = go 0 [] line
-    where
-        -- 現在の行の表示幅と、逆順に集めた文字を持って一回だけ走査する。
-        go _ acc rest
-            | T.null rest = [T.pack (reverse acc)]
-        go used acc rest = case T.uncons rest of
-            Nothing -> [T.pack (reverse acc)]
-            Just (ch, rest')
-                | used > 0 && used + charWidth > width ->
-                    T.pack (reverse acc) : go 0 [] rest
-                | otherwise -> go (used + charWidth) (ch : acc) rest'
-                where
-                    charWidth = textWidth (T.singleton ch)
 
 
 {- | 操作の案内を、画面の最下行のステータスバーに置くレイヤー

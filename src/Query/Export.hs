@@ -29,13 +29,15 @@ module Query.Export
     , advisorDocumentCode
     , parseAdvisorDocument
     , advisorExport
+    , statementTables
+    , needsReviewItems
     )
 where
 
 import Data.Foldable (toList)
 import Data.List (partition, sortOn)
 import Data.Map.Strict (Map)
-import Data.Maybe (fromMaybe, isJust, mapMaybe)
+import Data.Maybe (fromMaybe, isJust, isNothing, mapMaybe)
 import Data.Ratio (denominator, numerator)
 import Data.Set (Set)
 import Data.Text (Text)
@@ -55,6 +57,7 @@ import Domain.Book
     , bookIdentity
     , bookLedger
     , bookLegalRules
+    , bookManagement
     , bookOffices
     , bookPreservation
     , bookReports
@@ -71,6 +74,7 @@ import Domain.Book.Account
     , accountType
     , code
     , contra
+    , deriveNormalSide
     , findAccount
     , findAllAccounts
     , findSubaccount
@@ -174,6 +178,18 @@ import Domain.LegalRule
     , ruleSetRules
     , ruleSetVersionText
     , ruleVersionNumber
+    )
+import Domain.Management
+    ( departmentContent
+    , departmentName
+    , effectiveTags
+    , findDepartment
+    )
+import Domain.Management.Tags
+    ( LineTags (..)
+    , LineTax (..)
+    , TaxTreatment
+    , calculateTaxAmount
     )
 import Domain.Master.Counterparty
     ( CounterpartyId
@@ -328,6 +344,7 @@ import Domain.Book.Account qualified as Account
 import Domain.Decision qualified as Decision
 import Domain.Evidence qualified as Evidence
 import Domain.LegalRule qualified as LegalRule
+import Domain.Management.Tags qualified as Tags
 import Domain.Master.Counterparty qualified as Counterparty
 import Domain.Master.Office qualified as Office
 
@@ -386,8 +403,10 @@ data ExportValue
     deriving stock (Eq, Show)
 
 
+-- | 表：機械可読な列キーと、人間向けの日本語列名（金額は単位付き）を持つ。
 data ExportTable = ExportTable {
     tableColumns :: [Text]
+    , tableHeaders :: [Text]
     , tableRows :: [[ExportValue]]
     }
     deriving stock (Eq, Show)
@@ -496,9 +515,12 @@ cellOf = \case
             _ -> ""
 
 
-tableOf :: [Text] -> [ExportValue] -> ExportTable
+tableOf :: [(Text, Text)] -> [ExportValue] -> ExportTable
 tableOf columns rows =
-    ExportTable columns [[cellOf (fieldOf column row) | column <- columns] | row <- rows]
+    ExportTable
+        (map fst columns)
+        (map snd columns)
+        [[cellOf (fieldOf column row) | column <- map fst columns] | row <- rows]
     where
         fieldOf column = \case
             ValueObject pairs -> fromMaybe ValueNull (lookup column pairs)
@@ -526,34 +548,46 @@ accountWithDescendants state root = go (Set.singleton root) [root]
 
 -- 仕訳（FR-EXP-002） ---------------------------------------------------------
 
-journalColumns :: [Text]
+journalColumns :: [(Text, Text)]
 journalColumns =
-    [ "journal_id"
-    , "line_no"
-    , "accounting_date"
-    , "entry_status"
-    , "entry_kind"
-    , "account_id"
-    , "account_code"
-    , "account_name"
-    , "subaccount_id"
-    , "subaccount_code"
-    , "subaccount_name"
-    , "side"
-    , "amount_minor"
-    , "currency"
-    , "description"
-    , "counterparty_id"
-    , "counterparty_name"
-    , "due_date"
-    , "memo"
-    , "resource_id"
-    , "origin_kind"
-    , "related_entry_id"
-    , "reversed_by_id"
-    , "decision_ids"
-    , "fact_ids"
-    , "evidence_ids"
+    [ ("accounting_date", "会計日")
+    , ("journal_id", "仕訳ID")
+    , ("line_no", "明細番号")
+    , ("entry_status_label", "仕訳状態")
+    , ("entry_kind_label", "仕訳区分")
+    , ("account_code", "勘定科目コード")
+    , ("account_name", "勘定科目名")
+    , ("subaccount_code", "補助科目コード")
+    , ("subaccount_name", "補助科目名")
+    , ("side_label", "貸借区分")
+    , ("debit_amount_yen", "借方金額（円）")
+    , ("credit_amount_yen", "貸方金額（円）")
+    , ("amount_minor", "金額（円）")
+    , ("currency", "通貨")
+    , ("tax_treatment_label", "消費税区分")
+    , ("tax_inclusive_label", "税込・税抜")
+    , ("tax_amount_yen", "消費税額（円）")
+    , ("description", "摘要")
+    , ("counterparty_name", "取引先名")
+    , ("department_name", "部門名")
+    , ("due_date", "支払・回収期日")
+    , ("memo", "メモ")
+    , ("evidence_file_names", "証憑ファイル名")
+    , ("evidence_ids", "証憑ID")
+    , ("decision_ids", "判断ID")
+    , ("fact_ids", "事実ID")
+    , ("needs_review_label", "要確認")
+    , ("needs_review_reason", "要確認理由")
+    , ("basis", "根拠")
+    , ("derivation", "導出方法")
+    , ("account_id", "勘定科目ID")
+    , ("subaccount_id", "補助科目ID")
+    , ("counterparty_id", "取引先ID")
+    , ("department_id", "部門ID")
+    , ("resource_id", "資産ID")
+    , ("origin_kind", "由来区分")
+    , ("related_entry_id", "関連仕訳ID")
+    , ("reversed_by_id", "取消仕訳ID")
     ]
 
 
@@ -637,6 +671,18 @@ journalRows scope state =
                 amount = toMoney (lineAmount line)
                 evidence =
                     originEvidence evidenceBySubject entry line decisions facts
+                tags = effectiveTags (bookManagement state) entry line
+                tax = tagTax tags
+                departmentLabel =
+                    departmentName . departmentContent
+                        <$> (tagDepartment tags >>= flip findDepartment (bookManagement state))
+                reviewReasons =
+                    ["下書きのため未確定" | entryStatus entry == Draft]
+                        <> ["証憑が関連付けられていない" | null evidence]
+                        <> [ "消費税区分が未記録"
+                           | isNothing tax
+                           , accountType account `elem` [Income, Account.Expense]
+                           ]
             pure
                 ( ValueObject
                     [ ("journal_id", text (idText (entryId entry)))
@@ -677,6 +723,71 @@ journalRows scope state =
                                 decisions
                             )
                         )
+                    , ("side_label", text (sideLabel (lineSide line)))
+                    , ("entry_status_label", text (entryStatusLabel (entryStatus entry)))
+                    , ("entry_kind_label", text (entryKindLabel (entryKind entry)))
+                    ,
+                        ( "debit_amount_yen"
+                        , if lineSide line == Debit then text (moneyMinor amount) else text ""
+                        )
+                    ,
+                        ( "credit_amount_yen"
+                        , if lineSide line == Credit then text (moneyMinor amount) else text ""
+                        )
+                    , ("tax_treatment", maybeText (taxTreatmentCode . lineTaxTreatment <$> tax))
+                    ,
+                        ( "tax_treatment_label"
+                        , maybeText (taxTreatmentLabel . lineTaxTreatment <$> tax)
+                        )
+                    ,
+                        ( "tax_inclusive_label"
+                        , maybeText
+                            ((\inclusive -> if inclusive then "税込" else "税抜") . lineTaxInclusive <$> tax)
+                        )
+                    ,
+                        ( "tax_amount_yen"
+                        , maybeText
+                            ( T.show
+                                . (\t -> fromMaybe (calculateTaxAmount t (minor amount)) (lineTaxAmount t))
+                                <$> tax
+                            )
+                        )
+                    , ("department_id", maybeText (idText <$> tagDepartment tags))
+                    , ("department_name", maybeText departmentLabel)
+                    ,
+                        ( "evidence_file_names"
+                        , ValueList
+                            [ text (artifactOriginalName (originalArtifact e))
+                            | evidenceId' <- evidence
+                            , Just e <- [findEvidenceIn state evidenceId']
+                            ]
+                        )
+                    , ("needs_review", ValueBool (not (null reviewReasons)))
+                    ,
+                        ( "needs_review_label"
+                        , text (if null reviewReasons then "なし" else "要確認")
+                        )
+                    , ("needs_review_reason", text (T.intercalate "、" reviewReasons))
+                    ,
+                        ( "basis"
+                        , text
+                            ( T.intercalate
+                                "；"
+                                ( [ "判断：" <> reasonToText (decisionReason d)
+                                  | decision <- decisions
+                                  , Just d <- [findDecision decision (bookDecisions state)]
+                                  ]
+                                    <> [ "証憑：" <> artifactOriginalName (originalArtifact e)
+                                       | evidenceId' <- evidence
+                                       , Just e <- [findEvidenceIn state evidenceId']
+                                       ]
+                                )
+                            )
+                        )
+                    ,
+                        ( "derivation"
+                        , text "仕訳明細をそのまま出力。借方金額は貸借区分が借方の明細金額、貸方金額は貸方の明細金額。消費税額は明細に記録があればその額、なければ税率から導出（円未満四捨五入）"
+                        )
                     ]
                 )
         postingKeyText (PostingKey key) = key
@@ -700,6 +811,51 @@ sideCode :: Side -> Text
 sideCode = \case
     Debit -> "debit"
     Credit -> "credit"
+
+
+sideLabel :: Side -> Text
+sideLabel = \case
+    Debit -> "借方"
+    Credit -> "貸方"
+
+
+entryStatusLabel :: EntryStatus -> Text
+entryStatusLabel = \case
+    Draft -> "下書き"
+    Posted -> "確定"
+
+
+entryKindLabel :: EntryKind -> Text
+entryKindLabel = \case
+    Regular -> "通常"
+    Opening -> "期首"
+    ClosingAdjustment -> "決算整理"
+    Reversal -> "取消"
+
+
+taxTreatmentCode :: TaxTreatment -> Text
+taxTreatmentCode = \case
+    Tags.Taxable10 -> "taxable-10"
+    Tags.Taxable8 -> "taxable-8"
+    Tags.NonTaxable -> "non-taxable"
+    Tags.NotSubjectToTax -> "not-subject-to-tax"
+    Tags.ExportExempt -> "export-exempt"
+
+
+taxTreatmentLabel :: TaxTreatment -> Text
+taxTreatmentLabel = \case
+    Tags.Taxable10 -> "課税10%"
+    Tags.Taxable8 -> "課税8%（軽減税率）"
+    Tags.NonTaxable -> "非課税"
+    Tags.NotSubjectToTax -> "不課税"
+    Tags.ExportExempt -> "輸出免税"
+
+
+findEvidenceIn :: BookState -> Evidence.EvidenceId -> Maybe Evidence
+findEvidenceIn state evidenceId' =
+    case [e | e <- findAllEvidence (bookEvidence state), evidenceId e == evidenceId'] of
+        e : _ -> Just e
+        [] -> Nothing
 
 
 originKindCode :: Origin -> Text
@@ -808,25 +964,30 @@ decisionStatusCode = \case
 
 -- 財務情報（FR-EXP-003） -----------------------------------------------------
 
-reportColumns :: [Text]
+reportColumns :: [(Text, Text)]
 reportColumns =
-    [ "report_id"
-    , "report_title"
-    , "report_kind"
-    , "report_status"
-    , "range_from"
-    , "range_to"
-    , "figure_key"
-    , "parent_key"
-    , "depth"
-    , "label"
-    , "account_id"
-    , "account_code"
-    , "amount_minor"
-    , "debit_minor"
-    , "credit_minor"
-    , "currency"
-    , "effect_decision_ids"
+    [ ("report_title", "報告書名")
+    , ("report_kind_label", "報告書区分")
+    , ("report_status_label", "報告書状態")
+    , ("range_from", "対象期間開始日")
+    , ("range_to", "対象期間終了日")
+    , ("label", "表示項目")
+    , ("account_code", "勘定科目コード")
+    , ("normal_side_label", "通常残高側")
+    , ("amount_minor", "金額（円）")
+    , ("debit_minor", "借方合計（円）")
+    , ("credit_minor", "貸方合計（円）")
+    , ("currency", "通貨")
+    , ("depth", "階層")
+    , ("needs_review_label", "要確認")
+    , ("needs_review_reason", "要確認理由")
+    , ("basis", "根拠")
+    , ("derivation", "導出方法")
+    , ("report_id", "報告書ID")
+    , ("figure_key", "表示項目キー")
+    , ("parent_key", "親項目キー")
+    , ("account_id", "勘定科目ID")
+    , ("effect_decision_ids", "影響した判断ID")
     ]
 
 
@@ -896,6 +1057,20 @@ reportKindCode = \case
     TrialBalance -> "trial-balance"
     BalanceSheet -> "balance-sheet"
     IncomeStatement -> "income-statement"
+
+
+reportKindLabel :: ReportKind -> Text
+reportKindLabel = \case
+    TrialBalance -> "試算表"
+    BalanceSheet -> "貸借対照表"
+    IncomeStatement -> "損益計算書"
+
+
+reportStatusLabel :: ReportStatus -> Text
+reportStatusLabel = \case
+    Final -> "確定"
+    Provisional -> "暫定"
+    IncludesDrafts -> "下書き含む"
 
 
 reportStatusCode :: ReportStatus -> Text
@@ -1011,6 +1186,45 @@ flattenFigure wantedAccounts state report parentKey depth figure
                 ,
                     ( "effect_decision_ids"
                     , ValueList (map (text . idText . fst) (figureEffects figure))
+                    )
+                , ("report_kind_label", text (reportKindLabel (reportKind (finalizedSpec report))))
+                ,
+                    ( "report_status_label"
+                    , text (reportStatusLabel (statementStatus (finalizedStatement report)))
+                    )
+                , ("normal_side_label", maybeText (sideLabel . deriveNormalSide <$> account))
+                ,
+                    ( "needs_review_label"
+                    , text
+                        ( if statementStatus (finalizedStatement report) == Final
+                            then "なし"
+                            else "要確認"
+                        )
+                    )
+                ,
+                    ( "needs_review_reason"
+                    , text
+                        ( case statementStatus (finalizedStatement report) of
+                            Final -> ""
+                            Provisional -> "確定報告ではない（暫定）"
+                            IncludesDrafts -> "下書き仕訳を含む"
+                        )
+                    )
+                ,
+                    ( "basis"
+                    , text
+                        ( "構成仕訳明細 "
+                            <> T.show (length (figureContributions figure))
+                            <> "件"
+                            <> ( if null (figureEffects figure)
+                                    then ""
+                                    else "、修正の影響 " <> T.show (length (figureEffects figure)) <> "件"
+                               )
+                        )
+                    )
+                ,
+                    ( "derivation"
+                    , text "金額は通常残高側を正として表示。借方合計・貸方合計は構成仕訳明細の貸借別合計"
                     )
                 ]
 
@@ -1558,27 +1772,30 @@ inspectionExport format scope state projection = do
                 }
         summary journal =
             T.unlines $
-                [ "inspection: complete export for a tax inspection (FR-INS-005)"
-                , "journal_lines: " <> T.show (length journal)
-                , "decisions: " <> T.show (length decisions)
-                , "evidence: " <> T.show (length evidence)
-                , "tax_assessments: " <> T.show (length (allTaxAssessments (bookTax state)))
-                , "compliance_assessments: "
+                [ "税務調査向け出力（完全版）"
+                , "対象期間：" <> maybe "指定なし" dayText (scopeFrom scope) <> " 〜 " <> maybe "指定なし" dayText (scopeTo scope)
+                , "仕訳明細：" <> T.show (length journal) <> "件"
+                , "会計判断：" <> T.show (length decisions) <> "件"
+                , "証憑：" <> T.show (length evidence) <> "件（原本は含みません）"
+                , "税務判定：" <> T.show (length (allTaxAssessments (bookTax state))) <> "件"
+                , "法定保存の評価："
                     <> T.show (length (allComplianceAssessments (bookPreservation state)))
-                , "corrections: " <> T.show (length (correctionEntries scope state))
-                , "audit_nodes: " <> T.show (length nodes)
-                , "audit_edges: " <> T.show (length edges)
-                , "needs_review:"
+                    <> "件"
+                , "訂正・取消の履歴：" <> T.show (length (correctionEntries scope state)) <> "件"
+                , "監査の証跡：記録 " <> T.show (length nodes) <> "件、関係 " <> T.show (length edges) <> "件"
+                , "要確認："
                 ]
                     <> map (("  - " <>) . reviewLine) reviews
-                    <> map ("notice: " <>) inspectionNotices
+                    <> [ "注記：専門家の保証でも税務当局の認定でもありません。"
+                       , "注記：証憑の原本は税務調査向け一式（compliance export）のフォルダにあります。"
+                       ]
         reviewLine value = case value of
             ValueObject pairs ->
                 T.intercalate
                     " "
-                    [ fromMaybe "" (textOf "kind" pairs)
+                    [ fromMaybe "" (textOf "kind_label" pairs)
                     , fromMaybe "" (textOf "id" pairs)
-                    , fromMaybe "" (textOf "reason" pairs)
+                    , fromMaybe "" (textOf "reason_label" pairs)
                     ]
             _ -> ""
         textOf key pairs = case lookup key pairs of
@@ -2140,13 +2357,41 @@ needsReviewItems scope state =
         item kind identifier reason =
             ValueObject
                 [ ("kind", text kind)
+                , ("kind_label", text (kindLabel kind))
                 , ("id", text identifier)
                 , ("reason", text reason)
+                , ("reason_label", text (reasonLabel reason))
                 ]
+        kindLabel = \case
+            "tax-assessment" -> "税務判定"
+            "compliance-assessment" -> "法定保存の評価"
+            "draft-journal" -> "下書き仕訳"
+            "evidence" -> "証憑"
+            "legal-rule" -> "法令の規則"
+            other -> other
+        reasonLabel = \case
+            "needs-review" -> "要確認のまま残っている"
+            "draft-not-posted" -> "下書きのため未確定（集計に含めていない）"
+            "unconfirmed-fields" -> "記載事項が未確認"
+            "draft-rule" -> "一次資料未確認の規則による判定"
+            "transaction-day-missing" -> "取引日が未記録のため対象期間の集計に含めていない"
+            other -> other
         taxReviews =
-            [ item "tax-assessment" (idText (taxAssessmentId assessment)) "needs-review"
+            [ item "tax-assessment" (idText (taxAssessmentId assessment)) reason
             | assessment <- allTaxAssessments (bookTax state)
-            , needsReview assessment
+            , let
+                input = taxAssessmentInput assessment
+                inPeriod = case taxTransactionDay input of
+                    Just day -> inRange scope day
+                    Nothing -> False
+                bounded = isJust (scopeFrom scope) || isJust (scopeTo scope)
+            , (needsReview assessment && (inPeriod || not bounded))
+                || (bounded && isNothing (taxTransactionDay input))
+            , let
+                reason =
+                    if bounded && isNothing (taxTransactionDay input)
+                        then "transaction-day-missing"
+                        else "needs-review"
             ]
         complianceReviews =
             [ item
@@ -2494,7 +2739,15 @@ advisorExport format scope specified state = do
                 , documentOmissions = omissions
                 }
         offices = findAllOffices (bookOffices state)
-        taxAssessments = sortOn taxAssessmentId (allTaxAssessments (bookTax state))
+        taxAssessments =
+            sortOn
+                taxAssessmentId
+                [ assessment
+                | assessment <- allTaxAssessments (bookTax state)
+                , case taxTransactionDay (taxAssessmentInput assessment) of
+                    Just day -> inRange scope day
+                    Nothing -> isNothing (scopeFrom scope) && isNothing (scopeTo scope)
+                ]
 
 
 advisorNotices :: [Text]
@@ -2507,17 +2760,28 @@ advisorNotices =
     ]
 
 
-advisorColumns :: [Text]
+advisorColumns :: [(Text, Text)]
 advisorColumns =
-    [ "figure_key"
-    , "label"
-    , "account_code"
-    , "account_type"
-    , "debit_minor"
-    , "credit_minor"
-    , "net_minor"
-    , "currency"
-    , "mapping_status"
+    [ ("label", "項目")
+    , ("account_code", "勘定科目コード")
+    , ("account_type_label", "区分")
+    , ("normal_side_label", "通常残高側")
+    , ("normal_balance_yen", "金額（円）")
+    , ("debit_minor", "借方合計（円）")
+    , ("credit_minor", "貸方合計（円）")
+    , ("net_minor", "借方−貸方（円）")
+    , ("taxable_base_yen", "課税標準額（円）")
+    , ("tax_amount_yen", "消費税額（円）")
+    , ("deduction_yen", "控除税額（円）")
+    , ("currency", "通貨")
+    , ("needs_review_label", "要確認")
+    , ("needs_review_reason", "要確認理由")
+    , ("basis", "根拠")
+    , ("derivation", "導出方法")
+    , ("mapping_status_label", "申告書欄への対応")
+    , ("figure_key", "項目キー")
+    , ("account_type", "区分コード")
+    , ("mapping_status", "対応状態コード")
     ]
 
 
@@ -2582,22 +2846,50 @@ advisorFigures scope document state = case document of
         consumptionFigures =
             [ ValueObject
                 [ ("figure_key", text ("tax:" <> category <> ":" <> rate))
-                , ("label", text ("消費税判定の集計 " <> category <> " " <> rate))
+                , ("label", text ("消費税判定の集計 " <> categoryLabel category <> " " <> rateLabel rate))
                 , ("account_code", ValueNull)
                 , ("account_type", text "consumption-tax-assessment")
-                , ("debit_minor", text (T.show taxableTotal))
-                , ("credit_minor", text (T.show taxTotal))
-                , ("net_minor", text (T.show deductionTotal))
+                , ("account_type_label", text "消費税判定")
+                , ("normal_side_label", text "")
+                , ("normal_balance_yen", text "")
+                , ("debit_minor", text "")
+                , ("credit_minor", text "")
+                , ("net_minor", text "")
+                , ("taxable_base_yen", text (T.show taxableTotal))
+                , ("tax_amount_yen", text (T.show taxTotal))
+                , ("deduction_yen", text (T.show deductionTotal))
                 , ("currency", text "JPY")
                 , ("mapping_status", text "undecided")
+                , ("mapping_status_label", text "未確定（推測で欄に当てはめていない）")
+                ,
+                    ( "needs_review_label"
+                    , text (if reviewCount > 0 then "要確認" else "なし")
+                    )
+                ,
+                    ( "needs_review_reason"
+                    , text
+                        ( if reviewCount > 0
+                            then "要確認の税務判定が" <> T.show reviewCount <> "件含まれる"
+                            else ""
+                        )
+                    )
                 ,
                     ( "basis"
+                    , text
+                        ( "税務判定 "
+                            <> T.show (length ids)
+                            <> "件："
+                            <> T.intercalate ";" (map idText ids)
+                        )
+                    )
+                ,
+                    ( "derivation"
+                    , text "記録された税務判定だけを集計（判定がなければ数字を作らない）。課税標準額・消費税額・控除税額は判定に記録された額の合計。対象期間は取引日で判定し、取引日未記録の判定は含めない"
+                    )
+                ,
+                    ( "basis_detail"
                     , ValueObject
-                        [
-                            ( "derivation"
-                            , text "sum of recorded tax assessments (taxable / tax / deductible); no assessment, no figure"
-                            )
-                        , ("assessment_ids", ValueList (map (text . idText) ids))
+                        [ ("assessment_ids", ValueList (map (text . idText) ids))
                         , ("needs_review_count", integer (fromIntegral reviewCount))
                         ]
                     )
@@ -2631,7 +2923,21 @@ advisorFigures scope document state = case document of
                     | assessment <- allTaxAssessments (bookTax state)
                     , let
                         input = taxAssessmentInput assessment
+                    , case taxTransactionDay input of
+                        Just day -> inRange scope day
+                        Nothing -> isNothing (scopeFrom scope) && isNothing (scopeTo scope)
                     ]
+        categoryLabel = \case
+            "taxable" -> "課税"
+            "non-taxable" -> "非課税"
+            "not-subject-to-tax" -> "不課税"
+            "export-exempt" -> "輸出免税"
+            other -> other
+        rateLabel rate
+            | rate == "1/10" = "税率10%"
+            | rate == "2/25" = "税率8%"
+            | rate == "rate-unknown" = "税率未記録"
+            | otherwise = "税率" <> rate
 
 
 totalsByAccount
@@ -2673,39 +2979,74 @@ figureValue account (debit, credit, lineCount) entryIds =
         , ("label", text (name account))
         , ("account_code", text (code account))
         , ("account_type", text (T.toLower (T.pack (show (accountType account)))))
+        , ("account_type_label", text (accountTypeLabel (accountType account)))
+        , ("normal_side_label", text (sideLabel normalSide))
+        , ("normal_balance_yen", text (T.show normalBalance))
         , ("debit_minor", text (T.show debit))
         , ("credit_minor", text (T.show credit))
         , ("net_minor", text (T.show (debit - credit)))
+        , ("taxable_base_yen", text "")
+        , ("tax_amount_yen", text "")
+        , ("deduction_yen", text "")
         , ("currency", text "JPY")
         , ("mapping_status", text "undecided")
+        , ("mapping_status_label", text "未確定（推測で欄に当てはめていない）")
+        , ("needs_review_label", text "なし")
+        , ("needs_review_reason", text "")
         ,
             ( "basis"
+            , text
+                ( "構成仕訳 "
+                    <> T.show (length (Set.fromList entryIds))
+                    <> "件、明細 "
+                    <> T.show lineCount
+                    <> "件："
+                    <> T.intercalate ";" (map idText (Set.toList (Set.fromList entryIds)))
+                )
+            )
+        ,
+            ( "derivation"
+            , text "確定仕訳のみ集計。金額は通常残高側を正（借方残高科目は借方−貸方、貸方残高科目は貸方−借方）"
+            )
+        ,
+            ( "basis_detail"
             , ValueObject
-                [
-                    ( "derivation"
-                    , text "posted journal lines only; net = debit - credit (minor units)"
-                    )
-                , ("entry_ids", ValueList (map (text . idText) (Set.toList (Set.fromList entryIds))))
+                [ ("entry_ids", ValueList (map (text . idText) (Set.toList (Set.fromList entryIds))))
                 , ("line_count", integer (fromIntegral lineCount))
                 ]
             )
         ]
+    where
+        normalSide = deriveNormalSide account
+        normalBalance = case normalSide of
+            Debit -> debit - credit
+            Credit -> credit - debit
+
+
+accountTypeLabel :: AccountType -> Text
+accountTypeLabel = \case
+    Asset -> "資産"
+    Liability -> "負債"
+    Equity -> "純資産"
+    Income -> "収益"
+    Account.Expense -> "費用"
 
 
 advisorText :: ExportScope -> AdvisorDocument -> [ExportValue] -> [ExportValue] -> Text
 advisorText scope document reviews figures =
     T.unlines $
-        [ "advisor: " <> advisorDocumentTitle document
-        , "document: " <> advisorDocumentCode document
-        , "scope: "
-            <> maybe "-" dayText (scopeFrom scope)
-            <> " .. "
-            <> maybe "-" dayText (scopeTo scope)
-        , "notices: " <> T.intercalate ", " advisorNotices
-        , "needs_review: " <> T.show (length reviews)
+        [ advisorDocumentTitle document
+        , "書類コード：" <> advisorDocumentCode document
+        , "対象期間："
+            <> maybe "指定なし" dayText (scopeFrom scope)
+            <> " 〜 "
+            <> maybe "指定なし" dayText (scopeTo scope)
+            <> "（貸借対照表系は対象期間終了日時点の残高、損益系は対象期間内の増減、消費税は取引日が対象期間内の判定）"
+        , "注記：申告書そのものではなく、専門家の保証・税務当局の認定でもありません。申告書の欄への対応は未確定です。"
+        , "要確認：" <> T.show (length reviews) <> "件"
         ]
             <> map reviewLine reviews
-            <> ["figures (minor units, JPY; field mapping undecided):"]
+            <> ["数字（単位：円、金額は通常残高側を正、申告書欄への対応は未確定）："]
             <> map figureLine figures
     where
         reviewLine = \case
@@ -2724,14 +3065,208 @@ advisorText scope document reviews figures =
                     <> fromMaybe "" (textOf "account_code" pairs)
                     <> " "
                     <> fromMaybe "" (textOf "label" pairs)
-                    <> " debit "
+                    <> " 金額 "
+                    <> fromMaybe "" (textOf "normal_balance_yen" pairs)
+                    <> "円（借方合計 "
                     <> fromMaybe "" (textOf "debit_minor" pairs)
-                    <> " credit "
+                    <> "円、貸方合計 "
                     <> fromMaybe "" (textOf "credit_minor" pairs)
-                    <> " net "
-                    <> fromMaybe "" (textOf "net_minor" pairs)
-                    <> " JPY (mapping undecided)"
+                    <> "円）"
+                    <> ( case textOf "taxable_base_yen" pairs of
+                            Just base
+                                | not (T.null base) ->
+                                    " 課税標準額 "
+                                        <> base
+                                        <> "円、消費税額 "
+                                        <> fromMaybe "" (textOf "tax_amount_yen" pairs)
+                                        <> "円、控除税額 "
+                                        <> fromMaybe "" (textOf "deduction_yen" pairs)
+                                        <> "円"
+                            _ -> ""
+                       )
             _ -> ""
         textOf key pairs = case lookup key pairs of
             Just (ValueText value) -> Just value
             _ -> Nothing
+
+
+-- 税務調査向け一式に同梱する人間向けの表 -----------------------------------
+--
+-- 仕訳帳・総勘定元帳・試算表・貸借対照表・損益計算書を、対象期間で
+-- 一貫して組み立てる。貸借対照表は対象期間終了日時点、損益計算書は
+-- 対象期間内、試算表は対象期間終了日時点の借方・貸方合計と残高。
+-- 金額は通常残高側を正とする。
+
+statementTables :: ExportScope -> BookState -> Either ExportError [(Text, ExportTable)]
+statementTables scope state = do
+    journal <- journalRows scope state
+    pure
+        [ ("01_仕訳帳.csv", tableOf journalColumns journal)
+        , ("02_総勘定元帳.csv", tableOf ledgerColumns ledgerRows)
+        , ("03_試算表.csv", tableOf trialColumns trialRows)
+        , ("04_貸借対照表.csv", tableOf statementColumns (statementRows [Asset, Liability, Equity] asOfEntries))
+        , ("05_損益計算書.csv", tableOf statementColumns (statementRows [Income, Account.Expense] inPeriodEntries))
+        ]
+    where
+        posted = findPostedEntries (bookLedger state)
+        asOfEntries =
+            [entry | entry <- posted, all (accountingDate entry <=) (scopeTo scope)]
+        inPeriodEntries = [entry | entry <- posted, inRange scope (accountingDate entry)]
+        ledgerColumns =
+            [ ("account_code", "勘定科目コード")
+            , ("account_name", "勘定科目名")
+            , ("accounting_date", "会計日")
+            , ("journal_id", "仕訳ID")
+            , ("description", "摘要")
+            , ("counterparty_name", "取引先名")
+            , ("debit_amount_yen", "借方金額（円）")
+            , ("credit_amount_yen", "貸方金額（円）")
+            , ("running_balance_yen", "残高（円）")
+            , ("normal_side_label", "通常残高側")
+            , ("tax_treatment_label", "消費税区分")
+            , ("evidence_file_names", "証憑ファイル名")
+            , ("derivation", "導出方法")
+            ]
+        ledgerRows =
+            concatMap accountLedgerRows (totalsByAccount state inPeriodEntries)
+            where
+                accountLedgerRows (account, _, _) =
+                    snd (foldl' step (0, []) linesOfAccount)
+                    where
+                        linesOfAccount =
+                            sortOn
+                                (\(entry, line) -> (accountingDate entry, entryId entry, lineNo line))
+                                [ (entry, line)
+                                | entry <- inPeriodEntries
+                                , line <- journalLines entry
+                                , lineAccount line == accountId account
+                                ]
+                        normal = deriveNormalSide account
+                        step (balance, rows) (entry, line) =
+                            let
+                                amount = minor (toMoney (lineAmount line))
+                                delta =
+                                    if lineSide line == normal then amount else negate amount
+                                balance' = balance + delta
+                                counterpartyLabel = do
+                                    counterpartyId' <- lineCounterparty line
+                                    counterparty <-
+                                        findCounterparty counterpartyId' (bookCounterparties state)
+                                    pure (counterpartyName (counterpartyContent counterparty))
+                                tags = effectiveTags (bookManagement state) entry line
+                            in
+                                ( balance'
+                                , rows
+                                    <> [ ValueObject
+                                            [ ("account_code", text (code account))
+                                            , ("account_name", text (name account))
+                                            , ("accounting_date", text (dayText (accountingDate entry)))
+                                            , ("journal_id", text (idText (entryId entry)))
+                                            , ("description", text (description entry))
+                                            , ("counterparty_name", maybeText counterpartyLabel)
+                                            ,
+                                                ( "debit_amount_yen"
+                                                , if lineSide line == Debit then text (T.show amount) else text ""
+                                                )
+                                            ,
+                                                ( "credit_amount_yen"
+                                                , if lineSide line == Credit then text (T.show amount) else text ""
+                                                )
+                                            , ("running_balance_yen", text (T.show balance'))
+                                            , ("normal_side_label", text (sideLabel normal))
+                                            ,
+                                                ( "tax_treatment_label"
+                                                , maybeText (taxTreatmentLabel . lineTaxTreatment <$> tagTax tags)
+                                                )
+                                            , ("evidence_file_names", text "")
+                                            ,
+                                                ( "derivation"
+                                                , text "対象期間内の確定仕訳を会計日順に並べ、残高は通常残高側を正として累計（期首残高は含まない）"
+                                                )
+                                            ]
+                                       ]
+                                )
+        trialColumns =
+            [ ("account_code", "勘定科目コード")
+            , ("account_name", "勘定科目名")
+            , ("account_type_label", "区分")
+            , ("normal_side_label", "通常残高側")
+            , ("debit_total_yen", "借方合計（円）")
+            , ("credit_total_yen", "貸方合計（円）")
+            , ("balance_yen", "残高（円）")
+            , ("basis", "根拠")
+            , ("derivation", "導出方法")
+            ]
+        trialRows =
+            [ ValueObject
+                [ ("account_code", text (code account))
+                , ("account_name", text (name account))
+                , ("account_type_label", text (accountTypeLabel (accountType account)))
+                , ("normal_side_label", text (sideLabel (deriveNormalSide account)))
+                , ("debit_total_yen", text (T.show debit))
+                , ("credit_total_yen", text (T.show credit))
+                ,
+                    ( "balance_yen"
+                    , text
+                        ( T.show
+                            ( case deriveNormalSide account of
+                                Debit -> debit - credit
+                                Credit -> credit - debit
+                            )
+                        )
+                    )
+                ,
+                    ( "basis"
+                    , text ("構成仕訳明細 " <> T.show lineCount <> "件")
+                    )
+                ,
+                    ( "derivation"
+                    , text "対象期間終了日時点までの確定仕訳の借方・貸方合計。残高は通常残高側を正"
+                    )
+                ]
+            | (account, (debit, credit, lineCount), _) <- totalsByAccount state asOfEntries
+            ]
+        statementColumns =
+            [ ("account_code", "勘定科目コード")
+            , ("account_name", "勘定科目名")
+            , ("account_type_label", "区分")
+            , ("normal_side_label", "通常残高側")
+            , ("amount_yen", "金額（円）")
+            , ("debit_total_yen", "借方合計（円）")
+            , ("credit_total_yen", "貸方合計（円）")
+            , ("basis", "根拠")
+            , ("derivation", "導出方法")
+            ]
+        statementRows types entries =
+            [ ValueObject
+                [ ("account_code", text (code account))
+                , ("account_name", text (name account))
+                , ("account_type_label", text (accountTypeLabel (accountType account)))
+                , ("normal_side_label", text (sideLabel normal))
+                ,
+                    ( "amount_yen"
+                    , text
+                        ( T.show
+                            ( case normal of
+                                Debit -> debit - credit
+                                Credit -> credit - debit
+                            )
+                        )
+                    )
+                , ("debit_total_yen", text (T.show debit))
+                , ("credit_total_yen", text (T.show credit))
+                , ("basis", text ("構成仕訳明細 " <> T.show lineCount <> "件"))
+                ,
+                    ( "derivation"
+                    , text
+                        ( if types == [Asset, Liability, Equity]
+                            then "対象期間終了日時点の残高。金額は通常残高側を正"
+                            else "対象期間内の増減。金額は通常残高側を正"
+                        )
+                    )
+                ]
+            | (account, (debit, credit, lineCount), _) <- totalsByAccount state entries
+            , accountType account `elem` types
+            , let
+                normal = deriveNormalSide account
+            ]

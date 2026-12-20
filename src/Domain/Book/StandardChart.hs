@@ -1,4 +1,4 @@
--- | 付録A「jp-sole-proprietor」の初期科目。
+-- | 付録A「jp-corporation」の法人向け初期科目。
 module Domain.Book.StandardChart (standardAccountCommands) where
 
 import Data.Maybe (listToMaybe)
@@ -70,11 +70,12 @@ defaults =
     , DefaultAccount "21" "非流動負債" Nothing False False False False
     , DefaultAccount "211" "借入金（非流動）" Nothing False False False False
     , DefaultAccount "2111" "長期借入金" Nothing True False False False
-    , DefaultAccount "3" "資本" (Just Equity) False False False False
-    , DefaultAccount "30" "元入金及び事業主勘定" Nothing False False False False
-    , DefaultAccount "3001" "元入金" Nothing True False False False
-    , DefaultAccount "3002" "事業主貸" Nothing True True False False
-    , DefaultAccount "3003" "事業主借" Nothing True False False False
+    , DefaultAccount "3" "純資産" (Just Equity) False False False False
+    , DefaultAccount "30" "株主資本" Nothing False False False False
+    , DefaultAccount "3001" "資本金" Nothing True False False False
+    , DefaultAccount "3002" "資本剰余金" Nothing True False False False
+    , DefaultAccount "3003" "利益剰余金" Nothing True False False False
+    , DefaultAccount "3004" "過年度修正" Nothing True False False False
     , DefaultAccount "4" "収益" (Just Income) False False False False
     , DefaultAccount "40" "売上収益" Nothing False False False False
     , DefaultAccount "4001" "売上高" Nothing True False False False
@@ -103,4 +104,5 @@ defaults =
     , DefaultAccount "52" "金融費用" Nothing False False False False
     , DefaultAccount "5201" "支払利息" Nothing True False False False
     , DefaultAccount "53" "その他の費用" Nothing False False False False
+    , DefaultAccount "5301" "固定資産除売却損" Nothing True False False False
     ]

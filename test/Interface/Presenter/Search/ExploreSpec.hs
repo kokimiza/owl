@@ -29,8 +29,10 @@ spec = do
                     documents = projectDocuments state
                     view = matchCandidates documents [(documentId d, 1.25) | d <- documents]
                 case (documents, presentExplore Japanese RebuiltNow state view) of
-                    ([d], [approx, fresh, row]) -> do
+                    ([d], approx : scope : meaning : fresh : [row]) -> do
                         approx `shouldSatisfy` T.isInfixOf "近似"
+                        scope `shouldSatisfy` T.isInfixOf "対象"
+                        meaning `shouldSatisfy` T.isInfixOf "会計上の根拠ではありません"
                         fresh `shouldSatisfy` T.isInfixOf "1 件"
                         case documentKey d of
                             JournalKey e -> row `shouldSatisfy` T.isInfixOf (displayEntryIn (bookLedger state) e)
@@ -42,7 +44,7 @@ spec = do
         it "FR-SRH-006 says how many records the index covered even when nothing matched" do
             s <- bookCreated
             presentExplore English RebuiltNow s (ExploreView 0 [])
-                `shouldSatisfy` \ls -> length ls == 3 && any (T.isInfixOf "0 records") ls && any (T.isInfixOf "No candidates") ls
+                `shouldSatisfy` \ls -> length ls == 5 && any (T.isInfixOf "0 records") ls && any (T.isInfixOf "No candidates") ls
         it "FR-SRH-002 never shows the internal component name" do
             s <- bookCreated
             let
@@ -60,7 +62,7 @@ spec = do
         it "FR-SRH-006 tells a screen index that reflects the book from one rebuilt just now" do
             s <- bookCreated
             let
-                second f = take 1 (drop 1 (presentExplore English f s (ExploreView 3 [])))
+                second f = take 1 (drop 3 (presentExplore English f s (ExploreView 3 [])))
             second RebuiltNow `shouldSatisfy` all (T.isInfixOf "rebuilt")
             second Reflecting `shouldSatisfy` all (T.isInfixOf "reflects 3 records")
     describe "presentIndexing" do

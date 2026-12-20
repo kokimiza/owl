@@ -21,6 +21,8 @@ data RegisterCounterpartyField
     = RegisterCounterpartyName
     | RegisterCounterpartyKana
     | RegisterCounterpartyRegistration
+    | RegisterCounterpartyPaymentTerms
+    | RegisterCounterpartyInvoiceCheckedOn
     | RegisterCounterpartyRoles
     deriving stock (Bounded, Enum, Eq, Ord, Show)
 
@@ -31,6 +33,8 @@ registerCounterpartyFields =
     [ (RegisterCounterpartyName, mempty)
     , (RegisterCounterpartyKana, mempty)
     , (RegisterCounterpartyRegistration, mempty)
+    , (RegisterCounterpartyPaymentTerms, mempty)
+    , (RegisterCounterpartyInvoiceCheckedOn, mempty)
     , (RegisterCounterpartyRoles, tokensOf roleTokens defaultRoles)
     ]
 
@@ -45,6 +49,8 @@ registerCounterpartyRequest form =
                     <$> text form RegisterCounterpartyName
                     <*> optional form RegisterCounterpartyKana
                     <*> optional form RegisterCounterpartyRegistration
+                    <*> optional form RegisterCounterpartyPaymentTerms
+                    <*> optionalDate form RegisterCounterpartyInvoiceCheckedOn
                     <*> choices form RegisterCounterpartyRoles roleTokens
                 )
         )

@@ -9,6 +9,7 @@ where
 
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
+import Data.Time.Calendar (Day)
 
 import Application.Command.Master.ChangeCounterparty (changeCounterparty)
 import Application.Port.Master.ChangeCounterparty
@@ -24,6 +25,8 @@ data ChangeCounterpartyField
     | ChangeCounterpartyName
     | ChangeCounterpartyKana
     | ChangeCounterpartyRegistration
+    | ChangeCounterpartyPaymentTerms
+    | ChangeCounterpartyInvoiceCheckedOn
     | ChangeCounterpartyRoles
     | ChangeCounterpartyReason
     deriving stock (Bounded, Enum, Eq, Ord, Show)
@@ -31,12 +34,21 @@ data ChangeCounterpartyField
 
 -- | 入力欄と初期値（マスタ画面で選んだ項目の今の値）。
 changeCounterpartyFields
-    :: Text -> Text -> Maybe Text -> Maybe Text -> [CounterpartyRole] -> [(ChangeCounterpartyField, Text)]
-changeCounterpartyFields counterparty name kana registration roles =
+    :: Text
+    -> Text
+    -> Maybe Text
+    -> Maybe Text
+    -> Maybe Text
+    -> Maybe Day
+    -> [CounterpartyRole]
+    -> [(ChangeCounterpartyField, Text)]
+changeCounterpartyFields counterparty name kana registration paymentTerms invoiceCheckedOn roles =
     [ (ChangeCounterpartyCounterparty, counterparty)
     , (ChangeCounterpartyName, name)
     , (ChangeCounterpartyKana, fromMaybe mempty kana)
     , (ChangeCounterpartyRegistration, fromMaybe mempty registration)
+    , (ChangeCounterpartyPaymentTerms, fromMaybe mempty paymentTerms)
+    , (ChangeCounterpartyInvoiceCheckedOn, maybe mempty showDay invoiceCheckedOn)
     , (ChangeCounterpartyRoles, tokensOf roleTokens roles)
     , (ChangeCounterpartyReason, mempty)
     ]
@@ -53,6 +65,8 @@ changeCounterpartyRequest form =
                     <$> text form ChangeCounterpartyName
                     <*> optional form ChangeCounterpartyKana
                     <*> optional form ChangeCounterpartyRegistration
+                    <*> optional form ChangeCounterpartyPaymentTerms
+                    <*> optionalDate form ChangeCounterpartyInvoiceCheckedOn
                     <*> choices form ChangeCounterpartyRoles roleTokens
                 )
             <*> text form ChangeCounterpartyReason

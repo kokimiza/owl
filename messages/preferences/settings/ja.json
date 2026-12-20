@@ -1,20 +1,51 @@
 {
-  "languageLabel": { "text": "言語" },
+  "languageLabel": {
+    "text": "言語"
+  },
   "languageName": {
-    "english": { "text": "English" },
-    "japanese": { "text": "日本語" }
+    "english": {
+      "text": "English"
+    },
+    "japanese": {
+      "text": "日本語"
+    }
   },
-  "notSaved": { "text": "設定を保存できませんでした：{path}。owl を終了するまで有効です。" },
-  "pulseLabel": { "text": "通信の表示の秒数" },
-  "saved": { "text": "設定を保存しました。" },
-  "seconds": { "text": "{seconds} 秒" },
+  "notSaved": {
+    "text": "設定を保存できませんでした：{path}。owl を終了するまで有効です。"
+  },
+  "pulseLabel": {
+    "text": "通信の表示の秒数"
+  },
+  "saved": {
+    "text": "設定を保存しました。"
+  },
+  "seconds": {
+    "text": "{seconds} 秒"
+  },
   "theme": {
-    "amber": { "text": "アンバー" },
-    "retro": { "text": "レトロ" },
-    "monochrome": { "text": "モノクロ" },
-    "phosphor": { "text": "燐光グリーン" }
+    "amber": {
+      "text": "アンバー"
+    },
+    "retro": {
+      "text": "レトロ"
+    },
+    "monochrome": {
+      "text": "モノクロ"
+    },
+    "phosphor": {
+      "text": "燐光グリーン"
+    },
+    "business": {
+      "text": "業務用標準"
+    }
   },
-  "themeLabel": { "text": "カラーテーマ" },
-  "title": { "text": "設定" },
-  "unreadable": { "text": "設定ファイルを読めません：{path}。既定の設定を使います。" }
+  "themeLabel": {
+    "text": "カラーテーマ"
+  },
+  "title": {
+    "text": "設定"
+  },
+  "unreadable": {
+    "text": "設定ファイルを読めません：{path}。既定の設定を使います。"
+  }
 }

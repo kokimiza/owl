@@ -72,10 +72,11 @@ spec = describe "runExport" do
             bytes <- BS.readFile out
             let
                 text = TE.decodeUtf8 bytes
-            text `shouldSatisfy` T.isInfixOf "正本ではありません"
-            text `shouldSatisfy` T.isInfixOf "journal_id,line_no,accounting_date"
+            -- Excelで開けるCSV：BOM・日本語見出し行が先頭・CRLF。注記は標準エラー側
+            BS.take 3 bytes `shouldBe` BS.pack [0xEF, 0xBB, 0xBF]
+            text `shouldSatisfy` T.isPrefixOf "\xFEFF会計日,仕訳ID,明細番号"
+            text `shouldSatisfy` T.isInfixOf "借方金額（円）,貸方金額（円）"
             text `shouldSatisfy` T.isInfixOf "機材の購入"
-            BS.isInfixOf "\r" bytes `shouldBe` False
             second <- runExport Japanese testKeys testPeer root (journalAction out)
             outcomeExit second `shouldBe` 4
             BS.readFile out `shouldReturn` bytes

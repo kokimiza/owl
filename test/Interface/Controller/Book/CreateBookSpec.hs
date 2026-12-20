@@ -58,7 +58,7 @@ spec = describe "bookRequest" $ do
                 [(EntityKindField, "company"), (YearStartField, "2027/01/01"), (YearEndField, " ")]
             )
             `shouldBe` Left
-                [ FieldError EntityKindField (NotOneOf ["sole-proprietor", "corporation", "individual"])
+                [ FieldError EntityKindField (NotOneOf ["個人事業主", "法人", "個人"])
                 , FieldError YearStartField NotADate
                 , FieldError YearEndField Missing
                 ]
@@ -68,5 +68,5 @@ spec = describe "bookRequest" $ do
     it "accepts every entity kind" $
         map
             (\name -> cbEntityKind <$> bookRequest (filled (bookFields today) [(EntityKindField, name)]))
-            ["sole-proprietor", "corporation", "individual"]
+            ["個人事業主", "法人", "個人"]
             `shouldBe` map Right [SoleProprietor, Corporation, Individual]

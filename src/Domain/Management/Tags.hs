@@ -19,6 +19,10 @@ module Domain.Management.Tags
     , periodKeyOfDay
     , Axis (..)
     , AxisRequirement (..)
+    , TaxTreatment (..)
+    , LineTax (..)
+    , taxRateOf
+    , calculateTaxAmount
     , LineTags (..)
     , emptyLineTags
     , hasAxisValue
@@ -96,17 +100,63 @@ data AxisRequirement = AxisRequired | AxisOptional | AxisNotUsed
     deriving stock (Data, Eq, Generic, Ord, Show)
 
 
--- | 仕訳明細の分類（MG1）。金額・勘定科目とは独立で、財務報告・税務に入らない（MG5）。
+{- | 明細の消費税の扱い。税率と税額は仕訳帳・入力画面で業務語として示す材料で、
+税額の確定計算（申告）は税務の集約が担う。
+-}
+data TaxTreatment
+    = Taxable10
+    | Taxable8
+    | NonTaxable
+    | NotSubjectToTax
+    | ExportExempt
+    deriving stock (Bounded, Data, Enum, Eq, Generic, Ord, Show)
+
+
+taxRateOf :: TaxTreatment -> Maybe Rational
+taxRateOf = \case
+    Taxable10 -> Just (1 / 10)
+    Taxable8 -> Just (8 / 100)
+    NonTaxable -> Nothing
+    NotSubjectToTax -> Nothing
+    ExportExempt -> Nothing
+
+
+data LineTax = LineTax {
+    lineTaxTreatment :: TaxTreatment
+    , lineTaxInclusive :: Bool
+    -- ^ 明細金額が税込か（'True'）税抜か（'False'）
+    , lineTaxAmount :: Maybe Integer
+    -- ^ 税額。入力がなければ税率から導出して示す
+    }
+    deriving stock (Data, Eq, Generic, Ord, Show)
+
+
+-- | 明細金額から税額を導出する（円未満は四捨五入）。非課税などは零。
+calculateTaxAmount :: LineTax -> Integer -> Integer
+calculateTaxAmount tax amount = case taxRateOf (lineTaxTreatment tax) of
+    Nothing -> 0
+    Just rate ->
+        let
+            raw =
+                if lineTaxInclusive tax
+                    then fromIntegral amount * rate / (1 + rate)
+                    else fromIntegral amount * rate
+        in
+            floor (raw + 1 / 2)
+
+
+-- | 仕訳明細の分類（MG1）と消費税の扱い。分析軸は金額・勘定科目とは独立（MG5）。
 data LineTags = LineTags {
     tagOffice :: Maybe (Id 'KOffice)
     , tagDepartment :: Maybe DepartmentId
     , tagCustom :: Map DimensionId DimensionValueId
+    , tagTax :: Maybe LineTax
     }
     deriving stock (Data, Eq, Generic, Ord, Show)
 
 
 emptyLineTags :: LineTags
-emptyLineTags = LineTags Nothing Nothing Map.empty
+emptyLineTags = LineTags Nothing Nothing Map.empty Nothing
 
 
 -- | その軸に値が割り当てられているか。

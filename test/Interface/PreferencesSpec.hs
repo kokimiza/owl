@@ -13,8 +13,8 @@ import Support.TempDir (withTempDir)
 
 spec :: Spec
 spec = describe "Preferences" $ do
-    it "starts in English with the phosphor theme and six-second lines" $
-        defaultPreferences `shouldBe` Preferences English Phosphor 6 Nothing
+    it "starts in Japanese with the business theme and six-second lines" $
+        defaultPreferences `shouldBe` Preferences Japanese Business 6 Nothing
     it "offers the default duration among the choices, in ascending order" $ do
         prefPulseSeconds defaultPreferences `elem` pulseChoices `shouldBe` True
         and (zipWith (<) pulseChoices (drop 1 pulseChoices)) `shouldBe` True
@@ -35,7 +35,7 @@ spec = describe "Preferences" $ do
                 , t <- [minBound .. maxBound]
                 , s <- pulseChoices
                 ]
-        length every `shouldBe` 2 * 4 * 8
+        length every `shouldBe` 2 * 5 * 8
         mapM_
             ( \p -> do
                 savePreferences file p `shouldReturn` Right ()
@@ -71,7 +71,7 @@ spec = describe "Preferences" $ do
             resolveLanguage Nothing ["ja_JP.UTF-8"] `shouldBe` Japanese
             resolveLanguage Nothing ["en", "ja"] `shouldBe` English
             resolveLanguage Nothing ["fr_FR.UTF-8", "ja"] `shouldBe` Japanese
-        it "falls back to English for unknown or empty environments" $ do
-            resolveLanguage Nothing [] `shouldBe` English
-            resolveLanguage Nothing ["C", "POSIX"] `shouldBe` English
-            resolveLanguage Nothing [""] `shouldBe` English
+        it "falls back to Japanese for unknown or empty environments" $ do
+            resolveLanguage Nothing [] `shouldBe` Japanese
+            resolveLanguage Nothing ["C", "POSIX"] `shouldBe` Japanese
+            resolveLanguage Nothing [""] `shouldBe` Japanese

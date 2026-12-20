@@ -77,11 +77,17 @@ import Infrastructure.Storage.S3
     )
 import Infrastructure.Storage.Sealed (openOriginal, sealOriginal)
 import Interface.Catalog.Language (Language (..))
+import Interface.Controller.Management.Budget
+    ( ManagementTab (..)
+    , defaultSelection
+    )
 import Interface.Presenter.Journal.JournalList (presentJournal)
 import Interface.Presenter.LegalRule.Review (presentRuleBasis)
+import Interface.Presenter.Management.Budget (presentManagement)
 import Interface.Presenter.Master.Lookup (presentLookup)
 import Interface.Presenter.Master.MasterList (presentMaster)
 import Interface.View.Notice (wrapLine)
+import Interface.View.Retro (intervalCells, sparklineText, stackedWidths)
 import Query.Explanation (explainBalance)
 import Query.Export
     ( AdvisorDocument (AdvisorBlueReturn)
@@ -94,6 +100,7 @@ import Query.Export
     , journalExport
     , traceExport
     )
+import Query.FinancialView (journalBook, trialBalance)
 import Query.History (RecordedAt (..), asRecordedAt, knowledgeAt)
 import Query.JournalView (journalView)
 import Query.MasterView (suggestJournalTemplates)
@@ -542,6 +549,12 @@ main = do
             "query"
             [ bench "journal view (300 transactions)" (whnf (length . show . journalView) (ledgerOf many))
             , bench
+                "financial journal book (300 transactions)"
+                (whnf (length . show . journalBook . historyState) many)
+            , bench
+                "trial balance (300 transactions)"
+                (whnf (length . show . trialBalance (fromGregorian 2027 12 31) . historyState) many)
+            , bench
                 "exploratory projection (300 transactions)"
                 (whnf (sum . map (T.length . Explore.documentText) . Explore.projectDocuments) (historyState many))
             , bench
@@ -911,13 +924,41 @@ main = do
                 )
             , bench
                 "journal screen (300 transactions)"
-                (whnf (length . show . presentJournal Japanese (Just "bench")) (ledgerOf many))
+                (whnf (length . show . presentJournal Japanese (Just "bench") mempty . historyState) many)
             , bench
                 "lookup suggestions (every master, rich history)"
                 ( whnf
                     ( \s ->
                         length
                             (show [presentLookup Japanese l typed s | l <- [minBound .. maxBound], typed <- ["", "1", "5"]])
+                    )
+                    (historyState rich)
+                )
+            , bench
+                "management charts (1000 segments, 10000 points)"
+                ( whnf
+                    ( \shares ->
+                        sum (stackedWidths 80 shares)
+                            + T.length (sparklineText [sin (fromIntegral i) | i <- [1 .. 10000 :: Int]])
+                            + T.length (intervalCells 80 (-1000000) 1000000 (-500000, 0, 500000) (Just 1))
+                    )
+                    [fromIntegral i | i <- [1 .. 1000 :: Int]]
+                )
+            , bench
+                "management screen (every tab, rich history)"
+                ( whnf
+                    ( \s ->
+                        length
+                            ( show
+                                [ presentManagement
+                                    Japanese
+                                    (fromGregorian 2027 12 31)
+                                    tab
+                                    defaultSelection
+                                    s
+                                | tab <- [BudgetTab', AllocationTab', ForecastTab']
+                                ]
+                            )
                     )
                     (historyState rich)
                 )

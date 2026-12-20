@@ -17,22 +17,24 @@ spec = describe "changeCounterpartyRequest" $ do
     it "FR-MST-004 AC-095 reads the filled fields into the request" $
         changeCounterpartyRequest
             ( filled
-                (changeCounterpartyFields "CP-1" "東京商事" (Just "トウキョウショウジ") Nothing [Supplier])
+                (changeCounterpartyFields "CP-1" "東京商事" (Just "トウキョウショウジ") Nothing Nothing Nothing [Supplier])
                 [(ChangeCounterpartyName, "東京商事株式会社"), (ChangeCounterpartyReason, "商号変更")]
             )
             `shouldBe` Right
                 ( ChangeCounterpartyRequest
                     "CP-1"
-                    (CounterpartyRequest "東京商事株式会社" (Just "トウキョウショウジ") Nothing (Supplier :| []))
+                    (CounterpartyRequest "東京商事株式会社" (Just "トウキョウショウジ") Nothing Nothing Nothing (Supplier :| []))
                     "商号変更"
                 )
     it "FR-MST-004 AC-095 offers one field for every part of the request" $
-        map fst (changeCounterpartyFields "CP-1" "東京商事" (Just "トウキョウショウジ") Nothing [Supplier])
+        map
+            fst
+            (changeCounterpartyFields "CP-1" "東京商事" (Just "トウキョウショウジ") Nothing Nothing Nothing [Supplier])
             `shouldBe` [minBound .. maxBound]
     it "FR-MST-004 AC-095 stops an unreadable field and names it" $
         changeCounterpartyRequest
             ( filled
-                (changeCounterpartyFields "CP-1" "東京商事" (Just "トウキョウショウジ") Nothing [Supplier])
+                (changeCounterpartyFields "CP-1" "東京商事" (Just "トウキョウショウジ") Nothing Nothing Nothing [Supplier])
                 [(ChangeCounterpartyRoles, "")]
             )
             `shouldBe` Left [FieldError ChangeCounterpartyRoles (Missing)]

@@ -23,31 +23,39 @@ module Interface.View.Retro
     , spinner
     , helpOverlay
     , ratioMeter
+    , ratioMeterCells
     , sparkline
+    , sparklineText
     , stackedBar
+    , stackedWidths
     , intervalBand
+    , intervalCells
     , dataTable
+    , fitText
+    , tableWidget
+    , wrappedText
+    , wrapLine
     )
 where
 
-import Brick.Types (ViewportType (..), Widget)
+import Brick.Types (Size (..), ViewportType (..), Widget (..), availWidth, getContext, render)
 import Brick.Widgets.Border (borderWithLabel, hBorder)
 import Brick.Widgets.Border.Style (BorderStyle)
 import Brick.Widgets.Center (centerLayer)
 import Brick.Widgets.Core
     ( Padding (..)
     , emptyWidget
-    , fill
     , hBox
-    , hLimit
     , hLimitPercent
     , padLeft
     , padLeftRight
     , padRight
+    , textWidth
     , txt
     , vBox
     , vLimitPercent
     , viewport
+    , visible
     , withAttr
     , withBorderStyle
     , (<+>)
@@ -61,7 +69,10 @@ import Brick.Widgets.Table
     , surroundingBorder
     , table
     )
+import Data.List (sortOn)
 import Data.Text (Text)
+
+import Data.Text qualified as T
 
 import Interface.Catalog.Retro
 import Interface.View.Theme
@@ -74,6 +85,7 @@ import Interface.View.Theme
     , progressAttr
     , selectedAttr
     , statusBarAttr
+    , succeededAttr
     , tabAttr
     )
 
@@ -214,109 +226,207 @@ helpOverlay style title sections closeKeys closeHint name =
 
 
 {- | 比率のメーター（予算達成率・配賦割合など）。
-1を超える分は満ちた表示に丸める（超過の数値は呼び出し側が示す）。
-負の比率は0として示す。
+
+棒は100%で満ち、100%を超える分は超過の記号で右へ伸ばす（上限あり）。
+数値ラベル（達成率%・金額など）は呼び出し側が必ず添える。負の比率は
+満ち具合0として示し、数値はラベルで読む。
 -}
-ratioMeter :: Text -> Rational -> Widget n
-ratioMeter label ratio =
+ratioMeter :: Text -> Rational -> Text -> Widget n
+ratioMeter label ratio valueLabel =
     hBox
         [ padRight (Pad 1) (txt label)
-        , withAttr progressAttr $
-            customProgressBar meterFull meterEmpty Nothing (ratioFloat ratio)
+        , withAttr progressAttr (txt bar)
+        , padLeft (Pad 1) (txt valueLabel)
         ]
     where
-        ratioFloat r = max 0 (min 1 (fromRational r))
+        width = 20
+        (filled, overflow) = ratioMeterCells width ratio
+        bar =
+            T.replicate filled meterFullText
+                <> T.replicate (width - filled) meterEmptyText
+                <> T.replicate overflow overflowText
 
 
-{- | 値の並びを1行のスパークラインにする（予測の推移など）。
-最大値で正規化し、負値は最低の段に寄せる。空なら空状態の記号。
+{- | メーターの満ち具合と超過分のマス数。
+
+満ち具合は @0..width@、超過分は100%を超えた割合に比例し
+@width `div` 2@ を上限とする。負の比率・幅0ではどちらも0。
 -}
-sparkline :: [Double] -> Widget n
-sparkline values = case values of
-    [] -> txt emptyMark
+ratioMeterCells :: Int -> Rational -> (Int, Int)
+ratioMeterCells width ratio
+    | width <= 0 = (0, 0)
+    | ratio <= 0 = (0, 0)
+    | ratio <= 1 = (round (ratio * fromIntegral width), 0)
+    | otherwise =
+        ( width
+        , min (width `div` 2) (max 1 (round ((ratio - 1) * fromIntegral width)))
+        )
+
+
+{- | 値の推移のスパークライン。題（対象・期間・単位）と軸の説明
+（最小・最大・期間など）を必ず添えて描く。
+-}
+sparkline :: Text -> [Double] -> Text -> Widget n
+sparkline label values axisLabel =
+    vBox
+        [ txt label
+        , hBox
+            [ withAttr progressAttr (txt (sparklineText values))
+            , padLeft (Pad 1) (txt axisLabel)
+            ]
+        ]
+
+
+{- | 値の並びを最小値と最大値で正規化した8段階の記号にする。
+
+負値も段に表れる。平らな系列は中間の段、空は空状態の記号。
+数値でない値（NaN）は最小値として扱う。
+-}
+sparklineText :: [Double] -> Text
+sparklineText values = case cleaned of
+    [] -> emptyMark
     _ ->
         let
-            peak = maximum (map abs values)
+            low = minimum cleaned
+            high = maximum cleaned
             level value
-                | peak <= 0 = head barLevels
+                | high <= low = barLevels !! (length barLevels `div` 2 - 1)
                 | otherwise =
-                    let
-                        index =
-                            max
-                                0
-                                ( min
-                                    (length barLevels - 1)
-                                    ( floor
-                                        ( (value / peak * 0.5 + 0.5)
-                                            * fromIntegral (length barLevels)
-                                        )
-                                    )
+                    barLevels
+                        !! min
+                            (length barLevels - 1)
+                            ( round
+                                ( (value - low)
+                                    / (high - low)
+                                    * fromIntegral (length barLevels - 1)
                                 )
-                    in
-                        barLevels !! index
+                            )
         in
-            withAttr progressAttr (txt (foldMap level values))
-
-
-{- | 構成比の積み上げ横棒（配賦先の割合など）。
-幅は全体に対する割合で割り、合計が0なら空状態の記号。
--}
-stackedBar :: Int -> [Rational] -> Widget n
-stackedBar width shares
-    | width <= 0 || total <= 0 = txt emptyMark
-    | otherwise =
-        hBox
-            [ hLimit segmentWidth (fill meterFull)
-            | share <- shares
-            , let
-                segmentWidth =
-                    max 0 (round (fromRational (share / total) * fromIntegral width :: Double))
-            , segmentWidth > 0
-            ]
+            foldMap level cleaned
     where
-        total = sum shares
+        cleaned = [if isNaN value then 0 else value | value <- values]
 
 
-{- | 予測区間の帯：下限から上限までを横棒で示し、中央値の位置に軸の記号を置く。
-全体の範囲（scaleMin..scaleMax）に対する相対位置で描く。
+{- | 構成比の積み上げ横棒（配賦先の割合など）と凡例。
+
+区画ごとに記号と属性を変え、凡例には対象名・割合・金額を含む
+ラベルを呼び出し側が渡す。棒は1行の高さで、縦には伸びない。
+合計が0なら空状態の記号と凡例だけを示す。
 -}
-intervalBand :: Int -> Double -> Double -> (Double, Double, Double) -> Widget n
-intervalBand width scaleMin scaleMax (lower, median, upper)
-    | width <= 0 || scaleMax <= scaleMin = txt emptyMark
+stackedBar :: Int -> [(Text, Rational)] -> Widget n
+stackedBar width segments =
+    vBox (barLine : legendLines)
+    where
+        widths = stackedWidths width (map snd segments)
+        glyphs = cycle segmentGlyphs
+        attrs = cycle [progressAttr, headingAttr, succeededAttr, tabAttr]
+        barLine
+            | sum widths <= 0 = txt emptyMark
+            | otherwise =
+                hBox
+                    [ withAttr attr (txt (T.replicate segmentWidth glyph))
+                    | (segmentWidth, glyph, attr) <- zip3 widths glyphs attrs
+                    , segmentWidth > 0
+                    ]
+        legendLines =
+            [ hBox
+                [ withAttr attr (txt glyph)
+                , padLeft (Pad 1) (txt label)
+                ]
+            | ((label, _), glyph, attr) <- zip3 segments glyphs attrs
+            ]
+
+
+{- | 構成比を棒の幅へ割り当てる（最大剰余法）。
+
+正の構成比の合計が正で幅が正なら、割り当てた幅の合計は棒の幅に
+一致する。負の構成比は0として扱う。
+-}
+stackedWidths :: Int -> [Rational] -> [Int]
+stackedWidths width shares
+    | width <= 0 || total <= 0 = map (const 0) shares
     | otherwise =
         let
-            position value =
-                max
-                    0
-                    ( min
-                        (width - 1)
-                        ( floor
-                            ( (value - scaleMin)
-                                / (scaleMax - scaleMin)
-                                * fromIntegral width
-                            )
+            exacts =
+                [ fromIntegral width * max 0 share / total
+                | share <- shares
+                ]
+            floors' = map floor exacts
+            remainder = width - sum floors'
+            ranked =
+                sortOn
+                    (\(i, exact) -> (negate (exact - fromInteger (floor exact)), i))
+                    (zip [0 :: Int ..] exacts)
+            bonus = [i | (i, _) <- take remainder ranked]
+        in
+            [ f + (if i `elem` bonus then 1 else 0)
+            | (i, f) <- zip [0 :: Int ..] floors'
+            ]
+    where
+        total = sum (map (max 0) shares)
+
+
+{- | 予測区間の帯。題（対象・対象年月・単位・区間水準）・尺度の説明は
+呼び出し側が添え、ここでは下限から上限までの帯・中央値・ゼロ線・
+実績の重ね描きを1行で示す。
+-}
+intervalBand
+    :: Text
+    -> Int
+    -> Double
+    -> Double
+    -> (Double, Double, Double)
+    -> Maybe Double
+    -> Widget n
+intervalBand label width scaleMin scaleMax band actual =
+    hBox
+        [ padRight (Pad 1) (txt label)
+        , withAttr
+            progressAttr
+            (txt (intervalCells width scaleMin scaleMax band actual))
+        ]
+
+
+{- | 予測区間の帯のマス列。
+
+全体の範囲（scaleMin..scaleMax）に対する相対位置で、下限・上限・
+中央値・ゼロ線（範囲に0を含むとき）・実績を置く。重なったときは
+中央値、実績、ゼロ線、帯の端の順に優先する。尺度が不正・幅が
+0以下なら空状態の記号。
+-}
+intervalCells
+    :: Int -> Double -> Double -> (Double, Double, Double) -> Maybe Double -> Text
+intervalCells width scaleMin scaleMax (lower, median, upper) actual
+    | width <= 0 || scaleMax <= scaleMin = emptyMark
+    | otherwise = foldMap cell [0 .. width - 1]
+    where
+        position value =
+            max
+                0
+                ( min
+                    (width - 1)
+                    ( round
+                        ( (value - scaleMin)
+                            / (scaleMax - scaleMin)
+                            * fromIntegral (width - 1)
                         )
                     )
-            start = position lower
-            end = position upper
-            middle = position median
-            cells =
-                [ if i == middle
-                    then axisMark
-                    else
-                        if i == start
-                            then bandOpen
-                            else
-                                if i == end
-                                    then bandClose
-                                    else
-                                        if start < i && i < end
-                                            then fillText
-                                            else spaceText
-                | i <- [0 .. width - 1]
-                ]
-        in
-            withAttr progressAttr (txt (foldMap id cells))
+                )
+        start = position lower
+        end = position upper
+        middle = position median
+        zeroAt
+            | scaleMin < 0 && 0 < scaleMax = Just (position 0)
+            | otherwise = Nothing
+        actualAt = position <$> actual
+        cell i
+            | i == middle = axisMark
+            | Just i == actualAt = actualMark
+            | Just i == zeroAt = zeroMark
+            | i == start = bandOpen
+            | i == end = bandClose
+            | start < i && i < end = fillText
+            | otherwise = spaceText
 
 
 {- | 金額列を右寄せする表（brick の Table）。
@@ -341,3 +451,78 @@ dataTable rightAlignedColumns header rows =
             take columns (map (withAttr headingAttr . padRight (Pad 2) . txt) header <> repeat (txt mempty))
         bodyRow cells =
             take columns (map (padRight (Pad 2) . txt) cells <> repeat (txt mempty))
+
+
+{- | 表示幅（全角は 2 桁）で切り詰め、不足分を空白で埋める。
+全角文字の途中で切らない。切り詰めたときは省略記号を付ける。
+-}
+fitText :: Int -> Bool -> Text -> Text
+fitText width alignRight value
+    | width <= 0 = mempty
+    | textWidth value <= width = pad value
+    | otherwise = pad truncated
+    where
+        room = max 0 (width - textWidth ellipsisText)
+        truncated = takeWidth room value <> ellipsisText
+        takeWidth _ rest
+            | T.null rest = mempty
+        takeWidth remaining rest = case T.uncons rest of
+            Nothing -> mempty
+            Just (ch, rest')
+                | textWidth (T.singleton ch) <= remaining ->
+                    T.singleton ch <> takeWidth (remaining - textWidth (T.singleton ch)) rest'
+                | otherwise -> mempty
+        pad text =
+            let
+                spaces = T.replicate (max 0 (width - textWidth text)) spaceText
+            in
+                if alignRight then spaces <> text else text <> spaces
+
+
+{- | 見出し付きの表。列幅は見出しとセルの表示幅から決め（上限つき）、
+選んだ行が見える位置まで送る。金額列は右寄せする。
+-}
+tableWidget :: (Ord n, Show n) => n -> [Int] -> [Text] -> [[Text]] -> Int -> Widget n
+tableWidget name rightAligned header rows selected =
+    vBox
+        [ withAttr headingAttr (rowWidget header)
+        , viewport name Vertical (vBox (zipWith bodyRow [0 ..] rows))
+        ]
+    where
+        widths =
+            [ min 30 (maximum (textWidth h : [textWidth cell | cells <- rows, cell <- take 1 (drop i cells)]))
+            | (i, h) <- zip [0 ..] header
+            ]
+        rowWidget cells =
+            hBox
+                [ padRight (Pad 2) (txt (fitText width (i `elem` rightAligned) cell))
+                | (i, width, cell) <- zip3 [0 ..] widths (cells <> repeat mempty)
+                ]
+        bodyRow i cells
+            | i == selected = visible (cursorRow True (rowWidget cells))
+            | otherwise = cursorRow False (rowWidget cells)
+
+
+-- | 画面の幅で折り返す文（全角幅で割る）。
+wrappedText :: Text -> Widget n
+wrappedText line = Widget Greedy Fixed $ do
+    c <- getContext
+    render (vBox (map txt (wrapLine (availWidth c) line)))
+
+
+-- | 表示幅 @width@ で行を割る（全角は 2 桁）。幅が 1 以下なら割らない。
+wrapLine :: Int -> Text -> [Text]
+wrapLine width line
+    | width <= 1 = [line]
+    | otherwise = go 0 [] line
+    where
+        go _ acc rest
+            | T.null rest = [T.pack (reverse acc)]
+        go used acc rest = case T.uncons rest of
+            Nothing -> [T.pack (reverse acc)]
+            Just (ch, rest')
+                | used > 0 && used + charWidth > width ->
+                    T.pack (reverse acc) : go 0 [] rest
+                | otherwise -> go (used + charWidth) (ch : acc) rest'
+                where
+                    charWidth = textWidth (T.singleton ch)

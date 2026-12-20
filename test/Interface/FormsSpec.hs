@@ -104,6 +104,6 @@ spec = do
             opened (masterForm today TemplatesTab Nothing ApplyItem) `shouldBe` Nothing
 
     describe "FR-MST-007 欄が受けるマスタ" $
-        it "offers accounts on the debit and credit fields and counterparties on the counterparty field" $ do
-            map (fieldLookup TransactionForm) [DebitField, CreditField, CounterpartyField, DescriptionField]
-                `shouldBe` [Just PostableAccounts, Just PostableAccounts, Just Counterparties, Nothing]
+        it "offers counterparties on the counterparty field, not on the line table" $ do
+            map (fieldLookup TransactionForm) [LinesField, CounterpartyField, DescriptionField]
+                `shouldBe` [Nothing, Just Counterparties, Nothing]

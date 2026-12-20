@@ -293,7 +293,7 @@ submitSpec = describe "submit" $ do
                         RegisterCounterpartyForm
                         ( filled
                             registerCounterpartyFields
-                            [(RegisterCounterpartyName, "機材商事"), (RegisterCounterpartyRoles, "supplier")]
+                            [(RegisterCounterpartyName, "機材商事"), (RegisterCounterpartyRoles, "仕入先")]
                         )
             map counterpartyRowName (counterpartyView (bookCounterparties (openedState s2))) `shouldBe` ["機材商事"]
             (next, shown) <-
