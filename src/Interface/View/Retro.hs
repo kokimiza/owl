@@ -25,6 +25,7 @@ module Interface.View.Retro
     , ratioMeter
     , ratioMeterCells
     , sparkline
+    , sparklineRows
     , sparklineText
     , stackedBar
     , stackedWidths
@@ -53,6 +54,7 @@ import Brick.Widgets.Core
     , textWidth
     , txt
     , vBox
+    , vLimit
     , vLimitPercent
     , viewport
     , visible
@@ -269,12 +271,43 @@ ratioMeterCells width ratio
 sparkline :: Text -> [Double] -> Text -> Widget n
 sparkline label values axisLabel =
     vBox
-        [ txt label
-        , hBox
-            [ withAttr progressAttr (txt (sparklineText values))
-            , padLeft (Pad 1) (txt axisLabel)
-            ]
+        ( txt label
+            : [withAttr progressAttr (txt row) | row <- sparklineRows values]
+                <> [txt axisLabel]
+        )
+
+
+{- | 値の並びを、幅のある柱の面グラフ（4行）にする。
+
+1点1文字のスパークラインは12点でも12桁しかなく潰れて読めないため、
+各点を3桁幅の柱にし、高さを4段で示す。最小値でも最下段に柱が立ち、
+平らな系列は中間の高さにそろう。空は空状態の記号1行。
+-}
+sparklineRows :: [Double] -> [Text]
+sparklineRows values = case cleaned of
+    [] -> [emptyMark]
+    _ ->
+        [ T.intercalate spaceText [column level value | value <- cleaned]
+        | level <- [height, height - 1 .. 1]
         ]
+    where
+        cleaned = [if isNaN value then 0 else value | value <- values]
+        height = 4 :: Int
+        low = minimum cleaned
+        high = maximum cleaned
+        column level value
+            | filled >= level = T.replicate 3 meterFullText
+            | otherwise = T.replicate 3 spaceText
+            where
+                filled
+                    | high <= low = height `div` 2
+                    | otherwise =
+                        1
+                            + round
+                                ( (value - low)
+                                    / (high - low)
+                                    * fromIntegral (height - 1)
+                                )
 
 
 {- | 値の並びを最小値と最大値で正規化した8段階の記号にする。
@@ -486,7 +519,10 @@ tableWidget :: (Ord n, Show n) => n -> [Int] -> [Text] -> [[Text]] -> Int -> Wid
 tableWidget name rightAligned header rows selected =
     vBox
         [ withAttr headingAttr (rowWidget header)
-        , viewport name Vertical (vBox (zipWith bodyRow [0 ..] rows))
+        , -- 行数が少ない表が画面いっぱいに伸びて巨大な空白にならないよう、
+          -- 表の高さは行数までに限る（多いときは画面に収まる分だけ送る）
+          vLimit (max 1 (length rows)) $
+            viewport name Vertical (vBox (zipWith bodyRow [0 ..] rows))
         ]
     where
         widths =

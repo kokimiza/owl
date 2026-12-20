@@ -91,7 +91,7 @@
     "$params": {
       "count": "Int"
     },
-    "text": "件数：{count}行"
+    "text": "出力行数：{count}行（集計後の行数で、仕訳の件数ではありません）"
   },
   "title": {
     "text": "出力ウィザード"

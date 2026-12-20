@@ -21,6 +21,7 @@ import Application.Port.Resolve.Reference
     )
 import Domain.Book (BookState, bookChart, bookCounterparties, bookJournalTemplates, bookOffices)
 import Domain.Book.Account (SubaccountRequirement (..))
+import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Keys (hintLine, masterKeys)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Master.MasterList
@@ -132,7 +133,7 @@ presentMaster lang tab book =
                 , chartName r
                 , say kind
                 , maybe mempty say requirement
-                , T.show (chartBalance r)
+                , groupDigits (chartBalance r)
                 , maybe (say NoValue) (say . SideName) (chartNormalSide r)
                 , maybe (say NoValue) (say . TaxName) (chartTaxTreatment r)
                 , if T.null (chartPresentation r)
@@ -165,7 +166,7 @@ presentMaster lang tab book =
                 , templateLineAccountName line
                 ]
                     <> maybe [] pure (templateLineSubaccountCode line)
-                    <> maybe [] (pure . T.show) (templateLineAmount line)
+                    <> maybe [] (pure . groupDigits) (templateLineAmount line)
                     <> maybe [] pure counterpartyName
             where
                 counterpartyName =

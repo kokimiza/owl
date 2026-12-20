@@ -120,8 +120,18 @@ taxText lang = \case
                 NonTaxable -> taxNonTaxable locale
                 NotSubjectToTax -> taxNotSubject locale
                 ExportExempt -> taxExportExempt locale
-            taxInclusiveMark =
-                if lineTaxInclusive lineTax then taxInclusive locale else taxExclusive locale
+            -- 税込・税抜は課税取引だけの区別。非課税・対象外・免税には付けない
+            taxInclusiveMark = case lineTaxTreatment lineTax of
+                Taxable10 -> mark
+                Taxable8 -> mark
+                NonTaxable -> mempty
+                NotSubjectToTax -> mempty
+                ExportExempt -> mempty
+                where
+                    mark =
+                        if lineTaxInclusive lineTax
+                            then taxInclusive locale
+                            else taxExclusive locale
     where
         locale = localeOf lang
 

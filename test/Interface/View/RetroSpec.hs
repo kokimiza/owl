@@ -22,6 +22,7 @@ import Interface.View.Retro
     ( intervalCells
     , meterRatio
     , ratioMeterCells
+    , sparklineRows
     , sparklineText
     , spinnerFrame
     , stackedWidths
@@ -133,6 +134,17 @@ spec = do
             sparklineText [7, 7, 7] `shouldBe` "▄▄▄"
             sparklineText [0, 0] `shouldBe` "▄▄"
             sparklineText [] `shouldBe` "· · ·"
+    describe "sparklineRows（推移の面グラフ）" do
+        it "各点を幅のある柱にして複数行で示し、軸に置ける" do
+            let
+                rows = sparklineRows [0, 5, 10]
+            length rows `shouldBe` 4
+            map T.length rows `shouldSatisfy` all (== 11)
+            -- 最大値は最上行、最小値は最下行にだけ柱が立つ
+            T.index (head rows) 8 `shouldBe` '█'
+            T.index (head rows) 0 `shouldBe` ' '
+            T.index (last rows) 0 `shouldBe` '█'
+            sparklineRows [] `shouldBe` ["· · ·"]
     describe "intervalCells（予測区間の帯）" do
         it "下限・中央値・上限とゼロ線・実績の位置を示す" do
             let

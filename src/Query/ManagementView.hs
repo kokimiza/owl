@@ -212,7 +212,16 @@ budgetReport selection state =
                 Nothing -> BudgetReport Nothing [] [] []
                 Just view ->
                     let
-                        rows = filter matches (bvvRows view)
+                        -- 予算予実の対象は収益・費用（損益）だけ。現金・売掛金・
+                        -- 未払金などの貸借対照表科目は、予算0の行として混ぜない
+                        -- （残高の増減は予実差異ではない）。
+                        rows =
+                            filter
+                                ( \row ->
+                                    matches row
+                                        && bvrAccountType row `elem` [Just Income, Just Expense]
+                                )
+                                (bvvRows view)
                     in
                         BudgetReport {
                             brView = Just view

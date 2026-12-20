@@ -140,6 +140,15 @@ managementSpec = describe "managementView（管理会計の組み立てと選択
         map (bcPeriod . bvrCell) byPeriod `shouldSatisfy` all (== period 2026 2)
         map (bcAccount . bvrCell) byAccount `shouldSatisfy` all (== rent)
         map bvrDepartmentId byDepartment `shouldSatisfy` all (== Just deptSales)
+    it "予算予実は収益・費用だけを対象にし、現金などの資産・負債を混ぜない" do
+        let
+            report = budgetReport defaultSelection fixture
+        map bvrAccountType (brRows report)
+            `shouldSatisfy` all (`elem` [Just Income, Just Expense])
+        map bvrAccountCode (brRows report) `shouldNotContain` ["1011"]
+        -- 月次推移にも現金の増減を混ぜない（収益・費用の実績だけ）
+        map (\(_, _, actual) -> actual) (brMonthly report)
+            `shouldSatisfy` all (< 2000000)
     it "月次推移は絞り込み後の予算と実績を期間ごとに持つ" do
         let
             monthly =

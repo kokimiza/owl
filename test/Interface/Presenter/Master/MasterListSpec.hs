@@ -6,10 +6,14 @@ import Test.Hspec
 
 import Data.Text qualified as T
 
+import Domain.Book.Account (AccountType (..), Side (..))
+import Domain.Management.Tags (emptyLineTags)
 import Interface.Catalog.Language (Language (..))
 import Interface.Controller.Master.MasterList (MasterTab (..))
 import Interface.Presenter.Master.MasterList
 import Support.AppFixtures (bookCreated)
+import Support.Fixtures (mkId)
+import Support.ManagementFixtures (accountEvents, postedEntryEvents, stateOf)
 
 
 cellsOf :: MasterRow -> [Text]
@@ -51,6 +55,26 @@ spec = do
                 ([parent], [child]) -> indent child `shouldSatisfy` (> indent parent)
                 other -> expectationFailure ("expected 1 and 10, got " <> show other)
 
+    describe "科目残高の表示" $ do
+        it "残高は桁区切りで示す" do
+            let
+                cash = mkId 725001
+                sales = mkId 725002
+                state =
+                    stateOf $
+                        accountEvents 725001 "1011" "現金" Asset False
+                            <> accountEvents 725002 "4001" "売上高" Income False
+                            <> postedEntryEvents
+                                725101
+                                (read "2026-01-05")
+                                "売上"
+                                [(cash, Debit, 1234567, emptyLineTags), (sales, Credit, 1234567, emptyLineTags)]
+                cells =
+                    [ cs
+                    | ItemRow _ cs <- masterRows (presentMaster Japanese AccountsTab state)
+                    , any ((== "1011") . T.strip) cs
+                    ]
+            cells `shouldSatisfy` any (elem "1,234,567")
     describe "拠点・取引先・仕訳辞書" $ do
         it "marks the primary office" $ do
             s <- bookCreated

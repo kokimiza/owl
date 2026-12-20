@@ -13,9 +13,14 @@ import Application.Port.Journal.ReverseJournal
 import Application.Port.Resolve.Reference (displayEntryIn, resolveEntry)
 import Application.Port.Transaction.RecordTransaction
 import Domain.Book (bookLedger)
+import Domain.Book.Account (AccountType (..), Side (..))
+import Domain.Management.Tags (LineTags (..), LineTax (..), TaxTreatment (..), emptyLineTags)
+import Interface.Catalog.Journal.JournalList (taxText)
 import Interface.Catalog.Language (Language (..))
 import Interface.Presenter.Journal.JournalList
 import Support.AppFixtures
+import Support.Fixtures (mkId)
+import Support.ManagementFixtures (accountEvents, postedEntryEvents, stateOf)
 
 
 spec :: Spec
@@ -48,6 +53,39 @@ spec = describe "journalRows" $ do
                                 && T.isInfixOf "税額 0 円" line
                                 && T.isInfixOf "機材商事" line
                         )
+            rows -> expectationFailure ("expected one row, got " <> show rows)
+    it "税区分は課税明細を代表にし、対象外の明細に税込・税抜を付けない" $ do
+        taxText Japanese (Just (LineTax NotSubjectToTax True Nothing)) `shouldBe` "対象外"
+        taxText Japanese (Just (LineTax NonTaxable False Nothing)) `shouldBe` "非課税"
+        let
+            cash = mkId 724001
+            sales = mkId 724002
+            state =
+                stateOf $
+                    accountEvents 724001 "1011" "現金" Asset False
+                        <> accountEvents 724002 "4001" "売上高" Income False
+                        <> postedEntryEvents
+                            724101
+                            (fromGregorian 2026 1 5)
+                            "売上入金"
+                            [
+                                ( cash
+                                , Debit
+                                , 20000
+                                , emptyLineTags {tagTax = Just (LineTax NotSubjectToTax True Nothing)}
+                                )
+                            ,
+                                ( sales
+                                , Credit
+                                , 20000
+                                , emptyLineTags {tagTax = Just (LineTax Taxable10 True Nothing)}
+                                )
+                            ]
+        case journalRows Japanese "" state of
+            [row] -> do
+                rowCells row `shouldSatisfy` elem "課税10%（税込）"
+                rowDetail row `shouldSatisfy` any (T.isInfixOf "現金　20,000 円　対象外　税額 0 円")
+                rowDetail row `shouldSatisfy` any (T.isInfixOf "売上高　20,000 円　課税10%（税込）　税額 1,818 円")
             rows -> expectationFailure ("expected one row, got " <> show rows)
     it "絞り込みと件数・合計・単位を示す" $ do
         c <- expectCommitted . (\s -> recordTransaction (envOn 2) s purchase) =<< bookCreated

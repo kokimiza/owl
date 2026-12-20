@@ -91,7 +91,7 @@
     "$params": {
       "count": "Int"
     },
-    "text": "Rows: {count}"
+    "text": "Output rows: {count} (rows after aggregation, not the number of journal entries)"
   },
   "title": {
     "text": "Export wizard"
