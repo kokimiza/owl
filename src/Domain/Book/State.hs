@@ -32,6 +32,9 @@ module Domain.Book.State
     , bookMembership
     , bookActors
     , bookManagement
+    , bookAgents
+    , bookTaxReturns
+    , bookProductionProjects
     , recordTransaction
     , hasTransaction
     , hasAnyTransaction
@@ -55,6 +58,7 @@ import Domain.Shared.Id
 import Domain.Shared.Ref (EntityRef (..))
 
 import Domain.Actor.Registry qualified as ActorRegistry
+import Domain.AgentActor qualified as AgentActor
 import Domain.Assessment qualified as A
 import Domain.Asset qualified as Asset
 import Domain.Book.Account qualified as Account
@@ -77,11 +81,13 @@ import Domain.Membership qualified as Membership
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Policy qualified as Policy
 import Domain.Preservation qualified as Preservation
+import Domain.ProductionProject qualified as ProductionProject
 import Domain.Reconciliation qualified as Reconciliation
 import Domain.Redaction qualified as Redaction
 import Domain.Reporting qualified as Report
 import Domain.Storage qualified as Storage
 import Domain.Tax qualified as Tax
+import Domain.TaxReturn qualified as TaxReturn
 import Domain.Taxpayer qualified as Taxpayer
 
 
@@ -115,6 +121,9 @@ data BookState = BookState {
     , membershipState :: Membership.MembershipState
     , actorState :: Maybe ActorRegistry.ActorRegistry
     , managementState :: Management.ManagementState
+    , agentState :: AgentActor.AgentState
+    , taxReturnState :: TaxReturn.TaxReturnState
+    , productionProjectState :: ProductionProject.ProductionProjectState
     , -- この Tx で Membership の変更により Epoch が進んだか（利用者の変更の適用 Epoch の判定）
       epochAdvancedInTx :: Bool
     , -- この Tx に利用者の構成の変更があり、記録のときに Epoch を進めるか
@@ -157,6 +166,9 @@ emptyBookState =
         Membership.emptyMembership
         Nothing
         Management.emptyManagement
+        AgentActor.emptyAgents
+        TaxReturn.emptyTaxReturns
+        ProductionProject.emptyProductionProjects
         False
         False
         Nothing
@@ -285,6 +297,18 @@ bookManagement :: BookState -> Management.ManagementState
 bookManagement = managementState
 
 
+bookAgents :: BookState -> AgentActor.AgentState
+bookAgents = agentState
+
+
+bookTaxReturns :: BookState -> TaxReturn.TaxReturnState
+bookTaxReturns = taxReturnState
+
+
+bookProductionProjects :: BookState -> ProductionProject.ProductionProjectState
+bookProductionProjects = productionProjectState
+
+
 {- | Tx を記録し、末端にする。
 
 利用者の構成の変更を含む Tx は、Membership の変更で既に進んでいなければ、
@@ -383,6 +407,14 @@ applyEvent state = \case
                 }
     ManagementEvent event ->
         state {managementState = Management.applyEvent (bookManagement state) event}
+    AgentEvent event -> state {agentState = AgentActor.applyEvent (bookAgents state) event}
+    TaxReturnEvent event ->
+        state {taxReturnState = TaxReturn.applyEvent (bookTaxReturns state) event}
+    ProductionProjectEvent event ->
+        state {
+            productionProjectState =
+                ProductionProject.applyEvent (bookProductionProjects state) event
+            }
     ActorEvent event ->
         state {
             actorState =

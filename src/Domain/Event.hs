@@ -16,6 +16,7 @@ import GHC.Generics (Generic)
 import Data.Set qualified as Set
 
 import Domain.Actor.Registry (ActorEvent (..))
+import Domain.AgentActor (AgentEvent)
 import Domain.Assessment (AssessmentEvent)
 import Domain.Asset (AssetEvent)
 import Domain.Book.Account (AccountEvent)
@@ -38,12 +39,14 @@ import Domain.Membership (MembershipEvent)
 import Domain.Period.FiscalYear (PeriodEvent)
 import Domain.Policy (PolicyEvent)
 import Domain.Preservation (PreservationEvent)
+import Domain.ProductionProject (ProductionProjectEvent)
 import Domain.Reconciliation (ReconciliationEvent)
 import Domain.Redaction (RedactionEvent)
 import Domain.Reporting (ReportEvent)
 import Domain.Shared.Id (Id, Kind (KAccount, KFact))
 import Domain.Storage (StorageEvent)
 import Domain.Tax (TaxEvent)
+import Domain.TaxReturn (TaxReturnEvent)
 import Domain.Taxpayer (TaxpayerEvent)
 
 
@@ -77,6 +80,9 @@ data DomainEvent
     | MembershipEvent MembershipEvent
     | ActorEvent ActorEvent
     | ManagementEvent ManagementEvent
+    | AgentEvent AgentEvent
+    | TaxReturnEvent TaxReturnEvent
+    | ProductionProjectEvent ProductionProjectEvent
     deriving stock (Data, Eq, Generic, Show)
 
 

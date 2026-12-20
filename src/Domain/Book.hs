@@ -41,6 +41,7 @@ import Domain.Shared.Reason (mkReason)
 import Domain.Shared.Ref (EntityRef (..))
 
 import Domain.Actor qualified as Actor
+import Domain.AgentActor qualified as AgentActor
 import Domain.Assessment qualified as A
 import Domain.Asset qualified as Asset
 import Domain.Book.Account qualified as Account
@@ -64,11 +65,13 @@ import Domain.Membership qualified as Membership
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Policy qualified as Policy
 import Domain.Preservation qualified as Preservation
+import Domain.ProductionProject qualified as ProductionProject
 import Domain.Reconciliation qualified as Reconciliation
 import Domain.Redaction qualified as Redaction
 import Domain.Reporting qualified as Report
 import Domain.Storage qualified as Storage
 import Domain.Tax qualified as Tax
+import Domain.TaxReturn qualified as TaxReturn
 import Domain.Taxpayer qualified as Taxpayer
 
 
@@ -264,6 +267,15 @@ decideInBook book command state = case command of
     WriteManagement managementCommand ->
         events BookManagementError ManagementEvent $
             Management.decide managementContext managementCommand (bookManagement state)
+    WriteAgent agentCommand ->
+        events BookAgentError AgentEvent $
+            AgentActor.decide agentCommand (bookAgents state)
+    WriteTaxReturn taxReturnCommand ->
+        events BookTaxReturnError TaxReturnEvent $
+            TaxReturn.decide taxReturnCommand (bookTaxReturns state)
+    WriteProductionProject projectCommand ->
+        events BookProductionProjectError ProductionProjectEvent $
+            ProductionProject.decide projectCommand (bookProductionProjects state)
     DraftRecurrence entry occurrence ->
         bimap
             (map BookManagementError)

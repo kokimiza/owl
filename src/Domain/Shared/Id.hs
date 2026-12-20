@@ -68,6 +68,10 @@ data Kind
     | KSandbox
     | KBudget
     | KAllocation
+    | KAgentActor
+    | KAgentDraft
+    | KTaxReturn
+    | KProductionProject
 
 
 newtype Id (k :: Kind) = Id UUID
@@ -241,3 +245,15 @@ displayId (Id u) = prefix (Proxy @k) <> "-" <> T.takeEnd 8 (UUID.toText u)
 -- | 正規形の UUID のみ受け付ける。ファイル名に使うためパス走査も防ぐ（NFR-SEC-004）。
 parseId :: Text -> Maybe (Id k)
 parseId = fmap Id . UUID.fromText
+
+
+instance HasPrefix 'KAgentActor where prefix _ = "AGT"
+
+
+instance HasPrefix 'KAgentDraft where prefix _ = "DRF"
+
+
+instance HasPrefix 'KTaxReturn where prefix _ = "RTN"
+
+
+instance HasPrefix 'KProductionProject where prefix _ = "PRJ"

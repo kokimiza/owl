@@ -18,6 +18,7 @@ import Domain.Shared.Money (Positive)
 import Domain.Shared.Reason (Reason)
 
 import Domain.Actor qualified as Actor
+import Domain.AgentActor qualified as AgentActor
 import Domain.Assessment qualified as A
 import Domain.Asset qualified as Asset
 import Domain.Book.Account qualified as Account
@@ -40,11 +41,13 @@ import Domain.Membership qualified as Membership
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Policy qualified as Policy
 import Domain.Preservation qualified as Preservation
+import Domain.ProductionProject qualified as ProductionProject
 import Domain.Reconciliation qualified as Reconciliation
 import Domain.Redaction qualified as Redaction
 import Domain.Reporting qualified as Report
 import Domain.Storage qualified as Storage
 import Domain.Tax qualified as Tax
+import Domain.TaxReturn qualified as TaxReturn
 import Domain.Taxpayer qualified as Taxpayer
 
 
@@ -101,6 +104,9 @@ data BookCommand
     | WriteMembership Membership.MembershipContext Membership.MembershipCommand
     | WriteActor Actor.ActorContext Actor.ActorCommand
     | WriteManagement Management.ManagementCommand
+    | WriteAgent AgentActor.AgentCommand
+    | WriteTaxReturn TaxReturn.TaxReturnCommand
+    | WriteProductionProject ProductionProject.ProductionProjectCommand
     | -- | 定期取引の発生回の下書き（MG9）。新しい仕訳 ID と発生回。確定はしない
       DraftRecurrence Journal.EntryId Occurrence
     | -- | 期首の取崩しの下書き（MG11）。新しい仕訳 ID、元の仕訳、今日。確定はしない
@@ -153,4 +159,7 @@ data BookError
     | ActorRegistryUnavailable
     | FounderUnavailable
     | BookManagementError Management.ManagementError
+    | BookAgentError AgentActor.AgentError
+    | BookTaxReturnError TaxReturn.TaxReturnError
+    | BookProductionProjectError ProductionProject.ProductionProjectError
     deriving stock (Data, Eq, Generic, Show)

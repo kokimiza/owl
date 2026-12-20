@@ -270,13 +270,16 @@ import Domain.Book
         , DraftScheduledReversal
         , Redact
         , WriteAccount
+        , WriteAgent
         , WriteEvidence
         , WriteJournal
         , WriteLegalRules
         , WriteManagement
         , WritePreservation
+        , WriteProductionProject
         , WriteStorage
         , WriteTax
+        , WriteTaxReturn
         , WriteTaxpayer
         )
     , BookError (..)
@@ -366,16 +369,19 @@ import Support.Rules (bundledRule, bundledRules)
 import Support.TaxpayerFixtures (individualProfile)
 
 import Application.Command.Membership.ChangePeerRole qualified as ChangeRoleCmd
+import Domain.AgentActor qualified as AgentActor
 import Domain.Book.Account qualified as Account
 import Domain.Evidence qualified as Evidence
 import Domain.Ledger.Journal qualified as Journal
 import Domain.Management qualified as Management
 import Domain.Master.JournalTemplate qualified as JournalTemplate
 import Domain.Preservation qualified as Preservation
+import Domain.ProductionProject qualified as ProductionProject
 import Domain.Redaction qualified as Redaction
 import Domain.Storage qualified as Storage
 import Domain.Tax qualified as Tax
 import Domain.Tax.Registration qualified as Registration
+import Domain.TaxReturn qualified as TaxReturn
 import Domain.Taxpayer qualified as Taxpayer
 
 
@@ -1050,6 +1056,122 @@ richHistory = recording \r -> do
                 ( Taxpayer.SelectConsumptionTaxMethod
                     period
                     (Taxpayer.MethodSelection Taxpayer.GeneralTaxation Map.empty Nothing Nothing)
+                )
+                :| []
+            )
+    agentReason <- reasonOf "運用の見直し"
+    inBook "register agent" \_ ->
+        pure
+            ( WriteAgent
+                ( AgentActor.RegisterAgent
+                    (mkId 9101)
+                    (AgentActor.AgentInput "モロ" (mkId 9100) [AgentActor.DraftJournal] Nothing)
+                )
+                :| []
+            )
+    inBook "agent drafts" \_ ->
+        pure
+            ( WriteAgent
+                ( AgentActor.DraftByAgent
+                    (mkId 9102)
+                    (mkId 9101)
+                    AgentActor.DraftJournal
+                    (fromGregorian 2027 3 1)
+                    "仕訳の下書き"
+                )
+                :| []
+            )
+    inBook "approve agent draft" \_ ->
+        pure
+            (WriteAgent (AgentActor.ApproveAgentDraft (mkId 9102) (mkId 9100) (fromGregorian 2027 3 2)) :| [])
+    inBook "agent drafts again" \_ ->
+        pure
+            ( WriteAgent
+                ( AgentActor.DraftByAgent
+                    (mkId 9103)
+                    (mkId 9101)
+                    AgentActor.DraftJournal
+                    (fromGregorian 2027 3 3)
+                    "別の下書き"
+                )
+                :| []
+            )
+    inBook "reject agent draft" \_ ->
+        pure (WriteAgent (AgentActor.RejectAgentDraft (mkId 9103) (mkId 9100) agentReason) :| [])
+    inBook "suspend agent" \_ ->
+        pure (WriteAgent (AgentActor.SuspendAgent (mkId 9101) agentReason) :| [])
+    inBook "revoke agent" \_ ->
+        pure (WriteAgent (AgentActor.RevokeAgent (mkId 9101) agentReason) :| [])
+    inBook "record tax return" \_ ->
+        pure
+            ( WriteTaxReturn
+                ( TaxReturn.RecordTaxReturn
+                    (mkId 9201)
+                    ( TaxReturn.TaxReturnInput
+                        TaxReturn.InitialReturn
+                        "所得税の確定申告"
+                        period
+                        (fromGregorian 2028 3 10)
+                        Nothing
+                        Nothing
+                        [ TaxReturn.FilingDifference
+                            "事業所得"
+                            (Money JPY 1000000)
+                            (Money JPY 980000)
+                            Nothing
+                        ]
+                    )
+                )
+                :| []
+            )
+    inBook "register production project" \_ ->
+        pure
+            ( WriteProductionProject
+                ( ProductionProject.RegisterProductionProject
+                    (mkId 9301)
+                    (ProductionProject.ProductionProjectInput "制作物" (fromGregorian 2027 1 1))
+                )
+                :| []
+            )
+    inBook "record production cost" \_ ->
+        pure
+            ( WriteProductionProject
+                ( ProductionProject.RecordProductionCost
+                    (mkId 9301)
+                    (fromGregorian 2027 2 1)
+                    (Money JPY 50000)
+                    "機材"
+                )
+                :| []
+            )
+    inBook "complete production project" \_ ->
+        pure
+            ( WriteProductionProject
+                (ProductionProject.CompleteProductionProject (mkId 9301) (fromGregorian 2027 6 1))
+                :| []
+            )
+    inBook "release production project" \_ ->
+        pure
+            ( WriteProductionProject
+                (ProductionProject.ReleaseProductionProject (mkId 9301) (fromGregorian 2027 7 1))
+                :| []
+            )
+    inBook "register abandoned project" \_ ->
+        pure
+            ( WriteProductionProject
+                ( ProductionProject.RegisterProductionProject
+                    (mkId 9302)
+                    (ProductionProject.ProductionProjectInput "中止した制作物" (fromGregorian 2027 1 1))
+                )
+                :| []
+            )
+    inBook "abandon production project" \_ ->
+        pure
+            ( WriteProductionProject
+                ( ProductionProject.AbandonProductionProject
+                    (mkId 9302)
+                    (fromGregorian 2027 3 1)
+                    "回収可能性なしと評価"
                 )
                 :| []
             )

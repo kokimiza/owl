@@ -208,6 +208,14 @@ spec = do
                 `shouldSatisfy` \case
                     Left es -> OverlappingTaxPeriod (profilePeriod a) `elem` es
                     Right _ -> False
+        it "T19-03 rejects switching the taxpayer form between tax periods (6.29.1)" $ do
+            set <- bundledRules
+            a <- individualProfile 2026
+            b <- corporateProfile "TP2027" (fromGregorian 2027 4 1) (fromGregorian 2028 3 31)
+            run set [RecordPeriodProfile a, RecordPeriodProfile b] (registered set)
+                `shouldSatisfy` \case
+                    Left es -> TaxpayerTypeChanged (profilePeriod b) `elem` es
+                    Right _ -> False
         it
             "rejects an individual period that is not a calendar year, and a filing extension for an individual"
             $ do

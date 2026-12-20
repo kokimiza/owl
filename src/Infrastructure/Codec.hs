@@ -84,6 +84,7 @@ import Domain.Shared.Money (Money, Positive, mkPositive, toMoney)
 import Domain.Shared.Reason (Reason, mkReason, reasonToText)
 
 import Domain.Actor.Registry qualified as ActorRegistry
+import Domain.AgentActor qualified as AgentActor
 import Domain.Assessment qualified as Assessment
 import Domain.Asset qualified as Asset
 import Domain.Book.Account qualified as Account
@@ -108,6 +109,7 @@ import Domain.Membership qualified as Membership
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Policy qualified as Policy
 import Domain.Preservation qualified as Preservation
+import Domain.ProductionProject qualified as ProductionProject
 import Domain.Reconciliation qualified as Reconciliation
 import Domain.Redaction qualified as Redaction
 import Domain.Reporting qualified as Reporting
@@ -119,6 +121,7 @@ import Domain.Shared.Ref qualified as Ref
 import Domain.Storage qualified as Storage
 import Domain.Tax qualified as Tax
 import Domain.Tax.Registration qualified as Registration
+import Domain.TaxReturn qualified as TaxReturn
 import Domain.Taxpayer qualified as Taxpayer
 
 
@@ -1476,6 +1479,66 @@ instance Stored Contract.ContractInput
 
 
 instance Stored Contract.ContractEvent
+
+
+instance Stored AgentActor.AgentPermission
+
+
+instance Stored AgentActor.AgentInput
+
+
+instance Stored AgentActor.AgentStateKind
+
+
+instance Stored AgentActor.AgentActor
+
+
+instance Stored AgentActor.DraftStatus
+
+
+instance Stored AgentActor.AgentDraft
+
+
+instance Stored AgentActor.AgentState
+
+
+instance Stored AgentActor.AgentEvent
+
+
+instance Stored TaxReturn.FilingKind
+
+
+instance Stored TaxReturn.FilingDifference
+
+
+instance Stored TaxReturn.TaxReturnInput
+
+
+instance Stored TaxReturn.TaxReturn
+
+
+instance Stored TaxReturn.TaxReturnState
+
+
+instance Stored TaxReturn.TaxReturnEvent
+
+
+instance Stored ProductionProject.ProjectStateKind
+
+
+instance Stored ProductionProject.ProductionCost
+
+
+instance Stored ProductionProject.ProductionProjectInput
+
+
+instance Stored ProductionProject.ProductionProject
+
+
+instance Stored ProductionProject.ProductionProjectState
+
+
+instance Stored ProductionProject.ProductionProjectEvent
 
 
 instance Stored DeadlineTypes.DeadlineCategory

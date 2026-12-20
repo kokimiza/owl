@@ -19,6 +19,7 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
 import Domain.Actor (ActorEvent)
+import Domain.AgentActor (AgentEvent)
 import Domain.Assessment (AssessmentEvent)
 import Domain.Asset (AssetEvent)
 import Domain.Book (TxHeader (..), TxLink (..))
@@ -43,6 +44,7 @@ import Domain.Membership (MembershipEvent)
 import Domain.Period.FiscalYear (PeriodEvent)
 import Domain.Policy (PolicyEvent)
 import Domain.Preservation (PreservationEvent)
+import Domain.ProductionProject (ProductionProjectEvent)
 import Domain.Reconciliation (ReconciliationEvent)
 import Domain.Redaction (RedactionEvent)
 import Domain.Reporting (ReportEvent)
@@ -54,6 +56,7 @@ import Domain.Shared.Money (Currency (JPY), Money (..), Positive)
 import Domain.Shared.Reason (Reason)
 import Domain.Storage (StorageEvent)
 import Domain.Tax (TaxEvent)
+import Domain.TaxReturn (TaxReturnEvent)
 import Domain.Taxpayer (TaxpayerEvent)
 import Infrastructure.Codec
 import Support.Fixtures (day, mkId)
@@ -117,6 +120,9 @@ allEventTags =
         , namesOf "MembershipEvent" (Proxy :: Proxy MembershipEvent)
         , namesOf "ActorEvent" (Proxy :: Proxy ActorEvent)
         , namesOf "ManagementEvent" (Proxy :: Proxy ManagementEvent)
+        , namesOf "AgentEvent" (Proxy :: Proxy AgentEvent)
+        , namesOf "TaxReturnEvent" (Proxy :: Proxy TaxReturnEvent)
+        , namesOf "ProductionProjectEvent" (Proxy :: Proxy ProductionProjectEvent)
         ]
 
 

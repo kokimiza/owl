@@ -38,6 +38,9 @@ library
         Domain.Shared.Epoch
         Domain.Book.Account
         Domain.Contract
+        Domain.AgentActor
+        Domain.TaxReturn
+        Domain.ProductionProject
         Domain.Master.Counterparty
         Domain.Master.JournalTemplate
         Domain.Deadline
