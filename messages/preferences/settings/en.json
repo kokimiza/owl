@@ -43,6 +43,36 @@
     },
     "business": {
       "text": "business standard"
+    },
+    "cobaltPaper": {
+      "text": "cobalt paper"
+    },
+    "indigoCream": {
+      "text": "indigo cream"
+    },
+    "violetApricot": {
+      "text": "violet apricot"
+    },
+    "pinkNoir": {
+      "text": "pink noir"
+    },
+    "limeCircuit": {
+      "text": "lime circuit"
+    },
+    "emeraldIvory": {
+      "text": "emerald ivory"
+    },
+    "lemonIndigo": {
+      "text": "lemon indigo"
+    },
+    "raspberrySky": {
+      "text": "raspberry sky"
+    },
+    "mintAbyss": {
+      "text": "mint abyss"
+    },
+    "palmSilver": {
+      "text": "palm silver"
     }
   },
   "themeLabel": {

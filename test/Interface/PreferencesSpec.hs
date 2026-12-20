@@ -35,7 +35,7 @@ spec = describe "Preferences" $ do
                 , t <- [minBound .. maxBound]
                 , s <- pulseChoices
                 ]
-        length every `shouldBe` 2 * 5 * 8
+        length every `shouldBe` 2 * 15 * 8
         mapM_
             ( \p -> do
                 savePreferences file p `shouldReturn` Right ()

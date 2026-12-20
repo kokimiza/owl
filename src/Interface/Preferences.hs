@@ -54,6 +54,26 @@ data Theme
       Amber
     | -- | レトロ（丸い罫線と鮮やかな札）
       Retro
+    | -- | コバルトペーパー（青と白）
+      CobaltPaper
+    | -- | インディゴクリーム（濃い青とクリーム）
+      IndigoCream
+    | -- | バイオレットアプリコット（紫とアプリコット）
+      VioletApricot
+    | -- | ピンクノワール（桃と黒紫）
+      PinkNoir
+    | -- | ライムサーキット（ライムと黒）
+      LimeCircuit
+    | -- | エメラルドアイボリー（深緑と象牙）
+      EmeraldIvory
+    | -- | レモンインディゴ（黄と藍）
+      LemonIndigo
+    | -- | ラズベリースカイ（赤紫と淡い青）
+      RaspberrySky
+    | -- | ミントアビス（翠と深い青緑）
+      MintAbyss
+    | -- | パームシルバー（パーム緑と銀）
+      PalmSilver
     | -- | 色を使わない（明るさと太さだけ）
       Monochrome
     deriving stock (Bounded, Enum, Eq, Ord, Show)
@@ -164,6 +184,16 @@ themeCode = \case
     Phosphor -> "phosphor"
     Amber -> "amber"
     Retro -> "retro"
+    CobaltPaper -> "cobalt-paper"
+    IndigoCream -> "indigo-cream"
+    VioletApricot -> "violet-apricot"
+    PinkNoir -> "pink-noir"
+    LimeCircuit -> "lime-circuit"
+    EmeraldIvory -> "emerald-ivory"
+    LemonIndigo -> "lemon-indigo"
+    RaspberrySky -> "raspberry-sky"
+    MintAbyss -> "mint-abyss"
+    PalmSilver -> "palm-silver"
     Monochrome -> "monochrome"
 
 

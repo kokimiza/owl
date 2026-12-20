@@ -37,6 +37,36 @@
     },
     "business": {
       "text": "業務用標準"
+    },
+    "cobaltPaper": {
+      "text": "コバルトペーパー"
+    },
+    "indigoCream": {
+      "text": "インディゴクリーム"
+    },
+    "violetApricot": {
+      "text": "バイオレットアプリコット"
+    },
+    "pinkNoir": {
+      "text": "ピンクノワール"
+    },
+    "limeCircuit": {
+      "text": "ライムサーキット"
+    },
+    "emeraldIvory": {
+      "text": "エメラルドアイボリー"
+    },
+    "lemonIndigo": {
+      "text": "レモンインディゴ"
+    },
+    "raspberrySky": {
+      "text": "ラズベリースカイ"
+    },
+    "mintAbyss": {
+      "text": "ミントアビス"
+    },
+    "palmSilver": {
+      "text": "パームシルバー"
     }
   },
   "themeLabel": {

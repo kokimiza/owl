@@ -16,8 +16,24 @@ spec = do
                 `shouldBe` [Japanese, English, Japanese]
             prefLanguage (adjust LanguageRow Previous defaultPreferences) `shouldBe` English
         it "steps the theme through every theme" $
-            map prefTheme (take 6 (iterate (adjust ThemeRow Next) defaultPreferences))
-                `shouldBe` [Business, Phosphor, Amber, Retro, Monochrome, Business]
+            map prefTheme (take 16 (iterate (adjust ThemeRow Next) defaultPreferences))
+                `shouldBe` [ Business
+                           , Phosphor
+                           , Amber
+                           , Retro
+                           , CobaltPaper
+                           , IndigoCream
+                           , VioletApricot
+                           , PinkNoir
+                           , LimeCircuit
+                           , EmeraldIvory
+                           , LemonIndigo
+                           , RaspberrySky
+                           , MintAbyss
+                           , PalmSilver
+                           , Monochrome
+                           , Business
+                           ]
         it "steps the pulse seconds through the choices in order and wraps around" $ do
             let
                 from2 = defaultPreferences {prefPulseSeconds = 2}

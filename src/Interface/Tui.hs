@@ -19,6 +19,7 @@ import Brick.Main (App (..), customMainWithDefaultVty, halt, showCursorNamed)
 import Brick.Types (BrickEvent (..), EventM, Widget, nestEventM')
 import Brick.Widgets.Core
     ( Padding (..)
+    , fill
     , padBottom
     , txt
     , vBox
@@ -610,8 +611,9 @@ draw t =
                                     (versionLabel (T.pack (showVersion version)))
                                 , screen
                                 ]
+                       , fill ' '
                        ]
-            [] -> []
+            [] -> [fill ' ']
         -- 今いる画面までの道筋
         crumbs = \case
             Browsing -> [screenLabel (journal t)]

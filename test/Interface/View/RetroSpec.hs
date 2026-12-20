@@ -33,6 +33,7 @@ import Interface.View.Theme
     , borderStyleFor
     , panelAttr
     , progressAttr
+    , selectedAttr
     , statusBarAttr
     )
 
@@ -71,6 +72,15 @@ spec = do
             borderStyleFor Amber `shouldBe` unicodeBold
             borderStyleFor Retro `shouldBe` unicodeRounded
             borderStyleFor Monochrome `shouldBe` ascii
+        it "paints the selected row with each colour theme's accent" $ do
+            let
+                selectedBg theme =
+                    Vty.attrBackColor (attrMapLookup selectedAttr (attributes theme))
+            selectedBg CobaltPaper `shouldBe` Vty.SetTo (Vty.RGBColor 0x00 0x57 0xFF)
+            selectedBg PinkNoir `shouldBe` Vty.SetTo (Vty.RGBColor 0xFF 0x46 0x96)
+            selectedBg LemonIndigo `shouldBe` Vty.SetTo (Vty.RGBColor 0xFF 0xF2 0x75)
+            selectedBg PalmSilver `shouldBe` Vty.SetTo (Vty.RGBColor 0x1F 0x6F 0x43)
+            borderStyleFor CobaltPaper `shouldBe` unicode
         it "defines the retro component attributes in every theme" $
             mapM_
                 ( \theme ->

@@ -29,6 +29,35 @@ spec = do
                 screen = presentSettings LanguageRow (Preferences Japanese Phosphor 6 Nothing)
             settingsTitle screen `shouldBe` "設定"
             map lineValue (settingsLines screen) `shouldBe` ["日本語", "燐光グリーン", "6 秒"]
+        it "names the ten colour themes in Japanese and English" $ do
+            map
+                (settingsText Japanese . ThemeName)
+                [ CobaltPaper
+                , IndigoCream
+                , VioletApricot
+                , PinkNoir
+                , LimeCircuit
+                , EmeraldIvory
+                , LemonIndigo
+                , RaspberrySky
+                , MintAbyss
+                , PalmSilver
+                ]
+                `shouldBe` [ "コバルトペーパー"
+                           , "インディゴクリーム"
+                           , "バイオレットアプリコット"
+                           , "ピンクノワール"
+                           , "ライムサーキット"
+                           , "エメラルドアイボリー"
+                           , "レモンインディゴ"
+                           , "ラズベリースカイ"
+                           , "ミントアビス"
+                           , "パームシルバー"
+                           ]
+            map
+                (settingsText English . ThemeName)
+                [CobaltPaper, PinkNoir, PalmSilver]
+                `shouldBe` ["cobalt paper", "pink noir", "palm silver"]
         it "names each language in that language whatever the screen's language" $
             [settingsText screen (LanguageName l) | screen <- [English, Japanese], l <- [English, Japanese]]
                 `shouldBe` ["English", "日本語", "English", "日本語"]
