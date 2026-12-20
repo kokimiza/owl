@@ -26,6 +26,7 @@ import Domain.Closing (ClosingEvent)
 import Domain.Contract (ContractEvent)
 import Domain.Deadline (DeadlineEvent)
 import Domain.Decision (DecisionEvent)
+import Domain.EntityLifecycle (LifecycleEvent)
 import Domain.Evidence (EvidenceEvent)
 import Domain.Fact (FactEvent)
 import Domain.Ingestion (IngestionEvent)
@@ -43,6 +44,7 @@ import Domain.ProductionProject (ProductionProjectEvent)
 import Domain.Reconciliation (ReconciliationEvent)
 import Domain.Redaction (RedactionEvent)
 import Domain.Reporting (ReportEvent)
+import Domain.Royalty (RoyaltyEvent)
 import Domain.Shared.Id (Id, Kind (KAccount, KFact))
 import Domain.Storage (StorageEvent)
 import Domain.Tax (TaxEvent)
@@ -83,6 +85,8 @@ data DomainEvent
     | AgentEvent AgentEvent
     | TaxReturnEvent TaxReturnEvent
     | ProductionProjectEvent ProductionProjectEvent
+    | RoyaltyEvent RoyaltyEvent
+    | LifecycleEvent LifecycleEvent
     deriving stock (Data, Eq, Generic, Show)
 
 

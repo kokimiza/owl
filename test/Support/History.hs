@@ -274,9 +274,11 @@ import Domain.Book
         , WriteEvidence
         , WriteJournal
         , WriteLegalRules
+        , WriteLifecycle
         , WriteManagement
         , WritePreservation
         , WriteProductionProject
+        , WriteRoyalty
         , WriteStorage
         , WriteTax
         , WriteTaxReturn
@@ -331,6 +333,7 @@ import Domain.Membership
     , mkMemberSigningKey
     , ownerRecoveryMessage
     )
+import Domain.Period.FiscalYear (FiscalYearId (..))
 import Domain.Policy (StandardRef (IAS1), Treatment (..))
 import Domain.Reconciliation (DifferenceKind (..))
 import Domain.Reporting (Issuance (..), IssueChannel (..), ReportBasis (..), ReportKind (..))
@@ -371,6 +374,7 @@ import Support.TaxpayerFixtures (individualProfile)
 import Application.Command.Membership.ChangePeerRole qualified as ChangeRoleCmd
 import Domain.AgentActor qualified as AgentActor
 import Domain.Book.Account qualified as Account
+import Domain.EntityLifecycle qualified as Lifecycle
 import Domain.Evidence qualified as Evidence
 import Domain.Ledger.Journal qualified as Journal
 import Domain.Management qualified as Management
@@ -378,6 +382,7 @@ import Domain.Master.JournalTemplate qualified as JournalTemplate
 import Domain.Preservation qualified as Preservation
 import Domain.ProductionProject qualified as ProductionProject
 import Domain.Redaction qualified as Redaction
+import Domain.Royalty qualified as Royalty
 import Domain.Storage qualified as Storage
 import Domain.Tax qualified as Tax
 import Domain.Tax.Registration qualified as Registration
@@ -1172,6 +1177,83 @@ richHistory = recording \r -> do
                     (mkId 9302)
                     (fromGregorian 2027 3 1)
                     "回収可能性なしと評価"
+                )
+                :| []
+            )
+    inBook "record royalty estimate" \_ ->
+        pure
+            ( WriteRoyalty
+                ( Royalty.RecordRoyaltyEstimate
+                    (mkId 9401)
+                    ( Royalty.RoyaltyEstimateInput
+                        (mkId 9400)
+                        (fromGregorian 2027 4 1)
+                        (fromGregorian 2027 6 30)
+                        Royalty.ExpectedValue
+                        (Money JPY 100000)
+                        (Just (Money JPY 60000))
+                        (Just "戻入の可能性を排除できない")
+                        "契約の料率と販売見込み"
+                        (fromGregorian 2027 4 15)
+                    )
+                )
+                :| []
+            )
+    inBook "record royalty report" \_ ->
+        pure
+            ( WriteRoyalty
+                ( Royalty.RecordRoyaltyReport
+                    (mkId 9402)
+                    ( Royalty.RoyaltyReportInput
+                        (mkId 9400)
+                        (fromGregorian 2027 4 1)
+                        (fromGregorian 2027 6 30)
+                        (Money JPY 75000)
+                        (fromGregorian 2027 7 20)
+                        "ライセンシーの四半期報告"
+                    )
+                )
+                :| []
+            )
+    inBook "record fiscal year change" \_ ->
+        pure
+            ( WriteLifecycle
+                ( Lifecycle.RecordFiscalYearChange
+                    (mkId 9501)
+                    ( Lifecycle.FiscalYearChangeInput
+                        (FiscalYearId "FY2028")
+                        (fromGregorian 2027 12 15)
+                        "決算期を変更する"
+                    )
+                )
+                :| []
+            )
+    inBook "record closure" \_ ->
+        pure
+            ( WriteLifecycle
+                ( Lifecycle.RecordClosure
+                    (mkId 9502)
+                    ( Lifecycle.ClosureInput
+                        Lifecycle.BusinessClosure
+                        (fromGregorian 2030 12 31)
+                        "制作活動を終了する"
+                    )
+                )
+                :| []
+            )
+    inBook "record going concern assessment" \_ ->
+        pure
+            ( WriteLifecycle
+                ( Lifecycle.RecordGoingConcernAssessment
+                    (mkId 9503)
+                    ( Lifecycle.GoingConcernAssessmentInput
+                        (fromGregorian 2027 12 31)
+                        "2027年"
+                        Lifecycle.MaterialUncertainty
+                        "収益がなく制作費の支出が続いている"
+                        (Just "受注活動と支出の見直しを行う")
+                        "本人"
+                    )
                 )
                 :| []
             )

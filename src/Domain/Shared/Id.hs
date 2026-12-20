@@ -72,6 +72,11 @@ data Kind
     | KAgentDraft
     | KTaxReturn
     | KProductionProject
+    | KRoyaltyEstimate
+    | KRoyaltyReport
+    | KFiscalYearChange
+    | KClosure
+    | KGoingConcernAssessment
 
 
 newtype Id (k :: Kind) = Id UUID
@@ -257,3 +262,18 @@ instance HasPrefix 'KTaxReturn where prefix _ = "RTN"
 
 
 instance HasPrefix 'KProductionProject where prefix _ = "PRJ"
+
+
+instance HasPrefix 'KRoyaltyEstimate where prefix _ = "RYE"
+
+
+instance HasPrefix 'KRoyaltyReport where prefix _ = "RYR"
+
+
+instance HasPrefix 'KFiscalYearChange where prefix _ = "FYC"
+
+
+instance HasPrefix 'KClosure where prefix _ = "CLS"
+
+
+instance HasPrefix 'KGoingConcernAssessment where prefix _ = "GCN"

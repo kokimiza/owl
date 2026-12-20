@@ -41,6 +41,8 @@ library
         Domain.AgentActor
         Domain.TaxReturn
         Domain.ProductionProject
+        Domain.Royalty
+        Domain.EntityLifecycle
         Domain.Master.Counterparty
         Domain.Master.JournalTemplate
         Domain.Deadline

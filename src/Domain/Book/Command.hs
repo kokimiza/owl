@@ -28,6 +28,7 @@ import Domain.Contract qualified as Contract
 import Domain.Correction qualified as Correction
 import Domain.Deadline qualified as Deadline
 import Domain.Decision qualified as Decision
+import Domain.EntityLifecycle qualified as Lifecycle
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
@@ -45,6 +46,7 @@ import Domain.ProductionProject qualified as ProductionProject
 import Domain.Reconciliation qualified as Reconciliation
 import Domain.Redaction qualified as Redaction
 import Domain.Reporting qualified as Report
+import Domain.Royalty qualified as Royalty
 import Domain.Storage qualified as Storage
 import Domain.Tax qualified as Tax
 import Domain.TaxReturn qualified as TaxReturn
@@ -107,6 +109,8 @@ data BookCommand
     | WriteAgent AgentActor.AgentCommand
     | WriteTaxReturn TaxReturn.TaxReturnCommand
     | WriteProductionProject ProductionProject.ProductionProjectCommand
+    | WriteRoyalty Royalty.RoyaltyCommand
+    | WriteLifecycle Lifecycle.LifecycleCommand
     | -- | 定期取引の発生回の下書き（MG9）。新しい仕訳 ID と発生回。確定はしない
       DraftRecurrence Journal.EntryId Occurrence
     | -- | 期首の取崩しの下書き（MG11）。新しい仕訳 ID、元の仕訳、今日。確定はしない
@@ -162,4 +166,6 @@ data BookError
     | BookAgentError AgentActor.AgentError
     | BookTaxReturnError TaxReturn.TaxReturnError
     | BookProductionProjectError ProductionProject.ProductionProjectError
+    | BookRoyaltyError Royalty.RoyaltyError
+    | BookLifecycleError Lifecycle.LifecycleError
     deriving stock (Data, Eq, Generic, Show)

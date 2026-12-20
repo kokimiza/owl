@@ -52,6 +52,7 @@ import Domain.Contract qualified as Contract
 import Domain.Correction qualified as Correction
 import Domain.Deadline qualified as Deadline
 import Domain.Decision qualified as Decision
+import Domain.EntityLifecycle qualified as Lifecycle
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
@@ -69,6 +70,7 @@ import Domain.ProductionProject qualified as ProductionProject
 import Domain.Reconciliation qualified as Reconciliation
 import Domain.Redaction qualified as Redaction
 import Domain.Reporting qualified as Report
+import Domain.Royalty qualified as Royalty
 import Domain.Storage qualified as Storage
 import Domain.Tax qualified as Tax
 import Domain.TaxReturn qualified as TaxReturn
@@ -276,6 +278,15 @@ decideInBook book command state = case command of
     WriteProductionProject projectCommand ->
         events BookProductionProjectError ProductionProjectEvent $
             ProductionProject.decide projectCommand (bookProductionProjects state)
+    WriteRoyalty royaltyCommand ->
+        events BookRoyaltyError RoyaltyEvent $
+            Royalty.decide royaltyCommand (bookRoyalties state)
+    WriteLifecycle lifecycleCommand ->
+        events BookLifecycleError LifecycleEvent $
+            Lifecycle.decide
+                (map Period.fiscalYearId (Period.fiscalYears (bookYears state)))
+                lifecycleCommand
+                (bookLifecycle state)
     DraftRecurrence entry occurrence ->
         bimap
             (map BookManagementError)

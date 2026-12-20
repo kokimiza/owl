@@ -35,6 +35,8 @@ module Domain.Book.State
     , bookAgents
     , bookTaxReturns
     , bookProductionProjects
+    , bookRoyalties
+    , bookLifecycle
     , recordTransaction
     , hasTransaction
     , hasAnyTransaction
@@ -68,6 +70,7 @@ import Domain.Closing qualified as Closing
 import Domain.Contract qualified as Contract
 import Domain.Deadline qualified as Deadline
 import Domain.Decision qualified as Decision
+import Domain.EntityLifecycle qualified as Lifecycle
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
@@ -85,6 +88,7 @@ import Domain.ProductionProject qualified as ProductionProject
 import Domain.Reconciliation qualified as Reconciliation
 import Domain.Redaction qualified as Redaction
 import Domain.Reporting qualified as Report
+import Domain.Royalty qualified as Royalty
 import Domain.Storage qualified as Storage
 import Domain.Tax qualified as Tax
 import Domain.TaxReturn qualified as TaxReturn
@@ -124,6 +128,8 @@ data BookState = BookState {
     , agentState :: AgentActor.AgentState
     , taxReturnState :: TaxReturn.TaxReturnState
     , productionProjectState :: ProductionProject.ProductionProjectState
+    , royaltyState :: Royalty.RoyaltyState
+    , lifecycleState :: Lifecycle.LifecycleState
     , -- この Tx で Membership の変更により Epoch が進んだか（利用者の変更の適用 Epoch の判定）
       epochAdvancedInTx :: Bool
     , -- この Tx に利用者の構成の変更があり、記録のときに Epoch を進めるか
@@ -169,6 +175,8 @@ emptyBookState =
         AgentActor.emptyAgents
         TaxReturn.emptyTaxReturns
         ProductionProject.emptyProductionProjects
+        Royalty.emptyRoyalties
+        Lifecycle.emptyLifecycle
         False
         False
         Nothing
@@ -309,6 +317,14 @@ bookProductionProjects :: BookState -> ProductionProject.ProductionProjectState
 bookProductionProjects = productionProjectState
 
 
+bookRoyalties :: BookState -> Royalty.RoyaltyState
+bookRoyalties = royaltyState
+
+
+bookLifecycle :: BookState -> Lifecycle.LifecycleState
+bookLifecycle = lifecycleState
+
+
 {- | Tx を記録し、末端にする。
 
 利用者の構成の変更を含む Tx は、Membership の変更で既に進んでいなければ、
@@ -415,6 +431,9 @@ applyEvent state = \case
             productionProjectState =
                 ProductionProject.applyEvent (bookProductionProjects state) event
             }
+    RoyaltyEvent event -> state {royaltyState = Royalty.applyEvent (bookRoyalties state) event}
+    LifecycleEvent event ->
+        state {lifecycleState = Lifecycle.applyEvent (bookLifecycle state) event}
     ActorEvent event ->
         state {
             actorState =

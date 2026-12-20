@@ -95,6 +95,7 @@ import Domain.Contract qualified as Contract
 import Domain.Deadline qualified as Deadline
 import Domain.Deadline.Types qualified as DeadlineTypes
 import Domain.Decision qualified as Decision
+import Domain.EntityLifecycle qualified as Lifecycle
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
@@ -113,6 +114,7 @@ import Domain.ProductionProject qualified as ProductionProject
 import Domain.Reconciliation qualified as Reconciliation
 import Domain.Redaction qualified as Redaction
 import Domain.Reporting qualified as Reporting
+import Domain.Royalty qualified as Royalty
 import Domain.Shared.Actor qualified as Actor
 import Domain.Shared.Check qualified as Check
 import Domain.Shared.Id qualified as Id
@@ -1539,6 +1541,57 @@ instance Stored ProductionProject.ProductionProjectState
 
 
 instance Stored ProductionProject.ProductionProjectEvent
+
+
+instance Stored Royalty.EstimateMethod
+
+
+instance Stored Royalty.RoyaltyEstimateInput
+
+
+instance Stored Royalty.RoyaltyReportInput
+
+
+instance Stored Royalty.RoyaltyEstimate
+
+
+instance Stored Royalty.RoyaltyReport
+
+
+instance Stored Royalty.RoyaltyState
+
+
+instance Stored Royalty.RoyaltyEvent
+
+
+instance Stored Lifecycle.FiscalYearChangeInput
+
+
+instance Stored Lifecycle.ClosureKind
+
+
+instance Stored Lifecycle.ClosureInput
+
+
+instance Stored Lifecycle.GoingConcernConclusion
+
+
+instance Stored Lifecycle.GoingConcernAssessmentInput
+
+
+instance Stored Lifecycle.FiscalYearChange
+
+
+instance Stored Lifecycle.Closure
+
+
+instance Stored Lifecycle.GoingConcernAssessment
+
+
+instance Stored Lifecycle.LifecycleState
+
+
+instance Stored Lifecycle.LifecycleEvent
 
 
 instance Stored DeadlineTypes.DeadlineCategory
