@@ -15,10 +15,11 @@ import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.Csv qualified as Csv
 import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
 
 import Application.Command.Book.CreateBook (createBook)
 import Domain.Book (bookPreservation, bookStorage)
-import Domain.Shared.Actor (Actor (..))
+import Domain.Shared.Actor (Actor (..), declaredUser)
 import Domain.Shared.Money (Currency (..), Money (..))
 import Infrastructure.OpenBook
 import Infrastructure.Storage.Local (requireOperation)
@@ -68,7 +69,7 @@ query = Search (Just day) (Just day) (Just amount) (Just amount) (Just "EXAMPLE"
 
 
 reopen :: FilePath -> IO OpenBook
-reopen dir = expectRight (openBook testKeys testPeer (User "owner") dir)
+reopen dir = expectRight (openBook testKeys testPeer (declaredUser "owner") dir)
 
 
 withOriginal :: ActionWith Fixture -> IO ()
@@ -119,7 +120,7 @@ spec = around withOriginal $ describe "electronic originals" do
             duplicate <- registerDisk saved S.LocalFilesystem external
             isLeft duplicate `shouldBe` True
             storedTxCount f.root `shouldReturn` 3
-        for_ [S.DeleteObject, S.MoveObject, S.CheckRetention, S.EnumerateCandidates] \op ->
+        for_ [S.DeleteObject, S.MoveObject, S.CheckRetention] \op ->
             it ("ST2 rejects " <> show op) \_ -> do
                 requireOperation op `shouldBe` Left (UnsupportedOperation op)
     describe "importOriginal" do
@@ -183,6 +184,9 @@ spec = around withOriginal $ describe "electronic originals" do
                 output = T.unlines (presentOriginal Japanese now saved.openedState key)
             output `shouldSatisfy` T.isInfixOf name
             output `shouldSatisfy` T.isInfixOf "要確認"
+            output `shouldSatisfy` (not . T.isInfixOf "LocalFilesystem")
+            output `shouldSatisfy` (not . T.isInfixOf "ListObjects")
+            output `shouldSatisfy` (not . T.isInfixOf "Unconfirmed")
         it "AC-078 combines inclusive bounds and case-folded names" \f -> do
             searchOriginals f.book query `shouldReturn` (Rebuilt, [f.evidence])
         for_
@@ -290,6 +294,33 @@ spec = around withOriginal $ describe "electronic originals" do
                 _ -> expectationFailure "Expected one CSV data row"
             recorded <- measures f
             recorded `shouldContain` [P.ExportedForInspection]
+            -- FR-INS-005: 同じフォルダに完全版の区画（会計記録・判定・訂正・監査の証跡）
+            complete <- BS.readFile (out </> "complete.json")
+            complete `shouldSatisfy` BS.isInfixOf "\"kind\": \"inspection\""
+            complete `shouldSatisfy` BS.isInfixOf "\"audit_trail\""
+            complete `shouldSatisfy` BS.isInfixOf "\"needs_review\""
+            complete `shouldSatisfy` BS.isInfixOf "\"encrypted\": false"
+            -- 表紙（README）・人間向け原本名・日本語index・帳簿の表を同梱する
+            readme <- BS.readFile (out </> "README.txt")
+            TE.decodeUtf8 readme `shouldSatisfy` T.isInfixOf "税務調査向け出力"
+            TE.decodeUtf8 readme `shouldSatisfy` T.isInfixOf "対象期間"
+            TE.decodeUtf8 readme `shouldSatisfy` T.isInfixOf "ファイル一覧"
+            TE.decodeUtf8 readme `shouldSatisfy` T.isInfixOf "検索方法"
+            TE.decodeUtf8 readme `shouldSatisfy` T.isInfixOf "index.csv"
+            names <- listDirectory (out </> "originals")
+            names `shouldSatisfy` all (T.isSuffixOf ".pdf" . T.pack)
+            csvBytes <- BS.readFile (out </> "index.csv")
+            BS.take 3 csvBytes `shouldBe` BS.pack [0xEF, 0xBB, 0xBF]
+            TE.decodeUtf8 csvBytes `shouldSatisfy` T.isInfixOf "分類"
+            TE.decodeUtf8 csvBytes `shouldSatisfy` T.isInfixOf "検証結果"
+            TE.decodeUtf8 csvBytes `shouldSatisfy` T.isInfixOf "文書種別"
+            TE.decodeUtf8 csvBytes `shouldSatisfy` T.isInfixOf "関連仕訳ID"
+            TE.decodeUtf8 csvBytes `shouldSatisfy` T.isInfixOf "勘定科目"
+            for_
+                ["01_仕訳帳.csv", "02_総勘定元帳.csv", "03_試算表.csv", "04_貸借対照表.csv", "05_損益計算書.csv"]
+                \name ->
+                    BS.readFile (out </> name) >>= \bytes ->
+                        BS.take 3 bytes `shouldBe` BS.pack [0xEF, 0xBB, 0xBF]
         it "FR-INS-004 lists missing originals without recording success" \f -> do
             path <- original f.disk
             removeFile path
@@ -298,6 +329,6 @@ spec = around withOriginal $ describe "electronic originals" do
             (_, results) <- expectRight (exportOriginals f.book f.disk day day out)
             results `shouldBe` [S.Failed S.ObjectNotFound]
             csv <- BS.readFile (out </> "index.csv")
-            csv `shouldSatisfy` BS.isInfixOf "ObjectNotFound"
+            TE.decodeUtf8 csv `shouldSatisfy` T.isInfixOf "原本が見つからない"
             recorded <- measures f
             recorded `shouldNotContain` [P.ExportedForInspection]

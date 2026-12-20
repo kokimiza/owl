@@ -15,11 +15,13 @@ module Interface.Preferences
     , resolveLanguage
     , loadLanguage
     , loadChosenPreferences
+    , loadDefaultActor
+    , saveDefaultActor
     )
 where
 
 import Control.Exception (IOException, try)
-import Data.Aeson (FromJSON (..), ToJSON (..), object, withObject, (.:), (.=))
+import Data.Aeson (FromJSON (..), ToJSON (..), object, withObject, (.:), (.:?), (.=))
 import Data.Aeson.Types (Parser)
 import Data.Maybe (mapMaybe)
 import Data.Text (Text)
@@ -44,10 +46,34 @@ import Interface.Catalog.Language (Language (..), languageOfLocale, localeOf)
 
 -- | 画面の色の組。
 data Theme
-    = -- | 緑の燐光（既定）
+    = -- | 業務用標準（既定。落ち着いた青と白）
+      Business
+    | -- | 緑の燐光
       Phosphor
     | -- | 琥珀色の端末
       Amber
+    | -- | レトロ（丸い罫線と鮮やかな札）
+      Retro
+    | -- | コバルトペーパー（青と白）
+      CobaltPaper
+    | -- | インディゴクリーム（濃い青とクリーム）
+      IndigoCream
+    | -- | バイオレットアプリコット（紫とアプリコット）
+      VioletApricot
+    | -- | ピンクノワール（桃と黒紫）
+      PinkNoir
+    | -- | ライムサーキット（ライムと黒）
+      LimeCircuit
+    | -- | エメラルドアイボリー（深緑と象牙）
+      EmeraldIvory
+    | -- | レモンインディゴ（黄と藍）
+      LemonIndigo
+    | -- | ラズベリースカイ（赤紫と淡い青）
+      RaspberrySky
+    | -- | ミントアビス（翠と深い青緑）
+      MintAbyss
+    | -- | パームシルバー（パーム緑と銀）
+      PalmSilver
     | -- | 色を使わない（明るさと太さだけ）
       Monochrome
     deriving stock (Bounded, Enum, Eq, Ord, Show)
@@ -58,6 +84,8 @@ data Preferences = Preferences {
     , prefTheme :: Theme
     , prefPulseSeconds :: Int
     -- ^ 通信の表示の行が消えるまでの秒数（'pulseChoices' のどれか）
+    , prefDefaultActor :: Maybe Text
+    -- ^ この端末の既定の利用者（Actor ID、6.25.3）。秘密ではない
     }
     deriving stock (Eq, Show)
 
@@ -69,7 +97,7 @@ data PreferencesError
 
 
 defaultPreferences :: Preferences
-defaultPreferences = Preferences English Phosphor 6
+defaultPreferences = Preferences Japanese Business 6 Nothing
 
 
 -- | 選べる秒数（昇順）。
@@ -122,6 +150,7 @@ instance ToJSON Stored where
             , "language" .= languageCode (prefLanguage p)
             , "theme" .= themeCode (prefTheme p)
             , "pulseSeconds" .= prefPulseSeconds p
+            , "defaultActor" .= prefDefaultActor p
             ]
 
 
@@ -136,6 +165,7 @@ instance FromJSON Stored where
                         <$> (o .: "language" >>= fromCode languageCode)
                         <*> (o .: "theme" >>= fromCode themeCode)
                         <*> (o .: "pulseSeconds" >>= \s -> if s `elem` pulseChoices then pure s else fail "duration")
+                        <*> o .:? "defaultActor"
 
 
 fromCode :: (Bounded a, Enum a) => (a -> Text) -> Text -> Parser a
@@ -150,13 +180,25 @@ languageCode = \case
 
 themeCode :: Theme -> Text
 themeCode = \case
+    Business -> "business"
     Phosphor -> "phosphor"
     Amber -> "amber"
+    Retro -> "retro"
+    CobaltPaper -> "cobalt-paper"
+    IndigoCream -> "indigo-cream"
+    VioletApricot -> "violet-apricot"
+    PinkNoir -> "pink-noir"
+    LimeCircuit -> "lime-circuit"
+    EmeraldIvory -> "emerald-ivory"
+    LemonIndigo -> "lemon-indigo"
+    RaspberrySky -> "raspberry-sky"
+    MintAbyss -> "mint-abyss"
+    PalmSilver -> "palm-silver"
     Monochrome -> "monochrome"
 
 
 {- | 言語決定の一元化（設計書 11.7.2）：保存済み設定があればそれを優先し、
-なければ環境（@OWL_LANG@、@LANG@、@LC_ALL@ の順）から解決し、最後は英語。
+なければ環境（@OWL_LANG@、@LANG@、@LC_ALL@ の順）から解決し、最後は日本語。
 解決は haraglide の 'resolveLocale' で入口に一度だけ行う。
 -}
 resolveLanguage :: Maybe Language -> [Text] -> Language
@@ -167,7 +209,7 @@ resolveLanguage saved environment =
             LocalePreference {
                 preferredExplicit = localeOf <$> saved
                 , preferredEnvironment = mapMaybe environmentLocale environment
-                , preferredFallback = localeOf English
+                , preferredFallback = localeOf Japanese
                 }
         )
     where
@@ -203,3 +245,22 @@ loadChosenPreferences = do
                     resolveLanguage saved (map T.pack environment)
                 }
     pure (chosen, loaded)
+
+
+-- | 既定の利用者（Actor ID の文字列）。設定が読めなければ 'Nothing'。
+loadDefaultActor :: IO (Maybe Text)
+loadDefaultActor = do
+    file <- preferencesFile
+    loaded <- loadPreferences file
+    pure (either (const Nothing) prefDefaultActor loaded)
+
+
+-- | 既定の利用者を保存する。他の設定は保つ。
+saveDefaultActor :: Text -> IO ()
+saveDefaultActor actor = do
+    file <- preferencesFile
+    loaded <- loadPreferences file
+    let
+        base = either (const defaultPreferences) id loaded
+    _ <- savePreferences file base {prefDefaultActor = Just actor}
+    pure ()

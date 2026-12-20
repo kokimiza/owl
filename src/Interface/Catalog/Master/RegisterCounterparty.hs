@@ -35,6 +35,8 @@ registerCounterpartyFieldLabel lang = \case
     RegisterCounterpartyName -> fieldRegisterCounterpartyName (localeOf lang)
     RegisterCounterpartyKana -> fieldRegisterCounterpartyKana (localeOf lang)
     RegisterCounterpartyRegistration -> fieldRegisterCounterpartyRegistration (localeOf lang)
+    RegisterCounterpartyPaymentTerms -> fieldRegisterCounterpartyPaymentTerms (localeOf lang)
+    RegisterCounterpartyInvoiceCheckedOn -> fieldRegisterCounterpartyInvoiceCheckedOn (localeOf lang)
     RegisterCounterpartyRoles -> fieldRegisterCounterpartyRoles (localeOf lang)
 
 

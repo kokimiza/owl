@@ -1,24 +1,170 @@
 {
   "adjusts": {
-    "$params": { "entry": "Text" },
+    "$params": {
+      "entry": "Text"
+    },
     "text": "adjusts {entry}"
   },
   "corrects": {
-    "$params": { "entry": "Text" },
+    "$params": {
+      "entry": "Text"
+    },
     "text": "corrects {entry}"
   },
-  "label": { "text": " Journal " },
-  "noEntriesYet": { "text": "No journal entries yet. Press n to record a transaction." },
+  "label": {
+    "text": " Journal "
+  },
+  "noEntriesYet": {
+    "text": "No journal entries yet. Press n to record a transaction."
+  },
   "reversedBy": {
-    "$params": { "entry": "Text" },
+    "$params": {
+      "entry": "Text"
+    },
     "text": "reversed by {entry}"
   },
   "reverses": {
-    "$params": { "entry": "Text" },
+    "$params": {
+      "entry": "Text"
+    },
     "text": "reverses {entry}"
   },
   "status": {
-    "draft": { "text": "draft" },
-    "posted": { "text": "posted" }
+    "draft": {
+      "text": "draft"
+    },
+    "posted": {
+      "text": "posted"
+    }
+  },
+  "header": {
+    "date": {
+      "text": "Date"
+    },
+    "debitAccount": {
+      "text": "Debit account"
+    },
+    "debitAmount": {
+      "text": "Debit amount"
+    },
+    "creditAccount": {
+      "text": "Credit account"
+    },
+    "creditAmount": {
+      "text": "Credit amount"
+    },
+    "counterparty": {
+      "text": "Counterparty"
+    },
+    "description": {
+      "text": "Description"
+    },
+    "tax": {
+      "text": "Tax"
+    },
+    "evidence": {
+      "text": "Evidence"
+    },
+    "status": {
+      "text": "Status"
+    }
+  },
+  "summary": {
+    "$params": {
+      "count": "Int",
+      "debit": "Text",
+      "credit": "Text"
+    },
+    "text": "{count} entries  debit total {debit} yen  credit total {credit} yen (unit: yen; tax-inclusive/exclusive per line)"
+  },
+  "detailTitle": {
+    "text": "Lines"
+  },
+  "tax": {
+    "taxable10": {
+      "text": "Taxable 10%"
+    },
+    "taxable8": {
+      "text": "Taxable 8% (reduced)"
+    },
+    "nonTaxable": {
+      "text": "Non-taxable"
+    },
+    "notSubject": {
+      "text": "Out of scope"
+    },
+    "exportExempt": {
+      "text": "Export exempt"
+    },
+    "unset": {
+      "text": "Not set"
+    },
+    "inclusive": {
+      "text": " (tax incl.)"
+    },
+    "exclusive": {
+      "text": " (tax excl.)"
+    }
+  },
+  "evidenceNone": {
+    "text": "none"
+  },
+  "evidenceCount": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "{count}"
+  },
+  "evidenceWaived": {
+    "text": "waived"
+  },
+  "idDetail": {
+    "$params": {
+      "entry": "Text"
+    },
+    "text": "Entry ID (reference): {entry}"
+  },
+  "lineDetail": {
+    "$params": {
+      "side": "Text",
+      "account": "Text",
+      "amount": "Text",
+      "tax": "Text",
+      "taxAmount": "Text",
+      "department": "Text",
+      "counterparty": "Text",
+      "due": "Text",
+      "memo": "Text"
+    },
+    "text": "{side}  {account}  {amount} yen  {tax}  tax {taxAmount} yen  {department}  {counterparty}  due {due}  {memo}"
+  },
+  "side": {
+    "debit": {
+      "text": "Debit"
+    },
+    "credit": {
+      "text": "Credit"
+    }
+  },
+  "noValue": {
+    "text": "—"
+  },
+  "joinedSeparator": {
+    "text": ", "
+  },
+  "filterLabel": {
+    "$params": {
+      "query": "Text"
+    },
+    "text": "Filter: {query}"
+  },
+  "emptyFiltered": {
+    "text": "No entries match the filter."
+  },
+  "approved": {
+    "$params": {
+      "entry": "Text"
+    },
+    "text": "Draft {entry} posted (approved)."
   }
 }

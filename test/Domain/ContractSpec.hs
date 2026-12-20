@@ -11,11 +11,15 @@ cid = mkId
 
 
 ctx :: ContractContext
-ctx = ContractContext (const True)
+ctx = ContractContext (const True) (const True)
 
 
 noCounterpartyCtx :: ContractContext
-noCounterpartyCtx = ContractContext (const False)
+noCounterpartyCtx = ContractContext (const False) (const True)
+
+
+noEvidenceCtx :: ContractContext
+noEvidenceCtx = ContractContext (const True) (const False)
 
 
 rent :: ContractInput
@@ -199,3 +203,69 @@ spec = do
                         <$> contractsFrom [RegisterContract (cid 1) rent {contractPayment = Nothing}]
             fmap (fmap (paymentDaysBetween (day 2026 1 1) (day 2027 1 1))) found
                 `shouldBe` Right (Just [])
+    describe "CT5 FR-CTR-004 契約書の証憑の紐付け" $ do
+        it "紐付けた証憑を保持し、理由付きイベントが残る" $ do
+            after [RegisterContract (cid 1) rent] (LinkContractEvidence (cid 1) (mkId 200) why)
+                `shouldBe` Right [ContractEvidenceLinked (cid 1) (mkId 200) why]
+            let
+                found =
+                    findContract (cid 1)
+                        <$> contractsFrom
+                            [RegisterContract (cid 1) rent, LinkContractEvidence (cid 1) (mkId 200) why]
+            fmap (fmap contractEvidence) found `shouldBe` Right (Just [mkId 200])
+        it "複数の証憑を紐付けられる（完全性）" $ do
+            let
+                found =
+                    findContract (cid 1)
+                        <$> contractsFrom
+                            [ RegisterContract (cid 1) rent
+                            , LinkContractEvidence (cid 1) (mkId 200) why
+                            , LinkContractEvidence (cid 1) (mkId 201) why
+                            ]
+            fmap (fmap contractEvidence) found `shouldBe` Right (Just [mkId 200, mkId 201])
+        it "存在しない証憑を拒否する" $ do
+            let
+                state = either (const emptyContracts) id (contractsFrom [RegisterContract (cid 1) rent])
+            decide noEvidenceCtx (LinkContractEvidence (cid 1) (mkId 200) why) state
+                `shouldRejectWith` ContractEvidenceNotFound (mkId 200)
+        it "存在しない契約への紐付けを拒否する" $
+            after [] (LinkContractEvidence (cid 9) (mkId 200) why)
+                `shouldRejectWith` ContractNotFound (cid 9)
+        it "同じ証憑の二重の紐付けを拒否する" $
+            after
+                [RegisterContract (cid 1) rent, LinkContractEvidence (cid 1) (mkId 200) why]
+                (LinkContractEvidence (cid 1) (mkId 200) why)
+                `shouldRejectWith` ContractEvidenceAlreadyLinked (cid 1) (mkId 200)
+        it "紐付けを外すと一覧から消え、経緯はイベントに残る" $ do
+            after
+                [RegisterContract (cid 1) rent, LinkContractEvidence (cid 1) (mkId 200) why]
+                (UnlinkContractEvidence (cid 1) (mkId 200) why)
+                `shouldBe` Right [ContractEvidenceUnlinked (cid 1) (mkId 200) why]
+            let
+                found =
+                    findContract (cid 1)
+                        <$> contractsFrom
+                            [ RegisterContract (cid 1) rent
+                            , LinkContractEvidence (cid 1) (mkId 200) why
+                            , UnlinkContractEvidence (cid 1) (mkId 200) why
+                            ]
+            fmap (fmap contractEvidence) found `shouldBe` Right (Just [])
+        it "紐付いていない証憑を外すことを拒否する" $
+            after [RegisterContract (cid 1) rent] (UnlinkContractEvidence (cid 1) (mkId 200) why)
+                `shouldRejectWith` ContractEvidenceNotLinked (cid 1) (mkId 200)
+        it "契約の変更で証憑の紐付けは消えない" $ do
+            let
+                found =
+                    findContract (cid 1)
+                        <$> contractsFrom
+                            [ RegisterContract (cid 1) rent
+                            , LinkContractEvidence (cid 1) (mkId 200) why
+                            , ChangeContract (cid 1) rent {contractTitle = "新事務所の賃貸借"} why
+                            ]
+            fmap (fmap contractEvidence) found `shouldBe` Right (Just [mkId 200])
+        it "解約後も契約書の証憑を紐付けられる" $
+            shouldAccept
+                ( after
+                    [RegisterContract (cid 1) rent, TerminateContract (cid 1) (day 2027 1 15) why]
+                    (LinkContractEvidence (cid 1) (mkId 200) why)
+                )

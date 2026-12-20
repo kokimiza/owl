@@ -1,6 +1,7 @@
 -- | プレゼンター：入力欄・ユースケース・保存の失敗の表示（11.5, UX-012, NFR-SEC-007, E-STO-001/002/004）。
 module Interface.Presenter.FailureSpec (spec) where
 
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import Test.Hspec
 
@@ -13,6 +14,7 @@ import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Application.Port.Resolve.Error (RequestError (..))
 import Application.Port.Transaction.RecordTransaction
 import Domain.Book (BookError (..), BookState)
+import Domain.Book.Account (Side (..))
 import Domain.Shared.Id (Id (..))
 import Infrastructure.OpenBook (Failure (..), StoreError (..), StoreReason (..))
 import Interface.Catalog.Language (Language (..))
@@ -50,23 +52,27 @@ spec = do
                     presentFieldErrors
                         English
                         (transactionFieldLabel English)
-                        [FieldError DateField NotADate, FieldError PostField (NotOneOf ["yes", "no"])]
+                        [FieldError DateField NotADate, FieldError PostField (NotOneOf ["はい", "いいえ"])]
             noticeTone notice `shouldBe` Failed
-            all (`mentions` notice) ["Date", "Post", "yes", "no"] `shouldBe` True
+            all (`mentions` notice) ["Transaction date", "Post", "はい", "いいえ"] `shouldBe` True
         it "UX-019 names the fields in Japanese but keeps the words to type as they are" $ do
             let
                 notice =
                     presentFieldErrors
                         Japanese
                         (transactionFieldLabel Japanese)
-                        [FieldError DateField NotADate, FieldError PostField (NotOneOf ["yes", "no"])]
-            all (`mentions` notice) ["日付", "確定する", "yes", "no"] `shouldBe` True
+                        [FieldError DateField NotADate, FieldError PostField (NotOneOf ["はい", "いいえ"])]
+            all (`mentions` notice) ["取引日", "確定する", "はい", "いいえ"] `shouldBe` True
             notice `shouldNotSatisfy` mentions "Date"
 
     describe "11.5 UX-012 業務規則による拒否：コード・何が・なぜ・どう直すか" $ do
         it "E-ACC-002 names the line and the summary account, why it is refused and how to fix it" $ do
             s <- bookCreated
-            notice <- refusedNotice English s purchase {rtDebit = "10"}
+            notice <-
+                refusedNotice
+                    English
+                    s
+                    purchase {rtLines = simpleLine Debit "10" 100000 :| [simpleLine Credit "2012" 100000]}
             noticeTone notice `shouldBe` Failed
             all (`mentions` notice) ["E-ACC-002", "Line 1", "10 流動資産", "Why:", "Fix:", "postable"]
                 `shouldBe` True
@@ -74,11 +80,19 @@ spec = do
             notice `shouldNotSatisfy` mentions "BookDecisionError"
         it "UX-019 explains the same refusal in Japanese" $ do
             s <- bookCreated
-            notice <- refusedNotice Japanese s purchase {rtDebit = "10"}
+            notice <-
+                refusedNotice
+                    Japanese
+                    s
+                    purchase {rtLines = simpleLine Debit "10" 100000 :| [simpleLine Credit "2012" 100000]}
             all (`mentions` notice) ["E-ACC-002", "明細 1", "10 流動資産", "理由：", "直し方："] `shouldBe` True
         it "explains each line that uses a summary account" $ do
             s <- bookCreated
-            notice <- refusedNotice English s purchase {rtDebit = "10", rtCredit = "10"}
+            notice <-
+                refusedNotice
+                    English
+                    s
+                    purchase {rtLines = simpleLine Debit "10" 100000 :| [simpleLine Credit "10" 100000]}
             count "E-ACC-002" notice `shouldBe` 2
             all (`mentions` notice) ["Line 1", "Line 2"] `shouldBe` True
         it "shows the same problem once" $ do
@@ -101,7 +115,11 @@ spec = do
             notice `shouldNotSatisfy` mentions "HasActiveAdjustments"
         it "NFR-SEC-007 does not echo the text the domain received" $ do
             c <- expectCommitted . (\s -> recordTransaction (envOn 2) s purchase) =<< bookCreated
-            notice <- refusedNotice English (committedState c) purchase {rtAmount = 0}
+            notice <-
+                refusedNotice
+                    English
+                    (committedState c)
+                    purchase {rtLines = simpleLine Debit "1111" 0 :| [simpleLine Credit "2012" 0]}
             notice `shouldNotSatisfy` mentions "機材"
         it "keeps the rule's name for a refusal without its own explanation yet" $
             presentFailure English plainLabels (Refused (Rejected [BookNotCreated]))

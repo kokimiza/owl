@@ -6,14 +6,19 @@ module Domain.Book.Command
 where
 
 import Data.Data (Data)
+import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
 import Domain.Book.Readiness (CheckInputs (..))
 import Domain.Book.Settings hiding (applyEvent)
+import Domain.Management.Tags (Occurrence)
 import Domain.Shared.Id
+import Domain.Shared.Money (Positive)
 import Domain.Shared.Reason (Reason)
 
+import Domain.Actor qualified as Actor
+import Domain.AgentActor qualified as AgentActor
 import Domain.Assessment qualified as A
 import Domain.Asset qualified as Asset
 import Domain.Book.Account qualified as Account
@@ -21,23 +26,30 @@ import Domain.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
 import Domain.Contract qualified as Contract
 import Domain.Correction qualified as Correction
-import Domain.Counterparty qualified as Counterparty
+import Domain.Deadline qualified as Deadline
 import Domain.Decision qualified as Decision
+import Domain.EntityLifecycle qualified as Lifecycle
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
 import Domain.Ledger.Journal qualified as Journal
 import Domain.LegalRule qualified as LegalRule
+import Domain.Management qualified as Management
+import Domain.Master.Counterparty qualified as Counterparty
+import Domain.Master.JournalTemplate qualified as JournalTemplate
+import Domain.Master.Office qualified as Office
 import Domain.Membership qualified as Membership
-import Domain.Office qualified as Office
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Policy qualified as Policy
 import Domain.Preservation qualified as Preservation
+import Domain.ProductionProject qualified as ProductionProject
 import Domain.Reconciliation qualified as Reconciliation
 import Domain.Redaction qualified as Redaction
 import Domain.Reporting qualified as Report
+import Domain.Royalty qualified as Royalty
 import Domain.Storage qualified as Storage
 import Domain.Tax qualified as Tax
+import Domain.TaxReturn qualified as TaxReturn
 import Domain.Taxpayer qualified as Taxpayer
 
 
@@ -67,7 +79,17 @@ data BookCommand
     | WriteAccount Account.AccountCommand
     | WriteOffice Office.OfficeCommand
     | WriteCounterparty Counterparty.CounterpartyCommand
+    | WriteJournalTemplate JournalTemplate.JournalTemplateCommand
+    | -- | 仕訳辞書を編集可能な下書きへ展開する（MS8）。確定はしない
+      ExpandJournalTemplate
+        Journal.EntryId
+        JournalTemplate.JournalTemplateId
+        Day
+        (Maybe Text)
+        [(Int, Positive)]
+        Reason
     | WriteContract Contract.ContractCommand
+    | WriteDeadline Deadline.DeadlineCommand
     | WriteTaxpayer Taxpayer.TaxpayerCommand
     | WritePreservation Preservation.PreservationCommand
     | WriteStorage Storage.StorageCommand
@@ -82,7 +104,18 @@ data BookCommand
     | FinalizeReport Report.ReportId Report.ReportSpec Report.ReportEdition
     | AmendReport Report.ReportId Report.ReportEdition
     | WriteMembership Membership.MembershipContext Membership.MembershipCommand
-    deriving stock (Data, Eq, Generic, Show)
+    | WriteActor Actor.ActorContext Actor.ActorCommand
+    | WriteManagement Management.ManagementCommand
+    | WriteAgent AgentActor.AgentCommand
+    | WriteTaxReturn TaxReturn.TaxReturnCommand
+    | WriteProductionProject ProductionProject.ProductionProjectCommand
+    | WriteRoyalty Royalty.RoyaltyCommand
+    | WriteLifecycle Lifecycle.LifecycleCommand
+    | -- | 定期取引の発生回の下書き（MG9）。新しい仕訳 ID と発生回。確定はしない
+      DraftRecurrence Journal.EntryId Occurrence
+    | -- | 期首の取崩しの下書き（MG11）。新しい仕訳 ID、元の仕訳、今日。確定はしない
+      DraftScheduledReversal Journal.EntryId Journal.EntryId Day
+    deriving stock (Eq, Show)
 
 
 data BookError
@@ -107,7 +140,9 @@ data BookError
     | BookAccountError Account.AccountError
     | BookOfficeError Office.OfficeError
     | BookCounterpartyError Counterparty.CounterpartyError
+    | BookJournalTemplateError JournalTemplate.JournalTemplateError
     | BookContractError Contract.ContractError
+    | BookDeadlineError Deadline.DeadlineError
     | BookTaxpayerError Taxpayer.TaxpayerError
     | BookPreservationError Preservation.PreservationError
     | BookStorageError Storage.StorageError
@@ -124,5 +159,13 @@ data BookError
     | RetrospectiveNeedsPolicyChange Decision.DecisionId
     | PolicyNotRetrospective PolicyRef
     | BookMembershipError Membership.MembershipError
+    | BookActorError Actor.ActorError
+    | ActorRegistryUnavailable
     | FounderUnavailable
+    | BookManagementError Management.ManagementError
+    | BookAgentError AgentActor.AgentError
+    | BookTaxReturnError TaxReturn.TaxReturnError
+    | BookProductionProjectError ProductionProject.ProductionProjectError
+    | BookRoyaltyError Royalty.RoyaltyError
+    | BookLifecycleError Lifecycle.LifecycleError
     deriving stock (Data, Eq, Generic, Show)

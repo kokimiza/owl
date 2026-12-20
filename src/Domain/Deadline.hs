@@ -1,39 +1,70 @@
 {- | 期限エンジン（設計書 6.27, FR-DLN-*）。
 
 申告・納付・届出・契約更新などの期限を、帳簿の状態（納税者の課税期間ごとの
-属性と契約台帳）から根拠付きで導出する読み取り専用のドメイン。
+属性と契約台帳）から根拠付きで導出する読み取り専用のドメイン。完了記録だけは
+イベントとして帳簿に残す（'DeadlineCommand'）。
 
 法令上の期限日はコードに書かない。期限の規則は 'DeadlineRule' という
-データとして入力され（将来は LegalRule の規則データから供給する）、
-このモジュールは「規則 × 属性 → 期限」の導出だけを行う。
+データとして入力され（'Domain.LegalRule' の規則データから
+'deadlineRuleFromLegalRule' で供給する）、このモジュールは
+「規則 × 属性 → 期限」の導出だけを行う。
 個人事業者でも法人でも同じ導出を使い、対象の絞り込みは規則側が持つ。
+
+休日による繰り延べは国税通則法第10条第2項（期限が日曜日、国民の祝日に関する
+法律に規定する休日その他一般の休日又は政令で定める日に当たるときは、
+これらの日の翌日をもってその期限とみなす）による。政令で定める日は
+国税通則法施行令第2条第2項の土曜日と12月29日・30日・31日で、
+1月2日・3日は一般の休日として扱う（国税庁・国税通則法基本通達第10条関係）。
+祝日は内閣府公表の「国民の祝日」一覧（2024〜2027年分、2026-12-20確認）を
+同梱し、範囲外の年は推測せず要確認として示す。契約系の期限は契約の定めに
+よるため繰り延べない。
 -}
 module Domain.Deadline
-    ( DeadlineCategory (..)
-    , DueOffset (..)
+    ( module Domain.Deadline.Types
     , DeadlineRule (..)
     , DeadlineSource (..)
+    , DeadlineKey (..)
     , Deadline (..)
     , validateRule
+    , japaneseHoliday
+    , deferDeadline
     , deriveTaxDeadlines
     , deriveContractDeadlines
     , deriveDeadlines
+    , deadlineRuleFromLegalRule
+    , DeadlineCompletion (..)
+    , DeadlineCompletionState
+    , emptyDeadlineCompletions
+    , findCompletion
+    , allCompletions
+    , DeadlineCommand (..)
+    , DeadlineEvent (..)
+    , DeadlineError (..)
+    , decide
+    , applyEvent
     )
 where
 
 import Data.Data (Data)
 import Data.List (sortOn)
+import Data.Map.Strict (Map)
+import Data.Maybe (isNothing)
+import Data.Set (Set)
 import Data.Text (Text)
 import Data.Time.Calendar
     ( Day
+    , DayOfWeek (..)
     , addDays
     , addGregorianMonthsClip
+    , dayOfWeek
     , fromGregorian
     , gregorianMonthLength
     , toGregorian
     )
 import GHC.Generics (Generic)
 
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Domain.Contract
@@ -49,39 +80,29 @@ import Domain.Contract
     , paymentDaysBetween
     , terminatedOn
     )
-import Domain.LegalRule (TaxpayerType)
+import Domain.Deadline.Types
+import Domain.LegalRule
+    ( Applicability (..)
+    , Condition (..)
+    , ConsumptionTaxStatus
+    , DeadlineValue (..)
+    , LegalRule (..)
+    , ReviewStatus
+    , RuleValue (..)
+    , Source (..)
+    , TaxpayerType
+    , ruleIdText
+    )
 import Domain.Shared.DateRange (rangeEnd, rangeStart)
 import Domain.Shared.Money (Money)
+import Domain.Shared.Reason (Reason)
+import Domain.Shared.Validation (check, toEither)
 import Domain.Taxpayer.Profile
-    ( ConsumptionTaxStatus
-    , PeriodProfile (..)
+    ( PeriodProfile (..)
     , TaxPeriodId
     )
 
-
-data DeadlineCategory
-    = TaxFiling
-    | TaxPayment
-    | Notification
-    | ContractNotice
-    | ContractPayment
-    | OtherDeadline
-    deriving stock (Bounded, Data, Enum, Eq, Generic, Ord, Show)
-
-
-{- | 課税期間に対する期限の決め方。法令の値は規則データ側が持つ。
-
-* 'MonthsAfterPeriodEnd' n：期間末日の n か月後の月の末日
-  （例：法人税の申告期限は事業年度末から2か月以内、という規則を表せる）
-* 'DaysAfterPeriodEnd' n：期間末日の n 日後
-* 'MonthsAfterPeriodStart' n：期間開始日の n か月後の月の末日
-  （例：中間申告のように期間の途中に来る期限）
--}
-data DueOffset
-    = MonthsAfterPeriodEnd Int
-    | DaysAfterPeriodEnd Int
-    | MonthsAfterPeriodStart Int
-    deriving stock (Data, Eq, Generic, Show)
+import Domain.LegalRule qualified as LegalRule
 
 
 -- | 期限の規則。法令・制度に基づく値はここにデータとして入る。
@@ -97,6 +118,16 @@ data DeadlineRule = DeadlineRule {
     , ruleOffset :: DueOffset
     , ruleUseFilingExtension :: Bool
     -- ^ 申告期限の延長（'profileFilingExtension'）を加えるか。
+    , ruleDeferOnHoliday :: Bool
+    -- ^ 休日に当たるとき翌日に繰り延べるか（国税通則法第10条第2項等）。
+    , ruleNote :: Maybe Text
+    -- ^ 適用の条件（例：中間申告の要否）。期限と一緒に示す。
+    , ruleBasis :: Maybe Text
+    -- ^ 根拠の条項（例：所得税法第120条第1項）。
+    , ruleVersionNumber :: Maybe Int
+    -- ^ 規則の版。根拠の表示に使う。
+    , ruleReview :: Maybe ReviewStatus
+    -- ^ 規則の確認状態。下書きの規則による期限は要確認として示す。
     }
     deriving stock (Data, Eq, Generic, Show)
 
@@ -108,28 +139,183 @@ data DeadlineSource
     deriving stock (Data, Eq, Generic, Show)
 
 
+{- | 期限の同一性。完了記録の鍵にする。
+
+税務系は規則と課税期間で決まり、繰り延べで日が動いても変わらない。
+契約系は契約・区分・元の期限日で決まる（支払予定の回を区別する）。
+-}
+data DeadlineKey
+    = TaxDeadlineKey Text TaxPeriodId
+    | ContractDeadlineKey ContractId DeadlineCategory Day
+    deriving stock (Data, Eq, Generic, Ord, Show)
+
+
 data Deadline = Deadline {
-    deadlineDueOn :: Day
+    deadlineKey :: DeadlineKey
+    , deadlineDueOn :: Day
+    -- ^ 実際の期限日（繰り延べ後）。
+    , deadlineOriginalDueOn :: Day
+    -- ^ 繰り延べ前の期限日。繰り延べがなければ 'deadlineDueOn' と同じ。
     , deadlineTitle :: Text
     , deadlineCategory :: DeadlineCategory
     , deadlineSource :: DeadlineSource
     , deadlineAmount :: Maybe Money
     -- ^ 契約の支払予定など、金額が分かる場合。
+    , deadlineNote :: Maybe Text
+    -- ^ 適用の条件など、期限と一緒に示す注記。
+    , deadlineBasis :: Maybe Text
+    -- ^ 根拠の条項。
+    , deadlineRuleVersion :: Maybe Int
+    , deadlineRuleReview :: Maybe ReviewStatus
+    , deadlineDeferralUncertain :: Bool
+    -- ^ 祝日データの範囲外で、繰り延べの要否を確定できない。
+    , deadlineCompletedOn :: Maybe Day
+    -- ^ 完了記録がある場合の完了日。導出では 'Nothing' で、読み取り側が付ける。
     }
     deriving stock (Data, Eq, Generic, Show)
 
 
--- | 規則データの自己検証。空の識別子・題名と負のずらしを拒否する。
+-- | 規則データの自己検証。空の識別子・題名と使えないずらしを拒否する。
 validateRule :: DeadlineRule -> [Text]
 validateRule rule =
     ["規則の識別子が空" | T.null (T.strip (ruleKey rule))]
         <> ["規則の題名が空" | T.null (T.strip (ruleTitle rule))]
-        <> ["期限のずらしが負" | offsetMonths (ruleOffset rule) < 0]
+        <> ["期限のずらしが使えない" | not (validDueOffset (ruleOffset rule))]
+        <> ["規則の注記が空" | maybe False (T.null . T.strip) (ruleNote rule)]
+
+
+{- | 国民の祝日・休日か。内閣府公表の一覧（2024〜2027年分）で判定し、
+範囲外の年は 'Nothing'（分からないものは分からないと返す）。
+-}
+japaneseHoliday :: Day -> Maybe Bool
+japaneseHoliday day = case toGregorian day of
+    (year, _, _)
+        | year `elem` [2024 .. 2027] -> Just (day `Set.member` bundledHolidays)
+        | otherwise -> Nothing
+
+
+-- | 内閣府「国民の祝日」一覧（syukujitsu.csv、2026-12-20確認）の2024〜2027年分。
+bundledHolidays :: Set Day
+bundledHolidays =
+    Set.fromList
+        [ fromGregorian year month dom
+        | (year, days) <-
+            [
+                ( 2024
+                ,
+                    [ (1, 1)
+                    , (1, 8)
+                    , (2, 11)
+                    , (2, 12)
+                    , (2, 23)
+                    , (3, 20)
+                    , (4, 29)
+                    , (5, 3)
+                    , (5, 4)
+                    , (5, 5)
+                    , (5, 6)
+                    , (7, 15)
+                    , (8, 11)
+                    , (8, 12)
+                    , (9, 16)
+                    , (9, 22)
+                    , (9, 23)
+                    , (10, 14)
+                    , (11, 3)
+                    , (11, 4)
+                    , (11, 23)
+                    ]
+                )
+            ,
+                ( 2025
+                ,
+                    [ (1, 1)
+                    , (1, 13)
+                    , (2, 11)
+                    , (2, 23)
+                    , (2, 24)
+                    , (3, 20)
+                    , (4, 29)
+                    , (5, 3)
+                    , (5, 4)
+                    , (5, 5)
+                    , (5, 6)
+                    , (7, 21)
+                    , (8, 11)
+                    , (9, 15)
+                    , (9, 23)
+                    , (10, 13)
+                    , (11, 3)
+                    , (11, 23)
+                    , (11, 24)
+                    ]
+                )
+            ,
+                ( 2026
+                ,
+                    [ (1, 1)
+                    , (1, 12)
+                    , (2, 11)
+                    , (2, 23)
+                    , (3, 20)
+                    , (4, 29)
+                    , (5, 3)
+                    , (5, 4)
+                    , (5, 5)
+                    , (5, 6)
+                    , (7, 20)
+                    , (8, 11)
+                    , (9, 21)
+                    , (9, 22)
+                    , (9, 23)
+                    , (10, 12)
+                    , (11, 3)
+                    , (11, 23)
+                    ]
+                )
+            ,
+                ( 2027
+                ,
+                    [ (1, 1)
+                    , (1, 11)
+                    , (2, 11)
+                    , (2, 23)
+                    , (3, 21)
+                    , (3, 22)
+                    , (4, 29)
+                    , (5, 3)
+                    , (5, 4)
+                    , (5, 5)
+                    , (7, 19)
+                    , (8, 11)
+                    , (9, 20)
+                    , (9, 23)
+                    , (10, 11)
+                    , (11, 3)
+                    , (11, 23)
+                    ]
+                )
+            ]
+        , (month, dom) <- days
+        ]
+
+
+{- | 休日に当たる期限を翌日へ繰り延べる（国税通則法第10条第2項等）。
+返り値の真偽は、祝日データの範囲外で繰り延べの要否を確定できないか。
+-}
+deferDeadline :: Day -> (Day, Bool)
+deferDeadline = go False
     where
-        offsetMonths = \case
-            MonthsAfterPeriodEnd n -> n
-            DaysAfterPeriodEnd n -> n
-            MonthsAfterPeriodStart n -> n
+        go uncertain day
+            | isDeferralDay day = go (uncertain || isNothing (japaneseHoliday day)) (addDays 1 day)
+            | otherwise = (day, uncertain || isNothing (japaneseHoliday day))
+        isDeferralDay day =
+            dayOfWeek day `elem` [Saturday, Sunday]
+                || japaneseHoliday day == Just True
+                || case toGregorian day of
+                    (_, 12, dom) -> dom >= 29
+                    (_, 1, dom) -> dom <= 3
+                    _ -> False
 
 
 monthEndOf :: Day -> Day
@@ -141,6 +327,12 @@ monthEndOf day = fromGregorian y m (gregorianMonthLength y m)
 dueOn :: DeadlineRule -> PeriodProfile -> Day
 dueOn rule profile = case ruleOffset rule of
     MonthsAfterPeriodEnd n -> monthEndOf (addGregorianMonthsClip (toInteger (n + extension)) (rangeEnd range))
+    FixedDayAfterPeriodEnd n dom ->
+        let
+            shifted = addGregorianMonthsClip (toInteger (n + extension)) (rangeEnd range)
+            (y, m, _) = toGregorian shifted
+        in
+            fromGregorian y m (min dom (gregorianMonthLength y m))
     DaysAfterPeriodEnd n -> addDays (toInteger n) (rangeEnd range)
     MonthsAfterPeriodStart n -> monthEndOf (addGregorianMonthsClip (toInteger n) (rangeStart range))
     where
@@ -148,65 +340,80 @@ dueOn rule profile = case ruleOffset rule of
         extension = if ruleUseFilingExtension rule then profileFilingExtension profile else 0
 
 
-appliesTo :: DeadlineRule -> PeriodProfile -> Bool
-appliesTo rule profile =
+ruleAppliesTo :: DeadlineRule -> PeriodProfile -> Bool
+ruleAppliesTo rule profile =
     (null (ruleTaxpayers rule) || profileTaxpayerType profile `elem` ruleTaxpayers rule)
         && maybe True (== profileConsumptionTax profile) (ruleConsumptionTax rule)
 
 
 {- | 課税期間ごとの属性と規則から税務系の期限を導出する。
 期間 [from, end] に入る期限だけを、期限日の順に返す。
+期間の判定は繰り延べ後の実際の期限日で行う。
 -}
 deriveTaxDeadlines :: Day -> Day -> [DeadlineRule] -> [PeriodProfile] -> [Deadline]
 deriveTaxDeadlines from end rules profiles =
     sortOn
         deadlineDueOn
         [ Deadline {
-            deadlineDueOn = due
+            deadlineKey = TaxDeadlineKey (ruleKey rule) (profilePeriod profile)
+            , deadlineDueOn = due
+            , deadlineOriginalDueOn = original
             , deadlineTitle = ruleTitle rule
             , deadlineCategory = ruleCategory rule
             , deadlineSource = FromTaxRule (ruleKey rule) (profilePeriod profile)
             , deadlineAmount = Nothing
+            , deadlineNote = ruleNote rule
+            , deadlineBasis = ruleBasis rule
+            , deadlineRuleVersion = ruleVersionNumber rule
+            , deadlineRuleReview = ruleReview rule
+            , deadlineDeferralUncertain = uncertain
+            , deadlineCompletedOn = Nothing
             }
         | rule <- rules
         , null (validateRule rule)
         , profile <- profiles
-        , appliesTo rule profile
+        , ruleAppliesTo rule profile
         , let
-            due = dueOn rule profile
+            original = dueOn rule profile
+            (due, uncertain) =
+                if ruleDeferOnHoliday rule then deferDeadline original else (original, False)
         , from <= due && due <= end
         ]
 
 
 {- | 契約台帳から、解約・更新の申出期限と支払予定日を導出する。
-解約済みの契約からは導出しない。
+解約済みの契約からは導出しない。繰り延べはしない（契約の定めによる）。
 -}
 deriveContractDeadlines :: Day -> Day -> [Contract] -> [Deadline]
 deriveContractDeadlines from end contracts =
     sortOn deadlineDueOn (noticeDeadlines <> paymentDeadlines)
     where
         live = filter (maybe True (from <) . terminatedOn) contracts
-        noticeDeadlines =
-            [ Deadline {
-                deadlineDueOn = due
-                , deadlineTitle = contractTitle (contractContent c) <> "（解約・更新の申出期限）"
-                , deadlineCategory = ContractNotice
+        base c due category amount =
+            Deadline {
+                deadlineKey = ContractDeadlineKey (contractId c) category due
+                , deadlineDueOn = due
+                , deadlineOriginalDueOn = due
+                , deadlineTitle = contractTitle (contractContent c)
+                , deadlineCategory = category
                 , deadlineSource = FromContract (contractId c)
-                , deadlineAmount = Nothing
+                , deadlineAmount = amount
+                , deadlineNote = Nothing
+                , deadlineBasis = Nothing
+                , deadlineRuleVersion = Nothing
+                , deadlineRuleReview = Nothing
+                , deadlineDeferralUncertain = False
+                , deadlineCompletedOn = Nothing
                 }
+        noticeDeadlines =
+            [ base c due ContractNotice Nothing
             | c <- live
             , Just due <- [noticeDeadline c]
             , from <= due && due <= end
             , isActiveOn due c
             ]
         paymentDeadlines =
-            [ Deadline {
-                deadlineDueOn = due
-                , deadlineTitle = contractTitle (contractContent c) <> "（支払予定）"
-                , deadlineCategory = ContractPayment
-                , deadlineSource = FromContract (contractId c)
-                , deadlineAmount = fmap paymentAmount (contractPayment (contractContent c))
-                }
+            [ base c due ContractPayment (fmap paymentAmount (contractPayment (contractContent c)))
             | c <- live
             , due <- paymentDaysBetween from end c
             ]
@@ -218,3 +425,97 @@ deriveDeadlines from end rules profiles contracts =
     sortOn
         deadlineDueOn
         (deriveTaxDeadlines from end rules profiles <> deriveContractDeadlines from end contracts)
+
+
+{- | 法令の規則データから期限の規則を供給する。期限の値を持たない規則は 'Nothing'。
+適用期間の判定は、課税期間の末日が適用期間に入るかで行うため、ここではしない
+（呼び出し側が課税期間ごとに絞る。'Query.DeadlineView'）。
+-}
+deadlineRuleFromLegalRule :: LegalRule -> Maybe DeadlineRule
+deadlineRuleFromLegalRule rule = case value rule of
+    DeadlinePeriod v ->
+        Just
+            DeadlineRule {
+                ruleKey = ruleIdText (ruleId rule)
+                , ruleTitle = maybe (ruleIdText (ruleId rule)) id (ruleName rule)
+                , ruleCategory = deadlineValueCategory v
+                , ruleTaxpayers = forTaxpayers (appliesTo rule)
+                , ruleConsumptionTax = forConsumptionTax (appliesTo rule)
+                , ruleOffset = deadlineValueOffset v
+                , ruleUseFilingExtension = deadlineValueUseExtension v
+                , ruleDeferOnHoliday = deadlineValueDeferOnHoliday v
+                , ruleNote = noteOf (preconditions rule)
+                , ruleBasis = Just (provision (source rule))
+                , ruleVersionNumber = Just (LegalRule.ruleVersionNumber (ruleVersion rule))
+                , ruleReview = Just (review rule)
+                }
+    _ -> Nothing
+    where
+        noteOf [] = Nothing
+        noteOf conditions = Just (T.intercalate "、" [text | Condition text <- conditions])
+
+
+-- | 期限の完了記録（申告・納付・支払いを済ませたこと）。
+data DeadlineCompletion = DeadlineCompletion {
+    completionKey :: DeadlineKey
+    , completionOn :: Day
+    , completionNote :: Maybe Text
+    }
+    deriving stock (Data, Eq, Generic, Show)
+
+
+newtype DeadlineCompletionState = DeadlineCompletionState (Map DeadlineKey DeadlineCompletion)
+    deriving stock (Data, Eq, Generic, Show)
+
+
+emptyDeadlineCompletions :: DeadlineCompletionState
+emptyDeadlineCompletions = DeadlineCompletionState Map.empty
+
+
+findCompletion :: DeadlineKey -> DeadlineCompletionState -> Maybe DeadlineCompletion
+findCompletion key (DeadlineCompletionState m) = Map.lookup key m
+
+
+allCompletions :: DeadlineCompletionState -> [DeadlineCompletion]
+allCompletions (DeadlineCompletionState m) = Map.elems m
+
+
+data DeadlineCommand
+    = CompleteDeadline DeadlineKey Day (Maybe Text)
+    | ReopenDeadline DeadlineKey Reason
+    deriving stock (Data, Eq, Generic, Show)
+
+
+data DeadlineEvent
+    = DeadlineCompleted DeadlineKey Day (Maybe Text)
+    | DeadlineReopened DeadlineKey Reason
+    deriving stock (Data, Eq, Generic, Show)
+
+
+data DeadlineError
+    = DeadlineAlreadyCompleted DeadlineKey
+    | DeadlineNotCompleted DeadlineKey
+    | BlankDeadlineNote
+    deriving stock (Data, Eq, Generic, Show)
+
+
+decide :: DeadlineCommand -> DeadlineCompletionState -> Either [DeadlineError] [DeadlineEvent]
+decide command state = case command of
+    CompleteDeadline key on note ->
+        toEither $
+            [DeadlineCompleted key on note]
+                <$ ( check (isNothing (findCompletion key state)) (DeadlineAlreadyCompleted key)
+                        *> check (maybe True (not . T.null . T.strip) note) BlankDeadlineNote
+                   )
+    ReopenDeadline key reason ->
+        toEither $
+            [DeadlineReopened key reason]
+                <$ check (maybe False (const True) (findCompletion key state)) (DeadlineNotCompleted key)
+
+
+-- | 検証済みのイベントを反映する。検証はしない（設計書 4.3 規則1）。
+applyEvent :: DeadlineCompletionState -> DeadlineEvent -> DeadlineCompletionState
+applyEvent (DeadlineCompletionState m) = \case
+    DeadlineCompleted key on note ->
+        DeadlineCompletionState (Map.insert key (DeadlineCompletion key on note) m)
+    DeadlineReopened key _ -> DeadlineCompletionState (Map.delete key m)

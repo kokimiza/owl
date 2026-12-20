@@ -38,6 +38,7 @@ import Application.Command.Ingestion.DefineImportProfile (defineImportProfile)
 import Application.Command.Ingestion.ImportStatement (importStatement)
 import Application.Command.Journal.CreateDraftJournal (createDraftJournal)
 import Application.Command.Master.RegisterCounterparty (registerCounterparty)
+import Application.Command.Master.RegisterJournalTemplate (registerJournalTemplate)
 import Application.Command.Master.RegisterOffice (registerOffice)
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Application.Port.Assessment.ConfirmAssessment (ConfirmAssessmentRequest (..))
@@ -58,6 +59,7 @@ import Application.Port.Ingestion.DefineImportProfile
 import Application.Port.Ingestion.ImportStatement
 import Application.Port.Journal.CreateDraftJournal
 import Application.Port.Master.RegisterCounterparty
+import Application.Port.Master.RegisterJournalTemplate
 import Application.Port.Master.RegisterOffice
     ( RegisterOfficeRequest (..)
     , RegisterOfficeResponse (..)
@@ -112,6 +114,7 @@ import Domain.LegalRule
     , mkRuleSetVersion
     , mkRuleVersion
     )
+import Domain.Master.Office (findPrimaryOffice, officeId)
 import Domain.Membership
     ( OrganizationFounder (..)
     , PeerId
@@ -119,16 +122,16 @@ import Domain.Membership
     , mkMemberSigningKey
     , mkOrganizationRootKey
     )
-import Domain.Office (findPrimaryOffice, officeId)
 import Domain.Policy (StandardRef (IAS8), Treatment (..))
-import Domain.Shared.Actor (Actor (..))
+import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Check (checkId)
+import Domain.Shared.Digest (sha256)
 import Domain.Shared.Id (Id (..))
 import Interface.Controller.Form (Form)
 import Interface.Controller.Transaction.RecordTransaction (TransactionField (..))
 import Interface.Presenter.Notice (Notice (..))
 
-import Domain.Counterparty qualified as Counterparty
+import Domain.Master.Counterparty qualified as Counterparty
 
 
 -- | 区別できる UUID を返す識別子の供給。@seed@ ごとに上位だけが異なる。
@@ -167,12 +170,17 @@ dummyFounder =
 envOn :: Word64 -> CommandEnv
 envOn seed =
     CommandEnv {
-        envActor = User "owner"
+        envActor = declaredUser "owner"
         , envRecordedAt = at (fromGregorian 2027 3 1)
         , envBookZone = minutesToTimeZone 540
         , envIds = supplyFrom seed
         , envPeer = dummyPeer
         , envFounder = Just dummyFounder
+        , envApproval = Nothing
+        , envCredentialProofs = []
+        , envProofAssertions = []
+        , envProofDigest = sha256 ""
+        , envDraft = False
         }
 
 
@@ -181,7 +189,7 @@ createRequest =
     CreateBookRequest {
         cbName = "my-business"
         , cbEntityName = "山田商店"
-        , cbEntityKind = SoleProprietor
+        , cbEntityKind = Corporation
         , cbCurrency = "JPY"
         , cbTimeZone = "Asia/Tokyo"
         , cbYearStart = fromGregorian 2027 1 1
@@ -222,6 +230,12 @@ bookCreated :: IO BookState
 bookCreated = committedState <$> expectCommitted (createBook (envOn 1) emptyBookState createRequest)
 
 
+-- | 明細表の 1 行（補助科目・部門・税区分・支払期日・取引先・摘要なし）。
+simpleLine :: Side -> Text -> Integer -> TransactionLineRequest
+simpleLine side account amount =
+    TransactionLineRequest account Nothing side amount Nothing Nothing Nothing Nothing Nothing
+
+
 -- | 機材 100,000 円を未払金で購入（UC-003 の縮小版）。
 purchase :: RecordTransactionRequest
 purchase =
@@ -230,13 +244,12 @@ purchase =
         , rtDate = fromGregorian 2027 2 10
         , rtDescription = "機材の購入"
         , rtCounterparty = Just "機材商事"
-        , rtAmount = 100000
-        , rtDebit = "1111"
-        , rtCredit = "2012"
+        , rtLines = simpleLine Debit "1111" 100000 :| [simpleLine Credit "2012" 100000]
         , rtTreatment = CapitalizePPE
         , rtReason = Just "事業用の機材として資産計上"
-        , rtRecordReason = "請求書に基づき手入力"
+        , rtRecordReason = Just "請求書に基づき手入力"
         , rtEvidence = []
+        , rtClearings = []
         , rtPost = True
         }
 
@@ -248,9 +261,7 @@ payment =
         rtKind = Payment
         , rtDate = fromGregorian 2027 2 28
         , rtDescription = "未払金の支払"
-        , rtAmount = 60000
-        , rtDebit = "2012"
-        , rtCredit = "1012"
+        , rtLines = simpleLine Debit "2012" 60000 :| [simpleLine Credit "1012" 60000]
         , rtTreatment = SettleOpenItem
         , rtReason = Just "未払金の一部支払"
         }
@@ -321,6 +332,7 @@ evidenceRequest c =
         , efMethod = EmailAttachment
         , efSource = Just "billing@kizai.example"
         , efNote = Nothing
+        , efScan = Nothing
         }
 
 
@@ -704,15 +716,15 @@ filled fields typed = Map.fromList typed `Map.union` Map.fromList fields
 -- | 'purchase' と同じ取引を入力欄に打ち込んだもの。
 purchaseTyped :: [(TransactionField, Text)]
 purchaseTyped =
-    [ (DateField, "2027-02-10")
+    [ (KindField, "仕入")
+    , (DateField, "2027-02-10")
     , (DescriptionField, "機材の購入")
     , (CounterpartyField, "機材商事")
-    , (AmountField, "100,000")
-    , (DebitField, "1111")
-    , (CreditField, "2012")
-    , (TreatmentField, "capitalize-ppe")
+    , (LinesField, "借方|1111|100,000; 貸方|2012|100,000")
+    , (TreatmentField, "有形固定資産計上")
     , (ReasonField, "事業用の機材として資産計上")
     , (ManualReasonField, "請求書に基づき手入力")
+    , (PostField, "はい")
     ]
 
 
@@ -732,6 +744,7 @@ ruleSet v n rate =
             [ LegalRule {
                 ruleId = fromMaybe (error "fixture rule id") (mkRuleId "test.rate")
                 , ruleVersion = fromMaybe (error "fixture version") (mkRuleVersion n)
+                , ruleName = Nothing
                 , appliesTo = anyone
                 , effective = EffectivePeriod (fromGregorian 2026 4 1) (fromGregorian 2026 10 1) Nothing
                 , preconditions = []
@@ -753,7 +766,14 @@ ruleSet v n rate =
 
 -- | 取引先の入力（仕入先、登録番号あり）。
 supplierRequest :: CounterpartyRequest
-supplierRequest = CounterpartyRequest "機材商事" (Just "キザイショウジ") (Just "T1234567890123") (Counterparty.Supplier :| [])
+supplierRequest =
+    CounterpartyRequest
+        "機材商事"
+        (Just "キザイショウジ")
+        (Just "T1234567890123")
+        (Just "月末締め翌月末払い")
+        Nothing
+        (Counterparty.Supplier :| [])
 
 
 -- | 取引先を 1 つ登録した帳簿と、その表示用の ID。
@@ -763,3 +783,25 @@ withSupplier = do
     c <-
         expectCommitted (registerCounterparty (envOn 2) s (RegisterCounterpartyRequest supplierRequest))
     pure (committedState c, responseCounterparty (committedResponse c))
+
+
+-- | 仕訳辞書の入力（消耗品費／普通預金、金額は記帳時）。
+templateRequest :: JournalTemplateRequest
+templateRequest =
+    JournalTemplateRequest
+        "消耗品の購入"
+        ["消耗品"]
+        "消耗品の購入"
+        ( TemplateLineRequest "5110" Nothing Nothing Debit Nothing
+            :| [TemplateLineRequest "1012" Nothing Nothing Credit Nothing]
+        )
+
+
+-- | 仕訳辞書を 1 つ登録した帳簿と、その表示用の ID。
+withTemplate :: IO (BookState, Text)
+withTemplate = do
+    s <- bookCreated
+    c <-
+        expectCommitted
+            (registerJournalTemplate (envOn 2) s (RegisterJournalTemplateRequest templateRequest))
+    pure (committedState c, responseJournalTemplate (committedResponse c))

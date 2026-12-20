@@ -1,0 +1,557 @@
+{
+  "title": {
+    "text": " Management "
+  },
+  "tab": {
+    "budget": {
+      "text": "Budget"
+    },
+    "allocation": {
+      "text": "Allocation"
+    },
+    "forecast": {
+      "text": "Cash forecast"
+    }
+  },
+  "common": {
+    "noValue": {
+      "text": "—"
+    },
+    "unassigned": {
+      "text": "Unassigned"
+    },
+    "allSelection": {
+      "text": "All"
+    },
+    "detailTitle": {
+      "text": "Detail"
+    },
+    "selection": {
+      "$params": {
+        "period": "Text",
+        "account": "Text",
+        "department": "Text"
+      },
+      "text": "Period: {period}  Account: {account}  Department: {department}"
+    },
+    "period": {
+      "$params": {
+        "year": "Text",
+        "month": "Text"
+      },
+      "text": "{year}-{month}"
+    },
+    "categoryAsset": {
+      "text": "Assets"
+    },
+    "categoryLiability": {
+      "text": "Liabilities"
+    },
+    "categoryEquity": {
+      "text": "Equity"
+    },
+    "categoryIncome": {
+      "text": "Income"
+    },
+    "categoryExpense": {
+      "text": "Expenses"
+    },
+    "categoryUnknown": {
+      "text": "Unknown category"
+    },
+    "sideDebit": {
+      "text": "Debit"
+    },
+    "sideCredit": {
+      "text": "Credit"
+    }
+  },
+  "budget": {
+    "context": {
+      "$params": {
+        "fiscalYear": "Text",
+        "edition": "Text",
+        "editionIndex": "Int",
+        "editionCount": "Int"
+      },
+      "text": "Budget vs actual (fiscal year {fiscalYear})  Edition: {edition} ({editionIndex}/{editionCount})  Unit: yen  Amounts are positive on the normal-balance side"
+    },
+    "definition": {
+      "text": "Covers income and expense accounts only; balance-sheet accounts such as cash, receivables and payables are excluded. Variance = actual - budget, variance rate = variance / budget, achievement = actual / budget. Rows with a zero budget show no rates. Remaining budget = full-period budget - cumulative actual; landing forecast = cumulative actual + remaining-period budget."
+    },
+    "empty": {
+      "text": "No budget is registered yet."
+    },
+    "columnPeriod": {
+      "text": "Month"
+    },
+    "columnAccount": {
+      "text": "Account"
+    },
+    "columnDepartment": {
+      "text": "Department"
+    },
+    "columnBudget": {
+      "text": "Budget (yen)"
+    },
+    "columnActual": {
+      "text": "Actual (yen)"
+    },
+    "columnVariance": {
+      "text": "Variance (yen)"
+    },
+    "columnAchievement": {
+      "text": "Achievement"
+    },
+    "columnFavorability": {
+      "text": "Assessment"
+    },
+    "favorable": {
+      "text": "Favorable"
+    },
+    "unfavorable": {
+      "text": "Unfavorable"
+    },
+    "onBudget": {
+      "text": "On budget"
+    },
+    "neutral": {
+      "text": "Not assessed"
+    },
+    "categoryLine": {
+      "$params": {
+        "category": "Text",
+        "budget": "Text",
+        "actual": "Text",
+        "variance": "Text",
+        "achievement": "Text"
+      },
+      "text": "{category}: budget {budget} yen  actual {actual} yen  variance {variance} yen  achievement {achievement}"
+    },
+    "meterLabel": {
+      "$params": {
+        "category": "Text"
+      },
+      "text": "{category} achievement"
+    },
+    "meterValue": {
+      "$params": {
+        "achievement": "Text",
+        "actual": "Text",
+        "budget": "Text"
+      },
+      "text": "{achievement} (actual {actual} / budget {budget} yen)"
+    },
+    "sparkLabel": {
+      "text": "Monthly actuals (income + expenses, yen)"
+    },
+    "sparkAxis": {
+      "$params": {
+        "from": "Text",
+        "to": "Text",
+        "low": "Text",
+        "high": "Text"
+      },
+      "text": "{from} to {to}  min {low} yen  max {high} yen"
+    },
+    "detailAccount": {
+      "$params": {
+        "code": "Text",
+        "name": "Text",
+        "category": "Text",
+        "side": "Text",
+        "department": "Text"
+      },
+      "text": "Account: {code} {name} ({category}, normal balance: {side})  Department: {department}"
+    },
+    "detailVariance": {
+      "$params": {
+        "varianceRatio": "Text",
+        "achievement": "Text",
+        "favorability": "Text"
+      },
+      "text": "Variance rate: {varianceRatio}  Achievement: {achievement}  Assessment: {favorability}"
+    },
+    "detailCumulative": {
+      "$params": {
+        "cumBudget": "Text",
+        "cumActual": "Text",
+        "remaining": "Text",
+        "landing": "Text"
+      },
+      "text": "Cumulative budget: {cumBudget} yen  Cumulative actual: {cumActual} yen  Remaining: {remaining} yen  Landing: {landing} yen"
+    },
+    "detailPriorYear": {
+      "$params": {
+        "amount": "Text"
+      },
+      "text": "Same month last year: {amount} yen"
+    }
+  },
+  "allocation": {
+    "context": {
+      "$params": {
+        "period": "Text"
+      },
+      "text": "Cost allocation  Period: {period}  Unit: yen"
+    },
+    "empty": {
+      "text": "No allocation rule is registered yet."
+    },
+    "ruleLine": {
+      "$params": {
+        "rule": "Text",
+        "versionFrom": "Text",
+        "versionCount": "Int",
+        "sourceAccount": "Text",
+        "sourceLabel": "Text",
+        "sourceAmount": "Text",
+        "basis": "Text",
+        "unit": "Text"
+      },
+      "text": "Rule: {rule} (version from {versionFrom}, {versionCount} versions)  Source: {sourceAccount} ({sourceLabel}) {sourceAmount} yen  Basis: {basis} (unit: {unit})"
+    },
+    "columnRule": {
+      "text": "Rule"
+    },
+    "columnTarget": {
+      "text": "Target"
+    },
+    "columnBasis": {
+      "text": "Basis value"
+    },
+    "columnAmount": {
+      "text": "Allocated (yen)"
+    },
+    "columnShare": {
+      "text": "Share"
+    },
+    "columnRemainder": {
+      "text": "Remainder"
+    },
+    "remainderYes": {
+      "text": "Remainder"
+    },
+    "totalLine": {
+      "$params": {
+        "total": "Text",
+        "source": "Text",
+        "balanced": "Text",
+        "remainderTargets": "Text"
+      },
+      "text": "Total: {total} / source {source} yen  {balanced}  Remainder to: {remainderTargets}"
+    },
+    "balancedYes": {
+      "text": "Totals match"
+    },
+    "balancedNo": {
+      "text": "Totals differ"
+    },
+    "balancedUnknown": {
+      "text": "Total not determined"
+    },
+    "stackedTitle": {
+      "$params": {
+        "rule": "Text"
+      },
+      "text": "{rule} shares (yen)"
+    },
+    "shareLabel": {
+      "$params": {
+        "target": "Text",
+        "share": "Text",
+        "amount": "Text"
+      },
+      "text": "{target} {share} ({amount} yen)"
+    },
+    "basisArea": {
+      "text": "Floor area"
+    },
+    "basisHeadcount": {
+      "text": "Headcount"
+    },
+    "basisSales": {
+      "text": "Sales"
+    },
+    "basisWorkHours": {
+      "text": "Work hours"
+    },
+    "basisCustom": {
+      "$params": {
+        "name": "Text"
+      },
+      "text": "{name}"
+    },
+    "unitArea": {
+      "text": "m2"
+    },
+    "unitHeadcount": {
+      "text": "people"
+    },
+    "unitYen": {
+      "text": "yen"
+    },
+    "unitHour": {
+      "text": "hours"
+    },
+    "detailBasis": {
+      "$params": {
+        "value": "Text",
+        "unit": "Text",
+        "source": "Text",
+        "measured": "Text"
+      },
+      "text": "Basis value: {value} {unit}  Source: {source}  Measured: {measured}"
+    },
+    "detailExact": {
+      "$params": {
+        "exact": "Text",
+        "amount": "Text",
+        "share": "Text"
+      },
+      "text": "Pre-rounding allocation: {exact} yen  Allocated: {amount} yen  Share: {share}"
+    },
+    "sourceDerived": {
+      "text": "Derived from this month's sales in the books"
+    },
+    "sourceUnknown": {
+      "text": "Unknown (not recorded)"
+    },
+    "warnBasisMissing": {
+      "$params": {
+        "targets": "Text"
+      },
+      "text": "Warning: no basis values are recorded, so no amounts are shown (targets: {targets})."
+    },
+    "warnSourceNotPositive": {
+      "$params": {
+        "amount": "Text"
+      },
+      "text": "Warning: the source amount is not positive ({amount} yen)."
+    },
+    "warnRecorded": {
+      "text": "Showing amounts from the recorded allocation entry; basis values and remainder allocation are not recorded."
+    },
+    "warnDerived": {
+      "text": "Basis values are derived from this month's sales by department (measured at period end)."
+    },
+    "warnVersionNotEffective": {
+      "text": "Warning: no version is effective for this period; showing the oldest version."
+    }
+  },
+  "forecast": {
+    "context": {
+      "$params": {
+        "origin": "Text",
+        "horizon": "Int",
+        "opening": "Text"
+      },
+      "text": "Cash balance  Forecast origin: {origin}  Horizon: next {horizon} weeks  Opening balance: {opening} yen  Unit: yen"
+    },
+    "intervalDefinition": {
+      "text": "80% interval: the range estimated to contain the future cash balance with about 80% probability. The median is the 50% level. The due-date baseline assumes settlement on due dates."
+    },
+    "empty": {
+      "text": "Nothing to forecast yet."
+    },
+    "columnDate": {
+      "text": "Date"
+    },
+    "columnMedian": {
+      "text": "Median (yen)"
+    },
+    "columnLower": {
+      "text": "80% lower (yen)"
+    },
+    "columnUpper": {
+      "text": "80% upper (yen)"
+    },
+    "columnBaseline": {
+      "text": "Due-date baseline (yen)"
+    },
+    "bandLabel": {
+      "$params": {
+        "date": "Text"
+      },
+      "text": "{date} cash"
+    },
+    "scaleLine": {
+      "$params": {
+        "low": "Text",
+        "high": "Text"
+      },
+      "text": "Scale: {low} to {high} yen  ┊ zero line  ◆ latest actual  │ median"
+    },
+    "sparkLabel": {
+      "text": "Cash balance actuals and forecast median (yen)"
+    },
+    "sparkAxis": {
+      "$params": {
+        "from": "Text",
+        "to": "Text",
+        "low": "Text",
+        "high": "Text"
+      },
+      "text": "{from} to {to}  min {low} yen  max {high} yen"
+    },
+    "collectionsLine": {
+      "$params": {
+        "expected": "Text",
+        "count": "Int",
+        "receivable": "Text",
+        "payable": "Text"
+      },
+      "text": "Expected collections in horizon: {expected} yen  Open items: {count} (receivables {receivable} / payables {payable} yen)"
+    },
+    "shortfallLine": {
+      "$params": {
+        "floor": "Text",
+        "probability": "Text"
+      },
+      "text": "Probability of cash falling below {floor} yen: {probability}"
+    },
+    "probabilisticNo": {
+      "text": "Not enough training data for a probabilistic forecast; showing only the due-date baseline."
+    },
+    "modelTitle": {
+      "text": "Models and validation"
+    },
+    "modelSurvival": {
+      "text": "Discrete-time survival model (settlement timing)"
+    },
+    "modelHierarchical": {
+      "text": "Hierarchical Bayes (counterparty collection tendency)"
+    },
+    "modelBsts": {
+      "text": "BSTS (monthly net cash flow)"
+    },
+    "modelLine": {
+      "$params": {
+        "model": "Text",
+        "from": "Text",
+        "to": "Text",
+        "count": "Int"
+      },
+      "text": "{model}: training {from} to {to}, {count} observations"
+    },
+    "backtestLine": {
+      "$params": {
+        "mae": "Text",
+        "baseline": "Text",
+        "coverage": "Text"
+      },
+      "text": "Backtest: MAE {mae} yen (baseline {baseline} yen)  80% interval coverage {coverage}"
+    },
+    "backtestNone": {
+      "text": "Backtest: not run (not enough history for rolling origins)"
+    },
+    "adoptableYes": {
+      "text": "Adoptable: improves on the due-date baseline in backtesting"
+    },
+    "adoptableNo": {
+      "text": "Not adoptable: does not improve on the baseline (not used by default)"
+    },
+    "adoptableUnknown": {
+      "text": "Adoption: unverified, not used by default (reference only)"
+    },
+    "assumptionSurvival": {
+      "text": "Assumption: settlement timing follows past collection/payment patterns; unsettled items are censored."
+    },
+    "assumptionHierarchical": {
+      "text": "Assumption: counterparty tendencies are partially pooled toward the overall tendency."
+    },
+    "assumptionBsts": {
+      "text": "Assumption: level, trend and seasonality of monthly net cash flow continue."
+    },
+    "counterpartyTitle": {
+      "text": "Counterparty collection tendency (as average days and delay probability)"
+    },
+    "counterpartyLine": {
+      "$params": {
+        "name": "Text",
+        "days": "Text",
+        "delay": "Text",
+        "observed": "Text",
+        "count": "Int"
+      },
+      "text": "{name}: about {days} days to collect  P(over 30 days) {delay}  observed average {observed} days ({count} settled)"
+    },
+    "bstsTitle": {
+      "text": "Monthly net cash flow forecast (yen)"
+    },
+    "bstsBandLabel": {
+      "$params": {
+        "period": "Text"
+      },
+      "text": "{period} net cash flow"
+    },
+    "warnInsufficient": {
+      "$params": {
+        "count": "Int"
+      },
+      "text": "Warning: only {count} settled observations; no probabilistic forecast."
+    },
+    "warnSparse": {
+      "$params": {
+        "name": "Text",
+        "count": "Int"
+      },
+      "text": "Warning: {name} has only {count} settled observations."
+    },
+    "warnFitFailed": {
+      "text": "Warning: model fitting failed; check the due-date baseline."
+    },
+    "warnScheduledExcluded": {
+      "text": "Note: scheduled flows such as recurring transactions are not included."
+    },
+    "warnHierarchicalReference": {
+      "text": "Hierarchical Bayes is reference only (no backtest yet)."
+    },
+    "warnBstsInsufficient": {
+      "$params": {
+        "count": "Int"
+      },
+      "text": "Warning: only {count} months of series; BSTS not fitted."
+    },
+    "warnNoOpenItems": {
+      "text": "No open items to forecast collections or payments from."
+    },
+    "detailTitle": {
+      "text": "Detail (internal quantities)"
+    },
+    "detailSigma": {
+      "$params": {
+        "value": "Text"
+      },
+      "text": "Between-counterparty spread (sigma): {value}"
+    },
+    "detailDraws": {
+      "$params": {
+        "value": "Text"
+      },
+      "text": "Posterior draws: {value}"
+    },
+    "detailRuns": {
+      "$params": {
+        "value": "Text"
+      },
+      "text": "Simulation runs: {value}"
+    },
+    "detailLogLikelihood": {
+      "$params": {
+        "value": "Text"
+      },
+      "text": "Log likelihood: {value}"
+    },
+    "detailRow": {
+      "$params": {
+        "date": "Text",
+        "median": "Text",
+        "lower": "Text",
+        "upper": "Text",
+        "baseline": "Text"
+      },
+      "text": "{date}: median {median} yen  80% interval {lower} to {upper} yen  baseline {baseline} yen"
+    }
+  }
+}

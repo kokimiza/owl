@@ -26,6 +26,9 @@ module Interface.Catalog.Search.Explore
     , noAnswerText
     , preparingText
     , notReadyText
+    , scopeText
+    , scoreMeaningText
+    , selectedMarkText
     )
 where
 
@@ -41,7 +44,18 @@ $( haraglideDispatcher
  )
 
 
-approximateText, noHitsText, evidenceLabelText, journalLabelText, scoreLabelText :: Language -> Text
+approximateText
+    , noHitsText
+    , evidenceLabelText
+    , journalLabelText
+    , scoreLabelText
+    , scopeText
+    , scoreMeaningText
+    , selectedMarkText
+        :: Language -> Text
+scopeText = scope . localeOf
+scoreMeaningText = scoreMeaning . localeOf
+selectedMarkText = selectedMark . localeOf
 approximateText = approximate . localeOf
 noHitsText = noHits . localeOf
 evidenceLabelText = evidenceLabel . localeOf

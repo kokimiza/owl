@@ -1,0 +1,174 @@
+{- | レトロなプレゼンテーション部品と動線（brick 3.1）。
+部品そのものは描画で確かめにくいので、割合・回転・罫線の選択・属性の有無と、
+受理キーから生成する案内にヘルプと j/k が入ることを検証する。
+-}
+module Interface.View.RetroSpec (spec) where
+
+import Brick.AttrMap (attrMapLookup)
+import Brick.Keybindings (bind)
+import Brick.Widgets.Border.Style (ascii, unicode, unicodeBold, unicodeRounded)
+import Test.Hspec
+import Test.QuickCheck (chooseInt, forAll, property)
+
+import Data.Text qualified as T
+import Graphics.Vty qualified as Vty
+
+import Interface.Catalog.Keys (hintLine, journalKeys, masterKeys, settingsKeys)
+import Interface.Catalog.Language (Language (..))
+import Interface.Controller.Keys (keyHints)
+import Interface.Controller.Master.MasterList (MasterTab (..))
+import Interface.Preferences (Theme (..))
+import Interface.View.Retro
+    ( intervalCells
+    , meterRatio
+    , ratioMeterCells
+    , sparklineRows
+    , sparklineText
+    , spinnerFrame
+    , stackedWidths
+    )
+import Interface.View.Theme
+    ( attributes
+    , badgeAttr
+    , borderStyleFor
+    , panelAttr
+    , progressAttr
+    , selectedAttr
+    , statusBarAttr
+    )
+
+
+spec :: Spec
+spec = do
+    describe "meterRatio（処理中の進み具合）" do
+        it "clamps to the 0..1 range and treats an unknown total as no progress" do
+            meterRatio 0 10 `shouldBe` 0
+            meterRatio 5 10 `shouldBe` 0.5
+            meterRatio 10 10 `shouldBe` 1
+            meterRatio 99 10 `shouldBe` 1
+            meterRatio (-3) 10 `shouldBe` 0
+            meterRatio 3 0 `shouldBe` 0
+            meterRatio 3 (-1) `shouldBe` 0
+        it "never leaves the range" $
+            property $
+                forAll (chooseInt (-100, 100)) $ \done ->
+                    forAll (chooseInt (-100, 100)) $ \total ->
+                        let
+                            ratio = meterRatio done total
+                        in
+                            ratio >= 0 && ratio <= 1
+    describe "spinnerFrame（処理中の回転）" do
+        it "cycles through distinct frames and wraps, also for negative frames" do
+            let
+                frames = map spinnerFrame [0 .. 7]
+            length frames `shouldBe` 8
+            spinnerFrame 8 `shouldBe` spinnerFrame 0
+            spinnerFrame (-1) `shouldBe` spinnerFrame 7
+            -- 同じ記号の連続にしない（止まって見えない）
+            and (zipWith (/=) frames (drop 1 frames)) `shouldBe` True
+    describe "テーマごとの罫線と属性" do
+        it "gives each theme its border style, ascii when colour is off" do
+            borderStyleFor Phosphor `shouldBe` unicode
+            borderStyleFor Amber `shouldBe` unicodeBold
+            borderStyleFor Retro `shouldBe` unicodeRounded
+            borderStyleFor Monochrome `shouldBe` ascii
+        it "paints the selected row with each colour theme's accent" $ do
+            let
+                selectedBg theme =
+                    Vty.attrBackColor (attrMapLookup selectedAttr (attributes theme))
+            selectedBg CobaltPaper `shouldBe` Vty.SetTo (Vty.RGBColor 0x00 0x57 0xFF)
+            selectedBg PinkNoir `shouldBe` Vty.SetTo (Vty.RGBColor 0xFF 0x46 0x96)
+            selectedBg LemonIndigo `shouldBe` Vty.SetTo (Vty.RGBColor 0xFF 0xF2 0x75)
+            selectedBg PalmSilver `shouldBe` Vty.SetTo (Vty.RGBColor 0x1F 0x6F 0x43)
+            borderStyleFor CobaltPaper `shouldBe` unicode
+        it "defines the retro component attributes in every theme" $
+            mapM_
+                ( \theme ->
+                    mapM_
+                        ( \attr ->
+                            attrMapLookup attr (attributes theme)
+                                `shouldSatisfy` (/= Vty.defAttr)
+                        )
+                        [badgeAttr, panelAttr, statusBarAttr, progressAttr]
+                )
+                [minBound .. maxBound]
+    describe "動線：ヘルプと j/k" do
+        it "accepts ? for help and j/k for movement on the browsing screens" do
+            let
+                accepted hints = concatMap fst hints
+            mapM_
+                (\keys -> mapM_ (\b -> accepted keys `shouldContain` [b]) [bind '?', bind 'j', bind 'k'])
+                [ keyHints (journalKeys English)
+                , keyHints (masterKeys English AccountsTab)
+                , keyHints (settingsKeys English)
+                ]
+        it "shows the help key in the generated footer hints" do
+            hintLine (keyHints (journalKeys Japanese))
+                `shouldSatisfy` T.isInfixOf "?"
+            hintLine (keyHints (masterKeys Japanese AccountsTab))
+                `shouldSatisfy` T.isInfixOf "?"
+    describe "stackedWidths（構成比の積み上げ棒）" do
+        it "割り当てた幅の合計が棒の幅に一致し、割合に比例する" do
+            stackedWidths 40 [1 / 2, 3 / 10, 1 / 5] `shouldBe` [20, 12, 8]
+            sum (stackedWidths 37 [1, 1, 1]) `shouldBe` 37
+            stackedWidths 10 [0, 1] `shouldBe` [0, 10]
+        it "合計が0・幅が0・負の構成比では棒を作らない" do
+            stackedWidths 40 [0, 0] `shouldBe` [0, 0]
+            stackedWidths 0 [1, 1] `shouldBe` [0, 0]
+            stackedWidths 10 [-1, 1] `shouldBe` [0, 10]
+            stackedWidths 10 [] `shouldBe` []
+        it "正の構成比の合計が正なら幅の合計は常に棒の幅" $
+            property $
+                forAll (chooseInt (1, 60)) $ \width ->
+                    let
+                        widths = stackedWidths width [3, 1, 4, 1, 5]
+                    in
+                        sum widths == width && all (>= 0) widths
+    describe "ratioMeterCells（達成率メーター）" do
+        it "100%までは満ち具合、100%超は超過分を別に示す" do
+            ratioMeterCells 20 0 `shouldBe` (0, 0)
+            ratioMeterCells 20 (1 / 2) `shouldBe` (10, 0)
+            ratioMeterCells 20 1 `shouldBe` (20, 0)
+            ratioMeterCells 20 (3 / 2) `shouldBe` (20, 10)
+            ratioMeterCells 20 (5 / 4) `shouldBe` (20, 5)
+        it "負の比率と巨大な超過でも範囲を出ない" do
+            ratioMeterCells 20 (-1 / 2) `shouldBe` (0, 0)
+            ratioMeterCells 20 100 `shouldBe` (20, 10)
+            ratioMeterCells 0 1 `shouldBe` (0, 0)
+    describe "sparklineText（推移のスパークライン）" do
+        it "最小値と最大値で正規化し、負値も段に表れる" do
+            sparklineText [0, 5, 10] `shouldBe` "▁▅█"
+            sparklineText [-10, 0, 10] `shouldBe` "▁▅█"
+            T.length (sparklineText [3, 1, 4, 1, 5, 9]) `shouldBe` 6
+        it "平らな系列は中間の段、空は空状態の記号" do
+            sparklineText [7, 7, 7] `shouldBe` "▄▄▄"
+            sparklineText [0, 0] `shouldBe` "▄▄"
+            sparklineText [] `shouldBe` "· · ·"
+    describe "sparklineRows（推移の面グラフ）" do
+        it "各点を幅のある柱にして複数行で示し、軸に置ける" do
+            let
+                rows = sparklineRows [0, 5, 10]
+            length rows `shouldBe` 4
+            map T.length rows `shouldSatisfy` all (== 11)
+            -- 最大値は最上行、最小値は最下行にだけ柱が立つ
+            T.index (head rows) 8 `shouldBe` '█'
+            T.index (head rows) 0 `shouldBe` ' '
+            T.index (last rows) 0 `shouldBe` '█'
+            sparklineRows [] `shouldBe` ["· · ·"]
+    describe "intervalCells（予測区間の帯）" do
+        it "下限・中央値・上限とゼロ線・実績の位置を示す" do
+            let
+                cells = intervalCells 21 (-100) 100 (-50, 0, 50) Nothing
+            T.length cells `shouldBe` 21
+            T.index cells 5 `shouldBe` '├'
+            T.index cells 10 `shouldBe` '│'
+            T.index cells 15 `shouldBe` '┤'
+            -- ゼロ線は中央値と重なれば中央値を優先し、離れれば見える
+            T.index (intervalCells 21 (-100) 100 (20, 50, 80) Nothing) 10
+                `shouldBe` '┊'
+            T.index (intervalCells 21 (-100) 100 (-50, 0, 50) (Just 25)) 12
+                `shouldBe` '◆'
+        it "尺度が不正・幅が0なら空状態の記号" do
+            intervalCells 0 0 100 (10, 20, 30) Nothing `shouldBe` "· · ·"
+            intervalCells 10 100 100 (10, 20, 30) Nothing `shouldBe` "· · ·"
+            intervalCells 10 100 0 (10, 20, 30) Nothing `shouldBe` "· · ·"

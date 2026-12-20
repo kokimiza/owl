@@ -21,8 +21,8 @@ spec = describe "reversalRequest" $ do
             `shouldBe` Right (ReverseJournalRequest "JE-1234" today "金額の誤り" False)
         rvCancelClearings
             <$> reversalRequest
-                (filled (reversalFields "JE-1234" today) [(ReversalReasonField, "x"), (CancelClearingsField, "yes")])
+                (filled (reversalFields "JE-1234" today) [(ReversalReasonField, "x"), (CancelClearingsField, "はい")])
             `shouldBe` Right True
     it "J10 does not treat an unreadable answer as consent to cancel clearings" $
         reversalRequest (filled (reversalFields "JE-1234" today) [(CancelClearingsField, "y")])
-            `shouldBe` Left [FieldError CancelClearingsField (NotOneOf ["yes", "no"])]
+            `shouldBe` Left [FieldError CancelClearingsField (NotOneOf ["はい", "いいえ"])]

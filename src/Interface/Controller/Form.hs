@@ -14,9 +14,11 @@ module Interface.Controller.Form
     , text
     , optional
     , required
+    , parsed
     , choice
     , choices
     , date
+    , optionalDate
     , amount
     , yesNo
     , showDay
@@ -37,7 +39,7 @@ import Data.Text qualified as T
 import Application.Command.Env (CommandEnv, Committed)
 import Application.Command.Error (AppError)
 import Domain.Book (BookState)
-import Domain.Shared.Validation (Validation, failure, ok)
+import Domain.Shared.Validation (Validation, failure, ok, toEither)
 import Interface.Catalog.Token (digitSeparator, listSeparator, yesNoTokens)
 
 
@@ -71,6 +73,10 @@ data FieldProblem
     | NotADate
     | NotAnAmount
     | NotOneOf [Text]
+    | NotTemplateLines
+    | NotTemplateAmounts
+    | NotTransactionLines
+    | NotClearingTargets
     deriving stock (Eq, Show)
 
 
@@ -96,6 +102,13 @@ required form key parse problem = case T.strip <$> Map.lookup key form of
     _ -> failure [FieldError key Missing]
 
 
+-- | 空の欄も含めて読み取る欄（空の意味は読み取り側が決める）。
+parsed :: Ord f => Form f -> f -> (Text -> Maybe a) -> FieldProblem -> Fields f a
+parsed form key parse problem = case toEither (text form key) of
+    Left errors -> failure errors
+    Right raw -> maybe (failure [FieldError key problem]) ok (parse raw)
+
+
 choice :: Ord f => Form f -> f -> [(Text, a)] -> Fields f a
 choice form key table = required form key (`lookup` table) (NotOneOf (map fst table))
 
@@ -112,6 +125,15 @@ choices form key table = required form key parse (NotOneOf (map fst table))
 -- | 存在しない日（2 月 30 日など）は読み取れない。
 date :: Ord f => Form f -> f -> Fields f Day
 date form key = required form key (iso8601ParseM . T.unpack) NotADate
+
+
+-- | 空なら省く日付の欄。
+optionalDate :: Ord f => Form f -> f -> Fields f (Maybe Day)
+optionalDate form key = case toEither (text form key) of
+    Left errors -> failure errors
+    Right raw
+        | T.null raw -> ok Nothing
+        | otherwise -> maybe (failure [FieldError key NotADate]) (ok . Just) (iso8601ParseM (T.unpack raw))
 
 
 -- | 桁区切りのカンマを許す、符号のない整数（最小通貨単位）。

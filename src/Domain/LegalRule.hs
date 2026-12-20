@@ -6,6 +6,7 @@
 module Domain.LegalRule
     ( module Domain.LegalRule.Ref
     , TaxpayerType (..)
+    , ConsumptionTaxStatus (..)
     , Applicability (..)
     , anyone
     , Subject (..)
@@ -14,6 +15,7 @@ module Domain.LegalRule
     , RuleException (..)
     , EvaluatorVersion (..)
     , RuleValue (..)
+    , DeadlineValue (..)
     , StartRule (..)
     , PeriodBasis (..)
     , Source (..)
@@ -56,6 +58,7 @@ import GHC.Generics (Generic)
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
+import Domain.Deadline.Types (DeadlineCategory (..), DueOffset, validDueOffset)
 import Domain.Evidence (AcquisitionMethod, DocumentKind)
 import Domain.LegalRule.Ref
 import Domain.Shared.Money (Money (..))
@@ -67,17 +70,24 @@ data TaxpayerType = IndividualBusiness | Corporation
     deriving stock (Bounded, Data, Enum, Eq, Generic, Show)
 
 
+-- | 消費税の課税状態（課税期間ごとの属性。規則の対象の限定にも使う）。
+data ConsumptionTaxStatus = TaxableBusiness | ExemptBusiness
+    deriving stock (Bounded, Data, Enum, Eq, Generic, Show)
+
+
 -- | 規則の対象。空のリストは「限定しない」。
 data Applicability = Applicability {
     forTaxpayers :: [TaxpayerType]
     , forDocuments :: [DocumentKind]
     , forAcquisitions :: [AcquisitionMethod]
+    , forConsumptionTax :: Maybe ConsumptionTaxStatus
+    -- ^ 消費税の課税状態による限定。'Nothing' なら限定しない。
     }
     deriving stock (Data, Eq, Generic, Show)
 
 
 anyone :: Applicability
-anyone = Applicability [] [] []
+anyone = Applicability [] [] [] Nothing
 
 
 -- | 規則を当てはめる対象の属性。分からない属性は 'Nothing'（限定のある規則には当てはまらない）。
@@ -85,6 +95,7 @@ data Subject = Subject {
     subjectTaxpayer :: Maybe TaxpayerType
     , subjectDocument :: Maybe DocumentKind
     , subjectAcquisition :: Maybe AcquisitionMethod
+    , subjectConsumptionTax :: Maybe ConsumptionTaxStatus
     }
     deriving stock (Data, Eq, Generic, Show)
 
@@ -119,7 +130,23 @@ data RuleValue
     | AmountCap Money
     | -- | 基準期間の売上高の上限など
       Threshold Money
+    | -- | 解像度（dpi）・階調など、金額でない下限（1 以上）
+      MinimumCount Int
     | Flag Bool
+    | -- | 申告・納付・届出の期限（設計書 6.27）。区分は税務系だけ。
+      DeadlinePeriod DeadlineValue
+    deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 期限の規則の値。期限日そのものではなく、課税期間に対する決め方を持つ。
+data DeadlineValue = DeadlineValue {
+    deadlineValueCategory :: DeadlineCategory
+    , deadlineValueOffset :: DueOffset
+    , deadlineValueUseExtension :: Bool
+    -- ^ 申告期限の延長の月数を加えるか。
+    , deadlineValueDeferOnHoliday :: Bool
+    -- ^ 休日に当たるとき翌日に繰り延べるか（国税通則法第10条第2項等）。
+    }
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -159,6 +186,8 @@ data Source = Source {
 data LegalRule = LegalRule {
     ruleId :: RuleId
     , ruleVersion :: RuleVersion
+    , ruleName :: Maybe Text
+    -- ^ 利用者に示す名前（例：「所得税の確定申告」）。なければ識別子を示す。
     , appliesTo :: Applicability
     , effective :: EffectivePeriod
     , preconditions :: [Condition]
@@ -210,7 +239,11 @@ validateRule r =
             Percentage p -> 0 <= p && p <= 1
             AmountCap m -> minor m >= 0
             Threshold m -> minor m >= 0
+            MinimumCount n -> n >= 1
             Flag _ -> True
+            DeadlinePeriod v ->
+                deadlineValueCategory v `elem` [TaxFiling, TaxPayment, Notification]
+                    && validDueOffset (deadlineValueOffset v)
         validStart = \case
             DayAfterInNextYear m d -> isJust (fromGregorianValid 2001 m d)
             MonthsAfterPeriodEnd _ n _ -> n >= 0
@@ -326,6 +359,7 @@ appliesToSubject a s =
     within (forTaxpayers a) (subjectTaxpayer s)
         && within (forDocuments a) (subjectDocument s)
         && within (forAcquisitions a) (subjectAcquisition s)
+        && maybe True (\wanted -> subjectConsumptionTax s == Just wanted) (forConsumptionTax a)
     where
         within :: Eq x => [x] -> Maybe x -> Bool
         within [] _ = True

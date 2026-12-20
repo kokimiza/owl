@@ -7,13 +7,13 @@ import Test.Hspec
 import Application.Command.Contract.RegisterContract
 import Application.Command.Contract.TerminateContract
 import Application.Command.Env
+import Application.Port.Contract.Input (ContractContentInput (..))
 import Application.Port.Contract.RegisterContract
 import Application.Port.Contract.TerminateContract
 import Application.Port.Resolve.Reference (resolveContract)
 import Domain.Book (bookContracts)
 import Domain.Contract
-    ( ContractInput (..)
-    , ContractKind (..)
+    ( ContractKind (..)
     , RenewalTerms (..)
     , findContract
     , isActiveOn
@@ -22,18 +22,18 @@ import Domain.Contract
 import Support.AppFixtures hiding (registered)
 
 
-lease :: ContractInput
+lease :: ContractContentInput
 lease =
-    ContractInput {
-        contractTitle = "事務所の賃貸借"
-        , contractKind = LeaseContract
-        , contractCounterparty = Nothing
-        , contractStartsOn = fromGregorian 2026 4 1
-        , contractEndsOn = Just (fromGregorian 2028 3 31)
-        , contractRenewal = AutoRenewal 24
-        , contractNoticeDays = 90
-        , contractPayment = Nothing
-        , contractNote = Nothing
+    ContractContentInput {
+        cciTitle = "事務所の賃貸借"
+        , cciKind = LeaseContract
+        , cciCounterparty = Nothing
+        , cciStartsOn = fromGregorian 2026 4 1
+        , cciEndsOn = Just (fromGregorian 2028 3 31)
+        , cciRenewal = AutoRenewal 24
+        , cciNoticeDays = 90
+        , cciPayment = Nothing
+        , cciNote = Nothing
         }
 
 

@@ -19,4 +19,4 @@ spec = describe "addAccountRequest" $ do
         map fst (addAccountFields "51") `shouldBe` [minBound .. maxBound]
     it "FR-ACC-001 FR-MST-002 stops an unreadable field and names it" $
         addAccountRequest (filled (addAccountFields "51") [(AddAccountPostable, "y")])
-            `shouldBe` Left [FieldError AddAccountPostable (NotOneOf ["yes", "no"])]
+            `shouldBe` Left [FieldError AddAccountPostable (NotOneOf ["はい", "いいえ"])]

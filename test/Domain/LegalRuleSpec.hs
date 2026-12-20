@@ -48,6 +48,7 @@ rule =
     LegalRule {
         ruleId = rid "test.rate"
         , ruleVersion = ver 1
+        , ruleName = Nothing
         , appliesTo = anyone
         , effective = EffectivePeriod (day 2026 4 1) (day 2026 10 1) Nothing
         , preconditions = [Condition "検証用の前提"]
@@ -80,7 +81,7 @@ setOf rs = either (error . ("fixture rule set: " <>) . show) id (mkRuleSet setVe
 
 
 nobody :: Subject
-nobody = Subject Nothing Nothing Nothing
+nobody = Subject Nothing Nothing Nothing Nothing
 
 
 individual :: Subject

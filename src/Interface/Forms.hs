@@ -18,6 +18,8 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
 import Domain.Book.Account (SubaccountRequirement (..))
+import Domain.Contract (contractContent)
+import Domain.Deadline (deadlineCompletedOn)
 import Infrastructure.OpenBook
 import Interface.Catalog.Activity (Activity (..))
 import Interface.Catalog.Book.CreateBook (bookFieldLabel, createBookTitle)
@@ -55,11 +57,41 @@ import Interface.Catalog.Chart.SetSubaccountRequirement
     ( setSubaccountRequirementFieldLabel
     , setSubaccountRequirementTitle
     )
+import Interface.Catalog.Contract.ChangeContract (changeContractFieldLabel, changeContractTitle)
+import Interface.Catalog.Contract.LinkContractEvidence
+    ( linkContractEvidenceFieldLabel
+    , linkContractEvidenceTitle
+    )
+import Interface.Catalog.Contract.RegisterContract
+    ( registerContractFieldLabel
+    , registerContractTitle
+    )
+import Interface.Catalog.Contract.TerminateContract
+    ( terminateContractFieldLabel
+    , terminateContractTitle
+    )
+import Interface.Catalog.Contract.UnlinkContractEvidence
+    ( unlinkContractEvidenceFieldLabel
+    , unlinkContractEvidenceTitle
+    )
+import Interface.Catalog.Deadline.CompleteDeadline
+    ( completeDeadlineFieldLabel
+    , completeDeadlineTitle
+    )
+import Interface.Catalog.Deadline.ReopenDeadline (reopenDeadlineFieldLabel, reopenDeadlineTitle)
 import Interface.Catalog.Journal.ReverseJournal (reversalFieldLabel, reverseJournalTitle)
 import Interface.Catalog.Language (Language)
+import Interface.Catalog.Master.ApplyJournalTemplate
+    ( applyJournalTemplateFieldLabel
+    , applyJournalTemplateTitle
+    )
 import Interface.Catalog.Master.ChangeCounterparty
     ( changeCounterpartyFieldLabel
     , changeCounterpartyTitle
+    )
+import Interface.Catalog.Master.ChangeJournalTemplate
+    ( changeJournalTemplateFieldLabel
+    , changeJournalTemplateTitle
     )
 import Interface.Catalog.Master.ChangeOffice (changeOfficeFieldLabel, changeOfficeTitle)
 import Interface.Catalog.Master.CloseOffice (closeOfficeFieldLabel, closeOfficeTitle)
@@ -67,13 +99,25 @@ import Interface.Catalog.Master.DeactivateCounterparty
     ( deactivateCounterpartyFieldLabel
     , deactivateCounterpartyTitle
     )
+import Interface.Catalog.Master.DeactivateJournalTemplate
+    ( deactivateJournalTemplateFieldLabel
+    , deactivateJournalTemplateTitle
+    )
 import Interface.Catalog.Master.ReactivateCounterparty
     ( reactivateCounterpartyFieldLabel
     , reactivateCounterpartyTitle
     )
+import Interface.Catalog.Master.ReactivateJournalTemplate
+    ( reactivateJournalTemplateFieldLabel
+    , reactivateJournalTemplateTitle
+    )
 import Interface.Catalog.Master.RegisterCounterparty
     ( registerCounterpartyFieldLabel
     , registerCounterpartyTitle
+    )
+import Interface.Catalog.Master.RegisterJournalTemplate
+    ( registerJournalTemplateFieldLabel
+    , registerJournalTemplateTitle
     )
 import Interface.Catalog.Master.RegisterOffice (registerOfficeFieldLabel, registerOfficeTitle)
 import Interface.Catalog.Master.SetPrimaryOffice
@@ -136,12 +180,57 @@ import Interface.Controller.Chart.SetSubaccountRequirement
     , setSubaccountRequirementFields
     , setSubaccountRequirementUseCase
     )
+import Interface.Controller.Contract.ChangeContract
+    ( ChangeContractField (..)
+    , changeContractFields
+    , changeContractUseCase
+    )
+import Interface.Controller.Contract.LinkContractEvidence
+    ( LinkContractEvidenceField (..)
+    , linkContractEvidenceFields
+    , linkContractEvidenceUseCase
+    )
+import Interface.Controller.Contract.RegisterContract
+    ( RegisterContractField (..)
+    , registerContractFields
+    , registerContractUseCase
+    )
+import Interface.Controller.Contract.TerminateContract
+    ( TerminateContractField (..)
+    , terminateContractFields
+    , terminateContractUseCase
+    )
+import Interface.Controller.Contract.UnlinkContractEvidence
+    ( UnlinkContractEvidenceField (..)
+    , unlinkContractEvidenceFields
+    , unlinkContractEvidenceUseCase
+    )
+import Interface.Controller.Deadline.CompleteDeadline
+    ( CompleteDeadlineField (..)
+    , completeDeadlineFields
+    , completeDeadlineUseCase
+    )
+import Interface.Controller.Deadline.ReopenDeadline
+    ( ReopenDeadlineField (..)
+    , reopenDeadlineFields
+    , reopenDeadlineUseCase
+    )
 import Interface.Controller.Form (FieldError, Form, UseCase)
 import Interface.Controller.Journal.ReverseJournal (ReversalField, reversalUseCase)
+import Interface.Controller.Master.ApplyJournalTemplate
+    ( ApplyJournalTemplateField (..)
+    , applyJournalTemplateFields
+    , applyJournalTemplateUseCase
+    )
 import Interface.Controller.Master.ChangeCounterparty
     ( ChangeCounterpartyField (..)
     , changeCounterpartyFields
     , changeCounterpartyUseCase
+    )
+import Interface.Controller.Master.ChangeJournalTemplate
+    ( ChangeJournalTemplateField (..)
+    , changeJournalTemplateFields
+    , changeJournalTemplateUseCase
     )
 import Interface.Controller.Master.ChangeOffice
     ( ChangeOfficeField (..)
@@ -158,6 +247,12 @@ import Interface.Controller.Master.DeactivateCounterparty
     , deactivateCounterpartyFields
     , deactivateCounterpartyUseCase
     )
+import Interface.Controller.Master.DeactivateJournalTemplate
+    ( DeactivateJournalTemplateField (..)
+    , deactivateJournalTemplateFields
+    , deactivateJournalTemplateUseCase
+    )
+import Interface.Controller.Master.JournalTemplateForm (formatSearchTerms)
 import Interface.Controller.Master.Lookup (Lookup (..))
 import Interface.Controller.Master.MasterList (MasterKey (..), MasterTab (..))
 import Interface.Controller.Master.ReactivateCounterparty
@@ -165,10 +260,20 @@ import Interface.Controller.Master.ReactivateCounterparty
     , reactivateCounterpartyFields
     , reactivateCounterpartyUseCase
     )
+import Interface.Controller.Master.ReactivateJournalTemplate
+    ( ReactivateJournalTemplateField (..)
+    , reactivateJournalTemplateFields
+    , reactivateJournalTemplateUseCase
+    )
 import Interface.Controller.Master.RegisterCounterparty
     ( RegisterCounterpartyField (..)
     , registerCounterpartyFields
     , registerCounterpartyUseCase
+    )
+import Interface.Controller.Master.RegisterJournalTemplate
+    ( RegisterJournalTemplateField (..)
+    , registerJournalTemplateFields
+    , registerJournalTemplateUseCase
     )
 import Interface.Controller.Master.RegisterOffice
     ( RegisterOfficeField (..)
@@ -195,20 +300,39 @@ import Interface.Presenter.Chart.ReactivateAccount (presentReactivateAccount)
 import Interface.Presenter.Chart.ReactivateSubaccount (presentReactivateSubaccount)
 import Interface.Presenter.Chart.RenameAccount (presentRenameAccount)
 import Interface.Presenter.Chart.SetSubaccountRequirement (presentSetSubaccountRequirement)
+import Interface.Presenter.Contract.ChangeContract (presentChangeContract)
+import Interface.Presenter.Contract.LinkContractEvidence (presentLinkContractEvidence)
+import Interface.Presenter.Contract.RegisterContract (presentRegisterContract)
+import Interface.Presenter.Contract.TerminateContract (presentTerminateContract)
+import Interface.Presenter.Contract.UnlinkContractEvidence (presentUnlinkContractEvidence)
+import Interface.Presenter.Deadline.CompleteDeadline (presentCompleteDeadline)
+import Interface.Presenter.Deadline.ReopenDeadline (presentReopenDeadline)
 import Interface.Presenter.Failure (labelsFor, presentFailure, presentFieldErrors)
 import Interface.Presenter.Journal.ReverseJournal (presentReversed)
+import Interface.Presenter.Master.ApplyJournalTemplate (presentApplyJournalTemplate)
 import Interface.Presenter.Master.ChangeCounterparty (presentChangeCounterparty)
+import Interface.Presenter.Master.ChangeJournalTemplate (presentChangeJournalTemplate)
 import Interface.Presenter.Master.ChangeOffice (presentChangeOffice)
 import Interface.Presenter.Master.CloseOffice (presentCloseOffice)
 import Interface.Presenter.Master.DeactivateCounterparty (presentDeactivateCounterparty)
+import Interface.Presenter.Master.DeactivateJournalTemplate (presentDeactivateJournalTemplate)
 import Interface.Presenter.Master.MasterList (MasterItem (..))
 import Interface.Presenter.Master.ReactivateCounterparty (presentReactivateCounterparty)
+import Interface.Presenter.Master.ReactivateJournalTemplate (presentReactivateJournalTemplate)
 import Interface.Presenter.Master.RegisterCounterparty (presentRegisterCounterparty)
+import Interface.Presenter.Master.RegisterJournalTemplate (presentRegisterJournalTemplate)
 import Interface.Presenter.Master.RegisterOffice (presentRegisterOffice)
 import Interface.Presenter.Master.SetPrimaryOffice (presentSetPrimaryOffice)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Interface.Presenter.Transaction.RecordTransaction (presentRecorded)
-import Query.MasterView (ChartRow (..), ChartRowKind (..), CounterpartyRow (..), OfficeRow (..))
+import Query.ContractView (rowContract)
+import Query.MasterView
+    ( ChartRow (..)
+    , ChartRowKind (..)
+    , CounterpartyRow (..)
+    , JournalTemplateRow (..)
+    , OfficeRow (..)
+    )
 
 
 -- | 入力の画面の種類。入力欄の型 @f@ を画面ごとに決める。
@@ -236,6 +360,18 @@ data FormKind f where
     ChangeSubaccountForm :: FormKind ChangeSubaccountField
     DeactivateSubaccountForm :: FormKind DeactivateSubaccountField
     ReactivateSubaccountForm :: FormKind ReactivateSubaccountField
+    RegisterJournalTemplateForm :: FormKind RegisterJournalTemplateField
+    ChangeJournalTemplateForm :: FormKind ChangeJournalTemplateField
+    DeactivateJournalTemplateForm :: FormKind DeactivateJournalTemplateField
+    ReactivateJournalTemplateForm :: FormKind ReactivateJournalTemplateField
+    ApplyJournalTemplateForm :: FormKind ApplyJournalTemplateField
+    RegisterContractForm :: FormKind RegisterContractField
+    ChangeContractForm :: FormKind ChangeContractField
+    TerminateContractForm :: FormKind TerminateContractField
+    LinkContractEvidenceForm :: FormKind LinkContractEvidenceField
+    UnlinkContractEvidenceForm :: FormKind UnlinkContractEvidenceField
+    CompleteDeadlineForm :: FormKind CompleteDeadlineField
+    ReopenDeadlineForm :: FormKind ReopenDeadlineField
 
 
 deriving stock instance Eq (FormKind f)
@@ -268,6 +404,18 @@ formTitle lang = \case
     ChangeSubaccountForm -> changeSubaccountTitle lang
     DeactivateSubaccountForm -> deactivateSubaccountTitle lang
     ReactivateSubaccountForm -> reactivateSubaccountTitle lang
+    ApplyJournalTemplateForm -> applyJournalTemplateTitle lang
+    ReactivateJournalTemplateForm -> reactivateJournalTemplateTitle lang
+    DeactivateJournalTemplateForm -> deactivateJournalTemplateTitle lang
+    ChangeJournalTemplateForm -> changeJournalTemplateTitle lang
+    RegisterJournalTemplateForm -> registerJournalTemplateTitle lang
+    RegisterContractForm -> registerContractTitle lang
+    ChangeContractForm -> changeContractTitle lang
+    TerminateContractForm -> terminateContractTitle lang
+    LinkContractEvidenceForm -> linkContractEvidenceTitle lang
+    UnlinkContractEvidenceForm -> unlinkContractEvidenceTitle lang
+    CompleteDeadlineForm -> completeDeadlineTitle lang
+    ReopenDeadlineForm -> reopenDeadlineTitle lang
 
 
 -- | 入力欄の上に示す文（復旧コードの確認だけ）。
@@ -302,6 +450,18 @@ formActivity = \case
     ChangeSubaccountForm -> SavingMaster
     DeactivateSubaccountForm -> SavingMaster
     ReactivateSubaccountForm -> SavingMaster
+    ApplyJournalTemplateForm -> SavingMaster
+    ReactivateJournalTemplateForm -> SavingMaster
+    DeactivateJournalTemplateForm -> SavingMaster
+    ChangeJournalTemplateForm -> SavingMaster
+    RegisterJournalTemplateForm -> SavingMaster
+    RegisterContractForm -> SavingMaster
+    ChangeContractForm -> SavingMaster
+    TerminateContractForm -> SavingMaster
+    LinkContractEvidenceForm -> SavingMaster
+    UnlinkContractEvidenceForm -> SavingMaster
+    CompleteDeadlineForm -> SavingMaster
+    ReopenDeadlineForm -> SavingMaster
 
 
 fieldLabel :: Language -> FormKind f -> f -> Text
@@ -328,18 +488,30 @@ fieldLabel lang = \case
     ChangeSubaccountForm -> changeSubaccountFieldLabel lang
     DeactivateSubaccountForm -> deactivateSubaccountFieldLabel lang
     ReactivateSubaccountForm -> reactivateSubaccountFieldLabel lang
+    ApplyJournalTemplateForm -> applyJournalTemplateFieldLabel lang
+    ReactivateJournalTemplateForm -> reactivateJournalTemplateFieldLabel lang
+    DeactivateJournalTemplateForm -> deactivateJournalTemplateFieldLabel lang
+    ChangeJournalTemplateForm -> changeJournalTemplateFieldLabel lang
+    RegisterJournalTemplateForm -> registerJournalTemplateFieldLabel lang
+    RegisterContractForm -> registerContractFieldLabel lang
+    ChangeContractForm -> changeContractFieldLabel lang
+    TerminateContractForm -> terminateContractFieldLabel lang
+    LinkContractEvidenceForm -> linkContractEvidenceFieldLabel lang
+    UnlinkContractEvidenceForm -> unlinkContractEvidenceFieldLabel lang
+    CompleteDeadlineForm -> completeDeadlineFieldLabel lang
+    ReopenDeadlineForm -> reopenDeadlineFieldLabel lang
 
 
 -- | 欄が受けるマスタ。候補と @Ctrl+Space@ のマスタの参照はこの欄でだけ使える（FR-MST-007）。
 fieldLookup :: FormKind f -> f -> Maybe Lookup
 fieldLookup kind field = case (kind, field) of
-    (TransactionForm, DebitField) -> Just PostableAccounts
-    (TransactionForm, CreditField) -> Just PostableAccounts
     (TransactionForm, CounterpartyField) -> Just Counterparties
     (CloseOfficeForm, CloseOfficeSuccessor) -> Just Offices
     (AddAccountForm, AddAccountParent) -> Just SummaryAccounts
     (MoveAccountForm, MoveAccountNewParent) -> Just SummaryAccounts
     (AddSubaccountForm, AddSubaccountAccount) -> Just PostableAccounts
+    (RegisterContractForm, RegisterContractCounterparty) -> Just Counterparties
+    (ChangeContractForm, ChangeContractCounterparty) -> Just Counterparties
     _ -> Nothing
 
 
@@ -375,6 +547,18 @@ submit lang openedBook kind form = case kind of
     ChangeSubaccountForm -> run (presentChangeSubaccount lang) (changeSubaccountUseCase form)
     DeactivateSubaccountForm -> run (presentDeactivateSubaccount lang) (deactivateSubaccountUseCase form)
     ReactivateSubaccountForm -> run (presentReactivateSubaccount lang) (reactivateSubaccountUseCase form)
+    ApplyJournalTemplateForm -> run (presentApplyJournalTemplate lang) (applyJournalTemplateUseCase form)
+    ReactivateJournalTemplateForm -> run (presentReactivateJournalTemplate lang) (reactivateJournalTemplateUseCase form)
+    DeactivateJournalTemplateForm -> run (presentDeactivateJournalTemplate lang) (deactivateJournalTemplateUseCase form)
+    ChangeJournalTemplateForm -> run (presentChangeJournalTemplate lang) (changeJournalTemplateUseCase form)
+    RegisterJournalTemplateForm -> run (presentRegisterJournalTemplate lang) (registerJournalTemplateUseCase form)
+    RegisterContractForm -> run (presentRegisterContract lang) (registerContractUseCase form)
+    ChangeContractForm -> run (presentChangeContract lang) (changeContractUseCase form)
+    TerminateContractForm -> run (presentTerminateContract lang) (terminateContractUseCase form)
+    LinkContractEvidenceForm -> run (presentLinkContractEvidence lang) (linkContractEvidenceUseCase form)
+    UnlinkContractEvidenceForm -> run (presentUnlinkContractEvidence lang) (unlinkContractEvidenceUseCase form)
+    CompleteDeadlineForm -> run (presentCompleteDeadline lang) (completeDeadlineUseCase form)
+    ReopenDeadlineForm -> run (presentReopenDeadline lang) (reopenDeadlineUseCase form)
     where
         run :: (r -> Notice) -> Either [FieldError f] (UseCase r) -> IO (Maybe OpenBook, Notice)
         run present = \case
@@ -401,7 +585,9 @@ masterForm today tab item key = case (key, item) of
         OfficesTab -> Just (Opening RegisterOfficeForm (registerOfficeFields today))
         AccountsTab -> Just (Opening AddAccountForm (addAccountFields parent))
         CounterpartiesTab -> Just (Opening RegisterCounterpartyForm registerCounterpartyFields)
-        TemplatesTab -> Nothing
+        TemplatesTab -> Just (Opening RegisterJournalTemplateForm registerJournalTemplateFields)
+        ContractsTab -> Just (Opening RegisterContractForm (registerContractFields today))
+        DeadlinesTab -> Nothing
     (EditItem, Just (OfficeItem ref o)) ->
         Just
             ( Opening
@@ -443,6 +629,8 @@ masterForm today tab item key = case (key, item) of
                     (counterpartyRowName c)
                     (counterpartyRowKana c)
                     (counterpartyRowRegistration c)
+                    (counterpartyRowPaymentTerms c)
+                    (counterpartyRowInvoiceCheckedOn c)
                     (counterpartyRowRoles c)
                 )
             )
@@ -450,6 +638,44 @@ masterForm today tab item key = case (key, item) of
         | counterpartyRowActive c ->
             Just (Opening DeactivateCounterpartyForm (deactivateCounterpartyFields ref))
         | otherwise -> Just (Opening ReactivateCounterpartyForm (reactivateCounterpartyFields ref))
+    (EditItem, Just (TemplateItem ref t lines')) ->
+        Just
+            ( Opening
+                ChangeJournalTemplateForm
+                ( changeJournalTemplateFields
+                    ref
+                    (journalTemplateRowName t)
+                    (formatSearchTerms (journalTemplateRowSearchTerms t))
+                    (journalTemplateRowDescription t)
+                    lines'
+                )
+            )
+    (ToggleItem, Just (TemplateItem ref t _))
+        | journalTemplateRowActive t ->
+            Just (Opening DeactivateJournalTemplateForm (deactivateJournalTemplateFields ref))
+        | otherwise ->
+            Just (Opening ReactivateJournalTemplateForm (reactivateJournalTemplateFields ref))
+    (ApplyItem, Just (TemplateItem ref t _)) ->
+        Just
+            ( Opening
+                ApplyJournalTemplateForm
+                (applyJournalTemplateFields ref today (journalTemplateRowDescription t))
+            )
+    (EditItem, Just (ContractItem ref row counterparty)) ->
+        Just
+            ( Opening
+                ChangeContractForm
+                (changeContractFields ref counterparty (contractContent (rowContract row)))
+            )
+    (ToggleItem, Just (ContractItem ref _ _)) ->
+        Just (Opening TerminateContractForm (terminateContractFields ref today))
+    (LinkEvidenceItem, Just (ContractItem ref _ _)) ->
+        Just (Opening LinkContractEvidenceForm (linkContractEvidenceFields ref))
+    (UnlinkEvidenceItem, Just (ContractItem ref _ _)) ->
+        Just (Opening UnlinkContractEvidenceForm (unlinkContractEvidenceFields ref))
+    (CompleteItem, Just (DeadlineItem ref deadline)) -> Just case deadlineCompletedOn deadline of
+        Nothing -> Opening CompleteDeadlineForm (completeDeadlineFields ref today)
+        Just _ -> Opening ReopenDeadlineForm (reopenDeadlineFields ref)
     _ -> Nothing
     where
         -- 集計用の科目を選んでいれば、その下に足す

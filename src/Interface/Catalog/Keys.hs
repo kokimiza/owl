@@ -7,12 +7,24 @@
 -}
 module Interface.Catalog.Keys
     ( journalKeys
+    , financeKeys
+    , managementKeys
+    , wizardKeys
+    , filterLabelText
+    , confirmApproveText
+    , confirmTitleText
     , settingsKeys
     , masterKeys
     , formKeys
     , lookupKeys
     , exploreKeys
     , hintLine
+    , helpTitleText
+    , helpCloseText
+    , helpCloseKeysText
+    , isHelpCloseKey
+    , isSubmitKey
+    , helpSections
     )
 where
 
@@ -25,9 +37,12 @@ import Data.Text qualified as T
 import Graphics.Vty qualified as Vty
 
 import Interface.Catalog.Language (Language, localeOf)
+import Interface.Controller.Export.Wizard (WizardKey (..))
+import Interface.Controller.Finance.FinanceList (FinanceKey (..))
 import Interface.Controller.Form (FormKey (..))
 import Interface.Controller.Journal.JournalList (JournalKey (..))
-import Interface.Controller.Keys (ScreenKeys (..))
+import Interface.Controller.Keys (HelpScreen (..), ScreenKeys (..), keyHints)
+import Interface.Controller.Management.Budget (ManagementKey (..))
 import Interface.Controller.Master.Lookup (LookupKey (..))
 import Interface.Controller.Master.MasterList (MasterKey (..), MasterTab (..))
 import Interface.Controller.Preferences.Settings (SettingsKey (..))
@@ -52,13 +67,21 @@ journalKeys lang = ScreenKeys keys say
     where
         locale = localeOf lang
         keys = \case
-            JournalPrevious -> [bind Vty.KUp]
-            JournalNext -> [bind Vty.KDown]
+            JournalPrevious -> [bind Vty.KUp, bind 'k']
+            JournalNext -> [bind Vty.KDown, bind 'j']
             NewTransaction -> [bind 'n']
             ReverseSelected -> [bind 'r']
             OpenMasterFromJournal -> [masterKey]
             OpenSettings -> [bind 's']
             OpenExplore -> [bind '/']
+            OpenFinance -> [bind 'd']
+            OpenManagement -> [bind 'g']
+            OpenExport -> [bind 'e']
+            FilterJournal -> [bind 'f']
+            JournalPagePrevious -> [bind Vty.KPageUp]
+            JournalPageNext -> [bind Vty.KPageDown]
+            ApproveSelected -> [bind 'a']
+            JournalHelp -> [bind '?']
             Quit -> [bind 'q', bind Vty.KEsc]
         say = \case
             JournalPrevious -> journalPrevious locale
@@ -68,7 +91,134 @@ journalKeys lang = ScreenKeys keys say
             OpenMasterFromJournal -> journalMasterData locale
             OpenSettings -> journalSettings locale
             OpenExplore -> journalExplore locale
+            OpenFinance -> journalFinance locale
+            OpenManagement -> journalManagement locale
+            OpenExport -> journalExport locale
+            FilterJournal -> journalFilter locale
+            JournalPagePrevious -> journalPagePrevious locale
+            JournalPageNext -> journalPageNext locale
+            ApproveSelected -> journalApprove locale
+            JournalHelp -> journalHelp locale
             Quit -> journalQuit locale
+
+
+financeKeys :: Language -> ScreenKeys FinanceKey
+financeKeys lang = ScreenKeys keys say
+    where
+        locale = localeOf lang
+        keys = \case
+            FinanceNextTab -> [bind Vty.KRight, bind '\t']
+            FinancePreviousTab -> [bind Vty.KLeft, bind Vty.KBackTab]
+            FinancePrevious -> [bind Vty.KUp, bind 'k']
+            FinanceNext -> [bind Vty.KDown, bind 'j']
+            FinancePagePrevious -> [bind Vty.KPageUp]
+            FinancePageNext -> [bind Vty.KPageDown]
+            FinanceFilter -> [bind 'f']
+            FinanceApprove -> [bind 'a']
+            FinanceOpenMaster -> [masterKey]
+            FinanceOpenManagement -> [bind Vty.KEnter, bind 'g']
+            FinanceOpenExport -> [bind 'e']
+            FinanceHelp -> [bind '?']
+            FinanceClose -> [bind Vty.KEsc]
+            FinanceQuit -> [bind 'q']
+        say = \case
+            FinanceNextTab -> financeNextTab locale
+            FinancePreviousTab -> financePreviousTab locale
+            FinancePrevious -> financePrevious locale
+            FinanceNext -> financeNext locale
+            FinancePagePrevious -> financePagePrevious locale
+            FinancePageNext -> financePageNext locale
+            FinanceFilter -> financeFilter locale
+            FinanceApprove -> financeApprove locale
+            FinanceOpenMaster -> financeMasterData locale
+            FinanceOpenManagement -> financeManagement locale
+            FinanceOpenExport -> financeExport locale
+            FinanceHelp -> financeHelp locale
+            FinanceClose -> financeBack locale
+            FinanceQuit -> financeQuit locale
+
+
+{- | 管理会計画面（予算予実・費用配賦・資金繰り予測）のキー。
+対象期間・科目・部門は小文字で次、大文字で前に巡回する。
+-}
+managementKeys :: Language -> ScreenKeys ManagementKey
+managementKeys lang = ScreenKeys keys say
+    where
+        locale = localeOf lang
+        keys = \case
+            ManagementNextTab -> [bind Vty.KRight, bind '\t']
+            ManagementPreviousTab -> [bind Vty.KLeft, bind Vty.KBackTab]
+            ManagementPrevious -> [bind Vty.KUp, bind 'k']
+            ManagementNext -> [bind Vty.KDown, bind 'j']
+            ManagementPagePrevious -> [bind Vty.KPageUp]
+            ManagementPageNext -> [bind Vty.KPageDown]
+            ManagementPeriodNext -> [bind 'p']
+            ManagementPeriodPrevious -> [bind 'P']
+            ManagementAccountNext -> [bind 'a']
+            ManagementAccountPrevious -> [bind 'A']
+            ManagementDepartmentNext -> [bind 'b']
+            ManagementDepartmentPrevious -> [bind 'B']
+            ManagementEditionNext -> [bind 'v']
+            ManagementBudgetNext -> [bind 'V']
+            ManagementOpenMaster -> [masterKey]
+            ManagementHelp -> [bind '?']
+            ManagementClose -> [bind Vty.KEsc]
+            ManagementQuit -> [bind 'q']
+        say = \case
+            ManagementNextTab -> managementNextTab locale
+            ManagementPreviousTab -> managementPreviousTab locale
+            ManagementPrevious -> managementPrevious locale
+            ManagementNext -> managementNext locale
+            ManagementPagePrevious -> managementPagePrevious locale
+            ManagementPageNext -> managementPageNext locale
+            ManagementPeriodNext -> managementPeriodNext locale
+            ManagementPeriodPrevious -> managementPeriodPrevious locale
+            ManagementAccountNext -> managementAccountNext locale
+            ManagementAccountPrevious -> managementAccountPrevious locale
+            ManagementDepartmentNext -> managementDepartmentNext locale
+            ManagementDepartmentPrevious -> managementDepartmentPrevious locale
+            ManagementEditionNext -> managementEditionNext locale
+            ManagementBudgetNext -> managementBudgetNext locale
+            ManagementOpenMaster -> managementMasterData locale
+            ManagementHelp -> managementHelp locale
+            ManagementClose -> managementBack locale
+            ManagementQuit -> managementQuit locale
+
+
+-- | 出力ウィザードのキー。保存場所の行では文字入力も受け付ける（Tui 側）。
+wizardKeys :: Language -> ScreenKeys WizardKey
+wizardKeys lang = ScreenKeys keys say
+    where
+        locale = localeOf lang
+        keys = \case
+            WizardPrevious -> [bind Vty.KUp]
+            WizardNext -> [bind Vty.KDown]
+            WizardValuePrevious -> [bind Vty.KLeft]
+            WizardValueNext -> [bind Vty.KRight]
+            WizardConfirm -> [bind Vty.KEnter]
+            WizardOpenMaster -> [masterKey]
+            WizardHelp -> [bind '?']
+            WizardClose -> [bind Vty.KEsc]
+            WizardQuit -> [bind 'q']
+        say = \case
+            WizardPrevious -> wizardPrevious locale
+            WizardNext -> wizardNext locale
+            WizardValuePrevious -> wizardValuePrevious locale
+            WizardValueNext -> wizardValueNext locale
+            WizardConfirm -> wizardConfirm locale
+            WizardOpenMaster -> wizardMasterData locale
+            WizardHelp -> wizardHelp locale
+            WizardClose -> wizardClose locale
+            WizardQuit -> wizardQuit locale
+
+
+filterLabelText :: Language -> Text
+filterLabelText lang = filterLabel (localeOf lang)
+
+
+confirmApproveText, confirmTitleText :: Language -> Text
+confirmApproveText lang = confirmApprove (localeOf lang)
+confirmTitleText lang = confirmTitle (localeOf lang)
 
 
 settingsKeys :: Language -> ScreenKeys SettingsKey
@@ -76,12 +226,13 @@ settingsKeys lang = ScreenKeys keys say
     where
         locale = localeOf lang
         keys = \case
-            SettingsPrevious -> [bind Vty.KUp]
-            SettingsNext -> [bind Vty.KDown]
+            SettingsPrevious -> [bind Vty.KUp, bind 'k']
+            SettingsNext -> [bind Vty.KDown, bind 'j']
             ValuePrevious -> [bind Vty.KLeft]
             ValueNext -> [bind Vty.KRight]
             SaveSettings -> [bind Vty.KEnter]
             CancelSettings -> [bind Vty.KEsc]
+            SettingsHelp -> [bind '?']
             OpenMasterFromSettings -> [masterKey]
         say = \case
             SettingsPrevious -> settingsPrevious locale
@@ -90,11 +241,12 @@ settingsKeys lang = ScreenKeys keys say
             ValueNext -> settingsNextValue locale
             SaveSettings -> settingsSave locale
             CancelSettings -> settingsCancel locale
+            SettingsHelp -> settingsHelp locale
             OpenMasterFromSettings -> settingsMasterDataDiscardChanges locale
 
 
-{- | マスタ画面のキー。編集の操作はタブごとに使えるものだけを受け付け、案内にも出す
-（仕訳辞書は未実装なので編集の操作を出さない）。
+{- | マスタ画面のキー。編集の操作はタブごとに使えるものだけを受け付け、案内にも出す。
+仕訳辞書は追加・変更・使用の停止と再開に加え、下書きへの展開（MS8）を受け付ける。
 -}
 masterKeys :: Language -> MasterTab -> ScreenKeys MasterKey
 masterKeys lang tab = ScreenKeys keys say
@@ -103,15 +255,20 @@ masterKeys lang tab = ScreenKeys keys say
         keys = \case
             NextTab -> [bind Vty.KRight, bind '\t']
             PreviousTab -> [bind Vty.KLeft, bind Vty.KBackTab]
-            MasterPrevious -> [bind Vty.KUp]
-            MasterNext -> [bind Vty.KDown]
-            AddItem -> on [OfficesTab, AccountsTab, CounterpartiesTab] 'n'
-            EditItem -> on [OfficesTab, AccountsTab, CounterpartiesTab] 'e'
-            ToggleItem -> on [OfficesTab, AccountsTab, CounterpartiesTab] 'd'
+            MasterPrevious -> [bind Vty.KUp, bind 'k']
+            MasterNext -> [bind Vty.KDown, bind 'j']
+            AddItem -> on [OfficesTab, AccountsTab, CounterpartiesTab, TemplatesTab, ContractsTab] 'n'
+            EditItem -> on [OfficesTab, AccountsTab, CounterpartiesTab, TemplatesTab, ContractsTab] 'e'
+            ToggleItem -> on [OfficesTab, AccountsTab, CounterpartiesTab, TemplatesTab, ContractsTab] 'd'
             MakePrimary -> on [OfficesTab] 'p'
             MoveItem -> on [AccountsTab] 'v'
             AddSubItem -> on [AccountsTab] 'b'
             RequirementItem -> on [AccountsTab] 'o'
+            ApplyItem -> on [TemplatesTab] 'a'
+            LinkEvidenceItem -> on [ContractsTab] 'l'
+            UnlinkEvidenceItem -> on [ContractsTab] 'u'
+            CompleteItem -> on [DeadlinesTab] 'c'
+            MasterHelp -> [bind '?']
             CloseMaster -> [bind Vty.KEsc, masterKey]
             QuitFromMaster -> [bind 'q']
         on tabs c = [bind c | tab `elem` tabs]
@@ -124,11 +281,17 @@ masterKeys lang tab = ScreenKeys keys say
             EditItem -> masterChange locale
             ToggleItem
                 | tab == OfficesTab -> masterToggleClose locale
+                | tab == ContractsTab -> masterToggleTerminate locale
                 | otherwise -> masterToggleStopResume locale
             MakePrimary -> masterMakePrimary locale
             MoveItem -> masterMove locale
             AddSubItem -> masterAddSubAccount locale
             RequirementItem -> masterSubAccountRequired locale
+            ApplyItem -> masterApplyTemplate locale
+            LinkEvidenceItem -> masterLinkEvidence locale
+            UnlinkEvidenceItem -> masterUnlinkEvidence locale
+            CompleteItem -> masterCompleteDeadline locale
+            MasterHelp -> masterHelp locale
             CloseMaster -> masterBack locale
             QuitFromMaster -> masterQuit locale
 
@@ -141,9 +304,10 @@ formKeys lang withLookup = ScreenKeys keys say
     where
         locale = localeOf lang
         keys = \case
-            NextField -> [bind '\t']
+            -- Enter は IME の変換確定と衝突しないよう次の欄へ。送信は Ctrl+S
+            NextField -> [bind '\t', bind Vty.KEnter]
             PreviousField -> [bind Vty.KBackTab]
-            SubmitForm -> [bind Vty.KEnter]
+            SubmitForm -> [ctrl 's']
             CancelForm -> [bind Vty.KEsc]
             ChooseSuggestion -> [bind Vty.KDown | withLookup]
             -- 端末によって Ctrl+Space は Ctrl+@ として届く
@@ -163,8 +327,8 @@ lookupKeys lang = ScreenKeys keys say
     where
         locale = localeOf lang
         keys = \case
-            PickPrevious -> [bind Vty.KUp]
-            PickNext -> [bind Vty.KDown]
+            PickPrevious -> [bind Vty.KUp, bind 'k']
+            PickNext -> [bind Vty.KDown, bind 'j']
             PickAccept -> [bind Vty.KEnter]
             PickAcceptNext -> [bind '\t']
             PickAcceptPrevious -> [bind Vty.KBackTab]
@@ -184,10 +348,16 @@ exploreKeys lang = ScreenKeys keys say
     where
         locale = localeOf lang
         keys = \case
-            RunSearch -> [bind Vty.KEnter]
+            RunSearch -> [ctrl 's']
+            NextCandidate -> [bind Vty.KDown]
+            PreviousCandidate -> [bind Vty.KUp]
+            OpenCandidate -> [bind Vty.KEnter]
             CloseExplore -> [bind Vty.KEsc]
         say = \case
             RunSearch -> exploreSearch locale
+            NextCandidate -> exploreNext locale
+            PreviousCandidate -> explorePrevious locale
+            OpenCandidate -> exploreOpen locale
             CloseExplore -> exploreBack locale
 
 
@@ -205,3 +375,49 @@ keyName b
     | b == bind Vty.KRight = "→"
     | b == ctrl ' ' || b == ctrl '@' = "Ctrl+Space"
     | otherwise = ppBinding b
+
+
+-- | ヘルプ画面の題と閉じ方。
+helpTitleText, helpCloseText, helpCloseKeysText :: Language -> Text
+helpTitleText lang = helpTitle (localeOf lang)
+helpCloseText lang = helpClose (localeOf lang)
+helpCloseKeysText lang = helpCloseKeys (localeOf lang)
+
+
+{- | ヘルプ画面の中身：画面ごとに、受理キーから生成した案内（キーと説明）。
+案内と受理キーがずれないよう、'keyHints' と同じ出所から作る。
+-}
+
+-- | 現在の画面の案内を先頭に出す。
+helpSections :: Language -> HelpScreen -> [(Text, [(Text, Text)])]
+helpSections lang current =
+    [(title, hints) | (screen, title, hints) <- sections, screen == current]
+        <> [(title, hints) | (screen, title, hints) <- sections, screen /= current]
+    where
+        locale = localeOf lang
+        sections =
+            [ (JournalHelpScreen, helpJournal locale, entries (journalKeys lang))
+            , (FinanceHelpScreen, helpFinance locale, entries (financeKeys lang))
+            , (MasterHelpScreen, helpMaster locale, entries (masterKeys lang AccountsTab))
+            , (SettingsHelpScreen, helpSettings locale, entries (settingsKeys lang))
+            , (FormHelpScreen, helpForm locale, entries (formKeys lang True))
+            , (LookupHelpScreen, helpLookup locale, entries (lookupKeys lang))
+            , (ExploreHelpScreen, helpExplore locale, entries (exploreKeys lang))
+            , (ManagementHelpScreen, helpManagement locale, entries (managementKeys lang))
+            , (ExportHelpScreen, helpExport locale, entries (wizardKeys lang))
+            ]
+        entries :: (Bounded k, Enum k, Ord k, Show k) => ScreenKeys k -> [(Text, Text)]
+        entries keys =
+            [ (T.intercalate "/" (nubOrd (map keyName bs)), description)
+            | (bs, description) <- keyHints keys
+            ]
+
+
+-- | ヘルプを閉じるキー（Esc・?・q）。元の画面に戻るだけで、終了はしない。
+isHelpCloseKey :: Vty.Key -> Bool
+isHelpCloseKey key = key `elem` [Vty.KEsc, Vty.KChar '?', Vty.KChar 'q']
+
+
+-- | 送信・適用のキー（Ctrl+S）。Enter は IME の変換確定と衝突するため使わない。
+isSubmitKey :: Vty.Key -> [Vty.Modifier] -> Bool
+isSubmitKey key mods = key == Vty.KChar 's' && mods == [Vty.MCtrl]

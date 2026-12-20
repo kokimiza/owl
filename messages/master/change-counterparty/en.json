@@ -1,15 +1,37 @@
 {
-  "title": { "text": "Change a counterparty" },
+  "title": {
+    "text": "Change a counterparty"
+  },
   "field": {
-    "changeCounterpartyCounterparty": { "text": "Counterparty" },
-    "changeCounterpartyName": { "text": "Name" },
-    "changeCounterpartyKana": { "text": "Reading (optional)" },
-    "changeCounterpartyRegistration": { "text": "Invoice registration number (optional)" },
-    "changeCounterpartyRoles": { "text": "Roles (customer, supplier, other)" },
-    "changeCounterpartyReason": { "text": "Reason" }
+    "changeCounterpartyCounterparty": {
+      "text": "Counterparty"
+    },
+    "changeCounterpartyName": {
+      "text": "Name"
+    },
+    "changeCounterpartyKana": {
+      "text": "Reading (optional)"
+    },
+    "changeCounterpartyRegistration": {
+      "text": "Invoice registration number (optional)"
+    },
+    "changeCounterpartyRoles": {
+      "text": "Roles (customer, supplier, other)"
+    },
+    "changeCounterpartyReason": {
+      "text": "Reason"
+    },
+    "changeCounterpartyPaymentTerms": {
+      "text": "Payment terms (optional)"
+    },
+    "changeCounterpartyInvoiceCheckedOn": {
+      "text": "Invoice registration checked on (optional, YYYY-MM-DD)"
+    }
   },
   "done": {
-    "$params": { "counterparty": "Text" },
+    "$params": {
+      "counterparty": "Text"
+    },
     "text": "Changed counterparty {counterparty}."
   }
 }

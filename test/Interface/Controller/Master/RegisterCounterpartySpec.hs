@@ -6,7 +6,7 @@ import Test.Hspec
 
 import Application.Port.Master.RegisterCounterparty
 import Application.Port.Resolve.Input (CounterpartyRequest (..))
-import Domain.Counterparty (CounterpartyRole (..))
+import Domain.Master.Counterparty (CounterpartyRole (..))
 import Interface.Controller.Form (FieldError (..), FieldProblem (..))
 import Interface.Controller.Master.RegisterCounterparty
 import Support.AppFixtures (filled)
@@ -18,13 +18,15 @@ spec = describe "registerCounterpartyRequest" $ do
         registerCounterpartyRequest
             ( filled
                 (registerCounterpartyFields)
-                [(RegisterCounterpartyName, "東京商事"), (RegisterCounterpartyRoles, "customer, supplier")]
+                [(RegisterCounterpartyName, "東京商事"), (RegisterCounterpartyRoles, "得意先, 仕入先")]
             )
             `shouldBe` Right
-                (RegisterCounterpartyRequest (CounterpartyRequest "東京商事" Nothing Nothing (Customer :| [Supplier])))
+                ( RegisterCounterpartyRequest
+                    (CounterpartyRequest "東京商事" Nothing Nothing Nothing Nothing (Customer :| [Supplier]))
+                )
     it "FR-MST-004 offers one field for every part of the request" $
         map fst (registerCounterpartyFields) `shouldBe` [minBound .. maxBound]
     it "FR-MST-004 stops an unreadable field and names it" $
         registerCounterpartyRequest
             (filled (registerCounterpartyFields) [(RegisterCounterpartyRoles, "buyer")])
-            `shouldBe` Left [FieldError RegisterCounterpartyRoles (NotOneOf ["customer", "supplier", "other"])]
+            `shouldBe` Left [FieldError RegisterCounterpartyRoles (NotOneOf ["得意先", "仕入先", "その他"])]

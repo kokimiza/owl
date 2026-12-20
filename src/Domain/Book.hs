@@ -40,6 +40,8 @@ import Domain.Event
 import Domain.Shared.Reason (mkReason)
 import Domain.Shared.Ref (EntityRef (..))
 
+import Domain.Actor qualified as Actor
+import Domain.AgentActor qualified as AgentActor
 import Domain.Assessment qualified as A
 import Domain.Asset qualified as Asset
 import Domain.Book.Account qualified as Account
@@ -48,23 +50,30 @@ import Domain.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
 import Domain.Contract qualified as Contract
 import Domain.Correction qualified as Correction
-import Domain.Counterparty qualified as Counterparty
+import Domain.Deadline qualified as Deadline
 import Domain.Decision qualified as Decision
+import Domain.EntityLifecycle qualified as Lifecycle
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
 import Domain.Ledger.Journal qualified as Journal
 import Domain.LegalRule qualified as LegalRule
+import Domain.Management qualified as Management
+import Domain.Master.Counterparty qualified as Counterparty
+import Domain.Master.JournalTemplate qualified as JournalTemplate
+import Domain.Master.Office qualified as Office
 import Domain.Membership qualified as Membership
-import Domain.Office qualified as Office
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Policy qualified as Policy
 import Domain.Preservation qualified as Preservation
+import Domain.ProductionProject qualified as ProductionProject
 import Domain.Reconciliation qualified as Reconciliation
 import Domain.Redaction qualified as Redaction
 import Domain.Reporting qualified as Report
+import Domain.Royalty qualified as Royalty
 import Domain.Storage qualified as Storage
 import Domain.Tax qualified as Tax
+import Domain.TaxReturn qualified as TaxReturn
 import Domain.Taxpayer qualified as Taxpayer
 
 
@@ -141,6 +150,11 @@ decideInBook book command state = case command of
     WriteMembership membershipContext membership ->
         events BookMembershipError MembershipEvent $
             Membership.decide membershipContext membership (bookMembership state)
+    WriteActor actorContext actorCommand -> case bookActors state of
+        Nothing -> Left [ActorRegistryUnavailable]
+        Just registry ->
+            events BookActorError ActorEvent $
+                Actor.decide actorContext actorCommand registry
     ChangeBookSetting setting reason ->
         single BookSettingError BookEvent $
             Settings.changeSetting (not (null (Journal.findPostedEntries ledger))) setting reason book
@@ -152,7 +166,9 @@ decideInBook book command state = case command of
                 (bookFacts state)
     WriteJournal journal -> do
         validateJournalReferences state journal
-        events BookJournalError JournalEvent (Journal.decide posting journal ledger)
+        journalEvents <-
+            events BookJournalError JournalEvent (Journal.decide posting journal ledger)
+        pure (journalEvents <> withdrawalEvents journal)
     WriteEvidence evidence ->
         events BookEvidenceError EvidenceEvent $
             Evidence.decide
@@ -190,14 +206,25 @@ decideInBook book command state = case command of
             BookCounterpartyError
             CounterpartyEvent
             (Counterparty.decide counterparty (bookCounterparties state))
+    WriteJournalTemplate template ->
+        events
+            BookJournalTemplateError
+            JournalTemplateEvent
+            (JournalTemplate.decide templateContext template (bookJournalTemplates state))
+    ExpandJournalTemplate entry templateId date description amounts reason ->
+        expandJournalTemplate entry templateId date description amounts reason
     WriteContract contract ->
         events BookContractError ContractEvent $
             Contract.decide
                 ( Contract.ContractContext
                     (\cp -> isJust (Counterparty.findCounterparty cp (bookCounterparties state)))
+                    (\evidence -> isJust (Evidence.findEvidence evidence (bookEvidence state)))
                 )
                 contract
                 (bookContracts state)
+    WriteDeadline deadline ->
+        events BookDeadlineError DeadlineEvent $
+            Deadline.decide deadline (bookDeadlines state)
     WritePeriod period ->
         single BookPeriodError PeriodEvent (Period.decide period (bookYears state))
     WriteTaxpayer taxpayer ->
@@ -228,6 +255,53 @@ decideInBook book command state = case command of
         pure
             ( map ClearingEvent (Correction.clearingEvents result)
                 <> map JournalEvent (Correction.journalEvents result)
+                <> map
+                    ManagementEvent
+                    ( Management.reversalWithdrawalsFor
+                        ledger
+                        (bookManagement state)
+                        [target | Correction.ReverseWithClearings target _ _ _ <- [correction]]
+                        ( case correction of
+                            Correction.ReverseWithClearings _ _ _ r -> r
+                        )
+                    )
+            )
+    WriteManagement managementCommand ->
+        events BookManagementError ManagementEvent $
+            Management.decide managementContext managementCommand (bookManagement state)
+    WriteAgent agentCommand ->
+        events BookAgentError AgentEvent $
+            AgentActor.decide agentCommand (bookAgents state)
+    WriteTaxReturn taxReturnCommand ->
+        events BookTaxReturnError TaxReturnEvent $
+            TaxReturn.decide taxReturnCommand (bookTaxReturns state)
+    WriteProductionProject projectCommand ->
+        events BookProductionProjectError ProductionProjectEvent $
+            ProductionProject.decide projectCommand (bookProductionProjects state)
+    WriteRoyalty royaltyCommand ->
+        events BookRoyaltyError RoyaltyEvent $
+            Royalty.decide royaltyCommand (bookRoyalties state)
+    WriteLifecycle lifecycleCommand ->
+        events BookLifecycleError LifecycleEvent $
+            Lifecycle.decide
+                (map Period.fiscalYearId (Period.fiscalYears (bookYears state)))
+                lifecycleCommand
+                (bookLifecycle state)
+    DraftRecurrence entry occurrence ->
+        bimap
+            (map BookManagementError)
+            (pure . JournalEvent)
+            (Management.draftRecurrence managementContext entry occurrence (bookManagement state))
+    DraftScheduledReversal entry original today ->
+        bimap
+            (map BookManagementError)
+            (pure . JournalEvent)
+            ( Management.draftScheduledReversal
+                managementContext
+                entry
+                original
+                today
+                (bookManagement state)
             )
     WriteClosing inputs closing -> do
         snapshot <- bookReportContext [] state
@@ -269,7 +343,56 @@ decideInBook book command state = case command of
                 (findBookPeriod state)
                 (Period.findFirstDay (bookYears state))
                 (bookCounterparties state)
+                (bookManagement state)
+                (bookOffices state)
         posting = Correction.postingContextFor context ledger (bookClearing state)
+        managementContext =
+            Management.ManagementContext
+                (bookOffices state)
+                ledger
+                (bookJournalTemplates state)
+                (findBookPeriod state)
+        -- MG13：取消・訂正と同じ判断で逆仕訳の予定を取りやめる
+        withdrawalEvents = \case
+            Journal.Reverse target _ _ r ->
+                map
+                    ManagementEvent
+                    (Management.reversalWithdrawalsFor ledger (bookManagement state) [target] r)
+            Journal.Correct _ _ input -> case Journal.diOrigin input of
+                Journal.CorrectionOf root r _ ->
+                    map
+                        ManagementEvent
+                        ( Management.reversalWithdrawalsFor
+                            ledger
+                            (bookManagement state)
+                            (Journal.correctionGroup root ledger)
+                            r
+                        )
+                _ -> []
+            _ -> []
+        templateContext =
+            JournalTemplate.JournalTemplateContext chart (bookCounterparties state)
+        -- 展開は下書きの記録だけ（MS8）。辞書 ID は下書きに残さない
+        expandJournalTemplate entry templateId date description amounts reason =
+            case JournalTemplate.findJournalTemplate templateId (bookJournalTemplates state) of
+                Nothing ->
+                    Left [BookJournalTemplateError (JournalTemplate.JournalTemplateNotFound templateId)]
+                Just template -> do
+                    draft <-
+                        first
+                            (map BookJournalTemplateError)
+                            ( JournalTemplate.expandTemplate
+                                templateContext
+                                date
+                                description
+                                amounts
+                                reason
+                                template
+                            )
+                    events
+                        BookJournalError
+                        JournalEvent
+                        (Journal.decide posting (Journal.CreateDraft entry draft) ledger)
         decisionContext =
             Decision.DecisionContext
                 (bookFacts state)

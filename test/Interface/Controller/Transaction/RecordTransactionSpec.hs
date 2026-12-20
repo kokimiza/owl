@@ -1,12 +1,15 @@
--- | コントローラー：単純な取引の入力欄からリクエストへの詰め替え（要件 7.1）。
+-- | コントローラー：取引情報と仕訳明細表の入力欄からリクエストへの詰め替え（要件 7.1）。
 module Interface.Controller.Transaction.RecordTransactionSpec (spec) where
 
 import Data.List (nub)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Time.Calendar (Day, fromGregorian)
 import Test.Hspec
 
 import Application.Port.Transaction.RecordTransaction
+import Domain.Book.Account (Side (..))
 import Domain.Fact (FactKind (..))
+import Domain.Management.Tags (LineTax (..), TaxTreatment (..))
 import Domain.Policy (Treatment (..))
 import Interface.Catalog.Token (factKindTokens, treatmentTokens)
 import Interface.Controller.Form (FieldError (..), FieldProblem (..))
@@ -22,51 +25,90 @@ spec :: Spec
 spec = describe "transactionRequest" $ do
     it "7.1 fills the request from the form" $
         transactionRequest (filled (transactionFields today) purchaseTyped) `shouldBe` Right purchase
-    it "starts on today with an expense posted at once" $
-        map (`lookup` transactionFields today) [DateField, TreatmentField, PostField]
-            `shouldBe` [Just "2027-03-01", Just "expense", Just "yes"]
+    it "starts on today as a draft expense in Japanese business words" $
+        map (`lookup` transactionFields today) [KindField, DateField, TreatmentField, PostField]
+            `shouldBe` [Just "仕入", Just "2027-03-01", Just "費用計上", Just "いいえ"]
     it "leaves blank optional fields out and keeps a draft when not posting" $
         transactionRequest
             ( filled
                 (transactionFields today)
-                (purchaseTyped <> [(CounterpartyField, "  "), (ReasonField, ""), (PostField, "no")])
+                (purchaseTyped <> [(CounterpartyField, "  "), (ReasonField, ""), (PostField, "いいえ")])
             )
             `shouldBe` Right purchase {rtCounterparty = Nothing, rtReason = Nothing, rtPost = False}
-    it "leaves the judgement of a zero amount to the domain" $
-        rtAmount
-            <$> transactionRequest (filled (transactionFields today) (purchaseTyped <> [(AmountField, "0")]))
-            `shouldBe` Right 0
-    it "accepts an amount beyond Int64" $
-        rtAmount
+    it "parses multiple lines with sub-account, department, tax, due date, counterparty and memo" $
+        rtLines
             <$> transactionRequest
-                (filled (transactionFields today) (purchaseTyped <> [(AmountField, "18,446,744,073,709,551,616")]))
-            `shouldBe` Right 18446744073709551616
-    it "rejects unreadable amounts, dates and choices" $
+                ( filled
+                    (transactionFields today)
+                    ( purchaseTyped
+                        <> [
+                               ( LinesField
+                               , "借方|5110|11,000|01|D1|課税10%|税込||2027-03-31|文具店|消耗品; 貸方|2012|11,000"
+                               )
+                           ]
+                    )
+                )
+            `shouldBe` Right
+                ( TransactionLineRequest
+                    "5110"
+                    (Just "01")
+                    Debit
+                    11000
+                    (Just "文具店")
+                    (Just "D1")
+                    (Just (LineTax Taxable10 True Nothing))
+                    (Just (fromGregorian 2027 3 31))
+                    (Just "消耗品")
+                    :| [simpleLine Credit "2012" 11000]
+                )
+    it "parses evidence and clearing targets" $
+        (\r -> (rtEvidence r, rtClearings r))
+            <$> transactionRequest
+                ( filled
+                    (transactionFields today)
+                    ( purchaseTyped
+                        <> [ (EvidenceField, "EVD-11111111, EVD-22222222")
+                           , (ClearingsField, "2012|JE-12345678/2|1|60,000")
+                           ]
+                    )
+                )
+            `shouldBe` Right (["EVD-11111111", "EVD-22222222"], [ClearingTargetRequest "2012" "JE-12345678/2" 1 60000])
+    it "leaves the judgement of a zero amount to the domain" $
+        rtLines
+            <$> transactionRequest
+                (filled (transactionFields today) (purchaseTyped <> [(LinesField, "借方|1111|0; 貸方|2012|0")]))
+            `shouldBe` Right (simpleLine Debit "1111" 0 :| [simpleLine Credit "2012" 0])
+    it "rejects unreadable lines, clearings, dates and choices" $
         transactionRequest
             ( filled
                 (transactionFields today)
                 ( purchaseTyped
-                    <> [ (KindField, "gift")
+                    <> [ (KindField, "贈与")
                        , (DateField, "2027-02-30")
-                       , (AmountField, "-5")
+                       , (LinesField, "左|1111|100")
+                       , (ClearingsField, "2012|JE-1")
                        , (TreatmentField, "")
-                       , (PostField, "maybe")
+                       , (PostField, "たぶん")
                        ]
                 )
             )
             `shouldBe` Left
                 [ FieldError KindField (NotOneOf (map fst factKindTokens))
                 , FieldError DateField NotADate
-                , FieldError AmountField NotAnAmount
+                , FieldError LinesField NotTransactionLines
                 , FieldError TreatmentField Missing
-                , FieldError PostField (NotOneOf ["yes", "no"])
+                , FieldError ClearingsField NotClearingTargets
+                , FieldError PostField (NotOneOf ["はい", "いいえ"])
                 ]
     it "rejects amounts with decimals or letters" $
         map
-            (\a -> transactionRequest (filled (transactionFields today) (purchaseTyped <> [(AmountField, a)])))
-            ["1.5", "100円", "1,00a"]
-            `shouldBe` replicate 3 (Left [FieldError AmountField NotAnAmount])
-    it "names each fact kind and treatment once" $ do
+            ( \a ->
+                transactionRequest
+                    (filled (transactionFields today) (purchaseTyped <> [(LinesField, a)]))
+            )
+            ["借方|1111|1.5; 貸方|2012|1", "借方|1111|100円; 貸方|2012|100"]
+            `shouldBe` replicate 2 (Left [FieldError LinesField NotTransactionLines])
+    it "names each fact kind and treatment once in Japanese" $ do
         map snd factKindTokens
             `shouldBe` [ Sale
                        , Purchase

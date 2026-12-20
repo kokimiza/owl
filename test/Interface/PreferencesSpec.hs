@@ -13,8 +13,8 @@ import Support.TempDir (withTempDir)
 
 spec :: Spec
 spec = describe "Preferences" $ do
-    it "starts in English with the phosphor theme and six-second lines" $
-        defaultPreferences `shouldBe` Preferences English Phosphor 6
+    it "starts in Japanese with the business theme and six-second lines" $
+        defaultPreferences `shouldBe` Preferences Japanese Business 6 Nothing
     it "offers the default duration among the choices, in ascending order" $ do
         prefPulseSeconds defaultPreferences `elem` pulseChoices `shouldBe` True
         and (zipWith (<) pulseChoices (drop 1 pulseChoices)) `shouldBe` True
@@ -23,14 +23,19 @@ spec = describe "Preferences" $ do
     it "reads back what it saved, creating the folder" $ withTempDir \dir -> do
         let
             file = dir </> "owl" </> "settings.json"
-            chosen = Preferences Japanese Amber 15
+            chosen = Preferences Japanese Amber 15 (Just "actor-id")
         savePreferences file chosen `shouldReturn` Right ()
         loadPreferences file `shouldReturn` Right chosen
     it "every language and theme survives a round trip" $ withTempDir \dir -> do
         let
             file = dir </> "settings.json"
-            every = [Preferences l t s | l <- [minBound .. maxBound], t <- [minBound .. maxBound], s <- pulseChoices]
-        length every `shouldBe` 2 * 3 * 8
+            every =
+                [ Preferences l t s Nothing
+                | l <- [minBound .. maxBound]
+                , t <- [minBound .. maxBound]
+                , s <- pulseChoices
+                ]
+        length every `shouldBe` 2 * 15 * 8
         mapM_
             ( \p -> do
                 savePreferences file p `shouldReturn` Right ()
@@ -66,7 +71,7 @@ spec = describe "Preferences" $ do
             resolveLanguage Nothing ["ja_JP.UTF-8"] `shouldBe` Japanese
             resolveLanguage Nothing ["en", "ja"] `shouldBe` English
             resolveLanguage Nothing ["fr_FR.UTF-8", "ja"] `shouldBe` Japanese
-        it "falls back to English for unknown or empty environments" $ do
-            resolveLanguage Nothing [] `shouldBe` English
-            resolveLanguage Nothing ["C", "POSIX"] `shouldBe` English
-            resolveLanguage Nothing [""] `shouldBe` English
+        it "falls back to Japanese for unknown or empty environments" $ do
+            resolveLanguage Nothing [] `shouldBe` Japanese
+            resolveLanguage Nothing ["C", "POSIX"] `shouldBe` Japanese
+            resolveLanguage Nothing [""] `shouldBe` Japanese

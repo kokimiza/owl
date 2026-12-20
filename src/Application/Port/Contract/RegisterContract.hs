@@ -7,10 +7,10 @@ where
 
 import Data.Text (Text)
 
-import Domain.Contract (ContractInput)
+import Application.Port.Contract.Input (ContractContentInput)
 
 
-newtype RegisterContractRequest = RegisterContractRequest {rcContractContent :: ContractInput}
+newtype RegisterContractRequest = RegisterContractRequest {rcContractContent :: ContractContentInput}
     deriving stock (Eq, Show)
 
 

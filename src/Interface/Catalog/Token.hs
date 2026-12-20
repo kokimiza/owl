@@ -10,6 +10,22 @@ module Interface.Catalog.Token
     , treatmentTokens
     , entityKindTokens
     , roleTokens
+    , sideTokens
+    , taxTreatmentTokens
+    , taxInclusiveTokens
+    , contractKindTokens
+    , RenewalChoice (..)
+    , renewalTokens
+    , defaultContractKind
+    , defaultRenewal
+    , bundledRuleSetPath
+    , bundledRulesDirectory
+    , transactionLineSeparator
+    , transactionFieldSeparator
+    , templateLineSeparator
+    , templateFieldSeparator
+    , amountAssignmentSeparator
+    , spaceSeparator
     , defaultRoles
     , defaultFactKind
     , defaultTreatment
@@ -24,6 +40,12 @@ module Interface.Catalog.Token
     , listSeparator
     , hyphen
     , digitSeparator
+    , plusSign
+    , minusSign
+    , percentSign
+    , decimalPoint
+    , japaneseListSeparator
+    , fullWidthColon
     )
 where
 
@@ -31,20 +53,23 @@ import Data.Text (Text)
 
 import Data.Text qualified as T
 
+import Domain.Book.Account (Side (..))
 import Domain.Book.Settings (EntityKind (..))
-import Domain.Counterparty (CounterpartyRole (..))
+import Domain.Contract (ContractKind (..))
 import Domain.Fact (FactKind (..))
+import Domain.Management.Tags (TaxTreatment (..))
+import Domain.Master.Counterparty (CounterpartyRole (..))
 import Domain.Policy (Treatment (..))
 
 
 -- | 「はい」と読めない答えを同意として扱わない（J10 の明示的な要求など）。
 yesNoTokens :: [(Text, Bool)]
-yesNoTokens = [("yes", True), ("no", False)]
+yesNoTokens = [("はい", True), ("いいえ", False)]
 
 
 -- | 端末の参加を承認する答え。これ以外は承認しない。
 approvalTokens :: [Text]
-approvalTokens = ["y", "yes"]
+approvalTokens = ["はい"]
 
 
 -- | 端末の招待で待ち受ける既定のアドレス。
@@ -54,52 +79,103 @@ defaultPeerListen = "0.0.0.0:4433"
 
 factKindTokens :: [(Text, FactKind)]
 factKindTokens =
-    [ ("sale", Sale)
-    , ("purchase", Purchase)
-    , ("receipt", Receipt)
-    , ("payment", Payment)
-    , ("resource-acquisition", ResourceAcquisition)
-    , ("resource-disposal", ResourceDisposal)
-    , ("borrowing", Borrowing)
-    , ("repayment", Repayment)
-    , ("transfer", Transfer)
-    , ("capital-contribution", CapitalContribution)
-    , ("owner-contribution", OwnerContribution)
-    , ("owner-drawing", OwnerDrawing)
-    , ("return", Return)
-    , ("refund", Refund)
+    [ ("売上", Sale)
+    , ("仕入", Purchase)
+    , ("入金", Receipt)
+    , ("支払", Payment)
+    , ("資産取得", ResourceAcquisition)
+    , ("資産処分", ResourceDisposal)
+    , ("借入", Borrowing)
+    , ("返済", Repayment)
+    , ("振替", Transfer)
+    , ("出資", CapitalContribution)
+    , ("事業主元入", OwnerContribution)
+    , ("事業主引出", OwnerDrawing)
+    , ("返品", Return)
+    , ("返金", Refund)
     ]
 
 
 treatmentTokens :: [(Text, Treatment)]
 treatmentTokens =
-    [ ("expense", Expense)
-    , ("capitalize-ppe", CapitalizePPE)
-    , ("recognize-payable", RecognizePayable)
-    , ("recognize-receivable", RecognizeReceivable)
-    , ("recognize-revenue", RecognizeRevenue)
-    , ("settle-open-item", SettleOpenItem)
-    , ("transfer-funds", TransferFunds)
-    , ("owner-equity", OwnerEquity)
-    , ("borrow", Borrow)
-    , ("repay", Repay)
-    , ("no-entry", NoEntry)
-    , ("depreciate", Depreciate)
-    , ("dispose", Dispose)
+    [ ("費用計上", Expense)
+    , ("有形固定資産計上", CapitalizePPE)
+    , ("未払金計上", RecognizePayable)
+    , ("未収金計上", RecognizeReceivable)
+    , ("収益計上", RecognizeRevenue)
+    , ("債権債務の決済", SettleOpenItem)
+    , ("資金移動", TransferFunds)
+    , ("純資産", OwnerEquity)
+    , ("借入計上", Borrow)
+    , ("返済計上", Repay)
+    , ("仕訳なし", NoEntry)
+    , ("減価償却", Depreciate)
+    , ("除却", Dispose)
     ]
 
 
 entityKindTokens :: [(Text, EntityKind)]
-entityKindTokens = [("sole-proprietor", SoleProprietor), ("corporation", Corporation), ("individual", Individual)]
+entityKindTokens = [("個人事業主", SoleProprietor), ("法人", Corporation), ("個人", Individual)]
 
 
 -- | 取引先の区分（FR-MST-004。複数のときは 'listSeparator' で区切る）。
 roleTokens :: [(Text, CounterpartyRole)]
-roleTokens = [("customer", Customer), ("supplier", Supplier), ("other", Other)]
+roleTokens = [("得意先", Customer), ("仕入先", Supplier), ("その他", Other)]
 
 
 defaultRoles :: [CounterpartyRole]
 defaultRoles = [Supplier]
+
+
+-- | 仕訳辞書の明細の貸借（FR-MST-005）。
+sideTokens :: [(Text, Side)]
+sideTokens = [("借方", Debit), ("貸方", Credit)]
+
+
+-- | 明細の消費税区分。
+taxTreatmentTokens :: [(Text, TaxTreatment)]
+taxTreatmentTokens =
+    [ ("課税10%", Taxable10)
+    , ("課税8%", Taxable8)
+    , ("非課税", NonTaxable)
+    , ("不課税", NotSubjectToTax)
+    , ("輸出免税", ExportExempt)
+    ]
+
+
+-- | 明細金額が税込か税抜か。
+taxInclusiveTokens :: [(Text, Bool)]
+taxInclusiveTokens = [("税込", True), ("税抜", False)]
+
+
+-- | 取引の仕訳明細表で明細を分ける区切り。
+transactionLineSeparator :: Char
+transactionLineSeparator = ';'
+
+
+-- | 取引の仕訳明細表で列を分ける区切り。
+transactionFieldSeparator :: Char
+transactionFieldSeparator = '|'
+
+
+-- | 仕訳辞書の明細を一つの欄に並べるときの区切り。
+templateLineSeparator :: Char
+templateLineSeparator = ';'
+
+
+-- | 仕訳辞書の明細の中で、科目・補助科目・貸借・金額・取引先を分ける区切り。
+templateFieldSeparator :: Char
+templateFieldSeparator = ':'
+
+
+-- | 展開のときに明細番号と金額を結ぶ区切り（@2=5000@）。
+amountAssignmentSeparator :: Char
+amountAssignmentSeparator = '='
+
+
+-- | 区切りの後に置く空白。
+spaceSeparator :: Text
+spaceSeparator = " "
 
 
 -- | 一つの欄に複数の語を書くときの区切り。
@@ -133,7 +209,7 @@ defaultTreatment = Expense
 
 
 defaultEntityKind :: EntityKind
-defaultEntityKind = SoleProprietor
+defaultEntityKind = Corporation
 
 
 defaultCurrency :: Text
@@ -149,9 +225,9 @@ defaultTimeZone :: Text
 defaultTimeZone = "Asia/Tokyo"
 
 
--- | 記録した仕訳はその場で確定する。
+-- | 記録した仕訳はまず下書きにし、確認と承認を経て確定する。
 defaultPost :: Bool
-defaultPost = True
+defaultPost = False
 
 
 -- | 消込は明示しない限り取り消さない（J10）。
@@ -162,3 +238,75 @@ defaultCancelClearings = False
 -- | 金額の桁区切り（入力でも表示でも同じ）。
 digitSeparator :: Char
 digitSeparator = ','
+
+
+-- | 正の差異に付ける符号。
+plusSign :: Text
+plusSign = "+"
+
+
+-- | 負の値に付ける符号。
+minusSign :: Text
+minusSign = "-"
+
+
+-- | 比率の単位。
+percentSign :: Text
+percentSign = "%"
+
+
+-- | 小数の区切り。
+decimalPoint :: Text
+decimalPoint = "."
+
+
+-- | 日本語の列挙の区切り。
+japaneseListSeparator :: Text
+japaneseListSeparator = "・"
+
+
+-- | ラベルと値の区切り。
+fullWidthColon :: Text
+fullWidthColon = "："
+
+
+-- | 契約の種類の入力語。
+contractKindTokens :: [(Text, ContractKind)]
+contractKindTokens =
+    [ ("賃貸借", LeaseContract)
+    , ("サブスクリプション", SubscriptionContract)
+    , ("保険", InsuranceContract)
+    , ("借入", LoanContract)
+    , ("業務委託", ServiceContract)
+    , ("その他", OtherContract)
+    ]
+
+
+defaultContractKind :: Text
+defaultContractKind = "その他"
+
+
+-- | 更新条件の入力語。自動更新の月数は別の欄で受ける。
+data RenewalChoice = RenewalNone | RenewalManual | RenewalAuto
+    deriving stock (Bounded, Enum, Eq, Ord, Show)
+
+
+renewalTokens :: [(Text, RenewalChoice)]
+renewalTokens =
+    [ ("なし", RenewalNone)
+    , ("手続き", RenewalManual)
+    , ("自動", RenewalAuto)
+    ]
+
+
+defaultRenewal :: Text
+defaultRenewal = "なし"
+
+
+-- | 同梱の法令規則の場所（データファイルと、開発時の作業フォルダ）。
+bundledRuleSetPath :: FilePath
+bundledRuleSetPath = "rules/jp/rule-set.toml"
+
+
+bundledRulesDirectory :: FilePath
+bundledRulesDirectory = "rules/jp"

@@ -173,6 +173,8 @@ data TaxpayerError
     | RuleSetNotAdopted RuleSetVersion
     | ElectionEvidenceNotFound (Id 'KEvidence)
     | ProfileUnchanged TaxPeriodId
+    | -- | 納税者の形態は納税者そのものの属性で、課税期間で切り替えない（6.29.1）。法人化は新しい納税者・帳簿で扱う
+      TaxpayerTypeChanged TaxPeriodId
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -227,6 +229,9 @@ decide context command (TaxpayerState current) = case command of
 validateProfile :: TaxpayerContext -> Taxpayer -> PeriodProfile -> Validation [TaxpayerError] ()
 validateProfile context t p =
     traverse_ overlapping others
+        *> check
+            (all ((== profileTaxpayerType p) . profileTaxpayerType) others)
+            (TaxpayerTypeChanged i)
         *> check (isCalendarYearPeriod p) (IndividualPeriodNotCalendarYear i)
         *> check (profileFilingExtension p >= 0) (NegativeExtension i)
         *> check

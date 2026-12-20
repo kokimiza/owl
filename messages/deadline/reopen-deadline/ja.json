@@ -1,0 +1,1 @@
+{"done": {"$params": {"id": "Text"}, "text": "期限の完了記録を取り消しました（{id}）。経緯は履歴に残ります。"}, "fieldReopenDeadlineDeadline": {"text": "期限"}, "fieldReopenDeadlineReason": {"text": "取消の理由"}, "title": {"text": "期限の完了記録の取消"}}

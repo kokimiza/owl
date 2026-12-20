@@ -1,0 +1,29 @@
+# 法人税の納付の期限。休日に当たるときの繰り延べは国税通則法第10条第2項等による（設計書 6.27）。
+id = "corporation-tax.payment"
+version = 1
+title = "法人税の納付"
+review = "primary-source-checked"
+evaluator = 1
+
+[applies-to]
+taxpayers = ["corporation"]
+
+[effective]
+enacted-on = 1965-03-31
+applies-from = 2024-01-01
+
+[value]
+kind = "deadline"
+category = "tax-payment"
+offset = "months-after-period-end"
+months = 2
+filing-extension = true
+defer-on-holiday = true
+
+[source]
+authority = "e-Gov 法令検索（デジタル庁）"
+title = "法人税法（昭和四十年法律第三十四号）"
+url = "https://laws.e-gov.go.jp/law/340AC0000000034"
+published-on = 1965-03-31
+provision = "第77条"
+verified-on = 2026-12-20

@@ -1,0 +1,29 @@
+# 所得税の確定申告の期限。休日に当たるときの繰り延べは国税通則法第10条第2項等による（設計書 6.27）。
+id = "income-tax.filing"
+version = 1
+title = "所得税の確定申告"
+review = "primary-source-checked"
+evaluator = 1
+
+[applies-to]
+taxpayers = ["individual"]
+
+[effective]
+enacted-on = 1965-03-31
+applies-from = 2024-01-01
+
+[value]
+kind = "deadline"
+category = "tax-filing"
+offset = "fixed-day-after-period-end"
+months = 3
+day = 15
+defer-on-holiday = true
+
+[source]
+authority = "e-Gov 法令検索（デジタル庁）"
+title = "所得税法（昭和四十年法律第三十三号）"
+url = "https://laws.e-gov.go.jp/law/340AC0000000033"
+published-on = 1965-03-31
+provision = "第120条第1項"
+verified-on = 2026-12-20

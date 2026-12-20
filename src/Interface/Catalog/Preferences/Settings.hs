@@ -49,8 +49,20 @@ settingsText lang = \case
     PulseLabel -> pulseLabel locale
     LanguageName English -> languageNameEnglish locale
     LanguageName Japanese -> languageNameJapanese locale
+    ThemeName Business -> themeBusiness locale
     ThemeName Phosphor -> themePhosphor locale
     ThemeName Amber -> themeAmber locale
+    ThemeName Retro -> themeRetro locale
+    ThemeName CobaltPaper -> themeCobaltPaper locale
+    ThemeName IndigoCream -> themeIndigoCream locale
+    ThemeName VioletApricot -> themeVioletApricot locale
+    ThemeName PinkNoir -> themePinkNoir locale
+    ThemeName LimeCircuit -> themeLimeCircuit locale
+    ThemeName EmeraldIvory -> themeEmeraldIvory locale
+    ThemeName LemonIndigo -> themeLemonIndigo locale
+    ThemeName RaspberrySky -> themeRaspberrySky locale
+    ThemeName MintAbyss -> themeMintAbyss locale
+    ThemeName PalmSilver -> themePalmSilver locale
     ThemeName Monochrome -> themeMonochrome locale
     Seconds n -> seconds locale n
     SettingsSaved -> saved locale

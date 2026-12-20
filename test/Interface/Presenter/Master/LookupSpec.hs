@@ -13,7 +13,7 @@ import Application.Port.Master.RegisterCounterparty (RegisterCounterpartyRequest
 import Application.Port.Resolve.Input (CounterpartyRequest (..))
 import Application.Port.Resolve.Reference (resolveOffice)
 import Domain.Book (bookOffices)
-import Domain.Counterparty (CounterpartyRole (..))
+import Domain.Master.Counterparty (CounterpartyRole (..))
 import Interface.Catalog.Language (Language (..))
 import Interface.Controller.Master.Lookup (Lookup (..))
 import Interface.Presenter.Master.Lookup
@@ -56,7 +56,9 @@ spec = do
                     ( registerCounterparty
                         (envOn 2)
                         s0
-                        (RegisterCounterpartyRequest (CounterpartyRequest "東京商事" (Just "トウキョウ") Nothing (Supplier :| [])))
+                        ( RegisterCounterpartyRequest
+                            (CounterpartyRequest "東京商事" (Just "トウキョウ") Nothing Nothing Nothing (Supplier :| []))
+                        )
                     )
             values (presentLookup Japanese Counterparties "トウ" (committedState c)) `shouldBe` ["東京商事"]
         it "fills in an office reference that resolves to the office" $ do

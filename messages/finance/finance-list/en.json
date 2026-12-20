@@ -1,0 +1,341 @@
+{
+  "title": {
+    "dashboard": {
+      "text": " Monthly dashboard "
+    },
+    "trial": {
+      "text": " Trial balance "
+    },
+    "general": {
+      "text": " General ledger "
+    },
+    "sub": {
+      "text": " Subledger "
+    },
+    "balance": {
+      "text": " Balance sheet "
+    },
+    "profit": {
+      "text": " Profit and loss "
+    },
+    "pending": {
+      "text": " Pending items "
+    },
+    "evidence": {
+      "text": " Evidence check "
+    },
+    "clearing": {
+      "text": " Clearing "
+    },
+    "management": {
+      "text": " Management accounting "
+    },
+    "audit": {
+      "text": " Audit "
+    }
+  },
+  "tab": {
+    "dashboard": {
+      "text": "Monthly dashboard"
+    },
+    "trial": {
+      "text": "Trial balance"
+    },
+    "general": {
+      "text": "General ledger"
+    },
+    "sub": {
+      "text": "Subledger"
+    },
+    "balance": {
+      "text": "Balance sheet"
+    },
+    "profit": {
+      "text": "Profit and loss"
+    },
+    "pending": {
+      "text": "Pending items"
+    },
+    "evidence": {
+      "text": "Evidence check"
+    },
+    "clearing": {
+      "text": "Clearing"
+    },
+    "management": {
+      "text": "Management accounting"
+    },
+    "audit": {
+      "text": "Audit"
+    }
+  },
+  "column": {
+    "item": {
+      "text": "Item"
+    },
+    "amount": {
+      "text": "Amount (yen)"
+    },
+    "code": {
+      "text": "Code"
+    },
+    "account": {
+      "text": "Account"
+    },
+    "presentation": {
+      "text": "Presentation"
+    },
+    "normalSide": {
+      "text": "Normal balance"
+    },
+    "debit": {
+      "text": "Debit (yen)"
+    },
+    "credit": {
+      "text": "Credit (yen)"
+    },
+    "balance": {
+      "text": "Balance (yen)"
+    },
+    "date": {
+      "text": "Date"
+    },
+    "counterAccount": {
+      "text": "Counter account"
+    },
+    "description": {
+      "text": "Description"
+    },
+    "counterparty": {
+      "text": "Counterparty"
+    },
+    "label": {
+      "text": "Sub-account / counterparty"
+    },
+    "count": {
+      "text": "Count"
+    },
+    "lastDate": {
+      "text": "Last date"
+    },
+    "kind": {
+      "text": "Kind"
+    },
+    "title": {
+      "text": "Title"
+    },
+    "detail": {
+      "text": "Detail"
+    },
+    "due": {
+      "text": "Due date"
+    },
+    "evidenceKind": {
+      "text": "Document kind"
+    },
+    "status": {
+      "text": "Status"
+    },
+    "confirmed": {
+      "text": "Fields confirmed"
+    },
+    "linked": {
+      "text": "Links"
+    },
+    "original": {
+      "text": "Original (yen)"
+    },
+    "remaining": {
+      "text": "Remaining (yen)"
+    },
+    "department": {
+      "text": "Department"
+    },
+    "sales": {
+      "text": "Sales (yen)"
+    },
+    "expenses": {
+      "text": "Expenses (yen)"
+    },
+    "profit": {
+      "text": "Profit (yen)"
+    },
+    "reason": {
+      "text": "Reason"
+    },
+    "needsReview": {
+      "text": "Needs review"
+    }
+  },
+  "summary": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "{count} rows (unit: yen)"
+  },
+  "trialSummary": {
+    "$params": {
+      "count": "Int",
+      "debit": "Text",
+      "credit": "Text"
+    },
+    "text": "{count} rows  debit total {debit} yen  credit total {credit} yen (unit: yen)"
+  },
+  "empty": {
+    "text": "Nothing to show."
+  },
+  "detailTitle": {
+    "text": "Detail"
+  },
+  "noValue": {
+    "text": "—"
+  },
+  "joinedSeparator": {
+    "text": ", "
+  },
+  "side": {
+    "debit": {
+      "text": "Debit"
+    },
+    "credit": {
+      "text": "Credit"
+    }
+  },
+  "element": {
+    "asset": {
+      "text": "Assets"
+    },
+    "liability": {
+      "text": "Liabilities"
+    },
+    "equity": {
+      "text": "Equity"
+    },
+    "income": {
+      "text": "Income"
+    },
+    "expense": {
+      "text": "Expenses"
+    }
+  },
+  "dashboardItem": {
+    "sales": {
+      "text": "Sales this month"
+    },
+    "expenses": {
+      "text": "Expenses this month"
+    },
+    "profit": {
+      "text": "Profit this month"
+    },
+    "cash": {
+      "text": "Cash and deposits"
+    },
+    "receivables": {
+      "text": "Receivables"
+    },
+    "payables": {
+      "text": "Payables"
+    },
+    "drafts": {
+      "text": "Drafts"
+    },
+    "pending": {
+      "text": "Pending"
+    },
+    "posted": {
+      "text": "Posted this month"
+    }
+  },
+  "pendingKind": {
+    "draft": {
+      "text": "Draft (awaiting review/approval)"
+    },
+    "evidence": {
+      "text": "No evidence"
+    },
+    "overdue": {
+      "text": "Overdue"
+    },
+    "unconfirmed": {
+      "text": "Evidence fields unconfirmed"
+    },
+    "approval": {
+      "text": "Awaiting approval"
+    }
+  },
+  "auditKind": {
+    "draft": {
+      "text": "Drafted"
+    },
+    "posted": {
+      "text": "Posted"
+    },
+    "reversed": {
+      "text": "Reversed"
+    },
+    "reversal": {
+      "text": "Reversal"
+    },
+    "correction": {
+      "text": "Correction"
+    },
+    "manual": {
+      "text": "Manual entry"
+    },
+    "needsReview": {
+      "text": "Needs review"
+    }
+  },
+  "yes": {
+    "text": "Needs review"
+  },
+  "no": {
+    "text": "—"
+  },
+  "confirmedYes": {
+    "text": "Confirmed"
+  },
+  "confirmedNo": {
+    "text": "Unconfirmed"
+  },
+  "technicalDetail": {
+    "$params": {
+      "detail": "Text"
+    },
+    "text": "Technical detail: {detail}"
+  },
+  "idDetail": {
+    "$params": {
+      "entry": "Text"
+    },
+    "text": "Entry ID (reference): {entry}"
+  },
+  "evidenceDetail": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "{count} evidence item(s)"
+  },
+  "overdueMark": {
+    "text": "Overdue"
+  },
+  "unassigned": {
+    "text": "Unassigned"
+  },
+  "filterLabel": {
+    "$params": {
+      "query": "Text"
+    },
+    "text": "Filter: {query}"
+  },
+  "evidenceStatusCurrent": {
+    "text": "Current"
+  },
+  "evidenceStatusSuperseded": {
+    "text": "Superseded"
+  },
+  "evidenceStatusWithdrawn": {
+    "text": "Withdrawn"
+  }
+}

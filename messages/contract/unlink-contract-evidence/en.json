@@ -1,0 +1,1 @@
+{"done": {"$params": {"id": "Text"}, "text": "Unlinked the contract document from the contract ({id}). The history remains."}, "fieldUnlinkContractEvidenceContract": {"text": "Contract"}, "fieldUnlinkContractEvidenceEvidence": {"text": "Evidence (short ID)"}, "fieldUnlinkContractEvidenceReason": {"text": "Reason"}, "title": {"text": "Unlink contract document"}}

@@ -1,54 +1,44 @@
--- | View：仕訳の一覧。選んだ行が見える位置まで送る。
+-- | View：仕訳帳。見出し・要約・表・選んだ仕訳の明細ペイン。
 module Interface.View.Journal.JournalList
     ( drawJournal
     )
 where
 
-import Brick.Types (ViewportType (..), Widget)
-import Brick.Widgets.Border (borderWithLabel)
-import Brick.Widgets.Core
-    ( Padding (..)
-    , emptyWidget
-    , hBox
-    , hLimit
-    , padLeft
-    , padRight
-    , txt
-    , vBox
-    , viewport
-    , visible
-    , withAttr
-    , (<+>)
-    )
+import Brick.Types (Widget)
+import Brick.Widgets.Core (txt, vBox)
 
+import Interface.Preferences (Theme)
 import Interface.Presenter.Journal.JournalList (JournalScreen (..), RowView (..))
 import Interface.Presenter.Notice (Notice)
 import Interface.View.Name (Name (..))
 import Interface.View.Notice (blankLine, drawNotice)
-import Interface.View.Theme (selectedAttr)
+import Interface.View.Retro
+    ( emptyState
+    , panel
+    , sectionHeading
+    , tableWidget
+    , wrappedText
+    )
+import Interface.View.Theme (borderStyleFor)
 
 
-drawJournal :: JournalScreen -> Int -> Maybe Notice -> Widget Name
-drawJournal screen selected notice =
+drawJournal :: Theme -> JournalScreen -> Int -> Maybe Notice -> Widget Name
+drawJournal theme screen selected notice =
     vBox
-        [ txt (screenTitle screen)
-        , borderWithLabel (txt (screenLabel screen)) body
+        [ sectionHeading style (screenTitle screen)
+        , txt (screenSummary screen)
+        , panel style (screenLabel screen) body
+        , panel style (screenDetailTitle screen) detail
         , drawNotice notice
-        , -- 最下行は操作の案内と通信の状態に空けておく
-          blankLine
+        , blankLine
         ]
     where
+        style = borderStyleFor theme
         rows = screenRows screen
         body
-            | null rows = txt (screenEmpty screen) <+> padRight Max emptyWidget
-            | otherwise = viewport JournalList Vertical (vBox (zipWith row [0 ..] rows))
-        row i r
-            | i == selected = visible (withAttr selectedAttr (cells r))
-            | otherwise = cells r
-        cells r = hBox (zipWith cell columns (rowCells r))
-        cell (width, alignRight) c
-            | alignRight = padRight (Pad 2) (hLimit width (padLeft Max (txt c)))
-            | width == 0 = txt c
-            | otherwise = hLimit width (padRight Max (txt c))
-        -- 日付・短縮 ID・状態・金額（右寄せ）・摘要・取消の関係（幅 0 は可変）
-        columns = [(11, False), (13, False), (8, False), (16, True), (28, False), (0, False)]
+            | null rows = emptyState (screenEmpty screen)
+            | otherwise =
+                tableWidget JournalList [2, 4] (screenHeader screen) (map rowCells rows) selected
+        detail = case drop selected rows of
+            row : _ -> vBox (map wrappedText (rowDetail row))
+            [] -> emptyState (screenEmpty screen)

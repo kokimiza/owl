@@ -10,6 +10,7 @@ import Application.Command.Env
 import Application.Command.Error
 import Application.Command.Run
 import Application.Port.Contract.ChangeContract
+import Application.Port.Contract.Input (resolveContractContent)
 import Application.Port.Resolve.Error (resolved)
 import Application.Port.Resolve.Reference (displayContractIn, resolveContract)
 import Application.Port.Resolve.Value (resolveReason)
@@ -23,16 +24,17 @@ changeContract
     -> ChangeContractRequest
     -> Either AppError (Committed ChangeContractResponse)
 changeContract env state request = do
-    (contract, reason) <-
+    (contract, content, reason) <-
         requested
-            ( (,)
+            ( (,,)
                 <$> resolved (resolveContract (bookContracts state) (ccContract request))
+                <*> resolveContractContent state (ccContent request)
                 <*> resolved (resolveReason "reason" (ccReason request))
             )
     committed <-
         commitCommands
             env
             state
-            (WriteContract (ChangeContract contract (ccContent request) reason) :| [])
+            (WriteContract (ChangeContract contract content reason) :| [])
     pure
         (respond committed (\s -> ChangeContractResponse (displayContractIn (bookContracts s) contract)))

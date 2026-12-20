@@ -1,0 +1,1 @@
+{"done": {"$params": {"id": "Text"}, "text": "Terminated the contract ({id}). It is kept in the ledger."}, "fieldTerminateContractContract": {"text": "Contract"}, "fieldTerminateContractReason": {"text": "Reason for termination"}, "fieldTerminateContractTerminatedOn": {"text": "Terminated on"}, "title": {"text": "Terminate contract"}}

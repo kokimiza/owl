@@ -16,8 +16,9 @@ import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, s
 
 import Data.Text qualified as T
 
-import Domain.Book.Account (AccountType (..))
-import Domain.Counterparty (CounterpartyRole (..))
+import Domain.Book.Account (AccountType (..), Side (..))
+import Domain.Management.Tags (TaxTreatment (..))
+import Domain.Master.Counterparty (CounterpartyRole (..))
 import Interface.Catalog.Language (Language, localeOf)
 import Interface.Controller.Master.MasterList (MasterTab (..))
 
@@ -47,6 +48,26 @@ data MasterText
     | KanaColumn
     | RegistrationColumn
     | RolesColumn
+    | SearchTermsColumn
+    | DescriptionColumn
+    | LinesColumn
+    | BalanceColumn
+    | NormalSideColumn
+    | TaxColumn
+    | PresentationColumn
+    | PaymentTermsColumn
+    | InvoiceCheckedColumn
+    | TitleColumn
+    | ContractKindColumn
+    | CounterpartyColumn
+    | PeriodColumn
+    | NoticeColumn
+    | PaymentColumn
+    | EvidenceColumn
+    | DueColumn
+    | CategoryColumn
+    | BasisColumn
+    | AmountColumn
     | -- 値
       SummaryKind
     | PostableKind
@@ -62,7 +83,13 @@ data MasterText
       NoCounterpartiesYet
     | NoOfficesYet
     | NoAccountsYet
-    | TemplatesUnavailable
+    | NoTemplatesYet
+    | NoContractsYet
+    | NoDeadlinesYet
+    | TemplateLineCount Int
+    | SideName Side
+    | TaxName TaxTreatment
+    | InvoiceUnchecked
     deriving stock (Eq, Show)
 
 
@@ -73,6 +100,8 @@ masterText lang = \case
     TabName AccountsTab -> tabNameAccountsTab (localeOf lang)
     TabName CounterpartiesTab -> tabNameCounterpartiesTab (localeOf lang)
     TabName TemplatesTab -> tabNameTemplatesTab (localeOf lang)
+    TabName ContractsTab -> tabNameContractsTab (localeOf lang)
+    TabName DeadlinesTab -> tabNameDeadlinesTab (localeOf lang)
     ElementName Asset -> elementNameAsset (localeOf lang)
     ElementName Liability -> elementNameLiability (localeOf lang)
     ElementName Equity -> elementNameEquity (localeOf lang)
@@ -89,6 +118,26 @@ masterText lang = \case
     KanaColumn -> columnKanaColumn (localeOf lang)
     RegistrationColumn -> columnRegistrationColumn (localeOf lang)
     RolesColumn -> columnRolesColumn (localeOf lang)
+    SearchTermsColumn -> columnSearchTermsColumn (localeOf lang)
+    DescriptionColumn -> columnDescriptionColumn (localeOf lang)
+    LinesColumn -> columnLinesColumn (localeOf lang)
+    BalanceColumn -> columnBalanceColumn (localeOf lang)
+    NormalSideColumn -> columnNormalSideColumn (localeOf lang)
+    TaxColumn -> columnTaxColumn (localeOf lang)
+    PresentationColumn -> columnPresentationColumn (localeOf lang)
+    PaymentTermsColumn -> columnPaymentTermsColumn (localeOf lang)
+    InvoiceCheckedColumn -> columnInvoiceCheckedColumn (localeOf lang)
+    TitleColumn -> columnTitleColumn (localeOf lang)
+    ContractKindColumn -> columnKindColumn (localeOf lang)
+    CounterpartyColumn -> columnCounterpartyColumn (localeOf lang)
+    PeriodColumn -> columnPeriodColumn (localeOf lang)
+    NoticeColumn -> columnNoticeColumn (localeOf lang)
+    PaymentColumn -> columnPaymentColumn (localeOf lang)
+    EvidenceColumn -> columnEvidenceColumn (localeOf lang)
+    DueColumn -> columnDueColumn (localeOf lang)
+    CategoryColumn -> columnCategoryColumn (localeOf lang)
+    BasisColumn -> columnBasisColumn (localeOf lang)
+    AmountColumn -> columnAmountColumn (localeOf lang)
     SummaryKind -> valueSummaryKind (localeOf lang)
     PostableKind -> valuePostableKind (localeOf lang)
     SubaccountKind -> valueSubaccountKind (localeOf lang)
@@ -104,7 +153,18 @@ masterText lang = \case
     NoCounterpartiesYet -> emptyNoCounterpartiesYet (localeOf lang)
     NoOfficesYet -> emptyNoOfficesYet (localeOf lang)
     NoAccountsYet -> emptyNoAccountsYet (localeOf lang)
-    TemplatesUnavailable -> emptyTemplatesUnavailable (localeOf lang)
+    NoTemplatesYet -> emptyNoTemplatesYet (localeOf lang)
+    NoContractsYet -> emptyNoContractsYet (localeOf lang)
+    NoDeadlinesYet -> emptyNoDeadlinesYet (localeOf lang)
+    TemplateLineCount n -> valueTemplateLineCount (localeOf lang) n
+    SideName Debit -> valueSideDebit (localeOf lang)
+    SideName Credit -> valueSideCredit (localeOf lang)
+    TaxName Taxable10 -> valueTaxTaxable10 (localeOf lang)
+    TaxName Taxable8 -> valueTaxTaxable8 (localeOf lang)
+    TaxName NonTaxable -> valueTaxNonTaxable (localeOf lang)
+    TaxName NotSubjectToTax -> valueTaxNotSubjectToTax (localeOf lang)
+    TaxName ExportExempt -> valueTaxExportExempt (localeOf lang)
+    InvoiceUnchecked -> valueInvoiceUnchecked (localeOf lang)
 
 
 -- | 科目表の階層の字下げ（1 段に 2 文字）。

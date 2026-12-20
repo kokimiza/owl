@@ -45,6 +45,7 @@ data Kind
     | KOffice
     | KSubaccount
     | KCounterparty
+    | KJournalTemplate
     | KTaxpayer
     | KTaxAssessment
     | KObligation
@@ -59,6 +60,23 @@ data Kind
     | KSession
     | KInvitation
     | KContract
+    | KRegistrationCheck
+    | KDimension
+    | KDimensionValue
+    | KDepartment
+    | KRecurring
+    | KSandbox
+    | KBudget
+    | KAllocation
+    | KAgentActor
+    | KAgentDraft
+    | KTaxReturn
+    | KProductionProject
+    | KRoyaltyEstimate
+    | KRoyaltyReport
+    | KFiscalYearChange
+    | KClosure
+    | KGoingConcernAssessment
 
 
 newtype Id (k :: Kind) = Id UUID
@@ -158,6 +176,9 @@ instance HasPrefix 'KSubaccount where prefix _ = "SUB"
 instance HasPrefix 'KCounterparty where prefix _ = "CP"
 
 
+instance HasPrefix 'KJournalTemplate where prefix _ = "TPL"
+
+
 instance HasPrefix 'KContract where prefix _ = "CTR"
 
 
@@ -194,6 +215,33 @@ instance HasPrefix 'KInvitation where prefix _ = "INV"
 instance HasPrefix 'KVerification where prefix _ = "VRF"
 
 
+instance HasPrefix 'KActor where prefix _ = "ACT"
+
+
+instance HasPrefix 'KSession where prefix _ = "SES"
+
+
+instance HasPrefix 'KDimension where prefix _ = "DIM"
+
+
+instance HasPrefix 'KDimensionValue where prefix _ = "DMV"
+
+
+instance HasPrefix 'KDepartment where prefix _ = "DEP"
+
+
+instance HasPrefix 'KBudget where prefix _ = "BDG"
+
+
+instance HasPrefix 'KAllocation where prefix _ = "ALC"
+
+
+instance HasPrefix 'KRecurring where prefix _ = "RCR"
+
+
+instance HasPrefix 'KSandbox where prefix _ = "SBX"
+
+
 -- | 表示形式：接頭辞と UUID 末尾 8 桁（乱数部）。
 displayId :: forall k. HasPrefix k => Id k -> Text
 displayId (Id u) = prefix (Proxy @k) <> "-" <> T.takeEnd 8 (UUID.toText u)
@@ -202,3 +250,30 @@ displayId (Id u) = prefix (Proxy @k) <> "-" <> T.takeEnd 8 (UUID.toText u)
 -- | 正規形の UUID のみ受け付ける。ファイル名に使うためパス走査も防ぐ（NFR-SEC-004）。
 parseId :: Text -> Maybe (Id k)
 parseId = fmap Id . UUID.fromText
+
+
+instance HasPrefix 'KAgentActor where prefix _ = "AGT"
+
+
+instance HasPrefix 'KAgentDraft where prefix _ = "DRF"
+
+
+instance HasPrefix 'KTaxReturn where prefix _ = "RTN"
+
+
+instance HasPrefix 'KProductionProject where prefix _ = "PRJ"
+
+
+instance HasPrefix 'KRoyaltyEstimate where prefix _ = "RYE"
+
+
+instance HasPrefix 'KRoyaltyReport where prefix _ = "RYR"
+
+
+instance HasPrefix 'KFiscalYearChange where prefix _ = "FYC"
+
+
+instance HasPrefix 'KClosure where prefix _ = "CLS"
+
+
+instance HasPrefix 'KGoingConcernAssessment where prefix _ = "GCN"

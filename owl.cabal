@@ -10,6 +10,7 @@ tested-with:   GHC == 9.14.1
 extra-doc-files: CHANGELOG.md
 extra-source-files: messages/**/*.json
 data-files: data/bip39-english.txt
+            rules/jp/*.toml
 
 common shared
     default-language: GHC2024
@@ -37,9 +38,19 @@ library
         Domain.Shared.Epoch
         Domain.Book.Account
         Domain.Contract
-        Domain.Counterparty
+        Domain.AgentActor
+        Domain.TaxReturn
+        Domain.ProductionProject
+        Domain.Royalty
+        Domain.EntityLifecycle
+        Domain.Master.Counterparty
+        Domain.Master.JournalTemplate
         Domain.Deadline
-        Domain.Office
+        Domain.Deadline.Types
+        Domain.Master.Office
+        Domain.Management.Tags
+        Domain.Management
+        Domain.Sandbox
         Domain.Book
         Domain.Book.Command
         Domain.Book.Context
@@ -71,6 +82,7 @@ library
         Domain.Storage
         Domain.Storage.Location
         Domain.Storage.Provider
+        Domain.Storage.Discovery
         Domain.Preservation
         Domain.Preservation.Retention
         Domain.Preservation.Classification
@@ -79,6 +91,8 @@ library
         Domain.Preservation.Obligation
         Domain.Preservation.Practice
         Domain.Tax
+        Domain.Tax.Measures
+        Domain.Tax.Registration
         Domain.Redaction
         Domain.Fact
         Domain.Policy
@@ -96,7 +110,9 @@ library
         Query.History
         Query.CorrectionView
         Query.JournalView
+        Query.FinancialView
         Query.DeadlineView
+        Query.ContractView
         Query.MasterView
         Query.NetworkPulse
         Query.SyncView
@@ -104,6 +120,19 @@ library
         Query.SubaccountBalanceView
         Query.SubsequentEventView
         Query.OpenItemView
+        Query.DimensionView
+        Query.RecurringView
+        Query.ReversalView
+        Query.Forecast
+        Query.AdvancedForecast
+        Query.BudgetVarianceView
+        Query.AllocationView
+        Query.ManagementView
+        Query.SandboxView
+        Query.ActorView
+        Query.Traceability
+        Query.Export
+        Query.Explanation
         Application.Command.Env
         Application.Command.Error
         Application.Command.Merge
@@ -131,6 +160,7 @@ library
         Application.Port.Chart.ReactivateSubaccount
         Application.Command.Chart.SetSubaccountRequirement
         Application.Port.Chart.SetSubaccountRequirement
+        Application.Command.Actor.Manage
         Application.Command.Membership.InvitePeer
         Application.Port.Membership.InvitePeer
         Application.Command.Membership.AddPeer
@@ -154,6 +184,15 @@ library
         Application.Command.Contract.TerminateContract
         Application.Command.Master.RegisterCounterparty
         Application.Port.Contract.RegisterContract
+        Application.Command.Deadline.ReopenDeadline
+        Application.Command.Deadline.CompleteDeadline
+        Application.Port.Deadline.ReopenDeadline
+        Application.Port.Deadline.CompleteDeadline
+        Application.Command.Contract.UnlinkContractEvidence
+        Application.Command.Contract.LinkContractEvidence
+        Application.Port.Contract.UnlinkContractEvidence
+        Application.Port.Contract.LinkContractEvidence
+        Application.Port.Contract.Input
         Application.Port.Contract.ChangeContract
         Application.Port.Contract.TerminateContract
         Application.Port.Master.RegisterCounterparty
@@ -163,6 +202,16 @@ library
         Application.Port.Master.DeactivateCounterparty
         Application.Command.Master.ReactivateCounterparty
         Application.Port.Master.ReactivateCounterparty
+        Application.Command.Master.RegisterJournalTemplate
+        Application.Port.Master.RegisterJournalTemplate
+        Application.Command.Master.ChangeJournalTemplate
+        Application.Port.Master.ChangeJournalTemplate
+        Application.Command.Master.DeactivateJournalTemplate
+        Application.Port.Master.DeactivateJournalTemplate
+        Application.Command.Master.ReactivateJournalTemplate
+        Application.Port.Master.ReactivateJournalTemplate
+        Application.Command.Master.ApplyJournalTemplate
+        Application.Port.Master.ApplyJournalTemplate
         Application.Command.Master.ChangeOffice
         Application.Port.Master.ChangeOffice
         Application.Command.Master.SetPrimaryOffice
@@ -317,7 +366,9 @@ library
         Infrastructure.Store.Migration
         Infrastructure.Backup
         Infrastructure.IdGen
+        Infrastructure.ActorValidation
         Infrastructure.Passkey
+        Infrastructure.QrCode
         Infrastructure.Store.Layout
         Infrastructure.Store.Identity
         Infrastructure.Store.KeyEnvelope
@@ -340,10 +391,19 @@ library
         Infrastructure.Device
         Infrastructure.NetworkDemo
         Infrastructure.OpenBook.Peers
+        Infrastructure.OpenBook.Actor
         Infrastructure.OpenBook.Session
         Infrastructure.Originals
+        Infrastructure.ExportFile
+        Infrastructure.Storage.Discovery
         Infrastructure.Storage.Local
+        Infrastructure.Storage.S3
+        Infrastructure.Storage.Nas
+        Infrastructure.Storage.Registry
+        Infrastructure.Storage.Sealed
+        Infrastructure.Storage.Scan
         Infrastructure.Store.SearchIndex
+        Infrastructure.Store.StateCache
         Infrastructure.Store.BookKey
         Query.EvidenceSearch
         Query.ExploratorySearch
@@ -351,9 +411,11 @@ library
         Application.Command.Evidence.ImportOriginal
         Application.Port.Evidence.ImportOriginal
         Application.Command.Storage.RecordFetchedOriginal
+        Application.Command.Storage.RecordDiscoveredOriginal
         Application.Command.Storage.VerifyOriginal
         Application.Command.Storage.RegisterStorage
         Application.Port.Storage.RecordFetchedOriginal
+        Application.Port.Storage.RecordDiscoveredOriginal
         Application.Port.Storage.VerifyOriginal
         Application.Port.Storage.RegisterStorage
         Application.Command.Compliance.RecordInspectionExport
@@ -394,6 +456,22 @@ library
         Interface.Controller.Master.RegisterCounterparty
         Interface.Catalog.Master.RegisterCounterparty
         Interface.Presenter.Master.RegisterCounterparty
+        Interface.Controller.Master.JournalTemplateForm
+        Interface.Controller.Master.RegisterJournalTemplate
+        Interface.Catalog.Master.RegisterJournalTemplate
+        Interface.Presenter.Master.RegisterJournalTemplate
+        Interface.Controller.Master.ChangeJournalTemplate
+        Interface.Catalog.Master.ChangeJournalTemplate
+        Interface.Presenter.Master.ChangeJournalTemplate
+        Interface.Controller.Master.DeactivateJournalTemplate
+        Interface.Catalog.Master.DeactivateJournalTemplate
+        Interface.Presenter.Master.DeactivateJournalTemplate
+        Interface.Controller.Master.ReactivateJournalTemplate
+        Interface.Catalog.Master.ReactivateJournalTemplate
+        Interface.Presenter.Master.ReactivateJournalTemplate
+        Interface.Controller.Master.ApplyJournalTemplate
+        Interface.Catalog.Master.ApplyJournalTemplate
+        Interface.Presenter.Master.ApplyJournalTemplate
         Interface.Controller.Master.ChangeCounterparty
         Interface.Catalog.Master.ChangeCounterparty
         Interface.Presenter.Master.ChangeCounterparty
@@ -442,8 +520,12 @@ library
         Interface.Controller.Master.MasterList
         Interface.Catalog.Keys
         Interface.Catalog.Master.MasterList
+        Interface.Controller.Management.Budget
+        Interface.Catalog.Management.Budget
         Interface.Presenter.Master.MasterList
+        Interface.Presenter.Management.Budget
         Interface.View.Master.MasterList
+        Interface.View.Management.Budget
         Interface.Presenter.Preferences.Settings
         Interface.View.Preferences.Settings
         Interface.View.Search.Explore
@@ -459,11 +541,17 @@ library
         Interface.Presenter.Transaction.RecordTransaction
         Interface.Presenter.Journal.ReverseJournal
         Interface.Presenter.Journal.JournalList
+        Interface.Controller.Finance.FinanceList
+        Interface.Catalog.Finance.FinanceList
+        Interface.Presenter.Finance.FinanceList
+        Interface.View.Finance.FinanceList
         Interface.Presenter.LegalRule.Review
         Interface.Presenter.Activity
         Interface.Presenter.Network.Pulse
         Interface.View.Name
         Interface.View.Theme
+        Interface.View.Retro
+        Interface.Catalog.Retro
         Interface.View.Notice
         Interface.View.Header
         Interface.Catalog.Header
@@ -471,6 +559,36 @@ library
         Interface.View.Journal.JournalList
         Interface.View.Network.Pulse
         Interface.Cli
+        Interface.Catalog.Deadline.ReopenDeadline
+        Interface.Catalog.Deadline.CompleteDeadline
+        Interface.Catalog.Contract.UnlinkContractEvidence
+        Interface.Catalog.Contract.LinkContractEvidence
+        Interface.Catalog.Contract.TerminateContract
+        Interface.Catalog.Contract.ChangeContract
+        Interface.Catalog.Contract.RegisterContract
+        Interface.Presenter.Deadline.ReopenDeadline
+        Interface.Presenter.Deadline.CompleteDeadline
+        Interface.Presenter.Contract.UnlinkContractEvidence
+        Interface.Presenter.Contract.LinkContractEvidence
+        Interface.Presenter.Contract.TerminateContract
+        Interface.Presenter.Contract.ChangeContract
+        Interface.Presenter.Contract.RegisterContract
+        Interface.Controller.Deadline.ReopenDeadline
+        Interface.Controller.Deadline.CompleteDeadline
+        Interface.Controller.Contract.UnlinkContractEvidence
+        Interface.Controller.Contract.LinkContractEvidence
+        Interface.Controller.Contract.TerminateContract
+        Interface.Controller.Contract.ChangeContract
+        Interface.Controller.Contract.RegisterContract
+        Interface.Controller.Contract.ContractForm
+        Interface.Controller.Deadline.Manage
+        Interface.Controller.Contract.Manage
+        Interface.Presenter.Deadline.List
+        Interface.Presenter.Contract.List
+        Interface.Catalog.Cli.Deadline
+        Interface.Catalog.Cli.Contract
+        Interface.Catalog.Deadline.List
+        Interface.Catalog.Contract.List
         Interface.Maintenance
         Interface.Controller.Evidence.Originals
         Interface.Controller.Evidence.Fetch
@@ -479,15 +597,28 @@ library
         Interface.Presenter.Evidence.Search
         Interface.Catalog.Cli.Originals
         Interface.Catalog.Cli.Sync
+        Interface.Catalog.Cli.Actor
         Interface.Catalog.Cli.Peer
         Interface.Catalog.Search.Explore
         Interface.Controller.Search.Explore
+        Interface.Controller.Actor.Manage
         Interface.Controller.Peer.Membership
         Interface.Presenter.Search.Explore
+        Interface.Catalog.Traceability.Explain
+        Interface.Catalog.Export.Export
+        Interface.Presenter.Export.Export
+        Interface.Controller.Export.Export
+        Interface.Controller.Export.Wizard
+        Interface.Catalog.Export.Wizard
+        Interface.Presenter.Export.Wizard
+        Interface.View.Export.Wizard
+        Interface.Controller.Traceability.Explain
+        Interface.Presenter.Traceability.Explain
         Interface.Catalog.Book.Maintenance
         Interface.Catalog.Cli.Maintenance
         Interface.Presenter.Book.Maintenance
         Interface.Presenter.Sync.Service
+        Interface.Presenter.Actor.Manage
         Interface.Presenter.Peer.Membership
         Interface.Tui
         Interface.Utf8
@@ -511,6 +642,7 @@ library
         filepath,
         haraglide ==0.1.*,
         hasskey ==1.1.*,
+        qrcode-core >=0.9.12 && <0.10,
         mtl,
         process,
         text,
@@ -547,6 +679,7 @@ test-suite owl-test
     ghc-options:        -threaded
     other-modules:
         Support.AppFixtures
+        Support.FakeS3
         Support.History
         Support.SourceFiles
         Support.Platform
@@ -557,11 +690,15 @@ test-suite owl-test
         Infrastructure.RuleDataSpec
         Domain.TaxpayerSpec
         Domain.Preservation.RetentionSpec
+        Domain.Preservation.ScannerSpec
         Domain.PreservationSpec
         Domain.StorageSpec
+        Domain.Storage.DiscoverySpec
         Domain.MembershipSpec
         Domain.ActorSpec
         Domain.Actor.BoundarySpec
+        Domain.Tax.InputCreditSpec
+        Domain.Tax.MeasuresSpec
         Domain.TaxSpec
         Domain.RedactionSpec
         Application.Command.MergeSpec
@@ -632,9 +769,15 @@ test-suite owl-test
         Application.Command.Chart.SetSubaccountRequirementSpec
         Application.Command.Master.RegisterOfficeSpec
         Application.Command.Contract.RegisterContractSpec
+        Application.Command.Deadline.CompleteDeadlineSpec
+        Application.Command.Contract.LinkContractEvidenceSpec
         Application.Command.Contract.ChangeContractSpec
         Application.Command.Contract.TerminateContractSpec
         Application.Command.Master.RegisterCounterpartySpec
+        Application.Command.Master.RegisterJournalTemplateSpec
+        Application.Command.Master.ChangeJournalTemplateSpec
+        Application.Command.Master.DeactivateJournalTemplateSpec
+        Application.Command.Master.ApplyJournalTemplateSpec
         Application.Command.Master.ChangeCounterpartySpec
         Application.Command.Master.DeactivateCounterpartySpec
         Application.Command.Master.ChangeOfficeSpec
@@ -658,13 +801,17 @@ test-suite owl-test
         Application.Command.Evidence.WaiveEvidenceSpec
         Spec
         Support.Fixtures
+        Support.PasskeyFixture
         Support.LedgerFixtures
         Support.ClearingFixtures
+        Support.ManagementFixtures
         Domain.Shared.MoneySpec
         Domain.Shared.ReasonSpec
         Domain.Shared.IdSpec
         Domain.Shared.IdResolutionSpec
         Infrastructure.CodecSpec
+        Infrastructure.ActorTxSpec
+        Infrastructure.ActorValidationSpec
         Infrastructure.CryptoSpec
         Infrastructure.Crypto.KeyStoreSpec
         Infrastructure.BackupSpec
@@ -677,9 +824,18 @@ test-suite owl-test
         Domain.Book.AccountSpec
         Domain.Book.SubaccountSpec
         Domain.ContractSpec
-        Domain.CounterpartySpec
+        Domain.Master.CounterpartySpec
+        Domain.Master.JournalTemplateSpec
         Domain.DeadlineSpec
-        Domain.OfficeSpec
+        Domain.Master.OfficeSpec
+        Domain.ManagementSpec
+        Domain.BudgetAllocationSpec
+        Query.AdvancedForecastSpec
+        Domain.SandboxSpec
+        Query.ForecastSpec
+        Query.BudgetVarianceViewSpec
+        Query.AllocationViewSpec
+        Query.ManagementViewSpec
         Domain.Book.AccountPropertySpec
         Domain.Period.FiscalYearSpec
         Domain.Ledger.JournalSpec
@@ -692,6 +848,7 @@ test-suite owl-test
         Domain.EvidenceSpec
         Domain.LegalRuleSpec
         Domain.FactSpec
+        Domain.Policy.DecisionRuleSpec
         Domain.PolicySpec
         Domain.DecisionSpec
         Domain.IngestionSpec
@@ -699,6 +856,7 @@ test-suite owl-test
         Domain.AssessmentSpec
         Domain.AssetSpec
         Domain.BookSpec
+        Domain.Book.ActorIntegrationSpec
         Domain.Book.TransactionSpec
         Domain.ClosingSpec
         Domain.ReportingSpec
@@ -706,8 +864,12 @@ test-suite owl-test
         Query.CorrectionViewSpec
         Query.SubsequentEventViewSpec
         Query.OpenItemViewSpec
+        Query.TraceabilitySpec
+        Query.ExplanationSpec
+        Query.ExportSpec
         Query.SubaccountBalanceViewSpec
         Query.JournalViewSpec
+        Query.FinancialViewSpec
         Query.DeadlineViewSpec
         Query.MasterViewSpec
         Query.NetworkPulseSpec
@@ -718,9 +880,17 @@ test-suite owl-test
         Infrastructure.Ipc.SearchSpec
         Infrastructure.ShittakaSpec
         Interface.Presenter.Search.ExploreSpec
+        Interface.Presenter.Traceability.ExplainSpec
+        Interface.Presenter.Export.ExportSpec
+        Interface.Controller.Export.ExportSpec
         Infrastructure.Ipc.PipeSpec
         Infrastructure.EngineSpec
         Infrastructure.MembershipSpec
+        Infrastructure.Storage.DiscoverySpec
+        Infrastructure.Storage.S3Spec
+        Infrastructure.Storage.NasSpec
+        Infrastructure.Storage.Phase13Spec
+        Infrastructure.Storage.ProviderConfigSpec
         Infrastructure.Sync.ControlSpec
         Infrastructure.Sync.ServeSpec
         Infrastructure.Sync.FetchSpec
@@ -734,6 +904,7 @@ test-suite owl-test
         Interface.Presenter.Transaction.RecordTransactionSpec
         Interface.Presenter.Journal.ReverseJournalSpec
         Interface.Presenter.Journal.JournalListSpec
+        Interface.Presenter.Finance.FinanceListSpec
         Interface.Presenter.Master.MasterListSpec
         Interface.Controller.KeysSpec
         Interface.FormsSpec
@@ -742,6 +913,7 @@ test-suite owl-test
         Interface.Controller.Master.SetPrimaryOfficeSpec
         Interface.Controller.Master.CloseOfficeSpec
         Interface.Controller.Master.RegisterCounterpartySpec
+        Interface.Controller.Master.JournalTemplateFormSpec
         Interface.Controller.Master.ChangeCounterpartySpec
         Interface.Controller.Master.DeactivateCounterpartySpec
         Interface.Controller.Master.ReactivateCounterpartySpec
@@ -766,6 +938,7 @@ test-suite owl-test
         Application.Command.Storage.VerifyOriginalSpec
         Application.Command.Storage.RegisterStorageSpec
         Infrastructure.OriginalsSpec
+        Infrastructure.ExportFileSpec
         Infrastructure.OpenBookSpec
         Interface.PreferencesSpec
         Interface.Controller.Preferences.SettingsSpec
@@ -775,6 +948,9 @@ test-suite owl-test
         Interface.CliSpec
         Interface.Utf8Spec
         Interface.View.NoticeSpec
+        Interface.View.RetroSpec
+        Interface.Presenter.Management.BudgetSpec
+        Interface.Presenter.Export.WizardSpec
         Infrastructure.Crypto.RecoverySpec
         Interface.TuiSpec
     build-depends:

@@ -5,6 +5,10 @@ module Infrastructure.Originals
     , Search (..)
     , IndexStatus (..)
     , registerDisk
+    , registerNas
+    , registerS3
+    , putOriginalToS3
+    , recordDiscoveredLocation
     , importOriginal
     , searchOriginals
     , rebuildIndex
@@ -18,42 +22,94 @@ module Infrastructure.Originals
     )
 where
 
-import Control.Monad (forM, unless, when)
+import Control.Monad (forM, forM_, unless, when)
 import Control.Monad.Except (ExceptT (..), runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Data.Bifunctor (first)
+import Data.List (isPrefixOf)
 import Data.Maybe (isJust, isNothing)
+import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.Time.Clock (getCurrentTime)
-import System.Directory (createDirectory, createDirectoryIfMissing)
-import System.FilePath (takeExtension, takeFileName, (</>))
+import System.Directory
+    ( canonicalizePath
+    , createDirectory
+    , createDirectoryIfMissing
+    , doesDirectoryExist
+    , pathIsSymbolicLink
+    )
+import System.FilePath (pathSeparator, takeExtension, takeFileName, (</>))
 
+import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.Csv qualified as Csv
 import Data.List.NonEmpty qualified as NE
+import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
 import Application.Command.Compliance.RecordInspectionExport
 import Application.Command.Evidence.ImportOriginal
+import Application.Command.Storage.RecordDiscoveredOriginal (recordDiscoveredOriginal)
 import Application.Command.Storage.RecordFetchedOriginal (recordFetchedOriginal)
 import Application.Command.Storage.RegisterStorage (registerStorage)
 import Application.Command.Storage.VerifyOriginal
 import Application.Port.Compliance.RecordInspectionExport
 import Application.Port.Evidence.ImportOriginal
+import Application.Port.Storage.RecordDiscoveredOriginal
 import Application.Port.Storage.RecordFetchedOriginal
 import Application.Port.Storage.RegisterStorage (RegisterStorageRequest (..))
 import Application.Port.Storage.VerifyOriginal
-import Domain.Book (bookEvidence, bookStorage)
+import Domain.Book (BookState, bookEvidence, bookIdentity, bookStorage)
+import Domain.Book.Settings (BookInput (..), Entity (..), EntityKind (..), bookContents)
+import Domain.Shared.Actor (actorNameText)
 import Domain.Shared.DateRange (mkDateRange)
+import Domain.Shared.Digest (digestHex)
+import Domain.Shared.Id (Id (..))
+import Infrastructure.Crypto.KeyStore (readCredential, writeCredential)
+import Infrastructure.ExportFile (renderExport)
 import Infrastructure.IdGen (generateId)
 import Infrastructure.OpenBook.Session
 import Infrastructure.Storage.Local
-import Infrastructure.Store.BookKey (currentDataKey, sealLocator, validLocator)
+import Infrastructure.Storage.Nas (NasProtocol, checkMarker, nasInput, writeMarker)
+import Infrastructure.Storage.Registry
+    ( ProviderConfig (..)
+    , loadProviderConfigs
+    , saveProviderConfig
+    )
+import Infrastructure.Storage.S3
+    ( S3Config
+    , S3Credentials
+    , decodeCredentials
+    , encodeCredentials
+    , getObject
+    , httpTransport
+    , putObject
+    , s3Identity
+    , s3Input
+    )
+import Infrastructure.Storage.Sealed (openOriginal, sealOriginal)
+import Infrastructure.Store.BookKey
+    ( currentDataKey
+    , currentEvidenceKey
+    , evidenceKeyAt
+    , openLocator
+    , sealLocator
+    )
 import Infrastructure.Store.SearchIndex
 import Query.Compliance.InspectionExport
 import Query.EvidenceSearch
+import Query.Export
+    ( ExportDocument (..)
+    , ExportFormat (ExportCsv, ExportJson)
+    , ExportScope (..)
+    , emptyExportScope
+    , inspectionExport
+    , needsReviewItems
+    , statementTables
+    )
+import Query.Traceability (projectTrace)
 
 import Domain.Evidence qualified as E
 import Domain.Storage qualified as S
@@ -67,6 +123,8 @@ data OriginalError
     | InvalidPeriod
     | OutputMismatch
     | NoLocation
+    | -- | 保存先の設定（接続先・認証情報）が使えない
+      BadStorageConfig
     deriving stock (Eq, Show)
 
 
@@ -98,6 +156,224 @@ registerDisk b kind disk = runExceptT do
     commit (runUseCase b \env st -> registerStorage env st request)
 
 
+{- | NAS（SMB・NFS）を登録する（9.12.1）。マウント済みのフォルダに識別マーカーを置き、
+接続設定は端末ローカルに保存する。マウントされていないフォルダは作らない。
+-}
+registerNas
+    :: OpenBook
+    -> NasProtocol
+    -> T.Text
+    -> T.Text
+    -> FilePath
+    -> IO (Either OriginalError (OpenBook, S.StorageId))
+registerNas b protocol server share mount = runExceptT do
+    input <- either (const (throwError BadStorageConfig)) pure (nasInput protocol server share)
+    storage (writeMarker mount (S.identity input))
+    saved <-
+        liftIO
+            ( saveProviderConfig
+                (openedRoot b)
+                (S.identity input)
+                (NasProviderConfig protocol server share mount)
+            )
+    either (throwError . StorageProblem) pure saved
+    commit (runUseCase b \env st -> registerStorage env st (RegisterStorageRequest input))
+
+
+{- | S3 互換を登録する（9.12.1）。認証情報は OS の資格情報ストアへ、
+接続設定は端末ローカルへ保存する。正本には識別情報だけが記録される。
+-}
+registerS3
+    :: OpenBook
+    -> S3Config
+    -> S3Credentials
+    -> IO (Either OriginalError (OpenBook, S.StorageId))
+registerS3 b config credentials = runExceptT do
+    repository <- maybe (throwError BadStorageConfig) pure (openedRepository b)
+    let
+        identity = s3Identity config
+    stored <-
+        liftIO
+            ( writeCredential
+                (openedKeys b)
+                (unId repository)
+                (openedPeer b)
+                ("storage/" <> T.unpack (S.storageIdentityText identity))
+                (BA.convert (encodeCredentials credentials))
+            )
+    either (const (throwError BadStorageConfig)) pure stored
+    saved <-
+        liftIO (saveProviderConfig (openedRoot b) identity (S3ProviderConfig config))
+    either (throwError . StorageProblem) pure saved
+    commit
+        ( runUseCase b \env st ->
+            registerStorage env st (RegisterStorageRequest (s3Input config))
+        )
+    where
+        unId (Id uuid) = uuid
+
+
+-- | 登録済み保存先の接続設定（端末ローカル）。
+providerConfig :: OpenBook -> S.StorageProvider -> IO (Either StorageError (Maybe ProviderConfig))
+providerConfig b provider = do
+    loaded <- loadProviderConfigs (openedRoot b)
+    pure
+        ( fmap
+            (Map.lookup (S.storageIdentityText (S.identity (S.storageInput provider))))
+            loaded
+        )
+
+
+-- | S3 の認証情報を OS の資格情報ストアから読む。なければ 'Nothing'。
+s3Credentials :: OpenBook -> S.StorageIdentity -> IO (Maybe S3Credentials)
+s3Credentials b identity = case openedRepository b of
+    Nothing -> pure Nothing
+    Just (Id repository) -> do
+        stored <-
+            readCredential
+                (openedKeys b)
+                repository
+                (openedPeer b)
+                ("storage/" <> T.unpack (S.storageIdentityText identity))
+        pure case stored of
+            Right (Just bytes) -> decodeCredentials (BA.convert bytes)
+            _ -> Nothing
+
+
+{- | 原本を S3 互換へ暗号化して置き、所在と検証を記録する（9.12.2）。
+自端末の保存先にある原本だけを複製する（自動複製はしない。利用者の明示的な操作）。
+-}
+putOriginalToS3
+    :: OpenBook
+    -> FilePath
+    -- ^ 自端末の保存先
+    -> E.EvidenceId
+    -> S.StorageId
+    -> IO (Either OriginalError OpenBook)
+putOriginalToS3 b disk evidenceId storageId = runExceptT do
+    evidence <-
+        maybe (throwError NoLocation) pure (E.findEvidence evidenceId (bookEvidence (openedState b)))
+    provider <-
+        maybe
+            (throwError BadStorageConfig)
+            pure
+            (S.findStorage storageId (bookStorage (openedState b)))
+    unless
+        (S.providerType (S.storageInput provider) == S.ObjectStorage)
+        (throwError BadStorageConfig)
+    unless
+        (S.supportsAny [S.WriteObject] provider)
+        (throwError (StorageProblem (UnsupportedOperation S.WriteObject)))
+    config <- s3ConfigOf b provider
+    credentials <-
+        liftIO (s3Credentials b (S.identity (S.storageInput provider)))
+            >>= maybe (throwError BadStorageConfig) pure
+    bytes <-
+        liftIO (readLocalOriginal b disk evidenceId)
+            >>= maybe (throwError NoLocation) pure
+    unless (E.hashContent bytes == E.contentHash evidence) (throwError OutputMismatch)
+    eek <- liftIO (currentEvidenceKey b) >>= maybe (throwError KeyUnavailable) pure
+    let
+        artifact = E.artifactId (E.originalArtifact evidence)
+        key = T.pack (objectName evidenceId artifact)
+    sealed <-
+        liftIO (sealOriginal eek evidenceId artifact bytes)
+            >>= maybe (throwError KeyUnavailable) pure
+    transport <- storage (httpTransport config)
+    now <- liftIO getCurrentTime
+    storage (putObject transport config credentials now key sealed)
+    -- 置いたものを読み直して復号し、ハッシュを照合してから所在を記録する。
+    fetched <- storage (getObject transport config credentials now key)
+    opened <-
+        liftIO (openOriginal (evidenceKeyAt b) evidenceId artifact fetched)
+            >>= maybe (throwError OutputMismatch) pure
+    unless (E.hashContent opened == E.contentHash evidence) (throwError OutputMismatch)
+    recorded <- liftIO (recordDiscoveredLocation b evidenceId storageId key (E.hashContent opened))
+    either throwError pure recorded
+
+
+s3ConfigOf :: OpenBook -> S.StorageProvider -> Operation S3Config
+s3ConfigOf b provider = do
+    loaded <- liftIO (providerConfig b provider)
+    case loaded of
+        Right (Just (S3ProviderConfig config)) -> pure config
+        _ -> throwError BadStorageConfig
+
+
+-- | 発見・複製した原本の所在と検証を記録する。既にその保存先に所在があれば記録しない。
+recordDiscoveredLocation
+    :: OpenBook
+    -> E.EvidenceId
+    -> S.StorageId
+    -> T.Text
+    -- ^ 保存先の中の場所（平文。暗号化して記録する）
+    -> E.ContentHash
+    -- ^ 観測したハッシュ
+    -> IO (Either OriginalError OpenBook)
+recordDiscoveredLocation b evidenceId storageId locator observed = runExceptT do
+    evidence <-
+        maybe (throwError NoLocation) pure (E.findEvidence evidenceId (bookEvidence (openedState b)))
+    let
+        existing =
+            [ l
+            | l <- locationsOf b evidence
+            , S.locationStorage (S.locationInput l) == storageId
+            ]
+    if not (null existing)
+        then pure b
+        else do
+            key <- liftIO (currentDataKey b) >>= maybe (throwError KeyUnavailable) pure
+            sealed <-
+                liftIO (sealLocator key (TE.encodeUtf8 locator))
+                    >>= maybe (throwError KeyUnavailable) pure
+            fst
+                <$> commit
+                    ( runUseCase b \env st ->
+                        recordDiscoveredOriginal
+                            env
+                            st
+                            ( RecordDiscoveredOriginalRequest
+                                evidenceId
+                                storageId
+                                sealed
+                                (actorNameText (openedActor b))
+                                (E.contentHash evidence)
+                                observed
+                            )
+                    )
+
+
+{- | 取込先フォルダの保存先。登録済み NAS のマウント先ならその保存先とし
+（マーカーも確かめる）、そうでなければローカルとして識別する。
+NAS のマウント先をローカルディスクとして記録しないため。
+-}
+providerForDisk :: OpenBook -> FilePath -> Operation S.StorageInput
+providerForDisk b disk = do
+    loaded <- liftIO (loadProviderConfigs (openedRoot b))
+    configs <- either (throwError . StorageProblem) pure loaded
+    canonical <- storage (storageIO (canonicalizePath disk))
+    found <- liftIO (traverse (matchNas canonical) (Map.elems configs))
+    case [input | Just input <- found] of
+        input : _ -> pure input
+        [] -> storage (localInput disk)
+    where
+        matchNas canonical = \case
+            NasProviderConfig protocol server share mount -> do
+                mountCanonical <-
+                    either (const Nothing) Just
+                        <$> storageIO (canonicalizePath mount)
+                case nasInput protocol server share of
+                    Right input
+                        | mountCanonical == Just canonical
+                        , any
+                            (\provider -> S.identity (S.storageInput provider) == S.identity input)
+                            (S.findAllStorage (bookStorage (openedState b))) -> do
+                            mounted <- checkMarker disk (S.identity input)
+                            pure (if mounted then Just input else Nothing)
+                    _ -> pure Nothing
+            S3ProviderConfig _ -> pure Nothing
+
+
 importOriginal
     :: OpenBook
     -> FilePath
@@ -114,7 +390,7 @@ importOriginal b disk file fields = runExceptT do
         Nothing -> pure ()
     key <- liftIO (currentDataKey b) >>= maybe (throwError KeyUnavailable) pure
     storage (storageIO (createDirectoryIfMissing True disk))
-    provider <- storage (localInput disk)
+    provider <- providerForDisk b disk
     candidates <- storage (storageIO (orphans disk evidence))
     reused <- liftIO (findIntact hash candidates)
     (e, a) <- maybe (liftIO ((,) <$> generateId <*> generateId)) pure reused
@@ -124,7 +400,7 @@ importOriginal b disk file fields = runExceptT do
     when (isNothing reused) (storage (writeOriginal disk e a bytes))
     now <- liftIO getCurrentTime
     let
-        acquisition = E.Acquisition E.ElectronicTransaction now (openedActor b) Nothing
+        acquisition = E.Acquisition E.ElectronicTransaction now (openedActor b) Nothing Nothing
         media = case T.toLower (T.pack (takeExtension file)) of
             ".pdf" -> "application/pdf"
             ".csv" -> "text/csv"
@@ -167,17 +443,96 @@ readLocation
     -> IO (Either StorageError BS.ByteString)
 readLocation b disk local location = case S.findStorage (S.locationStorage input) (bookStorage (openedState b)) of
     Just provider
-        | not (S.supportsAny [S.ReadObject] provider) -> pure (Left (UnsupportedOperation S.ReadObject))
+        | not (S.supportsAny [S.ReadObject] provider) ->
+            pure (Left (UnsupportedOperation S.ReadObject))
+        | S.providerType (S.storageInput provider) == S.ObjectStorage ->
+            readS3Location b provider e a
+        | S.providerType (S.storageInput provider) == S.NetworkFilesystem -> do
+            -- マウント先が登録済みの共有か、マーカーで確かめてから読む。
+            mounted <- checkMarker disk (S.identity (S.storageInput provider))
+            if mounted then readChecked else pure (Left ProviderUnreachable)
         | Right actual <- local
-        , S.identity actual == S.identity (S.storageInput provider) -> do
-            let
-                e = S.locationEvidence input
-                a = S.locationArtifact input
-            verified <- validLocator b (S.locationLocator input) (TE.encodeUtf8 (T.pack (objectName e a)))
-            if verified then readOriginal disk e a else pure (Left ProviderFailure)
+        , S.identity actual == S.identity (S.storageInput provider) ->
+            readChecked
     _ -> pure (Left ProviderUnreachable)
     where
         input = S.locationInput location
+        e = S.locationEvidence input
+        a = S.locationArtifact input
+        readChecked = do
+            opened <- openLocator b (S.locationLocator input)
+            case opened >>= either (const Nothing) Just . TE.decodeUtf8' of
+                Just locator
+                    | locator == T.pack (objectName e a) -> readOriginal disk e a
+                    | safeRelativeLocator locator -> readDiscovered disk locator
+                _ -> pure (Left ProviderFailure)
+
+
+{- | 走査で見つけた所在として読んでよい相対パスか。絶対パス・上位への移動・
+区切り文字の混入を弾く（hushway の候補の検査と同じ規則）。
+-}
+safeRelativeLocator :: Text -> Bool
+safeRelativeLocator locator =
+    not (T.null locator)
+        && T.length locator <= 4096
+        && not (T.isPrefixOf "/" locator)
+        && not (T.any (\c -> c == '\\' || c == '\0') locator)
+        && all (\part -> not (T.null part) && part /= "." && part /= "..") (T.splitOn "/" locator)
+
+
+-- | 発見した所在のファイルを読む。保存先の外へ出るシンボリックリンクは読まない。
+readDiscovered :: FilePath -> Text -> IO (Either StorageError BS.ByteString)
+readDiscovered disk locator = do
+    online <- doesDirectoryExist disk
+    if not online
+        then pure (Left ProviderUnreachable)
+        else storageIO do
+            root <- canonicalizePath disk
+            let
+                path = foldl (</>) disk (map T.unpack (T.splitOn "/" locator))
+            link <- pathIsSymbolicLink path
+            when link (fail "symbolic link")
+            actual <- canonicalizePath path
+            when (not (root `isPathPrefixOf` actual)) (fail "outside storage")
+            BS.readFile actual
+    where
+        isPathPrefixOf root path =
+            root == path || (root <> [pathSeparator]) `isPrefixOf` path
+
+
+-- | S3 互換にある原本を読む。復号できなければ失敗として返す（平文として扱わない）。
+readS3Location
+    :: OpenBook
+    -> S.StorageProvider
+    -> E.EvidenceId
+    -> E.ArtifactId
+    -> IO (Either StorageError BS.ByteString)
+readS3Location b provider evidenceId artifact = do
+    loaded <- providerConfig b provider
+    case loaded of
+        Right (Just (S3ProviderConfig config)) -> do
+            credentials <- s3Credentials b (S.identity (S.storageInput provider))
+            case credentials of
+                Nothing -> pure (Left PermissionDenied)
+                Just creds -> do
+                    transport <- httpTransport config
+                    case transport of
+                        Left problem -> pure (Left problem)
+                        Right sender -> do
+                            now <- getCurrentTime
+                            fetched <-
+                                getObject
+                                    sender
+                                    config
+                                    creds
+                                    now
+                                    (T.pack (objectName evidenceId artifact))
+                            case fetched of
+                                Left problem -> pure (Left problem)
+                                Right sealed -> do
+                                    opened <- openOriginal (evidenceKeyAt b) evidenceId artifact sealed
+                                    pure (maybe (Left BadHash) Right opened)
+        _ -> pure (Left ProviderUnreachable)
 
 
 verifyOriginals
@@ -228,14 +583,30 @@ exportOriginals b disk start end out = runExceptT do
     let
         state = openedState b
         rows = inspectionRows period state
+        scope = emptyExportScope {scopeFrom = Just start, scopeTo = Just end}
+    -- 完全版（FR-INS-005）の区画を先に作る。履歴を再生できなければ、
+    -- 原本だけの一式を完全なものとして渡さない。
+    complete <- case projectTrace (openedTxHistory b) of
+        Left _ -> throwError OutputMismatch
+        Right projection ->
+            case inspectionExport
+                ExportJson
+                scope
+                state
+                projection of
+                Left _ -> throwError OutputMismatch
+                Right document -> pure (renderExport [] document)
+    tables <- case statementTables scope state of
+        Left _ -> throwError OutputMismatch
+        Right tables' -> pure tables'
     storage (storageIO (createDirectory out >> createDirectory (out </> "originals")))
     local <- liftIO (localInput disk)
-    entries <- forM rows \row -> do
+    entries <- forM (zip [1 ..] rows) \(index, row) -> do
         let
             e = original row
             locations = locationsOf b e
             sources = map (S.locationStorage . S.locationInput) locations
-            name = objectName (E.evidenceId e) (E.artifactId (E.originalArtifact e))
+            name = T.unpack (humanFileName index row)
         outcome <-
             if isNothing (transactionDay row)
                 then pure (Left (S.NotPerformed "UnconfirmedDate"))
@@ -253,9 +624,41 @@ exportOriginals b disk start end out = runExceptT do
     let
         table = map snd entries
         results = map fst entries
-        csv = LBS.toStrict (Csv.encode (columns : map (values period) table))
-    saveChecked (out </> "index.csv") csv
-    saveChecked (out </> "index.txt") (TE.encodeUtf8 (printable period table))
+        csv =
+            BS.pack [0xEF, 0xBB, 0xBF]
+                <> LBS.toStrict (Csv.encode (columns : map (values state period) table))
+        indexText = TE.encodeUtf8 (printable state period table)
+        statementFiles =
+            [ ( T.unpack fileName
+              , renderExport
+                    []
+                    ExportDocument {
+                        documentKind = "statement"
+                        , documentFormat = ExportCsv
+                        , documentTable = Just table'
+                        , documentJson = Nothing
+                        , documentText = Nothing
+                        , documentRows = 0
+                        , documentOmissions = []
+                        }
+              )
+            | (fileName, table') <- tables
+            ]
+        writtenFiles =
+            [("index.csv", csv), ("index.txt", indexText), ("complete.json", complete)]
+                <> statementFiles
+        readme =
+            TE.encodeUtf8
+                ( inspectionReadme
+                    state
+                    start
+                    end
+                    table
+                    (length (needsReviewItems scope state))
+                    writtenFiles
+                )
+    forM_ writtenFiles \(fileName, bytes) -> saveChecked (out </> fileName) bytes
+    saveChecked (out </> "README.txt") readme
     case NE.nonEmpty results of
         Nothing -> pure (b, [])
         Just items -> do
@@ -266,6 +669,104 @@ exportOriginals b disk start end out = runExceptT do
         saveChecked path bytes = do
             actual <- storage (storageIO (BS.writeFile path bytes >> BS.readFile path))
             unless (actual == bytes) (throwError OutputMismatch)
+
+
+{- | 表紙（README）：対象法人・期間・件数・欠落・検証結果・ファイル一覧と
+ハッシュ・検索方法・原本の対応表・要確認の説明を日本語で示す。
+-}
+inspectionReadme
+    :: BookState
+    -> Day
+    -> Day
+    -> [InspectionRow]
+    -> Int
+    -> [(FilePath, BS.ByteString)]
+    -> Text
+inspectionReadme state start end rows reviewCount files =
+    T.unlines $
+        [ "税務調査向け出力（表紙）"
+        , ""
+        , "対象法人・事業者：" <> entityLabel
+        , "帳簿名：" <> bookLabel
+        , "対象期間：" <> T.show start <> " 〜 " <> T.show end
+        , "証憑件数：" <> T.show (length rows) <> "件"
+        , "検証済み（原本のハッシュが記録と一致）："
+            <> T.show (length [() | InspectionRow _ _ _ S.Passed <- rows])
+            <> "件"
+        , "欠落・検証失敗・未実施："
+            <> T.show (length [() | InspectionRow _ _ _ result <- rows, result /= S.Passed])
+            <> "件（内訳は index.csv の「検証結果」と下の「要確認・欠落」を参照）"
+        , "要確認（帳簿全体）：" <> T.show reviewCount <> "件（complete.json の needs_review に一覧）"
+        , ""
+        , "■ ファイル一覧（ハッシュは SHA-256。README.txt 自身は除く）"
+        ]
+            <> [ "  " <> T.pack fileName <> "  " <> digestHex (E.hashContent bytes)
+               | (fileName, bytes) <- files
+               ]
+            <> [ "  originals/（証憑の原本。ファイル名とハッシュは index.csv の対応表を参照）"
+               , "  README.txt（この表紙）"
+               , ""
+               , "■ 帳簿の表（人間向け、Excelで開けるCSV）"
+               , "  01_仕訳帳.csv：対象期間の仕訳明細（借方金額・貸方金額・消費税区分・証憑ファイル名）"
+               , "  02_総勘定元帳.csv：勘定科目ごとの明細と残高（通常残高側を正）"
+               , "  03_試算表.csv：対象期間終了日時点の借方・貸方合計と残高"
+               , "  04_貸借対照表.csv：対象期間終了日時点の資産・負債・純資産"
+               , "  05_損益計算書.csv：対象期間内の収益・費用"
+               , "  complete.json：会計記録・税務判定・法定保存の評価・訂正履歴・監査の証跡（機械可読）"
+               , ""
+               , "■ 検索方法"
+               , "  証憑を探すときは index.csv を開き、「取引年月日」「金額（円）」「取引先名」で絞り込んでください。"
+               , "  「証憑ファイル名（出力先）」が originals/ の中の原本、「元のファイル名」が受領時の名前です。"
+               , "  「関連仕訳ID」で 01_仕訳帳.csv の「仕訳ID」を検索すると、対応する仕訳と勘定科目が分かります。"
+               , "  仕訳から証憑を探すときは 01_仕訳帳.csv の「証憑ファイル名」列を参照してください。"
+               , ""
+               , "■ 原本の対応表（出力先ファイル名 ← 元のファイル名、証憑ID）"
+               ]
+            <> [ "  "
+                    <> (if T.null path then "（欠落のため出力なし）" else path)
+                    <> " ← "
+                    <> E.artifactOriginalName (E.originalArtifact (original view))
+                    <> "（証憑ID "
+                    <> T.pack (show (E.evidenceId (original view)))
+                    <> "）"
+               | InspectionRow view _ path _ <- rows
+               ]
+            <> [ ""
+               , "■ 要確認・欠落の説明"
+               ]
+            <> ( if null reviewLines
+                    then ["  ありません。"]
+                    else reviewLines
+               )
+            <> [ ""
+               , "注記：この一式は写しであり正本ではありません。平文で暗号化されていません。"
+               , "注記：専門家の保証でも税務当局の認定でもありません。"
+               ]
+    where
+        (entityLabel, bookLabel) = case bookIdentity state of
+            Nothing -> ("（帳簿が未作成）", "（帳簿が未作成）")
+            Just book ->
+                let
+                    contents = bookContents book
+                    Entity entityName entityKind = accountingEntity contents
+                    kindLabel = case entityKind of
+                        Corporation -> "法人"
+                        SoleProprietor -> "個人事業主"
+                        Individual -> "個人"
+                in
+                    (entityName <> "（" <> kindLabel <> "）", bookName contents)
+        reviewLines =
+            [ "  - "
+                <> maybe "取引年月日未確認" T.show (transactionDay view)
+                <> " "
+                <> maybe "取引先未確認" id (counterparty view)
+                <> "："
+                <> T.intercalate "、" reasons
+            | row@(InspectionRow view _ _ _) <- rows
+            , let
+                reasons = reviewReasonsOf state row
+            , not (null reasons)
+            ]
 
 
 copyChecked
@@ -313,7 +814,7 @@ readLocalOriginal b disk evidenceId =
 
 
 {- | 取得した原本を自端末の保存先に書き、所在と検証を同じ Tx で記録する（9.11.8）。
-ハッシュが一致しなければ保存せず、失敗を返す。
+ハッシュが一致しなければ保存せず、所在と検証（Failed HashMismatch）を記録して失敗を返す。
 -}
 recordFetchedOriginalFile
     :: OpenBook
@@ -327,28 +828,34 @@ recordFetchedOriginalFile b disk evidenceId custodian bytes = runExceptT do
         maybe (throwError NoLocation) pure (E.findEvidence evidenceId (bookEvidence (openedState b)))
     let
         observed = E.hashContent bytes
-    unless (observed == E.contentHash evidence) (throwError OutputMismatch)
     key <- liftIO (currentDataKey b) >>= maybe (throwError KeyUnavailable) pure
     storage (storageIO (createDirectoryIfMissing True disk))
-    provider <- storage (localInput disk)
+    provider <- providerForDisk b disk
     let
         artifact = E.artifactId (E.originalArtifact evidence)
     locator <-
         liftIO (sealLocator key (TE.encodeUtf8 (T.pack (objectName evidenceId artifact))))
             >>= maybe (throwError KeyUnavailable) pure
-    storage (writeOriginal disk evidenceId artifact bytes)
-    fst
-        <$> commit
-            ( runUseCase b \env st ->
-                recordFetchedOriginal
-                    env
-                    st
-                    ( RecordFetchedOriginalRequest
-                        evidenceId
-                        provider
-                        locator
-                        custodian
-                        (E.contentHash evidence)
-                        observed
-                    )
-            )
+    let
+        record =
+            commit
+                ( runUseCase b \env st ->
+                    recordFetchedOriginal
+                        env
+                        st
+                        ( RecordFetchedOriginalRequest
+                            evidenceId
+                            provider
+                            locator
+                            custodian
+                            (E.contentHash evidence)
+                            observed
+                        )
+                )
+    if observed == E.contentHash evidence
+        then do
+            storage (writeOriginal disk evidenceId artifact bytes)
+            fst <$> record
+        else do
+            _ <- record
+            throwError OutputMismatch

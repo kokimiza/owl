@@ -36,6 +36,11 @@ data RequestError
       InvalidRegistrationNumber Text
     | -- | 同じ名称の有効な取引先が複数ある。短縮 ID の候補を示す
       AmbiguousCounterpartyName Text [Text]
+    | UnknownDepartment Text
+    | AmbiguousDepartment Text [Text]
+    | InvalidTaxAmount Integer
+    | InvalidClearingLine Int
+    | ClearingRequiresPosted
     deriving stock (Eq, Show)
 
 

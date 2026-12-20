@@ -3,7 +3,11 @@
 -}
 module Interface.Presenter.Search.Explore
     ( Freshness (..)
+    , ExploreTarget (..)
+    , ExploreHitView (..)
     , presentExplore
+    , presentExploreHeader
+    , presentExploreHits
     , presentUnavailable
     , presentQueryError
     , presentIndexing
@@ -31,30 +35,64 @@ data Freshness = RebuiltNow | Reflecting
     deriving stock (Eq, Show)
 
 
+-- | 候補の詳細遷移先（短縮 ID）。
+data ExploreTarget
+    = JournalTarget Text
+    | EvidenceTarget Text
+    deriving stock (Eq, Show)
+
+
+data ExploreHitView = ExploreHitView {
+    hitViewText :: Text
+    , hitViewTarget :: ExploreTarget
+    }
+    deriving stock (Eq, Show)
+
+
 presentExplore :: Language -> Freshness -> BookState -> ExploreView -> [Text]
 presentExplore lang freshness state view =
-    approximateText lang
-        : fresh lang (exploreCovered view)
-        : case exploreHits view of
+    presentExploreHeader lang freshness view
+        <> case presentExploreHits lang state view of
             [] -> [noHitsText lang]
-            hits -> map hit hits
+            hits -> map hitViewText hits
+
+
+-- | 近似であること・対象範囲・スコアの意味・索引の鮮度（候補の前に必ず示す）。
+presentExploreHeader :: Language -> Freshness -> ExploreView -> [Text]
+presentExploreHeader lang freshness view =
+    [ approximateText lang
+    , scopeText lang
+    , scoreMeaningText lang
+    , fresh lang (exploreCovered view)
+    ]
     where
-        hit h =
-            T.unwords
-                [ kind (documentKey (hitDocument h))
-                , scoreLabelText lang
-                , T.show (fromIntegral (round (hitScore h * 1000) :: Integer) / (1000 :: Double))
-                , headline (documentText (hitDocument h))
-                ]
-        kind = \case
-            EvidenceKey i -> T.unwords [evidenceLabelText lang, displayEvidenceIn (bookEvidence state) i]
-            JournalKey i -> T.unwords [journalLabelText lang, displayEntryIn (bookLedger state) i]
-        headline t = case T.lines t of
-            first : _ -> T.take 60 (T.filter (not . isControl) first)
-            [] -> T.empty
         fresh = case freshness of
             RebuiltNow -> rebuiltText
             Reflecting -> currentText
+
+
+presentExploreHits :: Language -> BookState -> ExploreView -> [ExploreHitView]
+presentExploreHits lang state view = map hit (exploreHits view)
+    where
+        hit h =
+            ExploreHitView
+                ( T.unwords
+                    [ kind (documentKey (hitDocument h))
+                    , scoreLabelText lang
+                    , T.show (fromIntegral (round (hitScore h * 1000) :: Integer) / (1000 :: Double))
+                    , headline (documentText (hitDocument h))
+                    ]
+                )
+                (target (documentKey (hitDocument h)))
+        kind = \case
+            EvidenceKey i -> T.unwords [evidenceLabelText lang, displayEvidenceIn (bookEvidence state) i]
+            JournalKey i -> T.unwords [journalLabelText lang, displayEntryIn (bookLedger state) i]
+        target = \case
+            EvidenceKey i -> EvidenceTarget (displayEvidenceIn (bookEvidence state) i)
+            JournalKey i -> JournalTarget (displayEntryIn (bookLedger state) i)
+        headline t = case T.lines t of
+            first : _ -> T.take 60 (T.filter (not . isControl) first)
+            [] -> T.empty
 
 
 -- | 右下に出す索引の準備の進み具合（FR-SRH-013）：スピナーのコマ @frame@、索引に加えた件数と対象の件数。

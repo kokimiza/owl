@@ -1,0 +1,30 @@
+# 消費税の納付（個人事業者）の期限。休日に当たるときの繰り延べは国税通則法第10条第2項等による（設計書 6.27）。
+id = "consumption-tax.payment.individual"
+version = 1
+title = "消費税の納付（個人事業者）"
+review = "primary-source-checked"
+evaluator = 1
+
+[applies-to]
+taxpayers = ["individual"]
+consumption-tax = "taxable"
+
+[effective]
+enacted-on = 1957-03-31
+applies-from = 2024-01-01
+
+[value]
+kind = "deadline"
+category = "tax-payment"
+offset = "fixed-day-after-period-end"
+months = 3
+day = 31
+defer-on-holiday = true
+
+[source]
+authority = "e-Gov 法令検索（デジタル庁）"
+title = "租税特別措置法（昭和三十二年法律第二十六号）"
+url = "https://laws.e-gov.go.jp/law/332AC0000000026"
+published-on = 1957-03-31
+provision = "第86条の4（消費税法第49条第1項の納付期限の特例）"
+verified-on = 2026-12-20

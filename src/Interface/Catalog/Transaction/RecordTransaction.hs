@@ -1,12 +1,23 @@
 {-# LANGUAGE TemplateHaskell #-}
 
-{- | 文言：単純な取引の一括記録（要件 7.1）。
+{- | 文言：取引情報と仕訳明細表の記録（要件 7.1）。
 文言の正本は @messages/transaction/record-transaction/@ の JSON 定義。
 -}
 module Interface.Catalog.Transaction.RecordTransaction
     ( recordTransactionTitle
     , transactionFieldLabel
     , recordedText
+    , confirmTitleText
+    , confirmLineText
+    , confirmDebitTotalText
+    , confirmCreditTotalText
+    , confirmDifferenceText
+    , confirmTaxTotalText
+    , confirmEvidenceText
+    , confirmClearingsText
+    , confirmPostText
+    , confirmDraftText
+    , confirmHintText
     )
 where
 
@@ -36,9 +47,9 @@ transactionFieldLabel lang = \case
     DateField -> fieldDate locale
     DescriptionField -> fieldDescription locale
     CounterpartyField -> fieldCounterparty locale
-    AmountField -> fieldAmount locale
-    DebitField -> fieldDebit locale
-    CreditField -> fieldCredit locale
+    LinesField -> fieldLines locale
+    EvidenceField -> fieldEvidence locale
+    ClearingsField -> fieldClearings locale
     TreatmentField -> fieldTreatment locale
     ReasonField -> fieldReason locale
     ManualReasonField -> fieldManualReason locale
@@ -54,3 +65,30 @@ recordedText lang fact decision entry posted
     | otherwise = recordedDraft locale decision entry fact
     where
         locale = localeOf lang
+
+
+confirmTitleText, confirmPostText, confirmDraftText, confirmHintText :: Language -> Text
+confirmTitleText lang = confirmTitle (localeOf lang)
+confirmPostText lang = confirmPost (localeOf lang)
+confirmDraftText lang = confirmDraft (localeOf lang)
+confirmHintText lang = confirmHint (localeOf lang)
+
+
+confirmLineText :: Language -> Text -> Text
+confirmLineText lang = confirmLine (localeOf lang)
+
+
+confirmDebitTotalText
+    , confirmCreditTotalText
+    , confirmDifferenceText
+    , confirmTaxTotalText
+        :: Language -> Integer -> Text
+confirmDebitTotalText lang = confirmDebitTotal (localeOf lang)
+confirmCreditTotalText lang = confirmCreditTotal (localeOf lang)
+confirmDifferenceText lang = confirmDifference (localeOf lang)
+confirmTaxTotalText lang = confirmTaxTotal (localeOf lang)
+
+
+confirmEvidenceText, confirmClearingsText :: Language -> Text -> Text
+confirmEvidenceText lang = confirmEvidence (localeOf lang)
+confirmClearingsText lang = confirmClearings (localeOf lang)

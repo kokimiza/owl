@@ -11,4 +11,9 @@ data Name
     | MasterList
     | LookupList
     | ExploreField
+    | HelpList
+    | FinanceList
+    | FilterField
+    | ManagementList
+    | ManagementChart
     deriving stock (Eq, Ord, Show)

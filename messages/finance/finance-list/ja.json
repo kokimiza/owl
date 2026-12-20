@@ -1,0 +1,341 @@
+{
+  "title": {
+    "dashboard": {
+      "text": " 月次ダッシュボード "
+    },
+    "trial": {
+      "text": " 試算表 "
+    },
+    "general": {
+      "text": " 総勘定元帳 "
+    },
+    "sub": {
+      "text": " 補助元帳 "
+    },
+    "balance": {
+      "text": " 貸借対照表 "
+    },
+    "profit": {
+      "text": " 損益計算書 "
+    },
+    "pending": {
+      "text": " 未処理一覧 "
+    },
+    "evidence": {
+      "text": " 証憑確認 "
+    },
+    "clearing": {
+      "text": " 消込 "
+    },
+    "management": {
+      "text": " 管理会計 "
+    },
+    "audit": {
+      "text": " 監査 "
+    }
+  },
+  "tab": {
+    "dashboard": {
+      "text": "月次ダッシュボード"
+    },
+    "trial": {
+      "text": "試算表"
+    },
+    "general": {
+      "text": "総勘定元帳"
+    },
+    "sub": {
+      "text": "補助元帳"
+    },
+    "balance": {
+      "text": "貸借対照表"
+    },
+    "profit": {
+      "text": "損益計算書"
+    },
+    "pending": {
+      "text": "未処理一覧"
+    },
+    "evidence": {
+      "text": "証憑確認"
+    },
+    "clearing": {
+      "text": "消込"
+    },
+    "management": {
+      "text": "管理会計"
+    },
+    "audit": {
+      "text": "監査"
+    }
+  },
+  "column": {
+    "item": {
+      "text": "項目"
+    },
+    "amount": {
+      "text": "金額（円）"
+    },
+    "code": {
+      "text": "コード"
+    },
+    "account": {
+      "text": "科目"
+    },
+    "presentation": {
+      "text": "表示区分"
+    },
+    "normalSide": {
+      "text": "通常残高"
+    },
+    "debit": {
+      "text": "借方（円）"
+    },
+    "credit": {
+      "text": "貸方（円）"
+    },
+    "balance": {
+      "text": "残高（円）"
+    },
+    "date": {
+      "text": "日付"
+    },
+    "counterAccount": {
+      "text": "相手科目"
+    },
+    "description": {
+      "text": "摘要"
+    },
+    "counterparty": {
+      "text": "取引先"
+    },
+    "label": {
+      "text": "補助科目・取引先"
+    },
+    "count": {
+      "text": "件数"
+    },
+    "lastDate": {
+      "text": "最終日"
+    },
+    "kind": {
+      "text": "区分"
+    },
+    "title": {
+      "text": "内容"
+    },
+    "detail": {
+      "text": "詳細"
+    },
+    "due": {
+      "text": "期日"
+    },
+    "evidenceKind": {
+      "text": "書類の種類"
+    },
+    "status": {
+      "text": "状態"
+    },
+    "confirmed": {
+      "text": "記載確認"
+    },
+    "linked": {
+      "text": "関連付け"
+    },
+    "original": {
+      "text": "当初金額（円）"
+    },
+    "remaining": {
+      "text": "未消込残高（円）"
+    },
+    "department": {
+      "text": "部門"
+    },
+    "sales": {
+      "text": "売上（円）"
+    },
+    "expenses": {
+      "text": "費用（円）"
+    },
+    "profit": {
+      "text": "利益（円）"
+    },
+    "reason": {
+      "text": "理由"
+    },
+    "needsReview": {
+      "text": "要確認"
+    }
+  },
+  "summary": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "{count} 件（単位：円）"
+  },
+  "trialSummary": {
+    "$params": {
+      "count": "Int",
+      "debit": "Text",
+      "credit": "Text"
+    },
+    "text": "{count} 件　借方合計 {debit} 円　貸方合計 {credit} 円（単位：円）"
+  },
+  "empty": {
+    "text": "表示するものはありません。"
+  },
+  "detailTitle": {
+    "text": "詳細"
+  },
+  "noValue": {
+    "text": "—"
+  },
+  "joinedSeparator": {
+    "text": "・"
+  },
+  "side": {
+    "debit": {
+      "text": "借方"
+    },
+    "credit": {
+      "text": "貸方"
+    }
+  },
+  "element": {
+    "asset": {
+      "text": "資産"
+    },
+    "liability": {
+      "text": "負債"
+    },
+    "equity": {
+      "text": "純資産"
+    },
+    "income": {
+      "text": "収益"
+    },
+    "expense": {
+      "text": "費用"
+    }
+  },
+  "dashboardItem": {
+    "sales": {
+      "text": "当月売上"
+    },
+    "expenses": {
+      "text": "当月費用"
+    },
+    "profit": {
+      "text": "当月利益"
+    },
+    "cash": {
+      "text": "現金・預金"
+    },
+    "receivables": {
+      "text": "売掛金・未収入金"
+    },
+    "payables": {
+      "text": "買掛金・未払金"
+    },
+    "drafts": {
+      "text": "下書き"
+    },
+    "pending": {
+      "text": "未処理"
+    },
+    "posted": {
+      "text": "当月の確定仕訳"
+    }
+  },
+  "pendingKind": {
+    "draft": {
+      "text": "下書き（確認・承認待ち）"
+    },
+    "evidence": {
+      "text": "証憑なし"
+    },
+    "overdue": {
+      "text": "支払期日超過"
+    },
+    "unconfirmed": {
+      "text": "証憑の記載未確認"
+    },
+    "approval": {
+      "text": "承認待ち"
+    }
+  },
+  "auditKind": {
+    "draft": {
+      "text": "起票（下書き）"
+    },
+    "posted": {
+      "text": "確定"
+    },
+    "reversed": {
+      "text": "取消済み"
+    },
+    "reversal": {
+      "text": "取消仕訳"
+    },
+    "correction": {
+      "text": "訂正"
+    },
+    "manual": {
+      "text": "手入力"
+    },
+    "needsReview": {
+      "text": "要確認"
+    }
+  },
+  "yes": {
+    "text": "要確認"
+  },
+  "no": {
+    "text": "—"
+  },
+  "confirmedYes": {
+    "text": "確認済み"
+  },
+  "confirmedNo": {
+    "text": "未確認"
+  },
+  "technicalDetail": {
+    "$params": {
+      "detail": "Text"
+    },
+    "text": "技術情報：{detail}"
+  },
+  "idDetail": {
+    "$params": {
+      "entry": "Text"
+    },
+    "text": "仕訳ID（補助情報）：{entry}"
+  },
+  "evidenceDetail": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "証憑 {count} 件"
+  },
+  "overdueMark": {
+    "text": "期日超過"
+  },
+  "unassigned": {
+    "text": "未割当"
+  },
+  "filterLabel": {
+    "$params": {
+      "query": "Text"
+    },
+    "text": "絞り込み：{query}"
+  },
+  "evidenceStatusCurrent": {
+    "text": "有効"
+  },
+  "evidenceStatusSuperseded": {
+    "text": "差し替え済み"
+  },
+  "evidenceStatusWithdrawn": {
+    "text": "取り下げ済み"
+  }
+}

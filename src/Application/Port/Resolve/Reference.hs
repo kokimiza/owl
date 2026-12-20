@@ -21,6 +21,7 @@ module Application.Port.Resolve.Reference
     , resolveOffice
     , resolveContract
     , resolveCounterparty
+    , resolveJournalTemplate
     , findCounterpartyByName
     , resolveStatementItem
     , resolveReport
@@ -28,6 +29,9 @@ module Application.Port.Resolve.Reference
     , resolveClose
     , resolveLine
     , resolveSubject
+    , resolveNodeRef
+    , resolveAccountAny
+    , resolveTxId
     , displayEntryIn
     , displayFactIn
     , displayDecisionIn
@@ -45,9 +49,12 @@ module Application.Port.Resolve.Reference
     , displayOfficeIn
     , displayContractIn
     , displayCounterpartyIn
+    , displayJournalTemplateIn
     , displayObservationIn
     , displayImportIn
     , displayProfile
+    , resolveDeadlineKey
+    , displayDeadlineKey
     )
 where
 
@@ -56,6 +63,7 @@ import Data.Char (isDigit)
 import Data.Text (Text)
 import Text.Read (readMaybe)
 
+import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import Application.Port.Resolve.Error
@@ -63,23 +71,36 @@ import Domain.Asset (AssetState, ResourceId, allResources, resourceId)
 import Domain.Book
     ( BookState
     , bookAssessments
+    , bookAssets
+    , bookChart
+    , bookClearing
+    , bookClosings
+    , bookContracts
+    , bookCounterparties
     , bookDecisions
+    , bookEvidence
     , bookFacts
     , bookIngestion
     , bookLedger
+    , bookOffices
+    , bookPolicies
+    , bookReconciliation
+    , bookReports
+    , bookTaxpayer
+    )
+import Domain.Book.Account
+    ( AccountId
+    , accountId
+    , findAccountByCode
+    , findAllAccounts
+    , name
+    , subaccountId
+    , subaccountsOf
     )
 import Domain.Clearing (ClearingId, ClearingState, clearingId, findAllClearings)
 import Domain.Closing (CloseId, ClosingState, allCloses, closeId)
 import Domain.Contract (ContractId, ContractState, contractId, findAllContracts)
-import Domain.Counterparty
-    ( CounterpartyId
-    , CounterpartyInput (..)
-    , CounterpartyState
-    , counterpartyContent
-    , counterpartyId
-    , findAllCounterparties
-    , isActive
-    )
+import Domain.Deadline (DeadlineCategory (..), DeadlineKey (..))
 import Domain.Decision (DecisionId, DecisionState, allDecisions, decisionId)
 import Domain.Evidence
     ( EvidenceId
@@ -111,7 +132,23 @@ import Domain.Ledger.Journal
     , findDraftEntries
     , findPostedEntries
     )
-import Domain.Office (OfficeId, OfficeState, findAllOffices, officeId)
+import Domain.Master.Counterparty
+    ( CounterpartyId
+    , CounterpartyInput (..)
+    , CounterpartyState
+    , counterpartyContent
+    , counterpartyId
+    , findAllCounterparties
+    , isActive
+    )
+import Domain.Master.JournalTemplate
+    ( JournalTemplateId
+    , JournalTemplateState
+    , findAllJournalTemplates
+    , journalTemplateId
+    )
+import Domain.Master.Office (OfficeId, OfficeState, findAllOffices, officeId)
+import Domain.Policy (findPolicyVersion)
 import Domain.Reconciliation
     ( ReconciliationId
     , ReconciliationState
@@ -119,9 +156,18 @@ import Domain.Reconciliation
     , reconciliationId
     )
 import Domain.Reporting (ReportId, ReportState, allReports, finalizedId)
-import Domain.Shared.Id (HasPrefix, Id, Kind (..), LineId (..))
+import Domain.Shared.Id
+    ( HasPrefix
+    , Id
+    , Kind (..)
+    , LineId (..)
+    , PolicyRef (..)
+    , mkPolicyId
+    )
 import Domain.Shared.IdResolution (ResolutionResult (..), displayIdAmong, resolveId)
 import Domain.Shared.Ref (EntityRef (..))
+import Domain.Taxpayer (TaxPeriodId, currentProfiles, findTaxpayer, profilePeriod, taxPeriodText)
+import Query.Traceability (NodeRef (..))
 
 import Domain.Assessment qualified as A
 
@@ -183,6 +229,10 @@ resolveOffice = resolveAmong . officeIds
 
 resolveCounterparty :: CounterpartyState -> Text -> Either [RequestError] CounterpartyId
 resolveCounterparty = resolveAmong . counterpartyIds
+
+
+resolveJournalTemplate :: JournalTemplateState -> Text -> Either [RequestError] JournalTemplateId
+resolveJournalTemplate = resolveAmong . journalTemplateIds
 
 
 resolveContract :: ContractState -> Text -> Either [RequestError] ContractId
@@ -304,6 +354,10 @@ displayCounterpartyIn :: CounterpartyState -> CounterpartyId -> Text
 displayCounterpartyIn = displayIdAmong . counterpartyIds
 
 
+displayJournalTemplateIn :: JournalTemplateState -> JournalTemplateId -> Text
+displayJournalTemplateIn = displayIdAmong . journalTemplateIds
+
+
 displayContractIn :: ContractState -> ContractId -> Text
 displayContractIn = displayIdAmong . contractIds
 
@@ -381,6 +435,10 @@ counterpartyIds :: CounterpartyState -> [CounterpartyId]
 counterpartyIds = map counterpartyId . findAllCounterparties
 
 
+journalTemplateIds :: JournalTemplateState -> [JournalTemplateId]
+journalTemplateIds = map journalTemplateId . findAllJournalTemplates
+
+
 contractIds :: ContractState -> [ContractId]
 contractIds = map contractId . findAllContracts
 
@@ -444,3 +502,125 @@ renameReference text = \case
     MalformedReference _ -> MalformedReference text
     TooShortReference _ -> TooShortReference text
     other -> other
+
+
+{- | 説明系の照会（trace・graph・explain）の起点。接頭辞で種類を決め、
+方針は @名前\@版@、勘定科目はコード・名称・@AC-…@ でも指定できる（設計書 11.3）。
+曖昧な省略形は候補を示して拒否する。
+-}
+resolveNodeRef :: BookState -> Text -> Either [RequestError] NodeRef
+resolveNodeRef state raw
+    | "@" `T.isInfixOf` text = EntityNode . RefPolicy <$> resolvePolicyRef state text
+    | otherwise = case T.takeWhile (/= '-') text of
+        "EVD" -> entity RefEvidence (resolveEvidence (bookEvidence state) text)
+        "OBS" -> entity RefObservation (resolveObservation (bookIngestion state) text)
+        "EVT" -> entity RefFact (resolveFact (bookFacts state) text)
+        "ASM" -> entity RefAssessment (resolveAssessment (bookAssessments state) text)
+        "DEC" -> entity RefDecision (resolveDecision (bookDecisions state) text)
+        "JE"
+            | "/" `T.isInfixOf` text -> entity RefLine (resolveLine (bookLedger state) text)
+            | otherwise -> entity RefJournal (resolveEntry (bookLedger state) text)
+        "CLR" -> entity RefClearing (resolveClearing (bookClearing state) text)
+        "REC" -> entity RefReconciliation (resolveReconciliation (bookReconciliation state) text)
+        "AST" -> entity RefResource (resolveResource (bookAssets state) text)
+        "IMP" -> entity RefImport (resolveImport (bookIngestion state) text)
+        "AC" -> entity RefAccount (resolveAccountAny state text)
+        "CLS" -> entity RefClose (resolveClose (bookClosings state) text)
+        "RPT" -> entity RefReport (resolveReport (bookReports state) text)
+        "OFF" -> entity RefOffice (resolveOffice (bookOffices state) text)
+        "CP" -> entity RefCounterparty (resolveCounterparty (bookCounterparties state) text)
+        "SUB" -> entity RefSubaccount (resolveAmong subaccountIds text)
+        _ -> entity RefAccount (resolveAccountAny state text)
+    where
+        text = T.strip raw
+        entity wrap = fmap (EntityNode . wrap)
+        subaccountIds =
+            [ subaccountId sub
+            | account <- findAllAccounts (bookChart state)
+            , sub <- Map.elems (subaccountsOf account)
+            ]
+
+
+resolvePolicyRef :: BookState -> Text -> Either [RequestError] PolicyRef
+resolvePolicyRef state text =
+    case T.breakOnEnd "@" text of
+        (prefix, digits)
+            | Just policyId <- mkPolicyId (T.dropEnd 1 prefix)
+            , Just version <- readMaybe (T.unpack digits) ->
+                let
+                    ref = PolicyRef policyId version
+                in
+                    case findPolicyVersion ref (bookPolicies state) of
+                        Just _ -> Right ref
+                        Nothing -> Left [UnknownReference text]
+            | otherwise -> Left [MalformedReference text]
+
+
+-- | 勘定科目をコード・名称・@AC-…@ のいずれでも解決する（設計書 11.3）。名称が曖昧なら拒否する。
+resolveAccountAny :: BookState -> Text -> Either [RequestError] AccountId
+resolveAccountAny state raw =
+    case findAccountByCode text (bookChart state) of
+        Just account -> Right (accountId account)
+        Nothing -> case [a | a <- findAllAccounts (bookChart state), name a == text] of
+            [account] -> Right (accountId account)
+            [] -> resolveAmong (map accountId (findAllAccounts (bookChart state))) text
+            many ->
+                Left
+                    [ AmbiguousReference
+                        text
+                        [displayIdAmong (map accountId (findAllAccounts (bookChart state))) (accountId a) | a <- many]
+                    ]
+    where
+        text = T.strip raw
+
+
+-- | Tx の識別子（@TX-…@ または省略形）を既知の Tx の中から解決する。
+resolveTxId :: [Id 'KTx] -> Text -> Either [RequestError] (Id 'KTx)
+resolveTxId known raw = resolveAmong known (T.strip raw)
+
+
+-- | 課税期間の識別子（属性が指す期間）。
+periodIds :: BookState -> [TaxPeriodId]
+periodIds state =
+    maybe [] (map profilePeriod . currentProfiles) (findTaxpayer (bookTaxpayer state))
+
+
+{- | 期限の識別子を表示形式にする（FR-DLN-005）。
+税務系は @規則の識別子\@課税期間@、契約系は @contract:契約:区分:元の期限日@。
+そのまま 'resolveDeadlineKey' で解決できる。
+-}
+displayDeadlineKey :: BookState -> DeadlineKey -> Text
+displayDeadlineKey state = \case
+    TaxDeadlineKey key period ->
+        key <> "@" <> taxPeriodText period
+    ContractDeadlineKey contract category due ->
+        "contract:"
+            <> displayContractIn (bookContracts state) contract
+            <> ":"
+            <> categoryToken category
+            <> ":"
+            <> T.show due
+    where
+        categoryToken = \case
+            ContractNotice -> "notice"
+            ContractPayment -> "payment"
+            _ -> "other"
+
+
+resolveDeadlineKey :: BookState -> Text -> Either [RequestError] DeadlineKey
+resolveDeadlineKey state text = case T.splitOn ":" text of
+    ["contract", contract, category, due] -> do
+        cid <- resolveContract (bookContracts state) contract
+        cat <- case category of
+            "notice" -> Right ContractNotice
+            "payment" -> Right ContractPayment
+            _ -> Left [MalformedReference text]
+        day <- maybe (Left [MalformedReference text]) Right (readMaybe (T.unpack due))
+        pure (ContractDeadlineKey cid cat day)
+    _ -> case T.breakOnEnd "@" text of
+        (key, period)
+            | not (T.null key) && not (T.null period) ->
+                case filter ((== period) . taxPeriodText) (periodIds state) of
+                    [found] -> Right (TaxDeadlineKey (T.dropEnd 1 key) found)
+                    _ -> Left [UnknownReference text]
+        _ -> Left [MalformedReference text]
