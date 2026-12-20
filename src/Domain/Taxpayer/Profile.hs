@@ -21,7 +21,7 @@ import GHC.Generics (Generic)
 
 import Data.Text qualified as T
 
-import Domain.LegalRule (RuleSetVersion, TaxpayerType (..))
+import Domain.LegalRule (ConsumptionTaxStatus (..), RuleSetVersion, TaxpayerType (..))
 import Domain.Master.Counterparty (InvoiceRegistrationNumber)
 import Domain.Period.FiscalYear (FiscalYearId)
 import Domain.Shared.DateRange (DateRange, rangeEnd, rangeStart)
@@ -58,10 +58,6 @@ data TaxpayerInput = TaxpayerInput {
 
 
 data Filing = BlueReturn | WhiteReturn
-    deriving stock (Bounded, Data, Enum, Eq, Generic, Show)
-
-
-data ConsumptionTaxStatus = TaxableBusiness | ExemptBusiness
     deriving stock (Bounded, Data, Enum, Eq, Generic, Show)
 
 

@@ -41,6 +41,8 @@ import Interface.Catalog.Token
     )
 import Interface.Cli (Invocation (..), PeerAction)
 import Interface.Controller.Actor.Manage (runActors, runSignIn, runSignOut, runWhoAmI)
+import Interface.Controller.Contract.Manage (runContracts)
+import Interface.Controller.Deadline.Manage (runDeadlines)
 import Interface.Controller.Evidence.Fetch (runFetchEvidence)
 import Interface.Controller.Evidence.Originals (runOriginals)
 import Interface.Controller.Export.Export (runExport)
@@ -119,6 +121,8 @@ runMaintenance exe keys peer invocation = do
         ExploreBook {} -> pure Nothing
         ExplainBook book action -> Just <$> runExplain lang keys peer book action
         ExportBook book action -> Just <$> runExport lang keys peer book action
+        Contracts book action -> Just <$> runContracts lang keys peer book action
+        Deadlines book action -> Just <$> runDeadlines lang keys peer book action
         Peers {} -> pure Nothing
         Actors book action -> Just <$> runActors lang keys peer book action
         SignInBook book actor -> Just <$> runSignIn lang keys peer book actor

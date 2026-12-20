@@ -1,0 +1,57 @@
+{-# LANGUAGE TemplateHaskell #-}
+
+{- | 文言：契約台帳（@owl contract@）。
+文言の正本は @messages/cli/contract/@ の JSON 定義。
+-}
+module Interface.Catalog.Cli.Contract
+    ( addedText
+    , changedText
+    , linkedText
+    , noBookText
+    , notFoundText
+    , terminatedText
+    , unlinkedText
+    )
+where
+
+import Data.Text (Text)
+import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, settingsDirectory)
+
+import Interface.Catalog.Language (Language, localeOf)
+
+
+$( haraglideDispatcher
+    defaultSettings {
+        settingsDirectory = "messages/cli/contract"
+        , settingsBaseLocale = "en"
+        }
+    ["en", "ja"]
+ )
+
+
+addedText :: Language -> Text -> Text
+addedText lang p0 = added (localeOf lang) p0
+
+
+changedText :: Language -> Text -> Text
+changedText lang p0 = changed (localeOf lang) p0
+
+
+linkedText :: Language -> Text -> Text
+linkedText lang p0 = linked (localeOf lang) p0
+
+
+noBookText :: Language -> Text
+noBookText lang = noBook (localeOf lang)
+
+
+notFoundText :: Language -> Text -> Text
+notFoundText lang p0 = notFound (localeOf lang) p0
+
+
+terminatedText :: Language -> Text -> Text
+terminatedText lang p0 = terminated (localeOf lang) p0
+
+
+unlinkedText :: Language -> Text -> Text
+unlinkedText lang p0 = unlinked (localeOf lang) p0

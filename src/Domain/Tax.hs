@@ -413,7 +413,8 @@ decide context command state = case command of
             (profile, set) <- common i input
             let
                 range = profileRange profile
-                subject = Subject (Just (profileTaxpayerType profile)) Nothing Nothing
+                subject =
+                    Subject (Just (profileTaxpayerType profile)) Nothing Nothing (Just (profileConsumptionTax profile))
                 basis =
                     either NoRuleBasis (RuleBasis . ruleRef) $
                         selectRuleOverlapping set (taxRule input) subject (rangeStart range) (rangeEnd range)
@@ -479,7 +480,8 @@ evaluateCredit context set profile input day standing
                 StandingRegistered -> qualified amount
                 StandingNotRegistered -> transitional amount
     where
-        subject = Subject (Just (profileTaxpayerType profile)) Nothing Nothing
+        subject =
+            Subject (Just (profileTaxpayerType profile)) Nothing Nothing (Just (profileConsumptionTax profile))
         answers = fromMaybe Map.empty (taxAnswers input)
         notApplicable = (DeductionNotApplicable, [], basisOf qualifiedInvoiceRule, Nothing)
         review notes = (DeductionNeedsReview notes, [], basisOf qualifiedInvoiceRule, Nothing)

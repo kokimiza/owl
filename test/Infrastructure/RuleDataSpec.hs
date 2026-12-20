@@ -12,6 +12,7 @@ import Data.ByteString qualified as BS
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
+import Domain.Deadline.Types (DeadlineCategory (..), DueOffset (..))
 import Domain.Evidence (AcquisitionMethod (..), DocumentKind (..))
 import Domain.LegalRule
 import Infrastructure.RuleData
@@ -48,7 +49,7 @@ spec = do
             "loads every bundled rule as one validated set (sources, verification dates, value ranges, no duplicate versions)"
             $ do
                 set <- bundledRules
-                ruleSetVersionText (ruleSetVersion set) `shouldBe` "jp-2026.15"
+                ruleSetVersionText (ruleSetVersion set) `shouldBe` "jp-2026.16"
                 length (ruleSetRules set) `shouldSatisfy` (> 0)
         it
             "gives every primary-source-checked rule a verification date and an e-Gov / NTA / MOF https source"
@@ -63,6 +64,22 @@ spec = do
         it "reads rates exactly from decimal strings (no binary floating point)" $ do
             two <- bundledRule "consumption-tax.special-two-tenths" 1
             value two `shouldBe` Percentage (4 / 5)
+        it "FR-DLN-004 bundles the tax deadline rules with titles, provisions and holiday deferral" $ do
+            set <- bundledRules
+            let
+                deadlines =
+                    [ r
+                    | r <- ruleSetRules set
+                    , DeadlinePeriod _ <- [value r]
+                    ]
+            length deadlines `shouldBe` 10
+            [ruleIdText (ruleId r) | r <- deadlines, ruleName r == Nothing] `shouldBe` []
+            filing <- bundledRule "income-tax.filing" 1
+            ruleName filing `shouldBe` Just "所得税の確定申告"
+            provision (source filing) `shouldBe` "第120条第1項"
+            value filing
+                `shouldBe` DeadlinePeriod
+                    (DeadlineValue TaxFiling (FixedDayAfterPeriodEnd 3 15) False True)
         it "keeps the unverified 10-million search exemption as a draft without a verification date" $ do
             old <- bundledRule "etx.search-exemption.sales-limit" 1
             review old `shouldBe` Draft
@@ -105,7 +122,7 @@ spec = do
                         "documents = [\"invoice\", \"receipt\"]\nacquisitions = [\"email-attachment\", \"e-invoice\"]"
                     )
                 )
-                `shouldBe` Right (Applicability [IndividualBusiness] [Invoice, Receipt] [EmailAttachment, EInvoice])
+                `shouldBe` Right (Applicability [IndividualBusiness] [Invoice, Receipt] [EmailAttachment, EInvoice] Nothing)
         it "rejects an unknown document kind and an unknown acquisition method" $ do
             decodeRule (withTarget "documents = [\"bill\"]") `shouldSatisfy` isLeft
             decodeRule (withTarget "acquisitions = [\"fax\"]") `shouldSatisfy` isLeft

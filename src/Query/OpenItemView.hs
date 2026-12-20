@@ -153,6 +153,8 @@ applyEvent p = \case
     PreservationEvent _ -> p
     StorageEvent _ -> p
     ContractEvent _ -> p
+    DeadlineEvent _ -> p
+    ManagementEvent _ -> p
     TaxEvent _ -> p
     RedactionEvent _ -> p
     MembershipEvent _ -> p

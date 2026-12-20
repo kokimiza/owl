@@ -62,7 +62,7 @@ import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..), Kind (..))
 import Domain.Shared.Money (Currency (JPY), Money (..), Positive, mkPositive)
 import Domain.Shared.Reason (mkReason)
-import Domain.Taxpayer (Filing (..))
+import Domain.Taxpayer (Filing (..), PeriodProfile)
 import Infrastructure.Codec (TxBody (..), canonicalJson, decodeTxBody, encodeTxBody)
 import Infrastructure.Crypto (open, seal)
 import Infrastructure.ExportFile (renderExport)
@@ -119,7 +119,7 @@ import Query.Traceability
 import Support.AppFixtures (createRequest, purchase)
 import Support.History
 import Support.Rules (bundledRules)
-import Support.TaxpayerFixtures (calendarYear)
+import Support.TaxpayerFixtures (calendarYear, individualProfile)
 
 import Domain.Actor qualified as Actor
 import Domain.Book.Account qualified as Account
@@ -298,6 +298,7 @@ rulesIn setVersion is =
             LegalRule {
                 ruleId = ruleIdOf i
                 , ruleVersion = fromMaybe (error "version") (mkRuleVersion v)
+                , ruleName = Nothing
                 , appliesTo = anyone
                 , effective = EffectivePeriod (fromGregorian 2026 4 1) from until'
                 , preconditions = []
@@ -802,7 +803,7 @@ main = do
                 ( whnf
                     ( \set ->
                         deepForce
-                            [ selectRule set (ruleIdOf i) (Subject Nothing Nothing Nothing) (fromGregorian 2027 10 1)
+                            [ selectRule set (ruleIdOf i) (Subject Nothing Nothing Nothing Nothing) (fromGregorian 2027 10 1)
                             | i <- [1 .. 1000]
                             ]
                     )
@@ -908,6 +909,17 @@ main = do
                     (contracts 200)
                 )
             , bench
+                "derive tax deadlines with holiday deferral (10 rules, 20 periods)"
+                ( whnf
+                    ( length
+                        . Deadline.deriveTaxDeadlines
+                            (fromGregorian 2024 1 1)
+                            (fromGregorian 2045 12 31)
+                            taxDeadlineRules
+                    )
+                    taxProfiles
+                )
+            , bench
                 "wrap a long notice at 80 columns"
                 (whnf (sum . map T.length . wrapLine 80) (T.replicate 200 "会計処理の選択肢、"))
             ]
@@ -965,7 +977,10 @@ main = do
             , bench
                 "master screen (every tab, rich history)"
                 ( whnf
-                    (\s -> length (show [presentMaster Japanese tab s | tab <- [minBound .. maxBound]]))
+                    ( \s ->
+                        length
+                            (show [presentMaster Japanese (fromGregorian 2026 12 20) tab s | tab <- [minBound .. maxBound]])
+                    )
                     (historyState rich)
                 )
             ]
@@ -1228,3 +1243,29 @@ benchForecastItems =
     [ Forecast.ForecastItem "bench" (100000 * fromIntegral i) 10 2 [0] Nothing
     | i <- [1 .. 20 :: Int]
     ]
+
+
+-- | 同梱の期限規則と同じ形の規則（ベンチ用）。
+taxDeadlineRules :: [Deadline.DeadlineRule]
+taxDeadlineRules =
+    [ Deadline.DeadlineRule {
+        Deadline.ruleKey = "bench." <> T.show i
+        , Deadline.ruleTitle = "申告"
+        , Deadline.ruleCategory = Deadline.TaxFiling
+        , Deadline.ruleTaxpayers = []
+        , Deadline.ruleConsumptionTax = Nothing
+        , Deadline.ruleOffset = Deadline.FixedDayAfterPeriodEnd 3 15
+        , Deadline.ruleUseFilingExtension = False
+        , Deadline.ruleDeferOnHoliday = True
+        , Deadline.ruleNote = Nothing
+        , Deadline.ruleBasis = Nothing
+        , Deadline.ruleVersionNumber = Just 1
+        , Deadline.ruleReview = Nothing
+        }
+    | i <- [1 .. 10 :: Int]
+    ]
+
+
+taxProfiles :: [PeriodProfile]
+taxProfiles =
+    [maybe (error "profile") id (individualProfile y) | y <- [2024 .. 2043]]

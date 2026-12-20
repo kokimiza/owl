@@ -19,6 +19,7 @@ module Domain.Contract
     , Contract
     , contractId
     , contractContent
+    , contractEvidence
     , terminatedOn
     , isActiveOn
     , noticeDeadline
@@ -46,6 +47,7 @@ import GHC.Generics (Generic)
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
+import Domain.Evidence (EvidenceId)
 import Domain.Master.Counterparty (CounterpartyId)
 import Domain.Shared.Id
 import Domain.Shared.Money (Money (..))
@@ -116,6 +118,8 @@ data ContractInput = ContractInput {
 data Contract = Contract {
     contractId :: ContractId
     , contractContent :: ContractInput
+    , contractEvidence :: [EvidenceId]
+    -- ^ 契約書などの証憑（紐付けた順）。証憑の原本は証憑の集約が持つ。
     , terminatedOn :: Maybe Day
     }
     deriving stock (Data, Eq, Generic, Show)
@@ -181,6 +185,7 @@ findAllContracts (ContractState m) = Map.elems m
 -- | 他の集約を読む判断に必要な文脈。
 data ContractContext = ContractContext {
     counterpartyExists :: CounterpartyId -> Bool
+    , evidenceExists :: EvidenceId -> Bool
     }
 
 
@@ -188,6 +193,8 @@ data ContractCommand
     = RegisterContract ContractId ContractInput
     | ChangeContract ContractId ContractInput Reason
     | TerminateContract ContractId Day Reason
+    | LinkContractEvidence ContractId EvidenceId Reason
+    | UnlinkContractEvidence ContractId EvidenceId Reason
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -195,6 +202,8 @@ data ContractEvent
     = ContractRegistered ContractId ContractInput
     | ContractChanged ContractId ContractInput Reason
     | ContractTerminated ContractId Day Reason
+    | ContractEvidenceLinked ContractId EvidenceId Reason
+    | ContractEvidenceUnlinked ContractId EvidenceId Reason
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -208,6 +217,9 @@ data ContractError
     | InvalidRenewalMonths
     | InvalidPaymentTerms
     | ContractAlreadyTerminated ContractId
+    | ContractEvidenceNotFound EvidenceId
+    | ContractEvidenceAlreadyLinked ContractId EvidenceId
+    | ContractEvidenceNotLinked ContractId EvidenceId
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -257,6 +269,20 @@ decide context command state = case command of
                 <$ ( check (isNothing (terminatedOn c)) (ContractAlreadyTerminated i)
                         *> check (contractStartsOn (contractContent c) <= day) InvalidContractDates
                    )
+    LinkContractEvidence i evidence r -> withContract i \c ->
+        toEither $
+            [ContractEvidenceLinked i evidence r]
+                <$ ( check (evidenceExists context evidence) (ContractEvidenceNotFound evidence)
+                        *> check
+                            (evidence `notElem` contractEvidence c)
+                            (ContractEvidenceAlreadyLinked i evidence)
+                   )
+    UnlinkContractEvidence i evidence r -> withContract i \c ->
+        toEither $
+            [ContractEvidenceUnlinked i evidence r]
+                <$ check
+                    (evidence `elem` contractEvidence c)
+                    (ContractEvidenceNotLinked i evidence)
     where
         withContract i k = maybe (Left [ContractNotFound i]) k (findContract i state)
 
@@ -264,6 +290,11 @@ decide context command state = case command of
 -- | 検証済みのイベントを反映する。検証はしない（設計書 4.3 規則1）。
 applyEvent :: ContractState -> ContractEvent -> ContractState
 applyEvent (ContractState m) = \case
-    ContractRegistered i input -> ContractState (Map.insert i (Contract i input Nothing) m)
+    ContractRegistered i input -> ContractState (Map.insert i (Contract i input [] Nothing) m)
     ContractChanged i input _ -> ContractState (Map.adjust (\c -> c {contractContent = input}) i m)
     ContractTerminated i day _ -> ContractState (Map.adjust (\c -> c {terminatedOn = Just day}) i m)
+    ContractEvidenceLinked i evidence _ ->
+        ContractState (Map.adjust (\c -> c {contractEvidence = contractEvidence c <> [evidence]}) i m)
+    ContractEvidenceUnlinked i evidence _ ->
+        ContractState
+            (Map.adjust (\c -> c {contractEvidence = filter (/= evidence) (contractEvidence c)}) i m)

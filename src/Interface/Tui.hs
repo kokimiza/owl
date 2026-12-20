@@ -442,7 +442,7 @@ helpScreenOf = \case
 
 
 master :: Tui -> MasterTab -> MasterScreen
-master t tab = presentMaster (language t) tab (bookState t)
+master t tab = presentMaster (language t) (today t) tab (bookState t)
 
 
 -- | マスタ画面を開く（最初は科目のタブ）。

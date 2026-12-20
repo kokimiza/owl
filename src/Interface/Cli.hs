@@ -39,6 +39,8 @@ module Interface.Cli
     , LaunchError (..)
     , Command (..)
     , TraceAction (..)
+    , ContractAction (..)
+    , DeadlinesAction (..)
     , ExportKindInput (..)
     , ExportAction (..)
     , ExplainTarget (..)
@@ -59,8 +61,16 @@ import Text.Read (readMaybe)
 
 import Data.Text qualified as T
 
+import Application.Port.Contract.Input (ContractContentInput (..))
 import Domain.Actor.Registry (ActorRole)
+import Domain.Contract
+    ( BillingCycle (..)
+    , ContractKind (..)
+    , PaymentTerms (..)
+    , RenewalTerms (..)
+    )
 import Domain.Membership (MemberRole (..))
+import Domain.Shared.Money (Currency (..), Money (..))
 import Query.EvidenceSearch (Search (..))
 import Query.Export (ExportFormat (..), parseAdvisorDocument)
 import Query.Traceability (Direction (..))
@@ -109,6 +119,10 @@ data Invocation
       ExplainBook FilePath TraceAction
     | -- | 帳簿・出力の指定（owl export、設計書 10.4）
       ExportBook FilePath ExportAction
+    | -- | 帳簿・契約台帳の操作（owl contract、設計書 6.26）
+      Contracts FilePath ContractAction
+    | -- | 帳簿・期限の操作（owl deadlines、設計書 6.27）
+      Deadlines FilePath DeadlinesAction
     deriving stock (Eq, Show)
 
 
@@ -227,7 +241,38 @@ data Command
     | Graph
     | Explain
     | Export
+    | Contract
+    | DeadlinesCommand
     deriving stock (Bounded, Enum, Eq, Show)
+
+
+-- | 契約台帳の操作（設計書 6.26）。識別子はまだ解決していない文字列。
+data ContractAction
+    = ListContractsAction
+    | ShowContractAction Text
+    | AddContractAction ContractContentInput
+    | -- | 契約・新しい内容・変更の理由
+      ChangeContractAction Text ContractContentInput Text
+    | -- | 契約・解約日・解約の理由
+      TerminateContractAction Text Day Text
+    | -- | 契約・証憑・紐付けの理由
+      LinkContractEvidenceAction Text Text Text
+    | -- | 契約・証憑・解除の理由
+      UnlinkContractEvidenceAction Text Text Text
+    deriving stock (Eq, Show)
+
+
+-- | 期限の操作（設計書 6.27）。期限の識別子は一覧に示す文字列。
+data DeadlinesAction
+    = -- | 開始日・終了日（省略時は今日から1年）・完了済みも示すか
+      ListDeadlinesAction (Maybe Day) (Maybe Day) Bool
+    | -- | 期限・完了日（省略時は今日）・メモ
+      CompleteDeadlineAction Text (Maybe Day) (Maybe Text)
+    | -- | 期限・取消の理由
+      ReopenDeadlineAction Text Text
+    | -- | 同梱の法令規則を帳簿へ採用する（規則フォルダの指定。省略時は同梱）
+      AdoptRulesAction (Maybe FilePath)
+    deriving stock (Eq, Show)
 
 
 data OriginalAction
@@ -428,6 +473,8 @@ parseInvocation = \case
     "graph" : rest -> graphCommand rest
     "explain" : rest -> explainCommand rest
     "export" : rest -> exportCommand rest
+    "contract" : rest -> contractCommand rest
+    "deadlines" : rest -> deadlinesCommand rest
     args -> OpenTui <$> parseLaunch args
     where
         service command args = maybe (Left (CommandUsage command)) Right do
@@ -861,6 +908,189 @@ parseInvocation = \case
                                 | not ("--" `isPrefixOf` value) ->
                                     go (value : positional) options rest
                             _ -> Nothing
+        contractCommand args = maybe (Left (CommandUsage Contract)) Right do
+            (positional, options) <- contractArgs args
+            let
+                book = bookOf options
+                only allowed = all (`elem` allowed) (map fst options)
+                contentOptions =
+                    [ "--book"
+                    , "--title"
+                    , "--kind"
+                    , "--counterparty"
+                    , "--from"
+                    , "--to"
+                    , "--renewal"
+                    , "--renewal-months"
+                    , "--notice-days"
+                    , "--amount"
+                    , "--cycle-months"
+                    , "--first-payment"
+                    , "--note"
+                    ]
+            case positional of
+                ["list"] -> do
+                    guard (only ["--book"])
+                    pure (Contracts book ListContractsAction)
+                ["show", contract] -> do
+                    guard (only ["--book"])
+                    pure (Contracts book (ShowContractAction (T.pack contract)))
+                ["add"] -> do
+                    guard (only contentOptions)
+                    content <- contractContentOf options
+                    pure (Contracts book (AddContractAction content))
+                ["change", contract] -> do
+                    guard (only ("--reason" : contentOptions))
+                    content <- contractContentOf options
+                    reason <- T.pack <$> lookup "--reason" options
+                    guard (not (T.null (T.strip reason)))
+                    pure (Contracts book (ChangeContractAction (T.pack contract) content reason))
+                ["terminate", contract] -> do
+                    guard (only ["--book", "--on", "--reason"])
+                    on <- lookup "--on" options >>= readMaybe
+                    reason <- T.pack <$> lookup "--reason" options
+                    guard (not (T.null (T.strip reason)))
+                    pure (Contracts book (TerminateContractAction (T.pack contract) on reason))
+                ["link-evidence", contract, evidence] -> do
+                    guard (only ["--book", "--reason"])
+                    reason <- T.pack <$> lookup "--reason" options
+                    guard (not (T.null (T.strip reason)))
+                    pure
+                        ( Contracts
+                            book
+                            (LinkContractEvidenceAction (T.pack contract) (T.pack evidence) reason)
+                        )
+                ["unlink-evidence", contract, evidence] -> do
+                    guard (only ["--book", "--reason"])
+                    reason <- T.pack <$> lookup "--reason" options
+                    guard (not (T.null (T.strip reason)))
+                    pure
+                        ( Contracts
+                            book
+                            (UnlinkContractEvidenceAction (T.pack contract) (T.pack evidence) reason)
+                        )
+                _ -> Nothing
+        contractContentOf options = do
+            title <- T.pack <$> lookup "--title" options
+            guard (not (T.null (T.strip title)))
+            kind <-
+                maybe (Just OtherContract) (`lookup` kindTokens) (lookup "--kind" options)
+            from <- lookup "--from" options >>= readMaybe
+            to <- traverse readMaybe (lookup "--to" options)
+            renewal <- case lookup "--renewal" options of
+                Nothing -> Just NoRenewal
+                Just "none" -> Just NoRenewal
+                Just "manual" -> Just ManualRenewal
+                Just "auto" -> AutoRenewal <$> (lookup "--renewal-months" options >>= readMaybe)
+                Just _ -> Nothing
+            noticeDays <- maybe (Just 0) readMaybe (lookup "--notice-days" options)
+            payment <- case lookup "--amount" options of
+                Nothing -> do
+                    guard (isNothing (lookup "--cycle-months" options))
+                    guard (isNothing (lookup "--first-payment" options))
+                    pure Nothing
+                Just raw -> do
+                    amount <- readMaybe raw
+                    cycle <- maybe (Just 1) readMaybe (lookup "--cycle-months" options)
+                    first <- maybe (Just from) readMaybe (lookup "--first-payment" options)
+                    pure (Just (PaymentTerms (Money JPY amount) (BillingCycle cycle) first))
+            pure
+                ContractContentInput {
+                    cciTitle = title
+                    , cciKind = kind
+                    , cciCounterparty = T.pack <$> lookup "--counterparty" options
+                    , cciStartsOn = from
+                    , cciEndsOn = to
+                    , cciRenewal = renewal
+                    , cciNoticeDays = noticeDays
+                    , cciPayment = payment
+                    , cciNote = T.pack <$> lookup "--note" options
+                    }
+            where
+                kindTokens =
+                    [ ("lease", LeaseContract)
+                    , ("subscription", SubscriptionContract)
+                    , ("insurance", InsuranceContract)
+                    , ("loan", LoanContract)
+                    , ("service", ServiceContract)
+                    , ("other", OtherContract)
+                    ]
+        contractArgs = go [] []
+            where
+                go positional options = \case
+                    [] -> Just (reverse positional, reverse options)
+                    option : value : rest
+                        | option
+                            `elem` [ "--book"
+                                   , "--title"
+                                   , "--kind"
+                                   , "--counterparty"
+                                   , "--from"
+                                   , "--to"
+                                   , "--renewal"
+                                   , "--renewal-months"
+                                   , "--notice-days"
+                                   , "--amount"
+                                   , "--cycle-months"
+                                   , "--first-payment"
+                                   , "--note"
+                                   , "--on"
+                                   , "--reason"
+                                   ]
+                        , not ("--" `isPrefixOf` value)
+                        , not (null value)
+                        , option `notElem` map fst options ->
+                            go positional ((option, value) : options) rest
+                    value : rest
+                        | not ("--" `isPrefixOf` value) -> go (value : positional) options rest
+                    _ -> Nothing
+        deadlinesCommand args = maybe (Left (CommandUsage DeadlinesCommand)) Right do
+            (positional, options, flags) <- deadlinesArgs args
+            let
+                book = bookOf options
+                only allowed = all (`elem` allowed) (map fst options)
+            case positional of
+                [] -> do
+                    guard (only ["--book", "--from", "--to"])
+                    from <- traverse readMaybe (lookup "--from" options)
+                    to <- traverse readMaybe (lookup "--to" options)
+                    guard (all (\start -> all (start <=) to) from)
+                    pure (Deadlines book (ListDeadlinesAction from to ("--all" `elem` flags)))
+                ["complete", deadline] -> do
+                    guard (only ["--book", "--on", "--note"])
+                    guard (null flags)
+                    on <- traverse readMaybe (lookup "--on" options)
+                    pure
+                        ( Deadlines
+                            book
+                            (CompleteDeadlineAction (T.pack deadline) on (T.pack <$> lookup "--note" options))
+                        )
+                ["reopen", deadline] -> do
+                    guard (only ["--book", "--reason"])
+                    guard (null flags)
+                    reason <- T.pack <$> lookup "--reason" options
+                    guard (not (T.null (T.strip reason)))
+                    pure (Deadlines book (ReopenDeadlineAction (T.pack deadline) reason))
+                ["adopt-rules"] -> do
+                    guard (only ["--book", "--rules"])
+                    guard (null flags)
+                    pure (Deadlines book (AdoptRulesAction (lookup "--rules" options)))
+                _ -> Nothing
+        deadlinesArgs = go [] [] []
+            where
+                go positional options flags = \case
+                    [] -> Just (reverse positional, reverse options, reverse flags)
+                    "--all" : rest
+                        | "--all" `notElem` flags -> go positional options ("--all" : flags) rest
+                    option : value : rest
+                        | option `elem` ["--book", "--from", "--to", "--on", "--note", "--reason", "--rules"]
+                        , not ("--" `isPrefixOf` value)
+                        , not (null value)
+                        , option `notElem` map fst options ->
+                            go positional ((option, value) : options) flags rest
+                    value : rest
+                        | not ("--" `isPrefixOf` value) -> go (value : positional) options flags rest
+                    _ -> Nothing
         backup book dest originals = \case
             [] -> case dest of
                 Just d -> Right (BackupBook (fromMaybe "." book) d originals)

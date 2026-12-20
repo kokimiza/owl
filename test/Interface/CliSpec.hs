@@ -35,6 +35,26 @@ spec = describe "parseLaunch" $ do
     it "ST4 parses a scoped verification" do
         parseInvocation ["storage", "verify", "--disk", "disk", "--evidence", "EVD-123456"]
             `shouldBe` Right (Originals "." (Just "disk") (VerifyElectronic (Just "EVD-123456") Nothing))
+    it "FR-CTR-004 parses contract list and evidence linking" do
+        parseInvocation ["contract", "list"] `shouldBe` Right (Contracts "." ListContractsAction)
+        parseInvocation ["contract", "link-evidence", "CTR-1", "EVD-1", "--reason", "契約書"]
+            `shouldBe` Right
+                (Contracts "." (LinkContractEvidenceAction "CTR-1" "EVD-1" "契約書"))
+        parseInvocation ["contract", "add", "--title", "賃貸借"]
+            `shouldBe` Left (CommandUsage Contract)
+    it "FR-DLN-005 parses deadlines list, completion and rule adoption" do
+        parseInvocation ["deadlines", "--all"]
+            `shouldBe` Right (Deadlines "." (ListDeadlinesAction Nothing Nothing True))
+        parseInvocation ["deadlines", "complete", "income-tax.filing@TP2026", "--on", "2027-03-01"]
+            `shouldBe` Right
+                ( Deadlines
+                    "."
+                    (CompleteDeadlineAction "income-tax.filing@TP2026" (Just (fromGregorian 2027 3 1)) Nothing)
+                )
+        parseInvocation ["deadlines", "adopt-rules"]
+            `shouldBe` Right (Deadlines "." (AdoptRulesAction Nothing))
+        parseInvocation ["deadlines", "reopen", "x"]
+            `shouldBe` Left (CommandUsage DeadlinesCommand)
     it "T6-02 treats an incomplete init as a command usage error" $
         parseInvocation ["init"] `shouldSatisfy` \case
             Left (CommandUsage _) -> True

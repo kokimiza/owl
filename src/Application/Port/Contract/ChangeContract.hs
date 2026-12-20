@@ -7,12 +7,12 @@ where
 
 import Data.Text (Text)
 
-import Domain.Contract (ContractInput)
+import Application.Port.Contract.Input (ContractContentInput)
 
 
 data ChangeContractRequest = ChangeContractRequest {
     ccContract :: Text
-    , ccContent :: ContractInput
+    , ccContent :: ContractContentInput
     , ccReason :: Text
     }
     deriving stock (Eq, Show)

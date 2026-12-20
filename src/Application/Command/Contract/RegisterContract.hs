@@ -9,6 +9,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Application.Command.Env
 import Application.Command.Error
 import Application.Command.Run
+import Application.Port.Contract.Input (resolveContractContent)
 import Application.Port.Contract.RegisterContract
 import Application.Port.Resolve.Reference (displayContractIn)
 import Domain.Book (BookCommand (..), BookState, bookContracts)
@@ -21,13 +22,14 @@ registerContract
     -> RegisterContractRequest
     -> Either AppError (Committed RegisterContractResponse)
 registerContract env state request = do
+    content <- requested (resolveContractContent state (rcContractContent request))
     let
         contract = freshId 1 env
     committed <-
         commitCommands
             env
             state
-            (WriteContract (RegisterContract contract (rcContractContent request)) :| [])
+            (WriteContract (RegisterContract contract content) :| [])
     pure
         ( respond
             committed

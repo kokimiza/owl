@@ -13,6 +13,13 @@ module Interface.Catalog.Token
     , sideTokens
     , taxTreatmentTokens
     , taxInclusiveTokens
+    , contractKindTokens
+    , RenewalChoice (..)
+    , renewalTokens
+    , defaultContractKind
+    , defaultRenewal
+    , bundledRuleSetPath
+    , bundledRulesDirectory
     , transactionLineSeparator
     , transactionFieldSeparator
     , templateLineSeparator
@@ -48,6 +55,7 @@ import Data.Text qualified as T
 
 import Domain.Book.Account (Side (..))
 import Domain.Book.Settings (EntityKind (..))
+import Domain.Contract (ContractKind (..))
 import Domain.Fact (FactKind (..))
 import Domain.Management.Tags (TaxTreatment (..))
 import Domain.Master.Counterparty (CounterpartyRole (..))
@@ -260,3 +268,45 @@ japaneseListSeparator = "・"
 -- | ラベルと値の区切り。
 fullWidthColon :: Text
 fullWidthColon = "："
+
+
+-- | 契約の種類の入力語。
+contractKindTokens :: [(Text, ContractKind)]
+contractKindTokens =
+    [ ("賃貸借", LeaseContract)
+    , ("サブスクリプション", SubscriptionContract)
+    , ("保険", InsuranceContract)
+    , ("借入", LoanContract)
+    , ("業務委託", ServiceContract)
+    , ("その他", OtherContract)
+    ]
+
+
+defaultContractKind :: Text
+defaultContractKind = "その他"
+
+
+-- | 更新条件の入力語。自動更新の月数は別の欄で受ける。
+data RenewalChoice = RenewalNone | RenewalManual | RenewalAuto
+    deriving stock (Bounded, Enum, Eq, Ord, Show)
+
+
+renewalTokens :: [(Text, RenewalChoice)]
+renewalTokens =
+    [ ("なし", RenewalNone)
+    , ("手続き", RenewalManual)
+    , ("自動", RenewalAuto)
+    ]
+
+
+defaultRenewal :: Text
+defaultRenewal = "なし"
+
+
+-- | 同梱の法令規則の場所（データファイルと、開発時の作業フォルダ）。
+bundledRuleSetPath :: FilePath
+bundledRuleSetPath = "rules/jp/rule-set.toml"
+
+
+bundledRulesDirectory :: FilePath
+bundledRulesDirectory = "rules/jp"

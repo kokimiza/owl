@@ -23,6 +23,7 @@ module Domain.Book.State
     , bookCounterparties
     , bookJournalTemplates
     , bookContracts
+    , bookDeadlines
     , bookTaxpayer
     , bookPreservation
     , bookStorage
@@ -61,6 +62,7 @@ import Domain.Book.Settings qualified as Settings
 import Domain.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
 import Domain.Contract qualified as Contract
+import Domain.Deadline qualified as Deadline
 import Domain.Decision qualified as Decision
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
@@ -104,6 +106,7 @@ data BookState = BookState {
     , counterpartyState :: Counterparty.CounterpartyState
     , journalTemplateState :: JournalTemplate.JournalTemplateState
     , contractState :: Contract.ContractState
+    , deadlineState :: Deadline.DeadlineCompletionState
     , taxpayerState :: Taxpayer.TaxpayerState
     , preservationState :: Preservation.PreservationState
     , storageState :: Storage.StorageState
@@ -145,6 +148,7 @@ emptyBookState =
         Counterparty.emptyCounterparties
         JournalTemplate.emptyJournalTemplates
         Contract.emptyContracts
+        Deadline.emptyDeadlineCompletions
         Taxpayer.emptyTaxpayers
         Preservation.emptyPreservation
         Storage.emptyStorage
@@ -242,6 +246,10 @@ bookJournalTemplates = journalTemplateState
 
 bookContracts :: BookState -> Contract.ContractState
 bookContracts = contractState
+
+
+bookDeadlines :: BookState -> Deadline.DeadlineCompletionState
+bookDeadlines = deadlineState
 
 
 bookTaxpayer :: BookState -> Taxpayer.TaxpayerState
@@ -350,6 +358,7 @@ applyEvent state = \case
     JournalTemplateEvent event ->
         state {journalTemplateState = JournalTemplate.applyEvent (bookJournalTemplates state) event}
     ContractEvent event -> state {contractState = Contract.applyEvent (bookContracts state) event}
+    DeadlineEvent event -> state {deadlineState = Deadline.applyEvent (bookDeadlines state) event}
     TaxpayerEvent event -> state {taxpayerState = Taxpayer.applyEvent (bookTaxpayer state) event}
     PreservationEvent event ->
         state {preservationState = Preservation.applyEvent (bookPreservation state) event}

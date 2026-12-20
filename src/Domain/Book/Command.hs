@@ -25,6 +25,7 @@ import Domain.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
 import Domain.Contract qualified as Contract
 import Domain.Correction qualified as Correction
+import Domain.Deadline qualified as Deadline
 import Domain.Decision qualified as Decision
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
@@ -83,6 +84,7 @@ data BookCommand
         [(Int, Positive)]
         Reason
     | WriteContract Contract.ContractCommand
+    | WriteDeadline Deadline.DeadlineCommand
     | WriteTaxpayer Taxpayer.TaxpayerCommand
     | WritePreservation Preservation.PreservationCommand
     | WriteStorage Storage.StorageCommand
@@ -130,6 +132,7 @@ data BookError
     | BookCounterpartyError Counterparty.CounterpartyError
     | BookJournalTemplateError JournalTemplate.JournalTemplateError
     | BookContractError Contract.ContractError
+    | BookDeadlineError Deadline.DeadlineError
     | BookTaxpayerError Taxpayer.TaxpayerError
     | BookPreservationError Preservation.PreservationError
     | BookStorageError Storage.StorageError

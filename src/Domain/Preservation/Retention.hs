@@ -166,7 +166,7 @@ calculateRetention set input = case retentionBaseDay input of
                         <> consumption base
                 )
     where
-        subject = Subject (Just (retentionTaxpayer input)) Nothing Nothing
+        subject = Subject (Just (retentionTaxpayer input)) Nothing Nothing Nothing
         lossYear base = case (retentionTaxpayer input, retentionLossYear input) of
             (Corporation, Just True) -> [component base (rangeStart (retentionBusinessYear input)) lossYearRule]
             (Corporation, Nothing) -> [Left LossYearUnknown]

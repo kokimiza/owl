@@ -270,7 +270,12 @@ selectFor set input i = case set of
     Nothing -> Left TaxPeriodUnknown
     Just s -> either (Left . RuleProblem) Right (selectRule s i subject (ciTransactionDay input))
     where
-        subject = Subject (profileTaxpayerType <$> ciTaxProfile input) Nothing Nothing
+        subject =
+            Subject
+                (profileTaxpayerType <$> ciTaxProfile input)
+                Nothing
+                Nothing
+                (profileConsumptionTax <$> ciTaxProfile input)
 
 
 -- | 規則の前提への回答。未回答は判断できない。
@@ -483,4 +488,9 @@ selectScannerFor set input i = case set of
     Nothing -> Left TaxPeriodUnknown
     Just s -> either (Left . RuleProblem) Right (selectRule s i subject (ciTransactionDay input))
     where
-        subject = Subject (profileTaxpayerType <$> ciTaxProfile input) Nothing (Just ScannedPaper)
+        subject =
+            Subject
+                (profileTaxpayerType <$> ciTaxProfile input)
+                Nothing
+                (Just ScannedPaper)
+                (profileConsumptionTax <$> ciTaxProfile input)

@@ -23,6 +23,7 @@ import Domain.Book.Settings (BookEvent)
 import Domain.Clearing.Clearing (ClearingEvent)
 import Domain.Closing (ClosingEvent)
 import Domain.Contract (ContractEvent)
+import Domain.Deadline (DeadlineEvent)
 import Domain.Decision (DecisionEvent)
 import Domain.Evidence (EvidenceEvent)
 import Domain.Fact (FactEvent)
@@ -67,6 +68,7 @@ data DomainEvent
     | CounterpartyEvent CounterpartyEvent
     | JournalTemplateEvent JournalTemplateEvent
     | ContractEvent ContractEvent
+    | DeadlineEvent DeadlineEvent
     | TaxpayerEvent TaxpayerEvent
     | PreservationEvent PreservationEvent
     | StorageEvent StorageEvent

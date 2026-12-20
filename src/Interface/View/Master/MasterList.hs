@@ -38,7 +38,11 @@ drawMaster theme screen selected notice =
           blankLine
         ]
     where
-        body = case masterEmpty screen of
+        body = vBox (noticeLine <> [tableBody])
+        noticeLine = case masterNotice screen of
+            Just notice -> [txt notice]
+            Nothing -> []
+        tableBody = case masterEmpty screen of
             Just empty -> emptyState empty
             Nothing ->
                 viewport MasterList Vertical $

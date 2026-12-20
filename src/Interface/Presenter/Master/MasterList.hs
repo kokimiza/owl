@@ -10,17 +10,37 @@ module Interface.Presenter.Master.MasterList
 where
 
 import Data.Text (Text)
-import Data.Time.Calendar (fromGregorian)
+import Data.Time.Calendar (Day, addDays, addGregorianYearsClip, fromGregorian)
 
 import Data.Text qualified as T
 
 import Application.Port.Resolve.Reference
-    ( displayCounterpartyIn
+    ( displayContractIn
+    , displayCounterpartyIn
+    , displayDeadlineKey
     , displayJournalTemplateIn
     , displayOfficeIn
     )
-import Domain.Book (BookState, bookChart, bookCounterparties, bookJournalTemplates, bookOffices)
+import Domain.Book
+    ( BookState
+    , bookChart
+    , bookContracts
+    , bookCounterparties
+    , bookJournalTemplates
+    , bookOffices
+    )
 import Domain.Book.Account (SubaccountRequirement (..))
+import Domain.Contract
+    ( ContractInput (..)
+    , PaymentTerms (..)
+    , contractContent
+    , contractId
+    , cycleMonths
+    , noticeDeadline
+    )
+import Domain.Deadline (Deadline (..))
+import Domain.LegalRule (ReviewStatus (..), ruleSetVersionText)
+import Domain.Shared.Money (minor)
 import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Keys (hintLine, masterKeys)
 import Interface.Catalog.Language (Language)
@@ -28,9 +48,15 @@ import Interface.Catalog.Master.MasterList
 import Interface.Controller.Keys (keyHints)
 import Interface.Controller.Master.JournalTemplateForm (formatTemplateLines)
 import Interface.Controller.Master.MasterList (MasterTab (..))
+import Interface.Presenter.Contract.List (contractKindText, contractStateText)
+import Interface.Presenter.Deadline.List (deadlineCategoryText, deadlineStateText)
+import Query.ContractView (ContractRow (..), contractView)
+import Query.DeadlineView (DeadlineView (..), deadlineView)
 import Query.MasterView
 
 import Domain.Master.Counterparty qualified as Counterparty
+import Interface.Catalog.Contract.List qualified as ContractText
+import Interface.Catalog.Deadline.List qualified as DeadlineText
 
 
 -- | 表の行：会計要素などの見出しと、項目の行（列は見出しと同じ数）。項目の行は、編集に使う項目を持つ。
@@ -47,6 +73,10 @@ data MasterItem
     | CounterpartyItem Text CounterpartyRow
     | -- | 短縮 ID・行・明細の欄の初期値（取引先の表示形式を含む）
       TemplateItem Text JournalTemplateRow Text
+    | -- | 短縮 ID・行（取引先の表示形式を含む）
+      ContractItem Text ContractRow (Maybe Text)
+    | -- | 期限の識別子・期限
+      DeadlineItem Text Deadline
     deriving stock (Eq, Show)
 
 
@@ -56,27 +86,31 @@ data MasterScreen = MasterScreen {
     , masterTabs :: [(Text, Bool)]
     , masterHeader :: [Text]
     , masterRows :: [MasterRow]
+    , masterNotice :: Maybe Text
+    -- ^ 表の上に示す注意（規則の組が未採用で税務の期限を出せない等）。
     , masterEmpty :: Maybe Text
     , masterHelp :: Text
     }
     deriving stock (Eq, Show)
 
 
-presentMaster :: Language -> MasterTab -> BookState -> MasterScreen
-presentMaster lang tab book =
+presentMaster :: Language -> Day -> MasterTab -> BookState -> MasterScreen
+presentMaster lang today tab book =
     MasterScreen
         (say MasterTitle)
         [(say (TabName t), t == tab) | t <- [minBound .. maxBound]]
         (map say header)
         rows
+        notice
         (if null rows then Just (say emptyText) else Nothing)
         (hintLine (keyHints (masterKeys lang tab)))
     where
         say = masterText lang
-        (header, rows, emptyText) = case tab of
+        (header, rows, notice, emptyText) = case tab of
             OfficesTab ->
                 ( [NameColumn, OpenedColumn, ClosedColumn, PrimaryColumn]
                 , map officeCells (officeView (bookOffices book))
+                , Nothing
                 , NoOfficesYet
                 )
             AccountsTab ->
@@ -92,6 +126,7 @@ presentMaster lang tab book =
                     , StatusColumn
                     ]
                 , concatMap chartSection (chartViewWithBalances (fromGregorian 9999 12 31) book)
+                , Nothing
                 , NoAccountsYet
                 )
             CounterpartiesTab ->
@@ -105,12 +140,35 @@ presentMaster lang tab book =
                     , StatusColumn
                     ]
                 , map counterpartyCells (counterpartyView (bookCounterparties book))
+                , Nothing
                 , NoCounterpartiesYet
                 )
             TemplatesTab ->
                 ( [NameColumn, SearchTermsColumn, DescriptionColumn, LinesColumn, StatusColumn]
                 , map templateCells (journalTemplateView (bookChart book) (bookJournalTemplates book))
+                , Nothing
                 , NoTemplatesYet
+                )
+            ContractsTab ->
+                (
+                    [ TitleColumn
+                    , ContractKindColumn
+                    , CounterpartyColumn
+                    , PeriodColumn
+                    , NoticeColumn
+                    , PaymentColumn
+                    , EvidenceColumn
+                    , StatusColumn
+                    ]
+                , map contractCells (contractView book)
+                , Nothing
+                , NoContractsYet
+                )
+            DeadlinesTab ->
+                ( [DueColumn, TitleColumn, CategoryColumn, BasisColumn, AmountColumn, StatusColumn]
+                , deadlineRows
+                , deadlineNotice
+                , NoDeadlinesYet
                 )
         status active = say (if active then ActiveStatus else InactiveStatus)
         orNone :: (a -> Text) -> Maybe a -> Text
@@ -194,3 +252,72 @@ presentMaster lang tab book =
                 , listed lang (map templateLineText (journalTemplateRowLines t))
                 , status (journalTemplateRowActive t)
                 ]
+
+        contractCells row =
+            ItemRow
+                ( ContractItem
+                    (displayContractIn (bookContracts book) (contractId contract))
+                    row
+                    counterpartyRef
+                )
+                [ contractTitle content
+                , contractKindText lang (contractKind content)
+                , maybe (ContractText.noCounterpartyText lang) id (rowCounterpartyName row)
+                , periodText
+                , noticeText'
+                , paymentText'
+                , ContractText.evidenceCountText lang (rowEvidenceCount row)
+                , contractStateText lang today contract
+                ]
+            where
+                contract = rowContract row
+                content = contractContent contract
+                counterpartyRef =
+                    displayCounterpartyIn (bookCounterparties book)
+                        <$> contractCounterparty content
+                periodText = case contractEndsOn content of
+                    Nothing -> ContractText.openEndedText lang (T.show (contractStartsOn content))
+                    Just end ->
+                        ContractText.periodText lang (T.show (contractStartsOn content)) (T.show end)
+                noticeText' = case noticeDeadline contract of
+                    Nothing -> ContractText.noticeNoneText lang
+                    Just due -> T.show due
+                paymentText' = case contractPayment content of
+                    Nothing -> ContractText.paymentNoneText lang
+                    Just terms ->
+                        ContractText.paymentShortText
+                            lang
+                            (groupDigits (minor (paymentAmount terms)))
+                            (cycleText (cycleMonths (paymentCycle terms)))
+                cycleText 1 = ContractText.cycleMonthlyText lang
+                cycleText months = ContractText.cycleMonthsText lang months
+        deadlineRows = map deadlineCells (viewDeadlines deadlines)
+        deadlineNotice = case warnings of
+            [] -> Nothing
+            _ -> Just (T.unwords warnings)
+            where
+                warnings =
+                    [ DeadlineText.missingRulesText lang (ruleSetVersionText version)
+                    | version <- viewMissingRuleSets deadlines
+                    ]
+                        <> [DeadlineText.noTaxpayerText lang | not (viewHasTaxpayer deadlines)]
+        deadlines =
+            deadlineView (addDays (-90) today) (addGregorianYearsClip 1 today) book
+        deadlineCells deadline =
+            ItemRow
+                (DeadlineItem (displayDeadlineKey book (deadlineKey deadline)) deadline)
+                [ T.show (deadlineDueOn deadline)
+                , deadlineTitle deadline
+                , deadlineCategoryText lang (deadlineCategory deadline)
+                , basisText
+                , maybe (say NoValue) (groupDigits . minor) (deadlineAmount deadline)
+                , deadlineStateText lang today deadline
+                ]
+            where
+                basisText = case (deadlineBasis deadline, deadlineRuleVersion deadline, deadlineRuleReview deadline) of
+                    (Just provision, Just version, Just review) ->
+                        DeadlineText.basisRuleText lang provision version (reviewText review)
+                    _ -> DeadlineText.basisContractText lang
+                reviewText review = case review of
+                    PrimarySourceChecked -> DeadlineText.reviewCheckedText lang
+                    Draft -> DeadlineText.reviewDraftText lang

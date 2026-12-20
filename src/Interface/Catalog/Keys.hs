@@ -257,14 +257,17 @@ masterKeys lang tab = ScreenKeys keys say
             PreviousTab -> [bind Vty.KLeft, bind Vty.KBackTab]
             MasterPrevious -> [bind Vty.KUp, bind 'k']
             MasterNext -> [bind Vty.KDown, bind 'j']
-            AddItem -> on [OfficesTab, AccountsTab, CounterpartiesTab, TemplatesTab] 'n'
-            EditItem -> on [OfficesTab, AccountsTab, CounterpartiesTab, TemplatesTab] 'e'
-            ToggleItem -> on [OfficesTab, AccountsTab, CounterpartiesTab, TemplatesTab] 'd'
+            AddItem -> on [OfficesTab, AccountsTab, CounterpartiesTab, TemplatesTab, ContractsTab] 'n'
+            EditItem -> on [OfficesTab, AccountsTab, CounterpartiesTab, TemplatesTab, ContractsTab] 'e'
+            ToggleItem -> on [OfficesTab, AccountsTab, CounterpartiesTab, TemplatesTab, ContractsTab] 'd'
             MakePrimary -> on [OfficesTab] 'p'
             MoveItem -> on [AccountsTab] 'v'
             AddSubItem -> on [AccountsTab] 'b'
             RequirementItem -> on [AccountsTab] 'o'
             ApplyItem -> on [TemplatesTab] 'a'
+            LinkEvidenceItem -> on [ContractsTab] 'l'
+            UnlinkEvidenceItem -> on [ContractsTab] 'u'
+            CompleteItem -> on [DeadlinesTab] 'c'
             MasterHelp -> [bind '?']
             CloseMaster -> [bind Vty.KEsc, masterKey]
             QuitFromMaster -> [bind 'q']
@@ -278,12 +281,16 @@ masterKeys lang tab = ScreenKeys keys say
             EditItem -> masterChange locale
             ToggleItem
                 | tab == OfficesTab -> masterToggleClose locale
+                | tab == ContractsTab -> masterToggleTerminate locale
                 | otherwise -> masterToggleStopResume locale
             MakePrimary -> masterMakePrimary locale
             MoveItem -> masterMove locale
             AddSubItem -> masterAddSubAccount locale
             RequirementItem -> masterSubAccountRequired locale
             ApplyItem -> masterApplyTemplate locale
+            LinkEvidenceItem -> masterLinkEvidence locale
+            UnlinkEvidenceItem -> masterUnlinkEvidence locale
+            CompleteItem -> masterCompleteDeadline locale
             MasterHelp -> masterHelp locale
             CloseMaster -> masterBack locale
             QuitFromMaster -> masterQuit locale

@@ -2,7 +2,10 @@
 module Interface.FormsSpec (spec) where
 
 import Data.Text (Text)
-import Data.Time.Calendar (Day, fromGregorian)
+import Data.Time.Calendar
+    ( Day
+    , fromGregorian
+    )
 import Test.Hspec
 
 import Interface.Catalog.Language (Language (..))
@@ -34,7 +37,8 @@ accountItem :: Text -> IO (Maybe MasterItem)
 accountItem c = do
     s <- bookCreated
     pure case [ item
-              | ItemRow item@(AccountItem r) _ <- masterRows (presentMaster English AccountsTab s)
+              | ItemRow item@(AccountItem r) _ <-
+                    masterRows (presentMaster English (fromGregorian 2026 12 20) AccountsTab s)
               , chartCode r == c
               ] of
         item : _ -> Just item
@@ -89,7 +93,7 @@ spec = do
         it "closes the chosen office and makes another the primary one" $ do
             s <- bookCreated
             let
-                item = case masterRows (presentMaster English OfficesTab s) of
+                item = case masterRows (presentMaster English (fromGregorian 2026 12 20) OfficesTab s) of
                     ItemRow i _ : _ -> Just i
                     _ -> Nothing
             fmap fst (opened (masterForm today OfficesTab item ToggleItem)) `shouldBe` Just "CloseOfficeForm"

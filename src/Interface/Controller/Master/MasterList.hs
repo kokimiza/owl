@@ -12,7 +12,13 @@ module Interface.Controller.Master.MasterList
 where
 
 
-data MasterTab = OfficesTab | AccountsTab | CounterpartiesTab | TemplatesTab
+data MasterTab
+    = OfficesTab
+    | AccountsTab
+    | CounterpartiesTab
+    | TemplatesTab
+    | ContractsTab
+    | DeadlinesTab
     deriving stock (Bounded, Enum, Eq, Ord, Show)
 
 
@@ -31,6 +37,11 @@ data MasterKey
     | RequirementItem
     | -- | 仕訳辞書を下書きに展開する（MS8）
       ApplyItem
+    | -- | 契約書の証憑の紐付けと解除（FR-CTR-004）
+      LinkEvidenceItem
+    | UnlinkEvidenceItem
+    | -- | 期限の完了記録と取消（FR-DLN-005）
+      CompleteItem
     | MasterHelp
     | CloseMaster
     | QuitFromMaster

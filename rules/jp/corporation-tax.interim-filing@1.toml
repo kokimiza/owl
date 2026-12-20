@@ -1,0 +1,29 @@
+# 法人税の中間申告の期限。休日に当たるときの繰り延べは国税通則法第10条第2項等による（設計書 6.27）。
+id = "corporation-tax.interim-filing"
+version = 1
+title = "法人税の中間申告"
+review = "primary-source-checked"
+evaluator = 1
+preconditions = ["事業年度が6月を超える普通法人で、前事業年度の法人税額から計算した金額が10万円を超える場合"]
+
+[applies-to]
+taxpayers = ["corporation"]
+
+[effective]
+enacted-on = 1965-03-31
+applies-from = 2024-01-01
+
+[value]
+kind = "deadline"
+category = "tax-filing"
+offset = "months-after-period-start"
+months = 7
+defer-on-holiday = true
+
+[source]
+authority = "e-Gov 法令検索（デジタル庁）"
+title = "法人税法（昭和四十年法律第三十四号）"
+url = "https://laws.e-gov.go.jp/law/340AC0000000034"
+published-on = 1965-03-31
+provision = "第71条第1項"
+verified-on = 2026-12-20

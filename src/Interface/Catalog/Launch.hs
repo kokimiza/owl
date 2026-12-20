@@ -73,6 +73,10 @@ commandUsage = \case
         "owl explain ID | balance ACCOUNT [--as-of DATE] | figure REPORT FIGURE-KEY [--book DIR]"
     Export ->
         "owl export journal|report [REPORT]|trace [ID]|all|inspection|hledger|advisor [blue-return|income-expense|consumption-tax|corporate-statements|account-breakdown|business-overview] [--format csv|json|text|hledger] [--out NEW_FILE] [--period YYYY-MM | --from DATE --to DATE] [--at TX] [--account ACCOUNT] [--counterparty CP] [--book DIR]"
+    Contract ->
+        "owl contract list | show ID | add --title TITLE --from DATE [--kind lease|subscription|insurance|loan|service|other] [--counterparty ID] [--to DATE] [--renewal none|manual|auto --renewal-months N] [--notice-days N] [--amount JPY --cycle-months N --first-payment DATE] [--note TEXT] | change ID (same options as add) --reason REASON | terminate ID --on DATE --reason REASON | link-evidence ID EVIDENCE --reason REASON | unlink-evidence ID EVIDENCE --reason REASON [--book DIR]"
+    DeadlinesCommand ->
+        "owl deadlines [--from DATE --to DATE] [--all] | complete KEY [--on DATE] [--note TEXT] | reopen KEY --reason REASON | adopt-rules [--rules DIR] [--book DIR]"
     Check -> "owl check [--book DIR]"
     Unlock -> "owl unlock --force [--book DIR]"
     Backup -> "owl backup DEST [--book DIR] [--with-originals] | owl backup verify PATH"

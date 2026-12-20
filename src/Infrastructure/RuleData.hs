@@ -41,10 +41,13 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Toml qualified
 
+import Domain.Deadline.Types (DeadlineCategory (..))
 import Domain.Evidence (AcquisitionMethod (..), DocumentKind (..))
 import Domain.LegalRule
     ( Applicability (..)
     , Condition (..)
+    , ConsumptionTaxStatus (..)
+    , DeadlineValue (..)
     , EffectivePeriod (..)
     , EvaluatorVersion (..)
     , LegalRule (..)
@@ -68,6 +71,8 @@ import Domain.LegalRule
     , ruleVersionNumber
     )
 import Domain.Shared.Money (Currency (..), Money (..))
+
+import Domain.Deadline.Types qualified as Due
 
 
 data RuleDataError
@@ -151,7 +156,8 @@ ruleTable =
     LegalRule
         <$> reqKeyOf "id" (refine "rule id" mkRuleId)
         <*> reqKeyOf "version" (refineInt "rule version" mkRuleVersion)
-        <*> (maybe (Applicability [] [] []) unApplicability <$> optKey "applies-to")
+        <*> optKey "title"
+        <*> (maybe (Applicability [] [] [] Nothing) unApplicability <$> optKey "applies-to")
         <*> (unEffective <$> reqKey "effective")
         <*> (maybe [] (map Condition) <$> optKey "preconditions")
         <*> (unValue <$> reqKey "value")
@@ -174,6 +180,9 @@ instance FromValue ApplicabilityTable where
                 <$> (maybe [] (map unTaxpayer) <$> optKey "taxpayers")
                 <*> namesOf "documents" "document kind" documentKindNames
                 <*> namesOf "acquisitions" "acquisition method" acquisitionMethodNames
+                <*> optKeyOf
+                    "consumption-tax"
+                    (enum "consumption tax status" [("taxable", TaxableBusiness), ("exempt", ExemptBusiness)])
         where
             namesOf key what table = fromMaybe [] <$> optKeyOf key (listOf (const (enum what table)))
 
@@ -247,7 +256,32 @@ instance FromValue ValueTable where
                     "amount-cap" -> AmountCap . Money JPY <$> reqKey "yen"
                     "minimum-count" -> MinimumCount <$> reqKey "count"
                     "flag" -> Flag <$> reqKey "flag"
+                    "deadline" -> DeadlinePeriod <$> deadlineTable
                     other -> fail ("unknown value kind " <> T.unpack (other :: Text))
+
+
+-- | 期限の規則の値（設計書 6.27）。区分は税務系だけを受け付ける。
+deadlineTable :: ParseTable l DeadlineValue
+deadlineTable =
+    DeadlineValue
+        <$> reqKeyOf
+            "category"
+            ( enum
+                "deadline category"
+                [("tax-filing", TaxFiling), ("tax-payment", TaxPayment), ("notification", Notification)]
+            )
+        <*> offsetTable
+        <*> (maybe False id <$> optKey "filing-extension")
+        <*> (maybe True id <$> optKey "defer-on-holiday")
+    where
+        offsetTable =
+            reqKey "offset" >>= \case
+                "months-after-period-end" -> Due.MonthsAfterPeriodEnd <$> reqKey "months"
+                "fixed-day-after-period-end" ->
+                    Due.FixedDayAfterPeriodEnd <$> reqKey "months" <*> reqKey "day"
+                "days-after-period-end" -> Due.DaysAfterPeriodEnd <$> reqKey "days"
+                "months-after-period-start" -> Due.MonthsAfterPeriodStart <$> reqKey "months"
+                other -> fail ("unknown deadline offset " <> T.unpack (other :: Text))
 
 
 newtype StartTable = StartTable {unStart :: StartRule}

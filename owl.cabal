@@ -10,6 +10,7 @@ tested-with:   GHC == 9.14.1
 extra-doc-files: CHANGELOG.md
 extra-source-files: messages/**/*.json
 data-files: data/bip39-english.txt
+            rules/jp/*.toml
 
 common shared
     default-language: GHC2024
@@ -40,6 +41,7 @@ library
         Domain.Master.Counterparty
         Domain.Master.JournalTemplate
         Domain.Deadline
+        Domain.Deadline.Types
         Domain.Master.Office
         Domain.Management.Tags
         Domain.Management
@@ -105,6 +107,7 @@ library
         Query.JournalView
         Query.FinancialView
         Query.DeadlineView
+        Query.ContractView
         Query.MasterView
         Query.NetworkPulse
         Query.SyncView
@@ -176,6 +179,15 @@ library
         Application.Command.Contract.TerminateContract
         Application.Command.Master.RegisterCounterparty
         Application.Port.Contract.RegisterContract
+        Application.Command.Deadline.ReopenDeadline
+        Application.Command.Deadline.CompleteDeadline
+        Application.Port.Deadline.ReopenDeadline
+        Application.Port.Deadline.CompleteDeadline
+        Application.Command.Contract.UnlinkContractEvidence
+        Application.Command.Contract.LinkContractEvidence
+        Application.Port.Contract.UnlinkContractEvidence
+        Application.Port.Contract.LinkContractEvidence
+        Application.Port.Contract.Input
         Application.Port.Contract.ChangeContract
         Application.Port.Contract.TerminateContract
         Application.Port.Master.RegisterCounterparty
@@ -542,6 +554,36 @@ library
         Interface.View.Journal.JournalList
         Interface.View.Network.Pulse
         Interface.Cli
+        Interface.Catalog.Deadline.ReopenDeadline
+        Interface.Catalog.Deadline.CompleteDeadline
+        Interface.Catalog.Contract.UnlinkContractEvidence
+        Interface.Catalog.Contract.LinkContractEvidence
+        Interface.Catalog.Contract.TerminateContract
+        Interface.Catalog.Contract.ChangeContract
+        Interface.Catalog.Contract.RegisterContract
+        Interface.Presenter.Deadline.ReopenDeadline
+        Interface.Presenter.Deadline.CompleteDeadline
+        Interface.Presenter.Contract.UnlinkContractEvidence
+        Interface.Presenter.Contract.LinkContractEvidence
+        Interface.Presenter.Contract.TerminateContract
+        Interface.Presenter.Contract.ChangeContract
+        Interface.Presenter.Contract.RegisterContract
+        Interface.Controller.Deadline.ReopenDeadline
+        Interface.Controller.Deadline.CompleteDeadline
+        Interface.Controller.Contract.UnlinkContractEvidence
+        Interface.Controller.Contract.LinkContractEvidence
+        Interface.Controller.Contract.TerminateContract
+        Interface.Controller.Contract.ChangeContract
+        Interface.Controller.Contract.RegisterContract
+        Interface.Controller.Contract.ContractForm
+        Interface.Controller.Deadline.Manage
+        Interface.Controller.Contract.Manage
+        Interface.Presenter.Deadline.List
+        Interface.Presenter.Contract.List
+        Interface.Catalog.Cli.Deadline
+        Interface.Catalog.Cli.Contract
+        Interface.Catalog.Deadline.List
+        Interface.Catalog.Contract.List
         Interface.Maintenance
         Interface.Controller.Evidence.Originals
         Interface.Controller.Evidence.Fetch
@@ -722,6 +764,8 @@ test-suite owl-test
         Application.Command.Chart.SetSubaccountRequirementSpec
         Application.Command.Master.RegisterOfficeSpec
         Application.Command.Contract.RegisterContractSpec
+        Application.Command.Deadline.CompleteDeadlineSpec
+        Application.Command.Contract.LinkContractEvidenceSpec
         Application.Command.Contract.ChangeContractSpec
         Application.Command.Contract.TerminateContractSpec
         Application.Command.Master.RegisterCounterpartySpec

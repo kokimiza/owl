@@ -93,7 +93,8 @@ blueBasicRule = constantRuleId "blue-return.special-deduction.basic"
 
 
 subjectOf :: PeriodProfile -> Subject
-subjectOf profile = Subject (Just (profileTaxpayerType profile)) Nothing Nothing
+subjectOf profile =
+    Subject (Just (profileTaxpayerType profile)) Nothing Nothing (Just (profileConsumptionTax profile))
 
 
 -- | 前提への回答の状態：否認あり／未回答あり／全て肯定。

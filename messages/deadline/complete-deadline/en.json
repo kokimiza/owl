@@ -1,0 +1,1 @@
+{"done": {"$params": {"id": "Text"}, "text": "Recorded the deadline as completed ({id})."}, "fieldCompleteDeadlineCompletedOn": {"text": "Completed on"}, "fieldCompleteDeadlineDeadline": {"text": "Deadline"}, "fieldCompleteDeadlineNote": {"text": "Note (optional)"}, "title": {"text": "Record deadline completion"}}

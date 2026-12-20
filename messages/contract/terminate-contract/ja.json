@@ -1,0 +1,1 @@
+{"done": {"$params": {"id": "Text"}, "text": "契約を解約しました（{id}）。台帳には残ります。"}, "fieldTerminateContractContract": {"text": "契約"}, "fieldTerminateContractReason": {"text": "解約の理由"}, "fieldTerminateContractTerminatedOn": {"text": "解約日"}, "title": {"text": "契約の解約"}}

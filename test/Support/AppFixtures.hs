@@ -744,6 +744,7 @@ ruleSet v n rate =
             [ LegalRule {
                 ruleId = fromMaybe (error "fixture rule id") (mkRuleId "test.rate")
                 , ruleVersion = fromMaybe (error "fixture version") (mkRuleVersion n)
+                , ruleName = Nothing
                 , appliesTo = anyone
                 , effective = EffectivePeriod (fromGregorian 2026 4 1) (fromGregorian 2026 10 1) Nothing
                 , preconditions = []

@@ -108,6 +108,7 @@ eventKind = \case
     CounterpartyEvent _ -> "counterparty"
     JournalTemplateEvent _ -> "journal-template"
     ContractEvent _ -> "contract"
+    DeadlineEvent _ -> "deadline"
     TaxpayerEvent _ -> "taxpayer"
     PreservationEvent _ -> "preservation"
     StorageEvent _ -> "storage"

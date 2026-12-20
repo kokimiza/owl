@@ -166,7 +166,7 @@ assessMethod set p answers method
             , registered
             , withRule smallBusinessLimitRule belowLimit
             ]
-        subject = Subject (Just (profileTaxpayerType p)) Nothing Nothing
+        subject = Subject (Just (profileTaxpayerType p)) Nothing Nothing (Just (profileConsumptionTax p))
         range = profileRange p
         withRule i k = case selectRuleOverlapping set i subject (rangeStart range) (rangeEnd range) of
             Right r -> k r

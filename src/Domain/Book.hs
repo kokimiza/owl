@@ -49,6 +49,7 @@ import Domain.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
 import Domain.Contract qualified as Contract
 import Domain.Correction qualified as Correction
+import Domain.Deadline qualified as Deadline
 import Domain.Decision qualified as Decision
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
@@ -212,9 +213,13 @@ decideInBook book command state = case command of
             Contract.decide
                 ( Contract.ContractContext
                     (\cp -> isJust (Counterparty.findCounterparty cp (bookCounterparties state)))
+                    (\evidence -> isJust (Evidence.findEvidence evidence (bookEvidence state)))
                 )
                 contract
                 (bookContracts state)
+    WriteDeadline deadline ->
+        events BookDeadlineError DeadlineEvent $
+            Deadline.decide deadline (bookDeadlines state)
     WritePeriod period ->
         single BookPeriodError PeriodEvent (Period.decide period (bookYears state))
     WriteTaxpayer taxpayer ->

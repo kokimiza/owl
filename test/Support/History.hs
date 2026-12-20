@@ -70,8 +70,12 @@ import Application.Command.Closing.CloseYear (closeYear)
 import Application.Command.Closing.ReopenClose (reopenClose)
 import Application.Command.Compliance.RecordInspectionExport (recordInspectionExport)
 import Application.Command.Contract.ChangeContract (changeContract)
+import Application.Command.Contract.LinkContractEvidence (linkContractEvidence)
 import Application.Command.Contract.RegisterContract (registerContract)
 import Application.Command.Contract.TerminateContract (terminateContract)
+import Application.Command.Contract.UnlinkContractEvidence (unlinkContractEvidence)
+import Application.Command.Deadline.CompleteDeadline (completeDeadline)
+import Application.Command.Deadline.ReopenDeadline (reopenDeadline)
 import Application.Command.Decision.ConfirmDecision (confirmDecision)
 import Application.Command.Decision.ProposeDecision (proposeDecision)
 import Application.Command.Decision.RecordDecision (recordDecision)
@@ -171,8 +175,13 @@ import Application.Port.Closing.CloseYear
 import Application.Port.Closing.ReopenClose
 import Application.Port.Compliance.RecordInspectionExport (InspectionRequest (..))
 import Application.Port.Contract.ChangeContract
+import Application.Port.Contract.Input (ContractContentInput (..))
+import Application.Port.Contract.LinkContractEvidence
 import Application.Port.Contract.RegisterContract
 import Application.Port.Contract.TerminateContract
+import Application.Port.Contract.UnlinkContractEvidence
+import Application.Port.Deadline.CompleteDeadline
+import Application.Port.Deadline.ReopenDeadline
 import Application.Port.Decision.ConfirmDecision
 import Application.Port.Decision.ProposeDecision
 import Application.Port.Decision.RecordDecision
@@ -245,8 +254,10 @@ import Application.Port.Resolve.Error (RequestError, resolved)
 import Application.Port.Resolve.Input
 import Application.Port.Resolve.Reference
     ( displayAssessmentIn
+    , displayDeadlineKey
     , displayEntryIn
     , resolveAssessment
+    , resolveContract
     , resolveCounterparty
     , resolveEntry
     , resolveEvidence
@@ -273,6 +284,7 @@ import Domain.Book
     , TxHeader
     , bookAssessments
     , bookChart
+    , bookContracts
     , bookCounterparties
     , bookEvidence
     , bookLedger
@@ -283,6 +295,7 @@ import Domain.Book
 import Domain.Book.Account (Side (..))
 import Domain.Closing (ClosingError (..))
 import Domain.Contract
+import Domain.Deadline (DeadlineCategory (..), DeadlineKey (..))
 import Domain.Event (DomainEvent)
 import Domain.Evidence
     ( DocumentFields (..)
@@ -433,18 +446,18 @@ commit (Recorder ref) label run = do
             pure (committedResponse c)
 
 
-leaseInput :: ContractInput
+leaseInput :: ContractContentInput
 leaseInput =
-    ContractInput {
-        contractTitle = "事務所の賃貸借"
-        , contractKind = LeaseContract
-        , contractCounterparty = Nothing
-        , contractStartsOn = fromGregorian 2027 4 1
-        , contractEndsOn = Just (fromGregorian 2029 3 31)
-        , contractRenewal = AutoRenewal 24
-        , contractNoticeDays = 90
-        , contractPayment = Just (PaymentTerms (Money JPY 120000) (BillingCycle 1) (fromGregorian 2027 4 30))
-        , contractNote = Nothing
+    ContractContentInput {
+        cciTitle = "事務所の賃貸借"
+        , cciKind = LeaseContract
+        , cciCounterparty = Nothing
+        , cciStartsOn = fromGregorian 2027 4 1
+        , cciEndsOn = Just (fromGregorian 2029 3 31)
+        , cciRenewal = AutoRenewal 24
+        , cciNoticeDays = 90
+        , cciPayment = Just (PaymentTerms (Money JPY 120000) (BillingCycle 1) (fromGregorian 2027 4 30))
+        , cciNote = Nothing
         }
 
 
@@ -586,7 +599,7 @@ richHistory = recording \r -> do
         changeContract
             e
             s
-            (ChangeContractRequest lease leaseInput {contractNoticeDays = 60} "申出期限の訂正")
+            (ChangeContractRequest lease leaseInput {cciNoticeDays = 60} "申出期限の訂正")
     _ <- commit r "terminate contract" \e s ->
         terminateContract
             e
@@ -780,6 +793,23 @@ richHistory = recording \r -> do
         responseLink <$> commit r "link evidence" \e s ->
             linkEvidence e s (LinkEvidenceRequest (responseFact bought) invoice (Just "請求書"))
     _ <- commit r "unlink evidence" \e s -> unlinkEvidence e s (UnlinkEvidenceRequest evidenceLink "誤った関連付け")
+
+    -- 契約書の証憑の紐付けと期限の完了記録
+    _ <- commit r "link contract evidence" \e s ->
+        linkContractEvidence e s (LinkContractEvidenceRequest lease invoice "契約書を紐付け")
+    _ <- commit r "unlink contract evidence" \e s ->
+        unlinkContractEvidence e s (UnlinkContractEvidenceRequest lease invoice "別の契約書に差し替え")
+    _ <- commit r "complete deadline" \e s ->
+        completeDeadline
+            e
+            s
+            ( CompleteDeadlineRequest
+                (deadlineShown s lease)
+                (fromGregorian 2027 4 29)
+                (Just "家賃の支払い")
+            )
+    _ <- commit r "reopen deadline" \e s ->
+        reopenDeadline e s (ReopenDeadlineRequest (deadlineShown s lease) "完了日を取り違えた")
     reissued <-
         responseEvidence <$> commit r "register reissue" \e s -> registerEvidence e s (evidenceRequest 'b')
     _ <- commit r "supersede evidence" \e s ->
@@ -1444,3 +1474,15 @@ rootSignature org epoch peer signing exchange =
             BA.convert
                 (Ed.sign secret (Ed.toPublic secret) (ownerRecoveryMessage org epoch peer signing exchange))
         CryptoFailed _ -> error "history root key"
+
+
+-- | 契約の支払予定の期限の識別子（履歴の組立て用）。
+deadlineShown :: BookState -> Text -> Text
+deadlineShown state lease =
+    displayDeadlineKey
+        state
+        ( ContractDeadlineKey
+            (either (error "lease") id (resolveContract (bookContracts state) lease))
+            ContractPayment
+            (fromGregorian 2027 4 30)
+        )

@@ -91,6 +91,8 @@ import Domain.Book.Settings qualified as Settings
 import Domain.Clearing.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
 import Domain.Contract qualified as Contract
+import Domain.Deadline qualified as Deadline
+import Domain.Deadline.Types qualified as DeadlineTypes
 import Domain.Decision qualified as Decision
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
@@ -1059,6 +1061,9 @@ instance Stored LegalRule.Source
 instance Stored LegalRule.TaxpayerType
 
 
+instance Stored LegalRule.DeadlineValue
+
+
 instance Stored Fact.BusinessEvent
 
 
@@ -1471,6 +1476,24 @@ instance Stored Contract.ContractInput
 
 
 instance Stored Contract.ContractEvent
+
+
+instance Stored DeadlineTypes.DeadlineCategory
+
+
+instance Stored DeadlineTypes.DueOffset
+
+
+instance Stored Deadline.DeadlineKey
+
+
+instance Stored Deadline.DeadlineCompletion
+
+
+instance Stored Deadline.DeadlineCompletionState
+
+
+instance Stored Deadline.DeadlineEvent
 
 
 -- * 納税者・法定保存・保存先・税務・例外的な削除
