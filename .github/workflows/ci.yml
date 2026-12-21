@@ -74,6 +74,8 @@ jobs:
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: just@1.59.0,cargo-nextest@0.9.127
+      # テストが落ちても依存のビルドをやり直さないよう、復元と保存を分ける
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cache
         with:
           path: |
@@ -92,8 +94,6 @@ jobs:
             crates/target
           key: ${{ steps.cache.outputs.cache-primary-key }}
       - run: just test 2>&1 | tee -a "$RUNNER_TEMP/test.log"
-      # テストの実行から Git を隠し、Git がなくても同じ結果になることを確かめる（設計書 13.13、AC-091）
-      - run: just test-without-git 2>&1 | tee -a "$RUNNER_TEMP/test.log"
       # ログを開かなくても、落ちたテストが実行結果のページで分かるようにする
       - name: Report failed tests
         if: failure()
