@@ -97,6 +97,29 @@ spec = do
                            \  ]\n\
                            \}\n"
 
+        it "indents nested containers and writes empty ones on one line" do
+            let
+                nested =
+                    jsonDocument {
+                        documentJson =
+                            Just
+                                ( ValueList
+                                    [ ValueObject [("a", ValueList []), ("b", ValueObject [("c", ValueInteger (-7))])]
+                                    , ValueObject []
+                                    ]
+                                )
+                        }
+            TE.decodeUtf8 (renderExport [] nested)
+                `shouldBe` "[\n\
+                           \  {\n\
+                           \    \"a\": [],\n\
+                           \    \"b\": {\n\
+                           \      \"c\": -7\n\
+                           \    }\n\
+                           \  },\n\
+                           \  {}\n\
+                           \]\n"
+
     describe "writeExport" do
         it "writes a new file outside the book" $
             withTempDir \dir -> do

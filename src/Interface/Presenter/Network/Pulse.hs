@@ -10,6 +10,7 @@ module Interface.Presenter.Network.Pulse
     , PulseRow (..)
     , PulsePanel (..)
     , presentPulse
+    , isPulseMoving
     , spinner
     )
 where
@@ -71,6 +72,18 @@ presentPulse lang source lifetime now frame v =
         times n
             | n > 1 = timesText n
             | otherwise = mempty
+
+
+{- | 描き直し続ける必要があるか：状態の行のスピナーが回っている（接続を待ち受けている）か、
+まだ消えていない行がある。消える瞬間の一コマまで描くため、表示の秒数ちょうどの行も含める。
+-}
+isPulseMoving :: NominalDiffTime -> UTCTime -> NetworkPulseView -> Bool
+isPulseMoving lifetime now v = listening || any shown (pulseLines v)
+    where
+        listening = case pulseLink v of
+            Online -> True
+            _ -> False
+        shown l = diffUTCTime now (lineAt l) <= lifetime
 
 
 fadeAt :: NominalDiffTime -> NominalDiffTime -> Maybe Fade

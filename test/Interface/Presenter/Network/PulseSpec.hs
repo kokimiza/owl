@@ -40,6 +40,18 @@ statusOf = panelStatus . presentPulse English Live 6 t0 0
 
 spec :: Spec
 spec = describe "presentPulse" $ do
+    describe "isPulseMoving (UX-019: redraw only while something moves)" $ do
+        let
+            closed = Closed (ConnNo 4)
+        it "is still when nothing has been heard" $
+            isPulseMoving 6 t0 emptyPulse `shouldBe` False
+        it "moves while a line is shown, up to the frame where it disappears" $ do
+            map (\age -> isPulseMoving 6 (later age) (heard [closed])) [0, 5.999, 6]
+                `shouldBe` [True, True, True]
+        it "stops once every line has disappeared" $
+            isPulseMoving 6 (later 6.2) (heard [closed]) `shouldBe` False
+        it "keeps moving while listening (the status spinner turns)" $
+            isPulseMoving 6 (later 100) (heard [listening]) `shouldBe` True
     describe "fading" $ do
         it "a line is fresh, then settles, fades, turns faint and disappears" $ do
             map pulseFade (rowAt 0 listening) `shouldBe` [Fresh]

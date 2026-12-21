@@ -240,6 +240,27 @@ fn fr_srh_009_sweep_removes_stale_indexes_but_not_live_ones() {
 }
 
 #[test]
+fn fr_srh_009_sweep_leaves_a_lock_file_that_is_not_yet_locked() {
+    let parent = Parent::new("pending");
+    // 作っている途中の索引：ロックファイルはまだ掃除の見ない名前で、ロックもされていない
+    let pending = parent.0.join("shittaka-00000000000000dd.pending");
+    fs::write(&pending, b"").expect("pending lock");
+    sweep_stale(&parent.0);
+    assert!(pending.exists(), "a lock file being created was removed");
+    let index = filled(&parent.0);
+    let names: Vec<String> = fs::read_dir(&parent.0)
+        .expect("read")
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| n.ends_with(".pending") && *n != "shittaka-00000000000000dd.pending")
+        .collect();
+    assert!(
+        names.is_empty(),
+        "the new index kept its lock file under the pending name: {names:?}"
+    );
+    assert!(index.directory().is_dir());
+}
+
+#[test]
 fn fr_srh_009_creating_an_index_sweeps_stale_ones() {
     let parent = Parent::new("create-sweeps");
     let stale = parent.0.join("shittaka-00000000000000cc");

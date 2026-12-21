@@ -22,7 +22,10 @@ where
 
 import Control.Exception (IOException, bracketOnError, try)
 import Data.ByteString (ByteString)
+import Data.ByteString.Builder (Builder)
 import Data.Char (ord)
+import Data.List (intersperse)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Numeric (showHex)
 import System.Directory
@@ -34,6 +37,7 @@ import System.Directory
 import System.FilePath (isAbsolute, splitDirectories, takeDirectory, takeFileName, (</>))
 
 import Data.ByteString qualified as BS
+import Data.ByteString.Builder qualified as Builder
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
@@ -64,17 +68,13 @@ data ExportFileError
 -- | 先頭コメント（CSV・テキスト）付きで符号化する。JSON は封筒に同じ情報を含む。
 renderExport :: [Text] -> ExportDocument -> ByteString
 renderExport comments document =
-    TE.encodeUtf8 $ case documentFormat document of
-        ExportCsv -> csvText comments (documentTable document)
-        ExportJson -> maybe "" jsonText (documentJson document)
-        ExportText ->
-            T.unlines (map commentLine comments)
-                <> fromMaybeText (documentText document)
-        ExportHledgerFormat ->
-            T.unlines (map commentLine comments)
-                <> fromMaybeText (documentText document)
+    case documentFormat document of
+        ExportCsv -> TE.encodeUtf8 (csvText comments (documentTable document))
+        ExportJson -> maybe "" jsonBytes (documentJson document)
+        ExportText -> commented
+        ExportHledgerFormat -> commented
     where
-        fromMaybeText = maybe "" id
+        commented = TE.encodeUtf8 (T.unlines (map commentLine comments) <> fromMaybe "" (documentText document))
 
 
 commentLine :: Text -> Text
@@ -136,39 +136,32 @@ csvCellText value
     | otherwise = value
 
 
-jsonText :: ExportValue -> Text
-jsonText value = render 0 value <> "\n"
+{- | 整形した JSON を一度に書き出す。段ごとに子の文字列をつなぎ直すと、入れ子の深さの分だけ
+同じ内容を写し直し、大きな文字列を何度も確保することになるため、Builder で先頭から順に書く。
+-}
+jsonBytes :: ExportValue -> ByteString
+jsonBytes value = BS.toStrict (Builder.toLazyByteString (render 0 value <> "\n"))
     where
+        render :: Int -> ExportValue -> Builder
         render depth = \case
-            ValueText textValue -> jsonString textValue
-            ValueInteger number -> T.show number
+            ValueText textValue -> TE.encodeUtf8Builder (jsonString textValue)
+            ValueInteger number -> Builder.integerDec number
             ValueBool True -> "true"
             ValueBool False -> "false"
             ValueNull -> "null"
             ValueList [] -> "[]"
-            ValueList values ->
-                "[\n"
-                    <> T.intercalate
-                        ",\n"
-                        [indent (depth + 1) <> render (depth + 1) item | item <- values]
-                    <> "\n"
-                    <> indent depth
-                    <> "]"
+            ValueList values -> block depth "[" "]" (map (render (depth + 1)) values)
             ValueObject [] -> "{}"
             ValueObject pairs ->
-                "{\n"
-                    <> T.intercalate
-                        ",\n"
-                        [ indent (depth + 1)
-                            <> jsonString key
-                            <> ": "
-                            <> render (depth + 1) item
-                        | (key, item) <- pairs
-                        ]
-                    <> "\n"
-                    <> indent depth
-                    <> "}"
-        indent depth = T.replicate (2 * depth) " "
+                block depth "{" "}" [TE.encodeUtf8Builder (jsonString key) <> ": " <> render (depth + 1) item | (key, item) <- pairs]
+        block depth open close items =
+            open
+                <> "\n"
+                <> mconcat (intersperse ",\n" [indent (depth + 1) <> item | item <- items])
+                <> "\n"
+                <> indent depth
+                <> close
+        indent depth = Builder.byteString (BS.replicate (2 * depth) 0x20)
 
 
 jsonString :: Text -> Text

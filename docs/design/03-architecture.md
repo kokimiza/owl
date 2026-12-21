@@ -148,7 +148,6 @@ crates/                           -- Rust の Cargo workspace
   rust-toolchain.toml  Cargo.toml  Cargo.lock  rustfmt.toml  clippy.toml
   hushway/                        -- Peer 同士の QUIC の専用通信路：Full Mesh・Gossip・Anti-Entropy・転送・mDNS
   shittaka/                       -- 探索・類似検索（Qdrant Edge）：候補 ID・スコア・鮮度だけを返す（要件 8.31）
-  owl-ipc/                        -- prost による IPC の型（Phase 7）
 ```
 
 命名上の注意：経済的事実（Business Event）と、永続化の単位であるドメインイベント（DomainEvent）を混同しないため、経済的事実のコンテキストを `Fact`、型を `BusinessEvent` と呼ぶ。
@@ -163,19 +162,21 @@ NFR-MNT-006 に従い、以下に限定する。Haskell 側はネットワーク
 | --- | --- | --- |
 | base, containers, text, time, bytestring | 基本型 | 全層 |
 | uuid-types | UUID の表現と解析 | 全層 |
-| aeson | 正規化 JSON の符号化（9.2.3） | Infrastructure |
-| cryptohash-sha256 → crypton | ハッシュ。Phase 6 で crypton（AEAD・Ed25519・X25519・HKDF・Argon2）に寄せる（9.8.1） | Infrastructure |
+| aeson | 正規化 JSON の符号化（9.2.3）・状態キャッシュの直列化（9.13.1） | Infrastructure |
+| crypton, ram | ハッシュ・AEAD・Ed25519・X25519・HKDF・Argon2（9.8.1）、消去できる鍵の領域（`ScrubbedBytes`） | Infrastructure |
+| hasskey | パスキー（WebAuthn）による利用者の確認 | Infrastructure |
 | entropy | UUIDv7 の乱数部・nonce | Infrastructure |
-| directory, filepath, process | ファイル操作、プロセス（hushway の起動） | Infrastructure |
-| unix（POSIX）／Win32（Windows） | ディスクへの同期、IPC の接続元の確認、OS の資格情報ストア | Infrastructure |
-| proto-lens（候補） | IPC の Protocol Buffers（Phase 7 で確定） | Infrastructure |
+| directory, filepath, process | ファイル操作、プロセス（hushway・shittaka の起動） | Infrastructure |
+| unix・network（POSIX）／Win32（Windows） | ディスクへの同期、IPC（Unix Domain Socket／Named Pipe）と接続元の確認、OS の資格情報ストア、S3 互換の保存先への HTTP（POSIX だけ） | Infrastructure |
 | `direct-sqlite`（メモリ上の DB を直列化して全体を暗号化） | 検索用の索引（9.13.2） | Infrastructure |
 | toml-parser | TOML の読込（DEC-004）・法令の規則のデータ | Infrastructure |
-| binary | 状態キャッシュの直列化 | Infrastructure |
 | cassava | CSV の字句解析 | Infrastructure |
-| mtl, safe-exceptions | `ExceptT`、同期・非同期例外の区別と `bracket` | Application, Infrastructure, Interface |
-| optparse-applicative | CLI の引数解析 | Interface |
-| hspec, QuickCheck, temporary | テスト | test |
+| qrcode-core | 復旧用の情報の QR コード | Infrastructure |
+| mtl | `ExceptT` | Application, Infrastructure, Interface |
+| brick, vty, text-zipper | TUI | Interface |
+| haraglide | 画面の文言の型付きメッセージ関数の生成（DEC-040、11.7.2） | Interface |
+| hspec, QuickCheck | テスト | test |
+| tasty-bench | 実行時間と割り当て量の計測（13 章） | bench |
 
 **Rust**（`crates/`。ツールチェーンは `rust-toolchain.toml` で 1.100.1、依存は `Cargo.lock` で固定）
 

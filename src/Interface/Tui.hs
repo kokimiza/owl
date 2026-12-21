@@ -15,7 +15,7 @@ where
 import Brick.BChan (BChan, newBChan, writeBChan, writeBChanNonBlocking)
 import Brick.Focus (FocusRing, focusGetCurrent, focusNext, focusPrev, focusRing, focusRingCursor)
 import Brick.Keybindings (handleKey)
-import Brick.Main (App (..), customMainWithDefaultVty, halt, showCursorNamed)
+import Brick.Main (App (..), continueWithoutRedraw, customMainWithDefaultVty, halt, showCursorNamed)
 import Brick.Types (BrickEvent (..), EventM, Widget, nestEventM')
 import Brick.Widgets.Core
     ( Padding (..)
@@ -188,7 +188,7 @@ import Interface.Presenter.Master.MasterList
     , MasterScreen (..)
     , presentMaster
     )
-import Interface.Presenter.Network.Pulse (PulsePanel (..), Source (..), presentPulse)
+import Interface.Presenter.Network.Pulse (PulsePanel (..), Source (..), isPulseMoving, presentPulse)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Interface.Presenter.Preferences.Settings
     ( SettingsScreen (..)
@@ -658,6 +658,16 @@ draw t =
             _ -> Nothing
 
 
+-- | 一定間隔の描き直しが要るか：遷移を待つ行・索引の準備の行・動いている通信の表示のどれかがあるとき。
+isMoving :: Tui -> UTCTime -> Bool
+isMoving t now =
+    isJust (pending t) || preparing || isPulseMoving (fromIntegral (prefPulseSeconds (shown t))) now (pulse t)
+    where
+        preparing = case finder t of
+            Preparing _ _ -> True
+            _ -> False
+
+
 handle :: BrickEvent Name TuiEvent -> EventM Name Tui ()
 handle event = do
     t <- get
@@ -665,6 +675,8 @@ handle event = do
         (_, AppEvent Tick) -> do
             now <- liftIO getCurrentTime
             put t {clock = now, frame = frame t + 1}
+            -- 動くもの（待ちの行・索引の準備・通信の表示）がなければ描き直さない
+            unless (isMoving t now) continueWithoutRedraw
         (_, AppEvent (Heard tel)) -> do
             now <- liftIO getCurrentTime
             put t {clock = now, pulse = observe now tel (pulse t)}
@@ -1329,7 +1341,6 @@ runTui feed indexer keys peer root = do
                         )
             Vty.shutdown vty
     where
-        -- ponytail: 表示の有無にかかわらず一定間隔で描き直す。負荷が問題になれば行があるときだけにする
         ticking :: BChan TuiEvent -> IO ()
         ticking events = forever (writeBChan events Tick >> threadDelay 120000)
         firstJust = \case

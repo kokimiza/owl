@@ -223,6 +223,8 @@ impl Index {
 /// 索引のディレクトリと、その持ち主が生きていることを示すロックファイルの名前の頭。
 const PREFIX: &str = "shittaka-";
 const LOCK: &str = ".lock";
+/// ロックを取るまでのロックファイルの名前の末尾。掃除はこれを見ない（ロック前の一瞬に消されないように）。
+const PENDING: &str = ".pending";
 
 /// 索引だけのディレクトリ。生きている間はロックファイル（`<名前>.lock`）を排他ロックで持ち、
 /// 手放すときにディレクトリ・ロックファイルの順に消す。
@@ -240,10 +242,21 @@ impl SessionDirectory {
         getrandom::fill(&mut random).map_err(|_| io::Error::other("no randomness"))?;
         let name = format!("{PREFIX}{:016x}", u64::from_le_bytes(random));
         let path = parent.join(&name);
-        let lock_path = parent.join(name + LOCK);
+        let lock_path = parent.join(format!("{name}{LOCK}"));
+        let pending = parent.join(format!("{name}{PENDING}"));
         // ロックを先に作る：ロックのないディレクトリは、掃除が持ち主のいないものとして消す。
-        let lock = fs::File::create_new(&lock_path)?;
-        lock.try_lock().map_err(io::Error::from)?;
+        // 掃除の見ない名前で作ってロックしてから、ロックファイルの名前に変える。ロックした後でしか
+        // 掃除の目に触れないので、作りかけの索引が持ち主のいないものに見えることはない。
+        let lock = fs::File::create_new(&pending)?;
+        if let Err(e) = lock
+            .try_lock()
+            .map_err(io::Error::from)
+            .and_then(|()| fs::rename(&pending, &lock_path))
+        {
+            drop(lock);
+            drop(fs::remove_file(&pending));
+            return Err(e);
+        }
         private_directory(&path)?;
         Ok(Self { path, lock_path, _lock: lock })
     }
@@ -272,9 +285,7 @@ fn private_directory(path: &Path) -> io::Result<()> {
 /// 持ち主のいない古い索引（電源断・強制終了で残ったもの）を消す。起動のたびに行う。
 /// 鍵はプロセスと一緒に消えているので古い索引はもともと読めないが、ディスクにも残さない。
 /// 動いている別のセッションの索引は、ロックを取れないので消さない。
-///
-/// ponytail: ロックファイルを作ってからロックするまでの一瞬に掃除が重なると、作りかけの索引を消しうる。
-/// その場合は索引を作れず探索検索だけが使えないと示される（FR-SRH-007）。頻発するなら名前を変えて作る。
+/// ロック前のロックファイル（`.pending`）は見ない。作っている途中の索引のものでありうるため。
 pub fn sweep_stale(parent: &Path) {
     let Ok(entries) = fs::read_dir(parent) else {
         return;
