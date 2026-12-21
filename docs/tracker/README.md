@@ -128,7 +128,7 @@
 | T7-04 | IPC の口：Windows の名前付きパイプ（所有者だけの ACL・最初のインスタンス・リモートの拒否・PID・トークンの定数時間の比較・1 接続） | 完了 | `Ipc/Pipe` | — | — |
 | T7-05 | IPC の口：Unix Domain Socket（権限 0700 の使い捨てのフォルダ・先取りの拒否・PID・1 接続） | 完了 | `Ipc/Pipe`（読み書きは Windows と共通）。Linux・macOS の CI で確認 | — | — |
 | T7-06 | hushway の起動・監督・再起動の方針・停止の理由の表示（hushway が止まっても記帳が続く） | 完了 | `Infrastructure/Engine`・`app/Main.hs` | — | — |
-| T7-07 | CI（quiche の下限・`cargo audit`・Haskell の依存の勧告・要件 ID の一覧・テスト・Git のないテスト・ベンチ） | 完了 | `.github/workflows/ci.yml`・`.github/actions/setup`・`ci/`・`justfile`。lint、hasskey（Windows・Linux）、owl（Windows・Linux・macOS）が CI で成功 | — | — |
+| T7-07 | CI（quiche の下限・`cargo audit`・Haskell の依存の勧告・要件 ID の一覧・テスト・外部ツールのないテスト・ベンチ） | 完了 | `.github/workflows/ci.yml`・`.github/actions/setup`・`ci/`・`justfile`。lint、hasskey（Windows・Linux）、owl（Windows・Linux・macOS）が CI で成功 | — | — |
 | T7-08 | `owl serve`（同期の間だけ常駐）・`owl sync start / stop / status` | 完了 | `Infrastructure/Sync/{Control,Serve}`・`Query/SyncView`・`Interface/{Controller,Presenter}/Sync/Service` | — | 最終同期日時と、未同期・隔離中の件数は転送（Phase 9）で加える |
 | T7-09 | justfile（`build`・`test`・`test-without-git`・`lint`・`run`・`bench`・`bench-save`・`bench-compare`・`ci`） | 完了 | `justfile`・`bench/` | — | — |
 

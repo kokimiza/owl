@@ -43,7 +43,7 @@ shittaka（Rust）    探索・類似検索（Qdrant Edge）。Haskell が作る
 依存規則：
 
 - Command と Query の入口（ハンドラ）はどちらも Domain の外にある。Command 側の業務判断はドメイン層だけが担う。ハンドラは受け取った状態でリクエストを解決し、ドメインの判断を一つの Tx（イベント列と新しい状態）にまとめて返すだけで、業務規則も IO も持たない。
-- Domain は他のどの層も import しない。IO・例外・ファイル・ネットワーク・プロセス・時計・乱数・SQLite・Git を持たない。必要な値（現在時刻、生成した ID、法令の規則、保存先の確認結果）は引数で受け取る。
+- Domain は他のどの層も import しない。IO・例外・ファイル・ネットワーク・プロセス・時計・乱数・SQLite・外部ツールを持たない。必要な値（現在時刻、生成した ID、法令の規則、保存先の確認結果）は引数で受け取る。
 - 書き込み側は読み取りモデルに依存しない。読み取りモデルは書き込み側のイベントにだけ依存する。
 - Infrastructure は Domain の型（イベント・識別子）を符号化・復号するために Domain を参照する。
 - Interface は Application と Query を呼び、結果を表示に変換する。Infrastructure のうち Interface が使うのは IO の外殻 `Infrastructure.OpenBook` だけで、保存データへのアクセス（`Store.*`）を直接使わない。
@@ -194,7 +194,7 @@ NFR-MNT-006 に従い、以下に限定する。Haskell 側はネットワーク
 - 静的検査を厳しく強制する：`unsafe_code` は `forbid`。clippy の `all`・`pedantic`・`nursery`・`cargo` を `deny` とし、本体では `unwrap`・`expect`・`panic`・添字・`as` の変換・標準出力への出力を禁止する（テストでは許す）。`cargo fmt --check` と `cargo clippy --all-targets -- -D warnings` が通らなければ CI を止める。
 - 速度：release は `lto = "fat"`・`codegen-units = 1`・`opt-level = 3`。速さのために安全性の検査・`unsafe` を足さない。
 - quiche の下限を `Cargo.toml` と CI で検査し、CI で `cargo audit` を実行する。既知の脆弱性があればリリースを止める。例外にする場合は責任者・理由・期限・代替策を記録する（NFR-SEC-015）。
-- 外部ツール（Git など）に依存しない（DEC-024）。
+- 外部ツールに依存しない（DEC-024）。
 
 ## 3.6. エラー処理
 
