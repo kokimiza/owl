@@ -20,15 +20,12 @@ import Brick.Widgets.Core
     ( Padding (..)
     , emptyWidget
     , padTop
-    , textWidth
     , translateLayer
     , txt
     , vBox
     , withAttr
     )
 import Data.Text (Text)
-
-import Data.Text qualified as T
 
 import Interface.Catalog.Retro (ngMark, okMark)
 import Interface.Preferences (Theme)

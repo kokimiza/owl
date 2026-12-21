@@ -93,15 +93,10 @@ contractContentOf fields form =
                 <$> optionalAmount (cfAmount fields)
                 <*> integerOrZero (cfCycleMonths fields)
                 <*> optionalDate form (cfFirstPayment fields)
-        paymentOf startsOn (amount, cycle, first) = case amount of
-            Nothing -> Nothing
-            Just value ->
-                Just
-                    ( PaymentTerms
-                        (Money JPY value)
-                        (BillingCycle (max 1 cycle))
-                        (fromMaybe startsOn first)
-                    )
+        paymentOf startsOn (given, months, first) =
+            fmap
+                (\value -> PaymentTerms (Money JPY value) (BillingCycle (max 1 months)) (fromMaybe startsOn first))
+                given
         integerOrZero key =
             parsed
                 form

@@ -70,8 +70,8 @@ standingOn day check
     | otherwise = case checkStatus check of
         RegistrationUnknown -> StandingUnknown
         RegistrationInactive -> StandingNotRegistered
-        RegistrationActive from until
-            | from <= day && maybe True (day <=) until -> StandingRegistered
+        RegistrationActive from to
+            | from <= day && maybe True (day <=) to -> StandingRegistered
             | otherwise -> StandingNotRegistered
 
 

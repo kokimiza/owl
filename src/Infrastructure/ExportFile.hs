@@ -153,7 +153,11 @@ jsonBytes value = BS.toStrict (Builder.toLazyByteString (render 0 value <> "\n")
             ValueList values -> block depth "[" "]" (map (render (depth + 1)) values)
             ValueObject [] -> "{}"
             ValueObject pairs ->
-                block depth "{" "}" [TE.encodeUtf8Builder (jsonString key) <> ": " <> render (depth + 1) item | (key, item) <- pairs]
+                block
+                    depth
+                    "{"
+                    "}"
+                    [TE.encodeUtf8Builder (jsonString key) <> ": " <> render (depth + 1) item | (key, item) <- pairs]
         block depth open close items =
             open
                 <> "\n"

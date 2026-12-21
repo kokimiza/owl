@@ -3,6 +3,7 @@ module Infrastructure.Store.Object
     ( objectPath
     , objectFiles
     , encodeObject
+    , sealVerified
     , decodeObject
     , currentKeyVersion
     )
@@ -94,6 +95,22 @@ encodeObject keys peer objectId (Id repository) kind body = do
                                 secret
                                 kind
                                 body
+
+
+{- | 封をした保存オブジェクトを、この端末自身が読み戻せることまで確かめる。読み戻せなければ書かない
+（例：参加したばかりの端末が、複製が自分の登録に追いつく前の Epoch で署名すると、自分の帳簿が読めなくなる。9.10.3）。
+-}
+sealVerified
+    :: KeyStore -> UUID -> UUID -> BookId -> Text -> Value -> IO (Either String LBS.ByteString)
+sealVerified keys peer objectId book kind body = do
+    sealed <- encodeObject keys peer objectId book kind body
+    case sealed of
+        Left e -> pure (Left e)
+        Right bytes -> do
+            readBack <- decodeObject keys peer book (Just objectId) (LBS.toStrict bytes)
+            pure case readBack of
+                Left reason -> Left ("この端末が検証できない署名になる：" <> reason)
+                Right _ -> Right bytes
 
 
 decodeObject

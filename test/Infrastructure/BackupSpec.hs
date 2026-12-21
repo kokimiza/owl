@@ -18,16 +18,20 @@ import Test.Hspec
 
 import Data.Aeson qualified as Aeson
 import Data.Aeson.KeyMap qualified as KeyMap
+import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 
 import Domain.Book (TxHeader (..), bookEvidence)
 import Domain.Evidence (findAllEvidence)
+import Domain.Shared.Id (Id (..))
 import Infrastructure.Backup
+import Infrastructure.Crypto.KeyStore (KeySlot (DataKey), writeKey)
+import Infrastructure.Store.Identity (loadIdentity)
 import Infrastructure.Store.Layout (StoreReason (..))
 import Infrastructure.Store.Object (objectFiles)
 import Infrastructure.Store.Tx (LoadReport (..), StoredBook (..), appendTx, loadBook)
 import Support.History
-import Support.Store (otherPeer, registerTestKeys, testKeys, testPeer)
+import Support.Store (memoryKeyStore, otherPeer, registerTestKeys, testKeys, testPeer)
 import Support.TempDir (withTempDir)
 
 
@@ -65,14 +69,14 @@ spec = do
             withBackup \h backup parent -> do
                 result <- restoreBook testKeys backup (parent </> "restored") otherPeer
                 case result of
-                    Right r -> do
+                    Right (RestoredVerified r) -> do
                         restoredMatches r `shouldBe` True
                         restoredTxCount r `shouldBe` length (historyTxs h)
                         -- 新しい端末にはまだ自分の Manifest がない：Tx は次の書込で Manifest に含める
                         length (reportPending (restoredReport r)) `shouldBe` length (historyTxs h)
                         stored <- loadBook testKeys (parent </> "restored") otherPeer >>= either (fail . show) pure
                         storedState stored `shouldBe` historyState h
-                    Left e -> expectationFailure (show e)
+                    other -> expectationFailure (show other)
         it "verifies a backup without any key, and the backup holds no device-local data" $
             withBackup \h backup _ -> do
                 verifyBackup backup `returnsSatisfying` either (const False) (> 0)
@@ -98,6 +102,31 @@ spec = do
                 backupBook testKeys book testPeer True dest now `shouldReturn` Left OriginalsUnsupported
                 listDirectory dest `shouldReturn` []
 
+    describe "BK5 9.14.2・9.10.3 参加する前の新しい端末への復元（鍵はまだない）" $ do
+        it "places the copy after checking the catalog and hashes, leaving the content check to joining" $
+            withBackup \h backup parent -> do
+                fresh <- memoryKeyStore
+                result <- restoreBook fresh backup (parent </> "copy") otherPeer
+                result `shouldBe` Right (RestoredAwaitingKeys (parent </> "copy") (length (historyTxs h)))
+                loadIdentity (parent </> "copy") `returnsSatisfying` either (const False) (/= Nothing)
+                (length <$> objectFiles (parent </> "copy")) `shouldReturn` length (historyTxs h)
+        it "still refuses an altered backup when the device holds no key" $
+            withBackup \_ backup parent -> do
+                files <- map snd <$> objectFiles backup
+                case files of
+                    f : _ -> do
+                        BS.appendFile f "x"
+                        fresh <- memoryKeyStore
+                        restoreBook fresh backup (parent </> "copy") otherPeer
+                            `returnsSatisfying` either (const True) (const False)
+                        doesDirectoryExist (parent </> "copy") `shouldReturn` False
+                    [] -> expectationFailure "no objects"
+        it "reads the content when the device holds the key (a member restoring its own book)" $
+            withBackup \_ backup parent ->
+                restoreBook testKeys backup (parent </> "restored") otherPeer `returnsSatisfying` \case
+                    Right (RestoredVerified r) -> restoredMatches r
+                    _ -> False
+
     describe "BK2 NFR-BKP-005 既存のものを上書きしない" $ do
         it "refuses to restore into a folder that is not empty and leaves it as it was" $
             withBackup \_ backup parent -> do
@@ -109,8 +138,9 @@ spec = do
         it "restores into an existing empty folder" $
             withBackup \_ backup parent -> do
                 createDirectory (parent </> "empty")
-                restoreBook testKeys backup (parent </> "empty") otherPeer
-                    `returnsSatisfying` either (const False) restoredMatches
+                restoreBook testKeys backup (parent </> "empty") otherPeer `returnsSatisfying` \case
+                    Right (RestoredVerified r) -> restoredMatches r
+                    _ -> False
         it "refuses to write a second backup with the same name" $
             withTempDir \book -> withTempDir \dest -> do
                 saved book =<< closingHistory
@@ -118,6 +148,30 @@ spec = do
                 backupBook testKeys book testPeer False dest now `returnsSatisfying` \case
                     Left (TargetExists _) -> True
                     _ -> False
+
+        it "keeps a working folder it did not make, refusing instead of deleting it" $
+            withBackup \_ backup parent -> do
+                let
+                    staging = parent </> "restored.restoring"
+                createDirectory staging
+                BS.writeFile (staging </> "keep.txt") "mine"
+                restoreBook testKeys backup (parent </> "restored") otherPeer
+                    `shouldReturn` Left (TargetExists staging)
+                listDirectory staging `shouldReturn` ["keep.txt"]
+                doesDirectoryExist (parent </> "restored") `shouldReturn` False
+        it "removes only its own working folder when the content check fails, creating no book" $
+            withBackup \_ backup parent -> do
+                identity <- loadIdentity backup
+                case identity of
+                    Right (Just (Id repository)) -> do
+                        -- 違うデータ鍵を持つ端末：鍵はあるが、中身を読めない
+                        wrong <- memoryKeyStore
+                        _ <- writeKey wrong repository otherPeer (DataKey 1) (BA.pack (replicate 32 7))
+                        restoreBook wrong backup (parent </> "restored") otherPeer `returnsSatisfying` \case
+                            Left (RestoredUnreadable _) -> True
+                            _ -> False
+                        listDirectory parent `shouldReturn` []
+                    other -> expectationFailure ("no book identity: " <> show other)
 
     describe "BK3 NFR-BKP-004 壊れたバックアップを復元しない" $ do
         let

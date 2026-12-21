@@ -60,8 +60,8 @@ cycleMonthsText lang p0 = cycleMonths (localeOf lang) p0
 
 
 detailText :: Language -> Text -> Text -> Text -> Text -> Text -> Text
-detailText lang renewal notice payment evidence note =
-    detail (localeOf lang) evidence note notice payment renewal
+detailText lang renewalValue noticeValue paymentValue evidenceValue noteValue =
+    detail (localeOf lang) evidenceValue noteValue noticeValue paymentValue renewalValue
 
 
 emptyText :: Language -> Text
@@ -101,8 +101,8 @@ kindSubscriptionText lang = kindSubscription (localeOf lang)
 
 
 lineText :: Language -> Text -> Text -> Text -> Text -> Text -> Text -> Text
-lineText lang ident title kind counterparty period state =
-    line (localeOf lang) counterparty ident kind period state title
+lineText lang ident title kind counterparty periodValue state =
+    line (localeOf lang) counterparty ident kind periodValue state title
 
 
 noCounterpartyText :: Language -> Text
@@ -166,4 +166,4 @@ stateTerminatedText lang p0 = stateTerminated (localeOf lang) p0
 
 
 paymentShortText :: Language -> Text -> Text -> Text
-paymentShortText lang amount cycle = paymentShort (localeOf lang) amount cycle
+paymentShortText lang amount months = paymentShort (localeOf lang) amount months

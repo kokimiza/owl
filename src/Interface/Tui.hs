@@ -661,7 +661,9 @@ draw t =
 -- | 一定間隔の描き直しが要るか：遷移を待つ行・索引の準備の行・動いている通信の表示のどれかがあるとき。
 isMoving :: Tui -> UTCTime -> Bool
 isMoving t now =
-    isJust (pending t) || preparing || isPulseMoving (fromIntegral (prefPulseSeconds (shown t))) now (pulse t)
+    isJust (pending t)
+        || preparing
+        || isPulseMoving (fromIntegral (prefPulseSeconds (shown t))) now (pulse t)
     where
         preparing = case finder t of
             Preparing _ _ -> True

@@ -9,10 +9,9 @@ where
 import Control.Exception (bracket)
 import Data.Maybe (fromMaybe)
 import Data.UUID.Types (UUID)
-import System.IO (hFlush, hGetEcho, hIsTerminalDevice, hSetEcho, stderr, stdin, stdout)
+import System.IO (hFlush, hGetEcho, hIsEOF, hIsTerminalDevice, hSetEcho, stderr, stdin, stdout)
 
 import Data.ByteString.Char8 qualified as BS
-import Data.Text qualified as T
 import Data.Text.IO qualified as TIO
 
 import Domain.Membership (memberPeer)
@@ -24,7 +23,7 @@ import Infrastructure.OpenBook hiding (Malformed)
 import Interface.Catalog.Cli.Maintenance (recoveryCodeUnreadableText)
 import Interface.Catalog.Cli.Peer
 import Interface.Catalog.Language (Language)
-import Interface.Catalog.Token (approvalTokens, defaultActorName, defaultPeerListen)
+import Interface.Catalog.Token (defaultActorName, defaultPeerListen, isApproval)
 import Interface.Cli (PeerAction (..), SecretText (..))
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Notice (Notice (..), Tone (..))
@@ -57,8 +56,11 @@ runPeers lang exe keys peer book = \case
                     ( \fingerprint -> do
                         TIO.hPutStr stderr (inviteApproveText lang fingerprint)
                         hFlush stderr
-                        answer <- TIO.getLine
-                        pure (T.toLower (T.strip answer) `elem` approvalTokens)
+                        -- 入力が終わっていれば（端末が閉じた・パイプの終わり）承認しない
+                        ended <- hIsEOF stdin
+                        if ended
+                            then pure False
+                            else isApproval <$> TIO.getLine
                     )
                     >>= either
                         (pure . presentPeerError lang)

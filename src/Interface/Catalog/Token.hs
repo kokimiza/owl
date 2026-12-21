@@ -4,7 +4,7 @@
 -}
 module Interface.Catalog.Token
     ( yesNoTokens
-    , approvalTokens
+    , isApproval
     , defaultPeerListen
     , factKindTokens
     , treatmentTokens
@@ -65,9 +65,9 @@ yesNoTokens :: [(Text, Bool)]
 yesNoTokens = [("はい", True), ("いいえ", False)]
 
 
--- | 端末の参加を承認する答え。これ以外は承認しない。
-approvalTokens :: [Text]
-approvalTokens = ["はい"]
+-- | 端末の参加を承認する答えか（問い合わせの @[y/N]@ に合わせる）。これ以外は承認しない。
+isApproval :: Text -> Bool
+isApproval answer = T.toLower (T.strip answer) `elem` ["y", "yes", "はい"]
 
 
 -- | 端末の招待で待ち受ける既定のアドレス。

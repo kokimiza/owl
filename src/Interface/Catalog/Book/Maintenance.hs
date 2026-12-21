@@ -59,6 +59,7 @@ data MaintenanceMessage
     | RestoredMatches
     | RestoredDiffers
     | RegisterBeforeSync
+    | RestoredAwaitingKeysMessage Text Int
     | BookUnreadable
     | NotABookFolder Text
     | OriginalsNotSupported
@@ -99,6 +100,7 @@ maintenanceText lang = \case
     RestoredMatches -> restoredMatches loc
     RestoredDiffers -> restoredDiffers loc
     RegisterBeforeSync -> registerBeforeSync loc
+    RestoredAwaitingKeysMessage dir objects -> restoredAwaitingKeys loc dir objects
     BookUnreadable -> bookUnreadable loc
     NotABookFolder path -> notABookFolder loc path
     OriginalsNotSupported -> originalsNotSupported loc

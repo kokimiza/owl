@@ -108,10 +108,11 @@ presentVerify lang = \case
     Right n -> done lang [BackupIntact n]
 
 
-presentRestore :: Language -> Either BackupError RestoreReport -> Outcome
+presentRestore :: Language -> Either BackupError Restored -> Outcome
 presentRestore lang = \case
     Left e -> backupFailure lang e
-    Right r
+    Right (RestoredAwaitingKeys dir objects) -> done lang [RestoredAwaitingKeysMessage (T.pack dir) objects]
+    Right (RestoredVerified r)
         | restoredMatches r ->
             done
                 lang

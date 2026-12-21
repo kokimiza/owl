@@ -1369,6 +1369,8 @@ impl Driver {
             if let Ok(socket) = socket {
                 let _ignored =
                     socket.join_multicast_v4(mdns::MULTICAST.0, std::net::Ipv4Addr::UNSPECIFIED);
+                // 自分の広告を受け取って自分へ接続しない（全アドレスで待ち受ける広告は送信元で解くため）
+                let _ignored = socket.set_multicast_loop_v4(false);
                 self.mdns_socket = Some(socket);
             } else {
                 return;
@@ -1379,6 +1381,7 @@ impl Driver {
                 UdpSocket::bind((std::net::Ipv6Addr::UNSPECIFIED, mdns::MULTICAST_V6.1)).await
         {
             let _ignored = socket.join_multicast_v6(&mdns::MULTICAST_V6.0, 0);
+            let _ignored = socket.set_multicast_loop_v6(false);
             self.mdns_socket_v6 = Some(socket);
         }
         let due = self
@@ -1407,29 +1410,31 @@ impl Driver {
         let mut buf = [0_u8; 2048];
         let mut found_addrs = Vec::new();
         if let Some(socket) = &self.mdns_socket {
-            while let Ok((len, _from)) =
+            while let Ok((len, from)) =
                 tokio::time::timeout(Duration::from_millis(1), socket.recv_from(&mut buf))
                     .await
                     .unwrap_or_else(|_| Err(io::Error::from(io::ErrorKind::WouldBlock)))
             {
                 if let Some(found) = mdns::parse_advertisement(buf.get(..len).unwrap_or_default()) {
                     let ours = hex_bytes(&self.discovery);
-                    if found.org == ours && found.addr != self.addr {
-                        found_addrs.push(found.addr);
+                    let reachable = mdns::reachable_at(&found, from);
+                    if found.org == ours && reachable != self.addr {
+                        found_addrs.push(reachable);
                     }
                 }
             }
         }
         if let Some(socket) = &self.mdns_socket_v6 {
-            while let Ok((len, _from)) =
+            while let Ok((len, from)) =
                 tokio::time::timeout(Duration::from_millis(1), socket.recv_from(&mut buf))
                     .await
                     .unwrap_or_else(|_| Err(io::Error::from(io::ErrorKind::WouldBlock)))
             {
                 if let Some(found) = mdns::parse_advertisement(buf.get(..len).unwrap_or_default()) {
                     let ours = hex_bytes(&self.discovery);
-                    if found.org == ours && found.addr != self.addr {
-                        found_addrs.push(found.addr);
+                    let reachable = mdns::reachable_at(&found, from);
+                    if found.org == ours && reachable != self.addr {
+                        found_addrs.push(reachable);
                     }
                 }
             }

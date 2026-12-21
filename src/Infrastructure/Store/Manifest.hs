@@ -61,7 +61,7 @@ import Infrastructure.Store.Layout
     , stateDir
     , writeDurably
     )
-import Infrastructure.Store.Object (decodeObject, encodeObject)
+import Infrastructure.Store.Object (decodeObject, sealVerified)
 
 
 data Manifest = Manifest {
@@ -173,7 +173,7 @@ saveManifest keys root book objectId m = do
 
 
 sealManifest :: KeyStore -> BookId -> UUID -> Manifest -> IO (Either String LBS.ByteString)
-sealManifest keys book objectId m = encodeObject keys (manifestPeer m) objectId book "Manifest" (encodeManifest book m)
+sealManifest keys book objectId m = sealVerified keys (manifestPeer m) objectId book "Manifest" (encodeManifest book m)
 
 
 hashOf :: BookId -> Manifest -> ManifestHash

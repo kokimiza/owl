@@ -68,6 +68,10 @@
     "plural": { "param": "count", "forms": { "one": "Info: {count} transaction was saved before the manifest was updated; the next save includes it.", "other": "Info: {count} transactions were saved before the manifest was updated; the next save includes them." } }
   },
   "RegisterBeforeSync": { "text": "Register this device again before syncing the restored book." },
+  "RestoredAwaitingKeys": {
+    "$params": { "folder": "Text", "objects": "Int" },
+    "text": "Placed a copy of the book in {folder} after checking {objects} objects against the backup catalog. This device has no key for the book yet, so its contents are checked when it joins (owl peer join)."
+  },
   "RemoveLeftovers": { "text": "It is not a record. Delete it after checking." },
   "Restored": {
     "$params": { "folder": "Text", "transactions": "Int" },

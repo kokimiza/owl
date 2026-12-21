@@ -23,6 +23,7 @@
   "OriginalsNotSupported": { "text": "--with-originals には保存先（Storage Provider）が必要ですが、この OWL にはまだありません。何も書いていません。" },
   "PendingTxs": { "plural": { "param": "count", "forms": { "other": "Info：Manifest の更新の前に保存された Tx が {count} 件あります。次の保存で含めます。" } } },
   "RegisterBeforeSync": { "text": "復元した帳簿を同期する前に、この端末を登録し直してください。" },
+  "RestoredAwaitingKeys": { "text": "バックアップの目録とオブジェクト {objects} 個を照合し、帳簿の複製を {folder} に置きました。この端末はまだ帳簿の鍵を持たないため、中身は参加するとき（owl peer join）に確かめます。" },
   "RemoveLeftovers": { "text": "記録ではありません。確かめてから削除してください。" },
   "Restored": { "plural": { "param": "transactions", "forms": { "other": "Tx {transactions} 件を {folder} に復元し、再生しました。" } } },
   "RestoredBookUnreadable": { "text": "復元した帳簿を読めません：" },

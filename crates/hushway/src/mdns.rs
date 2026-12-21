@@ -199,6 +199,17 @@ pub fn parse_advertisement(packet: &[u8]) -> Option<Discovered> {
     })
 }
 
+/// 広告から接続先を決める。全アドレスで待ち受ける端末は `0.0.0.0`・`::` を広告するので、
+/// そのときは広告が届いた送信元の IP に、広告されたポートを合わせる。
+#[must_use]
+pub const fn reachable_at(found: &Discovered, from: SocketAddr) -> SocketAddr {
+    if found.addr.ip().is_unspecified() {
+        SocketAddr::new(from.ip(), found.addr.port())
+    } else {
+        found.addr
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -219,6 +230,28 @@ mod tests {
         let packet = advertisement("abc123", &[0xde, 0xad], addr);
         let found = parse_advertisement(&packet).expect("parse");
         assert_eq!(found.addr, addr);
+    }
+
+    #[test]
+    fn dec_026_mdns_an_unspecified_advertisement_is_reached_at_its_sender() {
+        let from = SocketAddr::from(([172, 30, 0, 11], 5353));
+        for listen in [
+            SocketAddr::from(([0, 0, 0, 0], 4433)),
+            SocketAddr::from((Ipv6Addr::UNSPECIFIED, 4433)),
+        ] {
+            let packet = advertisement("abc123", &[0xde, 0xad], listen);
+            let found = parse_advertisement(&packet).expect("parse");
+            assert_eq!(reachable_at(&found, from), SocketAddr::from(([172, 30, 0, 11], 4433)));
+        }
+    }
+
+    #[test]
+    fn dec_026_mdns_a_specific_advertisement_is_kept() {
+        let advertised = SocketAddr::from(([192, 168, 1, 2], 4433));
+        let packet = advertisement("abc123", &[0xde, 0xad], advertised);
+        let found = parse_advertisement(&packet).expect("parse");
+        let from = SocketAddr::from(([192, 168, 1, 9], 5353));
+        assert_eq!(reachable_at(&found, from), advertised);
     }
 
     #[test]

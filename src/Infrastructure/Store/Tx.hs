@@ -88,9 +88,9 @@ import Infrastructure.Store.Manifest
 import Infrastructure.Store.Object
     ( currentKeyVersion
     , decodeObject
-    , encodeObject
     , objectFiles
     , objectPath
+    , sealVerified
     )
 import Infrastructure.Store.StateCache (StateCache (..), readStateCache, writeStateCache)
 
@@ -573,7 +573,7 @@ appendMigratedTx keys origin root peer expected header events proofs = guarded $
                                     tips
                                     (Map.size (storedTxs current) + 1)
                                     (txRecordedAt header)
-                        sealed <- encodeObject keys peer objectId book "Tx" body >>= either fail pure
+                        sealed <- sealVerified keys peer objectId book "Tx" body >>= either fail pure
                         sealedManifest <- sealManifest keys book (ids 1) manifest >>= either fail pure
                         when (Map.null (storedTxs current) && null (reportUnreachable (storedReport current))) $
                             saveIdentityWithOrganization

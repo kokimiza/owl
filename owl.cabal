@@ -902,6 +902,7 @@ test-suite owl-test
         Infrastructure.Storage.S3Spec
         Infrastructure.Storage.NasSpec
         Infrastructure.Storage.ProviderIntegrationSpec
+        Infrastructure.OpenBook.PeersSpec
         Infrastructure.Storage.ProviderConfigSpec
         Infrastructure.Sync.ControlSpec
         Infrastructure.Sync.ServeSpec
@@ -958,6 +959,7 @@ test-suite owl-test
         Interface.LiteralSpec
         LayerSpec
         Interface.CliSpec
+        Interface.Catalog.TokenSpec
         Interface.Utf8Spec
         Interface.View.NoticeSpec
         Interface.View.RetroSpec

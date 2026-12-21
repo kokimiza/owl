@@ -30,6 +30,7 @@ import Control.Concurrent (threadDelay)
 import Control.Exception (IOException, bracket, try)
 import Control.Monad (guard, when)
 import Data.Aeson (object, (.:), (.:?), (.=))
+import Data.Foldable (traverse_)
 import Data.List (find)
 import Data.Text (Text)
 import GHC.IO.Handle (LockMode (ExclusiveLock), hTryLock)
@@ -57,7 +58,7 @@ import Query.SyncView (SavedStatus (..), SyncReport (..), SyncView (..))
 
 
 #if defined(mingw32_HOST_OS)
-import Data.Foldable (for_, traverse_)
+import Data.Foldable (for_)
 import System.Win32.Types (BOOL, DWORD, HANDLE)
 #endif
 

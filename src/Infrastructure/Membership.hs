@@ -11,6 +11,9 @@ module Infrastructure.Membership
     , signPeerProof
     , verifyPeerProof
     , membershipAuthenticator
+    , decodePairResponse
+    , provisionalMembership
+    , saveJoinedMembership
     , InviteCode (..)
     , encodeInviteCode
     , decodeInviteCode
@@ -25,23 +28,29 @@ module Infrastructure.Membership
     )
 where
 
+import Control.Exception (IOException, try)
 import Control.Monad (guard, unless, when)
 import Crypto.Error (CryptoFailable (..))
+import Data.Aeson (Value (..), (.:))
 import Data.ByteArray (ScrubbedBytes)
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
 import Data.ByteString (ByteString)
 import Data.Foldable (traverse_)
+import Data.Functor ((<&>))
 import Data.Maybe (isJust)
 import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime, utcTimeToPOSIXSeconds)
 import Data.UUID.Types (UUID)
 import Data.Word (Word32)
+import System.FilePath ((</>))
 
 import Crypto.Hash qualified as Hash
 import Crypto.MAC.HMAC qualified as HMAC
 import Crypto.PubKey.Curve25519 qualified as X25519
 import Crypto.PubKey.Ed25519 qualified as Ed
+import Data.Aeson qualified as Aeson
+import Data.Aeson.Types qualified as Aeson
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.ByteString.Builder qualified as Builder
@@ -54,7 +63,7 @@ import Domain.Book (BookId, bookMembership)
 import Domain.Membership
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..))
-import Infrastructure.Codec (canonicalJson)
+import Infrastructure.Codec (canonicalJson, parseStored)
 import Infrastructure.Crypto
     ( KeyPurpose (..)
     , WrapTarget (..)
@@ -67,7 +76,7 @@ import Infrastructure.Crypto.KeyStore (KeySlot (..), KeyStore, readKey, writeKey
 import Infrastructure.Engine (Authenticator (..))
 import Infrastructure.Ipc.Message (exporterBytes)
 import Infrastructure.Store.KeyEnvelope
-import Infrastructure.Store.Layout (writeDurably)
+import Infrastructure.Store.Layout (readStrict, stateDir, writeDurably)
 import Infrastructure.Store.Object (objectPath)
 import Infrastructure.Store.Tx (StoredBook (..), loadBook)
 import Query.NetworkPulse (ConnRole (..))
@@ -238,19 +247,33 @@ verifyPeerProof state org book own ownRole claimed exporter proof =
 
 {- | Membership に基づく認証。証明のたびに帳簿を読み直す（失効をすぐ反映する）。
 組織がなければ証明を出さず、相手も受け入れない。
+
+参加したばかりの端末の複製は、組織の作成や自分の登録（PeerAdded）より前のことがある。
+その間は参加のときに検証した構成員の一覧（'saveJoinedMembership'）で証明し、相手を確かめる。
+認証できなければ同期できず、同期できなければ複製が追いつかないため。帳簿に自分の登録
+（失効したものを含む）が現れたら帳簿だけに拠る。相手の失効は、相手側の帳簿で判定される。
 -}
 membershipAuthenticator :: KeyStore -> FilePath -> UUID -> Authenticator
 membershipAuthenticator keys root peer =
     Authenticator prove verify (\_ -> pure Nothing) (\_ _ -> pure Nothing)
     where
-        load = loadBook keys root peer
-        prove exporter role claimed = do
-            loaded <- load
+        -- 認証に使う帳簿・組織・Membership
+        current = do
+            loaded <- loadBook keys root peer
             case loaded of
                 Right stored
-                    | Just book@(Id repository) <- storedBookId stored
-                    , Just org <- membershipOrganization membership
-                    , isJust (currentMember (Id peer) membership) -> do
+                    | Just book <- storedBookId stored -> do
+                        let
+                            membership = bookMembership (storedState stored)
+                            recordsSelf = any ((== Id peer) . memberPeer) (findAllMembers membership)
+                        if recordsSelf
+                            then pure ((book,,membership) <$> membershipOrganization membership)
+                            else fmap (\(org, joined) -> (book, org, joined)) <$> loadJoinedMembership root book
+                _ -> pure Nothing
+        prove exporter role claimed =
+            current >>= \case
+                Just (book@(Id repository), org, membership)
+                    | isJust (currentMember (Id peer) membership) -> do
                         seed <- readKey keys repository peer SigningKey
                         pure case seed of
                             Right (Just secret) ->
@@ -264,27 +287,84 @@ membershipAuthenticator keys root peer =
                                     (membershipEpoch membership)
                                     role
                             _ -> Nothing
-                    where
-                        membership = bookMembership (storedState stored)
                 _ -> pure Nothing
-        verify exporter role claimed proof = do
-            loaded <- load
-            pure case loaded of
-                Right stored
-                    | Just book <- storedBookId stored
-                    , Just org <- membershipOrganization membership ->
-                        verifyPeerProof
-                            membership
-                            org
-                            book
-                            peer
-                            role
-                            claimed
-                            (exporterBytes exporter)
-                            proof
-                    where
-                        membership = bookMembership (storedState stored)
-                _ -> False
+        verify exporter role claimed proof =
+            current <&> \case
+                Just (book, org, membership) ->
+                    verifyPeerProof
+                        membership
+                        org
+                        book
+                        peer
+                        role
+                        claimed
+                        (exporterBytes exporter)
+                        proof
+                Nothing -> False
+
+
+-- | 参加のときに受け取った値（構成員の一覧と包装された鍵）。端末ごとのファイルで、同期しない。
+joinedMembershipFile :: FilePath -> FilePath
+joinedMembershipFile root = stateDir root </> "joined-membership.json"
+
+
+-- | 検証を終えた参加の応答を、複製が追いつくまでの認証のために残す。
+saveJoinedMembership :: FilePath -> ByteString -> IO ()
+saveJoinedMembership root payload = writeDurably root True (joinedMembershipFile root) (LBS.fromStrict payload)
+
+
+-- | 残した参加の応答から、この帳簿の組織と Membership を作る。なければ・読めなければ・別の帳簿なら 'Nothing'。
+loadJoinedMembership :: FilePath -> BookId -> IO (Maybe (OrganizationId, MembershipState))
+loadJoinedMembership root book = do
+    raw <- try @IOException (readStrict (joinedMembershipFile root))
+    pure do
+        (org, joinedBook, members, _) <- either (const Nothing) decodePairResponse raw
+        guard (joinedBook == book)
+        (org,) <$> provisionalMembership org members
+
+
+{- | 構成員の一覧だけから作る Membership（9.10.3）。Root 鍵の署名は確かめられないので、
+包装した端末の権限と署名・参加した端末の登録の確認にだけ使う。
+-}
+provisionalMembership :: OrganizationId -> [Member] -> Maybe MembershipState
+provisionalMembership org members =
+    (\root -> membershipFromSegments org root latest 1 members)
+        <$> mkOrganizationRootKey (BS.replicate 32 0)
+    where
+        latest = foldl' max (Epoch 1) (map memberGrantedAt members)
+
+
+decodePairResponse
+    :: ByteString -> Maybe (OrganizationId, BookId, [Member], [KeyEnvelope])
+decodePairResponse bytes = do
+    value <- Aeson.decodeStrict bytes
+    Aeson.parseMaybe
+        ( Aeson.withObject "PairResponse" \o -> do
+            format <- o .: "format"
+            kind <- o .: "kind"
+            unless (format == (1 :: Int) && kind == ("PairResponse" :: Text)) (fail "PairResponse でない")
+            org <- field o "organization"
+            book <- field o "book"
+            memberValues <- o .: "members"
+            members <- traverse decodeMember memberValues
+            envelopeValues <- o .: "envelopes"
+            envelopes <- traverse (either fail pure . decodeKeyEnvelope) envelopeValues
+            pure (org, book, members, envelopes)
+        )
+        value
+    where
+        field o k = o .: k >>= either fail pure . parseStored
+        decodeMember = Aeson.withObject "member" \o -> do
+            peer <- field o "peer"
+            signing <- field o "signing"
+            exchange <- field o "exchange"
+            role <- field o "role"
+            granted <- field o "grantedAt"
+            revoked <-
+                o .: "revokedAt" >>= \case
+                    Null -> pure Nothing
+                    v -> Just <$> either fail pure (parseStored v)
+            pure (mkMemberSegment peer signing exchange role granted revoked)
 
 
 -- | 招待コード（9.10.3）：組織・帳簿・招待・秘密・期限・招待した端末のアドレス。

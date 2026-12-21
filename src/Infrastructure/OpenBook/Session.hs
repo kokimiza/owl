@@ -28,6 +28,7 @@ module Infrastructure.OpenBook.Session
     , BackupDamage (..)
     , BackupReport (..)
     , RestoreReport (..)
+    , Restored (..)
     , backupBook
     , verifyBackup
     , restoreBook
@@ -69,6 +70,7 @@ import Infrastructure.Backup
     , BackupError (..)
     , BackupReport (..)
     , RestoreReport (..)
+    , Restored (..)
     , backupBook
     , restoreBook
     , verifyBackup

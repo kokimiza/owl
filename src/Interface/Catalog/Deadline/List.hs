@@ -79,8 +79,8 @@ categoryTaxPaymentText lang = categoryTaxPayment (localeOf lang)
 
 
 detailText :: Language -> Text -> Text -> Text -> Text -> Text -> Text
-detailText lang basis note amount original uncertain =
-    detail (localeOf lang) amount basis note original uncertain
+detailText lang basisValue noteValue amountValue originalValue uncertainValue =
+    detail (localeOf lang) amountValue basisValue noteValue originalValue uncertainValue
 
 
 emptyText :: Language -> Text

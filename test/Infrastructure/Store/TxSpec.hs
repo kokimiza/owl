@@ -1,6 +1,7 @@
 -- | Canonical Store の Tx の保存と読込（設計書 9.2〜9.6）：Envelope・Tx DAG・Manifest・書込の手順・障害の注入。
 module Infrastructure.Store.TxSpec (spec) where
 
+import Control.Exception (IOException, try)
 import Data.Foldable (for_, toList)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
@@ -32,6 +33,7 @@ import Domain.Shared.Digest (TxDigest, sha256)
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..), Kind (KTx))
 import Infrastructure.Codec (TxBody (..), canonicalJson, encodeTxBody)
+import Infrastructure.Crypto.KeyStore (KeySlot (..), readKey, writeKey)
 import Infrastructure.IdGen (generateId)
 import Infrastructure.Store.Identity (identityFile, loadIdentity)
 import Infrastructure.Store.Layout (lockDir, manifestsDir, objectsDir)
@@ -40,7 +42,14 @@ import Infrastructure.Store.Object (encodeObject, objectFiles, objectPath)
 import Infrastructure.Store.Tx hiding (appendTx)
 import Support.Fixtures (mkId)
 import Support.History
-import Support.Store (otherPeer, registerTestKeys, storedTxCount, testKeys, testPeer)
+import Support.Store
+    ( memoryKeyStore
+    , otherPeer
+    , registerTestKeys
+    , storedTxCount
+    , testKeys
+    , testPeer
+    )
 import Support.TempDir (withTempDir)
 
 import Infrastructure.Store.Tx qualified as Tx
@@ -471,6 +480,30 @@ spec = around withTempDir do
             Id o <- generateId
             _ <- saveManifest testKeys root book o m {manifestTxCount = manifestTxCount m + 1}
             problemsOf <$> loaded root `shouldReturn` [CountMismatch (length txs + 1) (length txs)]
+        it
+            "9.10.3 refuses to sign a manifest at an epoch this device cannot verify, keeping the book readable"
+            \root -> do
+                h <- closingHistory
+                let
+                    txs = recordedTxs h
+                saveAll root txs
+                book@(Id repository) <- bookOf txs
+                m <- manifestOf root book
+                -- 参加したばかりの端末に当たる鍵の置き場：自分の公開鍵の登録（ピン）が Epoch 2 からしかない。
+                -- 複製が追いつく前の Epoch 1 で署名すると、この端末自身が読めなくなる
+                joined <- memoryKeyStore
+                let
+                    copied from to = do
+                        key <-
+                            readKey testKeys repository testPeer from >>= either (fail . show) (maybe (fail (show from)) pure)
+                        writeKey joined repository testPeer to key >>= either (fail . show) pure
+                copied (DataKey 1) (DataKey 1)
+                copied SigningKey SigningKey
+                copied (TrustedSigner testPeer 1) (TrustedSigner testPeer 2)
+                Id o <- generateId
+                written <- try @IOException (saveManifest joined root book o m {manifestEpoch = Epoch 1})
+                either (const True) (const False) written `shouldBe` True
+                manifestOf root book `shouldReturn` m
         it "9.6 a transaction copied in from elsewhere is not adopted (not reachable from the manifest)" \root -> do
             h <- closingHistory
             let

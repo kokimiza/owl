@@ -54,6 +54,13 @@ bench-compare:
     {{bench_run}}"{{bench_opts}} --baseline bench/green.csv --fail-if-slower 20 --csv bench/refactor.csv"
     {{python}} bench/compare.py bench/green.csv bench/refactor.csv 5
 
+# 2 台の結合テスト（Docker の Linux コンテナ 2 台を実 QUIC と mDNS でつなぐ。test/e2e/two_peers.py）
+e2e-image:
+    docker build -f docker/e2e/Dockerfile -t owl-e2e .
+
+e2e: e2e-image
+    {{python}} test/e2e/two_peers.py
+
 # CI と同じ検査（ベンチは比較せず、すべて動くことを確かめる）
 ci: lint test test-without-git bench
 

@@ -618,89 +618,35 @@ acceptPairResponse
     -> IO (Either PeerError Epoch)
 acceptPairResponse keys peer root book@(Id repository) code claimed payload =
     case decodePairResponse payload of
-        Nothing -> pure (Left PeerPairingFailed)
         Just (org, responseBook, members, envelopes)
-            | org /= codeOrganization code || responseBook /= book ->
-                pure (Left PeerPairingFailed)
-            | otherwise -> do
+            | org == codeOrganization code
+            , responseBook == book
+            , -- 構成員の一覧だけから作った Membership で、包装した端末の権限と署名を確かめる
+              Just provisional <- provisionalMembership org members -> do
                 pinned <- writeTrustedPins keys repository peer members
-                case pinned of
+                accepted <-
+                    either (pure . Left) (const (acceptKeyEnvelopes keys repository peer provisional envelopes)) pinned
+                case accepted of
                     Left _ -> pure (Left PeerPairingFailed)
                     Right () -> do
-                        -- 構成員の一覧だけから作った Membership で、包装した端末の権限と署名を確かめる
-                        let
-                            provisional =
-                                membershipFromSegments
-                                    org
-                                    (dummyRootKey)
-                                    (maximumEpoch members)
-                                    1
-                                    members
-                        accepted <- acceptKeyEnvelopes keys repository peer provisional envelopes
-                        case accepted of
-                            Left _ -> pure (Left PeerPairingFailed)
-                            Right () -> do
-                                writeKeyEnvelopes root envelopes
-                                loaded <- loadBook keys root peer
-                                -- 手元の複製は PeerAdded より前のことがある。参加の根拠は
-                                -- 受け取った構成員の一覧（署名と権限を検証済み）と、
-                                -- 受け取った鍵で複製が読めること
-                                pure case loaded of
-                                    Right stored
-                                        | membershipOrganization membership == Just org
-                                        , isJust (currentMember (Id peer) provisional)
-                                        , hasPermissionAt
-                                            (Id claimed)
-                                            ManageMembership
-                                            (membershipEpoch provisional)
-                                            provisional ->
-                                            Right (membershipEpoch provisional)
-                                        where
-                                            membership = bookMembership (storedState stored)
-                                    _ -> Left PeerPairingFailed
-    where
-        dummyRootKey =
-            maybe (error "root key") id (mkOrganizationRootKey (BS.replicate 32 0))
-        maximumEpoch members =
-            foldl' max (Epoch 1) (map memberGrantedAt members)
-
-
-decodePairResponse
-    :: ByteString -> Maybe (OrganizationId, BookId, [Member], [KeyEnvelope])
-decodePairResponse bytes = do
-    value <- Aeson.decodeStrict bytes
-    Aeson.parseMaybe
-        ( Aeson.withObject "PairResponse" \o -> do
-            format <- o .: "format"
-            kind <- o .: "kind"
-            unless (format == (1 :: Int) && kind == ("PairResponse" :: Text)) (fail "PairResponse でない")
-            org <- field o "organization"
-            book <- field o "book"
-            memberValues <- o .: "members"
-            members <- traverse decodeMember memberValues
-            envelopeValues <- o .: "envelopes"
-            envelopes <- traverse (either fail pure . decodeKeyEnvelope) envelopeValues
-            pure (org, book, members, envelopes)
-        )
-        value
-    where
-        field o k = o .: k >>= either fail pure . parseStored
-        decodeMember = Aeson.withObject "member" \o -> do
-            peer <- field o "peer"
-            signing <- field o "signing"
-            exchange <- field o "exchange"
-            role <- field o "role"
-            granted <- field o "grantedAt"
-            revoked <-
-                o .: "revokedAt" >>= \case
-                    Null -> pure Nothing
-                    v -> Just <$> either fail pure (parseStored v)
-            pure (memberFrom peer signing exchange role granted revoked)
-
-
-memberFrom
-    :: PeerId -> MemberSigningKey -> MemberExchangeKey -> MemberRole -> Epoch -> Maybe Epoch -> Member
-memberFrom = mkMemberSegment
+                        writeKeyEnvelopes root envelopes
+                        loaded <- loadBook keys root peer
+                        -- 手元の複製は組織の作成・PeerAdded より前のことがある。参加の根拠は
+                        -- 受け取った構成員の一覧（署名と権限を検証済み）と、受け取った鍵で複製が読めること
+                        case loaded of
+                            Right stored
+                                | all (== org) (membershipOrganization (bookMembership (storedState stored)))
+                                , isJust (currentMember (Id peer) provisional)
+                                , hasPermissionAt
+                                    (Id claimed)
+                                    ManageMembership
+                                    (membershipEpoch provisional)
+                                    provisional -> do
+                                    -- 複製が自分の登録に追いつくまで、同期の認証はこの一覧に拠る（9.10.2）
+                                    saveJoinedMembership root payload
+                                    pure (Right (membershipEpoch provisional))
+                            _ -> pure (Left PeerPairingFailed)
+        _ -> pure (Left PeerPairingFailed)
 
 
 changePeerRole :: OpenBook -> PeerId -> MemberRole -> IO (Either PeerError (OpenBook, Epoch))

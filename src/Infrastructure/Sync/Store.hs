@@ -70,6 +70,7 @@ import Application.Command.Merge
 import Domain.Actor (policyAt)
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Book
+import Domain.Book.State (recordTransaction)
 import Domain.Event (DomainEvent (..))
 import Domain.Membership
     ( Member
@@ -889,10 +890,18 @@ writePromoted keys root peer book stored promoted = do
             before = maybe 0 (manifestSeq . fst) (storedManifest stored)
             seen = storedSeen stored
             next = max before (Map.findWithDefault 0 peer seen) + 1
+            -- 昇格した Tx を反映した後の Epoch で署名する。参加したばかりの端末では、昇格の前の帳簿に
+            -- 自分の登録がなく、その Epoch の署名は自分でも検証できない（9.10.3）
+            promotedState =
+                foldl'
+                    ( \st tx -> recordTransaction (bodyHeader (stxBody tx)) (foldl' applyEvent st (bodyEvents (stxBody tx)))
+                    )
+                    (storedState stored)
+                    newTxs
             manifest =
                 Manifest
                     peer
-                    (membershipEpoch (bookMembership (storedState stored)))
+                    (membershipEpoch (bookMembership promotedState))
                     next
                     (snd <$> storedManifest stored)
                     tips

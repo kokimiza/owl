@@ -23,6 +23,7 @@ module Infrastructure.Backup
     , BackupDamage (..)
     , BackupReport (..)
     , RestoreReport (..)
+    , Restored (..)
     , backupFormat
     , backupManifestFile
     , backupBook
@@ -31,19 +32,25 @@ module Infrastructure.Backup
     )
 where
 
-import Control.Exception (IOException, try)
-import Control.Monad (filterM, forM, unless, when)
+import Control.Exception (IOException, mask, mask_, onException, try, tryJust)
+import Control.Monad (filterM, forM, guard, unless, void, when)
+import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, throwError, withExceptT)
+import Control.Monad.IO.Class (liftIO)
 import Data.Aeson (Value, object, (.:), (.:?), (.=))
 import Data.Bifunctor (first)
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
+import Data.Either (isLeft)
 import Data.Foldable (for_, toList)
+import Data.IORef (newIORef, readIORef, writeIORef)
 import Data.Map.Strict (Map)
+import Data.Maybe (isJust)
 import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
 import Data.Time.Format (defaultTimeLocale, formatTime)
 import Data.UUID.Types (UUID)
 import System.Directory
     ( copyFile
+    , createDirectory
     , createDirectoryIfMissing
     , doesDirectoryExist
     , doesFileExist
@@ -56,6 +63,7 @@ import System.Directory
     , renameDirectory
     )
 import System.FilePath (dropTrailingPathSeparator, makeRelative, takeDirectory, takeFileName, (</>))
+import System.IO.Error (isAlreadyExistsError)
 
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Types qualified as Aeson
@@ -67,9 +75,9 @@ import Data.UUID.Types qualified as UUID
 
 import Domain.Book (BookId, bookEvidence, lineageTips)
 import Domain.Shared.Digest (ObjectHash, TxDigest, sha256)
-import Domain.Shared.Id (Id, Kind (KTx))
+import Domain.Shared.Id (Id (..), Kind (KTx))
 import Infrastructure.Codec (Stored (..), canonicalJson, parseStored, version)
-import Infrastructure.Crypto.KeyStore (KeyStore)
+import Infrastructure.Crypto.KeyStore (KeySlot (DataKey), KeyStore, readKey)
 import Infrastructure.IdGen (newIdSupply)
 import Infrastructure.Store.Identity (identityFile, loadIdentity)
 import Infrastructure.Store.Initialize (recoveryFile)
@@ -137,6 +145,16 @@ data RestoreReport = RestoreReport {
     -- ^ 末端の 'TxDigest' と件数が、バックアップ時の正本と一致した
     , restoredReport :: LoadReport
     }
+    deriving stock (Eq, Show)
+
+
+{- | 復元の結果。鍵を持つ端末（構成員）は中身まで検証し、鍵をまだ持たない新しい端末は、
+目録とハッシュの照合だけで複製を置く。中身は参加のときに受け取った鍵で確かめる（9.10.3）。
+-}
+data Restored
+    = RestoredVerified RestoreReport
+    | -- | 置いた場所と、照合したオブジェクトの数
+      RestoredAwaitingKeys FilePath Int
     deriving stock (Eq, Show)
 
 
@@ -228,7 +246,7 @@ verifyBackup dir = guardedIO do
 verifyPresent :: FilePath -> IO (Either BackupError Int)
 verifyPresent dir = do
     raw <- try @IOException (readStrict (backupManifestFile dir))
-    case first show raw >>= Aeson.eitherDecodeStrict >>= Aeson.parseEither decodeBackup of
+    case first show raw >>= parseBackup of
         Left reason -> pure (Left (NotABackup dir (detailReason reason)))
         Right (_, catalog, _) -> do
             identity <- loadIdentity dir
@@ -259,53 +277,83 @@ verifyPresent dir = do
 {- | バックアップを空の（またはない）フォルダ @dir@ に復元し、すべてを読み込んで検証する（9.14.2）。
 既存の帳簿・ファイルを上書きしない。復元した帳簿は、この端末として登録し直すまで同期に参加しない。
 -}
-restoreBook :: KeyStore -> FilePath -> FilePath -> UUID -> IO (Either BackupError RestoreReport)
-restoreBook keys backup dir peer = guardedIO do
-    exists <- doesDirectoryExist dir
-    occupied <- if exists then not . null <$> listDirectory dir else doesFileExist dir
-    let
-        temporary = dropTrailingPathSeparator dir <> ".restoring"
-    staging <- (||) <$> doesDirectoryExist temporary <*> doesFileExist temporary
-    checked <- verifyBackup backup
-    case checked of
-        _ | occupied -> pure (Left (TargetExists dir))
-        -- 利用者のフォルダかもしれないので、作業用のフォルダが既にあれば消さずに断る
-        _ | staging -> pure (Left (TargetExists temporary))
-        Left e -> pure (Left e)
-        Right _ -> do
-            copyTree backup temporary
-            -- 照合の後に差し替えられないよう、複製したものをもう一度照合する
-            recopied <- verifyBackup temporary
-            raw <- readStrict (backupManifestFile temporary)
-            case (recopied, Aeson.eitherDecodeStrict raw >>= Aeson.parseEither decodeBackup) of
-                (Left e, _) -> Left e <$ removeDirectoryRecursive temporary
-                (_, Left reason) -> Left (NotABackup backup (detailReason reason)) <$ removeDirectoryRecursive temporary
-                (Right _, Right (catalogBody, catalog, sealed)) -> do
-                    loaded <- loadBook keys temporary peer
-                    summary <- decodeObject keys peer (catalogRepository catalog) Nothing sealed
-                    case loaded of
-                        Left e -> Left (RestoredUnreadable e) <$ removeDirectoryRecursive temporary
-                        Right stored -> case summary >>= validateSummary catalogBody of
-                            Left e -> Left (NotABackup backup (detailReason e)) <$ removeDirectoryRecursive temporary
-                            Right (tips, count) -> do
-                                removeFile (backupManifestFile temporary)
-                                when exists (removeDirectory dir)
-                                renameDirectory temporary dir
-                                pure
-                                    ( Right
-                                        RestoreReport {
-                                            restoredPath = dir
-                                            , restoredTxCount = Map.size (storedTxs stored)
-                                            , restoredMatches =
-                                                tipsOf stored == tips
-                                                    && Map.size (storedTxs stored) == count
-                                            , restoredReport = storedReport stored
-                                            }
-                                    )
+restoreBook :: KeyStore -> FilePath -> FilePath -> UUID -> IO (Either BackupError Restored)
+restoreBook keys backup dir peer = guardedIO $ runExceptT do
+    existed <- liftIO (doesDirectoryExist dir)
+    occupied <- liftIO if existed then not . null <$> listDirectory dir else doesFileExist dir
+    -- 既存の帳簿・ファイルを上書きしない（NFR-BKP-005）
+    when occupied (throwError (TargetExists dir))
+    withStaging temporary \disown -> do
+        _ <- ExceptT (verifyBackup backup)
+        liftIO (copyTree backup temporary)
+        (objects, catalogBody, catalog, sealed) <- verifyCopy
+        holds <- holdsKeys (catalogRepository catalog)
+        -- 鍵の有無で変わるのは、中身の検証と結果だけ。確定は共通
+        restored <-
+            if holds
+                then RestoredVerified <$> verifyWithKeys catalogBody catalog sealed
+                -- 参加する前の新しい端末：中身は参加のときに受け取った鍵で確かめる
+                else pure (RestoredAwaitingKeys dir objects)
+        liftIO (commit existed disown)
+        pure restored
     where
+        temporary = dropTrailingPathSeparator dir <> ".restoring"
+        notABackup = NotABackup backup . detailReason
+
+        -- 照合の後に差し替えられないよう、複製したものをもう一度照合してから目録を読む
+        verifyCopy :: ExceptT BackupError IO (Int, Value, Catalog, BS.ByteString)
+        verifyCopy = do
+            objects <- ExceptT (verifyBackup temporary)
+            raw <- liftIO (readStrict (backupManifestFile temporary))
+            (catalogBody, catalog, sealed) <- liftEither (first notABackup (parseBackup raw))
+            pure (objects, catalogBody, catalog, sealed)
+
+        -- この端末が帳簿の最初の版のデータ鍵を持つか（構成員なら必ず持つ）。資格情報ストアが使えなければ断る
+        holdsKeys :: BookId -> ExceptT BackupError IO Bool
+        holdsKeys (Id repository) = do
+            held <- liftIO (readKey keys repository peer (DataKey 1))
+            case held of
+                Left _ -> throwError (BackupFailed KeyStoreUnavailableReason)
+                Right key -> pure (isJust key)
+
+        -- 帳簿をすべて読み込んで検証し、暗号化した要約（末端と件数）を目録と照合する
+        verifyWithKeys :: Value -> Catalog -> BS.ByteString -> ExceptT BackupError IO RestoreReport
+        verifyWithKeys catalogBody catalog sealed = do
+            stored <- withExceptT RestoredUnreadable (ExceptT (loadBook keys temporary peer))
+            summary <- liftIO (decodeObject keys peer (catalogRepository catalog) Nothing sealed)
+            (tips, count) <- liftEither (first notABackup (summary >>= validateSummary catalogBody))
+            let
+                txCount = Map.size (storedTxs stored)
+            pure
+                RestoreReport {
+                    restoredPath = dir
+                    , restoredTxCount = txCount
+                    , restoredMatches = tipsOf stored == tips && txCount == count
+                    , restoredReport = storedReport stored
+                    }
+
+        {- 確定：目録を外し、空の（またはない）復元先を作業用のフォルダで置き換える（9.14.2）。
+        保全するのは利用者のデータとバックアップで、空の復元先フォルダそのものの属性ではない。
+        * 復元先は空であることを確かめてある。その後に中身が置かれていれば removeDirectory が失敗し、中身には触れない。
+        * 名前の変更に失敗したら、取り除いた復元先を空のフォルダとして作り直す（できる限り。元の権限・所有者・
+          ACL は戻らず、作り直せないこともある）。作業用のフォルダは withStaging が片付ける。
+        * mask_ は非同期例外を止めるだけで、ファイル操作の原子性は保証しない。取り除きと名前の変更の間で
+          プロセスが止まる（強制終了・電源断）と、復元先がなく、照合済みの複製が作業用のフォルダに残る。
+          次の復元はそのフォルダを消さずに 'TargetExists' で知らせる。バックアップは読むだけなので、
+          作業用のフォルダを確かめて取り除けば、復元をやり直せる。
+        -}
+        commit :: Bool -> IO () -> IO ()
+        commit existed disown = do
+            removeFile (backupManifestFile temporary)
+            mask_ do
+                when existed (removeDirectory dir)
+                -- 置き換えに失敗したら、取り除いた空の復元先を戻す（作業用のフォルダは withStaging が片付ける）
+                renameDirectory temporary dir
+                    `onException` when existed (void (try @IOException (createDirectory dir)))
+                disown
+
         -- 帳簿の識別・正本・目録だけを複製する（それ以外のファイルは持ち込まない）
         copyTree from to = do
-            createDirectoryIfMissing True to
             copyFile (identityFile from) (identityFile to)
             copyFile (backupManifestFile from) (backupManifestFile to)
             files <- filesBelow (storeDir from)
@@ -314,6 +362,38 @@ restoreBook keys backup dir peer = guardedIO do
                     target = to </> makeRelative from f
                 createDirectoryIfMissing True (takeDirectory target)
                 copyFile f target
+
+
+{- | 作業用のフォルダを排他的に作ってから @body@ を実行し、@body@ が失敗したら（'Left'・例外・非同期例外）
+そのフォルダを消す。既にあれば、利用者のものかもしれないので消さずに 'TargetExists' で断る
+（確かめてから作るのではなく、作ることで確かめるので、間に別のものが作られても取り違えない）。
+@body@ には、フォルダを確定先へ移した直後に呼ぶ @disown@ を渡す。以後、同じパスに別のフォルダが
+作られても消さない（作った時点で所有し、移した時点で手放す、という状態を 'IORef' で持つ）。
+これはこの処理の中の所有の区別で、作業中に第三者がフォルダ自体を差し替えた場合までは見分けない。
+-}
+withStaging :: FilePath -> (IO () -> ExceptT BackupError IO a) -> ExceptT BackupError IO a
+withStaging staging body = ExceptT $ mask \restore -> do
+    claimed <- claimDirectory staging
+    case claimed of
+        Left e -> pure (Left e)
+        Right () -> do
+            owned <- newIORef True
+            let
+                -- 片付けの失敗で元の失敗を隠さない（残ったフォルダは、次の復元が TargetExists で知らせる）
+                discard = do
+                    mine <- readIORef owned
+                    when mine (void (try @IOException (removeDirectoryRecursive staging)))
+            result <- restore (runExceptT (body (writeIORef owned False))) `onException` discard
+            when (isLeft result) discard
+            pure result
+
+
+-- | フォルダを新しく作る。既にあれば（フォルダでもファイルでも）作らずに 'TargetExists'。
+claimDirectory :: FilePath -> IO (Either BackupError ())
+claimDirectory path = do
+    createDirectoryIfMissing True (takeDirectory path)
+    made <- tryJust (guard . isAlreadyExistsError) (createDirectory path)
+    pure (first (const (TargetExists path)) made)
 
 
 -- * 内部
@@ -433,6 +513,10 @@ decodeCatalog = Aeson.withObject "backup-manifest" \o -> do
         field o k = o .: k >>= either fail pure . parseStored
         payload o = (,) <$> field o "hash" <*> o .: "size"
         entry key = Aeson.withObject "entry" \o -> (,) <$> field o key <*> payload o
+
+
+parseBackup :: BS.ByteString -> Either String (Value, Catalog, BS.ByteString)
+parseBackup raw = Aeson.eitherDecodeStrict raw >>= Aeson.parseEither decodeBackup
 
 
 decodeBackup :: Value -> Aeson.Parser (Value, Catalog, BS.ByteString)
