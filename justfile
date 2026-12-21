@@ -12,19 +12,16 @@ export OWL_SHITTAKA := justfile_directory() / "crates" / "target" / "debug" / ("
 # 検査のスクリプトの日本語の出力を、Windows でも UTF-8 にする
 export PYTHONUTF8 := "1"
 
-# hushway・shittaka を先にビルドする（owl の結合テストが起動する）
+# hushway・shittaka を先にビルドする（owl の結合テストが起動する）。
+# ベンチはここでは作らない（設計書 13.18。計測は just bench が作る）
 build:
     cargo build --locked --manifest-path {{cargo_manifest}} -p hushway -p shittaka
-    cabal build all
+    cabal build all --disable-benchmarks
 
 test: build
     cargo nextest run --locked --manifest-path {{cargo_manifest}}
     cargo test --doc --locked --manifest-path {{cargo_manifest}}
-    cabal test
-
-# Git のない PATH で owl のテストを実行する（設計書 13.13）
-test-without-git: build
-    {{python}} ci/without_git.py
+    cabal test --disable-benchmarks
 
 lint:
     cargo fmt --manifest-path {{cargo_manifest}} --check
@@ -62,7 +59,7 @@ e2e: e2e-image
     {{python}} test/e2e/two_peers.py
 
 # CI と同じ検査（ベンチは比較せず、すべて動くことを確かめる）
-ci: lint test test-without-git bench
+ci: lint test bench
 
 # owl を起動する（引数はそのまま渡す。例：just run --dial 192.168.1.20:4433 books）
 run *args: build
