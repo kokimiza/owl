@@ -948,7 +948,7 @@ struct Driver {
     pending_manifests: HashMap<u64, ConnId>,
     pending_evidence: HashMap<u64, (ConnId, ObjectId)>,
     discovery: Vec<u8>,
-    /// Full Mesh の接続計画（T12-01）
+    /// Full Mesh の接続計画
     mesh: MeshPlanner,
     mdns_socket: Option<UdpSocket>,
     mdns_socket_v6: Option<UdpSocket>,
@@ -1326,7 +1326,7 @@ impl Driver {
         self.apply_mesh_plan();
     }
 
-    /// Full Mesh の接続計画を適用する（T12-01）：発見した相手へ接続し、重複を閉じる。
+    /// Full Mesh の接続計画を適用する：発見した相手へ接続し、重複を閉じる。
     fn apply_mesh_plan(&mut self) {
         let existing: Vec<Existing> = self
             .conns
@@ -1533,7 +1533,7 @@ impl Driver {
     fn command(&mut self, command: Command) {
         match command {
             Command::Connect(to) => {
-                // 既に同じ相手へ接続中なら重ねて張らない（Full Mesh の重複防止。T12-01）。
+                // 既に同じ相手へ接続中なら重ねて張らない（Full Mesh の重複防止）。
                 // ペアリング・原本取得の明示的な接続も、既存の接続があればそれで足りる。
                 if self
                     .conns

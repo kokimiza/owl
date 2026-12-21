@@ -10,3 +10,8 @@ allow-newer: serialise:base, cborg:base, serialise:ghc-prim, cborg:ghc-prim, ser
 
 tests: True
 benchmarks: True
+
+-- 警告ゼロを保つ（CLAUDE.md 2）：owl の警告はすべてエラーにする。-fkeep-going は、
+-- 一つのモジュールが失敗しても他のモジュールのコンパイルを続け、警告をまとめて示すため。
+package owl
+  ghc-options: -Werror -fkeep-going

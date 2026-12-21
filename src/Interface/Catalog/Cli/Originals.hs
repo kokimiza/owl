@@ -74,7 +74,7 @@ import Domain.Preservation.Compliance (ComplianceResult (..))
 import Domain.Preservation.Practice (SearchArrangement (..))
 import Domain.Storage.Location (Availability (..), VerificationResult (..))
 import Domain.Storage.Provider (ProviderType (..), StorageOperation (..))
-import Infrastructure.Storage.Local (StorageError (..))
+import Infrastructure.OpenBook (StorageError (..))
 import Interface.Catalog.Language (Language, localeOf)
 
 

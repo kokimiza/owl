@@ -1,6 +1,6 @@
 {-# LANGUAGE CPP #-}
 
-{- | S3 互換オブジェクトストレージの Storage Provider（設計書 6.21.3・9.12.1、Phase 13 T13-02）。
+{- | S3 互換オブジェクトストレージの Storage Provider（設計書 6.21.3・9.12.1）。
 
 - 認証情報はここでは持たない。呼び出し側が OS の資格情報ストアから読み、
   'S3Credentials' として渡す（FR-STG-007）。識別情報・ログ・要求の見出しに秘密鍵を出さない。
@@ -40,7 +40,6 @@ module Infrastructure.Storage.S3
     )
 where
 
-import Control.Exception (IOException, bracket, try)
 import Data.Aeson (decodeStrict, encode, object, withObject, (.:), (.=))
 import Data.Aeson.Types (parseMaybe)
 import Data.ByteArray (ScrubbedBytes)
@@ -48,7 +47,6 @@ import Data.ByteArray.Encoding (Base (Base16), convertToBase)
 import Data.ByteString (ByteString)
 import Data.Char (isAlphaNum, isDigit, isLower)
 import Data.List (sortOn)
-import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
 import Data.Time.Format (defaultTimeLocale, formatTime)
@@ -65,6 +63,8 @@ import Data.Text.Encoding qualified as TE
 
 
 #if !defined(mingw32_HOST_OS)
+import Control.Exception (IOException, bracket, try)
+import Data.Maybe (fromMaybe)
 import Network.Socket
     ( AddrInfo (..)
     , SocketType (..)

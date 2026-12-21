@@ -1,4 +1,4 @@
-{- | ロイヤリティの変動対価の見積り・制約・報告照合（設計書 6.28、T20-01）。
+{- | ロイヤリティの変動対価の見積り・制約・報告照合（設計書 6.28）。
 
 見積りは上書きせず、変更は新しい見積りとして追加する（PD5）。制約後の
 金額と根拠、ライセンシーの報告額との差異を追跡できる記録だけを持ち、
@@ -29,6 +29,7 @@ module Domain.Royalty
 where
 
 import Data.Data (Data)
+import Data.List (unsnoc)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
@@ -131,9 +132,7 @@ reportsForContract contract state =
 -- | 同じ契約・同じ対象期間の最新の見積り（記録順で最後のもの）。
 latestEstimateFor :: ContractId -> Day -> Day -> RoyaltyState -> Maybe RoyaltyEstimate
 latestEstimateFor contract start end state =
-    case filter matches (estimatesForContract contract state) of
-        [] -> Nothing
-        matches' -> Just (last matches')
+    snd <$> unsnoc (filter matches (estimatesForContract contract state))
     where
         matches estimate =
             estimatePeriodStart input == start && estimatePeriodEnd input == end

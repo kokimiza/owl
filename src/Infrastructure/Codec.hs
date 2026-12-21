@@ -1933,6 +1933,9 @@ instance Stored Membership.Organization
 instance Stored Membership.Member
 
 
+instance Stored Membership.Revocation
+
+
 instance Stored Membership.Invite
 
 

@@ -2,6 +2,7 @@
 module Interface.Controller.KeysSpec (spec) where
 
 import Brick.Keybindings (Binding, bind, ctrl)
+import Data.Foldable (traverse_)
 import Data.Functor.Identity (Identity (..))
 import Test.Hspec
 
@@ -31,12 +32,12 @@ accepts keys b = b `elem` concatMap fst (keyHints keys)
 spec :: Spec
 spec = do
     describe "11.7 AC-097 キーの振り分けと案内は同じ一覧から作り、衝突がない" $
-        mapM_
+        traverse_
             ( \lang -> it ("in " <> show lang) $ do
                 wellFormed (journalKeys lang)
                 wellFormed (settingsKeys lang)
-                mapM_ (wellFormed . masterKeys lang) [minBound .. maxBound]
-                mapM_ (wellFormed . formKeys lang) [False, True]
+                traverse_ (wellFormed . masterKeys lang) [minBound .. maxBound]
+                traverse_ (wellFormed . formKeys lang) [False, True]
                 wellFormed (lookupKeys lang)
                 wellFormed (exploreKeys lang)
             )

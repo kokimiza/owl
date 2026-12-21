@@ -26,7 +26,6 @@ import Data.Map.Strict qualified as Map
 import Domain.Book.Account (AccountId)
 import Domain.Ledger.JournalEntry
     ( EntryStatus (..)
-    , JournalEntry
     , LedgerState
     , accountingDate
     , entryId
@@ -38,8 +37,7 @@ import Domain.Ledger.JournalEntry
     , signedAmount
     )
 import Domain.Management
-    ( HierarchyVersion (..)
-    , ManagementState
+    ( ManagementState
     , TagReassignment
     , departmentAncestors
     , departmentId

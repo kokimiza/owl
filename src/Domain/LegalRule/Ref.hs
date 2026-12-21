@@ -72,8 +72,8 @@ ruleVersionNumber (RuleVersion n) = n
 専門家の確認を待つ状態は持たない（DEC-032）。
 -}
 data ReviewStatus = Draft | PrimarySourceChecked
-    deriving stock (Data, Eq, Generic, Show)
+    deriving stock (Data, Eq, Generic, Ord, Show)
 
 
 data LegalRuleRef = LegalRuleRef RuleId RuleVersion ReviewStatus
-    deriving stock (Data, Eq, Generic, Show)
+    deriving stock (Data, Eq, Generic, Ord, Show)

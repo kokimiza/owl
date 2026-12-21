@@ -36,7 +36,7 @@ after setup command = stateFrom setup >>= decide command
 
 
 spec :: Spec
-spec = describe "Domain.AgentActor（T19-07、6.31）" $ do
+spec = describe "Domain.AgentActor（6.31）" $ do
     it "AG1 エージェントを登録し、起票は下書きのまま確定しない" $ do
         let
             result =

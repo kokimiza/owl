@@ -11,7 +11,8 @@ owl が子プロセスとして hushway を起動し、IPC の口とセッショ
   hushway が止まっても記帳は止めない。
 
 ponytail: Haskell の 'ByteString' は消去できないので、トークン・Exporter の値はメモリに残りうる。
-crypton の ScrubbedBytes は鍵管理（Phase 6）と合わせて入れる。
+鍵管理（Infrastructure.Crypto）は消去できる ScrubbedBytes を使うが、ここは IPC の符号化が ByteString で受け渡すため使えない。
+消去できる型にするには IPC の符号化から変える。
 -}
 module Infrastructure.Engine
     ( Authenticator (..)
@@ -56,6 +57,7 @@ import Control.Exception (IOException, bracket, finally, try)
 import Data.Bits (xor, (.|.))
 import Data.ByteString (ByteString)
 import Data.Char (intToDigit)
+import Data.Foldable (traverse_)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import Data.Text (Text)
 import Data.UUID.Types (UUID, toWords)
@@ -382,7 +384,7 @@ runOnce config events engine = do
             listened <- newIORef False
             stop <-
                 session name pipes helpers listened
-                    `finally` (readIORef helpers >>= mapM_ takeMVar >> closePipes pipes)
+                    `finally` (readIORef helpers >>= traverse_ takeMVar >> closePipes pipes)
             (stop,) <$> readIORef listened
     where
         session name pipes helpers listened = do
@@ -427,7 +429,7 @@ runOnce config events engine = do
                             ( do
                                 -- 口を公開してから最後の告知を読む（その間の 'announce' はどちらかが送る）
                                 modifyMVar_ (engineCurrent engine) (const (pure (Just pipes)))
-                                readMVar (engineLatest engine) >>= mapM_ (\(n, hash) -> send pipes (Announce n hash))
+                                readMVar (engineLatest engine) >>= traverse_ (\(n, hash) -> send pipes (Announce n hash))
                                 relay pipes inbox listened Map.empty
                             )
                                 `finally` modifyMVar_ (engineCurrent engine) (const (pure Nothing))

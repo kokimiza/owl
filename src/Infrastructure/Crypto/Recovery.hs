@@ -6,7 +6,6 @@ module Infrastructure.Crypto.Recovery
     , displayRecoveryCode
     , recoveryWords
     , confirmWord
-    , dictionaryCandidates
     , initializeKeys
     , recoverKeys
     , rotateKeys
@@ -14,20 +13,19 @@ module Infrastructure.Crypto.Recovery
     )
 where
 
-import Control.Monad (filterM, forM_, unless, when)
+import Control.Monad (unless, when)
 import Control.Monad.Except (ExceptT (..), runExceptT, throwError)
 import Control.Monad.IO.Class (liftIO)
 import Crypto.Error (CryptoFailable (..))
 import Crypto.Random (getRandomBytes)
 import Data.Bits (shiftL, shiftR, (.&.), (.|.))
 import Data.ByteArray (ScrubbedBytes)
+import Data.ByteArray.Encoding (Base (Base16), convertToBase)
 import Data.ByteString (ByteString)
+import Data.Foldable (for_, traverse_)
 import Data.Text (Text)
 import Data.UUID.Types (UUID)
 import Data.Word (Word32)
-import System.Directory (doesFileExist, getCurrentDirectory)
-import System.Environment (getExecutablePath)
-import System.FilePath (takeDirectory, (</>))
 import System.IO (Handle, hPutBuf)
 
 import Crypto.Hash qualified as Hash
@@ -37,13 +35,14 @@ import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BC
 import Data.ByteString.Lazy qualified as LBS
+import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 
 import Infrastructure.Crypto
 import Infrastructure.Crypto.KeyStore
-import Paths_owl (getDataFileName)
+import Infrastructure.DataFile (findDataFile)
 
 
 newtype RecoveryCode = RecoveryCode ScrubbedBytes
@@ -60,38 +59,17 @@ uuid :: UUID -> ByteString
 uuid = LBS.toStrict . UUID.toByteString
 
 
-{- | 語彙ファイルの場所：通常はデータディレクトリ（@owl_datadir@）。
-dist-newstyle の実行ファイルを直接叩く開発時など、そこに無い場合は実行ファイルと
-作業フォルダの祖先から @data/bip39-english.txt@ を探す。見つからなければ、
-探した場所と対処を示して失敗する。
--}
+-- | 語彙ファイルの場所（'findDataFile'）。見つからなければ、探した場所と対処を示して失敗する。
 dictionaryPath :: IO FilePath
-dictionaryPath = do
-    installed <- getDataFileName "data/bip39-english.txt"
-    exe <- getExecutablePath
-    cwd <- getCurrentDirectory
-    let
-        candidates = dictionaryCandidates installed exe cwd
-    existing <- filterM doesFileExist candidates
-    case existing of
-        path : _ -> pure path
-        [] ->
+dictionaryPath =
+    findDataFile "data/bip39-english.txt" >>= \case
+        Right path -> pure path
+        Left candidates ->
             fail
                 ( "復旧コードの語彙ファイル（data/bip39-english.txt）が見つかりません。探した場所: "
                     <> unwords candidates
                     <> "。OWLをインストールするか、cabal run で実行するか、owl_datadir を設定してください。"
                 )
-
-
--- | 語彙ファイルの候補：データディレクトリ、実行ファイルの祖先、作業フォルダの祖先（近い順）。
-dictionaryCandidates :: FilePath -> FilePath -> FilePath -> [FilePath]
-dictionaryCandidates installed exe cwd =
-    installed : concatMap ancestors [takeDirectory exe, cwd]
-    where
-        ancestors dir =
-            [ ancestor </> "data" </> "bip39-english.txt"
-            | ancestor <- take 12 (iterate takeDirectory dir)
-            ]
 
 
 -- BIP-39 English の 256 bit の乱数と 8 bit のチェックサム。
@@ -101,13 +79,15 @@ newRecoveryCode = do
     dictionary <- BC.lines <$> BS.readFile path
     unless
         ( length dictionary == 2048
-            && show (Hash.hashWith Hash.SHA256 (BC.unlines dictionary))
+            && (convertToBase Base16 (Hash.hashWith Hash.SHA256 (BC.unlines dictionary)) :: ByteString)
                 == "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda"
         )
         (fail "復旧コードの語彙ファイルが不正")
     entropy <- getRandomBytes 32 :: IO ScrubbedBytes
+    -- SHA-256 の先頭の 1 バイト（ダイジェストは常に 32 バイト）
+    checksum <-
+        maybe (fail "チェックサムを作れない") (pure . fst) (BS.uncons (BA.convert (Hash.hashWith Hash.SHA256 entropy)))
     let
-        checksum = BS.head (BA.convert (Hash.hashWith Hash.SHA256 entropy))
         byte i =
             if i == 32
                 then fromIntegral checksum
@@ -118,7 +98,15 @@ newRecoveryCode = do
                 window = shiftL (byte i) 16 .|. shiftL (byte (i + 1)) 8 .|. byte (i + 2)
             in
                 shiftR window (13 - bit) .&. 2047
-        words' = [BA.convert (dictionary !! index n) :: ScrubbedBytes | n <- [0 .. 23]]
+        vocabulary = Map.fromList (zip [0 ..] dictionary)
+    words' <-
+        maybe
+            (fail "復旧コードの語彙ファイルが不正")
+            pure
+            ( traverse
+                (\n -> (BA.convert :: ByteString -> ScrubbedBytes) <$> Map.lookup (index n) vocabulary)
+                [0 .. 23 :: Int]
+            )
     pure (RecoveryCode (mconcat (separate words')))
     where
         separate [] = []
@@ -266,7 +254,7 @@ initializeKeys keys repo peer (RecoveryCode code) = runExceptT do
     dek <- liftIO (getRandomBytes 32)
     eek <- liftIO (getRandomBytes 32)
     package <- ExceptT (sealPackage repo peer signer code (BA.convert root) [(dek, eek)])
-    mapM_
+    traverse_
         (uncurry (saveSlot keys repo peer))
         [ (RootKey, BA.convert root)
         , (SigningKey, BA.convert signer)
@@ -284,7 +272,7 @@ recoverKeys keys repo newPeer (RecoveryCode code) package = runExceptT do
     when (oldPeer == newPeer) (throwError "復旧には新しい端末 ID が必要")
     signer <- liftIO Ed.generateSecretKey
     exchange <- liftIO X.generateSecretKey
-    mapM_
+    traverse_
         (uncurry (saveSlot keys repo newPeer))
         ( [ (RootKey, root)
           , (TrustedSigner oldPeer 1, publicBytes)
@@ -312,7 +300,7 @@ rotateKeys keys repo peer (RecoveryCode code) package = runExceptT do
     signer <- ExceptT (pure (checked (Ed.secretKey signerSeed)))
     heldRoot <- requiredSlot keys repo peer RootKey
     unless (BA.constEq heldRoot root) (throwError "この端末の Organization Root 鍵が復旧パッケージと違う")
-    forM_ (zip [1 ..] versions) \(v, (dek, eek)) -> do
+    for_ (zip [1 ..] versions) \(v, (dek, eek)) -> do
         heldDek <- requiredSlot keys repo peer (DataKey v)
         heldEek <- requiredSlot keys repo peer (EvidenceKey v)
         unless

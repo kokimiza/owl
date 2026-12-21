@@ -1,10 +1,10 @@
 {-# LANGUAGE OverloadedRecordDot #-}
 
-{- | Phase 13 の結合：NAS 登録・取込・検証、S3 互換への暗号化複製と検証、
+{- | 保存先の結合：NAS 登録・取込・検証、S3 互換への暗号化複製と検証、
 hushway の走査と Discovery Lease による所在の記録。
 実 NAS・実 S3・実 LAN は使わず、フォルダ・疑似 S3 サーバー・ローカルの hushway で確かめる。
 -}
-module Infrastructure.Storage.Phase13Spec (spec) where
+module Infrastructure.Storage.ProviderIntegrationSpec (spec) where
 
 import Data.IORef (readIORef)
 import Data.Time.Calendar (fromGregorian)
@@ -14,7 +14,6 @@ import Test.Hspec
 
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
-import Data.ByteString.Char8 qualified as BC
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
@@ -81,7 +80,7 @@ locationsOf book evidence =
 
 
 spec :: Spec
-spec = describe "Phase 13 storage providers" $ do
+spec = describe "storage providers end to end" $ do
     it "NAS: registers, imports into the mount as NAS, and verifies by marker" $ withBook \f -> do
         let
             mount = f.root </> "nas-mount"

@@ -1,6 +1,7 @@
 module Domain.FactSpec (spec) where
 
 import Control.Monad (foldM)
+import Data.Foldable (traverse_)
 import Data.List.NonEmpty (NonEmpty (..))
 import Test.Hspec hiding (context)
 import Test.QuickCheck (checkCoverage, cover, elements, forAll)
@@ -104,7 +105,7 @@ spec = do
                 let
                     future = day 2027 4 13
                     input = knowledge (Just future)
-                mapM_
+                traverse_
                     (\cmd -> decide context cmd state `shouldRejectWith` FutureKnownOn future recorded)
                     [ RecordFact input factB AsConfirmed (Manual why) (content Sale)
                     , ReviseFact input factA CorrectsRecord (content Sale) why
@@ -145,12 +146,12 @@ spec = do
                 decide context (ConfirmFact factA) state `shouldRejectWith` FactNotFound factA
         it "rejects editing, discarding and confirming a confirmed fact" $
             run [record factA Sale] $ \state ->
-                mapM_
+                traverse_
                     (\cmd -> decide context cmd state `shouldRejectWith` FactNotDraft factA)
                     [EditDraftFact factA (content Purchase), DiscardDraftFact factA, ConfirmFact factA]
         it "rejects revising and retracting a draft" $
             run [draft] $ \state ->
-                mapM_
+                traverse_
                     (\cmd -> decide context cmd state `shouldRejectWith` FactNotConfirmed factA)
                     [ ReviseFact defaultKnowledge factA CorrectsRecord (content Purchase) why
                     , RetractFact defaultKnowledge factA why

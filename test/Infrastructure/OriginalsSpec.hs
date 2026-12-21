@@ -19,7 +19,7 @@ import Data.Text.Encoding qualified as TE
 
 import Application.Command.Book.CreateBook (createBook)
 import Domain.Book (bookPreservation, bookStorage)
-import Domain.Shared.Actor (Actor (..), declaredUser)
+import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Money (Currency (..), Money (..))
 import Infrastructure.OpenBook
 import Infrastructure.Storage.Local (requireOperation)

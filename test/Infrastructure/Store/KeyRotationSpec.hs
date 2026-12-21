@@ -1,10 +1,9 @@
--- | 鍵の更新・復旧・改ざん検出と、開発形式からの移行（設計書 9.8・9.16、Phase 6）。
+-- | 鍵の更新・復旧・改ざん検出と、開発形式からの移行（設計書 9.8・9.16）。
 module Infrastructure.Store.KeyRotationSpec (spec) where
 
-import Control.Monad (forM_)
 import Data.Aeson (Value (..))
 import Data.Bits (xor)
-import Data.Foldable (toList)
+import Data.Foldable (for_, toList)
 import Data.IORef (newIORef, readIORef, writeIORef)
 import Data.Maybe (fromMaybe)
 import System.Directory (createDirectoryIfMissing, doesDirectoryExist)
@@ -20,7 +19,7 @@ import Data.UUID.Types qualified as UUID
 import Application.Command.Book.CreateBook (createBook)
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Domain.Book (TxHeader (..))
-import Domain.Shared.Actor (Actor (..), declaredUser)
+import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Digest (sha256)
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..))
@@ -62,8 +61,8 @@ objectVersions root = do
 
 
 spec :: Spec
-spec = describe "Phase 6 鍵と移行" do
-    it "T6-02 rotates the data keys: old objects stay readable, new ones use the new version" $
+spec = describe "鍵の更新・復旧と移行" do
+    it "9.8.4 rotates the data keys: old objects stay readable, new ones use the new version" $
         withTempDir \root -> do
             keys <- memoryKeyStore
             (code, recorded) <- setupBook keys root
@@ -80,7 +79,7 @@ spec = describe "Phase 6 鍵と移行" do
             versions `shouldContain` [2]
             versions `shouldContain` [1]
             checkBook keys testPeer root >>= (`shouldSatisfy` isRight')
-    it "T6-02 recovers every key version on a new device from the recovery code alone" $
+    it "9.8.5 recovers every key version on a new device from the recovery code alone" $
         withTempDir \root -> do
             keys <- memoryKeyStore
             (code, recorded) <- setupBook keys root
@@ -111,12 +110,12 @@ spec = describe "Phase 6 鍵と移行" do
                     BS.writeFile first original
                     loadBook keys root testPeer >>= (`shouldSatisfy` isRight')
                 _ -> expectationFailure "オブジェクトが足りない"
-    it "T6-03 migrates the development format and the replayed state matches" $
+    it "9.16 migrates the development format and the replayed state matches" $
         withTempDir \root -> do
             history <- closingHistory
             let
                 txs = [(h, toList events) | (h, events) <- historyTxs history]
-            forM_ txs \(header, events) -> do
+            for_ txs \(header, events) -> do
                 -- 親のダイジェストは開発形式にはない。encodeTxBody が親参照を作るためだけに仮の値を渡す。
                 body <-
                     either

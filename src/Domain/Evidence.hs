@@ -87,9 +87,10 @@ module Domain.Evidence
 where
 
 import Data.ByteString (ByteString)
+import Data.Containers.ListUtils (nubOrd)
 import Data.Data (Data)
 import Data.Foldable (traverse_)
-import Data.List (find, nub)
+import Data.List (find)
 import Data.Map.Strict (Map)
 import Data.Maybe (isNothing)
 import Data.Text (Text)
@@ -302,7 +303,7 @@ data WaiverKind
     | Lost
     | -- | 法令上の例外を適用した（帳簿が採用した規則と版。下書きは不可）
       LegalExceptionApplied LegalRuleRef
-    deriving stock (Data, Eq, Generic, Show)
+    deriving stock (Data, Eq, Generic, Ord, Show)
 
 
 data WaiverStatus = InEffect | Revoked Reason
@@ -618,7 +619,7 @@ checkEvidence files required state =
                 "CHK-EVD-03"
                 Check.Warning
                 [ Check.Finding [subject]
-                | subject <- nub required
+                | subject <- nubOrd required
                 , deriveSubjectEvidenceStatus subject state == NoEvidence
                 ]
     , case fileFindings (\status -> status == NotHashed || status == Redacted) of

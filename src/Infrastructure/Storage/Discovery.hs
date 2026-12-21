@@ -1,4 +1,4 @@
-{- | Discovery Lease の告知の署名・検証とローカル保存（設計書 6.21.5、Phase 12 T12-02）。
+{- | Discovery Lease の告知の署名・検証とローカル保存（設計書 6.21.5）。
 
 告知は hushway の Gossip を不透明なバイト列として通る（hushway は中身を解釈しない）。
 受け取った owl はここで、担当端末の署名・現在の Membership・組織と帳簿の範囲・
@@ -26,7 +26,8 @@ import Data.Aeson (Value (..), decodeStrict, encode, object, (.=))
 import Data.Aeson.Types (parseJSON, parseMaybe)
 import Data.ByteString (ByteString)
 import Data.Char (isHexDigit)
-import Data.List (nub, sort)
+import Data.Containers.ListUtils (nubOrd)
+import Data.List (sort)
 import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
 import Data.Time.Format.ISO8601 (iso8601ParseM, iso8601Show)
@@ -249,7 +250,7 @@ recordLeaseAnnouncement root now announcement = do
 -- | 期限切れ・読めない・重複した告知を落とし、上限までに絞る。
 pruneLeaseAnnouncements :: UTCTime -> [ByteString] -> [ByteString]
 pruneLeaseAnnouncements now announcements =
-    takeLast maxStoredAnnouncements (nub (filter alive announcements))
+    takeLast maxStoredAnnouncements (nubOrd (filter alive announcements))
     where
         alive announcement = case parseAnnouncement announcement of
             Just (lease, _) -> leaseExpiresAt lease > now

@@ -1,6 +1,7 @@
 -- | プレゼンター：探索検索の結果（FR-SRH-001・002・006・007）。
 module Interface.Presenter.Search.ExploreSpec (spec) where
 
+import Data.List (unsnoc)
 import Test.Hspec
 
 import Data.Text qualified as T
@@ -75,7 +76,7 @@ spec = do
     describe "presentUnavailable" do
         it "FR-SRH-007 gives the reason and says bookkeeping and the legal search still work" do
             map (length . presentUnavailable English) reasons `shouldBe` replicate (length reasons) 2
-            map (T.isInfixOf "legal search" . last . presentUnavailable English) reasons
+            map (maybe False (T.isInfixOf "legal search" . snd) . unsnoc . presentUnavailable English) reasons
                 `shouldBe` replicate (length reasons) True
     describe "presentQueryError" do
         it "FR-SRH-005 explains each query error without echoing the query" do

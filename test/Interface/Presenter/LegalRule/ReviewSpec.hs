@@ -1,6 +1,7 @@
 -- | プレゼンター：判定の根拠となった規則（FR-RUL-006、設計書 6.19.3）。
 module Interface.Presenter.LegalRule.ReviewSpec (spec) where
 
+import Data.Foldable (sequenceA_)
 import Test.Hspec
 
 import Data.Text qualified as T
@@ -42,7 +43,7 @@ spec = describe "presentRuleBasis" $ do
         basisCheck (presentRuleBasis Japanese draft) `shouldBe` "規則が下書き（要確認）"
         basisCheck (presentRuleBasis English draft) `shouldBe` "draft rule (needs review)"
     it "DEC-032 never waits on a professional nor words a judgement as a guarantee or certification" $
-        sequence_
+        sequenceA_
             [ (word, row) `shouldNotSatisfy` (T.isInfixOf word . T.toLower . T.unwords . fields . snd)
             | row <- rows
             , word <- ["専門家", "税理士", "保証", "認定", "適法", "professional", "accountant", "guarantee", "certif"]

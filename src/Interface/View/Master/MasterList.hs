@@ -40,7 +40,7 @@ drawMaster theme screen selected notice =
     where
         body = vBox (noticeLine <> [tableBody])
         noticeLine = case masterNotice screen of
-            Just notice -> [txt notice]
+            Just message -> [txt message]
             Nothing -> []
         tableBody = case masterEmpty screen of
             Just empty -> emptyState empty

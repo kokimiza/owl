@@ -2,6 +2,7 @@
 module Domain.EvidenceSpec (spec) where
 
 import Data.Data (dataTypeConstrs, dataTypeOf, showConstr)
+import Data.Foldable (traverse_)
 import Data.Maybe (fromMaybe)
 import Data.Time.Clock (UTCTime (..))
 import Test.Hspec
@@ -185,7 +186,7 @@ spec = do
             (evidenceKind e, acquisitionMethod (artifactAcquisition (originalArtifact e)))
                 `shouldBe` (CreditNote, ScannedPaper)
         it "FR-EVD-001 accepts every document kind the requirements list" $
-            mapM_
+            traverse_
                 (\k -> shouldAccept (run [] (AcquireEvidence (evd 1) (input 'a') {eiKind = k})))
                 [ Invoice
                 , Receipt

@@ -44,9 +44,9 @@ where
 
 import Control.Monad (unless)
 import Data.Bifunctor (first)
+import Data.Containers.ListUtils (nubOrd)
 import Data.Data (Data)
 import Data.Foldable (toList)
-import Data.List (nub)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Map.Strict (Map)
 import Data.Ratio ((%))
@@ -117,7 +117,7 @@ data AffectedPeriod = AffectedPeriod {
     , closedBy :: Maybe (Id 'KClose)
     , reportedIn :: [(Id 'KReport, ReportStage)]
     }
-    deriving stock (Data, Eq, Generic, Show)
+    deriving stock (Data, Eq, Generic, Ord, Show)
 
 
 data ContentInput
@@ -325,7 +325,8 @@ decide ctx command state = case command of
                 ErrorInput refs timing existed obtainable reasonable conclusion -> do
                     known <- first (map KnowledgeError) (toEither (knownOn timing))
                     periods <-
-                        nub . toList <$> traverse (\ref -> maybe (Left [InvalidSubject ref]) Right (periodFor ctx ref)) refs
+                        nubOrd . toList
+                            <$> traverse (\ref -> maybe (Left [InvalidSubject ref]) Right (periodFor ctx ref)) refs
                     let
                         reported = any (any ((>= Approved) . snd) . reportedIn) periods
                         errors =
@@ -339,7 +340,7 @@ decide ctx command state = case command of
                     validateTargets (toList targets <> others)
                     pure (MaterialityContent targets others amounts factors conclusion)
             pure (Assessment i content why standards actor date (policyOn ctx date) Proposed)
-        validateTargets ids = case [InvalidErrorAssessment i | i <- nub ids, not (isConfirmedError state i)] of
+        validateTargets ids = case [InvalidErrorAssessment i | i <- nubOrd ids, not (isConfirmedError state i)] of
             [] -> Right ()
             errs -> Left errs
 

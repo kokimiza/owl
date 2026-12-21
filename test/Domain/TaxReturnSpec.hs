@@ -45,7 +45,7 @@ after setup command = stateFrom setup >>= decide command
 
 
 spec :: Spec
-spec = describe "Domain.TaxReturn（T19-06、6.30）" $ do
+spec = describe "Domain.TaxReturn（6.30）" $ do
     it "申告を記録し、帳簿との差異が導出できる" $ do
         let
             result = stateFrom [RecordTaxReturn (rid 1) period2026]

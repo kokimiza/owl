@@ -2,7 +2,7 @@
 module Application.Command.Membership.InvitePeerSpec (spec) where
 
 import Crypto.Error (CryptoFailable (..))
-import Data.Maybe (fromJust, isJust)
+import Data.Maybe (isJust)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..), secondsToDiffTime)
 import Test.Hspec
@@ -33,6 +33,7 @@ import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.Reason (mkReason)
 import Support.AppFixtures (bookCreated, dummyPeer, envOn)
+import Support.Fixtures (assured)
 
 import Application.Command.Membership.ChangePeerRole qualified as ChangeRoleCmd
 
@@ -95,7 +96,7 @@ spec = do
         state <- joinedState
         let
             membership = bookMembership state
-            org = fromJust (membershipOrganization membership)
+            org = assured (membershipOrganization membership)
             signature = rootSignature org (membershipEpoch membership) thirdPeer
         recovered <-
             expectRight
@@ -118,7 +119,7 @@ spec = do
             `shouldSatisfy` isLeft
     where
         isLeft = either (const True) (const False)
-        reason = fromJust (either (const Nothing) Just (mkReason "端末の交換"))
+        reason = assured (either (const Nothing) Just (mkReason "端末の交換"))
 
 
 joinedState :: IO BookState
@@ -148,7 +149,7 @@ addRequest invite =
 
 
 secret :: InvitationSecret
-secret = fromJust (mkInvitationSecret (BS.replicate 32 9))
+secret = assured (mkInvitationSecret (BS.replicate 32 9))
 
 
 secondPeer, thirdPeer :: PeerId
@@ -157,11 +158,11 @@ thirdPeer = Id (UUID.fromWords64 0x0196000000007000 0x80000000000000f2)
 
 
 signingKey :: Int -> MemberSigningKey
-signingKey n = fromJust (mkMemberSigningKey (edPublic n))
+signingKey n = assured (mkMemberSigningKey (edPublic n))
 
 
 exchangeKey :: Int -> MemberExchangeKey
-exchangeKey n = fromJust (mkMemberExchangeKey (xPublic n))
+exchangeKey n = assured (mkMemberExchangeKey (xPublic n))
 
 
 edPublic :: Int -> BS.ByteString

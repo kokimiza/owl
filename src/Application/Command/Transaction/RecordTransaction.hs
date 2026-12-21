@@ -10,8 +10,8 @@ module Application.Command.Transaction.RecordTransaction
 where
 
 import Control.Applicative ((<|>))
+import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (toList)
-import Data.List (nub)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (catMaybes)
 import Data.Text (Text)
@@ -194,7 +194,7 @@ recordTransaction env state request = do
                         , ciMemo = Nothing
                         }
                 )
-            | (i, account) <- zip [0 ..] (nub (map rcAccount clearings))
+            | (i, account) <- zip [0 ..] (nubOrd (map rcAccount clearings))
             ]
     committed <-
         commitCommands env state . NE.prependList registration $
@@ -214,7 +214,8 @@ recordTransaction env state request = do
     where
         present = (>>= \value -> if T.null (T.strip value) then Nothing else Just (T.strip value))
         effectiveName line = present (tlCounterparty line) <|> present (rtCounterparty request)
-        partyNames = nub (catMaybes (present (rtCounterparty request) : map effectiveName (toList (rtLines request))))
+        partyNames =
+            nubOrd (catMaybes (present (rtCounterparty request) : map effectiveName (toList (rtLines request))))
         knownParty name = (name,) <$> resolved (findCounterpartyByName (bookCounterparties state) name)
         -- 事実の金額は借方合計。借方がなければ貸方合計を使う
         factAmountOf =

@@ -1,4 +1,4 @@
-{- | 資金繰り予測の高度なモデル（設計書 6.24.7.3・6.24.7.5、Phase 17）。
+{- | 資金繰り予測の高度なモデル（設計書 6.24.7.3・6.24.7.5）。
 
 学術的根拠と実装の対応：
 
@@ -59,11 +59,14 @@ module Query.AdvancedForecast
 where
 
 import Data.Bits (shiftR, xor)
-import Data.List (foldl', sort)
+import Data.List (sort)
+import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Text (Text)
 import Data.Word (Word64)
 
 import Data.Map.Strict qualified as Map
+
+import Query.Linear (invertMatrix)
 
 
 -- 多状態モデル ---------------------------------------------------------------
@@ -187,68 +190,6 @@ multiplyMatrix a b =
         tail' [] = []
 
 
-{- | ガウス・ジョルダン法による逆行列。特異なら 'Nothing'。
-ピボット選択（部分ピボット）で数値安定性を確保する。
--}
-invertMatrix :: [[Double]] -> Maybe [[Double]]
-invertMatrix matrix
-    | null matrix = Just []
-    | any ((/= n) . length) matrix = Nothing
-    | otherwise = go 0 augmented
-    where
-        n = length matrix
-        augmented =
-            [ row <> [if i == j then 1 else 0 | j <- [0 .. n - 1]]
-            | (i, row) <- zip [0 ..] matrix
-            ]
-        go col rows
-            | col >= n = Just (map (drop n) rows)
-            | otherwise =
-                case pivotRow col rows of
-                    Nothing -> Nothing
-                    Just pivotIndex ->
-                        let
-                            swapped = swapRows col pivotIndex rows
-                            pivot = swapped !! col !! col
-                            normalized =
-                                [ if i == col
-                                    then map (/ pivot) row
-                                    else row
-                                | (i, row) <- zip [0 ..] swapped
-                                ]
-                            eliminated =
-                                [ if i == col
-                                    then row
-                                    else
-                                        zipWith
-                                            (\x y -> x - (row !! col) * y)
-                                            row
-                                            (normalized !! col)
-                                | (i, row) <- zip [0 ..] normalized
-                                ]
-                        in
-                            go (col + 1) eliminated
-        pivotRow col rows =
-            let
-                candidates =
-                    [ (abs (row !! col), i)
-                    | (i, row) <- zip [0 ..] rows
-                    , i >= col
-                    ]
-                (best, index) = maximum candidates
-            in
-                if best < 1e-12 then Nothing else Just index
-        swapRows i j rows =
-            [ if k == i
-                then rows !! j
-                else
-                    if k == j
-                        then rows !! i
-                        else row
-            | (k, row) <- zip [0 ..] rows
-            ]
-
-
 -- 部分決済 -------------------------------------------------------------------
 
 data PartialPaymentSummary = PartialPaymentSummary {
@@ -291,7 +232,7 @@ quantile sorted p =
                             (round (p * fromIntegral (length sorted - 1)))
                         )
             in
-                sorted !! index
+                fromMaybe 0 (nth index sorted)
 
 
 -- 乱数（SplitMix64、6.24.7.7 の再現性） -------------------------------------
@@ -399,7 +340,7 @@ fitHierarchicalHazard seed iterations observations
             observationLogLik alpha effects betas o =
                 let
                     effect =
-                        maybe 0 (effects !!) (Map.lookup (goGroup o) groupIndex)
+                        maybe 0 (\i -> fromMaybe 0 (nth i effects)) (Map.lookup (goGroup o) groupIndex)
                     eta =
                         alpha
                             + effect
@@ -433,11 +374,11 @@ fitHierarchicalHazard seed iterations observations
             burnIn = iterations `div` 2
             (_, _, rngAfterBurn) =
                 foldl' step (initial, logPosterior initial, seed) [1 .. burnIn]
-            collect (params, current, rng, samples) _ =
+            collect (params, current, rng, collected) _ =
                 let
                     (params', current', rng') = step (params, current, rng) (0 :: Int)
                 in
-                    (params', current', rng', params' : samples)
+                    (params', current', rng', params' : collected)
             (_, _, _, samplesRev) =
                 foldl'
                     collect
@@ -445,7 +386,7 @@ fitHierarchicalHazard seed iterations observations
                     [1 .. iterations - burnIn]
             samples = reverse samplesRev
             meanOf index =
-                sum [params !! index | params <- samples]
+                sum [fromMaybe 0 (nth index params) | params <- samples]
                     / fromIntegral (length samples)
         in
             Just
@@ -535,7 +476,7 @@ fitBsts spec series
                     finalCovariance
             quantilesAt horizonIndex =
                 let
-                    values = sort [path !! horizonIndex | path <- paths]
+                    values = sort [value | path <- paths, Just value <- [nth horizonIndex path]]
                 in
                     ( quantile values 0.1
                     , quantile values 0.5
@@ -554,7 +495,7 @@ fitBsts spec series
         seasonal = max 1 (bsSeasonalPeriod spec)
         head' (x : _) = x
         head' [] = 0
-        atIndex xs i = if i < length xs then xs !! i else 0
+        atIndex xs i = fromMaybe 0 (nth i xs)
 
         -- 状態: [水準, トレンド, 季節_1..季節_{S-1}]
         stateDimension = 2 + max 0 (seasonal - 1)
@@ -607,7 +548,7 @@ fitBsts spec series
                     take stateDimension (head' ys : 0 : repeat 0)
                 initialCovariance =
                     diagonal (replicate stateDimension (obsVar * 10))
-                step (state, covariance, logLik) y =
+                step (state, covariance, logLikSoFar) y =
                     let
                         predictedState =
                             multiplyVector transitionMatrix' state
@@ -645,7 +586,7 @@ fitBsts spec series
                                     )
                                 )
                         logLik' =
-                            logLik
+                            logLikSoFar
                                 - 0.5
                                     * ( log (2 * pi * innovationVariance)
                                             + innovation
@@ -707,8 +648,8 @@ fitBsts spec series
                 sum [(y - mean) ^ (2 :: Int) | y <- ys]
                     / fromIntegral (max 1 (length ys - 1))
         diagonal values =
-            [ [if i == j then value else 0 | (j, _) <- zip [0 ..] values]
-            | (i, value) <- zip [0 ..] values
+            [ [if i == j then value else 0 | (j, _) <- zip [0 :: Int ..] values]
+            | (i, value) <- zip [0 :: Int ..] values
             ]
         addMatrix = zipWith (zipWith (+))
         subtractMatrix' = zipWith (zipWith (-))
@@ -767,3 +708,8 @@ estimateCompoundPoisson counts amounts
 -- | 検証スコア（小さいほど良い）が基準より改善した場合だけ採用する。
 adoptIfImproves :: Double -> Double -> Bool
 adoptIfImproves baseline candidate = candidate < baseline
+
+
+-- | @i@ 番目の要素（範囲外なら 'Nothing'）。
+nth :: Int -> [a] -> Maybe a
+nth i = listToMaybe . drop i

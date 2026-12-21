@@ -1,6 +1,7 @@
 -- | 仕訳集約（設計書 6.8）。集約ルートを経由しない子エンティティ（明細）の更新は存在しない。
 module Domain.Ledger.JournalSpec (spec) where
 
+import Data.Foldable (traverse_)
 import Test.Hspec
 
 import Data.Map.Strict qualified as Map
@@ -130,7 +131,7 @@ spec = do
                 , ("DiscardDraft", DiscardDraft (eid 1))
                 , ("Post", Post (eid 1) [])
                 ]
-        mapM_
+        traverse_
             ( \(n, cmd) -> it ("rejects " <> n <> " on a posted entry") $ whenRun l cmd `shouldRejectWith` NotDraft (eid 1)
             )
             mutations

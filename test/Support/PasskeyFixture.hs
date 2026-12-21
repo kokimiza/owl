@@ -23,7 +23,6 @@ import Crypto.PubKey.ECC.Types
     , getCurveByName
     )
 import Data.ByteArray.Encoding (Base (Base64URLUnpadded), convertToBase)
-import Data.Maybe (fromJust)
 import Hasskey (rpIdText)
 
 import Crypto.Hash qualified as Hash
@@ -43,6 +42,7 @@ import Domain.Actor.Registry
 import Domain.Shared.Digest (Digest)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Passkey (digestChallenge, organizationRPId)
+import Support.Fixtures (assured)
 
 
 testScalar :: Integer
@@ -62,7 +62,7 @@ publicKeyFor :: Integer -> PasskeyPublicKey
 publicKeyFor scalar =
     case pointMul curve scalar (ecc_g (common_curve curve)) of
         Point x y ->
-            fromJust
+            assured
                 ( mkPasskeyPublicKey
                     (BS.cons 0x04 (integerBytes x <> integerBytes y))
                 )
@@ -78,7 +78,7 @@ testPublicKey = publicKeyFor testScalar
 
 
 testCredentialId :: CredentialId
-testCredentialId = fromJust (mkCredentialId "test-credential")
+testCredentialId = assured (mkCredentialId "test-credential")
 
 
 makeEvidence :: OrganizationId -> Digest p -> Bool -> IO PasskeyEvidence

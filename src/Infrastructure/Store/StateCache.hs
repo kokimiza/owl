@@ -19,6 +19,7 @@ import Data.Aeson.Types (parseMaybe)
 import Data.ByteArray (ScrubbedBytes)
 import Data.ByteString (ByteString)
 import Data.Set (Set)
+import Data.Version (showVersion)
 import System.Directory (createDirectoryIfMissing, renameFile)
 import System.FilePath ((</>))
 
@@ -32,6 +33,7 @@ import Domain.Book (BookState)
 import Domain.Shared.Digest (TxDigest, digestHex, parseSha256)
 import Domain.Shared.Id (Id (..), Kind (KTx))
 import Infrastructure.Codec (Stored (..), parseStored)
+import Paths_owl (version)
 
 import Infrastructure.Crypto qualified as Crypto
 
@@ -65,7 +67,8 @@ readStateCache key root = do
     where
         parseCache = Aeson.withObject "state-cache" \o -> do
             format <- o .: "format"
-            if format /= (1 :: Int)
+            built <- o .: "owl"
+            if format /= cacheFormat || built /= showVersion version
                 then fail "format"
                 else do
                     tips <- o .: "tips"
@@ -80,6 +83,13 @@ readStateCache key root = do
                         )
 
 
+{- | キャッシュの形式の版。OWL の版（'version'）と合わせて鍵にする（設計書 9.13.1）。'BookState' の形か、イベントの反映（'applyEvent'）の結果を変えたら上げる。
+古い版のキャッシュは読まずに捨て、正本から再生し直す（形が偶然読めても、古い反映の結果を使わない）。
+-}
+cacheFormat :: Int
+cacheFormat = 2
+
+
 writeStateCache :: ScrubbedBytes -> FilePath -> StateCache -> IO ()
 writeStateCache key root cache = do
     let
@@ -87,7 +97,8 @@ writeStateCache key root cache = do
             LBS.toStrict
                 ( Aeson.encode
                     ( object
-                        [ "format" .= (1 :: Int)
+                        [ "format" .= cacheFormat
+                        , "owl" .= showVersion version
                         , "tips" .= map digestHex (Set.toList (cacheTips cache))
                         , "txs" .= [UUID.toText uuid | Id uuid <- Set.toList (cacheTxs cache)]
                         , "state" .= toStored (cacheState cache)

@@ -6,7 +6,9 @@
 学習期間と件数・バックテスト・採用可否・前提と警告を併せて返す。
 -}
 module Query.ManagementView
-    ( ManagementOptions (..)
+    ( ManagementSelection (..)
+    , defaultSelection
+    , ManagementOptions (..)
     , managementOptions
     , BudgetReport (..)
     , budgetReport
@@ -22,7 +24,8 @@ module Query.ManagementView
     )
 where
 
-import Data.List (nub, sort, sortOn)
+import Data.Containers.ListUtils (nubOrd)
+import Data.List (sort, sortOn, unsnoc)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (isJust, mapMaybe)
 import Data.Text (Text)
@@ -92,7 +95,8 @@ import Domain.Management
     , findAllDepartments
     )
 import Domain.Management.Tags
-    ( DepartmentId
+    ( BudgetId
+    , DepartmentId
     , LineTags (tagDepartment)
     , PeriodKey
     , mkPeriodKey
@@ -108,7 +112,6 @@ import Domain.Master.Counterparty
 import Domain.Period.FiscalYear (FiscalYearId (..))
 import Domain.Shared.Id (LineId (..))
 import Domain.Shared.Money (Currency (..), Money (..), minor, toMoney)
-import Interface.Controller.Management.Budget (ManagementSelection (..))
 import Query.AdvancedForecast
     ( BstsForecast (..)
     , BstsSpec (..)
@@ -149,6 +152,21 @@ import Query.Forecast
     )
 
 
+-- | 管理会計の照会の絞り込み（画面で選んでいる対象）。'Nothing' は絞り込まない（全件）。
+data ManagementSelection = ManagementSelection {
+    selPeriod :: Maybe PeriodKey
+    , selAccount :: Maybe AccountId
+    , selDepartment :: Maybe DepartmentId
+    , selBudget :: Maybe BudgetId
+    , selEdition :: Maybe Int
+    }
+    deriving stock (Eq, Show)
+
+
+defaultSelection :: ManagementSelection
+defaultSelection = ManagementSelection Nothing Nothing Nothing Nothing Nothing
+
+
 -- | 画面で選べる対象（期間・科目・部門）。名前付きで返す。
 data ManagementOptions = ManagementOptions {
     moPeriods :: [PeriodKey]
@@ -161,7 +179,7 @@ data ManagementOptions = ManagementOptions {
 managementOptions :: Day -> BookState -> ManagementOptions
 managementOptions today state =
     ManagementOptions {
-        moPeriods = sort (nub (periodKeyOfDay today : budgetPeriods <> entryPeriods))
+        moPeriods = sort (nubOrd (periodKeyOfDay today : budgetPeriods <> entryPeriods))
         , moAccounts =
             sortOn
                 snd
@@ -237,9 +255,7 @@ budgetReport selection state =
                     budget : _ -> Just budget
                     [] -> latestBudget
             Nothing -> latestBudget
-        latestBudget = case sortOn fiscalYearText budgets of
-            [] -> Nothing
-            sorted -> Just (last sorted)
+        latestBudget = snd <$> unsnoc (sortOn fiscalYearText budgets)
         fiscalYearText budget = case budgetFiscalYear budget of
             FiscalYearId text -> text
         matches row =
@@ -253,7 +269,7 @@ budgetReport selection state =
                   , sum [bvrBudget row | row <- rows, bcPeriod (bvrCell row) == period]
                   , sum [bvrActual row | row <- rows, bcPeriod (bvrCell row) == period]
                   )
-                | period <- nub (map (bcPeriod . bvrCell) rows)
+                | period <- nubOrd (map (bcPeriod . bvrCell) rows)
                 ]
 
 
@@ -702,7 +718,7 @@ forecastReport today selection state =
                 event = soSettled observation && week == weeks
             ]
         hierarchicalFit
-            | length (nub (mapMaybe soCounterparty settledTraining)) >= 2
+            | length (nubOrd (mapMaybe soCounterparty settledTraining)) >= 2
             , length settledTraining >= 10
             , length groupObservations <= 20000 =
                 fitHierarchicalHazard 20261220 2000 groupObservations
@@ -769,6 +785,7 @@ forecastReport today selection state =
             , period < periodKeyOfDay origin
             ]
         cashSeries = map (fromIntegral . snd) completeMonths
+        lastMonth = fst . snd <$> unsnoc completeMonths
         seasonalPeriod = if length cashSeries >= 24 then 12 else 1
         bstsFit
             | length cashSeries >= 8 =
@@ -776,37 +793,34 @@ forecastReport today selection state =
                     (BstsSpec seasonalPeriod 3 20261220 500)
                     cashSeries
             | otherwise = Nothing
-        bstsBands = case (bstsFit, completeMonths) of
-            (Just fit, _ : _) ->
+        bstsBands = case (bstsFit, lastMonth) of
+            (Just fit, Just final) ->
                 [ (period, lower, median, upper)
                 | (offset, (lower, median, upper)) <-
                     zip [1 ..] (bfQuantiles fit)
-                , Just period <- [addMonths offset (fst (last completeMonths))]
+                , Just period <- [addMonths offset final]
                 ]
             _ -> []
         bstsActual =
             [ (period, fromIntegral amount)
             | (period, amount) <- drop (max 0 (length completeMonths - 12)) completeMonths
             ]
-        bstsHoldout =
-            if length cashSeries >= 11
-                then
-                    let
-                        trainSeries = take (length cashSeries - 3) cashSeries
-                        actualSeries = drop (length cashSeries - 3) cashSeries
-                        naive = last trainSeries
-                    in
-                        case fitBsts (BstsSpec seasonalPeriod 3 20261220 500) trainSeries of
-                            Just fit ->
-                                let
-                                    medians = [median | (_, median, _) <- bfQuantiles fit]
-                                    maeOf predictions =
-                                        sum (zipWith (\a b -> abs (a - b)) predictions actualSeries)
-                                            / 3
-                                in
-                                    Just (maeOf medians, maeOf (replicate 3 naive))
-                            Nothing -> Nothing
-                else Nothing
+        -- 最後の 3 か月を検証に取り置き、残りで学習する
+        (trainSeries, actualSeries) = splitAt (length cashSeries - 3) cashSeries
+        bstsHoldout = case unsnoc trainSeries of
+            Just (_, naive)
+                | length cashSeries >= 11 ->
+                    case fitBsts (BstsSpec seasonalPeriod 3 20261220 500) trainSeries of
+                        Just fit ->
+                            let
+                                medians = [median | (_, median, _) <- bfQuantiles fit]
+                                maeOf predictions =
+                                    sum (zipWith (\a b -> abs (a - b)) predictions actualSeries)
+                                        / 3
+                            in
+                                Just (maeOf medians, maeOf (replicate 3 naive))
+                        Nothing -> Nothing
+            _ -> Nothing
         bstsReport =
             ModelReport {
                 mrKind = BstsModel
@@ -816,13 +830,7 @@ forecastReport today selection state =
                             Just (fromGregorian (periodKeyYear period) (periodKeyMonth period) 1)
                         [] -> Nothing
                 , mrTrainingTo =
-                    case completeMonths of
-                        _ : _ ->
-                            let
-                                period = fst (last completeMonths)
-                            in
-                                Just (fromGregorian (periodKeyYear period) (periodKeyMonth period) 1)
-                        [] -> Nothing
+                    (\period -> fromGregorian (periodKeyYear period) (periodKeyMonth period) 1) <$> lastMonth
                 , mrTrainingCount = length cashSeries
                 , mrBacktestMae = fst <$> bstsHoldout
                 , mrBaselineMae = snd <$> bstsHoldout

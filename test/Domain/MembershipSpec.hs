@@ -171,7 +171,7 @@ spec = describe "Membership (6.22)" do
         let
             failOnce s =
                 applyAll s (mustDecide (ctx owner) (RecordInvitationFailure inviteId) s)
-            after4 = iterate failOnce invited !! 4
+            after4 = foldl' (\s _ -> failOnce s) invited [1 .. 4 :: Int]
             after5 = failOnce after4
         decide (ctx owner) (AddPeer inviteId secret second (signing 2) (exchange 2) Viewer) after4
             `shouldSatisfy` isRight'

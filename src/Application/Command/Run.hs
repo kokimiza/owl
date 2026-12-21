@@ -11,7 +11,7 @@ where
 
 import Control.Monad (foldM)
 import Data.Bifunctor (first)
-import Data.Foldable (toList)
+import Data.Foldable (toList, traverse_)
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
 
 import Application.Command.Env
@@ -103,7 +103,7 @@ checkApproval env state commands = case bookActors state of
                     | approvedEpoch by /= epoch ->
                         Left (Rejected [BookActorError (ApprovalInvalid OtherEpoch)])
                 _ -> Right ()
-            mapM_ checkOperation (toList commands)
+            traverse_ checkOperation (toList commands)
         where
             epoch = membershipEpoch (bookMembership state)
             checkOperation command = case operationOf command of

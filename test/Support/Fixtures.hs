@@ -2,7 +2,9 @@
 module Support.Fixtures where
 
 import Data.Either (fromRight)
+import Data.List (unsnoc)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day, fromGregorian)
 import Test.Hspec
@@ -54,6 +56,28 @@ shouldRejectWith (Right a) e = expectationFailure ("expected rejection " <> show
 shouldAccept :: Show e => Either e a -> Expectation
 shouldAccept (Left e) = expectationFailure ("expected acceptance but rejected: " <> show e)
 shouldAccept (Right _) = pure ()
+
+
+{- | 固定のテストデータを組み立てるときに、必ず得られるはずの値。得られなければ、呼んだ場所を示して止める。
+検証の対象（テストする関数の結果）には使わない。それは 'expectJust' で確かめ、テストの失敗として報告する。
+-}
+assured :: HasCallStack => Maybe a -> a
+assured = fromMaybe (error "fixture: expected a value, got Nothing")
+
+
+-- | 検証の対象が値を返すこと。返さなければ、何が得られなかったかを示してテストを落とす。
+expectJust :: HasCallStack => String -> Maybe a -> IO a
+expectJust what = maybe (expectationFailure ("expected " <> what <> ", got Nothing") *> fail what) pure
+
+
+-- | 列の最後の要素。空なら、何が空だったかを示してテストを落とす。
+lastOf :: HasCallStack => String -> [a] -> IO a
+lastOf what = expectJust ("the last of " <> what) . fmap snd . unsnoc
+
+
+-- | 検証の対象が成功すること。失敗なら、その理由を示してテストを落とす。
+expectRight :: (HasCallStack, Show e) => String -> Either e a -> IO a
+expectRight what = either (\e -> expectationFailure ("expected " <> what <> ", got " <> show e) *> fail what) pure
 
 
 -- 標準科目（付録A）の一部 -------------------------------------------------

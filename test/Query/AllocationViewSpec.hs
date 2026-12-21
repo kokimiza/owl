@@ -28,7 +28,7 @@ import Domain.Management.Tags
     , emptyLineTags
     )
 import Query.AllocationView
-import Support.Fixtures (mkId)
+import Support.Fixtures (expectRight, mkId)
 import Support.ManagementFixtures
 
 
@@ -107,8 +107,11 @@ spec = describe "allocationView（費用配賦の説明）" do
                 , BasisValue tagsB 30 "面積表（2026年1月）" (fromGregorian 2026 1 5)
                 , BasisValue tagsC 20 "面積表（2026年1月）" (fromGregorian 2026 1 5)
                 ]
-            Right result =
-                calculateAllocation rule (fromGregorian 2026 1 31) (period 2026 1) 100001 basisValues
+        result <-
+            expectRight
+                "result"
+                (calculateAllocation rule (fromGregorian 2026 1 31) (period 2026 1) 100001 basisValues)
+        let
             report = allocationReport state rule (version AreaBasis) result basisValues
         alrRuleName report `shouldBe` "家賃配賦"
         alrVersionFrom report `shouldBe` fromGregorian 2026 1 1

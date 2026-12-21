@@ -48,3 +48,6 @@ store/
 !src/Infrastructure/Store/
 !test/Infrastructure/Store/
 /originals/
+
+# Python のバイトコード（ci/ のスクリプトを import したときにできる）
+__pycache__/

@@ -13,6 +13,7 @@ module Domain.Ledger.Journal
 where
 
 import Data.Data (Data)
+import Data.Foldable (traverse_)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
@@ -77,7 +78,7 @@ decide ctx cmd ledger = case cmd of
         let
             group = correctionGroup root ledger
         if length reversalIds == length group then Right () else Left [CorrectionGroupMismatch group]
-        mapM_ validateUnusedId (new : reversalIds)
+        traverse_ validateUnusedId (new : reversalIds)
         validateDistinct (new : reversalIds)
         members <- traverse findExisting group
         reversals <- sequence [reverseEntry i (diDate di) r m | (i, m) <- zip reversalIds members]

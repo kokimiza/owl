@@ -19,6 +19,7 @@ module Interface.Catalog.Retro
     , meterEmpty
     , fillChar
     , spaceText
+    , blankChar
     , barLevels
     , axisMark
     , bandOpen
@@ -61,6 +62,11 @@ spaceText = " "
 -- | 処理中の回転（下から満ちるブロック。レトロなメーター風）。
 spinnerFrames :: [Text]
 spinnerFrames = map T.singleton "▁▂▃▄▅▆▇█"
+
+
+-- | 画面の地を塗る空白。
+blankChar :: Char
+blankChar = ' '
 
 
 -- | 進み具合のメーター（'Brick.Widgets.ProgressBar.customProgressBar' の文字）。

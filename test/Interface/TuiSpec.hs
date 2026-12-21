@@ -18,7 +18,7 @@ import Test.Hspec
 import Data.UUID.Types qualified as UUID
 
 import Domain.Book (bookChart, bookCounterparties, bookLedger)
-import Domain.Shared.Actor (Actor (..), declaredUser)
+import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.OpenBook
 import Interface.Catalog.Language (Language (..))
@@ -30,7 +30,6 @@ import Interface.Controller.Master.RegisterCounterparty
     ( RegisterCounterpartyField (..)
     , registerCounterpartyFields
     )
-import Interface.Controller.Search.Explore (Indexer)
 import Interface.Controller.Transaction.RecordTransaction
     ( TransactionField (..)
     , transactionFields
@@ -103,12 +102,12 @@ said = \case
 heard :: Indexer -> MVar [SearchDocument] -> Int -> IO [String]
 heard indexer inbox count = do
     events <- newBChan 16
-    bracket (forkIO (indexing indexer events inbox)) killThread \_ -> next events count
+    bracket (forkIO (indexing indexer events inbox)) killThread \_ -> receive events count
 
 
 -- | 届いた出来事を @count@ 個読む。届かなければ待ち続けずに失敗する。
-next :: BChan TuiEvent -> Int -> IO [String]
-next events count =
+receive :: BChan TuiEvent -> Int -> IO [String]
+receive events count =
     timeout 5000000 (replicateM count (said <$> readBChan events))
         >>= maybe (fail "the indexing thread went silent") pure
 
@@ -118,7 +117,7 @@ indexingSpec = describe "indexing" $ do
     let
         succeeding docs progress use = do
             traverse_ progress [1 .. length docs]
-            use (const (pure (Right [])))
+            _ <- use (const (pure (Right [])))
             pure (Right ())
     it "FR-SRH-013 shows progress, then hands out the search once it is ready" $ do
         inbox <- newMVar [document 1 "a", document 2 "b"]
@@ -130,11 +129,11 @@ indexingSpec = describe "indexing" $ do
         let
             counting docs progress use = succeeding docs progress use <* modifyIORef' closed (+ 1)
         bracket (forkIO (indexing counting events inbox)) killThread \_ -> do
-            first <- next events 3
+            first <- receive events 3
             threadDelay 50000
             readIORef closed `shouldReturn` 0
             putMVar inbox [document 1 "a", document 2 "b"]
-            second <- next events 4
+            second <- receive events 4
             (first, second)
                 `shouldBe` ( ["indexing 0/1", "indexing 1/1", "ready 1"]
                            , ["indexing 0/2", "indexing 1/2", "indexing 2/2", "ready 2"]

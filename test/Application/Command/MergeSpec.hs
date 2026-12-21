@@ -53,7 +53,7 @@ import Domain.Shared.Actor (Actor (..), declaredUser)
 import Domain.Shared.Check (CheckResult (..), CheckStatus (..))
 import Domain.Shared.Digest (sha256Text)
 import Support.AppFixtures (createRequest, draftRequest, purchaseContent)
-import Support.Fixtures (mkId)
+import Support.Fixtures (lastOf, mkId)
 import Support.History
 
 
@@ -203,10 +203,10 @@ spec = do
                         seed = 1000 + shapeSeed shape * 10
                     (_, left) <- branchOf seed (shapeLeft shape) (shapeConflict shape) (historyState h)
                     (_, right) <- branchOf (seed + 5) (shapeRight shape) False (historyState h)
+                    leftTip <- txId . fst <$> lastOf "the left branch" left
+                    rightTip <- txId . fst <$> lastOf "the right branch" right
                     let
                         txs = baseTxs h <> left <> right
-                        leftTip = txId (fst (last left))
-                        rightTip = txId (fst (last right))
                         -- 端末・主体・時刻だけが違う二つの実行文脈
                         envA =
                             (historyEnv seed) {

@@ -1,7 +1,7 @@
 -- | 確率的資金繰り予測（設計書 6.24.7）のテスト。
 module Query.ForecastSpec (spec) where
 
-import Data.List (foldl')
+import Data.List (unsnoc)
 import Test.Hspec
 import Test.QuickCheck
 
@@ -171,7 +171,7 @@ spec = do
             let
                 passage = map snd (lrFirstPassage risk)
             and (zipWith (<=) passage (drop 1 passage)) `shouldBe` True
-            passage `shouldSatisfy` (\ps -> not (null ps) && last ps == lrShortfallProbability risk)
+            fmap snd (unsnoc passage) `shouldBe` Just (lrShortfallProbability risk)
 
         it "期日を過ぎた債権は期日に回収されたものとして扱わない" $ do
             let

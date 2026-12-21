@@ -113,8 +113,8 @@ spec = describe "recordTransaction" $ do
         let
             entry = findEntry entryRef (bookLedger (committedState c))
         fmap (length . journalLines) entry `shouldBe` Just 2
-        fmap (tagTax . lineTags . head . journalLines) entry
-            `shouldBe` Just (Just (LineTax Taxable10 True (Just 1000)))
+        fmap (map (tagTax . lineTags) . take 1 . journalLines) entry
+            `shouldBe` Just [Just (LineTax Taxable10 True (Just 1000))]
     it "does not require a manual reason for a draft without evidence" $ do
         s <- bookCreated
         c <-

@@ -51,7 +51,7 @@ after setup command = stateFrom setup >>= decide [FiscalYearId "FY2027-04"] comm
 
 
 spec :: Spec
-spec = describe "Domain.EntityLifecycle（T20-02・T20-03、6.29）" $ do
+spec = describe "Domain.EntityLifecycle（6.29）" $ do
     it "LC5 決算期変更は対象の事業年度と理由を記録する" $ do
         let
             result = stateFrom [RecordFiscalYearChange (mkId 1) change]

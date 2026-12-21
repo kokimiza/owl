@@ -1,8 +1,9 @@
-{- | NAS（SMB・NFS）の Storage Provider（設計書 6.21.3・9.12.1、Phase 13 T13-02）。
+{- | NAS（SMB・NFS）の Storage Provider（設計書 6.21.3・9.12.1）。
 実 NAS は使わず、フォルダと識別マーカーで確かめる。
 -}
 module Infrastructure.Storage.NasSpec (spec) where
 
+import Data.Foldable (traverse_)
 import System.Directory (createDirectoryIfMissing, removeDirectoryRecursive)
 import System.FilePath ((</>))
 import Test.Hspec
@@ -33,7 +34,7 @@ spec = describe "NAS Storage Provider 9.12" $ do
             (Right a, Right b) -> S.identity a `shouldNotBe` S.identity b
             _ -> expectationFailure "nas input refused"
     it "ST1 refuses credentials and paths in server or share" $ do
-        mapM_
+        traverse_
             ( \(server, share) ->
                 nasInput Smb server share `shouldSatisfy` either (const True) (const False)
             )

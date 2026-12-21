@@ -37,7 +37,8 @@ module Query.FinancialView
     )
 where
 
-import Data.List (groupBy, nub, sortOn)
+import Data.Containers.ListUtils (nubOrd)
+import Data.List (groupBy, sortOn)
 import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Text (Text)
@@ -125,7 +126,6 @@ import Domain.Ledger.Journal
     , lineNo
     , lineSide
     , lineSubaccount
-    , lineTags
     , origin
     , reversedBy
     )
@@ -270,8 +270,8 @@ journalBook state = map rowOf (allEntries state)
                 (entryStatus entry)
                 [bookLineOf state entry line | line <- journalLines entry, lineSide line == Debit]
                 [bookLineOf state entry line | line <- journalLines entry, lineSide line == Credit]
-                (nub (mapMaybe (counterpartyNameOf state) (journalLines entry)))
-                ( nub
+                (nubOrd (mapMaybe (counterpartyNameOf state) (journalLines entry)))
+                ( nubOrd
                     [ lineTaxTreatment tax
                     | line <- journalLines entry
                     , Just tax <- [tagTax (effectiveTags (bookManagement state) entry line)]
@@ -464,7 +464,7 @@ generalLedger state = concatMap accountRows grouped
                                 (codeOf line)
                                 (maybe mempty name (accountOf state line))
                                 (bookLineSubaccountName (bookLineOf state entry line))
-                                ( nub
+                                ( nubOrd
                                     [ maybe mempty name (accountOf state other)
                                     | other <- journalLines entry
                                     , lineSide other /= lineSide line

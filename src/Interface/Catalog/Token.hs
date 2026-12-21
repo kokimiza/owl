@@ -18,8 +18,6 @@ module Interface.Catalog.Token
     , renewalTokens
     , defaultContractKind
     , defaultRenewal
-    , bundledRuleSetPath
-    , bundledRulesDirectory
     , transactionLineSeparator
     , transactionFieldSeparator
     , templateLineSeparator
@@ -301,12 +299,3 @@ renewalTokens =
 
 defaultRenewal :: Text
 defaultRenewal = "なし"
-
-
--- | 同梱の法令規則の場所（データファイルと、開発時の作業フォルダ）。
-bundledRuleSetPath :: FilePath
-bundledRuleSetPath = "rules/jp/rule-set.toml"
-
-
-bundledRulesDirectory :: FilePath
-bundledRulesDirectory = "rules/jp"

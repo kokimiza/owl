@@ -15,7 +15,7 @@ import Data.Text.Encoding qualified as TE
 
 import Application.Command.Book.CreateBook (createBook)
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
-import Domain.Shared.Actor (Actor (..), declaredUser)
+import Domain.Shared.Actor (declaredUser)
 import Infrastructure.OpenBook
 import Interface.Catalog.Language (Language (Japanese))
 import Interface.Cli (ExportAction (..), ExportKindInput (..))

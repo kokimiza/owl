@@ -5,6 +5,7 @@
 module Domain.LegalRuleSpec (spec) where
 
 import Data.Data (dataTypeConstrs, dataTypeOf, showConstr)
+import Data.Foldable (traverse_)
 import Data.Maybe (fromMaybe, isJust, isNothing)
 import Data.Text (Text)
 import Data.Time.Calendar (addDays)
@@ -116,7 +117,7 @@ spec = do
     describe "FR-RUL-001 FR-RUL-002 規則の検査" $ do
         it "accepts a rule checked against a primary source" $ validateRule rule `shouldBe` []
         it "accepts the primary-source sites of the NTA, e-Gov and the Ministry of Finance" $
-            mapM_
+            traverse_
                 (\u -> validateRule rule {source = checkedSource {url = u}} `shouldBe` [])
                 [ "https://www.nta.go.jp/law/tsutatsu/example.htm"
                 , "https://elaws.e-gov.go.jp/document?lawid=example"
@@ -124,7 +125,7 @@ spec = do
                 , "https://www.mof.go.jp/tax_policy/example.html"
                 ]
         it "FR-RUL-002 rejects a commentary article as the source of a checked rule" $
-            mapM_
+            traverse_
                 ( \u ->
                     validateRule rule {source = checkedSource {url = u}}
                         `shouldBe` [NotPrimarySource (rid "test.rate") (ver 1) u]

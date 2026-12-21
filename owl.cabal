@@ -128,6 +128,7 @@ library
         Query.BudgetVarianceView
         Query.AllocationView
         Query.ManagementView
+        Query.Linear
         Query.SandboxView
         Query.ActorView
         Query.Traceability
@@ -362,6 +363,7 @@ library
         Infrastructure.Crypto.KeyStore
         Infrastructure.Crypto.Envelope
         Infrastructure.Crypto.Recovery
+        Infrastructure.DataFile
         Infrastructure.Store.Initialize
         Infrastructure.Store.Migration
         Infrastructure.Backup
@@ -677,7 +679,10 @@ test-suite owl-test
     hs-source-dirs:     test
     main-is:            Main.hs
     ghc-options:        -threaded
+    autogen-modules:
+        Paths_owl
     other-modules:
+        Paths_owl
         Support.AppFixtures
         Support.FakeS3
         Support.History
@@ -700,6 +705,11 @@ test-suite owl-test
         Domain.Tax.InputCreditSpec
         Domain.Tax.MeasuresSpec
         Domain.TaxSpec
+        Domain.AgentActorSpec
+        Domain.EntityLifecycleSpec
+        Domain.ProductionProjectSpec
+        Domain.RoyaltySpec
+        Domain.TaxReturnSpec
         Domain.RedactionSpec
         Application.Command.MergeSpec
         Application.Command.RunSpec
@@ -818,6 +828,8 @@ test-suite owl-test
         Infrastructure.IdGenSpec
         Infrastructure.PasskeySpec
         Infrastructure.Store.TxSpec
+        Infrastructure.Store.StateCacheSpec
+        Infrastructure.DataFileSpec
         Infrastructure.Store.KeyRotationSpec
         Domain.Shared.ValidationSpec
         Domain.Shared.KernelSpec
@@ -889,7 +901,7 @@ test-suite owl-test
         Infrastructure.Storage.DiscoverySpec
         Infrastructure.Storage.S3Spec
         Infrastructure.Storage.NasSpec
-        Infrastructure.Storage.Phase13Spec
+        Infrastructure.Storage.ProviderIntegrationSpec
         Infrastructure.Storage.ProviderConfigSpec
         Infrastructure.Sync.ControlSpec
         Infrastructure.Sync.ServeSpec
@@ -944,14 +956,13 @@ test-suite owl-test
         Interface.Controller.Preferences.SettingsSpec
         Interface.Presenter.Preferences.SettingsSpec
         Interface.LiteralSpec
-        Interface.LayerSpec
+        LayerSpec
         Interface.CliSpec
         Interface.Utf8Spec
         Interface.View.NoticeSpec
         Interface.View.RetroSpec
         Interface.Presenter.Management.BudgetSpec
         Interface.Presenter.Export.WizardSpec
-        Infrastructure.Crypto.RecoverySpec
         Interface.TuiSpec
     build-depends:
         owl,
@@ -989,6 +1000,7 @@ benchmark owl-bench
     ghc-options:        -threaded -rtsopts "-with-rtsopts=-T -A32m"
     other-modules:
         Support.AppFixtures
+        Support.Fixtures
         Support.History
         Support.Rules
         Support.TaxpayerFixtures
@@ -998,6 +1010,7 @@ benchmark owl-bench
         bytestring,
         containers,
         crypton,
+        hspec,
         tasty-bench,
         ram,
         text,

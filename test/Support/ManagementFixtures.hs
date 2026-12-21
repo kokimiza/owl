@@ -21,7 +21,6 @@ where
 
 import Data.Either (fromRight)
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (fromJust)
 import Data.Text (Text)
 import Data.Time.Calendar (Day, fromGregorian)
 
@@ -77,17 +76,17 @@ import Domain.Master.Counterparty
 import Domain.Period.FiscalYear (FiscalYearId (..))
 import Domain.Shared.Id (LineId (..))
 import Domain.Shared.Money (Currency (..), Money (..))
-import Support.Fixtures (mkId, pos, reason)
+import Support.Fixtures (assured, mkId, pos, reason)
 
 import Domain.Book.Account qualified as Account
 
 
 stateOf :: [DomainEvent] -> BookState
-stateOf = foldl applyEvent emptyBookState
+stateOf = foldl' applyEvent emptyBookState
 
 
 period :: Integer -> Int -> PeriodKey
-period year month = fromJust (mkPeriodKey year month)
+period year month = assured (mkPeriodKey year month)
 
 
 {- | 転記可能な科目を作るイベント（根の集約科目と子）。
@@ -164,14 +163,14 @@ allocationEvent i version =
 
 postedEntryEvents
     :: Int -> Day -> Text -> [(AccountId, Side, Integer, LineTags)] -> [DomainEvent]
-postedEntryEvents n day description lines =
-    entryEventsWithOrigin n day description (Manual (reason "test")) True lines
+postedEntryEvents n day description specs =
+    entryEventsWithOrigin n day description (Manual (reason "test")) True specs
 
 
 draftEntryEvents
     :: Int -> Day -> Text -> [(AccountId, Side, Integer, LineTags)] -> [DomainEvent]
-draftEntryEvents n day description lines =
-    entryEventsWithOrigin n day description (Manual (reason "test")) False lines
+draftEntryEvents n day description specs =
+    entryEventsWithOrigin n day description (Manual (reason "test")) False specs
 
 
 entryEventsWithOrigin
@@ -182,7 +181,7 @@ entryEventsWithOrigin
     -> Bool
     -> [(AccountId, Side, Integer, LineTags)]
     -> [DomainEvent]
-entryEventsWithOrigin n day description origin post lines =
+entryEventsWithOrigin n day description origin post specs =
     JournalEvent (JournalDrafted entry)
         : [JournalEvent (JournalPosted entryId') | post]
     where
@@ -198,7 +197,7 @@ entryEventsWithOrigin n day description origin post lines =
                         , diDescription = description
                         , diLines =
                             [ LineInput account Nothing side (pos amount) Nothing Nothing Nothing Nothing tags
-                            | (account, side, amount, tags) <- lines
+                            | (account, side, amount, tags) <- specs
                             ]
                         , diOrigin = origin
                         , diPostingKey = Nothing
@@ -225,7 +224,7 @@ postedEntryEventsDetailed
     -> Text
     -> [(AccountId, Side, Integer, LineTags, Maybe CounterpartyId, Maybe Day)]
     -> [DomainEvent]
-postedEntryEventsDetailed n day description lines =
+postedEntryEventsDetailed n day description specs =
     [JournalEvent (JournalDrafted entry), JournalEvent (JournalPosted entryId')]
     where
         entryId' :: EntryId
@@ -249,7 +248,7 @@ postedEntryEventsDetailed n day description lines =
                                 Nothing
                                 Nothing
                                 tags
-                            | (account, side, amount, tags, counterparty, dueDate) <- lines
+                            | (account, side, amount, tags, counterparty, dueDate) <- specs
                             ]
                         , diOrigin = Manual (reason "test")
                         , diPostingKey = Nothing

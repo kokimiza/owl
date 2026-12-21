@@ -28,6 +28,7 @@ import Crypto.Error (CryptoFailable (..))
 import Crypto.Random (getRandomBytes)
 import Data.Aeson (Value (..), object, (.:), (.=))
 import Data.ByteString (ByteString)
+import Data.Foldable (sequenceA_)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
@@ -810,7 +811,7 @@ distributeEnvelopes :: OpenBook -> IO (Either PeerError ())
 distributeEnvelopes session = case (openedRepository session, membershipOrganization membership) of
     (Just (Id repository), Just org) -> do
         results <- traverse distribute targets
-        pure (sequence_ results)
+        pure (sequenceA_ results)
         where
             targets =
                 [ member

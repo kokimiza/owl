@@ -1,4 +1,4 @@
-{- | Discovery Lease の告知の署名・検証とローカル保存（設計書 6.21.5、Phase 12 T12-02）。
+{- | Discovery Lease の告知の署名・検証とローカル保存（設計書 6.21.5）。
 
 告知は hushway を不透明なバイト列として通る。受け取った owl が、
 担当端末の署名・Membership・組織と帳簿の範囲・保存先の存在を検証してから使う。
@@ -8,7 +8,7 @@ module Infrastructure.Storage.DiscoverySpec (spec) where
 
 import Crypto.Error (CryptoFailable (..))
 import Data.ByteString (ByteString)
-import Data.Maybe (fromJust, isJust, isNothing)
+import Data.Maybe (isJust, isNothing)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..), addUTCTime, secondsToDiffTime)
 import System.Directory (createDirectoryIfMissing)
@@ -45,7 +45,7 @@ import Infrastructure.Storage.Discovery
     , signLeaseAnnouncement
     , verifyLeaseAnnouncement
     )
-import Support.Fixtures (mkId)
+import Support.Fixtures (assured, mkId)
 import Support.TempDir (withTempDir)
 
 
@@ -76,26 +76,26 @@ strangerSeed = BS.replicate 32 13
 signingOf :: ByteString -> MemberSigningKey
 signingOf seed = case Ed.secretKey seed of
     CryptoPassed secret ->
-        fromJust (mkMemberSigningKey (BA.convert (Ed.toPublic secret)))
+        assured (mkMemberSigningKey (BA.convert (Ed.toPublic secret)))
     CryptoFailed _ -> error "seed fixture"
 
 
 exchangeOf :: Integral a => a -> MemberExchangeKey
-exchangeOf seed = fromJust (mkMemberExchangeKey (BS.replicate 32 (fromIntegral seed)))
+exchangeOf seed = assured (mkMemberExchangeKey (BS.replicate 32 (fromIntegral seed)))
 
 
 state :: MembershipState
 state =
     membershipFromSegments
         org
-        (fromJust (mkOrganizationRootKey (BS.replicate 32 7)))
+        (assured (mkOrganizationRootKey (BS.replicate 32 7)))
         (Epoch 3)
         1
-        [ mkMemberSegment holder (signingOf holderSeed) (exchangeOf 21) Owner (Epoch 1) Nothing
+        [ mkMemberSegment holder (signingOf holderSeed) (exchangeOf (21 :: Int)) Owner (Epoch 1) Nothing
         , mkMemberSegment
             revoked
             (signingOf revokedSeed)
-            (exchangeOf 22)
+            (exchangeOf (22 :: Int))
             Bookkeeper
             (Epoch 1)
             (Just (Epoch 3))
@@ -108,7 +108,7 @@ t0 = UTCTime (fromGregorian 2026 6 1) (secondsToDiffTime 36000)
 
 leaseFor :: Id 'KPeer -> DiscoveryLease
 leaseFor who =
-    fromJust
+    assured
         ( mkDiscoveryLease
             (LeaseScope org book storage)
             who
@@ -123,37 +123,37 @@ verify = verifyLeaseAnnouncement state org book (== storage)
 
 
 spec :: Spec
-spec = describe "Discovery Lease の告知（6.21.5 T12-02）" $ do
+spec = describe "Discovery Lease の告知（6.21.5）" $ do
     it "担当端末の署名がある告知は検証でき、Lease が戻る" $ do
         let
-            announcement = fromJust (signLeaseAnnouncement holderSeed (leaseFor holder))
+            announcement = assured (signLeaseAnnouncement holderSeed (leaseFor holder))
         BS.length announcement `shouldSatisfy` (<= 1024)
         fmap leaseHolder (verify announcement) `shouldBe` Just holder
 
     it "改変した告知は検証できない" $ do
         let
-            announcement = fromJust (signLeaseAnnouncement holderSeed (leaseFor holder))
+            announcement = assured (signLeaseAnnouncement holderSeed (leaseFor holder))
             tampered = BSC.map (\c -> if c == '1' then '2' else c) announcement
         verify tampered `shouldSatisfy` isNothing
 
     it "別の鍵で署名した告知は検証できない" $ do
         let
-            announcement = fromJust (signLeaseAnnouncement strangerSeed (leaseFor holder))
+            announcement = assured (signLeaseAnnouncement strangerSeed (leaseFor holder))
         verify announcement `shouldSatisfy` isNothing
 
     it "失効した端末の告知は検証できない" $ do
         let
-            announcement = fromJust (signLeaseAnnouncement revokedSeed (leaseFor revoked))
+            announcement = assured (signLeaseAnnouncement revokedSeed (leaseFor revoked))
         verify announcement `shouldSatisfy` isNothing
 
     it "構成員でない端末の告知は検証できない" $ do
         let
-            announcement = fromJust (signLeaseAnnouncement strangerSeed (leaseFor stranger))
+            announcement = assured (signLeaseAnnouncement strangerSeed (leaseFor stranger))
         verify announcement `shouldSatisfy` isNothing
 
     it "別の組織・帳簿・保存先の告知は検証できない" $ do
         let
-            announcement = fromJust (signLeaseAnnouncement holderSeed (leaseFor holder))
+            announcement = assured (signLeaseAnnouncement holderSeed (leaseFor holder))
         verifyLeaseAnnouncement state (mkId 200) book (== storage) announcement
             `shouldSatisfy` isNothing
         verifyLeaseAnnouncement state org (mkId 201) (== storage) announcement
@@ -170,7 +170,7 @@ spec = describe "Discovery Lease の告知（6.21.5 T12-02）" $ do
         withTempDir $ \root -> do
             createDirectoryIfMissing True (root </> ".owl" </> "state")
             let
-                announcement = fromJust (signLeaseAnnouncement holderSeed (leaseFor holder))
+                announcement = assured (signLeaseAnnouncement holderSeed (leaseFor holder))
             kept <- recordLeaseAnnouncement root t0 announcement
             kept `shouldBe` [announcement]
             loaded <- loadLeaseAnnouncements root
@@ -188,5 +188,5 @@ spec = describe "Discovery Lease の告知（6.21.5 T12-02）" $ do
             BS.writeFile (root </> ".owl" </> "state" </> "discovery-leases.json") "not json"
             loaded <- loadLeaseAnnouncements root
             loaded `shouldBe` []
-            isJust (verify (fromJust (signLeaseAnnouncement holderSeed (leaseFor holder))))
+            isJust (verify (assured (signLeaseAnnouncement holderSeed (leaseFor holder))))
                 `shouldBe` True

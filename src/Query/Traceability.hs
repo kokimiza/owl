@@ -61,9 +61,10 @@ module Query.Traceability
     )
 where
 
+import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (toList)
 import Data.Graph (SCC (..), stronglyConnComp)
-import Data.List (nub, sortOn)
+import Data.List (sortOn)
 import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe, isJust, listToMaybe, mapMaybe)
 import Data.Set (Set)
@@ -287,7 +288,7 @@ data Gap
       TxUnknown
     | -- | 表示行の金額のうち構成要素と影響額で説明できない部分
       UnexplainedAmount Money
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Ord, Show)
 
 
 data NodeSummary = NodeSummary {
@@ -1417,7 +1418,7 @@ provenance projection root =
     let
         (path, edges) = walk root Set.empty
         gaps =
-            nub $
+            nubOrd $
                 concatMap summaryGaps (mapMaybe (nodeSummary projection) path)
                     <> [DanglingReferenceGap root | not (isJust (nodeSummary projection root))]
     in

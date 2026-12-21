@@ -17,6 +17,7 @@ import Interface.Catalog.Traceability.Explain (graphHeadingText, traceHeadingTex
 import Interface.Presenter.Traceability.Explain
 import Query.Explanation (balanceContributions, explainBalance)
 import Query.Traceability
+import Support.Fixtures (expectJust, expectRight)
 import Support.History (History (..), richHistory)
 
 
@@ -24,13 +25,19 @@ spec :: Spec
 spec = describe "Interface.Presenter.Traceability.Explain" $ do
     it "FR-GRP-003 renders the graph tree with relations in Japanese and English" do
         history <- richHistory
-        let
-            Right projection = projectTrace [(header, toList events) | (header, events) <- historyTxs history]
-            Just root =
-                find
+        projection <-
+            expectRight
+                "projection"
+                (projectTrace [(header, toList events) | (header, events) <- historyTxs history])
+        root <-
+            expectJust
+                "root"
+                ( find
                     ((== JournalNode) . summaryKind . snd)
                     (Map.toList (projectionNodes projection))
-            Right tree = explore (defaultGraphQuery (fst root)) projection
+                )
+        tree <- expectRight "tree" (explore (defaultGraphQuery (fst root)) projection)
+        let
             ja = presentTraceTree Japanese (historyState history) (traceHeadingText Japanese) tree
             en = presentTraceTree English (historyState history) (graphHeadingText English) tree
         T.unlines ja `shouldSatisfy` T.isInfixOf "由来と訂正の連鎖"
@@ -39,18 +46,24 @@ spec = describe "Interface.Presenter.Traceability.Explain" $ do
         T.unlines en `shouldSatisfy` T.isInfixOf "derived from"
     it "FR-TRC-020 AC-030 renders a balance with contributions and missing grounds" do
         history <- richHistory
+        projection <-
+            expectRight
+                "projection"
+                (projectTrace [(header, toList events) | (header, events) <- historyTxs history])
         let
-            Right projection = projectTrace [(header, toList events) | (header, events) <- historyTxs history]
             accounts =
                 [ accountId
                 | (EntityNode (RefAccount accountId), summary) <-
                     Map.toList (projectionNodes projection)
                 , summaryKind summary == AccountNode
                 ]
-            Just explanation =
-                find
+        explanation <-
+            expectJust
+                "explanation"
+                ( find
                     (not . null . balanceContributions)
                     [e | accountId <- accounts, Right e <- [explainBalance projection accountId Nothing]]
+                )
         let
             shown = presentBalanceExplanation Japanese (historyState history) explanation
         T.unlines shown `shouldSatisfy` T.isInfixOf "残高"

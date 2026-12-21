@@ -3,6 +3,7 @@ module Infrastructure.Ipc.WireSpec (spec) where
 
 import Data.ByteString (ByteString)
 import Data.ByteString.Builder (Builder, toLazyByteString, word8)
+import Data.Foldable (traverse_)
 import Data.Word (Word64)
 import Test.Hspec
 import Test.QuickCheck
@@ -39,7 +40,7 @@ spec = do
             run (varint 1 300) `shouldBe` BS.pack [0x08, 0xac, 0x02]
             run (varint 2 maxBound) `shouldBe` BS.pack ([0x10] <> replicate 9 0xff <> [0x01])
         it "round-trips every value, including the largest" $
-            mapM_
+            traverse_
                 (\n -> (decodeFields (run (varint 3 n)) >>= varintAt 3) `shouldBe` Just n)
                 [1, 127, 128, 16383, 16384, 2 ^ (63 :: Int), maxBound :: Word64]
     describe "bytes and message" $ do
@@ -70,7 +71,7 @@ spec = do
             (decodeFields (BS.pack [0x08, 0x01]) >>= bytesAt 1) `shouldBe` Nothing
             (decodeFields (BS.pack [0x0a, 0x00]) >>= varintAt 1) `shouldBe` Nothing
         it "NFR-SEC-014 refuses truncated, overlong and invalid input" $
-            mapM_
+            traverse_
                 (\input -> decodeFields (BS.pack input) `shouldBe` Nothing)
                 [ [0x08] -- varint の値がない
                 , [0x08, 0x80] -- varint が途中で終わる

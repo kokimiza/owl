@@ -28,7 +28,7 @@ module Interface.Presenter.Sync.Service
     )
 where
 
-import Data.List (nub)
+import Data.Containers.ListUtils (nubOrd)
 import Data.List.NonEmpty (toList)
 import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
@@ -175,9 +175,9 @@ presentConflicts lang = \case
                 )
         where
             tips = toList (conflictTips report)
-            allTxs = nub (tips <> concatMap snd (conflictBranches report))
+            allTxs = nubOrd (tips <> concatMap snd (conflictBranches report))
             displayTx = displayIdAmong allTxs
-            knownPeers = nub (map (Id :: UUID -> Id 'KPeer) (map snd txPeers))
+            knownPeers = nubOrd (map (Id :: UUID -> Id 'KPeer) (map snd txPeers))
             peerOf tx = case lookup tx txPeers of
                 Just peer ->
                     T.unwords

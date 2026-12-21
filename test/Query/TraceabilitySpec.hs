@@ -8,7 +8,7 @@ module Query.TraceabilitySpec (spec) where
 import Data.Foldable (toList)
 import Data.IORef (newIORef, readIORef, writeIORef)
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (isJust)
+import Data.Maybe (isJust, listToMaybe)
 import Data.Time.Calendar (fromGregorian)
 import Data.UUID.Types (fromWords)
 import Test.Hspec
@@ -22,7 +22,6 @@ import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Application.Port.Clearing.RecordClearing
     ( AllocationRequest (..)
     , ClearingRequest (..)
-    , responseClearing
     )
 import Application.Port.Resolve.Reference (resolveEntry)
 import Application.Port.Transaction.RecordTransaction (RecordTransactionResponse (..))
@@ -43,6 +42,7 @@ import Domain.Shared.Money (Currency (JPY), Money (..), mkPositive)
 import Domain.Shared.Ref (EntityRef (..))
 import Query.Traceability
 import Support.AppFixtures (createRequest, payment, purchase)
+import Support.Fixtures (expectJust, expectRight, lastOf)
 import Support.History (History (..), commit, recording, richHistory)
 
 import Domain.Clearing qualified as Clearing
@@ -136,8 +136,9 @@ spec = do
             map edgeFrom allocates `shouldBe` [EntityNode (RefLine (LineId paid 1))]
             map edgeTo allocates `shouldBe` [EntityNode (RefLine (LineId bought 2))]
             -- 記録 Tx が付く（FR-TRC-005・FR-TRC-010）。消込の Tx は最後の Tx
+            (clearingTx, _) <- lastOf "the history" (historyTxs history)
             map (fmap txRefId . edgeRecordedIn) allocates
-                `shouldBe` [Just (txId (fst (last (historyTxs history))))]
+                `shouldBe` [Just (txId clearingTx)]
             all (isJust . edgeRecordedIn) edges `shouldBe` True
 
         it "every node summary carries its kind, status and recording Tx" $ do
@@ -244,8 +245,7 @@ spec = do
         it "a clearing recorded later is not shown at an earlier Tx" $ do
             (history, bought, _) <- scenario
             projection <- projectionOf history
-            let
-                purchaseTx = txId (fst (historyTxs history !! 1))
+            purchaseTx <- txId . fst <$> expectJust "the second Tx" (listToMaybe (drop 1 (historyTxs history)))
             tree <-
                 either (fail . show) pure $
                     explore
@@ -291,8 +291,10 @@ spec = do
             let
                 unknownDecision = Id (fromWords 0 0 0 4242)
                 entryId' = Id (fromWords 0 0 0 4243)
-                Right draft =
-                    createDraftEntry
+            draft <-
+                expectRight
+                    "draft"
+                    ( createDraftEntry
                         entryId'
                         DraftInput {
                             diKind = Regular
@@ -303,6 +305,8 @@ spec = do
                             , diPostingKey = Nothing
                             , diReversal = Nothing
                             }
+                    )
+            let
                 state = applyEvent emptyBookState (JournalEvent (JournalDrafted draft))
                 projection = projectTraceState state
             traceProblems projection
@@ -319,9 +323,11 @@ spec = do
             let
                 lineA = LineId (Id (fromWords 0 0 0 11)) 1
                 lineB = LineId (Id (fromWords 0 0 0 12)) 1
-                Right amount = mkPositive (Money JPY 100)
-                Right clearing =
-                    createClearing
+            amount <- expectRight "amount" (mkPositive (Money JPY 100))
+            clearing <-
+                expectRight
+                    "clearing"
+                    ( createClearing
                         (Id (fromWords 0 0 0 13))
                         Nothing
                         ClearingInput {
@@ -333,6 +339,8 @@ spec = do
                                 ]
                             , ciMemo = Nothing
                             }
+                    )
+            let
                 state = applyEvent emptyBookState (ClearingEvent (Clearing.ClearingRecorded clearing))
             traceProblems (projectTraceState state)
                 `shouldSatisfy` any \case

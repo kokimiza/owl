@@ -9,6 +9,7 @@ module Infrastructure.RuleData
     , decodeRule
     , decodeRuleSetVersion
     , loadRuleSet
+    , bundledRulesDir
     , documentKindNames
     , acquisitionMethodNames
     )
@@ -21,7 +22,7 @@ import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import System.Directory (listDirectory)
-import System.FilePath (takeExtension, takeFileName, (</>))
+import System.FilePath (takeDirectory, takeExtension, takeFileName, (</>))
 import Toml.Schema
     ( FromValue (..)
     , Matcher
@@ -71,6 +72,7 @@ import Domain.LegalRule
     , ruleVersionNumber
     )
 import Domain.Shared.Money (Currency (..), Money (..))
+import Infrastructure.DataFile (findDataFile)
 
 import Domain.Deadline.Types qualified as Due
 
@@ -86,6 +88,15 @@ data RuleDataError
 
 ruleSetFile :: FilePath
 ruleSetFile = "rule-set.toml"
+
+
+{- | 同梱の法令規則（日本）のフォルダ（'findDataFile'）。見つからなければ作業フォルダからの相対の場所を返し、
+読込（'loadRuleSet'）の失敗として場所を示す。
+-}
+bundledRulesDir :: IO FilePath
+bundledRulesDir = either (const bundledRules) takeDirectory <$> findDataFile (bundledRules </> "rule-set.toml")
+    where
+        bundledRules = "rules" </> "jp"
 
 
 -- | フォルダーの規則を一つの組として読む。

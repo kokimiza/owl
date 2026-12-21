@@ -1,7 +1,7 @@
 -- | コントローラー：取引情報と仕訳明細表の入力欄からリクエストへの詰め替え（要件 7.1）。
 module Interface.Controller.Transaction.RecordTransactionSpec (spec) where
 
-import Data.List (nub)
+import Data.Containers.ListUtils (nubOrd)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Time.Calendar (Day, fromGregorian)
 import Test.Hspec
@@ -140,5 +140,5 @@ spec = describe "transactionRequest" $ do
                        , Depreciate
                        , Dispose
                        ]
-        nub (map fst factKindTokens <> map fst treatmentTokens)
+        nubOrd (map fst factKindTokens <> map fst treatmentTokens)
             `shouldBe` map fst factKindTokens <> map fst treatmentTokens

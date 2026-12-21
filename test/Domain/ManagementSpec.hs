@@ -1,10 +1,7 @@
 -- | 管理会計（設計書 6.24.1〜6.24.4、MG1〜MG13）のテスト。
 module Domain.ManagementSpec (spec) where
 
-import Data.List (foldl')
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (fromJust)
-import Data.Time.Calendar (Day)
 import Test.Hspec
 import Test.QuickCheck hiding (reason)
 
@@ -17,7 +14,6 @@ import Domain.Management.Tags
 import Domain.Master.JournalTemplate (TemplateLine (..), emptyJournalTemplates)
 import Domain.Master.Office (OfficeAddress (..), OfficeId, OfficeInput (..), emptyOffices)
 import Domain.Shared.DateRange (DateRange, mkDateRange)
-import Domain.Shared.Id (Id, Kind (..), LineId (..))
 import Query.DimensionView
 import Query.RecurringView
 import Query.ReversalView
@@ -131,7 +127,7 @@ postedTagged =
 
 
 range2027 :: DateRange
-range2027 = fromJust (mkDateRange (day 2027 1 1) (day 2027 12 31))
+range2027 = assured (mkDateRange (day 2027 1 1) (day 2027 12 31))
 
 
 spec :: Spec
@@ -418,17 +414,17 @@ spec = do
                     }
             rentState =
                 runM emptyLedger (baseCommands <> [RegisterRecurring recId rentInput])
-            rent = fromJust (findRecurring recId rentState)
+            rent = assured (findRecurring recId rentState)
 
         it "発生回は月末に寄せ、存在しない日はその月の末日になる" $ do
-            map occurrenceDay (occurrences rent (fromJust (mkDateRange (day 2027 1 1) (day 2027 3 31))))
+            map occurrenceDay (occurrences rent (assured (mkDateRange (day 2027 1 1) (day 2027 3 31))))
                 `shouldBe` [day 2027 1 31, day 2027 2 28, day 2027 3 31]
             let
                 day31 =
                     rentInput {riSchedule = Monthly (MonthDay 31)}
                 state31 = runM emptyLedger [RegisterRecurring recId day31]
-                rec31 = fromJust (findRecurring recId state31)
-            map occurrenceDay (occurrences rec31 (fromJust (mkDateRange (day 2027 2 1) (day 2027 2 28))))
+                rec31 = assured (findRecurring recId state31)
+            map occurrenceDay (occurrences rec31 (assured (mkDateRange (day 2027 2 1) (day 2027 2 28))))
                 `shouldBe` [day 2027 2 28]
 
         it "MG9 発生回の下書きは確定せず、同じ発生回の二重の下書き・確定を防ぐ" $ do

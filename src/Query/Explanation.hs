@@ -22,8 +22,9 @@ module Query.Explanation
     )
 where
 
+import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (toList)
-import Data.List (find, nub, sortOn)
+import Data.List (find, sortOn)
 import Data.Maybe (isJust, mapMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
@@ -182,7 +183,7 @@ explainBalance projection accountId asOf =
                             Set.toList $
                                 Set.fromList (concatMap contributionPolicies contributions)
                         , balanceGaps =
-                            nub (concatMap contributionGaps contributions)
+                            nubOrd (concatMap contributionGaps contributions)
                         }
     where
         state = projectionState projection
@@ -191,7 +192,7 @@ explainBalance projection accountId asOf =
                 decisions = originDecisions (Journal.origin entry)
                 facts = concatMap decisionFacts decisions
                 evidence =
-                    nub $
+                    nubOrd $
                         concatMap (evidenceOf . RefFact) facts
                             <> concatMap (evidenceOf . RefDecision) decisions
                             <> evidenceOf (RefJournal (Journal.entryId entry))
@@ -310,7 +311,7 @@ explainDecision projection decisionId =
                     , EntityNode (RefJournal entry) <- [edgeFrom edge]
                     ]
                 evidence =
-                    nub $
+                    nubOrd $
                         concatMap
                             evidenceOf
                             (RefDecision decisionId : map RefFact (Map.keys (Decision.decisionBasedOn decision)))

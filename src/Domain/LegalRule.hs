@@ -241,9 +241,9 @@ validateRule r =
             Threshold m -> minor m >= 0
             MinimumCount n -> n >= 1
             Flag _ -> True
-            DeadlinePeriod v ->
-                deadlineValueCategory v `elem` [TaxFiling, TaxPayment, Notification]
-                    && validDueOffset (deadlineValueOffset v)
+            DeadlinePeriod deadline ->
+                deadlineValueCategory deadline `elem` [TaxFiling, TaxPayment, Notification]
+                    && validDueOffset (deadlineValueOffset deadline)
         validStart = \case
             DayAfterInNextYear m d -> isJust (fromGregorianValid 2001 m d)
             MonthsAfterPeriodEnd _ n _ -> n >= 0

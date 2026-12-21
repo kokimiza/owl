@@ -175,3 +175,13 @@ UC-013 の筋書き（1 月を締める → 3 月に新しい証憑 → 1 月の
 - 定期取引・逆仕訳・配賦から作る仕訳は下書きであり、`owl post` の明示操作なしに確定しないこと、転記キーで二重に確定しないことを確かめる（DEC-034、MG9・MG11・MG15）。
 - 資金繰り予測は、同じ `ForecastSpec` と同じ帳簿から同じ結果になること、記録軸で切った起点より後の Tx を使わないこと（データリーク）、数値例のある推定（Kaplan–Meier・吸収マルコフ連鎖の基本行列）が既知の値と一致すること、疑似データから生存モデルのパラメータを回復できることを確かめる（6.24.7）。
 - 仮想帳簿の操作の前後で正本の `store/`・Manifest・同期の告知が変わらないことを確かめる（MG16）。
+
+## 13.17. 書き方・層・課題管理表の機械確認
+
+人の注意に頼らず、次を機械で確かめる（`just lint` と `cabal build all`。CI でも実行する）。
+
+- 警告はビルドの失敗にする：`cabal.project` で owl に `-Werror` を付ける（`-Wall` ほか `owl.cabal` の警告すべて。部分パターン・未使用の import・名前の隠蔽・型の既定を含む）。OS ごとの分岐（CPP）の中の警告は、その OS の CI で捕まえる。
+- GHC が警告しない書き方（`ci/style.py`）：古い書き方（`mapM_`・`forM_`・`sequence_`・`return`・`foldl`・`import qualified M`）、部分関数（`head`・`tail`・`init`・`last`・`!!`・`fromJust`・`undefined`）、`nub`、戦略を書かない `deriving`、業務判断の層（Domain・Application・Query）の `error`。あわせて、作業計画の用語（Phase の番号・課題 ID）をソース・テスト名・ファイル名に書いていないか。作業計画の番号は計画の都合で変わるので、ソースは要件 ID と設計書の節で参照する。
+- 層の依存の向き（`test/LayerSpec.hs`）：Domain は外側の層と IO を、Application・Query は Interface・Infrastructure と IO を import しない。書き込み側（`Application.Command`）は読み取りモデル（`Query`）を import しない。Interface が使う Infrastructure は `Infrastructure.OpenBook` だけ。Infrastructure は Interface を import しない。
+- 課題管理表（`ci/tracker.py`）：「全体の状況」の課題数と状態、各 Phase の見出しの状態が、その Phase の行と一致する。
+- テストの部分パターン：テストも `-Werror` の対象で、`let Just x = …` は書けない。検証の対象は `Support.Fixtures` の `expectJust`・`expectRight`・`lastOf` で取り出し、得られなければ何が得られなかったかを示してテストを落とす。固定のテストデータの組み立てで必ず得られる値だけ `assured`（呼んだ場所を示して止める）を使う。

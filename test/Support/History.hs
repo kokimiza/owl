@@ -21,10 +21,7 @@ import Crypto.Error (CryptoFailable (..))
 import Data.Foldable (for_)
 import Data.IORef (IORef, modifyIORef', newIORef, readIORef)
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe
-    ( fromJust
-    , fromMaybe
-    )
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..), nominalDay, secondsToDiffTime)
@@ -368,6 +365,7 @@ import Support.AppFixtures
     , templateRequest
     , valuationRequest
     )
+import Support.Fixtures (assured)
 import Support.Rules (bundledRule, bundledRules)
 import Support.TaxpayerFixtures (individualProfile)
 
@@ -1582,8 +1580,8 @@ richHistory = recording \r -> do
         pure (WriteManagement (Management.DeactivateDimension dimension managementReason) :| [])
     -- Membership：招待・失敗・追加・役割変更・失効・鍵更新・復旧
     let
-        memberKey n = fromJust (mkMemberSigningKey (edPub n))
-        memberExchange n = fromJust (mkMemberExchangeKey (xPub n))
+        memberKey n = assured (mkMemberSigningKey (edPub n))
+        memberExchange n = assured (mkMemberExchangeKey (xPub n))
         edPub n = case Ed.secretKey (BS.replicate 32 n) of
             CryptoPassed secret -> BA.convert (Ed.toPublic secret)
             CryptoFailed _ -> error "history key"
@@ -1592,7 +1590,7 @@ richHistory = recording \r -> do
             CryptoFailed _ -> error "history key"
         secondPeer = Id (UUID.fromWords64 0x0196000000007000 0x80000000000000f1)
         thirdPeer = Id (UUID.fromWords64 0x0196000000007000 0x80000000000000f2)
-        inviteSecret = fromJust (mkInvitationSecret (BS.replicate 32 9))
+        inviteSecret = assured (mkInvitationSecret (BS.replicate 32 9))
     invite <-
         commit r "invite peer" \e s ->
             invitePeer
@@ -1626,7 +1624,7 @@ richHistory = recording \r -> do
             revokePeer
                 e
                 s
-                (RevokePeerRequest secondPeer (fromJust (either (const Nothing) Just (mkReason "端末の交換"))) 2)
+                (RevokePeerRequest secondPeer (assured (either (const Nothing) Just (mkReason "端末の交換"))) 2)
     _ <- commit r "rotate data key" \e s -> recordDataKeyRotation e s (RecordDataKeyRotationRequest 3)
     _ <-
         commit r "recover owner" \e s ->
@@ -1638,7 +1636,7 @@ richHistory = recording \r -> do
                     (memberKey 6)
                     (memberExchange 7)
                     ( rootSignature
-                        (fromJust (membershipOrganization (bookMembership s)))
+                        (assured (membershipOrganization (bookMembership s)))
                         (membershipEpoch (bookMembership s))
                         thirdPeer
                         (memberKey 6)

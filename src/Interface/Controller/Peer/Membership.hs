@@ -21,7 +21,6 @@ import Domain.Shared.Id (Id (..), parseId)
 import Domain.Shared.IdResolution (ResolutionResult (..), resolveId)
 import Domain.Shared.Reason (mkReason)
 import Infrastructure.OpenBook hiding (Malformed)
-import Infrastructure.QrCode (renderQrCode)
 import Interface.Catalog.Cli.Maintenance (recoveryCodeUnreadableText)
 import Interface.Catalog.Cli.Peer
 import Interface.Catalog.Language (Language)

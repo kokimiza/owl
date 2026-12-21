@@ -25,7 +25,7 @@ where
 
 import Control.Monad (unless)
 import Data.Bits ((.&.), (.|.))
-import Data.Foldable (toList)
+import Data.Foldable (toList, traverse_)
 import Data.List (sort, sortOn)
 import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Map.Strict (Map)
@@ -324,8 +324,8 @@ bookWideTxs mine theirs =
 
 checkConflicts :: History -> History -> History -> Either MergeError ()
 checkConflicts _ mine theirs = do
-    mapM_ (Left . SameRecords) (nonEmpty (Set.toAscList (sharedRecords mine theirs)))
-    mapM_ (Left . BookWideChange) (nonEmpty (bookWideTxs mine theirs))
+    traverse_ (Left . SameRecords) (nonEmpty (Set.toAscList (sharedRecords mine theirs)))
+    traverse_ (Left . BookWideChange) (nonEmpty (bookWideTxs mine theirs))
 
 
 {- | 系列ごとの試算表（転記済み仕訳の科目別残高）を比べ、残高が違う科目だけを出す。

@@ -315,6 +315,7 @@ spec = do
                 key = TaxDeadlineKey "income-tax.filing" (profilePeriod individualProfile)
                 result =
                     Deadline.decide
+                        derivable
                         (CompleteDeadline key (day 2027 3 10) (Just "e-Taxで提出"))
                         emptyDeadlineCompletions
             result `shouldBe` Right [DeadlineCompleted key (day 2027 3 10) (Just "e-Taxで提出")]
@@ -331,15 +332,40 @@ spec = do
                         Deadline.applyEvent
                         emptyDeadlineCompletions
                         [DeadlineCompleted key (day 2027 3 10) Nothing]
-            Deadline.decide (CompleteDeadline key (day 2027 3 11) Nothing) state
+            Deadline.decide derivable (CompleteDeadline key (day 2027 3 11) Nothing) state
                 `shouldRejectWith` DeadlineAlreadyCompleted key
         it "空のメモを拒否し、メモなしは受け付ける（境界・完全性）" $ do
             let
                 key = TaxDeadlineKey "income-tax.filing" (profilePeriod individualProfile)
-            Deadline.decide (CompleteDeadline key (day 2027 3 10) (Just "  ")) emptyDeadlineCompletions
+            Deadline.decide
+                derivable
+                (CompleteDeadline key (day 2027 3 10) (Just "  "))
+                emptyDeadlineCompletions
                 `shouldRejectWith` BlankDeadlineNote
             shouldAccept
-                (Deadline.decide (CompleteDeadline key (day 2027 3 10) Nothing) emptyDeadlineCompletions)
+                (Deadline.decide derivable (CompleteDeadline key (day 2027 3 10) Nothing) emptyDeadlineCompletions)
+        it "帳簿から導出できない期限の完了は記録しない（導出できる期限は拒否しない）" $ do
+            let
+                known = TaxDeadlineKey "income-tax.filing" (profilePeriod individualProfile)
+                unknown = TaxDeadlineKey "no-such-rule" (profilePeriod individualProfile)
+                onlyKnown = DeadlineContext (== known)
+            Deadline.decide
+                onlyKnown
+                (CompleteDeadline unknown (day 2027 3 10) Nothing)
+                emptyDeadlineCompletions
+                `shouldRejectWith` UnknownDeadline unknown
+            shouldAccept
+                (Deadline.decide onlyKnown (CompleteDeadline known (day 2027 3 10) Nothing) emptyDeadlineCompletions)
+        it "完了の取消は、完了記録があれば導出できなくなった期限にもできる" $ do
+            let
+                key = ContractDeadlineKey (mkId 1) ContractPayment (day 2026 4 30)
+                state =
+                    foldl'
+                        Deadline.applyEvent
+                        emptyDeadlineCompletions
+                        [DeadlineCompleted key (day 2026 4 28) Nothing]
+            Deadline.decide (DeadlineContext (const False)) (ReopenDeadline key why) state
+                `shouldBe` Right [DeadlineReopened key why]
         it "完了を取り消すと未完了に戻り、経緯はイベントに残る" $ do
             let
                 key = ContractDeadlineKey (mkId 1) ContractPayment (day 2026 4 30)
@@ -348,7 +374,7 @@ spec = do
                         Deadline.applyEvent
                         emptyDeadlineCompletions
                         [DeadlineCompleted key (day 2026 4 28) Nothing]
-                result = Deadline.decide (ReopenDeadline key why) state
+                result = Deadline.decide derivable (ReopenDeadline key why) state
             result `shouldBe` Right [DeadlineReopened key why]
             let
                 state' = either (const state) (foldl' Deadline.applyEvent state) result
@@ -356,5 +382,10 @@ spec = do
         it "完了していない期限の取消を拒否する" $ do
             let
                 key = TaxDeadlineKey "income-tax.filing" (profilePeriod individualProfile)
-            Deadline.decide (ReopenDeadline key why) emptyDeadlineCompletions
+            Deadline.decide derivable (ReopenDeadline key why) emptyDeadlineCompletions
                 `shouldRejectWith` DeadlineNotCompleted key
+
+
+-- | すべての期限を導出できるとみなす文脈（完了記録の規則だけを確かめるとき）。
+derivable :: DeadlineContext
+derivable = DeadlineContext (const True)

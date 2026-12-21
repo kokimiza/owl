@@ -1716,7 +1716,7 @@ documentKindCode = \case
     OtherBusinessDocument other -> "other:" <> other
 
 
--- 完全な税務調査向けの出力（FR-INS-005、T15-01） -----------------------------
+-- 完全な税務調査向けの出力（FR-INS-005） -----------------------------
 --
 -- 最小版（`owl compliance export` の電子取引データ一覧と原本）を置き換えず、
 -- 同じ出力先に区画を足す（設計書 6.20.8）。ここでは会計記録・税務上の判断・
@@ -2429,7 +2429,7 @@ needsReviewItems scope state =
             ]
 
 
--- hledger 形式の出力（FR-INT-001、T15-02） ----------------------------------
+-- hledger 形式の出力（FR-INT-001） ----------------------------------
 --
 -- journal 形式（hledger.org の journal manual / SPEC-journal、2026-12-19 確認）：
 -- 日付行（YYYY-MM-DD、任意で状態記号 !・摘要・; コメント）、明細行は字下げして
@@ -2607,7 +2607,7 @@ hledgerTagValue :: Text -> Text
 hledgerTagValue = T.unwords . T.words . T.map (\c -> if c == ',' then '、' else c)
 
 
--- 専門家に見せる資料（FR-RUL-007、設計書 6.19.6、T15-03） -------------------
+-- 専門家に見せる資料（FR-RUL-007、設計書 6.19.6） -------------------
 --
 -- 任意の出力で、どの操作の条件にもしない。専門家が確認したかどうかは入力させない。
 -- 書類の様式そのものは作らず、数字・根拠（構成要素・規則の版と出典・方針・判断）・
@@ -2809,7 +2809,7 @@ defaultAdvisorDocument state = case findTaxpayer (bookTaxpayer state) of
     Nothing -> AdvisorBlueReturn
     Just taxpayer -> case currentProfiles taxpayer of
         [] -> AdvisorBlueReturn
-        profile : rest -> fromProfile (foldl later profile rest)
+        profile : rest -> fromProfile (foldl' later profile rest)
     where
         later a b = if profilePeriod a <= profilePeriod b then b else a
         fromProfile profile = case (profileTaxpayerType profile, profileFiling profile) of

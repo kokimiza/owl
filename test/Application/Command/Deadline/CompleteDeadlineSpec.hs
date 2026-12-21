@@ -76,6 +76,36 @@ spec = describe "completeDeadline" $ do
                     (ReopenDeadlineRequest shown "完了日を取り違えた")
                 )
         findCompletion key (bookDeadlines (committedState reopened)) `shouldBe` Nothing
+    it "FR-DLN-005 records completion of a deadline far in the future (no fixed search window)" $ do
+        s <- bookCreated
+        registered <-
+            expectCommitted
+                ( registerContract
+                    (envOn 2)
+                    s
+                    ( RegisterContractRequest
+                        subscription {
+                            cciStartsOn = fromGregorian 2101 1 1
+                            , cciPayment = Just (PaymentTerms (Money JPY 3000) (BillingCycle 12) (fromGregorian 2101 1 15))
+                            }
+                    )
+                )
+        let
+            state = committedState registered
+        contract <-
+            expectResolved
+                (resolveContract (bookContracts state) (responseContract (committedResponse registered)))
+        let
+            key = ContractDeadlineKey contract ContractPayment (fromGregorian 2101 1 15)
+        completed <-
+            expectCommitted
+                ( completeDeadline
+                    (envOn 3)
+                    state
+                    (CompleteDeadlineRequest (displayDeadlineKey state key) (fromGregorian 2101 1 14) Nothing)
+                )
+        findCompletion key (bookDeadlines (committedState completed))
+            `shouldSatisfy` maybe False (const True)
     it "FR-DLN-005 rejects a deadline that is not derived" $ do
         s <- bookCreated
         completeDeadline

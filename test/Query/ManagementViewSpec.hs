@@ -2,6 +2,7 @@
 module Query.ManagementViewSpec (spec) where
 
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (listToMaybe)
 import Data.Time.Calendar (addDays, fromGregorian)
 import Test.Hspec
 
@@ -21,15 +22,11 @@ import Domain.Management.Tags
     , emptyLineTags
     )
 import Domain.Master.Counterparty (CounterpartyId)
-import Interface.Controller.Management.Budget
-    ( ManagementSelection (..)
-    , cycleSelection
-    , defaultSelection
-    )
+import Interface.Controller.Management.Budget (cycleSelection)
 import Query.AllocationView (AllocationReport (..), AllocationRow (..))
-import Query.BudgetVarianceView (BudgetVarianceRow (..), BudgetVarianceView (..))
+import Query.BudgetVarianceView (BudgetVarianceRow (..))
 import Query.ManagementView
-import Support.Fixtures (mkId)
+import Support.Fixtures (expectJust, mkId)
 import Support.ManagementFixtures
 
 import Domain.Event qualified
@@ -318,8 +315,7 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
             `shouldSatisfy` maybe False (\p -> p >= 0 && p <= 1)
         frActualCash report `shouldSatisfy` (not . null)
         frBaseline report `shouldSatisfy` ((== 12) . length)
-        let
-            survival = head (frModels report)
+        survival <- expectJust "the first model" (listToMaybe (frModels report))
         mrKind survival `shouldBe` SurvivalModel
         mrTrainingCount survival `shouldSatisfy` (>= 24)
         mrTrainingFrom survival `shouldSatisfy` maybe False (const True)

@@ -6,7 +6,7 @@
 -}
 module Query.ExportSpec (spec) where
 
-import Data.Foldable (toList)
+import Data.Foldable (toList, traverse_)
 import Data.Maybe (fromMaybe, isJust)
 import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
@@ -105,9 +105,8 @@ spec = do
                         , "evidence_ids"
                         ]
             let
-                column name =
-                    fromMaybe (-1) (lookup name (zip (tableColumns table) [0 ..]))
-                cell name row = row !! column name
+                -- 列がなければ、どの期待とも一致しない値にする
+                cell name row = fromMaybe (ValueText "<no such column>") (lookup name (zip (tableColumns table) row))
                 amounts = map (cell "amount_minor") (tableRows table)
                 sides = map (cell "side_label") (tableRows table)
                 descriptions = map (cell "description") (tableRows table)
@@ -399,7 +398,7 @@ spec = do
             map (field "location") (listField "evidence" json)
                 `shouldBe` replicate (length (listField "evidence" json)) Nothing
 
-    describe "FR-INS-005 完全な税務調査向けの出力（T15-01）" do
+    describe "FR-INS-005 完全な税務調査向けの出力" do
         it
             "includes accounting records, decisions, tax and preservation assessments, corrections and the audit trail"
             do
@@ -448,7 +447,7 @@ spec = do
                         projection
                         `shouldBe` Left UnsupportedExportScope
 
-    describe "FR-INT-001 hledger 形式の出力（T15-02）" do
+    describe "FR-INT-001 hledger 形式の出力" do
         it "writes balanced transactions with dates, account paths and signed JPY amounts" do
             sc <- scenario
             document <- expectRight (hledgerExport emptyExportScope (scState sc))
@@ -470,7 +469,7 @@ spec = do
             ls `shouldSatisfy` any (T.isInfixOf "機材の購入")
             body `shouldSatisfy` T.isInfixOf " JPY"
             body `shouldSatisfy` T.isInfixOf "owl_entry:"
-            mapM_ (\code -> codes document `shouldContain` [code]) ["hledger-details", "evidence-originals"]
+            traverse_ (\code -> codes document `shouldContain` [code]) ["hledger-details", "evidence-originals"]
         it "escapes separators in descriptions and account names instead of breaking the journal" do
             sc <- scenario
             let
@@ -526,7 +525,7 @@ spec = do
                         (scState sc)
                         `shouldBe` Left UnsupportedExportScope
 
-    describe "FR-RUL-007 専門家に見せる資料（T15-03）" do
+    describe "FR-RUL-007 専門家に見せる資料" do
         it "parses the document codes and rejects unknown ones" do
             map
                 parseAdvisorDocument
@@ -606,7 +605,7 @@ spec = do
             csv <-
                 expectRight (advisorExport ExportCsv emptyExportScope Nothing (scState sc))
             table <- maybe (fail "no table") pure (documentTable csv)
-            mapM_
+            traverse_
                 (\column -> tableColumns table `shouldContain` [column])
                 [ "net_minor"
                 , "normal_balance_yen"

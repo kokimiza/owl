@@ -64,6 +64,7 @@ import Domain.Management
     , departmentContent
     , departmentName
     , dimensionValues
+    , earliestAllocationVersion
     , effectiveTags
     , findDepartment
     , findDimension
@@ -350,7 +351,7 @@ allocationPreview state period rule =
             case allocationVersionAt (periodEndDay period) rule of
                 Just effective -> (effective, [])
                 Nothing ->
-                    ( head (Map.elems (allocationVersions rule))
+                    ( earliestAllocationVersion rule
                     , [AllocationVersionNotEffectiveWarning]
                     )
         targets = case avTargets version of

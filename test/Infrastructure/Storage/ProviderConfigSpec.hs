@@ -1,4 +1,4 @@
--- | 端末ごとの保存先設定と、暗号化した原本（9.12.1・9.12.2、Phase 13）。
+-- | 端末ごとの保存先設定と、暗号化した原本（9.12.1・9.12.2）。
 module Infrastructure.Storage.ProviderConfigSpec (spec) where
 
 import System.Directory (createDirectoryIfMissing)

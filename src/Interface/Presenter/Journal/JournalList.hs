@@ -12,7 +12,7 @@ module Interface.Presenter.Journal.JournalList
     )
 where
 
-import Data.List (nub)
+import Data.Containers.ListUtils (nubOrd)
 import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Text (Text)
 
@@ -117,7 +117,7 @@ toView lang state row =
         taxLabel =
             let
                 taxes =
-                    nub
+                    nubOrd
                         ( mapMaybe
                             bookLineTax
                             (bookDebitLines row <> bookCreditLines row)
@@ -133,7 +133,7 @@ toView lang state row =
                     representative : _ ->
                         T.intercalate
                             (say JoinedSeparator)
-                            (map (taxText lang . Just) (nub (representative : taxable)))
+                            (map (taxText lang . Just) (nubOrd (representative : taxable)))
         evidenceLabel
             | bookEvidenceCount row > 0 = say (EvidenceCount (bookEvidenceCount row))
             | bookWaived row = say EvidenceWaived

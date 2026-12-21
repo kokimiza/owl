@@ -1,7 +1,6 @@
 -- | 端末の一覧と失敗の表示（設計書 6.22・11.6）。失効済みを現役として見せない。
 module Interface.Presenter.Peer.MembershipSpec (spec) where
 
-import Data.Maybe (fromJust)
 import Data.UUID.Types (UUID)
 import Test.Hspec
 
@@ -17,6 +16,7 @@ import Interface.Catalog.Language (Language (..))
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Interface.Presenter.Peer.Membership
+import Support.Fixtures (assured)
 
 
 spec :: Spec
@@ -81,11 +81,11 @@ org = Id (UUID.fromWords64 0x0196000000007000 0x8000000000000006)
 
 
 key :: Int -> MemberSigningKey
-key n = fromJust (mkMemberSigningKey (BS.replicate 32 (fromIntegral n)))
+key n = assured (mkMemberSigningKey (BS.replicate 32 (fromIntegral n)))
 
 
 exchangeKey :: Int -> MemberExchangeKey
-exchangeKey n = fromJust (mkMemberExchangeKey (BS.replicate 32 (fromIntegral n)))
+exchangeKey n = assured (mkMemberExchangeKey (BS.replicate 32 (fromIntegral n)))
 
 
 members :: [Member]

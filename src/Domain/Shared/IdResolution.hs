@@ -9,8 +9,9 @@ module Domain.Shared.IdResolution
 where
 
 import Data.Char (isAsciiUpper, isHexDigit)
+import Data.Containers.ListUtils (nubOrd)
 import Data.Data (Data)
-import Data.List (nub, sort)
+import Data.List (sort)
 import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import GHC.Generics (Generic)
@@ -46,7 +47,7 @@ resolveId input known = case UUID.fromText (T.toLower input) of
         bySuffix s0
             | T.null s || not (T.all isHexDigit s) = Malformed
             | T.length s < 6 = TooShort
-            | otherwise = case sort (nub [i | i <- known, s `T.isSuffixOf` hex i]) of
+            | otherwise = case sort (nubOrd [i | i <- known, s `T.isSuffixOf` hex i]) of
                 [] -> NotFound
                 [i] -> Resolved i
                 is -> Ambiguous is

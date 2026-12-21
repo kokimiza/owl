@@ -32,21 +32,26 @@ lint:
     {{python}} ci/cargo_audit.py
     {{python}} ci/advisories.py
     {{python}} ci/requirements.py
+    {{python}} ci/style.py
+    {{python}} ci/tracker.py
     fourmolu --mode check src test app bench
 
-# 実行時間と割り当て量の計測（CLAUDE.md 8 の REFACTOR）。各ベンチは 30 秒で打ち切る
+# 実行時間と割り当て量の計測（CLAUDE.md 8 の REFACTOR）。各ベンチは 30 秒で打ち切る。
+# 打ち切りは実時間で数えるので、計測も実時間（wall）にそろえる。CPU 時間で測ると、
+# 端末が混んでいるときに tasty-bench が打ち切り前に計測を終えられず TIMEOUT になる
 bench_run := "cabal bench owl-bench -v0 --benchmark-options="
+bench_opts := "--time-mode wall --timeout 30"
 
 bench:
-    {{bench_run}}"--timeout 30"
+    {{bench_run}}"{{bench_opts}}"
 
 # GREEN の時点の計測を保存する
 bench-save:
-    {{bench_run}}"--timeout 30 --csv bench/green.csv"
+    {{bench_run}}"{{bench_opts}} --csv bench/green.csv"
 
 # REFACTOR 後に GREEN と比べる：実行時間が 20% 以上遅い、または割り当て量が 5% 以上多いと失敗する
 bench-compare:
-    {{bench_run}}"--timeout 30 --baseline bench/green.csv --fail-if-slower 20 --csv bench/refactor.csv"
+    {{bench_run}}"{{bench_opts}} --baseline bench/green.csv --fail-if-slower 20 --csv bench/refactor.csv"
     {{python}} bench/compare.py bench/green.csv bench/refactor.csv 5
 
 # CI と同じ検査（ベンチは比較せず、すべて動くことを確かめる）

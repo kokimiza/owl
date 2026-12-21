@@ -100,7 +100,7 @@ data ClearingError
     | AppliedBeforeLine LineId Day
     | AppliedInClosedPeriod PeriodId
     | AppliedOutsideFiscalYears Day
-    deriving stock (Data, Eq, Generic, Show)
+    deriving stock (Data, Eq, Generic, Ord, Show)
 
 
 -- | 未消込明細の種類。科目の通常残高側の明細が発生側、反対側が解消側（設計書 6.9.1）。

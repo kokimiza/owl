@@ -28,6 +28,7 @@ module Domain.Deadline
     , validateRule
     , japaneseHoliday
     , deferDeadline
+    , taxDeadlines
     , deriveTaxDeadlines
     , deriveContractDeadlines
     , deriveDeadlines
@@ -37,6 +38,7 @@ module Domain.Deadline
     , emptyDeadlineCompletions
     , findCompletion
     , allCompletions
+    , DeadlineContext (..)
     , DeadlineCommand (..)
     , DeadlineEvent (..)
     , DeadlineError (..)
@@ -352,6 +354,12 @@ ruleAppliesTo rule profile =
 -}
 deriveTaxDeadlines :: Day -> Day -> [DeadlineRule] -> [PeriodProfile] -> [Deadline]
 deriveTaxDeadlines from end rules profiles =
+    filter (\d -> from <= deadlineDueOn d && deadlineDueOn d <= end) (taxDeadlines rules profiles)
+
+
+-- | 課税期間ごとの属性と規則から導出できる、すべての税務系の期限（期限日の順）。規則と属性の組ごとに一つ。
+taxDeadlines :: [DeadlineRule] -> [PeriodProfile] -> [Deadline]
+taxDeadlines rules profiles =
     sortOn
         deadlineDueOn
         [ Deadline {
@@ -377,7 +385,6 @@ deriveTaxDeadlines from end rules profiles =
             original = dueOn rule profile
             (due, uncertain) =
                 if ruleDeferOnHoliday rule then deferDeadline original else (original, False)
-        , from <= due && due <= end
         ]
 
 
@@ -429,7 +436,7 @@ deriveDeadlines from end rules profiles contracts =
 
 {- | 法令の規則データから期限の規則を供給する。期限の値を持たない規則は 'Nothing'。
 適用期間の判定は、課税期間の末日が適用期間に入るかで行うため、ここではしない
-（呼び出し側が課税期間ごとに絞る。'Query.DeadlineView'）。
+（呼び出し側が課税期間ごとに絞る。'Domain.Book.Context.deadlineRuleSets'）。
 -}
 deadlineRuleFromLegalRule :: LegalRule -> Maybe DeadlineRule
 deadlineRuleFromLegalRule rule = case value rule of
@@ -496,15 +503,28 @@ data DeadlineError
     = DeadlineAlreadyCompleted DeadlineKey
     | DeadlineNotCompleted DeadlineKey
     | BlankDeadlineNote
+    | -- | 帳簿の属性・採用した規則・契約台帳から導出できない期限
+      UnknownDeadline DeadlineKey
     deriving stock (Data, Eq, Generic, Show)
 
 
-decide :: DeadlineCommand -> DeadlineCompletionState -> Either [DeadlineError] [DeadlineEvent]
-decide command state = case command of
+{- | 期限の判断に要る、帳簿のほかの集約からの事実：帳簿から導出できる期限か。
+完了を記録できるのは導出できる期限だけ。
+-}
+newtype DeadlineContext = DeadlineContext {isDerivableDeadline :: DeadlineKey -> Bool}
+
+
+decide
+    :: DeadlineContext
+    -> DeadlineCommand
+    -> DeadlineCompletionState
+    -> Either [DeadlineError] [DeadlineEvent]
+decide context command state = case command of
     CompleteDeadline key on note ->
         toEither $
             [DeadlineCompleted key on note]
-                <$ ( check (isNothing (findCompletion key state)) (DeadlineAlreadyCompleted key)
+                <$ ( check (isDerivableDeadline context key) (UnknownDeadline key)
+                        *> check (isNothing (findCompletion key state)) (DeadlineAlreadyCompleted key)
                         *> check (maybe True (not . T.null . T.strip) note) BlankDeadlineNote
                    )
     ReopenDeadline key reason ->

@@ -21,7 +21,6 @@ import Domain.Tax
 import Domain.Tax.Registration
 import Domain.Taxpayer
     ( ConsumptionTaxMethod (..)
-    , ConsumptionTaxStatus (..)
     , PeriodProfile (..)
     , profileConsumptionTax
     )

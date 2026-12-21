@@ -20,7 +20,7 @@ import Domain.Shared.DateRange (containsDay)
 import Domain.Shared.Id (Id)
 import Domain.Shared.Money (Money (..))
 import Domain.Storage (Availability (..))
-import Domain.Taxpayer (ConsumptionTaxStatus (..), PeriodProfile (..))
+import Domain.Taxpayer (PeriodProfile (..))
 import Support.Fixtures (day, mkId, reason)
 import Support.Rules
 import Support.TaxpayerFixtures

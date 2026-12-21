@@ -1,6 +1,7 @@
--- | 所在の共有と Discovery Lease（設計書 6.21.5、Phase 12 T12-02）。
+-- | 所在の共有と Discovery Lease（設計書 6.21.5）。
 module Domain.Storage.DiscoverySpec (spec) where
 
+import Data.Foldable (traverse_)
 import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (NominalDiffTime, UTCTime (..), addUTCTime, secondsToDiffTime)
@@ -60,7 +61,7 @@ decide now reason known = decideDiscovery now 3600 reason me scope known
 
 spec :: Spec
 spec = do
-    describe "Discovery Lease の判定（6.21.5 T12-02）" $ do
+    describe "Discovery Lease の判定（6.21.5）" $ do
         it "Lease がなければ世代 1 で担当になる" $
             decide t0 Nothing [] `shouldBe` Right (ScanUnderLease (lease me 1 0 3600))
         it "他端末の有効な Lease があれば待つ（同じ保存先を重複して走査しない）" $
@@ -79,7 +80,7 @@ spec = do
             decide t0 Nothing [lease me 2 (-3500) 100]
                 `shouldBe` Right (ScanUnderLease (lease me 3 0 3600))
         it "再探索の理由があれば他端末の Lease があっても走査できる" $
-            mapM_
+            traverse_
                 ( \reason ->
                     decide t0 (Just reason) [lease other 1 (-60) 3540]
                         `shouldBe` Right (ScanDespiteLease reason (lease other 1 (-60) 3540))
@@ -129,7 +130,7 @@ spec = do
                         Right (WaitForLease _) -> True
                         _ -> False
 
-    describe "候補の絞り込み（6.21.5 T12-02）" $ do
+    describe "候補の絞り込み（6.21.5）" $ do
         it "全体のハッシュが一致した候補だけを同一と確定する" $ do
             let
                 result = narrowCandidates wanted [partialOnly, fullMatch]

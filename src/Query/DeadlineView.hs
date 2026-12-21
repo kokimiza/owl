@@ -12,34 +12,28 @@ module Query.DeadlineView
     )
 where
 
-import Data.List (nub, sortOn)
+import Data.Containers.ListUtils (nubOrd)
+import Data.Either (partitionEithers)
+import Data.List (sortOn)
 import Data.Time.Calendar (Day)
 
+import Domain.Book.Context (deadlineRuleSets)
 import Domain.Book.State
     ( BookState
     , bookContracts
     , bookDeadlines
-    , bookLegalRules
     , bookTaxpayer
     )
 import Domain.Contract (findAllContracts)
 import Domain.Deadline
     ( Deadline (..)
     , completionOn
-    , deadlineRuleFromLegalRule
     , deriveContractDeadlines
     , deriveTaxDeadlines
     , findCompletion
     )
-import Domain.LegalRule
-    ( EffectivePeriod (..)
-    , LegalRule (effective)
-    , RuleSetVersion
-    , findRuleSet
-    , ruleSetRules
-    )
-import Domain.Shared.DateRange (rangeEnd)
-import Domain.Taxpayer (PeriodProfile (..), currentProfiles, findTaxpayer)
+import Domain.LegalRule (RuleSetVersion)
+import Domain.Taxpayer (findTaxpayer)
 
 
 data DeadlineView = DeadlineView {
@@ -61,24 +55,11 @@ deadlineView from end state =
         }
     where
         taxpayer = findTaxpayer (bookTaxpayer state)
-        profiles = maybe [] currentProfiles taxpayer
-        missing =
-            nub
-                [ profileRules profile
-                | profile <- profiles
-                , maybe True (const False) (findRuleSet (profileRules profile) (bookLegalRules state))
-                ]
+        (unadopted, supplied) = partitionEithers (deadlineRuleSets state)
+        missing = nubOrd unadopted
         taxDeadlines =
             [ markCompleted deadline
-            | profile <- profiles
-            , Just set <- [findRuleSet (profileRules profile) (bookLegalRules state)]
-            , let
-                rules =
-                    [ rule
-                    | legal <- ruleSetRules set
-                    , effectiveOnPeriodEnd legal profile
-                    , Just rule <- [deadlineRuleFromLegalRule legal]
-                    ]
+            | (profile, rules) <- supplied
             , deadline <- deriveTaxDeadlines from end rules [profile]
             ]
         contractDeadlines =
@@ -89,13 +70,6 @@ deadlineView from end state =
                 deadlineCompletedOn =
                     completionOn <$> findCompletion (deadlineKey deadline) (bookDeadlines state)
                 }
-        effectiveOnPeriodEnd legal profile =
-            let
-                period = effective legal
-                periodEnd = rangeEnd (profileRange profile)
-            in
-                appliesFrom period <= periodEnd
-                    && maybe True (periodEnd <=) (appliesUntil period)
 
 
 -- | 期限だけが要る場合の近道。

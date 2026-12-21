@@ -334,7 +334,7 @@ message LeaseAnnounced {
   bytes announcement = 3;     // 不透明な告知（1〜1024 バイト）
 }
 
-// 保存先のファイル探索（6.21.5・9.9.2、Phase 13）。owl が根と上限を指定し、
+// 保存先のファイル探索（6.21.5・9.9.2）。owl が根と上限を指定し、
 // hushway は候補の場所・大きさ・ハッシュだけを返す。平文の中身と鍵は流さない。
 // シンボリックリンクは辿らない。上限に達したら truncated を立てて打ち切る。
 message ScanStorage {

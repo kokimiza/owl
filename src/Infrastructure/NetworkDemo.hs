@@ -1,4 +1,4 @@
-{- | 偽の通信（設計書 11.7.1）。hushway との IPC（Phase 7）の前に、右下の通信の表示を確かめるためだけに使う。
+{- | 偽の通信（設計書 11.7.1）。右下の通信の表示を、hushway を起動せずに確かめるためだけに使う。
 
 @owl --network-demo@ のときだけ流し、状態の行に @[demo]@ と示して本物の通信と区別する。
 -}
@@ -9,6 +9,7 @@ where
 
 import Control.Concurrent (threadDelay)
 import Control.Monad (forever)
+import Data.Foldable (traverse_)
 import Data.UUID.Types (fromWords)
 
 import Query.NetworkPulse
@@ -18,7 +19,7 @@ import Query.NetworkPulse
 runNetworkDemo :: (Telemetry -> IO ()) -> IO ()
 runNetworkDemo emit = do
     step (300, Listening "0.0.0.0:4433")
-    forever (mapM_ step script)
+    forever (traverse_ step script)
     where
         step (ms, tel) = threadDelay (ms * 1000) >> emit tel
         peerA = fromWords 0xa1b2c3d4 0x1111 0x2222 0x3333

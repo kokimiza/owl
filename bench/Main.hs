@@ -8,9 +8,11 @@
 -}
 module Main (main) where
 
+import Control.Exception (evaluate)
 import Data.Aeson (eitherDecode)
 import Data.Data (Data, gmapQ)
-import Data.Foldable (toList)
+import Data.Foldable (toList, traverse_)
+import Data.List (unsnoc)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Time.Calendar (Day, fromGregorian)
@@ -68,7 +70,8 @@ import Infrastructure.Crypto (open, seal)
 import Infrastructure.ExportFile (renderExport)
 import Infrastructure.Ipc.Message (ToEngine (..), encodeToEngine, parseAddress, renderAddress)
 import Infrastructure.Storage.S3
-    ( S3Credentials (..)
+    ( S3Config
+    , S3Credentials (..)
     , S3Request (..)
     , S3Response (..)
     , mkS3Config
@@ -144,11 +147,23 @@ deepForce :: Data a => a -> ()
 deepForce x = x `seq` foldr seq () (gmapQ deepForce x)
 
 
+{- | 計測の前に履歴を最後まで評価する。しないと、最初にその履歴を使うベンチの最初の数回が
+遅延評価の残り（状態の再生など）を払い、どのベンチが先に走るかで計測が大きくぶれる。
+-}
+forced :: History -> IO History
+forced h = do
+    _ <- evaluate (deepForce (historyState h))
+    _ <- evaluate (deepForce [(header, toList events) | (header, events) <- historyTxs h])
+    pure h
+
+
 -- | 取引を @n@ 件記録した帳簿の履歴。
 transactions :: Int -> IO History
 transactions n = recording \r -> do
     _ <- commit r "create book" \e s -> createBook e s createRequest
-    mapM_ (\i -> commit r ("transaction " <> show i) \e s -> recordTransaction e s purchase) [1 .. n]
+    traverse_
+        (\i -> commit r ("transaction " <> show i) \e s -> recordTransaction e s purchase)
+        [1 .. n]
 
 
 -- | 履歴の現在の Tx を基準にした報告の文脈。
@@ -214,9 +229,9 @@ amend h lineage =
         s = historyState h
         chart = bookChart s
         effects =
-            [ (Id (fromWords 0 0 0 2), PeriodEffect year account (Money JPY amount) Nothing)
+            [ (Id (fromWords 0 0 0 2), PeriodEffect year account (Money JPY units) Nothing)
             | year <- take 1 (map Year.fiscalYearId (Year.fiscalYears (bookYears s)))
-            , (account, amount) <- take 100 (cycle (zip (accountsOf Asset <> accountsOf Liability) [1, -1]))
+            , (account, units) <- take 100 (cycle (zip (accountsOf Asset <> accountsOf Liability) [1, -1]))
             ]
         accountsOf kind = take 1 [Account.accountId a | a <- Account.findAllAccounts chart, Account.accountType a == kind]
 
@@ -403,23 +418,31 @@ decodeTx bytes = bodyEvents <$> (eitherDecode bytes >>= decodeTxBody)
 
 -- | 末端から空の Tx で二つに分岐した履歴（統合・競合判定の計測用）。
 diverged :: History -> [(TxHeader, [DomainEvent])]
-diverged h = txs <> [(branch 9101, []), (branch 9102, [])]
+diverged h = case unsnoc txs of
+    Nothing -> txs
+    Just (_, (tipHeader, _)) ->
+        let
+            branch n = tipHeader {txId = Id (fromWords 0 0 0 n), txLink = Follows (txId tipHeader)}
+        in
+            txs <> [(branch 9101, []), (branch 9102, [])]
     where
         txs = [(header, toList events) | (header, events) <- historyTxs h]
-        tip = txId (fst (last txs))
-        branch n = (fst (last txs)) {txId = Id (fromWords 0 0 0 n), txLink = Follows tip}
 
 
+benchS3Config :: S3Config
 benchS3Config = either (error . show) id (mkS3Config "http://127.0.0.1:9000" "us-east-1" "bucket" "owl/")
 
 
+benchS3Credentials :: S3Credentials
 benchS3Credentials = S3Credentials "AKIDEXAMPLE" (BA.convert (BS.replicate 32 9))
 
 
+benchS3Request :: S3Request
 benchS3Request =
     S3Request "PUT" "/bucket/owl/object" [] (BS.replicate 65536 42)
 
 
+benchHttpResponse :: BC.ByteString
 benchHttpResponse =
     "HTTP/1.1 200 OK\r\nContent-Length: 65536\r\n\r\n" <> BS.replicate 65536 42
 
@@ -438,9 +461,9 @@ main = do
             (Id (fromWords 0 0 0 2))
             (BS.replicate 65536 42)
             >>= maybe (fail "seal") pure
-    rich <- richHistory
-    closing <- closingHistory
-    many <- transactions 300
+    rich <- forced =<< richHistory
+    closing <- forced =<< closingHistory
+    many <- forced =<< transactions 300
     bundled <- bundledRules
     year <- calendarYear 2026
     let
@@ -1115,9 +1138,9 @@ membershipState n =
             ( Membership.OrganizationCreated
                 (Id (fromWords 1 2 3 4))
                 (keyOf 250)
-                (peerOf 0)
-                (signingOf 0)
-                (exchangeOf 0)
+                (peerOf (0 :: Int))
+                (signingOf (0 :: Int))
+                (exchangeOf (0 :: Int))
             )
         )
         [ Membership.PeerAdded
@@ -1146,7 +1169,7 @@ judgeMembers :: Membership.MembershipState -> Int
 judgeMembers state =
     length
         [ ()
-        | i <- [1 .. 200]
+        | i <- [1 .. 200 :: Int]
         , Membership.hasPermissionAt
             (Id (fromWords 9 10 11 (fromIntegral i)))
             Membership.WriteAccounting

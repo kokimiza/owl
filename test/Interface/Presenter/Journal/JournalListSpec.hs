@@ -1,6 +1,7 @@
 -- | プレゼンター：仕訳の一覧の行（FR-TRC-001, FR-COR-001）。
 module Interface.Presenter.Journal.JournalListSpec (spec) where
 
+import Data.List (unsnoc)
 import Data.Time.Calendar (fromGregorian)
 import Test.Hspec
 
@@ -130,6 +131,4 @@ spec = describe "journalRows" $ do
         map groupDigits [0, 999, 1000, 100000, 1234567, 18446744073709551616]
             `shouldBe` ["0", "999", "1,000", "100,000", "1,234,567", "18,446,744,073,709,551,616"]
     where
-        lastCell = \case
-            [] -> ""
-            cells -> last cells
+        lastCell = maybe "" snd . unsnoc

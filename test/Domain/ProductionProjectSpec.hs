@@ -33,7 +33,7 @@ after setup command = stateFrom setup >>= decide command
 
 
 spec :: Spec
-spec = describe "Domain.ProductionProject（T19-01、6.28）" $ do
+spec = describe "Domain.ProductionProject（6.28）" $ do
     it "プロジェクトを登録し、制作費累計が導出できる" $ do
         let
             result =

@@ -6,6 +6,7 @@ import Data.Bits (xor)
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase)
 import Data.ByteString (ByteString)
 import Data.Either (isLeft)
+import Data.Foldable (traverse_)
 import Data.Word (Word32)
 import Test.Hspec
 import Test.QuickCheck
@@ -125,14 +126,14 @@ spec = describe "保存オブジェクトの暗号" do
         Right wrapped <- wrapKey (X25519.toPublic private) target raw
         (unwrapKey private target wrapped == Right raw) `shouldBe` True
         isLeft (unwrapKey other target wrapped) `shouldBe` True
-        mapM_
+        traverse_
             (\changed -> isLeft (unwrapKey private changed wrapped) `shouldBe` True)
             [ WrapTarget repo EEK 1 peer
             , WrapTarget repo DEK 2 peer
             , WrapTarget peer DEK 1 peer
             , WrapTarget repo DEK 1 repo
             ]
-    it "T6-02 derives a salt-specific 256-bit recovery key with Argon2id" do
+    it "9.8.5 derives a salt-specific 256-bit recovery key with Argon2id" do
         let
             password = BA.convert ("test recovery words" :: ByteString)
             salt = BS.replicate 16 0

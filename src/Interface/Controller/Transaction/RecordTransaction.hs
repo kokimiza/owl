@@ -114,12 +114,12 @@ parseLines raw = case traverse parseLine segments of
 
 parseLine :: Text -> Maybe TransactionLineRequest
 parseLine raw = case map T.strip (T.split (== transactionFieldSeparator) raw) of
-    fields@(side : account : amount : rest)
+    fields@(side : account : amountText : rest)
         | length fields <= 11
         , not (T.null account) ->
             TransactionLineRequest account (present (at 0 rest))
                 <$> lookup side sideTokens
-                <*> readAmount amount
+                <*> readAmount amountText
                 <*> pure (present (at 6 rest))
                 <*> pure (present (at 1 rest))
                 <*> taxOf rest
@@ -134,7 +134,7 @@ parseLine raw = case map T.strip (T.split (== transactionFieldSeparator) raw) of
         taxOf rest = case present (at 2 rest) of
             Nothing -> Just Nothing
             Just treatment ->
-                (\t inclusive amount -> Just (LineTax t inclusive amount))
+                (\t inclusive taxAmount -> Just (LineTax t inclusive taxAmount))
                     <$> lookup treatment taxTreatmentTokens
                     <*> inclusiveOf rest
                     <*> taxAmountOf rest
@@ -156,12 +156,12 @@ parseClearings raw
     where
         segments = filter (not . T.null) (map T.strip (T.split (== transactionLineSeparator) raw))
         parseClearing segment = case map T.strip (T.split (== transactionFieldSeparator) segment) of
-            [account, origination, line, amount]
+            [account, origination, line, amountText]
                 | not (T.null account)
                 , not (T.null origination) ->
                     ClearingTargetRequest account origination
                         <$> readNumber line
-                        <*> readAmount amount
+                        <*> readAmount amountText
             _ -> Nothing
         readNumber value
             | not (T.null value) && T.all isDigit value = readMaybe (T.unpack value)

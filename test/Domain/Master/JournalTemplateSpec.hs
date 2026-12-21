@@ -11,7 +11,6 @@ import Domain.Management.Tags (emptyLineTags)
 import Domain.Master.Counterparty
     ( CounterpartyCommand (..)
     , CounterpartyId
-    , CounterpartyProblem (..)
     )
 import Domain.Master.JournalTemplate
 import Domain.Shared.Money (Currency (..), Money (..))

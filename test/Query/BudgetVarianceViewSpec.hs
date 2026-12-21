@@ -5,7 +5,7 @@
 -}
 module Query.BudgetVarianceViewSpec (spec) where
 
-import Data.Maybe (fromJust)
+import Data.Maybe (listToMaybe)
 import Data.Time.Calendar (fromGregorian)
 import Test.Hspec
 
@@ -21,7 +21,7 @@ import Domain.Management.Tags
     , emptyLineTags
     )
 import Query.BudgetVarianceView
-import Support.Fixtures (mkId)
+import Support.Fixtures (expectJust, mkId)
 import Support.ManagementFixtures
 
 
@@ -96,25 +96,29 @@ fixture =
                 [(cash, Debit, 900000, emptyLineTags), (sales, Credit, 900000, tagsSales)]
 
 
-rowOf :: BudgetVarianceView -> AccountId -> Int -> BudgetVarianceRow
+rowOf :: BudgetVarianceView -> AccountId -> Int -> IO BudgetVarianceRow
 rowOf view account month =
-    fromJust $
-        case [ r
-             | r <- bvvRows view
-             , bcAccount (bvrCell r) == account
-             , bcPeriod (bvrCell r) == period 2026 month
-             ] of
-            r : _ -> Just r
-            [] -> Nothing
+    expectJust
+        ("a row for month " <> show month)
+        ( listToMaybe
+            [ r
+            | r <- bvvRows view
+            , bcAccount (bvrCell r) == account
+            , bcPeriod (bvrCell r) == period 2026 month
+            ]
+        )
+
+
+subject :: IO BudgetVarianceView
+subject = expectJust "the variance view of budget 1" (budgetVarianceView fixture budget1 Nothing False)
 
 
 spec :: Spec
 spec = describe "budgetVarianceView（予算予実）" do
     it "通常残高側を正とし、科目・部門・版・期間を持つ" do
-        let
-            view = fromJust (budgetVarianceView fixture budget1 Nothing False)
-            salesJan = rowOf view sales 1
-            rentJan = rowOf view rent 1
+        view <- subject
+        salesJan <- rowOf view sales 1
+        rentJan <- rowOf view rent 1
         bvvEditionLabel view `shouldBe` "当初予算"
         bvvEditionIndex view `shouldBe` 0
         bvvEditionCount view `shouldBe` 1
@@ -130,29 +134,27 @@ spec = describe "budgetVarianceView（予算予実）" do
         bvrActual rentJan `shouldBe` 330000
         bvrVariance rentJan `shouldBe` 30000
     it "差異の好ましさは収益と費用で逆になる" do
-        let
-            view = fromJust (budgetVarianceView fixture budget1 Nothing False)
-        bvrFavorability (rowOf view sales 1) `shouldBe` FavorableVariance
-        bvrFavorability (rowOf view rent 1) `shouldBe` UnfavorableVariance
-        bvrFavorability (rowOf view sales 2) `shouldBe` UnfavorableVariance
+        view <- subject
+        rows <- traverse (uncurry (rowOf view)) [(sales, 1), (rent, 1), (sales, 2)]
+        map bvrFavorability rows `shouldBe` [FavorableVariance, UnfavorableVariance, UnfavorableVariance]
         favorabilityOf (Just Expense) 0 `shouldBe` OnBudgetVariance
         favorabilityOf (Just Asset) 100 `shouldBe` NeutralVariance
         favorabilityOf Nothing (-100) `shouldBe` NeutralVariance
     it "累計・残予算・着地見込み・前年同月を持つ" do
-        let
-            view = fromJust (budgetVarianceView fixture budget1 Nothing False)
-            salesFeb = rowOf view sales 2
+        view <- subject
+        salesJan <- rowOf view sales 1
+        salesFeb <- rowOf view sales 2
         bvrCumulativeBudget salesFeb `shouldBe` 2000000
         bvrCumulativeActual salesFeb `shouldBe` 2100000
         -- 残予算 = 年間予算 2,000,000 - 累計実績 2,100,000
         bvrRemainingBudget salesFeb `shouldBe` (-100000)
         -- 着地見込み = 累計実績 + 残期間の予算（ここでは残期間なし）
         bvrLandingForecast salesFeb `shouldBe` 2100000
-        bvrPriorYearActual (rowOf view sales 1) `shouldBe` 800000
+        bvrPriorYearActual salesJan `shouldBe` 800000
         bvrPriorYearActual salesFeb `shouldBe` 0
     it "区分別集計は収益と費用を混ぜた単純合計にしない" do
+        view <- subject
         let
-            view = fromJust (budgetVarianceView fixture budget1 Nothing False)
             totals = bvvCategoryTotals view
             income = [t | t <- totals, bctType t == Just Income]
             expense = [t | t <- totals, bctType t == Just Expense]
@@ -164,8 +166,8 @@ spec = describe "budgetVarianceView（予算予実）" do
         -- 予算にない現金セルの実績は行に残るが、区分集計は資産として別に立つ
         map bctType totals `shouldContain` [Just Asset]
     it "予算が0の行では比率を作らない" do
+        view <- subject
         let
-            view = fromJust (budgetVarianceView fixture budget1 Nothing False)
             cashRows = [r | r <- bvvRows view, bcAccount (bvrCell r) == cash]
         cashRows `shouldSatisfy` (not . null)
         map bvrAchievementRatio cashRows `shouldSatisfy` all (== Nothing)

@@ -57,7 +57,7 @@ import Query.SyncView (SavedStatus (..), SyncReport (..), SyncView (..))
 
 
 #if defined(mingw32_HOST_OS)
-import Data.Foldable (for_)
+import Data.Foldable (for_, traverse_)
 import System.Win32.Types (BOOL, DWORD, HANDLE)
 #endif
 
@@ -184,7 +184,7 @@ stopPolls = 150
 whileServing :: FilePath -> IO a -> IO (Either SyncFailure a)
 whileServing root action = inBook root do
     createDirectoryIfMissing True (runDir root)
-    bracket (acquire lockAttempts) (mapM_ hClose) \case
+    bracket (acquire lockAttempts) (traverse_ hClose) \case
         Nothing -> pure (Left AlreadyServing)
         Just _ -> removeQuietly (stopFile root) >> Right <$> action
     where
@@ -204,7 +204,7 @@ stopRequested = doesFileExist . stopFile
 isServing :: FilePath -> IO Bool
 isServing root = do
     started <- doesFileExist (lockFile root)
-    if started then bracket (tryLock root) (mapM_ hClose) (pure . null) else pure False
+    if started then bracket (tryLock root) (traverse_ hClose) (pure . null) else pure False
 
 
 -- | OS のロックを取る。ほかが持っていれば（開けない場合を含む）'Nothing'。閉じれば解放される。

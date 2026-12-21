@@ -29,6 +29,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
 import Data.Text (Text)
 
+import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
 
 import Domain.Book (BookState, bookChart, bookLedger, bookManagement, bookOffices)
@@ -208,10 +209,7 @@ budgetVarianceView state budgetId editionIndex includeDrafts = do
             e :| es -> e : es
         pickEdition budget = \case
             Nothing ->
-                let
-                    editions = editionList budget
-                in
-                    Just (length editions - 1, last editions)
+                Just (length (budgetEditions budget) - 1, NE.last (budgetEditions budget))
             Just n
                 | n < 0 -> Nothing
                 | otherwise -> case drop n (editionList budget) of

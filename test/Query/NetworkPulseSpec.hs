@@ -1,7 +1,7 @@
 -- | 読み取りモデル：hushway の通信の様子（FR-SYN-009, NFR-LOC-001, NFR-REL-005）。
 module Query.NetworkPulseSpec (spec) where
 
-import Data.List (nub)
+import Data.Containers.ListUtils (nubOrdOn)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..), addUTCTime)
 import Data.UUID.Types (UUID, fromWords)
@@ -139,9 +139,9 @@ spec = describe "NetworkPulse" $ do
                     let
                         ls = map lineTelemetry (pulseLines (observeAll tels))
                     in
-                        cover 30 (length (nub tels) < length tels) "repeats"
-                            . cover 10 (length (nub tels) > maxLines) "beyond the limit"
-                            $ (length ls <= maxLines, nub ls) === (True, ls)
+                        cover 30 (length (distinct tels) < length tels) "repeats"
+                            . cover 10 (length (distinct tels) > maxLines) "beyond the limit"
+                            $ (length ls <= maxLines, distinct ls) === (True, ls)
         it "counts every occurrence while nothing is dropped" $
             forAll (listOf (elements few)) $ \tels ->
                 let
@@ -152,4 +152,7 @@ spec = describe "NetworkPulse" $ do
     where
         few = [listening, Closed (ConnNo 0), SendFailed NetworkUnreachable, ReceiveFailed ConnectionReset]
         -- 最後に現れた順（古い順）
-        lastOccurrences = reverse . nub . reverse
+        lastOccurrences = reverse . distinct . reverse
+        -- Telemetry は Ord を持たない。導出した Show は単射なので、その表記で重複を除く
+        distinct :: Show a => [a] -> [a]
+        distinct = nubOrdOn show

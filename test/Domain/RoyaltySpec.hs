@@ -45,7 +45,7 @@ after setup command = stateFrom setup >>= decide command
 
 
 spec :: Spec
-spec = describe "Domain.Royalty（T20-01、6.28）" $ do
+spec = describe "Domain.Royalty（6.28）" $ do
     it "PD5 見積りは上書きせず履歴として残り、最新が有効額になる" $ do
         let
             revised =

@@ -13,9 +13,9 @@ module Interface.Controller.Management.Budget
 where
 
 import Data.List (elemIndex)
+import Data.Maybe (fromMaybe, listToMaybe)
 
-import Domain.Book.Account (AccountId)
-import Domain.Management.Tags (BudgetId, DepartmentId, PeriodKey)
+import Query.ManagementView (ManagementSelection (..), defaultSelection)
 
 
 data ManagementTab = BudgetTab' | AllocationTab' | ForecastTab'
@@ -44,21 +44,6 @@ data ManagementKey
     deriving stock (Bounded, Enum, Eq, Ord, Show)
 
 
--- | 画面で選んでいる対象。'Nothing' は絞り込まない（全件）。
-data ManagementSelection = ManagementSelection {
-    selPeriod :: Maybe PeriodKey
-    , selAccount :: Maybe AccountId
-    , selDepartment :: Maybe DepartmentId
-    , selBudget :: Maybe BudgetId
-    , selEdition :: Maybe Int
-    }
-    deriving stock (Eq, Show)
-
-
-defaultSelection :: ManagementSelection
-defaultSelection = ManagementSelection Nothing Nothing Nothing Nothing Nothing
-
-
 nextManagementTab :: ManagementTab -> ManagementTab
 nextManagementTab tab = if tab == maxBound then minBound else succ tab
 
@@ -76,7 +61,8 @@ cycleSelection options current direction
     | otherwise =
         let
             slots = Nothing : map Just options
-            index = maybe 0 id (elemIndex current slots)
+            index = fromMaybe 0 (elemIndex current slots)
             next = (index + signum direction) `mod` length slots
         in
-            slots !! next
+            -- next は slots の範囲内なので、取り出せないときは今の選択のまま
+            fromMaybe current (listToMaybe (drop next slots))

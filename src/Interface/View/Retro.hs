@@ -71,7 +71,7 @@ import Brick.Widgets.Table
     , surroundingBorder
     , table
     )
-import Data.List (sortOn)
+import Data.List (sortOn, uncons)
 import Data.Text (Text)
 
 import Data.Text qualified as T
@@ -322,18 +322,12 @@ sparklineText values = case cleaned of
         let
             low = minimum cleaned
             high = maximum cleaned
-            level value
-                | high <= low = barLevels !! (length barLevels `div` 2 - 1)
-                | otherwise =
-                    barLevels
-                        !! min
-                            (length barLevels - 1)
-                            ( round
-                                ( (value - low)
-                                    / (high - low)
-                                    * fromIntegral (length barLevels - 1)
-                                )
-                            )
+            steps = length barLevels - 1
+            step value
+                | high <= low = steps `div` 2
+                | otherwise = min steps (round ((value - low) / (high - low) * fromIntegral steps))
+            -- 段は barLevels の範囲に収める（範囲外なら記号を出さない）
+            level value = foldMap fst (uncons (drop (step value) barLevels))
         in
             foldMap level cleaned
     where
@@ -490,7 +484,7 @@ dataTable rightAlignedColumns header rows =
 全角文字の途中で切らない。切り詰めたときは省略記号を付ける。
 -}
 fitText :: Int -> Bool -> Text -> Text
-fitText width alignRight value
+fitText width rightAligned value
     | width <= 0 = mempty
     | textWidth value <= width = pad value
     | otherwise = pad truncated
@@ -509,7 +503,7 @@ fitText width alignRight value
             let
                 spaces = T.replicate (max 0 (width - textWidth text)) spaceText
             in
-                if alignRight then spaces <> text else text <> spaces
+                if rightAligned then spaces <> text else text <> spaces
 
 
 {- | 見出し付きの表。列幅は見出しとセルの表示幅から決め（上限つき）、

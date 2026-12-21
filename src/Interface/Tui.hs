@@ -67,7 +67,7 @@ import Graphics.Vty qualified as Vty
 
 import Application.Command.Journal.PostJournal (postJournal)
 import Application.Port.Journal.PostJournal (PostJournalRequest (..))
-import Domain.Book (BookState, bookIdentity, bookLedger, bookManagement)
+import Domain.Book (BookState, bookIdentity, bookManagement)
 import Domain.Book.Settings (BookInput (..), bookContents)
 import Domain.Management (budgetEditions, budgetId, findAllBudgets)
 import Domain.Shared.Actor (mkUser)
@@ -103,6 +103,7 @@ import Interface.Catalog.Keys
     )
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Launch (deviceUnusableText, launchErrorText, usageText)
+import Interface.Catalog.Retro (blankChar)
 import Interface.Catalog.Search.Explore (noAnswerText, queryLabelText, selectedMarkText, titleText)
 import Interface.Catalog.Token (defaultActorName)
 import Interface.Cli (LaunchError, defaultExploreLimit)
@@ -611,9 +612,9 @@ draw t =
                                     (versionLabel (T.pack (showVersion version)))
                                 , screen
                                 ]
-                       , fill ' '
+                       , fill blankChar
                        ]
-            [] -> [fill ' ']
+            [] -> [fill blankChar]
         -- 今いる画面までの道筋
         crumbs = \case
             Browsing -> [screenLabel (journal t)]
@@ -682,7 +683,7 @@ handle event = do
                     then put t {helpOpen = False}
                     else pure ()
         (Browsing, VtyEvent (Vty.EvKey key [])) -> browse t key
-        (Filling kind back ring fields picking, VtyEvent (Vty.EvKey key mods)) -> fill t kind back ring fields picking key mods
+        (Filling kind back ring fields picking, VtyEvent (Vty.EvKey key mods)) -> fillForm t kind back ring fields picking key mods
         (Setting row draft, VtyEvent (Vty.EvKey key [])) -> setting t row draft key
         (Viewing tab row, VtyEvent (Vty.EvKey key [])) -> viewing t tab row key
         (Exploring editor header hits chosen, VtyEvent (Vty.EvKey key mods)) -> exploring t editor header hits chosen key mods
@@ -1051,7 +1052,7 @@ handle event = do
                             }
             where
                 form = Map.fromList [(f, T.concat (getEditContents e)) | (f, e) <- fields]
-        fill
+        fillForm
             :: Ord f
             => Tui
             -> FormKind f
@@ -1062,7 +1063,7 @@ handle event = do
             -> Vty.Key
             -> [Vty.Modifier]
             -> EventM Name Tui ()
-        fill t kind back ring fields picking key mods = case (context, picking) of
+        fillForm t kind back ring fields picking key mods = case (context, picking) of
             -- 一覧から選んでいる：↑↓ で選び、Enter で欄に入れ、Esc で閉じる
             (Just (i, l, typed), Just p) -> do
                 let
@@ -1259,7 +1260,7 @@ data NetworkFeed = NetworkFeed {
 failLaunch :: LaunchError -> IO a
 failLaunch e = do
     lang <- loadLanguage
-    mapM_ (hPutStrLn stderr . T.unpack) [launchErrorText lang e, usageText lang]
+    traverse_ (hPutStrLn stderr . T.unpack) [launchErrorText lang e, usageText lang]
     exitWith (ExitFailure 2)
 
 
@@ -1334,4 +1335,4 @@ runTui feed indexer keys peer root = do
         firstJust = \case
             [] -> pure Nothing
             m : ms -> m >>= maybe (firstJust ms) (pure . Just)
-        failWith ls = mapM_ (hPutStrLn stderr . T.unpack) ls >> exitFailure
+        failWith ls = traverse_ (hPutStrLn stderr . T.unpack) ls >> exitFailure

@@ -15,7 +15,7 @@ module Query.SyncView
     )
 where
 
-import Data.List (nub)
+import Data.Containers.ListUtils (nubOrd)
 import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
 import Data.UUID.Types (UUID)
@@ -54,7 +54,7 @@ data SyncReport = SyncReport {
 -- | 開始した時刻と現在の時刻を添えて、通信の様子から作る。
 syncView :: UTCTime -> UTCTime -> NetworkPulseView -> SyncView
 syncView started now pulse =
-    SyncView (pulseLink pulse) (pulseAddress pulse) (nub (Map.elems (pulsePeers pulse))) started now
+    SyncView (pulseLink pulse) (pulseAddress pulse) (nubOrd (Map.elems (pulsePeers pulse))) started now
 
 
 {- | @owl sync status@ に添える件数（FR-SYN-009）。

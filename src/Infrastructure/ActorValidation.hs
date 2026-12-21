@@ -15,7 +15,9 @@ module Infrastructure.ActorValidation
 where
 
 import Data.Aeson (Value)
-import Data.List (nub, sort)
+import Data.Containers.ListUtils (nubOrd)
+import Data.Foldable (traverse_)
+import Data.List (sort)
 
 import Domain.Actor
     ( ActorCommand (..)
@@ -149,7 +151,7 @@ validateActorTx ancestor value body = case txLink header of
             if sort (map evidenceCredential proofs)
                 /= sort (map (newCredentialId . snd) newCredentials)
                 || length assertions /= length newCredentials
-                || length (nub (map evidenceCredential proofs)) /= length proofs
+                || length (nubOrd (map evidenceCredential proofs)) /= length proofs
                 then Left InvalidCredentialProof
                 else Right ()
             -- 利用者のイベントはコマンドを判断し直して照合する。
@@ -169,7 +171,7 @@ validateActorTx ancestor value body = case txLink header of
                         }
             replayCommands context registry commands actorEvents
             -- 他の集約の承認必須の操作（6.25.5）。
-            mapM_
+            traverse_
                 ( \operation ->
                     mapLeft classifyOperation $
                         authorizeOperation registry epoch operation approval
@@ -322,7 +324,7 @@ validateActorTx ancestor value body = case txLink header of
 -- | Tx のイベント・リンクから、承認を求める操作を求める（6.25.5）。
 operationsOf :: TxBody -> [Operation]
 operationsOf body =
-    nub $
+    nubOrd $
         [ operation
         | event <- bodyEvents body
         , Just operation <- [operationOf event]

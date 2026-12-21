@@ -12,9 +12,9 @@ module Support.Store
     )
 where
 
-import Control.Monad (forM_)
 import Crypto.Error (CryptoFailable (..))
 import Crypto.Random (getRandomBytes)
+import Data.Foldable (for_)
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import Data.UUID.Types (UUID)
 import System.Directory (doesFileExist)
@@ -57,7 +57,7 @@ testKeys = unsafePerformIO memoryKeyStore
 {-# NOINLINE testKeys #-}
 
 
--- | 保存オブジェクト（Phase 5 では Tx だけ）の数。
+-- | 保存オブジェクトの数（保存オブジェクトは Tx だけ）。
 storedTxCount :: FilePath -> IO Int
 storedTxCount root = length <$> objectFiles root
 
@@ -68,9 +68,9 @@ registerTestKeys (Id repository) = do
     let
         peers = [testPeer, otherPeer]
     dek <- ensure testPeer (DataKey 1)
-    forM_ peers \peer -> do
+    for_ peers \peer -> do
         save peer (DataKey 1) dek
-        forM_ peers \author -> do
+        for_ peers \author -> do
             seed <- ensure author SigningKey
             CryptoPassed secret <- pure (Ed.secretKey seed)
             save peer (TrustedSigner author 1) (BA.convert (Ed.toPublic secret))

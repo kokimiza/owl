@@ -593,7 +593,7 @@ spec = around withTempDir do
             a <- fork 300 "5196" (historyState h)
             appendTx root testPeer (tipOf txs) (committedTx a) (snd (recorded a))
                 >>= either (fail . show) (const (pure ()))
-            -- もう一方の系列は他の端末で作り、同期で取り込んだ（Phase 9）ものとして、Manifest の末端に加える
+            -- もう一方の系列は他の端末で作り、同期で取り込んだものとして、Manifest の末端に加える
             b <- fork 301 "5195" (historyState h)
             digests <- digestsIn root
             bDigest <- placeRaw root otherPeer digests (recorded b)

@@ -1,8 +1,9 @@
-{- | S3 互換の Storage Provider（設計書 6.21.3・9.12.1、Phase 13 T13-02）。
+{- | S3 互換の Storage Provider（設計書 6.21.3・9.12.1）。
 実 S3 には接続せず、輸送を差し替えた疑似 S3 と署名の既知の値で確かめる。
 -}
 module Infrastructure.Storage.S3Spec (spec) where
 
+import Data.Foldable (traverse_)
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..))
@@ -101,7 +102,7 @@ spec = describe "S3 Storage Provider 9.12" $ do
             Left e -> expectationFailure (T.unpack e)
         S.providerType (s3Input config) `shouldBe` S.ObjectStorage
     it "refuses endpoints with userinfo, paths, queries or non-http schemes" $ do
-        mapM_
+        traverse_
             ( \endpoint ->
                 mkS3Config endpoint "us-east-1" "bucket" "" `shouldSatisfy` either (const True) (const False)
             )
@@ -150,7 +151,7 @@ spec = describe "S3 Storage Provider 9.12" $ do
         map requestTarget requests
             `shouldSatisfy` all
                 (\target -> T.isPrefixOf "/bucket/owl/" target || T.isPrefixOf "/bucket?" target)
-        mapM_
+        traverse_
             ( \request ->
                 Map.lookup "authorization" (Map.fromList (requestHeaders request))
                     `shouldSatisfy` maybe False (T.isInfixOf "AWS4-HMAC-SHA256")

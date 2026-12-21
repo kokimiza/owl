@@ -64,9 +64,10 @@ module Query.Forecast
 where
 
 import Data.Bits (shiftR, xor)
-import Data.List (nub, sort, sortOn)
+import Data.Containers.ListUtils (nubOrd)
+import Data.List (sort, sortOn, unsnoc)
 import Data.Map.Strict (Map)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, listToMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day, addDays)
 import Data.Word (Word64)
@@ -76,6 +77,7 @@ import Data.Text qualified as T
 
 import Domain.Shared.Id (Id, Kind (..))
 import Domain.Shared.Money (Money (..), minor)
+import Query.Linear (solveLinear)
 
 
 -- 入力 ----------------------------------------------------------------------
@@ -157,7 +159,7 @@ kaplanMeier observations =
                 settledAt = [o | o <- observations, soSettled o, soDuration o == t]
             ]
         atRisk t = length [o | o <- observations, soDuration o >= t]
-        distinct = nub . sort
+        distinct = nubOrd . sort
         go _ [] = []
         go survival ((t, d, n) : rest) =
             let
@@ -229,8 +231,8 @@ fitDiscreteSurvival observations
         dimension = 4 + covariates
         -- person-period 行は (期間・共変量・結果) で集約し、重み付きで推定する
         rows =
-            [ (designRow t covariates, y, fromIntegral count)
-            | ((t, covariates, y), count) <-
+            [ (designRow t observed, y, fromIntegral count)
+            | ((t, observed, y), count) <-
                 Map.toList $
                     Map.fromListWith
                         (+)
@@ -309,54 +311,6 @@ irls rows dimension = go (replicate dimension 0) (50 :: Int)
                         | maximum (map abs (zipWith (-) next beta)) < 1e-9 -> Just next
                         | any (\x -> isNaN x || isInfinite x) next -> Nothing
                         | otherwise -> go next (stepsLeft - 1)
-
-
--- | ガウス消去（部分ピボット）。
-solveLinear :: [[Double]] -> [Double] -> Maybe [Double]
-solveLinear matrix vector
-    | any (\row -> length row /= n) matrix || length vector /= n = Nothing
-    | otherwise = backSubstitute <$> eliminate 0 augmented
-    where
-        n = length vector
-        augmented = zipWith (<>) matrix (map pure vector)
-        eliminate col rows
-            | col >= n = Just rows
-            | otherwise =
-                let
-                    (before, candidates) = splitAt col rows
-                    pivot = foldl' pick Nothing (zip [0 ..] candidates)
-                    pick best (i, row) = case best of
-                        Just (_, bestRow)
-                            | abs (bestRow !! col) >= abs (row !! col) -> best
-                        _ -> Just (i, row)
-                in
-                    case pivot of
-                        Just (i, pivotRow)
-                            | abs (pivotRow !! col) > 1e-12 ->
-                                let
-                                    others =
-                                        [ row
-                                        | (j, row) <- zip [0 ..] candidates
-                                        , j /= i
-                                        ]
-                                    eliminated =
-                                        [ zipWith
-                                            (-)
-                                            row
-                                            (map (* (row !! col / pivotRow !! col)) pivotRow)
-                                        | row <- others
-                                        ]
-                                in
-                                    eliminate (col + 1) (before <> [pivotRow] <> eliminated)
-                        _ -> Nothing
-        backSubstitute rows = foldl' step [] (reverse (zip [0 ..] rows))
-            where
-                step acc (i, row) =
-                    let
-                        known = sum (zipWith (*) (drop (i + 1) (take n row)) acc)
-                        value = (last row - known) / (row !! i)
-                    in
-                        value : acc
 
 
 hazardAt :: DiscreteSurvivalModel -> Int -> [Double] -> Double
@@ -572,7 +526,7 @@ cashFlowForecast spec opening reconciled training items scheduled =
         bands
             | probabilistic =
                 [ ( addDays (fromIntegral (stepDays (fsStep spec) * step)) (fsOrigin spec)
-                  , quantilesOf (fsLevels spec) [path !! (step - 1) | path <- paths]
+                  , quantilesOf (fsLevels spec) [value | path <- paths, Just value <- [nth (step - 1) path]]
                   )
                 | step <- [1 .. fsHorizon spec]
                 ]
@@ -704,7 +658,7 @@ quantilesOf levels values =
 empiricalQuantile :: Double -> [Integer] -> Integer
 empiricalQuantile _ [] = 0
 empiricalQuantile p sorted =
-    sorted !! index
+    fromMaybe 0 (nth index sorted)
     where
         index =
             max
@@ -757,7 +711,7 @@ liquidityRisk spec paths =
         shortfalls = length [() | Just _ <- firstPassages]
         probability = fromIntegral shortfalls / fromIntegral runs
         minimums = map minimum paths
-        finalBalances = map last paths
+        finalBalances = [final | path <- paths, Just (_, final) <- [unsnoc path]]
         medianFinal = empiricalQuantile 0.5 (sort finalBalances)
         lowerQuantile level values =
             empiricalQuantile ((1 - fromRational level) / 2) (sort values)
@@ -1000,8 +954,8 @@ forecastValidation cases =
                     Right model
                         | cfvProbabilistic view ->
                             crpsSamples
-                                ( map
-                                    (fromIntegral . last)
+                                ( mapMaybe
+                                    (fmap (fromIntegral . snd) . unsnoc)
                                     ( simulate
                                         spec
                                         (bcOpening backtestCase)
@@ -1029,6 +983,9 @@ forecastValidation cases =
                 , lrShortfallProbability (cfvLiquidity view)
                 , shortfallActual
                 )
-        lastMaybe = \case
-            [] -> Nothing
-            xs -> Just (last xs)
+        lastMaybe = fmap snd . unsnoc
+
+
+-- | @i@ 番目の要素（範囲外なら 'Nothing'）。
+nth :: Int -> [a] -> Maybe a
+nth i = listToMaybe . drop i

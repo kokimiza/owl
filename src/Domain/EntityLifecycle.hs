@@ -1,11 +1,11 @@
-{- | 事業者のライフサイクルの記録（設計書 6.29、T20-02・T20-03）。
+{- | 事業者のライフサイクルの記録（設計書 6.29）。
 
 決算期変更・廃業・清算・継続企業の評価を、理由とともに追記のみで記録する
 薄い集約。短縮事業年度そのものは Period（6.2）が重なり・連続性を検証して
 作り、ここでは「変更の記録なしに作らない」（LC5）ための記録を持つ。
 廃業・清算の記録後も保存義務の評価は継続する（LC6、Preservation の責務）。
 継続企業の評価は法定開示の判定ではなく、結論・根拠・対応策・評価者を残す
-自己評価の記録である。法人化・承継・関係当事者（T19-03・T19-04）は
+自己評価の記録である。法人化・承継・関係当事者は
 法人化が現実味を帯びてから足す。
 -}
 module Domain.EntityLifecycle
@@ -35,6 +35,7 @@ module Domain.EntityLifecycle
 where
 
 import Data.Data (Data)
+import Data.List (unsnoc)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
@@ -137,10 +138,9 @@ emptyLifecycle = LifecycleState [] [] []
 
 
 latestGoingConcernConclusion :: LifecycleState -> Maybe GoingConcernConclusion
-latestGoingConcernConclusion state = case goingConcernAssessmentsOf state of
-    [] -> Nothing
-    assessments ->
-        Just (assessmentConclusion (goingConcernAssessmentInputOf (last assessments)))
+latestGoingConcernConclusion state =
+    assessmentConclusion . goingConcernAssessmentInputOf . snd
+        <$> unsnoc (goingConcernAssessmentsOf state)
 
 
 data LifecycleCommand

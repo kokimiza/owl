@@ -3,7 +3,7 @@
 -}
 module Domain.Book.AccountPropertySpec (spec) where
 
-import Data.List (nub)
+import Data.Containers.ListUtils (nubOrd)
 import Data.Maybe (isJust)
 import Test.Hspec
 import Test.QuickCheck
@@ -84,7 +84,7 @@ runAll = foldl' step (stdChart, [])
 
 invariants :: ChartState -> Property
 invariants c =
-    counterexample "A1 codes are unique" (length codes === length (nub codes))
+    counterexample "A1 codes are unique" (length codes === length (nubOrd codes))
         .&&. counterexample
             "A2 one root per accountType, roots are aggregates"
             ( conjoin [length [r | r <- roots, accountType r == e] <= 1 | e <- [minBound .. maxBound]]

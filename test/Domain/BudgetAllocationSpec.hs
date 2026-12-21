@@ -2,7 +2,6 @@
 module Domain.BudgetAllocationSpec (spec) where
 
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (fromJust)
 import Data.Ratio ((%))
 import Data.Time.Calendar (fromGregorian)
 import Test.Hspec
@@ -18,9 +17,8 @@ import Domain.Master.JournalTemplate (emptyJournalTemplates)
 import Domain.Master.Office (emptyOffices)
 import Domain.Period.FiscalYear (FiscalYearId (..))
 import Domain.Shared.Money (Currency (..), Money (..))
-import Domain.Shared.Reason (Reason)
 import Query.BudgetVarianceView
-import Support.Fixtures (mkId, reason)
+import Support.Fixtures (assured, expectRight, mkId, reason)
 
 import Domain.Book qualified
 import Domain.Event qualified
@@ -52,8 +50,8 @@ tagsC = emptyLineTags {tagDepartment = Just deptC}
 
 
 jan, feb :: PeriodKey
-jan = fromJust (mkPeriodKey 2026 1)
-feb = fromJust (mkPeriodKey 2026 2)
+jan = assured (mkPeriodKey 2026 1)
+feb = assured (mkPeriodKey 2026 2)
 
 
 edition1 :: BudgetEdition
@@ -83,17 +81,16 @@ rule :: AllocationRule
 rule =
     mkAllocationRule
         alloc1
-        ( Map.singleton
-            (fromGregorian 2026 1 1)
-            AllocationVersion {
-                avName = "家賃配賦"
-                , avEffectiveFrom = fromGregorian 2026 1 1
-                , avSourceAccount = acctRent
-                , avSourceTags = emptyLineTags
-                , avTargets = tagsA :| [tagsB, tagsC]
-                , avBasis = AreaBasis
-                , avPresentation = ReclassifyAllocation acctAlloc
-                }
+        ( AllocationVersion {
+            avName = "家賃配賦"
+            , avEffectiveFrom = fromGregorian 2026 1 1
+            , avSourceAccount = acctRent
+            , avSourceTags = emptyLineTags
+            , avTargets = tagsA :| [tagsB, tagsC]
+            , avBasis = AreaBasis
+            , avPresentation = ReclassifyAllocation acctAlloc
+            }
+            :| []
         )
 
 
@@ -120,20 +117,27 @@ spec = do
 
     describe "予算の版（6.24.5）" $ do
         it "初版で予算を作り、修正版は追記される" $ do
-            let
-                Right evs1 =
-                    decide
+            evs1 <-
+                expectRight
+                    "evs1"
+                    ( decide
                         ctx
                         (RecordBudgetEdition budget1 (FiscalYearId "FY2026") edition1)
                         emptyManagement
-                state1 = foldl applyEvent emptyManagement evs1
+                    )
+            let
+                state1 = foldl' applyEvent emptyManagement evs1
                 edition2 = edition1 {beLabel = "修正", beReason = reason "見直し"}
-                Right evs2 =
-                    decide
+            evs2 <-
+                expectRight
+                    "evs2"
+                    ( decide
                         ctx
                         (RecordBudgetEdition budget1 (FiscalYearId "FY2026") edition2)
                         state1
-                state2 = foldl applyEvent state1 evs2
+                    )
+            let
+                state2 = foldl' applyEvent state1 evs2
             fmap (length . budgetEditions) (findBudget budget1 state2) `shouldBe` Just 2
             fmap budgetFiscalYear (findBudget budget1 state2)
                 `shouldBe` Just (FiscalYearId "FY2026")
@@ -144,13 +148,16 @@ spec = do
                 emptyManagement
                 `shouldSatisfy` isLeft
         it "会計年度が食い違う版は拒否する" $ do
-            let
-                Right evs =
-                    decide
+            evs <-
+                expectRight
+                    "evs"
+                    ( decide
                         ctx
                         (RecordBudgetEdition budget1 (FiscalYearId "FY2026") edition1)
                         emptyManagement
-                state = foldl applyEvent emptyManagement evs
+                    )
+            let
+                state = foldl' applyEvent emptyManagement evs
             decide
                 ctx
                 (RecordBudgetEdition budget1 (FiscalYearId "FY2027") edition1)
@@ -159,9 +166,10 @@ spec = do
 
     describe "配賦額の計算（MG14）" $ do
         it "基準の割合で配り、合計が配賦元に一致する" $ do
-            let
-                Right result =
-                    calculateAllocation rule (fromGregorian 2026 1 15) jan 100001 basis
+            result <-
+                expectRight
+                    "result"
+                    (calculateAllocation rule (fromGregorian 2026 1 15) jan 100001 basis)
             map alAmount (arLines result) `shouldBe` [50001, 30000, 20000]
             sum (map alAmount (arLines result)) `shouldBe` 100001
             map alExact (arLines result)
@@ -172,8 +180,10 @@ spec = do
                     [ BasisValue t 1 "人数" (fromGregorian 2026 1 1)
                     | t <- [tagsC, tagsA, tagsB]
                     ]
-                Right result =
-                    calculateAllocation rule (fromGregorian 2026 1 15) jan 10 equalBasis
+            result <-
+                expectRight
+                    "result"
+                    (calculateAllocation rule (fromGregorian 2026 1 15) jan 10 equalBasis)
             map alAmount (arLines result) `shouldBe` [4, 3, 3]
             map alRemainderBonus (arLines result) `shouldBe` [True, False, False]
         it "基準が0の配賦先は0になる" $ do
@@ -183,8 +193,10 @@ spec = do
                     , BasisValue tagsB 0 "面積" (fromGregorian 2026 1 1)
                     , BasisValue tagsC 0 "面積" (fromGregorian 2026 1 1)
                     ]
-                Right result =
-                    calculateAllocation rule (fromGregorian 2026 1 15) jan 999 zeroBasis
+            result <-
+                expectRight
+                    "result"
+                    (calculateAllocation rule (fromGregorian 2026 1 15) jan 999 zeroBasis)
             map alAmount (arLines result) `shouldBe` [999, 0, 0]
         it "基準の合計が0なら拒否する" $
             calculateAllocation
@@ -244,10 +256,13 @@ spec = do
     describe "配賦規則の版" $ do
         it "版を採用し、適用日で引ける" $ do
             let
-                version = head (Map.elems (allocationVersions rule))
-                Right evs =
-                    decide ctx (AdoptAllocationVersion alloc1 version) emptyManagement
-                state = foldl applyEvent emptyManagement evs
+                version = earliestAllocationVersion rule
+            evs <-
+                expectRight
+                    "evs"
+                    (decide ctx (AdoptAllocationVersion alloc1 version) emptyManagement)
+            let
+                state = foldl' applyEvent emptyManagement evs
             fmap allocationId (findAllocation alloc1 state) `shouldBe` Just alloc1
             allocationVersionAt (fromGregorian 2026 6 1) rule
                 `shouldBe` Just version
@@ -255,13 +270,13 @@ spec = do
         it "規則名が空なら拒否する" $ do
             let
                 version =
-                    (head (Map.elems (allocationVersions rule))) {avName = " "}
+                    (earliestAllocationVersion rule) {avName = " "}
             decide ctx (AdoptAllocationVersion alloc1 version) emptyManagement
                 `shouldSatisfy` isLeft
         it "配賦先の重複は拒否する" $ do
             let
                 version =
-                    (head (Map.elems (allocationVersions rule))) {
+                    (earliestAllocationVersion rule) {
                         avTargets = tagsA :| [tagsA]
                         }
             decide ctx (AdoptAllocationVersion alloc1 version) emptyManagement
@@ -269,15 +284,18 @@ spec = do
 
     describe "予算予実（BudgetVarianceView）" $ do
         it "実績がなければ差異は予算の負、比率は-1" $ do
-            let
-                Right evs =
-                    decide
+            evs <-
+                expectRight
+                    "evs"
+                    ( decide
                         ctx
                         (RecordBudgetEdition budget1 (FiscalYearId "FY2026") edition1)
                         emptyManagement
-                management = foldl applyEvent emptyManagement evs
+                    )
+            let
+                management = foldl' applyEvent emptyManagement evs
                 state =
-                    foldl
+                    foldl'
                         Domain.Book.applyEvent
                         Domain.Book.emptyBookState
                         (map Domain.Event.ManagementEvent evs)

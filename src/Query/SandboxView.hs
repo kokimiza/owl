@@ -117,3 +117,8 @@ eventKind = \case
     MembershipEvent _ -> "membership"
     ActorEvent _ -> "actor"
     ManagementEvent _ -> "management"
+    AgentEvent _ -> "agent"
+    TaxReturnEvent _ -> "tax-return"
+    ProductionProjectEvent _ -> "production-project"
+    RoyaltyEvent _ -> "royalty"
+    LifecycleEvent _ -> "lifecycle"

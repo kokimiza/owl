@@ -19,8 +19,7 @@ import Data.Text qualified as T
 import Application.Port.Resolve.Reference (displayContractIn)
 import Domain.Book.State (BookState, bookContracts)
 import Domain.Contract
-    ( BillingCycle
-    , Contract
+    ( Contract
     , ContractInput (..)
     , ContractKind (..)
     , PaymentTerms (..)

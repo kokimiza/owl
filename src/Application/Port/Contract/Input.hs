@@ -16,8 +16,7 @@ import Application.Port.Resolve.Error (Resolving, resolved)
 import Application.Port.Resolve.Reference (resolveCounterparty)
 import Domain.Book.State (BookState, bookCounterparties)
 import Domain.Contract
-    ( BillingCycle
-    , ContractInput (..)
+    ( ContractInput (..)
     , ContractKind
     , PaymentTerms
     , RenewalTerms

@@ -1,4 +1,4 @@
-{- | 主体（ActorClaim）と所有の証明の Tx 形式（設計書 6.25.2、Phase 12 T12-04）。
+{- | 主体（ActorClaim）と所有の証明の Tx 形式（設計書 6.25.2）。
 
 名乗り（Declared）は従来の形式のまま保存し、既存の Tx の正規形を変えない。
 承認・所有の証明のダイジェストは、証拠そのものを除いた Tx 全体を対象にする。
@@ -7,7 +7,7 @@ module Infrastructure.ActorTxSpec (spec) where
 
 import Data.Aeson (Value (..), object, (.=))
 import Data.Aeson.Types (parseMaybe)
-import Data.Maybe (fromJust)
+import Data.Foldable (traverse_)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..), secondsToDiffTime)
 import Test.Hspec
@@ -44,7 +44,7 @@ import Infrastructure.Codec
     , proofDigest
     , toStored
     )
-import Support.Fixtures (mkId)
+import Support.Fixtures (assured, mkId)
 
 import Domain.Actor qualified
 import Domain.Shared.Id qualified
@@ -70,7 +70,7 @@ peerUuid = case mkId 1 of
 evidence :: PasskeyEvidence
 evidence =
     PasskeyEvidence
-        (fromJust (mkCredentialId "cred-1"))
+        (assured (mkCredentialId "cred-1"))
         "auth-data"
         "client-data"
         "signature"
@@ -94,7 +94,7 @@ bodyWith actor proofs =
 
 
 spec :: Spec
-spec = describe "主体と所有の証明の Tx 形式（6.25.2 T12-04）" $ do
+spec = describe "主体と所有の証明の Tx 形式（6.25.2）" $ do
     it "名乗りは従来の形式で保存し、従来の形式から読める" $ do
         toStored (declaredUser "owner")
             `shouldBe` object ["tag" .= ("User" :: String), "contents" .= ("owner" :: String)]
@@ -102,7 +102,7 @@ spec = describe "主体と所有の証明の Tx 形式（6.25.2 T12-04）" $ do
             `shouldBe` Just (declaredUser "owner")
 
     it "登録・サインイン・承認の主体が往復する" $ do
-        mapM_
+        traverse_
             ( \claim ->
                 parseMaybe fromStored (toStored (User claim)) `shouldBe` Just (User claim)
             )
@@ -147,10 +147,10 @@ spec = describe "主体と所有の証明の Tx 形式（6.25.2 T12-04）" $ do
         let
             credential =
                 NewCredential
-                    (fromJust (mkCredentialId "cred-1"))
-                    (fromJust (mkPasskeyPublicKey (BS.cons 4 (BS.replicate 64 7))))
+                    (assured (mkCredentialId "cred-1"))
+                    (assured (mkPasskeyPublicKey (BS.cons 4 (BS.replicate 64 7))))
                     "phone"
-            secret = fromJust (mkInvitationSecret (BS.replicate 32 9))
+            secret = assured (mkInvitationSecret (BS.replicate 32 9))
             reason = either (error . show) id (mkReason "理由")
             terms =
                 SessionTerms {
@@ -169,9 +169,9 @@ spec = describe "主体と所有の証明の Tx 形式（6.25.2 T12-04）" $ do
                     , ActorRoleChanged alice Member
                     , ActorRetired alice reason
                     , CredentialAdded alice credential
-                    , CredentialRevoked alice (fromJust (mkCredentialId "cred-1")) reason
+                    , CredentialRevoked alice (assured (mkCredentialId "cred-1")) reason
                     , ApprovalPolicyChanged ApprovalRequired
-                    , ActorCredentialsReset alice [fromJust (mkCredentialId "cred-1")]
+                    , ActorCredentialsReset alice [assured (mkCredentialId "cred-1")]
                     , ActorInvited
                         (mkId 60)
                         (NewActor "Bob" Member)

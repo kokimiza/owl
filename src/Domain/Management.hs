@@ -57,6 +57,7 @@ module Domain.Management
     , AllocationLineResult (..)
     , calculateAllocation
     , mkAllocationRule
+    , earliestAllocationVersion
     , allocationVersionAt
     , allocationPostingKey
     , draftAllocation
@@ -103,7 +104,7 @@ where
 
 import Data.Data (Data)
 import Data.Foldable (toList, traverse_)
-import Data.List (sortOn)
+import Data.List (sortOn, unsnoc)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
 import Data.Maybe (isJust, isNothing, mapMaybe)
@@ -338,11 +339,40 @@ data AllocationVersion = AllocationVersion {
     deriving stock (Data, Eq, Generic, Show)
 
 
+{- | 配賦規則：最初の版を必ず持ち（版のない規則は作れない）、後の版を適用開始日で持つ。
+構成子は公開せず、'mkAllocationRule' と版の採用（'AllocationVersionAdopted'）だけが作る。
+-}
 data AllocationRule = AllocationRule {
     allocationId :: AllocationId
-    , allocationVersions :: Map Day AllocationVersion
+    , ruleEarliest :: AllocationVersion
+    , ruleLater :: Map Day AllocationVersion
     }
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 適用開始日ごとのすべての版。
+allocationVersions :: AllocationRule -> Map Day AllocationVersion
+allocationVersions rule =
+    Map.insert (avEffectiveFrom (ruleEarliest rule)) (ruleEarliest rule) (ruleLater rule)
+
+
+-- | 適用開始日の最も早い版。
+earliestAllocationVersion :: AllocationRule -> AllocationVersion
+earliestAllocationVersion = ruleEarliest
+
+
+-- | 版を加える（同じ適用開始日なら置き換える）。最初の版より早ければ、それが最初の版になる。
+withAllocationVersion :: AllocationVersion -> AllocationRule -> AllocationRule
+withAllocationVersion version rule = case compare (avEffectiveFrom version) (avEffectiveFrom earliest) of
+    LT ->
+        rule {
+            ruleEarliest = version
+            , ruleLater = Map.insert (avEffectiveFrom earliest) earliest (ruleLater rule)
+            }
+    EQ -> rule {ruleEarliest = version}
+    GT -> rule {ruleLater = Map.insert (avEffectiveFrom version) version (ruleLater rule)}
+    where
+        earliest = ruleEarliest rule
 
 
 -- | 配賦先ごとの基準の値と、その出典・測定日。
@@ -376,9 +406,9 @@ data AllocationResult = AllocationResult {
     deriving stock (Data, Eq, Generic, Show)
 
 
--- | 配賦規則を作る（版の集合から。状態への登録は 'AdoptAllocationVersion'）。
-mkAllocationRule :: AllocationId -> Map Day AllocationVersion -> AllocationRule
-mkAllocationRule = AllocationRule
+-- | 配賦規則を作る（最初の版と、後から加える版から。状態への登録は 'AdoptAllocationVersion'）。
+mkAllocationRule :: AllocationId -> NonEmpty AllocationVersion -> AllocationRule
+mkAllocationRule i (first :| rest) = foldl' (flip withAllocationVersion) (AllocationRule i first Map.empty) rest
 
 
 -- | その日に有効な配賦規則の版。
@@ -1027,21 +1057,8 @@ applyEvent state = \case
             allocations =
                 Map.alter
                     ( \case
-                        Nothing ->
-                            Just
-                                ( AllocationRule
-                                    i
-                                    (Map.singleton (avEffectiveFrom version) version)
-                                )
-                        Just rule ->
-                            Just
-                                rule {
-                                    allocationVersions =
-                                        Map.insert
-                                            (avEffectiveFrom version)
-                                            version
-                                            (allocationVersions rule)
-                                    }
+                        Nothing -> Just (mkAllocationRule i (version :| []))
+                        Just rule -> Just (withAllocationVersion version rule)
                     )
                     i
                     (allocations state)
@@ -1264,9 +1281,10 @@ recurrenceLines ctx rec day = do
 -- | 発生日に適用される金額の上書き（適用開始日がその日以前で最も新しい履歴）。
 amountsAt :: RecurringInput -> Day -> Map Int Positive
 amountsAt input day =
-    case filter ((<= day) . fst) (sortOn fst (riAmounts input)) of
-        [] -> Map.empty
-        applicable -> Map.fromList (snd (last applicable))
+    maybe
+        Map.empty
+        (Map.fromList . snd . snd)
+        (unsnoc (filter ((<= day) . fst) (sortOn fst (riAmounts input))))
 
 
 {- | 期首の取崩しの下書きを作る（MG11・MG12）。

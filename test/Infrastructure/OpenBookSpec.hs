@@ -13,7 +13,7 @@ import Application.Command.Env (Committed)
 import Application.Command.Error (AppError (..))
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Domain.Book (bookLedger, emptyBookState)
-import Domain.Shared.Actor (Actor (..), declaredUser)
+import Domain.Shared.Actor (declaredUser)
 import Infrastructure.OpenBook
 import Infrastructure.Store.Manifest (saveSeen, seenFile)
 import Infrastructure.Store.Object (objectPath)

@@ -165,7 +165,7 @@ runOriginals lang exe keys peer root directory action =
                             e
                             s
                             (\(Id key) result -> TIO.hPutStrLn stderr (T.unwords [UUID.toText key, verifyResultText lang result]))
-                    pure (either problem (report . snd) results)
+                    pure (either problem (reportVerification . snd) results)
                 _ -> pure (failed [badReferenceText lang])
             ExportElectronic start end out -> do
                 TIO.hPutStrLn stderr (T.unwords [confirmOriginalsText lang, T.show start, T.show end, T.pack out])
@@ -177,7 +177,7 @@ runOriginals lang exe keys peer root directory action =
                     then pure (failed [cancelledExportText lang])
                     else do
                         results <- exportOriginals b disk start end out
-                        pure (either problem (report . snd) results)
+                        pure (either problem (reportVerification . snd) results)
             where
                 disk = fromMaybe (defaultDisk b) directory
                 state = openedState b
@@ -205,9 +205,9 @@ runOriginals lang exe keys peer root directory action =
                            | (e, locator) <- scanIdentified report
                            ]
                     )
-        report results = case [ T.unwords [T.show i, verifyResultText lang result]
-                              | (i, result) <- zip [1 :: Int ..] results
-                              , result /= S.Passed
-                              ] of
+        reportVerification results = case [ T.unwords [T.show i, verifyResultText lang result]
+                                          | (i, result) <- zip [1 :: Int ..] results
+                                          , result /= S.Passed
+                                          ] of
             [] -> done [verifiedRowsText lang, count results]
             failures -> failed (checkResultText lang : count results : failures)

@@ -991,9 +991,9 @@ parseInvocation = \case
                     pure Nothing
                 Just raw -> do
                     amount <- readMaybe raw
-                    cycle <- maybe (Just 1) readMaybe (lookup "--cycle-months" options)
+                    months <- maybe (Just 1) readMaybe (lookup "--cycle-months" options)
                     first <- maybe (Just from) readMaybe (lookup "--first-payment" options)
-                    pure (Just (PaymentTerms (Money JPY amount) (BillingCycle cycle) first))
+                    pure (Just (PaymentTerms (Money JPY amount) (BillingCycle months) first))
             pure
                 ContractContentInput {
                     cciTitle = title
@@ -1045,7 +1045,7 @@ parseInvocation = \case
                         | not ("--" `isPrefixOf` value) -> go (value : positional) options rest
                     _ -> Nothing
         deadlinesCommand args = maybe (Left (CommandUsage DeadlinesCommand)) Right do
-            (positional, options, flags) <- deadlinesArgs args
+            (positional, options, everything) <- deadlinesArgs args
             let
                 book = bookOf options
                 only allowed = all (`elem` allowed) (map fst options)
@@ -1055,10 +1055,10 @@ parseInvocation = \case
                     from <- traverse readMaybe (lookup "--from" options)
                     to <- traverse readMaybe (lookup "--to" options)
                     guard (all (\start -> all (start <=) to) from)
-                    pure (Deadlines book (ListDeadlinesAction from to ("--all" `elem` flags)))
+                    pure (Deadlines book (ListDeadlinesAction from to everything))
                 ["complete", deadline] -> do
                     guard (only ["--book", "--on", "--note"])
-                    guard (null flags)
+                    guard (not everything)
                     on <- traverse readMaybe (lookup "--on" options)
                     pure
                         ( Deadlines
@@ -1067,29 +1067,29 @@ parseInvocation = \case
                         )
                 ["reopen", deadline] -> do
                     guard (only ["--book", "--reason"])
-                    guard (null flags)
+                    guard (not everything)
                     reason <- T.pack <$> lookup "--reason" options
                     guard (not (T.null (T.strip reason)))
                     pure (Deadlines book (ReopenDeadlineAction (T.pack deadline) reason))
                 ["adopt-rules"] -> do
                     guard (only ["--book", "--rules"])
-                    guard (null flags)
+                    guard (not everything)
                     pure (Deadlines book (AdoptRulesAction (lookup "--rules" options)))
                 _ -> Nothing
-        deadlinesArgs = go [] [] []
+        deadlinesArgs = go [] [] False
             where
-                go positional options flags = \case
-                    [] -> Just (reverse positional, reverse options, reverse flags)
+                go positional options everything = \case
+                    [] -> Just (reverse positional, reverse options, everything)
                     "--all" : rest
-                        | "--all" `notElem` flags -> go positional options ("--all" : flags) rest
+                        | not everything -> go positional options True rest
                     option : value : rest
                         | option `elem` ["--book", "--from", "--to", "--on", "--note", "--reason", "--rules"]
                         , not ("--" `isPrefixOf` value)
                         , not (null value)
                         , option `notElem` map fst options ->
-                            go positional ((option, value) : options) flags rest
+                            go positional ((option, value) : options) everything rest
                     value : rest
-                        | not ("--" `isPrefixOf` value) -> go (value : positional) options flags rest
+                        | not ("--" `isPrefixOf` value) -> go (value : positional) options everything rest
                     _ -> Nothing
         backup book dest originals = \case
             [] -> case dest of

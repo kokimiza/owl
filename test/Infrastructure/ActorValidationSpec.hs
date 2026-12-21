@@ -6,7 +6,6 @@
 module Infrastructure.ActorValidationSpec (spec) where
 
 import Data.Aeson (Value)
-import Data.Maybe (fromJust)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..), addUTCTime, secondsToDiffTime)
 import Test.Hspec
@@ -54,7 +53,7 @@ import Infrastructure.Codec
     , encodeTxBodyWithProofs
     , proofDigest
     )
-import Support.Fixtures (mkId)
+import Support.Fixtures (assured, mkId)
 import Support.PasskeyFixture
     ( makeEvidence
     , makeEvidenceFor
@@ -107,10 +106,10 @@ organization =
     MembershipEvent
         ( OrganizationCreated
             org
-            (fromJust (mkOrganizationRootKey (BS.replicate 32 7)))
+            (assured (mkOrganizationRootKey (BS.replicate 32 7)))
             peer
-            (fromJust (mkMemberSigningKey (BS.replicate 32 8)))
-            (fromJust (mkMemberExchangeKey (BS.replicate 32 9)))
+            (assured (mkMemberSigningKey (BS.replicate 32 8)))
+            (assured (mkMemberExchangeKey (BS.replicate 32 9)))
         )
 
 
@@ -118,7 +117,7 @@ applyTx :: Int -> [DomainEvent] -> BookState -> BookState
 applyTx n events state =
     recordTransaction
         (header (declaredUser "owner")) {txId = mkId n}
-        (foldl applyEvent state events)
+        (foldl' applyEvent state events)
 
 
 withOrg :: BookState
@@ -176,7 +175,7 @@ approvedTx epoch events = do
 
 
 spec :: Spec
-spec = describe "受信側の本人確認の検証（6.25.4 9.11.6 T12-04）" $ do
+spec = describe "受信側の本人確認の検証（6.25.4 9.11.6）" $ do
     it "承認必須の操作は、正しい承認があれば受け付ける" $ do
         (value, body) <- approvedTx (Epoch 4) [peerInvite]
         validateActorTx approvalRequired value body `shouldBe` Right ()
@@ -249,7 +248,7 @@ spec = describe "受信側の本人確認の検証（6.25.4 9.11.6 T12-04）" $ 
 
     it "既にパスキーがある利用者への追加は、証明だけでは足りない（AU13）" $ do
         let
-            secondId = fromJust (mkCredentialId "second-credential")
+            secondId = assured (mkCredentialId "second-credential")
             new = NewCredential secondId (publicKeyFor otherScalar) "tablet"
             events = [ActorEvent (CredentialAdded alice new)]
             (draft, _) = bodyOf (Epoch 3) (User (Registered alice)) events []

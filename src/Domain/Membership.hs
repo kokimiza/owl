@@ -38,6 +38,7 @@ module Domain.Membership
     , memberExchangeKey
     , memberGrantedAt
     , memberRevokedAt
+    , Revocation (..)
     , memberRole
     , memberPermissions
     , mkMemberSegment
@@ -94,7 +95,7 @@ import Data.UUID.Types qualified as UUID
 import Domain.Shared.Digest (Digest, HashPurpose (PeerInvitationPurpose), sha256)
 import Domain.Shared.Epoch (Epoch (..), nextEpoch)
 import Domain.Shared.Id (Id (..), Kind (..))
-import Domain.Shared.Reason (Reason, mkReason)
+import Domain.Shared.Reason (Reason)
 import Domain.Shared.Validation (check, toEither)
 
 
@@ -197,9 +198,20 @@ data Member = Member {
     , memberSigningKey :: MemberSigningKey
     , memberExchangeKey :: MemberExchangeKey
     , memberGrantedAt :: Epoch
-    , memberRevokedAt :: Maybe (Epoch, Reason)
+    , memberRevokedAt :: Maybe (Epoch, Revocation)
     , memberRoles :: Map Epoch MemberRole
     }
+    deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 失効のわけ。
+data Revocation
+    = -- | 利用者が示した理由
+      RevokedFor Reason
+    | -- | Owner の復旧による、それまでの端末の失効
+      RevokedByRecovery
+    | -- | 理由を持たない構成員の一覧から組み立てた失効（保存した一覧は失効の Epoch だけを持つ）
+      RevocationUnrecorded
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -218,10 +230,8 @@ mkMemberSegment peer signing exchange role granted revoked =
         signing
         exchange
         granted
-        ((,recoveryReason) <$> revoked)
+        ((,RevocationUnrecorded) <$> revoked)
         (Map.singleton granted role)
-    where
-        recoveryReason = either (error "失効の理由") id (mkReason "失効")
 
 
 -- | 現在（最新の登録期間で失効していない）役割。'validAt' で得た構成員では、その Epoch の役割。
@@ -685,7 +695,7 @@ applyEvent state = \case
                     , organizationMembers =
                         adjustCurrent
                             peer
-                            (\member -> member {memberRevokedAt = Just (epoch, reason)})
+                            (\member -> member {memberRevokedAt = Just (epoch, RevokedFor reason)})
                             (organizationMembers org)
                     }
     DataKeyRotated version ->
@@ -700,7 +710,7 @@ applyEvent state = \case
                         ( map
                             ( \member ->
                                 if isNothing (memberRevokedAt member)
-                                    then member {memberRevokedAt = Just (epoch, recoveryReason)}
+                                    then member {memberRevokedAt = Just (epoch, RevokedByRecovery)}
                                     else member
                             )
                         )
@@ -728,7 +738,6 @@ applyEvent state = \case
             Map.adjust
                 (map (\member -> if isNothing (memberRevokedAt member) then change member else member))
                 peer
-        recoveryReason = either (error "復旧の理由") id (mkReason "復旧による失効")
 
 
 newMember :: PeerId -> MemberSigningKey -> MemberExchangeKey -> MemberRole -> Epoch -> Member

@@ -1,7 +1,7 @@
 module Domain.ActorSpec (spec) where
 
 import Data.Either (isRight)
-import Data.Foldable (foldlM)
+import Data.Foldable (foldlM, traverse_)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..), addUTCTime)
 import Data.Word (Word8)
@@ -255,7 +255,7 @@ spec = do
 
         it "AU5 FR-ACT-005 ApprovalRequired で承認のない重要な操作を拒否する" $
             withRegistry required $ \reg ->
-                mapM_
+                traverse_
                     (\op -> authorizeOperation reg e5 op Nothing `shouldRejectWith` ApprovalMissing)
                     [minBound .. maxBound]
 
@@ -270,7 +270,7 @@ spec = do
                     owner = approvedBy reg alice 1 (ctxAt e5)
                 authorizeOperation reg e5 Redaction (ctxApproval member) `shouldRejectWith` ApproverNotPermitted bob
                 authorizeOperation reg e5 PeriodClosing (ctxApproval member) `shouldBe` Right ()
-                mapM_
+                traverse_
                     (\op -> authorizeOperation reg e5 op (ctxApproval owner) `shouldBe` Right ())
                     [minBound .. maxBound]
 

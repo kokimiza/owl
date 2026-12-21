@@ -64,7 +64,7 @@ testActor = mkId 10
 
 
 evidenceSpec :: Spec
-evidenceSpec = describe "証拠の検証（6.25.4 T12-04）" $ do
+evidenceSpec = describe "証拠の検証（6.25.4）" $ do
     it "正しい証拠は事実になる" $ do
         let
             digest = sha256 "tx-content"

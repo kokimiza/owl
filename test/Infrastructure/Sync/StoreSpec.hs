@@ -1,11 +1,11 @@
 -- | 同期の Quarantine・昇格・統合・競合解決（設計書 9.11、AC-085〜AC-088）。
 module Infrastructure.Sync.StoreSpec (spec) where
 
-import Control.Monad (forM, forM_, void)
+import Control.Monad (forM, void)
 import Data.Aeson (Value (..), object, (.=))
 import Data.Bits (xor)
-import Data.Foldable (toList)
-import Data.List (elemIndex, sort)
+import Data.Foldable (for_, toList)
+import Data.List (elemIndex, sort, unsnoc)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
@@ -61,7 +61,7 @@ import Infrastructure.Store.Object (encodeObject, objectPath)
 import Infrastructure.Store.Tx (StoredBook (..), StoredTx (..), loadBook, storedTips)
 import Infrastructure.Sync.Store
 import Support.AppFixtures (createRequest, purchaseContent)
-import Support.Fixtures (mkId)
+import Support.Fixtures (expectJust, lastOf, mkId)
 import Support.History (History (..), closingHistory, commit, historyEnv, recording)
 import Support.Store (otherPeer, registerTestKeys, testKeys, testPeer)
 import Support.TempDir (withTempDir)
@@ -90,7 +90,7 @@ append root tips (h, es) = do
 
 saveAll :: FilePath -> [Saved] -> IO ()
 saveAll root txs =
-    forM_ (zip ([] : map (pure . txId . fst) txs) txs) (uncurry (append root))
+    for_ (zip ([] : map (pure . txId . fst) txs) txs) (uncurry (append root))
 
 
 loaded :: FilePath -> IO StoredBook
@@ -154,7 +154,8 @@ divergedFacts root = do
         txs = recordedTxs h
     saveAll root txs
     a <- forkFact 400 "端末Aの記録" (historyState h)
-    append root [txId (fst (last txs))] (recorded a)
+    tip <- lastOf "the saved Txs" txs
+    append root [txId (fst tip)] (recorded a)
     b <- forkFact 401 "端末Bの記録" (historyState h)
     placeBranch root (recorded b)
     pure (txId (committedTx a), txId (committedTx b))
@@ -164,7 +165,7 @@ divergedFacts root = do
 smallHistory :: IO History
 smallHistory = recording \r -> do
     _ <- commit r "create book" \e s -> createBook e s createRequest
-    forM_ [1 :: Int .. 4] \n ->
+    for_ [1 :: Int .. 4] \n ->
         commit r ("record fact " <> show n) \e s ->
             recordFact
                 e
@@ -258,8 +259,8 @@ spec = around withTempDir do
             h <- smallHistory
             let
                 txs = take 3 (recordedTxs h)
-                base = init txs
-                (candidateHeader, candidateEvents) = last txs
+            (base, (candidateHeader, candidateEvents)) <- expectJust "three recorded Txs" (unsnoc txs)
+            let
                 book = txBook candidateHeader
             saveAll root txs
             source <- loaded root
@@ -389,8 +390,7 @@ spec = around withTempDir do
                                                 other -> other
                                         (objectId,) . LBS.toStrict <$> sealAs testPeer objectId "Tx" body
                                     12 -> do
-                                        let
-                                            (existingHeader, _) = last base
+                                        (existingHeader, _) <- lastOf "the base Txs" base
                                         body <- bodyFor testPeer (Epoch 1) existingHeader []
                                         (objectId,) . LBS.toStrict <$> sealAs testPeer objectId "Tx" body
                                     13 ->
@@ -444,7 +444,7 @@ spec = around withTempDir do
                 let
                     missing = [i | i <- inventory, i `notElem` have]
                 missing `shouldSatisfy` (not . null)
-                forM_ (reverse missing) \objectId -> do
+                for_ (reverse missing) \objectId -> do
                     bytes <- syncObjectBytes root objectId >>= maybe (fail "no bytes") pure
                     receiveObject testKeys other testPeer otherPeer objectId bytes
                         >>= either (fail . show) (const (pure ()))
@@ -482,8 +482,8 @@ spec = around withTempDir do
                 txs = recordedTxs h
             saveAll root txs
             stored <- loaded root
+            (header, _) <- lastOf "the saved Txs" txs
             let
-                (header, _) = last txs
                 digestOf t = stxDigest <$> Map.lookup t (storedTxs stored)
             Id objectId <- generateId
             -- 同じ Tx ID でイベントを取り除いた、署名の通る別内容
@@ -561,7 +561,8 @@ spec = around withTempDir do
                 txs = recordedTxs h
             saveAll root txs
             a <- forkAccount 410 "5196" (historyState h)
-            append root [txId (fst (last txs))] (recorded a)
+            tip <- lastOf "the saved Txs" txs
+            append root [txId (fst tip)] (recorded a)
             b <- forkAccount 411 "5195" (historyState h)
             placeBranch root (recorded b)
             conflicts <- syncConflicts testKeys root testPeer >>= either (fail . show) pure

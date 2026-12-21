@@ -49,7 +49,7 @@ spec = do
                 other -> expectationFailure (show other)
         it "handles February in a leap year" $
             case decide (AddFiscalYear (day 2028 1 1) (day 2028 12 31)) emptyYears of
-                Right (FiscalYearAdded fy) -> periodEnd (NE.toList (periods fy) !! 1) `shouldBe` day 2028 2 29
+                Right (FiscalYearAdded fy) -> map periodEnd (take 1 (NE.drop 1 (periods fy))) `shouldBe` [day 2028 2 29]
                 other -> expectationFailure (show other)
         it "accepts a non-calendar fiscal year (April to March)" $
             shouldAccept (decide (AddFiscalYear (day 2027 4 1) (day 2028 3 31)) emptyYears)
@@ -115,7 +115,7 @@ spec = do
                 k <- chooseInt (1, 12)
                 let
                     s = fromGregorian y m 1
-                    lastMonthStart = iterate (\d -> addDays (fromIntegral (monthLen d)) d) s !! (k - 1)
+                    lastMonthStart = foldl' (\d _ -> addDays (fromIntegral (monthLen d)) d) s [2 .. k]
                     e = addDays (fromIntegral (monthLen lastMonthStart) - 1) lastMonthStart
                 pure (s, e, k)
             monthLen d = let (y, m, _) = toGregorian d in gregorianMonthLength y m

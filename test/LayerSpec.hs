@@ -1,0 +1,133 @@
+{- | 層の依存の向き（CLAUDE.md 3、設計書 3.2・9.9.1）を import から確かめる。
+
+- Domain は Application・Query・Interface・Infrastructure と IO を知らない。
+- Application・Query は Interface・Infrastructure と IO を知らない。書き込み側（Application.Command）は読み取りモデル（Query）に依存しない。
+- Interface が使ってよい Infrastructure は 'Infrastructure.OpenBook' だけ（hushway・shittaka との連携は基盤層が担う）。
+- Infrastructure は Interface を知らない。
+-}
+module LayerSpec (spec) where
+
+import Data.Foldable (for_)
+import Data.List (isPrefixOf)
+import Test.Hspec
+
+import Data.ByteString qualified as BS
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
+
+import Support.SourceFiles (haskellFiles)
+
+
+-- | IO・並行・例外を持ち込むモジュール（の接頭辞）。純粋な層は import しない。
+effectful :: [String]
+effectful =
+    [ "System."
+    , "Control.Concurrent"
+    , "Control.Exception"
+    , "Data.IORef"
+    , "GHC.IO"
+    , "Network."
+    , "Database."
+    ]
+
+
+-- | (層のフォルダ, 規則の説明, import してはならないか)
+layers :: [(FilePath, String, String -> Bool)]
+layers =
+    [
+        ( "src/Domain"
+        , "Domain imports no outer layer and no IO"
+        , \m -> any (`isPrefixOf` m) (outer <> effectful)
+        )
+    ,
+        ( "src/Application"
+        , "Application imports no Interface, Infrastructure or IO"
+        , \m -> any (`isPrefixOf` m) (adapters <> effectful)
+        )
+    , ("src/Application/Command", "the write side imports no read model", ("Query." `isPrefixOf`))
+    ,
+        ( "src/Query"
+        , "Query imports no Application, Interface, Infrastructure or IO"
+        , \m -> any (`isPrefixOf` m) (("Application." : adapters) <> effectful)
+        )
+    ,
+        ( "src/Interface"
+        , "FR-SRH-002 Interface uses only Infrastructure.OpenBook"
+        , \m -> "Infrastructure." `isPrefixOf` m && m /= "Infrastructure.OpenBook"
+        )
+    , ("src/Infrastructure", "Infrastructure imports no Interface", ("Interface." `isPrefixOf`))
+    ]
+    where
+        adapters = ["Interface.", "Infrastructure."]
+        outer = ["Application.", "Query.", "Interface.", "Infrastructure."]
+
+
+-- | import しているモジュールの名前。
+importsOf :: String -> [String]
+importsOf source =
+    [ name
+    | line <- lines source
+    , ("import" : rest) <- [words line]
+    , name : _ <- [dropWhile (`elem` ["qualified", "{-#", "SOURCE", "#-}"]) rest]
+    ]
+
+
+spec :: Spec
+spec = describe "layers" $ do
+    it "reads module names from import lines" $
+        importsOf
+            "import Data.Text (Text)\nimport qualified Infrastructure.Engine as E\n-- import Infrastructure.Ipc\n"
+            `shouldBe` ["Data.Text", "Infrastructure.Engine"]
+    it "each rule forbids what it names and allows the rest (completeness)" $
+        [(dir, m) | (dir, _, forbidden) <- layers, m <- samples, forbidden m]
+            `shouldBe` concat
+                [ [ ("src/Domain", m)
+                  | m <-
+                        [ "Infrastructure.Engine"
+                        , "Infrastructure.OpenBook"
+                        , "Query.Traceability"
+                        , "Application.Port.Resolve.Value"
+                        , "Interface.Tui"
+                        , "System.IO"
+                        ]
+                  ]
+                , [ ("src/Application", m)
+                  | m <- ["Infrastructure.Engine", "Infrastructure.OpenBook", "Interface.Tui", "System.IO"]
+                  ]
+                , [("src/Application/Command", "Query.Traceability")]
+                , [ ("src/Query", m)
+                  | m <-
+                        [ "Infrastructure.Engine"
+                        , "Infrastructure.OpenBook"
+                        , "Application.Port.Resolve.Value"
+                        , "Interface.Tui"
+                        , "System.IO"
+                        ]
+                  ]
+                , [("src/Interface", "Infrastructure.Engine")]
+                , [("src/Infrastructure", "Interface.Tui")]
+                ]
+    describe "the dependency direction (design 3.2)" $
+        for_ layers \(dir, rule, forbidden) ->
+            it rule $ do
+                files <- haskellFiles dir
+                files `shouldSatisfy` (not . null)
+                found <-
+                    traverse
+                        ( \file -> do
+                            source <- T.unpack . TE.decodeUtf8Lenient <$> BS.readFile file
+                            pure [(file, m) | m <- importsOf source, forbidden m]
+                        )
+                        files
+                concat found `shouldBe` []
+    where
+        samples =
+            [ "Infrastructure.Engine"
+            , "Infrastructure.OpenBook"
+            , "Query.Traceability"
+            , "Application.Port.Resolve.Value"
+            , "Interface.Tui"
+            , "Domain.Book"
+            , "System.IO"
+            , "Data.Text"
+            ]

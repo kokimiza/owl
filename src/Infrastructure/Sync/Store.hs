@@ -26,10 +26,11 @@ module Infrastructure.Sync.Store
     )
 where
 
-import Control.Monad (filterM, foldM, forM, forM_, unless, when)
+import Control.Monad (filterM, foldM, forM, unless, when)
 import Crypto.Error (CryptoFailable (..))
 import Data.Aeson (Value, object, (.:), (.=))
 import Data.ByteString (ByteString)
+import Data.Foldable (for_)
 import Data.List (sort)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
@@ -468,10 +469,10 @@ promoteQuarantine keys root peer = guarded $ withLock root peer do
                     ready = [c | Right c <- classified]
                     rejected = [(q, r) | (q, Left r) <- zip items classified, not (waiting r)]
                     waitingItems = [(q, r) | (q, Left r) <- zip items classified, waiting r]
-                forM_ (rejected <> waitingItems) \(q, reason) ->
+                for_ (rejected <> waitingItems) \(q, reason) ->
                     writeMeta root q {quarantinedReason = Just reason}
                 (promoted, stillWaiting, domainRejected) <- promoteReady keys root peer book stored ready
-                forM_ (domainRejected <> [(c, AwaitingParent) | c <- stillWaiting]) \(c, reason) ->
+                for_ (domainRejected <> [(c, AwaitingParent) | c <- stillWaiting]) \(c, reason) ->
                     case filter ((== candidateObject c) . quarantinedObject) items of
                         q : _ -> writeMeta root q {quarantinedReason = Just reason}
                         [] -> pure ()
@@ -678,7 +679,7 @@ promoteReady keys root peer book stored candidates = do
         rejected = [(c, r) | (c, Left r) <- results, r /= AwaitingParent]
         stillWaiting = waiting <> [c | (c, Left AwaitingParent) <- results]
     unless (null toWrite) (writePromoted keys root peer book stored toWrite)
-    forM_ accepted \c -> do
+    for_ accepted \c -> do
         removeFile (quarantinePath root (candidateObject c))
         exists <- doesFileExist (quarantineMetaPath root (candidateObject c))
         when exists (removeFile (quarantineMetaPath root (candidateObject c)))
@@ -856,7 +857,7 @@ domainCheck stored prior candidate
 
 writePromoted :: KeyStore -> FilePath -> UUID -> BookId -> StoredBook -> [Candidate] -> IO ()
 writePromoted keys root peer book stored promoted = do
-    forM_ promoted \c -> case candidateKind c of
+    for_ promoted \c -> case candidateKind c of
         CandidateDuplicate -> pure ()
         CandidateAttestation _ ->
             writeDurably

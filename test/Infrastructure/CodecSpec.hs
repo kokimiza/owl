@@ -2,7 +2,7 @@
 module Infrastructure.CodecSpec (spec) where
 
 import Data.Aeson (Value (..), decode, eitherDecode, encode, object, toJSON, (.=))
-import Data.Foldable (toList)
+import Data.Foldable (sequenceA_, toList)
 import Data.Kind (Type)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Proxy (Proxy (..))
@@ -206,13 +206,13 @@ spec = do
     describe "ST1 NFR-REL-001 Tx の符号化と復号の往復" $ do
         it "round-trips every transaction of the rich history" $ do
             h <- richHistory
-            sequence_
+            sequenceA_
                 [ decodeTx (encodeTx header (toList events)) `shouldBe` Right (header, toList events)
                 | (header, events) <- historyTxs h
                 ]
         it "round-trips every transaction of the closing history" $ do
             h <- closingHistory
-            sequence_
+            sequenceA_
                 [ decodeTx (encodeTx header (toList events)) `shouldBe` Right (header, toList events)
                 | (header, events) <- historyTxs h
                 ]
@@ -242,7 +242,7 @@ spec = do
                         ]
             -- 利用者のイベントは、承認・証明を伴うため履歴の手順では作らない。
             -- 符号化の往復は Infrastructure.ActorTxSpec で確かめる。
-            -- 予算・配賦のイベントは Application の入口がまだないため除く（Phase 17 の残り）。
+            -- 予算・配賦のイベントは Application の入口がまだないため除く。
             Set.toList
                 ( Set.fromList
                     [ tag
@@ -328,7 +328,7 @@ spec = do
                             other -> other
                         )
                         bytes
-            sequence_
+            sequenceA_
                 [ decodeTx (toVersion1 (encodeTx header (toList events)))
                     `shouldSatisfy` rejected
                 | (header, events) <- historyTxs h
@@ -372,7 +372,7 @@ spec = do
                 huge = Money JPY (2 ^ (70 :: Int))
             parseStored (toStored huge) `shouldBe` Right huge
 
-    describe "T5-01 DR-052 用途とアルゴリズム ID を持つハッシュ" $ do
+    describe "DR-052 用途とアルゴリズム ID を持つハッシュ" $ do
         let
             hex = T.replicate 64 "a"
             stored alg = object ["alg" .= String alg, "value" .= String hex]

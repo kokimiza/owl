@@ -1,12 +1,13 @@
 -- | 多状態モデル・BSTS・階層ベイズ（設計書 6.24.7.3・6.24.7.5）のテスト。
 module Query.AdvancedForecastSpec (spec) where
 
-import Data.List (foldl')
+import Data.Foldable (traverse_)
 import Test.Hspec
 
 import Data.Text qualified as T
 
 import Query.AdvancedForecast
+import Support.Fixtures (expectJust)
 
 
 approx :: Double -> Double -> Expectation
@@ -21,7 +22,7 @@ spec = do
                 hazards = [(0.2, 0.05), (0.3, 0.1), (0.5, 0.1)]
                 rows = competingRisksCif hazards
             length rows `shouldBe` 3
-            mapM_
+            traverse_
                 ( \(_, settled, writtenOff, survival) ->
                     approx (settled + writtenOff + survival) 1
                 )
@@ -45,12 +46,15 @@ spec = do
             let
                 q = [[0.5, 0.3], [0, 0.4]]
                 r = [[0.15, 0.05], [0.4, 0.2]]
-                Just analysis = absorbingAnalysis q r
+            analysis <- expectJust "absorbing analysis" (absorbingAnalysis q r)
             -- 帯1から: 決済 0.4/0.6=2/3、貸倒1/3、滞在 1/0.6
-            approx (aaAbsorption analysis !! 1 !! 0) (2 / 3)
-            approx (aaAbsorption analysis !! 1 !! 1) (1 / 3)
-            approx (aaExpectedSojourn analysis !! 1) (1 / 0.6)
-            mapM_ (\row -> approx (sum row) 1) (aaAbsorption analysis)
+            case (aaAbsorption analysis, aaExpectedSojourn analysis) of
+                ([_, [settled, writtenOff]], [_, sojourn]) -> do
+                    approx settled (2 / 3)
+                    approx writtenOff (1 / 3)
+                    approx sojourn (1 / 0.6)
+                other -> expectationFailure ("unexpected shape: " <> show other)
+            traverse_ (\row -> approx (sum row) 1) (aaAbsorption analysis)
         it "吸収しない行列はNothing" $
             absorbingAnalysis [[1]] [[0]] `shouldBe` Nothing
         it "遷移の数え上げから行列を作る" $ do
@@ -62,13 +66,11 @@ spec = do
                     , TransitionCount (OpenBand 1) SettledState 10
                     ]
                 matrix = transitionMatrix 2 counts
-            matrix !! 0 `shouldBe` [0.5, 0, 0.4, 0.1]
-            matrix !! 1 `shouldBe` [0, 0, 1, 0]
+            matrix `shouldBe` [[0.5, 0, 0.4, 0.1], [0, 0, 1, 0]]
 
     describe "部分決済の比率" $ do
         it "平均と分位点" $ do
-            let
-                Just summary = partialPaymentSummary [0.25, 0.5, 0.5, 1]
+            summary <- expectJust "partial payment summary" (partialPaymentSummary [0.25, 0.5, 0.5, 1])
             approx (ppsMean summary) 0.5625
             approx (ppsMedian summary) 0.5
             ppsCount summary `shouldBe` 4
@@ -85,14 +87,15 @@ spec = do
                         1
                         (i <= events)
                         []
-                    | i <- [1 .. n]
+                    | i <- [1 .. n :: Int]
                     ]
                 observations =
                     obs "fast" 200 160 <> obs "slow" 200 20 <> obs "tiny" 2 2
-                Just fit = fitHierarchicalHazard 42 4000 observations
+            hazard <- expectJust "hierarchical hazard" (fitHierarchicalHazard 42 4000 observations)
+            let
                 effectOf name =
-                    lookup (T.pack name) (hhGroupEffects fit)
-            hhSigma fit `shouldSatisfy` (> 0)
+                    lookup (T.pack name) (hhGroupEffects hazard)
+            hhSigma hazard `shouldSatisfy` (> 0)
             case (effectOf "fast", effectOf "slow", effectOf "tiny") of
                 (Just fast, Just slow, Just tiny) -> do
                     fast `shouldSatisfy` (> slow)
@@ -115,15 +118,15 @@ spec = do
                     [ 100 + 2 * fromIntegral t + (if even t then 10 else -10)
                     | t <- [0 .. 47 :: Int]
                     ]
-                Just forecast = fitBsts (BstsSpec 2 6 1234 2000) series
-            length (bfQuantiles forecast) `shouldBe` 6
-            let
-                (lo1, med1, hi1) = head (bfQuantiles forecast)
-                (lo6, _, hi6) = last (bfQuantiles forecast)
-            med1 `shouldSatisfy` (> 180)
-            lo1 `shouldSatisfy` (< med1)
-            hi1 `shouldSatisfy` (> med1)
-            (hi6 - lo6) `shouldSatisfy` (>= (hi1 - lo1) * 0.8)
+            forecast <- expectJust "BSTS forecast" (fitBsts (BstsSpec 2 6 1234 2000) series)
+            case bfQuantiles forecast of
+                quantiles@[(lo1, med1, hi1), _, _, _, _, (lo6, _, hi6)] -> do
+                    length quantiles `shouldBe` 6
+                    med1 `shouldSatisfy` (> 180)
+                    lo1 `shouldSatisfy` (< med1)
+                    hi1 `shouldSatisfy` (> med1)
+                    (hi6 - lo6) `shouldSatisfy` (>= (hi1 - lo1) * 0.8)
+                other -> expectationFailure ("expected 6 quantiles: " <> show other)
         it "短すぎる系列はNothing" $
             fitBsts (BstsSpec 12 3 1 100) [1, 2, 3] `shouldBe` Nothing
         it "同じシードでは再現する" $ do
@@ -134,8 +137,8 @@ spec = do
 
     describe "複合ポアソン（不定期の入出金）" $ do
         it "頻度と金額の平均・分散を推定する" $ do
-            let
-                Just estimate = estimateCompoundPoisson [0, 1, 2, 1, 0, 2] [100, 200, 300]
+            estimate <-
+                expectJust "compound Poisson" (estimateCompoundPoisson [0, 1, 2, 1, 0, 2] [100, 200, 300])
             approx (cpRate estimate) 1
             approx (cpAmountMean estimate) 200
             cpAmountVariance estimate `shouldSatisfy` (> 0)
@@ -150,11 +153,9 @@ spec = do
 
     describe "行列の逆行列" $ do
         it "既知の逆行列" $ do
-            let
-                Just inv = invertMatrix [[2, 0], [0, 4]]
-            approx (inv !! 0 !! 0) 0.5
-            approx (inv !! 1 !! 1) 0.25
+            inverse <- expectJust "inverse" (invertMatrix [[2, 0], [0, 4]])
+            case inverse of
+                [[a, b], [c, d]] -> traverse_ (uncurry approx) [(a, 0.5), (b, 0), (c, 0), (d, 0.25)]
+                other -> expectationFailure ("expected a 2x2 matrix: " <> show other)
         it "特異行列はNothing" $
             invertMatrix [[1, 2], [2, 4]] `shouldBe` Nothing
-        it "foldl'が使えることの確認（警告回避）" $
-            foldl' (+) 0 [1, 2, 3 :: Int] `shouldBe` 6

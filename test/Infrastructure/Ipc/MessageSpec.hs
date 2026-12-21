@@ -4,6 +4,7 @@ module Infrastructure.Ipc.MessageSpec (spec) where
 import Data.ByteString (ByteString)
 import Data.ByteString.Builder (Builder, toLazyByteString)
 import Data.Char (digitToInt, isHexDigit)
+import Data.Foldable (traverse_)
 import Data.UUID.Types (UUID)
 import Data.Word (Word16)
 import Test.Hspec
@@ -74,7 +75,7 @@ group = frequency [(3, pure 0), (1, elements [1, 0xffff, 0xdb8]), (1, choose (0,
 
 -- | どれも読まない（どの例で失敗したかを名前で示す）。
 refuses :: [(String, ByteString)] -> Expectation
-refuses = mapM_ (\(label, input) -> (label, decodeFromEngine input) `shouldBe` (label, Nothing))
+refuses = traverse_ (\(label, input) -> (label, decodeFromEngine input) `shouldBe` (label, Nothing))
 
 
 spec :: Spec
@@ -115,7 +116,7 @@ spec = do
                     , ("scan-storage", Just (ScanStorage 9 "/mnt/nas" 100 4 1024 True))
                     ]
             length expected `shouldBe` 19
-            mapM_
+            traverse_
                 (\(name, msg) -> (name, encodeToEngine <$> msg) `shouldBe` (name, vector vs "owl-to-engine" name))
                 expected
         it "reads every engine-to-owl message exactly as Rust writes it" $ do
@@ -177,7 +178,7 @@ spec = do
                     , ("scan-failed", Just (ScanResult 9 [] 0 False (Just ScanRootMissing) True))
                     ]
             length expected `shouldBe` 24
-            mapM_
+            traverse_
                 (\(name, msg) -> (name, vector vs "engine-to-owl" name >>= decodeFromEngine) `shouldBe` (name, msg))
                 expected
         it "reads the auth challenge, keeping the exporter only for signing" $ do
@@ -256,7 +257,7 @@ spec = do
             (renderAddress <$> parseAddress "0.0.0.0:0") `shouldBe` Just "0.0.0.0:0"
             (renderAddress <$> parseAddress "255.255.255.255:65535") `shouldBe` Just "255.255.255.255:65535"
         it "parses IPv6 in brackets with a port, and writes it in the shortest form (RFC 5952)" $
-            mapM_
+            traverse_
                 (\(input, shown) -> (input, renderAddress <$> parseAddress input) `shouldBe` (input, Just shown))
                 [ ("[fe80::1]:4433", "[fe80::1]:4433")
                 , ("[::]:4433", "[::]:4433")
@@ -278,7 +279,7 @@ spec = do
                     cover 20 (length (filter (== 0) groups) >= 2) "zero runs" $
                         (address >>= parseAddress . renderAddress) === address
         it "refuses what is not an IPv4 or bracketed IPv6 address with a port" $
-            mapM_
+            traverse_
                 (\t -> (t, parseAddress t) `shouldBe` (t, Nothing))
                 [ "192.168.1.20"
                 , "192.168.1.256:1"

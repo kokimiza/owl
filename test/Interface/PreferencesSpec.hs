@@ -1,6 +1,7 @@
 -- | 利用者設定：言語・カラーテーマ・通信の表示の秒数（設計書 11.7.2, NFR-REL-005）。
 module Interface.PreferencesSpec (spec) where
 
+import Data.Foldable (traverse_)
 import System.FilePath ((</>))
 import Test.Hspec
 
@@ -36,7 +37,7 @@ spec = describe "Preferences" $ do
                 , s <- pulseChoices
                 ]
         length every `shouldBe` 2 * 15 * 8
-        mapM_
+        traverse_
             ( \p -> do
                 savePreferences file p `shouldReturn` Right ()
                 loadPreferences file `shouldReturn` Right p
@@ -45,7 +46,7 @@ spec = describe "Preferences" $ do
     it "NFR-REL-005 reports an unreadable file instead of silently using the defaults" $ withTempDir \dir -> do
         let
             file = dir </> "settings.json"
-        mapM_
+        traverse_
             ( \bytes -> do
                 BS.writeFile file bytes
                 loadPreferences file `shouldReturn` Left (PreferencesUnreadable file)

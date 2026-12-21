@@ -55,15 +55,15 @@ spec = describe "parseLaunch" $ do
             `shouldBe` Right (Deadlines "." (AdoptRulesAction Nothing))
         parseInvocation ["deadlines", "reopen", "x"]
             `shouldBe` Left (CommandUsage DeadlinesCommand)
-    it "T6-02 treats an incomplete init as a command usage error" $
+    it "9.8.5 treats an incomplete init as a command usage error" $
         parseInvocation ["init"] `shouldSatisfy` \case
             Left (CommandUsage _) -> True
             _ -> False
-    it "T6-03 rejects unsupported migration targets before opening a book" $
+    it "9.16 rejects unsupported migration targets before opening a book" $
         parseInvocation ["migrate", "--to", "3"] `shouldSatisfy` \case
             Left (CommandUsage _) -> True
             _ -> False
-    it "T6-02 parses peer rotate-keys with an optional book folder" $ do
+    it "9.8.4 parses peer rotate-keys with an optional book folder" $ do
         parseInvocation ["peer", "rotate-keys"] `shouldBe` Right (RotateKeysBook ".")
         parseInvocation ["peer", "rotate-keys", "--book", "books"] `shouldBe` Right (RotateKeysBook "books")
         parseInvocation ["peer", "rotate-keys", "books"] `shouldSatisfy` \case
@@ -513,7 +513,7 @@ spec = describe "parseLaunch" $ do
                 , ["export", "journal", "--from", "not-a-date"]
                 ]
                 `shouldBe` replicate 18 (Left (CommandUsage Export))
-        it "T15-01 T15-02 T15-03 parses inspection, hledger and advisor exports" $ do
+        it "FR-INS-005 FR-INT-001 FR-RUL-007 parses inspection, hledger and advisor exports" $ do
             parseInvocation ["export", "inspection"]
                 `shouldBe` Right
                     ( ExportBook

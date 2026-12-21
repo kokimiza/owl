@@ -9,15 +9,11 @@ module Interface.Controller.Deadline.Manage
     )
 where
 
-import Control.Monad (filterM)
 import Data.Maybe (fromMaybe, isNothing)
 import Data.Text (Text)
 import Data.Time.Calendar (addGregorianYearsClip)
 import Data.Time.LocalTime (getZonedTime, localDay, zonedTimeToLocalTime)
 import Data.UUID.Types (UUID)
-import System.Directory (doesDirectoryExist, getCurrentDirectory)
-import System.Environment (getExecutablePath)
-import System.FilePath (takeDirectory, (</>))
 
 import Data.Text qualified as T
 
@@ -43,16 +39,14 @@ import Domain.Book (BookState)
 import Domain.Deadline (deadlineCompletedOn)
 import Domain.Shared.Actor (declaredUser)
 import Infrastructure.OpenBook
-import Infrastructure.RuleData (loadRuleSet)
 import Interface.Catalog.Cli.Deadline
 import Interface.Catalog.Language (Language)
-import Interface.Catalog.Token (bundledRuleSetPath, bundledRulesDirectory, defaultActorName)
+import Interface.Catalog.Token (defaultActorName)
 import Interface.Cli (DeadlinesAction (..))
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Deadline.List (presentDeadlines)
 import Interface.Presenter.Failure (labelsFor, plainLabels, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
-import Paths_owl (getDataFileName)
 import Query.DeadlineView (DeadlineView (..), deadlineView)
 
 
@@ -120,35 +114,3 @@ run lang book = \case
             runUseCase book useCase >>= \case
                 Left failure -> pure (Outcome (presentFailure lang (labelsFor state) failure) 1)
                 Right (_, response) -> pure (success (shown response))
-
-
-{- | 同梱の規則の場所。インストール先になければ、実行ファイルと作業フォルダの
-祖先から @rules/jp@ を探す（開発時に dist-newstyle の実行ファイルを直接叩く場合）。
--}
-bundledRulesDir :: IO FilePath
-bundledRulesDir = do
-    installed <- takeDirectory <$> getDataFileName bundledRuleSetPath
-    exe <- getExecutablePath
-    cwd <- getCurrentDirectory
-    let
-        candidates =
-            installed
-                : [ ancestor </> bundledRulesDirectory
-                  | start <- [takeDirectory exe, cwd]
-                  , ancestor <- ancestors start
-                  ]
-    existing <- filterM doesDirectoryExist candidates
-    pure
-        ( maybe
-            bundledRulesDirectory
-            id
-            ( case existing of
-                path : _ -> Just path
-                [] -> Nothing
-            )
-        )
-    where
-        ancestors dir =
-            dir : if parent == dir then [] else ancestors parent
-            where
-                parent = takeDirectory dir

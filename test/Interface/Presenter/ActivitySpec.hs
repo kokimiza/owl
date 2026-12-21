@@ -1,7 +1,8 @@
 -- | プレゼンター：画面の遷移を待つ間の処理中の表示（UX-019, NFR-LOC-001）。
 module Interface.Presenter.ActivitySpec (spec) where
 
-import Data.List (nub)
+import Data.Containers.ListUtils (nubOrd)
+import Data.Foldable (traverse_)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (NominalDiffTime, UTCTime (..), addUTCTime)
 import Test.Hspec
@@ -25,11 +26,11 @@ waitedFor lang waited activity = presentActivity lang (addUTCTime waited t0) 0 (
 spec :: Spec
 spec = describe "presentActivity" $ do
     it "names each activity differently, in each language" $
-        mapM_
+        traverse_
             ( \lang -> do
                 let
                     lines' = map (activityLine . waitedFor lang 0) [minBound .. maxBound]
-                nub lines' `shouldBe` lines'
+                nubOrd lines' `shouldBe` lines'
                 lines' `shouldNotContain` [mempty]
             )
             [English, Japanese]
@@ -45,6 +46,6 @@ spec = describe "presentActivity" $ do
     it "turns a spinner with the frame" $ do
         let
             glyphs = [activityGlyph (presentActivity English t0 f (CreatingBook, t0)) | f <- [0 .. 3]]
-        length (nub glyphs) `shouldBe` 4
+        length (nubOrd glyphs) `shouldBe` 4
         glyphs `shouldNotContain` [mempty]
         all ((== 1) . T.length) glyphs `shouldBe` True

@@ -5,7 +5,6 @@ module Infrastructure.MembershipSpec (spec) where
 
 import Crypto.Error (CryptoFailable (..))
 import Data.ByteString (ByteString)
-import Data.Maybe (fromJust)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
 import Data.UUID.Types (UUID)
 import Test.Hspec
@@ -24,6 +23,7 @@ import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore (KeySlot (..), KeyStore, readKey, writeKey)
 import Infrastructure.Membership
 import Query.NetworkPulse (ConnRole (..))
+import Support.Fixtures (assured)
 import Support.Store (memoryKeyStore)
 
 
@@ -156,7 +156,7 @@ spec = do
         verify proof = verifyPeerProof state org book own Listener claimed exporter proof
         proofAt epoch = proofFor claimedSeed claimed epoch
         proofFor seed peer epoch =
-            fromJust (signPeerProof (BA.convert seed) exporter peer own org book epoch Dialer)
+            assured (signPeerProof (BA.convert seed) exporter peer own org book epoch Dialer)
         tamper bytes = BS.init bytes <> BS.singleton (BS.last bytes + 1)
         isLeft = either (const True) (const False)
         isJustBytes = either (const False) (maybe False (const True))
@@ -215,13 +215,13 @@ claimedExchangeSeed = BS.replicate 32 4
 
 signingOf :: ByteString -> MemberSigningKey
 signingOf seed = case Ed.secretKey seed of
-    CryptoPassed key' -> fromJust (mkMemberSigningKey (BA.convert (Ed.toPublic key')))
+    CryptoPassed key' -> assured (mkMemberSigningKey (BA.convert (Ed.toPublic key')))
     CryptoFailed _ -> error "test key"
 
 
 exchangeOf :: ByteString -> MemberExchangeKey
 exchangeOf seed = case X25519.secretKey seed of
-    CryptoPassed key' -> fromJust (mkMemberExchangeKey (BA.convert (X25519.toPublic key')))
+    CryptoPassed key' -> assured (mkMemberExchangeKey (BA.convert (X25519.toPublic key')))
     CryptoFailed _ -> error "test key"
 
 
@@ -236,8 +236,8 @@ otherExchange = exchangeOf (BS.replicate 32 5)
 
 
 secret, otherSecret :: InvitationSecret
-secret = fromJust (mkInvitationSecret (BS.replicate 32 1))
-otherSecret = fromJust (mkInvitationSecret (BS.replicate 32 2))
+secret = assured (mkInvitationSecret (BS.replicate 32 1))
+otherSecret = assured (mkInvitationSecret (BS.replicate 32 2))
 
 
 invite :: InviteCode
@@ -257,7 +257,7 @@ state :: MembershipState
 state =
     membershipFromSegments
         org
-        (fromJust (mkOrganizationRootKey (BS.replicate 32 7)))
+        (assured (mkOrganizationRootKey (BS.replicate 32 7)))
         (Epoch 3)
         2
         [ mkMemberSegment

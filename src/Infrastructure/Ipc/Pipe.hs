@@ -34,6 +34,7 @@ import Control.Concurrent.MVar
 import Control.Exception (IOException, bracket, mask_, try)
 import Control.Monad (void)
 import Data.ByteString (ByteString)
+import Data.Foldable (traverse_)
 import Data.Word (Word32, Word8)
 import Foreign.Ptr (Ptr, castPtr, plusPtr)
 import System.Process (Pid)
@@ -76,7 +77,6 @@ import System.Win32.Types (BOOL, DWORD, HANDLE, getLastError, iNVALID_HANDLE_VAL
 #else
 import Control.Exception (onException)
 import Data.Bits ((.&.))
-import Data.Foldable (traverse_)
 import Foreign.C.Error (Errno (..), eCONNRESET, eNOTCONN)
 import GHC.IO.Exception (ioe_errno)
 import Network.Socket
@@ -216,7 +216,7 @@ acceptPipes p pid giveUp = do
         clientProcess h = alloca \out -> do
             ok <- c_GetNamedPipeClientProcessId h out
             if ok then Just <$> peek out else pure Nothing
-        unblock = mapM_ touch [(pipesName p <> "-up", gENERIC_WRITE), (pipesName p <> "-down", gENERIC_READ)]
+        unblock = traverse_ touch [(pipesName p <> "-up", gENERIC_WRITE), (pipesName p <> "-down", gENERIC_READ)]
         touch (path, access) =
             void (try @IOException (createFile path access 0 Nothing oPEN_EXISTING fILE_ATTRIBUTE_NORMAL Nothing >>= closeHandle))
 

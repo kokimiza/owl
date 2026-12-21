@@ -13,12 +13,15 @@ module Interface.Presenter.Management.Budget
     )
 where
 
-import Data.List (find)
+import Data.Foldable (toList)
+import Data.List (find, unsnoc)
+import Data.List.NonEmpty (nonEmpty)
 import Data.Maybe (fromMaybe)
 import Data.Ratio (denominator, numerator)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
+import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
 import Domain.Book (BookState)
@@ -38,10 +41,7 @@ import Interface.Catalog.Token
     , spaceSeparator
     )
 import Interface.Controller.Keys (keyHints)
-import Interface.Controller.Management.Budget
-    ( ManagementSelection (..)
-    , ManagementTab (..)
-    )
+import Interface.Controller.Management.Budget (ManagementTab (..))
 import Query.AllocationView
     ( AllocationReport (..)
     , AllocationRow (..)
@@ -225,25 +225,22 @@ presentManagement lang today tab selection state =
                     (groupDigits (bvrLandingForecast row))
             , say (BudgetDetailPriorYear (groupDigits (bvrPriorYearActual row)))
             ]
-        budgetSpark report = case brMonthly report of
-            [] -> Nothing
-            monthly ->
+        budgetSpark report = case nonEmpty (brMonthly report) of
+            Nothing -> Nothing
+            Just monthly ->
                 let
-                    values = [fromInteger actual | (_, _, actual) <- monthly]
-                    periods = [period | (period, _, _) <- monthly]
-                    firstPeriod = case periods of
-                        period : _ -> period
-                        [] -> periodKeyOfDay today
+                    actuals = fmap (\(_, _, actual) -> actual) monthly
+                    periodOf (period, _, _) = period
                 in
                     Just
                         ( say BudgetSparkLabel
-                        , values
+                        , map fromInteger (toList actuals)
                         , say $
                             BudgetSparkAxis
-                                (periodText firstPeriod)
-                                (periodText (last periods))
-                                (groupDigits (round (minimum values)))
-                                (groupDigits (round (maximum values)))
+                                (periodText (periodOf (NE.head monthly)))
+                                (periodText (periodOf (NE.last monthly)))
+                                (groupDigits (minimum actuals))
+                                (groupDigits (maximum actuals))
                         )
 
         -- 費用配賦 ------------------------------------------------------------
@@ -446,9 +443,7 @@ presentManagement lang today tab selection state =
                                 <> [fromInteger amount | (_, amount) <- frActualCash report]
                                 <> [fromInteger amount | (_, amount) <- frBaseline report]
                         )
-                latestActual = case frActualCash report of
-                    [] -> Nothing
-                    actuals -> Just (fromInteger (snd (last actuals)))
+                latestActual = fromInteger . snd . snd <$> unsnoc (frActualCash report)
             in
                 screen {
                     msBands =
@@ -478,26 +473,26 @@ presentManagement lang today tab selection state =
         forecastSpark report =
             let
                 points =
-                    [(date, fromInteger amount) | (date, amount) <- frActualCash report]
-                        <> [ (fbrDate band, fromInteger (fbrMedian band))
+                    frActualCash report
+                        <> [ (fbrDate band, fbrMedian band)
                            | band <- frBands report
                            ]
             in
-                case points of
-                    [] -> Nothing
-                    (firstDate, _) : _ ->
+                case nonEmpty points of
+                    Nothing -> Nothing
+                    Just spark ->
                         let
-                            values = map snd points
+                            amounts = fmap snd spark
                         in
                             Just
                                 ( say ForecastSparkLabel
-                                , values
+                                , map fromInteger (toList amounts)
                                 , say $
                                     ForecastSparkAxis
-                                        (T.show firstDate)
-                                        (T.show (fst (last points)))
-                                        (groupDigits (round (minimum values)))
-                                        (groupDigits (round (maximum values)))
+                                        (T.show (fst (NE.head spark)))
+                                        (T.show (fst (NE.last spark)))
+                                        (groupDigits (minimum amounts))
+                                        (groupDigits (maximum amounts))
                                 )
         forecastNotes report scaleLow scaleHigh =
             [ say $

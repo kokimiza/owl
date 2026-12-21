@@ -12,6 +12,7 @@
   - 会計判断の記録・方針管理・組込みの決定論的計算は P0、利用者定義の判断規則・自動提案・定型取引の自動判断は P1、汎用ルールエンジンと AI による会計判断は P3。
   - 次は P0（初回リリースに必須）：Canonical Store、Git に依存しない記録と復元、署名・暗号化・鍵管理、Tx DAG、証憑・法定保存のドメイン、納税者の課税期間ごとの属性、ローカルの Storage Provider、**電子取引データの法定保存要件の評価・保存期間の計算・最小限の税務調査向け出力・検索要件と免除条件の評価**、**課税期間ごとの消費税の計算方式の履歴**、法令の規則と出典の管理、2 台の LAN 同期、Membership と失効、Quarantine と Anti-Entropy、データ移行、バックアップと復元。スキャナ保存の評価と完全な税務調査向け出力は P1。
   - Phase の番号と優先度を混同しない。P0 の機能を、P1 の機能より後の Phase に残さない。
+- **Phase の番号と課題 ID（T19-07 など）は作業計画の用語で、ソースに書かない**（コード・コメント・テスト名・ファイル名・モジュール名のどれにも）。計画の都合で番号が変わってもソースを直さずに済むよう、参照は要件 ID・不変条件 ID・設計書の節で行う（`ci/style.py` で検査）。
   - 納税者の属性（申告の種類・青色申告・消費税の課税状態・インボイスの登録状態・会計期間・課税期間・適用した規則の版）は課税期間ごとの履歴として持ち、現在の属性を過去の課税期間に当てはめない。消費税の計算方式は課税期間ごとに `ConsumptionTaxMethod`（`GeneralTaxation`・`SimplifiedTaxation`・`SpecialTwoTenths`・`SpecialThreeTenths`）で記録する。
 - 法令の値（保存期間・経過措置の割合など）は、一次資料（国税庁・e-Gov 法令検索・財務省）で確かめ、出典と公表日を付けて規則として登録する。解説記事だけを根拠にしない。過去に一次資料で確認した値も、使う前に改正の有無を確かめる。
 - 法令の規則は確認状態（`Draft`・`PrimarySourceChecked`）を持つ。これは規則のデータの確かさで、利用者の業務の手順ではない。規則による判定には規則の版・出典・一次資料の確認日を必ず表示し、専門家の保証や税務当局の認定のように表現しない。下書きの規則による判定は要確認とする。
@@ -20,7 +21,8 @@
 ## 2. ツールチェーン（固定）
 
 - Haskell：GHC 9.14.1 / cabal 3.18.2.0 / HLS 2.15.0.0（ghcup）。`cabal.project` の `with-compiler` と `index-state`、`cabal.project.freeze` で固定している。勝手に変えない。
-- `default-language: GHC2024`、`OverloadedStrings`、`-Wall` ほか警告ゼロを保つ。
+- `default-language: GHC2024`、`OverloadedStrings`、`-Wall` ほか警告ゼロを保つ。`cabal.project` で owl に `-Werror` を付けており、警告はビルドの失敗になる（src・test・bench・app のすべて。OS ごとの分岐の中の警告は、その OS の CI で捕まえる）。
+- `just lint` は、GHC が警告しない書き方（古い書き方・部分関数・`nub`・戦略のない `deriving`・業務判断の層の `error`・作業計画の用語）を `ci/style.py` で、課題管理表の集計と行の一致を `ci/tracker.py` で確かめる。課題管理表の「全体の状況」は行から数え直して直す。
 - テストは `cabal test`。テストの main（`test/Main.hs`）で標準出力を UTF-8 に固定している（Windows コンソールで日本語のテスト名が落ちるため）。
 - Rust：`crates/` に Cargo workspace を置く（Peer の通信路 `crates/hushway`、探索・類似検索 `crates/shittaka`。どちらも非公開の内部クレートで `publish = false`）。Rust 1.100.1（`rust-toolchain.toml`）・edition 2024・`Cargo.lock` で固定し、勝手に変えない。lint は `crates/Cargo.toml` の `[workspace.lints]`（`unsafe_code` は forbid、clippy の all・pedantic・nursery・cargo を deny）。`cargo fmt --check` と `cargo clippy --all-targets -- -D warnings` を通す。テストは cargo-nextest で実行する（`crates/` で `cargo nextest run --locked`）。nextest は doctest を実行しないので、doctest を書いたら `cargo test --doc` も通す。hushway 単体は Haskell の Phase 3〜6 と並行して進め、IPC と `owl serve` の結合は Phase 7 で行う。
 - quiche は **0.29.3 以上が必須**（CVE-2026-11941・12707・12523。0.29.2 以下は不可）。下限を Cargo.toml と CI で検査し、CI で `cargo audit` を実行して、既知の脆弱性があればリリースを止める。例外にするなら責任者・理由・期限・代替策を記録する。
@@ -64,6 +66,7 @@
 - **shittaka との連携も基盤層の責務**：検索用射影の作成は Query 層の純粋関数、起動・監督・IPC・索引の暗号化は Infrastructure、表示は Interface。プレゼンテーション層は shittaka・IPC を import しない（要件定義 8.31、DEC-041）。
 - **hushway との連携は基盤層の責務**：起動・監督・IPC は `Infrastructure.Engine`・`Infrastructure.Ipc.*` が担い、起動の組み立て（`app/Main.hs`）が画面に `NetworkFeed`（通信の出来事と停止の理由）として渡す。プレゼンテーション層は hushway・IPC を import しない。IPC の符号化は `.proto` からコードを生成せず、Rust（prost の derive）と Haskell（手書き）の両方を `proto/owl/ipc/v1/vectors.txt` の例で検証する。
 - 応答に含める短縮 ID は、確定後の帳簿内で一意になる表示形式（`display*In`）で返す。
+- 層の依存の向き（Domain は外側の層と IO を、Application・Query は Interface・Infrastructure と IO を import しない。`Application.Command` は `Query` を import しない。Interface は `Infrastructure.OpenBook` だけ。Infrastructure は Interface を import しない）は `test/LayerSpec.hs` で検査する。画面の選択状態のように Query の入力になる型は Query 側に置き、Interface から import する。
 - Command も Query も入口（ハンドラ）は Domain の外にある。ただし **Command 側の業務判断はドメイン層だけが担う**。ハンドラは受け取った状態でリクエストを解決し、ドメインの判断を一つの Tx にまとめて返すだけで、業務規則も IO も持たない。
 - **永続化は Functional Core, Imperative Shell で分ける。** Domain・Application・Query は永続化を知らず、状態を引数で受け取って結果を値で返す。リポジトリ・DAO にあたる型クラスや関数のレコードを内側の層に置かない（実装が一つのものに抽象を作らない。設計書 3.2）。読込と追記は外殻 `Infrastructure.OpenBook` が一度ずつ行い、保存データへのアクセスは `Infrastructure.Store.*` だけが行う。プレゼンテーション層が使ってよい Infrastructure は `OpenBook` だけで、`Store.*` を直接 import しない。実装が複数あるもの（Storage Provider のアダプタ）だけを関数のレコードにする。
 - Domain は IO・例外・ファイル・ネットワーク・プロセス・時計・乱数・SQLite・Git を持たない。必要な値は引数で受け取る。Domain は Application・Query・Interface・Infrastructure を import しない。
@@ -233,7 +236,7 @@ REFACTOR の観点は置き換え表ではない。例に載っていない構�
 - **安全性と完全性の両方**：不正なものを拒否するだけでなく、正当なものを拒否しないことも検証する。
 - **結果だけでなく経緯を検証する**：残高がゼロになるだけでなく、元の記録が保持され、関係（取消・訂正）と理由が残っていることを確かめる。空の集合に対する `all` で成功しないよう、存在も確認する。
 - **性質を混ぜない**：結合則と交換則、正確性などを別々のテストにする。境界値・巨大値（`Int64` を超える金額など）は明示的なテストも足す。
-- **部分関数・部分パターンを避ける**：`let Just`、`head`、`error` に頼るヘルパーを使わず、失敗理由が分かる形にする。
+- **部分関数・部分パターンを避ける**：`let Just`、`head`、`error` に頼るヘルパーを使わず、失敗理由が分かる形にする。検証の対象は `Support.Fixtures` の `expectJust`・`expectRight`・`lastOf` で取り出す（得られなければ何が得られなかったかを示して落ちる）。`assured` は固定のテストデータの組み立てで必ず得られる値にだけ使い、検証の対象には使わない。
 - **orphan instance を作らない**：`Arbitrary` を足す代わりに `forAll` を使う。
 - **最初から通ったテストは変異テストで確かめる**：実装を意図的に壊し、テストが落ちることを確認してから元に戻す。
 - **OS の違いで落ちない**：期待するパスは `</>` で組み立て、区切り文字を直接書かない。OS に依存する機能のテストは、OS の名前で分けずに `Support.Platform` で機能の有無を確かめ、ない環境では理由を示して保留にする。失敗を避けるためにテストを CI から外さない。

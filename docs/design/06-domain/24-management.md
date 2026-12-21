@@ -142,8 +142,10 @@ data BudgetEdition = BudgetEdition
 
 ```haskell
 data AllocationRule = AllocationRule
-  { ruleId :: Id 'KAllocation
-  , versions :: Map Day AllocationVersion }        -- 適用開始日ごとの版
+  { allocationId :: Id 'KAllocation
+  , ruleEarliest :: AllocationVersion              -- 最も早く適用を始める版
+  , ruleLater :: Map Day AllocationVersion }       -- それより後に適用を始める版（適用開始日ごと）
+-- 版のない規則は作れない（型で空にならない）。版の一覧は allocationVersions、最初の版は earliestAllocationVersion。
 
 data AllocationVersion = AllocationVersion
   { source :: (Id 'KAccount, LineTags)            -- 配賦元

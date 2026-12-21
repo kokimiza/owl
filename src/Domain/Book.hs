@@ -224,7 +224,7 @@ decideInBook book command state = case command of
                 (bookContracts state)
     WriteDeadline deadline ->
         events BookDeadlineError DeadlineEvent $
-            Deadline.decide deadline (bookDeadlines state)
+            Deadline.decide (deadlineContext state) deadline (bookDeadlines state)
     WritePeriod period ->
         single BookPeriodError PeriodEvent (Period.decide period (bookYears state))
     WriteTaxpayer taxpayer ->

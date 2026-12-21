@@ -7,6 +7,7 @@ module Interface.View.RetroSpec (spec) where
 import Brick.AttrMap (attrMapLookup)
 import Brick.Keybindings (bind)
 import Brick.Widgets.Border.Style (ascii, unicode, unicodeBold, unicodeRounded)
+import Data.Foldable (traverse_)
 import Test.Hspec
 import Test.QuickCheck (chooseInt, forAll, property)
 
@@ -82,9 +83,9 @@ spec = do
             selectedBg PalmSilver `shouldBe` Vty.SetTo (Vty.RGBColor 0x1F 0x6F 0x43)
             borderStyleFor CobaltPaper `shouldBe` unicode
         it "defines the retro component attributes in every theme" $
-            mapM_
+            traverse_
                 ( \theme ->
-                    mapM_
+                    traverse_
                         ( \attr ->
                             attrMapLookup attr (attributes theme)
                                 `shouldSatisfy` (/= Vty.defAttr)
@@ -96,8 +97,8 @@ spec = do
         it "accepts ? for help and j/k for movement on the browsing screens" do
             let
                 accepted hints = concatMap fst hints
-            mapM_
-                (\keys -> mapM_ (\b -> accepted keys `shouldContain` [b]) [bind '?', bind 'j', bind 'k'])
+            traverse_
+                (\keys -> traverse_ (\b -> accepted keys `shouldContain` [b]) [bind '?', bind 'j', bind 'k'])
                 [ keyHints (journalKeys English)
                 , keyHints (masterKeys English AccountsTab)
                 , keyHints (settingsKeys English)
@@ -151,9 +152,12 @@ spec = do
             length rows `shouldBe` 4
             map T.length rows `shouldSatisfy` all (== 11)
             -- 最大値は最上行、最小値は最下行にだけ柱が立つ
-            T.index (head rows) 8 `shouldBe` '█'
-            T.index (head rows) 0 `shouldBe` ' '
-            T.index (last rows) 0 `shouldBe` '█'
+            case rows of
+                [top, _, _, bottom] -> do
+                    T.index top 8 `shouldBe` '█'
+                    T.index top 0 `shouldBe` ' '
+                    T.index bottom 0 `shouldBe` '█'
+                other -> expectationFailure ("expected 4 rows: " <> show other)
             sparklineRows [] `shouldBe` ["· · ·"]
     describe "intervalCells（予測区間の帯）" do
         it "下限・中央値・上限とゼロ線・実績の位置を示す" do

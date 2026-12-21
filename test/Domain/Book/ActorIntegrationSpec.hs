@@ -1,4 +1,4 @@
-{- | ActorRegistry の帳簿への統合（設計書 6.25.1、Phase 12 T12-04）。
+{- | ActorRegistry の帳簿への統合（設計書 6.25.1）。
 
 利用者の登録簿は Membership と同じ組織・同じ Epoch を共有する。
 利用者の変更を含む Tx は Epoch を一度だけ進め、変更は次の Epoch から効く。
@@ -6,7 +6,7 @@
 -}
 module Domain.Book.ActorIntegrationSpec (spec) where
 
-import Data.Maybe (fromJust, isJust)
+import Data.Maybe (isJust)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..), secondsToDiffTime)
 import Test.Hspec
@@ -44,7 +44,7 @@ import Domain.Membership
     )
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Epoch (Epoch (..))
-import Support.Fixtures (mkId)
+import Support.Fixtures (assured, mkId)
 
 import Domain.Actor qualified
 
@@ -85,15 +85,15 @@ organization =
     MembershipEvent
         ( OrganizationCreated
             org
-            (fromJust (mkOrganizationRootKey (BS.replicate 32 7)))
+            (assured (mkOrganizationRootKey (BS.replicate 32 7)))
             peer
-            (fromJust (mkMemberSigningKey (BS.replicate 32 8)))
-            (fromJust (mkMemberExchangeKey (BS.replicate 32 9)))
+            (assured (mkMemberSigningKey (BS.replicate 32 8)))
+            (assured (mkMemberExchangeKey (BS.replicate 32 9)))
         )
 
 
 applyTx :: Int -> [DomainEvent] -> BookState -> BookState
-applyTx n events state = recordTransaction (header n) (foldl applyEvent state events)
+applyTx n events state = recordTransaction (header n) (foldl' applyEvent state events)
 
 
 withOrg :: BookState
@@ -101,7 +101,7 @@ withOrg = applyTx 1000 [organization] emptyBookState
 
 
 spec :: Spec
-spec = describe "ActorRegistry の帳簿への統合（6.25.1 T12-04）" $ do
+spec = describe "ActorRegistry の帳簿への統合（6.25.1）" $ do
     it "組織を作ると利用者の登録簿ができ、Epoch は 1" $ do
         bookActors withOrg `shouldSatisfy` isJust
         membershipEpoch (bookMembership withOrg) `shouldBe` Epoch 1
@@ -141,7 +141,7 @@ spec = describe "ActorRegistry の帳簿への統合（6.25.1 T12-04）" $ do
                     , termsExpiresAt = t0
                     , termsEpoch = Epoch 1
                     }
-            start = SessionStart terms (PasskeyEvidence (fromJust (mkCredentialId "c")) "a" "c" "s")
+            start = SessionStart terms (PasskeyEvidence (assured (mkCredentialId "c")) "a" "c" "s")
             signedIn = applyTx 1001 [ActorEvent (ActorSignedIn start)] withOrg
             signedOut = applyTx 1002 [ActorEvent (ActorSignedOut (mkId 50))] signedIn
         membershipEpoch (bookMembership signedIn) `shouldBe` Epoch 1

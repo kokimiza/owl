@@ -12,7 +12,6 @@ module Domain.Clearing.ClearingService
 where
 
 import Data.Containers.ListUtils (nubOrd)
-import Data.List (nub)
 import Data.Time.Calendar (Day)
 
 import Domain.Book.Account (ChartState, findAccount, openItem, postable)
@@ -37,7 +36,7 @@ data ClearingContext = ClearingContext {
 validateClearing :: ClearingContext -> ClearingState -> Clearing -> [ClearingError]
 validateClearing ctx state c =
     accountViolation
-        <> nub (concatMap relationViolations (allocationList c))
+        <> nubOrd (concatMap relationViolations (allocationList c))
         <> overClearing
         <> periodViolation ctx (appliedOn c)
     where

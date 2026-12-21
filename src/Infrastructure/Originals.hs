@@ -22,10 +22,11 @@ module Infrastructure.Originals
     )
 where
 
-import Control.Monad (forM, forM_, unless, when)
+import Control.Monad (forM, unless, when)
 import Control.Monad.Except (ExceptT (..), runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Data.Bifunctor (first)
+import Data.Foldable (for_)
 import Data.List (isPrefixOf)
 import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
@@ -489,7 +490,7 @@ readDiscovered disk locator = do
         else storageIO do
             root <- canonicalizePath disk
             let
-                path = foldl (</>) disk (map T.unpack (T.splitOn "/" locator))
+                path = foldl' (</>) disk (map T.unpack (T.splitOn "/" locator))
             link <- pathIsSymbolicLink path
             when link (fail "symbolic link")
             actual <- canonicalizePath path
@@ -657,7 +658,7 @@ exportOriginals b disk start end out = runExceptT do
                     (length (needsReviewItems scope state))
                     writtenFiles
                 )
-    forM_ writtenFiles \(fileName, bytes) -> saveChecked (out </> fileName) bytes
+    for_ writtenFiles \(fileName, bytes) -> saveChecked (out </> fileName) bytes
     saveChecked (out </> "README.txt") readme
     case NE.nonEmpty results of
         Nothing -> pure (b, [])

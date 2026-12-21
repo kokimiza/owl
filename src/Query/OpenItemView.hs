@@ -159,6 +159,11 @@ applyEvent p = \case
     RedactionEvent _ -> p
     MembershipEvent _ -> p
     ActorEvent _ -> p
+    AgentEvent _ -> p
+    TaxReturnEvent _ -> p
+    ProductionProjectEvent _ -> p
+    RoyaltyEvent _ -> p
+    LifecycleEvent _ -> p
     JournalEvent e -> p {entries = Journal.applyEvent (entries p) e}
     ClearingEvent (ClearingRecorded c) ->
         p {
