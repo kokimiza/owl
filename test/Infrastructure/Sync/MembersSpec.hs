@@ -36,6 +36,7 @@ import Infrastructure.Membership (ensurePeerKeys)
 import Infrastructure.OpenBook
 import Infrastructure.Store.Tx (loadBook, storedTips)
 import Infrastructure.Sync.Store
+import Query.SyncView (SyncCounts (..))
 import Support.AppFixtures (createRequest, purchaseContent)
 import Support.ApprovalBook (accepted)
 import Support.Fixtures (assured, expectJust)
@@ -222,6 +223,26 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
             merge `shouldReturn` True
             joined <- tipsOf owner
             length joined `shouldBe` 1
+    it "FR-SYN-009 counts what the other members have not received from the manifests they sent" $
+        withThree \_ owner second third -> do
+            let
+                devices = [owner, second, third]
+                unsynced =
+                    (\counts -> (countsUnsynced counts, countsUnsyncedAtLeast counts))
+                        <$> syncCounts (deviceKeys owner) (deviceRoot owner) (devicePeer owner)
+            deliverAll devices
+            for_ [second, third] \member -> do
+                (_, manifest) <- manifestOf member >>= expectJust "a manifest"
+                receiveManifest
+                    (deviceKeys owner)
+                    (deviceRoot owner)
+                    (devicePeer owner)
+                    (devicePeer member)
+                    manifest
+                    `shouldReturn` Right True
+            unsynced `shouldReturn` (Just 0, 0)
+            record owner
+            unsynced `shouldReturn` (Nothing, 1)
     it "FR-DST-006 a write made before the merge merges first instead of being refused" $
         withThree \_ owner _ third -> do
             traverse_ record [owner, third]

@@ -152,40 +152,48 @@ decodeManifest book = Aeson.parseEither $ Aeson.withObject "Manifest" \o -> do
         tipOf = exactRecord "tip" ["tx", "digest"] \o -> (,) <$> field o "tx" <*> field o "digest"
 
 
-{- | 端末の最新の Manifest と、その 'ManifestHash'。まだなければ 'Nothing'。
+{- | @owner@ の最新の Manifest と、その 'ManifestHash' を、読む端末（@reader@）の鍵で読む。まだなければ 'Nothing'。
 読めない・他の帳簿のもの・他の端末のものは 'Unreadable'。
 -}
 loadManifest
-    :: KeyStore -> FilePath -> BookId -> UUID -> IO (Either StoreError (Maybe (Manifest, ManifestHash)))
-loadManifest keys root book peer = do
+    :: KeyStore
+    -> FilePath
+    -> BookId
+    -> UUID
+    -> UUID
+    -> IO (Either StoreError (Maybe (Manifest, ManifestHash)))
+loadManifest keys root book reader owner = do
     exists <- doesFileExist file
     if not exists
         then pure (Right Nothing)
-        else readStrict file >>= fmap (fmap Just) . readManifestBytes keys root book peer
+        else readStrict file >>= fmap (fmap Just) . readManifestBytes keys root book reader owner
     where
-        file = manifestPath root peer
+        file = manifestPath root owner
 
 
--- | @peer@ の Manifest のファイルの中身（@bytes@）を検証して読む。読んだバイト列をそのまま判断の根拠にするときに使う。
+{- | @owner@ の Manifest のバイト列を、読む端末（@reader@）が持つ鍵で検証して読む。鍵の置き場は端末ごとなので、
+他の端末の Manifest を読むときも、鍵は自端末のものを使う。読んだバイト列をそのまま判断の根拠にするときに使う。
+-}
 readManifestBytes
     :: KeyStore
     -> FilePath
     -> BookId
     -> UUID
+    -> UUID
     -> ByteString
     -> IO (Either StoreError (Manifest, ManifestHash))
-readManifestBytes keys root book peer bytes = do
-    decoded <- decodeObject keys peer book Nothing bytes
+readManifestBytes keys root book reader owner bytes = do
+    decoded <- decodeObject keys reader book Nothing bytes
     pure case decoded of
         Left reason -> Left (Unreadable file reason)
         Right ("Manifest", body) -> case decodeManifest book body of
             Left reason -> Left (Unreadable file reason)
             Right m
-                | manifestPeer m /= peer -> Left (Unreadable file "他の端末の Manifest")
+                | manifestPeer m /= owner -> Left (Unreadable file "他の端末の Manifest")
                 | otherwise -> Right (m, hashOf book m)
         Right (kind, _) -> Left (Unreadable file ("Manifest でない：" <> T.unpack kind))
     where
-        file = manifestPath root peer
+        file = manifestPath root owner
 
 
 -- | 置き換える（一時ファイル・ディスクへの同期・名前の変更）。@objectId@ は新しい UUIDv7。
@@ -257,7 +265,7 @@ manifestAnnouncement keys root peer =
             case bytes of
                 Nothing -> pure Nothing
                 Just raw ->
-                    readManifestBytes keys root book peer raw <&> \case
+                    readManifestBytes keys root book peer peer raw <&> \case
                         Right (m, _) -> Just (manifestSeq m, BA.convert (Hash.hashWith Hash.SHA256 raw))
                         Left _ -> Nothing
         _ -> pure Nothing

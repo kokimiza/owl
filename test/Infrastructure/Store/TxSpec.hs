@@ -172,7 +172,7 @@ bodyHeaderOf = bodyHeader . stxBody
 
 manifestOf :: FilePath -> BookId -> IO Manifest
 manifestOf root book =
-    loadManifest testKeys root book testPeer >>= \case
+    loadManifest testKeys root book testPeer testPeer >>= \case
         Right (Just (m, _)) -> pure m
         other -> fail ("no manifest: " <> show other)
 
@@ -391,7 +391,7 @@ spec = parallel $ around withTempDir do
             case txs of
                 first' : rest -> do
                     saveAll root [first']
-                    one <- loadManifest testKeys root book testPeer >>= either (fail . show) pure
+                    one <- loadManifest testKeys root book testPeer testPeer >>= either (fail . show) pure
                     saveAll' root [txId (fst first')] rest
                     m <- manifestOf root book
                     stored <- loaded root

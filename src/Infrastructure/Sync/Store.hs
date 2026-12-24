@@ -464,7 +464,7 @@ receiveManifest keys root peer from bytes = guarded $ withLock root peer do
                 existing <- doesFileExist file
                 previousBytes <- if existing then Just <$> readStrict file else pure Nothing
                 writeDurably root True file (LBS.fromStrict bytes)
-                checked <- loadManifest keys root book from
+                checked <- loadManifest keys root book peer from
                 case checked of
                     Right (Just (manifest, _))
                         | manifestPeer manifest == from

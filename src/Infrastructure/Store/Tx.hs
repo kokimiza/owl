@@ -427,7 +427,7 @@ loadObserved useCache keys root peer observed = do
                     pure cache
             manifest <- case observedManifest observed of
                 Nothing -> pure (Right Nothing)
-                Just bytes -> fmap Just <$> readManifestBytes keys root book peer bytes
+                Just bytes -> fmap Just <$> readManifestBytes keys root book peer peer bytes
             let
                 seen = case observedSeen observed of
                     SeenAbsent -> Just Map.empty

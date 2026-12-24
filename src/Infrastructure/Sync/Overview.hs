@@ -109,7 +109,7 @@ syncCounts keys root peer = do
     where
         unId (Id u) = u
         summaryOf book (Id other) =
-            loadManifest keys root book other >>= \case
+            loadManifest keys root book peer other >>= \case
                 Right (Just (manifest, _)) ->
                     pure
                         ( Just

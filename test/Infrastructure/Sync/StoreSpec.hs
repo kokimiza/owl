@@ -712,7 +712,7 @@ spec = parallel $ around withTempDir do
                     receiveManifest testKeys root testPeer testPeer (snd old) `shouldReturn` Right False
                     book <- maybe (fail "no book") pure . storedBookId =<< loaded root
                     manifest <-
-                        loadManifest testKeys root book testPeer >>= \case
+                        loadManifest testKeys root book testPeer testPeer >>= \case
                             Right (Just (m, _)) -> pure m
                             other -> fail ("manifest: " <> show other)
                     manifestSeq manifest `shouldBe` 2
