@@ -197,12 +197,8 @@ impl Rumors {
         heard
     }
 
-    /// 自端末の Discovery Lease の告知を覚える（新しく認証した端末へ渡すため）。
-    pub fn announce_lease(&mut self, announcement: Vec<u8>) {
-        self.remember_lease(announcement);
-    }
-
-    /// Lease の告知を聞く。初めてのものだけ `true`（owl に知らせて中継する）。
+    /// Lease の告知を、owl か他の端末から受け取る。初めてのものだけ `true`（他の端末へ送る）。
+    /// 覚えた告知は、新しく認証した端末にも渡す。
     /// 中身の検証は owl が行う。ここでは重複の中継だけを止める。
     pub fn hear_lease(&mut self, announcement: Vec<u8>) -> bool {
         if self.leases.contains(&announcement) {

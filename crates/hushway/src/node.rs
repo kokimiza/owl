@@ -1759,8 +1759,11 @@ impl Driver {
                 }
             },
             Command::AnnounceLease { announcement } => {
-                if !announcement.is_empty() && announcement.len() <= MAX_LEASE_ANNOUNCEMENT {
-                    self.rumors.announce_lease(announcement.clone());
+                // owl は保存済みの告知をまとめて渡すので、中継済みのものは重ねて送らない
+                if !announcement.is_empty()
+                    && announcement.len() <= MAX_LEASE_ANNOUNCEMENT
+                    && self.rumors.hear_lease(announcement.clone())
+                {
                     for conn in self.conns.iter_mut().filter(|c| c.gossip_open) {
                         conn.send_gossip_frame(
                             &GossipFrame::Lease(announcement.clone()),

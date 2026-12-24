@@ -229,9 +229,9 @@ fn t12_02_lease_announcements_round_trip_and_are_deduplicated() {
     assert!(rumors.hear_lease(announcement.clone()), "first time relays");
     assert!(!rumors.hear_lease(announcement.clone()), "duplicate does not relay");
     assert_eq!(rumors.known_leases(), vec![announcement]);
-    // 自分の告知も覚え、新しく認証した端末へ渡せる。
+    // 自分の告知も同じ入口で覚え、新しく認証した端末へ渡せる。
     let own = vec![0x11_u8; 64];
-    rumors.announce_lease(own.clone());
+    assert!(rumors.hear_lease(own.clone()), "own lease is sent once");
     assert!(rumors.known_leases().contains(&own));
     assert!(!rumors.hear_lease(own), "own lease coming back is a duplicate");
 }
