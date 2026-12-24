@@ -376,31 +376,32 @@ spec = do
                 decodeTx (LBS.take 40 bytes) `shouldSatisfy` rejected
                 decodeTx "" `shouldSatisfy` rejected
         it
-            "DR-043 rejects a field it does not know and a missing field, at every depth of every kind of event" $ do
-            rich <- richHistory
-            closing <- closingHistory
-            let
-                samples =
-                    Map.fromListWith
-                        (\_ first -> first)
-                        [ (tag, event)
-                        | bytes <- encodedHistory rich <> encodedHistory closing
-                        , event <- encodedEvents bytes
-                        , Just tag <- [eventTags event]
-                        ]
-            withFirstTx \bytes -> do
+            "DR-043 rejects a field it does not know and a missing field, at every depth of every kind of event"
+            $ do
+                rich <- richHistory
+                closing <- closingHistory
                 let
-                    withEvent event = tamper (atKey "events" (const (toJSON [event]))) bytes
-                    mutations =
-                        [ (show tag <> " " <> place, changed)
-                        | (tag, event) <- Map.toList samples
-                        , (place, changed) <- fieldMutations event
-                        ]
-                Map.size samples `shouldSatisfy` (> 100)
-                [tag | (tag, event) <- Map.toList samples, rejected (decodeTx (withEvent event))] `shouldBe` []
-                length mutations `shouldSatisfy` (> 1000)
-                [place | (place, changed) <- mutations, not (rejected (decodeTx (withEvent changed)))]
-                    `shouldBe` []
+                    samples =
+                        Map.fromListWith
+                            (\_ first -> first)
+                            [ (tag, event)
+                            | bytes <- encodedHistory rich <> encodedHistory closing
+                            , event <- encodedEvents bytes
+                            , Just tag <- [eventTags event]
+                            ]
+                withFirstTx \bytes -> do
+                    let
+                        withEvent event = tamper (atKey "events" (const (toJSON [event]))) bytes
+                        mutations =
+                            [ (show tag <> " " <> place, changed)
+                            | (tag, event) <- Map.toList samples
+                            , (place, changed) <- fieldMutations event
+                            ]
+                    Map.size samples `shouldSatisfy` (> 100)
+                    [tag | (tag, event) <- Map.toList samples, rejected (decodeTx (withEvent event))] `shouldBe` []
+                    length mutations `shouldSatisfy` (> 1000)
+                    [place | (place, changed) <- mutations, not (rejected (decodeTx (withEvent changed)))]
+                        `shouldBe` []
         it "DR-043 rejects an unknown or missing field in the header and the link of a transaction" $
             withFirstTx \bytes -> do
                 let
