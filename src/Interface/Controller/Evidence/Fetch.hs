@@ -13,19 +13,19 @@ import Data.UUID.Types (UUID)
 import Application.Port.Resolve.Reference (displayEvidenceIn, resolveEvidence)
 import Domain.Book (bookEvidence)
 import Domain.Membership (memberPeer)
-import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.IdResolution (ResolutionResult (..), resolveId)
 import Infrastructure.OpenBook
     ( FetchError (..)
     , KeyStore
+    , OpenBook (openedActor, openedPresence)
     , fetchOriginal
-    , openBook
     , openedRepository
     , openedState
     , peerMembers
     )
 import Interface.Catalog.Language (Language)
-import Interface.Catalog.Token (defaultActorName)
+import Interface.Cli (Subject)
+import Interface.Controller.Subject (openAs)
 import Interface.Presenter.Book.Maintenance (Outcome)
 import Interface.Presenter.Evidence.Fetch
 
@@ -35,6 +35,7 @@ import Interface.Presenter.Evidence.Fetch
 -}
 runFetchEvidence
     :: Language
+    -> Subject
     -> FilePath
     -> KeyStore
     -> UUID
@@ -44,9 +45,9 @@ runFetchEvidence
     -> Maybe Text
     -> [Text]
     -> IO Outcome
-runFetchEvidence lang exe keys peer book disk evidenceText fromText dials =
-    openBook keys peer (declaredUser defaultActorName) book >>= \case
-        Left err -> pure (presentFetchError lang (FetchStore err))
+runFetchEvidence lang subject exe keys peer book disk evidenceText fromText dials =
+    openAs lang subject keys peer book >>= \case
+        Left outcome -> pure outcome
         Right session
             | isNothing (openedRepository session) ->
                 pure (presentFetchError lang FetchNoBook)
@@ -59,7 +60,8 @@ runFetchEvidence lang exe keys peer book disk evidenceText fromText dials =
                             exe
                             keys
                             peer
-                            (declaredUser defaultActorName)
+                            (openedActor session)
+                            (openedPresence session)
                             book
                             disk
                             evidenceId

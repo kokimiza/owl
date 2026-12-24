@@ -102,7 +102,7 @@ withBook use = withTempDir \dir -> do
 -- | 最後の Tx の、明細のメモの値（2 行）。
 memosOf :: OpenBook -> IO (Id 'KTx, NonEmpty RecordedValue)
 memosOf book = do
-    tx <- lastOf "the Txs" (bookTransactionIds (openedState book))
+    tx <- lastOf "the tip" (openedTips book)
     case [v | v <- recordedValues book tx, recordedField v == "jlMemo"] of
         v : vs -> pure (tx, v :| vs)
         [] -> fail "no memo"
@@ -288,7 +288,7 @@ spec = describe "Infrastructure.OpenBook.Redaction" $ do
                         ceremony
                         together
             stored <- expectRight "a full replay" =<< loadBookFull (fixtureKeys f) (fixtureRoot f) testPeer
-            tx <- lastOf "the Txs" (bookTransactionIds (openedState book))
+            tx <- lastOf "the tip" (openedTips book)
             strip f (fixtureRoot f) stored tx [0]
             stripped <- expectRight "a full replay" =<< loadBookFull (fixtureKeys f) (fixtureRoot f) testPeer
             reportProblems (storedReport stripped) `shouldBe` [ValueMissing tx 0]
@@ -346,7 +346,7 @@ spec = describe "Infrastructure.OpenBook.Redaction" $ do
             actual `shouldBe` openedState source
         redactAll f memos =
             redactRecordedValues (fixtureBook f) True memos "本人の求め" >>= \case
-                Right (ValuesErased b) -> lastOf "the Txs" (bookTransactionIds (openedState b))
+                Right (ValuesErased b) -> lastOf "the tip" (openedTips b)
                 _ -> fail "not erased"
         -- 正本の Tx のファイルを、別の端末の帳簿に受信として渡す
         deliver f txs = do

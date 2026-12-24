@@ -215,7 +215,7 @@ import Interface.Controller.Deadline.ReopenDeadline
     , reopenDeadlineFields
     , reopenDeadlineUseCase
     )
-import Interface.Controller.Form (FieldError, Form, UseCase)
+import Interface.Controller.Form (FieldError, Form)
 import Interface.Controller.Journal.ReverseJournal (ReversalField, reversalUseCase)
 import Interface.Controller.Master.ApplyJournalTemplate
     ( ApplyJournalTemplateField (..)

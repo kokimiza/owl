@@ -7,10 +7,20 @@ module Infrastructure.OpenBook
 
       -- * パスキーの儀式（6.25.8。hasskey を使う入口は基盤層だけ）
     , PasskeyFailure (..)
+    , PasskeyProblem (..)
+    , passkeyProblem
     , registerPasskey
+    , Options
+    , StoredCredential
     , authenticatePasskey
     , authenticateStoredCredential
     , passkeyOptions
+    , phonePresence
+    , PhoneStep (..)
+    , phoneOptions
+    , phoneSignIn
+    , approvalCandidates
+    , cancellable
     , module Infrastructure.Originals
     , module Infrastructure.Statement
     , openLocator
@@ -33,6 +43,7 @@ module Infrastructure.OpenBook
     , Quarantined (..)
     , syncConflicts
     , resolveConflict
+    , ResolveFailure (..)
     , listQuarantine
     , discardQuarantine
     , syncCounts
@@ -54,7 +65,8 @@ module Infrastructure.OpenBook
     )
 where
 
-import Hasskey (Options, defaultOptions)
+import Data.Text (Text)
+import Hasskey (Options (..), Progress (..), StoredCredential, defaultOptions, qrSessionUri)
 
 import Application.Command.Merge
     ( ConflictKind (..)
@@ -62,6 +74,8 @@ import Application.Command.Merge
     , MergeError (..)
     , TrialBalanceDifference (..)
     )
+import Domain.Actor (ActorId, assertedEvidence)
+import Domain.Event (DomainEvent)
 import Infrastructure.ExportFile
 import Infrastructure.OpenBook.Actor
 import Infrastructure.OpenBook.Peers
@@ -70,10 +84,13 @@ import Infrastructure.OpenBook.Session
 import Infrastructure.Originals
 import Infrastructure.Passkey
     ( PasskeyFailure (..)
+    , PasskeyProblem (..)
     , authenticatePasskey
     , authenticateStoredCredential
+    , passkeyProblem
     , registerPasskey
     )
+import Infrastructure.Presence (approvalCandidates, cancellable)
 import Infrastructure.QrCode (renderQrCode)
 import Infrastructure.RuleData (bundledRulesDir, loadRuleSet)
 import Infrastructure.Statement
@@ -87,6 +104,7 @@ import Infrastructure.Sync.Overview (isWaitingReason, quarantineWaiting, syncCou
 import Infrastructure.Sync.Store
     ( QuarantineReason (..)
     , Quarantined (..)
+    , ResolveFailure (..)
     , discardQuarantine
     , listQuarantine
     , resolveConflict
@@ -108,3 +126,47 @@ import Infrastructure.Timing
 -- | スマートフォンとの本人確認の既定（QR を標準出力に示す）。
 passkeyOptions :: Options
 passkeyOptions = defaultOptions
+
+
+-- | スマートフォンでの確認の進み具合（画面に示す）。
+data PhoneStep
+    = -- | 読み取らせる QR（端末に表示する文字の図）。内容は一度きりの秘密なので、ログに残さない
+      ShowQr Text
+    | AwaitingPhone
+    | PhoneFound
+    | PhoneConnected
+
+
+-- | QR と進み具合を、標準出力ではなく @notify@ に渡す。
+phoneOptions :: (PhoneStep -> IO ()) -> Options
+phoneOptions notify =
+    defaultOptions {
+        optionShowQR = \session -> case renderQrCode (qrSessionUri session) of
+            Just image -> Right <$> notify (ShowQr image)
+            Nothing -> optionShowQR defaultOptions session
+        , optionProgress =
+            notify . \case
+                WaitingForPhone -> AwaitingPhone
+                PhoneNearby -> PhoneFound
+                ChannelEstablished -> PhoneConnected
+        }
+
+
+-- | スマートフォンで本人確認するサインイン。
+phoneSignIn :: Options -> SignInCeremony
+phoneSignIn = authenticatePasskey
+
+
+{- | スマートフォンでの承認。承認の対象（Tx のイベント）を @announce@ で示してから QR を出す。
+
+承認を求められるまで通信は始めない（FR-ACT-008）。
+-}
+phonePresence :: Options -> ([DomainEvent] -> IO ()) -> Maybe ActorId -> Bool -> Presence
+phonePresence options announce actor always = Presence actor always \request -> do
+    announce (requestEvents request)
+    fmap (assertedEvidence . snd)
+        <$> authenticatePasskey
+            options
+            (requestOrganization request)
+            (requestDigest request)
+            (map (requestApprover request,) (requestCredentials request))

@@ -288,7 +288,8 @@ requiredRoles = \case
 
 
 {- | 操作の権限を、Tx の Epoch の方針で判定する（AU5・AU11）。
-権限は検証済みの承認（'ApprovedBy'）でだけ示せる。サインイン（'SignedIn'）は承認の代わりにならない。
+権限は検証済みの承認（'ApprovedBy'）でだけ示せる。下書きの承認は、役割が足りないときはその理由で、
+足りるときは 'ApprovalMissing' で拒否する。サインイン（'SignedIn'）は承認の代わりにならない。
 -}
 authorizeOperation
     :: ActorRegistry -> Epoch -> Operation -> Maybe ApprovedBy -> Either [ActorError] ()
@@ -297,7 +298,7 @@ authorizeOperation reg e op approval = case policyAt e reg of
     ApprovalRequired -> case approval of
         Nothing -> Left [ApprovalMissing]
         Just by
-            | not (approvedIsVerified by) -> Left [ApprovalMissing]
             | approvedEpoch by /= e -> Left [ApprovalInvalid OtherEpoch]
             | approvedRole by `notElem` requiredRoles op -> Left [ApproverNotPermitted (approvedActor by)]
+            | not (approvedIsVerified by) -> Left [ApprovalMissing]
             | otherwise -> Right ()

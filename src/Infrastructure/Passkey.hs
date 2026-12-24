@@ -10,6 +10,8 @@
 module Infrastructure.Passkey
     ( organizationRPId
     , PasskeyFailure (..)
+    , PasskeyProblem (..)
+    , passkeyProblem
     , digestChallenge
     , storedCredentialFor
     , newCredentialFrom
@@ -27,11 +29,14 @@ import Data.Text (Text)
 import Data.UUID.Types (UUID)
 import Hasskey
     ( AssertionEvidence (..)
-    , HasskeyError
+    , BLEScanError (..)
+    , CTAPError (..)
+    , HasskeyError (..)
     , Options
     , RPId
     , RealmError
     , StoredCredential (..)
+    , TunnelError (..)
     , User (..)
     , authenticateChallenge
     , es256KeyBytes
@@ -90,7 +95,51 @@ data PasskeyFailure
       PasskeyUnavailable HasskeyError
     | -- | 登録簿の鍵が使えない・登録結果が不正
       PasskeyCredentialInvalid
-    deriving stock Show
+    | -- | 利用者がこの端末で中止した
+      PasskeyCancelled
+    deriving stock (Eq, Show)
+
+
+-- | 利用者に示す失敗の区別（FR-ACT-006）。通信の詳細（例外の文面など）は含めない。
+data PasskeyProblem
+    = PasskeyTimedOut
+    | PasskeyDeclined
+    | -- | この端末で Bluetooth の受信ができない
+      PasskeyUnsupported
+    | PasskeyConnectionLost
+    | -- | 応答を検証できない
+      PasskeyRejected
+    | PasskeyNotShown
+    | PasskeyCancelledHere
+    deriving stock (Bounded, Enum, Eq, Show)
+
+
+passkeyProblem :: PasskeyFailure -> PasskeyProblem
+passkeyProblem = \case
+    PasskeyCredentialInvalid -> PasskeyRejected
+    PasskeyCancelled -> PasskeyCancelledHere
+    PasskeyUnavailable failure -> case failure of
+        QRConfigurationFailed _ -> PasskeyNotShown
+        QRDisplayFailed _ -> PasskeyNotShown
+        ProximityFailed BLEScanTimedOut -> PasskeyTimedOut
+        ProximityFailed (BLEAdvertisementRejected _) -> PasskeyRejected
+        ProximityFailed _ -> PasskeyUnsupported
+        ChannelFailed TunnelTimedOut -> PasskeyTimedOut
+        ChannelFailed _ -> PasskeyConnectionLost
+        AuthenticatorFailed (CTAPStatus status)
+            | status `elem` declinedStatuses -> PasskeyDeclined
+            | status `elem` timedOutStatuses -> PasskeyTimedOut
+        AuthenticatorFailed _ -> PasskeyRejected
+        VerificationFailed _ -> PasskeyRejected
+        InvalidProximityTimeout _ -> PasskeyRejected
+        InvalidUserIdLength _ -> PasskeyRejected
+        InvalidChallengeLength _ -> PasskeyRejected
+        NoMatchingCredentials -> PasskeyRejected
+    where
+        -- CTAP 2.1 §6.3：OPERATION_DENIED・KEEPALIVE_CANCEL・NOT_ALLOWED
+        declinedStatuses = [0x27, 0x2D, 0x30]
+        -- TIMEOUT・USER_ACTION_TIMEOUT・ACTION_TIMEOUT
+        timedOutStatuses = [0x05, 0x2F, 0x3A]
 
 
 -- | ダイジェストの生の 32 バイト（hasskey のチャレンジ）。

@@ -19,7 +19,7 @@ import Application.Port.Book.CreateBook (CreateBookRequest)
 import Domain.Shared.Actor (declaredUser)
 import Infrastructure.OpenBook
 import Interface.Catalog.Language (Language (..))
-import Interface.Cli (Invocation (..), parseInvocation)
+import Interface.Cli (Invocation (..), parseCommand)
 import Interface.Controller.Book.Listing (runListing)
 import Interface.Controller.Book.Operate (runOperation)
 import Interface.Controller.Book.Status (runStatus)
@@ -51,14 +51,14 @@ withCommandsIn request body = withTempDir \dir -> do
     _ <- runUseCase initial (\env st -> createBook env st request) >>= either (fail . show) pure
     body root (run keys root)
     where
-        run keys root args = case parseInvocation (args <> ["--book", root]) of
-            Right (Operate book operation) -> runOperation English keys testPeer book operation
-            Right (ReadBook book wanted) -> runListing English keys testPeer book wanted
-            Right (StatusBook book period) -> runStatus English keys testPeer book period
-            Right (Deadlines book action) -> runDeadlines English keys testPeer book action
-            Right (HistoryBook book action) -> runHistory English keys testPeer book action
-            Right (RedactBook book action) -> runRedaction English keys testPeer book action
-            Right (Originals book disk action) -> runOriginals English "" keys testPeer book disk action
+        run keys root args = case parseCommand (args <> ["--book", root]) of
+            Right (subject, Operate book operation) -> runOperation English subject keys testPeer book operation
+            Right (_, ReadBook book wanted) -> runListing English keys testPeer book wanted
+            Right (_, StatusBook book period) -> runStatus English keys testPeer book period
+            Right (subject, Deadlines book action) -> runDeadlines English subject keys testPeer book action
+            Right (subject, HistoryBook book action) -> runHistory English subject keys testPeer book action
+            Right (subject, RedactBook book action) -> runRedaction English subject keys testPeer book action
+            Right (subject, Originals book disk action) -> runOriginals English subject "" keys testPeer book disk action
             other -> fail ("not a command these tests run: " <> show other)
 
 

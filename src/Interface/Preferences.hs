@@ -9,6 +9,8 @@ module Interface.Preferences
     , PreferencesError (..)
     , defaultPreferences
     , pulseChoices
+    , sessionChoices
+    , sessionLength
     , loadPreferences
     , savePreferences
     , preferencesFile
@@ -21,10 +23,11 @@ module Interface.Preferences
 where
 
 import Control.Exception (IOException, try)
-import Data.Aeson (FromJSON (..), ToJSON (..), object, withObject, (.:), (.:?), (.=))
+import Data.Aeson (FromJSON (..), ToJSON (..), object, withObject, (.!=), (.:), (.:?), (.=))
 import Data.Aeson.Types (Parser)
 import Data.Maybe (mapMaybe)
 import Data.Text (Text)
+import Data.Time.Clock (NominalDiffTime)
 import Haraglide.Locale (LocalePreference (..), mkLocale, resolveLocale)
 import System.Directory
     ( XdgDirectory (..)
@@ -86,6 +89,12 @@ data Preferences = Preferences {
     -- ^ 通信の表示の行が消えるまでの秒数（'pulseChoices' のどれか）
     , prefDefaultActor :: Maybe Text
     -- ^ この端末の既定の利用者（Actor ID、6.25.3）。秘密ではない
+    , prefSignInAtStart :: Bool
+    -- ^ 画面を開いたときにサインインを求める
+    , prefSessionHours :: Int
+    -- ^ サインインの長さ（'sessionChoices' のどれか）
+    , prefSignOutAtExit :: Bool
+    -- ^ 画面を閉じるときにサインアウトする
     }
     deriving stock (Eq, Show)
 
@@ -97,12 +106,21 @@ data PreferencesError
 
 
 defaultPreferences :: Preferences
-defaultPreferences = Preferences Japanese Business 6 Nothing
+defaultPreferences = Preferences Japanese Business 6 Nothing True 12 False
 
 
 -- | 選べる秒数（昇順）。
 pulseChoices :: [Int]
 pulseChoices = [2, 4, 6, 8, 10, 15, 20, 30]
+
+
+-- | 選べるサインインの長さ（時間、昇順）。最大は 12 時間（6.25.3）。
+sessionChoices :: [Int]
+sessionChoices = [1, 2, 4, 8, 12]
+
+
+sessionLength :: Preferences -> NominalDiffTime
+sessionLength p = fromIntegral (prefSessionHours p) * 60 * 60
 
 
 -- | 保存先：利用者の設定のフォルダ（Windows では @%APPDATA%\\owl@）。
@@ -151,6 +169,9 @@ instance ToJSON Stored where
             , "theme" .= themeCode (prefTheme p)
             , "pulseSeconds" .= prefPulseSeconds p
             , "defaultActor" .= prefDefaultActor p
+            , "signInAtStart" .= prefSignInAtStart p
+            , "sessionHours" .= prefSessionHours p
+            , "signOutAtExit" .= prefSignOutAtExit p
             ]
 
 
@@ -166,6 +187,11 @@ instance FromJSON Stored where
                         <*> (o .: "theme" >>= fromCode themeCode)
                         <*> (o .: "pulseSeconds" >>= \s -> if s `elem` pulseChoices then pure s else fail "duration")
                         <*> o .:? "defaultActor"
+                        <*> o .:? "signInAtStart" .!= prefSignInAtStart defaultPreferences
+                        <*> ( o .:? "sessionHours" .!= prefSessionHours defaultPreferences
+                                >>= \h -> if h `elem` sessionChoices then pure h else fail "session length"
+                            )
+                        <*> o .:? "signOutAtExit" .!= prefSignOutAtExit defaultPreferences
 
 
 fromCode :: (Bounded a, Enum a) => (a -> Text) -> Text -> Parser a
@@ -255,12 +281,13 @@ loadDefaultActor = do
     pure (either (const Nothing) prefDefaultActor loaded)
 
 
--- | 既定の利用者を保存する。他の設定は保つ。
-saveDefaultActor :: Text -> IO ()
-saveDefaultActor actor = do
-    file <- preferencesFile
-    loaded <- loadPreferences file
-    let
-        base = either (const defaultPreferences) id loaded
-    _ <- savePreferences file base {prefDefaultActor = Just actor}
-    pure ()
+{- | 既定の利用者を保存する。他の設定は今使っている値を保つ（まだ保存していなければ、言語は環境から決めた値）。
+設定が読めなければ、上書きせずに理由を返す。
+-}
+saveDefaultActor :: Text -> IO (Either PreferencesError ())
+saveDefaultActor actor =
+    loadChosenPreferences >>= \case
+        (_, Left unreadable) -> pure (Left unreadable)
+        (chosen, Right _) -> do
+            file <- preferencesFile
+            savePreferences file chosen {prefDefaultActor = Just actor}

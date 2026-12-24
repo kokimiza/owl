@@ -43,23 +43,22 @@ import Domain.Book
     , bookContracts
     )
 import Domain.Contract (contractId)
-import Domain.Shared.Actor (declaredUser)
 import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Contract
 import Interface.Catalog.Language (Language)
-import Interface.Catalog.Token (defaultActorName)
-import Interface.Cli (ContractAction (..))
+import Interface.Cli (ContractAction (..), Subject)
+import Interface.Controller.Subject (openAs)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Contract.List (presentContractRow, presentContracts)
-import Interface.Presenter.Failure (labelsFor, plainLabels, presentFailure)
+import Interface.Presenter.Failure (labelsFor, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Query.ContractView (contractView, rowContract)
 
 
-runContracts :: Language -> KeyStore -> UUID -> FilePath -> ContractAction -> IO Outcome
-runContracts lang keys peer root action =
-    openBook keys peer (declaredUser defaultActorName) root >>= \case
-        Left err -> pure (Outcome (presentFailure lang plainLabels (NotSaved err)) 4)
+runContracts :: Language -> Subject -> KeyStore -> UUID -> FilePath -> ContractAction -> IO Outcome
+runContracts lang subject keys peer root action =
+    openAs lang subject keys peer root >>= \case
+        Left outcome -> pure outcome
         Right book
             | isNothing (openedRepository book) ->
                 pure (Outcome (Notice Failed [noBookText lang]) 4)

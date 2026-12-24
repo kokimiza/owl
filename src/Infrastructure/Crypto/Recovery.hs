@@ -334,16 +334,16 @@ freshSlot keys repo peer slot =
             pure key
 
 
--- | 復旧コードがパッケージを開け、この端末の鍵と一致するか（鍵は変えない）。
+-- | 復旧コードがパッケージを開け、この端末の鍵と一致すれば、パッケージの最新のデータ鍵の版を返す（鍵は変えない）。
 verifyRecoveryPackage
-    :: KeyStore -> UUID -> UUID -> RecoveryCode -> ByteString -> IO Bool
+    :: KeyStore -> UUID -> UUID -> RecoveryCode -> ByteString -> IO (Maybe Word32)
 verifyRecoveryPackage keys repo peer (RecoveryCode code) package =
     case openPackage repo code package of
-        Left _ -> pure False
+        Left _ -> pure Nothing
         Right (Package _ root _ versions) -> do
             heldRoot <- readKey keys repo peer RootKey
             held <- traverse heldVersion (zip [1 ..] versions)
-            pure (same heldRoot root && and held)
+            pure (if same heldRoot root && and held then Just (fromIntegral (length versions)) else Nothing)
     where
         same held expected = case held of
             Right (Just bytes) -> BA.constEq bytes expected

@@ -21,7 +21,10 @@ module Infrastructure.OpenBook.Peers
     , changePeerRole
     , revokeWithRotation
     , rotateWithDistribution
+    , openForRecovery
     , recoverOwnership
+    , PasskeyReset (..)
+    , Recovered (..)
     , InviteCode (..)
     , decodeInviteCode
     , encodeInviteCode
@@ -34,7 +37,7 @@ import Control.Concurrent.MVar (MVar, newEmptyMVar, takeMVar, tryPutMVar)
 import Control.Monad (unless, void, when)
 import Control.Monad.Except (ExceptT (..), runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
-import Crypto.Error (CryptoFailable (..))
+import Crypto.Error (maybeCryptoError)
 import Crypto.Random (getRandomBytes)
 import Data.Aeson (object, (.:), (.=))
 import Data.ByteString (ByteString)
@@ -73,9 +76,10 @@ import Application.Port.Membership.RecordDataKeyRotation (RecordDataKeyRotationR
 import Application.Port.Membership.RecordInvitationFailure (RecordInvitationFailureRequest (..))
 import Application.Port.Membership.RecoverOwner (RecoverOwnerRequest (..))
 import Application.Port.Membership.RevokePeer (RevokePeerRequest (..))
+import Domain.Actor (ActorClaim (..), ActorId, NewCredential)
 import Domain.Book (BookError (..), BookId, BookState, bookMembership)
 import Domain.Membership
-import Domain.Shared.Actor (declaredUser)
+import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.Reason (Reason)
@@ -91,6 +95,7 @@ import Infrastructure.Engine
     )
 import Infrastructure.Ipc.Message (Address, Exporter, exporterBytes, parseAddress, unspecifiedFor)
 import Infrastructure.Membership
+import Infrastructure.OpenBook.Actor (runProofUseCase)
 import Infrastructure.OpenBook.Session
 import Infrastructure.PairingLog (PairingFailure (..), logPairingFailure)
 import Infrastructure.Store.Identity (loadIdentity)
@@ -423,7 +428,13 @@ admitJoiner session terms approve exporter claimed proof = runExceptT do
         withExceptT
             (\e -> (ResponseUnprepared, Just e))
             ( ExceptT
-                (preparePairResponse session (bookMembership (committedState committed)) terms (Id claimed) exchange)
+                ( preparePairResponse
+                    session
+                    (bookMembership (committedState (preparedTx committed)))
+                    terms
+                    (Id claimed)
+                    exchange
+                )
             )
     pure
         PendingJoin {
@@ -763,88 +774,67 @@ changePeerRole session peer role = do
 -}
 revokeWithRotation
     :: OpenBook -> PeerId -> Reason -> RecoveryCode -> IO (Either PeerError (OpenBook, Epoch))
-revokeWithRotation session0 target reason code = do
-    ensured <- ensureOrganization session0
-    case ensured of
-        Left e -> pure (Left e)
-        Right session -> case openedRepository session of
-            Nothing -> pure (Left PeerNoBook)
-            Just (Id repository) -> do
-                package <- readStrict (recoveryFile (openedRoot session))
-                verified <-
-                    verifyRecoveryPackage (openedKeys session) repository (openedPeer session) code package
-                if not verified
-                    then pure (Left PeerRecoveryCodeMismatch)
-                    else do
-                        let
-                            newVersion = membershipDataKeyVersion (membershipOf session) + 1
-                        revoked <-
-                            useCase
-                                session
-                                ( \env state ->
-                                    revokePeer
-                                        env
-                                        state
-                                        (RevokePeerRequest target reason newVersion)
-                                )
-                        case revoked of
-                            Left e -> pure (Left e)
-                            Right (session', _) -> do
-                                rotated <-
-                                    rotateBookKeys
-                                        (openedKeys session')
-                                        (openedRoot session')
-                                        (openedPeer session')
-                                        code
-                                case rotated of
-                                    Left e -> pure (Left (PeerStore e))
-                                    Right version
-                                        | version /= newVersion -> pure (Left PeerKeyUnavailable)
-                                        | otherwise -> do
-                                            distributed <- distributeEnvelopes session'
-                                            case distributed of
-                                                Left e -> pure (Left e)
-                                                Right () ->
-                                                    pure
-                                                        ( Right
-                                                            ( session'
-                                                            , membershipEpoch (membershipOf session')
-                                                            )
-                                                        )
+revokeWithRotation session0 target reason code = runExceptT do
+    session <- ExceptT (ensureOrganization session0)
+    held <- heldKeyVersion session code
+    let
+        version = nextKeyVersion session
+    (session', _) <-
+        ExceptT
+            (useCase session \env state -> revokePeer env state (RevokePeerRequest target reason version))
+    renewKeys session' code held version
+    ExceptT (distributeEnvelopes session')
+    pure (session', membershipEpoch (membershipOf session'))
 
 
--- | 鍵を更新し、記録して、他の構成員へ新しい版を配る（9.8.4）。
+{- | 鍵を更新し、記録して、他の構成員へ新しい版を配る（9.8.4）。
+
+記録する Tx（承認が要るなら承認を含む）を先に用意し、鍵を更新してから保存する。承認を得られなければ鍵を変えない。
+鍵の更新の後で止まっても、次の実行は既に作った版をそのまま記録する。
+-}
 rotateWithDistribution
     :: OpenBook -> RecoveryCode -> IO (Either PeerError (OpenBook, Word32))
-rotateWithDistribution session0 code = do
-    ensured <- ensureOrganization session0
-    case ensured of
-        Left e -> pure (Left e)
-        Right session -> do
-            rotated <-
+rotateWithDistribution session0 code = runExceptT do
+    session <- ExceptT (ensureOrganization session0)
+    held <- heldKeyVersion session code
+    let
+        version = nextKeyVersion session
+    prepared <-
+        withExceptT PeerFailure . ExceptT $
+            prepareUseCase session \env state ->
+                recordDataKeyRotation env state (RecordDataKeyRotationRequest version)
+    renewKeys session code held version
+    reopened <- withExceptT PeerStore (ExceptT (reopenBook session))
+    (saved, _) <- withExceptT PeerFailure (ExceptT (saveCommitted reopened prepared))
+    ExceptT (distributeEnvelopes saved)
+    pure (saved, version)
+
+
+-- | 帳簿に次に記録するデータ鍵の版。
+nextKeyVersion :: OpenBook -> Word32
+nextKeyVersion session = membershipDataKeyVersion (membershipOf session) + 1
+
+
+-- | 復旧コードとこの端末の鍵を確かめ、復旧パッケージの最新の版を返す（何も変えない）。
+heldKeyVersion :: OpenBook -> RecoveryCode -> ExceptT PeerError IO Word32
+heldKeyVersion session code = do
+    Id repository <- maybe (throwError PeerNoBook) pure (openedRepository session)
+    package <- liftIO (readStrict (recoveryFile (openedRoot session)))
+    verified <-
+        liftIO (verifyRecoveryPackage (openedKeys session) repository (openedPeer session) code package)
+    maybe (throwError PeerRecoveryCodeMismatch) pure verified
+
+
+-- | データ鍵を @version@ まで更新する。前に途中で止まって既にその版があれば、何もしない。
+renewKeys :: OpenBook -> RecoveryCode -> Word32 -> Word32 -> ExceptT PeerError IO ()
+renewKeys session code held version
+    | held == version = pure ()
+    | held > version = throwError PeerKeyUnavailable
+    | otherwise = do
+        renewed <-
+            withExceptT PeerStore . ExceptT $
                 rotateBookKeys (openedKeys session) (openedRoot session) (openedPeer session) code
-            case rotated of
-                Left e -> pure (Left (PeerStore e))
-                Right version -> do
-                    reopened <-
-                        reopenBook session
-                    case reopened of
-                        Left e -> pure (Left (PeerStore e))
-                        Right session' -> do
-                            recorded <-
-                                useCase
-                                    session'
-                                    ( \env state ->
-                                        recordDataKeyRotation
-                                            env
-                                            state
-                                            (RecordDataKeyRotationRequest version)
-                                    )
-                            case recorded of
-                                Left e -> pure (Left e)
-                                Right (session'', _) -> do
-                                    distributed <- distributeEnvelopes session''
-                                    pure ((session'', version) <$ distributed)
+        renewKeys session code renewed version
 
 
 -- | 現在の構成員（自端末以外）へ、すべての版の鍵を包装して正本に置く。
@@ -879,58 +869,60 @@ distributeEnvelopes session = case (openedRepository session, membershipOrganiza
         membership = membershipOf session
 
 
+-- | 復旧コードで帳簿の鍵をこの端末に戻し、帳簿を開く（9.8.5）。正本は変えない。
+openForRecovery
+    :: KeyStore -> UUID -> Actor -> FilePath -> RecoveryCode -> IO (Either PeerError OpenBook)
+openForRecovery keys peer actor root code = runExceptT do
+    withExceptT PeerStore (ExceptT (recoverBookKeys keys root peer code))
+    withExceptT PeerStore (ExceptT (openBook keys peer actor root))
+
+
+-- | 復旧に合わせて初期化する利用者のパスキー：利用者・新しいパスキー・その所有の証明を得る手順（AU7・AU12）。
+data PasskeyReset = PasskeyReset ActorId NewCredential ProofCeremony
+
+
+-- | 復旧の結果。復旧の記録の後で鍵の更新だけができなかったときは、その理由を持つ。
+data Recovered = Recovered {
+    recoveredEpoch :: Epoch
+    , recoveredKeysPending :: Maybe PeerError
+    }
+    deriving stock (Eq, Show)
+
+
 {- | Organization Root 鍵で新しい Owner として復旧する（9.8.5）。
-既存の構成員はすべて失効し、鍵も更新する。
+既存の構成員はすべて失効し、鍵も更新する。パスキーの初期化は、復旧と同じ Tx でだけ行う（AU7）。
+
+復旧と鍵の更新は別の Tx である。承認必須の方針では鍵の更新に Owner の承認が要るため、
+足したパスキーは復旧の Tx の後の Epoch で初めて使える（AU12）。
 -}
 recoverOwnership
-    :: KeyStore -> UUID -> FilePath -> RecoveryCode -> IO (Either PeerError Epoch)
-recoverOwnership keys peer root code = do
-    recovered <- recoverBookKeys keys root peer code
-    case recovered of
-        Left e -> pure (Left (PeerStore e))
-        Right () -> do
-            opened <- openBook keys peer (declaredUser "owner") root
-            case opened of
-                Left e -> pure (Left (PeerStore e))
-                Right session -> case openedRepository session of
-                    Nothing -> pure (Left PeerNoBook)
-                    Just (Id repository) -> do
-                        rootSeed <- readKey keys repository peer RootKey
-                        public <- ownPublicKeys keys repository peer
-                        case (rootSeed, public, membershipOrganization (membershipOf session)) of
-                            (Right (Just seed), Just (signing, exchange), Just org) ->
-                                case Ed.secretKey (BA.convert seed :: ByteString) of
-                                    CryptoFailed _ -> pure (Left PeerKeyUnavailable)
-                                    CryptoPassed secret -> do
-                                        let
-                                            signature =
-                                                BA.convert
-                                                    ( Ed.sign
-                                                        secret
-                                                        (Ed.toPublic secret)
-                                                        ( ownerRecoveryMessage
-                                                            org
-                                                            (membershipEpoch (membershipOf session))
-                                                            (Id peer)
-                                                            signing
-                                                            exchange
-                                                        )
-                                                    )
-                                        recorded <-
-                                            useCase
-                                                session
-                                                ( \env state ->
-                                                    recoverOwner
-                                                        env
-                                                        state
-                                                        (RecoverOwnerRequest (Id peer) signing exchange signature)
-                                                )
-                                        case recorded of
-                                            Left e -> pure (Left e)
-                                            Right (session', _) -> do
-                                                rotated <- rotateWithDistribution session' code
-                                                pure
-                                                    ( membershipEpoch (membershipOf session')
-                                                        <$ rotated
-                                                    )
-                            _ -> pure (Left PeerNoOrganization)
+    :: OpenBook -> RecoveryCode -> Maybe PasskeyReset -> IO (Either PeerError Recovered)
+recoverOwnership session code reset = runExceptT do
+    Id repository <- maybe (throwError PeerNoBook) pure (openedRepository session)
+    org <- maybe (throwError PeerNoOrganization) pure (membershipOrganization (membershipOf session))
+    let
+        keys = openedKeys session
+        peer = openedPeer session
+        keyOf = maybe (throwError PeerKeyUnavailable) pure
+    (signing, exchange) <- liftIO (ownPublicKeys keys repository peer) >>= keyOf
+    seed <- liftIO (readKey keys repository peer RootKey) >>= keyOf . either (const Nothing) id
+    secret <- keyOf (maybeCryptoError (Ed.secretKey (BA.convert seed :: ByteString)))
+    let
+        message =
+            ownerRecoveryMessage org (membershipEpoch (membershipOf session)) (Id peer) signing exchange
+        signature = BA.convert (Ed.sign secret (Ed.toPublic secret) message)
+        request passkey = RecoverOwnerRequest (Id peer) signing exchange signature passkey
+        recover passkey env state = recoverOwner env state (request passkey)
+    (saved, _) <- withExceptT PeerFailure . ExceptT $ case reset of
+        Nothing -> runUseCase session {openedPresence = Nothing} (recover Nothing)
+        Just (PasskeyReset actor new ceremony) ->
+            runProofUseCase
+                session {openedActor = User (Registered actor)}
+                ceremony
+                (recover (Just (actor, new)))
+    rotated <- liftIO (rotateWithDistribution saved {openedPresence = openedPresence session} code)
+    pure
+        Recovered {
+            recoveredEpoch = membershipEpoch (membershipOf saved)
+            , recoveredKeysPending = either Just (const Nothing) rotated
+            }

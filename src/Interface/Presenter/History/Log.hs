@@ -27,7 +27,7 @@ import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
 import Domain.Label (labelNameText)
-import Domain.Shared.Actor (actorNameText)
+import Domain.Shared.Actor (Actor)
 import Domain.Shared.Id (Id, Kind (KTx))
 import Domain.Shared.IdResolution (displayIdAmong, displayRecordAmong)
 import Domain.Shared.Reason (reasonToText)
@@ -44,11 +44,13 @@ data LogFormat = LogFormat {
     -- ^ 帳簿の全 Tx の中で一意な短縮 ID
     , formatRecord :: Maybe Text -> UUID -> Text
     -- ^ 種類の接頭辞と、帳簿の Tx と記録の識別子の中で一意な末尾の桁
+    , formatSubject :: Actor -> Text
+    -- ^ 記録の主体の名前と、本人確認の段
     }
 
 
 -- | @known@ は帳簿の全 Tx、@mentioned@ は帳簿の Tx と記録の識別子のすべて（'Query.Log.mentionedIds'）。
-logFormat :: TimeZone -> [Id 'KTx] -> [UUID] -> LogFormat
+logFormat :: TimeZone -> [Id 'KTx] -> [UUID] -> (Actor -> Text) -> LogFormat
 logFormat zone known mentioned = LogFormat zone (displayIdAmong known) (displayRecordAmong mentioned)
 
 
@@ -64,7 +66,7 @@ presentEntry lang format e =
         ( LogHeader
             (short (logTx e))
             (T.pack (iso8601Show (utcToZonedTime (formatZone format) (logRecordedAt e))))
-            (actorNameText (logActor e))
+            (formatSubject format (logActor e))
             (maybe (say UnknownPeer) UUID.toText (logPeer e))
         )
         : kindLines

@@ -11,6 +11,7 @@ module Interface.Presenter.Failure
     , labelsFor
     , plainLabels
     , errorName
+    , passkeyReason
     )
 where
 
@@ -27,7 +28,15 @@ import Application.Command.Error (AppError (..))
 import Application.Port.Resolve.Reference (displayEntryIn)
 import Domain.Book (BookError (..), BookState, bookChart, bookLedger)
 import Domain.Shared.Id (displayId)
-import Infrastructure.OpenBook (Failure (..), StoreError (..), StoreReason (..))
+import Infrastructure.OpenBook
+    ( ApprovalFailure (..)
+    , Failure (..)
+    , PasskeyFailure
+    , PasskeyProblem (..)
+    , StoreError (..)
+    , StoreReason (..)
+    , passkeyProblem
+    )
 import Interface.Catalog.Failure
 import Interface.Catalog.Failure.Journal (journalExplanation)
 import Interface.Catalog.Failure.Master (masterExplanation)
@@ -77,6 +86,9 @@ presentFailure lang labels =
         Refused e -> refused e
         NotSaved e -> notSaved e
         Diverged -> [say DivergedMessage, say MergeFirst]
+        Unapproved NoApprover -> [say NoApproverMessage]
+        Unapproved DraftChanged -> [say DraftChangedMessage]
+        Unapproved (PresenceFailed e) -> [say UnapprovedMessage, say (passkeyReason e)]
     where
         say = failureText lang
         refused = \case
@@ -119,6 +131,18 @@ presentFailure lang labels =
             -- 読めなかった（書込の失敗ではない）ので、フォルダの権限と空き容量の案内は出さない
             StoreFailed ChangedWhileReading -> [storeReasonText lang ChangedWhileReading]
             StoreFailed reason -> [say (WriteFailed (storeReasonText lang reason)), say CheckFolder]
+
+
+-- | 本人確認ができなかった理由（FR-ACT-006：中断・拒否・時間切れ・通信の失敗を区別する）。
+passkeyReason :: PasskeyFailure -> FailureMessage
+passkeyReason failure = case passkeyProblem failure of
+    PasskeyTimedOut -> PasskeyTimedOutMessage
+    PasskeyDeclined -> PasskeyDeclinedMessage
+    PasskeyUnsupported -> PasskeyUnsupportedMessage
+    PasskeyConnectionLost -> PasskeyConnectionMessage
+    PasskeyRejected -> PasskeyRejectedMessage
+    PasskeyNotShown -> PasskeyDisplayMessage
+    PasskeyCancelledHere -> PasskeyCancelledMessage
 
 
 {- | 規則の名前（構成子）だけを示す。包む構成子（@…Error@）は中身の名前まで辿る。

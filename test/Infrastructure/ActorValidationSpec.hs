@@ -196,7 +196,7 @@ spec = describe "受信側の本人確認の検証（6.25.4 9.11.6）" $ do
             (value2, body2) = bodyOf (Epoch 4) (User (Registered alice)) [peerInvite] []
         validateActorTx approvalRequired value2 body2 `shouldBe` Left MissingApproval
 
-    it "承認の改変・別の Tx への移し替えは拒否する（AU3）" $ do
+    it "AC-102 承認の改変・別の Tx への移し替えは拒否する（AU3）" $ do
         (value, body) <- approvedTx (Epoch 4) [peerInvite]
         let
             tampered = case txActor (bodyHeader body) of

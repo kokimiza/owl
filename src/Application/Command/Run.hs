@@ -13,6 +13,7 @@ import Control.Monad (foldM)
 import Data.Bifunctor (first)
 import Data.Foldable (toList, traverse_)
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
+import Data.Maybe (isJust)
 
 import Application.Command.Env
 import Application.Command.Error
@@ -94,7 +95,7 @@ checkApproval :: CommandEnv -> BookState -> NonEmpty BookCommand -> Either AppEr
 checkApproval env state commands = case bookActors state of
     Nothing -> Right ()
     Just registry
-        | envDraft env -> Right ()
+        | envDraft env -> traverse_ (draftOperation . operationOf) (toList commands)
         | otherwise -> do
             case envApproval env of
                 Just by
@@ -106,6 +107,12 @@ checkApproval env state commands = case bookActors state of
             traverse_ checkOperation (toList commands)
         where
             epoch = membershipEpoch (bookMembership state)
+            -- 下書き：まだ承認がないことだけを見逃す。役割の足りない利用者は、確認を求める前に断る
+            draftOperation = \case
+                Nothing -> Right ()
+                Just operation -> case authorizeOperation registry epoch operation (envApproval env) of
+                    Left [ApprovalMissing] | isJust (envApproval env) -> Right ()
+                    result -> first (Rejected . map BookActorError) result
             checkOperation command = case operationOf command of
                 Nothing -> Right ()
                 Just operation -> do

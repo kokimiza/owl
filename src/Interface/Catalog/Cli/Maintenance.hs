@@ -17,6 +17,8 @@ module Interface.Catalog.Cli.Maintenance
     , migrationDoneText
     , recoveredVerifiedText
     , keysRotatedText
+    , passkeyResetText
+    , recoveredKeysPendingText
     )
 where
 
@@ -81,6 +83,14 @@ migrationDoneText lang = migrationDone (localeOf lang)
 
 recoveredVerifiedText :: Language -> Int -> Text
 recoveredVerifiedText lang = recoveredVerified (localeOf lang)
+
+
+passkeyResetText :: Language -> Text
+passkeyResetText lang = passkeyReset (localeOf lang)
+
+
+recoveredKeysPendingText :: Language -> Text
+recoveredKeysPendingText lang = recoveredKeysPending (localeOf lang)
 
 
 keysRotatedText :: Language -> Int -> Text

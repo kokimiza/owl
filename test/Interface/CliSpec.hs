@@ -410,7 +410,7 @@ spec = describe "parseLaunch" $ do
                 ]
                 `shouldBe` replicate 12 (Left (CommandUsage Peer))
         it "keeps recover and rotate-keys" $ do
-            parseInvocation ["peer", "recover"] `shouldBe` Right (RecoverBook ".")
+            parseInvocation ["peer", "recover"] `shouldBe` Right (RecoverBook "." Nothing)
             parseInvocation ["peer", "rotate-keys", "--book", "books"]
                 `shouldBe` Right (RotateKeysBook "books")
 
@@ -1011,3 +1011,34 @@ spec = describe "parseLaunch" $ do
                 `shouldBe` Right (ExplainBook "b" (ExplainAction (ExplainEntity "JE-1")))
             map parseInvocation [["show"], ["show", "balance", "PPE"], ["show", "JE-1", "JE-2"]]
                 `shouldBe` replicate 3 (Left (CommandUsage ShowCommand))
+    describe "10.3 操作の主体の指定（FR-ACT-003 FR-ACT-005）" do
+        it "--actor と --approve を、記録する操作のどの位置でも受け取り、残りの引数の意味を変えない" do
+            let
+                plain = ["actor", "role", "Bob", "owner"]
+            invocation <- either (fail . show) pure (parseInvocation plain)
+            parseCommand (plain <> ["--approve"]) `shouldBe` Right (Subject Nothing True, invocation)
+            parseCommand (["--actor", "Alice"] <> plain)
+                `shouldBe` Right (Subject (Just "Alice") False, invocation)
+            parseCommand plain `shouldBe` Right (usualSubject, invocation)
+        it "UX-012 記録しない操作では、黙って捨てずに拒否する" do
+            map
+                parseCommand
+                [ ["log", "--approve"]
+                , ["check", "--actor", "Alice"]
+                , ["actor", "list", "--approve"]
+                , ["evidence", "search", "--approve"]
+                ]
+                `shouldSatisfy` all (either isUnused (const False))
+        it "値のない --actor と、二度の指定を拒否する" do
+            parseCommand ["close", "2027-01", "--actor"] `shouldBe` Left (MissingValue "--actor")
+            parseCommand ["close", "2027-01", "--actor", "--approve"] `shouldBe` Left (MissingValue "--actor")
+            parseCommand ["close", "2027-01", "--approve", "--approve"]
+                `shouldBe` Left (DuplicateOption "--approve")
+        it "AC-104 復旧で初期化する利用者とラベルを受け取り、ラベルだけの指定は使い方を示す" do
+            parseInvocation ["peer", "recover", "--reset-passkey", "Alice", "--label", "new phone"]
+                `shouldBe` Right (RecoverBook "." (Just (PasskeyResetInput "Alice" (Just "new phone"))))
+            parseInvocation ["peer", "recover", "--label", "new phone"] `shouldBe` Left (CommandUsage Recover)
+    where
+        isUnused = \case
+            UnusedOption _ -> True
+            _ -> False

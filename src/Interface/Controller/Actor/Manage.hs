@@ -11,6 +11,7 @@ module Interface.Controller.Actor.Manage
     )
 where
 
+import Data.Bifunctor (first)
 import Data.Functor ((<&>))
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
@@ -19,60 +20,51 @@ import Data.Time.Format.ISO8601 (iso8601Show)
 import Data.UUID.Types (UUID)
 
 import Data.Text qualified as T
-import Data.UUID.Types qualified as UUID
 
 import Application.Command.Actor.Manage
-    ( addCredential
-    , changeActorRole
+    ( changeActorRole
     , changeApprovalPolicy
     , inviteActor
     , joinActor
-    , registerActor
     , retireActor
     , revokeCredential
-    , signInActor
-    , signOutActor
     )
-import Application.Command.Env (CommandEnv, Committed)
-import Application.Command.Error (AppError)
 import Domain.Actor
     ( ActorId
-    , ActorRole (..)
     , ApprovalPolicy (..)
     , CredentialId
     , InvitationTarget (..)
-    , SessionTerms (..)
     , findInvitation
     , hashInvitationSecret
     , invitationTarget
-    , maxSessionLength
-    , sessionDigest
     )
 import Domain.Actor.Approval (ActorClaim (..))
-import Domain.Book (BookState, bookActors, bookIdentity, bookMembership)
+import Domain.Book (bookActors, bookIdentity, bookMembership)
 import Domain.Book.Settings (bookId)
 import Domain.Membership (membershipEpoch, membershipOrganization)
-import Domain.Shared.Actor (Actor (..), declaredUser)
-import Domain.Shared.Id (Id (..), displayId, parseId)
-import Domain.Shared.IdResolution (ResolutionResult (..), resolveId)
+import Domain.Shared.Actor (Actor (..))
+import Domain.Shared.Id (displayId, parseId)
 import Domain.Shared.Reason (mkReason)
 import Infrastructure.OpenBook hiding (ApprovalRequired, Malformed)
 import Interface.Catalog.Cli.Actor
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (defaultActorName)
-import Interface.Cli (ActorAction (..), SecretText (..))
-import Interface.Preferences (loadDefaultActor, saveDefaultActor)
+import Interface.Cli (ActorAction (..), SecretText (..), Subject, usualSubject)
+import Interface.Controller.Actor.Enroll (enrollPasskey)
+import Interface.Controller.Actor.Setup (Setup (..), rememberActor, setupActor, signIn)
+import Interface.Controller.Subject (openAs, resolveActor)
+import Interface.Preferences (loadDefaultActor)
 import Interface.Presenter.Actor.Manage
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Query.ActorView (ActorView (..), CredentialView (..), actorViews, currentPolicy)
 
 
 -- | 鍵の置き場、この端末、帳簿のフォルダ。
-runActors :: Language -> KeyStore -> UUID -> FilePath -> ActorAction -> IO Outcome
-runActors lang keys peer book action = withSession \session ->
+runActors :: Language -> Subject -> KeyStore -> UUID -> FilePath -> ActorAction -> IO Outcome
+runActors lang subject keys peer book action = withSession \session ->
     case action of
         SetupActorAction name withPasskey label requireApproval ->
-            setup lang session name withPasskey label requireApproval
+            setupActor lang session (Setup name withPasskey label requireApproval False)
         InviteActorAction name role ->
             invite lang session (NewActor name role)
         InvitePasskeyAction target -> case resolveActor lang session target of
@@ -135,110 +127,12 @@ runActors lang keys peer book action = withSession \session ->
                         )
     where
         withSession act =
-            openBook keys peer (declaredUser defaultActorName) book
-                >>= either (pure . presentActorFailure lang . ActorRefused . NotSaved) \session ->
+            openAs lang subject keys peer book
+                >>= either pure \session ->
                     ensureOrganization session
                         >>= either
                             (pure . const (failed (noOrganizationText lang) 1))
                             act
-
-
-setup :: Language -> OpenBook -> Text -> Bool -> Maybe Text -> Bool -> IO Outcome
-setup lang session name withPasskey label requireApproval
-    | not (null (actorViews (openedState session))) =
-        pure (failed (setupAlreadyText lang) 1)
-    | otherwise = do
-        result <- runUseCase session (\env state -> registerActor env state name Owner)
-        case result of
-            Left failure -> pure (presentActorFailure lang (ActorRefused failure))
-            Right (session', actor) -> do
-                saveDefaultActor (UUID.toText (unId actor))
-                let
-                    done =
-                        [ setupDoneText lang name (displayId actor)
-                        , defaultSavedText lang name
-                        ]
-                if not withPasskey
-                    then pure (succeeded done)
-                    else
-                        addFirstPasskey lang session' actor name (fromMaybe name label) >>= \case
-                            Left outcome -> pure outcome
-                            Right session'' ->
-                                if not requireApproval
-                                    then
-                                        pure
-                                            ( succeeded
-                                                (done <> [passkeyAddedText lang (fromMaybe name label)])
-                                            )
-                                    else
-                                        runApprovedUseCase
-                                            session''
-                                            passkeyOptions
-                                            actor
-                                            noProof
-                                            ( \env state ->
-                                                changeApprovalPolicy env state ApprovalRequired
-                                            )
-                                            >>= pure
-                                                . either
-                                                    (presentActorFailure lang)
-                                                    ( const
-                                                        ( succeeded
-                                                            ( done
-                                                                <> [ passkeyAddedText
-                                                                        lang
-                                                                        (fromMaybe name label)
-                                                                   , policyRequiredDoneText lang
-                                                                   ]
-                                                            )
-                                                        )
-                                                    )
-    where
-        unId (Id uuid) = uuid
-
-
--- | 最初のパスキーを登録し、所有の証明とともに足す（AU12・AU13）。
-addFirstPasskey
-    :: Language -> OpenBook -> ActorId -> Text -> Text -> IO (Either Outcome OpenBook)
-addFirstPasskey lang session actor name label =
-    case membershipOrganization (bookMembership (openedState session)) of
-        Nothing -> pure (Left (failed (noOrganizationText lang) 1))
-        Just org -> do
-            registered <- registerPasskey passkeyOptions org actor name label
-            case registered of
-                Left failure ->
-                    pure (Left (presentActorFailure lang (ActorPasskeyFailed failure)))
-                Right (new, stored) -> do
-                    let
-                        ceremony digest credentials =
-                            case credentials of
-                                [(_, credential)] ->
-                                    fmap
-                                        (fmap (: []))
-                                        ( authenticateStoredCredential
-                                            passkeyOptions
-                                            org
-                                            digest
-                                            actor
-                                            credential
-                                            stored
-                                        )
-                                _ -> pure (Left PasskeyCredentialInvalid)
-                        session' = session {openedActor = User (Registered actor)}
-                    result <-
-                        runProofUseCase
-                            session'
-                            ceremony
-                            ( \env state ->
-                                addCredential
-                                    env
-                                    state
-                                    actor
-                                    new
-                            )
-                    pure $ case result of
-                        Left failure -> Left (presentActorFailure lang failure)
-                        Right (session'', _) -> Right session''
 
 
 invite :: Language -> OpenBook -> InvitationTarget -> IO Outcome
@@ -301,90 +195,40 @@ join lang session code label = case decodeActorInviteCode code of
         where
             joinAs name existing = do
                 actor <- maybe newActorId pure existing
-                registered <-
-                    registerPasskey
-                        passkeyOptions
-                        (actorCodeOrganization inviteCode)
-                        actor
-                        name
-                        (fromMaybe name label)
-                case registered of
-                    Left failure ->
-                        pure (presentActorFailure lang (ActorPasskeyFailed failure))
-                    Right (new, stored) -> do
-                        let
-                            ceremony digest credentials = case credentials of
-                                [(_, credential)] ->
-                                    fmap
-                                        (fmap (: []))
-                                        ( authenticateStoredCredential
-                                            passkeyOptions
-                                            (actorCodeOrganization inviteCode)
-                                            digest
-                                            actor
-                                            credential
-                                            stored
-                                        )
-                                _ -> pure (Left PasskeyCredentialInvalid)
-                            session' = session {openedActor = User (Registered actor)}
-                        result <-
-                            runProofUseCase
-                                session'
-                                ceremony
-                                ( \env state ->
-                                    joinActor
-                                        env
-                                        state
-                                        (actorCodeInvitation inviteCode)
-                                        (actorCodeSecret inviteCode)
-                                        actor
-                                        new
-                                )
-                        case result of
-                            Left failure -> pure (presentActorFailure lang failure)
-                            Right _ -> do
-                                saveDefaultActor (UUID.toText (unId actor))
-                                pure (succeeded [joinDoneText lang name])
-            unId (Id uuid) = uuid
+                enrolled <-
+                    enrollPasskey lang (actorCodeOrganization inviteCode) actor name (fromMaybe name label)
+                case enrolled of
+                    Left failure -> pure (presentPasskeyFailure lang failure)
+                    Right (new, prove) ->
+                        runProofUseCase
+                            session {openedActor = User (Registered actor)}
+                            prove
+                            ( \env state ->
+                                joinActor
+                                    env
+                                    state
+                                    (actorCodeInvitation inviteCode)
+                                    (actorCodeSecret inviteCode)
+                                    actor
+                                    new
+                            )
+                            >>= \case
+                                Left failure -> pure (presentActorFailure lang failure)
+                                Right _ -> do
+                                    remembered <- rememberActor lang name actor
+                                    pure (succeeded (joinDoneText lang name : remembered))
 
 
-{- | 管理の操作を実行する。承認必須の方針（と、必須への切替）では
-パスキーの承認を通し、失敗したら変更しない。
--}
-administer
-    :: Language
-    -> OpenBook
-    -> (CommandEnv -> BookState -> Either AppError (Committed r))
-    -> IO (Either Outcome (OpenBook, r))
-administer lang session useCase = do
-    preferred <- fmap (>>= parseId) loadDefaultActor
-    let
-        required = bookPolicy session == Just ApprovalRequired
-    if not required
-        then do
-            (claim, _) <- currentClaim session preferred
-            result <- runUseCase session {openedActor = claim} useCase
-            pure $ case result of
-                Left failure -> Left (presentActorFailure lang (ActorRefused failure))
-                Right done -> Right done
-        else case defaultApprover session preferred of
-            Nothing -> pure (Left (failed (noApproverText lang) 1))
-            Just approver -> do
-                result <-
-                    runApprovedUseCase session passkeyOptions approver noProof useCase
-                pure $ case result of
-                    Left failure -> Left (presentActorFailure lang failure)
-                    Right done -> Right done
-
-
-noProof :: ProofCeremony
-noProof _ _ = pure (Left PasskeyCredentialInvalid)
+-- | 管理の操作を実行する。方針が承認を求めれば 'runUseCase' がパスキーの承認を通し、失敗したら変更しない。
+administer :: Language -> OpenBook -> UseCase r -> IO (Either Outcome (OpenBook, r))
+administer lang session useCase =
+    first (presentActorFailure lang) <$> runUseCase session useCase
 
 
 runSignIn :: Language -> KeyStore -> UUID -> FilePath -> Maybe Text -> IO Outcome
 runSignIn lang keys peer book wanted =
-    openBook keys peer (declaredUser defaultActorName) book
-        >>= either (pure . presentActorFailure lang . ActorRefused . NotSaved) \session ->
+    openAs lang usualSubject keys peer book
+        >>= either pure \session ->
             ensureOrganization session
                 >>= either (pure . const (failed (noOrganizationText lang) 1)) \session' -> do
                     preferred <- fmap (>>= parseId) loadDefaultActor
@@ -399,109 +243,23 @@ runSignIn lang keys peer book wanted =
                         Right actor -> signIn lang session' actor
 
 
-signIn :: Language -> OpenBook -> ActorId -> IO Outcome
-signIn lang session actor =
-    case ( membershipOrganization (bookMembership state)
-         , bookIdentity state
-         ) of
-        (Just org, Just identity) -> do
-            now <- getCurrentTime
-            sessionId <- newSessionId
-            let
-                terms =
-                    SessionTerms {
-                        termsSession = sessionId
-                        , termsActor = actor
-                        , termsBook = bookId identity
-                        , termsPeer = Id (openedPeer session)
-                        , termsStartedAt = now
-                        , termsExpiresAt = addUTCTime maxSessionLength now
-                        , termsEpoch = membershipEpoch (bookMembership state)
-                        }
-                candidates =
-                    filter ((== actor) . fst) (approvalCandidates state)
-            if null candidates
-                then pure (failed (noApproverText lang) 1)
-                else do
-                    authenticated <-
-                        authenticatePasskey
-                            passkeyOptions
-                            org
-                            (sessionDigest org terms)
-                            candidates
-                    case authenticated of
-                        Left failure ->
-                            pure (presentActorFailure lang (ActorPasskeyFailed failure))
-                        Right (_, assertion) -> do
-                            result <-
-                                runUseCase
-                                    session {openedActor = User (Registered actor)}
-                                    (\env state' -> signInActor env state' terms assertion)
-                            case result of
-                                Left failure ->
-                                    pure
-                                        ( presentActorFailure
-                                            lang
-                                            (ActorRefused failure)
-                                        )
-                                Right _ -> do
-                                    saveLocalSession
-                                        (openedRoot session)
-                                        ( LocalSession
-                                            actor
-                                            sessionId
-                                            (termsExpiresAt terms)
-                                        )
-                                    saveDefaultActor (UUID.toText (unId actor))
-                                    pure
-                                        ( succeeded
-                                            [ signInDoneText
-                                                lang
-                                                (actorNameOf session actor)
-                                                (T.pack (iso8601Show (termsExpiresAt terms)))
-                                            ]
-                                        )
-        _ -> pure (failed (noOrganizationText lang) 1)
-    where
-        state = openedState session
-        unId (Id uuid) = uuid
-
-
 runSignOut :: Language -> KeyStore -> UUID -> FilePath -> IO Outcome
 runSignOut lang keys peer book =
-    openBook keys peer (declaredUser defaultActorName) book
-        >>= either (pure . presentActorFailure lang . ActorRefused . NotSaved) \session -> do
-            local <- loadLocalSession (openedRoot session)
-            case local of
-                Nothing -> pure (failed (notSignedInText lang) 1)
-                Just found -> do
-                    result <-
-                        runUseCase
-                            session {
-                                openedActor =
-                                    User
-                                        ( SignedIn
-                                            (localSessionActor found)
-                                            (localSessionId found)
-                                        )
-                                }
-                            ( \env state ->
-                                signOutActor env state (localSessionId found)
-                            )
-                    case result of
-                        Left failure ->
-                            pure (presentActorFailure lang (ActorRefused failure))
-                        Right _ -> do
-                            clearLocalSession (openedRoot session)
-                            pure (succeeded [signOutDoneText lang])
+    openAs lang usualSubject keys peer book
+        >>= either pure \session ->
+            endSession session
+                >>= pure . \case
+                    Left failure -> presentActorFailure lang failure
+                    Right Nothing -> failed (notSignedInText lang) 1
+                    Right (Just _) -> succeeded [signOutDoneText lang]
 
 
 runWhoAmI :: Language -> KeyStore -> UUID -> FilePath -> IO Outcome
 runWhoAmI lang keys peer book =
-    openBook keys peer (declaredUser defaultActorName) book
-        >>= either (pure . presentActorFailure lang . ActorRefused . NotSaved) \session -> do
+    openAs lang usualSubject keys peer book
+        >>= either pure \session -> do
             preferred <- fmap (>>= parseId) loadDefaultActor
-            (claim, local) <- currentClaim session preferred
+            (claim, local) <- currentClaim session Nothing preferred
             let
                 policyLine = case currentPolicy (openedState session) of
                     Just policy -> [whoPolicyText lang (policyText lang policy)]
@@ -564,19 +322,3 @@ credentialOf session actor label =
          ] of
         [credential] -> Just (credentialViewId credential)
         _ -> Nothing
-
-
-resolveActor :: Language -> OpenBook -> Text -> Either Outcome ActorId
-resolveActor lang session text =
-    case filter matches views of
-        [view] -> Right (actorViewId view)
-        [] -> case resolveId text (map actorViewId views) of
-            Resolved actor -> Right actor
-            Ambiguous _ -> Left (failed (actorAmbiguousText lang text) 2)
-            _ -> Left (failed (actorNotFoundText lang text) 1)
-        _ -> Left (failed (actorAmbiguousText lang text) 2)
-    where
-        views = actorViews (openedState session)
-        matches view =
-            actorViewName view == text
-                || parseId text == Just (actorViewId view)

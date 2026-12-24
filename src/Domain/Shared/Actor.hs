@@ -9,6 +9,7 @@ module Domain.Shared.Actor
     , mkUser
     , declaredUser
     , actorNameText
+    , claimedActor
     )
 where
 
@@ -20,6 +21,7 @@ import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
 import Domain.Actor.Approval (ActorClaim (..))
+import Domain.Actor.Registry (ActorId)
 import Domain.Shared.Id (Id (..))
 
 
@@ -60,3 +62,12 @@ actorNameText = \case
     User (Approved (Id uuid) _) -> UUID.toText uuid
     System name -> name
     Rule name _ -> name
+
+
+-- | 登録した利用者としての主体なら、その利用者。名乗り・システム・規則は 'Nothing'。
+claimedActor :: Actor -> Maybe ActorId
+claimedActor = \case
+    User (Registered actor) -> Just actor
+    User (SignedIn actor _) -> Just actor
+    User (Approved actor _) -> Just actor
+    _ -> Nothing

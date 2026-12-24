@@ -1,312 +1,97 @@
 {- | 本人確認を伴うユースケースの実行（設計書 6.25.5・6.25.8）。
 
-承認の対象は Tx の内容そのものなので、まず下書きで判断してイベントを決め、
-その Tx に対する承認（と、パスキーを足す場合は所有の証明）をスマートフォンで得てから、
-検証済みの承認で判断し直して確定する。下書きと確定でイベントが違えば確定しない。
-本人確認ができなければ、承認なしの確定へ切り替えない（AU5）。
+実行の手順そのもの（下書き→証明・承認→確定）は 'prepareConfirmed' が持つ。
+ここには、この端末のサインインの記録と、利用者の招待コードを置く。
 -}
 module Infrastructure.OpenBook.Actor
-    ( ActorFailure (..)
-    , ProofCeremony
-    , runApprovedUseCase
-    , runProofUseCase
-    , approvalCandidates
+    ( runProofUseCase
     , LocalSession (..)
     , loadLocalSession
     , saveLocalSession
     , clearLocalSession
     , currentClaim
+    , SignInCeremony
+    , beginSession
+    , endSession
     , ActorInviteCode (..)
     , encodeActorInviteCode
     , decodeActorInviteCode
     , newInvitationSecret
-    , defaultApprover
     , bookPolicy
     , newActorId
     , newSessionId
     )
 where
 
+import Control.Applicative ((<|>))
 import Control.Exception (IOException, try)
 import Control.Monad (guard, when)
+import Control.Monad.Except (ExceptT (..), runExceptT, throwError, withExceptT)
+import Control.Monad.IO.Class (liftIO)
 import Crypto.Random (getRandomBytes)
 import Data.Aeson (object, (.:), (.=))
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
 import Data.ByteString (ByteString)
-import Data.Foldable (toList)
-import Data.Maybe (listToMaybe)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
-import Data.Time.Clock (UTCTime, getCurrentTime)
+import Data.Time.Clock (NominalDiffTime, UTCTime, addUTCTime, getCurrentTime)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime, utcTimeToPOSIXSeconds)
-import Hasskey (Options)
 import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile)
 import System.FilePath ((</>))
 
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Types qualified as AesonTypes
 import Data.ByteString qualified as BS
-import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 
-import Application.Command.Env (CommandEnv (..), Committed (..))
-import Application.Command.Error (AppError)
+import Application.Command.Actor.Manage (signInActor, signOutActor)
+import Application.Command.Env (CommandEnv (envRecordedAt))
 import Domain.Actor
     ( ActorCredential
-    , ActorEvent (..)
     , ActorId
-    , ActorRole (..)
     , ApprovalPolicy
     , BookId
     , InvitationId
     , InvitationSecret
-    , NewCredential
     , OrganizationId
-    , PasskeyEvidence
+    , PasskeyAssertion
     , SessionId
-    , SessionStart (..)
     , SessionTerms (..)
-    , activeCredentialsAt
-    , actorId
-    , assertedEvidence
-    , draftApproval
     , findActor
-    , findAllActors
     , findSession
     , invitationSecretBytes
     , isActorActiveAt
     , isSessionEnded
+    , maxSessionLength
     , mkInvitationSecret
     , policyAt
-    , roleAt
+    , sessionDigest
     , sessionStart
+    , sessionTerms
     )
 import Domain.Actor.Approval (ActorClaim (..))
-import Domain.Book
-    ( BookState
-    , TxHeader (..)
-    , bookActors
-    , bookMembership
-    )
-import Domain.Event (DomainEvent (..))
+import Domain.Book (bookActors, bookIdentity, bookMembership)
+import Domain.Book.Settings (bookId)
 import Domain.Membership (membershipEpoch, membershipOrganization)
 import Domain.Shared.Actor (Actor (..))
-import Domain.Shared.Digest (Digest, HashPurpose (..))
+import Domain.Shared.Digest (Digest, HashPurpose (SessionPurpose))
 import Domain.Shared.Id (Id (..))
-import Infrastructure.Codec
-    ( Stored (..)
-    , approvalDigest
-    , encodeTxBodyWithProofs
-    , parseStored
-    , proofDigest
-    )
-import Infrastructure.Codec.Redactable (SealedBody (..), newSaltSeed, sealBody)
+import Infrastructure.Codec (Stored (..), parseStored)
 import Infrastructure.IdGen (generateId)
 import Infrastructure.OpenBook.Session
-    ( Failure (..)
-    , OpenBook (..)
-    , commandEnvFor
-    , saveCommittedWith
-    )
-import Infrastructure.Passkey
-    ( PasskeyFailure
-    , authenticatePasskey
-    , verifyApprovalEvidence
-    , verifyProofAssertions
-    )
+import Infrastructure.Passkey (PasskeyFailure)
+import Infrastructure.Presence (approvalCandidates)
 import Infrastructure.Store.Layout (stateDir, writeDurably)
 
 
--- | 本人確認を伴う実行の失敗。帳簿は変わらない。
-data ActorFailure
-    = -- | ユースケース・保存の失敗
-      ActorRefused Failure
-    | -- | 本人確認ができなかった（E-ACT-002）
-      ActorPasskeyFailed PasskeyFailure
-    | -- | 承認できる利用者・パスキーがない
-      ActorNoApprover
-    | -- | 下書きと確定でイベントが変わった
-      ActorDraftChanged
-    deriving stock Show
-
-
-{- | 足すパスキーの所有の証明を得る手順。
-
-ProofDigest と、足すパスキー（所有者と内容）を受け取り、証明の証拠を返す。
-登録したばかりのパスキーで認証する実装は呼び出し側が渡す。
--}
-type ProofCeremony =
-    Digest 'CredentialProofPurpose
-    -> [(ActorId, NewCredential)]
-    -> IO (Either PasskeyFailure [PasskeyEvidence])
-
-
--- | その Epoch で承認できる利用者とパスキー。
-approvalCandidates :: BookState -> [(ActorId, ActorCredential)]
-approvalCandidates state = case bookActors state of
-    Nothing -> []
-    Just registry ->
-        [ (actorId actor, credential)
-        | actor <- findAllActors registry
-        , credential <- activeCredentialsAt epoch actor
-        ]
-    where
-        epoch = membershipEpoch (bookMembership state)
-
-
--- | 承認を伴って実行する。主体は承認した利用者の 'Approved' になる。
-runApprovedUseCase
-    :: OpenBook
-    -> Options
-    -> ActorId
-    -- ^ 承認する利用者（承認の対象に Actor ID が含まれるため、先に決める）
-    -> ProofCeremony
-    -> (CommandEnv -> BookState -> Either AppError (Committed r))
-    -> IO (Either ActorFailure (OpenBook, r))
-runApprovedUseCase session options approver =
-    runActorUseCase (Just (options, approver)) session
-
-
-{- | 所有の証明だけを伴って実行する（最初のパスキー・招待による参加）。
-
-主体は呼び出し側が開いた帳簿の主体のままにする。権限は招待・端末の署名が示す。
--}
+-- | 所有の証明だけを伴って実行し、保存する（最初のパスキー・招待による参加）。
 runProofUseCase
-    :: OpenBook
-    -> ProofCeremony
-    -> (CommandEnv -> BookState -> Either AppError (Committed r))
-    -> IO (Either ActorFailure (OpenBook, r))
-runProofUseCase session proofCeremony useCase =
-    runActorUseCase Nothing session proofCeremony useCase
-
-
-runActorUseCase
-    :: Maybe (Options, ActorId)
-    -> OpenBook
-    -> ProofCeremony
-    -> (CommandEnv -> BookState -> Either AppError (Committed r))
-    -> IO (Either ActorFailure (OpenBook, r))
-runActorUseCase approvalOptions session proofCeremony useCase
-    | openedDiverged session = pure (Left (ActorRefused Diverged))
-    | otherwise = case (bookActors state, membershipOrganization (bookMembership state)) of
-        (Just registry, Just org) -> do
-            baseEnv <- commandEnvFor session
-            seed <- newSaltSeed
-            let
-                epoch = membershipEpoch (bookMembership state)
-                candidates = case approvalOptions of
-                    Just (_, approver) ->
-                        filter ((== approver) . fst) (approvalCandidates state)
-                    Nothing -> approvalCandidates state
-                draftActor = case approvalOptions of
-                    Just (_, approver) -> approver
-                    Nothing -> case candidates of
-                        (actor, _) : _ -> actor
-                        [] -> Id (openedPeer session)
-                draftEnv =
-                    baseEnv {
-                        envActor =
-                            case approvalOptions of
-                                Just _ -> User (Registered draftActor)
-                                Nothing -> openedActor session
-                        , envApproval = draftApproval registry epoch draftActor
-                        , envDraft = True
-                        }
-            case useCase draftEnv state of
-                Left err -> pure (Left (ActorRefused (Refused err)))
-                Right draft -> do
-                    let
-                        events = toList (committedEvents draft)
-                        newCredentials =
-                            [ (owner, new)
-                            | ActorEvent (CredentialAdded owner new) <- events
-                            ]
-                        digestOf tx = fst <$> Map.lookup tx (openedHistory session)
-                        -- 証拠のダイジェストの対象は、署名して保存する形（抹消できる値はハッシュ。9.15.3）
-                        bodyWith proofs actor =
-                            signedBody . sealBody seed
-                                <$> encodeTxBodyWithProofs
-                                    digestOf
-                                    (openedPeer session)
-                                    epoch
-                                    (committedTx draft) {txActor = actor}
-                                    events
-                                    proofs
-                    case bodyWith [] (envActor draftEnv) of
-                        Left _ -> pure (Left ActorDraftChanged)
-                        Right body -> do
-                            proofsResult <-
-                                if null newCredentials
-                                    then pure (Right [])
-                                    else proofCeremony (proofDigest body) newCredentials
-                            case proofsResult of
-                                Left failure -> pure (Left (ActorPasskeyFailed failure))
-                                Right proofs -> case approvalOptions of
-                                    Nothing ->
-                                        finish
-                                            seed
-                                            baseEnv {
-                                                envCredentialProofs = proofs
-                                                , envProofAssertions =
-                                                    verifyProofAssertions
-                                                        org
-                                                        (proofDigest body)
-                                                        newCredentials
-                                                        proofs
-                                                , envProofDigest = proofDigest body
-                                                }
-                                            events
-                                    Just (options, _) ->
-                                        case bodyWith proofs (User (Registered draftActor)) of
-                                            Left _ -> pure (Left ActorDraftChanged)
-                                            Right bodyWithProofs -> do
-                                                authenticated <-
-                                                    authenticatePasskey
-                                                        options
-                                                        org
-                                                        (approvalDigest bodyWithProofs)
-                                                        candidates
-                                                case authenticated of
-                                                    Left failure ->
-                                                        pure (Left (ActorPasskeyFailed failure))
-                                                    Right (approver, assertion) -> do
-                                                        let
-                                                            evidence = assertedEvidence assertion
-                                                        case verifyApprovalEvidence
-                                                            registry
-                                                            epoch
-                                                            (approvalDigest bodyWithProofs)
-                                                            approver
-                                                            evidence of
-                                                            Left _ -> pure (Left ActorNoApprover)
-                                                            Right approvedBy ->
-                                                                finish
-                                                                    seed
-                                                                    baseEnv {
-                                                                        envActor =
-                                                                            User (Approved approver evidence)
-                                                                        , envApproval = Just approvedBy
-                                                                        , envCredentialProofs = proofs
-                                                                        , envProofAssertions =
-                                                                            verifyProofAssertions
-                                                                                org
-                                                                                (proofDigest body)
-                                                                                newCredentials
-                                                                                proofs
-                                                                        , envProofDigest = proofDigest body
-                                                                        }
-                                                                    events
-        _ -> pure (Left ActorNoApprover)
-    where
-        state = openedState session
-        finish seed env events = case useCase env state of
-            Left err -> pure (Left (ActorRefused (Refused err)))
-            Right committed
-                | toList (committedEvents committed) /= events ->
-                    pure (Left ActorDraftChanged)
-                | otherwise ->
-                    either (Left . ActorRefused) Right <$> saveCommittedWith seed session committed
+    :: OpenBook -> ProofCeremony -> UseCase r -> IO (Either Failure (OpenBook, r))
+runProofUseCase session ceremony useCase =
+    prepareConfirmed session Nothing ceremony useCase
+        >>= either (pure . Left) (saveCommitted session)
 
 
 -- セッション（6.25.3） -------------------------------------------------------
@@ -366,45 +151,121 @@ clearLocalSession root = do
     when exists (removeFile (sessionFile root))
 
 
-{- | 現在の主体の段。サインインが有効なら 'SignedIn'、既定の利用者が
-登録簿にいれば 'Registered'、どちらでもなければ名乗り。
+{- | 現在の主体の段（10.3）。サインインが有効なら 'SignedIn'、選んだ・既定の利用者が
+登録簿にいれば 'Registered'、どちらでもなければ帳簿を開いた主体のまま。
+利用者を明示的に選んだときは、別の利用者のサインインを使わない。
 -}
 currentClaim
     :: OpenBook
     -> Maybe ActorId
+    -- ^ 明示的に選んだ利用者（@--actor@）
+    -> Maybe ActorId
     -- ^ 既定の利用者（端末の設定）
     -> IO (Actor, Maybe LocalSession)
-currentClaim session defaultActor = do
+currentClaim session chosen usual = do
     now <- getCurrentTime
     local <- loadLocalSession (openedRoot session)
-    let
+    pure case (bookActors state, local) of
+        (Just registry, Just found)
+            | maybe True (== localSessionActor found) chosen
+            , isValid now registry found ->
+                (User (SignedIn (localSessionActor found) (localSessionId found)), Just found)
+        (Just registry, _)
+            | Just actor <- chosen <|> usual
+            , maybe False (isActorActiveAt epoch) (findActor actor registry) ->
+                (User (Registered actor), Nothing)
+        _ -> (openedActor session, Nothing)
+    where
         state = openedState session
-        validLocal = case local of
-            Just found
-                | localSessionExpiresAt found > now
-                , Just registry <- bookActors state
-                , Just actor <- findActor (localSessionActor found) registry
-                , isActorActiveAt epoch actor
-                , Just stored <- findSession (localSessionId found) registry
-                , not (isSessionEnded stored)
-                , termsPeer (sessionTerms (sessionStart stored)) == Id (openedPeer session)
-                , termsActor (sessionTerms (sessionStart stored)) == localSessionActor found
-                , termsExpiresAt (sessionTerms (sessionStart stored)) > now ->
-                    Just found
-            _ -> Nothing
         epoch = membershipEpoch (bookMembership state)
-    pure $ case validLocal of
-        Just found ->
-            ( User (SignedIn (localSessionActor found) (localSessionId found))
-            , Just found
-            )
-        Nothing -> case defaultActor of
-            Just actor
-                | Just registry <- bookActors state
-                , Just found <- findActor actor registry
-                , isActorActiveAt epoch found ->
-                    (User (Registered actor), Nothing)
-            _ -> (openedActor session, Nothing)
+        isValid now registry found = fromMaybe False do
+            actor <- findActor (localSessionActor found) registry
+            started <- findSession (localSessionId found) registry
+            let
+                terms = sessionTerms (sessionStart started)
+            pure
+                ( localSessionExpiresAt found > now
+                    && isActorActiveAt epoch actor
+                    && not (isSessionEnded started)
+                    && termsPeer terms == Id (openedPeer session)
+                    && termsActor terms == localSessionActor found
+                    && termsExpiresAt terms > now
+                )
+
+
+-- | サインインの本人確認。組織・SessionDigest・その利用者のパスキーを受け取り、検証した証拠を返す。
+type SignInCeremony =
+    OrganizationId
+    -> Digest 'SessionPurpose
+    -> [(ActorId, ActorCredential)]
+    -> IO (Either PasskeyFailure (ActorId, PasskeyAssertion 'SessionPurpose))
+
+
+{- | 利用者としてサインインし、セッションを記録する（6.25.3）。以後の主体は 'SignedIn' になる。
+できなければ何も記録せず、主体も変えない。
+-}
+beginSession
+    :: SignInCeremony
+    -> NominalDiffTime
+    -- ^ セッションの長さ（上限は 'maxSessionLength'）
+    -> OpenBook
+    -> ActorId
+    -> IO (Either Failure (OpenBook, LocalSession))
+beginSession ceremony wanted session actor = runExceptT do
+    (org, book, registry) <-
+        maybe (throwError (Unapproved NoApprover)) pure $
+            (,,) <$> membershipOrganization (bookMembership state) <*> bookIdentity state <*> bookActors state
+    now <- liftIO getCurrentTime
+    sessionId <- liftIO newSessionId
+    let
+        epoch = membershipEpoch (bookMembership state)
+        expires = addUTCTime (min maxSessionLength wanted) now
+        terms = SessionTerms sessionId actor (bookId book) (Id (openedPeer session)) now expires epoch
+        candidates = filter ((== actor) . fst) (approvalCandidates registry epoch)
+        local = LocalSession actor sessionId expires
+    when (null candidates) (throwError (Unapproved NoApprover))
+    (_, assertion) <-
+        withExceptT (Unapproved . PresenceFailed) . ExceptT $
+            ceremony org (sessionDigest org terms) candidates
+    (saved, ()) <-
+        ExceptT $
+            runUseCase
+                session {openedActor = User (Registered actor), openedPresence = Nothing}
+                -- 記録日時は、本人確認の対象にした開始の時刻にする（確認を待つ間に時計が進む。6.25.3）
+                (\env current -> signInActor env {envRecordedAt = now} current terms assertion)
+    liftIO (saveLocalSession (openedRoot session) local)
+    pure
+        ( saved {openedActor = User (SignedIn actor sessionId), openedPresence = openedPresence session}
+        , local
+        )
+    where
+        state = openedState session
+
+
+{- | サインアウトを記録する。有効なセッションがなければ 'Nothing'
+（期限が過ぎた記録がこの端末に残っていれば片付ける）。以後の主体は 'Registered' に戻る。
+-}
+endSession :: OpenBook -> IO (Either Failure (Maybe OpenBook))
+endSession session =
+    currentClaim session Nothing Nothing >>= \case
+        (claim@(User (SignedIn actor sessionId)), _) ->
+            runUseCase
+                session {openedActor = claim, openedPresence = Nothing}
+                (\env state -> signOutActor env state sessionId)
+                >>= \case
+                    Left failure -> pure (Left failure)
+                    Right (saved, ()) -> do
+                        clearLocalSession (openedRoot session)
+                        pure
+                            ( Right
+                                ( Just
+                                    saved {
+                                        openedActor = User (Registered actor)
+                                        , openedPresence = openedPresence session
+                                        }
+                                )
+                            )
+        _ -> Right Nothing <$ clearLocalSession (openedRoot session)
 
 
 -- 招待コード（6.25.6） -------------------------------------------------------
@@ -477,30 +338,6 @@ newInvitationSecret = do
     case mkInvitationSecret bytes of
         Just secret -> pure secret
         Nothing -> newInvitationSecret
-
-
--- 承認する利用者の解決 --------------------------------------------------------
-
-{- | 承認できる利用者。既定の利用者が有効なパスキーを持てばその人、
-なければ有効なパスキーを持つ Owner の先頭。いなければ 'Nothing'。
--}
-defaultApprover :: OpenBook -> Maybe ActorId -> Maybe ActorId
-defaultApprover session preferred =
-    case filter (canApprove . fst) (approvalCandidates state) of
-        candidates
-            | Just actor <- preferred
-            , actor `elem` map fst candidates ->
-                Just actor
-            | otherwise -> case filter (isOwner . fst) candidates of
-                (actor, _) : _ -> Just actor
-                [] -> fst <$> listToMaybe candidates
-    where
-        state = openedState session
-        epoch = membershipEpoch (bookMembership state)
-        canApprove _ = True
-        isOwner actor = case bookActors state >>= findActor actor of
-            Just found -> roleAt epoch found == Just Owner
-            Nothing -> False
 
 
 -- | 現在の方針。組織がなければ 'Nothing'。

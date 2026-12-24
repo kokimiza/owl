@@ -9,6 +9,7 @@ module Query.Log
     , TxKind (..)
     , LogError (..)
     , transactionLog
+    , eventNames
     , mentionedIds
     )
 where
@@ -101,7 +102,7 @@ transactionLog authors target history = do
                 , logRecordedAt = txRecordedAt h
                 , logActor = txActor h
                 , logPeer = Map.lookup (txId h) authors
-                , logEvents = concatMap kindOf es
+                , logEvents = eventNames es
                 , logReasons = concatMap reasonsIn es
                 , logLabels = Map.findWithDefault [] (txId h) labels
                 , logRecords =
@@ -145,9 +146,14 @@ mentionedIds history =
     ]
 
 
+-- | イベントの名前（変更履歴と、承認の対象の表示に使う）。
+eventNames :: [DomainEvent] -> [Text]
+eventNames = concatMap eventName
+
+
 -- | イベントの種類の名前（記録に残る構成子の名前）。
-kindOf :: DomainEvent -> [Text]
-kindOf = gmapQ (T.pack . showConstr . toConstr)
+eventName :: DomainEvent -> [Text]
+eventName = gmapQ (T.pack . showConstr . toConstr)
 
 
 -- | イベントが持つ理由。

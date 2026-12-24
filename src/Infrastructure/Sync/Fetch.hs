@@ -36,7 +36,8 @@ import System.Timeout (timeout)
 import Data.ByteString qualified as BS
 import Data.Set qualified as Set
 
-import Domain.Book (bookEvidence, bookMembership)
+import Domain.Actor (subjectNameIn)
+import Domain.Book (bookActors, bookEvidence, bookMembership)
 import Domain.Membership
     ( Permission (RetrieveEvidence)
     , findAllMembers
@@ -46,7 +47,7 @@ import Domain.Membership
     , membershipEpoch
     , membershipOrganization
     )
-import Domain.Shared.Actor (Actor, actorNameText)
+import Domain.Shared.Actor (Actor)
 import Domain.Shared.Id (Id (..), Kind (KPeer))
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Engine
@@ -68,6 +69,7 @@ import Infrastructure.Originals
     , readLocalOriginal
     , recordFetchedOriginalFile
     )
+import Infrastructure.Presence (Presence)
 import Infrastructure.Sync.Handler (bookSyncHandler, discoveryValue, openEvidencePiece)
 import Query.NetworkPulse (EngineStop)
 
@@ -181,13 +183,15 @@ fetchOriginal
     -> KeyStore
     -> UUID
     -> Actor
+    -> Maybe Presence
+    -- ^ 記録への承認を得る手段（6.25.5）
     -> FilePath
     -> Maybe FilePath
     -> E.EvidenceId
     -> Maybe (Id 'KPeer)
     -> [Text]
     -> IO (Either FetchError FetchResult)
-fetchOriginal exe keys peer actor root directory evidenceId wanted dialTexts =
+fetchOriginal exe keys peer actor presence root directory evidenceId wanted dialTexts =
     case traverse parseAddress dialTexts of
         Nothing -> pure (Left (FetchBadAddress (firstBad dialTexts)))
         Just dials ->
@@ -212,7 +216,7 @@ fetchOriginal exe keys peer actor root directory evidenceId wanted dialTexts =
                                             True
                                         )
                                     )
-                            Nothing -> fetchFromPeers exe keys peer actor root disk session evidenceId wanted dials
+                            Nothing -> fetchFromPeers exe keys peer actor presence root disk session evidenceId wanted dials
     where
         firstBad texts = case filter (isNothing . parseAddress) texts of
             bad : _ -> bad
@@ -224,6 +228,7 @@ fetchFromPeers
     -> KeyStore
     -> UUID
     -> Actor
+    -> Maybe Presence
     -> FilePath
     -> FilePath
     -> OpenBook
@@ -231,7 +236,7 @@ fetchFromPeers
     -> Maybe (Id 'KPeer)
     -> [Address]
     -> IO (Either FetchError FetchResult)
-fetchFromPeers exe keys peer actor root disk session evidenceId wanted dials
+fetchFromPeers exe keys peer actor presence root disk session evidenceId wanted dials
     | isNothing (membershipOrganization membership) = pure (Left FetchNoCandidate)
     | not (hasPermissionAt (Id peer) RetrieveEvidence epoch membership) =
         pure (Left FetchNotPermitted)
@@ -280,7 +285,7 @@ fetchFromPeers exe keys peer actor root disk session evidenceId wanted dials
                     Nothing
         case outcome of
             Left err -> pure (Left err)
-            Right (from, assembly) -> recordFetched keys peer actor root disk evidenceId from assembly
+            Right (from, assembly) -> recordFetched keys peer actor presence root disk evidenceId from assembly
     where
         membership = bookMembership (openedState session)
         epoch = membershipEpoch membership
@@ -301,21 +306,23 @@ recordFetched
     :: KeyStore
     -> UUID
     -> Actor
+    -> Maybe Presence
     -> FilePath
     -> FilePath
     -> E.EvidenceId
     -> UUID
     -> EvidenceAssembly
     -> IO (Either FetchError FetchResult)
-recordFetched keys peer actor root disk evidenceId from assembly =
+recordFetched keys peer actor presence root disk evidenceId from assembly =
     -- 同期で帳簿が進んでいることがあるので、記録の前に開き直す
     openBook keys peer actor root >>= \case
         Left err -> pure (Left (FetchStore err))
         Right session -> do
             let
                 bytes = assemblyBytes assembly
-                custodian = actorNameText actor
-            recorded <- recordFetchedOriginalFile session disk evidenceId custodian bytes
+                custodian = subjectNameIn (bookActors (openedState session)) actor
+            recorded <-
+                recordFetchedOriginalFile session {openedPresence = presence} disk evidenceId custodian bytes
             pure case recorded of
                 Right _ -> Right (FetchResult evidenceId (Just from) (BS.length bytes) False)
                 Left OutputMismatch -> Left FetchHashMismatch

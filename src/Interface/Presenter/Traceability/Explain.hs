@@ -64,13 +64,14 @@ import Domain.Book
     , bookReports
     )
 import Domain.Book.Account (AccountId)
-import Domain.Shared.Actor (actorNameText)
 import Domain.Shared.Id (displayId, displayPolicyRef)
 import Domain.Shared.Money (Money (..))
 import Domain.Shared.Reason (reasonToText)
 import Domain.Shared.Ref (EntityRef (..))
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Traceability.Explain
+import Interface.Presenter.Actor.Subject (subjectText)
+import Query.ActorView (subjectView)
 import Query.Explanation
 import Query.Traceability
 
@@ -226,7 +227,9 @@ presentDecisionExplanation lang state explanation =
         <> [ labelled (calculationLabelText lang) (calculationLine calculation)
            | Just calculation <- [decisionExplanationCalculation explanation]
            ]
-        <> [ labelled (actorLabelText lang) (actorNameText (decisionExplanationActor explanation))
+        <> [ labelled
+                (actorLabelText lang)
+                (subjectText lang (subjectView state (decisionExplanationActor explanation)))
            , labelled (decidedOnLabelText lang) (T.show (decisionExplanationDecidedOn explanation))
            , labelled (effectiveOnLabelText lang) (T.show (decisionExplanationEffectiveOn explanation))
            , labelled (statusLabelText lang) (decisionStatusText lang (decisionExplanationStatus explanation))

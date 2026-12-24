@@ -37,23 +37,22 @@ import Application.Port.LegalRule.AdoptRuleSet
     )
 import Domain.Book (BookState)
 import Domain.Deadline (deadlineCompletedOn)
-import Domain.Shared.Actor (declaredUser)
 import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Deadline
 import Interface.Catalog.Language (Language)
-import Interface.Catalog.Token (defaultActorName)
-import Interface.Cli (DeadlinesAction (..))
+import Interface.Cli (DeadlinesAction (..), Subject)
+import Interface.Controller.Subject (openAs)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Deadline.List (presentDeadlines)
-import Interface.Presenter.Failure (labelsFor, plainLabels, presentFailure)
+import Interface.Presenter.Failure (labelsFor, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Query.DeadlineView (DeadlineView (..), deadlineView)
 
 
-runDeadlines :: Language -> KeyStore -> UUID -> FilePath -> DeadlinesAction -> IO Outcome
-runDeadlines lang keys peer root action =
-    openBook keys peer (declaredUser defaultActorName) root >>= \case
-        Left err -> pure (Outcome (presentFailure lang plainLabels (NotSaved err)) 4)
+runDeadlines :: Language -> Subject -> KeyStore -> UUID -> FilePath -> DeadlinesAction -> IO Outcome
+runDeadlines lang subject keys peer root action =
+    openAs lang subject keys peer root >>= \case
+        Left outcome -> pure outcome
         Right book
             | isNothing (openedRepository book) ->
                 pure (Outcome (Notice Failed [noBookText lang]) 4)

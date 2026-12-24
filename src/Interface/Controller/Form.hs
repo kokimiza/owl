@@ -36,10 +36,8 @@ import Text.Read (readMaybe)
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
-import Application.Command.Env (CommandEnv, Committed)
-import Application.Command.Error (AppError)
-import Domain.Book (BookState)
 import Domain.Shared.Validation (Validation, failure, ok, toEither)
+import Infrastructure.OpenBook (UseCase)
 import Interface.Catalog.Token (digitSeparator, listSeparator, yesNoTokens)
 
 
@@ -59,9 +57,6 @@ data FormKey
 
 -- | 入力欄とその値。
 type Form f = Map f Text
-
-
-type UseCase r = CommandEnv -> BookState -> Either AppError (Committed r)
 
 
 data FieldError f = FieldError f FieldProblem

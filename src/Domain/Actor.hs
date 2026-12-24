@@ -191,6 +191,8 @@ decideCommand ctx cmd reg = case cmd of
                 (ApprovalOptional, _) -> Right ()
                 (ApprovalRequired, Just by)
                     | approvedRole by == Owner && approvedEpoch by == e -> Right ()
+                (ApprovalRequired, Just by)
+                    | approvedEpoch by == e -> Left [ApproverNotPermitted (approvedActor by)]
                 (ApprovalRequired, _) -> Left [ApprovalMissing]
             | otherwise = authorizeOperation reg e ActorAdministration (ctxApproval ctx)
         known a = maybe (Left [UnknownActor a]) Right (findActor a reg)

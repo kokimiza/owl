@@ -10,7 +10,7 @@ import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
 import Domain.Label (mkLabelName)
-import Domain.Shared.Actor (declaredUser)
+import Domain.Shared.Actor (actorNameText, declaredUser)
 import Domain.Shared.Id (Id, Kind (KTx))
 import Domain.Shared.IdResolution (displayIdAmong, displaySuffixAmong)
 import Domain.Shared.Reason (mkReason)
@@ -46,11 +46,11 @@ known = [1 .. 4]
 
 
 present :: LogEntry -> [T.Text]
-present = presentEntry Japanese (logFormat utc (map tx known) [])
+present = presentEntry Japanese (logFormat utc (map tx known) [] actorNameText)
 
 
 presentIn :: TimeZone -> [UUID.UUID] -> LogEntry -> [T.Text]
-presentIn zone mentioned = presentEntry Japanese (logFormat zone (map tx known) mentioned)
+presentIn zone mentioned = presentEntry Japanese (logFormat zone (map tx known) mentioned actorNameText)
 
 
 short :: Int -> T.Text
@@ -121,8 +121,8 @@ spec = describe "FR-HIS-001 FR-HIS-002 6.14.2 presentLog" $ do
                                 )
                             ]
     it "says when nothing matches, and that attestations are not shown" $ do
-        presentLog English (logFormat utc [] []) [] `shouldBe` [historyText English LogEmpty]
-        presentLog English (logFormat utc (map tx known) []) [entry 1 OrdinaryTx []]
+        presentLog English (logFormat utc [] [] actorNameText) [] `shouldBe` [historyText English LogEmpty]
+        presentLog English (logFormat utc (map tx known) [] actorNameText) [entry 1 OrdinaryTx []]
             `shouldEndWith` [historyText English LogNote]
     it "lists the candidates of an ambiguous reference, and names the malformed one" $ do
         presentReferenceError English (map tx known) (AmbiguousReference "v1" [tx 2, tx 3])

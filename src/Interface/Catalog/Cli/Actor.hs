@@ -9,6 +9,11 @@ module Interface.Catalog.Cli.Actor
     , actorLineText
     , actorNotFoundText
     , actorsHeadingText
+    , approvalContentText
+    , subjectDeclaredText
+    , subjectRegisteredText
+    , subjectSignedInText
+    , subjectApprovedText
     , approvalNeededText
     , badInviteCodeText
     , badReasonText
@@ -26,7 +31,7 @@ module Interface.Catalog.Cli.Actor
     , noOrganizationText
     , notSignedInText
     , passkeyAddedText
-    , passkeyFailedText
+    , passkeyDisclosureText
     , policyOptionalText
     , policyOptionalDoneText
     , policyRequiredText
@@ -38,6 +43,11 @@ module Interface.Catalog.Cli.Actor
     , roleNoneText
     , roleOwnerText
     , setupAlreadyText
+    , setupAskNameText
+    , setupAskPasskeyText
+    , setupAskPolicyText
+    , setupLaterText
+    , setupSpareText
     , setupDoneText
     , signInDoneText
     , signOutDoneText
@@ -79,6 +89,10 @@ actorNotFoundText lang p0 = actorNotFound (localeOf lang) p0
 
 actorsHeadingText :: Language -> Int -> Text -> Text
 actorsHeadingText lang p0 p1 = actorsHeading (localeOf lang) p0 p1
+
+
+approvalContentText :: Language -> Text -> Text
+approvalContentText lang p0 = approvalContent (localeOf lang) p0
 
 
 approvalNeededText :: Language -> Text
@@ -149,8 +163,8 @@ passkeyAddedText :: Language -> Text -> Text
 passkeyAddedText lang p0 = passkeyAdded (localeOf lang) p0
 
 
-passkeyFailedText :: Language -> Text
-passkeyFailedText lang = passkeyFailed (localeOf lang)
+passkeyDisclosureText :: Language -> Text
+passkeyDisclosureText lang = passkeyDisclosure (localeOf lang)
 
 
 policyOptionalText :: Language -> Text
@@ -231,3 +245,39 @@ whoRegisteredText lang p0 p1 = whoRegistered (localeOf lang) p0 p1
 
 whoSignedInText :: Language -> Text -> Text -> Text -> Text
 whoSignedInText lang p0 p1 p2 = whoSignedIn (localeOf lang) p0 p1 p2
+
+
+subjectDeclaredText :: Language -> Text -> Text
+subjectDeclaredText lang p0 = subjectDeclared (localeOf lang) p0
+
+
+subjectRegisteredText :: Language -> Text -> Text
+subjectRegisteredText lang p0 = subjectRegistered (localeOf lang) p0
+
+
+subjectSignedInText :: Language -> Text -> Text
+subjectSignedInText lang p0 = subjectSignedIn (localeOf lang) p0
+
+
+subjectApprovedText :: Language -> Text -> Text
+subjectApprovedText lang p0 = subjectApproved (localeOf lang) p0
+
+
+setupAskNameText :: Language -> Text
+setupAskNameText lang = setupAskName (localeOf lang)
+
+
+setupAskPasskeyText :: Language -> Text
+setupAskPasskeyText lang = setupAskPasskey (localeOf lang)
+
+
+setupAskPolicyText :: Language -> Text
+setupAskPolicyText lang = setupAskPolicy (localeOf lang)
+
+
+setupLaterText :: Language -> Text
+setupLaterText lang = setupLater (localeOf lang)
+
+
+setupSpareText :: Language -> Text
+setupSpareText lang = setupSpare (localeOf lang)

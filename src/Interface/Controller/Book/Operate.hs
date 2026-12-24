@@ -222,7 +222,6 @@ import Application.Port.Taxpayer.SelectConsumptionTaxMethod
     )
 import Domain.Book (BookState)
 import Domain.Ingestion (ImportResult (..))
-import Domain.Shared.Actor (declaredUser)
 import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Operation
     ( Done (..)
@@ -234,11 +233,12 @@ import Interface.Catalog.Cli.Operation
     )
 import Interface.Catalog.Cli.Originals (complianceText)
 import Interface.Catalog.Language (Language)
-import Interface.Catalog.Token (defaultActorName)
+import Interface.Cli (Subject)
 import Interface.Cli.Operation
     ( Operation (..)
     , transactionOption
     )
+import Interface.Controller.Subject (openAs)
 import Interface.Controller.Transaction.RecordTransaction
     ( TransactionField
     , transactionFields
@@ -246,7 +246,7 @@ import Interface.Controller.Transaction.RecordTransaction
     )
 import Interface.Presenter.Book.Listing (presentRetention)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
-import Interface.Presenter.Failure (labelsFor, plainLabels, presentFailure, presentFieldErrors)
+import Interface.Presenter.Failure (labelsFor, presentFailure, presentFieldErrors)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Interface.Presenter.Taxpayer.Method (presentEligibility)
 import Interface.Presenter.Transaction.RecordTransaction (presentRecorded)
@@ -269,10 +269,10 @@ data Write
         (BookState -> r -> [Text])
 
 
-runOperation :: Language -> KeyStore -> UUID -> FilePath -> Operation -> IO Outcome
-runOperation lang keys peer root operation =
-    openBook keys peer (declaredUser defaultActorName) root >>= \case
-        Left err -> pure (Outcome (presentFailure lang plainLabels (NotSaved err)) 4)
+runOperation :: Language -> Subject -> KeyStore -> UUID -> FilePath -> Operation -> IO Outcome
+runOperation lang subject keys peer root operation =
+    openAs lang subject keys peer root >>= \case
+        Left outcome -> pure outcome
         Right book
             | isNothing (openedRepository book) -> pure (Outcome (Notice Failed [noBookText lang]) 4)
             | otherwise -> case writeOf lang operation of

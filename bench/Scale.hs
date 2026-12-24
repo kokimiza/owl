@@ -57,7 +57,7 @@ import Infrastructure.Crypto.KeyStore (KeyStore (..))
 import Infrastructure.OpenBook
 import Infrastructure.Store.Layout (objectsDir)
 import Infrastructure.Store.StateCache (stateCachePath)
-import Interface.Cli (Invocation, parseInvocation)
+import Interface.Cli (Invocation, parseInvocation, usualSubject)
 import Interface.Maintenance (runMaintenance)
 import Support.AppFixtures (createRequest, purchase)
 import Support.Store (testPeer)
@@ -180,7 +180,7 @@ measureAll (Measure keys keyReads count) root renew status trace finalize check 
 
 
 run :: KeyStore -> Invocation -> IO ()
-run keys invocation = () <$ runMaintenance mempty keys testPeer invocation
+run keys invocation = () <$ runMaintenance mempty usualSubject keys testPeer invocation
 
 
 {- | 鍵をフォルダのファイルに置く置き場。帳簿を残し、別のプロセスで測るため（メモリ上の置き場は

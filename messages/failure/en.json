@@ -1,65 +1,157 @@
 {
-  "AlreadyStoredMessage": { "text": "A transaction with the same id is already stored; nothing was overwritten. Try again." },
+  "AlreadyStoredMessage": {
+    "text": "A transaction with the same id is already stored; nothing was overwritten. Try again."
+  },
   "BookAlreadyThere": {
-    "$params": { "path": "Text" },
+    "$params": {
+      "path": "Text"
+    },
     "text": "This folder already holds a book, so a new one was not created: {path}"
   },
-  "BookRefused": { "text": "The book refused the change; nothing was recorded:" },
+  "BookRefused": {
+    "text": "The book refused the change; nothing was recorded:"
+  },
   "CannotReplay": {
-    "$params": { "name": "Text" },
+    "$params": {
+      "name": "Text"
+    },
     "text": "The stored transactions cannot be replayed: {name}"
   },
-  "CheckFolder": { "text": "Check the folder's permissions and free space." },
-  "ChooseAnotherFolder": { "text": "Open that book, or start OWL in another folder to create a new one." },
-  "CorrectAndRetry": { "text": "Correct the input and try again." },
+  "CheckFolder": {
+    "text": "Check the folder's permissions and free space."
+  },
+  "ChooseAnotherFolder": {
+    "text": "Open that book, or start OWL in another folder to create a new one."
+  },
+  "CorrectAndRetry": {
+    "text": "Correct the input and try again."
+  },
   "CorruptFile": {
-    "$params": { "path": "Text" },
+    "$params": {
+      "path": "Text"
+    },
     "text": "A file of the book cannot be read or was replaced: {path}"
   },
-  "DivergedMessage": { "text": "The book has diverged into branches, so nothing was recorded." },
-  "FixLabel": { "text": "Fix: " },
+  "DivergedMessage": {
+    "text": "The book has diverged into branches, so nothing was recorded."
+  },
+  "FixLabel": {
+    "text": "Fix: "
+  },
   "IdentityMissing": {
-    "$params": { "path": "Text" },
+    "$params": {
+      "path": "Text"
+    },
     "text": "owl.toml is missing although the book has records: {path}"
   },
   "IntegrityFailed": {
-    "$params": { "names": "Text" },
+    "$params": {
+      "names": "Text"
+    },
     "text": "The book failed the integrity check, so it can be viewed but not changed: {names}"
   },
-  "KeyStoreHint": { "text": "On Linux, start a Secret Service provider (e.g. gnome-keyring or kwallet) in your desktop session; in headless or WSL environments, run OWL where such a provider is available." },
-  "KeyStoreUnavailableMessage": { "text": "The OS credential store is unavailable, so nothing was recorded (E-CRY-001). OWL does not fall back to a plaintext key file." },
-  "LockedMessage": { "text": "Another process is writing the book; nothing was recorded. Try again." },
-  "MergeFirst": { "text": "Merge the branches before recording again." },
+  "KeyStoreHint": {
+    "text": "On Linux, start a Secret Service provider (e.g. gnome-keyring or kwallet) in your desktop session; in headless or WSL environments, run OWL where such a provider is available."
+  },
+  "KeyStoreUnavailableMessage": {
+    "text": "The OS credential store is unavailable, so nothing was recorded (E-CRY-001). OWL does not fall back to a plaintext key file."
+  },
+  "LockedMessage": {
+    "text": "Another process is writing the book; nothing was recorded. Try again."
+  },
+  "MergeFirst": {
+    "text": "Merge the branches before recording again."
+  },
   "NewerFormat": {
-    "$params": { "path": "Text", "version": "Int" },
+    "$params": {
+      "path": "Text",
+      "version": "Int"
+    },
     "text": "The book was written in a newer format ({version}) than this OWL reads: {path}. Update OWL."
   },
   "NotOneHistory": {
-    "$params": { "names": "Text" },
+    "$params": {
+      "names": "Text"
+    },
     "text": "The stored transactions do not form one history: {names}"
   },
-  "NothingToRecordMessage": { "text": "There is nothing to record." },
-  "ReopenToSeeLatest": { "text": "Quit and reopen owl to see the latest book." },
-  "RequestUnreadable": { "text": "The request could not be read; nothing was recorded:" },
-  "RestoreFromBackup": { "text": "Restore it from a backup." },
-  "RuleFix": { "text": "Look up the records named above with owl show or owl explain, correct the input, and try again." },
+  "NothingToRecordMessage": {
+    "text": "There is nothing to record."
+  },
+  "ReopenToSeeLatest": {
+    "text": "Quit and reopen owl to see the latest book."
+  },
+  "RequestUnreadable": {
+    "text": "The request could not be read; nothing was recorded:"
+  },
+  "RestoreFromBackup": {
+    "text": "Restore it from a backup."
+  },
+  "RuleFix": {
+    "text": "Look up the records named above with owl show or owl explain, correct the input, and try again."
+  },
   "RuleWhy": {
-    "$params": { "name": "Text", "basis": "Text" },
+    "$params": {
+      "name": "Text",
+      "basis": "Text"
+    },
     "text": "The rule {name} ({basis}) does not allow this change in the book as it stands."
   },
-  "StaleMessage": { "text": "The book changed on disk since it was opened; nothing was recorded." },
+  "StaleMessage": {
+    "text": "The book changed on disk since it was opened; nothing was recorded."
+  },
   "TransactionNotApplied": {
-    "$params": { "name": "Text" },
+    "$params": {
+      "name": "Text"
+    },
     "text": "The transaction could not be applied: {name}"
   },
   "TwoContents": {
-    "$params": { "transaction": "Text" },
+    "$params": {
+      "transaction": "Text"
+    },
     "text": "Two different contents share one transaction id: {transaction}"
   },
-  "UnlockHint": { "text": "If no other owl is running, the lock was left by an interruption: release it with owl unlock --force." },
-  "WhyLabel": { "text": "Why: " },
+  "UnlockHint": {
+    "text": "If no other owl is running, the lock was left by an interruption: release it with owl unlock --force."
+  },
+  "WhyLabel": {
+    "text": "Why: "
+  },
   "WriteFailed": {
-    "$params": { "reason": "Text" },
+    "$params": {
+      "reason": "Text"
+    },
     "text": "The book could not be written: {reason}"
+  },
+  "draftChangedMessage": {
+    "text": "The records changed between the approval and the save, so nothing was changed. Run the operation again."
+  },
+  "noApproverMessage": {
+    "text": "Nobody has an active passkey that can approve this. Register a passkey first (owl actor setup), or join with an invitation (owl actor invite)."
+  },
+  "passkeyCancelledMessage": {
+    "text": "The confirmation was cancelled on this device."
+  },
+  "passkeyConnectionMessage": {
+    "text": "The connection to the phone failed. Check the network connection of this device and of the phone."
+  },
+  "passkeyDeclinedMessage": {
+    "text": "The confirmation was declined or cancelled on the phone."
+  },
+  "passkeyDisplayMessage": {
+    "text": "The QR code could not be shown."
+  },
+  "passkeyRejectedMessage": {
+    "text": "The answer from the phone could not be verified. Use the phone that holds the registered passkey."
+  },
+  "passkeyTimedOutMessage": {
+    "text": "The phone did not answer in time. Run the operation again and scan the QR code with the phone near this device."
+  },
+  "passkeyUnsupportedMessage": {
+    "text": "This device cannot look for the phone over Bluetooth. Turn Bluetooth on, or use a device that supports it."
+  },
+  "unapprovedMessage": {
+    "text": "[E-ACT-002] Your identity was not confirmed, so nothing was changed. OWL never completes the operation without the confirmation."
   }
 }

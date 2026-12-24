@@ -25,14 +25,14 @@ import Application.Command.History.AttachLabel (attachLabel)
 import Application.Port.History.AttachLabel (AttachLabelRequest (..))
 import Domain.Book (bookLabels, bookTransactionIds)
 import Domain.Label (allLabels)
-import Domain.Shared.Actor (declaredUser)
 import Infrastructure.OpenBook
 import Interface.Catalog.Cli.History (HistoryText (NoBook), historyText)
 import Interface.Catalog.Language (Language)
-import Interface.Catalog.Token (defaultActorName)
-import Interface.Cli (HistoryAction (..))
+import Interface.Cli (HistoryAction (..), Subject)
+import Interface.Controller.Subject (openAs)
+import Interface.Presenter.Actor.Subject (subjectText)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
-import Interface.Presenter.Failure (labelsFor, plainLabels, presentFailure)
+import Interface.Presenter.Failure (labelsFor, presentFailure)
 import Interface.Presenter.History.Diff (presentDiff, presentDiffError)
 import Interface.Presenter.History.Label (presentAttached, presentLabels)
 import Interface.Presenter.History.Log
@@ -42,15 +42,16 @@ import Interface.Presenter.History.Log
     , presentReferenceError
     )
 import Interface.Presenter.Notice (Notice (..), Tone (..))
+import Query.ActorView (subjectView)
 import Query.Diff (semanticDiff)
 import Query.Log (mentionedIds, transactionLog)
 import Query.Reference (resolveReference)
 
 
-runHistory :: Language -> KeyStore -> UUID -> FilePath -> HistoryAction -> IO Outcome
-runHistory lang keys peer root action =
-    openBook keys peer (declaredUser defaultActorName) root >>= \case
-        Left err -> pure (Outcome (presentFailure lang plainLabels (NotSaved err)) 4)
+runHistory :: Language -> Subject -> KeyStore -> UUID -> FilePath -> HistoryAction -> IO Outcome
+runHistory lang subject keys peer root action =
+    openAs lang subject keys peer root >>= \case
+        Left outcome -> pure outcome
         Right book
             | isNothing (openedRepository book) ->
                 pure (Outcome (Notice Failed [historyText lang NoBook]) 4)
@@ -64,7 +65,11 @@ run lang book = \case
         pure
             ( either
                 (failed . pure . presentLogError lang known)
-                (success . presentLog lang (logFormat zone known (mentionedIds history)))
+                ( success
+                    . presentLog
+                        lang
+                        (logFormat zone known (mentionedIds history) (subjectText lang . subjectView (openedState book)))
+                )
                 (transactionLog (openedAuthors book) target history)
             )
     LabelListAction -> pure (success (presentLabels lang known (allLabels (bookLabels state))))
@@ -83,7 +88,17 @@ run lang book = \case
                 either
                     (failed . pure . presentDiffError lang known)
                     ( success
-                        . presentDiff lang (logFormat (zonedTimeZone now) known (mentionedIds history)) from to (T.show asOf)
+                        . presentDiff
+                            lang
+                            ( logFormat
+                                (zonedTimeZone now)
+                                known
+                                (mentionedIds history)
+                                (subjectText lang . subjectView (openedState book))
+                            )
+                            from
+                            to
+                            (T.show asOf)
                     )
                     (semanticDiff asOf history a b)
     where

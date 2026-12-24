@@ -37,7 +37,7 @@ import Interface.Cli
     , LaunchError (..)
     , NetworkChoice (..)
     , Service (..)
-    , parseInvocation
+    , parseCommand
     )
 import Interface.Maintenance
     ( Component (..)
@@ -58,7 +58,7 @@ import Query.NetworkPulse (EngineStop, Telemetry)
 main :: IO ()
 main = do
     forceUtf8
-    invocation <- either failLaunch pure . parseInvocation =<< getArgs
+    (subject, invocation) <- either failLaunch pure . parseCommand =<< getArgs
     when (invocation == ShowHelp) (showUsage >> exitSuccess)
     -- 診断は端末の ID が読めなくても行う（読めないこと自体を示す）
     case invocation of
@@ -80,19 +80,19 @@ main = do
             -- 読めないアドレスは、プロセスを起動する前に断る
             traverse_ address (serviceListen service : serviceDial service)
             exe <- hushwayPath
-            runMaintenance exe osKeyStore peer invocation >>= exitWith
+            runMaintenance exe subject osKeyStore peer invocation >>= exitWith
         Peers book action -> do
             exe <- hushwayPath
-            runPeerCommand exe osKeyStore peer book action >>= exitWith
+            runPeerCommand exe subject osKeyStore peer book action >>= exitWith
         FetchEvidence book disk evidence from dial -> do
             exe <- hushwayPath
-            runEvidenceFetch exe osKeyStore peer book disk evidence from dial >>= exitWith
+            runEvidenceFetch exe subject osKeyStore peer book disk evidence from dial >>= exitWith
         ExploreBook book text limit -> do
             exe <- shittakaPath
             runExploration osKeyStore peer book text limit (exploreOnce exe) >>= exitWith
         other -> do
             exe <- hushwayPath
-            runMaintenance exe osKeyStore peer other >>= exitWith
+            runMaintenance exe subject osKeyStore peer other >>= exitWith
 
 
 openTui :: UUID -> Launch -> IO ()

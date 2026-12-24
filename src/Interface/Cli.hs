@@ -28,6 +28,9 @@
 -}
 module Interface.Cli
     ( Invocation (..)
+    , Subject (..)
+    , usualSubject
+    , PasskeyResetInput (..)
     , OriginalAction (..)
     , RedactionAction (..)
     , PeerAction (..)
@@ -49,6 +52,7 @@ module Interface.Cli
     , ExplainTarget (..)
     , HistoryAction (..)
     , AsOfInput (..)
+    , parseCommand
     , parseInvocation
     , defaultExploreLimit
     , parseLaunch
@@ -93,6 +97,24 @@ import Domain.Storage qualified as S
 import Interface.Cli.Args qualified as Args
 
 
+-- | 操作の主体の指定（設計書 10.3）：@--actor <利用者>@ と、任意の承認 @--approve@。
+data Subject = Subject {
+    subjectActor :: Maybe Text
+    , subjectApprove :: Bool
+    }
+    deriving stock (Eq, Show)
+
+
+-- | 指定なし：この端末のサインイン、なければ既定の利用者。
+usualSubject :: Subject
+usualSubject = Subject Nothing False
+
+
+-- | 復旧でパスキーの登録を初期化する利用者と、新しいパスキーのラベル。
+data PasskeyResetInput = PasskeyResetInput Text (Maybe Text)
+    deriving stock (Eq, Show)
+
+
 data Invocation
     = OpenTui Launch
     | -- | 使い方を表示する（@--help@・@-h@・@help@）
@@ -102,7 +124,8 @@ data Invocation
     | MigrateBook FilePath Bool
     | -- | 記録を読む操作（帳簿を変えない）
       ReadBook FilePath Listing
-    | RecoverBook FilePath
+    | -- | 帳簿・同じ記録で初期化する利用者のパスキー
+      RecoverBook FilePath (Maybe PasskeyResetInput)
     | RotateKeysBook FilePath
     | CheckBook FilePath
     | UnlockBook FilePath
@@ -554,6 +577,67 @@ data LaunchError
     deriving stock (Eq, Show)
 
 
+{- | 主体の指定と、コマンドを読む。主体は、帳簿に記録する操作にだけ指定できる
+（記録しない操作で黙って捨てない。UX-012）。
+-}
+parseCommand :: [String] -> Either LaunchError (Subject, Invocation)
+parseCommand args = do
+    (subject, given, rest) <- split usualSubject [] args
+    invocation <- parseInvocation rest
+    case given of
+        option : _ | not (recordsUnderSubject invocation) -> Left (UnusedOption option)
+        _ -> Right (subject, invocation)
+    where
+        split subject given = \case
+            option@"--approve" : rest
+                | subjectApprove subject -> Left (DuplicateOption option)
+                | otherwise -> split subject {subjectApprove = True} (option : given) rest
+            option@"--actor" : rest -> case rest of
+                _ | isJust (subjectActor subject) -> Left (DuplicateOption option)
+                value : more
+                    | not ("--" `isPrefixOf` value)
+                    , any (not . isSpace) value ->
+                        split subject {subjectActor = Just (T.pack value)} (option : given) more
+                _ -> Left (MissingValue option)
+            word : rest -> fmap (word :) <$> split subject given rest
+            [] -> Right (subject, given, [])
+
+
+-- | 利用者の操作として帳簿に記録するコマンドか。
+recordsUnderSubject :: Invocation -> Bool
+recordsUnderSubject = \case
+    Operate _ _ -> True
+    Contracts _ action -> case action of
+        ListContractsAction -> False
+        ShowContractAction _ -> False
+        _ -> True
+    Deadlines _ action -> case action of
+        ListDeadlinesAction {} -> False
+        _ -> True
+    HistoryBook _ (LabelAttachAction _ _) -> True
+    RedactBook _ (RedactValuesAction {}) -> True
+    Originals _ _ action -> case action of
+        SearchElectronic _ -> False
+        ListStorage -> False
+        RebuildIndex -> False
+        _ -> True
+    FetchEvidence {} -> True
+    Peers _ action -> case action of
+        JoinPeerAction _ -> False
+        ListPeersAction -> False
+        ShowPeerAction _ -> False
+        _ -> True
+    Actors _ action -> case action of
+        SetupActorAction {} -> False
+        JoinActorAction _ _ -> False
+        ListActorsAction -> False
+        ShowActorAction _ -> False
+        _ -> True
+    RotateKeysBook _ -> True
+    ResolveSync {} -> True
+    _ -> False
+
+
 {- | 引数を読み、どのオプションも結果に効いていることを確かめる（UX-001・UX-012）。
 
 オプションを読む部品は、似たコマンドの間で受け付ける名前の一覧を共有している。そのため、あるコマンドが使わない
@@ -621,7 +705,12 @@ parseArguments = \case
         guard (null (positional a))
         pure (StatusBook book (Args.text "--period" a))
     "doctor" : rest -> DoctorBook <$> bookOnly Doctor rest
-    "peer" : "recover" : rest -> RecoverBook <$> bookOnly Recover rest
+    "peer" : "recover" : rest -> maybe (Left (CommandUsage Recover)) Right do
+        (book, a) <- parsed [] [] ["--reset-passkey", "--label"] rest
+        guard (null (positional a))
+        guard (isJust (Args.text "--reset-passkey" a) || isNothing (Args.text "--label" a))
+        pure
+            (RecoverBook book ((`PasskeyResetInput` Args.text "--label" a) <$> Args.text "--reset-passkey" a))
     "peer" : "rotate-keys" : rest -> RotateKeysBook <$> bookOnly RotateKeys rest
     "peer" : rest -> peerCommand rest
     "actor" : rest -> actorCommand rest

@@ -26,14 +26,15 @@ import Data.Text qualified as T
 import Data.Text.IO qualified as TIO
 import Data.UUID.Types qualified as UUID
 
-import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.IdResolution (ResolutionResult (..), displayIdAmong, resolveId)
 import Infrastructure.OpenBook
     ( ConflictReport (..)
-    , Failure (NotSaved)
+    , Failure (NotSaved, Unapproved)
     , KeyStore
+    , OpenBook (openedActor, openedPresence)
     , QuarantineReason (EquivocationReason)
     , Quarantined (..)
+    , ResolveFailure (..)
     , StoreError
     , SyncFailure
     , discardQuarantine
@@ -47,8 +48,10 @@ import Infrastructure.OpenBook
     , syncReport
     )
 import Interface.Catalog.Language (Language)
-import Interface.Catalog.Token (defaultActorName, hyphen)
-import Interface.Cli (Service (..), serviceOptions)
+import Interface.Catalog.Token (hyphen)
+import Interface.Cli (Service (..), Subject, serviceOptions)
+import Interface.Controller.Subject (openAs)
+import Interface.Presenter.Actor.Manage (presentActorFailure)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Failure (plainLabels, presentFailure)
 import Interface.Presenter.Sync.Service
@@ -83,8 +86,8 @@ runSyncConflicts lang keys peer book =
             Right found -> pure (presentConflicts lang found)
 
 
-runSyncResolve :: Language -> KeyStore -> UUID -> FilePath -> Text -> Text -> IO Outcome
-runSyncResolve lang keys peer book keep reason =
+runSyncResolve :: Language -> Subject -> KeyStore -> UUID -> FilePath -> Text -> Text -> IO Outcome
+runSyncResolve lang subject keys peer book keep reason =
     inBook lang book $
         syncConflicts keys book peer >>= \case
             Left err -> pure (storeFailure lang err)
@@ -93,11 +96,15 @@ runSyncResolve lang keys peer book keep reason =
                 | null (conflictKinds report) -> pure (presentResolveMergeable lang)
                 | otherwise -> case resolveId keep tips of
                     Resolved tip ->
-                        resolveConflict keys book peer (declaredUser defaultActorName) tip reason >>= \case
-                            Left err -> pure (storeFailure lang err)
-                            Right (Left mergeError) -> pure (presentMergeError lang mergeError)
-                            Right (Right ()) ->
-                                pure (presentResolved lang (displayIdAmong tips tip))
+                        openAs lang subject keys peer book >>= \case
+                            Left outcome -> pure outcome
+                            Right opened ->
+                                resolveConflict keys book peer (openedActor opened) (openedPresence opened) tip reason
+                                    >>= pure . \case
+                                        Left (ResolveNotSaved err) -> storeFailure lang err
+                                        Left (ResolveRefused mergeError) -> presentMergeError lang mergeError
+                                        Left (ResolveUnapproved failure) -> presentActorFailure lang (Unapproved failure)
+                                        Right () -> presentResolved lang (displayIdAmong tips tip)
                     Ambiguous _ -> pure (presentResolveAmbiguous lang keep)
                     _ -> pure (presentResolveBadTip lang keep)
                 where

@@ -1,32 +1,122 @@
 {
-  "AlreadyStoredMessage": { "text": "同じ ID の Tx が既に保存されているため、上書きしていません。もう一度試してください。" },
-  "BookAlreadyThere": { "text": "このフォルダには既に帳簿があるため、新しい帳簿を作りませんでした：{path}" },
-  "BookRefused": { "text": "帳簿が変更を受け付けませんでした。何も記録していません：" },
-  "CannotReplay": { "text": "保存された Tx を再生できません：{name}" },
-  "CheckFolder": { "text": "フォルダの権限と空き容量を確かめてください。" },
-  "ChooseAnotherFolder": { "text": "その帳簿を開くか、新しい帳簿は別のフォルダで OWL を起動して作ってください。" },
-  "CorrectAndRetry": { "text": "入力を直して、もう一度試してください。" },
-  "CorruptFile": { "text": "帳簿のファイルを読めないか、差し替えられています：{path}" },
-  "DivergedMessage": { "text": "帳簿が分岐しているため、何も記録していません。" },
-  "FixLabel": { "text": "直し方：" },
-  "IdentityMissing": { "text": "記録があるのに owl.toml がありません：{path}" },
-  "IntegrityFailed": { "text": "帳簿が完全性の検査に通らないため、照会だけができ、変更はできません：{names}" },
-  "KeyStoreHint": { "text": "Linuxでは、デスクトップセッションでSecret Serviceを提供するデーモン（gnome-keyringやkwalletなど）を起動してください。headless環境やWSLでは、そのような提供元が使える環境でOWLを実行してください。" },
-  "KeyStoreUnavailableMessage": { "text": "OSの資格情報ストアが使えないため、何も記録していません（E-CRY-001）。平文の鍵ファイルには切り替えません。" },
-  "LockedMessage": { "text": "別の処理が帳簿に書き込み中のため、何も記録していません。もう一度試してください。" },
-  "MergeFirst": { "text": "分岐を統合してから、もう一度記録してください。" },
-  "NewerFormat": { "text": "この OWL より新しい形式（{version}）の帳簿です：{path}。OWL を更新してください。" },
-  "NotOneHistory": { "text": "保存された Tx が一つの履歴になっていません：{names}" },
-  "NothingToRecordMessage": { "text": "記録するものがありません。" },
-  "ReopenToSeeLatest": { "text": "owl を終了して開き直すと、最新の帳簿を表示します。" },
-  "RequestUnreadable": { "text": "要求を読み取れませんでした。何も記録していません：" },
-  "RestoreFromBackup": { "text": "バックアップから復元してください。" },
-  "RuleFix": { "text": "上の記録を owl show・owl explain で確かめ、入力を直してからもう一度実行してください。" },
-  "RuleWhy": { "text": "規則 {name}（{basis}）により、今の帳簿の状態ではこの変更を受け付けません。" },
-  "StaleMessage": { "text": "開いた後に帳簿が変わったため、何も記録していません。" },
-  "TransactionNotApplied": { "text": "取引を反映できませんでした：{name}" },
-  "TwoContents": { "text": "一つの Tx ID に異なる内容があります：{transaction}" },
-  "UnlockHint": { "text": "ほかに owl が動いていなければ、中断で残ったロックです。owl unlock --force で解除してください。" },
-  "WhyLabel": { "text": "理由：" },
-  "WriteFailed": { "text": "帳簿に書き込めませんでした：{reason}" }
+  "AlreadyStoredMessage": {
+    "text": "同じ ID の Tx が既に保存されているため、上書きしていません。もう一度試してください。"
+  },
+  "BookAlreadyThere": {
+    "text": "このフォルダには既に帳簿があるため、新しい帳簿を作りませんでした：{path}"
+  },
+  "BookRefused": {
+    "text": "帳簿が変更を受け付けませんでした。何も記録していません："
+  },
+  "CannotReplay": {
+    "text": "保存された Tx を再生できません：{name}"
+  },
+  "CheckFolder": {
+    "text": "フォルダの権限と空き容量を確かめてください。"
+  },
+  "ChooseAnotherFolder": {
+    "text": "その帳簿を開くか、新しい帳簿は別のフォルダで OWL を起動して作ってください。"
+  },
+  "CorrectAndRetry": {
+    "text": "入力を直して、もう一度試してください。"
+  },
+  "CorruptFile": {
+    "text": "帳簿のファイルを読めないか、差し替えられています：{path}"
+  },
+  "DivergedMessage": {
+    "text": "帳簿が分岐しているため、何も記録していません。"
+  },
+  "FixLabel": {
+    "text": "直し方："
+  },
+  "IdentityMissing": {
+    "text": "記録があるのに owl.toml がありません：{path}"
+  },
+  "IntegrityFailed": {
+    "text": "帳簿が完全性の検査に通らないため、照会だけができ、変更はできません：{names}"
+  },
+  "KeyStoreHint": {
+    "text": "Linuxでは、デスクトップセッションでSecret Serviceを提供するデーモン（gnome-keyringやkwalletなど）を起動してください。headless環境やWSLでは、そのような提供元が使える環境でOWLを実行してください。"
+  },
+  "KeyStoreUnavailableMessage": {
+    "text": "OSの資格情報ストアが使えないため、何も記録していません（E-CRY-001）。平文の鍵ファイルには切り替えません。"
+  },
+  "LockedMessage": {
+    "text": "別の処理が帳簿に書き込み中のため、何も記録していません。もう一度試してください。"
+  },
+  "MergeFirst": {
+    "text": "分岐を統合してから、もう一度記録してください。"
+  },
+  "NewerFormat": {
+    "text": "この OWL より新しい形式（{version}）の帳簿です：{path}。OWL を更新してください。"
+  },
+  "NotOneHistory": {
+    "text": "保存された Tx が一つの履歴になっていません：{names}"
+  },
+  "NothingToRecordMessage": {
+    "text": "記録するものがありません。"
+  },
+  "ReopenToSeeLatest": {
+    "text": "owl を終了して開き直すと、最新の帳簿を表示します。"
+  },
+  "RequestUnreadable": {
+    "text": "要求を読み取れませんでした。何も記録していません："
+  },
+  "RestoreFromBackup": {
+    "text": "バックアップから復元してください。"
+  },
+  "RuleFix": {
+    "text": "上の記録を owl show・owl explain で確かめ、入力を直してからもう一度実行してください。"
+  },
+  "RuleWhy": {
+    "text": "規則 {name}（{basis}）により、今の帳簿の状態ではこの変更を受け付けません。"
+  },
+  "StaleMessage": {
+    "text": "開いた後に帳簿が変わったため、何も記録していません。"
+  },
+  "TransactionNotApplied": {
+    "text": "取引を反映できませんでした：{name}"
+  },
+  "TwoContents": {
+    "text": "一つの Tx ID に異なる内容があります：{transaction}"
+  },
+  "UnlockHint": {
+    "text": "ほかに owl が動いていなければ、中断で残ったロックです。owl unlock --force で解除してください。"
+  },
+  "WhyLabel": {
+    "text": "理由："
+  },
+  "WriteFailed": {
+    "text": "帳簿に書き込めませんでした：{reason}"
+  },
+  "draftChangedMessage": {
+    "text": "承認した内容と確定する内容が変わったため、何も変更していません。もう一度実行してください。"
+  },
+  "noApproverMessage": {
+    "text": "承認に使える有効なパスキーを持つ利用者がいません。先にパスキーを登録するか（owl actor setup）、招待で参加してください（owl actor invite）。"
+  },
+  "passkeyCancelledMessage": {
+    "text": "この端末で確認を中止しました。"
+  },
+  "passkeyConnectionMessage": {
+    "text": "スマートフォンとの通信に失敗しました。この端末とスマートフォンのネットワーク接続を確かめてください。"
+  },
+  "passkeyDeclinedMessage": {
+    "text": "スマートフォンで確認が拒否されたか、取り消されました。"
+  },
+  "passkeyDisplayMessage": {
+    "text": "QR を表示できませんでした。"
+  },
+  "passkeyRejectedMessage": {
+    "text": "スマートフォンからの応答を検証できませんでした。登録したパスキーを持つスマートフォンで確認してください。"
+  },
+  "passkeyTimedOutMessage": {
+    "text": "時間内にスマートフォンから応答がありませんでした。もう一度実行し、スマートフォンをこの端末の近くに置いて QR を読み取ってください。"
+  },
+  "passkeyUnsupportedMessage": {
+    "text": "この端末は Bluetooth でスマートフォンを探せません。Bluetooth を有効にするか、対応した端末で行ってください。"
+  },
+  "unapprovedMessage": {
+    "text": "[E-ACT-002] 本人確認が完了しなかったので、何も変更していません。本人確認を省いて確定することはしません。"
+  }
 }

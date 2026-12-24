@@ -2,7 +2,7 @@
 
 ## 11.1. 原則
 
-- 形式：`owl <名詞|動詞> [下位コマンド] [引数] [オプション]`。オプション名は全コマンドで同じ意味に統一する（`--date`, `--reason`, `--as-of`, `--at`, `--period`, `--yes`, `--dry-run`）（UX-001）。
+- 形式：`owl <名詞|動詞> [下位コマンド] [引数] [オプション]`。オプション名は全コマンドで同じ意味に統一する（`--date`, `--reason`, `--as-of`, `--at`, `--period`, `--yes`, `--dry-run`）（UX-001）。記録するコマンドは共通して `--actor <Actor>`（この記録の主体。ID か名前）と `--approve`（任意の操作もスマートフォンで承認してから確定する）を受け取る。記録しないコマンドに付けたら使えないオプションとして断る。
 - そのコマンドが使わないオプションは、黙って捨てずに拒む（UX-001・UX-012。入力した値が消えて別の結果になるのを防ぐ）。引数を読み終えた後に、オプションを一つずつ外した引数と値を差し替えた引数を読み直し、どれでも結果が変わらないオプションを「使われていない」として名指しで拒む（`Interface.Cli.parseInvocation`）。既定と同じ値を指定したオプションは、値を差し替えると結果が変わるので拒まない。オプションの後ろの語は、値のこともフラグの後の位置引数のこともあるので、両方の読み方（値として：オプションと値を外す・値を差し替える／フラグとして：オプションだけを外す）で確かめ、どちらかで結果が変わらなければ拒む。同じオプションを二度指定して一方が使われていないときは、「使われていない」ではなく重複として名指しで拒む（`DuplicateOption`）。
 - `owl --help` はコマンドの一覧を、引数を読めなかったときの表示はそのコマンドの書き方を示す（UX-002）。
 - 出力は「概要 → 詳細」の段階表示とし、詳細は識別子を指定した `owl show`・`owl explain` で得る（UX-006）。
@@ -16,7 +16,7 @@
 
 | コマンド | 下位コマンド・主な引数 | 主な要件 | 優先 |
 | --- | --- | --- | --- |
-| `owl init <dir>` | `--name --entity --fy-start --chart jp-sole-proprietor --policy owl-jp-ifrs-oriented --office-name --office-address --office-opened-on`。初回拠点を主たる拠点として作成し、組織・最初の端末・鍵を作り、復旧コードを表示する | FR-BOOK-001, FR-MST-001, UC-001 | P0 |
+| `owl init <dir>` | `--name --entity --fy-start --chart jp-sole-proprietor --policy owl-jp-ifrs-oriented --office-name --office-address --office-opened-on`。初回拠点を主たる拠点として作成し、組織・最初の端末・鍵を作り、復旧コードを表示する。続けて最初の利用者の名前・パスキー・承認の要否を尋ねる（6.25.8。名前を空にすれば飛ばせる） | FR-BOOK-001, FR-MST-001, UC-001 | P0 |
 | `owl master office` | `add / list / show / change <OFF> --reason / set-primary <OFF> --reason / close <OFF> --date --reason` | FR-MST-001 | P0 |
 | `owl master counterparty` | `add / list / show / change <CP> --reason / deactivate <CP> --reason / reactivate <CP> --reason` | FR-MST-004 | P0 |
 | `owl master list` | `office / accounts [--element] / counterparty / template`。科目は会計要素別・親子・コード順に表示する | FR-MST-002, FR-MST-006 | P0 |
@@ -67,7 +67,7 @@
 | `owl export` | `journal \| report [REPORT] \| trace [ID] \| all` `[--format csv\|json\|text] [--out NEW_FILE] [--period YYYY-MM \| --from DATE --to DATE] [--at TX] [--account ACCOUNT] [--counterparty CP]` | FR-EXP-* | P0 |
 | `owl compliance` | `status [--evidence EVD | --period] / retention [EVD] / rules [--show <rule>] / reassess [--evidence EVD] / classify <EVD> --as electronic|scanner|book|document|reference --reason / oblige <EVD> --period <課税期間> --category <書類の区分> [--base-day] [--deduction yes|no] [--loss-year yes|no] / recalculate <OBL> --reason / release <OBL> --reason / measure <EVD> --measure <措置> [--regulation <EVD>] [--obligation <OBL>] --detail / practice <課税期間> --search <検索の経路> [--answer <前提>=yes|no]… / export --from --to --out [--format csv|text]` | FR-PRS-*, FR-ETX-*, FR-RET-*, FR-RUL-*, FR-INS-* | P0（完全な出力は P1） |
 | `owl storage` | `add <種類> <場所> / list / show <STO> / verify [--evidence --storage] / scan / put / locate <EVD>` | FR-STG-* | P0（ローカル）、P1（NAS・S3） |
-| `owl peer` | `invite [--listen アドレス] [--address アドレス] [--role owner\|bookkeeper\|viewer] / join <コード> / list / show [<peer>] / role <peer> <役割> / revoke <peer> --reason <理由> / rotate-keys / recover`（`show` の省略時は自端末。`<peer>` は短縮 ID でもよい） | FR-MEM-* | P0 |
+| `owl peer` | `invite [--listen アドレス] [--address アドレス] [--role owner\|bookkeeper\|viewer] / join <コード> / list / show [<peer>] / role <peer> <役割> / revoke <peer> --reason <理由> / rotate-keys / recover [--reset-passkey <Actor> [--label ラベル]]`（`--reset-passkey` は、すべてのパスキーを失った Owner の登録を復旧と同じ Tx で初期化する。`show` の省略時は自端末。`<peer>` は短縮 ID でもよい） | FR-MEM-* | P0 |
 | `owl actor` | `setup / invite <表示名> [--role owner|member] / invite --passkey-for <Actor> / join <コード> / list / show <Actor> / role <Actor> <役割> / retire <Actor> --reason / passkey revoke <Actor> <パスキー> --reason / policy require|optional`。承認を求める操作は QR を表示してスマートフォンでの本人確認を待つ。`setup <表示名> [--passkey] [--label ラベル] [--require-approval]` は最初の Owner の登録と、任意でパスキーの登録・承認必須への切替まで行う。`join <コード> [--label ラベル]`。任意の承認（`--approve`）は未実装 | FR-ACT-* | P1 |
 | `owl signin` / `owl signout` / `owl whoami` | この端末でのサインイン（`signin [<Actor>]`）・サインアウト・今の主体と種類とセッションの期限 | FR-ACT-010 | P1 |
 | `owl serve` | `[--book <dir>] [--listen <アドレス>] [--dial <アドレス>]…`。同期のプロセスを前面で動かし、状態が変わるたびに示す。Ctrl+C か `owl sync stop` で終わる（9.9.1） | FR-SYN-009, FR-DST-002 | P0 |

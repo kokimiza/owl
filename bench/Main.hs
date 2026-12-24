@@ -87,6 +87,7 @@ import Interface.Controller.Management.Budget
     ( ManagementTab (..)
     , defaultSelection
     )
+import Interface.Presenter.Actor.Subject (subjectText)
 import Interface.Presenter.History.Log (logFormat, presentLog)
 import Interface.Presenter.Journal.JournalList (presentJournal)
 import Interface.Presenter.LegalRule.Review (presentRuleBasis)
@@ -95,6 +96,7 @@ import Interface.Presenter.Master.Lookup (presentLookup)
 import Interface.Presenter.Master.MasterList (presentMaster)
 import Interface.View.Notice (wrapLine)
 import Interface.View.Retro (intervalCells, sparklineText, stackedWidths)
+import Query.ActorView (subjectView)
 import Query.Explanation (explainBalance)
 import Query.Export
     ( AdvisorDocument (AdvisorBlueReturn)
@@ -1000,7 +1002,17 @@ main = do
                     ( \txs ->
                         either
                             (const 0)
-                            (sum . map T.length . presentLog English (logFormat utc (map (txId . fst) txs) (mentionedIds txs)))
+                            ( sum
+                                . map T.length
+                                . presentLog
+                                    English
+                                    ( logFormat
+                                        utc
+                                        (map (txId . fst) txs)
+                                        (mentionedIds txs)
+                                        (subjectText English . subjectView emptyBookState)
+                                    )
+                            )
                             (transactionLog Map.empty Nothing txs)
                     )
                     (txsOf many)

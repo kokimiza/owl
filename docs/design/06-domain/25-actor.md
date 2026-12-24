@@ -137,7 +137,7 @@ SessionDigest = SHA-256( "owl/actor-session/1" ‖ 組織 ID ‖ 帳簿 ID ‖ �
 
 1. 端末の利用者設定（`Interface.Preferences`。帳簿に記録せず同期しない）に、この端末で使う利用者（既定の Actor）を持つ。
 2. TUI の起動時、既定の Actor がパスキーを持っていれば、サインインの画面（QR とスマートフォンの進捗）を出す。CLI では `owl signin [<Actor>]`。
-3. hasskey の `authenticateChallenge`（チャレンジ = SessionDigest）で本人確認し、`ActorSignedIn` を一つの Tx として記録する（端末が署名）。
+3. hasskey の `authenticateChallenge`（チャレンジ = SessionDigest）で本人確認し、`ActorSignedIn` を一つの Tx として記録する（端末が署名）。Tx の `recordedAt` はセッションの `startedAt` と同じ時刻にする（スマートフォンの確認を待った時間だけずれると、受信側の検証が開始と記録の時刻の不一致として拒否する）。
 4. 以後、その端末で作る Tx の主体は `SignedIn actor session` になる。セッションは端末のデータフォルダに置き（Actor ID・セッション ID・期限だけ。秘密は含まない）、TUI と CLI のどちらからも使う。
 5. `owl signout`・TUI の終了の設定・期限切れでセッションは終わる。サインアウトは `ActorSignedOut` として記録する。期限切れは記録しない（期限そのものが記録に残っている）。
 
@@ -169,8 +169,8 @@ verifyApproval
 
 | 検証 | 失敗 |
 | --- | --- |
-| Tx の Epoch で、利用者が登録済みで停止していない | `E-ACT-004 UnknownActor`／`ActorRetired` |
-| Tx の Epoch で、credential がその利用者のもので停止していない | `E-ACT-005 CredentialRevoked` |
+| Tx の Epoch で、利用者が登録済みで停止していない | `E-ACT-004 UnknownActor`／`RetiredActor` |
+| Tx の Epoch で、credential がその利用者のもので停止していない | `E-ACT-005 RevokedCredential` |
 | `clientDataJSON` が、RP ID と ApprovalDigest から作り直した client data と一致する | `E-ACT-003 ApprovalInvalid` |
 | authData の RP ID のハッシュ・UP・UV | `E-ACT-003 ApprovalInvalid` |
 | 署名が credential の公開鍵で検証できる（DER は厳密に解析する） | `E-ACT-003 ApprovalInvalid` |
@@ -201,6 +201,9 @@ verifyApproval
 - `ApprovalOptional` のときも、パスキーの追加には次を求める（AU13）。利用者がまだパスキーを持たないなら、その利用者の最初のパスキーは端末の署名と所有の証明で足せる。すでにパスキーを持つ利用者に足すときは、`ApprovalRequired` と同じ権限（Owner の承認・本人の既存のパスキーによる承認・招待）を求める。端末を使えるだけの人が、他人のパスキーを足して後から締め出すことを防ぐ。
 - `ApprovalOptional` のときも、利用者は任意の操作を承認できる（`owl ... --approve`）。
 - 判断は `decide` の前のドメインサービス `ApprovalService.checkApproval` が行い、各集約の `decide` は承認を知らない。集約を迂回する経路がないよう、Tx を確定する唯一の入口（`Application.Command.Run`）で必ず呼ぶ。
+- 承認を待つ間は帳簿をロックしない。`ResolveBranches` は、承認を得た後にロックを取り、分岐の末端が変わっていないことを確かめてから確定する（変わっていれば確定せずやり直しを求める）。
+- `RotateDataKey` は、Tx を準備して承認を得てから鍵を更新し、最後に Tx を記録する。承認を得られなければ鍵も帳簿も変えない。鍵を更新した後に止まったときは、もう一度実行すれば続きから進む。`RevokePeer` は、失効と鍵の更新のそれぞれに承認を求める。
+- 役割の足りない利用者には、スマートフォンでの確認を求める前に断る。
 
 ## 6.25.6. 不変条件
 
@@ -250,9 +253,11 @@ verifyApproval
 4. 「重要な操作に本人確認を求めますか」と尋ねる（推奨。`ApprovalRequired`）。オフラインでの締めなどが止まることを併せて示す。
 5. 予備のパスキーを勧める。別のプラットフォームのスマートフォン（iPhone と Android など）にも登録しておけば、一方のアカウントを失っても止まらない。
 
-飛ばした手順は `owl actor setup` で後から行える。飛ばしても記帳はでき、主体は `Registered` になる。
+飛ばした手順は `owl actor setup` で後から行える。登録だけ済んで止まったとき（スマートフォンでの確認に失敗したなど）も、同じ名前で `owl actor setup <表示名> --passkey` を実行すれば続きから進む。飛ばしても記帳はでき、主体は `Registered` になる。
 
 ### パスキーの登録（共通の手順）
+
+登録の前に、中継サービスに伝わること（接続した事実と時刻。内容は読めない）、スマートフォンに残ること（組織の識別子と表示名。プラットフォームが同期しうる）、会計データを送らないことを画面で示す（FR-ACT-008）。
 
 1. hasskey の `register`（makeCredential。ES256・discoverable・UV 必須）。ユーザーハンドルは Actor ID のバイト列、名前は Actor の表示名、RP ID は組織の RP ID（6.25.1）。
 2. 続けて同じパスキーで、登録の Tx の ProofDigest に対する `authenticateChallenge` を行い、所有の証明（6.25.2）にする。登録したパスキーが実際に使えることも、確定の前にこれで確かめる（新しいスマートフォンでの確認は 2 回）。

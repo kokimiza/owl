@@ -6,6 +6,8 @@
 module Interface.Presenter.Actor.Manage
     ( presentActors
     , presentActorFailure
+    , presentPasskeyFailure
+    , presentApprovalRequest
     , roleText
     , policyText
     , succeeded
@@ -15,16 +17,20 @@ where
 
 import Data.Text (Text)
 
+import Data.Text qualified as T
+
 import Domain.Actor (ActorRole (..), ApprovalPolicy (..))
+import Domain.Event (DomainEvent)
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (displayId)
-import Infrastructure.OpenBook (ActorFailure (..))
+import Infrastructure.OpenBook (ApprovalFailure (..), Failure (..), PasskeyFailure)
 import Interface.Catalog.Cli.Actor
 import Interface.Catalog.Language (Language)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Failure (plainLabels, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Query.ActorView (ActorView (..), CredentialView (..))
+import Query.Log (eventNames)
 
 
 succeeded :: [Text] -> Outcome
@@ -78,9 +84,17 @@ presentActors lang (Epoch epoch) policy actors
                 )
 
 
-presentActorFailure :: Language -> ActorFailure -> Outcome
-presentActorFailure lang = \case
-    ActorRefused failure -> Outcome (presentFailure lang plainLabels failure) 1
-    ActorPasskeyFailed _ -> failed (passkeyFailedText lang) 1
-    ActorNoApprover -> failed (noApproverText lang) 1
-    ActorDraftChanged -> failed (passkeyFailedText lang) 1
+presentActorFailure :: Language -> Failure -> Outcome
+presentActorFailure lang failure = Outcome (presentFailure lang plainLabels failure) 1
+
+
+-- | パスキーの登録・サインインの確認ができなかった理由。
+presentPasskeyFailure :: Language -> PasskeyFailure -> Outcome
+presentPasskeyFailure lang = presentActorFailure lang . Unapproved . PresenceFailed
+
+
+-- | スマートフォンでの確認の前に示す、承認の対象（6.25.5）。
+presentApprovalRequest :: Language -> [DomainEvent] -> [Text]
+presentApprovalRequest lang events =
+    approvalNeededText lang
+        : [approvalContentText lang (T.unwords (eventNames events)) | not (null events)]

@@ -397,6 +397,7 @@ library
         Infrastructure.PairingLog
         Infrastructure.ActorValidation
         Infrastructure.Passkey
+        Infrastructure.Presence
         Infrastructure.QrCode
         Infrastructure.Statement
         Infrastructure.Store.Layout
@@ -671,6 +672,7 @@ library
         Interface.Controller.Evidence.Originals
         Interface.Controller.Evidence.Fetch
         Interface.Presenter.Evidence.Fetch
+        Interface.Controller.Subject
         Interface.Controller.Sync.Service
         Interface.Presenter.Evidence.Search
         Interface.Catalog.Cli.Originals
@@ -679,7 +681,10 @@ library
         Interface.Catalog.Cli.Peer
         Interface.Catalog.Search.Explore
         Interface.Controller.Search.Explore
+        Interface.Controller.Actor.Enroll
         Interface.Controller.Actor.Manage
+        Interface.Controller.Actor.Setup
+        Interface.Controller.Peer.Keys
         Interface.Controller.Peer.Membership
         Interface.Presenter.Search.Explore
         Interface.Catalog.Traceability.Explain
@@ -698,6 +703,7 @@ library
         Interface.Presenter.Book.Maintenance
         Interface.Presenter.Sync.Service
         Interface.Presenter.Actor.Manage
+        Interface.Presenter.Actor.Subject
         Interface.Presenter.Peer.Membership
         Interface.Tui
         Interface.Utf8
@@ -767,6 +773,7 @@ test-suite owl-test
         Application.SpecHook
         Query.SpecHook
         Support.AppFixtures
+        Support.ApprovalBook
         Support.FakeS3
         Support.History
         Support.SourceFiles
@@ -912,6 +919,13 @@ test-suite owl-test
         Infrastructure.BackupSpec
         Infrastructure.IdGenSpec
         Infrastructure.TimingSpec
+        Infrastructure.OpenBook.ApprovalSpec
+        Infrastructure.OpenBook.RecoverySpec
+        Infrastructure.OpenBook.SignInSpec
+        Interface.Controller.Actor.SetupSpec
+        Interface.Controller.SubjectSpec
+        Infrastructure.PresenceSpec
+        Interface.Presenter.Actor.SubjectSpec
         Infrastructure.PairingLogSpec
         Infrastructure.PasskeySpec
         Infrastructure.Store.TxSpec

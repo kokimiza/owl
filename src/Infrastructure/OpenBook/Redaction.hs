@@ -96,7 +96,7 @@ redactRecordedValues b confirmed values reason
         runUseCase b useCase >>= \case
             Left e -> pure (Left e)
             Right (saved, _) -> Right . either ErasurePending ValuesErased <$> reopenBook saved
-    | otherwise = fmap (const ValuesPlanned) <$> prepareUseCase b useCase
+    | otherwise = fmap (const ValuesPlanned) <$> planUseCase b useCase
     where
         useCase env state = redactValues (openedTxHistory b) env state (RedactValuesRequest (selected <$> values) reason)
         selected v = SelectedValue (recordedIn v) (recordedNumber v) (recordedField v) (recordedBy v)

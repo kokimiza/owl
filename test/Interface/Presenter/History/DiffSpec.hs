@@ -5,6 +5,7 @@ import Data.Time.LocalTime (utc)
 import Test.Hspec
 
 import Domain.Book.Account (AccountType (..))
+import Domain.Shared.Actor (actorNameText)
 import Domain.Shared.Id (Id, Kind (KTx))
 import Domain.Shared.IdResolution (displayIdAmong)
 import Interface.Catalog.Cli.History
@@ -25,7 +26,7 @@ spec :: Spec
 spec = describe "FR-HIS-002 6.14.4 presentDiff" $ do
     let
         known = map tx [1, 2]
-        format = logFormat utc known []
+        format = logFormat utc known [] actorNameText
         say = historyText Japanese
         nothing = SemanticDiff [] [] [] [] Nothing
         header to = say (DiffHeader "v1" to "2027-03-31")

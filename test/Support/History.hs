@@ -1659,6 +1659,7 @@ richHistory = recording \r -> do
                         (memberKey 6)
                         (memberExchange 7)
                     )
+                    Nothing
                 )
     _ <- commit r "attach label" \e s -> attachLabel e s (AttachLabelRequest "filed-2027" Nothing)
     pure ()

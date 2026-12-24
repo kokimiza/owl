@@ -89,6 +89,16 @@ data FailureMessage
     | FixLabel
     | RuleWhy Text Text
     | RuleFix
+    | UnapprovedMessage
+    | PasskeyTimedOutMessage
+    | PasskeyDeclinedMessage
+    | PasskeyUnsupportedMessage
+    | PasskeyConnectionMessage
+    | PasskeyRejectedMessage
+    | PasskeyDisplayMessage
+    | PasskeyCancelledMessage
+    | NoApproverMessage
+    | DraftChangedMessage
     deriving stock (Eq, Show)
 
 
@@ -125,6 +135,16 @@ failureText lang = \case
     -- 生成した関数のパラメータは名前の順（basis・name）
     RuleWhy name basis -> ruleWhy loc basis name
     RuleFix -> ruleFix loc
+    UnapprovedMessage -> unapprovedMessage loc
+    PasskeyTimedOutMessage -> passkeyTimedOutMessage loc
+    PasskeyDeclinedMessage -> passkeyDeclinedMessage loc
+    PasskeyUnsupportedMessage -> passkeyUnsupportedMessage loc
+    PasskeyConnectionMessage -> passkeyConnectionMessage loc
+    PasskeyRejectedMessage -> passkeyRejectedMessage loc
+    PasskeyDisplayMessage -> passkeyDisplayMessage loc
+    PasskeyCancelledMessage -> passkeyCancelledMessage loc
+    NoApproverMessage -> noApproverMessage loc
+    DraftChangedMessage -> draftChangedMessage loc
     where
         loc = localeOf lang
 

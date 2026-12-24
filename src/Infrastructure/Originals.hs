@@ -573,7 +573,7 @@ redactOriginalFile b disk confirmed evidence request = runExceptT do
         case (declared, confirmed) of
             (True, _) -> pure b
             (False, True) -> fst <$> commit (runUseCase b useCase)
-            (False, False) -> b <$ commit (prepareUseCase b useCase)
+            (False, False) -> b <$ commit (planUseCase b useCase)
     if confirmed
         then do
             local <- liftIO (localInput disk)

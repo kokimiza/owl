@@ -10,6 +10,8 @@ module Query.ActorView
     , actorViews
     , invitationViews
     , currentPolicy
+    , SubjectView (..)
+    , subjectView
     )
 where
 
@@ -41,9 +43,12 @@ import Domain.Actor
     , isInvitationConsumed
     , policyAt
     , roleAt
+    , subjectNameIn
     )
+import Domain.Actor.Approval (ClaimStrength, claimStrength)
 import Domain.Book.State (BookState, bookActors, bookMembership)
 import Domain.Membership (membershipEpoch)
+import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Epoch (Epoch)
 
 
@@ -123,3 +128,18 @@ invitationViews state = case bookActors state of
 currentPolicy :: BookState -> Maybe ApprovalPolicy
 currentPolicy state =
     policyAt (membershipEpoch (bookMembership state)) <$> bookActors state
+
+
+-- | 記録の主体：名前と、本人確認の段（FR-ACT-003）。利用者以外（システム・規則）は段を持たない。
+data SubjectView = SubjectView {
+    subjectName :: Text
+    , subjectStrength :: Maybe ClaimStrength
+    }
+    deriving stock (Eq, Show)
+
+
+subjectView :: BookState -> Actor -> SubjectView
+subjectView state subject =
+    SubjectView (subjectNameIn (bookActors state) subject) case subject of
+        User claim -> Just (claimStrength claim)
+        _ -> Nothing

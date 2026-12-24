@@ -17,12 +17,11 @@ import Data.List.NonEmpty qualified as NE
 import Application.Command.Error (AppError (InvalidRequest))
 import Application.Port.Resolve.Reference (resolveTxId)
 import Domain.Book (bookTransactionIds)
-import Domain.Shared.Actor (declaredUser)
 import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Redaction (RedactionText (NoBookText), redactionText)
 import Interface.Catalog.Language (Language)
-import Interface.Catalog.Token (defaultActorName)
-import Interface.Cli (RedactionAction (..))
+import Interface.Cli (RedactionAction (..), Subject)
+import Interface.Controller.Subject (openAs)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Failure (labelsFor, plainLabels, presentFailure)
 import Interface.Presenter.History.Log (presentLogError)
@@ -31,10 +30,10 @@ import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Query.Log (LogEntry (..), transactionLog)
 
 
-runRedaction :: Language -> KeyStore -> UUID -> FilePath -> RedactionAction -> IO Outcome
-runRedaction lang keys peer root action =
-    openBook keys peer (declaredUser defaultActorName) root >>= \case
-        Left err -> pure (Outcome (presentFailure lang plainLabels (NotSaved err)) 4)
+runRedaction :: Language -> Subject -> KeyStore -> UUID -> FilePath -> RedactionAction -> IO Outcome
+runRedaction lang subject keys peer root action =
+    openAs lang subject keys peer root >>= \case
+        Left outcome -> pure outcome
         Right book
             | isNothing (openedRepository book) ->
                 pure (Outcome (Notice Failed [redactionText lang NoBookText]) 4)

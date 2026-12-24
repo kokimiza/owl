@@ -5,7 +5,8 @@
 承認・所有の証明の検証済みの事実は文脈（'envApproval'・'envProofAssertions'）で受け取る。
 -}
 module Application.Command.Actor.Manage
-    ( registerActor
+    ( actorContext
+    , registerActor
     , inviteActor
     , joinActor
     , addCredential

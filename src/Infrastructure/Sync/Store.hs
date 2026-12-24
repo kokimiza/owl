@@ -23,13 +23,17 @@ module Infrastructure.Sync.Store
     , mergeIfPossible
     , syncConflicts
     , resolveConflict
+    , ResolveFailure (..)
     , attestationFor
     )
 where
 
 import Control.Monad (filterM, foldM, forM, unless, when)
+import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, throwError, withExceptT)
+import Control.Monad.IO.Class (liftIO)
 import Crypto.Error (CryptoFailable (..))
 import Data.Aeson (Value, object, (.:), (.=))
+import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.Foldable (for_)
 import Data.List (sort)
@@ -96,6 +100,7 @@ import Infrastructure.ActorValidation
 import Infrastructure.Codec
     ( Stored (..)
     , TxBody (..)
+    , approvalDigest
     , canonicalJson
     , decodeTxBody
     , encodeTxBody
@@ -105,6 +110,7 @@ import Infrastructure.Codec.Redactable (plainBody)
 import Infrastructure.Crypto (verifyBody)
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.IdGen (generateId, newIdSupply)
+import Infrastructure.Presence (ApprovalFailure (..), Presence (..), chooseApprover, obtainApproval)
 import Infrastructure.Store.Identity (loadIdentity)
 import Infrastructure.Store.KeyEnvelope
     ( KeyEnvelope (..)
@@ -1194,77 +1200,83 @@ syncConflicts keys root peer = do
                     )
 
 
-{- | 承認必須の方針で、承認済みの主体でない解決を拒否する（6.25.5）。
+-- | 競合の解決の失敗。正本は変わらない。
+data ResolveFailure
+    = ResolveNotSaved StoreError
+    | ResolveRefused MergeError
+    | -- | 承認を得られなかった（6.25.5）
+      ResolveUnapproved ApprovalFailure
+    deriving stock (Eq, Show)
 
-解決 Tx の承認の儀式は CLI が担う。ここでは承認なしの解決を
-正本に書いて、読込で拒否される帳簿を作らない。
+
+{- | 競合のある分岐を、残す系列を選んで解決する（9.11.7）。
+
+承認必須の方針（か、任意の承認の指定）では、解決 Tx の内容への承認を得てから書く。スマートフォンでの確認を待つ間は
+ロックを持たず（同期の受信を止めない）、書く前に末端が変わっていないことを確かめる。
 -}
-approvalMissing :: StoredBook -> Actor -> Bool
-approvalMissing stored actor = case bookActors (storedState stored) of
-    Just registry ->
-        policyAt (membershipEpoch (bookMembership (storedState stored))) registry
-            == ActorRegistry.ApprovalRequired
-            && case actor of
-                User (Approved _ _) -> False
-                _ -> True
-    Nothing -> False
-
-
 resolveConflict
     :: KeyStore
     -> FilePath
     -> UUID
     -> Actor
+    -> Maybe Presence
     -> Id 'KTx
     -> Text
-    -> IO (Either StoreError (Either MergeError ()))
-resolveConflict keys root peer actor keep reason = guarded $ withLock root peer do
-    loaded <- loadBook keys root peer
-    case loaded of
-        Left e -> pure (Left e)
-        Right stored -> case storedBookId stored of
-            Nothing -> pure (Right (Left NothingToMerge))
-            Just book -> do
-                now <- getCurrentTime
-                ids <- newIdSupply
-                let
-                    env =
-                        CommandEnv {
-                            envActor = actor
-                            , envRecordedAt = now
-                            , envBookZone = utc
-                            , envIds = mkIdSupply ids
-                            , envPeer = Id peer
-                            , envFounder = Nothing
-                            , envApproval = Nothing
-                            , envCredentialProofs = []
-                            , envProofAssertions = []
-                            , envProofDigest = sha256 ""
-                            , envDraft = False
-                            }
-                if approvalMissing stored actor
-                    then pure (Right (Left ResolveApprovalRequired))
-                    else case resolveBranches env keep reason (storedHistory stored) of
-                        Left reason' -> pure (Right (Left reason'))
-                        Right resolved -> do
-                            appendResolution keys root peer book stored resolved
-                            pure (Right (Right ()))
-
-
-appendResolution
-    :: KeyStore -> FilePath -> UUID -> BookId -> StoredBook -> Merged -> IO ()
-appendResolution keys root peer book stored resolved = do
+    -> IO (Either ResolveFailure ())
+resolveConflict keys root peer actor presence keep reason = runExceptT do
+    stored <- saved (loadBook keys root peer)
+    book <- maybe (throwError (ResolveRefused NothingToMerge)) pure (storedBookId stored)
+    now <- liftIO getCurrentTime
+    ids <- liftIO newIdSupply
+    let
+        state = storedState stored
+        epoch = membershipEpoch (bookMembership state)
+        env =
+            CommandEnv {
+                envActor = actor
+                , envRecordedAt = now
+                , envBookZone = utc
+                , envIds = mkIdSupply ids
+                , envPeer = Id peer
+                , envFounder = Nothing
+                , envApproval = Nothing
+                , envCredentialProofs = []
+                , envProofAssertions = []
+                , envProofDigest = sha256 ""
+                , envDraft = False
+                }
+        contentOf header =
+            liftEither . first (const (ResolveUnapproved DraftChanged)) $
+                encodeTxBody (\t -> stxDigest <$> Map.lookup t (storedTxs stored)) peer epoch header []
+    resolved <-
+        liftEither (first ResolveRefused (resolveBranches env keep reason (storedHistory stored)))
     let
         header = mergedTx resolved
-        digestOf t = stxDigest <$> Map.lookup t (storedTxs stored)
-        epoch = membershipEpoch (bookMembership (storedState stored))
-    case encodeTxBody digestOf peer epoch header [] of
-        Left _ -> pure ()
-        Right body -> do
-            Id objectId <- generateId
-            sealed <- encodeObject keys peer objectId book "Tx" (plainBody body)
-            case sealed of
-                Left _ -> pure ()
-                Right bytes -> do
-                    writeDurably root False (objectPath root objectId) bytes
-                    updateManifestAfterMerge keys root peer book stored header body
+        required registry = policyAt epoch registry == ActorRegistry.ApprovalRequired
+    approved <- case (bookActors state, presence) of
+        (Just registry, Just given) | required registry || presenceAlways given -> do
+            approver <-
+                maybe (throwError (ResolveUnapproved NoApprover)) pure $
+                    chooseApprover registry epoch (presenceActor given)
+            content <- contentOf header {txActor = User (Registered approver)}
+            (claim, _) <-
+                withExceptT ResolveUnapproved . ExceptT $
+                    obtainApproval given registry epoch approver (approvalDigest content) []
+            pure header {txActor = User claim}
+        (Just registry, Nothing) | required registry -> throwError (ResolveRefused ResolveApprovalRequired)
+        _ -> pure header
+    body <- contentOf approved
+    saved . guarded $ withLock root peer do
+        current <- loadBook keys root peer
+        case current of
+            Left e -> pure (Left e)
+            Right b
+                | storedTips b /= storedTips stored -> pure (Left (Stale (storedTips stored) (storedTips b)))
+                | otherwise -> do
+                    Id objectId <- generateId
+                    sealed <- encodeObject keys peer objectId book "Tx" (plainBody body) >>= either fail pure
+                    writeDurably root False (objectPath root objectId) sealed
+                    Right <$> updateManifestAfterMerge keys root peer book b approved body
+    where
+        saved :: IO (Either StoreError a) -> ExceptT ResolveFailure IO a
+        saved = withExceptT ResolveNotSaved . ExceptT

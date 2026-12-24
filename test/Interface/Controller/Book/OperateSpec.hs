@@ -20,7 +20,13 @@ import Domain.Shared.Actor (declaredUser)
 import Domain.Taxpayer (findTaxpayer)
 import Infrastructure.OpenBook
 import Interface.Catalog.Language (Language (..))
-import Interface.Cli (Command (..), Invocation (..), LaunchError (..), parseInvocation)
+import Interface.Cli
+    ( Command (..)
+    , Invocation (..)
+    , LaunchError (..)
+    , parseInvocation
+    , usualSubject
+    )
 import Interface.Controller.Book.Operate (runOperation)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Notice (Notice (..), Tone (..))
@@ -45,7 +51,7 @@ withBook body = withTempDir \dir -> do
     body root (run root)
     where
         run root args = case parseInvocation (args <> ["--book", root]) of
-            Right (Operate book operation) -> runOperation English testKeys testPeer book operation
+            Right (Operate book operation) -> runOperation English usualSubject testKeys testPeer book operation
             other -> fail ("not an operation: " <> show other)
 
 
@@ -139,7 +145,7 @@ spec = describe "11.2 11.6 記録の操作のコマンド" $ do
     it "11.6 an operation on a folder without a book ends with exit code 4" $
         withTempDir \dir -> case parseInvocation ["post", "JE-00000000", "--book", dir] of
             Right (Operate book operation) -> do
-                outcome <- runOperation English testKeys testPeer book operation
+                outcome <- runOperation English usualSubject testKeys testPeer book operation
                 outcomeExit outcome `shouldBe` 4
             other -> expectationFailure (show other)
     it

@@ -612,7 +612,7 @@ spec = do
             invited target = seeded >>= run (ctxAt e4) (invite target (hours 24))
             joinCtx n = withProof n ((ctxAt e5) {ctxRecordedAt = hours 1})
 
-        it "AU9 新しい利用者として参加し、名前と役割は招待のとおりになる"
+        it "AC-105 AU9 新しい利用者として参加し、名前と役割は招待のとおりになる"
             $ withRegistry
                 ( invited (NewActor "Carol" Member)
                     >>= run (joinCtx 4) (JoinActor invitation secret carol (newCred 4))
@@ -647,7 +647,7 @@ spec = do
                         reg
                     )
 
-        it "AU9 秘密の不一致・期限切れ・未知の招待を拒否する" $
+        it "AC-105 AU9 秘密の不一致・期限切れ・未知の招待を拒否する" $
             withRegistry (invited (NewActor "Carol" Member)) $ \reg -> do
                 decide (joinCtx 4) (JoinActor invitation otherSecret carol (newCred 4)) reg
                     `shouldRejectWith` InvitationInvalid SecretMismatch
@@ -656,7 +656,7 @@ spec = do
                 decide (joinCtx 4) (JoinActor (mkId 61) secret carol (newCred 4)) reg
                     `shouldRejectWith` InvitationInvalid InvitationUnknown
 
-        it "AU9 使用済みの招待で二度参加できない"
+        it "AC-105 AU9 使用済みの招待で二度参加できない"
             $ withRegistry
                 ( invited (NewActor "Carol" Member)
                     >>= run (joinCtx 4) (JoinActor invitation secret carol (newCred 4))

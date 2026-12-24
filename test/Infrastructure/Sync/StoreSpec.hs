@@ -729,8 +729,15 @@ spec = parallel $ around withTempDir do
             placeBranch root (recorded b)
             conflicts <- syncConflicts testKeys root testPeer >>= either (fail . show) pure
             conflicts `shouldSatisfy` maybe False (const True)
-            resolveConflict testKeys root testPeer (declaredUser "owner") (txId (committedTx a)) "科目表の変更を残す"
-                `shouldReturn` Right (Right ())
+            resolveConflict
+                testKeys
+                root
+                testPeer
+                (declaredUser "owner")
+                Nothing
+                (txId (committedTx a))
+                "科目表の変更を残す"
+                `shouldReturn` Right ()
             stored <- loaded root
             length (storedTips stored) `shouldBe` 1
             -- 除外した系列の Tx は正本に残る

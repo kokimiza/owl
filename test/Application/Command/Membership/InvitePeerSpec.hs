@@ -103,7 +103,7 @@ spec = do
                 ( recoverOwner
                     (envOn 9)
                     state
-                    (RecoverOwnerRequest thirdPeer (signingKey 6) (exchangeKey 7) signature)
+                    (RecoverOwnerRequest thirdPeer (signingKey 6) (exchangeKey 7) signature Nothing)
                 )
         let
             afterRecovery = bookMembership (committedState recovered)
@@ -115,7 +115,7 @@ spec = do
         recoverOwner
             (envOn 9)
             state
-            (RecoverOwnerRequest thirdPeer (signingKey 6) (exchangeKey 7) (BS.replicate 64 0))
+            (RecoverOwnerRequest thirdPeer (signingKey 6) (exchangeKey 7) (BS.replicate 64 0) Nothing)
             `shouldSatisfy` isLeft
     where
         isLeft = either (const True) (const False)

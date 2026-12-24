@@ -19,15 +19,15 @@ import Application.Command.Error (AppError (..))
 import Application.Port.Evidence.RedactOriginal (RedactOriginalRequest (..))
 import Application.Port.Resolve.Reference (displayEvidenceIn, resolveEvidence)
 import Domain.Book (bookEvidence, bookStorage)
-import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.IdResolution (ResolutionResult (..), displayIdAmong, resolveId)
 import Domain.Shared.Money (Currency (..), Money (..))
 import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Originals
 import Interface.Catalog.Language (Language)
-import Interface.Catalog.Token (defaultActorName, yesNoTokens)
-import Interface.Cli (OriginalAction (..))
+import Interface.Catalog.Token (yesNoTokens)
+import Interface.Cli (OriginalAction (..), Subject)
+import Interface.Controller.Subject (openAs)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Evidence.Search (presentOriginal)
 import Interface.Presenter.Failure (plainLabels, presentFailure)
@@ -39,6 +39,7 @@ import Domain.Storage qualified as S
 
 runOriginals
     :: Language
+    -> Subject
     -> FilePath
     -- ^ hushway の実行ファイル（走査で使う）
     -> KeyStore
@@ -47,9 +48,9 @@ runOriginals
     -> Maybe FilePath
     -> OriginalAction
     -> IO Outcome
-runOriginals lang exe keys peer root directory action =
-    openBook keys peer (declaredUser defaultActorName) root >>= \case
-        Left err -> pure (failure (NotSaved err))
+runOriginals lang subject exe keys peer root directory action =
+    openAs lang subject keys peer root >>= \case
+        Left outcome -> pure outcome
         Right b
             | isNothing (openedRepository b) -> pure (failed [noBookText lang])
             | otherwise -> run b

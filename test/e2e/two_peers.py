@@ -155,7 +155,8 @@ def eventually(what, check, timeout=SYNC_WAIT):
 
 
 def create_book(a):
-    """A：帳簿を作る。24 語の復旧コードのうち 6 語目と 19 語目を答える（9.8.5）。復旧コードを返す。"""
+    """A：帳簿を作る。24 語の復旧コードのうち 6 語目と 19 語目を答え（9.8.5）、最初の利用者を
+    パスキーなしで登録する（10.3。コンテナにはスマートフォンも Bluetooth もない）。復旧コードを返す。"""
     t = a.terminal(
         "init", BOOK, "--name", "e2e", "--entity", "E2E", "--fy-start", "2027-01-01",
         "--office-name", "Head", "--office-address", "Tokyo", "--office-opened-on", "2027-01-01",
@@ -165,9 +166,16 @@ def create_book(a):
     t.expect(r"Enter the 6th and 19th words")
     t.send(words[5])
     t.send(words[18])
+    t.expect(r"Your name, shown as the author")
+    t.send("Alice")
+    t.expect(r"Register a passkey on your smartphone now\?")
+    t.send("n")
     code, out = t.finish()
     if code != 0 or "Created the book." not in out:
         raise Failed(f"A の帳簿を作れない（終了コード {code}）\n{out}")
+    users = a.owl("actor", "list", "--book", BOOK)
+    if "Alice" not in users:
+        raise Failed(f"最初の利用者が登録されていない\n{users}")
     return " ".join(words)
 
 

@@ -13,7 +13,6 @@ module Interface.Maintenance
     )
 where
 
-import Control.Exception (bracket)
 import Data.Foldable (traverse_)
 import Data.Text (Text)
 import Data.Time.Calendar (addDays, addGregorianYearsClip)
@@ -21,10 +20,9 @@ import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
 import System.Directory (createDirectoryIfMissing)
 import System.Exit (ExitCode (..))
-import System.IO (hFlush, hGetEcho, hIsTerminalDevice, hSetEcho, stderr, stdin, stdout)
+import System.IO (hFlush, hIsTerminalDevice, isEOF, stderr, stdin, stdout)
 import Text.Read (readMaybe)
 
-import Data.ByteString.Char8 qualified as BS
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Text.IO qualified as TIO
@@ -35,15 +33,16 @@ import Application.Port.Resolve.Input (OfficeRequest (..))
 import Domain.Book.Settings (EntityKind (SoleProprietor))
 import Domain.Shared.Actor (declaredUser)
 import Infrastructure.OpenBook
+import Interface.Catalog.Cli.Actor (setupLaterText)
 import Interface.Catalog.Cli.Maintenance
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token
-    ( defaultActorName
-    , defaultCurrency
+    ( defaultCurrency
     , defaultTimeZone
     )
-import Interface.Cli (Invocation (..), PeerAction)
+import Interface.Cli (Invocation (..), PeerAction, Subject)
 import Interface.Controller.Actor.Manage (runActors, runSignIn, runSignOut, runWhoAmI)
+import Interface.Controller.Actor.Setup (Setup (..), askSetup, setupActor)
 import Interface.Controller.Book.Doctor (Environment (..), runDoctor)
 import Interface.Controller.Book.Listing (runListing)
 import Interface.Controller.Book.Operate (runOperation)
@@ -55,6 +54,7 @@ import Interface.Controller.Evidence.Originals (runOriginals)
 import Interface.Controller.Export.Export (runExport)
 import Interface.Controller.History.Manage (runHistory)
 import Interface.Controller.History.RedactValues (runRedaction)
+import Interface.Controller.Peer.Keys (runRecovery, runRotation)
 import Interface.Controller.Peer.Membership (runPeers)
 import Interface.Controller.Search.Explore (Explorer, runExplore)
 import Interface.Controller.Sync.Service
@@ -91,15 +91,16 @@ runExploration keys peer book text limit explore = do
 
 
 -- | 端末の登録・失効・ペアリング（@owl peer@）。hushway の場所は起動の組み立てが渡す。
-runPeerCommand :: FilePath -> KeyStore -> UUID -> FilePath -> PeerAction -> IO ExitCode
-runPeerCommand exe keys peer book action = do
+runPeerCommand :: FilePath -> Subject -> KeyStore -> UUID -> FilePath -> PeerAction -> IO ExitCode
+runPeerCommand exe subject keys peer book action = do
     lang <- loadLanguage
-    runPeers lang exe keys peer book action >>= report
+    runPeers lang subject exe keys peer book action >>= report
 
 
 -- | 原本の明示的な取得（@owl evidence fetch@）。hushway の場所は起動の組み立てが渡す。
 runEvidenceFetch
     :: FilePath
+    -> Subject
     -> KeyStore
     -> UUID
     -> FilePath
@@ -108,14 +109,14 @@ runEvidenceFetch
     -> Maybe Text
     -> [Text]
     -> IO ExitCode
-runEvidenceFetch exe keys peer book disk evidence from dials = do
+runEvidenceFetch exe subject keys peer book disk evidence from dials = do
     lang <- loadLanguage
-    runFetchEvidence lang exe keys peer book disk evidence from dials >>= report
+    runFetchEvidence lang subject exe keys peer book disk evidence from dials >>= report
 
 
 -- | この端末（@peer@、鍵の置き場 @keys@）として実行する。画面を開く起動（'OpenTui'）と同期のプロセスの本体（'ServeBook'、'runService'）は何もせず成功を返す。
-runMaintenance :: FilePath -> KeyStore -> UUID -> Invocation -> IO ExitCode
-runMaintenance exe keys peer invocation = do
+runMaintenance :: FilePath -> Subject -> KeyStore -> UUID -> Invocation -> IO ExitCode
+runMaintenance exe subject keys peer invocation = do
     lang <- loadLanguage
     now <- getCurrentTime
     outcome <- case invocation of
@@ -126,30 +127,30 @@ runMaintenance exe keys peer invocation = do
         StopSync book -> Just <$> runSyncStop lang book
         ShowSync book -> Just <$> runSyncStatus lang keys peer book
         SyncConflicts book -> Just <$> runSyncConflicts lang keys peer book
-        ResolveSync book keep reason -> Just <$> runSyncResolve lang keys peer book keep reason
+        ResolveSync book keep reason -> Just <$> runSyncResolve lang subject keys peer book keep reason
         SyncQuarantine book discard force -> Just <$> runSyncQuarantine lang book discard force
         FetchEvidence {} -> pure Nothing
         ExploreBook {} -> pure Nothing
         ExplainBook book action -> Just <$> runExplain lang keys peer book action
-        HistoryBook book action -> Just <$> runHistory lang keys peer book action
-        RedactBook book action -> Just <$> runRedaction lang keys peer book action
+        HistoryBook book action -> Just <$> runHistory lang subject keys peer book action
+        RedactBook book action -> Just <$> runRedaction lang subject keys peer book action
         ReadBook book wanted -> Just <$> runListing lang keys peer book wanted
         StatusBook book period -> Just <$> runStatus lang keys peer book period
         DoctorBook _ -> pure Nothing
         ExportBook book action -> Just <$> runExport lang keys peer book action
-        Contracts book action -> Just <$> runContracts lang keys peer book action
-        Deadlines book action -> Just <$> runDeadlines lang keys peer book action
-        Operate book operation -> Just <$> runOperation lang keys peer book operation
+        Contracts book action -> Just <$> runContracts lang subject keys peer book action
+        Deadlines book action -> Just <$> runDeadlines lang subject keys peer book action
+        Operate book operation -> Just <$> runOperation lang subject keys peer book operation
         Peers {} -> pure Nothing
-        Actors book action -> Just <$> runActors lang keys peer book action
+        Actors book action -> Just <$> runActors lang subject keys peer book action
         SignInBook book actor -> Just <$> runSignIn lang keys peer book actor
         SignOutBook book -> Just <$> runSignOut lang keys peer book
         WhoAmIBook book -> Just <$> runWhoAmI lang keys peer book
         InitBook book options -> Just <$> initBook lang keys peer book options
         MigrateBook book dry -> Just <$> runMigration lang keys peer book dry
-        RecoverBook book -> Just <$> runRecovery lang keys peer book
-        RotateKeysBook book -> Just <$> runRotation lang keys peer book
-        Originals book disk action -> Just <$> runOriginals lang exe keys peer book disk action
+        RecoverBook book reset -> Just <$> runRecovery lang keys peer book reset
+        RotateKeysBook book -> Just <$> runRotation lang subject keys peer book
+        Originals book disk action -> Just <$> runOriginals lang subject exe keys peer book disk action
         CheckBook book -> Just . presentCheck lang <$> checkBook keys peer book
         UnlockBook book -> Just . presentUnlock lang <$> unlockBook book
         BackupBook book dest originals -> Just . presentBackup lang <$> backupBook keys book peer originals dest now
@@ -194,8 +195,25 @@ initBook lang keys peer root options = case request of
                             Right opened ->
                                 runUseCase opened (\env state -> createBook env state input) >>= \case
                                     Left _ -> pure (failed (createBookFailedText lang))
-                                    Right _ -> pure (Outcome (Notice Succeeded [bookCreatedText lang]) 0)
+                                    Right (created, _) -> introduce created
     where
+        -- 最初の利用者を続けて登録する（6.25.8）。帳簿はもうできているので、ここで止まっても終了コードは 0 とし、
+        -- できなかったことと、後から続ける方法を示す
+        introduce created =
+            askSetup lang ask >>= \case
+                Nothing -> pure (made [setupLaterText lang])
+                Just wanted ->
+                    ensureOrganization created >>= \case
+                        Left problem -> pure (made (noticeLines (outcomeNotice (presentPeerError lang problem))))
+                        Right organized -> do
+                            Outcome notice code <- setupActor lang organized wanted
+                            pure (made (noticeLines notice <> [setupLaterText lang | code /= 0 || not (setupPasskey wanted)]))
+        made more = Outcome (Notice Succeeded (bookCreatedText lang : more)) 0
+        ask question = do
+            TIO.hPutStrLn stderr question
+            hFlush stderr
+            ended <- isEOF
+            if ended then pure T.empty else TIO.getLine
         field key = T.pack <$> lookup key options
         request = do
             name <- field "--name"
@@ -246,53 +264,3 @@ runMigration lang keys peer root dry = do
                             0
                         )
         else pure (Outcome (Notice Failed [terminalRequiredConfirmText lang]) 1)
-
-
-runRecovery :: Language -> KeyStore -> UUID -> FilePath -> IO Outcome
-runRecovery lang keys peer root = do
-    terminal <- hIsTerminalDevice stdin
-    if not terminal
-        then pure (Outcome (Notice Failed [terminalRequiredInputText lang]) 1)
-        else do
-            TIO.hPutStrLn stderr (recoveryInputPromptText lang)
-            input <- bracket (hGetEcho stdin) (hSetEcho stdin) \_ -> do
-                hSetEcho stdin False
-                BS.hGetLine stdin
-            case readRecoveryCode input of
-                Left _reason -> pure (Outcome (Notice Failed [recoveryCodeUnreadableText lang]) 1)
-                Right code ->
-                    recoverOwnership keys peer root code >>= \case
-                        Left e -> pure (presentPeerError lang e)
-                        Right _ ->
-                            checkBook keys peer root >>= \case
-                                Left e -> pure (Outcome (presentFailure lang plainLabels (NotSaved e)) 1)
-                                Right checked -> pure (Outcome (Notice Succeeded [recoveredVerifiedText lang (checkedTxs checked)]) 0)
-
-
-runRotation :: Language -> KeyStore -> UUID -> FilePath -> IO Outcome
-runRotation lang keys peer root = do
-    terminal <- hIsTerminalDevice stdin
-    if not terminal
-        then pure (Outcome (Notice Failed [terminalRequiredInputText lang]) 1)
-        else do
-            TIO.hPutStrLn stderr (recoveryInputPromptText lang)
-            input <- bracket (hGetEcho stdin) (hSetEcho stdin) \_ -> do
-                hSetEcho stdin False
-                BS.hGetLine stdin
-            case readRecoveryCode input of
-                Left _reason -> pure (Outcome (Notice Failed [recoveryCodeUnreadableText lang]) 1)
-                Right code ->
-                    openBook keys peer (declaredUser defaultActorName) root >>= \case
-                        Left e -> pure (Outcome (presentFailure lang plainLabels (NotSaved e)) 1)
-                        Right session ->
-                            rotateWithDistribution session code >>= \case
-                                Left e -> pure (presentPeerError lang e)
-                                Right (_session, version) ->
-                                    pure
-                                        ( Outcome
-                                            ( Notice
-                                                Succeeded
-                                                [keysRotatedText lang (fromIntegral version)]
-                                            )
-                                            0
-                                        )

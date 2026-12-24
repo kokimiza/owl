@@ -15,7 +15,6 @@ import Data.ByteString.Char8 qualified as BS
 import Data.Text.IO qualified as TIO
 
 import Domain.Membership (memberPeer)
-import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..), parseId)
 import Domain.Shared.IdResolution (ResolutionResult (..), resolveId)
 import Domain.Shared.Reason (mkReason)
@@ -23,8 +22,9 @@ import Infrastructure.OpenBook hiding (Malformed)
 import Interface.Catalog.Cli.Maintenance (recoveryCodeUnreadableText)
 import Interface.Catalog.Cli.Peer
 import Interface.Catalog.Language (Language)
-import Interface.Catalog.Token (defaultActorName, defaultPeerListen, isApproval)
-import Interface.Cli (PeerAction (..), SecretText (..))
+import Interface.Catalog.Token (defaultPeerListen, isApproval)
+import Interface.Cli (PeerAction (..), SecretText (..), Subject)
+import Interface.Controller.Subject (openAs)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Interface.Presenter.Peer.Membership
@@ -32,8 +32,8 @@ import Interface.Presenter.Peer.Membership
 
 -- | hushway の実行ファイル、鍵の置き場、この端末、帳簿のフォルダ。
 runPeers
-    :: Language -> FilePath -> KeyStore -> UUID -> FilePath -> PeerAction -> IO Outcome
-runPeers lang exe keys peer book = \case
+    :: Language -> Subject -> FilePath -> KeyStore -> UUID -> FilePath -> PeerAction -> IO Outcome
+runPeers lang subject exe keys peer book = \case
     InvitePeerAction listen address role -> do
         let
             listenText = fromMaybe defaultPeerListen listen
@@ -119,8 +119,8 @@ runPeers lang exe keys peer book = \case
                                     (pure . presentRevoked lang target . snd)
     where
         withSession act =
-            openBook keys peer (declaredUser defaultActorName) book
-                >>= either (pure . presentPeerError lang . PeerStore) \session ->
+            openAs lang subject keys peer book
+                >>= either pure \session ->
                     ensureOrganization session
                         >>= either (pure . presentPeerError lang) act
         withMembers act = withSession \session ->
