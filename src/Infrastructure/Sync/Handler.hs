@@ -230,8 +230,7 @@ evidenceKey keys b = case openedRepository b of
 
 {- | Discovery Lease の告知を受け取る（6.21.5）。
 
-署名・Membership・組織と帳簿の範囲・保存先の存在を検証できた告知だけを
-ローカルに保存する。検証できない告知は黙って捨てる（担当の判定に使わない）。
+署名・Membership・組織と帳簿の範囲を検証できた告知だけをローカルに保存する。検証できない告知は黙って捨てる（担当の判定に使わない）。
 -}
 receiveLease
     :: KeyStore -> FilePath -> UUID.UUID -> Actor -> UUID.UUID -> ByteString -> IO ()
@@ -246,7 +245,9 @@ receiveLease keys root peer actor _from announcement = do
                     (bookMembership (openedState b))
                     org
                     book
-                    (\storage -> maybe False (const True) (findStorage storage (bookStorage (openedState b))))
+                    -- 保存先の登録より告知が先に届くことがある。hushway は同じ告知を二度渡さないので捨てずに保存し、
+                    -- 保存先があるかは担当を決めるとき（'claimLease'）に確かめる
+                    (const True)
                     announcement -> do
                 now <- getCurrentTime
                 _ <- recordLeaseAnnouncement root now announcement
@@ -257,8 +258,8 @@ receiveLease keys root peer actor _from announcement = do
 {- | 保存先の探索担当を決める（6.21.5）。
 
 保存済みの検証済み告知から判定し、自端末が担当になるときは Lease に署名して
-保存し、告知のバイト列を返す（呼び出し側が 'Infrastructure.Engine.announceLease'
-で認証済みの端末へ送る）。他端末が担当の間は理由があるときだけ走査してよい。
+保存し、告知のバイト列を返す（認証済みの端末へは同期のプロセスの
+'Infrastructure.Engine.watchBook' が送る）。他端末が担当の間は理由があるときだけ走査してよい。
 組織・保存先が無い、署名鍵が読めないときは 'Nothing'（担当にならない）。
 -}
 claimLease

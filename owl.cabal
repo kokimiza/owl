@@ -1030,6 +1030,7 @@ test-suite owl-test
         Infrastructure.Sync.ControlSpec
         Infrastructure.Sync.ServeSpec
         Infrastructure.Sync.FetchSpec
+        Infrastructure.Sync.HandlerSpec
         Infrastructure.Sync.StoreSpec
         Infrastructure.DeviceSpec
         Interface.Controller.Book.CreateBookSpec

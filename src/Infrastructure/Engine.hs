@@ -27,7 +27,6 @@ module Infrastructure.Engine
     , announce
     , fetchEvidence
     , syncNow
-    , announceLease
     , scanStorage
     , ScanOutcome (..)
     , givenUp
@@ -60,6 +59,7 @@ import Data.Char (intToDigit)
 import Data.Foldable (traverse_)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import Data.Text (Text)
+import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID, toWords)
 import Data.Word (Word64)
 import System.Entropy (getEntropy)
@@ -83,6 +83,7 @@ import Data.Map.Strict qualified as Map
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Ipc.Message
 import Infrastructure.Ipc.Pipe
+import Infrastructure.Storage.Discovery (liveLeaseAnnouncements)
 import Infrastructure.Store.Manifest (manifestAnnouncement)
 import Query.NetworkPulse (ConnRole, EngineStop (..), Telemetry (..))
 
@@ -183,10 +184,12 @@ data EngineEvents = EngineEvents {
     }
 
 
--- | 動いている hushway（起動し直したら次の hushway）への指示の口と、最後に告知した帳簿の要約。
+-- | 動いている hushway（起動し直したら次の hushway）への指示の口と、最後に告知した内容。
 data Engine = Engine {
     engineCurrent :: MVar (Maybe Pipes)
     , engineLatest :: MVar (Maybe (Word64, ByteString))
+    , engineLeases :: MVar [ByteString]
+    -- ^ 最後に告知した Discovery Lease
     , engineGivenUp :: MVar EngineStop
     , engineScans :: MVar (Word64, Map.Map Word64 (MVar ScanOutcome, [ScanCandidate]))
     -- ^ 走査の要求番号と、応答を待つ場所（候補は分割して届く）
@@ -196,7 +199,13 @@ data Engine = Engine {
 -- | hushway を監督しながら @body@ を行う。@body@ が終われば hushway を止める。
 withEngine :: EngineConfig -> EngineEvents -> (Engine -> IO a) -> IO a
 withEngine config events body = do
-    engine <- Engine <$> newMVar Nothing <*> newMVar Nothing <*> newEmptyMVar <*> newMVar (0, Map.empty)
+    engine <-
+        Engine
+            <$> newMVar Nothing
+            <*> newMVar Nothing
+            <*> newMVar []
+            <*> newEmptyMVar
+            <*> newMVar (0, Map.empty)
     bracket (forkIO (supervise config events engine >>= putMVar (engineGivenUp engine))) killThread \_ -> body engine
 
 
@@ -212,6 +221,7 @@ announce engine n hash = do
 
 
 {- | 帳簿（@root@）の自端末（@peer@）の Manifest を @interval@ マイクロ秒ごとに確かめ、変わったら番号と要約を告知する（9.9.1）。
+保存済みの期限内の Discovery Lease（@owl storage scan@ と受信が保存する）も、増えたら告知する（6.21.5）。
 読めない間は告知せず、次の確認で読めれば告知する。
 ponytail: 定期的な確認だけ。ファイルの変更通知は確認の間隔が問題になれば足す。
 -}
@@ -224,6 +234,8 @@ watchBook keys interval root peer engine = go Nothing
                 Right (Just current@(n, hash))
                     | Just current /= announced -> Just current <$ announce engine n hash
                 _ -> pure announced
+            now <- getCurrentTime
+            liveLeaseAnnouncements root now >>= announceLeases engine
             threadDelay interval
             go next
 
@@ -247,19 +259,16 @@ syncNow engine =
             either (const False) (const True) <$> writeMessage pipes (encodeToEngine (SyncNow 0))
 
 
-{- | Discovery Lease の告知を認証済みの端末へ送る（6.21.5）。
+{- | Discovery Lease の告知のうち、まだ送っていないものを認証済みの端末へ送る（6.21.5）。
+他の端末から届いた分は hushway が既に中継しているので、hushway が重ねて送らない。
 告知は owl が署名した不透明なバイト列で、hushway は中身を解釈しない。
-hushway が動いていなければ 'False'（告知は期限付きなので、再送は呼び出し側が決める）。
+hushway が動いていなければ、起動した（起動し直した）ときに送る。
 -}
-announceLease :: Engine -> ByteString -> IO Bool
-announceLease engine announcement
-    | BS.null announcement || BS.length announcement > 1024 = pure False
-    | otherwise =
-        readMVar (engineCurrent engine) >>= \case
-            Nothing -> pure False
-            Just pipes ->
-                either (const False) (const True)
-                    <$> writeMessage pipes (encodeToEngine (LeaseAnnounce announcement))
+announceLeases :: Engine -> [ByteString] -> IO ()
+announceLeases engine current = do
+    sent <- modifyMVar (engineLeases engine) (\before -> pure (current, before))
+    readMVar (engineCurrent engine) >>= traverse_ \pipes ->
+        traverse_ (writeMessage pipes . encodeToEngine . LeaseAnnounce) (filter (`notElem` sent) current)
 
 
 -- | 保存先の走査の結果。失敗は空の候補とは区別する。
@@ -430,6 +439,7 @@ runOnce config events engine = do
                                 -- 口を公開してから最後の告知を読む（その間の 'announce' はどちらかが送る）
                                 modifyMVar_ (engineCurrent engine) (const (pure (Just pipes)))
                                 readMVar (engineLatest engine) >>= traverse_ (\(n, hash) -> send pipes (Announce n hash))
+                                readMVar (engineLeases engine) >>= traverse_ (send pipes . LeaseAnnounce)
                                 relay pipes inbox listened Map.empty
                             )
                                 `finally` modifyMVar_ (engineCurrent engine) (const (pure Nothing))

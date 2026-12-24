@@ -16,6 +16,7 @@ module Infrastructure.Storage.Discovery
     , leaseStorePath
     , loadLeaseAnnouncements
     , recordLeaseAnnouncement
+    , liveLeaseAnnouncements
     , pruneLeaseAnnouncements
     )
 where
@@ -245,6 +246,13 @@ recordLeaseAnnouncement root now announcement = do
             (map (TE.decodeUtf8 . hexEncode) kept)
         )
     pure kept
+
+
+{- | 保存した告知のうち、期限内のもの（他の端末へ知らせる分）。
+他の端末が担当のものも含める。担当の端末が止まっていても、知っている端末から広まる。
+-}
+liveLeaseAnnouncements :: FilePath -> UTCTime -> IO [ByteString]
+liveLeaseAnnouncements root now = pruneLeaseAnnouncements now <$> loadLeaseAnnouncements root
 
 
 -- | 期限切れ・読めない・重複した告知を落とし、上限までに絞る。

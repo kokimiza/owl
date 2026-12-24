@@ -8,8 +8,10 @@ import Control.Concurrent (forkIO, killThread, threadDelay)
 import Control.Concurrent.Chan (Chan, newChan, readChan, writeChan)
 import Control.Exception (bracket)
 import Control.Monad (forever)
+import Data.Foldable (traverse_)
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.Text (Text)
+import Data.Time.Clock (addUTCTime, getCurrentTime)
 import Data.UUID.Types (UUID, fromWords)
 import System.Directory (findExecutable)
 import System.Timeout (timeout)
@@ -26,11 +28,15 @@ import Application.Command.Error (AppError)
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Domain.Book (BookState)
 import Domain.Shared.Actor (declaredUser)
+import Domain.Shared.Id (Id (..))
+import Domain.Storage.Discovery (LeaseScope (..), mkDiscoveryLease)
 import Infrastructure.Engine
 import Infrastructure.Ipc.Message
 import Infrastructure.OpenBook (Failure, OpenBook, openBook, runUseCase)
+import Infrastructure.Storage.Discovery (recordLeaseAnnouncement, signLeaseAnnouncement)
 import Query.NetworkPulse
 import Support.AppFixtures (createRequest, purchase)
+import Support.Fixtures (mkId)
 import Support.Platform (hushwayExecutable)
 import Support.Store (initializeTestBook, testKeys)
 import Support.TempDir (withTempDir)
@@ -221,28 +227,31 @@ spec = do
             any0 <- loopback "0"
             withTempDir \book ->
                 withWatched (config exe peerA any0 [] (testAuth peerA)) \alice aliceSeen ->
-                    bracket (forkIO (watchBook testKeys 50000 book peerA alice)) killThread \_ -> do
-                        addr <- expectSeen aliceSeen "alice listening" listeningOn
-                        aliceAt <- required "address" (parseAddress addr)
-                        withWatched (config exe peerB any0 [aliceAt] (testAuth peerB)) \_ bobSeen -> do
-                            _ <- expectSeen bobSeen "bob authenticated alice" \case
-                                Heard (Authenticated _ p) -> Just p
-                                _ -> Nothing
-                            -- 帳簿の作成（Manifest の 1 番）
-                            created <- recorded =<< runUseCase' book (\env st -> createBook env st createRequest)
-                            expectSeen bobSeen "bob heard the first record" \case
-                                Heard (GossipHeard _ origin n) -> Just (origin, n)
-                                _ -> Nothing
-                                >>= (`shouldBe` (peerA, 1))
-                            -- 取引の記録（Manifest の 2 番）
-                            _ <- recorded =<< runUseCase created \env st -> recordTransaction env st purchase
-                            expectSeen bobSeen "bob heard the second record" \case
-                                Heard (GossipHeard _ origin n) -> Just (origin, n)
-                                _ -> Nothing
-                                >>= (`shouldBe` (peerA, 2))
-                            -- 変わらない間は告知し直さない
-                            sent <- collectFor 500000 aliceSeen
-                            length [n | Heard (Announced n _) <- sent, n == 2] `shouldBe` 1
+                    bracket
+                        (forkIO (watchBook testKeys 50000 book peerA alice))
+                        killThread
+                        \_ -> do
+                            addr <- expectSeen aliceSeen "alice listening" listeningOn
+                            aliceAt <- required "address" (parseAddress addr)
+                            withWatched (config exe peerB any0 [aliceAt] (testAuth peerB)) \_ bobSeen -> do
+                                _ <- expectSeen bobSeen "bob authenticated alice" \case
+                                    Heard (Authenticated _ p) -> Just p
+                                    _ -> Nothing
+                                -- 帳簿の作成（Manifest の 1 番）
+                                created <- recorded =<< runUseCase' book (\env st -> createBook env st createRequest)
+                                expectSeen bobSeen "bob heard the first record" \case
+                                    Heard (GossipHeard _ origin n) -> Just (origin, n)
+                                    _ -> Nothing
+                                    >>= (`shouldBe` (peerA, 1))
+                                -- 取引の記録（Manifest の 2 番）
+                                _ <- recorded =<< runUseCase created \env st -> recordTransaction env st purchase
+                                expectSeen bobSeen "bob heard the second record" \case
+                                    Heard (GossipHeard _ origin n) -> Just (origin, n)
+                                    _ -> Nothing
+                                    >>= (`shouldBe` (peerA, 2))
+                                -- 変わらない間は告知し直さない
+                                sent <- collectFor 500000 aliceSeen
+                                length [n | Heard (Announced n _) <- sent, n == 2] `shouldBe` 1
         it "FR-SYN-003 NFR-REL-005 an announcement made before hushway is up is sent once it is" $ do
             exe <- hushwayExecutable
             any0 <- loopback "0"
@@ -255,6 +264,50 @@ spec = do
                         Heard (GossipHeard _ origin n) -> Just (origin, n)
                         _ -> Nothing
                         >>= (`shouldBe` (peerA, 3))
+        it
+            "6.21.5 the running sync process passes on the live leases it knows, its own and others', before and after it started, each once, and no expired one"
+            $ do
+                exe <- hushwayExecutable
+                any0 <- loopback "0"
+                now <- getCurrentTime
+                heard <- newChan
+                let
+                    leaseFrom issued holder generation = do
+                        held <-
+                            required "lease" $
+                                mkDiscoveryLease
+                                    (LeaseScope (mkId 1) (mkId 2) (mkId 3))
+                                    (Id holder)
+                                    generation
+                                    issued
+                                    (addUTCTime 3600 issued)
+                        required "announcement" (signLeaseAnnouncement (BS.replicate 32 7) held)
+                    lease = leaseFrom now
+                    longAgo = addUTCTime (-7200) now
+                    listening =
+                        (config exe peerB any0 [] (testAuth peerB)) {
+                            engineSync = noSync {syncLeaseAnnounced = curry (writeChan heard)}
+                            }
+                    next = timeout 10000000 (readChan heard)
+                withTempDir \book -> do
+                    initializeTestBook peerA book
+                    early <- lease peerA 1
+                    others <- lease peerB 2
+                    late <- lease peerA 3
+                    expired <- leaseFrom longAgo peerA 4
+                    traverse_ (recordLeaseAnnouncement book longAgo) [expired, early, others]
+                    withWatched listening \_ bobSeen -> do
+                        bobAt <- required "address" . parseAddress =<< expectSeen bobSeen "bob listening" listeningOn
+                        withWatched (config exe peerA any0 [bobAt] (testAuth peerA)) \alice _ ->
+                            bracket
+                                (forkIO (watchBook testKeys 50000 book peerA alice))
+                                killThread
+                                \_ -> do
+                                    next `shouldReturn` Just (peerA, early)
+                                    next `shouldReturn` Just (peerA, others)
+                                    _ <- recordLeaseAnnouncement book now late
+                                    next `shouldReturn` Just (peerA, late)
+                                    timeout 500000 (readChan heard) `shouldReturn` Nothing
         it "FR-SYN-003 NFR-SEC-014 an unregistered device declines, and nobody is authenticated" $ do
             exe <- hushwayExecutable
             any0 <- loopback "0"

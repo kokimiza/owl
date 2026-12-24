@@ -1,6 +1,6 @@
 {- | 保存先の走査と Discovery Lease の利用（設計書 6.21.5）。
 
-走査の前に担当を判定し（'claimLease'）、自端末が担当なら Lease を告知してから
+走査の前に担当を判定し（'claimLease'）、自端末が担当なら Lease を保存してから（告知は同期のプロセスが送る）
 hushway に候補の列挙とハッシュ計算をさせる。他端末が担当の間は、利用者が
 明示的に求めた場合だけ再走査する。候補の絞り込みと同一性の確定は
 ドメイン（'narrowCandidates'）が行い、全体のハッシュが一致した原本だけ
@@ -15,7 +15,6 @@ where
 
 import Control.Concurrent.MVar (newEmptyMVar, takeMVar, tryPutMVar)
 import Control.Monad (foldM, void)
-import Data.ByteString (ByteString)
 import Data.Text (Text)
 import Data.UUID.Types (UUID)
 import System.Timeout (timeout)
@@ -39,7 +38,6 @@ import Infrastructure.Engine
     ( EngineConfig (..)
     , EngineEvents (..)
     , ScanOutcome (..)
-    , announceLease
     , scanStorage
     , withEngine
     )
@@ -116,12 +114,12 @@ scanOriginals exe keys peer book storage dir force = do
         Nothing -> pure (Left BadStorageConfig)
         Just (WaitForLease _, _) ->
             pure (Right (ScanReport WaitingForLease 0 0 False [] 0))
-        Just (decision, announcement) -> do
+        Just (decision, _) -> do
             let
                 kind = case decision of
                     ScanDespiteLease {} -> ScannedDespiteLease
                     _ -> ScannedUnderLease
-            outcome <- runScan exe keys peer book announcement dir
+            outcome <- runScan exe keys peer book dir
             case outcome of
                 Left problem -> pure (Left problem)
                 Right (candidates, skipped, truncated) -> do
@@ -144,10 +142,9 @@ runScan
     -> KeyStore
     -> UUID
     -> OpenBook
-    -> Maybe ByteString
     -> FilePath
     -> IO (Either OriginalError ([ScanCandidate], Int, Bool))
-runScan exe keys peer book announcement dir = do
+runScan exe keys peer book dir = do
     discovery <- discoveryValue keys (openedRoot book) peer actor
     ready <- newEmptyMVar
     let
@@ -174,10 +171,6 @@ runScan exe keys peer book announcement dir = do
         case started of
             Nothing -> pure Nothing
             Just () -> do
-                -- 担当の告知を先に送る（認証済みの端末へ。届かなくても走査はする）。
-                _announced <- case announcement of
-                    Just bytes -> announceLease engine bytes
-                    Nothing -> pure False
                 scanStorage engine (T.pack dir) (10000, 8, 512 * 1024 * 1024, True)
     pure case result of
         Nothing -> Left (StorageProblem ProviderUnreachable)
@@ -190,8 +183,8 @@ runScan exe keys peer book announcement dir = do
                 )
     where
         actor = openedActor book
-        -- 走査専用の起動では LAN に待ち受けない。Lease の告知は
-        -- discovery の値として保持され、次に端末が繋がったときに伝わる。
+        -- 走査専用の起動では LAN に待ち受けない。Lease の告知は 'claimLease' が保存し、
+        -- 同期のプロセス（'Infrastructure.Engine.watchBook'）が他の端末へ伝える。
         listenAddress = case parseAddress "127.0.0.1:0" of
             Just address -> address
             Nothing -> error "listen address"
