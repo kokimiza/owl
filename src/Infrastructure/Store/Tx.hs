@@ -86,6 +86,7 @@ import Domain.Membership
     ( MembershipEvent (..)
     , Permission (..)
     , hasPermissionAt
+    , membershipDataKeyVersion
     , membershipEpoch
     , membershipOrganization
     , validAt
@@ -123,6 +124,7 @@ import Infrastructure.Store.Layout
 import Infrastructure.Store.Manifest
 import Infrastructure.Store.Object
     ( VerifiedObject
+    , awaitsRenewedKey
     , decodeKnownObject
     , objectCandidates
     , objectPath
@@ -959,7 +961,9 @@ appendKnown keys seed root peer known expected header events proofs = guarded $ 
         Right book -> appendLocked keys seed Nothing root peer book expected header events proofs
 
 
--- | ロックの中で、@current@ を判断の根拠にして Tx を一つ追記する。追記した後の正本も返す。
+{- | ロックの中で、@current@ を判断の根拠にして Tx を一つ追記する。追記した後の正本も返す。
+更新された鍵がまだ届いていなければ、古い鍵では書かずに断る（CR4）。
+-}
 appendLocked
     :: KeyStore
     -> SaltSeed
@@ -972,7 +976,29 @@ appendLocked
     -> [DomainEvent]
     -> [PasskeyEvidence]
     -> IO (Either StoreError (StoredBook, Word64, TxDigest))
-appendLocked keys seed origin root peer current expected header events proofs
+appendLocked keys seed origin root peer current expected header events proofs =
+    awaitsRenewedKey keys repository peer recorded >>= \case
+        True -> pure (Left (StoreFailed RenewedKeyNotArrived))
+        False -> appendUnder keys seed origin root peer current expected header events proofs
+    where
+        Id repository = txBook header
+        recorded = membershipDataKeyVersion (bookMembership (storedState current))
+
+
+-- | 'appendLocked' のうち、鍵を確かめた後の判断と書込。
+appendUnder
+    :: KeyStore
+    -> SaltSeed
+    -> Maybe TxDigest
+    -> FilePath
+    -> UUID
+    -> StoredBook
+    -> [Id 'KTx]
+    -> TxHeader
+    -> [DomainEvent]
+    -> [PasskeyEvidence]
+    -> IO (Either StoreError (StoredBook, Word64, TxDigest))
+appendUnder keys seed origin root peer current expected header events proofs
     | Just repository <- storedBookId current
     , repository /= txBook header =
         pure (Left (StoreFailed RepositoryMismatch))

@@ -5,14 +5,19 @@
 -}
 module Infrastructure.Sync.MembersSpec (spec) where
 
+import Control.Monad (mfilter)
+import Data.ByteString (ByteString)
 import Data.Foldable (for_, sequenceA_, traverse_)
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.List (isSuffixOf, sort, sortOn)
+import Data.Maybe (isJust)
 import Data.UUID.Types (UUID)
+import Data.Word (Word32, Word64)
 import System.Directory (createDirectory, removeDirectory)
 import System.FilePath ((</>))
 import Test.Hspec
 
+import Data.Aeson qualified as Aeson
 import Data.ByteString qualified as BS
 import Data.Set qualified as Set
 
@@ -36,6 +41,8 @@ import Support.ApprovalBook (accepted)
 import Support.Fixtures (assured, expectJust)
 import Support.Store (memoryKeyStore)
 import Support.TempDir (copyDirectory, withTempDir)
+
+import Infrastructure.Crypto.Envelope qualified as Envelope
 
 
 -- | 一台の端末：Peer ID・鍵の置き場・帳簿のフォルダ。
@@ -92,6 +99,57 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
             deliver id owner stopped
             stopped `hasEverythingOf` owner
             record stopped
+    it
+        "CR4 FR-MEM-004 NFR-SEC-016 records nothing with the old key while the renewed one has not arrived"
+        $ withThree \code owner second third -> do
+            deliver id owner second
+            session <- open owner
+            _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+            earlier <- syncInventory (deviceRoot second)
+            deliverWhere (not . isKeyEnvelope) owner second
+            -- 鍵の更新の記録は届いたが、新しい鍵はまだない
+            blocked <- open second
+            refused <- runUseCase blocked \env st -> recordFact env st purchaseRequest
+            either Just (const Nothing) refused `shouldBe` Just (NotSaved (StoreFailed RenewedKeyNotArrived))
+            untouched <- filter (`notElem` earlier) <$> syncInventory (deviceRoot second)
+            offered <- syncInventory (deviceRoot owner)
+            filter (`notElem` offered) untouched `shouldBe` []
+            -- 鍵が届けば、記録も Manifest も新しい鍵で書く
+            deliverWhere isKeyEnvelope owner second
+            record second
+            later <- filter (`notElem` earlier) <$> syncInventory (deviceRoot second)
+            received <- syncInventory (deviceRoot owner)
+            versions <- traverse (keyVersionOf second) (filter (`notElem` received) later)
+            versions `shouldSatisfy` (not . null)
+            versions `shouldSatisfy` all (== 2)
+            manifestVersion <- manifestOf second >>= expectJust "a manifest" >>= keyVersionIn . snd
+            manifestVersion `shouldBe` 2
+    it
+        "CR4 FR-DST-011 does not resolve a conflict with the old key while the renewed one has not arrived"
+        $ withThree \code owner second third -> do
+            deliver id owner second
+            record second
+            mine <- open second
+            session <- open owner
+            _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+            deliverWhere (not . isKeyEnvelope) owner second
+            branches <- tipsOf second
+            length branches `shouldBe` 2
+            resolved <-
+                traverse
+                    ( \t ->
+                        resolveConflict
+                            (deviceKeys second)
+                            (deviceRoot second)
+                            (devicePeer second)
+                            (declaredUser "owner")
+                            Nothing
+                            t
+                            "残す"
+                    )
+                    (take 1 (openedTips mine))
+            resolved `shouldBe` [Left (ResolveNotSaved (StoreFailed RenewedKeyNotArrived))]
+            tipsOf second `shouldReturn` branches
     it "FR-DST-006 FR-DST-010 converges when the devices first merged different pairs of branches" $
         withThree \_ owner second third -> do
             deliver id owner second
@@ -267,15 +325,42 @@ purchaseRequest :: RecordFactRequest
 purchaseRequest = RecordFactRequest Nothing purchaseContent AsConfirmed "手入力"
 
 
+-- | 鍵の配布（平文の JSON の外側に署名を持つ）か。ほかの保存オブジェクトは暗号化の外殻を持つ。
+isKeyEnvelope :: ByteString -> Bool
+isKeyEnvelope = isJust . Aeson.decodeStrict @Aeson.Value
+
+
+keyVersionOf :: Device -> UUID -> IO Word32
+keyVersionOf d objectId =
+    syncObjectBytes (deviceRoot d) objectId >>= expectJust "an object" >>= keyVersionIn
+
+
+manifestOf :: Device -> IO (Maybe (Word64, ByteString))
+manifestOf d = ownManifestBytes (deviceKeys d) (deviceRoot d) (devicePeer d)
+
+
+keyVersionIn :: ByteString -> IO Word32
+keyVersionIn bytes = Envelope.keyVersion . fst <$> accepted (Envelope.inspectHeader bytes)
+
+
 -- | @from@ にあって @to@ にない保存オブジェクトを、一度ずつ届ける。
 deliver :: ([UUID] -> [UUID]) -> Device -> Device -> IO ()
-deliver order from to = do
+deliver = deliverSome (const True)
+
+
+-- | 'deliver' のうち、バイト列が条件に合うものだけを届ける。
+deliverWhere :: (ByteString -> Bool) -> Device -> Device -> IO ()
+deliverWhere wanted = deliverSome wanted id
+
+
+deliverSome :: (ByteString -> Bool) -> ([UUID] -> [UUID]) -> Device -> Device -> IO ()
+deliverSome wanted order from to = do
     have <- syncInventory (deviceRoot to)
     offered <- syncInventory (deviceRoot from)
     for_ (order (sort (filter (`notElem` have) offered))) \objectId -> do
         -- 相手の Quarantine にあるだけのものは渡されない
         held <- syncObjectBytes (deviceRoot from) objectId
-        for_ held \bytes ->
+        for_ (mfilter wanted held) \bytes ->
             receiveObject (deviceKeys to) (deviceRoot to) (devicePeer to) (devicePeer from) objectId bytes
                 >>= accepted
 

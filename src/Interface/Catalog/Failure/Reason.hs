@@ -32,6 +32,7 @@ storeReasonText lang = \case
     KeyStoreUnavailableReason -> keyStoreUnavailable loc
     RecoveryCodeNotConfirmed -> recoveryCodeNotConfirmed loc
     DivergedKeyRotationRefused -> divergedKeyRotationRefused loc
+    RenewedKeyNotArrived -> renewedKeyNotArrived loc
     MigrationDestinationExists -> migrationDestinationExists loc
     MigrationEvidenceUnsupported -> migrationEvidenceUnsupported loc
     MigrationSourceCheckFailed -> migrationSourceCheckFailed loc

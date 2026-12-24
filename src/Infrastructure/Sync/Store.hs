@@ -92,6 +92,7 @@ import Domain.Membership
     , memberPeer
     , memberSigningKey
     , memberSigningKeyBytes
+    , membershipDataKeyVersion
     , membershipEpoch
     , membershipOrganization
     , validAt
@@ -127,6 +128,7 @@ import Infrastructure.Store.KeyEnvelope
     )
 import Infrastructure.Store.Layout
     ( StoreError (..)
+    , StoreReason (..)
     , guarded
     , localDir
     , readStrict
@@ -144,6 +146,7 @@ import Infrastructure.Store.Manifest
     )
 import Infrastructure.Store.Object
     ( VerifiedObject
+    , awaitsRenewedKey
     , decodeObject
     , encodeObject
     , objectFiles
@@ -1299,6 +1302,17 @@ resolveConflict
 resolveConflict keys root peer actor presence keep reason = runExceptT do
     stored <- saved (loadBook keys root peer)
     book <- maybe (throwError (ResolveRefused NothingToMerge)) pure (storedBookId stored)
+    -- スマートフォンでの承認を求める前に断る
+    let
+        Id repository = book
+    awaiting <-
+        liftIO $
+            awaitsRenewedKey
+                keys
+                repository
+                peer
+                (membershipDataKeyVersion (bookMembership (storedState stored)))
+    when awaiting (throwError (ResolveNotSaved (StoreFailed RenewedKeyNotArrived)))
     now <- liftIO getCurrentTime
     ids <- liftIO newIdSupply
     let

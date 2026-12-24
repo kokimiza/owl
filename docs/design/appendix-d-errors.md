@@ -157,7 +157,7 @@
 | E-STO-006 | ValueMissing（抹消を宣言していない値の欠落。更新拒否） | 9.15.3, CHK-INT-04 |
 | E-STO-007 | RestoreTargetNotEmpty | NFR-BKP-005 |
 | E-CRY-001 | KeyStoreUnavailable | 9.8.2 |
-| E-CRY-002 | KeyNotFound（鍵の版がない） | 9.8 |
+| E-CRY-002 | KeyNotFound（鍵の版がない。鍵の更新の Tx だけが届き、新しい鍵がまだない間の記録の拒否を含む） | 9.8 |
 | E-CRY-003 | DecryptFailed | NFR-SEC-016 |
 | E-CRY-004 | UnknownAlgorithm | CR5 |
 | E-SYN-001 | ForeignRepository | 9.11.6 |

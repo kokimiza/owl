@@ -17,6 +17,9 @@
   "divergedKeyRotationRefused": {
     "text": "keys are not rotated while the book is diverged"
   },
+  "renewedKeyNotArrived": {
+    "text": "the renewed book key has not reached this device yet, and the old one is not used; sync, then try again (E-CRY-002)"
+  },
   "external": {
     "$params": {
       "detail": "Text"

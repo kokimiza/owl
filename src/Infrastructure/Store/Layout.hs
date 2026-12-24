@@ -130,6 +130,8 @@ data StoreReason
     = KeyStoreUnavailableReason
     | RecoveryCodeNotConfirmed
     | DivergedKeyRotationRefused
+    | -- | 記録済みの鍵の更新に対して、この端末にまだ新しい鍵が届いていない（古い鍵で暗号化しない。CR4）
+      RenewedKeyNotArrived
     | MigrationDestinationExists
     | MigrationEvidenceUnsupported
     | MigrationSourceCheckFailed

@@ -8,6 +8,7 @@ module Support.Store
     , otherPeer
     , storedTxCount
     , registerTestKeys
+    , registerRenewedKeys
     , initializeTestBook
     , saveHistory
     , sealTx
@@ -33,6 +34,8 @@ import Data.Map.Strict qualified as Map
 import Data.UUID.Types qualified as UUID
 
 import Domain.Book (BookId, TxHeader (..))
+import Domain.Event (DomainEvent (..))
+import Domain.Membership (MembershipEvent (..))
 import Domain.Shared.Digest (TxDigest, sha256)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Codec (canonicalJson)
@@ -127,6 +130,19 @@ registerUnlocked (Id repository) = do
                     pure key
 
 
+-- | 記録するイベントに鍵の更新があれば、その版の鍵を先に登録する（実際の更新も、鍵を作ってから記録する。9.8.4）。
+registerRenewedKeys :: BookId -> [DomainEvent] -> IO ()
+registerRenewedKeys (Id repository) events =
+    for_ [version | MembershipEvent (DataKeyRotated version) <- events] \version ->
+        withMVar registration \() ->
+            readKey testKeys repository testPeer (DataKey version) >>= \case
+                Right Nothing -> do
+                    key <- getRandomBytes 32
+                    for_ [testPeer, otherPeer] \peer ->
+                        writeKey testKeys repository peer (DataKey version) key >>= either (fail . show) pure
+                _ -> pure ()
+
+
 initializeTestBook :: UUID -> FilePath -> IO ()
 initializeTestBook peer root = do
     exists <- doesFileExist (identityFile root)
@@ -144,4 +160,5 @@ saveHistory book h = do
     for_ (zip ([] : map (pure . txId . fst) txs) txs) \(tips, (x, es)) ->
         do
             if null tips then registerTestKeys (txBook x) else pure ()
+            registerRenewedKeys (txBook x) es
             appendTx testKeys book testPeer tips x es >>= either (fail . show) (const (pure ()))

@@ -20,6 +20,7 @@ module Infrastructure.Store.Object
     , decodeKnownObject
     , withoutValues
     , currentKeyVersion
+    , awaitsRenewedKey
     )
 where
 
@@ -28,6 +29,7 @@ import Crypto.Error (CryptoFailable (..))
 import Data.Aeson (Value)
 import Data.ByteArray (ScrubbedBytes)
 import Data.ByteString (ByteString)
+import Data.Maybe (isNothing)
 import Data.Set (Set)
 import Data.Text (Text)
 import Data.Traversable (for)
@@ -106,6 +108,15 @@ currentKeyVersion keys repository peer = go 1
                         | v == 1 -> pure (Left "帳簿の鍵がこの端末に登録されていない")
                         | otherwise -> pure (Right (v - 1))
                     Right (Just _) -> go (v + 1)
+
+
+{- | 帳簿に記録済みの鍵の版（@recorded@）を、この端末がまだ持っていないか。鍵の更新の記録だけが先に届いた間に当たる。
+この間は会計の記録を書かない。古い版で暗号化すると、失効した端末が読めてしまう（CR4）。
+-}
+awaitsRenewedKey :: KeyStore -> UUID -> UUID -> Word32 -> IO Bool
+awaitsRenewedKey keys repository peer recorded
+    | recorded <= 1 = pure False
+    | otherwise = either (const False) isNothing <$> readKey keys repository peer (DataKey recorded)
 
 
 -- | 鍵の不足や認証の失敗を保存前に返す。暗号化には DEK の最新版を使う。

@@ -52,6 +52,7 @@ import Support.History
 import Support.Store
     ( memoryKeyStore
     , otherPeer
+    , registerRenewedKeys
     , registerTestKeys
     , sealTx
     , storedTxCount
@@ -97,7 +98,8 @@ saveAll root = saveAll' root []
 -- | 末端 @expected@ の帳簿に続けて保存する。
 saveAll' :: FilePath -> [Id 'KTx] -> [Saved] -> IO ()
 saveAll' root expected txs =
-    for_ (zip (expected : map (pure . txId . fst) txs) txs) \(tips, (h, es)) ->
+    for_ (zip (expected : map (pure . txId . fst) txs) txs) \(tips, (h, es)) -> do
+        registerRenewedKeys (txBook h) es
         appendTx root testPeer tips h es >>= either (fail . show) (const (pure ()))
 
 

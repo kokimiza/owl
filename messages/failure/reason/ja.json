@@ -17,6 +17,9 @@
   "divergedKeyRotationRefused": {
     "text": "分岐したままの帳簿では鍵を更新しません"
   },
+  "renewedKeyNotArrived": {
+    "text": "更新された帳簿の鍵がまだこの端末に届いていません。古い鍵では暗号化しないので、同期してからやり直してください（E-CRY-002）"
+  },
   "external": {
     "text": "{detail}"
   },
