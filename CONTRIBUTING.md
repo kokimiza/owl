@@ -71,6 +71,35 @@ just ci      # lint + test + benchmarks, as in CI (slow)
 `just e2e` additionally runs the two- and ten-device container tests and
 needs Docker.
 
+## Branch policy
+
+`main` is the only long-lived branch: the public branch and the
+integration branch in one. It is kept buildable, with tests passing;
+known-broken intermediate states do not land on it. Work that cannot land
+in small, complete steps belongs on a short-lived topic branch until it
+can.
+
+- External contributions arrive as pull requests against `main`, from a
+  fork. The maintainer may push small, complete changes directly.
+- Releases are tagged from `main`. Users should use a tagged release;
+  the tip of `main` is a development snapshot. While OWL is pre-1.0,
+  `main` may contain breaking changes, including to the on-disk data
+  format, and a ledger created with a snapshot build may not open in
+  later versions.
+- There is no `develop` branch. A `release/*` or `hotfix/*` branch is
+  created only when a released version needs stabilising or fixing; it
+  is short-lived, its fixes are also applied to `main`, and it is
+  deleted afterwards.
+- History on `main` is linear. Pull requests are **squash-merged** by
+  default, so every commit on `main` is a unit that passed CI as merged
+  and can be reverted in one step. A pull request whose commit series is
+  itself the explanation — each commit complete, building, and passing
+  tests on its own — may be **rebase-merged** instead, at the
+  maintainer's judgement. Merge commits are not used.
+- Never force-push `main` or a `release/*` / `hotfix/*` branch. Your own
+  pull-request branch may be rewritten with `--force-with-lease` to keep
+  its commits clean. Merged branches are deleted.
+
 ## Making a change
 
 1. Branch from `main`, keep the branch short-lived, and keep the pull
