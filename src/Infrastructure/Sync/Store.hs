@@ -163,7 +163,8 @@ import Infrastructure.Store.Object
     )
 import Infrastructure.Store.Pack (packedBytes, packedIds)
 import Infrastructure.Store.Tx
-    ( StoredBook (..)
+    ( LoadReport (..)
+    , StoredBook (..)
     , StoredTx (..)
     , attestedTx
     , challengeValue
@@ -1071,7 +1072,10 @@ writePromoted keys root peer book stored promoted = do
                 (attestationPath root (candidateObject c))
                 (LBS.fromStrict (candidateBytes c))
         _ ->
-            writeDurably root False (objectPath root (candidateObject c)) (LBS.fromStrict (candidateBytes c))
+            syncObjectBytes root (candidateObject c) >>= \held ->
+                -- 前に Manifest を書く前に止まっていれば、同じものが既にある
+                unless (held == Just (candidateBytes c)) $
+                    writeDurably root False (objectPath root (candidateObject c)) (LBS.fromStrict (candidateBytes c))
     let
         newTxs = [tx | c <- promoted, CandidateTx tx <- [candidateKind c]]
     -- 更新された鍵がまだ届いていなくても Manifest は書く（持っている版で。9.8.4）。末端に入れなければ、昇格した分岐が正本から外れる
@@ -1140,12 +1144,20 @@ mergeInTurn keys root peer quiet = do
     loaded <- loadBook keys root peer
     case loaded of
         Right stored
-            | maybe False isDiverged (storedLineage stored) ->
-                if quiet >= quietRoundsFor (Id peer) (bookMembership (storedState stored))
-                    then isRight <$> mergeIfPossible keys root peer
-                    else pure False
-            | otherwise -> pure True
+            -- 正本へ移す途中（オブジェクトを書いた後、Manifest の前）で止まっていた。相手はこの端末が持っていると見るので、
+            -- 送り直されない。Quarantine に残っているものから続きを行う
+            | not (null (reportUnreachable (storedReport stored))) ->
+                promoteQuarantine keys root peer >>= \case
+                    Right resumed | promotedCount resumed > 0 -> pure False
+                    _ -> settle stored
+            | otherwise -> settle stored
         Left _ -> pure False
+    where
+        settle stored
+            | not (maybe False isDiverged (storedLineage stored)) = pure True
+            | quiet >= quietRoundsFor (Id peer) (bookMembership (storedState stored)) =
+                isRight <$> mergeIfPossible keys root peer
+            | otherwise = pure False
 
 
 -- | 統合するまで、正本が変わらずにいる巡の数。有効な構成員の Peer ID の順に、一台ごとに 3 巡ずつ長く待つ。

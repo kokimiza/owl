@@ -73,7 +73,13 @@ import Infrastructure.IdGen (generateId)
 import Infrastructure.Store.Manifest (Manifest (..), loadManifest, saveManifest)
 import Infrastructure.Store.MergeAttestation (MergeAttestation (..), encodeMergeAttestation)
 import Infrastructure.Store.Object (objectPath)
-import Infrastructure.Store.Tx (StoredBook (..), StoredTx (..), loadBook, storedTips)
+import Infrastructure.Store.Tx
+    ( LoadReport (..)
+    , StoredBook (..)
+    , StoredTx (..)
+    , loadBook
+    , storedTips
+    )
 import Infrastructure.Sync.Store
 import Support.AppFixtures (createRequest, purchaseContent)
 import Support.Fixtures (assured, expectJust, lastOf, mkId)
@@ -701,6 +707,42 @@ spec = parallel $ around withTempDir do
             receiveObject testKeys root testPeer otherPeer objectId (BS.replicate (17 * 1024 * 1024) 0)
                 `shouldReturn` Right (Promotion 0 0 1)
             listQuarantine root `shouldReturn` []
+
+        it "9.5.3 finishes a promotion that stopped after the object and before the manifest" \root -> withTempDir \source -> do
+            h <- closingHistory
+            let
+                txs = recordedTxs h
+            tip <- lastOf "the saved Txs" txs
+            saveAll root txs
+            copyDirectory root source
+            mine <- forkFact 402 "端末Aの記録" (historyState h)
+            theirs <- forkFact 403 "端末Bの記録" (historyState h)
+            append root [txId (fst tip)] (recorded mine)
+            append source [txId (fst tip)] (recorded theirs)
+            branch <-
+                Map.lookup (txId (committedTx theirs)) . storedTxs <$> loaded source >>= expectJust "their Tx"
+            bytes <- syncObjectBytes source (stxObject branch) >>= expectJust "their object"
+            withTempDir \stopped -> do
+                copyDirectory root stopped
+                _ <- receiveObject testKeys root testPeer otherPeer (stxObject branch) bytes
+                whole <- loaded root
+                Map.member (txId (committedTx theirs)) (storedTxs whole) `shouldBe` True
+                -- 正本へ書いた後、Manifest の前に止まった：オブジェクトも Quarantine も残っている
+                for_
+                    [ objectPath stopped (stxObject branch)
+                    , quarantineDir stopped </> (UUID.toString (stxObject branch) <> ".owl")
+                    ]
+                    \file -> do
+                        createDirectoryIfMissing True (takeDirectory file)
+                        BS.writeFile file bytes
+                partial <- loaded stopped
+                reportUnreachable (storedReport partial) `shouldBe` [txId (committedTx theirs)]
+                -- 次の同期の巡で続きを行う（新しい受信がなくても）
+                _ <- mergeInTurn testKeys stopped testPeer 0
+                finished <- loaded stopped
+                (canonicalOf finished == canonicalOf whole) `shouldBe` True
+                reportUnreachable (storedReport finished) `shouldBe` []
+                listQuarantine stopped `shouldReturn` []
 
         it "rejects a rolled-back manifest" \root -> do
             h <- closingHistory
