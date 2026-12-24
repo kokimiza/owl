@@ -43,6 +43,8 @@ data Activity
     | SavingMaster
     | Searching
     | TracingGrounds
+    | SigningIn
+    | SigningOut
     deriving stock (Bounded, Enum, Eq, Show)
 
 
@@ -55,6 +57,8 @@ activityText lang = \case
     SavingMaster -> activitySavingMaster (localeOf lang)
     Searching -> activitySearching (localeOf lang)
     TracingGrounds -> activityTracingGrounds (localeOf lang)
+    SigningIn -> activitySigningIn (localeOf lang)
+    SigningOut -> activitySigningOut (localeOf lang)
 
 
 -- | 終わった処理の名前（設計書 11.7.3）。成功・失敗によらない名前にし、結果は通知に任せる。
@@ -67,6 +71,8 @@ doneText lang = \case
     SavingMaster -> doneSavingMaster (localeOf lang)
     Searching -> doneSearching (localeOf lang)
     TracingGrounds -> doneTracingGrounds (localeOf lang)
+    SigningIn -> doneSigningIn (localeOf lang)
+    SigningOut -> doneSigningOut (localeOf lang)
 
 
 -- | 完了の行の記号。

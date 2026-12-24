@@ -32,6 +32,15 @@ data SettingsText
     | LanguageLabel
     | ThemeLabel
     | PulseLabel
+    | ActorLabel
+    | SignInLabel
+    | SessionLabel
+    | SignOutLabel
+    | ActorChosen Text
+    | ActorElsewhere Text
+    | ActorNone
+    | Switch Bool
+    | Hours Int
     | LanguageName Language
     | ThemeName Theme
     | Seconds Int
@@ -47,6 +56,16 @@ settingsText lang = \case
     LanguageLabel -> languageLabel locale
     ThemeLabel -> themeLabel locale
     PulseLabel -> pulseLabel locale
+    ActorLabel -> actorLabel locale
+    SignInLabel -> signInLabel locale
+    SessionLabel -> sessionLabel locale
+    SignOutLabel -> signOutLabel locale
+    ActorChosen name -> name
+    ActorElsewhere actor -> actorElsewhere locale actor
+    ActorNone -> actorNone locale
+    Switch True -> on locale
+    Switch False -> off locale
+    Hours n -> hours locale n
     LanguageName English -> languageNameEnglish locale
     LanguageName Japanese -> languageNameJapanese locale
     ThemeName Business -> themeBusiness locale

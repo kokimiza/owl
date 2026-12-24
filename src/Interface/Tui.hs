@@ -35,18 +35,28 @@ import Brick.Widgets.Edit
     , renderEditor
     )
 import Control.Concurrent (forkIO, killThread, threadDelay)
-import Control.Concurrent.MVar (MVar, newMVar, putMVar, readMVar, takeMVar, tryTakeMVar)
+import Control.Concurrent.MVar
+    ( MVar
+    , newEmptyMVar
+    , newMVar
+    , putMVar
+    , readMVar
+    , takeMVar
+    , tryPutMVar
+    , tryTakeMVar
+    )
 import Control.DeepSeq (NFData)
 import Control.Exception
     ( SomeAsyncException
     , SomeException
     , bracket
     , evaluate
+    , finally
     , fromException
     , throwIO
     , tryJust
     )
-import Control.Monad (forever, unless, void)
+import Control.Monad (forever, unless, void, when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.State.Strict (get, put)
 import Data.Foldable (traverse_)
@@ -56,10 +66,9 @@ import Data.Maybe (catMaybes, fromMaybe, isJust, isNothing, listToMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.Time.Clock (UTCTime, diffUTCTime, getCurrentTime)
-import Data.Time.LocalTime (getZonedTime, localDay, zonedTimeToLocalTime)
+import Data.Time.LocalTime (TimeZone, getZonedTime, localDay, zonedTimeToLocalTime, zonedTimeZone)
 import Data.UUID.Types (UUID)
 import Data.Version (showVersion)
-import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..), exitFailure, exitWith)
 import System.FilePath (takeDirectory, (</>))
 import System.IO (hPutStrLn, stderr)
@@ -67,17 +76,22 @@ import System.IO (hPutStrLn, stderr)
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Data.Text.Zipper qualified as Zipper
+import Data.UUID.Types qualified as UUID
 import Graphics.Vty qualified as Vty
 
 import Application.Command.Journal.PostJournal (postJournal)
 import Application.Port.Journal.PostJournal (PostJournalRequest (..))
 import Application.Port.Resolve.Reference (resolveNodeRef)
+import Domain.Actor (ActorId)
+import Domain.Actor.Approval (ActorClaim (Registered, SignedIn))
 import Domain.Book (BookState, bookIdentity, bookManagement)
 import Domain.Book.Settings (BookInput (..), bookContents)
 import Domain.Management (budgetEditions, budgetId, findAllBudgets)
-import Domain.Shared.Actor (mkUser)
+import Domain.Shared.Actor (Actor (..), claimedActor, declaredUser)
+import Domain.Shared.Id (Id (..), parseId)
 import Infrastructure.OpenBook
 import Interface.Catalog.Activity (Activity (..))
+import Interface.Catalog.Actor.Phone (PhoneText (..), phoneText)
 import Interface.Catalog.Export.Wizard
     ( WizardText (..)
     , defaultDestinationName
@@ -111,7 +125,6 @@ import Interface.Catalog.Language (Language)
 import Interface.Catalog.Launch (deviceUnusableText, launchErrorText, usageText)
 import Interface.Catalog.Retro (blankChar)
 import Interface.Catalog.Search.Explore (noAnswerText, queryLabelText, selectedMarkText, titleText)
-import Interface.Catalog.Token (defaultActorName)
 import Interface.Catalog.Traceability.Explain (explainHeadingText)
 import Interface.Cli (LaunchError, defaultExploreLimit)
 import Interface.Controller.Book.CreateBook (bookFields, bookUseCase)
@@ -159,6 +172,7 @@ import Interface.Controller.Preferences.Settings
     , moveRow
     )
 import Interface.Controller.Search.Explore (Asker, ExploreKey (..), Indexer)
+import Interface.Controller.Subject (declaredName)
 import Interface.Controller.Traceability.Browse
 import Interface.Controller.Transaction.RecordTransaction (transactionFields, transactionRequest)
 import Interface.Forms
@@ -168,8 +182,20 @@ import Interface.Preferences
     , loadLanguage
     , preferencesFile
     , savePreferences
+    , sessionLength
     )
 import Interface.Presenter.Activity (Completion (..), presentActivity, presentCompletion)
+import Interface.Presenter.Actor.Manage (presentActorFailure)
+import Interface.Presenter.Actor.Phone
+    ( PhoneAsk (..)
+    , PhoneProgress
+    , advancePhone
+    , beginPhone
+    , localClock
+    , presentPhone
+    , presentSubject
+    )
+import Interface.Presenter.Book.Maintenance (Outcome (outcomeNotice))
 import Interface.Presenter.Export.Export (presentExportFileError, presentExportWarnings)
 import Interface.Presenter.Export.Wizard (WizardScreen (..), presentWizard)
 import Interface.Presenter.Failure
@@ -222,6 +248,7 @@ import Interface.Presenter.Traceability.Explain
     , presentTraceError
     )
 import Interface.Presenter.Transaction.RecordTransaction (presentTransactionConfirmation)
+import Interface.View.Actor.Phone (drawPhone)
 import Interface.View.Export.Wizard (drawWizard)
 import Interface.View.Finance.FinanceList (drawFinance)
 import Interface.View.Form (belowField, drawForm, withPreface)
@@ -239,6 +266,7 @@ import Interface.View.Search.Explore (drawExplore)
 import Interface.View.Theme (attributes, borderStyleFor)
 import Interface.View.Traceability.Browse (drawBrowse)
 import Paths_owl (version)
+import Query.ActorView (ActorView (..), CredentialView (..), actorViews, subjectView)
 import Query.ExploratorySearch
     ( ExploreUnavailable (..)
     , SearchDocument
@@ -338,11 +366,19 @@ data Tui = Tui {
     , financeQuery :: Text
     , projections :: MVar [SearchDocument]
     -- ^ 索引を作り直させる射影（索引の準備のスレッドが受け取る）
+    , phone :: Maybe PhoneProgress
+    -- ^ スマートフォンでの確認を待つ間に重ねる画面（設計書 11.7.4）
+    , phoneStop :: MVar ()
+    -- ^ 確認をやめる合図
+    , signedInUntil :: Maybe UTCTime
+    -- ^ サインインの期限
+    , timeZone :: TimeZone
     }
 
 
 {- | 画面の外から届く出来事：時間の経過、hushway の通信の様子・停止、待っていた遷移の結果と、
-遷移の処理の不具合（画面のスレッドで投げ直す）、探索検索の索引の準備の進み具合・準備完了・失敗。
+遷移の処理の不具合（画面のスレッドで投げ直す）、探索検索の索引の準備の進み具合・準備完了・失敗、
+スマートフォンでの確認の始まり・進み具合・終わり。
 -}
 data TuiEvent
     = Tick
@@ -353,6 +389,9 @@ data TuiEvent
     | Indexing Int Int
     | Explorable [SearchDocument] Asker
     | Unexplorable ExploreUnavailable
+    | PhoneAsked PhoneAsk
+    | PhoneStepped PhoneStep
+    | PhoneClosed
 
 
 fillOut :: Ord f => FormKind f -> Back -> [(f, Text)] -> Mode
@@ -530,7 +569,7 @@ app =
             Filtering _ _ -> showCursorNamed FilterField
             _ -> const Nothing
         , appHandleEvent = handle
-        , appStartEvent = pure ()
+        , appStartEvent = startSignIn
         , appAttrMap = attributes . prefTheme . shown
         }
 
@@ -546,6 +585,7 @@ draw t =
         HelpList
     | helpOpen t
     ]
+        <> [drawPhone theme (presentPhone lang progress) | Just progress <- [phone t]]
         <> [drawPulse 1 activities panel, drawFooter theme footer]
         <> underHeader case mode t of
             Browsing -> [drawJournal theme (journal t) (selected t) (notice t)]
@@ -571,7 +611,7 @@ draw t =
                         (Nothing, _) -> []
                 in
                     overlay <> [form]
-            Setting row draft -> [drawSettings theme (presentSettings row draft) (notice t)]
+            Setting row draft -> [drawSettings theme (presentSettings (actorNames t) row draft) (notice t)]
             Viewing tab row -> [drawMaster theme (master t tab) row (notice t)]
             ViewingFinance tab row -> [drawFinance theme (finance t tab) row (notice t)]
             ViewingManagement tab row selection ->
@@ -637,6 +677,12 @@ draw t =
                                     theme
                                     crumbSeparator
                                     (screenTitle (journal t) : crumbs (mode t))
+                                    ( presentSubject
+                                        lang
+                                        (timeZone t)
+                                        (signedInUntil t)
+                                        (subjectView (bookState t) (openedActor (openedBook t)))
+                                    )
                                     (versionLabel (T.pack (showVersion version)))
                                 , screen
                                 ]
@@ -651,7 +697,7 @@ draw t =
                     m = master t tab
                 in
                     masterTitle m : [name | (name, True) <- masterTabs m]
-            Setting row draft -> [settingsTitle (presentSettings row draft)]
+            Setting row draft -> [settingsTitle (presentSettings (actorNames t) row draft)]
             Exploring {} -> crumbs Browsing <> [titleText lang]
             Explaining _ _ back -> crumbs back <> [explainHeadingText lang]
             ConfirmingForm kind back _ _ _ -> crumbs (backMode back) <> [formTitle lang kind]
@@ -673,7 +719,7 @@ draw t =
             Filling kind _ ring fields picking -> case picking of
                 Just _ -> hintLine (keyHints (lookupKeys lang))
                 Nothing -> hintLine (keyHints (formKeys lang (isJust (lookupContext kind ring fields))))
-            Setting row draft -> settingsHelp (presentSettings row draft)
+            Setting row draft -> settingsHelp (presentSettings (actorNames t) row draft)
             Viewing tab _ -> masterHelp (master t tab)
             Exploring {} -> hintLine (keyHints (exploreKeys lang))
             Explaining {} -> hintLine (keyHints (explainKeys lang))
@@ -708,9 +754,11 @@ handle event = do
     case (mode t, event) of
         (_, AppEvent Tick) -> do
             now <- liftIO getCurrentTime
-            put t {clock = now, frame = frame t + 1}
+            let
+                ended = sessionExpired now t
+            put (if ended then expire t else t) {clock = now, frame = frame t + 1}
             -- 動くもの（待ちの行・索引の準備・通信の表示）がなければ描き直さない
-            unless (isMoving t now) continueWithoutRedraw
+            unless (isMoving t now || ended) continueWithoutRedraw
         (_, AppEvent (Heard tel)) -> do
             now <- liftIO getCurrentTime
             put t {clock = now, pulse = observe now tel (pulse t)}
@@ -720,6 +768,11 @@ handle event = do
         (_, AppEvent (Indexing indexed total)) -> put t {finder = Preparing indexed total}
         (_, AppEvent (Explorable indexed ask)) -> put t {finder = Prepared indexed ask}
         (_, AppEvent (Unexplorable why)) -> put t {finder = Unprepared why}
+        (_, AppEvent (PhoneAsked asked)) -> put t {phone = Just (beginPhone asked)}
+        (_, AppEvent (PhoneStepped step)) -> put t {phone = advancePhone step <$> phone t}
+        (_, AppEvent PhoneClosed) -> put t {phone = Nothing}
+        -- スマートフォンでの確認は、待つ間もやめられる
+        (_, VtyEvent (Vty.EvKey Vty.KEsc [])) | isJust (phone t) -> liftIO (void (tryPutMVar (phoneStop t) ()))
         -- 遷移を待つ間はキーを受け付けない（同じ操作を二重に送らない）
         (_, VtyEvent _) | isJust (pending t) -> pure ()
         -- ヘルプを開いている間は、閉じるキーだけを受け付ける（元の画面に戻る）
@@ -775,6 +828,8 @@ handle event = do
                 row : _
                     | rowDraft row -> put t {mode = Confirming (rowRef row) Browsing, notice = Nothing}
                 _ -> pure ()
+            StartSignIn -> signInHere t
+            StartSignOut -> signOutHere t
             JournalHelp -> put t {helpOpen = True}
             OpenSettings -> put t {mode = Setting minBound (prefs t), notice = Nothing}
             OpenMasterFromJournal -> put (openMaster t)
@@ -1233,8 +1288,8 @@ handle event = do
             CancelSettings -> put t {mode = Browsing, notice = Nothing}
             SettingsPrevious -> put t {mode = Setting (moveRow Previous row) draft}
             SettingsNext -> put t {mode = Setting (moveRow Next row) draft}
-            ValuePrevious -> put t {mode = Setting row (adjust row Previous draft)}
-            ValueNext -> put t {mode = Setting row (adjust row Next draft)}
+            ValuePrevious -> put t {mode = Setting row (adjust (map fst (actorNames t)) row Previous draft)}
+            ValueNext -> put t {mode = Setting row (adjust (map fst (actorNames t)) row Next draft)}
             OpenMasterFromSettings -> put (openMaster t)
             SaveSettings -> transit t SavingSettings do
                 saved <- savePreferences (prefsFile t) draft
@@ -1251,6 +1306,137 @@ handle event = do
         editFocused current (i, (field, editor))
             | current == Just (FieldName i) = (field,) <$> nestEventM' editor (handleEditorEvent event)
             | otherwise = pure (field, editor)
+
+
+-- | この帳簿の、停止していない利用者（Actor ID と表示名）。
+actorNames :: Tui -> [(Text, Text)]
+actorNames t =
+    [ (identifier (actorViewId actor), actorViewName actor)
+    | actor <- actorViews (bookState t)
+    , actorViewActive actor
+    ]
+
+
+identifier :: Id k -> Text
+identifier (Id uuid) = UUID.toText uuid
+
+
+{- | この端末の既定の利用者。決まっていなければ、パスキーを持つ利用者が一人だけのときその人。
+パスキーがなければサインインできないので 'Nothing'。
+-}
+usualSigner :: Tui -> Maybe ActorView
+usualSigner t = case filter chosen holders of
+    [only] -> Just only
+    _ -> Nothing
+    where
+        holders =
+            [ actor
+            | actor <- actorViews (bookState t)
+            , actorViewActive actor
+            , any credentialViewActive (actorViewCredentials actor)
+            ]
+        chosen actor = maybe True (== identifier (actorViewId actor)) (prefDefaultActor (prefs t))
+
+
+-- | 画面を開いたとき：設定で求めていて、まだサインインしていなければ、サインインの画面を重ねる（Esc で飛ばせる）。
+startSignIn :: EventM Name Tui ()
+startSignIn = do
+    t <- get
+    when
+        ( prefSignInAtStart (prefs t)
+            && isJust (prefDefaultActor (prefs t))
+            && isJust (usualSigner t)
+            && isNothing (signedInUntil t)
+        )
+        (signInHere t)
+
+
+signInHere :: Tui -> EventM Name Tui ()
+signInHere t = case usualSigner t of
+    Nothing -> put t {notice = Just (Notice Failed [phoneText (language t) SayNoDefault])}
+    Just actor -> transit t SigningIn do
+        result <-
+            beginSession
+                ( \organization digest candidates ->
+                    atPhone (events t) (phoneStop t) (AskSignIn (actorViewName actor)) \options ->
+                        phoneSignIn options organization digest candidates
+                )
+                (sessionLength (prefs t))
+                (openedBook t)
+                (actorViewId actor)
+        pure \current -> case result of
+            Left failure -> current {notice = Just (outcomeNotice (presentActorFailure (language current) failure))}
+            Right (next, local) ->
+                current {
+                    openedBook = next
+                    , signedInUntil = Just (localSessionExpiresAt local)
+                    , notice =
+                        Just
+                            ( Notice
+                                Succeeded
+                                [ phoneText
+                                    (language current)
+                                    (SaySignedIn (localClock (timeZone current) (localSessionExpiresAt local)) (actorViewName actor))
+                                ]
+                            )
+                    }
+
+
+signOutHere :: Tui -> EventM Name Tui ()
+signOutHere t = transit t SigningOut do
+    result <- endSession (openedBook t)
+    pure \current -> case result of
+        Left failure -> current {notice = Just (outcomeNotice (presentActorFailure (language current) failure))}
+        Right Nothing -> current {notice = Just (Notice Failed [phoneText (language current) SayNotSignedIn])}
+        Right (Just next) ->
+            current {
+                openedBook = next
+                , signedInUntil = Nothing
+                , notice = Just (Notice Succeeded [phoneText (language current) SaySignedOut])
+                }
+
+
+sessionExpired :: UTCTime -> Tui -> Bool
+sessionExpired now t = isNothing (pending t) && maybe False (<= now) (signedInUntil t)
+
+
+-- | 期限の過ぎたサインインを、本人確認なしの登録した利用者に戻す（サインインが続いているように見せない）。
+expire :: Tui -> Tui
+expire t =
+    t {
+        openedBook = book {openedActor = lowered}
+        , signedInUntil = Nothing
+        , notice = Just (Notice Failed [phoneText (language t) SayExpired])
+        }
+    where
+        book = openedBook t
+        lowered = case openedActor book of
+            User (SignedIn actor _) -> User (Registered actor)
+            other -> other
+
+
+{- | スマートフォンでの確認の間、画面に QR と進み具合を重ねる。@stop@ の合図でやめる。
+待つのは遷移のスレッドで、画面は止まらない。
+-}
+atPhone
+    :: BChan TuiEvent
+    -> MVar ()
+    -> PhoneAsk
+    -> (Options -> IO (Either PasskeyFailure a))
+    -> IO (Either PasskeyFailure a)
+atPhone channel stop asked ceremony = do
+    _ <- tryTakeMVar stop
+    writeBChan channel (PhoneAsked asked)
+    cancellable (takeMVar stop) (ceremony (phoneOptions (writeBChan channel . PhoneStepped)))
+        `finally` writeBChan channel PhoneClosed
+
+
+-- | 承認が要る操作で、同じ画面を重ねて承認を求める（6.25.5）。
+approvingAtPhone :: BChan TuiEvent -> MVar () -> Maybe ActorId -> Presence
+approvingAtPhone channel stop actor =
+    Presence actor False \request ->
+        atPhone channel stop (AskApproval (requestEvents request)) \options ->
+            presenceConfirm (phonePresence options (const (pure ())) actor False) request
 
 
 {- | 探索検索の問い合わせの口と、索引にした射影。索引が今の帳簿の射影を反映していなければ使わず、
@@ -1393,19 +1579,27 @@ failDevice path = do
 -}
 runTui :: NetworkFeed -> Indexer -> KeyStore -> UUID -> FilePath -> IO ()
 runTui feed indexer keys peer root = do
-    name <- maybe defaultActorName T.pack <$> firstJust [lookupEnv "USERNAME", lookupEnv "USER"]
-    actor <- either (\e -> failWith [T.show e]) pure (mkUser name)
-    day <- localDay . zonedTimeToLocalTime <$> getZonedTime
-    opened <- openBook keys peer actor root
+    name <- declaredName
+    zoned <- getZonedTime
+    opened <- openBook keys peer (declaredUser name) root
     now <- getCurrentTime
+    stop <- newEmptyMVar
     file <- preferencesFile
     (chosen, loaded) <- loadChosenPreferences
     let
+        day = localDay (zonedTimeToLocalTime zoned)
         warning = either (Just . presentPreferencesError (prefLanguage chosen)) (const Nothing) loaded
     case opened of
         Left e -> failWith (noticeLines (presentFailure (prefLanguage chosen) plainLabels (NotSaved e)))
-        Right s -> do
+        Right blank -> do
             events <- newBChan 64
+            (claim, local) <- currentClaim blank Nothing (prefDefaultActor chosen >>= parseId)
+            let
+                s =
+                    blank {
+                        openedActor = claim
+                        , openedPresence = Just (approvingAtPhone events stop (claimedActor claim))
+                        }
             void (forkIO (ticking events))
             let
                 documents = projectDocuments (openedState s)
@@ -1415,7 +1609,7 @@ runTui feed indexer keys peer root = do
                 network = feedRun feed (void . writeBChanNonBlocking events . Heard) (writeBChan events . Lost)
             -- 索引の準備のスレッドは、閉じるときに止まるのを待たない。shittaka の答えを待つ読み込みは
             -- 中断できないため。owl が終われば口が閉じ、shittaka は索引を消して終わる
-            (_, vty) <- bracket (forkIO network) killThread \_ ->
+            (closed, vty) <- bracket (forkIO network) killThread \_ ->
                 bracket (forkIO (indexing indexer events projections')) (void . forkIO . killThread) \_ ->
                     customMainWithDefaultVty
                         (Just events)
@@ -1443,12 +1637,18 @@ runTui feed indexer keys peer root = do
                             mempty
                             mempty
                             projections'
+                            Nothing
+                            stop
+                            (localSessionExpiresAt <$> local)
+                            (zonedTimeZone zoned)
                         )
             Vty.shutdown vty
+            when (prefSignOutAtExit (prefs closed) && isJust (signedInUntil closed)) do
+                ended <- endSession (openedBook closed)
+                traverse_
+                    (hPutStrLn stderr . T.unpack)
+                    (either (noticeLines . outcomeNotice . presentActorFailure (language closed)) (const []) ended)
     where
         ticking :: BChan TuiEvent -> IO ()
         ticking events = forever (writeBChan events Tick >> threadDelay 120000)
-        firstJust = \case
-            [] -> pure Nothing
-            m : ms -> m >>= maybe (firstJust ms) (pure . Just)
         failWith ls = traverse_ (hPutStrLn stderr . T.unpack) ls >> exitFailure

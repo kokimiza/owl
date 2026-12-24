@@ -1,0 +1,64 @@
+{
+  "approvalTitle": {
+    "text": "Approve on your phone"
+  },
+  "approving": {
+    "$params": {
+      "events": "Text"
+    },
+    "text": "Records to approve: {events}"
+  },
+  "cancel": {
+    "text": "Esc: stop without confirming"
+  },
+  "connected": {
+    "text": "Connected. Confirm on the phone."
+  },
+  "disclosure": {
+    "text": "The relay service of the phone's platform learns that a connection was made and when, not its contents. Accounting data is never sent."
+  },
+  "expired": {
+    "text": "The session has expired. Records continue as a registered user whose identity is not confirmed. Press i to sign in again."
+  },
+  "nearby": {
+    "text": "Your phone is nearby. Continue on the phone."
+  },
+  "noDefault": {
+    "text": "No user with a passkey is chosen on this device. Choose one in the settings, or register with owl actor setup."
+  },
+  "notSignedIn": {
+    "text": "You are not signed in on this device."
+  },
+  "preparing": {
+    "text": "Preparing the QR code…"
+  },
+  "scan": {
+    "text": "Scan the QR code with your phone's camera. Enlarge the terminal if the whole code is not visible."
+  },
+  "signInAs": {
+    "$params": {
+      "name": "Text"
+    },
+    "text": "Sign in as {name}. One confirmation lasts for the whole session."
+  },
+  "signInTitle": {
+    "text": "Sign in"
+  },
+  "signedIn": {
+    "$params": {
+      "expires": "Text",
+      "name": "Text"
+    },
+    "text": "Signed in as {name} until {expires}."
+  },
+  "signedOut": {
+    "text": "Signed out. Records continue as a registered user whose identity is not confirmed."
+  },
+  "validUntil": {
+    "$params": {
+      "subject": "Text",
+      "time": "Text"
+    },
+    "text": "{subject}, until {time}"
+  }
+}

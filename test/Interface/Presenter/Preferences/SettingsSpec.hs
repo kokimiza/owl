@@ -17,18 +17,23 @@ spec = do
     describe "presentSettings" $ do
         it "UX-019 shows every setting with its current value and marks the selected row" $ do
             let
-                screen = presentSettings ThemeRow (Preferences English Amber 15 Nothing True 12 False)
+                screen = presentSettings [] ThemeRow (Preferences English Amber 15 Nothing True 12 False)
             settingsTitle screen `shouldBe` "Settings"
             [(lineLabel l, lineValue l, lineSelected l) | l <- settingsLines screen]
                 `shouldBe` [ ("Language", "English", False)
                            , ("Color theme", "amber", True)
                            , ("Network lines last", "15 s", False)
+                           , ("User of this device", "not chosen", False)
+                           , ("Ask to sign in at start", "on", False)
+                           , ("Session length", "12 h", False)
+                           , ("Sign out on exit", "off", False)
                            ]
         it "UX-019 speaks the language being chosen, so the choice can be checked on the spot" $ do
             let
-                screen = presentSettings LanguageRow (Preferences Japanese Phosphor 6 Nothing True 12 False)
+                screen = presentSettings [] LanguageRow (Preferences Japanese Phosphor 6 Nothing True 12 False)
             settingsTitle screen `shouldBe` "設定"
-            map lineValue (settingsLines screen) `shouldBe` ["日本語", "燐光グリーン", "6 秒"]
+            map lineValue (settingsLines screen)
+                `shouldBe` ["日本語", "燐光グリーン", "6 秒", "選んでいない", "する", "12 時間", "しない"]
         it "names the ten colour themes in Japanese and English" $ do
             map
                 (settingsText Japanese . ThemeName)

@@ -21,6 +21,8 @@ data JournalKey
     | JournalPagePrevious
     | JournalPageNext
     | ApproveSelected
+    | StartSignIn
+    | StartSignOut
     | JournalHelp
     | Quit
     deriving stock (Bounded, Enum, Eq, Ord, Show)

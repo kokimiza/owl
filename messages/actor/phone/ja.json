@@ -1,0 +1,64 @@
+{
+  "approvalTitle": {
+    "text": "スマートフォンで承認"
+  },
+  "approving": {
+    "$params": {
+      "events": "Text"
+    },
+    "text": "承認する記録：{events}"
+  },
+  "cancel": {
+    "text": "Esc：確認せずにやめる"
+  },
+  "connected": {
+    "text": "つながりました。スマートフォンで確認してください。"
+  },
+  "disclosure": {
+    "text": "スマートフォンのプラットフォームの中継サービスは、接続の宛先と時刻を知りますが、内容は読めません。会計データは送りません。"
+  },
+  "expired": {
+    "text": "セッションの期限が過ぎました。以後の記録は、本人確認なしの登録した利用者になります。i でもう一度サインインできます。"
+  },
+  "nearby": {
+    "text": "スマートフォンが近くにあります。スマートフォンで続けてください。"
+  },
+  "noDefault": {
+    "text": "この端末で使う、パスキーを持つ利用者が決まっていません。設定で選ぶか、owl actor setup で登録してください。"
+  },
+  "notSignedIn": {
+    "text": "この端末ではサインインしていません。"
+  },
+  "preparing": {
+    "text": "QR コードを準備しています…"
+  },
+  "scan": {
+    "text": "スマートフォンのカメラで QR コードを読み取ってください。全体が見えないときは端末を広げてください。"
+  },
+  "signInAs": {
+    "$params": {
+      "name": "Text"
+    },
+    "text": "{name} としてサインインします。確認は一度だけで、セッションの期限まで有効です。"
+  },
+  "signInTitle": {
+    "text": "サインイン"
+  },
+  "signedIn": {
+    "$params": {
+      "expires": "Text",
+      "name": "Text"
+    },
+    "text": "{name} として {expires} までサインインしました。"
+  },
+  "signedOut": {
+    "text": "サインアウトしました。以後の記録は、本人確認なしの登録した利用者になります。"
+  },
+  "validUntil": {
+    "$params": {
+      "subject": "Text",
+      "time": "Text"
+    },
+    "text": "{subject}・{time} まで"
+  }
+}

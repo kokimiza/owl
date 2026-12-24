@@ -26,4 +26,4 @@ drawSettings theme screen notice =
     where
         line l =
             cursorRow (lineSelected l) $
-                hLimit 24 (padRight Max (txt (lineLabel l))) <+> padRight (Pad 1) (txt (lineValue l))
+                hLimit 30 (padRight Max (txt (lineLabel l))) <+> padRight (Pad 1) (txt (lineValue l))

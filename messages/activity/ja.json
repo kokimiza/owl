@@ -20,6 +20,12 @@
     },
     "tracingGrounds": {
       "text": "根拠をたどっています"
+    },
+    "signingIn": {
+      "text": "サインイン中（スマートフォンで確認）"
+    },
+    "signingOut": {
+      "text": "サインアウト中"
     }
   },
   "elapsed": {
@@ -46,6 +52,12 @@
     },
     "tracingGrounds": {
       "text": "根拠の照会"
+    },
+    "signingIn": {
+      "text": "サインイン"
+    },
+    "signingOut": {
+      "text": "サインアウト"
     }
   },
   "found": {

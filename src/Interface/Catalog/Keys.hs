@@ -84,6 +84,8 @@ journalKeys lang = ScreenKeys keys say
             JournalPagePrevious -> [bind Vty.KPageUp]
             JournalPageNext -> [bind Vty.KPageDown]
             ApproveSelected -> [bind 'a']
+            StartSignIn -> [bind 'i']
+            StartSignOut -> [bind 'o']
             JournalHelp -> [bind '?']
             Quit -> [bind 'q', bind Vty.KEsc]
         say = \case
@@ -102,6 +104,8 @@ journalKeys lang = ScreenKeys keys say
             JournalPagePrevious -> journalPagePrevious locale
             JournalPageNext -> journalPageNext locale
             ApproveSelected -> journalApprove locale
+            StartSignIn -> journalSignIn locale
+            StartSignOut -> journalSignOut locale
             JournalHelp -> journalHelp locale
             Quit -> journalQuit locale
 

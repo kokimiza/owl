@@ -20,6 +20,12 @@
     },
     "tracingGrounds": {
       "text": "tracing the grounds"
+    },
+    "signingIn": {
+      "text": "Signing in (confirm on your phone)"
+    },
+    "signingOut": {
+      "text": "Signing out"
     }
   },
   "elapsed": {
@@ -49,6 +55,12 @@
     },
     "tracingGrounds": {
       "text": "trace of the grounds"
+    },
+    "signingIn": {
+      "text": "Signing in"
+    },
+    "signingOut": {
+      "text": "Signing out"
     }
   },
   "found": {

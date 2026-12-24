@@ -11,10 +11,19 @@ module Interface.Controller.Preferences.Settings
     )
 where
 
-import Interface.Preferences (Preferences (..), pulseChoices)
+import Data.Text (Text)
+
+import Interface.Preferences (Preferences (..), pulseChoices, sessionChoices)
 
 
-data SettingsRow = LanguageRow | ThemeRow | PulseRow
+data SettingsRow
+    = LanguageRow
+    | ThemeRow
+    | PulseRow
+    | ActorRow
+    | SignInRow
+    | SessionRow
+    | SignOutRow
     deriving stock (Bounded, Enum, Eq, Ord, Show)
 
 
@@ -35,12 +44,16 @@ data Direction = Previous | Next
     deriving stock (Eq, Show)
 
 
--- | 選んだ行の値を前後に送る。
-adjust :: SettingsRow -> Direction -> Preferences -> Preferences
-adjust row direction p = case row of
+-- | 選んだ行の値を前後に送る。既定の利用者は、この帳簿の利用者（Actor ID）と「なし」から選ぶ。
+adjust :: [Text] -> SettingsRow -> Direction -> Preferences -> Preferences
+adjust actors row direction p = case row of
     LanguageRow -> p {prefLanguage = step [minBound .. maxBound] (prefLanguage p)}
     ThemeRow -> p {prefTheme = step [minBound .. maxBound] (prefTheme p)}
     PulseRow -> p {prefPulseSeconds = step pulseChoices (prefPulseSeconds p)}
+    ActorRow -> p {prefDefaultActor = step (Nothing : map Just actors) (prefDefaultActor p)}
+    SignInRow -> p {prefSignInAtStart = not (prefSignInAtStart p)}
+    SessionRow -> p {prefSessionHours = step sessionChoices (prefSessionHours p)}
+    SignOutRow -> p {prefSignOutAtExit = not (prefSignOutAtExit p)}
     where
         step :: Eq a => [a] -> a -> a
         step choices current = case direction of

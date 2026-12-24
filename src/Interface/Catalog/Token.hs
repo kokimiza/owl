@@ -31,6 +31,7 @@ module Interface.Catalog.Token
     , defaultCurrency
     , defaultActorName
     , defaultTimeZone
+    , clockFormat
     , defaultPost
     , defaultCancelClearings
     , tokenOf
@@ -58,6 +59,11 @@ import Domain.Fact (FactKind (..))
 import Domain.Management.Tags (TaxTreatment (..))
 import Domain.Master.Counterparty (CounterpartyRole (..))
 import Domain.Policy (Treatment (..))
+
+
+-- | 時刻の表示（時:分）。
+clockFormat :: String
+clockFormat = "%H:%M"
 
 
 -- | 「はい」と読めない答えを同意として扱わない（J10 の明示的な要求など）。

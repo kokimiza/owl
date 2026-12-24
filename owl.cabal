@@ -475,6 +475,7 @@ library
         Infrastructure.RuleData
         Interface.Preferences
         Interface.Catalog.Activity
+        Interface.Catalog.Actor.Phone
         Interface.Catalog.Language
         Interface.Catalog.Launch
         Interface.Catalog.Book.CreateBook
@@ -606,6 +607,7 @@ library
         Interface.View.Theme
         Interface.View.Retro
         Interface.Catalog.Retro
+        Interface.View.Actor.Phone
         Interface.View.Notice
         Interface.View.Header
         Interface.Catalog.Header
@@ -703,6 +705,7 @@ library
         Interface.Presenter.Book.Maintenance
         Interface.Presenter.Sync.Service
         Interface.Presenter.Actor.Manage
+        Interface.Presenter.Actor.Phone
         Interface.Presenter.Actor.Subject
         Interface.Presenter.Peer.Membership
         Interface.Tui
@@ -925,6 +928,7 @@ test-suite owl-test
         Interface.Controller.Actor.SetupSpec
         Interface.Controller.SubjectSpec
         Infrastructure.PresenceSpec
+        Interface.Presenter.Actor.PhoneSpec
         Interface.Presenter.Actor.SubjectSpec
         Infrastructure.PairingLogSpec
         Infrastructure.PasskeySpec
@@ -1106,6 +1110,7 @@ test-suite owl-test
         Interface.Catalog.TokenSpec
         Interface.Utf8Spec
         Interface.View.NoticeSpec
+        Interface.View.Actor.PhoneSpec
         Interface.View.Network.PulseSpec
         Interface.View.RetroSpec
         Interface.Presenter.Management.BudgetSpec

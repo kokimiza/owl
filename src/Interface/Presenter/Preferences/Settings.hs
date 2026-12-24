@@ -35,9 +35,9 @@ data SettingsScreen = SettingsScreen {
     deriving stock (Eq, Show)
 
 
--- | 編集中の設定。文言は編集中の言語で示す（選んだ言語をその場で確かめられる）。
-presentSettings :: SettingsRow -> Preferences -> SettingsScreen
-presentSettings selected p =
+-- | 編集中の設定。@actors@ はこの帳簿の利用者（Actor ID と表示名）。文言は編集中の言語で示す（選んだ言語をその場で確かめられる）。
+presentSettings :: [(Text, Text)] -> SettingsRow -> Preferences -> SettingsScreen
+presentSettings actors selected p =
     SettingsScreen
         (say SettingsTitle)
         [ SettingLine (say (label row)) (say (value row)) (row == selected)
@@ -50,10 +50,20 @@ presentSettings selected p =
             LanguageRow -> LanguageLabel
             ThemeRow -> ThemeLabel
             PulseRow -> PulseLabel
+            ActorRow -> ActorLabel
+            SignInRow -> SignInLabel
+            SessionRow -> SessionLabel
+            SignOutRow -> SignOutLabel
         value = \case
             LanguageRow -> LanguageName (prefLanguage p)
             ThemeRow -> ThemeName (prefTheme p)
             PulseRow -> Seconds (prefPulseSeconds p)
+            ActorRow -> case prefDefaultActor p of
+                Nothing -> ActorNone
+                Just actor -> maybe (ActorElsewhere actor) ActorChosen (lookup actor actors)
+            SignInRow -> Switch (prefSignInAtStart p)
+            SessionRow -> Hours (prefSessionHours p)
+            SignOutRow -> Switch (prefSignOutAtExit p)
 
 
 presentSaved :: Language -> Notice

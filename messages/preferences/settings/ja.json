@@ -77,5 +77,38 @@
   },
   "unreadable": {
     "text": "設定ファイルを読めません：{path}。既定の設定を使います。"
+  },
+  "actorLabel": {
+    "text": "この端末の利用者"
+  },
+  "signInLabel": {
+    "text": "起動時にサインインを求める"
+  },
+  "sessionLabel": {
+    "text": "サインインの長さ"
+  },
+  "signOutLabel": {
+    "text": "終了時にサインアウトする"
+  },
+  "actorNone": {
+    "text": "選んでいない"
+  },
+  "actorElsewhere": {
+    "$params": {
+      "actor": "Text"
+    },
+    "text": "この帳簿にいない利用者（{actor}）"
+  },
+  "on": {
+    "text": "する"
+  },
+  "off": {
+    "text": "しない"
+  },
+  "hours": {
+    "$params": {
+      "hours": "Int"
+    },
+    "text": "{hours} 時間"
   }
 }
