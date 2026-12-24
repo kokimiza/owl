@@ -124,6 +124,22 @@ spec = describe "layers" $ do
                         files
                 concat found `shouldBe` []
     it
+        "NFR-SEC-016 9.8.1 only Infrastructure.Crypto uses the ciphers, and randomness comes only from the OS"
+        $ do
+            files <- haskellFiles "src"
+            imports <-
+                traverse
+                    (\file -> map (normalise file,) . importsOf . T.unpack . TE.decodeUtf8Lenient <$> BS.readFile file)
+                    files
+            let
+                using prefix = [(file, m) | (file, m) <- concat imports, prefix `isPrefixOf` m]
+                cipherUsers = map fst (using "Crypto.Cipher." <> using "Crypto.KDF.")
+            cipherUsers `shouldSatisfy` (not . null)
+            filter (/= normalise ("src" </> "Infrastructure" </> "Crypto.hs")) cipherUsers `shouldBe` []
+            -- 種から作る乱数（Crypto.Random の外の生成器・System.Random）は、同じ nonce や鍵を作りうる
+            using "System.Random" `shouldBe` []
+            filter ((/= "Crypto.Random") . snd) (using "Crypto.Random") `shouldBe` []
+    it
         "9.13.1 only the object reader and the state cache import the attestation (they alone may mint one)"
         $ do
             files <- haskellFiles "src"

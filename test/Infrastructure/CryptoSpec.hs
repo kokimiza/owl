@@ -1,5 +1,6 @@
 module Infrastructure.CryptoSpec (spec) where
 
+import Control.Monad (replicateM)
 import Crypto.Error (CryptoFailable (..))
 import Data.Aeson (Value (..), object, (.=))
 import Data.Aeson.RFC8785 (encodeCanonical)
@@ -32,6 +33,7 @@ import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
+import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
@@ -106,6 +108,18 @@ spec = describe "保存オブジェクトの暗号" do
                 open key (BS.cons (firstByte `xor` 1) rest) "repository A" ciphertext `shouldSatisfy` isLeft
         open key nonce "repository B" ciphertext `shouldSatisfy` isLeft
         open key nonce "repository A" (BS.drop 1 ciphertext) `shouldSatisfy` isLeft
+    it "9.8.1 draws a new 24-byte nonce for every sealing, and a new exchange key for every wrapping" do
+        let
+            key = BA.convert (BS.replicate 32 1)
+            target = WrapTarget UUID.nil DEK 1 UUID.nil
+        CryptoPassed secret <- pure (X25519.secretKey (BS.replicate 32 3))
+        sealed <- replicateM 2000 (seal key "aad" "the same text" >>= either fail pure)
+        map (BS.length . fst) sealed `shouldSatisfy` all (== 24)
+        Set.size (Set.fromList (map fst sealed)) `shouldBe` 2000
+        Set.size (Set.fromList (map snd sealed)) `shouldBe` 2000
+        wrapped <- replicateM 200 (wrapKey (X25519.toPublic secret) target key >>= either fail pure)
+        Set.size (Set.fromList [BA.convert ephemeral :: ByteString | WrappedKey ephemeral _ _ <- wrapped])
+            `shouldBe` 200
     it "CR1 DR-051 binds the Ed25519 signature to its kind, signer and canonical body" do
         CryptoPassed key <- pure (Ed.secretKey (BS.replicate 32 1))
         CryptoPassed other <- pure (Ed.secretKey (BS.replicate 32 2))
