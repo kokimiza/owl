@@ -22,6 +22,7 @@ module Infrastructure.Crypto.KeyStore
     )
 where
 
+import Control.Concurrent.MVar (newMVar, withMVar)
 import Control.Monad.Except (ExceptT (..), runExceptT)
 import Data.ByteArray (ScrubbedBytes)
 import Data.Foldable (traverse_)
@@ -111,8 +112,8 @@ stagedKeyStore real = do
 OS の資格情報ストアへの問い合わせを鍵ごとに一度にする（設計書 12.4）。
 
 この置き場を使う間は、それぞれの鍵について最初に読んだ答え（値があること・ないこと）で判断する。
-同時に読んでも答えは一つにそろう（最初に覚えたものを採る）。ないことも覚えるので、登録されていない署名者を
-オブジェクトの数だけ問い合わせない。問い合わせの失敗は覚えない（次に読むときに問い合わせ直す）。
+復号は複数のコアで同時に行うので、問い合わせは一つずつにし、同じ鍵を同時に何度も問い合わせない。
+ないことも覚えるので、登録されていない署名者をオブジェクトの数だけ問い合わせない。問い合わせの失敗は覚えない（次に読むときに問い合わせ直す）。
 
 鍵ごとの答えを最初に読んだ時点で固定するので、使う間に鍵が登録されると、覚えた鍵と覚えていない鍵の時点がずれる。
 鍵の置き場は版・Epoch ごとの鍵を足すだけで、登録した鍵を別の値に置き換えない（鍵の更新は新しい版を足す。9.8.4）。
@@ -126,9 +127,13 @@ OS の資格情報ストアへの問い合わせを鍵ごとに一度にする�
 rememberingKeyStore :: KeyStore -> IO KeyStore
 rememberingKeyStore real = do
     remembered <- newIORef Map.empty
+    asking <- newMVar ()
     let
-        fetch name =
-            Map.lookup name <$> readIORef remembered >>= \case
+        recall name = Map.lookup name <$> readIORef remembered
+        fetch name = recall name >>= maybe (withMVar asking \() -> ask name) (pure . Right)
+        -- 待っている間にほかのスレッドが覚えていれば、それを使う
+        ask name =
+            recall name >>= \case
                 Just answer -> pure (Right answer)
                 Nothing ->
                     fetchSecret real name >>= \case

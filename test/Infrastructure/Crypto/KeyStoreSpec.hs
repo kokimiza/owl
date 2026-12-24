@@ -87,7 +87,7 @@ spec = describe "KeyStore 9.8.2" $ do
             fresh <- rememberingKeyStore real
             fmap (fmap BA.unpack) <$> readKey fresh repository testPeer SigningKey
                 `shouldReturn` Right (Just (replicate 32 7))
-        it "agrees on one answer for a key read at the same time by several threads" $ do
+        it "asks once, and agrees on one answer, for a key read at the same time by several threads" $ do
             answers <- newIORef (0 :: Int)
             let
                 -- 問い合わせるたびに違う値を返す置き場（読込の途中で鍵が変わる状況）
@@ -109,7 +109,7 @@ spec = describe "KeyStore 9.8.2" $ do
             map (fmap (fmap BA.unpack)) (later : seen) `shouldSatisfy` \case
                 first : rest -> all (== first) rest
                 [] -> False
-            readIORef answers >>= (`shouldSatisfy` (> 1))
+            readIORef answers `shouldReturn` 1
         it "does not remember a failure of the store" $ do
             failing <- newIORef True
             real <- memoryKeyStore
