@@ -437,6 +437,7 @@ library
         Infrastructure.Store.SearchIndex
         Infrastructure.Store.StateCache
         Infrastructure.Store.Attestation
+        Infrastructure.Store.MergeAttestation
         Infrastructure.Store.BookKey
         Query.EvidenceSearch
         Query.ExploratorySearch

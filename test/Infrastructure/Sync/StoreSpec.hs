@@ -2,7 +2,7 @@
 module Infrastructure.Sync.StoreSpec (spec) where
 
 import Control.Monad (forM, void)
-import Data.Aeson (Value (..), object, (.=))
+import Data.Aeson (Value (..))
 import Data.Bits (xor)
 import Data.Foldable (for_, toList)
 import Data.List (elemIndex, unsnoc)
@@ -68,9 +68,10 @@ import Domain.Shared.Digest (TxDigest, sha256Text)
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..), Kind (KTx))
 import Domain.Shared.Reason (mkReason)
-import Infrastructure.Codec (TxBody (..), encodeTxBody, toStored)
+import Infrastructure.Codec (TxBody (..), encodeTxBody)
 import Infrastructure.IdGen (generateId)
 import Infrastructure.Store.Manifest (Manifest (..), loadManifest, saveManifest)
+import Infrastructure.Store.MergeAttestation (MergeAttestation (..), encodeMergeAttestation)
 import Infrastructure.Store.Object (objectPath)
 import Infrastructure.Store.Tx (StoredBook (..), StoredTx (..), loadBook, storedTips)
 import Infrastructure.Sync.Store
@@ -433,14 +434,22 @@ spec = parallel $ around withTempDir do
                     either (fail . show) pure (encodeTxBody digestOf peer epoch header events)
                 sealAs signer oid kind body =
                     sealObject testKeys signer oid book kind body
-                attestationBody author epoch =
-                    object
-                        [ "format" .= (1 :: Int)
-                        , "peer" .= toStored author
-                        , "epoch" .= toStored epoch
-                        , "mergeTx" .= toStored (txId candidateHeader)
-                        , "rule" .= ("owl-merge/1" :: Text)
-                        ]
+                sealedTx oid body = (oid,) . LBS.toStrict <$> sealAs testPeer oid "Tx" body
+                candidateDigest = stxDigest candidate
+                attestationTo tx digest author epoch =
+                    encodeMergeAttestation
+                        MergeAttestation {
+                            attestedBook = book
+                            , attestingPeer = author
+                            , attestingEpoch = epoch
+                            , attestedMerge = tx
+                            , attestedDigest = digest
+                            , attestedAt = txRecordedAt candidateHeader
+                            }
+                attestationBody = attestationTo (txId candidateHeader) candidateDigest
+                withField k v = \case
+                    Object fields -> Object (KeyMap.insert k v fields)
+                    other -> other
                 -- カテゴリごとの期待：昇格するか、Quarantine の理由
                 expected = \case
                     0 -> Nothing
@@ -452,17 +461,22 @@ spec = parallel $ around withTempDir do
                     7 -> Just AwaitingKey
                     8 -> Just AwaitingParent
                     9 -> Just DagViolation
-                    10 -> Just SchemaViolation
-                    11 -> Just SchemaViolation
+                    10 -> Just NonCanonical
+                    11 -> Just UnsupportedVersion
                     12 -> Just EquivocationReason
                     13 -> Nothing
                     14 -> Just InvalidSignature
                     15 -> Just InvalidSignature
+                    16 -> Just UnsupportedVersion
+                    17 -> Just SchemaViolation
+                    18 -> Just UnsupportedVersion
+                    19 -> Just UnsupportedVersion
+                    20 -> Just SchemaViolation
                     _ -> Just Malformed
             result <-
                 quickCheckWithResult stdArgs {maxSuccess = 20} $
                     checkCoverage $
-                        forAll (elements [0, 0, 0, 13, 13, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15 :: Int]) \category ->
+                        forAll (elements ([0, 0, 0, 0, 13, 13, 13] <> [1 .. 20] :: [Int])) \category ->
                             forAll (chooseInt (0, 100000)) \n -> ioProperty do
                                 Id name <- generateId
                                 let
@@ -539,18 +553,16 @@ spec = parallel $ around withTempDir do
                                                     candidateEvents
                                                 )
                                         (objectId,) . LBS.toStrict <$> sealAs testPeer objectId "Tx" body
+                                    -- 同じ日時の、正規形でない書き方
                                     10 -> do
                                         let
-                                            body = case validBody of
-                                                Object fields -> Object (KeyMap.insert "extra" (Number 1) fields)
-                                                other -> other
-                                        (objectId,) . LBS.toStrict <$> sealAs testPeer objectId "Tx" body
-                                    11 -> do
-                                        let
-                                            body = case validBody of
-                                                Object fields -> Object (KeyMap.insert "format" (Number 99) fields)
-                                                other -> other
-                                        (objectId,) . LBS.toStrict <$> sealAs testPeer objectId "Tx" body
+                                            respelled = case validBody of
+                                                Object fields
+                                                    | Just (String at) <- KeyMap.lookup "recordedAt" fields ->
+                                                        String (T.dropEnd 1 at <> "+00:00")
+                                                _ -> Null
+                                        sealedTx objectId (withField "recordedAt" respelled validBody)
+                                    11 -> sealedTx objectId (withField "format" (Number 99) validBody)
                                     12 -> do
                                         (existingHeader, _) <- lastOf "the base Txs" base
                                         body <- bodyFor testPeer (Epoch 1) existingHeader []
@@ -564,6 +576,30 @@ spec = parallel $ around withTempDir do
                                     15 ->
                                         (objectId,) . LBS.toStrict
                                             <$> sealAs testPeer objectId "Attestation" (attestationBody UUID.nil (Epoch 1))
+                                    16 -> sealedTx objectId (withField "extra" (Number 1) validBody)
+                                    17 -> sealedTx objectId (withField "actor" Null validBody)
+                                    18 ->
+                                        (objectId,) . LBS.toStrict
+                                            <$> sealAs
+                                                testPeer
+                                                objectId
+                                                "Attestation"
+                                                (withField "extra" (Number 1) (attestationBody testPeer (Epoch 1)))
+                                    19 ->
+                                        (objectId,) . LBS.toStrict
+                                            <$> sealAs
+                                                testPeer
+                                                objectId
+                                                "Attestation"
+                                                (withField "format" (Number 99) (attestationBody testPeer (Epoch 1)))
+                                    -- 正本にある Tx と同じ ID で、違う内容を確かめたとする記録
+                                    20 ->
+                                        (objectId,) . LBS.toStrict
+                                            <$> sealAs
+                                                testPeer
+                                                objectId
+                                                "Attestation"
+                                                (attestationTo (txId previous) candidateDigest testPeer (Epoch 1))
                                     _ -> pure (stxObject candidate, candidateBytes)
                                 promotion <-
                                     receiveObject testKeys recipient testPeer otherPeer receiveId bytes

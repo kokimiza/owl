@@ -98,7 +98,7 @@ import Domain.Membership
     , validAt
     )
 import Domain.Shared.Actor (Actor (..))
-import Domain.Shared.Digest (sha256)
+import Domain.Shared.Digest (TxDigest, sha256)
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..), Kind (KPeer, KTx))
 import Infrastructure.ActorValidation
@@ -106,13 +106,12 @@ import Infrastructure.ActorValidation
     , validateActorTx
     )
 import Infrastructure.Codec
-    ( Stored (..)
-    , TxBody (..)
+    ( TxBody (..)
     , approvalDigest
     , canonicalJson
     , decodeTxBody
     , encodeTxBody
-    , parseStored
+    , isUnsupported
     )
 import Infrastructure.Codec.Redactable (plainBody)
 import Infrastructure.Crypto (verifyBody)
@@ -143,6 +142,11 @@ import Infrastructure.Store.Manifest
     , manifestPath
     , saveSeen
     , sealManifest
+    )
+import Infrastructure.Store.MergeAttestation
+    ( MergeAttestation (..)
+    , decodeMergeAttestation
+    , encodeMergeAttestation
     )
 import Infrastructure.Store.Object
     ( VerifiedObject
@@ -498,7 +502,7 @@ data Candidate = Candidate {
 data CandidateKind
     = CandidateTx StoredTx
     | CandidateKeyEnvelope KeyEnvelope
-    | CandidateAttestation Value
+    | CandidateAttestation
     | CandidateDuplicate
     deriving stock (Eq, Show)
 
@@ -749,12 +753,19 @@ classifyEnvelope keys peer book stored q bytes = do
             _ -> Left SchemaViolation
     where
         reasonOf reason
+            | isUnsupported reason = UnsupportedVersion
             | "帳簿またはオブジェクト" `T.isInfixOf` T.pack reason = ForeignRepository
             | "署名" `T.isInfixOf` T.pack reason = InvalidSignature
             | "鍵がこの端末に登録されていない" `T.isInfixOf` T.pack reason = AwaitingKey
-            | "新しい" `T.isInfixOf` T.pack reason = UnsupportedVersion
             | "非正規" `T.isInfixOf` T.pack reason = NonCanonical
             | otherwise = Malformed
+
+
+-- | 署名は正しいが形式に合わない body の理由。新しい OWL が書いたものは、更新すれば読める。
+schemaReason :: String -> QuarantineReason
+schemaReason reason
+    | isUnsupported reason = UnsupportedVersion
+    | otherwise = SchemaViolation
 
 
 classifyTx
@@ -765,7 +776,7 @@ classifyTx
     -> VerifiedObject
     -> Either QuarantineReason Candidate
 classifyTx book stored q bytes v = case decodeTxBody (verifiedBody v) of
-    Left _ -> Left SchemaViolation
+    Left reason -> Left (schemaReason reason)
     Right tx
         | txBook (bodyHeader tx) /= book -> Left ForeignRepository
         | not (isCanonicalTx v tx) -> Left NonCanonical
@@ -789,25 +800,18 @@ classifyTx book stored q bytes v = case decodeTxBody (verifiedBody v) of
 classifyAttestation
     :: StoredBook -> Quarantined -> ByteString -> Value -> Either QuarantineReason Candidate
 classifyAttestation stored q bytes body =
-    case parseAttestation body of
-        Nothing -> Left SchemaViolation
-        Just (author, epoch, _mergeTx)
-            | author == UUID.nil -> Left InvalidSignature
-            | otherwise -> case memberCheck stored author epoch of
-                Just reason -> Left reason
-                Nothing -> Right (Candidate (quarantinedObject q) bytes (CandidateAttestation body))
-
-
-parseAttestation :: Value -> Maybe (UUID, Epoch, Id 'KTx)
-parseAttestation value = AesonTypes.parseMaybe parser value
+    case decodeMergeAttestation body of
+        Left reason -> Left (schemaReason reason)
+        Right a
+            | Just (attestedBook a) /= storedBookId stored -> Left ForeignRepository
+            | attestingPeer a == UUID.nil -> Left InvalidSignature
+            | Just reason <- memberCheck stored (attestingPeer a) (attestingEpoch a) -> Left reason
+            | contradicts a -> Left SchemaViolation
+            | otherwise -> Right (Candidate (quarantinedObject q) bytes CandidateAttestation)
     where
-        parser = Aeson.withObject "Attestation" \o -> do
-            author <- o .: "peer" >>= stored'
-            epoch <- o .: "epoch" >>= stored'
-            mergeTx <- o .: "mergeTx" >>= stored'
-            pure (author, epoch, mergeTx)
-        stored' :: Stored a => Value -> AesonTypes.Parser a
-        stored' = either fail pure . parseStored
+        -- 統合 Tx がまだ届いていなければ、照合は読むとき（'attestationFor'）に行う
+        contradicts a =
+            maybe False ((/= attestedDigest a) . stxDigest) (Map.lookup (attestedMerge a) (storedTxs stored))
 
 
 memberCheck :: StoredBook -> UUID -> Epoch -> Maybe QuarantineReason
@@ -1052,7 +1056,7 @@ writePromoted :: KeyStore -> FilePath -> UUID -> BookId -> StoredBook -> [Candid
 writePromoted keys root peer book stored promoted = do
     for_ promoted \c -> case candidateKind c of
         CandidateDuplicate -> pure ()
-        CandidateAttestation _ ->
+        CandidateAttestation ->
             writeDurably
                 root
                 False
@@ -1182,33 +1186,34 @@ appendMerge keys root peer stored merged = do
                         Left _ -> pure ()
                         Right bytes -> do
                             writeDurably root False (objectPath root objectId) bytes
-                            writeAttestation keys root peer book stored header
+                            writeAttestation keys root peer book stored header (sha256 (LBS.toStrict (canonicalJson body)))
                             updateManifestAfterMerge keys root peer book stored header body
 
 
 writeAttestation
-    :: KeyStore -> FilePath -> UUID -> BookId -> StoredBook -> TxHeader -> IO ()
-writeAttestation keys root peer book stored header = do
+    :: KeyStore -> FilePath -> UUID -> BookId -> StoredBook -> TxHeader -> TxDigest -> IO ()
+writeAttestation keys root peer book stored header digest = do
     Id objectId <- generateId
     now <- getCurrentTime
     epoch <- signingEpoch keys root peer book (bookMembership (storedState stored))
     let
         body =
-            object
-                [ "format" .= (1 :: Int)
-                , "peer" .= toStored peer
-                , "epoch" .= toStored epoch
-                , "mergeTx" .= toStored (txId header)
-                , "rule" .= ("owl-merge/1" :: Text)
-                , "at" .= toStored now
-                ]
+            encodeMergeAttestation
+                MergeAttestation {
+                    attestedBook = book
+                    , attestingPeer = peer
+                    , attestingEpoch = epoch
+                    , attestedMerge = txId header
+                    , attestedDigest = digest
+                    , attestedAt = now
+                    }
     sealed <- encodeObject keys peer objectId book "Attestation" (plainBody body)
     case sealed of
         Right bytes -> writeDurably root False (attestationPath root objectId) bytes
         Left _ -> pure ()
 
 
--- | 自端末の Attestation があるか（統合 Tx の ID で引く）。
+-- | 統合 Tx の、正本にある内容を確かめた端末（統合 Tx の ID で引く）。違う内容への記録は数えない。
 attestationFor :: KeyStore -> FilePath -> UUID -> Id 'KTx -> IO [UUID]
 attestationFor keys root peer mergeTx = do
     loaded <- loadBook keys root peer
@@ -1224,9 +1229,10 @@ attestationFor keys root peer mergeTx = do
                             decoded <- decodeObject keys peer book (Just objectId) raw
                             pure case decoded of
                                 Right ("Attestation", body)
-                                    | Just (author, _, tx) <- parseAttestation body
-                                    , tx == mergeTx ->
-                                        Just author
+                                    | Right a <- decodeMergeAttestation body
+                                    , attestedMerge a == mergeTx
+                                    , all ((== attestedDigest a) . stxDigest) (Map.lookup mergeTx (storedTxs stored)) ->
+                                        Just (attestingPeer a)
                                 _ -> Nothing
                 pure (mapMaybe id bodies)
         _ -> pure []
