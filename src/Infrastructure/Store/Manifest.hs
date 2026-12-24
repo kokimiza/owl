@@ -14,6 +14,7 @@ module Infrastructure.Store.Manifest
     , manifestPath
     , seenFile
     , encodeManifest
+    , decodeManifest
     , loadManifest
     , readManifestBytes
     , saveManifest
@@ -54,7 +55,14 @@ import Domain.Book (BookId)
 import Domain.Shared.Digest (ManifestHash, TxDigest, sha256)
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id, Kind (KTx))
-import Infrastructure.Codec (Stored (..), canonicalJson, parseStored, version)
+import Infrastructure.Codec
+    ( Stored (..)
+    , canonicalJson
+    , exactFields
+    , exactRecord
+    , parseStored
+    , version
+    )
 import Infrastructure.Codec.Redactable (plainBody)
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Store.Identity (loadIdentity)
@@ -118,6 +126,10 @@ encodeManifest book m =
 decodeManifest :: BookId -> Value -> Either String Manifest
 decodeManifest book = Aeson.parseEither $ Aeson.withObject "Manifest" \o -> do
     version "Manifest の形式" manifestFormat =<< o .: "format"
+    exactFields
+        "Manifest"
+        ["format", "repository", "peer", "epoch", "seq", "previous", "tips", "txCount", "createdAt"]
+        o
     owner <- field o "repository"
     if owner /= book
         then fail "他の帳簿の Manifest"
@@ -137,7 +149,7 @@ decodeManifest book = Aeson.parseEither $ Aeson.withObject "Manifest" \o -> do
         stored :: Stored a => Value -> Aeson.Parser a
         stored = either fail pure . parseStored
         field o k = o .: k >>= stored
-        tipOf = Aeson.withObject "tip" \o -> (,) <$> field o "tx" <*> field o "digest"
+        tipOf = exactRecord "tip" ["tx", "digest"] \o -> (,) <$> field o "tx" <*> field o "digest"
 
 
 {- | 端末の最新の Manifest と、その 'ManifestHash'。まだなければ 'Nothing'。

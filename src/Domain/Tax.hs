@@ -164,7 +164,7 @@ data TaxAssessmentStatus = CurrentAssessment | Superseded TaxAssessmentId Reason
     deriving stock (Data, Eq, Generic, Show)
 
 
--- | 新しい項目は 'Maybe' で持ち、旧形式の Tx（項目なし）を未評価として読めるようにする。
+-- | 評価していない項目は 'Nothing' で、評価した結果と区別する。
 data TaxAssessment = TaxAssessment {
     storedId :: TaxAssessmentId
     , storedInput :: TaxAssessmentInput
@@ -258,7 +258,7 @@ data TaxState = TaxState {
     , bySubject :: Map EntityRef [TaxAssessmentId]
     -- ^ 新しい判定が先頭
     , registrationChecks :: [RegistrationCheck]
-    -- ^ 新しい確認が先頭（旧形式の Tx では空として読む）
+    -- ^ 新しい確認が先頭
     }
     deriving stock (Data, Eq, Generic, Show)
 

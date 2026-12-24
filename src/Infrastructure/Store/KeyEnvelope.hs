@@ -13,7 +13,7 @@ where
 
 import Control.Monad (unless)
 import Crypto.Error (CryptoFailable (..))
-import Data.Aeson (Value (..), object, (.:), (.=))
+import Data.Aeson (Key, Value (..), object, (.:), (.=))
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
 import Data.ByteString (ByteString)
 import Data.Text (Text)
@@ -21,7 +21,6 @@ import Data.UUID.Types (UUID)
 import Data.Word (Word32)
 
 import Crypto.PubKey.Curve25519 qualified as X25519
-import Data.Aeson qualified as Aeson
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Aeson.Types qualified as Aeson
 import Data.ByteArray qualified as BA
@@ -29,7 +28,7 @@ import Data.Text.Encoding qualified as TE
 
 import Domain.Membership (OrganizationId, PeerId)
 import Domain.Shared.Epoch (Epoch)
-import Infrastructure.Codec (Stored (..), parseStored)
+import Infrastructure.Codec (Stored (..), exactRecord, parseStored)
 import Infrastructure.Crypto (KeyPurpose (..), WrappedKey (..))
 
 
@@ -87,8 +86,27 @@ encodeKeyEnvelope e = case envelopeBody e of
     other -> other
 
 
+-- | 包装した鍵のオブジェクトの欄（9.8.3）。署名は 'envelopeBody' から作り直した値で確かめるので、知らない欄は許さない。
+keyEnvelopeFields :: [Key]
+keyEnvelopeFields =
+    [ "format"
+    , "kind"
+    , "repository"
+    , "organization"
+    , "recipient"
+    , "purpose"
+    , "version"
+    , "wrapper"
+    , "epoch"
+    , "ephemeral"
+    , "nonce"
+    , "ciphertext"
+    , "signature"
+    ]
+
+
 decodeKeyEnvelope :: Value -> Either String KeyEnvelope
-decodeKeyEnvelope = Aeson.parseEither $ Aeson.withObject "KeyEnvelope" \o -> do
+decodeKeyEnvelope = Aeson.parseEither $ exactRecord "KeyEnvelope" keyEnvelopeFields \o -> do
     format <- o .: "format"
     unless (format == (1 :: Int)) (fail "KeyEnvelope の形式が不正")
     kind <- o .: "kind"

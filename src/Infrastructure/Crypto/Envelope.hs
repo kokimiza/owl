@@ -87,11 +87,13 @@ inspectEnvelope input = do
             ( A.withObject "Envelope" \o -> do
                 f <- o .: "format"
                 aead <- o .: "aead"
-                unless (f == (2 :: Int) && aead == ("xchacha20poly1305/1" :: Text)) (fail "未対応の Envelope または暗号方式")
+                unless
+                    (f == (2 :: Int) && aead == ("xchacha20poly1305/1" :: Text))
+                    (fail "未対応の Envelope または暗号方式。OWL を更新すること")
                 v <-
                     o .: "keyRef" >>= A.withObject "keyRef" \k -> do
                         kind <- k .: "kind"
-                        unless (kind == ("DEK" :: Text)) (fail "未知の鍵の種類")
+                        unless (kind == ("DEK" :: Text)) (fail "未知の鍵の種類。OWL を更新すること")
                         k .: "version"
                 when (v == 0) (fail "鍵の版が不正")
                 Header <$> o .: "objectId" <*> o .: "repository" <*> pure v
@@ -249,7 +251,9 @@ openInspected repo expected dek (Inspected h raw payload) = do
         else do
             (alg, sigPeer, sigEpoch, encoded) <-
                 A.parseEither
-                    ( A.withObject "signature" \o ->
+                    ( A.withObject "signature" \o -> do
+                        -- 署名の欄は署名の対象の外にある。余分な欄を許すと、同じ署名のまま違うオブジェクトを作れる
+                        unless (KeyMap.size o == 4) (fail "署名の欄が余分")
                         (,,,) <$> o .: "alg" <*> o .: "peer" <*> o .: "epoch" <*> o .: "value"
                     )
                     signature

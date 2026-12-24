@@ -782,6 +782,7 @@ test-suite owl-test
         Support.SourceFiles
         Support.Platform
         Support.TypeWalk
+        Support.JsonMutation
         Support.TempDir
         Support.Store
         Support.Rules

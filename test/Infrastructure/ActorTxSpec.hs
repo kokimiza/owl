@@ -1,9 +1,9 @@
 {- | 主体（ActorClaim）と所有の証明の Tx 形式（設計書 6.25.2）。
 
-名乗り（Declared）は従来の形式のまま保存し、既存の Tx の正規形を変えない。
+名乗り（Declared）は名前の文字列だけで保存する。
 承認・所有の証明のダイジェストは、証拠そのものを除いた Tx 全体を対象にする。
 -}
-module Infrastructure.ActorTxSpec (spec) where
+module Infrastructure.ActorTxSpec (spec, actorEventSamples) where
 
 import Data.Aeson (Value (..), object, (.=))
 import Data.Aeson.Types (parseMaybe)
@@ -65,6 +65,47 @@ book = mkId 101
 peerUuid :: Data.UUID.Types.UUID
 peerUuid = case mkId 1 of
     Domain.Shared.Id.Id uuid -> uuid
+
+
+-- | 利用者のイベントの全種類の例（承認・証明を伴うため、履歴の手順では作らない）。
+actorEventSamples :: [DomainEvent]
+actorEventSamples =
+    map
+        ActorEvent
+        [ ActorRegistered alice "Alice" Owner
+        , ActorRoleChanged alice Member
+        , ActorRetired alice reason
+        , CredentialAdded alice credential
+        , CredentialRevoked alice (assured (mkCredentialId "cred-1")) reason
+        , ApprovalPolicyChanged ApprovalRequired
+        , ActorCredentialsReset alice [assured (mkCredentialId "cred-1")]
+        , ActorInvited
+            (mkId 60)
+            (NewActor "Bob" Member)
+            (hashInvitationSecret secret)
+            (UTCTime (fromGregorian 2026 6 2) (secondsToDiffTime 36000))
+        , ActorJoined (mkId 60) secret
+        , ActorSignedIn (SessionStart terms evidence)
+        , ActorSignedOut session
+        ]
+    where
+        credential =
+            NewCredential
+                (assured (mkCredentialId "cred-1"))
+                (assured (mkPasskeyPublicKey (BS.cons 4 (BS.replicate 64 7))))
+                "phone"
+        secret = assured (mkInvitationSecret (BS.replicate 32 9))
+        reason = either (error . show) id (mkReason "理由")
+        terms =
+            SessionTerms {
+                termsSession = session
+                , termsActor = alice
+                , termsBook = book
+                , termsPeer = mkId 1
+                , termsStartedAt = UTCTime (fromGregorian 2026 6 1) (secondsToDiffTime 36000)
+                , termsExpiresAt = UTCTime (fromGregorian 2026 6 1) (secondsToDiffTime 39600)
+                , termsEpoch = Epoch 2
+                }
 
 
 evidence :: PasskeyEvidence
@@ -145,42 +186,6 @@ spec = describe "主体と所有の証明の Tx 形式（6.25.2）" $ do
 
     it "利用者のイベントがすべて Tx の符号化を往復する" $ do
         let
-            credential =
-                NewCredential
-                    (assured (mkCredentialId "cred-1"))
-                    (assured (mkPasskeyPublicKey (BS.cons 4 (BS.replicate 64 7))))
-                    "phone"
-            secret = assured (mkInvitationSecret (BS.replicate 32 9))
-            reason = either (error . show) id (mkReason "理由")
-            terms =
-                SessionTerms {
-                    termsSession = session
-                    , termsActor = alice
-                    , termsBook = book
-                    , termsPeer = mkId 1
-                    , termsStartedAt = UTCTime (fromGregorian 2026 6 1) (secondsToDiffTime 36000)
-                    , termsExpiresAt = UTCTime (fromGregorian 2026 6 1) (secondsToDiffTime 39600)
-                    , termsEpoch = Epoch 2
-                    }
-            events =
-                map
-                    ActorEvent
-                    [ ActorRegistered alice "Alice" Owner
-                    , ActorRoleChanged alice Member
-                    , ActorRetired alice reason
-                    , CredentialAdded alice credential
-                    , CredentialRevoked alice (assured (mkCredentialId "cred-1")) reason
-                    , ApprovalPolicyChanged ApprovalRequired
-                    , ActorCredentialsReset alice [assured (mkCredentialId "cred-1")]
-                    , ActorInvited
-                        (mkId 60)
-                        (NewActor "Bob" Member)
-                        (hashInvitationSecret secret)
-                        (UTCTime (fromGregorian 2026 6 2) (secondsToDiffTime 36000))
-                    , ActorJoined (mkId 60) secret
-                    , ActorSignedIn (SessionStart terms evidence)
-                    , ActorSignedOut session
-                    ]
             encoded =
                 either (error . show) id $
                     encodeTxBodyWithProofs
@@ -188,8 +193,8 @@ spec = describe "主体と所有の証明の Tx 形式（6.25.2）" $ do
                         peerUuid
                         (Epoch 2)
                         (headerWith (User (Registered alice)))
-                        events
+                        actorEventSamples
                         []
         case decodeTxBody encoded of
-            Right body -> bodyEvents body `shouldBe` events
+            Right body -> bodyEvents body `shouldBe` actorEventSamples
             Left err -> expectationFailure err

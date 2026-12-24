@@ -144,7 +144,7 @@ data PolicyContent = PolicyContent {
     , supportedTreatments :: Set Treatment
     , evidenceRule :: EvidenceRule
     , policyRules :: Maybe [DecisionRule]
-    -- ^ 利用者定義の判断規則（6.7.5）。旧形式の Tx では項目なしを規則なしとして読む
+    -- ^ 利用者定義の判断規則（6.7.5）
     }
     deriving stock (Data, Eq, Generic, Show)
 

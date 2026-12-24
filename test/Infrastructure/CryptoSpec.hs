@@ -2,6 +2,7 @@ module Infrastructure.CryptoSpec (spec) where
 
 import Crypto.Error (CryptoFailable (..))
 import Data.Aeson (Value (..), object, (.=))
+import Data.Aeson.RFC8785 (encodeCanonical)
 import Data.Bits (xor)
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase)
 import Data.ByteString (ByteString)
@@ -26,8 +27,11 @@ import Test.QuickCheck
 
 import Crypto.PubKey.Curve25519 qualified as X25519
 import Crypto.PubKey.Ed25519 qualified as Ed
+import Data.Aeson qualified as A
+import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
+import Data.ByteString.Lazy qualified as LBS
 import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
@@ -170,6 +174,35 @@ spec = describe "保存オブジェクトの暗号" do
                             Just (byte, rest) ->
                                 isLeft (verify repo identifier (prefix <> BS.cons (byte `xor` (2 ^ bitIndex)) rest))
 
+    it "DR-043 rejects a signature that carries a field outside the format" do
+        secret <- Ed.generateSecretKey
+        let
+            key = BA.convert (BS.replicate 32 7)
+            repo = UUID.fromWords 1 2 3 4
+            identifier = UUID.fromWords 5 6 7 8
+            header = Envelope.Header identifier repo 1
+            body = object ["peer" .= identifier, "epoch" .= (1 :: Int)]
+            verify bytes = do
+                (_, _, check) <- Envelope.authenticateObject repo (Just identifier) key bytes
+                check (Ed.toPublic secret)
+            reseal change bytes = do
+                (_, payload) <- either fail pure (Envelope.inspectHeader bytes)
+                let
+                    aad = BS.take (BS.length bytes - BS.length payload) bytes
+                    (nonce, sealed) = BS.splitAt 24 payload
+                plain <- either fail pure (open key nonce aad sealed) >>= either fail pure . A.eitherDecodeStrict
+                (fresh, ciphertext) <-
+                    seal key aad (LBS.toStrict (encodeCanonical (change plain))) >>= either fail pure
+                pure (aad <> fresh <> ciphertext)
+            extraSignatureField = \case
+                A.Object o
+                    | Just (A.Object signature) <- KeyMap.lookup "signature" o ->
+                        A.Object (KeyMap.insert "signature" (A.Object (KeyMap.insert "note" "x" signature)) o)
+                other -> other
+        bytes <- Envelope.encryptObject header key secret "Tx" body Nothing >>= either fail pure
+        -- 作り直しの手順そのものは正しい（欄を足したことだけが拒否の理由になる）
+        (verify <$> reseal id bytes) `shouldReturn` Right ("Tx", body)
+        (verify <$> reseal extraSignatureField bytes) >>= (`shouldSatisfy` isLeft)
     it "P-20 DR-050 opens exactly the sealed plaintext and rejects every tampering" $
         checkCoverage $
             forAll genKey \keyBytes ->

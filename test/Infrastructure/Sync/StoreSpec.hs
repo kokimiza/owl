@@ -452,7 +452,7 @@ spec = parallel $ around withTempDir do
                     7 -> Just AwaitingKey
                     8 -> Just AwaitingParent
                     9 -> Just DagViolation
-                    10 -> Just NonCanonical
+                    10 -> Just SchemaViolation
                     11 -> Just SchemaViolation
                     12 -> Just EquivocationReason
                     13 -> Nothing

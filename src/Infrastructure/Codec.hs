@@ -12,6 +12,9 @@
 * 位置引数は @{"tag": 構成子, "contents": 値}@（引数が 2 つ以上なら配列）
 * 型名と同じ名前の構成子が値を一つだけ包む型（@PeriodId@ など）は、包んだ値そのもの
 
+一つの値の表し方は一通りに限る。知らない欄・足りない欄（値がなければ null と書く）のあるオブジェクトは読まない（DR-043）。
+欄を足す・消す・名前を変えるときは、イベントの形式の版（'eventVersion'）を上げる。
+
 スマートコンストラクタを持つ値オブジェクトは、復号でも同じ検証を通す（壊れたファイルから不正な値を作らない）。
 -}
 module Infrastructure.Codec
@@ -26,6 +29,10 @@ module Infrastructure.Codec
     , decodeDevelopmentTx
     , recordMigration
     , version
+    , exactFields
+    , exactRecord
+    , unsupported
+    , isUnsupported
     , canonicalJson
     , txFormat
     , eventVersion
@@ -40,10 +47,9 @@ import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
 import Data.ByteString (ByteString)
 import Data.Foldable (toList)
 import Data.Kind (Type)
-import Data.List (find)
+import Data.List (find, isInfixOf)
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
 import Data.Map.Strict (Map)
-import Data.Maybe (fromMaybe)
 import Data.Ratio (denominator, numerator, (%))
 import Data.Set (Set)
 import Data.Text (Text)
@@ -63,6 +69,7 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 
+import Application.Command.Merge (mergeRule)
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Book (BookState, TxHeader (..), TxLink (..))
 import Domain.Event (DomainEvent)
@@ -178,7 +185,7 @@ encodeTxBody digestOf peer epoch header events =
 
 
 {- | 所有の証明（6.25.2）を伴う Tx の body を作る。
-証明が空のときは @credentialProofs@ の欄を持たず、従来の Tx と同じ正規形になる。
+証明が空のときは @credentialProofs@ の欄を持たない（空の配列は読まない）。
 -}
 encodeTxBodyWithProofs
     :: (Id 'KTx -> Maybe TxDigest)
@@ -213,7 +220,7 @@ encodeTxBodyWithProofs digestOf peer (Epoch epoch) header events proofs = do
             Genesis -> Right (object ["genesis" .= True])
             Follows p -> (\r -> object ["follows" .= r]) <$> ref p
             Merges parents order ->
-                (\rs -> object ["merges" .= rs, "rule" .= ("owl-merge/1" :: Text), "order" .= toStored order])
+                (\rs -> object ["merges" .= rs, "rule" .= mergeRule, "order" .= toStored order])
                     <$> traverse ref (toList parents)
             Resolves parents order excluded reason ->
                 ( \rs ->
@@ -289,6 +296,12 @@ withoutApproval = \case
 decodeTxBody :: Value -> Either String TxBody
 decodeTxBody = parseEither $ Aeson.withObject "Tx" \o -> do
     version "Tx の形式" txFormat =<< o .: "format"
+    exactFields
+        "Tx"
+        ( ["format", "repository", "tx", "link", "peer", "epoch", "actor", "recordedAt", "events"]
+            <> filter (`KeyMap.member` o) ["credentialProofs", "migratedFrom"]
+        )
+        o
     (link, parents) <- o .: "link" >>= linkOf
     header <-
         TxHeader
@@ -302,32 +315,41 @@ decodeTxBody = parseEither $ Aeson.withObject "Tx" \o -> do
     events <- o .: "events" >>= traverse eventOf
     proofs <- case KeyMap.lookup "credentialProofs" o of
         Nothing -> pure []
-        Just value -> fromStored value
+        -- 証明のない Tx は欄を持たない（空の配列と二通りに書けないようにする）
+        Just value -> toList <$> fromStored @(NonEmpty ActorRegistry.PasskeyEvidence) value
     origin <- traverse parseOrigin (KeyMap.lookup "migratedFrom" o)
     pure (TxBody header peer epoch (Map.fromList parents) events proofs origin)
     where
-        parseOrigin = Aeson.withObject "MigratedFrom" \o -> do
+        parseOrigin = exactRecord "MigratedFrom" ["format", "digest"] \o -> do
             version "移行元の形式" 1 =<< o .: "format"
             field o "digest"
         field o k = o .: k >>= fromStored
         epochOf n
             | n >= 1 = pure (Epoch n)
             | otherwise = fail "Membership Epoch が不正"
-        refOf = Aeson.withObject "parent" \o -> (,) <$> field o "tx" <*> field o "digest"
+        refOf = exactRecord "parent" ["tx", "digest"] \o -> (,) <$> field o "tx" <*> field o "digest"
         linkOf = Aeson.withObject "link" \o ->
             case ( KeyMap.lookup "genesis" o
                  , KeyMap.lookup "follows" o
                  , KeyMap.lookup "merges" o
                  , KeyMap.lookup "resolves" o
                  ) of
-                (Just (Bool True), Nothing, Nothing, Nothing) -> pure (Genesis, [])
-                (Nothing, Just p, Nothing, Nothing) -> (\r -> (Follows (fst r), [r])) <$> refOf p
+                (Just (Bool True), Nothing, Nothing, Nothing) -> do
+                    exactFields "link" ["genesis"] o
+                    pure (Genesis, [])
+                (Nothing, Just p, Nothing, Nothing) -> do
+                    exactFields "link" ["follows"] o
+                    (\r -> (Follows (fst r), [r])) <$> refOf p
                 (Nothing, Nothing, Just ps, Nothing) -> do
+                    exactFields "link" ["merges", "rule", "order"] o
+                    rule <- o .: "rule"
+                    unless (rule == mergeRule) (unsupported ("未知の統合規則 " <> T.unpack rule))
                     refs <- fromStoredList ps
                     order <- field o "order"
                     parents <- maybe (fail "merges が空") pure (nonEmpty (map fst refs))
                     pure (Merges parents order, refs)
                 (Nothing, Nothing, Nothing, Just ps) -> do
+                    exactFields "link" ["resolves", "order", "excluded", "reason"] o
                     refs <- fromStoredList ps
                     order <- field o "order"
                     excluded <- field o "excluded"
@@ -338,7 +360,7 @@ decodeTxBody = parseEither $ Aeson.withObject "Tx" \o -> do
         fromStoredList = Aeson.withArray "merges" (traverse refOf . toList)
         eventOf = Aeson.withObject "event" \o -> do
             v <- o .: "v"
-            eventVersionAtLeast v
+            version "イベントの版" eventVersion v
             fromStored (Object (KeyMap.delete "v" o))
 
 
@@ -366,7 +388,7 @@ decodeDevelopmentTx bytes = Aeson.eitherDecode bytes >>= parseEither (Aeson.with
                 _ -> fail "移行元の親参照が不正"
         event = Aeson.withObject "event" \o -> do
             v <- o .: "v"
-            eventVersionAtLeast v
+            version "イベントの版" eventVersion v
             fromStored (convertMoney (Object (KeyMap.delete "v" o)))
         convertMoney = \case
             Object o
@@ -390,16 +412,37 @@ recordMigration _ body = body
 -- | 版の確認：新しすぎれば OWL の更新を案内し、それ以外の違う版は拒否する（DR-043）。
 version :: String -> Int -> Int -> Parser ()
 version what supported v = do
-    when (v > supported) (fail (what <> " " <> show v <> " はこの OWL より新しい。OWL を更新すること"))
+    when (v > supported) (unsupported (what <> " " <> show v <> " はこの OWL より新しい"))
     unless (v == supported) (fail ("未知の" <> what <> " " <> show v))
 
 
-eventVersionAtLeast :: Int -> Parser ()
-eventVersionAtLeast v = do
-    when
-        (v > eventVersion)
-        (fail ("イベントの版 " <> show v <> " はこの OWL より新しい。OWL を更新すること"))
-    unless (v == eventVersion) (fail ("未知のイベントの版 " <> show v))
+-- | オブジェクトの欄が @names@ とちょうど一致すること（DR-043。知らない欄を黙って読み飛ばさない）。
+exactFields :: String -> [Key.Key] -> KeyMap.KeyMap Value -> Parser ()
+exactFields what names o =
+    unless (KeyMap.size o == length names && all (`KeyMap.member` o) names) $
+        case (filter (`notElem` names) (KeyMap.keys o), filter (not . (`KeyMap.member` o)) names) of
+            ([], missing) -> fail (what <> " の欄が足りない：" <> show missing)
+            (extra, _) -> unsupported (what <> " に知らない欄がある：" <> show extra)
+
+
+-- | 欄がちょうど @names@ のオブジェクトを読む。
+exactRecord :: String -> [Key.Key] -> (KeyMap.KeyMap Value -> Parser a) -> Value -> Parser a
+exactRecord what names parse = Aeson.withObject what \o -> exactFields what names o *> parse o
+
+
+{- | この OWL が知らない版・種類・欄による失敗。壊れたデータと区別し、更新を案内する（DR-043）。
+受け取ったオブジェクトを Quarantine に置くときの理由（「未対応の版」、9.11.6）は 'isUnsupported' で見分ける。
+-}
+unsupported :: String -> Parser a
+unsupported what = fail (what <> "。" <> updateHint)
+
+
+isUnsupported :: String -> Bool
+isUnsupported reason = updateHint `isInfixOf` reason
+
+
+updateHint :: String
+updateHint = "OWL を更新すること"
 
 
 -- | RFC 8785 に従った正規化 JSON（9.2.3）。
@@ -448,6 +491,11 @@ instance (Datatype d, GSum f) => GStored (D1 d f) where
                 String name -> decodeWith shapes (Fields KeyMap.empty []) (Just name)
                 Object o -> case KeyMap.lookup "tag" o of
                     Just (String name) -> do
+                        case find ((== name) . shapeName) shapes of
+                            Just (Shape _ arity record)
+                                | record -> pure ()
+                                | KeyMap.size o /= (if arity > 0 then 2 else 0) -> fail ("欄が形式と違う：" <> T.unpack name)
+                            _ -> pure ()
                         positional <- case (find ((== name) . shapeName) shapes, KeyMap.lookup "contents" o) of
                             (Just (Shape _ 1 False), Just c) -> pure [c]
                             (Just (Shape _ n False), Just (Array cs)) | n > 1 -> pure (toList cs)
@@ -465,7 +513,7 @@ instance (Datatype d, GSum f) => GStored (D1 d f) where
             decodeWith known fields = \case
                 Just name
                     | Just parser <- gDecode name fields -> parser
-                    | otherwise -> fail ("未知の構成子 " <> T.unpack name <> "（" <> typeName <> "）。OWL を更新すること")
+                    | otherwise -> unsupported ("未知の構成子 " <> T.unpack name <> "（" <> typeName <> "）")
                 Nothing -> fail ("構成子がない：" <> typeName <> show (map shapeName known))
 
 
@@ -503,6 +551,12 @@ instance (Constructor c, GFields f) => GSum (C1 c f) where
     gEncode (M1 x) = (T.pack (conName (At :: At c f ())), gFieldsTo x)
     gDecode name (Fields o positional)
         | name == T.pack (conName (At :: At c f ())) = Just do
+            -- 欄の不足は 'gFieldsFrom' が拒否するので、数が合えば知らない欄もない
+            when
+                ( conIsRecord (At :: At c f ())
+                    && KeyMap.size o > gArity (At :: At c f ()) + 1
+                )
+                (unsupported (T.unpack name <> " に知らない欄がある"))
             (x, rest) <- gFieldsFrom o positional
             unless (null rest) (fail ("引数が多すぎる：" <> T.unpack name))
             pure (M1 x)
@@ -538,9 +592,9 @@ instance (Selector s, Stored a) => GFields (S1 s (K1 i a)) where
             v : rest -> (,rest) . M1 . K1 <$> fromStored v
             [] -> fail "引数が足りない"
         name -> do
-            -- ないフィールドは null として読む（Maybe なら Nothing）
             x <-
-                fromStored (fromMaybe Null (KeyMap.lookup (Key.fromString name) o)) <?> Key (Key.fromString name)
+                maybe (fail ("欄がない：" <> name)) fromStored (KeyMap.lookup (Key.fromString name) o)
+                    <?> Key (Key.fromString name)
             pure (M1 (K1 x), vs)
 
 
@@ -584,7 +638,7 @@ instance Stored UUID where
 
 instance Stored Rational where
     toStored r = object ["numerator" .= numerator r, "denominator" .= denominator r]
-    fromStored = Aeson.withObject "Rational" \o -> do
+    fromStored = exactRecord "Rational" ["numerator", "denominator"] \o -> do
         d <- o .: "denominator"
         when (d <= 0) (fail "分母は正")
         (% d) <$> o .: "numerator"
@@ -616,12 +670,23 @@ instance (Stored a, Stored b) => Stored (a, b) where
 
 instance (Ord k, Stored k, Stored v) => Stored (Map k v) where
     toStored = toStored . Map.toAscList
-    fromStored v = Map.fromList <$> fromStored v
+    fromStored v = do
+        pairs <- fromStored v
+        distinct (length pairs) Map.size (Map.fromList pairs)
 
 
 instance (Ord a, Stored a) => Stored (Set a) where
     toStored = toStored . Set.toAscList
-    fromStored v = Set.fromList <$> fromStored v
+    fromStored v = do
+        elements <- fromStored v
+        distinct (length elements) Set.size (Set.fromList elements)
+
+
+-- | 同じキー・要素が二度現れる列は読まない（どちらを採るかを黙って選ばない）。
+distinct :: Int -> (c -> Int) -> c -> Parser c
+distinct listed size collected
+    | size collected == listed = pure collected
+    | otherwise = fail "同じキーが二度ある"
 
 
 -- * 検証付きの値オブジェクト
@@ -645,7 +710,7 @@ instance Stored Reason where
 -- | @{"alg": アルゴリズム ID, "value": 16 進}@。読めない ID・用途の違う ID は拒否する（DR-052, CR5）。
 instance KnownPurpose p => Stored (Digest p) where
     toStored d = object ["alg" .= digestAlgorithm d, "value" .= digestHex d]
-    fromStored = Aeson.withObject "digest" \o -> do
+    fromStored = exactRecord "digest" ["alg", "value"] \o -> do
         algorithm <- o .: "alg"
         hex <- o .: "value"
         maybe (fail ("読めないハッシュ：" <> T.unpack algorithm)) pure (parseDigest algorithm hex)
@@ -725,8 +790,8 @@ instance Stored Account.Side
 instance Stored ActorClaim
 
 
-{- | 主体。名乗り（'Declared'）は従来の @{"tag":"User","contents":名前}@ のまま保存し、
-既存の Tx の正規形を変えない。それ以外の段は @contents@ に主張のオブジェクトを持つ。
+{- | 主体。名乗り（'Declared'）は @{"tag":"User","contents":名前}@ で保存し、
+それ以外の段は @contents@ に主張のオブジェクトを持つ。
 -}
 instance Stored Actor.Actor where
     toStored = \case
@@ -738,7 +803,7 @@ instance Stored Actor.Actor where
             object ["tag" .= ("System" :: Text), "contents" .= name]
         Actor.Rule name ruleVersion ->
             object ["tag" .= ("Rule" :: Text), "contents" .= [toStored name, toStored ruleVersion]]
-    fromStored = Aeson.withObject "Actor" \o -> do
+    fromStored = exactRecord "Actor" ["tag", "contents"] \o -> do
         tag <- o .: "tag" :: Parser Text
         contents <- o .: "contents"
         case tag of
@@ -1055,7 +1120,15 @@ instance Stored LegalRule.ReviewStatus
 instance Stored LegalRule.RuleException
 
 
-instance Stored LegalRule.RuleSet
+-- | 作るときと同じ検査（出典・値の範囲・版の重複）を、読むときにも通す。
+instance Stored LegalRule.RuleSet where
+    toStored = gToStored . from
+    fromStored v = do
+        set <- to <$> gFromStored v
+        either
+            (fail . ("規則の組が不正：" <>) . show)
+            pure
+            (LegalRule.mkRuleSet (LegalRule.ruleSetVersion set) (LegalRule.ruleSetRules set))
 
 
 instance Stored LegalRule.RuleValue
@@ -1200,7 +1273,7 @@ instance Stored Money where
     toStored (Money.Money currency minor) =
         object
             ["tag" .= String "Money", "currency" .= toStored currency, "minor" .= T.show minor]
-    fromStored = Aeson.withObject "Money" \o -> do
+    fromStored = exactRecord "Money" ["tag", "currency", "minor"] \o -> do
         tag <- o .: "tag"
         unless (tag == ("Money" :: Text)) (fail "Money のタグが不正")
         currency <- o .: "currency" >>= fromStored
@@ -1445,7 +1518,11 @@ instance Stored Management.RecurringInput
 instance Stored Management.TagReassignment
 
 
-instance Stored Tags.PeriodKey
+instance Stored Tags.PeriodKey where
+    toStored = gToStored . from
+    fromStored v = do
+        key <- to <$> gFromStored v
+        maybe (fail "年月でない") pure (Tags.mkPeriodKey (Tags.periodKeyYear key) (Tags.periodKeyMonth key))
 
 
 instance Stored Management.BudgetCellKey

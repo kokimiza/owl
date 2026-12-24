@@ -39,8 +39,9 @@ import Domain.Fact (FactEvent)
 import Domain.Ingestion (IngestionEvent)
 import Domain.Label (LabelEvent)
 import Domain.Ledger.JournalEntry (JournalEvent)
-import Domain.LegalRule (LegalRuleEvent)
+import Domain.LegalRule (LegalRuleEvent, RuleSet)
 import Domain.Management (ManagementEvent)
+import Domain.Management.Tags (PeriodKey, mkPeriodKey)
 import Domain.Master.Counterparty (CounterpartyEvent)
 import Domain.Master.JournalTemplate (JournalTemplateEvent)
 import Domain.Master.Office (OfficeEvent)
@@ -64,8 +65,10 @@ import Domain.Tax (TaxEvent)
 import Domain.TaxReturn (TaxReturnEvent)
 import Domain.Taxpayer (TaxpayerEvent)
 import Infrastructure.Codec
-import Support.Fixtures (day, mkId)
+import Support.Fixtures (day, expectJust, mkId)
 import Support.History
+import Support.JsonMutation (fieldMutations)
+import Support.Rules (bundledRules)
 import Support.Store (testPeer)
 
 
@@ -372,8 +375,51 @@ spec = do
                 decodeTx (tamper (atKey "peer" (const (String "nobody"))) bytes) `shouldSatisfy` rejected
                 decodeTx (LBS.take 40 bytes) `shouldSatisfy` rejected
                 decodeTx "" `shouldSatisfy` rejected
+        it
+            "DR-043 rejects a field it does not know and a missing field, at every depth of every kind of event" $ do
+            rich <- richHistory
+            closing <- closingHistory
+            let
+                samples =
+                    Map.fromListWith
+                        (\_ first -> first)
+                        [ (tag, event)
+                        | bytes <- encodedHistory rich <> encodedHistory closing
+                        , event <- encodedEvents bytes
+                        , Just tag <- [eventTags event]
+                        ]
+            withFirstTx \bytes -> do
+                let
+                    withEvent event = tamper (atKey "events" (const (toJSON [event]))) bytes
+                    mutations =
+                        [ (show tag <> " " <> place, changed)
+                        | (tag, event) <- Map.toList samples
+                        , (place, changed) <- fieldMutations event
+                        ]
+                Map.size samples `shouldSatisfy` (> 100)
+                [tag | (tag, event) <- Map.toList samples, rejected (decodeTx (withEvent event))] `shouldBe` []
+                length mutations `shouldSatisfy` (> 1000)
+                [place | (place, changed) <- mutations, not (rejected (decodeTx (withEvent changed)))]
+                    `shouldBe` []
+        it "DR-043 rejects an unknown or missing field in the header and the link of a transaction" $
+            withFirstTx \bytes -> do
+                let
+                    outside = maybe [] (fieldMutations . atKey "events" (const (toJSON ([] :: [Value])))) (decode bytes)
+                length outside `shouldSatisfy` (> 10)
+                [place | (place, changed) <- outside, not (rejected (decodeTx (encode changed)))] `shouldBe` []
         it "accepts the untouched file (the tampering above is what is rejected)" $
             withFirstTx \bytes -> decodeTx (tamper id bytes) `shouldSatisfy` not . rejected
+
+    describe "DR-043 列で表す対応表と集合" $ do
+        let
+            entry k v = toJSON [String k, String v]
+        it "rejects a repeated key instead of keeping the last one" $ do
+            parseStored @(Map.Map Text Text) (toJSON [entry "a" "1", entry "b" "2"])
+                `shouldBe` Right (Map.fromList [("a", "1"), ("b", "2")])
+            parseStored @(Map.Map Text Text) (toJSON [entry "a" "1", entry "a" "2"]) `shouldSatisfy` rejected
+            parseStored @(Set.Set Text) (toJSON [String "a", String "b"])
+                `shouldBe` Right (Set.fromList ["a", "b"])
+            parseStored @(Set.Set Text) (toJSON [String "a", String "a"]) `shouldSatisfy` rejected
 
     describe "ST4 値オブジェクトの不変条件は復号でも守る" $ do
         it "rejects a zero or negative Positive and accepts a positive one" $ do
@@ -386,6 +432,23 @@ spec = do
             parseStored @DateRange (toStored (day 2027 2 1, day 2027 1 1)) `shouldSatisfy` rejected
             parseStored @DateRange (toStored (day 2027 1 1, day 2027 2 1)) `shouldSatisfy` not . rejected
             parseStored @(Id 'KFact) (String "not-a-uuid") `shouldSatisfy` rejected
+        it "rejects a period whose month is not a month" $ do
+            key <- expectJust "the period" (mkPeriodKey 2026 12)
+            parseStored (toStored key) `shouldBe` Right key
+            sequenceA_
+                [ parseStored @PeriodKey
+                    (object ["tag" .= String "PeriodKey", "contents" .= [Number 2026, Number month]])
+                    `shouldSatisfy` rejected
+                | month <- [0, 13]
+                ]
+        it "rejects a rule set that holds the same version of a rule twice" $ do
+            set <- bundledRules
+            let
+                doubled = atKey "storedRules" \case
+                    Array rules -> toJSON (toList rules <> toList rules)
+                    other -> other
+            parseStored (toStored set) `shouldBe` Right set
+            parseStored @RuleSet (doubled (toStored set)) `shouldSatisfy` rejected
         it "keeps amounts beyond Int64 exactly" $ do
             let
                 huge = Money JPY (2 ^ (70 :: Int))
