@@ -10,7 +10,8 @@ module Query.FilingForm
     , formSources
     , findFormField
     , coversYear
-    ) where
+    )
+where
 
 import Data.Text (Text)
 
@@ -24,9 +25,9 @@ data FilingForm = BlueReturnForm | IncomeExpenseForm | AccountBreakdownForm
     deriving stock (Bounded, Enum, Eq, Show)
 
 
+-- | 様式の欄。'fieldLabel' は様式での場所と名前。
 data FormField = FormField {
     fieldLabel :: Text
-    -- ^ 様式での場所と名前
     , fieldBasis :: Text
     -- ^ 対応の根拠
     }
