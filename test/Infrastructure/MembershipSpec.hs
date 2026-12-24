@@ -142,8 +142,25 @@ spec = do
         it "失効前のEpochの証明は受け入れ、失効Epoch以降は拒否する（FR-MEM-003）" do
             verify (proofAt (Epoch 2)) `shouldBe` True
             verify (proofAt (Epoch 3)) `shouldBe` False
-        it "自分の知るEpochより新しい証明を拒否する" do
+        it "FR-SYN-003 構成員の変更に追いついていない端末も、登録を知っている相手の新しいEpochの証明を受け入れる（拒否すると同期できず、追いつけない）" do
+            let
+                ahead seed = assured (signPeerProof (BA.convert seed) exporter own claimed org book (Epoch 9) Dialer)
+                byBehind = verifyPeerProof state org book claimed Listener own exporter
+            byBehind (ahead ownSeed) `shouldBe` True
+            -- 手元の公開鍵で確かめられない署名は、Epoch が新しくても受け入れない
+            byBehind (ahead strangerSeed) `shouldBe` False
+        it "AC-084 失効を知っている端末と未登録の端末は、新しいEpochを名乗っても拒否する" do
             verify (proofAt (Epoch 4)) `shouldBe` False
+            verifyPeerProof
+                state
+                org
+                book
+                own
+                Listener
+                stranger
+                exporter
+                (proofFor strangerSeed stranger (Epoch 9))
+                `shouldBe` False
         it "形式の違う証明を拒否する" do
             verify BS.empty `shouldBe` False
             verify (BS.singleton 1) `shouldBe` False

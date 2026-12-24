@@ -210,7 +210,11 @@ signPeerProof seed exporter signer other org book epoch@(Epoch n) role =
 
 
 {- | 相手の証明の検証（9.10.2）。登録済みで、その Epoch で有効な端末の署名だけを受け入れる。
-未知の Epoch（自分の知る Epoch より新しい）・失効後の Epoch・組織や帳簿の不一致はすべて拒否する。
+未登録の端末・失効後の Epoch・組織や帳簿の不一致はすべて拒否する。
+
+相手の Epoch が自分の知るものより新しくても、登録を知っている端末の署名なら受け入れる。構成員の変更の間
+つながっていなかった端末は、これを拒否すると同期できず、変更にも追いつけない。まだ知らない失効は、相手が
+失効前の Epoch を名乗れば見分けられないので、拒否しても防げない（受け取る記録は Quarantine が一つずつ確かめる）。
 -}
 verifyPeerProof
     :: MembershipState
@@ -231,18 +235,17 @@ verifyPeerProof state org book own ownRole claimed exporter proof =
     case parseProof proof of
         Nothing -> False
         Just (epoch, signature) ->
-            epoch <= membershipEpoch state
-                && case validAt (Id claimed) epoch state of
-                    Nothing -> False
-                    Just member -> case ( Ed.publicKey (memberSigningKeyBytes (memberSigningKey member))
-                                        , Ed.signature signature
-                                        ) of
-                        (CryptoPassed public, CryptoPassed proof') ->
-                            Ed.verify
-                                public
-                                (peerAuthMessage exporter claimed own org book epoch (opposite ownRole))
-                                proof'
-                        _ -> False
+            case validAt (Id claimed) epoch state of
+                Nothing -> False
+                Just member -> case ( Ed.publicKey (memberSigningKeyBytes (memberSigningKey member))
+                                    , Ed.signature signature
+                                    ) of
+                    (CryptoPassed public, CryptoPassed proof') ->
+                        Ed.verify
+                            public
+                            (peerAuthMessage exporter claimed own org book epoch (opposite ownRole))
+                            proof'
+                    _ -> False
     where
         opposite = \case Dialer -> Listener; Listener -> Dialer
         parseProof bytes
