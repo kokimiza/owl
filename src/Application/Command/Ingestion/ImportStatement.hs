@@ -44,7 +44,7 @@ importStatement env state request = do
     (input, profile, account, coverage) <-
         requested
             ( (,,,)
-                <$> resolveEvidenceInput artifact (envActor env) (envRecordedAt env) (isFile request)
+                <$> resolveEvidenceInput artifact (recordedBy env) (envRecordedAt env) (isFile request)
                 <*> resolved (resolveProfile (bookIngestion state) (isProfile request))
                 <*> resolved (resolveAccount (bookChart state) (isAccount request))
                 <*> traverse (resolved . uncurry resolveDateRange) (isCoverage request)

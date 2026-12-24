@@ -44,7 +44,7 @@ recordPreservation env state request = do
                         , P.recordObligation = obligation
                         , P.recordMeasure = P.TamperPrevention measure
                         , P.recordPerformedAt = envRecordedAt env
-                        , P.recordPerformedBy = envActor env
+                        , P.recordPerformedBy = recordedBy env
                         , P.recordDetail = rpDetail request
                         , P.recordLocation = Nothing
                         }

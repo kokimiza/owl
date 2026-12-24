@@ -25,7 +25,7 @@ proposeDecision
 proposeDecision env state request = do
     input <-
         requested
-            (resolveDecisionInput state (envActor env) (utctDay (envRecordedAt env)) (pdDecision request))
+            (resolveDecisionInput state (recordedBy env) (utctDay (envRecordedAt env)) (pdDecision request))
     committed <- commitCommands env state (WriteDecision (ProposeDecision decision input) :| [])
     pure (respond committed (ProposeDecisionResponse . flip displayDecisionIn decision . bookDecisions))
     where

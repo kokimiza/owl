@@ -38,7 +38,7 @@ identifyObservation env state request = do
         commitCommands
             env
             state
-            (WriteIngestion (IdentifyObservation observation fact (envActor env) reason) :| [])
+            (WriteIngestion (IdentifyObservation observation fact (recordedBy env) reason) :| [])
     pure
         ( respond
             committed

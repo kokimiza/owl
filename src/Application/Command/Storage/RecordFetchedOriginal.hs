@@ -61,7 +61,7 @@ recordFetchedOriginal env state request =
                 location
                 S.ContentHashVerified
                 now
-                (envActor env)
+                (recordedBy env)
                 "sha256/evidence/1"
                 (Just (fetchedExpected request))
                 (Just (fetchedObserved request))

@@ -67,10 +67,10 @@ import Application.Port.Storage.RecordDiscoveredOriginal
 import Application.Port.Storage.RecordFetchedOriginal
 import Application.Port.Storage.RegisterStorage (RegisterStorageRequest (..))
 import Application.Port.Storage.VerifyOriginal
-import Domain.Book (BookState, bookEvidence, bookIdentity, bookRedactions, bookStorage)
+import Domain.Actor (subjectNameIn)
+import Domain.Book (BookState, bookActors, bookEvidence, bookIdentity, bookRedactions, bookStorage)
 import Domain.Book.Settings (BookInput (..), Entity (..), EntityKind (..), bookContents)
 import Domain.Redaction (isRedacted)
-import Domain.Shared.Actor (actorNameText)
 import Domain.Shared.DateRange (mkDateRange)
 import Domain.Shared.Digest (digestHex)
 import Domain.Shared.Id (Id (..))
@@ -346,7 +346,7 @@ recordDiscoveredLocation b evidenceId storageId locator observed = runExceptT do
                                 evidenceId
                                 storageId
                                 sealed
-                                (actorNameText (openedActor b))
+                                (subjectNameIn (bookActors (openedState b)) (openedActor b))
                                 (E.contentHash evidence)
                                 observed
                             )

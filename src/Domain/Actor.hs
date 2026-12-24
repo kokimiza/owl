@@ -11,6 +11,8 @@ module Domain.Actor
     , ActorCommand (..)
     , maxInvitationLength
     , decide
+    , actorNameIn
+    , subjectNameIn
     )
 where
 
@@ -21,9 +23,11 @@ import Data.Time.Clock (NominalDiffTime, UTCTime, diffUTCTime)
 import Data.Text qualified as T
 
 import Domain.Actor.Approval
-import Domain.Actor.Registry
+import Domain.Actor.Registry hiding (Actor)
+import Domain.Shared.Actor (Actor (..), actorNameText)
 import Domain.Shared.Digest (Digest, HashPurpose (..))
 import Domain.Shared.Epoch (Epoch, nextEpoch)
+import Domain.Shared.Id (displayId)
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Validation (check, ok, toEither)
 
@@ -237,3 +241,17 @@ decideCommand ctx cmd reg = case cmd of
                         <*> check
                             (ctxDraft ctx || any proven (ctxProofs ctx))
                             (CredentialProofInvalid c)
+
+
+-- | 登録した利用者の表示名。登録簿になければ短縮 ID。
+actorNameIn :: Maybe ActorRegistry -> ActorId -> Text
+actorNameIn registry actor = maybe (displayId actor) actorName (registry >>= findActor actor)
+
+
+-- | 記録の主体の名前。登録した利用者は登録簿の表示名、ほかは記録の名前。
+subjectNameIn :: Maybe ActorRegistry -> Actor -> Text
+subjectNameIn registry subject = case subject of
+    User (Registered actor) -> actorNameIn registry actor
+    User (SignedIn actor _) -> actorNameIn registry actor
+    User (Approved actor _) -> actorNameIn registry actor
+    _ -> actorNameText subject

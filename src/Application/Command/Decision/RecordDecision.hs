@@ -25,7 +25,7 @@ recordDecision
 recordDecision env state request = do
     input <-
         requested
-            (resolveDecisionInput state (envActor env) (utctDay (envRecordedAt env)) (rdDecision request))
+            (resolveDecisionInput state (recordedBy env) (utctDay (envRecordedAt env)) (rdDecision request))
     committed <-
         commitCommands
             env

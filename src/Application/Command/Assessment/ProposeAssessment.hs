@@ -27,7 +27,7 @@ proposeAssessment env state request = do
         requested
             ( resolveAssessmentInput
                 state
-                (envActor env)
+                (recordedBy env)
                 (utctDay (envRecordedAt env))
                 (factKnowledge env)
                 (paAssessment request)

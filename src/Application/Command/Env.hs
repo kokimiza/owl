@@ -10,6 +10,7 @@ module Application.Command.Env
     , freshId
     , CommandEnv (..)
     , noApproval
+    , recordedBy
     , envToday
     , factKnowledge
     , Committed (..)
@@ -22,13 +23,13 @@ import Data.Time.Clock (UTCTime)
 import Data.Time.LocalTime (TimeZone, localDay, utcToLocalTime)
 import Data.UUID.Types (UUID)
 
-import Domain.Actor.Approval (ApprovedBy, PasskeyAssertion)
+import Domain.Actor.Approval (ActorClaim (..), ApprovedBy, PasskeyAssertion)
 import Domain.Actor.Registry (PasskeyEvidence)
 import Domain.Book (BookState, TxHeader)
 import Domain.Event (DomainEvent)
 import Domain.Fact (KnowledgeInput (..))
 import Domain.Membership (OrganizationFounder, PeerId)
-import Domain.Shared.Actor (Actor)
+import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Digest (Digest, HashPurpose (..), sha256)
 import Domain.Shared.Id (Id (..), Kind (..))
 
@@ -84,6 +85,17 @@ noApproval
        , Bool
        )
 noApproval = (Nothing, [], [], sha256 "", False)
+
+
+{- | 記録の中に残す主体（判断した人・検証した人など）。
+
+承認の証拠は Tx の内容への署名なので、その内容には含められない。承認した利用者は Actor ID だけで残し、
+本人確認の段と証拠は Tx の主体（'envActor'）が持つ（6.25.2）。
+-}
+recordedBy :: CommandEnv -> Actor
+recordedBy env = case envActor env of
+    User (Approved actor _) -> User (Registered actor)
+    other -> other
 
 
 -- | 記録日時の、帳簿の時間帯での日。

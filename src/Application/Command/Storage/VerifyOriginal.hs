@@ -36,7 +36,7 @@ verifyOriginal env state (VerifyOriginalRequest location expected observed) =
         check i kind method outcome =
             WriteStorage
                 ( S.RecordVerification
-                    (S.Verification (freshId i env) location kind now (envActor env) method Nothing Nothing outcome)
+                    (S.Verification (freshId i env) location kind now (recordedBy env) method Nothing Nothing outcome)
                 )
         result = case observed of
             Left failure -> failure
@@ -49,7 +49,7 @@ verifyOriginal env state (VerifyOriginalRequest location expected observed) =
                 location
                 S.ContentHashVerified
                 now
-                (envActor env)
+                (recordedBy env)
                 "sha256/evidence/1"
                 (Just expected)
                 (either (const Nothing) Just observed)

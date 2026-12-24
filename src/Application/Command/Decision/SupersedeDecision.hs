@@ -31,7 +31,7 @@ supersedeDecision env state request = do
         requested
             ( (,,)
                 <$> resolved (resolveDecision (bookDecisions state) (sdOld request))
-                <*> resolveDecisionInput state (envActor env) (utctDay (envRecordedAt env)) (sdDecision request)
+                <*> resolveDecisionInput state (recordedBy env) (utctDay (envRecordedAt env)) (sdDecision request)
                 <*> resolved (resolveReason "reason" (sdReason request))
             )
     committed <-

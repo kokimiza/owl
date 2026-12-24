@@ -41,7 +41,7 @@ relinkObservation env state request = do
     committed <-
         commitCommands env state $
             WriteIngestion (UnresolveObservation observation reason)
-                :| [WriteIngestion (IdentifyObservation observation fact (envActor env) reason)]
+                :| [WriteIngestion (IdentifyObservation observation fact (recordedBy env) reason)]
     pure
         ( respond
             committed

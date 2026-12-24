@@ -40,7 +40,7 @@ confirmReconciliation env state request = do
         commitCommands
             env
             state
-            (WriteReconciliation (ConfirmReconciliation reconciliation (envActor env)) :| [])
+            (WriteReconciliation (ConfirmReconciliation reconciliation (recordedBy env)) :| [])
     pure $
         respond committed $ \after ->
             let

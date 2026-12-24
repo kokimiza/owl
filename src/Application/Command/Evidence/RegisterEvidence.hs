@@ -22,7 +22,8 @@ registerEvidence
     -> RegisterEvidenceRequest
     -> Either AppError (Committed RegisterEvidenceResponse)
 registerEvidence env state request = do
-    input <- requested (resolveEvidenceInput (freshId 2 env) (envActor env) (envRecordedAt env) request)
+    input <-
+        requested (resolveEvidenceInput (freshId 2 env) (recordedBy env) (envRecordedAt env) request)
     committed <- commitCommands env state (WriteEvidence (AcquireEvidence evidence input) :| [])
     pure (respond committed (RegisterEvidenceResponse . flip displayEvidenceIn evidence . bookEvidence))
     where

@@ -31,7 +31,7 @@ supersedeAssessment env state request = do
                 <$> resolved (resolveAssessment (bookAssessments state) (saOld request))
                 <*> resolveAssessmentInput
                     state
-                    (envActor env)
+                    (recordedBy env)
                     (utctDay (envRecordedAt env))
                     (factKnowledge env)
                     (saAssessment request)

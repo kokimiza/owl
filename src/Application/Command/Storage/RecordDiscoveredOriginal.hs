@@ -51,7 +51,7 @@ recordDiscoveredOriginal env state request =
                 location
                 S.ContentHashVerified
                 now
-                (envActor env)
+                (recordedBy env)
                 "sha256/evidence/1"
                 (Just (discoveredExpected request))
                 (Just (discoveredObserved request))

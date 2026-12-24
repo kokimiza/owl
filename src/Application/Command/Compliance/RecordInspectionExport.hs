@@ -27,7 +27,7 @@ recordInspectionExport env state (InspectionRequest period rows) =
                         Nothing
                         P.ExportedForInspection
                         (envRecordedAt env)
-                        (envActor env)
+                        (recordedBy env)
                         detail
                         Nothing
         detail = T.show (rangeStart period) <> "/" <> T.show (rangeEnd period)

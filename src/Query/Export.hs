@@ -73,9 +73,11 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 
+import Domain.Actor (subjectNameIn)
 import Domain.Asset (allResources)
 import Domain.Book
     ( BookState
+    , bookActors
     , bookAssets
     , bookChart
     , bookClearing
@@ -311,7 +313,6 @@ import Domain.Reporting
     , statementPolicies
     , statementStatus
     )
-import Domain.Shared.Actor (actorNameText)
 import Domain.Shared.DateRange (rangeEnd, rangeStart)
 import Domain.Shared.Digest (digestAlgorithm, digestHex)
 import Domain.Shared.Id (Id (..), Kind (..), LineId (..), displayId, displayPolicyRef)
@@ -2015,7 +2016,7 @@ inspectionExport format scope state projection = do
             , ("offices", ValueList (map officeValue offices))
             , ("reports", ValueList reports)
             , ("evidence", ValueList (map evidenceValue evidence))
-            , ("decisions", ValueList (map decisionDetailValue decisions))
+            , ("decisions", ValueList (map (decisionDetailValue state) decisions))
             , ("tax", taxValue state)
             , ("preservation", preservationValue state)
             , ("taxpayer", taxpayerValue state)
@@ -2192,8 +2193,8 @@ refusePartialScope scope
     | otherwise = Right ()
 
 
-decisionDetailValue :: AccountingDecision -> ExportValue
-decisionDetailValue decision =
+decisionDetailValue :: BookState -> AccountingDecision -> ExportValue
+decisionDetailValue state decision =
     ValueObject
         [ ("id", text (idText (decisionId decision)))
         , ("kind", text (decisionKindCode (inputKind input)))
@@ -2203,7 +2204,7 @@ decisionDetailValue decision =
         , ("decided_on", text (dayText (inputDecidedOn input)))
         , ("effective_on", text (dayText (inputEffectiveOn input)))
         , ("status", decisionStatusValue (decisionStatus decision))
-        , ("actor", text (actorNameText (inputActor input)))
+        , ("actor", text (subjectNameIn (bookActors state) (inputActor input)))
         , ("manual", ValueBool (inputManual input))
         , ("subjects", ValueList (map (text . nodeRefId . EntityNode) (toList (inputSubjects input))))
         ,
@@ -2432,7 +2433,7 @@ preservationValue state =
     ValueObject
         [ ("classifications", ValueList (map classificationValue classifications))
         , ("obligations", ValueList (map obligationValue obligations))
-        , ("records", ValueList (map preservationRecordValue records))
+        , ("records", ValueList (map (preservationRecordValue state) records))
         , ("declarations", ValueList (map declarationValue declarations))
         , ("assessments", ValueList (map complianceValue assessments))
         ]
@@ -2511,15 +2512,15 @@ retentionRecordValue record =
         ]
 
 
-preservationRecordValue :: PreservationRecord -> ExportValue
-preservationRecordValue record =
+preservationRecordValue :: BookState -> PreservationRecord -> ExportValue
+preservationRecordValue state record =
     ValueObject
         [ ("id", text (idText (recordId record)))
         , ("evidence_id", text (idText (recordEvidence record)))
         , ("obligation_id", maybeText (idText <$> recordObligation record))
         , ("measure", text (T.pack (show (recordMeasure record))))
         , ("performed_at", text (T.show (recordPerformedAt record)))
-        , ("performed_by", text (actorNameText (recordPerformedBy record)))
+        , ("performed_by", text (subjectNameIn (bookActors state) (recordPerformedBy record)))
         , ("detail", text (recordDetail record))
         , ("location_id", maybeText (idText <$> recordLocation record))
         ]
@@ -2690,7 +2691,7 @@ correctionsValue scope state =
         ,
             ( "decisions"
             , ValueList
-                [ decisionDetailValue decision
+                [ decisionDetailValue state decision
                 | decision <- allDecisions (bookDecisions state)
                 , case decisionStatus decision of
                     Decision.Superseded _ _ -> True
