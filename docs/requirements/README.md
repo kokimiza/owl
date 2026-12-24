@@ -55,6 +55,8 @@
   - [8.29. 源泉徴収と申告後の事象](08-functional/29-tax-filing-events.md)
   - [8.30. エージェント主体と承継時のアクセス](08-functional/30-agent-succession-access.md)
   - [8.31. 探索・類似検索（shittaka）](08-functional/31-exploratory-search.md)
+  - [8.32. 類似に基づく候補の提示](08-functional/32-similarity-suggestions.md)
+  - [8.33. 制作台帳（リソース管理）](08-functional/33-production-ledger.md)
 - [9. 追跡可能性に関する要件](09-traceability.md)
 - [10. 訂正および取消に関する要件](10-correction.md)
 - [11. 会計期間および締め管理](11-closing.md)
