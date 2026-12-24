@@ -5,10 +5,11 @@
 -}
 module Infrastructure.Sync.MembersSpec (spec) where
 
-import Data.Foldable (for_)
+import Data.Foldable (for_, sequenceA_, traverse_)
 import Data.IORef (modifyIORef', newIORef, readIORef)
-import Data.List (isSuffixOf, sort)
+import Data.List (isSuffixOf, sort, sortOn)
 import Data.UUID.Types (UUID)
+import System.Directory (createDirectory, removeDirectory)
 import System.FilePath ((</>))
 import Test.Hspec
 
@@ -18,6 +19,7 @@ import Data.Set qualified as Set
 import Application.Command.Book.CreateBook (createBook)
 import Application.Command.Fact.RecordFact (recordFact)
 import Application.Port.Fact.RecordFact
+import Domain.Book (bookMembership)
 import Domain.Fact (InitialFactStatus (..))
 import Domain.Membership (MemberRole (..))
 import Domain.Shared.Actor (declaredUser)
@@ -90,6 +92,72 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
             deliver id owner stopped
             stopped `hasEverythingOf` owner
             record stopped
+    it "FR-DST-010 makes one and the same merge once every branch has arrived, whatever the order" $
+        withThree \_ owner second third -> do
+            deliver id owner second
+            traverse_ record [owner, second, third]
+            recorded <- length <$> syncInventory (deviceRoot owner)
+            deliverAll [owner, second, third]
+            -- 受け取っている間は、途中の組み合わせを統合しない
+            arrived <- length <$> syncInventory (deviceRoot owner)
+            arrived `shouldBe` recorded + 2
+            traverse_ settle [owner, second, third]
+            traverse_ (`hasEverythingOf` owner) [second, third]
+            merged <- tipsOf owner
+            length merged `shouldBe` 1
+    it "FR-DST-010 leaves the merge to the first device in turn, and takes over when it stays away" $
+        withThree \_ owner second third -> do
+            deliver id owner second
+            traverse_ record [owner, second, third]
+            deliverAll [owner, second, third]
+            membership <- bookMembership . openedState <$> open owner
+            let
+                devices = [owner, second, third]
+                rounds d = quietRoundsFor (Id (devicePeer d)) membership
+                inTurn = sortOn rounds devices
+                merges d = mergeInTurn (deviceKeys d) (deviceRoot d) (devicePeer d)
+            map rounds inTurn `shouldBe` [1, 4, 7]
+            -- 一巡だけ静かなら、先頭の端末だけが統合する
+            traverse (`merges` 1) inTurn `shouldReturn` [True, False, False]
+            tips <- traverse (fmap length . tipsOf) inTurn
+            tips `shouldBe` [1, 3, 3]
+            -- 先頭の統合が届かなければ、次の端末が自分の順番で統合する。同じ末端なので同じ統合になる
+            traverse (`merges` 4) (drop 1 inTurn) `shouldReturn` [True, False]
+            taken <- traverse tipsOf (take 2 inTurn)
+            Set.size (Set.fromList taken) `shouldBe` 1
+    it "FR-DST-010 FR-MEM-005 does not wait for the turn of a revoked device" $
+        withThree \code owner second third -> do
+            membership <- bookMembership . openedState <$> open owner
+            let
+                rounds state d = quietRoundsFor (Id (devicePeer d)) state
+                (gone, stays) =
+                    if rounds membership second < rounds membership third then (second, third) else (third, second)
+            session <- open owner
+            _ <- revokeWithRotation session (Id (devicePeer gone)) lost code >>= accepted
+            remaining <- bookMembership . openedState <$> open owner
+            sort (map (rounds remaining) [owner, stays]) `shouldBe` [1, 4]
+    it "NFR-REL-001 tries the merge again when it could not be saved" $
+        withThree \_ owner _ third -> do
+            traverse_ record [owner, third]
+            deliver id third owner
+            let
+                merge = mergeInTurn (deviceKeys owner) (deviceRoot owner) (devicePeer owner) 100
+                lock = deviceRoot owner </> ".owl" </> "lock"
+            createDirectory lock
+            merge `shouldReturn` False
+            removeDirectory lock
+            merge `shouldReturn` True
+            joined <- tipsOf owner
+            length joined `shouldBe` 1
+    it "FR-DST-006 a write made before the merge merges first instead of being refused" $
+        withThree \_ owner _ third -> do
+            traverse_ record [owner, third]
+            deliver id third owner
+            branches <- tipsOf owner
+            length branches `shouldBe` 2
+            record owner
+            joined <- tipsOf owner
+            length joined `shouldBe` 1
 
 
 lost :: Reason
@@ -195,6 +263,17 @@ deliver order from to = do
         for_ held \bytes ->
             receiveObject (deviceKeys to) (deviceRoot to) (devicePeer to) (devicePeer from) objectId bytes
                 >>= accepted
+
+
+-- | すべての組の間で、互いに持っていないものを届ける。
+deliverAll :: [Device] -> IO ()
+deliverAll devices =
+    sequenceA_ [deliver id from to | from <- devices, to <- devices, devicePeer from /= devicePeer to]
+
+
+-- | 受信が落ち着いたとき（9.11.7）。
+settle :: Device -> IO ()
+settle d = mergeIfPossible (deviceKeys d) (deviceRoot d) (devicePeer d) `shouldReturn` Right Nothing
 
 
 tipsOf :: Device -> IO [String]

@@ -21,6 +21,8 @@ module Infrastructure.Sync.Store
     , ownManifestBytes
     , receiveManifest
     , mergeIfPossible
+    , mergeInTurn
+    , quietRoundsFor
     , syncConflicts
     , resolveConflict
     , ResolveFailure (..)
@@ -28,13 +30,14 @@ module Infrastructure.Sync.Store
     )
 where
 
-import Control.Monad (filterM, foldM, forM, unless, when)
+import Control.Monad (filterM, foldM, forM, unless, void, when)
 import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Crypto.Error (CryptoFailable (..))
 import Data.Aeson (Value, object, (.:), (.=))
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
+import Data.Either (isRight)
 import Data.Foldable (for_, toList)
 import Data.List (sort)
 import Data.List.NonEmpty (NonEmpty (..))
@@ -81,8 +84,12 @@ import Domain.Event (DomainEvent (..))
 import Domain.Membership
     ( Member
     , MembershipEvent (..)
+    , MembershipState
     , Permission (..)
+    , currentMember
+    , findAllMembers
     , hasPermissionAt
+    , memberPeer
     , memberSigningKey
     , memberSigningKeyBytes
     , membershipEpoch
@@ -92,7 +99,7 @@ import Domain.Membership
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Digest (sha256)
 import Domain.Shared.Epoch (Epoch (..))
-import Domain.Shared.Id (Id (..), Kind (KTx))
+import Domain.Shared.Id (Id (..), Kind (KPeer, KTx))
 import Infrastructure.ActorValidation
     ( ActorValidationError (..)
     , validateActorTx
@@ -208,7 +215,6 @@ data Promotion = Promotion {
     promotedCount :: Int
     , promotionWaiting :: Int
     , promotionRejected :: Int
-    , promotionConflict :: Maybe MergeError
     }
     deriving stock (Eq, Show)
 
@@ -241,7 +247,7 @@ receiveObject
     :: KeyStore -> FilePath -> UUID -> UUID -> UUID -> ByteString -> IO (Either StoreError Promotion)
 receiveObject keys root peer from objectId bytes
     | BS.length bytes > maxObjectBytes =
-        pure (Right (Promotion 0 0 1 Nothing))
+        pure (Right (Promotion 0 0 1))
     | otherwise = do
         known <- syncInventory root
         if objectId `elem` known
@@ -249,11 +255,11 @@ receiveObject keys root peer from objectId bytes
                 existing <- existingBytes root objectId
                 same <- maybe (pure False) (sameSigned objectId bytes) existing
                 if same
-                    then pure (Right (Promotion 0 0 0 Nothing))
+                    then pure (Right (Promotion 0 0 0))
                     else do
                         Id evidenceId <- generateId
                         storeQuarantined root from evidenceId bytes (Just EquivocationReason)
-                        pure (Right (Promotion 0 0 1 Nothing))
+                        pure (Right (Promotion 0 0 1))
             else do
                 storeQuarantined root from objectId bytes Nothing
                 promoteQuarantine keys root peer
@@ -584,13 +590,13 @@ data Revoked
 
 
 {- | Quarantine のすべてを検証し、合格したものを親から順に正本へ移す。
-その後、分岐があれば統合を判断する（9.11.4）。
+分岐の統合は、受信が落ち着いてから 'mergeIfPossible' で判断する（9.11.7）。
 
 昇格した構成員の変更・鍵が、待っている記録を検証できるようにすることがある。最後の一つを受け取った後には次の契機が
 ないので、新しい構成員・鍵が届かなくなるまで繰り返す（親を待つ記録は、一巡の中で親から順に判定する）。
 -}
 promoteQuarantine :: KeyStore -> FilePath -> UUID -> IO (Either StoreError Promotion)
-promoteQuarantine keys root peer = guarded $ withLock root peer (go False (Promotion 0 0 0 Nothing))
+promoteQuarantine keys root peer = guarded $ withLock root peer (go False (Promotion 0 0 0))
     where
         go adopting sofar =
             promoteOnce keys root peer adopting >>= \case
@@ -618,7 +624,7 @@ promoteOnce keys root peer adopting = do
     case loaded of
         Left e -> pure (Left e)
         Right stored -> case storedBookId stored of
-            Nothing -> pure (Right (Promotion 0 0 0 Nothing, Settled))
+            Nothing -> pure (Right (Promotion 0 0 0, Settled))
             Just book -> do
                 when adopting $
                     adoptKeys keys book peer (bookMembership (storedState stored)) (storedKeyEnvelopes stored)
@@ -649,13 +655,8 @@ promoteOnce keys root peer adopting = do
                     case filter ((== candidateObject c) . quarantinedObject) items of
                         q : _ -> writeMeta root q {quarantinedReason = Just reason}
                         [] -> pure ()
-                conflict <-
-                    if promoted > 0
-                        then do
-                            -- 届いた宣言に従って、この端末の値も消す。消せなければ、次に開いたときに消す
-                            _ <- eraseDeclaredLocked keys root peer
-                            mergeLocked keys root peer
-                        else pure Nothing
+                -- 届いた宣言に従って、この端末の値も消す。消せなければ、次に開いたときに消す
+                when (promoted > 0) (void (eraseDeclaredLocked keys root peer))
                 let
                     -- 前回の昇格の後、鍵を加える前に止まっていれば、鍵を待つ記録として現れる
                     keysMissing = not adopting && any ((== AwaitingKey) . snd) waitingItems
@@ -668,7 +669,6 @@ promoteOnce keys root peer adopting = do
                             promotedCount = promoted
                             , promotionWaiting = length waitingItems + length stillWaiting
                             , promotionRejected = length rejected + length domainRejected
-                            , promotionConflict = conflict
                             }
                         , next
                         )
@@ -1107,9 +1107,41 @@ writePromoted keys root peer book stored promoted = do
 -- * 統合・競合・解決
 
 
--- | 分岐していれば統合を試みる。競合があれば理由を返し、分岐のままにする。
+{- | 分岐していれば統合を試みる。競合があれば理由を返し、分岐のままにする。
+
+記録を一つ受け取るたびには行わない。端末ごとに違う途中の組み合わせを統合すると、別々の統合 Tx ができ、
+それをまた互いに統合し合う。すべての末端がそろってから行えば、どの端末でも同じ一つの統合 Tx になる（9.3.3）。
+-}
 mergeIfPossible :: KeyStore -> FilePath -> UUID -> IO (Either StoreError (Maybe MergeError))
 mergeIfPossible keys root peer = guarded $ withLock root peer (Right <$> mergeLocked keys root peer)
+
+
+{- | 受信が落ち着いたとき（正本が @quiet@ 巡の間変わらない）に、自分の順番なら統合する（9.11.7）。
+統合したか、競合で統合できないか、することがなければ 'True'。順番を待つ・保存できなかったなら 'False'（次の巡で試す）。
+
+端末が一斉に統合すると、見えている末端が少しでも違えば別々の統合 Tx ができ、それをまた一斉に統合し合って終わらない。
+順番をずらせば、先の端末の統合が届き、後の端末は統合せずに済む。先の端末がいなければ、次の端末が引き継ぐ。
+-}
+mergeInTurn :: KeyStore -> FilePath -> UUID -> Int -> IO Bool
+mergeInTurn keys root peer quiet = do
+    loaded <- loadBook keys root peer
+    case loaded of
+        Right stored
+            | maybe False isDiverged (storedLineage stored) ->
+                if quiet >= quietRoundsFor (Id peer) (bookMembership (storedState stored))
+                    then isRight <$> mergeIfPossible keys root peer
+                    else pure False
+            | otherwise -> pure True
+        Left _ -> pure False
+
+
+-- | 統合するまで、正本が変わらずにいる巡の数。有効な構成員の Peer ID の順に、一台ごとに 3 巡ずつ長く待つ。
+quietRoundsFor :: Id 'KPeer -> MembershipState -> Int
+quietRoundsFor peer membership = 1 + 3 * length (takeWhile (/= peer) turns)
+    where
+        turns =
+            sort
+                [memberPeer m | m <- findAllMembers membership, isJust (currentMember (memberPeer m) membership)]
 
 
 mergeLocked :: KeyStore -> FilePath -> UUID -> IO (Maybe MergeError)

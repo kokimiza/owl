@@ -335,7 +335,7 @@ spec = describe "Infrastructure.OpenBook.Redaction" $ do
                 _ <- redactAll f memos
                 object <- expectJust "the stored Tx" (Map.lookup tx (storedTxs stored))
                 receiveObject (fixtureKeys f) (fixtureRoot f) testPeer otherPeer (stxObject object) withText
-                    `shouldReturn` Right (Promotion 0 0 0 Nothing)
+                    `shouldReturn` Right (Promotion 0 0 0)
                 listQuarantine (fixtureRoot f) `shouldReturn` []
                 readStrict file >>= (`shouldNotBe` withText)
     where

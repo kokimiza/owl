@@ -134,6 +134,8 @@ data SyncHandler = SyncHandler {
       syncAuthenticated :: UUID -> IO ()
     , -- Discovery Lease の告知が届いた（送った端末・不透明な告知。検証は受け手）
       syncLeaseAnnounced :: UUID -> ByteString -> IO ()
+    , -- 正本が 'watchBook' の何巡の間変わっていないか。もう知らせなくてよければ 'True'
+      syncSettled :: Int -> IO Bool
     }
 
 
@@ -164,6 +166,7 @@ noSync =
         (\_ _ _ -> pure ())
         (const (pure ()))
         (\_ _ -> pure ())
+        (const (pure True))
 
 
 data EngineConfig = EngineConfig {
@@ -223,21 +226,30 @@ announce engine n hash = do
 {- | 帳簿（@root@）の自端末（@peer@）の Manifest を @interval@ マイクロ秒ごとに確かめ、変わったら番号と要約を告知する（9.9.1）。
 保存済みの期限内の Discovery Lease（@owl storage scan@ と受信が保存する）も、増えたら告知する（6.21.5）。
 読めない間は告知せず、次の確認で読めれば告知する。
+変わっていない間は、何巡そのままかを、受け手が済んだと答えるまで知らせる（分岐の統合の契機。9.11.7）。
 ponytail: 定期的な確認だけ。ファイルの変更通知は確認の間隔が問題になれば足す。
 -}
-watchBook :: KeyStore -> Int -> FilePath -> UUID -> Engine -> IO ()
-watchBook keys interval root peer engine = go Nothing
+watchBook :: KeyStore -> Int -> FilePath -> EngineConfig -> Engine -> IO ()
+watchBook keys interval root config engine = go Nothing (Just 0)
     where
-        go announced = do
+        peer = enginePeer config
+        -- quiet：変わっていない巡の数。受け手が済んだと答えたら 'Nothing'
+        go announced quiet = do
             digest <- try @IOException (manifestAnnouncement keys root peer)
             next <- case digest of
                 Right (Just current@(n, hash))
                     | Just current /= announced -> Just current <$ announce engine n hash
                 _ -> pure announced
+            quiet' <- case (digest, quiet) of
+                (Right current@(Just _), _) | current /= announced -> pure (Just 0)
+                (Right (Just _), Just n) -> do
+                    done <- syncSettled (engineSync config) (n + 1)
+                    pure (if done then Nothing else Just (n + 1))
+                _ -> pure quiet
             now <- getCurrentTime
             liveLeaseAnnouncements root now >>= announceLeases engine
             threadDelay interval
-            go next
+            go next quiet'
 
 
 -- | 認証済みの相手に原本の取得を求める（9.11.8）。hushway が動いていなければ 'False'。

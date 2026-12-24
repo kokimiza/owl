@@ -59,7 +59,8 @@ import Infrastructure.Storage.Discovery
     , verifyLeaseAnnouncement
     )
 import Infrastructure.Sync.Store
-    ( ownManifestBytes
+    ( mergeInTurn
+    , ownManifestBytes
     , receiveManifest
     , receiveObject
     , syncObjectBytes
@@ -100,6 +101,7 @@ bookSyncHandler keys root peer actor =
         , syncEvidenceFailed = \_ _ _ -> pure ()
         , syncAuthenticated = const (pure ())
         , syncLeaseAnnounced = receiveLease keys root peer actor
+        , syncSettled = mergeInTurn keys root peer
         }
     where
         fromMember :: UUID.UUID -> IO a -> IO ()

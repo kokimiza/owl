@@ -619,7 +619,7 @@ spec = parallel $ around withTempDir do
                     objectId : _ -> do
                         bytes <- syncObjectBytes root objectId >>= maybe (fail "no bytes") pure
                         receiveObject testKeys other testPeer otherPeer objectId bytes
-                            `shouldReturn` Right (Promotion 0 0 0 Nothing)
+                            `shouldReturn` Right (Promotion 0 0 0)
                         listQuarantine other `shouldReturn` []
                     [] -> expectationFailure "no missing objects"
 
@@ -663,7 +663,7 @@ spec = parallel $ around withTempDir do
             saveAll root (recordedTxs h)
             Id objectId <- generateId
             receiveObject testKeys root testPeer otherPeer objectId (BS.replicate (17 * 1024 * 1024) 0)
-                `shouldReturn` Right (Promotion 0 0 1 Nothing)
+                `shouldReturn` Right (Promotion 0 0 1)
             listQuarantine root `shouldReturn` []
 
         it "rejects a rolled-back manifest" \root -> do

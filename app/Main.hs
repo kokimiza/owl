@@ -132,7 +132,7 @@ address t = maybe (failLaunch (BadAddress t)) pure (parseAddress t)
 -- | hushway を監督しながら、この端末の Manifest の更新を 2 秒ごとに告知する（画面を閉じると止まる）。
 live :: EngineConfig -> FilePath -> (Telemetry -> IO ()) -> (EngineStop -> IO ()) -> IO ()
 live config book heard lost =
-    withEngine config (EngineEvents heard lost) (watchBook osKeyStore 2000000 book (enginePeer config))
+    withEngine config (EngineEvents heard lost) (watchBook osKeyStore 2000000 book config)
 
 
 engineConfig :: UUID -> FilePath -> Text -> [Text] -> IO EngineConfig

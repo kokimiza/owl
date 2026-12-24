@@ -43,7 +43,7 @@ serveBook keys root config heard =
                     (\telemetry -> getCurrentTime >>= \now -> change (observe now telemetry))
                     (change . loseEngine)
         withEngine config events \engine ->
-            bracket (forkIO (watchBook keys 2000000 root (enginePeer config) engine)) killThread \_ ->
+            bracket (forkIO (watchBook keys 2000000 root config engine)) killThread \_ ->
                 monitor root heard started pulse engine
     where
         -- Ctrl+C は利用者による停止で、異常終了ではない

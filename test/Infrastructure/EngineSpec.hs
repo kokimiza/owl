@@ -7,7 +7,7 @@ module Infrastructure.EngineSpec (spec) where
 import Control.Concurrent (forkIO, killThread, threadDelay)
 import Control.Concurrent.Chan (Chan, newChan, readChan, writeChan)
 import Control.Exception (bracket)
-import Control.Monad (forever)
+import Control.Monad (forever, replicateM)
 import Data.Foldable (traverse_)
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.Text (Text)
@@ -228,7 +228,7 @@ spec = do
             withTempDir \book ->
                 withWatched (config exe peerA any0 [] (testAuth peerA)) \alice aliceSeen ->
                     bracket
-                        (forkIO (watchBook testKeys 50000 book peerA alice))
+                        (forkIO (watchBook testKeys 50000 book (config exe peerA any0 [] (testAuth peerA)) alice))
                         killThread
                         \_ -> do
                             addr <- expectSeen aliceSeen "alice listening" listeningOn
@@ -252,6 +252,28 @@ spec = do
                                 -- 変わらない間は告知し直さない
                                 sent <- collectFor 500000 aliceSeen
                                 length [n | Heard (Announced n _) <- sent, n == 2] `shouldBe` 1
+        it
+            "FR-DST-006 9.11.7 tells how long the book has been quiet, until the receiver is done, and again after a change"
+            $ do
+                exe <- hushwayExecutable
+                any0 <- loopback "0"
+                told <- newChan
+                withTempDir \book -> do
+                    let
+                        watched =
+                            (config exe peerA any0 [] (testAuth peerA)) {
+                                engineSync = noSync {syncSettled = \quiet -> (quiet >= 3) <$ writeChan told quiet}
+                                }
+                        next = timeout 10000000 (readChan told)
+                    withWatched watched \alice _ ->
+                        bracket (forkIO (watchBook testKeys 50000 book watched alice)) killThread \_ -> do
+                            -- 帳簿がまだない間は知らせない
+                            timeout 300000 (readChan told) `shouldReturn` Nothing
+                            created <- recorded =<< runUseCase' book (\env st -> createBook env st createRequest)
+                            replicateM 3 next `shouldReturn` map Just [1, 2, 3]
+                            timeout 300000 (readChan told) `shouldReturn` Nothing
+                            _ <- recorded =<< runUseCase created \env st -> recordTransaction env st purchase
+                            replicateM 3 next `shouldReturn` map Just [1, 2, 3]
         it "FR-SYN-003 NFR-REL-005 an announcement made before hushway is up is sent once it is" $ do
             exe <- hushwayExecutable
             any0 <- loopback "0"
@@ -300,7 +322,7 @@ spec = do
                         bobAt <- required "address" . parseAddress =<< expectSeen bobSeen "bob listening" listeningOn
                         withWatched (config exe peerA any0 [bobAt] (testAuth peerA)) \alice _ ->
                             bracket
-                                (forkIO (watchBook testKeys 50000 book peerA alice))
+                                (forkIO (watchBook testKeys 50000 book (config exe peerA any0 [] (testAuth peerA)) alice))
                                 killThread
                                 \_ -> do
                                     next `shouldReturn` Just (peerA, early)
