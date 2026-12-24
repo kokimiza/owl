@@ -1139,7 +1139,17 @@ impl Driver {
         request
     }
 
-    /// 自端末の更新の後に、在庫を owl に求め直す。
+    /// 持っている在庫が古くなったので、求め直す。返事を待っている間なら、届いた後にもう一度だけ求める
+    /// （同じ問い合わせを重ねて owl を埋めない）。
+    fn expire_inventory(&mut self) {
+        self.inventory_known = false;
+        match &mut self.refresh {
+            Some((_, again)) => *again = true,
+            None => self.refresh_inventory(),
+        }
+    }
+
+    /// 在庫を owl に求める。
     fn refresh_inventory(&mut self) {
         let request = self.request();
         self.refresh = Some((request, false));
@@ -1149,9 +1159,10 @@ impl Driver {
 
     fn start_sync(&mut self, conn_id: ConnId) {
         if !self.inventory_known {
-            let request = self.request();
-            self.pending
-                .push(Event::InventoryRequest { request });
+            // 届けば、未開始の接続の照合をまとめて始める
+            if self.refresh.is_none() {
+                self.refresh_inventory();
+            }
             return;
         }
         if let Some(conn) = self
@@ -1323,7 +1334,7 @@ impl Driver {
         }
         if now.duration_since(self.last_anti_entropy) >= ANTI_ENTROPY_INTERVAL {
             self.last_anti_entropy = now;
-            self.inventory_known = false;
+            self.expire_inventory();
             let conns: Vec<ConnId> = self
                 .conns
                 .iter()
@@ -1608,12 +1619,7 @@ impl Driver {
                 // 自端末が更新されたので在庫は古い。古い在庫のまま告知すると、照合しに来た相手に
                 // 「差がない」と答えてしまうため、在庫を求め直し、届いてから告知を流す
                 self.held_announcement = Some((seq, hash));
-                self.inventory_known = false;
-                match &mut self.refresh {
-                    // 求め直しの最中なら、届いた後にもう一度だけ求める（要求を溜め込まない）
-                    Some((_, again)) => *again = true,
-                    None => self.refresh_inventory(),
-                }
+                self.expire_inventory();
             },
             Command::Inventory { request, ids } => {
                 self.inventory = ids.into_iter().collect();
@@ -1750,7 +1756,7 @@ impl Driver {
                 }
             },
             Command::SyncNow { conn } => {
-                self.inventory_known = false;
+                self.expire_inventory();
                 let conns: Vec<ConnId> = self
                     .conns
                     .iter()

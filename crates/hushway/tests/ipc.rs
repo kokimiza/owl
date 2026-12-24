@@ -499,3 +499,33 @@ async fn nfr_rel_005_events_keep_flowing_while_the_driver_takes_no_commands() ->
     }
     timeout(LIMIT, driver).await??
 }
+
+/// 在庫の返事を待つ間、同じ問い合わせを重ねない（端末が増えても owl を問い合わせで埋めない）。
+#[tokio::test]
+async fn fr_syn_004_the_inventory_is_asked_once_until_it_is_answered() -> TestResult {
+    let (mut alice, _a) = engine();
+    let (mut bob, _b) = engine();
+    alice.send(start(ALICE, local())).await?;
+    bob.send(start(BOB, local())).await?;
+    let from_engine::Body::Telemetry(listening) = bob.until(is_listening).await? else {
+        panic!("bob listens");
+    };
+    let bob_addr = listening.address.ok_or("an address")?;
+    alice
+        .send(request(to_engine::Body::Connect(wire::Connect { to: Some(bob_addr) })))
+        .await?;
+    let (alice_conn, bob_conn) =
+        tokio::join!(authenticate(&mut alice, ALICE), authenticate(&mut bob, BOB));
+    let (_alice_conn, _bob_conn) = (alice_conn?, bob_conn?);
+    let mut asked = 0;
+    let _elapsed = timeout(Duration::from_secs(4), async {
+        loop {
+            if let Ok(Some(from_engine::Body::InventoryRequest(_))) = alice.next().await {
+                asked += 1;
+            }
+        }
+    })
+    .await;
+    assert_eq!(asked, 1);
+    Ok(())
+}
