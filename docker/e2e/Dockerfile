@@ -42,7 +42,7 @@ COPY CHANGELOG.md ./
 RUN --mount=type=cache,target=/root/.cache/cabal \
     --mount=type=cache,target=/root/.local/state/cabal \
     --mount=type=cache,target=/src/dist-newstyle \
-    cabal build all && cp "$(cabal list-bin exe:owl)" /out/owl
+    cabal build all -j16 --semaphore && cp "$(cabal list-bin exe:owl)" /out/owl
 
 FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive

@@ -40,10 +40,10 @@ class Failed(Exception):
 
 
 class Peer:
-    def __init__(self, service, address):
+    def __init__(self, service, address, container=None):
         self.service = service
         self.address = address
-        self.container = f"owl-e2e-{service}-1"
+        self.container = container or f"owl-e2e-{service}-1"
 
     @property
     def endpoint(self):

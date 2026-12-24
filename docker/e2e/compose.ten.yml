@@ -1,0 +1,23 @@
+# 10 台の結合テストの端末（test/e2e/ten_peers.py が起動・停止する）。
+# 1 台あたりのメモリを 768 MB に抑え、合計でも Docker に許した量（16 GB）に収める。
+name: owl-e2e-ten
+
+services:
+  peer:
+    image: owl-e2e
+    mem_limit: 768m
+    deploy:
+      replicas: 10
+    healthcheck:
+      test: ["CMD", "test", "-f", "/run/owl-ready"]
+      interval: 1s
+      retries: 30
+    networks:
+      - lan
+
+networks:
+  lan:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.31.10.0/24

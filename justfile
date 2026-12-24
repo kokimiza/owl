@@ -60,12 +60,13 @@ bench-compare pattern="":
     -{{python}} bench/run.py bench/refactor.csv "{{pattern}}"
     {{python}} bench/compare.py bench/green.csv bench/refactor.csv 5 "{{pattern}}"
 
-# 2 台の結合テスト（Docker の Linux コンテナ 2 台を実 QUIC と mDNS でつなぐ。test/e2e/two_peers.py）
+# 2 台と 10 台の結合テスト（Docker の Linux コンテナを実 QUIC と mDNS でつなぐ。test/e2e/{two,ten}_peers.py）
 e2e-image:
     docker build -f docker/e2e/Dockerfile -t owl-e2e .
 
 e2e: e2e-image
     {{python}} test/e2e/two_peers.py
+    {{python}} test/e2e/ten_peers.py
 
 # CI と同じ検査（ベンチは比較せず、すべて動くことを確かめる）
 ci: lint test bench
