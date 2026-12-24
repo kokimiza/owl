@@ -18,7 +18,7 @@ use zeroize::Zeroize;
 use crate::auth::{MAX_PAIR_PAYLOAD, MAX_PROOF, PeerId, RejectReason, Role};
 use crate::discovery::{HashMode, ScanError, ScanLimits, ScanReport};
 use crate::gossip::{MAX_LEASE_ANNOUNCEMENT, ManifestHash};
-use crate::node::{self, Command, ConnId, Event, NodeError, Telemetry};
+use crate::node::{self, Command, ConnId, Event, Node, NodeError, Telemetry};
 use crate::sync::ObjectId;
 
 /// プロトコルの版。
@@ -832,7 +832,7 @@ where
     let Request::Start { peer, listen, discovery } = decode_request(&first)? else {
         return Err(IpcError::OutOfOrder);
     };
-    let mut node = match node::start_with_discovery(peer, listen, discovery).await {
+    let node = match node::start_with_discovery(peer, listen, discovery).await {
         Ok(node) => node,
         Err(e) => {
             let failure = start_failure(&e);
@@ -840,42 +840,76 @@ where
             return Err(IpcError::StartFailed(failure));
         },
     };
+    relay(reader, writer, node).await
+}
+
+/// owl の指示を駆動部へ、駆動部の知らせを owl へ渡し続ける。owl が閉じたら `Ok` で終わる。
+///
+/// # Errors
+///
+/// IPC の失敗、順序や値が定義に合わないメッセージ。
+pub async fn relay<R, W>(reader: R, writer: W, node: Node) -> Result<(), IpcError>
+where
+    R: AsyncRead + Unpin + Send + 'static,
+    W: AsyncWrite + Unpin,
+{
     // 読み込みは取り消せないので別のタスクで行い、確かめた指示だけを受け取る
-    let (requests, mut inbox) = mpsc::channel(CHANNEL);
+    let (requests, inbox) = mpsc::channel(CHANNEL);
     drop(tokio::spawn(read_requests(reader, requests)));
-    let (scans, mut scan_results) = mpsc::channel::<Vec<u8>>(CHANNEL);
-    loop {
-        tokio::select! {
-            request = inbox.recv() => match request {
-                Some(Ok(Request::Command(command))) => {
-                    if node.commands.send(command.into()).await.is_err() {
-                        return Ok(());
-                    }
-                },
-                Some(Ok(Request::Scan { request, root, limits, mode })) => {
-                    // 走査は同期・QUIC の駆動を止めないよう別のスレッドで行う。
-                    let scans = scans.clone();
-                    drop(tokio::task::spawn_blocking(move || {
-                        let result = crate::discovery::scan(&root, limits, mode);
-                        for message in encode_scan_results(request, &result) {
-                            if scans.blocking_send(message).is_err() {
-                                return;
-                            }
+    let (scans, scan_results) = mpsc::channel::<Vec<u8>>(CHANNEL);
+    // 二つの向きは互いを待たせない。駆動部は知らせを渡し終えるまで指示を読まないので、指示を渡すのを
+    // 待つ間に知らせを読まなければ、両方の列が満ちたときに永久に止まる
+    tokio::select! {
+        ended = forward_requests(inbox, node.commands, scans) => ended,
+        ended = forward_events(writer, node.events, scan_results) => ended,
+    }
+}
+
+/// 確かめた指示を駆動部に渡し、走査を始める。
+async fn forward_requests(
+    mut inbox: mpsc::Receiver<Result<Request, IpcError>>,
+    commands: mpsc::Sender<Command>,
+    scans: mpsc::Sender<Vec<u8>>,
+) -> Result<(), IpcError> {
+    while let Some(request) = inbox.recv().await {
+        match request? {
+            Request::Command(command) => {
+                if commands.send(command.into()).await.is_err() {
+                    return Ok(());
+                }
+            },
+            Request::Scan { request, root, limits, mode } => {
+                // 走査は同期・QUIC の駆動を止めないよう別のスレッドで行う。
+                let scans = scans.clone();
+                drop(tokio::task::spawn_blocking(move || {
+                    let result = crate::discovery::scan(&root, limits, mode);
+                    for message in encode_scan_results(request, &result) {
+                        if scans.blocking_send(message).is_err() {
+                            return;
                         }
-                    }));
-                },
-                Some(Ok(Request::Start { .. })) => return Err(IpcError::OutOfOrder),
-                Some(Err(e)) => return Err(e),
-                None => return Ok(()),
+                    }
+                }));
             },
-            message = scan_results.recv() => match message {
-                Some(message) => write_frame(&mut writer, message).await?,
-                None => return Ok(()),
-            },
-            event = node.events.recv() => match event {
-                Some(event) => write_frame(&mut writer, encode_event(&event)).await?,
-                None => return Ok(()),
-            },
+            Request::Start { .. } => return Err(IpcError::OutOfOrder),
+        }
+    }
+    Ok(())
+}
+
+/// 駆動部の知らせと走査の結果を owl に書く。
+async fn forward_events<W: AsyncWrite + Unpin>(
+    mut writer: W,
+    mut events: mpsc::Receiver<Event>,
+    mut scan_results: mpsc::Receiver<Vec<u8>>,
+) -> Result<(), IpcError> {
+    loop {
+        let message = tokio::select! {
+            message = scan_results.recv() => message,
+            event = events.recv() => event.as_ref().map(encode_event),
+        };
+        match message {
+            Some(message) => write_frame(&mut writer, message).await?,
+            None => return Ok(()),
         }
     }
 }

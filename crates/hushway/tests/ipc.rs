@@ -19,9 +19,10 @@ use hushway::ipc::{
     self, IpcError, MAX_MESSAGE, NodeCommand, Request, SessionToken, VERSION, decode_request,
     encode_event, read_frame, write_frame,
 };
-use hushway::node::{ConnId, Event, Telemetry};
+use hushway::node::{ConnId, Event, Node, Telemetry};
 use prost::Message;
 use tokio::io::{AsyncWriteExt, DuplexStream, ReadHalf, WriteHalf, duplex, split};
+use tokio::sync::mpsc;
 use tokio::time::timeout;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -461,4 +462,40 @@ async fn fr_syn_003_fr_syn_004_two_engines_authenticate_and_gossip_through_owl()
     assert_eq!((m.origin, m.seq, m.hash), (ALICE.0.to_vec(), 4, vec![7; 32]));
     answering.abort();
     Ok(())
+}
+
+/// 駆動部が知らせを渡し終えるまで指示を読めなくても、知らせは流れ続ける（互いを待って止まらない）。
+#[tokio::test]
+async fn nfr_rel_005_events_keep_flowing_while_the_driver_takes_no_commands() -> TestResult {
+    const EVENTS: u64 = 200;
+    let (owl_side, engine_side) = duplex(64 * 1024);
+    let (engine_reader, engine_writer) = split(engine_side);
+    let (commands, mut taken) = mpsc::channel(1);
+    let (outbox, events) = mpsc::channel(1);
+    let node = Node { addr: local(), commands, events };
+    let _relay = tokio::spawn(ipc::relay(engine_reader, engine_writer, node));
+    let (reader, writer) = split(owl_side);
+    let mut owl = Owl { reader, writer };
+    for _ in 0..EVENTS {
+        owl.send(request(to_engine::Body::SyncNow(wire::SyncNow { conn: 0 })))
+            .await?;
+    }
+    let driver = tokio::spawn(async move {
+        for request in 0..EVENTS {
+            outbox
+                .send(Event::InventoryRequest { request })
+                .await?;
+        }
+        for _ in 0..EVENTS {
+            let _command = taken.recv().await.ok_or("commands closed")?;
+        }
+        TestResult::Ok(())
+    });
+    for wanted in 0..EVENTS {
+        let Some(from_engine::Body::InventoryRequest(asked)) = owl.next().await? else {
+            panic!("an inventory request");
+        };
+        assert_eq!(asked.request, wanted);
+    }
+    timeout(LIMIT, driver).await??
 }
