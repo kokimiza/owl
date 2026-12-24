@@ -413,8 +413,9 @@ loadObserved useCache keys root peer observed = do
                            ]
                 unpacked = [(file, decodePack bytes) | (file, Right bytes) <- zip packs packContents]
             traverse_ (either throwIO (const (pure ()))) packContents
+            -- 復号と解析はオブジェクトごとに独立なので、同時に行う
             readObjects <-
-                traverse (\(named, file, content) -> readKnown known book (named, file) content) located
+                overAll (\(named, file, content) -> readKnown known book (named, file) content) located
             let
                 decoded = map fst readObjects <> [Left (Unreadable file reason) | (file, Left reason) <- unpacked]
                 verified = Map.fromList (mapMaybe snd readObjects)

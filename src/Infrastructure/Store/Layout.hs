@@ -42,6 +42,7 @@ module Infrastructure.Store.Layout
     , leftovers
     , readStrict
     , readAllResults
+    , overAll
     )
 where
 
@@ -50,6 +51,7 @@ import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
 import Control.Exception
     ( IOException
     , SomeException
+    , evaluate
     , finally
     , mask
     , onException
@@ -57,7 +59,7 @@ import Control.Exception
     , try
     , tryJust
     )
-import Control.Monad (guard, (<=<))
+import Control.Monad (guard, (<=<), (>=>))
 import Data.Aeson (object, (.:), (.=))
 import Data.ByteString (ByteString)
 import Data.Data (Data)
@@ -374,21 +376,25 @@ readStrict :: FilePath -> IO ByteString
 readStrict = BS.readFile
 
 
-{- | 複数のファイルを、いくつかのスレッドで同時に読む（結果は @paths@ の順）。帳簿の読込は全オブジェクトの
-ファイルを読み、ファイルを開くときの待ち時間が大半を占める（Windows ではとくに大きい）ので、同時に読んで
-待ち時間を重ねる（設計書 12.4）。
+{- | 複数のファイルを同時に読む（結果は @paths@ の順）。帳簿の読込は全オブジェクトのファイルを読み、ファイルを開くときの
+待ち時間が大半を占める（Windows ではとくに大きい）ので、同時に読んで待ち時間を重ねる（設計書 12.4）。
 ファイルごとの IO の失敗は、そのファイルの結果として返す（どのファイルが読めないかを呼び出し側が判断する）。
-それ以外の例外は、すべてのスレッドが終わるのを待ってから、最も前の組のものをそのまま投げる。
-呼び出し側が中断されたとき（非同期例外）は、ほかのスレッドを止める。
-ponytail: スレッドの数は固定。記憶装置ごとに最適な数が違うと分かったら、測って決める。
 -}
 readAllResults :: [FilePath] -> IO [Either IOException ByteString]
-readAllResults paths = mask \restore -> do
+readAllResults = overAll (try @IOException . readStrict)
+
+
+{- | それぞれに @action@ を、いくつかのスレッドで同時に行う（結果は元の順で、WHNF まで評価してある）。
+例外は、すべてのスレッドが終わるのを待ってから、最も前の組のものをそのまま投げる。
+呼び出し側が中断されたとき（非同期例外）は、ほかのスレッドを止める。
+ponytail: スレッドの数は固定。記憶装置や CPU ごとに最適な数が違うと分かったら、測って決める。
+-}
+overAll :: (a -> IO b) -> [a] -> IO [b]
+overAll action items = mask \restore -> do
     workers <- for groups \group -> do
         done <- newEmptyMVar
         worker <-
-            forkIO
-                (try @SomeException (restore (traverse (try @IOException . readStrict) group)) >>= putMVar done)
+            forkIO (try @SomeException (restore (traverse (action >=> evaluate) group)) >>= putMVar done)
         pure (worker, done)
     results <-
         restore (traverse (takeMVar . snd) workers) `onException` traverse_ (killThread . fst) workers
@@ -397,7 +403,7 @@ readAllResults paths = mask \restore -> do
     pure (concat (transpose chunks))
     where
         threads = 16
-        groups = [[path | (i, path) <- zip [0 :: Int ..] paths, i `mod` threads == k] | k <- [0 .. threads - 1]]
+        groups = [[item | (i, item) <- zip [0 :: Int ..] items, i `mod` threads == k] | k <- [0 .. threads - 1]]
 
 
 -- * ディスクへの同期
