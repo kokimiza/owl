@@ -1,0 +1,223 @@
+-- | 保存オブジェクトを Pack にまとめる（設計書 9.5.4）：形式の往復と拒否、まとめても帳簿が変わらないこと、中断と破損。
+module Infrastructure.Store.PackSpec (spec) where
+
+import Control.Concurrent (forkIO, newEmptyMVar, putMVar, takeMVar)
+import Control.Monad (replicateM, replicateM_)
+import Data.ByteString (ByteString)
+import Data.Either (isLeft)
+import Data.Foldable (for_, toList)
+import Data.List (sort, sortOn)
+import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
+import Data.Maybe (catMaybes, mapMaybe)
+import Data.UUID.Types (UUID)
+import System.Directory (createDirectoryIfMissing, removeFile)
+import System.FilePath (takeDirectory)
+import Test.Hspec
+import Test.QuickCheck
+
+import Data.ByteString qualified as BS
+import Data.ByteString.Lazy qualified as LBS
+import Data.Map.Strict qualified as Map
+import Data.UUID.Types qualified as UUID
+
+import Domain.Book (TxHeader (..))
+import Domain.Shared.Epoch (Epoch (..))
+import Infrastructure.Codec (encodeTxBody)
+import Infrastructure.Codec.Redactable (newSaltSeed)
+import Infrastructure.Store.Layout (readStrict)
+import Infrastructure.Store.Object (objectFiles, objectPath)
+import Infrastructure.Store.Pack
+import Infrastructure.Store.Tx
+import Infrastructure.Sync.Store (syncInventory, syncObjectBytes)
+import Support.Fixtures (expectRight)
+import Support.History (History (..), closingHistory)
+import Support.Store (saveHistory, sealTx, testKeys, testPeer)
+import Support.TempDir (withTempDir)
+
+
+spec :: Spec
+spec = describe "Infrastructure.Store.Pack" $ do
+    describe "9.5.4 形式" $ do
+        it "returns every object, byte for byte, in the order of the IDs" $ property $ forAll someObjects \objects ->
+            fmap decoded (nonEmpty objects) === fmap (const (Right (sortOn fst objects))) (nonEmpty objects)
+        it "refuses a pack that is cut short or continued" $ property $ forAll someObjects \objects ->
+            forAll (choose (1, 30)) \n -> case nonEmpty objects of
+                Nothing -> property Discard
+                Just some ->
+                    let
+                        bytes = LBS.toStrict (encodePack some)
+                    in
+                        decodePack (BS.dropEnd n bytes) `shouldSatisfyP` isLeft
+                            .&&. decodePack (bytes <> BS.replicate n 0) `shouldSatisfyP` isLeft
+        it "refuses another format, an empty pack, and an index out of order or with an ID twice" $ do
+            let
+                pack ids = LBS.toStrict (encodePack ids)
+                one = pack ((UUID.nil, "a") :| [])
+                -- 索引の最初の ID を最大の値にする
+                high = BS.take 13 two <> BS.replicate 16 255 <> BS.drop 29 two
+                two = pack ((UUID.nil, "a") :| [(UUID.fromWords64 0 1, "b")])
+                same = BS.take 48 two <> BS.singleton 0 <> BS.drop 49 two
+            decodePack one `shouldBe` Right [(UUID.nil, "a")]
+            for_ ["", "OWLPACK1\n", "OWLPACK1\n\0\0\0\0", "OWLPACK2\n" <> BS.drop 9 one, high, same] \bad ->
+                decodePack bad `shouldSatisfy` isLeft
+
+    describe "9.5.4 まとめる" $ around withTempDir $ do
+        it "keeps the book, the IDs and the bytes of every object, and leaves fewer than a pack loose" \root -> do
+            h <- savedHistory root
+            before' <- everyObject root
+            length before' `shouldSatisfy` (> 3)
+            packLoose 3 root `shouldReturn` True
+            loose <- objectFiles root
+            length loose `shouldSatisfy` (< 3)
+            packs <- packFiles root
+            length packs `shouldBe` length before' `div` 3
+            everyObject root `shouldReturn` before'
+            sameBook h root
+        it "changes nothing while too few objects are loose" \root -> do
+            _ <- savedHistory root
+            files <- objectFiles root
+            packLoose (length files + 1) root `shouldReturn` False
+            objectFiles root `shouldReturn` files
+            packFiles root `shouldReturn` []
+        it "packs by itself when enough objects are loose, and the next record still joins the tip" \root -> do
+            h <- closingHistory
+            case (historyTxs h, reverse (historyTxs h)) of
+                (_ : (header, events) : _, (lastHeader, lastEvents) : earlier) -> do
+                    saveHistory root h {historyTxs = reverse earlier}
+                    before' <- expectRight "the book" =<< loadBook testKeys root testPeer
+                    -- 同じ Tx を別の ID のオブジェクトにも保存した写し（中身が同じ重複は一つにまとまる）で、ばらの数を満たす
+                    body <-
+                        expectRight "the body" $
+                            encodeTxBody
+                                (\t -> stxDigest <$> Map.lookup t (storedTxs before'))
+                                testPeer
+                                (Epoch 1)
+                                header
+                                (toList events)
+                    for_ [1 .. fromIntegral packCapacity] \n -> do
+                        let
+                            copy = UUID.fromWords64 0 n
+                        (_, bytes) <- sealTx testKeys testPeer copy (txBook header) body
+                        writeLoose (objectPath root copy) (LBS.toStrict bytes)
+                    known <- expectRight "the book" =<< loadBook testKeys root testPeer
+                    packFiles root `shouldReturn` []
+                    seed <- newSaltSeed
+                    (appended, _, _) <-
+                        expectRight "saved"
+                            =<< appendKnown testKeys seed root testPeer known (storedTips known) lastHeader (toList lastEvents) []
+                    (length <$> packFiles root) `shouldReturn` 1
+                    (length <$> objectFiles root) >>= (`shouldSatisfy` (< packCapacity))
+                    -- 追記が返す正本は、まとめた後の置き場所と結び付いている（次の追記が読み直さずに済む）
+                    reloaded <- expectRight "the book" =<< loadBook testKeys root testPeer
+                    storedSnapshot appended `shouldBe` storedSnapshot reloaded
+                    sameBook h root
+                _ -> expectationFailure "history too short"
+        it
+            "9.5.3 reads one copy when it stopped before the loose files were removed, and tidies up the next time"
+            \root -> do
+                h <- savedHistory root
+                files <- looseContents root
+                packLoose (length files) root `shouldReturn` True
+                for_ files \(_, file, bytes) -> writeLoose file bytes
+                sameBook h root
+                packLoose (length files) root `shouldReturn` True
+                objectFiles root `shouldReturn` []
+                (length <$> packFiles root) `shouldReturn` 1
+                sameBook h root
+        it "reads the book while another process packs it" \root -> do
+            h <- savedHistory root
+            finished <- newEmptyMVar
+            _ <- forkIO (packLoose 1 root >>= putMVar finished)
+            replicateM_ 5 (sameBook h root)
+            takeMVar finished `shouldReturn` True
+            sameBook h root
+
+    describe "NFR-SEC-016 FR-VER-006 壊れた Pack" $ around withTempDir $ do
+        it "refuses an altered object in a pack, and is repaired by a sound loose file" \root -> do
+            h <- savedHistory root
+            files <- looseContents root
+            _ <- packLoose (length files) root
+            pack <- onlyPack root
+            bytes <- readStrict pack
+            BS.writeFile pack (BS.init bytes <> BS.singleton (BS.last bytes + 1))
+            unhealthy root
+            let
+                newest = drop (length files - 1) (sortOn (\(i, _, _) -> i) files)
+            length newest `shouldBe` 1
+            for_ newest \(_, file, original) -> writeLoose file original
+            sameBook h root
+            -- 直すために置いたファイルは、次にまとめるときにも消さない
+            packLoose 1 root `shouldReturn` True
+            sameBook h root
+        it "refuses a pack that is cut short and a pack that is missing" \root -> do
+            _ <- savedHistory root
+            _ <- packLoose 3 root
+            packs <- packFiles root
+            length packs `shouldSatisfy` (> 0)
+            for_ (take 1 packs) \pack -> do
+                bytes <- readStrict pack
+                BS.writeFile pack (BS.init bytes)
+                unhealthy root
+                removeFile pack
+                unhealthy root
+    where
+        decoded = decodePack . LBS.toStrict . encodePack
+        shouldSatisfyP value p = counterexample (show value) (p value)
+
+
+someObjects :: Gen [(UUID, ByteString)]
+someObjects = do
+    n <- choose (1, 8)
+    ids <- replicateM n (UUID.fromWords64 <$> arbitrary <*> arbitrary)
+    bodies <- replicateM n (BS.pack <$> arbitrary)
+    pure (Map.toList (Map.fromList (zip ids bodies)))
+
+
+savedHistory :: FilePath -> IO History
+savedHistory root = do
+    h <- closingHistory
+    saveHistory root h
+    pure h
+
+
+-- | すべての経路（全件の再生と、状態キャッシュから）で、元の履歴と同じ帳簿が読める。
+sameBook :: History -> FilePath -> Expectation
+sameBook h root = for_ [loadBook, loadBookFull] \load -> do
+    stored <- expectRight "the book" =<< load testKeys root testPeer
+    reportProblems (storedReport stored) `shouldBe` []
+    Map.keys (storedTxs stored) `shouldBe` sort (map (txId . fst) (historyTxs h))
+    storedState stored `shouldBe` historyState h
+
+
+-- | 読めないか、更新を拒む異常として報告する。
+unhealthy :: FilePath -> Expectation
+unhealthy root =
+    loadBook testKeys root testPeer >>= \case
+        Left _ -> pure ()
+        Right stored -> reportProblems (storedReport stored) `shouldSatisfy` (not . null)
+
+
+-- | 同期から見えるオブジェクトの ID とバイト列。
+everyObject :: FilePath -> IO [(UUID, ByteString)]
+everyObject root = do
+    ids <- syncInventory root
+    catMaybes <$> traverse (\i -> fmap (i,) <$> syncObjectBytes root i) ids
+
+
+looseContents :: FilePath -> IO [(UUID, FilePath, ByteString)]
+looseContents root = do
+    files <- mapMaybe (\(i, f) -> (,f) <$> i) <$> objectFiles root
+    traverse (\(i, f) -> (i,f,) <$> readStrict f) files
+
+
+writeLoose :: FilePath -> ByteString -> IO ()
+writeLoose file bytes = do
+    createDirectoryIfMissing True (takeDirectory file)
+    BS.writeFile file bytes
+
+
+onlyPack :: FilePath -> IO FilePath
+onlyPack root =
+    packFiles root >>= \case
+        [pack] -> pure pack
+        packs -> fail ("expected one pack, found " <> show (length packs))

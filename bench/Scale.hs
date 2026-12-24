@@ -56,6 +56,7 @@ import Domain.Shared.Actor (declaredUser)
 import Infrastructure.Crypto.KeyStore (KeyStore (..))
 import Infrastructure.OpenBook
 import Infrastructure.Store.Layout (objectsDir)
+import Infrastructure.Store.Pack (packCapacity, packFiles, packLoose)
 import Infrastructure.Store.StateCache (stateCachePath)
 import Interface.Cli (Invocation, parseInvocation, usualSubject)
 import Interface.Maintenance (runMaintenance)
@@ -113,6 +114,8 @@ measureIn once count dir = do
                 when exists (removeDirectoryRecursive fresh)
                 copyTree copy fresh
         copyTree root copy
+        -- 残してある帳簿がばらのファイルのままなら、書込の後と同じ形にまとめる（9.5.4）
+        _ <- packLoose packCapacity copy
         status <- invoke copy ["status"]
         trace <- invoke copy ["trace", T.unpack entry]
         check <- invoke copy ["check"]
@@ -249,10 +252,11 @@ referenceBaseline :: Int -> Double
 referenceBaseline count = 8.35 * fromIntegral count / 10000
 
 
--- | オブジェクトのファイルをすべて読む（中身は使わない）。
+-- | オブジェクトのファイル（ばらのものと Pack）をすべて読む（中身は使わない）。
 readObjects :: FilePath -> IO ()
 readObjects root = do
     shards <- listDirectory (objectsDir root)
+    packFiles root >>= traverse_ (\file -> BS.readFile file >>= evaluate . BS.length)
     for_ shards \shard -> do
         files <- listDirectory (objectsDir root </> shard)
         for_ files \file -> BS.readFile (objectsDir root </> shard </> file) >>= evaluate . BS.length

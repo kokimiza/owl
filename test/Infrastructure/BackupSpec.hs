@@ -3,6 +3,7 @@ module Infrastructure.BackupSpec (spec) where
 
 import Control.Exception (IOException, try)
 import Data.Foldable (for_)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..))
 import System.Directory
@@ -20,6 +21,8 @@ import Data.Aeson qualified as Aeson
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
+import Data.ByteString.Lazy qualified as LBS
+import Data.UUID.Types qualified as UUID
 
 import Domain.Book (bookEvidence)
 import Domain.Evidence (findAllEvidence)
@@ -29,7 +32,9 @@ import Infrastructure.Crypto.KeyStore (KeySlot (DataKey), writeKey)
 import Infrastructure.Store.Identity (loadIdentity)
 import Infrastructure.Store.Layout (StoreReason (..))
 import Infrastructure.Store.Object (objectFiles)
+import Infrastructure.Store.Pack (encodePack, packFiles, packLoose, packPath)
 import Infrastructure.Store.Tx (LoadReport (..), StoredBook (..), loadBook)
+import Support.Fixtures (expectRight)
 import Support.History
 import Support.Store (memoryKeyStore, otherPeer, saveHistory, testKeys, testPeer)
 import Support.TempDir (copyDirectory, withTempDir)
@@ -235,6 +240,52 @@ spec = aroundAll buildOnce $ do
                 restoreBook testKeys backup (parent </> "restored") otherPeer `returnsSatisfying` \case
                     Left (NotABackup _ _) -> True
                     _ -> False
+
+    describe "9.5.4 9.14 Pack にまとめた帳簿のバックアップ" $ do
+        let
+            withPacked body = \_ -> withTempDir \book -> withTempDir \dest -> do
+                h <- closingHistory
+                saveHistory book h
+                -- 一部はばらのまま、残りは Pack の中
+                _ <- packLoose 2 book
+                report <- expectRight "a backup" =<< backupBook testKeys book testPeer False dest now
+                body h (backupPath report) dest
+            packOf backup =
+                packFiles backup >>= \case
+                    p : _ -> pure p
+                    [] -> fail "no pack in the backup"
+            refused backup dest check = do
+                verifyBackup backup `returnsSatisfying` \case
+                    Left (BackupDamaged ds) -> check ds
+                    _ -> False
+                restoreBook testKeys backup (dest </> "restored") otherPeer
+                    `returnsSatisfying` either (const True) (const False)
+        it "AC-050 AC-051 restores a packed book and confirms that it matches" $ withPacked \h backup dest -> do
+            restoreBook testKeys backup (dest </> "restored") otherPeer >>= \case
+                Right (RestoredVerified r) -> do
+                    restoredMatches r `shouldBe` True
+                    restoredTxCount r `shouldBe` length (historyTxs h)
+                other -> expectationFailure (show other)
+            packFiles (dest </> "restored") >>= (`shouldSatisfy` (not . null))
+            stored <- expectRight "the book" =<< loadBook testKeys (dest </> "restored") otherPeer
+            storedState stored `shouldBe` historyState h
+        it "AC-056 detects an altered object inside a pack" $ withPacked \_ backup dest -> do
+            pack <- packOf backup
+            bytes <- BS.readFile pack
+            BS.writeFile pack (BS.init bytes <> BS.singleton (BS.last bytes + 1))
+            refused backup dest (AlteredFile pack `elem`)
+        it "detects a pack that is cut short, and a missing one" $ withPacked \_ backup dest -> do
+            pack <- packOf backup
+            bytes <- BS.readFile pack
+            BS.writeFile pack (BS.init bytes)
+            refused backup dest (AlteredFile pack `elem`)
+            removeFile pack
+            refused backup dest (any \case MissingFile _ -> True; _ -> False)
+        it "detects a pack that holds an object the catalog does not list" $ withPacked \_ backup dest -> do
+            let
+                extra = packPath backup UUID.nil
+            LBS.writeFile extra (encodePack ((UUID.nil, "x") :| []))
+            refused backup dest (UnlistedFile extra `elem`)
 
     describe "BK4 検証に通らない帳簿はバックアップしない" $ do
         it "refuses a folder that is not a book and a book that cannot be read" $

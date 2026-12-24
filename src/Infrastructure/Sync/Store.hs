@@ -30,14 +30,15 @@ module Infrastructure.Sync.Store
     )
 where
 
-import Control.Monad (filterM, foldM, forM, unless, void, when)
+import Control.Exception (IOException, try)
+import Control.Monad (foldM, forM, unless, void, when)
 import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Crypto.Error (CryptoFailable (..))
 import Data.Aeson (Value, object, (.:), (.=))
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
-import Data.Either (isRight)
+import Data.Either (isRight, rights)
 import Data.Foldable (for_, toList)
 import Data.List (sort)
 import Data.List.NonEmpty (NonEmpty (..))
@@ -160,6 +161,7 @@ import Infrastructure.Store.Object
     , verifiedKind
     , verifyObject
     )
+import Infrastructure.Store.Pack (packedBytes, packedIds)
 import Infrastructure.Store.Tx
     ( StoredBook (..)
     , StoredTx (..)
@@ -169,6 +171,7 @@ import Infrastructure.Store.Tx
     , eraseDeclaredLocked
     , isCanonicalTx
     , loadBook
+    , packStored
     , storedHistory
     , storedManifestBytes
     , storedTips
@@ -394,10 +397,14 @@ discardQuarantine root objectId force = do
 syncInventory :: FilePath -> IO [UUID]
 syncInventory root = do
     objects <- objectFiles root
+    -- ばらのファイルを先に見る（まとめる処理は、Pack を書いてからばらのファイルを消す）
+    packed <- packedIds root
     attestations <- dirIds (attestationsDir root)
     quarantined <- map quarantinedObject <$> listQuarantine root
     pure
-        (sort (Set.toList (Set.fromList ([i | (Just i, _) <- objects] <> attestations <> quarantined))))
+        ( sort
+            (Set.toList (Set.fromList ([i | (Just i, _) <- objects] <> packed <> attestations <> quarantined)))
+        )
     where
         dirIds dir = do
             exists <- doesDirectoryExist dir
@@ -418,10 +425,11 @@ syncObjectBytes :: FilePath -> UUID -> IO (Maybe ByteString)
 syncObjectBytes root objectId = do
     let
         candidates = [objectPath root objectId, attestationPath root objectId]
-    existing <- filterM doesFileExist candidates
-    case existing of
-        file : _ -> Just <$> readStrict file
-        [] -> pure Nothing
+    -- 読む間に Pack にまとめられてばらのファイルが消えたら、Pack から読む
+    loose <- traverse (try @IOException . readStrict) candidates
+    case rights loose of
+        bytes : _ -> pure (Just bytes)
+        [] -> packedBytes root objectId
 
 
 ownManifestBytes :: KeyStore -> FilePath -> UUID -> IO (Maybe (Word64, ByteString))
@@ -603,7 +611,7 @@ data Revoked
 ないので、新しい構成員・鍵が届かなくなるまで繰り返す（親を待つ記録は、一巡の中で親から順に判定する）。
 -}
 promoteQuarantine :: KeyStore -> FilePath -> UUID -> IO (Either StoreError Promotion)
-promoteQuarantine keys root peer = guarded $ withLock root peer (go False (Promotion 0 0 0))
+promoteQuarantine keys root peer = guarded $ withLock root peer (go False (Promotion 0 0 0) <* packStored root)
     where
         go adopting sofar =
             promoteOnce keys root peer adopting >>= \case

@@ -7,6 +7,7 @@
   owl.toml                               # 帳簿の識別（平文。秘密を含めない）
   store/                                 # Canonical Store（正本）
     objects/<先頭2文字>/<object-id>.owl  # 保存オブジェクト（9.2）。追記のみ
+    packs/<pack-id>.owlpack              # 保存オブジェクトをまとめたもの（9.5.4）
     manifests/<peer-id>.owl              # 端末ごとの最新の Manifest（9.4）
   profiles/<name>.toml                   # 取込プロファイル（DEC-009）。取込時に内容の写しを Tx に記録する
   .owl/                                  # 端末ローカル領域。正本ではない。バックアップの対象外

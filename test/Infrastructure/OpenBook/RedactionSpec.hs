@@ -12,6 +12,7 @@ import System.Directory (createDirectory)
 import System.FilePath (takeDirectory, (</>))
 import Test.Hspec
 
+import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -41,11 +42,13 @@ import Infrastructure.OpenBook
 import Infrastructure.Store.Layout (readStrict)
 import Infrastructure.Store.Object
     ( decodeKnownObject
+    , objectFiles
     , objectPath
     , verifiedAttestation
     , verifyObject
     , withoutValues
     )
+import Infrastructure.Store.Pack (packFiles, packLoose, packedBytes)
 import Infrastructure.Store.Tx
     ( StoredBook (..)
     , StoredTx (..)
@@ -236,6 +239,58 @@ spec = describe "Infrastructure.OpenBook.Redaction" $ do
             book <- reopen f (fixtureRoot f)
             shown (openedState book) `shouldSatisfy` (not . T.isInfixOf secretShown)
             readStrict file >>= (`shouldNotBe` withText)
+        it "9.5.4 erases a value from a pack, and leaves no copy of it in any pack" $ withBook \f -> do
+            (tx, memos) <- memosOf (fixtureBook f)
+            before' <- reload f
+            objectId <- stxObject <$> expectJust "the stored Tx" (Map.lookup tx (storedTxs before'))
+            packLoose 1 (fixtureRoot f) `shouldReturn` True
+            objectFiles (fixtureRoot f) `shouldReturn` []
+            oldPacks <- packFiles (fixtureRoot f)
+            withText <- expectJust "the packed object" =<< packedBytes (fixtureRoot f) objectId
+            packed <- reopen f (fixtureRoot f)
+            _ <- expectRight "the erasure" =<< redactRecordedValues packed True memos "本人の求め"
+            again <- reload f
+            shown (storedState again) `shouldSatisfy` (not . T.isInfixOf secretShown)
+            reportProblems (storedReport again) `shouldBe` []
+            pendingErasures again `shouldSatisfy` null
+            Map.keys (storedTxs again) `shouldSatisfy` ((== Map.size (storedTxs before') + 1) . length)
+            for_ (Map.toList (storedTxs before')) \(t, old) ->
+                (stxDigest <$> Map.lookup t (storedTxs again)) `shouldBe` Just (stxDigest old)
+            contents <- traverse readStrict =<< packFiles (fixtureRoot f)
+            contents `shouldSatisfy` (not . null)
+            contents `shouldSatisfy` all (not . BS.isInfixOf withText)
+            packFiles (fixtureRoot f) >>= (`shouldSatisfy` (/= oldPacks))
+        it "9.5.4 finds the value again when the erasure stopped before the old pack was removed" $ withBook \f -> do
+            (tx, memos) <- memosOf (fixtureBook f)
+            _ <- packLoose 100 (fixtureRoot f)
+            stored <- reload f
+            _ <- packLoose (Map.size (storedTxs stored)) (fixtureRoot f)
+            old <- packFiles (fixtureRoot f) >>= traverse (\p -> (p,) <$> readStrict p)
+            old `shouldSatisfy` (not . null)
+            packed <- reopen f (fixtureRoot f)
+            _ <- expectRight "the erasure" =<< redactRecordedValues packed True memos "本人の求め"
+            -- 新しい Pack を書いた後、元の Pack を消す前に止まった状態
+            for_ old \(p, bytes) -> BS.writeFile p bytes
+            interrupted <- reload f
+            pendingErasures interrupted `shouldSatisfy` ((== [tx]) . map (txId . bodyHeaderOf . fst))
+            book <- reopen f (fixtureRoot f)
+            shown (openedState book) `shouldSatisfy` (not . T.isInfixOf secretShown)
+            packFiles (fixtureRoot f) >>= (`shouldSatisfy` all (`notElem` map fst old))
+        it "9.5.4 erases the value from both places when an object is loose and packed" $ withBook \f -> do
+            (tx, memos) <- memosOf (fixtureBook f)
+            stored <- reload f
+            file <- objectFileOf (fixtureRoot f) stored tx
+            withText <- readStrict file
+            _ <- packLoose (Map.size (storedTxs stored)) (fixtureRoot f)
+            BS.writeFile file withText
+            both <- reopen f (fixtureRoot f)
+            _ <- expectRight "the erasure" =<< redactRecordedValues both True memos "本人の求め"
+            readStrict file >>= (`shouldNotBe` withText)
+            contents <- traverse readStrict =<< packFiles (fixtureRoot f)
+            contents `shouldSatisfy` all (not . BS.isInfixOf withText)
+            again <- reload f
+            pendingErasures again `shouldSatisfy` null
+            reportProblems (storedReport again) `shouldBe` []
         it "CHK-INT-04 reports a value that is missing without a declaration, and refuses to write" $ withBook \f -> do
             (tx, _) <- memosOf (fixtureBook f)
             stored <- reload f

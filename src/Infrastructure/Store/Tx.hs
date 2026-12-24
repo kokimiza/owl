@@ -35,6 +35,7 @@ module Infrastructure.Store.Tx
     , appendKnown
     , StoreSnapshot
     , storedObjectFiles
+    , packStored
     , storedManifestBytes
     , withConsistentBook
     , loadBook
@@ -54,11 +55,11 @@ module Infrastructure.Store.Tx
 where
 
 import Control.Exception (IOException, throwIO, try)
-import Control.Monad (foldM, guard, unless, when)
+import Control.Monad (filterM, foldM, guard, unless, when)
 import Data.Aeson (Value)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
-import Data.Foldable (for_, toList)
+import Data.Foldable (for_, toList, traverse_)
 import Data.Functor ((<&>))
 import Data.List (sort)
 import Data.List.NonEmpty (NonEmpty (..))
@@ -68,14 +69,12 @@ import Data.Set (Set)
 import Data.UUID.Types (UUID)
 import Data.Word (Word64)
 import System.Directory (doesDirectoryExist, doesFileExist, removePathForcibly)
-import System.FilePath (dropExtension, takeFileName)
 
 import Data.Aeson qualified as Aeson
 import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
-import Data.UUID.Types qualified as UUID
 
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Actor.Registry (PasskeyEvidence)
@@ -139,6 +138,7 @@ import Infrastructure.Store.Object
     , verifyObject
     , withoutValues
     )
+import Infrastructure.Store.Pack (decodePack, packCapacity, packFiles, packLoose, rewritePacks)
 import Infrastructure.Store.StateCache
     ( StateCache (..)
     , readStateCache
@@ -187,9 +187,12 @@ data StoredBook = StoredBook {
 
 正本を書く処理（追記・同期の受信と昇格・統合・解決）はすべてロックの中で書き、どれもこのどれかを変える。
 オブジェクトは追記だけで消さず、Manifest の @seq@ と記録の番号は増えるだけなので、同じ様子が二度現れることはない。
+Pack にまとめる・書き直す（'Infrastructure.Store.Pack'）と、新しい ID の Pack が増えるので、置き場所の変更も様子に現れる。
 -}
 data Observation = Observation {
+    -- ばらのオブジェクトの候補
     observedObjects :: [(Maybe UUID, FilePath)]
+    , observedPacks :: [FilePath]
     , observedManifest :: Maybe ByteString
     , observedSeen :: SeenFile
     }
@@ -205,6 +208,7 @@ data SeenFile = SeenAbsent | SeenBytes ByteString | SeenUnreadable
 observe :: FilePath -> UUID -> IO Observation
 observe root peer = do
     objects <- objectCandidates root
+    packs <- packFiles root
     let
         manifest = manifestPath root peer
     manifestExists <- doesFileExist manifest
@@ -214,7 +218,7 @@ observe root peer = do
         if seenExists
             then either (const SeenUnreadable) SeenBytes <$> try @IOException (readStrict (seenFile root))
             else pure SeenAbsent
-    pure (Observation objects manifestBytes seen)
+    pure (Observation objects packs manifestBytes seen)
 
 
 {- | 正本を読み込んだときの様子（'Observation'）と、そのときの正本の末端。読込が作り、追記が書いたものから作り直す。
@@ -235,15 +239,16 @@ data StoreSnapshot
     deriving stock (Eq, Show)
 
 
--- | 読み込んだ正本を構成したオブジェクトのファイル（読込が読んだ一覧）と、その ID。
-storedObjectFiles :: StoredBook -> [(UUID, FilePath)]
+-- | 読み込んだ正本を構成したファイル（読込が読んだ、ばらのオブジェクトと Pack）。
+storedObjectFiles :: StoredBook -> [FilePath]
 storedObjectFiles b = case storedSnapshot b of
-    StoreSnapshot files _ _ _ ->
-        [ (objectId, f)
-        | f <- Set.toAscList files
-        , Just objectId <- [UUID.fromString (dropExtension (takeFileName f))]
-        ]
+    StoreSnapshot files _ _ _ -> Set.toAscList files
     Unobserved -> []
+
+
+-- | 様子のファイルの集合：ばらのオブジェクトの候補と Pack。
+observedFiles :: Observation -> Set FilePath
+observedFiles o = Set.fromList (map snd (observedObjects o) <> observedPacks o)
 
 
 -- | 読み込んだ正本が使った自端末の Manifest のバイト列（読込の後にファイルを読み直さないため）。
@@ -254,13 +259,13 @@ storedManifestBytes b = case storedSnapshot b of
 
 
 snapshotOf :: Observation -> [Id 'KTx] -> StoreSnapshot
-snapshotOf o = StoreSnapshot (Set.fromList (map snd (observedObjects o))) (observedManifest o) (observedSeen o)
+snapshotOf o = StoreSnapshot (observedFiles o) (observedManifest o) (observedSeen o)
 
 
 -- | 様子が同じか（オブジェクトの一覧・Manifest・受け入れた番号の記録のバイト列）。
 sameObservation :: Observation -> Observation -> Bool
 sameObservation a b =
-    Set.fromList (map snd (observedObjects a)) == Set.fromList (map snd (observedObjects b))
+    observedFiles a == observedFiles b
         && observedManifest a == observedManifest b
         && observedSeen a == observedSeen b
 
@@ -269,7 +274,7 @@ sameObservation a b =
 describes :: StoreSnapshot -> Observation -> [Id 'KTx] -> Bool
 describes snapshot o tips = case snapshot of
     StoreSnapshot files manifest seen recorded ->
-        files == Set.fromList (map snd (observedObjects o))
+        files == observedFiles o
             && manifest == observedManifest o
             && seen == observedSeen o
             && recorded == tips
@@ -327,10 +332,11 @@ loadBookWith useCache store root peer = guarded (attempt readAttempts)
             -- 鍵は読込ごとに覚え直す（'KeyStore.rememberingKeyStore'。一度の読込の判断は、それぞれの鍵の最初に読んだ値で行う）
             keys <- KeyStore.rememberingKeyStore store
             before <- observe root peer
-            result <- loadObserved useCache keys root peer before
+            -- 読む間に Pack にまとめられると、一覧にあったばらのファイルが読めなくなる。様子が変わっていれば読み直す
+            result <- try @IOException (loadObserved useCache keys root peer before)
             after <- observe root peer
             if
-                | sameObservation before after -> pure result
+                | sameObservation before after -> either throwIO pure result
                 | n > 1 -> attempt (n - 1)
                 | otherwise -> withLock root peer (lockedAttempt keys)
         lockedAttempt keys = do
@@ -354,10 +360,11 @@ withConsistentBook keys root peer action = guarded (attempt readAttempts)
             loadBook keys root peer >>= \case
                 Left e -> pure (Left e)
                 Right stored -> do
-                    result <- action stored
+                    result <- try @IOException (action stored)
                     after <- observe root peer
                     if
-                        | describes (storedSnapshot stored) after (storedTips stored) -> pure (Right result)
+                        | describes (storedSnapshot stored) after (storedTips stored) ->
+                            either throwIO (pure . Right) result
                         | n > 1 -> attempt (n - 1)
                         -- ロックの中では書く処理がいないので、読込も処理も一時点のものになる
                         | otherwise -> withLock root peer (loadBook keys root peer >>= traverse action)
@@ -378,7 +385,7 @@ loadObserved useCache keys root peer observed = do
     case identity of
         Left e -> pure (Left e)
         Right Nothing
-            | null files -> pure (Right (emptyStore left))
+            | Set.null (observedFiles observed) -> pure (Right (emptyStore left))
             | otherwise -> pure (Left (MissingIdentity root))
         Right (Just book) -> do
             case identityOrg of
@@ -386,17 +393,31 @@ loadObserved useCache keys root peer observed = do
                 Right org -> loadWithOrg book org left
     where
         files = observedObjects observed
+        packs = observedPacks observed
         loadWithOrg book identityOrg left = do
             cacheKey <- localKey book
             -- 全件を再生するとき（owl check）も読む：キャッシュから続けた再生と比べるため（9.13.1）
             cached <- maybe (pure Nothing) (`readStateCache` root) cacheKey
-            contents <- readAllResults (map snd files)
+            contents <- readAllResults (map snd files <> packs)
             let
                 known = maybe Map.empty cacheObjects cached
-            read' <- traverse (uncurry (readKnown known book)) (zip files contents)
+                (looseContents, packContents) = splitAt (length files) contents
+                loose = Set.fromList (mapMaybe fst files)
+                -- 同じ ID のばらのファイルがあれば、そちらを採る
+                located =
+                    [(named, file, content) | ((named, file), content) <- zip files looseContents]
+                        <> [ (Just objectId, file, Right bytes)
+                           | (file, Right objects) <- unpacked
+                           , (objectId, bytes) <- objects
+                           , objectId `Set.notMember` loose
+                           ]
+                unpacked = [(file, decodePack bytes) | (file, Right bytes) <- zip packs packContents]
+            traverse_ (either throwIO (const (pure ()))) packContents
+            readObjects <-
+                traverse (\(named, file, content) -> readKnown known book (named, file) content) located
             let
-                decoded = map fst read'
-                verified = Map.fromList (mapMaybe snd read')
+                decoded = map fst readObjects <> [Left (Unreadable file reason) | (file, Left reason) <- unpacked]
+                verified = Map.fromList (mapMaybe snd readObjects)
                 -- 覆うファイルが一つでも変わっていれば、キャッシュの状態を使わない。値の抹消（9.15.3）は TxDigest を
                 -- 変えないので、末端の照合だけでは、消した値を含む状態を使い続けてしまう
                 usable = do
@@ -521,7 +542,11 @@ loadObserved useCache keys root peer observed = do
         collect table tx = case Map.lookup key table of
             Nothing -> Right (Map.insert key tx table)
             Just existing
-                | stxDigest existing == stxDigest tx -> Right table
+                -- 値を消した写しと消していない写しが両方あるとき（抹消の途中で止まった）は、残っている値を消せるように、
+                -- 消していない方を採る
+                | stxDigest existing == stxDigest tx ->
+                    Right
+                        (if Set.size (stxErased tx) < Set.size (stxErased existing) then Map.insert key tx table else table)
                 | otherwise -> Left (Equivocation key)
             where
                 key = txId (bodyHeader (stxBody tx))
@@ -599,6 +624,7 @@ pendingErasures b =
 
 {- | 抹消を宣言した値を、この端末のファイルから消す（9.15.3）。消した Tx の数を返す。
 
+同じオブジェクトがばらのファイルと Pack の両方にあれば、両方から消す。
 ファイルごとに原子的に置き換え、途中で止まっても宣言は残っているので、次に開いたときに残りを消す。
 値を写した派生データ（状態キャッシュ・検索用 Index）も消す。
 -}
@@ -614,11 +640,20 @@ eraseDeclaredLocked keys root peer =
         Right stored
             | Just book <- storedBookId stored
             , pending@(_ : _) <- pendingErasures stored -> do
-                for_ pending \(tx, slots) -> do
+                let
+                    targets = Map.fromList [(stxObject tx, slots) | (tx, slots) <- pending]
+                    erase objectId bytes =
+                        withoutValues keys peer book (Map.findWithDefault Set.empty objectId targets) bytes
+                            >>= either fail pure
+                loose <- filterM (doesFileExist . objectPath root) (Map.keys targets)
+                -- 先に Pack から消す。読込はばらのファイルを優先するので、逆の順で止まると、Pack に残った値を見つけられない。
+                -- ばらのファイルがあるオブジェクトは Pack から除く（ばらの方を次に消す）
+                rewritePacks root (Map.keys targets) \objectId bytes ->
+                    if objectId `elem` loose then pure Nothing else Just . LBS.toStrict <$> erase objectId bytes
+                for_ loose \objectId -> do
                     let
-                        file = objectPath root (stxObject tx)
-                    bytes <- readStrict file
-                    withoutValues keys peer book slots bytes >>= either fail (writeDurably root True file)
+                        file = objectPath root objectId
+                    readStrict file >>= erase objectId >>= writeDurably root True file
                 exists <- doesDirectoryExist (cacheDir root)
                 when exists (removePathForcibly (cacheDir root))
                 pure (Right (length pending))
@@ -845,7 +880,6 @@ validateMembershipTx state body = traverse_ checkEvent (bodyEvents body)
                     | otherwise ->
                         Left (MembershipTxRejected)
             _ -> Right ()
-        traverse_ f = foldr (\x acc -> f x >> acc) (Right ())
 
 
 -- | 末端から親をたどって到達できる Tx（表にない親はたどらない）。
@@ -979,10 +1013,26 @@ appendLocked
 appendLocked keys seed origin root peer current expected header events proofs =
     awaitsRenewedKey keys repository peer recorded >>= \case
         True -> pure (Left (StoreFailed RenewedKeyNotArrived))
-        False -> appendUnder keys seed origin root peer current expected header events proofs
+        False ->
+            appendUnder keys seed origin root peer current expected header events proofs >>= traverse \(stored, number, digest) -> do
+                packed <- packStored root
+                -- 置き場所が変わったので、次の追記が読み直さずに済むよう様子を取り直す（ロックの中なので、ほかに書いたものはない）
+                after <- if packed then Just <$> observe root peer else pure Nothing
+                let
+                    settled = case after of
+                        Just o | storedSnapshot stored /= Unobserved -> stored {storedSnapshot = snapshotOf o (storedTips stored)}
+                        _ -> stored
+                pure (settled, number, digest)
     where
         Id repository = txBook header
         recorded = membershipDataKeyVersion (bookMembership (storedState current))
+
+
+{- | たまったばらのオブジェクトを Pack にまとめる。まとめたら真を返す。書込は既に確定しているので、まとめられなくても
+失敗にしない（ばらのままでも読める。次の書込でもう一度試す）。
+-}
+packStored :: FilePath -> IO Bool
+packStored root = either (const True) id <$> try @IOException (packLoose packCapacity root)
 
 
 -- | 'appendLocked' のうち、鍵を確かめた後の判断と書込。

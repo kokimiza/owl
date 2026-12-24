@@ -7,6 +7,7 @@
 \<book\>/
   owl.toml                               帳簿の識別（'Infrastructure.Store.Identity'）
   store/objects/\<先頭2文字\>/\<id\>.owl     保存オブジェクト（'Infrastructure.Store.Object'）。追記のみ
+  store/packs/\<id\>.owlpack               オブジェクトをまとめたもの（'Infrastructure.Store.Pack'）
   store/manifests/\<peer\>.owl             端末ごとの最新の Manifest（'Infrastructure.Store.Manifest'）
   .owl/lock/owner.json                   書込の排他と、その保持者
   .owl/tmp/                              書込の一時ファイル（中断で残れば 'leftovers'）
@@ -23,6 +24,7 @@ module Infrastructure.Store.Layout
     , LockOwner (..)
     , storeDir
     , objectsDir
+    , packsDir
     , manifestsDir
     , localDir
     , lockDir
@@ -35,6 +37,7 @@ module Infrastructure.Store.Layout
     , loadLock
     , syncFile
     , renameDurably
+    , syncDirectory
     , writeDurably
     , leftovers
     , readStrict
@@ -240,6 +243,7 @@ data LockOwner = LockOwner {
 
 storeDir
     , objectsDir
+    , packsDir
     , manifestsDir
     , localDir
     , lockDir
@@ -250,6 +254,7 @@ storeDir
         :: FilePath -> FilePath
 storeDir root = root </> "store"
 objectsDir root = storeDir root </> "objects"
+packsDir root = storeDir root </> "packs"
 manifestsDir root = storeDir root </> "manifests"
 localDir root = root </> ".owl"
 lockDir root = localDir root </> "lock"

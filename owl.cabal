@@ -404,6 +404,7 @@ library
         Infrastructure.Store.Identity
         Infrastructure.Store.KeyEnvelope
         Infrastructure.Store.Object
+        Infrastructure.Store.Pack
         Infrastructure.Store.Manifest
         Infrastructure.Store.Tx
         Infrastructure.Ipc.Wire
@@ -940,6 +941,7 @@ test-suite owl-test
         Infrastructure.Store.StateCacheSpec
         Infrastructure.Store.SnapshotSpec
         Infrastructure.Store.ObjectSpec
+        Infrastructure.Store.PackSpec
         Infrastructure.DataFileSpec
         Infrastructure.Store.KeyRotationSpec
         Domain.Shared.ValidationSpec

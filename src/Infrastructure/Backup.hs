@@ -62,7 +62,15 @@ import System.Directory
     , removeFile
     , renameDirectory
     )
-import System.FilePath (dropTrailingPathSeparator, makeRelative, takeDirectory, takeFileName, (</>))
+import System.FilePath
+    ( dropExtension
+    , dropTrailingPathSeparator
+    , makeRelative
+    , takeDirectory
+    , takeExtension
+    , takeFileName
+    , (</>)
+    )
 import System.IO.Error (isAlreadyExistsError)
 
 import Data.Aeson qualified as Aeson
@@ -70,6 +78,7 @@ import Data.Aeson.Types qualified as Aeson
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 
@@ -91,6 +100,7 @@ import Infrastructure.Store.Layout
     , storeDir
     )
 import Infrastructure.Store.Object (decodeObject, encodeObject, objectPath)
+import Infrastructure.Store.Pack (decodePack, packFiles)
 import Infrastructure.Store.Tx
     ( LoadReport
     , StoredBook (..)
@@ -263,19 +273,44 @@ verifyPresent dir = do
         Left reason -> pure (Left (NotABackup dir (detailReason reason)))
         Right (_, catalog, _) -> do
             identity <- loadIdentity dir
-            objects <- forM (Map.toList (catalogObjects catalog)) \(o, expected) -> check (objectPath dir o) expected
+            packs <- packFiles dir
+            unpacked <- forM packs \file -> (file,) . decodePack <$> readStrict file
+            let
+                -- Pack の中のオブジェクト：同じ ID が二つの Pack にあれば、どちらも照合する
+                packed =
+                    Map.fromListWith
+                        (<>)
+                        [(o, [(file, bytes)]) | (file, Right entries) <- unpacked, (o, bytes) <- entries]
+                checkObject o expected = do
+                    loose <- doesFileExist (objectPath dir o)
+                    case Map.lookup o packed of
+                        Just copies | not loose -> pure [AlteredFile file | (file, bytes) <- copies, altered bytes expected]
+                        _ -> check (objectPath dir o) expected
+            objects <- forM (Map.toList (catalogObjects catalog)) (uncurry checkObject)
             manifests <- forM (Map.toList (catalogManifests catalog)) \(p, expected) -> check (manifestFile dir p) expected
             recovery <- maybe (pure []) (check (recoveryFile dir)) (catalogRecovery catalog)
             present <- filesBelow (storeDir dir)
             linked <- filterM isLink (identityFile dir : backupManifestFile dir : present)
             let
                 listed =
-                    map (objectPath dir) (Map.keys (catalogObjects catalog))
-                        <> map (manifestFile dir) (Map.keys (catalogManifests catalog))
-                        <> [recoveryFile dir | Just _ <- [catalogRecovery catalog]]
-                unlisted = [UnlistedFile f | f <- present, f `notElem` listed]
+                    Set.fromList $
+                        map (objectPath dir) (Map.keys (catalogObjects catalog))
+                            <> [ file
+                               | (file, content) <- unpacked
+                               , all (all ((`Map.member` catalogObjects catalog) . fst)) content
+                               ]
+                            <> map (manifestFile dir) (Map.keys (catalogManifests catalog))
+                            <> [recoveryFile dir | Just _ <- [catalogRecovery catalog]]
+                unlisted = [UnlistedFile f | f <- present, f `Set.notMember` listed]
                 stranger = [ForeignIdentity | identity /= Right (Just (catalogRepository catalog))]
-                damage = map LinkedFile linked <> concat objects <> concat manifests <> recovery <> unlisted <> stranger
+                damage =
+                    map LinkedFile linked
+                        <> concat objects
+                        <> [AlteredFile file | (file, Left _) <- unpacked]
+                        <> concat manifests
+                        <> recovery
+                        <> unlisted
+                        <> stranger
             pure if null damage then Right (Map.size (catalogObjects catalog)) else Left (BackupDamaged damage)
     where
         check file (hash, size) = do
@@ -284,7 +319,8 @@ verifyPresent dir = do
                 then pure [MissingFile file]
                 else do
                     bytes <- readStrict file
-                    pure [AlteredFile file | sha256 bytes /= hash || BS.length bytes /= size]
+                    pure [AlteredFile file | altered bytes (hash, size)]
+        altered bytes (hash, size) = sha256 bytes /= hash || BS.length bytes /= size
 
 
 {- | バックアップを空の（またはない）フォルダ @dir@ に復元し、すべてを読み込んで検証する（9.14.2）。
@@ -418,7 +454,14 @@ copyBook book target repository stored = do
     createDirectoryIfMissing True target
     copyFile (identityFile book) (identityFile target)
     -- 検証した読込が読んだファイルだけを複製する（読んだ後に増えたものや、読めないものを持ち込まない）
-    copiedObjects <- forM (storedObjectFiles stored) \(o, f) -> (o,) <$> copied False f (objectPath target o)
+    copiedObjects <- forM (storedObjectFiles stored) \f -> do
+        let
+            to = target </> makeRelative book f
+        copyOnce f to
+        bytes <- readStrict to
+        case UUID.fromString (dropExtension (takeFileName f)) of
+            Just o | takeExtension f == ".owl" -> pure [(o, bytes)]
+            _ -> either (ioError . userError . ((f <> "：") <>)) pure (decodePack bytes)
     peers <- manifestPeers book
     copiedManifests <- forM peers \p -> (p,) <$> copied True (manifestFile book p) (manifestFile target p)
     recoveryExists <- doesFileExist (recoveryFile book)
@@ -429,21 +472,26 @@ copyBook book target repository stored = do
     pure
         Catalog {
             catalogRepository = repository
-            , catalogObjects = Map.fromList copiedObjects
+            , -- ばらのファイルは一覧の先頭にあり、同じ ID の Pack の中のものより優先する
+              catalogObjects =
+                Map.fromListWith (\_ first' -> first') [(o, measured bytes) | (o, bytes) <- concat copiedObjects]
             , catalogManifests = Map.fromList copiedManifests
             , catalogRecovery = recovery
             , catalogTips = tipsOf stored
             , catalogTxCount = Map.size (storedTxs stored)
             }
     where
-        -- 保存オブジェクトは変わらないので、既にあれば複製しない。Manifest は置き換える
         copied replace from to = do
+            (if replace then copyOver else copyOnce) from to
+            measured <$> readStrict to
+        -- 保存オブジェクトと Pack は変わらないので、既にあれば複製しない。Manifest は置き換える
+        copyOnce from to = do
             present <- doesFileExist to
-            unless (present && not replace) do
-                createDirectoryIfMissing True (takeDirectory to)
-                copyFile from to
-            bytes <- readStrict to
-            pure (sha256 bytes, BS.length bytes)
+            unless present (copyOver from to)
+        copyOver from to = do
+            createDirectoryIfMissing True (takeDirectory to)
+            copyFile from to
+        measured bytes = (sha256 bytes, BS.length bytes)
 
 
 tipsOf :: StoredBook -> Map (Id 'KTx) TxDigest
