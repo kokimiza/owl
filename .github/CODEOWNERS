@@ -1,0 +1,27 @@
+# OWL is maintained by a single maintainer. Everything is owned by
+# @kokimiza for now; the paths below are spelled out because they are the
+# places where a careless change does the most damage. When maintainership
+# grows, these lines are where ownership splits first. Later lines take
+# precedence over earlier ones.
+
+* @kokimiza
+
+# CI and release machinery: the checks themselves.
+/.github/ @kokimiza
+/ci/ @kokimiza
+/justfile @kokimiza
+
+# Cryptography, identity, and sync.
+/src/Infrastructure/Crypto/ @kokimiza
+/src/Infrastructure/Sync/ @kokimiza
+/crates/hushway/ @kokimiza
+/packages/hasskey/ @kokimiza
+/proto/ @kokimiza
+
+# Dependency and toolchain pins.
+/cabal.project @kokimiza
+/cabal.project.freeze @kokimiza
+/owl.cabal @kokimiza
+/crates/Cargo.toml @kokimiza
+/crates/Cargo.lock @kokimiza
+/crates/rust-toolchain.toml @kokimiza
