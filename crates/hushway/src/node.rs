@@ -31,7 +31,7 @@ use crate::mesh::{Existing, MeshAction, MeshPlanner};
 use crate::outbox::Outbox;
 use crate::retry::{self, RetryKey};
 use crate::sync::{
-    EVIDENCE_BYTES_PER_SEC, IdRange, LEAF_IDS, MAX_EVIDENCE_TRANSFERS, ObjectId, RateLimiter,
+    EVIDENCE_BYTES_PER_SEC, IdRange, LEAF_IDS, MAX_EVIDENCE_TRANSFERS, ObjectId, Paced,
     SYNC_BYTES_PER_SEC, SYNC_FRAME_MAX, SyncFrame, missing, object_hash, range_digest, range_ids,
 };
 use crate::tls::{self, EphemeralIdentity, TlsError};
@@ -565,8 +565,8 @@ pub async fn start_with_discovery(
         mdns_socket_v6: None,
         last_mdns: None,
         last_anti_entropy: Instant::now(),
-        sync_limiter: RateLimiter::new(SYNC_BYTES_PER_SEC),
-        evidence_limiter: RateLimiter::new(EVIDENCE_BYTES_PER_SEC),
+        objects_out: Paced::new(SYNC_BYTES_PER_SEC),
+        evidence_out: Paced::new(EVIDENCE_BYTES_PER_SEC),
         evidence_inflight: 0,
     };
     drop(tokio::spawn(driver.run(inbox)));
@@ -961,8 +961,11 @@ struct Driver {
     mdns_socket_v6: Option<UdpSocket>,
     last_mdns: Option<Instant>,
     last_anti_entropy: Instant,
-    sync_limiter: RateLimiter,
-    evidence_limiter: RateLimiter,
+    /// 帯域の上限を待つ記録（接続・優先するか・フレーム）
+    objects_out: Paced<(ConnId, bool, SyncFrame)>,
+    /// 帯域の上限を待つ原本の区切り
+    evidence_out: Paced<(ConnId, SyncFrame)>,
+    /// owl に求めてからまだ送り終えていない原本の区切りの数（待っているものを含む）
     evidence_inflight: usize,
 }
 
@@ -981,6 +984,8 @@ impl Driver {
                 .conns
                 .iter()
                 .filter_map(|c| c.quic.timeout())
+                .chain(self.objects_out.wait())
+                .chain(self.evidence_out.wait())
                 .min()
                 .unwrap_or(Duration::from_secs(1))
                 .min(Duration::from_secs(1));
@@ -1012,6 +1017,7 @@ impl Driver {
             self.gossip(heard);
             self.sync_frames(sync);
             self.periodic().await;
+            self.release();
             self.flush().await;
             for gone in self.conns.extract_if(.., |c| c.quic.is_closed()) {
                 // 自分から張った接続の成否を計画に返し、失敗した相手への再接続を間引く。
@@ -1316,6 +1322,26 @@ impl Driver {
                     self.pending
                         .push(Event::EvidenceFailed { peer, evidence, reason });
                 },
+            }
+        }
+    }
+
+    /// 帯域の上限の中で、待っている記録と原本を送る。閉じた接続の分は捨てる。
+    fn release(&mut self) {
+        let now = self.epoch.elapsed();
+        while let Some((conn_id, priority, frame)) = self.objects_out.pop(now) {
+            if let Some(conn) = self.conns.iter_mut().find(|c| c.id == conn_id) {
+                if priority {
+                    conn.send_sync_priority(&frame, &mut self.pending);
+                } else {
+                    conn.send_sync(&frame, &mut self.pending);
+                }
+            }
+        }
+        while let Some((conn_id, frame)) = self.evidence_out.pop(now) {
+            self.evidence_inflight = self.evidence_inflight.saturating_sub(1);
+            if let Some(conn) = self.conns.iter_mut().find(|c| c.id == conn_id) {
+                conn.send_evidence(&frame, &mut self.pending);
             }
         }
     }
@@ -1655,17 +1681,11 @@ impl Driver {
             Command::ObjectData { request, id, bytes, priority } => {
                 if let Some((conn_id, wanted)) = self.pending_objects.remove(&request)
                     && wanted == id
-                    && self
-                        .sync_limiter
-                        .allow(self.epoch.elapsed(), u64::try_from(bytes.len()).unwrap_or(u64::MAX))
-                    && let Some(conn) = self.conns.iter_mut().find(|c| c.id == conn_id)
                 {
+                    let size = bytes.len();
                     let frame = SyncFrame::Object { id, hash: object_hash(&bytes), bytes };
-                    if priority {
-                        conn.send_sync_priority(&frame, &mut self.pending);
-                    } else {
-                        conn.send_sync(&frame, &mut self.pending);
-                    }
+                    self.objects_out
+                        .push(size, (conn_id, priority, frame), priority);
                 }
             },
             Command::ObjectMissing { request, id } => {
@@ -1691,26 +1711,19 @@ impl Driver {
                 ciphertext,
                 hash,
             } => {
-                self.evidence_inflight = self.evidence_inflight.saturating_sub(1);
-                if let Some((conn_id, evidence)) = self.pending_evidence.remove(&request)
-                    && self.evidence_limiter.allow(
-                        self.epoch.elapsed(),
-                        u64::try_from(ciphertext.len()).unwrap_or(u64::MAX),
-                    )
-                    && let Some(conn) = self.conns.iter_mut().find(|c| c.id == conn_id)
-                {
-                    conn.send_evidence(
-                        &SyncFrame::EvidenceChunk {
-                            evidence,
-                            offset,
-                            total,
-                            wrapped,
-                            nonce,
-                            ciphertext,
-                            hash,
-                        },
-                        &mut self.pending,
-                    );
+                if let Some((conn_id, evidence)) = self.pending_evidence.remove(&request) {
+                    let size = ciphertext.len();
+                    let frame = SyncFrame::EvidenceChunk {
+                        evidence,
+                        offset,
+                        total,
+                        wrapped,
+                        nonce,
+                        ciphertext,
+                        hash,
+                    };
+                    self.evidence_out
+                        .push(size, (conn_id, frame), false);
                 }
             },
             Command::EvidenceRefused { request, reason } => {

@@ -19,6 +19,7 @@ use std::time::Duration;
 use hushway::auth::{PeerId, RejectReason, Role};
 use hushway::gossip::ManifestHash;
 use hushway::node::{self, Command, ConnId, Event, Node, Telemetry};
+use hushway::sync::object_hash;
 use hushway::tls;
 use tokio::net::UdpSocket;
 use tokio::sync::watch;
@@ -705,5 +706,116 @@ async fn dec_026_mdns_binds_ipv6_beside_ipv4_on_the_same_port() -> TestResult {
     let port = v4.local_addr()?.port();
     let v6 = hushway::mdns::bind_v6_only(port)?;
     assert_eq!(v6.local_addr()?.port(), port);
+    Ok(())
+}
+
+/// 互いを認証した 2 つの端末（送る側の alice、受け取る側の bob）。
+async fn connected() -> TestResult<(Node, Node)> {
+    let alice = spawn_node(ALICE).await?;
+    let bob = spawn_node(BOB).await?;
+    bob.commands
+        .send(Command::Connect(alice.addr))
+        .await?;
+    let alice = tokio::spawn(serve_keep(alice, ALICE, Policy::Honest, 1));
+    let bob = tokio::spawn(serve_keep(bob, BOB, Policy::Honest, 1));
+    let (alice, bob) = timeout(LIMIT, async { (alice.await, bob.await) }).await?;
+    Ok((alice?.1, bob?.1))
+}
+
+/// 帯域の上限（1 秒分）を超える原本も、区切りを落とさずに最後まで届く。
+#[tokio::test]
+async fn fr_syn_008_an_original_larger_than_the_rate_limit_arrives_completely() -> TestResult {
+    const CHUNK: usize = 64 * 1024;
+    const TOTAL: u64 = 24 * 64 * 1024;
+    let (mut alice, mut bob) = connected().await?;
+    bob.commands
+        .send(Command::FetchEvidence {
+            peer: ALICE,
+            evidence: [9; 16],
+            offset: 0,
+        })
+        .await?;
+    let mut arrived = Vec::new();
+    timeout(LIMIT, async {
+        while arrived.len() < 24 {
+            tokio::select! {
+                Some(event) = alice.events.recv() => if let Event::EvidenceRequest { request, offset, .. } = event {
+                    alice.commands.send(Command::EvidenceData {
+                        request,
+                        offset,
+                        total: TOTAL,
+                        wrapped: vec![1; 60],
+                        nonce: vec![2; 12],
+                        // 平文の長さ＋認証タグ
+                        ciphertext: vec![3; CHUNK + 16],
+                        hash: object_hash(&vec![3; CHUNK + 16]),
+                    }).await.expect("alice is running");
+                },
+                Some(event) = bob.events.recv() => if let Event::EvidenceChunk { offset, .. } = event {
+                    arrived.push(offset);
+                },
+            }
+        }
+    })
+    .await
+    .map_err(|_| "the original stopped arriving")?;
+    let expected: Vec<u64> = (0..24).map(|n| n * 64 * 1024).collect();
+    assert_eq!(arrived, expected);
+    Ok(())
+}
+
+/// 帯域の上限（1 秒分）を超える記録も、一つで上限より大きい記録も、次の照合を待たずに届く。
+#[tokio::test]
+async fn fr_syn_004_objects_beyond_the_rate_limit_wait_instead_of_being_dropped() -> TestResult {
+    const MIB: usize = 1024 * 1024;
+    let (mut alice, mut bob) = connected().await?;
+    let sizes: HashMap<[u8; 16], usize> = (0..8_u8)
+        .map(|n| ([n + 1; 16], if n == 3 { 9 * MIB } else { MIB / 2 }))
+        .collect();
+    alice
+        .commands
+        .send(Command::Announce { seq: 1, hash: manifest(1) })
+        .await?;
+    let mut arrived = HashMap::new();
+    timeout(LIMIT, async {
+        while arrived.len() < sizes.len() {
+            tokio::select! {
+                Some(event) = alice.events.recv() => {
+                    let reply = match event {
+                        Event::InventoryRequest { request } => Command::Inventory {
+                            request,
+                            ids: sizes.keys().copied().collect(),
+                        },
+                        Event::ObjectRequest { request, id } => Command::ObjectData {
+                            request,
+                            id,
+                            bytes: vec![7; sizes[&id]],
+                            priority: false,
+                        },
+                        _ => continue,
+                    };
+                    alice.commands.send(reply).await.expect("alice is running");
+                },
+                Some(event) = bob.events.recv() => match event {
+                    Event::ManifestAnnounced { .. } => {
+                        bob.commands.send(Command::SyncNow { conn: None }).await.expect("bob is running");
+                    },
+                    Event::InventoryRequest { request } => {
+                        bob.commands
+                            .send(Command::Inventory { request, ids: Vec::new() })
+                            .await
+                            .expect("bob is running");
+                    },
+                    Event::ReceivedObject { id, bytes, .. } => {
+                        let _again = arrived.insert(id, bytes.len());
+                    },
+                    _ => {},
+                },
+            }
+        }
+    })
+    .await
+    .map_err(|_| "some objects never arrived")?;
+    assert_eq!(arrived, sizes);
     Ok(())
 }
