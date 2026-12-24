@@ -174,7 +174,7 @@ sealEvidencePiece keys b evidence offset total chunk = do
         Nothing -> pure Nothing
         Just key -> do
             transferKey <- getRandomBytes 32 :: IO ScrubbedBytes
-            wrapped <- Crypto.seal key (aad evidence offset total) (BA.convert transferKey :: ByteString)
+            wrapped <- Crypto.sealBytes key (aad evidence offset total) transferKey
             sealed <- Crypto.seal transferKey (aad evidence offset total) chunk
             pure case (wrapped, sealed) of
                 (Right (wrapNonce, wrappedKey), Right (nonce, ciphertext)) ->
@@ -200,11 +200,11 @@ openEvidencePiece keys b piece
                 let
                     (wrapNonce, wrappedKey) = BS.splitAt 24 (pieceWrappedKey piece)
                     aad' = aad (pieceEvidence piece) (pieceOffset piece) (pieceTotal piece)
-                transferKey <- either (const Nothing) Just (Crypto.open key wrapNonce aad' wrappedKey)
+                transferKey <- either (const Nothing) Just (Crypto.openBytes key wrapNonce aad' wrappedKey)
                 either
                     (const Nothing)
                     Just
-                    (Crypto.open (BA.convert transferKey) (pieceNonce piece) aad' (pieceCiphertext piece))
+                    (Crypto.open transferKey (pieceNonce piece) aad' (pieceCiphertext piece))
 
 
 aad :: UUID.UUID -> Word64 -> Word64 -> ByteString

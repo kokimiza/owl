@@ -16,7 +16,6 @@ import Data.ByteArray (ScrubbedBytes)
 import Data.ByteString (ByteString)
 import Data.Word (Word32)
 
-import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
@@ -46,7 +45,7 @@ sealOriginal
     -> IO (Maybe ByteString)
 sealOriginal (version, eek) evidence artifact plaintext = do
     objectKey <- getRandomBytes 32 :: IO ScrubbedBytes
-    wrapped <- Crypto.seal eek (aad evidence artifact) (BA.convert objectKey :: ByteString)
+    wrapped <- Crypto.sealBytes eek (aad evidence artifact) objectKey
     sealed <- Crypto.seal objectKey (aad evidence artifact) plaintext
     pure case (wrapped, sealed) of
         (Right (wrapNonce, wrappedKey), Right (nonce, ciphertext)) ->
@@ -85,11 +84,11 @@ openOriginal eekAt evidence artifact bytes
                 either
                     (const Nothing)
                     Just
-                    (Crypto.open key wrapNonce (aad evidence artifact) wrappedKey)
+                    (Crypto.openBytes key wrapNonce (aad evidence artifact) wrappedKey)
             either
                 (const Nothing)
                 Just
-                (Crypto.open (BA.convert objectKey) nonce (aad evidence artifact) ciphertext)
+                (Crypto.open objectKey nonce (aad evidence artifact) ciphertext)
     where
         headerLength = 8 + 4 + 24 + 48 + 24
 
