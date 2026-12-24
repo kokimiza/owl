@@ -977,17 +977,15 @@ domainCheck stored prior candidate
                     bodyPeer (stxBody tx) == UUID.nil
                         && bodyEpoch (stxBody tx) == Epoch 1
                         && null (bodyEvents (stxBody tx))
-                        && case mergeBranchesWithDigests (head' parents) digests priorHistory of
+                        && case mergeBranchesWithDigests (head' parents) digests (reachableFrom (toList parents)) of
                             Right merged -> mergedTx merged == bodyHeader (stxBody tx)
                             Left _ -> False
             _ -> True
         head' (x :| _) = x
-        priorHistory =
-            storedHistory stored
-                <> [ (bodyHeader (stxBody tx), bodyEvents (stxBody tx))
-                   | c <- prior
-                   , CandidateTx tx <- [candidateKind c]
-                   ]
+        -- 統合は親の集合だけで決まる（9.3.3）。受け取った端末にだけある系列を混ぜて再計算しない
+        reachableFrom parents = filter ((`Set.member` ancestorIds) . txId . fst) history
+            where
+                ancestorIds = closure parents
         digests =
             Map.map stxDigest (storedTxs stored)
                 <> Map.fromList
@@ -1034,17 +1032,17 @@ domainCheck stored prior candidate
                                     Left MissingApproval -> Just ApprovalRequired
                                     Left (ActorRejected _) -> Just Unauthorized
             _ -> Nothing
+        -- 指定した Tx と、その親からたどれるすべての Tx
+        closure = go Set.empty
             where
-                closure = go Set.empty
-                    where
-                        go seen [] = seen
-                        go seen (t : rest)
-                            | t `Set.member` seen = go seen rest
-                            | otherwise =
-                                go
-                                    (Set.insert t seen)
-                                    (maybe [] (txParents . txLink . fst) (Map.lookup t byId) <> rest)
-                        byId = Map.fromList [(txId h, (h, es)) | (h, es) <- history]
+                go seen [] = seen
+                go seen (t : rest)
+                    | t `Set.member` seen = go seen rest
+                    | otherwise =
+                        go
+                            (Set.insert t seen)
+                            (maybe [] (txParents . txLink . fst) (Map.lookup t byId) <> rest)
+                byId = Map.fromList [(txId h, (h, es)) | (h, es) <- history]
 
 
 writePromoted :: KeyStore -> FilePath -> UUID -> BookId -> StoredBook -> [Candidate] -> IO ()

@@ -92,6 +92,21 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
             deliver id owner stopped
             stopped `hasEverythingOf` owner
             record stopped
+    it "FR-DST-006 FR-DST-010 converges when the devices first merged different pairs of branches" $
+        withThree \_ owner second third -> do
+            deliver id owner second
+            traverse_ record [owner, second, third]
+            -- 端末 2 は自分と端末 3 の、端末 3 は自分と Owner の分岐を、それぞれ先に統合する
+            deliver id third second
+            deliver id owner third
+            traverse_ settle [second, third]
+            different <- (/=) <$> tipsOf second <*> tipsOf third
+            different `shouldBe` True
+            deliverAll [owner, second, third]
+            traverse_ settle [owner, second, third]
+            traverse_ (`hasEverythingOf` owner) [second, third]
+            merged <- tipsOf owner
+            length merged `shouldBe` 1
     it "FR-DST-010 makes one and the same merge once every branch has arrived, whatever the order" $
         withThree \_ owner second third -> do
             deliver id owner second
