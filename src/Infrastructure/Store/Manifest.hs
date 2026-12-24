@@ -5,7 +5,8 @@
 * @tips@ は Tx DAG の末端と 'TxDigest'。末端から親の 'TxDigest' をたどれば、すべての Tx が保護される。
 * @.owl/state/manifest-seen.toml@ に、各端末について最後に受け入れた @seq@ を置き、巻き戻しを検出する（9.4.3）。
 
-Envelope が署名と暗号化を担い、鍵の版は Envelope の見出しに記録される。@epoch@ は Manifest が表す状態の Membership Epoch。
+Envelope が署名と暗号化を担い、鍵の版は Envelope の見出しに記録される。@epoch@ は Manifest が表す状態の Membership Epoch
+（参加の直後に、自端末の登録がまだ届いていない間は、その登録の Epoch。'Infrastructure.Membership.signingEpoch'）。
 -}
 module Infrastructure.Store.Manifest
     ( Manifest (..)

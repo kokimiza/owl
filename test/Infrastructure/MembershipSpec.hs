@@ -247,6 +247,35 @@ spec = do
                 >>= (`shouldSatisfy` isLeft)
             kept <- readKey recipientKeys repository claimed (DataKey 1)
             fmap (BA.convert) <$> kept `shouldBe` Right (Just (BS.replicate 32 9))
+    describe "FR-MEM-004 同期で届いた鍵の取り込み（9.8.3）" do
+        it "記録済みの版だけを受け取り、まだ記録のない版は受け取らない" do
+            (wrapperKeys, recipientKeys) <- setupKeys
+            writeKey wrapperKeys repository own (DataKey 3) (BA.convert (BS.replicate 32 15))
+                >>= either (fail . show) pure
+            writeKey wrapperKeys repository own (EvidenceKey 3) (BA.convert (BS.replicate 32 16))
+                >>= either (fail . show) pure
+            envelopes <-
+                wrapKeysForMember wrapperKeys repository own org (Epoch 2) (Id claimed) exchange 3
+                    >>= either fail pure
+            adoptKeys recipientKeys book claimed state envelopes
+            readKey recipientKeys repository claimed (DataKey 2) >>= (`shouldSatisfy` isJustBytes)
+            readKey recipientKeys repository claimed (DataKey 3) `shouldReturn` Right Nothing
+        it "失効した端末が古いEpochを名乗って配った鍵は受け取らない" do
+            (wrapperKeys, recipientKeys) <- setupKeys
+            envelopes <-
+                wrapKeysForMember wrapperKeys repository own org (Epoch 2) (Id claimed) exchange 2
+                    >>= either fail pure
+            adoptKeys recipientKeys book claimed ownerReplaced envelopes
+            readKey recipientKeys repository claimed (DataKey 1) `shouldReturn` Right Nothing
+        it "構成員の署名公開鍵を加え、既にある違う鍵は上書きせずに残りを続ける" do
+            keys <- memoryKeyStore
+            writeKey keys repository claimed (TrustedSigner own 1) (BA.convert (BS.replicate 32 9))
+                >>= either (fail . show) pure
+            adoptKeys keys book claimed state []
+            pinnedOwner <- readKey keys repository claimed (TrustedSigner own 1)
+            fmap BA.convert <$> pinnedOwner `shouldBe` Right (Just (BS.replicate 32 9))
+            pinnedSelf <- readKey keys repository claimed (TrustedSigner claimed 2)
+            fmap BA.convert <$> pinnedSelf `shouldBe` Right (Just (memberSigningKeyBytes signing))
     describe "指紋" do
         it "同じ鍵では同じ、違う鍵では違う" do
             keyFingerprint signing exchange `shouldBe` keyFingerprint signing exchange
@@ -408,4 +437,30 @@ state =
             (Epoch 1)
             Nothing
         , mkMemberSegment (Id claimed) signing exchange Bookkeeper (Epoch 2) (Just (Epoch 3))
+        ]
+
+
+-- 'state' の後、own が Epoch 4 で失効し、別の端末が Owner になった。
+ownerReplaced :: MembershipState
+ownerReplaced =
+    membershipFromSegments
+        org
+        (assured (mkOrganizationRootKey (BS.replicate 32 7)))
+        (Epoch 4)
+        2
+        [ mkMemberSegment
+            (Id own)
+            (signingOf ownSeed)
+            (exchangeOf (BS.replicate 32 6))
+            Owner
+            (Epoch 1)
+            (Just (Epoch 4))
+        , mkMemberSegment (Id claimed) signing exchange Bookkeeper (Epoch 2) Nothing
+        , mkMemberSegment
+            (Id stranger)
+            (signingOf (BS.replicate 32 21))
+            (exchangeOf (BS.replicate 32 22))
+            Owner
+            (Epoch 4)
+            Nothing
         ]

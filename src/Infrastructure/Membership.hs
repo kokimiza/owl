@@ -34,6 +34,8 @@ module Infrastructure.Membership
     , verifyPairPossession
     , writeKeyEnvelopes
     , writeTrustedPins
+    , adoptKeys
+    , signingEpoch
     )
 where
 
@@ -451,6 +453,22 @@ verifyJoinedMembership public j = case Ed.publicKey public of
 -- | 参加のときに受け取った構成員の一覧。端末ごとのファイルで、同期しない。
 joinedMembershipFile :: FilePath -> FilePath
 joinedMembershipFile root = stateDir root </> "joined-membership.json"
+
+
+{- | この端末が Manifest・Attestation に署名する Epoch。
+帳簿がまだ自端末を記録していなければ（参加の直後に、複製が追いつくまで）、招待した端末から受け取った一覧にある
+自分の登録の Epoch を使う。登録より前の Epoch の署名は、自分でも他の端末でも検証できない（9.10.3）。
+-}
+signingEpoch :: KeyStore -> FilePath -> UUID -> BookId -> MembershipState -> IO Epoch
+signingEpoch keys root peer book membership
+    | null (membershipOrganization membership) || recorded membership = pure current
+    | otherwise = do
+        now <- getCurrentTime
+        joined <- loadJoinedMembership keys root peer now book
+        pure (maybe current (max current . memberGrantedAt) (joined >>= currentMember (Id peer) . snd))
+    where
+        current = membershipEpoch membership
+        recorded = any ((== Id peer) . memberPeer) . findAllMembers
 
 
 -- | 検証を終えた一覧を、複製が追いつくまでの認証のために残す。
@@ -880,3 +898,21 @@ writeTrustedPins keys repository peer members = go members
                         Right () -> go rest
                         Left _ -> pure (Left "E-CRY-001 KeyStoreUnavailable")
                 Left _ -> pure (Left "E-CRY-001 KeyStoreUnavailable")
+
+
+{- | 正本に記録のある構成員の署名公開鍵と、この端末に配られた暗号鍵を、鍵の置き場に加える（9.8.3・9.11.4）。
+
+ペアリングに立ち会わなかった端末は、後から加わった端末の鍵も、更新された暗号鍵も、同期で届いた正本からだけ受け取る。
+暗号鍵は、いま ManageMembership を持つ端末が包装した、記録済みの版だけを受け取る。失効した端末が古い Epoch を名乗って
+まだ記録のない版の鍵を配っても、先に入れさせない（既にある鍵は上書きしないので、先に入ったものが残る）。
+加えられなかった鍵は、それを使う記録が Quarantine で待つことに表れる。一つの失敗で残りを止めない。
+-}
+adoptKeys :: KeyStore -> BookId -> UUID -> MembershipState -> [KeyEnvelope] -> IO ()
+adoptKeys keys (Id repository) peer membership envelopes = do
+    traverse_ (writeTrustedPins keys repository peer . pure) (findAllMembers membership)
+    traverse_ (acceptKeyEnvelopes keys repository peer membership . pure) (filter trusted envelopes)
+    where
+        trusted e =
+            envelopeRecipient e == Id peer
+                && envelopeVersion e <= membershipDataKeyVersion membership
+                && hasPermissionAt (envelopeWrapper e) ManageMembership (membershipEpoch membership) membership

@@ -35,7 +35,7 @@ import Crypto.Error (CryptoFailable (..))
 import Data.Aeson (Value, object, (.:), (.=))
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
-import Data.Foldable (for_)
+import Data.Foldable (for_, toList)
 import Data.List (sort)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
@@ -110,6 +110,7 @@ import Infrastructure.Codec.Redactable (plainBody)
 import Infrastructure.Crypto (verifyBody)
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.IdGen (generateId, newIdSupply)
+import Infrastructure.Membership (adoptKeys, signingEpoch)
 import Infrastructure.Presence (ApprovalFailure (..), Presence (..), chooseApprover, obtainApproval)
 import Infrastructure.Store.Identity (loadIdentity)
 import Infrastructure.Store.KeyEnvelope
@@ -584,15 +585,43 @@ data Revoked
 
 {- | Quarantine のすべてを検証し、合格したものを親から順に正本へ移す。
 その後、分岐があれば統合を判断する（9.11.4）。
+
+昇格した構成員の変更・鍵が、待っている記録を検証できるようにすることがある。最後の一つを受け取った後には次の契機が
+ないので、新しい構成員・鍵が届かなくなるまで繰り返す（親を待つ記録は、一巡の中で親から順に判定する）。
 -}
 promoteQuarantine :: KeyStore -> FilePath -> UUID -> IO (Either StoreError Promotion)
-promoteQuarantine keys root peer = guarded $ withLock root peer do
+promoteQuarantine keys root peer = guarded $ withLock root peer (go False (Promotion 0 0 0 Nothing))
+    where
+        go adopting sofar =
+            promoteOnce keys root peer adopting >>= \case
+                Left e -> pure (Left e)
+                Right (pass, next) -> do
+                    let
+                        total = pass {promotedCount = promotedCount sofar + promotedCount pass}
+                    case next of
+                        AdoptKeys -> go True total
+                        Settled -> pure (Right total)
+
+
+-- | 一巡の後にすること。
+data NextPass
+    = -- | 正本に加わった構成員・鍵を鍵の置き場に加えてから、もう一巡する
+      AdoptKeys
+    | Settled
+
+
+-- | Quarantine の一巡。@adopting@ なら、先に正本の構成員・鍵を鍵の置き場に加える。
+promoteOnce
+    :: KeyStore -> FilePath -> UUID -> Bool -> IO (Either StoreError (Promotion, NextPass))
+promoteOnce keys root peer adopting = do
     loaded <- loadBook keys root peer
     case loaded of
         Left e -> pure (Left e)
         Right stored -> case storedBookId stored of
-            Nothing -> pure (Right (Promotion 0 0 0 Nothing))
+            Nothing -> pure (Right (Promotion 0 0 0 Nothing, Settled))
             Just book -> do
+                when adopting $
+                    adoptKeys keys book peer (bookMembership (storedState stored)) (storedKeyEnvelopes stored)
                 items <- listQuarantine root
                 classified <- forM items \q ->
                     if quarantinedReason q == Just EquivocationReason
@@ -627,17 +656,29 @@ promoteQuarantine keys root peer = guarded $ withLock root peer do
                             _ <- eraseDeclaredLocked keys root peer
                             mergeLocked keys root peer
                         else pure Nothing
+                let
+                    -- 前回の昇格の後、鍵を加える前に止まっていれば、鍵を待つ記録として現れる
+                    keysMissing = not adopting && any ((== AwaitingKey) . snd) waitingItems
+                    next
+                        | promoted > 0 && any bringsKeys ready || keysMissing = AdoptKeys
+                        | otherwise = Settled
                 pure
                     ( Right
-                        Promotion {
+                        ( Promotion {
                             promotedCount = promoted
                             , promotionWaiting = length waitingItems + length stillWaiting
                             , promotionRejected = length rejected + length domainRejected
                             , promotionConflict = conflict
                             }
+                        , next
+                        )
                     )
     where
         waiting = (`elem` [AwaitingParent, AwaitingKey, AwaitingMembership])
+        bringsKeys c = case candidateKind c of
+            CandidateKeyEnvelope _ -> True
+            CandidateTx tx -> or [True | MembershipEvent _ <- toList (bodyEvents (stxBody tx))]
+            _ -> False
 
 
 classify
@@ -1020,6 +1061,7 @@ writePromoted keys root peer book stored promoted = do
             writeDurably root False (objectPath root (candidateObject c)) (LBS.fromStrict (candidateBytes c))
     let
         newTxs = [tx | c <- promoted, CandidateTx tx <- [candidateKind c]]
+    -- 更新された鍵がまだ届いていなくても Manifest は書く（持っている版で。9.8.4）。末端に入れなければ、昇格した分岐が正本から外れる
     unless (null newTxs) do
         now <- getCurrentTime
         ids <- newIdSupply
@@ -1040,24 +1082,24 @@ writePromoted keys root peer book stored promoted = do
             before = maybe 0 (manifestSeq . fst) (storedManifest stored)
             seen = storedSeen stored
             next = max before (Map.findWithDefault 0 peer seen) + 1
-            -- 昇格した Tx を反映した後の Epoch で署名する。参加したばかりの端末では、昇格の前の帳簿に
-            -- 自分の登録がなく、その Epoch の署名は自分でも検証できない（9.10.3）
+            -- 昇格した Tx を反映した後の Epoch で署名する
             promotedState =
                 foldl'
                     ( \st tx -> recordTransaction (bodyHeader (stxBody tx)) (foldl' applyEvent st (bodyEvents (stxBody tx)))
                     )
                     (storedState stored)
                     newTxs
-            manifest =
+            manifest epoch =
                 Manifest
                     peer
-                    (membershipEpoch (bookMembership promotedState))
+                    epoch
                     next
                     (snd <$> storedManifest stored)
                     tips
                     (Map.size (storedTxs stored) + length newTxs)
                     now
-        sealed <- sealManifest keys book (ids 0) manifest >>= either fail pure
+        epoch <- signingEpoch keys root peer book (bookMembership promotedState)
+        sealed <- sealManifest keys book (ids 0) (manifest epoch) >>= either fail pure
         writeDurably root True (manifestPath root peer) sealed
         saveSeen root (Map.insert peer next seen)
 
@@ -1116,8 +1158,8 @@ writeAttestation
 writeAttestation keys root peer book stored header = do
     Id objectId <- generateId
     now <- getCurrentTime
+    epoch <- signingEpoch keys root peer book (bookMembership (storedState stored))
     let
-        epoch = membershipEpoch (bookMembership (storedState stored))
         body =
             object
                 [ "format" .= (1 :: Int)
@@ -1162,6 +1204,7 @@ updateManifestAfterMerge
 updateManifestAfterMerge keys root peer book stored header body = do
     now <- getCurrentTime
     ids <- newIdSupply
+    epoch <- signingEpoch keys root peer book (bookMembership (storedState stored))
     let
         digest = sha256 (LBS.toStrict (canonicalJson body))
         before = maybe 0 (manifestSeq . fst) (storedManifest stored)
@@ -1169,7 +1212,7 @@ updateManifestAfterMerge keys root peer book stored header body = do
         manifest =
             Manifest
                 peer
-                (membershipEpoch (bookMembership (storedState stored)))
+                epoch
                 next
                 (snd <$> storedManifest stored)
                 (Map.singleton (txId header) digest)
