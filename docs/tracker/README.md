@@ -26,7 +26,7 @@
 | 10 | P0 | CLI・受入・性能・公開ドキュメント | 完了 | 17（17/0/0） |
 | 11 | P1 | 仕訳辞書 | 完了 | 1（1/0/0） |
 | 12 | P1 | 税務調査向けの出力・hledger 形式の出力・専門家に見せる資料 | 完了 | 3（3/0/0） |
-| 13 | P1 | Full Mesh・Discovery Lease・Actor/承認 | 一部 | 4（1/3/0） |
+| 13 | P1 | Full Mesh・Discovery Lease・Actor/承認 | 一部 | 4（3/1/0） |
 | 14 | P1 | スキャナ保存・インボイス・仕入税額控除・判断規則・特定電磁的記録 | 一部 | 5（0/5/0） |
 | 15 | P1 | 管理会計 | 一部 | 6（0/6/0） |
 | 16 | P1 | 探索エンジン・NAS/S3 Storage Provider | 一部 | 2（0/2/0） |
@@ -198,10 +198,10 @@
 
 | ID | 項目 | 状態 | 完了範囲 | 残り・未検証 | 関連・備考 |
 | --- | --- | --- | --- | --- | --- |
-| T13-01 | 10 台規模の Full Mesh | 一部 | 接続計画 `hushway::mesh`（発見の重複除去・自端末／未指定アドレスへの接続拒否・容量・期限・失敗時の指数バックオフ・認証済み重複接続の決定的な解消・認証済み相手への再接続抑制）と node への組み込み、10 台の全結合のシミュレーション（45 接続） | 実 QUIC／mDNS／LAN での 10 台同期（VM の UDP 制限で未検証）。待ち受けアドレスが未指定（`0.0.0.0`）のときは mDNS の A レコードが使えないため、実 LAN では明示的な待ち受け IP の指定か、インターフェースアドレスの選択が要る | — |
-| T13-02 | 所在の共有と Discovery Lease（6.21.5） | 一部 | Lease の判定（組織・帳簿・保存先への束縛、世代によるフェンシング、期限・時計のずれ、同じ世代の競合の不信、再走査の理由）と候補の絞り込み（全体のハッシュだけで同一と確定）、署名付き告知の検証（構成員の署名鍵・Epoch・範囲）とローカル保存、Gossip／IPC での中継（認証済み接続だけ、hushway は中身を解釈しない）、担当の取得（`claimLease`）。走査側は Phase 16 で実装（`owl storage scan`：担当判定→告知→hushway 走査→全体ハッシュで特定した所在と検証の記録。他端末が担当の間は `--force` の明示要求だけ再走査） | 実 LAN での告知の伝播 | — |
+| T13-01 | 10 台規模の Full Mesh | 完了 | 接続計画 `hushway::mesh`（発見の重複除去・自端末／未指定アドレスへの接続拒否・容量・期限・失敗時の指数バックオフ・認証済み重複接続の決定的な解消・認証済み相手への再接続抑制）と node への組み込み、10 台の全結合のシミュレーション（45 接続）、Docker の 10 台での実 QUIC・mDNS による発見・全結合・同時の記録と同期・一つの履歴への収束（`just e2e`）、統合の順番（9.11.7） | — | 物理的に別の機器での確認はしていない（コンテナは Linux だけ） |
+| T13-02 | 所在の共有と Discovery Lease（6.21.5） | 完了 | Lease の判定（組織・帳簿・保存先への束縛、世代によるフェンシング、期限・時計のずれ、同じ世代の競合の不信、再走査の理由）と候補の絞り込み（全体のハッシュだけで同一と確定）、署名付き告知の検証（構成員の署名鍵・Epoch・範囲）とローカル保存、Gossip／IPC での中継（認証済み接続だけ、hushway は中身を解釈しない）、担当の取得（`claimLease`）。走査側は Phase 16 で実装（`owl storage scan`：担当判定→告知→hushway 走査→全体ハッシュで特定した所在と検証の記録。他端末が担当の間は `--force` の明示要求だけ再走査）。Docker の 10 台で、同期のプロセスによる告知の伝播と、重複しない走査を確認（`just e2e`） | — | — |
 | T13-03 | hasskey の API の追加（呼出し側のチャレンジ・assertion の取出し・保存した assertion の再検証、6.25.10） | 完了 | `authenticateChallenge`・`AssertionEvidence`・`verifyEvidence`・`es256KeyBytes`／`es256KeyFromBytes` | — | — |
-| T13-04 | 利用者と本人確認（ActorRegistry・`ActorClaim`・承認の検証・Quarantine の「承認」・`owl actor`、6.25） | 一部 | ActorRegistry の Book 統合（Membership と同じ Epoch、サインイン／アウトは Epoch を進めない）、`ActorClaim` の Tx 形式（名乗りは従来形式のまま）と承認・所有の証明のダイジェスト、`credentialProofs` の保存、hasskey による証拠の検証（RP ID・UV・署名）と登録・認証の IO、下書き→承認→確定の二段実行（失敗時は変更しない）、承認必須の操作の確定時の強制、受信側の検証（Quarantine の承認段と読込時の検証：改変・移し替え・停止後の承認・証明の欠落・承認なしの必須操作を拒否。停止した利用者・パスキーに頼る Tx が停止の前の Epoch を名乗る場合は、停止の Tx か書いた端末以外の有効な端末の Tx の祖先にあるときだけ昇格：AU4・DEC-043、`beyondRevocation`）、`owl actor setup / invite / join / list / show / role / retire / passkey revoke / policy` と `owl signin / signout / whoami`、既定の利用者の設定と端末ローカルのセッション、主体の段を区別する表示 | 実機のスマートフォンでの登録・サインイン・承認（VM では不可、証拠の検証は固定鍵で作った本物の形の証拠で確認）、TUI のサインイン画面と `owl init` への組み込み、任意の承認 `--approve`、復旧（Organization Root 鍵）へのパスキー初期化の組み込み（受信側の AU7 の検証は実装済み）、鍵の更新（`owl peer rotate-keys`）への承認の組み込み、通常の記帳コマンド全体への主体の段の反映（`owl actor` 系と承認必須の操作では反映済み） | — |
+| T13-04 | 利用者と本人確認（ActorRegistry・`ActorClaim`・承認の検証・Quarantine の「承認」・`owl actor`、6.25） | 一部 | ActorRegistry の Book 統合（Membership と同じ Epoch、サインイン／アウトは Epoch を進めない）、`ActorClaim` の Tx 形式（名乗りは従来形式のまま）と承認・所有の証明のダイジェスト、`credentialProofs` の保存、hasskey による証拠の検証（RP ID・UV・署名）と登録・認証の IO、下書き→承認→確定の二段実行（失敗時は変更しない）、承認必須の操作の確定時の強制、受信側の検証（Quarantine の承認段と読込時の検証：改変・移し替え・停止後の承認・証明の欠落・承認なしの必須操作を拒否。停止した利用者・パスキーに頼る Tx が停止の前の Epoch を名乗る場合は、停止の Tx か書いた端末以外の有効な端末の Tx の祖先にあるときだけ昇格：AU4・DEC-043、`beyondRevocation`）、`owl actor setup / invite / join / list / show / role / retire / passkey revoke / policy` と `owl signin / signout / whoami`、既定の利用者の設定と端末ローカルのセッション、主体の段を区別する表示、TUI のサインイン画面、任意の承認 `--approve`、復旧と鍵の更新への承認・パスキー初期化の組み込み、通常の記帳コマンドへの主体の段の反映 | 実機のスマートフォンでの登録・サインイン・承認（証拠の検証は固定鍵で作った本物の形の証拠で確認） | — |
 
 ## Phase 14：スキャナ保存・インボイス・仕入税額控除・判断規則・特定電磁的記録（一部）
 

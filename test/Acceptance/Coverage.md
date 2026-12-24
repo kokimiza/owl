@@ -103,10 +103,10 @@
 | AC-097 | `test/Interface/Controller/KeysSpec.hs` | あり |
 | AC-098 | `test/Interface/Presenter/Master/LookupSpec.hs`<br>`test/Query/MasterViewSpec.hs` | あり |
 | AC-099 | `test/Interface/FormsSpec.hs`<br>`test/Interface/TuiSpec.hs` | あり |
-| AC-100 | — | なし |
-| AC-101 | — | なし |
-| AC-102 | — | なし |
-| AC-103 | — | なし |
-| AC-104 | — | なし |
-| AC-105 | — | なし |
-| AC-106 | — | なし |
+| AC-100 | `test/Infrastructure/OpenBook/ApprovalSpec.hs` | あり |
+| AC-101 | `test/Interface/Presenter/Actor/SubjectSpec.hs` | あり |
+| AC-102 | `test/Infrastructure/ActorValidationSpec.hs` | あり |
+| AC-103 | `test/Infrastructure/OpenBook/ApprovalSpec.hs` | あり |
+| AC-104 | `test/Infrastructure/OpenBook/RecoverySpec.hs`<br>`test/Interface/CliSpec.hs` | あり |
+| AC-105 | `test/Domain/ActorSpec.hs` | あり |
+| AC-106 | `test/Infrastructure/OpenBook/SignInSpec.hs` | あり |
