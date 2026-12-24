@@ -1,0 +1,624 @@
+{
+  "noBook": {
+    "text": "There is no book in this folder yet. Create one with owl init first."
+  },
+  "closed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Closed the period: {ids}"
+  },
+  "yearClosed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Closed the fiscal year: {ids}"
+  },
+  "reopened": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Reopened the close: {ids}"
+  },
+  "yearAdded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Added the fiscal year: {ids}"
+  },
+  "resourceRegistered": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Registered the asset: {ids}"
+  },
+  "available": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recorded that the asset is available for use: {ids}"
+  },
+  "valued": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Established the valuation: {ids}"
+  },
+  "revised": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Revised the estimate: {ids}"
+  },
+  "depreciated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Generated depreciation: {ids}"
+  },
+  "disposed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recorded the disposal: {ids}"
+  },
+  "finalized": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Finalized the report: {ids}"
+  },
+  "approved": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Approved the report: {ids}"
+  },
+  "issued": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recorded the issue of the report: {ids}"
+  },
+  "cleared": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recorded the clearing: {ids}"
+  },
+  "clearingCancelled": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Cancelled the clearing: {ids}"
+  },
+  "clearingCorrected": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Corrected the clearing: {ids}"
+  },
+  "reconciliationStarted": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Started the reconciliation: {ids}"
+  },
+  "paired": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Paired the items: {ids}"
+  },
+  "unpaired": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Unpaired the items: {ids}"
+  },
+  "justified": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recorded the reason for the difference: {ids}"
+  },
+  "reconciliationConfirmed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Confirmed the reconciliation: {ids}"
+  },
+  "none": {
+    "text": "(none)"
+  },
+  "taxpayerRegistered": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Registered the taxpayer: {ids}"
+  },
+  "profileRecorded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recorded the attributes of the tax period: {ids}"
+  },
+  "profileCorrected": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Corrected the attributes of the tax period: {ids}"
+  },
+  "methodSelected": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recorded the consumption tax method of the tax period: {ids}"
+  },
+  "factConfirmed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Confirmed the event: {ids}"
+  },
+  "factDiscarded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Discarded the draft event: {ids}"
+  },
+  "factRetracted": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Retracted the event (decisions to review follow): {ids}"
+  },
+  "factsLinked": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Linked the events: {ids}"
+  },
+  "factLinkRevoked": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Revoked the link between events: {ids}"
+  },
+  "observationIdentified": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Matched the observation to the event: {ids}"
+  },
+  "candidateRejected": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Rejected the candidate: {ids}"
+  },
+  "duplicateMarked": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Marked the observation as a duplicate: {ids}"
+  },
+  "observationIgnored": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Ignored the observation: {ids}"
+  },
+  "observationUnresolved": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Returned the observation to unresolved: {ids}"
+  },
+  "evidenceLinked": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Linked the evidence: {ids}"
+  },
+  "evidenceUnlinked": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Unlinked the evidence: {ids}"
+  },
+  "evidenceSuperseded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Superseded the evidence: {ids}"
+  },
+  "evidenceWithdrawn": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Withdrew the evidence: {ids}"
+  },
+  "evidenceWaived": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recorded why evidence is not attached: {ids}"
+  },
+  "waiverRevoked": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Revoked the waiver: {ids}"
+  },
+  "evidenceCounterpartyChanged": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Changed the counterparty of the evidence: {ids}"
+  },
+  "draftCreated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Created the draft journal entry (post it with owl post): {ids}"
+  },
+  "headerEdited": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Edited the draft journal entry: {ids}"
+  },
+  "lineAdded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Added the line: {ids}"
+  },
+  "lineEdited": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Edited the line: {ids}"
+  },
+  "lineRemoved": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Removed the line: {ids}"
+  },
+  "draftDiscarded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Discarded the draft journal entry: {ids}"
+  },
+  "posted": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Posted the journal entry: {ids}"
+  },
+  "reversed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Reversed the journal entry: {ids}"
+  },
+  "decisionConfirmed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Confirmed the decision: {ids}"
+  },
+  "proposalWithdrawn": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Withdrew the proposed decision: {ids}"
+  },
+  "assessmentConfirmed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Confirmed the assessment: {ids}"
+  },
+  "assessmentWithdrawn": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Withdrew the assessment: {ids}"
+  },
+  "profileDefined": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Defined the import profile: {ids}"
+  },
+  "statementImported": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Imported the statement (import, evidence): {ids}"
+  },
+  "importCounts": {
+    "$params": {
+      "rows": "Int",
+      "new": "Int",
+      "duplicates": "Int",
+      "review": "Int",
+      "failed": "Int"
+    },
+    "text": "rows {rows} · new {new} · duplicates {duplicates} · needs review {review} · failed {failed}"
+  },
+  "statementUnreadable": {
+    "$params": {
+      "path": "Text"
+    },
+    "text": "The statement cannot be read with the profile's encoding and delimiter; nothing was recorded: {path}"
+  },
+  "factEdited": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Edited the draft event: {ids}"
+  },
+  "factRevised": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Revised the event (and the decisions to review): {ids}"
+  },
+  "decisionRecorded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recorded the decision: {ids}"
+  },
+  "decisionProposed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Proposed the decision (confirm it with owl decide confirm): {ids}"
+  },
+  "decisionSuperseded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Superseded the decision with: {ids}"
+  },
+  "assessmentProposed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Proposed the assessment (confirm it with owl assess confirm): {ids}"
+  },
+  "assessmentSuperseded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Superseded the assessment with: {ids}"
+  },
+  "policyAdopted": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Adopted the policy version: {ids}"
+  },
+  "reportAmended": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Amended the issued report as a new version: {ids}"
+  },
+  "fieldsConfirmed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Confirmed the document fields of: {ids}"
+  },
+  "bookSettingChanged": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Changed the book setting: {ids}"
+  },
+  "accountAdded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Added the account: {ids}"
+  },
+  "accountRenamed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Renamed the account: {ids}"
+  },
+  "accountMoved": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Moved the account: {ids}"
+  },
+  "accountDeactivated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Deactivated the account: {ids}"
+  },
+  "accountReactivated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Reactivated the account: {ids}"
+  },
+  "subaccountAdded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Added the sub-account: {ids}"
+  },
+  "subaccountChanged": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Changed the sub-account: {ids}"
+  },
+  "subaccountDeactivated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Deactivated the sub-account: {ids}"
+  },
+  "subaccountReactivated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Reactivated the sub-account: {ids}"
+  },
+  "subaccountRequirementSet": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Changed whether a sub-account is required: {ids}"
+  },
+  "officeRegistered": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Registered the office: {ids}"
+  },
+  "officeChanged": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Changed the office: {ids}"
+  },
+  "officePrimarySet": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Changed the primary office: {ids}"
+  },
+  "officeClosed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Closed the office: {ids}"
+  },
+  "counterpartyRegistered": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Registered the counterparty: {ids}"
+  },
+  "counterpartyChanged": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Changed the counterparty: {ids}"
+  },
+  "counterpartyDeactivated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Deactivated the counterparty: {ids}"
+  },
+  "counterpartyReactivated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Reactivated the counterparty: {ids}"
+  },
+  "templateRegistered": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Registered the journal template: {ids}"
+  },
+  "templateChanged": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Changed the journal template: {ids}"
+  },
+  "templateDeactivated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Deactivated the journal template: {ids}"
+  },
+  "templateReactivated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Reactivated the journal template: {ids}"
+  },
+  "templateApplied": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Drafted a journal entry from the template (post it with owl post): {ids}"
+  },
+  "complianceReassessed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Reassessed preservation: {ids}"
+  },
+  "draftsPosted": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Posted the drafts that could be posted: {ids}"
+  },
+  "observationRelinked": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Changed the event the observation is matched to: {ids}"
+  },
+  "draftsRemaining": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Still drafts because they cannot be posted (owl post shows why): {ids}"
+  },
+  "evidenceClassified": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recorded the preservation category: {ids}"
+  },
+  "obligationEstablished": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recorded the retention obligation: {ids}"
+  },
+  "retentionRecalculated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recalculated the retention period: {ids}"
+  },
+  "obligationReleased": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recorded the end of the retention obligation: {ids}"
+  },
+  "preservationMeasured": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recorded the preservation measure: {ids}"
+  },
+  "practiceDeclared": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recorded how the period is preserved: {ids}"
+  }
+}

@@ -1,0 +1,30 @@
+# 消費税の確定申告（法人）の期限。休日に当たるときの繰り延べは国税通則法第10条第2項等による（設計書 6.27）。
+id = "consumption-tax.filing.corporation"
+version = 1
+title = "消費税の確定申告（法人）"
+review = "primary-source-checked"
+evaluator = 1
+
+[applies-to]
+taxpayers = ["corporation"]
+consumption-tax = "taxable"
+
+[effective]
+enacted-on = 1988-12-30
+applies-from = 2024-01-01
+
+[value]
+kind = "deadline"
+category = "tax-filing"
+offset = "months-after-period-end"
+months = 2
+filing-extension = true
+defer-on-holiday = true
+
+[source]
+authority = "e-Gov 法令検索（デジタル庁）"
+title = "消費税法（昭和六十三年法律第百八号）"
+url = "https://laws.e-gov.go.jp/law/363AC0000000108"
+published-on = 1988-12-30
+provision = "第45条第1項・第45条の2"
+verified-on = 2026-12-20

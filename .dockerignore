@@ -1,0 +1,13 @@
+# docker/e2e のイメージに入れないもの：ビルドの成果物と、作業フォルダの試しの帳簿
+.git
+dist
+dist-newstyle
+crates/target
+store
+tx
+.owl
+owl.toml
+originals
+packages
+bench/*.csv
+**/__pycache__

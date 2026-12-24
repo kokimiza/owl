@@ -1,0 +1,21 @@
+# IPv6 だけの LAN（test/e2e/two_peers.py --ipv6 が compose.yml に重ねる）。
+# IPv4 を無効にして、mDNS（ff02::fb と AAAA）と QUIC が IPv6 だけで通ることを確かめる（9.10.1）。
+services:
+  a:
+    networks:
+      lan:
+        ipv4_address: !reset null
+        ipv6_address: fd30::10
+  b:
+    networks:
+      lan:
+        ipv4_address: !reset null
+        ipv6_address: fd30::11
+
+networks:
+  lan:
+    enable_ipv4: false
+    enable_ipv6: true
+    ipam:
+      config: !override
+        - subnet: fd30::/64

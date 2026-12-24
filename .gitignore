@@ -1,0 +1,53 @@
+# Cabal build artifacts
+dist/
+dist-newstyle/
+.cabal-sandbox/
+cabal.sandbox.config
+cabal.project.local
+cabal.project.local~
+.ghc.environment.*
+
+# GHC build artifacts
+*.hi
+*.o
+*.dyn_hi
+*.dyn_o
+*.hie
+*.prof
+*.hp
+*.eventlog
+*.tix
+.hpc/
+
+# Haskell Language Server
+.hie/
+.hls/
+
+# Executables
+*.exe
+
+# VSCode
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Rust build artifacts
+crates/target/
+# ベンチの計測結果（端末ごとの値）
+bench/*.csv
+
+# 試しに作った帳簿（owl を実行したフォルダーに作られる）
+tx/
+.owl/
+store/
+!src/Infrastructure/Store/
+!test/Infrastructure/Store/
+/originals/
+
+# Python のバイトコード（ci/ のスクリプトを import したときにできる）
+__pycache__/

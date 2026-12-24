@@ -1,0 +1,153 @@
+{-# LANGUAGE TemplateHaskell #-}
+
+{- | 文言：仕訳の一覧の画面。
+文言の正本は @messages/journal/journal-list/@ の JSON 定義。
+-}
+module Interface.Catalog.Journal.JournalList
+    ( JournalText (..)
+    , journalText
+    , journalHeader
+    , taxText
+    , appTitle
+    , bookTitle
+    , groupDigits
+    )
+where
+
+import Data.Text (Text)
+import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, settingsDirectory)
+
+import Data.Text qualified as T
+
+import Domain.Book.Account (Side (..))
+import Domain.Ledger.Journal (EntryStatus (..))
+import Domain.Management.Tags (LineTax (..), TaxTreatment (..))
+import Interface.Catalog.Language (Language, localeOf)
+import Interface.Catalog.Token (digitSeparator)
+
+
+$( haraglideDispatcher
+    defaultSettings {
+        settingsDirectory = "messages/journal/journal-list"
+        , settingsBaseLocale = "en"
+        }
+    ["en", "ja"]
+ )
+
+
+data JournalText
+    = JournalLabel
+    | NoEntriesYet
+    | StatusText EntryStatus
+    | ReversedBy Text
+    | Reverses Text
+    | Corrects Text
+    | Adjusts Text
+    | SummaryText Int Text Text
+    | DetailTitle
+    | EvidenceNone
+    | EvidenceCount Int
+    | EvidenceWaived
+    | IdDetail Text
+    | LineDetail Text Text Text Text Text Text Text Text Text
+    | SideName Side
+    | NoValue
+    | JoinedSeparator
+    | FilterLabel Text
+    | EmptyFiltered
+    | Approved Text
+    deriving stock (Eq, Show)
+
+
+journalText :: Language -> JournalText -> Text
+journalText lang = \case
+    JournalLabel -> label locale
+    NoEntriesYet -> noEntriesYet locale
+    StatusText Posted -> statusPosted locale
+    StatusText Draft -> statusDraft locale
+    ReversedBy e -> reversedBy locale e
+    Reverses e -> reverses locale e
+    Corrects e -> corrects locale e
+    Adjusts e -> adjusts locale e
+    SummaryText n d c -> summary locale n d c
+    DetailTitle -> detailTitle locale
+    EvidenceNone -> evidenceNone locale
+    EvidenceCount n -> evidenceCount locale n
+    EvidenceWaived -> evidenceWaived locale
+    IdDetail e -> idDetail locale e
+    -- 生成関数のパラメータ順は名前順（account, amount, counterparty, department, due, memo, side, tax, taxAmount）
+    LineDetail side account amount tax taxAmount department counterparty due memo ->
+        lineDetail locale account amount counterparty department due memo side tax taxAmount
+    SideName Debit -> sideDebit locale
+    SideName Credit -> sideCredit locale
+    NoValue -> noValue locale
+    JoinedSeparator -> joinedSeparator locale
+    FilterLabel q -> filterLabel locale q
+    EmptyFiltered -> emptyFiltered locale
+    Approved e -> approved locale e
+    where
+        locale = localeOf lang
+
+
+-- | 仕訳帳の列の見出し（日付から状態まで）。
+journalHeader :: Language -> [Text]
+journalHeader lang =
+    [ headerDate locale
+    , headerDebitAccount locale
+    , headerDebitAmount locale
+    , headerCreditAccount locale
+    , headerCreditAmount locale
+    , headerCounterparty locale
+    , headerDescription locale
+    , headerTax locale
+    , headerEvidence locale
+    , headerStatus locale
+    ]
+    where
+        locale = localeOf lang
+
+
+-- | 税区分と税込・税抜の業務語。未設定は未設定と示す。
+taxText :: Language -> Maybe LineTax -> Text
+taxText lang = \case
+    Nothing -> taxUnset locale
+    Just lineTax ->
+        treatment <> taxInclusiveMark
+        where
+            treatment = case lineTaxTreatment lineTax of
+                Taxable10 -> taxTaxable10 locale
+                Taxable8 -> taxTaxable8 locale
+                NonTaxable -> taxNonTaxable locale
+                NotSubjectToTax -> taxNotSubject locale
+                ExportExempt -> taxExportExempt locale
+            -- 税込・税抜は課税取引だけの区別。非課税・対象外・免税には付けない
+            taxInclusiveMark = case lineTaxTreatment lineTax of
+                Taxable10 -> mark
+                Taxable8 -> mark
+                NonTaxable -> mempty
+                NotSubjectToTax -> mempty
+                ExportExempt -> mempty
+                where
+                    mark =
+                        if lineTaxInclusive lineTax
+                            then taxInclusive locale
+                            else taxExclusive locale
+    where
+        locale = localeOf lang
+
+
+appTitle :: Text
+appTitle = "owl"
+
+
+-- | 帳簿を開いているときの題。
+bookTitle :: Text -> Text
+bookTitle name = appTitle <> " · " <> name
+
+
+-- | 3 桁ごとに区切る。
+groupDigits :: Integer -> Text
+groupDigits n
+    | n < 0 = T.cons '-' (groupDigits (negate n))
+    | otherwise =
+        T.reverse (T.intercalate (T.singleton digitSeparator) (T.chunksOf 3 (T.reverse (T.show n))))

@@ -1,0 +1,28 @@
+{
+  "title": {
+    "text": "取引先の追加"
+  },
+  "field": {
+    "registerCounterpartyName": {
+      "text": "名称"
+    },
+    "registerCounterpartyKana": {
+      "text": "フリガナ（任意）"
+    },
+    "registerCounterpartyRegistration": {
+      "text": "適格請求書発行事業者登録番号（任意）"
+    },
+    "registerCounterpartyRoles": {
+      "text": "取引の区分（得意先・仕入先・その他）"
+    },
+    "registerCounterpartyPaymentTerms": {
+      "text": "支払条件（任意）"
+    },
+    "registerCounterpartyInvoiceCheckedOn": {
+      "text": "インボイス確認日（任意、YYYY-MM-DD）"
+    }
+  },
+  "done": {
+    "text": "取引先 {counterparty} を追加しました。"
+  }
+}

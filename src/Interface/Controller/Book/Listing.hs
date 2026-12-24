@@ -1,0 +1,363 @@
+{- | 記録を読むコマンドの入口（設計書 11.2）：一覧・検索・未確定の確認・残高・報告・法定保存・保存先。
+
+帳簿を開き、識別子を解決し、読み取りモデルを照会して示す。帳簿を変えず、業務規則を持たない。
+端末の Tx が分岐して待っているときは、表示がこの端末の側のものであることを添える。
+-}
+module Interface.Controller.Book.Listing
+    ( runListing
+    )
+where
+
+import Data.Bifunctor (first)
+import Data.Foldable (toList)
+import Data.List (sortOn)
+import Data.Maybe (fromMaybe, isNothing)
+import Data.Text (Text)
+import Data.Time.Calendar (fromGregorian)
+import Data.Time.LocalTime (ZonedTime, getZonedTime, localDay, zonedTimeToLocalTime, zonedTimeZone)
+import Data.UUID.Types (UUID)
+
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
+
+import Application.Command.Error (AppError (InvalidRequest))
+import Application.Port.Resolve.Error (RequestError)
+import Application.Port.Resolve.Reference
+import Domain.Book
+import Domain.Ledger.Journal (EntryStatus (Draft))
+import Domain.LegalRule (LegalRule (..), adoptedRuleSets, ruleIdText, ruleSetRules)
+import Domain.Period.FiscalYear (findNamedRange)
+import Domain.Reporting (ReportBasis (..), ReportKind (..), ReportRange (..))
+import Domain.Shared.Actor (declaredUser)
+import Domain.Shared.DateRange (containsDay, mkDateRange, rangeEnd, rangeStart)
+import Domain.Shared.Ref (EntityRef (..))
+import Infrastructure.OpenBook
+import Interface.Catalog.Cli.Listing
+import Interface.Catalog.Cli.Status (StatusText (NoBook), statusText)
+import Interface.Catalog.Language (Language)
+import Interface.Catalog.Token (defaultActorName)
+import Interface.Cli.Listing
+import Interface.Controller.Master.MasterList (MasterTab (..))
+import Interface.Presenter.Book.Listing
+import Interface.Presenter.Book.Maintenance (Outcome (..))
+import Interface.Presenter.Failure (labelsFor, plainLabels, presentFailure)
+import Interface.Presenter.History.Diff (presentDiffError)
+import Interface.Presenter.History.Log (presentReferenceError)
+import Interface.Presenter.Notice (Notice (..), Tone (..))
+import Interface.Presenter.Traceability.Explain
+import Query.Diff (DiffError (DiffHistory))
+import Query.Explanation (entitySummary, explainBalance, explainDecision, explainEntity)
+import Query.FinancialView
+import Query.History (asRecordedAt, knowledgeAt)
+import Query.PreservationView
+import Query.RecordSearch
+import Query.Reference (resolveReference)
+import Query.StatementTable (statementTable)
+import Query.Traceability
+
+import Domain.Asset qualified as Asset
+import Domain.Book.Account qualified as Account
+import Domain.Evidence qualified as Evidence
+import Domain.Fact qualified as Fact
+import Domain.Ingestion qualified as Ingestion
+import Domain.Master.Counterparty qualified as Counterparty
+import Domain.Preservation qualified as P
+import Domain.Storage qualified as S
+import Query.SubaccountBalanceView qualified as Split
+
+
+runListing :: Language -> KeyStore -> UUID -> FilePath -> Listing -> IO Outcome
+runListing lang keys peer root wanted =
+    openBook keys peer (declaredUser defaultActorName) root >>= \case
+        Left err -> pure (Outcome (presentFailure lang plainLabels (NotSaved err)) 4)
+        Right book
+            | isNothing (openedRepository book) ->
+                pure (Outcome (Notice Failed [statusText lang NoBook]) 4)
+            | otherwise -> do
+                now <- getZonedTime
+                noted book <$> answer lang now book wanted
+    where
+        noted book (Outcome (Notice tone body) code) =
+            Outcome (Notice tone (body <> [listingText lang DivergedNote | openedDiverged book])) code
+
+
+answer :: Language -> ZonedTime -> OpenBook -> Listing -> IO Outcome
+answer lang now book = \case
+    EvidenceLocations wanted -> case resolveEvidence (bookEvidence state) wanted of
+        Left errors -> pure (refused errors)
+        Right i -> do
+            rows <-
+                traverse
+                    (\l -> (l,) . fmap TE.decodeUtf8Lenient <$> openLocator book (S.locationLocator (S.locationInput l)))
+                    (S.findActiveLocationsOf i (bookStorage state))
+            pure (shown (presentLocations lang state rows))
+    other -> pure (either (Outcome . Notice Failed <*> const 1) shown (pureAnswer other))
+    where
+        state = openedState book
+        today = localDay (zonedTimeToLocalTime now)
+        shown body = Outcome (Notice Succeeded body) 0
+        refused errors = Outcome (Notice Failed (requestProblem errors)) 1
+        requestProblem = noticeLines . presentFailure lang (labelsFor state) . Refused . InvalidRequest
+        named :: Either [RequestError] a -> Either [Text] a
+        named = first requestProblem
+        failing :: ListingText -> Either [Text] a
+        failing text = Left [listingText lang text]
+        known = bookTransactionIds state
+        projection = first (pure . presentTraceError lang state) (projectTrace (openedTxHistory book))
+        traced :: Either TraceError a -> Either [Text] a
+        traced = first (pure . presentTraceError lang state)
+
+        -- 記録軸の時点。省略すれば今の記録
+        recorded = \case
+            Nothing -> Right state
+            Just reference -> do
+                point <-
+                    first
+                        (pure . presentReferenceError lang known)
+                        (resolveReference (zonedTimeZone now) (openedTxHistory book) reference)
+                first (pure . presentDiffError lang known . DiffHistory) (asRecordedAt point (openedTxHistory book))
+
+        period name = maybe (failing (UnknownPeriod name)) Right (findNamedRange name (bookYears state))
+        account = named . resolveAccountAny state
+
+        pureAnswer :: Listing -> Either [Text] [Text]
+        pureAnswer = \case
+            Records query -> do
+                accountId <- traverse account (queryAccount query)
+                counterparty <-
+                    named (traverse (resolveCounterparty (bookCounterparties state)) (queryCounterparty query))
+                p <- projection
+                pure . presentRecords lang state $
+                    findRecords
+                        ( RecordFilter
+                            (queryKinds query)
+                            (queryFrom query)
+                            (queryTo query)
+                            (queryAmount query)
+                            accountId
+                            counterparty
+                            (queryText query)
+                        )
+                        p
+            OneRecord kinds wanted -> do
+                ref <- target kinds wanted
+                p <- projection
+                explained <- case ref of
+                    EntityNode (RefDecision i) -> presentDecisionExplanation lang state <$> traced (explainDecision p i)
+                    _ -> presentEntityExplanation lang state <$> traced (explainEntity p ref)
+                pure (presentRecord lang today state ref explained)
+            MasterRows wanted ->
+                Right $
+                    presentMasterTable
+                        lang
+                        today
+                        ( case wanted of
+                            OfficeTable -> OfficesTab
+                            CounterpartyTable -> CounterpartiesTab
+                            TemplateTable -> TemplatesTab
+                        )
+                        state
+            AccountRows element -> Right (presentAccounts lang today element state)
+            AccountBalance wanted asOf scope -> do
+                i <- account wanted
+                let
+                    day = fromMaybe today asOf
+                    split = Split.subaccountBalanceView (bookChart state) (bookLedger state) i day
+                case scope of
+                    EachSubaccount -> Right (presentSubaccountBalances lang state split)
+                    OneSubaccount raw -> do
+                        sub <- subaccount i raw
+                        Right $
+                            presentSubaccountBalances
+                                lang
+                                state
+                                (withOnly sub split)
+                    WholeAccount -> do
+                        p <- projection
+                        presentBalanceExplanation lang state <$> traced (explainBalance p i (Just day))
+            Subaccounts wanted -> presentSubaccounts lang today state <$> account wanted
+            KnownFacts day -> Right (presentKnownFacts lang state day (knowledgeAt day state))
+            FiscalPeriods -> Right (presentPeriods lang state)
+            ClosingCheck wanted -> do
+                range <- period (either id id wanted)
+                Right (presentClosingCheck lang state (readiness emptyCheckInputs range state))
+            TaxpayerNow -> Right (presentTaxpayer lang state)
+            TaxpayerHistory -> Right (presentTaxpayerHistory lang state)
+            OpenItems query -> do
+                past <- recorded (itemsAt query)
+                accountId <- traverse account (itemsAccount query)
+                counterparty <-
+                    named (traverse (resolveCounterparty (bookCounterparties state)) (itemsCounterparty query))
+                let
+                    asOf = fromMaybe today (itemsAsOf query)
+                    rows = (if itemsAll query then openItemRows else clearingRows) asOf past
+                Right $
+                    presentOpenItems
+                        lang
+                        past
+                        asOf
+                        [ r
+                        | r <- rows
+                        , maybe True (== clearingAccountId r) accountId
+                        , maybe True ((== clearingCounterpartyId r) . Just) counterparty
+                        , clearingOverdue r || not (itemsOverdue query)
+                        ]
+            UnresolvedObservations ->
+                Right . presentObservations lang state $
+                    sortOn
+                        (Ingestion.rowDate . Ingestion.observationNormalized)
+                        [ o
+                        | o <- Ingestion.allObservations (bookIngestion state)
+                        , Ingestion.observationResolution o == Ingestion.Unresolved
+                        ]
+            MatchesFor wanted -> do
+                i <- named (resolveObservation (bookIngestion state) wanted)
+                Right . presentMatches lang state $
+                    Ingestion.matchCandidates
+                        counterpartyNameOf
+                        i
+                        [ (Fact.factId f, Fact.revisionContent (Fact.currentRevision f))
+                        | f <- Fact.allFacts (bookFacts state)
+                        , Fact.factStatus f `elem` [Fact.Draft, Fact.Confirmed]
+                        ]
+                        (bookIngestion state)
+            ReviewList -> do
+                p <- projection
+                rows <-
+                    traverse
+                        (\(reason, ref) -> (reason,) . entitySummary <$> traced (explainEntity p ref))
+                        (reviewItems state)
+                Right (presentReview lang state rows)
+            DepreciationSchedule wanted -> do
+                i <- named (resolveResource (bookAssets state) wanted)
+                case (Asset.findResource i (bookAssets state), Asset.findValuation i (bookAssets state)) of
+                    (Just resource, Just valuation) -> Right (presentSchedule lang state resource valuation)
+                    _ -> Right [listingText lang NoRows]
+            Statements query -> statement query
+            PreservationStatus wanted name -> do
+                range <- traverse period name
+                chosen <- traverse (named . resolveEvidence (bookEvidence state)) wanted
+                Right case chosen of
+                    Just i ->
+                        concatMap
+                            (presentPreservationDetail lang state)
+                            [r | r <- preservationRows state, rowEvidence r == i]
+                    Nothing ->
+                        presentPreservation
+                            lang
+                            state
+                            [r | r <- electronicRows state, maybe True (`containsDay` rowTransactionDay r) range]
+            RetentionList wanted -> do
+                chosen <- traverse (named . resolveEvidence (bookEvidence state)) wanted
+                Right . presentRetention lang state $
+                    [r | r <- retentionRows today state, maybe True (== P.obligationEvidence (retentionOf r)) chosen]
+            LegalRules wanted ->
+                let
+                    rules = concatMap ruleSetRules (adoptedRuleSets (bookLegalRules state))
+                in
+                    Right case wanted of
+                        Nothing -> presentRules lang rules
+                        Just name -> case [r | r <- rules, ruleIdText (ruleId r) == name] of
+                            [] -> [listingText lang NoRules]
+                            found -> concatMap (presentRule lang) found
+            StorageDetail wanted -> do
+                i <- named (resolveStorage (bookStorage state) wanted)
+                Right $
+                    foldMap
+                        (\provider -> presentStorage lang (displayStorageIn (bookStorage state) i) provider (held i))
+                        (S.findStorage i (bookStorage state))
+            EvidenceLocations _ -> Right []
+
+        -- 受け付ける種類の記録だけを返す
+        target kinds wanted = do
+            ref <-
+                named
+                    ( if kinds == [AccountNode]
+                        then EntityNode . RefAccount <$> resolveAccountAny state wanted
+                        else resolveNodeRef state wanted
+                    )
+            if nodeKindOf ref `elem` kinds then Right ref else failing WrongKind
+
+        subaccount i raw =
+            case [ Account.subaccountId s
+                 | s <- foldMap (toList . Account.subaccountsOf) (Account.findAccount i (bookChart state))
+                 , Account.subaccountCode s == raw
+                    || displayNode state (EntityNode (RefSubaccount (Account.subaccountId s))) == raw
+                 ] of
+                found : _ -> Right found
+                [] -> failing (BadReference raw)
+
+        withOnly sub v =
+            let
+                rows = [r | r <- Split.balanceRows v, Split.balanceSubaccount r == Just sub]
+            in
+                v {Split.balanceRows = rows, Split.balanceAccountTotal = sum (map Split.balanceAmount rows)}
+
+        counterpartyNameOf i =
+            Counterparty.counterpartyName . Counterparty.counterpartyContent
+                <$> Counterparty.findCounterparty i (bookCounterparties state)
+
+        held i =
+            length
+                [ l
+                | e <- Evidence.findAllEvidence (bookEvidence state)
+                , l <- S.findActiveLocationsOf (Evidence.evidenceId e) (bookStorage state)
+                , S.locationStorage (S.locationInput l) == i
+                ]
+
+        statement :: StatementQuery -> Either [Text] [Text]
+        statement query = do
+            past <- recorded (statementAt query)
+            chosen <- traverse period (statementPeriod query)
+            accountId <- traverse account (statementAccount query)
+            let
+                from = maybe (statementFrom query) (Just . rangeStart) chosen
+                to = fromMaybe today (maybe (statementTo query) (Just . rangeEnd) chosen)
+                drafts = statementDrafts query
+            range <-
+                maybe
+                    (failing BadReportRange)
+                    Right
+                    (mkDateRange (fromMaybe (min to (fromGregorian 1 1 1)) from) to)
+            let
+                scope = case from of
+                    Just start -> [listingText lang (RangeNote (T.show start) (T.show to))]
+                    Nothing -> [listingText lang (AsOfNote (T.show to))]
+                during row = containsDay range row
+                asOf = AsOfDay to
+                table kind span' =
+                    first
+                        (const [listingText lang BadReportRange])
+                        ( presentStatement lang scope drafts
+                            <$> statementTable kind span' (if drafts then IncludingDrafts else PostedOnly) past
+                        )
+            case statementKind query of
+                BalanceSheetTable -> table BalanceSheet asOf
+                TrialBalanceTable -> table TrialBalance (maybe asOf (const (During range)) from)
+                -- 損益は期間の表なので、始まりがなければ選べない
+                IncomeStatementTable
+                    | isNothing from -> failing BadReportRange
+                    | otherwise -> table IncomeStatement (During range)
+                JournalTable ->
+                    Right $
+                        scope
+                            <> presentJournalTable
+                                lang
+                                past
+                                [ r
+                                | r <- sortOn (\r -> (bookDate r, bookEntry r)) (journalBook past)
+                                , during (bookDate r)
+                                , drafts || bookStatus r /= Draft
+                                ]
+                LedgerTable ->
+                    Right $
+                        scope
+                            <> presentLedgerTable
+                                lang
+                                past
+                                [ r
+                                | r <- generalLedger past
+                                , during (ledgerDate r)
+                                , Just (ledgerAccountCode r)
+                                    == (Account.code <$> (accountId >>= (`Account.findAccount` bookChart past)))
+                                ]

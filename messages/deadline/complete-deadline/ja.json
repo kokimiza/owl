@@ -1,0 +1,1 @@
+{"done": {"$params": {"id": "Text"}, "text": "期限の完了を記録しました（{id}）。"}, "fieldCompleteDeadlineCompletedOn": {"text": "完了日"}, "fieldCompleteDeadlineDeadline": {"text": "期限"}, "fieldCompleteDeadlineNote": {"text": "メモ（任意）"}, "title": {"text": "期限の完了記録"}}

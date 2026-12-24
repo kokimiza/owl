@@ -1,0 +1,112 @@
+{
+  "cannotWrite": {
+    "$params": {
+      "reason": "Text"
+    },
+    "text": "Cannot write with these settings: {reason}"
+  },
+  "confirmHint": {
+    "text": "Press Enter on the confirm row to write."
+  },
+  "confirmLabel": {
+    "text": "Write with these settings"
+  },
+  "destinationHint": {
+    "text": "Type on the destination row to change it. Existing files are not overwritten, and the book folder is refused."
+  },
+  "destinationLabel": {
+    "text": "Destination"
+  },
+  "failed": {
+    "$params": {
+      "reason": "Text"
+    },
+    "text": "Not written: {reason}"
+  },
+  "missing": {
+    "$params": {
+      "items": "Text"
+    },
+    "text": "Omitted: {items}"
+  },
+  "missingNone": {
+    "text": "Omitted: nothing"
+  },
+  "needsReview": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "Needs review: {count} (kept as needs-review in the output)"
+  },
+  "periodAll": {
+    "text": "All periods"
+  },
+  "periodLabel": {
+    "text": "Period"
+  },
+  "periodLastMonth": {
+    "text": "Last month"
+  },
+  "periodThisMonth": {
+    "text": "This month"
+  },
+  "periodThisYear": {
+    "text": "This year (Jan 1 - Dec 31)"
+  },
+  "plaintext": {
+    "text": "Warning: the output is plaintext and not encrypted. It is a copy, not the original. Check the destination."
+  },
+  "previewTitle": {
+    "text": "Before writing"
+  },
+  "purposeAdvisor": {
+    "text": "For an advisor (advisor figures CSV)"
+  },
+  "purposeInspection": {
+    "text": "For a tax inspection (complete text; originals via owl compliance export)"
+  },
+  "purposeInternal": {
+    "text": "Internal check (journal CSV)"
+  },
+  "purposeLabel": {
+    "text": "Recipient / purpose"
+  },
+  "purposeOther": {
+    "text": "Other system (hledger format)"
+  },
+  "purposeReport": {
+    "text": "Financial report (finalized report CSV)"
+  },
+  "range": {
+    "$params": {
+      "from": "Text",
+      "to": "Text"
+    },
+    "text": "Scope: {from} to {to} (accounting date)"
+  },
+  "rangeAll": {
+    "text": "Scope: all records"
+  },
+  "rows": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "Output rows: {count} (rows after aggregation, not the number of journal entries)"
+  },
+  "title": {
+    "text": "Export wizard"
+  },
+  "written": {
+    "$params": {
+      "count": "Int",
+      "path": "Text"
+    },
+    "text": "Wrote {count} records to {path}."
+  },
+  "writtenFile": {
+    "$params": {
+      "path": "Text"
+    },
+    "text": "Wrote {path}."
+  }
+}

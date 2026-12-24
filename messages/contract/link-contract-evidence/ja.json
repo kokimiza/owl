@@ -1,0 +1,1 @@
+{"done": {"$params": {"id": "Text"}, "text": "契約書の証憑を契約に紐付けました（{id}）。"}, "fieldLinkContractEvidenceContract": {"text": "契約"}, "fieldLinkContractEvidenceEvidence": {"text": "証憑（短縮ID）"}, "fieldLinkContractEvidenceReason": {"text": "理由"}, "title": {"text": "契約書の証憑の紐付け"}}

@@ -1,0 +1,90 @@
+{
+  "activity": {
+    "creatingBook": {
+      "text": "creating the book"
+    },
+    "recordingTransaction": {
+      "text": "recording the transaction"
+    },
+    "reversingJournal": {
+      "text": "reversing the journal"
+    },
+    "savingSettings": {
+      "text": "saving settings"
+    },
+    "savingMaster": {
+      "text": "saving master data"
+    },
+    "searching": {
+      "text": "searching"
+    },
+    "tracingGrounds": {
+      "text": "tracing the grounds"
+    }
+  },
+  "elapsed": {
+    "$params": {
+      "seconds": "Int"
+    },
+    "text": " · {seconds}s"
+  },
+  "done": {
+    "creatingBook": {
+      "text": "book creation"
+    },
+    "recordingTransaction": {
+      "text": "transaction recording"
+    },
+    "reversingJournal": {
+      "text": "journal reversal"
+    },
+    "savingSettings": {
+      "text": "settings save"
+    },
+    "savingMaster": {
+      "text": "master data save"
+    },
+    "searching": {
+      "text": "search"
+    },
+    "tracingGrounds": {
+      "text": "trace of the grounds"
+    }
+  },
+  "found": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": " · {count} found"
+  },
+  "took": {
+    "$params": {
+      "seconds": "Text"
+    },
+    "text": " · {seconds}s"
+  },
+  "stage": {
+    "reading": {
+      "text": "read"
+    },
+    "saving": {
+      "text": "save"
+    },
+    "querying": {
+      "text": "query"
+    }
+  },
+  "stagePart": {
+    "$params": {
+      "stage": "Text",
+      "seconds": "Text"
+    },
+    "text": "{stage} {seconds}s"
+  },
+  "breakdown": {
+    "$params": {
+      "stages": "Text"
+    },
+    "text": " ({stages})"
+  }
+}

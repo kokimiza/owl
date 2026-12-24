@@ -1,0 +1,93 @@
+{- | 環境の診断の入口（@owl doctor@、UX-022）。
+
+実際のフォルダと鍵の置き場で、帳簿がない・正常な帳簿・残ったロック・見つからない実行ファイル・
+読めない端末の ID を見分け、何も変えないことを検証する。
+-}
+module Interface.Controller.Book.DoctorSpec (spec) where
+
+import System.Directory
+    ( createDirectory
+    , createDirectoryIfMissing
+    , doesDirectoryExist
+    , getCurrentDirectory
+    )
+import System.FilePath ((</>))
+import Test.Hspec
+
+import Data.ByteString qualified as BS
+
+import Application.Command.Book.CreateBook (createBook)
+import Domain.Shared.Actor (declaredUser)
+import Infrastructure.OpenBook
+import Interface.Controller.Book.Doctor
+import Interface.Presenter.Book.Doctor (Component (..), Finding (..))
+import Support.AppFixtures (createRequest)
+import Support.Store (memoryKeyStore, testKeys, testPeer)
+import Support.TempDir (withTempDir)
+
+
+expectRight :: Show e => IO (Either e a) -> IO a
+expectRight action = action >>= either (fail . show) pure
+
+
+-- | 実在する hushway と、見つからない shittaka。
+environment :: FilePath -> Environment
+environment dir = Environment (Right testPeer) [(Hushway, dir </> "hushway"), (Shittaka, dir </> "missing")]
+
+
+withBook :: (FilePath -> FilePath -> IO a) -> IO a
+withBook run = withTempDir \dir -> do
+    let
+        root = dir </> "book"
+    createDirectory root
+    BS.writeFile (dir </> "hushway") mempty
+    blank <- expectRight (openBook testKeys testPeer (declaredUser "owner") root)
+    code <- newRecoveryCode
+    initial <- expectRight (prepareBook blank code)
+    _ <- expectRight (runUseCase initial \env st -> createBook env st createRequest)
+    run dir root
+
+
+spec :: Spec
+spec = describe "UX-022 examineEnvironment" do
+    it "AC-049 UX-022 names the book folder as an absolute path" do
+        -- 作業フォルダはプロセス全体で一つなので変えない（並列のテストの相対パスが壊れる）
+        withTempDir \dir -> do
+            cwd <- getCurrentDirectory
+            findings <- examineEnvironment testKeys (environment dir) "no-such-book"
+            [path | BookAt path <- findings] `shouldBe` [cwd </> "no-such-book"]
+    it "UX-022 a sound book reports the keys, the store, no lock and a stopped sync process" do
+        withBook \dir root ->
+            examineEnvironment testKeys (environment dir) root
+                `shouldReturn` [ DeviceFound testPeer
+                               , ComponentPresent Hushway (dir </> "hushway")
+                               , ComponentAbsent Shittaka (dir </> "missing")
+                               , BookAt root
+                               , KeysFound
+                               , StoreSound
+                               , NoLockLeft
+                               , SyncIdle
+                               ]
+    it "UX-022 9.5.3 reports a lock left by an interruption and leaves it in place" do
+        withBook \dir root -> do
+            createDirectoryIfMissing True (root </> ".owl" </> "lock")
+            findings <- examineEnvironment testKeys (environment dir) root
+            findings `shouldContain` [LockRemains Nothing]
+            doesDirectoryExist (root </> ".owl" </> "lock") `shouldReturn` True
+    it "UX-022 a folder without a book is reported, not treated as damage" do
+        withTempDir \dir -> do
+            findings <- examineEnvironment testKeys (environment dir) dir
+            findings `shouldContain` [NoBookHere]
+            findings `shouldNotContain` [KeysFound]
+    it "UX-022 a book whose keys are not in the key store cannot be opened" do
+        withBook \dir root -> do
+            other <- memoryKeyStore
+            findings <- examineEnvironment other (environment dir) root
+            [() | BookFailed _ <- findings] `shouldBe` [()]
+    it "UX-022 an unreadable device ID skips the book checks" do
+        withBook \dir root ->
+            examineEnvironment
+                testKeys
+                (Environment (Left (dir </> "device-id")) [(Hushway, dir </> "hushway")])
+                root
+                `shouldReturn` [DeviceBroken (dir </> "device-id"), ComponentPresent Hushway (dir </> "hushway")]

@@ -1,0 +1,76 @@
+{
+  "noBook": {
+    "text": "There is no book in this folder yet. Create one with owl init first."
+  },
+  "bookEntry": {
+    "text": "book entry"
+  },
+  "sideNote": {
+    "text": "side note"
+  },
+  "erased": {
+    "text": "(erased)"
+  },
+  "valueLine": {
+    "$params": {
+      "tx": "Text",
+      "number": "Int",
+      "field": "Text",
+      "nature": "Text",
+      "text": "Text"
+    },
+    "text": "{tx} [{number}] {field} ({nature}): {text}"
+  },
+  "noValues": {
+    "text": "This record has no free text that can be erased."
+  },
+  "howToErase": {
+    "text": "To erase values, run owl redact TX --value NUMBER[,NUMBER...] --reason REASON. Book entries can be erased only after the retention period of the books has passed."
+  },
+  "unknownNumber": {
+    "$params": {
+      "tx": "Text",
+      "number": "Int"
+    },
+    "text": "{tx} has no value numbered {number}."
+  },
+  "planned": {
+    "text": "To be erased:"
+  },
+  "sideNoteWarning": {
+    "text": "A side note is not an entry that the books must contain. If you wrote a required entry there (the other party or the content of the transaction), do not erase it."
+  },
+  "sameText": {
+    "text": "The same text is also recorded here and will stay unless you erase it too:"
+  },
+  "needsConfirmation": {
+    "text": "Nothing has been erased yet. Check the values above and run again with --yes. Erased text cannot be brought back."
+  },
+  "limits": {
+    "text": "Other devices erase their copies when they receive this declaration by sync. Backups made earlier, exported files and the reason you wrote are not erased."
+  },
+  "declared": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "Erased {count} values from this device. The amounts, dates, accounts and signatures are unchanged."
+  },
+  "pending": {
+    "text": "The declaration is saved, but the values are still on this device. They will be erased the next time the book is opened."
+  },
+  "retainedUntil": {
+    "$params": {
+      "number": "Int",
+      "day": "Text",
+      "until": "Text"
+    },
+    "text": "Value [{number}] is a book entry that is still used by records up to {day}. The books must be kept until {until}."
+  },
+  "retentionUnknown": {
+    "$params": {
+      "number": "Int",
+      "day": "Text"
+    },
+    "text": "Value [{number}] is a book entry that is still used by records up to {day}, and its retention period cannot be calculated. Check the taxpayer attributes and the rules for that tax period (owl taxpayer, owl compliance rules)."
+  }
+}

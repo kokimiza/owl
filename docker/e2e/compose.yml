@@ -1,0 +1,32 @@
+# 2 台の結合テストの端末（test/e2e/two_peers.py が起動・停止する）。
+# 2 台は別々のネットワークスタックを持ち、同じブリッジの上で実 QUIC（UDP）と mDNS のマルチキャストを通す。
+name: owl-e2e
+
+x-device: &device
+  image: owl-e2e
+  # 鍵の置き場（Secret Service）が応答するまで待つ（entrypoint.sh）
+  healthcheck:
+    test: ["CMD", "test", "-f", "/run/owl-ready"]
+    interval: 1s
+    retries: 30
+
+services:
+  a:
+    <<: *device
+    hostname: owl-a
+    networks:
+      lan:
+        ipv4_address: 172.30.0.10
+  b:
+    <<: *device
+    hostname: owl-b
+    networks:
+      lan:
+        ipv4_address: 172.30.0.11
+
+networks:
+  lan:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24

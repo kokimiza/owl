@@ -1,0 +1,1 @@
+{"done": {"$params": {"id": "Text"}, "text": "契約書の証憑の紐付けを解除しました（{id}）。経緯は履歴に残ります。"}, "fieldUnlinkContractEvidenceContract": {"text": "契約"}, "fieldUnlinkContractEvidenceEvidence": {"text": "証憑（短縮ID）"}, "fieldUnlinkContractEvidenceReason": {"text": "理由"}, "title": {"text": "契約書の証憑の紐付け解除"}}

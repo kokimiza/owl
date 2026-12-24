@@ -1,0 +1,45 @@
+# OS ごとの準備を置く唯一の場所。ジョブの側には OS による分岐を書かない。
+name: Setup
+description: Install the pinned toolchains and the native libraries each OS needs
+inputs:
+  rust:
+    description: Install the Rust toolchain pinned in crates/rust-toolchain.toml
+    default: 'false'
+  haskell:
+    description: Install GHC and cabal
+    default: 'false'
+outputs:
+  cabal-store:
+    description: Path of the cabal store
+    value: ${{ steps.haskell.outputs.cabal-store }}
+runs:
+  using: composite
+  steps:
+    # libsecret：owl の鍵の置き場、glib（gio-2.0）：hasskey の BLE
+    - name: Native libraries (Linux)
+      if: runner.os == 'Linux' && inputs.haskell == 'true'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libsecret-1-dev libglib2.0-dev pkg-config
+    # BoringSSL のビルドに要る
+    - name: NASM (Windows)
+      if: runner.os == 'Windows' && inputs.rust == 'true'
+      shell: bash
+      run: |
+        choco install nasm -y --no-progress
+        echo 'C:\Program Files\NASM' >> "$GITHUB_PATH"
+    # cargo はリポジトリの直下から呼ぶので、固定した版を環境変数で渡す
+    - name: Rust toolchain
+      if: inputs.rust == 'true'
+      shell: bash
+      working-directory: crates
+      run: |
+        rustup toolchain install
+        echo "RUSTUP_TOOLCHAIN=$(sed -n 's/^channel = "\([^"]*\)".*/\1/p' rust-toolchain.toml)" >> "$GITHUB_ENV"
+    - uses: haskell-actions/setup@32491538473d282b03c60123adbd44def9677079 # v2.13.0
+      id: haskell
+      if: inputs.haskell == 'true'
+      with:
+        ghc-version: 9.14.1
+        cabal-version: 3.18.2.0

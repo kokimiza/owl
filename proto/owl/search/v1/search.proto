@@ -1,0 +1,103 @@
+// owl（Haskell）と shittaka（Rust）の IPC（設計書 9.9.1、要件定義 8.31、DEC-041）。
+//
+// 枠付けは owl.ipc.v1 と同じ：4 バイト（ビッグエンディアン）の長さを前置する。最大長は 16 MiB。
+// 両方の実装（Rust：crates/shittaka/src/ipc.rs、Haskell：src/Infrastructure/Ipc/Search.hs）は
+// この定義に従い、vectors.txt の符号化の例で互いの一致を確かめる。
+// 流すのは Haskell が作った最小限の検索用射影（識別子・種別・テキスト）とクエリだけ。
+// 鍵・正本・証憑の原本・所在は流さない。shittaka は受け取ったテキストをログ・ディスクに残さない。
+syntax = "proto3";
+
+package owl.search.v1;
+
+// プロトコルの版。Hello で確かめ、違えば接続を切る。
+// 1：この定義
+//
+// 順序：shittaka が Hello を送る → owl が Document を 0 個以上送る（shittaka は索引に加えた件数が
+// 64 の倍数になるたびに Progress を返す）→ owl が Seal を送る → shittaka が Ready を返す →
+// owl が Query を送り、shittaka が Results か Rejected を返す（Query を続けてよい）。owl が口を閉じたら終わる。
+// owl は Document を送る間も Progress を読む（読まなければ双方の口が詰まる）。
+// Seal より前の Query、Seal より後の Document・Seal は Malformed として拒否する。
+// 拒否したときは Rejected を返して終わる（以後のメッセージに答えない）。
+
+// ---- owl → shittaka ----
+
+message ToSearch {
+  oneof body {
+    Document document = 1;
+    Query query = 2;
+    Seal seal = 3;
+  }
+}
+
+enum Kind {
+  KIND_UNSPECIFIED = 0;
+  KIND_EVIDENCE = 1;
+  KIND_JOURNAL = 2;
+}
+
+message Document {
+  string id = 1;    // 1〜128 バイト。空白・制御文字を含まない
+  Kind kind = 2;
+  string text = 3;  // 1〜64 KiB。改行・タブ以外の制御文字を含まない
+}
+
+// 文書を送り終えた。
+message Seal {}
+
+message Query {
+  string text = 1;  // 1〜4 KiB
+  uint32 limit = 2; // 1〜100
+}
+
+// ---- shittaka → owl ----
+
+message FromSearch {
+  oneof body {
+    Hello hello = 1;
+    Results results = 2;
+    Rejected rejected = 3;
+    Progress progress = 4;
+    Ready ready = 5;
+  }
+}
+
+// 接続して最初に送る。token は owl が標準入力で渡したセッショントークン（32 バイト）。
+message Hello {
+  uint32 version = 1;
+  bytes token = 2;
+}
+
+// スコアの降順、同点は識別子の昇順。
+message Results {
+  repeated Candidate candidates = 1;
+}
+
+message Candidate {
+  string id = 1;
+  float score = 2;  // 有限の値
+}
+
+// 索引に加えた文書の件数（その時点まで）。
+message Progress {
+  uint32 indexed = 1;
+}
+
+// 準備ができた。count は索引の文書の件数。
+message Ready {
+  uint32 count = 1;
+}
+
+// 入力の内容は含めない。
+message Rejected {
+  Reason reason = 1;
+}
+
+enum Reason {
+  REASON_UNSPECIFIED = 0;
+  REASON_INVALID_ID = 1;
+  REASON_INVALID_TEXT = 2;
+  REASON_INVALID_LIMIT = 3;
+  REASON_DUPLICATE_ID = 4;
+  REASON_MALFORMED = 5;
+  REASON_INDEX_FAILED = 6;
+}

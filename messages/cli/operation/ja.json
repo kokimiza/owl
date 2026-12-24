@@ -1,0 +1,624 @@
+{
+  "noBook": {
+    "text": "このフォルダにはまだ帳簿がありません。先に owl init で作ってください。"
+  },
+  "closed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "期間を締めました：{ids}"
+  },
+  "yearClosed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "会計年度を締めました：{ids}"
+  },
+  "reopened": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "締めを再開しました：{ids}"
+  },
+  "yearAdded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "会計年度を追加しました：{ids}"
+  },
+  "resourceRegistered": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "資産を登録しました：{ids}"
+  },
+  "available": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "資産の使用開始を記録しました：{ids}"
+  },
+  "valued": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "評価を設定しました：{ids}"
+  },
+  "revised": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "見積りを改訂しました：{ids}"
+  },
+  "depreciated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "償却を生成しました：{ids}"
+  },
+  "disposed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "売却・除却を記録しました：{ids}"
+  },
+  "finalized": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "報告を確定しました：{ids}"
+  },
+  "approved": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "報告を承認しました：{ids}"
+  },
+  "issued": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "報告の発行を記録しました：{ids}"
+  },
+  "cleared": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "消込を記録しました：{ids}"
+  },
+  "clearingCancelled": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "消込を取り消しました：{ids}"
+  },
+  "clearingCorrected": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "消込を訂正しました：{ids}"
+  },
+  "reconciliationStarted": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "照合を始めました：{ids}"
+  },
+  "paired": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "照合の対を記録しました：{ids}"
+  },
+  "unpaired": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "照合の対を外しました：{ids}"
+  },
+  "justified": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "差異の理由を記録しました：{ids}"
+  },
+  "reconciliationConfirmed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "照合を確定しました：{ids}"
+  },
+  "none": {
+    "text": "（なし）"
+  },
+  "taxpayerRegistered": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "納税者を登録しました：{ids}"
+  },
+  "profileRecorded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "課税期間の属性を記録しました：{ids}"
+  },
+  "profileCorrected": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "課税期間の属性を訂正しました：{ids}"
+  },
+  "methodSelected": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "課税期間の消費税の計算方式を記録しました：{ids}"
+  },
+  "factConfirmed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "事実を確定しました：{ids}"
+  },
+  "factDiscarded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "下書きの事実を破棄しました：{ids}"
+  },
+  "factRetracted": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "事実を取り消しました（続く判断は再判断が必要です）：{ids}"
+  },
+  "factsLinked": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "事実を関連付けました：{ids}"
+  },
+  "factLinkRevoked": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "事実の関連付けを解除しました：{ids}"
+  },
+  "observationIdentified": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "観測情報を事実に対応付けました：{ids}"
+  },
+  "candidateRejected": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "候補を退けました：{ids}"
+  },
+  "duplicateMarked": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "観測情報を重複としました：{ids}"
+  },
+  "observationIgnored": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "観測情報を対象外としました：{ids}"
+  },
+  "observationUnresolved": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "観測情報を未解決に戻しました：{ids}"
+  },
+  "evidenceLinked": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "証憑を関連付けました：{ids}"
+  },
+  "evidenceUnlinked": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "証憑の関連付けを解除しました：{ids}"
+  },
+  "evidenceSuperseded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "証憑を差し替えました：{ids}"
+  },
+  "evidenceWithdrawn": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "証憑を取り下げました：{ids}"
+  },
+  "evidenceWaived": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "証憑がない理由を記録しました：{ids}"
+  },
+  "waiverRevoked": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "証憑がない理由の記録を取り消しました：{ids}"
+  },
+  "evidenceCounterpartyChanged": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "証憑の取引先を変更しました：{ids}"
+  },
+  "draftCreated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "下書き仕訳を作りました（owl post で確定します）：{ids}"
+  },
+  "headerEdited": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "下書き仕訳を修正しました：{ids}"
+  },
+  "lineAdded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "明細を追加しました：{ids}"
+  },
+  "lineEdited": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "明細を修正しました：{ids}"
+  },
+  "lineRemoved": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "明細を削除しました：{ids}"
+  },
+  "draftDiscarded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "下書き仕訳を破棄しました：{ids}"
+  },
+  "posted": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "仕訳を確定しました：{ids}"
+  },
+  "reversed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "仕訳を取り消しました：{ids}"
+  },
+  "decisionConfirmed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "判断を確定しました：{ids}"
+  },
+  "proposalWithdrawn": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "提案した判断を取り下げました：{ids}"
+  },
+  "assessmentConfirmed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "評価を確定しました：{ids}"
+  },
+  "assessmentWithdrawn": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "評価を取り下げました：{ids}"
+  },
+  "profileDefined": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "取込プロファイルを定義しました：{ids}"
+  },
+  "statementImported": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "明細を取り込みました（取込・証憑）：{ids}"
+  },
+  "importCounts": {
+    "$params": {
+      "rows": "Int",
+      "new": "Int",
+      "duplicates": "Int",
+      "review": "Int",
+      "failed": "Int"
+    },
+    "text": "行 {rows}・新規 {new}・重複 {duplicates}・要確認 {review}・失敗 {failed}"
+  },
+  "statementUnreadable": {
+    "$params": {
+      "path": "Text"
+    },
+    "text": "取込プロファイルの文字コードと区切りで明細を読めません。何も記録していません：{path}"
+  },
+  "factEdited": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "下書きの事実を編集しました：{ids}"
+  },
+  "factRevised": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "事実を改訂しました（見直しが必要な判断）：{ids}"
+  },
+  "decisionRecorded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "判断を記録しました：{ids}"
+  },
+  "decisionProposed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "判断を提案しました（owl decide confirm で確定）：{ids}"
+  },
+  "decisionSuperseded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "判断を改めました：{ids}"
+  },
+  "assessmentProposed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "評価を提案しました（owl assess confirm で確定）：{ids}"
+  },
+  "assessmentSuperseded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "評価を改めました：{ids}"
+  },
+  "policyAdopted": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "会計方針の版を採用しました：{ids}"
+  },
+  "reportAmended": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "交付済みの報告を新しい版として修正しました：{ids}"
+  },
+  "fieldsConfirmed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "証憑の記載事項を確認しました：{ids}"
+  },
+  "bookSettingChanged": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "帳簿の設定を変更しました：{ids}"
+  },
+  "accountAdded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "勘定科目を追加しました：{ids}"
+  },
+  "accountRenamed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "勘定科目の名称・コードを変更しました：{ids}"
+  },
+  "accountMoved": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "勘定科目の分類を変更しました：{ids}"
+  },
+  "accountDeactivated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "勘定科目の使用を停止しました：{ids}"
+  },
+  "accountReactivated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "勘定科目の使用を再開しました：{ids}"
+  },
+  "subaccountAdded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "補助科目を追加しました：{ids}"
+  },
+  "subaccountChanged": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "補助科目を変更しました：{ids}"
+  },
+  "subaccountDeactivated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "補助科目の使用を停止しました：{ids}"
+  },
+  "subaccountReactivated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "補助科目の使用を再開しました：{ids}"
+  },
+  "subaccountRequirementSet": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "補助科目の指定の要否を変更しました：{ids}"
+  },
+  "officeRegistered": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "拠点を登録しました：{ids}"
+  },
+  "officeChanged": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "拠点を変更しました：{ids}"
+  },
+  "officePrimarySet": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "主たる拠点を変更しました：{ids}"
+  },
+  "officeClosed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "拠点を閉鎖しました：{ids}"
+  },
+  "counterpartyRegistered": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "取引先を登録しました：{ids}"
+  },
+  "counterpartyChanged": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "取引先を変更しました：{ids}"
+  },
+  "counterpartyDeactivated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "取引先の使用を停止しました：{ids}"
+  },
+  "counterpartyReactivated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "取引先の使用を再開しました：{ids}"
+  },
+  "templateRegistered": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "仕訳辞書を登録しました：{ids}"
+  },
+  "templateChanged": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "仕訳辞書を変更しました：{ids}"
+  },
+  "templateDeactivated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "仕訳辞書の使用を停止しました：{ids}"
+  },
+  "templateReactivated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "仕訳辞書の使用を再開しました：{ids}"
+  },
+  "templateApplied": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "仕訳辞書から下書き仕訳を作りました（owl post で確定します）：{ids}"
+  },
+  "complianceReassessed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "法定保存を評価し直しました：{ids}"
+  },
+  "draftsPosted": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "確定できる下書き仕訳を確定しました：{ids}"
+  },
+  "observationRelinked": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "観測情報の対応付けを改めました：{ids}"
+  },
+  "draftsRemaining": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "確定できず下書きのまま残した仕訳（owl post で理由を確かめられます）：{ids}"
+  },
+  "evidenceClassified": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "保存区分を記録しました：{ids}"
+  },
+  "obligationEstablished": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "保存義務を記録しました：{ids}"
+  },
+  "retentionRecalculated": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "保存期間を計算し直しました：{ids}"
+  },
+  "obligationReleased": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "保存義務の終了を記録しました：{ids}"
+  },
+  "preservationMeasured": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "保存措置を記録しました：{ids}"
+  },
+  "practiceDeclared": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "課税期間の保存の運用を記録しました：{ids}"
+  }
+}

@@ -1,0 +1,344 @@
+-- | 管理会計画面の組み立て：対象期間・科目・部門の選択と絞り込み。
+module Query.ManagementViewSpec (spec) where
+
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (listToMaybe)
+import Data.Time.Calendar (addDays, fromGregorian)
+import Test.Hspec
+
+import Domain.Book (BookState)
+import Domain.Book.Account (AccountId, AccountType (..), Side (..))
+import Domain.Management
+    ( AllocationPresentation (..)
+    , AllocationVersion (..)
+    , BasisKind (..)
+    , BudgetCellKey (..)
+    )
+import Domain.Management.Tags
+    ( AllocationId
+    , BudgetId
+    , DepartmentId
+    , LineTags (..)
+    , emptyLineTags
+    )
+import Domain.Master.Counterparty (CounterpartyId)
+import Interface.Controller.Management.Budget (cycleSelection)
+import Query.AllocationView (AllocationReport (..), AllocationRow (..))
+import Query.BudgetVarianceView (BudgetVarianceRow (..))
+import Query.ManagementView
+import Support.Fixtures (expectJust, mkId)
+import Support.ManagementFixtures
+
+import Domain.Event qualified
+
+
+sales, rent, cash :: AccountId
+sales = mkId 722001
+rent = mkId 722002
+cash = mkId 722003
+
+
+deptSales, deptAdmin :: DepartmentId
+deptSales = mkId 722101
+deptAdmin = mkId 722102
+
+
+budget1 :: BudgetId
+budget1 = mkId 722201
+
+
+alloc1 :: AllocationId
+alloc1 = mkId 722301
+
+
+tagsSales, tagsAdmin :: LineTags
+tagsSales = emptyLineTags {tagDepartment = Just deptSales}
+tagsAdmin = emptyLineTags {tagDepartment = Just deptAdmin}
+
+
+fixture :: BookState
+fixture =
+    stateOf $
+        accountEvents 722001 "4001" "売上高" Income False
+            <> accountEvents 722002 "5113" "地代家賃" Expense False
+            <> accountEvents 722003 "1011" "現金" Asset False
+            <> [ departmentEvent deptSales "S" "営業部"
+               , departmentEvent deptAdmin "A" "管理部"
+               , budgetEvent
+                    budget1
+                    "当初予算"
+                    [ (BudgetCellKey sales (period 2026 1) tagsSales, 1000000)
+                    , (BudgetCellKey rent (period 2026 1) tagsAdmin, 300000)
+                    , (BudgetCellKey rent (period 2026 2) tagsAdmin, 300000)
+                    ]
+               , allocationEvent
+                    alloc1
+                    AllocationVersion {
+                        avName = "家賃配賦"
+                        , avEffectiveFrom = fromGregorian 2026 1 1
+                        , avSourceAccount = rent
+                        , avSourceTags = emptyLineTags
+                        , avTargets = tagsSales :| [tagsAdmin]
+                        , avBasis = SalesBasis
+                        , avPresentation = SameLineAllocation
+                        }
+               ]
+            <> postedEntryEvents
+                722401
+                (fromGregorian 2026 1 20)
+                "売上"
+                [ (cash, Debit, 1000000, emptyLineTags)
+                , (sales, Credit, 600000, tagsSales)
+                , (sales, Credit, 400000, tagsAdmin)
+                ]
+            <> postedEntryEvents
+                722402
+                (fromGregorian 2026 1 25)
+                "家賃"
+                [(rent, Debit, 300000, tagsAdmin), (cash, Credit, 300000, emptyLineTags)]
+
+
+spec :: Spec
+spec = do
+    managementSpec
+    forecastSpec
+
+
+managementSpec :: Spec
+managementSpec = describe "managementView（管理会計の組み立てと選択）" do
+    it "選択肢に期間・科目・部門が名前付きで並ぶ" do
+        let
+            options = managementOptions (fromGregorian 2026 2 15) fixture
+        moPeriods options `shouldContain` [period 2026 1, period 2026 2]
+        map snd (moAccounts options) `shouldContain` ["4001 売上高", "5113 地代家賃"]
+        map snd (moDepartments options) `shouldBe` ["営業部", "管理部"]
+    it "期間・科目・部門で予算予実を絞り込める" do
+        let
+            allRows = brRows (budgetReport defaultSelection fixture)
+            byPeriod =
+                brRows
+                    ( budgetReport
+                        defaultSelection {selPeriod = Just (period 2026 2)}
+                        fixture
+                    )
+            byAccount =
+                brRows
+                    ( budgetReport
+                        defaultSelection {selAccount = Just rent}
+                        fixture
+                    )
+            byDepartment =
+                brRows
+                    ( budgetReport
+                        defaultSelection {selDepartment = Just deptSales}
+                        fixture
+                    )
+        length allRows `shouldSatisfy` (> length byPeriod)
+        map (bcPeriod . bvrCell) byPeriod `shouldSatisfy` all (== period 2026 2)
+        map (bcAccount . bvrCell) byAccount `shouldSatisfy` all (== rent)
+        map bvrDepartmentId byDepartment `shouldSatisfy` all (== Just deptSales)
+    it "予算予実は収益・費用だけを対象にし、現金などの資産・負債を混ぜない" do
+        let
+            report = budgetReport defaultSelection fixture
+        map bvrAccountType (brRows report)
+            `shouldSatisfy` all (`elem` [Just Income, Just Expense])
+        map bvrAccountCode (brRows report) `shouldNotContain` ["1011"]
+        -- 月次推移にも現金の増減を混ぜない（収益・費用の実績だけ）
+        map (\(_, _, actual) -> actual) (brMonthly report)
+            `shouldSatisfy` all (< 2000000)
+    it "月次推移は絞り込み後の予算と実績を期間ごとに持つ" do
+        let
+            monthly =
+                brMonthly
+                    (budgetReport defaultSelection {selAccount = Just rent} fixture)
+        monthly
+            `shouldBe` [ (period 2026 1, 300000, 300000)
+                       , (period 2026 2, 300000, 0)
+                       ]
+    it "配賦は選択期間で組み立て、部門で配賦先を絞れる" do
+        let
+            reports =
+                allocationReports
+                    (fromGregorian 2026 2 15)
+                    defaultSelection {selPeriod = Just (period 2026 1)}
+                    fixture
+            filtered =
+                allocationReports
+                    (fromGregorian 2026 2 15)
+                    defaultSelection {
+                        selPeriod = Just (period 2026 1)
+                        , selDepartment = Just deptSales
+                        }
+                    fixture
+        map alrRuleName reports `shouldBe` ["家賃配賦"]
+        map (map alrTargetLabel . alrRows) reports `shouldBe` [["営業部", "管理部"]]
+        map (map alrTargetLabel . alrRows) filtered `shouldBe` [["営業部"]]
+    it "選択の巡回は未選択を挟んで一巡する" do
+        let
+            options = [period 2026 1, period 2026 2]
+        cycleSelection options Nothing 1 `shouldBe` Just (period 2026 1)
+        cycleSelection options (Just (period 2026 1)) 1 `shouldBe` Just (period 2026 2)
+        cycleSelection options (Just (period 2026 2)) 1 `shouldBe` Nothing
+        cycleSelection options Nothing (-1) `shouldBe` Just (period 2026 2)
+        cycleSelection ([] :: [Int]) Nothing 1 `shouldBe` Nothing
+    it "予算がなければ予実は空で、版の情報もない" do
+        let
+            report = budgetReport defaultSelection (stateOf [])
+        brView report `shouldBe` Nothing
+        brRows report `shouldBe` []
+        brMonthly report `shouldBe` []
+
+
+-- 資金繰り予測の組み立て -------------------------------------------------------
+
+receivable, payable :: AccountId
+receivable = mkId 722501
+payable = mkId 722502
+
+
+customerA, customerB :: CounterpartyId
+customerA = mkId 722601
+customerB = mkId 722602
+
+
+forecastAccounts :: [DomainEvent']
+forecastAccounts =
+    accountEvents 722001 "4001" "売上高" Income False
+        <> accountEvents 722003 "1011" "現金" Asset False
+        <> accountEvents 722501 "1021" "売掛金" Asset True
+        <> accountEvents 722502 "2011" "買掛金" Liability True
+        <> [ counterpartyEvent customerA "得意先A"
+           , counterpartyEvent customerB "得意先B"
+           , departmentEvent deptSales "S" "営業部"
+           , departmentEvent deptAdmin "A" "管理部"
+           ]
+
+
+type DomainEvent' = Domain.Event.DomainEvent
+
+
+-- | 決済済み24件（約20日で回収）と未消込の債権・債務、現金残高。
+richForecastFixture :: BookState
+richForecastFixture =
+    stateOf $
+        forecastAccounts
+            <> concat
+                [ postedEntryEventsDetailed
+                    (722700 + i)
+                    saleDay
+                    "売上"
+                    [ (receivable, Debit, 100000, tagsSales, Just customer, Just (addDays 30 saleDay))
+                    , (sales, Credit, 100000, tagsSales, Just customer, Nothing)
+                    ]
+                    <> postedEntryEventsDetailed
+                        (722800 + i)
+                        settleDay
+                        "回収"
+                        [ (cash, Debit, 100000, emptyLineTags, Just customer, Nothing)
+                        , (receivable, Credit, 100000, emptyLineTags, Just customer, Nothing)
+                        ]
+                    <> [ clearingEvent
+                            (722900 + i)
+                            receivable
+                            settleDay
+                            [(722700 + i, 1, 722800 + i, 1, 100000)]
+                       ]
+                | i <- [0 .. 23 :: Int]
+                , let
+                    saleDay = addDays (fromIntegral (i * 10)) (fromGregorian 2025 4 1)
+                    settleDay = addDays (18 + fromIntegral (i `mod` 7)) saleDay
+                    customer = if even i then customerA else customerB
+                ]
+            -- 未消込：営業部の債権 500,000（期日は基準日の2週間後）
+            <> postedEntryEventsDetailed
+                723001
+                (fromGregorian 2026 1 20)
+                "売上"
+                [ (receivable, Debit, 500000, tagsSales, Just customerA, Just (fromGregorian 2026 2 28))
+                , (sales, Credit, 500000, tagsSales, Just customerA, Nothing)
+                ]
+            -- 未消込：管理部の債権 200,000
+            <> postedEntryEventsDetailed
+                723002
+                (fromGregorian 2026 1 22)
+                "売上"
+                [ (receivable, Debit, 200000, tagsAdmin, Just customerB, Just (fromGregorian 2026 3 10))
+                , (sales, Credit, 200000, tagsAdmin, Just customerB, Nothing)
+                ]
+            -- 未消込：債務 150,000
+            <> postedEntryEventsDetailed
+                723003
+                (fromGregorian 2026 1 25)
+                "仕入"
+                [ (rent, Debit, 150000, tagsAdmin, Just customerB, Nothing)
+                , (payable, Credit, 150000, tagsAdmin, Just customerB, Just (fromGregorian 2026 2 25))
+                ]
+            <> accountEvents 722002 "5113" "地代家賃" Expense False
+
+
+forecastSpec :: Spec
+forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" do
+    it "空の帳簿では確率的予測を出さず、材料不足を警告する" do
+        let
+            report =
+                forecastReport
+                    (fromGregorian 2026 2 15)
+                    defaultSelection
+                    (stateOf [])
+        frOrigin report `shouldBe` fromGregorian 2026 2 15
+        frHorizonWeeks report `shouldBe` 12
+        frProbabilistic report `shouldBe` False
+        frBands report `shouldBe` []
+        frWarnings report `shouldContain` [NoOpenItemsWarning]
+        frWarnings report `shouldContain` [ScheduledFlowsExcludedWarning]
+        map mrKind (frModels report)
+            `shouldBe` [SurvivalModel, HierarchicalModel, BstsModel]
+        map mrAdoptable (frModels report) `shouldBe` [Nothing, Nothing, Nothing]
+    it "決済履歴があれば80%区間・中央値・実績・モデル検証を持つ" do
+        let
+            report =
+                forecastReport
+                    (fromGregorian 2026 2 15)
+                    defaultSelection
+                    richForecastFixture
+        frProbabilistic report `shouldBe` True
+        length (frBands report) `shouldBe` 12
+        frBands report
+            `shouldSatisfy` all
+                (\band -> fbrLower band <= fbrMedian band && fbrMedian band <= fbrUpper band)
+        frOpeningCash report `shouldBe` 2400000
+        frReceivableTotal report `shouldBe` 700000
+        frPayableTotal report `shouldBe` 150000
+        frOpenItemCount report `shouldBe` 3
+        frExpectedCollections report `shouldSatisfy` (> 0)
+        frShortfallProbability report
+            `shouldSatisfy` maybe False (\p -> p >= 0 && p <= 1)
+        frActualCash report `shouldSatisfy` (not . null)
+        frBaseline report `shouldSatisfy` ((== 12) . length)
+        survival <- expectJust "the first model" (listToMaybe (frModels report))
+        mrKind survival `shouldBe` SurvivalModel
+        mrTrainingCount survival `shouldSatisfy` (>= 24)
+        mrTrainingFrom survival `shouldSatisfy` maybe False (const True)
+        -- 取引先効果は平均回収日数と遅延確率へ翻訳される
+        frCounterpartyEffects report `shouldSatisfy` (not . null)
+        frCounterpartyEffects report
+            `shouldSatisfy` all
+                ( \effect ->
+                    ceExpectedDays effect > 0
+                        && ceDelayProbability effect >= 0
+                        && ceDelayProbability effect <= 1
+                )
+        map ceName (frCounterpartyEffects report)
+            `shouldContain` ["得意先A"]
+        -- 内部の量は詳細にだけある
+        map fst (frDetail report) `shouldContain` [RunsDetail]
+        frWarnings report `shouldContain` [ScheduledFlowsExcludedWarning]
+    it "部門で絞ると未消込の対象が変わる" do
+        let
+            report =
+                forecastReport
+                    (fromGregorian 2026 2 15)
+                    defaultSelection {selDepartment = Just deptSales}
+                    richForecastFixture
+        frReceivableTotal report `shouldBe` 500000
+        frPayableTotal report `shouldBe` 0

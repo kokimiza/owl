@@ -1,0 +1,140 @@
+# 手元の `just ci` と同じ検査（CLAUDE.md 2）。コマンドの正本は justfile、OS ごとの準備は .github/actions/setup。
+# ツールの版を変えるときは、手元のツールも同じ版にそろえる。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FOURMOLU: 0.21.1.0
+      FOURMOLU_SHA256: 8760ac5ab3f266b1f4087fffb76df5ce266c5f8486ee7c573b8efb18700501dd
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: 'true'
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: just@1.59.0,cargo-audit@0.22.2
+      - name: fourmolu
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o fourmolu.zip "https://github.com/fourmolu/fourmolu/releases/download/v$FOURMOLU/fourmolu-$FOURMOLU-linux-x86_64.zip"
+          echo "$FOURMOLU_SHA256  fourmolu.zip" | sha256sum -c
+          unzip -q fourmolu.zip -d fourmolu-dist
+          mkdir bin
+          install -m 755 "$(find fourmolu-dist -type f -name 'fourmolu*' | head -n 1)" bin/fourmolu
+          bin/fourmolu --version
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            crates/target
+          key: lint-${{ runner.os }}-${{ hashFiles('crates/Cargo.lock', 'crates/rust-toolchain.toml') }}
+      - run: just lint
+
+  # owl と hushway
+  owl:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        id: setup
+        with:
+          rust: 'true'
+          haskell: 'true'
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: just@1.59.0,cargo-nextest@0.9.127
+      # テストが落ちても依存のビルドをやり直さないよう、復元と保存を分ける
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: |
+            ${{ steps.setup.outputs.cabal-store }}
+            ~/.cargo/registry
+            crates/target
+          key: owl-${{ runner.os }}-${{ hashFiles('.github/actions/setup/action.yml', 'cabal.project', 'cabal.project.freeze', 'crates/Cargo.lock', 'crates/rust-toolchain.toml') }}
+          restore-keys: owl-${{ runner.os }}-
+      - run: just build
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ${{ steps.setup.outputs.cabal-store }}
+            ~/.cargo/registry
+            crates/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - run: just test 2>&1 | tee -a "$RUNNER_TEMP/test.log"
+      # ログを開かなくても、落ちたテストが実行結果のページで分かるようにする
+      - name: Report failed tests
+        if: failure()
+        run: |
+          [ -f "$RUNNER_TEMP/test.log" ] || exit 0
+          failed="$(sed $'s/\x1b\\[[0-9;]*m//g' "$RUNNER_TEMP/test.log" | sed -n -e '/^Failures:/,/^Randomized/p' -e '/ FAIL \[/p' -e '/^error/p' | head -n 80)"
+          failed="${failed//'%'/%25}"
+          failed="${failed//$'\r'/}"
+          echo "::error title=Failed tests::${failed//$'\n'/%0A}"
+      - run: just bench
+
+  # Hackage に出す配布物を展開してビルドする（リポジトリにだけあるファイルへの依存を見つける）
+  hasskey:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        id: setup
+        with:
+          haskell: 'true'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.setup.outputs.cabal-store }}
+          key: hasskey-${{ runner.os }}-${{ hashFiles('.github/actions/setup/action.yml', 'packages/hasskey/hasskey.cabal', 'packages/hasskey/cabal.project') }}
+          restore-keys: hasskey-${{ runner.os }}-
+      - name: sdist
+        working-directory: packages/hasskey
+        run: |
+          cabal check
+          cabal sdist
+          mkdir unpacked
+          tar xzf dist-newstyle/sdist/hasskey-*.tar.gz -C unpacked --strip-components=1
+          cp cabal.project unpacked/
+      - run: cabal build all
+        working-directory: packages/hasskey/unpacked
+      - run: cabal test all --test-show-details=direct
+        working-directory: packages/hasskey/unpacked

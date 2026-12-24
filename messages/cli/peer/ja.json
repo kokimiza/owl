@@ -1,0 +1,98 @@
+{
+  "inviteCode": {
+    "text": "招待コード（15分間有効、一回限り）：{code}"
+  },
+  "inviteWaiting": {
+    "text": "新しい端末の参加を待っています。新しい端末で owl peer join <コード> と入力してください。"
+  },
+  "inviteApprove": {
+    "text": "指紋 {fingerprint} の端末が参加しようとしています。その端末にも同じ指紋が表示されている場合だけ承認してください。承認しますか？ [y/N]"
+  },
+  "inviteJoined": {
+    "text": "端末 {peer} を登録しました。"
+  },
+  "joinFingerprint": {
+    "text": "この端末の指紋：{fingerprint}。招待した端末にも同じ指紋が表示されているか確かめてください。"
+  },
+  "joinDone": {
+    "text": "組織に参加しました（Membership Epoch {epoch}）。この端末で帳簿を開けます。"
+  },
+  "membersHeading": {
+    "text": "端末（Membership Epoch {epoch}）："
+  },
+  "memberLine": {
+    "text": "{peer}  {role}  {state}"
+  },
+  "memberSelf": {
+    "text": "この端末"
+  },
+  "memberActive": {
+    "text": "有効"
+  },
+  "memberRevoked": {
+    "text": "Epoch {epoch} で失効"
+  },
+  "roleOwner": {
+    "text": "所有者"
+  },
+  "roleBookkeeper": {
+    "text": "記帳者"
+  },
+  "roleViewer": {
+    "text": "閲覧者"
+  },
+  "noOrganization": {
+    "text": "この帳簿にはまだ組織がなく、この端末では作れません（Organization Root 鍵がこの端末にありません）。"
+  },
+  "noBookCopy": {
+    "text": "ここに帳簿の複製がありません。先に帳簿のバックアップを復元してから参加してください。"
+  },
+  "bookMismatch": {
+    "text": "招待コードの帳簿と、ここにある複製が違います。"
+  },
+  "alreadyMember": {
+    "text": "この端末は既に登録されています。"
+  },
+  "pairingFailed": {
+    "text": "ペアリングに失敗しました。招待コードと、招待した端末が待っていることを確かめて、もう一度試してください。"
+  },
+  "inviteExpired": {
+    "text": "招待の期限が過ぎました。新しい招待コードを発行してください。"
+  },
+  "recoveryCodeMismatch": {
+    "text": "復旧コードが一致しないため、何も変更していません。"
+  },
+  "notMember": {
+    "text": "この端末は組織の現在の構成員ではないため、端末を登録できません。何も変更していません。"
+  },
+  "keyUnavailable": {
+    "text": "必要な鍵がこの端末で使えません（E-CRY-001）。OSの資格情報ストアを確かめてください。"
+  },
+  "roleChanged": {
+    "text": "{peer} の役割を変更しました（Membership Epoch {epoch} から有効）。"
+  },
+  "revoked": {
+    "text": "{peer} を失効させ（Membership Epoch {epoch} から有効）、データ暗号化鍵を更新しました。その端末に既にある記録は遠隔では消せません。今後の記録は、その端末では復号できない鍵で暗号化されます。"
+  },
+  "peerNotFound": {
+    "text": "{peer} に一致する端末がありません。"
+  },
+  "peerAmbiguous": {
+    "text": "{peer} に一致する端末が複数あります。IDを長く指定してください。"
+  },
+  "badInviteCode": {
+    "text": "その招待コードは読めません。招待した端末に表示されたコード全体を写してください。"
+  },
+  "badAddress": {
+    "text": "そのアドレスは読めません：{address}。192.168.1.12:4433 のようにホスト:ポートで指定してください。"
+  },
+  "terminalRequired": {
+    "text": "復旧コードの入力には端末が必要です。"
+  },
+  "recoveryPrompt": {
+    "text": "復旧コードを入力してください："
+  },
+  "badReason": {
+    "text": "失効の理由を --reason で指定してください。"
+  }
+}

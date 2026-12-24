@@ -1,0 +1,34 @@
+{
+  "title": {
+    "text": "取引先の変更"
+  },
+  "field": {
+    "changeCounterpartyCounterparty": {
+      "text": "取引先"
+    },
+    "changeCounterpartyName": {
+      "text": "名称"
+    },
+    "changeCounterpartyKana": {
+      "text": "フリガナ（任意）"
+    },
+    "changeCounterpartyRegistration": {
+      "text": "適格請求書発行事業者登録番号（任意）"
+    },
+    "changeCounterpartyRoles": {
+      "text": "取引の区分（得意先・仕入先・その他）"
+    },
+    "changeCounterpartyReason": {
+      "text": "理由"
+    },
+    "changeCounterpartyPaymentTerms": {
+      "text": "支払条件（任意）"
+    },
+    "changeCounterpartyInvoiceCheckedOn": {
+      "text": "インボイス確認日（任意、YYYY-MM-DD）"
+    }
+  },
+  "done": {
+    "text": "取引先 {counterparty} を変更しました。"
+  }
+}

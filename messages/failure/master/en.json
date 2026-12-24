@@ -1,0 +1,299 @@
+{
+  "duplicateId": {
+    "what": {
+      "text": "The new ID is already in use."
+    },
+    "why": {
+      "text": "Every record has an ID of its own."
+    },
+    "fix": {
+      "text": "Try again; a new ID is made each time."
+    }
+  },
+  "notFound": {
+    "what": {
+      "$params": {
+        "target": "Text"
+      },
+      "text": "There is no master record {target} in this book."
+    },
+    "why": {
+      "text": "Only registered offices, counterparties and journal templates can be used."
+    },
+    "fix": {
+      "text": "Check the ID with owl master list."
+    }
+  },
+  "blankName": {
+    "what": {
+      "text": "The name is empty."
+    },
+    "why": {
+      "text": "Master records are chosen by their name."
+    },
+    "fix": {
+      "text": "Enter a name."
+    }
+  },
+  "blankItem": {
+    "what": {
+      "text": "An item was given without any text."
+    },
+    "why": {
+      "text": "A blank value would look as if it had been recorded."
+    },
+    "fix": {
+      "text": "Enter the text, or leave out the item if it is optional."
+    }
+  },
+  "duplicateItem": {
+    "what": {
+      "text": "The same role or search term is given twice."
+    },
+    "why": {
+      "text": "Each one is recorded once."
+    },
+    "fix": {
+      "text": "Remove the repeated one. Search terms ignore case and surrounding spaces."
+    }
+  },
+  "unchanged": {
+    "what": {
+      "$params": {
+        "target": "Text"
+      },
+      "text": "{target} already has exactly this content."
+    },
+    "why": {
+      "text": "A change is recorded only when something changes."
+    },
+    "fix": {
+      "text": "Correct the input, or leave the record as it is."
+    }
+  },
+  "alreadyInactive": {
+    "what": {
+      "$params": {
+        "target": "Text"
+      },
+      "text": "{target} is already out of use."
+    },
+    "why": {
+      "text": "It can be deactivated or closed only once."
+    },
+    "fix": {
+      "text": "Nothing needs to be done."
+    }
+  },
+  "alreadyActive": {
+    "what": {
+      "$params": {
+        "target": "Text"
+      },
+      "text": "{target} is already in use."
+    },
+    "why": {
+      "text": "Only a record that is out of use can be reactivated."
+    },
+    "fix": {
+      "text": "Nothing needs to be done."
+    }
+  },
+  "oneSided": {
+    "what": {
+      "text": "The template has lines on one side only."
+    },
+    "why": {
+      "text": "A journal entry needs both a debit and a credit."
+    },
+    "fix": {
+      "text": "Add a line for the missing side."
+    }
+  },
+  "unbalanced": {
+    "what": {
+      "$params": {
+        "credit": "Text",
+        "debit": "Text"
+      },
+      "text": "The fixed amounts do not balance: debit {debit}, credit {credit}."
+    },
+    "why": {
+      "text": "When every line has a fixed amount, the two sides must be equal."
+    },
+    "fix": {
+      "text": "Correct the amounts, or leave one blank to enter it each time."
+    }
+  },
+  "unknownAccount": {
+    "what": {
+      "$params": {
+        "line": "Int",
+        "target": "Text"
+      },
+      "text": "Line {line}: the account {target} is not in the chart."
+    },
+    "why": {
+      "text": "A template can use only accounts of this book."
+    },
+    "fix": {
+      "text": "Check the code with owl account list."
+    }
+  },
+  "aggregateAccount": {
+    "what": {
+      "$params": {
+        "line": "Int",
+        "target": "Text"
+      },
+      "text": "Line {line}: {target} is a summary account."
+    },
+    "why": {
+      "text": "Entries are made to postable accounts; summary accounts only add them up."
+    },
+    "fix": {
+      "text": "Choose a postable account under it."
+    }
+  },
+  "inactiveAccount": {
+    "what": {
+      "$params": {
+        "line": "Int",
+        "target": "Text"
+      },
+      "text": "Line {line}: {target} is out of use."
+    },
+    "why": {
+      "text": "New entries cannot use an account or sub-account that has been deactivated."
+    },
+    "fix": {
+      "text": "Choose another one, or reactivate it."
+    }
+  },
+  "subaccountMismatch": {
+    "what": {
+      "$params": {
+        "line": "Int",
+        "target": "Text"
+      },
+      "text": "Line {line}: the sub-account does not belong to {target}."
+    },
+    "why": {
+      "text": "A sub-account is used only with its own account."
+    },
+    "fix": {
+      "text": "Choose a sub-account of that account."
+    }
+  },
+  "subaccountMissing": {
+    "what": {
+      "$params": {
+        "line": "Int",
+        "target": "Text"
+      },
+      "text": "Line {line}: {target} needs a sub-account."
+    },
+    "why": {
+      "text": "The chart requires a sub-account on every line of this account."
+    },
+    "fix": {
+      "text": "Add the sub-account."
+    }
+  },
+  "counterpartyUnavailable": {
+    "what": {
+      "$params": {
+        "line": "Int",
+        "target": "Text"
+      },
+      "text": "Line {line}: the counterparty {target} cannot be used."
+    },
+    "why": {
+      "text": "It is not registered, or it is out of use."
+    },
+    "fix": {
+      "text": "Choose another counterparty, or reactivate it."
+    }
+  },
+  "templateInactive": {
+    "what": {
+      "$params": {
+        "target": "Text"
+      },
+      "text": "The template {target} is out of use."
+    },
+    "why": {
+      "text": "A template that has been deactivated cannot be applied."
+    },
+    "fix": {
+      "text": "Choose another template, or reactivate it."
+    }
+  },
+  "missingAmount": {
+    "what": {
+      "$params": {
+        "line": "Int"
+      },
+      "text": "Line {line} has no amount."
+    },
+    "why": {
+      "text": "The template leaves this amount to be entered each time."
+    },
+    "fix": {
+      "$params": {
+        "line": "Int"
+      },
+      "text": "Give the amount of the line (--amount {line}=AMOUNT)."
+    }
+  },
+  "unknownAmountLine": {
+    "what": {
+      "$params": {
+        "line": "Int"
+      },
+      "text": "The template has no line {line}."
+    },
+    "why": {
+      "text": "Amounts are given by the line number, starting at 1."
+    },
+    "fix": {
+      "text": "Check the lines with owl master template show."
+    }
+  },
+  "duplicateAmountLine": {
+    "what": {
+      "$params": {
+        "line": "Int"
+      },
+      "text": "The amount of line {line} is given twice."
+    },
+    "why": {
+      "text": "OWL cannot tell which one you mean."
+    },
+    "fix": {
+      "text": "Give one amount for the line."
+    }
+  },
+  "officeDates": {
+    "what": {
+      "text": "The closing date is before the opening date."
+    },
+    "why": {
+      "text": "An office is in use from the day it opens to the day it closes."
+    },
+    "fix": {
+      "text": "Correct the dates."
+    }
+  },
+  "primaryOffice": {
+    "what": {
+      "text": "This would leave the book without a usable primary office."
+    },
+    "why": {
+      "text": "A book always has exactly one open primary office."
+    },
+    "fix": {
+      "text": "Name an open office as its successor first."
+    }
+  }
+}

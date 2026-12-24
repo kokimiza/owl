@@ -1,0 +1,1 @@
+{"done": {"$params": {"id": "Text"}, "text": "Cancelled the completion record ({id}). The history remains."}, "fieldReopenDeadlineDeadline": {"text": "Deadline"}, "fieldReopenDeadlineReason": {"text": "Reason for cancelling"}, "title": {"text": "Cancel deadline completion"}}

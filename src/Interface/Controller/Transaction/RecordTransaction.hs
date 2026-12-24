@@ -1,0 +1,181 @@
+{- | コントローラー：取引情報と仕訳明細表の記録（要件 7.1）。
+明細表は @貸借|科目|金額|補助科目|部門|税区分|税込税抜|税額|支払期日|取引先|摘要@ を
+@;@ で区切り、末尾の列は省略できる。消込対象は @科目|発生明細|今回明細番号|金額@ を @;@ で区切る。
+-}
+module Interface.Controller.Transaction.RecordTransaction
+    ( TransactionField (..)
+    , transactionFields
+    , transactionRequest
+    , transactionUseCase
+    )
+where
+
+import Data.Char (isDigit)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.Text (Text)
+import Data.Time.Calendar (Day)
+import Data.Time.Format.ISO8601 (iso8601ParseM)
+import Text.Read (readMaybe)
+
+import Data.Text qualified as T
+
+import Application.Command.Transaction.RecordTransaction (recordTransaction)
+import Application.Port.Transaction.RecordTransaction
+import Domain.Book.Account (Side (..))
+import Domain.Management.Tags (LineTax (..))
+import Domain.Shared.Validation (toEither)
+import Interface.Catalog.Token
+    ( defaultFactKind
+    , defaultPost
+    , defaultTreatment
+    , digitSeparator
+    , factKindTokens
+    , listSeparator
+    , sideTokens
+    , taxInclusiveTokens
+    , taxTreatmentTokens
+    , tokenOf
+    , transactionFieldSeparator
+    , transactionLineSeparator
+    , treatmentTokens
+    )
+import Interface.Controller.Form
+
+
+data TransactionField
+    = KindField
+    | DateField
+    | DescriptionField
+    | CounterpartyField
+    | LinesField
+    | EvidenceField
+    | ClearingsField
+    | TreatmentField
+    | ReasonField
+    | ManualReasonField
+    | PostField
+    deriving stock (Bounded, Enum, Eq, Ord, Show)
+
+
+-- | 入力欄と初期値。今日の日付の仕入を、まず下書きとして記録する。
+transactionFields :: Day -> [(TransactionField, Text)]
+transactionFields today =
+    [ (KindField, tokenOf factKindTokens defaultFactKind)
+    , (DateField, showDay today)
+    , (DescriptionField, mempty)
+    , (CounterpartyField, mempty)
+    , (LinesField, initialLines)
+    , (EvidenceField, mempty)
+    , (ClearingsField, mempty)
+    , (TreatmentField, tokenOf treatmentTokens defaultTreatment)
+    , (ReasonField, mempty)
+    , (ManualReasonField, mempty)
+    , (PostField, tokenOf yesNo defaultPost)
+    ]
+    where
+        initialLines =
+            T.intercalate
+                (T.singleton transactionLineSeparator)
+                [ tokenOf sideTokens side <> T.replicate 3 (T.singleton transactionFieldSeparator)
+                | side <- [Debit, Credit]
+                ]
+
+
+transactionRequest
+    :: Form TransactionField -> Either [FieldError TransactionField] RecordTransactionRequest
+transactionRequest form =
+    toEither
+        ( RecordTransactionRequest
+            <$> choice form KindField factKindTokens
+            <*> date form DateField
+            <*> text form DescriptionField
+            <*> optional form CounterpartyField
+            <*> parsed form LinesField parseLines NotTransactionLines
+            <*> choice form TreatmentField treatmentTokens
+            <*> optional form ReasonField
+            <*> optional form ManualReasonField
+            <*> parsed form EvidenceField (Just . parseEvidence) NotTransactionLines
+            <*> parsed form ClearingsField parseClearings NotClearingTargets
+            <*> choice form PostField yesNo
+        )
+
+
+parseEvidence :: Text -> [Text]
+parseEvidence = filter (not . T.null) . map T.strip . T.split (== listSeparator)
+
+
+parseLines :: Text -> Maybe (NonEmpty TransactionLineRequest)
+parseLines raw = case traverse parseLine segments of
+    Just (line : rest) -> Just (line :| rest)
+    _ -> Nothing
+    where
+        segments = filter (not . T.null) (map T.strip (T.split (== transactionLineSeparator) raw))
+
+
+parseLine :: Text -> Maybe TransactionLineRequest
+parseLine raw = case map T.strip (T.split (== transactionFieldSeparator) raw) of
+    fields@(side : account : amountText : rest)
+        | length fields <= 11
+        , not (T.null account) ->
+            TransactionLineRequest account (present (at 0 rest))
+                <$> lookup side sideTokens
+                <*> readAmount amountText
+                <*> pure (present (at 6 rest))
+                <*> pure (present (at 1 rest))
+                <*> taxOf rest
+                <*> dueOf rest
+                <*> pure (present (at 7 rest))
+    _ -> Nothing
+    where
+        at i xs = case drop i xs of
+            x : _ -> Just x
+            [] -> Nothing
+        present = (>>= \value -> if T.null value then Nothing else Just value)
+        taxOf rest = case present (at 2 rest) of
+            Nothing -> Just Nothing
+            Just treatment ->
+                (\t inclusive taxAmount -> Just (LineTax t inclusive taxAmount))
+                    <$> lookup treatment taxTreatmentTokens
+                    <*> inclusiveOf rest
+                    <*> taxAmountOf rest
+        inclusiveOf rest = case present (at 3 rest) of
+            Nothing -> Just True
+            Just value -> lookup value taxInclusiveTokens
+        taxAmountOf rest = case present (at 4 rest) of
+            Nothing -> Just Nothing
+            Just value -> Just <$> readAmount value
+        dueOf rest = case present (at 5 rest) of
+            Nothing -> Just Nothing
+            Just value -> Just <$> iso8601ParseM (T.unpack value)
+
+
+parseClearings :: Text -> Maybe [ClearingTargetRequest]
+parseClearings raw
+    | T.null (T.strip raw) = Just []
+    | otherwise = traverse parseClearing segments
+    where
+        segments = filter (not . T.null) (map T.strip (T.split (== transactionLineSeparator) raw))
+        parseClearing segment = case map T.strip (T.split (== transactionFieldSeparator) segment) of
+            [account, origination, line, amountText]
+                | not (T.null account)
+                , not (T.null origination) ->
+                    ClearingTargetRequest account origination
+                        <$> readNumber line
+                        <*> readAmount amountText
+            _ -> Nothing
+        readNumber value
+            | not (T.null value) && T.all isDigit value = readMaybe (T.unpack value)
+            | otherwise = Nothing
+
+
+readAmount :: Text -> Maybe Integer
+readAmount value
+    | not (T.null digits) && T.all isDigit digits = readMaybe (T.unpack digits)
+    | otherwise = Nothing
+    where
+        digits = T.filter (/= digitSeparator) value
+
+
+transactionUseCase
+    :: Form TransactionField -> Either [FieldError TransactionField] (UseCase RecordTransactionResponse)
+transactionUseCase form = (\r env s -> recordTransaction env s r) <$> transactionRequest form

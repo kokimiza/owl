@@ -1,0 +1,54 @@
+{
+  "choiceSeparator": {
+    "text": ", "
+  },
+  "missing": {
+    "$params": {
+      "label": "Text"
+    },
+    "text": "{label}: required"
+  },
+  "notADate": {
+    "$params": {
+      "label": "Text"
+    },
+    "text": "{label}: not a date (YYYY-MM-DD)"
+  },
+  "notAnAmount": {
+    "$params": {
+      "label": "Text"
+    },
+    "text": "{label}: not an amount (digits, with or without commas)"
+  },
+  "notOneOf": {
+    "$params": {
+      "choices": "Text",
+      "label": "Text"
+    },
+    "text": "{label}: choose one of {choices}"
+  },
+  "notTemplateLines": {
+    "$params": {
+      "label": "Text"
+    },
+    "text": "{label}: not template lines (account:sub-account:side:amount:counterparty, separated by ;)"
+  },
+  "notTemplateAmounts": {
+    "$params": {
+      "label": "Text"
+    },
+    "text": "{label}: not amount assignments (line=amount, comma-separated)"
+  },
+  "notTransactionLines": {
+    "$params": {
+      "label": "Text"
+    },
+    "text": "{label}: not a line table (side|account|amount|sub-account|department|tax|tax-included/excluded|tax amount|due date|counterparty|memo, separated by ;)"
+  },
+  "notClearingTargets": {
+    "$params": {
+      "label": "Text"
+    },
+    "text": "{label}: not clearing targets (account|origination line|this line number|amount, separated by ;)"
+  }
+}

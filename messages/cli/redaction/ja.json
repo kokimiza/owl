@@ -1,0 +1,76 @@
+{
+  "noBook": {
+    "text": "このフォルダにはまだ帳簿がありません。先に owl init で作ってください。"
+  },
+  "bookEntry": {
+    "text": "帳簿の記載事項"
+  },
+  "sideNote": {
+    "text": "控え"
+  },
+  "erased": {
+    "text": "（抹消済み）"
+  },
+  "valueLine": {
+    "$params": {
+      "tx": "Text",
+      "number": "Int",
+      "field": "Text",
+      "nature": "Text",
+      "text": "Text"
+    },
+    "text": "{tx} [{number}] {field}（{nature}）：{text}"
+  },
+  "noValues": {
+    "text": "この記録には、抹消できる自由記述の値がありません。"
+  },
+  "howToErase": {
+    "text": "抹消するには owl redact TX --value 番号[,番号...] --reason 理由 を実行してください。帳簿の記載事項は、帳簿の保存期間が過ぎてからだけ抹消できます。"
+  },
+  "unknownNumber": {
+    "$params": {
+      "tx": "Text",
+      "number": "Int"
+    },
+    "text": "{tx} に番号 {number} の値はありません。"
+  },
+  "planned": {
+    "text": "抹消の対象："
+  },
+  "sideNoteWarning": {
+    "text": "控えは、帳簿に必ず書く事項ではないものとして扱います。取引の相手方や内容など、帳簿に必要な事項を控えに書いているときは抹消しないでください。"
+  },
+  "sameText": {
+    "text": "同じ文字列が次の記録にもあります。一緒に抹消しない限り残ります："
+  },
+  "needsConfirmation": {
+    "text": "まだ何も抹消していません。上の値を確かめ、--yes を付けてもう一度実行してください。抹消した文字列は元に戻せません。"
+  },
+  "limits": {
+    "text": "ほかの端末は、同期でこの宣言を受け取ったときに自分の写しを消します。先に作ったバックアップ・書き出したファイル・入力した理由は消えません。"
+  },
+  "declared": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "この端末の値を {count} 件抹消しました。金額・日付・勘定科目・署名は変わっていません。"
+  },
+  "pending": {
+    "text": "宣言は保存しましたが、この端末にまだ値が残っています。次に帳簿を開いたときに消します。"
+  },
+  "retainedUntil": {
+    "$params": {
+      "number": "Int",
+      "day": "Text",
+      "until": "Text"
+    },
+    "text": "値 [{number}] は帳簿の記載事項で、{day} までの記録で使われています。帳簿は {until} まで保存が必要です。"
+  },
+  "retentionUnknown": {
+    "$params": {
+      "number": "Int",
+      "day": "Text"
+    },
+    "text": "値 [{number}] は帳簿の記載事項で、{day} までの記録で使われていますが、保存期間を計算できません。その課税期間の納税者の属性と規則を確かめてください（owl taxpayer、owl compliance rules）。"
+  }
+}

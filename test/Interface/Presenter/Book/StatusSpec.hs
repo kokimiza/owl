@@ -1,0 +1,45 @@
+-- | プレゼンター：帳簿の状態（owl status、FR-BOOK-005・UX-004・UX-005・UX-006）。
+module Interface.Presenter.Book.StatusSpec (spec) where
+
+import Test.Hspec
+
+import Domain.Period.FiscalYear (PeriodId (..), PeriodLookupResult (..), PeriodStatus (..))
+import Interface.Catalog.Cli.Status
+import Interface.Catalog.Language (Language (..))
+import Interface.Presenter.Book.Status
+import Query.StatusView (NextAction (..), StatusView (..))
+
+
+quiet :: StatusView
+quiet = StatusView (Just "shop") (InPeriod (PeriodId "2027-03") Open) 0 0 0 0 0 0 0 0 0 0 0 [] Nothing []
+
+
+sound :: StoreState
+sound = StoreState 1 False 0 0 Nothing
+
+
+spec :: Spec
+spec = describe "FR-BOOK-005 UX-004 UX-005 presentStatus" $ do
+    let
+        say = statusText Japanese
+        shown = presentStatus Japanese (const "1112 普通預金")
+    it "starts with the book, the period and the currency" $
+        take 3 (shown sound quiet)
+            `shouldBe` [say (BookLine "shop"), say (PeriodOpen "2027-03"), say CurrencyLine]
+    it "says there is nothing to do when nothing is pending" $
+        shown sound quiet `shouldEndWith` [say NextHeading, say NothingToDo]
+    it "lists the next actions in the order given, instead of nothing to do" $ do
+        let
+            lines' = shown sound quiet {statusDraftJournals = 1, statusNext = [PostDrafts, AttachEvidence]}
+        lines'
+            `shouldEndWith` [say NextHeading, nextActionText Japanese PostDrafts, nextActionText Japanese AttachEvidence]
+        lines' `shouldNotContain` [say NothingToDo]
+    it "asks to create a fiscal year when none covers today" $
+        shown sound quiet {statusPeriod = NoFiscalYear} `shouldEndWith` [say NextHeading, say CreateYear]
+    it "shows a closed period, divergence and integrity problems" $ do
+        let
+            lines' =
+                shown (StoreState 2 True 3 2 (Just 1)) quiet {statusPeriod = InPeriod (PeriodId "2027-02") Closed}
+        lines' `shouldContain` [say (PeriodClosed "2027-02")]
+        lines' `shouldContain` [say Diverged, say (Problems 3)]
+        shown sound quiet `shouldContain` [say Single, say Sound]

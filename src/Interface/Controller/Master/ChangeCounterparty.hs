@@ -1,0 +1,79 @@
+-- | コントローラー：取引先の変更（FR-MST-004 AC-095）。入力欄を 'ChangeCounterpartyRequest' に詰め替える。
+module Interface.Controller.Master.ChangeCounterparty
+    ( ChangeCounterpartyField (..)
+    , changeCounterpartyFields
+    , changeCounterpartyRequest
+    , changeCounterpartyUseCase
+    )
+where
+
+import Data.Maybe (fromMaybe)
+import Data.Text (Text)
+import Data.Time.Calendar (Day)
+
+import Application.Command.Master.ChangeCounterparty (changeCounterparty)
+import Application.Port.Master.ChangeCounterparty
+import Application.Port.Resolve.Input (CounterpartyRequest (..))
+import Domain.Master.Counterparty (CounterpartyRole)
+import Domain.Shared.Validation (toEither)
+import Interface.Catalog.Token (roleTokens, tokensOf)
+import Interface.Controller.Form
+
+
+data ChangeCounterpartyField
+    = ChangeCounterpartyCounterparty
+    | ChangeCounterpartyName
+    | ChangeCounterpartyKana
+    | ChangeCounterpartyRegistration
+    | ChangeCounterpartyPaymentTerms
+    | ChangeCounterpartyInvoiceCheckedOn
+    | ChangeCounterpartyRoles
+    | ChangeCounterpartyReason
+    deriving stock (Bounded, Enum, Eq, Ord, Show)
+
+
+-- | 入力欄と初期値（マスタ画面で選んだ項目の今の値）。
+changeCounterpartyFields
+    :: Text
+    -> Text
+    -> Maybe Text
+    -> Maybe Text
+    -> Maybe Text
+    -> Maybe Day
+    -> [CounterpartyRole]
+    -> [(ChangeCounterpartyField, Text)]
+changeCounterpartyFields counterparty name kana registration paymentTerms invoiceCheckedOn roles =
+    [ (ChangeCounterpartyCounterparty, counterparty)
+    , (ChangeCounterpartyName, name)
+    , (ChangeCounterpartyKana, fromMaybe mempty kana)
+    , (ChangeCounterpartyRegistration, fromMaybe mempty registration)
+    , (ChangeCounterpartyPaymentTerms, fromMaybe mempty paymentTerms)
+    , (ChangeCounterpartyInvoiceCheckedOn, maybe mempty showDay invoiceCheckedOn)
+    , (ChangeCounterpartyRoles, tokensOf roleTokens roles)
+    , (ChangeCounterpartyReason, mempty)
+    ]
+
+
+changeCounterpartyRequest
+    :: Form ChangeCounterpartyField
+    -> Either [FieldError ChangeCounterpartyField] ChangeCounterpartyRequest
+changeCounterpartyRequest form =
+    toEither
+        ( ChangeCounterpartyRequest
+            <$> text form ChangeCounterpartyCounterparty
+            <*> ( CounterpartyRequest
+                    <$> text form ChangeCounterpartyName
+                    <*> optional form ChangeCounterpartyKana
+                    <*> optional form ChangeCounterpartyRegistration
+                    <*> optional form ChangeCounterpartyPaymentTerms
+                    <*> optionalDate form ChangeCounterpartyInvoiceCheckedOn
+                    <*> choices form ChangeCounterpartyRoles roleTokens
+                )
+            <*> text form ChangeCounterpartyReason
+        )
+
+
+changeCounterpartyUseCase
+    :: Form ChangeCounterpartyField
+    -> Either [FieldError ChangeCounterpartyField] (UseCase ChangeCounterpartyResponse)
+changeCounterpartyUseCase form = (\r env s -> changeCounterparty env s r) <$> changeCounterpartyRequest form

@@ -1,0 +1,299 @@
+{
+  "duplicateId": {
+    "what": {
+      "text": "新しい ID は既に使われています。"
+    },
+    "why": {
+      "text": "記録はそれぞれ別の ID を持ちます。"
+    },
+    "fix": {
+      "text": "もう一度実行してください。ID は毎回作り直します。"
+    }
+  },
+  "notFound": {
+    "what": {
+      "$params": {
+        "target": "Text"
+      },
+      "text": "この帳簿にマスタの {target} はありません。"
+    },
+    "why": {
+      "text": "登録した拠点・取引先・仕訳辞書だけを使えます。"
+    },
+    "fix": {
+      "text": "owl master list で ID を確かめてください。"
+    }
+  },
+  "blankName": {
+    "what": {
+      "text": "名称が空です。"
+    },
+    "why": {
+      "text": "マスタは名称で選びます。"
+    },
+    "fix": {
+      "text": "名称を入力してください。"
+    }
+  },
+  "blankItem": {
+    "what": {
+      "text": "空白だけの項目があります。"
+    },
+    "why": {
+      "text": "空白を記録すると、記録済みに見えてしまいます。"
+    },
+    "fix": {
+      "text": "内容を入力するか、任意の項目なら省いてください。"
+    }
+  },
+  "duplicateItem": {
+    "what": {
+      "text": "同じ役割か検索語が二度指定されています。"
+    },
+    "why": {
+      "text": "それぞれ一度だけ記録します。"
+    },
+    "fix": {
+      "text": "重複を除いてください。検索語は大文字・小文字と前後の空白を区別しません。"
+    }
+  },
+  "unchanged": {
+    "what": {
+      "$params": {
+        "target": "Text"
+      },
+      "text": "{target} は既にこの内容です。"
+    },
+    "why": {
+      "text": "変わるものがあるときだけ、変更を記録します。"
+    },
+    "fix": {
+      "text": "入力を直すか、そのままにしてください。"
+    }
+  },
+  "alreadyInactive": {
+    "what": {
+      "$params": {
+        "target": "Text"
+      },
+      "text": "{target} は既に使用を停止しています。"
+    },
+    "why": {
+      "text": "停止・閉鎖は一度だけです。"
+    },
+    "fix": {
+      "text": "何もする必要はありません。"
+    }
+  },
+  "alreadyActive": {
+    "what": {
+      "$params": {
+        "target": "Text"
+      },
+      "text": "{target} は既に使用中です。"
+    },
+    "why": {
+      "text": "再開できるのは、停止中のものだけです。"
+    },
+    "fix": {
+      "text": "何もする必要はありません。"
+    }
+  },
+  "oneSided": {
+    "what": {
+      "text": "仕訳辞書の明細が片側しかありません。"
+    },
+    "why": {
+      "text": "仕訳には借方と貸方の両方が要ります。"
+    },
+    "fix": {
+      "text": "足りない側の明細を足してください。"
+    }
+  },
+  "unbalanced": {
+    "what": {
+      "$params": {
+        "credit": "Text",
+        "debit": "Text"
+      },
+      "text": "固定の金額が合いません：借方 {debit}、貸方 {credit}。"
+    },
+    "why": {
+      "text": "すべての明細の金額を固定するなら、両側は同じ額でなければなりません。"
+    },
+    "fix": {
+      "text": "金額を直すか、毎回入力する明細の金額を空けてください。"
+    }
+  },
+  "unknownAccount": {
+    "what": {
+      "$params": {
+        "line": "Int",
+        "target": "Text"
+      },
+      "text": "明細 {line}：勘定科目 {target} は科目表にありません。"
+    },
+    "why": {
+      "text": "仕訳辞書には、この帳簿の科目だけを使えます。"
+    },
+    "fix": {
+      "text": "owl account list でコードを確かめてください。"
+    }
+  },
+  "aggregateAccount": {
+    "what": {
+      "$params": {
+        "line": "Int",
+        "target": "Text"
+      },
+      "text": "明細 {line}：{target} は集計科目です。"
+    },
+    "why": {
+      "text": "仕訳は転記科目に記録し、集計科目は合計を示すだけです。"
+    },
+    "fix": {
+      "text": "その下の転記科目を選んでください。"
+    }
+  },
+  "inactiveAccount": {
+    "what": {
+      "$params": {
+        "line": "Int",
+        "target": "Text"
+      },
+      "text": "明細 {line}：{target} は使用を停止しています。"
+    },
+    "why": {
+      "text": "停止した科目・補助科目は、新しい仕訳に使えません。"
+    },
+    "fix": {
+      "text": "別のものを選ぶか、使用を再開してください。"
+    }
+  },
+  "subaccountMismatch": {
+    "what": {
+      "$params": {
+        "line": "Int",
+        "target": "Text"
+      },
+      "text": "明細 {line}：補助科目は {target} のものではありません。"
+    },
+    "why": {
+      "text": "補助科目は、その科目と組でだけ使えます。"
+    },
+    "fix": {
+      "text": "その科目の補助科目を選んでください。"
+    }
+  },
+  "subaccountMissing": {
+    "what": {
+      "$params": {
+        "line": "Int",
+        "target": "Text"
+      },
+      "text": "明細 {line}：{target} には補助科目が要ります。"
+    },
+    "why": {
+      "text": "科目表で、この科目の明細には補助科目を必須としています。"
+    },
+    "fix": {
+      "text": "補助科目を指定してください。"
+    }
+  },
+  "counterpartyUnavailable": {
+    "what": {
+      "$params": {
+        "line": "Int",
+        "target": "Text"
+      },
+      "text": "明細 {line}：取引先 {target} は使えません。"
+    },
+    "why": {
+      "text": "登録されていないか、使用を停止しています。"
+    },
+    "fix": {
+      "text": "別の取引先を選ぶか、使用を再開してください。"
+    }
+  },
+  "templateInactive": {
+    "what": {
+      "$params": {
+        "target": "Text"
+      },
+      "text": "仕訳辞書 {target} は使用を停止しています。"
+    },
+    "why": {
+      "text": "停止した仕訳辞書は展開できません。"
+    },
+    "fix": {
+      "text": "別の仕訳辞書を選ぶか、使用を再開してください。"
+    }
+  },
+  "missingAmount": {
+    "what": {
+      "$params": {
+        "line": "Int"
+      },
+      "text": "明細 {line} の金額がありません。"
+    },
+    "why": {
+      "text": "この金額は、使うたびに入力することになっています。"
+    },
+    "fix": {
+      "$params": {
+        "line": "Int"
+      },
+      "text": "明細の金額を指定してください（--amount {line}=金額）。"
+    }
+  },
+  "unknownAmountLine": {
+    "what": {
+      "$params": {
+        "line": "Int"
+      },
+      "text": "仕訳辞書に明細 {line} はありません。"
+    },
+    "why": {
+      "text": "金額は 1 から数えた明細の番号で指定します。"
+    },
+    "fix": {
+      "text": "owl master template show で明細を確かめてください。"
+    }
+  },
+  "duplicateAmountLine": {
+    "what": {
+      "$params": {
+        "line": "Int"
+      },
+      "text": "明細 {line} の金額が二度指定されています。"
+    },
+    "why": {
+      "text": "どちらの金額か判断できません。"
+    },
+    "fix": {
+      "text": "一つだけ指定してください。"
+    }
+  },
+  "officeDates": {
+    "what": {
+      "text": "閉鎖の日が開設の日より前です。"
+    },
+    "why": {
+      "text": "拠点は、開設の日から閉鎖の日まで使います。"
+    },
+    "fix": {
+      "text": "日付を直してください。"
+    }
+  },
+  "primaryOffice": {
+    "what": {
+      "text": "主たる拠点がなくなるか、使えない拠点になります。"
+    },
+    "why": {
+      "text": "帳簿には、使用中の主たる拠点が常に一つあります。"
+    },
+    "fix": {
+      "text": "先に、使用中の別の拠点を後継に指定してください。"
+    }
+  }
+}

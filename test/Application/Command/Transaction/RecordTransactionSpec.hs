@@ -1,0 +1,154 @@
+-- | 単純な取引の一括記録（要件 7.1, UX-018, AC-008〜AC-010）。
+module Application.Command.Transaction.RecordTransactionSpec (spec) where
+
+import Data.List.NonEmpty (NonEmpty (..))
+import Test.Hspec
+
+import Application.Command.Env
+import Application.Command.Transaction.RecordTransaction
+import Application.Port.Resolve.Error (RequestError (..))
+import Application.Port.Resolve.Reference
+import Application.Port.Transaction.RecordTransaction
+import Domain.Book
+import Domain.Book.Account (Side (..))
+import Domain.Ledger.Journal
+    ( EntryStatus (..)
+    , Origin (..)
+    , entryStatus
+    , findEntry
+    , journalLines
+    , lineTags
+    , origin
+    )
+import Domain.Management.Tags (LineTax (..), TaxTreatment (..), tagTax)
+import Domain.Policy (Treatment (..))
+import Domain.Shared.Ref (EntityRef (..))
+import Support.AppFixtures
+
+import Domain.Decision qualified as Decision
+import Domain.Fact qualified as Fact
+
+
+spec :: Spec
+spec = describe "recordTransaction" $ do
+    it
+        "AC-009 records a fact, a decision and a journal entry as distinct, linked records in one transaction"
+        $ do
+            s <- bookCreated
+            c <- expectCommitted (recordTransaction (envOn 2) s purchase)
+            let
+                st = committedState c
+                r = committedResponse c
+            factRef <- expectResolved (resolveFact (bookFacts st) (responseFact r))
+            decisionRef <- expectResolved (resolveDecision (bookDecisions st) (responseDecision r))
+            entryRef <- expectResolved (resolveEntry (bookLedger st) (responseEntry r))
+            Fact.factStatus <$> Fact.findFact factRef (bookFacts st) `shouldBe` Just Fact.Confirmed
+            Decision.decisionStatus <$> Decision.findDecision decisionRef (bookDecisions st)
+                `shouldBe` Just Decision.Confirmed
+            origin <$> findEntry entryRef (bookLedger st) `shouldBe` Just (FromDecisions (decisionRef :| []))
+            entryStatus <$> findEntry entryRef (bookLedger st) `shouldBe` Just Posted
+    it "keeps the journal as a draft when posting is not requested" $ do
+        s <- bookCreated
+        c <- expectCommitted (recordTransaction (envOn 2) s purchase {rtPost = False})
+        entryRef <-
+            expectResolved (resolveEntry (bookLedger (committedState c)) (responseEntry (committedResponse c)))
+        entryStatus <$> findEntry entryRef (bookLedger (committedState c)) `shouldBe` Just Draft
+    it "the decision's subject is the recorded fact (FR-JNL-008 由来)" $ do
+        s <- bookCreated
+        c <- expectCommitted (recordTransaction (envOn 2) s purchase)
+        let
+            st = committedState c
+        factRef <- expectResolved (resolveFact (bookFacts st) (responseFact (committedResponse c)))
+        decisionRef <-
+            expectResolved (resolveDecision (bookDecisions st) (responseDecision (committedResponse c)))
+        Decision.inputSubjects . Decision.decisionInput
+            <$> Decision.findDecision decisionRef (bookDecisions st)
+            `shouldBe` Just (RefFact factRef :| [])
+    it "reports every request problem at once and commits nothing" $ do
+        s <- bookCreated
+        requestErrors
+            ( recordTransaction
+                (envOn 2)
+                s
+                purchase {
+                    rtLines = simpleLine Debit "9998" 0 :| [simpleLine Credit "9999" 0]
+                    , rtRecordReason = Just ""
+                    }
+            )
+            `shouldBe` [ UnknownAccountCode "9998"
+                       , NonPositiveAmount 0
+                       , UnknownAccountCode "9999"
+                       , NonPositiveAmount 0
+                       , EmptyReason "recordReason"
+                       ]
+    it "passes a domain rejection through (a date outside every fiscal year)" $ do
+        s <- bookCreated
+        recordTransaction (envOn 2) s purchase {rtDate = read "2028-01-05"} `shouldSatisfy` isRejected
+    it "rejects posting to an aggregate account through the domain (J4)" $ do
+        s <- bookCreated
+        recordTransaction
+            (envOn 2)
+            s
+            purchase {rtLines = simpleLine Debit "111" 100000 :| [simpleLine Credit "2012" 100000]}
+            `shouldSatisfy` isRejected
+
+    it "records multiple lines with tax, due date and memo, deriving the tax amount" $ do
+        s <- bookCreated
+        let
+            req =
+                purchase {
+                    rtLines =
+                        (simpleLine Debit "5110" 11000) {
+                            tlTax = Just (LineTax Taxable10 True Nothing)
+                            , tlMemo = Just "消耗品"
+                            }
+                            :| [ (simpleLine Credit "2012" 11000) {
+                                    tlDueDate = Just (read "2027-03-31")
+                                    }
+                               ]
+                    , rtTreatment = Expense
+                    }
+        c <- expectCommitted (recordTransaction (envOn 2) s req)
+        entryRef <-
+            expectResolved
+                (resolveEntry (bookLedger (committedState c)) (responseEntry (committedResponse c)))
+        let
+            entry = findEntry entryRef (bookLedger (committedState c))
+        fmap (length . journalLines) entry `shouldBe` Just 2
+        fmap (map (tagTax . lineTags) . take 1 . journalLines) entry
+            `shouldBe` Just [Just (LineTax Taxable10 True (Just 1000))]
+    it "does not require a manual reason for a draft without evidence" $ do
+        s <- bookCreated
+        c <-
+            expectCommitted
+                (recordTransaction (envOn 2) s purchase {rtPost = False, rtRecordReason = Nothing})
+        responsePosted (committedResponse c) `shouldBe` False
+    it "requires a manual reason only when posting without evidence" $ do
+        s <- bookCreated
+        requestErrors (recordTransaction (envOn 2) s purchase {rtRecordReason = Nothing})
+            `shouldBe` [EmptyReason "recordReason"]
+    it "rejects clearing targets on a draft and out-of-range clearing lines" $ do
+        s <- bookCreated
+        requestErrors
+            ( recordTransaction
+                (envOn 2)
+                s
+                purchase {
+                    rtPost = False
+                    , rtClearings = [ClearingTargetRequest "2012" "JE-00000000/1" 9 100]
+                    }
+            )
+            `shouldSatisfy` (\es -> InvalidClearingLine 9 `elem` es && ClearingRequiresPosted `elem` es)
+    it "reports an unknown department" $ do
+        s <- bookCreated
+        requestErrors
+            ( recordTransaction
+                (envOn 2)
+                s
+                purchase {
+                    rtLines =
+                        (simpleLine Debit "5110" 100) {tlDepartment = Just "存在しない部門"}
+                            :| [simpleLine Credit "1012" 100]
+                    }
+            )
+            `shouldBe` [UnknownDepartment "存在しない部門"]

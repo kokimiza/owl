@@ -1,0 +1,17 @@
+{
+  "eligible": {
+    "text": "Assessment: the conditions of the rules are met"
+  },
+  "notEligible": {
+    "text": "Assessment: NOT ELIGIBLE under the rules"
+  },
+  "needsReview": {
+    "text": "Assessment: NEEDS REVIEW (the rules cannot decide with what is recorded)"
+  },
+  "unknown": {
+    "text": "Assessment: not recorded"
+  },
+  "note": {
+    "text": "This assessment applies the registered rules; it is not a determination by the tax authority."
+  }
+}

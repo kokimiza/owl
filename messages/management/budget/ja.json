@@ -1,0 +1,557 @@
+{
+  "title": {
+    "text": " 管理会計 "
+  },
+  "tab": {
+    "budget": {
+      "text": "予算予実"
+    },
+    "allocation": {
+      "text": "費用配賦"
+    },
+    "forecast": {
+      "text": "資金繰り予測"
+    }
+  },
+  "common": {
+    "noValue": {
+      "text": "—"
+    },
+    "unassigned": {
+      "text": "未割当"
+    },
+    "allSelection": {
+      "text": "全件"
+    },
+    "detailTitle": {
+      "text": "詳細"
+    },
+    "selection": {
+      "$params": {
+        "period": "Text",
+        "account": "Text",
+        "department": "Text"
+      },
+      "text": "対象期間：{period}　科目：{account}　部門：{department}"
+    },
+    "period": {
+      "$params": {
+        "year": "Text",
+        "month": "Text"
+      },
+      "text": "{year}年{month}月"
+    },
+    "categoryAsset": {
+      "text": "資産"
+    },
+    "categoryLiability": {
+      "text": "負債"
+    },
+    "categoryEquity": {
+      "text": "純資産"
+    },
+    "categoryIncome": {
+      "text": "収益"
+    },
+    "categoryExpense": {
+      "text": "費用"
+    },
+    "categoryUnknown": {
+      "text": "区分不明"
+    },
+    "sideDebit": {
+      "text": "借方"
+    },
+    "sideCredit": {
+      "text": "貸方"
+    }
+  },
+  "budget": {
+    "context": {
+      "$params": {
+        "fiscalYear": "Text",
+        "edition": "Text",
+        "editionIndex": "Int",
+        "editionCount": "Int"
+      },
+      "text": "対象：予算予実（会計年度 {fiscalYear}）　版：{edition}（{editionIndex}/{editionCount}）　単位：円　金額は通常残高側を正（収益は貸方、費用は借方が正）"
+    },
+    "definition": {
+      "text": "対象は収益・費用科目のみで、現金・売掛金・未払金などの貸借対照表科目は含めない。差異＝実績−予算、差異率＝差異÷予算、達成率＝実績÷予算。予算0円の行は差異率・達成率を表示しない。残予算＝全期間の予算−累計実績、着地見込み＝累計実績＋残期間の予算。"
+    },
+    "empty": {
+      "text": "予算が登録されていません。予算を登録すると予実が表示されます。"
+    },
+    "columnPeriod": {
+      "text": "対象年月"
+    },
+    "columnAccount": {
+      "text": "科目"
+    },
+    "columnDepartment": {
+      "text": "部門"
+    },
+    "columnBudget": {
+      "text": "予算（円）"
+    },
+    "columnActual": {
+      "text": "実績（円）"
+    },
+    "columnVariance": {
+      "text": "差異（円）"
+    },
+    "columnAchievement": {
+      "text": "達成率"
+    },
+    "columnFavorability": {
+      "text": "差異の評価"
+    },
+    "favorable": {
+      "text": "好ましい差異"
+    },
+    "unfavorable": {
+      "text": "好ましくない差異"
+    },
+    "onBudget": {
+      "text": "予算どおり"
+    },
+    "neutral": {
+      "text": "評価なし"
+    },
+    "categoryLine": {
+      "$params": {
+        "category": "Text",
+        "budget": "Text",
+        "actual": "Text",
+        "variance": "Text",
+        "achievement": "Text"
+      },
+      "text": "{category}：予算 {budget} 円　実績 {actual} 円　差異 {variance} 円　達成率 {achievement}"
+    },
+    "meterLabel": {
+      "$params": {
+        "category": "Text"
+      },
+      "text": "{category}の達成率"
+    },
+    "meterValue": {
+      "$params": {
+        "achievement": "Text",
+        "actual": "Text",
+        "budget": "Text"
+      },
+      "text": "{achievement}（実績 {actual} 円／予算 {budget} 円）"
+    },
+    "sparkLabel": {
+      "text": "月次実績（収益＋費用）の推移（単位：円）"
+    },
+    "sparkAxis": {
+      "$params": {
+        "from": "Text",
+        "to": "Text",
+        "low": "Text",
+        "high": "Text"
+      },
+      "text": "{from}〜{to}　最小 {low} 円　最大 {high} 円"
+    },
+    "detailAccount": {
+      "$params": {
+        "code": "Text",
+        "name": "Text",
+        "category": "Text",
+        "side": "Text",
+        "department": "Text"
+      },
+      "text": "科目：{code} {name}（区分：{category}、通常残高：{side}）　部門：{department}"
+    },
+    "detailVariance": {
+      "$params": {
+        "varianceRatio": "Text",
+        "achievement": "Text",
+        "favorability": "Text"
+      },
+      "text": "差異率：{varianceRatio}　達成率：{achievement}　評価：{favorability}"
+    },
+    "detailCumulative": {
+      "$params": {
+        "cumBudget": "Text",
+        "cumActual": "Text",
+        "remaining": "Text",
+        "landing": "Text"
+      },
+      "text": "累計予算：{cumBudget} 円　累計実績：{cumActual} 円　残予算：{remaining} 円　着地見込み：{landing} 円"
+    },
+    "detailPriorYear": {
+      "$params": {
+        "amount": "Text"
+      },
+      "text": "前年同月の実績：{amount} 円"
+    }
+  },
+  "allocation": {
+    "context": {
+      "$params": {
+        "period": "Text"
+      },
+      "text": "対象：費用配賦　対象期間：{period}　単位：円"
+    },
+    "empty": {
+      "text": "配賦規則が登録されていません。"
+    },
+    "ruleLine": {
+      "$params": {
+        "rule": "Text",
+        "versionFrom": "Text",
+        "versionCount": "Int",
+        "sourceAccount": "Text",
+        "sourceLabel": "Text",
+        "sourceAmount": "Text",
+        "basis": "Text",
+        "unit": "Text"
+      },
+      "text": "規則：{rule}（版：{versionFrom} 適用開始、全{versionCount}版）　配賦元：{sourceAccount}（{sourceLabel}）{sourceAmount} 円　配賦基準：{basis}（単位：{unit}）"
+    },
+    "columnRule": {
+      "text": "規則"
+    },
+    "columnTarget": {
+      "text": "配賦先"
+    },
+    "columnBasis": {
+      "text": "配賦基準値"
+    },
+    "columnAmount": {
+      "text": "配賦額（円）"
+    },
+    "columnShare": {
+      "text": "構成比"
+    },
+    "columnRemainder": {
+      "text": "端数"
+    },
+    "remainderYes": {
+      "text": "端数配分"
+    },
+    "totalLine": {
+      "$params": {
+        "total": "Text",
+        "source": "Text",
+        "balanced": "Text",
+        "remainderTargets": "Text"
+      },
+      "text": "合計：{total} 円／配賦元 {source} 円　{balanced}　端数の配分先：{remainderTargets}"
+    },
+    "balancedYes": {
+      "text": "合計一致"
+    },
+    "balancedNo": {
+      "text": "合計不一致"
+    },
+    "balancedUnknown": {
+      "text": "合計は未確定"
+    },
+    "stackedTitle": {
+      "$params": {
+        "rule": "Text"
+      },
+      "text": "{rule}の構成比（単位：円）"
+    },
+    "shareLabel": {
+      "$params": {
+        "target": "Text",
+        "share": "Text",
+        "amount": "Text"
+      },
+      "text": "{target} {share}（{amount} 円）"
+    },
+    "basisArea": {
+      "text": "面積"
+    },
+    "basisHeadcount": {
+      "text": "人数"
+    },
+    "basisSales": {
+      "text": "売上高"
+    },
+    "basisWorkHours": {
+      "text": "作業時間"
+    },
+    "basisCustom": {
+      "$params": {
+        "name": "Text"
+      },
+      "text": "{name}"
+    },
+    "unitArea": {
+      "text": "㎡"
+    },
+    "unitHeadcount": {
+      "text": "人"
+    },
+    "unitYen": {
+      "text": "円"
+    },
+    "unitHour": {
+      "text": "時間"
+    },
+    "detailBasis": {
+      "$params": {
+        "value": "Text",
+        "unit": "Text",
+        "source": "Text",
+        "measured": "Text"
+      },
+      "text": "配賦基準値：{value} {unit}　出典：{source}　測定時点：{measured}"
+    },
+    "detailExact": {
+      "$params": {
+        "exact": "Text",
+        "amount": "Text",
+        "share": "Text"
+      },
+      "text": "端数処理前配賦額：{exact} 円　配賦額：{amount} 円　構成比：{share}"
+    },
+    "sourceDerived": {
+      "text": "帳簿の当月売上実績から導出"
+    },
+    "sourceUnknown": {
+      "text": "不明（記録なし）"
+    },
+    "warnBasisMissing": {
+      "$params": {
+        "targets": "Text"
+      },
+      "text": "警告：配賦基準値が記録されていないため金額を作っていません（配賦先：{targets}）。配賦基準値を入力するか、配賦仕訳を記録してください。"
+    },
+    "warnSourceNotPositive": {
+      "$params": {
+        "amount": "Text"
+      },
+      "text": "警告：配賦元の金額が正ではありません（{amount} 円）。配賦する実績があるか確認してください。"
+    },
+    "warnRecorded": {
+      "text": "記録済みの配賦仕訳の金額を表示しています。配賦基準値と端数の配分は記録がないため不明です。"
+    },
+    "warnDerived": {
+      "text": "配賦基準値は帳簿の当月部門別売上実績から導出しました（測定時点は期間末）。"
+    },
+    "warnVersionNotEffective": {
+      "text": "警告：対象期間に有効な版がないため、最も古い版を表示しています。"
+    }
+  },
+  "forecast": {
+    "context": {
+      "$params": {
+        "origin": "Text",
+        "horizon": "Int",
+        "opening": "Text"
+      },
+      "text": "対象：現金残高（現金・預金）　予測基準日：{origin}　対象期間：今後{horizon}週間　基準日の残高：{opening} 円　単位：円"
+    },
+    "intervalDefinition": {
+      "text": "80%区間：将来の現金残高がこの範囲に入る確率が約80%と推定される範囲。中央値は確率50%の水準。期日ベースは期日に決済すると仮定した比較基準。"
+    },
+    "empty": {
+      "text": "予測を表示する材料がありません。"
+    },
+    "columnDate": {
+      "text": "対象日"
+    },
+    "columnMedian": {
+      "text": "中央値（円）"
+    },
+    "columnLower": {
+      "text": "80%区間下限（円）"
+    },
+    "columnUpper": {
+      "text": "80%区間上限（円）"
+    },
+    "columnBaseline": {
+      "text": "期日ベース（円）"
+    },
+    "bandLabel": {
+      "$params": {
+        "date": "Text"
+      },
+      "text": "{date} 現金残高"
+    },
+    "scaleLine": {
+      "$params": {
+        "low": "Text",
+        "high": "Text"
+      },
+      "text": "尺度：{low} 円〜{high} 円　┊はゼロ線　◆は直近の実績残高　│は中央値"
+    },
+    "sparkLabel": {
+      "text": "現金残高の実績と予測中央値の推移（単位：円）"
+    },
+    "sparkAxis": {
+      "$params": {
+        "from": "Text",
+        "to": "Text",
+        "low": "Text",
+        "high": "Text"
+      },
+      "text": "{from}〜{to}　最小 {low} 円　最大 {high} 円"
+    },
+    "collectionsLine": {
+      "$params": {
+        "expected": "Text",
+        "count": "Int",
+        "receivable": "Text",
+        "payable": "Text"
+      },
+      "text": "期待回収額（予測期間内）：{expected} 円　未消込 {count} 件（債権 {receivable} 円／債務 {payable} 円）"
+    },
+    "shortfallLine": {
+      "$params": {
+        "floor": "Text",
+        "probability": "Text"
+      },
+      "text": "現金残高が {floor} 円を下回る確率：{probability}"
+    },
+    "probabilisticNo": {
+      "text": "学習データが不足しているため確率的な予測は出していません。期日ベースの推計だけを表示します。"
+    },
+    "modelTitle": {
+      "text": "モデルと検証"
+    },
+    "modelSurvival": {
+      "text": "離散時間生存モデル（決済時期）"
+    },
+    "modelHierarchical": {
+      "text": "階層ベイズ（取引先ごとの回収傾向）"
+    },
+    "modelBsts": {
+      "text": "BSTS（月次純現金収支）"
+    },
+    "modelLine": {
+      "$params": {
+        "model": "Text",
+        "from": "Text",
+        "to": "Text",
+        "count": "Int"
+      },
+      "text": "{model}：学習期間 {from}〜{to}　学習データ {count} 件"
+    },
+    "backtestLine": {
+      "$params": {
+        "mae": "Text",
+        "baseline": "Text",
+        "coverage": "Text"
+      },
+      "text": "バックテスト：平均絶対誤差 {mae} 円（期日ベース {baseline} 円）　80%区間の被覆率 {coverage}"
+    },
+    "backtestNone": {
+      "text": "バックテスト：実施できていません（過去の起点で検証する材料が不足）"
+    },
+    "adoptableYes": {
+      "text": "採用可：バックテストで期日ベースより改善しています"
+    },
+    "adoptableNo": {
+      "text": "採用不可：バックテストで期日ベースより改善していません（既定にしません）"
+    },
+    "adoptableUnknown": {
+      "text": "採用可否：未検証のため既定にしません（参考表示）"
+    },
+    "assumptionSurvival": {
+      "text": "前提：決済時期は過去の回収・支払の実績と同じ傾向が続く。未決済は打切りとして学習に含める。"
+    },
+    "assumptionHierarchical": {
+      "text": "前提：取引先ごとの傾向は全体へ部分的に寄せて推定する（件数の少ない取引先ほど全体に近い）。"
+    },
+    "assumptionBsts": {
+      "text": "前提：月次純現金収支の水準・傾向・季節性が続く。大きな単発の入出金は区間を広げる。"
+    },
+    "counterpartyTitle": {
+      "text": "取引先ごとの回収傾向（平均回収日数と遅延確率への翻訳）"
+    },
+    "counterpartyLine": {
+      "$params": {
+        "name": "Text",
+        "days": "Text",
+        "delay": "Text",
+        "observed": "Text",
+        "count": "Int"
+      },
+      "text": "{name}：平均回収日数 約{days}日　30日超の遅延確率 {delay}　実績の平均 {observed}日（決済済み {count} 件）"
+    },
+    "bstsTitle": {
+      "text": "月次純現金収支の予測（対象年月ごと、単位：円）"
+    },
+    "bstsBandLabel": {
+      "$params": {
+        "period": "Text"
+      },
+      "text": "{period} 純現金収支"
+    },
+    "warnInsufficient": {
+      "$params": {
+        "count": "Int"
+      },
+      "text": "警告：決済済みの学習データが {count} 件しかないため、確率的な予測を出していません。"
+    },
+    "warnSparse": {
+      "$params": {
+        "name": "Text",
+        "count": "Int"
+      },
+      "text": "警告：{name} の決済済みデータが {count} 件と少ないため、傾向の推定は不確かです。"
+    },
+    "warnFitFailed": {
+      "text": "警告：モデルの推定に失敗しました。期日ベースの推計を確認してください。"
+    },
+    "warnScheduledExcluded": {
+      "text": "注意：定期取引などの予定入出金は予測に含めていません。"
+    },
+    "warnHierarchicalReference": {
+      "text": "階層ベイズはバックテスト未実施のため参考表示です。採用の判断には使わないでください。"
+    },
+    "warnBstsInsufficient": {
+      "$params": {
+        "count": "Int"
+      },
+      "text": "警告：月次系列が {count} か月分しかないため、BSTSは推定していません。"
+    },
+    "warnNoOpenItems": {
+      "text": "未消込明細がありません。回収・支払の予測材料がありません。"
+    },
+    "detailTitle": {
+      "text": "詳細（内部の量）"
+    },
+    "detailSigma": {
+      "$params": {
+        "value": "Text"
+      },
+      "text": "取引先間のばらつき（σ）：{value}"
+    },
+    "detailDraws": {
+      "$params": {
+        "value": "Text"
+      },
+      "text": "事後標本数（draws）：{value}"
+    },
+    "detailRuns": {
+      "$params": {
+        "value": "Text"
+      },
+      "text": "シミュレーション回数：{value}"
+    },
+    "detailLogLikelihood": {
+      "$params": {
+        "value": "Text"
+      },
+      "text": "対数尤度：{value}"
+    },
+    "detailRow": {
+      "$params": {
+        "date": "Text",
+        "median": "Text",
+        "lower": "Text",
+        "upper": "Text",
+        "baseline": "Text"
+      },
+      "text": "{date}：中央値 {median} 円　80%区間 {lower} 円〜{upper} 円　期日ベース {baseline} 円"
+    }
+  }
+}

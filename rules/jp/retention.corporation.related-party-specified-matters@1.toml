@@ -1,0 +1,32 @@
+# 関連者間取引の特定事項記載書類：法人の帳簿書類と同じ起算日（事業年度終了の日の翌日から2月、延長があればその月数を加えた日）から7年。
+# 令和8年4月1日以後に開始する事業年度に行う関連者間取引に適用する（改正法規附則8条）。評価日は事業年度の開始日。
+# 青色申告法人は法規59条の2第1項、それ以外の普通法人等は法規67条の2第1項。欠損金額が生じた事業年度は10年（法規59条の2第10項・67条の2第7項。
+# 欠損金の年度の規則 retention.corporation.loss-year で計算する）。
+# 書類はその取引を行った日の属する事業年度の確定申告書の提出期限までに取得し、又は作成する。
+# 特定事項を電子取引で取得したときは紙の作成・保存は要らず、電子帳簿保存法に従って保存する（法規59条の2第2項・67条の2第2項）。
+id = "retention.corporation.related-party-specified-matters"
+version = 1
+review = "primary-source-checked"
+evaluator = 1
+
+[applies-to]
+taxpayers = ["corporation"]
+
+[effective]
+enacted-on = 2026-03-31
+applies-from = 2026-04-01
+
+[value]
+kind = "retention"
+years = 7
+start = { kind = "months-after-period-end", basis = "business-year", months = 2, filing-extension = true }
+
+[source]
+# 適用関係（改正法規附則8条）と欠損金の年度の10年は、財務省「令和8年度 税制改正の解説」法人税法等の改正
+# （https://www.mof.go.jp/tax_policy/tax_reform/outline/fy2026/explanation/PDF/p0437-0503.pdf、448頁）でも確かめた。
+authority = "国税庁"
+title = "法令解釈に関する情報（法人税、令和8年6月30日）3 関連者間取引に係る書類の整理保存の特例"
+url = "https://www.nta.go.jp/law/joho-zeikaishaku/hojin/260630/pdf/08.pdf"
+published-on = 2026-06-30
+provision = "法人税法施行規則第59条の2第1項・第67条の2第1項（法人税法施行規則等の一部を改正する省令（令和8年財務省令第18号）附則第8条）"
+verified-on = 2026-12-23

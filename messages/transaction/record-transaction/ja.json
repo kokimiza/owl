@@ -1,0 +1,79 @@
+{
+  "field": {
+    "kind": {
+      "text": "種類"
+    },
+    "date": {
+      "text": "取引日"
+    },
+    "description": {
+      "text": "摘要"
+    },
+    "counterparty": {
+      "text": "取引先"
+    },
+    "lines": {
+      "text": "仕訳明細表（貸借|科目|金額|補助科目|部門|税区分|税込税抜|税額|支払期日|取引先|摘要、明細は ; 区切り）"
+    },
+    "evidence": {
+      "text": "証憑（IDをカンマ区切り、任意）"
+    },
+    "clearings": {
+      "text": "消込対象（科目|発生明細|今回明細番号|金額、; 区切り、任意）"
+    },
+    "treatment": {
+      "text": "会計処理"
+    },
+    "reason": {
+      "text": "処理の理由（任意）"
+    },
+    "manualReason": {
+      "text": "手入力の理由（証憑なしで確定するときだけ必須）"
+    },
+    "post": {
+      "text": "確定する（いいえなら下書き）"
+    }
+  },
+  "recordedDraft": {
+    "text": "事実 {fact}・判断 {decision}・仕訳 {entry} を記録しました（下書き。確定していません）。"
+  },
+  "recordedPosted": {
+    "text": "事実 {fact}・判断 {decision}・仕訳 {entry} を記録しました（確定済み）。"
+  },
+  "title": {
+    "text": "取引の記録"
+  },
+  "confirmTitle": {
+    "text": "記録内容の確認"
+  },
+  "confirmLine": {
+    "text": "明細：{line}"
+  },
+  "confirmDebitTotal": {
+    "text": "借方合計：{amount} 円"
+  },
+  "confirmCreditTotal": {
+    "text": "貸方合計：{amount} 円"
+  },
+  "confirmDifference": {
+    "text": "差額：{amount} 円"
+  },
+  "confirmTaxTotal": {
+    "text": "税額合計：{amount} 円"
+  },
+  "confirmEvidence": {
+    "text": "証憑：{evidence}"
+  },
+  "confirmClearings": {
+    "text": "消込対象：{clearings}"
+  },
+  "confirmPost": {
+    "text": "この内容で確定します。"
+  },
+  "confirmDraft": {
+    "text": "この内容で下書きとして記録します。"
+  },
+  "confirmHint": {
+    "text": "Enterで記録、Escで入力に戻ります。"
+  }
+}

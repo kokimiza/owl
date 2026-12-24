@@ -1,0 +1,74 @@
+{
+  "activity": {
+    "creatingBook": {
+      "text": "帳簿を作成中"
+    },
+    "recordingTransaction": {
+      "text": "取引を記録中"
+    },
+    "reversingJournal": {
+      "text": "仕訳を取消中"
+    },
+    "savingSettings": {
+      "text": "設定を保存中"
+    },
+    "savingMaster": {
+      "text": "マスタを保存中"
+    },
+    "searching": {
+      "text": "探索検索中"
+    },
+    "tracingGrounds": {
+      "text": "根拠をたどっています"
+    }
+  },
+  "elapsed": {
+    "text": " · {seconds} 秒"
+  },
+  "done": {
+    "creatingBook": {
+      "text": "帳簿の作成"
+    },
+    "recordingTransaction": {
+      "text": "取引の記録"
+    },
+    "reversingJournal": {
+      "text": "仕訳の取消"
+    },
+    "savingSettings": {
+      "text": "設定の保存"
+    },
+    "savingMaster": {
+      "text": "マスタの保存"
+    },
+    "searching": {
+      "text": "探索検索"
+    },
+    "tracingGrounds": {
+      "text": "根拠の照会"
+    }
+  },
+  "found": {
+    "text": " {count} 件"
+  },
+  "took": {
+    "text": " · {seconds} 秒"
+  },
+  "stage": {
+    "reading": {
+      "text": "読込"
+    },
+    "saving": {
+      "text": "保存"
+    },
+    "querying": {
+      "text": "照会"
+    }
+  },
+  "stagePart": {
+    "text": "{stage} {seconds}"
+  },
+  "breakdown": {
+    "text": "（{stages}）"
+  }
+}
