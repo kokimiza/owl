@@ -1,0 +1,956 @@
+Account.Account {accountId : Id 'KAccount, code : Text, name : Text, accountType : AccountType, parent : Maybe (Id 'KAccount), postable : Bool, contra : Bool, openItem : Bool, reconcilable : Bool, status : AccountStatus, subaccountsOf : Map (Id 'KSubaccount) Subaccount, subaccountRequirement : SubaccountRequirement, axisRequirements : Map Axis AxisRequirement}
+AccountEvent.AccountAdded Account
+AccountEvent.AccountDeactivated Id 'KAccount, Reason
+AccountEvent.AccountMoved Id 'KAccount, Id 'KAccount, Reason
+AccountEvent.AccountReactivated Id 'KAccount, Reason
+AccountEvent.AccountRenamed Id 'KAccount, Text, Text, Reason
+AccountEvent.AxisRequirementSet Id 'KAccount, Axis, AxisRequirement, Reason
+AccountEvent.SubaccountAdded Id 'KAccount, Subaccount
+AccountEvent.SubaccountChanged Id 'KAccount, Id 'KSubaccount, Text, Text, Reason
+AccountEvent.SubaccountDeactivated Id 'KAccount, Id 'KSubaccount, Reason
+AccountEvent.SubaccountReactivated Id 'KAccount, Id 'KSubaccount, Reason
+AccountEvent.SubaccountRequirementChanged Id 'KAccount, SubaccountRequirement, Reason
+AccountStatus.Active
+AccountStatus.Inactive Reason
+AccountType.Asset
+AccountType.Equity
+AccountType.Expense
+AccountType.Income
+AccountType.Liability
+AccountingDecision.AccountingDecision {decisionKey : Id 'KDecision, recordedInput : DecisionInput, appliedPolicy : Maybe PolicyRef, factRevisions : Map (Id 'KFact) Integer, recordedStatus : DecisionStatus}
+Ack.Ack Text, Reason
+Acquisition.Acquisition {acquisitionMethod : AcquisitionMethod, acquiredAt : UTCTime, acquiredBy : Actor, acquisitionSource : Maybe Text, acquisitionScan : Maybe ScanInfo}
+AcquisitionMethod.EInvoice
+AcquisitionMethod.ElectronicTransaction
+AcquisitionMethod.EmailAttachment
+AcquisitionMethod.EmailBody
+AcquisitionMethod.ExternalSystemImport
+AcquisitionMethod.ManualImport
+AcquisitionMethod.OtherAcquisition Text
+AcquisitionMethod.PaperOriginal
+AcquisitionMethod.ScannedPaper
+AcquisitionMethod.WebDownload
+Actor.Rule Text, Int
+Actor.System Text
+Actor.User ActorClaim
+ActorClaim.Approved Id 'KActor, PasskeyEvidence
+ActorClaim.Declared Text
+ActorClaim.Registered Id 'KActor
+ActorClaim.SignedIn Id 'KActor, Id 'KSession
+ActorEvent.ActorCredentialsReset Id 'KActor, [CredentialId]
+ActorEvent.ActorInvited Id 'KInvitation, InvitationTarget, Digest 'InvitationPurpose, UTCTime
+ActorEvent.ActorJoined Id 'KInvitation, InvitationSecret
+ActorEvent.ActorRegistered Id 'KActor, Text, ActorRole
+ActorEvent.ActorRetired Id 'KActor, Reason
+ActorEvent.ActorRoleChanged Id 'KActor, ActorRole
+ActorEvent.ActorSignedIn SessionStart
+ActorEvent.ActorSignedOut Id 'KSession
+ActorEvent.ApprovalPolicyChanged ApprovalPolicy
+ActorEvent.CredentialAdded Id 'KActor, NewCredential
+ActorEvent.CredentialRevoked Id 'KActor, CredentialId, Reason
+ActorRole.Member
+ActorRole.Owner
+AffectedPeriod.AffectedPeriod {affectedPeriod : PeriodId, closedBy : Maybe (Id 'KClose), reportedIn : [((Id 'KReport),ReportStage)]}
+AgentEvent.AgentDraftApproved Id 'KAgentDraft, Id 'KActor, Day
+AgentEvent.AgentDraftRejected Id 'KAgentDraft, Id 'KActor, Reason
+AgentEvent.AgentDrafted {draftedId : Id 'KAgentDraft, draftedBy : Id 'KAgentActor, draftedUnder : AgentPermission, draftedOn : Day, draftedSummary : Text}
+AgentEvent.AgentRegistered Id 'KAgentActor, AgentInput
+AgentEvent.AgentRevokedEvent Id 'KAgentActor, Reason
+AgentEvent.AgentSuspendedEvent Id 'KAgentActor, Reason
+AgentInput.AgentInput {agentName : Text, agentResponsible : Id 'KActor, agentScope : [AgentPermission], agentValidTo : Maybe Day}
+AgentPermission.DraftFact
+AgentPermission.DraftJournal
+AgentPermission.ProposeDecision
+AgentPermission.ReadOnly
+Algorithm.Sha256
+Allocation.Allocation LineId, LineId, Positive
+AllocationPresentation.ReclassifyAllocation Id 'KAccount
+AllocationPresentation.SameLineAllocation
+AllocationVersion.AllocationVersion {avName : Text, avEffectiveFrom : Day, avSourceAccount : Id 'KAccount, avSourceTags : LineTags, avTargets : NonEmpty LineTags, avBasis : BasisKind, avPresentation : AllocationPresentation}
+Amends.AmendsByAdjustment Id 'KJournal
+Amends.AmendsByCorrection Id 'KJournal
+AmountColumns.InOut Column, Column
+AmountColumns.Signed Column
+AmountFormat.AmountFormat Bool, NegativeFormat
+Answer.No Reason
+Answer.Undetermined Reason
+Answer.Yes Reason
+Applicability.Applicability {forTaxpayers : [TaxpayerType], forDocuments : [DocumentKind], forAcquisitions : [AcquisitionMethod], forConsumptionTax : Maybe ConsumptionTaxStatus}
+ApprovalPolicy.ApprovalOptional
+ApprovalPolicy.ApprovalRequired
+Assessment.Assessment Id 'KAssessment, AssessmentContent, Reason, [StandardRef], Actor, Day, Maybe PolicyRef, AssessmentStatus
+AssessmentContent.ErrorContent NonEmpty EntityRef, KnownOn, Answer, Answer, Answer, ErrorConclusion, [AffectedPeriod]
+AssessmentContent.MaterialityContent NonEmpty (Id 'KAssessment), [Id 'KAssessment], [Measure], [QualitativeFactor], Materiality
+AssessmentEvent.AssessmentConfirmed Id 'KAssessment
+AssessmentEvent.AssessmentProposed Assessment
+AssessmentEvent.AssessmentSuperseded Id 'KAssessment, Id 'KAssessment, Reason
+AssessmentEvent.AssessmentWithdrawn Id 'KAssessment, Reason
+AssessmentStatus.Confirmed
+AssessmentStatus.Proposed
+AssessmentStatus.Superseded Id 'KAssessment, Reason
+AssessmentStatus.Withdrawn Reason
+AssetAccounts.AssetAccounts Id 'KAccount, Id 'KAccount, Id 'KAccount
+AssetEvent.AssetDisposed Id 'KResource, Disposal
+AssetEvent.AssetEstimateRevised Id 'KResource, EstimateVersion
+AssetEvent.AssetValuationEstablished AssetValuation
+AssetEvent.ResourceMadeAvailable Id 'KResource, Day, Reason
+AssetEvent.ResourceRegistered EconomicResource
+AssetValuation.AssetValuation {valuedResource : Id 'KResource, capitalization : Id 'KDecision, assetAccounts : AssetAccounts, acquisitionCost : Money, estimates : NonEmpty EstimateVersion, disposal : Maybe Disposal}
+Availability.Claimed
+Availability.Corrupted
+Availability.Missing
+Availability.Offline
+Availability.Online
+Availability.Unknown
+Availability.Unreachable
+Availability.Verified
+Axis.CustomAxis Id 'KDimension
+Axis.DepartmentAxis
+Axis.OfficeAxis
+AxisRequirement.AxisNotUsed
+AxisRequirement.AxisOptional
+AxisRequirement.AxisRequired
+BasisKind.AreaBasis
+BasisKind.CustomBasis Text
+BasisKind.HeadcountBasis
+BasisKind.SalesBasis
+BasisKind.WorkHoursBasis
+BillingCycle.BillingCycle Int
+Book.Book Id 'KBook, BookInput
+BookEvent.BookCreated Book
+BookEvent.BookSettingChanged BookSetting, BookSetting, Reason
+BookInput.BookInput {bookName : Text, accountingEntity : Entity, functionalCurrency : Currency, displayTimeZone : Text}
+BookSetting.ChangeCurrency Currency
+BookSetting.ChangeEntity Entity
+BookSetting.ChangeTimeZone Text
+BookSetting.RenameBook Text
+BudgetCellKey.BudgetCellKey {bcAccount : Id 'KAccount, bcPeriod : PeriodKey, bcTags : LineTags}
+BudgetEdition.BudgetEdition {beLabel : Text, beReason : Reason, beCells : Map BudgetCellKey Money}
+BusinessEvent.BusinessEvent {factKey : Id 'KFact, recordedOrigin : FactOrigin, recordedStatus : FactStatus, revisions : NonEmpty Revision}
+Calculation.Calculation {calculationMethod : Text, calculationInputs : [(Text,(Ratio Integer))], calculationSteps : [Text], calculationResult : Money, calculationRounding : Maybe RoundingResult}
+ChangeCategory.ErrorCorrection NonEmpty (Id 'KAssessment)
+ChangeCategory.EstimateChange
+ChangeCategory.NotAnAccountingChange
+ChangeCategory.PolicyChange PolicyRef
+ChangeCategory.PresentationChange
+CheckResult.CheckResult {checkId : Text, checkStatus : CheckStatus, checkFindings : [Finding]}
+CheckStatus.Error
+CheckStatus.Info
+CheckStatus.NotApplicable
+CheckStatus.NotChecked
+CheckStatus.Passed
+CheckStatus.Warning
+Classification.Classification {classifiedProfile : PreservationProfile, classificationBasis : ClassificationBasis}
+ClassificationBasis.ClassifiedByUser Reason
+ClassificationBasis.DerivedFromAcquisition AcquisitionMethod
+Clearing.Clearing {clearingId : Id 'KClearing, clearingAccount : Id 'KAccount, appliedOn : Day, allocations : NonEmpty Allocation, memo : Maybe Text, replaces : Maybe (Id 'KClearing), clearingStatus : ClearingStatus}
+ClearingEvent.ClearingCancelled Id 'KClearing, Reason
+ClearingEvent.ClearingRecorded Clearing
+ClearingStatus.Active
+ClearingStatus.Cancelled Reason
+CloseStatus.Active
+CloseStatus.Reopened Reason
+CloseTarget.AnnualPeriod FiscalYearId
+CloseTarget.MonthlyPeriod PeriodId
+ClosingEvent.FiscalYearClosed PeriodClose
+ClosingEvent.FiscalYearReopened Id 'KClose, Reason
+ClosingEvent.PeriodClosed PeriodClose
+ClosingEvent.PeriodReopened Id 'KClose, Reason
+ClosureInput.ClosureInput {closureKind : ClosureKind, closureEffectiveOn : Day, closureReason : Text}
+ClosureKind.BusinessClosure
+ClosureKind.Dissolution
+ClosureKind.LiquidationCompleted
+Column.Named Text
+Column.Numbered Int
+ComplianceAssessment.ComplianceAssessment {complianceId : Id 'KCompliance, complianceEvidence : Id 'KEvidence, complianceResult : ComplianceResult, complianceRules : [LegalRuleRef], complianceRuleSet : Maybe RuleSetVersion, complianceFindings : [Finding], complianceLocations : [LocationFact], complianceEvaluatedAt : UTCTime, complianceSupersedes : Maybe (Id 'KCompliance)}
+ComplianceResult.Compliant
+ComplianceResult.NeedsReview
+ComplianceResult.NonCompliant
+ComplianceResult.NotApplicable
+ComplianceResult.NotEvaluated
+ComplianceResult.PartiallyCompliant
+Condition.Condition Text
+ConsumptionTaxMethod.GeneralTaxation
+ConsumptionTaxMethod.SimplifiedTaxation
+ConsumptionTaxMethod.SpecialThreeTenths
+ConsumptionTaxMethod.SpecialTwoTenths
+ConsumptionTaxStatus.ExemptBusiness
+ConsumptionTaxStatus.TaxableBusiness
+ContractEvent.ContractChanged Id 'KContract, ContractInput, Reason
+ContractEvent.ContractEvidenceLinked Id 'KContract, Id 'KEvidence, Reason
+ContractEvent.ContractEvidenceUnlinked Id 'KContract, Id 'KEvidence, Reason
+ContractEvent.ContractRegistered Id 'KContract, ContractInput
+ContractEvent.ContractTerminated Id 'KContract, Day, Reason
+ContractInput.ContractInput {contractTitle : Text, contractKind : ContractKind, contractCounterparty : Maybe (Id 'KCounterparty), contractStartsOn : Day, contractEndsOn : Maybe Day, contractRenewal : RenewalTerms, contractNoticeDays : Int, contractPayment : Maybe PaymentTerms, contractNote : Maybe Text}
+ContractKind.InsuranceContract
+ContractKind.LeaseContract
+ContractKind.LoanContract
+ContractKind.OtherContract
+ContractKind.ServiceContract
+ContractKind.SubscriptionContract
+CounterpartyEvent.CounterpartyChanged Id 'KCounterparty, CounterpartyInput, Reason
+CounterpartyEvent.CounterpartyDeactivated Id 'KCounterparty, Reason
+CounterpartyEvent.CounterpartyReactivated Id 'KCounterparty, Reason
+CounterpartyEvent.CounterpartyRegistered Id 'KCounterparty, CounterpartyInput
+CounterpartyInput.CounterpartyInput {counterpartyName : Text, counterpartyKana : Maybe Text, counterpartyRegistration : Maybe InvoiceRegistrationNumber, counterpartyPaymentTerms : Maybe Text, counterpartyInvoiceCheckedOn : Maybe Day, counterpartyRoles : NonEmpty CounterpartyRole}
+CounterpartyRole.Customer
+CounterpartyRole.Other
+CounterpartyRole.Supplier
+Coverage.DeclaredCoverage DateRange
+Coverage.InferredCoverage DateRange
+CredentialId.CredentialId ByteString
+Currency.JPY
+DateFormat.YmdHyphen
+DateFormat.YmdSlash
+DateRange.DateRange Day, Day
+DayOfMonth.EndOfMonth
+DayOfMonth.MonthDay Int
+DeadlineCategory.ContractNotice
+DeadlineCategory.ContractPayment
+DeadlineCategory.Notification
+DeadlineCategory.OtherDeadline
+DeadlineCategory.TaxFiling
+DeadlineCategory.TaxPayment
+DeadlineEvent.DeadlineCompleted {completedDeadline : DeadlineKey, completedDay : Day, completedNote : Maybe Text}
+DeadlineEvent.DeadlineReopened DeadlineKey, Reason
+DeadlineKey.ContractDeadlineKey Id 'KContract, DeadlineCategory, Day
+DeadlineKey.TaxDeadlineKey Text, TaxPeriodId
+DeadlineValue.DeadlineValue {deadlineValueCategory : DeadlineCategory, deadlineValueOffset : DueOffset, deadlineValueUseExtension : Bool, deadlineValueDeferOnHoliday : Bool}
+DecisionEvent.DecisionConfirmed Id 'KDecision
+DecisionEvent.DecisionProposalWithdrawn Id 'KDecision, Reason
+DecisionEvent.DecisionProposed AccountingDecision
+DecisionEvent.DecisionSuperseded Id 'KDecision, Id 'KDecision, Reason
+DecisionInput.DecisionInput {inputSubjects : NonEmpty EntityRef, inputKind : DecisionKind, inputTreatment : Treatment, inputOutcome : Outcome, inputReason : Maybe Reason, inputBasisFacts : [(Text,Text)], inputEstimates : [EstimateBasis], inputCalculation : Maybe Calculation, inputActor : Actor, inputDecidedOn : Day, inputEffectiveOn : Day, inputManual : Bool, inputChange : Maybe ChangeCategory, inputPeriodEffects : [PeriodEffect], inputImpracticable : Maybe (FiscalYearId,Reason)}
+DecisionKind.Classification
+DecisionKind.Estimate
+DecisionKind.Measurement
+DecisionKind.NonRecognition
+DecisionKind.Recognition
+DecisionKind.Settlement
+DecisionRule.DecisionRule {drId : Text, drVersion : Int, drWhen : RuleCondition, drPropose : RuleOutcome, drAutoConfirm : Bool}
+DecisionStatus.Confirmed
+DecisionStatus.Proposed
+DecisionStatus.Superseded Id 'KDecision, Reason
+DecisionStatus.Withdrawn Reason
+DeductionEligibility.DeductionEligible Money
+DeductionEligibility.DeductionNeedsReview [Text]
+DeductionEligibility.DeductionNotApplicable
+DeductionEligibility.DeductionNotEligible
+DeductionEligibility.DeductionNotEvaluated
+DeductionEligibility.DeductionPartial Ratio Integer, Money
+DepartmentInput.DepartmentInput {departmentCode : Text, departmentName : Text, departmentOpenedOn : Day}
+DepreciationDefaults.DepreciationDefaults DepreciationMethod, DepreciationStart, Money
+DepreciationMethod.StraightLine
+DepreciationStart.FromAvailableMonth
+DifferenceKind.ExternalError
+DifferenceKind.OtherDifference
+DifferenceKind.TimingDifference
+Digest.Digest {digestAlg : Algorithm, digestHex : Text}
+Digest.Digest {digestAlg : Algorithm, digestHex : Text}
+Digest.Digest {digestAlg : Algorithm, digestHex : Text}
+Digest.Digest {digestAlg : Algorithm, digestHex : Text}
+Digest.Digest {digestAlg : Algorithm, digestHex : Text}
+DimensionValue.DimensionValue {valueId : Id 'KDimensionValue, valueCode : Text, valueName : Text, validFrom : Day, validTo : Maybe Day}
+Disposal.Disposal Day, Id 'KFact, Id 'KDecision, Id 'KJournal, Money, Reason
+DocumentCategory.CashTransactionDocuments
+DocumentCategory.FinancialStatements
+DocumentCategory.OtherBooks
+DocumentCategory.OtherDocuments
+DocumentCategory.RelatedPartySpecifiedMatters
+DocumentCategory.StatutoryBooks
+DocumentFields.DocumentFields {dfTransactionDate : Maybe Day, dfIssueDate : Maybe Day, dfAmount : Maybe Money, dfCounterpartyName : Maybe Text, dfIssuer : Maybe Text, dfRecipient : Maybe Text, dfRegistrationNumber : Maybe Text, dfContent : Maybe Text, dfTaxBreakdown : Maybe [TaxRateAmount]}
+DocumentKind.BankStatement
+DocumentKind.CardStatement
+DocumentKind.Contract
+DocumentKind.CreditNote
+DocumentKind.DebitNote
+DocumentKind.DeliveryNote
+DocumentKind.Invoice
+DocumentKind.OtherBusinessDocument Text
+DocumentKind.PaymentNotice
+DocumentKind.PurchaseOrder
+DocumentKind.Receipt
+DomainEvent.AccountEvent AccountEvent
+DomainEvent.ActorEvent ActorEvent
+DomainEvent.AgentEvent AgentEvent
+DomainEvent.AssessmentEvent AssessmentEvent
+DomainEvent.AssetEvent AssetEvent
+DomainEvent.BookEvent BookEvent
+DomainEvent.ClearingEvent ClearingEvent
+DomainEvent.ClosingEvent ClosingEvent
+DomainEvent.ContractEvent ContractEvent
+DomainEvent.CounterpartyEvent CounterpartyEvent
+DomainEvent.DeadlineEvent DeadlineEvent
+DomainEvent.DecisionEvent DecisionEvent
+DomainEvent.EvidenceEvent EvidenceEvent
+DomainEvent.FactEvent FactEvent
+DomainEvent.IngestionEvent IngestionEvent
+DomainEvent.JournalEvent JournalEvent
+DomainEvent.JournalTemplateEvent JournalTemplateEvent
+DomainEvent.LabelEvent LabelEvent
+DomainEvent.LegalRuleEvent LegalRuleEvent
+DomainEvent.LifecycleEvent LifecycleEvent
+DomainEvent.ManagementEvent ManagementEvent
+DomainEvent.MembershipEvent MembershipEvent
+DomainEvent.OfficeEvent OfficeEvent
+DomainEvent.PeriodEvent PeriodEvent
+DomainEvent.PolicyEvent PolicyEvent
+DomainEvent.PreservationEvent PreservationEvent
+DomainEvent.ProductionProjectEvent ProductionProjectEvent
+DomainEvent.ReconciliationEvent ReconciliationEvent
+DomainEvent.RedactionEvent RedactionEvent
+DomainEvent.ReportEvent ReportEvent
+DomainEvent.RoyaltyEvent RoyaltyEvent
+DomainEvent.StorageEvent StorageEvent
+DomainEvent.TaxEvent TaxEvent
+DomainEvent.TaxReturnEvent TaxReturnEvent
+DomainEvent.TaxpayerEvent TaxpayerEvent
+DueOffset.DaysAfterPeriodEnd Int
+DueOffset.FixedDayAfterPeriodEnd Int, Int
+DueOffset.MonthsAfterPeriodEnd Int
+DueOffset.MonthsAfterPeriodStart Int
+DuplicateBasis.FingerprintMatch
+DuplicateBasis.UserConfirmedDuplicate Reason
+EconomicResource.EconomicResource Id 'KResource, ResourceInput
+EffectivePeriod.EffectivePeriod {enactedOn : Day, appliesFrom : Day, appliesUntil : Maybe Day}
+Either.Left Id 'KJournalTemplate
+Either.Left Id 'KObservation
+Either.Right LineId
+Either.Right NonEmpty TemplateLine
+Encoding.Cp932
+Encoding.Utf8
+Entity.Entity Text, EntityKind
+EntityKind.Corporation
+EntityKind.Individual
+EntityKind.SoleProprietor
+EntityRef.RefAccount Id 'KAccount
+EntityRef.RefAssessment Id 'KAssessment
+EntityRef.RefClearing Id 'KClearing
+EntityRef.RefClose Id 'KClose
+EntityRef.RefCounterparty Id 'KCounterparty
+EntityRef.RefDecision Id 'KDecision
+EntityRef.RefEvidence Id 'KEvidence
+EntityRef.RefFact Id 'KFact
+EntityRef.RefImport Id 'KImport
+EntityRef.RefJournal Id 'KJournal
+EntityRef.RefLine LineId
+EntityRef.RefObservation Id 'KObservation
+EntityRef.RefOffice Id 'KOffice
+EntityRef.RefPolicy PolicyRef
+EntityRef.RefReconciliation Id 'KReconciliation
+EntityRef.RefReport Id 'KReport
+EntityRef.RefResource Id 'KResource
+EntityRef.RefSubaccount Id 'KSubaccount
+EntryKind.ClosingAdjustment
+EntryKind.Opening
+EntryKind.Regular
+EntryKind.Reversal
+EntryStatus.Draft
+EntryStatus.Posted
+Epoch.Epoch Natural
+ErrorConclusion.CurrentPeriodError
+ErrorConclusion.NotAnError
+ErrorConclusion.PriorPeriodError
+EstimateBasis.EstimateBasis {estimateName : Text, estimateValue : Ratio Integer, estimateUnit : Text, estimateAssumptions : [Text], estimateEffectiveOn : Day}
+EstimateInput.EstimateInput Int, Money
+EstimateMethod.ExpectedValue
+EstimateMethod.MostLikelyAmount
+EstimateVersion.EstimateVersion {carryingBase : Money, estimateKey : Id 'KDecision, effectiveFrom : Day, policyRef : PolicyRef, roundingMethod : RoundingMethod, estimateTerms : EstimateInput}
+EvaluatorVersion.EvaluatorVersion Int
+Evidence.Evidence {storedEvidenceId : Id 'KEvidence, storedKind : DocumentKind, storedNote : Maybe Text, storedCounterparty : Maybe (Id 'KCounterparty), storedArtifact : OriginalArtifact, storedExtracted : Maybe DocumentFields, storedConfirmations : [DocumentFields], storedEvidenceStatus : EvidenceStatus}
+EvidenceEvent.DocumentFieldsConfirmed Id 'KEvidence, DocumentFields
+EvidenceEvent.DocumentFieldsExtracted Id 'KEvidence, DocumentFields
+EvidenceEvent.EvidenceAcquired Evidence
+EvidenceEvent.EvidenceCounterpartyChanged Id 'KEvidence, Maybe (Id 'KCounterparty), Reason
+EvidenceEvent.EvidenceLinked EvidenceLink
+EvidenceEvent.EvidenceSuperseded Id 'KEvidence, Id 'KEvidence, Reason
+EvidenceEvent.EvidenceUnlinked Id 'KLink, Reason
+EvidenceEvent.EvidenceWaived EvidenceWaiver
+EvidenceEvent.EvidenceWaiverRevoked Id 'KLink, Reason
+EvidenceEvent.EvidenceWithdrawn Id 'KEvidence, Reason
+EvidenceLink.EvidenceLink {storedLinkId : Id 'KLink, storedLinkSubject : EntityRef, storedLinkedEvidence : Id 'KEvidence, storedLinkStatus : LinkStatus, storedLinkNote : Maybe Text}
+EvidenceRule.EvidenceRule {requiresManualFactEvidence : Bool, requiresOpeningEvidence : Bool, requiresManualJournalEvidence : Bool}
+EvidenceStatus.Current
+EvidenceStatus.Superseded Id 'KEvidence, Reason
+EvidenceStatus.Withdrawn Reason
+EvidenceWaiver.EvidenceWaiver {storedWaiverId : Id 'KLink, storedWaiverSubject : EntityRef, storedWaiverKind : WaiverKind, storedWaiverReason : Reason, storedWaiverStatus : WaiverStatus}
+FactContent.FactContent {kind : FactKind, dates : FactDates, description : Text, counterparty : Maybe (Id 'KCounterparty), amount : Money, items : [Text], contract : Maybe Text}
+FactDates.FactDates {occurredOn : Day, contractedOn : Maybe Day, invoicedOn : Maybe Day, settledOn : Maybe Day, availableOn : Maybe Day}
+FactEvent.DraftFactDiscarded Id 'KFact
+FactEvent.DraftFactEdited Id 'KFact, FactContent
+FactEvent.FactConfirmed Id 'KFact
+FactEvent.FactLinkRevoked Id 'KLink, Reason
+FactEvent.FactRecorded BusinessEvent
+FactEvent.FactRetracted Id 'KFact, Reason, KnownOn
+FactEvent.FactRevised Id 'KFact, Revision
+FactEvent.FactsLinked FactLink
+FactKind.Borrowing
+FactKind.CapitalContribution
+FactKind.OtherFact Text
+FactKind.OwnerContribution
+FactKind.OwnerDrawing
+FactKind.Payment
+FactKind.Purchase
+FactKind.Receipt
+FactKind.Refund
+FactKind.Repayment
+FactKind.ResourceAcquisition
+FactKind.ResourceDisposal
+FactKind.Return
+FactKind.Sale
+FactKind.Transfer
+FactLink.FactLink Id 'KLink, Id 'KFact, Id 'KFact, FactRelationKind, Maybe Money, FactLinkStatus
+FactLinkStatus.FactLinkActive
+FactLinkStatus.FactLinkRevokedStatus Reason
+FactOrigin.Manual Reason
+FactOrigin.Observed NonEmpty (Id 'KObservation)
+FactRelationKind.Modifies
+FactRelationKind.Refunds
+FactRelationKind.RelatedTo
+FactRelationKind.Returns
+FactRelationKind.Settles
+FactStatus.Confirmed
+FactStatus.Draft
+FactStatus.Retracted Reason, KnownOn
+FactorKind.AffectsUsersDecisions
+FactorKind.ChangesTrend
+FactorKind.EarningsManagement
+FactorKind.Fraud
+FactorKind.LegalViolation
+FactorKind.OtherFactor Text
+FactorKind.RelatedParty
+FactorKind.TurnsProfitIntoLoss
+FailureReason.AccessDenied
+FailureReason.HashMismatch
+FailureReason.ObjectNotFound
+FailureReason.OtherFailure Text
+FailureReason.ReadError
+FailureReason.StorageUnreachable
+FeatureCheck.ConfirmedAt UTCTime
+FeatureCheck.Unconfirmed
+Figure.Figure {figureKey : Text, figureLabel : Text, figureAmount : Money, figureDebit : Money, figureCredit : Money, figureChildren : [Figure], figureContributions : [(LineId,Money)], figureAccount : Maybe (Id 'KAccount), figureEffects : [((Id 'KDecision),Money)]}
+Filing.BlueReturn
+Filing.WhiteReturn
+FilingDifference.FilingDifference {differenceLabel : Text, differenceBookAmount : Money, differenceFiledAmount : Money, differenceNote : Maybe Text}
+FilingKind.AmendedReturn
+FilingKind.CorrectionByAuthority
+FilingKind.InitialReturn
+FinalizedReport.FinalizedReport {savedId : Id 'KReport, savedSpec : ReportSpec, savedStatement : Statement, savedEdition : ReportEdition, savedDigest : Digest 'ReportPurpose, approvalDate : Maybe Day, deliveries : [Issuance]}
+Finding.Finding [EntityRef]
+Finding.Satisfied Requirement
+Finding.Undetermined Requirement, Problem
+Finding.Unsatisfied Requirement, Problem
+FiscalYear.FiscalYear {fiscalYearId : FiscalYearId, yearStart : Day, yearEnd : Day, periods : NonEmpty Period}
+FiscalYearChangeInput.FiscalYearChangeInput {changeFiscalYear : FiscalYearId, changeDecidedOn : Day, changeReason : Text}
+FiscalYearId.FiscalYearId Text
+GoingConcernAssessmentInput.GoingConcernAssessmentInput {assessmentOn : Day, assessmentPeriodLabel : Text, assessmentConclusion : GoingConcernConclusion, assessmentBasis : Text, assessmentManagementPlan : Maybe Text, assessmentEvaluator : Text}
+GoingConcernConclusion.GoingConcernBasisNotAppropriate
+GoingConcernConclusion.MaterialUncertainty
+GoingConcernConclusion.NoMaterialUncertainty
+HierarchyVersion.HierarchyVersion {hierarchyEffectiveFrom : Day, hierarchyParents : Map (Id 'KDepartment) (Maybe (Id 'KDepartment)), hierarchyReason : Reason}
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+Id.Id UUID
+ImportBatch.ImportBatch Id 'KImport, Id 'KEvidence, Digest 'EvidencePurpose, ProfileRef, ProfileInput, Id 'KAccount, Maybe Coverage, ImportResult
+ImportResult.ImportResult Int, Int, Int, Int, Int, [RowError]
+IngestionEvent.ImportProfileDefined ProfileRef, ProfileInput
+IngestionEvent.MatchCandidateRejected Id 'KObservation, Id 'KFact, Reason
+IngestionEvent.ObservationIdentified Id 'KObservation, Id 'KFact, Actor, Reason
+IngestionEvent.ObservationIgnored Id 'KObservation, Reason
+IngestionEvent.ObservationMarkedDuplicate Id 'KObservation, Id 'KObservation, Reason
+IngestionEvent.ObservationUnresolved Id 'KObservation, Reason
+IngestionEvent.StatementImported ImportBatch, [Observation]
+InvitationSecret.InvitationSecret ByteString
+InvitationTarget.ExistingActor Id 'KActor
+InvitationTarget.NewActor Text, ActorRole
+InvoiceRegistration.NotRegistered
+InvoiceRegistration.Registered InvoiceRegistrationNumber, Day
+InvoiceRegistrationNumber.InvoiceRegistrationNumber Text
+Issuance.Issuance {issuedOn : Day, channel : IssueChannel, recipient : Text, externalRef : Maybe Text, issueNote : Maybe Text}
+IssueChannel.Delivery
+IssueChannel.Publication
+IssueChannel.Submission
+JournalEntry.JournalEntry {entryId : Id 'KJournal, entryKind : EntryKind, accountingDate : Day, description : Text, lines_ : Map Int JournalLine, nextLineNo : Int, origin : Origin, postingKey : Maybe PostingKey, entryStatus : EntryStatus, reversedBy : Maybe (Id 'KJournal), reversalPlan : Maybe ReversalPlan}
+JournalEvent.JournalDraftDiscarded Id 'KJournal
+JournalEvent.JournalDraftEdited JournalEntry
+JournalEvent.JournalDrafted JournalEntry
+JournalEvent.JournalPosted Id 'KJournal
+JournalLine.JournalLine {jlNo : Int, jlAccount : Id 'KAccount, jlSubaccount : Maybe (Id 'KSubaccount), jlSide : Side, jlAmount : Positive, jlCounterparty : Maybe (Id 'KCounterparty), jlDueDate : Maybe Day, jlMemo : Maybe Text, jlResource : Maybe (Id 'KResource), jlTags : LineTags}
+JournalTemplateEvent.JournalTemplateChanged Id 'KJournalTemplate, JournalTemplateInput, Reason
+JournalTemplateEvent.JournalTemplateDeactivated Id 'KJournalTemplate, Reason
+JournalTemplateEvent.JournalTemplateReactivated Id 'KJournalTemplate, Reason
+JournalTemplateEvent.JournalTemplateRegistered Id 'KJournalTemplate, JournalTemplateInput
+JournalTemplateInput.JournalTemplateInput {jtName : Text, jtSearchTerms : [Text], jtDescription : Text, jtLines : NonEmpty TemplateLine}
+Jurisdiction.JP
+Justification.Justification Either (Id 'KObservation) LineId, DifferenceKind, Reason
+KnownOn.Declared Day
+KnownOn.DefaultedToRecordedDay Day
+LabelEvent.LabelAttached LabelName, Id 'KTx
+LabelName.LabelName Text
+LegalRule.LegalRule {ruleId : RuleId, ruleVersion : RuleVersion, ruleName : Maybe Text, appliesTo : Applicability, effective : EffectivePeriod, preconditions : [Condition], value : RuleValue, exceptions : [RuleException], evaluator : EvaluatorVersion, source : Source, review : ReviewStatus}
+LegalRuleEvent.RuleSetAdopted RuleSet
+LegalRuleRef.LegalRuleRef RuleId, RuleVersion, ReviewStatus
+LifecycleEvent.ClosureRecorded Id 'KClosure, ClosureInput
+LifecycleEvent.FiscalYearChangeRecorded Id 'KFiscalYearChange, FiscalYearChangeInput
+LifecycleEvent.GoingConcernAssessmentRecorded Id 'KGoingConcernAssessment, GoingConcernAssessmentInput
+LineId.LineId Id 'KJournal, Int
+LineInput.LineInput {liAccount : Id 'KAccount, liSubaccount : Maybe (Id 'KSubaccount), liSide : Side, liAmount : Positive, liCounterparty : Maybe (Id 'KCounterparty), liDueDate : Maybe Day, liMemo : Maybe Text, liResource : Maybe (Id 'KResource), liTags : LineTags}
+LineTags.LineTags {tagOffice : Maybe (Id 'KOffice), tagDepartment : Maybe (Id 'KDepartment), tagCustom : Map (Id 'KDimension) (Id 'KDimensionValue), tagTax : Maybe LineTax}
+LineTax.LineTax {lineTaxTreatment : TaxTreatment, lineTaxInclusive : Bool, lineTaxAmount : Maybe Integer}
+LinkStatus.Linked
+LinkStatus.Unlinked Reason
+LocationFact.LocationFact {factLocation : Id 'KLocation, factAvailability : Availability, factObservedAt : UTCTime, factVerifiedAt : Maybe UTCTime}
+LocationInput.LocationInput {locationEvidence : Id 'KEvidence, locationArtifact : Id 'KArtifact, locationStorage : Id 'KStorage, locationLocator : SealedLocator, locationCustodian : Text, locationPriority : Int}
+ManagementEvent.AllocationVersionAdopted Id 'KAllocation, AllocationVersion
+ManagementEvent.BudgetEditionRecorded Id 'KBudget, FiscalYearId, BudgetEdition
+ManagementEvent.DepartmentClosed Id 'KDepartment, Day, Reason
+ManagementEvent.DepartmentRegistered Id 'KDepartment, DepartmentInput
+ManagementEvent.DimensionDeactivated Id 'KDimension, Reason
+ManagementEvent.DimensionRegistered Id 'KDimension, Text
+ManagementEvent.DimensionValueAdded Id 'KDimension, DimensionValue
+ManagementEvent.DimensionValueChanged Id 'KDimension, DimensionValue, Reason
+ManagementEvent.HierarchyVersionAdopted HierarchyVersion
+ManagementEvent.LineTagsReassigned TagReassignment
+ManagementEvent.RecurringAmountChanged Id 'KRecurring, Day, [(Int,Positive)], Reason
+ManagementEvent.RecurringRegistered Id 'KRecurring, RecurringInput
+ManagementEvent.RecurringStopped Id 'KRecurring, Reason
+ManagementEvent.ReversalWithdrawn Id 'KJournal, Reason
+ManualBalance.ManualBalance Day, Money, Id 'KEvidence
+Materiality.Material
+Materiality.NotMaterial
+Measure.Measure Text, Money, Text, Money
+MeasureKind.AccessTested
+MeasureKind.BackupVerified
+MeasureKind.CorrectionRecorded
+MeasureKind.DeletionPrevented
+MeasureKind.ExportedForInspection
+MeasureKind.IntegrityVerified
+MeasureKind.OriginalCaptured
+MeasureKind.OriginalStored
+MeasureKind.SearchIndexBuilt
+MeasureKind.StorageRetentionConfigured
+MeasureKind.TamperPrevention TamperMeasure
+MeasurementBasis.HistoricalCost
+MemberExchangeKey.MemberExchangeKey ByteString
+MemberRole.Bookkeeper
+MemberRole.Owner
+MemberRole.Viewer
+MemberSigningKey.MemberSigningKey ByteString
+MembershipEvent.DataKeyRotated Word32
+MembershipEvent.OrganizationCreated Id 'KOrganization, OrganizationRootKey, Id 'KPeer, MemberSigningKey, MemberExchangeKey
+MembershipEvent.OwnerRecovered Id 'KPeer, MemberSigningKey, MemberExchangeKey, ByteString
+MembershipEvent.PeerAdded Id 'KInvitation, Id 'KPeer, MemberSigningKey, MemberExchangeKey, MemberRole
+MembershipEvent.PeerInvitationFailed Id 'KInvitation
+MembershipEvent.PeerInvited Id 'KInvitation, Id 'KPeer, UTCTime, Digest 'PeerInvitationPurpose
+MembershipEvent.PeerRevoked Id 'KPeer, Reason
+MembershipEvent.PeerRoleChanged Id 'KPeer, MemberRole
+MethodEligibility.Eligible [LegalRuleRef], [Condition]
+MethodEligibility.MethodNeedsReview [LegalRuleRef], [Unresolved]
+MethodEligibility.NotEligible [LegalRuleRef], [Unmet]
+MethodSelection.MethodSelection {selectedMethod : ConsumptionTaxMethod, selectionAnswers : Map Condition Bool, selectionAppliedOn : Maybe Day, selectionElection : Maybe (Id 'KEvidence)}
+Money.Money {currency : Currency, minor : Integer}
+NegativeFormat.Minus
+NegativeFormat.Parentheses
+NegativeFormat.Triangle
+NewCredential.NewCredential {newCredentialId : CredentialId, newCredentialKey : PasskeyPublicKey, newCredentialLabel : Text}
+NormalizedRow.NormalizedRow {rowDate : Day, rowAmount : Money, rowDescription : Text, rowCounterparty : Maybe Text, rowReference : Maybe Text, rowBalance : Maybe Money}
+ObligationInput.ObligationInput {obligationCategory : DocumentCategory, obligationBaseDay : Maybe Day, obligationDeductionClaimed : Maybe Bool, obligationLossYear : Maybe Bool}
+ObligationStatus.ActiveObligation
+ObligationStatus.Released Reason, [LegalRuleRef]
+Observation.Observation {observedId : Id 'KObservation, sourceBatch : Id 'KImport, sourceRow : Int, rawCells : [Text], normalizedRow : NormalizedRow, rowFingerprint : Digest 'ObservationPurpose, resolution : Resolution, duplicateCandidate : Maybe (Id 'KObservation), rejectedFacts : Set (Id 'KFact)}
+Occurrence.Occurrence {occurrenceRecurring : Id 'KRecurring, occurrenceDay : Day}
+OfficeAddress.OfficeAddress {postalCode : Maybe Text, addressLines : NonEmpty Text}
+OfficeEvent.OfficeChanged Id 'KOffice, OfficeInput, Reason
+OfficeEvent.OfficeClosed Id 'KOffice, Day, Reason
+OfficeEvent.OfficeRegistered Id 'KOffice, OfficeInput, Bool
+OfficeEvent.PrimaryOfficeChanged Id 'KOffice, Id 'KOffice, Reason
+OfficeInput.OfficeInput {officeName : Text, officeAddress : OfficeAddress, openedOn : Day}
+OrganizationRootKey.OrganizationRootKey ByteString
+Origin.AdjustmentOf Id 'KJournal, NonEmpty (Id 'KDecision)
+Origin.CorrectionOf Id 'KJournal, Reason, NonEmpty (Id 'KDecision)
+Origin.FromAllocation Id 'KAllocation, PeriodKey
+Origin.FromDecisions NonEmpty (Id 'KDecision)
+Origin.FromRecurrence Occurrence
+Origin.Manual Reason
+Origin.OpeningBalance
+Origin.ReversalOf Id 'KJournal, Reason
+Origin.ScheduledReversalOf Id 'KJournal
+OriginalArtifact.OriginalArtifact {storedArtifactId : Id 'KArtifact, storedArtifactHash : Digest 'EvidencePurpose, storedArtifactSize : Integer, storedArtifactMediaType : Text, storedArtifactOriginalName : Text, storedArtifactAcquisition : Acquisition}
+Outcome.NoPosting Maybe Text
+Outcome.Postings NonEmpty LineInput, Maybe Amends
+Pair.Pair Id 'KObservation, LineId, PairBasis
+PairBasis.ManuallyPaired Reason
+PairBasis.ViaTrace Id 'KFact, Id 'KDecision
+PasskeyEvidence.PasskeyEvidence {evidenceCredential : CredentialId, evidenceAuthenticatorData : ByteString, evidenceClientData : ByteString, evidenceSignature : ByteString}
+PasskeyPublicKey.PasskeyPublicKey ByteString
+PaymentTerms.PaymentTerms {paymentAmount : Money, paymentCycle : BillingCycle, firstPaymentOn : Day}
+Period.Period {periodId : PeriodId, periodStart : Day, periodEnd : Day}
+PeriodBasis.BusinessYear
+PeriodBasis.ConsumptionTaxPeriod
+PeriodClose.PeriodClose {closeKey : Id 'KClose, targetScope : CloseTarget, coveredDates : DateRange, sequenceNumber : Integer, completedChecks : [CheckResult], recordedAcks : [Ack], governingPolicies : [PolicyRef], finalizedReports : [Id 'KReport], recordedStatus : CloseStatus}
+PeriodEffect.PeriodEffect {effectYear : FiscalYearId, effectAccount : Id 'KAccount, effectAmount : Money, effectCalculation : Maybe Calculation}
+PeriodEvent.FiscalYearAdded FiscalYear
+PeriodId.PeriodId Text
+PeriodKey.PeriodKey Integer, Int
+PeriodProfile.PeriodProfile {profilePeriod : TaxPeriodId, profileRange : DateRange, profileTaxpayerType : TaxpayerType, profileFiling : Filing, profileConsumptionTax : ConsumptionTaxStatus, profileInvoice : InvoiceRegistration, profileFiscalYear : FiscalYearId, profileRules : RuleSetVersion, profileBaseTaxableSales : Maybe Money, profileBaseSales : Maybe Money, profileFilingExtension : Int}
+PolicyContent.PolicyContent {policyTransition : PolicyTransition, policyRounding : RoundingMethod, capitalizationThreshold : Money, measurementBasis : MeasurementBasis, standardReferences : Map Treatment [StandardRef], depreciationDefaults : DepreciationDefaults, supportedTreatments : Set Treatment, evidenceRule : EvidenceRule, policyRules : Maybe [DecisionRule]}
+PolicyEvent.PolicyVersionAdopted PolicyVersion
+PolicyId.PolicyId Text
+PolicyRef.PolicyRef PolicyId, Integer
+PolicyTransition.Prospective
+PolicyTransition.Retrospective
+PolicyVersion.PolicyVersion PolicyRef, Day, PolicyContent, Reason
+Positive.Positive Money
+PostingKey.PostingKey Text
+PracticeDeclaration.PracticeDeclaration {declaredArrangement : SearchArrangement, declaredAnswers : Map Condition Bool}
+PreservationEvent.ComplianceAssessed ComplianceAssessment
+PreservationEvent.EvidenceClassified Id 'KEvidence, Classification
+PreservationEvent.InspectionExported DateRange, Id 'KEvidence, VerificationResult
+PreservationEvent.ObligationEstablished PreservationObligation
+PreservationEvent.ObligationReleased Id 'KObligation, Reason, [LegalRuleRef]
+PreservationEvent.PracticeDeclared TaxPeriodId, PracticeDeclaration
+PreservationEvent.PreservationRecorded PreservationRecord
+PreservationEvent.RetentionRecalculated Id 'KObligation, RetentionRecord
+PreservationObligation.PreservationObligation {storedObligationId : Id 'KObligation, storedEvidence : Id 'KEvidence, storedPeriod : TaxPeriodId, storedInput : ObligationInput, storedRetention : NonEmpty RetentionRecord, storedStatus : ObligationStatus}
+PreservationProfile.ElectronicBookPreservation
+PreservationProfile.ElectronicTransactionPreservation
+PreservationProfile.NonStatutoryReference
+PreservationProfile.PendingClassification
+PreservationProfile.ScannerPreservation
+PreservationProfile.TaxDocumentPreservation
+PreservationRecord.PreservationRecord {recordId : Id 'KPreservationRecord, recordEvidence : Id 'KEvidence, recordObligation : Maybe (Id 'KObligation), recordMeasure : MeasureKind, recordPerformedAt : UTCTime, recordPerformedBy : Actor, recordDetail : Text, recordLocation : Maybe (Id 'KLocation)}
+Problem.BaseSalesExceed Money, Money
+Problem.BaseSalesUnknown
+Problem.ColorScanRequired
+Problem.ConditionDenied
+Problem.ConditionUnanswered
+Problem.DocumentClassUnknown
+Problem.GradationTooLow Int, Int
+Problem.NoDeclaration
+Problem.NoObligation
+Problem.NoOriginalLocation
+Problem.NoSearchCapability
+Problem.NoTamperMeasure
+Problem.NotEvaluatedByOwl
+Problem.OriginalNotVerified
+Problem.OriginalState Availability
+Problem.ResolutionTooLow Int, Int
+Problem.RetentionProblem [RetentionGap]
+Problem.RuleProblem RuleGap
+Problem.ScanInfoMissing
+Problem.ScanValueUnknown Text
+Problem.TaxPeriodUnknown
+Problem.Unclassified
+Problem.UnexpectedRuleValue RuleId
+Problem.UnrecognizedTamperMeasure
+Problem.VerificationStale UTCTime
+ProductionCost.ProductionCost {costOn : Day, costAmount : Money, costNote : Text}
+ProductionProjectEvent.ProductionCostRecorded Id 'KProductionProject, ProductionCost
+ProductionProjectEvent.ProductionProjectAbandoned Id 'KProductionProject, Day, Text
+ProductionProjectEvent.ProductionProjectCompleted Id 'KProductionProject, Day
+ProductionProjectEvent.ProductionProjectRegistered Id 'KProductionProject, ProductionProjectInput
+ProductionProjectEvent.ProductionProjectReleased Id 'KProductionProject, Day
+ProductionProjectInput.ProductionProjectInput {projectTitle : Text, projectStartedOn : Day}
+ProfileInput.ProfileInput {profileEncoding : Encoding, profileDelimiter : Char, profileHeaderRows : Int, profileDate : (Column,DateFormat), profileAmount : AmountColumns, profileAmountFormat : AmountFormat, profileDescription : [Column], profileCounterparty : Maybe Column, profileReference : Maybe Column, profileBalance : Maybe Column}
+ProfileRef.ProfileRef Text, Integer
+ProviderType.ExternalDisk
+ProviderType.LocalFilesystem
+ProviderType.NetworkFilesystem
+ProviderType.ObjectStorage
+ProviderType.PeerHosted
+QualitativeFactor.QualitativeFactor FactorKind, Bool, Text
+Ratio.:% Integer, Integer
+Reason.Reason Text
+RecResult.RecResult {ledgerBalance : Money, statementBalance : Maybe Money, difference : Maybe Money, unmatchedObservations : [Id 'KObservation], unmatchedLines : [LineId], unexplained : Maybe Money, coverageGaps : [DateRange]}
+Reconciliation.Reconciliation {recId : Id 'KReconciliation, recAccount : Id 'KAccount, recSide : Side, recSources : [Id 'KImport], recCoverage : DateRange, recManualBalance : Maybe ManualBalance, recReplaces : Maybe (Id 'KReconciliation), recPairs : [Pair], recJustifications : [Justification], recStatus : ReconciliationStatus}
+ReconciliationEvent.DifferenceJustified Id 'KReconciliation, Justification
+ReconciliationEvent.ItemsPaired Id 'KReconciliation, Pair
+ReconciliationEvent.ItemsUnpaired Id 'KReconciliation, Id 'KObservation, Reason
+ReconciliationEvent.ReconciliationConfirmed Id 'KReconciliation, Actor, RecResult
+ReconciliationEvent.ReconciliationStarted Reconciliation
+ReconciliationStatus.ReconciliationConfirmedStatus Actor, RecResult
+ReconciliationStatus.ReconciliationDraft
+ReconciliationStatus.ReconciliationSupersededStatus Id 'KReconciliation, Actor, RecResult
+RecurringInput.RecurringInput {riDescription : Text, riTemplate : Either (Id 'KJournalTemplate) (NonEmpty TemplateLine), riSchedule : Schedule, riAmounts : [(Day,[(Int,Positive)])], riStartsOn : Day, riEndsOn : Maybe Day}
+RedactedValue.RedactedValue {redactedTx : Id 'KTx, redactedSlot : Int, redactedField : Text, redactedBasis : RedactionBasis}
+RedactionBasis.BooksRetentionExpired [LegalRuleRef]
+RedactionBasis.NotBookEntry
+RedactionEvent.OriginalRedacted Id 'KEvidence, Id 'KArtifact, Reason, Day, [Id 'KLocation]
+RedactionEvent.ValuesRedacted NonEmpty RedactedValue, Reason, Day
+RegistrationCheck.RegistrationCheck {checkId : Id 'KRegistrationCheck, checkCounterparty : Id 'KCounterparty, checkNumber : Text, checkFormatValid : Bool, checkStatus : RegistrationStatus, checkCheckedAt : UTCTime, checkSource : Text}
+RegistrationStanding.StandingNotRegistered
+RegistrationStanding.StandingRegistered
+RegistrationStanding.StandingUnknown
+RegistrationStatus.RegistrationActive Day, Maybe Day
+RegistrationStatus.RegistrationInactive
+RegistrationStatus.RegistrationUnknown
+RenewalTerms.AutoRenewal Int
+RenewalTerms.ManualRenewal
+RenewalTerms.NoRenewal
+ReportBasis.IncludingDrafts
+ReportBasis.PostedOnly
+ReportEdition.ReportEdition {reportTitle : Text, reportNotes : [Text], reportLineage : ReportLineage}
+ReportEvent.ReportApproved Id 'KReport, Day
+ReportEvent.ReportFinalized FinalizedReport
+ReportEvent.ReportIssued Id 'KReport, Issuance
+ReportKind.BalanceSheet
+ReportKind.IncomeStatement
+ReportKind.TrialBalance
+ReportLineage.Original
+ReportLineage.Reclassifies Id 'KReport, Reason
+ReportLineage.Replaces Id 'KReport, Reason
+ReportLineage.Restates Id 'KReport, NonEmpty (Id 'KDecision)
+ReportLineage.RetrospectivelyApplies Id 'KReport, PolicyRef, NonEmpty (Id 'KDecision)
+ReportRange.AsOfDay Day
+ReportRange.During DateRange
+ReportSpec.ReportSpec {reportKind : ReportKind, reportRange : ReportRange, reportBasis : ReportBasis, reportAt : Id 'KTx, specificationVersion : Integer}
+ReportStage.Approved
+ReportStage.Finalized
+ReportStage.Issued
+ReportStatus.Final
+ReportStatus.IncludesDrafts
+ReportStatus.Provisional
+Requirement.ClassifiedRequirement
+Requirement.DeclaredCondition Condition
+Requirement.ObligationRequirement
+Requirement.OriginalRequirement
+Requirement.ProfileRequirement PreservationProfile
+Requirement.RetentionRequirement
+Requirement.RuleRequirement RuleId
+Requirement.ScannerClassRequirement
+Requirement.ScannerGradationRequirement
+Requirement.ScannerResolutionRequirement
+Requirement.SearchRequirement
+Requirement.TamperRequirement
+Resolution.Duplicate Id 'KObservation, DuplicateBasis
+Resolution.Identified Id 'KFact, Actor, Reason
+Resolution.Ignored Reason
+Resolution.Unresolved
+ResourceInput.ResourceInput {resourceName : Text, acquiredOn : Day, availableOn : Maybe Day, serialNumber : Maybe Text, acquisitionFacts : [Id 'KFact]}
+RetentionComponent.RetentionComponent {componentStart : Day, componentUntil : Day, componentBasis : LegalRuleRef}
+RetentionFeature.RetentionFeature RetentionFeatureKind, FeatureCheck
+RetentionFeatureKind.ObjectLock
+RetentionFeatureKind.Versioning
+RetentionFeatureKind.WriteOnceMedia
+RetentionGap.BaseDayOutsidePeriod
+RetentionGap.BaseDayUnknown
+RetentionGap.DeductionUnknown
+RetentionGap.LossYearUnknown
+RetentionGap.RetentionRuleUnavailable RuleGap
+RetentionGap.UnexpectedRetentionValue RuleId
+RetentionInput.RetentionInput {retentionTaxpayer : TaxpayerType, retentionFiling : Filing, retentionCategory : DocumentCategory, retentionBaseDay : Maybe Day, retentionBusinessYear : DateRange, retentionConsumptionTaxPeriod : Maybe DateRange, retentionDeductionClaimed : Maybe Bool, retentionLossYear : Maybe Bool, retentionFilingExtension : Int}
+RetentionRecord.RetentionRecord {recordedInput : RetentionInput, recordedRuleSet : RuleSetVersion, recordedResult : RetentionResult, recordedReason : Maybe Reason}
+RetentionResult.RetentionResult {retentionComponents : [RetentionComponent], retentionGaps : [RetentionGap]}
+ReversalPlan.ReversalPlan {reverseOn : Day}
+ReviewStatus.Draft
+ReviewStatus.PrimarySourceChecked
+Revision.Revision Integer, FactContent, Maybe (RevisionKind,Reason), KnownOn
+RevisionKind.AddsInformation
+RevisionKind.CorrectsRecord
+RoundingMethod.Down
+RoundingMethod.HalfEven
+RoundingMethod.HalfUp
+RoundingMethod.Up
+RoundingResult.RoundingResult {exact : Ratio Integer, rounded : Integer, method : RoundingMethod}
+RowError.RowError {rowErrorNumber : Int, rowErrorCells : [Text], rowErrorIssues : [RowIssue]}
+RowIssue.AmbiguousColumn Column
+RowIssue.InvalidAmount {issueCell : Text}
+RowIssue.InvalidDate {issueCell : Text}
+RowIssue.InvalidInOut
+RowIssue.MalformedRow {issueCell : Text}
+RowIssue.MissingColumn Column
+RoyaltyEstimateInput.RoyaltyEstimateInput {estimateContract : Id 'KContract, estimatePeriodStart : Day, estimatePeriodEnd : Day, estimateMethod : EstimateMethod, estimateAmount : Money, estimateConstrainedAmount : Maybe Money, estimateConstraintReason : Maybe Text, estimateBasis : Text, estimateRecordedOn : Day}
+RoyaltyEvent.RoyaltyEstimateRecorded Id 'KRoyaltyEstimate, RoyaltyEstimateInput
+RoyaltyEvent.RoyaltyReportRecorded Id 'KRoyaltyReport, RoyaltyReportInput
+RoyaltyReportInput.RoyaltyReportInput {reportContract : Id 'KContract, reportPeriodStart : Day, reportPeriodEnd : Day, reportAmount : Money, reportReportedOn : Day, reportNote : Text}
+RuleCondition.RuleCondition {rcFactKind : Maybe FactKind, rcCounterparty : Maybe (Id 'KCounterparty), rcDescriptionContains : Maybe Text, rcMinAmount : Maybe Money, rcMaxAmount : Maybe Money, rcSourceAccount : Maybe (Id 'KAccount)}
+RuleException.RuleException Text
+RuleGap.AmbiguousRules RuleId, [RuleVersion]
+RuleGap.DraftOnly LegalRuleRef
+RuleGap.NoRuleFor RuleId, Day
+RuleId.RuleId Text
+RuleLineTemplate.RuleLineTemplate {rltAccount : Id 'KAccount, rltSubaccount : Maybe (Id 'KSubaccount), rltSide : Side, rltShare : Ratio Integer}
+RuleOutcome.RuleOutcome {roTreatment : Treatment, roLines : [RuleLineTemplate]}
+RuleSet.RuleSet {storedSetVersion : RuleSetVersion, storedRules : [LegalRule]}
+RuleSetVersion.RuleSetVersion Text
+RuleValue.AmountCap Money
+RuleValue.DeadlinePeriod DeadlineValue
+RuleValue.Flag Bool
+RuleValue.MinimumCount Int
+RuleValue.Percentage Ratio Integer
+RuleValue.RetentionPeriod StartRule, Int
+RuleValue.Threshold Money
+RuleVersion.RuleVersion Int
+ScanColor.ColorScan
+ScanColor.GrayscaleScan
+ScanInfo.ScanInfo {scanResolutionDpi : Maybe Int, scanGradationLevels : Maybe Int, scanColor : Maybe ScanColor, scanDocumentSize : Maybe Text, scanDevice : Maybe Text}
+Schedule.Monthly DayOfMonth
+Schedule.Yearly Int, DayOfMonth
+SearchArrangement.GraceMeasure
+SearchArrangement.OrganizedPaperOutput
+SearchArrangement.OtherException Text
+SearchArrangement.SalesThresholdExemption
+SearchArrangement.SearchFunction
+SessionStart.SessionStart {sessionTerms : SessionTerms, sessionEvidence : PasskeyEvidence}
+SessionTerms.SessionTerms {termsSession : Id 'KSession, termsActor : Id 'KActor, termsBook : Id 'KBook, termsPeer : Id 'KPeer, termsStartedAt : UTCTime, termsExpiresAt : UTCTime, termsEpoch : Epoch}
+Side.Credit
+Side.Debit
+Source.Source {authority : Text, title : Text, url : Text, publishedOn : Day, provision : Text, verifiedOn : Maybe Day}
+StandardRef.ConceptualFramework
+StandardRef.IAS1
+StandardRef.IAS16
+StandardRef.IAS8
+StandardRef.IFRS15
+StartRule.DayAfterInNextYear Int, Int
+StartRule.MonthsAfterPeriodEnd PeriodBasis, Int, Bool
+Statement.Statement {statementStatus : ReportStatus, statementFigures : [Figure], statementSpec : ReportSpec, statementPolicies : [PolicyRef], statementLimitations : [Text], statementCurrency : Currency}
+StorageEvent.AvailabilityObserved Id 'KLocation, Availability, UTCTime
+StorageEvent.EvidenceVerified Verification
+StorageEvent.LocationRegistered Id 'KLocation, LocationInput, UTCTime
+StorageEvent.LocationRemoved Id 'KLocation, Reason
+StorageEvent.StorageRegistered Id 'KStorage, StorageInput
+StorageIdentity.StorageIdentity Text
+StorageInput.StorageInput {providerType : ProviderType, identity : StorageIdentity, capabilities : Set StorageOperation, retentionFeatures : [RetentionFeature]}
+StorageOperation.CheckAvailability
+StorageOperation.CheckRetention
+StorageOperation.DeleteObject
+StorageOperation.EnumerateCandidates
+StorageOperation.GetMetadata
+StorageOperation.ListObjects
+StorageOperation.MoveObject
+StorageOperation.ReadObject
+StorageOperation.VerifyObject
+StorageOperation.WriteObject
+Subaccount.Subaccount {subaccountId : Id 'KSubaccount, subaccountCode : Text, subaccountName : Text, subaccountStatus : AccountStatus}
+SubaccountRequirement.Optional
+SubaccountRequirement.Required
+TagReassignment.TagReassignment {tagEntry : Id 'KJournal, tagLine : Int, tagBefore : LineTags, tagAfter : LineTags, tagReason : Reason}
+TamperMeasure.CorrectionHistorySystem
+TamperMeasure.OtherMeasure Text
+TamperMeasure.ProcessingRegulation Id 'KEvidence
+TamperMeasure.SpecifiedRecordSystem
+TamperMeasure.TimestampApplied
+TamperMeasure.TimestampReceived
+TaxAssessment.TaxAssessment {storedId : Id 'KTaxAssessment, storedInput : TaxAssessmentInput, storedBasis : TaxBasis, storedRules : RuleSetVersion, storedEvaluatedAt : UTCTime, storedStatus : TaxAssessmentStatus, storedDeduction : Maybe DeductionEligibility, storedDeductionRules : Maybe [LegalRuleRef], storedRegistration : Maybe RegistrationStanding, storedCalculation : Maybe RoundingResult}
+TaxAssessmentInput.TaxAssessmentInput {taxSubject : EntityRef, taxPeriod : TaxPeriodId, taxEvidence : [Id 'KEvidence], taxCategory : TaxCategory, taxRate : Maybe (Ratio Integer), taxableAmount : Maybe Money, taxAmount : Maybe Money, taxRule : RuleId, taxCounterparty : Maybe (Id 'KCounterparty), taxTransactionDay : Maybe Day, taxSupplierTotal : Maybe Money, taxAmountIncludedTotal : Maybe Money, taxAnswers : Maybe (Map Condition Bool)}
+TaxAssessmentStatus.CurrentAssessment
+TaxAssessmentStatus.Superseded Id 'KTaxAssessment, Reason
+TaxBasis.NoRuleBasis RuleGap
+TaxBasis.RuleBasis LegalRuleRef
+TaxCategory.ExportExempt
+TaxCategory.NonTaxable
+TaxCategory.NotSubjectToTax
+TaxCategory.Taxable
+TaxEvent.RegistrationChecked RegistrationCheck
+TaxEvent.TaxAssessed TaxAssessment
+TaxEvent.TaxReassessed TaxAssessment, Id 'KTaxAssessment, Reason
+TaxPeriodId.TaxPeriodId Text
+TaxPeriodMethod.TaxPeriodMethod {methodPeriod : TaxPeriodId, methodSelection : MethodSelection, methodEligibility : MethodEligibility, methodRules : RuleSetVersion}
+TaxRateAmount.TaxRateAmount {traRate : Ratio Integer, traTaxableAmount : Money, traTaxAmount : Money}
+TaxReturnEvent.TaxReturnRecorded Id 'KTaxReturn, TaxReturnInput
+TaxReturnInput.TaxReturnInput {returnKind : FilingKind, returnKindLabel : Text, returnPeriod : TaxPeriodId, returnFiledOn : Day, returnAmends : Maybe (Id 'KTaxReturn), returnReason : Maybe Text, returnDifferences : [FilingDifference]}
+TaxTreatment.ExportExempt
+TaxTreatment.NonTaxable
+TaxTreatment.NotSubjectToTax
+TaxTreatment.Taxable10
+TaxTreatment.Taxable8
+TaxpayerEvent.ConsumptionTaxMethodSelected TaxPeriodMethod
+TaxpayerEvent.PeriodProfileCorrected PeriodProfile, Reason
+TaxpayerEvent.PeriodProfileRecorded PeriodProfile
+TaxpayerEvent.TaxpayerRegistered Id 'KTaxpayer, TaxpayerInput
+TaxpayerInput.TaxpayerInput {legalName : Text, businessName : Maybe Text, jurisdiction : Jurisdiction}
+TaxpayerType.Corporation
+TaxpayerType.IndividualBusiness
+TemplateLine.TemplateLine {tlAccount : Id 'KAccount, tlSubaccount : Maybe (Id 'KSubaccount), tlCounterparty : Maybe (Id 'KCounterparty), tlSide : Side, tlAmount : Maybe Positive}
+Treatment.Borrow
+Treatment.CapitalizePPE
+Treatment.Depreciate
+Treatment.Dispose
+Treatment.Expense
+Treatment.NoEntry
+Treatment.OtherTreatment Text
+Treatment.OwnerEquity
+Treatment.RecognizePayable
+Treatment.RecognizeReceivable
+Treatment.RecognizeRevenue
+Treatment.Repay
+Treatment.SettleOpenItem
+Treatment.TransferFunds
+Unmet.ConditionNotMet Condition
+Unmet.ExceedsLimit Money, Money
+Unmet.ExemptForPeriod
+Unmet.InvoiceNotRegistered
+Unmet.NotForTaxpayerType RuleId
+Unmet.OutsideApplicablePeriod RuleId
+Unresolved.BaseTaxableSalesUnknown
+Unresolved.ConditionUnanswered Condition
+Unresolved.RuleUnavailable RuleGap
+Unresolved.UnexpectedRuleValue RuleId
+Verification.Verification {verificationId : Id 'KVerification, verifiedLocation : Id 'KLocation, verificationKind : VerificationKind, verifiedAt : UTCTime, verifiedBy : Actor, verificationMethod : Text, expectedHash : Maybe (Digest 'EvidencePurpose), observedHash : Maybe (Digest 'EvidencePurpose), verificationResult : VerificationResult}
+VerificationKind.BackupChecked
+VerificationKind.ContentHashVerified
+VerificationKind.MetadataRegistered
+VerificationKind.OriginalFormatReadable
+VerificationKind.RetentionPolicyChecked
+VerificationKind.RetrievalTested
+VerificationKind.Searchable
+VerificationKind.StorageObjectExists
+VerificationKind.StorageObjectReadable
+VerificationResult.Failed FailureReason
+VerificationResult.NotPerformed Text
+VerificationResult.Passed
+WaiverKind.LegalExceptionApplied LegalRuleRef
+WaiverKind.Lost
+WaiverKind.NotRequired
+WaiverKind.NotYetObtained
+WaiverKind.Unobtainable
+WaiverStatus.InEffect
+WaiverStatus.Revoked Reason

@@ -917,6 +917,7 @@ test-suite owl-test
         Domain.Shared.IdSpec
         Domain.Shared.IdResolutionSpec
         Infrastructure.CodecSpec
+        Infrastructure.FormatSpec
         Infrastructure.ActorTxSpec
         Infrastructure.ActorValidationSpec
         Infrastructure.CryptoSpec
