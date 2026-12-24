@@ -309,3 +309,19 @@ fn t12_01_plan_never_dials_self_existing_or_beyond_capacity() {
         );
     }
 }
+
+/// 構成員の変更に追いつく前に断った相手とは、追いついた後に長く待たずにつなぎ直す（9.10.2）。
+#[test]
+fn fr_syn_003_new_records_shorten_a_grown_wait_but_keep_the_shortest_one() {
+    let mut planner = MeshPlanner::new();
+    planner.observe(addr(2), secs(0));
+    for at in [0, 40, 110] {
+        planner.attempted(addr(2), secs(at));
+        planner.failed(addr(2), secs(at + 1));
+    }
+    planner.observe(addr(2), secs(145));
+    assert_eq!(dials(&planner.plan(addr(1), peer(1), &[], 64, secs(145))).len(), 0);
+    planner.retry_sooner();
+    assert_eq!(dials(&planner.plan(addr(1), peer(1), &[], 64, secs(139))).len(), 0);
+    assert_eq!(dials(&planner.plan(addr(1), peer(1), &[], 64, secs(145))), vec![addr(2)]);
+}

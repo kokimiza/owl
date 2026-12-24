@@ -1239,6 +1239,7 @@ impl Driver {
                 },
                 SyncFrame::Object { id, hash, bytes } => {
                     let _ignored = self.inventory.insert(id);
+                    self.mesh.retry_sooner();
                     self.pending.push(Event::ReceivedObject {
                         conn: conn_id,
                         from: peer,

@@ -97,6 +97,14 @@ impl MeshPlanner {
         }
     }
 
+    /// 新しい記録を受け取った。相手の登録を知った直後かもしれないので、伸びた待ちを最短に戻す。
+    /// 最短の待ちは残すので、記録が続けて届いても接続の嵐にはならない。
+    pub fn retry_sooner(&mut self) {
+        for entry in self.known.values_mut() {
+            entry.failures = entry.failures.min(1);
+        }
+    }
+
     /// 接続が認証まで進んだことを記録する。失敗の記録を消す。
     pub fn succeeded(&mut self, addr: SocketAddr) {
         if let Some(entry) = self.known.get_mut(&addr) {
