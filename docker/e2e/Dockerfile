@@ -54,7 +54,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=build /out/ /opt/owl/bin/
 COPY rules /opt/owl/rules
 COPY data /opt/owl/data
-COPY docker/e2e/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY --chmod=755 docker/e2e/entrypoint.sh /usr/local/bin/entrypoint.sh
 ENV PATH=/opt/owl/bin:$PATH \
     DBUS_SESSION_BUS_ADDRESS=unix:path=/run/owl-bus \
     OWL_LANG=en
