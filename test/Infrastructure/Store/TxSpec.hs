@@ -641,7 +641,7 @@ spec = parallel $ around withTempDir do
                 book <- bookOf txs
                 saveSeen root (Map.fromList [(testPeer, 100)])
                 stored <- loaded root
-                reportRollback (storedReport stored) `shouldBe` Just (fromIntegral (length txs), 100)
+                reportRollback (storedReport stored) `shouldBe` Just (OlderThanSeen (fromIntegral (length txs)) 100)
                 next <- fork 313 "5196" (historyState h)
                 appendTx root testPeer (tipOf txs) (committedTx next) (snd (recorded next))
                     `returnsSatisfying` either (const False) (const True)

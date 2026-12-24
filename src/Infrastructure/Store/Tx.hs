@@ -59,6 +59,7 @@ import Control.Monad (filterM, foldM, guard, unless, when)
 import Data.Aeson (Value)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
+import Data.Either (fromRight, isLeft)
 import Data.Foldable (for_, toList, traverse_)
 import Data.Functor ((<&>))
 import Data.List (sort)
@@ -289,12 +290,12 @@ data LoadReport = LoadReport {
     -- ^ Info：Manifest の更新の前に中断した Tx。次の書込で Manifest に含める
     , reportUnreachable :: [Id 'KTx]
     -- ^ Warning：Manifest の末端から到達できず、その子孫でもない Tx。正本に含めない
-    , reportRollback :: Maybe (Word64, Word64)
-    -- ^ Warning：自端末の Manifest の番号が、以前に受け入れた番号より小さい（実際・以前）
+    , reportRollback :: Maybe RollbackSign
+    -- ^ Warning：自端末の Manifest が、この端末が最後に書いたものと食い違う
     , reportLeftovers :: [FilePath]
     -- ^ 中断した書込の一時ファイル。Tx としては存在しない
     , reportSeenLost :: Bool
-    -- ^ Warning：受け入れた Manifest の番号の記録（端末ローカル）を読めず、巻き戻しを検出できない
+    -- ^ Warning：受け入れた Manifest の番号の記録か、資格情報ストアの控えを読めない（またはどちらもない）ので、巻き戻しを検出できない
     , reportCacheDiffers :: Bool
     -- ^ Warning：全件を再生したとき（@owl check@）、状態キャッシュから続けた再生の結果が全件の再生と違った（9.13.1）
     }
@@ -428,6 +429,9 @@ loadObserved useCache keys root peer observed = do
             manifest <- case observedManifest observed of
                 Nothing -> pure (Right Nothing)
                 Just bytes -> fmap Just <$> readManifestBytes keys root book peer peer bytes
+            -- 書く処理は Manifest を先に置き換えるので、控えだけが進んで見えることはない（進んでいれば、読んだ後の様子が違う）。
+            -- 覚えた古い控えで読み直すことはあるが、控えが古いだけなら食い違いとはしない（'rollbackSign'）
+            checkpoint <- loadCheckpoint keys book peer
             let
                 seen = case observedSeen observed of
                     SeenAbsent -> Just Map.empty
@@ -438,7 +442,16 @@ loadObserved useCache keys root peer observed = do
                     table <- foldM collect Map.empty [tx | Left tx <- objects]
                     own <- manifest
                     let
-                        assembleFrom c = assemble c peer book table own (fromMaybe Map.empty seen) left
+                        recorded = fromMaybe Map.empty seen
+                        known' = fromRight Nothing checkpoint
+                        -- 次の番号が、控えの番号を使い直さないようにする（同じ番号の違う Manifest は、他の端末が拒否する）
+                        numbered = maybe recorded (\c -> Map.insertWith max peer (checkpointSeq c) recorded) known'
+                        rollback = rollbackSign book (fst <$> own) (Map.lookup peer recorded) known'
+                        undetectable =
+                            isNothing seen
+                                || isLeft checkpoint
+                                || isJust own && isNothing known' && Map.notMember peer recorded
+                        assembleFrom c = assemble c book table own numbered rollback left
                     (stored, prefixUsed) <- assembleFrom (if useCache then usable else Nothing)
                     let
                         -- 使えるキャッシュから続けた再生が、全件の再生と同じ状態になるか（失敗も違いに数える）
@@ -455,7 +468,7 @@ loadObserved useCache keys root peer observed = do
                             pure
                                 ( stored {
                                     storedReport =
-                                        (storedReport stored) {reportSeenLost = isNothing seen, reportCacheDiffers = cacheDiffers}
+                                        (storedReport stored) {reportSeenLost = undetectable, reportCacheDiffers = cacheDiffers}
                                     , storedKeyEnvelopes = [e | Right e <- objects]
                                     , storedSnapshot = snapshotOf observed (storedTips stored)
                                     }
@@ -684,14 +697,14 @@ tipDigests table txs =
 -}
 assemble
     :: Maybe StateCache
-    -> UUID
     -> BookId
     -> Map (Id 'KTx) StoredTx
     -> Maybe (Manifest, ManifestHash)
     -> Map UUID Word64
+    -> Maybe RollbackSign
     -> [FilePath]
     -> Either StoreError (StoredBook, Bool)
-assemble cached peer book table own seen left = do
+assemble cached book table own seen rollback left = do
     let
         tips = maybe Map.empty (manifestTips . fst) own
         tipProblems =
@@ -735,10 +748,6 @@ assemble cached peer book table own seen left = do
             ]
         declared = declaredValues table
         key = txId . bodyHeader . stxBody
-        ownSeq = maybe 0 (manifestSeq . fst) own
-        rollback = case Map.lookup peer seen of
-            Just before | ownSeq < before -> Just (ownSeq, before)
-            _ -> Nothing
         report =
             LoadReport
                 (tipProblems <> countProblems <> parentProblems <> valueProblems)
@@ -1120,7 +1129,6 @@ appendUnder keys seed origin root peer current expected header events proofs
                             (challengeOf txBody body)
                     txs = Map.insert (txId header) stored (storedTxs current)
                     seen = Map.insert peer next (storedSeen current)
-                    seenBytes = encodeSeen seen
                 lineage <- either (fail . show) pure (extendLineage parents)
                 sealed <- sealVerified keys peer objectId book "Tx" sealedBody >>= either fail pure
                 sealedManifest <- sealManifest keys book (ids 1) manifest >>= either fail pure
@@ -1133,37 +1141,48 @@ appendUnder keys seed origin root peer current expected header events proofs
                             [] -> Nothing
                         )
                 writeDurably root False final sealed
-                writeDurably root True (manifestPath root peer) sealedManifest
-                writeDurably root True (seenFile root) (LBS.fromStrict seenBytes)
+                -- ここから先で失敗しても、Tx は既に確定している（9.5.1）。失敗と答えると、利用者が同じ記録をもう一度作る。
+                -- 目録に含めていない Tx として返し、次の書込で含める
+                listed <- try @IOException (commitManifest keys root book seen manifest sealedManifest)
                 -- 書いたものから様子を作る（ロックの中なので、ほかに書いたものはない）。読み込んだ様子と結び付いて
                 -- いない正本なら、様子も結び付けない（次の追記で読み直す）
                 let
                     tipsAfter = sort (toList (lineageTips lineage))
-                    snapshot = case storedSnapshot current of
-                        StoreSnapshot written _ _ _ ->
-                            StoreSnapshot
-                                (Set.insert final written)
-                                (Just (LBS.toStrict sealedManifest))
-                                (SeenBytes seenBytes)
-                                tipsAfter
-                        Unobserved -> Unobserved
-                pure
-                    ( Right
-                        ( current {
+                    recorded =
+                        current {
                             storedBookId = Just book
                             , storedTxs = txs
                             , storedLineage = Just lineage
                             , storedState = state
-                            , storedManifest = Just (manifest, hashOf book manifest)
+                            }
+                pure . Right $ case listed of
+                    Left _ ->
+                        ( recorded {
+                            storedReport =
+                                (storedReport current) {reportPending = reportPending (storedReport current) <> [txId header]}
+                            , storedSnapshot = Unobserved
+                            }
+                        , before
+                        , digest
+                        )
+                    Right seenBytes ->
+                        ( recorded {
+                            storedManifest = Just (manifest, hashOf book manifest)
                             , storedSeen = seen
                             , -- 中断で残っていた Tx も、新しい Manifest に含めた
-                              storedReport = (storedReport current) {reportPending = []}
-                            , storedSnapshot = snapshot
+                              storedReport = (storedReport current) {reportPending = [], reportRollback = Nothing}
+                            , storedSnapshot = case storedSnapshot current of
+                                StoreSnapshot written _ _ _ ->
+                                    StoreSnapshot
+                                        (Set.insert final written)
+                                        (Just (LBS.toStrict sealedManifest))
+                                        (SeenBytes seenBytes)
+                                        tipsAfter
+                                Unobserved -> Unobserved
                             }
                         , next
                         , digest
                         )
-                    )
     where
         nextState = replayTransaction header events (storedState current)
         -- 親が末端のすべてなら、新しい Tx は線形化の最後に来る。そうでなければ線形化し直す

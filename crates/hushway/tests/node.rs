@@ -173,7 +173,7 @@ async fn serve_until_keep(
                 Some(Command::Inventory { request, ids: Vec::new() })
             },
             Event::ObjectRequest { request, id } => Some(Command::ObjectMissing { request, id }),
-            Event::ManifestRequest { request } => {
+            Event::ManifestRequest { request, .. } => {
                 Some(Command::ManifestData { request, seq: 0, bytes: Vec::new() })
             },
             Event::PairPayload { .. }

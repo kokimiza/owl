@@ -34,13 +34,14 @@ import Infrastructure.Crypto.KeyStore (KeyStore (..))
 import Infrastructure.IdGen (generateId)
 import Infrastructure.Membership (ensurePeerKeys)
 import Infrastructure.OpenBook
-import Infrastructure.Store.Tx (loadBook, storedTips)
+import Infrastructure.Store.Manifest (loadCheckpoint, manifestPath, saveCheckpoint)
+import Infrastructure.Store.Tx (StoredBook (..), loadBook, storedTips)
 import Infrastructure.Sync.Store
 import Query.SyncView (SyncCounts (..))
 import Support.AppFixtures (createRequest, purchaseContent)
 import Support.ApprovalBook (accepted)
 import Support.Fixtures (assured, expectJust)
-import Support.Store (memoryKeyStore)
+import Support.Store (memoryKeyStore, withOwnCheckpoints)
 import Support.TempDir (copyDirectory, withTempDir)
 
 import Infrastructure.Crypto.Envelope qualified as Envelope
@@ -223,6 +224,32 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
             merge `shouldReturn` True
             joined <- tipsOf owner
             length joined `shouldBe` 1
+    it
+        "FR-SYN-007 learns from another member that the whole device was rolled back, and recovers its records"
+        $ withThree \_ owner second _ -> withTempDir \older -> do
+            deliver id owner second
+            record owner
+            copyDirectory (deviceRoot owner) older
+            oldKeys <- frozenCredentials owner
+            record owner
+            deliver id owner second
+            (newest, _) <- manifestOf owner >>= expectJust "a manifest"
+            exchangeManifests owner second `shouldReturn` Right True
+            exchangeManifests second owner `shouldReturn` Right True
+            suspicion owner `shouldReturn` Nothing
+            -- 帳簿のフォルダも資格情報ストアも、前の時点に戻る
+            let
+                restored = owner {deviceRoot = older, deviceKeys = oldKeys}
+            suspicion restored `shouldReturn` Nothing
+            exchangeManifests second restored `shouldReturn` Right True
+            suspicion restored `shouldReturn` Just (OlderThanSeen (newest - 1) newest)
+            -- 失われた記録は同期で戻り、番号は使い直さない
+            deliver id second restored
+            restored `hasEverythingOf` second
+            (renumbered, _) <- manifestOf restored >>= expectJust "a manifest"
+            renumbered `shouldBe` newest + 1
+            suspicion restored `shouldReturn` Nothing
+            exchangeManifests restored second `shouldReturn` Right True
     it "FR-SYN-009 counts what the other members have not received from the manifests they sent" $
         withThree \_ owner second third -> do
             let
@@ -231,18 +258,19 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
                     (\counts -> (countsUnsynced counts, countsUnsyncedAtLeast counts))
                         <$> syncCounts (deviceKeys owner) (deviceRoot owner) (devicePeer owner)
             deliverAll devices
-            for_ [second, third] \member -> do
-                (_, manifest) <- manifestOf member >>= expectJust "a manifest"
-                receiveManifest
-                    (deviceKeys owner)
-                    (deviceRoot owner)
-                    (devicePeer owner)
-                    (devicePeer member)
-                    manifest
-                    `shouldReturn` Right True
+            for_ [second, third] \member -> exchangeManifests member owner `shouldReturn` Right True
             unsynced `shouldReturn` (Just 0, 0)
             record owner
             unsynced `shouldReturn` (Nothing, 1)
+    it "FR-SYN-004 keeps the accepted manifest of a member when a later one does not verify" $
+        withThree \_ owner second _ -> do
+            deliver id owner second
+            (_, manifest) <- manifestOf owner >>= expectJust "a manifest"
+            let
+                receive = receiveManifest (deviceKeys second) (deviceRoot second) (devicePeer second) (devicePeer owner)
+            receive manifest `shouldReturn` Right True
+            receive (BS.init manifest) `shouldReturn` Right False
+            BS.readFile (manifestPath (deviceRoot second) (devicePeer owner)) `shouldReturn` manifest
     it "FR-DST-006 a write made before the merge merges first instead of being refused" $
         withThree \_ owner _ third -> do
             traverse_ record [owner, third]
@@ -323,6 +351,35 @@ record d = do
         runUseCase session (\env st -> recordFact env st purchaseRequest)
             >>= accepted
     pure ()
+
+
+-- | @to@ が @from@ に Manifest を求め、答えを受け取る（9.11.2）。
+exchangeManifests :: Device -> Device -> IO (Either StoreError Bool)
+exchangeManifests from to = do
+    (_, reply) <-
+        manifestReply (deviceKeys from) (deviceRoot from) (devicePeer from) (devicePeer to)
+            >>= expectJust "a reply"
+    receiveManifestReply (deviceKeys to) (deviceRoot to) (devicePeer to) (devicePeer from) reply
+
+
+suspicion :: Device -> IO (Maybe RollbackSign)
+suspicion d =
+    reportRollback . storedReport
+        <$> (loadBook (deviceKeys d) (deviceRoot d) (devicePeer d) >>= accepted)
+
+
+-- | いまの控えを持ち、以後は元の端末と控えを共有しない資格情報ストア。
+frozenCredentials :: Device -> IO KeyStore
+frozenCredentials d = do
+    book <-
+        loadBook (deviceKeys d) (deviceRoot d) (devicePeer d)
+            >>= accepted
+            >>= expectJust "the book" . storedBookId
+    checkpoint <-
+        loadCheckpoint (deviceKeys d) book (devicePeer d) >>= accepted >>= expectJust "the checkpoint"
+    frozen <- withOwnCheckpoints (deviceKeys d)
+    saveCheckpoint frozen book (devicePeer d) checkpoint `shouldReturn` True
+    pure frozen
 
 
 -- | 版 2 の鍵を、書き直すまでは持っていない置き場。

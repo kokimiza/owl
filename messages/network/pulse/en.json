@@ -39,11 +39,15 @@
       "$params": { "count": "Int" },
       "text": "{count} tx saved before the manifest: included on the next save"
     },
+    "replacementSuspected": {
+      "$params": { "number": "Integer" },
+      "text": "manifest #{number} is not the one this device wrote: replaced by another copy?"
+    },
     "rollbackSuspected": {
       "$params": { "before": "Integer", "now": "Integer" },
       "text": "manifest #{now} is older than #{before} seen before: rolled back?"
     },
-    "rollbackUndetectable": { "text": "cannot check for rollback: the record of seen manifests is unreadable" },
+    "rollbackUndetectable": { "text": "cannot check for rollback: no readable record of the last manifest" },
     "signaturesVerified": {
       "$params": { "count": "Int" },
       "text": "signatures verified: {count} tx decrypted and checked against the signer key"

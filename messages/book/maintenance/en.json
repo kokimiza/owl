@@ -84,8 +84,12 @@
     "$params": { "current": "Int", "seen": "Int" },
     "text": "Warning: this device's manifest is number {current}, older than number {seen} seen before. The book folder may have been replaced by an older copy."
   },
+  "Replaced": {
+    "$params": { "number": "Int" },
+    "text": "Warning: this device's manifest number {number} is not the one this device wrote. The book folder may have been replaced by another copy."
+  },
   "CacheDiffered": { "text": "Warning: this device's state cache did not match a full replay of the records. It was rebuilt from the records; the book itself is unchanged." },
-  "SeenUnreadable": { "text": "Warning: the record of manifest numbers seen on this device is unreadable, so a rollback of the book folder cannot be detected." },
+  "SeenUnreadable": { "text": "Warning: the record of the last manifest on this device (in the book folder or the OS credential store) is unreadable, so a rollback of the book folder cannot be detected." },
   "SyncToCheck": { "text": "Compare with another device or a backup." },
   "UnlistedItem": {
     "$params": { "path": "Text" },

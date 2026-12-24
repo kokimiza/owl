@@ -5,6 +5,8 @@ module Support.Store
     ( testPeer
     , testKeys
     , memoryKeyStore
+    , deviceKeyStore
+    , withOwnCheckpoints
     , otherPeer
     , storedTxCount
     , registerTestKeys
@@ -22,6 +24,7 @@ import Crypto.Random (getRandomBytes)
 import Data.Aeson (Value)
 import Data.Foldable (for_, toList)
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
+import Data.List (isSuffixOf)
 import Data.Text (Text)
 import Data.UUID.Types (UUID)
 import System.Directory (doesFileExist)
@@ -53,6 +56,30 @@ testPeer = UUID.fromWords64 0x0194d0aa5b1e7c3d 0x9e2f1a2b3c4d5e6f
 otherPeer = UUID.fromWords64 0x0194d0aa5b1e7c3d 0x9e2f1a2b3c4d5e70
 
 
+{- | 'testKeys' と鍵を共有し、Manifest の控えだけは自分で持つ置き場（一台の端末の資格情報ストア。9.4.3）。
+決定的な履歴は帳簿の ID が同じなので、控えを共有すると、並列のテストの間で巻き戻しに見えてしまう。
+-}
+deviceKeyStore :: IO KeyStore
+deviceKeyStore = withOwnCheckpoints testKeys
+
+
+-- | 鍵は @shared@ と共有し、Manifest の控えだけは自分で（何もない状態から）持つ置き場。
+withOwnCheckpoints :: KeyStore -> IO KeyStore
+withOwnCheckpoints shared = do
+    own <- memoryKeyStore
+    let
+        placeOf name = if isCheckpoint name then own else shared
+    pure
+        KeyStore {
+            fetchSecret = \name -> fetchSecret (placeOf name) name
+            , storeSecret = \name bytes -> storeSecret (placeOf name) name bytes
+            }
+
+
+isCheckpoint :: String -> Bool
+isCheckpoint = ("/manifest" `isSuffixOf`)
+
+
 -- | テストの間だけ使う、メモリ上の鍵の置き場。プロセスが終われば消える。
 memoryKeyStore :: IO KeyStore
 memoryKeyStore = do
@@ -65,10 +92,16 @@ memoryKeyStore = do
 
 
 {- | すべてのテストで共有する鍵の置き場。鍵の名前は帳簿の ID（毎回新しい UUID）を含むので、テストの間で混ざらない。
+Manifest の控えは覚えない（決定的な履歴の間で混ざる。控えを使うテストは 'deviceKeyStore'）。
 ponytail: テストだけの大域の値。テストごとに置き場を渡すのは、呼び出しの数に見合わない。
 -}
 testKeys :: KeyStore
-testKeys = unsafePerformIO memoryKeyStore
+testKeys = unsafePerformIO do
+    shared <- memoryKeyStore
+    pure
+        shared {
+            storeSecret = \name bytes -> if isCheckpoint name then pure (Right ()) else storeSecret shared name bytes
+            }
 {-# NOINLINE testKeys #-}
 
 

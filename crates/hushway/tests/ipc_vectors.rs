@@ -251,7 +251,10 @@ fn engine_to_owl_vectors_are_what_the_engine_writes() {
             "object-request",
             encode_event(&Event::ObjectRequest { request: 9, id: [0xa1; 16] }),
         ),
-        ("manifest-request", encode_event(&Event::ManifestRequest { request: 9 })),
+        (
+            "manifest-request",
+            encode_event(&Event::ManifestRequest { request: 9, from: B0 }),
+        ),
         (
             "received-object",
             encode_event(&Event::ReceivedObject {

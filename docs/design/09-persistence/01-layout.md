@@ -41,7 +41,7 @@ organization = "0193f1c2-7a4e-7c11-9d2a-3f9a2c7171e1"  # Organization ID
 | --- | --- | --- |
 | 正本 | `store/` | 他の端末またはバックアップから復元する（9.14） |
 | 帳簿の識別 | `owl.toml` | 正本の `BookCreated`・`OrganizationCreated` から再作成できる |
-| 端末ローカル | `.owl/config.toml`・`state/`・`owl/device-id` | 端末を登録し直す。`state/` が失われると巻き戻しの検出が弱まる（9.4.3） |
+| 端末ローカル | `.owl/config.toml`・`state/`・`owl/device-id` | 端末を登録し直す。`state/` が失われても、自端末の巻き戻しは OS の資格情報ストアの控えで検出できる（9.4.3） |
 | 秘密鍵 | OS の資格情報ストア（9.8.2） | 復旧鍵で組織の鍵を取り戻し、端末を登録し直す |
 | 派生データ | `.owl/cache/` | 正本から再構築する（9.13） |
 | 検証前のデータ | `.owl/quarantine/` | 他の端末から再受信する |

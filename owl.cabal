@@ -941,6 +941,7 @@ test-suite owl-test
         Infrastructure.Store.StateCacheSpec
         Infrastructure.Store.SnapshotSpec
         Infrastructure.Store.ObjectSpec
+        Infrastructure.Store.ManifestSpec
         Infrastructure.Store.PackSpec
         Infrastructure.DataFileSpec
         Infrastructure.Store.KeyRotationSpec

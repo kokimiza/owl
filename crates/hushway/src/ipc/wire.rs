@@ -438,6 +438,8 @@ pub struct ObjectRequest {
 pub struct ManifestRequest {
     #[prost(uint64, tag = "1")]
     pub request: u64,
+    #[prost(bytes = "vec", tag = "2")]
+    pub from: Vec<u8>,
 }
 
 #[derive(Clone, PartialEq, Eq, prost::Message)]

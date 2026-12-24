@@ -37,6 +37,8 @@ data MaintenanceMessage
       UnreachableTxs Int
     | -- | 自端末の Manifest の番号・以前に受け入れた番号
       RolledBack Int Int
+    | -- | この端末が書いたものと内容が違う自端末の Manifest の番号
+      Replaced Int
     | SyncToCheck
     | -- | 受け入れた Manifest の番号の記録を読めない
       SeenUnreadable
@@ -87,6 +89,7 @@ maintenanceText lang = \case
     PendingTxs n -> pendingTxs loc n
     UnreachableTxs n -> unreachableTxs loc n
     RolledBack now before -> rolledBack loc now before
+    Replaced number -> replaced loc number
     SyncToCheck -> syncToCheck loc
     SeenUnreadable -> seenUnreadable loc
     CacheDiffered -> cacheDiffered loc

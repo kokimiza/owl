@@ -606,8 +606,11 @@ pub fn encode_event(event: &Event) -> Vec<u8> {
                 id: id.to_vec(),
             }))
         },
-        Event::ManifestRequest { request } => {
-            from_engine(Body::ManifestRequest(wire::ManifestRequest { request: *request }))
+        Event::ManifestRequest { request, from } => {
+            from_engine(Body::ManifestRequest(wire::ManifestRequest {
+                request: *request,
+                from: from.0.to_vec(),
+            }))
         },
         Event::ReceivedObject { conn, from, id, hash, bytes } => {
             from_engine(Body::ReceivedObject(wire::ReceivedObject {

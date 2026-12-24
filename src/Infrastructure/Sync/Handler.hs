@@ -59,9 +59,9 @@ import Infrastructure.Storage.Discovery
     , verifyLeaseAnnouncement
     )
 import Infrastructure.Sync.Store
-    ( mergeInTurn
-    , ownManifestBytes
-    , receiveManifest
+    ( manifestReply
+    , mergeInTurn
+    , receiveManifestReply
     , receiveObject
     , syncObjectBytes
     )
@@ -90,12 +90,12 @@ bookSyncHandler keys root peer actor =
     SyncHandler {
         syncInventory = SyncStore.syncInventory root
         , syncObject = syncObjectWithPriority keys root peer actor
-        , syncManifest = ownManifestBytes keys root peer
+        , syncManifest = manifestReply keys root peer
         , -- 失効した端末からは受け取らない（失効を知らずに古い Epoch で作った記録を Epoch では見分けられない。6.22.2）
           syncReceived = \from objectId body ->
             fromMember from (receiveObject keys root peer from objectId body)
         , syncReceivedManifest = \from body ->
-            fromMember from (receiveManifest keys root peer from body)
+            fromMember from (receiveManifestReply keys root peer from body)
         , syncEvidence = serveEvidence keys root peer actor
         , syncEvidenceChunk = const (pure ())
         , syncEvidenceFailed = \_ _ _ -> pure ()

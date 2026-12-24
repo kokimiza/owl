@@ -122,6 +122,7 @@ telemetryGlyph = \case
         LeftoversFound _ -> "!"
         UnreachableFound _ -> "!"
         RollbackSuspected _ _ -> "✗"
+        ReplacementSuspected _ -> "✗"
         IntegrityBroken _ -> "✗"
 
 
@@ -168,6 +169,7 @@ checkText locale = \case
     ManifestMatched n tips -> checkManifestMatched locale (toInteger n) tips
     NoRollback -> checkNoRollback locale
     RollbackSuspected now before -> checkRollbackSuspected locale (toInteger before) (toInteger now)
+    ReplacementSuspected number -> checkReplacementSuspected locale (toInteger number)
     RollbackUndetectable -> checkRollbackUndetectable locale
     IntegrityBroken n -> checkIntegrityBroken locale n
     PendingFound n -> checkPendingFound locale n

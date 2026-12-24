@@ -294,6 +294,8 @@ pub enum Event {
     ManifestRequest {
         /// 要求番号
         request: u64,
+        /// 求めた端末
+        from: PeerId,
     },
     /// 暗号化オブジェクトを受け取った
     ReceivedObject {
@@ -1253,7 +1255,7 @@ impl Driver {
                     let request = self.request();
                     let _ignored = self.pending_manifests.insert(request, conn_id);
                     self.pending
-                        .push(Event::ManifestRequest { request });
+                        .push(Event::ManifestRequest { request, from: peer });
                 },
                 SyncFrame::Manifest { bytes, .. } => {
                     if !bytes.is_empty() {

@@ -285,6 +285,7 @@ message ObjectRequest {
 
 message ManifestRequest {
   uint64 request = 1;
+  bytes from = 2;             // 求めた端末（16 バイト）
 }
 
 message ReceivedObject {

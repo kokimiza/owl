@@ -16,6 +16,9 @@ module Infrastructure.Crypto.KeyStore
     , readCredential
     , writeCredential
     , maxCredentialBytes
+    , readCheckpoint
+    , writeCheckpoint
+    , checkpointBytes
     )
 where
 
@@ -109,6 +112,7 @@ OS の資格情報ストアへの問い合わせを鍵ごとに一度にする�
 
 鍵ごとの答えを最初に読んだ時点で固定するので、使う間に鍵が登録されると、覚えた鍵と覚えていない鍵の時点がずれる。
 鍵の置き場は版・Epoch ごとの鍵を足すだけで、登録した鍵を別の値に置き換えない（鍵の更新は新しい版を足す。9.8.4）。
+置き換えるのは Manifest の控え（'readCheckpoint'）だけで、覚えた控えが古くても誤った判断にはならない（9.4.3）。
 そのため、ずれは「後から足された鍵を、まだないとして判断する」ことに限られ、その鍵が必要なオブジェクトは
 検証できずに拒否される（読み直せば足された鍵で判断する）。ないはずの鍵で受け入れることは起きない。
 
@@ -201,6 +205,32 @@ writeCredential keys repository peer label bytes
     , BA.length bytes >= 1 && BA.length bytes <= maxCredentialBytes =
         storeSecret keys (credentialTarget repository peer label) bytes
     | otherwise = pure (Left InvalidKeySize)
+
+
+{- | 自端末が最後に書いた Manifest の控え（9.4.3）。帳簿のフォルダと一緒に巻き戻らないよう、鍵と同じ OS の資格情報ストアに、
+鍵とは別の名前で置く。秘密ではない（番号とハッシュ）。鍵と違って、書くたびに置き換える。
+-}
+readCheckpoint :: KeyStore -> UUID -> UUID -> IO (Either KeyStoreError (Maybe ScrubbedBytes))
+readCheckpoint keys repository peer =
+    fetchSecret keys (checkpointTarget repository peer) >>= \case
+        Right (Just bytes) | BA.length bytes /= checkpointBytes -> pure (Left InvalidKeySize)
+        result -> pure result
+
+
+writeCheckpoint :: KeyStore -> UUID -> UUID -> ScrubbedBytes -> IO (Either KeyStoreError ())
+writeCheckpoint keys repository peer bytes
+    | BA.length bytes /= checkpointBytes = pure (Left InvalidKeySize)
+    | otherwise = storeSecret keys (checkpointTarget repository peer) bytes
+
+
+-- | 控えの大きさ：Manifest の番号（8 バイト）と SHA-256（32 バイト）。
+checkpointBytes :: Int
+checkpointBytes = 40
+
+
+checkpointTarget :: UUID -> UUID -> String
+checkpointTarget repository peer =
+    "owl/1/" <> UUID.toString repository <> "/" <> UUID.toString peer <> "/manifest"
 
 
 credentialTarget :: UUID -> UUID -> String -> String

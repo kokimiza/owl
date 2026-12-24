@@ -12,6 +12,7 @@ module Infrastructure.OpenBook.Session
     , StoreReason (..)
     , IntegrityProblem (..)
     , LoadReport (..)
+    , RollbackSign (..)
     , openBook
     , reopenBook
     , KeyStore
@@ -134,7 +135,7 @@ import Infrastructure.Store.Initialize
     , recoverBookKeys
     , rotateBookKeys
     )
-import Infrastructure.Store.Manifest (Manifest (..))
+import Infrastructure.Store.Manifest (Manifest (..), RollbackSign (..))
 import Infrastructure.Store.Migration (migrateBook)
 import Infrastructure.Store.Tx
     ( IntegrityProblem (..)
@@ -285,7 +286,8 @@ trustChecks b
             problems -> [IntegrityBroken (length problems)]
         )
             <> [ case (reportRollback report, reportSeenLost report) of
-                    (Just (now, before), _) -> RollbackSuspected now before
+                    (Just (OlderThanSeen now before), _) -> RollbackSuspected now before
+                    (Just (DiffersFromSeen number), _) -> ReplacementSuspected number
                     (Nothing, True) -> RollbackUndetectable
                     (Nothing, False) -> NoRollback
                ]
@@ -550,9 +552,10 @@ saveCommitted session (Prepared seed c) = do
                         openedTxHistory session
                             <> [(committedTx c, toList (committedEvents c))]
                     , openedAuthors = Map.insert (txId (committedTx c)) (openedPeer session) (openedAuthors session)
-                    , -- 中断で残っていた Tx も、新しい Manifest に含めた
-                      openedReport = (openedReport session) {reportPending = []}
-                    , openedChecks = [TxSealed number (T.take 12 (digestHex digest))]
+                    , openedReport = storedReport stored
+                    , openedChecks =
+                        TxSealed number (T.take 12 (digestHex digest))
+                            : [PendingFound (length pending) | pending@(_ : _) <- [reportPending (storedReport stored)]]
                     , openedStored = stored
                     }
                 , committedResponse c

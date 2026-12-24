@@ -143,4 +143,5 @@ mood = \case
         LeftoversFound _ -> Bad
         UnreachableFound _ -> Bad
         RollbackSuspected _ _ -> Bad
+        ReplacementSuspected _ -> Bad
         IntegrityBroken _ -> Bad

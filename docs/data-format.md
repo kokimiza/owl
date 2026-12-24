@@ -126,7 +126,7 @@ organization = "…"                          # 組織の ID
 {"createdAt":"…","epoch":3,"format":1,"peer":"…","previous":…,"repository":"…","seq":128,"tips":[{"digest":…,"tx":"…"}],"txCount":18342}
 ```
 
-- `seq` は端末ごとに増え続け、`previous` は直前の Manifest の `ManifestHash`（`sha256/manifest/1`）です。巻き戻しの検出に使います。
+- `seq` は端末ごとに増え続け、`previous` は直前の Manifest の `ManifestHash`（`sha256/manifest/1`）です。巻き戻しの検出に使います。端末は、最後に書いた Manifest の番号（8 バイト、ビッグエンディアン）と `ManifestHash`（32 バイト）を OS の資格情報ストアにも置きます。帳簿のファイルには含まれず、読むのに必要でもありません。
 - `tips` は Tx DAG の末端の集合です。全オブジェクトの一覧は持ちません。
 
 ### 統合の検証の記録（Attestation）

@@ -18,6 +18,8 @@ module Infrastructure.Sync.Store
     , discardQuarantine
     , syncInventory
     , syncObjectBytes
+    , manifestReply
+    , receiveManifestReply
     , ownManifestBytes
     , receiveManifest
     , mergeIfPossible
@@ -39,7 +41,7 @@ import Data.Aeson (Value, object, (.:), (.=))
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.Either (isRight, rights)
-import Data.Foldable (for_, toList)
+import Data.Foldable (fold, for_, toList)
 import Data.List (sort)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
@@ -62,6 +64,7 @@ import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Types qualified as AesonTypes
 import Data.ByteString qualified as BS
+import Data.ByteString.Builder qualified as Builder
 import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -137,10 +140,12 @@ import Infrastructure.Store.Layout
     , writeDurably
     )
 import Infrastructure.Store.Manifest
-    ( Manifest (..)
-    , loadManifest
-    , loadSeen
+    ( Checkpoint (..)
+    , Manifest (..)
+    , commitManifest
     , manifestPath
+    , readManifestBytes
+    , saveCheckpoint
     , saveSeen
     , sealManifest
     )
@@ -459,37 +464,77 @@ receiveManifest keys root peer from bytes = guarded $ withLock root peer do
         Right stored -> case storedBookId stored of
             Nothing -> pure (Right False)
             Just book -> do
-                -- 一時的に相手の Manifest として読める形で検証する
+                -- 確かめ終えるまで、前に受け入れた Manifest を置き換えない
+                previous <- heldManifestBytes root from
+                checked <- readManifestBytes keys root book peer from bytes
                 let
-                    file = manifestPath root from
-                existing <- doesFileExist file
-                previousBytes <- if existing then Just <$> readStrict file else pure Nothing
-                writeDurably root True file (LBS.fromStrict bytes)
-                checked <- loadManifest keys root book peer from
+                    seen = storedSeen stored
+                    known = Map.findWithDefault 0 from seen
                 case checked of
-                    Right (Just (manifest, _))
-                        | manifestPeer manifest == from
-                        , memberValid stored from (manifestEpoch manifest) -> do
-                            seen <- fromMaybe Map.empty <$> loadSeen root
-                            let
-                                known = Map.findWithDefault 0 from seen
-                            if manifestSeq manifest < known
-                                || (manifestSeq manifest == known && previousBytes /= Just bytes && isJust previousBytes)
-                                then do
-                                    restore file previousBytes
-                                    pure (Right False)
-                                else do
-                                    saveSeen root (Map.insert from (manifestSeq manifest) seen)
-                                    pure (Right True)
-                    _ -> do
-                        restore file previousBytes
-                        pure (Right False)
+                    Right (manifest, _)
+                        | memberValid stored from (manifestEpoch manifest)
+                        , manifestSeq manifest > known
+                            || manifestSeq manifest == known && all (== bytes) previous -> do
+                            writeDurably root True (manifestPath root from) (LBS.fromStrict bytes)
+                            saveSeen root (Map.insert from (manifestSeq manifest) seen)
+                            pure (Right True)
+                    _ -> pure (Right False)
+
+
+-- | 前に受け入れた、他の端末の Manifest のバイト列。
+heldManifestBytes :: FilePath -> UUID -> IO (Maybe ByteString)
+heldManifestBytes root from = do
+    held <- doesFileExist (manifestPath root from)
+    if held then Just <$> readStrict (manifestPath root from) else pure Nothing
+
+
+{- | Manifest を求めた端末（@requester@）への答え（9.4.3）：自端末の Manifest と、前に受け入れた相手の Manifest。
+後者は、相手が帳簿のフォルダも資格情報ストアも巻き戻していたときに、相手が自分で気づくための証拠になる。
+相手自身の署名を相手が確かめるので、送る側を信じる必要はない。どちらも Envelope のまま（hushway は中身を読めない）。
+
+形式：自端末の Manifest の長さ（4 バイト、ビッグエンディアン）‖ 自端末の Manifest ‖ 相手の Manifest（なければ空）。
+-}
+manifestReply :: KeyStore -> FilePath -> UUID -> UUID -> IO (Maybe (Word64, ByteString))
+manifestReply keys root peer requester =
+    ownManifestBytes keys root peer >>= traverse \(number, own) -> do
+        held <- if requester == peer then pure Nothing else heldManifestBytes root requester
+        let
+            size = LBS.toStrict (Builder.toLazyByteString (Builder.word32BE (fromIntegral (BS.length own))))
+        pure (number, size <> own <> fold held)
+
+
+{- | 'manifestReply' を受け取る：相手の Manifest は 'receiveManifest' で、自端末の Manifest は巻き戻しの証拠として確かめる。
+相手の Manifest を受け入れたかを返す。長さが合わなければ何もしない。
+-}
+receiveManifestReply
+    :: KeyStore -> FilePath -> UUID -> UUID -> ByteString -> IO (Either StoreError Bool)
+receiveManifestReply keys root peer from reply
+    | BS.length sizeBytes == 4 && BS.length rest >= size = runExceptT do
+        unless (BS.null witness) (ExceptT (recallManifest keys root peer witness))
+        ExceptT (receiveManifest keys root peer from theirs)
+    | otherwise = pure (Right False)
     where
-        restore file = \case
-            Just old -> writeDurably root True file (LBS.fromStrict old)
-            Nothing -> do
-                exists <- doesFileExist file
-                when exists (removeFile file)
+        (sizeBytes, rest) = BS.splitAt 4 reply
+        size = BS.foldl' (\n b -> n * 256 + fromIntegral b) 0 sizeBytes
+        (theirs, witness) = BS.splitAt size rest
+
+
+{- | 他の端末が持っていた自端末の Manifest（@witness@）が、いまの正本の Manifest より新しいか、同じ番号で内容が違えば、
+控えと番号の記録をそれに合わせる。次に開いたときに巻き戻しとして知らせ、次の番号はそれより大きくなる。
+正本は変えない（失われた記録は、同期か復元で戻す）。自端末の署名がなければ使わない。
+-}
+recallManifest :: KeyStore -> FilePath -> UUID -> ByteString -> IO (Either StoreError ())
+recallManifest keys root peer witness = guarded $ withLock root peer $ runExceptT do
+    stored <- ExceptT (loadBook keys root peer)
+    for_ (storedBookId stored) \book ->
+        liftIO (readManifestBytes keys root book peer peer witness) >>= \case
+            Right (recalled, hash)
+                | manifestSeq recalled >= Map.findWithDefault 0 peer (storedSeen stored)
+                , Just hash /= (snd <$> storedManifest stored) -> liftIO do
+                    -- 番号の記録も変えるので、開いたままの帳簿からの追記も読み直して、この番号より大きい番号を使う
+                    saveSeen root (Map.insert peer (manifestSeq recalled) (storedSeen stored))
+                    void (saveCheckpoint keys book peer (Checkpoint (manifestSeq recalled) hash))
+            _ -> pure ()
 
 
 memberValid :: StoredBook -> UUID -> Epoch -> Bool
@@ -1117,8 +1162,7 @@ writePromoted keys root peer book stored promoted = do
                     now
         epoch <- signingEpoch keys root peer book (bookMembership promotedState)
         sealed <- sealManifest keys book (ids 0) (manifest epoch) >>= either fail pure
-        writeDurably root True (manifestPath root peer) sealed
-        saveSeen root (Map.insert peer next seen)
+        void (commitManifest keys root book (Map.insert peer next seen) (manifest epoch) sealed)
 
 
 -- * 統合・競合・解決
@@ -1278,8 +1322,7 @@ updateManifestAfterMerge keys root peer book stored header body = do
                 (Map.size (storedTxs stored) + 1)
                 now
     sealed <- sealManifest keys book (ids 0) manifest >>= either fail pure
-    writeDurably root True (manifestPath root peer) sealed
-    saveSeen root (Map.insert peer next (storedSeen stored))
+    void (commitManifest keys root book (Map.insert peer next (storedSeen stored)) manifest sealed)
 
 
 syncConflicts

@@ -50,8 +50,12 @@ presentCheck lang = \case
             warnings =
                 [UnreachableTxs (length (reportUnreachable report)) | not (null (reportUnreachable report))]
                     <> concat
-                        [ [RolledBack (fromIntegral now) (fromIntegral before), SyncToCheck]
-                        | Just (now, before) <- [reportRollback report]
+                        [ [suspected, SyncToCheck]
+                        | Just sign <- [reportRollback report]
+                        , let
+                            suspected = case sign of
+                                OlderThanSeen now before -> RolledBack (fromIntegral now) (fromIntegral before)
+                                DiffersFromSeen number -> Replaced (fromIntegral number)
                         ]
                     <> concat [[SeenUnreadable, SyncToCheck] | reportSeenLost report]
                     <> [CacheDiffered | reportCacheDiffers report]

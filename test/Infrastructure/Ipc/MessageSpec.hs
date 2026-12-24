@@ -138,7 +138,7 @@ spec = do
                     , ("pair-payload", Just (PairReceived 7 (BS.pack [1, 2, 3])))
                     , ("inventory-request", Just (InventoryRequest 9))
                     , ("object-request", ObjectRequest 9 <$> filled 0xa1)
-                    , ("manifest-request", Just (ManifestRequest 9))
+                    , ("manifest-request", ManifestRequest 9 <$> filled 0xb0)
                     ,
                         ( "received-object"
                         , ReceivedObject 3

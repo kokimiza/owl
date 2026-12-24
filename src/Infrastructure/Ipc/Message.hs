@@ -275,7 +275,7 @@ data FromEngine
     | PairReceived Word64 ByteString
     | InventoryRequest Word64
     | ObjectRequest Word64 UUID
-    | ManifestRequest Word64
+    | ManifestRequest Word64 UUID
     | -- | 受け取った暗号化オブジェクト（接続・送った端末・オブジェクト ID・ObjectHash・バイト列）
       ReceivedObject Word64 UUID UUID ByteString ByteString
     | ReceivedManifest Word64 UUID ByteString
@@ -378,7 +378,7 @@ decodeFromEngine input = do
         9 -> PairReceived <$> u64 1 <*> pair
         10 -> InventoryRequest <$> u64 1
         11 -> ObjectRequest <$> u64 1 <*> peer 2
-        12 -> ManifestRequest <$> u64 1
+        12 -> ManifestRequest <$> u64 1 <*> peer 2
         13 -> ReceivedObject <$> u64 1 <*> peer 2 <*> peer 3 <*> hash 4 <*> blob 5
         14 -> ReceivedManifest <$> u64 1 <*> peer 2 <*> blob 3
         15 -> EvidenceRequest <$> u64 1 <*> u64 2 <*> peer 3 <*> peer 4 <*> u64 5

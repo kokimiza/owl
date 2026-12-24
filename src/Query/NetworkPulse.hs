@@ -83,6 +83,8 @@ data TrustCheck
       NoRollback
     | -- | 自端末の Manifest の番号（実際・以前に受け入れた番号）
       RollbackSuspected Word64 Word64
+    | -- | 自端末の Manifest（番号）の内容が、この端末がその番号で書いたものと違う
+      ReplacementSuspected Word64
     | -- | 受け入れた番号の記録を読めず、巻き戻しを確かめられない
       RollbackUndetectable
     | -- | Manifest との不一致の数。照会だけができる

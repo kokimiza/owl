@@ -120,8 +120,8 @@ data SyncHandler = SyncHandler {
     -- 在庫のオブジェクト ID
     syncInventory :: IO [UUID]
     , syncObject :: UUID -> IO (Maybe (Bool, ByteString))
-    , -- 自端末の Manifest（seq とバイト列）
-      syncManifest :: IO (Maybe (Word64, ByteString))
+    , -- Manifest を求めた端末への答え（自端末の Manifest の seq とバイト列）
+      syncManifest :: UUID -> IO (Maybe (Word64, ByteString))
     , -- 受け取ったオブジェクト（送った端末・オブジェクト ID・バイト列）
       syncReceived :: UUID -> UUID -> ByteString -> IO ()
     , syncReceivedManifest :: UUID -> ByteString -> IO ()
@@ -158,7 +158,7 @@ noSync =
     SyncHandler
         (pure [])
         (const (pure Nothing))
-        (pure Nothing)
+        (const (pure Nothing))
         (\_ _ _ -> pure ())
         (\_ _ -> pure ())
         (\_ _ _ -> pure (Left 1))
@@ -510,8 +510,8 @@ runOnce config events engine = do
                                 body
                             )
                         relay pipes inbox listened challenges
-                    ManifestRequest request -> do
-                        manifest <- syncManifest (engineSync config)
+                    ManifestRequest request from -> do
+                        manifest <- syncManifest (engineSync config) from
                         case manifest of
                             Just (manifestSeq, body) -> send pipes (ManifestData request manifestSeq body)
                             Nothing -> send pipes (ManifestData request 0 BS.empty)
