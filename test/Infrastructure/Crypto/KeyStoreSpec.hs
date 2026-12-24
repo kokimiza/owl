@@ -66,6 +66,7 @@ spec = describe "KeyStore 9.8.2" $ do
         it "reads each key from the real store once" $ do
             (real, fetches) <- counting
             writeKey real repository testPeer SigningKey (bytes 32) `shouldReturn` Right ()
+            writeIORef fetches 0
             keys <- rememberingKeyStore real
             for_ [1 :: Int .. 3] \_ ->
                 fmap (fmap BA.unpack) <$> readKey keys repository testPeer SigningKey
@@ -79,8 +80,9 @@ spec = describe "KeyStore 9.8.2" $ do
             readIORef fetches `shouldReturn` 1
             -- 使う間に別の処理が登録しても、この置き場ではないままとして判断する（ないはずの鍵で受け入れない側）
             writeKey real repository testPeer SigningKey (bytes 32) `shouldReturn` Right ()
+            writeIORef fetches 0
             fmap (fmap BA.unpack) <$> readKey keys repository testPeer SigningKey `shouldReturn` Right Nothing
-            readIORef fetches `shouldReturn` 1
+            readIORef fetches `shouldReturn` 0
             -- 次の読込（新しい置き場）は登録された鍵で判断する
             fresh <- rememberingKeyStore real
             fmap (fmap BA.unpack) <$> readKey fresh repository testPeer SigningKey
@@ -126,11 +128,10 @@ spec = describe "KeyStore 9.8.2" $ do
             writeIORef failing False
             fmap (fmap BA.unpack) <$> readKey keys repository testPeer SigningKey
                 `shouldReturn` Right (Just (replicate 32 7))
-        it "writes through to the real store and reads back the new value" $ do
+        it "writes through to the real store and reads back a key first found missing" $ do
             real <- memoryKeyStore
-            writeKey real repository testPeer SigningKey (bytes 32) `shouldReturn` Right ()
             keys <- rememberingKeyStore real
-            _ <- readKey keys repository testPeer SigningKey
+            fmap (fmap BA.unpack) <$> readKey keys repository testPeer SigningKey `shouldReturn` Right Nothing
             writeKey keys repository testPeer SigningKey (BA.pack (replicate 32 9)) `shouldReturn` Right ()
             fmap (fmap BA.unpack) <$> readKey keys repository testPeer SigningKey
                 `shouldReturn` Right (Just (replicate 32 9))
@@ -141,6 +142,14 @@ spec = describe "KeyStore 9.8.2" $ do
         writeKey keys repository testPeer SigningKey (bytes 32) `shouldReturn` Right ()
         fmap (fmap BA.unpack) <$> readKey keys repository testPeer SigningKey
             `shouldReturn` Right (Just (replicate 32 7))
+    it "NFR-SEC-010 9.8.2 never replaces a registered key with another value" $
+        for_ [RootKey, SigningKey, ExchangeKey, DataKey 1, EvidenceKey 1, TrustedSigner repository 1] \slot -> do
+            keys <- memoryKeyStore
+            writeKey keys repository testPeer slot (bytes 32) `shouldReturn` Right ()
+            writeKey keys repository testPeer slot (BA.replicate 32 9) `shouldReturn` Left KeyAlreadyRegistered
+            writeKey keys repository testPeer slot (bytes 32) `shouldReturn` Right ()
+            fmap (fmap BA.unpack) <$> readKey keys repository testPeer slot
+                `shouldReturn` Right (Just (replicate 32 7))
     it "tells an unregistered key from a failure of the store" $ do
         keys <- memoryKeyStore
         fmap (fmap BA.unpack) <$> readKey keys repository testPeer RootKey `shouldReturn` Right Nothing

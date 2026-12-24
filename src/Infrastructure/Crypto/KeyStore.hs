@@ -50,7 +50,11 @@ data KeySlot
     deriving stock (Eq, Show)
 
 
-data KeyStoreError = KeyStoreUnavailable | InvalidKeySize
+data KeyStoreError
+    = KeyStoreUnavailable
+    | InvalidKeySize
+    | -- | その名前に、違う値の鍵が既にある
+      KeyAlreadyRegistered
     deriving stock (Eq, Show)
 
 
@@ -176,10 +180,17 @@ readKey keys repository peer slot =
         result -> pure result
 
 
+{- | 鍵を登録する。既に違う値の鍵があれば置き換えない（古い鍵を失うと、それで暗号化した記録を二度と読めない。
+固定した署名公開鍵の差し替えは、なりすましになる。9.8.2）。同じ値なら何もしない。
+-}
 writeKey :: KeyStore -> UUID -> UUID -> KeySlot -> ScrubbedBytes -> IO (Either KeyStoreError ())
 writeKey keys repository peer slot bytes
     | BA.length bytes /= 32 = pure (Left InvalidKeySize)
-    | otherwise = storeSecret keys (target repository peer slot) bytes
+    | otherwise =
+        readKey keys repository peer slot >>= \case
+            Right Nothing -> storeSecret keys (target repository peer slot) bytes
+            Right (Just held) -> pure (if BA.constEq held bytes then Right () else Left KeyAlreadyRegistered)
+            Left e -> pure (Left e)
 
 
 {- | 保存先の認証情報（FR-STG-007）。鍵と同じ OS の資格情報ストアに、鍵とは別の名前で置く。
