@@ -47,7 +47,7 @@ import Domain.Book
 import Domain.Book.Account (AccountType (..), Side (..))
 import Domain.Book.Transaction (TxLink (..), linearize)
 import Domain.Decision (PeriodEffect (..))
-import Domain.Event (DomainEvent)
+import Domain.Event (DomainEvent (..))
 import Domain.Evidence (hashContent)
 import Domain.Ledger.JournalEntry (LedgerState, findPostedEntries, lineIds)
 import Domain.LegalRule
@@ -66,6 +66,7 @@ import Domain.Shared.Id (Id (..), Kind (..))
 import Domain.Shared.IdResolution (displayIdAmong)
 import Domain.Shared.Money (Currency (JPY), Money (..), Positive, mkPositive)
 import Domain.Shared.Reason (mkReason)
+import Domain.Shared.Ref (EntityRef (RefFact))
 import Domain.Taxpayer (Filing (..), PeriodProfile)
 import Infrastructure.Codec (TxBody (..), canonicalJson, decodeTxBody, encodeTxBody)
 import Infrastructure.Codec.Redactable (FilledBody (..), SaltSeed, fillBody, newSaltSeed, sealBody)
@@ -244,6 +245,33 @@ amend h lineage =
             , (account, units) <- take 100 (cycle (zip (accountsOf Asset <> accountsOf Liability) [1, -1]))
             ]
         accountsOf kind = take 1 [Account.accountId a | a <- Account.findAllAccounts chart, Account.accountType a == kind]
+
+
+-- | 証憑を取得して対象に結び付ける Tx の並び（@n@ 件）。
+linkedEvidence :: [(TxHeader, [DomainEvent])]
+linkedEvidence =
+    [ (header i, [EvidenceEvent (Evidence.EvidenceAcquired e)] <> map EvidenceEvent (linkEvents i e))
+    | (i, e) <- zip [1 ..] (Evidence.findAllEvidence state)
+    ]
+    where
+        state = acquired 2000
+        header i =
+            TxHeader
+                (Id (uuidOf 0))
+                (Id (uuidOf i))
+                (if i == 1 then Genesis else Follows (Id (uuidOf (i - 1))))
+                (declaredUser "owner")
+                (UTCTime (fromGregorian 2027 1 1) 0)
+        linkEvents i e =
+            either (const []) id $
+                Evidence.decide
+                    (Evidence.EvidenceContext (const True) (\_ _ -> Nothing) emptyCounterparties)
+                    ( Evidence.LinkEvidence
+                        (Id (uuidOf (i + 10000)))
+                        (RefFact (Id (uuidOf (i + 20000))))
+                        (Evidence.evidenceId e)
+                    )
+                    state
 
 
 -- | 内容の違う証憑を @n@ 件取得した状態（重複の検査は件数に比例する）。
@@ -659,6 +687,10 @@ main = do
             , bench
                 "trace projection (300 transactions)"
                 (whnf (either (const 0) (length . projectionEdges) . projectTrace) (txsOf many))
+            , -- 証憑のリンクが Tx ごとに増える（変わったものだけを作り直さないと、件数の二乗になる）
+              bench
+                "trace projection (2000 evidence links)"
+                (whnf (either (const 0) (length . projectionEdges) . projectTrace) linkedEvidence)
             , -- ノードの要約まで評価する（再生の途中の状態を未評価のまま抱えると、ここで極端に遅くなる）
               bench
                 "trace projection with node summaries (300 transactions)"

@@ -112,7 +112,7 @@ import Domain.Book
 import Domain.Event (DomainEvent (..))
 import Domain.Shared.Actor (Actor)
 import Domain.Shared.DateRange (DateRange, containsDay)
-import Domain.Shared.Id (Id, Kind (..), LineId (..), displayId, displayPolicyRef)
+import Domain.Shared.Id (Id, Kind (..), LineId (..), PolicyRef, displayId, displayPolicyRef)
 import Domain.Shared.Money (Currency (JPY), Money (..), minor, toMoney)
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Ref (EntityRef (..), displayRef)
@@ -482,8 +482,9 @@ allParts :: Set Part
 allParts = Set.fromList [minBound .. maxBound]
 
 
-{- | 仕訳・事実・事実のリンク・判断のグループが作る範囲。'Nothing' はすべて、'Just' はその識別子のものだけ。
-これらは件数が多いので、Tx が変えたものだけを作り直す（ほかのグループは部分ごと作り直す）。
+{- | グループが作る範囲。'Nothing' はすべて、'Just' はその識別子のものだけ。取引とともに件数が増えるものは、
+Tx が変えたものだけを作り直す（部分ごと作り直すと、件数の二乗の時間がかかる。設計書 12.4）。ここにないグループ
+（締め・評価・科目・事業所・取引先・ひな形）は部分ごと作り直す。
 -}
 data ItemScope = ItemScope {
     scopeEntries :: Maybe (Set Journal.EntryId)
@@ -492,6 +493,14 @@ data ItemScope = ItemScope {
     , scopeDecisions :: Maybe (Set Decision.DecisionId)
     , scopeReconciliations :: Maybe (Set Reconciliation.ReconciliationId)
     -- ^ 照合の始まり・確定は、置き換えた照合の状態も変えるので、すべて（'Nothing'）とする
+    , scopeEvidence :: Maybe (Set Evidence.EvidenceId)
+    , scopeEvidenceLinks :: Maybe (Set Evidence.LinkId)
+    , scopeImports :: Maybe (Set Ingestion.ImportId)
+    , scopeObservations :: Maybe (Set Ingestion.ObservationId)
+    , scopePolicies :: Maybe (Set PolicyRef)
+    , scopeClearings :: Maybe (Set Clearing.ClearingId)
+    , scopeReports :: Maybe (Set Report.ReportId)
+    , scopeResources :: Maybe (Set Asset.ResourceId)
     }
 
 
@@ -503,6 +512,14 @@ everything =
         , scopeFactLinks = Nothing
         , scopeDecisions = Nothing
         , scopeReconciliations = Nothing
+        , scopeEvidence = Nothing
+        , scopeEvidenceLinks = Nothing
+        , scopeImports = Nothing
+        , scopeObservations = Nothing
+        , scopePolicies = Nothing
+        , scopeClearings = Nothing
+        , scopeReports = Nothing
+        , scopeResources = Nothing
         }
 
 
@@ -513,12 +530,33 @@ within scope find every items = case scope of
     Just keys -> mapMaybe (`find` items) (Set.toList keys)
 
 
+scopedObservations :: ItemScope -> BookState -> [Ingestion.Observation]
+scopedObservations scope =
+    within (scopeObservations scope) Ingestion.findObservation Ingestion.allObservations . bookIngestion
+
+
+scopedImports :: ItemScope -> BookState -> [Ingestion.ImportBatch]
+scopedImports scope = within (scopeImports scope) Ingestion.findImport Ingestion.allImports . bookIngestion
+
+
+scopedClearings :: ItemScope -> BookState -> [Clearing.Clearing]
+scopedClearings scope = within (scopeClearings scope) Clearing.findClearing Clearing.findAllClearings . bookClearing
+
+
+scopedReports :: ItemScope -> BookState -> [Report.FinalizedReport]
+scopedReports scope = within (scopeReports scope) Report.findReport Report.allReports . bookReports
+
+
+scopedResources :: ItemScope -> BookState -> [Asset.EconomicResource]
+scopedResources scope = within (scopeResources scope) Asset.findResource Asset.allResources . bookAssets
+
+
 allEntries :: Journal.LedgerState -> [Journal.JournalEntry]
 allEntries ledger = Journal.findPostedEntries ledger <> Journal.findDraftEntries ledger
 
 
-{- | Tx のイベントが変えた状態の部分と、仕訳・事実・判断の範囲（@after@ は Tx を反映した後の状態）。
-仕訳・事実・判断のイベントは、それぞれ識別子の示すものだけを変える。取消・訂正の確定は、元の仕訳も変える（'Journal.applyEvent'）。
+{- | Tx のイベントが変えた状態の部分と、その中で変わったものの範囲（@after@ は Tx を反映した後の状態）。
+イベントは、それぞれ識別子の示すものだけを変える。取消・訂正の確定は、元の仕訳も変える（'Journal.applyEvent'）。
 グループが読まない文脈のイベントがあれば、すべてを作り直す。
 -}
 changesOf :: BookState -> [DomainEvent] -> (Set Part, ItemScope)
@@ -527,16 +565,27 @@ changesOf after events
     | otherwise =
         ( parts
         , ItemScope {
-            scopeEntries = Just (Set.fromList (concat [entriesOf e | JournalEvent e <- events]))
-            , scopeFacts = Just (Set.fromList (concat [factsOf e | FactEvent e <- events]))
-            , scopeFactLinks = Just (Set.fromList (concat [linksOf e | FactEvent e <- events]))
-            , scopeDecisions = Just (Set.fromList (concat [decisionsOf e | DecisionEvent e <- events]))
+            scopeEntries = only [i | JournalEvent e <- events, i <- entriesOf e]
+            , scopeFacts = only [i | FactEvent e <- events, i <- factsOf e]
+            , scopeFactLinks = only [i | FactEvent e <- events, i <- linksOf e]
+            , scopeDecisions = only [i | DecisionEvent e <- events, i <- decisionsOf e]
             , scopeReconciliations =
                 Set.fromList . concat <$> traverse reconciliationsOf [e | ReconciliationEvent e <- events]
+            , scopeEvidence = only [i | EvidenceEvent e <- events, i <- evidenceOf e]
+            , scopeEvidenceLinks = only [i | EvidenceEvent e <- events, i <- evidenceLinksOf e]
+            , scopeImports =
+                only [Ingestion.importId batch | IngestionEvent (Ingestion.StatementImported batch _) <- events]
+            , scopeObservations = only [i | IngestionEvent e <- events, i <- observationsOf e]
+            , scopePolicies = only [Policy.versionRef v | PolicyEvent (Policy.PolicyVersionAdopted v) <- events]
+            , scopeClearings = only [clearingOf e | ClearingEvent e <- events]
+            , scopeReports = only [reportOf e | ReportEvent e <- events]
+            , scopeResources = only [i | AssetEvent e <- events, i <- resourcesOf e]
             }
         )
     where
         parts = foldMap partsChangedBy events
+        only :: Ord k => [k] -> Maybe (Set k)
+        only = Just . Set.fromList
         entriesOf = \case
             Journal.JournalDrafted e -> [Journal.entryId e]
             Journal.JournalDraftEdited e -> [Journal.entryId e]
@@ -571,6 +620,44 @@ changesOf after events
             Decision.DecisionConfirmed i -> [i]
             Decision.DecisionProposalWithdrawn i _ -> [i]
             Decision.DecisionSuperseded i successor _ -> [i, successor]
+        -- 差し替えの先がまだ登録されていないことがあるので、元の証憑のノードが先のノードも作る（'stateNodeGroups'）
+        evidenceOf = \case
+            Evidence.EvidenceAcquired e -> [Evidence.evidenceId e]
+            Evidence.DocumentFieldsExtracted i _ -> [i]
+            Evidence.DocumentFieldsConfirmed i _ -> [i]
+            Evidence.EvidenceSuperseded i _ _ -> [i]
+            Evidence.EvidenceWithdrawn i _ -> [i]
+            Evidence.EvidenceCounterpartyChanged i _ _ -> [i]
+            Evidence.EvidenceLinked _ -> []
+            Evidence.EvidenceUnlinked _ _ -> []
+            Evidence.EvidenceWaived _ -> []
+            Evidence.EvidenceWaiverRevoked _ _ -> []
+        evidenceLinksOf = \case
+            Evidence.EvidenceLinked link -> [Evidence.linkId link]
+            Evidence.EvidenceUnlinked i _ -> [i]
+            _ -> []
+        observationsOf = \case
+            Ingestion.ImportProfileDefined _ _ -> []
+            Ingestion.StatementImported _ observations -> map Ingestion.observationId observations
+            Ingestion.ObservationIdentified i _ _ _ -> [i]
+            Ingestion.MatchCandidateRejected i _ _ -> [i]
+            Ingestion.ObservationMarkedDuplicate i _ _ -> [i]
+            Ingestion.ObservationIgnored i _ -> [i]
+            Ingestion.ObservationUnresolved i _ -> [i]
+        clearingOf = \case
+            Clearing.ClearingRecorded c -> Clearing.clearingId c
+            Clearing.ClearingCancelled i _ -> i
+        reportOf = \case
+            Report.ReportFinalized saved -> Report.finalizedId saved
+            Report.ReportApproved i _ -> i
+            Report.ReportIssued i _ -> i
+        -- 評価（見積り・処分）は、資産のグループが読まない（資産そのものは変わらない）
+        resourcesOf = \case
+            Asset.ResourceRegistered resource -> [Asset.resourceId resource]
+            Asset.ResourceMadeAvailable i _ _ -> [i]
+            Asset.AssetValuationEstablished _ -> []
+            Asset.AssetEstimateRevised _ _ -> []
+            Asset.AssetDisposed _ _ -> []
 
 
 -- | イベントが変える状態の部分。グループが読まない文脈は、すべてを変えたものとして扱う（作り直すだけなので安全側）。
@@ -743,7 +830,7 @@ nodeGroupsOf state = [(parts, map fst nodes) | (parts, nodes) <- stateNodeGroups
 
 
 {- | 関係のグループと、それぞれが読む状態の部分（'projectTrace' は、Tx が変えた部分を読むグループだけを作り直す）。
-仕訳・事実・判断のグループは、@scope@ のものの関係だけを作る（それぞれの関係は、そのものだけから決まる）。
+件数の増えるグループは、@scope@ のものの関係だけを作る（それぞれの関係は、そのものだけから決まる）。
 -}
 stateEdgeGroups :: ItemScope -> BookState -> [(Set Part, [Edge])]
 stateEdgeGroups scope state =
@@ -761,6 +848,7 @@ stateEdgeGroups scope state =
     , (Set.singleton PartTemplates, templateEdges)
     ]
     where
+        evidenceLinks = within (scopeEvidenceLinks scope) Evidence.findLink Evidence.findAllLinks (bookEvidence state)
         templateEdges =
             [ mkEdge PostsTo (TemplateNodeRef (JournalTemplate.journalTemplateId t)) (entity target)
             | t <- JournalTemplate.findAllJournalTemplates (bookJournalTemplates state)
@@ -784,7 +872,7 @@ stateEdgeGroups scope state =
                     Evidence.Linked -> Nothing
                 , edgeActive = Evidence.linkStatus link == Evidence.Linked
                 }
-            | link <- Evidence.findAllLinks (bookEvidence state)
+            | link <- evidenceLinks
             ]
         observationEdges =
             concat
@@ -794,13 +882,13 @@ stateEdgeGroups scope state =
                         (entity (RefImport (Ingestion.observationBatch o)))
                   )
                     : resolutionEdges o
-                | o <- Ingestion.allObservations (bookIngestion state)
+                | o <- scopedObservations scope state
                 ]
                 <> [ mkEdge
                         ObservedFrom
                         (entity (RefImport (Ingestion.importId b)))
                         (entity (RefEvidence (Ingestion.batchSource b)))
-                   | b <- Ingestion.allImports (bookIngestion state)
+                   | b <- scopedImports scope state
                    ]
             where
                 resolutionEdges o = case Ingestion.observationResolution o of
@@ -953,7 +1041,7 @@ stateEdgeGroups scope state =
                             <> [ mkEdge BelongsTo lineRef (entity (RefSubaccount subaccount))
                                | Just subaccount <- [Journal.lineSubaccount line]
                                ]
-        clearingEdges = concatMap clearingEdgesOf (Clearing.findAllClearings (bookClearing state))
+        clearingEdges = concatMap clearingEdgesOf (scopedClearings scope state)
             where
                 clearingEdgesOf clearing =
                     let
@@ -1066,7 +1154,7 @@ stateEdgeGroups scope state =
                                 (entity (RefImport source))
                            | source <- Reconciliation.reconciliationSources rec
                            ]
-        reportEdges = concatMap reportEdgesOf (Report.allReports (bookReports state))
+        reportEdges = concatMap reportEdgesOf (scopedReports scope state)
             where
                 reportEdgesOf report =
                     let
@@ -1130,7 +1218,7 @@ stateEdgeGroups scope state =
                            ]
         assetEdges =
             [ mkEdge DerivedFrom (entity (RefResource (Asset.resourceId resource))) (entity (RefFact fact))
-            | resource <- Asset.allResources (bookAssets state)
+            | resource <- scopedResources scope state
             , fact <- Asset.acquisitionFacts (Asset.resourceInput resource)
             ]
         assessmentEdges =
@@ -1171,7 +1259,7 @@ stateNodes = Map.fromList . concatMap snd . stateNodeGroups everything
 
 
 {- | ノードのグループと、それぞれのノードの識別子を決める状態の部分（要約の値は別の部分も読むが、射影の記録には識別子だけを使う）。
-仕訳・事実・判断のグループは、@scope@ のもの（仕訳はその明細も）のノードだけを作る。
+件数の増えるグループは、@scope@ のもの（仕訳はその明細も、報告書は表示行も）のノードだけを作る。
 -}
 stateNodeGroups :: ItemScope -> BookState -> [(Set Part, [(NodeRef, NodeSummary)])]
 stateNodeGroups scope state =
@@ -1202,6 +1290,7 @@ stateNodeGroups scope state =
         confirmed field e = case Evidence.readField field e of
             Evidence.ConfirmedValue v -> Just v
             _ -> Nothing
+        scopedEvidence = within (scopeEvidence scope) Evidence.findEvidence Evidence.findAllEvidence (bookEvidence state)
         evidenceNodes =
             [ summary
                 (entity (RefEvidence (Evidence.evidenceId e)))
@@ -1215,7 +1304,7 @@ stateNodeGroups scope state =
                     Evidence.Withdrawn reason -> NodeWithdrawn reason
                 )
                 (evidenceFileGaps state (Evidence.evidenceId e))
-            | e <- Evidence.findAllEvidence (bookEvidence state)
+            | e <- scopedEvidence
             ]
                 <> [ ( entity (RefEvidence successor)
                      , NodeSummary
@@ -1228,7 +1317,7 @@ stateNodeGroups scope state =
                         Nothing
                         []
                      )
-                   | e <- Evidence.findAllEvidence (bookEvidence state)
+                   | e <- scopedEvidence
                    , Evidence.Superseded successor _ <- [Evidence.evidenceStatus e]
                    , Evidence.findEvidence successor (bookEvidence state) == Nothing
                    ]
@@ -1240,7 +1329,7 @@ stateNodeGroups scope state =
                 (Just (Ingestion.rowDate (Ingestion.observationNormalized o)))
                 NodeActive
                 []
-            | o <- Ingestion.allObservations (bookIngestion state)
+            | o <- scopedObservations scope state
             ]
         factNodes =
             [ summary
@@ -1264,7 +1353,8 @@ stateNodeGroups scope state =
                 (Just (Policy.versionEffectiveFrom v))
                 NodeActive
                 []
-            | v <- policyVersions state
+            | v <-
+                within (scopePolicies scope) Policy.findPolicyVersion Policy.allPolicyVersions (bookPolicies state)
             ]
         decisionNodes =
             [ labelled
@@ -1326,7 +1416,7 @@ stateNodeGroups scope state =
                     Clearing.Cancelled reason -> NodeCancelled reason
                 )
                 []
-            | c <- Clearing.findAllClearings (bookClearing state)
+            | c <- scopedClearings scope state
             ]
         reconciliationNodes =
             [ summary
@@ -1361,7 +1451,7 @@ stateNodeGroups scope state =
                             []
                       | f <- flattenFigures (Report.statementFigures (Report.finalizedStatement r))
                       ]
-                | r <- Report.allReports (bookReports state)
+                | r <- scopedReports scope state
                 ]
         closeNodes =
             [ summary
@@ -1410,7 +1500,7 @@ stateNodeGroups scope state =
                 (Just (Asset.acquiredOn (Asset.resourceInput r)))
                 NodeActive
                 []
-            | r <- Asset.allResources (bookAssets state)
+            | r <- scopedResources scope state
             ]
         importNodes =
             [ summary
@@ -1420,7 +1510,7 @@ stateNodeGroups scope state =
                 Nothing
                 NodeActive
                 []
-            | b <- Ingestion.allImports (bookIngestion state)
+            | b <- scopedImports scope state
             ]
         officeNodes =
             [ summary
@@ -1474,10 +1564,6 @@ stateNodeGroups scope state =
                 []
             | a <- Assessment.allAssessments (bookAssessments state)
             ]
-
-
-policyVersions :: BookState -> [Policy.PolicyVersion]
-policyVersions state = Policy.allPolicyVersions (bookPolicies state)
 
 
 journalGaps :: Journal.JournalEntry -> [Gap]

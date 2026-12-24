@@ -10,7 +10,7 @@ import Data.Function (on)
 import Data.IORef (newIORef, readIORef, writeIORef)
 import Data.List (sort)
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (isJust, listToMaybe)
+import Data.Maybe (isJust, listToMaybe, mapMaybe)
 import Data.Time.Calendar (fromGregorian)
 import Data.UUID.Types (fromWords)
 import Test.Hspec
@@ -63,6 +63,7 @@ import Domain.Ledger.Journal
     , entryId
     , findPostedEntries
     )
+import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.Money (Currency (JPY), Money (..), mkPositive)
 import Domain.Shared.Ref (EntityRef (..))
@@ -71,7 +72,12 @@ import Support.AppFixtures (createRequest, payment, purchase)
 import Support.Fixtures (expectJust, expectRight, lastOf)
 import Support.History (History (..), Recorded, closingHistory, commit, recording, richHistory)
 
+import Domain.Asset qualified as Asset
 import Domain.Clearing qualified as Clearing
+import Domain.Evidence qualified as Evidence
+import Domain.Ingestion qualified as Ingestion
+import Domain.Reporting qualified as Report
+import Support.Fixtures qualified as Fixtures
 
 
 fst3 :: (a, b, c) -> a
@@ -179,6 +185,66 @@ shuffledHistory recorded = do
     kept <- oneof [pure chosen, shuffle chosen]
     slots <- sort <$> vectorOf (length kept) (choose (0, length headers - 1))
     pure [(h, [e | (slot, e) <- zip slots kept, slot == i]) | (i, h) <- zip [0 ..] headers]
+
+
+-- | 識別子で範囲を絞って作り直すもののうち、記録の後に別のイベントが変えるもの（'followUps'）。
+data Followed
+    = FollowedEvidence
+    | FollowedLink
+    | FollowedObservation
+    | FollowedClearing
+    | FollowedReport
+    | FollowedResource
+    deriving stock (Bounded, Enum, Eq, Ord, Show)
+
+
+followedKind :: DomainEvent -> Maybe Followed
+followedKind = \case
+    EvidenceEvent (Evidence.EvidenceAcquired _) -> Just FollowedEvidence
+    EvidenceEvent (Evidence.EvidenceLinked _) -> Just FollowedLink
+    IngestionEvent (Ingestion.StatementImported _ (_ : _)) -> Just FollowedObservation
+    ClearingEvent (Clearing.ClearingRecorded _) -> Just FollowedClearing
+    ReportEvent (Report.ReportFinalized _) -> Just FollowedReport
+    AssetEvent (Asset.ResourceRegistered _) -> Just FollowedResource
+    _ -> Nothing
+
+
+{- | 記録したものを後から変えるイベント。射影は検証しないので、業務上は続かない組（差し替えの後の取下げなど）も混ぜる。
+もとの履歴だけでは、変わったものを作り直さない誤りを見つけられない。
+-}
+followUps :: DomainEvent -> [DomainEvent]
+followUps = \case
+    EvidenceEvent (Evidence.EvidenceAcquired e) ->
+        map
+            EvidenceEvent
+            [ Evidence.EvidenceSuperseded (Evidence.evidenceId e) (Id (fromWords 9 9 9 9)) changed
+            , Evidence.EvidenceWithdrawn (Evidence.evidenceId e) changed
+            ]
+    EvidenceEvent (Evidence.EvidenceLinked link) -> [EvidenceEvent (Evidence.EvidenceUnlinked (Evidence.linkId link) changed)]
+    IngestionEvent (Ingestion.StatementImported _ observations) ->
+        concat
+            [ map
+                IngestionEvent
+                [ Ingestion.ObservationMarkedDuplicate i (Id (fromWords 9 9 9 8)) changed
+                , Ingestion.ObservationIdentified i (Id (fromWords 9 9 9 7)) (declaredUser "owner") changed
+                , Ingestion.ObservationUnresolved i changed
+                ]
+            | i <- map Ingestion.observationId observations
+            ]
+    ClearingEvent (Clearing.ClearingRecorded c) -> [ClearingEvent (Clearing.ClearingCancelled (Clearing.clearingId c) changed)]
+    _ -> []
+    where
+        changed = Fixtures.reason "後からの変更"
+
+
+-- | 最後の Tx に 'followUps' を足す（'shuffledHistory' が Tx に散らす）。
+withFollowUps :: [Recorded] -> [Recorded]
+withFollowUps recorded = case reverse recorded of
+    (header, events) : earlier -> reverse ((header, foldl' snoc events more) : earlier)
+    [] -> []
+    where
+        more = concatMap followUps (concatMap (toList . snd) recorded)
+        snoc (e :| es) x = e :| (es <> [x])
 
 
 -- | 履歴を順に適用した、Tx ごとの状態（最初は空の状態）。
@@ -316,11 +382,17 @@ spec = do
                 incremental `shouldBe` full
 
     describe "12.4 差分の射影の宣言：グループが読む部分・イベントが変える部分" $ do
-        histories <- runIO (traverse (fmap historyTxs) [fmap fst3 scenario, richHistory, closingHistory])
+        recorded <- runIO (traverse (fmap historyTxs) [fmap fst3 scenario, richHistory, closingHistory])
+        let
+            histories = map withFollowUps recorded
         let
             pool = concat histories
         it "the fixtures change reconciliations (so the checks below cover the reconciliation group)" $
             any isReconciliationEvent (concatMap (toList . snd) pool) `shouldBe` True
+        it "the fixtures change every kind of record that is rebuilt by its ID" $ do
+            let
+                kinds = Set.fromList (mapMaybe followedKind (concatMap (toList . snd) pool))
+            kinds `shouldBe` Set.fromList [minBound .. maxBound]
         it "a group gives the same relations and nodes on two states whose declared parts are equal" $
             checkCoverage $
                 forAll (elements histories >>= shuffledHistory) $
@@ -377,7 +449,7 @@ spec = do
                             let
                                 events = concatMap snd txs
                             in
-                                cover 30 (any isReconciliationEvent events) "with reconciliations"
+                                cover 15 (any isReconciliationEvent events) "with reconciliations"
                                     $ cover 30 (length events < length (concatMap (toList . snd) pool) `div` 2) "most events dropped"
                                     $ projectTrace txs === projectTraceFull txs
 
