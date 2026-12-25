@@ -88,7 +88,7 @@ import Domain.Shared.DateRange (DateRange, mkDateRange)
 import Domain.Shared.Money (Currency (..), Money (..))
 import Interface.Cli.Args (Args (positional), parsed)
 import Interface.Cli.Listing (Listing, listing)
-import Interface.Cli.Loan (LoanAction, loanCommand)
+import Interface.Cli.Loan (Attempt, LoanAction, loanCommand)
 import Interface.Cli.Operation
 import Query.EvidenceSearch (Search (..))
 import Query.Export (ExportFormat (..), parseAdvisorDocument)
@@ -392,7 +392,7 @@ data ContractAction
     | -- | 契約・証憑・解除の理由
       UnlinkContractEvidenceAction Text Text Text
     | -- | 返済の条件の登録・変更・繰上返済（設計書 6.34）
-      LoanTermsAction LoanAction
+      LoanTermsAction Attempt LoanAction
     deriving stock (Eq, Show)
 
 
@@ -1318,7 +1318,10 @@ parseArguments = \case
                             _ -> Nothing
         contractCommand args
             | Just reading <- loanCommand args =
-                maybe (Left (CommandUsage Contract)) (Right . uncurry Contracts . fmap LoanTermsAction) reading
+                maybe
+                    (Left (CommandUsage Contract))
+                    (Right . uncurry Contracts . fmap (uncurry LoanTermsAction))
+                    reading
         contractCommand args = maybe (Left (CommandUsage Contract)) Right do
             (positional, options) <- contractArgs args
             let

@@ -19,8 +19,6 @@ module Interface.Catalog.Contract.Schedule
     , sayColInterest
     , sayColPayment
     , sayColBalance
-    , sayColWithin
-    , sayColBeyond
     , sayColLine
     , sayColDue
     , sayColBasis
@@ -84,13 +82,41 @@ module Interface.Catalog.Contract.Schedule
     , sayBasis
     , sayNoInterest
     , sayUncertainMark
-    , sayNext
     , sayFinished
     , sayNoteUnmatched
     , sayNoteUncertain
     , sayBroken
     , sayColMayMove
     , scheduleDocumentKind
+    , sayNextReceived
+    , sayNextPaid
+    , sayBalanceNow
+    , sayEndsOn
+    , sayWarnFinal
+    , sayWarnEarly
+    , sayWarnOf
+    , sayTotalOf
+    , sayPastCount
+    , sayLaterCount
+    , sayMoreHint
+    , sayReasonHint
+    , sayReasonTitle
+    , sayLineNumber
+    , sayComputed
+    , sayDiffMore
+    , sayDiffLess
+    , sayDiffSame
+    , sayDiffPrincipal
+    , sayDiffRate
+    , sayDiffDays
+    , sayPeriodDays
+    , sayPeriodMonths
+    , sayRateByTerms
+    , sayRateByChange
+    , sayNoPayment
+    , sayTriedOnly
+    , sayBrokenTerms
+    , dayText
     , percentText
     , decimalText
     , plusSign
@@ -98,9 +124,11 @@ module Interface.Catalog.Contract.Schedule
 where
 
 import Data.Text (Text)
+import Data.Time.Calendar (Day, DayOfWeek (..))
 import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, settingsDirectory)
 
 import Data.Text qualified as T
+import Data.Time.Calendar qualified as Calendar
 
 import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Language (Language, localeOf)
@@ -199,14 +227,6 @@ sayColPayment lang = colPayment (localeOf lang)
 
 sayColBalance :: Language -> Text
 sayColBalance lang = colBalance (localeOf lang)
-
-
-sayColWithin :: Language -> Text
-sayColWithin lang = colWithin (localeOf lang)
-
-
-sayColBeyond :: Language -> Text
-sayColBeyond lang = colBeyond (localeOf lang)
 
 
 sayColLine :: Language -> Text
@@ -473,11 +493,6 @@ sayUncertainMark :: Language -> Text -> Text
 sayUncertainMark lang p0 = uncertainMark (localeOf lang) p0
 
 
--- | 引数：amount・day・interest・principal
-sayNext :: Language -> Text -> Text -> Text -> Text -> Text
-sayNext lang p0 p1 p2 p3 = next (localeOf lang) p0 p1 p2 p3
-
-
 sayFinished :: Language -> Text
 sayFinished lang = finished (localeOf lang)
 
@@ -496,3 +511,146 @@ sayBroken lang p0 = broken (localeOf lang) p0
 
 sayColMayMove :: Language -> Text
 sayColMayMove lang = colMayMove (localeOf lang)
+
+
+-- | 引数：amount・day・interest・principal
+sayNextReceived :: Language -> Text -> Text -> Text -> Text -> Text
+sayNextReceived lang p0 p1 p2 p3 = nextReceived (localeOf lang) p0 p1 p2 p3
+
+
+-- | 引数：amount・day・interest・principal
+sayNextPaid :: Language -> Text -> Text -> Text -> Text -> Text
+sayNextPaid lang p0 p1 p2 p3 = nextPaid (localeOf lang) p0 p1 p2 p3
+
+
+-- | 引数：balance・beyond・day・within
+sayBalanceNow :: Language -> Text -> Text -> Text -> Text -> Text
+sayBalanceNow lang p0 p1 p2 p3 = balanceNow (localeOf lang) p0 p1 p2 p3
+
+
+-- | 引数：count・day
+sayEndsOn :: Language -> Int -> Text -> Text
+sayEndsOn lang p0 p1 = endsOn (localeOf lang) p0 p1
+
+
+-- | 引数：amount・before
+sayWarnFinal :: Language -> Text -> Text -> Text
+sayWarnFinal lang p0 p1 = warnFinal (localeOf lang) p0 p1
+
+
+-- | 引数：agreed・planned
+sayWarnEarly :: Language -> Int -> Int -> Text
+sayWarnEarly lang p0 p1 = warnEarly (localeOf lang) p0 p1
+
+
+-- | 引数：id・warning
+sayWarnOf :: Language -> Text -> Text -> Text
+sayWarnOf lang p0 p1 = warnOf (localeOf lang) p0 p1
+
+
+-- | 引数：balance・beyond・side・within
+sayTotalOf :: Language -> Text -> Text -> Text -> Text -> Text
+sayTotalOf lang p0 p1 p2 p3 = totalOf (localeOf lang) p0 p1 p2 p3
+
+
+sayPastCount :: Language -> Int -> Text
+sayPastCount lang p0 = pastCount (localeOf lang) p0
+
+
+sayLaterCount :: Language -> Int -> Text
+sayLaterCount lang p0 = laterCount (localeOf lang) p0
+
+
+sayMoreHint :: Language -> Text -> Text
+sayMoreHint lang p0 = moreHint (localeOf lang) p0
+
+
+sayReasonHint :: Language -> Text -> Text
+sayReasonHint lang p0 = reasonHint (localeOf lang) p0
+
+
+-- | 引数：day・interest・line
+sayReasonTitle :: Language -> Text -> Text -> Text -> Text
+sayReasonTitle lang p0 p1 p2 = reasonTitle (localeOf lang) p0 p1 p2
+
+
+sayLineNumber :: Language -> Int -> Text
+sayLineNumber lang p0 = lineNumber (localeOf lang) p0
+
+
+sayComputed :: Language -> Text -> Text
+sayComputed lang p0 = computed (localeOf lang) p0
+
+
+-- | 引数：amount・reasons
+sayDiffMore :: Language -> Text -> Text -> Text
+sayDiffMore lang p0 p1 = diffMore (localeOf lang) p0 p1
+
+
+-- | 引数：amount・reasons
+sayDiffLess :: Language -> Text -> Text -> Text
+sayDiffLess lang p0 p1 = diffLess (localeOf lang) p0 p1
+
+
+sayDiffSame :: Language -> Text
+sayDiffSame lang = diffSame (localeOf lang)
+
+
+-- | 引数：after・before
+sayDiffPrincipal :: Language -> Text -> Text -> Text
+sayDiffPrincipal lang p0 p1 = diffPrincipal (localeOf lang) p0 p1
+
+
+-- | 引数：after・before
+sayDiffRate :: Language -> Text -> Text -> Text
+sayDiffRate lang p0 p1 = diffRate (localeOf lang) p0 p1
+
+
+-- | 引数：after・before
+sayDiffDays :: Language -> Text -> Text -> Text
+sayDiffDays lang p0 p1 = diffDays (localeOf lang) p0 p1
+
+
+sayPeriodDays :: Language -> Text -> Text
+sayPeriodDays lang p0 = periodDays (localeOf lang) p0
+
+
+-- | 引数：days・months
+sayPeriodMonths :: Language -> Text -> Int -> Text
+sayPeriodMonths lang p0 p1 = periodMonths (localeOf lang) p0 p1
+
+
+sayRateByTerms :: Language -> Text -> Text
+sayRateByTerms lang p0 = rateByTerms (localeOf lang) p0
+
+
+-- | 引数：day・reason・tx
+sayRateByChange :: Language -> Text -> Text -> Text -> Text
+sayRateByChange lang p0 p1 p2 = rateByChange (localeOf lang) p0 p1 p2
+
+
+sayNoPayment :: Language -> Text -> Text
+sayNoPayment lang p0 = noPayment (localeOf lang) p0
+
+
+sayTriedOnly :: Language -> Text
+sayTriedOnly lang = triedOnly (localeOf lang)
+
+
+-- | 日付と曜日。
+dayText :: Language -> Day -> Text
+dayText lang day = dayOfWeek locale (T.show day) (name locale)
+    where
+        locale = localeOf lang
+        name = case Calendar.dayOfWeek day of
+            Monday -> weekday1
+            Tuesday -> weekday2
+            Wednesday -> weekday3
+            Thursday -> weekday4
+            Friday -> weekday5
+            Saturday -> weekday6
+            Sunday -> weekday7
+
+
+sayBrokenTerms :: Language -> Text
+sayBrokenTerms lang = brokenTerms (localeOf lang)

@@ -1,6 +1,7 @@
 -- | 返済の条件を記録するコマンドの構文（設計書 6.34、DEC-045）。
 module Interface.Cli.LoanSpec (spec) where
 
+import Control.Monad (guard)
 import Data.Foldable (for_)
 import Data.Maybe (isNothing)
 import Data.Time.Calendar (fromGregorian)
@@ -45,7 +46,8 @@ convention =
 reading :: [String] -> Options -> Maybe LoanAction
 reading leading options = do
     result <- loanCommand (leading <> concat [[k, v] | (k, v) <- options])
-    snd <$> result
+    (attempt, action) <- snd <$> result
+    action <$ guard (attempt == Record)
 
 
 terms :: Options -> Maybe LoanAction
@@ -105,3 +107,25 @@ spec = describe "6.34 返済の条件の構文" $ do
             `shouldBe` Nothing
         reading ["prepay", "CTR-1", "--keep-payment"] (filter ((/= "--pay-interest") . fst) options)
             `shouldBe` Nothing
+    it "UX-010 marks a dry run, given once" $ do
+        let
+            tried options =
+                fmap (fst . snd)
+                    <$> loanCommand
+                        ( [ "prepay"
+                          , "CTR-1"
+                          , "--keep-payment"
+                          , "--on"
+                          , "2027-02-28"
+                          , "--amount"
+                          , "1"
+                          , "--pay-interest"
+                          , "now"
+                          , "--reason"
+                          , "r"
+                          ]
+                            <> options
+                        )
+        tried [] `shouldBe` Just (Just Record)
+        tried ["--dry-run"] `shouldBe` Just (Just DryRun)
+        tried ["--dry-run", "--dry-run"] `shouldBe` Just Nothing

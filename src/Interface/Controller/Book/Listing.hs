@@ -99,7 +99,7 @@ answer lang now root book = \case
                     (\l -> (l,) . fmap TE.decodeUtf8Lenient <$> openLocator book (S.locationLocator (S.locationInput l)))
                     (S.findActiveLocationsOf i (bookStorage state))
             pure (shown (presentLocations lang state rows))
-    LoanSchedule wanted asOf (Just out) ->
+    LoanSchedule wanted asOf (ScheduleFile out) ->
         case loanWanted lang (localDay (zonedTimeToLocalTime now)) book wanted asOf of
             Left lines' -> pure (Outcome (Notice Failed lines') 1)
             Right view -> case scheduleDocument lang state view of
@@ -212,7 +212,12 @@ answer lang now root book = \case
                     | view <- scheduleViews today asOf (openedTxHistory book) state
                     , maybe True ((`elem` contractCounterparty (contractContent (viewContract view)))) counterparty
                     ]
-            LoanSchedule wanted asOf _ -> presentLoanSchedule lang state known <$> loanWanted lang today book wanted asOf
+            LoanSchedule wanted asOf detail -> do
+                view <- loanWanted lang today book wanted asOf
+                case detail of
+                    OnePayment one -> presentPayments lang state known view one
+                    WholeSchedule -> Right (presentWholeSchedule lang state known view)
+                    _ -> Right (presentComingPayments lang state known view)
             OpenItems query -> do
                 past <- recorded (itemsAt query)
                 accountId <- traverse account (itemsAccount query)

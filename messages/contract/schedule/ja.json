@@ -56,13 +56,7 @@
     "text": "支払額（円）"
   },
   "colBalance": {
-    "text": "予定の残り（円）"
-  },
-  "colWithin": {
-    "text": "1年以内（円）"
-  },
-  "colBeyond": {
-    "text": "1年超（円）"
+    "text": "残り（円）"
   },
   "colLine": {
     "text": "回"
@@ -364,15 +358,6 @@
     },
     "text": "{day} *"
   },
-  "next": {
-    "$params": {
-      "day": "Text",
-      "amount": "Text",
-      "principal": "Text",
-      "interest": "Text"
-    },
-    "text": "次の期日：{day}、{amount}（元本 {principal}、利息 {interest}）"
-  },
   "finished": {
     "text": "この日以後の予定はありません。"
   },
@@ -390,5 +375,218 @@
   },
   "colMayMove": {
     "text": "期日が動く可能性"
+  },
+  "weekday1": {
+    "text": "月"
+  },
+  "weekday2": {
+    "text": "火"
+  },
+  "weekday3": {
+    "text": "水"
+  },
+  "weekday4": {
+    "text": "木"
+  },
+  "weekday5": {
+    "text": "金"
+  },
+  "weekday6": {
+    "text": "土"
+  },
+  "weekday7": {
+    "text": "日"
+  },
+  "dayOfWeek": {
+    "$params": {
+      "day": "Text",
+      "weekday": "Text"
+    },
+    "text": "{day}（{weekday}）"
+  },
+  "nextReceived": {
+    "$params": {
+      "day": "Text",
+      "amount": "Text",
+      "principal": "Text",
+      "interest": "Text"
+    },
+    "text": "次は {day}に{amount}を受け取る予定（元本 {principal}、利息 {interest}）"
+  },
+  "nextPaid": {
+    "$params": {
+      "day": "Text",
+      "amount": "Text",
+      "principal": "Text",
+      "interest": "Text"
+    },
+    "text": "次は {day}に{amount}を支払う予定（元本 {principal}、利息 {interest}）"
+  },
+  "balanceNow": {
+    "$params": {
+      "balance": "Text",
+      "within": "Text",
+      "beyond": "Text",
+      "day": "Text"
+    },
+    "text": "{day} の残り：{balance}（1年以内 {within}、1年超 {beyond}）"
+  },
+  "endsOn": {
+    "$params": {
+      "day": "Text",
+      "count": "Int"
+    },
+    "text": "{day} に完済（あと {count} 回）"
+  },
+  "warnFinal": {
+    "$params": {
+      "amount": "Text",
+      "before": "Text"
+    },
+    "text": "！ 最終回が{amount}に膨らみます（その前の回は {before}）。利率と回数に対して、毎回の額が足りません。"
+  },
+  "warnEarly": {
+    "$params": {
+      "planned": "Int",
+      "agreed": "Int"
+    },
+    "text": "！ 約束の {agreed} 回ではなく、{planned} 回で返し終わります。毎回の額を確かめてください。"
+  },
+  "warnOf": {
+    "$params": {
+      "id": "Text",
+      "warning": "Text"
+    },
+    "text": "{id}：{warning}"
+  },
+  "totalOf": {
+    "$params": {
+      "side": "Text",
+      "balance": "Text",
+      "within": "Text",
+      "beyond": "Text"
+    },
+    "text": "{side}の残りの合計：{balance}（1年以内 {within}、1年超 {beyond}）"
+  },
+  "pastCount": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "これより前の {count} 回は省略"
+  },
+  "laterCount": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "これより後の {count} 回は省略"
+  },
+  "moreHint": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "全部の回と条件：owl schedule show {id} --all"
+  },
+  "reasonHint": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "ある回の理由：owl schedule show {id} --payment 回|期日"
+  },
+  "reasonTitle": {
+    "$params": {
+      "line": "Text",
+      "day": "Text",
+      "interest": "Text"
+    },
+    "text": "{day}の利息が{interest}になる理由（{line}）"
+  },
+  "lineNumber": {
+    "$params": {
+      "n": "Int"
+    },
+    "text": "{n} 回目"
+  },
+  "computed": {
+    "$params": {
+      "basis": "Text"
+    },
+    "text": "  {basis}"
+  },
+  "diffMore": {
+    "$params": {
+      "amount": "Text",
+      "reasons": "Text"
+    },
+    "text": "  前の回より {amount}多い：{reasons}"
+  },
+  "diffLess": {
+    "$params": {
+      "amount": "Text",
+      "reasons": "Text"
+    },
+    "text": "  前の回より {amount}少ない：{reasons}"
+  },
+  "diffSame": {
+    "text": "  前の回と同じ利息"
+  },
+  "diffPrincipal": {
+    "$params": {
+      "before": "Text",
+      "after": "Text"
+    },
+    "text": "元本 {before} → {after}"
+  },
+  "diffRate": {
+    "$params": {
+      "before": "Text",
+      "after": "Text"
+    },
+    "text": "利率 {before} → {after}"
+  },
+  "diffDays": {
+    "$params": {
+      "before": "Text",
+      "after": "Text"
+    },
+    "text": "期間 {before} → {after}"
+  },
+  "periodDays": {
+    "$params": {
+      "days": "Text"
+    },
+    "text": "{days}日"
+  },
+  "periodMonths": {
+    "$params": {
+      "months": "Int",
+      "days": "Text"
+    },
+    "text": "{months}か月と{days}日"
+  },
+  "rateByTerms": {
+    "$params": {
+      "tx": "Text"
+    },
+    "text": "  利率のもと：契約したときの条件（{tx}）"
+  },
+  "rateByChange": {
+    "$params": {
+      "day": "Text",
+      "reason": "Text",
+      "tx": "Text"
+    },
+    "text": "  利率のもと：{day} からの変更（理由：{reason}、{tx}）"
+  },
+  "noPayment": {
+    "$params": {
+      "wanted": "Text"
+    },
+    "text": "この予定に {wanted} の回はありません。"
+  },
+  "triedOnly": {
+    "text": "まだ何も記録していません。この内容にすると、予定は次のようになります："
+  },
+  "brokenTerms": {
+    "text": "記録した条件から予定表を計算できません。"
   }
 }

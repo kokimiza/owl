@@ -4,6 +4,7 @@
 -}
 module Interface.Cli.Loan
     ( LoanAction (..)
+    , Attempt (..)
     , loanCommand
     )
 where
@@ -11,6 +12,7 @@ where
 import Control.Applicative ((<|>))
 import Control.Monad (guard)
 import Data.Char (isDigit)
+import Data.List (partition)
 import Data.Maybe (isJust, isNothing)
 import Data.Ratio ((%))
 import Text.Read (readMaybe)
@@ -33,13 +35,23 @@ data LoanAction
     deriving stock (Eq, Show)
 
 
+-- | 記録するか、記録した場合の予定を見るだけか。
+data Attempt = Record | DryRun
+    deriving stock (Eq, Show)
+
+
 -- | 契約のサブコマンドのうち、返済の条件に関わるもの。ほかのサブコマンドなら外側が 'Nothing'。
-loanCommand :: [String] -> Maybe (Maybe (FilePath, LoanAction))
+loanCommand :: [String] -> Maybe (Maybe (FilePath, (Attempt, LoanAction)))
 loanCommand = \case
-    "terms" : rest -> Just (terms rest)
-    "amend" : rest -> Just (amend rest)
-    "prepay" : rest -> Just (prepay rest)
+    "terms" : rest -> Just (attempted terms rest)
+    "amend" : rest -> Just (attempted amend rest)
+    "prepay" : rest -> Just (attempted prepay rest)
     _ -> Nothing
+    where
+        attempted form args = case partition (== "--dry-run") args of
+            ([], rest) -> fmap (Record,) <$> form rest
+            ([_], rest) -> fmap (DryRun,) <$> form rest
+            _ -> Nothing
 
 
 terms :: [String] -> Maybe (FilePath, LoanAction)

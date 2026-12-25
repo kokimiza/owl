@@ -21,7 +21,7 @@ import Application.Command.Contract.RecordPrepayment (recordPrepayment)
 import Application.Command.Contract.RegisterContract (registerContract)
 import Application.Command.Contract.TerminateContract (terminateContract)
 import Application.Command.Contract.UnlinkContractEvidence (unlinkContractEvidence)
-import Application.Command.Env (CommandEnv, Committed)
+import Application.Command.Env (CommandEnv, Committed (..))
 import Application.Command.Error (AppError)
 import Application.Port.Contract.AgreeTerms (responseAgreedContract)
 import Application.Port.Contract.AmendTerms (responseAmendedContract)
@@ -51,15 +51,18 @@ import Domain.Book
 import Domain.Contract (contractId)
 import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Contract
+import Interface.Catalog.Contract.Schedule (sayTriedOnly)
 import Interface.Catalog.Language (Language)
 import Interface.Cli (ContractAction (..), Subject)
-import Interface.Cli.Loan (LoanAction (..))
+import Interface.Cli.Loan (Attempt (..), LoanAction (..))
 import Interface.Controller.Subject (openAs)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Contract.List (presentContractRow, presentContracts)
+import Interface.Presenter.Contract.Schedule (presentComingPayments, warningTexts)
 import Interface.Presenter.Failure (labelsFor, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Query.ContractView (contractView, rowContract)
+import Query.ScheduleView (scheduleViews, viewContract)
 
 
 runContracts :: Language -> Subject -> KeyStore -> UUID -> FilePath -> ContractAction -> IO Outcome
@@ -103,18 +106,13 @@ run lang book = \case
         write
             (\env s -> unlinkContractEvidence env s (UnlinkContractEvidenceRequest shown evidence reason))
             (\response -> [unlinkedText lang (responseUnlinkedContract response)])
-    LoanTermsAction (AgreeTermsAction request) ->
-        write
-            (\env s -> agreeTerms env s request)
-            (\response -> [termsAgreedText lang (responseAgreedContract response)])
-    LoanTermsAction (AmendTermsAction request) ->
-        write
-            (\env s -> amendTerms env s request)
-            (\response -> [termsAmendedText lang (responseAmendedContract response)])
-    LoanTermsAction (RecordPrepaymentAction request) ->
-        write
-            (\env s -> recordPrepayment env s request)
-            (\response -> [prepaidText lang (responsePrepaidContract response)])
+    LoanTermsAction attempt action -> case action of
+        AgreeTermsAction request ->
+            onLoan attempt (\env s -> agreeTerms env s request) (termsAgreedText lang) responseAgreedContract
+        AmendTermsAction request ->
+            onLoan attempt (\env s -> amendTerms env s request) (termsAmendedText lang) responseAmendedContract
+        RecordPrepaymentAction request ->
+            onLoan attempt (\env s -> recordPrepayment env s request) (prepaidText lang) responsePrepaidContract
     where
         state = openedState book
         success shown = Outcome (Notice Succeeded shown) 0
@@ -127,3 +125,39 @@ run lang book = \case
             runUseCase book useCase >>= \case
                 Left failure -> pure (Outcome (presentFailure lang (labelsFor state) failure) 1)
                 Right (_, response) -> pure (success (shown response))
+        -- 記録しても、試すだけでも、その結果の予定の注意を必ず見せる
+        onLoan
+            :: forall r
+             . Attempt
+            -> (CommandEnv -> BookState -> Either AppError (Committed r))
+            -> (Text -> Text)
+            -> (r -> Text)
+            -> IO Outcome
+        onLoan attempt useCase done contractOf = do
+            today <- localDay . zonedTimeToLocalTime <$> getZonedTime
+            let
+                viewIn history after shown =
+                    [ view
+                    | Right i <- [resolveContract (bookContracts after) shown]
+                    , view <- scheduleViews today Nothing history after
+                    , contractId (viewContract view) == i
+                    ]
+                refused failure = Outcome (presentFailure lang (labelsFor state) failure) 1
+            case attempt of
+                Record ->
+                    runUseCase book useCase >>= \case
+                        Left failure -> pure (refused failure)
+                        Right (saved, response) ->
+                            let
+                                views = viewIn (openedTxHistory saved) (openedState saved) (contractOf response)
+                            in
+                                pure (success (done (contractOf response) : foldMap (warningTexts lang) views))
+                DryRun ->
+                    either
+                        refused
+                        (\planned -> success (tried (committedState planned) (contractOf (committedResponse planned))))
+                        <$> planUseCase book useCase
+                    where
+                        tried after shown =
+                            sayTriedOnly lang
+                                : foldMap (presentComingPayments lang after []) (viewIn (openedTxHistory book) after shown)

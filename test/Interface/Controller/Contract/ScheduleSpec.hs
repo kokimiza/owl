@@ -1,6 +1,7 @@
 -- | 返済の条件の記録と照会を、実際の帳簿で動かす（設計書 6.34.7）。
 module Interface.Controller.Contract.ScheduleSpec (spec) where
 
+import Brick.Widgets.Core (textWidth)
 import Data.Foldable (for_)
 import Data.Text (Text)
 import System.FilePath ((</>))
@@ -47,6 +48,35 @@ termsOf contract =
         <> ["--interest", "arrears", "--round", "down"]
 
 
+-- | 300 万円を年 3% で、毎月 @payment@ 円ずつ 80 回で返す。
+longLoan :: String -> String -> [String]
+longLoan payment contract =
+    [ "contract"
+    , "terms"
+    , contract
+    , "--borrowed"
+    , "--principal"
+    , "3000000"
+    , "--date"
+    , "2027-01-31"
+    , "--rate"
+    , "3"
+    ]
+        <> [ "--repay"
+           , "level:" <> payment
+           , "--first"
+           , "2027-02-28"
+           , "--due"
+           , "month-end"
+           , "--every"
+           , "1"
+           , "--times"
+           , "80"
+           ]
+        <> ["--holiday", "keep", "--day-count", "365", "--count-ends", "last", "--count-to", "original"]
+        <> ["--interest", "arrears", "--round", "down"]
+
+
 contains :: Text -> [Text] -> Expectation
 contains shown parts = for_ parts \part -> (part, T.isInfixOf part shown) `shouldBe` (part, True)
 
@@ -60,24 +90,75 @@ idOf outcome =
 
 spec :: Spec
 spec = describe "6.34.7 owl schedule" $ do
-    it "FR-SCH-002 FR-SCH-009 answers when, how much and why, and says what it does not know" $
+    it "FR-SCH-009 answers when and how much first, then why, and says what it does not know" $
         withCommands \_ run -> do
             contract <- run (addLoan "運転資金の貸付") >>= idOf
             agreed <- run (termsOf contract)
             (outcomeExit agreed, said agreed) `shouldSatisfy` ((== 0) . fst)
             listed <- run ["schedule", "--as-of", "2027-03-01"]
             outcomeExit listed `shouldBe` 0
-            contains (said listed) ["運転資金の貸付", "2027-03-31", "252,325", "750,000", "not matched"]
+            contains
+                (said listed)
+                [ "運転資金の貸付"
+                , "2027-03-31"
+                , "252,325"
+                , "750,000"
+                , "Lent: JPY 750,000 in total (due within 1 year JPY 750,000, after that JPY 0)"
+                , "not matched"
+                ]
             shown <- run ["schedule", "show", contract, "--as-of", "2027-03-01"]
             contains
                 (said shown)
-                [ "JPY 1,000,000 on 2027-01-31"
-                , "3.65%"
-                , "last day counted, first day not"
-                , "1,000,000 × 3.65% × 28/365 = 2,800"
-                , "Next: 2027-03-31, JPY 252,325 (principal JPY 250,000, interest JPY 2,325)"
-                , "TX-"
+                [ "Next: you receive JPY 252,325 on 2027-03-31 (Wed) (principal JPY 250,000, interest JPY 2,325)"
+                , "Ends on 2027-05-31, 3 payment(s) to go"
+                , "1 earlier due date(s) not shown"
+                , "750,000 × 3.65% × 31/365 = 2,325"
+                , "JPY 475 less than the payment before: principal 1,000,000 → 750,000, period 28 days → 31 days"
+                , "Rate set by the original terms (TX-"
+                , "--all"
                 ]
+    it "FR-SCH-002 shows every payment and the terms on request, and the reason for any one of them" $
+        withCommands \_ run -> do
+            contract <- run (addLoan "運転資金の貸付") >>= idOf
+            _ <- run (termsOf contract)
+            whole <- said <$> run ["schedule", "show", contract, "--as-of", "2027-03-01", "--all"]
+            contains whole ["2027-02-28", "2027-05-31", "3.65%", "last day counted, first day not", "TX-"]
+            for_ ["1", "2027-02-28"] \one -> do
+                reasoned <- run ["schedule", "show", contract, "--payment", one]
+                outcomeExit reasoned `shouldBe` 0
+                contains (said reasoned) ["1,000,000 × 3.65% × 28/365 = 2,800"]
+            for_ ["5", "0", "2027-03-01"] \missing -> do
+                refused <- run ["schedule", "show", contract, "--payment", missing]
+                (outcomeExit refused, T.isInfixOf (T.pack missing) (said refused)) `shouldBe` (1, True)
+    it "UX-006 keeps a long schedule short, and its table within 80 columns" $
+        withCommands \_ run -> do
+            contract <- run (addLoan "設備の借入") >>= idOf
+            _ <- run (longLoan "42000" contract)
+            shown <- said <$> run ["schedule", "show", contract, "--as-of", "2027-03-01"]
+            contains shown ["later payment(s) not shown"]
+            length (T.lines shown) `shouldSatisfy` (< 45)
+            maximum (0 : [textWidth l | l <- T.lines shown, "20" `T.isInfixOf` T.take 8 l])
+                `shouldSatisfy` (<= 80)
+    it "UX-010 shows what a change would do before recording it, and warns of a swollen last payment" $
+        withCommands \_ run -> do
+            contract <- run (addLoan "設備の借入") >>= idOf
+            tried <- run (longLoan "30000" contract <> ["--dry-run"])
+            outcomeExit tried `shouldBe` 0
+            contains (said tried) ["Nothing was recorded", "The last payment is JPY"]
+            none <- run ["schedule"]
+            contains (said none) ["owl contract terms"]
+            recorded <- run (longLoan "30000" contract)
+            contains (said recorded) ["Repayment terms recorded", "The last payment is JPY"]
+            listed <- run ["schedule"]
+            contains (said listed) [T.pack contract <> ": ! The last payment is JPY"]
+            fitting <- run (addLoan "別の借入") >>= idOf >>= run . longLoan "42000"
+            T.isInfixOf "The last payment" (said fitting) `shouldBe` False
+    it "a dry run refuses what recording would refuse" $
+        withCommands \_ run -> do
+            contract <- run (addLoan "設備の借入") >>= idOf
+            refused <- run (longLoan "10" contract <> ["--dry-run"])
+            outcomeExit refused `shouldBe` 1
+            contains (said refused) ["E-SCH-016"]
     it "FR-SCH-005 shows each change with its day and reason" $
         withCommands \_ run -> do
             contract <- run (addLoan "運転資金の貸付") >>= idOf
@@ -91,16 +172,18 @@ spec = describe "6.34.7 owl schedule" $ do
                         <> ["--pay-interest", "now", "--reason", "余裕"]
                     )
             outcomeExit prepaid `shouldBe` 0
-            shown <- said <$> run ["schedule", "show", "運転資金"]
+            whole <- said <$> run ["schedule", "show", "運転資金", "--all"]
             contains
-                shown
-                [ "2027-03-11  interest rate becomes 7.3%"
-                , "見直し"
-                , "prepayment of JPY 100,000"
-                , "余裕"
-                , "10/365 + 750,000 × 7.3% × 21/365"
+                whole
+                ["2027-03-11  interest rate becomes 7.3%", "見直し", "prepayment of JPY 100,000", "余裕"]
+            second <- said <$> run ["schedule", "show", "運転資金", "--payment", "2"]
+            contains
+                second
+                [ "10/365 + 750,000 × 7.3% × 21/365"
+                , "rate 3.65% → 3.65% + 7.3%"
+                , "Rate set by the change on 2027-03-11 (reason: 見直し; TX-"
                 ]
-            past <- said <$> run ["schedule", "show", contract, "--as-of", "2027-03-10"]
+            past <- said <$> run ["schedule", "show", contract, "--as-of", "2027-03-10", "--all"]
             T.isInfixOf "7.3%" past `shouldBe` False
     it "asks for an ID when a word matches more than one contract, and explains an unknown one" $
         withCommands \_ run -> do

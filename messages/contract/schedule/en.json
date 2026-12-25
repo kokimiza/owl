@@ -56,13 +56,7 @@
     "text": "Payment (yen)"
   },
   "colBalance": {
-    "text": "Planned balance (yen)"
-  },
-  "colWithin": {
-    "text": "Within 1 year (yen)"
-  },
-  "colBeyond": {
-    "text": "After 1 year (yen)"
+    "text": "Balance (yen)"
   },
   "colLine": {
     "text": "No."
@@ -318,7 +312,7 @@
     "text": "At start"
   },
   "prepaymentLine": {
-    "text": "Prepayment"
+    "text": "Prepaid"
   },
   "segment": {
     "$params": {
@@ -364,15 +358,6 @@
     },
     "text": "{day} *"
   },
-  "next": {
-    "$params": {
-      "day": "Text",
-      "amount": "Text",
-      "principal": "Text",
-      "interest": "Text"
-    },
-    "text": "Next: {day}, {amount} (principal {principal}, interest {interest})"
-  },
   "finished": {
     "text": "No payments are planned on or after this day."
   },
@@ -390,5 +375,218 @@
   },
   "colMayMove": {
     "text": "Due date may move"
+  },
+  "weekday1": {
+    "text": "Mon"
+  },
+  "weekday2": {
+    "text": "Tue"
+  },
+  "weekday3": {
+    "text": "Wed"
+  },
+  "weekday4": {
+    "text": "Thu"
+  },
+  "weekday5": {
+    "text": "Fri"
+  },
+  "weekday6": {
+    "text": "Sat"
+  },
+  "weekday7": {
+    "text": "Sun"
+  },
+  "dayOfWeek": {
+    "$params": {
+      "day": "Text",
+      "weekday": "Text"
+    },
+    "text": "{day} ({weekday})"
+  },
+  "nextReceived": {
+    "$params": {
+      "day": "Text",
+      "amount": "Text",
+      "principal": "Text",
+      "interest": "Text"
+    },
+    "text": "Next: you receive {amount} on {day} (principal {principal}, interest {interest})"
+  },
+  "nextPaid": {
+    "$params": {
+      "day": "Text",
+      "amount": "Text",
+      "principal": "Text",
+      "interest": "Text"
+    },
+    "text": "Next: you pay {amount} on {day} (principal {principal}, interest {interest})"
+  },
+  "balanceNow": {
+    "$params": {
+      "balance": "Text",
+      "within": "Text",
+      "beyond": "Text",
+      "day": "Text"
+    },
+    "text": "Balance on {day}: {balance} (due within 1 year {within}, after that {beyond})"
+  },
+  "endsOn": {
+    "$params": {
+      "day": "Text",
+      "count": "Int"
+    },
+    "text": "Ends on {day}, {count} payment(s) to go"
+  },
+  "warnFinal": {
+    "$params": {
+      "amount": "Text",
+      "before": "Text"
+    },
+    "text": "! The last payment is {amount}, while the one before it is {before}. The regular payment is too small for the rate and the number of payments."
+  },
+  "warnEarly": {
+    "$params": {
+      "planned": "Int",
+      "agreed": "Int"
+    },
+    "text": "! Repaid in {planned} payment(s), not the agreed {agreed}. Check the payment amount."
+  },
+  "warnOf": {
+    "$params": {
+      "id": "Text",
+      "warning": "Text"
+    },
+    "text": "{id}: {warning}"
+  },
+  "totalOf": {
+    "$params": {
+      "side": "Text",
+      "balance": "Text",
+      "within": "Text",
+      "beyond": "Text"
+    },
+    "text": "{side}: {balance} in total (due within 1 year {within}, after that {beyond})"
+  },
+  "pastCount": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "{count} earlier due date(s) not shown"
+  },
+  "laterCount": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "{count} later payment(s) not shown"
+  },
+  "moreHint": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Every payment and the terms: owl schedule show {id} --all"
+  },
+  "reasonHint": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "The reason for a payment: owl schedule show {id} --payment N|DATE"
+  },
+  "reasonTitle": {
+    "$params": {
+      "line": "Text",
+      "day": "Text",
+      "interest": "Text"
+    },
+    "text": "Why the interest on {day} is {interest} ({line})"
+  },
+  "lineNumber": {
+    "$params": {
+      "n": "Int"
+    },
+    "text": "payment {n}"
+  },
+  "computed": {
+    "$params": {
+      "basis": "Text"
+    },
+    "text": "  {basis}"
+  },
+  "diffMore": {
+    "$params": {
+      "amount": "Text",
+      "reasons": "Text"
+    },
+    "text": "  {amount} more than the payment before: {reasons}"
+  },
+  "diffLess": {
+    "$params": {
+      "amount": "Text",
+      "reasons": "Text"
+    },
+    "text": "  {amount} less than the payment before: {reasons}"
+  },
+  "diffSame": {
+    "text": "  Same interest as the payment before"
+  },
+  "diffPrincipal": {
+    "$params": {
+      "before": "Text",
+      "after": "Text"
+    },
+    "text": "principal {before} → {after}"
+  },
+  "diffRate": {
+    "$params": {
+      "before": "Text",
+      "after": "Text"
+    },
+    "text": "rate {before} → {after}"
+  },
+  "diffDays": {
+    "$params": {
+      "before": "Text",
+      "after": "Text"
+    },
+    "text": "period {before} → {after}"
+  },
+  "periodDays": {
+    "$params": {
+      "days": "Text"
+    },
+    "text": "{days} days"
+  },
+  "periodMonths": {
+    "$params": {
+      "months": "Int",
+      "days": "Text"
+    },
+    "text": "{months} months and {days} days"
+  },
+  "rateByTerms": {
+    "$params": {
+      "tx": "Text"
+    },
+    "text": "  Rate set by the original terms ({tx})"
+  },
+  "rateByChange": {
+    "$params": {
+      "day": "Text",
+      "reason": "Text",
+      "tx": "Text"
+    },
+    "text": "  Rate set by the change on {day} (reason: {reason}; {tx})"
+  },
+  "noPayment": {
+    "$params": {
+      "wanted": "Text"
+    },
+    "text": "There is no payment {wanted} in this schedule."
+  },
+  "triedOnly": {
+    "text": "Nothing was recorded. With this change, the schedule would be:"
+  },
+  "brokenTerms": {
+    "text": "The schedule cannot be computed from the recorded terms."
   }
 }

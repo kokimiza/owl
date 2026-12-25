@@ -5,7 +5,10 @@
 -}
 module Interface.Presenter.Contract.Schedule
     ( presentScheduleList
-    , presentLoanSchedule
+    , presentComingPayments
+    , presentWholeSchedule
+    , presentPayments
+    , warningTexts
     , presentCandidates
     , scheduleDocument
     , scheduleNotes
@@ -13,6 +16,7 @@ module Interface.Presenter.Contract.Schedule
 where
 
 import Data.List (intersperse)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
@@ -35,7 +39,7 @@ import Query.Export (ExportDocument (..), ExportFormat (..), ExportTable (..), E
 import Query.ScheduleView
 
 
--- | 契約ごとの、次の期日と残り。
+-- | 契約ごとの、次の期日と残り。最後に、貸付と借入のそれぞれの合計を示す。
 presentScheduleList :: Language -> BookState -> Day -> [ScheduleView] -> [Text]
 presentScheduleList lang state day = \case
     [] -> [sayEmpty lang]
@@ -49,17 +53,28 @@ presentScheduleList lang state day = \case
                     , sayColCounterparty
                     , sayColSide
                     , sayColNext
-                    , sayColPrincipal
-                    , sayColInterest
                     , sayColPayment
                     , sayColBalance
-                    , sayColWithin
-                    , sayColBeyond
                     ]
                 )
                 (map row views)
-                <> [sayBroken lang (idOf view) | view <- views, Left _ <- [viewLines view]]
+                <> foldMap totals [Lent, Borrowed]
+                <> [sayWarnOf lang (idOf view) warning | view <- views, warning <- warningTexts lang view]
                 <> notes lang (foldMap (foldMap pure . nextLine) views)
+        where
+            totals one =
+                [ sayTotalOf
+                    lang
+                    (total (foldMap both known))
+                    (total (map snd known))
+                    (sideText lang one)
+                    (total (map fst known))
+                | let
+                    known = [due | view <- views, side (viewTerms view) == one, Just due <- [principalDue view]]
+                , not (null known)
+                ]
+            both (within, beyond) = [within, beyond]
+            total = moneyText lang . Money JPY . sum . map minor
     where
         idOf = displayContractIn (bookContracts state) . contractId . viewContract
         none = sayNoValue lang
@@ -70,31 +85,186 @@ presentScheduleList lang state day = \case
             in
                 [ idOf view
                 , contractTitle (contractContent (viewContract view))
-                , maybe none id (viewCounterpartyName view)
+                , fromMaybe none (viewCounterpartyName view)
                 , sideText lang (side (viewTerms view))
                 , maybe none (dueText lang) next
-                , yen (principal <$> next)
-                , yen (interestAmount <$> next)
                 , yen (paymentOf <$> next)
                 , yen (plannedBalance view)
-                , yen (fst <$> principalDue view)
-                , yen (snd <$> principalDue view)
                 ]
 
 
--- | 一つの契約の条件・変更・全回と根拠。
-presentLoanSchedule :: Language -> BookState -> [Id 'KTx] -> ScheduleView -> [Text]
-presentLoanSchedule lang state known view =
+-- | 答え（次の期日・残り・注意）、近い回、次の回の理由。残りは件数だけを示す（UX-006）。
+presentComingPayments :: Language -> BookState -> [Id 'KTx] -> ScheduleView -> [Text]
+presentComingPayments lang state known view =
+    headingLines lang state view
+        <> answerLines lang view
+        <> case viewLines view of
+            Left _ -> []
+            Right _ ->
+                [T.empty]
+                    <> [sayPastCount lang (length past) | not (null past)]
+                    <> (if null coming then [] else paymentTable lang shownLines)
+                    <> [sayLaterCount lang later | later > 0]
+                    <> foldMap (\l -> T.empty : reasonLines lang known (explainPayment view l)) (nextLine view)
+                    <> [T.empty, sayMoreHint lang ident, sayReasonHint lang ident]
+        <> scheduleNotes lang view
+    where
+        ident = displayContractIn (bookContracts state) (contractId (viewContract view))
+        (past, coming) = comingLines view
+        (shownLines, rest) = splitAt comingLimit coming
+        later = length rest
+        comingLimit = 12
+
+
+-- | 条件・変更・全部の回。
+presentWholeSchedule :: Language -> BookState -> [Id 'KTx] -> ScheduleView -> [Text]
+presentWholeSchedule lang state known view =
+    headingLines lang state view
+        <> termsLines lang state known view
+        <> answerLines lang view
+        <> either (const []) (\planned -> T.empty : paymentTable lang planned) (viewLines view)
+        <> [ T.empty
+           , sayReasonHint lang (displayContractIn (bookContracts state) (contractId (viewContract view)))
+           ]
+        <> scheduleNotes lang view
+
+
+-- | 指した回の理由。回の番号か期日で指し、同じ日に繰上返済があれば両方を示す。
+presentPayments
+    :: Language -> BookState -> [Id 'KTx] -> ScheduleView -> PaymentChoice -> Either [Text] [Text]
+presentPayments lang state known view wanted = case filter chosen (either (const []) id (viewLines view)) of
+    [] -> Left [sayNoPayment lang (either T.show T.show wanted)]
+    found ->
+        Right
+            ( headingLines lang state view
+                <> foldMap
+                    (\l -> T.empty : paymentTable lang [l] <> reasonLines lang known (explainPayment view l))
+                    found
+                <> notes lang found
+            )
+    where
+        chosen l = case wanted of
+            Left n -> lineKey l == Installment n
+            Right day -> dueOn l == day
+
+
+headingLines :: Language -> BookState -> ScheduleView -> [Text]
+headingLines lang state view =
     [ sayTitle
         lang
         (displayContractIn (bookContracts state) (contractId contract))
         (contractTitle (contractContent contract))
-    , sayCounterparty lang (maybe (sayNoValue lang) id (viewCounterpartyName view))
-    , case opening terms of
-        AtInception day amount -> sayInception lang (moneyText lang (toMoney amount)) (T.show day) (sideText lang (side terms))
-        CarriedIn day amount -> sayCarriedIn lang (moneyText lang (toMoney amount)) (T.show day) (sideText lang (side terms))
+    , sayCounterparty lang (fromMaybe (sayNoValue lang) (viewCounterpartyName view))
+    , case opening (viewTerms view) of
+        AtInception day amount -> sayInception lang (money amount) (T.show day) sided
+        CarriedIn day amount -> sayCarriedIn lang (money amount) (T.show day) sided
     ]
-        <> [sayRate lang (percentText rate) | (_, rate) <- foldMap pure (rates terms)]
+    where
+        contract = viewContract view
+        money = moneyText lang . toMoney
+        sided = sideText lang (side (viewTerms view))
+
+
+-- | 次はいつ・いくらか、残りはいくらか、いつ終わるか、気を付けることは何か。
+answerLines :: Language -> ScheduleView -> [Text]
+answerLines lang view = case viewLines view of
+    Left _ -> [sayBrokenTerms lang]
+    Right _ ->
+        maybe [sayFinished lang] (\l -> nextText l : ending) (nextLine view)
+            <> foldMap balanceText ((,) <$> plannedBalance view <*> principalDue view)
+            <> warningTexts lang view
+    where
+        money = moneyText lang
+        nextText l =
+            (case side (viewTerms view) of Lent -> sayNextReceived; Borrowed -> sayNextPaid)
+                lang
+                (money (paymentOf l))
+                (marked lang l (dayText lang (dueOn l)))
+                (money (interestAmount l))
+                (money (principal l))
+        ending = case reverse (snd (comingLines view)) of
+            final : before -> [sayEndsOn lang (length before + 1) (T.show (dueOn final))]
+            [] -> []
+        balanceText (balance, (within, beyond)) =
+            [sayBalanceNow lang (money balance) (money beyond) (T.show (viewReference view)) (money within)]
+
+
+-- | 予定の注意の文。登録・変更の結果にも同じ文を示す。
+warningTexts :: Language -> ScheduleView -> [Text]
+warningTexts lang = map text . scheduleWarnings
+    where
+        text = \case
+            FinalPaymentLarger final before ->
+                sayWarnFinal lang (moneyText lang (paymentOf final)) (moneyText lang (paymentOf before))
+            EndsEarlier planned agreed -> sayWarnEarly lang agreed planned
+
+
+paymentTable :: Language -> [PlannedLine] -> [Text]
+paymentTable lang planned =
+    renderTable
+        (map ($ lang) [sayColLine, sayColDue, sayColPayment, sayColPrincipal, sayColInterest, sayColBalance])
+        [ [ lineText lang (lineKey l)
+          , dueText lang l
+          , yen (paymentOf l)
+          , yen (principal l)
+          , yen (interestAmount l)
+          , yen (remaining l)
+          ]
+        | l <- planned
+        ]
+    where
+        yen = groupDigits . minor
+
+
+-- | 利息の計算と、前の回から変わった理由、利率を決めた記録。
+reasonLines :: Language -> [Id 'KTx] -> PaymentExplanation -> [Text]
+reasonLines lang known explanation =
+    sayReasonTitle
+        lang
+        (T.show (dueOn l))
+        (moneyText lang (interestAmount l))
+        (lineName lang (lineKey l))
+        : sayComputed lang (basisText lang (calculation l))
+        : foldMap comparison (explainedPrevious explanation)
+            <> [ maybe
+                    (sayRateByTerms lang (txText (explainedTermsIn explanation)))
+                    ( \(AmendmentView recorded tx) ->
+                        sayRateByChange
+                            lang
+                            (T.show (effectiveOn (recordedAmendment recorded)))
+                            (reasonToText (amendmentReason recorded))
+                            (txText tx)
+                    )
+                    (explainedRateChange explanation)
+               ]
+    where
+        l = explainedLine explanation
+        txText = maybe (sayNoValue lang) (displayIdAmong known)
+        comparison before =
+            let
+                change = minor (interestAmount l) - minor (interestAmount before)
+                amount = moneyText lang (Money (currency (interestAmount l)) (abs change))
+                reasons = joinTexts lang (map differenceText (explainedDifferences explanation))
+            in
+                [ case compare change 0 of
+                    GT -> sayDiffMore lang amount reasons
+                    LT -> sayDiffLess lang amount reasons
+                    EQ -> sayDiffSame lang
+                ]
+        differenceText = \case
+            PrincipalDiffers a b -> sayDiffPrincipal lang (values yen b) (values yen a)
+            RateDiffers a b -> sayDiffRate lang (values percentText b) (values percentText a)
+            PeriodDiffers a b -> sayDiffDays lang (periodText b) (periodText a)
+        values one = T.intercalate plusSign . map one
+        yen = groupDigits . minor
+        periodText (months, days)
+            | months == 0 = sayPeriodDays lang (T.show days)
+            | otherwise = sayPeriodMonths lang (T.show days) months
+
+
+termsLines :: Language -> BookState -> [Id 'KTx] -> ScheduleView -> [Text]
+termsLines lang state known view =
+    [sayRate lang (percentText rate) | (_, rate) <- foldMap pure (rates terms)]
         <> [ sayRepayment lang (methodText lang (repayment terms))
            , sayDues lang (dueRuleText lang (dueDates terms))
            , sayConvention
@@ -111,43 +281,12 @@ presentLoanSchedule lang state known view =
                 then []
                 else sayChanges lang : map changeText (viewAmendments view)
            )
-        <> case viewLines view of
-            Left _ -> [sayBroken lang (displayContractIn (bookContracts state) (contractId contract))]
-            Right planned ->
-                T.empty
-                    : renderTable
-                        ( map
-                            ($ lang)
-                            [ sayColLine
-                            , sayColDue
-                            , sayColPrincipal
-                            , sayColInterest
-                            , sayColPayment
-                            , sayColBalance
-                            , sayColBasis
-                            ]
-                        )
-                        (map row planned)
-                        <> [T.empty, maybe (sayFinished lang) nextText (nextLine view)]
-                        <> notes lang planned
     where
         contract = viewContract view
         terms = viewTerms view
         convention = interest terms
         txText = maybe (sayNoValue lang) (displayIdAmong known)
         money = moneyText lang
-        nextText l =
-            sayNext lang (money (paymentOf l)) (dueText lang l) (money (interestAmount l)) (money (principal l))
-        row l =
-            [ lineText lang (lineKey l)
-            , dueText lang l
-            , yen (principal l)
-            , yen (interestAmount l)
-            , yen (paymentOf l)
-            , yen (remaining l)
-            , basisText lang (calculation l)
-            ]
-        yen = groupDigits . minor
         changeText (AmendmentView recorded tx) =
             sayChangeLine
                 lang
@@ -182,7 +321,7 @@ presentCandidates lang state word = \case
         sayCandidates lang word
             : [ sayCandidate
                     lang
-                    (maybe (sayNoValue lang) id (viewCounterpartyName view))
+                    (fromMaybe (sayNoValue lang) (viewCounterpartyName view))
                     (displayContractIn (bookContracts state) (contractId (viewContract view)))
                     (contractTitle (contractContent (viewContract view)))
               | view <- views
@@ -240,6 +379,13 @@ scheduleNotes :: Language -> ScheduleView -> [Text]
 scheduleNotes lang = notes lang . either (const []) id . viewLines
 
 
+-- | 文の中で回を指す言い方。
+lineName :: Language -> LineKey -> Text
+lineName lang = \case
+    Installment n -> sayLineNumber lang n
+    key -> lineText lang key
+
+
 lineText :: Language -> LineKey -> Text
 lineText lang = \case
     Installment n -> sayInstallment lang n
@@ -252,7 +398,12 @@ notes lang shown = [sayNoteUncertain lang | any dueUncertain shown] <> [sayNoteU
 
 
 dueText :: Language -> PlannedLine -> Text
-dueText lang l = (if dueUncertain l then sayUncertainMark lang else id) (T.show (dueOn l))
+dueText lang l = marked lang l (T.show (dueOn l))
+
+
+-- | 期日が動くかもしれない回の日付に印を付ける。
+marked :: Language -> PlannedLine -> Text -> Text
+marked lang l = if dueUncertain l then sayUncertainMark lang else id
 
 
 sideText :: Language -> FinancingSide -> Text

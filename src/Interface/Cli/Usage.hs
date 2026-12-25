@@ -117,13 +117,13 @@ commandForms = \case
         , "owl contract terminate ID --on DATE --reason REASON [--book DIR]"
         , "owl contract link-evidence ID EVIDENCE --reason REASON [--book DIR]"
         , "owl contract unlink-evidence ID EVIDENCE --reason REASON [--book DIR]"
-        , "owl contract terms ID (--lent | --borrowed) --principal JPY --date DATE [--carried-in] --rate PERCENT --repay level:JPY|principal:JPY|maturity DUES (COUNTING --interest arrears|advance | --same-as ID) [--book DIR]"
-        , "owl contract amend ID --on DATE (--rate PERCENT | --repay level:JPY|principal:JPY|maturity | DUES | COUNTING) --reason REASON [--book DIR]"
-        , "owl contract prepay ID --on DATE --amount JPY (--keep-payment | --reduce-payment-to JPY) --pay-interest now|next-due --reason REASON [--book DIR]"
+        , "owl contract terms ID (--lent | --borrowed) --principal JPY --date DATE [--carried-in] --rate PERCENT --repay level:JPY|principal:JPY|maturity DUES (COUNTING --interest arrears|advance | --same-as ID) [--dry-run] [--book DIR]"
+        , "owl contract amend ID --on DATE (--rate PERCENT | --repay level:JPY|principal:JPY|maturity | DUES | COUNTING) --reason REASON [--dry-run] [--book DIR]"
+        , "owl contract prepay ID --on DATE --amount JPY (--keep-payment | --reduce-payment-to JPY) --pay-interest now|next-due --reason REASON [--dry-run] [--book DIR]"
         ]
     Schedule ->
         [ "owl schedule [--as-of DATE] [--counterparty CP] [--book DIR]"
-        , "owl schedule show CONTRACT [--as-of DATE] [--csv NEW_FILE] [--book DIR]"
+        , "owl schedule show CONTRACT [--as-of DATE] [--all | --payment N|DATE | --csv NEW_FILE] [--book DIR]"
         ]
     DeadlinesCommand ->
         [ "owl deadlines [--from DATE --to DATE] [--all] [--book DIR]"

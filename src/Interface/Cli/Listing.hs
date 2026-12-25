@@ -5,6 +5,7 @@
 -}
 module Interface.Cli.Listing
     ( Listing (..)
+    , ScheduleDetail (..)
     , RecordQuery (..)
     , MasterTable (..)
     , SubaccountScope (..)
@@ -15,6 +16,7 @@ module Interface.Cli.Listing
     )
 where
 
+import Control.Applicative ((<|>))
 import Control.Monad (guard)
 import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
@@ -25,10 +27,25 @@ import Data.Text qualified as T
 
 import Domain.Book.Account (AccountType (..))
 import Interface.Cli.Args
+import Query.ScheduleView (PaymentChoice)
 import Query.Traceability (NodeKind (..))
 
 
--- | 記録を読む操作。識別子はまだ解決していない文字列。
+{- | 記録を読む操作。識別子はまだ解決していない文字列。
+| 一つの契約の予定の見せ方。
+-}
+data ScheduleDetail
+    = -- | 答えと、近い回
+      ComingPayments
+    | -- | 条件と、全部の回
+      WholeSchedule
+    | -- | 一つの回の理由
+      OnePayment PaymentChoice
+    | -- | 全部の回を CSV に書く
+      ScheduleFile FilePath
+    deriving stock (Eq, Show)
+
+
 data Listing
     = -- | 条件に合う記録の一覧
       Records RecordQuery
@@ -52,8 +69,8 @@ data Listing
     | OpenItems ItemQuery
     | -- | 契約ごとの次の返済。基準の日・取引先
       LoanSchedules (Maybe Day) (Maybe Text)
-    | -- | 一つの契約の全回と根拠。契約（ID・題名・取引先の名前）・基準の日・CSV の書き先
-      LoanSchedule Text (Maybe Day) (Maybe FilePath)
+    | -- | 一つの契約の全回と根拠。契約（ID・題名・取引先の名前）・基準の日・見せ方
+      LoanSchedule Text (Maybe Day) ScheduleDetail
     | UnresolvedObservations
     | -- | 観測の照合候補
       MatchesFor Text
@@ -132,10 +149,17 @@ listing = \case
     "review" : rest -> Just (bare ReviewList rest)
     "items" : rest -> Just (items rest)
     "schedule" : "show" : rest -> Just do
-        (book, a) <- parsed [] [] ["--as-of", "--csv"] rest
+        (book, a) <- parsed ["--all"] [] ["--as-of", "--csv", "--payment"] rest
         [target] <- Just (positional a)
         asOf <- optionalDay "--as-of" a
-        pure (book, LoanSchedule (T.pack target) asOf (lookup "--csv" (valued a)))
+        detail <- case (flag "--all" a, lookup "--payment" (valued a), lookup "--csv" (valued a)) of
+            (False, Nothing, Nothing) -> Just ComingPayments
+            (True, Nothing, Nothing) -> Just WholeSchedule
+            (False, Just one, Nothing) ->
+                OnePayment <$> ((Left <$> readMaybe one) <|> (Right <$> optionalDay "--payment" a >>= traverse id))
+            (False, Nothing, Just file) -> Just (ScheduleFile file)
+            _ -> Nothing
+        pure (book, LoanSchedule (T.pack target) asOf detail)
     "schedule" : rest -> Just do
         (book, a) <- parsed [] [] ["--as-of", "--counterparty"] rest
         guard (null (positional a))

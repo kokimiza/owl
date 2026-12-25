@@ -61,7 +61,7 @@ where
 import Control.Monad (when)
 import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
-import Data.Bifunctor (bimap, first)
+import Data.Bifunctor (first)
 import Data.Foldable (toList)
 import Data.Time.Clock (getCurrentTime)
 import Data.Time.LocalTime (getTimeZone)
@@ -352,18 +352,18 @@ prepareUseCase session useCase = runExceptT do
         noAddedPasskey _ _ = pure (Left PasskeyCredentialInvalid)
 
 
-{- | 実行した場合の判断だけを確かめる（計画の表示）。保存せず、スマートフォンでの確認も求めない。
+{- | 実行した場合の判断を確かめ、確定するはずの結果を返す（計画の表示）。保存せず、スマートフォンでの確認も求めない。
 承認があれば進められる操作は、下書きの承認で判断する。
 -}
-planUseCase :: OpenBook -> UseCase r -> IO (Either Failure ())
+planUseCase :: OpenBook -> UseCase r -> IO (Either Failure (Committed r))
 planUseCase session useCase = runExceptT do
     when (openedDiverged session) (throwError Diverged)
     env <- liftIO (commandEnvFor session)
     judged <- liftEither (judgeUnapproved session (useCase env state))
     case judged of
-        Settled _ -> pure ()
+        Settled committed -> pure committed
         NeedsApproval _ approver ->
-            liftEither . bimap Refused (const ()) $
+            liftEither . first Refused $
                 useCase
                     env {
                         envActor = User (Registered approver)
