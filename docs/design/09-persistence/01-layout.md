@@ -17,6 +17,7 @@
     quarantine/                          # 受信して検証前のデータ（9.11.6）
     cache/                               # 状態キャッシュ・検索用の索引（9.13）
     sandbox/<sandbox-id>/                # 仮想帳簿（6.24.8）。同期しない
+    sandbox/current                      # 使っている仮想帳簿の ID（なければ正本を使っている）
     state/manifest-seen.toml             # 各端末について最後に受け入れた Manifest の番号（9.4.3）
     state/sync-status.json               # 同期のプロセスの状態（9.9.1）。会計データを含まない
 ```

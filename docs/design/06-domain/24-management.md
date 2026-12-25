@@ -363,17 +363,22 @@ Pinball_τ(q, y) = max(τ (y − q), (τ − 1)(y − q))
 
 ```haskell
 data SandboxBook = SandboxBook
-  { sandboxId :: Id 'KSandbox, name :: Text
-  , base :: TxRef                       -- 起点（6.14.1）
-  , txs :: [(TxHeader, [DomainEvent])]  -- 仮想帳簿の中だけの Tx
-  , createdAt :: UTCTime }
+  { sandboxId :: SandboxId, sandboxName :: Text
+  , sandboxBase :: Id 'KTx              -- 起点の Tx
+  , sandboxCreatedAt :: UTCTime
+  , recordedTxs :: TxHistory }          -- 仮想帳簿の中だけの Tx（構成子は公開しない）
 ```
 
 - 状態は「起点の祖先だけの再生」＋「仮想帳簿の Tx の再生」で得る。仮想帳簿の Tx も、正本と同じ `decide`・`post` で検証する（同じユースケースのハンドラを、仮想帳簿の状態に対して呼ぶ）。
-- 保存は端末ローカル領域の `.owl/sandbox/<sandbox-id>/` に、正本と同じ形式の保存オブジェクトとして置く（暗号化は 9.8 の後）。`store/` と Manifest に入れず、Gossip・同期・バックアップの対象にしない。
-- 仮想帳簿の Tx は `Infrastructure.Store.Tx.appendTx` を通らない。`OpenBook` は正本と仮想帳簿を型で区別し（`Canonical | Sandbox SandboxId`）、締め・報告版の承認と交付・Membership・同期のユースケースは `Canonical` でだけ受け付ける。
-- 仮想帳簿から出す財務情報・差分には、`Sandbox`・起点・正本との差分（6.14.4 の意味的差分）を必ず付ける。起点の後に正本が進んでいれば `Stale (末端の Tx)` を示す。
-- 正本への反映は、仮想帳簿の Tx を取り込まず、利用者が正本に対して同じ操作をやり直す（現在の状態で検証し直す）。破棄は `.owl/sandbox/<id>/` を消すだけで、正本は変わらない。
+- 起点は一つの Tx である。`owl sandbox new --from` は Tx・ラベル・締め・報告版の参照を受け付け、時刻の参照（一つの Tx に決まらない）は断る。省けば今の正本の末端で、解消していない分岐があれば `--from` を求める。
+- 保存は端末ローカル領域の `.owl/sandbox/<sandbox-id>/` に、正本と同じ形式の保存オブジェクト（署名付き・暗号化済み。9.4）として置く。種類は `Sandbox`（名前と起点）と `SandboxTx`（body の形は `Tx` と同じ）で、`store/` に写しても正本の Tx として読まれない。`store/` と Manifest に入れず、Gossip・同期・バックアップの対象にしない。
+- `OpenBook` は正本と仮想帳簿を型で区別する（`Canonical | InSandbox SandboxBook`）。`runUseCase` は仮想帳簿なら仮想帳簿にだけ保存し、正本に書く入口（`saveCommitted`）は仮想帳簿を渡されると断る。締め・報告版・Membership・利用者の構成・値の抹消のイベントは `recordInSandbox` が断る（E-MGT-009・E-MGT-040）。
+- 本人の承認が要る操作（会計方針の変更など）も、スマートフォンを求めずに試算する。正本の記録ではないので、計画の表示（`planUseCase`）と同じ下書きの承認で判断し、承認済みの記録としては残さない。
+- **使う帳簿の切り替え**：`owl sandbox switch` は、使っている仮想帳簿の ID を `.owl/sandbox/current` に置く。以後のコマンドと画面は仮想帳簿を開き、`owl sandbox leave` で正本に戻る。`current` や仮想帳簿を読めないときは、正本を開かずに断る（試算のつもりの記録を正本に書かない）。`leave` は読めないときも使える。正本でだけ使えるコマンド（端末・利用者の構成・鍵・同期の競合の解消・証憑の原本・値の抹消）は、仮想帳簿を使っている間は実行せず、正本に戻すよう示す。サインインは端末の利用者のもので試算の内容ではないので、正本に記録する。`owl check`・`owl doctor`・バックアップ・同期は、切り替えに関係なく正本を扱う。
+- 仮想帳簿から出すすべての出力に、仮想帳簿であること・起点・正本との差分（6.14.4 の意味的差分の要約：Tx の件数・残高の違う科目の数・損益）を付ける。起点の後に正本が進んでいれば、古いことと末端の Tx を示す。CLI は出力の先頭、画面は最上行の下の行、書き出すファイルは先頭の注意書きに出す。注意書きを持てない CSV は最後の列、JSON は `sandbox` の欄に入れ、ファイルだけを見ても分かるようにする。
+- 正本への反映は、仮想帳簿の Tx を取り込まず、利用者が正本に対して同じ操作をやり直す（現在の状態で検証し直す）。
+- 破棄は、フォルダを `.owl/tmp/` へ名前を変えて移してから消す。途中で止まっても仮想帳簿としては残らず、正本は変わらない（`.owl/tmp/` の残りは消してよい）。読めない仮想帳簿も破棄できる。
+- 読込では、署名・種類・帳簿・親の `TxDigest` を確かめ、起点から途切れずに続くものだけを受け付ける。Tx が欠けている・書き換わっているものは開かない。
 
 | ID | 不変条件 | 要件 |
 | --- | --- | --- |
@@ -427,7 +432,7 @@ data SandboxBook = SandboxBook
 
 - 基準ハザードの基底は、3 次 B スプラインの代わりに `log t` の自然スプライン（結節点 1・2・3・4、3 自由度）で近似している。person-period 行は（期間・共変量・結果）で集約し、重み付き IRLS で推定する。
 - 取引先・区分・全体のどの推定を使うかは `Query.Forecast.Settlement` が決める。
-- 仮想帳簿の端末ローカル保存（`.owl/sandbox/`）は未実装。入口は、分析軸と部門（`owl dim`・`owl dept`）・定期取引（`owl recurring` と画面のタブ）・期首の取崩し（`owl reversal`）・資金繰り予測（`owl forecast` と画面のタブ）がある（課題管理表 T15-01〜T15-06）。
+- 入口は、分析軸と部門（`owl dim`・`owl dept`）・定期取引（`owl recurring` と画面のタブ）・期首の取崩し（`owl reversal`）・資金繰り予測（`owl forecast` と画面のタブ）・仮想帳簿（`owl sandbox`。画面では表示だけで、切り替えは CLI で行う）がある（課題管理表 T15-01〜T15-06）。
 
 ## 6.24.13. 実装メモ（Phase 17）
 

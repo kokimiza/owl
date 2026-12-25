@@ -11,10 +11,10 @@
 | 仕訳辞書（P1） | `owl master template` | 辞書の登録・選択・編集可能な下書きへの展開。確定は `owl post` の明示操作 | FR-MST-005 |
 | 拠点・部門・分析軸別の報告（P1） | `owl report --office <OFF> --dept <DPT> --dim <DIM>=<値>` | 明細の分類で集計し、未割当は `Unassigned` として全体との差を説明（MG1） | FR-MST-001, FR-MGT-001, FR-MGT-002 |
 | 分析軸・部門（P1） | `owl dim` / `owl dept` | `RegisterDimension`・`SetAxisRequirement`・`ReassignLineTags`・`RegisterDepartment`・`AdoptHierarchyVersion` | FR-MGT-001, FR-MGT-002 |
-| 定期取引・逆仕訳（P1） | `owl recur` / `owl reversal` | 発生回・取崩しの下書きを作る。確定は `owl post` の明示操作 | FR-MGT-003, FR-MGT-004 |
+| 定期取引・逆仕訳（P1） | `owl recurring` / `owl reversal` | 発生回・取崩しの下書きを作る。確定は `owl post` の明示操作 | FR-MGT-003, FR-MGT-004 |
 | 予算・配賦（P2） | `owl budget` / `owl alloc` | 予算の版と予実差異、配賦の下書き | FR-MGT-005, FR-MGT-006 |
 | 資金繰り予測（P1） | `owl forecast` | `ForecastSpec` から `CashFlowForecastView`。帳簿に記録しない | FR-MGT-007, FR-MGT-009〜014 |
-| 仮想帳簿（P1） | `owl sandbox` | `.owl/sandbox/<id>/` に正本を写して操作し、正本との差分を示す | FR-MGT-008 |
+| 仮想帳簿（P1） | `owl sandbox` | 正本の Tx を起点に `.owl/sandbox/<id>/` へだけ記録し、正本との差分を示す | FR-MGT-008 |
 | 納税者の登録 | `owl taxpayer register / profile / method` | `RegisterTaxpayer`・`RecordPeriodProfile`・`SelectConsumptionTaxMethod` | FR-TXP-* |
 | 期首残高 | `owl opening` | 期首残高仕訳の作成・転記、証憑関連付け | FR-BOOK-004 |
 | 証憑の取得 | `owl evidence add` | 原本の保存（9.12.2）→ `AcquireEvidence`・`LocationRegistered`・`EvidenceVerified`・保存区分の判定（一つの Tx） | FR-EVD-*, FR-STG-* |
