@@ -39,6 +39,7 @@ import Infrastructure.Backup.Catalog
 import Infrastructure.Backup.File
 import Infrastructure.Backup.Verify
 import Infrastructure.Crypto.KeyStore (KeySlot (DataKey), KeyStore, readKey)
+import Infrastructure.Crypto.ObjectFailure (describeFailure)
 import Infrastructure.Store.Identity (identityFile)
 import Infrastructure.Store.Layout (StoreReason (..), detailReason, readStrict, storeDir)
 import Infrastructure.Store.Object (decodeObject)
@@ -112,7 +113,8 @@ restoreBook keys backup dir peer = guardedIO $ runExceptT do
         verifyWithKeys catalogBody catalog sealed = do
             stored <- withExceptT RestoredUnreadable (ExceptT (loadBook keys temporary peer))
             summary <- liftIO (decodeObject keys peer (catalogRepository catalog) Nothing sealed)
-            (tips, count) <- liftEither (first notABackup (summary >>= validateSummary catalogBody))
+            (tips, count) <-
+                liftEither (first notABackup (first describeFailure summary >>= validateSummary catalogBody))
             let
                 txCount = Map.size (storedTxs stored)
             pure

@@ -85,7 +85,7 @@ import Infrastructure.Store.Layout
     , manifestsDir
     , readStrict
     , stateDir
-    , unreadable
+    , unreadableObject
     , writeDurably
     )
 import Infrastructure.Store.Object (decodeObject, sealVerified)
@@ -200,7 +200,7 @@ readManifestBytes
 readManifestBytes keys root book reader owner bytes = do
     decoded <- decodeObject keys reader book Nothing bytes
     pure case decoded of
-        Left reason -> Left (unreadable file reason)
+        Left reason -> Left (unreadableObject file reason)
         Right ("Manifest", body) -> case decodeManifest book body of
             Left reason -> Left (Unreadable file reason)
             Right m

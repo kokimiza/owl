@@ -20,7 +20,7 @@ module Infrastructure.Store.Layout
     ( StoreError (..)
     , StoreReason (..)
     , detailReason
-    , unreadable
+    , unreadableObject
     , IntegrityProblem (..)
     , LockOwner (..)
     , storeDir
@@ -100,6 +100,7 @@ import System.Posix.Unistd (fileSynchronise)
 
 import Domain.Book (LineageError, TransactionError)
 import Domain.Shared.Id (Id, Kind (KTx))
+import Infrastructure.Crypto.ObjectFailure (ObjectFailure (..), describeFailure)
 
 
 -- | 保存・読込の失敗（'InfrastructureError' の一種）。帳簿は変えずに中断し、利用者に復旧の方法を示す。
@@ -174,14 +175,14 @@ data StoreReason
     deriving stock (Eq, Show)
 
 
-{- | ファイルを読めなかった理由を分ける。鍵を読めない・鍵がないことは、ファイルが壊れた・差し替えられたことではない
+{- | 保存オブジェクトを読めなかった理由を分ける。鍵を読めない・鍵がないことは、ファイルが壊れた・差し替えられたことではない
 （復元を案内しない。9.8.2）。それ以外は 'Unreadable'。
 -}
-unreadable :: FilePath -> String -> StoreError
-unreadable file detail = case detailReason detail of
-    KeyStoreUnavailableReason -> StoreFailed KeyStoreUnavailableReason
-    KeyNotRegistered -> KeyAbsent file
-    _ -> Unreadable file detail
+unreadableObject :: FilePath -> ObjectFailure -> StoreError
+unreadableObject file = \case
+    KeyStoreUnreadable -> StoreFailed KeyStoreUnavailableReason
+    KeyNotHeld -> KeyAbsent file
+    failure -> Unreadable file (describeFailure failure)
 
 
 {- | 下位層（暗号・復旧・解析器）が文字列で返した理由を種類に分類する。

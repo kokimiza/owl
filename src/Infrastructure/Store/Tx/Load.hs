@@ -30,7 +30,6 @@ import Domain.Membership (membershipOrganization)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Codec (TxBody (..))
 import Infrastructure.Crypto.KeyStore (KeySlot (..), KeyStore, readKey)
-import Infrastructure.Crypto.ObjectFailure (describeFailure)
 import Infrastructure.Store.Identity (identityFile, loadIdentity, loadIdentityOrganization)
 import Infrastructure.Store.KeyEnvelope (decodeKeyEnvelope)
 import Infrastructure.Store.Layout
@@ -286,11 +285,12 @@ loadObserved useCache keys root peer observed = do
             decoded <- verifyObject keys peer book named bytes
             pure case named of
                 Nothing -> Left (Unreadable file "ファイル名がオブジェクトの ID でない")
-                Just _ -> first (unreadable file) do
-                    v <- first describeFailure decoded
-                    stored <- attestedTx book named v
-                    unless (isCanonicalTx v (stxBody stored)) (Left "正規化されていない表現")
-                    pure (stored, verifiedAttestation v)
+                Just _ -> do
+                    v <- first (unreadableObject file) decoded
+                    first (Unreadable file) do
+                        stored <- attestedTx book named v
+                        unless (isCanonicalTx v (stxBody stored)) (Left "正規化されていない表現")
+                        pure (stored, verifiedAttestation v)
         -- 同じ Tx ID：内容が同じなら重複として一つに、違えば Equivocation（9.3.4）
         collect table tx = case Map.lookup key table of
             Nothing -> Right (Map.insert key tx table)

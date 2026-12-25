@@ -27,7 +27,7 @@ where
 import Control.Monad (filterM)
 import Crypto.Error (CryptoFailable (..))
 import Data.Aeson (Value)
-import Data.Bifunctor (bimap, first)
+import Data.Bifunctor (first)
 import Data.ByteArray (ScrubbedBytes)
 import Data.ByteString (ByteString)
 import Data.Maybe (isNothing)
@@ -232,10 +232,9 @@ verifyObject keys peer (Id repository) expected bytes = case Envelope.inspectEnv
 
 
 decodeObject
-    :: KeyStore -> UUID -> BookId -> Maybe UUID -> ByteString -> IO (Either String (Text, Value))
+    :: KeyStore -> UUID -> BookId -> Maybe UUID -> ByteString -> IO (Either ObjectFailure (Text, Value))
 decodeObject keys peer book expected bytes =
-    bimap describeFailure (\v -> (verifiedKind v, verifiedBody v))
-        <$> verifyObject keys peer book expected bytes
+    fmap (\v -> (verifiedKind v, verifiedBody v)) <$> verifyObject keys peer book expected bytes
 
 
 {- | この端末が以前に検証したオブジェクト（@attestation@）を、署名と正規形の検証を省いて読む（9.13.1）。
