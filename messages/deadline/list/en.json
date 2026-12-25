@@ -117,7 +117,7 @@
     "$params": {
       "line": "Text"
     },
-    "text": "repayment schedule, payment {line}"
+    "text": "repayment schedule, {line}"
   },
   "paidByMatching": {
     "text": "A scheduled payment is settled by its entry, not marked complete here. Press s for its schedule, or use owl contract settle or match."

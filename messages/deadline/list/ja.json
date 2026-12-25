@@ -117,7 +117,7 @@
     "$params": {
       "line": "Text"
     },
-    "text": "返済の予定 {line} 回目"
+    "text": "返済の予定、{line}"
   },
   "paidByMatching": {
     "text": "返済の回は、ここで完了にせず仕訳で確かめます。s で予定を開くか、owl contract settle・match で対応付けてください。"
