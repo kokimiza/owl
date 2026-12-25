@@ -24,7 +24,7 @@ import Interface.Catalog.Cli.Peer
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (defaultPeerListen, isApproval)
 import Interface.Cli (PeerAction (..), SecretText (..), Subject)
-import Interface.Controller.Subject (openAs)
+import Interface.Controller.Subject (openBookAs)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Interface.Presenter.Peer.Membership
@@ -119,7 +119,7 @@ runPeers lang subject exe keys peer book = \case
                                     (pure . presentRevoked lang target . snd)
     where
         withSession act =
-            openAs lang subject keys peer book
+            openBookAs lang subject keys peer book
                 >>= either pure \session ->
                     ensureOrganization session
                         >>= either (pure . presentPeerError lang) act

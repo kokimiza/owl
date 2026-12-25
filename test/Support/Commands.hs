@@ -26,8 +26,10 @@ import Interface.Controller.Book.Status (runStatus)
 import Interface.Controller.Contract.Manage (runContracts)
 import Interface.Controller.Deadline.Manage (runDeadlines)
 import Interface.Controller.Evidence.Originals (runOriginals)
+import Interface.Controller.Export.Export (runExport)
 import Interface.Controller.History.Manage (runHistory)
 import Interface.Controller.History.RedactValues (runRedaction)
+import Interface.Controller.Sandbox.Manage (runSandbox)
 import Interface.Controller.Traceability.Explain (runExplain)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Notice (Notice (..))
@@ -63,6 +65,8 @@ withCommandsIn request body = withTempDir \dir -> do
             Right (subject, HistoryBook book action) -> runHistory English subject keys testPeer book action
             Right (subject, RedactBook book action) -> runRedaction English subject keys testPeer book action
             Right (subject, Originals book disk action) -> runOriginals English subject "" keys testPeer book disk action
+            Right (_, Sandboxes book action) -> runSandbox English keys testPeer book action
+            Right (_, ExportBook book action) -> runExport English keys testPeer book action
             other -> fail ("not a command these tests run: " <> show other)
 
 

@@ -153,7 +153,7 @@ runTui :: NetworkFeed -> Indexer -> KeyStore -> UUID -> FilePath -> IO ()
 runTui feed indexer keys peer root = do
     name <- declaredName
     zoned <- getZonedTime
-    opened <- openBook keys peer (declaredUser name) root
+    opened <- openWorkingBook keys peer (declaredUser name) root
     now <- getCurrentTime
     stop <- newEmptyMVar
     file <- preferencesFile

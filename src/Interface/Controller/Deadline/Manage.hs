@@ -38,6 +38,7 @@ import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Deadline
 import Interface.Catalog.Language (Language)
 import Interface.Cli (DeadlinesAction (..), Subject)
+import Interface.Controller.Sandbox.Working (framed)
 import Interface.Controller.Subject (openAs)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Deadline.List (presentDeadlines)
@@ -53,7 +54,7 @@ runDeadlines lang subject keys peer root action =
         Right book
             | isNothing (openedRepository book) ->
                 pure (Outcome (Notice Failed [noBookText lang]) 4)
-            | otherwise -> run lang book action
+            | otherwise -> framed lang book (run lang book action)
 
 
 run :: Language -> OpenBook -> DeadlinesAction -> IO Outcome

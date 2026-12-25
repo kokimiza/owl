@@ -19,6 +19,7 @@ import Interface.Cli.Listing (Listing)
 import Interface.Cli.Operation (Operation)
 import Interface.Cli.Original (OriginalAction)
 import Interface.Cli.Peer (PeerAction)
+import Interface.Cli.Sandbox (SandboxAction)
 import Interface.Cli.Trace (TraceAction)
 
 
@@ -89,6 +90,8 @@ data Invocation
       ExplainBook FilePath TraceAction
     | -- | 変更履歴・ラベル・意味的差分（6.14）
       HistoryBook FilePath HistoryAction
+    | -- | 仮想帳簿の操作（@owl sandbox@、6.24.8）
+      Sandboxes FilePath SandboxAction
     | -- | 帳簿・記録した自由記述の値の一覧と抹消（owl redact、設計書 9.15.3）
       RedactBook FilePath RedactionAction
     | -- | 帳簿・出力の指定（owl export、設計書 10.4）

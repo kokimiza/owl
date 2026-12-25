@@ -39,6 +39,7 @@ data Command
     | Log
     | Label
     | Diff
+    | Sandbox
     | Export
     | Contract
     | DeadlinesCommand

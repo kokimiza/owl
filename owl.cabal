@@ -1180,6 +1180,7 @@ library
         Interface.Cli.Actor
         Interface.Cli.Trace
         Interface.Cli.History
+        Interface.Cli.Sandbox
         Interface.Cli.Export
         Interface.Cli.Contract
         Interface.Cli.Deadline
@@ -1277,6 +1278,11 @@ library
         Interface.Presenter.History.Diff
         Interface.Catalog.Cli.History
         Interface.Catalog.Cli.Sandbox
+        Interface.Controller.Sandbox.Manage
+        Interface.Controller.Sandbox.Working
+        Interface.Presenter.Sandbox.Banner
+        Interface.Presenter.Sandbox.Manage
+        Query.Export.Sandbox
         Interface.Catalog.Cli.Redaction
         Interface.Controller.Contract.Manage
         Interface.Controller.Book.Listing
@@ -1689,6 +1695,10 @@ test-suite owl-test
         Infrastructure.OpenBook.RecoverySpec
         Infrastructure.OpenBook.SignInSpec
         Infrastructure.OpenBook.SandboxSpec
+        Interface.Controller.Sandbox.ManageSpec
+        Interface.Cli.SandboxSpec
+        Query.Export.SandboxSpec
+        Interface.Presenter.Sandbox.BannerSpec
         Interface.Controller.Actor.SetupSpec
         Interface.Controller.SubjectSpec
         Infrastructure.PresenceSpec

@@ -99,6 +99,14 @@ commandForms = \case
     Diff ->
         [ "owl diff A [B] [--as-of DATE] [--book DIR]"
         ]
+    Sandbox ->
+        [ "owl sandbox new NAME [--from REFERENCE] [--book DIR]"
+        , "owl sandbox list [--book DIR]"
+        , "owl sandbox switch SBX|NAME [--book DIR]"
+        , "owl sandbox leave [--book DIR]"
+        , "owl sandbox diff [SBX|NAME] [--as-of DATE] [--book DIR]"
+        , "owl sandbox discard SBX|NAME [--book DIR]"
+        ]
     Export ->
         [ "owl export journal [--format csv|json] [--period YYYY-MM | --from DATE --to DATE] [--at TX] [--account ACCOUNT] [--counterparty CP] [--out NEW_FILE] [--book DIR]"
         , "owl export report [RPT] [--format csv|json|text] [--period YYYY-MM | --from DATE --to DATE] [--at TX] [--account ACCOUNT] [--out NEW_FILE] [--book DIR]"

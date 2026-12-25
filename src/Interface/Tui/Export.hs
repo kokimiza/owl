@@ -31,6 +31,7 @@ import Interface.Controller.Export.Wizard
     , cyclePurpose
     , moveWizardRow
     )
+import Interface.Controller.Sandbox.Working (bannerOf, markedAs)
 import Interface.Presenter.Export.Export (presentExportFileError, presentExportWarnings)
 import Interface.Presenter.Export.Wizard (WizardScreen (..))
 import Interface.Presenter.Notice (Notice (..), Tone (..))
@@ -103,7 +104,10 @@ writeWizard t state editor = case wzDocument screen of
                 ( writeExport
                     (openedRoot (openedBook t))
                     destination
-                    (renderExport (presentExportWarnings (language t) document) document)
+                    ( renderExport
+                        (bannerOf (language t) (openedBook t) <> presentExportWarnings (language t) document)
+                        (markedAs (openedBook t) document)
+                    )
                 )
         case result of
             Right () ->

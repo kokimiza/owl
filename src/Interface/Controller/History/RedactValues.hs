@@ -21,7 +21,7 @@ import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Redaction (RedactionText (NoBookText), redactionText)
 import Interface.Catalog.Language (Language)
 import Interface.Cli (RedactionAction (..), Subject)
-import Interface.Controller.Subject (openAs)
+import Interface.Controller.Subject (openBookAs)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Failure (labelsFor, plainLabels, presentFailure)
 import Interface.Presenter.History.Log (presentLogError)
@@ -32,7 +32,7 @@ import Query.Log (LogEntry (..), transactionLog)
 
 runRedaction :: Language -> Subject -> KeyStore -> UUID -> FilePath -> RedactionAction -> IO Outcome
 runRedaction lang subject keys peer root action =
-    openAs lang subject keys peer root >>= \case
+    openBookAs lang subject keys peer root >>= \case
         Left outcome -> pure outcome
         Right book
             | isNothing (openedRepository book) ->

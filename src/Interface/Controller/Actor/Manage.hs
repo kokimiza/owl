@@ -53,7 +53,7 @@ import Interface.Catalog.Token (defaultActorName)
 import Interface.Cli (ActorAction (..), SecretText (..), Subject, usualSubject)
 import Interface.Controller.Actor.Enroll (enrollPasskey)
 import Interface.Controller.Actor.Setup (Setup (..), rememberActor, setupActor, signIn)
-import Interface.Controller.Subject (openAs, resolveActor)
+import Interface.Controller.Subject (openAs, openBookAs, resolveActor)
 import Interface.Preferences (loadDefaultActor)
 import Interface.Presenter.Actor.Manage
 import Interface.Presenter.Book.Maintenance (Outcome (..))
@@ -128,7 +128,7 @@ runActors lang subject keys peer book action = withSession \session ->
                         )
     where
         withSession act =
-            openAs lang subject keys peer book
+            openBookAs lang subject keys peer book
                 >>= either pure \session ->
                     ensureOrganization session
                         >>= either

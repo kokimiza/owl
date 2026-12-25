@@ -5,6 +5,7 @@
 -}
 module Interface.Controller.Subject
     ( openAs
+    , openBookAs
     , declaredName
     , withPhone
     , resolveActor
@@ -22,7 +23,7 @@ import Data.Text qualified as T
 import Data.Text.IO qualified as TIO
 
 import Domain.Actor (ActorId)
-import Domain.Shared.Actor (claimedActor, declaredUser)
+import Domain.Shared.Actor (Actor, claimedActor, declaredUser)
 import Domain.Shared.Id (parseId)
 import Domain.Shared.IdResolution (ResolutionResult (..), resolveId)
 import Domain.Shared.Text (isBlank)
@@ -31,6 +32,7 @@ import Interface.Catalog.Cli.Actor (actorAmbiguousText, actorNotFoundText)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (defaultActorName)
 import Interface.Cli (Subject (..))
+import Interface.Controller.Sandbox.Working (onBookOnly)
 import Interface.Preferences (loadDefaultActor)
 import Interface.Presenter.Actor.Manage (failed, presentApprovalRequest)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
@@ -38,11 +40,27 @@ import Interface.Presenter.Failure (plainLabels, presentFailure)
 import Query.ActorView (ActorView (..), actorViews)
 
 
--- | 帳簿を、この端末で操作している利用者として開く。@--actor@ に当たる利用者がいなければ開かない。
+-- | 使っている帳簿（正本か仮想帳簿）を、この端末で操作している利用者として開く。@--actor@ に当たる利用者がいなければ開かない。
 openAs :: Language -> Subject -> KeyStore -> UUID -> FilePath -> IO (Either Outcome OpenBook)
-openAs lang subject keys peer root = do
+openAs = openedBy openWorkingBook
+
+
+-- | 正本を開く。仮想帳簿を使っていれば、正本でだけ使えるコマンドとして断る（6.24.8）。
+openBookAs :: Language -> Subject -> KeyStore -> UUID -> FilePath -> IO (Either Outcome OpenBook)
+openBookAs lang subject keys peer root = onBookOnly lang root (openedBy openBook lang subject keys peer root)
+
+
+openedBy
+    :: (KeyStore -> UUID -> Actor -> FilePath -> IO (Either StoreError OpenBook))
+    -> Language
+    -> Subject
+    -> KeyStore
+    -> UUID
+    -> FilePath
+    -> IO (Either Outcome OpenBook)
+openedBy open lang subject keys peer root = do
     name <- declaredName
-    openBook keys peer (declaredUser name) root >>= \case
+    open keys peer (declaredUser name) root >>= \case
         Left e -> pure (Left (Outcome (presentFailure lang plainLabels (NotSaved e)) 4))
         Right book -> case traverse (resolveActor lang book) (subjectActor subject) of
             Left outcome -> pure (Left outcome)

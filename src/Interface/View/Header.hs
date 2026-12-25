@@ -1,4 +1,4 @@
--- | View：画面の最上行。左に今いる画面までの道筋（最後が今の画面）、右に記録の主体と owl の版、下に罫線。
+-- | View：画面の最上行。左に今いる画面までの道筋（最後が今の画面）、右に記録の主体と owl の版、下に罫線（仮想帳簿ならその札）。
 module Interface.View.Header
     ( drawHeader
     , belowHeader
@@ -16,6 +16,7 @@ import Brick.Widgets.Core
     , translateLayer
     , txt
     , vBox
+    , vLimit
     , withAttr
     )
 import Data.List (find, intersperse)
@@ -31,9 +32,11 @@ import Interface.View.Retro (badge, divider, fitText)
 import Interface.View.Theme (borderStyleFor, helpAttr)
 
 
--- | 区切り・道筋（最初が出発点、今の画面は札）・記録の主体・版の札と、テーマの罫線。
-drawHeader :: Theme -> Text -> [Text] -> Text -> Text -> Widget Name
-drawHeader theme separator crumbs subject version =
+{- | 区切り・道筋（最初が出発点、今の画面は札）・記録の主体・版の札と、テーマの罫線。仮想帳簿の札（@mark@）は、道筋にも主体にも幅を譲らないよう、
+罫線の行の先頭に置く（MG17）。
+-}
+drawHeader :: Theme -> Text -> [Text] -> Text -> Text -> Maybe Text -> Widget Name
+drawHeader theme separator crumbs subject version mark =
     vBox
         [ Widget Greedy Fixed $ do
             c <- getContext
@@ -44,9 +47,10 @@ drawHeader theme separator crumbs subject version =
                     ( intersperse (withAttr helpAttr (txt separator)) (marked (headerCrumbs line))
                         <> [padLeft Max (hBox (txt (headerSubject line) : foldMap versionBadge (headerVersion line)))]
                     )
-        , divider (borderStyleFor theme)
+        , maybe rule (\shown -> vLimit 1 (hBox [badge shown, rule])) mark
         ]
     where
+        rule = divider (borderStyleFor theme)
         versionBadge shown = [txt separator, badge shown]
         marked = \case
             [] -> []

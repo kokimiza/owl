@@ -52,6 +52,7 @@ module Interface.Cli
     , ExportAction (..)
     , ExplainTarget (..)
     , HistoryAction (..)
+    , SandboxAction (..)
     , AsOfInput (..)
     , parseCommand
     , parseInvocation
@@ -81,6 +82,7 @@ import Interface.Cli.Listing (listing)
 import Interface.Cli.Operation
 import Interface.Cli.Original
 import Interface.Cli.Peer
+import Interface.Cli.Sandbox
 import Interface.Cli.Secret
 import Interface.Cli.Trace
 
@@ -266,6 +268,7 @@ parseArguments = \case
     "log" : rest -> usage Log (uncurry HistoryBook <$> logCommand rest)
     "label" : rest -> usage Label (uncurry HistoryBook <$> labelCommand rest)
     "diff" : rest -> usage Diff (uncurry HistoryBook <$> diffCommand rest)
+    "sandbox" : rest -> usage Sandbox (uncurry Sandboxes <$> sandboxCommand rest)
     "export" : rest -> usage Export (uncurry ExportBook <$> exportCommand rest)
     "contract" : rest -> usage Contract (uncurry Contracts <$> contractCommand rest)
     "deadlines" : rest -> usage DeadlinesCommand (uncurry Deadlines <$> deadlinesCommand rest)

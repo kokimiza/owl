@@ -25,7 +25,7 @@ import Infrastructure.OpenBook
     )
 import Interface.Catalog.Language (Language)
 import Interface.Cli (Subject)
-import Interface.Controller.Subject (openAs)
+import Interface.Controller.Subject (openBookAs)
 import Interface.Presenter.Book.Maintenance (Outcome)
 import Interface.Presenter.Evidence.Fetch
 
@@ -46,7 +46,7 @@ runFetchEvidence
     -> [Text]
     -> IO Outcome
 runFetchEvidence lang subject exe keys peer book disk evidenceText fromText dials =
-    openAs lang subject keys peer book >>= \case
+    openBookAs lang subject keys peer book >>= \case
         Left outcome -> pure outcome
         Right session
             | isNothing (openedRepository session) ->

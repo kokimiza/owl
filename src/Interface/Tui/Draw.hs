@@ -64,6 +64,7 @@ import Interface.Presenter.Master.Lookup (LookupScreen (..))
 import Interface.Presenter.Master.MasterList (MasterScreen (..))
 import Interface.Presenter.Network.Pulse (PulsePanel (..), isPulseMoving, presentPulse)
 import Interface.Presenter.Preferences.Settings (SettingsScreen (..), presentSettings)
+import Interface.Presenter.Sandbox.Banner (presentMark)
 import Interface.Presenter.Search.Explore (ExploreHitView (..), presentIndexing)
 import Interface.Tui.Screen
 import Interface.Tui.SignIn
@@ -224,6 +225,7 @@ draw t =
                                         (subjectView (bookState t) (openedActor (openedBook t)))
                                     )
                                     (versionLabel (T.pack (showVersion version)))
+                                    (presentMark lang <$> openedSandboxView (openedBook t))
                                 , screen
                                 ]
                        , fill blankChar

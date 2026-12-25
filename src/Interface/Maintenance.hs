@@ -60,6 +60,7 @@ import Interface.Controller.History.Manage (runHistory)
 import Interface.Controller.History.RedactValues (runRedaction)
 import Interface.Controller.Peer.Keys (runRecovery, runRotation)
 import Interface.Controller.Peer.Membership (runPeers)
+import Interface.Controller.Sandbox.Manage (runSandbox)
 import Interface.Controller.Search.Explore (Explorer, runExplore)
 import Interface.Controller.Sync.Service
     ( runServe
@@ -137,6 +138,7 @@ runMaintenance exe subject keys peer invocation = do
         ExploreBook {} -> pure Nothing
         ExplainBook book action -> Just <$> runExplain lang keys peer book action
         HistoryBook book action -> Just <$> runHistory lang subject keys peer book action
+        Sandboxes book action -> Just <$> runSandbox lang keys peer book action
         RedactBook book action -> Just <$> runRedaction lang subject keys peer book action
         ReadBook book wanted -> Just <$> runListing lang keys peer book wanted
         StatusBook book period -> Just <$> runStatus lang keys peer book period

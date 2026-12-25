@@ -36,6 +36,7 @@ import Infrastructure.OpenBook
 import Interface.Catalog.Cli.History (HistoryText (NoBook), historyText)
 import Interface.Catalog.Language (Language)
 import Interface.Cli (HistoryAction (..), Subject)
+import Interface.Controller.Sandbox.Working (framed)
 import Interface.Controller.Subject (openAs)
 import Interface.Presenter.Actor.Subject (subjectText)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
@@ -64,7 +65,7 @@ runHistory lang subject keys peer root action =
         Right book
             | isNothing (openedRepository book) ->
                 pure (Outcome (Notice Failed [historyText lang NoBook]) 4)
-            | otherwise -> run lang book action
+            | otherwise -> framed lang book (run lang book action)
 
 
 run :: Language -> OpenBook -> HistoryAction -> IO Outcome

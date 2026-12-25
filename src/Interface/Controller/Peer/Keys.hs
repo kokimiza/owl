@@ -25,7 +25,7 @@ import Interface.Catalog.Cli.Maintenance
 import Interface.Catalog.Language (Language)
 import Interface.Cli (PasskeyResetInput (..), Subject)
 import Interface.Controller.Actor.Enroll (enrollPasskey)
-import Interface.Controller.Subject (declaredName, openAs, resolveActor, withPhone)
+import Interface.Controller.Subject (declaredName, openBookAs, resolveActor, withPhone)
 import Interface.Presenter.Actor.Manage (failed, presentPasskeyFailure, succeeded)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Failure (plainLabels, presentFailure)
@@ -79,7 +79,7 @@ runRecovery lang keys peer root wanted = fmap (either id id) . runExceptT $ do
 runRotation :: Language -> Subject -> KeyStore -> UUID -> FilePath -> IO Outcome
 runRotation lang subject keys peer root = fmap (either id id) . runExceptT $ do
     code <- ExceptT (askRecoveryCode lang)
-    session <- ExceptT (openAs lang subject keys peer root)
+    session <- ExceptT (openBookAs lang subject keys peer root)
     (_, version) <- withExceptT (presentPeerError lang) (ExceptT (rotateWithDistribution session code))
     pure (succeeded [keysRotatedText lang (fromIntegral version)])
 

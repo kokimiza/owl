@@ -28,6 +28,7 @@ import Interface.Controller.Book.Listing.Record
 import Interface.Controller.Book.Listing.Report
 import Interface.Controller.Book.Listing.Taxpayer
 import Interface.Controller.Master.MasterList (MasterTab (..))
+import Interface.Controller.Sandbox.Working (bannerOf, framed, markedAs)
 import Interface.Presenter.Book.Listing
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Export.Export
@@ -41,21 +42,21 @@ import Interface.Presenter.Notice (Notice (..), Tone (..))
 
 runListing :: Language -> KeyStore -> UUID -> FilePath -> Listing -> IO Outcome
 runListing lang keys peer root wanted =
-    openBook keys peer (declaredUser defaultActorName) root >>= \case
+    openWorkingBook keys peer (declaredUser defaultActorName) root >>= \case
         Left err -> pure (Outcome (presentFailure lang plainLabels (NotSaved err)) 4)
         Right book
             | isNothing (openedRepository book) ->
                 pure (Outcome (Notice Failed [statusText lang NoBook]) 4)
-            | otherwise -> do
+            | otherwise -> framed lang book do
                 now <- getZonedTime
-                noted book <$> answer (Inquiry lang now book) root wanted
+                noted book <$> answer (Inquiry lang now book) book root wanted
     where
         noted book (Outcome (Notice tone body) code) =
             Outcome (Notice tone (body <> [listingText lang DivergedNote | openedDiverged book])) code
 
 
-answer :: Inquiry -> FilePath -> Listing -> IO Outcome
-answer inquiry root = \case
+answer :: Inquiry -> OpenBook -> FilePath -> Listing -> IO Outcome
+answer inquiry book root = \case
     EvidenceLocations wanted -> answered <$> evidenceLocations inquiry wanted
     LoanSchedule wanted asOf (ScheduleFile out) -> writing out (loanDocument inquiry wanted asOf)
     ApportionmentOf wanted chosen asOf (Just out) -> writing out (apportionmentFile inquiry wanted chosen asOf)
@@ -112,7 +113,7 @@ answer inquiry root = \case
         writing out = \case
             Left problems -> pureAnswer (Left problems)
             Right (document, notes) -> do
-                written <- writeExport root out (renderExport [] document)
+                written <- writeExport root out (renderExport (bannerOf lang book) (markedAs book document))
                 pure case written of
                     Left err -> Outcome (Notice Failed [presentExportFileError lang err]) 4
                     Right () ->

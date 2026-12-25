@@ -19,6 +19,7 @@ import Infrastructure.OpenBook
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Search.Explore (noBookText)
 import Interface.Catalog.Token (defaultActorName)
+import Interface.Controller.Sandbox.Working (framed)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Failure (plainLabels, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
@@ -55,11 +56,11 @@ runExplore :: Language -> KeyStore -> UUID -> FilePath -> Text -> Int -> Explore
 runExplore lang keys peer root text limit explore = case mkExploreQuery text limit of
     Left err -> pure (Outcome (Notice Failed [presentQueryError lang err]) 2)
     Right query ->
-        openBook keys peer (declaredUser defaultActorName) root >>= \case
+        openWorkingBook keys peer (declaredUser defaultActorName) root >>= \case
             Left err -> pure (Outcome (presentFailure lang plainLabels (NotSaved err)) 4)
             Right b
                 | isNothing (openedRepository b) -> pure (Outcome (Notice Failed [noBookText lang]) 4)
-                | otherwise -> do
+                | otherwise -> framed lang b do
                     let
                         state = openedState b
                         documents = projectDocuments state

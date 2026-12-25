@@ -26,6 +26,7 @@ import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Status (StatusText (NoBook, UnknownPeriod), statusText)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (defaultActorName)
+import Interface.Controller.Sandbox.Working (framed)
 import Interface.Presenter.Book.Maintenance (Outcome (..), integrityWarnings)
 import Interface.Presenter.Book.Status (StoreState (..), presentStatus)
 import Interface.Presenter.Failure (plainLabels, presentFailure)
@@ -36,12 +37,12 @@ import Query.SyncView (SavedStatus (SavedStatus), SyncReport (..), SyncView (syn
 
 runStatus :: Language -> KeyStore -> UUID -> FilePath -> Maybe Text -> IO Outcome
 runStatus lang keys peer root wanted =
-    openBook keys peer (declaredUser defaultActorName) root >>= \case
+    openWorkingBook keys peer (declaredUser defaultActorName) root >>= \case
         Left err -> pure (Outcome (presentFailure lang plainLabels (NotSaved err)) 4)
         Right book
             | isNothing (openedRepository book) ->
                 pure (Outcome (Notice Failed [statusText lang NoBook]) 4)
-            | otherwise -> do
+            | otherwise -> framed lang book do
                 today <- localDay . zonedTimeToLocalTime <$> getZonedTime
                 sync <- syncReport root
                 let

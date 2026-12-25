@@ -50,7 +50,7 @@ import Infrastructure.OpenBook
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (hyphen)
 import Interface.Cli (Service (..), Subject, serviceOptions)
-import Interface.Controller.Subject (openAs)
+import Interface.Controller.Subject (openBookAs)
 import Interface.Presenter.Actor.Manage (presentActorFailure)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Failure (plainLabels, presentFailure)
@@ -96,7 +96,7 @@ runSyncResolve lang subject keys peer book keep reason =
                 | null (conflictKinds report) -> pure (presentResolveMergeable lang)
                 | otherwise -> case resolveId keep tips of
                     Resolved tip ->
-                        openAs lang subject keys peer book >>= \case
+                        openBookAs lang subject keys peer book >>= \case
                             Left outcome -> pure outcome
                             Right opened ->
                                 resolveConflict keys book peer (openedActor opened) (openedPresence opened) tip reason

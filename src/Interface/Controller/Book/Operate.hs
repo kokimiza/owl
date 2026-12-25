@@ -50,6 +50,7 @@ import Interface.Controller.Book.Operate.Report
 import Interface.Controller.Book.Operate.Settlement
 import Interface.Controller.Book.Operate.Tax
 import Interface.Controller.Book.Operate.Write
+import Interface.Controller.Sandbox.Working (framed)
 import Interface.Controller.Subject (openAs)
 import Interface.Controller.Transaction.RecordTransaction (transactionFields, transactionUseCase)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
@@ -64,7 +65,7 @@ runOperation lang subject keys peer root operation =
         Left outcome -> pure outcome
         Right book
             | isNothing (openedRepository book) -> pure (Outcome (Notice Failed [noBookText lang]) 4)
-            | otherwise -> case operation of
+            | otherwise -> framed lang book case operation of
                 -- 画面の入力欄と同じ読み方をするので、欄の値のまま受け取る
                 RecordTransactionOp given -> do
                     today <- localDay . zonedTimeToLocalTime <$> getZonedTime

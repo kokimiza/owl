@@ -32,6 +32,7 @@ import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (defaultActorName)
 import Interface.Catalog.Traceability.Explain
 import Interface.Cli (AsOfInput (..), ExplainTarget (..), GraphFilter (..), TraceAction (..))
+import Interface.Controller.Sandbox.Working (framed)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Failure (plainLabels, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
@@ -42,12 +43,12 @@ import Query.Traceability
 
 runExplain :: Language -> KeyStore -> UUID -> FilePath -> TraceAction -> IO Outcome
 runExplain lang keys peer root action =
-    openBook keys peer (declaredUser defaultActorName) root >>= \case
+    openWorkingBook keys peer (declaredUser defaultActorName) root >>= \case
         Left err -> pure (Outcome (presentFailure lang plainLabels (NotSaved err)) 4)
         Right book
             | isNothing (openedRepository book) ->
                 pure (Outcome (Notice Failed [noBookText lang]) 4)
-            | otherwise -> pure (answer lang book action)
+            | otherwise -> framed lang book (pure (answer lang book action))
 
 
 answer :: Language -> OpenBook -> TraceAction -> Outcome

@@ -53,6 +53,7 @@ import Interface.Catalog.Export.Export
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (defaultActorName)
 import Interface.Cli (ExportAction (..), ExportKindInput (..))
+import Interface.Controller.Sandbox.Working (bannerOf, markedAs)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Export.Export
 import Interface.Presenter.Failure (plainLabels, presentFailure)
@@ -67,7 +68,7 @@ import Query.Traceability
 
 runExport :: Language -> KeyStore -> UUID -> FilePath -> ExportAction -> IO Outcome
 runExport lang keys peer root action =
-    openBook keys peer (declaredUser defaultActorName) root >>= \case
+    openWorkingBook keys peer (declaredUser defaultActorName) root >>= \case
         Left err -> pure (Outcome (presentFailure lang plainLabels (NotSaved err)) 4)
         Right book
             | isNothing (openedRepository book) ->
@@ -96,8 +97,8 @@ deliver lang root book action =
                         )
                 Right _ -> do
                     let
-                        warnings = presentExportWarnings lang document
-                        bytes = renderExport warnings document
+                        warnings = bannerOf lang book <> presentExportWarnings lang document
+                        bytes = renderExport warnings (markedAs book document)
                     traverse_ (TIO.hPutStrLn stderr) warnings
                     case exportOut action of
                         Nothing -> do

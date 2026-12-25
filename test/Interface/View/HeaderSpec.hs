@@ -20,7 +20,7 @@ spec = describe "UX-008 最上行" do
         fitted width = fitHeader width " › " crumbs subject "0.1.0"
         drawn width =
             T.stripEnd
-                (T.unlines (take 1 (screenLines (width, 3) (drawHeader Amber " › " crumbs subject "0.1.0"))))
+                (T.unlines (take 1 (screenLines (width, 3) (drawHeader Amber " › " crumbs subject "0.1.0" Nothing))))
     it "shows everything when it fits" $
         fitted 120 `shouldBe` HeaderLine crumbs subject (Just "0.1.0")
     it "leaves out the version first, then the trail farthest from here" $ do
@@ -33,6 +33,13 @@ spec = describe "UX-008 最上行" do
         headerSubject (fitted 29) `shouldNotBe` subject
     it "shortens the subject only when nothing else is left" $
         fitted 25 `shouldBe` HeaderLine ["返済の予定"] "owner（名…" Nothing
+    it "MG17 shows the sandbox mark on its own line at every width, without shortening the first line" $
+        for_ [31 .. 130] \width -> do
+            let
+                shown mark = screenLines (width, 3) (drawHeader Amber " › " crumbs subject "0.1.0" mark)
+            take 1 (shown (Just "仮想帳簿 起点 TX-1")) `shouldBe` take 1 (shown Nothing)
+            (width, T.unlines (take 1 (drop 1 (shown (Just "仮想帳簿 起点 TX-1")))))
+                `shouldSatisfy` T.isInfixOf "仮想帳簿 起点 TX-1" . snd
     it "never runs past the edge, and keeps this screen and the subject whole" $
         for_ [31 .. 130] \width -> do
             let

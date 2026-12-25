@@ -28,7 +28,7 @@ import Interface.Catalog.Cli.Originals
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (yesNoTokens)
 import Interface.Cli (OriginalAction (..), Subject)
-import Interface.Controller.Subject (openAs)
+import Interface.Controller.Subject (openBookAs)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Evidence.Search (presentOriginal)
 import Interface.Presenter.Failure (plainLabels, presentFailure)
@@ -50,7 +50,7 @@ runOriginals
     -> OriginalAction
     -> IO Outcome
 runOriginals lang subject exe keys peer root directory action =
-    openAs lang subject keys peer root >>= \case
+    openBookAs lang subject keys peer root >>= \case
         Left outcome -> pure outcome
         Right b
             | isNothing (openedRepository b) -> pure (failed [noBookText lang])
