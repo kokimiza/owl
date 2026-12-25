@@ -342,7 +342,7 @@ data TaxEvent
 data TaxError
     = DuplicateTaxAssessmentId TaxAssessmentId
     | TaxAssessmentNotFound TaxAssessmentId
-    | AlreadySuperseded TaxAssessmentId
+    | AssessmentAlreadySuperseded TaxAssessmentId
     | DifferentSubject TaxAssessmentId
     | SubjectNotFound EntityRef
     | EvidenceNotFound (Id 'KEvidence)
@@ -394,7 +394,7 @@ decide context command state = case command of
             Nothing -> Left [TaxAssessmentNotFound previous]
             Just earlier -> do
                 toEither $
-                    check (taxAssessmentStatus earlier == CurrentAssessment) (AlreadySuperseded previous)
+                    check (taxAssessmentStatus earlier == CurrentAssessment) (AssessmentAlreadySuperseded previous)
                         *> check (taxSubject (taxAssessmentInput earlier) == taxSubject input) (DifferentSubject previous)
                 assessment <- assessed
                 pure [TaxReassessed assessment previous r]

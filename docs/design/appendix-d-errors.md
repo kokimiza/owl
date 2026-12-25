@@ -185,6 +185,9 @@
 | E-RPT-003 | AlreadyIssued（交付済みの版の差し替え） | RV4 |
 | E-TXP-001 | OverlappingTaxPeriod | TP1 |
 | E-TXP-002 | ProfileMissing（課税期間の属性がない） | TP3 |
+| E-TAX-001 | TaxPeriodNotFound（課税期間の属性がない） | FR-TAX-003 |
+| E-TAX-002 | InvalidTaxRate（税率が 0% から 100% の間でない） | FR-TAX-002 |
+| E-TAX-003 | AssessmentAlreadySuperseded（置き換え済みの判定の再評価） | FR-TAX-014 |
 | E-RUL-001 | RuleGap（規則なし・重複・下書きのみ。判定は NeedsReview） | FR-RUL-003 |
 | E-RUL-002 | MissingVerification（確認日のない PrimarySourceChecked） | FR-RUL-003 |
 | E-PRS-001 | UnclassifiedEvidence | FR-PRS-001 |

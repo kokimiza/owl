@@ -144,7 +144,7 @@ spec = do
                 `shouldBe` Just (Superseded (mkId 11) (reason "非課税に訂正"))
             taxCategory . taxAssessmentInput <$> findTaxAssessment (mkId 10) next `shouldBe` Just Taxable
             decide ctx (ReassessTax (mkId 12) (mkId 10) (inputFor profile rid) at (reason "二度目")) next
-                `shouldBe` Left [AlreadySuperseded (mkId 10)]
+                `shouldBe` Left [AssessmentAlreadySuperseded (mkId 10)]
         it "rejects a reassessment of another subject or of an unknown assessment" $ do
             let
                 first = assessed (mkId 10) (inputFor profile rid)

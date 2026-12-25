@@ -29,6 +29,7 @@ module Application.Port.Resolve.Reference
     , resolveStatementItem
     , resolveReport
     , resolveAssessment
+    , resolveTaxAssessment
     , resolveClose
     , resolveLine
     , resolveSubject
@@ -39,6 +40,7 @@ module Application.Port.Resolve.Reference
     , displayFactIn
     , displayDecisionIn
     , displayAssessmentIn
+    , displayTaxAssessmentIn
     , displayEvidenceIn
     , displayClearingIn
     , displayFactLinkIn
@@ -179,6 +181,7 @@ import Domain.Shared.Id
 import Domain.Shared.IdResolution (ResolutionResult (..), displayIdAmong, resolveId)
 import Domain.Shared.Ref (EntityRef (..))
 import Domain.Storage (StorageId, StorageState, findAllStorage, storageId)
+import Domain.Tax (TaxAssessmentId, TaxState, allTaxAssessments, taxAssessmentId)
 import Domain.Taxpayer (TaxPeriodId, currentProfiles, findTaxpayer, profilePeriod, taxPeriodText)
 import Query.Traceability (NodeRef (..))
 
@@ -308,6 +311,10 @@ resolveAssessment :: A.AssessmentState -> Text -> Either [RequestError] A.Assess
 resolveAssessment = resolveAmong . map A.assessmentId . A.allAssessments
 
 
+resolveTaxAssessment :: TaxState -> Text -> Either [RequestError] TaxAssessmentId
+resolveTaxAssessment = resolveAmong . map taxAssessmentId . allTaxAssessments
+
+
 resolveClose :: ClosingState -> Text -> Either [RequestError] CloseId
 resolveClose = resolveAmong . closeIds
 
@@ -423,6 +430,10 @@ displayFactIn = displayIdAmong . factIds
 
 displayAssessmentIn :: A.AssessmentState -> A.AssessmentId -> Text
 displayAssessmentIn = displayIdAmong . map A.assessmentId . A.allAssessments
+
+
+displayTaxAssessmentIn :: TaxState -> TaxAssessmentId -> Text
+displayTaxAssessmentIn = displayIdAmong . map taxAssessmentId . allTaxAssessments
 
 
 displayDecisionIn :: DecisionState -> DecisionId -> Text

@@ -703,6 +703,10 @@ library
         Interface.Presenter.Journal.Correction
         Interface.Presenter.Reporting.Lineage
         Interface.Presenter.Reporting.Subsequent
+        Application.Command.Tax.AssessTax
+        Application.Command.Tax.ReassessTax
+        Application.Port.Tax.AssessTax
+        Application.Port.Tax.ReassessTax
         Interface.Catalog.Taxpayer.Method
         Interface.Presenter.Taxpayer.Method
         Interface.Catalog.Deadline.List
@@ -857,6 +861,8 @@ test-suite owl-test
         Application.Command.Closing.CloseYearSpec
         Application.Command.Closing.ReopenCloseSpec
         Application.Command.Reporting.AmendReportSpec
+        Application.Command.Tax.AssessTaxSpec
+        Application.Command.Tax.ReassessTaxSpec
         Application.Command.Reporting.ApproveReportSpec
         Application.Command.Reporting.IssueReportSpec
         Application.Command.Reporting.FinalizeReportSpec
