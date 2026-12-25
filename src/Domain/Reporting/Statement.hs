@@ -10,6 +10,8 @@ module Domain.Reporting.Statement
     , Figure (..)
     , allContributions
     , figureWithDescendants
+    , DerivedLine (..)
+    , derivedLineOf
     , Statement (..)
     , ReportContext (..)
     , currentSpecificationVersion
@@ -19,7 +21,7 @@ module Domain.Reporting.Statement
 where
 
 import Data.Data (Data)
-import Data.List (sort, sortOn)
+import Data.List (find, sort, sortOn)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
@@ -101,6 +103,37 @@ data Figure = Figure {
     -- ^ 修正再表示・遡及適用で加えた期間別影響額（6.17.8）。表示行の側に揃えた符号。
     }
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 科目ではなく、損益の集計から導く行。
+data DerivedLine
+    = -- | 損益計算書の当期純損益
+      NetProfit
+    | -- | 貸借対照表の、期首までの利益
+      RetainedEarnings
+    | -- | 貸借対照表の、当期の利益
+      CurrentProfit
+    deriving stock (Bounded, Enum, Eq, Show)
+
+
+derivedKey :: DerivedLine -> Text
+derivedKey = \case
+    NetProfit -> "net-profit"
+    RetainedEarnings -> "retained-earnings"
+    CurrentProfit -> "current-profit"
+
+
+-- | 確定した報告書に残す名前。報告書の要約（ハッシュ）に入るので変えない。画面での名前は表示の側が決める。
+derivedLabel :: DerivedLine -> Text
+derivedLabel = \case
+    NetProfit -> "当期純損益"
+    RetainedEarnings -> "繰越利益（導出）"
+    CurrentProfit -> "当期純損益"
+
+
+-- | 行の鍵が、導いた行のものなら、その種類。科目の行は 'Nothing'。
+derivedLineOf :: Text -> Maybe DerivedLine
+derivedLineOf key = find ((== key) . derivedKey) [minBound .. maxBound]
 
 
 data Statement = Statement {
@@ -189,7 +222,7 @@ report context spec
                       | root <- roots
                       , Account.accountType root `elem` [Income, Expense]
                       ]
-                        <> [aggregate "net-profit" "当期純損益" Credit (profitPostings (const True)) []]
+                        <> [derived NetProfit Credit (profitPostings (const True)) []]
                     )
             (BalanceSheet, AsOfDay end) -> case Year.findFiscalYearOn end (reportYears context) of
                 Nothing -> Left InvalidReportRange
@@ -201,8 +234,8 @@ report context spec
                             [ figure
                             | kind == Equity
                             , figure <-
-                                [ aggregate "retained-earnings" "繰越利益（導出）" Credit (profitPostings (< Year.yearStart year)) []
-                                , aggregate "current-profit" "当期純損益" Credit (profitPostings (>= Year.yearStart year)) []
+                                [ derived RetainedEarnings Credit (profitPostings (< Year.yearStart year)) []
+                                , derived CurrentProfit Credit (profitPostings (>= Year.yearStart year)) []
                                 ]
                             ]
                         | root <- roots
@@ -211,6 +244,7 @@ report context spec
                         , kind `elem` [Asset, Liability, Equity]
                         ]
             _ -> Left InvalidReportRange
+        derived line = aggregate (derivedKey line) (derivedLabel line)
         profitPostings within =
             [ posting
             | (i, posting@(_, _, _, date)) <- postings

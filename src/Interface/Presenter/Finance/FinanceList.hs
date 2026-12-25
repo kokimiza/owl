@@ -34,6 +34,7 @@ import Interface.Catalog.Language (Language)
 import Interface.Catalog.Retro (spaceText)
 import Interface.Controller.Finance.FinanceList (FinanceTab (..))
 import Interface.Controller.Keys (keyHints)
+import Interface.Presenter.Reporting.Figure (figureName)
 import Interface.Presenter.Traceability.Explain (ExplainSubject (..))
 import Query.FinancialView
 import Query.StatementTable (StandingStatement (..), StatementRow (..), standingStatement)
@@ -127,7 +128,7 @@ statementRows lang state statement = map rowOf (standingStatementRows statement)
             where
                 cells =
                     [ maybe (financeText lang NoValue) code (statementAccount row >>= (`findAccount` bookChart state))
-                    , indented (statementDepth row) (statementLabel row)
+                    , indented (statementDepth row) (figureName lang (statementKey row) (statementLabel row))
                     , groupDigits (statementDebit row)
                     , groupDigits (statementCredit row)
                     , groupDigits (statementAmount row)

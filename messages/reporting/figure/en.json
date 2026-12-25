@@ -1,0 +1,11 @@
+{
+  "netProfit": {
+    "text": "Net profit or loss"
+  },
+  "retainedEarnings": {
+    "text": "Retained earnings (derived)"
+  },
+  "currentProfit": {
+    "text": "Profit or loss for the year"
+  }
+}

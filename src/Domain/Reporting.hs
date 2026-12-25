@@ -20,6 +20,8 @@ module Domain.Reporting
     , figureLabel
     , figureAccount
     , figureEffects
+    , DerivedLine (..)
+    , derivedLineOf
     , ReportLine (..)
     , Statement
     , statementStatus

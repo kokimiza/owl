@@ -52,6 +52,19 @@ spec = describe "presentFinance" $ do
         summaryOn before' DashboardTab `shouldSatisfy` T.isInfixOf "2026-12-25 時点。この日より後の転記済みの仕訳 1 件"
         summaryOn (fromGregorian 2027 2 28) DashboardTab `shouldSatisfy` T.isSuffixOf "2027-02-28 時点"
         summaryOn before' GeneralLedgerTab `shouldNotSatisfy` T.isInfixOf "時点"
+    it "UX-019 names the derived lines of the statements in the language of the screen" $ do
+        state <- twoYears
+        let
+            cellsIn lang tab =
+                map
+                    T.strip
+                    (concatMap financeCells (financeRows (presentFinance lang (fromGregorian 2028 2 28) tab "" state)))
+        cellsIn English ProfitLossTab `shouldSatisfy` elem "Net profit or loss"
+        cellsIn English BalanceSheetTab `shouldSatisfy` elem "Retained earnings (derived)"
+        cellsIn English BalanceSheetTab `shouldNotSatisfy` any (T.isInfixOf "損益")
+        cellsIn Japanese BalanceSheetTab `shouldSatisfy` elem "繰越利益（導出）"
+        -- 科目の名前は利用者が付けたものなので、言語によらず同じ
+        cellsIn English BalanceSheetTab `shouldSatisfy` elem "普通預金"
     it "FR-RPT-004 FR-RPT-005 損益計算書は当期だけを集計し、貸借対照表は前期までの利益を繰越利益に示す" $ do
         state <- twoYears
         let

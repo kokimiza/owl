@@ -22,6 +22,7 @@ import Domain.Shared.Reason (reasonToText)
 import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Reporting.Lineage
+import Interface.Presenter.Reporting.Figure (figureName)
 import Interface.Presenter.Table (renderTable)
 import Query.ReportLineageView
 
@@ -51,7 +52,7 @@ presentReportLineage lang state view =
             <> renderTable
                 (map say [CodeColumn, NameColumn, ReportedColumn, EntriesColumn, EffectColumn, AmountColumn])
                 [ [ compositionKey c
-                  , compositionLabel c
+                  , named c
                   , maybe (say NoValue) yen (compositionAsReported c)
                   , total (compositionContributions c)
                   , if null (compositionEffects c) then say NoValue else total (compositionEffects c)
@@ -63,6 +64,7 @@ presentReportLineage lang state view =
             <> effects [(decision d, c, amount) | c <- lineageLines view, (d, amount) <- compositionEffects c]
     where
         say = lineageText lang
+        named c = figureName lang (compositionKey c) (compositionLabel c)
         (used, unused) = partition hasAmount (lineageLines view)
         -- 打ち消し合って 0 になった行は、寄与か影響額があるので残る
         hasAmount c =
@@ -94,7 +96,7 @@ presentReportLineage lang state view =
                 say EffectsHeading
                     : renderTable
                         (map say [DecisionColumn, CodeColumn, NameColumn, EffectColumn])
-                        [[d, compositionKey c, compositionLabel c, yen amount] | (d, c, amount) <- rows]
+                        [[d, compositionKey c, named c, yen amount] | (d, c, amount) <- rows]
 
 
 yen :: Money -> Text

@@ -28,6 +28,7 @@ import Interface.Catalog.Journal.JournalList (moneyText)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Traceability.Explain
 import Interface.Presenter.Actor.Subject (subjectText)
+import Interface.Presenter.Reporting.Figure (figureName)
 import Interface.Presenter.Traceability.Explain.Display
 import Interface.Presenter.Traceability.Explain.Line
 import Query.ActorView (subjectView)
@@ -105,7 +106,10 @@ presentFigureExplanation lang state explanation =
     [ explainHeadingText lang
     , T.unwords
         [ display (FigureNode (figureExplanationRef explanation))
-        , figureExplanationLabel explanation
+        , figureName
+            lang
+            (figureRefKey (figureExplanationRef explanation))
+            (figureExplanationLabel explanation)
         , moneyText lang (figureExplanationAmount explanation)
         ]
     , labelled (specLabelText lang) (specLine lang (figureExplanationSpec explanation))

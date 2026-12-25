@@ -30,6 +30,7 @@ import Interface.Presenter.Finance.FinanceList
     , financeSubject
     , presentFinance
     )
+import Interface.Presenter.Reporting.Figure (figureName)
 import Interface.Presenter.Table (renderTable)
 import Interface.Presenter.Traceability.Explain
 import Query.Traceability
@@ -146,5 +147,8 @@ reportDetail lang r =
             (concatMap (figure 0) (Report.statementFigures (Report.finalizedStatement r)))
     where
         figure depth f =
-            [Report.figureKey f, indented depth (Report.figureLabel f), yen (Report.figureAmount f)]
+            [ Report.figureKey f
+            , indented depth (figureName lang (Report.figureKey f) (Report.figureLabel f))
+            , yen (Report.figureAmount f)
+            ]
                 : concatMap (figure (depth + 1)) (Report.figureChildren f)

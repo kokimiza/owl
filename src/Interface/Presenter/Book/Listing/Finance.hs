@@ -22,6 +22,7 @@ import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Language (Language)
 import Interface.Controller.Finance.FinanceList (FinanceTab (GeneralLedgerTab))
 import Interface.Presenter.Book.Listing.Common
+import Interface.Presenter.Reporting.Figure (figureName)
 import Query.FinancialView
 import Query.StatementTable (StatementRow (..))
 
@@ -59,7 +60,7 @@ presentStatement lang kind scope drafts (rows, policies) =
         <> tableOf
             lang
             (map (say lang) [NameColumn, DebitColumn, CreditColumn, AmountColumn])
-            [ [ indented (statementDepth r) (statementLabel r)
+            [ [ indented (statementDepth r) (figureName lang (statementKey r) (statementLabel r))
               , groupDigits (statementDebit r)
               , groupDigits (statementCredit r)
               , groupDigits (statementAmount r)

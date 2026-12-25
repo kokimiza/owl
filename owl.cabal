@@ -1258,9 +1258,11 @@ library
         Interface.Catalog.Cli.Listing.Preservation
         Interface.Catalog.Cli.Listing.Taxpayer
         Interface.Catalog.Journal.Correction
+        Interface.Catalog.Reporting.Figure
         Interface.Catalog.Reporting.Lineage
         Interface.Catalog.Reporting.Subsequent
         Interface.Presenter.Journal.Correction
+        Interface.Presenter.Reporting.Figure
         Interface.Presenter.Reporting.Lineage
         Interface.Presenter.Reporting.Subsequent
         Application.Command.Tax.AssessTax
