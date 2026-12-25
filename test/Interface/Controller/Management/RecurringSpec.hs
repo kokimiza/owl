@@ -152,6 +152,23 @@ spec = describe "6.24.3 FR-MGT-003 owl recurring" $ do
                     <> ["--reason", "x"]
                 )
                 ["E-RCR-"]
+    it "MG10 the history of amounts tells the whole amount, with the lines that did not change" $
+        withCommands \_ run -> do
+            recurring <-
+                must
+                    run
+                    ( ["recurring", "add", "--desc", "家賃と共益費", "--every", "month", "--day", "1", "--from", "2027-01-01"]
+                        <> ["--line", "5110:dr:90000", "--line", "5110:dr:5000", "--line", "1012:cr:95000"]
+                    )
+                    >>= firstWord "RCR-"
+            _ <-
+                must
+                    run
+                    ( ["recurring", "change-amount", recurring, "--from", "2027-02-01", "--amount", "2=8000"]
+                        <> ["--amount", "3=98000", "--reason", "共益費の改定"]
+                    )
+            detail <- must run (["recurring", "show", recurring] <> asOf "2027-01-01")
+            hasRow detail ["2027-02-01", "98,000", "共益費の改定"]
     it "MG10 FR-MGT-003 stopping keeps the occurrences before that day" $
         withRent \_ run recurring -> do
             _ <- must run ["recurring", "stop", recurring, "--from", "2027-02-01", "--reason", "退去"]

@@ -205,7 +205,7 @@ presentRecurring lang state known today records rec views =
                     <> renderTable
                         (map ($ lang) [showColFrom, showColAmount, showColNumber, showColReason, showColRecorded])
                         [ [ T.show from
-                          , maybe (showNoValue lang) groupDigits (debitOf amounts)
+                          , maybe (showNoValue lang) groupDigits (plannedAmountOn (bookJournalTemplates state) rec from)
                           , T.unwords [lineAmountText n (minor (toMoney amount)) | (n, amount) <- amounts]
                           , maybe (showNoValue lang) (\(_, reason, _) -> reasonToText reason) change
                           , txText (maybe (registeredIn records) (\(_, _, tx) -> Just tx) change)
@@ -214,18 +214,6 @@ presentRecurring lang state known today records rec views =
                         , let
                             change = listToMaybe (reverse [c | c@(day, _, _) <- repricedIn records, day == from])
                         ]
-        -- 仕訳辞書による取引では、明細の貸借がここでは分からない
-        debitOf amounts = case riTemplate content of
-            Right lines' ->
-                Just
-                    ( sum
-                        [ minor (toMoney a)
-                        | (n, line) <- zip [1 ..] (toList lines')
-                        , tlSide line == Debit
-                        , Just a <- [lookup n amounts]
-                        ]
-                    )
-            Left _ -> Nothing
 
 
 idOf :: BookState -> RecurringTransaction -> Text

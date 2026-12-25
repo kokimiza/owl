@@ -16,6 +16,7 @@ module Domain.Management.Recurring
     , occurrences
     , isOccurrenceDay
     , occurrenceLines
+    , plannedAmountOn
     , linesFor
     )
 where
@@ -203,6 +204,12 @@ linesFor templates rec day given = do
     pure lines'
     where
         input = recurringContent rec
+
+
+-- | その日に発生したときの額（借方の合計）。金額の決まっていない明細があれば 'Nothing'。
+plannedAmountOn :: JournalTemplateState -> RecurringTransaction -> Day -> Maybe Integer
+plannedAmountOn templates rec =
+    either (const Nothing) (Just . inputTotal Account.Debit) . occurrenceLines templates rec
 
 
 isBalanced :: [LineInput] -> Bool

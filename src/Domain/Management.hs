@@ -38,6 +38,7 @@ module Domain.Management
     , occurrences
     , isOccurrenceDay
     , occurrenceLines
+    , plannedAmountOn
     , occurrenceEntries
     , unprocessedOccurrences
     , DueDrafts (..)

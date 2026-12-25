@@ -20,7 +20,6 @@ import Data.Time.Calendar (Day, addGregorianYearsClip)
 
 import Data.Map.Strict qualified as Map
 
-import Domain.Book.Account (Side (Debit))
 import Domain.Book.Transaction (TxHeader (..))
 import Domain.Event (DomainEvent (..))
 import Domain.Evidence (EvidenceState, SubjectEvidenceStatus, deriveSubjectEvidenceStatus)
@@ -73,13 +72,12 @@ recurringView today context state evidence =
                 , rovOccurrence = occ
                 , rovStatus = maybe (waiting occ) statusOf entry
                 , rovEvidence = (\e -> deriveSubjectEvidenceStatus (RefJournal (entryId e)) evidence) <$> entry
-                , rovAmount = maybe (planned rec (occurrenceDay occ)) (Just . debitTotal) entry
+                , rovAmount =
+                    maybe
+                        (plannedAmountOn (managementTemplates context) rec (occurrenceDay occ))
+                        (Just . debitTotal)
+                        entry
                 }
-        planned rec day =
-            either
-                (const Nothing)
-                (Just . inputTotal Debit)
-                (occurrenceLines (managementTemplates context) rec day)
         waiting occ = if occurrenceDay occ <= today then Unprocessed else Upcoming
         statusOf e = case entryStatus e of
             Draft -> DraftedOccurrence (entryId e)
