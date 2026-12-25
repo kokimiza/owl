@@ -846,6 +846,11 @@ library
         Query.EvidenceSearch
         Query.ExploratorySearch
         Query.Compliance.InspectionExport
+        Query.Compliance.InspectionExport.Row
+        Query.Compliance.InspectionExport.Table
+        Query.Compliance.InspectionExport.FileName
+        Query.Compliance.InspectionExport.Listing
+        Query.Compliance.InspectionExport.Cover
         Application.Command.Evidence.ImportOriginal
         Application.Port.Evidence.ImportOriginal
         Application.Command.Storage.RecordFetchedOriginal
