@@ -21,6 +21,7 @@ import Domain.Master.Counterparty (CounterpartyProblem (..))
 import Domain.Period.FiscalYear (PeriodId (..))
 import Domain.Shared.Id (displayId)
 import Interface.Catalog.Failure (Explanation (..), FailureLabels (..), listSeparator)
+import Interface.Catalog.Failure.Rule (codeOfRule)
 import Interface.Catalog.Journal.JournalList (moneyText)
 import Interface.Catalog.Language (Language, localeOf)
 
@@ -42,45 +43,8 @@ journalExplanation lang labels e = Explanation (codeOf e) what why fix
 
 codeOf :: JournalError -> Text
 codeOf = \case
-    EntryNotFound _ -> "E-SHR-003"
-    DuplicateEntryId _ -> "E-JNL-010"
-    NotDraft _ -> "E-JNL-011"
-    LineNotFound _ _ -> "E-JNL-012"
-    ReversalOnlyViaReverse -> "E-JNL-013"
-    OriginKindMismatch -> "E-JNL-014"
-    NoDebitLine -> "E-JNL-015"
-    NoCreditLine -> "E-JNL-016"
-    Unbalanced _ _ -> "E-JNL-001"
-    UnknownAccountOnLine _ _ -> "E-JNL-003"
-    AggregateAccountOnLine _ _ -> "E-ACC-002"
-    InactiveAccountOnLine _ _ -> "E-JNL-004"
-    SubaccountAccountMismatch {} -> "E-ACC-006"
-    InactiveSubaccountOnLine _ _ -> "E-JNL-017"
-    RequiredSubaccountMissing _ _ -> "E-ACC-007"
-    CounterpartyUnavailableOnLine _ _ UnknownCounterparty -> "E-MST-003"
-    CounterpartyUnavailableOnLine _ _ InactiveCounterparty -> "E-MST-004"
-    OutsideFiscalYears _ -> "E-PRD-002"
-    PeriodClosed _ -> "E-JNL-005"
-    DuplicatePostingKey _ _ -> "E-JNL-006"
-    PossibleDuplicate _ -> "E-JNL-009"
-    OpeningNotOnFirstDay _ -> "E-JNL-018"
-    OpeningExists _ -> "E-JNL-019"
-    NotPosted _ -> "E-JNL-020"
-    AlreadyReversed _ _ -> "E-JNL-007"
-    CannotReverseReversal _ -> "E-JNL-021"
-    ReversalBeforeOriginal _ -> "E-JNL-022"
-    HasActiveClearings _ _ -> "E-JNL-008"
-    HasActiveAdjustments _ _ -> "E-JNL-023"
-    CannotAmendAdjustment _ -> "E-JNL-024"
-    AmendmentBeforeOriginal _ -> "E-JNL-025"
-    AmendmentOnlyViaCommand -> "E-JNL-026"
-    CorrectionGroupMismatch _ -> "E-JNL-027"
-    NoEffectiveChange -> "E-JNL-028"
-    RequiredAxisMissing _ _ -> "E-MGT-001"
-    AxisNotUsedOnLine _ _ -> "E-MGT-002"
-    DimensionValueUnavailable _ _ _ -> "E-MGT-003"
-    OfficeUnavailableOnLine _ _ -> "E-MGT-004"
-    DepartmentUnavailableOnLine _ _ -> "E-MGT-005"
+    CounterpartyUnavailableOnLine _ _ problem -> codeOfRule problem
+    e -> codeOfRule e
 
 
 textOf :: Language -> FailureLabels -> JournalError -> (Text, Text, Text)

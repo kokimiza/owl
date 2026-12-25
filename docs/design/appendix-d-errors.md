@@ -4,9 +4,9 @@
 
 | コード | 名称 | 対応する不変条件・要件 |
 | --- | --- | --- |
-| E-SHR-001 | UnsupportedCurrency | DR-003 |
-| E-SHR-002 | AmbiguousId | 5.2 |
-| E-SHR-003 | UnknownId | INV-003 |
+| E-SHR-001 | UnsupportedCurrency / UnsupportedCurrencyCode | DR-003 |
+| E-SHR-002 | AmbiguousId / AmbiguousReference | 5.2 |
+| E-SHR-003 | UnknownId / EntryNotFound / UnknownReference | INV-003 |
 | E-SHR-004 | WrongReferenceKind（ID の種類が欄と違う） | 5.2 |
 | E-SHR-005 | MalformedReference | 5.2 |
 | E-SHR-006 | TooShortReference | 5.2 |
@@ -14,16 +14,16 @@
 | E-SHR-008 | InvalidContentHash | 7 |
 | E-SHR-009 | InvalidDateRange | 5.1 |
 | E-ACC-001 | DuplicateAccountCode | A1 |
-| E-ACC-002 | NotPostable | A3 |
+| E-ACC-002 | NotPostable / AggregateAccountOnLine | A3 |
 | E-ACC-003 | AttributeLocked | A5 |
 | E-ACC-004 | AccountInUse | A6 |
 | E-ACC-005 | DuplicateSubaccountCode | A8 |
-| E-ACC-006 | SubaccountAccountMismatch | A9 |
+| E-ACC-006 | SubaccountAccountMismatch / UnknownSubaccountCode | A9 |
 | E-ACC-007 | RequiredSubaccountMissing | A9 |
 | E-MST-001 | InvalidPrimaryOffice | MS1 |
 | E-MST-002 | InvalidOfficeDates | MS2 |
 | E-MST-003 | UnknownCounterparty | J13, MS4 |
-| E-MST-004 | InactiveMasterReference | MS4 |
+| E-MST-004 | InactiveMasterReference / InactiveCounterparty | MS4 |
 | E-MST-005 | InvalidRegistrationNumber | MS7 |
 | E-MST-006 | AmbiguousCounterpartyName（同名の有効な取引先が複数） | MS4 |
 | E-MST-007 | DuplicateOfficeId / DuplicateCounterpartyId / DuplicateJournalTemplateId | 5.2 |
@@ -47,8 +47,8 @@
 | E-MST-025 | UnknownAmountLine | MS8 |
 | E-MST-026 | DuplicateAmountLine | MS8 |
 | E-MGT-001 | RequiredAxisMissing | MG2 |
-| E-MGT-002 | DimensionValueNotEffective（会計日に有効でない・使用停止） | MG3 |
-| E-MGT-003 | DepartmentNotLeaf / DepartmentClosed | MG7 |
+| E-MGT-002 | DimensionValueNotEffective / DimensionValueUnavailable（会計日に有効でない・使用停止） | MG3 |
+| E-MGT-003 | DepartmentNotLeaf / DepartmentClosed / DepartmentUnavailableOnLine | MG7 |
 | E-MGT-004 | HierarchyCycle | MG6 |
 | E-MGT-005 | OccurrenceAlreadyPosted | MG9 |
 | E-MGT-006 | ReversalAlreadyPosted | MG11 |
@@ -56,14 +56,18 @@
 | E-MGT-008 | InvalidAllocationBasis（基準の合計が 0・負の基準） | MG14 |
 | E-MGT-009 | SandboxNotIssuable（仮想帳簿の報告の承認・交付） | MG17 |
 | E-MGT-010 | InvalidForecastSpec（試行回数・期間・乱数の種の欠落） | 6.24.7.7 |
+| E-MGT-011 | AxisNotUsedOnLine（使わない軸の値がある） | MG2 |
+| E-MGT-012 | OfficeUnavailableOnLine（会計日に使えない事業所） | MG3 |
+| E-MGT-013 | UnknownDepartment（コード・名前に合う部門がない） | MG3 |
+| E-MGT-014 | AmbiguousDepartment（同名の部門が複数） | MG3 |
 | E-PRD-001 | OverlappingFiscalYear | PR1 |
-| E-PRD-002 | DateOutsideFiscalYears | PR3 |
+| E-PRD-002 | DateOutsideFiscalYears / OutsideFiscalYears | PR3 |
 | E-EVD-001 | DuplicateEvidence | E1 |
 | E-IMP-001 | AlreadyImported | FR-IMP-005 |
 | E-IMP-002 | ProfileMismatch（必須列の欠落等） | FR-IMP-004 |
 | E-MAT-001 | TargetRetracted | I2 |
 | E-EVT-001 | ConfirmedFactImmutable | F1 |
-| E-EVT-002 | ReasonRequired | F6 |
+| E-EVT-002 | ReasonRequired / EmptyReason | F6 |
 | E-POL-001 | RetroactivePolicy | PO2 |
 | E-DEC-001 | ManualDecisionRequired | D5 |
 | E-DEC-002 | DecisionNotConfirmed / AlreadySuperseded | D2 |
@@ -78,8 +82,8 @@
 | E-DEC-012 | DuplicateDecisionId | 5.2 |
 | E-JNL-001 | Unbalanced | J1 |
 | E-JNL-002 | CurrencyMismatch | J3 |
-| E-JNL-003 | UnknownAccount | J4 |
-| E-JNL-004 | InactiveAccount | J4 |
+| E-JNL-003 | UnknownAccount / UnknownAccountOnLine / UnknownAccountCode | J4 |
+| E-JNL-004 | InactiveAccount / InactiveAccountOnLine | J4 |
 | E-JNL-005 | PeriodClosed | J5 |
 | E-JNL-006 | DuplicatePostingKey | J7 |
 | E-JNL-007 | AlreadyReversed | J8 |
@@ -92,7 +96,7 @@
 | E-JNL-014 | OriginKindMismatch | 6.8 |
 | E-JNL-015 | NoDebitLine | J2 |
 | E-JNL-016 | NoCreditLine | J2 |
-| E-JNL-017 | InactiveSubaccount | A9 |
+| E-JNL-017 | InactiveSubaccount / InactiveSubaccountOnLine | A9 |
 | E-JNL-018 | OpeningNotOnFirstDay | 6.8 |
 | E-JNL-019 | OpeningExists | 6.8 |
 | E-JNL-020 | NotPosted | J8 |
@@ -109,6 +113,8 @@
 | E-CLR-003 | AppliedBeforeOrigin | C3 |
 | E-CLR-004 | AppliedInClosedPeriod | C4 |
 | E-CLR-005 | AlreadyCancelled | C5 |
+| E-CLR-006 | InvalidClearingLine（消込の対象にできない明細の指定） | C1 |
+| E-CLR-007 | ClearingRequiresPosted（下書きの仕訳と同時の消込） | C1 |
 | E-REC-001 | AlreadyPaired | R1 |
 | E-AST-001 | NotCapitalized | AS1 |
 | E-AST-002 | NotAvailableForUse | AS2 |
@@ -184,8 +190,8 @@
 | E-RPT-002 | NotApproved（承認前の交付） | RV3 |
 | E-RPT-003 | AlreadyIssued（交付済みの版の差し替え） | RV4 |
 | E-TXP-001 | OverlappingTaxPeriod | TP1 |
-| E-TXP-002 | ProfileMissing（課税期間の属性がない） | TP3 |
-| E-TAX-001 | TaxPeriodNotFound（課税期間の属性がない） | FR-TAX-003 |
+| E-TXP-002 | ProfileMissing / TaxPeriodNotFound（課税期間の属性がない） | TP3 |
+| E-TAX-001 | InvalidTaxAmount（税額が負） | FR-TAX-002 |
 | E-TAX-002 | InvalidTaxRate（税率が 0% から 100% の間でない） | FR-TAX-002 |
 | E-TAX-003 | AssessmentAlreadySuperseded（置き換え済みの判定の再評価） | FR-TAX-014 |
 | E-RUL-001 | RuleGap（規則なし・重複・下書きのみ。判定は NeedsReview） | FR-RUL-003 |

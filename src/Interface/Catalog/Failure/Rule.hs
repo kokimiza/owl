@@ -3,12 +3,21 @@
 付録 D の表と同じ内容を持つ（@Interface.Catalog.Failure.RuleSpec@ が表との一致を確かめる）。
 同じ名前が複数のコンテキストにあれば、表の先の行のコードを使う。
 -}
-module Interface.Catalog.Failure.Rule (ruleCodes, findRuleCode) where
+module Interface.Catalog.Failure.Rule (ruleCodes, findRuleCode, codeOfRule) where
 
+import Data.Data (Data, showConstr, toConstr)
 import Data.Map.Strict (Map)
 import Data.Text (Text)
 
 import Data.Map.Strict qualified as Map
+import Data.Text qualified as T
+
+
+{- | 拒否の値の構成子の名前で、付録 D のコードを引く。値ごとの文言を持つ側がコードを別に書くと、
+同じコードを別の規則に使ってしまうので、表はここだけに置く。
+-}
+codeOfRule :: Data a => a -> Text
+codeOfRule = foldMap fst . findRuleCode . T.pack . showConstr . toConstr
 
 
 -- | 規則の名前 → （コード, 対応する不変条件・要件）。
@@ -219,7 +228,29 @@ ruleCodes =
         , ("AlreadyIssued", ("E-RPT-003", "RV4"))
         , ("OverlappingTaxPeriod", ("E-TXP-001", "TP1"))
         , ("ProfileMissing", ("E-TXP-002", "TP3"))
-        , ("TaxPeriodNotFound", ("E-TAX-001", "FR-TAX-003"))
+        , ("TaxPeriodNotFound", ("E-TXP-002", "TP3"))
+        , ("InvalidTaxAmount", ("E-TAX-001", "FR-TAX-002"))
+        , ("UnsupportedCurrencyCode", ("E-SHR-001", "DR-003"))
+        , ("AmbiguousReference", ("E-SHR-002", "5.2"))
+        , ("EntryNotFound", ("E-SHR-003", "INV-003"))
+        , ("UnknownReference", ("E-SHR-003", "INV-003"))
+        , ("AggregateAccountOnLine", ("E-ACC-002", "A3"))
+        , ("UnknownSubaccountCode", ("E-ACC-006", "A9"))
+        , ("InactiveCounterparty", ("E-MST-004", "MS4"))
+        , ("DimensionValueUnavailable", ("E-MGT-002", "MG3"))
+        , ("DepartmentUnavailableOnLine", ("E-MGT-003", "MG7"))
+        , ("OutsideFiscalYears", ("E-PRD-002", "PR3"))
+        , ("AxisNotUsedOnLine", ("E-MGT-011", "MG2"))
+        , ("OfficeUnavailableOnLine", ("E-MGT-012", "MG3"))
+        , ("UnknownDepartment", ("E-MGT-013", "MG3"))
+        , ("AmbiguousDepartment", ("E-MGT-014", "MG3"))
+        , ("EmptyReason", ("E-EVT-002", "F6"))
+        , ("UnknownAccountOnLine", ("E-JNL-003", "J4"))
+        , ("UnknownAccountCode", ("E-JNL-003", "J4"))
+        , ("InactiveAccountOnLine", ("E-JNL-004", "J4"))
+        , ("InactiveSubaccountOnLine", ("E-JNL-017", "A9"))
+        , ("InvalidClearingLine", ("E-CLR-006", "C1"))
+        , ("ClearingRequiresPosted", ("E-CLR-007", "C1"))
         , ("InvalidTaxRate", ("E-TAX-002", "FR-TAX-002"))
         , ("AssessmentAlreadySuperseded", ("E-TAX-003", "FR-TAX-014"))
         , ("RuleGap", ("E-RUL-001", "FR-RUL-003"))

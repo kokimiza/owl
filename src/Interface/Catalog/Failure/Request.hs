@@ -17,6 +17,7 @@ import Data.Text qualified as T
 
 import Application.Port.Resolve.Error (RequestError (..))
 import Interface.Catalog.Failure (Explanation (..), listSeparator)
+import Interface.Catalog.Failure.Rule (codeOfRule)
 import Interface.Catalog.Language (Language, localeOf)
 
 
@@ -30,32 +31,9 @@ $( haraglideDispatcher
 
 
 requestExplanation :: Language -> RequestError -> Explanation
-requestExplanation lang e = Explanation (codeOf e) what why fix
+requestExplanation lang e = Explanation (codeOfRule e) what why fix
     where
         (what, why, fix) = textOf lang e
-
-
-codeOf :: RequestError -> Text
-codeOf = \case
-    UnknownAccountCode _ -> "E-JNL-003"
-    UnknownSubaccountCode _ _ -> "E-ACC-006"
-    UnknownReference _ -> "E-SHR-003"
-    AmbiguousReference _ _ -> "E-SHR-002"
-    WrongReferenceKind _ -> "E-SHR-004"
-    MalformedReference _ -> "E-SHR-005"
-    TooShortReference _ -> "E-SHR-006"
-    EmptyReason _ -> "E-EVT-002"
-    NonPositiveAmount _ -> "E-SHR-007"
-    UnsupportedCurrencyCode _ -> "E-SHR-001"
-    InvalidContentHash _ -> "E-SHR-008"
-    InvalidDateRange _ _ -> "E-SHR-009"
-    InvalidRegistrationNumber _ -> "E-MST-005"
-    AmbiguousCounterpartyName _ _ -> "E-MST-006"
-    UnknownDepartment _ -> "E-MGT-006"
-    AmbiguousDepartment _ _ -> "E-MGT-007"
-    InvalidTaxAmount _ -> "E-TAX-001"
-    InvalidClearingLine _ -> "E-CLR-001"
-    ClearingRequiresPosted -> "E-CLR-002"
 
 
 textOf :: Language -> RequestError -> (Text, Text, Text)

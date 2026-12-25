@@ -10,6 +10,7 @@ module Application.Port.Resolve.Error
     )
 where
 
+import Data.Data (Data)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
@@ -41,7 +42,7 @@ data RequestError
     | InvalidTaxAmount Integer
     | InvalidClearingLine Int
     | ClearingRequiresPosted
-    deriving stock (Eq, Show)
+    deriving stock (Data, Eq, Show)
 
 
 -- | 複数の詰め替えの問題をすべて集める。
