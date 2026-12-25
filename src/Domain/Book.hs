@@ -89,8 +89,19 @@ decide command state = case command of
     _ -> case bookIdentity state of
         Nothing -> Left [BookNotCreated]
         Just book -> do
-            events <- decideInBook book command state
-            events <$ validatePlannedResources state events
+            decided <- decideInBook book command state
+            validatePlannedResources state decided
+            pure (decided <> withdrawnPlans decided)
+    where
+        -- 取消・訂正がどの経路で決まっても、取り消した仕訳の期首の取崩しの予定を同じ Tx で取りやめる（MG13）
+        withdrawnPlans decided =
+            map
+                ManagementEvent
+                ( Management.withdrawReversedPlans
+                    (bookLedger state)
+                    (bookManagement state)
+                    [event | JournalEvent event <- decided]
+                )
 
 
 createInitialState
@@ -169,9 +180,7 @@ decideInBook book command state = case command of
                 (bookFacts state)
     WriteJournal journal -> do
         validateJournalReferences state journal
-        journalEvents <-
-            events BookJournalError JournalEvent (Journal.decide posting journal ledger)
-        pure (journalEvents <> withdrawalEvents journal)
+        events BookJournalError JournalEvent (Journal.decide posting journal ledger)
     WriteEvidence evidence ->
         events BookEvidenceError EvidenceEvent $
             Evidence.decide
@@ -255,16 +264,6 @@ decideInBook book command state = case command of
         pure
             ( map ClearingEvent (Correction.clearingEvents result)
                 <> map JournalEvent (Correction.journalEvents result)
-                <> map
-                    ManagementEvent
-                    ( Management.reversalWithdrawalsFor
-                        ledger
-                        (bookManagement state)
-                        [target | Correction.ReverseWithClearings target _ _ _ <- [correction]]
-                        ( case correction of
-                            Correction.ReverseWithClearings _ _ _ r -> r
-                        )
-                    )
             )
     WriteManagement managementCommand ->
         events BookManagementError ManagementEvent $
@@ -359,24 +358,6 @@ decideInBook book command state = case command of
                 (bookManagement state)
                 (bookOffices state)
         posting = Correction.postingContextFor context ledger (bookClearing state)
-        -- MG13：取消・訂正と同じ判断で逆仕訳の予定を取りやめる
-        withdrawalEvents = \case
-            Journal.Reverse target _ _ r ->
-                map
-                    ManagementEvent
-                    (Management.reversalWithdrawalsFor ledger (bookManagement state) [target] r)
-            Journal.Correct _ _ input -> case Journal.diOrigin input of
-                Journal.CorrectionOf root r _ ->
-                    map
-                        ManagementEvent
-                        ( Management.reversalWithdrawalsFor
-                            ledger
-                            (bookManagement state)
-                            (Journal.correctionGroup root ledger)
-                            r
-                        )
-                _ -> []
-            _ -> []
         templateContext =
             JournalTemplate.JournalTemplateContext chart (bookCounterparties state)
         -- 展開は下書きの記録だけ（MS8）。辞書 ID は下書きに残さない

@@ -105,6 +105,7 @@ module Domain.Management
     , draftRecurrence
     , draftScheduledReversal
     , reversalWithdrawalsFor
+    , withdrawReversedPlans
     , recurrencePostingKey
     , reversalPostingKey
     )

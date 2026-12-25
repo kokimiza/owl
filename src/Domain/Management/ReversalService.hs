@@ -3,6 +3,7 @@ module Domain.Management.ReversalService
     ( draftScheduledReversal
     , withdrawReversal
     , unprocessedReversals
+    , withdrawReversedPlans
     , reversalWithdrawalsFor
     , reversalPostingKey
     )
@@ -128,10 +129,21 @@ unprocessedReversals today state ledger =
         made = scheduledReversals ledger
 
 
+{- | 仕訳のイベントに含まれる反対仕訳が取り消した仕訳の、期首の取崩しの予定を取りやめる（MG13）。
+仕訳を直接取り消したときも、判断や消込の訂正で取り消したときも、同じ規則が働く。理由は取消の理由を引き継ぐ。
+-}
+withdrawReversedPlans :: LedgerState -> ManagementState -> [JournalEvent] -> [ManagementEvent]
+withdrawReversedPlans ledger state events =
+    concat
+        [ reversalWithdrawalsFor ledger state [target] r
+        | JournalDrafted entry <- events
+        , ReversalOf target r <- [origin entry]
+        ]
+
+
 {- | 取消・訂正された仕訳の逆仕訳予定を取りやめるイベント（MG13）。
 
-予定を持ち、まだ取りやめていない仕訳についてだけ返す。帳簿の判断
-（"Domain.Book"）が取消・訂正と同じ Tx に含める。
+予定を持ち、まだ取りやめていない仕訳についてだけ返す。
 -}
 reversalWithdrawalsFor
     :: LedgerState -> ManagementState -> [EntryId] -> Reason -> [ManagementEvent]

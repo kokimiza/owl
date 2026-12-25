@@ -22,6 +22,7 @@ import Application.Port.Resolve.Input
     , JournalRequest (..)
     , LineRequest (..)
     , OutcomeRequest (..)
+    , ReverseOnRequest (..)
     )
 import Application.Port.Resolve.Reference
 import Application.Port.Resolve.Value (resolveAccount)
@@ -36,6 +37,7 @@ import Support.AppFixtures
 
 import Domain.Decision qualified as Decision
 import Domain.Ledger.Journal qualified as Journal
+import Domain.Management qualified as Management
 
 
 notRecognized :: Text -> DecisionRequest
@@ -98,6 +100,42 @@ spec = describe "recordDecision" $ do
                 (Just (JournalRequest "x" False Nothing))
             )
             `shouldSatisfy` isRejected
+    it "MG13 FR-MGT-004 withdraws the planned reversal of an entry that a decision corrects" $ do
+        (s, fact) <- recordedFact 2 AsConfirmed =<< bookCreated
+        let
+            reference = displayFactIn (bookFacts s) fact
+            accrual = JournalRequest "費用の見越" True (Just ReverseNextYear)
+        planned <-
+            expectCommitted
+                (recordDecision (envOn 3) s (RecordDecisionRequest (capitalize reference) (Just accrual)))
+        let
+            before' = committedState planned
+        original <-
+            maybe
+                (fail "expected a journal entry")
+                (expectResolved . resolveEntry (bookLedger before'))
+                (responseRecordedEntry (committedResponse planned))
+        Management.isReversalWithdrawn original (bookManagement before') `shouldBe` False
+        let
+            correction =
+                (capitalize reference) {
+                    drOutcome =
+                        AmendLines
+                            (CorrectEntry (displayEntryIn (bookLedger before') original))
+                            ( LineRequest "1111" Debit 80000 Nothing Nothing Nothing Nothing Nothing
+                                :| [LineRequest "2012" Credit 80000 Nothing Nothing Nothing Nothing Nothing]
+                            )
+                    , drEffectiveOn = fromGregorian 2027 2 20
+                    , drChange = Just ChangeNone
+                    }
+        corrected <-
+            expectCommitted
+                ( recordDecision
+                    (envOn 4)
+                    before'
+                    (RecordDecisionRequest correction (Just (JournalRequest "訂正" True Nothing)))
+                )
+        Management.isReversalWithdrawn original (bookManagement (committedState corrected)) `shouldBe` True
     it
         "AC-066 AC-067 AC-068 FR-COR-011 FR-COR-012 adjusts and corrects a posted entry through decisions"
         $ do
