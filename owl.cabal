@@ -363,6 +363,8 @@ library
         Query.ApportionmentView
         Query.BudgetVarianceView
         Query.AllocationView
+        Query.AllocationView.Report
+        Query.AllocationView.Preview
         Query.ManagementView
         Query.ManagementView.Selection
         Query.ManagementView.Budget
