@@ -1099,6 +1099,7 @@ library
         Interface.Presenter.Network.Pulse
         Interface.View.Name
         Interface.View.Theme
+        Interface.View.Theme.Palette
         Interface.View.Retro
         Interface.View.Retro.Text
         Interface.View.Retro.Frame
