@@ -1,0 +1,151 @@
+-- | 資産・未決済・事業所の点検。
+module Domain.Book.Readiness.Balance
+    ( assetChecks
+    , openItemChecks
+    , officeCheck
+    , masterReferenceCheck
+    , subaccountCodeCheck
+    )
+where
+
+import Data.Containers.ListUtils (nubOrd)
+import Data.Foldable (toList)
+
+import Data.Map.Strict qualified as Map
+
+import Domain.Book.Readiness.Input
+import Domain.Shared.Check
+import Domain.Shared.DateRange
+import Domain.Shared.Id (LineId (..))
+import Domain.Shared.Money (minor, toMoney)
+import Domain.Shared.Ref
+
+import Domain.Asset qualified as Asset
+import Domain.Book.Account qualified as Account
+import Domain.Clearing qualified as Clearing
+import Domain.Evidence qualified as Evidence
+import Domain.Fact qualified as Fact
+import Domain.Ledger.Journal qualified as Journal
+import Domain.Master.Counterparty qualified as Counterparty
+import Domain.Master.Office qualified as Office
+
+
+assetChecks :: DateRange -> ReadinessState -> [CheckResult]
+assetChecks range state =
+    [ checkRefs
+        "CHK-AST-01"
+        Warning
+        (not (null (Asset.assetValuations assets)))
+        ( map
+            RefResource
+            (Asset.missingDepreciation (readinessPeriodOf state) range (readinessLedger state) assets)
+        )
+    ]
+    where
+        assets = readinessAssets state
+
+
+openItemChecks :: DateRange -> ReadinessState -> [CheckResult]
+openItemChecks range state =
+    [ checkRefs
+        "CHK-INT-06"
+        Error
+        (not (null items))
+        [RefLine line | (line, remaining) <- items, remaining < 0]
+    , checkRefs
+        "CHK-OPN-01"
+        Info
+        (not (null items))
+        [RefLine line | (line, remaining) <- items, remaining > 0]
+    ]
+    where
+        ledger = readinessLedger state
+        cutoff = rangeEnd range
+        items =
+            [ (lineId, minor (toMoney (Clearing.originalAmount item)) - allocated lineId)
+            | entry <- Journal.findActiveEntries ledger
+            , Journal.accountingDate entry <= cutoff
+            , lineId <- Journal.lineIds entry
+            , Just item <- [Clearing.findOpenItem (readinessChart state) ledger lineId]
+            ]
+        allocated i =
+            sum
+                [ Clearing.calculateAllocatedOn i clearing
+                | clearing <- Clearing.findActiveClearingsOn i (readinessClearing state)
+                , Clearing.appliedOn clearing <= cutoff
+                ]
+
+
+-- | 拠点の整合（CHK-MST-01、MS1・MS2）。帳簿全体の状態を対象にし、受信・復元したデータの不整合も検出する。
+officeCheck :: ReadinessState -> CheckResult
+officeCheck state =
+    mkCheckResult
+        "CHK-MST-01"
+        Error
+        (map (Finding . refs) (Office.validateOffices (readinessOffices state)))
+    where
+        refs = \case
+            Office.NoPrimaryOffice -> []
+            Office.ManyPrimaryOffices offices -> map RefOffice offices
+            Office.ClosedPrimaryOffice office -> [RefOffice office]
+            Office.OfficeDatesInverted office -> [RefOffice office]
+
+
+{- | 記録からマスタへの参照の整合（CHK-MST-02、MS4・MS5・J13）。確定仕訳の明細・事実・証憑が
+解決できない取引先を参照していないか、確定仕訳の明細の補助科目がその明細の勘定科目にあるかを見る。
+正しい 'decide' の結果だけからは生じないが、受信・復元したデータを検査する。下書きは記録ではないので対象にしない。
+-}
+masterReferenceCheck :: ReadinessState -> CheckResult
+masterReferenceCheck state =
+    mkCheckResult "CHK-MST-02" Error (map Finding (lineFindings <> factFindings <> evidenceFindings))
+    where
+        parties = readinessCounterparties state
+        chart = readinessChart state
+        unknown c = null (Counterparty.findCounterparty c parties)
+        lineFindings =
+            [ finding
+            | e <- Journal.findPostedEntries (readinessLedger state)
+            , l <- Journal.journalLines e
+            , let
+                at = RefLine (LineId (Journal.entryId e) (Journal.lineNo l))
+            , finding <-
+                [[at, RefCounterparty c] | Just c <- [Journal.lineCounterparty l], unknown c]
+                    <> [ [at, RefSubaccount s]
+                       | Just s <- [Journal.lineSubaccount l]
+                       , null (Account.findSubaccount (Journal.lineAccount l) s chart)
+                       ]
+            ]
+        factFindings =
+            [ [RefFact (Fact.factId f), RefCounterparty c]
+            | f <- Fact.allFacts (readinessFacts state)
+            , c <-
+                nubOrd
+                    [c | r <- toList (Fact.factRevisions f), Just c <- [Fact.counterparty (Fact.revisionContent r)]]
+            , unknown c
+            ]
+        evidenceFindings =
+            [ [RefEvidence (Evidence.evidenceId e), RefCounterparty c]
+            | e <- Evidence.findAllEvidence (readinessEvidence state)
+            , Just c <- [Evidence.evidenceCounterparty e]
+            , unknown c
+            ]
+
+
+-- | 同じ勘定科目の中の補助科目コードの重複（CHK-MST-03、A8）。無効化した補助科目も含める。
+subaccountCodeCheck :: ReadinessState -> CheckResult
+subaccountCodeCheck state =
+    mkCheckResult
+        "CHK-MST-03"
+        Error
+        [ Finding (map RefSubaccount ids)
+        | account <- Account.findAllAccounts (readinessChart state)
+        , ids <-
+            Map.elems
+                ( Map.fromListWith
+                    (flip (<>))
+                    [ (Account.subaccountCode s, [Account.subaccountId s])
+                    | s <- Map.elems (Account.subaccountsOf account)
+                    ]
+                )
+        , length ids > 1
+        ]

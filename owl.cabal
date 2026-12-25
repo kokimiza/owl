@@ -916,6 +916,10 @@ library
     other-modules:
         Domain.Book.StandardChart
         Domain.Book.Readiness
+        Domain.Book.Readiness.Input
+        Domain.Book.Readiness.Integrity
+        Domain.Book.Readiness.Workflow
+        Domain.Book.Readiness.Balance
         Paths_owl
     autogen-modules:
         Paths_owl

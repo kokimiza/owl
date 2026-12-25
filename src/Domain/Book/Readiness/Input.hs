@@ -1,0 +1,86 @@
+-- | 締めの前の点検の入力と、点検に共通の部品。
+module Domain.Book.Readiness.Input
+    ( CheckInputs (..)
+    , emptyCheckInputs
+    , ReadinessState (..)
+    , checkRefs
+    , inScopeEntries
+    , factDate
+    )
+where
+
+import Data.Data (Data)
+import Data.Map.Strict (Map)
+import Data.Time.Calendar (Day)
+import GHC.Generics (Generic)
+
+import Data.Map.Strict qualified as Map
+
+import Domain.Period.FiscalYear (PeriodLookupResult)
+import Domain.Shared.Check
+import Domain.Shared.DateRange
+import Domain.Shared.Ref
+
+import Domain.Assessment qualified as Assessment
+import Domain.Asset qualified as Asset
+import Domain.Book.Account qualified as Account
+import Domain.Clearing qualified as Clearing
+import Domain.Decision qualified as Decision
+import Domain.Evidence qualified as Evidence
+import Domain.Fact qualified as Fact
+import Domain.Ingestion qualified as Ingestion
+import Domain.Ledger.Journal qualified as Journal
+import Domain.Master.Counterparty qualified as Counterparty
+import Domain.Master.Office qualified as Office
+import Domain.Policy qualified as Policy
+import Domain.Reconciliation qualified as Reconciliation
+
+
+data CheckInputs = CheckInputs {
+    evidenceFiles :: Map Evidence.EvidenceId Evidence.FileStatus
+    , externalChecks :: [CheckResult]
+    }
+    deriving stock (Data, Eq, Generic, Show)
+
+
+emptyCheckInputs :: CheckInputs
+emptyCheckInputs = CheckInputs Map.empty []
+
+
+data ReadinessState = ReadinessState {
+    readinessChart :: Account.ChartState
+    , readinessLedger :: Journal.LedgerState
+    , readinessFacts :: Fact.FactState
+    , readinessDecisions :: Decision.DecisionState
+    , readinessAssessments :: Assessment.AssessmentState
+    , readinessPolicies :: Policy.PolicyState
+    , readinessIngestion :: Ingestion.IngestionState
+    , readinessEvidence :: Evidence.EvidenceState
+    , readinessReconciliation :: Reconciliation.ReconciliationState
+    , readinessClearing :: Clearing.ClearingState
+    , readinessAssets :: Asset.AssetState
+    , readinessPeriodOf :: Day -> PeriodLookupResult
+    , readinessReferenceExists :: EntityRef -> Bool
+    , readinessRestatedErrors :: [Assessment.AssessmentId]
+    -- ^ 修正再表示の版がある過年度誤謬の評価。
+    , readinessOffices :: Office.OfficeState
+    , readinessCounterparties :: Counterparty.CounterpartyState
+    }
+
+
+checkRefs :: CheckId -> CheckStatus -> Bool -> [EntityRef] -> CheckResult
+checkRefs key severity applicable refs
+    | applicable = mkCheckResult key severity (map (Finding . pure) refs)
+    | otherwise = notApplicable key
+
+
+inScopeEntries
+    :: DateRange
+    -> (Journal.LedgerState -> [Journal.JournalEntry])
+    -> ReadinessState
+    -> [Journal.JournalEntry]
+inScopeEntries range select = filter (containsDay range . Journal.accountingDate) . select . readinessLedger
+
+
+factDate :: Fact.BusinessEvent -> Day
+factDate = Fact.occurredOn . Fact.dates . Fact.revisionContent . Fact.currentRevision

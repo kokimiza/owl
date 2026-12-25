@@ -1,0 +1,203 @@
+-- | 未処理・照合・変更の点検。
+module Domain.Book.Readiness.Workflow
+    ( workflowChecks
+    , reconciliationChecks
+    , changeChecks
+    )
+where
+
+import Data.Containers.ListUtils (nubOrd)
+
+import Data.Map.Strict qualified as Map
+
+import Domain.Book.Readiness.Input
+import Domain.Shared.Check
+import Domain.Shared.DateRange
+import Domain.Shared.Money (minor)
+import Domain.Shared.Ref
+
+import Domain.Assessment qualified as Assessment
+import Domain.Book.Account qualified as Account
+import Domain.Decision qualified as Decision
+import Domain.Fact qualified as Fact
+import Domain.Ingestion qualified as Ingestion
+import Domain.Ledger.Journal qualified as Journal
+import Domain.Reconciliation qualified as Reconciliation
+
+
+workflowChecks :: DateRange -> ReadinessState -> [CheckResult]
+workflowChecks range state =
+    [ checkRefs
+        "CHK-OBS-01"
+        Warning
+        (not (null observations))
+        (map (RefObservation . Ingestion.observationId) outstanding)
+    , checkRefs
+        "CHK-OBS-02"
+        Warning
+        (not (null observations))
+        [ RefObservation (Ingestion.observationId row)
+        | row <- outstanding
+        , Just _ <- [Ingestion.observationDuplicateCandidate row]
+        ]
+    , checkRefs
+        "CHK-EVT-01"
+        Warning
+        (not (null facts))
+        [RefFact (Fact.factId fact) | fact <- facts, Fact.factStatus fact == Fact.Draft]
+    , checkRefs
+        "CHK-DEC-01"
+        Warning
+        (not (null facts && null decisions))
+        ( [ RefFact (Fact.factId fact)
+          | fact <- facts
+          , Fact.factStatus fact == Fact.Confirmed
+          , not (any (covers fact) allDecisions)
+          ]
+            <> [ RefDecision (Decision.decisionId d) | d <- decisions, Decision.decisionStatus d == Decision.Proposed
+               ]
+        )
+    , checkRefs
+        "CHK-DEC-02"
+        Warning
+        (not (null allDecisions))
+        ( nubOrd
+            ( [ RefDecision i
+              | (i, _) <-
+                    Decision.staleDecisions
+                        (readinessFacts state)
+                        (Assessment.isConfirmedError (readinessAssessments state))
+                        (readinessDecisions state)
+              ]
+                <> superseded
+            )
+        )
+    , checkRefs
+        "CHK-JNL-01"
+        Error
+        True
+        (map (RefJournal . Journal.entryId) (inScopeEntries range Journal.findDraftEntries state))
+    , checkRefs
+        "CHK-POL-01"
+        Info
+        (not (null decisions))
+        [RefDecision (Decision.decisionId d) | d <- decisions, Decision.decisionIsManual d]
+    ]
+    where
+        facts = filter (containsDay range . factDate) (Fact.allFacts (readinessFacts state))
+        allDecisions = Decision.allDecisions (readinessDecisions state)
+        decisions = filter (containsDay range . Decision.inputEffectiveOn . Decision.decisionInput) allDecisions
+        covers fact decision =
+            Decision.decisionStatus decision == Decision.Confirmed
+                && Map.member (Fact.factId fact) (Decision.decisionBasedOn decision)
+        observations =
+            filter
+                (containsDay range . Ingestion.rowDate . Ingestion.observationNormalized)
+                (Ingestion.allObservations (readinessIngestion state))
+        outstanding = filter ((== Ingestion.Unresolved) . Ingestion.observationResolution) observations
+        superseded =
+            [ RefDecision i
+            | entry <- Journal.findActiveEntries (readinessLedger state)
+            , Journal.accountingDate entry <= rangeEnd range
+            , Journal.FromDecisions ids <- [Journal.origin entry]
+            , i <- foldr (:) [] ids
+            , Just decision <- [Decision.findDecision i (readinessDecisions state)]
+            , Decision.Superseded {} <- [Decision.decisionStatus decision]
+            ]
+
+
+reconciliationChecks :: DateRange -> ReadinessState -> [CheckResult]
+reconciliationChecks range state =
+    [ if null missing
+        then checkRefs "CHK-REC-01" NotChecked (not (null accounts)) []
+        else checkRefs "CHK-REC-01" NotChecked True (map RefAccount missing)
+    , checkRefs
+        "CHK-REC-02"
+        Warning
+        (not (null confirmations))
+        [ RefReconciliation (Reconciliation.reconciliationId rec)
+        | (rec, result) <- confirmations
+        , stillUnexplained rec result
+        ]
+    , checkRefs
+        "CHK-REC-03"
+        Warning
+        (not (null confirmations))
+        [ RefReconciliation (Reconciliation.reconciliationId rec)
+        | (rec, _) <- confirmations
+        , Reconciliation.reconciliationId rec `elem` stale
+        ]
+    , checkRefs
+        "CHK-REC-04"
+        Warning
+        (not (null confirmations))
+        [ RefReconciliation (Reconciliation.reconciliationId rec)
+        | (rec, result) <- confirmations
+        , not (null (Reconciliation.coverageGaps result))
+        ]
+    ]
+    where
+        active = Reconciliation.activeConfirmations (readinessReconciliation state)
+        stale = Reconciliation.staleReconciliations (readinessLedger state) (readinessReconciliation state)
+        accounts =
+            [ Account.accountId account
+            | account <- Account.findAllAccounts (readinessChart state)
+            , Account.reconcilable account
+            , Account.status account == Account.Active
+            ]
+        missing =
+            [ account
+            | account <- accounts
+            , not
+                ( null
+                    ( Reconciliation.uncovered
+                        range
+                        [ Reconciliation.reconciliationCoverage rec
+                        | rec <- active
+                        , Reconciliation.reconciliationAccount rec == account
+                        ]
+                    )
+                )
+            ]
+        confirmations =
+            [ (rec, result)
+            | rec <- active
+            , let
+                covered = Reconciliation.reconciliationCoverage rec
+            , rangeStart covered <= rangeEnd range
+            , rangeStart range <= rangeEnd covered
+            , Reconciliation.ReconciliationConfirmedStatus _ result <- [Reconciliation.reconciliationStatus rec]
+            ]
+        stillUnexplained rec result =
+            maybe False ((/= 0) . minor) (Reconciliation.unexplained result)
+                || any
+                    (\target -> target `notElem` justified)
+                    ( map Left (Reconciliation.unmatchedObservations result)
+                        <> map Right (Reconciliation.unmatchedLines result)
+                    )
+            where
+                justified = map Reconciliation.justificationTarget (Reconciliation.reconciliationJustifications rec)
+
+
+{- | 誤謬の評価と重要性の判断から処理を決めず、警告だけを示す（FR-CHG-004）。
+期間ではなく帳簿全体の評価を対象とする。
+-}
+changeChecks :: ReadinessState -> [CheckResult]
+changeChecks state =
+    [ checkRefs
+        "CHK-CHG-01"
+        Warning
+        applicable
+        [ RefAssessment i
+        | i <- Assessment.materialPriorPeriodErrors assessments
+        , i `notElem` readinessRestatedErrors state
+        ]
+    , checkRefs
+        "CHK-CHG-02"
+        Warning
+        applicable
+        (map RefAssessment (Assessment.priorPeriodErrorsWithoutMateriality assessments))
+    ]
+    where
+        assessments = readinessAssessments state
+        applicable = not (null (Assessment.allAssessments assessments))
