@@ -1186,6 +1186,7 @@ benchmark owl-bench
         Support.AppFixtures
         Support.Fixtures
         Support.History
+        Support.Loan
         Support.Rules
         Support.TaxpayerFixtures
     build-depends:
@@ -1214,6 +1215,7 @@ benchmark owl-scale
         Support.AppFixtures
         Support.Fixtures
         Support.History
+        Support.Loan
         Support.Rules
         Support.Store
         Support.TaxpayerFixtures
