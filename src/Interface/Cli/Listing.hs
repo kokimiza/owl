@@ -18,6 +18,7 @@ where
 
 import Control.Applicative ((<|>))
 import Control.Monad (guard)
+import Data.List (isPrefixOf)
 import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
@@ -81,6 +82,10 @@ data Listing
       Apportionments (Maybe Day) (Maybe Text)
     | -- | 一つの契約の期間配分（契約・番号・時点・書き出すファイル）
       ApportionmentOf Text (Maybe Int) (Maybe Day) (Maybe FilePath)
+    | -- | 定期取引の一覧と、処理していない回。基準の日
+      RecurringList (Maybe Day)
+    | -- | 一つの定期取引の条件と回ごとの仕訳
+      RecurringOf Text (Maybe Day)
     | UnresolvedObservations
     | -- | 観測の照合候補
       MatchesFor Text
@@ -162,6 +167,12 @@ listing = \case
     "find" : rest -> Just (find rest)
     "review" : rest -> Just (bare ReviewList rest)
     "items" : rest -> Just (items rest)
+    "recurring" : "show" : rest -> Just do
+        (book, a) <- parsed [] [] ["--as-of"] rest
+        [target] <- Just (positional a)
+        (book,) . RecurringOf (T.pack target) <$> optionalDay "--as-of" a
+    "recurring" : "list" : rest -> Just (recurringList rest)
+    "recurring" : rest | all ("--" `isPrefixOf`) (take 1 rest) -> Just (recurringList rest)
     "schedule" : "show" : rest -> Just do
         (book, a) <- parsed ["--all", "--compare"] [] ["--as-of", "--csv", "--payment"] rest
         [target] <- Just (positional a)
@@ -226,6 +237,10 @@ listing = \case
     "storage" : "show" : rest -> Just (single StorageDetail rest)
     _ -> Nothing
     where
+        recurringList rest = do
+            (book, a) <- parsed [] [] ["--as-of"] rest
+            [] <- Just (positional a)
+            (book,) . RecurringList <$> optionalDay "--as-of" a
         records kind = \case
             "list" : rest -> Just (recordList kind rest)
             "show" : rest -> Just (single (OneRecord [kind]) rest)

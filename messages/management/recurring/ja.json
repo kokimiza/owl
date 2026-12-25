@@ -1,0 +1,192 @@
+{
+  "title": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "{day} 時点の定期取引"
+  },
+  "empty": {
+    "text": "定期取引はありません。owl recurring add で登録します。"
+  },
+  "pending": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "処理していない回：{count} 件"
+  },
+  "nothingPending": {
+    "text": "処理していない回はありません。"
+  },
+  "draftHint": {
+    "text": "下書きは owl recurring draft --due でまとめて作れます（owl post で確定するまで、帳簿の残高は変わりません）。"
+  },
+  "registered": {
+    "text": "登録している取引"
+  },
+  "colDue": {
+    "text": "発生日"
+  },
+  "colId": {
+    "text": "ID"
+  },
+  "colDescription": {
+    "text": "摘要"
+  },
+  "colAmount": {
+    "text": "金額（円）"
+  },
+  "colStatus": {
+    "text": "状態"
+  },
+  "colEntry": {
+    "text": "仕訳"
+  },
+  "colEvidence": {
+    "text": "証憑"
+  },
+  "colSchedule": {
+    "text": "周期"
+  },
+  "colNext": {
+    "text": "次回"
+  },
+  "colLast": {
+    "text": "終わり"
+  },
+  "colNumber": {
+    "text": "番号"
+  },
+  "colAccount": {
+    "text": "科目"
+  },
+  "colDebit": {
+    "text": "借方"
+  },
+  "colCredit": {
+    "text": "貸方"
+  },
+  "colFrom": {
+    "text": "適用開始"
+  },
+  "colReason": {
+    "text": "理由"
+  },
+  "colRecorded": {
+    "text": "記録"
+  },
+  "unprocessed": {
+    "text": "未処理"
+  },
+  "drafted": {
+    "text": "下書き"
+  },
+  "confirmed": {
+    "text": "確定"
+  },
+  "upcoming": {
+    "text": "予定"
+  },
+  "evidenceMissing": {
+    "text": "未確認"
+  },
+  "evidenceWaived": {
+    "$params": {
+      "reason": "Text"
+    },
+    "text": "なし（{reason}）"
+  },
+  "noValue": {
+    "text": "-"
+  },
+  "varies": {
+    "text": "毎回違う"
+  },
+  "monthlyOn": {
+    "$params": {
+      "day": "Int"
+    },
+    "text": "毎月 {day} 日"
+  },
+  "monthlyEnd": {
+    "text": "毎月末"
+  },
+  "yearlyOn": {
+    "$params": {
+      "day": "Int",
+      "month": "Int"
+    },
+    "text": "毎年 {month} 月 {day} 日"
+  },
+  "yearlyEnd": {
+    "$params": {
+      "month": "Int"
+    },
+    "text": "毎年 {month} 月末"
+  },
+  "heading": {
+    "$params": {
+      "description": "Text",
+      "id": "Text"
+    },
+    "text": "{description}（{id}）"
+  },
+  "schedule": {
+    "$params": {
+      "from": "Text",
+      "schedule": "Text",
+      "to": "Text"
+    },
+    "text": "周期：{schedule}、{from} から。終わり：{to}"
+  },
+  "noEnd": {
+    "text": "なし"
+  },
+  "stopped": {
+    "$params": {
+      "day": "Text",
+      "reason": "Text",
+      "tx": "Text"
+    },
+    "text": "{day} から停止：{reason}（{tx}）"
+  },
+  "recorded": {
+    "$params": {
+      "tx": "Text"
+    },
+    "text": "記録：{tx}"
+  },
+  "template": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "明細は仕訳辞書 {id} によります"
+  },
+  "amounts": {
+    "text": "金額の履歴"
+  },
+  "occurrences": {
+    "text": "発生回"
+  },
+  "older": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "これより前の確定した {count} 件は省いています。"
+  },
+  "note": {
+    "text": "定期取引の登録は、取引があったことの証憑にはなりません。金額を確かめ、証憑を owl evidence link で仕訳に付けてください。"
+  },
+  "withoutAmount": {
+    "$params": {
+      "day": "Text",
+      "id": "Text"
+    },
+    "text": "  金額が未定：{id} の {day}。--amount を付けて下書きを作ってください。"
+  },
+  "more": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "このあと 1 年以内に、さらに {count} 件あります。"
+  }
+}

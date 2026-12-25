@@ -90,6 +90,11 @@ import Application.Command.Journal.PostJournal (postJournal)
 import Application.Command.Journal.PostValidDrafts (postValidDrafts)
 import Application.Command.Journal.RemoveJournalLine (removeJournalLine)
 import Application.Command.Journal.ReverseJournal (reverseJournal)
+import Application.Command.Management.ChangeRecurringAmount (changeRecurringAmount)
+import Application.Command.Management.DraftDueOccurrences (draftDueOccurrences)
+import Application.Command.Management.DraftOccurrence (draftOccurrence)
+import Application.Command.Management.RegisterRecurring (registerRecurring)
+import Application.Command.Management.StopRecurring (stopRecurring)
 import Application.Command.Master.ApplyJournalTemplate (applyJournalTemplate)
 import Application.Command.Master.ChangeCounterparty (changeCounterparty)
 import Application.Command.Master.ChangeJournalTemplate (changeJournalTemplate)
@@ -193,6 +198,11 @@ import Application.Port.Journal.PostJournal (PostJournalResponse (..))
 import Application.Port.Journal.PostValidDrafts (PostValidDraftsResponse (..))
 import Application.Port.Journal.RemoveJournalLine (RemoveJournalLineResponse (..))
 import Application.Port.Journal.ReverseJournal (ReverseJournalResponse (..))
+import Application.Port.Management.ChangeRecurringAmount (responseRepriced)
+import Application.Port.Management.DraftDueOccurrences (responseDueEntries, responseWithoutAmount)
+import Application.Port.Management.DraftOccurrence (responseOccurrenceEntry)
+import Application.Port.Management.RegisterRecurring (responseRecurring)
+import Application.Port.Management.StopRecurring (responseStopped)
 import Application.Port.Master.ApplyJournalTemplate (ApplyJournalTemplateResponse (..))
 import Application.Port.Master.ChangeCounterparty (ChangeCounterpartyResponse (..))
 import Application.Port.Master.ChangeJournalTemplate (ChangeJournalTemplateResponse (..))
@@ -237,6 +247,7 @@ import Interface.Catalog.Cli.Operation
     )
 import Interface.Catalog.Cli.Originals (complianceText)
 import Interface.Catalog.Language (Language)
+import Interface.Catalog.Management.Recurring (showWithoutAmount)
 import Interface.Cli (Subject)
 import Interface.Cli.Operation
     ( Operation (..)
@@ -577,6 +588,20 @@ writeOf lang = \case
                 none
     ApplyJournalTemplateOp r ->
         Pure $ Write (with applyJournalTemplate r) TemplateApplied (pure . responseTemplateDraftEntry) none
+    RegisterRecurringOp r ->
+        Pure $ Write (with registerRecurring r) RecurringAdded (pure . responseRecurring) none
+    ChangeRecurringAmountOp r ->
+        Pure $ Write (with changeRecurringAmount r) RecurringRepriced (pure . responseRepriced) none
+    StopRecurringOp r -> Pure $ Write (with stopRecurring r) RecurringEnded (pure . responseStopped) none
+    DraftOccurrenceOp r ->
+        Pure $ Write (with draftOccurrence r) OccurrenceDrafted (pure . responseOccurrenceEntry) none
+    DraftDueOccurrencesOp r ->
+        Pure $
+            Write
+                (with draftDueOccurrences r)
+                OccurrenceDrafted
+                responseDueEntries
+                (\_ x -> [showWithoutAmount lang (T.show day) i | (i, day) <- responseWithoutAmount x])
     PostValidDraftsOp r ->
         Pure $
             Write

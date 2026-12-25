@@ -632,5 +632,29 @@
       "ids": "Text"
     },
     "text": "Recorded a new tax assessment and kept the earlier one: {ids}"
+  },
+  "recurringAdded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Registered the recurring transaction (no entry is made until you run owl recurring draft): {ids}"
+  },
+  "recurringRepriced": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recorded the new amount; earlier entries are unchanged: {ids}"
+  },
+  "recurringEnded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Stopped the recurring transaction: {ids}"
+  },
+  "occurrenceDrafted": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Drafted the entries (check them, then post them with owl post): {ids}"
   }
 }

@@ -10,6 +10,7 @@ module Interface.Cli.Operation
     , assetOperation
     , reportOperation
     , taxOperation
+    , recurringOperation
     , clearOperation
     , reconcileOperation
     , taxpayerOperation
@@ -127,6 +128,11 @@ import Application.Port.Journal.PostJournal (PostJournalRequest (..))
 import Application.Port.Journal.PostValidDrafts (PostValidDraftsRequest (..))
 import Application.Port.Journal.RemoveJournalLine (RemoveJournalLineRequest (..))
 import Application.Port.Journal.ReverseJournal (ReverseJournalRequest (..))
+import Application.Port.Management.ChangeRecurringAmount (ChangeRecurringAmountRequest (..))
+import Application.Port.Management.DraftDueOccurrences (DraftDueOccurrencesRequest (..))
+import Application.Port.Management.DraftOccurrence (DraftOccurrenceRequest (..))
+import Application.Port.Management.RegisterRecurring (RegisterRecurringRequest (..))
+import Application.Port.Management.StopRecurring (StopRecurringRequest (..))
 import Application.Port.Master.ApplyJournalTemplate (ApplyJournalTemplateRequest (..))
 import Application.Port.Master.ChangeCounterparty (ChangeCounterpartyRequest (..))
 import Application.Port.Master.ChangeJournalTemplate (ChangeJournalTemplateRequest (..))
@@ -210,6 +216,7 @@ import Domain.Ingestion
     )
 import Domain.Ledger.JournalEntry (EntryKind (..))
 import Domain.LegalRule (ConsumptionTaxStatus (..), TaxpayerType (..))
+import Domain.Management (DayOfMonth (..), Schedule (..))
 import Domain.Master.Counterparty (CounterpartyRole (..))
 import Domain.Policy (PolicyTransition (..), StandardRef (..), Treatment (..))
 import Domain.Preservation
@@ -330,6 +337,11 @@ data Operation
     | ReactivateJournalTemplateOp ReactivateJournalTemplateRequest
     | RegisterCounterpartyOp RegisterCounterpartyRequest
     | RegisterJournalTemplateOp RegisterJournalTemplateRequest
+    | RegisterRecurringOp RegisterRecurringRequest
+    | ChangeRecurringAmountOp ChangeRecurringAmountRequest
+    | StopRecurringOp StopRecurringRequest
+    | DraftOccurrenceOp DraftOccurrenceRequest
+    | DraftDueOccurrencesOp DraftDueOccurrencesRequest
     | RegisterOfficeOp RegisterOfficeRequest
     | SetPrimaryOfficeOp SetPrimaryOfficeRequest
     | PostValidDraftsOp PostValidDraftsRequest
@@ -1659,9 +1671,6 @@ masterOperation = \case
                     <*> pure (many "--term" a)
                     <*> required "--desc" a
                     <*> (traverse templateLineOf (many "--line" a) >>= NE.nonEmpty)
-            amountOf t = do
-                (line, amount) <- assignment t
-                (,) <$> readMaybe (T.unpack line) <*> readMaybe (T.unpack amount)
         fmap (book,) $ case map T.pack (positional a) of
             ["add"] -> RegisterJournalTemplateOp . RegisterJournalTemplateRequest <$> template
             ["change", key] ->
@@ -1670,8 +1679,73 @@ masterOperation = \case
             ["reactivate", key] -> because (ReactivateJournalTemplateOp . ReactivateJournalTemplateRequest key)
             ["apply", key] -> do
                 on <- day "--date" a
-                amounts <- traverse amountOf (many "--amount" a)
+                amounts <- traverse lineAmountOf (many "--amount" a)
                 because (ApplyJournalTemplateOp . ApplyJournalTemplateRequest key on (text "--desc" a) amounts)
+            _ -> Nothing
+    _ -> Nothing
+
+
+-- | 明細の番号ごとの金額（@番号=金額@）。
+lineAmountOf :: Text -> Maybe (Int, Integer)
+lineAmountOf t = do
+    (line, amount) <- assignment t
+    (,) <$> readMaybe (T.unpack line) <*> readMaybe (T.unpack amount)
+
+
+-- | @owl recurring add|change-amount|stop|draft …@（FR-MGT-003）。下書きまでを作り、確定は @owl post@ で行う。
+recurringOperation :: [String] -> Maybe (FilePath, Operation)
+recurringOperation = \case
+    "add" : args -> do
+        (book, a) <-
+            parsed
+                []
+                ["--line", "--amount"]
+                ["--desc", "--every", "--day", "--month", "--from", "--to", "--template"]
+                args
+        [] <- Just (positional a)
+        on <-
+            lookup "--day" (valued a) >>= \case
+                "month-end" -> Just EndOfMonth
+                word -> MonthDay <$> readMaybe word
+        schedule <- case (lookup "--every" (valued a), lookup "--month" (valued a)) of
+            (Just "month", Nothing) -> Just (Monthly on)
+            (Just "year", Just month) -> (`Yearly` on) <$> readMaybe month
+            _ -> Nothing
+        source <- case (text "--template" a, many "--line" a) of
+            (Just template, []) -> Just (Left template)
+            (Nothing, given) -> Right <$> (traverse templateLineOf given >>= NE.nonEmpty)
+            _ -> Nothing
+        request <-
+            RegisterRecurringRequest
+                <$> required "--desc" a
+                <*> pure source
+                <*> pure schedule
+                <*> traverse lineAmountOf (many "--amount" a)
+                <*> day "--from" a
+                <*> optionalDay "--to" a
+        pure (book, RegisterRecurringOp request)
+    "change-amount" : args -> do
+        (book, a) <- parsed [] ["--amount"] ["--from", "--reason"] args
+        [recurring] <- Just (positional a)
+        amounts@(_ : _) <- traverse lineAmountOf (many "--amount" a)
+        from <- day "--from" a
+        (book,) . ChangeRecurringAmountOp . ChangeRecurringAmountRequest (T.pack recurring) from amounts
+            <$> required "--reason" a
+    "stop" : args -> do
+        (book, a) <- parsed [] [] ["--from", "--reason"] args
+        [recurring] <- Just (positional a)
+        from <- day "--from" a
+        (book,) . StopRecurringOp . StopRecurringRequest (T.pack recurring) from <$> required "--reason" a
+    "draft" : args -> do
+        (book, a) <- parsed ["--due"] ["--amount"] ["--on", "--through"] args
+        amounts <- traverse lineAmountOf (many "--amount" a)
+        case (flag "--due" a, positional a, lookup "--on" (valued a), lookup "--through" (valued a)) of
+            (True, [], Nothing, _)
+                | null amounts ->
+                    (book,) . DraftDueOccurrencesOp . DraftDueOccurrencesRequest <$> optionalDay "--through" a
+            (False, [recurring], Just _, Nothing) -> do
+                on <- day "--on" a
+                pure (book, DraftOccurrenceOp (DraftOccurrenceRequest (T.pack recurring) on amounts))
             _ -> Nothing
     _ -> Nothing
 

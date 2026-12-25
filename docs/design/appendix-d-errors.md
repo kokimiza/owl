@@ -51,9 +51,9 @@
 | E-MGT-002 | DimensionValueNotEffective / DimensionValueUnavailable（会計日に有効でない・使用停止） | MG3 |
 | E-MGT-003 | DepartmentNotLeaf / DepartmentClosed / DepartmentUnavailableOnLine | MG7 |
 | E-MGT-004 | HierarchyCycle | MG6 |
-| E-MGT-005 | OccurrenceAlreadyPosted | MG9 |
-| E-MGT-006 | ReversalAlreadyPosted | MG11 |
-| E-MGT-007 | AllocationAlreadyPosted（P2） | MG15 |
+| E-MGT-005 | OccurrenceAlreadyDrafted | MG9 |
+| E-MGT-006 | ReversalAlreadyDrafted | MG11 |
+| E-MGT-007 | AllocationAlreadyDrafted（P2） | MG15 |
 | E-MGT-008 | InvalidAllocationBasis（基準の合計が 0・負の基準） | MG14 |
 | E-MGT-009 | SandboxNotIssuable（仮想帳簿の報告の承認・交付） | MG17 |
 | E-MGT-010 | InvalidForecastSpec（試行回数・期間・乱数の種の欠落） | 6.24.7.7 |
@@ -61,6 +61,20 @@
 | E-MGT-012 | OfficeUnavailableOnLine（会計日に使えない事業所） | MG3 |
 | E-MGT-013 | UnknownDepartment（コード・名前に合う部門がない） | MG3 |
 | E-MGT-014 | AmbiguousDepartment（同名の部門が複数） | MG3 |
+| E-RCR-001 | BlankRecurringDescription | FR-MGT-003 |
+| E-RCR-002 | InvalidRecurringDates | FR-MGT-003 |
+| E-RCR-003 | InvalidSchedule | FR-MGT-003 |
+| E-RCR-004 | RecurringOneSided | FR-MGT-003 |
+| E-RCR-005 | RecurringAmountsUnbalanced | FR-MGT-003 |
+| E-RCR-006 | RecurringLineUnknown | FR-MGT-003 |
+| E-RCR-007 | RecurringLineDuplicated | FR-MGT-003 |
+| E-RCR-008 | MissingTemplateAmount | FR-MGT-003 |
+| E-RCR-009 | TemplateUnavailable | FR-MGT-003 |
+| E-RCR-010 | RecurringNotFound | FR-MGT-003 |
+| E-RCR-011 | RecurringAlreadyStopped | FR-MGT-003 |
+| E-RCR-012 | OccurrenceAfterStop | FR-MGT-003 |
+| E-RCR-013 | NotOccurrenceDay | FR-MGT-003 |
+| E-RCR-014 | DuplicateRecurringId | FR-MGT-003 |
 | E-PRD-001 | OverlappingFiscalYear | PR1 |
 | E-PRD-002 | DateOutsideFiscalYears / OutsideFiscalYears | PR3 |
 | E-EVD-001 | DuplicateEvidence | E1 |

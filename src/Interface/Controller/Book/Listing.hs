@@ -25,10 +25,12 @@ import Application.Command.Error (AppError (InvalidRequest))
 import Application.Port.Resolve.Error (RequestError)
 import Application.Port.Resolve.Reference
 import Domain.Book
+import Domain.Book.Context (managementContext)
 import Domain.Contract (contractContent, contractCounterparty, contractId)
 import Domain.Contract.Apportionment (apportionmentNumber)
 import Domain.Ledger.Journal (EntryStatus (Draft))
 import Domain.LegalRule (LegalRule (..), adoptedRuleSets, ruleIdText, ruleSetRules)
+import Domain.Management (findRecurring, recurringId)
 import Domain.Period.FiscalYear (findNamedRange)
 import Domain.Reporting (ReportBasis (..), ReportKind (..), ReportRange (..))
 import Domain.Shared.Actor (declaredUser)
@@ -62,6 +64,7 @@ import Interface.Presenter.Failure (labelsFor, plainLabels, presentFailure)
 import Interface.Presenter.History.Diff (presentDiffError)
 import Interface.Presenter.History.Log (presentReferenceError)
 import Interface.Presenter.Journal.Correction (presentCorrectionTiming)
+import Interface.Presenter.Management.Recurring (presentRecurring, presentRecurringList)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Interface.Presenter.Reporting.Lineage (presentReportLineage)
 import Interface.Presenter.Reporting.Subsequent (presentSubsequentError, presentSubsequentEvents)
@@ -75,6 +78,7 @@ import Query.FinancialView
 import Query.History (RecordedAt (..), asRecordedAt, historyAt, knowledgeAt)
 import Query.PreservationView
 import Query.RecordSearch
+import Query.RecurringView (recurringRecords, recurringView, rovRecurring)
 import Query.Reference (resolveReference)
 import Query.ReportLineageView (reportLineageView)
 import Query.ScheduleView (ScheduleView, matchingSchedules, scheduleViews, viewContract)
@@ -163,6 +167,8 @@ answer lang now root book = \case
 
         period name = maybe (failing (UnknownPeriod name)) Right (findNamedRange name (bookYears state))
         account = named . resolveAccountAny state
+
+        recurringAt day = recurringView day (managementContext state) (bookManagement state) (bookEvidence state)
 
         pureAnswer :: Listing -> Either [Text] [Text]
         pureAnswer = \case
@@ -265,6 +271,27 @@ answer lang now root book = \case
                     WholeSchedule -> Right (presentWholeSchedule lang state known view)
                     ComparedSchedule -> Right (presentComparison lang state known view)
                     _ -> Right (presentComingPayments lang state known view)
+            RecurringList asOf ->
+                let
+                    reference = fromMaybe today asOf
+                in
+                    Right (presentRecurringList lang state reference (recurringAt reference))
+            RecurringOf wanted asOf -> do
+                i <- named (resolveRecurring (bookManagement state) wanted)
+                let
+                    reference = fromMaybe today asOf
+                Right $
+                    concat
+                        [ presentRecurring
+                            lang
+                            state
+                            known
+                            reference
+                            (recurringRecords (openedTxHistory book) i)
+                            recurring
+                            [v | v <- recurringAt reference, recurringId (rovRecurring v) == i]
+                        | recurring <- toList (findRecurring i (bookManagement state))
+                        ]
             OpenItems query -> do
                 past <- recorded (itemsAt query)
                 accountId <- traverse account (itemsAccount query)

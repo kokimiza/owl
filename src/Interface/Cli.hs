@@ -350,6 +350,7 @@ data Command
     | Contract
     | DeadlinesCommand
     | Schedule
+    | Recurring
     | Close
     | Period
     | AssetCommand
@@ -793,6 +794,7 @@ parseArguments = \case
     "reconcile" : rest -> operate Reconcile (reconcileOperation rest)
     "taxpayer" : rest -> operate TaxpayerCommand (taxpayerOperation rest)
     "tax" : rest -> operate TaxCommand (taxOperation rest)
+    "recurring" : rest -> operate Recurring (recurringOperation rest)
     "event" : rest@(op : _) | op `elem` ["edit", "revise"] -> operate Event (factEditOperation rest)
     "event" : rest -> operate Event (eventOperation rest)
     "match" : rest -> operate Match (matchOperation rest)
@@ -836,6 +838,7 @@ parseArguments = \case
             "compliance" -> Compliance
             "storage" -> Storage
             "schedule" -> Schedule
+            "recurring" -> Recurring
             _ -> Items
         service command args = maybe (Left (CommandUsage command)) Right do
             options <- valued args

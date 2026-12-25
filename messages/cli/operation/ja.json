@@ -632,5 +632,29 @@
       "ids": "Text"
     },
     "text": "新しい税務判定を記録しました（元の判定は残ります）：{ids}"
+  },
+  "recurringAdded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "定期取引を登録しました（仕訳は owl recurring draft で下書きを作るまでできません）：{ids}"
+  },
+  "recurringRepriced": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "新しい金額を記録しました（作った仕訳は変わりません）：{ids}"
+  },
+  "recurringEnded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "定期取引を止めました：{ids}"
+  },
+  "occurrenceDrafted": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "下書きを作りました（内容を確かめ、owl post で確定してください）：{ids}"
   }
 }

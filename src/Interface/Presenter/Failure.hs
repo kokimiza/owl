@@ -41,6 +41,7 @@ import Interface.Catalog.Failure
 import Interface.Catalog.Failure.Contract (contractExplanation)
 import Interface.Catalog.Failure.Decision (decisionExplanation)
 import Interface.Catalog.Failure.Journal (journalExplanation)
+import Interface.Catalog.Failure.Management (managementExplanation)
 import Interface.Catalog.Failure.Master (masterExplanation)
 import Interface.Catalog.Failure.Reason (storeReasonText)
 import Interface.Catalog.Failure.Request (requestExplanation)
@@ -118,6 +119,7 @@ presentFailure lang labels =
         contextExplanation = \case
             BookContractError e -> contractExplanation lang ruleName ruleName ruleName ruleName ruleName e
             BookDecisionError e -> decisionExplanation lang labels (ruleName e) e
+            BookManagementError e -> managementExplanation lang labels (ruleName e) e
             BookTaxError e -> taxExplanation lang (ruleName e) e
             BookTaxpayerError e@(Taxpayer.UnknownCondition c) -> unknownConditionExplanation lang (ruleName e) c
             BookPreservationError e@(Preservation.UnknownCondition c) -> unknownConditionExplanation lang (ruleName e) c

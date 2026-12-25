@@ -1,0 +1,207 @@
+{
+  "occurrenceAlreadyDrafted": {
+    "what": {
+      "$params": {
+        "day": "Text",
+        "entry": "Text"
+      },
+      "text": "The payment of {day} already has the entry {entry}."
+    },
+    "why": {
+      "text": "Each occurrence gives one entry at most."
+    },
+    "fix": {
+      "$params": {
+        "entry": "Text"
+      },
+      "text": "Edit or post {entry}. To make it again, discard the draft or reverse the entry first."
+    }
+  },
+  "blankRecurringDescription": {
+    "what": {
+      "text": "The description is empty."
+    },
+    "why": {
+      "text": "It becomes the description of every entry."
+    },
+    "fix": {
+      "text": "Give it with --desc."
+    }
+  },
+  "invalidRecurringDates": {
+    "what": {
+      "text": "The last day is before the first day."
+    },
+    "why": {
+      "text": "Nothing would ever occur."
+    },
+    "fix": {
+      "text": "Check --from and --to."
+    }
+  },
+  "invalidSchedule": {
+    "what": {
+      "text": "That month or day does not exist."
+    },
+    "why": {
+      "text": "Months are 1 to 12 and days are 1 to 31."
+    },
+    "fix": {
+      "text": "Use --day month-end for the last day of the month."
+    }
+  },
+  "recurringOneSided": {
+    "what": {
+      "text": "The lines are only debits or only credits."
+    },
+    "why": {
+      "text": "An entry needs both."
+    },
+    "fix": {
+      "text": "Add a line for the other side."
+    }
+  },
+  "recurringAmountsUnbalanced": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "The debits and credits from {day} do not add up to the same amount."
+    },
+    "why": {
+      "text": "The drafts could not be posted."
+    },
+    "fix": {
+      "text": "Give the amount of every line that changes, with --amount LINE-NO=JPY."
+    }
+  },
+  "recurringLineUnknown": {
+    "what": {
+      "$params": {
+        "n": "Int"
+      },
+      "text": "There is no line {n}."
+    },
+    "why": {
+      "text": "Amounts are given by line number, from 1."
+    },
+    "fix": {
+      "text": "See the numbers with owl recurring show."
+    }
+  },
+  "recurringLineDuplicated": {
+    "what": {
+      "$params": {
+        "n": "Int"
+      },
+      "text": "Line {n} is given two amounts."
+    },
+    "why": {
+      "text": "It is unclear which one to use."
+    },
+    "fix": {
+      "text": "Give one amount for each line."
+    }
+  },
+  "missingTemplateAmount": {
+    "what": {
+      "$params": {
+        "n": "Int"
+      },
+      "text": "Line {n} has no amount."
+    },
+    "why": {
+      "text": "The amount of this line is different each time."
+    },
+    "fix": {
+      "text": "Give it for this occurrence: owl recurring draft ID --on DATE --amount LINE-NO=JPY."
+    }
+  },
+  "templateUnavailable": {
+    "what": {
+      "$params": {
+        "id": "Text"
+      },
+      "text": "The journal template {id} cannot be used."
+    },
+    "why": {
+      "text": "It is not registered or is deactivated."
+    },
+    "fix": {
+      "text": "Reactivate it with owl master template reactivate, or register the recurring transaction again with another one."
+    }
+  },
+  "recurringNotFound": {
+    "what": {
+      "$params": {
+        "id": "Text"
+      },
+      "text": "There is no recurring transaction {id}."
+    },
+    "why": {
+      "text": "It is not registered in this book."
+    },
+    "fix": {
+      "text": "See the list with owl recurring."
+    }
+  },
+  "recurringAlreadyStopped": {
+    "what": {
+      "$params": {
+        "id": "Text"
+      },
+      "text": "The recurring transaction {id} is already stopped."
+    },
+    "why": {
+      "text": "It is stopped only once."
+    },
+    "fix": {
+      "text": "To start again, register it with owl recurring add."
+    }
+  },
+  "occurrenceAfterStop": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "Nothing occurs on {day}."
+    },
+    "why": {
+      "$params": {
+        "from": "Text"
+      },
+      "text": "The recurring transaction is stopped from {from}."
+    },
+    "fix": {
+      "text": "Record the transaction itself with owl journal new, or register it again."
+    }
+  },
+  "notOccurrenceDay": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "{day} is not a day of this recurring transaction."
+    },
+    "why": {
+      "text": "Entries are made only for the days of its schedule, between its first and last day."
+    },
+    "fix": {
+      "text": "See the days with owl recurring show."
+    }
+  },
+  "duplicateRecurringId": {
+    "what": {
+      "$params": {
+        "id": "Text"
+      },
+      "text": "The identifier {id} is already used."
+    },
+    "why": {
+      "text": "Each recurring transaction has its own."
+    },
+    "fix": {
+      "text": "Run the command again."
+    }
+  }
+}

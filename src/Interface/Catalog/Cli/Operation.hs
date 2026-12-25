@@ -124,6 +124,10 @@ data Done
     | TemplateDeactivated
     | TemplateReactivated
     | TemplateApplied
+    | RecurringAdded
+    | RecurringRepriced
+    | RecurringEnded
+    | OccurrenceDrafted
     | DraftsPosted
     | ComplianceReassessed
     | EvidenceClassified
@@ -234,6 +238,10 @@ doneText lang done shown = message (localeOf lang) ids
             TemplateDeactivated -> templateDeactivated
             TemplateReactivated -> templateReactivated
             TemplateApplied -> templateApplied
+            RecurringAdded -> recurringAdded
+            RecurringRepriced -> recurringRepriced
+            RecurringEnded -> recurringEnded
+            OccurrenceDrafted -> occurrenceDrafted
             DraftsPosted -> draftsPosted
             ComplianceReassessed -> complianceReassessed
             EvidenceClassified -> evidenceClassified

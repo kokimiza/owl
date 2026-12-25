@@ -262,6 +262,16 @@ library
         Application.Port.Master.ReactivateJournalTemplate
         Application.Command.Master.ApplyJournalTemplate
         Application.Port.Master.ApplyJournalTemplate
+        Application.Command.Management.RegisterRecurring
+        Application.Port.Management.RegisterRecurring
+        Application.Command.Management.ChangeRecurringAmount
+        Application.Port.Management.ChangeRecurringAmount
+        Application.Command.Management.StopRecurring
+        Application.Port.Management.StopRecurring
+        Application.Command.Management.DraftOccurrence
+        Application.Port.Management.DraftOccurrence
+        Application.Command.Management.DraftDueOccurrences
+        Application.Port.Management.DraftDueOccurrences
         Application.Command.Master.ChangeOffice
         Application.Port.Master.ChangeOffice
         Application.Command.Master.SetPrimaryOffice
@@ -523,6 +533,7 @@ library
         Interface.Catalog.Failure
         Interface.Catalog.Failure.Decision
         Interface.Catalog.Failure.Journal
+        Interface.Catalog.Failure.Management
         Interface.Catalog.Failure.Master
         Interface.Catalog.Failure.Reason
         Interface.Catalog.Failure.Request
@@ -618,8 +629,10 @@ library
         Interface.Catalog.Master.MasterList
         Interface.Controller.Management.Budget
         Interface.Catalog.Management.Budget
+        Interface.Catalog.Management.Recurring
         Interface.Presenter.Master.MasterList
         Interface.Presenter.Management.Budget
+        Interface.Presenter.Management.Recurring
         Interface.View.Master.MasterList
         Interface.View.Management.Budget
         Interface.Presenter.Preferences.Settings
@@ -1036,6 +1049,7 @@ test-suite owl-test
         Interface.Controller.Contract.CounterpartyScheduleSpec
         Interface.Controller.Contract.ScheduleSpec
         Interface.Controller.Contract.TimelineSpec
+        Interface.Controller.Management.RecurringSpec
         Domain.Master.CounterpartySpec
         Domain.Master.JournalTemplateSpec
         Domain.DeadlineSpec

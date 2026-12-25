@@ -194,6 +194,17 @@ commandForms = \case
         , "owl reconcile justify REC ITEM --kind timing|external|other --reason REASON [--book DIR]"
         , "owl reconcile confirm REC [--book DIR]"
         ]
+    Recurring ->
+        [ "owl recurring [--as-of DATE] [--book DIR]"
+        , "owl recurring list [--as-of DATE] [--book DIR]"
+        , "owl recurring show RCR [--as-of DATE] [--book DIR]"
+        , "owl recurring add --desc TEXT --every month --day N|month-end --from DATE [--to DATE] (--line ACCOUNT[:SUB]:dr|cr[:JPY[:CP]]... | --template TPL) [--amount LINE-NO=JPY]... [--book DIR]"
+        , "owl recurring add --desc TEXT --every year --month N --day N|month-end --from DATE [--to DATE] (--line ACCOUNT[:SUB]:dr|cr[:JPY[:CP]]... | --template TPL) [--amount LINE-NO=JPY]... [--book DIR]"
+        , "owl recurring change-amount RCR --from DATE --amount LINE-NO=JPY... --reason REASON [--book DIR]"
+        , "owl recurring stop RCR --from DATE --reason REASON [--book DIR]"
+        , "owl recurring draft RCR --on DATE [--amount LINE-NO=JPY]... [--book DIR]"
+        , "owl recurring draft --due [--through DATE] [--book DIR]"
+        ]
     TaxCommand ->
         [ "owl tax list [--book DIR]"
         , "owl tax show TAX [--book DIR]"

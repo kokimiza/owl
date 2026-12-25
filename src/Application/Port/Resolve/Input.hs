@@ -37,6 +37,7 @@ module Application.Port.Resolve.Input
     , TemplateLineRequest (..)
     , JournalTemplateRequest (..)
     , resolveJournalTemplateInput
+    , resolveTemplateLine
     , ProfileRequest (..)
     , PeriodProfileResponse (..)
     , resolveProfile
@@ -572,10 +573,14 @@ data JournalTemplateRequest = JournalTemplateRequest {
 resolveJournalTemplateInput :: BookState -> JournalTemplateRequest -> Resolving JournalTemplateInput
 resolveJournalTemplateInput state request =
     JournalTemplateInput (jtrName request) (jtrSearchTerms request) (jtrDescription request)
-        <$> traverse lineOf (jtrLines request)
+        <$> traverse (resolveTemplateLine state) (jtrLines request)
+
+
+resolveTemplateLine :: BookState -> TemplateLineRequest -> Resolving TemplateLine
+resolveTemplateLine state line = lineOf
     where
         chart = bookChart state
-        lineOf line =
+        lineOf =
             ( \(account, subaccount) party amount ->
                 TemplateLine account subaccount party (tlrSide line) amount
             )

@@ -25,6 +25,7 @@ module Application.Port.Resolve.Reference
     , resolveContract
     , resolveCounterparty
     , resolveJournalTemplate
+    , resolveRecurring
     , findCounterpartyByIdOrName
     , resolveStatementItem
     , resolveReport
@@ -57,6 +58,7 @@ module Application.Port.Resolve.Reference
     , displayContractIn
     , displayCounterpartyIn
     , displayJournalTemplateIn
+    , displayRecurringIn
     , displayObservationIn
     , displayImportIn
     , displayProfile
@@ -145,6 +147,8 @@ import Domain.Ledger.Journal
     , findPostedEntries
     )
 import Domain.LegalRule (LegalRuleRef, findAdoptedRule, mkRuleId, mkRuleVersion, ruleRef)
+import Domain.Management (ManagementState, findAllRecurring, recurringId)
+import Domain.Management.Tags (RecurringId)
 import Domain.Master.Counterparty
     ( CounterpartyId
     , CounterpartyInput (..)
@@ -257,6 +261,10 @@ resolveCounterparty = resolveAmong . counterpartyIds
 
 resolveJournalTemplate :: JournalTemplateState -> Text -> Either [RequestError] JournalTemplateId
 resolveJournalTemplate = resolveAmong . journalTemplateIds
+
+
+resolveRecurring :: ManagementState -> Text -> Either [RequestError] RecurringId
+resolveRecurring = resolveAmong . recurringIds
 
 
 resolveContract :: ContractState -> Text -> Either [RequestError] ContractId
@@ -406,6 +414,14 @@ displayCounterpartyIn = displayIdAmong . counterpartyIds
 
 displayJournalTemplateIn :: JournalTemplateState -> JournalTemplateId -> Text
 displayJournalTemplateIn = displayIdAmong . journalTemplateIds
+
+
+recurringIds :: ManagementState -> [RecurringId]
+recurringIds = map recurringId . findAllRecurring
+
+
+displayRecurringIn :: ManagementState -> RecurringId -> Text
+displayRecurringIn = displayIdAmong . recurringIds
 
 
 displayContractIn :: ContractState -> ContractId -> Text

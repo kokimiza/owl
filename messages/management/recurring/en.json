@@ -1,0 +1,192 @@
+{
+  "title": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "Recurring transactions as of {day}"
+  },
+  "empty": {
+    "text": "No recurring transactions. Register one with owl recurring add."
+  },
+  "pending": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "To be processed: {count}"
+  },
+  "nothingPending": {
+    "text": "Nothing is waiting to be processed."
+  },
+  "draftHint": {
+    "text": "Make the drafts with owl recurring draft --due (nothing is posted until you run owl post)."
+  },
+  "registered": {
+    "text": "Registered"
+  },
+  "colDue": {
+    "text": "Date"
+  },
+  "colId": {
+    "text": "ID"
+  },
+  "colDescription": {
+    "text": "Description"
+  },
+  "colAmount": {
+    "text": "Amount (yen)"
+  },
+  "colStatus": {
+    "text": "Status"
+  },
+  "colEntry": {
+    "text": "Entry"
+  },
+  "colEvidence": {
+    "text": "Evidence"
+  },
+  "colSchedule": {
+    "text": "Schedule"
+  },
+  "colNext": {
+    "text": "Next"
+  },
+  "colLast": {
+    "text": "Until"
+  },
+  "colNumber": {
+    "text": "No."
+  },
+  "colAccount": {
+    "text": "Account"
+  },
+  "colDebit": {
+    "text": "Debit"
+  },
+  "colCredit": {
+    "text": "Credit"
+  },
+  "colFrom": {
+    "text": "From"
+  },
+  "colReason": {
+    "text": "Reason"
+  },
+  "colRecorded": {
+    "text": "Recorded in"
+  },
+  "unprocessed": {
+    "text": "unprocessed"
+  },
+  "drafted": {
+    "text": "draft"
+  },
+  "confirmed": {
+    "text": "posted"
+  },
+  "upcoming": {
+    "text": "upcoming"
+  },
+  "evidenceMissing": {
+    "text": "missing"
+  },
+  "evidenceWaived": {
+    "$params": {
+      "reason": "Text"
+    },
+    "text": "none ({reason})"
+  },
+  "noValue": {
+    "text": "-"
+  },
+  "varies": {
+    "text": "varies"
+  },
+  "monthlyOn": {
+    "$params": {
+      "day": "Int"
+    },
+    "text": "every month, day {day}"
+  },
+  "monthlyEnd": {
+    "text": "every month, month end"
+  },
+  "yearlyOn": {
+    "$params": {
+      "day": "Int",
+      "month": "Int"
+    },
+    "text": "every year, {month}/{day}"
+  },
+  "yearlyEnd": {
+    "$params": {
+      "month": "Int"
+    },
+    "text": "every year, end of month {month}"
+  },
+  "heading": {
+    "$params": {
+      "description": "Text",
+      "id": "Text"
+    },
+    "text": "{description} ({id})"
+  },
+  "schedule": {
+    "$params": {
+      "from": "Text",
+      "schedule": "Text",
+      "to": "Text"
+    },
+    "text": "Schedule: {schedule}, from {from}, until {to}"
+  },
+  "noEnd": {
+    "text": "further notice"
+  },
+  "stopped": {
+    "$params": {
+      "day": "Text",
+      "reason": "Text",
+      "tx": "Text"
+    },
+    "text": "Stopped from {day}: {reason} ({tx})"
+  },
+  "recorded": {
+    "$params": {
+      "tx": "Text"
+    },
+    "text": "Recorded in: {tx}"
+  },
+  "template": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Lines from the journal template {id}"
+  },
+  "amounts": {
+    "text": "Amounts"
+  },
+  "occurrences": {
+    "text": "Occurrences"
+  },
+  "older": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "{count} older posted occurrence(s) are not shown."
+  },
+  "note": {
+    "text": "A recurring transaction is not evidence of what happened. Check the amount and link the document to the entry with owl evidence link."
+  },
+  "withoutAmount": {
+    "$params": {
+      "day": "Text",
+      "id": "Text"
+    },
+    "text": "  No amount yet: {id} on {day}. Draft it with --amount."
+  },
+  "more": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "{count} more occurrence(s) follow within a year."
+  }
+}

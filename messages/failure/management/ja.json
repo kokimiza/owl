@@ -1,0 +1,207 @@
+{
+  "occurrenceAlreadyDrafted": {
+    "what": {
+      "$params": {
+        "day": "Text",
+        "entry": "Text"
+      },
+      "text": "{day} の回には、もう仕訳 {entry} があります。"
+    },
+    "why": {
+      "text": "一つの回から作る仕訳は一つだけです。"
+    },
+    "fix": {
+      "$params": {
+        "entry": "Text"
+      },
+      "text": "{entry} を直すか確定してください。作り直すなら、先に下書きを捨てるか、仕訳を取り消してください。"
+    }
+  },
+  "blankRecurringDescription": {
+    "what": {
+      "text": "摘要が空です。"
+    },
+    "why": {
+      "text": "作る仕訳の摘要になります。"
+    },
+    "fix": {
+      "text": "--desc で指定してください。"
+    }
+  },
+  "invalidRecurringDates": {
+    "what": {
+      "text": "終わりの日が、始まりの日より前です。"
+    },
+    "why": {
+      "text": "発生する回がありません。"
+    },
+    "fix": {
+      "text": "--from と --to を確かめてください。"
+    }
+  },
+  "invalidSchedule": {
+    "what": {
+      "text": "ない月か日です。"
+    },
+    "why": {
+      "text": "月は 1〜12、日は 1〜31 です。"
+    },
+    "fix": {
+      "text": "月の末日は --day month-end と指定してください。"
+    }
+  },
+  "recurringOneSided": {
+    "what": {
+      "text": "明細が借方だけか貸方だけです。"
+    },
+    "why": {
+      "text": "仕訳には両方が必要です。"
+    },
+    "fix": {
+      "text": "もう一方の明細を足してください。"
+    }
+  },
+  "recurringAmountsUnbalanced": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "{day} からの金額は、借方と貸方の合計が違います。"
+    },
+    "why": {
+      "text": "このままでは下書きを確定できません。"
+    },
+    "fix": {
+      "text": "変わる明細すべての金額を --amount 番号=金額 で指定してください。"
+    }
+  },
+  "recurringLineUnknown": {
+    "what": {
+      "$params": {
+        "n": "Int"
+      },
+      "text": "{n} 番の明細はありません。"
+    },
+    "why": {
+      "text": "金額は、1 からの明細の番号で指定します。"
+    },
+    "fix": {
+      "text": "番号は owl recurring show で確かめてください。"
+    }
+  },
+  "recurringLineDuplicated": {
+    "what": {
+      "$params": {
+        "n": "Int"
+      },
+      "text": "{n} 番の明細に、金額が二つあります。"
+    },
+    "why": {
+      "text": "どちらを使うか決まりません。"
+    },
+    "fix": {
+      "text": "一つの明細に、金額は一つだけ指定してください。"
+    }
+  },
+  "missingTemplateAmount": {
+    "what": {
+      "$params": {
+        "n": "Int"
+      },
+      "text": "{n} 番の明細の金額が決まっていません。"
+    },
+    "why": {
+      "text": "毎回額の違う明細です。"
+    },
+    "fix": {
+      "text": "この回の金額を指定してください：owl recurring draft ID --on 日付 --amount 番号=金額"
+    }
+  },
+  "templateUnavailable": {
+    "what": {
+      "$params": {
+        "id": "Text"
+      },
+      "text": "仕訳辞書 {id} は使えません。"
+    },
+    "why": {
+      "text": "登録がないか、使用を止めています。"
+    },
+    "fix": {
+      "text": "owl master template reactivate で再開するか、別の辞書で定期取引を登録し直してください。"
+    }
+  },
+  "recurringNotFound": {
+    "what": {
+      "$params": {
+        "id": "Text"
+      },
+      "text": "定期取引 {id} はありません。"
+    },
+    "why": {
+      "text": "この帳簿に登録がありません。"
+    },
+    "fix": {
+      "text": "一覧は owl recurring で確かめてください。"
+    }
+  },
+  "recurringAlreadyStopped": {
+    "what": {
+      "$params": {
+        "id": "Text"
+      },
+      "text": "定期取引 {id} は、もう止めています。"
+    },
+    "why": {
+      "text": "止めるのは一度だけです。"
+    },
+    "fix": {
+      "text": "再び始めるなら、owl recurring add で登録してください。"
+    }
+  },
+  "occurrenceAfterStop": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "{day} の回はありません。"
+    },
+    "why": {
+      "$params": {
+        "from": "Text"
+      },
+      "text": "この定期取引は {from} から止めています。"
+    },
+    "fix": {
+      "text": "取引があったなら owl journal new で記録するか、定期取引を登録し直してください。"
+    }
+  },
+  "notOccurrenceDay": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "{day} は、この定期取引の発生日ではありません。"
+    },
+    "why": {
+      "text": "下書きは、始まりから終わりまでの発生日の分だけを作ります。"
+    },
+    "fix": {
+      "text": "発生日は owl recurring show で確かめてください。"
+    }
+  },
+  "duplicateRecurringId": {
+    "what": {
+      "$params": {
+        "id": "Text"
+      },
+      "text": "識別子 {id} は、もう使われています。"
+    },
+    "why": {
+      "text": "定期取引ごとに別の識別子を使います。"
+    },
+    "fix": {
+      "text": "もう一度実行してください。"
+    }
+  }
+}
