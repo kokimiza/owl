@@ -1441,6 +1441,12 @@ test-suite owl-test
         Application.SpecHook
         Query.SpecHook
         Support.AppFixtures
+        Support.AppFixtures.Asset
+        Support.AppFixtures.Book
+        Support.AppFixtures.Decision
+        Support.AppFixtures.Env
+        Support.AppFixtures.Statement
+        Support.AppFixtures.Transaction
         Support.ApprovalBook
         Support.FakeS3
         Support.History
@@ -1912,6 +1918,12 @@ benchmark owl-bench
     ghc-options:        -threaded -rtsopts "-with-rtsopts=-T -A32m"
     other-modules:
         Support.AppFixtures
+        Support.AppFixtures.Asset
+        Support.AppFixtures.Book
+        Support.AppFixtures.Decision
+        Support.AppFixtures.Env
+        Support.AppFixtures.Statement
+        Support.AppFixtures.Transaction
         Support.Fixtures
         Support.History
         Support.Loan
@@ -1943,6 +1955,12 @@ benchmark owl-scale
     ghc-options:        -threaded -rtsopts "-with-rtsopts=-T -F3 -maxN8"
     other-modules:
         Support.AppFixtures
+        Support.AppFixtures.Asset
+        Support.AppFixtures.Book
+        Support.AppFixtures.Decision
+        Support.AppFixtures.Env
+        Support.AppFixtures.Statement
+        Support.AppFixtures.Transaction
         Support.Fixtures
         Support.History
         Support.Loan
