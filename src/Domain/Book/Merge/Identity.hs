@@ -2,6 +2,8 @@
 module Domain.Book.Merge.Identity
     ( mergeRule
     , mergeTxId
+    , mergePeer
+    , mergeEpoch
     )
 where
 
@@ -14,13 +16,25 @@ import Data.Text qualified as T
 import Data.Text.Read qualified as T
 import Data.UUID.Types qualified as UUID
 
+import Domain.Membership (PeerId)
 import Domain.Shared.Digest (TxDigest, digestHex, sha256Text)
+import Domain.Shared.Epoch (Epoch, genesisEpoch)
 import Domain.Shared.Id (Id (..), Kind (KTx))
 
 
 -- | 統合規則の名前と版。
 mergeRule :: Text
 mergeRule = "owl-merge/1"
+
+
+-- | 統合 Tx を書いた端末として記録する値。どの端末が統合しても同じ内容になるよう、実際の端末を書かない。
+mergePeer :: PeerId
+mergePeer = Id UUID.nil
+
+
+-- | 統合 Tx に記録する Epoch。統合した時点の Epoch を混ぜない。
+mergeEpoch :: Epoch
+mergeEpoch = genesisEpoch
 
 
 {- | 統合 Tx の ID：規則と、Tx ID 順に並べた親の (ID, TxDigest) の列から UUIDv8 を導く。

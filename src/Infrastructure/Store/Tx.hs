@@ -45,7 +45,6 @@ module Infrastructure.Store.Tx
     , attestedTx
     , isCanonicalTx
     , challengeValue
-    , declaredValues
     , pendingErasures
     , eraseDeclared
     , eraseDeclaredLocked
@@ -81,6 +80,7 @@ import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Actor.Registry (PasskeyEvidence)
 import Domain.Book
 import Domain.Book.AuthoredTx (isMembershipAuthorized)
+import Domain.Book.RedactionScope (declaredValues)
 import Domain.Book.State (recordTransaction)
 import Domain.Event (DomainEvent (..))
 import Domain.Membership
@@ -89,7 +89,6 @@ import Domain.Membership
     , membershipEpoch
     , membershipOrganization
     )
-import Domain.Redaction (RedactedValue (..), RedactionEvent (..))
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Digest (ManifestHash, TxDigest, sha256)
 import Domain.Shared.Id (Id (..), Kind (KTx))
@@ -608,25 +607,11 @@ challengeOf tx signed = case txActor (bodyHeader tx) of
         | otherwise -> Just signed
 
 
-{- | 抹消を宣言した値（9.15.3）。読めた Tx のすべてから集める（競合の解決で除外した分岐の宣言も含める。
-その端末では既に値を消しているため）。
--}
-declaredValues :: Foldable f => f StoredTx -> Map (Id 'KTx) (Set Int)
-declaredValues txs =
-    Map.fromListWith
-        (<>)
-        [ (redactedTx value, Set.singleton (redactedSlot value))
-        | stored <- toList txs
-        , RedactionEvent (ValuesRedacted values _ _) <- bodyEvents (stxBody stored)
-        , value <- toList values
-        ]
-
-
 -- | 抹消を宣言したのに、この端末のファイルにまだ残っている値。
 pendingErasures :: StoredBook -> [(StoredTx, Set Int)]
 pendingErasures b =
     [ (stored, rest)
-    | (t, slots) <- Map.toList (declaredValues (storedTxs b))
+    | (t, slots) <- Map.toList (declaredValues (bodyEvents . stxBody <$> storedTxs b))
     , Just stored <- [Map.lookup t (storedTxs b)]
     , let
         rest = Set.filter (\n -> n >= 0 && n < stxSlots stored) slots `Set.difference` stxErased stored
@@ -744,7 +729,7 @@ assemble cached book table own seen rollback left = do
             , not (Set.null (stxErased t))
             , n <- Set.toList (stxErased t `Set.difference` Map.findWithDefault Set.empty (key t) declared)
             ]
-        declared = declaredValues table
+        declared = declaredValues (bodyEvents . stxBody <$> table)
         key = txId . bodyHeader . stxBody
         report =
             LoadReport

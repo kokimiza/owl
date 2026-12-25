@@ -7,6 +7,7 @@ module Domain.Book.Authorization
     ( operationsIn
     , authorizeRecord
     , authorizeOwnRecord
+    , isApprovalRequired
     )
 where
 
@@ -55,6 +56,12 @@ authorizeRecord registry epoch link events approval =
     for_ (operationsIn link events) \operation -> authorizeOperation registry epoch operation approval
 
 
+-- | 組織の方針が承認を必須とし、その記録に承認を求める操作が含まれるか。
+isApprovalRequired :: Foldable f => ActorRegistry -> Epoch -> TxLink -> f DomainEvent -> Bool
+isApprovalRequired registry epoch link events =
+    policyAt epoch registry == ApprovalRequired && not (null (operationsIn link events))
+
+
 {- | この端末で確定する記録の権限（6.25.5）。
 
 @draft@ は、承認を求める前の確認。まだ承認がないことだけを見逃し、役割の足りない利用者は、確認を求める前に断る。
@@ -78,7 +85,7 @@ authorizeOwnRecord draft registry epoch actor link events approval
     | otherwise = do
         traverse_ isUsable approval
         authorizeRecord registry epoch link events approval
-        when (policyAt epoch registry == ApprovalRequired && not (null (operationsIn link events))) $
+        when (isApprovalRequired registry epoch link events) $
             unless isApprover (Left [ApprovalMissing])
     where
         isUsable by

@@ -18,6 +18,7 @@ module Domain.Book.Merge
     , conflictReport
     , resolveBranches
     , newErrors
+    , quietRoundsFor
     )
 where
 
@@ -39,6 +40,7 @@ import Data.UUID.Types qualified as UUID
 import Domain.Book.Merge.Conflict
 import Domain.Book.Merge.Identity
 import Domain.Book.Merge.TrialBalance
+import Domain.Book.Merge.Turn
 import Domain.Book.Merge.Verification
 import Domain.Book.Replay (TransactionError)
 import Domain.Book.Settings (BookId)

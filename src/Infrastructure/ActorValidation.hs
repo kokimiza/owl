@@ -9,32 +9,22 @@
 生まれるイベントが記録と一致することまで確かめる。判断の規則を二重に書かないためである。
 -}
 module Infrastructure.ActorValidation
-    ( ActorValidationError (..)
-    , validateActorTx
+    ( validateActorTx
     )
 where
 
+import Control.Monad (unless)
 import Data.Aeson (Value)
-import Data.Containers.ListUtils (nubOrd)
-import Data.List (sort)
 
 import Domain.Actor
     ( ActorCommand (..)
     , ActorContext (..)
-    , ActorError
     , ActorEvent (..)
-    , NewCredential (..)
     , SessionStart (..)
     , SessionTerms (..)
-    , actorId
-    , applyEvent
     , credentialId
     , credentialKey
-    , decide
     , evidenceCredential
-    , findActor
-    , findCredentialOwner
-    , findCredentials
     , findSession
     , isSessionEnded
     , registryOrganization
@@ -43,6 +33,7 @@ import Domain.Actor
     , verifyClaim
     )
 import Domain.Actor.Approval (ActorClaim (..), ClaimContext (..))
+import Domain.Actor.RecordedEvents
 import Domain.Book.Authorization (authorizeRecord)
 import Domain.Book.State (BookState, bookActors, bookMembership)
 import Domain.Book.Transaction (TxHeader (..), TxLink (..))
@@ -65,30 +56,13 @@ import Infrastructure.Passkey
     , verifyProofAssertions
     )
 
-import Domain.Actor qualified as ActorDomain
-
-
--- | 検証に落ちた理由。隔離の理由（9.11.6）へ対応させる。
-data ActorValidationError
-    = -- | 承認の証拠が不正（改変・移し替え・停止後など）
-      InvalidApproval
-    | -- | サインインのセッションが不正
-      InvalidSession
-    | -- | 所有の証明が欠けている・不正・余分
-      InvalidCredentialProof
-    | -- | 承認必須の操作に承認がない
-      MissingApproval
-    | -- | 利用者の登録簿の規則に反する
-      ActorRejected [ActorError]
-    deriving stock (Eq, Show)
-
 
 {- | Tx 一つを祖先の状態で検証する。
 
 引数の 'Value' は Tx の正規化した表現（承認・証明のダイジェストの対象）。
 統合 Tx（イベントなし・System 主体）は本人確認の対象ではない。
 -}
-validateActorTx :: BookState -> Value -> TxBody -> Either ActorValidationError ()
+validateActorTx :: BookState -> Value -> TxBody -> Either ActorRefusal ()
 validateActorTx ancestor value body = case txLink header of
     Merges _ _ -> Right ()
     _ -> case bookActors ancestor of
@@ -127,7 +101,7 @@ validateActorTx ancestor value body = case txLink header of
             -- 主体の段（AU6・AU10）。サインインは証拠そのものも確かめる。
             case txActor header of
                 User claim -> do
-                    mapLeft classifyClaim $
+                    mapLeft toActorRefusal $
                         verifyClaim
                             registry
                             (ClaimContext epoch (Id (bodyPeer body)) (txRecordedAt header))
@@ -146,14 +120,14 @@ validateActorTx ancestor value body = case txLink header of
                         (proofDigest value)
                         newCredentials
                         proofs
-            if sort (map evidenceCredential proofs)
-                /= sort (map (newCredentialId . snd) newCredentials)
-                || length assertions /= length newCredentials
-                || length (nubOrd (map evidenceCredential proofs)) /= length proofs
-                then Left InvalidCredentialProof
-                else Right ()
+            unless
+                ( isProofPerCredential (map evidenceCredential proofs) (map snd newCredentials)
+                    && length assertions == length newCredentials
+                )
+                (Left InvalidCredentialProof)
             -- 利用者のイベントはコマンドを判断し直して照合する。
-            commands <- actorCommands registry
+            steps <- maybe (Left (ActorRejected [])) Right (recordedSteps actorEvents)
+            commands <- traverse (commandOf registry) steps
             let
                 context =
                     ActorContext {
@@ -169,7 +143,7 @@ validateActorTx ancestor value body = case txLink header of
                         }
             replayCommands context registry commands actorEvents
             -- 他の集約の承認必須の操作（6.25.5）。
-            mapLeft classifyOperation (authorizeRecord registry epoch (txLink header) events approval)
+            mapLeft toActorRefusal (authorizeRecord registry epoch (txLink header) events approval)
 
         rootSigned = any recoveryValid events
             where
@@ -183,131 +157,27 @@ validateActorTx ancestor value body = case txLink header of
                             signature
                     _ -> False
 
-        classifyClaim errors
-            | any isSession errors = InvalidSession
-            | any isApprovalMissing errors = MissingApproval
-            | otherwise = ActorRejected errors
-            where
-                isSession = \case
-                    ActorDomain.SessionInvalid _ -> True
-                    _ -> False
-                isApprovalMissing = \case
-                    ActorDomain.ApprovalMissing -> True
-                    _ -> False
+        -- 続いているセッションでの記録は、始めたときの証拠を確かめ直す
+        verifySessionEvidence registry actor session = case findSession session registry of
+            Just found
+                | not (isSessionEnded found) -> () <$ sessionAssertion registry actor (sessionStart found)
+            _ -> Left InvalidSession
 
-        classifyOperation errors
-            | ActorDomain.ApprovalMissing `elem` errors = MissingApproval
-            | otherwise = ActorRejected errors
+        commandOf registry = \case
+            Commanded command -> Right command
+            StartedSession start ->
+                SignIn (sessionTerms start) <$> sessionAssertion registry (termsActor (sessionTerms start)) start
 
-        verifySessionEvidence registry actor session =
-            case findSession session registry of
-                Nothing -> Left InvalidSession
-                Just found
-                    | isSessionEnded found -> Left InvalidSession
-                    | otherwise ->
-                        let
-                            start = sessionStart found
-                            terms = sessionTerms start
-                            evidence = sessionEvidence start
-                        in
-                            case findCredentialOwner (evidenceCredential evidence) registry of
-                                Just (owner, credential)
-                                    | actorId owner == actor ->
-                                        case verifyEvidenceAssertion
-                                            (registryOrganization registry)
-                                            (sessionDigest (registryOrganization registry) terms)
-                                            actor
-                                            (credentialId credential)
-                                            (credentialKey credential)
-                                            evidence of
-                                            Just _ -> Right ()
-                                            Nothing -> Left InvalidSession
-                                _ -> Left InvalidSession
-
-        -- イベントの並びをコマンドへ戻す。参加と復旧は複数のイベントを生む。
-        actorCommands reg = go actorEvents
-            where
-                go [] = Right []
-                go (ActorJoined invitation secret : rest) = case rest of
-                    ActorRegistered actor _ _ : CredentialAdded owner new : more
-                        | actor == owner ->
-                            (JoinActor invitation secret actor new :) <$> go more
-                    CredentialAdded owner new : more ->
-                        (JoinActor invitation secret owner new :) <$> go more
-                    _ -> Left (ActorRejected [])
-                go (ActorCredentialsReset actor _ : CredentialAdded owner new : rest)
-                    | actor == owner =
-                        (RecoverOwner actor new :) <$> go rest
-                go (ActorSignedIn start : rest) = do
-                    assertion <- sessionAssertion reg start
-                    (SignIn (sessionTerms start) assertion :) <$> go rest
-                go (event : rest) = case commandOf event of
-                    Just command -> (command :) <$> go rest
-                    Nothing -> Left (ActorRejected [])
-
-                commandOf = \case
-                    ActorRegistered actor name role -> Just (RegisterActor actor name role)
-                    ActorRoleChanged actor role -> Just (ChangeActorRole actor role)
-                    ActorRetired actor reason -> Just (RetireActor actor reason)
-                    CredentialAdded actor new -> Just (AddCredential actor new)
-                    CredentialRevoked actor credential reason ->
-                        Just (RevokeCredential actor credential reason)
-                    ApprovalPolicyChanged policy -> Just (ChangeApprovalPolicy policy)
-                    ActorInvited invitation target digest expires ->
-                        Just (InviteActor invitation target digest expires)
-                    ActorSignedOut session -> Just (SignOut session)
-                    _ -> Nothing
-
-                sessionAssertion registry' start =
-                    let
-                        terms = sessionTerms start
-                        evidence = sessionEvidence start
-                        actor = termsActor terms
-                    in
-                        case findActor actor registry' of
-                            Nothing -> Left InvalidSession
-                            Just found ->
-                                case filter
-                                    ((== evidenceCredential evidence) . credentialId)
-                                    (findCredentials found) of
-                                    [credential] ->
-                                        case verifyEvidenceAssertion
-                                            (registryOrganization registry')
-                                            (sessionDigest (registryOrganization registry') terms)
-                                            actor
-                                            (credentialId credential)
-                                            (credentialKey credential)
-                                            evidence of
-                                            Just assertion -> Right assertion
-                                            Nothing -> Left InvalidSession
-                                    _ -> Left InvalidSession
-
-        replayCommands _ _ [] [] = Right ()
-        replayCommands context registry (command : commands) remaining =
-            case decide context command registry of
-                Left errors -> Left (classifyDecide errors)
-                Right produced
-                    | produced == take (length produced) remaining ->
-                        replayCommands
-                            context
-                            (foldl' (flip (applyEvent (ctxEpoch context))) registry produced)
-                            commands
-                            (drop (length produced) remaining)
-                    | otherwise -> Left (ActorRejected [])
-        replayCommands _ _ _ _ = Left (ActorRejected [])
-
-        classifyDecide errors
-            | any isProof errors = InvalidCredentialProof
-            | ActorDomain.ApprovalMissing `elem` errors = MissingApproval
-            | any isSession errors = InvalidSession
-            | otherwise = ActorRejected errors
-            where
-                isProof = \case
-                    ActorDomain.CredentialProofInvalid _ -> True
-                    _ -> False
-                isSession = \case
-                    ActorDomain.SessionInvalid _ -> True
-                    _ -> False
+        sessionAssertion registry actor start =
+            maybe (Left InvalidSession) Right do
+                credential <- sessionCredential registry actor (sessionEvidence start)
+                verifyEvidenceAssertion
+                    (registryOrganization registry)
+                    (sessionDigest (registryOrganization registry) (sessionTerms start))
+                    actor
+                    (credentialId credential)
+                    (credentialKey credential)
+                    (sessionEvidence start)
 
 
 mapLeft :: (e -> f) -> Either e a -> Either f a

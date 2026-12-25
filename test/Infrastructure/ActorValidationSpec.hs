@@ -26,6 +26,7 @@ import Domain.Actor
     , sessionDigest
     )
 import Domain.Actor.Approval (ActorClaim (..))
+import Domain.Actor.RecordedEvents (ActorRefusal (..))
 import Domain.Book.State
     ( BookState
     , applyEvent
@@ -50,8 +51,7 @@ import Domain.Shared.Digest (sha256)
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..))
 import Infrastructure.ActorValidation
-    ( ActorValidationError (..)
-    , validateActorTx
+    ( validateActorTx
     )
 import Infrastructure.Codec
     ( TxBody (..)

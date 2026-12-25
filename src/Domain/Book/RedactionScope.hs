@@ -2,10 +2,14 @@
 module Domain.Book.RedactionScope
     ( lastUsedOn
     , describedEvidence
+    , declaredValues
     )
 where
 
+import Data.Foldable (toList)
 import Data.List.NonEmpty (nonEmpty)
+import Data.Map.Strict (Map)
+import Data.Set (Set)
 import Data.Time.Calendar (Day)
 import Data.Time.LocalTime (TimeZone, localDay, utcToLocalTime)
 import Data.Typeable (Proxy (..), typeRep)
@@ -16,6 +20,7 @@ import Data.Set qualified as Set
 import Domain.Book.Transaction (TxHeader (..))
 import Domain.Book.TxHistory (TxHistory)
 import Domain.Event (DomainEvent (..), latestDay, touchedRecordKinds, touchedRecords)
+import Domain.Redaction (RedactedValue (..), RedactionEvent (..))
 import Domain.Shared.Id (Id (..), Kind (KEvidence, KTx))
 
 
@@ -42,3 +47,15 @@ describedEvidence = \case
         [ Id u | (u, kind) <- Map.toList (touchedRecordKinds event), kind == typeRep (Proxy @(Id 'KEvidence))
         ]
     _ -> []
+
+
+-- | 抹消を宣言した値：宣言の対象の Tx と、値の番号（9.15.3）。
+declaredValues :: Foldable f => f [DomainEvent] -> Map (Id 'KTx) (Set Int)
+declaredValues records =
+    Map.fromListWith
+        (<>)
+        [ (redactedTx value, Set.singleton (redactedSlot value))
+        | events <- toList records
+        , RedactionEvent (ValuesRedacted values _ _) <- events
+        , value <- toList values
+        ]

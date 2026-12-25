@@ -83,9 +83,11 @@ library
         Domain.Book.Merge.Conflict
         Domain.Book.Merge.Identity
         Domain.Book.Merge.TrialBalance
+        Domain.Book.Merge.Turn
         Domain.Book.Merge.Verification
         Domain.Book.TransactionService
         Domain.Book.TxHistory
+        Domain.Book.Admission
         Domain.Book.AuthoredTx
         Domain.Book.Authorization
         Domain.Book.Revocation
@@ -115,6 +117,7 @@ library
         Domain.Actor
         Domain.Actor.Approval
         Domain.Actor.Assertion
+        Domain.Actor.RecordedEvents
         Domain.Actor.Registry
         Domain.Membership
         Domain.Storage
@@ -1131,6 +1134,7 @@ test-suite owl-test
         Domain.AssetSpec
         Domain.BookSpec
         Domain.Book.ActorIntegrationSpec
+        Domain.Book.AdmissionSpec
         Domain.Book.IndependenceSpec
         Domain.Book.MergeSpec
         Domain.Book.RevocationSpec

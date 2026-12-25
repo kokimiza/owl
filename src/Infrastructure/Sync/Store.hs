@@ -23,7 +23,6 @@ module Infrastructure.Sync.Store
     , receiveManifest
     , mergeIfPossible
     , mergeInTurn
-    , quietRoundsFor
     , syncConflicts
     , resolveConflict
     , ResolveFailure (..)
@@ -32,7 +31,7 @@ module Infrastructure.Sync.Store
 where
 
 import Control.Exception (IOException, try)
-import Control.Monad (foldM, forM, unless, void, when)
+import Control.Monad (forM, unless, void, when)
 import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Crypto.Error (CryptoFailable (..))
@@ -41,10 +40,8 @@ import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.Either (isRight, rights)
 import Data.Foldable (fold, for_, toList)
-import Data.List (sort)
-import Data.List.NonEmpty (NonEmpty (..))
+import Data.List (partition, sort)
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
-import Data.Set (Set)
 import Data.Text (Text)
 import Data.Time.Clock (UTCTime, getCurrentTime)
 import Data.Traversable (for)
@@ -69,10 +66,12 @@ import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
-import Domain.Actor (policyAt)
 import Domain.Actor.Approval (ActorClaim (..))
+import Domain.Actor.RecordedEvents (ActorRefusal (..))
 import Domain.Book
+import Domain.Book.Admission
 import Domain.Book.AuthoredTx (AuthorRefusal (..), judgeAuthor, judgeAuthorship)
+import Domain.Book.Authorization (isApprovalRequired)
 import Domain.Book.Merge
     ( ConflictReport
     , MergeError (..)
@@ -80,17 +79,16 @@ import Domain.Book.Merge
     , ResolutionStamp (..)
     , conflictReport
     , mergeBranches
+    , quietRoundsFor
     , resolveBranches
     )
+import Domain.Book.Merge.Identity (mergeEpoch, mergePeer)
 import Domain.Book.Revocation (beyondRevocation)
 import Domain.Book.State (recordTransaction)
 import Domain.Event (DomainEvent (..))
 import Domain.Membership
     ( Member
     , MembershipState
-    , currentMember
-    , findAllMembers
-    , memberPeer
     , memberSigningKey
     , memberSigningKeyBytes
     , membershipDataKeyVersion
@@ -101,10 +99,9 @@ import Domain.Membership
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Digest (TxDigest, sha256)
 import Domain.Shared.Epoch (Epoch (..))
-import Domain.Shared.Id (Id (..), Kind (KPeer, KTx))
+import Domain.Shared.Id (Id (..), Kind (KTx))
 import Infrastructure.ActorValidation
-    ( ActorValidationError (..)
-    , validateActorTx
+    ( validateActorTx
     )
 import Infrastructure.Codec
     ( TxBody (..)
@@ -171,7 +168,6 @@ import Infrastructure.Store.Tx
     , StoredTx (..)
     , attestedTx
     , challengeValue
-    , declaredValues
     , eraseDeclaredLocked
     , isCanonicalTx
     , loadBook
@@ -180,8 +176,6 @@ import Infrastructure.Store.Tx
     , storedManifestBytes
     , storedTips
     )
-
-import Domain.Actor.Registry qualified as ActorRegistry
 
 
 -- | Quarantine の検証の失敗・待機の理由（9.11.6）。
@@ -802,200 +796,53 @@ promoteReady
     -> [Candidate]
     -> IO (Int, [(Candidate, QuarantineReason)], [(Candidate, QuarantineReason)])
 promoteReady keys root peer book stored candidates = do
-    (results, waiting) <- judge candidates
-    let
-        accepted = [c | (c, Right _) <- results]
-        toWrite = [c | (c, Right True) <- results]
-        rejected = [(c, r) | (c, Left r) <- results, r /= AwaitingParent]
-        stillWaiting = waiting <> [(c, AwaitingParent) | (c, Left AwaitingParent) <- results]
     unless (null toWrite) (writePromoted keys root peer book stored toWrite)
     for_ accepted \c -> do
         removeFile (quarantinePath root (candidateObject c))
         exists <- doesFileExist (quarantineMetaPath root (candidateObject c))
         when exists (removeFile (quarantineMetaPath root (candidateObject c)))
-    pure (length [c | c <- toWrite, notDuplicate c], stillWaiting, rejected)
+    pure (length [c | c <- toWrite, notDuplicate c], waiting, rejected)
     where
-        -- done は逆順に積む（判定は先行候補の集合だけを見るので順序は効かない）
-        step done candidate = (: done) <$> tryPromote stored done candidate
-        -- 値の欠けた Tx は、その抹消の宣言も一緒に受け入れられるときだけ受け入れる（9.15.3）。宣言は子孫にあるので、
-        -- 候補をまとめて判定し、宣言のないものを外してから判定し直す
-        judge remaining = do
-            let
-                (ordered, orphans) = orderCandidates (Map.keysSet (storedTxs stored)) remaining
-            -- 先に判定した候補の結果が後の候補（子・重複）の判定に効くので、順に判定する
-            results <- foldM step [] ordered
-            let
-                declared =
-                    declaredValues
-                        (Map.elems (storedTxs stored) <> [tx | (Candidate _ _ (CandidateTx tx), Right True) <- results])
-                undeclared =
-                    [ c
-                    | (c@(Candidate _ _ (CandidateTx tx)), Right True) <- results
-                    , not
-                        ( stxErased tx
-                            `Set.isSubsetOf` Map.findWithDefault Set.empty (txId (bodyHeader (stxBody tx))) declared
-                        )
-                    ]
-                dropped = Set.fromList (map candidateObject undeclared)
-            if null undeclared
-                then pure (results, [(c, AwaitingParent) | c <- orphans])
-                else do
-                    (again, others) <- judge (filter ((`Set.notMember` dropped) . candidateObject) remaining)
-                    pure (again, [(c, AwaitingRedaction) | c <- undeclared] <> others)
+        judged =
+            admitReceived
+                (\ancestor (_, tx) -> validateActorTx ancestor (challengeValue tx) (stxBody tx))
+                (receivedTx <$> storedTxs stored)
+                [((c, tx), receivedTx tx) | c@Candidate {candidateKind = CandidateTx tx} <- candidates]
+        others = filter (not . isTx) candidates
+        toWrite = others <> [c | ((c, _), _, Right Admitted) <- judged]
+        accepted = others <> [c | ((c, _), _, Right _) <- judged]
+        (waiting, rejected) =
+            partition
+                ((`elem` [AwaitingParent, AwaitingRedaction]) . snd)
+                [(c, refusedAdmission r) | ((c, _), _, Left r) <- judged]
+        isTx c = case candidateKind c of CandidateTx _ -> True; _ -> False
         notDuplicate c = case candidateKind c of CandidateDuplicate -> False; _ -> True
 
 
-orderCandidates :: Set (Id 'KTx) -> [Candidate] -> ([Candidate], [Candidate])
-orderCandidates known candidates = go known [] candidates
-    where
-        go _ done [] = (reverse done, [])
-        go available done remaining =
-            case filter (ready available) remaining of
-                [] -> (reverse done, remaining)
-                next : _ ->
-                    go
-                        (available <> candidateTxIds next)
-                        (next : done)
-                        (filter ((/= candidateObject next) . candidateObject) remaining)
-        ready available c = case candidateKind c of
-            CandidateTx tx -> all (`Set.member` available) (Map.keys (bodyParents (stxBody tx)))
-            _ -> True
-        candidateTxIds c = case candidateKind c of
-            CandidateTx tx -> Set.singleton (txId (bodyHeader (stxBody tx)))
-            _ -> Set.empty
+receivedTx :: StoredTx -> ReceivedTx
+receivedTx tx =
+    ReceivedTx {
+        receivedAuthored = authoredTx (stxBody tx)
+        , receivedDigest = stxDigest tx
+        , receivedParents = bodyParents (stxBody tx)
+        , receivedErased = stxErased tx
+        }
 
 
-{- | 候補一つの判定。'Right' 'True' は正本に書くもの、'Right' 'False' は重複として捨てるもの。
-親の 'TxDigest' が正本・先行候補と合わなければ 'DagViolation'（9.11.6）。
-親の候補が昇格しなかった子は、親が届くまで 'AwaitingParent' で待つ。
--}
-tryPromote
-    :: StoredBook
-    -> [(Candidate, Either QuarantineReason Bool)]
-    -> Candidate
-    -> IO (Candidate, Either QuarantineReason Bool)
-tryPromote stored prior candidate = pure (candidate, verdict)
-    where
-        verdict = case candidateKind candidate of
-            CandidateTx tx
-                | Just existing <- Map.lookup txId' knownDigests
-                , existing /= stxDigest tx ->
-                    Left EquivocationReason
-                | Map.member txId' knownDigests ->
-                    Right False
-                | any parentRejected (Map.keys (bodyParents (stxBody tx))) ->
-                    Left AwaitingParent
-                | any parentDigestMismatch (Map.toList (bodyParents (stxBody tx))) ->
-                    Left DagViolation
-                | otherwise -> True <$ domainCheck stored acceptedPrior candidate
-                where
-                    txId' = txId (bodyHeader (stxBody tx))
-            _ -> Right True
-        knownDigests =
-            Map.map stxDigest (storedTxs stored)
-                <> Map.fromList
-                    [ (txId (bodyHeader (stxBody tx)), stxDigest tx)
-                    | (c, Right _) <- prior
-                    , CandidateTx tx <- [candidateKind c]
-                    ]
-        acceptedPrior = [c | (c, Right _) <- prior]
-        rejectedTxIds =
-            Set.fromList
-                [ txId (bodyHeader (stxBody tx))
-                | (c, Left _) <- prior
-                , CandidateTx tx <- [candidateKind c]
-                ]
-        parentRejected parent =
-            parent `Set.member` rejectedTxIds && parent `Map.notMember` knownDigests
-        parentDigestMismatch (parent, claimed) =
-            maybe False (/= claimed) (Map.lookup parent knownDigests)
-
-
-domainCheck :: StoredBook -> [Candidate] -> Candidate -> Either QuarantineReason ()
-domainCheck stored prior candidate
-    | not mergeValid = Left DagViolation
-    | Just reason <- actorCheck = Left reason
-    | otherwise =
-        case linearize (map fst history) of
-            Left _ -> Left DagViolation
-            Right lineage -> case replayHistory (orderedHistory lineage) of
-                Right _ -> Right ()
-                Left _
-                    | isDiverged lineage -> Right ()
-                    | otherwise -> Left DomainViolation
-    where
-        mergeValid = case candidateKind candidate of
-            CandidateTx tx
-                | Merges parents _ <- txLink (bodyHeader (stxBody tx)) ->
-                    bodyPeer (stxBody tx) == UUID.nil
-                        && bodyEpoch (stxBody tx) == Epoch 1
-                        && null (bodyEvents (stxBody tx))
-                        && case mergeBranches (head' parents) digests (reachableFrom (toList parents)) of
-                            Right merged -> mergedTx merged == bodyHeader (stxBody tx)
-                            Left _ -> False
-            _ -> True
-        head' (x :| _) = x
-        -- 統合は親の集合だけで決まる（9.3.3）。受け取った端末にだけある系列を混ぜて再計算しない
-        reachableFrom parents = filter ((`Set.member` ancestorIds) . txId . fst) history
-            where
-                ancestorIds = closure parents
-        digests =
-            Map.map stxDigest (storedTxs stored)
-                <> Map.fromList
-                    [ (txId (bodyHeader (stxBody tx)), stxDigest tx)
-                    | c <- prior
-                    , CandidateTx tx <- [candidateKind c]
-                    ]
-        upto = prior <> [candidate]
-        history =
-            storedHistory stored
-                <> [ (bodyHeader (stxBody tx), bodyEvents (stxBody tx))
-                   | c <- upto
-                   , CandidateTx tx <- [candidateKind c]
-                   ]
-        orderedHistory lineage =
-            [ (h, Map.findWithDefault [] (txId h) eventsOf)
-            | h <- lineageOrder lineage
-            ]
-            where
-                eventsOf = Map.fromList [(txId h, es) | (h, es) <- history]
-        -- 本人確認の段（9.11.6）：祖先（親からたどれる Tx）だけを再生した
-        -- 登録簿で、主体・承認・所有の証明・権限を確かめる。
-        -- 分岐のドメイン誤りの許容で、承認の不正を通さない。
-        actorCheck = case candidateKind candidate of
-            CandidateTx tx -> case linearize (map fst history) of
-                Left _ -> Just DagViolation
-                Right lineage ->
-                    let
-                        ancestorIds = closure (Map.keys (bodyParents (stxBody tx)))
-                        ancestorHistory =
-                            [ (h, es)
-                            | (h, es) <- orderedHistory lineage
-                            , txId h `Set.member` ancestorIds
-                            ]
-                    in
-                        case replayHistory ancestorHistory of
-                            Left _ -> Just DomainViolation
-                            Right ancestor ->
-                                case validateActorTx ancestor (challengeValue tx) (stxBody tx) of
-                                    Right () -> Nothing
-                                    Left InvalidApproval -> Just ApprovalInvalid
-                                    Left InvalidSession -> Just SessionInvalid
-                                    Left InvalidCredentialProof -> Just CredentialProofInvalid
-                                    Left MissingApproval -> Just ApprovalRequired
-                                    Left (ActorRejected _) -> Just Unauthorized
-            _ -> Nothing
-        -- 指定した Tx と、その親からたどれるすべての Tx
-        closure = go Set.empty
-            where
-                go seen [] = seen
-                go seen (t : rest)
-                    | t `Set.member` seen = go seen rest
-                    | otherwise =
-                        go
-                            (Set.insert t seen)
-                            (maybe [] (txParents . txLink . fst) (Map.lookup t byId) <> rest)
-                byId = Map.fromList [(txId h, (h, es)) | (h, es) <- history]
+-- | 受け入れない理由の、隔離の理由への対応。
+refusedAdmission :: AdmissionRefusal -> QuarantineReason
+refusedAdmission = \case
+    ParentNotAdmitted -> AwaitingParent
+    ErasureNotDeclared -> AwaitingRedaction
+    ConflictingContent -> EquivocationReason
+    BrokenGraph -> DagViolation
+    NotReplayable -> DomainViolation
+    ActorRefused refusal -> case refusal of
+        InvalidApproval -> ApprovalInvalid
+        InvalidSession -> SessionInvalid
+        InvalidCredentialProof -> CredentialProofInvalid
+        MissingApproval -> ApprovalRequired
+        ActorRejected _ -> Unauthorized
 
 
 writePromoted :: KeyStore -> FilePath -> UUID -> BookId -> StoredBook -> [Candidate] -> IO ()
@@ -1096,15 +943,6 @@ mergeInTurn keys root peer quiet = do
             | otherwise = pure False
 
 
--- | 統合するまで、正本が変わらずにいる巡の数。有効な構成員の Peer ID の順に、一台ごとに 3 巡ずつ長く待つ。
-quietRoundsFor :: Id 'KPeer -> MembershipState -> Int
-quietRoundsFor peer membership = 1 + 3 * length (takeWhile (/= peer) turns)
-    where
-        turns =
-            sort
-                [memberPeer m | m <- findAllMembers membership, isJust (currentMember (memberPeer m) membership)]
-
-
 mergeLocked :: KeyStore -> FilePath -> UUID -> IO (Maybe MergeError)
 mergeLocked keys root peer = do
     loaded <- loadBook keys root peer
@@ -1132,7 +970,8 @@ appendMerge keys root peer stored merged = do
             let
                 header = mergedTx merged
                 digestOf t = stxDigest <$> Map.lookup t (storedTxs stored)
-            case encodeTxBody digestOf UUID.nil (Epoch 1) header [] of
+                Id mergeAuthor = mergePeer
+            case encodeTxBody digestOf mergeAuthor mergeEpoch header [] of
                 Left _ -> pure ()
                 Right body -> do
                     let
@@ -1287,7 +1126,7 @@ resolveConflict keys root peer actor presence keep reason = runExceptT do
         liftEither (first ResolveRefused (resolveBranches stamp keep reason (storedHistory stored)))
     let
         header = mergedTx resolved
-        required registry = policyAt epoch registry == ActorRegistry.ApprovalRequired
+        required registry = isApprovalRequired registry epoch (txLink header) (mempty :: [DomainEvent])
     approved <- case (bookActors state, presence) of
         (Just registry, Just given) | required registry || presenceAlways given -> do
             approver <-

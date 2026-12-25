@@ -121,6 +121,7 @@ src/
     Master/                       -- Office・Counterparty・JournalTemplate（6.23）
     Change/                       -- 会計上の変更区分・評価判断・報告版（6.17）
     Book/{Settings,State,Replay,Command,Context,Reporting}.hs   -- 帳簿の集約（設定・状態・Tx の再生・コマンド・各集約への文脈・報告）
+    Book/Admission.hs                                           -- 受け取った Tx を正本に受け入れるかの判断（9.11.6）
     Book/{TxHistory,Merge,Merge/*}.hs                           -- Tx の全体の再生、分岐の競合・統合・解決（9.3.3・9.11.7）
     Book/{TransactionService,PostingBatch,DecisionReview,RedactionScope}.hs -- 取引の一括記録、下書きの一括の確定、見直しが必要な判断、抹消する値の利用範囲
     Book/{AuthoredTx,Revocation,Authorization}.hs               -- 記録の権限・失効の境界・承認の要る操作（6.22・6.25）
@@ -130,7 +131,7 @@ src/
     Taxpayer/{Profile,Method}.hs  LegalRule/  Tax.hs            -- 6.18・6.19・6.16
     Preservation/{Classification,Retention,Obligation,Measure,Practice,Compliance,Reassessment}.hs   -- 6.20
     Storage/{Provider,Location,OriginalCheck}.hs  Redaction.hs  Membership/   -- 6.21・9.15・6.22
-    Actor/{Registry,Approval}.hs  -- 利用者・パスキー・承認の検証（hasskey の純粋な検証を使う）（6.25）
+    Actor/{Registry,Approval,RecordedEvents}.hs  -- 利用者・パスキー・承認の検証、受け取ったイベントの判断のやり直し（hasskey の純粋な検証を使う）（6.25）
     Event.hs                      -- DomainEvent（各コンテキストのイベントの和）
   Infrastructure/
     OpenBook.hs                   -- IO の外殻：帳簿の読込・時計と識別子の供給・確定した Tx の追記（10.3）
