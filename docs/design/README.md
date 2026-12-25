@@ -52,6 +52,7 @@
   - [6.32. ProductionLedger（制作台帳・リソース管理）](06-domain/32-production-ledger.md)
   - [6.33. AccountingStandard（複数会計基準対応）](06-domain/33-accounting-standards.md)
   - [6.34. ContractTerms（契約条件の予定表）](06-domain/34-contract-schedule.md)
+  - [6.35. LesseeLease（借手のリース）](06-domain/35-lessee-lease.md)
 - [7. 整合性検証](07-integrity.md)
 - [8. 集約とトランザクション境界](08-transactions.md)
 - [9. 永続化・暗号・同期](09-persistence/README.md)

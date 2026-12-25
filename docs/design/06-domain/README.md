@@ -36,3 +36,4 @@
 - [6.32. ProductionLedger（制作台帳・リソース管理）](32-production-ledger.md)
 - [6.33. AccountingStandard（複数会計基準対応）](33-accounting-standards.md)
 - [6.34. ContractTerms（契約条件の予定表）](34-contract-schedule.md)
+- [6.35. LesseeLease（借手のリース）](35-lessee-lease.md)
