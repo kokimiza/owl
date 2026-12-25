@@ -1,0 +1,125 @@
+-- | 資金繰り予測の答え：予測・モデルごとの検証・前提と警告
+module Query.ManagementView.ForecastReport
+    ( ModelKind (..)
+    , ForecastReportWarning (..)
+    , DetailKind (..)
+    , ForecastBandRow (..)
+    , CounterpartyEffect (..)
+    , ModelReport (..)
+    , ForecastReport (..)
+    )
+where
+
+import Data.Text (Text)
+import Data.Time.Calendar (Day)
+
+import Domain.Management.Tags (PeriodKey)
+
+
+-- 資金繰り予測 ----------------------------------------------------------------
+
+data ModelKind = SurvivalModel | HierarchicalModel | BstsModel
+    deriving stock (Bounded, Enum, Eq, Ord, Show)
+
+
+data ForecastReportWarning
+    = -- | 決済済みの学習データが不足している（件数）。
+      InsufficientSettledWarning Int
+    | -- | 取引先の学習データが少ない（名前・件数）。
+      SparseCounterpartyWarning Text Int
+    | -- | モデルの推定に失敗した。
+      ModelFitFailedWarning
+    | -- | 定期取引などの予定入出金は予測に含めていない。
+      ScheduledFlowsExcludedWarning
+    | -- | 階層ベイズは検証未実施のため参考表示（既定にしない）。
+      HierarchicalReferenceOnlyWarning
+    | -- | BSTSの月次系列が短い（件数）。
+      BstsInsufficientWarning Int
+    | -- | 未消込明細がない。
+      NoOpenItemsWarning
+    deriving stock (Eq, Show)
+
+
+-- | 詳細に下げる内部の量（画面の主表示には出さない）。
+data DetailKind
+    = SigmaDetail
+    | DrawsDetail
+    | RunsDetail
+    | LogLikelihoodDetail
+    deriving stock (Bounded, Enum, Eq, Ord, Show)
+
+
+data ForecastBandRow = ForecastBandRow {
+    fbrDate :: Day
+    , fbrMedian :: Integer
+    , fbrLower :: Integer
+    -- ^ 80%区間の下限。
+    , fbrUpper :: Integer
+    -- ^ 80%区間の上限。
+    , fbrActual :: Maybe Integer
+    -- ^ 同じ尺度で重ねる直近の実績残高（予測行では 'Nothing'）。
+    }
+    deriving stock (Eq, Show)
+
+
+data CounterpartyEffect = CounterpartyEffect {
+    ceName :: Text
+    , ceExpectedDays :: Double
+    -- ^ 平均回収日数への翻訳（モデルから導出）。
+    , ceDelayProbability :: Double
+    -- ^ 30日を超えて遅れる確率への翻訳。
+    , ceObservedDays :: Maybe Double
+    -- ^ 実績の平均回収日数。
+    , ceCount :: Int
+    -- ^ 決済済みの件数。
+    }
+    deriving stock (Eq, Show)
+
+
+data ModelReport = ModelReport {
+    mrKind :: ModelKind
+    , mrTrainingFrom :: Maybe Day
+    , mrTrainingTo :: Maybe Day
+    , mrTrainingCount :: Int
+    , mrBacktestMae :: Maybe Double
+    -- ^ バックテストの平均絶対誤差（円）。
+    , mrBaselineMae :: Maybe Double
+    -- ^ 期日ベース基準の平均絶対誤差（円）。
+    , mrCoverage :: Maybe Double
+    -- ^ 80%区間の被覆率。
+    , mrAdoptable :: Maybe Bool
+    -- ^ 採用可否。検証できなければ 'Nothing'（既定にしない）。
+    , mrWarnings :: [ForecastReportWarning]
+    }
+    deriving stock (Eq, Show)
+
+
+data ForecastReport = ForecastReport {
+    frOrigin :: Day
+    , frHorizonWeeks :: Int
+    , frOpeningCash :: Integer
+    -- ^ 基準日の現金・預金残高（円）。
+    , frProbabilistic :: Bool
+    -- ^ 確率的な予測を出せたか（出せなければ期日ベースのみ）。
+    , frBands :: [ForecastBandRow]
+    , frBaseline :: [(Day, Integer)]
+    -- ^ 期日ベースの推計（比較の基準）。
+    , frActualCash :: [(Day, Integer)]
+    -- ^ 直近の現金残高の実績（週次）。
+    , frExpectedCollections :: Integer
+    -- ^ 予測期間内の期待回収額（円）。
+    , frOpenItemCount :: Int
+    , frReceivableTotal :: Integer
+    , frPayableTotal :: Integer
+    , frShortfallProbability :: Maybe Double
+    -- ^ 現金残高が下限を割る確率。
+    , frFloor :: Integer
+    , frModels :: [ModelReport]
+    , frCounterpartyEffects :: [CounterpartyEffect]
+    , frBstsBands :: [(PeriodKey, Double, Double, Double)]
+    -- ^ 月次純現金収支の（対象年月・80%区間下限・中央値・上限）。
+    , frBstsActual :: [(PeriodKey, Double)]
+    , frDetail :: [(DetailKind, Double)]
+    , frWarnings :: [ForecastReportWarning]
+    }
+    deriving stock (Eq, Show)

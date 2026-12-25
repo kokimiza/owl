@@ -279,6 +279,12 @@ library
         Query.BudgetVarianceView
         Query.AllocationView
         Query.ManagementView
+        Query.ManagementView.Selection
+        Query.ManagementView.Budget
+        Query.ManagementView.Allocation
+        Query.ManagementView.Upcoming
+        Query.ManagementView.ForecastReport
+        Query.ManagementView.Forecast
         Query.Linear
         Query.SandboxView
         Query.ActorView
