@@ -17,7 +17,6 @@ import Domain.Shared.Ref (EntityRef (..))
 import Query.TracePart
 import Query.Traceability.Edge
 import Query.Traceability.Node
-import Query.Traceability.RecordNodes
 
 import Domain.Assessment qualified as Assessment
 import Domain.Asset qualified as Asset
@@ -106,7 +105,8 @@ reportEdges :: Report.FinalizedReport -> [Edge]
 reportEdges report =
     let
         reportRef = entity (RefReport (Report.finalizedId report))
-        figures = flattenFigures (Report.statementFigures (Report.finalizedStatement report))
+        figures =
+            concatMap Report.figureWithDescendants (Report.statementFigures (Report.finalizedStatement report))
     in
         concatMap figureEdges figures
             <> lineageEdges reportRef (Report.reportLineage (Report.finalizedEdition report))

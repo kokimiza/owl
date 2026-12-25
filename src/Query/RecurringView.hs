@@ -29,7 +29,6 @@ import Domain.Management
 import Domain.Management.Tags (Occurrence (..), RecurringId)
 import Domain.Shared.DateRange (mkDateRange)
 import Domain.Shared.Id (Id, Kind (..))
-import Domain.Shared.Money (minor, toMoney)
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Ref (EntityRef (RefJournal))
 
@@ -79,7 +78,7 @@ recurringView today context state evidence =
         planned rec day =
             either
                 (const Nothing)
-                (\ls -> Just (sum [minor (toMoney (liAmount l)) | l <- ls, liSide l == Debit]))
+                (Just . inputTotal Debit)
                 (occurrenceLines (managementTemplates context) rec day)
         waiting occ = if occurrenceDay occ <= today then Unprocessed else Upcoming
         statusOf e = case entryStatus e of

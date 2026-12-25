@@ -17,7 +17,6 @@ where
 
 import Control.Applicative ((<|>))
 import Data.Containers.ListUtils (nubOrd)
-import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
@@ -103,9 +102,9 @@ validateSettledLines posted count wanted =
 -- | 事実の金額。借方と貸方の合計の大きい方とする（下書きでは片側だけのことも、一致しないこともある）。
 calculateFactAmount :: NonEmpty Journal.LineInput -> Money
 calculateFactAmount inputs@(line :| _) =
-    Money (currency (toMoney (Journal.liAmount line))) (max (total Debit) (total Credit))
-    where
-        total side = sum [minor (toMoney (Journal.liAmount l)) | l <- toList inputs, Journal.liSide l == side]
+    Money
+        (currency (toMoney (Journal.liAmount line)))
+        (max (Journal.inputTotal Debit inputs) (Journal.inputTotal Credit inputs))
 
 
 recordTransactionCommands

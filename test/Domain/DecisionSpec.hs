@@ -176,6 +176,26 @@ spec = do
                     -- 定型の処理の理由は文を作らずに記録する（言葉は表示側が決める）
                     decisionReason <$> saved `shouldBe` Just PolicyRoutine
                     decisionBasisFacts <$> saved `shouldBe` Just [("資料", "請求書")]
+        it
+            "FR-DEC-001 tells the amount it settled: the calculation, else the debits, and nothing without a posting"
+            $ withContext
+            $ \context -> do
+                let
+                    amountOf decided = do
+                        effects <-
+                            expectRight "decision" (decide context (ProposeDecision (decisionId 1) decided) emptyDecisionState)
+                        decisionAmount
+                            <$> expectJust "saved" (findDecision (decisionId 1) (decisionState emptyDecisionState effects))
+                amountOf input `shouldReturn` Just (yen 100)
+                amountOf
+                    input {
+                        inputOutcome =
+                            Postings (line supplies Debit 60 :| [line supplies Debit 40, line payable Credit 90]) Nothing
+                        }
+                    `shouldReturn` Just (yen 100)
+                amountOf input {inputCalculation = Just (Calculation "定額法" [] [] (yen 70) Nothing)}
+                    `shouldReturn` Just (yen 70)
+                amountOf noPosting `shouldReturn` Nothing
         it "reports unbalanced entries and missing accounts together" $
             withContext $ \context -> do
                 let

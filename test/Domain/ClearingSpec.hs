@@ -78,6 +78,7 @@ spec = do
                     )
             map (\a -> (origination a, resolution a, minor (toMoney (allocatedAmount a)))) (allocationList c)
                 `shouldBe` [(debtAL, bulkL, 300000), (debtBL, bulkL, 200000)]
+            clearedAmount c `shouldBe` 500000
 
     describe "C2 INV-006 過剰消込の防止（FR-CLR-006, AC-014）" $ do
         let

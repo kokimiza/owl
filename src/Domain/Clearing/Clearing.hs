@@ -27,6 +27,7 @@ module Domain.Clearing.Clearing
     , appliedOn
     , allocations
     , allocationList
+    , clearedAmount
     , memo
     , replaces
     , clearingStatus
@@ -141,6 +142,11 @@ data ClearingEvent
     = ClearingRecorded Clearing
     | ClearingCancelled ClearingId Reason
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 消し込んだ金額の合計。
+clearedAmount :: Clearing -> Integer
+clearedAmount = sum . map (minor . toMoney . allocatedAmount) . allocationList
 
 
 allocationList :: Clearing -> [Allocation]

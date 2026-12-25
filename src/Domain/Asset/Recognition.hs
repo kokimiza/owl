@@ -77,10 +77,10 @@ validateRecognition context resource recognition (AssetAccounts asset _ _) cost 
             , Decision.Postings lines' _ <- Decision.decisionOutcome decision ->
                 let
                     recognized =
-                        sum
-                            [ minor (toMoney (Journal.liAmount l))
+                        Journal.inputTotal
+                            Debit
+                            [ l
                             | l <- toList lines'
-                            , Journal.liSide l == Debit
                             , Journal.liAccount l == asset
                             , maybe True (== resourceId resource) (Journal.liResource l)
                             ]

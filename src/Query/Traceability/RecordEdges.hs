@@ -18,7 +18,6 @@ import Domain.Shared.Money (functionalMoney, toMoney)
 import Domain.Shared.Ref (EntityRef (..))
 import Query.Traceability.Edge
 import Query.Traceability.Node
-import Query.Traceability.RecordNodes
 
 import Domain.Decision qualified as Decision
 import Domain.Evidence qualified as Evidence
@@ -118,7 +117,7 @@ factEdge link =
 decisionEdges :: Decision.AccountingDecision -> [Edge]
 decisionEdges decision =
     [ (mkEdge relation (entity (RefDecision (Decision.decisionId decision))) (entity subject)) {
-        edgeAmount = decisionAmount decision
+        edgeAmount = Decision.decisionAmount decision
         , edgeEffectiveOn = Just (Decision.inputEffectiveOn (Decision.decisionInput decision))
         , -- 方針の定型の処理は理由の文を持たない（方針は適用方針の辺、処理は判断の名前に示す）
           edgeReason = case Decision.decisionReason decision of

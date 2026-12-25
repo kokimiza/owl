@@ -53,7 +53,11 @@ reportLineageView i reports = do
     let
         relation = reportLineage (finalizedEdition saved)
         asReported = amendedFrom relation >>= (`findReport` reports)
-        reportedAmounts = Map.fromList [(figureKey f, figureAmount f) | f <- foldMap (flatten . figuresOf) asReported]
+        reportedAmounts =
+            Map.fromList
+                [ (figureKey f, figureAmount f)
+                | f <- foldMap (concatMap figureWithDescendants . figuresOf) asReported
+                ]
     pure
         ReportLineageView {
             lineageReport = i
@@ -71,12 +75,11 @@ reportLineageView i reports = do
                     (figureAmount f)
                     (allContributions f)
                     (figureEffects f)
-                | f <- flatten (figuresOf saved)
+                | f <- concatMap figureWithDescendants (figuresOf saved)
                 ]
             }
     where
         figuresOf = statementFigures . finalizedStatement
-        flatten = concatMap (\f -> f : flatten (figureChildren f))
         -- 系譜は既存の版しか指せないので循環しないが、版の数で打ち切る。
         ancestors budget relation = case targetOf relation of
             Just t

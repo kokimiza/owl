@@ -23,6 +23,7 @@ module Domain.Decision.Record
     , decisionBasisFacts
     , decisionIsManual
     , decisionOutcome
+    , decisionAmount
     , decisionChange
     , decisionStatus
     )
@@ -35,11 +36,11 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
-import Domain.Book.Account (AccountId)
+import Domain.Book.Account (AccountId, Side (..))
 import Domain.Shared.Actor (Actor)
 import Domain.Shared.Change (ChangeCategory (..))
 import Domain.Shared.Id
-import Domain.Shared.Money (Money (..), RoundingResult)
+import Domain.Shared.Money (Money (..), RoundingResult, functionalMoney)
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Ref (EntityRef (..))
 
@@ -170,6 +171,15 @@ decisionIsManual = inputManual . decisionInput
 
 decisionOutcome :: AccountingDecision -> Outcome
 decisionOutcome = inputOutcome . decisionInput
+
+
+-- | 判断が定めた金額：計算の結果。計算がなければ、作る仕訳の借方の合計。仕訳にしない判断は 'Nothing'。
+decisionAmount :: AccountingDecision -> Maybe Money
+decisionAmount decision =
+    case (inputCalculation (decisionInput decision), decisionOutcome decision) of
+        (Just calculation, _) -> Just (calculationResult calculation)
+        (Nothing, Postings lines' _) -> Just (functionalMoney (Journal.inputTotal Debit lines'))
+        (Nothing, NoPosting _) -> Nothing
 
 
 decisionChange :: AccountingDecision -> Maybe ChangeCategory

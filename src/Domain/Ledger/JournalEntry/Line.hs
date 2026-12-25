@@ -28,6 +28,7 @@ module Domain.Ledger.JournalEntry.Line
     , lineTags
     , toLine
     , amountOn
+    , inputTotal
     , signedAmount
     )
 where
@@ -138,6 +139,14 @@ data LineInput = LineInput {
     , liTags :: LineTags
     }
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 入力した明細の片側の合計。
+inputTotal :: Foldable f => Side -> f LineInput -> Integer
+inputTotal side =
+    foldl'
+        (\total line -> if liSide line == side then total + minor (toMoney (liAmount line)) else total)
+        0
 
 
 data DraftInput = DraftInput {

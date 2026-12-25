@@ -378,7 +378,7 @@ explainFigure projection ref =
         Just report ->
             case find
                 (\f -> Report.figureKey f == figureRefKey ref)
-                (flatten (Report.statementFigures (Report.finalizedStatement report))) of
+                (concatMap Report.figureWithDescendants (Report.statementFigures (Report.finalizedStatement report))) of
                 Nothing -> Left (UnknownNode (FigureNode ref))
                 Just figure ->
                     let
@@ -414,7 +414,6 @@ explainFigure projection ref =
                                 }
     where
         state = projectionState projection
-        flatten = concatMap (\f -> f : flatten (Report.figureChildren f))
 
 
 -- 未消込明細 -----------------------------------------------------------------

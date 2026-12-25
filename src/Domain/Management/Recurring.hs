@@ -33,13 +33,13 @@ import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
 
-import Domain.Ledger.JournalEntry (LineInput (..))
+import Domain.Ledger.JournalEntry (LineInput (..), inputTotal)
 import Domain.Management.Error
 import Domain.Management.Schedule
 import Domain.Management.Tags
 import Domain.Master.JournalTemplate
 import Domain.Shared.DateRange (DateRange, rangeEnd, rangeStart)
-import Domain.Shared.Money (Money (..), Positive, toMoney)
+import Domain.Shared.Money (Positive)
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (Validation, check, failure, toEither)
@@ -206,9 +206,7 @@ linesFor templates rec day given = do
 
 
 isBalanced :: [LineInput] -> Bool
-isBalanced lines' = total Account.Debit == total Account.Credit
-    where
-        total side = sum [minor (toMoney (liAmount line)) | line <- lines', liSide line == side]
+isBalanced lines' = inputTotal Account.Debit lines' == inputTotal Account.Credit lines'
 
 
 templateLinesOf :: JournalTemplateState -> RecurringInput -> Either [ManagementError] [TemplateLine]

@@ -1,7 +1,6 @@
 -- | 記録のノード：証憑・取込・事実・方針・判断・仕訳
 module Query.Traceability.RecordNodes
-    ( flattenFigures
-    , decisionAmount
+    ( Decision.decisionAmount
     , confirmed
     , evidenceNode
     , successorNode
@@ -15,47 +14,21 @@ module Query.Traceability.RecordNodes
 where
 
 import Control.Applicative ((<|>))
-import Data.Foldable (toList)
 import Data.Maybe (fromMaybe)
 
 import Domain.Shared.Id (LineId (..), displayPolicyRef)
-import Domain.Shared.Money (Currency (JPY), Money (..), functionalMoney, minor, toMoney)
+import Domain.Shared.Money (functionalMoney)
 import Domain.Shared.Ref (EntityRef (..))
 import Query.Traceability.Node
 import Query.Traceability.RecordGaps
 import Query.Traceability.Summary
 
-import Domain.Book.Account qualified as Account
 import Domain.Decision qualified as Decision
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
 import Domain.Ledger.Journal qualified as Journal
 import Domain.Policy qualified as Policy
-import Domain.Reporting qualified as Report
-
-
-flattenFigures :: [Report.Figure] -> [Report.Figure]
-flattenFigures = concatMap (\f -> f : flattenFigures (Report.figureChildren f))
-
-
-decisionAmount :: Decision.AccountingDecision -> Maybe Money
-decisionAmount decision =
-    case Decision.inputCalculation (Decision.decisionInput decision) of
-        Just calculation -> Just (Decision.calculationResult calculation)
-        Nothing -> case Decision.decisionOutcome decision of
-            Decision.Postings postings _ ->
-                Just
-                    ( Money
-                        JPY
-                        ( sum
-                            [ minor (toMoney (Journal.liAmount line))
-                            | line <- toList postings
-                            , Journal.liSide line == Account.Debit
-                            ]
-                        )
-                    )
-            Decision.NoPosting _ -> Nothing
 
 
 -- | 利用者が確かめた値だけを示す（読み取っただけの値を記録の値として見せない）
@@ -134,7 +107,7 @@ decisionNode d =
     labelled
         (entity (RefDecision (Decision.decisionId d)))
         (DecisionLabel (Decision.inputKind input) (Decision.inputTreatment input))
-        (decisionAmount d)
+        (Decision.decisionAmount d)
         (Just (Decision.inputEffectiveOn input))
         ( case Decision.decisionStatus d of
             Decision.Proposed -> NodeDraft

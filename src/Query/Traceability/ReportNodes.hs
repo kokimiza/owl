@@ -17,10 +17,9 @@ import Data.Maybe (fromMaybe)
 
 import Data.Map.Strict qualified as Map
 
-import Domain.Shared.Money (Currency (JPY), Money (..), minor, toMoney)
+import Domain.Shared.Money (functionalMoney)
 import Domain.Shared.Ref (EntityRef (..))
 import Query.Traceability.Node
-import Query.Traceability.RecordNodes
 import Query.Traceability.Summary
 
 import Domain.Assessment qualified as Assessment
@@ -40,12 +39,7 @@ clearingNode c =
     summarize
         (entity (RefClearing (Clearing.clearingId c)))
         (fromMaybe (nodeLabel (entity (RefClearing (Clearing.clearingId c)))) (Clearing.memo c))
-        ( Just
-            ( Money
-                JPY
-                (sum [minor (toMoney (Clearing.allocatedAmount a)) | a <- Clearing.allocationList c])
-            )
-        )
+        (Just (functionalMoney (Clearing.clearedAmount c)))
         (Just (Clearing.appliedOn c))
         ( case Clearing.clearingStatus c of
             Clearing.Active -> NodeActive
@@ -86,7 +80,7 @@ reportNodes r =
                 Nothing
                 NodeActive
                 []
-          | f <- flattenFigures (Report.statementFigures (Report.finalizedStatement r))
+          | f <- concatMap Report.figureWithDescendants (Report.statementFigures (Report.finalizedStatement r))
           ]
 
 

@@ -7,6 +7,7 @@ module Domain.Reporting.Statement
     , ReportStatus (..)
     , Figure (..)
     , allContributions
+    , figureWithDescendants
     , Statement (..)
     , ReportContext (..)
     , currentSpecificationVersion
@@ -232,9 +233,14 @@ aggregate key label side postings children =
                 ]
 
 
+-- | 表示行と、その子孫の行（親を子より先に並べる）。
+figureWithDescendants :: Figure -> [Figure]
+figureWithDescendants figure = figure : concatMap figureWithDescendants (figureChildren figure)
+
+
 -- | 表示行と、その子孫の行に寄与したすべての明細。
 allContributions :: Figure -> [(LineId, Money)]
-allContributions figure = sort (figureContributions figure <> concatMap allContributions (figureChildren figure))
+allContributions figure = sort (concatMap figureContributions (figureWithDescendants figure))
 
 
 limitations :: [Text]

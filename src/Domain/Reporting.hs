@@ -14,6 +14,7 @@ module Domain.Reporting
     , figureChildren
     , figureContributions
     , allContributions
+    , figureWithDescendants
     , figureDebit
     , figureCredit
     , figureLabel
