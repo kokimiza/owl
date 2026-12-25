@@ -54,12 +54,13 @@ loadLocalSession root = do
         stored value = either fail pure (parseStored value)
 
 
+-- | 端末に今あるセッションを置き換える（サインアウトせずにもう一度サインインできる）。
 saveLocalSession :: FilePath -> LocalSession -> IO ()
 saveLocalSession root session = do
     createDirectoryIfMissing True (stateDir root)
     writeDurably
         root
-        False
+        True
         (sessionFile root)
         ( Aeson.encode
             ( object

@@ -65,6 +65,15 @@ spec = describe "サインイン（6.25.3）" do
                 beginSession phoneCeremony (10 * maxSessionLength) (approvalBook given) (approvalOwner given)
                     >>= accepted
             localSessionExpiresAt local `shouldSatisfy` (<= addUTCTime (maxSessionLength + 60) started)
+    it "FR-ACT-010 サインアウトせずにもう一度サインインすると、新しいセッションに置き換わる" $
+        withApprovalBook \given -> do
+            let
+                signIn book = beginSession phoneCeremony maxSessionLength book (approvalOwner given) >>= accepted
+            (once, older) <- signIn (approvalBook given)
+            (twice, newer) <- signIn once
+            localSessionId newer `shouldNotBe` localSessionId older
+            fst <$> currentClaim twice Nothing Nothing
+                `shouldReturn` User (SignedIn (approvalOwner given) (localSessionId newer))
     it "FR-ACT-010 サインアウトすると、登録した利用者（本人確認なし）に戻り、二度目は何もない" $
         withApprovalBook \given -> do
             (signedIn, _) <-
