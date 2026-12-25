@@ -10,7 +10,7 @@ import System.Directory
     , doesDirectoryExist
     , getTemporaryDirectory
     , listDirectory
-    , removeDirectoryRecursive
+    , removePathForcibly
     )
 import System.FilePath ((</>))
 
@@ -30,7 +30,8 @@ withTempDir = bracket acquire release
                 dir = tmp </> ("owl-test-" <> UUID.toString u)
             createDirectory dir
             pure dir
-        release = removeDirectoryRecursive
+        -- 読み取り専用のものも消す（Windows は読み取り専用のファイルを、POSIX は書けないフォルダの中身を、そのままでは消せない）
+        release = removePathForcibly
 
 
 -- | フォルダを中身ごと写す（共有のフィクスチャを、テストごとに壊してよい複製にする）。

@@ -32,7 +32,7 @@ main = do
             , masterBenchmarks material
             , evidenceBenchmarks material
             , memberBenchmarks
-            , managementBenchmarks
+            , managementBenchmarks material
             , screenBenchmarks material
             ]
         )
