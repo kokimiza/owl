@@ -410,6 +410,8 @@ library
         Query.Export.Document
         Query.Export.Value
         Query.Export.Journal
+        Query.Export.Journal.Column
+        Query.Export.Journal.Row
         Query.Export.JournalWord
         Query.Export.Origin
         Query.Export.Classification
