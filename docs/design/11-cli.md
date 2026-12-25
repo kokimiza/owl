@@ -23,6 +23,7 @@
 | `owl master counterparty` | `add / list / show / change <CP> --reason / deactivate <CP> --reason / reactivate <CP> --reason` | FR-MST-004 | P0 |
 | `owl master list` | `office / accounts [--element] / counterparty / template`。科目は会計要素別・親子・コード順に表示する | FR-MST-002, FR-MST-006 | P0 |
 | `owl taxpayer` | `register --legal-name [--business-name] / show / profile add|correct <課税期間> --from --to --type individual|corporation --filing blue|white --consumption-tax taxable|exempt [--invoice <登録番号> --invoice-on <登録日>] --fiscal-year <FY> --rules <規則の組の版> [--base-taxable-sales] [--base-sales] [--extension <月数>] [--reason] / method select <課税期間> general|simplified|two-tenths|three-tenths [--answer <前提>=yes|no …] [--applied-on] [--election <EVD>] / history`。方式の選択は規則による評価を、規則の版・出典・一次資料の確認日とともに示す | FR-TXP-* | P0 |
+| `owl tax` | `assess <対象> --period <課税期間> --category taxable|non-taxable|not-subject|export-exempt --rule <規則> [--rate <%>] [--amount <課税標準の額>] [--tax <税額>] [--evidence <EVD> …] [--answer <前提>=yes|no …] / reassess <TAX> <同じ内容> --reason / list / show <TAX>`。判定は仕訳を作らない。前提に答えていなければ要確認 | FR-TAX-001〜004, 008, 014 | P0 |
 | `owl status` | `[--period <YYYY-MM>]`。未消込と期限超過は集計した日を示し（省けば今日、期間を指定すれば期間の末日。期間の途中なら今日）、その日より後の会計日の転記済みの仕訳があれば、含めていない件数を示す。正本の整合性に問題か警告（巻き戻しの疑いなど）があれば内容を示し、次の操作の最初に `owl check` を挙げる | UX-004, UX-005, 17.3, FR-BOOK-005 | P0 |
 | `owl doctor` | `[--book DIR]`。診断した帳簿のフォルダ（絶対パス）・端末の ID・hushway と shittaka の実行ファイル・鍵の読込・正本の読込で見つかった整合性の問題と警告（巻き戻しの疑いなど。`owl check`・`owl status` と同じ判定）・残った書込のロック（9.5.3）・同期のプロセスを順に示し、問題には直し方を添える。何も変更しない。問題があれば終了コード 1。端末の ID が読めなければ、それを使う帳簿の検査を省いたことを示す | UX-022 | P0 |
 | `owl account` | `add / list / show / tree / balance [--subaccount <SUB> | --all-subaccounts] / rename / move / deactivate / reactivate / subaccount add|list|show|change|deactivate / subaccount-requirement <科目> required|optional` | FR-ACC-*, FR-MST-002〜003 | P0 |
@@ -140,7 +141,7 @@ error[E-JNL-001]: journal entry JE-219e2d23 is not balanced
 
 エラー出力には識別子と、原因の理解に必要な数値のみを含め、摘要・取引先・証憑の内容は表示しない（NFR-SEC-007）。秘密鍵・招待コード・Exporter の値も表示しない。
 
-法令に基づく判定の出力（`owl compliance`・`owl taxpayer`・`owl status` の Preservation 欄）には、規則の版・出典・一次資料の確認日を必ず表示する（6.19.3）。
+法令に基づく判定の出力（`owl compliance`・`owl taxpayer`・`owl tax`・`owl status` の Preservation 欄）には、規則の版・出典・一次資料の確認日を必ず表示する（6.19.3）。
 
 ```
 $ owl compliance status EVD-5b7c20d9

@@ -16,7 +16,7 @@
 | 0 | — | 会計の中核 | 一部 | 12（11/1/0） |
 | 1 | — | 文書の整備 | 完了 | 1（1/0/0） |
 | 2 | P0 | 会計上の変更の管理 | 完了 | 6（6/0/0） |
-| 3 | P0 | 証憑と法定保存のドメイン | 一部 | 10（9/1/0） |
+| 3 | P0 | 証憑と法定保存のドメイン | 完了 | 10（10/0/0） |
 | 4 | P0 | Storage Provider・検索・税務調査向けの出力 | 完了 | 5（5/0/0） |
 | 5 | P0 | Canonical Store・バックアップと復元 | 完了 | 9（9/0/0） |
 | 6 | P0 | 暗号・鍵・データ移行 | 完了 | 3（3/0/0） |
@@ -74,7 +74,7 @@
 | T2-05 | `KnownOn` と記録時点・認識時点の区別 | 完了 | `Query/History`・`CorrectionView`・`SubsequentEventView`・`owl journal show`（当期訂正と再開訂正。訂正を記録した時点の締めの状態で決める）・`owl report subsequent` | — | — |
 | T2-06 | 修正した報告版（修正再表示・遡及適用・組替え）と期間別影響額（RS1〜RS3） | 完了 | `Domain/Decision`・`Domain/Reporting/Amendment`・`Command/Reporting/AmendReport`・`Query/ReportLineageView`・`owl report lineage` | — | 画面（TUI）は T10 で |
 
-## Phase 3：証憑と法定保存のドメイン（一部）
+## Phase 3：証憑と法定保存のドメイン（完了）
 
 | ID | 項目 | 状態 | 完了範囲 | 残り・未検証 | 関連・備考 |
 | --- | --- | --- | --- | --- | --- |
@@ -83,7 +83,7 @@
 | T3-03 | LegalRule（6.19）：規則の型（対象・施行日と適用期間・前提・値・例外・評価の版・出典・確認状態）、規則の検査、規則の組、評価の日による版の選択（`RuleGap`）、帳簿への採用の記録（`RuleSetAdopted`）、判定の根拠の表示（FR-RUL-006。専門家の確認を待つ状態は持たない）、法令上の例外の Waiver、同梱の規則のデータ（`rules/jp` の 50 規則、組の版 `jp-2026.18`。一次資料で確認、3割特例は平成28年改正法附則第51条の3、期限規則10件は6.27.5、法人の関連者間取引の特定事項記載書類は法人税法施行規則第59条の2・第67条の2と令和8年財務省令第18号附則第8条で 2026-04-01 以後に開始する事業年度から 7 年（欠損金の年度は 10 年）、6.20.5）とその読込 | 完了 | `Domain/LegalRule`・`Domain/LegalRule/Ref`・`Application/Command/LegalRule/AdoptRuleSet`・`Interface/Presenter/LegalRule/Review`・`Infrastructure/RuleData`・`rules/jp`・`Domain/Preservation/Retention`（`RelatedPartySpecifiedMatters`） | — | — |
 | T3-04 | Preservation：保存区分・保存義務・保存措置・運用の申告・評価（`NeedsReview`）・保存期間の計算・電子取引データの検索要件の免除と猶予の評価・削除を止める理由（6.20） | 完了 | `Domain/Preservation`・`Preservation/{Classification,Retention,Obligation,Measure,Practice,Compliance}` | — | 税務調査向けの出力（`RecordInspectionExport`）は T4。P-22・P-23・P-24 と法令の境界値のテストあり |
 | T3-05 | Storage：保存先・所在・検証・可用性の観測・所在の削除（6.21） | 完了 | `Domain/Storage`・`Storage/{Provider,Location}` | — | ST1〜ST6・AC-072・AC-074。実際の読み書きは T4 |
-| T3-06 | Tax の P0 部分：TaxAssessment 集約（6.16.1・6.16.4） | 一部 | `Domain/Tax`（判断とテスト） | 税務判定を記録・再評価・照会するユースケースと CLI・画面 | 判定は規則の根拠か `RuleGap` を持ち、再評価は置き換えの記録。登録状況・仕入税額控除は P1（T14-02・T14-03） |
+| T3-06 | Tax の P0 部分：TaxAssessment 集約（6.16.1・6.16.4） | 完了 | `Domain/Tax`・`Command/Tax/{AssessTax,ReassessTax}`・`Query/TaxAssessmentView`・`owl tax` | — | 判定は規則の根拠か `RuleGap` を持ち、前提を満たすと答えていなければ要確認。再評価は置き換えの記録。画面（TUI）はない。登録状況・仕入税額控除は P1（T14-02・T14-03） |
 | T3-07 | 例外的な削除（redaction、9.15・DEC-022・DEC-031）のドメイン：原本の削除と保存義務の評価 | 完了 | `Domain/Redaction`・`Evidence` の `Redacted`・`owl redact --original`（`Infrastructure/Originals`） | — | 値の抹消は T5-09 |
 | T3-08 | 拠点（Office、6.23.1）：帳簿作成時の初回拠点、主たる拠点の切替・閉鎖（MS1・MS2）、CHK-MST-01 | 完了 | `Domain/Master/Office`・`Application/Command/Master/{RegisterOffice,ChangeOffice,SetPrimaryOffice,CloseOffice}`・帳簿作成画面の拠点の入力欄 | — | `owl master office` は T10-06・T10-16 |
 | T3-09 | 補助科目（6.1.3・6.23.3）：Account 集約の子エンティティ、指定必須、明細の補助科目の検証（MS5・J13）、`SubaccountBalanceView`（MS6） | 完了 | `Domain/Book/Account`・`Domain/Ledger/PostingService`・`Application/Command/Chart/{Add,Change,Deactivate,Reactivate}Subaccount`・`SetSubaccountRequirement`・`Query/SubaccountBalanceView`・`Domain/Book/Readiness`（CHK-MST-03） | — | — |
