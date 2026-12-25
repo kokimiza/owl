@@ -47,7 +47,7 @@ cache =
 -- | 正しいキャッシュの各項目（形式の版と OWL の版は現在のもの）。
 fields :: [(Aeson.Key, Value)]
 fields =
-    [ "format" .= (7 :: Int)
+    [ "format" .= (8 :: Int)
     , "owl" .= showVersion version
     , "tips" .= ([] :: [String])
     , "txs" .= ([] :: [String])
@@ -116,7 +116,7 @@ spec = describe "Infrastructure.Store.StateCache" $ do
     describe "9.13.1 使えないキャッシュは捨てる" $ do
         it "discards a cache of an older format, even if its state still decodes" $
             withTempDir \root -> do
-                placed root ["format" .= (6 :: Int)]
+                placed root ["format" .= (7 :: Int)]
                 readStateCache key root `shouldReturn` Nothing
         it "discards a cache written by another OWL version" $
             withTempDir \root -> do

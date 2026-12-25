@@ -83,11 +83,11 @@ aad :: ByteString
 aad = "owl/state-cache/2"
 
 
-{- | キャッシュの形式の版。OWL の版（'version'）と合わせて鍵にする（設計書 9.13.1）。'BookState' の形か、イベントの反映（'applyEvent'）の結果を変えたら上げる。
+{- | キャッシュの形式の版。OWL の版（'version'）と合わせて鍵にする（設計書 9.13.1）。'BookState' の形か、イベントの反映（'applyEvent'）・再生で除外する Tx の結果を変えたら上げる。
 古い版のキャッシュは読まずに捨て、正本から再生し直す（形が偶然読めても、古い反映の結果を使わない）。
 -}
 cacheFormat :: Int
-cacheFormat = 7
+cacheFormat = 8
 
 
 -- * ファイル
