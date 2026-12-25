@@ -81,8 +81,8 @@
 | AC-075 | `test/Domain/TaxpayerSpec.hs` | あり |
 | AC-076 | `test/Domain/PreservationSpec.hs` | あり |
 | AC-077 | `test/Domain/Preservation/RetentionSpec.hs`<br>`test/Domain/PreservationSpec.hs` | あり |
-| AC-078 | `test/Infrastructure/OriginalsSpec.hs`<br>`test/Interface/CliSpec.hs` | あり |
-| AC-079 | `test/Infrastructure/OriginalsSpec.hs`<br>`test/Interface/CliSpec.hs` | あり |
+| AC-078 | `test/Infrastructure/OriginalsSpec.hs`<br>`test/Interface/Cli/OptionSpec.hs` | あり |
+| AC-079 | `test/Infrastructure/OriginalsSpec.hs`<br>`test/Interface/Cli/OptionSpec.hs` | あり |
 | AC-080 | `test/Interface/Presenter/LegalRule/ReviewSpec.hs` | あり |
 | AC-081 | `test/Domain/PreservationSpec.hs` | あり |
 | AC-082 | `test/Domain/LegalRuleSpec.hs` | あり |
@@ -107,7 +107,7 @@
 | AC-101 | `test/Interface/Presenter/Actor/SubjectSpec.hs` | あり |
 | AC-102 | `test/Infrastructure/ActorValidationSpec.hs` | あり |
 | AC-103 | `test/Infrastructure/OpenBook/ApprovalSpec.hs` | あり |
-| AC-104 | `test/Infrastructure/OpenBook/RecoverySpec.hs`<br>`test/Interface/CliSpec.hs` | あり |
+| AC-104 | `test/Infrastructure/OpenBook/RecoverySpec.hs`<br>`test/Interface/Cli/OptionSpec.hs` | あり |
 | AC-105 | `test/Domain/Actor/JoiningSpec.hs` | あり |
 | AC-106 | `test/Infrastructure/OpenBook/SignInSpec.hs` | あり |
 | AC-107 | — | なし |

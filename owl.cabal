@@ -1815,7 +1815,10 @@ test-suite owl-test
         Interface.Presenter.Preferences.SettingsSpec
         Interface.LiteralSpec
         LayerSpec
-        Interface.CliSpec
+        Interface.Cli.InquirySpec
+        Interface.Cli.OperationSpec
+        Interface.Cli.OptionSpec
+        Interface.Cli.PeerSpec
         Interface.Cli.DiagnosisSpec
         Interface.Cli.UsageSpec
         Interface.Catalog.EventSpec
