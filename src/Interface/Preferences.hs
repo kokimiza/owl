@@ -106,7 +106,7 @@ data PreferencesError
 
 
 defaultPreferences :: Preferences
-defaultPreferences = Preferences Japanese Business 6 Nothing True 12 False
+defaultPreferences = Preferences English Business 6 Nothing True 12 False
 
 
 -- | 選べる秒数（昇順）。
@@ -224,7 +224,7 @@ themeCode = \case
 
 
 {- | 言語決定の一元化（設計書 11.7.2）：保存済み設定があればそれを優先し、
-なければ環境（@OWL_LANG@、@LANG@、@LC_ALL@ の順）から解決し、最後は日本語。
+なければ環境（@OWL_LANG@、@LANG@、@LC_ALL@ の順）から解決し、最後は英語（DEC-040）。
 解決は haraglide の 'resolveLocale' で入口に一度だけ行う。
 -}
 resolveLanguage :: Maybe Language -> [Text] -> Language
@@ -235,7 +235,7 @@ resolveLanguage saved environment =
             LocalePreference {
                 preferredExplicit = localeOf <$> saved
                 , preferredEnvironment = mapMaybe environmentLocale environment
-                , preferredFallback = localeOf Japanese
+                , preferredFallback = localeOf (prefLanguage defaultPreferences)
                 }
         )
     where

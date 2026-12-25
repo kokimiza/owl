@@ -13,8 +13,8 @@ spec = do
     describe "adjust" $ do
         it "UX-019 steps the language and wraps around at both ends" $ do
             map prefLanguage (take 3 (iterate (adjust [] LanguageRow Next) defaultPreferences))
-                `shouldBe` [Japanese, English, Japanese]
-            prefLanguage (adjust [] LanguageRow Previous defaultPreferences) `shouldBe` English
+                `shouldBe` [English, Japanese, English]
+            prefLanguage (adjust [] LanguageRow Previous defaultPreferences) `shouldBe` Japanese
         it "steps the theme through every theme" $
             map prefTheme (take 16 (iterate (adjust [] ThemeRow Next) defaultPreferences))
                 `shouldBe` [ Business
