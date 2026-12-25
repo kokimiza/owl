@@ -17,7 +17,6 @@ import Domain.Book.Readiness.Input
 import Domain.Shared.Check
 import Domain.Shared.DateRange
 import Domain.Shared.Id (LineId (..))
-import Domain.Shared.Money (minor, toMoney)
 import Domain.Shared.Ref
 
 import Domain.Asset qualified as Asset
@@ -59,21 +58,15 @@ openItemChecks range state =
         [RefLine line | (line, remaining) <- items, remaining > 0]
     ]
     where
-        ledger = readinessLedger state
-        cutoff = rangeEnd range
         items =
-            [ (lineId, minor (toMoney (Clearing.originalAmount item)) - allocated lineId)
-            | entry <- Journal.findActiveEntries ledger
-            , Journal.accountingDate entry <= cutoff
-            , lineId <- Journal.lineIds entry
-            , Just item <- [Clearing.findOpenItem (readinessChart state) ledger lineId]
+            [ (Clearing.outstandingLine item, Clearing.outstandingRemaining item)
+            | item <-
+                Clearing.outstandingOn
+                    (readinessChart state)
+                    (readinessLedger state)
+                    (readinessClearing state)
+                    (rangeEnd range)
             ]
-        allocated i =
-            sum
-                [ Clearing.calculateAllocatedOn i clearing
-                | clearing <- Clearing.findActiveClearingsOn i (readinessClearing state)
-                , Clearing.appliedOn clearing <= cutoff
-                ]
 
 
 -- | 拠点の整合（CHK-MST-01、MS1・MS2）。帳簿全体の状態を対象にし、受信・復元したデータの不整合も検出する。

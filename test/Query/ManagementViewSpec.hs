@@ -6,9 +6,14 @@ import Data.Maybe (listToMaybe)
 import Data.Time.Calendar (addDays, fromGregorian)
 import Test.Hspec
 
-import Domain.Book (BookState)
+import Domain.Book
+    ( BookState
+    , applyEvent
+    , bookLedger
+    )
 import Domain.Book.Account (AccountId, AccountType (..), Side (..))
-import Domain.Event (DomainEvent (ManagementEvent))
+import Domain.Event (DomainEvent (..))
+import Domain.Ledger.Journal (JournalEvent (..), findEntry, reverseEntry)
 import Domain.Management
     ( AllocationPresentation (..)
     , AllocationVersion (..)
@@ -36,6 +41,7 @@ import Query.BudgetVarianceView
 import Query.ManagementView
 import Support.Fixtures
     ( expectJust
+    , expectRight
     , mkId
     , reason
     )
@@ -361,6 +367,26 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
         -- 内部の量は詳細にだけある
         map fst (frDetail report) `shouldContain` [RunsDetail]
         frWarnings report `shouldContain` [ScheduledFlowsExcludedWarning]
+    it "FR-HIS-012 基準日までに取り消した仕訳を、将来の入出金に数えない" do
+        original <- expectJust "the sale" (findEntry (mkId 723001) (bookLedger richForecastFixture))
+        let
+            reversedOn day = do
+                reversal <- expectRight "reversal" (reverseEntry (mkId 723101) day (reason "二重登録") original)
+                pure
+                    ( forecastReport
+                        (fromGregorian 2026 2 15)
+                        defaultSelection
+                        ( foldl'
+                            applyEvent
+                            richForecastFixture
+                            [JournalEvent (JournalDrafted reversal), JournalEvent (JournalPosted (mkId 723101))]
+                        )
+                    )
+        reversed <- reversedOn (fromGregorian 2026 2 10)
+        (frOpenItemCount reversed, frReceivableTotal reversed) `shouldBe` (2, 200000)
+        -- 基準日より後の取消は、基準日の時点ではまだ起きていない
+        later <- reversedOn (fromGregorian 2026 2 20)
+        (frOpenItemCount later, frReceivableTotal later) `shouldBe` (3, 700000)
     it "部門で絞ると未消込の対象が変わる" do
         let
             report =

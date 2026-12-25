@@ -130,6 +130,7 @@ library
         Domain.Ledger.Journal
         Domain.Clearing.Clearing
         Domain.Clearing.OpenItem
+        Domain.Clearing.Outstanding
         Domain.Clearing.ClearingService
         Domain.Clearing
         Domain.Correction
@@ -1357,6 +1358,7 @@ test-suite owl-test
         Domain.Ledger.AmendmentSpec
         Domain.Ledger.JournalPropertySpec
         Domain.ClearingSpec
+        Domain.Clearing.OutstandingSpec
         Domain.ClearingPropertySpec
         Domain.CorrectionSpec
         Domain.CorrectionPropertySpec

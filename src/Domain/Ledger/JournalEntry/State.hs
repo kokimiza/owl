@@ -8,6 +8,8 @@ module Domain.Ledger.JournalEntry.State
     , findEntry
     , findLineById
     , findActiveEntries
+    , isActiveOn
+    , findEntriesActiveOn
     , findPostedEntries
     , findDraftEntries
     , deriveNetByAccount
@@ -23,6 +25,7 @@ where
 
 import Data.Data (Data)
 import Data.Map.Strict (Map)
+import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
@@ -56,6 +59,21 @@ findLineById (LineId i n) l = do
 
 findActiveEntries :: LedgerState -> [JournalEntry]
 findActiveEntries (LedgerState m) = filter isActive (Map.elems m)
+
+
+{- | @day@ の時点で会計上の効果を持っていた仕訳か（FR-HIS-012）。後日取り消された仕訳も、
+取消（反対仕訳の会計日）より前の時点では効果を持つ。今の時点の判定は 'isActive'。
+-}
+isActiveOn :: LedgerState -> Day -> JournalEntry -> Bool
+isActiveOn ledger day e =
+    entryStatus e == Posted
+        && entryKind e /= Reversal
+        && accountingDate e <= day
+        && maybe True ((> day) . accountingDate) (reversedBy e >>= (`findEntry` ledger))
+
+
+findEntriesActiveOn :: Day -> LedgerState -> [JournalEntry]
+findEntriesActiveOn day ledger = filter (isActiveOn ledger day) (findPostedEntries ledger)
 
 
 findPostedEntries :: LedgerState -> [JournalEntry]

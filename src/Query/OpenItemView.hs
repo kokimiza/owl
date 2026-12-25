@@ -46,21 +46,15 @@ import Domain.Clearing.Clearing
 import Domain.Event
 import Domain.Ledger.JournalEntry
     ( EntryId
-    , EntryKind (..)
-    , EntryStatus (..)
     , LedgerState
     , Origin
-    , accountingDate
     , emptyLedger
-    , entryKind
-    , entryStatus
-    , findEntry
     , findLineById
+    , isActiveOn
     , lineAccount
     , lineAmount
     , lineSide
     , origin
-    , reversedBy
     )
 import Domain.Shared.Id (LineId)
 import Domain.Shared.Money (minor, toMoney)
@@ -184,7 +178,7 @@ findOpenItemView :: Day -> LineId -> OpenItemProjection -> Maybe OpenItemView
 findOpenItemView asOf l p = do
     (e, ln) <- findLineById l (entries p)
     normal <- Map.lookup (lineAccount ln) (openItemAccounts p)
-    if isOpenAsOf e
+    if isActiveOn (entries p) asOf e
         then
             let
                 originalAmount = minor (toMoney (lineAmount ln))
@@ -207,13 +201,6 @@ findOpenItemView asOf l p = do
                         }
         else Nothing
     where
-        -- 確定済みの通常仕訳で、会計日が時点以前、かつ時点までに取り消されていないこと
-        isOpenAsOf e =
-            entryStatus e == Posted
-                && entryKind e /= Reversal
-                && accountingDate e <= asOf
-                && maybe True (\r -> maybe True ((> asOf) . accountingDate) (findEntry r (entries p))) (reversedBy e)
-
         -- この明細に関わる充当を、時点までに適用されたものに限り、有効なものと取り消されたものに分ける
         settlementsOn line =
             let

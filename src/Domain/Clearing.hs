@@ -6,6 +6,7 @@ module Domain.Clearing
     ( module Domain.Clearing.Clearing
     , module Domain.Clearing.OpenItem
     , module Domain.Clearing.ClearingService
+    , module Domain.Clearing.Outstanding
     , ClearingCommand (..)
     , decide
     )
@@ -17,6 +18,7 @@ import GHC.Generics (Generic)
 import Domain.Clearing.Clearing
 import Domain.Clearing.ClearingService
 import Domain.Clearing.OpenItem
+import Domain.Clearing.Outstanding
 import Domain.Shared.Reason
 
 

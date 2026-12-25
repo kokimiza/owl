@@ -77,7 +77,6 @@ import Domain.Book.Account
     , findAllAccounts
     , findSubaccount
     , name
-    , openItem
     , parent
     , postable
     , status
@@ -86,12 +85,12 @@ import Domain.Book.Account
 import Domain.Book.EntryEvidence (deriveEntryEvidence)
 import Domain.Book.StandardChart (StandardGroup (..), findStandardGroup)
 import Domain.Clearing
-    ( allocatedAmount
-    , allocationList
-    , appliedOn
-    , clearingStatus
-    , findAllClearings
-    , origination
+    ( OpenItemKind (..)
+    , Outstanding (..)
+    , isSettled
+    , outstandingLine
+    , outstandingOn
+    , outstandingRemaining
     )
 import Domain.Evidence
     ( DocumentFields (..)
@@ -115,7 +114,6 @@ import Domain.Evidence
     )
 import Domain.Ledger.Journal
     ( EntryId
-    , EntryKind (..)
     , EntryStatus (..)
     , JournalEntry
     , JournalLine
@@ -126,7 +124,6 @@ import Domain.Ledger.Journal
     , debitTotal
     , description
     , entryId
-    , entryKind
     , entryStatus
     , findDraftEntries
     , findPostedEntries
@@ -168,8 +165,6 @@ import Domain.Master.Office (findOffice, officeContent, officeName)
 import Domain.Shared.Id (LineId (..))
 import Domain.Shared.Money (minor, toMoney)
 import Domain.Shared.Reason (reasonToText)
-
-import Domain.Clearing qualified as Clearing
 
 
 -- 仕訳帳 ------------------------------------------------------------------
@@ -744,54 +739,32 @@ clearingRows :: Day -> BookState -> [ClearingRow]
 clearingRows asOf = filter ((> 0) . clearingRemaining) . openItemRows asOf
 
 
-{- | @asOf@ の時点の、発生側の未消込明細（決済し終えたものを含む）。消込は適用日が時点以前のものだけを数え、
-時点までに取り消された仕訳と反対仕訳は除く（FR-HIS-012、'Query.OpenItemView' と同じ規則）。
--}
+-- | @asOf@ の時点の、発生側の未消込明細（決済し終えたものを含む）。時点の規則は 'outstandingOn' が持つ。
 openItemRows :: Day -> BookState -> [ClearingRow]
 openItemRows asOf state =
     sortOn
         (\r -> (clearingDueDate r, clearingDate r, clearingLine r))
-        [ row
-        | entry <- posted
-        , accountingDate entry <= asOf
-        , entryKind entry /= Reversal
-        , maybe True (> asOf) (reversedBy entry >>= (`Map.lookup` dates))
-        , line <- journalLines entry
-        , Just account <- [accountOf state line]
-        , openItem account
-        , lineSide line == deriveNormalSide account
+        [ ClearingRow
+            (accountingDate entry)
+            (outstandingLine item)
+            (accountId account)
+            (code account)
+            (name account)
+            (accountType account)
+            (lineCounterparty line)
+            (counterpartyNameOf state line)
+            (description entry)
+            (minor (toMoney (lineAmount line)))
+            (outstandingRemaining item)
+            (lineDueDate line)
+            (not (isSettled item) && maybe False (< asOf) (lineDueDate line))
+        | item <- outstandingOn (bookChart state) (bookLedger state) (bookClearing state) asOf
+        , outstandingKind item == Origination
         , let
-            key = LineId (entryId entry) (lineNo line)
-            original = minor (toMoney (lineAmount line))
-            remaining = original - Map.findWithDefault 0 key settled
-            row =
-                ClearingRow
-                    (accountingDate entry)
-                    key
-                    (accountId account)
-                    (code account)
-                    (name account)
-                    (accountType account)
-                    (lineCounterparty line)
-                    (counterpartyNameOf state line)
-                    (description entry)
-                    original
-                    remaining
-                    (lineDueDate line)
-                    (remaining > 0 && maybe False (< asOf) (lineDueDate line))
+            entry = outstandingEntry item
+            line = outstandingJournalLine item
+            account = outstandingAccount item
         ]
-    where
-        posted = findPostedEntries (bookLedger state)
-        dates = Map.fromList [(entryId e, accountingDate e) | e <- posted]
-        settled =
-            Map.fromListWith
-                (+)
-                [ (origination a, minor (toMoney (allocatedAmount a)))
-                | c <- findAllClearings (bookClearing state)
-                , clearingStatus c == Clearing.Active
-                , appliedOn c <= asOf
-                , a <- allocationList c
-                ]
 
 
 -- 管理会計 ------------------------------------------------------------------

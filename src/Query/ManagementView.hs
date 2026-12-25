@@ -36,7 +36,11 @@ import Data.List
     , unsnoc
     )
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (isJust, mapMaybe)
+import Data.Maybe
+    ( fromMaybe
+    , isJust
+    , mapMaybe
+    )
 import Data.Text (Text)
 import Data.Time.Calendar
     ( Day
@@ -63,35 +67,27 @@ import Domain.Book.Account
     , accountId
     , accountType
     , code
-    , deriveNormalSide
-    , findAccount
     , findAllAccounts
     , name
-    , openItem
     , postable
     )
 import Domain.Book.Context (managementContext)
 import Domain.Book.StandardChart (StandardGroup (..), findStandardGroup)
 import Domain.Clearing
-    ( ClearingStatus (..)
-    , allocatedAmount
-    , allocationList
-    , appliedOn
-    , clearingStatus
-    , findAllClearings
-    , origination
+    ( OpenItemKind (..)
+    , Outstanding (..)
+    , isSettled
+    , outstandingOn
+    , outstandingRemaining
     )
 import Domain.Ledger.JournalEntry
     ( accountingDate
-    , entryId
     , findPostedEntries
     , journalLines
     , lineAccount
     , lineAmount
     , lineCounterparty
     , lineDueDate
-    , lineNo
-    , lineSide
     )
 import Domain.Management
     ( Budget
@@ -124,7 +120,6 @@ import Domain.Master.Counterparty
     , findCounterparty
     )
 import Domain.Period.FiscalYear (FiscalYearId (..))
-import Domain.Shared.Id (LineId (..))
 import Domain.Shared.Money (Money (..), functionalMoney, minor, toMoney)
 import Query.AdvancedForecast
     ( BstsForecast (..)
@@ -491,59 +486,40 @@ forecastReport today selection state =
             in
                 mkPeriodKey (total `div` 12) (fromIntegral (total `mod` 12) + 1)
         entries = findPostedEntries (bookLedger state)
-        accountOf line = findAccount (lineAccount line) (bookChart state)
         counterpartyNameOf line =
             counterpartyName . counterpartyContent
                 <$> (lineCounterparty line >>= flip findCounterparty (bookCounterparties state))
-        -- 消込の充当（有効なものだけ）：発生明細ごとの消込額と最終適用日
-        clearedAsOf asOf lineKey =
-            Map.fromListWith
-                (\(amountA, dayA) (amountB, dayB) -> (amountA + amountB, max dayA dayB))
-                [ ( origination allocation
-                  , (minor (toMoney (allocatedAmount allocation)), appliedOn clearing)
-                  )
-                | clearing <- findAllClearings (bookClearing state)
-                , clearingStatus clearing == Active
-                , appliedOn clearing <= asOf
-                , allocation <- allocationList clearing
-                ]
-                Map.!? lineKey
-        -- 発生側（消込対象科目の通常残高側）明細
-        originations =
-            [ (entry, line, account)
-            | entry <- entries
-            , line <- journalLines entry
-            , Just account <- [accountOf line]
-            , openItem account
-            , lineSide line == deriveNormalSide account
+        -- 指定日の時点の、発生側の未消込管理の明細（選んだ科目・部門のもの）
+        originationsOn asOf =
+            [ item
+            | item <- outstandingOn (bookChart state) (bookLedger state) (bookClearing state) asOf
+            , outstandingKind item == Origination
+            , let
+                line = outstandingJournalLine item
             , maybe True (== lineAccount line) (selAccount selection)
             , maybe
                 True
-                (\department -> tagDepartment (effectiveTags (bookManagement state) entry line) == Just department)
+                ( \department ->
+                    tagDepartment (effectiveTags (bookManagement state) (outstandingEntry item) line) == Just department
+                )
                 (selDepartment selection)
             ]
-        lineKeyOf entry line = LineId (entryId entry) (lineNo line)
-        lineAmountOf line = minor (toMoney (lineAmount line))
+        ageOn asOf item = diffDays asOf (accountingDate (outstandingEntry item))
         -- 指定日時点の未消込明細（予測の入力）
         itemsAsOf asOf =
             [ ForecastItem {
                 fiId = ""
                 , fiAmount =
-                    if accountType account == Liability
-                        then negate remaining
-                        else remaining
-                , fiAge = max 0 (fromIntegral (diffDays asOf (accountingDate entry)))
-                , fiDueIn = dueInWeeks asOf line
+                    if accountType (outstandingAccount item) == Liability
+                        then negate (outstandingRemaining item)
+                        else outstandingRemaining item
+                , fiAge = max 0 (fromIntegral (ageOn asOf item))
+                , fiDueIn = dueInWeeks asOf (outstandingJournalLine item)
                 , fiCovariates = []
-                , fiCounterparty = counterpartyNameOf line
+                , fiCounterparty = counterpartyNameOf (outstandingJournalLine item)
                 }
-            | (entry, line, account) <- originations
-            , accountingDate entry <= asOf
-            , let
-                cleared =
-                    maybe 0 fst (clearedAsOf asOf (lineKeyOf entry line))
-                remaining = lineAmountOf line - cleared
-            , remaining > 0
+            | item <- originationsOn asOf
+            , not (isSettled item)
             ]
         dueInWeeks asOf line = case lineDueDate line of
             -- 期日が記録されていない明細は、期日ベースでは4週間後とみなす
@@ -560,23 +536,15 @@ forecastReport today selection state =
             [ SettlementObservation {
                 soId = ""
                 , soCounterparty = counterpartyNameOf line
-                , soAmount = lineAmountOf line
-                , soDuration = duration
-                , soSettled = settled
+                , soAmount = minor (toMoney (lineAmount line))
+                , soDuration = max 1 (fromIntegral (ageOn endDay item))
+                , soSettled = isSettled item
                 , soCovariates = []
                 }
-            | (entry, line, _account) <- originations
-            , accountingDate entry <= asOf
+            | item <- originationsOn asOf
             , let
-                clearedInfo = clearedAsOf asOf (lineKeyOf entry line)
-                cleared = maybe 0 fst clearedInfo
-                settled = cleared >= lineAmountOf line
-                endDay =
-                    if settled
-                        then maybe asOf snd clearedInfo
-                        else asOf
-                duration =
-                    max 1 (fromIntegral (diffDays endDay (accountingDate entry)))
+                line = outstandingJournalLine item
+                endDay = if isSettled item then fromMaybe asOf (outstandingLastSettledOn item) else asOf
             ]
         training = trainingAsOf origin
         settledTraining = filter soSettled training
@@ -686,11 +654,7 @@ forecastReport today selection state =
             , not (null (trainingAsOf pastOrigin))
             ]
         validation = forecastValidation backtestCases
-        trainingDates =
-            [ accountingDate entry
-            | (entry, _line, _account) <- originations
-            , accountingDate entry <= origin
-            ]
+        trainingDates = map (accountingDate . outstandingEntry) (originationsOn origin)
         trainingFrom = if null trainingDates then Nothing else Just (minimum trainingDates)
         trainingTo = if null trainingDates then Nothing else Just origin
         survivalReport =
