@@ -89,22 +89,7 @@ import Domain.Book
     , Lineage (..)
     , TxHeader (..)
     , TxLink (..)
-    , bookAssessments
-    , bookAssets
-    , bookChart
-    , bookClearing
-    , bookClosings
-    , bookCounterparties
-    , bookDecisions
     , bookEvidence
-    , bookFacts
-    , bookIngestion
-    , bookJournalTemplates
-    , bookLedger
-    , bookOffices
-    , bookPolicies
-    , bookReconciliation
-    , bookReports
     , bookStorage
     , emptyBookState
     , excludedTxs
@@ -113,10 +98,11 @@ import Domain.Book
 import Domain.Event (DomainEvent (..))
 import Domain.Shared.Actor (Actor)
 import Domain.Shared.DateRange (DateRange, containsDay)
-import Domain.Shared.Id (Id, Kind (..), LineId (..), PolicyRef, displayId, displayPolicyRef)
+import Domain.Shared.Id (Id, Kind (..), LineId (..), displayId, displayPolicyRef)
 import Domain.Shared.Money (Currency (JPY), Money (..), minor, toMoney)
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Ref (EntityRef (..), displayRef)
+import Query.TracePart
 
 import Domain.Assessment qualified as Assessment
 import Domain.Asset qualified as Asset
@@ -413,8 +399,9 @@ projectTraceBy changed history
                             else Map.findWithDefault [] (txId header) eventsOf
                     state' = BookState.recordTransaction header (foldl' BookState.applyEvent state events)
                     (parts, scope) = changed state' events
-                    affected source = not (Set.disjoint source parts)
-                    edgesNow = concat [edges | (source, edges) <- stateEdgeGroups scope state', affected source]
+                    affected :: Group a -> Bool
+                    affected group = not (Set.disjoint (groupParts group) parts)
+                    edgesNow = concat [buildGroup scope state' group | group <- edgeGroups, affected group]
                     seenEdges' = foldl' recordEdge seenEdges edgesNow
                     -- 記録済みなら先の記録を正とし、終了したときだけ終了 Tx を刻む（'mergeEdgeRecord'）
                     recordEdge acc edge =
@@ -431,7 +418,7 @@ projectTraceBy changed history
                                     else Map.insert ref (txRefOf header) acc
                             )
                             seenNodes
-                            [ref | (source, nodes) <- stateNodeGroups scope state', affected source, (ref, _) <- nodes]
+                            [summaryRef node | group <- nodeGroups, affected group, node <- buildGroup scope state' group]
                 in
                     -- 次の Tx の前に評価しきる（途中の状態を未評価のまま連ねて、すべての Tx の時点の状態を抱えない）
                     state' `seq` seenEdges' `seq` seenNodes' `seq` (state', seenEdges', seenNodes')
@@ -455,234 +442,6 @@ projectTraceBy changed history
 
 
 -- | 状態だけから構築する。記録 Tx は不明として 'TxUnknown' で示す。
-
-{- | 状態の部分。関係とノードのグループが読むもの（'stateEdgeGroups'・'stateNodeGroups'）。
-イベントの文脈は、それぞれ一つの部分だけを変える（'BookState.applyEvent'）。
--}
-data Part
-    = PartEvidence
-    | PartIngestion
-    | PartFacts
-    | PartPolicies
-    | PartDecisions
-    | PartLedger
-    | PartClearing
-    | PartReconciliation
-    | PartReports
-    | PartClosings
-    | PartAssets
-    | PartAssessments
-    | PartChart
-    | PartOffices
-    | PartCounterparties
-    | PartTemplates
-    deriving stock (Bounded, Enum, Eq, Ord, Show)
-
-
-allParts :: Set Part
-allParts = Set.fromList [minBound .. maxBound]
-
-
-{- | グループが作る範囲。'Nothing' はすべて、'Just' はその識別子のものだけ。取引とともに件数が増えるものは、
-Tx が変えたものだけを作り直す（部分ごと作り直すと、件数の二乗の時間がかかる。設計書 12.4）。ここにないグループ
-（締め・評価・科目・事業所・取引先・ひな形）は部分ごと作り直す。
--}
-data ItemScope = ItemScope {
-    scopeEntries :: Maybe (Set Journal.EntryId)
-    , scopeFacts :: Maybe (Set Fact.FactId)
-    , scopeFactLinks :: Maybe (Set (Id 'KLink))
-    , scopeDecisions :: Maybe (Set Decision.DecisionId)
-    , scopeReconciliations :: Maybe (Set Reconciliation.ReconciliationId)
-    -- ^ 照合の始まり・確定は、置き換えた照合の状態も変えるので、すべて（'Nothing'）とする
-    , scopeEvidence :: Maybe (Set Evidence.EvidenceId)
-    , scopeEvidenceLinks :: Maybe (Set Evidence.LinkId)
-    , scopeImports :: Maybe (Set Ingestion.ImportId)
-    , scopeObservations :: Maybe (Set Ingestion.ObservationId)
-    , scopePolicies :: Maybe (Set PolicyRef)
-    , scopeClearings :: Maybe (Set Clearing.ClearingId)
-    , scopeReports :: Maybe (Set Report.ReportId)
-    , scopeResources :: Maybe (Set Asset.ResourceId)
-    }
-
-
-everything :: ItemScope
-everything =
-    ItemScope {
-        scopeEntries = Nothing
-        , scopeFacts = Nothing
-        , scopeFactLinks = Nothing
-        , scopeDecisions = Nothing
-        , scopeReconciliations = Nothing
-        , scopeEvidence = Nothing
-        , scopeEvidenceLinks = Nothing
-        , scopeImports = Nothing
-        , scopeObservations = Nothing
-        , scopePolicies = Nothing
-        , scopeClearings = Nothing
-        , scopeReports = Nothing
-        , scopeResources = Nothing
-        }
-
-
--- | 範囲の中のもの。すべてなら @every@、識別子の集合なら @find@ で引けたものだけ。
-within :: Maybe (Set k) -> (k -> s -> Maybe a) -> (s -> [a]) -> s -> [a]
-within scope find every items = case scope of
-    Nothing -> every items
-    Just keys -> mapMaybe (`find` items) (Set.toList keys)
-
-
-scopedObservations :: ItemScope -> BookState -> [Ingestion.Observation]
-scopedObservations scope =
-    within (scopeObservations scope) Ingestion.findObservation Ingestion.allObservations . bookIngestion
-
-
-scopedImports :: ItemScope -> BookState -> [Ingestion.ImportBatch]
-scopedImports scope = within (scopeImports scope) Ingestion.findImport Ingestion.allImports . bookIngestion
-
-
-scopedClearings :: ItemScope -> BookState -> [Clearing.Clearing]
-scopedClearings scope = within (scopeClearings scope) Clearing.findClearing Clearing.findAllClearings . bookClearing
-
-
-scopedReports :: ItemScope -> BookState -> [Report.FinalizedReport]
-scopedReports scope = within (scopeReports scope) Report.findReport Report.allReports . bookReports
-
-
-scopedResources :: ItemScope -> BookState -> [Asset.EconomicResource]
-scopedResources scope = within (scopeResources scope) Asset.findResource Asset.allResources . bookAssets
-
-
-allEntries :: Journal.LedgerState -> [Journal.JournalEntry]
-allEntries ledger = Journal.findPostedEntries ledger <> Journal.findDraftEntries ledger
-
-
-{- | Tx のイベントが変えた状態の部分と、その中で変わったものの範囲（@after@ は Tx を反映した後の状態）。
-イベントは、それぞれ識別子の示すものだけを変える。取消・訂正の確定は、元の仕訳も変える（'Journal.applyEvent'）。
-グループが読まない文脈のイベントがあれば、すべてを作り直す。
--}
-changesOf :: BookState -> [DomainEvent] -> (Set Part, ItemScope)
-changesOf after events
-    | parts == allParts = (parts, everything)
-    | otherwise =
-        ( parts
-        , ItemScope {
-            scopeEntries = only [i | JournalEvent e <- events, i <- entriesOf e]
-            , scopeFacts = only [i | FactEvent e <- events, i <- factsOf e]
-            , scopeFactLinks = only [i | FactEvent e <- events, i <- linksOf e]
-            , scopeDecisions = only [i | DecisionEvent e <- events, i <- decisionsOf e]
-            , scopeReconciliations =
-                Set.fromList . concat <$> traverse reconciliationsOf [e | ReconciliationEvent e <- events]
-            , scopeEvidence = only [i | EvidenceEvent e <- events, i <- evidenceOf e]
-            , scopeEvidenceLinks = only [i | EvidenceEvent e <- events, i <- evidenceLinksOf e]
-            , scopeImports =
-                only [Ingestion.importId batch | IngestionEvent (Ingestion.StatementImported batch _) <- events]
-            , scopeObservations = only [i | IngestionEvent e <- events, i <- observationsOf e]
-            , scopePolicies = only [Policy.versionRef v | PolicyEvent (Policy.PolicyVersionAdopted v) <- events]
-            , scopeClearings = only [clearingOf e | ClearingEvent e <- events]
-            , scopeReports = only [reportOf e | ReportEvent e <- events]
-            , scopeResources = only [i | AssetEvent e <- events, i <- resourcesOf e]
-            }
-        )
-    where
-        parts = foldMap partsChangedBy events
-        only :: Ord k => [k] -> Maybe (Set k)
-        only = Just . Set.fromList
-        entriesOf = \case
-            Journal.JournalDrafted e -> [Journal.entryId e]
-            Journal.JournalDraftEdited e -> [Journal.entryId e]
-            Journal.JournalDraftDiscarded i -> [i]
-            Journal.JournalPosted i -> i : original i
-        original i = case Journal.origin <$> Journal.findEntry i (bookLedger after) of
-            Just (Journal.ReversalOf target _) -> [target]
-            Just (Journal.ScheduledReversalOf target) -> [target]
-            Just (Journal.CorrectionOf target _ _) -> [target]
-            _ -> []
-        factsOf = \case
-            Fact.FactRecorded f -> [Fact.factId f]
-            Fact.DraftFactEdited i _ -> [i]
-            Fact.DraftFactDiscarded i -> [i]
-            Fact.FactConfirmed i -> [i]
-            Fact.FactRevised i _ -> [i]
-            Fact.FactRetracted i _ _ -> [i]
-            Fact.FactsLinked _ -> []
-            Fact.FactLinkRevoked _ _ -> []
-        linksOf = \case
-            Fact.FactsLinked link -> [Fact.factLinkId link]
-            Fact.FactLinkRevoked i _ -> [i]
-            _ -> []
-        reconciliationsOf = \case
-            Reconciliation.ItemsPaired i _ -> Just [i]
-            Reconciliation.ItemsUnpaired i _ _ -> Just [i]
-            Reconciliation.DifferenceJustified i _ -> Just [i]
-            Reconciliation.ReconciliationStarted _ -> Nothing
-            Reconciliation.ReconciliationConfirmed {} -> Nothing
-        decisionsOf = \case
-            Decision.DecisionProposed d -> [Decision.decisionId d]
-            Decision.DecisionConfirmed i -> [i]
-            Decision.DecisionProposalWithdrawn i _ -> [i]
-            Decision.DecisionSuperseded i successor _ -> [i, successor]
-        -- 差し替えの先がまだ登録されていないことがあるので、元の証憑のノードが先のノードも作る（'stateNodeGroups'）
-        evidenceOf = \case
-            Evidence.EvidenceAcquired e -> [Evidence.evidenceId e]
-            Evidence.DocumentFieldsExtracted i _ -> [i]
-            Evidence.DocumentFieldsConfirmed i _ -> [i]
-            Evidence.EvidenceSuperseded i _ _ -> [i]
-            Evidence.EvidenceWithdrawn i _ -> [i]
-            Evidence.EvidenceCounterpartyChanged i _ _ -> [i]
-            Evidence.EvidenceLinked _ -> []
-            Evidence.EvidenceUnlinked _ _ -> []
-            Evidence.EvidenceWaived _ -> []
-            Evidence.EvidenceWaiverRevoked _ _ -> []
-        evidenceLinksOf = \case
-            Evidence.EvidenceLinked link -> [Evidence.linkId link]
-            Evidence.EvidenceUnlinked i _ -> [i]
-            _ -> []
-        observationsOf = \case
-            Ingestion.ImportProfileDefined _ _ -> []
-            Ingestion.StatementImported _ observations -> map Ingestion.observationId observations
-            Ingestion.ObservationIdentified i _ _ _ -> [i]
-            Ingestion.MatchCandidateRejected i _ _ -> [i]
-            Ingestion.ObservationMarkedDuplicate i _ _ -> [i]
-            Ingestion.ObservationIgnored i _ -> [i]
-            Ingestion.ObservationUnresolved i _ -> [i]
-        clearingOf = \case
-            Clearing.ClearingRecorded c -> Clearing.clearingId c
-            Clearing.ClearingCancelled i _ -> i
-        reportOf = \case
-            Report.ReportFinalized saved -> Report.finalizedId saved
-            Report.ReportApproved i _ -> i
-            Report.ReportIssued i _ -> i
-        -- 評価（見積り・処分）は、資産のグループが読まない（資産そのものは変わらない）
-        resourcesOf = \case
-            Asset.ResourceRegistered resource -> [Asset.resourceId resource]
-            Asset.ResourceMadeAvailable i _ _ -> [i]
-            Asset.AssetValuationEstablished _ -> []
-            Asset.AssetEstimateRevised _ _ -> []
-            Asset.AssetDisposed _ _ -> []
-
-
--- | イベントが変える状態の部分。グループが読まない文脈は、すべてを変えたものとして扱う（作り直すだけなので安全側）。
-partsChangedBy :: DomainEvent -> Set Part
-partsChangedBy = \case
-    EvidenceEvent _ -> Set.singleton PartEvidence
-    IngestionEvent _ -> Set.singleton PartIngestion
-    FactEvent _ -> Set.singleton PartFacts
-    PolicyEvent _ -> Set.singleton PartPolicies
-    DecisionEvent _ -> Set.singleton PartDecisions
-    JournalEvent _ -> Set.singleton PartLedger
-    ClearingEvent _ -> Set.singleton PartClearing
-    ReconciliationEvent _ -> Set.singleton PartReconciliation
-    ReportEvent _ -> Set.singleton PartReports
-    ClosingEvent _ -> Set.singleton PartClosings
-    AssetEvent _ -> Set.singleton PartAssets
-    AssessmentEvent _ -> Set.singleton PartAssessments
-    AccountEvent _ -> Set.singleton PartChart
-    OfficeEvent _ -> Set.singleton PartOffices
-    CounterpartyEvent _ -> Set.singleton PartCounterparties
-    JournalTemplateEvent _ -> Set.singleton PartTemplates
-    _ -> allParts
-
-
 projectTraceState :: BookState -> TraceProjection
 projectTraceState state = buildProjection state [] [] [] False Map.empty Map.empty
 
@@ -815,45 +574,43 @@ entity = EntityNode
 
 
 stateEdges :: BookState -> [Edge]
-stateEdges = concatMap snd . stateEdgeGroups everything
+stateEdges state = concatMap (buildGroup everything state) edgeGroups
 
 
-{- | 関係のグループごとの、読む状態の部分の宣言と、すべてを作ったときの関係（検査のため）。
-宣言した部分が同じ二つの状態では、同じ関係になる（宣言の漏れは 'Query.TraceabilitySpec' が見つける）。
--}
+-- | 関係のグループごとの、読む状態の部分と、すべてを作ったときの関係（検査のため）。
 edgeGroupsOf :: BookState -> [(Set Part, [Edge])]
-edgeGroupsOf = stateEdgeGroups everything
+edgeGroupsOf state = [(groupParts group, buildGroup everything state group) | group <- edgeGroups]
 
 
--- | ノードのグループごとの、読む状態の部分の宣言と、すべてを作ったときのノードの識別子（検査のため）。
+-- | ノードのグループごとの、読む状態の部分と、すべてを作ったときのノードの識別子（検査のため）。
 nodeGroupsOf :: BookState -> [(Set Part, [NodeRef])]
-nodeGroupsOf state = [(parts, map fst nodes) | (parts, nodes) <- stateNodeGroups everything state]
+nodeGroupsOf state = [(groupParts group, map summaryRef (buildGroup everything state group)) | group <- nodeGroups]
 
 
-{- | 関係のグループと、それぞれが読む状態の部分（'projectTrace' は、Tx が変えた部分を読むグループだけを作り直す）。
-件数の増えるグループは、@scope@ のものの関係だけを作る（それぞれの関係は、そのものだけから決まる）。
+{- | 関係のグループ（'projectTrace' は、Tx が変えた部分を読むグループだけを作り直す）。
+それぞれの関係は、グループが読んだ記録だけから決まる。件数の増える記録（@changed*@）は、Tx が変えたものだけを読む。
 -}
-stateEdgeGroups :: ItemScope -> BookState -> [(Set Part, [Edge])]
-stateEdgeGroups scope state =
-    [ (Set.singleton PartEvidence, evidenceEdges)
-    , (Set.singleton PartIngestion, observationEdges)
-    , (Set.singleton PartFacts, factEdges)
-    , (Set.singleton PartDecisions, decisionEdges)
-    , (Set.singleton PartLedger, journalEdges)
-    , (Set.singleton PartClearing, clearingEdges)
-    , (Set.fromList [PartReconciliation, PartLedger], reconciliationEdges)
-    , (Set.singleton PartReports, reportEdges)
-    , (Set.singleton PartClosings, closeEdges)
-    , (Set.singleton PartAssets, assetEdges)
-    , (Set.singleton PartAssessments, assessmentEdges)
-    , (Set.singleton PartTemplates, templateEdges)
+edgeGroups :: [Group Edge]
+edgeGroups =
+    [ groupOf (map evidenceEdge <$> changedEvidenceLinks)
+    , groupOf (concatMap observationEdges <$> changedObservations)
+    , groupOf (map importEdge <$> changedImports)
+    , groupOf (map factEdge <$> changedFactLinks)
+    , groupOf (concatMap decisionEdges <$> changedDecisions)
+    , groupOf (concatMap journalEdges <$> changedEntries)
+    , groupOf (concatMap clearingEdges <$> changedClearings)
+    , groupOf (concatMap reconciliationEdges <$> changedReconciliations)
+    , groupOf (map pairEdge <$> changedPairs)
+    , groupOf (concatMap reportEdges <$> changedReports)
+    , groupOf (concatMap closeEdges <$> allCloses)
+    , groupOf (concatMap assetEdges <$> changedResources)
+    , groupOf (concatMap assessmentEdges <$> allAssessments)
+    , groupOf (concatMap templateEdges <$> allTemplates)
     ]
     where
-        evidenceLinks = within (scopeEvidenceLinks scope) Evidence.findLink Evidence.findAllLinks (bookEvidence state)
-        templateEdges =
+        templateEdges t =
             [ mkEdge PostsTo (TemplateNodeRef (JournalTemplate.journalTemplateId t)) (entity target)
-            | t <- JournalTemplate.findAllJournalTemplates (bookJournalTemplates state)
-            , target <-
+            | target <-
                 nubOrd
                     [ ref
                     | line <- toList (JournalTemplate.jtLines (JournalTemplate.journalTemplateContent t))
@@ -862,37 +619,25 @@ stateEdgeGroups scope state =
                             : [RefSubaccount s | Just s <- [JournalTemplate.tlSubaccount line]]
                     ]
             ]
-        evidenceEdges =
-            [ ( mkEdge
-                    EvidencedBy
-                    (entity (Evidence.linkSubject link))
-                    (entity (RefEvidence (Evidence.linkedEvidence link)))
-              ) {
+        evidenceEdge link =
+            ( mkEdge
+                EvidencedBy
+                (entity (Evidence.linkSubject link))
+                (entity (RefEvidence (Evidence.linkedEvidence link)))
+            ) {
                 edgeEndedReason = case Evidence.linkStatus link of
                     Evidence.Unlinked reason -> Just reason
                     Evidence.Linked -> Nothing
                 , edgeActive = Evidence.linkStatus link == Evidence.Linked
                 }
-            | link <- evidenceLinks
-            ]
-        observationEdges =
-            concat
-                [ ( mkEdge
-                        ObservedFrom
-                        (entity (RefObservation (Ingestion.observationId o)))
-                        (entity (RefImport (Ingestion.observationBatch o)))
-                  )
-                    : resolutionEdges o
-                | o <- scopedObservations scope state
-                ]
-                <> [ mkEdge
-                        ObservedFrom
-                        (entity (RefImport (Ingestion.importId b)))
-                        (entity (RefEvidence (Ingestion.batchSource b)))
-                   | b <- scopedImports scope state
-                   ]
+        observationEdges o =
+            mkEdge
+                ObservedFrom
+                (entity (RefObservation (Ingestion.observationId o)))
+                (entity (RefImport (Ingestion.observationBatch o)))
+                : resolutionEdges
             where
-                resolutionEdges o = case Ingestion.observationResolution o of
+                resolutionEdges = case Ingestion.observationResolution o of
                     Ingestion.Identified fact _actor reason ->
                         [ ( mkEdge
                                 Identifies
@@ -911,81 +656,75 @@ stateEdgeGroups scope state =
                             (entity (RefObservation other))
                         ]
                     _ -> []
-        factEdges =
-            [ ( mkEdge
-                    relation
-                    (entity (RefFact (Fact.factLinkFrom link)))
-                    (entity (RefFact (Fact.factLinkTo link)))
-              ) {
+        importEdge batch =
+            mkEdge
+                ObservedFrom
+                (entity (RefImport (Ingestion.importId batch)))
+                (entity (RefEvidence (Ingestion.batchSource batch)))
+        factEdge link =
+            ( mkEdge
+                relation
+                (entity (RefFact (Fact.factLinkFrom link)))
+                (entity (RefFact (Fact.factLinkTo link)))
+            ) {
                 edgeAmount = Fact.factLinkAmount link
                 , edgeEndedReason = case Fact.factLinkStatus link of
                     Fact.FactLinkRevokedStatus reason -> Just reason
                     Fact.FactLinkActive -> Nothing
                 , edgeActive = Fact.factLinkStatus link == Fact.FactLinkActive
                 }
-            | link <- within (scopeFactLinks scope) Fact.findFactLink Fact.allFactLinks (bookFacts state)
-            , let
+            where
                 relation = case Fact.factLinkKind link of
                     Fact.Settles -> Settles
                     Fact.Returns -> Returns
                     Fact.Refunds -> Refunds
                     Fact.RelatedTo -> RelatedTo
                     Fact.Modifies -> Modifies
+        decisionEdges decision =
+            [ (mkEdge relation (entity (RefDecision (Decision.decisionId decision))) (entity subject)) {
+                edgeAmount = decisionAmount decision
+                , edgeEffectiveOn = Just (Decision.inputEffectiveOn (Decision.decisionInput decision))
+                , -- 方針の定型の処理は理由の文を持たない（方針は適用方針の辺、処理は判断の名前に示す）
+                  edgeReason = case Decision.decisionReason decision of
+                    Decision.StatedReason reason -> Just reason
+                    Decision.PolicyRoutine -> Nothing
+                , edgeActive = case Decision.decisionStatus decision of
+                    Decision.Withdrawn _ -> False
+                    _ -> True
+                , edgeEndedReason = case Decision.decisionStatus decision of
+                    Decision.Withdrawn reason -> Just reason
+                    _ -> Nothing
+                }
+            | subject <- toList (Decision.inputSubjects (Decision.decisionInput decision))
+            , let
+                relation = case Decision.inputKind (Decision.decisionInput decision) of
+                    Decision.Recognition -> Recognizes
+                    Decision.NonRecognition -> Recognizes
+                    Decision.Measurement -> Measures
+                    Decision.Estimate -> Measures
+                    _ -> DerivedFrom
             ]
-        decisionEdges =
-            concatMap
-                decisionEdgesOf
-                (within (scopeDecisions scope) Decision.findDecision Decision.allDecisions (bookDecisions state))
-            where
-                decisionEdgesOf decision =
-                    [ (mkEdge relation (entity (RefDecision (Decision.decisionId decision))) (entity subject)) {
-                        edgeAmount = decisionAmount decision
-                        , edgeEffectiveOn = Just (Decision.inputEffectiveOn (Decision.decisionInput decision))
-                        , -- 方針の定型の処理は理由の文を持たない（方針は適用方針の辺、処理は判断の名前に示す）
-                          edgeReason = case Decision.decisionReason decision of
-                            Decision.StatedReason reason -> Just reason
-                            Decision.PolicyRoutine -> Nothing
-                        , edgeActive = case Decision.decisionStatus decision of
-                            Decision.Withdrawn _ -> False
-                            _ -> True
-                        , edgeEndedReason = case Decision.decisionStatus decision of
-                            Decision.Withdrawn reason -> Just reason
-                            _ -> Nothing
+                <> [ ( mkEdge
+                        AppliesPolicy
+                        (entity (RefDecision (Decision.decisionId decision)))
+                        (entity (RefPolicy policy))
+                     ) {
+                        edgeEffectiveOn = Just (Decision.inputEffectiveOn (Decision.decisionInput decision))
                         }
-                    | subject <- toList (Decision.inputSubjects (Decision.decisionInput decision))
-                    , let
-                        relation = case Decision.inputKind (Decision.decisionInput decision) of
-                            Decision.Recognition -> Recognizes
-                            Decision.NonRecognition -> Recognizes
-                            Decision.Measurement -> Measures
-                            Decision.Estimate -> Measures
-                            _ -> DerivedFrom
-                    ]
-                        <> [ ( mkEdge
-                                AppliesPolicy
-                                (entity (RefDecision (Decision.decisionId decision)))
-                                (entity (RefPolicy policy))
-                             ) {
-                                edgeEffectiveOn = Just (Decision.inputEffectiveOn (Decision.decisionInput decision))
-                                }
-                           | Just policy <- [Decision.decisionPolicy decision]
-                           ]
-                        <> [ ( mkEdge
-                                Supersedes
-                                (entity (RefDecision successor))
-                                (entity (RefDecision (Decision.decisionId decision)))
-                             ) {
-                                edgeReason = Just reason
-                                }
-                           | Decision.Superseded successor reason <- [Decision.decisionStatus decision]
-                           ]
-        journalEdges = concatMap journalEdgesOf entries
+                   | Just policy <- [Decision.decisionPolicy decision]
+                   ]
+                <> [ ( mkEdge
+                        Supersedes
+                        (entity (RefDecision successor))
+                        (entity (RefDecision (Decision.decisionId decision)))
+                     ) {
+                        edgeReason = Just reason
+                        }
+                   | Decision.Superseded successor reason <- [Decision.decisionStatus decision]
+                   ]
+        journalEdges entry = originEdges <> concatMap lineEdges (Journal.journalLines entry)
             where
-                entries = within (scopeEntries scope) Journal.findEntry allEntries (bookLedger state)
-                journalEdgesOf entry =
-                    originEdges entry
-                        <> concatMap (lineEdges entry) (Journal.journalLines entry)
-                originEdges entry = case Journal.origin entry of
+                originEdges = case Journal.origin entry of
                     Journal.FromDecisions decisions ->
                         [derived decision | decision <- toList decisions]
                     Journal.Manual _ -> []
@@ -1023,7 +762,7 @@ stateEdgeGroups scope state =
                             ) {
                                 edgeEffectiveOn = Just (Journal.accountingDate entry)
                                 }
-                lineEdges entry line =
+                lineEdges line =
                     let
                         lineRef = entity (RefLine (LineId (Journal.entryId entry) (Journal.lineNo line)))
                     in
@@ -1042,132 +781,84 @@ stateEdgeGroups scope state =
                             <> [ mkEdge BelongsTo lineRef (entity (RefSubaccount subaccount))
                                | Just subaccount <- [Journal.lineSubaccount line]
                                ]
-        clearingEdges = concatMap clearingEdgesOf (scopedClearings scope state)
-            where
-                clearingEdgesOf clearing =
-                    let
-                        clearingRef = entity (RefClearing (Clearing.clearingId clearing))
-                        ended = case Clearing.clearingStatus clearing of
-                            Clearing.Cancelled reason -> Just reason
-                            Clearing.Active -> Nothing
-                        stamp edge =
-                            edge {
-                                edgeEffectiveOn = Just (Clearing.appliedOn clearing)
-                                , edgeActive = Clearing.clearingStatus clearing == Clearing.Active
-                                , edgeEndedReason = ended
-                                }
-                    in
-                        concat
-                            [ [ stamp
-                                    ( mkEdge
-                                        Allocates
-                                        (entity (RefLine (Clearing.resolution allocation)))
-                                        (entity (RefLine (Clearing.origination allocation)))
-                                    ) {
-                                        edgeAmount = Just (toMoney (Clearing.allocatedAmount allocation))
-                                        }
-                              , stamp
-                                    (mkEdge Clears clearingRef (entity (RefLine (Clearing.origination allocation)))) {
-                                        edgeAmount = Just (toMoney (Clearing.allocatedAmount allocation))
-                                        }
-                              , stamp
-                                    (mkEdge Clears clearingRef (entity (RefLine (Clearing.resolution allocation)))) {
-                                        edgeAmount = Just (toMoney (Clearing.allocatedAmount allocation))
-                                        }
-                              ]
-                            | allocation <- Clearing.allocationList clearing
-                            ]
-                            <> [ (mkEdge Corrects clearingRef (entity (RefClearing replaced))) {
-                                    edgeEffectiveOn = Just (Clearing.appliedOn clearing)
-                                    }
-                               | Just replaced <- [Clearing.replaces clearing]
-                               ]
-        {- 照合の関係は、照合と、組の明細の金額（仕訳）を読む。照合が変わった Tx ではその照合のすべてを、仕訳だけが
-        変わった Tx では、その仕訳の明細を組にした関係だけを作り直す（すべての照合を毎回作り直さない）。
-        組にできる明細は照合の科目と期間の中のものだけ（'Reconciliation.validatePair'）なので、仕訳の科目と会計日を
-        含む照合だけを調べる。 -}
-        reconciliationEdges =
-            concatMap reconciliationEdgesOf changedRecs
-                <> concatMap lineEdgesOf ledgerRecs
-            where
-                recs = bookReconciliation state
-                changedRecs =
-                    within
-                        (scopeReconciliations scope)
-                        Reconciliation.findReconciliation
-                        Reconciliation.allReconciliations
-                        recs
-                changedIds = Set.fromList (map Reconciliation.reconciliationId changedRecs)
-                -- 仕訳だけが変わったときに見る照合（すべてを作るときは上で作り終えている）
-                ledgerRecs = case scopeEntries scope of
-                    Nothing -> []
-                    Just changed ->
-                        [ (rec, changed)
-                        | let
-                            entries = mapMaybe (`Journal.findEntry` bookLedger state) (Set.toList changed)
-                        , not (null entries)
-                        , rec <- Reconciliation.allReconciliations recs
-                        , Reconciliation.reconciliationId rec `Set.notMember` changedIds
-                        , any (covers rec) entries
-                        ]
-                covers rec entry =
-                    containsDay (Reconciliation.reconciliationCoverage rec) (Journal.accountingDate entry)
-                        && any
-                            ((== Reconciliation.reconciliationAccount rec) . Journal.lineAccount)
-                            (Journal.journalLines entry)
-                lineEdgesOf (rec, changed) =
-                    [ pairEdge rec pair
-                    | pair <- Reconciliation.reconciliationPairs rec
-                    , let
-                        LineId entry _ = Reconciliation.pairLine pair
-                    , entry `Set.member` changed
-                    ]
-                pairEdge rec pair =
-                    ( mkEdge
-                        ReconcilesWith
-                        (entity (RefObservation (Reconciliation.pairObservation pair)))
-                        (entity (RefLine (Reconciliation.pairLine pair)))
-                    ) {
-                        edgeAmount =
-                            toMoney . Journal.lineAmount . snd
-                                <$> Journal.findLineById (Reconciliation.pairLine pair) (bookLedger state)
-                        , edgeReason = case Reconciliation.pairBasis pair of
-                            Reconciliation.ManuallyPaired reason -> Just reason
-                            Reconciliation.ViaTrace _ _ -> Nothing
-                        , edgeActive = case Reconciliation.reconciliationStatus rec of
-                            Reconciliation.ReconciliationSupersededStatus _ _ _ -> False
-                            _ -> True
+        clearingEdges clearing =
+            let
+                clearingRef = entity (RefClearing (Clearing.clearingId clearing))
+                ended = case Clearing.clearingStatus clearing of
+                    Clearing.Cancelled reason -> Just reason
+                    Clearing.Active -> Nothing
+                stamp edge =
+                    edge {
+                        edgeEffectiveOn = Just (Clearing.appliedOn clearing)
+                        , edgeActive = Clearing.clearingStatus clearing == Clearing.Active
+                        , edgeEndedReason = ended
                         }
-                reconciliationEdgesOf rec =
-                    [ pairEdge rec pair
-                    | pair <- Reconciliation.reconciliationPairs rec
+            in
+                concat
+                    [ [ stamp
+                            ( mkEdge
+                                Allocates
+                                (entity (RefLine (Clearing.resolution allocation)))
+                                (entity (RefLine (Clearing.origination allocation)))
+                            ) {
+                                edgeAmount = Just (toMoney (Clearing.allocatedAmount allocation))
+                                }
+                      , stamp
+                            (mkEdge Clears clearingRef (entity (RefLine (Clearing.origination allocation)))) {
+                                edgeAmount = Just (toMoney (Clearing.allocatedAmount allocation))
+                                }
+                      , stamp
+                            (mkEdge Clears clearingRef (entity (RefLine (Clearing.resolution allocation)))) {
+                                edgeAmount = Just (toMoney (Clearing.allocatedAmount allocation))
+                                }
+                      ]
+                    | allocation <- Clearing.allocationList clearing
                     ]
-                        <> [ mkEdge
-                                Supersedes
-                                (entity (RefReconciliation successor))
-                                (entity (RefReconciliation (Reconciliation.reconciliationId rec)))
-                           | Reconciliation.ReconciliationSupersededStatus successor _ _ <-
-                                [Reconciliation.reconciliationStatus rec]
-                           ]
-                        <> [ mkEdge
-                                DerivedFrom
-                                (entity (RefReconciliation (Reconciliation.reconciliationId rec)))
-                                (entity (RefImport source))
-                           | source <- Reconciliation.reconciliationSources rec
-                           ]
-        reportEdges = concatMap reportEdgesOf (scopedReports scope state)
+                    <> [ (mkEdge Corrects clearingRef (entity (RefClearing replaced))) {
+                            edgeEffectiveOn = Just (Clearing.appliedOn clearing)
+                            }
+                       | Just replaced <- [Clearing.replaces clearing]
+                       ]
+        reconciliationEdges rec =
+            [ mkEdge
+                Supersedes
+                (entity (RefReconciliation successor))
+                (entity (RefReconciliation (Reconciliation.reconciliationId rec)))
+            | Reconciliation.ReconciliationSupersededStatus successor _ _ <-
+                [Reconciliation.reconciliationStatus rec]
+            ]
+                <> [ mkEdge
+                        DerivedFrom
+                        (entity (RefReconciliation (Reconciliation.reconciliationId rec)))
+                        (entity (RefImport source))
+                   | source <- Reconciliation.reconciliationSources rec
+                   ]
+        pairEdge (PairedLine rec pair amount) =
+            ( mkEdge
+                ReconcilesWith
+                (entity (RefObservation (Reconciliation.pairObservation pair)))
+                (entity (RefLine (Reconciliation.pairLine pair)))
+            ) {
+                edgeAmount = amount
+                , edgeReason = case Reconciliation.pairBasis pair of
+                    Reconciliation.ManuallyPaired reason -> Just reason
+                    Reconciliation.ViaTrace _ _ -> Nothing
+                , edgeActive = case Reconciliation.reconciliationStatus rec of
+                    Reconciliation.ReconciliationSupersededStatus _ _ _ -> False
+                    _ -> True
+                }
+        reportEdges report =
+            let
+                reportRef = entity (RefReport (Report.finalizedId report))
+                figures = flattenFigures (Report.statementFigures (Report.finalizedStatement report))
+            in
+                concatMap figureEdges figures
+                    <> lineageEdges reportRef (Report.reportLineage (Report.finalizedEdition report))
+                    <> [ mkEdge AppliesPolicy reportRef (entity (RefPolicy policy))
+                       | policy <- Report.statementPolicies (Report.finalizedStatement report)
+                       ]
             where
-                reportEdgesOf report =
-                    let
-                        reportRef = entity (RefReport (Report.finalizedId report))
-                        figures = flattenFigures (Report.statementFigures (Report.finalizedStatement report))
-                    in
-                        concatMap (figureEdges report) figures
-                            <> lineageEdges reportRef (Report.reportLineage (Report.finalizedEdition report))
-                            <> [ mkEdge AppliesPolicy reportRef (entity (RefPolicy policy))
-                               | policy <- Report.statementPolicies (Report.finalizedStatement report)
-                               ]
-                figureEdges report figure =
+                figureEdges figure =
                     [ ( mkEdge
                             ContributesTo
                             (entity (RefLine line))
@@ -1208,24 +899,20 @@ stateEdgeGroups scope state =
                             : [mkEdge DerivedFrom reportRef (entity (RefDecision d)) | d <- toList decisions]
                     Report.Reclassifies target reason ->
                         [(mkEdge Corrects reportRef (entity (RefReport target))) {edgeReason = Just reason}]
-        closeEdges = concatMap closeEdgesOf (Closing.allCloses (bookClosings state))
-            where
-                closeEdgesOf close =
-                    [ mkEdge DerivedFrom (entity (RefClose (Closing.closeId close))) (entity (RefReport report))
-                    | report <- Closing.closeReports close
-                    ]
-                        <> [ mkEdge AppliesPolicy (entity (RefClose (Closing.closeId close))) (entity (RefPolicy policy))
-                           | policy <- Closing.closePolicies close
-                           ]
-        assetEdges =
-            [ mkEdge DerivedFrom (entity (RefResource (Asset.resourceId resource))) (entity (RefFact fact))
-            | resource <- scopedResources scope state
-            , fact <- Asset.acquisitionFacts (Asset.resourceInput resource)
+        closeEdges close =
+            [ mkEdge DerivedFrom (entity (RefClose (Closing.closeId close))) (entity (RefReport report))
+            | report <- Closing.closeReports close
             ]
-        assessmentEdges =
+                <> [ mkEdge AppliesPolicy (entity (RefClose (Closing.closeId close))) (entity (RefPolicy policy))
+                   | policy <- Closing.closePolicies close
+                   ]
+        assetEdges resource =
+            [ mkEdge DerivedFrom (entity (RefResource (Asset.resourceId resource))) (entity (RefFact fact))
+            | fact <- Asset.acquisitionFacts (Asset.resourceInput resource)
+            ]
+        assessmentEdges a =
             [ mkEdge DerivedFrom (entity (RefAssessment (Assessment.assessmentId a))) (entity subject)
-            | a <- Assessment.allAssessments (bookAssessments state)
-            , Assessment.ErrorContent subjects _ _ _ _ _ _ <- [Assessment.assessmentContent a]
+            | Assessment.ErrorContent subjects _ _ _ _ _ _ <- [Assessment.assessmentContent a]
             , subject <- toList subjects
             ]
 
@@ -1256,44 +943,60 @@ decisionAmount decision =
 -- ノードの要約 ---------------------------------------------------------------
 
 stateNodes :: BookState -> Map NodeRef NodeSummary
-stateNodes = Map.fromList . concatMap snd . stateNodeGroups everything
+stateNodes state =
+    Map.fromList
+        [ (summaryRef node, node {summaryGaps = summaryGaps node <> currentGaps state (summaryRef node)})
+        | group <- nodeGroups
+        , node <- buildGroup everything state group
+        ]
 
 
-{- | ノードのグループと、それぞれのノードの識別子を決める状態の部分（要約の値は別の部分も読むが、射影の記録には識別子だけを使う）。
-件数の増えるグループは、@scope@ のもの（仕訳はその明細も、報告書は表示行も）のノードだけを作る。
+{- | 要約の不足のうち、そのノードの記録のほかの部分（証憑・保存先）から分かるもの。射影の記録には使わず、
+最後の状態の要約にだけ足す（証憑や保存先が変わるたびに、ノードを作り直さない）。
 -}
-stateNodeGroups :: ItemScope -> BookState -> [(Set Part, [(NodeRef, NodeSummary)])]
-stateNodeGroups scope state =
-    [ (Set.singleton PartEvidence, evidenceNodes)
-    , (Set.singleton PartIngestion, observationNodes)
-    , (Set.singleton PartFacts, factNodes)
-    , (Set.singleton PartPolicies, policyNodes)
-    , (Set.singleton PartDecisions, decisionNodes)
-    , (Set.singleton PartLedger, journalNodes)
-    , (Set.singleton PartClearing, clearingNodes)
-    , (Set.singleton PartReconciliation, reconciliationNodes)
-    , (Set.singleton PartReports, reportNodes)
-    , (Set.singleton PartClosings, closeNodes)
-    , (Set.singleton PartChart, accountNodes)
-    , (Set.singleton PartAssets, resourceNodes)
-    , (Set.singleton PartIngestion, importNodes)
-    , (Set.singleton PartOffices, officeNodes)
-    , (Set.singleton PartCounterparties, counterpartyNodes)
-    , (Set.singleton PartAssessments, assessmentNodes)
-    , (Set.singleton PartTemplates, templateNodes)
+currentGaps :: BookState -> NodeRef -> [Gap]
+currentGaps state = \case
+    EntityNode (RefEvidence i) | isJust (Evidence.findEvidence i (bookEvidence state)) -> evidenceFileGaps state i
+    EntityNode subject@(RefFact _) -> subjectEvidenceGaps state subject
+    EntityNode subject@(RefDecision _) -> subjectEvidenceGaps state subject
+    _ -> []
+
+
+{- | ノードのグループ。件数の増える記録（@changed*@）は、Tx が変えたもの（仕訳はその明細も、報告書は表示行も）だけを読む。
+同じノードを作るグループが二つあるときは、後のものを正とする（差し替えの先が登録済みなら、登録した証憑が正）。
+-}
+nodeGroups :: [Group NodeSummary]
+nodeGroups =
+    [ groupOf (map successorNode <$> unregisteredSuccessors)
+    , groupOf (map evidenceNode <$> changedEvidence)
+    , groupOf (map observationNode <$> changedObservations)
+    , groupOf (map factNode <$> changedFacts)
+    , groupOf (map policyNode <$> changedPolicies)
+    , groupOf (map decisionNode <$> changedDecisions)
+    , groupOf (concatMap journalNodes <$> changedEntries)
+    , groupOf (map clearingNode <$> changedClearings)
+    , groupOf (map reconciliationNode <$> allReconciliations)
+    , groupOf (concatMap reportNodes <$> changedReports)
+    , groupOf (map closeNode <$> allCloses)
+    , groupOf (concatMap accountNodes <$> allAccounts)
+    , groupOf (map resourceNode <$> changedResources)
+    , groupOf (map importNode <$> changedImports)
+    , groupOf (map officeNode <$> allOffices)
+    , groupOf (map counterpartyNode <$> allCounterparties)
+    , groupOf (map assessmentNode <$> allAssessments)
+    , groupOf (map templateNode <$> allTemplates)
     ]
     where
         summary ref label = labelled ref (NamedLabel label)
         labelled ref label amount date status gaps =
-            (ref, NodeSummary ref (nodeKindOf ref) label amount date status Nothing gaps)
+            NodeSummary ref (nodeKindOf ref) label amount date status Nothing gaps
         -- 利用者が確かめた値だけを示す（読み取っただけの値を記録の値として見せない）
         confirmed :: (Evidence.DocumentFields -> Maybe a) -> Evidence.Evidence -> Maybe a
         confirmed field e = case Evidence.readField field e of
             Evidence.ConfirmedValue v -> Just v
             _ -> Nothing
-        scopedEvidence = within (scopeEvidence scope) Evidence.findEvidence Evidence.findAllEvidence (bookEvidence state)
-        evidenceNodes =
-            [ summary
+        evidenceNode e =
+            summary
                 (entity (RefEvidence (Evidence.evidenceId e)))
                 (fromMaybe (nodeLabel (entity (RefEvidence (Evidence.evidenceId e)))) (Evidence.evidenceNote e))
                 (confirmed Evidence.dfAmount e)
@@ -1304,36 +1007,22 @@ stateNodeGroups scope state =
                         NodeSuperseded (entity (RefEvidence successor)) (Just reason)
                     Evidence.Withdrawn reason -> NodeWithdrawn reason
                 )
-                (evidenceFileGaps state (Evidence.evidenceId e))
-            | e <- scopedEvidence
-            ]
-                <> [ ( entity (RefEvidence successor)
-                     , NodeSummary
-                        (entity (RefEvidence successor))
-                        EvidenceNode
-                        (NamedLabel (nodeLabel (entity (RefEvidence successor))))
-                        Nothing
-                        Nothing
-                        NodeActive
-                        Nothing
-                        []
-                     )
-                   | e <- scopedEvidence
-                   , Evidence.Superseded successor _ <- [Evidence.evidenceStatus e]
-                   , Evidence.findEvidence successor (bookEvidence state) == Nothing
-                   ]
-        observationNodes =
-            [ summary
+                []
+        successorNode successor =
+            let
+                ref = entity (RefEvidence successor)
+            in
+                summary ref (nodeLabel ref) Nothing Nothing NodeActive []
+        observationNode o =
+            summary
                 (entity (RefObservation (Ingestion.observationId o)))
                 (Ingestion.rowDescription (Ingestion.observationNormalized o))
                 (Just (Ingestion.rowAmount (Ingestion.observationNormalized o)))
                 (Just (Ingestion.rowDate (Ingestion.observationNormalized o)))
                 NodeActive
                 []
-            | o <- scopedObservations scope state
-            ]
-        factNodes =
-            [ summary
+        factNode f =
+            summary
                 (entity (RefFact (Fact.factId f)))
                 (Fact.description (Fact.revisionContent (Fact.currentRevision f)))
                 (Just (Fact.amount (Fact.revisionContent (Fact.currentRevision f))))
@@ -1343,26 +1032,21 @@ stateNodeGroups scope state =
                     Fact.Confirmed -> NodeActive
                     Fact.Retracted reason _ -> NodeRetracted reason
                 )
-                (subjectEvidenceGaps state (RefFact (Fact.factId f)))
-            | f <- within (scopeFacts scope) Fact.findFact Fact.allFacts (bookFacts state)
-            ]
-        policyNodes =
-            [ summary
+                []
+        policyNode v =
+            summary
                 (entity (RefPolicy (Policy.versionRef v)))
                 (displayPolicyRef (Policy.versionRef v))
                 Nothing
                 (Just (Policy.versionEffectiveFrom v))
                 NodeActive
                 []
-            | v <-
-                within (scopePolicies scope) Policy.findPolicyVersion Policy.allPolicyVersions (bookPolicies state)
-            ]
-        decisionNodes =
-            [ labelled
+        decisionNode d =
+            labelled
                 (entity (RefDecision (Decision.decisionId d)))
                 (DecisionLabel (Decision.inputKind input) (Decision.inputTreatment input))
                 (decisionAmount d)
-                (Just (Decision.inputEffectiveOn (Decision.decisionInput d)))
+                (Just (Decision.inputEffectiveOn input))
                 ( case Decision.decisionStatus d of
                     Decision.Proposed -> NodeDraft
                     Decision.Confirmed -> NodeActive
@@ -1370,39 +1054,34 @@ stateNodeGroups scope state =
                         NodeSuperseded (entity (RefDecision successor)) (Just reason)
                     Decision.Withdrawn reason -> NodeWithdrawn reason
                 )
-                (decisionGaps state d)
-            | d <- within (scopeDecisions scope) Decision.findDecision Decision.allDecisions (bookDecisions state)
-            , let
+                (decisionGaps d)
+            where
                 input = Decision.decisionInput d
-            ]
-        journalNodes =
-            concat
-                [ summary
-                    (entity (RefJournal (Journal.entryId e)))
-                    (Journal.description e)
-                    (Just (Money JPY (Journal.debitTotal e)))
-                    (Just (Journal.accountingDate e))
-                    ( case Journal.entryStatus e of
-                        Journal.Draft -> NodeDraft
-                        Journal.Posted -> NodePosted
-                    )
-                    (journalGaps e)
-                    : [ summary
-                            (entity (RefLine (LineId (Journal.entryId e) (Journal.lineNo line))))
-                            (Journal.description e)
-                            (Just (Money JPY (Journal.signedAmount line)))
-                            (Just (Journal.accountingDate e))
-                            ( case Journal.entryStatus e of
-                                Journal.Draft -> NodeDraft
-                                Journal.Posted -> NodePosted
-                            )
-                            []
-                      | line <- Journal.journalLines e
-                      ]
-                | e <- within (scopeEntries scope) Journal.findEntry allEntries (bookLedger state)
-                ]
-        clearingNodes =
-            [ summary
+        journalNodes e =
+            summary
+                (entity (RefJournal (Journal.entryId e)))
+                (Journal.description e)
+                (Just (Money JPY (Journal.debitTotal e)))
+                (Just (Journal.accountingDate e))
+                ( case Journal.entryStatus e of
+                    Journal.Draft -> NodeDraft
+                    Journal.Posted -> NodePosted
+                )
+                (journalGaps e)
+                : [ summary
+                        (entity (RefLine (LineId (Journal.entryId e) (Journal.lineNo line))))
+                        (Journal.description e)
+                        (Just (Money JPY (Journal.signedAmount line)))
+                        (Just (Journal.accountingDate e))
+                        ( case Journal.entryStatus e of
+                            Journal.Draft -> NodeDraft
+                            Journal.Posted -> NodePosted
+                        )
+                        []
+                  | line <- Journal.journalLines e
+                  ]
+        clearingNode c =
+            summary
                 (entity (RefClearing (Clearing.clearingId c)))
                 (fromMaybe (nodeLabel (entity (RefClearing (Clearing.clearingId c)))) (Clearing.memo c))
                 ( Just
@@ -1417,10 +1096,8 @@ stateNodeGroups scope state =
                     Clearing.Cancelled reason -> NodeCancelled reason
                 )
                 []
-            | c <- scopedClearings scope state
-            ]
-        reconciliationNodes =
-            [ summary
+        reconciliationNode r =
+            summary
                 (entity (RefReconciliation (Reconciliation.reconciliationId r)))
                 (nodeLabel (entity (RefReconciliation (Reconciliation.reconciliationId r))))
                 Nothing
@@ -1432,30 +1109,25 @@ stateNodeGroups scope state =
                         NodeSuperseded (entity (RefReconciliation successor)) Nothing
                 )
                 []
-            | r <- Reconciliation.allReconciliations (bookReconciliation state)
-            ]
-        reportNodes =
-            concat
-                [ summary
-                    (entity (RefReport (Report.finalizedId r)))
-                    (Report.reportTitle (Report.finalizedEdition r))
-                    Nothing
-                    (Report.approvedOn r)
-                    NodeActive
-                    []
-                    : [ summary
-                            (FigureNode (FigureRef (Report.finalizedId r) (Report.figureKey f)))
-                            (Report.figureLabel f)
-                            (Just (Report.figureAmount f))
-                            Nothing
-                            NodeActive
-                            []
-                      | f <- flattenFigures (Report.statementFigures (Report.finalizedStatement r))
-                      ]
-                | r <- scopedReports scope state
-                ]
-        closeNodes =
-            [ summary
+        reportNodes r =
+            summary
+                (entity (RefReport (Report.finalizedId r)))
+                (Report.reportTitle (Report.finalizedEdition r))
+                Nothing
+                (Report.approvedOn r)
+                NodeActive
+                []
+                : [ summary
+                        (FigureNode (FigureRef (Report.finalizedId r) (Report.figureKey f)))
+                        (Report.figureLabel f)
+                        (Just (Report.figureAmount f))
+                        Nothing
+                        NodeActive
+                        []
+                  | f <- flattenFigures (Report.statementFigures (Report.finalizedStatement r))
+                  ]
+        closeNode c =
+            summary
                 (entity (RefClose (Closing.closeId c)))
                 (nodeLabel (entity (RefClose (Closing.closeId c))))
                 Nothing
@@ -1465,66 +1137,55 @@ stateNodeGroups scope state =
                     Closing.Reopened reason -> NodeReopened reason
                 )
                 []
-            | c <- Closing.allCloses (bookClosings state)
-            ]
-        accountNodes =
-            concat
-                [ summary
-                    (entity (RefAccount (Account.accountId a)))
-                    (Account.code a <> " " <> Account.name a)
-                    Nothing
-                    Nothing
-                    ( case Account.status a of
-                        Account.Active -> NodeActive
-                        Account.Inactive reason -> NodeInactive reason
-                    )
-                    []
-                    : [ summary
-                            (entity (RefSubaccount (Account.subaccountId sub)))
-                            (Account.subaccountName sub)
-                            Nothing
-                            Nothing
-                            ( case Account.subaccountStatus sub of
-                                Account.Active -> NodeActive
-                                Account.Inactive reason -> NodeInactive reason
-                            )
-                            []
-                      | sub <- Map.elems (Account.subaccountsOf a)
-                      ]
-                | a <- Account.findAllAccounts (bookChart state)
-                ]
-        resourceNodes =
-            [ summary
+        accountNodes a =
+            summary
+                (entity (RefAccount (Account.accountId a)))
+                (Account.code a <> " " <> Account.name a)
+                Nothing
+                Nothing
+                ( case Account.status a of
+                    Account.Active -> NodeActive
+                    Account.Inactive reason -> NodeInactive reason
+                )
+                []
+                : [ summary
+                        (entity (RefSubaccount (Account.subaccountId sub)))
+                        (Account.subaccountName sub)
+                        Nothing
+                        Nothing
+                        ( case Account.subaccountStatus sub of
+                            Account.Active -> NodeActive
+                            Account.Inactive reason -> NodeInactive reason
+                        )
+                        []
+                  | sub <- Map.elems (Account.subaccountsOf a)
+                  ]
+        resourceNode r =
+            summary
                 (entity (RefResource (Asset.resourceId r)))
                 (Asset.resourceName (Asset.resourceInput r))
                 Nothing
                 (Just (Asset.acquiredOn (Asset.resourceInput r)))
                 NodeActive
                 []
-            | r <- scopedResources scope state
-            ]
-        importNodes =
-            [ summary
+        importNode b =
+            summary
                 (entity (RefImport (Ingestion.importId b)))
                 (nodeLabel (entity (RefImport (Ingestion.importId b))))
                 Nothing
                 Nothing
                 NodeActive
                 []
-            | b <- scopedImports scope state
-            ]
-        officeNodes =
-            [ summary
+        officeNode o =
+            summary
                 (entity (RefOffice (Office.officeId o)))
                 (Office.officeName (Office.officeContent o))
                 Nothing
                 Nothing
                 NodeActive
                 []
-            | o <- Office.findAllOffices (bookOffices state)
-            ]
-        counterpartyNodes =
-            [ summary
+        counterpartyNode c =
+            summary
                 (entity (RefCounterparty (Counterparty.counterpartyId c)))
                 (Counterparty.counterpartyName (Counterparty.counterpartyContent c))
                 Nothing
@@ -1534,10 +1195,8 @@ stateNodeGroups scope state =
                     Counterparty.Inactive reason -> NodeInactive reason
                 )
                 []
-            | c <- Counterparty.findAllCounterparties (bookCounterparties state)
-            ]
-        templateNodes =
-            [ summary
+        templateNode t =
+            summary
                 (TemplateNodeRef (JournalTemplate.journalTemplateId t))
                 (JournalTemplate.jtName (JournalTemplate.journalTemplateContent t))
                 Nothing
@@ -1547,10 +1206,8 @@ stateNodeGroups scope state =
                     JournalTemplate.Inactive reason -> NodeInactive reason
                 )
                 []
-            | t <- JournalTemplate.findAllJournalTemplates (bookJournalTemplates state)
-            ]
-        assessmentNodes =
-            [ summary
+        assessmentNode a =
+            summary
                 (entity (RefAssessment (Assessment.assessmentId a)))
                 (nodeLabel (entity (RefAssessment (Assessment.assessmentId a))))
                 Nothing
@@ -1563,8 +1220,6 @@ stateNodeGroups scope state =
                         NodeSuperseded (entity (RefAssessment successor)) (Just reason)
                 )
                 []
-            | a <- Assessment.allAssessments (bookAssessments state)
-            ]
 
 
 journalGaps :: Journal.JournalEntry -> [Gap]
@@ -1575,8 +1230,8 @@ journalGaps entry = case Journal.origin entry of
     _ -> [NoDecision]
 
 
-decisionGaps :: BookState -> Decision.AccountingDecision -> [Gap]
-decisionGaps state decision =
+decisionGaps :: Decision.AccountingDecision -> [Gap]
+decisionGaps decision =
     [NoFact | null subjects || all (not . isFact) subjects]
         <> [NoPolicy | not (isJust (Decision.decisionPolicy decision))]
         <> [ NoCalculation
@@ -1584,7 +1239,6 @@ decisionGaps state decision =
                 `elem` [Decision.Measurement, Decision.Estimate]
            , not (isJust (Decision.inputCalculation (Decision.decisionInput decision)))
            ]
-        <> subjectEvidenceGaps state (RefDecision (Decision.decisionId decision))
     where
         subjects = toList (Decision.inputSubjects (Decision.decisionInput decision))
         isFact = \case

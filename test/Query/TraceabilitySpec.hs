@@ -473,6 +473,21 @@ spec = do
                         in
                             cover 80 (not (null steps)) "some events" $
                                 all unchanged steps
+        it
+            "an event of a context that no group reads rebuilds nothing (storage, legal retention, contracts)"
+            $ do
+                let
+                    unread =
+                        [ event
+                        | event <- concatMap (toList . snd) pool
+                        , case event of
+                            StorageEvent _ -> True
+                            PreservationEvent _ -> True
+                            ContractEvent _ -> True
+                            _ -> False
+                        ]
+                length unread `shouldSatisfy` (> 0)
+                Set.unions (map partsChangedBy unread) `shouldBe` Set.empty
         it "the incremental projection equals the full one on random event sequences" $
             checkCoverage $
                 withNumTests 200 $

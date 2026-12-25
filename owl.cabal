@@ -140,6 +140,7 @@ library
         Query.Linear
         Query.SandboxView
         Query.ActorView
+        Query.TracePart
         Query.Traceability
         Query.Export
         Query.ExportClassification
