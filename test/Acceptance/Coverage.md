@@ -110,3 +110,7 @@
 | AC-104 | `test/Infrastructure/OpenBook/RecoverySpec.hs`<br>`test/Interface/CliSpec.hs` | あり |
 | AC-105 | `test/Domain/ActorSpec.hs` | あり |
 | AC-106 | `test/Infrastructure/OpenBook/SignInSpec.hs` | あり |
+| AC-107 | — | なし |
+| AC-108 | — | なし |
+| AC-109 | — | なし |
+| AC-110 | — | なし |
