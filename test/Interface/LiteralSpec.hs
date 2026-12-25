@@ -103,7 +103,7 @@ spec = do
                     <$> ( concat
                             <$> mapM
                                 (haskellFiles . ("src/Interface" </>))
-                                ["Controller", "Presenter", "Tui", "View"]
+                                ["Controller", "Forms", "Presenter", "Tui", "View"]
                         )
                     <*> pure
                         [ "src/Interface/Forms.hs"

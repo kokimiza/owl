@@ -903,6 +903,15 @@ library
         Interface.Presenter.Master.Lookup
         Interface.View.Master.Lookup
         Interface.Forms
+        Interface.Forms.Book
+        Interface.Forms.Chart
+        Interface.Forms.Contract
+        Interface.Forms.Counterparty
+        Interface.Forms.Definition
+        Interface.Forms.Kind
+        Interface.Forms.Master
+        Interface.Forms.Office
+        Interface.Forms.Template
         Interface.Controller.Journal.JournalList
         Interface.Controller.Master.MasterList
         Interface.Catalog.Keys
