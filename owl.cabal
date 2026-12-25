@@ -271,6 +271,20 @@ library
         Query.ActorView
         Query.TracePart
         Query.Traceability
+        Query.Traceability.Node
+        Query.Traceability.Gap
+        Query.Traceability.Summary
+        Query.Traceability.Edge
+        Query.Traceability.RecordEdges
+        Query.Traceability.ReportEdges
+        Query.Traceability.RecordNodes
+        Query.Traceability.ReportNodes
+        Query.Traceability.RecordGaps
+        Query.Traceability.Groups
+        Query.Traceability.Projection
+        Query.Traceability.Explore
+        Query.Traceability.Provenance
+        Query.Traceability.Problems
         Query.Export
         Query.Export.Document
         Query.Export.Value
