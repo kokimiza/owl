@@ -161,7 +161,7 @@ def create_book(a):
         "init", BOOK, "--name", "e2e", "--entity", "E2E", "--fy-start", "2027-01-01",
         "--office-name", "Head", "--office-address", "Tokyo", "--office-opened-on", "2027-01-01",
     )
-    t.expect(r"Write down the recovery code")
+    t.expect(r"Write down these 24 words")
     words = t.expect(r"^((?:[a-z]+ ){23}[a-z]+)\s*$").group(1).split()
     # 語を隠してから尋ねる。隠した後の画面に語が残らないことも確かめる
     t.expect(r"Press Enter once you have written them down")
