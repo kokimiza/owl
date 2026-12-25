@@ -25,7 +25,12 @@ where
 import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (toList)
 import Data.List (find, sortOn)
-import Data.Maybe (isJust, mapMaybe)
+import Data.Maybe
+    ( isJust
+    , isNothing
+    , listToMaybe
+    , mapMaybe
+    )
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
@@ -454,7 +459,7 @@ explainItem projection line asOf =
                             , allocation <- Clearing.allocationList clearing
                             , Just counterpart <- [counterpartOf allocation]
                             ]
-                    active = [s | s <- touching, itemSettlementWithdrawal s == Nothing]
+                    active = [s | s <- touching, isNothing (itemSettlementWithdrawal s)]
                     withdrawn = [s | s <- touching, isJust (itemSettlementWithdrawal s)]
                     settled = sum [minor (itemSettlementAmount s) | s <- active]
                 in
@@ -477,23 +482,8 @@ explainItem projection line asOf =
     where
         state = projectionState projection
         isOpenItem entry journalLine =
-            Journal.entryStatus entry == Journal.Posted
-                && Journal.entryKind entry /= Journal.Reversal
-                && maybe True (Journal.accountingDate entry <=) asOf
-                && maybe
-                    False
-                    Account.openItem
-                    (Account.findAccount (Journal.lineAccount journalLine) (bookChart state))
-                && maybe
-                    True
-                    -- 指定した時点より後の取消は、その時点ではまだなかった
-                    ( \reversal ->
-                        maybe
-                            True
-                            (\e -> maybe False (Journal.accountingDate e >) asOf)
-                            (Journal.findEntry reversal (bookLedger state))
-                    )
-                    (Journal.reversedBy entry)
+            maybe Journal.isActive (Journal.isActiveOn (bookLedger state)) asOf entry
+                && any Account.openItem (Account.findAccount (Journal.lineAccount journalLine) (bookChart state))
         counterpartOf allocation
             | Clearing.origination allocation == line = Just (Clearing.resolution allocation)
             | Clearing.resolution allocation == line = Just (Clearing.origination allocation)
@@ -503,15 +493,12 @@ explainItem projection line asOf =
             Clearing.Cancelled reason ->
                 Just
                     ( reason
-                    , listToMaybe'
+                    , listToMaybe
                         [ Clearing.clearingId successor
                         | successor <- Clearing.findAllClearings (bookClearing state)
                         , Clearing.replaces successor == Just (Clearing.clearingId clearing)
                         ]
                     )
-        listToMaybe' = \case
-            x : _ -> Just x
-            [] -> Nothing
 
 
 -- 任意の記録 -----------------------------------------------------------------
