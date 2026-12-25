@@ -1064,6 +1064,15 @@ library
         Interface.Catalog.Contract.List
         Interface.Catalog.Contract.Apportionment
         Interface.Catalog.Contract.Schedule
+        Interface.Catalog.Contract.Schedule.Number
+        Interface.Catalog.Contract.Schedule.Column
+        Interface.Catalog.Contract.Schedule.Listing
+        Interface.Catalog.Contract.Schedule.Terms
+        Interface.Catalog.Contract.Schedule.Answer
+        Interface.Catalog.Contract.Schedule.Reason
+        Interface.Catalog.Contract.Schedule.Match
+        Interface.Catalog.Contract.Schedule.Statement
+        Interface.Catalog.Contract.Schedule.Timeline
         Interface.Catalog.Failure.Contract
         Interface.Presenter.Contract.Apportionment
         Interface.Presenter.Contract.Schedule

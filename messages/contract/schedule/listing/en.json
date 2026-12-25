@@ -1,0 +1,68 @@
+{
+  "listHeading": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "Loan schedules as of {day}"
+  },
+  "empty": {
+    "text": "No contract has repayment terms. Add them with owl contract terms."
+  },
+  "notFound": {
+    "$params": {
+      "word": "Text"
+    },
+    "text": "No contract with repayment terms matches {word}."
+  },
+  "candidates": {
+    "$params": {
+      "word": "Text"
+    },
+    "text": "More than one contract matches {word}. Give the ID of one of these:"
+  },
+  "candidate": {
+    "$params": {
+      "id": "Text",
+      "title": "Text",
+      "counterparty": "Text"
+    },
+    "text": "  {id}  {title}  {counterparty}"
+  },
+  "noValue": {
+    "text": "-"
+  },
+  "finished": {
+    "text": "No payments are planned on or after this day."
+  },
+  "noteUnmatched": {
+    "text": "Balances are contractual: they assume every earlier payment was made as planned. Only payments marked paid are backed by an entry. This is not a measurement under an accounting standard."
+  },
+  "noteUncertain": {
+    "text": "* The holiday calendar does not cover this year, so the due date may move."
+  },
+  "broken": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "{id}: the schedule cannot be computed from the recorded terms."
+  },
+  "warnOf": {
+    "$params": {
+      "id": "Text",
+      "warning": "Text"
+    },
+    "text": "{id}: {warning}"
+  },
+  "totalOf": {
+    "$params": {
+      "side": "Text",
+      "balance": "Text",
+      "within": "Text",
+      "beyond": "Text"
+    },
+    "text": "{side}: {balance} in total (due within 1 year {within}, after that {beyond})"
+  },
+  "notRecorded": {
+    "text": "not recorded"
+  }
+}

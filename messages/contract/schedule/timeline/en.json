@@ -1,0 +1,109 @@
+{
+  "timelineHeading": {
+    "text": "Payments"
+  },
+  "timelineNote": {
+    "text": "Balance is contractual. ✓ paid  ◐ part  … draft  ? no entry  ! check"
+  },
+  "progressLabel": {
+    "text": "Repaid"
+  },
+  "progressValue": {
+    "$params": {
+      "percent": "Text"
+    },
+    "text": "{percent}%"
+  },
+  "earlierRow": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "{count} past"
+  },
+  "yearRow": {
+    "$params": {
+      "year": "Text",
+      "count": "Int"
+    },
+    "text": "{year}: {count}"
+  },
+  "changeRow": {
+    "$params": {
+      "day": "Text",
+      "what": "Text",
+      "reason": "Text"
+    },
+    "text": "┄ {day}  {what} ({reason})"
+  },
+  "earlierDetail": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "{count} due date(s) have passed. Without a matched entry, it is not known whether a payment was made."
+  },
+  "yearDetail": {
+    "$params": {
+      "percent": "Text",
+      "balance": "Text"
+    },
+    "text": "Interest is {percent}% of the payments of the year. Balance at the end: {balance}."
+  },
+  "foldHint": {
+    "text": "Enter shows or hides each payment."
+  },
+  "recordTitle": {
+    "text": "The record behind this row"
+  },
+  "noRecord": {
+    "text": "The record behind this row was not found."
+  },
+  "noTerms": {
+    "$params": {
+      "title": "Text"
+    },
+    "text": "{title} has no repayment terms. Record them with owl contract terms."
+  },
+  "markNext": {
+    "text": "●"
+  },
+  "markOpen": {
+    "text": "▾"
+  },
+  "markClosed": {
+    "text": "▸"
+  },
+  "markPaid": {
+    "text": "✓"
+  },
+  "markPartly": {
+    "text": "◐"
+  },
+  "markAwaits": {
+    "text": "…"
+  },
+  "markNotMatched": {
+    "text": "?"
+  },
+  "markReview": {
+    "text": "!"
+  },
+  "yearPrepaidMark": {
+    "text": ", prepaid"
+  },
+  "yearChangedMark": {
+    "text": ", change"
+  },
+  "yearPrepaid": {
+    "$params": {
+      "count": "Int",
+      "amount": "Text"
+    },
+    "text": "Includes {count} prepayment(s) of principal, {amount} in total."
+  },
+  "yearChanged": {
+    "$params": {
+      "what": "Text"
+    },
+    "text": "Terms change in this period: {what}."
+  }
+}

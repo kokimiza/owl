@@ -1,0 +1,108 @@
+{
+  "statusPlanned": {
+    "text": "planned"
+  },
+  "statusNotMatched": {
+    "text": "no entry"
+  },
+  "statusAwaits": {
+    "text": "draft"
+  },
+  "statusPartly": {
+    "text": "part paid"
+  },
+  "statusPaid": {
+    "text": "paid"
+  },
+  "statusReview": {
+    "text": "check"
+  },
+  "stateLine": {
+    "$params": {
+      "status": "Text"
+    },
+    "text": "  Status: {status}"
+  },
+  "stillToPay": {
+    "$params": {
+      "interest": "Text",
+      "principal": "Text"
+    },
+    "text": "  Still to pay: principal {principal}, interest {interest}"
+  },
+  "beyondPlan": {
+    "$params": {
+      "amount": "Text",
+      "purpose": "Text"
+    },
+    "text": "  {purpose}: {amount} beyond the schedule"
+  },
+  "matchCounts": {
+    "$params": {
+      "entry": "Text",
+      "day": "Text",
+      "parts": "Text",
+      "basis": "Text",
+      "tx": "Text"
+    },
+    "text": "  Entry {entry} on {day}: {parts} (basis: {basis}; {tx})"
+  },
+  "matchAwaits": {
+    "$params": {
+      "entry": "Text",
+      "day": "Text",
+      "parts": "Text",
+      "basis": "Text",
+      "tx": "Text"
+    },
+    "text": "  Draft {entry} on {day}, counted once posted: {parts} (basis: {basis}; {tx})"
+  },
+  "matchLapsed": {
+    "$params": {
+      "entry": "Text",
+      "tx": "Text"
+    },
+    "text": "  Entry {entry} was cancelled or discarded, so it is not counted ({tx})"
+  },
+  "matchUnsupported": {
+    "$params": {
+      "entry": "Text",
+      "tx": "Text"
+    },
+    "text": "  Entry {entry} no longer has the matched amounts. Undo the match and match it again ({tx})"
+  },
+  "partOf": {
+    "$params": {
+      "amount": "Text",
+      "purpose": "Text"
+    },
+    "text": "{purpose} {amount}"
+  },
+  "purposeFees": {
+    "text": "costs"
+  },
+  "purposeInterest": {
+    "text": "interest"
+  },
+  "purposePrincipal": {
+    "text": "principal"
+  },
+  "basisContract": {
+    "text": "the contract"
+  },
+  "basisAgreed": {
+    "$params": {
+      "text": "Text"
+    },
+    "text": "agreed by the parties: {text}"
+  },
+  "basisLaw": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "the legal order, {rule}"
+  },
+  "noEntryMatched": {
+    "text": "No entry is matched to this row. Match one with owl contract match or settle."
+  }
+}

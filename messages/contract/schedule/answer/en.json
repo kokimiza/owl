@@ -1,0 +1,158 @@
+{
+  "weekday1": {
+    "text": "Mon"
+  },
+  "weekday2": {
+    "text": "Tue"
+  },
+  "weekday3": {
+    "text": "Wed"
+  },
+  "weekday4": {
+    "text": "Thu"
+  },
+  "weekday5": {
+    "text": "Fri"
+  },
+  "weekday6": {
+    "text": "Sat"
+  },
+  "weekday7": {
+    "text": "Sun"
+  },
+  "dayOfWeek": {
+    "$params": {
+      "day": "Text",
+      "weekday": "Text"
+    },
+    "text": "{day} ({weekday})"
+  },
+  "nextReceived": {
+    "$params": {
+      "day": "Text",
+      "amount": "Text",
+      "principal": "Text",
+      "interest": "Text"
+    },
+    "text": "Next: you receive {amount} on {day} (principal {principal}, interest {interest})"
+  },
+  "nextPaid": {
+    "$params": {
+      "day": "Text",
+      "amount": "Text",
+      "principal": "Text",
+      "interest": "Text"
+    },
+    "text": "Next: you pay {amount} on {day} (principal {principal}, interest {interest})"
+  },
+  "balanceNow": {
+    "$params": {
+      "balance": "Text",
+      "within": "Text",
+      "beyond": "Text",
+      "day": "Text"
+    },
+    "text": "Balance on {day}: {balance} (due within 1 year {within}, after that {beyond})"
+  },
+  "endsOn": {
+    "$params": {
+      "day": "Text",
+      "count": "Int"
+    },
+    "text": "Ends on {day}, {count} payment(s) to go"
+  },
+  "warnFinal": {
+    "$params": {
+      "amount": "Text",
+      "before": "Text"
+    },
+    "text": "! The last payment is {amount}, while the one before it is {before}. The regular payment is too small for the rate and the number of payments."
+  },
+  "warnEarly": {
+    "$params": {
+      "planned": "Int",
+      "agreed": "Int"
+    },
+    "text": "! Repaid in {planned} payment(s), not the agreed {agreed}. Check the payment amount."
+  },
+  "pastCount": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "{count} earlier due date(s) not shown"
+  },
+  "laterCount": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "{count} later payment(s) not shown"
+  },
+  "moreHint": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Every payment and the terms: owl schedule show {id} --all"
+  },
+  "reasonHint": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "The reason for a payment: owl schedule show {id} --payment N|DATE"
+  },
+  "noPayment": {
+    "$params": {
+      "wanted": "Text"
+    },
+    "text": "There is no payment {wanted} in this schedule."
+  },
+  "brokenTerms": {
+    "text": "The schedule cannot be computed from the recorded terms."
+  },
+  "pastSummary": {
+    "$params": {
+      "count": "Int",
+      "parts": "Text",
+      "amount": "Text"
+    },
+    "text": "Past due dates: {count} ({parts}). Not confirmed: {amount}"
+  },
+  "statusCount": {
+    "$params": {
+      "status": "Text",
+      "n": "Int"
+    },
+    "text": "{status} {n}"
+  },
+  "accruedNow": {
+    "$params": {
+      "day": "Text",
+      "amount": "Text"
+    },
+    "text": "Interest accrued by the end of {day}, not yet due: {amount}"
+  },
+  "unexpiredNow": {
+    "$params": {
+      "day": "Text",
+      "amount": "Text"
+    },
+    "text": "Interest already payable for the time after {day}: {amount}"
+  },
+  "warnLeftBehind": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "! {count} matched entry(ies) belong to payments that are no longer in the schedule. Undo those matches and match them again."
+  },
+  "warnDiffer": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "! {count} payment(s) of the counterparty's schedule differ from the calculation. See owl schedule show --compare."
+  },
+  "warnNewSchedule": {
+    "$params": {
+      "n": "Int"
+    },
+    "text": "! The terms changed after the counterparty's schedule was made. From payment {n}, the calculated amounts are shown. Record the new schedule with owl contract state-schedule."
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "listHeading": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "{day} 時点の返済の予定"
+  },
+  "empty": {
+    "text": "返済の条件を記録した契約はありません。owl contract terms で登録してください。"
+  },
+  "notFound": {
+    "$params": {
+      "word": "Text"
+    },
+    "text": "{word} に合う、返済の条件を記録した契約がありません。"
+  },
+  "candidates": {
+    "$params": {
+      "word": "Text"
+    },
+    "text": "{word} に合う契約が複数あります。次のどれかの ID を指定してください："
+  },
+  "candidate": {
+    "$params": {
+      "id": "Text",
+      "title": "Text",
+      "counterparty": "Text"
+    },
+    "text": "  {id}  {title}  {counterparty}"
+  },
+  "noValue": {
+    "text": "-"
+  },
+  "finished": {
+    "text": "この日以後の予定はありません。"
+  },
+  "noteUnmatched": {
+    "text": "残りは契約上の額で、過ぎた回が予定どおり支払われたものとして計算しています。仕訳で確かめられるのは「済」の回だけです。会計基準による測定額ではありません。"
+  },
+  "noteUncertain": {
+    "text": "* 祝日の一覧にない年なので、期日が動くかもしれません。"
+  },
+  "broken": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "{id}：記録した条件から予定表を計算できません。"
+  },
+  "warnOf": {
+    "$params": {
+      "id": "Text",
+      "warning": "Text"
+    },
+    "text": "{id}：{warning}"
+  },
+  "totalOf": {
+    "$params": {
+      "side": "Text",
+      "balance": "Text",
+      "within": "Text",
+      "beyond": "Text"
+    },
+    "text": "{side}の残りの合計：{balance}（1年以内 {within}、1年超 {beyond}）"
+  },
+  "notRecorded": {
+    "text": "未記録"
+  }
+}

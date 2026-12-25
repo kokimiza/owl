@@ -1,0 +1,166 @@
+{
+  "installment": {
+    "$params": {
+      "n": "Int"
+    },
+    "text": "{n}"
+  },
+  "openingInterest": {
+    "text": "At start"
+  },
+  "prepaymentLine": {
+    "text": "Prepaid"
+  },
+  "segment": {
+    "$params": {
+      "amount": "Text",
+      "rate": "Text",
+      "length": "Text"
+    },
+    "text": "{amount} × {rate} × {length}"
+  },
+  "months": {
+    "$params": {
+      "n": "Int"
+    },
+    "text": "{n}/12"
+  },
+  "days": {
+    "$params": {
+      "n": "Text",
+      "year": "Int"
+    },
+    "text": "{n}/{year}"
+  },
+  "bracketed": {
+    "$params": {
+      "lengths": "Text"
+    },
+    "text": "({lengths})"
+  },
+  "basis": {
+    "$params": {
+      "parts": "Text",
+      "exact": "Text",
+      "rounding": "Text"
+    },
+    "text": "{parts} = {exact}, {rounding}"
+  },
+  "noInterest": {
+    "text": "no interest"
+  },
+  "uncertainMark": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "{day} *"
+  },
+  "reasonTitle": {
+    "$params": {
+      "line": "Text",
+      "day": "Text",
+      "interest": "Text"
+    },
+    "text": "Why the interest on {day} is {interest} ({line})"
+  },
+  "lineNumber": {
+    "$params": {
+      "n": "Int"
+    },
+    "text": "payment {n}"
+  },
+  "computed": {
+    "$params": {
+      "basis": "Text"
+    },
+    "text": "  {basis}"
+  },
+  "diffMore": {
+    "$params": {
+      "amount": "Text",
+      "reasons": "Text"
+    },
+    "text": "  {amount} more than the payment before: {reasons}"
+  },
+  "diffLess": {
+    "$params": {
+      "amount": "Text",
+      "reasons": "Text"
+    },
+    "text": "  {amount} less than the payment before: {reasons}"
+  },
+  "diffSame": {
+    "text": "  Same interest as the payment before"
+  },
+  "diffPrincipal": {
+    "$params": {
+      "before": "Text",
+      "after": "Text"
+    },
+    "text": "principal {before} → {after}"
+  },
+  "diffRate": {
+    "$params": {
+      "before": "Text",
+      "after": "Text"
+    },
+    "text": "rate {before} → {after}"
+  },
+  "diffDays": {
+    "$params": {
+      "before": "Text",
+      "after": "Text"
+    },
+    "text": "period {before} → {after}"
+  },
+  "periodDays": {
+    "$params": {
+      "days": "Text"
+    },
+    "text": "{days} days"
+  },
+  "periodMonths": {
+    "$params": {
+      "months": "Int",
+      "days": "Text"
+    },
+    "text": "{months} months and {days} days"
+  },
+  "rateByTerms": {
+    "$params": {
+      "tx": "Text"
+    },
+    "text": "  Rate set by the original terms ({tx})"
+  },
+  "rateByChange": {
+    "$params": {
+      "day": "Text",
+      "reason": "Text",
+      "tx": "Text"
+    },
+    "text": "  Rate set by the change on {day} (reason: {reason}; {tx})"
+  },
+  "withinPeriod": {
+    "$params": {
+      "first": "Text",
+      "later": "Text"
+    },
+    "text": "{first} (then {later})"
+  },
+  "statedReason": {
+    "$params": {
+      "evidence": "Text",
+      "n": "Int"
+    },
+    "text": "  These amounts are from schedule {n} of the counterparty ({evidence})"
+  },
+  "computedReason": {
+    "$params": {
+      "balance": "Text",
+      "day": "Text",
+      "interest": "Text",
+      "principal": "Text"
+    },
+    "text": "  The calculation gives: due {day}, principal {principal}, interest {interest}, balance {balance}"
+  }
+}

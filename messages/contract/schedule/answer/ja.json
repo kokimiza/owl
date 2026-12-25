@@ -1,0 +1,158 @@
+{
+  "weekday1": {
+    "text": "月"
+  },
+  "weekday2": {
+    "text": "火"
+  },
+  "weekday3": {
+    "text": "水"
+  },
+  "weekday4": {
+    "text": "木"
+  },
+  "weekday5": {
+    "text": "金"
+  },
+  "weekday6": {
+    "text": "土"
+  },
+  "weekday7": {
+    "text": "日"
+  },
+  "dayOfWeek": {
+    "$params": {
+      "day": "Text",
+      "weekday": "Text"
+    },
+    "text": "{day}（{weekday}）"
+  },
+  "nextReceived": {
+    "$params": {
+      "day": "Text",
+      "amount": "Text",
+      "principal": "Text",
+      "interest": "Text"
+    },
+    "text": "次は {day}に{amount}を受け取る予定（元本 {principal}、利息 {interest}）"
+  },
+  "nextPaid": {
+    "$params": {
+      "day": "Text",
+      "amount": "Text",
+      "principal": "Text",
+      "interest": "Text"
+    },
+    "text": "次は {day}に{amount}を支払う予定（元本 {principal}、利息 {interest}）"
+  },
+  "balanceNow": {
+    "$params": {
+      "balance": "Text",
+      "within": "Text",
+      "beyond": "Text",
+      "day": "Text"
+    },
+    "text": "{day} の残り：{balance}（1年以内 {within}、1年超 {beyond}）"
+  },
+  "endsOn": {
+    "$params": {
+      "day": "Text",
+      "count": "Int"
+    },
+    "text": "{day} に完済（あと {count} 回）"
+  },
+  "warnFinal": {
+    "$params": {
+      "amount": "Text",
+      "before": "Text"
+    },
+    "text": "！ 最終回が{amount}に膨らみます（その前の回は {before}）。利率と回数に対して、毎回の額が足りません。"
+  },
+  "warnEarly": {
+    "$params": {
+      "planned": "Int",
+      "agreed": "Int"
+    },
+    "text": "！ 約束の {agreed} 回ではなく、{planned} 回で返し終わります。毎回の額を確かめてください。"
+  },
+  "pastCount": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "これより前の {count} 回は省略"
+  },
+  "laterCount": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "これより後の {count} 回は省略"
+  },
+  "moreHint": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "全部の回と条件：owl schedule show {id} --all"
+  },
+  "reasonHint": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "ある回の理由：owl schedule show {id} --payment 回|期日"
+  },
+  "noPayment": {
+    "$params": {
+      "wanted": "Text"
+    },
+    "text": "この予定に {wanted} の回はありません。"
+  },
+  "brokenTerms": {
+    "text": "記録した条件から予定表を計算できません。"
+  },
+  "pastSummary": {
+    "$params": {
+      "count": "Int",
+      "parts": "Text",
+      "amount": "Text"
+    },
+    "text": "過ぎた期日：{count} 回（{parts}）。未確認 {amount}"
+  },
+  "statusCount": {
+    "$params": {
+      "status": "Text",
+      "n": "Int"
+    },
+    "text": "{status} {n}"
+  },
+  "accruedNow": {
+    "$params": {
+      "day": "Text",
+      "amount": "Text"
+    },
+    "text": "{day} までに発生し、まだ期日の来ていない利息：{amount}"
+  },
+  "unexpiredNow": {
+    "$params": {
+      "day": "Text",
+      "amount": "Text"
+    },
+    "text": "先払いした利息のうち、{day} より後の期間の分：{amount}"
+  },
+  "warnLeftBehind": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "! 対応付けた仕訳 {count} 件の回が、条件の変更でなくなっています。対応付けを取り消して、やり直してください。"
+  },
+  "warnDiffer": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "! 相手方の予定表のうち {count} 回が、計算と違います（owl schedule show --compare）。"
+  },
+  "warnNewSchedule": {
+    "$params": {
+      "n": "Int"
+    },
+    "text": "! 相手方の予定表の後に条件が変わりました。{n} 回目からは計算した額を示しています。新しい予定表を受け取ったら、owl contract state-schedule で記録してください。"
+  }
+}

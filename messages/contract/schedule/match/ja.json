@@ -1,0 +1,108 @@
+{
+  "statusPlanned": {
+    "text": "予定"
+  },
+  "statusNotMatched": {
+    "text": "未照合"
+  },
+  "statusAwaits": {
+    "text": "下書き"
+  },
+  "statusPartly": {
+    "text": "一部"
+  },
+  "statusPaid": {
+    "text": "済"
+  },
+  "statusReview": {
+    "text": "要確認"
+  },
+  "stateLine": {
+    "$params": {
+      "status": "Text"
+    },
+    "text": "  状態：{status}"
+  },
+  "stillToPay": {
+    "$params": {
+      "interest": "Text",
+      "principal": "Text"
+    },
+    "text": "  残り：元本 {principal}、利息 {interest}"
+  },
+  "beyondPlan": {
+    "$params": {
+      "amount": "Text",
+      "purpose": "Text"
+    },
+    "text": "  {purpose}：予定より {amount} 多い"
+  },
+  "matchCounts": {
+    "$params": {
+      "entry": "Text",
+      "day": "Text",
+      "parts": "Text",
+      "basis": "Text",
+      "tx": "Text"
+    },
+    "text": "  仕訳 {entry}（{day}）：{parts}（根拠：{basis}、{tx}）"
+  },
+  "matchAwaits": {
+    "$params": {
+      "entry": "Text",
+      "day": "Text",
+      "parts": "Text",
+      "basis": "Text",
+      "tx": "Text"
+    },
+    "text": "  下書き {entry}（{day}）、確定すると数えます：{parts}（根拠：{basis}、{tx}）"
+  },
+  "matchLapsed": {
+    "$params": {
+      "entry": "Text",
+      "tx": "Text"
+    },
+    "text": "  仕訳 {entry} は取り消したか捨てたので、数えません（{tx}）"
+  },
+  "matchUnsupported": {
+    "$params": {
+      "entry": "Text",
+      "tx": "Text"
+    },
+    "text": "  仕訳 {entry} の明細が、対応付けた額と合わなくなっています。対応付けを取り消して、やり直してください（{tx}）"
+  },
+  "partOf": {
+    "$params": {
+      "amount": "Text",
+      "purpose": "Text"
+    },
+    "text": "{purpose} {amount}"
+  },
+  "purposeFees": {
+    "text": "費用"
+  },
+  "purposeInterest": {
+    "text": "利息"
+  },
+  "purposePrincipal": {
+    "text": "元本"
+  },
+  "basisContract": {
+    "text": "契約の定め"
+  },
+  "basisAgreed": {
+    "$params": {
+      "text": "Text"
+    },
+    "text": "当事者の合意：{text}"
+  },
+  "basisLaw": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "法令の順序、{rule}"
+  },
+  "noEntryMatched": {
+    "text": "この行に対応付けた仕訳はありません。owl contract match か settle で対応付けられます。"
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "colContract": {
+    "text": "Contract"
+  },
+  "colTitle": {
+    "text": "Title"
+  },
+  "colCounterparty": {
+    "text": "Counterparty"
+  },
+  "colSide": {
+    "text": "Side"
+  },
+  "colNext": {
+    "text": "Next due"
+  },
+  "colPrincipal": {
+    "text": "Principal (yen)"
+  },
+  "colInterest": {
+    "text": "Interest (yen)"
+  },
+  "colPayment": {
+    "text": "Payment (yen)"
+  },
+  "colBalance": {
+    "text": "Balance (yen)"
+  },
+  "colLine": {
+    "text": "No."
+  },
+  "colDue": {
+    "text": "Due"
+  },
+  "colBasis": {
+    "text": "How the interest is computed"
+  },
+  "lent": {
+    "text": "Lent"
+  },
+  "borrowed": {
+    "text": "Borrowed"
+  },
+  "colMayMove": {
+    "text": "Due date may move"
+  },
+  "colStatus": {
+    "text": "Status"
+  },
+  "colPaidInterest": {
+    "text": "Paid interest (yen)"
+  },
+  "colPaidPrincipal": {
+    "text": "Paid principal (yen)"
+  },
+  "colEntries": {
+    "text": "Entries"
+  },
+  "colPlainPrincipal": {
+    "text": "Principal"
+  },
+  "colPlainInterest": {
+    "text": "Interest"
+  },
+  "colPlainBalance": {
+    "text": "Balance"
+  },
+  "colComputed": {
+    "text": "Calculated"
+  },
+  "colDifference": {
+    "text": "Diff."
+  },
+  "colBalanceDifference": {
+    "text": "Balance diff."
+  },
+  "colStatedBy": {
+    "text": "Schedule of the counterparty"
+  },
+  "colPrincipalDifference": {
+    "text": "Principal minus calculated"
+  },
+  "colInterestDifference": {
+    "text": "Interest minus calculated"
+  }
+}

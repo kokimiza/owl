@@ -1,0 +1,234 @@
+{
+  "title": {
+    "$params": {
+      "title": "Text",
+      "id": "Text"
+    },
+    "text": "{title}（{id}）"
+  },
+  "counterparty": {
+    "$params": {
+      "name": "Text"
+    },
+    "text": "取引先：{name}"
+  },
+  "inception": {
+    "$params": {
+      "side": "Text",
+      "amount": "Text",
+      "day": "Text"
+    },
+    "text": "{side}：{amount}（{day} に実行）"
+  },
+  "carriedIn": {
+    "$params": {
+      "side": "Text",
+      "amount": "Text",
+      "day": "Text"
+    },
+    "text": "{side}：{day} の残りの元本 {amount} から記録。それより前の回は記録がありません。"
+  },
+  "rate": {
+    "$params": {
+      "rate": "Text"
+    },
+    "text": "利率：年 {rate}"
+  },
+  "repayment": {
+    "$params": {
+      "method": "Text"
+    },
+    "text": "返済方法：{method}"
+  },
+  "levelPayment": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "元利均等（毎回の支払額 {amount}）"
+  },
+  "levelPrincipal": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "元金均等（毎回の元本 {amount}）"
+  },
+  "bullet": {
+    "text": "元金一括（毎回は利息だけ）"
+  },
+  "dues": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "期日：{rule}"
+  },
+  "dueRule": {
+    "$params": {
+      "first": "Text",
+      "months": "Int",
+      "times": "Int",
+      "day": "Text",
+      "holiday": "Text"
+    },
+    "text": "{first} から {months} か月ごとに {times} 回、{day}、{holiday}"
+  },
+  "sameDay": {
+    "text": "同じ日"
+  },
+  "monthEnd": {
+    "text": "月末"
+  },
+  "holidayKeep": {
+    "text": "休日でも動かさない"
+  },
+  "holidayPrevious": {
+    "text": "休日なら前営業日"
+  },
+  "holidayNext": {
+    "text": "休日なら翌営業日"
+  },
+  "holidayInMonth": {
+    "text": "休日なら翌営業日（月をまたぐなら前営業日）"
+  },
+  "convention": {
+    "$params": {
+      "count": "Text",
+      "timing": "Text",
+      "rounding": "Text"
+    },
+    "text": "利息の約束：{count}、{timing}、{rounding}"
+  },
+  "daily": {
+    "$params": {
+      "basis": "Text",
+      "ends": "Text",
+      "moved": "Text"
+    },
+    "text": "日割（{basis}）、{ends}、{moved}"
+  },
+  "monthly": {
+    "$params": {
+      "basis": "Text"
+    },
+    "text": "月割（1か月に満たない日は{basis}）"
+  },
+  "over365": {
+    "text": "365日"
+  },
+  "overActual": {
+    "text": "実日数、うるう年は366日"
+  },
+  "endsFirst": {
+    "text": "初日算入・最終日不算入"
+  },
+  "endsLast": {
+    "text": "初日不算入・最終日算入"
+  },
+  "endsBoth": {
+    "text": "両端入"
+  },
+  "endsNeither": {
+    "text": "両端落"
+  },
+  "countToMoved": {
+    "text": "動いた期日まで数える"
+  },
+  "countToOriginal": {
+    "text": "本来の期日まで数える"
+  },
+  "arrears": {
+    "text": "後払い"
+  },
+  "advance": {
+    "text": "先払い"
+  },
+  "roundDown": {
+    "text": "切り捨て"
+  },
+  "roundUp": {
+    "text": "切り上げ"
+  },
+  "roundHalfUp": {
+    "text": "四捨五入"
+  },
+  "roundHalfEven": {
+    "text": "偶数への丸め"
+  },
+  "recordedIn": {
+    "$params": {
+      "tx": "Text"
+    },
+    "text": "記録した Tx：{tx}"
+  },
+  "evidence": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "契約書の証憑：{ids}"
+  },
+  "noEvidence": {
+    "text": "なし"
+  },
+  "changes": {
+    "text": "変更"
+  },
+  "changeLine": {
+    "$params": {
+      "day": "Text",
+      "change": "Text",
+      "reason": "Text",
+      "tx": "Text"
+    },
+    "text": "  {day}  {change}（理由：{reason}、{tx}）"
+  },
+  "changeRate": {
+    "$params": {
+      "rate": "Text"
+    },
+    "text": "利率を {rate} にする"
+  },
+  "changeRepayment": {
+    "$params": {
+      "method": "Text"
+    },
+    "text": "返済方法を{method}にする"
+  },
+  "changeDues": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "期日を {rule} にする"
+  },
+  "changeInterest": {
+    "$params": {
+      "count": "Text",
+      "rounding": "Text"
+    },
+    "text": "次に始まる利息の期間から、{count}、{rounding}にする"
+  },
+  "prepaid": {
+    "$params": {
+      "amount": "Text",
+      "effect": "Text",
+      "interest": "Text"
+    },
+    "text": "繰上返済 {amount}、{effect}、{interest}"
+  },
+  "keepPayment": {
+    "text": "毎回の額は同じ（期間を短くする）"
+  },
+  "reducePayment": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "毎回の額を {amount} に減らす"
+  },
+  "payNow": {
+    "text": "その日までの利息も同時に払う"
+  },
+  "payNext": {
+    "text": "その日までの利息は次の期日に払う"
+  },
+  "triedOnly": {
+    "text": "まだ何も記録していません。この内容にすると、予定は次のようになります："
+  }
+}

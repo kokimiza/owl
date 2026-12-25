@@ -1,0 +1,166 @@
+{
+  "installment": {
+    "$params": {
+      "n": "Int"
+    },
+    "text": "{n}"
+  },
+  "openingInterest": {
+    "text": "実行日"
+  },
+  "prepaymentLine": {
+    "text": "繰上"
+  },
+  "segment": {
+    "$params": {
+      "amount": "Text",
+      "rate": "Text",
+      "length": "Text"
+    },
+    "text": "{amount} × {rate} × {length}"
+  },
+  "months": {
+    "$params": {
+      "n": "Int"
+    },
+    "text": "{n}/12"
+  },
+  "days": {
+    "$params": {
+      "n": "Text",
+      "year": "Int"
+    },
+    "text": "{n}/{year}"
+  },
+  "bracketed": {
+    "$params": {
+      "lengths": "Text"
+    },
+    "text": "（{lengths}）"
+  },
+  "basis": {
+    "$params": {
+      "parts": "Text",
+      "exact": "Text",
+      "rounding": "Text"
+    },
+    "text": "{parts} = {exact}、{rounding}"
+  },
+  "noInterest": {
+    "text": "利息なし"
+  },
+  "uncertainMark": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "{day} *"
+  },
+  "reasonTitle": {
+    "$params": {
+      "line": "Text",
+      "day": "Text",
+      "interest": "Text"
+    },
+    "text": "{day}の利息が{interest}になる理由（{line}）"
+  },
+  "lineNumber": {
+    "$params": {
+      "n": "Int"
+    },
+    "text": "{n} 回目"
+  },
+  "computed": {
+    "$params": {
+      "basis": "Text"
+    },
+    "text": "  {basis}"
+  },
+  "diffMore": {
+    "$params": {
+      "amount": "Text",
+      "reasons": "Text"
+    },
+    "text": "  前の回より {amount}多い：{reasons}"
+  },
+  "diffLess": {
+    "$params": {
+      "amount": "Text",
+      "reasons": "Text"
+    },
+    "text": "  前の回より {amount}少ない：{reasons}"
+  },
+  "diffSame": {
+    "text": "  前の回と同じ利息"
+  },
+  "diffPrincipal": {
+    "$params": {
+      "before": "Text",
+      "after": "Text"
+    },
+    "text": "元本 {before} → {after}"
+  },
+  "diffRate": {
+    "$params": {
+      "before": "Text",
+      "after": "Text"
+    },
+    "text": "利率 {before} → {after}"
+  },
+  "diffDays": {
+    "$params": {
+      "before": "Text",
+      "after": "Text"
+    },
+    "text": "期間 {before} → {after}"
+  },
+  "periodDays": {
+    "$params": {
+      "days": "Text"
+    },
+    "text": "{days}日"
+  },
+  "periodMonths": {
+    "$params": {
+      "months": "Int",
+      "days": "Text"
+    },
+    "text": "{months}か月と{days}日"
+  },
+  "rateByTerms": {
+    "$params": {
+      "tx": "Text"
+    },
+    "text": "  利率のもと：契約したときの条件（{tx}）"
+  },
+  "rateByChange": {
+    "$params": {
+      "day": "Text",
+      "reason": "Text",
+      "tx": "Text"
+    },
+    "text": "  利率のもと：{day} からの変更（理由：{reason}、{tx}）"
+  },
+  "withinPeriod": {
+    "$params": {
+      "first": "Text",
+      "later": "Text"
+    },
+    "text": "{first}（途中から {later}）"
+  },
+  "statedReason": {
+    "$params": {
+      "evidence": "Text",
+      "n": "Int"
+    },
+    "text": "  この回の金額は、相手方の予定表 {n}（{evidence}）によります"
+  },
+  "computedReason": {
+    "$params": {
+      "balance": "Text",
+      "day": "Text",
+      "interest": "Text",
+      "principal": "Text"
+    },
+    "text": "  計算した額：期日 {day}、元本 {principal}、利息 {interest}、残り {balance}"
+  }
+}

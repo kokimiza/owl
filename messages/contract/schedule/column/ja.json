@@ -1,0 +1,86 @@
+{
+  "colContract": {
+    "text": "契約"
+  },
+  "colTitle": {
+    "text": "題名"
+  },
+  "colCounterparty": {
+    "text": "取引先"
+  },
+  "colSide": {
+    "text": "区分"
+  },
+  "colNext": {
+    "text": "次の期日"
+  },
+  "colPrincipal": {
+    "text": "元本（円）"
+  },
+  "colInterest": {
+    "text": "利息（円）"
+  },
+  "colPayment": {
+    "text": "支払額（円）"
+  },
+  "colBalance": {
+    "text": "残り（円）"
+  },
+  "colLine": {
+    "text": "回"
+  },
+  "colDue": {
+    "text": "期日"
+  },
+  "colBasis": {
+    "text": "利息の計算"
+  },
+  "lent": {
+    "text": "貸付"
+  },
+  "borrowed": {
+    "text": "借入"
+  },
+  "colMayMove": {
+    "text": "期日が動く可能性"
+  },
+  "colStatus": {
+    "text": "状態"
+  },
+  "colPaidInterest": {
+    "text": "支払済みの利息（円）"
+  },
+  "colPaidPrincipal": {
+    "text": "支払済みの元本（円）"
+  },
+  "colEntries": {
+    "text": "仕訳"
+  },
+  "colPlainPrincipal": {
+    "text": "元本"
+  },
+  "colPlainInterest": {
+    "text": "利息"
+  },
+  "colPlainBalance": {
+    "text": "残り"
+  },
+  "colComputed": {
+    "text": "計算"
+  },
+  "colDifference": {
+    "text": "差"
+  },
+  "colBalanceDifference": {
+    "text": "残りの差"
+  },
+  "colStatedBy": {
+    "text": "相手方の予定表"
+  },
+  "colPrincipalDifference": {
+    "text": "元本の計算との差"
+  },
+  "colInterestDifference": {
+    "text": "利息の計算との差"
+  }
+}

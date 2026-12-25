@@ -1,0 +1,26 @@
+{
+  "noStatement": {
+    "text": "使っている相手方の予定表はありません。owl contract state-schedule で記録します。"
+  },
+  "statementLine": {
+    "$params": {
+      "day": "Text",
+      "evidence": "Text",
+      "n": "Int",
+      "tx": "Text"
+    },
+    "text": "相手方の予定表 {n}：{day} 作成、{evidence}（{tx}）"
+  },
+  "statementWithdrawn": {
+    "$params": {
+      "reason": "Text"
+    },
+    "text": "  取消：{reason}"
+  },
+  "noDifference": {
+    "text": "すべての回が計算と同じです。"
+  },
+  "compareNote": {
+    "text": "差は、相手方の金額 − 計算した額です。どちらが誤りかは判定しません。"
+  }
+}

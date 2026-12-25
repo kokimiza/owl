@@ -1,0 +1,234 @@
+{
+  "title": {
+    "$params": {
+      "title": "Text",
+      "id": "Text"
+    },
+    "text": "{title} ({id})"
+  },
+  "counterparty": {
+    "$params": {
+      "name": "Text"
+    },
+    "text": "Counterparty: {name}"
+  },
+  "inception": {
+    "$params": {
+      "side": "Text",
+      "amount": "Text",
+      "day": "Text"
+    },
+    "text": "{side}: {amount} on {day}"
+  },
+  "carriedIn": {
+    "$params": {
+      "side": "Text",
+      "amount": "Text",
+      "day": "Text"
+    },
+    "text": "{side}: {amount} outstanding on {day}. Earlier payments are not recorded."
+  },
+  "rate": {
+    "$params": {
+      "rate": "Text"
+    },
+    "text": "Interest rate: {rate} a year"
+  },
+  "repayment": {
+    "$params": {
+      "method": "Text"
+    },
+    "text": "Repayment: {method}"
+  },
+  "levelPayment": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "level payments of {amount}"
+  },
+  "levelPrincipal": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "level principal of {amount}"
+  },
+  "bullet": {
+    "text": "principal at maturity"
+  },
+  "dues": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "Due dates: {rule}"
+  },
+  "dueRule": {
+    "$params": {
+      "first": "Text",
+      "months": "Int",
+      "times": "Int",
+      "day": "Text",
+      "holiday": "Text"
+    },
+    "text": "from {first}, every {months} month(s), {times} time(s), {day}, {holiday}"
+  },
+  "sameDay": {
+    "text": "same day of the month"
+  },
+  "monthEnd": {
+    "text": "end of the month"
+  },
+  "holidayKeep": {
+    "text": "not moved on holidays"
+  },
+  "holidayPrevious": {
+    "text": "moved to the previous business day"
+  },
+  "holidayNext": {
+    "text": "moved to the next business day"
+  },
+  "holidayInMonth": {
+    "text": "moved to the next business day within the month"
+  },
+  "convention": {
+    "$params": {
+      "count": "Text",
+      "timing": "Text",
+      "rounding": "Text"
+    },
+    "text": "Interest convention: {count}, {timing}, {rounding}"
+  },
+  "daily": {
+    "$params": {
+      "basis": "Text",
+      "ends": "Text",
+      "moved": "Text"
+    },
+    "text": "by days ({basis}), {ends}, {moved}"
+  },
+  "monthly": {
+    "$params": {
+      "basis": "Text"
+    },
+    "text": "by months (odd days: {basis})"
+  },
+  "over365": {
+    "text": "365-day year"
+  },
+  "overActual": {
+    "text": "actual year, 366 days in leap years"
+  },
+  "endsFirst": {
+    "text": "first day counted, last day not"
+  },
+  "endsLast": {
+    "text": "last day counted, first day not"
+  },
+  "endsBoth": {
+    "text": "both ends counted"
+  },
+  "endsNeither": {
+    "text": "neither end counted"
+  },
+  "countToMoved": {
+    "text": "counted to the moved due date"
+  },
+  "countToOriginal": {
+    "text": "counted to the original due date"
+  },
+  "arrears": {
+    "text": "paid in arrears"
+  },
+  "advance": {
+    "text": "paid in advance"
+  },
+  "roundDown": {
+    "text": "rounded down"
+  },
+  "roundUp": {
+    "text": "rounded up"
+  },
+  "roundHalfUp": {
+    "text": "rounded half up"
+  },
+  "roundHalfEven": {
+    "text": "rounded half to even"
+  },
+  "recordedIn": {
+    "$params": {
+      "tx": "Text"
+    },
+    "text": "Recorded in: {tx}"
+  },
+  "evidence": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Contract documents: {ids}"
+  },
+  "noEvidence": {
+    "text": "none linked"
+  },
+  "changes": {
+    "text": "Changes"
+  },
+  "changeLine": {
+    "$params": {
+      "day": "Text",
+      "change": "Text",
+      "reason": "Text",
+      "tx": "Text"
+    },
+    "text": "  {day}  {change} (reason: {reason}; {tx})"
+  },
+  "changeRate": {
+    "$params": {
+      "rate": "Text"
+    },
+    "text": "interest rate becomes {rate}"
+  },
+  "changeRepayment": {
+    "$params": {
+      "method": "Text"
+    },
+    "text": "repayment becomes {method}"
+  },
+  "changeDues": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "due dates become {rule}"
+  },
+  "changeInterest": {
+    "$params": {
+      "count": "Text",
+      "rounding": "Text"
+    },
+    "text": "from the next interest period: {count}, {rounding}"
+  },
+  "prepaid": {
+    "$params": {
+      "amount": "Text",
+      "effect": "Text",
+      "interest": "Text"
+    },
+    "text": "prepayment of {amount}, {effect}, {interest}"
+  },
+  "keepPayment": {
+    "text": "payments unchanged (shorter term)"
+  },
+  "reducePayment": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "payments reduced to {amount}"
+  },
+  "payNow": {
+    "text": "interest to that day paid with it"
+  },
+  "payNext": {
+    "text": "interest to that day paid on the next due date"
+  },
+  "triedOnly": {
+    "text": "Nothing was recorded. With this change, the schedule would be:"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "noStatement": {
+    "text": "No schedule from the counterparty is in use. Record one with owl contract state-schedule."
+  },
+  "statementLine": {
+    "$params": {
+      "day": "Text",
+      "evidence": "Text",
+      "n": "Int",
+      "tx": "Text"
+    },
+    "text": "Schedule {n} from the counterparty: made on {day}, {evidence} ({tx})"
+  },
+  "statementWithdrawn": {
+    "$params": {
+      "reason": "Text"
+    },
+    "text": "  withdrawn: {reason}"
+  },
+  "noDifference": {
+    "text": "Every payment is the same as the calculation."
+  },
+  "compareNote": {
+    "text": "The difference is counterparty minus calculation. OWL does not say which one is wrong."
+  }
+}

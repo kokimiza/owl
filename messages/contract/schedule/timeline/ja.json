@@ -1,0 +1,109 @@
+{
+  "timelineHeading": {
+    "text": "返済の予定"
+  },
+  "timelineNote": {
+    "text": "残りは契約上の額。✓ 済　◐ 一部　… 下書き　? 未照合　! 要確認"
+  },
+  "progressLabel": {
+    "text": "返済"
+  },
+  "progressValue": {
+    "$params": {
+      "percent": "Text"
+    },
+    "text": "{percent}%"
+  },
+  "earlierRow": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "経過 {count} 回"
+  },
+  "yearRow": {
+    "$params": {
+      "year": "Text",
+      "count": "Int"
+    },
+    "text": "{year}年 {count}回"
+  },
+  "changeRow": {
+    "$params": {
+      "day": "Text",
+      "what": "Text",
+      "reason": "Text"
+    },
+    "text": "┄ {day}  {what}（{reason}）"
+  },
+  "earlierDetail": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "期日を過ぎた {count} 回です。仕訳を対応付けていない回が支払われたかは分かりません。"
+  },
+  "yearDetail": {
+    "$params": {
+      "percent": "Text",
+      "balance": "Text"
+    },
+    "text": "この年の支払額のうち、利息は {percent}% です。年末の残りは {balance}です。"
+  },
+  "foldHint": {
+    "text": "Enter で各回を開く・閉じる。"
+  },
+  "recordTitle": {
+    "text": "この行のもとになった記録"
+  },
+  "noRecord": {
+    "text": "この行のもとになった記録が見つかりません。"
+  },
+  "noTerms": {
+    "$params": {
+      "title": "Text"
+    },
+    "text": "{title} には返済の条件がありません。owl contract terms で記録してください。"
+  },
+  "markNext": {
+    "text": "●"
+  },
+  "markOpen": {
+    "text": "▾"
+  },
+  "markClosed": {
+    "text": "▸"
+  },
+  "markPaid": {
+    "text": "✓"
+  },
+  "markPartly": {
+    "text": "◐"
+  },
+  "markAwaits": {
+    "text": "…"
+  },
+  "markNotMatched": {
+    "text": "?"
+  },
+  "markReview": {
+    "text": "!"
+  },
+  "yearPrepaidMark": {
+    "text": "・繰上"
+  },
+  "yearChangedMark": {
+    "text": "・変更"
+  },
+  "yearPrepaid": {
+    "$params": {
+      "count": "Int",
+      "amount": "Text"
+    },
+    "text": "繰上返済 {count} 回を含みます（元本 {amount}）。"
+  },
+  "yearChanged": {
+    "$params": {
+      "what": "Text"
+    },
+    "text": "この間に条件が変わります：{what}。"
+  }
+}
