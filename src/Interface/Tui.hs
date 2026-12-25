@@ -109,7 +109,12 @@ import Domain.Book
     )
 import Domain.Book.Settings (BookInput (..), bookContents)
 import Domain.Book.Transaction (TxHeader (txId))
-import Domain.Contract (contractContent, contractId, contractTitle)
+import Domain.Contract
+    ( Contract
+    , contractContent
+    , contractId
+    , contractTitle
+    )
 import Domain.Ledger.JournalEntry (entryId)
 import Domain.Management (budgetEditions, budgetId, findAllBudgets)
 import Domain.Management.Tags (Occurrence (..))
@@ -888,600 +893,691 @@ handle event = do
         (Filtering target editor, VtyEvent (Vty.EvKey key mods)) -> filtering t target editor key mods
         (Confirming ref back, VtyEvent (Vty.EvKey key [])) -> confirming t ref back key
         _ -> pure ()
+
+
+-- | 仕訳の画面のキー。
+browse :: Tui -> Vty.Key -> EventM Name Tui ()
+browse t key = void $ dispatch (journalKeys (language t)) key [] \case
+    Quit -> halt
+    JournalNext -> put t {selected = min (length (rows t) - 1) (selected t + 1)}
+    JournalPrevious -> put t {selected = max 0 (selected t - 1)}
+    NewTransaction ->
+        put t {mode = fillOut TransactionForm ToJournal (transactionFields (today t)), notice = Nothing}
+    ReverseSelected -> case drop (selected t) (rows t) of
+        row : _ ->
+            put
+                t {mode = fillOut ReversalForm ToJournal (reversalFields (rowRef row) (today t)), notice = Nothing}
+        [] -> pure ()
+    ExplainSelected -> case drop (selected t) (rows t) of
+        row : _
+            | Right ref <- resolveNodeRef (bookState t) (rowRef row) -> explain t (RecordSubject ref)
+        _ -> pure ()
+    OpenFinance -> put t {mode = ViewingFinance DashboardTab 0, notice = Nothing}
+    OpenManagement -> put (openManagement t)
+    OpenExport -> put (openExport t)
+    FilterJournal ->
+        put
+            t {
+                mode = Filtering JournalFilterTarget (editorText FilterField (Just 1) (journalQuery t))
+                , notice = Nothing
+                }
+    JournalPageNext ->
+        put t {selected = min (max 0 (length (rows t) - 1)) (selected t + 10)}
+    JournalPagePrevious -> put t {selected = max 0 (selected t - 10)}
+    ApproveSelected -> case drop (selected t) (rows t) of
+        row : _
+            | rowDraft row -> put t {mode = Confirming (rowRef row) Browsing, notice = Nothing}
+        _ -> pure ()
+    StartSignIn -> signInHere t
+    StartSignOut -> signOutHere t
+    JournalHelp -> put t {helpOpen = True}
+    OpenSettings -> put t {mode = Setting minBound (prefs t), notice = Nothing}
+    OpenMasterFromJournal -> put (openMaster t)
+    -- 準備完了の知らせを受けるまでは開かず、進み具合か使えない理由を示す（FR-SRH-013）
+    OpenExplore -> case explorer t of
+        Right _ -> put t {mode = Exploring (editorText ExploreField (Just 1) mempty) [] [] 0, notice = Nothing}
+        Left said -> put t {notice = Just said}
+
+
+-- | 財務画面のキー。
+viewingFinance :: Tui -> FinanceTab -> Int -> Vty.Key -> EventM Name Tui ()
+viewingFinance t tab row key = void $ dispatch (financeKeys (language t)) key [] \case
+    FinanceNextTab -> put t {mode = ViewingFinance (nextFinanceTab tab) 0}
+    FinancePreviousTab -> put t {mode = ViewingFinance (previousFinanceTab tab) 0}
+    FinanceNext -> put t {mode = ViewingFinance tab (moveSelection count 1 row)}
+    FinancePrevious -> put t {mode = ViewingFinance tab (moveSelection count (-1) row)}
+    FinancePageNext -> put t {mode = ViewingFinance tab (moveSelection count 10 row)}
+    FinancePagePrevious -> put t {mode = ViewingFinance tab (moveSelection count (-10) row)}
+    FinanceFilter ->
+        put
+            t {
+                mode =
+                    Filtering
+                        (FinanceFilterTarget tab row)
+                        (editorText FilterField (Just 1) (financeQuery t))
+                , notice = Nothing
+                }
+    FinanceApprove -> case drop row (financeRows screen) of
+        r : _
+            | Just ref <- financeRef r ->
+                put t {mode = Confirming ref (ViewingFinance tab row), notice = Nothing}
+        _ -> pure ()
+    FinanceExplain -> traverse_ (explain t) (listToMaybe (drop row (financeRows screen)) >>= financeSubject)
+    FinanceOpenMaster -> put (openMaster t)
+    FinanceOpenManagement -> put (openManagement t)
+    FinanceOpenExport -> put (openExport t)
+    FinanceHelp -> put t {helpOpen = True}
+    FinanceClose -> put t {mode = Browsing, notice = Nothing}
+    FinanceQuit -> halt
     where
-        browse t key = void $ dispatch (journalKeys (language t)) key [] \case
-            Quit -> halt
-            JournalNext -> put t {selected = min (length (rows t) - 1) (selected t + 1)}
-            JournalPrevious -> put t {selected = max 0 (selected t - 1)}
-            NewTransaction ->
-                put t {mode = fillOut TransactionForm ToJournal (transactionFields (today t)), notice = Nothing}
-            ReverseSelected -> case drop (selected t) (rows t) of
-                row : _ ->
+        screen = finance t tab
+        count = length (financeRows screen)
+
+
+-- | 管理会計画面のキー。
+viewingManagement
+    :: Tui -> ManagementTab -> Int -> ManagementSelection -> Vty.Key -> EventM Name Tui ()
+viewingManagement t tab row selection key =
+    void $ dispatch (managementKeys (language t)) key [] \case
+        ManagementNextTab -> put t {mode = ViewingManagement (nextManagementTab tab) 0 selection}
+        ManagementPreviousTab ->
+            put t {mode = ViewingManagement (previousManagementTab tab) 0 selection}
+        ManagementNext -> put t {mode = ViewingManagement tab (moveSelection count 1 row) selection}
+        ManagementPrevious ->
+            put t {mode = ViewingManagement tab (moveSelection count (-1) row) selection}
+        ManagementPageNext ->
+            put t {mode = ViewingManagement tab (moveSelection count 10 row) selection}
+        ManagementPagePrevious ->
+            put t {mode = ViewingManagement tab (moveSelection count (-10) row) selection}
+        ManagementPeriodNext -> reselect selection {selPeriod = cycleSelection optionsPeriods (selPeriod selection) 1}
+        ManagementPeriodPrevious ->
+            reselect selection {selPeriod = cycleSelection optionsPeriods (selPeriod selection) (-1)}
+        ManagementAccountNext ->
+            reselect selection {selAccount = cycleSelection optionsAccounts (selAccount selection) 1}
+        ManagementAccountPrevious ->
+            reselect selection {selAccount = cycleSelection optionsAccounts (selAccount selection) (-1)}
+        ManagementDepartmentNext ->
+            reselect selection {selDepartment = cycleSelection optionsDepartments (selDepartment selection) 1}
+        ManagementDepartmentPrevious ->
+            reselect
+                selection {selDepartment = cycleSelection optionsDepartments (selDepartment selection) (-1)}
+        ManagementEditionNext ->
+            reselect selection {selEdition = cycleSelection editionOptions (selEdition selection) 1}
+        ManagementBudgetNext ->
+            reselect
+                selection {
+                    selBudget = cycleSelection budgetOptions (selBudget selection) 1
+                    , selEdition = Nothing
+                    }
+        ManagementMakeDraft -> case tab of
+            RecurringTab' ->
+                traverse_
+                    (draftSelected . rovOccurrence)
+                    (listToMaybe (drop row (managementOccurrences (today t) (bookState t))))
+            ReversalTab' ->
+                traverse_
+                    (draftTakedown . rpvEntry)
+                    (listToMaybe (drop row (managementReversals (today t) (bookState t))))
+            _ -> pure ()
+        ManagementOpenMaster -> put (openMaster t)
+        ManagementHelp -> put t {helpOpen = True}
+        ManagementClose -> put t {mode = ViewingFinance ManagementTab 0, notice = Nothing}
+        ManagementQuit -> halt
+    where
+        screen = management t tab selection
+        count = length (msRows screen)
+        options = managementOptions (today t) (bookState t)
+        optionsPeriods = moPeriods options
+        optionsAccounts = map fst (moAccounts options)
+        optionsDepartments = map fst (moDepartments options)
+        budgets = findAllBudgets (bookManagement (bookState t))
+        budgetOptions = map budgetId budgets
+        editionOptions =
+            foldMap (zipWith const [0 ..] . toList . budgetEditions) (selectedBudget selection (bookState t))
+        reselect next = put t {mode = ViewingManagement tab 0 next, notice = Nothing}
+        -- 作るのは下書きだけで、確定は仕訳の画面で行う
+        draftSelected occurrence =
+            let
+                shownId = displayRecurringIn (bookManagement (bookState t)) (occurrenceRecurring occurrence)
+                request = DraftOccurrenceRequest shownId (occurrenceDay occurrence) []
+                made = showDraftMade (language t) (T.show (occurrenceDay occurrence)) . responseOccurrenceEntry
+            in
+                drafting (\env s -> fmap made <$> draftOccurrence env s request)
+        draftTakedown original =
+            let
+                shownId = displayEntryIn (bookLedger (bookState t)) (entryId original)
+                made x = sayDraftMade (language t) (responseReversalEntry x) shownId
+            in
+                drafting (\env s -> fmap made <$> draftReversal env s (DraftReversalRequest shownId))
+        drafting useCase = transit t RecordingTransaction do
+            result <- runUseCase (openedBook t) useCase
+            pure \current -> case result of
+                Right (next, said) ->
+                    current {openedBook = next, notice = Just (Notice Succeeded [said])}
+                Left err ->
+                    current {
+                        notice =
+                            Just (presentFailure (language current) (labelsFor (bookState current)) err)
+                        }
+
+
+-- | 出力ウィザードのキー。
+exporting
+    :: Tui -> WizardState -> Editor Text Name -> Vty.Key -> [Vty.Modifier] -> EventM Name Tui ()
+exporting t state editor key mods
+    -- 保存場所の行では文字入力を優先する（移動・確定・取消だけ操作として扱う）
+    | wzRow state == 2
+    , key `notElem` [Vty.KUp, Vty.KDown, Vty.KEnter, Vty.KEsc] = do
+        editor' <- nestEventM' editor (handleEditorEvent (VtyEvent (Vty.EvKey key mods)))
+        put t {mode = Exporting state editor'}
+    | otherwise =
+        void $ dispatch (wizardKeys (language t)) key [] \case
+            WizardPrevious -> put t {mode = Exporting (moveWizardRow (-1) state) editor}
+            WizardNext -> put t {mode = Exporting (moveWizardRow 1 state) editor}
+            WizardValuePrevious -> changeValue (-1)
+            WizardValueNext -> changeValue 1
+            WizardConfirm
+                | wzRow state == 3 -> writeWizard t state editor
+                | otherwise -> put t {mode = Exporting (moveWizardRow 1 state) editor}
+            WizardOpenMaster -> put (openMaster t)
+            WizardHelp -> put t {helpOpen = True}
+            WizardClose -> put t {mode = Browsing, notice = Nothing}
+            WizardQuit -> halt
+    where
+        changeValue delta = case wzRow state of
+            0 ->
+                let
+                    state' = cyclePurpose delta state
+                    destination =
+                        takeDirectory (openedRoot (openedBook t))
+                            </> T.unpack
+                                (defaultDestinationName (fromEnum (wzPurpose state')))
+                in
                     put
-                        t {mode = fillOut ReversalForm ToJournal (reversalFields (rowRef row) (today t)), notice = Nothing}
-                [] -> pure ()
-            ExplainSelected -> case drop (selected t) (rows t) of
-                row : _
-                    | Right ref <- resolveNodeRef (bookState t) (rowRef row) -> explain t (RecordSubject ref)
-                _ -> pure ()
-            OpenFinance -> put t {mode = ViewingFinance DashboardTab 0, notice = Nothing}
-            OpenManagement -> put (openManagement t)
-            OpenExport -> put (openExport t)
-            FilterJournal ->
-                put
-                    t {
-                        mode = Filtering JournalFilterTarget (editorText FilterField (Just 1) (journalQuery t))
-                        , notice = Nothing
-                        }
-            JournalPageNext ->
-                put t {selected = min (max 0 (length (rows t) - 1)) (selected t + 10)}
-            JournalPagePrevious -> put t {selected = max 0 (selected t - 10)}
-            ApproveSelected -> case drop (selected t) (rows t) of
-                row : _
-                    | rowDraft row -> put t {mode = Confirming (rowRef row) Browsing, notice = Nothing}
-                _ -> pure ()
-            StartSignIn -> signInHere t
-            StartSignOut -> signOutHere t
-            JournalHelp -> put t {helpOpen = True}
-            OpenSettings -> put t {mode = Setting minBound (prefs t), notice = Nothing}
-            OpenMasterFromJournal -> put (openMaster t)
-            -- 準備完了の知らせを受けるまでは開かず、進み具合か使えない理由を示す（FR-SRH-013）
-            OpenExplore -> case explorer t of
-                Right _ -> put t {mode = Exploring (editorText ExploreField (Just 1) mempty) [] [] 0, notice = Nothing}
-                Left said -> put t {notice = Just said}
-        viewingFinance t tab row key = void $ dispatch (financeKeys (language t)) key [] \case
-            FinanceNextTab -> put t {mode = ViewingFinance (nextFinanceTab tab) 0}
-            FinancePreviousTab -> put t {mode = ViewingFinance (previousFinanceTab tab) 0}
-            FinanceNext -> put t {mode = ViewingFinance tab (moveSelection count 1 row)}
-            FinancePrevious -> put t {mode = ViewingFinance tab (moveSelection count (-1) row)}
-            FinancePageNext -> put t {mode = ViewingFinance tab (moveSelection count 10 row)}
-            FinancePagePrevious -> put t {mode = ViewingFinance tab (moveSelection count (-10) row)}
-            FinanceFilter ->
-                put
-                    t {
-                        mode =
-                            Filtering
-                                (FinanceFilterTarget tab row)
-                                (editorText FilterField (Just 1) (financeQuery t))
-                        , notice = Nothing
-                        }
-            FinanceApprove -> case drop row (financeRows screen) of
-                r : _
-                    | Just ref <- financeRef r ->
-                        put t {mode = Confirming ref (ViewingFinance tab row), notice = Nothing}
-                _ -> pure ()
-            FinanceExplain -> traverse_ (explain t) (listToMaybe (drop row (financeRows screen)) >>= financeSubject)
-            FinanceOpenMaster -> put (openMaster t)
-            FinanceOpenManagement -> put (openManagement t)
-            FinanceOpenExport -> put (openExport t)
-            FinanceHelp -> put t {helpOpen = True}
-            FinanceClose -> put t {mode = Browsing, notice = Nothing}
-            FinanceQuit -> halt
-            where
-                screen = finance t tab
-                count = length (financeRows screen)
-        viewingManagement t tab row selection key =
-            void $ dispatch (managementKeys (language t)) key [] \case
-                ManagementNextTab -> put t {mode = ViewingManagement (nextManagementTab tab) 0 selection}
-                ManagementPreviousTab ->
-                    put t {mode = ViewingManagement (previousManagementTab tab) 0 selection}
-                ManagementNext -> put t {mode = ViewingManagement tab (moveSelection count 1 row) selection}
-                ManagementPrevious ->
-                    put t {mode = ViewingManagement tab (moveSelection count (-1) row) selection}
-                ManagementPageNext ->
-                    put t {mode = ViewingManagement tab (moveSelection count 10 row) selection}
-                ManagementPagePrevious ->
-                    put t {mode = ViewingManagement tab (moveSelection count (-10) row) selection}
-                ManagementPeriodNext -> reselect selection {selPeriod = cycleSelection optionsPeriods (selPeriod selection) 1}
-                ManagementPeriodPrevious ->
-                    reselect selection {selPeriod = cycleSelection optionsPeriods (selPeriod selection) (-1)}
-                ManagementAccountNext ->
-                    reselect selection {selAccount = cycleSelection optionsAccounts (selAccount selection) 1}
-                ManagementAccountPrevious ->
-                    reselect selection {selAccount = cycleSelection optionsAccounts (selAccount selection) (-1)}
-                ManagementDepartmentNext ->
-                    reselect selection {selDepartment = cycleSelection optionsDepartments (selDepartment selection) 1}
-                ManagementDepartmentPrevious ->
-                    reselect
-                        selection {selDepartment = cycleSelection optionsDepartments (selDepartment selection) (-1)}
-                ManagementEditionNext ->
-                    reselect selection {selEdition = cycleSelection editionOptions (selEdition selection) 1}
-                ManagementBudgetNext ->
-                    reselect
-                        selection {
-                            selBudget = cycleSelection budgetOptions (selBudget selection) 1
-                            , selEdition = Nothing
+                        t {
+                            mode =
+                                Exporting
+                                    state'
+                                    (editorText FilterField (Just 1) (T.pack destination))
                             }
-                ManagementMakeDraft -> case tab of
-                    RecurringTab' ->
-                        traverse_
-                            (draftSelected . rovOccurrence)
-                            (listToMaybe (drop row (managementOccurrences (today t) (bookState t))))
-                    ReversalTab' ->
-                        traverse_
-                            (draftTakedown . rpvEntry)
-                            (listToMaybe (drop row (managementReversals (today t) (bookState t))))
-                    _ -> pure ()
-                ManagementOpenMaster -> put (openMaster t)
-                ManagementHelp -> put t {helpOpen = True}
-                ManagementClose -> put t {mode = ViewingFinance ManagementTab 0, notice = Nothing}
-                ManagementQuit -> halt
-            where
-                screen = management t tab selection
-                count = length (msRows screen)
-                options = managementOptions (today t) (bookState t)
-                optionsPeriods = moPeriods options
-                optionsAccounts = map fst (moAccounts options)
-                optionsDepartments = map fst (moDepartments options)
-                budgets = findAllBudgets (bookManagement (bookState t))
-                budgetOptions = map budgetId budgets
-                editionOptions =
-                    foldMap (zipWith const [0 ..] . toList . budgetEditions) (selectedBudget selection (bookState t))
-                reselect next = put t {mode = ViewingManagement tab 0 next, notice = Nothing}
-                -- 作るのは下書きだけで、確定は仕訳の画面で行う
-                draftSelected occurrence =
-                    let
-                        shownId = displayRecurringIn (bookManagement (bookState t)) (occurrenceRecurring occurrence)
-                        request = DraftOccurrenceRequest shownId (occurrenceDay occurrence) []
-                        made = showDraftMade (language t) (T.show (occurrenceDay occurrence)) . responseOccurrenceEntry
-                    in
-                        drafting (\env s -> fmap made <$> draftOccurrence env s request)
-                draftTakedown original =
-                    let
-                        shownId = displayEntryIn (bookLedger (bookState t)) (entryId original)
-                        made x = sayDraftMade (language t) (responseReversalEntry x) shownId
-                    in
-                        drafting (\env s -> fmap made <$> draftReversal env s (DraftReversalRequest shownId))
-                drafting useCase = transit t RecordingTransaction do
-                    result <- runUseCase (openedBook t) useCase
-                    pure \current -> case result of
-                        Right (next, said) ->
-                            current {openedBook = next, notice = Just (Notice Succeeded [said])}
-                        Left err ->
-                            current {
-                                notice =
-                                    Just (presentFailure (language current) (labelsFor (bookState current)) err)
-                                }
-        exporting t state editor key mods
-            -- 保存場所の行では文字入力を優先する（移動・確定・取消だけ操作として扱う）
-            | wzRow state == 2
-            , key `notElem` [Vty.KUp, Vty.KDown, Vty.KEnter, Vty.KEsc] = do
-                editor' <- nestEventM' editor (handleEditorEvent (VtyEvent (Vty.EvKey key mods)))
-                put t {mode = Exporting state editor'}
-            | otherwise =
-                void $ dispatch (wizardKeys (language t)) key [] \case
-                    WizardPrevious -> put t {mode = Exporting (moveWizardRow (-1) state) editor}
-                    WizardNext -> put t {mode = Exporting (moveWizardRow 1 state) editor}
-                    WizardValuePrevious -> changeValue (-1)
-                    WizardValueNext -> changeValue 1
-                    WizardConfirm
-                        | wzRow state == 3 -> writeWizard t state editor
-                        | otherwise -> put t {mode = Exporting (moveWizardRow 1 state) editor}
-                    WizardOpenMaster -> put (openMaster t)
-                    WizardHelp -> put t {helpOpen = True}
-                    WizardClose -> put t {mode = Browsing, notice = Nothing}
-                    WizardQuit -> halt
-            where
-                changeValue delta = case wzRow state of
-                    0 ->
-                        let
-                            state' = cyclePurpose delta state
-                            destination =
-                                takeDirectory (openedRoot (openedBook t))
-                                    </> T.unpack
-                                        (defaultDestinationName (fromEnum (wzPurpose state')))
-                        in
-                            put
-                                t {
-                                    mode =
-                                        Exporting
-                                            state'
-                                            (editorText FilterField (Just 1) (T.pack destination))
-                                    }
-                    1 -> put t {mode = Exporting (cyclePeriod delta state) editor}
-                    _ -> pure ()
-        writeWizard t state editor = case wzDocument screen of
-            Nothing ->
+            1 -> put t {mode = Exporting (cyclePeriod delta state) editor}
+            _ -> pure ()
+
+
+-- | ウィザードの選択のとおりにファイルへ書き出す。
+writeWizard :: Tui -> WizardState -> Editor Text Name -> EventM Name Tui ()
+writeWizard t state editor = case wzDocument screen of
+    Nothing ->
+        put
+            t {
+                notice =
+                    Just
+                        ( Notice
+                            Failed
+                            [wizardText (language t) (WriteFailed (wzPreviewTitle screen))]
+                        )
+                }
+    Just document -> do
+        result <-
+            liftIO
+                ( writeExport
+                    (openedRoot (openedBook t))
+                    destination
+                    (renderExport (presentExportWarnings (language t) document) document)
+                )
+        case result of
+            Right () ->
+                put
+                    t {
+                        mode = Browsing
+                        , notice =
+                            Just
+                                ( Notice
+                                    Succeeded
+                                    [ wizardText
+                                        (language t)
+                                        ( maybe
+                                            (WroteFile (T.pack destination))
+                                            (WriteSucceeded (T.pack destination))
+                                            (documentRows document)
+                                        )
+                                    ]
+                                )
+                        }
+            Left err ->
                 put
                     t {
                         notice =
                             Just
                                 ( Notice
                                     Failed
-                                    [wizardText (language t) (WriteFailed (wzPreviewTitle screen))]
+                                    [presentExportFileError (language t) err]
                                 )
                         }
-            Just document -> do
-                result <-
-                    liftIO
-                        ( writeExport
-                            (openedRoot (openedBook t))
-                            destination
-                            (renderExport (presentExportWarnings (language t) document) document)
-                        )
-                case result of
-                    Right () ->
+    where
+        screen = wizard t state editor
+        destination = T.unpack (T.strip (T.concat (getEditContents editor)))
+
+
+-- | 絞り込みの入力。
+filtering
+    :: Tui -> FilterTarget -> Editor Text Name -> Vty.Key -> [Vty.Modifier] -> EventM Name Tui ()
+filtering t target editor key mods
+    | isSubmitKey key mods =
+        let
+            query = T.strip (T.concat (getEditContents editor))
+        in
+            case target of
+                JournalFilterTarget -> put t {journalQuery = query, selected = 0, mode = Browsing}
+                FinanceFilterTarget tab _ ->
+                    put t {financeQuery = query, mode = ViewingFinance tab 0}
+    | key == Vty.KEsc = case target of
+        JournalFilterTarget -> put t {mode = Browsing}
+        FinanceFilterTarget tab row -> put t {mode = ViewingFinance tab row}
+    | key == Vty.KEnter = pure ()
+    | otherwise = do
+        edited <- nestEventM' editor (handleEditorEvent (VtyEvent (Vty.EvKey key mods)))
+        put t {mode = Filtering target edited}
+
+
+-- | 下書きを確定するかの確認。
+confirming :: Tui -> Text -> Mode -> Vty.Key -> EventM Name Tui ()
+confirming t ref back key = case key of
+    Vty.KEsc -> put t {mode = back, notice = Nothing}
+    Vty.KEnter -> transit t RecordingTransaction do
+        result <-
+            runUseCase (openedBook t) (\env s -> postJournal env s (PostJournalRequest ref []))
+        pure \current -> case result of
+            Right (next, _) ->
+                current {
+                    openedBook = next
+                    , mode = back
+                    , notice =
+                        Just
+                            ( Notice
+                                Succeeded
+                                [journalText (language current) (Approved ref)]
+                            )
+                    }
+            Left err ->
+                current {
+                    mode = back
+                    , notice =
+                        Just
+                            ( presentFailure
+                                (language current)
+                                (labelsFor (bookState current))
+                                err
+                            )
+                    }
+    _ -> pure ()
+
+
+-- | 関係は Tx の履歴から作るので時間がかかりうる。遷移として待つ
+explain :: Tui -> ExplainSubject -> EventM Name Tui ()
+explain t subject = transitWith t TracingGrounds do
+    let
+        projected = projectTrace (openedTxHistory (openedBook t))
+    _ <- evaluate projected
+    pure . (,Nothing) $ \current -> case projected of
+        Right projection ->
+            current {mode = Explaining projection (startTrail subject) (mode current), notice = Nothing}
+        Left e ->
+            current {notice = Just (Notice Failed [presentTraceError (language current) (bookState current) e])}
+
+
+-- | 説明の画面のキー。
+explaining :: Tui -> TraceProjection -> Trail -> Mode -> Vty.Key -> EventM Name Tui ()
+explaining t projection trail back key = void $ dispatch (explainKeys (language t)) key [] \case
+    ExplainPrevious -> move (-1)
+    ExplainNext -> move 1
+    ExplainPagePrevious -> move (-10)
+    ExplainPageNext -> move 10
+    ExplainFollow -> put t {mode = Explaining projection (followTrail lines' trail) back}
+    ExplainBack -> put t {mode = maybe back (\previous -> Explaining projection previous back) (backTrail trail)}
+    ExplainHelp -> put t {helpOpen = True}
+    ExplainQuit -> halt
+    where
+        lines' = explained t projection trail
+        move step = put t {mode = Explaining projection (moveTrail step lines' trail) back}
+
+
+-- | 予定は Tx の履歴（記録した Tx の対応付け）から作るので、遷移として待つ
+openSchedule :: Tui -> Contract -> EventM Name Tui ()
+openSchedule t contract = transitWith t DerivingSchedule do
+    let
+        found =
+            [ view
+            | view <- scheduleViews (today t) Nothing (openedTxHistory (openedBook t)) (bookState t)
+            , contractId (viewContract view) == contractId contract
+            ]
+    _ <- evaluate (length (foldMap (either (const []) id . viewLines) found))
+    pure . (,Nothing) $ \current -> case found of
+        view : _ ->
+            current {
+                mode =
+                    Scheduling
+                        (startTimeline (timelineRows (language current) (bookState current) (txIds current) view) view)
+                        (mode current)
+                , notice = Nothing
+                }
+        [] ->
+            current {
+                notice =
+                    Just (Notice Failed [sayNoTerms (language current) (contractTitle (contractContent contract))])
+                }
+
+
+-- | 返済の予定の画面のキー。
+scheduling :: Tui -> Timeline [Text] -> Mode -> Vty.Key -> EventM Name Tui ()
+scheduling t timeline back key = void $ dispatch (timelineKeys (language t)) key [] \case
+    TimelinePrevious -> move (-1)
+    TimelineNext -> move 1
+    TimelinePagePrevious -> move (-10)
+    TimelinePageNext -> move 10
+    TimelineFold -> put t {mode = Scheduling (foldTimeline shownRows timeline) back}
+    TimelineNextDue -> put t {mode = Scheduling (seekNextDue rowsOf timeline) back}
+    TimelineRecord -> case take 1 (drop (timelineSelected timeline) shownRows) >>= foldMap pure . tlRecordedIn of
+        [] -> put t {mode = Scheduling (showRecord [sayNoRecord lang] timeline) back}
+        tx : _ -> transitWith t TracingGrounds do
+            let
+                shownRecord = recordedLines lang (timeZone t) (openedBook t) tx
+            _ <- evaluate (sum (map T.length shownRecord))
+            pure (\current -> current {mode = Scheduling (showRecord shownRecord timeline) back}, Nothing)
+    TimelineEntry -> case take 1 (drop (timelineSelected timeline) shownRows) >>= foldMap pure . tlEntry of
+        [] -> put t {notice = Just (Notice Failed [sayNoEntryMatched lang])}
+        entry : _ -> explain t (RecordSubject (EntityNode (RefJournal entry)))
+    TimelineHelp -> put t {helpOpen = True}
+    TimelineBack -> put t {mode = back, notice = Nothing}
+    TimelineQuit -> halt
+    where
+        lang = language t
+        rowsOf = timelineRows lang (bookState t) (txIds t) (timelineSchedule timeline)
+        shownRows = rowsOf (timelineOpened timeline)
+        move step = put t {mode = Scheduling (moveTimeline step shownRows timeline) back}
+
+
+-- | 探索検索の画面のキー。
+exploring
+    :: Tui
+    -> Editor Text Name
+    -> [Text]
+    -> [ExploreHitView]
+    -> Int
+    -> Vty.Key
+    -> [Vty.Modifier]
+    -> EventM Name Tui ()
+exploring t editor header hits chosen key mods = do
+    handled <- dispatch (exploreKeys lang) key mods \case
+        CloseExplore -> put t {mode = Browsing, notice = Nothing}
+        NextCandidate ->
+            put t {mode = Exploring editor header hits (moveSelection (length hits) 1 chosen)}
+        PreviousCandidate ->
+            put t {mode = Exploring editor header hits (moveSelection (length hits) (-1) chosen)}
+        OpenCandidate -> case drop chosen hits of
+            hit : _ -> case hitViewTarget hit of
+                JournalTarget ref ->
+                    put
+                        t {
+                            journalQuery = mempty
+                            , selected =
+                                fromMaybe 0 (findIndex ((== ref) . rowRef) (rows t {journalQuery = mempty}))
+                            , mode = Browsing
+                            , notice = Nothing
+                            }
+                EvidenceTarget ref ->
+                    put
+                        t {
+                            financeQuery = ref
+                            , mode = ViewingFinance EvidenceCheckTab 0
+                            , notice = Nothing
+                            }
+            [] -> pure ()
+        RunSearch -> case (mkExploreQuery (T.concat (getEditContents editor)) defaultExploreLimit, explorer t) of
+            (Left err, _) -> put t {notice = Just (Notice Failed [presentQueryError lang err])}
+            (_, Left said) -> put t {notice = Just said}
+            (Right query, Right (documents, ask)) -> transitWith t Searching do
+                answer <- measure (openedTiming (openedBook t)) Querying (ask query)
+                (,either (const Nothing) (Just . length) answer) <$> pure \current -> case (mode current, answer) of
+                    (Exploring e _ _ _, Right candidates) ->
+                        let
+                            view = matchCandidates documents candidates
+                        in
+                            current {
+                                mode =
+                                    Exploring
+                                        e
+                                        (presentExploreHeader lang Reflecting view)
+                                        (presentExploreHits lang (bookState current) view)
+                                        0
+                                , notice = Nothing
+                                }
+                    (_, Left why) -> current {notice = Just (Notice Failed (presentUnavailable lang why))}
+                    _ -> current
+    unless handled do
+        edited <- nestEventM' editor (handleEditorEvent (VtyEvent (Vty.EvKey key mods)))
+        put t {mode = Exploring edited header hits chosen}
+    where
+        lang = language t
+
+
+-- | マスタ画面のキー。
+viewing :: Tui -> MasterTab -> Int -> Vty.Key -> EventM Name Tui ()
+viewing t tab row key = void $ dispatch (masterKeys (language t) tab) key [] \case
+    NextTab -> put t {mode = Viewing (nextTab tab) 0}
+    PreviousTab -> put t {mode = Viewing (previousTab tab) 0}
+    MasterNext -> put t {mode = Viewing tab (moveSelection count 1 row)}
+    MasterPrevious -> put t {mode = Viewing tab (moveSelection count (-1) row)}
+    MasterHelp -> put t {helpOpen = True}
+    CloseMaster -> put t {mode = Browsing, notice = Nothing}
+    QuitFromMaster -> halt
+    ScheduleItem -> case itemAt screen row of
+        Just (ContractItem _ shownContract _) -> openSchedule t (rowContract shownContract)
+        Just (PaymentItem _ contract) -> openSchedule t contract
+        _ -> pure ()
+    CompleteItem
+        | Just (PaymentItem _ _) <- itemAt screen row ->
+            put t {notice = Just (Notice Failed [paidByMatchingText (language t)])}
+    -- 編集の操作：選んだ行の項目の入力欄を開き、閉じたらこの行に戻る（FR-MST-008）
+    action -> case masterForm (today t) tab (itemAt screen row) action of
+        Just (Opening kind fields) -> put t {mode = fillOut kind (ToMaster tab row) fields, notice = Nothing}
+        Nothing -> pure ()
+    where
+        screen = master t tab
+        count = length (masterRows screen)
+
+
+-- | 取引の記録の確認画面のキー。
+confirmingForm
+    :: Ord f
+    => Tui
+    -> FormKind f
+    -> Back
+    -> FocusRing Name
+    -> [(f, Editor Text Name)]
+    -> Vty.Key
+    -> EventM Name Tui ()
+confirmingForm t kind back ring fields = \case
+    Vty.KEsc -> put t {mode = Filling kind back ring fields Nothing, notice = Nothing}
+    Vty.KEnter -> submitForm t kind back ring fields
+    _ -> pure ()
+
+
+-- | 入力欄の内容を送る。できなければ入力欄に戻す。
+submitForm
+    :: Ord f
+    => Tui
+    -> FormKind f
+    -> Back
+    -> FocusRing Name
+    -> [(f, Editor Text Name)]
+    -> EventM Name Tui ()
+submitForm t kind back ring fields =
+    transit t (formActivity kind) do
+        (next, said) <- submit (language t) (openedBook t) kind form
+        traverse_ (reindex t) next
+        pure \current -> case next of
+            Just s ->
+                current {
+                    openedBook = s
+                    , mode = backMode back
+                    , notice = Just said
+                    , pulse = checked (clock current) s (pulse current)
+                    }
+            Nothing ->
+                current {
+                    mode = Filling kind back ring fields Nothing
+                    , notice = Just said
+                    }
+    where
+        form = Map.fromList [(f, T.concat (getEditContents e)) | (f, e) <- fields]
+
+
+-- | 入力欄の画面のキー。
+fillForm
+    :: Ord f
+    => Tui
+    -> FormKind f
+    -> Back
+    -> FocusRing Name
+    -> [(f, Editor Text Name)]
+    -> Maybe Picking
+    -> Vty.Key
+    -> [Vty.Modifier]
+    -> EventM Name Tui ()
+fillForm t kind back ring fields picking key mods = case (context, picking) of
+    -- 一覧から選んでいる：↑↓ で選び、Enter で欄に入れ、Esc で閉じる
+    (Just (i, l, typed), Just p) -> do
+        let
+            (items, index, again) = case p of
+                Suggesting n -> (suggestions t l typed, n, Suggesting)
+                Consulting n -> (lookupItems (consulted t l), n, Consulting)
+            pickAt q = put t {mode = Filling kind back ring fields q}
+            acceptWith ring' = case drop index items of
+                item : _ ->
+                    put t {mode = Filling kind back ring' (fillIn i (itemValue item) fields) Nothing}
+                [] -> pickAt Nothing
+        handled <- dispatch (lookupKeys (language t)) key mods \case
+            PickPrevious -> pickAt (Just (again (moveSelection (length items) (-1) index)))
+            PickNext -> pickAt (Just (again (moveSelection (length items) 1 index)))
+            PickAccept -> acceptWith ring
+            PickAcceptNext -> acceptWith (focusNext ring)
+            PickAcceptPrevious -> acceptWith (focusPrev ring)
+            PickClose -> pickAt Nothing
+        -- 候補を選ぶ途中で文字を打てば、候補から欄に戻ってそのまま入力する（重ねたマスタでは受けない）
+        unless handled case p of
+            Suggesting _ -> edit t kind back ring fields key mods
+            Consulting _ -> pure ()
+    _ -> do
+        handled <- dispatch (formKeys (language t) (isJust context)) key mods \case
+            CancelForm
+                | hasBook t -> put t {mode = backMode back, notice = Nothing}
+                | otherwise -> halt
+            NextField -> put t {mode = Filling kind back (focusNext ring) fields Nothing}
+            PreviousField -> put t {mode = Filling kind back (focusPrev ring) fields Nothing}
+            -- 鍵のない帳簿のフォルダなら、先に復旧コードを示して確かめる（9.8.5）
+            SubmitForm
+                | BookForm <- kind
+                , isNothing (openedRepository (openedBook t))
+                , Right _ <- bookUseCase form -> do
+                    code <- liftIO newRecoveryCode
+                    check <- liftIO (chooseRecoveryCheck code)
+                    put t {mode = fillOut (RecoveryForm code check form) back recoveryFields, notice = Nothing}
+                | TransactionForm <- kind -> case transactionRequest form of
+                    Right request ->
                         put
                             t {
-                                mode = Browsing
-                                , notice =
-                                    Just
-                                        ( Notice
-                                            Succeeded
-                                            [ wizardText
-                                                (language t)
-                                                ( maybe
-                                                    (WroteFile (T.pack destination))
-                                                    (WriteSucceeded (T.pack destination))
-                                                    (documentRows document)
-                                                )
-                                            ]
-                                        )
+                                mode =
+                                    ConfirmingForm
+                                        kind
+                                        back
+                                        ring
+                                        fields
+                                        (presentTransactionConfirmation (language t) request)
+                                , notice = Nothing
                                 }
-                    Left err ->
+                    Left errors ->
                         put
                             t {
                                 notice =
                                     Just
-                                        ( Notice
-                                            Failed
-                                            [presentExportFileError (language t) err]
+                                        ( presentFieldErrors
+                                            (language t)
+                                            (fieldLabel (language t) TransactionForm)
+                                            errors
                                         )
                                 }
-            where
-                screen = wizard t state editor
-                destination = T.unpack (T.strip (T.concat (getEditContents editor)))
-        filtering t target editor key mods
-            | isSubmitKey key mods =
-                let
-                    query = T.strip (T.concat (getEditContents editor))
-                in
-                    case target of
-                        JournalFilterTarget -> put t {journalQuery = query, selected = 0, mode = Browsing}
-                        FinanceFilterTarget tab _ ->
-                            put t {financeQuery = query, mode = ViewingFinance tab 0}
-            | key == Vty.KEsc = case target of
-                JournalFilterTarget -> put t {mode = Browsing}
-                FinanceFilterTarget tab row -> put t {mode = ViewingFinance tab row}
-            | key == Vty.KEnter = pure ()
-            | otherwise = do
-                edited <- nestEventM' editor (handleEditorEvent event)
-                put t {mode = Filtering target edited}
-        confirming t ref back key = case key of
-            Vty.KEsc -> put t {mode = back, notice = Nothing}
-            Vty.KEnter -> transit t RecordingTransaction do
-                result <-
-                    runUseCase (openedBook t) (\env s -> postJournal env s (PostJournalRequest ref []))
-                pure \current -> case result of
-                    Right (next, _) ->
-                        current {
-                            openedBook = next
-                            , mode = back
-                            , notice =
-                                Just
-                                    ( Notice
-                                        Succeeded
-                                        [journalText (language current) (Approved ref)]
-                                    )
-                            }
-                    Left err ->
-                        current {
-                            mode = back
-                            , notice =
-                                Just
-                                    ( presentFailure
-                                        (language current)
-                                        (labelsFor (bookState current))
-                                        err
-                                    )
-                            }
-            _ -> pure ()
-        -- 関係は Tx の履歴から作るので時間がかかりうる。遷移として待つ
-        explain t subject = transitWith t TracingGrounds do
-            let
-                projected = projectTrace (openedTxHistory (openedBook t))
-            _ <- evaluate projected
-            pure . (,Nothing) $ \current -> case projected of
-                Right projection ->
-                    current {mode = Explaining projection (startTrail subject) (mode current), notice = Nothing}
-                Left e ->
-                    current {notice = Just (Notice Failed [presentTraceError (language current) (bookState current) e])}
-        explaining t projection trail back key = void $ dispatch (explainKeys (language t)) key [] \case
-            ExplainPrevious -> move (-1)
-            ExplainNext -> move 1
-            ExplainPagePrevious -> move (-10)
-            ExplainPageNext -> move 10
-            ExplainFollow -> put t {mode = Explaining projection (followTrail lines' trail) back}
-            ExplainBack -> put t {mode = maybe back (\previous -> Explaining projection previous back) (backTrail trail)}
-            ExplainHelp -> put t {helpOpen = True}
-            ExplainQuit -> halt
-            where
-                lines' = explained t projection trail
-                move step = put t {mode = Explaining projection (moveTrail step lines' trail) back}
-        -- 予定は Tx の履歴（記録した Tx の対応付け）から作るので、遷移として待つ
-        openSchedule t contract = transitWith t DerivingSchedule do
-            let
-                found =
-                    [ view
-                    | view <- scheduleViews (today t) Nothing (openedTxHistory (openedBook t)) (bookState t)
-                    , contractId (viewContract view) == contractId contract
-                    ]
-            _ <- evaluate (length (foldMap (either (const []) id . viewLines) found))
-            pure . (,Nothing) $ \current -> case found of
-                view : _ ->
-                    current {
-                        mode =
-                            Scheduling
-                                (startTimeline (timelineRows (language current) (bookState current) (txIds current) view) view)
-                                (mode current)
-                        , notice = Nothing
-                        }
-                [] ->
-                    current {
-                        notice =
-                            Just (Notice Failed [sayNoTerms (language current) (contractTitle (contractContent contract))])
-                        }
-        scheduling t timeline back key = void $ dispatch (timelineKeys (language t)) key [] \case
-            TimelinePrevious -> move (-1)
-            TimelineNext -> move 1
-            TimelinePagePrevious -> move (-10)
-            TimelinePageNext -> move 10
-            TimelineFold -> put t {mode = Scheduling (foldTimeline shownRows timeline) back}
-            TimelineNextDue -> put t {mode = Scheduling (seekNextDue rowsOf timeline) back}
-            TimelineRecord -> case take 1 (drop (timelineSelected timeline) shownRows) >>= foldMap pure . tlRecordedIn of
-                [] -> put t {mode = Scheduling (showRecord [sayNoRecord lang] timeline) back}
-                tx : _ -> transitWith t TracingGrounds do
-                    let
-                        shownRecord = recordedLines lang (timeZone t) (openedBook t) tx
-                    _ <- evaluate (sum (map T.length shownRecord))
-                    pure (\current -> current {mode = Scheduling (showRecord shownRecord timeline) back}, Nothing)
-            TimelineEntry -> case take 1 (drop (timelineSelected timeline) shownRows) >>= foldMap pure . tlEntry of
-                [] -> put t {notice = Just (Notice Failed [sayNoEntryMatched lang])}
-                entry : _ -> explain t (RecordSubject (EntityNode (RefJournal entry)))
-            TimelineHelp -> put t {helpOpen = True}
-            TimelineBack -> put t {mode = back, notice = Nothing}
-            TimelineQuit -> halt
-            where
-                lang = language t
-                rowsOf = timelineRows lang (bookState t) (txIds t) (timelineSchedule timeline)
-                shownRows = rowsOf (timelineOpened timeline)
-                move step = put t {mode = Scheduling (moveTimeline step shownRows timeline) back}
-        exploring t editor header hits chosen key mods = do
-            handled <- dispatch (exploreKeys lang) key mods \case
-                CloseExplore -> put t {mode = Browsing, notice = Nothing}
-                NextCandidate ->
-                    put t {mode = Exploring editor header hits (moveSelection (length hits) 1 chosen)}
-                PreviousCandidate ->
-                    put t {mode = Exploring editor header hits (moveSelection (length hits) (-1) chosen)}
-                OpenCandidate -> case drop chosen hits of
-                    hit : _ -> case hitViewTarget hit of
-                        JournalTarget ref ->
-                            put
-                                t {
-                                    journalQuery = mempty
-                                    , selected =
-                                        fromMaybe 0 (findIndex ((== ref) . rowRef) (rows t {journalQuery = mempty}))
-                                    , mode = Browsing
-                                    , notice = Nothing
-                                    }
-                        EvidenceTarget ref ->
-                            put
-                                t {
-                                    financeQuery = ref
-                                    , mode = ViewingFinance EvidenceCheckTab 0
-                                    , notice = Nothing
-                                    }
-                    [] -> pure ()
-                RunSearch -> case (mkExploreQuery (T.concat (getEditContents editor)) defaultExploreLimit, explorer t) of
-                    (Left err, _) -> put t {notice = Just (Notice Failed [presentQueryError lang err])}
-                    (_, Left said) -> put t {notice = Just said}
-                    (Right query, Right (documents, ask)) -> transitWith t Searching do
-                        answer <- measure (openedTiming (openedBook t)) Querying (ask query)
-                        (,either (const Nothing) (Just . length) answer) <$> pure \current -> case (mode current, answer) of
-                            (Exploring e _ _ _, Right candidates) ->
-                                let
-                                    view = matchCandidates documents candidates
-                                in
-                                    current {
-                                        mode =
-                                            Exploring
-                                                e
-                                                (presentExploreHeader lang Reflecting view)
-                                                (presentExploreHits lang (bookState current) view)
-                                                0
-                                        , notice = Nothing
-                                        }
-                            (_, Left why) -> current {notice = Just (Notice Failed (presentUnavailable lang why))}
-                            _ -> current
-            unless handled do
-                edited <- nestEventM' editor (handleEditorEvent event)
-                put t {mode = Exploring edited header hits chosen}
-            where
-                lang = language t
-        viewing t tab row key = void $ dispatch (masterKeys (language t) tab) key [] \case
-            NextTab -> put t {mode = Viewing (nextTab tab) 0}
-            PreviousTab -> put t {mode = Viewing (previousTab tab) 0}
-            MasterNext -> put t {mode = Viewing tab (moveSelection count 1 row)}
-            MasterPrevious -> put t {mode = Viewing tab (moveSelection count (-1) row)}
-            MasterHelp -> put t {helpOpen = True}
-            CloseMaster -> put t {mode = Browsing, notice = Nothing}
-            QuitFromMaster -> halt
-            ScheduleItem -> case itemAt screen row of
-                Just (ContractItem _ shownContract _) -> openSchedule t (rowContract shownContract)
-                Just (PaymentItem _ contract) -> openSchedule t contract
+                | otherwise -> submitForm t kind back ring fields
+            ChooseSuggestion -> case context of
+                Just (_, l, typed)
+                    | not (null (suggestions t l typed)) ->
+                        put t {mode = Filling kind back ring fields (Just (Suggesting 0))}
                 _ -> pure ()
-            CompleteItem
-                | Just (PaymentItem _ _) <- itemAt screen row ->
-                    put t {notice = Just (Notice Failed [paidByMatchingText (language t)])}
-            -- 編集の操作：選んだ行の項目の入力欄を開き、閉じたらこの行に戻る（FR-MST-008）
-            action -> case masterForm (today t) tab (itemAt screen row) action of
-                Just (Opening kind fields) -> put t {mode = fillOut kind (ToMaster tab row) fields, notice = Nothing}
+            -- 打った文字から始まる最初の項目を選んだ状態で開く
+            BrowseMaster -> case context of
+                Just (_, l, typed) ->
+                    let
+                        start = fromMaybe 0 (findIndex ((typed `T.isPrefixOf`) . itemValue) (lookupItems (consulted t l)))
+                    in
+                        put t {mode = Filling kind back ring fields (Just (Consulting start))}
                 Nothing -> pure ()
-            where
-                screen = master t tab
-                count = length (masterRows screen)
-        confirmingForm
-            :: Ord f
-            => Tui
-            -> FormKind f
-            -> Back
-            -> FocusRing Name
-            -> [(f, Editor Text Name)]
-            -> Vty.Key
-            -> EventM Name Tui ()
-        confirmingForm t kind back ring fields = \case
-            Vty.KEsc -> put t {mode = Filling kind back ring fields Nothing, notice = Nothing}
-            Vty.KEnter -> submitForm t kind back ring fields
-            _ -> pure ()
-        submitForm
-            :: Ord f
-            => Tui
-            -> FormKind f
-            -> Back
-            -> FocusRing Name
-            -> [(f, Editor Text Name)]
-            -> EventM Name Tui ()
-        submitForm t kind back ring fields =
-            transit t (formActivity kind) do
-                (next, said) <- submit (language t) (openedBook t) kind form
-                traverse_ (reindex t) next
-                pure \current -> case next of
-                    Just s ->
-                        current {
-                            openedBook = s
-                            , mode = backMode back
-                            , notice = Just said
-                            , pulse = checked (clock current) s (pulse current)
-                            }
-                    Nothing ->
-                        current {
-                            mode = Filling kind back ring fields Nothing
-                            , notice = Just said
-                            }
-            where
-                form = Map.fromList [(f, T.concat (getEditContents e)) | (f, e) <- fields]
-        fillForm
-            :: Ord f
-            => Tui
-            -> FormKind f
-            -> Back
-            -> FocusRing Name
-            -> [(f, Editor Text Name)]
-            -> Maybe Picking
-            -> Vty.Key
-            -> [Vty.Modifier]
-            -> EventM Name Tui ()
-        fillForm t kind back ring fields picking key mods = case (context, picking) of
-            -- 一覧から選んでいる：↑↓ で選び、Enter で欄に入れ、Esc で閉じる
-            (Just (i, l, typed), Just p) -> do
-                let
-                    (items, index, again) = case p of
-                        Suggesting n -> (suggestions t l typed, n, Suggesting)
-                        Consulting n -> (lookupItems (consulted t l), n, Consulting)
-                    pickAt q = put t {mode = Filling kind back ring fields q}
-                    acceptWith ring' = case drop index items of
-                        item : _ ->
-                            put t {mode = Filling kind back ring' (fillIn i (itemValue item) fields) Nothing}
-                        [] -> pickAt Nothing
-                handled <- dispatch (lookupKeys (language t)) key mods \case
-                    PickPrevious -> pickAt (Just (again (moveSelection (length items) (-1) index)))
-                    PickNext -> pickAt (Just (again (moveSelection (length items) 1 index)))
-                    PickAccept -> acceptWith ring
-                    PickAcceptNext -> acceptWith (focusNext ring)
-                    PickAcceptPrevious -> acceptWith (focusPrev ring)
-                    PickClose -> pickAt Nothing
-                -- 候補を選ぶ途中で文字を打てば、候補から欄に戻ってそのまま入力する（重ねたマスタでは受けない）
-                unless handled case p of
-                    Suggesting _ -> edit t kind back ring fields
-                    Consulting _ -> pure ()
-            _ -> do
-                handled <- dispatch (formKeys (language t) (isJust context)) key mods \case
-                    CancelForm
-                        | hasBook t -> put t {mode = backMode back, notice = Nothing}
-                        | otherwise -> halt
-                    NextField -> put t {mode = Filling kind back (focusNext ring) fields Nothing}
-                    PreviousField -> put t {mode = Filling kind back (focusPrev ring) fields Nothing}
-                    -- 鍵のない帳簿のフォルダなら、先に復旧コードを示して確かめる（9.8.5）
-                    SubmitForm
-                        | BookForm <- kind
-                        , isNothing (openedRepository (openedBook t))
-                        , Right _ <- bookUseCase form -> do
-                            code <- liftIO newRecoveryCode
-                            check <- liftIO (chooseRecoveryCheck code)
-                            put t {mode = fillOut (RecoveryForm code check form) back recoveryFields, notice = Nothing}
-                        | TransactionForm <- kind -> case transactionRequest form of
-                            Right request ->
-                                put
-                                    t {
-                                        mode =
-                                            ConfirmingForm
-                                                kind
-                                                back
-                                                ring
-                                                fields
-                                                (presentTransactionConfirmation (language t) request)
-                                        , notice = Nothing
-                                        }
-                            Left errors ->
-                                put
-                                    t {
-                                        notice =
-                                            Just
-                                                ( presentFieldErrors
-                                                    (language t)
-                                                    (fieldLabel (language t) TransactionForm)
-                                                    errors
-                                                )
-                                        }
-                        | otherwise -> submitForm t kind back ring fields
-                    ChooseSuggestion -> case context of
-                        Just (_, l, typed)
-                            | not (null (suggestions t l typed)) ->
-                                put t {mode = Filling kind back ring fields (Just (Suggesting 0))}
-                        _ -> pure ()
-                    -- 打った文字から始まる最初の項目を選んだ状態で開く
-                    BrowseMaster -> case context of
-                        Just (_, l, typed) ->
-                            let
-                                start = fromMaybe 0 (findIndex ((typed `T.isPrefixOf`) . itemValue) (lookupItems (consulted t l)))
-                            in
-                                put t {mode = Filling kind back ring fields (Just (Consulting start))}
-                        Nothing -> pure ()
-                -- 操作のキーでなければ、選んだ入力欄への入力
-                unless handled (edit t kind back ring fields)
-            where
-                context = lookupContext kind ring fields
-                form = Map.fromList [(f, T.concat (getEditContents e)) | (f, e) <- fields]
-        edit
-            :: Ord f
-            => Tui -> FormKind f -> Back -> FocusRing Name -> [(f, Editor Text Name)] -> EventM Name Tui ()
-        edit t kind back ring fields = do
-            edited <- traverse (editFocused (focusGetCurrent ring)) (zip [0 ..] fields)
-            put t {mode = Filling kind back ring edited Nothing}
-        -- 編集中の設定は保存せずに捨ててマスタ画面を開く
-        setting t row draft key = void $ dispatch (settingsKeys (language t)) key [] \case
-            SettingsHelp -> put t {helpOpen = True}
-            CancelSettings -> put t {mode = Browsing, notice = Nothing}
-            SettingsPrevious -> put t {mode = Setting (moveRow Previous row) draft}
-            SettingsNext -> put t {mode = Setting (moveRow Next row) draft}
-            ValuePrevious -> put t {mode = Setting row (adjust (map fst (actorNames t)) row Previous draft)}
-            ValueNext -> put t {mode = Setting row (adjust (map fst (actorNames t)) row Next draft)}
-            OpenMasterFromSettings -> put (openMaster t)
-            SaveSettings -> transit t SavingSettings do
-                saved <- savePreferences (prefsFile t) draft
-                -- 保存できなくても、終了するまでは選んだ設定を使う（そのことを知らせる）
-                pure \current ->
-                    current {
-                        prefs = draft
-                        , mode = Browsing
-                        , notice = Just (either (presentPreferencesError lang) (const (presentSaved lang)) saved)
-                        }
-                where
-                    lang = prefLanguage draft
-        editFocused :: Maybe Name -> (Int, (f, Editor Text Name)) -> EventM Name Tui (f, Editor Text Name)
-        editFocused current (i, (field, editor))
-            | current == Just (FieldName i) = (field,) <$> nestEventM' editor (handleEditorEvent event)
-            | otherwise = pure (field, editor)
+        -- 操作のキーでなければ、選んだ入力欄への入力
+        unless handled (edit t kind back ring fields key mods)
+    where
+        context = lookupContext kind ring fields
+        form = Map.fromList [(f, T.concat (getEditContents e)) | (f, e) <- fields]
+
+
+-- | 選んだ欄に、打った文字を入れる。
+edit
+    :: Ord f
+    => Tui
+    -> FormKind f
+    -> Back
+    -> FocusRing Name
+    -> [(f, Editor Text Name)]
+    -> Vty.Key
+    -> [Vty.Modifier]
+    -> EventM Name Tui ()
+edit t kind back ring fields key mods = do
+    edited <- traverse (editFocused key mods (focusGetCurrent ring)) (zip [0 ..] fields)
+    put t {mode = Filling kind back ring edited Nothing}
+
+
+-- | 編集中の設定は保存せずに捨ててマスタ画面を開く
+setting :: Tui -> SettingsRow -> Preferences -> Vty.Key -> EventM Name Tui ()
+setting t row draft key = void $ dispatch (settingsKeys (language t)) key [] \case
+    SettingsHelp -> put t {helpOpen = True}
+    CancelSettings -> put t {mode = Browsing, notice = Nothing}
+    SettingsPrevious -> put t {mode = Setting (moveRow Previous row) draft}
+    SettingsNext -> put t {mode = Setting (moveRow Next row) draft}
+    ValuePrevious -> put t {mode = Setting row (adjust (map fst (actorNames t)) row Previous draft)}
+    ValueNext -> put t {mode = Setting row (adjust (map fst (actorNames t)) row Next draft)}
+    OpenMasterFromSettings -> put (openMaster t)
+    SaveSettings -> transit t SavingSettings do
+        saved <- savePreferences (prefsFile t) draft
+        -- 保存できなくても、終了するまでは選んだ設定を使う（そのことを知らせる）
+        pure \current ->
+            current {
+                prefs = draft
+                , mode = Browsing
+                , notice = Just (either (presentPreferencesError lang) (const (presentSaved lang)) saved)
+                }
+        where
+            lang = prefLanguage draft
+
+
+-- | 選んでいる欄だけが、打った文字を受ける。
+editFocused
+    :: Vty.Key
+    -> [Vty.Modifier]
+    -> Maybe Name
+    -> (Int, (f, Editor Text Name))
+    -> EventM Name Tui (f, Editor Text Name)
+editFocused key mods current (i, (field, editor))
+    | current == Just (FieldName i) =
+        (field,) <$> nestEventM' editor (handleEditorEvent (VtyEvent (Vty.EvKey key mods)))
+    | otherwise = pure (field, editor)
 
 
 -- | この帳簿の、停止していない利用者（Actor ID と表示名）。

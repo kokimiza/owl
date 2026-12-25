@@ -425,6 +425,15 @@ spec = do
                 chooseSigner reg (Epoch 3) Nothing `shouldBe` Just alice
                 chooseApprover reg (Epoch 0) Nothing `shouldBe` Nothing
 
+        it "6.25.5 承認する利用者は登録の順ではなく Owner を優先し、Owner にパスキーがなければほかの利用者にする" $ do
+            let
+                bobOwns = [(plain, RegisterActor bob "Bob" Owner), (plain, RegisterActor alice "Alice" Member)]
+                withKey a n = (const (withProof n), AddCredential a (newCred n))
+            withRegistry (runAll (bobOwns <> [withKey bob 2, withKey alice 1])) $ \reg ->
+                chooseApprover reg e4 Nothing `shouldBe` Just bob
+            withRegistry (runAll (bobOwns <> [withKey alice 1])) $ \reg ->
+                chooseApprover reg e4 Nothing `shouldBe` Just alice
+
         it "AU10 祖先にないセッションを拒否する" $
             withRegistry seeded $ \reg ->
                 claimAt e5 peerA (hours 1) reg `shouldRejectWith` SessionInvalid SessionUnknown
