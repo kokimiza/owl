@@ -184,6 +184,12 @@ library
         Domain.Preservation.Retention
         Domain.Preservation.Classification
         Domain.Preservation.Compliance
+        Domain.Preservation.Compliance.Finding
+        Domain.Preservation.Compliance.Assessment
+        Domain.Preservation.Compliance.Shared
+        Domain.Preservation.Compliance.Electronic
+        Domain.Preservation.Compliance.Scanner
+        Domain.Preservation.Compliance.Disposal
         Domain.Preservation.Reassessment
         Domain.Preservation.Measure
         Domain.Preservation.Obligation

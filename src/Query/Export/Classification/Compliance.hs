@@ -117,7 +117,7 @@ complianceFields =
         , "TaxDocumentPreservation"
         ]
     , shown
-        "Domain.Preservation.Compliance.ComplianceAssessment"
+        "Domain.Preservation.Compliance.Assessment.ComplianceAssessment"
         [ "complianceEvaluatedAt"
         , "complianceEvidence"
         , "complianceFindings"
@@ -129,7 +129,7 @@ complianceFields =
         , "complianceSupersedes"
         ]
     , shown
-        "Domain.Preservation.Compliance.ComplianceResult"
+        "Domain.Preservation.Compliance.Finding.ComplianceResult"
         [ "Compliant"
         , "NeedsReview"
         , "NonCompliant"
@@ -137,16 +137,16 @@ complianceFields =
         , "NotEvaluated"
         , "PartiallyCompliant"
         ]
-    , shown "Domain.Preservation.Compliance.Finding" ["Satisfied", "Undetermined", "Unsatisfied"]
+    , shown "Domain.Preservation.Compliance.Finding.Finding" ["Satisfied", "Undetermined", "Unsatisfied"]
     , shown
-        "Domain.Preservation.Compliance.LocationFact"
+        "Domain.Preservation.Compliance.Finding.LocationFact"
         [ "factAvailability"
         , "factLocation"
         , "factObservedAt"
         , "factVerifiedAt"
         ]
     , shown
-        "Domain.Preservation.Compliance.Problem"
+        "Domain.Preservation.Compliance.Finding.Problem"
         [ "BaseSalesExceed"
         , "BaseSalesUnknown"
         , "ColorScanRequired"
@@ -174,7 +174,7 @@ complianceFields =
         , "VerificationStale"
         ]
     , shown
-        "Domain.Preservation.Compliance.Requirement"
+        "Domain.Preservation.Compliance.Finding.Requirement"
         [ "ClassifiedRequirement"
         , "DeclaredCondition"
         , "ObligationRequirement"
