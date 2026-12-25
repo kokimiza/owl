@@ -127,12 +127,16 @@ src/
     Book/{AuthoredTx,Revocation,Authorization}.hs               -- 記録の権限・失効の境界・承認の要る操作（6.22・6.25）
     Asset.hs  Asset/*.hs                                        -- 6.15。コマンドの振り分けと、その中の
                                                                 -- 償却の計算・評価・償却の実行・処分の判断
+    Contract.hs  Contract/*.hs                                  -- 6.34。契約・合意した条件・返済予定（Schedule/*）・
+                                                                -- 期日と仕訳の対応付け・期間への按分
+    Ingestion.hs  Ingestion/*.hs                                -- 列の対応・明細の一行・観測・一回分・照合の候補
+    Tax.hs  Tax/*.hs                                            -- 6.16。課税区分の判定・仕入税額控除・登録の確認
     Evidence.hs  Evidence/*.hs                                  -- 証憑の集約。コマンドの振り分けと、その中の
                                                                 -- 値オブジェクト・子エンティティ・判断
     Management.hs  Management/*.hs                              -- 6.24。コマンドの振り分けと、その中の
                                   --   エンティティ・値オブジェクト（Dimension Department Hierarchy Recurring Schedule Budget AllocationRule）・
                                   --   ドメインサービス（LineTagService RecurrenceService ReversalService AllocationService）・状態（State）
-    Taxpayer/{Profile,Method}.hs  LegalRule/  Tax.hs            -- 6.18・6.19・6.16
+    Taxpayer/{Profile,Method}.hs  LegalRule/                    -- 6.18・6.19
     Preservation/{Classification,Retention,Obligation,Measure,Practice,Compliance,Reassessment}.hs   -- 6.20
     Storage/{Provider,Location,OriginalCheck}.hs  Redaction.hs  Membership/   -- 6.21・9.15・6.22。Membership は集約で、
                                   --   振り分けの下に 鍵・構成員・状態・招待・管理・復旧

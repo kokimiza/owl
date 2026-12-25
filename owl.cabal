@@ -39,6 +39,15 @@ library
         Domain.Shared.Epoch
         Domain.Book.Account
         Domain.Contract
+        Domain.Contract.ApportionmentService
+        Domain.Contract.TermsService
+        Domain.Contract.Lifecycle
+        Domain.Contract.Content
+        Domain.Contract.Agreement
+        Domain.Contract.Record
+        Domain.Contract.State
+        Domain.Contract.Context
+        Domain.Contract.Matching
         Domain.Contract.CounterpartySchedule
         Domain.Contract.Purpose
         Domain.Contract.Apportionment

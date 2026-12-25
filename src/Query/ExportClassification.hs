@@ -461,7 +461,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Contract.AgreedTerms"
+            ( "Domain.Contract.Agreement.AgreedTerms"
             , fields
                 [ ("agreedAmendments", ExportField)
                 , ("agreedTerms", ExportField)
@@ -683,7 +683,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Contract.RecordedAmendment"
+            ( "Domain.Contract.Agreement.RecordedAmendment"
             , fields
                 [ ("amendmentReason", ExportField)
                 , ("recordedAmendment", ExportField)
@@ -707,13 +707,13 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Contract.BillingCycle"
+            ( "Domain.Contract.Content.BillingCycle"
             , fields
                 [ ("BillingCycle", ExportField)
                 ]
             )
         ,
-            ( "Domain.Contract.Contract"
+            ( "Domain.Contract.Record.Contract"
             , fields
                 [ ("contractApportionments", ExportField)
                 , ("contractContent", ExportField)
@@ -725,7 +725,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Contract.ContractInput"
+            ( "Domain.Contract.Content.ContractInput"
             , fields
                 [ ("contractCounterparty", ExportField)
                 , ("contractEndsOn", ExportField)
@@ -739,7 +739,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Contract.ContractKind"
+            ( "Domain.Contract.Content.ContractKind"
             , fields
                 [ ("InsuranceContract", ExportField)
                 , ("LeaseContract", ExportField)
@@ -750,7 +750,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Contract.ContractState"
+            ( "Domain.Contract.State.ContractState"
             , fields
                 [ ("ContractState", ExportField)
                 ]
@@ -783,7 +783,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Contract.PaymentTerms"
+            ( "Domain.Contract.Content.PaymentTerms"
             , fields
                 [ ("firstPaymentOn", ExportField)
                 , ("paymentAmount", ExportField)
@@ -791,7 +791,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Contract.RenewalTerms"
+            ( "Domain.Contract.Content.RenewalTerms"
             , fields
                 [ ("AutoRenewal", ExportField)
                 , ("ManualRenewal", ExportField)
