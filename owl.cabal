@@ -362,6 +362,9 @@ library
         Query.AdvancedForecast.Quantile
         Query.ApportionmentView
         Query.BudgetVarianceView
+        Query.BudgetVarianceView.Row
+        Query.BudgetVarianceView.Actual
+        Query.BudgetVarianceView.Projection
         Query.AllocationView
         Query.AllocationView.Report
         Query.AllocationView.Preview
