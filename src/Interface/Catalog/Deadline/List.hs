@@ -27,6 +27,10 @@ module Interface.Catalog.Deadline.List
     , stateOverdueText
     , statePendingText
     , uncertainText
+    , categoryRepaymentText
+    , categoryCollectionText
+    , basisScheduleText
+    , paidByMatchingText
     )
 where
 
@@ -138,3 +142,19 @@ uncertainText lang = uncertain (localeOf lang)
 
 categoryOtherText :: Language -> Text
 categoryOtherText lang = categoryOther (localeOf lang)
+
+
+categoryRepaymentText :: Language -> Text
+categoryRepaymentText lang = categoryRepayment (localeOf lang)
+
+
+categoryCollectionText :: Language -> Text
+categoryCollectionText lang = categoryCollection (localeOf lang)
+
+
+basisScheduleText :: Language -> Text -> Text
+basisScheduleText lang shown = basisSchedule (localeOf lang) shown
+
+
+paidByMatchingText :: Language -> Text
+paidByMatchingText lang = paidByMatching (localeOf lang)

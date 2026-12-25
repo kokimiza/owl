@@ -1,1 +1,125 @@
-{"amount": {"$params": {"amount": "Text"}, "text": " / 金額: {amount}円"}, "basisContract": {"text": "契約の定め"}, "basisRule": {"$params": {"provision": "Text", "review": "Text", "version": "Int"}, "text": "{provision}（規則 第{version}版、{review}）"}, "categoryContractNotice": {"text": "契約の申出"}, "categoryContractPayment": {"text": "契約の支払"}, "categoryNotification": {"text": "届出"}, "categoryOther": {"text": "その他"}, "categoryTaxFiling": {"text": "申告"}, "categoryTaxPayment": {"text": "納付"}, "detail": {"$params": {"amount": "Text", "basis": "Text", "note": "Text", "original": "Text", "uncertain": "Text"}, "text": "  根拠: {basis}{note}{amount}{original}{uncertain}"}, "empty": {"text": "この期間に期限はありません。"}, "heading": {"$params": {"count": "Int", "from": "Text", "to": "Text"}, "text": "期限 {from} 〜 {to}（{count}件）:"}, "line": {"$params": {"category": "Text", "due": "Text", "key": "Text", "state": "Text", "title": "Text"}, "text": "{due}  {title}  [{category}]  {state}  ({key})"}, "missingRules": {"$params": {"version": "Text"}, "text": "税務の期限は表示していません。納税者の属性が指す規則の組 {version} がこの帳簿に採用されていません。owl deadlines adopt-rules を実行してください。"}, "noTaxpayer": {"text": "納税者が登録されていないため、税務の期限は導出できません。契約の期限だけ表示しています。"}, "note": {"$params": {"note": "Text"}, "text": " / 適用条件: {note}"}, "original": {"$params": {"date": "Text"}, "text": " / 本来 {date}、休日のため繰り延べ"}, "reviewChecked": {"text": "一次資料で確認済み"}, "reviewDraft": {"text": "下書き規則・要確認"}, "stateCompleted": {"$params": {"date": "Text"}, "text": "{date} に完了"}, "stateOverdue": {"text": "期限超過"}, "statePending": {"text": "未完了"}, "uncertain": {"text": " / 祝日データの範囲外の年のため、繰り延べの要否は要確認"}}
+{
+  "amount": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": " / 金額: {amount}円"
+  },
+  "basisContract": {
+    "text": "契約の定め"
+  },
+  "basisRule": {
+    "$params": {
+      "provision": "Text",
+      "review": "Text",
+      "version": "Int"
+    },
+    "text": "{provision}（規則 第{version}版、{review}）"
+  },
+  "categoryContractNotice": {
+    "text": "契約の申出"
+  },
+  "categoryContractPayment": {
+    "text": "契約の支払"
+  },
+  "categoryNotification": {
+    "text": "届出"
+  },
+  "categoryOther": {
+    "text": "その他"
+  },
+  "categoryTaxFiling": {
+    "text": "申告"
+  },
+  "categoryTaxPayment": {
+    "text": "納付"
+  },
+  "detail": {
+    "$params": {
+      "amount": "Text",
+      "basis": "Text",
+      "note": "Text",
+      "original": "Text",
+      "uncertain": "Text"
+    },
+    "text": "  根拠: {basis}{note}{amount}{original}{uncertain}"
+  },
+  "empty": {
+    "text": "この期間に期限はありません。"
+  },
+  "heading": {
+    "$params": {
+      "count": "Int",
+      "from": "Text",
+      "to": "Text"
+    },
+    "text": "期限 {from} 〜 {to}（{count}件）:"
+  },
+  "line": {
+    "$params": {
+      "category": "Text",
+      "due": "Text",
+      "key": "Text",
+      "state": "Text",
+      "title": "Text"
+    },
+    "text": "{due}  {title}  [{category}]  {state}  ({key})"
+  },
+  "missingRules": {
+    "$params": {
+      "version": "Text"
+    },
+    "text": "税務の期限は表示していません。納税者の属性が指す規則の組 {version} がこの帳簿に採用されていません。owl deadlines adopt-rules を実行してください。"
+  },
+  "noTaxpayer": {
+    "text": "納税者が登録されていないため、税務の期限は導出できません。契約の期限だけ表示しています。"
+  },
+  "note": {
+    "$params": {
+      "note": "Text"
+    },
+    "text": " / 適用条件: {note}"
+  },
+  "original": {
+    "$params": {
+      "date": "Text"
+    },
+    "text": " / 本来 {date}、休日のため繰り延べ"
+  },
+  "reviewChecked": {
+    "text": "一次資料で確認済み"
+  },
+  "reviewDraft": {
+    "text": "下書き規則・要確認"
+  },
+  "stateCompleted": {
+    "$params": {
+      "date": "Text"
+    },
+    "text": "{date} に完了"
+  },
+  "stateOverdue": {
+    "text": "期限超過"
+  },
+  "statePending": {
+    "text": "未完了"
+  },
+  "uncertain": {
+    "text": " / 祝日データの範囲外の年のため、繰り延べの要否は要確認"
+  },
+  "categoryRepayment": {
+    "text": "返済"
+  },
+  "categoryCollection": {
+    "text": "回収"
+  },
+  "basisSchedule": {
+    "$params": {
+      "line": "Text"
+    },
+    "text": "返済の予定 {line} 回目"
+  },
+  "paidByMatching": {
+    "text": "返済の回は、ここで完了にせず仕訳で確かめます。s で予定を開くか、owl contract settle・match で対応付けてください。"
+  }
+}

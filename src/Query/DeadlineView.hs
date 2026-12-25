@@ -1,20 +1,23 @@
 {- | 期限の一覧（設計書 6.27, FR-DLN-003）。
 
 帳簿の状態（納税者の属性・契約台帳・完了記録）と、帳簿が採用した法令の
-規則の組から、期間内の期限を根拠付きで導出する。税務系の規則は課税期間の
+規則の組から、期間内の期限を根拠付きで導出し、貸付・借入の返済の回と日付順に並べる。税務系の規則は課税期間の
 属性が指す規則の組（'profileRules'）から供給し、その組を採用していなければ
 税務系の期限は出さず、足りない組の版を示す（黙って別の版で代用しない）。
 -}
 module Query.DeadlineView
     ( DeadlineView (..)
+    , DueItem (..)
     , deadlineView
-    , upcomingDeadlines
+    , dueItemOn
+    , isSettled
     )
 where
 
 import Data.Containers.ListUtils (nubOrd)
 import Data.Either (partitionEithers)
 import Data.List (sortOn)
+import Data.Maybe (isJust)
 import Data.Time.Calendar (Day)
 
 import Domain.Book.Context (deadlineRuleSets)
@@ -25,6 +28,7 @@ import Domain.Book.State
     , bookTaxpayer
     )
 import Domain.Contract (findAllContracts)
+import Domain.Contract.Schedule (PlannedLine (..))
 import Domain.Deadline
     ( Deadline (..)
     , completionOn
@@ -34,10 +38,32 @@ import Domain.Deadline
     )
 import Domain.LegalRule (RuleSetVersion)
 import Domain.Taxpayer (findTaxpayer)
+import Query.ScheduleView (PaymentStatus (Paid), ScheduleView (..), paymentStatus, scheduleViews)
+
+
+-- | 日付の決まっている予定。
+data DueItem
+    = DueDeadline Deadline
+    | -- | 貸付・借入の予定の一回（6.34）。済んだかどうかは、対応付けた仕訳から決まる
+      DuePayment ScheduleView PlannedLine
+    deriving stock (Eq, Show)
+
+
+dueItemOn :: DueItem -> Day
+dueItemOn = \case
+    DueDeadline deadline -> deadlineDueOn deadline
+    DuePayment _ line -> dueOn line
+
+
+-- | 済んだことが記録で確かめられるか。
+isSettled :: DueItem -> Bool
+isSettled = \case
+    DueDeadline deadline -> isJust (deadlineCompletedOn deadline)
+    DuePayment view line -> paymentStatus view line == Paid
 
 
 data DeadlineView = DeadlineView {
-    viewDeadlines :: [Deadline]
+    viewDueItems :: [DueItem]
     , viewMissingRuleSets :: [RuleSetVersion]
     -- ^ 属性が指すが帳簿に採用されていない規則の組の版。
     , viewHasTaxpayer :: Bool
@@ -45,15 +71,25 @@ data DeadlineView = DeadlineView {
     deriving stock (Eq, Show)
 
 
--- | 期間 [from, until] の期限を期限日の順に返す。完了記録は期限に付けて示す。
-deadlineView :: Day -> Day -> BookState -> DeadlineView
-deadlineView from end state =
+{- | 期間 [from, until] の期限と返済の回を、日付の順に返す。完了記録は期限に付けて示す。
+
+返済の条件と定額の支払条件は同じ契約に並べて持てないので（6.34.2）、一つの支払いは一度だけ現れる（PS8）。
+-}
+deadlineView :: Day -> Day -> Day -> BookState -> DeadlineView
+deadlineView today from end state =
     DeadlineView {
-        viewDeadlines = sortOn deadlineDueOn (taxDeadlines <> contractDeadlines)
+        viewDueItems = sortOn dueItemOn (map DueDeadline (taxDeadlines <> contractDeadlines) <> payments)
         , viewMissingRuleSets = missing
-        , viewHasTaxpayer = maybe False (const True) taxpayer
+        , viewHasTaxpayer = isJust taxpayer
         }
     where
+        -- 記録した Tx はここでは示さないので、履歴を渡さない
+        payments =
+            [ DuePayment view line
+            | view <- scheduleViews today Nothing [] state
+            , line <- either (const []) id (viewLines view)
+            , from <= dueOn line && dueOn line <= end
+            ]
         taxpayer = findTaxpayer (bookTaxpayer state)
         (unadopted, supplied) = partitionEithers (deadlineRuleSets state)
         missing = nubOrd unadopted
@@ -70,8 +106,3 @@ deadlineView from end state =
                 deadlineCompletedOn =
                     completionOn <$> findCompletion (deadlineKey deadline) (bookDeadlines state)
                 }
-
-
--- | 期限だけが要る場合の近道。
-upcomingDeadlines :: Day -> Day -> BookState -> [Deadline]
-upcomingDeadlines from end = viewDeadlines . deadlineView from end

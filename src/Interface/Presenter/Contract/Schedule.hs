@@ -14,6 +14,8 @@ module Interface.Presenter.Contract.Schedule
     , balanceText
     , scheduleTitle
     , paymentLines
+    , lineName
+    , paymentStatusText
     , pastText
     , amendmentText
     , amendmentLine
@@ -247,7 +249,7 @@ pastText lang view = foldMap said (pastPayments view)
                 (sum (pastCounts past))
                 ( joinTexts
                     lang
-                    [sayStatusCount lang n (statusText lang one) | (one, n) <- Map.toList (pastCounts past)]
+                    [sayStatusCount lang n (paymentStatusText lang one) | (one, n) <- Map.toList (pastCounts past)]
                 )
             ]
 
@@ -264,8 +266,8 @@ positionText lang view =
     ]
 
 
-statusText :: Language -> PaymentStatus -> Text
-statusText lang = \case
+paymentStatusText :: Language -> PaymentStatus -> Text
+paymentStatusText lang = \case
     Planned -> sayStatusPlanned lang
     NotMatched -> sayStatusNotMatched lang
     AwaitsPosting -> sayStatusAwaits lang
@@ -285,7 +287,7 @@ matchLines :: Language -> BookState -> [Id 'KTx] -> ScheduleView -> PlannedLine 
 matchLines lang state known view l
     | status == Planned && null matches = []
     | otherwise =
-        sayStateLine lang (statusText lang status)
+        sayStateLine lang (paymentStatusText lang status)
             : map matchText matches
                 <> [ sayStillToPay lang (yen (owedInterest left)) (yen (owedPrincipal left))
                    | status `elem` [PartlyPaid, AwaitsPosting, NeedsReview]
@@ -358,7 +360,7 @@ paymentTable lang view planned =
           , yen (principal l)
           , yen (interestAmount l)
           , yen (remaining l)
-          , statusText lang (paymentStatus view l)
+          , paymentStatusText lang (paymentStatus view l)
           ]
         | l <- planned
         ]
@@ -535,7 +537,7 @@ scheduleDocument lang state view = case viewLines view of
             , amount (paymentOf l)
             , amount (remaining l)
             , ValueText (basisText lang (calculation l))
-            , ValueText (statusText lang (paymentStatus view l))
+            , ValueText (paymentStatusText lang (paymentStatus view l))
             , paid Interest l
             , paid Principal l
             , ValueText

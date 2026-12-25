@@ -337,7 +337,7 @@
 | --- | --- | --- | --- | --- | --- |
 | T25-01 | 要件定義（8.34）と DEC-044、設計書 6.34 | 完了 | `docs/requirements/08-functional/34-contract-schedules.md`・`29-decisions.md`、`docs/design/06-domain/34-contract-schedule.md` | — | — |
 | T25-02 | 貸付・借入の条件、予定表の導出、条件の変更と繰上返済、照会 | 一部 | `Domain.Contract.Schedule`（予定表の計算と PS1〜PS4）、`Domain.Contract` と `AgreeTerms`・`AmendTerms`・`RecordPrepayment`（契約への記録。利息の約束は契約ごとの条件、DEC-045）、`owl contract terms`・`amend`・`prepay` と拒否の説明、`Query.ScheduleView` と `owl schedule`・`show`・CSV | 利息の約束を実際の返済予定表と突き合わせる | 6.34.8 第 1 段階。T18-01、先に T10-20 |
-| T25-03 | 実績との対応付け、仕訳の候補、経過利息、期限と資金繰り予測への接続 | 一部 | `Domain.Contract.Settlement`・`SettlementService`、`owl contract settle`・`match`・`unmatch`・`accrue`（PS5・PS6）、充当の順序の規則 `civil-code.payment-allocation`、回ごとの状態（`Query.ScheduleView`、一覧・画面・CSV） | 期限の一覧と資金繰り予測への接続（PS8） | 6.34.8 第 2 段階。T18-02 |
+| T25-03 | 実績との対応付け、仕訳の候補、経過利息、期限と資金繰り予測への接続 | 一部 | `Domain.Contract.Settlement`・`SettlementService`、`owl contract settle`・`match`・`unmatch`・`accrue`（PS5・PS6）、充当の順序の規則 `civil-code.payment-allocation`、回ごとの状態（`Query.ScheduleView`、一覧・画面・CSV）、期限の一覧への表示（`owl deadlines`・期限タブ） | 資金繰り予測への接続と、契約に結び付けた定期取引の除外（PS8。どちらも T15-03・T15-05 の入口の後） | 6.34.8 第 2 段階。T18-02 |
 | T25-04 | 前払・前受の期間配分 | 未着手 | — | 実装とテスト（PS7） | 6.34.8 第 3 段階 |
 | T25-05 | 相手方の予定表との照合、途中からの登録、出力 | 一部 | 途中からの登録（`--carried-in`）、CSV（`owl schedule show --csv`） | 相手方の予定表との照合の実装とテスト（PS9） | 6.34.8 第 4 段階 |
 | T25-06 | 契約の画面の予定表のタブ、取引先・題名からの検索 | 完了 | 契約台帳から開く返済の予定の画面（`s`。理由・変更・もとになった記録）、`owl schedule show <題名・取引先の一部>`・`owl schedule --counterparty` | 画面のテスト（80×24・120×40）、実際の端末での表示の確認 | 6.34.7 |

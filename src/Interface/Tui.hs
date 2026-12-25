@@ -102,6 +102,7 @@ import Interface.Catalog.Contract.Schedule
     , sayRecordTitle
     , sayTimelineHeading
     )
+import Interface.Catalog.Deadline.List (paidByMatchingText)
 import Interface.Catalog.Export.Wizard
     ( WizardText (..)
     , defaultDestinationName
@@ -236,7 +237,7 @@ import Interface.Presenter.Journal.JournalList
 import Interface.Presenter.Management.Budget (ManagementScreen (..), presentManagement)
 import Interface.Presenter.Master.Lookup (LookupItem (..), LookupScreen (..), presentLookup)
 import Interface.Presenter.Master.MasterList
-    ( MasterItem (ContractItem)
+    ( MasterItem (ContractItem, PaymentItem)
     , MasterRow (..)
     , MasterScreen (..)
     , presentMaster
@@ -1240,7 +1241,11 @@ handle event = do
             QuitFromMaster -> halt
             ScheduleItem -> case itemAt screen row of
                 Just (ContractItem _ shownContract _) -> openSchedule t (rowContract shownContract)
+                Just (PaymentItem _ contract) -> openSchedule t contract
                 _ -> pure ()
+            CompleteItem
+                | Just (PaymentItem _ _) <- itemAt screen row ->
+                    put t {notice = Just (Notice Failed [paidByMatchingText (language t)])}
             -- 編集の操作：選んだ行の項目の入力欄を開き、閉じたらこの行に戻る（FR-MST-008）
             action -> case masterForm (today t) tab (itemAt screen row) action of
                 Just (Opening kind fields) -> put t {mode = fillOut kind (ToMaster tab row) fields, notice = Nothing}

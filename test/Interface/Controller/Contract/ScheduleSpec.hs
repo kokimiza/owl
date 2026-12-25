@@ -269,3 +269,41 @@ spec = describe "6.34.7 owl schedule" $ do
             contains (said summary) ["Past due dates: 1 (paid 1). Not confirmed: JPY 0"]
             again <- settle []
             contains (said again) ["E-STL-013", T.pack entry]
+    it "FR-SCH-009 PS8 lists each loan payment once among the deadlines, until its entry is posted" $
+        withCommands \_ run -> do
+            contract <- run (addLoan "運転資金の貸付") >>= idOf
+            _ <- run (termsOf contract)
+            let
+                listed options = run (["deadlines", "--from", "2027-02-01", "--to", "2027-04-01"] <> options)
+                shown day outcome = length (filter (day `T.isPrefixOf`) (T.lines (said outcome)))
+            unpaid <- listed []
+            map (`shown` unpaid) ["2027-02-28", "2027-03-31", "2027-04-30"] `shouldBe` [1, 1, 0]
+            contains (said unpaid) ["運転資金の貸付", "loan collection", "repayment schedule", T.pack contract]
+            _ <- run ["deadlines", "adopt-rules"]
+            drafted <-
+                run
+                    [ "contract"
+                    , "settle"
+                    , contract
+                    , "--payment"
+                    , "1"
+                    , "--on"
+                    , "2027-02-28"
+                    , "--money"
+                    , "1012"
+                    , "--interest-account"
+                    , "4101"
+                    , "--principal-account"
+                    , "1022"
+                    ]
+            waiting <- listed []
+            map (`shown` waiting) ["2027-02-28", "2027-03-31"] `shouldBe` [1, 1]
+            contains (said waiting) ["draft"]
+            entry <-
+                maybe (fail "no entry ID") (pure . T.unpack) (find ("JE-" `T.isPrefixOf`) (T.words (said drafted)))
+            _ <- run ["post", entry]
+            after' <- listed []
+            map (`shown` after') ["2027-02-28", "2027-03-31"] `shouldBe` [0, 1]
+            everything <- listed ["--all"]
+            map (`shown` everything) ["2027-02-28", "2027-03-31"] `shouldBe` [1, 1]
+            contains (said everything) ["paid"]

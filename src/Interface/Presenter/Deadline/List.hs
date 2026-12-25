@@ -7,7 +7,8 @@
 -}
 module Interface.Presenter.Deadline.List
     ( presentDeadlines
-    , presentDeadlineRow
+    , PaymentCells (..)
+    , paymentCells
     , deadlineCategoryText
     , deadlineStateText
     )
@@ -18,8 +19,10 @@ import Data.Time.Calendar (Day)
 
 import Data.Text qualified as T
 
-import Application.Port.Resolve.Reference (displayDeadlineKey)
-import Domain.Book.State (BookState)
+import Application.Port.Resolve.Reference (displayContractIn, displayDeadlineKey)
+import Domain.Book.State (BookState, bookContracts)
+import Domain.Contract (contractContent, contractId, contractTitle)
+import Domain.Contract.Schedule
 import Domain.Deadline
     ( Deadline (..)
     , DeadlineCategory (..)
@@ -29,7 +32,9 @@ import Domain.Shared.Money (minor)
 import Interface.Catalog.Deadline.List
 import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Language (Language)
-import Query.DeadlineView (DeadlineView (..))
+import Interface.Presenter.Contract.Schedule (lineName, paymentStatusText)
+import Query.DeadlineView (DeadlineView (..), DueItem (..))
+import Query.ScheduleView (ScheduleView (..), paymentOf, paymentStatus)
 
 
 presentDeadlines :: Language -> Day -> Day -> Day -> BookState -> DeadlineView -> [Text]
@@ -39,11 +44,55 @@ presentDeadlines lang today from end state view =
         warnings =
             [missingRulesText lang (ruleSetVersionText version) | version <- viewMissingRuleSets view]
                 <> [noTaxpayerText lang | not (viewHasTaxpayer view)]
-        listing = case viewDeadlines view of
+        listing = case viewDueItems view of
             [] -> [emptyText lang]
             deadlines ->
                 headingText lang (T.show from) (T.show end) (length deadlines)
-                    : concatMap (presentDeadlineRow lang today state) deadlines
+                    : foldMap itemLines deadlines
+        itemLines = \case
+            DueDeadline deadline -> presentDeadlineRow lang today state deadline
+            DuePayment schedule line -> presentPaymentRow lang state schedule line
+
+
+-- | 返済の一回：日付・契約・区分・状態と、その契約の短縮 ID。
+presentPaymentRow :: Language -> BookState -> ScheduleView -> PlannedLine -> [Text]
+presentPaymentRow lang state schedule line =
+    [ lineText
+        lang
+        due
+        title
+        category
+        status
+        (displayContractIn (bookContracts state) (contractId (viewContract schedule)))
+    , detailText lang basis T.empty (amountText lang amount) T.empty T.empty
+    ]
+    where
+        PaymentCells due title category basis amount status = paymentCells lang schedule line
+
+
+-- | 返済の一回の表示（一覧と画面で同じ）。
+data PaymentCells = PaymentCells {
+    paymentDue :: Text
+    , paymentTitle :: Text
+    , paymentCategory :: Text
+    , paymentBasis :: Text
+    , paymentShown :: Text
+    , paymentState :: Text
+    }
+
+
+paymentCells :: Language -> ScheduleView -> PlannedLine -> PaymentCells
+paymentCells lang schedule line =
+    PaymentCells {
+        paymentDue = T.show (dueOn line)
+        , paymentTitle = contractTitle (contractContent (viewContract schedule))
+        , paymentCategory = case side (viewTerms schedule) of
+            Borrowed -> categoryRepaymentText lang
+            Lent -> categoryCollectionText lang
+        , paymentBasis = basisScheduleText lang (lineName lang (lineKey line))
+        , paymentShown = groupDigits (minor (paymentOf line))
+        , paymentState = paymentStatusText lang (paymentStatus schedule line)
+        }
 
 
 presentDeadlineRow :: Language -> Day -> BookState -> Deadline -> [Text]

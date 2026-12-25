@@ -34,7 +34,6 @@ import Application.Port.LegalRule.AdoptRuleSet
     , responseRuleSetVersion
     )
 import Domain.Book (BookState)
-import Domain.Deadline (deadlineCompletedOn)
 import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Deadline
 import Interface.Catalog.Language (Language)
@@ -44,7 +43,7 @@ import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Deadline.List (presentDeadlines)
 import Interface.Presenter.Failure (labelsFor, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
-import Query.DeadlineView (DeadlineView (..), deadlineView)
+import Query.DeadlineView (DeadlineView (..), deadlineView, isSettled)
 
 
 runDeadlines :: Language -> Subject -> KeyStore -> UUID -> FilePath -> DeadlinesAction -> IO Outcome
@@ -64,13 +63,12 @@ run lang book = \case
         let
             from = fromMaybe today fromInput
             end = fromMaybe (addGregorianYearsClip 1 from) endInput
-            view = deadlineView from end state
+            view = deadlineView today from end state
             shown
                 | showAll = view
                 | otherwise =
                     view {
-                        viewDeadlines =
-                            filter (isNothing . deadlineCompletedOn) (viewDeadlines view)
+                        viewDueItems = filter (not . isSettled) (viewDueItems view)
                         }
         pure (success (presentDeadlines lang today from end state shown))
     CompleteDeadlineAction shown on note -> do

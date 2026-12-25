@@ -31,7 +31,8 @@ import Domain.Book
     )
 import Domain.Book.Account (SubaccountRequirement (..))
 import Domain.Contract
-    ( ContractInput (..)
+    ( Contract
+    , ContractInput (..)
     , PaymentTerms (..)
     , contractContent
     , contractId
@@ -49,10 +50,16 @@ import Interface.Controller.Keys (keyHints)
 import Interface.Controller.Master.JournalTemplateForm (formatTemplateLines)
 import Interface.Controller.Master.MasterList (MasterTab (..))
 import Interface.Presenter.Contract.List (contractKindText, contractStateText)
-import Interface.Presenter.Deadline.List (deadlineCategoryText, deadlineStateText)
+import Interface.Presenter.Deadline.List
+    ( PaymentCells (..)
+    , deadlineCategoryText
+    , deadlineStateText
+    , paymentCells
+    )
 import Query.ContractView (ContractRow (..), contractView)
-import Query.DeadlineView (DeadlineView (..), deadlineView)
+import Query.DeadlineView (DeadlineView (..), DueItem (..), deadlineView)
 import Query.MasterView
+import Query.ScheduleView (viewContract)
 
 import Domain.Master.Counterparty qualified as Counterparty
 import Interface.Catalog.Contract.List qualified as ContractText
@@ -77,6 +84,8 @@ data MasterItem
       ContractItem Text ContractRow (Maybe Text)
     | -- | 期限の識別子・期限
       DeadlineItem Text Deadline
+    | -- | 契約の短縮 ID・返済の回を持つ契約
+      PaymentItem Text Contract
     deriving stock (Eq, Show)
 
 
@@ -291,7 +300,7 @@ presentMaster lang today tab book =
                             (cycleText (cycleMonths (paymentCycle terms)))
                 cycleText 1 = ContractText.cycleMonthlyText lang
                 cycleText months = ContractText.cycleMonthsText lang months
-        deadlineRows = map deadlineCells (viewDeadlines deadlines)
+        deadlineRows = map dueCells (viewDueItems deadlines)
         deadlineNotice = case warnings of
             [] -> Nothing
             _ -> Just (T.unwords warnings)
@@ -302,7 +311,17 @@ presentMaster lang today tab book =
                     ]
                         <> [DeadlineText.noTaxpayerText lang | not (viewHasTaxpayer deadlines)]
         deadlines =
-            deadlineView (addDays (-90) today) (addGregorianYearsClip 1 today) book
+            deadlineView today (addDays (-90) today) (addGregorianYearsClip 1 today) book
+        dueCells = \case
+            DueDeadline deadline -> deadlineCells deadline
+            DuePayment schedule line ->
+                let
+                    shown = paymentCells lang schedule line
+                    contract = viewContract schedule
+                in
+                    ItemRow
+                        (PaymentItem (displayContractIn (bookContracts book) (contractId contract)) contract)
+                        (map ($ shown) [paymentDue, paymentTitle, paymentCategory, paymentBasis, paymentShown, paymentState])
         deadlineCells deadline =
             ItemRow
                 (DeadlineItem (displayDeadlineKey book (deadlineKey deadline)) deadline)

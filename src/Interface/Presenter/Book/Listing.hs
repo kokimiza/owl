@@ -233,6 +233,7 @@ itemKey = \case
     TemplateItem i _ _ -> Just i
     ContractItem i _ _ -> Just i
     DeadlineItem i _ -> Just i
+    PaymentItem i _ -> Just i
     AccountItem _ -> Nothing
 
 

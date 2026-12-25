@@ -280,7 +280,7 @@ masterKeys lang tab = ScreenKeys keys say
             ApplyItem -> on [TemplatesTab] 'a'
             LinkEvidenceItem -> on [ContractsTab] 'l'
             UnlinkEvidenceItem -> on [ContractsTab] 'u'
-            ScheduleItem -> on [ContractsTab] 's'
+            ScheduleItem -> on [ContractsTab, DeadlinesTab] 's'
             CompleteItem -> on [DeadlinesTab] 'c'
             MasterHelp -> [bind '?']
             CloseMaster -> [bind Vty.KEsc, masterKey]
