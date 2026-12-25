@@ -1,0 +1,394 @@
+{
+  "listHeading": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "{day} 時点の返済の予定"
+  },
+  "empty": {
+    "text": "返済の条件を記録した契約はありません。owl contract terms で登録してください。"
+  },
+  "notFound": {
+    "$params": {
+      "word": "Text"
+    },
+    "text": "{word} に合う、返済の条件を記録した契約がありません。"
+  },
+  "candidates": {
+    "$params": {
+      "word": "Text"
+    },
+    "text": "{word} に合う契約が複数あります。次のどれかの ID を指定してください："
+  },
+  "candidate": {
+    "$params": {
+      "id": "Text",
+      "title": "Text",
+      "counterparty": "Text"
+    },
+    "text": "  {id}  {title}  {counterparty}"
+  },
+  "noValue": {
+    "text": "-"
+  },
+  "colContract": {
+    "text": "契約"
+  },
+  "colTitle": {
+    "text": "題名"
+  },
+  "colCounterparty": {
+    "text": "取引先"
+  },
+  "colSide": {
+    "text": "区分"
+  },
+  "colNext": {
+    "text": "次の期日"
+  },
+  "colPrincipal": {
+    "text": "元本（円）"
+  },
+  "colInterest": {
+    "text": "利息（円）"
+  },
+  "colPayment": {
+    "text": "支払額（円）"
+  },
+  "colBalance": {
+    "text": "予定の残り（円）"
+  },
+  "colWithin": {
+    "text": "1年以内（円）"
+  },
+  "colBeyond": {
+    "text": "1年超（円）"
+  },
+  "colLine": {
+    "text": "回"
+  },
+  "colDue": {
+    "text": "期日"
+  },
+  "colBasis": {
+    "text": "利息の計算"
+  },
+  "lent": {
+    "text": "貸付"
+  },
+  "borrowed": {
+    "text": "借入"
+  },
+  "title": {
+    "$params": {
+      "title": "Text",
+      "id": "Text"
+    },
+    "text": "{title}（{id}）"
+  },
+  "counterparty": {
+    "$params": {
+      "name": "Text"
+    },
+    "text": "取引先：{name}"
+  },
+  "inception": {
+    "$params": {
+      "side": "Text",
+      "amount": "Text",
+      "day": "Text"
+    },
+    "text": "{side}：{amount}（{day} に実行）"
+  },
+  "carriedIn": {
+    "$params": {
+      "side": "Text",
+      "amount": "Text",
+      "day": "Text"
+    },
+    "text": "{side}：{day} の残りの元本 {amount} から記録。それより前の回は記録がありません。"
+  },
+  "rate": {
+    "$params": {
+      "rate": "Text"
+    },
+    "text": "利率：年 {rate}"
+  },
+  "repayment": {
+    "$params": {
+      "method": "Text"
+    },
+    "text": "返済方法：{method}"
+  },
+  "levelPayment": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "元利均等（毎回の支払額 {amount}）"
+  },
+  "levelPrincipal": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "元金均等（毎回の元本 {amount}）"
+  },
+  "bullet": {
+    "text": "元金一括（毎回は利息だけ）"
+  },
+  "dues": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "期日：{rule}"
+  },
+  "dueRule": {
+    "$params": {
+      "first": "Text",
+      "months": "Int",
+      "times": "Int",
+      "day": "Text",
+      "holiday": "Text"
+    },
+    "text": "{first} から {months} か月ごとに {times} 回、{day}、{holiday}"
+  },
+  "sameDay": {
+    "text": "同じ日"
+  },
+  "monthEnd": {
+    "text": "月末"
+  },
+  "holidayKeep": {
+    "text": "休日でも動かさない"
+  },
+  "holidayPrevious": {
+    "text": "休日なら前営業日"
+  },
+  "holidayNext": {
+    "text": "休日なら翌営業日"
+  },
+  "holidayInMonth": {
+    "text": "休日なら翌営業日（月をまたぐなら前営業日）"
+  },
+  "convention": {
+    "$params": {
+      "count": "Text",
+      "timing": "Text",
+      "rounding": "Text"
+    },
+    "text": "利息の約束：{count}、{timing}、{rounding}"
+  },
+  "daily": {
+    "$params": {
+      "basis": "Text",
+      "ends": "Text",
+      "moved": "Text"
+    },
+    "text": "日割（{basis}）、{ends}、{moved}"
+  },
+  "monthly": {
+    "$params": {
+      "basis": "Text"
+    },
+    "text": "月割（1か月に満たない日は{basis}）"
+  },
+  "over365": {
+    "text": "365日"
+  },
+  "overActual": {
+    "text": "実日数、うるう年は366日"
+  },
+  "endsFirst": {
+    "text": "初日算入・最終日不算入"
+  },
+  "endsLast": {
+    "text": "初日不算入・最終日算入"
+  },
+  "endsBoth": {
+    "text": "両端入"
+  },
+  "endsNeither": {
+    "text": "両端落"
+  },
+  "countToMoved": {
+    "text": "動いた期日まで数える"
+  },
+  "countToOriginal": {
+    "text": "本来の期日まで数える"
+  },
+  "arrears": {
+    "text": "後払い"
+  },
+  "advance": {
+    "text": "先払い"
+  },
+  "roundDown": {
+    "text": "切り捨て"
+  },
+  "roundUp": {
+    "text": "切り上げ"
+  },
+  "roundHalfUp": {
+    "text": "四捨五入"
+  },
+  "roundHalfEven": {
+    "text": "偶数への丸め"
+  },
+  "recordedIn": {
+    "$params": {
+      "tx": "Text"
+    },
+    "text": "記録した Tx：{tx}"
+  },
+  "evidence": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "契約書の証憑：{ids}"
+  },
+  "noEvidence": {
+    "text": "なし"
+  },
+  "changes": {
+    "text": "変更"
+  },
+  "changeLine": {
+    "$params": {
+      "day": "Text",
+      "change": "Text",
+      "reason": "Text",
+      "tx": "Text"
+    },
+    "text": "  {day}  {change}（理由：{reason}、{tx}）"
+  },
+  "changeRate": {
+    "$params": {
+      "rate": "Text"
+    },
+    "text": "利率を {rate} にする"
+  },
+  "changeRepayment": {
+    "$params": {
+      "method": "Text"
+    },
+    "text": "返済方法を{method}にする"
+  },
+  "changeDues": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "期日を {rule} にする"
+  },
+  "changeInterest": {
+    "$params": {
+      "count": "Text",
+      "rounding": "Text"
+    },
+    "text": "次に始まる利息の期間から、{count}、{rounding}にする"
+  },
+  "prepaid": {
+    "$params": {
+      "amount": "Text",
+      "effect": "Text",
+      "interest": "Text"
+    },
+    "text": "繰上返済 {amount}、{effect}、{interest}"
+  },
+  "keepPayment": {
+    "text": "毎回の額は同じ（期間を短くする）"
+  },
+  "reducePayment": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "毎回の額を {amount} に減らす"
+  },
+  "payNow": {
+    "text": "その日までの利息も同時に払う"
+  },
+  "payNext": {
+    "text": "その日までの利息は次の期日に払う"
+  },
+  "installment": {
+    "$params": {
+      "n": "Int"
+    },
+    "text": "{n}"
+  },
+  "openingInterest": {
+    "text": "実行日"
+  },
+  "prepaymentLine": {
+    "text": "繰上"
+  },
+  "segment": {
+    "$params": {
+      "amount": "Text",
+      "rate": "Text",
+      "length": "Text"
+    },
+    "text": "{amount} × {rate} × {length}"
+  },
+  "months": {
+    "$params": {
+      "n": "Int"
+    },
+    "text": "{n}/12"
+  },
+  "days": {
+    "$params": {
+      "n": "Text",
+      "year": "Int"
+    },
+    "text": "{n}/{year}"
+  },
+  "bracketed": {
+    "$params": {
+      "lengths": "Text"
+    },
+    "text": "（{lengths}）"
+  },
+  "basis": {
+    "$params": {
+      "parts": "Text",
+      "exact": "Text",
+      "rounding": "Text"
+    },
+    "text": "{parts} = {exact}、{rounding}"
+  },
+  "noInterest": {
+    "text": "利息なし"
+  },
+  "uncertainMark": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "{day} *"
+  },
+  "next": {
+    "$params": {
+      "day": "Text",
+      "amount": "Text",
+      "principal": "Text",
+      "interest": "Text"
+    },
+    "text": "次の期日：{day}、{amount}（元本 {principal}、利息 {interest}）"
+  },
+  "finished": {
+    "text": "この日以後の予定はありません。"
+  },
+  "noteUnmatched": {
+    "text": "契約上の予定です。前の回が予定どおり支払われたものとして計算しています。実際の入出金とは照合しておらず、会計基準による測定額でもありません。"
+  },
+  "noteUncertain": {
+    "text": "* 祝日の一覧にない年なので、期日が動くかもしれません。"
+  },
+  "broken": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "{id}：記録した条件から予定表を計算できません。"
+  },
+  "colMayMove": {
+    "text": "期日が動く可能性"
+  }
+}

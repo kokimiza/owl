@@ -152,6 +152,7 @@ samples =
     , ("CODE", "1011")
     , ("COL", "日付")
     , ("CON", "CON-0123abcd")
+    , ("CONTRACT", "CTR-0123abcd")
     , ("CP", "CP-0123abcd")
     , ("DATE", "2026-01-31")
     , ("DEC", "DEC-0123abcd")

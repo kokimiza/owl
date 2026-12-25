@@ -34,7 +34,8 @@ import Application.Command.Merge (conflictReport, mergeBranchesWithDigests, merg
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Domain.Actor.Assertion (PasskeyAssertion (..))
 import Domain.Book
-    ( TxHeader (..)
+    ( BookState
+    , TxHeader (..)
     , bookChart
     , bookCounterparties
     , bookHead
@@ -64,7 +65,7 @@ import Domain.Shared.Digest (Digest, HashPurpose (..), sha256Text)
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..), Kind (..))
 import Domain.Shared.IdResolution (displayIdAmong)
-import Domain.Shared.Money (Currency (JPY), Money (..), Positive, mkPositive)
+import Domain.Shared.Money (Currency (JPY), Money (..), Positive, RoundingMethod (Down), mkPositive)
 import Domain.Shared.Reason (mkReason)
 import Domain.Shared.Ref (EntityRef (RefFact))
 import Domain.Taxpayer (Filing (..), PeriodProfile)
@@ -137,7 +138,9 @@ import Support.TaxpayerFixtures (calendarYear, individualProfile)
 
 import Domain.Actor qualified as Actor
 import Domain.Book.Account qualified as Account
+import Domain.Book.State qualified as BookState
 import Domain.Contract qualified as Contract
+import Domain.Contract.Schedule qualified as Schedule
 import Domain.Deadline qualified as Deadline
 import Domain.Evidence qualified as Evidence
 import Domain.Master.JournalTemplate qualified as JournalTemplate
@@ -151,6 +154,7 @@ import Query.EvidenceSearch qualified as Search
 import Query.ExploratorySearch qualified as Explore
 import Query.Forecast qualified as Forecast
 import Query.OpenItemView qualified as OpenItems
+import Query.ScheduleView qualified as ScheduleView
 
 
 -- | 結果を最後まで評価する。帳簿の型はどれも 'Data' を導出しているので、'NFData' を足さずに済む。
@@ -1013,6 +1017,9 @@ main = do
                     (contracts 200)
                 )
             , bench
+                "loan schedules (200 loans of 360 payments, one change each)"
+                (whnf (sum . map (either length length . ScheduleView.viewLines) . uncurry loanSchedules) (loans 200))
+            , bench
                 "derive tax deadlines with holiday deferral (10 rules, 20 periods)"
                 ( whnf
                     ( length
@@ -1236,6 +1243,66 @@ contracts n =
                     }
             | i <- [1 .. n]
             ]
+
+
+loanSchedules :: [(TxHeader, [DomainEvent])] -> BookState -> [ScheduleView.ScheduleView]
+loanSchedules = ScheduleView.scheduleViews (fromGregorian 2030 1 1) Nothing
+
+
+-- | 30 年・毎月払いの貸付 n 件。途中で一度だけ利率を変える。
+loans :: Int -> ([(TxHeader, [DomainEvent])], BookState)
+loans n = (history, foldl' BookState.applyEvent emptyBookState (concatMap snd history))
+    where
+        history = [(header i, recorded i) | i <- [1 .. n]]
+        header i =
+            TxHeader
+                (Id (uuidOf 0))
+                (Id (uuidOf i))
+                (if i == 1 then Genesis else Follows (Id (uuidOf (i - 1))))
+                (declaredUser "owner")
+                (UTCTime (fromGregorian 2027 1 1) 0)
+        yenOf = fromMaybe amount . either (const Nothing) Just . mkPositive . Money JPY
+        recorded i =
+            let
+                contract = Id (fromWords 7 7 7 (fromIntegral i))
+            in
+                map ContractEvent $
+                    [ Contract.ContractRegistered
+                        contract
+                        Contract.ContractInput {
+                            Contract.contractTitle = "貸付" <> T.show i
+                            , Contract.contractKind = Contract.LoanContract
+                            , Contract.contractCounterparty = Nothing
+                            , Contract.contractStartsOn = fromGregorian 2026 1 31
+                            , Contract.contractEndsOn = Nothing
+                            , Contract.contractRenewal = Contract.NoRenewal
+                            , Contract.contractNoticeDays = 0
+                            , Contract.contractPayment = Nothing
+                            , Contract.contractNote = Nothing
+                            }
+                    , Contract.ContractTermsAgreed contract terms
+                    ]
+                        <> [ Contract.ContractTermsAmended
+                                contract
+                                (fromGregorian 2031 1 31)
+                                (Schedule.ChangeRate (1 / 40))
+                                reason
+                           | Right reason <- [mkReason "見直し"]
+                           ]
+        terms =
+            Schedule.FinancingTerms {
+                Schedule.side = Schedule.Lent
+                , Schedule.opening = Schedule.AtInception (fromGregorian 2026 1 31) (yenOf 36000000)
+                , Schedule.rates = (fromGregorian 2026 1 31, 3 / 100) :| []
+                , Schedule.repayment = Schedule.LevelPrincipal (yenOf 100000)
+                , Schedule.dueDates =
+                    Schedule.DueDateRule (fromGregorian 2026 2 28) Schedule.EndOfMonth 1 360 Schedule.NextBusinessDay
+                , Schedule.interest =
+                    Schedule.InterestConvention
+                        (Schedule.Daily Schedule.OverActualYear Schedule.ExcludeFirstDay Schedule.CountToMovedDate)
+                        Schedule.InArrears
+                        Down
+                }
 
 
 -- | 端末 n 台の組織（先頭が Owner）。登録はイベントの適用で組み立てる。

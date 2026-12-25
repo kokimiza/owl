@@ -13,7 +13,7 @@ import Data.Foldable (toList)
 import Data.List (sortOn)
 import Data.Maybe (fromMaybe, isNothing)
 import Data.Text (Text)
-import Data.Time.Calendar (fromGregorian)
+import Data.Time.Calendar (Day, fromGregorian)
 import Data.Time.LocalTime (ZonedTime, getZonedTime, localDay, zonedTimeToLocalTime, zonedTimeZone)
 import Data.UUID.Types (UUID)
 
@@ -24,6 +24,7 @@ import Application.Command.Error (AppError (InvalidRequest))
 import Application.Port.Resolve.Error (RequestError)
 import Application.Port.Resolve.Reference
 import Domain.Book
+import Domain.Contract (contractContent, contractCounterparty, contractId)
 import Domain.Ledger.Journal (EntryStatus (Draft))
 import Domain.LegalRule (LegalRule (..), adoptedRuleSets, ruleIdText, ruleSetRules)
 import Domain.Period.FiscalYear (findNamedRange)
@@ -40,6 +41,12 @@ import Interface.Cli.Listing
 import Interface.Controller.Master.MasterList (MasterTab (..))
 import Interface.Presenter.Book.Listing
 import Interface.Presenter.Book.Maintenance (Outcome (..))
+import Interface.Presenter.Contract.Schedule
+import Interface.Presenter.Export.Export
+    ( presentExportFileError
+    , presentExportWarnings
+    , presentExportWritten
+    )
 import Interface.Presenter.Failure (labelsFor, plainLabels, presentFailure)
 import Interface.Presenter.History.Diff (presentDiffError)
 import Interface.Presenter.History.Log (presentReferenceError)
@@ -52,6 +59,7 @@ import Query.History (asRecordedAt, knowledgeAt)
 import Query.PreservationView
 import Query.RecordSearch
 import Query.Reference (resolveReference)
+import Query.ScheduleView (ScheduleView, matchingSchedules, scheduleViews, viewContract)
 import Query.StatementTable (statementTable)
 import Query.Traceability
 
@@ -75,14 +83,14 @@ runListing lang keys peer root wanted =
                 pure (Outcome (Notice Failed [statusText lang NoBook]) 4)
             | otherwise -> do
                 now <- getZonedTime
-                noted book <$> answer lang now book wanted
+                noted book <$> answer lang now root book wanted
     where
         noted book (Outcome (Notice tone body) code) =
             Outcome (Notice tone (body <> [listingText lang DivergedNote | openedDiverged book])) code
 
 
-answer :: Language -> ZonedTime -> OpenBook -> Listing -> IO Outcome
-answer lang now book = \case
+answer :: Language -> ZonedTime -> FilePath -> OpenBook -> Listing -> IO Outcome
+answer lang now root book = \case
     EvidenceLocations wanted -> case resolveEvidence (bookEvidence state) wanted of
         Left errors -> pure (refused errors)
         Right i -> do
@@ -91,6 +99,20 @@ answer lang now book = \case
                     (\l -> (l,) . fmap TE.decodeUtf8Lenient <$> openLocator book (S.locationLocator (S.locationInput l)))
                     (S.findActiveLocationsOf i (bookStorage state))
             pure (shown (presentLocations lang state rows))
+    LoanSchedule wanted asOf (Just out) ->
+        case loanWanted lang (localDay (zonedTimeToLocalTime now)) book wanted asOf of
+            Left lines' -> pure (Outcome (Notice Failed lines') 1)
+            Right view -> case scheduleDocument lang state view of
+                Left problem -> pure (Outcome (Notice Failed [problem]) 1)
+                Right document -> do
+                    written <- writeExport root out (renderExport [] document)
+                    pure case written of
+                        Left err -> Outcome (Notice Failed [presentExportFileError lang err]) 4
+                        Right () ->
+                            shown
+                                ( presentExportWritten lang out document
+                                    : presentExportWarnings lang document <> scheduleNotes lang view
+                                )
     other -> pure (either (Outcome . Notice Failed <*> const 1) shown (pureAnswer other))
     where
         state = openedState book
@@ -183,6 +205,14 @@ answer lang now book = \case
                 Right (presentClosingCheck lang state (readiness emptyCheckInputs range state))
             TaxpayerNow -> Right (presentTaxpayer lang state)
             TaxpayerHistory -> Right (presentTaxpayerHistory lang state)
+            LoanSchedules asOf wanted -> do
+                counterparty <- named (traverse (resolveCounterparty (bookCounterparties state)) wanted)
+                Right . presentScheduleList lang state (fromMaybe today asOf) $
+                    [ view
+                    | view <- scheduleViews today asOf (openedTxHistory book) state
+                    , maybe True ((`elem` contractCounterparty (contractContent (viewContract view)))) counterparty
+                    ]
+            LoanSchedule wanted asOf _ -> presentLoanSchedule lang state known <$> loanWanted lang today book wanted asOf
             OpenItems query -> do
                 past <- recorded (itemsAt query)
                 accountId <- traverse account (itemsAccount query)
@@ -361,3 +391,18 @@ answer lang now book = \case
                                 , Just (ledgerAccountCode r)
                                     == (Account.code <$> (accountId >>= (`Account.findAccount` bookChart past)))
                                 ]
+
+
+{- | 語が指す契約の予定。ID で引けなければ、題名と取引先の名前から探す。
+一つに決まらなければ、選ばずに候補を示す。
+-}
+loanWanted :: Language -> Day -> OpenBook -> Text -> Maybe Day -> Either [Text] ScheduleView
+loanWanted lang today book wanted asOf = case chosen of
+    [view] -> Right view
+    several -> Left (presentCandidates lang state wanted several)
+    where
+        state = openedState book
+        views = scheduleViews today asOf (openedTxHistory book) state
+        chosen = case resolveContract (bookContracts state) wanted of
+            Right i -> filter ((== i) . contractId . viewContract) views
+            Left _ -> matchingSchedules wanted views

@@ -123,6 +123,7 @@ library
         Query.FinancialView
         Query.DeadlineView
         Query.ContractView
+        Query.ScheduleView
         Query.MasterView
         Query.NetworkPulse
         Query.SyncView
@@ -687,7 +688,9 @@ library
         Interface.Presenter.Taxpayer.Method
         Interface.Catalog.Deadline.List
         Interface.Catalog.Contract.List
+        Interface.Catalog.Contract.Schedule
         Interface.Catalog.Failure.Contract
+        Interface.Presenter.Contract.Schedule
         Interface.Maintenance
         Interface.Controller.Evidence.Originals
         Interface.Controller.Evidence.Fetch
@@ -972,7 +975,9 @@ test-suite owl-test
         Domain.Book.SubaccountSpec
         Domain.ContractSpec
         Domain.Contract.ScheduleSpec
+        Query.ScheduleViewSpec
         Interface.Cli.LoanSpec
+        Interface.Controller.Contract.ScheduleSpec
         Domain.Master.CounterpartySpec
         Domain.Master.JournalTemplateSpec
         Domain.DeadlineSpec

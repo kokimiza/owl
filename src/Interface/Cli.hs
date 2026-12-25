@@ -348,6 +348,7 @@ data Command
     | Export
     | Contract
     | DeadlinesCommand
+    | Schedule
     | Close
     | Period
     | AssetCommand
@@ -828,6 +829,7 @@ parseArguments = \case
             "report" -> Report
             "compliance" -> Compliance
             "storage" -> Storage
+            "schedule" -> Schedule
             _ -> Items
         service command args = maybe (Left (CommandUsage command)) Right do
             options <- valued args

@@ -50,6 +50,10 @@ data Listing
     | -- | 課税期間ごとの属性と計算方式の、訂正を含む履歴
       TaxpayerHistory
     | OpenItems ItemQuery
+    | -- | 契約ごとの次の返済。基準の日・取引先
+      LoanSchedules (Maybe Day) (Maybe Text)
+    | -- | 一つの契約の全回と根拠。契約（ID・題名・取引先の名前）・基準の日・CSV の書き先
+      LoanSchedule Text (Maybe Day) (Maybe FilePath)
     | UnresolvedObservations
     | -- | 観測の照合候補
       MatchesFor Text
@@ -127,6 +131,16 @@ listing = \case
     "find" : rest -> Just (find rest)
     "review" : rest -> Just (bare ReviewList rest)
     "items" : rest -> Just (items rest)
+    "schedule" : "show" : rest -> Just do
+        (book, a) <- parsed [] [] ["--as-of", "--csv"] rest
+        [target] <- Just (positional a)
+        asOf <- optionalDay "--as-of" a
+        pure (book, LoanSchedule (T.pack target) asOf (lookup "--csv" (valued a)))
+    "schedule" : rest -> Just do
+        (book, a) <- parsed [] [] ["--as-of", "--counterparty"] rest
+        guard (null (positional a))
+        asOf <- optionalDay "--as-of" a
+        pure (book, LoanSchedules asOf (text "--counterparty" a))
     "account" : rest -> accounts rest
     "master" : "list" : rest -> Just (masters rest)
     "master" : "office" : rest -> master OfficeTable OfficeNode rest

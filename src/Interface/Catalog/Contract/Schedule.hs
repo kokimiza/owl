@@ -1,0 +1,498 @@
+{-# LANGUAGE TemplateHaskell #-}
+
+{- | 文言：返済の予定（@owl schedule@、設計書 6.34.7）。
+文言の正本は @messages/contract/schedule/@ の JSON 定義。
+-}
+module Interface.Catalog.Contract.Schedule
+    ( sayListHeading
+    , sayEmpty
+    , sayNotFound
+    , sayCandidates
+    , sayCandidate
+    , sayNoValue
+    , sayColContract
+    , sayColTitle
+    , sayColCounterparty
+    , sayColSide
+    , sayColNext
+    , sayColPrincipal
+    , sayColInterest
+    , sayColPayment
+    , sayColBalance
+    , sayColWithin
+    , sayColBeyond
+    , sayColLine
+    , sayColDue
+    , sayColBasis
+    , sayLent
+    , sayBorrowed
+    , sayTitle
+    , sayCounterparty
+    , sayInception
+    , sayCarriedIn
+    , sayRate
+    , sayRepayment
+    , sayLevelPayment
+    , sayLevelPrincipal
+    , sayBullet
+    , sayDues
+    , sayDueRule
+    , saySameDay
+    , sayMonthEnd
+    , sayHolidayKeep
+    , sayHolidayPrevious
+    , sayHolidayNext
+    , sayHolidayInMonth
+    , sayConvention
+    , sayDaily
+    , sayMonthly
+    , sayOver365
+    , sayOverActual
+    , sayEndsFirst
+    , sayEndsLast
+    , sayEndsBoth
+    , sayEndsNeither
+    , sayCountToMoved
+    , sayCountToOriginal
+    , sayArrears
+    , sayAdvance
+    , sayRoundDown
+    , sayRoundUp
+    , sayRoundHalfUp
+    , sayRoundHalfEven
+    , sayRecordedIn
+    , sayEvidence
+    , sayNoEvidence
+    , sayChanges
+    , sayChangeLine
+    , sayChangeRate
+    , sayChangeRepayment
+    , sayChangeDues
+    , sayChangeInterest
+    , sayPrepaid
+    , sayKeepPayment
+    , sayReducePayment
+    , sayPayNow
+    , sayPayNext
+    , sayInstallment
+    , sayOpeningInterest
+    , sayPrepaymentLine
+    , saySegment
+    , sayMonths
+    , sayDays
+    , sayBracketed
+    , sayBasis
+    , sayNoInterest
+    , sayUncertainMark
+    , sayNext
+    , sayFinished
+    , sayNoteUnmatched
+    , sayNoteUncertain
+    , sayBroken
+    , sayColMayMove
+    , scheduleDocumentKind
+    , percentText
+    , decimalText
+    , plusSign
+    )
+where
+
+import Data.Text (Text)
+import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, settingsDirectory)
+
+import Data.Text qualified as T
+
+import Interface.Catalog.Journal.JournalList (groupDigits)
+import Interface.Catalog.Language (Language, localeOf)
+
+
+$( haraglideDispatcher
+    defaultSettings {
+        settingsDirectory = "messages/contract/schedule"
+        , settingsBaseLocale = "en"
+        }
+    ["en", "ja"]
+ )
+
+
+-- | 書き出す文書の種類。言語によらない。
+scheduleDocumentKind :: Text
+scheduleDocumentKind = "loan-schedule"
+
+
+plusSign :: Text
+plusSign = " + "
+
+
+-- | 利率。3/100 を @3%@ と示す。
+percentText :: Rational -> Text
+percentText yearly = decimalText 6 (yearly * 100) <> "%"
+
+
+-- | 指定の桁までの小数（0 以上の値）。続きがあれば @…@ を付け、丸めたように見せない。
+decimalText :: Int -> Rational -> Text
+decimalText places value = groupDigits whole <> fraction <> (if rest == 0 then "" else "…")
+    where
+        scale = 10 ^ places
+        (scaled, rest) = properFraction (value * fromInteger scale) :: (Integer, Rational)
+        (whole, part) = scaled `divMod` scale
+        digits = T.dropWhileEnd (== '0') (T.justifyRight places '0' (T.show part))
+        fraction = if T.null digits then "" else "." <> digits
+
+
+sayListHeading :: Language -> Text -> Text
+sayListHeading lang p0 = listHeading (localeOf lang) p0
+
+
+sayEmpty :: Language -> Text
+sayEmpty lang = empty (localeOf lang)
+
+
+sayNotFound :: Language -> Text -> Text
+sayNotFound lang p0 = notFound (localeOf lang) p0
+
+
+sayCandidates :: Language -> Text -> Text
+sayCandidates lang p0 = candidates (localeOf lang) p0
+
+
+-- | 引数：counterparty・id・title
+sayCandidate :: Language -> Text -> Text -> Text -> Text
+sayCandidate lang p0 p1 p2 = candidate (localeOf lang) p0 p1 p2
+
+
+sayNoValue :: Language -> Text
+sayNoValue lang = noValue (localeOf lang)
+
+
+sayColContract :: Language -> Text
+sayColContract lang = colContract (localeOf lang)
+
+
+sayColTitle :: Language -> Text
+sayColTitle lang = colTitle (localeOf lang)
+
+
+sayColCounterparty :: Language -> Text
+sayColCounterparty lang = colCounterparty (localeOf lang)
+
+
+sayColSide :: Language -> Text
+sayColSide lang = colSide (localeOf lang)
+
+
+sayColNext :: Language -> Text
+sayColNext lang = colNext (localeOf lang)
+
+
+sayColPrincipal :: Language -> Text
+sayColPrincipal lang = colPrincipal (localeOf lang)
+
+
+sayColInterest :: Language -> Text
+sayColInterest lang = colInterest (localeOf lang)
+
+
+sayColPayment :: Language -> Text
+sayColPayment lang = colPayment (localeOf lang)
+
+
+sayColBalance :: Language -> Text
+sayColBalance lang = colBalance (localeOf lang)
+
+
+sayColWithin :: Language -> Text
+sayColWithin lang = colWithin (localeOf lang)
+
+
+sayColBeyond :: Language -> Text
+sayColBeyond lang = colBeyond (localeOf lang)
+
+
+sayColLine :: Language -> Text
+sayColLine lang = colLine (localeOf lang)
+
+
+sayColDue :: Language -> Text
+sayColDue lang = colDue (localeOf lang)
+
+
+sayColBasis :: Language -> Text
+sayColBasis lang = colBasis (localeOf lang)
+
+
+sayLent :: Language -> Text
+sayLent lang = lent (localeOf lang)
+
+
+sayBorrowed :: Language -> Text
+sayBorrowed lang = borrowed (localeOf lang)
+
+
+-- | 引数：id・title
+sayTitle :: Language -> Text -> Text -> Text
+sayTitle lang p0 p1 = title (localeOf lang) p0 p1
+
+
+sayCounterparty :: Language -> Text -> Text
+sayCounterparty lang p0 = counterparty (localeOf lang) p0
+
+
+-- | 引数：amount・day・side
+sayInception :: Language -> Text -> Text -> Text -> Text
+sayInception lang p0 p1 p2 = inception (localeOf lang) p0 p1 p2
+
+
+-- | 引数：amount・day・side
+sayCarriedIn :: Language -> Text -> Text -> Text -> Text
+sayCarriedIn lang p0 p1 p2 = carriedIn (localeOf lang) p0 p1 p2
+
+
+sayRate :: Language -> Text -> Text
+sayRate lang p0 = rate (localeOf lang) p0
+
+
+sayRepayment :: Language -> Text -> Text
+sayRepayment lang p0 = repayment (localeOf lang) p0
+
+
+sayLevelPayment :: Language -> Text -> Text
+sayLevelPayment lang p0 = levelPayment (localeOf lang) p0
+
+
+sayLevelPrincipal :: Language -> Text -> Text
+sayLevelPrincipal lang p0 = levelPrincipal (localeOf lang) p0
+
+
+sayBullet :: Language -> Text
+sayBullet lang = bullet (localeOf lang)
+
+
+sayDues :: Language -> Text -> Text
+sayDues lang p0 = dues (localeOf lang) p0
+
+
+-- | 引数：day・first・holiday・months・times
+sayDueRule :: Language -> Text -> Text -> Text -> Int -> Int -> Text
+sayDueRule lang p0 p1 p2 p3 p4 = dueRule (localeOf lang) p0 p1 p2 p3 p4
+
+
+saySameDay :: Language -> Text
+saySameDay lang = sameDay (localeOf lang)
+
+
+sayMonthEnd :: Language -> Text
+sayMonthEnd lang = monthEnd (localeOf lang)
+
+
+sayHolidayKeep :: Language -> Text
+sayHolidayKeep lang = holidayKeep (localeOf lang)
+
+
+sayHolidayPrevious :: Language -> Text
+sayHolidayPrevious lang = holidayPrevious (localeOf lang)
+
+
+sayHolidayNext :: Language -> Text
+sayHolidayNext lang = holidayNext (localeOf lang)
+
+
+sayHolidayInMonth :: Language -> Text
+sayHolidayInMonth lang = holidayInMonth (localeOf lang)
+
+
+-- | 引数：count・rounding・timing
+sayConvention :: Language -> Text -> Text -> Text -> Text
+sayConvention lang p0 p1 p2 = convention (localeOf lang) p0 p1 p2
+
+
+-- | 引数：basis・ends・moved
+sayDaily :: Language -> Text -> Text -> Text -> Text
+sayDaily lang p0 p1 p2 = daily (localeOf lang) p0 p1 p2
+
+
+sayMonthly :: Language -> Text -> Text
+sayMonthly lang p0 = monthly (localeOf lang) p0
+
+
+sayOver365 :: Language -> Text
+sayOver365 lang = over365 (localeOf lang)
+
+
+sayOverActual :: Language -> Text
+sayOverActual lang = overActual (localeOf lang)
+
+
+sayEndsFirst :: Language -> Text
+sayEndsFirst lang = endsFirst (localeOf lang)
+
+
+sayEndsLast :: Language -> Text
+sayEndsLast lang = endsLast (localeOf lang)
+
+
+sayEndsBoth :: Language -> Text
+sayEndsBoth lang = endsBoth (localeOf lang)
+
+
+sayEndsNeither :: Language -> Text
+sayEndsNeither lang = endsNeither (localeOf lang)
+
+
+sayCountToMoved :: Language -> Text
+sayCountToMoved lang = countToMoved (localeOf lang)
+
+
+sayCountToOriginal :: Language -> Text
+sayCountToOriginal lang = countToOriginal (localeOf lang)
+
+
+sayArrears :: Language -> Text
+sayArrears lang = arrears (localeOf lang)
+
+
+sayAdvance :: Language -> Text
+sayAdvance lang = advance (localeOf lang)
+
+
+sayRoundDown :: Language -> Text
+sayRoundDown lang = roundDown (localeOf lang)
+
+
+sayRoundUp :: Language -> Text
+sayRoundUp lang = roundUp (localeOf lang)
+
+
+sayRoundHalfUp :: Language -> Text
+sayRoundHalfUp lang = roundHalfUp (localeOf lang)
+
+
+sayRoundHalfEven :: Language -> Text
+sayRoundHalfEven lang = roundHalfEven (localeOf lang)
+
+
+sayRecordedIn :: Language -> Text -> Text
+sayRecordedIn lang p0 = recordedIn (localeOf lang) p0
+
+
+sayEvidence :: Language -> Text -> Text
+sayEvidence lang p0 = evidence (localeOf lang) p0
+
+
+sayNoEvidence :: Language -> Text
+sayNoEvidence lang = noEvidence (localeOf lang)
+
+
+sayChanges :: Language -> Text
+sayChanges lang = changes (localeOf lang)
+
+
+-- | 引数：change・day・reason・tx
+sayChangeLine :: Language -> Text -> Text -> Text -> Text -> Text
+sayChangeLine lang p0 p1 p2 p3 = changeLine (localeOf lang) p0 p1 p2 p3
+
+
+sayChangeRate :: Language -> Text -> Text
+sayChangeRate lang p0 = changeRate (localeOf lang) p0
+
+
+sayChangeRepayment :: Language -> Text -> Text
+sayChangeRepayment lang p0 = changeRepayment (localeOf lang) p0
+
+
+sayChangeDues :: Language -> Text -> Text
+sayChangeDues lang p0 = changeDues (localeOf lang) p0
+
+
+-- | 引数：count・rounding
+sayChangeInterest :: Language -> Text -> Text -> Text
+sayChangeInterest lang p0 p1 = changeInterest (localeOf lang) p0 p1
+
+
+-- | 引数：amount・effect・interest
+sayPrepaid :: Language -> Text -> Text -> Text -> Text
+sayPrepaid lang p0 p1 p2 = prepaid (localeOf lang) p0 p1 p2
+
+
+sayKeepPayment :: Language -> Text
+sayKeepPayment lang = keepPayment (localeOf lang)
+
+
+sayReducePayment :: Language -> Text -> Text
+sayReducePayment lang p0 = reducePayment (localeOf lang) p0
+
+
+sayPayNow :: Language -> Text
+sayPayNow lang = payNow (localeOf lang)
+
+
+sayPayNext :: Language -> Text
+sayPayNext lang = payNext (localeOf lang)
+
+
+sayInstallment :: Language -> Int -> Text
+sayInstallment lang p0 = installment (localeOf lang) p0
+
+
+sayOpeningInterest :: Language -> Text
+sayOpeningInterest lang = openingInterest (localeOf lang)
+
+
+sayPrepaymentLine :: Language -> Text
+sayPrepaymentLine lang = prepaymentLine (localeOf lang)
+
+
+-- | 引数：amount・length・rate
+saySegment :: Language -> Text -> Text -> Text -> Text
+saySegment lang p0 p1 p2 = segment (localeOf lang) p0 p1 p2
+
+
+sayMonths :: Language -> Int -> Text
+sayMonths lang p0 = months (localeOf lang) p0
+
+
+-- | 引数：n・year
+sayDays :: Language -> Text -> Int -> Text
+sayDays lang p0 p1 = days (localeOf lang) p0 p1
+
+
+sayBracketed :: Language -> Text -> Text
+sayBracketed lang p0 = bracketed (localeOf lang) p0
+
+
+-- | 引数：exact・parts・rounding
+sayBasis :: Language -> Text -> Text -> Text -> Text
+sayBasis lang p0 p1 p2 = basis (localeOf lang) p0 p1 p2
+
+
+sayNoInterest :: Language -> Text
+sayNoInterest lang = noInterest (localeOf lang)
+
+
+sayUncertainMark :: Language -> Text -> Text
+sayUncertainMark lang p0 = uncertainMark (localeOf lang) p0
+
+
+-- | 引数：amount・day・interest・principal
+sayNext :: Language -> Text -> Text -> Text -> Text -> Text
+sayNext lang p0 p1 p2 p3 = next (localeOf lang) p0 p1 p2 p3
+
+
+sayFinished :: Language -> Text
+sayFinished lang = finished (localeOf lang)
+
+
+sayNoteUnmatched :: Language -> Text
+sayNoteUnmatched lang = noteUnmatched (localeOf lang)
+
+
+sayNoteUncertain :: Language -> Text
+sayNoteUncertain lang = noteUncertain (localeOf lang)
+
+
+sayBroken :: Language -> Text -> Text
+sayBroken lang p0 = broken (localeOf lang) p0
+
+
+sayColMayMove :: Language -> Text
+sayColMayMove lang = colMayMove (localeOf lang)

@@ -121,6 +121,10 @@ commandForms = \case
         , "owl contract amend ID --on DATE (--rate PERCENT | --repay level:JPY|principal:JPY|maturity | DUES | COUNTING) --reason REASON [--book DIR]"
         , "owl contract prepay ID --on DATE --amount JPY (--keep-payment | --reduce-payment-to JPY) --pay-interest now|next-due --reason REASON [--book DIR]"
         ]
+    Schedule ->
+        [ "owl schedule [--as-of DATE] [--counterparty CP] [--book DIR]"
+        , "owl schedule show CONTRACT [--as-of DATE] [--csv NEW_FILE] [--book DIR]"
+        ]
     DeadlinesCommand ->
         [ "owl deadlines [--from DATE --to DATE] [--all] [--book DIR]"
         , "owl deadlines complete KEY [--on DATE] [--note TEXT] [--book DIR]"

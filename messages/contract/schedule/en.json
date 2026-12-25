@@ -1,0 +1,394 @@
+{
+  "listHeading": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "Loan schedules as of {day}"
+  },
+  "empty": {
+    "text": "No contract has repayment terms. Add them with owl contract terms."
+  },
+  "notFound": {
+    "$params": {
+      "word": "Text"
+    },
+    "text": "No contract with repayment terms matches {word}."
+  },
+  "candidates": {
+    "$params": {
+      "word": "Text"
+    },
+    "text": "More than one contract matches {word}. Give the ID of one of these:"
+  },
+  "candidate": {
+    "$params": {
+      "id": "Text",
+      "title": "Text",
+      "counterparty": "Text"
+    },
+    "text": "  {id}  {title}  {counterparty}"
+  },
+  "noValue": {
+    "text": "-"
+  },
+  "colContract": {
+    "text": "Contract"
+  },
+  "colTitle": {
+    "text": "Title"
+  },
+  "colCounterparty": {
+    "text": "Counterparty"
+  },
+  "colSide": {
+    "text": "Side"
+  },
+  "colNext": {
+    "text": "Next due"
+  },
+  "colPrincipal": {
+    "text": "Principal (yen)"
+  },
+  "colInterest": {
+    "text": "Interest (yen)"
+  },
+  "colPayment": {
+    "text": "Payment (yen)"
+  },
+  "colBalance": {
+    "text": "Planned balance (yen)"
+  },
+  "colWithin": {
+    "text": "Within 1 year (yen)"
+  },
+  "colBeyond": {
+    "text": "After 1 year (yen)"
+  },
+  "colLine": {
+    "text": "No."
+  },
+  "colDue": {
+    "text": "Due"
+  },
+  "colBasis": {
+    "text": "How the interest is computed"
+  },
+  "lent": {
+    "text": "Lent"
+  },
+  "borrowed": {
+    "text": "Borrowed"
+  },
+  "title": {
+    "$params": {
+      "title": "Text",
+      "id": "Text"
+    },
+    "text": "{title} ({id})"
+  },
+  "counterparty": {
+    "$params": {
+      "name": "Text"
+    },
+    "text": "Counterparty: {name}"
+  },
+  "inception": {
+    "$params": {
+      "side": "Text",
+      "amount": "Text",
+      "day": "Text"
+    },
+    "text": "{side}: {amount} on {day}"
+  },
+  "carriedIn": {
+    "$params": {
+      "side": "Text",
+      "amount": "Text",
+      "day": "Text"
+    },
+    "text": "{side}: {amount} outstanding on {day}. Earlier payments are not recorded."
+  },
+  "rate": {
+    "$params": {
+      "rate": "Text"
+    },
+    "text": "Interest rate: {rate} a year"
+  },
+  "repayment": {
+    "$params": {
+      "method": "Text"
+    },
+    "text": "Repayment: {method}"
+  },
+  "levelPayment": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "level payments of {amount}"
+  },
+  "levelPrincipal": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "level principal of {amount}"
+  },
+  "bullet": {
+    "text": "principal at maturity"
+  },
+  "dues": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "Due dates: {rule}"
+  },
+  "dueRule": {
+    "$params": {
+      "first": "Text",
+      "months": "Int",
+      "times": "Int",
+      "day": "Text",
+      "holiday": "Text"
+    },
+    "text": "from {first}, every {months} month(s), {times} time(s), {day}, {holiday}"
+  },
+  "sameDay": {
+    "text": "same day of the month"
+  },
+  "monthEnd": {
+    "text": "end of the month"
+  },
+  "holidayKeep": {
+    "text": "not moved on holidays"
+  },
+  "holidayPrevious": {
+    "text": "moved to the previous business day"
+  },
+  "holidayNext": {
+    "text": "moved to the next business day"
+  },
+  "holidayInMonth": {
+    "text": "moved to the next business day within the month"
+  },
+  "convention": {
+    "$params": {
+      "count": "Text",
+      "timing": "Text",
+      "rounding": "Text"
+    },
+    "text": "Interest convention: {count}, {timing}, {rounding}"
+  },
+  "daily": {
+    "$params": {
+      "basis": "Text",
+      "ends": "Text",
+      "moved": "Text"
+    },
+    "text": "by days ({basis}), {ends}, {moved}"
+  },
+  "monthly": {
+    "$params": {
+      "basis": "Text"
+    },
+    "text": "by months (odd days: {basis})"
+  },
+  "over365": {
+    "text": "365-day year"
+  },
+  "overActual": {
+    "text": "actual year, 366 days in leap years"
+  },
+  "endsFirst": {
+    "text": "first day counted, last day not"
+  },
+  "endsLast": {
+    "text": "last day counted, first day not"
+  },
+  "endsBoth": {
+    "text": "both ends counted"
+  },
+  "endsNeither": {
+    "text": "neither end counted"
+  },
+  "countToMoved": {
+    "text": "counted to the moved due date"
+  },
+  "countToOriginal": {
+    "text": "counted to the original due date"
+  },
+  "arrears": {
+    "text": "paid in arrears"
+  },
+  "advance": {
+    "text": "paid in advance"
+  },
+  "roundDown": {
+    "text": "rounded down"
+  },
+  "roundUp": {
+    "text": "rounded up"
+  },
+  "roundHalfUp": {
+    "text": "rounded half up"
+  },
+  "roundHalfEven": {
+    "text": "rounded half to even"
+  },
+  "recordedIn": {
+    "$params": {
+      "tx": "Text"
+    },
+    "text": "Recorded in: {tx}"
+  },
+  "evidence": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Contract documents: {ids}"
+  },
+  "noEvidence": {
+    "text": "none linked"
+  },
+  "changes": {
+    "text": "Changes"
+  },
+  "changeLine": {
+    "$params": {
+      "day": "Text",
+      "change": "Text",
+      "reason": "Text",
+      "tx": "Text"
+    },
+    "text": "  {day}  {change} (reason: {reason}; {tx})"
+  },
+  "changeRate": {
+    "$params": {
+      "rate": "Text"
+    },
+    "text": "interest rate becomes {rate}"
+  },
+  "changeRepayment": {
+    "$params": {
+      "method": "Text"
+    },
+    "text": "repayment becomes {method}"
+  },
+  "changeDues": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "due dates become {rule}"
+  },
+  "changeInterest": {
+    "$params": {
+      "count": "Text",
+      "rounding": "Text"
+    },
+    "text": "from the next interest period: {count}, {rounding}"
+  },
+  "prepaid": {
+    "$params": {
+      "amount": "Text",
+      "effect": "Text",
+      "interest": "Text"
+    },
+    "text": "prepayment of {amount}, {effect}, {interest}"
+  },
+  "keepPayment": {
+    "text": "payments unchanged (shorter term)"
+  },
+  "reducePayment": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "payments reduced to {amount}"
+  },
+  "payNow": {
+    "text": "interest to that day paid with it"
+  },
+  "payNext": {
+    "text": "interest to that day paid on the next due date"
+  },
+  "installment": {
+    "$params": {
+      "n": "Int"
+    },
+    "text": "{n}"
+  },
+  "openingInterest": {
+    "text": "At start"
+  },
+  "prepaymentLine": {
+    "text": "Prepayment"
+  },
+  "segment": {
+    "$params": {
+      "amount": "Text",
+      "rate": "Text",
+      "length": "Text"
+    },
+    "text": "{amount} × {rate} × {length}"
+  },
+  "months": {
+    "$params": {
+      "n": "Int"
+    },
+    "text": "{n}/12"
+  },
+  "days": {
+    "$params": {
+      "n": "Text",
+      "year": "Int"
+    },
+    "text": "{n}/{year}"
+  },
+  "bracketed": {
+    "$params": {
+      "lengths": "Text"
+    },
+    "text": "({lengths})"
+  },
+  "basis": {
+    "$params": {
+      "parts": "Text",
+      "exact": "Text",
+      "rounding": "Text"
+    },
+    "text": "{parts} = {exact}, {rounding}"
+  },
+  "noInterest": {
+    "text": "no interest"
+  },
+  "uncertainMark": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "{day} *"
+  },
+  "next": {
+    "$params": {
+      "day": "Text",
+      "amount": "Text",
+      "principal": "Text",
+      "interest": "Text"
+    },
+    "text": "Next: {day}, {amount} (principal {principal}, interest {interest})"
+  },
+  "finished": {
+    "text": "No payments are planned on or after this day."
+  },
+  "noteUnmatched": {
+    "text": "These are the contractual amounts, assuming every earlier payment was made as planned. They are not matched with actual receipts and payments, and are not a measurement under an accounting standard."
+  },
+  "noteUncertain": {
+    "text": "* The holiday calendar does not cover this year, so the due date may move."
+  },
+  "broken": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "{id}: the schedule cannot be computed from the recorded terms."
+  },
+  "colMayMove": {
+    "text": "Due date may move"
+  }
+}
