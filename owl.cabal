@@ -592,6 +592,8 @@ library
         Infrastructure.Shittaka
         Infrastructure.Ipc.Pipe
         Infrastructure.Engine
+        Infrastructure.Engine.Types
+        Infrastructure.Engine.Process
         Infrastructure.Membership
         Infrastructure.Membership.Proof
         Infrastructure.Membership.Joined
