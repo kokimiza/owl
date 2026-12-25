@@ -58,14 +58,17 @@ module Query.AdvancedForecast
     )
 where
 
-import Data.Bits (shiftR, xor)
-import Data.List (sort)
-import Data.Maybe (fromMaybe, listToMaybe)
+import Data.List
+    ( sort
+    , (!?)
+    )
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Word (Word64)
 
 import Data.Map.Strict qualified as Map
 
+import Query.Forecast (normal01, uniform01)
 import Query.Linear (invertMatrix)
 
 
@@ -232,41 +235,7 @@ quantile sorted p =
                             (round (p * fromIntegral (length sorted - 1)))
                         )
             in
-                fromMaybe 0 (nth index sorted)
-
-
--- 乱数（SplitMix64、6.24.7.7 の再現性） -------------------------------------
-
-splitMixNext :: Word64 -> (Word64, Word64)
-splitMixNext seed =
-    let
-        seed' = seed + 0x9E3779B97F4A7C15
-        z1 = (seed' `xorShift` 30) * 0xBF58476D1CE4E5B9
-        z2 = (z1 `xorShift` 27) * 0x94D049BB133111EB
-        z3 = z2 `xorShift` 31
-    in
-        (z3, seed')
-    where
-        xorShift x n = x `xor` (x `shiftR` n)
-
-
-uniform01 :: Word64 -> (Double, Word64)
-uniform01 seed =
-    let
-        (value, seed') = splitMixNext seed
-    in
-        (fromIntegral (value `div` 2048) / 9007199254740992, seed')
-
-
--- | Box–Muller 法による標準正規乱数。
-normal01 :: Word64 -> (Double, Word64)
-normal01 seed =
-    let
-        (u1, seed1) = uniform01 seed
-        (u2, seed2) = uniform01 seed1
-        radius = sqrt (-2 * log (max 1e-12 u1))
-    in
-        (radius * cos (2 * pi * u2), seed2)
+                fromMaybe 0 (sorted !? index)
 
 
 -- 階層ベイズ -----------------------------------------------------------------
@@ -340,7 +309,7 @@ fitHierarchicalHazard seed iterations observations
             observationLogLik alpha effects betas o =
                 let
                     effect =
-                        maybe 0 (\i -> fromMaybe 0 (nth i effects)) (Map.lookup (goGroup o) groupIndex)
+                        maybe 0 (\i -> fromMaybe 0 (effects !? i)) (Map.lookup (goGroup o) groupIndex)
                     eta =
                         alpha
                             + effect
@@ -386,7 +355,7 @@ fitHierarchicalHazard seed iterations observations
                     [1 .. iterations - burnIn]
             samples = reverse samplesRev
             meanOf index =
-                sum [fromMaybe 0 (nth index params) | params <- samples]
+                sum [fromMaybe 0 (params !? index) | params <- samples]
                     / fromIntegral (length samples)
         in
             Just
@@ -476,7 +445,7 @@ fitBsts spec series
                     finalCovariance
             quantilesAt horizonIndex =
                 let
-                    values = sort [value | path <- paths, Just value <- [nth horizonIndex path]]
+                    values = sort [value | path <- paths, Just value <- [path !? horizonIndex]]
                 in
                     ( quantile values 0.1
                     , quantile values 0.5
@@ -495,7 +464,7 @@ fitBsts spec series
         seasonal = max 1 (bsSeasonalPeriod spec)
         head' (x : _) = x
         head' [] = 0
-        atIndex xs i = fromMaybe 0 (nth i xs)
+        atIndex xs i = fromMaybe 0 (xs !? i)
 
         -- 状態: [水準, トレンド, 季節_1..季節_{S-1}]
         stateDimension = 2 + max 0 (seasonal - 1)
@@ -708,8 +677,3 @@ estimateCompoundPoisson counts amounts
 -- | 検証スコア（小さいほど良い）が基準より改善した場合だけ採用する。
 adoptIfImproves :: Double -> Double -> Bool
 adoptIfImproves baseline candidate = candidate < baseline
-
-
--- | @i@ 番目の要素（範囲外なら 'Nothing'）。
-nth :: Int -> [a] -> Maybe a
-nth i = listToMaybe . drop i

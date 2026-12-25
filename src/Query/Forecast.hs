@@ -60,14 +60,20 @@ module Query.Forecast
       -- * 乱数（決定論的）
     , splitMixNext
     , uniform01
+    , normal01
     )
 where
 
 import Data.Bits (shiftR, xor)
 import Data.Containers.ListUtils (nubOrd)
-import Data.List (sort, sortOn, unsnoc)
+import Data.List
+    ( sort
+    , sortOn
+    , unsnoc
+    , (!?)
+    )
 import Data.Map.Strict (Map)
-import Data.Maybe (fromMaybe, listToMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day, addDays)
 import Data.Word (Word64)
@@ -368,6 +374,17 @@ uniform01 seed =
         (fromIntegral (word `shiftR` 11) / 9007199254740992, seed')
 
 
+-- | Box–Muller 法による標準正規乱数。
+normal01 :: Word64 -> (Double, Word64)
+normal01 seed =
+    let
+        (u1, seed1) = uniform01 seed
+        (u2, seed2) = uniform01 seed1
+        radius = sqrt (-2 * log (max 1e-12 u1))
+    in
+        (radius * cos (2 * pi * u2), seed2)
+
+
 -- 予測 ----------------------------------------------------------------------
 
 data Quantiles = Quantiles {
@@ -526,7 +543,7 @@ cashFlowForecast spec opening reconciled training items scheduled =
         bands
             | probabilistic =
                 [ ( addDays (fromIntegral (stepDays (fsStep spec) * step)) (fsOrigin spec)
-                  , quantilesOf (fsLevels spec) [value | path <- paths, Just value <- [nth (step - 1) path]]
+                  , quantilesOf (fsLevels spec) [value | path <- paths, Just value <- [path !? (step - 1)]]
                   )
                 | step <- [1 .. fsHorizon spec]
                 ]
@@ -658,7 +675,7 @@ quantilesOf levels values =
 empiricalQuantile :: Double -> [Integer] -> Integer
 empiricalQuantile _ [] = 0
 empiricalQuantile p sorted =
-    fromMaybe 0 (nth index sorted)
+    fromMaybe 0 (sorted !? index)
     where
         index =
             max
@@ -984,8 +1001,3 @@ forecastValidation cases =
                 , shortfallActual
                 )
         lastMaybe = fmap snd . unsnoc
-
-
--- | @i@ 番目の要素（範囲外なら 'Nothing'）。
-nth :: Int -> [a] -> Maybe a
-nth i = listToMaybe . drop i
