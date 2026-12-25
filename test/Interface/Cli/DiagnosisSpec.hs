@@ -43,6 +43,24 @@ spec = describe "UX-001 UX-019 explainMisuse" $ do
         misuse ["reverse", "JE-0123abcd"] `shouldReturn` NeedsOptions ("--date" :| ["--reason"])
         misuse ["opening", "--date", "2026-01-01", "--line", "1011:dr:1"]
             `shouldReturn` NeedsOptions ("--reason" :| [])
+    it "does not call an option required when it is one of several ways to say the same thing" $ do
+        let
+            loan =
+                [ "contract"
+                , "terms"
+                , "CTR-0123abcd"
+                , "--lent"
+                , "--principal"
+                , "1"
+                , "--date"
+                , "2027-01-31"
+                , "--rate"
+                , "3"
+                ]
+            dues =
+                ["--first", "2027-02-28", "--due", "month-end", "--every", "1", "--times", "2", "--holiday", "keep"]
+        misuse (loan <> dues) `shouldReturn` NeedsOptions ("--repay" :| [])
+        misuse (loan <> dues <> ["--repay", "maturity"]) `shouldReturn` NoSuchForm
     it "names an option without its value" $ do
         misuse ["reverse", "JE-0123abcd", "--date", "--reason", "r"] `shouldReturn` NeedsValue "--date"
         misuse ["reverse", "JE-0123abcd", "--date", "2026-01-01", "--reason"]

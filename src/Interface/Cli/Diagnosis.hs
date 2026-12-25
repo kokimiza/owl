@@ -141,10 +141,15 @@ outsideChoices = go (0 :: Int)
         count brackets = T.length . T.filter (`elem` (brackets :: String))
 
 
--- | 書き方の中の共通の部分（@DECISION@ など）を、その中身に置き換える。
+-- | 書き方の中の共通の部分（@DECISION@ など）を、その中身に置き換える。前後の括弧は残す。
 expandTerms :: Text -> Text
 expandTerms = T.unwords . map expand . T.words
     where
         expand word = case lookup (bare word) usageTerms of
-            Just definition | "--" `T.isInfixOf` definition -> expandTerms definition
+            Just definition
+                | "--" `T.isInfixOf` definition ->
+                    let
+                        (before, rest) = T.breakOn (bare word) word
+                    in
+                        before <> expandTerms definition <> T.drop (T.length (bare word)) rest
             _ -> word
