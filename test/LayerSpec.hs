@@ -85,6 +85,10 @@ aggregates =
     , ("Domain.Membership", [])
     , ("Domain.Policy", [])
     , ("Domain.Reconciliation", [])
+    ,
+        ( "Domain.Reporting"
+        , ["Domain.Reporting.Amendment", "Domain.Reporting.Error", "Domain.Reporting.Statement"]
+        )
     , ("Domain.Tax", ["Domain.Tax.Registration", "Domain.Tax.Measures"])
     ]
 

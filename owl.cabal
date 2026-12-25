@@ -280,6 +280,12 @@ library
         Domain.Closing.ClosingService
         Domain.Closing.ReopenService
         Domain.Reporting
+        Domain.Reporting.Edition
+        Domain.Reporting.Digest
+        Domain.Reporting.State
+        Domain.Reporting.FinalizeService
+        Domain.Reporting.IssueService
+        Domain.Reporting.AmendService
         Domain.Reporting.Amendment
         Domain.Reporting.Error
         Domain.Reporting.Statement
