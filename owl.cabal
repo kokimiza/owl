@@ -830,6 +830,10 @@ library
         Infrastructure.Sync.Store.Resolve
         Infrastructure.Sync.Store.Receive
         Infrastructure.Sync.Fetch
+        Infrastructure.Sync.Fetch.Type
+        Infrastructure.Sync.Fetch.Assembly
+        Infrastructure.Sync.Fetch.Wait
+        Infrastructure.Sync.Fetch.Transfer
         Infrastructure.Sync.Overview
         Infrastructure.Device
         Infrastructure.NetworkDemo
