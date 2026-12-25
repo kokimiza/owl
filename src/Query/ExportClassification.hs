@@ -302,19 +302,19 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Asset.AssetAccounts"
+            ( "Domain.Asset.Resource.AssetAccounts"
             , fields
                 [ ("AssetAccounts", ExportField)
                 ]
             )
         ,
-            ( "Domain.Asset.AssetState"
+            ( "Domain.Asset.State.AssetState"
             , fields
                 [ ("AssetState", ExportField)
                 ]
             )
         ,
-            ( "Domain.Asset.AssetValuation"
+            ( "Domain.Asset.Resource.AssetValuation"
             , fields
                 [ ("acquisitionCost", ExportField)
                 , ("assetAccounts", ExportField)
@@ -325,25 +325,25 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Asset.Disposal"
+            ( "Domain.Asset.Resource.Disposal"
             , fields
                 [ ("Disposal", ExportField)
                 ]
             )
         ,
-            ( "Domain.Asset.EconomicResource"
+            ( "Domain.Asset.Resource.EconomicResource"
             , fields
                 [ ("EconomicResource", ExportField)
                 ]
             )
         ,
-            ( "Domain.Asset.EstimateInput"
+            ( "Domain.Asset.Resource.EstimateInput"
             , fields
                 [ ("EstimateInput", ExportField)
                 ]
             )
         ,
-            ( "Domain.Asset.EstimateVersion"
+            ( "Domain.Asset.Resource.EstimateVersion"
             , fields
                 [ ("carryingBase", ExportField)
                 , ("effectiveFrom", ExportField)
@@ -354,7 +354,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Asset.ResourceInput"
+            ( "Domain.Asset.Resource.ResourceInput"
             , fields
                 [ ("acquiredOn", ExportField)
                 , ("acquisitionFacts", ExportField)

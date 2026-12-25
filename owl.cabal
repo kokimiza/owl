@@ -154,6 +154,15 @@ library
         Domain.Reconciliation
         Domain.Assessment
         Domain.Asset
+        Domain.Asset.Resource
+        Domain.Asset.Depreciation
+        Domain.Asset.State
+        Domain.Asset.Recognition
+        Domain.Asset.DepreciationService
+        Domain.Asset.Carrying
+        Domain.Asset.DisposalService
+        Domain.Asset.Registration
+        Domain.Asset.ValuationService
         Domain.Closing
         Domain.Reporting
         Domain.Reporting.Amendment
