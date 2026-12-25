@@ -88,10 +88,10 @@
 | AC-082 | `test/Domain/LegalRuleSpec.hs` | あり |
 | AC-083 | `test/e2e/two_peers.py` | あり |
 | AC-084 | `test/Infrastructure/MembershipSpec.hs`<br>`test/Infrastructure/OpenBook/PeersSpec.hs`<br>`test/e2e/two_peers.py` | あり |
-| AC-085 | `test/Domain/Book/MergeSpec.hs`<br>`test/Infrastructure/Sync/StoreSpec.hs` | あり |
-| AC-086 | `test/Domain/Book/MergeSpec.hs`<br>`test/Infrastructure/Sync/StoreSpec.hs` | あり |
-| AC-087 | `test/Infrastructure/Sync/StoreSpec.hs` | あり |
-| AC-088 | `test/Infrastructure/Sync/StoreSpec.hs`<br>`test/e2e/two_peers.py` | あり |
+| AC-085 | `test/Domain/Book/MergeSpec.hs`<br>`test/Infrastructure/Sync/Store/MergeSpec.hs` | あり |
+| AC-086 | `test/Domain/Book/MergeSpec.hs`<br>`test/Infrastructure/Sync/Store/MergeSpec.hs` | あり |
+| AC-087 | `test/Infrastructure/Sync/Store/QuarantineSpec.hs` | あり |
+| AC-088 | `test/Infrastructure/Sync/Store/OrderSpec.hs`<br>`test/e2e/two_peers.py` | あり |
 | AC-089 | `test/Infrastructure/OriginalsSpec.hs` | あり |
 | AC-090 | `test/Acceptance/ScenarioSpec.hs`<br>`test/Interface/Presenter/Network/PulseSpec.hs` | あり |
 | AC-091 | `test/Infrastructure/BackupSpec.hs` | あり |

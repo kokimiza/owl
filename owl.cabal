@@ -1749,7 +1749,11 @@ test-suite owl-test
         Infrastructure.Sync.FetchSpec
         Infrastructure.Sync.HandlerSpec
         Infrastructure.Sync.MembersSpec
-        Infrastructure.Sync.StoreSpec
+        Infrastructure.Sync.Store.Fixture
+        Infrastructure.Sync.Store.ForgerySpec
+        Infrastructure.Sync.Store.MergeSpec
+        Infrastructure.Sync.Store.OrderSpec
+        Infrastructure.Sync.Store.QuarantineSpec
         Infrastructure.DeviceSpec
         Interface.Controller.Book.CreateBookSpec
         Interface.Controller.Transaction.RecordTransactionSpec
