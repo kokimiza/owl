@@ -128,6 +128,7 @@ data Done
     | RecurringRepriced
     | RecurringEnded
     | OccurrenceDrafted
+    | PlanWithdrawn
     | DraftsPosted
     | ComplianceReassessed
     | EvidenceClassified
@@ -242,6 +243,7 @@ doneText lang done shown = message (localeOf lang) ids
             RecurringRepriced -> recurringRepriced
             RecurringEnded -> recurringEnded
             OccurrenceDrafted -> occurrenceDrafted
+            PlanWithdrawn -> planWithdrawn
             DraftsPosted -> draftsPosted
             ComplianceReassessed -> complianceReassessed
             EvidenceClassified -> evidenceClassified

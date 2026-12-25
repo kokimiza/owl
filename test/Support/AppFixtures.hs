@@ -455,6 +455,7 @@ draftRequest =
             , LineRequest "1011" Credit 3000 Nothing Nothing Nothing Nothing Nothing
             ]
         , cjReason = "レシートに基づき手入力"
+        , cjReverseOn = Nothing
         }
 
 
@@ -655,7 +656,7 @@ registered = do
             ( recordDecision
                 (envOn 4)
                 withResource
-                (RecordDecisionRequest capitalization (Just (JournalRequest "機材の購入" True)))
+                (RecordDecisionRequest capitalization (Just (JournalRequest "機材の購入" True Nothing)))
             )
     let
         after = committedState d

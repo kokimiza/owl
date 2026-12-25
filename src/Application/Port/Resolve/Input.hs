@@ -20,7 +20,9 @@ module Application.Port.Resolve.Input
     , AssessmentRequest (..)
     , resolveAssessmentInput
     , JournalRequest (..)
-    , toJournalTarget
+    , resolveJournalTarget
+    , ReverseOnRequest (..)
+    , resolveReversalPlan
     , AllocationRequest (..)
     , ClearingRequest (..)
     , resolveClearingInput
@@ -83,6 +85,7 @@ import Domain.Book
     , bookChart
     , bookCounterparties
     , bookLedger
+    , bookYears
     )
 import Domain.Book.Account (Side)
 import Domain.Clearing (AllocationInput (..), ClearingInput (..))
@@ -107,8 +110,8 @@ import Domain.Fact (FactContent (..), FactDates, FactKind, KnowledgeInput)
 import Domain.Ledger.Journal
     ( EntryId
     , EntryKind (..)
-    , LedgerState
     , LineInput (..)
+    , ReversalPlan (..)
     , correctionGroup
     )
 import Domain.LegalRule (ConsumptionTaxStatus, TaxpayerType, mkRuleSetVersion)
@@ -120,7 +123,11 @@ import Domain.Master.Counterparty
     )
 import Domain.Master.JournalTemplate (JournalTemplateInput (..), TemplateLine (..))
 import Domain.Master.Office (OfficeAddress (..), OfficeInput (..))
-import Domain.Period.FiscalYear (FiscalYearId (..))
+import Domain.Period.FiscalYear
+    ( FiscalYearId (..)
+    , findNextPeriodStart
+    , findNextYearStart
+    )
 import Domain.Policy (StandardRef, Treatment)
 import Domain.Shared.Actor (Actor)
 import Domain.Shared.Change (ChangeCategory (..))
@@ -377,10 +384,26 @@ resolveAssessmentInput state actor decidedOn knowledge request =
             Measure name (Money JPY amount) benchmarkName (Money JPY benchmark)
 
 
+-- | 期首の取崩しの日。翌年度・翌期間の最初の日か、日付で指定する。
+data ReverseOnRequest = ReverseNextYear | ReverseNextPeriod | ReverseOnDay Day
+    deriving stock (Eq, Show)
+
+
+resolveReversalPlan :: BookState -> Day -> Maybe ReverseOnRequest -> Resolving (Maybe ReversalPlan)
+resolveReversalPlan state on = traverse \request ->
+    ReversalPlan <$> case request of
+        ReverseNextYear -> following findNextYearStart
+        ReverseNextPeriod -> following findNextPeriodStart
+        ReverseOnDay day -> pure day
+    where
+        following find = resolved (maybe (Left [DayWithoutFiscalYear on]) Right (find on (bookYears state)))
+
+
 -- | 判断の確定時に作る仕訳。通常の仕訳として作り、@jrPost@ なら同じ Tx で確定する。
 data JournalRequest = JournalRequest {
     jrDescription :: Text
     , jrPost :: Bool
+    , jrReverseOn :: Maybe ReverseOnRequest
     }
     deriving stock (Eq, Show)
 
@@ -388,19 +411,20 @@ data JournalRequest = JournalRequest {
 {- | 判断の確定時に作る仕訳の指定。訂正なら、取り消すグループの各仕訳に @spare@ から反対仕訳の識別子を割り当てる。
 グループが要求の後に変わっていれば、ドメインが拒否する。
 -}
-toJournalTarget :: LedgerState -> Outcome -> EntryId -> [EntryId] -> JournalRequest -> JournalTarget
-toJournalTarget ledger outcome entry spare request =
-    JournalTarget {
-        targetEntry = entry
-        , targetKind = Regular
-        , targetDescription = jrDescription request
-        , targetPost = jrPost request
-        , targetPostingKey = Nothing
-        , targetReversals = zipWith const spare group
-        }
+resolveJournalTarget
+    :: BookState -> Outcome -> Day -> EntryId -> [EntryId] -> JournalRequest -> Resolving JournalTarget
+resolveJournalTarget state outcome on entry spare request =
+    JournalTarget
+        entry
+        Regular
+        (jrDescription request)
+        (jrPost request)
+        Nothing
+        (zipWith const spare group)
+        <$> resolveReversalPlan state on (jrReverseOn request)
     where
         group = case outcome of
-            Postings _ (Just (AmendsByCorrection root)) -> correctionGroup root ledger
+            Postings _ (Just (AmendsByCorrection root)) -> correctionGroup root (bookLedger state)
             _ -> []
 
 

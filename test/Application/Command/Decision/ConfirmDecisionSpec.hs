@@ -26,7 +26,10 @@ spec = describe "confirmDecision" $ do
                 ( confirmDecision
                     (envOn 4)
                     s
-                    (ConfirmDecisionRequest (displayDecisionIn (bookDecisions s) d) (Just (JournalRequest "機材の購入" True)))
+                    ( ConfirmDecisionRequest
+                        (displayDecisionIn (bookDecisions s) d)
+                        (Just (JournalRequest "機材の購入" True Nothing))
+                    )
                 )
         let
             later = committedState c
@@ -49,7 +52,10 @@ spec = describe "confirmDecision" $ do
                 ( confirmDecision
                     (envOn 4)
                     s
-                    (ConfirmDecisionRequest (displayDecisionIn (bookDecisions s) d) (Just (JournalRequest "機材" False)))
+                    ( ConfirmDecisionRequest
+                        (displayDecisionIn (bookDecisions s) d)
+                        (Just (JournalRequest "機材" False Nothing))
+                    )
                 )
         let
             later = committedState c
@@ -58,7 +64,7 @@ spec = describe "confirmDecision" $ do
             later
             ( ConfirmDecisionRequest
                 (displayDecisionIn (bookDecisions later) d)
-                (Just (JournalRequest "機材" False))
+                (Just (JournalRequest "機材" False Nothing))
             )
             `shouldSatisfy` isRejected
     it "rejects an unknown decision before reaching the domain" $ do

@@ -205,6 +205,13 @@ commandForms = \case
         , "owl recurring draft RCR --on DATE [--amount LINE-NO=JPY]... [--book DIR]"
         , "owl recurring draft --due [--through DATE] [--book DIR]"
         ]
+    Reversal ->
+        [ "owl reversal [--as-of DATE] [--book DIR]"
+        , "owl reversal list [--as-of DATE] [--book DIR]"
+        , "owl reversal draft JE [--book DIR]"
+        , "owl reversal draft --due [--book DIR]"
+        , "owl reversal withdraw JE --reason REASON [--book DIR]"
+        ]
     TaxCommand ->
         [ "owl tax list [--book DIR]"
         , "owl tax show TAX [--book DIR]"
@@ -242,7 +249,7 @@ commandForms = \case
     Journal ->
         [ "owl journal list [CONDITIONS] [--book DIR]"
         , "owl journal show JE [--book DIR]"
-        , "owl journal new --date DATE --desc TEXT --line LINE... --reason REASON [--book DIR]"
+        , "owl journal new --date DATE --desc TEXT --line LINE... --reason REASON [--reverse-on next-year|next-period|DATE] [--book DIR]"
         , "owl journal edit JE --date DATE --desc TEXT [--book DIR]"
         , "owl journal add-line JE --line LINE [--book DIR]"
         , "owl journal edit-line JE/N --line LINE [--book DIR]"
@@ -260,7 +267,7 @@ commandForms = \case
         [ "owl reverse JE --date DATE --reason REASON [--cascade] [--book DIR]"
         ]
     Decide ->
-        [ "owl decide confirm DEC [--desc TEXT [--post]] [--book DIR]"
+        [ "owl decide confirm DEC [--desc TEXT [--post] [--reverse-on next-year|next-period|DATE]] [--book DIR]"
         , "owl decide withdraw DEC --reason REASON [--book DIR]"
         , "owl decide new SUBJECT... DECISION [--book DIR]"
         , "owl decide new SUBJECT... OUTLINE (--line LINE... | --no-posting [--why TEXT]) DETAILS --propose [--book DIR]"
@@ -323,7 +330,7 @@ commandForms = \case
         , "owl master template apply TPL --date DATE [--desc TEXT] [--amount LINE-NO=JPY]... --reason REASON [--book DIR]"
         ]
     Amend ->
-        [ "owl amend JE --method correct|adjust OUTLINE --line LINE... --desc TEXT [--post] DETAILS [--book DIR]"
+        [ "owl amend JE --method correct|adjust OUTLINE --line LINE... --desc TEXT [--post] [--reverse-on next-year|next-period|DATE] DETAILS [--book DIR]"
         , "owl amend EVT (--correct | --add-info) CONTENT --reason REASON [--known-on DATE] [--book DIR]"
         , "owl amend DEC SUBJECT... DECISION --because REASON [--book DIR]"
         , "owl amend CLR ACCOUNT --date DATE --to TARGET... --reason REASON [--memo TEXT] [--book DIR]"
@@ -417,7 +424,7 @@ usageTerms =
         )
     ,
         ( "DECISION"
-        , "OUTLINE (--line LINE... --desc TEXT [--post] [--correct JE | --adjust JE] | --no-posting [--why TEXT]) DETAILS"
+        , "OUTLINE (--line LINE... --desc TEXT [--post] [--reverse-on next-year|next-period|DATE] [--correct JE | --adjust JE] | --no-posting [--why TEXT]) DETAILS"
         )
     ,
         ( "OUTLINE"

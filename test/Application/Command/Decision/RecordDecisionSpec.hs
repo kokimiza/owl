@@ -59,7 +59,7 @@ spec = describe "recordDecision" $ do
                     s
                     ( RecordDecisionRequest
                         (capitalize (displayFactIn (bookFacts s) fact))
-                        (Just (JournalRequest "機材の購入" False))
+                        (Just (JournalRequest "機材の購入" False Nothing))
                     )
                 )
         let
@@ -95,7 +95,7 @@ spec = describe "recordDecision" $ do
             s
             ( RecordDecisionRequest
                 (notRecognized (displayFactIn (bookFacts s) fact))
-                (Just (JournalRequest "x" False))
+                (Just (JournalRequest "x" False Nothing))
             )
             `shouldSatisfy` isRejected
     it
@@ -121,7 +121,10 @@ spec = describe "recordDecision" $ do
                         , drImpracticable = Nothing
                         }
                 record env state request =
-                    recordDecision env state (RecordDecisionRequest request (Just (JournalRequest "取得原価の訂正" True)))
+                    recordDecision
+                        env
+                        state
+                        (RecordDecisionRequest request (Just (JournalRequest "取得原価の訂正" True Nothing)))
             record
                 (envOn 3)
                 (committedState p)

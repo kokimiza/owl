@@ -11,10 +11,10 @@ import Application.Command.Error
 import Application.Command.Run
 import Application.Port.Decision.ConfirmDecision
 import Application.Port.Resolve.Error (resolved)
-import Application.Port.Resolve.Input (toJournalTarget)
+import Application.Port.Resolve.Input (resolveJournalTarget)
 import Application.Port.Resolve.Reference (displayDecisionIn, displayEntryIn, resolveDecision)
 import Domain.Book (BookCommand (..), BookState, bookDecisions, bookLedger)
-import Domain.Decision (DecisionCommand (..), Outcome (..), decisionOutcome, findDecision)
+import Domain.Decision (DecisionCommand (..), DecisionInput (..), decisionInput, findDecision)
 
 
 confirmDecision
@@ -24,6 +24,14 @@ confirmDecision
     -> Either AppError (Committed ConfirmDecisionResponse)
 confirmDecision env state request = do
     decision <- requested (resolved (resolveDecision (bookDecisions state) (cdDecision request)))
+    target <-
+        requested
+            ( traverse
+                ( \(input, journal) ->
+                    resolveJournalTarget state (inputOutcome input) (inputEffectiveOn input) entry spare journal
+                )
+                ((,) . decisionInput <$> findDecision decision (bookDecisions state) <*> cdJournal request)
+            )
     committed <-
         commitCommands
             env
@@ -31,7 +39,7 @@ confirmDecision env state request = do
             ( WriteDecision
                 ( ConfirmDecision
                     decision
-                    (toJournalTarget (bookLedger state) (outcomeOf decision) entry spare <$> cdJournal request)
+                    target
                 )
                 :| []
             )
@@ -43,4 +51,3 @@ confirmDecision env state request = do
     where
         entry = freshId 1 env
         spare = [freshId n env | n <- [2 ..]]
-        outcomeOf i = maybe (NoPosting Nothing) decisionOutcome (findDecision i (bookDecisions state))

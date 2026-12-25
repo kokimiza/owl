@@ -1,0 +1,91 @@
+{
+  "title": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "Reversing entries as of {day}"
+  },
+  "empty": {
+    "text": "No entry has a planned reversing entry. Plan one with owl journal new ... --reverse-on next-year."
+  },
+  "pending": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "To be processed: {count}"
+  },
+  "nothingPending": {
+    "text": "Nothing is waiting to be processed."
+  },
+  "draftHint": {
+    "text": "Make the drafts with owl reversal draft --due (nothing is posted until you run owl post)."
+  },
+  "leftoverHint": {
+    "text": "A withdrawn plan still has an entry. Discard the draft with owl journal discard, or reverse the posted entry."
+  },
+  "others": {
+    "text": "Upcoming and settled"
+  },
+  "colOn": {
+    "text": "Date"
+  },
+  "colEntry": {
+    "text": "Entry"
+  },
+  "colDescription": {
+    "text": "Description"
+  },
+  "colAmount": {
+    "text": "Amount (yen)"
+  },
+  "colStatus": {
+    "text": "Status"
+  },
+  "colReversing": {
+    "text": "Reversing entry"
+  },
+  "colReason": {
+    "text": "Reason"
+  },
+  "due": {
+    "text": "unprocessed"
+  },
+  "drafted": {
+    "text": "draft"
+  },
+  "confirmed": {
+    "text": "posted"
+  },
+  "upcoming": {
+    "text": "upcoming"
+  },
+  "withdrawn": {
+    "text": "withdrawn"
+  },
+  "noValue": {
+    "text": "-"
+  },
+  "note": {
+    "text": "A reversing entry takes back an accrual once the next period begins. It does not mean the original entry was wrong."
+  },
+  "periodNotOpen": {
+    "$params": {
+      "day": "Text",
+      "entry": "Text"
+    },
+    "text": "  Not drafted: the period of {day}, for {entry}, is closed or not registered."
+  },
+  "tabContext": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "As of {day}: accruals still to be taken back. Amounts are in yen."
+  },
+  "draftMade": {
+    "$params": {
+      "entry": "Text",
+      "original": "Text"
+    },
+    "text": "Drafted {entry} to take back {original}. Check it, then post it from the journal."
+  }
+}

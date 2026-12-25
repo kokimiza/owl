@@ -11,7 +11,7 @@ import Application.Command.Env
 import Application.Command.Error
 import Application.Command.Run
 import Application.Port.Decision.RecordDecision
-import Application.Port.Resolve.Input (resolveDecisionInput, toJournalTarget)
+import Application.Port.Resolve.Input (resolveDecisionInput, resolveJournalTarget)
 import Application.Port.Resolve.Reference (displayDecisionIn, displayEntryIn)
 import Domain.Book (BookCommand (..), BookState, bookDecisions, bookLedger)
 import Domain.Decision (DecisionCommand (..), DecisionInput (..))
@@ -26,6 +26,12 @@ recordDecision env state request = do
     input <-
         requested
             (resolveDecisionInput state (recordedBy env) (utctDay (envRecordedAt env)) (rdDecision request))
+    target <-
+        requested
+            ( traverse
+                (resolveJournalTarget state (inputOutcome input) (inputEffectiveOn input) entry spare)
+                (rdJournal request)
+            )
     committed <-
         commitCommands
             env
@@ -34,7 +40,7 @@ recordDecision env state request = do
                 ( RecordDecision
                     decision
                     input
-                    (toJournalTarget (bookLedger state) (inputOutcome input) entry spare <$> rdJournal request)
+                    target
                 )
                 :| []
             )

@@ -94,7 +94,7 @@ withContext verify =
                 ( D.RecordDecision
                     (decisionId 91)
                     recognition
-                    (Just (D.JournalTarget (eid 91) J.Regular "取得" True Nothing []))
+                    (Just (D.JournalTarget (eid 91) J.Regular "取得" True Nothing [] Nothing))
                 )
                 D.emptyDecisionState of
                 Left errors -> expectationFailure ("recognition rejected: " <> show errors)

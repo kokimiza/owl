@@ -656,5 +656,11 @@
       "ids": "Text"
     },
     "text": "Drafted the entries (check them, then post them with owl post): {ids}"
+  },
+  "planWithdrawn": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Withdrew the planned reversing entry of (the entry itself is unchanged): {ids}"
   }
 }

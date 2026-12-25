@@ -33,7 +33,10 @@ spec = describe "withdrawProposal" $ do
                 ( confirmDecision
                     (envOn 4)
                     s
-                    (ConfirmDecisionRequest (displayDecisionIn (bookDecisions s) d) (Just (JournalRequest "機材" False)))
+                    ( ConfirmDecisionRequest
+                        (displayDecisionIn (bookDecisions s) d)
+                        (Just (JournalRequest "機材" False Nothing))
+                    )
                 )
         let
             later = committedState c

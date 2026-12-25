@@ -151,6 +151,8 @@ data JournalTarget = JournalTarget {
     , targetPostingKey :: Maybe Journal.PostingKey
     , targetReversals :: [Journal.EntryId]
     -- ^ 訂正で取り消すグループの各仕訳の反対仕訳の識別子（'Journal.correctionGroup' の順）。訂正以外では空
+    , targetReversalPlan :: Maybe Journal.ReversalPlan
+    -- ^ 期首の取崩しの予定。訂正では元の仕訳の予定を引き継がず、改めて指定する（6.24.4）
     }
     deriving stock (Data, Eq, Generic, Show)
 
@@ -590,7 +592,7 @@ draftFrom decision target lines' source =
         , Journal.diOrigin = source
         , Journal.diPostingKey =
             Just (maybe (Journal.PostingKey ("dec:" <> UUID.toText uuid <> ":1")) id (targetPostingKey target))
-        , Journal.diReversal = Nothing
+        , Journal.diReversal = targetReversalPlan target
         }
     where
         Id uuid = decisionId decision

@@ -41,14 +41,21 @@ import Application.Command.Fact.RetractFact (retractFact)
 import Application.Command.Fact.ReviseFact (reviseFact)
 import Application.Command.Journal.CreateDraftJournal (createDraftJournal)
 import Application.Command.Journal.PostJournal (postJournal)
+import Application.Command.Journal.ReverseJournal (reverseJournal)
+import Application.Command.Management.DraftReversal (draftReversal)
 import Application.Command.Merge
 import Application.Port.Chart.AddAccount
 import Application.Port.Fact.RecordFact
 import Application.Port.Fact.RetractFact
 import Application.Port.Fact.ReviseFact
-import Application.Port.Journal.CreateDraftJournal (CreateDraftJournalResponse (..))
+import Application.Port.Journal.CreateDraftJournal
+    ( CreateDraftJournalRequest (..)
+    , CreateDraftJournalResponse (..)
+    )
 import Application.Port.Journal.PostJournal (PostJournalRequest (..))
-import Application.Port.Resolve.Input (FactContentRequest (..))
+import Application.Port.Journal.ReverseJournal (ReverseJournalRequest (..))
+import Application.Port.Management.DraftReversal
+import Application.Port.Resolve.Input (FactContentRequest (..), ReverseOnRequest (..))
 import Domain.Book hiding (createBook)
 import Domain.Event (DomainEvent (..), isBookWide, touchedRecords)
 import Domain.Fact (InitialFactStatus (..))
@@ -580,6 +587,31 @@ spec = do
             other <- fork 301 (recordOther "B") (historyState h)
             mergeAt 302 (committedTx other) (baseTxs h <> [stored drafted, stored other])
                 `shouldSatisfy` either (const False) (const True)
+
+        it "MG13 FR-MGT-004 refuses to merge a reversed accrual with its posted reversing entry" $ do
+            (h, _) <- base
+            let
+                accrual = draftRequest {cjDate = fromGregorian 2027 1 31, cjReverseOn = Just ReverseNextPeriod}
+                post seed entry state =
+                    fork seed (\e s -> postJournal e s (PostJournalRequest entry [])) state
+            drafted <- fork 300 (\e s -> createDraftJournal e s accrual) (historyState h)
+            let
+                original = responseDraftEntry (committedResponse drafted)
+            posted <- post 301 original (committedState drafted)
+            takedown <-
+                fork 302 (\e s -> draftReversal e s (DraftReversalRequest original)) (committedState posted)
+            settled <- post 303 (responseReversalEntry (committedResponse takedown)) (committedState takedown)
+            undone <-
+                fork
+                    304
+                    (\e s -> reverseJournal e s (ReverseJournalRequest original (fromGregorian 2027 2 1) "誤り" False))
+                    (committedState takedown)
+            let
+                common = baseTxs h <> [stored drafted, stored posted, stored takedown]
+            mergeAt 305 (committedTx settled) (common <> [stored settled, stored undone])
+                `shouldSatisfy` rejectedWith \case
+                    MergedBookInvalid errors -> map checkId (toList errors) == ["CHK-INT-07"]
+                    _ -> False
 
     describe "touchedRecords：イベントが言及する記録" $ do
         it "includes the fact a revision changes and excludes accounts" $ do

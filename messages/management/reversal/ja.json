@@ -1,0 +1,91 @@
+{
+  "title": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "期首の取崩し（{day} 時点）"
+  },
+  "empty": {
+    "text": "取崩しの予定がある仕訳はありません。owl journal new に --reverse-on next-year を付けると予定できます。"
+  },
+  "pending": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "処理を待っているもの：{count} 件"
+  },
+  "nothingPending": {
+    "text": "処理を待っているものはありません。"
+  },
+  "draftHint": {
+    "text": "owl reversal draft --due で下書きを作れます（owl post を実行するまで確定しません）。"
+  },
+  "leftoverHint": {
+    "text": "取りやめた予定に、取崩しの仕訳が残っています。下書きなら owl journal discard で捨て、確定済みなら取り消してください。"
+  },
+  "others": {
+    "text": "これからのものと、済んだもの"
+  },
+  "colOn": {
+    "text": "取崩しの日"
+  },
+  "colEntry": {
+    "text": "元の仕訳"
+  },
+  "colDescription": {
+    "text": "摘要"
+  },
+  "colAmount": {
+    "text": "金額（円）"
+  },
+  "colStatus": {
+    "text": "状態"
+  },
+  "colReversing": {
+    "text": "取崩しの仕訳"
+  },
+  "colReason": {
+    "text": "理由"
+  },
+  "due": {
+    "text": "未処理"
+  },
+  "drafted": {
+    "text": "下書き"
+  },
+  "confirmed": {
+    "text": "確定"
+  },
+  "upcoming": {
+    "text": "これから"
+  },
+  "withdrawn": {
+    "text": "取りやめ"
+  },
+  "noValue": {
+    "text": "－"
+  },
+  "note": {
+    "text": "期首の取崩しは、前の期間に見越・繰延で計上した額を戻す仕訳です。元の仕訳の誤りを正す取消とは違います。"
+  },
+  "periodNotOpen": {
+    "$params": {
+      "day": "Text",
+      "entry": "Text"
+    },
+    "text": "  下書きにしませんでした：{entry} の取崩しの日 {day} の会計期間が、締め済みか未登録です。"
+  },
+  "tabContext": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "{day} 時点。まだ取り崩していない見越・繰延です。金額は円です。"
+  },
+  "draftMade": {
+    "$params": {
+      "entry": "Text",
+      "original": "Text"
+    },
+    "text": "{original} を取り崩す下書き {entry} を作りました。内容を確かめ、仕訳の画面で確定してください。"
+  }
+}

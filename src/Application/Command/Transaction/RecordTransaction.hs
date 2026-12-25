@@ -177,6 +177,7 @@ recordTransaction env state request = do
                 , Decision.targetPost = rtPost request
                 , Decision.targetPostingKey = Nothing
                 , Decision.targetReversals = []
+                , Decision.targetReversalPlan = Nothing
                 }
         clearingBase = partyBase + length unknownNames
         clearingCommands =

@@ -450,7 +450,7 @@ decide context command state = case command of
                 ( Decision.RecordDecision
                     decision
                     input
-                    (Just (Decision.JournalTarget entry Journal.ClosingAdjustment "固定資産の処分" post Nothing []))
+                    (Just (Decision.JournalTarget entry Journal.ClosingAdjustment "固定資産の処分" post Nothing [] Nothing))
                 )
         pure (events <> changed (AssetDisposed i (Disposal date fact decision entry proceeds reason)))
     where
@@ -700,7 +700,7 @@ runDepreciation context state period date ids post = do
                         ( Decision.RecordDecision
                             decision
                             input
-                            (Just (Decision.JournalTarget entry Journal.ClosingAdjustment "固定資産の減価償却" post (Just key) []))
+                            (Just (Decision.JournalTarget entry Journal.ClosingAdjustment "固定資産の減価償却" post (Just key) [] Nothing))
                         )
                 pure (foldl' applyEffect working extra, events <> extra)
             where

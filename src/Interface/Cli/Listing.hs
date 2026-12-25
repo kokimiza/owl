@@ -86,6 +86,8 @@ data Listing
       RecurringList (Maybe Day)
     | -- | 一つの定期取引の条件と回ごとの仕訳
       RecurringOf Text (Maybe Day)
+    | -- | 期首の取崩しの予定。基準の日
+      ReversalList (Maybe Day)
     | UnresolvedObservations
     | -- | 観測の照合候補
       MatchesFor Text
@@ -171,8 +173,10 @@ listing = \case
         (book, a) <- parsed [] [] ["--as-of"] rest
         [target] <- Just (positional a)
         (book,) . RecurringOf (T.pack target) <$> optionalDay "--as-of" a
-    "recurring" : "list" : rest -> Just (recurringList rest)
-    "recurring" : rest | all ("--" `isPrefixOf`) (take 1 rest) -> Just (recurringList rest)
+    "recurring" : "list" : rest -> Just (datedList RecurringList rest)
+    "recurring" : rest | all ("--" `isPrefixOf`) (take 1 rest) -> Just (datedList RecurringList rest)
+    "reversal" : "list" : rest -> Just (datedList ReversalList rest)
+    "reversal" : rest | all ("--" `isPrefixOf`) (take 1 rest) -> Just (datedList ReversalList rest)
     "schedule" : "show" : rest -> Just do
         (book, a) <- parsed ["--all", "--compare"] [] ["--as-of", "--csv", "--payment"] rest
         [target] <- Just (positional a)
@@ -237,10 +241,10 @@ listing = \case
     "storage" : "show" : rest -> Just (single StorageDetail rest)
     _ -> Nothing
     where
-        recurringList rest = do
+        datedList wanted rest = do
             (book, a) <- parsed [] [] ["--as-of"] rest
             [] <- Just (positional a)
-            (book,) . RecurringList <$> optionalDay "--as-of" a
+            (book,) . wanted <$> optionalDay "--as-of" a
         records kind = \case
             "list" : rest -> Just (recordList kind rest)
             "show" : rest -> Just (single (OneRecord [kind]) rest)

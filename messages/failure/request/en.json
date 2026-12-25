@@ -273,5 +273,19 @@
     "fix": {
       "text": "Answer each condition once."
     }
+  },
+  "dayWithoutFiscalYear": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "{day} is not in a registered fiscal year."
+    },
+    "why": {
+      "text": "The start of the next period or year is counted from it."
+    },
+    "fix": {
+      "text": "Register the year with owl period add-year, or give the date itself."
+    }
   }
 }

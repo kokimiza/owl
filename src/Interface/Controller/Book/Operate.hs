@@ -92,9 +92,12 @@ import Application.Command.Journal.RemoveJournalLine (removeJournalLine)
 import Application.Command.Journal.ReverseJournal (reverseJournal)
 import Application.Command.Management.ChangeRecurringAmount (changeRecurringAmount)
 import Application.Command.Management.DraftDueOccurrences (draftDueOccurrences)
+import Application.Command.Management.DraftDueReversals (draftDueReversals)
 import Application.Command.Management.DraftOccurrence (draftOccurrence)
+import Application.Command.Management.DraftReversal (draftReversal)
 import Application.Command.Management.RegisterRecurring (registerRecurring)
 import Application.Command.Management.StopRecurring (stopRecurring)
+import Application.Command.Management.WithdrawReversal (withdrawReversal)
 import Application.Command.Master.ApplyJournalTemplate (applyJournalTemplate)
 import Application.Command.Master.ChangeCounterparty (changeCounterparty)
 import Application.Command.Master.ChangeJournalTemplate (changeJournalTemplate)
@@ -200,9 +203,15 @@ import Application.Port.Journal.RemoveJournalLine (RemoveJournalLineResponse (..
 import Application.Port.Journal.ReverseJournal (ReverseJournalResponse (..))
 import Application.Port.Management.ChangeRecurringAmount (responseRepriced)
 import Application.Port.Management.DraftDueOccurrences (responseDueEntries, responseWithoutAmount)
+import Application.Port.Management.DraftDueReversals
+    ( responsePeriodNotOpen
+    , responseReversalEntries
+    )
 import Application.Port.Management.DraftOccurrence (responseOccurrenceEntry)
+import Application.Port.Management.DraftReversal (responseReversalEntry)
 import Application.Port.Management.RegisterRecurring (responseRecurring)
 import Application.Port.Management.StopRecurring (responseStopped)
+import Application.Port.Management.WithdrawReversal (responseWithdrawnFrom)
 import Application.Port.Master.ApplyJournalTemplate (ApplyJournalTemplateResponse (..))
 import Application.Port.Master.ChangeCounterparty (ChangeCounterpartyResponse (..))
 import Application.Port.Master.ChangeJournalTemplate (ChangeJournalTemplateResponse (..))
@@ -248,6 +257,7 @@ import Interface.Catalog.Cli.Operation
 import Interface.Catalog.Cli.Originals (complianceText)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Management.Recurring (showWithoutAmount)
+import Interface.Catalog.Management.Reversal (sayPeriodNotOpen)
 import Interface.Cli (Subject)
 import Interface.Cli.Operation
     ( Operation (..)
@@ -602,6 +612,17 @@ writeOf lang = \case
                 OccurrenceDrafted
                 responseDueEntries
                 (\_ x -> [showWithoutAmount lang (T.show day) i | (i, day) <- responseWithoutAmount x])
+    DraftReversalOp r ->
+        Pure $ Write (with draftReversal r) OccurrenceDrafted (pure . responseReversalEntry) none
+    DraftDueReversalsOp ->
+        Pure $
+            Write
+                draftDueReversals
+                OccurrenceDrafted
+                responseReversalEntries
+                (\_ x -> [sayPeriodNotOpen lang (T.show day) i | (i, day) <- responsePeriodNotOpen x])
+    WithdrawReversalOp r ->
+        Pure $ Write (with withdrawReversal r) PlanWithdrawn (pure . responseWithdrawnFrom) none
     PostValidDraftsOp r ->
         Pure $
             Write

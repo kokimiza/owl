@@ -138,7 +138,7 @@ noPosting =
 
 
 target :: Maybe JournalTarget
-target = Just (JournalTarget (eid 1) J.Regular "仕入" False Nothing [])
+target = Just (JournalTarget (eid 1) J.Regular "仕入" False Nothing [] Nothing)
 
 
 withEffects
@@ -197,7 +197,11 @@ spec = do
                     jan = input {inputEffectiveOn = day 2027 1 20}
                 decide
                     context
-                    (RecordDecision (decisionId 1) jan (Just (JournalTarget (eid 1) J.Regular "仕入" True Nothing [])))
+                    ( RecordDecision
+                        (decisionId 1)
+                        jan
+                        (Just (JournalTarget (eid 1) J.Regular "仕入" True Nothing [] Nothing))
+                    )
                     emptyDecisionState
                     `shouldSatisfy` (\case Left [DecisionPostingError (J.PeriodClosed _)] -> True; _ -> False)
         it "exercises allowed and rejected postings across the balance boundary" $
@@ -370,7 +374,7 @@ spec = do
                     , inputChange = Just NotAnAccountingChange
                     , inputReason = Just why
                     }
-            posting = JournalTarget (eid 1) J.Regular "訂正" True Nothing []
+            posting = JournalTarget (eid 1) J.Regular "訂正" True Nothing [] Nothing
         it "C2 requires a change category for an amending decision" $
             withContext $ \context ->
                 decide

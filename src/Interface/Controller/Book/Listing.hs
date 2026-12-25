@@ -65,6 +65,7 @@ import Interface.Presenter.History.Diff (presentDiffError)
 import Interface.Presenter.History.Log (presentReferenceError)
 import Interface.Presenter.Journal.Correction (presentCorrectionTiming)
 import Interface.Presenter.Management.Recurring (presentRecurring, presentRecurringList)
+import Interface.Presenter.Management.Reversal (presentReversals)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Interface.Presenter.Reporting.Lineage (presentReportLineage)
 import Interface.Presenter.Reporting.Subsequent (presentSubsequentError, presentSubsequentEvents)
@@ -81,6 +82,7 @@ import Query.RecordSearch
 import Query.RecurringView (recurringRecords, recurringView, rovRecurring)
 import Query.Reference (resolveReference)
 import Query.ReportLineageView (reportLineageView)
+import Query.ReversalView (reversalView)
 import Query.ScheduleView (ScheduleView, matchingSchedules, scheduleViews, viewContract)
 import Query.StatementTable (statementTable)
 import Query.SubsequentEventView (SubsequentEventView (knownThrough), subsequentEvents)
@@ -292,6 +294,12 @@ answer lang now root book = \case
                             [v | v <- recurringAt reference, recurringId (rovRecurring v) == i]
                         | recurring <- toList (findRecurring i (bookManagement state))
                         ]
+            ReversalList asOf ->
+                let
+                    reference = fromMaybe today asOf
+                in
+                    Right . presentReversals lang state reference $
+                        reversalView reference (bookManagement state) (bookLedger state)
             OpenItems query -> do
                 past <- recorded (itemsAt query)
                 accountId <- traverse account (itemsAccount query)

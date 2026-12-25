@@ -656,5 +656,11 @@
       "ids": "Text"
     },
     "text": "下書きを作りました（内容を確かめ、owl post で確定してください）：{ids}"
+  },
+  "planWithdrawn": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "期首の取崩しの予定を取りやめました（元の仕訳は変わりません）：{ids}"
   }
 }

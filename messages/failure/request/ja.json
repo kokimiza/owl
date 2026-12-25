@@ -221,5 +221,19 @@
     "fix": {
       "text": "前提ごとに一度だけ答えてください。"
     }
+  },
+  "dayWithoutFiscalYear": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "{day} は、登録した会計年度に入っていません。"
+    },
+    "why": {
+      "text": "翌期・翌年度の最初の日は、その日の年度から求めます。"
+    },
+    "fix": {
+      "text": "owl period add-year で年度を登録するか、日付を直接指定してください。"
+    }
   }
 }

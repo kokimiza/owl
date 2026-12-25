@@ -14,7 +14,7 @@ import Application.Command.Error
 import Application.Command.Run
 import Application.Port.Decision.SupersedeDecision
 import Application.Port.Resolve.Error (resolved)
-import Application.Port.Resolve.Input (resolveDecisionInput, toJournalTarget)
+import Application.Port.Resolve.Input (resolveDecisionInput, resolveJournalTarget)
 import Application.Port.Resolve.Reference (displayDecisionIn, displayEntryIn, resolveDecision)
 import Application.Port.Resolve.Value (resolveReason)
 import Domain.Book (BookCommand (..), BookState, bookDecisions, bookLedger)
@@ -34,6 +34,12 @@ supersedeDecision env state request = do
                 <*> resolveDecisionInput state (recordedBy env) (utctDay (envRecordedAt env)) (sdDecision request)
                 <*> resolved (resolveReason "reason" (sdReason request))
             )
+    target <-
+        requested
+            ( traverse
+                (resolveJournalTarget state (inputOutcome input) (inputEffectiveOn input) entry spare)
+                (sdJournal request)
+            )
     committed <-
         commitCommands env state $
             WriteDecision
@@ -42,7 +48,7 @@ supersedeDecision env state request = do
                     decision
                     input
                     reason
-                    (toJournalTarget (bookLedger state) (inputOutcome input) entry spare <$> sdJournal request)
+                    target
                 )
                 :| []
     pure $

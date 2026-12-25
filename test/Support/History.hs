@@ -828,7 +828,7 @@ richHistory = recording \r -> do
             proposeDecision e s (ProposeDecisionRequest (capitalize equipment))
     acquired <- commit r "confirm decision" \e s ->
         keepId (\state -> resolveEntry (bookLedger state)) (fromMaybe "" . responseConfirmedEntry) $
-            confirmDecision e s (ConfirmDecisionRequest proposal (Just (JournalRequest "機材の購入" True)))
+            confirmDecision e s (ConfirmDecisionRequest proposal (Just (JournalRequest "機材の購入" True Nothing)))
     _ <- commit r "supersede decision" \e s ->
         supersedeDecision
             e
@@ -844,7 +844,7 @@ richHistory = recording \r -> do
                     , drImpracticable = Nothing
                     }
                 "費用処理に変更"
-                (Just (JournalRequest "消耗品として費用処理" False))
+                (Just (JournalRequest "消耗品として費用処理" False Nothing))
             )
 
     -- 仕訳の訂正方式（誤謬の訂正として）
@@ -864,7 +864,7 @@ richHistory = recording \r -> do
             s
             ( RecordDecisionRequest
                 (amend AdjustEntry (line "2012" Debit 10000 :| [line "1111" Credit 10000]) s)
-                (Just (JournalRequest "取得原価の差額修正" True))
+                (Just (JournalRequest "取得原価の差額修正" True Nothing))
             )
     _ <- commit r "correct journal" \e s ->
         recordDecision
@@ -872,7 +872,7 @@ richHistory = recording \r -> do
             s
             ( RecordDecisionRequest
                 (amend CorrectEntry (line "1111" Debit 80000 :| [line "2012" Credit 80000]) s)
-                (Just (JournalRequest "機材の購入（訂正）" True))
+                (Just (JournalRequest "機材の購入（訂正）" True Nothing))
             )
 
     -- 手入力の仕訳
@@ -1074,7 +1074,7 @@ richHistory = recording \r -> do
                                     :| [LineRequest "2012" Credit 100000 Nothing Nothing Nothing Nothing Nothing]
                                 )
                         }
-                    (Just (JournalRequest "機材の購入" True))
+                    (Just (JournalRequest "機材の購入" True Nothing))
                 )
     _ <- commit r "establish valuation" \e s ->
         establishValuation e s (valuationRequest resource capitalization)

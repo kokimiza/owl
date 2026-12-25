@@ -93,6 +93,11 @@ textOf lang = \case
         , invalidContentHashWhy locale
         , invalidContentHashFix locale
         )
+    DayWithoutFiscalYear day ->
+        ( dayWithoutFiscalYearWhat locale (T.show day)
+        , dayWithoutFiscalYearWhy locale
+        , dayWithoutFiscalYearFix locale
+        )
     InvalidDateRange from to ->
         ( invalidDateRangeWhat locale (T.show from) (T.show to)
         , invalidDateRangeWhy locale

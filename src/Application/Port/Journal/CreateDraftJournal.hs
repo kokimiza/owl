@@ -8,7 +8,7 @@ where
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
-import Application.Port.Resolve.Input (LineRequest)
+import Application.Port.Resolve.Input (LineRequest, ReverseOnRequest)
 import Domain.Ledger.Journal (EntryKind)
 
 
@@ -19,6 +19,8 @@ data CreateDraftJournalRequest = CreateDraftJournalRequest {
     , cjLines :: [LineRequest]
     , cjReason :: Text
     -- ^ 会計判断を経ずに手入力する理由（由来として残る）
+    , cjReverseOn :: Maybe ReverseOnRequest
+    -- ^ 見越・繰延を取り崩す日（FR-MGT-004）
     }
     deriving stock (Eq, Show)
 

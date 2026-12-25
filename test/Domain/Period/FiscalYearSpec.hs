@@ -107,6 +107,20 @@ spec = do
         it "findFirstDay is the start of the earliest year" $ findFirstDay ys `shouldBe` Just (day 2027 1 1)
         it "findFirstDay of no years is Nothing" $ findFirstDay emptyYears `shouldBe` Nothing
 
+    describe "FR-MGT-004 翌期・翌年度の最初の日" $ do
+        let
+            -- 3 月決算の年度の次は、登録していない
+            ys = yearsFrom [AddFiscalYear (day 2027 4 1) (day 2028 3 31)]
+            starts d = (findNextPeriodStart d ys, findNextYearStart d ys)
+        it "follows the month and the year that contain the day, even when the next year is not registered" $
+            map starts [day 2027 4 1, day 2028 2 29, day 2028 3 31]
+                `shouldBe` [ (Just (day 2027 5 1), Just (day 2028 4 1))
+                           , (Just (day 2028 3 1), Just (day 2028 4 1))
+                           , (Just (day 2028 4 1), Just (day 2028 4 1))
+                           ]
+        it "has no answer outside the registered years" $
+            map starts [day 2027 3 31, day 2028 4 1] `shouldBe` [(Nothing, Nothing), (Nothing, Nothing)]
+
     describe "FR-PRD-002 期間は会計年度を重複も隙間もなく分割する" $ do
         let
             anyYear = do

@@ -22,6 +22,8 @@ module Domain.Period.FiscalYear
     , applyEvent
     , findPeriod
     , findNamedRange
+    , findNextYearStart
+    , findNextPeriodStart
     , findFirstDay
     , fiscalYears
     )
@@ -186,3 +188,17 @@ findFirstDay (FiscalYearState ys) = case ys of
 
 fiscalYears :: FiscalYearState -> [FiscalYear]
 fiscalYears (FiscalYearState ys) = ys
+
+
+-- | その日が属する会計年度の、次の年度の最初の日。次の年度が登録されていなくても決まる。
+findNextYearStart :: Day -> FiscalYearState -> Maybe Day
+findNextYearStart d (FiscalYearState ys) =
+    listToMaybe [addDays 1 (yearEnd y) | y <- ys, yearStart y <= d, d <= yearEnd y]
+
+
+-- | その日が属する会計期間の、次の期間の最初の日。
+findNextPeriodStart :: Day -> FiscalYearState -> Maybe Day
+findNextPeriodStart d (FiscalYearState ys) =
+    listToMaybe
+        [ addDays 1 (periodEnd p) | y <- ys, p <- NE.toList (periods y), periodStart p <= d, d <= periodEnd p
+        ]

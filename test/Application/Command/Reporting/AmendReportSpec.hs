@@ -155,7 +155,7 @@ issuedThenFound judgement = do
                 weighed
                 ( RecordDecisionRequest
                     (correction (scPurchaseFact sc) (displayAssessmentIn (bookAssessments weighed) errorRef))
-                    (Just (JournalRequest "過年度の未払の計上漏れ" True))
+                    (Just (JournalRequest "過年度の未払の計上漏れ" True Nothing))
                 )
             )
     pure (committedState corrected, ref, responseRecordedDecision (committedResponse corrected))

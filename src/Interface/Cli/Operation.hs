@@ -11,6 +11,7 @@ module Interface.Cli.Operation
     , reportOperation
     , taxOperation
     , recurringOperation
+    , reversalOperation
     , clearOperation
     , reconcileOperation
     , taxpayerOperation
@@ -131,8 +132,10 @@ import Application.Port.Journal.ReverseJournal (ReverseJournalRequest (..))
 import Application.Port.Management.ChangeRecurringAmount (ChangeRecurringAmountRequest (..))
 import Application.Port.Management.DraftDueOccurrences (DraftDueOccurrencesRequest (..))
 import Application.Port.Management.DraftOccurrence (DraftOccurrenceRequest (..))
+import Application.Port.Management.DraftReversal (DraftReversalRequest (..))
 import Application.Port.Management.RegisterRecurring (RegisterRecurringRequest (..))
 import Application.Port.Management.StopRecurring (StopRecurringRequest (..))
+import Application.Port.Management.WithdrawReversal (WithdrawReversalRequest (..))
 import Application.Port.Master.ApplyJournalTemplate (ApplyJournalTemplateRequest (..))
 import Application.Port.Master.ChangeCounterparty (ChangeCounterpartyRequest (..))
 import Application.Port.Master.ChangeJournalTemplate (ChangeJournalTemplateRequest (..))
@@ -182,6 +185,7 @@ import Application.Port.Resolve.Input
     , OutcomeRequest (..)
     , PeriodEffectRequest (..)
     , ProfileRequest (..)
+    , ReverseOnRequest (..)
     , TemplateLineRequest (..)
     )
 import Application.Port.Tax.AssessTax (AssessTaxRequest (..), TaxContentRequest (..))
@@ -342,6 +346,9 @@ data Operation
     | StopRecurringOp StopRecurringRequest
     | DraftOccurrenceOp DraftOccurrenceRequest
     | DraftDueOccurrencesOp DraftDueOccurrencesRequest
+    | DraftReversalOp DraftReversalRequest
+    | DraftDueReversalsOp
+    | WithdrawReversalOp WithdrawReversalRequest
     | RegisterOfficeOp RegisterOfficeRequest
     | SetPrimaryOfficeOp SetPrimaryOfficeRequest
     | PostValidDraftsOp PostValidDraftsRequest
@@ -947,7 +954,9 @@ edit-line JE/n --line | remove-line JE/n | discard JE@（FR-JNL-007）
 -}
 journalOperation :: [String] -> Maybe (FilePath, Operation)
 journalOperation args = do
-    (book, a) <- parsed [] ["--line"] ["--date", "--desc", "--reason"] args
+    (book, a) <- parsed [] ["--line"] ["--date", "--desc", "--reason", "--reverse-on"] args
+    reverseOn <- traverse reverseOnOf (text "--reverse-on" a)
+    guard (isNothing reverseOn || positional a == ["new"])
     lines' <- traverse lineOf (many "--line" a)
     let
         one = case lines' of
@@ -961,6 +970,7 @@ journalOperation args = do
                         <*> required "--desc" a
                         <*> pure lines'
                         <*> required "--reason" a
+                        <*> pure reverseOn
                     )
         ["edit", entry] ->
             EditJournalHeaderOp
@@ -984,7 +994,7 @@ openingOperation args = do
     pure
         ( book
         , CreateDraftJournalOp
-            (CreateDraftJournalRequest Opening on (fromMaybe reason (text "--desc" a)) lines' reason)
+            (CreateDraftJournalRequest Opening on (fromMaybe reason (text "--desc" a)) lines' reason Nothing)
         )
 
 
@@ -1016,12 +1026,17 @@ reverseOperation args = do
 -- | @owl decide confirm <DEC> [--desc 摘要 [--post]] | withdraw <DEC> --reason@（FR-DEC-007）
 decideOperation :: [String] -> Maybe (FilePath, Operation)
 decideOperation args = do
-    (book, a) <- parsed ["--post"] [] ["--desc", "--reason"] args
+    (book, a) <- parsed ["--post"] [] ["--desc", "--reason", "--reverse-on"] args
+    reverseOn <- traverse reverseOnOf (text "--reverse-on" a)
+    guard (isNothing reverseOn || isJust (text "--desc" a))
     fmap (book,) $ case positional a of
         ["confirm", decision] ->
             Just
                 ( ConfirmDecisionOp
-                    (ConfirmDecisionRequest (T.pack decision) ((`JournalRequest` flag "--post" a) <$> text "--desc" a))
+                    ( ConfirmDecisionRequest
+                        (T.pack decision)
+                        ((\desc -> JournalRequest desc (flag "--post" a) reverseOn) <$> text "--desc" a)
+                    )
                 )
         ["withdraw", decision] -> reasoned a (\i r -> WithdrawProposalOp (WithdrawProposalRequest i r)) decision
         _ -> Nothing
@@ -1275,6 +1290,7 @@ decisionOperation args = do
             , "--because"
             , "--impracticable"
             , "--desc"
+            , "--reverse-on"
             ]
             args
     basis <- traverse assignment (many "--basis" a)
@@ -1303,8 +1319,10 @@ decisionOperation args = do
         _ -> Nothing
     change <- traverse changeOf (text "--change" a)
     -- 確定する判断に明細があれば、作る仕訳の摘要が要る。提案では仕訳を作らない（確定のときに指定する）
+    reverseOn <- traverse reverseOnOf (text "--reverse-on" a)
     let
-        journal = (`JournalRequest` flag "--post" a) <$> text "--desc" a
+        journal = (\desc -> JournalRequest desc (flag "--post" a) reverseOn) <$> text "--desc" a
+    guard (isNothing reverseOn || isJust journal)
     guard (flag "--propose" a || isJust journal == isJust (NE.nonEmpty lines'))
     let
         decision subjects =
@@ -1747,6 +1765,30 @@ recurringOperation = \case
                 on <- day "--on" a
                 pure (book, DraftOccurrenceOp (DraftOccurrenceRequest (T.pack recurring) on amounts))
             _ -> Nothing
+    _ -> Nothing
+
+
+-- | 期首の取崩しの日（@next-year@・@next-period@・日付）。
+reverseOnOf :: Text -> Maybe ReverseOnRequest
+reverseOnOf = \case
+    "next-year" -> Just ReverseNextYear
+    "next-period" -> Just ReverseNextPeriod
+    word -> ReverseOnDay <$> readMaybe (T.unpack word)
+
+
+-- | @owl reversal draft|withdraw …@（FR-MGT-004）。下書きまでを作り、確定は @owl post@ で行う。
+reversalOperation :: [String] -> Maybe (FilePath, Operation)
+reversalOperation = \case
+    "draft" : args -> do
+        (book, a) <- parsed ["--due"] [] [] args
+        fmap (book,) $ case (flag "--due" a, positional a) of
+            (True, []) -> Just DraftDueReversalsOp
+            (False, [entry]) -> Just (DraftReversalOp (DraftReversalRequest (T.pack entry)))
+            _ -> Nothing
+    "withdraw" : args -> do
+        (book, a) <- parsed [] [] ["--reason"] args
+        [entry] <- Just (positional a)
+        (book,) . WithdrawReversalOp . WithdrawReversalRequest (T.pack entry) <$> required "--reason" a
     _ -> Nothing
 
 

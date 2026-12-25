@@ -272,6 +272,12 @@ library
         Application.Port.Management.DraftOccurrence
         Application.Command.Management.DraftDueOccurrences
         Application.Port.Management.DraftDueOccurrences
+        Application.Command.Management.DraftReversal
+        Application.Port.Management.DraftReversal
+        Application.Command.Management.DraftDueReversals
+        Application.Port.Management.DraftDueReversals
+        Application.Command.Management.WithdrawReversal
+        Application.Port.Management.WithdrawReversal
         Application.Command.Master.ChangeOffice
         Application.Port.Master.ChangeOffice
         Application.Command.Master.SetPrimaryOffice
@@ -630,9 +636,11 @@ library
         Interface.Controller.Management.Budget
         Interface.Catalog.Management.Budget
         Interface.Catalog.Management.Recurring
+        Interface.Catalog.Management.Reversal
         Interface.Presenter.Master.MasterList
         Interface.Presenter.Management.Budget
         Interface.Presenter.Management.Recurring
+        Interface.Presenter.Management.Reversal
         Interface.View.Master.MasterList
         Interface.View.Management.Budget
         Interface.Presenter.Preferences.Settings
@@ -1050,6 +1058,7 @@ test-suite owl-test
         Interface.Controller.Contract.ScheduleSpec
         Interface.Controller.Contract.TimelineSpec
         Interface.Controller.Management.RecurringSpec
+        Interface.Controller.Management.ReversalSpec
         Domain.Master.CounterpartySpec
         Domain.Master.JournalTemplateSpec
         Domain.DeadlineSpec

@@ -63,7 +63,7 @@ spec = describe "supersedeDecision" $ do
                         (responseDecision response)
                         (expensed (responseFact response))
                         "判断の誤り"
-                        (Just (JournalRequest "機材の購入（費用処理）" False))
+                        (Just (JournalRequest "機材の購入（費用処理）" False Nothing))
                     )
                 )
         let
@@ -116,7 +116,7 @@ spec = describe "supersedeDecision" $ do
                         (responseDecision response)
                         (expensed (responseFact response)) {drChange = change}
                         "判断の誤り"
-                        (Just (JournalRequest "機材の購入（費用処理）" False))
+                        (Just (JournalRequest "機材の購入（費用処理）" False Nothing))
                     )
         supersede Nothing `shouldBe` Left (Rejected [BookDecisionError Decision.ChangeCategoryRequired])
         supersede (Just ChangeEstimate)
