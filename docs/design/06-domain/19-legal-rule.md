@@ -24,6 +24,7 @@ data RuleValue
   | AmountCap Money
   | Threshold Money                           -- 基準期間の売上高の上限など
   | Flag Bool
+  | AllocationOrder (NonEmpty SettlementPurpose) -- 弁済を充てる順序（費用・利息・元本。6.34.2）
 
 data Source = Source                          -- 出典（FR-RUL-002 の残りの 3 項目は規則の effective と ruleVersion）
   { authority :: Text, title :: Text, url :: Text
@@ -82,6 +83,7 @@ verified-on = 2026-12-09
 | `retention.corporation.books-documents` | 7 年。事業年度の末日の翌日から 2 か月（延長の月数を加える） | 法人税法施行規則 59 条 |
 | `retention.corporation.loss-year` | 欠損金の年度は 10 年（2018-04-01 以後に開始する事業年度） | 国税庁タックスアンサー 5930・法人税法施行規則 26 条の 3 |
 | `retention.consumption-tax.input-credit` | 7 年。課税期間の末日の翌日から 2 か月 | 消費税法施行令 50 条 1 項 |
+| `civil-code.payment-allocation` | 弁済の充当の順序：費用・利息・元本（合意があれば合意の順序）。2020-04-01 以後の弁済 | 民法 489 条 1 項・490 条 |
 | `etx.preservation` | 電子取引データの保存（前提：見読性・システム概要書） | 電子帳簿保存法施行規則 4 条 |
 | `etx.search-exemption.sales-limit` | v1 1,000 万円（2023 年まで、下書き）・v2 5,000 万円（2024 年から。前提：ダウンロードの求め） | 同 4 条 1 項 |
 | `etx.search-exemption.organized-output` | 整理した書面とダウンロードの求め | 同 4 条 1 項 |

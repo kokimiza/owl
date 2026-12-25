@@ -38,7 +38,7 @@
 | 22 | P2 | 制作台帳（リソース管理） | 一部 | 4（1/0/3） |
 | 23 | P1 | 複数会計基準対応（日本基準・IFRS 等の出し分け） | 一部 | 8（1/0/7） |
 | 24 | — | データ保存・暗号・永続化の設計課題（9.17） | 完了 | 7（7/0/0） |
-| 25 | P1 | 契約条件の予定表（貸付・借入の返済、前払・前受） | 一部 | 7（2/2/3） |
+| 25 | P1 | 契約条件の予定表（貸付・借入の返済、前払・前受） | 一部 | 7（2/3/2） |
 
 ## Phase 0：会計の中核（完了）
 
@@ -80,7 +80,7 @@
 | --- | --- | --- | --- | --- | --- |
 | T3-01 | Evidence の拡張（6.3）：原本（子エンティティ・Artifact ID・取得経路・取得日時・取得者・取得元）、書類の種類（FR-EVD-001 の全種）、記載事項の抽出値と確認値（確認の履歴）、Waiver の理由（未入手・紛失） | 完了 | `Domain/Evidence`・`Application/Command/Evidence/ConfirmDocumentFields` | — | 異なるアルゴリズムのハッシュの比較の禁止（E8）は T5-01、複数の所在（AC-074）は T3-05 |
 | T3-02 | Taxpayer：課税期間ごとの属性（申告の種類・青色申告・課税状態・インボイスの登録・会計期間・課税期間・規則の版）と `ConsumptionTaxMethod` の履歴（6.18） | 完了 | `Domain/Taxpayer`・`Taxpayer/{Profile,Method}` | — | 計算方式の適用可否は規則のデータで評価（2割・3割特例の境界は規則から読む）。AC-075・TP1〜TP5 |
-| T3-03 | LegalRule（6.19）：規則の型（対象・施行日と適用期間・前提・値・例外・評価の版・出典・確認状態）、規則の検査、規則の組、評価の日による版の選択（`RuleGap`）、帳簿への採用の記録（`RuleSetAdopted`）、判定の根拠の表示（FR-RUL-006。専門家の確認を待つ状態は持たない）、法令上の例外の Waiver、同梱の規則のデータ（`rules/jp` の 49 規則、組の版 `jp-2026.17`。一次資料で確認、3割特例は平成28年改正法附則第51条の3、期限規則10件は6.27.5、法人の関連者間取引の特定事項記載書類は法人税法施行規則第59条の2・第67条の2と令和8年財務省令第18号附則第8条で 2026-04-01 以後に開始する事業年度から 7 年（欠損金の年度は 10 年）、6.20.5）とその読込 | 完了 | `Domain/LegalRule`・`Domain/LegalRule/Ref`・`Application/Command/LegalRule/AdoptRuleSet`・`Interface/Presenter/LegalRule/Review`・`Infrastructure/RuleData`・`rules/jp`・`Domain/Preservation/Retention`（`RelatedPartySpecifiedMatters`） | — | — |
+| T3-03 | LegalRule（6.19）：規則の型（対象・施行日と適用期間・前提・値・例外・評価の版・出典・確認状態）、規則の検査、規則の組、評価の日による版の選択（`RuleGap`）、帳簿への採用の記録（`RuleSetAdopted`）、判定の根拠の表示（FR-RUL-006。専門家の確認を待つ状態は持たない）、法令上の例外の Waiver、同梱の規則のデータ（`rules/jp` の 50 規則、組の版 `jp-2026.18`。一次資料で確認、3割特例は平成28年改正法附則第51条の3、期限規則10件は6.27.5、法人の関連者間取引の特定事項記載書類は法人税法施行規則第59条の2・第67条の2と令和8年財務省令第18号附則第8条で 2026-04-01 以後に開始する事業年度から 7 年（欠損金の年度は 10 年）、6.20.5）とその読込 | 完了 | `Domain/LegalRule`・`Domain/LegalRule/Ref`・`Application/Command/LegalRule/AdoptRuleSet`・`Interface/Presenter/LegalRule/Review`・`Infrastructure/RuleData`・`rules/jp`・`Domain/Preservation/Retention`（`RelatedPartySpecifiedMatters`） | — | — |
 | T3-04 | Preservation：保存区分・保存義務・保存措置・運用の申告・評価（`NeedsReview`）・保存期間の計算・電子取引データの検索要件の免除と猶予の評価・削除を止める理由（6.20） | 完了 | `Domain/Preservation`・`Preservation/{Classification,Retention,Obligation,Measure,Practice,Compliance}` | — | 税務調査向けの出力（`RecordInspectionExport`）は T4。P-22・P-23・P-24 と法令の境界値のテストあり |
 | T3-05 | Storage：保存先・所在・検証・可用性の観測・所在の削除（6.21） | 完了 | `Domain/Storage`・`Storage/{Provider,Location}` | — | ST1〜ST6・AC-072・AC-074。実際の読み書きは T4 |
 | T3-06 | Tax の P0 部分：TaxAssessment 集約（6.16.1・6.16.4） | 完了 | `Domain/Tax` | — | 判定は規則の根拠か `RuleGap` を持ち、再評価は置き換えの記録。登録状況・仕入税額控除は P1（T14-02・T14-03） |
@@ -337,7 +337,7 @@
 | --- | --- | --- | --- | --- | --- |
 | T25-01 | 要件定義（8.34）と DEC-044、設計書 6.34 | 完了 | `docs/requirements/08-functional/34-contract-schedules.md`・`29-decisions.md`、`docs/design/06-domain/34-contract-schedule.md` | — | — |
 | T25-02 | 貸付・借入の条件、予定表の導出、条件の変更と繰上返済、照会 | 一部 | `Domain.Contract.Schedule`（予定表の計算と PS1〜PS4）、`Domain.Contract` と `AgreeTerms`・`AmendTerms`・`RecordPrepayment`（契約への記録。利息の約束は契約ごとの条件、DEC-045）、`owl contract terms`・`amend`・`prepay` と拒否の説明、`Query.ScheduleView` と `owl schedule`・`show`・CSV | 利息の約束を実際の返済予定表と突き合わせる | 6.34.8 第 1 段階。T18-01、先に T10-20 |
-| T25-03 | 実績との対応付け、仕訳の候補、経過利息、期限と資金繰り予測への接続 | 未着手 | — | 実装とテスト（PS5・PS6・PS8）。充当の順序を一次資料で確かめる | 6.34.8 第 2 段階。T18-02 |
+| T25-03 | 実績との対応付け、仕訳の候補、経過利息、期限と資金繰り予測への接続 | 一部 | `Domain.Contract.Settlement`・`SettlementService`、`owl contract settle`・`match`・`unmatch`・`accrue`（PS5・PS6）、充当の順序の規則 `civil-code.payment-allocation`、回ごとの状態（`Query.ScheduleView`、一覧・画面・CSV） | 期限の一覧と資金繰り予測への接続（PS8） | 6.34.8 第 2 段階。T18-02 |
 | T25-04 | 前払・前受の期間配分 | 未着手 | — | 実装とテスト（PS7） | 6.34.8 第 3 段階 |
 | T25-05 | 相手方の予定表との照合、途中からの登録、出力 | 一部 | 途中からの登録（`--carried-in`）、CSV（`owl schedule show --csv`） | 相手方の予定表との照合の実装とテスト（PS9） | 6.34.8 第 4 段階 |
 | T25-06 | 契約の画面の予定表のタブ、取引先・題名からの検索 | 完了 | 契約台帳から開く返済の予定の画面（`s`。理由・変更・もとになった記録）、`owl schedule show <題名・取引先の一部>`・`owl schedule --counterparty` | 画面のテスト（80×24・120×40）、実際の端末での表示の確認 | 6.34.7 |
