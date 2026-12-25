@@ -32,6 +32,7 @@ import Domain.Reporting (ReportBasis (..), ReportKind (..), ReportRange (..))
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.DateRange (containsDay, mkDateRange, rangeEnd, rangeStart)
 import Domain.Shared.Ref (EntityRef (..))
+import Domain.Tax (taxAssessmentId)
 import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Listing
 import Interface.Catalog.Cli.Status (StatusText (NoBook), statusText)
@@ -54,6 +55,7 @@ import Interface.Presenter.Journal.Correction (presentCorrectionTiming)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Interface.Presenter.Reporting.Lineage (presentReportLineage)
 import Interface.Presenter.Reporting.Subsequent (presentSubsequentError, presentSubsequentEvents)
+import Interface.Presenter.Tax.Assessment (presentTaxAssessment, presentTaxAssessments)
 import Interface.Presenter.Traceability.Explain
 import Query.CorrectionView (correctionTiming)
 import Query.Diff (DiffError (DiffHistory))
@@ -67,6 +69,7 @@ import Query.ReportLineageView (reportLineageView)
 import Query.ScheduleView (ScheduleView, matchingSchedules, scheduleViews, viewContract)
 import Query.StatementTable (statementTable)
 import Query.SubsequentEventView (subsequentEvents)
+import Query.TaxAssessmentView (TaxAssessmentView (viewAssessment), taxAssessmentViews)
 import Query.Traceability
 
 import Domain.Asset qualified as Asset
@@ -210,6 +213,15 @@ answer lang now root book = \case
             ClosingCheck wanted -> do
                 range <- period (either id id wanted)
                 Right (presentClosingCheck lang state (readiness emptyCheckInputs range state))
+            TaxAssessments -> Right (presentTaxAssessments lang state (taxAssessmentViews (openedTxHistory book) state))
+            TaxAssessmentOf wanted -> do
+                i <- named (resolveTaxAssessment (bookTax state) wanted)
+                Right $
+                    concat
+                        [ presentTaxAssessment lang state v
+                        | v <- taxAssessmentViews (openedTxHistory book) state
+                        , taxAssessmentId (viewAssessment v) == i
+                        ]
             TaxpayerNow -> Right (presentTaxpayer lang state)
             TaxpayerHistory -> Right (presentTaxpayerHistory lang state)
             LoanSchedules asOf wanted -> do

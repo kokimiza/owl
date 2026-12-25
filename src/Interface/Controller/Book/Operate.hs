@@ -114,6 +114,8 @@ import Application.Command.Reporting.AmendReport (amendReport)
 import Application.Command.Reporting.ApproveReport (approveReport)
 import Application.Command.Reporting.FinalizeReport (finalizeReport)
 import Application.Command.Reporting.IssueReport (issueReport)
+import Application.Command.Tax.AssessTax (assessTax)
+import Application.Command.Tax.ReassessTax (reassessTax)
 import Application.Command.Taxpayer.CorrectPeriodProfile (correctPeriodProfile)
 import Application.Command.Taxpayer.RecordPeriodProfile (recordPeriodProfile)
 import Application.Command.Taxpayer.RegisterTaxpayer (registerTaxpayer)
@@ -216,6 +218,8 @@ import Application.Port.Reporting.ApproveReport (ApproveReportResponse (..))
 import Application.Port.Reporting.FinalizeReport (FinalizeReportResponse (..))
 import Application.Port.Reporting.IssueReport (IssueReportResponse (..))
 import Application.Port.Resolve.Input (PeriodProfileResponse (..))
+import Application.Port.Tax.AssessTax (AssessTaxResponse (..))
+import Application.Port.Tax.ReassessTax (ReassessTaxResponse (..))
 import Application.Port.Taxpayer.RegisterTaxpayer (RegisterTaxpayerResponse (..))
 import Application.Port.Taxpayer.SelectConsumptionTaxMethod
     ( SelectConsumptionTaxMethodResponse (..)
@@ -248,6 +252,7 @@ import Interface.Presenter.Book.Listing (presentRetention)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Failure (labelsFor, presentFailure, presentFieldErrors)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
+import Interface.Presenter.Tax.Assessment (presentTaxOutcome)
 import Interface.Presenter.Taxpayer.Method (presentEligibility)
 import Interface.Presenter.Transaction.RecordTransaction (presentRecorded)
 import Query.PreservationView (RetentionRow (..))
@@ -389,6 +394,20 @@ writeOf lang = \case
                 MethodSelected
                 (pure . responseMethodPeriod)
                 (\state response -> presentEligibility lang state (responseEligibility response))
+    AssessTaxOp r ->
+        Pure $
+            Write
+                (with assessTax r)
+                TaxAssessed
+                (pure . responseTaxAssessment)
+                (\state x -> presentTaxOutcome lang state (responseTaxAssessment x))
+    ReassessTaxOp r ->
+        Pure $
+            Write
+                (with reassessTax r)
+                TaxReassessed
+                (\x -> [responseTaxReassessment x, responseReplacedTaxAssessment x])
+                (\state x -> presentTaxOutcome lang state (responseTaxReassessment x))
     ConfirmFactOp r -> Pure $ Write (with confirmFact r) FactConfirmed (pure . responseConfirmedFact) none
     DiscardDraftFactOp r -> Pure $ Write (with discardDraftFact r) FactDiscarded (pure . responseDiscardedFact) none
     RetractFactOp r ->

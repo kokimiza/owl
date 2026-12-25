@@ -1,0 +1,161 @@
+{
+  "none": {
+    "text": "No tax assessment has been recorded."
+  },
+  "idColumn": {
+    "text": "ID"
+  },
+  "subjectLabel": {
+    "text": "Subject"
+  },
+  "periodLabel": {
+    "text": "Tax period"
+  },
+  "categoryLabel": {
+    "text": "Category"
+  },
+  "rateLabel": {
+    "text": "Tax rate"
+  },
+  "taxableLabel": {
+    "text": "Taxable amount (yen)"
+  },
+  "taxLabel": {
+    "text": "Tax amount (yen)"
+  },
+  "evidenceLabel": {
+    "text": "Evidence"
+  },
+  "resultLabel": {
+    "text": "Result"
+  },
+  "statusLabel": {
+    "text": "Status"
+  },
+  "evaluatedLabel": {
+    "text": "Assessed at"
+  },
+  "recordedLabel": {
+    "text": "Recorded in"
+  },
+  "noValue": {
+    "text": "-"
+  },
+  "pair": {
+    "$params": {
+      "label": "Text",
+      "value": "Text"
+    },
+    "text": "{label}: {value}"
+  },
+  "taxable": {
+    "text": "taxable"
+  },
+  "nonTaxable": {
+    "text": "non-taxable"
+  },
+  "notSubject": {
+    "text": "not subject to tax"
+  },
+  "exportExempt": {
+    "text": "export exempt"
+  },
+  "current": {
+    "text": "Current"
+  },
+  "superseded": {
+    "$params": {
+      "new": "Text",
+      "reason": "Text"
+    },
+    "text": "Superseded by {new}. Reason: {reason}"
+  },
+  "supersededWord": {
+    "text": "Superseded"
+  },
+  "replaces": {
+    "$params": {
+      "old": "Text",
+      "reason": "Text"
+    },
+    "text": "Replaces {old}. Reason: {reason}"
+  },
+  "settled": {
+    "text": "The rule applies as recorded"
+  },
+  "needsReview": {
+    "text": "Needs review"
+  },
+  "noRule": {
+    "$params": {
+      "date": "Text",
+      "rule": "Text"
+    },
+    "text": "  - no version of {rule} applies on {date}"
+  },
+  "ambiguous": {
+    "$params": {
+      "rule": "Text",
+      "versions": "Text"
+    },
+    "text": "  - more than one version of {rule} applies in the tax period: {versions}"
+  },
+  "draftRule": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "  - {rule} has not been checked against its primary source"
+  },
+  "conditionUnanswered": {
+    "$params": {
+      "condition": "Text"
+    },
+    "text": "  - condition {condition} (not answered)"
+  },
+  "conditionDenied": {
+    "$params": {
+      "condition": "Text"
+    },
+    "text": "  - condition {condition} (answered no)"
+  },
+  "creditUndecided": {
+    "text": "  - the input tax credit could not be decided"
+  },
+  "answersHeading": {
+    "text": "Conditions answered yes"
+  },
+  "ruleHeading": {
+    "text": "Rule used"
+  },
+  "creditNotEvaluated": {
+    "text": "Input tax credit: not evaluated"
+  },
+  "creditEligible": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "Input tax credit: {amount} yen"
+  },
+  "creditPartial": {
+    "$params": {
+      "amount": "Text",
+      "rate": "Text"
+    },
+    "text": "Input tax credit: {amount} yen ({rate} under the transitional measure)"
+  },
+  "creditNot": {
+    "text": "Input tax credit: not deductible"
+  },
+  "creditReview": {
+    "text": "Input tax credit: needs review"
+  },
+  "creditNotApplicable": {
+    "text": "Input tax credit: not assessed one by one under this calculation method"
+  },
+  "authorityNote": {
+    "text": "This applies the rule to what was entered. It is not a judgement by the tax authorities."
+  },
+  "scopeNote": {
+    "text": "OWL does not prepare the income tax return, the consumption tax return or any other statutory return."
+  }
+}

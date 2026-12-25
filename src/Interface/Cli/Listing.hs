@@ -63,6 +63,10 @@ data Listing
     | FiscalPeriods
     | -- | 締めの検証の結果（帳簿を変えない）。会計期間・会計年度のどちらか
       ClosingCheck (Either Text Text)
+    | -- | 税務判定の一覧
+      TaxAssessments
+    | -- | 一つの税務判定と根拠
+      TaxAssessmentOf Text
     | TaxpayerNow
     | -- | 課税期間ごとの属性と計算方式の、訂正を含む履歴
       TaxpayerHistory
@@ -175,6 +179,8 @@ listing = \case
     "master" : "counterparty" : rest -> master CounterpartyTable CounterpartyNode rest
     "master" : "template" : rest -> master TemplateTable TemplateNode rest
     "period" : "list" : rest -> Just (bare FiscalPeriods rest)
+    "tax" : "list" : rest -> Just (bare TaxAssessments rest)
+    "tax" : "show" : rest -> Just (single TaxAssessmentOf rest)
     "taxpayer" : "show" : rest -> Just (bare TaxpayerNow rest)
     "taxpayer" : "history" : rest -> Just (bare TaxpayerHistory rest)
     "policy" : rest -> records PolicyNode rest

@@ -620,5 +620,17 @@
       "ids": "Text"
     },
     "text": "Recorded how the period is preserved: {ids}"
+  },
+  "taxAssessed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recorded the tax assessment: {ids}"
+  },
+  "taxReassessed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recorded a new tax assessment and kept the earlier one: {ids}"
   }
 }

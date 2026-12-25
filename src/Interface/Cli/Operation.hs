@@ -9,6 +9,7 @@ module Interface.Cli.Operation
     , periodOperation
     , assetOperation
     , reportOperation
+    , taxOperation
     , clearOperation
     , reconcileOperation
     , taxpayerOperation
@@ -177,6 +178,8 @@ import Application.Port.Resolve.Input
     , ProfileRequest (..)
     , TemplateLineRequest (..)
     )
+import Application.Port.Tax.AssessTax (AssessTaxRequest (..), TaxContentRequest (..))
+import Application.Port.Tax.ReassessTax (ReassessTaxRequest (..))
 import Application.Port.Taxpayer.CorrectPeriodProfile (CorrectPeriodProfileRequest (..))
 import Application.Port.Taxpayer.RecordPeriodProfile (RecordPeriodProfileRequest (..))
 import Application.Port.Taxpayer.RegisterTaxpayer (RegisterTaxpayerRequest (..))
@@ -219,6 +222,7 @@ import Domain.Preservation
 import Domain.Reconciliation (DifferenceKind (..))
 import Domain.Reporting (Issuance (..), IssueChannel (..), ReportBasis (..), ReportKind (..))
 import Domain.Shared.Money (RoundingMethod (..))
+import Domain.Tax (TaxCategory (..))
 import Domain.Taxpayer (ConsumptionTaxMethod (..), Filing (..))
 import Interface.Catalog.Token
     ( entityKindTokens
@@ -262,6 +266,8 @@ data Operation
     | RecordPeriodProfileOp RecordPeriodProfileRequest
     | CorrectPeriodProfileOp CorrectPeriodProfileRequest
     | SelectConsumptionTaxMethodOp SelectConsumptionTaxMethodRequest
+    | AssessTaxOp AssessTaxRequest
+    | ReassessTaxOp ReassessTaxRequest
     | ConfirmFactOp ConfirmFactRequest
     | DiscardDraftFactOp DiscardDraftFactRequest
     | RetractFactOp RetractFactRequest
@@ -767,6 +773,44 @@ taxpayerOperation args = do
                 ( SelectConsumptionTaxMethodOp
                     (SelectConsumptionTaxMethodRequest (T.pack period) m answers appliedOn (text "--election" a))
                 )
+        _ -> Nothing
+
+
+{- | @owl tax assess <対象> --period <課税期間> <内容>@ / @reassess <TAX> <内容> --reason@（FR-TAX-001〜004・014）。
+内容は @--category --rule [--rate --amount --tax] [--evidence …] [--answer 前提=yes|no …]@。
+-}
+taxOperation :: [String] -> Maybe (FilePath, Operation)
+taxOperation args = do
+    (book, a) <-
+        parsed
+            []
+            ["--evidence", "--answer"]
+            ["--period", "--category", "--rule", "--rate", "--amount", "--tax", "--reason"]
+            args
+    category <-
+        lookup "--category" (valued a)
+            >>= ( `lookup`
+                    [ ("taxable", Taxable)
+                    , ("non-taxable", NonTaxable)
+                    , ("not-subject", NotSubjectToTax)
+                    , ("export-exempt", ExportExempt)
+                    ]
+                )
+    rule <- required "--rule" a
+    rate <- traverse percentage (lookup "--rate" (valued a))
+    taxable <- traverse readMaybe (lookup "--amount" (valued a))
+    tax <- traverse readMaybe (lookup "--tax" (valued a))
+    answers <- traverse conditionAnswer (many "--answer" a)
+    let
+        content = TaxContentRequest category rule rate taxable tax (many "--evidence" a) answers
+    fmap (book,) $ case positional a of
+        ["assess", subject]
+            | isNothing (text "--reason" a) ->
+                (\period -> AssessTaxOp (AssessTaxRequest (T.pack subject) period content))
+                    <$> required "--period" a
+        ["reassess", previous]
+            | isNothing (text "--period" a) ->
+                ReassessTaxOp . ReassessTaxRequest (T.pack previous) content <$> required "--reason" a
         _ -> Nothing
 
 

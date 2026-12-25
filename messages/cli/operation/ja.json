@@ -620,5 +620,17 @@
       "ids": "Text"
     },
     "text": "課税期間の保存の運用を記録しました：{ids}"
+  },
+  "taxAssessed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "税務判定を記録しました：{ids}"
+  },
+  "taxReassessed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "新しい税務判定を記録しました（元の判定は残ります）：{ids}"
   }
 }

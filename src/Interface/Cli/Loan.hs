@@ -11,11 +11,9 @@ where
 
 import Control.Applicative ((<|>))
 import Control.Monad (guard)
-import Data.Char (isDigit)
 import Data.List (partition)
 import Data.List.NonEmpty (nonEmpty)
 import Data.Maybe (catMaybes, isJust, isNothing)
-import Data.Ratio ((%))
 import Text.Read (readMaybe)
 
 import Data.Text qualified as T
@@ -348,15 +346,3 @@ repaymentOf word = case break (== ':') word of
     ("principal", ':' : amount) -> LevelPrincipalOf <$> readMaybe amount
     ("maturity", "") -> Just PrincipalAtMaturity
     _ -> Nothing
-
-
--- | 年利率（%）。小数をそのままの値で読む（浮動小数点数を通さない）。
-percentage :: String -> Maybe Rational
-percentage word = case break (== '.') word of
-    (whole, "") | digits whole -> (% 100) <$> readMaybe whole
-    (whole, '.' : decimals)
-        | digits whole && digits decimals ->
-            (% (100 * 10 ^ length decimals)) <$> readMaybe (whole <> decimals)
-    _ -> Nothing
-    where
-        digits part = not (null part) && all isDigit part

@@ -356,6 +356,7 @@ data Command
     | Clear
     | Reconcile
     | TaxpayerCommand
+    | TaxCommand
     | Event
     | Match
     | Journal
@@ -788,6 +789,7 @@ parseArguments = \case
     "clear" : rest -> operate Clear (clearOperation rest)
     "reconcile" : rest -> operate Reconcile (reconcileOperation rest)
     "taxpayer" : rest -> operate TaxpayerCommand (taxpayerOperation rest)
+    "tax" : rest -> operate TaxCommand (taxOperation rest)
     "event" : rest@(op : _) | op `elem` ["edit", "revise"] -> operate Event (factEditOperation rest)
     "event" : rest -> operate Event (eventOperation rest)
     "match" : rest -> operate Match (matchOperation rest)
@@ -817,6 +819,7 @@ parseArguments = \case
             "master" -> Master
             "period" -> Period
             "taxpayer" -> TaxpayerCommand
+            "tax" -> TaxCommand
             "policy" -> PolicyCommand
             "evidence" -> Evidence
             "import" -> Import

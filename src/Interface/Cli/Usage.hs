@@ -187,6 +187,12 @@ commandForms = \case
         , "owl reconcile justify REC ITEM --kind timing|external|other --reason REASON [--book DIR]"
         , "owl reconcile confirm REC [--book DIR]"
         ]
+    TaxCommand ->
+        [ "owl tax list [--book DIR]"
+        , "owl tax show TAX [--book DIR]"
+        , "owl tax assess SUBJECT --period PERIOD --category taxable|non-taxable|not-subject|export-exempt --rule RULE [--rate PERCENT] [--amount JPY] [--tax JPY] [--evidence EVD]... [--answer CONDITION=yes|no]... [--book DIR]"
+        , "owl tax reassess TAX --category taxable|non-taxable|not-subject|export-exempt --rule RULE [--rate PERCENT] [--amount JPY] [--tax JPY] [--evidence EVD]... [--answer CONDITION=yes|no]... --reason REASON [--book DIR]"
+        ]
     TaxpayerCommand ->
         [ "owl taxpayer show [--book DIR]"
         , "owl taxpayer history [--book DIR]"

@@ -1,0 +1,161 @@
+{
+  "none": {
+    "text": "税務判定の記録はありません。"
+  },
+  "idColumn": {
+    "text": "ID"
+  },
+  "subjectLabel": {
+    "text": "対象"
+  },
+  "periodLabel": {
+    "text": "課税期間"
+  },
+  "categoryLabel": {
+    "text": "課税区分"
+  },
+  "rateLabel": {
+    "text": "税率"
+  },
+  "taxableLabel": {
+    "text": "課税標準の額（円）"
+  },
+  "taxLabel": {
+    "text": "税額（円）"
+  },
+  "evidenceLabel": {
+    "text": "証憑"
+  },
+  "resultLabel": {
+    "text": "結果"
+  },
+  "statusLabel": {
+    "text": "状態"
+  },
+  "evaluatedLabel": {
+    "text": "判定した日時"
+  },
+  "recordedLabel": {
+    "text": "記録した Tx"
+  },
+  "noValue": {
+    "text": "-"
+  },
+  "pair": {
+    "$params": {
+      "label": "Text",
+      "value": "Text"
+    },
+    "text": "{label}：{value}"
+  },
+  "taxable": {
+    "text": "課税"
+  },
+  "nonTaxable": {
+    "text": "非課税"
+  },
+  "notSubject": {
+    "text": "不課税"
+  },
+  "exportExempt": {
+    "text": "輸出免税"
+  },
+  "current": {
+    "text": "有効"
+  },
+  "superseded": {
+    "$params": {
+      "new": "Text",
+      "reason": "Text"
+    },
+    "text": "{new} に置き換え済み。理由：{reason}"
+  },
+  "supersededWord": {
+    "text": "置き換え済み"
+  },
+  "replaces": {
+    "$params": {
+      "old": "Text",
+      "reason": "Text"
+    },
+    "text": "{old} を置き換えた。理由：{reason}"
+  },
+  "settled": {
+    "text": "記録した内容で規則が当てはまる"
+  },
+  "needsReview": {
+    "text": "要確認"
+  },
+  "noRule": {
+    "$params": {
+      "date": "Text",
+      "rule": "Text"
+    },
+    "text": "  - {date} に適用される {rule} の版がない"
+  },
+  "ambiguous": {
+    "$params": {
+      "rule": "Text",
+      "versions": "Text"
+    },
+    "text": "  - 課税期間に {rule} の複数の版が当たる：{versions}"
+  },
+  "draftRule": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "  - {rule} は一次資料で確かめていない"
+  },
+  "conditionUnanswered": {
+    "$params": {
+      "condition": "Text"
+    },
+    "text": "  - 前提 {condition}（未回答）"
+  },
+  "conditionDenied": {
+    "$params": {
+      "condition": "Text"
+    },
+    "text": "  - 前提 {condition}（満たさないと回答）"
+  },
+  "creditUndecided": {
+    "text": "  - 仕入税額控除を判定できない"
+  },
+  "answersHeading": {
+    "text": "満たすと答えた前提"
+  },
+  "ruleHeading": {
+    "text": "使った規則"
+  },
+  "creditNotEvaluated": {
+    "text": "仕入税額控除：評価していない"
+  },
+  "creditEligible": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "仕入税額控除：{amount} 円"
+  },
+  "creditPartial": {
+    "$params": {
+      "amount": "Text",
+      "rate": "Text"
+    },
+    "text": "仕入税額控除：{amount} 円（経過措置の割合 {rate}）"
+  },
+  "creditNot": {
+    "text": "仕入税額控除：控除できない"
+  },
+  "creditReview": {
+    "text": "仕入税額控除：要確認"
+  },
+  "creditNotApplicable": {
+    "text": "仕入税額控除：この計算方式では個別に判定しない"
+  },
+  "authorityNote": {
+    "text": "入力した内容に規則を当てはめた結果で、税務当局の判断ではありません。"
+  },
+  "scopeNote": {
+    "text": "OWL は、確定申告書・消費税の申告書などの法定の申告書を作成しません。"
+  }
+}

@@ -57,6 +57,8 @@ data Done
     | ProfileRecorded
     | ProfileCorrected
     | MethodSelected
+    | TaxAssessed
+    | TaxReassessed
     | FactConfirmed
     | FactDiscarded
     | FactRetracted
@@ -165,6 +167,8 @@ doneText lang done shown = message (localeOf lang) ids
             ProfileRecorded -> profileRecorded
             ProfileCorrected -> profileCorrected
             MethodSelected -> methodSelected
+            TaxAssessed -> taxAssessed
+            TaxReassessed -> taxReassessed
             FactConfirmed -> factConfirmed
             FactDiscarded -> factDiscarded
             FactRetracted -> factRetracted
