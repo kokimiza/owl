@@ -83,6 +83,7 @@ library
         Domain.Book.Merge.Identity
         Domain.Book.Merge.TrialBalance
         Domain.Book.Merge.Verification
+        Domain.Book.TransactionService
         Domain.Book.TxHistory
         Domain.Book.AuthoredTx
         Domain.Book.Authorization
@@ -1131,6 +1132,7 @@ test-suite owl-test
         Domain.Book.IndependenceSpec
         Domain.Book.MergeSpec
         Domain.Book.RevocationSpec
+        Domain.Book.TransactionServiceSpec
         Domain.Book.TransactionSpec
         Domain.ClosingSpec
         Domain.ReportingSpec

@@ -23,6 +23,8 @@ module Domain.Management.Tags
     , LineTax (..)
     , taxRateOf
     , calculateTaxAmount
+    , taxAmountOf
+    , withTaxAmount
     , LineTags (..)
     , emptyLineTags
     , hasAxisValue
@@ -32,6 +34,7 @@ where
 
 import Data.Data (Data)
 import Data.Map.Strict (Map)
+import Data.Maybe (fromMaybe)
 import Data.Time.Calendar (Day, toGregorian)
 import GHC.Generics (Generic)
 
@@ -143,6 +146,18 @@ calculateTaxAmount tax amount = case taxRateOf (lineTaxTreatment tax) of
                     else fromIntegral amount * rate
         in
             floor (raw + 1 / 2)
+
+
+-- | 明細の税額。記録した税額があればそれを、なければ明細金額から導出した額を使う。
+taxAmountOf :: LineTax -> Integer -> Integer
+taxAmountOf tax amount = fromMaybe (calculateTaxAmount tax amount) (lineTaxAmount tax)
+
+
+-- | 税額を確かめて補う。負の税額は、その値を失敗として返す。
+withTaxAmount :: Integer -> LineTax -> Either Integer LineTax
+withTaxAmount amount tax = case lineTaxAmount tax of
+    Just stated | stated < 0 -> Left stated
+    _ -> Right tax {lineTaxAmount = Just (taxAmountOf tax amount)}
 
 
 -- | 仕訳明細の分類（MG1）と消費税の扱い。分析軸は金額・勘定科目とは独立（MG5）。

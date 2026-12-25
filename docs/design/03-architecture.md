@@ -122,6 +122,7 @@ src/
     Change/                       -- 会計上の変更区分・評価判断・報告版（6.17）
     Book/{Settings,State,Replay,Command,Context,Reporting}.hs   -- 帳簿の集約（設定・状態・Tx の再生・コマンド・各集約への文脈・報告）
     Book/{TxHistory,Merge,Merge/*}.hs                           -- Tx の全体の再生、分岐の競合・統合・解決（9.3.3・9.11.7）
+    Book/{TransactionService,DecisionReview,RedactionScope}.hs   -- 取引の一括記録、見直しが必要な判断、抹消する値の利用範囲
     Book/{AuthoredTx,Revocation,Authorization}.hs               -- 記録の権限・失効の境界・承認の要る操作（6.22・6.25）
     Management.hs  Management/*.hs                              -- 6.24。コマンドの振り分けと、その中の
                                   --   エンティティ・値オブジェクト（Dimension Department Hierarchy Recurring Schedule Budget AllocationRule）・

@@ -13,7 +13,7 @@ import Data.Text qualified as T
 
 import Application.Port.Transaction.RecordTransaction
 import Domain.Book.Account (Side (..))
-import Domain.Management.Tags (LineTax (..), calculateTaxAmount)
+import Domain.Management.Tags (LineTax (..), taxAmountOf)
 import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token
@@ -56,7 +56,7 @@ presentTransactionConfirmation lang request =
         creditTotal = total Credit
         taxTotal =
             sum
-                [ maybe (calculateTaxAmount tax (tlAmount line)) id (lineTaxAmount tax)
+                [ taxAmountOf tax (tlAmount line)
                 | line <- lines'
                 , Just tax <- [tlTax line]
                 ]
@@ -83,5 +83,5 @@ presentTransactionConfirmation lang request =
             T.unwords
                 [ tokenOf taxTreatmentTokens (lineTaxTreatment tax)
                 , tokenOf taxInclusiveTokens (lineTaxInclusive tax)
-                , groupDigits (maybe (calculateTaxAmount tax (tlAmount line)) id (lineTaxAmount tax))
+                , groupDigits (taxAmountOf tax (tlAmount line))
                 ]

@@ -11,6 +11,7 @@ module Domain.Master.Counterparty
     , registrationNumberText
     , CounterpartyRole (..)
     , CounterpartyInput (..)
+    , namedCounterparty
     , CounterpartyStatus (..)
     , Counterparty
     , counterpartyId
@@ -34,7 +35,7 @@ where
 import Data.Char (isDigit)
 import Data.Data (Data)
 import Data.Foldable (toList, traverse_)
-import Data.List.NonEmpty (NonEmpty)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
 import Data.Maybe (isNothing)
 import Data.Text (Text)
@@ -83,6 +84,11 @@ data CounterpartyInput = CounterpartyInput {
     , counterpartyRoles :: NonEmpty CounterpartyRole
     }
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 名称だけが分かっている取引先。取引の記録と同時に登録するときに使う（設計書 6.23.2）。
+namedCounterparty :: Text -> CounterpartyInput
+namedCounterparty name = CounterpartyInput name Nothing Nothing Nothing Nothing (Other :| [])
 
 
 data CounterpartyStatus = Active | Inactive Reason

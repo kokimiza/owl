@@ -227,7 +227,7 @@ import Domain.Management.Tags
     , LineTax (..)
     , Occurrence (..)
     , TaxTreatment
-    , calculateTaxAmount
+    , taxAmountOf
     )
 import Domain.Master.Counterparty
     ( CounterpartyId
@@ -835,7 +835,7 @@ journalRows scope state =
                         ( "tax_amount_yen"
                         , maybeText
                             ( T.show
-                                . (\t -> fromMaybe (calculateTaxAmount t (minor amount)) (lineTaxAmount t))
+                                . (`taxAmountOf` minor amount)
                                 <$> tax
                             )
                         )

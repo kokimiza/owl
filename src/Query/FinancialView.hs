@@ -149,10 +149,10 @@ import Domain.Management
 import Domain.Management.Tags
     ( LineTax (..)
     , TaxTreatment (..)
-    , calculateTaxAmount
     , tagDepartment
     , tagOffice
     , tagTax
+    , taxAmountOf
     , taxRateOf
     )
 import Domain.Master.Counterparty
@@ -253,7 +253,7 @@ bookLineOf state entry line =
         )
         (officeName . officeContent <$> (tagOffice tags >>= flip findOffice (bookOffices state)))
         (tagTax tags)
-        (maybe 0 (\tax -> fromMaybe (calculateTaxAmount tax amount) (lineTaxAmount tax)) (tagTax tags))
+        (maybe 0 (`taxAmountOf` amount) (tagTax tags))
         (lineDueDate line)
         (lineMemo line)
     where
