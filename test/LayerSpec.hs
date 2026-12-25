@@ -82,13 +82,10 @@ aggregates =
     , ("Domain.Ledger.JournalEntry", [])
     , ("Domain.LegalRule", ["Domain.LegalRule.Ref"])
     , ("Domain.Management", ["Domain.Management.Tags"])
+    , ("Domain.Master.JournalTemplate", [])
     , ("Domain.Membership", [])
     , ("Domain.Policy", [])
     , ("Domain.Reconciliation", [])
-    ,
-        ( "Domain.Reporting"
-        , ["Domain.Reporting.Amendment", "Domain.Reporting.Error", "Domain.Reporting.Statement"]
-        )
     , ("Domain.Tax", ["Domain.Tax.Registration", "Domain.Tax.Measures"])
     ]
 

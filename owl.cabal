@@ -76,6 +76,11 @@ library
         Domain.EntityLifecycle
         Domain.Master.Counterparty
         Domain.Master.JournalTemplate
+        Domain.Master.JournalTemplate.State
+        Domain.Master.JournalTemplate.Error
+        Domain.Master.JournalTemplate.Validation
+        Domain.Master.JournalTemplate.TemplateService
+        Domain.Master.JournalTemplate.ExpansionService
         Domain.Deadline
         Domain.Deadline.Rule
         Domain.Deadline.Holiday

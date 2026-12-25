@@ -131,22 +131,22 @@ managementFields =
         ]
     , shown "Domain.Master.Counterparty.InvoiceRegistrationNumber" ["InvoiceRegistrationNumber"]
     , shown
-        "Domain.Master.JournalTemplate.JournalTemplate"
+        "Domain.Master.JournalTemplate.State.JournalTemplate"
         [ "journalTemplateContent"
         , "journalTemplateId"
         , "journalTemplateStatus"
         ]
     , shown
-        "Domain.Master.JournalTemplate.JournalTemplateInput"
+        "Domain.Master.JournalTemplate.State.JournalTemplateInput"
         [ "jtDescription"
         , "jtLines"
         , "jtName"
         , "jtSearchTerms"
         ]
-    , shown "Domain.Master.JournalTemplate.JournalTemplateState" ["JournalTemplateState"]
-    , shown "Domain.Master.JournalTemplate.JournalTemplateStatus" ["Active", "Inactive"]
+    , shown "Domain.Master.JournalTemplate.State.JournalTemplateState" ["JournalTemplateState"]
+    , shown "Domain.Master.JournalTemplate.State.JournalTemplateStatus" ["Active", "Inactive"]
     , shown
-        "Domain.Master.JournalTemplate.TemplateLine"
+        "Domain.Master.JournalTemplate.State.TemplateLine"
         [ "tlAccount"
         , "tlAmount"
         , "tlCounterparty"
