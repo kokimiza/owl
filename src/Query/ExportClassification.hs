@@ -2575,6 +2575,7 @@ recordClassification =
                 , ("storedEvaluatedAt", ExportField)
                 , ("storedId", ExportField)
                 , ("storedInput", ExportField)
+                , ("storedOpenConditions", ExportField)
                 , ("storedRegistration", ExportField)
                 , ("storedRules", ExportField)
                 , ("storedStatus", ExportField)

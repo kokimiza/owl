@@ -932,7 +932,7 @@ TamperMeasure.ProcessingRegulation Id 'KEvidence
 TamperMeasure.SpecifiedRecordSystem
 TamperMeasure.TimestampApplied
 TamperMeasure.TimestampReceived
-TaxAssessment.TaxAssessment {storedId : Id 'KTaxAssessment, storedInput : TaxAssessmentInput, storedBasis : TaxBasis, storedRules : RuleSetVersion, storedEvaluatedAt : UTCTime, storedStatus : TaxAssessmentStatus, storedDeduction : Maybe DeductionEligibility, storedDeductionRules : Maybe [LegalRuleRef], storedRegistration : Maybe RegistrationStanding, storedCalculation : Maybe RoundingResult}
+TaxAssessment.TaxAssessment {storedId : Id 'KTaxAssessment, storedInput : TaxAssessmentInput, storedBasis : TaxBasis, storedOpenConditions : [Condition], storedRules : RuleSetVersion, storedEvaluatedAt : UTCTime, storedStatus : TaxAssessmentStatus, storedDeduction : Maybe DeductionEligibility, storedDeductionRules : Maybe [LegalRuleRef], storedRegistration : Maybe RegistrationStanding, storedCalculation : Maybe RoundingResult}
 TaxAssessmentInput.TaxAssessmentInput {taxSubject : EntityRef, taxPeriod : TaxPeriodId, taxEvidence : [Id 'KEvidence], taxCategory : TaxCategory, taxRate : Maybe (Ratio Integer), taxableAmount : Maybe Money, taxAmount : Maybe Money, taxRule : RuleId, taxCounterparty : Maybe (Id 'KCounterparty), taxTransactionDay : Maybe Day, taxSupplierTotal : Maybe Money, taxAmountIncludedTotal : Maybe Money, taxAnswers : Maybe (Map Condition Bool)}
 TaxAssessmentStatus.CurrentAssessment
 TaxAssessmentStatus.Superseded Id 'KTaxAssessment, Reason

@@ -20,6 +20,7 @@ module Domain.Tax
     , taxAssessmentId
     , taxAssessmentInput
     , taxAssessmentBasis
+    , taxAssessmentOpenConditions
     , taxAssessmentRules
     , taxAssessmentEvaluatedAt
     , taxAssessmentStatus
@@ -169,6 +170,8 @@ data TaxAssessment = TaxAssessment {
     storedId :: TaxAssessmentId
     , storedInput :: TaxAssessmentInput
     , storedBasis :: TaxBasis
+    , storedOpenConditions :: [Condition]
+    -- ^ 判定に使った規則の前提のうち、満たすと答えていないもの（未回答と否認）
     , storedRules :: RuleSetVersion
     , storedEvaluatedAt :: UTCTime
     , storedStatus :: TaxAssessmentStatus
@@ -190,6 +193,11 @@ taxAssessmentInput = storedInput
 
 taxAssessmentBasis :: TaxAssessment -> TaxBasis
 taxAssessmentBasis = storedBasis
+
+
+-- | 規則の前提のうち、満たすと答えていないもの（未回答と否認）。残っていれば、規則が当てはまるとは判定しない。
+taxAssessmentOpenConditions :: TaxAssessment -> [Condition]
+taxAssessmentOpenConditions = storedOpenConditions
 
 
 -- | 判定に使った規則の組の版（過去の判定はこの版で再現する）。
@@ -224,10 +232,13 @@ taxAssessmentCalculation :: TaxAssessment -> Maybe RoundingResult
 taxAssessmentCalculation = storedCalculation
 
 
--- | 規則を選べない、下書きの規則による、または控除が要確認の判定は要確認。
+-- | 規則を選べない、規則の前提を満たすと答えていない、下書きの規則による、または控除が要確認の判定は要確認。
 needsReview :: TaxAssessment -> Bool
 needsReview t =
-    basisNeedsReview || deductionNeedsReview || any draftRef (taxAssessmentDeductionRules t)
+    basisNeedsReview
+        || not (null (taxAssessmentOpenConditions t))
+        || deductionNeedsReview
+        || any draftRef (taxAssessmentDeductionRules t)
     where
         basisNeedsReview = case storedBasis t of
             RuleBasis (LegalRuleRef _ _ PrimarySourceChecked) -> False
@@ -415,14 +426,15 @@ decide context command state = case command of
                 range = profileRange profile
                 subject =
                     Subject (Just (profileTaxpayerType profile)) Nothing Nothing (Just (profileConsumptionTax profile))
-                basis =
-                    either NoRuleBasis (RuleBasis . ruleRef) $
-                        selectRuleOverlapping set (taxRule input) subject (rangeStart range) (rangeEnd range)
+                chosen = selectRuleOverlapping set (taxRule input) subject (rangeStart range) (rangeEnd range)
+                answered = fromMaybe Map.empty (taxAnswers input)
+                open = [c | Right rule <- [chosen], c <- preconditions rule, Map.lookup c answered /= Just True]
             pure
                 ( TaxAssessment
                     i
                     input
-                    basis
+                    (either NoRuleBasis (RuleBasis . ruleRef) chosen)
+                    open
                     (profileRules profile)
                     at
                     CurrentAssessment
@@ -447,6 +459,7 @@ decide context command state = case command of
                     i
                     input
                     basis
+                    [] -- 控除の評価は、前提への回答を控除の結果（要確認・控除不可）に反映する
                     (profileRules profile)
                     at
                     CurrentAssessment

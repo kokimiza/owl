@@ -19,7 +19,8 @@ data TaxAssessment = TaxAssessment            -- 集約ルート。構成子は�
   , category :: TaxCategory                   -- 課税・非課税・不課税・免税等
   , rate :: Maybe TaxRate, taxAmount :: Maybe Money
   , deduction :: DeductionEligibility         -- Eligible Money | Partially Rational Money | NotEligible | NeedsReview Text
-  , rule :: LegalRuleRef                      -- 適用した規則と版（6.19）
+  , basis :: RuleBasis LegalRuleRef | NoRuleBasis RuleGap   -- 適用した規則と版、または規則を選べない理由（6.19）
+  , openConditions :: [Condition]             -- 規則の前提のうち、満たすと答えていないもの（未回答と否認）
   , calculation :: Calculation                -- 計算の根拠（丸め前の値を含む）
   , warnings :: [Text]
   , evaluatedAt :: UTCTime
@@ -27,6 +28,7 @@ data TaxAssessment = TaxAssessment            -- 集約ルート。構成子は�
 ```
 
 - 判定は「当時の納税者の属性（6.18）」と「評価時点で適用される規則の版（6.19）」で行い、結果に規則の版と出典を含める（FR-RUL-006）。
+- 規則を選べない判定、前提を満たすと答えていない判定、下書きの規則による判定は、要確認（`NeedsReview`）とする。どの前提が残っているかを判定に記録する（FR-RUL-003）。
 - 現在の法令や属性で過去の判定を上書きしない。再評価は新しい判定として記録し、`Superseded` で元の判定と関係付ける（FR-TAX-014）。
 - 税務上の判定を会計上の仕訳と混同しない。判定は仕訳を生成しない。
 

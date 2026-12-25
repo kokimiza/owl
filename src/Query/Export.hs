@@ -356,6 +356,7 @@ import Domain.Tax
     , taxAssessmentEvaluatedAt
     , taxAssessmentId
     , taxAssessmentInput
+    , taxAssessmentOpenConditions
     , taxAssessmentRegistration
     , taxAssessmentRules
     , taxAssessmentStatus
@@ -2340,6 +2341,7 @@ taxAssessmentValue assessment =
         , ("counterparty_id", maybeText (idText <$> taxCounterparty input))
         , ("transaction_day", maybeDay (taxTransactionDay input))
         , ("basis", taxBasisValue (taxAssessmentBasis assessment))
+        , ("open_conditions", ValueList [text c | Condition c <- taxAssessmentOpenConditions assessment])
         , ("deduction", deductionValue (taxAssessmentDeduction assessment))
         ,
             ( "deduction_rules"

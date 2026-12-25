@@ -1,9 +1,12 @@
 -- | 税務の P0 部分（設計書 6.16.1・6.16.4, FR-TAX-001〜004, 008, 014）。同梱の規則のデータを使う。
 module Domain.TaxSpec (spec) where
 
+import Data.Foldable (for_)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..), secondsToDiffTime)
 import Test.Hspec
+
+import Data.Map.Strict qualified as Map
 
 import Domain.LegalRule hiding (applyEvent, decide)
 import Domain.Shared.Money (Currency (..), Money (..), RoundingMethod (..))
@@ -13,6 +16,11 @@ import Domain.Taxpayer (PeriodProfile (..))
 import Support.Fixtures (mkId, reason)
 import Support.Rules
 import Support.TaxpayerFixtures
+
+
+-- | 2割特例の前提。
+exempt :: Condition
+exempt = Condition "consumption-tax.special.exempt-but-for-registration"
 
 
 subject :: EntityRef
@@ -73,13 +81,21 @@ spec = do
             rid = ruleId two
         it "records the rule it used and the rule set version" $ do
             let
-                state = assessed (mkId 10) (inputFor profile rid)
+                state = assessed (mkId 10) (inputFor profile rid) {taxAnswers = Just (Map.singleton exempt True)}
             case findTaxAssessmentsOf subject state of
                 [a] -> do
                     taxAssessmentBasis a `shouldBe` RuleBasis (ruleRef two)
                     taxAssessmentRules a `shouldBe` profileRules profile
+                    taxAssessmentOpenConditions a `shouldBe` []
                     needsReview a `shouldBe` False
                 other -> expectationFailure (show other)
+        it
+            "FR-RUL-003 needs review while a condition of the rule is unanswered or denied, and keeps which one"
+            $ for_ [Nothing, Just Map.empty, Just (Map.singleton exempt False)] \given ->
+                [ (taxAssessmentOpenConditions a, needsReview a)
+                | a <- findTaxAssessmentsOf subject (assessed (mkId 10) (inputFor profile rid) {taxAnswers = given})
+                ]
+                    `shouldBe` [([exempt], True)]
         it "needs review when the period is outside the rule (RuleGap), without rejecting the record" $ do
             later <- individualProfile 2028
             let
