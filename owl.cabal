@@ -265,6 +265,10 @@ library
         Query.DeadlineView
         Query.ContractView
         Query.ScheduleView
+        Query.ScheduleView.View
+        Query.ScheduleView.Payment
+        Query.ScheduleView.Projection
+        Query.ScheduleView.Explanation
         Query.MasterView
         Query.NetworkPulse
         Query.SyncView
