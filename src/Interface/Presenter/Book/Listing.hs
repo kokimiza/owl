@@ -81,8 +81,8 @@ import Interface.Controller.Finance.FinanceList (FinanceTab (EvidenceCheckTab, G
 import Interface.Controller.Master.MasterList (MasterTab (..))
 import Interface.Presenter.Finance.FinanceList
     ( financeCells
-    , financeDetail
     , financeRows
+    , financeSubject
     , presentFinance
     )
 import Interface.Presenter.LegalRule.Review (RuleBasisRow (..), presentRuleBasis)
@@ -326,12 +326,11 @@ evidenceDetail :: Language -> Day -> BookState -> E.EvidenceId -> [Text]
 evidenceDetail lang today state i =
     [ say lang (Pair label value)
     | row <- financeRows (presentFinance lang today EvidenceCheckTab mempty state)
-    , any (shown `T.isInfixOf`) (financeDetail row)
+    , financeSubject row == Just (RecordSubject (EntityNode (RefEvidence i)))
     , (label, value) <- zip (financeColumns lang EvidenceCheckTab) (financeCells row)
     ]
         <> foldMap original (E.findEvidence i (bookEvidence state))
     where
-        shown = displayEvidenceIn (bookEvidence state) i
         original e =
             pairs
                 lang
