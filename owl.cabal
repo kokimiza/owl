@@ -787,6 +787,9 @@ library
         Infrastructure.Store.Object
         Infrastructure.Store.Pack
         Infrastructure.Store.Manifest
+        Infrastructure.Store.Manifest.Codec
+        Infrastructure.Store.Manifest.Seen
+        Infrastructure.Store.Manifest.Checkpoint
         Infrastructure.Store.Tx
         Infrastructure.Store.Tx.Observation
         Infrastructure.Store.Tx.Stored
