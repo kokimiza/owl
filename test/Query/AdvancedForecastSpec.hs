@@ -1,7 +1,10 @@
 -- | 多状態モデル・BSTS・階層ベイズ（設計書 6.24.7.3・6.24.7.5）のテスト。
 module Query.AdvancedForecastSpec (spec) where
 
-import Data.Foldable (traverse_)
+import Data.Foldable
+    ( for_
+    , traverse_
+    )
 import Test.Hspec
 
 import Data.Text qualified as T
@@ -103,6 +106,14 @@ spec = do
                     -- 2件全て決済でも、200件のfastより極端にはならない
                     tiny `shouldSatisfy` (< fast + 1)
                 _ -> expectationFailure "group effects missing"
+        it "FR-MGT-009 慣らしで近づいた値から標本を集め、初期値からやり直さない" $ do
+            -- 1% だけ決済する群：切片と効果の和の真の値は log (-log 0.99) ≒ -4.6 で、初期値 0 から遠い
+            let
+                observations = [GroupObservation "a" 1 (i <= 4) [] | i <- [1 .. 400 :: Int]]
+                totalOf estimate = hhIntercept estimate + sum (map snd (hhGroupEffects estimate))
+            for_ [1, 7, 42] \seed -> do
+                estimate <- expectJust "hierarchical hazard" (fitHierarchicalHazard seed 100 observations)
+                totalOf estimate `shouldSatisfy` (< -3.6)
         it "同じシードでは再現する" $ do
             let
                 observations =

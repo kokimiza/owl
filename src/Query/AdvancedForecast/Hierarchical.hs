@@ -55,11 +55,11 @@ fitHierarchicalHazard seed iterations observations
     | null observations || iterations < 10 = Nothing
     | otherwise =
         let
-            groups =
-                Map.keys
-                    (Map.fromList [(goGroup o, ()) | o <- observations])
-            groupIndex =
-                Map.fromList (zip groups [0 ..])
+            byGroup =
+                Map.fromListWith (<>) [(goGroup o, [o]) | o <- observations]
+            groups = Map.keys byGroup
+            -- 効果 b_i と同じ順に並べ、標本ごとに観測から群を引き直さない
+            membersInOrder = Map.elems byGroup
             covariateCount =
                 maximum (0 : map (length . goCovariates) observations)
             -- パラメータ: [α, b_1..b_G, β_1..β_K, log σ]
@@ -80,19 +80,15 @@ fitHierarchicalHazard seed iterations observations
                         negate (sigma * sigma / 2) + log sigma
                     likelihood =
                         sum
-                            [ observationLogLik alpha effects betas o
-                            | o <- observations
+                            [ observationLogLik (alpha + effect) betas o
+                            | (effect, members) <- zip effects membersInOrder
+                            , o <- members
                             ]
                 in
                     priorAlpha + priorEffects + priorBetas + priorSigma + likelihood
-            observationLogLik alpha effects betas o =
+            observationLogLik base betas o =
                 let
-                    effect =
-                        maybe 0 (\i -> fromMaybe 0 (effects !? i)) (Map.lookup (goGroup o) groupIndex)
-                    eta =
-                        alpha
-                            + effect
-                            + sum (zipWith (*) betas (goCovariates o))
+                    eta = base + sum (zipWith (*) betas (goCovariates o))
                     hazard = 1 - exp (negate (exp eta))
                 in
                     if goEvent o
@@ -120,7 +116,7 @@ fitHierarchicalHazard seed iterations observations
                         then (proposed, proposedLogPost, rng2)
                         else (params, current, rng2)
             burnIn = iterations `div` 2
-            (_, _, rngAfterBurn) =
+            (settled, settledLogPost, rngAfterBurn) =
                 foldl' step (initial, logPosterior initial, seed) [1 .. burnIn]
             collect (params, current, rng, collected) _ =
                 let
@@ -130,7 +126,7 @@ fitHierarchicalHazard seed iterations observations
             (_, _, _, samplesRev) =
                 foldl'
                     collect
-                    (initial, logPosterior initial, rngAfterBurn, [])
+                    (settled, settledLogPost, rngAfterBurn, [])
                     [1 .. iterations - burnIn]
             samples = reverse samplesRev
             meanOf index =
