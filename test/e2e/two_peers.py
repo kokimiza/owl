@@ -155,7 +155,7 @@ def eventually(what, check, timeout=SYNC_WAIT):
 
 
 def create_book(a):
-    """A：帳簿を作る。24 語の復旧コードのうち 6 語目と 19 語目を答え（9.8.5）、最初の利用者を
+    """A：帳簿を作る。24 語の復旧コードのうち 尋ねられた場所の 2 語を答え（9.8.5）、最初の利用者を
     パスキーなしで登録する（10.3。コンテナにはスマートフォンも Bluetooth もない）。復旧コードを返す。"""
     t = a.terminal(
         "init", BOOK, "--name", "e2e", "--entity", "E2E", "--fy-start", "2027-01-01",
@@ -163,9 +163,8 @@ def create_book(a):
     )
     t.expect(r"Write down the recovery code")
     words = t.expect(r"^((?:[a-z]+ ){23}[a-z]+)\s*$").group(1).split()
-    t.expect(r"Enter the 6th and 19th words")
-    t.send(words[5])
-    t.send(words[18])
+    for position in t.expect(r"Enter words (\d+) and (\d+)").groups():
+        t.send(words[int(position) - 1])
     t.expect(r"Your name, shown as the author")
     t.send("Alice")
     t.expect(r"Register a passkey on your smartphone now\?")

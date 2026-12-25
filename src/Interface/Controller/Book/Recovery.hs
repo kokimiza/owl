@@ -1,4 +1,4 @@
-{- | コントローラー：新しい帳簿の復旧コードの確認（9.8.5）。示した 24 語のうち 6 番目と 19 番目を打ち直してもらい、
+{- | コントローラー：新しい帳簿の復旧コードの確認（9.8.5）。示した 24 語のうち、尋ねた場所の 2 語を打ち直してもらい、
 書き留めたことを確かめる。確かめるまで鍵を作らない。
 -}
 module Interface.Controller.Book.Recovery
@@ -14,11 +14,11 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
-import Infrastructure.OpenBook (RecoveryCode, confirmWord)
+import Infrastructure.OpenBook (RecoveryCheck, RecoveryCode, isConfirmedBy)
 import Interface.Controller.Form (Form)
 
 
-data RecoveryField = SixthWord | NineteenthWord
+data RecoveryField = FirstWord | SecondWord
     deriving stock (Bounded, Enum, Eq, Ord, Show)
 
 
@@ -26,9 +26,8 @@ recoveryFields :: [(RecoveryField, Text)]
 recoveryFields = [(f, mempty) | f <- [minBound .. maxBound]]
 
 
--- | 打ち直した 2 語が、示した復旧コードの 6 番目と 19 番目に一致するか（前後の空白は除く）。
-recoveryConfirmed :: RecoveryCode -> Form RecoveryField -> Bool
-recoveryConfirmed code form = matches SixthWord 5 && matches NineteenthWord 18
+-- | 打ち直した 2 語が、尋ねた場所の語に一致するか（前後の空白は除く）。
+recoveryConfirmed :: RecoveryCheck -> RecoveryCode -> Form RecoveryField -> Bool
+recoveryConfirmed check code form = isConfirmedBy check code (entered FirstWord) (entered SecondWord)
     where
-        matches field index =
-            confirmWord index (TE.encodeUtf8 (T.strip (Map.findWithDefault mempty field form))) code
+        entered field = TE.encodeUtf8 (T.strip (Map.findWithDefault mempty field form))

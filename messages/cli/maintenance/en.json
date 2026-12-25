@@ -18,7 +18,11 @@
     "text": "Write down the recovery code. If you lose every device and this code, the book cannot be decrypted."
   },
   "recoveryConfirmPrompt": {
-    "text": "\nEnter the 6th and 19th words, one word per line."
+    "$params": {
+      "first": "Int",
+      "second": "Int"
+    },
+    "text": "\nEnter the words {first} and {second}, one word per line."
   },
   "recoveryInputPrompt": {
     "text": "Enter the 24 words of the recovery code on one line."

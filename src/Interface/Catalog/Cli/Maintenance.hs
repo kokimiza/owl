@@ -25,6 +25,7 @@ where
 import Data.Text (Text)
 import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, settingsDirectory)
 
+import Infrastructure.OpenBook (RecoveryCheck (..))
 import Interface.Catalog.Language (Language, localeOf)
 
 
@@ -61,8 +62,9 @@ recoveryWriteDownText :: Language -> Text
 recoveryWriteDownText lang = recoveryWriteDown (localeOf lang)
 
 
-recoveryConfirmPromptText :: Language -> Text
-recoveryConfirmPromptText lang = recoveryConfirmPrompt (localeOf lang)
+recoveryConfirmPromptText :: Language -> RecoveryCheck -> Text
+recoveryConfirmPromptText lang check =
+    recoveryConfirmPrompt (localeOf lang) (askedFirst check) (askedSecond check)
 
 
 recoveryInputPromptText :: Language -> Text

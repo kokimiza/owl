@@ -50,7 +50,9 @@ module Infrastructure.OpenBook.Session
     , newRecoveryCode
     , recoveryWords
     , prepareBook
-    , confirmWord
+    , RecoveryCheck (..)
+    , chooseRecoveryCheck
+    , isConfirmedBy
     , displayRecoveryCode
     , readRecoveryCode
     , recoverBookKeys
@@ -112,12 +114,12 @@ import Infrastructure.Codec.Redactable (SaltSeed, SealedBody (..), newSaltSeed, 
 import Infrastructure.Crypto.KeyStore (KeyStore, osKeyStore)
 import Infrastructure.Crypto.Recovery
     ( RecoveryCode
-    , confirmWord
     , displayRecoveryCode
     , newRecoveryCode
     , readRecoveryCode
     , recoveryWords
     )
+import Infrastructure.Crypto.RecoveryCheck (RecoveryCheck (..), chooseRecoveryCheck, isConfirmedBy)
 import Infrastructure.IdGen (newIdSupply)
 import Infrastructure.Membership (founderOf)
 import Infrastructure.Passkey (PasskeyFailure (..), verifyProofAssertions)

@@ -448,6 +448,7 @@ library
         Infrastructure.Crypto.KeyStore
         Infrastructure.Crypto.Envelope
         Infrastructure.Crypto.Recovery
+        Infrastructure.Crypto.RecoveryCheck
         Infrastructure.DataFile
         Infrastructure.Store.Initialize
         Infrastructure.Store.Migration
@@ -1027,6 +1028,7 @@ test-suite owl-test
         Infrastructure.ActorValidationSpec
         Infrastructure.CryptoSpec
         Infrastructure.Crypto.KeyStoreSpec
+        Infrastructure.Crypto.RecoveryCheckSpec
         Infrastructure.BackupSpec
         Infrastructure.IdGenSpec
         Infrastructure.TimingSpec

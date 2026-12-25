@@ -5,7 +5,7 @@ module Infrastructure.Crypto.Recovery
     , readRecoveryCode
     , displayRecoveryCode
     , recoveryWords
-    , confirmWord
+    , codeWord
     , initializeKeys
     , recoverKeys
     , rotateKeys
@@ -132,11 +132,11 @@ recoveryWords :: RecoveryCode -> [Text]
 recoveryWords (RecoveryCode raw) = T.words (TE.decodeLatin1 (BA.convert raw))
 
 
-confirmWord :: Int -> ByteString -> RecoveryCode -> Bool
-confirmWord index word (RecoveryCode raw) =
-    case drop index (zip starts (spaces <> [BA.length raw])) of
-        (start, end) : _ | index >= 0 -> BA.constEq (BA.take (end - start) (BA.drop start raw)) word
-        _ -> False
+-- | @position@ 番目（1 から）の語。
+codeWord :: Int -> RecoveryCode -> Maybe ScrubbedBytes
+codeWord position (RecoveryCode raw) = case drop (position - 1) (zip starts (spaces <> [BA.length raw])) of
+    (start, end) : _ | position >= 1 -> Just (BA.take (end - start) (BA.drop start raw))
+    _ -> Nothing
     where
         spaces = [i | i <- [0 .. BA.length raw - 1], BA.index raw i == 32]
         starts = 0 : map (+ 1) spaces

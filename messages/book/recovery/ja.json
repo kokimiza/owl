@@ -1,7 +1,6 @@
 {
   "field": {
-    "nineteenthWord": { "text": "19 番目の語" },
-    "sixthWord": { "text": "6 番目の語" }
+    "word": { "text": "{number} 番目の語" }
   },
   "mismatch": { "text": "復旧コードの語と一致しません。書き留めたものを確かめてください。" },
   "preface": {

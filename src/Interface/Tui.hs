@@ -1392,7 +1392,8 @@ handle event = do
                         , isNothing (openedRepository (openedBook t))
                         , Right _ <- bookUseCase form -> do
                             code <- liftIO newRecoveryCode
-                            put t {mode = fillOut (RecoveryForm code form) back recoveryFields, notice = Nothing}
+                            check <- liftIO (chooseRecoveryCheck code)
+                            put t {mode = fillOut (RecoveryForm code check form) back recoveryFields, notice = Nothing}
                         | TransactionForm <- kind -> case transactionRequest form of
                             Right request ->
                                 put

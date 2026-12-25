@@ -76,13 +76,6 @@ unprepared :: FilePath -> IO OpenBook
 unprepared root = openBook testKeys testPeer (declaredUser "owner") root >>= either (fail . show) pure
 
 
--- | 確かめる二つの語（6 番目と 19 番目）が違う復旧コード。同じ語なら、入れ替えた入力も正しくなる。
-codeWithDistinctWords :: IO RecoveryCode
-codeWithDistinctWords = do
-    code <- newRecoveryCode
-    if wordAt 6 code == wordAt 19 code then codeWithDistinctWords else pure code
-
-
 -- | 復旧コードの @n@ 番目（1 から）の語。
 wordAt :: Int -> RecoveryCode -> Text
 wordAt n code = mconcat (take 1 (drop (n - 1) (recoveryWords code)))
@@ -161,62 +154,75 @@ submitSpec = describe "submit" $ do
             s0 <- unprepared root
             openedRepository s0 `shouldBe` Nothing
             code <- newRecoveryCode
+            check <- chooseRecoveryCheck code
             length (recoveryWords code) `shouldBe` 24
             s1 <-
                 saved
                     =<< submit
                         English
                         s0
-                        (RecoveryForm code (filled (bookFields today) shopForm))
-                        (filled recoveryFields [(SixthWord, wordAt 6 code), (NineteenthWord, " " <> wordAt 19 code)])
+                        (RecoveryForm code check (filled (bookFields today) shopForm))
+                        ( filled
+                            recoveryFields
+                            [(FirstWord, wordAt (askedFirst check) code), (SecondWord, " " <> wordAt (askedSecond check) code)]
+                        )
             openedRepository s1 `shouldSatisfy` isJust
             storedTxCount root `shouldReturn` 1
         it "creates the book in a folder that already holds other files" $ withTempDir \root -> do
             writeFile (root </> "notes.txt") "memo"
             s0 <- unprepared root
             code <- newRecoveryCode
+            check <- chooseRecoveryCheck code
             (next, shown) <-
                 submit
                     English
                     s0
-                    (RecoveryForm code (filled (bookFields today) shopForm))
-                    (filled recoveryFields [(SixthWord, wordAt 6 code), (NineteenthWord, wordAt 19 code)])
+                    (RecoveryForm code check (filled (bookFields today) shopForm))
+                    ( filled
+                        recoveryFields
+                        [(FirstWord, wordAt (askedFirst check) code), (SecondWord, wordAt (askedSecond check) code)]
+                    )
             (fmap openedRepository next == Nothing, noticeTone shown) `shouldBe` (False, Succeeded)
         it "refuses to make new keys where a book already is, without touching it" $ withTempDir \root -> do
             s0 <- unprepared root
             code <- newRecoveryCode
+            check <- chooseRecoveryCheck code
             _ <-
                 saved
                     =<< submit
                         English
                         s0
-                        (RecoveryForm code (filled (bookFields today) shopForm))
-                        (filled recoveryFields [(SixthWord, wordAt 6 code), (NineteenthWord, wordAt 19 code)])
+                        (RecoveryForm code check (filled (bookFields today) shopForm))
+                        ( filled
+                            recoveryFields
+                            [(FirstWord, wordAt (askedFirst check) code), (SecondWord, wordAt (askedSecond check) code)]
+                        )
             other <- newRecoveryCode
             either Just (const Nothing) <$> prepareBook s0 other `shouldReturn` Just (BookExists root)
             storedTxCount root `shouldReturn` 1
         it "refuses other words and creates neither keys nor a book" $ withTempDir \root -> do
             s0 <- unprepared root
-            code <- codeWithDistinctWords
+            code <- newRecoveryCode
+            check <- chooseRecoveryCheck code
             let
                 book = filled (bookFields today) shopForm
-                attempt sixth nineteenth =
+                attempt first second =
                     submit
                         English
                         s0
-                        (RecoveryForm code book)
-                        (filled recoveryFields [(SixthWord, sixth), (NineteenthWord, nineteenth)])
+                        (RecoveryForm code check book)
+                        (filled recoveryFields [(FirstWord, first), (SecondWord, second)])
             -- 入れ替え・片方だけ・空・同じ語の 2 回
             traverse_
                 ( \(a, b) -> do
                     (next, shown) <- attempt a b
                     (isJust next, noticeTone shown) `shouldBe` (False, Failed)
                 )
-                [ (wordAt 19 code, wordAt 6 code)
-                , (wordAt 6 code, mempty)
-                , (mempty, wordAt 19 code)
+                [ (wordAt (askedSecond check) code, wordAt (askedFirst check) code)
+                , (wordAt (askedFirst check) code, mempty)
+                , (mempty, wordAt (askedSecond check) code)
                 , (mempty, mempty)
-                , ("zzzz", wordAt 19 code)
+                , ("zzzz", wordAt (askedSecond check) code)
                 ]
             storedTxCount root `shouldReturn` 0
             fmap openedRepository <$> openBook testKeys testPeer (declaredUser "owner") root

@@ -14,6 +14,7 @@ import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, s
 
 import Data.Text qualified as T
 
+import Infrastructure.OpenBook (RecoveryCheck (..))
 import Interface.Catalog.Language (Language, localeOf)
 import Interface.Controller.Book.Recovery (RecoveryField (..))
 
@@ -31,10 +32,11 @@ recoveryTitle :: Language -> Text
 recoveryTitle lang = title (localeOf lang)
 
 
-recoveryFieldLabel :: Language -> RecoveryField -> Text
-recoveryFieldLabel lang = \case
-    SixthWord -> fieldSixthWord (localeOf lang)
-    NineteenthWord -> fieldNineteenthWord (localeOf lang)
+recoveryFieldLabel :: Language -> RecoveryCheck -> RecoveryField -> Text
+recoveryFieldLabel lang check =
+    fieldWord (localeOf lang) . \case
+        FirstWord -> askedFirst check
+        SecondWord -> askedSecond check
 
 
 -- | 注意書きと、24 語を 4 列に並べた表（上から下へ番号順）。

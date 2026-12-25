@@ -1,7 +1,6 @@
 {
   "field": {
-    "nineteenthWord": { "text": "Word 19" },
-    "sixthWord": { "text": "Word 6" }
+    "word": { "$params": { "number": "Int" }, "text": "Word {number}" }
   },
   "mismatch": { "text": "The words do not match the recovery code. Check what you wrote down." },
   "preface": {

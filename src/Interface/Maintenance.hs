@@ -238,13 +238,14 @@ initBook lang keys peer root options = case request of
 
 confirmRecovery :: Language -> RecoveryCode -> IO Bool
 confirmRecovery lang code = do
+    check <- chooseRecoveryCheck code
     TIO.hPutStrLn stderr (recoveryWriteDownText lang)
     displayRecoveryCode stderr code
-    TIO.hPutStrLn stderr (recoveryConfirmPromptText lang)
+    TIO.hPutStrLn stderr (recoveryConfirmPromptText lang check)
     hFlush stderr
     first <- TE.encodeUtf8 <$> TIO.getLine
     second <- TE.encodeUtf8 <$> TIO.getLine
-    pure (confirmWord 5 first code && confirmWord 18 second code)
+    pure (isConfirmedBy check code first second)
 
 
 runMigration :: Language -> KeyStore -> UUID -> FilePath -> Bool -> IO Outcome
