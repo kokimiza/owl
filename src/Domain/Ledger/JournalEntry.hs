@@ -136,7 +136,8 @@ data Origin
       CorrectionOf EntryId Reason (NonEmpty (Id 'KDecision))
     | -- | 差額修正：元の仕訳を残し差額だけを記録する（K5）。対象はグループの根
       AdjustmentOf EntryId (NonEmpty (Id 'KDecision))
-    | OpeningBalance
+    | -- | 期首残高（J11）。根拠（前期の決算書など）を理由に残す
+      OpeningBalance Reason
     | -- | 定期取引の発生回から作った下書き（6.24.3、MG9）。確定は利用者の操作による
       FromRecurrence Occurrence
     | -- | 期首の取崩し（6.24.4、MG12）。誤りを正す取消（'ReversalOf'）とは別の由来
@@ -347,7 +348,7 @@ createAmendment = draftEntry
 draftEntry :: EntryId -> DraftInput -> Either [JournalError] JournalEntry
 draftEntry i di
     | diKind di == Reversal || isReversalOrigin (diOrigin di) = Left [ReversalOnlyViaReverse]
-    | (diKind di == Opening) /= (diOrigin di == OpeningBalance) = Left [OriginKindMismatch]
+    | (diKind di == Opening) /= isOpeningOrigin (diOrigin di) = Left [OriginKindMismatch]
     | otherwise =
         Right
             JournalEntry {
@@ -366,6 +367,8 @@ draftEntry i di
     where
         isReversalOrigin (ReversalOf _ _) = True
         isReversalOrigin _ = False
+        isOpeningOrigin (OpeningBalance _) = True
+        isOpeningOrigin _ = False
 
 
 -- | 下書きでなければ拒否する。子への操作はすべてこれを通る（J6）。

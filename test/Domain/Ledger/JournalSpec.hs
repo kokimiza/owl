@@ -63,7 +63,7 @@ spec = do
             whenRun emptyLedger (CreateDraft (eid 1) purchase {diKind = Opening})
                 `shouldRejectWith` OriginKindMismatch
         it "J11 rejects an OpeningBalance origin on a regular entry" $
-            whenRun emptyLedger (CreateDraft (eid 1) purchase {diOrigin = OpeningBalance})
+            whenRun emptyLedger (CreateDraft (eid 1) purchase {diOrigin = OpeningBalance why})
                 `shouldRejectWith` OriginKindMismatch
 
     describe "子エンティティ（明細）は集約ルート経由でのみ更新できる" $ do
@@ -168,7 +168,7 @@ spec = do
                 o =
                     (draft (day 2027 1 1) "期首" [line bank Debit 5, line ownerDraw Credit 5]) {
                         diKind = Opening
-                        , diOrigin = OpeningBalance
+                        , diOrigin = OpeningBalance why
                         }
             decide ctxOpen (Post (eid 1) []) (givenWith ctxOpen [CreateDraft (eid 1) o])
                 `shouldBe` Right [JournalPosted (eid 1)]
@@ -264,7 +264,7 @@ spec = do
                         (eid 1)
                         (draft (day 2027 2 1) "期首" [line bank Debit 5, line ownerDraw Credit 5]) {
                             diKind = Opening
-                            , diOrigin = OpeningBalance
+                            , diOrigin = OpeningBalance why
                             }
                     ]
                 )
@@ -275,7 +275,7 @@ spec = do
                 o =
                     (draft (day 2027 1 1) "期首" [line bank Debit 5, line ownerDraw Credit 5]) {
                         diKind = Opening
-                        , diOrigin = OpeningBalance
+                        , diOrigin = OpeningBalance why
                         }
                 l = givenWith ctxOpen (posted (eid 1) o <> [CreateDraft (eid 2) o])
             decide ctxOpen (Post (eid 2) [eid 1]) l `shouldRejectWith` OpeningExists (eid 1)

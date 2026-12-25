@@ -728,7 +728,7 @@ edgeGroups =
                     Journal.FromDecisions decisions ->
                         [derived decision | decision <- toList decisions]
                     Journal.Manual _ -> []
-                    Journal.OpeningBalance -> []
+                    Journal.OpeningBalance _ -> []
                     Journal.FromRecurrence _ -> []
                     Journal.FromAllocation _ _ -> []
                     Journal.ScheduledReversalOf original ->

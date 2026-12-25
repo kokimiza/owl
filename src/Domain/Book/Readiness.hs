@@ -217,7 +217,7 @@ requiredEvidence range state =
                 )
         required entry policy = case Journal.origin entry of
             Journal.Manual _ -> Policy.requiresManualJournalEvidence policy
-            Journal.OpeningBalance -> Policy.requiresOpeningEvidence policy
+            Journal.OpeningBalance _ -> Policy.requiresOpeningEvidence policy
             _ -> False
 
 

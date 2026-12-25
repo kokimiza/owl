@@ -230,7 +230,7 @@ changesOf after events =
             Just (Journal.AdjustmentOf _ _) -> []
             Just (Journal.FromDecisions _) -> []
             Just (Journal.Manual _) -> []
-            Just Journal.OpeningBalance -> []
+            Just (Journal.OpeningBalance _) -> []
             Just (Journal.FromRecurrence _) -> []
             Just (Journal.FromAllocation _ _) -> []
             Nothing -> []

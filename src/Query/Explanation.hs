@@ -84,7 +84,7 @@ data BalanceGroupKey
     | ByManual Reason
     | ByReversal Journal.EntryId Reason
     | ByCorrection Journal.EntryId
-    | ByOpening
+    | ByOpening Reason
     | ByRecurrence Journal.EntryId
     | ByScheduledReversal Journal.EntryId
     | ByAllocation Journal.EntryId
@@ -243,7 +243,7 @@ explainBalance projection accountId asOf =
             Journal.ReversalOf original reason -> ByReversal original reason
             Journal.CorrectionOf original _ _ -> ByCorrection original
             Journal.AdjustmentOf original _ -> ByCorrection original
-            Journal.OpeningBalance -> ByOpening
+            Journal.OpeningBalance reason -> ByOpening reason
             Journal.FromRecurrence _ -> ByRecurrence (contributionEntry contribution)
             Journal.ScheduledReversalOf original -> ByScheduledReversal original
             Journal.FromAllocation _ _ -> ByAllocation (contributionEntry contribution)

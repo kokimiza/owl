@@ -620,7 +620,7 @@ Origin.FromAllocation Id 'KAllocation, PeriodKey
 Origin.FromDecisions NonEmpty (Id 'KDecision)
 Origin.FromRecurrence Occurrence
 Origin.Manual Reason
-Origin.OpeningBalance
+Origin.OpeningBalance Reason
 Origin.ReversalOf Id 'KJournal, Reason
 Origin.ScheduledReversalOf Id 'KJournal
 OriginalArtifact.OriginalArtifact {storedArtifactId : Id 'KArtifact, storedArtifactHash : Digest 'EvidencePurpose, storedArtifactSize : Integer, storedArtifactMediaType : Text, storedArtifactOriginalName : Text, storedArtifactAcquisition : Acquisition}

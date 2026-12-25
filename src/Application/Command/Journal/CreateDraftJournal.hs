@@ -1,4 +1,4 @@
--- | 手入力の仕訳下書きの作成（FR-JNL-001）。由来には手入力の理由を残す。貸借の検証は確定時に行う。
+-- | 手入力の仕訳下書きの作成（FR-JNL-001）。由来には手入力・期首残高の理由を残す。貸借の検証は確定時に行う。
 module Application.Command.Journal.CreateDraftJournal
     ( createDraftJournal
     )
@@ -15,7 +15,7 @@ import Application.Port.Resolve.Input (resolveLineInput)
 import Application.Port.Resolve.Reference (displayEntryIn)
 import Application.Port.Resolve.Value (resolveReason)
 import Domain.Book (BookCommand (..), BookState, bookLedger)
-import Domain.Ledger.Journal (DraftInput (..), JournalCommand (..), Origin (..))
+import Domain.Ledger.Journal (DraftInput (..), EntryKind (..), JournalCommand (..), Origin (..))
 
 
 createDraftJournal
@@ -37,7 +37,7 @@ createDraftJournal env state request = do
                 , diDate = cjDate request
                 , diDescription = cjDescription request
                 , diLines = lines'
-                , diOrigin = Manual reason
+                , diOrigin = originFor reason
                 , diPostingKey = Nothing
                 , diReversal = Nothing
                 }
@@ -45,3 +45,7 @@ createDraftJournal env state request = do
     pure (respond committed (CreateDraftJournalResponse . flip displayEntryIn entry . bookLedger))
     where
         entry = freshId 1 env
+        -- 期首残高は手入力とは別の由来を持つ（J11、設計書 6.8.7）
+        originFor = case cjKind request of
+            Opening -> OpeningBalance
+            _ -> Manual

@@ -950,7 +950,7 @@ originKindCode = \case
     ReversalOf _ _ -> "reversal"
     CorrectionOf _ _ _ -> "correction"
     AdjustmentOf _ _ -> "adjustment"
-    OpeningBalance -> "opening-balance"
+    OpeningBalance _ -> "opening-balance"
     FromRecurrence _ -> "recurrence"
     ScheduledReversalOf _ -> "scheduled-reversal"
     FromAllocation _ _ -> "allocation"

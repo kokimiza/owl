@@ -1,10 +1,14 @@
 -- | 手入力の仕訳下書きの作成（FR-JNL-001, FR-JNL-002）。
 module Application.Command.Journal.CreateDraftJournalSpec (spec) where
 
+import Data.Time (fromGregorian)
 import Test.Hspec
 
+import Application.Command.Env (Committed (..))
 import Application.Command.Journal.CreateDraftJournal
+import Application.Command.Journal.PostJournal (postJournal)
 import Application.Port.Journal.CreateDraftJournal
+import Application.Port.Journal.PostJournal (PostJournalRequest (..))
 import Application.Port.Resolve.Error (RequestError (..))
 import Application.Port.Resolve.Input (LineRequest (..))
 import Domain.Book
@@ -41,9 +45,25 @@ spec = describe "createDraftJournal" $ do
                     cjLines = [LineRequest "1111" Debit 1 Nothing Nothing Nothing (Just "AST-00000000") Nothing]
                     }
         requestErrors (createDraftJournal (envOn 2) s request) `shouldBe` [UnknownReference "AST-00000000"]
-    it "rejects an opening entry through the domain (opening balances have their own origin)" $ do
+    it "FR-BOOK-004 J11 creates an opening entry, and it can be posted on the first day of the book" $ do
         s <- bookCreated
-        createDraftJournal (envOn 2) s draftRequest {cjKind = Journal.Opening} `shouldSatisfy` isRejected
+        c <-
+            expectCommitted
+                ( createDraftJournal
+                    (envOn 2)
+                    s
+                    draftRequest {cjKind = Journal.Opening, cjDate = fromGregorian 2027 1 1, cjReason = "前期の決算書"}
+                )
+        posted <-
+            expectCommitted
+                ( postJournal
+                    (envOn 3)
+                    (committedState c)
+                    (PostJournalRequest (responseDraftEntry (committedResponse c)) [])
+                )
+        let
+            entries = Journal.findPostedEntries (bookLedger (committedState posted))
+        map Journal.entryKind entries `shouldBe` [Journal.Opening]
     it "rejects a reversal entry through the domain (J7 reversals only via reverse)" $ do
         s <- bookCreated
         createDraftJournal (envOn 2) s draftRequest {cjKind = Journal.Reversal} `shouldSatisfy` isRejected
