@@ -427,6 +427,10 @@ library
         Query.Export.Classification.Tax
         Query.Export.Decision
         Query.Export.Report
+        Query.Export.Report.Column
+        Query.Export.Report.Word
+        Query.Export.Report.Value
+        Query.Export.Report.TextForm
         Query.Export.Node
         Query.Export.Trace
         Query.Export.Aggregate
