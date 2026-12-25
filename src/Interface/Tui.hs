@@ -81,18 +81,21 @@ import Graphics.Vty qualified as Vty
 
 import Application.Command.Journal.PostJournal (postJournal)
 import Application.Command.Management.DraftOccurrence (draftOccurrence)
+import Application.Command.Management.DraftReversal (draftReversal)
 import Application.Port.Journal.PostJournal (PostJournalRequest (..))
 import Application.Port.Management.DraftOccurrence
     ( DraftOccurrenceRequest (..)
     , responseOccurrenceEntry
     )
-import Application.Port.Resolve.Reference (displayRecurringIn, resolveNodeRef)
+import Application.Port.Management.DraftReversal (DraftReversalRequest (..), responseReversalEntry)
+import Application.Port.Resolve.Reference (displayEntryIn, displayRecurringIn, resolveNodeRef)
 import Domain.Actor (ActorId)
 import Domain.Actor.Approval (ActorClaim (Registered, SignedIn))
-import Domain.Book (BookState, bookIdentity, bookManagement)
+import Domain.Book (BookState, bookIdentity, bookLedger, bookManagement)
 import Domain.Book.Settings (BookInput (..), bookContents)
 import Domain.Book.Transaction (TxHeader (txId))
 import Domain.Contract (contractContent, contractId, contractTitle)
+import Domain.Ledger.JournalEntry (entryId)
 import Domain.Management (budgetEditions, budgetId, findAllBudgets)
 import Domain.Management.Tags (Occurrence (..))
 import Domain.Shared.Actor (Actor (..), claimedActor, declaredUser)
@@ -142,6 +145,7 @@ import Interface.Catalog.Keys
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Launch (deviceUnusableText, helpHintText, launchErrorText, usageText)
 import Interface.Catalog.Management.Recurring (showDraftMade)
+import Interface.Catalog.Management.Reversal (sayDraftMade)
 import Interface.Catalog.Retro (blankChar)
 import Interface.Catalog.Search.Explore (noAnswerText, queryLabelText, selectedMarkText, titleText)
 import Interface.Catalog.Traceability.Explain (explainHeadingText)
@@ -304,7 +308,12 @@ import Query.ExploratorySearch
     , projectDocuments
     )
 import Query.Export (ExportDocument (..))
-import Query.ManagementView (ManagementOptions (..), managementOccurrences, managementOptions)
+import Query.ManagementView
+    ( ManagementOptions (..)
+    , managementOccurrences
+    , managementOptions
+    , managementReversals
+    )
 import Query.NetworkPulse
     ( EngineStop
     , NetworkPulseView
@@ -314,6 +323,7 @@ import Query.NetworkPulse
     , observe
     )
 import Query.RecurringView (rovOccurrence)
+import Query.ReversalView (rpvEntry)
 import Query.ScheduleView (scheduleViews, viewContract, viewLines)
 import Query.Traceability
     ( NodeRef (EntityNode)
@@ -961,12 +971,16 @@ handle event = do
                             selBudget = cycleSelection budgetOptions (selBudget selection) 1
                             , selEdition = Nothing
                             }
-                ManagementDraftOccurrence
-                    | tab == RecurringTab' ->
+                ManagementMakeDraft -> case tab of
+                    RecurringTab' ->
                         traverse_
                             (draftSelected . rovOccurrence)
                             (listToMaybe (drop row (managementOccurrences (today t) (bookState t))))
-                    | otherwise -> pure ()
+                    ReversalTab' ->
+                        traverse_
+                            (draftTakedown . rpvEntry)
+                            (listToMaybe (drop row (managementReversals (today t) (bookState t))))
+                    _ -> pure ()
                 ManagementOpenMaster -> put (openMaster t)
                 ManagementHelp -> put t {helpOpen = True}
                 ManagementClose -> put t {mode = ViewingFinance ManagementTab 0, notice = Nothing}
@@ -990,23 +1004,24 @@ handle event = do
                     first :| rest -> first : rest
                 reselect next = put t {mode = ViewingManagement tab 0 next, notice = Nothing}
                 -- 作るのは下書きだけで、確定は仕訳の画面で行う
-                draftSelected occurrence = transit t RecordingTransaction do
+                draftSelected occurrence =
                     let
                         shownId = displayRecurringIn (bookManagement (bookState t)) (occurrenceRecurring occurrence)
                         request = DraftOccurrenceRequest shownId (occurrenceDay occurrence) []
-                    result <- runUseCase (openedBook t) (\env s -> draftOccurrence env s request)
+                        made = showDraftMade (language t) (T.show (occurrenceDay occurrence)) . responseOccurrenceEntry
+                    in
+                        drafting (\env s -> fmap made <$> draftOccurrence env s request)
+                draftTakedown original =
+                    let
+                        shownId = displayEntryIn (bookLedger (bookState t)) (entryId original)
+                        made x = sayDraftMade (language t) (responseReversalEntry x) shownId
+                    in
+                        drafting (\env s -> fmap made <$> draftReversal env s (DraftReversalRequest shownId))
+                drafting useCase = transit t RecordingTransaction do
+                    result <- runUseCase (openedBook t) useCase
                     pure \current -> case result of
-                        Right (next, made) ->
-                            current {
-                                openedBook = next
-                                , notice =
-                                    Just . Notice Succeeded $
-                                        [ showDraftMade
-                                            (language current)
-                                            (T.show (occurrenceDay occurrence))
-                                            (responseOccurrenceEntry made)
-                                        ]
-                                }
+                        Right (next, said) ->
+                            current {openedBook = next, notice = Just (Notice Succeeded [said])}
                         Left err ->
                             current {
                                 notice =

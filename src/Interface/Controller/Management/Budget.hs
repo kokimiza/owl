@@ -18,7 +18,7 @@ import Data.Maybe (fromMaybe, listToMaybe)
 import Query.ManagementView (ManagementSelection (..), defaultSelection)
 
 
-data ManagementTab = BudgetTab' | AllocationTab' | ForecastTab' | RecurringTab'
+data ManagementTab = BudgetTab' | AllocationTab' | ForecastTab' | RecurringTab' | ReversalTab'
     deriving stock (Bounded, Enum, Eq, Ord, Show)
 
 
@@ -37,7 +37,7 @@ data ManagementKey
     | ManagementDepartmentPrevious
     | ManagementEditionNext
     | ManagementBudgetNext
-    | ManagementDraftOccurrence
+    | ManagementMakeDraft
     | ManagementOpenMaster
     | ManagementHelp
     | ManagementClose

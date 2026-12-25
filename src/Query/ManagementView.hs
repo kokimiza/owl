@@ -7,6 +7,7 @@
 -}
 module Query.ManagementView
     ( managementOccurrences
+    , managementReversals
     , ManagementSelection (..)
     , defaultSelection
     , ManagementOptions (..)
@@ -154,6 +155,7 @@ import Query.Forecast
     , settleWithin
     )
 import Query.RecurringView (RecurringOccurrenceView, attentionOccurrences, recurringView)
+import Query.ReversalView (ReversalPlanView, attentionReversals, reversalView)
 
 
 -- | 管理会計の照会の絞り込み（画面で選んでいる対象）。'Nothing' は絞り込まない（全件）。
@@ -873,3 +875,9 @@ managementOccurrences :: Day -> BookState -> [RecurringOccurrenceView]
 managementOccurrences today state =
     attentionOccurrences
         (recurringView today (managementContext state) (bookManagement state) (bookEvidence state))
+
+
+-- | 期首の取崩しのタブに並べる予定。
+managementReversals :: Day -> BookState -> [ReversalPlanView]
+managementReversals today state =
+    attentionReversals (reversalView today (bookManagement state) (bookLedger state))

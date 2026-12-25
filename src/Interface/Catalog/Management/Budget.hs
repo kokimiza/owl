@@ -35,6 +35,7 @@ data ManagementText
     | TabAllocation
     | TabForecast
     | TabRecurring
+    | TabReversal
     | CommonNoValue
     | CommonUnassigned
     | CommonAllSelection
@@ -162,6 +163,7 @@ managementText lang = \case
     TabAllocation -> tabAllocation locale
     TabForecast -> tabForecast locale
     TabRecurring -> tabRecurring locale
+    TabReversal -> tabReversal locale
     CommonNoValue -> commonNoValue locale
     CommonUnassigned -> commonUnassigned locale
     CommonAllSelection -> commonAllSelection locale

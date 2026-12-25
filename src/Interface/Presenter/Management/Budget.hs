@@ -43,6 +43,7 @@ import Interface.Catalog.Token
 import Interface.Controller.Keys (keyHints)
 import Interface.Controller.Management.Budget (ManagementTab (..))
 import Interface.Presenter.Management.Recurring (OccurrencePanel (..), presentOccurrencePanel)
+import Interface.Presenter.Management.Reversal (presentReversalPanel)
 import Query.AllocationView
     ( AllocationReport (..)
     , AllocationRow (..)
@@ -97,6 +98,7 @@ presentManagement lang today tab selection state =
         AllocationTab' -> allocationScreen
         ForecastTab' -> forecastScreen
         RecurringTab' -> recurringScreen
+        ReversalTab' -> reversalScreen
     where
         say = managementText lang
         options = managementOptions today state
@@ -105,6 +107,7 @@ presentManagement lang today tab selection state =
             , (say TabAllocation, tab == AllocationTab')
             , (say TabForecast, tab == ForecastTab')
             , (say TabRecurring, tab == RecurringTab')
+            , (say TabReversal, tab == ReversalTab')
             ]
         selectionLine =
             say $
@@ -135,15 +138,17 @@ presentManagement lang today tab selection state =
                 }
 
         -- 定期取引 ------------------------------------------------------------
-        recurringScreen =
-            let
-                panel = presentOccurrencePanel lang state today (managementOccurrences today state)
-            in
-                (base [] (opHeader panel) (opRows panel) (opDetails panel) Nothing) {
-                    msContext = opContext panel
-                    , msEmpty = if null (opRows panel) then Just (opEmpty panel) else Nothing
-                    , msNotes = [opNote panel]
-                    }
+        recurringScreen = panelScreen (presentOccurrencePanel lang state today (managementOccurrences today state))
+
+        -- 期首の取崩し --------------------------------------------------------
+        reversalScreen = panelScreen (presentReversalPanel lang state today (managementReversals today state))
+
+        panelScreen panel =
+            (base [] (opHeader panel) (opRows panel) (opDetails panel) Nothing) {
+                msContext = opContext panel
+                , msEmpty = if null (opRows panel) then Just (opEmpty panel) else Nothing
+                , msNotes = [opNote panel]
+                }
 
         -- 予算予実 ------------------------------------------------------------
         budgetScreen =

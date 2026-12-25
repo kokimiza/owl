@@ -11,7 +11,7 @@ module Interface.View.Management.Budget
 where
 
 import Brick.Types (ViewportType (..), Widget)
-import Brick.Widgets.Core (vBox, viewport)
+import Brick.Widgets.Core (emptyWidget, vBox, viewport)
 
 import Interface.Preferences (Theme)
 import Interface.Presenter.Management.Budget (ManagementScreen (..))
@@ -40,7 +40,7 @@ drawManagement theme screen selected notice =
         [ tabStrip (msTabs screen)
         , vBox (map wrappedText (msContext screen))
         , panel style (msTitle screen) body
-        , panel style (msDetailTitle screen) detail
+        , detailPanel
         , viewport ManagementChart Vertical chartSection
         , drawNotice notice
         , blankLine
@@ -58,6 +58,10 @@ drawManagement theme screen selected notice =
                     (msHeader screen)
                     rows
                     selected
+        -- 示すことのない行では枠を描かない
+        detailPanel = case drop selected (msDetails screen) of
+            [] : _ -> emptyWidget
+            _ -> panel style (msDetailTitle screen) detail
         detail = case drop selected (msDetails screen) of
             lines' : _ -> vBox (map wrappedText lines')
             [] -> case msEmpty screen of

@@ -14,6 +14,9 @@
     },
     "recurring": {
       "text": "定期取引"
+    },
+    "reversal": {
+      "text": "期首の取崩し"
     }
   },
   "common": {
