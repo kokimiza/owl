@@ -6,14 +6,21 @@ import Test.Tasty.Bench
 
 import Data.Text qualified as T
 
+import Bench.Material (Material (..))
+import Domain.Book (BookState, bookEvidence, bookManagement)
+import Domain.Book.Context.Agreement (managementContext)
 import Domain.Shared.Money (Currency (JPY), Money (..))
+import Query.RecurringView (recurringView)
+import Support.Fixtures (mkId)
+import Support.History (historyState)
 
+import Domain.Management qualified as Management
 import Query.AdvancedForecast qualified as Advanced
 import Query.Forecast qualified as Forecast
 
 
-managementBenchmarks :: [Benchmark]
-managementBenchmarks =
+managementBenchmarks :: Material -> [Benchmark]
+managementBenchmarks Material {rich, many} =
     [ bgroup
         "management"
         [ bench
@@ -77,8 +84,39 @@ managementBenchmarks =
                 , replicate 12 [0.15, 0.05]
                 )
             )
+        , bench
+            "recurring occurrences (100 recurring transactions, 10 years)"
+            ( whnf
+                ( length
+                    . show
+                    . \state ->
+                        recurringView
+                            (fromGregorian 2027 12 31)
+                            (managementContext (historyState many))
+                            state
+                            (bookEvidence (historyState many))
+                )
+                (hundredRecurring (historyState rich))
+            )
         ]
     ]
+
+
+-- | 履歴の定期取引を写した 100 件（2019 年 1 月からの毎月）。
+hundredRecurring :: BookState -> Management.ManagementState
+hundredRecurring state =
+    foldl'
+        Management.applyEvent
+        (bookManagement state)
+        [ Management.RecurringRegistered
+            (mkId (30000 + i))
+            (Management.recurringContent source) {
+                Management.riStartsOn = fromGregorian 2019 1 1
+                , Management.riEndsOn = Nothing
+                }
+        | source <- take 1 (Management.findAllRecurring (bookManagement state))
+        , i <- [1 .. 100]
+        ]
 
 
 benchTraining :: [Forecast.SettlementObservation]
