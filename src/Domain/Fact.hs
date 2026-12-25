@@ -25,6 +25,7 @@ module Domain.Fact
     , factDate
     , factOrigin
     , factStatus
+    , isRetracted
     , factRevisions
     , currentRevision
     , FactRelationKind (..)
@@ -200,6 +201,13 @@ factOrigin = (.recordedOrigin)
 
 factStatus :: BusinessEvent -> FactStatus
 factStatus = (.recordedStatus)
+
+
+-- | 取り下げた事実か。
+isRetracted :: BusinessEvent -> Bool
+isRetracted fact = case factStatus fact of
+    Retracted _ _ -> True
+    _ -> False
 
 
 factRevisions :: BusinessEvent -> NonEmpty Revision

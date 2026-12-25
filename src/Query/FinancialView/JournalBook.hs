@@ -4,12 +4,14 @@ module Query.FinancialView.JournalBook
     , JournalBookRow (..)
     , bookLineOf
     , journalBook
+    , journalBookIn
     , filterJournalBook
     , journalTotals
     )
 where
 
 import Data.Containers.ListUtils (nubOrd)
+import Data.List (sortOn)
 import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
@@ -58,6 +60,8 @@ import Domain.Management.Tags
     , taxAmountOf
     )
 import Domain.Master.Office (findOffice, officeContent, officeName)
+import Domain.Reporting (ReportBasis (..))
+import Domain.Shared.DateRange (DateRange, containsDay)
 import Domain.Shared.Money (minor, toMoney)
 import Query.FinancialView.Common
 
@@ -126,6 +130,14 @@ bookLineOf state entry line =
         account = accountOf state line
         amount = minor (toMoney (lineAmount line))
         tags = effectiveTags (bookManagement state) entry line
+
+
+-- | 期間の仕訳（会計日・ID の順）。下書きは、含めると言われたときだけ含める。
+journalBookIn :: DateRange -> ReportBasis -> BookState -> [JournalBookRow]
+journalBookIn range basis =
+    sortOn (\row -> (bookDate row, bookEntry row)) . filter wanted . journalBook
+    where
+        wanted row = containsDay range (bookDate row) && (basis == IncludingDrafts || bookStatus row /= Draft)
 
 
 journalBook :: BookState -> [JournalBookRow]

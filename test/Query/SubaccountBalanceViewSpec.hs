@@ -53,6 +53,10 @@ spec = describe "subaccountBalanceView" $ do
     it "指定した会計日までの明細だけを集計する" $
         rows (subaccountBalanceView bankChart ledger bank (day 2027 2 28))
             `shouldBe` [(Nothing, 50), (Just sub1, 300), (Just sub2, 200)]
+    it "FR-MST-003 一つの補助科目に絞ると、合計もその補助科目の額になる" $ do
+        let
+            v = onlySubaccount sub2 (subaccountBalanceView bankChart ledger bank (day 2027 12 31))
+        (rows v, balanceAccountTotal v) `shouldBe` ([(Just sub2, 200)], 200)
     it "残高の根拠として明細の識別子を示す" $
         map balanceLines (balanceRows (subaccountBalanceView bankChart ledger bank (day 2027 12 31)))
             `shouldBe` [[LineId (eid 3) 1], [LineId (eid 1) 1, LineId (eid 4) 1], [LineId (eid 2) 1]]

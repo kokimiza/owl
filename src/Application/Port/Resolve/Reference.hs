@@ -36,6 +36,7 @@ module Application.Port.Resolve.Reference
     , resolveSubject
     , resolveNodeRef
     , resolveAccountAny
+    , resolveSubaccountAny
     , resolveTxId
     , displayEntryIn
     , displayFactIn
@@ -104,10 +105,14 @@ import Domain.Book
     )
 import Domain.Book.Account
     ( AccountId
+    , SubaccountId
     , accountId
+    , code
+    , findAccount
     , findAccountByCode
     , findAllAccounts
     , name
+    , subaccountCode
     , subaccountId
     , subaccountsOf
     )
@@ -664,6 +669,21 @@ resolveAccountAny state raw =
                     ]
     where
         text = T.strip raw
+
+
+-- | 科目の補助科目をコードか @SUB-…@ で解決する。ID が曖昧なら拒否する。
+resolveSubaccountAny :: BookState -> AccountId -> Text -> Either [RequestError] SubaccountId
+resolveSubaccountAny state account raw =
+    case [subaccountId sub | sub <- known, subaccountCode sub == text] of
+        [found] -> Right found
+        _
+            | prefix (Proxy @'KSubaccount) `T.isPrefixOf` T.toUpper text ->
+                resolveAmong (map subaccountId known) text
+            | otherwise -> Left [UnknownSubaccountCode (foldMap code owner) text]
+    where
+        text = T.strip raw
+        owner = findAccount account (bookChart state)
+        known = foldMap (Map.elems . subaccountsOf) owner
 
 
 -- | Tx の識別子（@TX-…@ または省略形）を既知の Tx の中から解決する。

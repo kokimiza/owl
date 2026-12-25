@@ -7,6 +7,7 @@ import Application.Port.Resolve.Error
 import Application.Port.Resolve.Reference
 import Application.Port.Resolve.Value
 import Domain.Book
+import Domain.Shared.Id (displayId)
 import Support.AppFixtures
 
 
@@ -31,6 +32,16 @@ spec = do
         it "rejects a reference of another kind" $ do
             s <- bookCreated
             resolveEntry (bookLedger s) "DEC-00000000" `shouldBe` Left [WrongReferenceKind "DEC-00000000"]
+        it "FR-MST-003 finds a subaccount by its code or its ID, only within its account" $ do
+            s <- withBankSubaccount
+            bank <- expectResolved (resolveAccount (bookChart s) "1012")
+            payable <- expectResolved (resolveAccount (bookChart s) "2012")
+            found <- expectResolved (resolveSubaccountAny s bank " 01 ")
+            resolveSubaccountAny s bank (displayId found) `shouldBe` Right found
+            resolveSubaccountAny s bank "02" `shouldBe` Left [UnknownSubaccountCode "1012" "02"]
+            resolveSubaccountAny s bank "SUB-00000000" `shouldBe` Left [UnknownReference "SUB-00000000"]
+            resolveSubaccountAny s payable (displayId found)
+                `shouldBe` Left [UnknownReference (displayId found)]
         it "rejects a malformed reference" $ do
             s <- bookCreated
             resolveEntry (bookLedger s) "../x" `shouldBe` Left [MalformedReference "../x"]

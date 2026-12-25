@@ -478,12 +478,6 @@
     },
     "text": "その会計期間はありません：{period}。owl period list で確かめてください。"
   },
-  "cellBadReference": {
-    "$params": {
-      "reference": "Text"
-    },
-    "text": "一つに決まる記録がありません：{reference}"
-  },
   "cellSignNote": {
     "text": "金額は、借方残高を正、貸方残高を負で示しています。"
   },

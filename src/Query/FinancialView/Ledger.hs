@@ -2,6 +2,7 @@
 module Query.FinancialView.Ledger
     ( LedgerRow (..)
     , generalLedger
+    , accountLedgerIn
     , SubledgerRow (..)
     , subledger
     )
@@ -14,8 +15,18 @@ import Data.Time.Calendar (Day)
 
 import Data.Map.Strict qualified as Map
 
-import Domain.Book (BookState)
-import Domain.Book.Account (Side (..), code, deriveNormalSide, name)
+import Domain.Book
+    ( BookState
+    , bookChart
+    )
+import Domain.Book.Account
+    ( AccountId
+    , Side (..)
+    , code
+    , deriveNormalSide
+    , findAccount
+    , name
+    )
 import Domain.Ledger.Journal
     ( EntryId
     , accountingDate
@@ -27,6 +38,7 @@ import Domain.Ledger.Journal
     , lineNo
     , lineSide
     )
+import Domain.Shared.DateRange (DateRange, containsDay)
 import Domain.Shared.Money (minor, toMoney)
 import Query.FinancialView.Common
 import Query.FinancialView.JournalBook
@@ -90,6 +102,16 @@ generalLedger state = concatMap accountRows grouped
                                 running'
                     in
                         (running', row)
+
+
+-- | 期間の、一つの科目の元帳。残高は期間の前からの累計。
+accountLedgerIn :: DateRange -> AccountId -> BookState -> [LedgerRow]
+accountLedgerIn range account state =
+    [ row
+    | row <- generalLedger state
+    , containsDay range (ledgerDate row)
+    , Just (ledgerAccountCode row) == (code <$> findAccount account (bookChart state))
+    ]
 
 
 data SubledgerRow = SubledgerRow {

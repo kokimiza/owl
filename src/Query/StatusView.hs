@@ -21,10 +21,9 @@ import Domain.Book.Account (AccountId)
 import Domain.Book.Context (findBookPeriod)
 import Domain.Decision (DecisionStatus (Proposed), allDecisions, decisionStatus)
 import Domain.Ingestion
-    ( Resolution (Unresolved)
-    , allObservations
+    ( allObservations
+    , findUnresolvedObservations
     , observationNormalized
-    , observationResolution
     , rowDate
     )
 import Domain.Ledger.Journal (accountingDate, findDraftEntries)
@@ -163,7 +162,12 @@ statusView chosen today state =
             Nothing -> today
         within day = maybe True (`containsDay` day) chosen
         observations = [o | o <- allObservations (bookIngestion state), within (rowDate (observationNormalized o))]
-        unresolved = length [o | o <- observations, observationResolution o == Unresolved]
+        unresolved =
+            length
+                [ o
+                | o <- findUnresolvedObservations (bookIngestion state)
+                , within (rowDate (observationNormalized o))
+                ]
         proposed = length [d | d <- allDecisions (bookDecisions state), decisionStatus d == Proposed]
         drafts = length [e | e <- findDraftEntries (bookLedger state), within (accountingDate e)]
         pending = pendingItems asOf state

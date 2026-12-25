@@ -478,12 +478,6 @@
     },
     "text": "No such accounting period: {period}. See owl period list."
   },
-  "cellBadReference": {
-    "$params": {
-      "reference": "Text"
-    },
-    "text": "No single record matches: {reference}"
-  },
   "cellSignNote": {
     "text": "Amounts are positive for debit balances and negative for credit balances."
   },

@@ -7,6 +7,7 @@ module Query.SubaccountBalanceView
     ( SubaccountBalanceView (..)
     , SubaccountBalance (..)
     , subaccountBalanceView
+    , onlySubaccount
     )
 where
 
@@ -68,3 +69,10 @@ subaccountBalanceView chart ledger account asOf =
         grouped = Map.unionWith (<>) (Map.fromListWith (<>) scoped) known
         rows = [SubaccountBalance k (sum (map fst xs)) (sort (map snd xs)) | (k, xs) <- Map.toList grouped]
         total = sum [n | (_, xs) <- scoped, (n, _) <- xs]
+
+
+-- | 一つの補助科目だけの残高。合計もその補助科目の額にする。
+onlySubaccount :: SubaccountId -> SubaccountBalanceView -> SubaccountBalanceView
+onlySubaccount wanted view = view {balanceRows = rows, balanceAccountTotal = sum (map balanceAmount rows)}
+    where
+        rows = filter ((== Just wanted) . balanceSubaccount) (balanceRows view)

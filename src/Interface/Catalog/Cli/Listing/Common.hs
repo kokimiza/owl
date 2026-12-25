@@ -181,7 +181,6 @@ data ListingText
     | MatchDate Int
     | MatchReference Text
     | UnknownPeriod Text
-    | BadReference Text
     deriving stock (Eq, Show)
 
 
@@ -338,7 +337,6 @@ listingText lang = \case
     MatchDate days' -> cellMatchDate locale days'
     MatchReference reference' -> cellMatchReference locale reference'
     UnknownPeriod period' -> cellUnknownPeriod locale period'
-    BadReference reference' -> cellBadReference locale reference'
     where
         locale = localeOf lang
 

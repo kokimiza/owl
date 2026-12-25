@@ -45,6 +45,7 @@ module Domain.Ingestion
     , allProfiles
     , findObservation
     , allObservations
+    , findUnresolvedObservations
     , findBatchObservations
     , findProfile
     , MatchCandidate (..)

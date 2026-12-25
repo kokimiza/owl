@@ -10,6 +10,7 @@ module Domain.Ingestion.State
     , allProfiles
     , findObservation
     , allObservations
+    , findUnresolvedObservations
     , findBatchObservations
     , findProfile
     , IngestionContext (..)
@@ -21,6 +22,7 @@ module Domain.Ingestion.State
 where
 
 import Data.Data (Data)
+import Data.List (sortOn)
 import Data.Map.Strict (Map)
 import GHC.Generics (Generic)
 
@@ -32,6 +34,7 @@ import Domain.Fact (FactId)
 import Domain.Ingestion.Batch
 import Domain.Ingestion.Observation
 import Domain.Ingestion.Profile
+import Domain.Ingestion.Row (rowDate)
 import Domain.Shared.Actor (Actor)
 import Domain.Shared.Reason (Reason)
 
@@ -69,6 +72,14 @@ findObservation i (IngestionState _ _ observations) = Map.lookup i observations
 
 allObservations :: IngestionState -> [Observation]
 allObservations (IngestionState _ _ observations) = Map.elems observations
+
+
+-- | まだ何の事実か決めていない明細（日付の順）。
+findUnresolvedObservations :: IngestionState -> [Observation]
+findUnresolvedObservations =
+    sortOn (rowDate . observationNormalized)
+        . filter ((== Unresolved) . observationResolution)
+        . allObservations
 
 
 findBatchObservations :: ImportId -> IngestionState -> [Observation]

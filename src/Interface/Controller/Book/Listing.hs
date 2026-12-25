@@ -11,7 +11,6 @@ where
 import Data.Bifunctor (first)
 import Data.Foldable (toList)
 import Data.Functor ((<&>))
-import Data.List (sortOn)
 import Data.Maybe (fromMaybe, isNothing)
 import Data.Text (Text)
 import Data.Time.Calendar (Day, fromGregorian)
@@ -26,9 +25,9 @@ import Application.Port.Resolve.Error (RequestError)
 import Application.Port.Resolve.Reference
 import Domain.Book
 import Domain.Book.Context (managementContext)
+import Domain.Book.ObservationMatch (findMatchCandidates)
 import Domain.Contract (contractContent, contractCounterparty, contractId)
 import Domain.Contract.Apportionment (apportionmentNumber)
-import Domain.Ledger.Journal (EntryStatus (Draft))
 import Domain.LegalRule (LegalRule (..), adoptedRuleSets, ruleIdText, ruleSetRules)
 import Domain.Management (findRecurring, recurringId)
 import Domain.Period.FiscalYear (findNamedRange)
@@ -90,11 +89,7 @@ import Query.TaxAssessmentView (TaxAssessmentView (viewAssessment), taxAssessmen
 import Query.Traceability
 
 import Domain.Asset qualified as Asset
-import Domain.Book.Account qualified as Account
-import Domain.Evidence qualified as Evidence
-import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
-import Domain.Master.Counterparty qualified as Counterparty
 import Domain.Preservation qualified as P
 import Domain.Storage qualified as S
 import Query.SubaccountBalanceView qualified as Split
@@ -219,12 +214,12 @@ answer lang now root book = \case
                 case scope of
                     EachSubaccount -> Right (presentSubaccountBalances lang state split)
                     OneSubaccount raw -> do
-                        sub <- subaccount i raw
+                        sub <- named (resolveSubaccountAny state i raw)
                         Right $
                             presentSubaccountBalances
                                 lang
                                 state
-                                (withOnly sub split)
+                                (Split.onlySubaccount sub split)
                     WholeAccount -> do
                         p <- projection
                         presentBalanceExplanation lang state <$> traced (explainBalance p i (Just (AsOfDay day)))
@@ -320,24 +315,10 @@ answer lang now root book = \case
                         , clearingOverdue r || not (itemsOverdue query)
                         ]
             UnresolvedObservations ->
-                Right . presentObservations lang state $
-                    sortOn
-                        (Ingestion.rowDate . Ingestion.observationNormalized)
-                        [ o
-                        | o <- Ingestion.allObservations (bookIngestion state)
-                        , Ingestion.observationResolution o == Ingestion.Unresolved
-                        ]
+                Right (presentObservations lang state (Ingestion.findUnresolvedObservations (bookIngestion state)))
             MatchesFor wanted -> do
                 i <- named (resolveObservation (bookIngestion state) wanted)
-                Right . presentMatches lang state $
-                    Ingestion.matchCandidates
-                        counterpartyNameOf
-                        i
-                        [ (Fact.factId f, Fact.revisionContent (Fact.currentRevision f))
-                        | f <- Fact.allFacts (bookFacts state)
-                        , Fact.factStatus f `elem` [Fact.Draft, Fact.Confirmed]
-                        ]
-                        (bookIngestion state)
+                Right (presentMatches lang state (findMatchCandidates state i))
             ReviewList -> do
                 p <- projection
                 rows <-
@@ -394,7 +375,13 @@ answer lang now root book = \case
                 i <- named (resolveStorage (bookStorage state) wanted)
                 Right $
                     foldMap
-                        (\provider -> presentStorage lang (displayStorageIn (bookStorage state) i) provider (held i))
+                        ( \provider ->
+                            presentStorage
+                                lang
+                                (displayStorageIn (bookStorage state) i)
+                                provider
+                                (length (S.findActiveLocationsIn i (bookStorage state)))
+                        )
                         (S.findStorage i (bookStorage state))
             EvidenceLocations _ -> Right []
 
@@ -419,33 +406,6 @@ answer lang now root book = \case
                     )
             if nodeKindOf ref `elem` kinds then Right ref else failing WrongKind
 
-        subaccount i raw =
-            case [ Account.subaccountId s
-                 | s <- foldMap (toList . Account.subaccountsOf) (Account.findAccount i (bookChart state))
-                 , Account.subaccountCode s == raw
-                    || displayNode state (EntityNode (RefSubaccount (Account.subaccountId s))) == raw
-                 ] of
-                found : _ -> Right found
-                [] -> failing (BadReference raw)
-
-        withOnly sub v =
-            let
-                rows = [r | r <- Split.balanceRows v, Split.balanceSubaccount r == Just sub]
-            in
-                v {Split.balanceRows = rows, Split.balanceAccountTotal = sum (map Split.balanceAmount rows)}
-
-        counterpartyNameOf i =
-            Counterparty.counterpartyName . Counterparty.counterpartyContent
-                <$> Counterparty.findCounterparty i (bookCounterparties state)
-
-        held i =
-            length
-                [ l
-                | e <- Evidence.findAllEvidence (bookEvidence state)
-                , l <- S.findActiveLocationsOf (Evidence.evidenceId e) (bookStorage state)
-                , S.locationStorage (S.locationInput l) == i
-                ]
-
         statement :: StatementQuery -> Either [Text] [Text]
         statement query = do
             past <- recorded (statementAt query)
@@ -464,13 +424,13 @@ answer lang now root book = \case
                 scope = case from of
                     Just start -> [listingText lang (RangeNote (T.show start) (T.show to))]
                     Nothing -> [listingText lang (AsOfNote (T.show to))]
-                during row = containsDay range row
+                basis = if drafts then IncludingDrafts else PostedOnly
                 asOf = AsOfDay to
                 table kind span' =
                     first
                         (const [listingText lang BadReportRange])
                         ( presentStatement lang kind scope drafts
-                            <$> statementTable kind span' (if drafts then IncludingDrafts else PostedOnly) past
+                            <$> statementTable kind span' basis past
                         )
             case statementKind query of
                 BalanceSheetTable -> table BalanceSheet asOf
@@ -485,23 +445,14 @@ answer lang now root book = \case
                             <> presentJournalTable
                                 lang
                                 past
-                                [ r
-                                | r <- sortOn (\r -> (bookDate r, bookEntry r)) (journalBook past)
-                                , during (bookDate r)
-                                , drafts || bookStatus r /= Draft
-                                ]
+                                (journalBookIn range basis past)
                 LedgerTable ->
                     Right $
                         scope
                             <> presentLedgerTable
                                 lang
                                 past
-                                [ r
-                                | r <- generalLedger past
-                                , during (ledgerDate r)
-                                , Just (ledgerAccountCode r)
-                                    == (Account.code <$> (accountId >>= (`Account.findAccount` bookChart past)))
-                                ]
+                                (foldMap (\i -> accountLedgerIn range i past) accountId)
 
 
 {- | 語が指す契約の期間配分。番号を省けば、その契約のものすべて。

@@ -15,11 +15,15 @@ import Application.Port.Chart.AddAccount (AddAccountRequest (..))
 import Application.Port.Evidence.LinkEvidence (LinkEvidenceRequest (..))
 import Application.Port.Evidence.RegisterEvidence (RegisterEvidenceResponse (..))
 import Application.Port.Journal.ReverseJournal (ReverseJournalRequest (..))
+import Application.Port.Resolve.Value (resolveAccount)
 import Application.Port.Transaction.RecordTransaction
     ( RecordTransactionRequest (..)
     , RecordTransactionResponse (..)
     )
+import Domain.Book (bookChart)
 import Domain.Book.Account (Side (..))
+import Domain.Reporting (ReportBasis (..))
+import Domain.Shared.DateRange (mkDateRange)
 import Query.FinancialView
 import Support.AppFixtures
 
@@ -64,6 +68,21 @@ spec = describe "financialView" $ do
         map subledgerLabel (subledger state) `shouldContain` ["機材商事"]
         -- 残高は、総勘定元帳と同じく科目の通常残高側を正とする
         [subledgerBalance r | r <- subledger state, subledgerAccountCode r == "2012"] `shouldBe` [100000]
+    it "FR-RPT-004 期間の仕訳帳と元帳は、期間の両端の日を含み、下書きは求めたときだけ示す" $ do
+        c <- expectCommitted . (\s -> recordTransaction (envOn 2) s purchase) =<< bookCreated
+        (state, draftEntry) <- drafted
+        payable <- expectResolved (resolveAccount (bookChart (committedState c)) "2012")
+        let
+            posted = committedState c
+            days from to = foldMap pure (mkDateRange (fromGregorian 2027 2 from) (fromGregorian 2027 2 to))
+            journal basis (from, to) s = [bookEntry r | range <- days from to, r <- journalBookIn range basis s]
+            ledger (from, to) = [r | range <- days from to, r <- accountLedgerIn range payable posted]
+        map (\span' -> length (journal PostedOnly span' posted)) [(1, 9), (1, 10), (10, 10), (11, 28)]
+            `shouldBe` [0, 1, 1, 0]
+        map (length . ledger) [(1, 9), (10, 10), (11, 28)] `shouldBe` [0, 1, 0]
+        map ledgerAccountCode (ledger (1, 28)) `shouldBe` ["2012"]
+        map (\basis -> draftEntry `elem` journal basis (1, 28) state) [PostedOnly, IncludingDrafts]
+            `shouldBe` [False, True]
     it "月次ダッシュボードと未処理・監査が導出できる" $ do
         c <- expectCommitted . (\s -> recordTransaction (envOn 2) s purchase) =<< bookCreated
         let

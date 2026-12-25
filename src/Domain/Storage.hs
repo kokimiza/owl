@@ -18,6 +18,7 @@ module Domain.Storage
     , findLocation
     , findLocationsOf
     , findActiveLocationsOf
+    , findActiveLocationsIn
     , StorageContext (..)
     , StorageCommand (..)
     , StorageEvent (..)
@@ -83,6 +84,12 @@ findLocationsOf e s =
 
 findActiveLocationsOf :: Id 'KEvidence -> StorageState -> [StorageLocation]
 findActiveLocationsOf e = filter isActiveLocation . findLocationsOf e
+
+
+-- | 保存先にある所在（削除したものを除く）。
+findActiveLocationsIn :: StorageId -> StorageState -> [StorageLocation]
+findActiveLocationsIn i =
+    filter (\l -> isActiveLocation l && locationStorage (locationInput l) == i) . Map.elems . locations
 
 
 -- | 他の集約を読む判断（証憑の原本・保存義務の評価）。

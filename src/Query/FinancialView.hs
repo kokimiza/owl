@@ -8,6 +8,7 @@ module Query.FinancialView
     ( BookLine (..)
     , JournalBookRow (..)
     , journalBook
+    , journalBookIn
     , filterJournalBook
     , journalTotals
     , AccountBalanceRow (..)
@@ -15,6 +16,7 @@ module Query.FinancialView
     , allAccountBalances
     , LedgerRow (..)
     , generalLedger
+    , accountLedgerIn
     , SubledgerRow (..)
     , subledger
     , DashboardView (..)
