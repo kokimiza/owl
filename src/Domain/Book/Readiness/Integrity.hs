@@ -5,6 +5,8 @@ module Domain.Book.Readiness.Integrity
     )
 where
 
+import Data.Foldable (toList)
+
 import Data.Map.Strict qualified as Map
 
 import Domain.Book.Readiness.Input
@@ -84,10 +86,13 @@ integrityChecks range state =
             | line <- Journal.journalLines entry
             , Just resource <- [Journal.lineResource line]
             ]
-                <> case Journal.origin entry of
-                    Journal.FromDecisions ids -> [RefJournal (Journal.entryId entry) : map RefDecision (foldr (:) [] ids)]
-                    Journal.ReversalOf old _ -> [[RefJournal (Journal.entryId entry), RefJournal old]]
-                    _ -> []
+                <> [ RefJournal (Journal.entryId entry) : basis
+                   | let
+                        basis =
+                            map RefJournal (toList (Journal.originEntry (Journal.origin entry)))
+                                <> map RefDecision (Journal.originDecisions (Journal.origin entry))
+                   , not (null basis)
+                   ]
         keys =
             Map.fromListWith
                 (<>)

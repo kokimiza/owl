@@ -24,7 +24,6 @@ where
 
 import Control.Monad (foldM)
 import Data.Bifunctor (bimap, first)
-import Data.Foldable (toList)
 import Data.Maybe (isJust)
 import Data.Time.Calendar (Day)
 
@@ -467,18 +466,20 @@ validateJournalReferences state command = case problems of
     errors -> Left errors
     where
         problems = case command of
-            Journal.CreateDraft _ input ->
-                decisionErrors (Journal.diOrigin input)
-                    <> resourceErrors (map Journal.liResource (Journal.diLines input))
+            Journal.CreateDraft _ input -> inputErrors input
+            Journal.Adjust _ input -> inputErrors input
+            Journal.Correct _ _ input -> inputErrors input
             Journal.AddLine _ line -> resourceErrors [Journal.liResource line]
             Journal.EditLine _ _ line -> resourceErrors [Journal.liResource line]
             Journal.Post i _ -> maybe [] (decisionErrors . Journal.origin) (Journal.findEntry i (bookLedger state))
             _ -> []
-        decisionErrors (Journal.FromDecisions ids) =
+        inputErrors input =
+            decisionErrors (Journal.diOrigin input)
+                <> resourceErrors (map Journal.liResource (Journal.diLines input))
+        decisionErrors source =
             [ JournalDecisionUnavailable i
-            | i <- toList ids
+            | i <- Journal.originDecisions source
             , fmap Decision.decisionStatus (Decision.findDecision i (bookDecisions state))
                 /= Just Decision.Confirmed
             ]
-        decisionErrors _ = []
         resourceErrors ids = [JournalResourceUnavailable i | Just i <- ids, not (entityExists (RefResource i) state)]

@@ -1,18 +1,22 @@
 -- | 確定済みの会計判断の置換え（FR-DEC-006）。
 module Application.Command.Decision.SupersedeDecisionSpec (spec) where
 
+import Data.Foldable (for_)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import Test.Hspec
 
+import Application.Command.Decision.RecordDecision (recordDecision)
 import Application.Command.Decision.SupersedeDecision
 import Application.Command.Env
 import Application.Command.Error (AppError (..))
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
+import Application.Port.Decision.RecordDecision
 import Application.Port.Decision.SupersedeDecision
 import Application.Port.Resolve.Error (RequestError (..))
 import Application.Port.Resolve.Input
-    ( ChangeRequest (..)
+    ( AmendsRequest (..)
+    , ChangeRequest (..)
     , DecisionRequest (..)
     , JournalRequest (..)
     , LineRequest (..)
@@ -24,6 +28,8 @@ import Domain.Book
 import Domain.Book.Account (Side (..))
 import Domain.Policy (Treatment (..))
 import Domain.Shared.Change (ChangeCategory (..))
+import Domain.Shared.Check (Finding (..), checkFindings, checkId)
+import Domain.Shared.Ref (EntityRef (..))
 import Support.AppFixtures
 
 import Domain.Decision qualified as Decision
@@ -76,6 +82,56 @@ spec = describe "supersedeDecision" $ do
         (Decision.decisionStatus <$> Decision.findDecision old (bookDecisions later))
             `shouldSatisfy` \case Just (Decision.Superseded by _) -> by == new; _ -> False
         responseSupersedingEntry (committedResponse c) `shouldSatisfy` (/= Nothing)
+    it
+        "CHK-DEC-02 FR-DEC-010 warns while an amending entry still rests on a decision that was superseded"
+        $ for_ [CorrectEntry, AdjustEntry]
+        $ \how -> do
+            s <- bookCreated
+            p <- expectCommitted (recordTransaction (envOn 2) s purchase)
+            let
+                earlier = committedState p
+                response = committedResponse p
+                fact = responseFact response
+                stale =
+                    concatMap (foldMap (\(Finding refs) -> refs) . checkFindings)
+                        . filter ((== "CHK-DEC-02") . checkId)
+                        . checkBook emptyCheckInputs
+            original <- pure (responseEntry response)
+            amended <-
+                expectCommitted
+                    ( recordDecision
+                        (envOn 3)
+                        earlier
+                        ( RecordDecisionRequest
+                            (expensed fact) {
+                                drOutcome =
+                                    AmendLines
+                                        (how original)
+                                        ( LineRequest "1111" Debit 80000 Nothing Nothing Nothing Nothing Nothing
+                                            :| [LineRequest "2012" Credit 80000 Nothing Nothing Nothing Nothing Nothing]
+                                        )
+                                }
+                            (Just (JournalRequest "取得原価の訂正" True Nothing))
+                        )
+                    )
+            let
+                amending = committedState amended
+                decision = responseRecordedDecision (committedResponse amended)
+            amendingDecision <- expectResolved (resolveDecision (bookDecisions amending) decision)
+            stale amending `shouldBe` []
+            superseded <-
+                expectCommitted
+                    ( supersedeDecision
+                        (envOn 4)
+                        amending
+                        ( SupersedeDecisionRequest
+                            decision
+                            (expensed fact)
+                            "判断の誤り"
+                            (Just (JournalRequest "機材の購入（費用処理）" False Nothing))
+                        )
+                    )
+            stale (committedState superseded) `shouldBe` [RefDecision amendingDecision]
     it "rejects superseding a proposal through the domain" $ do
         (s, fact, d) <- proposed
         supersedeDecision

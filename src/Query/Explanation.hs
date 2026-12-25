@@ -191,7 +191,7 @@ explainBalance projection accountId asOf =
         state = projectionState projection
         contributionOf entry line =
             let
-                decisions = originDecisions (Journal.origin entry)
+                decisions = Journal.originDecisions (Journal.origin entry)
                 facts = concatMap decisionFacts decisions
                 evidence =
                     nubOrd $
@@ -258,14 +258,6 @@ explainBalance projection accountId asOf =
             | link <- Evidence.findLinksOf subject (bookEvidence state)
             , Evidence.linkStatus link == Evidence.Linked
             ]
-
-
-originDecisions :: Journal.Origin -> [Decision.DecisionId]
-originDecisions = \case
-    Journal.FromDecisions decisions -> toList decisions
-    Journal.CorrectionOf _ _ decisions -> toList decisions
-    Journal.AdjustmentOf _ decisions -> toList decisions
-    _ -> []
 
 
 -- 判断 -----------------------------------------------------------------------

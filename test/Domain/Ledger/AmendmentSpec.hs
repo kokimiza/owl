@@ -50,6 +50,18 @@ adjusted = given (posted (eid 1) purchase <> [Adjust (eid 2) (adjustment (eid 1)
 
 spec :: Spec
 spec = do
+    it "INV-003 an origin names the decisions it rests on and the entry it answers to" $ do
+        let
+            decisions = decisionId 1 :| [decisionId 2]
+            named source = (originDecisions source, originEntry source)
+        named (FromDecisions decisions) `shouldBe` ([decisionId 1, decisionId 2], Nothing)
+        named (CorrectionOf (eid 1) why decisions) `shouldBe` ([decisionId 1, decisionId 2], Just (eid 1))
+        named (AdjustmentOf (eid 1) decisions) `shouldBe` ([decisionId 1, decisionId 2], Just (eid 1))
+        named (ReversalOf (eid 1) why) `shouldBe` ([], Just (eid 1))
+        named (ScheduledReversalOf (eid 1)) `shouldBe` ([], Just (eid 1))
+        named (Manual why) `shouldBe` ([], Nothing)
+        named (OpeningBalance why) `shouldBe` ([], Nothing)
+
     describe "K5 K6 FR-COR-011 差額修正" $ do
         it "posts only the difference and keeps the original active"
             $ withLedger

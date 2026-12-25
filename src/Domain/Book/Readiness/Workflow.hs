@@ -99,8 +99,7 @@ workflowChecks range state =
             [ RefDecision i
             | entry <- Journal.findActiveEntries (readinessLedger state)
             , Journal.accountingDate entry <= rangeEnd range
-            , Journal.FromDecisions ids <- [Journal.origin entry]
-            , i <- foldr (:) [] ids
+            , i <- Journal.originDecisions (Journal.origin entry)
             , Just decision <- [Decision.findDecision i (readinessDecisions state)]
             , Decision.Superseded {} <- [Decision.decisionStatus decision]
             ]

@@ -17,6 +17,8 @@ module Domain.Ledger.JournalEntry
     , EntryStatus (..)
     , Origin (..)
     , enteredOrigin
+    , originDecisions
+    , originEntry
     , ReversalPlan (..)
     , PostingKey (..)
     , LineInput (..)

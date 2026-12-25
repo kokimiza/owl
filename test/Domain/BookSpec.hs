@@ -267,6 +267,17 @@ spec = do
                     (WriteJournal (J.CreateDraft (eid 1) (fromDecision 1 "dec:1:1" (draft (day 2027 1 2) "仕入" []))))
                     state
                     `shouldBe` Left [JournalDecisionUnavailable (decisionId 1)]
+        it "D7 FR-COR-011 does not let a direct adjustment or correction bypass decision confirmation" $
+            withBook $ \state -> do
+                let
+                    amending source = (draft (day 2027 1 2) "訂正" []) {J.diOrigin = source}
+                    sources = decisionId 1 :| []
+                decide (WriteJournal (J.Adjust (eid 2) (amending (J.AdjustmentOf (eid 1) sources)))) state
+                    `shouldBe` Left [JournalDecisionUnavailable (decisionId 1)]
+                decide
+                    (WriteJournal (J.Correct [eid 3] (eid 2) (amending (J.CorrectionOf (eid 1) why sources))))
+                    state
+                    `shouldBe` Left [JournalDecisionUnavailable (decisionId 1)]
         it "records a fact through the same replayable domain event stream" $
             withBook $ \state -> do
                 let

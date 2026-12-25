@@ -31,6 +31,7 @@ import Domain.Ledger.Journal
     , findPostedEntries
     , isCorrective
     , origin
+    , originEntry
     , reversedBy
     )
 import Domain.LegalRule
@@ -53,7 +54,6 @@ import Domain.Tax
 import Query.Export.Decision
 import Query.Export.Document
 import Query.Export.JournalWord
-import Query.Export.Origin
 import Query.Export.Preservation
 import Query.Export.Value
 
@@ -85,7 +85,7 @@ correctionsValue scope state =
                     [ ("journal_id", text (idText (entryId entry)))
                     , ("accounting_date", text (dayText (accountingDate entry)))
                     , ("origin_kind", text (originKindCode (origin entry)))
-                    , ("related_entry_id", maybeText (idText <$> originRelated (origin entry)))
+                    , ("related_entry_id", maybeText (idText <$> originEntry (origin entry)))
                     , ("reversed_by_id", maybeText (idText <$> reversedBy entry))
                     , ("reason", maybeText (reasonToText <$> originReason (origin entry)))
                     ]

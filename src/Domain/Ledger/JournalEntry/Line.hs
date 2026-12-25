@@ -9,6 +9,8 @@ module Domain.Ledger.JournalEntry.Line
     , PostingKey (..)
     , Origin (..)
     , enteredOrigin
+    , originDecisions
+    , originEntry
     , ReversalPlan (..)
     , LineInput (..)
     , DraftInput (..)
@@ -31,6 +33,7 @@ module Domain.Ledger.JournalEntry.Line
 where
 
 import Data.Data (Data)
+import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
@@ -79,6 +82,36 @@ data Origin
     | -- | 返済の予定の回や、利息の見越しから作った下書き（6.34.3、PS5）。確定は利用者の操作による
       FromSchedule (Id 'KContract) ScheduleItem
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 由来が根拠に挙げる会計判断。通常の転記だけでなく、訂正と差額修正の判断も含む。
+originDecisions :: Origin -> [Id 'KDecision]
+originDecisions = \case
+    FromDecisions decisions -> toList decisions
+    CorrectionOf _ _ decisions -> toList decisions
+    AdjustmentOf _ decisions -> toList decisions
+    Manual _ -> []
+    ReversalOf _ _ -> []
+    OpeningBalance _ -> []
+    FromRecurrence _ -> []
+    ScheduledReversalOf _ -> []
+    FromAllocation _ _ -> []
+    FromSchedule _ _ -> []
+
+
+-- | 由来が指す元の仕訳（取消・訂正・差額修正・期首の取崩しの対象）。
+originEntry :: Origin -> Maybe EntryId
+originEntry = \case
+    ReversalOf entry _ -> Just entry
+    CorrectionOf entry _ _ -> Just entry
+    AdjustmentOf entry _ -> Just entry
+    ScheduledReversalOf entry -> Just entry
+    FromDecisions _ -> Nothing
+    Manual _ -> Nothing
+    OpeningBalance _ -> Nothing
+    FromRecurrence _ -> Nothing
+    FromAllocation _ _ -> Nothing
+    FromSchedule _ _ -> Nothing
 
 
 -- | 利用者が入力した仕訳の由来。期首残高は手入力とは別の由来を持つ（J11、設計書 6.8.7）。

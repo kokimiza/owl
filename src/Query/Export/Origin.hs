@@ -1,8 +1,6 @@
 -- | 仕訳の由来（判断・事実・証憑）
 module Query.Export.Origin
-    ( originRelated
-    , originDecisions
-    , originFacts
+    ( originFacts
     , originEvidence
     )
 where
@@ -21,28 +19,11 @@ import Domain.Decision
     , decisionInput
     , findDecision
     )
-import Domain.Ledger.Journal (EntryId, JournalEntry, JournalLine, Origin (..), entryId, lineNo)
+import Domain.Ledger.Journal (JournalEntry, JournalLine, entryId, lineNo)
 import Domain.Shared.Id (Id (..), Kind (..), LineId (..))
 import Domain.Shared.Ref (EntityRef (..))
 
 import Domain.Evidence qualified as Evidence
-
-
-originRelated :: Origin -> Maybe EntryId
-originRelated = \case
-    ReversalOf entry _ -> Just entry
-    CorrectionOf entry _ _ -> Just entry
-    AdjustmentOf entry _ -> Just entry
-    ScheduledReversalOf entry -> Just entry
-    _ -> Nothing
-
-
-originDecisions :: Origin -> [DecisionId]
-originDecisions = \case
-    FromDecisions decisions -> toList decisions
-    CorrectionOf _ _ decisions -> toList decisions
-    AdjustmentOf _ decisions -> toList decisions
-    _ -> []
 
 
 -- | 判断の根拠の事実（判断が記録した版の対象と、対象に挙げた事実）。

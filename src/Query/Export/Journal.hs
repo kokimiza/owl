@@ -70,6 +70,8 @@ import Domain.Ledger.Journal
     , lineSide
     , lineSubaccount
     , origin
+    , originDecisions
+    , originEntry
     , postingKey
     , reversedBy
     )
@@ -255,7 +257,7 @@ journalRows scope state =
                     , ("memo", maybeText (lineMemo line))
                     , ("resource_id", maybeText (idText <$> lineResource line))
                     , ("origin_kind", text (originKindCode (origin entry)))
-                    , ("related_entry_id", maybeText (idText <$> originRelated (origin entry)))
+                    , ("related_entry_id", maybeText (idText <$> originEntry (origin entry)))
                     , ("reversed_by_id", maybeText (idText <$> reversedBy entry))
                     , ("posting_key", maybeText (postingKeyText <$> postingKey entry))
                     , ("decision_ids", ValueList (map (text . idText) decisions))

@@ -5,8 +5,6 @@ module Domain.Reconciliation.Tracing
     )
 where
 
-import Data.Foldable (toList)
-
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
@@ -50,8 +48,7 @@ traceCandidates context rec = \obs ->
         [Map.lookup obs observations]
     , (lineId, (entry, line)) <- linesInPeriod
     , signedLine rec line == amount
-    , Journal.FromDecisions provenance <- [Journal.origin entry]
-    , decision <- toList provenance
+    , decision <- Journal.originDecisions (Journal.origin entry)
     , Set.member decision (traceDecisions context fact)
     ]
     where
