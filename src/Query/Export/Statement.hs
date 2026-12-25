@@ -19,7 +19,6 @@ import Domain.Book.Account
     , code
     , deriveNormalBalance
     , deriveNormalSide
-    , findAccount
     , name
     )
 import Domain.Ledger.Journal
@@ -38,6 +37,7 @@ import Domain.Ledger.Journal
 import Domain.Management (effectiveTags)
 import Domain.Management.Tags (LineTags (..), LineTax (..))
 import Domain.Master.Counterparty (CounterpartyInput (..), counterpartyContent, findCounterparty)
+import Domain.Reporting.Profit (deriveProfit)
 import Domain.Shared.Money (Money (..), minor, toMoney)
 import Query.Export.Document
 import Query.Export.Journal
@@ -207,14 +207,7 @@ statementTables scope state = do
                 ]
             where
                 beforeScope entry = all (accountingDate entry <) (scopeFrom scope)
-                profitOf entries =
-                    sum
-                        [ amountOn Credit line
-                        | entry <- entries
-                        , line <- journalLines entry
-                        , Just account <- [findAccount (lineAccount line) (bookChart state)]
-                        , accountType account `elem` [Income, Account.Expense]
-                        ]
+                profitOf = deriveProfit (bookChart state)
                 derivedRow label amount =
                     ValueObject
                         [ ("account_code", text "")

@@ -11,7 +11,7 @@ import Data.Containers.ListUtils (nubOrd)
 import Data.List (find, sortOn, unsnoc)
 
 import Domain.Book (BookState, bookManagement)
-import Domain.Book.Account (AccountType (..))
+import Domain.Book.Account (isProfitAndLoss)
 import Domain.Management (Budget, BudgetCellKey (..), budgetFiscalYear, budgetId, findAllBudgets)
 import Domain.Management.Tags (PeriodKey)
 import Domain.Period.FiscalYear (FiscalYearId (..))
@@ -66,7 +66,7 @@ budgetReport selection state =
                             filter
                                 ( \row ->
                                     matches row
-                                        && bvrAccountType row `elem` [Just Income, Just Expense]
+                                        && any isProfitAndLoss (bvrAccountType row)
                                 )
                                 (bvvRows view)
                     in

@@ -11,6 +11,7 @@ module Domain.Reporting.Statement
     , allContributions
     , figureWithDescendants
     , DerivedLine (..)
+    , derivedKey
     , derivedLineOf
     , Statement (..)
     , ReportContext (..)
@@ -220,7 +221,7 @@ report context spec
                 Right
                     ( [ tree (elementSide (Account.accountType root)) root []
                       | root <- roots
-                      , Account.accountType root `elem` [Income, Expense]
+                      , Account.isProfitAndLoss (Account.accountType root)
                       ]
                         <> [derived NetProfit Credit (profitPostings (const True)) []]
                     )
@@ -250,7 +251,7 @@ report context spec
             | (i, posting@(_, _, _, date)) <- postings
             , within date
             , Just account <- [Account.findAccount i chart]
-            , Account.accountType account `elem` [Income, Expense]
+            , Account.isProfitAndLoss (Account.accountType account)
             ]
         accountKey :: Account -> Text
         accountKey account = "account:" <> Account.code account

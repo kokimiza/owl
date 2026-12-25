@@ -13,21 +13,14 @@ import Data.Map.Strict qualified as Map
 import Domain.Book (BookState, bookChart, bookLedger)
 import Domain.Book.Account
     ( AccountType (Asset, Equity, Income, Liability)
-    , Side (..)
     , accountId
     , accountType
     , code
     , deriveNormalBalance
-    , findAccount
     , name
     )
-import Domain.Ledger.Journal
-    ( accountingDate
-    , amountOn
-    , findPostedEntries
-    , journalLines
-    , lineAccount
-    )
+import Domain.Ledger.Journal (accountingDate, findPostedEntries)
+import Domain.Reporting.Profit (deriveProfit)
 import Query.Export.AdvisorDocument
 import Query.Export.AdvisorFigure.Account
 import Query.Export.AdvisorFigure.ConsumptionTax
@@ -94,14 +87,7 @@ advisorFigures scope document state = case document of
         flowFigures = accountFigures (filter inScope posted) [Income, Account.Expense]
         breakdownFigures = accountFigures (filter asOf posted) [Asset, Liability, Equity, Income, Account.Expense]
         -- 利益は純資産の科目に記録されないため、貸借を合わせる派生の行として示す
-        profitOf entries =
-            sum
-                [ amountOn Credit line
-                | entry <- entries
-                , line <- journalLines entry
-                , Just account <- [findAccount (lineAccount line) (bookChart state)]
-                , accountType account `elem` [Income, Account.Expense]
-                ]
+        profitOf = deriveProfit (bookChart state)
         retainedEarnings = profitOf (filter beforeScope posted)
         currentProfit = profitOf (filter inScope posted)
         derivedFigures

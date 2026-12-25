@@ -7,6 +7,7 @@
 module Domain.Book.Account
     ( AccountId
     , AccountType (..)
+    , isProfitAndLoss
     , Side (..)
     , opposite
     , AccountCode

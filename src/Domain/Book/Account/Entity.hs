@@ -5,6 +5,7 @@ module Domain.Book.Account.Entity
     , AccountType (..)
     , Side (..)
     , opposite
+    , isProfitAndLoss
     , AccountStatus (..)
     , Account (..)
     , SubaccountId
@@ -38,6 +39,11 @@ type AccountCode = Text
 
 data AccountType = Asset | Liability | Equity | Income | Expense
     deriving stock (Bounded, Data, Enum, Eq, Generic, Ord, Show)
+
+
+-- | 損益に含める要素（収益・費用）か。それ以外は貸借対照表に残高を持つ。
+isProfitAndLoss :: AccountType -> Bool
+isProfitAndLoss = (`elem` [Income, Expense])
 
 
 -- | 借方・貸方。識別子を持たず値そのものに意味がある値オブジェクト。

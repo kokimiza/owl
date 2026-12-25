@@ -21,13 +21,13 @@ import Domain.Book
     , bookManagement
     )
 import Domain.Book.Account
-    ( AccountType (Income)
-    , Side (..)
+    ( Side (..)
     , accountType
     , code
     , deriveSubtree
     , findAccount
     , findSubaccount
+    , isProfitAndLoss
     , name
     , subaccountCode
     , subaccountName
@@ -83,8 +83,6 @@ import Query.Export.Document
 import Query.Export.JournalWord
 import Query.Export.Origin
 import Query.Export.Value
-
-import Domain.Book.Account qualified as Account
 
 
 journalRows :: ExportScope -> BookState -> Either ExportError [ExportValue]
@@ -152,7 +150,7 @@ journalRows scope state =
                         <> ["証憑が関連付けられていない" | null evidence]
                         <> [ "消費税区分が未記録"
                            | isNothing tax
-                           , accountType account `elem` [Income, Account.Expense]
+                           , isProfitAndLoss (accountType account)
                            ]
             pure
                 ( ValueObject

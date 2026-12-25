@@ -14,6 +14,7 @@ import Data.Text qualified as T
 import Domain.Book.Account (AccountCommand (..), ChartState, Side (..))
 import Domain.Decision (DecisionId, PeriodEffect (..))
 import Domain.Reporting
+import Domain.Reporting.Profit (deriveProfit)
 import Domain.Shared.DateRange (mkDateRange)
 import Domain.Shared.Digest (parseSha256)
 import Domain.Shared.Id (LineId (..), PolicyRef (..), defaultPolicyId)
@@ -73,6 +74,15 @@ spec = do
                     let
                         profit = [f | f <- equity, figureKey f == "current-profit"]
                     map figureAmount profit `shouldBe` [yen 350]
+        it "FR-RPT-004 derives profit as income less expenses, and a loss as a negative amount" $ do
+            let
+                entriesFrom date =
+                    [entry | entry <- J.findPostedEntries (sampleLedger 500), J.accountingDate entry >= date]
+                costs = [entry | entry <- entriesFrom (day 2027 2 7), J.accountingDate entry <= closeDate]
+            deriveProfit stdChart (entriesFrom (day 2026 1 1)) `shouldBe` 1350
+            deriveProfit stdChart (entriesFrom (day 2027 1 1)) `shouldBe` 350
+            deriveProfit stdChart costs `shouldBe` (-150)
+            deriveProfit stdChart [] `shouldBe` 0
         it
             "FR-TRC-021 6.12 a subtotal holds only its own lines; all contributions gather its descendants' lines"
             $ case report (snapshot (sampleLedger 500)) (specFor BalanceSheet (AsOfDay closeDate) PostedOnly) of

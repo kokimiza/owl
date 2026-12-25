@@ -306,6 +306,7 @@ library
         Domain.Reporting.Amendment
         Domain.Reporting.Error
         Domain.Reporting.Statement
+        Domain.Reporting.Profit
         Domain.Event
         Query.History
         Query.Reference

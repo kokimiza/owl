@@ -16,7 +16,7 @@ import Data.Maybe (isJust, isNothing)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
-import Domain.Book.Account (AccountId, AccountType (..), ChartState, Side (..))
+import Domain.Book.Account (AccountId, AccountType (..), ChartState, Side (..), isProfitAndLoss)
 import Domain.Decision (DecisionId, PeriodEffect (..))
 import Domain.Period.FiscalYear (FiscalYearState)
 import Domain.Reporting.Error
@@ -81,13 +81,16 @@ restate context spec figures = do
         placements reportYear e kind = case reportKind spec of
             TrialBalance -> [(AccountLine (effectAccount e), Debit)]
             BalanceSheet
-                | kind `elem` [Income, Expense] ->
-                    [ (DerivedLine (if effectYear e == reportYear then "current-profit" else "retained-earnings"), Credit)
+                | isProfitAndLoss kind ->
+                    [
+                        ( DerivedLine (derivedKey (if effectYear e == reportYear then CurrentProfit else RetainedEarnings))
+                        , Credit
+                        )
                     ]
                 | otherwise -> [(AccountLine (effectAccount e), elementSide kind)]
             IncomeStatement
-                | kind `elem` [Income, Expense] ->
-                    [(AccountLine (effectAccount e), elementSide kind), (DerivedLine "net-profit", Credit)]
+                | isProfitAndLoss kind ->
+                    [(AccountLine (effectAccount e), elementSide kind), (DerivedLine (derivedKey NetProfit), Credit)]
                 | otherwise -> []
         signed side value = if side == Debit then value else value {minor = negate (minor value)}
 
