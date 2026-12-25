@@ -8,11 +8,13 @@
 module Query.DimensionView
     ( AxisKey (..)
     , DimensionView (..)
+    , axisKeyOf
     , dimensionView
     , dimensionViewForAccount
     , HierarchyChoice (..)
     , DepartmentView (..)
     , departmentRollupView
+    , OfficeDepartmentView (..)
     , officeDepartmentView
     )
 where
@@ -25,11 +27,10 @@ import Data.Map.Strict qualified as Map
 
 import Domain.Book.Account (AccountId)
 import Domain.Ledger.JournalEntry
-    ( EntryStatus (..)
+    ( JournalLine
     , LedgerState
     , accountingDate
     , entryId
-    , entryStatus
     , findPostedEntries
     , journalLines
     , lineAccount
@@ -96,24 +97,20 @@ buildView state ledger range axis account =
         dvAxis = axis
         , dvRows = rows
         , dvTotal = total
-        , dvLedgerTotal = total
-        , dvReconciles = sum [n | (_, n, _) <- rows] == total
+        , dvLedgerTotal = ledgerTotal
+        , dvReconciles = total == ledgerTotal
         , dvHistory = tagHistory state
         }
     where
-        entries =
-            [ e
-            | e <- findPostedEntries ledger
-            , entryStatus e == Posted
-            , containsDay range (accountingDate e)
-            ]
         lines' =
-            [ (keyOf axis (effectiveTags state e l), signedAmount l, LineId (entryId e) (lineNo l))
-            | e <- entries
+            [ (axisKeyOf axis (effectiveTags state e l), signedAmount l, LineId (entryId e) (lineNo l))
+            | e <- findPostedEntries ledger
+            , containsDay range (accountingDate e)
             , l <- journalLines e
             , maybe True (== lineAccount l) account
             ]
-        total = sum [n | (_, n, _) <- lines']
+        total = sum [n | (_, n, _) <- rows]
+        ledgerTotal = ledgerMovement ledger range (\l -> maybe True (== lineAccount l) account)
         grouped :: Map AxisKey (Integer, [LineId])
         grouped =
             Map.fromListWith
@@ -125,8 +122,21 @@ buildView state ledger range axis account =
                 [(key, n, ids) | (key, (n, ids)) <- Map.toList grouped]
 
 
-keyOf :: Axis -> LineTags -> AxisKey
-keyOf axis tags = case axis of
+-- | 期間の元帳の増減（借方を正）。割当を見ずに求め、軸ごとの集計の漏れや重複を見つける（MG1・MG8）。
+ledgerMovement :: LedgerState -> DateRange -> (JournalLine -> Bool) -> Integer
+ledgerMovement ledger range wanted =
+    sum
+        [ signedAmount l
+        | e <- findPostedEntries ledger
+        , containsDay range (accountingDate e)
+        , l <- journalLines e
+        , wanted l
+        ]
+
+
+-- | 明細の割当の、ある軸の値。
+axisKeyOf :: Axis -> LineTags -> AxisKey
+axisKeyOf axis tags = case axis of
     OfficeAxis -> maybe UnassignedKey OfficeKey (tagOffice tags)
     DepartmentAxis -> maybe UnassignedKey DepartmentKey (tagDepartment tags)
     CustomAxis dimension ->
@@ -170,12 +180,8 @@ departmentRollupView state ledger range choice account =
         deptLeafRows = Map.toList leafTotals
         , deptRollupRows = Map.toList rollupTotals
         , deptTotal = total
-        , deptLedgerTotal = total
-        , deptReconciles =
-            sum (Map.elems leafTotals) == total
-                && sum [n | (Just _, n) <- Map.toList leafTotals]
-                    + Map.findWithDefault 0 Nothing leafTotals
-                    == total
+        , deptLedgerTotal = ledgerTotal
+        , deptReconciles = total == ledgerTotal
         , deptRestated = case choice of
             HierarchyRestated day -> Just day
             HierarchyAsOfDate -> Nothing
@@ -195,7 +201,8 @@ departmentRollupView state ledger range choice account =
             , l <- journalLines e
             , lineAccount l == account
             ]
-        total = sum [n | (_, _, n) <- tagged]
+        total = sum leafTotals
+        ledgerTotal = ledgerMovement ledger range ((== account) . lineAccount)
         leafTotals =
             Map.fromListWith (+) [(dept, n) | (_, dept, n) <- tagged]
         rollupTotals =
@@ -215,24 +222,39 @@ departmentRollupView state ledger range choice account =
                 maybe [] (`departmentAncestors` dept) (hierarchyAt day state)
 
 
+data OfficeDepartmentView = OfficeDepartmentView {
+    odRows :: [((Maybe OfficeId, Maybe DepartmentId), Integer)]
+    , odTotal :: Integer
+    , odReconciles :: Bool
+    }
+    deriving stock (Eq, Show)
+
+
 -- | 拠点×部門の組合せ集計（FR-MGT-002）。未割当は 'Nothing' で明示する。
 officeDepartmentView
     :: ManagementState
     -> LedgerState
     -> DateRange
     -> AccountId
-    -> [((Maybe OfficeId, Maybe DepartmentId), Integer)]
+    -> OfficeDepartmentView
 officeDepartmentView state ledger range account =
-    Map.toList $
-        Map.fromListWith
-            (+)
-            [ ( (tagOffice tags, tagDepartment tags)
-              , signedAmount l
-              )
-            | e <- findPostedEntries ledger
-            , containsDay range (accountingDate e)
-            , l <- journalLines e
-            , lineAccount l == account
-            , let
-                tags = effectiveTags state e l
-            ]
+    OfficeDepartmentView {
+        odRows = Map.toList totals
+        , odTotal = total
+        , odReconciles = total == ledgerMovement ledger range ((== account) . lineAccount)
+        }
+    where
+        total = sum totals
+        totals =
+            Map.fromListWith
+                (+)
+                [ ( (tagOffice tags, tagDepartment tags)
+                  , signedAmount l
+                  )
+                | e <- findPostedEntries ledger
+                , containsDay range (accountingDate e)
+                , l <- journalLines e
+                , lineAccount l == account
+                , let
+                    tags = effectiveTags state e l
+                ]

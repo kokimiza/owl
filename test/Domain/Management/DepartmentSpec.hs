@@ -114,5 +114,5 @@ spec = do
         it "拠点×部門の組合せ集計も残高に一致する" $ do
             let
                 rows = officeDepartmentView baseState postedTagged range2027 sales
-            sum (map snd rows) `shouldBe` (-1500)
-            rows `shouldContain` [((Just office1, Just deptLeaf), -1000)]
+            odTotal rows `shouldBe` (-1500)
+            odRows rows `shouldContain` [((Just office1, Just deptLeaf), -1000)]
