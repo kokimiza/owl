@@ -635,6 +635,11 @@ library
         Infrastructure.Storage.Discovery
         Infrastructure.Storage.Local
         Infrastructure.Storage.S3
+        Infrastructure.Storage.S3.Config
+        Infrastructure.Storage.S3.Signature
+        Infrastructure.Storage.S3.Listing
+        Infrastructure.Storage.S3.Object
+        Infrastructure.Storage.S3.Http
         Infrastructure.Storage.Nas
         Infrastructure.Storage.Registry
         Infrastructure.Storage.Sealed
