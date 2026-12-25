@@ -34,6 +34,7 @@ library
         Domain.Shared.Reads
         Domain.Shared.Ref
         Domain.Shared.DateRange
+        Domain.Shared.Month
         Domain.Shared.Digest
         Domain.Shared.Change
         Domain.Shared.Epoch
@@ -1293,6 +1294,7 @@ test-suite owl-test
         Support.ClearingFixtures
         Support.ManagementFixtures
         Domain.Shared.MoneySpec
+        Domain.Shared.MonthSpec
         Domain.Shared.ReadsSpec
         Domain.Shared.ReasonSpec
         Domain.Shared.IdSpec

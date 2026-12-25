@@ -40,7 +40,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (listToMaybe)
 import Data.Set (Set)
 import Data.Text (Text)
-import Data.Time.Calendar (Day, addDays, fromGregorian, gregorianMonthLength, toGregorian)
+import Data.Time.Calendar (Day, addDays, toGregorian)
 import GHC.Generics (Generic)
 
 import Data.List.NonEmpty qualified as NE
@@ -48,6 +48,12 @@ import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Domain.Shared.DateRange (DateRange, mkDateRange)
+import Domain.Shared.Month
+    ( isMonthEnd
+    , isMonthStart
+    , monthEnd
+    , monthIndex
+    )
 import Domain.Shared.Validation
 
 
@@ -111,24 +117,18 @@ decide :: PeriodCommand -> FiscalYearState -> Either [PeriodError] PeriodEvent
 decide (AddFiscalYear s e) (FiscalYearState ys) =
     toEither $
         FiscalYearAdded (build s e)
-            <$ ( check (sd == 1) StartNotMonthStart
-                    *> check (ed == gregorianMonthLength ey em) EndNotMonthEnd
+            <$ ( check (isMonthStart s) StartNotMonthStart
+                    *> check (isMonthEnd e) EndNotMonthEnd
                     *> check (e >= s) EndBeforeStart
                     *> check (e < s || monthIndex e - monthIndex s < 12) LongerThanTwelveMonths
                     *> traverse_ (\y -> check False (Overlaps (fiscalYearId y))) overlapping
                     *> check (e < s || not (null overlapping) || contiguous) NotContiguous
                )
     where
-        (_, _, sd) = toGregorian s
-        (ey, em, ed) = toGregorian e
         overlapping = [y | e >= s, y <- ys, s <= yearEnd y, e >= yearStart y]
         contiguous = case (ys, reverse ys) of
             (firstY : _, lastY : _) -> addDays 1 (yearEnd lastY) == s || addDays 1 e == yearStart firstY
             _ -> True
-
-
-monthIndex :: Day -> Integer
-monthIndex d = let (y, m, _) = toGregorian d in y * 12 + fromIntegral m
 
 
 build :: Day -> Day -> FiscalYear
@@ -146,9 +146,7 @@ build s e =
             | otherwise = let next = makePeriod start in next : following next
             where
                 start = addDays 1 (periodEnd previous)
-        makePeriod d = Period (PeriodId (yyyy d <> "-" <> mm d)) d (fromGregorian y m (gregorianMonthLength y m))
-            where
-                (y, m, _) = toGregorian d
+        makePeriod d = Period (PeriodId (yyyy d <> "-" <> mm d)) d (monthEnd d)
         month d = let (_, m, _) = toGregorian d in m
         yyyy d = let (y, _, _) = toGregorian d in T.show y
         mm d = T.justifyRight 2 '0' (T.show (month d))

@@ -4,7 +4,6 @@ module Domain.Contract.Schedule.DueDate
     , daysIn
     , wholeMonths
     , monthly
-    , monthEnd
     , duesFrom
     , moveDueDate
     , validateDueDates
@@ -17,13 +16,13 @@ import Data.Time.Calendar
     , addGregorianMonthsClip
     , diffDays
     , fromGregorian
-    , gregorianMonthLength
     , isLeapYear
     , toGregorian
     )
 
 import Domain.Contract.Schedule.Line
 import Domain.Contract.Schedule.Terms
+import Domain.Shared.Month (monthEnd)
 import Domain.Shared.Validation (Validation, check)
 
 
@@ -72,10 +71,6 @@ monthly rule n = case dueDay rule of
     EndOfMonth -> monthEnd shifted
     where
         shifted = addGregorianMonthsClip (toInteger n) (firstDueOn rule)
-
-
-monthEnd :: Day -> Day
-monthEnd day = let (y, m, _) = toGregorian day in fromGregorian y m (gregorianMonthLength y m)
 
 
 duesFrom :: BusinessCalendar -> Int -> DueDateRule -> [Due]

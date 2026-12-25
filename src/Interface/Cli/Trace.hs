@@ -16,13 +16,14 @@ import Data.Char (isUpper, toLower)
 import Data.List (stripPrefix)
 import Data.Set (Set)
 import Data.Text (Text)
-import Data.Time.Calendar (Day, fromGregorian, gregorianMonthLength)
+import Data.Time.Calendar (Day, fromGregorian)
 import Text.Read (readMaybe)
 
 import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Domain.Shared.DateRange (DateRange, mkDateRange)
+import Domain.Shared.Month (monthEnd)
 import Interface.Cli.Args
 import Query.Traceability (Direction (..), NodeKind, RelationKind)
 
@@ -133,7 +134,7 @@ periodRange period = case traverse (readMaybe . T.unpack) (T.splitOn "-" period)
         let
             m = fromInteger month
         guard (month >= 1 && month <= 12)
-        mkDateRange (fromGregorian year m 1) (fromGregorian year m (gregorianMonthLength year m))
+        let first = fromGregorian year m 1 in mkDateRange first (monthEnd first)
     Just [year] -> mkDateRange (fromGregorian year 1 1) (fromGregorian year 12 31)
     _ -> Nothing
 

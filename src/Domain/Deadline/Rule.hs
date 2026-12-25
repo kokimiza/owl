@@ -2,7 +2,6 @@
 module Domain.Deadline.Rule
     ( DeadlineRule (..)
     , validateRule
-    , monthEndOf
     , dueOn
     , ruleAppliesTo
     , deadlineRuleFromLegalRule
@@ -37,6 +36,7 @@ import Domain.LegalRule
     , ruleIdText
     )
 import Domain.Shared.DateRange (rangeEnd, rangeStart)
+import Domain.Shared.Month (monthEnd)
 import Domain.Taxpayer.Profile (PeriodProfile (..))
 
 import Domain.LegalRule qualified as LegalRule
@@ -78,15 +78,9 @@ validateRule rule =
         <> ["規則の注記が空" | maybe False (T.null . T.strip) (ruleNote rule)]
 
 
-monthEndOf :: Day -> Day
-monthEndOf day = fromGregorian y m (gregorianMonthLength y m)
-    where
-        (y, m, _) = toGregorian day
-
-
 dueOn :: DeadlineRule -> PeriodProfile -> Day
 dueOn rule profile = case ruleOffset rule of
-    MonthsAfterPeriodEnd n -> monthEndOf (addGregorianMonthsClip (toInteger (n + extension)) (rangeEnd range))
+    MonthsAfterPeriodEnd n -> monthEnd (addGregorianMonthsClip (toInteger (n + extension)) (rangeEnd range))
     FixedDayAfterPeriodEnd n dom ->
         let
             shifted = addGregorianMonthsClip (toInteger (n + extension)) (rangeEnd range)
@@ -94,7 +88,7 @@ dueOn rule profile = case ruleOffset rule of
         in
             fromGregorian y m (min dom (gregorianMonthLength y m))
     DaysAfterPeriodEnd n -> addDays (toInteger n) (rangeEnd range)
-    MonthsAfterPeriodStart n -> monthEndOf (addGregorianMonthsClip (toInteger n) (rangeStart range))
+    MonthsAfterPeriodStart n -> monthEnd (addGregorianMonthsClip (toInteger n) (rangeStart range))
     where
         range = profileRange profile
         extension = if ruleUseFilingExtension rule then profileFilingExtension profile else 0

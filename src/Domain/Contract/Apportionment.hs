@@ -29,19 +29,18 @@ module Domain.Contract.Apportionment
 where
 
 import Data.Data (Data)
-import Data.Time.Calendar
-    ( Day
-    , addDays
-    , addGregorianMonthsClip
-    , diffDays
-    , fromGregorian
-    , gregorianMonthLength
-    , toGregorian
-    )
+import Data.Time.Calendar (Day, addDays, addGregorianMonthsClip, diffDays)
 import GHC.Generics (Generic)
 
 import Domain.Shared.DateRange (DateRange, containsDay, rangeEnd, rangeStart)
 import Domain.Shared.Money
+import Domain.Shared.Month
+    ( isMonthEnd
+    , isMonthStart
+    , monthEnd
+    , monthIndex
+    , monthStart
+    )
 import Domain.Shared.Reason (Reason)
 
 
@@ -274,20 +273,3 @@ contractMonths period = max 1 $ if addGregorianMonthsClip crossed start > next t
         start = rangeStart period
         next = addDays 1 (rangeEnd period)
         crossed = monthIndex next - monthIndex start
-
-
-monthIndex :: Day -> Integer
-monthIndex day = let (y, m, _) = toGregorian day in y * 12 + toInteger m
-
-
-monthStart :: Day -> Day
-monthStart day = let (y, m, _) = toGregorian day in fromGregorian y m 1
-
-
-monthEnd :: Day -> Day
-monthEnd day = let (y, m, _) = toGregorian day in fromGregorian y m (gregorianMonthLength y m)
-
-
-isMonthStart, isMonthEnd :: Day -> Bool
-isMonthStart day = day == monthStart day
-isMonthEnd day = day == monthEnd day

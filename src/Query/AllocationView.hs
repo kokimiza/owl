@@ -19,13 +19,12 @@ module Query.AllocationView
     , allocationReport
     , allocationPreview
     , tagsLabel
-    , periodEndDay
     )
 where
 
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
-import Data.Time.Calendar (Day, fromGregorian, gregorianMonthLength)
+import Data.Time.Calendar (Day)
 
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
@@ -75,9 +74,8 @@ import Domain.Management.Tags
     , DepartmentId
     , LineTags (..)
     , PeriodKey
-    , periodKeyMonth
+    , periodKeyEnd
     , periodKeyOfDay
-    , periodKeyYear
     )
 import Domain.Master.Office (findOffice, officeContent, officeName)
 import Domain.Shared.Money (minor, toMoney)
@@ -178,14 +176,6 @@ tagsLabel state tags =
         management = bookManagement state
         departmentOf = tagDepartment tags >>= flip findDepartment management
         officeOf = tagOffice tags >>= flip findOffice (bookOffices state)
-
-
-periodEndDay :: PeriodKey -> Day
-periodEndDay period =
-    fromGregorian
-        (periodKeyYear period)
-        (periodKeyMonth period)
-        (gregorianMonthLength (periodKeyYear period) (periodKeyMonth period))
 
 
 rowOf
@@ -319,7 +309,7 @@ allocationPreview state period rule =
             | avBasis version == SalesBasis ->
                 case calculateAllocation
                     rule
-                    (periodEndDay period)
+                    (periodKeyEnd period)
                     period
                     sourceAmount
                     derivedBasis of
@@ -348,7 +338,7 @@ allocationPreview state period rule =
                     )
     where
         (version, versionWarnings) =
-            case allocationVersionAt (periodEndDay period) rule of
+            case allocationVersionAt (periodKeyEnd period) rule of
                 Just effective -> (effective, [])
                 Nothing ->
                     ( earliestAllocationVersion rule
@@ -380,7 +370,7 @@ allocationPreview state period rule =
                     == stripTaxTag (avSourceTags version)
                 ]
         derivedBasis =
-            [ BasisValue target (fromInteger (salesOf target)) mempty (periodEndDay period)
+            [ BasisValue target (fromInteger (salesOf target)) mempty (periodKeyEnd period)
             | target <- targets
             ]
         salesOf target =

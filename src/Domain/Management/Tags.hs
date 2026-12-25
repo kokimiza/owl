@@ -17,6 +17,9 @@ module Domain.Management.Tags
     , periodKeyYear
     , periodKeyMonth
     , periodKeyOfDay
+    , periodKeyStart
+    , periodKeyEnd
+    , shiftPeriodKey
     , Axis (..)
     , AxisRequirement (..)
     , TaxTreatment (..)
@@ -35,12 +38,13 @@ where
 import Data.Data (Data)
 import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe)
-import Data.Time.Calendar (Day, toGregorian)
+import Data.Time.Calendar (Day, addGregorianMonthsClip, fromGregorian, toGregorian)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
 
 import Domain.Shared.Id
+import Domain.Shared.Month (monthEnd)
 
 
 type DimensionId = Id 'KDimension
@@ -83,6 +87,16 @@ periodKeyYear (PeriodKey year _) = year
 
 periodKeyMonth :: PeriodKey -> Int
 periodKeyMonth (PeriodKey _ month) = month
+
+
+periodKeyStart, periodKeyEnd :: PeriodKey -> Day
+periodKeyStart (PeriodKey year month) = fromGregorian year month 1
+periodKeyEnd = monthEnd . periodKeyStart
+
+
+-- | 何か月か後（負なら前）の年月。
+shiftPeriodKey :: Integer -> PeriodKey -> PeriodKey
+shiftPeriodKey months = periodKeyOfDay . addGregorianMonthsClip months . periodKeyStart
 
 
 periodKeyOfDay :: Day -> PeriodKey

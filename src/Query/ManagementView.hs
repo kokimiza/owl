@@ -109,10 +109,11 @@ import Domain.Management.Tags
     , DepartmentId
     , LineTags (tagDepartment)
     , PeriodKey
-    , mkPeriodKey
+    , periodKeyEnd
     , periodKeyMonth
     , periodKeyOfDay
     , periodKeyYear
+    , shiftPeriodKey
     )
 import Domain.Master.Counterparty
     ( counterpartyContent
@@ -466,25 +467,8 @@ forecastReport today selection state =
     where
         horizonWeeks = 12
         origin = case selPeriod selection of
-            Just period -> min today (periodEndDay period)
+            Just period -> min today (periodKeyEnd period)
             Nothing -> today
-        periodEndDay period =
-            addDays
-                (-1)
-                ( case addMonths 1 period of
-                    Just next ->
-                        fromGregorian (periodKeyYear next) (periodKeyMonth next) 1
-                    Nothing ->
-                        fromGregorian (periodKeyYear period) (periodKeyMonth period) 28
-                )
-        addMonths count period =
-            let
-                total =
-                    periodKeyYear period * 12
-                        + fromIntegral (periodKeyMonth period - 1)
-                        + count
-            in
-                mkPeriodKey (total `div` 12) (fromIntegral (total `mod` 12) + 1)
         entries = findPostedEntries (bookLedger state)
         counterpartyNameOf line =
             counterpartyName . counterpartyContent
@@ -775,7 +759,8 @@ forecastReport today selection state =
                 [ (period, lower, median, upper)
                 | (offset, (lower, median, upper)) <-
                     zip [1 ..] (bfQuantiles fit)
-                , Just period <- [addMonths offset final]
+                , let
+                    period = shiftPeriodKey offset final
                 ]
             _ -> []
         bstsActual =
