@@ -86,6 +86,7 @@ module Domain.Management
     , tagHistory
     , TagReassignment (..)
     , isReversalWithdrawn
+    , unprocessedReversals
     , withdrawnReversals
 
       -- * 判断
@@ -155,6 +156,7 @@ import Domain.Ledger.JournalEntry
     , lineTags
     , reversalPlan
     , reversedBy
+    , scheduledReversals
     , standingEntries
     )
 import Domain.Management.Tags
@@ -640,6 +642,8 @@ data ManagementCommand
     | ChangeRecurringAmount RecurringId Day [(Int, Positive)] Reason
     | -- | この日から発生しない
       StopRecurring RecurringId Day Reason
+    | -- | 仕訳を取り消さずに、期首の取崩しの予定だけを取りやめる
+      WithdrawReversal EntryId Reason
     | ReassignLineTags EntryId Int LineTags Reason
     | RecordBudgetEdition BudgetId FiscalYearId BudgetEdition
     | AdoptAllocationVersion AllocationId AllocationVersion
@@ -819,6 +823,11 @@ decide ctx command state = case command of
         toEither $
             [RecurringAmountChanged i effectiveFrom amounts r]
                 <$ validateAmounts (withAmounts effectiveFrom amounts (recurringContent rec))
+    WithdrawReversal i r -> do
+        _ <- findStandingPlan ctx i state
+        case existingReversalEntry ctx i of
+            Just existing -> Left [ReversalAlreadyDrafted i existing]
+            Nothing -> Right [ReversalWithdrawn i r]
     StopRecurring i on r -> withRecurring i \rec ->
         if recurringStatus rec == RecurringActive
             then Right [RecurringStopped i on r]
@@ -1369,67 +1378,84 @@ draftScheduledReversal
     -> Day
     -> ManagementState
     -> Either [ManagementError] JournalEvent
-draftScheduledReversal ctx newEntry original today state =
-    case findEntry original (managementLedger ctx) of
-        Nothing -> Left [ReversalEntryNotFound original]
-        Just entry
-            | entryStatus entry /= Posted -> Left [ReversalEntryNotPosted original]
-            | isJust (reversedBy entry) -> Left [ReversalAlreadyWithdrawn original]
-            | isReversalWithdrawn original state -> Left [ReversalAlreadyWithdrawn original]
-            | otherwise -> case reversalPlan entry of
-                Nothing -> Left [ReversalPlanMissing original]
-                Just plan
-                    | today < reverseOn plan ->
-                        Left [ReversalNotDue original (reverseOn plan)]
-                    | Just existing <- existingReversalEntry ctx original ->
-                        Left [ReversalAlreadyDrafted original existing]
-                    | not (periodOpen (reverseOn plan)) ->
-                        Left [ReversalPeriodNotOpen original (reverseOn plan)]
-                    | otherwise ->
-                        let
-                            input =
-                                DraftInput {
-                                    diKind = Regular
-                                    , diDate = reverseOn plan
-                                    , diDescription = Journal.description entry
-                                    , diLines =
-                                        [ LineInput {
-                                            liAccount = lineAccount line
-                                            , liSubaccount = lineSubaccount line
-                                            , liSide = Account.opposite (lineSide line)
-                                            , liAmount = lineAmount line
-                                            , liCounterparty = lineCounterparty line
-                                            , liDueDate = lineDueDate line
-                                            , liMemo = lineMemo line
-                                            , liResource = lineResource line
-                                            , liTags = effectiveTags state entry line
-                                            }
-                                        | line <- journalLines entry
-                                        ]
-                                    , diOrigin = ScheduledReversalOf original
-                                    , diPostingKey = Just (reversalPostingKey original)
-                                    , diReversal = Nothing
-                                    }
-                        in
-                            either
-                                (Left . pure . DraftRejected)
-                                (Right . JournalDrafted)
-                                (createDraftEntry newEntry input)
+draftScheduledReversal ctx newEntry original today state = do
+    (entry, plan) <- findStandingPlan ctx original state
+    draftOf entry plan
     where
+        draftOf entry plan
+            | today < reverseOn plan = Left [ReversalNotDue original (reverseOn plan)]
+            | Just existing <- existingReversalEntry ctx original =
+                Left [ReversalAlreadyDrafted original existing]
+            | not (periodOpen (reverseOn plan)) = Left [ReversalPeriodNotOpen original (reverseOn plan)]
+            | otherwise =
+                let
+                    input =
+                        DraftInput {
+                            diKind = Regular
+                            , diDate = reverseOn plan
+                            , diDescription = Journal.description entry
+                            , diLines =
+                                [ LineInput {
+                                    liAccount = lineAccount line
+                                    , liSubaccount = lineSubaccount line
+                                    , liSide = Account.opposite (lineSide line)
+                                    , liAmount = lineAmount line
+                                    , liCounterparty = lineCounterparty line
+                                    , liDueDate = lineDueDate line
+                                    , liMemo = lineMemo line
+                                    , liResource = lineResource line
+                                    , liTags = effectiveTags state entry line
+                                    }
+                                | line <- journalLines entry
+                                ]
+                            , diOrigin = ScheduledReversalOf original
+                            , diPostingKey = Just (reversalPostingKey original)
+                            , diReversal = Nothing
+                            }
+                in
+                    either
+                        (Left . pure . DraftRejected)
+                        (Right . JournalDrafted)
+                        (createDraftEntry newEntry input)
         periodOpen day = case managementPeriodOf ctx day of
             InPeriod _ Open -> True
             _ -> False
 
 
+-- | 効力のある仕訳と、取りやめていない期首の取崩しの予定（MG13）。
+findStandingPlan
+    :: ManagementContext
+    -> EntryId
+    -> ManagementState
+    -> Either [ManagementError] (JournalEntry, ReversalPlan)
+findStandingPlan ctx i state = case findEntry i (managementLedger ctx) of
+    Nothing -> Left [ReversalEntryNotFound i]
+    Just entry
+        | entryStatus entry /= Posted -> Left [ReversalEntryNotPosted i]
+        | isJust (reversedBy entry) || isReversalWithdrawn i state -> Left [ReversalAlreadyWithdrawn i]
+        | otherwise -> maybe (Left [ReversalPlanMissing i]) (Right . (entry,)) (reversalPlan entry)
+
+
+-- | 予定の日がその日までに来ていて、まだ下書きもない取崩し（予定の日の順。FR-MGT-004）。
+unprocessedReversals :: Day -> ManagementState -> LedgerState -> [(EntryId, Day)]
+unprocessedReversals today state ledger =
+    sortOn
+        snd
+        [ (entryId e, reverseOn plan)
+        | e <- findPostedEntries ledger
+        , Just plan <- [reversalPlan e]
+        , reverseOn plan <= today
+        , isNothing (reversedBy e)
+        , not (isReversalWithdrawn (entryId e) state)
+        , entryId e `Map.notMember` made
+        ]
+    where
+        made = scheduledReversals ledger
+
+
 existingReversalEntry :: ManagementContext -> EntryId -> Maybe EntryId
 existingReversalEntry ctx original =
-    entryId
-        <$> Map.lookup
-            ()
-            ( standingEntries
-                (\o -> if o == ScheduledReversalOf original then Just () else Nothing)
-                (managementLedger ctx)
-            )
+    entryId <$> Map.lookup original (scheduledReversals (managementLedger ctx))
 
 
 {- | 取消・訂正された仕訳の逆仕訳予定を取りやめるイベント（MG13）。

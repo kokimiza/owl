@@ -14,6 +14,7 @@
 | E-SHR-008 | InvalidContentHash | 7 |
 | E-SHR-009 | InvalidDateRange | 5.1 |
 | E-SHR-010 | DuplicateAnswer（同じ前提への二つ以上の回答） | FR-RUL-003 |
+| E-SHR-011 | DayWithoutFiscalYear（翌期を求める日が、どの会計年度にもない） | FR-MGT-004 |
 | E-ACC-001 | DuplicateAccountCode | A1 |
 | E-ACC-002 | NotPostable / AggregateAccountOnLine | A3 |
 | E-ACC-003 | AttributeLocked | A5 |
@@ -61,6 +62,12 @@
 | E-MGT-012 | OfficeUnavailableOnLine（会計日に使えない事業所） | MG3 |
 | E-MGT-013 | UnknownDepartment（コード・名前に合う部門がない） | MG3 |
 | E-MGT-014 | AmbiguousDepartment（同名の部門が複数） | MG3 |
+| E-MGT-015 | ReversalPlanMissing | MG11 |
+| E-MGT-016 | ReversalEntryNotFound | MG11 |
+| E-MGT-017 | ReversalEntryNotPosted | MG11 |
+| E-MGT-018 | ReversalAlreadyWithdrawn | MG13 |
+| E-MGT-019 | ReversalNotDue | MG12 |
+| E-MGT-020 | ReversalPeriodNotOpen | MG12 |
 | E-RCR-001 | BlankRecurringDescription | FR-MGT-003 |
 | E-RCR-002 | InvalidRecurringDates | FR-MGT-003 |
 | E-RCR-003 | InvalidSchedule | FR-MGT-003 |
@@ -123,6 +130,10 @@
 | E-JNL-026 | AmendmentOnlyViaCommand | 6.17 |
 | E-JNL-027 | CorrectionGroupMismatch | 6.17 |
 | E-JNL-028 | NoEffectiveChange | 6.17 |
+| E-JNL-029 | ReversalPlanNotAfterEntry | MG12 |
+| E-JNL-030 | HasScheduledReversal | MG13 |
+| E-JNL-031 | ScheduledReversalObsolete | MG13 |
+| E-JNL-032 | ScheduledReversalDiffers | MG12 |
 | E-CLR-001 | OverClearing | C2 |
 | E-CLR-002 | AccountOrRoleMismatch | C1 |
 | E-CLR-003 | AppliedBeforeOrigin | C3 |

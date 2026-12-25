@@ -219,6 +219,26 @@ textOf lang FailureLabels {accountLabel = account, subaccountLabel = subaccount,
         , noEffectiveChangeWhy locale
         , noEffectiveChangeFix locale
         )
+    ReversalPlanNotAfterEntry on entryDay ->
+        ( reversalPlanNotAfterEntryWhat locale (T.show on) (T.show entryDay)
+        , reversalPlanNotAfterEntryWhy locale
+        , reversalPlanNotAfterEntryFix locale
+        )
+    HasScheduledReversal e r ->
+        ( hasScheduledReversalWhat locale (entry e) (entry r)
+        , hasScheduledReversalWhy locale
+        , hasScheduledReversalFix locale (entry r)
+        )
+    ScheduledReversalObsolete e ->
+        ( scheduledReversalObsoleteWhat locale (entry e)
+        , scheduledReversalObsoleteWhy locale
+        , scheduledReversalObsoleteFix locale
+        )
+    ScheduledReversalDiffers e ->
+        ( scheduledReversalDiffersWhat locale (entry e)
+        , scheduledReversalDiffersWhy locale
+        , scheduledReversalDiffersFix locale (entry e)
+        )
     RequiredAxisMissing n _ ->
         ( requiredAxisMissingWhat locale n
         , requiredAxisMissingWhy locale

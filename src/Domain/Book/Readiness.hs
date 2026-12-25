@@ -130,10 +130,12 @@ integrityChecks range state =
         "CHK-INT-07"
         Error
         (not (Map.null reversals))
-        [ RefJournal entry
-        | (entry, versions) <- Map.toList reversals
-        , length versions /= 1 || not (validReversal entry versions)
-        ]
+        ( [ RefJournal entry
+          | (entry, versions) <- Map.toList reversals
+          , length versions /= 1 || not (validReversal entry versions)
+          ]
+            <> strayTakedowns
+        )
     , checkRefs
         "CHK-INT-08"
         Error
@@ -192,6 +194,13 @@ integrityChecks range state =
                     && Journal.accountingDate reversal >= Journal.accountingDate original
             Nothing -> False
         validReversal _ _ = False
+        -- 取り消した仕訳の、確定した期首の取崩し。別々の端末の記録を合わせたときに生じうる（MG13）
+        strayTakedowns =
+            [ RefJournal (Journal.entryId takedown)
+            | (original, takedown) <- Map.toList (Journal.scheduledReversals ledger)
+            , Journal.entryStatus takedown == Journal.Posted
+            , maybe True (not . Journal.isActive) (Journal.findEntry original ledger)
+            ]
 
 
 requiredEvidence :: DateRange -> ReadinessState -> [EntityRef]

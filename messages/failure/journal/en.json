@@ -277,5 +277,25 @@
     "what": { "$params": { "line": "Int" }, "text": "Line {line} uses a department that is not a leaf department on the accounting date." },
     "why": { "text": "Only leaf departments in the hierarchy version effective on that date can be assigned (MG7)." },
     "fix": { "text": "Choose a leaf department, or adopt a new hierarchy version." }
+  },
+  "reversalPlanNotAfterEntry": {
+    "what": { "$params": { "day": "Text", "entryDay": "Text" }, "text": "The reversing entry would be dated {day}, which is not after the entry of {entryDay}." },
+    "why": { "text": "It takes the entry back once a new period has begun." },
+    "fix": { "text": "Choose a later day, or next-period or next-year." }
+  },
+  "hasScheduledReversal": {
+    "what": { "$params": { "entry": "Text", "takedown": "Text" }, "text": "Entry {entry} already has the posted reversing entry {takedown}." },
+    "why": { "text": "Reversing it alone would take the amount back twice." },
+    "fix": { "$params": { "takedown": "Text" }, "text": "Reverse {takedown} first, then try again." }
+  },
+  "scheduledReversalObsolete": {
+    "what": { "$params": { "entry": "Text" }, "text": "The entry it takes back, {entry}, was reversed, or the plan was withdrawn." },
+    "why": { "text": "There is nothing left to take back." },
+    "fix": { "text": "Discard this draft with owl journal discard." }
+  },
+  "scheduledReversalDiffers": {
+    "what": { "$params": { "entry": "Text" }, "text": "The draft no longer mirrors entry {entry}." },
+    "why": { "text": "A reversing entry takes back the whole entry, on the planned day." },
+    "fix": { "$params": { "entry": "Text" }, "text": "Discard it, make it again with owl reversal draft {entry}, and record any difference as another entry." }
   }
 }

@@ -9,6 +9,7 @@ module Domain.Ledger.PostingService
     , validatePostingLines
     , validateNoActiveClearings
     , validateNoActiveAdjustments
+    , validateNoScheduledReversal
     )
 where
 
@@ -30,7 +31,7 @@ import Domain.Book.Account
     , subaccountStatus
     )
 import Domain.Ledger.JournalEntry
-import Domain.Management (ManagementState, TagProblem (..), validateLineTags)
+import Domain.Management (ManagementState, TagProblem (..), isReversalWithdrawn, validateLineTags)
 import Domain.Management.Tags (Axis (..), AxisRequirement (..), hasAxisValue, tagCustom)
 import Domain.Master.Counterparty (CounterpartyState, findCounterpartyProblem)
 import Domain.Master.Office (OfficeState)
@@ -74,11 +75,23 @@ validateNoActiveAdjustments ledger e = case activeAdjustments e ledger of
     adjustments -> [HasActiveAdjustments e adjustments]
 
 
+{- | 期首の取崩しを確定した仕訳は、取崩しを残したまま取り消せない（MG13）。
+取り消すと、同じ額を二度戻すことになる。先に取崩しを取り消す。
+-}
+validateNoScheduledReversal :: LedgerState -> EntryId -> [JournalError]
+validateNoScheduledReversal ledger e =
+    [ HasScheduledReversal e (entryId takedown)
+    | Just takedown <- [Map.lookup e (scheduledReversals ledger)]
+    , entryStatus takedown == Posted
+    ]
+
+
 validatePosting :: PostingContext -> LedgerState -> JournalEntry -> [EntryId] -> [JournalError]
 validatePosting ctx ledger e acks =
     validatePostingLines ctx e
         <> reversalDateViolation
         <> amendmentDateViolation
+        <> scheduledReversalViolation
         <> periodViolation
         <> openingViolation
         <> keyViolation
@@ -105,6 +118,15 @@ validatePosting ctx ledger e acks =
             | Just o <- [findEntry t ledger]
             , accountingDate e < accountingDate o
             ]
+
+        -- 期首の取崩しは、効力のある元の仕訳の全額を、予定の日に取り崩す（MG12・MG13）。
+        scheduledReversalViolation = case origin e of
+            ScheduledReversalOf t -> case findEntry t ledger of
+                Just original
+                    | isActive original && not (isReversalWithdrawn t (management ctx)) ->
+                        [ScheduledReversalDiffers t | not (e `takesBack` original)]
+                _ -> [ScheduledReversalObsolete t]
+            _ -> []
 
         periodViolation = case findPeriodOf ctx (accountingDate e) of
             NoFiscalYear -> [OutsideFiscalYears (accountingDate e)]

@@ -105,6 +105,48 @@ managementExplanation lang labels name = \case
             , duplicateRecurringIdWhy locale
             , duplicateRecurringIdFix locale
             )
+    ReversalPlanMissing i ->
+        explained
+            ( reversalPlanMissingWhat locale (entryLabel labels i)
+            , reversalPlanMissingWhy locale
+            , reversalPlanMissingFix locale
+            )
+    ReversalEntryNotFound i ->
+        explained
+            ( reversalEntryNotFoundWhat locale (entryLabel labels i)
+            , reversalEntryNotFoundWhy locale
+            , reversalEntryNotFoundFix locale
+            )
+    ReversalEntryNotPosted i ->
+        explained
+            ( reversalEntryNotPostedWhat locale (entryLabel labels i)
+            , reversalEntryNotPostedWhy locale
+            , reversalEntryNotPostedFix locale (entryLabel labels i)
+            )
+    ReversalAlreadyWithdrawn i ->
+        explained
+            ( reversalAlreadyWithdrawnWhat locale (entryLabel labels i)
+            , reversalAlreadyWithdrawnWhy locale
+            , reversalAlreadyWithdrawnFix locale
+            )
+    ReversalNotDue i on ->
+        explained
+            ( reversalNotDueWhat locale (T.show on) (entryLabel labels i)
+            , reversalNotDueWhy locale
+            , reversalNotDueFix locale (T.show on)
+            )
+    ReversalPeriodNotOpen i on ->
+        explained
+            ( reversalPeriodNotOpenWhat locale (T.show on) (entryLabel labels i)
+            , reversalPeriodNotOpenWhy locale
+            , reversalPeriodNotOpenFix locale
+            )
+    ReversalAlreadyDrafted i existing ->
+        explained
+            ( reversalAlreadyDraftedWhat locale (entryLabel labels i) (entryLabel labels existing)
+            , reversalAlreadyDraftedWhy locale
+            , reversalAlreadyDraftedFix locale (entryLabel labels existing)
+            )
     _ -> Nothing
     where
         locale = localeOf lang

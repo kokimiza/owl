@@ -193,5 +193,25 @@
     "what": { "$params": { "line": "Int" }, "text": "明細 {line} の部門が会計日の階層で末端ではありません。" },
     "why": { "text": "割り当てられるのは、その日に有効な版の末端の部門だけです（MG7）。" },
     "fix": { "text": "末端の部門を選ぶか、新しい階層の版を採用してください。" }
+  },
+  "reversalPlanNotAfterEntry": {
+    "what": { "text": "期首の取崩しの日 {day} が、仕訳の日 {entryDay} より後ではありません。" },
+    "why": { "text": "新しい期間に入ってから、元の仕訳を取り崩すためのものです。" },
+    "fix": { "text": "後の日付か、next-period・next-year を指定してください。" }
+  },
+  "hasScheduledReversal": {
+    "what": { "text": "仕訳 {entry} は、期首の取崩し {takedown} で既に取り崩しています。" },
+    "why": { "text": "このまま取り消すと、同じ額を二度戻すことになります。" },
+    "fix": { "text": "先に {takedown} を取り消してから、やり直してください。" }
+  },
+  "scheduledReversalObsolete": {
+    "what": { "text": "取り崩す元の仕訳 {entry} は取り消したか、予定を取りやめています。" },
+    "why": { "text": "取り崩すものが残っていません。" },
+    "fix": { "text": "この下書きを owl journal discard で捨ててください。" }
+  },
+  "scheduledReversalDiffers": {
+    "what": { "text": "この下書きは、仕訳 {entry} の貸借を反対にしたものではなくなっています。" },
+    "why": { "text": "期首の取崩しは、予定の日に元の仕訳の全額を取り崩します。" },
+    "fix": { "text": "下書きを捨てて owl reversal draft {entry} で作り直し、差額は別の仕訳で記録してください。" }
   }
 }

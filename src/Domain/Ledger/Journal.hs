@@ -59,6 +59,7 @@ decide ctx cmd ledger = case cmd of
         [JournalDrafted rev, JournalPosted new]
             <$ validateNone
                 ( validateNoActiveAdjustments ledger t
+                    <> validateNoScheduledReversal ledger t
                     <> validateNoActiveClearings ctx t
                     <> validatePosting ctx ledger rev []
                 )
@@ -89,6 +90,7 @@ decide ctx cmd ledger = case cmd of
         (reversalEvents <> [JournalDrafted entry, JournalPosted new])
             <$ validateNone
                 ( concatMap (validateNoActiveClearings ctx) group
+                    <> concatMap (validateNoScheduledReversal ledger) group
                     <> concat [validatePosting ctx ledger x [] | x <- reversals]
                     <> validatePosting ctx staged entry []
                     <> [NoEffectiveChange | netEffect members == netEffect [entry]]

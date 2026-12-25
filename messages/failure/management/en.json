@@ -203,5 +203,115 @@
     "fix": {
       "text": "Run the command again."
     }
+  },
+  "reversalPlanMissing": {
+    "what": {
+      "$params": {
+        "entry": "Text"
+      },
+      "text": "Entry {entry} has no planned reversing entry."
+    },
+    "why": {
+      "text": "Only an entry recorded with --reverse-on has one."
+    },
+    "fix": {
+      "text": "Reverse it with owl reverse if it was wrong, or enter the opposite entry by hand."
+    }
+  },
+  "reversalEntryNotFound": {
+    "what": {
+      "$params": {
+        "entry": "Text"
+      },
+      "text": "There is no entry {entry}."
+    },
+    "why": {
+      "text": "A reversing entry needs the entry it takes back."
+    },
+    "fix": {
+      "text": "Check the ID with owl reversal."
+    }
+  },
+  "reversalEntryNotPosted": {
+    "what": {
+      "$params": {
+        "entry": "Text"
+      },
+      "text": "Entry {entry} is still a draft."
+    },
+    "why": {
+      "text": "Only a posted entry can be taken back."
+    },
+    "fix": {
+      "$params": {
+        "entry": "Text"
+      },
+      "text": "Post it first with owl post {entry}."
+    }
+  },
+  "reversalAlreadyWithdrawn": {
+    "what": {
+      "$params": {
+        "entry": "Text"
+      },
+      "text": "The planned reversing entry of {entry} was withdrawn, or the entry was reversed."
+    },
+    "why": {
+      "text": "A withdrawn plan is not used again."
+    },
+    "fix": {
+      "text": "Check the reason with owl reversal. If it is still needed, enter the opposite entry by hand."
+    }
+  },
+  "reversalNotDue": {
+    "what": {
+      "$params": {
+        "entry": "Text",
+        "day": "Text"
+      },
+      "text": "Entry {entry} is to be taken back on {day}, which has not come yet."
+    },
+    "why": {
+      "text": "The draft is made once that day arrives."
+    },
+    "fix": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "Run it again on or after {day}."
+    }
+  },
+  "reversalPeriodNotOpen": {
+    "what": {
+      "$params": {
+        "entry": "Text",
+        "day": "Text"
+      },
+      "text": "The period of {day}, when {entry} is to be taken back, is closed or not registered."
+    },
+    "why": {
+      "text": "Nothing can be posted to it."
+    },
+    "fix": {
+      "text": "Register the year with owl period add-year, or reopen the period."
+    }
+  },
+  "reversalAlreadyDrafted": {
+    "what": {
+      "$params": {
+        "entry": "Text",
+        "made": "Text"
+      },
+      "text": "Entry {entry} already has the reversing entry {made}."
+    },
+    "why": {
+      "text": "Each entry is taken back once at most."
+    },
+    "fix": {
+      "$params": {
+        "made": "Text"
+      },
+      "text": "Edit or post {made}. To start over, discard the draft or reverse it first."
+    }
   }
 }

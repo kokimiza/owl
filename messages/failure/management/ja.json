@@ -203,5 +203,115 @@
     "fix": {
       "text": "もう一度実行してください。"
     }
+  },
+  "reversalPlanMissing": {
+    "what": {
+      "$params": {
+        "entry": "Text"
+      },
+      "text": "仕訳 {entry} には、期首の取崩しの予定がありません。"
+    },
+    "why": {
+      "text": "--reverse-on を付けて記録した仕訳だけが、予定を持ちます。"
+    },
+    "fix": {
+      "text": "元の仕訳の誤りなら owl reverse で取り消し、そうでなければ反対の仕訳を手で記録してください。"
+    }
+  },
+  "reversalEntryNotFound": {
+    "what": {
+      "$params": {
+        "entry": "Text"
+      },
+      "text": "仕訳 {entry} がありません。"
+    },
+    "why": {
+      "text": "取崩しには、元の仕訳が要ります。"
+    },
+    "fix": {
+      "text": "owl reversal で ID を確かめてください。"
+    }
+  },
+  "reversalEntryNotPosted": {
+    "what": {
+      "$params": {
+        "entry": "Text"
+      },
+      "text": "仕訳 {entry} は、まだ下書きです。"
+    },
+    "why": {
+      "text": "取り崩せるのは、確定した仕訳だけです。"
+    },
+    "fix": {
+      "$params": {
+        "entry": "Text"
+      },
+      "text": "先に owl post {entry} で確定してください。"
+    }
+  },
+  "reversalAlreadyWithdrawn": {
+    "what": {
+      "$params": {
+        "entry": "Text"
+      },
+      "text": "仕訳 {entry} は取り消したか、取崩しの予定を取りやめています。"
+    },
+    "why": {
+      "text": "取りやめた予定は、もう使いません。"
+    },
+    "fix": {
+      "text": "owl reversal で理由を確かめてください。それでも必要なら、反対の仕訳を手で記録してください。"
+    }
+  },
+  "reversalNotDue": {
+    "what": {
+      "$params": {
+        "entry": "Text",
+        "day": "Text"
+      },
+      "text": "仕訳 {entry} を取り崩す日は {day} で、まだ来ていません。"
+    },
+    "why": {
+      "text": "下書きは、その日が来てから作ります。"
+    },
+    "fix": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "{day} 以降に、もう一度実行してください。"
+    }
+  },
+  "reversalPeriodNotOpen": {
+    "what": {
+      "$params": {
+        "entry": "Text",
+        "day": "Text"
+      },
+      "text": "仕訳 {entry} を取り崩す日 {day} の会計期間は、締め済みか未登録です。"
+    },
+    "why": {
+      "text": "その期間には仕訳を確定できません。"
+    },
+    "fix": {
+      "text": "owl period add-year で年度を登録するか、期間を再開してください。"
+    }
+  },
+  "reversalAlreadyDrafted": {
+    "what": {
+      "$params": {
+        "entry": "Text",
+        "made": "Text"
+      },
+      "text": "仕訳 {entry} には、もう取崩しの仕訳 {made} があります。"
+    },
+    "why": {
+      "text": "一つの仕訳を取り崩すのは一度だけです。"
+    },
+    "fix": {
+      "$params": {
+        "made": "Text"
+      },
+      "text": "{made} を確かめて確定してください。やり直すなら、先に下書きを捨てるか、取り消してください。"
+    }
   }
 }

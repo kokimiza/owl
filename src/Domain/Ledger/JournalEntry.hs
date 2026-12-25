@@ -81,6 +81,8 @@ module Domain.Ledger.JournalEntry
     , correctionGroup
     , correctedBy
     , standingEntries
+    , scheduledReversals
+    , takesBack
     , JournalEvent (..)
     , applyEvent
     )
@@ -218,6 +220,14 @@ data JournalError
     | AmendmentOnlyViaCommand
     | CorrectionGroupMismatch [EntryId]
     | NoEffectiveChange
+    | -- | 期首の取崩しの日が、仕訳の日より後でない（MG12）。取崩しの日と仕訳の日
+      ReversalPlanNotAfterEntry Day Day
+    | -- | 期首の取崩しを確定した仕訳は、取崩しを残したまま取り消せない（MG13）。元の仕訳と取崩し
+      HasScheduledReversal EntryId EntryId
+    | -- | 元の仕訳を取り消したか、予定を取りやめた取崩しの下書き（MG13）。元の仕訳
+      ScheduledReversalObsolete EntryId
+    | -- | 元の仕訳の貸借を反転したものでなくなった取崩しの下書き（MG12）。元の仕訳
+      ScheduledReversalDiffers EntryId
     | -- | 必須の分析軸が欠けた明細（MG2）。明細番号と軸
       RequiredAxisMissing Int Axis
     | -- | 使わない軸に割り当てた明細（MG2）
@@ -354,7 +364,7 @@ draftEntry i di
     | diKind di == Reversal || isReversalOrigin (diOrigin di) = Left [ReversalOnlyViaReverse]
     | (diKind di == Opening) /= isOpeningOrigin (diOrigin di) = Left [OriginKindMismatch]
     | otherwise =
-        Right
+        validateReversalPlan
             JournalEntry {
                 entryId = i
                 , entryKind = diKind di
@@ -373,6 +383,15 @@ draftEntry i di
         isReversalOrigin _ = False
         isOpeningOrigin (OpeningBalance _) = True
         isOpeningOrigin _ = False
+
+
+-- | 期首の取崩しの日は、仕訳の日より後とする（MG12）。
+validateReversalPlan :: JournalEntry -> Either [JournalError] JournalEntry
+validateReversalPlan e = case reversalPlan e of
+    Just plan
+        | reverseOn plan <= accountingDate e ->
+            Left [ReversalPlanNotAfterEntry (reverseOn plan) (accountingDate e)]
+    _ -> Right e
 
 
 -- | 下書きでなければ拒否する。子への操作はすべてこれを通る（J6）。
@@ -408,7 +427,7 @@ removeLine n e = do
 editHeader :: Day -> Text -> JournalEntry -> Either [JournalError] JournalEntry
 editHeader day text e = do
     d <- validateDraft e
-    pure d {accountingDate = day, description = text}
+    validateReversalPlan d {accountingDate = day, description = text}
 
 
 existingLine :: Int -> JournalEntry -> Either [JournalError] JournalEntry
@@ -457,6 +476,19 @@ hasSameEffect a b = signature a == signature b
                 | l <- journalLines x
                 ]
             )
+
+
+-- | 元の仕訳の期首の取崩しとして、予定の日に、全明細の貸借を反転しているか（MG12）。摘要・メモ・分類は問わない。
+takesBack :: JournalEntry -> JournalEntry -> Bool
+takesBack takedown original =
+    Just (accountingDate takedown) == (reverseOn <$> reversalPlan original)
+        && signature id takedown == signature opposite original
+    where
+        signature side e =
+            sort
+                [ (lineAccount l, lineSubaccount l, lineCounterparty l, side (lineSide l), lineAmount l)
+                | l <- journalLines e
+                ]
 
 
 -- | 訂正・差額修正の対象にできるか（K1, K3, K6）。対象は確定済みで取り消されていないグループの根。
@@ -619,6 +651,13 @@ standingEntries keyOf ledger@(LedgerState m) =
             | entryStatus e == Draft || isActive e = Just e
             | otherwise = correctedBy (entryId e) ledger >>= (`findEntry` ledger) >>= standingOf
         preferPosted a b = if entryStatus a == Posted then a else b
+
+
+-- | 仕訳の期首の取崩し（取り消していない下書きか確定した仕訳。MG11）。
+scheduledReversals :: LedgerState -> Map EntryId JournalEntry
+scheduledReversals = standingEntries \case
+    ScheduledReversalOf original -> Just original
+    _ -> Nothing
 
 
 -- | 根を訂正した仕訳 N（導出。K3）。
