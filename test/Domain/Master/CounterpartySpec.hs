@@ -3,7 +3,17 @@ module Domain.Master.CounterpartySpec (spec) where
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (isJust, isNothing)
 import Test.Hspec hiding (after)
-import Test.QuickCheck (choose, cover, elements, forAll, listOf, oneof, vectorOf, (===))
+import Test.QuickCheck
+    ( checkCoverage
+    , choose
+    , cover
+    , elements
+    , forAll
+    , listOf
+    , oneof
+    , vectorOf
+    , (===)
+    )
 
 import Data.Text qualified as T
 
@@ -69,7 +79,7 @@ spec = do
             mkInvoiceRegistrationNumber "T1234-567890123" `shouldBe` Nothing
             mkInvoiceRegistrationNumber "" `shouldBe` Nothing
         it "MS7 受理するのは T と 13 桁の ASCII 数字だけ（性質）" $
-            forAll candidates \raw ->
+            checkCoverage $ forAll candidates \raw ->
                 let
                     wellFormed = case T.uncons raw of
                         Just ('T', digits) -> T.length digits == 13 && T.all (`elem` ['0' .. '9']) digits

@@ -92,7 +92,7 @@ spec = do
                 `shouldSatisfy` (\values -> and (zipWith (\a b -> abs (a - b) < 1e-12) values [0.8, 0.6, 0.3]))
 
         it "性質：生存関数は単調非増加で [0,1] に入る" $
-            property $
+            checkCoverage $
                 forAll (listOf (choose (1, 30 :: Int))) $ \durations ->
                     forAll (vectorOf (length durations) arbitrary) $ \settledFlags ->
                         let

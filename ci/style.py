@@ -3,6 +3,7 @@
 コメント・文字列・文字のリテラルを取り除いてから、禁じた書き方を探す。
 警告で捕まえられるもの（部分パターン・未使用の import など）は cabal.project の -Werror に任せ、
 ここでは GHC が警告しない古い書き方と部分関数だけを見る。
+性質テストの割合の確認が、足りないときに失敗になるかも見る。
 あわせて、作業の段階（Phase）と作業番号（T19-07 など）をソースに書いていないかを、コメントも含めて見る。
 段階の番号は作業計画（基本設計書 14 章・トラッカー）の都合で変わるので、ソースは要件 ID と設計書の節で参照する。
 見つかれば場所と直し方を示して失敗する。
@@ -124,6 +125,19 @@ def check(path: Path) -> list[str]:
     return found
 
 
+# 割合の確認（cover）は、checkCoverage がなければ足りなくても警告するだけで落ちない（設計書 13.18）
+PROPERTY = re.compile(r"^( +)it\b.*?(?=^ *(?:it|describe)\b|\Z)", re.S | re.M)
+
+
+def check_coverage(path: Path) -> list[str]:
+    text = strip(path.read_text(encoding="utf-8"))
+    return [
+        f"{path.as_posix()}:{text.count(chr(10), 0, m.start()) + 1}: cover → checkCoverage で割合の不足を失敗にする"
+        for m in PROPERTY.finditer(text)
+        if re.search(r"\bcover\s+\d", m.group(0)) and "checkCoverage" not in m.group(0)
+    ]
+
+
 # 作業計画の用語は、コメント・文字列（テスト名）・モジュール名のどこにも書かない
 PLAN_ROOTS = [("src", "*.hs"), ("test", "*.hs"), ("bench", "*.hs"), ("app", "*.hs"), ("proto", "*.proto")]
 PLAN_ROOTS += [(str(d / sub), "*.rs") for d in Path("crates").glob("*") for sub in ("src", "tests", "benches")]
@@ -144,6 +158,7 @@ def check_plan_terms(path: Path) -> list[str]:
 def main() -> int:
     paths = sorted(p for root in ROOTS for p in Path(root).rglob("*.hs"))
     found = [f for p in paths for f in check(p)]
+    found += [f for p in paths if p.parts[0] == "test" for f in check_coverage(p)]
     planned = sorted(p for root, glob in PLAN_ROOTS if Path(root).is_dir() for p in Path(root).rglob(glob))
     found += [f for p in planned for f in check_plan_terms(p)]
     for f in found:

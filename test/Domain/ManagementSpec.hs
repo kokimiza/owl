@@ -149,11 +149,12 @@ spec = do
                 `shouldMatchList` [(CustomKey dimId valA, -1000), (UnassignedKey, -500)]
 
         it "MG1 性質：割当のある明細とない明細を混ぜても合計が一致する" $
-            property $
+            checkCoverage $
                 forAll (choose (1, 100000 :: Integer)) $ \n ->
                     forAll (choose (1, 100000 :: Integer)) $ \m ->
-                        cover 50 (n > m) "tagged larger" $
-                            let
+                        cover 30 (n > m) "tagged larger"
+                            $ cover 30 (n < m) "untagged larger"
+                            $ let
                                 ledger =
                                     givenWith
                                         (ctxWithManagement baseState offices stdChart)
@@ -179,7 +180,7 @@ spec = do
                                         range2027
                                         DepartmentAxis
                                         sales
-                            in
+                              in
                                 dvReconciles view && dvTotal view == negate (n + m)
 
     describe "MG2 必須の軸" $ do

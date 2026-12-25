@@ -124,8 +124,8 @@ spec = describe "P-06（科目） 任意のコマンド列の後も A1〜A3 が�
                         $ cover 20 (ratio not >= 0.2) "at least 20% rejected"
                         $ invariants c
     it "property: every accepted AddAccount makes the account findable by id and code" $
-        property $
-            forAll anyCommand $ \cmd -> case (cmd, decide (const unused) cmd stdChart) of
+        checkCoverage $
+            forAll (frequency [(3, addition), (1, anyCommand)]) $ \cmd -> cover 40 (acceptedAdd cmd) "accepted AddAccount" $ case (cmd, decide (const unused) cmd stdChart) of
                 (AddAccount i _, Right ev) ->
                     let
                         c = applyEvent stdChart ev
@@ -133,3 +133,14 @@ spec = describe "P-06（科目） 任意のコマンド列の後も A1〜A3 が�
                         isJust (findAccount i c)
                             .&&. (fmap code (findAccount i c) >>= (`findAccountByCode` c) . id) === findAccount i c
                 _ -> property True
+    where
+        -- 標準の科目表にある集計科目の下に、新しい ID とコードで足す（多くが受理される）
+        addition = do
+            i <- elements newIds
+            unusedCode <- freshCode
+            under <- elements [expensesRoot, sgaGroup]
+            AddAccount i . underParent unusedCode under <$> arbitrary
+        underParent c under isLeaf = NewAccount c "x" (Just under) Nothing isLeaf False False False
+        acceptedAdd = \case
+            cmd@(AddAccount _ _) -> either (const False) (const True) (decide (const unused) cmd stdChart)
+            _ -> False

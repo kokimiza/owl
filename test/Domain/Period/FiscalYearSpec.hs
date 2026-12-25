@@ -132,13 +132,13 @@ spec = do
                                 .&&. periodEnd (NE.last (periods fy)) === e
                                 .&&. conjoin [addDays 1 (periodEnd a) === periodStart b | (a, b) <- zip ps (drop 1 ps)]
         it "property: every day in the year resolves to the period that contains it; others to NoFiscalYear" $
-            property $
+            checkCoverage $
                 forAll anyYear $ \(s, e, _) -> forAll (chooseInteger (-40, 400)) $ \off ->
                     let
                         ys = yearsFrom [AddFiscalYear s e]
                         d = addDays off s
                     in
-                        case findPeriod Set.empty d ys of
+                        cover 20 (s <= d && d <= e) "in the year" $ cover 5 (d < s || d > e) "outside" $ case findPeriod Set.empty d ys of
                             InPeriod _ Open -> property (s <= d && d <= e)
                             NoFiscalYear -> property (d < s || d > e)
                             other -> counterexample (show other) False

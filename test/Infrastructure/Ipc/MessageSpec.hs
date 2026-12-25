@@ -8,7 +8,17 @@ import Data.Foldable (traverse_)
 import Data.UUID.Types (UUID)
 import Data.Word (Word16)
 import Test.Hspec
-import Test.QuickCheck (Gen, choose, cover, elements, forAll, frequency, vectorOf, (===))
+import Test.QuickCheck
+    ( Gen
+    , checkCoverage
+    , choose
+    , cover
+    , elements
+    , forAll
+    , frequency
+    , vectorOf
+    , (===)
+    )
 
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
@@ -274,7 +284,7 @@ spec = do
                 , ("[2001:db8::]:0", "[2001:db8::]:0")
                 ]
         it "reads back every address it writes" $
-            forAll ((,) <$> vectorOf 8 group <*> choose (0, 65535)) \(groups, port) ->
+            checkCoverage $ forAll ((,) <$> vectorOf 8 group <*> choose (0, 65535)) \(groups, port) ->
                 let
                     ip = BS.pack (concatMap (\g -> [fromIntegral (g `div` 256), fromIntegral (g `mod` 256)]) groups)
                     address = mkAddress ip port
