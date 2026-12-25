@@ -104,7 +104,7 @@ spec = describe "Presenter.Sync.Service" $ do
         outcomeExit shown `shouldBe` 3
         text shown `shouldSatisfy` T.isInfixOf (UUID.toText testPeer)
         text shown `shouldSatisfy` T.isInfixOf "5110"
-        text shown `shouldSatisfy` T.isInfixOf "3000"
+        text shown `shouldSatisfy` T.isInfixOf "3,000"
         text shown `shouldSatisfy` T.isInfixOf "owl sync resolve"
         outcomeExit (presentConflicts Japanese Nothing) `shouldBe` 0
     it "FR-SYN-005 lists quarantine reasons without contents and warns" $ do

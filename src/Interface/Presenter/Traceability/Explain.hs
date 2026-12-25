@@ -68,6 +68,7 @@ import Domain.Shared.Id (displayId, displayPolicyRef)
 import Domain.Shared.Money (Money (..))
 import Domain.Shared.Reason (reasonToText)
 import Domain.Shared.Ref (EntityRef (..))
+import Interface.Catalog.Journal.JournalList (moneyText)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Traceability.Explain
 import Interface.Presenter.Actor.Subject (subjectText)
@@ -172,8 +173,8 @@ balanceRows lang state explanation =
                 ]
             ]
                 <> maybeToList (fmap (\day -> T.unwords [asOfLabelText lang, T.show day]) (balanceAsOf explanation))
-                <> [ T.unwords [debitLabelText lang, amountText (balanceDebitTotal explanation)]
-                   , T.unwords [creditLabelText lang, amountText (balanceCreditTotal explanation)]
+                <> [ T.unwords [debitLabelText lang, moneyText lang (balanceDebitTotal explanation)]
+                   , T.unwords [creditLabelText lang, moneyText lang (balanceCreditTotal explanation)]
                    , contributionsLabelText lang
                    ]
         display = displayNode state
@@ -182,7 +183,7 @@ balanceRows lang state explanation =
             T.unwords $
                 [ lineOf (contributionLine contribution)
                 , T.show (contributionDate contribution)
-                , amountText (contributionAmount contribution)
+                , moneyText lang (contributionAmount contribution)
                 ]
                     <> [ T.unwords [policyLabelText lang, displayPolicyRef policy]
                        | policy <- contributionPolicies contribution
@@ -224,7 +225,7 @@ presentDecisionExplanation lang state explanation =
         <> [ labelled (estimatesLabelText lang) (estimateLine estimate)
            | estimate <- decisionExplanationEstimates explanation
            ]
-        <> [ labelled (calculationLabelText lang) (calculationLine calculation)
+        <> [ labelled (calculationLabelText lang) (calculationLine lang calculation)
            | Just calculation <- [decisionExplanationCalculation explanation]
            ]
         <> [ labelled
@@ -260,23 +261,23 @@ presentFigureExplanation lang state explanation =
     , T.unwords
         [ display (FigureNode (figureExplanationRef explanation))
         , figureExplanationLabel explanation
-        , amountText (figureExplanationAmount explanation)
+        , moneyText lang (figureExplanationAmount explanation)
         ]
     , labelled (specLabelText lang) (specLine lang (figureExplanationSpec explanation))
     , labelled
         (policyLabelText lang)
         (T.unwords (map displayPolicyRef (figureExplanationPolicies explanation)))
-    , labelled (debitLabelText lang) (amountText (figureExplanationDebit explanation))
-    , labelled (creditLabelText lang) (amountText (figureExplanationCredit explanation))
+    , labelled (debitLabelText lang) (moneyText lang (figureExplanationDebit explanation))
+    , labelled (creditLabelText lang) (moneyText lang (figureExplanationCredit explanation))
     , contributionsLabelText lang
     ]
         <> [ indentText lang
                 <> branchText lang
-                <> T.unwords [lineOf line, amountText amount]
+                <> T.unwords [lineOf line, moneyText lang amount]
            | (line, amount) <- figureExplanationContributions explanation
            ]
-        <> [ labelled (effectsLabelText lang) (amountText (figureExplanationEffectsTotal explanation))
-           , labelled (unexplainedLabelText lang) (amountText (figureExplanationUnexplained explanation))
+        <> [ labelled (effectsLabelText lang) (moneyText lang (figureExplanationEffectsTotal explanation))
+           , labelled (unexplainedLabelText lang) (moneyText lang (figureExplanationUnexplained explanation))
            , labelled (childrenLabelText lang) (T.unwords (figureExplanationChildren explanation))
            ]
         <> gapLines lang display (figureExplanationGaps explanation)
@@ -290,18 +291,21 @@ presentItemExplanation lang state explanation =
     [ explainHeadingText lang
     , T.unwords
         [ lineOf (itemLine explanation)
-        , maybe (allRecordsText lang) (\day -> T.unwords [asOfLabelText lang, T.show day]) (itemAsOf explanation)
+        , maybe
+            (allRecordsText lang)
+            (\day -> T.unwords [asOfLabelText lang, T.show day])
+            (itemAsOf explanation)
         ]
-    , labelled (originalLabelText lang) (amountText (itemOriginal explanation))
-    , labelled (settledLabelText lang) (amountText (itemSettled explanation))
-    , labelled (remainingLabelText lang) (amountText (itemRemaining explanation))
+    , labelled (originalLabelText lang) (moneyText lang (itemOriginal explanation))
+    , labelled (settledLabelText lang) (moneyText lang (itemSettled explanation))
+    , labelled (remainingLabelText lang) (moneyText lang (itemRemaining explanation))
     ]
         <> [ indentText lang
                 <> branchText lang
                 <> T.unwords
                     [ displayClearingIn (bookClearing state) (itemSettlementClearing settlement)
                     , lineOf (itemSettlementCounterpart settlement)
-                    , amountText (itemSettlementAmount settlement)
+                    , moneyText lang (itemSettlementAmount settlement)
                     , T.show (itemSettlementAppliedOn settlement)
                     ]
            | settlement <- itemSettlements explanation <> itemWithdrawnSettlements explanation
@@ -326,12 +330,8 @@ labelled :: Text -> Text -> Text
 labelled label value = T.unwords [label, value]
 
 
-amountText :: Money -> Text
-amountText money = T.unwords [T.show (currency money), T.show (minor money)]
-
-
 labelAmount :: Language -> Money -> Text
-labelAmount lang money = T.unwords [amountLabelText lang, amountText money]
+labelAmount lang money = T.unwords [amountLabelText lang, moneyText lang money]
 
 
 summaryLine :: Language -> (NodeRef -> Text) -> NodeSummary -> Text
@@ -342,7 +342,7 @@ summaryLine lang display summary =
         , labelText lang (summaryLabel summary)
         , statusWord lang (summaryStatus summary)
         ]
-            <> [amountText amount | Just amount <- [summaryAmount summary]]
+            <> [moneyText lang amount | Just amount <- [summaryAmount summary]]
             <> [T.show day | Just day <- [summaryDate summary]]
             <> [ T.unwords [recordedInLabelText lang, displayId (txRefId tx)]
                | Just tx <- [summaryRecordedIn summary]
@@ -364,7 +364,7 @@ edgeLine lang display edge =
         , arrowText lang
         , display (edgeTo edge)
         ]
-            <> [amountText amount | Just amount <- [edgeAmount edge]]
+            <> [moneyText lang amount | Just amount <- [edgeAmount edge]]
             <> [T.unwords [dateLabelText lang, T.show day] | Just day <- [edgeEffectiveOn edge]]
             <> [T.unwords [reasonLabelText lang, reasonToText reason] | Just reason <- [edgeReason edge]]
             <> [ T.unwords [recordedInLabelText lang, displayId (txRefId tx)]
@@ -409,7 +409,7 @@ gapWord lang display = \case
     EvidenceNotChecked -> gapEvidenceNotCheckedText lang
     DanglingReferenceGap ref -> gapDanglingText lang (display ref)
     TxUnknown -> gapTxUnknownText lang
-    UnexplainedAmount amount -> gapUnexplainedText lang (amountText amount)
+    UnexplainedAmount amount -> gapUnexplainedText lang (moneyText lang amount)
 
 
 waiverWord :: Language -> Evidence.WaiverKind -> Text
@@ -541,13 +541,13 @@ estimateLine estimate =
         ]
 
 
-calculationLine :: Decision.Calculation -> Text
-calculationLine calculation =
+calculationLine :: Language -> Decision.Calculation -> Text
+calculationLine lang calculation =
     T.unwords
         ( Decision.calculationMethod calculation
             : [T.unwords [name, T.show value] | (name, value) <- Decision.calculationInputs calculation]
                 <> Decision.calculationSteps calculation
-                <> [amountText (Decision.calculationResult calculation)]
+                <> [moneyText lang (Decision.calculationResult calculation)]
         )
 
 

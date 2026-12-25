@@ -55,6 +55,7 @@ import Infrastructure.OpenBook
     , TrialBalanceDifference (..)
     )
 import Interface.Catalog.Cli.Sync
+import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Network.Pulse (StatusText (..), statusText)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
@@ -201,7 +202,7 @@ presentConflicts lang = \case
                     (T.unwords (filter (not . T.null) [diffAccountCode d, diffAccountName d]))
                     ( T.intercalate
                         (conflictTrialBalanceSeparatorText lang)
-                        [ conflictTrialBalanceBalanceText lang (displayTx tip) (T.show balance)
+                        [ conflictTrialBalanceBalanceText lang (displayTx tip) (groupDigits balance)
                         | (tip, balance) <- diffBalances d
                         ]
                     )

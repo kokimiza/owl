@@ -14,6 +14,7 @@ import Data.Text qualified as T
 import Application.Port.Transaction.RecordTransaction
 import Domain.Book.Account (Side (..))
 import Domain.Management.Tags (LineTax (..), calculateTaxAmount)
+import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token
     ( listSeparator
@@ -63,12 +64,12 @@ presentTransactionConfirmation lang request =
             | null values = mempty
             | otherwise = T.intercalate (T.singleton listSeparator <> spaceSeparator) values
         clearingText c =
-            T.unwords [ctAccount c, ctOrigination c, T.show (ctLine c), T.show (ctAmount c)]
+            T.unwords [ctAccount c, ctOrigination c, T.show (ctLine c), groupDigits (ctAmount c)]
         lineText line =
             T.unwords $
                 [ tokenOf sideTokens (tlSide line)
                 , tlAccount line
-                , T.show (tlAmount line)
+                , groupDigits (tlAmount line)
                 ]
                     <> catMaybes
                         [ tlSubaccount line
@@ -82,5 +83,5 @@ presentTransactionConfirmation lang request =
             T.unwords
                 [ tokenOf taxTreatmentTokens (lineTaxTreatment tax)
                 , tokenOf taxInclusiveTokens (lineTaxInclusive tax)
-                , T.show (maybe (calculateTaxAmount tax (tlAmount line)) id (lineTaxAmount tax))
+                , groupDigits (maybe (calculateTaxAmount tax (tlAmount line)) id (lineTaxAmount tax))
                 ]

@@ -11,6 +11,7 @@ import Domain.Book (BookState, bookEvidence, bookLegalRules, bookStorage)
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.IdResolution (displayIdAmong)
 import Interface.Catalog.Cli.Originals
+import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Language (Language)
 import Interface.Presenter.LegalRule.Review
 import Query.EvidenceSearch
@@ -32,7 +33,7 @@ presentOriginal lang now state key@(Id uuid) = case E.findEvidence key (bookEvid
             [ T.unwords
                 [ UUID.toText uuid
                 , maybe missing T.show (transactionDay row)
-                , maybe missing T.show (amount row)
+                , maybe missing groupDigits (amount row)
                 , maybe missing (T.filter (not . isControl)) (counterparty row)
                 ]
             , T.unwords

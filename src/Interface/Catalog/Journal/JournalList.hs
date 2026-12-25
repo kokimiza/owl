@@ -11,6 +11,7 @@ module Interface.Catalog.Journal.JournalList
     , appTitle
     , bookTitle
     , groupDigits
+    , moneyText
     )
 where
 
@@ -22,6 +23,7 @@ import Data.Text qualified as T
 import Domain.Book.Account (Side (..))
 import Domain.Ledger.Journal (EntryStatus (..))
 import Domain.Management.Tags (LineTax (..), TaxTreatment (..))
+import Domain.Shared.Money (Currency (..), Money (..))
 import Interface.Catalog.Language (Language, localeOf)
 import Interface.Catalog.Token (digitSeparator)
 
@@ -143,6 +145,12 @@ appTitle = "owl"
 -- | 帳簿を開いているときの題。
 bookTitle :: Text -> Text
 bookTitle name = appTitle <> " · " <> name
+
+
+-- | 文の中に示す金額（桁を区切り、通貨を付ける）。表では列の見出しに単位を示し、'groupDigits' だけを使う。
+moneyText :: Language -> Money -> Text
+moneyText lang money = case currency money of
+    JPY -> yenAmount (localeOf lang) (groupDigits (minor money))
 
 
 -- | 3 桁ごとに区切る。

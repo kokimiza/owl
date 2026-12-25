@@ -1,4 +1,10 @@
 {
+  "yenAmount": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "{amount} 円"
+  },
   "adjusts": {
     "text": "{entry} の差額修正"
   },

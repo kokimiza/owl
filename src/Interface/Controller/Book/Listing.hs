@@ -328,7 +328,7 @@ answer lang now book = \case
                 table kind span' =
                     first
                         (const [listingText lang BadReportRange])
-                        ( presentStatement lang scope drafts
+                        ( presentStatement lang kind scope drafts
                             <$> statementTable kind span' (if drafts then IncludingDrafts else PostedOnly) past
                         )
             case statementKind query of

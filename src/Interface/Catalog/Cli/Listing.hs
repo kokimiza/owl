@@ -183,6 +183,8 @@ data ListingText
     | RetentionNote
     | ObservationNote
     | DivergedNote
+    | -- | 試算表の金額の符号
+      SignNote
     | ProvisionalNote
     | DraftsIncludedNote
     | ClosingReady
@@ -442,6 +444,7 @@ listingText lang = \case
     RetentionNote -> cellRetentionNote locale
     ObservationNote -> cellObservationNote locale
     DivergedNote -> cellDivergedNote locale
+    SignNote -> cellSignNote locale
     ProvisionalNote -> cellProvisionalNote locale
     DraftsIncludedNote -> cellDraftsIncludedNote locale
     ClosingReady -> cellClosingReady locale

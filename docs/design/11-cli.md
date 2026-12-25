@@ -7,6 +7,7 @@
 - `owl --help` はすべての書き方を一行に一つずつ、`owl <コマンド> --help` はそのコマンドの書き方だけを示す（UX-002）。書き方の正本は `Interface.Cli.Usage` で、そこに示したすべての書き方（省ける部分・選べる語を一つずつ変えたもの）を引数の読み方が受け付けることを、テスト（`Interface.Cli.UsageSpec`）で確かめる。
 - 引数を読めなかったときは、直すところ（この書き方では使えないオプション・値のないオプション・足りないオプション・受け付けない値）を名指しし、入力に当てはまる書き方だけを示す（UX-019。`Interface.Cli.Diagnosis`）。すべてのコマンドの一覧は並べない。直すところは、書き方と見比べ、一か所だけ変えた引数を読み直して選ぶ。
 - 出力は「概要 → 詳細」の段階表示とし、詳細は識別子を指定した `owl show`・`owl explain` で得る（UX-006）。
+- 金額は 3 桁ごとに区切り、単位を必ず示す（NFR-I18-003）。表では列の見出しに「（円）」を付け、文の中では英語は `JPY 1,000,000`、日本語は `1,000,000 円` とする。金額は科目の通常の側を正で示す。試算表だけは借方残高を正・貸方残高を負で示し、その旨を表の下に書く。
 - 状態は必ず語で示し、色は補助とする（`PASSED`/`INFO`/`WARNING`/`ERROR`/`NOT CHECKED`/`N/A`）。コマンドの出力は色を使わない（UX-009）。
 - 機械可読な安定した出力は `owl export --format json|csv` が返す（UX-011）。
 - 対話と非対話（DEC-003）：必須項目が不足し、端末が対話可能で `--no-input` がない場合は質問で補う（`owl add` 等）。非対話時は不足項目を列挙して `E-CLI-001` とする。確認（10.2）も同じ規則に従う。
@@ -131,7 +132,7 @@ UX-012 の 4 項目（何が・どの情報が・なぜ・何をすべきか）�
 
 ```
 error[E-JNL-001]: journal entry JE-219e2d23 is not balanced
-  what : debit 1,000,000 JPY / credit 900,000 JPY (difference 100,000 JPY)
+  what : debit JPY 1,000,000 / credit JPY 900,000 (difference JPY 100,000)
   why  : a posted journal entry must have equal debit and credit totals
   fix  : owl journal edit JE-219e2d23   (add or correct a line)
 ```

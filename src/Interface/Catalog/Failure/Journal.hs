@@ -20,8 +20,8 @@ import Domain.Ledger.JournalEntry (JournalError (..), PostingKey (..))
 import Domain.Master.Counterparty (CounterpartyProblem (..))
 import Domain.Period.FiscalYear (PeriodId (..))
 import Domain.Shared.Id (displayId)
-import Domain.Shared.Money (Money (..))
 import Interface.Catalog.Failure (Explanation (..), FailureLabels (..), listSeparator)
+import Interface.Catalog.Journal.JournalList (moneyText)
 import Interface.Catalog.Language (Language, localeOf)
 
 
@@ -126,7 +126,7 @@ textOf lang FailureLabels {accountLabel = account, subaccountLabel = subaccount,
         , noCreditLineFix locale
         )
     Unbalanced d c ->
-        ( unbalancedWhat locale (money c) (money d)
+        ( unbalancedWhat locale (moneyText lang c) (moneyText lang d)
         , unbalancedWhy locale
         , unbalancedFix locale
         )
@@ -282,10 +282,6 @@ textOf lang FailureLabels {accountLabel = account, subaccountLabel = subaccount,
         )
     where
         locale = localeOf lang
-
-
-money :: Money -> Text
-money m = T.unwords [T.show (minor m), T.show (currency m)]
 
 
 entries :: (a -> Text) -> [a] -> Text

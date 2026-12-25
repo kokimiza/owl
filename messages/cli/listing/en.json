@@ -18,7 +18,7 @@
     "text": "Description"
   },
   "cellAmountColumn": {
-    "text": "Amount"
+    "text": "Amount (yen)"
   },
   "cellStatusColumn": {
     "text": "Status"
@@ -36,13 +36,13 @@
     "text": "Due"
   },
   "cellOriginalColumn": {
-    "text": "Original"
+    "text": "Original (yen)"
   },
   "cellSettledColumn": {
-    "text": "Settled"
+    "text": "Settled (yen)"
   },
   "cellRemainingColumn": {
-    "text": "Remaining"
+    "text": "Remaining (yen)"
   },
   "cellOverdueColumn": {
     "text": "Overdue"
@@ -51,13 +51,13 @@
     "text": "Side"
   },
   "cellDebitColumn": {
-    "text": "Debit"
+    "text": "Debit (yen)"
   },
   "cellCreditColumn": {
-    "text": "Credit"
+    "text": "Credit (yen)"
   },
   "cellBalanceColumn": {
-    "text": "Balance"
+    "text": "Balance (yen)"
   },
   "cellPeriodColumn": {
     "text": "Period"
@@ -84,13 +84,13 @@
     "text": "Month"
   },
   "cellChargeColumn": {
-    "text": "Depreciation"
+    "text": "Depreciation (yen)"
   },
   "cellPostedColumn": {
     "text": "Posted"
   },
   "cellCarryingColumn": {
-    "text": "Carrying amount"
+    "text": "Carrying amount (yen)"
   },
   "cellFilingColumn": {
     "text": "Return"
@@ -180,7 +180,7 @@
     "text": "Name"
   },
   "cellCostColumn": {
-    "text": "Acquisition cost"
+    "text": "Acquisition cost (yen)"
   },
   "cellAcquiredColumn": {
     "text": "Acquired"
@@ -195,7 +195,7 @@
     "text": "Life (months)"
   },
   "cellResidualColumn": {
-    "text": "Residual value"
+    "text": "Residual value (yen)"
   },
   "cellItemsColumn": {
     "text": "Items"
@@ -231,16 +231,16 @@
     "text": "Coverage"
   },
   "cellStatementBalanceColumn": {
-    "text": "Statement balance"
+    "text": "Statement balance (yen)"
   },
   "cellLedgerBalanceColumn": {
-    "text": "Ledger balance"
+    "text": "Ledger balance (yen)"
   },
   "cellDifferenceColumn": {
-    "text": "Difference"
+    "text": "Difference (yen)"
   },
   "cellUnexplainedColumn": {
-    "text": "Unexplained"
+    "text": "Unexplained (yen)"
   },
   "cellUnmatchedColumn": {
     "text": "Unmatched"
@@ -832,5 +832,8 @@
       "rejected": "Int"
     },
     "text": "{read} read, {new} new, {rejected} rejected"
+  },
+  "cellSignNote": {
+    "text": "Amounts are positive for debit balances and negative for credit balances."
   }
 }

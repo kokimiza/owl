@@ -1,4 +1,10 @@
 {
+  "yenAmount": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "JPY {amount}"
+  },
   "adjusts": {
     "$params": {
       "entry": "Text"

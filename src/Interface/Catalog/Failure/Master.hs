@@ -13,13 +13,11 @@ where
 import Data.Text (Text)
 import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, settingsDirectory)
 
-import Data.Text qualified as T
-
 import Domain.Book (BookError (..))
 import Domain.Shared.Id (displayId)
-import Domain.Shared.Money (Money (..))
 import Interface.Catalog.Failure (Explanation (..), FailureLabels (..))
 import Interface.Catalog.Failure.Rule (findRuleCode)
+import Interface.Catalog.Journal.JournalList (moneyText)
 import Interface.Catalog.Language (Language, localeOf)
 
 import Domain.Master.Counterparty qualified as Counterparty
@@ -134,4 +132,4 @@ templateText lang labels = \case
     Template.DuplicateAmountLine n -> (duplicateAmountLineWhat locale n, duplicateAmountLineWhy locale, duplicateAmountLineFix locale)
     where
         locale = localeOf lang
-        amount = T.show . minor
+        amount = moneyText lang

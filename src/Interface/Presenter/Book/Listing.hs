@@ -758,8 +758,9 @@ presentSchedule lang state resource valuation =
 
 
 -- | 確定していない報告。適用した方針と、下書きを含むか・確定していないことを必ず示す。
-presentStatement :: Language -> [Text] -> Bool -> ([StatementRow], [PolicyRef]) -> [Text]
-presentStatement lang scope drafts (rows, policies) =
+presentStatement
+    :: Language -> Report.ReportKind -> [Text] -> Bool -> ([StatementRow], [PolicyRef]) -> [Text]
+presentStatement lang kind scope drafts (rows, policies) =
     scope
         <> [say lang (PolicyNote (joinedText (map displayPolicyRef policies)))]
         <> tableOf
@@ -772,6 +773,8 @@ presentStatement lang scope drafts (rows, policies) =
               ]
             | r <- rows
             ]
+        -- 貸借対照表と損益計算書は、科目の通常の側を正で示す
+        <> [say lang SignNote | kind == Report.TrialBalance]
         <> [say lang DraftsIncludedNote | drafts]
         <> [say lang ProvisionalNote]
 

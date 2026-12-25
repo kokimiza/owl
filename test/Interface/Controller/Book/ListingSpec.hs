@@ -69,6 +69,20 @@ spec = describe "11.2 記録を読むコマンド" $ do
                 \args -> do
                     outcome <- run args
                     (args, outcomeExit outcome, said outcome) `shouldSatisfy` \(_, code, text) -> code == 0 && not (T.null (T.strip text))
+    it "NFR-I18-003 amounts have separators and a unit, and the trial balance explains its signs" $
+        withCommands \_ run -> do
+            _ <- run (purchase "機材の購入" "100000")
+            tb <- said <$> run ["report", "tb", "--period", "2027-02"]
+            for_ ["Amount (yen)", "100,000", "-100,000", "negative for credit"] \part -> T.isInfixOf part tb `shouldBe` True
+            bs <- said <$> run ["report", "bs", "--to", "2027-02-28"]
+            for_ [("Amount (yen)", True), ("-100,000", False), ("negative for credit", False)] \(part, wanted) ->
+                (part, T.isInfixOf part bs) `shouldBe` (part, wanted)
+    it "11.2 owl report ledger --as-of lists the entries up to that day" $
+        withCommands \_ run -> do
+            entry <- run (purchase "機材の購入" "100000") >>= firstWord "JE-"
+            ledgerOn <-
+                traverse (\day -> run ["report", "ledger", "2012", "--as-of", day]) ["2027-02-09", "2027-02-10"]
+            map (wordsWith "JE-") ledgerOn `shouldBe` [[], [entry]]
     it "UX-013 owl find combines the conditions and shows only the records that match all of them" $
         withCommands \_ run -> do
             first <- run (purchase "機材の購入" "100000") >>= firstWord "JE-"

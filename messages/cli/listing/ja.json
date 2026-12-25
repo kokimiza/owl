@@ -18,7 +18,7 @@
     "text": "内容"
   },
   "cellAmountColumn": {
-    "text": "金額"
+    "text": "金額（円）"
   },
   "cellStatusColumn": {
     "text": "状態"
@@ -36,13 +36,13 @@
     "text": "期日"
   },
   "cellOriginalColumn": {
-    "text": "発生額"
+    "text": "発生額（円）"
   },
   "cellSettledColumn": {
-    "text": "決済済み"
+    "text": "決済済み（円）"
   },
   "cellRemainingColumn": {
-    "text": "残高"
+    "text": "残高（円）"
   },
   "cellOverdueColumn": {
     "text": "期日超過"
@@ -51,13 +51,13 @@
     "text": "貸借"
   },
   "cellDebitColumn": {
-    "text": "借方"
+    "text": "借方（円）"
   },
   "cellCreditColumn": {
-    "text": "貸方"
+    "text": "貸方（円）"
   },
   "cellBalanceColumn": {
-    "text": "残高"
+    "text": "残高（円）"
   },
   "cellPeriodColumn": {
     "text": "期間"
@@ -84,13 +84,13 @@
     "text": "月"
   },
   "cellChargeColumn": {
-    "text": "償却額"
+    "text": "償却額（円）"
   },
   "cellPostedColumn": {
     "text": "確定償却"
   },
   "cellCarryingColumn": {
-    "text": "帳簿価額"
+    "text": "帳簿価額（円）"
   },
   "cellFilingColumn": {
     "text": "申告"
@@ -180,7 +180,7 @@
     "text": "名称"
   },
   "cellCostColumn": {
-    "text": "取得原価"
+    "text": "取得原価（円）"
   },
   "cellAcquiredColumn": {
     "text": "取得日"
@@ -195,7 +195,7 @@
     "text": "耐用月数"
   },
   "cellResidualColumn": {
-    "text": "残存価額"
+    "text": "残存価額（円）"
   },
   "cellItemsColumn": {
     "text": "明細"
@@ -231,16 +231,16 @@
     "text": "対象期間"
   },
   "cellStatementBalanceColumn": {
-    "text": "外部の残高"
+    "text": "外部の残高（円）"
   },
   "cellLedgerBalanceColumn": {
-    "text": "帳簿の残高"
+    "text": "帳簿の残高（円）"
   },
   "cellDifferenceColumn": {
-    "text": "差異"
+    "text": "差異（円）"
   },
   "cellUnexplainedColumn": {
-    "text": "説明のない差異"
+    "text": "説明のない差異（円）"
   },
   "cellUnmatchedColumn": {
     "text": "未照合"
@@ -832,5 +832,8 @@
       "rejected": "Int"
     },
     "text": "読込 {read}・新規 {new}・却下 {rejected}"
+  },
+  "cellSignNote": {
+    "text": "金額は、借方残高を正、貸方残高を負で示しています。"
   }
 }
