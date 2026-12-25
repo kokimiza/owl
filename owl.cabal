@@ -1169,6 +1169,7 @@ test-suite owl-test
         Interface.Catalog.Failure.RuleSpec
         Interface.Catalog.TokenSpec
         Interface.Utf8Spec
+        Interface.View.HeaderSpec
         Interface.View.NoticeSpec
         Interface.View.Actor.PhoneSpec
         Interface.View.Network.PulseSpec
