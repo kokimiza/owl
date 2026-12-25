@@ -180,6 +180,7 @@ data BasisValue = BasisValue { target :: LineTags, value :: Rational, source :: 
 ```
 
 - 結果（`AllocationResult`）に、規則の版・基準の値と出典・`a_k`（丸める前）・端数の配分先を記録する（CLAUDE.md §7：丸めは一度だけ、丸め前の値・結果・方式を記録）。
+- 配賦元の金額は `allocationSourceAmount` だけが決め、下書きの作成・見込み・配賦の一覧・予算との比較が同じ値を使う。その期間に確定した仕訳のうち、配賦元の科目と割当に一致する明細の借方−貸方で、税区分は割当に含めず、この規則の配賦とその取消は数えない（取消の日付が別の期間でも、やり直す配賦の元の金額が変わらない）。
 - 配賦の仕訳は下書きとして作る（`Origin = FromAllocation (Id 'KAllocation) PeriodKey`、転記キー `allocation/<ruleId>/<期間>`）。やり直しは前の配賦の仕訳を取り消してから行う。
 
 | ID | 不変条件 | 要件 |

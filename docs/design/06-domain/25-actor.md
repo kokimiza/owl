@@ -301,6 +301,7 @@ Owner が `owl actor retire <Actor> --reason` を記録する（`ApprovalRequire
 ## 6.25.10. 基盤（hasskey との境界）
 
 - 本人確認の IO は `Infrastructure.Passkey` が担う：hasskey の呼出し、QR の表示（TUI では View に QR の行列を渡す）、進捗（`WaitingForPhone`・`PhoneNearby`・`ChannelEstablished`）の通知。プレゼンテーション層は hasskey を import しない。
+- 署名を検証して「検証済みの事実」（登録・承認・所有の証明）を作るのは、`Infrastructure.Passkey.Verify` だけにする。ほかのモジュールからは作れないことを `Domain.Actor.BoundarySpec` で検査する。
 - hasskey は owl（Haskell）のプロセスで動かす。本人確認の通信（BLE の受信・規格の中継サービスへの WebSocket）は、端末間の同期ではなく、鍵と判断を Haskell の外に出さないため、hushway に担わせない（DEC-025・DEC-036、NFR-SEC-011）。
 - hushway や同期が止まっていても本人確認はできる。本人確認ができなくても、通常の記帳は止まらない。
 - 未対応の OS（hasskey の BLE 受信がない環境）では `E-ACT-002 ApprovalUnavailable` で拒否する。

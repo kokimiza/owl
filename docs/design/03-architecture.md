@@ -95,78 +95,73 @@ owl <query>
 
 ```
 owl.cabal  cabal.project  cabal.project.freeze  fourmolu.yaml
-justfile                          -- Phase 7 から
+justfile
 proto/owl/ipc/v1/*.proto          -- IPC の定義（Haskell と Rust で共有）
+messages/<コンテキスト>/<機能>/{en,ja}.json  -- 画面の文言の正本（11.7.2）
 rules/jp/*.toml                   -- 法令の規則のデータ（6.19）
 app/Main.hs
 src/
-  Interface/                      -- CLI：引数解析・表示・文言（en, ja）・終了コード・実行時例外の最上位捕捉
-    Controller/<コンテキスト>/<ユースケース>.hs  -- TUI の入力欄 → リクエスト DTO → ユースケース（11.7）
-    Controller/Form.hs                          -- 入力欄の読み取りの共通部分
+  Interface/                      -- CLI と TUI：引数解析・表示・文言・終了コード・実行時例外の最上位捕捉
+    Controller/<コンテキスト>/<ユースケース>.hs  -- 入力欄 → リクエスト DTO → ユースケース（11.7）
+    Controller/{Form,Keys,Subject}.hs           -- 入力欄の読み取り・鍵の置き場・操作の主体の共通部分
     Presenter/<コンテキスト>/<ユースケース>.hs   -- レスポンス DTO・読み取りモデル → 表示用の値
-    Presenter/{Notice,Failure}.hs               -- 知らせと失敗の表示の共通部分
+    Presenter/{Notice,Failure,Activity,Table}.hs -- 知らせ・失敗・活動・表の共通部分
     View/<コンテキスト>/<画面>.hs                -- 表示用の値 → Brick の部品
-    View/{Name,Theme,Notice,Form}.hs            -- 部品の共通部分
+    View/{Name,Theme,Notice,Form,Header}.hs     -- 部品の共通部分
+    Catalog/<コンテキスト>/<機能>.hs             -- messages/ から生成した文言の関数（11.7.2）
     Cli.hs  Cli/*.hs                            -- 起動の引数の構文。コマンドごとに、操作の型と読み方を一組で持つ（共通の読み方は Cli/Args、記録の操作は Cli/Operation/*）
-    Tui.hs  Preferences.hs                      -- 画面のアプリケーション（出来事を画面ごとのキー操作へ振り分ける）、端末ごとの利用者設定
-    Tui/{State,Screen,Draw,Transit,...}.hs      -- 画面の状態・見せる内容・描画・待つ操作と、画面ごとのキー操作（Browse・Form・Report・Explain・Explore・Export・SignIn）
+    Tui.hs  Forms.hs  Preferences.hs            -- 画面のアプリケーション（出来事を画面ごとのキー操作へ振り分ける）、入力画面の一覧、端末ごとの利用者設定
+    Tui/{State,Screen,Draw,Transit,...}.hs      -- 画面の状態・見せる内容・描画・待つ操作と、画面ごとのキー操作
   Application/
     Command/<コンテキスト>/<ユースケース>.hs   -- ユースケースごとに 1 モジュール
     Command/{Env,Error,Run}.hs                 -- 共通部分
     Port/<コンテキスト>/<ユースケース>.hs      -- リクエスト DTO・レスポンス DTO
     Port/Resolve/{Error,Value,Reference,Input}.hs
-  Query/                          -- 読み取りモデル（*View・*Explanation）。検索・集計・税務調査向けの出力の一覧
+  Query/                          -- 読み取りモデル（*View・*Explanation）。検索・集計もここ
+    Traceability/  TracePart/     -- 関係の射影と探索（6.13）、イベントが変える部分の宣言（12.4）
+    Explanation/                  -- 残高・判断・記録の説明（6.14）
+    FinancialView/  ManagementView/  MasterView/ ほか  -- 画面と CLI が問う単位の読み取りモデル
+    Export/  Compliance/          -- 書き出し（10.4）、税務調査向けの出力（6.20）
+    Forecast/  AdvancedForecast/  -- 予測の計算（6.24）
   Domain/
-    Shared/                       -- Money Id IdResolution Actor Reason Ref Check Validation DateRange ContentHash
-    Book/ Period/ Ledger/ Clearing/   -- Book に Account と Subaccount を含む
-    Evidence  Ingestion  Fact  Policy  Decision  Correction  Reconciliation  Closing  Reporting  Asset
-    Master/                       -- Office・Counterparty・JournalTemplate（6.23）
-    Change/                       -- 会計上の変更区分・評価判断・報告版（6.17）
-    Book/{Settings,State,Replay,Command,Context,Reporting}.hs   -- 帳簿の集約（設定・状態・Tx の再生・コマンド・各集約への文脈・報告）
-    Book/Admission.hs                                           -- 受け取った Tx を正本に受け入れるかの判断（9.11.6）
-    Book/{TxHistory,Merge,Merge/*}.hs                           -- Tx の全体の再生、分岐の競合・統合・解決（9.3.3・9.11.7）
-    Book/{TransactionService,PostingBatch,DecisionReview,RedactionScope}.hs -- 取引の一括記録、下書きの一括の確定、見直しが必要な判断、抹消する値の利用範囲
-    Book/{AuthoredTx,Revocation,Authorization}.hs               -- 記録の権限・失効の境界・承認の要る操作（6.22・6.25）
-    Asset.hs  Asset/*.hs                                        -- 6.15。コマンドの振り分けと、その中の
-                                                                -- 償却の計算・評価・償却の実行・処分の判断
-    Contract.hs  Contract/*.hs                                  -- 6.34。契約・合意した条件・返済予定（Schedule/*）・
-                                                                -- 期日と仕訳の対応付け・期間への按分
-    Ingestion.hs  Ingestion/*.hs                                -- 列の対応・明細の一行・観測・一回分・照合の候補
-    Tax.hs  Tax/*.hs                                            -- 6.16。課税区分の判定・仕入税額控除・登録の確認
-    Evidence.hs  Evidence/*.hs                                  -- 証憑の集約。コマンドの振り分けと、その中の
-                                                                -- 値オブジェクト・子エンティティ・判断
-    Management.hs  Management/*.hs                              -- 6.24。コマンドの振り分けと、その中の
-                                  --   エンティティ・値オブジェクト（Dimension Department Hierarchy Recurring Schedule Budget AllocationRule）・
-                                  --   ドメインサービス（LineTagService RecurrenceService ReversalService AllocationService）・状態（State）
-    Taxpayer/{Profile,Method}.hs  LegalRule/                    -- 6.18・6.19
-    Preservation/{Classification,Retention,Obligation,Measure,Practice,Compliance,Reassessment}.hs   -- 6.20
-    Storage/{Provider,Location,OriginalCheck}.hs  Redaction.hs  Membership/   -- 6.21・9.15・6.22。Membership は集約で、
-                                  --   振り分けの下に 鍵・構成員・状態・招待・管理・復旧
-    Actor/{Registry,Approval,Subject,RecordedEvents}.hs  -- 利用者・パスキー・承認の検証、受け取ったイベントの判断のやり直し（hasskey の純粋な検証を使う）（6.25）
+    Shared/                       -- Money Id IdResolution Actor Reason Ref Check Validation DateRange Month Text Digest Reads
+    Book/                         -- 帳簿の集約（設定・状態・Tx の再生・コマンド・各集約への文脈）と勘定科目（Book/Account）
+    Book/{Admission,Revocation,Authorization,AuthoredTx}.hs    -- 受け取った Tx の受け入れ・失効の境界・承認の要る操作（9.11.6・6.22・6.25）
+    Book/{TxHistory,Transaction}.hs  Book/Merge/               -- Tx の全体の再生、分岐の競合・統合・解決（9.3.3・9.11.7）
+    Book/{TransactionService,PostingBatch,DecisionReview,EntryEvidence,ObservationMatch,RedactionScope}.hs  Book/Readiness/
+                                                               -- 集約をまたぐ判断（取引の一括記録・一括の確定・見直しが必要な判断・
+                                                               -- 仕訳の証憑・明細との対応・抹消する値の利用範囲・締めの準備）
+    Ledger/  Clearing/  Period/   -- 仕訳と転記（JournalEntry は集約）・消込と未消込残高・会計年度
+    Fact/  Policy/  Decision/  Assessment/  Correction.hs      -- 経済的事実・方針・会計判断・評価判断・訂正
+    Ingestion/  Reconciliation/  Closing/  Reporting/          -- 取込・照合・締め・確定報告
+    Asset/  Contract/  Deadline/  Management/  Master/         -- 固定資産・契約と返済予定（Contract/Schedule）・期限・管理会計・マスタ
+    Taxpayer/  LegalRule/  Tax/  TaxReturn.hs                  -- 納税者の属性・法令の規則・税務（6.16・6.18・6.19）
+    Evidence/  Preservation/  Storage/  Redaction.hs           -- 証憑・法定保存・保存先・値の抹消（6.20・6.21・9.15）
+    Membership/  Actor/  AgentActor.hs                         -- 端末の構成と招待（Pairing）・利用者とパスキー・代行者（6.22・6.25）
     Event.hs                      -- DomainEvent（各コンテキストのイベントの和）
   Infrastructure/
-    OpenBook.hs                   -- IO の外殻：帳簿の読込・時計と識別子の供給・確定した Tx の追記（10.3）
-    Store/                        -- 保存データへのアクセス（DAO に相当）。Tx.hs（Tx ファイルの追記と読込・ロック・fsync・rename）、
-                                  --   Manifest.hs・Object.hs（Envelope・保存オブジェクト）（9.2〜9.6）
-    Codec.hs                      -- 正規化 JSON の符号化・復号・アップキャスト（9.2.3, 9.7）
-    Crypto/                       -- AEAD・署名・鍵の包装・KeyStore（OS の資格情報ストア）（9.8）
-    Passkey.hs                    -- hasskey による本人確認の IO（QR・BLE・規格の中継サービス）（6.25.10）
-    Ipc/                          -- hushway との IPC（9.9）
-    Sync/                         -- owl serve の本体（Serve.hs）と起動・停止・状態（Control.hs）（9.9.1）、Quarantine・昇格・統合の実行（9.11）
-    Storage/                      -- Storage Provider のアダプタ（9.12）
-    Index/                        -- 状態キャッシュ・SQLite の索引（9.13）
-    Backup.hs  Migration.hs  -- 9.14, 9.16
-    RuleData.hs                   -- 同梱の法令の規則のデータ（rules/jp/*.toml）の読込（6.19.1）
-    Csv.hs  Config.hs  IdGen.hs  Clock.hs
-test/
-  Main.hs                         -- 標準出力を UTF-8 に固定
-  Owl/Domain/...  Owl/Application/Command/<コンテキスト>/<ユースケース>Spec.hs
-  Owl/Query/...  Owl/Infrastructure/...  Support/...
+    OpenBook.hs  OpenBook/        -- IO の外殻：帳簿の読込・時計と識別子の供給・確定した Tx の追記・サインイン（10.3）
+    Store/                        -- 保存データへのアクセス（DAO に相当）。Tx・Manifest・Object・StateCache・SearchIndex・Identity ほか、
+                                  --   保存するものごとに 1 モジュール。Layout はフォルダの配置・ロック・原子的な書込（9.1〜9.6・9.13）
+    Codec/                        -- 正規化 JSON の符号化・復号（9.2.3, 9.7）
+    Crypto/                       -- AEAD・署名・Envelope・復旧・KeyStore（OS の資格情報ストア）（9.8）
+    Passkey/                      -- hasskey による本人確認の IO（QR・BLE・規格の中継サービス）（6.25.10）
+    Ipc/  Engine/                 -- hushway・shittaka との IPC、起動と監督（9.9）
+    Sync/                         -- owl serve の本体（Serve）・起動と停止（Control）・相手への返答（Handler）・原本の取得（Fetch）・
+                                  --   Quarantine と昇格・統合の実行（Store）（9.9.1・9.11）
+    Storage/  Originals/          -- Storage Provider のアダプタと、原本の取込・検証・書き出し（9.12）
+    Membership/                   -- 招待・参加・鍵の受け渡しの IO（6.22）
+    Backup/                       -- バックアップと復元（9.14）
+    RuleData/                     -- 同梱の法令の規則のデータ（rules/jp/*.toml）の読込（6.19.1）
+test/                             -- src と同じ配置に <モジュール>Spec.hs を置く。Support/ は共通の材料
 crates/                           -- Rust の Cargo workspace
-  rust-toolchain.toml  Cargo.toml  Cargo.lock  rustfmt.toml  clippy.toml
   hushway/                        -- Peer 同士の QUIC の専用通信路：Full Mesh・Gossip・Anti-Entropy・転送・mDNS
   shittaka/                       -- 探索・類似検索（Qdrant Edge）：候補 ID・スコア・鮮度だけを返す（要件 8.31）
 ```
+
+この図は区分だけを示し、モジュールをすべては挙げない。大きいモジュール `X.hs` は、役割ごとの `X/*.hs` に分け、`X.hs` は入口（振り分けか再輸出）として残す。1 ファイルは 200〜300 行を目安とし、500 行を超えたら分け方を見直す（検査はしない。振り分けの表・符号化の表・ひとまとまりの手続きは、分けると読みにくくなるなら残してよい）。
+
+業務の判断（規則・計算・既定値・期限・貸借の扱い）はドメイン層に置き、同じ規則を外側の層に書かない。外側の層で必要になったら、ドメイン層の関数か、それを使う読み取りモデルを呼ぶ。
 
 大きい集約は、エンティティ・値オブジェクト・ドメインサービスごとのモジュールに分け、集約と同じ名前のフォルダに置く。コマンドを受ける入口は集約の名前のモジュール（例：`Domain.Management`）だけで、中のモジュールは集約の外から import しない（検証せずに状態を反映する関数が中にあるため。`test/LayerSpec.hs` で検査する）。
 

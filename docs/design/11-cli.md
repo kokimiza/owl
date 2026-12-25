@@ -225,10 +225,10 @@ EVD-5b7c20d9  Invoice (electronic transaction)            NEEDS REVIEW
 
 **表示の言語（i18n）**：haraglide（DEC-040）を使う。文言の正本は JSON 定義で、型付きメッセージ関数をコンパイル時に生成する。生成コードはリポジトリに置かない。
 
-- 文言は `messages/<コンテキスト>/<機能>/{en,ja}.json` に置き（ベースは英語）、`Interface.Catalog.<コンテキスト>.<機能>` のラッパーが haraglide の dispatcher 生成関数を言語（`Interface.Catalog.Language`）で引く。訳し漏れ・余分なキー・パラメータ不一致は生成時のエラーになる。ある言語に文言がないとき、黙って別の言語で表示することはない（未訳は `$fallback` の明示宣言だけを許すが、現行カタログでは使わない）。
+- 文言は `messages/<コンテキスト>/<機能>/{en,ja}.json` に置き（ベースは英語）、`Interface.Catalog.<コンテキスト>.<機能>` のラッパーが haraglide の dispatcher 生成関数を言語（`Interface.Catalog.Language`）で引く。機能の文言が多ければ、ラッパーの下位モジュールと同じ名前のフォルダに分ける（例：`messages/cli/sync/conflict/`）。訳し漏れ・余分なキー・パラメータ不一致は生成時のエラーになる。ある言語に文言がないとき、黙って別の言語で表示することはない（未訳は `$fallback` の明示宣言だけを許すが、現行カタログでは使わない）。
 - **Controller・Presenter・View と Interface 直下の Forms・Maintenance・Tui には文字列・文字のリテラルを書かない。** 文言は Catalog ラッパーから、入力する語（`yes`・`purchase` などの選択肢と既定値）は `Interface.Catalog.Token` から取る。CLI オプション名・環境変数名の構文リテラルだけ許容する。この規則はテスト（`Interface.LiteralSpec`）で検査する。Catalog 配下（生成スプライスとラッパー）と Cli（構文の定義）・Preferences（保存形式のキー）は検査対象外。
 - 言語決定は入口で一度だけ行う：保存済み設定があればそれを優先し、なければ環境（`OWL_LANG`、`LANG`、`LC_ALL`）から haraglide の `resolveLocale` で解決し、最後は英語（`Interface.Preferences.resolveLanguage`）。CLI・TUI・起動失敗の表示はすべて同じ経路を通る。設定ファイルが読めないときは知らせてから既定値（言語は環境由来）を使う。
-- 入力する語・識別子・記録の内容は言語に依存させない。言語を変えても同じ語で入力でき、帳簿の記録は変わらない。入力欄は表示名ではなく機能ごとの型（`BookField`・`TransactionField`・`ReversalField`）で識別する。エラーコード・規則名・CLI 書式も言語によらない。
+- 入力する語・識別子・記録の内容は言語に依存させない。言語を変えても同じ語で入力でき、帳簿の記録は変わらない。財務諸表の科目ではない行（当期純損益・繰越利益）は、報告書に残す名前を変えず、画面では行の種類（`DerivedLine`）から言語ごとの名前を引く。入力欄は表示名ではなく機能ごとの型（`BookField`・`TransactionField`・`ReversalField`）で識別する。エラーコード・規則名・CLI 書式も言語によらない。
 - 金額・日付・短縮 ID 等の整形は表示層の責務で、整形済み文字列（または数値）を型付きパラメータとして渡す。ドメイン層に haraglide 依存を持ち込まない。
 - 採らなかった方式：shakespeare-i18n（文言がない言語を別の言語に黙って置き換える。依存が重い）、hgettext（C の libintl に依存し、Windows での導入が重い。メッセージが型付きでない）、i18n（実行時に .po を読む。型付きでない）、言語ごとの全域関数の手書き（訳し漏れ検出が `-Wall` 警告止まりで、翻訳者がコードを触る必要がある）。
 
