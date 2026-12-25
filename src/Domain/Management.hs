@@ -67,6 +67,8 @@ module Domain.Management
     , allocationVersionAt
     , allocationPostingKey
     , draftAllocation
+    , allocationEntries
+    , allocationSourceAmount
 
       -- * 状態
     , ManagementState

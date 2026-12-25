@@ -6,6 +6,8 @@ module Domain.Management.AllocationService
     , calculateAllocation
     , allocationPostingKey
     , draftAllocation
+    , allocationEntries
+    , allocationSourceAmount
     )
 where
 
@@ -163,7 +165,7 @@ draftAllocation ctx newEntry i period day basisValues state = do
     for_ (Map.lookup (i, period) (allocationEntries (managementLedger ctx))) \existing ->
         Left [AllocationAlreadyDrafted i period (entryId existing)]
     let
-        amount = sourceAmount ctx state version period
+        amount = allocationSourceAmount (managementLedger ctx) state i version period
     when (amount <= 0) (Left [AllocationSourceNotPositive amount])
     result <- calculateAllocation rule day period amount basisValues
     lines' <- allocationLines version result
@@ -190,16 +192,28 @@ allocationEntries = standingEntries \case
     _ -> Nothing
 
 
-sourceAmount :: ManagementContext -> ManagementState -> AllocationVersion -> PeriodKey -> Integer
-sourceAmount ctx state version period =
+{- | 配賦元の金額：その期間に確定した仕訳のうち、配賦元の科目・割当に一致する明細の借方−貸方。
+
+税区分は割当に含めない。この規則の配賦とその取消は数えない。取消の日付が別の期間でも、やり直す配賦の
+元の金額が変わらないようにするため（MG15）。
+-}
+allocationSourceAmount
+    :: LedgerState -> ManagementState -> AllocationId -> AllocationVersion -> PeriodKey -> Integer
+allocationSourceAmount ledger state i version period =
     sum
         [ signedAmount line
-        | entry <- findPostedEntries (managementLedger ctx)
+        | entry <- findPostedEntries ledger
         , periodKeyOfDay (accountingDate entry) == period
+        , not (isOwn entry)
         , line <- journalLines entry
         , lineAccount line == avSourceAccount version
-        , effectiveTags state entry line == avSourceTags version
+        , withoutTax (effectiveTags state entry line) == withoutTax (avSourceTags version)
         ]
+    where
+        isOwn entry = case origin entry of
+            FromAllocation rule _ -> rule == i
+            ReversalOf original _ -> maybe False isOwn (findEntry original ledger)
+            _ -> False
 
 
 -- | 配賦先への借方（配賦額が零の先は除く）と、配賦元への貸方。

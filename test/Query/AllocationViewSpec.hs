@@ -7,28 +7,36 @@
 module Query.AllocationViewSpec (spec) where
 
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Time.Calendar (fromGregorian)
+import Data.Time.Calendar (Day, fromGregorian)
 import Test.Hspec
 
-import Domain.Book (BookState, bookManagement)
+import Domain.Book (BookState, applyEvent, bookLedger, bookManagement)
 import Domain.Book.Account (AccountId, AccountType (..), Side (..))
-import Domain.Ledger.JournalEntry (Origin (..))
+import Domain.Book.Context (managementContext)
+import Domain.Event (DomainEvent (..))
+import Domain.Ledger.JournalEntry (JournalEvent (..), Origin (..), findEntry, reverseEntry)
 import Domain.Management
     ( AllocationPresentation (..)
+    , AllocationResult (..)
+    , AllocationRule
     , AllocationVersion (..)
     , BasisKind (..)
     , BasisValue (..)
+    , ManagementError
     , calculateAllocation
+    , draftAllocation
     , findAllocation
     )
 import Domain.Management.Tags
     ( AllocationId
     , DepartmentId
     , LineTags (..)
+    , LineTax (..)
+    , TaxTreatment (..)
     , emptyLineTags
     )
 import Query.AllocationView
-import Support.Fixtures (expectRight, mkId)
+import Support.Fixtures (assured, expectRight, mkId, reason)
 import Support.ManagementFixtures
 
 
@@ -185,3 +193,77 @@ spec = describe "allocationView（費用配賦の説明）" do
         alrBalanced report `shouldBe` Just True
         alrWarnings report `shouldContain` [AllocationRecordedWarning]
         map alrBasisValue (alrRows report) `shouldBe` [Nothing, Nothing, Nothing]
+    it "MG15 FR-MGT-006 取り消した配賦仕訳は、記録済みとして示さない" do
+        let
+            state = reversedOn (fromGregorian 2026 1 31) (bookedAllocation (fixture AreaBasis))
+            report = allocationPreview state (period 2026 1) (ruleIn state)
+        alrWarnings report `shouldNotContain` [AllocationRecordedWarning]
+        alrSourceAmount report `shouldBe` 100001
+    it "MG15 FR-MGT-006 配賦を翌月の日付で取り消しても、元の期間の配賦をやり直せる" do
+        let
+            state = reversedOn (fromGregorian 2026 2 10) (bookedAllocation (fixture AreaBasis))
+        alrSourceAmount (allocationPreview state (period 2026 1) (ruleIn state)) `shouldBe` 100001
+        (_, result) <- expectRight "allocation" (draftIn state)
+        arSourceAmount result `shouldBe` 100001
+    it "FR-MGT-006 税区分の付いた配賦元も、画面と下書きで同じ金額になる" do
+        let
+            taxed = emptyLineTags {tagTax = Just (LineTax Taxable10 True Nothing)}
+            state =
+                foldl'
+                    applyEvent
+                    (fixture AreaBasis)
+                    ( postedEntryEvents
+                        721303
+                        (fromGregorian 2026 1 26)
+                        "駐車場代"
+                        [(rent, Debit, 11000, taxed), (cash, Credit, 11000, emptyLineTags)]
+                    )
+        alrSourceAmount (allocationPreview state (period 2026 1) (ruleIn state)) `shouldBe` 111001
+        (_, result) <- expectRight "allocation" (draftIn state)
+        arSourceAmount result `shouldBe` 111001
+
+
+ruleIn :: BookState -> AllocationRule
+ruleIn = assured . findAllocation alloc1 . bookManagement
+
+
+draftIn :: BookState -> Either [ManagementError] (JournalEvent, AllocationResult)
+draftIn state =
+    draftAllocation
+        (managementContext state)
+        (mkId 721499)
+        alloc1
+        (period 2026 1)
+        (fromGregorian 2026 1 31)
+        [BasisValue target 1 "面積表" (fromGregorian 2026 1 5) | target <- [tagsA, tagsB, tagsC]]
+        (bookManagement state)
+
+
+-- | 2026-01 の配賦を確定した帳簿。
+bookedAllocation :: BookState -> BookState
+bookedAllocation state =
+    foldl'
+        applyEvent
+        state
+        ( entryEventsWithOrigin
+            721401
+            (fromGregorian 2026 1 31)
+            "費用配賦"
+            (FromAllocation alloc1 (period 2026 1))
+            True
+            [(rent, Debit, 100001, tagsA), (rent, Credit, 100001, emptyLineTags)]
+        )
+
+
+-- | その配賦を取り消した帳簿。
+reversedOn :: Day -> BookState -> BookState
+reversedOn day state =
+    foldl'
+        applyEvent
+        state
+        [JournalEvent (JournalDrafted reversal), JournalEvent (JournalPosted (mkId 721402))]
+    where
+        reversal =
+            assured $
+                findEntry (mkId 721401) (bookLedger state)
+                    >>= either (const Nothing) Just . reverseEntry (mkId 721402) day (reason "基準の誤り")

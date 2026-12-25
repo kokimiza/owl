@@ -30,6 +30,7 @@ module Domain.Management.Tags
     , withTaxAmount
     , LineTags (..)
     , emptyLineTags
+    , withoutTax
     , hasAxisValue
     , Occurrence (..)
     )
@@ -186,6 +187,11 @@ data LineTags = LineTags {
 
 emptyLineTags :: LineTags
 emptyLineTags = LineTags Nothing Nothing Map.empty Nothing
+
+
+-- | 拠点・部門・分析軸だけの割当。予算と配賦の割当に税区分は入らない（設計書 6.24.6）。
+withoutTax :: LineTags -> LineTags
+withoutTax tags = tags {tagTax = Nothing}
 
 
 -- | その軸に値が割り当てられているか。

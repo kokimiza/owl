@@ -20,7 +20,6 @@ module Query.BudgetVarianceView
     , categoryTotals
     , favorabilityOf
     , normalSideAmount
-    , stripTaxTag
     )
 where
 
@@ -74,6 +73,7 @@ import Domain.Management.Tags
     , periodKeyMonth
     , periodKeyOfDay
     , periodKeyYear
+    , withoutTax
     )
 import Domain.Master.Office (findOffice, officeContent, officeName)
 import Domain.Period.FiscalYear (FiscalYearId (..))
@@ -215,7 +215,7 @@ budgetVarianceView state budgetId editionIndex includeDrafts = do
                     e : _ -> Just (n, e)
                     [] -> Nothing
         fiscalYearText (FiscalYearId text) = text
-        stripCellTax cell = cell {bcTags = stripTaxTag (bcTags cell)}
+        stripCellTax cell = cell {bcTags = withoutTax (bcTags cell)}
         rowOrder row =
             ( bcPeriod (bvrCell row)
             , bvrAccountCode row
@@ -327,11 +327,6 @@ categoryTotals rows =
                 [(bvrAccountType row, [row]) | row <- rows]
 
 
--- | 税区分は予算・配賦の割当に含めない。
-stripTaxTag :: LineTags -> LineTags
-stripTaxTag tags = tags {tagTax = Nothing}
-
-
 dimensionLabels :: BookState -> LineTags -> [(Text, Text)]
 dimensionLabels state tags =
     [ (dimensionName dimension, valueName value)
@@ -356,7 +351,7 @@ actualByCell state includeDrafts =
         [ ( BudgetCellKey
                 (lineAccount line)
                 (periodKeyOfDay (accountingDate entry))
-                (stripTaxTag (effectiveTags (bookManagement state) entry line))
+                (withoutTax (effectiveTags (bookManagement state) entry line))
           , normalSideAmount state line
           )
         | entry <-

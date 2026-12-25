@@ -39,15 +39,12 @@ import Domain.Book.Account
     , name
     )
 import Domain.Ledger.JournalEntry
-    ( Origin (..)
-    , accountingDate
-    , findDraftEntries
+    ( accountingDate
     , findPostedEntries
     , journalLines
     , lineAccount
     , lineAmount
     , lineSide
-    , origin
     )
 import Domain.Management
     ( AllocationLineResult (..)
@@ -56,7 +53,9 @@ import Domain.Management
     , AllocationVersion (..)
     , BasisKind (..)
     , BasisValue (..)
+    , allocationEntries
     , allocationId
+    , allocationSourceAmount
     , allocationVersionAt
     , allocationVersions
     , calculateAllocation
@@ -76,10 +75,11 @@ import Domain.Management.Tags
     , PeriodKey
     , periodKeyEnd
     , periodKeyOfDay
+    , withoutTax
     )
 import Domain.Master.Office (findOffice, officeContent, officeName)
 import Domain.Shared.Money (minor, toMoney)
-import Query.BudgetVarianceView (normalSideAmount, stripTaxTag)
+import Query.BudgetVarianceView (normalSideAmount)
 
 
 -- | 配賦基準の単位。
@@ -299,7 +299,7 @@ allocationPreview state period rule =
                     Nothing
                     Nothing
                     Nothing
-                    (Map.lookup (stripTaxTag target) amounts)
+                    (Map.lookup (withoutTax target) amounts)
                 | target <- targets
                 ]
                 (versionWarnings <> [AllocationRecordedWarning])
@@ -358,17 +358,13 @@ allocationPreview state period rule =
                 | target <- targets
                 ]
                 (versionWarnings <> warnings)
-        -- 配賦元の実績（通常残高側を正、税区分は割当に含めない）
         sourceAmount =
-            sum
-                [ normalSideAmount state line
-                | entry <- findPostedEntries (bookLedger state)
-                , periodKeyOfDay (accountingDate entry) == period
-                , line <- journalLines entry
-                , lineAccount line == avSourceAccount version
-                , stripTaxTag (effectiveTags (bookManagement state) entry line)
-                    == stripTaxTag (avSourceTags version)
-                ]
+            allocationSourceAmount
+                (bookLedger state)
+                (bookManagement state)
+                (allocationId rule)
+                version
+                period
         derivedBasis =
             [ BasisValue target (fromInteger (salesOf target)) mempty (periodKeyEnd period)
             | target <- targets
@@ -380,37 +376,19 @@ allocationPreview state period rule =
                 , periodKeyOfDay (accountingDate entry) == period
                 , line <- journalLines entry
                 , isIncomeLine line
-                , stripTaxTag (effectiveTags (bookManagement state) entry line)
-                    == stripTaxTag target
+                , withoutTax (effectiveTags (bookManagement state) entry line)
+                    == withoutTax target
                 ]
         isIncomeLine line =
             maybe False ((== Income) . accountType) $
                 findAccount (lineAccount line) (bookChart state)
-        recordedAmounts =
-            case [ entry
-                 | entry <-
-                    findPostedEntries (bookLedger state)
-                        <> findDraftEntries (bookLedger state)
-                 , origin entry == FromAllocation (allocationId rule) period
-                 ] of
-                entry : _ ->
-                    let
-                        amounts =
-                            Map.fromListWith
-                                (+)
-                                [ ( stripTaxTag
-                                        (effectiveTags (bookManagement state) entry line)
-                                  , minor (toMoney (lineAmount line))
-                                  )
-                                | line <- journalLines entry
-                                , lineSide line == Debit
-                                ]
-                        source =
-                            sum
-                                [ minor (toMoney (lineAmount line))
-                                | line <- journalLines entry
-                                , lineSide line == Credit
-                                ]
-                    in
-                        Just (source, amounts)
-                [] -> Nothing
+        recordedAmounts = recorded <$> Map.lookup (allocationId rule, period) (allocationEntries (bookLedger state))
+        recorded entry =
+            ( sum [minor (toMoney (lineAmount line)) | line <- journalLines entry, lineSide line == Credit]
+            , Map.fromListWith
+                (+)
+                [ (withoutTax (effectiveTags (bookManagement state) entry line), minor (toMoney (lineAmount line)))
+                | line <- journalLines entry
+                , lineSide line == Debit
+                ]
+            )
