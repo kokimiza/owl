@@ -609,6 +609,12 @@ library
         Infrastructure.Device
         Infrastructure.NetworkDemo
         Infrastructure.OpenBook.Peers
+        Infrastructure.OpenBook.Peers.Common
+        Infrastructure.OpenBook.Peers.Response
+        Infrastructure.OpenBook.Peers.Invite
+        Infrastructure.OpenBook.Peers.Join
+        Infrastructure.OpenBook.Peers.Rotation
+        Infrastructure.OpenBook.Peers.Recovery
         Infrastructure.OpenBook.Redaction
         Infrastructure.OpenBook.Actor
         Infrastructure.OpenBook.Session
