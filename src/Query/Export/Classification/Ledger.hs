@@ -40,7 +40,7 @@ ledgerFields =
         , "resourceName"
         , "serialNumber"
         ]
-    , shown "Domain.Book.Account.Side" ["Credit", "Debit"]
+    , shown "Domain.Book.Account.Entity.Side" ["Credit", "Debit"]
     , shown
         "Domain.Book.Transaction.TxHeader"
         [ "txActor"

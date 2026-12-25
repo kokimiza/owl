@@ -39,6 +39,11 @@ library
         Domain.Shared.Change
         Domain.Shared.Epoch
         Domain.Book.Account
+        Domain.Book.Account.Entity
+        Domain.Book.Account.State
+        Domain.Book.Account.Error
+        Domain.Book.Account.AccountService
+        Domain.Book.Account.SubaccountService
         Domain.Contract
         Domain.Contract.ApportionmentService
         Domain.Contract.TermsService
