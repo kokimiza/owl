@@ -1926,6 +1926,15 @@ benchmark owl-bench
     main-is:            Main.hs
     ghc-options:        -threaded -rtsopts "-with-rtsopts=-T -A32m"
     other-modules:
+        Bench.Core
+        Bench.Evidence
+        Bench.Export
+        Bench.Management
+        Bench.Master
+        Bench.Material
+        Bench.Member
+        Bench.Query
+        Bench.Screen
         Support.AppFixtures
         Support.AppFixtures.Asset
         Support.AppFixtures.Book
