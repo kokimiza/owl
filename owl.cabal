@@ -62,6 +62,12 @@ library
         Domain.Book
         Domain.Book.Command
         Domain.Book.Context
+        Domain.Book.Merge
+        Domain.Book.Merge.Conflict
+        Domain.Book.Merge.Identity
+        Domain.Book.Merge.TrialBalance
+        Domain.Book.Merge.Verification
+        Domain.Book.TxHistory
         Domain.Book.Replay
         Domain.Book.Reporting
         Domain.Book.State
@@ -156,7 +162,6 @@ library
         Query.Explanation
         Application.Command.Env
         Application.Command.Error
-        Application.Command.Merge
         Application.Command.Run
         Application.Command.Book.CreateBook
         Application.Command.Transaction.RecordTransaction
@@ -897,7 +902,6 @@ test-suite owl-test
         Domain.RoyaltySpec
         Domain.TaxReturnSpec
         Domain.RedactionSpec
-        Application.Command.MergeSpec
         Application.Command.RunSpec
         Application.Command.Closing.ClosePeriodSpec
         Application.Command.Closing.CloseYearSpec
@@ -1099,6 +1103,7 @@ test-suite owl-test
         Domain.BookSpec
         Domain.Book.ActorIntegrationSpec
         Domain.Book.IndependenceSpec
+        Domain.Book.MergeSpec
         Domain.Book.TransactionSpec
         Domain.ClosingSpec
         Domain.ReportingSpec

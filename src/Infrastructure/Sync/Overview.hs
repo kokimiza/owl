@@ -20,8 +20,8 @@ import System.Directory (getModificationTime)
 
 import Data.Map.Strict qualified as Map
 
-import Application.Command.Merge (ConflictReport (..))
 import Domain.Book (bookMembership)
+import Domain.Book.Merge (ConflictReport (..))
 import Domain.Membership (findAllMembers, memberPeer, memberRevokedAt, membershipOrganization)
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))

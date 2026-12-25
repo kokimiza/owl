@@ -1,5 +1,5 @@
 -- | 分岐した系列の統合（設計書 9.3.3・9.11.7、MG1〜MG3）。
-module Application.Command.MergeSpec (spec) where
+module Domain.Book.MergeSpec (spec) where
 
 import Data.Foldable (for_, toList)
 import Data.IORef (newIORef, readIORef, writeIORef)
@@ -7,7 +7,7 @@ import Data.List (permutations, sortOn, tails)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
-import Data.Time.Clock (UTCTime (..), secondsToDiffTime)
+import Data.Time.Clock (UTCTime (..))
 import Data.Traversable (for)
 import Data.Word (Word64)
 import Test.Hspec
@@ -31,10 +31,11 @@ import Test.QuickCheck
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
+import Data.UUID.Types qualified as UUID
 
 import Application.Command.Book.CreateBook (createBook)
 import Application.Command.Chart.AddAccount (addAccount)
-import Application.Command.Env (CommandEnv (..), Committed (..))
+import Application.Command.Env (CommandEnv (..), Committed (..), txIdOf)
 import Application.Command.Error (AppError)
 import Application.Command.Fact.RecordFact (recordFact)
 import Application.Command.Fact.RetractFact (retractFact)
@@ -43,7 +44,6 @@ import Application.Command.Journal.CreateDraftJournal (createDraftJournal)
 import Application.Command.Journal.PostJournal (postJournal)
 import Application.Command.Journal.ReverseJournal (reverseJournal)
 import Application.Command.Management.DraftReversal (draftReversal)
-import Application.Command.Merge
 import Application.Port.Chart.AddAccount
 import Application.Port.Fact.RecordFact
 import Application.Port.Fact.RetractFact
@@ -57,11 +57,13 @@ import Application.Port.Journal.ReverseJournal (ReverseJournalRequest (..))
 import Application.Port.Management.DraftReversal
 import Application.Port.Resolve.Input (FactContentRequest (..), ReverseOnRequest (..))
 import Domain.Book hiding (createBook)
+import Domain.Book.Merge
 import Domain.Event (DomainEvent (..), isBookWide, touchedRecords)
 import Domain.Fact (InitialFactStatus (..))
-import Domain.Shared.Actor (Actor (..), declaredUser)
+import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Check (CheckResult (..), CheckStatus (..))
 import Domain.Shared.Digest (sha256Text)
+import Domain.Shared.Id (Id (..))
 import Support.AppFixtures (createRequest, draftRequest, purchaseContent)
 import Support.Fixtures (lastOf, mkId)
 import Support.History
@@ -128,10 +130,21 @@ sharedBy state = do
     pure [stored a, stored b]
 
 
+stampOf :: Word64 -> ResolutionStamp
+stampOf seed =
+    ResolutionStamp {
+        resolutionTx = txIdOf env
+        , resolvedBy = envActor env
+        , resolvedAt = envRecordedAt env
+        }
+    where
+        env = historyEnv seed
+
+
 -- | 残す系列を選んで解決する。
 resolving :: Word64 -> TxHeader -> [StoredTx] -> IO Merged
 resolving seed kept txs =
-    either (fail . show) pure (resolveBranches (historyEnv seed) (txId kept) "残す系列を選んだ" txs)
+    either (fail . show) pure (resolveBranches (stampOf seed) (txId kept) "残す系列を選んだ" txs)
 
 
 -- | 保存した後の読込と同じ手順（線形化して再生する）。
@@ -162,8 +175,8 @@ baseTxs :: History -> [StoredTx]
 baseTxs = map (fmap toList) . historyTxs
 
 
-mergeAt :: Word64 -> TxHeader -> [StoredTx] -> Either MergeError Merged
-mergeAt seed local = mergeBranches (historyEnv seed) (txId local)
+mergeAt :: TxHeader -> [StoredTx] -> Either MergeError Merged
+mergeAt local = mergeBranches (txId local) mempty
 
 
 rejectedWith :: (MergeError -> Bool) -> Either MergeError Merged -> Bool
@@ -214,7 +227,7 @@ spec = do
                 incoming <- fork 301 (recordOther "端末Bの記録") (historyState h)
                 let
                     txs = baseTxs h <> [stored incoming, stored local]
-                case mergeAt 302 (committedTx local) txs of
+                case mergeAt (committedTx local) txs of
                     Left e -> expectationFailure (show e)
                     Right merged -> do
                         let
@@ -238,23 +251,23 @@ spec = do
             b <- fork 301 (recordOther "B") (historyState h)
             let
                 txs = baseTxs h <> [stored a, stored b]
-            fmap mergedTx (mergeAt 302 (committedTx a) txs)
-                `shouldBe` fmap mergedTx (mergeAt 999 (committedTx b) txs)
+            fmap mergedTx (mergeAt (committedTx a) txs)
+                `shouldBe` fmap mergedTx (mergeAt (committedTx b) txs)
         it "rejects a merge when nothing diverged or when the local tip is not a tip" $ do
             (h, _) <- base
             a <- fork 300 (recordOther "A") (historyState h)
             b <- fork 301 (recordOther "B") (historyState h)
-            mergeAt 302 (committedTx a) (baseTxs h <> [stored a])
+            mergeAt (committedTx a) (baseTxs h <> [stored a])
                 `shouldSatisfy` rejectedWith (== NothingToMerge)
             case historyTxs h of
                 (genesis, _) : _ ->
-                    mergeAt 302 genesis (baseTxs h <> [stored a, stored b])
+                    mergeAt genesis (baseTxs h <> [stored a, stored b])
                         `shouldSatisfy` rejectedWith (== UnknownLocalTip (txId genesis))
                 [] -> expectationFailure "empty history"
         it "rejects stored transactions that cannot be linearized" $ do
             (h, _) <- base
             a <- fork 300 (recordOther "A") (historyState h)
-            mergeAt 302 (committedTx a) (drop 1 (baseTxs h) <> [stored a])
+            mergeAt (committedTx a) (drop 1 (baseTxs h) <> [stored a])
                 `shouldSatisfy` rejectedWith \case MergeLineage _ -> True; _ -> False
 
     describe "P-05 INV-009 DR-013 Tx DAG の再生の決定性" $ do
@@ -267,7 +280,7 @@ spec = do
                 (_, left) <- branchOf seed (shapeLeft shape) False (historyState h)
                 (_, right) <- branchOf (seed + 5) (shapeRight shape) False (historyState h)
                 (leftTip, _) <- lastOf "the left branch" left
-                merged <- either (fail . show) pure (mergeAt (seed + 9) leftTip (baseTxs h <> left <> right))
+                merged <- either (fail . show) pure (mergeAt leftTip (baseTxs h <> left <> right))
                 let
                     dag = baseTxs h <> left <> right <> [(mergedTx merged, [])]
                     replay txs = do
@@ -303,34 +316,18 @@ spec = do
                     rightTip <- txId . fst <$> lastOf "the right branch" right
                     let
                         txs = baseTxs h <> left <> right
-                        -- 端末・主体・時刻だけが違う二つの実行文脈
-                        envA =
-                            (historyEnv seed) {
-                                envActor = declaredUser "端末Aの利用者"
-                                , envRecordedAt = UTCTime (fromGregorian 2027 4 1) (secondsToDiffTime 3600)
-                                }
-                        envB =
-                            (historyEnv (seed + 999)) {
-                                envActor = declaredUser "端末Bの利用者"
-                                , envRecordedAt = UTCTime (fromGregorian 2028 1 1) (secondsToDiffTime 7200)
-                                }
                         digests =
                             Map.fromList
                                 [(txId header, sha256Text (T.show (txId header))) | (header, _) <- txs]
                     shuffled <- generate (shuffle txs)
                     let
-                        mergedA = mergeBranchesWithDigests leftTip digests shuffled
-                        mergedB = mergeBranchesWithDigests rightTip digests (reverse shuffled)
-                        -- env を受ける入口でも主体・時刻は混ざらない
-                        viaEnvA = mergeBranches envA leftTip shuffled
-                        viaEnvB = mergeBranches envB rightTip shuffled
+                        mergedA = mergeBranches leftTip digests shuffled
+                        mergedB = mergeBranches rightTip digests (reverse shuffled)
                         accepted = either (const False) (const True) mergedA
                     pure $
                         cover 30 accepted "mergeable branch" $
                             cover 30 (not accepted) "conflicting branch" $
                                 (mergedA === mergedB)
-                                    -- digest なしの入口は親 ID だけから導くので、そちら同士でも一致する
-                                    .&&. (viaEnvA === viaEnvB)
                                     .&&. case mergedA of
                                         Right merged ->
                                             -- 統合 Tx は新しい判断を含まず、主体は規則、時刻は固定
@@ -343,6 +340,10 @@ spec = do
                                                 (firstTx, _) : _ ->
                                                     reason === BookWideChange (txId firstTx :| [])
                                                 [] -> False === True
+        it "keeps the derived merge Tx ID stable across versions of the program" $ do
+            let
+                Id derived = mergeTxId [(mkId 2, sha256Text "b"), (mkId 1, sha256Text "a")]
+            UUID.toText derived `shouldBe` "c91ab1f2-960f-8fd7-bf07-0db07a00619e"
         it "derives the merge Tx ID from the parent set alone, and changes it when a parent changes" $
             checkCoverage $
                 forAll (vectorOf 4 (chooseInt (1, 100000))) \ns ->
@@ -383,7 +384,7 @@ spec = do
                     (historyState h)
             incoming <-
                 fork 301 (\e s -> retractFact e s (RetractFactRequest Nothing fact "二重登録")) (historyState h)
-            mergeAt 302 (committedTx local) (baseTxs h <> [stored local, stored incoming])
+            mergeAt (committedTx local) (baseTxs h <> [stored local, stored incoming])
                 `shouldSatisfy` rejectedWith \case SameRecords (_ :| _) -> True; _ -> False
         it "names exactly the records touched by both branches" $ do
             (h, fact) <- base
@@ -403,7 +404,7 @@ spec = do
                 touched c = Set.fromList (concatMap (toList . touchedRecords) (snd (stored c)))
                 shared = Set.intersection (touched local) (touched incoming)
             Set.null shared `shouldBe` False
-            mergeAt 302 (committedTx local) (baseTxs h <> [stored local, stored incoming])
+            mergeAt (committedTx local) (baseTxs h <> [stored local, stored incoming])
                 `shouldBe` Left (SameRecords (Set.findMin shared :| drop 1 (Set.toAscList shared)))
 
     describe "MG2 §6.5 帳簿全体に効く記録と、もう一方の系列の Tx" $ do
@@ -413,9 +414,9 @@ spec = do
             other <- fork 301 (recordOther "B") (historyState h)
             let
                 txs = baseTxs h <> [stored chart, stored other]
-            mergeAt 302 (committedTx chart) txs
+            mergeAt (committedTx chart) txs
                 `shouldBe` Left (BookWideChange (txId (committedTx chart) :| []))
-            mergeAt 302 (committedTx other) txs
+            mergeAt (committedTx other) txs
                 `shouldBe` Left (BookWideChange (txId (committedTx chart) :| []))
         it "classifies chart, period, policy, book and closing events as book-wide and the others not" $ do
             (h, _) <- base
@@ -439,7 +440,7 @@ spec = do
                     other <- fork forOther (recordOther "無関係の記録") (historyState h)
                     let
                         txs = baseTxs h <> [stored revised, stored retracted, stored other]
-                    mergeAt 310 (committedTx other) txs
+                    mergeAt (committedTx other) txs
                         `shouldSatisfy` rejectedWith \case SameRecords _ -> True; _ -> False
                     fmap conflictKinds (conflictReport txs)
                         `shouldSatisfy` either (const False) (any \case ConflictSameRecords _ -> True; _ -> False)
@@ -452,7 +453,6 @@ spec = do
                 afterRevision <- sharedBy (committedState revised)
                 retracted <- fork third (retracting fact) (historyState h)
                 mergeAt
-                    310
                     (committedTx retracted)
                     (baseTxs h <> [stored revised, stored retracted] <> afterRevision)
                     `shouldSatisfy` rejectedWith \case SameRecords _ -> True; _ -> False
@@ -461,7 +461,7 @@ spec = do
                 other <- fork third (recordOther "無関係の記録") (historyState h)
                 let
                     txs = baseTxs h <> [stored chart, stored other] <> afterChart
-                mergeAt 310 (committedTx other) txs
+                mergeAt (committedTx other) txs
                     `shouldBe` Left (BookWideChange (txId (committedTx chart) :| []))
                 -- 競合の確認は、二つの系列が共有する Tx を、どちらの系列にも示す
                 fmap
@@ -474,7 +474,7 @@ spec = do
                 revised <- fork 300 (revising fact) (historyState h)
                 afterRevision <- sharedBy (committedState revised)
                 other <- fork third (recordOther "無関係の記録") (historyState h)
-                case mergeAt 310 (committedTx other) (baseTxs h <> [stored revised, stored other] <> afterRevision) of
+                case mergeAt (committedTx other) (baseTxs h <> [stored revised, stored other] <> afterRevision) of
                     Left e -> expectationFailure (show e)
                     Right merged -> length (txParents (txLink (mergedTx merged))) `shouldBe` 3
         it "MG1 MG2 rejects many branches together exactly when it rejects some two of them" $
@@ -496,7 +496,7 @@ spec = do
                                 ChangesChart -> stored <$> fork seed (addLeaf ("51" <> T.show (seed - 220))) (historyState h)
                             let
                                 mergeOf branches = case branches of
-                                    (header, _) : _ -> mergeAt 310 header (baseTxs h <> branches)
+                                    (header, _) : _ -> mergeAt header (baseTxs h <> branches)
                                     [] -> Left NothingToMerge
                                 conflicts = rejectedWith \case
                                     SameRecords _ -> True
@@ -535,7 +535,7 @@ spec = do
             keepsB <- (\r -> (mergedTx r, [])) <$> resolving 311 (fst b) txs
             let
                 both = txs <> [keepsA, keepsB]
-            mergeAt 312 (fst keepsA) both
+            mergeAt (fst keepsA) both
                 `shouldBe` Left (BookWideChange (txId (fst keepsA) :| [txId (fst keepsB)]))
             for_ [(keepsA, a), (keepsB, b)] \((resolution, _), (_, events)) -> do
                 resolved <- resolving 313 resolution both
@@ -549,7 +549,7 @@ spec = do
                 txs = baseTxs h <> [a, b]
             first' <- (\r -> (mergedTx r, [])) <$> resolving 310 (fst a) txs
             second <- (\r -> (mergedTx r, [])) <$> resolving 311 (fst a) txs
-            merged <- either (fail . show) pure (mergeAt 312 (fst first') (txs <> [first', second]))
+            merged <- either (fail . show) pure (mergeAt (fst first') (txs <> [first', second]))
             contentsOf (mergedState merged) `shouldBe` contentsOf (foldl' applyEvent (historyState h) (snd a))
         it "MG2 does not merge a record made on the branch that the other side excluded" $ do
             (h, fact) <- base
@@ -559,7 +559,7 @@ spec = do
             let
                 txs = baseTxs h <> [a, stored excluded]
             resolution <- (\r -> (mergedTx r, [])) <$> resolving 310 (fst a) txs
-            mergeAt 312 (fst onExcluded) (txs <> [resolution, onExcluded])
+            mergeAt (fst onExcluded) (txs <> [resolution, onExcluded])
                 `shouldBe` Left (BookWideChange (txId (fst resolution) :| []))
         it "merges a resolution with a record that does not rest on the excluded branch" $ do
             (h, fact) <- base
@@ -569,7 +569,7 @@ spec = do
             let
                 txs = baseTxs h <> [a, b]
             resolution <- (\r -> (mergedTx r, [])) <$> resolving 310 (fst a) txs
-            merged <- either (fail . show) pure (mergeAt 312 (fst other) (txs <> [resolution, other]))
+            merged <- either (fail . show) pure (mergeAt (fst other) (txs <> [resolution, other]))
             contentsOf (mergedState merged)
                 `shouldBe` contentsOf (foldl' applyEvent (historyState h) (snd a <> snd other))
 
@@ -585,7 +585,7 @@ spec = do
             (h, _) <- base
             drafted <- fork 300 (\e s -> createDraftJournal e s draftRequest) (historyState h)
             other <- fork 301 (recordOther "B") (historyState h)
-            mergeAt 302 (committedTx other) (baseTxs h <> [stored drafted, stored other])
+            mergeAt (committedTx other) (baseTxs h <> [stored drafted, stored other])
                 `shouldSatisfy` either (const False) (const True)
 
         it "MG13 FR-MGT-004 refuses to merge a reversed accrual with its posted reversing entry" $ do
@@ -608,7 +608,7 @@ spec = do
                     (committedState takedown)
             let
                 common = baseTxs h <> [stored drafted, stored posted, stored takedown]
-            mergeAt 305 (committedTx settled) (common <> [stored settled, stored undone])
+            mergeAt (committedTx settled) (common <> [stored settled, stored undone])
                 `shouldSatisfy` rejectedWith \case
                     MergedBookInvalid errors -> map checkId (toList errors) == ["CHK-INT-07"]
                     _ -> False
@@ -648,7 +648,7 @@ spec = do
             let
                 txs = baseTxs h <> [stored local, stored incoming]
             conflictReport txs `shouldSatisfy` either (const False) (not . null . conflictKinds)
-            case resolveBranches (historyEnv 302) (txId (committedTx local)) "金額の訂正を残す" txs of
+            case resolveBranches (stampOf 302) (txId (committedTx local)) "金額の訂正を残す" txs of
                 Left e -> expectationFailure (show e)
                 Right resolved -> do
                     txLink (mergedTx resolved) `shouldSatisfy` \case
@@ -686,5 +686,5 @@ spec = do
             b <- fork 301 (recordOther "B") (historyState h)
             let
                 txs = baseTxs h <> [stored a, stored b]
-            resolveBranches (historyEnv 302) (txId (committedTx a)) "" txs
+            resolveBranches (stampOf 302) (txId (committedTx a)) "" txs
                 `shouldSatisfy` either (const True) (const False)

@@ -69,9 +69,9 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 
-import Application.Command.Merge (mergeRule)
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Book (BookState, TxHeader (..), TxLink (..))
+import Domain.Book.Merge.Identity (mergeRule)
 import Domain.Event (DomainEvent)
 import Domain.Shared.Change (ChangeCategory)
 import Domain.Shared.DateRange (DateRange, mkDateRange, rangeEnd, rangeStart)

@@ -306,7 +306,7 @@ storedTips :: StoredBook -> [Id 'KTx]
 storedTips = maybe [] (sort . toList . lineageTips) . storedLineage
 
 
--- | 正本の Tx（ヘッダとイベント）。統合の判断（'Application.Command.Merge'）に渡す。
+-- | 正本の Tx（ヘッダとイベント）。統合の判断（'Domain.Book.Merge'）に渡す。
 storedHistory :: StoredBook -> [(TxHeader, [DomainEvent])]
 storedHistory b = [(bodyHeader (stxBody t), bodyEvents (stxBody t)) | t <- Map.elems (storedTxs b)]
 

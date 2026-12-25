@@ -17,8 +17,8 @@ import Data.UUID.Types (UUID)
 
 import Data.Aeson.Types qualified as Aeson
 
-import Application.Command.Merge (mergeRule)
 import Domain.Book (BookId)
+import Domain.Book.Merge.Identity (mergeRule)
 import Domain.Shared.Digest (TxDigest)
 import Domain.Shared.Epoch (Epoch)
 import Domain.Shared.Id (Id, Kind (KTx))

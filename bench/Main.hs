@@ -32,7 +32,6 @@ import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
 import Application.Command.Book.CreateBook (createBook)
-import Application.Command.Merge (conflictReport, mergeBranchesWithDigests, mergedTx)
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Domain.Actor.Assertion (PasskeyAssertion (..))
 import Domain.Book
@@ -48,6 +47,7 @@ import Domain.Book
     , emptyCheckInputs
     )
 import Domain.Book.Account (AccountType (..), Side (..))
+import Domain.Book.Merge (conflictReport, mergeBranches, mergedTx)
 import Domain.Book.Transaction (TxLink (..), linearize)
 import Domain.Decision (PeriodEffect (..))
 import Domain.Event (DomainEvent (..))
@@ -734,7 +734,7 @@ main = do
                 "merge diverged (closing)"
                 ( whnf
                     ( either (const 0) (length . show . mergedTx)
-                        . mergeBranchesWithDigests (Id (fromWords 0 0 0 9101)) mempty
+                        . mergeBranches (Id (fromWords 0 0 0 9101)) mempty
                     )
                     (diverged closing)
                 )

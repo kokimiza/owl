@@ -48,7 +48,6 @@ import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Set (Set)
 import Data.Text (Text)
 import Data.Time.Clock (UTCTime, getCurrentTime)
-import Data.Time.LocalTime (utc)
 import Data.Traversable (for)
 import Data.UUID.Types (UUID)
 import Data.Word (Word64)
@@ -71,18 +70,18 @@ import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
-import Application.Command.Env (CommandEnv (..), mkIdSupply)
-import Application.Command.Merge
-    ( ConflictReport
-    , MergeError (..)
-    , Merged (..)
-    , conflictReport
-    , mergeBranchesWithDigests
-    , resolveBranches
-    )
 import Domain.Actor (policyAt)
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Book
+import Domain.Book.Merge
+    ( ConflictReport
+    , MergeError (..)
+    , Merged (..)
+    , ResolutionStamp (..)
+    , conflictReport
+    , mergeBranches
+    , resolveBranches
+    )
 import Domain.Book.State (recordTransaction)
 import Domain.Event (DomainEvent (..))
 import Domain.Membership
@@ -1038,7 +1037,7 @@ domainCheck stored prior candidate
                     bodyPeer (stxBody tx) == UUID.nil
                         && bodyEpoch (stxBody tx) == Epoch 1
                         && null (bodyEvents (stxBody tx))
-                        && case mergeBranchesWithDigests (head' parents) digests (reachableFrom (toList parents)) of
+                        && case mergeBranches (head' parents) digests (reachableFrom (toList parents)) of
                             Right merged -> mergedTx merged == bodyHeader (stxBody tx)
                             Left _ -> False
             _ -> True
@@ -1225,7 +1224,7 @@ mergeLocked keys root peer = do
                 local : _ -> do
                     let
                         digests = Map.map stxDigest (storedTxs stored)
-                    case mergeBranchesWithDigests local digests (storedHistory stored) of
+                    case mergeBranches local digests (storedHistory stored) of
                         Left reason -> pure (Just reason)
                         Right merged -> do
                             appendMerge keys root peer stored merged
@@ -1383,29 +1382,16 @@ resolveConflict keys root peer actor presence keep reason = runExceptT do
                 (membershipDataKeyVersion (bookMembership (storedState stored)))
     when awaiting (throwError (ResolveNotSaved (StoreFailed RenewedKeyNotArrived)))
     now <- liftIO getCurrentTime
-    ids <- liftIO newIdSupply
+    nextTx <- liftIO generateId
     let
         state = storedState stored
         epoch = membershipEpoch (bookMembership state)
-        env =
-            CommandEnv {
-                envActor = actor
-                , envRecordedAt = now
-                , envBookZone = utc
-                , envIds = mkIdSupply ids
-                , envPeer = Id peer
-                , envFounder = Nothing
-                , envApproval = Nothing
-                , envCredentialProofs = []
-                , envProofAssertions = []
-                , envProofDigest = sha256 ""
-                , envDraft = False
-                }
+        stamp = ResolutionStamp {resolutionTx = nextTx, resolvedBy = actor, resolvedAt = now}
         contentOf header =
             liftEither . first (const (ResolveUnapproved DraftChanged)) $
                 encodeTxBody (\t -> stxDigest <$> Map.lookup t (storedTxs stored)) peer epoch header []
     resolved <-
-        liftEither (first ResolveRefused (resolveBranches env keep reason (storedHistory stored)))
+        liftEither (first ResolveRefused (resolveBranches stamp keep reason (storedHistory stored)))
     let
         header = mergedTx resolved
         required registry = policyAt epoch registry == ActorRegistry.ApprovalRequired

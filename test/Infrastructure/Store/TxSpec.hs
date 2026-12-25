@@ -34,9 +34,9 @@ import Data.UUID.Types qualified as UUID
 
 import Application.Command.Chart.AddAccount (addAccount)
 import Application.Command.Env (Committed (..))
-import Application.Command.Merge (mergeBranches)
 import Application.Port.Chart.AddAccount
 import Domain.Book
+import Domain.Book.Merge (mergeBranches)
 import Domain.Event (DomainEvent)
 import Domain.Shared.Digest (TxDigest)
 import Domain.Shared.Epoch (Epoch (..))
@@ -777,7 +777,7 @@ spec = parallel $ around withTempDir do
                     Left (Stale _ _) -> True
                     _ -> False
             -- 統合の判断（MG1〜MG3）：科目の追加は帳簿全体に効くので競合する
-            case mergeBranches (historyEnv 303) (txId (committedTx a)) (storedHistory diverged) of
+            case mergeBranches (txId (committedTx a)) mempty (storedHistory diverged) of
                 Left _ -> pure ()
                 Right _ -> expectationFailure "chart changes on both branches must conflict"
             -- 保存の手順だけを確かめる：両方の末端を期待して統合 Tx を保存する

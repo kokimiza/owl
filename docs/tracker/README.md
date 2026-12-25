@@ -54,7 +54,7 @@
 | T0-08 | Clearing・Reconciliation・Closing・Reporting | 完了 | `Domain/{Clearing,Reconciliation,Closing,Reporting}` | — | — |
 | T0-09 | Asset（登録・評価・定額法の償却額の計算と償却仕訳の生成・見積りの改訂・売却と除却） | 完了 | `Domain/Asset` | — | — |
 | T0-10 | 読み取りモデル `OpenItemView`・`JournalView` | 一部 | `Query/*`（計算とテスト） | どちらも製品から呼ばれていない。画面と CLI は `Query.FinancialView` を使うので、統合するか削除し、設計書（4.4・6.9.5・11.7）を合わせる | 説明系は T10-04 |
-| T0-11 | 平文の JSON Tx の保存・`linearize`・`mergeBranches` | 完了 | `Infrastructure/Store/Tx`・`Application/Command/Merge` | — | Canonical Store に置き換えた（T5-01〜T5-05） |
+| T0-11 | 平文の JSON Tx の保存・`linearize`・`mergeBranches` | 完了 | `Infrastructure/Store/Tx`・`Domain/Book/Merge` | — | Canonical Store に置き換えた（T5-01〜T5-05） |
 | T0-12 | アプリケーション層のユースケース（87） | 完了 | `Application/Command/*`・`Port/*` | — | — |
 
 ## Phase 1：文書の整備（完了）
@@ -154,12 +154,12 @@
 | T9-03 | Anti-Entropy（Manifest の照合と欠落の補完） | 完了 | `hushway::sync`（範囲ハッシュ・Want）・`Infrastructure.Sync.Store`・IPC 在庫/オブジェクト/Manifest 要求。接続時・5 分周期・告知契機・`SyncNow`。自端末の告知の前に在庫を owl に求め直す（古い在庫で照合に答えない）。Docker の 2 台で双方向の同期と、ネットワークから外した間の記録のつなぎ直し後の補完（AC-088）を確認 | — | — |
 | T9-04 | 転送・帯域制御 | 完了 | 同期/原本ストリーム分離、urgency 優先度、トークンバケット（同期 8 MiB/s・原本 1 MiB/s・同時原本 2）、構成員・利用者構成の変更 Tx の優先クラス（owl が IPC で伝え、hushway の送信待ちで先頭側に入れる。鍵の更新は Tx に現れないため対象外）、flush 時のペーシング（quiche の送信時刻を待つ） | — | — |
 | T9-05 | Quarantine と検証・正本への昇格 | 完了 | `Infrastructure.Sync.Store`（形式・帳簿・復号・正規化・署名・Membership/Epoch・権限・DAG・ドメイン、親待ち再検証、`owl sync quarantine [--discard]`）。失効した端末から届いたものは受信の入口で受け取らない（`isCurrentPeer`。Docker の 2 台で失効後の記録が相手の正本に入らないことを確認）。失効の境界（6.22.2、DEC-043、`beyondRevocation`）：失効した端末の失効前の Epoch の Tx は、失効の Tx か有効な端末の Tx の祖先にあるときだけ昇格し、中継されても同じ判定で拒否する。ロックは最大 5 秒待つ（9.5.1。同期中の操作が偶然の重なりで失敗しない） | — | 承認検証は T13-04 で実装。AC-087 |
-| T9-06 | 決定論的な統合 Tx・Attestation・Equivocation の拒否 | 完了 | `Application.Command.Merge`（親 ID 順・UUIDv8・無署名内容の再計算検証）、Attestation オブジェクト、同一 Tx ID 異 digest・同一オブジェクト ID 異内容の証拠保全 | — | AC-085 |
+| T9-06 | 決定論的な統合 Tx・Attestation・Equivocation の拒否 | 完了 | `Domain.Book.Merge`（親 ID 順・UUIDv8・無署名内容の再計算検証）、Attestation オブジェクト、同一 Tx ID 異 digest・同一オブジェクト ID 異内容の証拠保全 | — | AC-085 |
 | T9-07 | 競合と解決 Tx（`owl sync conflicts/resolve`） | 完了 | `conflictReport`（試算表の差を含む）・`resolveBranches`（除外 Tx と理由を記録、履歴に残す）・CLI | — | AC-086 |
 | T9-08 | 原本の明示的な取得（`owl evidence fetch`） | 完了 | `Infrastructure.Sync.Fetch`・転送鍵（EEK 包装）・ChunkHash・ContentHash 照合・所在/検証の同一 Tx 記録。ハッシュ不一致時は保存せず所在と `EvidenceVerified (Failed HashMismatch)` を記録 | — | AC-089 |
 | T9-09 | mDNS による発見 | 完了 | `hushway::mdns`（`_owl._udp`、A/AAAA、ff02::fb と 224.0.0.251、TXT は不透明な組織値のみ、認証まで同期しない）。全アドレスの広告は送信元のアドレスとインターフェース（IPv6 の scope id）で解く。IPv6 のソケットは IPV6_V6ONLY で IPv4 と同じポートに並べて結ぶ。Docker の 2 台で IPv4 の LAN と IPv6 だけの LAN の両方で発見・接続・同期を確認（`two_peers.py --ipv6`） | — | — |
-| T9-10 | 三つ以上の系列の競合の判定（MG1・MG2） | 完了 | `Application.Command.Merge`（`divergedBranches`・`sharedRecords`・`bookWideTxs`）。以前は土台の系列と残りの全体だけを比べ、残りの系列どうしの競合と、一部の系列が共有する Tx の競合を見落として自動で統合していた。まとめた判定が二つずつの判定と一致することを性質テストで確認（`MergeSpec`） | — | 9.11.7。FR-DST-007 |
-| T9-11 | 競合の解決と再生の整合（解決した帳簿は残した系列と同じ） | 完了 | `Domain.Book.Transaction.excludedTxs`（除外の計算を一か所にまとめる）・`Application.Command.Merge.contradictedResolutions`。以前は、残す系列の末端の ID が最小でないと解決した後の帳簿が開けず、逆の系列を残した二つの解決を自動で統合して両方の記録を除外していた（`MergeSpec`） | — | 9.11.7。FR-DST-011、AC-086 |
+| T9-10 | 三つ以上の系列の競合の判定（MG1・MG2） | 完了 | `Domain.Book.Merge`（`divergedBranches`・`sharedRecords`・`bookWideTxs`）。以前は土台の系列と残りの全体だけを比べ、残りの系列どうしの競合と、一部の系列が共有する Tx の競合を見落として自動で統合していた。まとめた判定が二つずつの判定と一致することを性質テストで確認（`MergeSpec`） | — | 9.11.7。FR-DST-007 |
+| T9-11 | 競合の解決と再生の整合（解決した帳簿は残した系列と同じ） | 完了 | `Domain.Book.Transaction.excludedTxs`（除外の計算を一か所にまとめる）・`Domain.Book.Merge.Conflict.contradictedResolutions`。以前は、残す系列の末端の ID が最小でないと解決した後の帳簿が開けず、逆の系列を残した二つの解決を自動で統合して両方の記録を除外していた（`MergeSpec`） | — | 9.11.7。FR-DST-011、AC-086 |
 
 ## Phase 10：CLI・受入・性能・公開ドキュメント（完了）
 

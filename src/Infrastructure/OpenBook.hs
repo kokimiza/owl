@@ -70,13 +70,13 @@ where
 import Data.Text (Text)
 import Hasskey (Options (..), Progress (..), StoredCredential, defaultOptions, qrSessionUri)
 
-import Application.Command.Merge
+import Domain.Actor (ActorId, assertedEvidence)
+import Domain.Book.Merge
     ( ConflictKind (..)
     , ConflictReport (..)
     , MergeError (..)
     , TrialBalanceDifference (..)
     )
-import Domain.Actor (ActorId, assertedEvidence)
 import Domain.Event (DomainEvent)
 import Infrastructure.ExportFile
 import Infrastructure.OpenBook.Actor
