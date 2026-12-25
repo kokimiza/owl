@@ -1,0 +1,73 @@
+{
+  "noConflict": {
+    "text": "分岐も競合もありません。"
+  },
+  "mergeableDivergence": {
+    "text": "系列が {tips} 件の末端に分岐していますが、会計上の競合は見つかりませんでした。自動で統合できます。"
+  },
+  "conflictHeading": {
+    "text": "{tips} 件の系列の末端に競合があります。自動では統合していません。"
+  },
+  "branchTip": {
+    "text": "系列の末端 {tip}（{full}）：この系列だけの Tx {count} 件。"
+  },
+  "branchTx": {
+    "text": "  {tx} 記録した端末 {peer}"
+  },
+  "conflictSameRecords": {
+    "text": "両方の系列が触れた同じ記録：{records}"
+  },
+  "conflictBookWide": {
+    "text": "一方の系列にある帳簿全体への変更：{txs}"
+  },
+  "conflictInvalid": {
+    "text": "統合すると新しいエラーが生じます：{checks}"
+  },
+  "conflictTrialBalanceBalance": {
+    "$params": {
+      "balance": "Text",
+      "tip": "Text"
+    },
+    "text": "{tip}={balance}"
+  },
+  "conflictTrialBalanceSeparator": {
+    "text": "、"
+  },
+  "conflictTrialBalanceDiff": {
+    "$params": {
+      "account": "Text",
+      "balances": "Text"
+    },
+    "text": "試算表の差 {account}：{balances}（借方を正とする）。"
+  },
+  "conflictNoTrialBalanceDiff": {
+    "text": "系列の間に試算表の差はありません（転記済み仕訳の残高は一致しています）。"
+  },
+  "conflictGuidance": {
+    "text": "解決するには、残す系列の末端を選んで owl sync resolve --keep TIP --reason REASON を実行してください。除外した Tx は帳簿に残ります。必要な操作は解決後にやり直してください。"
+  },
+  "resolveDone": {
+    "text": "{tip} を残して競合を解決しました。除外した Tx は帳簿に残っています。"
+  },
+  "resolveNoConflict": {
+    "text": "解決する競合がありません。"
+  },
+  "resolveMergeable": {
+    "text": "会計上の競合がないため、系列を選んで解決する必要はありません。自動で統合できます。"
+  },
+  "resolveBadTip": {
+    "text": "系列の末端ではありません：{tip}。owl sync conflicts で確かめてください。"
+  },
+  "resolveAmbiguous": {
+    "text": "系列の末端が一意に定まりません：{tip}。桁を増やすか正式な ID を指定してください。"
+  },
+  "resolveEmptyReason": {
+    "text": "解決の理由を指定してください。"
+  },
+  "resolveFailed": {
+    "text": "競合を解決できませんでした：{reason}"
+  },
+  "resolveApprovalRequired": {
+    "text": "この帳簿では競合の解決にパスキーの承認が必要です。何も変更していません。"
+  }
+}

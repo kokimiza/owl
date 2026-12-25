@@ -1,0 +1,109 @@
+{
+  "noConflict": {
+    "text": "No diverged branches and no conflict."
+  },
+  "mergeableDivergence": {
+    "$params": {
+      "tips": "Int"
+    },
+    "text": "Branches have diverged across {tips} tips, but no accounting conflict was found; they can merge automatically."
+  },
+  "conflictHeading": {
+    "$params": {
+      "tips": "Int"
+    },
+    "text": "Conflict across {tips} branch tips. It was not merged automatically."
+  },
+  "branchTip": {
+    "$params": {
+      "tip": "Text",
+      "full": "Text",
+      "count": "Int"
+    },
+    "text": "Branch tip {tip} ({full}): {count} transactions only on this branch."
+  },
+  "branchTx": {
+    "$params": {
+      "tx": "Text",
+      "peer": "Text"
+    },
+    "text": "  {tx} recorded by device {peer}"
+  },
+  "conflictSameRecords": {
+    "$params": {
+      "records": "Text"
+    },
+    "text": "Same records touched by both branches: {records}"
+  },
+  "conflictBookWide": {
+    "$params": {
+      "txs": "Text"
+    },
+    "text": "Book-wide changes on one branch: {txs}"
+  },
+  "conflictInvalid": {
+    "$params": {
+      "checks": "Text"
+    },
+    "text": "Merging would create new errors: {checks}"
+  },
+  "conflictTrialBalanceBalance": {
+    "$params": {
+      "balance": "Text",
+      "tip": "Text"
+    },
+    "text": "{tip}={balance}"
+  },
+  "conflictTrialBalanceSeparator": {
+    "text": ", "
+  },
+  "conflictTrialBalanceDiff": {
+    "$params": {
+      "account": "Text",
+      "balances": "Text"
+    },
+    "text": "Trial-balance difference {account}: {balances} (debit positive)."
+  },
+  "conflictNoTrialBalanceDiff": {
+    "text": "No trial-balance difference between the branches (posted journal balances agree)."
+  },
+  "conflictGuidance": {
+    "text": "To resolve, keep one branch tip: owl sync resolve --keep TIP --reason REASON. Excluded transactions stay in the book; redo any operations you still need after resolving."
+  },
+  "resolveDone": {
+    "$params": {
+      "tip": "Text"
+    },
+    "text": "Resolved the conflict keeping {tip}. Excluded transactions remain in the book."
+  },
+  "resolveNoConflict": {
+    "text": "There is no conflict to resolve."
+  },
+  "resolveMergeable": {
+    "text": "The branches have no accounting conflict, so there is nothing to resolve by choosing a branch; they can merge automatically."
+  },
+  "resolveBadTip": {
+    "$params": {
+      "tip": "Text"
+    },
+    "text": "Not a branch tip: {tip}. See owl sync conflicts."
+  },
+  "resolveAmbiguous": {
+    "$params": {
+      "tip": "Text"
+    },
+    "text": "Ambiguous branch tip: {tip}. Give more digits or the full ID."
+  },
+  "resolveEmptyReason": {
+    "text": "Give a reason for the resolution."
+  },
+  "resolveFailed": {
+    "$params": {
+      "reason": "Text"
+    },
+    "text": "Could not resolve the conflict: {reason}"
+  },
+  "resolveApprovalRequired": {
+    "text": "This book requires passkey approval for resolving conflicts. Nothing was changed."
+  }
+}

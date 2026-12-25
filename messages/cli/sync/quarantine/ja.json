@@ -1,0 +1,95 @@
+{
+  "quarantineEmpty": {
+    "text": "Quarantine は空です。"
+  },
+  "quarantineHeading": {
+    "text": "Quarantine：合計 {total} 件のうち待機 {waiting} 件。中身は表示しません。"
+  },
+  "quarantineItem": {
+    "text": "{id}：{reason}。送信元 {from}。受信 {at}"
+  },
+  "quarantineUnknown": {
+    "text": "不明"
+  },
+  "quarantineDiscarded": {
+    "text": "Quarantine のオブジェクト {id} を捨てました。"
+  },
+  "quarantineNotFound": {
+    "text": "{id} に合う Quarantine のオブジェクトがありません。"
+  },
+  "quarantineAmbiguous": {
+    "text": "Quarantine のオブジェクトが一意に定まりません：{id}。桁を増やすか正式な ID を指定してください。"
+  },
+  "quarantineProtected": {
+    "text": "{id} は Equivocation の証拠なので、既定では残します。確かな場合だけ --force を付けて捨ててください。"
+  },
+  "quarantineDiscardFailed": {
+    "text": "Quarantine のオブジェクト {id} を捨てられませんでした。"
+  },
+  "reasonAwaitingVerification": {
+    "text": "待機：まだ検証していません"
+  },
+  "reasonMalformed": {
+    "text": "拒否：形式が不正です"
+  },
+  "reasonUnsupportedVersion": {
+    "text": "拒否：未対応の版です"
+  },
+  "reasonForeignRepository": {
+    "text": "拒否：別の帳簿のものです"
+  },
+  "reasonUndecryptable": {
+    "text": "拒否：復号できません"
+  },
+  "reasonAwaitingKey": {
+    "text": "待機：鍵がまだ届いていません"
+  },
+  "reasonNonCanonical": {
+    "text": "拒否：正規化した形と一致しません"
+  },
+  "reasonInvalidSignature": {
+    "text": "拒否：署名が不正です"
+  },
+  "reasonRevokedPeer": {
+    "text": "拒否：失効した端末の記録です"
+  },
+  "reasonUnauthorized": {
+    "text": "拒否：権限がありません"
+  },
+  "reasonSchemaViolation": {
+    "text": "拒否：スキーマに合いません"
+  },
+  "reasonDagViolation": {
+    "text": "拒否：Tx DAG の規則に合いません"
+  },
+  "reasonEquivocation": {
+    "text": "拒否：Equivocation（同じ ID で内容が違います）"
+  },
+  "reasonDomainViolation": {
+    "text": "拒否：会計の規則に合いません"
+  },
+  "reasonDanglingReference": {
+    "text": "拒否：参照先の記録がありません"
+  },
+  "reasonAwaitingParent": {
+    "text": "待機：親の Tx がまだ届いていません"
+  },
+  "reasonAwaitingMembership": {
+    "text": "待機：Membership の Tx がまだ届いていません"
+  },
+  "reasonAwaitingRedaction": {
+    "text": "待機：値を抹消した宣言がまだ届いていません"
+  },
+  "reasonApprovalInvalid": {
+    "text": "拒否：パスキーの承認がこの記録で検証できません"
+  },
+  "reasonSessionInvalid": {
+    "text": "拒否：サインインのセッションがこの記録で有効ではありません"
+  },
+  "reasonCredentialProofInvalid": {
+    "text": "拒否：パスキーの所有の証明が欠けているか不正です"
+  },
+  "reasonApprovalRequired": {
+    "text": "拒否：この操作にはパスキーの承認が必要ですが、承認がありません"
+  }
+}

@@ -1304,6 +1304,9 @@ library
         Interface.Presenter.Evidence.Search
         Interface.Catalog.Cli.Originals
         Interface.Catalog.Cli.Sync
+        Interface.Catalog.Cli.Sync.Process
+        Interface.Catalog.Cli.Sync.Conflict
+        Interface.Catalog.Cli.Sync.Quarantine
         Interface.Catalog.Cli.Actor
         Interface.Catalog.Cli.Peer
         Interface.Catalog.Search.Explore

@@ -1,0 +1,120 @@
+{
+  "quarantineEmpty": {
+    "text": "Quarantine is empty."
+  },
+  "quarantineHeading": {
+    "$params": {
+      "waiting": "Int",
+      "total": "Int"
+    },
+    "text": "Quarantine: {waiting} waiting of {total} total. Contents are not shown."
+  },
+  "quarantineItem": {
+    "$params": {
+      "id": "Text",
+      "reason": "Text",
+      "from": "Text",
+      "at": "Text"
+    },
+    "text": "{id}: {reason}; from {from}; received {at}"
+  },
+  "quarantineUnknown": {
+    "text": "unknown"
+  },
+  "quarantineDiscarded": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Discarded quarantined object {id}."
+  },
+  "quarantineNotFound": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "No quarantined object matches {id}."
+  },
+  "quarantineAmbiguous": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Ambiguous quarantined object: {id}. Give more digits or the full ID."
+  },
+  "quarantineProtected": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "{id} is evidence of equivocation and is kept by default. Discard it only with --force if you are sure."
+  },
+  "quarantineDiscardFailed": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Could not discard quarantined object {id}."
+  },
+  "reasonAwaitingVerification": {
+    "text": "waiting: not verified yet"
+  },
+  "reasonMalformed": {
+    "text": "rejected: malformed"
+  },
+  "reasonUnsupportedVersion": {
+    "text": "rejected: unsupported version"
+  },
+  "reasonForeignRepository": {
+    "text": "rejected: another book"
+  },
+  "reasonUndecryptable": {
+    "text": "rejected: cannot decrypt"
+  },
+  "reasonAwaitingKey": {
+    "text": "waiting: key has not arrived"
+  },
+  "reasonNonCanonical": {
+    "text": "rejected: not in canonical form"
+  },
+  "reasonInvalidSignature": {
+    "text": "rejected: invalid signature"
+  },
+  "reasonRevokedPeer": {
+    "text": "rejected: recorded by a revoked device"
+  },
+  "reasonUnauthorized": {
+    "text": "rejected: not authorized"
+  },
+  "reasonSchemaViolation": {
+    "text": "rejected: schema violation"
+  },
+  "reasonDagViolation": {
+    "text": "rejected: transaction graph violation"
+  },
+  "reasonEquivocation": {
+    "text": "rejected: equivocation (same ID, different contents)"
+  },
+  "reasonDomainViolation": {
+    "text": "rejected: accounting rule violation"
+  },
+  "reasonDanglingReference": {
+    "text": "rejected: missing referenced record"
+  },
+  "reasonAwaitingParent": {
+    "text": "waiting: parent transaction has not arrived"
+  },
+  "reasonAwaitingMembership": {
+    "text": "waiting: membership transaction has not arrived"
+  },
+  "reasonAwaitingRedaction": {
+    "text": "waiting: the declaration that erased some of its values has not arrived"
+  },
+  "reasonApprovalInvalid": {
+    "text": "rejected: passkey approval does not verify for this record"
+  },
+  "reasonSessionInvalid": {
+    "text": "rejected: sign-in session is not valid for this record"
+  },
+  "reasonCredentialProofInvalid": {
+    "text": "rejected: passkey ownership proof is missing or invalid"
+  },
+  "reasonApprovalRequired": {
+    "text": "rejected: this operation requires passkey approval, and none was given"
+  }
+}
