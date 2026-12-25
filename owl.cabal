@@ -652,6 +652,12 @@ library
         Application.Port.Resolve.Error
         Application.Port.Resolve.Value
         Application.Port.Resolve.Reference
+        Application.Port.Resolve.Reference.Among
+        Application.Port.Resolve.Reference.Ledger
+        Application.Port.Resolve.Reference.Source
+        Application.Port.Resolve.Reference.Master
+        Application.Port.Resolve.Reference.Subject
+        Application.Port.Resolve.Reference.Deadline
         Application.Port.Book.CreateBook
         Application.Port.Transaction.RecordTransaction
         Application.Port.Journal.PostJournal
