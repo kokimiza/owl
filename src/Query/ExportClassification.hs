@@ -2604,7 +2604,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Tax.DeductionEligibility"
+            ( "Domain.Tax.Assessment.DeductionEligibility"
             , fields
                 [ ("DeductionEligible", ExportField)
                 , ("DeductionNeedsReview", ExportField)
@@ -2643,7 +2643,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Tax.TaxAssessment"
+            ( "Domain.Tax.Assessment.TaxAssessment"
             , fields
                 [ ("storedBasis", ExportField)
                 , ("storedCalculation", ExportField)
@@ -2659,7 +2659,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Tax.TaxAssessmentInput"
+            ( "Domain.Tax.Assessment.TaxAssessmentInput"
             , fields
                 [ ("taxAmount", ExportField)
                 , ("taxAmountIncludedTotal", ExportField)
@@ -2677,21 +2677,21 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Tax.TaxAssessmentStatus"
+            ( "Domain.Tax.Assessment.TaxAssessmentStatus"
             , fields
                 [ ("CurrentAssessment", ExportField)
                 , ("Superseded", ExportField)
                 ]
             )
         ,
-            ( "Domain.Tax.TaxBasis"
+            ( "Domain.Tax.Assessment.TaxBasis"
             , fields
                 [ ("NoRuleBasis", ExportField)
                 , ("RuleBasis", ExportField)
                 ]
             )
         ,
-            ( "Domain.Tax.TaxCategory"
+            ( "Domain.Tax.Assessment.TaxCategory"
             , fields
                 [ ("ExportExempt", ExportField)
                 , ("NonTaxable", ExportField)
@@ -2700,7 +2700,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Tax.TaxState"
+            ( "Domain.Tax.State.TaxState"
             , fields
                 [ ("assessments", ExportField)
                 , ("bySubject", ExportField)

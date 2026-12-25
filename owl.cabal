@@ -169,6 +169,12 @@ library
         Domain.Preservation.Obligation
         Domain.Preservation.Practice
         Domain.Tax
+        Domain.Tax.AssessmentService
+        Domain.Tax.RegistrationService
+        Domain.Tax.Assessment
+        Domain.Tax.State
+        Domain.Tax.Context
+        Domain.Tax.InputCredit
         Domain.Tax.Measures
         Domain.Tax.Registration
         Domain.Redaction
