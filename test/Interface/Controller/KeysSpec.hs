@@ -51,7 +51,7 @@ spec = do
         it "is left to the input fields on a form" $
             any (\l -> accepts (formKeys English l) (bind 'm')) [False, True] `shouldBe` False
         it "shows the keys in the hint line" $
-            hintLine (keyHints (journalKeys Japanese)) `shouldSatisfy` \line -> all (`elem` T.words line) ["m", "↑/k", "↓/j", "?", "q/Esc"]
+            hintParts (keyHints (journalKeys Japanese)) `shouldSatisfy` \line -> all (`elem` foldMap T.words line) ["m", "↑/k", "↓/j", "?", "q/Esc"]
 
     describe "マスタ画面のタブ" $ do
         it "switches tabs with Tab and Shift+Tab, wrapping at the ends" $ do
@@ -86,7 +86,7 @@ spec = do
             accepts (formKeys English False) (bind Vty.KDown) `shouldBe` False
             accepts (formKeys English False) (ctrl ' ') `shouldBe` False
         it "names Ctrl+Space once in the hint line" $
-            T.count "Ctrl+Space" (hintLine (keyHints (formKeys English True))) `shouldBe` 1
+            T.count "Ctrl+Space" (T.unwords (hintParts (keyHints (formKeys English True)))) `shouldBe` 1
         it "accepts Tab and Shift+Tab while picking, to fill in and move between fields" $ do
             accepts (lookupKeys English) (bind '\t') `shouldBe` True
             accepts (lookupKeys English) (bind Vty.KBackTab) `shouldBe` True

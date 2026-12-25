@@ -14,7 +14,7 @@ import Data.Text qualified as T
 
 import Application.Port.Resolve.Reference (displayOfficeIn)
 import Domain.Book (BookState, bookChart, bookCounterparties, bookOffices)
-import Interface.Catalog.Keys (hintLine, lookupKeys)
+import Interface.Catalog.Keys (hintParts, lookupKeys)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Master.Lookup (lookupTitle, noMatchText)
 import Interface.Catalog.Master.MasterList (MasterText (..), masterText)
@@ -36,7 +36,7 @@ data LookupScreen = LookupScreen {
     , lookupHeader :: [Text]
     , lookupItems :: [LookupItem]
     , lookupEmpty :: Text
-    , lookupHelp :: Text
+    , lookupHelp :: [Text]
     }
     deriving stock (Eq, Show)
 
@@ -49,7 +49,7 @@ presentLookup lang l typed book =
         (map say header)
         items
         (noMatchText lang)
-        (hintLine (keyHints (lookupKeys lang)))
+        (hintParts (keyHints (lookupKeys lang)))
     where
         say = masterText lang
         orNone = maybe (say NoValue) id

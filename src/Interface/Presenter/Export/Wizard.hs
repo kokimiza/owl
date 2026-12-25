@@ -16,7 +16,7 @@ import Data.Text qualified as T
 
 import Domain.Book (BookState)
 import Interface.Catalog.Export.Wizard (WizardText (..), wizardText)
-import Interface.Catalog.Keys (hintLine, wizardKeys)
+import Interface.Catalog.Keys (hintParts, wizardKeys)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (fullWidthColon, japaneseListSeparator)
 import Interface.Controller.Export.Wizard
@@ -41,7 +41,7 @@ data WizardScreen = WizardScreen {
     , wzRows :: [Text]
     , wzPreviewTitle :: Text
     , wzPreview :: [Text]
-    , wzHelp :: Text
+    , wzHelp :: [Text]
     , wzCanWrite :: Bool
     , wzDocument :: Maybe ExportDocument
     }
@@ -66,7 +66,7 @@ presentWizard lang today state destination projection bookState =
         ]
         (say PreviewTitle)
         preview
-        (hintLine (keyHints (wizardKeys lang)))
+        (hintParts (keyHints (wizardKeys lang)))
         canWrite
         document
     where

@@ -42,7 +42,7 @@ import Domain.Deadline (Deadline (..))
 import Domain.LegalRule (ReviewStatus (..), ruleSetVersionText)
 import Domain.Shared.Money (minor)
 import Interface.Catalog.Journal.JournalList (groupDigits)
-import Interface.Catalog.Keys (hintLine, masterKeys)
+import Interface.Catalog.Keys (hintParts, masterKeys)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Master.MasterList
 import Interface.Controller.Keys (keyHints)
@@ -89,7 +89,7 @@ data MasterScreen = MasterScreen {
     , masterNotice :: Maybe Text
     -- ^ 表の上に示す注意（規則の組が未採用で税務の期限を出せない等）。
     , masterEmpty :: Maybe Text
-    , masterHelp :: Text
+    , masterHelp :: [Text]
     }
     deriving stock (Eq, Show)
 
@@ -103,7 +103,7 @@ presentMaster lang today tab book =
         rows
         notice
         (if null rows then Just (say emptyText) else Nothing)
-        (hintLine (keyHints (masterKeys lang tab)))
+        (hintParts (keyHints (masterKeys lang tab)))
     where
         say = masterText lang
         (header, rows, notice, emptyText) = case tab of

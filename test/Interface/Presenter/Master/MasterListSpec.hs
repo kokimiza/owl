@@ -99,4 +99,4 @@ spec = do
     describe "11.7 下部の案内は受け付けるキーから作る" $
         it "shows the tab keys and the key back" $ do
             s <- bookCreated
-            masterHelp (presentMaster English (fromGregorian 2026 12 20) AccountsTab s) `shouldSatisfy` \h -> all (`T.isInfixOf` h) ["Tab", "Esc/m"]
+            masterHelp (presentMaster English (fromGregorian 2026 12 20) AccountsTab s) `shouldSatisfy` \h -> all (\part -> any (part `T.isInfixOf`) h) ["Tab", "Esc/m"]

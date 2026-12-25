@@ -14,6 +14,7 @@ module Interface.View.Retro
     , divider
     , emptyState
     , statusBar
+    , fitHints
     , keyChip
     , tabStrip
     , cursorRow
@@ -55,7 +56,9 @@ import Brick.Widgets.Border.Style (BorderStyle)
 import Brick.Widgets.Center (centerLayer)
 import Brick.Widgets.Core
     ( Padding (..)
+    , VScrollbarRenderer (..)
     , emptyWidget
+    , fill
     , hBox
     , hLimitPercent
     , padLeft
@@ -65,9 +68,11 @@ import Brick.Widgets.Core
     , txt
     , vBox
     , vLimitPercent
+    , verticalScrollbarRenderer
     , viewport
     , withAttr
     , withBorderStyle
+    , withVScrollBarRenderer
     , withVScrollBars
     , (<+>)
     )
@@ -145,14 +150,27 @@ emptyState message =
             ]
 
 
--- | 最下行のステータスバー：左に操作の案内、右に状態。
-statusBar :: Text -> Text -> Widget n
-statusBar left right =
-    withAttr statusBarAttr $
-        hBox
-            [ padLeftRight 1 (txt left)
-            , padLeft Max (padLeftRight 1 (txt right))
-            ]
+-- | 最下行のステータスバー：操作の案内を、幅に収まる分だけ並べる。
+statusBar :: [Text] -> Widget n
+statusBar hints = Widget Greedy Fixed $ do
+    c <- getContext
+    render
+        $ withAttr statusBarAttr
+        $ padLeftRight 1 (padRight Max (txt (fitHints (availWidth c - 2) hints)))
+
+
+{- | 案内を、先頭から幅に収まる分だけつなぐ。残りがあれば省略記号で示す。
+案内の途中では切らない（キーと説明の片方だけを見せない）。
+-}
+fitHints :: Int -> [Text] -> Text
+fitHints width hints
+    | textWidth whole <= width = whole
+    | otherwise = case takeWhile ((<= width) . textWidth) (map cut [1 .. length hints - 1]) of
+        [] -> T.stripEnd (fitText width False whole)
+        fitting -> foldl' (\_ x -> x) whole fitting
+    where
+        whole = T.intercalate hintGap hints
+        cut n = T.intercalate hintGap (take n hints <> [ellipsisText])
 
 
 -- | キーの札と説明（ヘルプ画面で使う）。
@@ -536,10 +554,11 @@ tableRows name rightAligned header rows selected =
         , Widget Greedy Greedy $ do
             c <- getContext
             render $
-                (if length rows > availHeight c then withVScrollBars OnRight else id)
+                (if length rows > availHeight c then withVScrollBarRenderer trough . withVScrollBars OnRight else id)
                     (renderList cursorRowOf True listed)
         ]
     where
+        trough = verticalScrollbarRenderer {renderVScrollbarTrough = fill scrollTrough}
         cursorRowOf chosen = cursorRow chosen . either txt rowWidget
         listed = listMoveTo selected (list name (Seq.fromList rows) 1)
         widths =

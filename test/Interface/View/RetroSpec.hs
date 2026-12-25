@@ -8,20 +8,21 @@ import Brick.AttrMap (attrMapLookup)
 import Brick.Keybindings (bind)
 import Brick.Widgets.Border.Style (ascii, unicode, unicodeBold, unicodeRounded)
 import Brick.Widgets.Core (textWidth, txt, (<=>))
-import Data.Foldable (traverse_)
+import Data.Foldable (for_, traverse_)
 import Test.Hspec
 import Test.QuickCheck (chooseInt, forAll, property)
 
 import Data.Text qualified as T
 import Graphics.Vty qualified as Vty
 
-import Interface.Catalog.Keys (hintLine, journalKeys, masterKeys, settingsKeys)
+import Interface.Catalog.Keys (hintParts, journalKeys, masterKeys, settingsKeys)
 import Interface.Catalog.Language (Language (..))
 import Interface.Controller.Keys (keyHints)
 import Interface.Controller.Master.MasterList (MasterTab (..))
 import Interface.Preferences (Theme (..))
 import Interface.View.Retro
-    ( intervalCells
+    ( fitHints
+    , intervalCells
     , meterRatio
     , ratioMeterCells
     , sparklineRows
@@ -50,6 +51,11 @@ spec = do
             drawn size n chosen = screenLines size (tableWidget () [2] ["番号", "摘要", "金額"] (rowsOf n) chosen)
             -- 全角を 2 桁とした、語の始まる桁
             columnOf word line = textWidth (fst (T.breakOn word line))
+        it "UX-008 draws the scroll bar down to the end of the list" do
+            case drawn (40, 10) 100 50 of
+                _ : body -> map (T.takeEnd 1 . T.stripEnd) body `shouldSatisfy` all (`elem` ["█", "│"])
+                [] -> expectationFailure "nothing is drawn"
+            drawn (40, 10) 3 1 `shouldSatisfy` all (not . T.isInfixOf "│")
         it "UX-008 lines the headings up with the cells, whether or not a row is chosen" do
             case drawn (40, 10) 3 1 of
                 heading : first : chosen : _ -> do
@@ -144,11 +150,18 @@ spec = do
                 , keyHints (masterKeys English AccountsTab)
                 , keyHints (settingsKeys English)
                 ]
-        it "shows the help key in the generated footer hints" do
-            hintLine (keyHints (journalKeys Japanese))
-                `shouldSatisfy` T.isInfixOf "?"
-            hintLine (keyHints (masterKeys Japanese AccountsTab))
-                `shouldSatisfy` T.isInfixOf "?"
+        it "UX-008 keeps the help key first, and drops whole hints that do not fit" do
+            let
+                hints = hintParts (keyHints (journalKeys Japanese))
+            take 1 hints `shouldSatisfy` any (T.isPrefixOf "?")
+            for_ [20 .. 200] \width -> do
+                let
+                    shown = fitHints width hints
+                (width, textWidth shown <= width) `shouldBe` (width, True)
+                (width, filter (`notElem` hints) (T.splitOn "   " shown)) `shouldSatisfy` (`elem` [[], ["…"]]) . snd
+            fitHints 1000 hints `shouldBe` T.intercalate "   " hints
+            fitHints 6 ["とても長い案内", "次"] `shouldBe` "とて…"
+            fitHints 10 [] `shouldBe` ""
     describe "stackedWidths（構成比の積み上げ棒）" do
         it "割り当てた幅の合計が棒の幅に一致し、割合に比例する" do
             stackedWidths 40 [1 / 2, 3 / 10, 1 / 5] `shouldBe` [20, 12, 8]

@@ -10,7 +10,7 @@ where
 
 import Data.Text (Text)
 
-import Interface.Catalog.Keys (hintLine, settingsKeys)
+import Interface.Catalog.Keys (hintParts, settingsKeys)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Preferences.Settings (SettingsText (..), settingsText)
 import Interface.Controller.Keys (keyHints)
@@ -30,7 +30,7 @@ data SettingLine = SettingLine {
 data SettingsScreen = SettingsScreen {
     settingsTitle :: Text
     , settingsLines :: [SettingLine]
-    , settingsHelp :: Text
+    , settingsHelp :: [Text]
     }
     deriving stock (Eq, Show)
 
@@ -43,7 +43,7 @@ presentSettings actors selected p =
         [ SettingLine (say (label row)) (say (value row)) (row == selected)
         | row <- [minBound .. maxBound]
         ]
-        (hintLine (keyHints (settingsKeys (prefLanguage p))))
+        (hintParts (keyHints (settingsKeys (prefLanguage p))))
     where
         say = settingsText (prefLanguage p)
         label = \case

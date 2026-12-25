@@ -125,7 +125,7 @@ spec = describe "journalRows" $ do
         let
             screen = presentJournal Japanese (Just "shop") "" (committedState c)
         (screenTitle screen, length (screenRows screen)) `shouldBe` ("owl · shop", 1)
-        screenHelp screen `shouldSatisfy` T.isInfixOf "設定"
+        screenHelp screen `shouldSatisfy` any (T.isInfixOf "設定")
         screenTitle (presentJournal English Nothing "" (committedState c)) `shouldBe` "owl"
     it "groups digits by thousands" $
         map groupDigits [0, 999, 1000, 100000, 1234567, 18446744073709551616]

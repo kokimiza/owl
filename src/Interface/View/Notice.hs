@@ -28,7 +28,6 @@ import Brick.Widgets.Core
 import Data.Text (Text)
 
 import Interface.Catalog.Retro (ngMark, okMark)
-import Interface.Preferences (Theme)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Interface.View.Name (Name)
 import Interface.View.Retro (statusBar, wrapLine)
@@ -61,11 +60,11 @@ wrapped line = Widget Greedy Fixed $ do
 {- | 操作の案内を、画面の最下行のステータスバーに置くレイヤー
 （右下の通信の状態が上に重なる）。テーマの色で帯にする。
 -}
-drawFooter :: Theme -> Text -> Widget Name
-drawFooter _theme help =
+drawFooter :: [Text] -> Widget Name
+drawFooter hints =
     Widget Greedy Greedy $ do
         c <- getContext
-        line <- render (statusBar help mempty)
+        line <- render (statusBar hints)
         render (translateLayer (Location (0, max 0 (availHeight c - 1))) (Widget Fixed Fixed (pure line)))
 
 

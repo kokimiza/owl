@@ -23,7 +23,7 @@ import Domain.Book (BookState, bookLedger)
 import Domain.Ledger.Journal (EntryStatus (..), Origin (..))
 import Domain.Management.Tags (LineTax (..), TaxTreatment (..))
 import Interface.Catalog.Journal.JournalList
-import Interface.Catalog.Keys (hintLine, journalKeys)
+import Interface.Catalog.Keys (hintParts, journalKeys)
 import Interface.Catalog.Language (Language)
 import Interface.Controller.Keys (keyHints)
 import Query.FinancialView
@@ -52,7 +52,7 @@ data JournalScreen = JournalScreen {
     , screenHeader :: [Text]
     , screenSummary :: Text
     , screenEmpty :: Text
-    , screenHelp :: Text
+    , screenHelp :: [Text]
     , screenRows :: [RowView]
     , screenDetailTitle :: Text
     }
@@ -67,7 +67,7 @@ presentJournal lang name query state =
         (journalHeader lang)
         (say (SummaryText count (groupDigits debitTotal) (groupDigits creditTotal)))
         (if T.null (T.strip query) then say NoEntriesYet else say EmptyFiltered)
-        (hintLine (keyHints (journalKeys lang)))
+        (hintParts (keyHints (journalKeys lang)))
         rows
         (say DetailTitle)
     where

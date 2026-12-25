@@ -22,7 +22,7 @@ import Domain.Book.Account (AccountType (..), accountId, findAccountByCode)
 import Domain.Shared.Ref (EntityRef (..))
 import Interface.Catalog.Finance.FinanceList
 import Interface.Catalog.Journal.JournalList (groupDigits)
-import Interface.Catalog.Keys (financeKeys, hintLine)
+import Interface.Catalog.Keys (financeKeys, hintParts)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Retro (spaceText)
 import Interface.Controller.Finance.FinanceList (FinanceTab (..))
@@ -50,7 +50,7 @@ data FinanceScreen = FinanceScreen {
     , financeSummary :: Text
     , financeRows :: [FinanceRow]
     , financeEmpty :: Text
-    , financeHelp :: Text
+    , financeHelp :: [Text]
     , financeDetailTitle :: Text
     }
     deriving stock (Eq, Show)
@@ -65,7 +65,7 @@ presentFinance lang today tab query state =
         summary
         rows
         (say EmptyText)
-        (hintLine (keyHints (financeKeys lang)))
+        (hintParts (keyHints (financeKeys lang)))
         (say DetailTitle)
     where
         say = financeText lang

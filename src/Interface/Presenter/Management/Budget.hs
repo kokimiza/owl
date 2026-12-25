@@ -29,7 +29,7 @@ import Domain.Book.Account (AccountType (..), Side (..))
 import Domain.Management (BasisKind (..), BudgetCellKey (..))
 import Domain.Management.Tags (periodKeyMonth, periodKeyOfDay, periodKeyYear)
 import Interface.Catalog.Journal.JournalList (groupDigits)
-import Interface.Catalog.Keys (hintLine, managementKeys)
+import Interface.Catalog.Keys (hintParts, managementKeys)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Management.Budget (ManagementText (..), managementText)
 import Interface.Catalog.Token
@@ -77,7 +77,7 @@ data ManagementScreen = ManagementScreen {
     -- ^ 予測区間の帯（題・尺度下限・尺度上限・下限/中央値/上限・実績）。
     , msNotes :: [Text]
     -- ^ 集計・モデル・警告・前提などの注記。
-    , msHelp :: Text
+    , msHelp :: [Text]
     , msDetailTitle :: Text
     }
     deriving stock (Eq, Show)
@@ -127,7 +127,7 @@ presentManagement lang today tab selection state =
                 , msSpark = Nothing
                 , msBands = []
                 , msNotes = []
-                , msHelp = hintLine (keyHints (managementKeys lang))
+                , msHelp = hintParts (keyHints (managementKeys lang))
                 , msDetailTitle = say CommonDetailTitle
                 }
 

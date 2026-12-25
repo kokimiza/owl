@@ -70,4 +70,4 @@ spec = do
     describe "11.7 下部の案内は受け付けるキーから作る" $
         it "shows how to fill in and how to close" $ do
             s <- bookCreated
-            lookupHelp (presentLookup English PostableAccounts mempty s) `shouldSatisfy` \h -> all (`T.isInfixOf` h) ["Enter", "Esc"]
+            lookupHelp (presentLookup English PostableAccounts mempty s) `shouldSatisfy` \h -> all (`T.isInfixOf` T.unwords h) ["Enter", "Esc"]

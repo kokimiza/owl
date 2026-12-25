@@ -20,7 +20,7 @@ module Interface.Catalog.Keys
     , exploreKeys
     , explainKeys
     , timelineKeys
-    , hintLine
+    , hintParts
     , helpTitleText
     , helpCloseText
     , helpCloseKeysText
@@ -32,6 +32,7 @@ where
 
 import Brick.Keybindings (Binding, bind, ctrl, ppBinding)
 import Data.Containers.ListUtils (nubOrd)
+import Data.List (partition)
 import Data.Text (Text)
 import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, settingsDirectory)
 
@@ -435,9 +436,14 @@ explainKey :: Binding
 explainKey = bind 'x'
 
 
--- | 下部の案内の 1 行：キー（複数なら @/@ で区切る）と説明を並べる。
-hintLine :: [([Binding], Text)] -> Text
-hintLine = T.intercalate "   " . map (\(bs, d) -> T.intercalate "/" (nubOrd (map keyName bs)) <> " " <> d)
+{- | 下部の案内：キー（複数なら @/@ で区切る）と説明の組。
+狭い端末では後ろから省くので、残りの操作を調べられるヘルプを先頭に置く。
+-}
+hintParts :: [([Binding], Text)] -> [Text]
+hintParts hints = map part (forHelp <> others)
+    where
+        (forHelp, others) = partition ((bind '?' `elem`) . fst) hints
+        part (bs, d) = T.intercalate "/" (nubOrd (map keyName bs)) <> " " <> d
 
 
 -- | 矢印のキーは記号で、それ以外は Brick の表記で示す。

@@ -121,7 +121,7 @@ import Interface.Catalog.Keys
     , helpCloseText
     , helpSections
     , helpTitleText
-    , hintLine
+    , hintParts
     , isHelpCloseKey
     , isSubmitKey
     , journalKeys
@@ -619,7 +619,7 @@ draw t =
     | helpOpen t
     ]
         <> [drawPhone theme (presentPhone lang progress) | Just progress <- [phone t]]
-        <> [drawPulse 1 activities panel, drawFooter theme footer]
+        <> [drawPulse 1 activities panel, drawFooter footer]
         <> underHeader case mode t of
             Browsing -> [drawJournal theme (journal t) (selected t) (notice t)]
             Filling kind _ ring fields picking ->
@@ -767,19 +767,19 @@ draw t =
         footer = case mode t of
             Browsing -> screenHelp (journal t)
             Filling kind _ ring fields picking -> case picking of
-                Just _ -> hintLine (keyHints (lookupKeys lang))
-                Nothing -> hintLine (keyHints (formKeys lang (isJust (lookupContext kind ring fields))))
+                Just _ -> hintParts (keyHints (lookupKeys lang))
+                Nothing -> hintParts (keyHints (formKeys lang (isJust (lookupContext kind ring fields))))
             Setting row draft -> settingsHelp (presentSettings (actorNames t) row draft)
             Viewing tab _ -> masterHelp (master t tab)
-            Exploring {} -> hintLine (keyHints (exploreKeys lang))
-            Explaining {} -> hintLine (keyHints (explainKeys lang))
-            Scheduling {} -> hintLine (keyHints (timelineKeys lang))
-            ConfirmingForm {} -> confirmApproveText lang
+            Exploring {} -> hintParts (keyHints (exploreKeys lang))
+            Explaining {} -> hintParts (keyHints (explainKeys lang))
+            Scheduling {} -> hintParts (keyHints (timelineKeys lang))
+            ConfirmingForm {} -> [confirmApproveText lang]
             ViewingFinance tab _ -> financeHelp (finance t tab)
             ViewingManagement tab _ selection -> msHelp (management t tab selection)
             Exporting state editor -> wzHelp (wizard t state editor)
-            Filtering _ _ -> filterLabelText lang
-            Confirming _ _ -> confirmApproveText lang
+            Filtering _ _ -> [filterLabelText lang]
+            Confirming _ _ -> [confirmApproveText lang]
         suggesting = \case
             Just (Suggesting n) -> Just n
             _ -> Nothing

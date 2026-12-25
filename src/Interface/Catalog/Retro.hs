@@ -26,10 +26,12 @@ module Interface.Catalog.Retro
     , bandClose
     , fillText
     , ellipsisText
+    , hintGap
     , overflowText
     , segmentGlyphs
     , zeroMark
     , actualMark
+    , scrollTrough
     , meterFullText
     , meterEmptyText
     )
@@ -76,6 +78,11 @@ meterEmpty = '░'
 fillChar = '─'
 
 
+-- | スクロールバーの、つまみ以外の部分。一覧の端まで続くことを示す。
+scrollTrough :: Char
+scrollTrough = '│'
+
+
 -- | 棒グラフ・スパークラインの8段階（低い順）。
 barLevels :: [Text]
 barLevels = map T.singleton "▁▂▃▄▅▆▇█"
@@ -88,6 +95,11 @@ fillText = "─"
 
 ellipsisText :: Text
 ellipsisText = "…"
+
+
+-- | 操作の案内どうしの間。
+hintGap :: Text
+hintGap = "   "
 
 
 axisMark = "│"
