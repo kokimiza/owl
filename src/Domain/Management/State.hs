@@ -7,6 +7,7 @@ module Domain.Management.State
     , findAllDimensions
     , findDepartment
     , findAllDepartments
+    , findDepartmentsKnownAs
     , findRecurring
     , findAllRecurring
     , findBudget
@@ -26,6 +27,7 @@ where
 import Data.Data (Data)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
+import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
@@ -119,6 +121,11 @@ findDepartment i = Map.lookup i . departments
 
 findAllDepartments :: ManagementState -> [Department]
 findAllDepartments = Map.elems . departments
+
+
+-- | 利用者が書いた名前の指す部門。二つ以上なら、どれを指すか決められない。
+findDepartmentsKnownAs :: Text -> ManagementState -> [Department]
+findDepartmentsKnownAs written = filter (isKnownAs written) . findAllDepartments
 
 
 findRecurring :: RecurringId -> ManagementState -> Maybe RecurringTransaction

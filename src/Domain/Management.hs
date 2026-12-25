@@ -74,6 +74,7 @@ module Domain.Management
     , findAllDimensions
     , findDepartment
     , findAllDepartments
+    , findDepartmentsKnownAs
     , findRecurring
     , findAllRecurring
     , findBudget

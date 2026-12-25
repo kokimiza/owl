@@ -41,8 +41,7 @@ import Domain.Management
     , departmentCode
     , departmentContent
     , departmentId
-    , departmentName
-    , findAllDepartments
+    , findDepartmentsKnownAs
     )
 import Domain.Management.Tags (DepartmentId)
 import Domain.Shared.DateRange (DateRange, mkDateRange)
@@ -104,15 +103,7 @@ resolveDateRange start end = maybe (Left [InvalidDateRange start end]) Right (mk
 
 -- | 部門はコードまたは名称（前後の空白を除いて完全一致）で指定する。同名が複数あれば曖昧として拒否する。
 resolveDepartment :: ManagementState -> Text -> Either [RequestError] DepartmentId
-resolveDepartment state raw = case matches of
-    [] -> Left [UnknownDepartment name]
+resolveDepartment state raw = case findDepartmentsKnownAs raw state of
+    [] -> Left [UnknownDepartment (T.strip raw)]
     [one] -> Right (departmentId one)
-    many -> Left [AmbiguousDepartment name (map (departmentCode . departmentContent) many)]
-    where
-        name = T.strip raw
-        matches =
-            [ d
-            | d <- findAllDepartments state
-            , departmentCode (departmentContent d) == name
-                || T.strip (departmentName (departmentContent d)) == name
-            ]
+    many -> Left [AmbiguousDepartment (T.strip raw) (map (departmentCode . departmentContent) many)]

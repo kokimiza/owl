@@ -320,6 +320,23 @@ spec = do
                 `shouldBe` Map.fromList [(bank, 1500), (sales, -1500)]
 
     describe "MG6〜MG8 部門階層" $ do
+        it "finds a department by its code or name, ignoring surrounding spaces, closed or not" $ do
+            let
+                closedState = runM emptyLedger (baseCommands <> [CloseDepartment deptLeaf2 (day 2027 3 31) why])
+                foundIn state name = map departmentId (findDepartmentsKnownAs name state)
+            foundIn baseState " D1 " `shouldBe` [deptLeaf]
+            foundIn baseState "第一営業部　" `shouldBe` [deptLeaf]
+            foundIn closedState "D2" `shouldBe` [deptLeaf2]
+            foundIn baseState "営業" `shouldBe` []
+            foundIn baseState "" `shouldBe` []
+        it "returns every department that answers to the name, so that the caller cannot pick one by chance" $ do
+            let
+                shared =
+                    runM
+                        emptyLedger
+                        (baseCommands <> [RegisterDepartment (mkId 700104) (DepartmentInput "D4" "D1" (day 2026 4 1))])
+            map departmentId (findDepartmentsKnownAs "D1" shared) `shouldBe` [deptLeaf, mkId 700104]
+
         it "MG6 循環する階層は拒否する" $ do
             decide
                 (ctxM emptyLedger)

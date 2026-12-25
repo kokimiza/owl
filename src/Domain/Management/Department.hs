@@ -10,6 +10,7 @@ module Domain.Management.Department
     , validateClosing
     , closed
     , isOpenOn
+    , isKnownAs
     )
 where
 
@@ -17,6 +18,8 @@ import Data.Data (Data)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
+
+import Data.Text qualified as T
 
 import Domain.Management.Error
 import Domain.Management.Tags
@@ -67,3 +70,11 @@ isOpenOn :: Day -> Department -> Bool
 isOpenOn day department =
     departmentOpenedOn (departmentContent department) <= day
         && all (day <=) (departmentClosedOn department)
+
+
+-- | 利用者が書いた名前が指す部門か：コードか名称が、前後の空白を除いて一致する。閉鎖した部門も指せる。
+isKnownAs :: Text -> Department -> Bool
+isKnownAs written department =
+    T.strip written `elem` map T.strip [departmentCode content, departmentName content]
+    where
+        content = departmentContent department
