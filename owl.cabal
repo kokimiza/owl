@@ -553,6 +553,7 @@ library
         Application.Port.Evidence.LinkEvidence
         Application.Port.Evidence.WaiveEvidence
         Infrastructure.Codec
+        Infrastructure.Codec.Stored
         Infrastructure.Codec.Redactable
         Infrastructure.Crypto
         Infrastructure.Crypto.KeyStore
