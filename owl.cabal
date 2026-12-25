@@ -270,6 +270,11 @@ library
         Query.SandboxView
         Query.ActorView
         Query.TracePart
+        Query.TracePart.Scope
+        Query.TracePart.Change
+        Query.TracePart.Source
+        Query.TracePart.Record
+        Query.TracePart.Book
         Query.Traceability
         Query.Traceability.Node
         Query.Traceability.Gap
