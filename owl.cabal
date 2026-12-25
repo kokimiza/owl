@@ -912,6 +912,11 @@ library
         Application.Port.Evidence.RedactValues
         Infrastructure.OpenBook
         Infrastructure.RuleData
+        Infrastructure.RuleData.Failure
+        Infrastructure.RuleData.Matcher
+        Infrastructure.RuleData.Table
+        Infrastructure.RuleData.Applicability
+        Infrastructure.RuleData.Value
         Interface.Preferences
         Interface.Catalog.Activity
         Interface.Catalog.Actor.Phone

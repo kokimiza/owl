@@ -16,80 +16,29 @@ module Infrastructure.RuleData
 where
 
 import Control.Exception (IOException, try)
-import Data.Char (isDigit)
 import Data.List (sort)
-import Data.Maybe (fromMaybe)
 import Data.Text (Text)
-import Data.Time.Calendar (Day)
 import System.Directory (listDirectory)
 import System.FilePath (takeDirectory, takeExtension, takeFileName, (</>))
-import Toml.Schema
-    ( FromValue (..)
-    , Matcher
-    , ParseTable
-    , Value'
-    , failAt
-    , listOf
-    , optKey
-    , optKeyOf
-    , parseTableFromValue
-    , reqKey
-    , reqKeyOf
-    )
+import Toml.Schema (FromValue (..))
 
 import Data.ByteString qualified as BS
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Toml qualified
 
-import Domain.Contract.Purpose (SettlementPurpose (..))
-import Domain.Deadline.Types (DeadlineCategory (..))
-import Domain.Evidence
-    ( AcquisitionMethod (..)
-    , DocumentKind
-    , documentKindCode
-    , standardDocumentKinds
-    )
 import Domain.LegalRule
-    ( Applicability (..)
-    , Condition (..)
-    , ConsumptionTaxStatus (..)
-    , DeadlineValue (..)
-    , EffectivePeriod (..)
-    , EvaluatorVersion (..)
-    , LegalRule (..)
-    , PeriodBasis (..)
-    , ReviewStatus (..)
-    , RuleError
-    , RuleException (..)
-    , RuleId
+    ( LegalRule (..)
     , RuleSet
     , RuleSetVersion
-    , RuleValue (..)
-    , RuleVersion
-    , Source (..)
-    , StartRule (..)
-    , TaxpayerType (..)
-    , mkRuleId
     , mkRuleSet
-    , mkRuleSetVersion
-    , mkRuleVersion
     , ruleIdText
     , ruleVersionNumber
     )
-import Domain.Shared.Money (functionalMoney)
 import Infrastructure.DataFile (findDataFile)
-
-import Domain.Deadline.Types qualified as Due
-
-
-data RuleDataError
-    = RuleDataUnreadable FilePath Text
-    | RuleFileInvalid FilePath [String]
-    | -- | ファイル名（@<rule-id>\@<version>.toml@）と内容の規則・版が合わない
-      RuleFileNameMismatch FilePath RuleId RuleVersion
-    | RuleSetInvalid [RuleError]
-    deriving stock (Eq, Show)
+import Infrastructure.RuleData.Applicability
+import Infrastructure.RuleData.Failure
+import Infrastructure.RuleData.Table
 
 
 ruleSetFile :: FilePath
@@ -152,226 +101,3 @@ strictly t = case Toml.decode t of
     Toml.Failure es -> Left es
     Toml.Success [] a -> Right a
     Toml.Success ws _ -> Left ws
-
-
-newtype SetFile = SetFile RuleSetVersion
-
-
-instance FromValue SetFile where
-    fromValue = parseTableFromValue (SetFile <$> reqKeyOf "version" (refine "rule set version" mkRuleSetVersion))
-
-
-newtype RuleFile = RuleFile LegalRule
-
-
-instance FromValue RuleFile where
-    fromValue = parseTableFromValue (RuleFile <$> ruleTable)
-
-
-ruleTable :: ParseTable l LegalRule
-ruleTable =
-    LegalRule
-        <$> reqKeyOf "id" (refine "rule id" mkRuleId)
-        <*> reqKeyOf "version" (refineInt "rule version" mkRuleVersion)
-        <*> optKey "title"
-        <*> (maybe (Applicability [] [] [] Nothing) unApplicability <$> optKey "applies-to")
-        <*> (unEffective <$> reqKey "effective")
-        <*> (maybe [] (map Condition) <$> optKey "preconditions")
-        <*> (unValue <$> reqKey "value")
-        <*> (maybe [] (map RuleException) <$> optKey "exceptions")
-        <*> (EvaluatorVersion <$> reqKey "evaluator")
-        <*> (unSource <$> reqKey "source")
-        <*> reqKeyOf
-            "review"
-            (enum "review" [("draft", Draft), ("primary-source-checked", PrimarySourceChecked)])
-
-
-newtype ApplicabilityTable = ApplicabilityTable {unApplicability :: Applicability}
-
-
-instance FromValue ApplicabilityTable where
-    fromValue =
-        parseTableFromValue
-            $ fmap ApplicabilityTable
-            $ Applicability
-                <$> (maybe [] (map unTaxpayer) <$> optKey "taxpayers")
-                <*> namesOf "documents" "document kind" documentKindNames
-                <*> namesOf "acquisitions" "acquisition method" acquisitionMethodNames
-                <*> optKeyOf
-                    "consumption-tax"
-                    (enum "consumption tax status" [("taxable", TaxableBusiness), ("exempt", ExemptBusiness)])
-        where
-            namesOf key what table = fromMaybe [] <$> optKeyOf key (listOf (const (enum what table)))
-
-
--- | 規則の対象にできる書類の種類の名前（自由記述の 'OtherBusinessDocument' は規則の対象にしない）。
-documentKindNames :: [(Text, DocumentKind)]
-documentKindNames = [(documentKindCode kind, kind) | kind <- standardDocumentKinds]
-
-
--- | 規則の対象にできる取得経路の名前（自由記述の 'OtherAcquisition' は規則の対象にしない）。
-acquisitionMethodNames :: [(Text, AcquisitionMethod)]
-acquisitionMethodNames =
-    [ ("electronic-transaction", ElectronicTransaction)
-    , ("email-attachment", EmailAttachment)
-    , ("email-body", EmailBody)
-    , ("web-download", WebDownload)
-    , ("e-invoice", EInvoice)
-    , ("paper-original", PaperOriginal)
-    , ("scanned-paper", ScannedPaper)
-    , ("manual-import", ManualImport)
-    , ("external-system-import", ExternalSystemImport)
-    ]
-
-
-newtype TaxpayerName = TaxpayerName {unTaxpayer :: TaxpayerType}
-
-
-instance FromValue TaxpayerName where
-    fromValue =
-        fmap TaxpayerName
-            . enum "taxpayer" [("individual", IndividualBusiness), ("corporation", Corporation)]
-
-
-newtype EffectiveTable = EffectiveTable {unEffective :: EffectivePeriod}
-
-
-instance FromValue EffectiveTable where
-    fromValue =
-        parseTableFromValue
-            $ fmap EffectiveTable
-            $ EffectivePeriod
-                <$> reqKey "enacted-on"
-                <*> reqKey "applies-from"
-                <*> (optKey "applies-until" :: ParseTable l (Maybe Day))
-
-
-newtype ValueTable = ValueTable {unValue :: RuleValue}
-
-
-instance FromValue ValueTable where
-    fromValue =
-        parseTableFromValue $
-            fmap ValueTable $
-                reqKey "kind" >>= \case
-                    "retention" -> RetentionPeriod <$> (unStart <$> reqKey "start") <*> reqKey "years"
-                    "percentage" -> Percentage <$> reqKeyOf "rate" decimal
-                    "threshold" -> Threshold . functionalMoney <$> reqKey "yen"
-                    "amount-cap" -> AmountCap . functionalMoney <$> reqKey "yen"
-                    "minimum-count" -> MinimumCount <$> reqKey "count"
-                    "flag" -> Flag <$> reqKey "flag"
-                    "allocation-order" ->
-                        AllocationOrder
-                            <$> reqKeyOf
-                                "order"
-                                (fmap (fmap unPurpose) . fromValue)
-                    "deadline" -> DeadlinePeriod <$> deadlineTable
-                    other -> fail ("unknown value kind " <> T.unpack (other :: Text))
-
-
-newtype PurposeName = PurposeName {unPurpose :: SettlementPurpose}
-
-
-instance FromValue PurposeName where
-    fromValue =
-        fmap PurposeName
-            . enum "purpose" [("fees", Fees), ("interest", Interest), ("principal", Principal)]
-
-
--- | 期限の規則の値（設計書 6.27）。区分は税務系だけを受け付ける。
-deadlineTable :: ParseTable l DeadlineValue
-deadlineTable =
-    DeadlineValue
-        <$> reqKeyOf
-            "category"
-            ( enum
-                "deadline category"
-                [("tax-filing", TaxFiling), ("tax-payment", TaxPayment), ("notification", Notification)]
-            )
-        <*> offsetTable
-        <*> (maybe False id <$> optKey "filing-extension")
-        <*> (maybe True id <$> optKey "defer-on-holiday")
-    where
-        offsetTable =
-            reqKey "offset" >>= \case
-                "months-after-period-end" -> Due.MonthsAfterPeriodEnd <$> reqKey "months"
-                "fixed-day-after-period-end" ->
-                    Due.FixedDayAfterPeriodEnd <$> reqKey "months" <*> reqKey "day"
-                "days-after-period-end" -> Due.DaysAfterPeriodEnd <$> reqKey "days"
-                "months-after-period-start" -> Due.MonthsAfterPeriodStart <$> reqKey "months"
-                other -> fail ("unknown deadline offset " <> T.unpack (other :: Text))
-
-
-newtype StartTable = StartTable {unStart :: StartRule}
-
-
-instance FromValue StartTable where
-    fromValue =
-        parseTableFromValue $
-            fmap StartTable $
-                reqKey "kind" >>= \case
-                    "day-after-in-next-year" -> DayAfterInNextYear <$> reqKey "month" <*> reqKey "day"
-                    "months-after-period-end" ->
-                        MonthsAfterPeriodEnd
-                            <$> reqKeyOf
-                                "basis"
-                                ( enum
-                                    "period basis"
-                                    [("business-year", BusinessYear), ("consumption-tax-period", ConsumptionTaxPeriod)]
-                                )
-                            <*> reqKey "months"
-                            <*> reqKey "filing-extension"
-                    other -> fail ("unknown start kind " <> T.unpack (other :: Text))
-
-
-newtype SourceTable = SourceTable {unSource :: Source}
-
-
-instance FromValue SourceTable where
-    fromValue =
-        parseTableFromValue
-            $ fmap SourceTable
-            $ Source
-                <$> reqKey "authority"
-                <*> reqKey "title"
-                <*> reqKey "url"
-                <*> reqKey "published-on"
-                <*> reqKey "provision"
-                <*> optKey "verified-on"
-
-
-valueAnnOf :: Value' l -> l
-valueAnnOf = Toml.valueAnn
-
-
-refine :: String -> (Text -> Maybe a) -> Value' l -> Matcher l a
-refine what f v = do
-    t <- fromValue v
-    maybe (failAt (valueAnnOf v) ("invalid " <> what <> ": " <> T.unpack t)) pure (f t)
-
-
-refineInt :: String -> (Int -> Maybe a) -> Value' l -> Matcher l a
-refineInt what f v = do
-    n <- fromValue v
-    maybe (failAt (valueAnnOf v) ("invalid " <> what <> ": " <> show n)) pure (f n)
-
-
-enum :: String -> [(Text, a)] -> Value' l -> Matcher l a
-enum what table v = do
-    t <- fromValue v
-    maybe (failAt (valueAnnOf v) ("unknown " <> what <> ": " <> T.unpack t)) pure (lookup t table)
-
-
--- | 10 進の文字列（例：@"0.8"@）を正確な有理数として読む。
-decimal :: Value' l -> Matcher l Rational
-decimal v = do
-    t <- fromValue v
-    case T.splitOn "." t of
-        [whole] | digits whole -> pure (fromInteger (readInteger whole))
-        [whole, fraction]
-            | digits whole && digits fraction ->
-                pure (fromInteger (readInteger (whole <> fraction)) / 10 ^ T.length fraction)
-        _ -> failAt (valueAnnOf v) ("invalid decimal: " <> T.unpack t)
-    where
-        digits s = not (T.null s) && T.all isDigit s
-        readInteger = T.foldl' (\n c -> n * 10 + toInteger (fromEnum c - fromEnum '0')) 0
