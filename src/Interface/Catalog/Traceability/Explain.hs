@@ -74,6 +74,7 @@ module Interface.Catalog.Traceability.Explain
     , relationClearsText
     , relationReconcilesWithText
     , relationReversesText
+    , relationTakesBackText
     , relationCorrectsText
     , relationSupersedesText
     , relationContributesToText
@@ -431,6 +432,10 @@ relationClearsText lang = relationClears (localeOf lang)
 
 relationReconcilesWithText :: Language -> Text
 relationReconcilesWithText lang = relationReconcilesWith (localeOf lang)
+
+
+relationTakesBackText :: Language -> Text
+relationTakesBackText lang = relationTakesBack (localeOf lang)
 
 
 relationReversesText :: Language -> Text

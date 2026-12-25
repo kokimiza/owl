@@ -238,6 +238,9 @@
   "relationReconcilesWith": {
     "text": "reconciles with"
   },
+  "relationTakesBack": {
+    "text": "start-of-period reversal of"
+  },
   "relationReverses": {
     "text": "reverses"
   },

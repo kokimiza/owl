@@ -29,6 +29,12 @@
     },
     "text": "reversed by {entry}"
   },
+  "takesBack": {
+    "$params": {
+      "entry": "Text"
+    },
+    "text": "start-of-period reversal of {entry}"
+  },
   "reverses": {
     "$params": {
       "entry": "Text"

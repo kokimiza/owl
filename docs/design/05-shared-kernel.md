@@ -162,11 +162,11 @@ data EntityRef
 
 data RelationKind
   = EvidencedBy | ObservedFrom | Identifies | DerivedFrom | Recognizes | Measures
-  | Settles | Allocates | Clears | ReconcilesWith | Reverses | Corrects
+  | Settles | Allocates | Clears | ReconcilesWith | Reverses | TakesBack | Corrects
   | Supersedes | ContributesTo
 ```
 
-関係種別は要件定義書 9.2 の 14 種をそのまま型にする。各関係の所有者と向きは 6.13.1 で定める。
+関係種別は要件定義書 9.2 の 15 種をそのまま型にする。各関係の所有者と向きは 6.13.1 で定める。
 
 ## 5.6. 検証結果
 

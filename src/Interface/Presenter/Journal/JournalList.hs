@@ -158,6 +158,7 @@ toView lang state row =
         relation = case (bookReversedBy row, bookOrigin row) of
             (Just r, _) -> [say (ReversedBy (display r))]
             (Nothing, ReversalOf e _) -> [say (Reverses (display e))]
+            (Nothing, ScheduledReversalOf e) -> [say (TakesBack (display e))]
             (Nothing, CorrectionOf e _ _) -> [say (Corrects (display e))]
             (Nothing, AdjustmentOf e _) -> [say (Adjusts (display e))]
             _ -> []

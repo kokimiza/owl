@@ -238,6 +238,9 @@
   "relationReconcilesWith": {
     "text": "照合"
   },
+  "relationTakesBack": {
+    "text": "期首の取崩し"
+  },
   "relationReverses": {
     "text": "取消"
   },

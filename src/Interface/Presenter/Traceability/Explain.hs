@@ -446,6 +446,7 @@ relationWord lang = \case
     Clears -> relationClearsText lang
     ReconcilesWith -> relationReconcilesWithText lang
     Reverses -> relationReversesText lang
+    TakesBack -> relationTakesBackText lang
     Corrects -> relationCorrectsText lang
     Supersedes -> relationSupersedesText lang
     ContributesTo -> relationContributesToText lang

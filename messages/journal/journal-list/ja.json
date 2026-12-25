@@ -20,6 +20,12 @@
   "reversedBy": {
     "text": "{entry} で取消"
   },
+  "takesBack": {
+    "$params": {
+      "entry": "Text"
+    },
+    "text": "{entry} の期首の取崩し"
+  },
   "reverses": {
     "text": "{entry} の取消"
   },

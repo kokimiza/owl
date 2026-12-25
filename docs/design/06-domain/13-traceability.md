@@ -17,6 +17,7 @@
 | Clears | 消込 | 両明細 | Clearing | 合計 | appliedOn |
 | ReconcilesWith | 観測情報 | 仕訳明細 | Reconciliation.pairs | 明細額 | 照合確定 Tx |
 | Reverses | 反対仕訳 | 元仕訳 | JournalEntry.origin | — | 会計日 |
+| TakesBack | 期首の取崩しの仕訳 | 元仕訳 | JournalEntry.origin | — | 会計日 |
 | Corrects | 訂正仕訳／事実の改訂／新消込 | 元の記録 | 各集約 | — | — |
 | Supersedes | 新判断／新方針版／新証憑／再締め | 旧 | 各集約 | — | — |
 | ContributesTo | 仕訳明細 | 報告の表示行 | Figure.contributions（計算時） | 寄与額 | 報告範囲 |
@@ -42,7 +43,7 @@ edges :: BookState -> [Edge]                          -- 全関係の導出
 ## 6.13.2. 関係の妥当性
 
 - 参照先の存在は decide で確認する。読込後は `CHK-INT-03` で再確認する（FR-TRC-006）。
-- 循環の可否は関係ごとに定める（FR-TRC-007）：`Reverses`, `Corrects`, `Supersedes`, `DerivedFrom`, `Allocates`, `Settles` は自己参照と循環を禁止する（生成時に「既存の記録のみを参照できる」ことで構造上保証し、さらに検証する）。`RelatedTo`（FactLink）は対称関係であり循環の概念を持たない。
+- 循環の可否は関係ごとに定める（FR-TRC-007）：`Reverses`, `TakesBack`, `Corrects`, `Supersedes`, `DerivedFrom`, `Allocates`, `Settles` は自己参照と循環を禁止する（生成時に「既存の記録のみを参照できる」ことで構造上保証し、さらに検証する）。`RelatedTo`（FactLink）は対称関係であり循環の概念を持たない。
 
 ## 6.13.3. 探索
 

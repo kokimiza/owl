@@ -1541,6 +1541,7 @@ relationCode = \case
     Clears -> "clears"
     ReconcilesWith -> "reconciles-with"
     Reverses -> "reverses"
+    TakesBack -> "takes-back"
     Corrects -> "corrects"
     Supersedes -> "supersedes"
     ContributesTo -> "contributes-to"

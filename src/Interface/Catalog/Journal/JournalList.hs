@@ -43,6 +43,7 @@ data JournalText
     | StatusText EntryStatus
     | ReversedBy Text
     | Reverses Text
+    | TakesBack Text
     | Corrects Text
     | Adjusts Text
     | SummaryText Int Text Text
@@ -69,6 +70,7 @@ journalText lang = \case
     StatusText Draft -> statusDraft locale
     ReversedBy e -> reversedBy locale e
     Reverses e -> reverses locale e
+    TakesBack e -> takesBack locale e
     Corrects e -> corrects locale e
     Adjusts e -> adjusts locale e
     SummaryText n d c -> summary locale n d c

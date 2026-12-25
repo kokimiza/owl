@@ -161,6 +161,8 @@ data RelationKind
     | Clears
     | ReconcilesWith
     | Reverses
+    | -- | 見越・繰延の期首の取崩し。誤りを正す取消（'Reverses'）とは別（FR-MGT-004）
+      TakesBack
     | Corrects
     | Supersedes
     | ContributesTo
@@ -707,7 +709,7 @@ edgeGroups =
                     Journal.FromAllocation _ _ -> []
                     Journal.FromSchedule _ _ -> []
                     Journal.ScheduledReversalOf original ->
-                        [ (mkEdge Reverses (entity (RefJournal (Journal.entryId entry))) (entity (RefJournal original))) {
+                        [ (mkEdge TakesBack (entity (RefJournal (Journal.entryId entry))) (entity (RefJournal original))) {
                             edgeEffectiveOn = Just (Journal.accountingDate entry)
                             }
                         ]
@@ -1208,6 +1210,8 @@ originGaps = \case
     Journal.AdjustmentOf _ _ -> []
     Journal.FromRecurrence occurrence -> [RecurrenceWithoutDecision occurrence]
     Journal.FromSchedule contract _ -> [ScheduleWithoutDecision contract]
+    -- 根拠は、取り崩す元の仕訳から辿れる
+    Journal.ScheduledReversalOf _ -> []
     _ -> [NoDecision]
 
 
@@ -1452,6 +1456,7 @@ provenance projection root =
                         `elem` [ ContributesTo
                                , BelongsTo
                                , DerivedFrom
+                               , TakesBack
                                , Recognizes
                                , Measures
                                , EvidencedBy
@@ -1471,6 +1476,7 @@ provenance projection root =
         relationPriority = \case
             BelongsTo -> 0 :: Int
             DerivedFrom -> 1
+            TakesBack -> 1
             Recognizes -> 2
             Measures -> 2
             Identifies -> 3
@@ -1526,4 +1532,4 @@ traceProblems projection =
                 CyclicSCC ns -> [ns]
                 AcyclicSCC _ -> []
             ]
-        acyclicRelations = [Reverses, Corrects, Supersedes, DerivedFrom, Allocates, Settles, Modifies]
+        acyclicRelations = [Reverses, TakesBack, Corrects, Supersedes, DerivedFrom, Allocates, Settles, Modifies]
