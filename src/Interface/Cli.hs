@@ -41,6 +41,7 @@ module Interface.Cli
     , Launch (..)
     , NetworkChoice (..)
     , LaunchError (..)
+    , Misuse (..)
     , Command (..)
     , TraceAction (..)
     , GraphFilter (..)
@@ -574,6 +575,25 @@ data LaunchError
     | BadAddress Text
     | -- | サブコマンドの引数が足りない・多すぎる・組み合わせられない
       CommandUsage Command
+    | -- | 'CommandUsage' に、直すところと、当てはまる書き方を付けたもの（"Interface.Cli.Diagnosis"）
+      Misused Misuse [Text]
+    deriving stock (Eq, Show)
+
+
+-- | サブコマンドの引数の、直すところ。
+data Misuse
+    = -- | 誤りではなく、書き方を尋ねている（@--help@）
+      HelpAsked
+    | -- | この書き方では使わないオプション
+      NotUsedHere Text
+    | -- | 値のないオプション
+      NeedsValue Text
+    | -- | 足りないオプション
+      NeedsOptions (NonEmpty Text)
+    | -- | 値の形か、ほかのオプションとの組み合わせが違うオプションとその値
+      RefusesValue Text Text
+    | -- | 当てはまる書き方がない
+      NoSuchForm
     deriving stock (Eq, Show)
 
 
@@ -830,8 +850,6 @@ parseArguments = \case
                 `elem` [ "--name"
                        , "--entity"
                        , "--fy-start"
-                       , "--chart"
-                       , "--policy"
                        , "--office-name"
                        , "--office-address"
                        , "--office-opened-on"

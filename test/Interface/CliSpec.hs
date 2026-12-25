@@ -48,8 +48,7 @@ spec = describe "parseLaunch" $ do
     it "UX-019 names an unknown command and shows usage in Japanese" $ do
         launchErrorText Japanese (UnknownCommand "unknowncmd")
             `shouldSatisfy` T.isInfixOf "unknowncmd"
-        usageText Japanese `shouldSatisfy` T.isInfixOf "inspection|hledger|beancount|advisor"
-        usageText Japanese `shouldSatisfy` T.isInfixOf "[--format csv|json|text|hledger|beancount]"
+        usageText Japanese `shouldSatisfy` T.isInfixOf "owl export inspection [--format json|text]"
     describe "UX-001 UX-012 options the command does not use" do
         it "refuses an option the command accepts elsewhere but ignores here, instead of dropping it" do
             parseInvocation ["trace", "JE-12345678", "--depth", "3"] `shouldBe` Left (UnusedOption "--depth")

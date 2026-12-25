@@ -69,7 +69,7 @@ import Data.Time.Clock (UTCTime, diffUTCTime, getCurrentTime)
 import Data.Time.LocalTime (TimeZone, getZonedTime, localDay, zonedTimeToLocalTime, zonedTimeZone)
 import Data.UUID.Types (UUID)
 import Data.Version (showVersion)
-import System.Exit (ExitCode (..), exitFailure, exitWith)
+import System.Exit (ExitCode (..), exitFailure, exitSuccess, exitWith)
 import System.FilePath (takeDirectory, (</>))
 import System.IO (hPutStrLn, stderr)
 
@@ -122,11 +122,11 @@ import Interface.Catalog.Keys
     , wizardKeys
     )
 import Interface.Catalog.Language (Language)
-import Interface.Catalog.Launch (deviceUnusableText, launchErrorText, usageText)
+import Interface.Catalog.Launch (deviceUnusableText, helpHintText, launchErrorText, usageText)
 import Interface.Catalog.Retro (blankChar)
 import Interface.Catalog.Search.Explore (noAnswerText, queryLabelText, selectedMarkText, titleText)
 import Interface.Catalog.Traceability.Explain (explainHeadingText)
-import Interface.Cli (LaunchError, defaultExploreLimit)
+import Interface.Cli (LaunchError (..), Misuse (..), defaultExploreLimit)
 import Interface.Controller.Book.CreateBook (bookFields, bookUseCase)
 import Interface.Controller.Book.Recovery (recoveryFields)
 import Interface.Controller.Export.Wizard
@@ -1558,12 +1558,15 @@ showUsage = do
     putStrLn (T.unpack (usageText lang))
 
 
--- | 起動の引数の誤りを、利用者が選んだ言語で示して終わる。
+-- | 起動の引数の誤りを、利用者が選んだ言語で示して終わる（使い方を尋ねただけなら成功とする）。
 failLaunch :: LaunchError -> IO a
 failLaunch e = do
     lang <- loadLanguage
-    traverse_ (hPutStrLn stderr . T.unpack) [launchErrorText lang e, usageText lang]
-    exitWith (ExitFailure 2)
+    case e of
+        Misused HelpAsked _ -> putStrLn (T.unpack (launchErrorText lang e)) *> exitSuccess
+        _ -> do
+            traverse_ (hPutStrLn stderr . T.unpack) [launchErrorText lang e, helpHintText lang]
+            exitWith (ExitFailure 2)
 
 
 -- | この端末の ID を使えないことを示して終わる（終了コード 4：環境の失敗）。

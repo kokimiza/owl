@@ -2,7 +2,11 @@
   "deviceUnusable": { "text": "この端末の ID を読めないか、作れません：{path}。ファイルを確かめてください（黙って作り直しません）。" },
   "error": {
     "badAddress": { "text": "192.168.1.20:4433 や [2001:db8::1]:4433 のようなポート付きのアドレスではありません：{address}" },
-    "commandUsage": { "text": "使い方：{usage}" },
+    "notUsedHere": { "text": "{option} は、この書き方では使えません（何もしていません）。" },
+    "needsValue": { "text": "{option} には値が必要です（何もしていません）。" },
+    "needsOptions": { "text": "次のオプションが必要です：{options}（何もしていません）。" },
+    "refusesValue": { "text": "{option} {value} は受け付けられません。値の書き方か、ほかのオプションとの組み合わせを確かめてください（何もしていません）。" },
+    "noSuchForm": { "text": "この書き方のコマンドはありません（何もしていません）。" },
     "conflictingOptions": { "text": "--offline・--network-demo・--listen/--dial は組み合わせられません。--listen は一度だけです" },
     "extraArgument": { "text": "開ける帳簿のフォルダは一つです：{argument}" },
     "missingValue": { "text": "{option} には 192.168.1.20:4433 や [2001:db8::1]:4433 のようなアドレスが必要です" },
@@ -14,5 +18,8 @@
     "duplicateOption": { "text": "{option} が二度以上あり、一つしか使われません。一度だけ指定してください（何もしていません）" },
     "unusedOption": { "text": "このコマンドは {option} を使いません。外すか、コマンドを確かめてください（何もしていません）" }
   },
+  "formsHeading": { "text": "書き方：" },
+  "termLine": { "text": "{name}：{definition}" },
+  "helpHint": { "text": "すべてのコマンドは owl --help、一つのコマンドの書き方は owl <コマンド> --help で確かめられます。" },
   "usageHeading": { "text": "使い方：owl [--offline | --network-demo] [--listen アドレス] [--dial アドレス]... [帳簿のフォルダ]" }
 }

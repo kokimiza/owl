@@ -8,9 +8,24 @@
       "$params": { "address": "Text" },
       "text": "not an address with a port, such as 192.168.1.20:4433 or [2001:db8::1]:4433: {address}"
     },
-    "commandUsage": {
-      "$params": { "usage": "Text" },
-      "text": "usage: {usage}"
+    "notUsedHere": {
+      "$params": { "option": "Text" },
+      "text": "{option} cannot be used in this form (nothing was done)."
+    },
+    "needsValue": {
+      "$params": { "option": "Text" },
+      "text": "{option} needs a value (nothing was done)."
+    },
+    "needsOptions": {
+      "$params": { "options": "Text" },
+      "text": "These options are required: {options} (nothing was done)."
+    },
+    "refusesValue": {
+      "$params": { "option": "Text", "value": "Text" },
+      "text": "{option} {value} is not accepted. Check how the value is written and which options it can be combined with (nothing was done)."
+    },
+    "noSuchForm": {
+      "text": "There is no such form of this command (nothing was done)."
     },
     "conflictingOptions": { "text": "--offline, --network-demo and --listen/--dial cannot be combined, and --listen is given once" },
     "extraArgument": {
@@ -37,6 +52,16 @@
       "$params": { "option": "Text" },
       "text": "this command does not use {option}; remove it or check the command (nothing was done)"
     }
+  },
+  "formsHeading": {
+    "text": "usage:"
+  },
+  "termLine": {
+    "$params": { "definition": "Text", "name": "Text" },
+    "text": "{name}: {definition}"
+  },
+  "helpHint": {
+    "text": "owl --help lists every command, and owl COMMAND --help shows the forms of one command."
   },
   "usageHeading": { "text": "usage: owl [--offline | --network-demo] [--listen ADDR] [--dial ADDR]... [BOOK_FOLDER]" }
 }

@@ -39,6 +39,7 @@ import Interface.Cli
     , Service (..)
     , parseCommand
     )
+import Interface.Cli.Diagnosis (explainMisuse)
 import Interface.Maintenance
     ( Component (..)
     , Environment (..)
@@ -58,7 +59,8 @@ import Query.NetworkPulse (EngineStop, Telemetry)
 main :: IO ()
 main = do
     forceUtf8
-    (subject, invocation) <- either failLaunch pure . parseCommand =<< getArgs
+    args <- getArgs
+    (subject, invocation) <- either (failLaunch . explainMisuse args) pure (parseCommand args)
     when (invocation == ShowHelp) (showUsage >> exitSuccess)
     -- 診断は端末の ID が読めなくても行う（読めないこと自体を示す）
     case invocation of

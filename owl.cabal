@@ -620,8 +620,10 @@ library
         Interface.View.Network.Pulse
         Interface.Cli
         Interface.Cli.Args
+        Interface.Cli.Diagnosis
         Interface.Cli.Listing
         Interface.Cli.Operation
+        Interface.Cli.Usage
         Interface.Catalog.Deadline.ReopenDeadline
         Interface.Catalog.Deadline.CompleteDeadline
         Interface.Catalog.Contract.UnlinkContractEvidence
@@ -1118,6 +1120,8 @@ test-suite owl-test
         Interface.LiteralSpec
         LayerSpec
         Interface.CliSpec
+        Interface.Cli.DiagnosisSpec
+        Interface.Cli.UsageSpec
         Interface.Catalog.Failure.RuleSpec
         Interface.Catalog.TokenSpec
         Interface.Utf8Spec
