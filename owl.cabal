@@ -39,6 +39,7 @@ library
         Domain.Shared.Epoch
         Domain.Book.Account
         Domain.Contract
+        Domain.Contract.Schedule
         Domain.AgentActor
         Domain.TaxReturn
         Domain.ProductionProject
@@ -957,6 +958,7 @@ test-suite owl-test
         Domain.Book.AccountSpec
         Domain.Book.SubaccountSpec
         Domain.ContractSpec
+        Domain.Contract.ScheduleSpec
         Domain.Master.CounterpartySpec
         Domain.Master.JournalTemplateSpec
         Domain.DeadlineSpec
