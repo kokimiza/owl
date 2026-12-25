@@ -468,6 +468,47 @@ recordClassification =
                 ]
             )
         ,
+            ( "Domain.Contract.Purpose.SettlementPurpose"
+            , fields
+                [ ("Fees", ExportField)
+                , ("Interest", ExportField)
+                , ("Principal", ExportField)
+                ]
+            )
+        ,
+            ( "Domain.Contract.Schedule.LineKey"
+            , fields
+                [ ("Installment", ExportField)
+                , ("OpeningInterest", ExportField)
+                , ("PrepaymentLine", ExportField)
+                ]
+            )
+        ,
+            ( "Domain.Contract.Settlement.AllocationBasis"
+            , fields
+                [ ("AgreedByParties", ExportField)
+                , ("AgreedInContract", ExportField)
+                , ("StatutoryOrder", ExportField)
+                ]
+            )
+        ,
+            ( "Domain.Contract.Settlement.Settlement"
+            , fields
+                [ ("settledBy", ExportField)
+                , ("settledLine", ExportField)
+                , ("settlementBasis", ExportField)
+                , ("settlementParts", ExportField)
+                ]
+            )
+        ,
+            ( "Domain.Contract.Settlement.SettlementPart"
+            , fields
+                [ ("partAmount", ExportField)
+                , ("partLine", ExportField)
+                , ("partPurpose", ExportField)
+                ]
+            )
+        ,
             ( "Domain.Contract.Schedule.Amendment"
             , fields
                 [ ("PrincipalPrepaid", ExportField)
@@ -628,6 +669,7 @@ recordClassification =
                 [ ("contractContent", ExportField)
                 , ("contractEvidence", ExportField)
                 , ("contractId", ExportField)
+                , ("contractSettlements", ExportField)
                 , ("contractTerms", ExportField)
                 , ("terminatedOn", ExportField)
                 ]
@@ -1341,7 +1383,8 @@ recordClassification =
         ,
             ( "Domain.LegalRule.RuleValue"
             , fields
-                [ ("AmountCap", ExportField)
+                [ ("AllocationOrder", ExportField)
+                , ("AmountCap", ExportField)
                 , ("DeadlinePeriod", ExportField)
                 , ("Flag", ExportField)
                 , ("MinimumCount", ExportField)

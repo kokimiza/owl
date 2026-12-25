@@ -42,6 +42,7 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Toml qualified
 
+import Domain.Contract.Purpose (SettlementPurpose (..))
 import Domain.Deadline.Types (DeadlineCategory (..))
 import Domain.Evidence
     ( AcquisitionMethod (..)
@@ -259,8 +260,22 @@ instance FromValue ValueTable where
                     "amount-cap" -> AmountCap . Money JPY <$> reqKey "yen"
                     "minimum-count" -> MinimumCount <$> reqKey "count"
                     "flag" -> Flag <$> reqKey "flag"
+                    "allocation-order" ->
+                        AllocationOrder
+                            <$> reqKeyOf
+                                "order"
+                                (fmap (fmap unPurpose) . fromValue)
                     "deadline" -> DeadlinePeriod <$> deadlineTable
                     other -> fail ("unknown value kind " <> T.unpack (other :: Text))
+
+
+newtype PurposeName = PurposeName {unPurpose :: SettlementPurpose}
+
+
+instance FromValue PurposeName where
+    fromValue =
+        fmap PurposeName
+            . enum "purpose" [("fees", Fees), ("interest", Interest), ("principal", Principal)]
 
 
 -- | 期限の規則の値（設計書 6.27）。区分は税務系だけを受け付ける。

@@ -835,5 +835,8 @@
   },
   "cellSignNote": {
     "text": "金額は、借方残高を正、貸方残高を負で示しています。"
+  },
+  "cellAllocationOrderValue": {
+    "text": "費用・利息・元本の順"
   }
 }

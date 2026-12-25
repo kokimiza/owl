@@ -954,6 +954,7 @@ originKindCode = \case
     FromRecurrence _ -> "recurrence"
     ScheduledReversalOf _ -> "scheduled-reversal"
     FromAllocation _ _ -> "allocation"
+    FromSchedule _ _ -> "schedule"
 
 
 originRelated :: Origin -> Maybe EntryId

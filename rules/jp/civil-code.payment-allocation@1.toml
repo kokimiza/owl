@@ -1,0 +1,23 @@
+# 元本のほか利息と費用を支払うべき場合に、足りない額が支払われたときの充当の順序。当事者の合意があれば第490条によりその順序による。
+# 2020-04-01 より前の弁済と、同日より前に生じた債務の弁済は改正前の規定による（附則第25条。改正前の第491条も同じ順序）。
+id = "civil-code.payment-allocation"
+version = 1
+title = "弁済の充当の順序"
+review = "primary-source-checked"
+evaluator = 1
+
+[effective]
+enacted-on = 2020-04-01
+applies-from = 2020-04-01
+
+[value]
+kind = "allocation-order"
+order = ["fees", "interest", "principal"]
+
+[source]
+authority = "e-Gov 法令検索（デジタル庁）"
+title = "民法（明治二十九年法律第八十九号）"
+url = "https://laws.e-gov.go.jp/law/129AC0000000089"
+published-on = 1896-04-27
+provision = "第489条第1項（合意がある場合は第490条）"
+verified-on = 2026-12-25

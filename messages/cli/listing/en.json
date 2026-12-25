@@ -835,5 +835,8 @@
   },
   "cellSignNote": {
     "text": "Amounts are positive for debit balances and negative for credit balances."
+  },
+  "cellAllocationOrderValue": {
+    "text": "costs, then interest, then principal"
   }
 }

@@ -14,15 +14,15 @@ cid = mkId
 
 
 ctx :: ContractContext
-ctx = ContractContext (const True) (const True) (const (Just True))
+ctx = ContractContext (const True) (const True) (const (Just True)) (const Nothing) (const Nothing)
 
 
 noCounterpartyCtx :: ContractContext
-noCounterpartyCtx = ContractContext (const False) (const True) (const (Just True))
+noCounterpartyCtx = ContractContext (const False) (const True) (const (Just True)) (const Nothing) (const Nothing)
 
 
 noEvidenceCtx :: ContractContext
-noEvidenceCtx = ContractContext (const True) (const False) (const (Just True))
+noEvidenceCtx = ContractContext (const True) (const False) (const (Just True)) (const Nothing) (const Nothing)
 
 
 rent :: ContractInput

@@ -1,169 +1,509 @@
 {
-  "accountAdded": {"text": "科目の追加"},
-  "accountDeactivated": {"text": "科目の無効化"},
-  "accountMoved": {"text": "科目の移動"},
-  "accountReactivated": {"text": "科目の再有効化"},
-  "accountRenamed": {"text": "科目の名称の変更"},
-  "actorCredentialsReset": {"text": "パスキーの再設定"},
-  "actorInvited": {"text": "利用者の招待"},
-  "actorJoined": {"text": "利用者の参加"},
-  "actorRegistered": {"text": "利用者の登録"},
-  "actorRetired": {"text": "利用者の停止"},
-  "actorRoleChanged": {"text": "利用者の権限の変更"},
-  "actorSignedIn": {"text": "サインイン"},
-  "actorSignedOut": {"text": "サインアウト"},
-  "agentDraftApproved": {"text": "エージェントの下書きの承認"},
-  "agentDraftRejected": {"text": "エージェントの下書きの却下"},
-  "agentDrafted": {"text": "エージェントの下書き"},
-  "agentRegistered": {"text": "エージェントの登録"},
-  "agentRevokedEvent": {"text": "エージェントの失効"},
-  "agentSuspendedEvent": {"text": "エージェントの停止"},
-  "allocationVersionAdopted": {"text": "配賦基準の採用"},
-  "approvalPolicyChanged": {"text": "承認の要否の変更"},
-  "assessmentConfirmed": {"text": "評価の確定"},
-  "assessmentProposed": {"text": "評価の提案"},
-  "assessmentSuperseded": {"text": "評価の改訂"},
-  "assessmentWithdrawn": {"text": "評価の提案の取り下げ"},
-  "assetDisposed": {"text": "資産の処分"},
-  "assetEstimateRevised": {"text": "資産の見積りの変更"},
-  "assetValuationEstablished": {"text": "資産の評価の設定"},
-  "availabilityObserved": {"text": "原本の所在の確認"},
-  "axisRequirementSet": {"text": "分析軸の要否の設定"},
-  "bookCreated": {"text": "帳簿の作成"},
-  "bookSettingChanged": {"text": "帳簿の設定の変更"},
-  "budgetEditionRecorded": {"text": "予算の版の記録"},
-  "clearingCancelled": {"text": "消込の取消"},
-  "clearingRecorded": {"text": "消込の記録"},
-  "closureRecorded": {"text": "廃業の記録"},
-  "complianceAssessed": {"text": "保存要件の評価"},
-  "consumptionTaxMethodSelected": {"text": "消費税の計算方式の選択"},
-  "contractChanged": {"text": "契約の変更"},
-  "contractEvidenceLinked": {"text": "契約と証憑の関連付け"},
-  "contractEvidenceUnlinked": {"text": "契約と証憑の関連付けの解除"},
-  "contractRegistered": {"text": "契約の登録"},
-  "contractTerminated": {"text": "契約の終了"},
-  "contractTermsAgreed": {"text": "返済の条件の登録"},
-  "contractTermsAmended": {"text": "返済の条件の変更"},
-  "prepaymentAgreed": {"text": "繰上返済の記録"},
-  "counterpartyChanged": {"text": "取引先の変更"},
-  "counterpartyDeactivated": {"text": "取引先の無効化"},
-  "counterpartyReactivated": {"text": "取引先の再有効化"},
-  "counterpartyRegistered": {"text": "取引先の登録"},
-  "credentialAdded": {"text": "パスキーの追加"},
-  "credentialRevoked": {"text": "パスキーの失効"},
-  "dataKeyRotated": {"text": "鍵の更新"},
-  "deadlineCompleted": {"text": "期限の完了"},
-  "deadlineReopened": {"text": "期限の完了の取消"},
-  "decisionConfirmed": {"text": "判断の確定"},
-  "decisionProposalWithdrawn": {"text": "判断の提案の取り下げ"},
-  "decisionProposed": {"text": "判断の提案"},
-  "decisionSuperseded": {"text": "判断の改訂"},
-  "departmentClosed": {"text": "部門の廃止"},
-  "departmentRegistered": {"text": "部門の登録"},
-  "differenceJustified": {"text": "照合の差額の説明"},
-  "dimensionDeactivated": {"text": "分析軸の無効化"},
-  "dimensionRegistered": {"text": "分析軸の登録"},
-  "dimensionValueAdded": {"text": "分析軸の値の追加"},
-  "dimensionValueChanged": {"text": "分析軸の値の変更"},
-  "documentFieldsConfirmed": {"text": "記載事項の確認"},
-  "documentFieldsExtracted": {"text": "記載事項の読み取り"},
-  "draftFactDiscarded": {"text": "下書きの事実の破棄"},
-  "draftFactEdited": {"text": "下書きの事実の編集"},
-  "evidenceAcquired": {"text": "証憑の取得"},
-  "evidenceClassified": {"text": "証憑の保存区分の分類"},
-  "evidenceCounterpartyChanged": {"text": "証憑の取引先の変更"},
-  "evidenceLinked": {"text": "証憑の関連付け"},
-  "evidenceSuperseded": {"text": "証憑の差し替え"},
-  "evidenceUnlinked": {"text": "証憑の関連付けの解除"},
-  "evidenceVerified": {"text": "原本の検証"},
-  "evidenceWaived": {"text": "証憑がない理由の記録"},
-  "evidenceWaiverRevoked": {"text": "証憑がない理由の取消"},
-  "evidenceWithdrawn": {"text": "証憑の取り下げ"},
-  "factConfirmed": {"text": "事実の確定"},
-  "factLinkRevoked": {"text": "事実の関連付けの解除"},
-  "factRecorded": {"text": "事実の記録"},
-  "factRetracted": {"text": "事実の取消"},
-  "factRevised": {"text": "事実の改訂"},
-  "factsLinked": {"text": "事実の関連付け"},
-  "fiscalYearAdded": {"text": "会計年度の追加"},
-  "fiscalYearChangeRecorded": {"text": "会計年度の変更の記録"},
-  "fiscalYearClosed": {"text": "年度の締め"},
-  "fiscalYearReopened": {"text": "年度の締めの取消"},
-  "goingConcernAssessmentRecorded": {"text": "事業の継続の評価の記録"},
-  "hierarchyVersionAdopted": {"text": "部門の階層の採用"},
-  "importProfileDefined": {"text": "取込の設定の定義"},
-  "inspectionExported": {"text": "税務調査向けの書き出し"},
-  "itemsPaired": {"text": "照合の明細の対応付け"},
-  "itemsUnpaired": {"text": "照合の明細の対応の解除"},
-  "journalDraftDiscarded": {"text": "仕訳の下書きの破棄"},
-  "journalDraftEdited": {"text": "仕訳の下書きの編集"},
-  "journalDrafted": {"text": "仕訳の下書き"},
-  "journalPosted": {"text": "仕訳の転記"},
-  "journalTemplateChanged": {"text": "仕訳辞書の変更"},
-  "journalTemplateDeactivated": {"text": "仕訳辞書の無効化"},
-  "journalTemplateReactivated": {"text": "仕訳辞書の再有効化"},
-  "journalTemplateRegistered": {"text": "仕訳辞書の登録"},
-  "labelAttached": {"text": "ラベルの付与"},
-  "lineTagsReassigned": {"text": "明細の分析軸の付け直し"},
-  "locationRegistered": {"text": "原本の所在の登録"},
-  "locationRemoved": {"text": "原本の所在の削除"},
-  "matchCandidateRejected": {"text": "照合の候補の却下"},
-  "obligationEstablished": {"text": "保存義務の記録"},
-  "obligationReleased": {"text": "保存義務の終了"},
-  "observationIdentified": {"text": "取込明細と事実の対応付け"},
-  "observationIgnored": {"text": "取込明細の対象外の記録"},
-  "observationMarkedDuplicate": {"text": "取込明細の重複の記録"},
-  "observationUnresolved": {"text": "取込明細の対応の取消"},
-  "officeChanged": {"text": "拠点の変更"},
-  "officeClosed": {"text": "拠点の閉鎖"},
-  "officeRegistered": {"text": "拠点の登録"},
-  "organizationCreated": {"text": "組織の作成"},
-  "originalRedacted": {"text": "原本の抹消"},
-  "ownerRecovered": {"text": "所有者の復旧"},
-  "peerAdded": {"text": "端末の追加"},
-  "peerInvitationFailed": {"text": "端末の招待の失敗"},
-  "peerInvited": {"text": "端末の招待"},
-  "peerRevoked": {"text": "端末の失効"},
-  "peerRoleChanged": {"text": "端末の権限の変更"},
-  "periodClosed": {"text": "月次の締め"},
-  "periodProfileCorrected": {"text": "課税期間の属性の訂正"},
-  "periodProfileRecorded": {"text": "課税期間の属性の記録"},
-  "periodReopened": {"text": "月次の締めの取消"},
-  "policyVersionAdopted": {"text": "会計方針の採用"},
-  "practiceDeclared": {"text": "保存の運用の申告"},
-  "preservationRecorded": {"text": "保存措置の記録"},
-  "primaryOfficeChanged": {"text": "主たる拠点の変更"},
-  "productionCostRecorded": {"text": "制作プロジェクトの原価の記録"},
-  "productionProjectAbandoned": {"text": "制作プロジェクトの中止"},
-  "productionProjectCompleted": {"text": "制作プロジェクトの完成"},
-  "productionProjectRegistered": {"text": "制作プロジェクトの登録"},
-  "productionProjectReleased": {"text": "制作プロジェクトの公開"},
-  "reconciliationConfirmed": {"text": "照合の確定"},
-  "reconciliationStarted": {"text": "照合の開始"},
-  "recurringAmountChanged": {"text": "定期取引の金額の変更"},
-  "recurringRegistered": {"text": "定期取引の登録"},
-  "recurringStopped": {"text": "定期取引の停止"},
-  "registrationChecked": {"text": "登録番号の確認"},
-  "reportApproved": {"text": "報告の承認"},
-  "reportFinalized": {"text": "報告の確定"},
-  "reportIssued": {"text": "報告の交付"},
-  "resourceMadeAvailable": {"text": "資産の使用開始"},
-  "resourceRegistered": {"text": "資産の登録"},
-  "retentionRecalculated": {"text": "保存期間の再計算"},
-  "reversalWithdrawn": {"text": "振戻しの取りやめ"},
-  "royaltyEstimateRecorded": {"text": "ロイヤリティの見積りの記録"},
-  "royaltyReportRecorded": {"text": "ロイヤリティの報告の記録"},
-  "ruleSetAdopted": {"text": "法令の規則の採用"},
-  "statementImported": {"text": "明細の取込"},
-  "storageRegistered": {"text": "保存先の登録"},
-  "subaccountAdded": {"text": "補助科目の追加"},
-  "subaccountChanged": {"text": "補助科目の変更"},
-  "subaccountDeactivated": {"text": "補助科目の無効化"},
-  "subaccountReactivated": {"text": "補助科目の再有効化"},
-  "subaccountRequirementChanged": {"text": "補助科目の要否の変更"},
-  "taxAssessed": {"text": "税区分の判定"},
-  "taxReassessed": {"text": "税区分の再判定"},
-  "taxReturnRecorded": {"text": "申告の記録"},
-  "taxpayerRegistered": {"text": "納税者の登録"},
-  "valuesRedacted": {"text": "記載事項の抹消"}
+  "accountAdded": {
+    "text": "科目の追加"
+  },
+  "accountDeactivated": {
+    "text": "科目の無効化"
+  },
+  "accountMoved": {
+    "text": "科目の移動"
+  },
+  "accountReactivated": {
+    "text": "科目の再有効化"
+  },
+  "accountRenamed": {
+    "text": "科目の名称の変更"
+  },
+  "actorCredentialsReset": {
+    "text": "パスキーの再設定"
+  },
+  "actorInvited": {
+    "text": "利用者の招待"
+  },
+  "actorJoined": {
+    "text": "利用者の参加"
+  },
+  "actorRegistered": {
+    "text": "利用者の登録"
+  },
+  "actorRetired": {
+    "text": "利用者の停止"
+  },
+  "actorRoleChanged": {
+    "text": "利用者の権限の変更"
+  },
+  "actorSignedIn": {
+    "text": "サインイン"
+  },
+  "actorSignedOut": {
+    "text": "サインアウト"
+  },
+  "agentDraftApproved": {
+    "text": "エージェントの下書きの承認"
+  },
+  "agentDraftRejected": {
+    "text": "エージェントの下書きの却下"
+  },
+  "agentDrafted": {
+    "text": "エージェントの下書き"
+  },
+  "agentRegistered": {
+    "text": "エージェントの登録"
+  },
+  "agentRevokedEvent": {
+    "text": "エージェントの失効"
+  },
+  "agentSuspendedEvent": {
+    "text": "エージェントの停止"
+  },
+  "allocationVersionAdopted": {
+    "text": "配賦基準の採用"
+  },
+  "approvalPolicyChanged": {
+    "text": "承認の要否の変更"
+  },
+  "assessmentConfirmed": {
+    "text": "評価の確定"
+  },
+  "assessmentProposed": {
+    "text": "評価の提案"
+  },
+  "assessmentSuperseded": {
+    "text": "評価の改訂"
+  },
+  "assessmentWithdrawn": {
+    "text": "評価の提案の取り下げ"
+  },
+  "assetDisposed": {
+    "text": "資産の処分"
+  },
+  "assetEstimateRevised": {
+    "text": "資産の見積りの変更"
+  },
+  "assetValuationEstablished": {
+    "text": "資産の評価の設定"
+  },
+  "availabilityObserved": {
+    "text": "原本の所在の確認"
+  },
+  "axisRequirementSet": {
+    "text": "分析軸の要否の設定"
+  },
+  "bookCreated": {
+    "text": "帳簿の作成"
+  },
+  "bookSettingChanged": {
+    "text": "帳簿の設定の変更"
+  },
+  "budgetEditionRecorded": {
+    "text": "予算の版の記録"
+  },
+  "clearingCancelled": {
+    "text": "消込の取消"
+  },
+  "clearingRecorded": {
+    "text": "消込の記録"
+  },
+  "closureRecorded": {
+    "text": "廃業の記録"
+  },
+  "complianceAssessed": {
+    "text": "保存要件の評価"
+  },
+  "consumptionTaxMethodSelected": {
+    "text": "消費税の計算方式の選択"
+  },
+  "contractChanged": {
+    "text": "契約の変更"
+  },
+  "contractEvidenceLinked": {
+    "text": "契約と証憑の関連付け"
+  },
+  "contractEvidenceUnlinked": {
+    "text": "契約と証憑の関連付けの解除"
+  },
+  "contractRegistered": {
+    "text": "契約の登録"
+  },
+  "contractTerminated": {
+    "text": "契約の終了"
+  },
+  "contractTermsAgreed": {
+    "text": "返済の条件の登録"
+  },
+  "contractTermsAmended": {
+    "text": "返済の条件の変更"
+  },
+  "prepaymentAgreed": {
+    "text": "繰上返済の記録"
+  },
+  "counterpartyChanged": {
+    "text": "取引先の変更"
+  },
+  "counterpartyDeactivated": {
+    "text": "取引先の無効化"
+  },
+  "counterpartyReactivated": {
+    "text": "取引先の再有効化"
+  },
+  "counterpartyRegistered": {
+    "text": "取引先の登録"
+  },
+  "credentialAdded": {
+    "text": "パスキーの追加"
+  },
+  "credentialRevoked": {
+    "text": "パスキーの失効"
+  },
+  "dataKeyRotated": {
+    "text": "鍵の更新"
+  },
+  "deadlineCompleted": {
+    "text": "期限の完了"
+  },
+  "deadlineReopened": {
+    "text": "期限の完了の取消"
+  },
+  "decisionConfirmed": {
+    "text": "判断の確定"
+  },
+  "decisionProposalWithdrawn": {
+    "text": "判断の提案の取り下げ"
+  },
+  "decisionProposed": {
+    "text": "判断の提案"
+  },
+  "decisionSuperseded": {
+    "text": "判断の改訂"
+  },
+  "departmentClosed": {
+    "text": "部門の廃止"
+  },
+  "departmentRegistered": {
+    "text": "部門の登録"
+  },
+  "differenceJustified": {
+    "text": "照合の差額の説明"
+  },
+  "dimensionDeactivated": {
+    "text": "分析軸の無効化"
+  },
+  "dimensionRegistered": {
+    "text": "分析軸の登録"
+  },
+  "dimensionValueAdded": {
+    "text": "分析軸の値の追加"
+  },
+  "dimensionValueChanged": {
+    "text": "分析軸の値の変更"
+  },
+  "documentFieldsConfirmed": {
+    "text": "記載事項の確認"
+  },
+  "documentFieldsExtracted": {
+    "text": "記載事項の読み取り"
+  },
+  "draftFactDiscarded": {
+    "text": "下書きの事実の破棄"
+  },
+  "draftFactEdited": {
+    "text": "下書きの事実の編集"
+  },
+  "evidenceAcquired": {
+    "text": "証憑の取得"
+  },
+  "evidenceClassified": {
+    "text": "証憑の保存区分の分類"
+  },
+  "evidenceCounterpartyChanged": {
+    "text": "証憑の取引先の変更"
+  },
+  "evidenceLinked": {
+    "text": "証憑の関連付け"
+  },
+  "evidenceSuperseded": {
+    "text": "証憑の差し替え"
+  },
+  "evidenceUnlinked": {
+    "text": "証憑の関連付けの解除"
+  },
+  "evidenceVerified": {
+    "text": "原本の検証"
+  },
+  "evidenceWaived": {
+    "text": "証憑がない理由の記録"
+  },
+  "evidenceWaiverRevoked": {
+    "text": "証憑がない理由の取消"
+  },
+  "evidenceWithdrawn": {
+    "text": "証憑の取り下げ"
+  },
+  "factConfirmed": {
+    "text": "事実の確定"
+  },
+  "factLinkRevoked": {
+    "text": "事実の関連付けの解除"
+  },
+  "factRecorded": {
+    "text": "事実の記録"
+  },
+  "factRetracted": {
+    "text": "事実の取消"
+  },
+  "factRevised": {
+    "text": "事実の改訂"
+  },
+  "factsLinked": {
+    "text": "事実の関連付け"
+  },
+  "fiscalYearAdded": {
+    "text": "会計年度の追加"
+  },
+  "fiscalYearChangeRecorded": {
+    "text": "会計年度の変更の記録"
+  },
+  "fiscalYearClosed": {
+    "text": "年度の締め"
+  },
+  "fiscalYearReopened": {
+    "text": "年度の締めの取消"
+  },
+  "goingConcernAssessmentRecorded": {
+    "text": "事業の継続の評価の記録"
+  },
+  "hierarchyVersionAdopted": {
+    "text": "部門の階層の採用"
+  },
+  "importProfileDefined": {
+    "text": "取込の設定の定義"
+  },
+  "inspectionExported": {
+    "text": "税務調査向けの書き出し"
+  },
+  "itemsPaired": {
+    "text": "照合の明細の対応付け"
+  },
+  "itemsUnpaired": {
+    "text": "照合の明細の対応の解除"
+  },
+  "journalDraftDiscarded": {
+    "text": "仕訳の下書きの破棄"
+  },
+  "journalDraftEdited": {
+    "text": "仕訳の下書きの編集"
+  },
+  "journalDrafted": {
+    "text": "仕訳の下書き"
+  },
+  "journalPosted": {
+    "text": "仕訳の転記"
+  },
+  "journalTemplateChanged": {
+    "text": "仕訳辞書の変更"
+  },
+  "journalTemplateDeactivated": {
+    "text": "仕訳辞書の無効化"
+  },
+  "journalTemplateReactivated": {
+    "text": "仕訳辞書の再有効化"
+  },
+  "journalTemplateRegistered": {
+    "text": "仕訳辞書の登録"
+  },
+  "labelAttached": {
+    "text": "ラベルの付与"
+  },
+  "lineTagsReassigned": {
+    "text": "明細の分析軸の付け直し"
+  },
+  "locationRegistered": {
+    "text": "原本の所在の登録"
+  },
+  "locationRemoved": {
+    "text": "原本の所在の削除"
+  },
+  "matchCandidateRejected": {
+    "text": "照合の候補の却下"
+  },
+  "obligationEstablished": {
+    "text": "保存義務の記録"
+  },
+  "obligationReleased": {
+    "text": "保存義務の終了"
+  },
+  "observationIdentified": {
+    "text": "取込明細と事実の対応付け"
+  },
+  "observationIgnored": {
+    "text": "取込明細の対象外の記録"
+  },
+  "observationMarkedDuplicate": {
+    "text": "取込明細の重複の記録"
+  },
+  "observationUnresolved": {
+    "text": "取込明細の対応の取消"
+  },
+  "officeChanged": {
+    "text": "拠点の変更"
+  },
+  "officeClosed": {
+    "text": "拠点の閉鎖"
+  },
+  "officeRegistered": {
+    "text": "拠点の登録"
+  },
+  "organizationCreated": {
+    "text": "組織の作成"
+  },
+  "originalRedacted": {
+    "text": "原本の抹消"
+  },
+  "ownerRecovered": {
+    "text": "所有者の復旧"
+  },
+  "peerAdded": {
+    "text": "端末の追加"
+  },
+  "peerInvitationFailed": {
+    "text": "端末の招待の失敗"
+  },
+  "peerInvited": {
+    "text": "端末の招待"
+  },
+  "peerRevoked": {
+    "text": "端末の失効"
+  },
+  "peerRoleChanged": {
+    "text": "端末の権限の変更"
+  },
+  "periodClosed": {
+    "text": "月次の締め"
+  },
+  "periodProfileCorrected": {
+    "text": "課税期間の属性の訂正"
+  },
+  "periodProfileRecorded": {
+    "text": "課税期間の属性の記録"
+  },
+  "periodReopened": {
+    "text": "月次の締めの取消"
+  },
+  "policyVersionAdopted": {
+    "text": "会計方針の採用"
+  },
+  "practiceDeclared": {
+    "text": "保存の運用の申告"
+  },
+  "preservationRecorded": {
+    "text": "保存措置の記録"
+  },
+  "primaryOfficeChanged": {
+    "text": "主たる拠点の変更"
+  },
+  "productionCostRecorded": {
+    "text": "制作プロジェクトの原価の記録"
+  },
+  "productionProjectAbandoned": {
+    "text": "制作プロジェクトの中止"
+  },
+  "productionProjectCompleted": {
+    "text": "制作プロジェクトの完成"
+  },
+  "productionProjectRegistered": {
+    "text": "制作プロジェクトの登録"
+  },
+  "productionProjectReleased": {
+    "text": "制作プロジェクトの公開"
+  },
+  "reconciliationConfirmed": {
+    "text": "照合の確定"
+  },
+  "reconciliationStarted": {
+    "text": "照合の開始"
+  },
+  "recurringAmountChanged": {
+    "text": "定期取引の金額の変更"
+  },
+  "recurringRegistered": {
+    "text": "定期取引の登録"
+  },
+  "recurringStopped": {
+    "text": "定期取引の停止"
+  },
+  "registrationChecked": {
+    "text": "登録番号の確認"
+  },
+  "reportApproved": {
+    "text": "報告の承認"
+  },
+  "reportFinalized": {
+    "text": "報告の確定"
+  },
+  "reportIssued": {
+    "text": "報告の交付"
+  },
+  "resourceMadeAvailable": {
+    "text": "資産の使用開始"
+  },
+  "resourceRegistered": {
+    "text": "資産の登録"
+  },
+  "retentionRecalculated": {
+    "text": "保存期間の再計算"
+  },
+  "reversalWithdrawn": {
+    "text": "振戻しの取りやめ"
+  },
+  "royaltyEstimateRecorded": {
+    "text": "ロイヤリティの見積りの記録"
+  },
+  "royaltyReportRecorded": {
+    "text": "ロイヤリティの報告の記録"
+  },
+  "ruleSetAdopted": {
+    "text": "法令の規則の採用"
+  },
+  "statementImported": {
+    "text": "明細の取込"
+  },
+  "storageRegistered": {
+    "text": "保存先の登録"
+  },
+  "subaccountAdded": {
+    "text": "補助科目の追加"
+  },
+  "subaccountChanged": {
+    "text": "補助科目の変更"
+  },
+  "subaccountDeactivated": {
+    "text": "補助科目の無効化"
+  },
+  "subaccountReactivated": {
+    "text": "補助科目の再有効化"
+  },
+  "subaccountRequirementChanged": {
+    "text": "補助科目の要否の変更"
+  },
+  "taxAssessed": {
+    "text": "税区分の判定"
+  },
+  "taxReassessed": {
+    "text": "税区分の再判定"
+  },
+  "taxReturnRecorded": {
+    "text": "申告の記録"
+  },
+  "taxpayerRegistered": {
+    "text": "納税者の登録"
+  },
+  "valuesRedacted": {
+    "text": "記載事項の抹消"
+  },
+  "settlementAssigned": {
+    "text": "予定の回に仕訳を対応付け"
+  },
+  "settlementWithdrawn": {
+    "text": "予定の回と仕訳の対応付けを取消"
+  }
 }

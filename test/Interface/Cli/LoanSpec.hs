@@ -3,15 +3,22 @@ module Interface.Cli.LoanSpec (spec) where
 
 import Control.Monad (guard)
 import Data.Foldable (for_)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (isNothing)
 import Data.Time.Calendar (fromGregorian)
 import Test.Hspec
 
+import Application.Port.Contract.AccrueInterest
 import Application.Port.Contract.AgreeTerms (AgreeTermsRequest (..))
 import Application.Port.Contract.AmendTerms (AmendTermsRequest (..))
+import Application.Port.Contract.MatchPayment
 import Application.Port.Contract.RecordPrepayment (RecordPrepaymentRequest (..))
+import Application.Port.Contract.SettlePayment
+import Application.Port.Contract.SettlementInput
 import Application.Port.Contract.TermsInput
+import Application.Port.Contract.UnmatchPayment
 import Domain.Contract.Schedule
+import Domain.Contract.Settlement
 import Interface.Cli.Loan
 import Support.Loan (loanTerms)
 
@@ -107,6 +114,67 @@ spec = describe "6.34 返済の条件の構文" $ do
             `shouldBe` Nothing
         reading ["prepay", "CTR-1", "--keep-payment"] (filter ((/= "--pay-interest") . fst) options)
             `shouldBe` Nothing
+    it "FR-SCH-007 drafts the entry for a payment: in full, in part, or itemized with its basis" $ do
+        let
+            options =
+                [ ("--payment", "3")
+                , ("--on", "2027-04-30")
+                , ("--money", "1012")
+                , ("--interest-account", "5201")
+                , ("--principal-account", "2021")
+                ]
+            settled with' extra = reading (["settle", "CTR-1"] <> with') (options <> extra)
+            request amount =
+                SettlePaymentAction $
+                    SettlePaymentRequest
+                        "CTR-1"
+                        (Installment 3)
+                        (fromGregorian 2027 4 30)
+                        "1012"
+                        [(Interest, "5201"), (Principal, "2021")]
+                        amount
+                        Nothing
+        settled [] [] `shouldBe` Just (request AllOwed)
+        settled [] [("--amount", "100000")] `shouldBe` Just (request (PartOwed 100000))
+        settled ["--as-contracted"] [("--interest", "5"), ("--principal", "10")]
+            `shouldBe` Just (request (Itemized ((Interest, 5) :| [(Principal, 10)]) ContractTerms))
+        settled [] [("--principal", "10"), ("--agreed", "元本から")]
+            `shouldBe` Just (request (Itemized ((Principal, 10) :| []) (Agreement "元本から")))
+        for_
+            [ settled [] [("--principal", "10")]
+            , settled ["--as-contracted"] []
+            , settled ["--as-contracted"] [("--principal", "10"), ("--agreed", "元本から")]
+            , settled ["--as-contracted"] [("--principal", "10"), ("--amount", "10")]
+            , settled [] [("--amount", "many")]
+            ]
+            (`shouldBe` Nothing)
+    it "FR-SCH-006 matches entries, naming lines and the basis together" $ do
+        let
+            matching with' extra =
+                reading (["match", "CTR-1"] <> with') ([("--payment", "prepay:2"), ("--entry", "JRN-9")] <> extra)
+            request parts basis = MatchPaymentAction (MatchPaymentRequest "CTR-1" (PrepaymentLine 2) "JRN-9" parts basis)
+        matching [] [] `shouldBe` Just (request [] ContractTerms)
+        matching ["--by-law"] [("--interest", "2=1500"), ("--interest", "3=20"), ("--principal", "4=7")]
+            `shouldBe` Just (request [(Interest, 2, 1500), (Interest, 3, 20), (Principal, 4, 7)] LegalOrder)
+        for_
+            [ matching [] [("--interest", "2=1500")]
+            , matching ["--by-law"] []
+            , matching ["--by-law"] [("--interest", "1500")]
+            , matching ["--by-law", "--as-contracted"] [("--interest", "2=1500")]
+            ]
+            (`shouldBe` Nothing)
+        reading ["unmatch", "CTR-1"] [("--payment", "start"), ("--entry", "JRN-9"), ("--reason", "誤り")]
+            `shouldBe` Just (UnmatchPaymentAction (UnmatchPaymentRequest "CTR-1" OpeningInterest "JRN-9" "誤り"))
+    it "6.34.4 accrues interest through a day" $ do
+        let
+            options = [("--through", "2027-03-31"), ("--interest-account", "5201"), ("--balance-account", "2013")]
+            request reversal =
+                AccrueInterestAction
+                    (AccrueInterestRequest "CTR-1" (fromGregorian 2027 3 31) "5201" "2013" reversal Nothing)
+        reading ["accrue", "CTR-1"] options `shouldBe` Just (request Nothing)
+        reading ["accrue", "CTR-1"] (("--reverse-on", "2027-04-01") : options)
+            `shouldBe` Just (request (Just (fromGregorian 2027 4 1)))
+        reading ["accrue", "CTR-1"] (("--reverse-on", "soon") : options) `shouldBe` Nothing
     it "UX-010 marks a dry run, given once" $ do
         let
             tried options =

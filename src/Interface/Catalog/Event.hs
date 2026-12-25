@@ -89,6 +89,8 @@ namesIn lang =
         , ("ContractTermsAgreed", contractTermsAgreed locale)
         , ("ContractTermsAmended", contractTermsAmended locale)
         , ("PrepaymentAgreed", prepaymentAgreed locale)
+        , ("SettlementAssigned", settlementAssigned locale)
+        , ("SettlementWithdrawn", settlementWithdrawn locale)
         , ("CounterpartyChanged", counterpartyChanged locale)
         , ("CounterpartyDeactivated", counterpartyDeactivated locale)
         , ("CounterpartyReactivated", counterpartyReactivated locale)

@@ -207,6 +207,8 @@ samples =
     , ("PERCENT", "3.65")
     , ("PERIOD", "2026-01")
     , ("level:JPY", "level:1000")
+    , ("prepay:N", "prepay:2")
+    , ("LINE=JPY", "2=1000")
     , ("principal:JPY", "principal:1000")
     , ("PREFIX", "prefix")
     , ("RATE:BASE:TAX", "10:1000:100")

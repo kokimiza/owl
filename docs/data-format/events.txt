@@ -64,6 +64,9 @@ AgentPermission.ProposeDecision
 AgentPermission.ReadOnly
 Algorithm.Sha256
 Allocation.Allocation LineId, LineId, Positive
+AllocationBasis.AgreedByParties Reason
+AllocationBasis.AgreedInContract
+AllocationBasis.StatutoryOrder LegalRuleRef
 AllocationPresentation.ReclassifyAllocation Id 'KAccount
 AllocationPresentation.SameLineAllocation
 AllocationVersion.AllocationVersion {avName : Text, avEffectiveFrom : Day, avSourceAccount : Id 'KAccount, avSourceTags : LineTags, avTargets : NonEmpty LineTags, avBasis : BasisKind, avPresentation : AllocationPresentation}
@@ -188,6 +191,8 @@ ContractEvent.ContractTerminated Id 'KContract, Day, Reason
 ContractEvent.ContractTermsAgreed Id 'KContract, FinancingTerms
 ContractEvent.ContractTermsAmended Id 'KContract, Day, TermsChange, Reason
 ContractEvent.PrepaymentAgreed Id 'KContract, Day, Prepayment, Reason
+ContractEvent.SettlementAssigned Id 'KContract, Settlement
+ContractEvent.SettlementWithdrawn Id 'KContract, LineKey, Id 'KJournal, Reason
 ContractInput.ContractInput {contractTitle : Text, contractKind : ContractKind, contractCounterparty : Maybe (Id 'KCounterparty), contractStartsOn : Day, contractEndsOn : Maybe Day, contractRenewal : RenewalTerms, contractNoticeDays : Int, contractPayment : Maybe PaymentTerms, contractNote : Maybe Text}
 ContractKind.InsuranceContract
 ContractKind.LeaseContract
@@ -567,6 +572,9 @@ LifecycleEvent.FiscalYearChangeRecorded Id 'KFiscalYearChange, FiscalYearChangeI
 LifecycleEvent.GoingConcernAssessmentRecorded Id 'KGoingConcernAssessment, GoingConcernAssessmentInput
 LineId.LineId Id 'KJournal, Int
 LineInput.LineInput {liAccount : Id 'KAccount, liSubaccount : Maybe (Id 'KSubaccount), liSide : Side, liAmount : Positive, liCounterparty : Maybe (Id 'KCounterparty), liDueDate : Maybe Day, liMemo : Maybe Text, liResource : Maybe (Id 'KResource), liTags : LineTags}
+LineKey.Installment Int
+LineKey.OpeningInterest
+LineKey.PrepaymentLine Int
 LineTags.LineTags {tagOffice : Maybe (Id 'KOffice), tagDepartment : Maybe (Id 'KDepartment), tagCustom : Map (Id 'KDimension) (Id 'KDimensionValue), tagTax : Maybe LineTax}
 LineTax.LineTax {lineTaxTreatment : TaxTreatment, lineTaxInclusive : Bool, lineTaxAmount : Maybe Integer}
 LinkStatus.Linked
@@ -647,6 +655,7 @@ Origin.CorrectionOf Id 'KJournal, Reason, NonEmpty (Id 'KDecision)
 Origin.FromAllocation Id 'KAllocation, PeriodKey
 Origin.FromDecisions NonEmpty (Id 'KDecision)
 Origin.FromRecurrence Occurrence
+Origin.FromSchedule Id 'KContract, ScheduleItem
 Origin.Manual Reason
 Origin.OpeningBalance Reason
 Origin.ReversalOf Id 'KJournal, Reason
@@ -857,6 +866,7 @@ RuleLineTemplate.RuleLineTemplate {rltAccount : Id 'KAccount, rltSubaccount : Ma
 RuleOutcome.RuleOutcome {roTreatment : Treatment, roLines : [RuleLineTemplate]}
 RuleSet.RuleSet {storedSetVersion : RuleSetVersion, storedRules : [LegalRule]}
 RuleSetVersion.RuleSetVersion Text
+RuleValue.AllocationOrder NonEmpty SettlementPurpose
 RuleValue.AmountCap Money
 RuleValue.DeadlinePeriod DeadlineValue
 RuleValue.Flag Bool
@@ -870,6 +880,8 @@ ScanColor.GrayscaleScan
 ScanInfo.ScanInfo {scanResolutionDpi : Maybe Int, scanGradationLevels : Maybe Int, scanColor : Maybe ScanColor, scanDocumentSize : Maybe Text, scanDevice : Maybe Text}
 Schedule.Monthly DayOfMonth
 Schedule.Yearly Int, DayOfMonth
+ScheduleItem.InterestThrough Day
+ScheduleItem.PlannedPayment LineKey
 SearchArrangement.GraceMeasure
 SearchArrangement.OrganizedPaperOutput
 SearchArrangement.OtherException Text
@@ -877,6 +889,11 @@ SearchArrangement.SalesThresholdExemption
 SearchArrangement.SearchFunction
 SessionStart.SessionStart {sessionTerms : SessionTerms, sessionEvidence : PasskeyEvidence}
 SessionTerms.SessionTerms {termsSession : Id 'KSession, termsActor : Id 'KActor, termsBook : Id 'KBook, termsPeer : Id 'KPeer, termsStartedAt : UTCTime, termsExpiresAt : UTCTime, termsEpoch : Epoch}
+Settlement.Settlement {settledLine : LineKey, settledBy : Id 'KJournal, settlementParts : NonEmpty SettlementPart, settlementBasis : AllocationBasis}
+SettlementPart.SettlementPart {partPurpose : SettlementPurpose, partLine : Int, partAmount : Positive}
+SettlementPurpose.Fees
+SettlementPurpose.Interest
+SettlementPurpose.Principal
 Side.Credit
 Side.Debit
 Source.Source {authority : Text, title : Text, url : Text, publishedOn : Day, provision : Text, verifiedOn : Maybe Day}

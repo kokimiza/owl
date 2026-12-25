@@ -13,6 +13,7 @@ module Domain.Book.Context
     , ruleProposalFor
     , deadlineRuleSets
     , deadlineContext
+    , contractContext
     )
 where
 
@@ -34,6 +35,7 @@ import Domain.Book.Account qualified as Account
 import Domain.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
 import Domain.Contract qualified as Contract
+import Domain.Contract.SettlementService qualified as SettlementService
 import Domain.Deadline qualified as Deadline
 import Domain.Decision qualified as Decision
 import Domain.Evidence qualified as Evidence
@@ -41,6 +43,7 @@ import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
 import Domain.Ledger.Journal qualified as Journal
 import Domain.LegalRule qualified as LegalRule
+import Domain.Master.Counterparty qualified as Counterparty
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Policy qualified as Policy
 import Domain.Preservation qualified as Preservation
@@ -320,3 +323,21 @@ ruleProposalFor state factId sourceAccount =
                 case Policy.applicablePolicy (Fact.occurredOn (Fact.dates content)) (bookPolicies state) of
                     Nothing -> Policy.NoRuleMatched
                     Just version -> Policy.applyRules version (Policy.RuleInput content sourceAccount)
+
+
+-- | 契約の判断に必要な、契約の外の事実。
+contractContext :: BookState -> Contract.ContractContext
+contractContext state =
+    Contract.ContractContext {
+        Contract.counterpartyExists = \cp -> isJust (Counterparty.findCounterparty cp (bookCounterparties state))
+        , Contract.evidenceExists = \evidence -> isJust (Evidence.findEvidence evidence (bookEvidence state))
+        , Contract.businessCalendar = Deadline.bankBusinessDay
+        , Contract.settlingJournal = SettlementService.settlingJournalIn (bookLedger state)
+        , Contract.statutoryOrder = \day -> do
+            rule <- LegalRule.latestAdoptedRule allocationOrderRule day (bookLegalRules state)
+            case LegalRule.value rule of
+                LegalRule.AllocationOrder order -> Just (LegalRule.ruleRef rule, order)
+                _ -> Nothing
+        }
+    where
+        allocationOrderRule = LegalRule.constantRuleId "civil-code.payment-allocation"

@@ -429,5 +429,268 @@
   },
   "prepaymentNumber": {
     "text": "for the prepayment"
+  },
+  "noSuchPayment": {
+    "what": {
+      "$params": {
+        "payment": "Text"
+      },
+      "text": "The schedule has no payment {payment}."
+    },
+    "why": {
+      "text": "A payment can only be matched to a line of the schedule."
+    },
+    "fix": {
+      "text": "Check the number with owl schedule show --all."
+    }
+  },
+  "settlingJournalNotFound": {
+    "what": {
+      "$params": {
+        "entry": "Text"
+      },
+      "text": "Entry {entry} was not found."
+    },
+    "why": {
+      "text": "It may be a draft that was discarded."
+    },
+    "fix": {
+      "text": "Check it with owl journal list."
+    }
+  },
+  "settlingJournalCancelled": {
+    "what": {
+      "$params": {
+        "entry": "Text"
+      },
+      "text": "Entry {entry} has been cancelled."
+    },
+    "why": {
+      "text": "A cancelled entry is not a payment."
+    },
+    "fix": {
+      "text": "Match the entry that replaced it."
+    }
+  },
+  "alreadyMatched": {
+    "what": {
+      "$params": {
+        "payment": "Text",
+        "entry": "Text"
+      },
+      "text": "Entry {entry} is already matched to payment {payment}."
+    },
+    "why": {
+      "text": "Matching twice would count the same money twice."
+    },
+    "fix": {
+      "text": "To change it, undo the match with owl contract unmatch first."
+    }
+  },
+  "notMatched": {
+    "what": {
+      "$params": {
+        "payment": "Text",
+        "entry": "Text"
+      },
+      "text": "Entry {entry} is not matched to payment {payment}."
+    },
+    "why": {
+      "text": "There is nothing to undo."
+    },
+    "fix": {
+      "text": "Check the matches with owl schedule show --payment."
+    }
+  },
+  "settlingLineNotFound": {
+    "what": {
+      "$params": {
+        "entry": "Text",
+        "line": "Int"
+      },
+      "text": "Entry {entry} has no line {line}."
+    },
+    "why": {
+      "text": "The breakdown must point at lines of the entry."
+    },
+    "fix": {
+      "text": "Check the lines with owl journal show."
+    }
+  },
+  "settlingLineOnWrongSide": {
+    "what": {
+      "$params": {
+        "entry": "Text",
+        "line": "Int"
+      },
+      "text": "Line {line} of entry {entry} is on the wrong side for a repayment."
+    },
+    "why": {
+      "text": "Repaying a borrowing debits the loan and interest expense; being repaid credits the loan and interest income."
+    },
+    "fix": {
+      "text": "Choose the loan or interest line of the entry."
+    }
+  },
+  "settlingLineExceeded": {
+    "what": {
+      "$params": {
+        "entry": "Text",
+        "line": "Int",
+        "available": "Text",
+        "wanted": "Text"
+      },
+      "text": "Line {line} of entry {entry} has {available} left, less than {wanted}."
+    },
+    "why": {
+      "text": "One yen of a payment can be used only once, across all contracts."
+    },
+    "fix": {
+      "text": "Lower the amount, or undo the other match."
+    }
+  },
+  "orderNotFollowed": {
+    "what": {
+      "$params": {
+        "first": "Text",
+        "later": "Text"
+      },
+      "text": "Some {first} is still owed, but the payment went to {later}."
+    },
+    "why": {
+      "text": "Without an agreement, a payment that is not enough goes to costs, then interest, then principal (Civil Code, Article 489)."
+    },
+    "fix": {
+      "text": "Follow that order, or record what the parties agreed with --agreed."
+    }
+  },
+  "noStatutoryOrder": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "This book has no rule for the legal order of payment on {day}."
+    },
+    "why": {
+      "text": "The order is taken from the legal rules the book has adopted, not from the program."
+    },
+    "fix": {
+      "text": "Adopt the bundled rules with owl deadlines adopt-rules, or give the breakdown and its basis yourself."
+    }
+  },
+  "moreThanOwed": {
+    "what": {
+      "$params": {
+        "owed": "Text",
+        "received": "Text"
+      },
+      "text": "{received} is more than the {owed} this payment still owes."
+    },
+    "why": {
+      "text": "The amount alone does not say what the rest was for."
+    },
+    "fix": {
+      "text": "Give the breakdown. If the principal was paid ahead of time, record it with owl contract prepay."
+    }
+  },
+  "nothingOwed": {
+    "what": {
+      "$params": {
+        "payment": "Text"
+      },
+      "text": "Nothing is left to pay for payment {payment}."
+    },
+    "why": {
+      "text": "It is already settled, or its draft is waiting to be posted."
+    },
+    "fix": {
+      "text": "Check it with owl schedule show --payment."
+    }
+  },
+  "candidateAlreadyMade": {
+    "what": {
+      "$params": {
+        "item": "Text",
+        "entry": "Text"
+      },
+      "text": "An entry for {item} already exists: {entry}."
+    },
+    "why": {
+      "text": "One line of a schedule makes one entry, so that nothing is recorded twice."
+    },
+    "fix": {
+      "text": "Post or edit that entry. If it is wrong, discard or cancel it first. For a further part payment, record the entry yourself and use owl contract match."
+    }
+  },
+  "partsNotObvious": {
+    "what": {
+      "$params": {
+        "entry": "Text"
+      },
+      "text": "The interest and principal could not be found in entry {entry}."
+    },
+    "why": {
+      "text": "No single set of its lines has exactly the amounts that are owed."
+    },
+    "fix": {
+      "text": "Say which line is which with --interest and --principal, for example --interest 2=1500."
+    }
+  },
+  "paidBeforeOpening": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "{day} is before the loan began."
+    },
+    "why": {
+      "text": "A payment cannot come before the principal."
+    },
+    "fix": {
+      "text": "Check the date of the entry."
+    }
+  },
+  "noAccountFor": {
+    "what": {
+      "$params": {
+        "purpose": "Text"
+      },
+      "text": "No account was given for {purpose}."
+    },
+    "why": {
+      "text": "The entry needs an account for each part of the payment."
+    },
+    "fix": {
+      "text": "Add the account option for it."
+    }
+  },
+  "noInterestToAccrue": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "There is no interest to accrue or defer on {day}."
+    },
+    "why": {
+      "text": "The interest up to that day is due that day, or the loan has not begun or is fully repaid."
+    },
+    "fix": {
+      "text": "Choose a day between two payments."
+    }
+  },
+  "purposeFees": {
+    "text": "costs"
+  },
+  "purposeInterest": {
+    "text": "interest"
+  },
+  "purposePrincipal": {
+    "text": "principal"
+  },
+  "interestThrough": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "interest through {day}"
   }
 }

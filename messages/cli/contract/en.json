@@ -55,5 +55,31 @@
       "id": "Text"
     },
     "text": "Prepayment recorded ({id}). This changes the schedule only. Record the payment itself as a journal entry."
+  },
+  "settled": {
+    "$params": {
+      "id": "Text",
+      "entry": "Text"
+    },
+    "text": "Draft {entry} made and matched to the payment ({id}). Check it, then post it with owl journal post {entry}."
+  },
+  "matched": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Matched the entry to the payment ({id}). Neither the schedule nor the entry changed."
+  },
+  "unmatched": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Undid the match ({id}). The entry itself remains."
+  },
+  "accrued": {
+    "$params": {
+      "id": "Text",
+      "entry": "Text"
+    },
+    "text": "Draft {entry} made for the interest ({id}). Check it, then post it with owl journal post {entry}."
   }
 }

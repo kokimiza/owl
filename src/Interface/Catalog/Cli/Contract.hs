@@ -14,6 +14,10 @@ module Interface.Catalog.Cli.Contract
     , termsAgreedText
     , termsAmendedText
     , prepaidText
+    , settledText
+    , matchedText
+    , unmatchedText
+    , accruedText
     )
 where
 
@@ -70,3 +74,14 @@ termsAmendedText lang p0 = termsAmended (localeOf lang) p0
 
 prepaidText :: Language -> Text -> Text
 prepaidText lang p0 = prepaid (localeOf lang) p0
+
+
+-- | 下書きの仕訳、契約の順に受け取る。
+settledText, accruedText :: Language -> Text -> Text -> Text
+settledText lang = settled (localeOf lang)
+accruedText lang = accrued (localeOf lang)
+
+
+matchedText, unmatchedText :: Language -> Text -> Text
+matchedText lang = matched (localeOf lang)
+unmatchedText lang = unmatched (localeOf lang)

@@ -33,6 +33,7 @@ module Domain.LegalRule
     , mkRuleSet
     , RuleGap (..)
     , selectRule
+    , latestAdoptedRule
     , selectRuleOverlapping
     , LegalRuleState
     , emptyLegalRuleState
@@ -48,8 +49,9 @@ module Domain.LegalRule
 where
 
 import Data.Data (Data)
-import Data.Foldable (traverse_)
-import Data.List (partition, sortOn)
+import Data.Foldable (toList, traverse_)
+import Data.List (group, partition, sort, sortOn)
+import Data.List.NonEmpty (NonEmpty)
 import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
 import Data.Time.Calendar (Day, fromGregorianValid)
@@ -58,6 +60,7 @@ import GHC.Generics (Generic)
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
+import Domain.Contract.Purpose (SettlementPurpose)
 import Domain.Deadline.Types (DeadlineCategory (..), DueOffset, validDueOffset)
 import Domain.Evidence (AcquisitionMethod, DocumentKind)
 import Domain.LegalRule.Ref
@@ -135,6 +138,8 @@ data RuleValue
     | Flag Bool
     | -- | 申告・納付・届出の期限（設計書 6.27）。区分は税務系だけ。
       DeadlinePeriod DeadlineValue
+    | -- | 支払いを充てる順序（設計書 6.34.3）
+      AllocationOrder (NonEmpty SettlementPurpose)
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -241,6 +246,7 @@ validateRule r =
             Threshold m -> minor m >= 0
             MinimumCount n -> n >= 1
             Flag _ -> True
+            AllocationOrder order -> length (group (sort (toList order))) == length order
             DeadlinePeriod deadline ->
                 deadlineValueCategory deadline `elem` [TaxFiling, TaxPayment, Notification]
                     && validDueOffset (deadlineValueOffset deadline)
@@ -430,3 +436,17 @@ applyEvent state (RuleSetAdopted set) =
                 (adoptedRules state)
                 (Map.fromList [((ruleId r, ruleVersion r), r) | r <- ruleSetRules set])
         }
+
+
+{- | 採用した規則のうち、その日に効力のある確認済みの最新の版。
+
+納税者の属性によらない規則（民法の充当の順序など）に使う。属性で決まる規則は 'selectRule' を使う。
+-}
+latestAdoptedRule :: RuleId -> Day -> LegalRuleState -> Maybe LegalRule
+latestAdoptedRule i day state =
+    snd
+        <$> Map.lookupMax
+            ( Map.filterWithKey
+                (\(j, _) rule -> j == i && review rule /= Draft && isEffectiveOn day rule)
+                (adoptedRules state)
+            )

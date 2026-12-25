@@ -4,7 +4,9 @@ module Infrastructure.RuleDataSpec (spec) where
 import Data.Data (dataTypeConstrs, dataTypeOf, showConstr, toConstr)
 import Data.Either (isLeft)
 import Data.List (sort)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (isJust)
+import Data.Time.Calendar (fromGregorian)
 import System.FilePath ((</>))
 import Test.Hspec
 
@@ -12,6 +14,7 @@ import Data.ByteString qualified as BS
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
+import Domain.Contract.Purpose (SettlementPurpose (..))
 import Domain.Deadline.Types (DeadlineCategory (..), DueOffset (..))
 import Domain.Evidence (AcquisitionMethod (..), DocumentKind (..))
 import Domain.LegalRule
@@ -49,7 +52,7 @@ spec = do
             "loads every bundled rule as one validated set (sources, verification dates, value ranges, no duplicate versions)"
             $ do
                 set <- bundledRules
-                ruleSetVersionText (ruleSetVersion set) `shouldBe` "jp-2026.17"
+                ruleSetVersionText (ruleSetVersion set) `shouldBe` "jp-2026.18"
                 length (ruleSetRules set) `shouldSatisfy` (> 0)
         it
             "gives every primary-source-checked rule a verification date and an e-Gov / NTA / MOF https source"
@@ -80,6 +83,15 @@ spec = do
             value filing
                 `shouldBe` DeadlinePeriod
                     (DeadlineValue TaxFiling (FixedDayAfterPeriodEnd 3 15) False True)
+        it "FR-SCH-006 orders a payment by the adopted rule, from the day the amended Civil Code applies" $ do
+            set <- bundledRules
+            let
+                state = foldl' applyEvent emptyLegalRuleState [RuleSetAdopted set]
+                orderOn day = value <$> latestAdoptedRule (constantRuleId "civil-code.payment-allocation") day state
+            orderOn (fromGregorian 2020 3 31) `shouldBe` Nothing
+            orderOn (fromGregorian 2020 4 1) `shouldBe` Just (AllocationOrder (Fees :| [Interest, Principal]))
+            latestAdoptedRule (constantRuleId "etx.search-exemption.sales-limit") (fromGregorian 2023 1 1) state
+                `shouldSatisfy` maybe True ((/= Draft) . review)
         it "keeps the unverified 10-million search exemption as a draft without a verification date" $ do
             old <- bundledRule "etx.search-exemption.sales-limit" 1
             review old `shouldBe` Draft
@@ -92,6 +104,15 @@ spec = do
             decodeRule (minimal <> "unexpected = 1\n") `shouldSatisfy` isLeft
         it "rejects an unknown value kind" $
             decodeRule (T.replace "kind = \"flag\"" "kind = \"ratio\"" minimal) `shouldSatisfy` isLeft
+        it "rejects an order that is empty, repeats a purpose or names an unknown one" $ do
+            let
+                ordered names =
+                    decodeRule
+                        (T.replace "kind = \"flag\"\nflag = true" ("kind = \"allocation-order\"\norder = " <> names) minimal)
+            fmap validateRule (ordered "[\"interest\", \"principal\"]") `shouldBe` Right []
+            fmap (null . validateRule) (ordered "[\"interest\", \"interest\"]") `shouldBe` Right False
+            ordered "[]" `shouldSatisfy` isLeft
+            ordered "[\"rent\"]" `shouldSatisfy` isLeft
         it "rejects a malformed decimal rate" $
             decodeRule
                 (T.replace "kind = \"flag\"\nflag = true" "kind = \"percentage\"\nrate = \"0.8.1\"" minimal)

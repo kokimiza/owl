@@ -55,5 +55,31 @@
       "id": "Text"
     },
     "text": "繰上返済を記録しました（{id}）。変わるのは予定だけです。支払いの仕訳は別に記録してください。"
+  },
+  "settled": {
+    "$params": {
+      "id": "Text",
+      "entry": "Text"
+    },
+    "text": "下書き {entry} を作り、予定の回に対応付けました（{id}）。確かめてから owl journal post {entry} で確定してください。"
+  },
+  "matched": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "仕訳を予定の回に対応付けました（{id}）。予定も仕訳も変えていません。"
+  },
+  "unmatched": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "対応付けを取り消しました（{id}）。仕訳は残っています。"
+  },
+  "accrued": {
+    "$params": {
+      "id": "Text",
+      "entry": "Text"
+    },
+    "text": "利息の下書き {entry} を作りました（{id}）。確かめてから owl journal post {entry} で確定してください。"
   }
 }

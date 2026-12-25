@@ -39,7 +39,10 @@ library
         Domain.Shared.Epoch
         Domain.Book.Account
         Domain.Contract
+        Domain.Contract.Purpose
         Domain.Contract.Schedule
+        Domain.Contract.Settlement
+        Domain.Contract.SettlementService
         Domain.AgentActor
         Domain.TaxReturn
         Domain.ProductionProject
@@ -197,6 +200,7 @@ library
         Application.Port.Master.RegisterOffice
         Application.Command.Contract.RegisterContract
         Application.Command.Contract.ChangeContract
+        Application.Command.Contract.SettlePayment
         Application.Command.Contract.TerminateContract
         Application.Command.Master.RegisterCounterparty
         Application.Port.Contract.RegisterContract
@@ -207,18 +211,26 @@ library
         Application.Port.History.AttachLabel
         Application.Port.Deadline.CompleteDeadline
         Application.Command.Contract.UnlinkContractEvidence
+        Application.Command.Contract.UnmatchPayment
         Application.Command.Contract.LinkContractEvidence
         Application.Port.Contract.UnlinkContractEvidence
+        Application.Port.Contract.UnmatchPayment
         Application.Port.Contract.LinkContractEvidence
         Application.Port.Contract.Input
         Application.Port.Contract.TermsInput
+        Application.Port.Contract.AccrueInterest
         Application.Port.Contract.AgreeTerms
+        Application.Command.Contract.AccrueInterest
         Application.Command.Contract.AgreeTerms
         Application.Port.Contract.AmendTerms
         Application.Command.Contract.AmendTerms
+        Application.Port.Contract.MatchPayment
         Application.Port.Contract.RecordPrepayment
+        Application.Command.Contract.MatchPayment
         Application.Command.Contract.RecordPrepayment
         Application.Port.Contract.ChangeContract
+        Application.Port.Contract.SettlePayment
+        Application.Port.Contract.SettlementInput
         Application.Port.Contract.TerminateContract
         Application.Port.Master.RegisterCounterparty
         Application.Command.Master.ChangeCounterparty
@@ -908,6 +920,7 @@ test-suite owl-test
         Application.Command.Contract.AgreeTermsSpec
         Application.Command.Contract.AmendTermsSpec
         Application.Command.Contract.RecordPrepaymentSpec
+        Application.Command.Contract.SettlePaymentSpec
         Application.Command.Contract.TerminateContractSpec
         Application.Command.Master.RegisterCounterpartySpec
         Application.Command.Master.RegisterJournalTemplateSpec
@@ -980,6 +993,7 @@ test-suite owl-test
         Domain.Book.SubaccountSpec
         Domain.ContractSpec
         Domain.Contract.ScheduleSpec
+        Domain.Contract.SettlementSpec
         Query.ScheduleViewSpec
         Interface.Cli.LoanSpec
         Interface.Controller.Contract.ScheduleSpec

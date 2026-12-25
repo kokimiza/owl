@@ -13,16 +13,21 @@ import Data.Text (Text)
 import Data.Time.LocalTime (getZonedTime, localDay, zonedTimeToLocalTime)
 import Data.UUID.Types (UUID)
 
+import Application.Command.Contract.AccrueInterest (accrueInterest)
 import Application.Command.Contract.AgreeTerms (agreeTerms)
 import Application.Command.Contract.AmendTerms (amendTerms)
 import Application.Command.Contract.ChangeContract (changeContract)
 import Application.Command.Contract.LinkContractEvidence (linkContractEvidence)
+import Application.Command.Contract.MatchPayment (matchPayment)
 import Application.Command.Contract.RecordPrepayment (recordPrepayment)
 import Application.Command.Contract.RegisterContract (registerContract)
+import Application.Command.Contract.SettlePayment (settlePayment)
 import Application.Command.Contract.TerminateContract (terminateContract)
 import Application.Command.Contract.UnlinkContractEvidence (unlinkContractEvidence)
+import Application.Command.Contract.UnmatchPayment (unmatchPayment)
 import Application.Command.Env (CommandEnv, Committed (..))
 import Application.Command.Error (AppError)
+import Application.Port.Contract.AccrueInterest (responseAccrualEntry, responseAccruedContract)
 import Application.Port.Contract.AgreeTerms (responseAgreedContract)
 import Application.Port.Contract.AmendTerms (responseAmendedContract)
 import Application.Port.Contract.ChangeContract
@@ -33,8 +38,10 @@ import Application.Port.Contract.LinkContractEvidence
     ( LinkContractEvidenceRequest (..)
     , responseLinkedContract
     )
+import Application.Port.Contract.MatchPayment (responseMatchedContract)
 import Application.Port.Contract.RecordPrepayment (responsePrepaidContract)
 import Application.Port.Contract.RegisterContract (RegisterContractRequest (..), responseContract)
+import Application.Port.Contract.SettlePayment (responseSettledContract, responseSettlingEntry)
 import Application.Port.Contract.TerminateContract
     ( TerminateContractRequest (..)
     , responseTerminatedContract
@@ -43,6 +50,7 @@ import Application.Port.Contract.UnlinkContractEvidence
     ( UnlinkContractEvidenceRequest (..)
     , responseUnlinkedContract
     )
+import Application.Port.Contract.UnmatchPayment (responseUnmatchedContract)
 import Application.Port.Resolve.Reference (resolveContract)
 import Domain.Book
     ( BookState
@@ -113,6 +121,26 @@ run lang book = \case
             onLoan attempt (\env s -> amendTerms env s request) (termsAmendedText lang) responseAmendedContract
         RecordPrepaymentAction request ->
             onLoan attempt (\env s -> recordPrepayment env s request) (prepaidText lang) responsePrepaidContract
+        SettlePaymentAction request ->
+            onLoanWith
+                attempt
+                (\env s -> settlePayment env s request)
+                (settledText lang . responseSettlingEntry)
+                responseSettledContract
+        MatchPaymentAction request ->
+            onLoan attempt (\env s -> matchPayment env s request) (matchedText lang) responseMatchedContract
+        UnmatchPaymentAction request ->
+            onLoan
+                attempt
+                (\env s -> unmatchPayment env s request)
+                (unmatchedText lang)
+                responseUnmatchedContract
+        AccrueInterestAction request ->
+            onLoanWith
+                attempt
+                (\env s -> accrueInterest env s request)
+                (accruedText lang . responseAccrualEntry)
+                responseAccruedContract
     where
         state = openedState book
         success shown = Outcome (Notice Succeeded shown) 0
@@ -133,7 +161,15 @@ run lang book = \case
             -> (Text -> Text)
             -> (r -> Text)
             -> IO Outcome
-        onLoan attempt useCase done contractOf = do
+        onLoan attempt useCase done = onLoanWith attempt useCase (const done)
+        onLoanWith
+            :: forall r
+             . Attempt
+            -> (CommandEnv -> BookState -> Either AppError (Committed r))
+            -> (r -> Text -> Text)
+            -> (r -> Text)
+            -> IO Outcome
+        onLoanWith attempt useCase done contractOf = do
             today <- localDay . zonedTimeToLocalTime <$> getZonedTime
             let
                 viewIn history after shown =
@@ -151,7 +187,7 @@ run lang book = \case
                             let
                                 views = viewIn (openedTxHistory saved) (openedState saved) (contractOf response)
                             in
-                                pure (success (done (contractOf response) : foldMap (warningTexts lang) views))
+                                pure (success (done response (contractOf response) : foldMap (warningTexts lang) views))
                 DryRun ->
                     either
                         refused

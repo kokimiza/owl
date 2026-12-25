@@ -233,6 +233,7 @@ changesOf after events =
             Just (Journal.OpeningBalance _) -> []
             Just (Journal.FromRecurrence _) -> []
             Just (Journal.FromAllocation _ _) -> []
+            Just (Journal.FromSchedule _ _) -> []
             Nothing -> []
         factsOf = \case
             Fact.FactRecorded f -> [Fact.factId f]

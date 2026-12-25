@@ -429,5 +429,268 @@
   },
   "prepaymentNumber": {
     "text": "繰上返済"
+  },
+  "noSuchPayment": {
+    "what": {
+      "$params": {
+        "payment": "Text"
+      },
+      "text": "予定表に{payment}がありません。"
+    },
+    "why": {
+      "text": "対応付けられるのは、予定にある回だけです。"
+    },
+    "fix": {
+      "text": "owl schedule show --all で番号を確かめてください。"
+    }
+  },
+  "settlingJournalNotFound": {
+    "what": {
+      "$params": {
+        "entry": "Text"
+      },
+      "text": "仕訳 {entry} が見つかりません。"
+    },
+    "why": {
+      "text": "捨てた下書きかもしれません。"
+    },
+    "fix": {
+      "text": "owl journal list で確かめてください。"
+    }
+  },
+  "settlingJournalCancelled": {
+    "what": {
+      "$params": {
+        "entry": "Text"
+      },
+      "text": "仕訳 {entry} は取り消されています。"
+    },
+    "why": {
+      "text": "取り消した仕訳は支払いとして数えません。"
+    },
+    "fix": {
+      "text": "代わりの仕訳を対応付けてください。"
+    }
+  },
+  "alreadyMatched": {
+    "what": {
+      "$params": {
+        "payment": "Text",
+        "entry": "Text"
+      },
+      "text": "{payment}には、すでに仕訳 {entry} を対応付けています。"
+    },
+    "why": {
+      "text": "二度対応付けると、同じお金を二重に数えます。"
+    },
+    "fix": {
+      "text": "直すときは、先に owl contract unmatch で取り消してください。"
+    }
+  },
+  "notMatched": {
+    "what": {
+      "$params": {
+        "payment": "Text",
+        "entry": "Text"
+      },
+      "text": "{payment}に、仕訳 {entry} は対応付けていません。"
+    },
+    "why": {
+      "text": "取り消すものがありません。"
+    },
+    "fix": {
+      "text": "owl schedule show --payment で対応付けを確かめてください。"
+    }
+  },
+  "settlingLineNotFound": {
+    "what": {
+      "$params": {
+        "entry": "Text",
+        "line": "Int"
+      },
+      "text": "仕訳 {entry} に明細 {line} がありません。"
+    },
+    "why": {
+      "text": "内訳は、仕訳の明細を指します。"
+    },
+    "fix": {
+      "text": "owl journal show で明細を確かめてください。"
+    }
+  },
+  "settlingLineOnWrongSide": {
+    "what": {
+      "$params": {
+        "entry": "Text",
+        "line": "Int"
+      },
+      "text": "仕訳 {entry} の明細 {line} は、返済を表す向きではありません。"
+    },
+    "why": {
+      "text": "借入の返済は借入金と支払利息の借方に、貸付の返済は貸付金と受取利息の貸方に立ちます。"
+    },
+    "fix": {
+      "text": "元本か利息の明細を選んでください。"
+    }
+  },
+  "settlingLineExceeded": {
+    "what": {
+      "$params": {
+        "entry": "Text",
+        "line": "Int",
+        "available": "Text",
+        "wanted": "Text"
+      },
+      "text": "仕訳 {entry} の明細 {line} の残りは {available} で、{wanted} に足りません。"
+    },
+    "why": {
+      "text": "支払いの 1 円は、すべての契約を通して一度しか充てられません。"
+    },
+    "fix": {
+      "text": "額を減らすか、ほかの対応付けを取り消してください。"
+    }
+  },
+  "orderNotFollowed": {
+    "what": {
+      "$params": {
+        "first": "Text",
+        "later": "Text"
+      },
+      "text": "{first}が残っているのに、{later}に充てています。"
+    },
+    "why": {
+      "text": "合意がなければ、足りない支払いは費用・利息・元本の順に充てます（民法第489条）。"
+    },
+    "fix": {
+      "text": "この順に直すか、当事者の合意があれば --agreed でその内容を記録してください。"
+    }
+  },
+  "noStatutoryOrder": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "{day} の支払いに使う、充当の順序の規則が帳簿にありません。"
+    },
+    "why": {
+      "text": "法令の順序は、帳簿が採用した規則から決めます。"
+    },
+    "fix": {
+      "text": "owl deadlines adopt-rules で同梱の規則を採用するか、内訳と根拠を指定してください。"
+    }
+  },
+  "moreThanOwed": {
+    "what": {
+      "$params": {
+        "owed": "Text",
+        "received": "Text"
+      },
+      "text": "{received} は、この回の残り {owed} より多い額です。"
+    },
+    "why": {
+      "text": "超えた分を何に充てたかは、額だけでは決まりません。"
+    },
+    "fix": {
+      "text": "内訳を指定してください。元本を前倒しで返したなら owl contract prepay で記録します。"
+    }
+  },
+  "nothingOwed": {
+    "what": {
+      "$params": {
+        "payment": "Text"
+      },
+      "text": "{payment}には、もう払う額が残っていません。"
+    },
+    "why": {
+      "text": "決済済みか、下書きが確定を待っています。"
+    },
+    "fix": {
+      "text": "owl schedule show --payment で確かめてください。"
+    }
+  },
+  "candidateAlreadyMade": {
+    "what": {
+      "$params": {
+        "item": "Text",
+        "entry": "Text"
+      },
+      "text": "{item}の仕訳は、すでにあります：{entry}。"
+    },
+    "why": {
+      "text": "二重に記録しないよう、一つの回から作る仕訳は一つだけです。"
+    },
+    "fix": {
+      "text": "その仕訳を確定するか直してください。誤りなら、先に捨てるか取り消します。残りの分の支払いは、仕訳を記録してから owl contract match で対応付けます。"
+    }
+  },
+  "partsNotObvious": {
+    "what": {
+      "$params": {
+        "entry": "Text"
+      },
+      "text": "仕訳 {entry} から、利息と元本の明細を一通りに決められません。"
+    },
+    "why": {
+      "text": "残っている額とちょうど同じ明細が、ないか複数あります。"
+    },
+    "fix": {
+      "text": "--interest と --principal で明細を指定してください（例：--interest 2=1500）。"
+    }
+  },
+  "paidBeforeOpening": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "{day} は、元本の始まる前の日です。"
+    },
+    "why": {
+      "text": "支払いが元本より先に来ることはありません。"
+    },
+    "fix": {
+      "text": "仕訳の日付を確かめてください。"
+    }
+  },
+  "noAccountFor": {
+    "what": {
+      "$params": {
+        "purpose": "Text"
+      },
+      "text": "{purpose}の科目が指定されていません。"
+    },
+    "why": {
+      "text": "仕訳には、支払いの内訳ごとの科目が要ります。"
+    },
+    "fix": {
+      "text": "科目のオプションを足してください。"
+    }
+  },
+  "noInterestToAccrue": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "{day} に、見越しや繰延べをする利息はありません。"
+    },
+    "why": {
+      "text": "その日が利払いの期日か、元本の始まる前か、返し終えた後です。"
+    },
+    "fix": {
+      "text": "期日と期日の間の日を指定してください。"
+    }
+  },
+  "purposeFees": {
+    "text": "費用"
+  },
+  "purposeInterest": {
+    "text": "利息"
+  },
+  "purposePrincipal": {
+    "text": "元本"
+  },
+  "interestThrough": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "{day} までの利息"
   }
 }

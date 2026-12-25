@@ -11,8 +11,11 @@ import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, s
 import Data.Text qualified as T
 
 import Domain.Contract (ContractError (..))
-import Domain.Contract.Schedule (LineKey (..), ScheduleError (..))
+import Domain.Contract.Purpose (SettlementPurpose (..))
+import Domain.Contract.Schedule (LineKey (..), ScheduleError (..), ScheduleItem (..))
+import Domain.Contract.Settlement (SettlementError (..))
 import Domain.Shared.Id (displayId)
+import Domain.Shared.Money (Currency (JPY), Money (..))
 import Interface.Catalog.Failure (Explanation (..))
 import Interface.Catalog.Failure.Rule (findRuleCode)
 import Interface.Catalog.Journal.JournalList (moneyText)
@@ -30,13 +33,19 @@ $( haraglideDispatcher
 
 -- | 契約の規則による拒否の説明。@nameOf@ は拒否した規則の名前（構成子）を返し、付録 D のコードを引く。
 contractExplanation
-    :: Language -> (ContractError -> Text) -> (ScheduleError -> Text) -> ContractError -> Maybe Explanation
-contractExplanation lang nameOf scheduleNameOf problem =
+    :: Language
+    -> (ContractError -> Text)
+    -> (ScheduleError -> Text)
+    -> (SettlementError -> Text)
+    -> ContractError
+    -> Maybe Explanation
+contractExplanation lang nameOf scheduleNameOf settlementNameOf problem =
     (\(code, _) -> Explanation code what why fix) <$> findRuleCode name
     where
         (what, why, fix) = contractText lang problem
         name = case problem of
             TermsRejected e -> scheduleNameOf e
+            SettlementRejected e -> settlementNameOf e
             _ -> nameOf problem
 
 
@@ -94,6 +103,7 @@ contractText lang = \case
         , conventionFromAnotherCounterpartyFix locale
         )
     TermsRejected e -> scheduleText lang e
+    SettlementRejected e -> settlementText lang e
     where
         locale = localeOf lang
 
@@ -153,13 +163,118 @@ scheduleText lang = \case
         , nothingLeftToAmendFix locale
         )
     PrincipalNotReduced key ->
-        ( principalNotReducedWhat locale (lineText key)
+        ( principalNotReducedWhat locale (lineText lang key)
         , principalNotReducedWhy locale
         , principalNotReducedFix locale
         )
     where
         locale = localeOf lang
-        lineText = \case
-            Installment n -> installmentNumber locale n
-            OpeningInterest -> paymentAtStart locale
-            PrepaymentLine _ -> prepaymentNumber locale
+
+
+lineText :: Language -> LineKey -> Text
+lineText lang = \case
+    Installment n -> installmentNumber locale n
+    OpeningInterest -> paymentAtStart locale
+    PrepaymentLine _ -> prepaymentNumber locale
+    where
+        locale = localeOf lang
+
+
+settlementText :: Language -> SettlementError -> (Text, Text, Text)
+settlementText lang = \case
+    NoSuchPayment key ->
+        ( noSuchPaymentWhat locale (payment key)
+        , noSuchPaymentWhy locale
+        , noSuchPaymentFix locale
+        )
+    SettlingJournalNotFound i ->
+        ( settlingJournalNotFoundWhat locale (displayId i)
+        , settlingJournalNotFoundWhy locale
+        , settlingJournalNotFoundFix locale
+        )
+    SettlingJournalCancelled i ->
+        ( settlingJournalCancelledWhat locale (displayId i)
+        , settlingJournalCancelledWhy locale
+        , settlingJournalCancelledFix locale
+        )
+    AlreadyMatched key i ->
+        ( alreadyMatchedWhat locale (displayId i) (payment key)
+        , alreadyMatchedWhy locale
+        , alreadyMatchedFix locale
+        )
+    NotMatched key i ->
+        ( notMatchedWhat locale (displayId i) (payment key)
+        , notMatchedWhy locale
+        , notMatchedFix locale
+        )
+    SettlingLineNotFound i n ->
+        ( settlingLineNotFoundWhat locale (displayId i) n
+        , settlingLineNotFoundWhy locale
+        , settlingLineNotFoundFix locale
+        )
+    SettlingLineOnWrongSide i n ->
+        ( settlingLineOnWrongSideWhat locale (displayId i) n
+        , settlingLineOnWrongSideWhy locale
+        , settlingLineOnWrongSideFix locale
+        )
+    SettlingLineExceeded i n left wanted ->
+        ( settlingLineExceededWhat locale (money left) (displayId i) n (money wanted)
+        , settlingLineExceededWhy locale
+        , settlingLineExceededFix locale
+        )
+    OrderNotFollowed p q ->
+        ( orderNotFollowedWhat locale (purpose p) (purpose q)
+        , orderNotFollowedWhy locale
+        , orderNotFollowedFix locale
+        )
+    NoStatutoryOrder day ->
+        ( noStatutoryOrderWhat locale (T.show day)
+        , noStatutoryOrderWhy locale
+        , noStatutoryOrderFix locale
+        )
+    MoreThanOwed owed received ->
+        ( moreThanOwedWhat locale (money owed) (money received)
+        , moreThanOwedWhy locale
+        , moreThanOwedFix locale
+        )
+    NothingOwed key ->
+        ( nothingOwedWhat locale (payment key)
+        , nothingOwedWhy locale
+        , nothingOwedFix locale
+        )
+    CandidateAlreadyMade item i ->
+        ( candidateAlreadyMadeWhat locale (displayId i) (planned item)
+        , candidateAlreadyMadeWhy locale
+        , candidateAlreadyMadeFix locale
+        )
+    PartsNotObvious i ->
+        ( partsNotObviousWhat locale (displayId i)
+        , partsNotObviousWhy locale
+        , partsNotObviousFix locale
+        )
+    PaidBeforeOpening day ->
+        ( paidBeforeOpeningWhat locale (T.show day)
+        , paidBeforeOpeningWhy locale
+        , paidBeforeOpeningFix locale
+        )
+    NoAccountFor p ->
+        ( noAccountForWhat locale (purpose p)
+        , noAccountForWhy locale
+        , noAccountForFix locale
+        )
+    NoInterestToAccrue day ->
+        ( noInterestToAccrueWhat locale (T.show day)
+        , noInterestToAccrueWhy locale
+        , noInterestToAccrueFix locale
+        )
+    where
+        locale = localeOf lang
+        money = moneyText lang . Money JPY
+        payment = lineText lang
+        planned = \case
+            PlannedPayment key -> payment key
+            InterestThrough day -> interestThrough locale (T.show day)
+        purpose = \case
+            Fees -> purposeFees locale
+            Interest -> purposeInterest locale
+            Principal -> purposePrincipal locale

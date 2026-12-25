@@ -88,6 +88,8 @@ data BalanceGroupKey
     | ByRecurrence Journal.EntryId
     | ByScheduledReversal Journal.EntryId
     | ByAllocation Journal.EntryId
+    | -- | 返済の予定の回・利息の見越し（設計書 6.34.3）
+      BySchedule Journal.EntryId
     deriving stock (Eq, Ord, Show)
 
 
@@ -247,6 +249,7 @@ explainBalance projection accountId asOf =
             Journal.FromRecurrence _ -> ByRecurrence (contributionEntry contribution)
             Journal.ScheduledReversalOf original -> ByScheduledReversal original
             Journal.FromAllocation _ _ -> ByAllocation (contributionEntry contribution)
+            Journal.FromSchedule _ _ -> BySchedule (contributionEntry contribution)
         decisionFacts decision =
             maybe [] (Map.keys . Decision.decisionBasedOn) $
                 Decision.findDecision decision (bookDecisions state)

@@ -208,6 +208,7 @@ data ListingText
     | IdentifiedStatus
     | IgnoredStatus
     | DeadlineRuleValue
+    | AllocationOrderValue
     | ReqClassified
     | ReqObligation
     | ReqRetention
@@ -468,6 +469,7 @@ listingText lang = \case
     IdentifiedStatus -> cellIdentifiedStatus locale
     IgnoredStatus -> cellIgnoredStatus locale
     DeadlineRuleValue -> cellDeadlineRuleValue locale
+    AllocationOrderValue -> cellAllocationOrderValue locale
     ReqClassified -> cellReqClassified locale
     ReqObligation -> cellReqObligation locale
     ReqRetention -> cellReqRetention locale

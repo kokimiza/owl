@@ -99,7 +99,9 @@ import Domain.Book.Settings qualified as Settings
 import Domain.Clearing.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
 import Domain.Contract qualified as Contract
+import Domain.Contract.Purpose qualified as Settlement
 import Domain.Contract.Schedule qualified as Schedule
+import Domain.Contract.Settlement qualified as Settlement
 import Domain.Deadline qualified as Deadline
 import Domain.Deadline.Types qualified as DeadlineTypes
 import Domain.Decision qualified as Decision
@@ -1611,6 +1613,24 @@ instance Stored Schedule.PrepaymentEffect
 
 
 instance Stored Schedule.PrepaymentInterest
+
+
+instance Stored Schedule.LineKey
+
+
+instance Stored Schedule.ScheduleItem
+
+
+instance Stored Settlement.SettlementPurpose
+
+
+instance Stored Settlement.AllocationBasis
+
+
+instance Stored Settlement.SettlementPart
+
+
+instance Stored Settlement.Settlement
 
 
 instance Stored Contract.ContractEvent

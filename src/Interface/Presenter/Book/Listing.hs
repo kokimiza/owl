@@ -1007,6 +1007,7 @@ ruleValueText lang = \case
     MinimumCount n -> T.show n
     Flag b -> yesNo lang b
     DeadlinePeriod _ -> say lang DeadlineRuleValue
+    AllocationOrder _ -> say lang AllocationOrderValue
 
 
 -- 保存先 ---------------------------------------------------------------------

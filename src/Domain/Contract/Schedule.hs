@@ -35,6 +35,10 @@ module Domain.Contract.Schedule
     , yearFraction
     , ScheduleError (..)
     , deriveSchedule
+    , ScheduleItem (..)
+    , InterestPosition (..)
+    , PositionKind (..)
+    , interestPosition
     )
 where
 
@@ -240,6 +244,14 @@ data LineKey
     deriving stock (Data, Eq, Generic, Ord, Show)
 
 
+-- | 予定から作る仕訳の候補が、何のためのものか。
+data ScheduleItem
+    = PlannedPayment LineKey
+    | -- | 指定した日までの利息の見越し・繰延べ
+      InterestThrough Day
+    deriving stock (Data, Eq, Generic, Ord, Show)
+
+
 data PlannedLine = PlannedLine {
     lineKey :: LineKey
     , dueOn :: Day
@@ -315,6 +327,17 @@ data ScheduleError
 deriveSchedule
     :: BusinessCalendar -> FinancingTerms -> [Amendment] -> Either [ScheduleError] [PlannedLine]
 deriveSchedule calendar terms amendments = do
+    (opened, start) <- openingProgress calendar terms amendments
+    either (Left . pure) (Right . (opened <>)) (planFrom calendar terms start)
+
+
+-- | 条件を確かめ、元本の始まりの日の状態を作る。先払いなら、その日に払う利息の回も返す。
+openingProgress
+    :: BusinessCalendar
+    -> FinancingTerms
+    -> [Amendment]
+    -> Either [ScheduleError] ([PlannedLine], Timeline)
+openingProgress calendar terms amendments = do
     toEither (validateTerms calendar terms *> validateAmendments terms amendments)
     let
         dues = duesFrom calendar 1 (dueDates terms)
@@ -333,13 +356,17 @@ deriveSchedule calendar terms amendments = do
                 , nextNumber = 1 + numberOfDues (dueDates terms)
                 }
         numbered = zip [1 ..] amendments
-    either (Left . pure) Right case (timing (interest terms), dues) of
+    Right case (timing (interest terms), dues) of
         (InAdvance, firstDue : _) ->
             let
                 (line, after) = interestAhead terms OpeningInterest (openingOn (opening terms), False) 0 firstDue start
             in
-                (line :) <$> planFrom calendar terms after numbered
-        _ -> planFrom calendar terms start numbered
+                ([line], (after, numbered))
+        _ -> ([], (start, numbered))
+
+
+-- | 途中の値と、まだ反映していない変更。
+type Timeline = (Progress, [(Int, Amendment)])
 
 
 -- | 期日の列の一つ。
@@ -381,32 +408,103 @@ data Progress = Progress {
 
 
 -- | 期日と条件の変更を、日付の順に一つずつ反映する。
-planFrom
+planFrom :: BusinessCalendar -> FinancingTerms -> Timeline -> Either ScheduleError [PlannedLine]
+planFrom calendar terms now = case nextStep calendar terms now of
+    Nothing -> Right []
+    Just (_, taken) -> do
+        (made, after) <- taken
+        (made <>) <$> planFrom calendar terms after
+
+
+-- | 次に来る期日か変更の日と、それを反映した結果。もう何もなければ 'Nothing'。
+nextStep
     :: BusinessCalendar
     -> FinancingTerms
-    -> Progress
-    -> [(Int, Amendment)]
-    -> Either ScheduleError [PlannedLine]
-planFrom calendar terms = go
+    -> Timeline
+    -> Maybe (Day, Either ScheduleError ([PlannedLine], Timeline))
+nextStep calendar terms (now, pending) = case (upcoming now, pending) of
+    (_, late) | balance now == 0 -> case late of
+        [] -> Nothing
+        (_, amendment) : _ -> Just (effectiveOn amendment, Left (NothingLeftToAmend (effectiveOn amendment)))
+    ([], _) -> Nothing
+    (due : _, (number, amendment) : rest)
+        | effectiveOn amendment < movedDate due
+            || (effectiveOn amendment == movedDate due && comesBeforeLine amendment) ->
+            Just
+                ( effectiveOn amendment
+                , (\(made, after) -> (made, (after, rest))) <$> amend calendar terms number amendment due now
+                )
+    (due : later, _) ->
+        Just
+            (movedDate due, (\(line, after) -> ([line], (after, pending))) <$> installment terms due later now)
     where
-        go now pending = case (upcoming now, pending) of
-            _ | balance now == 0 -> case pending of
-                [] -> Right []
-                (_, late) : _ -> Left (NothingLeftToAmend (effectiveOn late))
-            ([], _) -> Right []
-            (due : _, (number, amendment) : rest)
-                | effectiveOn amendment < movedDate due
-                    || (effectiveOn amendment == movedDate due && comesBeforeLine amendment) -> do
-                    (made, after) <- amend calendar terms number amendment due now
-                    (made <>) <$> go after rest
-            (due : later, _) -> do
-                (line, after) <- installment terms due later now
-                (line :) <$> go after pending
         -- 条件の変更はその日の回から効く。繰上返済は、その日の回を払った後の元本に充てる。
         -- 先払いでは、その日の回で次の期間の利息を払うので、先に充てる
         comesBeforeLine = \case
             PrincipalPrepaid _ _ -> timing (interest terms) == InAdvance
             _ -> True
+
+
+-- | ある日の終わりに、期日の来ていない利息がどうなっているか。
+data InterestPosition = InterestPosition {
+    positionKind :: PositionKind
+    , positionAmount :: Money
+    , positionCalculation :: LineCalculation
+    -- ^ その日までに発生した分の計算（先払いなら、払った利息のうち経過した分）
+    }
+    deriving stock (Data, Eq, Generic, Show)
+
+
+data PositionKind
+    = -- | 発生したが、まだ期日が来ていない（見越し）
+      Accrued
+    | -- | 払ったが、まだ期間が過ぎていない（繰延べ）。払った額
+      Unexpired Money
+    deriving stock (Data, Eq, Generic, Show)
+
+
+{- | 指定した日の終わりの利息の見越し・繰延べ（設計書 6.34.4）。
+
+その日が期日なら、その回は払うべきものとして数え終えている。元本の始まる前と、返し終えた後は 'Nothing'。
+丸めは予定の回と同じ方式で一度だけ行う。
+-}
+interestPosition
+    :: BusinessCalendar
+    -> FinancingTerms
+    -> [Amendment]
+    -> Day
+    -> Either [ScheduleError] (Maybe InterestPosition)
+interestPosition calendar terms amendments day
+    | day < openingOn (opening terms) = Right Nothing
+    | otherwise = do
+        (_, start) <- openingProgress calendar terms amendments
+        now <- either (Left . pure) Right (advanceTo start)
+        Right case upcoming now of
+            due : _ | balance now > 0 -> Just (positionAt now due)
+            _ -> Nothing
+    where
+        advanceTo timeline = case nextStep calendar terms timeline of
+            Just (on, taken) | on <= day -> taken >>= advanceTo . snd
+            _ -> Right (fst timeline)
+        money = Money (currency (openingAmount (opening terms)))
+        positionAt now due =
+            let
+                end = accrualDate now due
+                -- 最後の日を数えない約束でも、指定した日そのものは過ぎているので数える
+                through = case dayCount (convention now) of
+                    Daily _ ExcludeLastDay _ -> addDays 1 day
+                    _ -> day
+                elapsedTo = max (accruedTo now) (min through end)
+                -- 期間の終わりまで来ていれば、期間としての数え方をそのまま使う
+                ending = if day >= end then EndsPeriod else Continues
+                elapsed = carried now <> accrue terms ending elapsedTo now
+                (earned, figure) = roundInterest now elapsed
+                (paid, _) = roundInterest now (accrue terms EndsPeriod end now)
+            in
+                case timing (interest terms) of
+                    InArrears -> InterestPosition Accrued (money earned) (LineCalculation elapsed figure)
+                    InAdvance ->
+                        InterestPosition (Unexpired (money paid)) (money (paid - earned)) (LineCalculation elapsed figure)
 
 
 installment

@@ -22,6 +22,7 @@ module Domain.Contract
     , contractEvidence
     , terminatedOn
     , contractTerms
+    , contractSettlements
     , AgreedTerms (..)
     , RecordedAmendment (..)
     , contractSchedule
@@ -34,6 +35,8 @@ module Domain.Contract
     , findContract
     , findAllContracts
     , ContractContext (..)
+    , BasisInput (..)
+    , effectiveSettlements
     , ContractCommand (..)
     , ContractEvent (..)
     , ContractError (..)
@@ -42,8 +45,11 @@ module Domain.Contract
     )
 where
 
+import Control.Monad (when)
+import Data.Bifunctor (first)
 import Data.Data (Data)
-import Data.Foldable (traverse_)
+import Data.Foldable (find, traverse_)
+import Data.List.NonEmpty (NonEmpty)
 import Data.Map.Strict (Map)
 import Data.Maybe (isNothing)
 import Data.Text (Text)
@@ -54,7 +60,9 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import Domain.Contract.Schedule
+import Domain.Contract.Settlement
 import Domain.Evidence (EvidenceId)
+import Domain.LegalRule.Ref (LegalRuleRef)
 import Domain.Master.Counterparty (CounterpartyId)
 import Domain.Shared.Id
 import Domain.Shared.Money (Money (..))
@@ -129,6 +137,8 @@ data Contract = Contract {
     -- ^ 契約書などの証憑（紐付けた順）。証憑の原本は証憑の集約が持つ。
     , terminatedOn :: Maybe Day
     , contractTerms :: Maybe AgreedTerms
+    , contractSettlements :: [Settlement]
+    -- ^ 予定の回と仕訳の対応付け（記録した順。取り消したものは含まない）
     }
     deriving stock (Data, Eq, Generic, Show)
 
@@ -240,7 +250,15 @@ data ContractContext = ContractContext {
     counterpartyExists :: CounterpartyId -> Bool
     , evidenceExists :: EvidenceId -> Bool
     , businessCalendar :: BusinessCalendar
+    , settlingJournal :: Id 'KJournal -> Maybe SettlingJournal
+    , statutoryOrder :: Day -> Maybe (LegalRuleRef, NonEmpty SettlementPurpose)
+    -- ^ その日の支払いに使う、法令の充当の順序（帳簿が採用した規則）
     }
+
+
+-- | 充てた順序や内訳の根拠の、利用者の選び方。法令の規則は、支払いの日から決まる。
+data BasisInput = ByContract | ByAgreement Reason | ByLaw
+    deriving stock (Data, Eq, Generic, Show)
 
 
 data ContractCommand
@@ -252,6 +270,9 @@ data ContractCommand
     | AgreeTerms ContractId FinancingTerms
     | AmendTerms ContractId Day TermsChange Reason
     | RecordPrepayment ContractId Day Prepayment Reason
+    | -- | 内訳を省けば、残っている利息と元本にちょうど同じ額の明細を当てる
+      AssignSettlement ContractId LineKey (Id 'KJournal) (Maybe (NonEmpty SettlementPart)) BasisInput
+    | WithdrawSettlement ContractId LineKey (Id 'KJournal) Reason
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -264,6 +285,8 @@ data ContractEvent
     | ContractTermsAgreed ContractId FinancingTerms
     | ContractTermsAmended ContractId Day TermsChange Reason
     | PrepaymentAgreed ContractId Day Prepayment Reason
+    | SettlementAssigned ContractId Settlement
+    | SettlementWithdrawn ContractId LineKey (Id 'KJournal) Reason
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -286,6 +309,7 @@ data ContractError
       PaymentStatedTwice ContractId
     | ConventionFromAnotherCounterparty ContractId
     | TermsRejected ScheduleError
+    | SettlementRejected SettlementError
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -362,7 +386,56 @@ decide context command state = case command of
         [ContractTermsAmended i day changed r] <$ amendable i (TermsAmended day changed)
     RecordPrepayment i day prepayment r ->
         [PrepaymentAgreed i day prepayment r] <$ amendable i (PrincipalPrepaid day prepayment)
+    AssignSettlement i key entry parts basis -> withContract i \c -> do
+        agreed <- termsOf i c
+        journal <-
+            rejecting (maybe (Left (SettlingJournalNotFound entry)) Right (settlingJournal context entry))
+        planned <- plannedLine agreed key
+        let
+            earlier = effectiveSettlements context agreed key c
+            order = statutoryOrder context (journalOn journal)
+        rejecting do
+            when
+                (any (\s -> settledLine s == key && settledBy s == entry) (contractSettlements c))
+                (Left (AlreadyMatched key entry))
+            when
+                (journalOn journal < openingOn (opening (agreedTerms agreed)))
+                (Left (PaidBeforeOpening (journalOn journal)))
+        recorded <- rejecting do
+            chosen <-
+                maybe (exactParts (side (agreedTerms agreed)) entry journal (owedFor planned earlier)) Right parts
+            grounds <- case basis of
+                ByContract -> Right AgreedInContract
+                ByAgreement reason -> Right (AgreedByParties reason)
+                ByLaw -> maybe (Left (NoStatutoryOrder (journalOn journal))) (Right . StatutoryOrder . fst) order
+            Right (Settlement key entry chosen grounds)
+        case validateSettlement
+            (side (agreedTerms agreed))
+            (snd <$> order)
+            journal
+            (settlementsBy entry state)
+            planned
+            earlier
+            recorded of
+            [] -> Right [SettlementAssigned i recorded]
+            problems -> Left (map SettlementRejected problems)
+    WithdrawSettlement i key entry r -> withContract i \c ->
+        if any (\s -> settledLine s == key && settledBy s == entry) (contractSettlements c)
+            then Right [SettlementWithdrawn i key entry r]
+            else Left [SettlementRejected (NotMatched key entry)]
     where
+        rejecting = first (pure . SettlementRejected)
+        termsOf i c = maybe (Left [TermsNotAgreed i]) Right (contractTerms c)
+        plannedLine agreed key = do
+            planned <-
+                first
+                    (map TermsRejected)
+                    ( deriveSchedule
+                        (businessCalendar context)
+                        (agreedTerms agreed)
+                        (map recordedAmendment (agreedAmendments agreed))
+                    )
+            rejecting (maybe (Left (NoSuchPayment key)) Right (find ((== key) . lineKey) planned))
         amendable i amendment = withContract i \c -> case contractTerms c of
             Nothing -> Left [TermsNotAgreed i]
             Just agreed ->
@@ -379,10 +452,32 @@ decide context command state = case command of
         withContract i k = maybe (Left [ContractNotFound i]) k (findContract i state)
 
 
+{- | その回に充てた対応付けのうち、今も有効なもの。
+
+取り消した仕訳・捨てた下書きと、明細が内訳を支えなくなったものは数えない。
+確定を待つ下書きは数える（同じ残りから、二つ目の候補を作らないため）。
+-}
+effectiveSettlements :: ContractContext -> AgreedTerms -> LineKey -> Contract -> [Settlement]
+effectiveSettlements context agreed key c =
+    [ settlement
+    | settlement <- contractSettlements c
+    , settledLine settlement == key
+    , Just journal <- [settlingJournal context (settledBy settlement)]
+    , journalStanding journal /= StandsCancelled
+    , isSupportedBy (side (agreedTerms agreed)) journal settlement
+    ]
+
+
+-- | その仕訳を使う対応付け（契約を問わない）。
+settlementsBy :: Id 'KJournal -> ContractState -> [Settlement]
+settlementsBy entry state =
+    [s | c <- findAllContracts state, s <- contractSettlements c, settledBy s == entry]
+
+
 -- | 検証済みのイベントを反映する。検証はしない（設計書 4.3 規則1）。
 applyEvent :: ContractState -> ContractEvent -> ContractState
 applyEvent (ContractState m) = \case
-    ContractRegistered i input -> ContractState (Map.insert i (Contract i input [] Nothing Nothing) m)
+    ContractRegistered i input -> ContractState (Map.insert i (Contract i input [] Nothing Nothing []) m)
     ContractChanged i input _ -> ContractState (Map.adjust (\c -> c {contractContent = input}) i m)
     ContractTerminated i day _ -> ContractState (Map.adjust (\c -> c {terminatedOn = Just day}) i m)
     ContractEvidenceLinked i evidence _ ->
@@ -394,6 +489,21 @@ applyEvent (ContractState m) = \case
         ContractState (Map.adjust (\c -> c {contractTerms = Just (AgreedTerms terms [])}) i m)
     ContractTermsAmended i day changed r -> amendedWith i (RecordedAmendment (TermsAmended day changed) r)
     PrepaymentAgreed i day prepayment r -> amendedWith i (RecordedAmendment (PrincipalPrepaid day prepayment) r)
+    SettlementAssigned i settlement ->
+        ContractState
+            (Map.adjust (\c -> c {contractSettlements = contractSettlements c <> [settlement]}) i m)
+    SettlementWithdrawn i key entry _ ->
+        ContractState
+            ( Map.adjust
+                ( \c ->
+                    c {
+                        contractSettlements =
+                            filter (\s -> (settledLine s, settledBy s) /= (key, entry)) (contractSettlements c)
+                        }
+                )
+                i
+                m
+            )
     where
         amendedWith i recorded = ContractState (Map.adjust (\c -> c {contractTerms = append recorded <$> contractTerms c}) i m)
         append recorded agreed = agreed {agreedAmendments = agreedAmendments agreed <> [recorded]}

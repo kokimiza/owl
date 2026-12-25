@@ -51,6 +51,7 @@ import Domain.Book.State qualified as State
 import Domain.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
 import Domain.Contract qualified as Contract
+import Domain.Contract.SettlementService qualified as SettlementService
 import Domain.Correction qualified as Correction
 import Domain.Deadline qualified as Deadline
 import Domain.Decision qualified as Decision
@@ -219,11 +220,7 @@ decideInBook book command state = case command of
     WriteContract contract ->
         events BookContractError ContractEvent $
             Contract.decide
-                ( Contract.ContractContext
-                    (\cp -> isJust (Counterparty.findCounterparty cp (bookCounterparties state)))
-                    (\evidence -> isJust (Evidence.findEvidence evidence (bookEvidence state)))
-                    Deadline.bankBusinessDay
-                )
+                (contractContext state)
                 contract
                 (bookContracts state)
     WriteDeadline deadline ->
@@ -294,6 +291,16 @@ decideInBook book command state = case command of
                 (map Period.fiscalYearId (Period.fiscalYears (bookYears state)))
                 lifecycleCommand
                 (bookLifecycle state)
+    DraftSchedulePayment entry candidate ->
+        bimap
+            (map candidateError)
+            (\(drafted, assigned) -> JournalEvent drafted : map ContractEvent assigned)
+            (SettlementService.draftPayment (contractContext state) ledger entry candidate (bookContracts state))
+    DraftScheduleInterest entry candidate ->
+        bimap
+            (map candidateError)
+            (pure . JournalEvent)
+            (SettlementService.draftInterest (contractContext state) ledger entry candidate (bookContracts state))
     DraftRecurrence entry occurrence ->
         bimap
             (map BookManagementError)
@@ -411,6 +418,12 @@ decideInBook book command state = case command of
                 (bookYears state)
         ingestionContext = Ingestion.IngestionContext (bookEvidence state) (exists . RefAccount) availableFact
         availableFact i = (Fact.factStatus <$> Fact.findFact i (bookFacts state)) == Just Fact.Confirmed
+
+
+candidateError :: SettlementService.CandidateError -> BookError
+candidateError = \case
+    SettlementService.CandidateContractError e -> BookContractError e
+    SettlementService.CandidateJournalError e -> BookJournalError e
 
 
 decisionEvent :: Decision.DecisionEffect -> DomainEvent

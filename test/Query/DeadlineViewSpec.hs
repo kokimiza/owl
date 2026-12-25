@@ -35,7 +35,7 @@ spec = do
                 events =
                     either (const []) id $
                         Contract.decide
-                            (ContractContext (const True) (const True) (const (Just True)))
+                            (ContractContext (const True) (const True) (const (Just True)) (const Nothing) (const Nothing))
                             (RegisterContract (mkId 1) input)
                             emptyContracts
                 state = foldl' BookState.applyEvent emptyBookState (map ContractEvent events)

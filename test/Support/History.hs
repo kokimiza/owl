@@ -68,14 +68,18 @@ import Application.Command.Closing.CloseYear (closeYear)
 import Application.Command.Closing.ReopenClose (reopenClose)
 import Application.Command.Compliance.EstablishObligation (establishObligation)
 import Application.Command.Compliance.RecordInspectionExport (recordInspectionExport)
+import Application.Command.Contract.AccrueInterest (accrueInterest)
 import Application.Command.Contract.AgreeTerms (agreeTerms)
 import Application.Command.Contract.AmendTerms (amendTerms)
 import Application.Command.Contract.ChangeContract (changeContract)
 import Application.Command.Contract.LinkContractEvidence (linkContractEvidence)
+import Application.Command.Contract.MatchPayment (matchPayment)
 import Application.Command.Contract.RecordPrepayment (recordPrepayment)
 import Application.Command.Contract.RegisterContract (registerContract)
+import Application.Command.Contract.SettlePayment (settlePayment)
 import Application.Command.Contract.TerminateContract (terminateContract)
 import Application.Command.Contract.UnlinkContractEvidence (unlinkContractEvidence)
+import Application.Command.Contract.UnmatchPayment (unmatchPayment)
 import Application.Command.Deadline.CompleteDeadline (completeDeadline)
 import Application.Command.Deadline.ReopenDeadline (reopenDeadline)
 import Application.Command.Decision.ConfirmDecision (confirmDecision)
@@ -178,16 +182,25 @@ import Application.Port.Closing.CloseYear
 import Application.Port.Closing.ReopenClose
 import Application.Port.Compliance.EstablishObligation
 import Application.Port.Compliance.RecordInspectionExport (InspectionRequest (..))
+import Application.Port.Contract.AccrueInterest (AccrueInterestRequest (..))
 import Application.Port.Contract.AgreeTerms
 import Application.Port.Contract.AmendTerms
 import Application.Port.Contract.ChangeContract
 import Application.Port.Contract.Input (ContractContentInput (..))
 import Application.Port.Contract.LinkContractEvidence
+import Application.Port.Contract.MatchPayment (MatchPaymentRequest (..))
 import Application.Port.Contract.RecordPrepayment
 import Application.Port.Contract.RegisterContract
+import Application.Port.Contract.SettlePayment
+    ( AmountPaid (..)
+    , SettlePaymentRequest (..)
+    , responseSettlingEntry
+    )
+import Application.Port.Contract.SettlementInput (BasisChoice (..))
 import Application.Port.Contract.TerminateContract
 import Application.Port.Contract.TermsInput (ChangeInput (..))
 import Application.Port.Contract.UnlinkContractEvidence
+import Application.Port.Contract.UnmatchPayment (UnmatchPaymentRequest (..))
 import Application.Port.Deadline.CompleteDeadline
 import Application.Port.Deadline.ReopenDeadline
 import Application.Port.Decision.ConfirmDecision
@@ -311,7 +324,11 @@ import Domain.Book
 import Domain.Book.Account (Side (..))
 import Domain.Closing (ClosingError (..))
 import Domain.Contract
-import Domain.Contract.Schedule (PrepaymentInterest (..))
+import Domain.Contract.Schedule
+    ( LineKey (..)
+    , PrepaymentInterest (..)
+    )
+import Domain.Contract.Settlement (SettlementPurpose (..))
 import Domain.Deadline (DeadlineCategory (..), DeadlineKey (..))
 import Domain.Event (DomainEvent)
 import Domain.Evidence
@@ -641,6 +658,36 @@ richHistory = recording \r -> do
     _ <- commit r "record prepayment" \e s ->
         recordPrepayment e s $
             RecordPrepaymentRequest loan (fromGregorian 2027 3 31) 100000 Nothing PayWithPrepayment "資金に余裕"
+    settling <-
+        responseSettlingEntry <$> commit r "settle payment" \e s ->
+            settlePayment e s $
+                SettlePaymentRequest
+                    loan
+                    (Installment 1)
+                    (fromGregorian 2027 2 28)
+                    "1012"
+                    [(Interest, "4102"), (Principal, "1022")]
+                    AllOwed
+                    Nothing
+    _ <- commit r "unmatch payment" \e s ->
+        unmatchPayment e s (UnmatchPaymentRequest loan (Installment 1) settling "回の選び間違い")
+    _ <- commit r "match payment" \e s ->
+        matchPayment
+            e
+            s
+            (MatchPaymentRequest loan (Installment 1) settling [(Interest, 1, 2800)] (Agreement "利息だけを先に受け取る合意"))
+    _ <- commit r "accrue interest" \e s ->
+        accrueInterest
+            e
+            s
+            ( AccrueInterestRequest
+                loan
+                (fromGregorian 2027 3 15)
+                "4102"
+                "1022"
+                (Just (fromGregorian 2027 3 16))
+                Nothing
+            )
     _ <- commit r "add fiscal year" \e s ->
         addFiscalYear e s (AddFiscalYearRequest (fromGregorian 2028 1 1) (fromGregorian 2028 12 31))
     _ <- commit r "adopt policy" \e s ->

@@ -732,6 +732,7 @@ edgeGroups =
                     Journal.OpeningBalance _ -> []
                     Journal.FromRecurrence _ -> []
                     Journal.FromAllocation _ _ -> []
+                    Journal.FromSchedule _ _ -> []
                     Journal.ScheduledReversalOf original ->
                         [ (mkEdge Reverses (entity (RefJournal (Journal.entryId entry))) (entity (RefJournal original))) {
                             edgeEffectiveOn = Just (Journal.accountingDate entry)
