@@ -53,6 +53,7 @@ import Infrastructure.OpenBook
     , StoreError (StoreLineage)
     , SyncFailure (..)
     , TrialBalanceDifference (..)
+    , quarantineWaiting
     )
 import Interface.Catalog.Cli.Sync
 import Interface.Catalog.Journal.JournalList (groupDigits)
@@ -279,14 +280,7 @@ presentQuarantine lang items
                 : map itemLine items
             )
     where
-        waiting = length (filter (waitingReason . quarantinedReason) items)
-        waitingReason = \case
-            Nothing -> True
-            Just AwaitingKey -> True
-            Just AwaitingParent -> True
-            Just AwaitingMembership -> True
-            Just AwaitingRedaction -> True
-            Just _ -> False
+        waiting = quarantineWaiting items
         itemLine item =
             quarantineItemText
                 lang

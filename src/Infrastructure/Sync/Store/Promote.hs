@@ -146,7 +146,7 @@ promoteOnce keys root peer adopting = do
                         )
                     )
     where
-        waiting = (`elem` [AwaitingParent, AwaitingKey, AwaitingMembership])
+        waiting = isAwaitingArrival
         bringsKeys c = case candidateKind c of
             CandidateKeyEnvelope _ -> True
             CandidateTx tx -> or [True | MembershipEvent _ <- toList (bodyEvents (stxBody tx))]
@@ -182,7 +182,7 @@ promoteReady keys root peer book stored candidates = do
         accepted = others <> [c | ((c, _), _, Right _) <- judged]
         (waiting, rejected) =
             partition
-                ((`elem` [AwaitingParent, AwaitingRedaction]) . snd)
+                (isAwaitingArrival . snd)
                 [(c, refusedAdmission r) | ((c, _), _, Left r) <- judged]
         isTx c = case candidateKind c of CandidateTx _ -> True; _ -> False
         notDuplicate c = case candidateKind c of CandidateDuplicate -> False; _ -> True

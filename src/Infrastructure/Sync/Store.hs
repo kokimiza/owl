@@ -8,6 +8,7 @@
 module Infrastructure.Sync.Store
     ( QuarantineReason (..)
     , Quarantined (..)
+    , isWaiting
     , Promotion (..)
     , quarantineDir
     , attestationsDir

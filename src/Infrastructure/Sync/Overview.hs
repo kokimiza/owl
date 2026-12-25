@@ -7,7 +7,6 @@ Quarantine の件数だけは示せるよう、部分的に分かったものは
 module Infrastructure.Sync.Overview
     ( syncCounts
     , quarantineWaiting
-    , isWaitingReason
     )
 where
 
@@ -29,28 +28,17 @@ import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.OpenBook.Session (OpenBook (..), openBook)
 import Infrastructure.Store.Manifest (Manifest (..), loadManifest, manifestPath)
 import Infrastructure.Sync.Store
-    ( QuarantineReason (..)
-    , Quarantined (..)
+    ( Quarantined (..)
+    , isWaiting
     , listQuarantine
     , syncConflicts
     )
 import Query.SyncView (ManifestSummary (..), SyncCounts (..), estimateUnsynced)
 
 
--- | 親・Membership・鍵の到着を待っている（再検証で進む見込みのある）理由。
-isWaitingReason :: Maybe QuarantineReason -> Bool
-isWaitingReason = \case
-    -- 理由がまだ付いていないものは、検証が終わっていないものとして待機に数える
-    Nothing -> True
-    Just AwaitingKey -> True
-    Just AwaitingParent -> True
-    Just AwaitingMembership -> True
-    Just AwaitingRedaction -> True
-    Just _ -> False
-
-
+-- | 到着や検証を待っている件数。
 quarantineWaiting :: [Quarantined] -> Int
-quarantineWaiting = length . filter (isWaitingReason . quarantinedReason)
+quarantineWaiting = length . filter isWaiting
 
 
 {- | この端末（@peer@）から見た帳簿（@root@）の同期の件数。

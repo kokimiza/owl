@@ -74,6 +74,7 @@ import Infrastructure.Store.Tx
     , storedTips
     )
 import Infrastructure.Sync.Store
+import Infrastructure.Sync.Store.Quarantine (storeQuarantined)
 import Support.AppFixtures (createRequest, purchaseContent)
 import Support.Fixtures (expectJust, lastOf, mkId)
 import Support.History (History (..), closingHistory, commit, historyEnv, recording)
@@ -569,6 +570,15 @@ spec = parallel $ around withTempDir do
             map quarantinedReason items `shouldBe` [Just EquivocationReason]
             discardQuarantine root objectId False `shouldReturn` False
             discardQuarantine root objectId True `shouldReturn` True
+
+        it "9.11.6 reads back every reason an object is held for" \root -> do
+            let
+                reasons = [minBound .. maxBound] :: [QuarantineReason]
+            for_ (zip [1 ..] reasons) \(n, reason) -> do
+                let
+                    Id objectId = mkId n :: Id 'KTx
+                storeQuarantined root otherPeer objectId "held" (Just reason)
+            map quarantinedReason <$> listQuarantine root `shouldReturn` map Just reasons
 
         it "does not store oversized objects" \root -> do
             h <- closingHistory

@@ -49,7 +49,6 @@ module Infrastructure.OpenBook
     , discardQuarantine
     , syncCounts
     , quarantineWaiting
-    , isWaitingReason
     , FetchError (..)
     , FetchResult (..)
     , fetchOriginal
@@ -107,7 +106,7 @@ import Infrastructure.Storage.Scan (ScanOutcomeKind (..), ScanReport (..), scanO
 import Infrastructure.Store.BookKey (openLocator)
 import Infrastructure.Sync.Control (SyncFailure (..), startSync, stopSync, syncBook, syncReport)
 import Infrastructure.Sync.Fetch (FetchError (..), FetchResult (..), fetchOriginal)
-import Infrastructure.Sync.Overview (isWaitingReason, quarantineWaiting, syncCounts)
+import Infrastructure.Sync.Overview (quarantineWaiting, syncCounts)
 import Infrastructure.Sync.Store
     ( QuarantineReason (..)
     , Quarantined (..)

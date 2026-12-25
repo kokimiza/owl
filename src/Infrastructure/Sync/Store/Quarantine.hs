@@ -2,6 +2,8 @@
 module Infrastructure.Sync.Store.Quarantine
     ( QuarantineReason (..)
     , Quarantined (..)
+    , isAwaitingArrival
+    , isWaiting
     , attestationsDir
     , quarantineDir
     , quarantinePath
@@ -67,7 +69,7 @@ data QuarantineReason
       ApprovalRequired
     | -- | 値が欠けていて、それを抹消した宣言がまだ届いていない（9.15.3）
       AwaitingRedaction
-    deriving stock (Eq, Show)
+    deriving stock (Bounded, Enum, Eq, Show)
 
 
 data Quarantined = Quarantined {
@@ -77,6 +79,16 @@ data Quarantined = Quarantined {
     , quarantinedAt :: Maybe UTCTime
     }
     deriving stock (Eq, Show)
+
+
+-- | 親・Membership・鍵・抹消の宣言の到着を待つ理由か。届けば、再検証で進む見込みがある。
+isAwaitingArrival :: QuarantineReason -> Bool
+isAwaitingArrival = (`elem` [AwaitingKey, AwaitingParent, AwaitingMembership, AwaitingRedaction])
+
+
+-- | 待機しているか。理由がまだ付いていないものは、検証が終わっていないものとして待機に数える。
+isWaiting :: Quarantined -> Bool
+isWaiting = maybe True isAwaitingArrival . quarantinedReason
 
 
 quarantineDir, attestationsDir :: FilePath -> FilePath
@@ -156,26 +168,7 @@ readMeta root objectId = do
                 <*> o .: "from"
                 <*> (fmap (>>= readReason) (o .: "reason"))
                 <*> o .: "at"
-        readReason text = lookup text [(show r, r) | r <- allReasons]
-        allReasons =
-            [ Malformed
-            , UnsupportedVersion
-            , ForeignRepository
-            , Undecryptable
-            , AwaitingKey
-            , NonCanonical
-            , InvalidSignature
-            , RevokedPeer
-            , Unauthorized
-            , SchemaViolation
-            , DagViolation
-            , EquivocationReason
-            , DomainViolation
-            , DanglingReference
-            , AwaitingParent
-            , AwaitingMembership
-            , AwaitingRedaction
-            ]
+        readReason text = lookup text [(show r, r) | r <- [minBound .. maxBound]]
 
 
 -- | Quarantine の項目を捨てる。Equivocation の証拠は、明示的に強制しない限り残す（9.11.6）。
