@@ -72,7 +72,7 @@ body     = { format, repository, organization, tx, link: { merges: parents, rule
 - 複数の端末が同じ分岐を統合すると、同じ ID・同じ内容の統合 Tx ができる。これを重複として一つにまとめる（FR-DST-010）。
 - 統合 Tx には署名しない（内容は誰でも親から計算し直して検証できる）。Envelope の `signature` は固定の形に限る（9.2.2）。どの端末がいつ検証したかは、別のオブジェクトの `Attestation`（端末の署名付き）に記録し、`owl log` に表示する（FR-DST-006）。`Attestation` は統合 Tx の ID と `TxDigest` の両方を署名の対象に含める（ID だけでは、どの内容を確かめたかを示せない）。正本の統合 Tx と `TxDigest` の違う `Attestation` は受け入れず、数えない。
 
-**現行の実装との差**：現行の `mergeBranches` は「統合を実行する端末の系列を先に並べる」ため、端末によって `order` が変わる。上の規則（Tx ID の順）に改め、統合 Tx に主体と記録日時を持たせないようにする（14 章の Phase 9）。
+- 三つ以上の系列は、まとめて一つの統合 Tx にする。競合は、系列のすべての組について判定する（9.11.7）。
 
 ## 9.3.4. 重複と Equivocation
 
