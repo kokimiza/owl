@@ -34,25 +34,25 @@ complianceFields =
         , "MonthsAfterPeriodStart"
         ]
     , shown
-        "Domain.LegalRule.Applicability"
+        "Domain.LegalRule.Applicability.Applicability"
         [ "forAcquisitions"
         , "forConsumptionTax"
         , "forDocuments"
         , "forTaxpayers"
         ]
-    , shown "Domain.LegalRule.Condition" ["Condition"]
-    , shown "Domain.LegalRule.ConsumptionTaxStatus" ["ExemptBusiness", "TaxableBusiness"]
+    , shown "Domain.LegalRule.Rule.Condition" ["Condition"]
+    , shown "Domain.LegalRule.Applicability.ConsumptionTaxStatus" ["ExemptBusiness", "TaxableBusiness"]
     , shown
-        "Domain.LegalRule.DeadlineValue"
+        "Domain.LegalRule.Rule.DeadlineValue"
         [ "deadlineValueCategory"
         , "deadlineValueDeferOnHoliday"
         , "deadlineValueOffset"
         , "deadlineValueUseExtension"
         ]
-    , shown "Domain.LegalRule.EffectivePeriod" ["appliesFrom", "appliesUntil", "enactedOn"]
-    , shown "Domain.LegalRule.EvaluatorVersion" ["EvaluatorVersion"]
+    , shown "Domain.LegalRule.Rule.EffectivePeriod" ["appliesFrom", "appliesUntil", "enactedOn"]
+    , shown "Domain.LegalRule.Rule.EvaluatorVersion" ["EvaluatorVersion"]
     , shown
-        "Domain.LegalRule.LegalRule"
+        "Domain.LegalRule.Rule.LegalRule"
         [ "appliesTo"
         , "effective"
         , "evaluator"
@@ -65,18 +65,18 @@ complianceFields =
         , "source"
         , "value"
         ]
-    , shown "Domain.LegalRule.LegalRuleState" ["adoptedRules", "adoptedSets"]
-    , shown "Domain.LegalRule.PeriodBasis" ["BusinessYear", "ConsumptionTaxPeriod"]
+    , shown "Domain.LegalRule.State.LegalRuleState" ["adoptedRules", "adoptedSets"]
+    , shown "Domain.LegalRule.Rule.PeriodBasis" ["BusinessYear", "ConsumptionTaxPeriod"]
     , shown "Domain.LegalRule.Ref.LegalRuleRef" ["LegalRuleRef"]
     , shown "Domain.LegalRule.Ref.ReviewStatus" ["Draft", "PrimarySourceChecked"]
     , shown "Domain.LegalRule.Ref.RuleId" ["RuleId"]
     , shown "Domain.LegalRule.Ref.RuleVersion" ["RuleVersion"]
-    , shown "Domain.LegalRule.RuleException" ["RuleException"]
-    , shown "Domain.LegalRule.RuleGap" ["AmbiguousRules", "DraftOnly", "NoRuleFor"]
-    , shown "Domain.LegalRule.RuleSet" ["storedRules", "storedSetVersion"]
-    , shown "Domain.LegalRule.RuleSetVersion" ["RuleSetVersion"]
+    , shown "Domain.LegalRule.Rule.RuleException" ["RuleException"]
+    , shown "Domain.LegalRule.RuleSet.RuleGap" ["AmbiguousRules", "DraftOnly", "NoRuleFor"]
+    , shown "Domain.LegalRule.RuleSet.RuleSet" ["storedRules", "storedSetVersion"]
+    , shown "Domain.LegalRule.RuleSet.RuleSetVersion" ["RuleSetVersion"]
     , shown
-        "Domain.LegalRule.RuleValue"
+        "Domain.LegalRule.Rule.RuleValue"
         [ "AllocationOrder"
         , "AmountCap"
         , "DeadlinePeriod"
@@ -87,7 +87,7 @@ complianceFields =
         , "Threshold"
         ]
     , shown
-        "Domain.LegalRule.Source"
+        "Domain.LegalRule.Rule.Source"
         [ "authority"
         , "provision"
         , "publishedOn"
@@ -95,8 +95,8 @@ complianceFields =
         , "url"
         , "verifiedOn"
         ]
-    , shown "Domain.LegalRule.StartRule" ["DayAfterInNextYear", "MonthsAfterPeriodEnd"]
-    , shown "Domain.LegalRule.TaxpayerType" ["Corporation", "IndividualBusiness"]
+    , shown "Domain.LegalRule.Rule.StartRule" ["DayAfterInNextYear", "MonthsAfterPeriodEnd"]
+    , shown "Domain.LegalRule.Applicability.TaxpayerType" ["Corporation", "IndividualBusiness"]
     , shown
         "Domain.Preservation.Classification.Classification"
         [ "classificationBasis"

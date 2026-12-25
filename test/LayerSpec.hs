@@ -79,6 +79,7 @@ aggregates =
     , ("Domain.Fact", [])
     , ("Domain.Ingestion", [])
     , ("Domain.Ledger.JournalEntry", [])
+    , ("Domain.LegalRule", ["Domain.LegalRule.Ref"])
     , ("Domain.Management", ["Domain.Management.Tags"])
     , ("Domain.Membership", [])
     , ("Domain.Policy", [])

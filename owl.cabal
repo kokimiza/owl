@@ -158,6 +158,11 @@ library
         Domain.Evidence.Registration
         Domain.Evidence.LinkService
         Domain.LegalRule
+        Domain.LegalRule.Applicability
+        Domain.LegalRule.Rule
+        Domain.LegalRule.Validation
+        Domain.LegalRule.RuleSet
+        Domain.LegalRule.State
         Domain.LegalRule.Ref
         Domain.Taxpayer
         Domain.Taxpayer.Method
