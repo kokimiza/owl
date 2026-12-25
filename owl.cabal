@@ -1017,6 +1017,16 @@ library
         Interface.Presenter.Book.Status
         Interface.Presenter.Table
         Interface.Presenter.Book.Listing
+        Interface.Presenter.Book.Listing.Common
+        Interface.Presenter.Book.Listing.Record
+        Interface.Presenter.Book.Listing.Master
+        Interface.Presenter.Book.Listing.Taxpayer
+        Interface.Presenter.Book.Listing.Pending
+        Interface.Presenter.Book.Listing.Finance
+        Interface.Presenter.Book.Listing.Preservation
+        Interface.Presenter.Book.Listing.LegalRule
+        Interface.Presenter.Book.Listing.Storage
+        Interface.Presenter.Book.Listing.Closing
         Interface.Catalog.Cli.Status
         Interface.Catalog.Cli.Doctor
         Interface.Presenter.Book.Doctor
