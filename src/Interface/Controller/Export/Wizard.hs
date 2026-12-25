@@ -21,6 +21,7 @@ where
 import Data.Time.Calendar (Day, addDays, fromGregorian, toGregorian)
 
 import Domain.Book (BookState)
+import Domain.Shared.Month (monthEnd, monthStart)
 import Query.Export
     ( ExportDocument
     , ExportError
@@ -106,35 +107,19 @@ cycleEnum delta value =
 scopeFor :: Day -> ExportPeriodChoice -> ExportScope
 scopeFor today = \case
     AllPeriod -> emptyExportScope
-    ThisMonth -> monthScope today
-    LastMonth -> monthScope (addDays (-1) (monthStart today))
+    ThisMonth -> between (monthStart today) (monthEnd today)
+    LastMonth ->
+        let
+            before = addDays (-1) (monthStart today)
+        in
+            between (monthStart before) before
     ThisYear ->
         let
             (year, _, _) = toGregorian today
         in
-            emptyExportScope {
-                scopeFrom = Just (fromGregorian year 1 1)
-                , scopeTo = Just (fromGregorian year 12 31)
-                }
+            between (fromGregorian year 1 1) (fromGregorian year 12 31)
     where
-        monthStart day =
-            let
-                (year, month, _) = toGregorian day
-            in
-                fromGregorian year month 1
-        monthScope day =
-            let
-                start = monthStart day
-                (year, month, _) = toGregorian start
-                nextMonth =
-                    if month == 12
-                        then fromGregorian (year + 1) 1 1
-                        else fromGregorian year (month + 1) 1
-            in
-                emptyExportScope {
-                    scopeFrom = Just start
-                    , scopeTo = Just (addDays (-1) nextMonth)
-                    }
+        between start end = emptyExportScope {scopeFrom = Just start, scopeTo = Just end}
 
 
 wizardDocument

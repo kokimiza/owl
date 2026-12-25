@@ -12,6 +12,7 @@ module Query.ScheduleView.Payment
     , principalDue
     , totalPrincipalDue
     , comingLines
+    , amendmentsByLine
     , ScheduleWarning (..)
     , scheduleWarnings
     , differingLines
@@ -112,6 +113,28 @@ totalPrincipalDue lending views =
 -- | 過ぎた回と、基準の日以後の回。
 comingLines :: ScheduleView -> ([PlannedLine], [PlannedLine])
 comingLines view = span ((< viewReference view) . dueOn) (linesOf view)
+
+
+{- | 前の行の期日より後、その行の期日までに効き始めた条件の変更を、行ごとに示す。
+繰上返済は、それ自身が一つの行になるので含めない。
+-}
+amendmentsByLine :: ScheduleView -> Map LineKey [AmendmentView]
+amendmentsByLine view =
+    Map.fromList
+        [ (lineKey l, changes)
+        | (previous, l) <- zip (Nothing : map Just planned) planned
+        , let
+            changes =
+                [ change
+                | change <- viewAmendments view
+                , TermsAmended on _ <- [recordedAmendment (viewAmendment change)]
+                , on <= dueOn l
+                , maybe True ((< on) . dueOn) previous
+                ]
+        , not (null changes)
+        ]
+    where
+        planned = linesOf view
 
 
 -- | 条件どおりに計算したら出てきた、気づかずに済ませてはいけない結果。誤りとは判定しない。

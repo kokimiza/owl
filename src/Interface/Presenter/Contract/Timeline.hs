@@ -197,23 +197,8 @@ timelineRows lang state known view opened =
                 | Just (lineKey l) == fmap lineKey next -> sayMarkNext lang
                 | otherwise -> T.empty
         lastOf' = foldl' (\_ x -> Just x) Nothing
-        -- 前の行の期日より後、この行の期日までに効き始めた変更（繰上返済は、それ自身が一つの行になる）
         changesBefore l = Map.findWithDefault [] (lineKey l) changesByLine
-        changesByLine =
-            Map.fromList
-                [ (lineKey l, changes)
-                | (previous, l) <- zip (Nothing : map Just planned) planned
-                , let
-                    changes =
-                        [ change
-                        | change <- viewAmendments view
-                        , TermsAmended on _ <- [recordedAmendment (viewAmendment change)]
-                        , on <= dueOn l
-                        , maybe True ((< on) . dueOn) previous
-                        ]
-                , not (null changes)
-                ]
-        planned = earlier <> coming
+        changesByLine = amendmentsByLine view
         changeRow change@(AmendmentView recorded tx) =
             TimelineRow {
                 tlCells =

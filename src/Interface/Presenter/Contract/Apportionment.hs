@@ -16,7 +16,7 @@ where
 import Data.Foldable (toList)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
-import Data.Time.Calendar (Day, addDays)
+import Data.Time.Calendar (Day)
 
 import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
@@ -137,7 +137,7 @@ presentApportionment lang state known view =
         reference = apportionmentReference view
         (within, later) = remainingWithinYear view
         answer =
-            [ tellAllocated lang (money (allocatedSoFar view)) (T.show (allocatedThrough reference))
+            [ tellAllocated lang (money (allocatedSoFar view)) (T.show (allocatedThrough view))
             , tellUnexpired lang (money (apportionmentBalance reference a))
             , tellWithinYear lang (money later) (money within)
             ]
@@ -158,9 +158,6 @@ presentApportionment lang state known view =
                 <> [T.empty, apportionmentNote lang]
         exactPlaces = 4
         difference x y = functionalMoney (minor x - minor y)
-        allocatedThrough day = case apportionmentStatus a of
-            EndedEarly on _ _ -> min (addDays (-1) on) day
-            _ -> day
 
 
 -- | 一つの契約に配分がいくつもあるとき。選ばずに並べ、一つを見る方法を示す。

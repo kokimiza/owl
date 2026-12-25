@@ -26,6 +26,7 @@ module Query.ScheduleView
     , totalPrincipalDue
     , paymentOf
     , comingLines
+    , amendmentsByLine
     , ScheduleWarning (..)
     , scheduleWarnings
     , differingLines

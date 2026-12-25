@@ -8,6 +8,7 @@ module Query.ApportionmentView
     , apportionmentViews
     , matchingApportionments
     , allocatedSoFar
+    , allocatedThrough
     , remainingWithinYear
     , isRetracted
     )
@@ -100,14 +101,18 @@ isRetracted view = case apportionmentStatus (apportionmentAsOf view) of
     _ -> False
 
 
+-- | どの日の終わりまで配ったか。基準の日か、途中で終えたら、その前の日。
+allocatedThrough :: ApportionmentView -> Day
+allocatedThrough view = case apportionmentStatus (apportionmentAsOf view) of
+    EndedEarly on _ _ -> min (addDays (-1) on) (apportionmentReference view)
+    _ -> apportionmentReference view
+
+
 -- | 基準の日の終わりまでに配った額。途中で終えたら、その前の日まで。
 allocatedSoFar :: ApportionmentView -> Money
-allocatedSoFar view = functionalMoney (rounded (snd (allocatedBy (apportionmentTerms a) through)))
+allocatedSoFar view = functionalMoney (rounded (snd (allocatedBy (apportionmentTerms a) (allocatedThrough view))))
     where
         a = apportionmentAsOf view
-        through = case apportionmentStatus a of
-            EndedEarly on _ _ -> min (addDays (-1) on) (apportionmentReference view)
-            _ -> apportionmentReference view
 
 
 -- | 未経過の残額のうち、基準の日から 1 年以内に経過する額と、それより後の額。

@@ -45,6 +45,10 @@ spec = describe "presentWizard（出力ウィザード）" do
             scope = scopeFor (fromGregorian 2027 2 15) ThisMonth
         scopeFrom scope `shouldBe` Just (fromGregorian 2027 2 1)
         scopeTo scope `shouldBe` Just (fromGregorian 2027 2 28)
+        let
+            lastMonth = scopeFor (fromGregorian 2027 1 31) LastMonth
+        (scopeFrom lastMonth, scopeTo lastMonth)
+            `shouldBe` (Just (fromGregorian 2026 12 1), Just (fromGregorian 2026 12 31))
         scopeFor (fromGregorian 2027 2 15) AllPeriod
             `shouldBe` ExportScope Nothing Nothing Nothing Nothing
     it "目的ごとに文書を作る（社内確認は仕訳、税理士は専門家資料）" do
