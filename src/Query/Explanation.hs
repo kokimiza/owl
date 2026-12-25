@@ -41,6 +41,7 @@ import Domain.Book
     , bookPolicies
     , bookReports
     )
+import Domain.Reporting (ReportRange (..), rangeIncludes)
 import Domain.Shared.Actor (Actor)
 import Domain.Shared.Id (LineId (..), PolicyRef)
 import Domain.Shared.Money (Money (..), functionalMoney, minor, toMoney)
@@ -105,7 +106,8 @@ data BalanceExplanation = BalanceExplanation {
     balanceAccount :: Account.AccountId
     , balanceAccountCode :: Text
     , balanceAccountName :: Text
-    , balanceAsOf :: Maybe Day
+    , balanceRange :: Maybe ReportRange
+    -- ^ 数えた範囲。'Nothing' はすべての記録
     , balanceAmount :: Money
     -- ^ 通常側を正とした残高（借方合計と貸方合計の差から導出）
     , balanceDebitTotal :: Money
@@ -123,43 +125,32 @@ data BalanceExplanation = BalanceExplanation {
 （消えたように見せない）。下書きは含めない。
 -}
 explainBalance
-    :: TraceProjection -> Account.AccountId -> Maybe Day -> Either TraceError BalanceExplanation
-explainBalance projection accountId asOf =
+    :: TraceProjection -> Account.AccountId -> Maybe ReportRange -> Either TraceError BalanceExplanation
+explainBalance projection accountId range =
     case Account.findAccount accountId (bookChart state) of
         Nothing -> Left (UnknownNode (EntityNode (RefAccount accountId)))
         Just account ->
             let
                 normal = Account.deriveNormalSide account
+                -- 集計科目の残高は、下の科目の明細から成る
+                accounts = Account.deriveSubtree accountId (bookChart state)
+                counted =
+                    [ (entry, line)
+                    | entry <- Journal.findPostedEntries (bookLedger state)
+                    , maybe True (`rangeIncludes` Journal.accountingDate entry) range
+                    , line <- Journal.journalLines entry
+                    , Set.member (Journal.lineAccount line) accounts
+                    ]
                 contributions =
-                    sortOn (\c -> (contributionDate c, contributionLine c)) $
-                        [ contributionOf entry line
-                        | entry <- Journal.findPostedEntries (bookLedger state)
-                        , maybe True (Journal.accountingDate entry <=) asOf
-                        , line <- Journal.journalLines entry
-                        , Journal.lineAccount line == accountId
-                        ]
-                debitTotal =
+                    sortOn
+                        (\c -> (contributionDate c, contributionLine c))
+                        [contributionOf normal entry line | (entry, line) <- counted]
+                totalOn side =
                     sum
-                        [ minor (toMoney (Journal.lineAmount line))
-                        | entry <- Journal.findPostedEntries (bookLedger state)
-                        , maybe True (Journal.accountingDate entry <=) asOf
-                        , line <- Journal.journalLines entry
-                        , Journal.lineAccount line == accountId
-                        , Journal.lineSide line == Account.Debit
-                        ]
-                creditTotal =
-                    sum
-                        [ minor (toMoney (Journal.lineAmount line))
-                        | entry <- Journal.findPostedEntries (bookLedger state)
-                        , maybe True (Journal.accountingDate entry <=) asOf
-                        , line <- Journal.journalLines entry
-                        , Journal.lineAccount line == accountId
-                        , Journal.lineSide line == Account.Credit
-                        ]
-                amount =
-                    if normal == Account.Debit
-                        then debitTotal - creditTotal
-                        else creditTotal - debitTotal
+                        [minor (toMoney (Journal.lineAmount line)) | (_, line) <- counted, Journal.lineSide line == side]
+                debitTotal = totalOn Account.Debit
+                creditTotal = totalOn Account.Credit
+                amount = Account.deriveNormalBalance account debitTotal creditTotal
                 groups =
                     [ BalanceGroup
                         key
@@ -175,7 +166,7 @@ explainBalance projection accountId asOf =
                         balanceAccount = accountId
                         , balanceAccountCode = Account.code account
                         , balanceAccountName = Account.name account
-                        , balanceAsOf = asOf
+                        , balanceRange = range
                         , balanceAmount = functionalMoney amount
                         , balanceDebitTotal = functionalMoney debitTotal
                         , balanceCreditTotal = functionalMoney creditTotal
@@ -189,7 +180,7 @@ explainBalance projection accountId asOf =
                         }
     where
         state = projectionState projection
-        contributionOf entry line =
+        contributionOf normal entry line =
             let
                 decisions = Journal.originDecisions (Journal.origin entry)
                 facts = concatMap decisionFacts decisions
@@ -202,13 +193,6 @@ explainBalance projection accountId asOf =
                     mapMaybe
                         (\d -> Decision.decisionPolicy =<< Decision.findDecision d (bookDecisions state))
                         decisions
-                signed =
-                    let
-                        value = minor (toMoney (Journal.lineAmount line))
-                    in
-                        if Journal.lineSide line == normalSideOf (Journal.lineAccount line)
-                            then value
-                            else negate value
             in
                 Contribution {
                     contributionLine =
@@ -216,7 +200,7 @@ explainBalance projection accountId asOf =
                     , contributionEntry = Journal.entryId entry
                     , contributionDate = Journal.accountingDate entry
                     , contributionSide = Journal.lineSide line
-                    , contributionAmount = functionalMoney signed
+                    , contributionAmount = functionalMoney (Journal.amountOn normal line)
                     , contributionOrigin = Journal.origin entry
                     , contributionDecisions = decisions
                     , contributionFacts = facts
@@ -237,8 +221,6 @@ explainBalance projection accountId asOf =
                                     )
                                ]
                     }
-        normalSideOf account =
-            maybe Account.Debit Account.deriveNormalSide (Account.findAccount account (bookChart state))
         groupKeyOf contribution = case contributionOrigin contribution of
             Journal.FromDecisions decisions -> ByDecisions (toList decisions)
             Journal.Manual reason -> ByManual reason

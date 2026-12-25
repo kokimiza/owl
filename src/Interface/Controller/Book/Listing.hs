@@ -227,7 +227,7 @@ answer lang now root book = \case
                                 (withOnly sub split)
                     WholeAccount -> do
                         p <- projection
-                        presentBalanceExplanation lang state <$> traced (explainBalance p i (Just day))
+                        presentBalanceExplanation lang state <$> traced (explainBalance p i (Just (AsOfDay day)))
             Subaccounts wanted -> presentSubaccounts lang today state <$> account wanted
             KnownFacts day -> Right (presentKnownFacts lang state day (knowledgeAt day state))
             FiscalPeriods -> Right (presentPeriods lang state)

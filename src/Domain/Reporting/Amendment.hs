@@ -9,7 +9,6 @@ module Domain.Reporting.Amendment
 where
 
 import Data.Containers.ListUtils (nubOrd)
-import Data.Foldable (find)
 import Data.List (sort, sortOn)
 import Data.Map.Strict (Map)
 import Data.Maybe (isJust, isNothing)
@@ -48,7 +47,7 @@ restate context spec figures = do
         maybe
             (Left InvalidReportRange)
             Right
-            (find (\y -> Year.yearStart y <= end && end <= Year.yearEnd y) years)
+            (Year.findFiscalYearOn end (amendYears context))
     let
         included (_, e) = case Map.lookup (effectYear e) yearIndex of
             Nothing -> False

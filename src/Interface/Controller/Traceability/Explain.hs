@@ -22,6 +22,7 @@ import Application.Port.Resolve.Reference
     , resolveTxId
     )
 import Domain.Book (TxHeader (..), bookReports)
+import Domain.Reporting (ReportRange (..))
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Ref (EntityRef (..))
 import Infrastructure.OpenBook
@@ -105,7 +106,7 @@ answer lang book action =
                     Right accountId ->
                         explanationOutcome $
                             presentBalanceExplanation lang state
-                                <$> explainBalance projection accountId asOf
+                                <$> explainBalance projection accountId (AsOfDay <$> asOf)
             ExplainAction (ExplainFigure report key) ->
                 case resolveReport (bookReports state) report of
                     Left errors -> requestFailure errors

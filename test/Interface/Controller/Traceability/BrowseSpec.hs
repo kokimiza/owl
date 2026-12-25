@@ -12,6 +12,7 @@ import Data.Text qualified as T
 import Domain.Book (bookChart, bookLedger)
 import Domain.Book.Account (accountId, findAccountByCode)
 import Domain.Ledger.Journal (entryId, findPostedEntries)
+import Domain.Reporting (ReportRange (..))
 import Domain.Shared.Ref (EntityRef (..))
 import Interface.Catalog.Language (Language (..))
 import Interface.Controller.Traceability.Browse
@@ -47,7 +48,7 @@ spec = describe "6.13 FR-TRC-011 FR-TRC-013 説明の画面" $ do
                     Japanese
                     state
                     projection
-                    (BalanceSubject (accountId account) (fromGregorian 2099 12 31))
+                    (BalanceSubject (accountId account) (AsOfDay (fromGregorian 2099 12 31)))
         [() | Just (EntityNode (RefLine _)) <- map rowTarget rows] `shouldSatisfy` (not . null)
     it "follows the selected relation and comes back to the row it left" $ do
         history <- richHistory
@@ -76,12 +77,11 @@ spec = describe "6.13 FR-TRC-011 FR-TRC-013 説明の画面" $ do
         T.null (T.concat (map rowText rows)) `shouldBe` False
     it "keeps the selection inside the rows" $ do
         let
-            subject = BalanceSubject
             rows = [ExplainRow "a" Nothing, ExplainRow "b" Nothing]
         history <- richHistory
         account <- expectJust "an account" (findAccountByCode "1012" (bookChart (historyState history)))
         let
-            start = startTrail (subject (accountId account) (fromGregorian 2027 1 1))
+            start = startTrail (BalanceSubject (accountId account) (AsOfDay (fromGregorian 2027 1 1)))
         moveTrail 10 rows start `shouldBe` moveTrail 1 rows start
         moveTrail (-10) rows (moveTrail 1 rows start) `shouldBe` start
         moveTrail 1 [] start `shouldBe` start

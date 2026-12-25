@@ -19,6 +19,7 @@ import Data.Text qualified as T
 import Application.Port.Resolve.Reference (displayEntryIn, displayEvidenceIn)
 import Domain.Book (BookState, bookChart, bookEvidence, bookLedger)
 import Domain.Book.Account (AccountType (..), accountId, findAccountByCode)
+import Domain.Reporting (ReportRange (..))
 import Domain.Shared.Ref (EntityRef (..))
 import Interface.Catalog.Finance.FinanceList
 import Interface.Catalog.Journal.JournalList (groupDigits)
@@ -250,7 +251,7 @@ rowsFor lang today tab state = case tab of
         balanceOf r cells =
             (simple cells) {
                 financeSubject =
-                    (`BalanceSubject` today) . accountId <$> findAccountByCode (balanceCode r) (bookChart state)
+                    (`BalanceSubject` AsOfDay today) . accountId <$> findAccountByCode (balanceCode r) (bookChart state)
                 }
         amount n = if n == 0 then say NoValue else groupDigits n
         joined values

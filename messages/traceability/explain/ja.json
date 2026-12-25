@@ -123,6 +123,13 @@
   "allRecords": {
     "text": "すべての記録"
   },
+  "countedPeriod": {
+    "$params": {
+      "from": "Text",
+      "to": "Text"
+    },
+    "text": "{from} から {to} まで"
+  },
   "asOfLabel": {
     "text": "時点"
   },

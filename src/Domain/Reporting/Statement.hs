@@ -2,6 +2,8 @@
 module Domain.Reporting.Statement
     ( ReportKind (..)
     , ReportRange (..)
+    , rangeIncludes
+    , standingRange
     , ReportBasis (..)
     , ReportSpec (..)
     , ReportStatus (..)
@@ -17,7 +19,6 @@ module Domain.Reporting.Statement
 where
 
 import Data.Data (Data)
-import Data.Foldable (find)
 import Data.List (sort, sortOn)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
@@ -30,7 +31,11 @@ import Domain.Decision (DecisionId)
 import Domain.Ledger.Journal (LedgerState)
 import Domain.Period.FiscalYear (FiscalYearState)
 import Domain.Reporting.Error
-import Domain.Shared.DateRange (DateRange, containsDay)
+import Domain.Shared.DateRange
+    ( DateRange
+    , containsDay
+    , mkDateRange
+    )
 import Domain.Shared.Id
 import Domain.Shared.Money (Currency (JPY), Money (..), functionalMoney, toMoney)
 
@@ -44,6 +49,25 @@ data ReportKind = TrialBalance | BalanceSheet | IncomeStatement
 
 
 data ReportRange = AsOfDay Day | During DateRange deriving stock (Data, Eq, Generic, Ord, Show)
+
+
+-- | その日までの記録を含む範囲か。
+rangeIncludes :: ReportRange -> Day -> Bool
+rangeIncludes = \case
+    AsOfDay end -> (<= end)
+    During range -> containsDay range
+
+
+{- | @day@ の時点の報告が対象にする範囲。損益計算書は、その日が属する会計年度の初めからその日まで（設計書 6.12.2）。
+貸借対照表と試算表は、その日の時点。会計年度の外の日には、年度で区切る報告を作れない。
+-}
+standingRange :: ReportKind -> Day -> FiscalYearState -> Maybe ReportRange
+standingRange kind day years = case kind of
+    TrialBalance -> Just (AsOfDay day)
+    BalanceSheet -> AsOfDay day <$ year
+    IncomeStatement -> During <$> (year >>= \y -> mkDateRange (Year.yearStart y) day)
+    where
+        year = Year.findFiscalYearOn day years
 
 
 data ReportBasis = PostedOnly | IncludingDrafts deriving stock (Data, Eq, Generic, Ord, Show)
@@ -128,9 +152,6 @@ report context spec
                    | reportBasis spec == IncludingDrafts
                    , entry <- Journal.findDraftEntries (reportLedger context)
                    ]
-        rangeIncludes = case reportRange spec of
-            AsOfDay end -> (<= end)
-            During range -> containsDay range
         postings =
             [ ( Journal.lineAccount line
               ,
@@ -141,7 +162,7 @@ report context spec
                   )
               )
             | entry <- entries
-            , rangeIncludes (Journal.accountingDate entry)
+            , rangeIncludes (reportRange spec) (Journal.accountingDate entry)
             , line <- Journal.journalLines entry
             ]
         byAccount = Map.fromListWith (<>) [(i, [posting]) | (i, posting) <- postings]
@@ -170,9 +191,7 @@ report context spec
                       ]
                         <> [aggregate "net-profit" "当期純損益" Credit (profitPostings (const True)) []]
                     )
-            (BalanceSheet, AsOfDay end) -> case find
-                (\year -> Year.yearStart year <= end && end <= Year.yearEnd year)
-                (Year.fiscalYears (reportYears context)) of
+            (BalanceSheet, AsOfDay end) -> case Year.findFiscalYearOn end (reportYears context) of
                 Nothing -> Left InvalidReportRange
                 Just year ->
                     Right

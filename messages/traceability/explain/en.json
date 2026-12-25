@@ -123,6 +123,13 @@
   "allRecords": {
     "text": "over all records"
   },
+  "countedPeriod": {
+    "$params": {
+      "from": "Text",
+      "to": "Text"
+    },
+    "text": "{from} to {to}"
+  },
   "asOfLabel": {
     "text": "as of"
   },

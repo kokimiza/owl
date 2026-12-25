@@ -22,6 +22,7 @@ module Domain.Period.FiscalYear
     , applyEvent
     , findPeriod
     , findNamedRange
+    , findFiscalYearOn
     , findNextYearStart
     , findNextPeriodStart
     , findFirstDay
@@ -31,7 +32,10 @@ where
 
 import Data.Data (Data)
 import Data.Foldable (traverse_)
-import Data.List (sortOn)
+import Data.List
+    ( find
+    , sortOn
+    )
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (listToMaybe)
 import Data.Set (Set)
@@ -190,10 +194,14 @@ fiscalYears :: FiscalYearState -> [FiscalYear]
 fiscalYears (FiscalYearState ys) = ys
 
 
+-- | その日が属する会計年度。
+findFiscalYearOn :: Day -> FiscalYearState -> Maybe FiscalYear
+findFiscalYearOn d (FiscalYearState ys) = find (\y -> yearStart y <= d && d <= yearEnd y) ys
+
+
 -- | その日が属する会計年度の、次の年度の最初の日。次の年度が登録されていなくても決まる。
 findNextYearStart :: Day -> FiscalYearState -> Maybe Day
-findNextYearStart d (FiscalYearState ys) =
-    listToMaybe [addDays 1 (yearEnd y) | y <- ys, yearStart y <= d, d <= yearEnd y]
+findNextYearStart d years = addDays 1 . yearEnd <$> findFiscalYearOn d years
 
 
 -- | その日が属する会計期間の、次の期間の最初の日。

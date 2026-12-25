@@ -26,7 +26,8 @@ import Domain.Book.Account (accountId, findAccountByCode)
 import Domain.Decision (DecisionKind (..))
 import Domain.Ledger.Journal (EntryId, LineId (..), Origin (..), findEntry, origin)
 import Domain.Reporting
-    ( allReports
+    ( ReportRange (..)
+    , allReports
     , figureAmount
     , figureChildren
     , figureKey
@@ -34,6 +35,7 @@ import Domain.Reporting
     , finalizedStatement
     , statementFigures
     )
+import Domain.Shared.DateRange (mkDateRange)
 import Domain.Shared.Id (Id (..), PolicyRef (..), defaultPolicyId)
 import Domain.Shared.Money (Currency (JPY), Money (..))
 import Domain.Shared.Ref (EntityRef (..))
@@ -116,9 +118,24 @@ spec = do
                     findAccountByCode "2012" (bookChart (historyState history))
             explanation <-
                 either (fail . show) pure $
-                    explainBalance projection account (Just (fromGregorian 2027 2 15))
+                    explainBalance projection account (Just (AsOfDay (fromGregorian 2027 2 15)))
             balanceAmount explanation `shouldBe` Money JPY 100000
             length (balanceContributions explanation) `shouldBe` 1
+
+        it "FR-TRC-021 explains a heading by the lines of the accounts under it, within the range" $ do
+            (history, bought, paid) <- scenario
+            projection <- projectionOf history
+            heading <-
+                maybe (fail "no payables heading") (pure . accountId) $
+                    findAccountByCode "201" (bookChart (historyState history))
+            whole <- either (fail . show) pure (explainBalance projection heading Nothing)
+            balanceAmount whole `shouldBe` Money JPY 40000
+            map contributionLine (balanceContributions whole) `shouldBe` [LineId bought 2, LineId paid 1]
+            range <-
+                maybe (fail "no range") pure (mkDateRange (fromGregorian 2027 2 11) (fromGregorian 2027 12 31))
+            later <- either (fail . show) pure (explainBalance projection heading (Just (During range)))
+            map contributionLine (balanceContributions later) `shouldBe` [LineId paid 1]
+            balanceAmount later `shouldBe` Money JPY (-60000)
 
         it "an account with no postings explains a zero balance with no contributions" $ do
             (history, _, _) <- scenario
@@ -128,7 +145,7 @@ spec = do
                     findAccountByCode "1012" (bookChart (historyState history))
             explanation <-
                 either (fail . show) pure $
-                    explainBalance projection account (Just (fromGregorian 2027 1 31))
+                    explainBalance projection account (Just (AsOfDay (fromGregorian 2027 1 31)))
             balanceAmount explanation `shouldBe` Money JPY 0
             balanceContributions explanation `shouldBe` []
 

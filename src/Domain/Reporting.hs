@@ -28,6 +28,8 @@ module Domain.Reporting
     , statementPolicies
     , statementLimitations
     , statementCurrency
+    , rangeIncludes
+    , standingRange
     , ReportContext (..)
     , currentSpecificationVersion
     , report

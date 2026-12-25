@@ -24,7 +24,6 @@ where
 
 import Data.Maybe (maybeToList)
 import Data.Text (Text)
-import Data.Time.Calendar (Day)
 
 import Data.Text qualified as T
 
@@ -65,6 +64,8 @@ import Domain.Book
     )
 import Domain.Book.Account (AccountId)
 import Domain.Management.Tags (Occurrence (..))
+import Domain.Reporting (ReportRange (..))
+import Domain.Shared.DateRange (rangeEnd, rangeStart)
 import Domain.Shared.Id (displayId, displayPolicyRef)
 import Domain.Shared.Money (Money (..))
 import Domain.Shared.Reason (reasonToText)
@@ -85,7 +86,7 @@ import Domain.Reporting.Statement qualified as Report
 -- | 説明の画面の対象：記録か、ある日の科目の残高。
 data ExplainSubject
     = RecordSubject NodeRef
-    | BalanceSubject AccountId Day
+    | BalanceSubject AccountId ReportRange
     deriving stock (Eq, Show)
 
 
@@ -101,7 +102,7 @@ data ExplainRow = ExplainRow {
 presentExplainRows :: Language -> BookState -> TraceProjection -> ExplainSubject -> [ExplainRow]
 presentExplainRows lang state projection = \case
     RecordSubject ref -> either failed (entityRows lang state) (explainEntity projection ref)
-    BalanceSubject account day -> either failed (balanceRows lang state) (explainBalance projection account (Just day))
+    BalanceSubject account range -> either failed (balanceRows lang state) (explainBalance projection account (Just range))
     where
         failed e = [plain (presentTraceError lang state e)]
 
@@ -173,11 +174,14 @@ balanceRows lang state explanation =
                 , labelAmount lang (balanceAmount explanation)
                 ]
             ]
-                <> maybeToList (fmap (\day -> T.unwords [asOfLabelText lang, T.show day]) (balanceAsOf explanation))
+                <> maybeToList (rangeText <$> balanceRange explanation)
                 <> [ T.unwords [debitLabelText lang, moneyText lang (balanceDebitTotal explanation)]
                    , T.unwords [creditLabelText lang, moneyText lang (balanceCreditTotal explanation)]
                    , contributionsLabelText lang
                    ]
+        rangeText = \case
+            AsOfDay day -> T.unwords [asOfLabelText lang, T.show day]
+            During range -> countedPeriodText lang (T.show (rangeStart range)) (T.show (rangeEnd range))
         display = displayNode state
         lineOf = displayLineIn (bookLedger state)
         contributionLineText contribution =

@@ -42,6 +42,7 @@ module Interface.Catalog.Traceability.Explain
     , settledLabelText
     , remainingLabelText
     , asOfLabelText
+    , countedPeriodText
     , allRecordsText
     , effectsLabelText
     , childrenLabelText
@@ -308,6 +309,10 @@ remainingLabelText lang = remainingLabel (localeOf lang)
 -- | 時点を指定せず、すべての記録で計算したこと。
 allRecordsText :: Language -> Text
 allRecordsText lang = allRecords (localeOf lang)
+
+
+countedPeriodText :: Language -> Text -> Text -> Text
+countedPeriodText lang from to = countedPeriod (localeOf lang) from to
 
 
 asOfLabelText :: Language -> Text
