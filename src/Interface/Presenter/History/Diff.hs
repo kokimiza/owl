@@ -14,12 +14,17 @@ import Data.Text (Text)
 
 import Data.Text qualified as T
 
+import Application.Command.Error (AppError (TransactionRejected))
 import Domain.Shared.Id (Id, Kind (KTx))
+import Domain.Shared.IdResolution (displayIdAmong)
+import Infrastructure.OpenBook (Failure (Refused))
 import Interface.Catalog.Cli.History
 import Interface.Catalog.Finance.FinanceList (FinanceText (ElementName), financeText)
 import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Language (Language)
+import Interface.Presenter.Failure (plainLabels, presentFailure)
 import Interface.Presenter.History.Log (LogFormat, formatTx, presentEntry, presentLogError)
+import Interface.Presenter.Notice (Notice (..))
 import Query.Diff (BalanceChange (..), DiffError (..), ElementChange (..), SemanticDiff (..))
 import Query.History (HistoryError (..))
 
@@ -64,4 +69,10 @@ presentDiffError :: Language -> [Id 'KTx] -> DiffError -> Text
 presentDiffError lang known = \case
     DiffLog e -> presentLogError lang known e
     DiffHistory (InvalidLineage _) -> historyText lang LineageText
-    DiffHistory e -> historyText lang (HistoryFailure (T.show e))
+    DiffHistory (UnknownTransaction tx) -> historyText lang (UnknownReferenceText (displayIdAmong known tx))
+    DiffHistory (InvalidTransaction e) ->
+        historyText
+            lang
+            ( HistoryFailure
+                (T.unwords (noticeLines (presentFailure lang plainLabels (Refused (TransactionRejected e)))))
+            )

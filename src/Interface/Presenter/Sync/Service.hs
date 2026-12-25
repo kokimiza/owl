@@ -38,6 +38,7 @@ import Data.UUID.Types (UUID)
 import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
+import Application.Command.Error (AppError (TransactionRejected))
 import Domain.Shared.Check (Finding (..), checkFindings, checkId)
 import Domain.Shared.Id (Id (..), Kind (KPeer, KTx))
 import Domain.Shared.IdResolution (displayIdAmong)
@@ -45,10 +46,11 @@ import Domain.Shared.Ref (displayRef)
 import Infrastructure.OpenBook
     ( ConflictKind (..)
     , ConflictReport (..)
-    , Failure (NotSaved)
+    , Failure (NotSaved, Refused)
     , MergeError (..)
     , QuarantineReason (..)
     , Quarantined (..)
+    , StoreError (StoreLineage)
     , SyncFailure (..)
     , TrialBalanceDifference (..)
     )
@@ -169,7 +171,7 @@ presentConflicts lang = \case
             warned
                 ( [conflictHeadingText lang (length tips)]
                     <> concatMap branchLines (conflictBranches report)
-                    <> map kindLine (conflictKinds report)
+                    <> map (conflictKindText lang displayTx) (conflictKinds report)
                     <> trialBalanceLines
                     <> [conflictGuidanceText lang]
                 )
@@ -203,25 +205,29 @@ presentConflicts lang = \case
                         | (tip, balance) <- diffBalances d
                         ]
                     )
-            kindLine = \case
-                ConflictSameRecords records ->
-                    conflictSameRecordsText
-                        lang
-                        (T.unwords (map UUID.toText (toList records)))
-                ConflictBookWide txs ->
-                    conflictBookWideText lang (T.unwords (map displayTx (toList txs)))
-                ConflictInvalid checks ->
-                    conflictInvalidText
-                        lang
-                        ( T.unwords
-                            [ T.unwords
-                                ( checkId check
-                                    : [displayRef ref | Finding refs <- checkFindings check, ref <- refs]
-                                )
-                            | check <- checks
-                            ]
-                        )
             unId (Id u) = u
+
+
+-- | 競合の種類と、それを起こした記録・Tx・検証。
+conflictKindText :: Language -> (Id 'KTx -> Text) -> ConflictKind -> Text
+conflictKindText lang displayTx = \case
+    ConflictSameRecords records ->
+        conflictSameRecordsText
+            lang
+            (T.unwords (map UUID.toText (toList records)))
+    ConflictBookWide txs ->
+        conflictBookWideText lang (T.unwords (map displayTx (toList txs)))
+    ConflictInvalid checks ->
+        conflictInvalidText
+            lang
+            ( T.unwords
+                [ T.unwords
+                    ( checkId check
+                        : [displayRef ref | Finding refs <- checkFindings check, ref <- refs]
+                    )
+                | check <- checks
+                ]
+            )
 
 
 presentResolved :: Language -> Text -> Outcome
@@ -251,7 +257,15 @@ presentMergeError lang = \case
     ResolveApprovalRequired -> Outcome (Notice Failed [resolveApprovalRequiredText lang]) 1
     NothingToMerge -> presentResolveNoConflict lang
     UnknownLocalTip tip -> presentResolveBadTip lang (displayIdAmong [tip] tip)
-    err -> Outcome (Notice Failed [resolveFailedText lang (T.show err)]) 1
+    SameRecords records -> conflicted (ConflictSameRecords records)
+    BookWideChange txs -> conflicted (ConflictBookWide txs)
+    MergedBookInvalid checks -> conflicted (ConflictInvalid checks)
+    MergeLineage es -> unresolved (NotSaved (StoreLineage es))
+    MergeReplayFailed e -> unresolved (Refused (TransactionRejected e))
+    where
+        notResolved detail = Outcome (Notice Failed [resolveFailedText lang detail]) 1
+        conflicted = notResolved . conflictKindText lang (\tx -> displayIdAmong [tx] tx)
+        unresolved = notResolved . T.unwords . noticeLines . presentFailure lang plainLabels
 
 
 -- | Quarantine の一覧（9.11.6）。中身の平文は示さない。

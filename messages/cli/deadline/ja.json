@@ -1,1 +1,90 @@
-{"adoptFailed": {"$params": {"detail": "Text"}, "text": "同梱の規則を読めなかったため、何も採用していません: {detail}"}, "adopted": {"$params": {"count": "Int", "version": "Text"}, "text": "規則の組 {version}（{count}規則）をこの帳簿に採用しました。"}, "completed": {"$params": {"id": "Text"}, "text": "期限の完了を記録しました（{id}）。"}, "noBook": {"text": "このフォルダにはまだ帳簿がありません。先に owl init で作ってください。"}, "reopened": {"$params": {"id": "Text"}, "text": "期限の完了記録を取り消しました（{id}）。経緯は履歴に残ります。"}}
+{
+  "adoptFailed": {
+    "$params": {
+      "detail": "Text"
+    },
+    "text": "同梱の規則を読めなかったため、何も採用していません: {detail}"
+  },
+  "adopted": {
+    "$params": {
+      "count": "Int",
+      "version": "Text"
+    },
+    "text": "規則の組 {version}（{count}規則）をこの帳簿に採用しました。"
+  },
+  "completed": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "期限の完了を記録しました（{id}）。"
+  },
+  "noBook": {
+    "text": "このフォルダにはまだ帳簿がありません。先に owl init で作ってください。"
+  },
+  "reopened": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "期限の完了記録を取り消しました（{id}）。経緯は履歴に残ります。"
+  },
+  "rulesUnreadable": {
+    "$params": {
+      "path": "Text",
+      "reason": "Text"
+    },
+    "text": "{path} を読めません（{reason}）。フォルダと権限を確かめてください。"
+  },
+  "rulesInvalid": {
+    "$params": {
+      "path": "Text",
+      "reason": "Text"
+    },
+    "text": "{path} の書き方が正しくありません：{reason}"
+  },
+  "rulesNameMismatch": {
+    "$params": {
+      "path": "Text",
+      "rule": "Text"
+    },
+    "text": "{path} のファイル名が、内容の規則 {rule} と違います。"
+  },
+  "rulesNoSource": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "規則 {rule} に出典の記載が足りません。"
+  },
+  "rulesNotPrimary": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "規則 {rule} の出典が一次資料ではありません。"
+  },
+  "rulesNotVerified": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "規則 {rule} に一次資料を確かめた日がありません。"
+  },
+  "rulesBadPeriod": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "規則 {rule} の適用期間が正しくありません。"
+  },
+  "rulesBadValue": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "規則 {rule} の値が正しくありません。"
+  },
+  "rulesDuplicate": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "規則 {rule} が二つあります。"
+  },
+  "rulesNoVersion": {
+    "text": "規則の組に版がありません。"
+  }
+}

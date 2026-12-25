@@ -1,1 +1,90 @@
-{"adoptFailed": {"$params": {"detail": "Text"}, "text": "Could not read the bundled rules, so nothing was adopted: {detail}"}, "adopted": {"$params": {"count": "Int", "version": "Text"}, "text": "Adopted rule set {version} ({count} rules) into this book."}, "completed": {"$params": {"id": "Text"}, "text": "Recorded the deadline as completed ({id})."}, "noBook": {"text": "This folder has no book yet. Create one with owl init first."}, "reopened": {"$params": {"id": "Text"}, "text": "Cancelled the completion record ({id}). The history remains."}}
+{
+  "adoptFailed": {
+    "$params": {
+      "detail": "Text"
+    },
+    "text": "Could not read the bundled rules, so nothing was adopted: {detail}"
+  },
+  "adopted": {
+    "$params": {
+      "count": "Int",
+      "version": "Text"
+    },
+    "text": "Adopted rule set {version} ({count} rules) into this book."
+  },
+  "completed": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Recorded the deadline as completed ({id})."
+  },
+  "noBook": {
+    "text": "This folder has no book yet. Create one with owl init first."
+  },
+  "reopened": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Cancelled the completion record ({id}). The history remains."
+  },
+  "rulesUnreadable": {
+    "$params": {
+      "path": "Text",
+      "reason": "Text"
+    },
+    "text": "{path} cannot be read ({reason}). Check the folder and its permissions."
+  },
+  "rulesInvalid": {
+    "$params": {
+      "path": "Text",
+      "reason": "Text"
+    },
+    "text": "{path} is not written correctly: {reason}"
+  },
+  "rulesNameMismatch": {
+    "$params": {
+      "path": "Text",
+      "rule": "Text"
+    },
+    "text": "The file name {path} does not match the rule in it, {rule}."
+  },
+  "rulesNoSource": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "Rule {rule} lacks part of its source."
+  },
+  "rulesNotPrimary": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "The source of rule {rule} is not a primary source."
+  },
+  "rulesNotVerified": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "Rule {rule} does not say when the primary source was checked."
+  },
+  "rulesBadPeriod": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "The effective period of rule {rule} is not valid."
+  },
+  "rulesBadValue": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "The value of rule {rule} is not valid."
+  },
+  "rulesDuplicate": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "Rule {rule} appears twice."
+  },
+  "rulesNoVersion": {
+    "text": "The rule set has no version."
+  }
+}

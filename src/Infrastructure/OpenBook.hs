@@ -52,6 +52,7 @@ module Infrastructure.OpenBook
     , FetchError (..)
     , FetchResult (..)
     , fetchOriginal
+    , RuleDataError (..)
     , loadRuleSet
     , bundledRulesDir
     , renderQrCode
@@ -92,7 +93,7 @@ import Infrastructure.Passkey
     )
 import Infrastructure.Presence (approvalCandidates, cancellable)
 import Infrastructure.QrCode (renderQrCode)
-import Infrastructure.RuleData (bundledRulesDir, loadRuleSet)
+import Infrastructure.RuleData (RuleDataError (..), bundledRulesDir, loadRuleSet)
 import Infrastructure.Statement
 import Infrastructure.Storage.Nas (NasProtocol (..))
 import Infrastructure.Storage.S3 (S3Config, S3Credentials (..), mkS3Config)

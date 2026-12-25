@@ -26,6 +26,8 @@ import Domain.Book (TxHeader (..), bookReports)
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Ref (EntityRef (..))
 import Infrastructure.OpenBook
+import Interface.Catalog.Failure (Explanation (..))
+import Interface.Catalog.Failure.Request (requestExplanation)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (defaultActorName)
 import Interface.Catalog.Traceability.Explain
@@ -165,4 +167,4 @@ presentRequestError lang = \case
     WrongReferenceKind reference -> malformedReferenceText lang reference
     MalformedReference reference -> malformedReferenceText lang reference
     TooShortReference reference -> malformedReferenceText lang reference
-    other -> malformedReferenceText lang (T.show other)
+    other -> explanationWhat (requestExplanation lang other)

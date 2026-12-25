@@ -15,8 +15,6 @@ import Data.Time.Calendar (addGregorianYearsClip)
 import Data.Time.LocalTime (getZonedTime, localDay, zonedTimeToLocalTime)
 import Data.UUID.Types (UUID)
 
-import Data.Text qualified as T
-
 import Application.Command.Deadline.CompleteDeadline (completeDeadline)
 import Application.Command.Deadline.ReopenDeadline (reopenDeadline)
 import Application.Command.Env (CommandEnv, Committed)
@@ -90,7 +88,7 @@ run lang book = \case
         dir <- maybe bundledRulesDir pure dirInput
         loadRuleSet dir >>= \case
             Left err ->
-                pure (Outcome (Notice Failed [adoptFailedText lang (T.show err)]) 1)
+                pure (Outcome (Notice Failed [adoptFailedText lang err]) 1)
             Right set ->
                 write
                     (\env s -> adoptRuleSet env s (AdoptRuleSetRequest set))
