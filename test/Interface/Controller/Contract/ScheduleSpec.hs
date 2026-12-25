@@ -3,6 +3,7 @@ module Interface.Controller.Contract.ScheduleSpec (spec) where
 
 import Brick.Widgets.Core (textWidth)
 import Data.Foldable (for_)
+import Data.List (find)
 import Data.Text (Text)
 import System.FilePath ((</>))
 import Test.Hspec
@@ -104,7 +105,7 @@ spec = describe "6.34.7 owl schedule" $ do
                 , "252,325"
                 , "750,000"
                 , "Lent: JPY 750,000 in total (due within 1 year JPY 750,000, after that JPY 0)"
-                , "not matched"
+                , "Only payments marked paid are backed by an entry"
                 ]
             shown <- run ["schedule", "show", contract, "--as-of", "2027-03-01"]
             contains
@@ -207,7 +208,7 @@ spec = describe "6.34.7 owl schedule" $ do
                 file = folder </> "schedule.csv"
             written <- run ["schedule", "show", contract, "--csv", file]
             outcomeExit written `shouldBe` 0
-            contains (said written) ["not matched"]
+            contains (said written) ["Only payments marked paid are backed by an entry"]
             content <- TE.decodeUtf8 <$> BS.readFile file
             let
                 rows = T.lines content
@@ -223,3 +224,48 @@ spec = describe "6.34.7 owl schedule" $ do
             again <- run (termsOf contract)
             outcomeExit again `shouldBe` 1
             contains (said again) ["E-CTR-013", "owl contract amend"]
+    it "FR-SCH-006 FR-SCH-007 drafts a payment, posts it, and shows it as paid with its entry and basis" $
+        withCommands \_ run -> do
+            contract <- run (addLoan "運転資金の貸付") >>= idOf
+            _ <- run (termsOf contract)
+            let
+                settle options =
+                    run
+                        ( [ "contract"
+                          , "settle"
+                          , contract
+                          , "--payment"
+                          , "1"
+                          , "--on"
+                          , "2027-02-28"
+                          , "--money"
+                          , "1012"
+                          , "--interest-account"
+                          , "4101"
+                          , "--principal-account"
+                          , "1022"
+                          ]
+                            <> options
+                        )
+                payment = run ["schedule", "show", contract, "--as-of", "2027-03-01", "--payment", "1"]
+            tried <- settle ["--dry-run"]
+            contains (said tried) ["Nothing was recorded"]
+            unmatched <- payment
+            contains (said unmatched) ["no entry"]
+            short <- settle ["--amount", "1000"]
+            outcomeExit short `shouldBe` 1
+            contains (said short) ["E-STL-010", "owl deadlines adopt-rules"]
+            drafted <- settle []
+            (outcomeExit drafted, said drafted) `shouldSatisfy` ((== 0) . fst)
+            waiting <- payment
+            contains (said waiting) ["Status: draft", "counted once posted", "Still to pay"]
+            entry <-
+                maybe (fail "no entry ID") (pure . T.unpack) (find ("JE-" `T.isPrefixOf`) (T.words (said drafted)))
+            posted <- run ["post", entry]
+            (outcomeExit posted, said posted) `shouldSatisfy` ((== 0) . fst)
+            paid <- payment
+            contains (said paid) ["Status: paid", T.pack entry, "basis: the contract"]
+            summary <- run ["schedule", "show", contract, "--as-of", "2027-03-01"]
+            contains (said summary) ["Past due dates: 1 (paid 1). Not confirmed: JPY 0"]
+            again <- settle []
+            contains (said again) ["E-STL-013", T.pack entry]

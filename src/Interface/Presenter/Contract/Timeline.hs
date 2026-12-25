@@ -14,6 +14,7 @@ module Interface.Presenter.Contract.Timeline
 where
 
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (isJust)
 import Data.Set (Set)
 import Data.Text (Text)
 import Data.Time.Calendar (toGregorian)
@@ -25,6 +26,8 @@ import Data.Text qualified as T
 import Domain.Book (BookState)
 import Domain.Contract
 import Domain.Contract.Schedule
+import Domain.Contract.Settlement (settledBy)
+import Domain.Ledger.JournalEntry (EntryId)
 import Domain.Shared.Id (Id, Kind (KTx))
 import Domain.Shared.Money (Money (..), currency, minor)
 import Domain.Shared.Reason (reasonToText)
@@ -49,6 +52,8 @@ data TimelineRow = TimelineRow {
     , tlDetail :: [Text]
     , tlRecordedIn :: Maybe (Id 'KTx)
     -- ^ この行のもとになった記録（利率を決めた変更か、契約したときの条件）
+    , tlEntry :: Maybe EntryId
+    -- ^ この回に対応付けた仕訳（いくつかあれば、最後に対応付けたもの）
     }
     deriving stock (Eq, Show)
 
@@ -70,7 +75,7 @@ presentTimeline :: Language -> BookState -> [Id 'KTx] -> ScheduleView -> Set Fol
 presentTimeline lang state known view opened =
     TimelineScreen {
         tlTitle = scheduleTitle lang state view
-        , tlAnswers = nextText lang view <> balanceText lang view
+        , tlAnswers = nextText lang view <> balanceText lang view <> pastText lang view
         , tlWarnings = warningTexts lang view
         , tlProgress = progress <$> plannedBalance view
         , tlNote = sayTimelineNote lang
@@ -78,7 +83,7 @@ presentTimeline lang state known view opened =
             map
                 ($ lang)
                 [const T.empty, sayColDue, sayColPayment, sayColPrincipal, sayColInterest, sayColBalance]
-        , tlRows = timelineRows lang known view opened
+        , tlRows = timelineRows lang state known view opened
         }
     where
         lentAmount = minor (openingAmount (opening (viewTerms view)))
@@ -94,8 +99,8 @@ presentTimeline lang state known view opened =
                 )
 
 
-timelineRows :: Language -> [Id 'KTx] -> ScheduleView -> Set Fold -> [TimelineRow]
-timelineRows lang known view opened =
+timelineRows :: Language -> BookState -> [Id 'KTx] -> ScheduleView -> Set Fold -> [TimelineRow]
+timelineRows lang state known view opened =
     foldMap
         (\ls -> folded EarlierPayments (sayEarlierRow lang (length ls)) (earlierDetail ls) ls)
         (NE.nonEmpty earlier)
@@ -129,6 +134,7 @@ timelineRows lang known view opened =
                     , tlIsNext = False
                     , tlDetail = label : detail <> [sayFoldHint lang]
                     , tlRecordedIn = viewAgreedIn view
+                    , tlEntry = Nothing
                     }
                     : if isOpen then payments (NE.toList ls) else []
         payments = foldMap (\l -> map changeRow (changesBefore l) <> [paymentRow l])
@@ -139,7 +145,7 @@ timelineRows lang known view opened =
                 TimelineRow {
                     tlCells =
                         Right
-                            [ if Just (lineKey l) == fmap lineKey next then sayMarkNext lang else T.empty
+                            [ markOf l
                             , marked lang l (dayText lang (dueOn l))
                             , yen (paymentOf l)
                             , yen (principal l)
@@ -148,9 +154,23 @@ timelineRows lang known view opened =
                             ]
                     , tlFold = Nothing
                     , tlIsNext = Just (lineKey l) == fmap lineKey next
-                    , tlDetail = reasonLines lang known explanation
+                    , tlDetail = paymentLines lang state known view l
                     , tlRecordedIn = maybe (viewAgreedIn view) viewAmendedIn (explainedRateChange explanation)
+                    , tlEntry =
+                        settledBy . matchedSettlement
+                            <$> lastOf' [m | m <- matchesOf view (lineKey l), isJust (matchedOn m)]
                     }
+        -- 支払いの記録がある回は、その状態を。なければ、次の期日の印を示す
+        markOf l = case paymentStatus view l of
+            NeedsReview -> sayMarkReview lang
+            Paid -> sayMarkPaid lang
+            PartlyPaid -> sayMarkPartly lang
+            AwaitsPosting -> sayMarkAwaits lang
+            NotMatched -> sayMarkNotMatched lang
+            Planned
+                | Just (lineKey l) == fmap lineKey next -> sayMarkNext lang
+                | otherwise -> T.empty
+        lastOf' = foldl' (\_ x -> Just x) Nothing
         -- 前の行の期日より後、この行の期日までに効き始めた変更（繰上返済は、それ自身が一つの行になる）
         changesBefore l =
             [ change
@@ -178,6 +198,7 @@ timelineRows lang known view opened =
                 , tlIsNext = False
                 , tlDetail = [sayChanges lang, amendmentLine lang known change]
                 , tlRecordedIn = tx
+                , tlEntry = Nothing
                 }
         yen = groupDigits . minor
         earlierDetail ls = [sayEarlierDetail lang (length ls)]

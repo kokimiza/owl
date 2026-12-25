@@ -451,6 +451,9 @@
     },
     "record": {
       "text": "Record"
+    },
+    "entry": {
+      "text": "Entry"
     }
   }
 }

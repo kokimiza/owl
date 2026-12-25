@@ -362,7 +362,7 @@
     "text": "No payments are planned on or after this day."
   },
   "noteUnmatched": {
-    "text": "These are the contractual amounts, assuming every earlier payment was made as planned. They are not matched with actual receipts and payments, and are not a measurement under an accounting standard."
+    "text": "Balances are contractual: they assume every earlier payment was made as planned. Only payments marked paid are backed by an entry. This is not a measurement under an accounting standard."
   },
   "noteUncertain": {
     "text": "* The holiday calendar does not cover this year, so the due date may move."
@@ -600,7 +600,7 @@
     "text": "{title} ({id})"
   },
   "timelineNote": {
-    "text": "Planned from the terms. Not matched with actual payments yet."
+    "text": "Balance is contractual. ✓ paid  ◐ part  … draft  ? no entry  ! check"
   },
   "progressLabel": {
     "text": "Repaid"
@@ -636,7 +636,7 @@
     "$params": {
       "count": "Int"
     },
-    "text": "{count} due date(s) have passed. Whether they were paid is not known until they are matched with actual payments."
+    "text": "{count} due date(s) have passed. Without a matched entry, it is not known whether a payment was made."
   },
   "yearDetail": {
     "$params": {
@@ -668,5 +668,182 @@
   },
   "markClosed": {
     "text": "▸"
+  },
+  "colStatus": {
+    "text": "Status"
+  },
+  "statusPlanned": {
+    "text": "planned"
+  },
+  "statusNotMatched": {
+    "text": "no entry"
+  },
+  "statusAwaits": {
+    "text": "draft"
+  },
+  "statusPartly": {
+    "text": "part paid"
+  },
+  "statusPaid": {
+    "text": "paid"
+  },
+  "statusReview": {
+    "text": "check"
+  },
+  "pastSummary": {
+    "$params": {
+      "count": "Int",
+      "parts": "Text",
+      "amount": "Text"
+    },
+    "text": "Past due dates: {count} ({parts}). Not confirmed: {amount}"
+  },
+  "statusCount": {
+    "$params": {
+      "status": "Text",
+      "n": "Int"
+    },
+    "text": "{status} {n}"
+  },
+  "stateLine": {
+    "$params": {
+      "status": "Text"
+    },
+    "text": "  Status: {status}"
+  },
+  "stillToPay": {
+    "$params": {
+      "interest": "Text",
+      "principal": "Text"
+    },
+    "text": "  Still to pay: principal {principal}, interest {interest}"
+  },
+  "beyondPlan": {
+    "$params": {
+      "amount": "Text",
+      "purpose": "Text"
+    },
+    "text": "  {purpose}: {amount} beyond the schedule"
+  },
+  "matchCounts": {
+    "$params": {
+      "entry": "Text",
+      "day": "Text",
+      "parts": "Text",
+      "basis": "Text",
+      "tx": "Text"
+    },
+    "text": "  Entry {entry} on {day}: {parts} (basis: {basis}; {tx})"
+  },
+  "matchAwaits": {
+    "$params": {
+      "entry": "Text",
+      "day": "Text",
+      "parts": "Text",
+      "basis": "Text",
+      "tx": "Text"
+    },
+    "text": "  Draft {entry} on {day}, counted once posted: {parts} (basis: {basis}; {tx})"
+  },
+  "matchLapsed": {
+    "$params": {
+      "entry": "Text",
+      "tx": "Text"
+    },
+    "text": "  Entry {entry} was cancelled or discarded, so it is not counted ({tx})"
+  },
+  "matchUnsupported": {
+    "$params": {
+      "entry": "Text",
+      "tx": "Text"
+    },
+    "text": "  Entry {entry} no longer has the matched amounts. Undo the match and match it again ({tx})"
+  },
+  "partOf": {
+    "$params": {
+      "amount": "Text",
+      "purpose": "Text"
+    },
+    "text": "{purpose} {amount}"
+  },
+  "purposeFees": {
+    "text": "costs"
+  },
+  "purposeInterest": {
+    "text": "interest"
+  },
+  "purposePrincipal": {
+    "text": "principal"
+  },
+  "basisContract": {
+    "text": "the contract"
+  },
+  "basisAgreed": {
+    "$params": {
+      "text": "Text"
+    },
+    "text": "agreed by the parties: {text}"
+  },
+  "basisLaw": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "the legal order, {rule}"
+  },
+  "accruedNow": {
+    "$params": {
+      "day": "Text",
+      "amount": "Text"
+    },
+    "text": "Interest accrued by the end of {day}, not yet due: {amount}"
+  },
+  "unexpiredNow": {
+    "$params": {
+      "day": "Text",
+      "amount": "Text"
+    },
+    "text": "Interest already payable for the time after {day}: {amount}"
+  },
+  "warnLeftBehind": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "! {count} matched entry(ies) belong to payments that are no longer in the schedule. Undo those matches and match them again."
+  },
+  "noEntryMatched": {
+    "text": "No entry is matched to this row. Match one with owl contract match or settle."
+  },
+  "colPaidInterest": {
+    "text": "Paid interest (yen)"
+  },
+  "colPaidPrincipal": {
+    "text": "Paid principal (yen)"
+  },
+  "colEntries": {
+    "text": "Entries"
+  },
+  "markPaid": {
+    "text": "✓"
+  },
+  "markPartly": {
+    "text": "◐"
+  },
+  "markAwaits": {
+    "text": "…"
+  },
+  "markNotMatched": {
+    "text": "?"
+  },
+  "markReview": {
+    "text": "!"
+  },
+  "colPlainPrincipal": {
+    "text": "Principal"
+  },
+  "colPlainInterest": {
+    "text": "Interest"
+  },
+  "colPlainBalance": {
+    "text": "Balance"
   }
 }

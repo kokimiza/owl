@@ -137,6 +137,44 @@ module Interface.Catalog.Contract.Schedule
     , percentText
     , decimalText
     , plusSign
+    , sayColStatus
+    , sayStatusPlanned
+    , sayStatusNotMatched
+    , sayStatusAwaits
+    , sayStatusPartly
+    , sayStatusPaid
+    , sayStatusReview
+    , sayPastSummary
+    , sayStatusCount
+    , sayStateLine
+    , sayStillToPay
+    , sayBeyondPlan
+    , sayMatchCounts
+    , sayMatchAwaits
+    , sayMatchLapsed
+    , sayMatchUnsupported
+    , sayPartOf
+    , sayPurposeFees
+    , sayPurposeInterest
+    , sayPurposePrincipal
+    , sayBasisContract
+    , sayBasisAgreed
+    , sayBasisLaw
+    , sayAccruedNow
+    , sayUnexpiredNow
+    , sayWarnLeftBehind
+    , sayNoEntryMatched
+    , sayColPaidInterest
+    , sayColPaidPrincipal
+    , sayColEntries
+    , sayMarkPaid
+    , sayMarkPartly
+    , sayMarkAwaits
+    , sayMarkNotMatched
+    , sayMarkReview
+    , sayColPlainPrincipal
+    , sayColPlainInterest
+    , sayColPlainBalance
     )
 where
 
@@ -743,3 +781,166 @@ sayMarkOpen lang = markOpen (localeOf lang)
 
 sayMarkClosed :: Language -> Text
 sayMarkClosed lang = markClosed (localeOf lang)
+
+
+sayColStatus :: Language -> Text
+sayColStatus lang = colStatus (localeOf lang)
+
+
+sayStatusPlanned :: Language -> Text
+sayStatusPlanned lang = statusPlanned (localeOf lang)
+
+
+sayStatusNotMatched :: Language -> Text
+sayStatusNotMatched lang = statusNotMatched (localeOf lang)
+
+
+sayStatusAwaits :: Language -> Text
+sayStatusAwaits lang = statusAwaits (localeOf lang)
+
+
+sayStatusPartly :: Language -> Text
+sayStatusPartly lang = statusPartly (localeOf lang)
+
+
+sayStatusPaid :: Language -> Text
+sayStatusPaid lang = statusPaid (localeOf lang)
+
+
+sayStatusReview :: Language -> Text
+sayStatusReview lang = statusReview (localeOf lang)
+
+
+-- | 引数：amount・count・parts
+sayPastSummary :: Language -> Text -> Int -> Text -> Text
+sayPastSummary lang p0 p1 p2 = pastSummary (localeOf lang) p0 p1 p2
+
+
+-- | 引数：n・status
+sayStatusCount :: Language -> Int -> Text -> Text
+sayStatusCount lang p0 p1 = statusCount (localeOf lang) p0 p1
+
+
+sayStateLine :: Language -> Text -> Text
+sayStateLine lang p0 = stateLine (localeOf lang) p0
+
+
+-- | 引数：interest・principal
+sayStillToPay :: Language -> Text -> Text -> Text
+sayStillToPay lang p0 p1 = stillToPay (localeOf lang) p0 p1
+
+
+-- | 引数：amount・purpose
+sayBeyondPlan :: Language -> Text -> Text -> Text
+sayBeyondPlan lang p0 p1 = beyondPlan (localeOf lang) p0 p1
+
+
+-- | 引数：basis・day・entry・parts・tx
+sayMatchCounts :: Language -> Text -> Text -> Text -> Text -> Text -> Text
+sayMatchCounts lang p0 p1 p2 p3 p4 = matchCounts (localeOf lang) p0 p1 p2 p3 p4
+
+
+-- | 引数：basis・day・entry・parts・tx
+sayMatchAwaits :: Language -> Text -> Text -> Text -> Text -> Text -> Text
+sayMatchAwaits lang p0 p1 p2 p3 p4 = matchAwaits (localeOf lang) p0 p1 p2 p3 p4
+
+
+-- | 引数：entry・tx
+sayMatchLapsed :: Language -> Text -> Text -> Text
+sayMatchLapsed lang p0 p1 = matchLapsed (localeOf lang) p0 p1
+
+
+-- | 引数：entry・tx
+sayMatchUnsupported :: Language -> Text -> Text -> Text
+sayMatchUnsupported lang p0 p1 = matchUnsupported (localeOf lang) p0 p1
+
+
+-- | 引数：amount・purpose
+sayPartOf :: Language -> Text -> Text -> Text
+sayPartOf lang p0 p1 = partOf (localeOf lang) p0 p1
+
+
+sayPurposeFees :: Language -> Text
+sayPurposeFees lang = purposeFees (localeOf lang)
+
+
+sayPurposeInterest :: Language -> Text
+sayPurposeInterest lang = purposeInterest (localeOf lang)
+
+
+sayPurposePrincipal :: Language -> Text
+sayPurposePrincipal lang = purposePrincipal (localeOf lang)
+
+
+sayBasisContract :: Language -> Text
+sayBasisContract lang = basisContract (localeOf lang)
+
+
+sayBasisAgreed :: Language -> Text -> Text
+sayBasisAgreed lang p0 = basisAgreed (localeOf lang) p0
+
+
+sayBasisLaw :: Language -> Text -> Text
+sayBasisLaw lang p0 = basisLaw (localeOf lang) p0
+
+
+-- | 引数：amount・day
+sayAccruedNow :: Language -> Text -> Text -> Text
+sayAccruedNow lang p0 p1 = accruedNow (localeOf lang) p0 p1
+
+
+-- | 引数：amount・day
+sayUnexpiredNow :: Language -> Text -> Text -> Text
+sayUnexpiredNow lang p0 p1 = unexpiredNow (localeOf lang) p0 p1
+
+
+sayWarnLeftBehind :: Language -> Int -> Text
+sayWarnLeftBehind lang p0 = warnLeftBehind (localeOf lang) p0
+
+
+sayNoEntryMatched :: Language -> Text
+sayNoEntryMatched lang = noEntryMatched (localeOf lang)
+
+
+sayColPaidInterest :: Language -> Text
+sayColPaidInterest lang = colPaidInterest (localeOf lang)
+
+
+sayColPaidPrincipal :: Language -> Text
+sayColPaidPrincipal lang = colPaidPrincipal (localeOf lang)
+
+
+sayColEntries :: Language -> Text
+sayColEntries lang = colEntries (localeOf lang)
+
+
+sayMarkPaid :: Language -> Text
+sayMarkPaid lang = markPaid (localeOf lang)
+
+
+sayMarkPartly :: Language -> Text
+sayMarkPartly lang = markPartly (localeOf lang)
+
+
+sayMarkAwaits :: Language -> Text
+sayMarkAwaits lang = markAwaits (localeOf lang)
+
+
+sayMarkNotMatched :: Language -> Text
+sayMarkNotMatched lang = markNotMatched (localeOf lang)
+
+
+sayMarkReview :: Language -> Text
+sayMarkReview lang = markReview (localeOf lang)
+
+
+sayColPlainPrincipal :: Language -> Text
+sayColPlainPrincipal lang = colPlainPrincipal (localeOf lang)
+
+
+sayColPlainInterest :: Language -> Text
+sayColPlainInterest lang = colPlainInterest (localeOf lang)
+
+
+sayColPlainBalance :: Language -> Text
+sayColPlainBalance lang = colPlainBalance (localeOf lang)

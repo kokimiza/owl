@@ -487,7 +487,7 @@
       "text": "直すときは、先に owl contract unmatch で取り消してください。"
     }
   },
-  "notMatched": {
+  "settlementNotMatched": {
     "what": {
       "$params": {
         "payment": "Text",

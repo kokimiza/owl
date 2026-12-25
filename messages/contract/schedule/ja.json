@@ -362,7 +362,7 @@
     "text": "この日以後の予定はありません。"
   },
   "noteUnmatched": {
-    "text": "契約上の予定です。前の回が予定どおり支払われたものとして計算しています。実際の入出金とは照合しておらず、会計基準による測定額でもありません。"
+    "text": "残りは契約上の額で、過ぎた回が予定どおり支払われたものとして計算しています。仕訳で確かめられるのは「済」の回だけです。会計基準による測定額ではありません。"
   },
   "noteUncertain": {
     "text": "* 祝日の一覧にない年なので、期日が動くかもしれません。"
@@ -600,7 +600,7 @@
     "text": "{title}（{id}）"
   },
   "timelineNote": {
-    "text": "契約上の予定です。実際の入出金とは、まだ照合していません。"
+    "text": "残りは契約上の額。✓ 済　◐ 一部　… 下書き　? 未照合　! 要確認"
   },
   "progressLabel": {
     "text": "返済"
@@ -636,7 +636,7 @@
     "$params": {
       "count": "Int"
     },
-    "text": "期日を過ぎた {count} 回です。実際に支払われたかは、入出金と照合するまで分かりません。"
+    "text": "期日を過ぎた {count} 回です。仕訳を対応付けていない回が支払われたかは分かりません。"
   },
   "yearDetail": {
     "$params": {
@@ -668,5 +668,182 @@
   },
   "markClosed": {
     "text": "▸"
+  },
+  "colStatus": {
+    "text": "状態"
+  },
+  "statusPlanned": {
+    "text": "予定"
+  },
+  "statusNotMatched": {
+    "text": "未照合"
+  },
+  "statusAwaits": {
+    "text": "下書き"
+  },
+  "statusPartly": {
+    "text": "一部"
+  },
+  "statusPaid": {
+    "text": "済"
+  },
+  "statusReview": {
+    "text": "要確認"
+  },
+  "pastSummary": {
+    "$params": {
+      "count": "Int",
+      "parts": "Text",
+      "amount": "Text"
+    },
+    "text": "過ぎた期日：{count} 回（{parts}）。未確認 {amount}"
+  },
+  "statusCount": {
+    "$params": {
+      "status": "Text",
+      "n": "Int"
+    },
+    "text": "{status} {n}"
+  },
+  "stateLine": {
+    "$params": {
+      "status": "Text"
+    },
+    "text": "  状態：{status}"
+  },
+  "stillToPay": {
+    "$params": {
+      "interest": "Text",
+      "principal": "Text"
+    },
+    "text": "  残り：元本 {principal}、利息 {interest}"
+  },
+  "beyondPlan": {
+    "$params": {
+      "amount": "Text",
+      "purpose": "Text"
+    },
+    "text": "  {purpose}：予定より {amount} 多い"
+  },
+  "matchCounts": {
+    "$params": {
+      "entry": "Text",
+      "day": "Text",
+      "parts": "Text",
+      "basis": "Text",
+      "tx": "Text"
+    },
+    "text": "  仕訳 {entry}（{day}）：{parts}（根拠：{basis}、{tx}）"
+  },
+  "matchAwaits": {
+    "$params": {
+      "entry": "Text",
+      "day": "Text",
+      "parts": "Text",
+      "basis": "Text",
+      "tx": "Text"
+    },
+    "text": "  下書き {entry}（{day}）、確定すると数えます：{parts}（根拠：{basis}、{tx}）"
+  },
+  "matchLapsed": {
+    "$params": {
+      "entry": "Text",
+      "tx": "Text"
+    },
+    "text": "  仕訳 {entry} は取り消したか捨てたので、数えません（{tx}）"
+  },
+  "matchUnsupported": {
+    "$params": {
+      "entry": "Text",
+      "tx": "Text"
+    },
+    "text": "  仕訳 {entry} の明細が、対応付けた額と合わなくなっています。対応付けを取り消して、やり直してください（{tx}）"
+  },
+  "partOf": {
+    "$params": {
+      "amount": "Text",
+      "purpose": "Text"
+    },
+    "text": "{purpose} {amount}"
+  },
+  "purposeFees": {
+    "text": "費用"
+  },
+  "purposeInterest": {
+    "text": "利息"
+  },
+  "purposePrincipal": {
+    "text": "元本"
+  },
+  "basisContract": {
+    "text": "契約の定め"
+  },
+  "basisAgreed": {
+    "$params": {
+      "text": "Text"
+    },
+    "text": "当事者の合意：{text}"
+  },
+  "basisLaw": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "法令の順序、{rule}"
+  },
+  "accruedNow": {
+    "$params": {
+      "day": "Text",
+      "amount": "Text"
+    },
+    "text": "{day} までに発生し、まだ期日の来ていない利息：{amount}"
+  },
+  "unexpiredNow": {
+    "$params": {
+      "day": "Text",
+      "amount": "Text"
+    },
+    "text": "先払いした利息のうち、{day} より後の期間の分：{amount}"
+  },
+  "warnLeftBehind": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "! 対応付けた仕訳 {count} 件の回が、条件の変更でなくなっています。対応付けを取り消して、やり直してください。"
+  },
+  "noEntryMatched": {
+    "text": "この行に対応付けた仕訳はありません。owl contract match か settle で対応付けられます。"
+  },
+  "colPaidInterest": {
+    "text": "支払済みの利息（円）"
+  },
+  "colPaidPrincipal": {
+    "text": "支払済みの元本（円）"
+  },
+  "colEntries": {
+    "text": "仕訳"
+  },
+  "markPaid": {
+    "text": "✓"
+  },
+  "markPartly": {
+    "text": "◐"
+  },
+  "markAwaits": {
+    "text": "…"
+  },
+  "markNotMatched": {
+    "text": "?"
+  },
+  "markReview": {
+    "text": "!"
+  },
+  "colPlainPrincipal": {
+    "text": "元本"
+  },
+  "colPlainInterest": {
+    "text": "利息"
+  },
+  "colPlainBalance": {
+    "text": "残り"
   }
 }

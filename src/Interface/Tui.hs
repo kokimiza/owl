@@ -91,11 +91,13 @@ import Domain.Contract (contractContent, contractId, contractTitle)
 import Domain.Management (budgetEditions, budgetId, findAllBudgets)
 import Domain.Shared.Actor (Actor (..), claimedActor, declaredUser)
 import Domain.Shared.Id (Id (..), Kind (KTx), parseId)
+import Domain.Shared.Ref (EntityRef (RefJournal))
 import Infrastructure.OpenBook
 import Interface.Catalog.Activity (Activity (..))
 import Interface.Catalog.Actor.Phone (PhoneText (..), phoneText)
 import Interface.Catalog.Contract.Schedule
-    ( sayNoRecord
+    ( sayNoEntryMatched
+    , sayNoRecord
     , sayNoTerms
     , sayRecordTitle
     , sayTimelineHeading
@@ -304,7 +306,11 @@ import Query.NetworkPulse
     , observe
     )
 import Query.ScheduleView (scheduleViews, viewContract, viewLines)
-import Query.Traceability (TraceProjection, projectTrace)
+import Query.Traceability
+    ( NodeRef (EntityNode)
+    , TraceProjection
+    , projectTrace
+    )
 
 import Interface.View.Retro qualified as Retro
 
@@ -1138,7 +1144,7 @@ handle event = do
                     current {
                         mode =
                             Scheduling
-                                (startTimeline (timelineRows (language current) (txIds current) view) view)
+                                (startTimeline (timelineRows (language current) (bookState current) (txIds current) view) view)
                                 (mode current)
                         , notice = Nothing
                         }
@@ -1161,12 +1167,15 @@ handle event = do
                         shownRecord = recordedLines lang (timeZone t) (openedBook t) tx
                     _ <- evaluate (sum (map T.length shownRecord))
                     pure (\current -> current {mode = Scheduling (showRecord shownRecord timeline) back}, Nothing)
+            TimelineEntry -> case take 1 (drop (timelineSelected timeline) shownRows) >>= foldMap pure . tlEntry of
+                [] -> put t {notice = Just (Notice Failed [sayNoEntryMatched lang])}
+                entry : _ -> explain t (RecordSubject (EntityNode (RefJournal entry)))
             TimelineHelp -> put t {helpOpen = True}
             TimelineBack -> put t {mode = back, notice = Nothing}
             TimelineQuit -> halt
             where
                 lang = language t
-                rowsOf = timelineRows lang (txIds t) (timelineSchedule timeline)
+                rowsOf = timelineRows lang (bookState t) (txIds t) (timelineSchedule timeline)
                 shownRows = rowsOf (timelineOpened timeline)
                 move step = put t {mode = Scheduling (moveTimeline step shownRows timeline) back}
         exploring t editor header hits chosen key mods = do

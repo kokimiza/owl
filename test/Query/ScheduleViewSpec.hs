@@ -1,13 +1,17 @@
 -- | 返済の予定の読み取りモデル（設計書 6.34.5）。
 module Query.ScheduleViewSpec (spec) where
 
-import Data.Foldable (toList)
+import Data.Foldable (for_, toList)
+import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Maybe (isJust)
 import Data.Time.Calendar (Day)
 import Test.Hspec
 
+import Data.Map.Strict qualified as Map
+
 import Domain.Contract.Schedule
-import Domain.Shared.Money (Money (..))
+import Domain.Contract.Settlement
+import Domain.Shared.Money (Money (..), RoundingMethod (..))
 import Query.ScheduleView
 import Support.Fixtures
 import Support.History (History (..), richHistory)
@@ -104,3 +108,98 @@ spec = describe "6.34.5 返済の予定" $ do
             [d | d@(PrincipalDiffers _ _) <- concatMap explainedDifferences (numbered 2)]
                 `shouldBe` [PrincipalDiffers [yen 1000000] [yen 750000]]
             map (isJust . explainedRateChange) (numbered 1 <> numbered 2) `shouldBe` [False, True]
+
+    describe "FR-SCH-006 回の状態と対応付けた仕訳" $ do
+        let
+            total = yen 252800
+            half = [(Interest, 1000), (Principal, 100000)]
+            whole = [(Interest, 2800), (Principal, 250000)]
+            statusOf view = [paymentStatus view l | l <- either (const []) id (viewLines view), lineKey l == Installment 1]
+        it "a payment is paid only by posted entries that cover both its interest and its principal" $ do
+            let
+                today = day 2027 3 1
+            for_
+                [ ([], NotMatched)
+                , ([(MatchAwaitsPosting, whole)], AwaitsPosting)
+                , ([(MatchCounts, half)], PartlyPaid)
+                , ([(MatchCounts, half), (MatchAwaitsPosting, [(Principal, 1)])], AwaitsPosting)
+                , ([(MatchCounts, half), (MatchCounts, [(Interest, 1800), (Principal, 150000)])], Paid)
+                , ([(MatchCounts, [(Interest, 252800)])], PartlyPaid)
+                , ([(MatchLapsed, whole)], NotMatched)
+                , ([(MatchUnsupported, whole)], NeedsReview)
+                , ([(MatchCounts, whole), (MatchUnsupported, [(Principal, 1)])], NeedsReview)
+                ]
+                \(matches, expected) -> (matches, statusOf (matching today matches)) `shouldBe` (matches, [expected])
+            -- 期日の当日は、まだ過ぎていない
+            statusOf (matching (day 2027 2 28) []) `shouldBe` [Planned]
+        it
+            "FR-SCH-009 the next payment skips one already paid, and the past is summed only when not confirmed"
+            $ do
+                let
+                    paidEarly = matching (day 2027 2 1) [(MatchCounts, whole)]
+                fmap lineKey (nextLine paidEarly) `shouldBe` Just (Installment 2)
+                fmap paymentOf (nextLine (matching (day 2027 2 1) [])) `shouldBe` Just total
+                pastPayments paidEarly `shouldBe` Nothing
+                pastPayments (matching (day 2027 3 1) [(MatchCounts, half)])
+                    `shouldBe` Just (PastPayments (Map.singleton PartlyPaid 1) (yen 151800))
+        it "PS2 shows what was paid beyond the schedule instead of changing the schedule" $ do
+            let
+                more = matching (day 2027 3 1) [(MatchCounts, [(Fees, 500), (Interest, 3000), (Principal, 250000)])]
+            [paidBeyondPlan more l | l <- either (const []) id (viewLines more), lineKey l == Installment 1]
+                `shouldBe` [[(Fees, yen 500), (Interest, yen 200)]]
+            viewLines more `shouldBe` viewLines (matching (day 2027 3 1) [])
+        it "warns of entries matched to a payment that a change removed" $ do
+            let
+                view = matching (day 2027 3 1) []
+                stranded standing = view {viewMatches = Map.singleton (Installment 9) [matched standing [(Principal, 1)]]}
+            scheduleWarnings (stranded MatchCounts) `shouldBe` [MatchesLeftBehind 1]
+            scheduleWarnings (stranded MatchLapsed) `shouldBe` []
+        it "FR-TRC-013 reads the entry as it is now, and names the transaction that matched it" $ do
+            view <- loanAt (day 2027 3 1) Nothing
+            [(matchedOn m, matchedStanding m, isJust (matchedIn m)) | m <- matchesOf view (Installment 1)]
+                `shouldBe` [(Just (day 2027 2 28), MatchAwaitsPosting, True)]
+            statusOf view `shouldBe` [AwaitsPosting]
+        it "as of a day before the entry, does not show it" $ do
+            view <- loanAt (day 2027 12 31) (Just (day 2027 2 27))
+            Map.size (viewMatches view) `shouldBe` 0
+        it "6.34.4 keeps the interest accrued by the reference day" $ do
+            view <- loanAt (day 2027 2 10) Nothing
+            fmap positionAmount (viewPosition view) `shouldBe` Just (yen 1000)
+            finished <- loanAt (day 2028 1 1) Nothing
+            viewPosition finished `shouldBe` Nothing
+
+
+-- | 100 万円を貸し、1 回目（2027-02-28、利息 2,800 円と元本 250,000 円）に仕訳を対応付けた予定。
+matching :: Day -> [(MatchStanding, [(SettlementPurpose, Integer)])] -> ScheduleView
+matching today matches =
+    view {
+        viewReference = today
+        , viewLines = deriveSchedule (const (Just True)) terms []
+        , viewTerms = terms
+        , viewMatches = Map.fromList [(Installment 1, map (uncurry matched) matches) | not (null matches)]
+        }
+    where
+        view = oneYearLoan []
+        terms =
+            FinancingTerms {
+                side = Lent
+                , opening = AtInception (day 2027 1 31) (pos 1000000)
+                , rates = (day 2027 1 31, 365 / 10000) :| []
+                , repayment = LevelPrincipal (pos 250000)
+                , dueDates = DueDateRule (day 2027 2 28) EndOfMonth 1 4 KeepDueDate
+                , interest = InterestConvention (Daily Over365 ExcludeFirstDay CountToOriginalDate) InArrears Down
+                }
+
+
+matched :: MatchStanding -> [(SettlementPurpose, Integer)] -> MatchedEntry
+matched standing parts =
+    MatchedEntry
+        ( Settlement
+            (Installment 1)
+            (mkId 500)
+            (assured (nonEmpty [SettlementPart p 1 (pos n) | (p, n) <- parts]))
+            AgreedInContract
+        )
+        (Just (day 2027 2 28))
+        standing
+        Nothing

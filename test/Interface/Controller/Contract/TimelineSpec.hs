@@ -3,27 +3,31 @@ module Interface.Controller.Contract.TimelineSpec (spec) where
 
 import Data.Foldable (for_)
 import Data.List (find)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (isJust, isNothing)
 import Data.Set (Set)
 import Data.Text (Text)
 import Test.Hspec
 
+import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import Domain.Book (emptyBookState)
+import Domain.Contract.Schedule (LineKey (..))
+import Domain.Contract.Settlement
 import Interface.Catalog.Language (Language (..))
 import Interface.Controller.Contract.Timeline
 import Interface.Preferences (Theme (..))
 import Interface.Presenter.Contract.Timeline
 import Interface.View.Contract.Timeline (drawTimeline)
 import Query.ScheduleView
-import Support.Fixtures (expectJust)
+import Support.Fixtures (day, expectJust, mkId, pos)
 import Support.LoanView (LoanEvent (..), oneYearLoan, thirtyFiveYearLoan)
 import Support.Screen (screenLines)
 
 
 rowsFor :: ScheduleView -> Set Fold -> [TimelineRow]
-rowsFor = timelineRows Japanese []
+rowsFor = timelineRows Japanese emptyBookState []
 
 
 started :: ScheduleView -> Timeline Text
@@ -100,7 +104,45 @@ spec = describe "6.34.7 返済の予定の画面" $ do
         for_ [(80, 24), (120, 40)] \size -> do
             let
                 screen = drawn size long
-            for_ ["91,856 円を支払う予定", "2,718,708 円に膨らみます", "照合していません", "●  2026-12-28（月）", "× 31/365 ="] \part ->
+            for_ ["91,856 円を支払う予定", "2,718,708 円に膨らみます", "●  2026-12-28（月）", "× 31/365 ="] \part ->
                 (part, any (part `T.isInfixOf`) screen) `shouldBe` (part, True)
     it "shows the record instead of the reason when asked" $
         drawn (80, 24) (showRecord "記録した人" long) `shouldSatisfy` any ("記録した人" `T.isInfixOf`)
+    it "FR-SCH-006 marks each past payment by its record, and leads from it to its entry" $ do
+        let
+            view = thirtyFiveYearLoan []
+            settling standing =
+                MatchedEntry
+                    ( Settlement
+                        (Installment 1)
+                        (mkId 500)
+                        (SettlementPart Principal 1 (pos 60000) :| [SettlementPart Interest 2 (pos 99999)])
+                        AgreedInContract
+                    )
+                    (Just (day 2022 5 27))
+                    standing
+                    Nothing
+            opened standings =
+                foldTimeline (shown top) top
+                where
+                    top = moveTimeline (-1000) (shown start) start
+                    start =
+                        started
+                            view {viewMatches = Map.fromList [(Installment 1, map settling standings) | not (null standings)]}
+            firstPayment t = drop 1 (shown t)
+        for_
+            [ ([], "?", False)
+            , ([MatchCounts], "✓", True)
+            , ([MatchAwaitsPosting], "…", True)
+            , ([MatchUnsupported], "!", True)
+            ]
+            \(standings, mark, leads) ->
+                case firstPayment (opened standings) of
+                    row : _ -> do
+                        fmap (take 1) (tlCells row) `shouldBe` Right [mark]
+                        isJust (tlEntry row) `shouldBe` leads
+                    [] -> expectationFailure "no payment is shown"
+        let
+            paid = moveTimeline 1 (shown (opened [MatchCounts])) (opened [MatchCounts])
+        for_ ["過ぎた期日：55 回", "状態：済", "仕訳 JE-", "根拠："] \part ->
+            (part, any (part `T.isInfixOf`) (drawn (80, 30) paid)) `shouldBe` (part, True)

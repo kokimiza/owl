@@ -149,7 +149,7 @@
 | E-STL-002 | SettlingJournalNotFound | FR-SCH-006 |
 | E-STL-003 | SettlingJournalCancelled | FR-SCH-006 |
 | E-STL-004 | AlreadyMatched | FR-SCH-006 |
-| E-STL-005 | NotMatched | FR-SCH-006 |
+| E-STL-005 | SettlementNotMatched | FR-SCH-006 |
 | E-STL-006 | SettlingLineNotFound | FR-SCH-006 |
 | E-STL-007 | SettlingLineOnWrongSide | FR-SCH-006 |
 | E-STL-008 | SettlingLineExceeded | PS6 |

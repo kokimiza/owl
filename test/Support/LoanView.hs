@@ -6,6 +6,8 @@ import Data.Maybe (listToMaybe)
 import Data.Time.Calendar (Day, addDays, addGregorianMonthsClip, fromGregorian)
 import Data.UUID.Types (fromWords)
 
+import Data.Map.Strict qualified as Map
+
 import Domain.Contract
 import Domain.Contract.Schedule
 import Domain.Deadline (bankBusinessDay)
@@ -53,6 +55,8 @@ loanFrom from method times happened =
         , viewAmendments = map (`AmendmentView` Nothing) changes
         , viewReference = fromGregorian 2026 12 25
         , viewLines = deriveSchedule bankBusinessDay terms (map recordedAmendment changes)
+        , viewMatches = Map.empty
+        , viewPosition = Nothing
         }
     where
         registered = applyEvent emptyContracts (ContractRegistered (Id (fromWords 1 2 3 4)) content)

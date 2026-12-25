@@ -183,7 +183,7 @@ ruleCodes =
         , ("SettlingJournalNotFound", ("E-STL-002", "FR-SCH-006"))
         , ("SettlingJournalCancelled", ("E-STL-003", "FR-SCH-006"))
         , ("AlreadyMatched", ("E-STL-004", "FR-SCH-006"))
-        , ("NotMatched", ("E-STL-005", "FR-SCH-006"))
+        , ("SettlementNotMatched", ("E-STL-005", "FR-SCH-006"))
         , ("SettlingLineNotFound", ("E-STL-006", "FR-SCH-006"))
         , ("SettlingLineOnWrongSide", ("E-STL-007", "FR-SCH-006"))
         , ("SettlingLineExceeded", ("E-STL-008", "PS6"))

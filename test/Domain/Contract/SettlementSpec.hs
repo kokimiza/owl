@@ -221,7 +221,7 @@ spec = do
                 once = assign (Installment 1) first Nothing ByContract
                 undo = WithdrawSettlement contract (Installment 1) first why
             attempt context [once] once `refusedWith` AlreadyMatched (Installment 1) first
-            attempt context [] undo `refusedWith` NotMatched (Installment 1) first
+            attempt context [] undo `refusedWith` SettlementNotMatched (Installment 1) first
             attempt context [once] undo
                 `shouldBe` Right [SettlementWithdrawn contract (Installment 1) first why]
             shouldAccept (attempt context [once, undo] once)

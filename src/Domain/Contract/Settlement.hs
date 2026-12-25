@@ -137,7 +137,7 @@ data SettlementError
     | SettlingJournalCancelled (Id 'KJournal)
     | -- | 同じ回に同じ仕訳を、すでに対応付けている
       AlreadyMatched LineKey (Id 'KJournal)
-    | NotMatched LineKey (Id 'KJournal)
+    | SettlementNotMatched LineKey (Id 'KJournal)
     | SettlingLineNotFound (Id 'KJournal) Int
     | -- | 返済を表す向きではない明細（例：借入の返済に、借入金の貸方）
       SettlingLineOnWrongSide (Id 'KJournal) Int

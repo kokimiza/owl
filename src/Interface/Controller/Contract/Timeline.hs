@@ -24,6 +24,7 @@ import Query.ScheduleView (ScheduleView)
 data TimelineKey
     = TimelineFold
     | TimelineRecord
+    | TimelineEntry
     | TimelineNextDue
     | TimelinePrevious
     | TimelineNext

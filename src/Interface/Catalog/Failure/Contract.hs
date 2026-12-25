@@ -202,10 +202,10 @@ settlementText lang = \case
         , alreadyMatchedWhy locale
         , alreadyMatchedFix locale
         )
-    NotMatched key i ->
-        ( notMatchedWhat locale (displayId i) (payment key)
-        , notMatchedWhy locale
-        , notMatchedFix locale
+    SettlementNotMatched key i ->
+        ( settlementNotMatchedWhat locale (displayId i) (payment key)
+        , settlementNotMatchedWhy locale
+        , settlementNotMatchedFix locale
         )
     SettlingLineNotFound i n ->
         ( settlingLineNotFoundWhat locale (displayId i) n

@@ -1,7 +1,7 @@
 {- | プレゼンター：返済の予定（@owl schedule@、設計書 6.34.5・6.34.7）。
 
-金額だけでなく、利息の計算の根拠と、条件を決めた記録を示す。契約上の予定であって、
-実際の入出金とは照合していないことを必ず添える。
+金額だけでなく、利息の計算の根拠・条件を決めた記録・対応付けた仕訳を示す。残りは契約上の額であり、
+支払いを仕訳で確かめられるのは対応付けた回だけであることを必ず添える。
 -}
 module Interface.Presenter.Contract.Schedule
     ( presentScheduleList
@@ -13,7 +13,8 @@ module Interface.Presenter.Contract.Schedule
     , endingText
     , balanceText
     , scheduleTitle
-    , reasonLines
+    , paymentLines
+    , pastText
     , amendmentText
     , amendmentLine
     , marked
@@ -29,12 +30,15 @@ import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
+import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
-import Application.Port.Resolve.Reference (displayContractIn, displayEvidenceIn)
-import Domain.Book.State (BookState, bookContracts, bookEvidence)
+import Application.Port.Resolve.Reference (displayContractIn, displayEntryIn, displayEvidenceIn)
+import Domain.Book.State (BookState, bookContracts, bookEvidence, bookLedger, bookLegalRules)
 import Domain.Contract
 import Domain.Contract.Schedule
+import Domain.Contract.Settlement
+import Domain.LegalRule (LegalRuleRef (..), findAdoptedRule)
 import Domain.Shared.Id (Id, Kind (..))
 import Domain.Shared.IdResolution (displayIdAmong)
 import Domain.Shared.Money
@@ -42,7 +46,9 @@ import Domain.Shared.Reason (reasonToText)
 import Interface.Catalog.Contract.Schedule
 import Interface.Catalog.Journal.JournalList (groupDigits, moneyText)
 import Interface.Catalog.Language (Language)
+import Interface.Catalog.LegalRule.Review (ruleRefText)
 import Interface.Presenter.History.Log (joinTexts)
+import Interface.Presenter.LegalRule.Review (RuleBasisRow (..), presentRuleBasis)
 import Interface.Presenter.Table (renderTable)
 import Query.Export (ExportDocument (..), ExportFormat (..), ExportTable (..), ExportValue (..))
 import Query.ScheduleView
@@ -112,9 +118,9 @@ presentComingPayments lang state known view =
             Right _ ->
                 [T.empty]
                     <> [sayPastCount lang (length past) | not (null past)]
-                    <> (if null coming then [] else paymentTable lang shownLines)
+                    <> (if null coming then [] else paymentTable lang view shownLines)
                     <> [sayLaterCount lang later | later > 0]
-                    <> foldMap (\l -> T.empty : reasonLines lang known (explainPayment view l)) (nextLine view)
+                    <> foldMap (\l -> T.empty : paymentLines lang state known view l) (nextLine view)
                     <> [T.empty, sayMoreHint lang ident, sayReasonHint lang ident]
         <> scheduleNotes lang view
     where
@@ -131,7 +137,7 @@ presentWholeSchedule lang state known view =
     headingLines lang state view
         <> termsLines lang state known view
         <> answerLines lang view
-        <> either (const []) (\planned -> T.empty : paymentTable lang planned) (viewLines view)
+        <> either (const []) (\planned -> T.empty : paymentTable lang view planned) (viewLines view)
         <> [ T.empty
            , sayReasonHint lang (displayContractIn (bookContracts state) (contractId (viewContract view)))
            ]
@@ -147,7 +153,7 @@ presentPayments lang state known view wanted = case filter chosen (either (const
         Right
             ( headingLines lang state view
                 <> foldMap
-                    (\l -> T.empty : paymentTable lang [l] <> reasonLines lang known (explainPayment view l))
+                    (\l -> T.empty : paymentTable lang view [l] <> paymentLines lang state known view l)
                     found
                 <> notes lang found
             )
@@ -179,7 +185,7 @@ scheduleTitle lang state view =
 
 
 answerLines :: Language -> ScheduleView -> [Text]
-answerLines lang view = answerTexts lang view <> warningTexts lang view
+answerLines lang view = answerTexts lang view <> pastText lang view <> positionText lang view <> warningTexts lang view
 
 
 -- | 次はいつ・いくらか、いつ終わるか、残りはいくらか。
@@ -227,18 +233,132 @@ warningTexts lang = map text . scheduleWarnings
             FinalPaymentLarger final before ->
                 sayWarnFinal lang (moneyText lang (paymentOf final)) (moneyText lang (paymentOf before))
             EndsEarlier planned agreed -> sayWarnEarly lang agreed planned
+            MatchesLeftBehind count -> sayWarnLeftBehind lang count
 
 
-paymentTable :: Language -> [PlannedLine] -> [Text]
-paymentTable lang planned =
+-- | 期日を過ぎた回のうち、支払いを仕訳で確かめられたもの。
+pastText :: Language -> ScheduleView -> [Text]
+pastText lang view = foldMap said (pastPayments view)
+    where
+        said past =
+            [ sayPastSummary
+                lang
+                (moneyText lang (pastOutstanding past))
+                (sum (pastCounts past))
+                ( joinTexts
+                    lang
+                    [sayStatusCount lang n (statusText lang one) | (one, n) <- Map.toList (pastCounts past)]
+                )
+            ]
+
+
+-- | 基準の日の終わりの、利息の見越し・繰延べ。
+positionText :: Language -> ScheduleView -> [Text]
+positionText lang view =
+    [ (case positionKind position of Accrued -> sayAccruedNow; Unexpired _ -> sayUnexpiredNow)
+        lang
+        (moneyText lang (positionAmount position))
+        (T.show (viewReference view))
+    | position <- foldMap pure (viewPosition view)
+    , minor (positionAmount position) > 0
+    ]
+
+
+statusText :: Language -> PaymentStatus -> Text
+statusText lang = \case
+    Planned -> sayStatusPlanned lang
+    NotMatched -> sayStatusNotMatched lang
+    AwaitsPosting -> sayStatusAwaits lang
+    PartlyPaid -> sayStatusPartly lang
+    Paid -> sayStatusPaid lang
+    NeedsReview -> sayStatusReview lang
+
+
+-- | 一回の、利息の理由と支払いの記録。
+paymentLines :: Language -> BookState -> [Id 'KTx] -> ScheduleView -> PlannedLine -> [Text]
+paymentLines lang state known view l =
+    reasonLines lang known (explainPayment view l) <> matchLines lang state known view l
+
+
+-- | 状態と、対応付けた仕訳・内訳・その根拠、予定との差。
+matchLines :: Language -> BookState -> [Id 'KTx] -> ScheduleView -> PlannedLine -> [Text]
+matchLines lang state known view l
+    | status == Planned && null matches = []
+    | otherwise =
+        sayStateLine lang (statusText lang status)
+            : map matchText matches
+                <> [ sayStillToPay lang (yen (owedInterest left)) (yen (owedPrincipal left))
+                   | status `elem` [PartlyPaid, AwaitsPosting, NeedsReview]
+                   ]
+                <> [ sayBeyondPlan lang (moneyText lang amount) (purposeText lang purpose)
+                   | (purpose, amount) <- paidBeyondPlan view l
+                   ]
+    where
+        matches = matchesOf view (lineKey l)
+        status = paymentStatus view l
+        left = stillOwed view l
+        yen = moneyText lang . Money (currency (principal l))
+        matchText m =
+            let
+                settlement = matchedSettlement m
+                entry = displayEntryIn (bookLedger state) (settledBy settlement)
+                tx = maybe (sayNoValue lang) (displayIdAmong known) (matchedIn m)
+                shownDay = maybe (sayNoValue lang) T.show (matchedOn m)
+                shownParts =
+                    joinTexts
+                        lang
+                        [ sayPartOf lang (moneyText lang (toMoney (partAmount part))) (purposeText lang (partPurpose part))
+                        | part <- foldMap pure (settlementParts settlement)
+                        ]
+                -- 引数の並び：根拠・日・仕訳・内訳・Tx
+                detailed say = say lang (basisOf (settlementBasis settlement)) shownDay entry shownParts tx
+            in
+                case matchedStanding m of
+                    MatchCounts -> detailed sayMatchCounts
+                    MatchAwaitsPosting -> detailed sayMatchAwaits
+                    MatchLapsed -> sayMatchLapsed lang entry tx
+                    MatchUnsupported -> sayMatchUnsupported lang entry tx
+        basisOf = \case
+            AgreedInContract -> sayBasisContract lang
+            AgreedByParties reason -> sayBasisAgreed lang (reasonToText reason)
+            StatutoryOrder (LegalRuleRef i version _) ->
+                sayBasisLaw lang case findAdoptedRule i version (bookLegalRules state) of
+                    Just rule ->
+                        let
+                            row = presentRuleBasis lang rule
+                        in
+                            joinTexts lang [basisRule row, basisSource row, basisCheck row]
+                    Nothing -> ruleRefText lang i version
+
+
+purposeText :: Language -> SettlementPurpose -> Text
+purposeText lang = \case
+    Fees -> sayPurposeFees lang
+    Interest -> sayPurposeInterest lang
+    Principal -> sayPurposePrincipal lang
+
+
+paymentTable :: Language -> ScheduleView -> [PlannedLine] -> [Text]
+paymentTable lang view planned =
     renderTable
-        (map ($ lang) [sayColLine, sayColDue, sayColPayment, sayColPrincipal, sayColInterest, sayColBalance])
+        ( map
+            ($ lang)
+            [ sayColLine
+            , sayColDue
+            , sayColPayment
+            , sayColPlainPrincipal
+            , sayColPlainInterest
+            , sayColPlainBalance
+            , sayColStatus
+            ]
+        )
         [ [ lineText lang (lineKey l)
           , dueText lang l
           , yen (paymentOf l)
           , yen (principal l)
           , yen (interestAmount l)
           , yen (remaining l)
+          , statusText lang (paymentStatus view l)
           ]
         | l <- planned
         ]
@@ -395,6 +515,10 @@ scheduleDocument lang state view = case viewLines view of
                 , sayColPayment
                 , sayColBalance
                 , sayColBasis
+                , sayColStatus
+                , sayColPaidInterest
+                , sayColPaidPrincipal
+                , sayColEntries
                 ]
         row l =
             [ ValueText ident
@@ -407,7 +531,25 @@ scheduleDocument lang state view = case viewLines view of
             , amount (paymentOf l)
             , amount (remaining l)
             , ValueText (basisText lang (calculation l))
+            , ValueText (statusText lang (paymentStatus view l))
+            , paid Interest l
+            , paid Principal l
+            , ValueText
+                ( T.unwords
+                    [ displayEntryIn (bookLedger state) (settledBy (matchedSettlement m))
+                    | m <- matchesOf view (lineKey l)
+                    , matchedStanding m == MatchCounts
+                    ]
+                )
             ]
+        paid purpose l =
+            ValueInteger
+                ( sum
+                    [ settledFor purpose (matchedSettlement m)
+                    | m <- matchesOf view (lineKey l)
+                    , matchedStanding m == MatchCounts
+                    ]
+                )
         amount = ValueInteger . minor
 
 

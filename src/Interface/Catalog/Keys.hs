@@ -412,6 +412,7 @@ timelineKeys lang = ScreenKeys keys say
             TimelineFold -> [bind Vty.KEnter]
             TimelineNextDue -> [bind 'n']
             TimelineRecord -> [bind 't']
+            TimelineEntry -> [bind 'x']
             TimelineHelp -> [bind '?']
             TimelineBack -> [bind Vty.KEsc]
             TimelineQuit -> [bind 'q']
@@ -423,6 +424,7 @@ timelineKeys lang = ScreenKeys keys say
             TimelineFold -> scheduleFold locale
             TimelineNextDue -> scheduleNextDue locale
             TimelineRecord -> scheduleRecord locale
+            TimelineEntry -> scheduleEntry locale
             TimelineHelp -> scheduleHelp locale
             TimelineBack -> scheduleBack locale
             TimelineQuit -> scheduleQuit locale

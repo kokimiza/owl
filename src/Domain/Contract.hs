@@ -422,7 +422,7 @@ decide context command state = case command of
     WithdrawSettlement i key entry r -> withContract i \c ->
         if any (\s -> settledLine s == key && settledBy s == entry) (contractSettlements c)
             then Right [SettlementWithdrawn i key entry r]
-            else Left [SettlementRejected (NotMatched key entry)]
+            else Left [SettlementRejected (SettlementNotMatched key entry)]
     where
         rejecting = first (pure . SettlementRejected)
         termsOf i c = maybe (Left [TermsNotAgreed i]) Right (contractTerms c)
