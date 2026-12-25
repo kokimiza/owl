@@ -57,7 +57,7 @@
 | AC-051 | `test/Infrastructure/BackupSpec.hs` | あり |
 | AC-052 | `test/Infrastructure/BackupSpec.hs` | あり |
 | AC-053 | `test/Domain/EvidenceSpec.hs` | あり |
-| AC-054 | `test/Infrastructure/Store/TxSpec.hs` | あり |
+| AC-054 | `test/Infrastructure/Store/Tx/RecoverySpec.hs` | あり |
 | AC-055 | `test/Infrastructure/OriginalsSpec.hs` | あり |
 | AC-056 | `test/Infrastructure/BackupSpec.hs` | あり |
 | AC-057 | `test/Application/Command/Asset/EstablishValuationSpec.hs` | あり |

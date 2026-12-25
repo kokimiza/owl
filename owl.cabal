@@ -1607,7 +1607,12 @@ test-suite owl-test
         Interface.Presenter.Actor.SubjectSpec
         Infrastructure.PairingLogSpec
         Infrastructure.PasskeySpec
-        Infrastructure.Store.TxSpec
+        Infrastructure.Store.Tx.AppendSpec
+        Infrastructure.Store.Tx.BranchSpec
+        Infrastructure.Store.Tx.CacheSpec
+        Infrastructure.Store.Tx.Fixture
+        Infrastructure.Store.Tx.IntegritySpec
+        Infrastructure.Store.Tx.RecoverySpec
         Infrastructure.Store.LayoutSpec
         Infrastructure.Store.StateCacheSpec
         Infrastructure.Store.SnapshotSpec
