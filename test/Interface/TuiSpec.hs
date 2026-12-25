@@ -76,6 +76,13 @@ unprepared :: FilePath -> IO OpenBook
 unprepared root = openBook testKeys testPeer (declaredUser "owner") root >>= either (fail . show) pure
 
 
+-- | 確かめる二つの語（6 番目と 19 番目）が違う復旧コード。同じ語なら、入れ替えた入力も正しくなる。
+codeWithDistinctWords :: IO RecoveryCode
+codeWithDistinctWords = do
+    code <- newRecoveryCode
+    if wordAt 6 code == wordAt 19 code then codeWithDistinctWords else pure code
+
+
 -- | 復旧コードの @n@ 番目（1 から）の語。
 wordAt :: Int -> RecoveryCode -> Text
 wordAt n code = mconcat (take 1 (drop (n - 1) (recoveryWords code)))
@@ -190,7 +197,7 @@ submitSpec = describe "submit" $ do
             storedTxCount root `shouldReturn` 1
         it "refuses other words and creates neither keys nor a book" $ withTempDir \root -> do
             s0 <- unprepared root
-            code <- newRecoveryCode
+            code <- codeWithDistinctWords
             let
                 book = filled (bookFields today) shopForm
                 attempt sixth nineteenth =
