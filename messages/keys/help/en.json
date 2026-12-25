@@ -1,0 +1,46 @@
+{
+  "help": {
+    "close": {
+      "text": "close"
+    },
+    "closeKeys": {
+      "text": "? / Esc / q"
+    },
+    "explain": {
+      "text": "Explanation"
+    },
+    "explore": {
+      "text": "explore"
+    },
+    "export": {
+      "text": "Export wizard"
+    },
+    "finance": {
+      "text": "Finance"
+    },
+    "form": {
+      "text": "form"
+    },
+    "journal": {
+      "text": "journal"
+    },
+    "lookup": {
+      "text": "choosing from the master"
+    },
+    "management": {
+      "text": "Management accounting"
+    },
+    "master": {
+      "text": "master data"
+    },
+    "settings": {
+      "text": "settings"
+    },
+    "title": {
+      "text": "help: keys"
+    },
+    "schedule": {
+      "text": "Payment schedule"
+    }
+  }
+}

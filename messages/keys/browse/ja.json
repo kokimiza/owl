@@ -1,12 +1,4 @@
 {
-  "confirm": {
-    "approve": {
-      "text": "下書きを確定（承認）しますか。Enterで確定、Escで取り消し。"
-    },
-    "title": {
-      "text": " 確認 "
-    }
-  },
   "explain": {
     "back": {
       "text": "戻る"
@@ -102,70 +94,6 @@
       "text": "終了"
     }
   },
-  "form": {
-    "cancel": {
-      "text": "取消"
-    },
-    "chooseSuggestion": {
-      "text": "候補を選ぶ"
-    },
-    "nextField": {
-      "text": "次の欄（Enter/Tab）"
-    },
-    "openMaster": {
-      "text": "マスタを開く"
-    },
-    "previousField": {
-      "text": "前の欄"
-    },
-    "submit": {
-      "text": "送信（Ctrl+S）"
-    }
-  },
-  "help": {
-    "close": {
-      "text": "閉じる"
-    },
-    "closeKeys": {
-      "text": "? / Esc / q"
-    },
-    "explain": {
-      "text": "説明"
-    },
-    "explore": {
-      "text": "探索検索"
-    },
-    "export": {
-      "text": "出力ウィザード"
-    },
-    "finance": {
-      "text": "財務画面"
-    },
-    "form": {
-      "text": "入力欄"
-    },
-    "journal": {
-      "text": "仕訳"
-    },
-    "lookup": {
-      "text": "マスタから選ぶ"
-    },
-    "management": {
-      "text": "管理会計画面"
-    },
-    "master": {
-      "text": "マスタ"
-    },
-    "settings": {
-      "text": "設定"
-    },
-    "title": {
-      "text": "ヘルプ：キー操作"
-    },
-    "schedule": {
-      "text": "返済の予定"
-    }
-  },
   "journal": {
     "approve": {
       "text": "下書きを確定（承認）"
@@ -223,85 +151,6 @@
     },
     "signOut": {
       "text": "サインアウト"
-    }
-  },
-  "lookup": {
-    "close": {
-      "text": "閉じる"
-    },
-    "fillIn": {
-      "text": "入れる"
-    },
-    "fillInNextField": {
-      "text": "入れて次の欄"
-    },
-    "fillInPreviousField": {
-      "text": "入れて前の欄"
-    },
-    "next": {
-      "text": "次へ"
-    },
-    "previous": {
-      "text": "前へ"
-    }
-  },
-  "management": {
-    "accountNext": {
-      "text": "科目を切り替え"
-    },
-    "accountPrevious": {
-      "text": "科目を戻す"
-    },
-    "back": {
-      "text": "戻る"
-    },
-    "budgetNext": {
-      "text": "予算を切り替え"
-    },
-    "departmentNext": {
-      "text": "部門を切り替え"
-    },
-    "departmentPrevious": {
-      "text": "部門を戻す"
-    },
-    "editionNext": {
-      "text": "予算の版を切り替え"
-    },
-    "help": {
-      "text": "ヘルプ"
-    },
-    "masterData": {
-      "text": "マスタ"
-    },
-    "next": {
-      "text": "次へ"
-    },
-    "nextTab": {
-      "text": "次のタブ"
-    },
-    "pageNext": {
-      "text": "次ページ"
-    },
-    "pagePrevious": {
-      "text": "前ページ"
-    },
-    "periodNext": {
-      "text": "対象期間を切り替え"
-    },
-    "periodPrevious": {
-      "text": "対象期間を戻す"
-    },
-    "previous": {
-      "text": "前へ"
-    },
-    "previousTab": {
-      "text": "前のタブ"
-    },
-    "quit": {
-      "text": "終了"
-    },
-    "draftOccurrence": {
-      "text": "下書きを作る（定期取引・取崩し）"
     }
   },
   "master": {
@@ -367,61 +216,6 @@
     },
     "schedule": {
       "text": "返済の予定"
-    }
-  },
-  "settings": {
-    "cancel": {
-      "text": "取消"
-    },
-    "help": {
-      "text": "ヘルプ"
-    },
-    "masterDataDiscardChanges": {
-      "text": "マスタ（変更を破棄）"
-    },
-    "next": {
-      "text": "次へ"
-    },
-    "nextValue": {
-      "text": "次の値"
-    },
-    "previous": {
-      "text": "前へ"
-    },
-    "previousValue": {
-      "text": "前の値"
-    },
-    "save": {
-      "text": "保存"
-    }
-  },
-  "wizard": {
-    "close": {
-      "text": "戻る"
-    },
-    "confirm": {
-      "text": "書き出す"
-    },
-    "help": {
-      "text": "ヘルプ"
-    },
-    "masterData": {
-      "text": "マスタ"
-    },
-    "next": {
-      "text": "次へ"
-    },
-    "previous": {
-      "text": "前へ"
-    },
-    "quit": {
-      "text": "終了"
-    },
-    "valueNext": {
-      "text": "次の選択肢"
-    },
-    "valuePrevious": {
-      "text": "前の選択肢"
     }
   },
   "schedule": {

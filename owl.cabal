@@ -905,6 +905,10 @@ library
         Interface.Controller.Journal.JournalList
         Interface.Controller.Master.MasterList
         Interface.Catalog.Keys
+        Interface.Catalog.Keys.Common
+        Interface.Catalog.Keys.Browse
+        Interface.Catalog.Keys.Input
+        Interface.Catalog.Keys.Help
         Interface.Catalog.Master.MasterList
         Interface.Controller.Management.Budget
         Interface.Catalog.Management.Budget

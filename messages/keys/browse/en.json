@@ -1,12 +1,4 @@
 {
-  "confirm": {
-    "approve": {
-      "text": "Post (approve) this draft? Enter to confirm, Esc to cancel."
-    },
-    "title": {
-      "text": " Confirm "
-    }
-  },
   "explain": {
     "back": {
       "text": "Back"
@@ -102,70 +94,6 @@
       "text": "Quit"
     }
   },
-  "form": {
-    "cancel": {
-      "text": "cancel"
-    },
-    "chooseSuggestion": {
-      "text": "choose a suggestion"
-    },
-    "nextField": {
-      "text": "next field (Enter/Tab)"
-    },
-    "openMaster": {
-      "text": "open the master"
-    },
-    "previousField": {
-      "text": "previous field"
-    },
-    "submit": {
-      "text": "submit (Ctrl+S)"
-    }
-  },
-  "help": {
-    "close": {
-      "text": "close"
-    },
-    "closeKeys": {
-      "text": "? / Esc / q"
-    },
-    "explain": {
-      "text": "Explanation"
-    },
-    "explore": {
-      "text": "explore"
-    },
-    "export": {
-      "text": "Export wizard"
-    },
-    "finance": {
-      "text": "Finance"
-    },
-    "form": {
-      "text": "form"
-    },
-    "journal": {
-      "text": "journal"
-    },
-    "lookup": {
-      "text": "choosing from the master"
-    },
-    "management": {
-      "text": "Management accounting"
-    },
-    "master": {
-      "text": "master data"
-    },
-    "settings": {
-      "text": "settings"
-    },
-    "title": {
-      "text": "help: keys"
-    },
-    "schedule": {
-      "text": "Payment schedule"
-    }
-  },
   "journal": {
     "approve": {
       "text": "Approve draft (post)"
@@ -223,85 +151,6 @@
     },
     "signOut": {
       "text": "sign out"
-    }
-  },
-  "lookup": {
-    "close": {
-      "text": "close"
-    },
-    "fillIn": {
-      "text": "fill in"
-    },
-    "fillInNextField": {
-      "text": "fill in and next field"
-    },
-    "fillInPreviousField": {
-      "text": "fill in and previous field"
-    },
-    "next": {
-      "text": "next"
-    },
-    "previous": {
-      "text": "previous"
-    }
-  },
-  "management": {
-    "accountNext": {
-      "text": "Cycle account"
-    },
-    "accountPrevious": {
-      "text": "Cycle account back"
-    },
-    "back": {
-      "text": "Back"
-    },
-    "budgetNext": {
-      "text": "Cycle budget"
-    },
-    "departmentNext": {
-      "text": "Cycle department"
-    },
-    "departmentPrevious": {
-      "text": "Cycle department back"
-    },
-    "editionNext": {
-      "text": "Cycle budget edition"
-    },
-    "help": {
-      "text": "Help"
-    },
-    "masterData": {
-      "text": "Master data"
-    },
-    "next": {
-      "text": "Next"
-    },
-    "nextTab": {
-      "text": "Next tab"
-    },
-    "pageNext": {
-      "text": "Page down"
-    },
-    "pagePrevious": {
-      "text": "Page up"
-    },
-    "periodNext": {
-      "text": "Cycle period"
-    },
-    "periodPrevious": {
-      "text": "Cycle period back"
-    },
-    "previous": {
-      "text": "Previous"
-    },
-    "previousTab": {
-      "text": "Previous tab"
-    },
-    "quit": {
-      "text": "Quit"
-    },
-    "draftOccurrence": {
-      "text": "make the draft"
     }
   },
   "master": {
@@ -367,61 +216,6 @@
     },
     "schedule": {
       "text": "Schedule"
-    }
-  },
-  "settings": {
-    "cancel": {
-      "text": "cancel"
-    },
-    "help": {
-      "text": "help"
-    },
-    "masterDataDiscardChanges": {
-      "text": "master data (discard changes)"
-    },
-    "next": {
-      "text": "next"
-    },
-    "nextValue": {
-      "text": "next value"
-    },
-    "previous": {
-      "text": "previous"
-    },
-    "previousValue": {
-      "text": "previous value"
-    },
-    "save": {
-      "text": "save"
-    }
-  },
-  "wizard": {
-    "close": {
-      "text": "Back"
-    },
-    "confirm": {
-      "text": "Write"
-    },
-    "help": {
-      "text": "Help"
-    },
-    "masterData": {
-      "text": "Master data"
-    },
-    "next": {
-      "text": "Next"
-    },
-    "previous": {
-      "text": "Previous"
-    },
-    "quit": {
-      "text": "Quit"
-    },
-    "valueNext": {
-      "text": "Next choice"
-    },
-    "valuePrevious": {
-      "text": "Previous choice"
     }
   },
   "schedule": {

@@ -1,0 +1,46 @@
+{
+  "help": {
+    "close": {
+      "text": "閉じる"
+    },
+    "closeKeys": {
+      "text": "? / Esc / q"
+    },
+    "explain": {
+      "text": "説明"
+    },
+    "explore": {
+      "text": "探索検索"
+    },
+    "export": {
+      "text": "出力ウィザード"
+    },
+    "finance": {
+      "text": "財務画面"
+    },
+    "form": {
+      "text": "入力欄"
+    },
+    "journal": {
+      "text": "仕訳"
+    },
+    "lookup": {
+      "text": "マスタから選ぶ"
+    },
+    "management": {
+      "text": "管理会計画面"
+    },
+    "master": {
+      "text": "マスタ"
+    },
+    "settings": {
+      "text": "設定"
+    },
+    "title": {
+      "text": "ヘルプ：キー操作"
+    },
+    "schedule": {
+      "text": "返済の予定"
+    }
+  }
+}
