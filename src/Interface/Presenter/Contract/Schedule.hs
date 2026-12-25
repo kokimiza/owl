@@ -643,14 +643,7 @@ scheduleDocument lang state view = case viewLines view of
                 (ValueText T.empty)
                 (\c -> ValueInteger (minor (theirs l) - minor (ours c)))
                 (computedFigure l)
-        paid purpose l =
-            ValueInteger
-                ( sum
-                    [ settledFor purpose (matchedSettlement m)
-                    | m <- matchesOf view (lineKey l)
-                    , matchedStanding m == MatchCounts
-                    ]
-                )
+        paid purpose l = ValueInteger (paidFor purpose view l)
         amount = ValueInteger . minor
 
 

@@ -14,6 +14,7 @@ module Query.ScheduleView
     , matchesOf
     , paymentStatus
     , stillOwed
+    , paidFor
     , paidBeyondPlan
     , pastPayments
     , scheduleViews
@@ -38,7 +39,7 @@ import Data.List (find, sortOn)
 import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Text (Text)
-import Data.Time.Calendar (Day, addGregorianYearsClip)
+import Data.Time.Calendar (Day)
 
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
@@ -49,6 +50,7 @@ import Domain.Book.State (BookState, bookContracts, bookCounterparties, bookLedg
 import Domain.Book.Transaction (TxHeader (..))
 import Domain.Contract
 import Domain.Contract.CounterpartySchedule (CounterpartySchedule (..), RecordedSchedule (..))
+import Domain.Contract.Progress
 import Domain.Contract.Schedule
 import Domain.Contract.Settlement
 import Domain.Contract.SettlementService (settlingJournalIn)
@@ -90,29 +92,6 @@ data MatchedEntry = MatchedEntry {
     -- ^ 対応付けを記録した Tx
     }
     deriving stock (Eq, Show)
-
-
-data MatchStanding
-    = -- | 実績に数える
-      MatchCounts
-    | -- | 下書きの確定を待っている
-      MatchAwaitsPosting
-    | -- | 取り消した仕訳か、捨てた下書き。数えない
-      MatchLapsed
-    | -- | 仕訳の明細が、対応付けた内訳を支えていない。数えず、確認を求める
-      MatchUnsupported
-    deriving stock (Eq, Show)
-
-
-data PaymentStatus
-    = Planned
-    | -- | 期日を過ぎたが、対応付けた仕訳がない。支払われたかどうかは分からない
-      NotMatched
-    | AwaitsPosting
-    | PartlyPaid
-    | Paid
-    | NeedsReview
-    deriving stock (Bounded, Enum, Eq, Ord, Show)
 
 
 data AmendmentView = AmendmentView {
@@ -182,13 +161,7 @@ scheduleViews today asOf history state =
                 MatchedEntry {
                     matchedSettlement = settlement
                     , matchedOn = journalOn <$> journal
-                    , matchedStanding = case journal of
-                        Nothing -> MatchLapsed
-                        Just found
-                            | journalStanding found == StandsCancelled -> MatchLapsed
-                            | not (isSupportedBy lending found settlement) -> MatchUnsupported
-                            | journalStanding found == StandsAsDraft -> MatchAwaitsPosting
-                            | otherwise -> MatchCounts
+                    , matchedStanding = deriveMatchStanding lending journal settlement
                     , matchedIn = Map.lookup (contract, settledLine settlement, settledBy settlement) assigned
                     }
         -- 取り消してからもう一度対応付けたときは、後の記録
@@ -247,41 +220,26 @@ matchesOf :: ScheduleView -> LineKey -> [MatchedEntry]
 matchesOf view key = Map.findWithDefault [] key (viewMatches view)
 
 
--- | 確定した仕訳で払われた利息と元本を引いた、回の残り。
+-- | 回に対応付けた仕訳の扱いと、充てた内訳。
+matchesFor :: ScheduleView -> PlannedLine -> [(MatchStanding, Settlement)]
+matchesFor view l = [(matchedStanding m, matchedSettlement m) | m <- matchesOf view (lineKey l)]
+
+
 stillOwed :: ScheduleView -> PlannedLine -> Owed
-stillOwed view l = owedFor l (countedAs [MatchCounts] view l)
+stillOwed view l = owedOn l (matchesFor view l)
 
 
-countedAs :: [MatchStanding] -> ScheduleView -> PlannedLine -> [Settlement]
-countedAs standings view l =
-    [matchedSettlement m | m <- matchesOf view (lineKey l), matchedStanding m `elem` standings]
+-- | 確定した仕訳で、その用途に充てた額。
+paidFor :: SettlementPurpose -> ScheduleView -> PlannedLine -> Integer
+paidFor purpose view = paidOn purpose . matchesFor view
 
 
 paymentStatus :: ScheduleView -> PlannedLine -> PaymentStatus
-paymentStatus view l
-    | any ((== MatchUnsupported) . matchedStanding) (matchesOf view (lineKey l)) = NeedsReview
-    | hasPosted && owedTotal (stillOwed view l) == 0 = Paid
-    | not (null (countedAs [MatchAwaitsPosting] view l)) = AwaitsPosting
-    | hasPosted = PartlyPaid
-    | dueOn l < viewReference view = NotMatched
-    | otherwise = Planned
-    where
-        hasPosted = not (null (countedAs [MatchCounts] view l))
+paymentStatus view l = derivePaymentStatus (viewReference view) l (matchesFor view l)
 
 
-{- | 予定より多く充てた額（費用・利息・元本の順に、超えたものだけ）。
-
-費用は予定にないので、充てた額をそのまま示す。
--}
 paidBeyondPlan :: ScheduleView -> PlannedLine -> [(SettlementPurpose, Money)]
-paidBeyondPlan view l =
-    [ (purpose, Money (currency (principal l)) beyond)
-    | (purpose, planned) <-
-        [(Fees, 0), (Interest, minor (interestAmount l)), (Principal, minor (principal l))]
-    , let
-        beyond = sum (map (settledFor purpose) (countedAs [MatchCounts] view l)) - planned
-    , beyond > 0
-    ]
+paidBeyondPlan view l = derivePaidBeyondPlan l (matchesFor view l)
 
 
 -- | 期日を過ぎた回の、状態ごとの件数と、まだ払われたと言えない額。過ぎた回がなければ 'Nothing'。
@@ -306,37 +264,16 @@ pastPayments view = case fst (comingLines view) of
 
 -- | 基準の日より前の回がすべて予定どおりだったときの、残りの元本。まだ実行していなければ 'Nothing'。
 plannedBalance :: ScheduleView -> Maybe Money
-plannedBalance view
-    | viewReference view < openingOn start = Nothing
-    | otherwise = case viewLines view of
-        Left _ -> Nothing
-        Right planned ->
-            Just
-                ( foldl'
-                    (\_ l -> remaining l)
-                    (openingAmount start)
-                    (takeWhile ((< viewReference view) . dueOn) planned)
-                )
-    where
-        start = opening (viewTerms view)
+plannedBalance view = either (const Nothing) (deriveBalanceOn (viewReference view) (viewTerms view)) (viewLines view)
 
 
 -- | 基準の日から 1 年以内に期日が来る元本と、それより後の元本。
 principalDue :: ScheduleView -> Maybe (Money, Money)
-principalDue view = case viewLines view of
-    Left _ -> Nothing
-    Right planned ->
-        let
-            ahead = filter ((>= viewReference view) . dueOn) planned
-            withinYear = (<= addGregorianYearsClip 1 (viewReference view)) . dueOn
-            total = Money (currency (openingAmount (opening (viewTerms view)))) . sum . map (minor . principal)
-        in
-            Just (total (filter withinYear ahead), total (filter (not . withinYear) ahead))
-
-
--- | 一回の支払額（元本と利息の合計）。
-paymentOf :: PlannedLine -> Money
-paymentOf l = (principal l) {minor = minor (principal l) + minor (interestAmount l)}
+principalDue view =
+    either
+        (const Nothing)
+        (Just . derivePrincipalDue (viewReference view) (viewTerms view))
+        (viewLines view)
 
 
 -- | 過ぎた回と、基準の日以後の回。
@@ -359,68 +296,35 @@ data ScheduleWarning
     deriving stock (Eq, Show)
 
 
-{- | 予定の注意。
-
-元本を最終回にまとめて返す条件では、最終回が大きいのは約束どおりなので知らせない。
-期間を短くする繰上返済をしたときと期日を変えたときは、回数が変わるのは選んだとおりなので知らせない。
--}
 scheduleWarnings :: ScheduleView -> [ScheduleWarning]
 scheduleWarnings view =
     [ FinalPaymentLarger final before
-    | not (any isBullet (repayment terms : [method | ChangeRepayment method <- termsChanges]))
-    , final : before : _ <- [reverse regular]
-    , minor (paymentOf final) > 2 * minor (paymentOf before)
+    | Just (final, before) <- [findLargerFinalPayment terms changes planned]
     ]
-        <> [ EndsEarlier (length regular) agreed
-           | not (null regular)
-           , not shortened
-           , length regular < agreed
-           ]
+        <> [EndsEarlier number agreed | Just (number, agreed) <- [findEarlierEnd terms changes planned]]
         <> [MatchesLeftBehind leftBehind | leftBehind > 0]
-        <> [ PaymentsDiffer differing
-           | let
-                differing = length (differingLines view)
-           , differing > 0
-           ]
+        <> [PaymentsDiffer differing | differing > 0]
         <> [NewScheduleNeeded first' | first' : _ <- [viewSuperseded view]]
     where
         terms = viewTerms view
         changes = map (recordedAmendment . viewAmendment) (viewAmendments view)
-        termsChanges = [change | TermsAmended _ change <- changes]
-        regular = [l | l <- linesOf view, isInstallment l]
-        agreed = numberOfDues (dueDates terms)
-        shortened =
-            not (null [() | ChangeDueDates _ <- termsChanges])
-                || not (null [() | PrincipalPrepaid _ (Prepayment {prepaymentEffect = KeepPayment}) <- changes])
+        planned = linesOf view
+        differing = length (differingLines view)
+        present = Set.fromList (map lineKey planned)
         leftBehind =
             length
                 [ m
-                | Right planned <- [viewLines view]
-                , let
-                    present = Set.fromList (map lineKey planned)
+                | Right _ <- [viewLines view]
                 , (key, ms) <- Map.toList (viewMatches view)
                 , key `Set.notMember` present
                 , m <- ms
                 , matchedStanding m /= MatchLapsed
                 ]
-        isBullet = \case
-            Bullet -> True
-            _ -> False
 
 
 -- | 相手方の予定表の金額か期日が、計算と違う回。
 differingLines :: ScheduleView -> [(PlannedLine, ComputedFigure)]
-differingLines view =
-    [ (l, computed)
-    | l <- linesOf view
-    , Just computed <- [computedFigure l]
-    , (dueOn l, principal l, interestAmount l, remaining l)
-        /= ( computedDueOn computed
-           , computedPrincipal computed
-           , computedInterest computed
-           , computedRemaining computed
-           )
-    ]
+differingLines view = [(l, computed) | l <- linesOf view, Just computed <- [differsFromComputed l]]
 
 
 -- | 回の指し方：当初の番号か、期日。
@@ -469,8 +373,9 @@ explainPayment view l =
     where
         planned = linesOf view
         previous
-            | isInstallment l =
-                listToMaybe (reverse (filter isInstallment (takeWhile ((/= lineKey l) . lineKey) planned)))
+            | isInstallment (lineKey l) =
+                listToMaybe
+                    (reverse (filter (isInstallment . lineKey) (takeWhile ((/= lineKey l) . lineKey) planned)))
             | otherwise = Nothing
         counted = filter ((> 0) . yearFraction) . segments . calculation
         differences before after =
@@ -498,9 +403,3 @@ explainPayment view l =
             ( sum (map segmentMonths (counted line))
             , sum [segmentDays s + segmentLeapDays s | s <- counted line]
             )
-
-
-isInstallment :: PlannedLine -> Bool
-isInstallment l = case lineKey l of
-    Installment _ -> True
-    _ -> False

@@ -48,6 +48,7 @@ library
         Domain.Contract.Record
         Domain.Contract.State
         Domain.Contract.Context
+        Domain.Contract.Progress
         Domain.Contract.Matching
         Domain.Contract.CounterpartySchedule
         Domain.Contract.Purpose
@@ -57,6 +58,7 @@ library
         Domain.Contract.Schedule.Line
         Domain.Contract.Schedule.DueDate
         Domain.Contract.Schedule.Accrual
+        Domain.Contract.Schedule.Outlook
         Domain.Contract.Schedule.Plan
         Domain.Contract.Schedule.Position
         Domain.Contract.Schedule.Validation
@@ -1358,6 +1360,7 @@ test-suite owl-test
         Domain.Contract.ApportionmentSpec
         Domain.Contract.CounterpartyScheduleSpec
         Domain.Contract.ScheduleSpec
+        Domain.Contract.ProgressSpec
         Domain.Contract.SettlementSpec
         Query.ScheduleViewSpec
         Interface.Cli.LoanSpec

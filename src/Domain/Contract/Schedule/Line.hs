@@ -2,7 +2,10 @@
 module Domain.Contract.Schedule.Line
     ( LineKey (..)
     , ScheduleItem (..)
+    , isInstallment
     , PlannedLine (..)
+    , paymentOf
+    , differsFromComputed
     , ComputedFigure (..)
     , LineCalculation (..)
     , InterestSegment (..)
@@ -29,6 +32,13 @@ data LineKey
     | -- | 何件目の変更の記録による繰上返済か
       PrepaymentLine Int
     deriving stock (Data, Eq, Generic, Ord, Show)
+
+
+-- | 毎回の返済の回か（実行日の利息・繰上返済ではない）。
+isInstallment :: LineKey -> Bool
+isInstallment = \case
+    Installment _ -> True
+    _ -> False
 
 
 -- | 予定から作る仕訳の候補が、何のためのものか。
@@ -63,6 +73,25 @@ data ComputedFigure = ComputedFigure {
     , computedRemaining :: Money
     }
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 一回の支払額（元本と利息の合計）。
+paymentOf :: PlannedLine -> Money
+paymentOf l = (principal l) {minor = minor (principal l) + minor (interestAmount l)}
+
+
+-- | 相手方の予定表の金額か期日が、計算と違うときの、計算した額。
+differsFromComputed :: PlannedLine -> Maybe ComputedFigure
+differsFromComputed l = case computedFigure l of
+    Just computed
+        | (dueOn l, principal l, interestAmount l, remaining l)
+            /= ( computedDueOn computed
+               , computedPrincipal computed
+               , computedInterest computed
+               , computedRemaining computed
+               ) ->
+            Just computed
+    _ -> Nothing
 
 
 data LineCalculation = LineCalculation {

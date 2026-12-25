@@ -142,9 +142,6 @@ timelineRows lang state known view opened =
                     }
                     : if isOpen then payments (NE.toList ls) else []
         dues = length . NE.filter (isInstallment . lineKey)
-        isInstallment = \case
-            Installment _ -> True
-            _ -> False
         -- 畳んだ行の中に、毎回の返済のほかに何があるか
         prepaidIn = NE.filter \l -> case lineKey l of
             PrepaymentLine _ -> True

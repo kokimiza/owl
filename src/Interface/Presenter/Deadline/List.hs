@@ -34,7 +34,7 @@ import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Language (Language)
 import Interface.Presenter.Contract.Schedule (lineName, paymentStatusText)
 import Query.DeadlineView (DeadlineView (..), DueItem (..))
-import Query.ScheduleView (ScheduleView (..), paymentOf, paymentStatus)
+import Query.ScheduleView (ScheduleView (..), paymentStatus)
 
 
 presentDeadlines :: Language -> Day -> Day -> Day -> BookState -> DeadlineView -> [Text]

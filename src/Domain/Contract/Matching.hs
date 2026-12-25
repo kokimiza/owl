@@ -17,6 +17,7 @@ import GHC.Generics (Generic)
 import Domain.Contract.Agreement
 import Domain.Contract.Content
 import Domain.Contract.Context
+import Domain.Contract.Progress
 import Domain.Contract.Record
 import Domain.Contract.Schedule
 import Domain.Contract.Settlement
@@ -41,9 +42,12 @@ effectiveSettlements context agreed key c =
     [ settlement
     | settlement <- contractSettlements c
     , settledLine settlement == key
-    , Just journal <- [settlingJournal context (settledBy settlement)]
-    , journalStanding journal /= StandsCancelled
-    , isSupportedBy (side (agreedTerms agreed)) journal settlement
+    , ownsPayment
+        ( deriveMatchStanding
+            (side (agreedTerms agreed))
+            (settlingJournal context (settledBy settlement))
+            settlement
+        )
     ]
 
 

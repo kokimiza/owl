@@ -29,7 +29,10 @@ module Domain.Contract.Schedule
     , PrepaymentEffect (..)
     , BusinessCalendar
     , LineKey (..)
+    , isInstallment
     , PlannedLine (..)
+    , paymentOf
+    , differsFromComputed
     , ComputedFigure (..)
     , LineCalculation (..)
     , InterestSegment (..)
@@ -40,10 +43,15 @@ module Domain.Contract.Schedule
     , InterestPosition (..)
     , PositionKind (..)
     , interestPosition
+    , deriveBalanceOn
+    , derivePrincipalDue
+    , findLargerFinalPayment
+    , findEarlierEnd
     )
 where
 
 import Domain.Contract.Schedule.Line
+import Domain.Contract.Schedule.Outlook
 import Domain.Contract.Schedule.Plan
 import Domain.Contract.Schedule.Position
 import Domain.Contract.Schedule.Terms
