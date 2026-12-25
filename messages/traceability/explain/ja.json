@@ -123,6 +123,9 @@
   "remainingLabel": {
     "text": "残額"
   },
+  "allRecords": {
+    "text": "すべての記録"
+  },
   "asOfLabel": {
     "text": "時点"
   },

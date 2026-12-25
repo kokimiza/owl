@@ -123,6 +123,9 @@
   "remainingLabel": {
     "text": "remaining"
   },
+  "allRecords": {
+    "text": "over all records"
+  },
   "asOfLabel": {
     "text": "as of"
   },

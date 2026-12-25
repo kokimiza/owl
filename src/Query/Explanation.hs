@@ -438,7 +438,8 @@ data ItemSettlement = ItemSettlement {
 data ItemExplanation = ItemExplanation {
     itemLine :: LineId
     , itemAccount :: Account.AccountId
-    , itemAsOf :: Day
+    , itemAsOf :: Maybe Day
+    -- ^ 指定した時点。なければすべての記録
     , itemOriginal :: Money
     , itemSettled :: Money
     , itemRemaining :: Money
@@ -455,7 +456,7 @@ data ItemExplanation = ItemExplanation {
 指定日までに適用された消込だけを数え、後日の消込・取消を過去にあったように見せない
 （FR-GRP-010）。取消された充当は理由とともに分けて示す。
 -}
-explainItem :: TraceProjection -> LineId -> Day -> Either TraceError ItemExplanation
+explainItem :: TraceProjection -> LineId -> Maybe Day -> Either TraceError ItemExplanation
 explainItem projection line asOf =
     case Journal.findLineById line (bookLedger state) of
         Nothing -> Left (UnknownNode (EntityNode (RefLine line)))
@@ -473,7 +474,7 @@ explainItem projection line asOf =
                                 (Clearing.appliedOn clearing)
                                 (withdrawalOf clearing)
                             | clearing <- Clearing.findAllClearings (bookClearing state)
-                            , Clearing.appliedOn clearing <= asOf
+                            , maybe True (Clearing.appliedOn clearing <=) asOf
                             , allocation <- Clearing.allocationList clearing
                             , Just counterpart <- [counterpartOf allocation]
                             ]
@@ -502,14 +503,19 @@ explainItem projection line asOf =
         isOpenItem entry journalLine =
             Journal.entryStatus entry == Journal.Posted
                 && Journal.entryKind entry /= Journal.Reversal
-                && Journal.accountingDate entry <= asOf
+                && maybe True (Journal.accountingDate entry <=) asOf
                 && maybe
                     False
                     Account.openItem
                     (Account.findAccount (Journal.lineAccount journalLine) (bookChart state))
                 && maybe
                     True
-                    ( \reversal -> maybe True ((> asOf) . Journal.accountingDate) (Journal.findEntry reversal (bookLedger state))
+                    -- 指定した時点より後の取消は、その時点ではまだなかった
+                    ( \reversal ->
+                        maybe
+                            True
+                            (\e -> maybe False (Journal.accountingDate e >) asOf)
+                            (Journal.findEntry reversal (bookLedger state))
                     )
                     (Journal.reversedBy entry)
         counterpartOf allocation

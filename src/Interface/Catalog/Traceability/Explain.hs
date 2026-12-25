@@ -43,6 +43,7 @@ module Interface.Catalog.Traceability.Explain
     , settledLabelText
     , remainingLabelText
     , asOfLabelText
+    , allRecordsText
     , effectsLabelText
     , childrenLabelText
     , specLabelText
@@ -304,6 +305,11 @@ settledLabelText lang = settledLabel (localeOf lang)
 
 remainingLabelText :: Language -> Text
 remainingLabelText lang = remainingLabel (localeOf lang)
+
+
+-- | 時点を指定せず、すべての記録で計算したこと。
+allRecordsText :: Language -> Text
+allRecordsText lang = allRecords (localeOf lang)
 
 
 asOfLabelText :: Language -> Text

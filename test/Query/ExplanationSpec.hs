@@ -211,7 +211,7 @@ spec = do
             projection <- projectionOf history
             explanation <-
                 either (fail . show) pure $
-                    explainItem projection (LineId bought 2) (fromGregorian 2027 12 31)
+                    explainItem projection (LineId bought 2) (Just (fromGregorian 2027 12 31))
             itemOriginal explanation `shouldBe` Money JPY 100000
             itemRemaining explanation `shouldBe` Money JPY 40000
             map itemSettlementAmount (itemSettlements explanation) `shouldBe` [Money JPY 60000]
@@ -223,14 +223,20 @@ spec = do
             projection <- projectionOf history
             explanation <-
                 either (fail . show) pure $
-                    explainItem projection (LineId bought 2) (fromGregorian 2027 2 27)
+                    explainItem projection (LineId bought 2) (Just (fromGregorian 2027 2 27))
             itemRemaining explanation `shouldBe` Money JPY 100000
             itemSettlements explanation `shouldBe` []
+
+        it "without a day, it counts every record and says that no day was given" $ do
+            (history, bought, _) <- scenario
+            projection <- projectionOf history
+            explanation <- either (fail . show) pure (explainItem projection (LineId bought 2) Nothing)
+            (itemAsOf explanation, itemRemaining explanation) `shouldBe` (Nothing, Money JPY 40000)
 
         it "rejects a line that is not an open item" $ do
             (history, bought, _) <- scenario
             projection <- projectionOf history
-            explainItem projection (LineId bought 1) (fromGregorian 2027 12 31)
+            explainItem projection (LineId bought 1) (Just (fromGregorian 2027 12 31))
                 `shouldSatisfy` \case
                     Left (NotOpenItem _) -> True
                     _ -> False

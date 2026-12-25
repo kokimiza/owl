@@ -290,8 +290,7 @@ presentItemExplanation lang state explanation =
     [ explainHeadingText lang
     , T.unwords
         [ lineOf (itemLine explanation)
-        , asOfLabelText lang
-        , T.show (itemAsOf explanation)
+        , maybe (allRecordsText lang) (\day -> T.unwords [asOfLabelText lang, T.show day]) (itemAsOf explanation)
         ]
     , labelled (originalLabelText lang) (amountText (itemOriginal explanation))
     , labelled (settledLabelText lang) (amountText (itemSettled explanation))

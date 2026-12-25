@@ -10,7 +10,6 @@ where
 
 import Data.Maybe (isNothing)
 import Data.Text (Text)
-import Data.Time.Calendar (fromGregorian)
 import Data.UUID.Types (UUID)
 
 import Data.Text qualified as T
@@ -90,7 +89,7 @@ answer lang book action =
                                 presentDecisionExplanation lang state
                                     <$> explainDecision projection decision
                         EntityNode (RefLine line) ->
-                            case explainItem projection line maxDay of
+                            case explainItem projection line Nothing of
                                 Right item -> success (presentItemExplanation lang state item)
                                 Left _ ->
                                     explanationOutcome $
@@ -116,7 +115,6 @@ answer lang book action =
                                 <$> explainFigure projection (FigureRef reportId key)
     where
         state = openedState book
-        maxDay = fromGregorian 9999 12 31
         withNode target use = case resolveNodeRef state target of
             Left errors -> requestFailure errors
             Right ref -> use ref
