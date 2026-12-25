@@ -274,6 +274,11 @@ library
         Domain.Asset.Registration
         Domain.Asset.ValuationService
         Domain.Closing
+        Domain.Closing.Entity
+        Domain.Closing.State
+        Domain.Closing.Error
+        Domain.Closing.ClosingService
+        Domain.Closing.ReopenService
         Domain.Reporting
         Domain.Reporting.Amendment
         Domain.Reporting.Error

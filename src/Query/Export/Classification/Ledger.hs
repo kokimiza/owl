@@ -63,12 +63,12 @@ ledgerFields =
         ]
     , shown "Domain.Clearing.Clearing.ClearingState" ["ClearingState"]
     , shown "Domain.Clearing.Clearing.ClearingStatus" ["Active", "Cancelled"]
-    , shown "Domain.Closing.Ack" ["Ack"]
-    , shown "Domain.Closing.CloseStatus" ["Active", "Reopened"]
-    , shown "Domain.Closing.CloseTarget" ["AnnualPeriod", "MonthlyPeriod"]
-    , shown "Domain.Closing.ClosingState" ["ClosingState"]
+    , shown "Domain.Closing.Entity.Ack" ["Ack"]
+    , shown "Domain.Closing.Entity.CloseStatus" ["Active", "Reopened"]
+    , shown "Domain.Closing.Entity.CloseTarget" ["AnnualPeriod", "MonthlyPeriod"]
+    , shown "Domain.Closing.State.ClosingState" ["ClosingState"]
     , shown
-        "Domain.Closing.PeriodClose"
+        "Domain.Closing.Entity.PeriodClose"
         [ "closeKey"
         , "completedChecks"
         , "coveredDates"
