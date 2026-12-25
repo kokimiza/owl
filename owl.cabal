@@ -130,6 +130,15 @@ library
         Domain.Actor.RecordedEvents
         Domain.Actor.Registry
         Domain.Membership
+        Domain.Membership.Key
+        Domain.Membership.Member
+        Domain.Membership.State
+        Domain.Membership.Event
+        Domain.Membership.Error
+        Domain.Membership.Administration
+        Domain.Membership.Authority
+        Domain.Membership.Invitation
+        Domain.Membership.Recovery
         Domain.Storage
         Domain.Storage.Location
         Domain.Storage.OriginalCheck

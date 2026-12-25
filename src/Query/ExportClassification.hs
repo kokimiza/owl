@@ -1750,7 +1750,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Membership.Invite"
+            ( "Domain.Membership.State.Invite"
             , fields
                 [ ("inviteExpiresAt", ExportField)
                 , ("inviteIdOf", ExportField)
@@ -1760,7 +1760,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Membership.InviteOutcome"
+            ( "Domain.Membership.State.InviteOutcome"
             , fields
                 [ ("InviteInvalidated", ExportField)
                 , ("InvitePending", ExportField)
@@ -1768,7 +1768,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Membership.Member"
+            ( "Domain.Membership.Member.Member"
             , fields
                 [ ("memberExchangeKey", ExportField)
                 , ("memberGrantedAt", ExportField)
@@ -1779,13 +1779,13 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Membership.MemberExchangeKey"
+            ( "Domain.Membership.Key.MemberExchangeKey"
             , fields
                 [ ("MemberExchangeKey", ExportField)
                 ]
             )
         ,
-            ( "Domain.Membership.MemberRole"
+            ( "Domain.Membership.Member.MemberRole"
             , fields
                 [ ("Bookkeeper", ExportField)
                 , ("Owner", ExportField)
@@ -1793,19 +1793,19 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Membership.MemberSigningKey"
+            ( "Domain.Membership.Key.MemberSigningKey"
             , fields
                 [ ("MemberSigningKey", ExportField)
                 ]
             )
         ,
-            ( "Domain.Membership.MembershipState"
+            ( "Domain.Membership.State.MembershipState"
             , fields
                 [ ("membershipOrg", ExportField)
                 ]
             )
         ,
-            ( "Domain.Membership.Organization"
+            ( "Domain.Membership.State.Organization"
             , fields
                 [ ("organizationDataKeyVersion", ExportField)
                 , ("organizationEpoch", ExportField)
@@ -1816,13 +1816,13 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Membership.OrganizationRootKey"
+            ( "Domain.Membership.Key.OrganizationRootKey"
             , fields
                 [ ("OrganizationRootKey", ExportField)
                 ]
             )
         ,
-            ( "Domain.Membership.Revocation"
+            ( "Domain.Membership.Member.Revocation"
             , fields
                 [ ("RevocationUnrecorded", ExportField)
                 , ("RevokedByRecovery", ExportField)

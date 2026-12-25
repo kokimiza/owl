@@ -134,7 +134,8 @@ src/
                                   --   ドメインサービス（LineTagService RecurrenceService ReversalService AllocationService）・状態（State）
     Taxpayer/{Profile,Method}.hs  LegalRule/  Tax.hs            -- 6.18・6.19・6.16
     Preservation/{Classification,Retention,Obligation,Measure,Practice,Compliance,Reassessment}.hs   -- 6.20
-    Storage/{Provider,Location,OriginalCheck}.hs  Redaction.hs  Membership/   -- 6.21・9.15・6.22
+    Storage/{Provider,Location,OriginalCheck}.hs  Redaction.hs  Membership/   -- 6.21・9.15・6.22。Membership は集約で、
+                                  --   振り分けの下に 鍵・構成員・状態・招待・管理・復旧
     Actor/{Registry,Approval,RecordedEvents}.hs  -- 利用者・パスキー・承認の検証、受け取ったイベントの判断のやり直し（hasskey の純粋な検証を使う）（6.25）
     Event.hs                      -- DomainEvent（各コンテキストのイベントの和）
   Infrastructure/

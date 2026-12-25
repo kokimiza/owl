@@ -73,6 +73,7 @@ aggregates =
     [ ("Domain.Asset", [])
     , ("Domain.Evidence", [])
     , ("Domain.Management", ["Domain.Management.Tags"])
+    , ("Domain.Membership", [])
     ]
 
 
