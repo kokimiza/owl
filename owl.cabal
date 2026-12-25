@@ -916,6 +916,12 @@ library
         Interface.Catalog.Management.Reversal
         Interface.Presenter.Master.MasterList
         Interface.Presenter.Management.Budget
+        Interface.Presenter.Management.Budget.Allocation
+        Interface.Presenter.Management.Budget.Forecast
+        Interface.Presenter.Management.Budget.ForecastNote
+        Interface.Presenter.Management.Budget.Format
+        Interface.Presenter.Management.Budget.Screen
+        Interface.Presenter.Management.Budget.Variance
         Interface.Presenter.Management.Recurring
         Interface.Presenter.Management.Reversal
         Interface.View.Master.MasterList

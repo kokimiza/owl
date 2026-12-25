@@ -1,0 +1,132 @@
+-- | 資金繰り予測の、集計・モデル・前提・警告の注記。
+module Interface.Presenter.Management.Budget.ForecastNote
+    ( forecastNotes
+    )
+where
+
+import Data.Text (Text)
+
+import Data.Text qualified as T
+
+import Interface.Catalog.Journal.JournalList (groupDigits)
+import Interface.Catalog.Language (Language)
+import Interface.Catalog.Management.Budget (ManagementText (..), managementText)
+import Interface.Presenter.Management.Budget.Format
+import Query.ManagementView
+
+
+forecastNotes :: Language -> ForecastReport -> Double -> Double -> [Text]
+forecastNotes lang report scaleLow scaleHigh =
+    [ managementText lang $
+        ForecastCollectionsLine
+            (groupDigits (frExpectedCollections report))
+            (frOpenItemCount report)
+            (groupDigits (frReceivableTotal report))
+            (groupDigits (frPayableTotal report))
+    ]
+        <> [managementText lang ForecastProbabilisticNo | not (frProbabilistic report)]
+        <> [ managementText lang $
+                ForecastShortfallLine
+                    (groupDigits (frFloor report))
+                    (percentText (toRational probability))
+           | Just probability <- [frShortfallProbability report]
+           ]
+        <> [ managementText lang $
+                ForecastScaleLine
+                    (groupDigits (round scaleLow))
+                    (groupDigits (round scaleHigh))
+           | not (null (frBands report))
+           ]
+        <> [managementText lang ForecastModelTitle]
+        <> concatMap (modelNotes lang) (frModels report)
+        <> counterpartyNotes lang report
+        <> [managementText lang ForecastBstsTitle | not (null (frBstsBands report))]
+        <> map (forecastWarningText lang) (frWarnings report)
+        <> detailNotes lang report
+
+
+modelNotes :: Language -> ModelReport -> [Text]
+modelNotes lang model =
+    [ managementText lang $
+        ForecastModelLine
+            (modelName lang (mrKind model))
+            (maybe (managementText lang CommonNoValue) T.show (mrTrainingFrom model))
+            (maybe (managementText lang CommonNoValue) T.show (mrTrainingTo model))
+            (mrTrainingCount model)
+    , case (mrBacktestMae model, mrBaselineMae model) of
+        (Just maeValue, Just baselineValue) ->
+            managementText lang $
+                ForecastBacktestLine
+                    (groupDigits (round maeValue))
+                    (groupDigits (round baselineValue))
+                    ( maybe
+                        (managementText lang CommonNoValue)
+                        (percentText . toRational)
+                        (mrCoverage model)
+                    )
+        _ -> managementText lang ForecastBacktestNone
+    , case mrAdoptable model of
+        Just True -> managementText lang ForecastAdoptableYes
+        Just False -> managementText lang ForecastAdoptableNo
+        Nothing -> managementText lang ForecastAdoptableUnknown
+    , assumptionText lang (mrKind model)
+    ]
+        <> map (forecastWarningText lang) (mrWarnings model)
+
+
+modelName :: Language -> ModelKind -> Text
+modelName lang = \case
+    SurvivalModel -> managementText lang ForecastModelSurvival
+    HierarchicalModel -> managementText lang ForecastModelHierarchical
+    BstsModel -> managementText lang ForecastModelBsts
+
+
+assumptionText :: Language -> ModelKind -> Text
+assumptionText lang = \case
+    SurvivalModel -> managementText lang ForecastAssumptionSurvival
+    HierarchicalModel -> managementText lang ForecastAssumptionHierarchical
+    BstsModel -> managementText lang ForecastAssumptionBsts
+
+
+counterpartyNotes :: Language -> ForecastReport -> [Text]
+counterpartyNotes lang report
+    | null (frCounterpartyEffects report) = []
+    | otherwise =
+        managementText lang ForecastCounterpartyTitle
+            : [ managementText lang $
+                    ForecastCounterpartyLine
+                        (ceName effect)
+                        (decimalText (ceExpectedDays effect))
+                        (percentText (toRational (ceDelayProbability effect)))
+                        (maybe (managementText lang CommonNoValue) decimalText (ceObservedDays effect))
+                        (ceCount effect)
+              | effect <- frCounterpartyEffects report
+              ]
+
+
+forecastWarningText :: Language -> ForecastReportWarning -> Text
+forecastWarningText lang = \case
+    InsufficientSettledWarning count -> managementText lang (ForecastWarnInsufficient count)
+    SparseCounterpartyWarning counterparty count ->
+        managementText lang (ForecastWarnSparse counterparty count)
+    ModelFitFailedWarning -> managementText lang ForecastWarnFitFailed
+    ScheduledFlowsExcludedWarning -> managementText lang ForecastWarnScheduledExcluded
+    HierarchicalReferenceOnlyWarning -> managementText lang ForecastWarnHierarchicalReference
+    BstsInsufficientWarning count -> managementText lang (ForecastWarnBstsInsufficient count)
+    NoOpenItemsWarning -> managementText lang ForecastWarnNoOpenItems
+
+
+detailNotes :: Language -> ForecastReport -> [Text]
+detailNotes lang report
+    | null (frDetail report) = []
+    | otherwise =
+        managementText lang ForecastDetailTitle
+            : [detailText lang kind value | (kind, value) <- frDetail report]
+
+
+detailText :: Language -> DetailKind -> Double -> Text
+detailText lang kind value = case kind of
+    SigmaDetail -> managementText lang (ForecastDetailSigma (decimalText value))
+    DrawsDetail -> managementText lang (ForecastDetailDraws (groupDigits (round value)))
+    RunsDetail -> managementText lang (ForecastDetailRuns (groupDigits (round value)))
+    LogLikelihoodDetail -> managementText lang (ForecastDetailLogLikelihood (decimalText value))
