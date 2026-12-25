@@ -28,6 +28,9 @@ spec = describe "UX-008 最上行" do
         fitted 60 `shouldBe` HeaderLine ["…", "マスタ", "契約台帳", "返済の予定"] subject Nothing
         fitted 50 `shouldBe` HeaderLine ["…", "契約台帳", "返済の予定"] subject Nothing
         fitted 31 `shouldBe` HeaderLine ["返済の予定"] subject Nothing
+    it "keeps a gap between the trail and the subject" $ do
+        fitted 30 `shouldBe` HeaderLine ["返済の予定"] subject Nothing
+        headerSubject (fitted 29) `shouldNotBe` subject
     it "shortens the subject only when nothing else is left" $
         fitted 25 `shouldBe` HeaderLine ["返済の予定"] "owner（名…" Nothing
     it "never runs past the edge, and keeps this screen and the subject whole" $

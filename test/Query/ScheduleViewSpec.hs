@@ -125,6 +125,7 @@ spec = describe "6.34.5 返済の予定" $ do
                 , ([(MatchCounts, half), (MatchAwaitsPosting, [(Principal, 1)])], AwaitsPosting)
                 , ([(MatchCounts, half), (MatchCounts, [(Interest, 1800), (Principal, 150000)])], Paid)
                 , ([(MatchCounts, [(Interest, 252800)])], PartlyPaid)
+                , ([(MatchCounts, [(Principal, 250000)])], PartlyPaid)
                 , ([(MatchLapsed, whole)], NotMatched)
                 , ([(MatchUnsupported, whole)], NeedsReview)
                 , ([(MatchCounts, whole), (MatchUnsupported, [(Principal, 1)])], NeedsReview)
