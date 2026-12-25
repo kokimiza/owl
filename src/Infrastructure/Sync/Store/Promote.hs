@@ -218,17 +218,8 @@ writePromoted :: KeyStore -> FilePath -> UUID -> BookId -> StoredBook -> [Candid
 writePromoted keys root peer book stored promoted = do
     for_ promoted \c -> case candidateKind c of
         CandidateDuplicate -> pure ()
-        CandidateAttestation ->
-            writeDurably
-                root
-                False
-                (attestationPath root (candidateObject c))
-                (LBS.fromStrict (candidateBytes c))
-        _ ->
-            syncObjectBytes root (candidateObject c) >>= \held ->
-                -- 前に Manifest を書く前に止まっていれば、同じものが既にある
-                unless (held == Just (candidateBytes c)) $
-                    writeDurably root False (objectPath root (candidateObject c)) (LBS.fromStrict (candidateBytes c))
+        CandidateAttestation -> place attestationPath c
+        _ -> place objectPath c
     let
         newTxs = [tx | c <- promoted, CandidateTx tx <- [candidateKind c]]
     -- 更新された鍵がまだ届いていなくても Manifest は書く（持っている版で。9.8.4）。末端に入れなければ、昇格した分岐が正本から外れる
@@ -271,3 +262,9 @@ writePromoted keys root peer book stored promoted = do
         epoch <- signingEpoch keys root peer book (bookMembership promotedState)
         sealed <- sealManifest keys book (ids 0) (manifest epoch) >>= either fail pure
         void (commitManifest keys root book (Map.insert peer next seen) (manifest epoch) sealed)
+    where
+        -- 前に隔離から消す前に止まっていれば、同じものが既にある（9.5.3）
+        place pathOf c =
+            syncObjectBytes root (candidateObject c) >>= \held ->
+                unless (held == Just (candidateBytes c)) $
+                    writeDurably root False (pathOf root (candidateObject c)) (LBS.fromStrict (candidateBytes c))

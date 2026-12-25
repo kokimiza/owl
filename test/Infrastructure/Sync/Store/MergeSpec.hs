@@ -3,9 +3,14 @@ module Infrastructure.Sync.Store.MergeSpec (spec) where
 
 import Data.Foldable (for_)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (listToMaybe)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..))
-import System.Directory (doesFileExist)
+import System.Directory
+    ( doesFileExist
+    , listDirectory
+    )
+import System.FilePath (dropExtension)
 import Test.Hspec
 
 import Data.ByteString.Lazy qualified as LBS
@@ -19,11 +24,20 @@ import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Codec (encodeTxBody)
 import Infrastructure.IdGen (generateId)
+import Infrastructure.Store.Layout (readStrict)
 import Infrastructure.Store.StateCache (stateCachePath)
 import Infrastructure.Store.Tx (StoredBook (..), StoredTx (..), storedTips)
 import Infrastructure.Sync.Store
 import Infrastructure.Sync.Store.Fixture
-import Support.Fixtures (lastOf, mkId)
+import Infrastructure.Sync.Store.Quarantine
+    ( attestationPath
+    , storeQuarantined
+    )
+import Support.Fixtures
+    ( expectJust
+    , lastOf
+    , mkId
+    )
 import Support.History (History (..), closingHistory)
 import Support.Store (otherPeer, sealObject, testKeys, testPeer)
 import Support.TempDir (withTempDir)
@@ -43,6 +57,19 @@ spec = parallel $ around withTempDir do
             case tips of
                 [mergeTx] -> attestationFor testKeys root testPeer mergeTx `shouldReturn` [testPeer]
                 _ -> expectationFailure "not merged"
+
+        it
+            "9.5.3 accepts an attestation it already holds, as after stopping before the quarantine was cleared"
+            \root -> do
+                _ <- divergedFacts root
+                mergeIfPossible testKeys root testPeer `shouldReturn` Right Nothing
+                held <- listDirectory (attestationsDir root)
+                objectId <- expectJust "the attestation" (UUID.fromString . dropExtension =<< listToMaybe held)
+                bytes <- readStrict (attestationPath root objectId)
+                storeQuarantined root otherPeer objectId bytes Nothing
+                promoteQuarantine testKeys root testPeer >>= either (fail . show) (const (pure ()))
+                listQuarantine root `shouldReturn` []
+                readStrict (attestationPath root objectId) `shouldReturn` bytes
 
         it "rejects a forged merge transaction that is not the deterministic merge" \root -> do
             (a, b) <- divergedFacts root
