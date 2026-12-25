@@ -105,6 +105,9 @@ library
         Domain.Management
         Domain.Sandbox
         Domain.Book
+        Domain.Book.Creation
+        Domain.Book.Effect
+        Domain.Book.References
         Domain.Book.Command
         Domain.Book.Context
         Domain.Book.Merge

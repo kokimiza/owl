@@ -22,22 +22,21 @@ module Domain.Book
     )
 where
 
-import Control.Monad (foldM)
 import Data.Bifunctor (bimap, first)
 import Data.Maybe (isJust)
-import Data.Time.Calendar (Day)
 
 import Domain.Book.Command
 import Domain.Book.Context
+import Domain.Book.Creation
+import Domain.Book.Effect
 import Domain.Book.Readiness (CheckInputs (..), emptyCheckInputs)
+import Domain.Book.References
 import Domain.Book.Replay
 import Domain.Book.Reporting
 import Domain.Book.Settings hiding (applyEvent)
-import Domain.Book.StandardChart (standardAccountCommands)
 import Domain.Book.State hiding (hasAnyTransaction, hasTransaction, recordTransaction)
 import Domain.Book.Transaction
 import Domain.Event
-import Domain.Shared.Reason (mkReason)
 import Domain.Shared.Ref (EntityRef (..))
 
 import Domain.Actor qualified as Actor
@@ -102,60 +101,6 @@ decide command state = case command of
                     (bookManagement state)
                     [event | JournalEvent event <- decided]
                 )
-
-
-createInitialState
-    :: BookState
-    -> BookId
-    -> BookInput
-    -> (Office.OfficeId, Office.OfficeInput)
-    -> Day
-    -> Day
-    -> [Account.AccountId]
-    -> Membership.OrganizationId
-    -> Membership.OrganizationFounder
-    -> Either [BookError] [DomainEvent]
-createInitialState state i settings (officeId, office) start end ids org founder = do
-    created <- BookEvent <$> first (map BookSettingError) (Settings.createBook i settings)
-    offices <-
-        first
-            (map BookOfficeError)
-            (Office.decide (Office.RegisterOffice officeId office) (bookOffices state))
-    period <-
-        PeriodEvent
-            <$> first (map BookPeriodError) (Period.decide (Period.AddFiscalYear start end) (bookYears state))
-    accounts <- maybe (Left [InsufficientStandardAccountIds]) Right (standardAccountCommands ids)
-    (_, accountEvents) <- foldM addAccount (bookChart state, []) accounts
-    reason <- first (const [DefaultPolicyReasonInvalid]) (mkReason "帳簿作成時の既定方針")
-    policies <-
-        first
-            (map BookPolicyError)
-            ( Policy.decide
-                Nothing
-                (Policy.AdoptPolicyVersion Policy.defaultPolicyId Policy.defaultPolicyContent start reason)
-                (bookPolicies state)
-            )
-    pure
-        ( created
-            : MembershipEvent
-                ( Membership.OrganizationCreated
-                    org
-                    (Membership.founderRootKey founder)
-                    (Membership.founderPeer founder)
-                    (Membership.founderSigningKey founder)
-                    (Membership.founderExchangeKey founder)
-                )
-            : map OfficeEvent offices
-                <> (period : reverse accountEvents)
-                <> map PolicyEvent policies
-        )
-    where
-        addAccount (chart, events) account = do
-            event <-
-                first
-                    (map BookAccountError)
-                    (Account.decide (const (Account.AccountUsage True False)) account chart)
-            pure (Account.applyEvent chart event, AccountEvent event : events)
 
 
 decideInBook :: Book -> BookCommand -> BookState -> Either [BookError] [DomainEvent]
@@ -392,75 +337,3 @@ decideInBook book command state = case command of
                 (bookYears state)
         ingestionContext = Ingestion.IngestionContext (bookEvidence state) (exists . RefAccount) availableFact
         availableFact i = (Fact.factStatus <$> Fact.findFact i (bookFacts state)) == Just Fact.Confirmed
-
-
-candidateError :: SettlementService.CandidateError -> BookError
-candidateError = \case
-    SettlementService.CandidateContractError e -> BookContractError e
-    SettlementService.CandidateJournalError e -> BookJournalError e
-
-
-decisionEvent :: Decision.DecisionEffect -> DomainEvent
-decisionEvent = \case
-    Decision.DecisionChanged event -> DecisionEvent event
-    Decision.DecisionJournal event -> JournalEvent event
-
-
-ingestionEvent :: Ingestion.IngestionEffect -> DomainEvent
-ingestionEvent = \case
-    Ingestion.IngestionChanged event -> IngestionEvent event
-    Ingestion.IngestionEvidence event -> EvidenceEvent event
-
-
-assetEvent :: Asset.AssetEffect -> DomainEvent
-assetEvent = \case
-    Asset.AssetChanged event -> AssetEvent event
-    Asset.AssetDecisionEffect effect -> decisionEvent effect
-
-
-closingEvent :: Closing.ClosingEffect -> DomainEvent
-closingEvent = \case
-    Closing.ClosingChanged event -> ClosingEvent event
-    Closing.ClosingReport event -> ReportEvent event
-    Closing.ClosingPeriod event -> PeriodEvent event
-
-
-validatePlannedResources :: BookState -> [DomainEvent] -> Either [BookError] ()
-validatePlannedResources state events =
-    case [ JournalResourceUnavailable i
-         | JournalEvent event <- events
-         , entry <- case event of
-            Journal.JournalDrafted drafted -> [drafted]
-            Journal.JournalDraftEdited edited -> [edited]
-            _ -> []
-         , line <- Journal.journalLines entry
-         , Just i <- [Journal.lineResource line]
-         , not (entityExists (RefResource i) state)
-         ] of
-        [] -> Right ()
-        errors -> Left errors
-
-
-validateJournalReferences :: BookState -> Journal.JournalCommand -> Either [BookError] ()
-validateJournalReferences state command = case problems of
-    [] -> Right ()
-    errors -> Left errors
-    where
-        problems = case command of
-            Journal.CreateDraft _ input -> inputErrors input
-            Journal.Adjust _ input -> inputErrors input
-            Journal.Correct _ _ input -> inputErrors input
-            Journal.AddLine _ line -> resourceErrors [Journal.liResource line]
-            Journal.EditLine _ _ line -> resourceErrors [Journal.liResource line]
-            Journal.Post i _ -> maybe [] (decisionErrors . Journal.origin) (Journal.findEntry i (bookLedger state))
-            _ -> []
-        inputErrors input =
-            decisionErrors (Journal.diOrigin input)
-                <> resourceErrors (map Journal.liResource (Journal.diLines input))
-        decisionErrors source =
-            [ JournalDecisionUnavailable i
-            | i <- Journal.originDecisions source
-            , fmap Decision.decisionStatus (Decision.findDecision i (bookDecisions state))
-                /= Just Decision.Confirmed
-            ]
-        resourceErrors ids = [JournalResourceUnavailable i | Just i <- ids, not (entityExists (RefResource i) state)]
