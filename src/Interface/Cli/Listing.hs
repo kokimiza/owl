@@ -352,7 +352,7 @@ statementKinds =
     ]
 
 
-{- | 確定していない報告の表示。期間は会計期間か日付で指定する。貸借対照表と試算表は @--as-of@ の時点、
+{- | 確定していない報告の表示。期間は会計期間か日付で指定する。貸借対照表・試算表・元帳は @--as-of@ の時点（元帳はその日までの記録）、
 損益計算書は期間を要る。元帳は科目を要る。
 -}
 statements :: StatementKind -> [String] -> Maybe (FilePath, Listing)
@@ -392,7 +392,7 @@ statements kind args = do
             )
         )
     where
-        pointInTime = kind `elem` [TrialBalanceTable, BalanceSheetTable]
+        pointInTime = kind `elem` [TrialBalanceTable, BalanceSheetTable, LedgerTable]
 
 
 -- | @owl close <期間> | --year <年度> --dry-run@。承認（@--ack@）は確定するときに付けるので受け付けない。
