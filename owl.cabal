@@ -1137,6 +1137,7 @@ library
         Interface.Cli.Listing.Report
         Interface.Cli.Listing.Preservation
         Interface.Cli.Loan
+        Interface.Cli.Loan.Parser
         Interface.Cli.Operation
         Interface.Cli.Operation.Type
         Interface.Cli.Operation.Type.Asset

@@ -13,7 +13,7 @@ import Control.Applicative ((<|>))
 import Control.Monad (guard)
 import Data.List (partition)
 import Data.List.NonEmpty (nonEmpty)
-import Data.Maybe (catMaybes, isJust, isNothing)
+import Data.Maybe (catMaybes, isNothing)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Text.Read (readMaybe)
@@ -32,10 +32,9 @@ import Application.Port.Contract.UnmatchPayment (UnmatchPaymentRequest (..))
 import Application.Port.Contract.WithdrawCounterpartySchedule
     ( WithdrawCounterpartyScheduleRequest (..)
     )
-import Domain.Contract.Purpose (SettlementPurpose (..))
 import Domain.Contract.Schedule
-import Domain.Shared.Money (RoundingMethod (..))
 import Interface.Cli.Args
+import Interface.Cli.Loan.Parser
 
 
 data LoanAction
@@ -290,22 +289,6 @@ withdrawSchedule args = do
     pure (book, WithdrawScheduleAction request)
 
 
-purposes :: [(String, SettlementPurpose)]
-purposes = [("--fees", Fees), ("--interest", Interest), ("--principal", Principal)]
-
-
--- | 契約の定めか、支払いのときの合意。どちらか一つ。
-basisOf :: Args -> Maybe BasisChoice
-basisOf a = case (flag "--as-contracted" a, required "--agreed" a) of
-    (True, Nothing) -> Just ContractTerms
-    (False, Just agreed) -> Just (Agreement agreed)
-    _ -> Nothing
-
-
-optionalNumber :: Read n => (n -> b) -> String -> Args -> Maybe (Maybe b)
-optionalNumber wrap name a = traverse (fmap wrap . readMaybe) (lookup name (valued a))
-
-
 -- | 回の指し方：番号、先払いの利息を実行日に払う回（@start@）、何件目の変更による繰上返済か（@prepay:N@）。
 paymentKey :: Args -> Maybe LineKey
 paymentKey a =
@@ -314,69 +297,3 @@ paymentKey a =
         word -> case break (== ':') word of
             ("prepay", ':' : n) -> PrepaymentLine <$> readMaybe n
             _ -> Installment <$> readMaybe word
-
-
-dueOptions, countingOptions :: [String]
-dueOptions = ["--first", "--due", "--every", "--times", "--holiday"]
-countingOptions = ["--day-count", "--count-ends", "--count-to", "--round"]
-
-
-given :: String -> Args -> Bool
-given name a = isJust (lookup name (valued a))
-
-
-choice :: String -> [(String, b)] -> Args -> Maybe b
-choice name words' a = lookup name (valued a) >>= (`lookup` words')
-
-
-dueDateRule :: Args -> Maybe DueDateRule
-dueDateRule a =
-    DueDateRule
-        <$> day "--first" a
-        <*> choice "--due" [("same-day", SameDayOfMonth), ("month-end", EndOfMonth)] a
-        <*> number "--every" a
-        <*> number "--times" a
-        <*> choice
-            "--holiday"
-            [ ("keep", KeepDueDate)
-            , ("previous", PreviousBusinessDay)
-            , ("next", NextBusinessDay)
-            , ("next-in-month", NextBusinessDayInMonth)
-            ]
-            a
-
-
--- | 利息の数え方と端数処理。両端の数え方と休日で動いた期日の扱いは、日割だけが持つ。
-counting :: Args -> Maybe (DayCount, RoundingMethod)
-counting a = do
-    count <-
-        lookup "--day-count" (valued a) >>= \case
-            "365" -> daily Over365
-            "actual" -> daily OverActualYear
-            "monthly-365" -> monthly Over365
-            "monthly-actual" -> monthly OverActualYear
-            _ -> Nothing
-    roundingMethod <-
-        choice "--round" [("down", Down), ("up", Up), ("half-up", HalfUp), ("half-even", HalfEven)] a
-    pure (count, roundingMethod)
-    where
-        daily basis =
-            Daily basis
-                <$> choice
-                    "--count-ends"
-                    [ ("first", ExcludeLastDay)
-                    , ("last", ExcludeFirstDay)
-                    , ("both", IncludeBothDays)
-                    , ("neither", ExcludeBothDays)
-                    ]
-                    a
-                <*> choice "--count-to" [("original", CountToOriginalDate), ("moved", CountToMovedDate)] a
-        monthly basis = Monthly basis <$ guard (not (given "--count-ends" a || given "--count-to" a))
-
-
-repaymentOf :: String -> Maybe RepaymentInput
-repaymentOf word = case break (== ':') word of
-    ("level", ':' : amount) -> LevelPaymentOf <$> readMaybe amount
-    ("principal", ':' : amount) -> LevelPrincipalOf <$> readMaybe amount
-    ("maturity", "") -> Just PrincipalAtMaturity
-    _ -> Nothing
