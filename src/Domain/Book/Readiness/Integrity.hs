@@ -9,6 +9,7 @@ import Data.Foldable (toList)
 
 import Data.Map.Strict qualified as Map
 
+import Domain.Book.EntryEvidence (requiresEntryEvidence, requiresFactEvidence)
 import Domain.Book.Readiness.Input
 import Domain.Shared.Check
 import Domain.Shared.DateRange
@@ -20,7 +21,6 @@ import Domain.Decision qualified as Decision
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
 import Domain.Ledger.Journal qualified as Journal
-import Domain.Policy qualified as Policy
 
 
 integrityChecks :: DateRange -> ReadinessState -> [CheckResult]
@@ -128,24 +128,10 @@ requiredEvidence :: DateRange -> ReadinessState -> [EntityRef]
 requiredEvidence range state =
     [ RefFact (Fact.factId fact)
     | fact <- Fact.allFacts (readinessFacts state)
-    , Fact.factStatus fact == Fact.Confirmed
-    , Fact.Manual _ <- [Fact.factOrigin fact]
-    , containsDay range (factDate fact)
-    , Policy.requiresManualFactEvidence (rule (factDate fact))
+    , containsDay range (Fact.factDate fact)
+    , requiresFactEvidence (readinessPolicies state) fact
     ]
         <> [ RefJournal (Journal.entryId entry)
            | entry <- inScopeEntries range Journal.findPostedEntries state
-           , required entry (rule (Journal.accountingDate entry))
+           , requiresEntryEvidence (readinessPolicies state) entry
            ]
-    where
-        rule date =
-            Policy.evidenceRule
-                ( maybe
-                    Policy.defaultPolicyContent
-                    Policy.versionContent
-                    (Policy.applicablePolicy date (readinessPolicies state))
-                )
-        required entry policy = case Journal.origin entry of
-            Journal.Manual _ -> Policy.requiresManualJournalEvidence policy
-            Journal.OpeningBalance _ -> Policy.requiresOpeningEvidence policy
-            _ -> False

@@ -5,7 +5,6 @@ module Domain.Book.Readiness.Input
     , ReadinessState (..)
     , checkRefs
     , inScopeEntries
-    , factDate
     )
 where
 
@@ -80,7 +79,3 @@ inScopeEntries
     -> ReadinessState
     -> [Journal.JournalEntry]
 inScopeEntries range select = filter (containsDay range . Journal.accountingDate) . select . readinessLedger
-
-
-factDate :: Fact.BusinessEvent -> Day
-factDate = Fact.occurredOn . Fact.dates . Fact.revisionContent . Fact.currentRevision

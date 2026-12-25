@@ -110,6 +110,7 @@ library
         Domain.Book.Admission
         Domain.Book.AuthoredTx
         Domain.Book.Authorization
+        Domain.Book.EntryEvidence
         Domain.Book.Revocation
         Domain.Book.DecisionReview
         Domain.Book.PostingBatch
@@ -1372,6 +1373,7 @@ test-suite owl-test
         Domain.BookSpec
         Domain.Book.ActorIntegrationSpec
         Domain.Book.AdmissionSpec
+        Domain.Book.EntryEvidenceSpec
         Domain.Book.IndependenceSpec
         Domain.Book.MergeSpec
         Domain.Book.RevocationSpec

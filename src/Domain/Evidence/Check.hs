@@ -39,13 +39,14 @@ checkEvidence files required state =
                 Check.Warning
                 [ Check.Finding [subject]
                 | subject <- nubOrd required
-                , deriveSubjectEvidenceStatus subject state == NoEvidence
+                , statusOf subject == NoEvidence
                 ]
     , case fileFindings (\status -> status == NotHashed || status == Redacted) of
         [] -> Check.notApplicable "CHK-EVD-04"
         findings -> Check.mkCheckResult "CHK-EVD-04" Check.NotChecked findings
     ]
     where
+        statusOf = evidenceStatusOf state
         fileFindings predicate =
             [ Check.Finding [RefEvidence i]
             | i <- Map.keys (evidences state)

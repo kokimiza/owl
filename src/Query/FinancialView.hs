@@ -83,6 +83,7 @@ import Domain.Book.Account
     , status
     , subaccountName
     )
+import Domain.Book.EntryEvidence (deriveEntryEvidence)
 import Domain.Book.StandardChart (StandardGroup (..), findStandardGroup)
 import Domain.Clearing
     ( allocatedAmount
@@ -98,8 +99,8 @@ import Domain.Evidence
     , EvidenceStatus (..)
     , FieldReading (..)
     , LinkStatus (..)
+    , SubjectEvidenceStatus (..)
     , TaxRateAmount (..)
-    , WaiverStatus (..)
     , awaitsConfirmation
     , documentKindCode
     , evidenceCounterparty
@@ -108,13 +109,9 @@ import Domain.Evidence
     , evidenceStatus
     , findAllEvidence
     , findAllLinks
-    , findAllWaivers
     , linkStatus
-    , linkSubject
     , linkedEvidence
     , readField
-    , waiverStatus
-    , waiverSubject
     )
 import Domain.Ledger.Journal
     ( EntryId
@@ -171,7 +168,6 @@ import Domain.Master.Office (findOffice, officeContent, officeName)
 import Domain.Shared.Id (LineId (..))
 import Domain.Shared.Money (minor, toMoney)
 import Domain.Shared.Reason (reasonToText)
-import Domain.Shared.Ref (EntityRef (..))
 
 import Domain.Clearing qualified as Clearing
 
@@ -268,25 +264,16 @@ bookLineOf state entry line =
         tags = effectiveTags (bookManagement state) entry line
 
 
-evidenceOf :: BookState -> EntryId -> [EvidenceId]
-evidenceOf state entry =
-    [ linkedEvidence link
-    | link <- findAllLinks (bookEvidence state)
-    , linkSubject link == RefJournal entry
-    , linkStatus link == Linked
-    ]
-
-
-waivedOf :: BookState -> EntryId -> Bool
-waivedOf state entry =
-    any
-        (\w -> waiverSubject w == RefJournal entry && waiverStatus w == InEffect)
-        (findAllWaivers (bookEvidence state))
+attachedTo :: SubjectEvidenceStatus -> [EvidenceId]
+attachedTo = \case
+    Evidenced ids -> ids
+    _ -> []
 
 
 journalBook :: BookState -> [JournalBookRow]
 journalBook state = map rowOf (allEntries state)
     where
+        evidenceOf = deriveEntryEvidence state
         rowOf entry =
             JournalBookRow
                 (entryId entry)
@@ -302,15 +289,16 @@ journalBook state = map rowOf (allEntries state)
                     , Just tax <- [tagTax (effectiveTags (bookManagement state) entry line)]
                     ]
                 )
-                (length evidence)
-                evidence
-                (waivedOf state (entryId entry))
+                (length attached)
+                attached
+                (case evidence of Waived _ _ -> True; _ -> False)
                 (debitTotal entry)
                 (creditTotal entry)
                 (origin entry)
                 (reversedBy entry)
             where
-                evidence = evidenceOf state (entryId entry)
+                evidence = evidenceOf entry
+                attached = attachedTo evidence
 
 
 -- | 摘要・科目・取引先・部門・日付への部分一致（英字の大小は区別しない）。
@@ -639,6 +627,7 @@ data PendingRow = PendingRow {
 pendingItems :: Day -> BookState -> [PendingRow]
 pendingItems today state = drafts <> missingEvidence <> overdue <> unconfirmed
     where
+        evidenceOf = deriveEntryEvidence state
         drafts =
             [ PendingRow
                 PendingDraft
@@ -658,8 +647,7 @@ pendingItems today state = drafts <> missingEvidence <> overdue <> unconfirmed
                 (debitTotal entry)
                 (Just (entryId entry))
             | entry <- postedEntries state
-            , null (evidenceOf state (entryId entry))
-            , not (waivedOf state (entryId entry))
+            , evidenceOf entry == NoEvidence
             , reversedBy entry == Nothing
             ]
         overdue =
@@ -892,6 +880,7 @@ data AuditRow = AuditRow {
 auditRows :: BookState -> [AuditRow]
 auditRows state = map rowOf (reverse (allEntries state))
     where
+        evidenceOf = deriveEntryEvidence state
         rowOf entry =
             AuditRow
                 kind
@@ -899,7 +888,7 @@ auditRows state = map rowOf (reverse (allEntries state))
                 (entryId entry)
                 (description entry)
                 (debitTotal entry)
-                (length (evidenceOf state (entryId entry)))
+                (length (attachedTo (evidenceOf entry)))
                 reason
                 needsReview
                 (T.show (origin entry))
@@ -912,9 +901,4 @@ auditRows state = map rowOf (reverse (allEntries state))
                     (_, _, AdjustmentOf _ _) -> (AuditCorrection, Nothing)
                     (_, _, Manual r) -> (AuditManual, Just (reasonToText r))
                     _ -> (AuditPosted, Nothing)
-                needsReview =
-                    entryStatus entry == Draft
-                        || ( entryStatus entry == Posted
-                                && null (evidenceOf state (entryId entry))
-                                && not (waivedOf state (entryId entry))
-                           )
+                needsReview = entryStatus entry == Draft || evidenceOf entry == NoEvidence

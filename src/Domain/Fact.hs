@@ -22,6 +22,7 @@ module Domain.Fact
     , revisionReason
     , BusinessEvent
     , factId
+    , factDate
     , factOrigin
     , factStatus
     , factRevisions
@@ -186,6 +187,11 @@ data BusinessEvent = BusinessEvent {
 
 factId :: BusinessEvent -> FactId
 factId = (.factKey)
+
+
+-- | 事実の起きた日（最新の版）。
+factDate :: BusinessEvent -> Day
+factDate = occurredOn . dates . revisionContent . currentRevision
 
 
 factOrigin :: BusinessEvent -> FactOrigin

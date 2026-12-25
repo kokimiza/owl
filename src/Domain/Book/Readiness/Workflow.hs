@@ -84,7 +84,7 @@ workflowChecks range state =
         [RefDecision (Decision.decisionId d) | d <- decisions, Decision.decisionIsManual d]
     ]
     where
-        facts = filter (containsDay range . factDate) (Fact.allFacts (readinessFacts state))
+        facts = filter (containsDay range . Fact.factDate) (Fact.allFacts (readinessFacts state))
         allDecisions = Decision.allDecisions (readinessDecisions state)
         decisions = filter (containsDay range . Decision.inputEffectiveOn . Decision.decisionInput) allDecisions
         covers fact decision =

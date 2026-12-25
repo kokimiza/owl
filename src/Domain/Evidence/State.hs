@@ -16,6 +16,7 @@ module Domain.Evidence.State
     , findActiveWaiver
     , activeEvidenceReferences
     , deriveSubjectEvidenceStatus
+    , evidenceStatusOf
     , deriveEvidenceRequirementStatus
     )
 where
@@ -111,12 +112,30 @@ activeEvidenceReferences state =
 
 
 deriveSubjectEvidenceStatus :: EntityRef -> EvidenceState -> SubjectEvidenceStatus
-deriveSubjectEvidenceStatus subject state =
-    case filter isCurrent (map linkedEvidence (findLinksOf subject state)) of
-        [] -> maybe NoEvidence (\w -> Waived (waiverKind w) (waiverReason w)) (findActiveWaiver subject state)
-        current -> Evidenced current
+deriveSubjectEvidenceStatus = flip evidenceStatusOf
+
+
+-- | 'deriveSubjectEvidenceStatus' を多くの対象に使うとき、証憑の状態だけを渡した関数を使い回す（索引を一度だけ作る）。
+evidenceStatusOf :: EvidenceState -> EntityRef -> SubjectEvidenceStatus
+evidenceStatusOf state = \subject -> case Map.lookup subject attached of
+    Just current -> Evidenced current
+    Nothing -> maybe NoEvidence (\w -> Waived (waiverKind w) (waiverReason w)) (Map.lookup subject waived)
     where
-        isCurrent i = (evidenceStatus <$> findEvidence i state) == Just Current
+        attached =
+            Map.fromListWith
+                (flip (<>))
+                [ (linkSubject link, [linkedEvidence link])
+                | link <- Map.elems (links state)
+                , linkStatus link == Linked
+                , (evidenceStatus <$> findEvidence (linkedEvidence link) state) == Just Current
+                ]
+        waived =
+            Map.fromListWith
+                (\_ first -> first)
+                [ (waiverSubject waiver, waiver)
+                | waiver <- Map.elems (waivers state)
+                , waiverStatus waiver == InEffect
+                ]
 
 
 deriveEvidenceRequirementStatus :: Bool -> EntityRef -> EvidenceState -> SubjectEvidenceStatus

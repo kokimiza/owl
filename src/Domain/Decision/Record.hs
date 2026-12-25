@@ -24,17 +24,23 @@ module Domain.Decision.Record
     , decisionIsManual
     , decisionOutcome
     , decisionAmount
+    , decisionFactIds
     , decisionChange
     , decisionStatus
     )
 where
 
 import Data.Data (Data)
+import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
+import Data.Set (Set)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
+
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 
 import Domain.Book.Account (AccountId, Side (..))
 import Domain.Shared.Actor (Actor)
@@ -180,6 +186,13 @@ decisionAmount decision =
         (Just calculation, _) -> Just (calculationResult calculation)
         (Nothing, Postings lines' _) -> Just (functionalMoney (Journal.inputTotal Debit lines'))
         (Nothing, NoPosting _) -> Nothing
+
+
+-- | 判断のもとになった事実（版を記録した事実と、対象に挙げた事実）。
+decisionFactIds :: AccountingDecision -> Set (Id 'KFact)
+decisionFactIds decision =
+    Map.keysSet (decisionBasedOn decision)
+        <> Set.fromList [fact | RefFact fact <- toList (inputSubjects (decisionInput decision))]
 
 
 decisionChange :: AccountingDecision -> Maybe ChangeCategory

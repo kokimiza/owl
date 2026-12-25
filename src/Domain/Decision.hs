@@ -25,6 +25,7 @@ module Domain.Decision
     , decisionIsManual
     , decisionOutcome
     , decisionAmount
+    , decisionFactIds
     , decisionChange
     , decisionStatus
     , DecisionState

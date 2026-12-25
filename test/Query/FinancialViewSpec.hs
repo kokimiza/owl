@@ -7,9 +7,13 @@ import Test.Hspec
 
 import Application.Command.Chart.AddAccount (addAccount)
 import Application.Command.Env (Committed (..))
+import Application.Command.Evidence.LinkEvidence (linkEvidence)
+import Application.Command.Evidence.RegisterEvidence (registerEvidence)
 import Application.Command.Journal.ReverseJournal (reverseJournal)
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Application.Port.Chart.AddAccount (AddAccountRequest (..))
+import Application.Port.Evidence.LinkEvidence (LinkEvidenceRequest (..))
+import Application.Port.Evidence.RegisterEvidence (RegisterEvidenceResponse (..))
 import Application.Port.Journal.ReverseJournal (ReverseJournalRequest (..))
 import Application.Port.Transaction.RecordTransaction
     ( RecordTransactionRequest (..)
@@ -71,6 +75,42 @@ spec = describe "financialView" $ do
         length (evidenceCheckRows state) `shouldBe` 0
         map clearingLabel (clearingRows day state) `shouldContain` ["機材商事"]
         managementRows day state `shouldBe` [] -- 資産・負債のみの取引は部門損益に出ない
+    it "FR-EVD-004 CHK-EVD-03 取引の事実に付けた証憑は、その仕訳の証憑でもある" $ do
+        sc <- scenario
+        e <- expectCommitted (registerEvidence (envOn 4) (scState sc) (evidenceRequest 'a'))
+        l <-
+            expectCommitted
+                ( linkEvidence
+                    (envOn 5)
+                    (committedState e)
+                    (LinkEvidenceRequest (scPurchaseFact sc) (responseEvidence (committedResponse e)) Nothing)
+                )
+        let
+            state = committedState l
+            missing =
+                [ pendingTitle row
+                | row <- pendingItems (fromGregorian 2027 2 28) state
+                , pendingKind row == PendingEvidence
+                ]
+        missing `shouldBe` ["未払金の支払"]
+        [(bookDescription row, bookEvidenceCount row) | row <- journalBook state]
+            `shouldBe` [("機材の購入", 1), ("未払金の支払", 0)]
+        [(auditDescription row, auditNeedsReview row) | row <- auditRows state]
+            `shouldMatchList` [("機材の購入", False), ("未払金の支払", True)]
+    it "FR-EVD-004 取り消した仕訳とその反対仕訳には、証憑を求めない" $ do
+        c <- expectCommitted . (\s -> recordTransaction (envOn 2) s purchase) =<< bookCreated
+        r <-
+            expectCommitted
+                ( reverseJournal
+                    (envOn 3)
+                    (committedState c)
+                    (ReverseJournalRequest (responseEntry (committedResponse c)) (fromGregorian 2027 2 20) "二重登録" False)
+                )
+        [ row
+          | row <- pendingItems (fromGregorian 2027 2 28) (committedState r)
+          , pendingKind row == PendingEvidence
+          ]
+            `shouldBe` []
     it "足した預金の科目も、現金・預金の残高に入る" $ do
         s <- bookCreated
         a <-

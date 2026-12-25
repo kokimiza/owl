@@ -78,6 +78,7 @@ module Domain.Evidence
     , findAllWaivers
     , findLinksOf
     , deriveSubjectEvidenceStatus
+    , evidenceStatusOf
     , deriveEvidenceRequirementStatus
     , FileStatus (..)
     , checkEvidence
