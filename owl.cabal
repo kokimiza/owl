@@ -442,6 +442,9 @@ library
         Query.Export.AdvisorDocument
         Query.Export.Advisor
         Query.Export.AdvisorFigure
+        Query.Export.AdvisorFigure.Account
+        Query.Export.AdvisorFigure.ConsumptionTax
+        Query.Export.AdvisorFigure.Equity
         Query.Export.Statement
         Query.Export.Total
         Query.FilingForm
