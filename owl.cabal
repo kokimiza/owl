@@ -1580,6 +1580,7 @@ test-suite owl-test
         Domain.Contract.ScheduleSpec
         Domain.Contract.ProgressSpec
         Domain.Contract.SettlementSpec
+        Query.ActorViewSpec
         Query.ScheduleViewSpec
         Interface.Cli.LoanSpec
         Interface.Controller.Contract.ApportionmentSpec

@@ -32,11 +32,12 @@ import Application.Command.Actor.Manage
 import Domain.Actor
     ( ActorId
     , ApprovalPolicy (..)
-    , CredentialId
     , InvitationTarget (..)
+    , actorNameIn
     , findInvitation
     , hashInvitationSecret
     , invitationTarget
+    , maxInvitationLength
     )
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Book (bookActors, bookIdentity, bookMembership)
@@ -56,7 +57,7 @@ import Interface.Controller.Subject (openAs, resolveActor)
 import Interface.Preferences (loadDefaultActor)
 import Interface.Presenter.Actor.Manage
 import Interface.Presenter.Book.Maintenance (Outcome (..))
-import Query.ActorView (ActorView (..), CredentialView (..), actorViews, currentPolicy)
+import Query.ActorView (ActorView (..), actorViews, currentPolicy, findActiveCredential)
 
 
 -- | 鍵の置き場、この端末、帳簿のフォルダ。
@@ -96,7 +97,7 @@ runActors lang subject keys peer book action = withSession \session ->
             Left outcome -> pure outcome
             Right actor -> case mkReason reason of
                 Left _ -> pure (failed (badReasonText lang) 2)
-                Right reason' -> case credentialOf session actor label of
+                Right reason' -> case findActiveCredential (openedState session) actor label of
                     Nothing -> pure (failed (credentialNotFoundText lang label) 1)
                     Just credential ->
                         administer
@@ -140,7 +141,7 @@ invite lang session target = do
     now <- getCurrentTime
     secret <- newInvitationSecret
     let
-        expires = addUTCTime (24 * 60 * 60) now
+        expires = addUTCTime maxInvitationLength now
     result <-
         administer
             lang
@@ -298,27 +299,4 @@ listOutcome lang session wanted =
 
 
 actorNameOf :: OpenBook -> ActorId -> Text
-actorNameOf session actor =
-    maybe (displayId actor) actorViewName $
-        listToMaybe'
-            [ view
-            | view <- actorViews (openedState session)
-            , actorViewId view == actor
-            ]
-    where
-        listToMaybe' = \case
-            x : _ -> Just x
-            [] -> Nothing
-
-
-credentialOf :: OpenBook -> ActorId -> Text -> Maybe CredentialId
-credentialOf session actor label =
-    case [ credential
-         | view <- actorViews (openedState session)
-         , actorViewId view == actor
-         , credential <- actorViewCredentials view
-         , credentialViewLabel credential == label
-         , credentialViewActive credential
-         ] of
-        [credential] -> Just (credentialViewId credential)
-        _ -> Nothing
+actorNameOf = actorNameIn . bookActors . openedState

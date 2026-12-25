@@ -7,6 +7,7 @@ module Query.ActorView
     ( ActorView (..)
     , CredentialView (..)
     , actorViews
+    , findActiveCredential
     , currentPolicy
     , SubjectView (..)
     , subjectView
@@ -90,6 +91,20 @@ actorViews state = case bookActors state of
         ]
     where
         epoch = membershipEpoch (bookMembership state)
+
+
+-- | 利用者の有効なパスキーを、付けた名前で探す。同じ名前が複数あれば、取り違えないよう選ばない。
+findActiveCredential :: BookState -> ActorId -> Text -> Maybe CredentialId
+findActiveCredential state actor label =
+    case [ credentialViewId credential
+         | view <- actorViews state
+         , actorViewId view == actor
+         , credential <- actorViewCredentials view
+         , credentialViewLabel credential == label
+         , credentialViewActive credential
+         ] of
+        [credential] -> Just credential
+        _ -> Nothing
 
 
 -- | 現在の Epoch で効いている承認の方針。組織がなければ 'Nothing'。
