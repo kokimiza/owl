@@ -277,6 +277,17 @@ library
         Query.Export.Journal
         Query.Export.JournalWord
         Query.Export.Origin
+        Query.Export.Classification
+        Query.Export.Classification.Actor
+        Query.Export.Classification.Compliance
+        Query.Export.Classification.Contract
+        Query.Export.Classification.Evidence
+        Query.Export.Classification.Field
+        Query.Export.Classification.Judgement
+        Query.Export.Classification.Ledger
+        Query.Export.Classification.Management
+        Query.Export.Classification.Shared
+        Query.Export.Classification.Tax
         Query.Export.Decision
         Query.Export.Report
         Query.Export.Node
@@ -298,7 +309,6 @@ library
         Query.Export.AdvisorFigure
         Query.Export.Statement
         Query.Export.Total
-        Query.ExportClassification
         Query.FilingForm
         Query.Explanation
         Application.Command.Env

@@ -57,7 +57,7 @@ import Domain.Shared.Reason (mkReason)
 import Domain.Shared.Ref (EntityRef (..))
 import Domain.Taxpayer (Filing (..), PeriodProfile (..), TaxpayerEvent (..), TaxpayerInput (..))
 import Query.Export
-import Query.ExportClassification (recordClassification)
+import Query.Export.Classification (recordClassification)
 import Query.Traceability (NodeRef (..), TraceProjection, projectTrace)
 import Support.AppFixtures (Scenario (..), scenario)
 import Support.Fixtures

@@ -1,0 +1,215 @@
+-- | 事実・判断・方針・評価の、型と欄の扱い。
+module Query.Export.Classification.Judgement
+    ( judgementFields
+    )
+where
+
+import Query.Export.Classification.Field
+
+
+judgementFields :: [TypeFields]
+judgementFields =
+    [ shown "Domain.Assessment.AffectedPeriod" ["affectedPeriod", "closedBy", "reportedIn"]
+    , shown "Domain.Assessment.Answer" ["No", "Undetermined", "Yes"]
+    , shown "Domain.Assessment.Assessment" ["Assessment"]
+    , shown "Domain.Assessment.AssessmentContent" ["ErrorContent", "MaterialityContent"]
+    , shown "Domain.Assessment.AssessmentState" ["AssessmentState"]
+    , shown "Domain.Assessment.AssessmentStatus" ["Confirmed", "Proposed", "Superseded", "Withdrawn"]
+    , shown
+        "Domain.Assessment.ErrorConclusion"
+        [ "CurrentPeriodError"
+        , "NotAnError"
+        , "PriorPeriodError"
+        ]
+    , shown
+        "Domain.Assessment.FactorKind"
+        [ "AffectsUsersDecisions"
+        , "ChangesTrend"
+        , "EarningsManagement"
+        , "Fraud"
+        , "LegalViolation"
+        , "OtherFactor"
+        , "RelatedParty"
+        , "TurnsProfitIntoLoss"
+        ]
+    , shown "Domain.Assessment.Materiality" ["Material", "NotMaterial"]
+    , shown "Domain.Assessment.Measure" ["Measure"]
+    , shown "Domain.Assessment.QualitativeFactor" ["QualitativeFactor"]
+    , shown "Domain.Assessment.ReportStage" ["Approved", "Finalized", "Issued"]
+    , shown
+        "Domain.Decision.Record.AccountingDecision"
+        [ "appliedPolicy"
+        , "decisionKey"
+        , "factRevisions"
+        , "recordedInput"
+        , "recordedStatus"
+        ]
+    , shown "Domain.Decision.Record.Amends" ["AmendsByAdjustment", "AmendsByCorrection"]
+    , shown
+        "Domain.Decision.Record.Calculation"
+        [ "calculationInputs"
+        , "calculationMethod"
+        , "calculationResult"
+        , "calculationRounding"
+        , "calculationSteps"
+        ]
+    , shown
+        "Domain.Decision.Record.DecisionInput"
+        [ "inputActor"
+        , "inputBasisFacts"
+        , "inputCalculation"
+        , "inputChange"
+        , "inputDecidedOn"
+        , "inputEffectiveOn"
+        , "inputEstimates"
+        , "inputImpracticable"
+        , "inputKind"
+        , "inputManual"
+        , "inputOutcome"
+        , "inputPeriodEffects"
+        , "inputReason"
+        , "inputSubjects"
+        , "inputTreatment"
+        ]
+    , shown
+        "Domain.Decision.Record.DecisionKind"
+        [ "Classification"
+        , "Estimate"
+        , "Measurement"
+        , "NonRecognition"
+        , "Recognition"
+        , "Settlement"
+        ]
+    , shown "Domain.Decision.State.DecisionState" ["DecisionState"]
+    , shown
+        "Domain.Decision.Record.DecisionStatus"
+        [ "Confirmed"
+        , "Proposed"
+        , "Superseded"
+        , "Withdrawn"
+        ]
+    , shown
+        "Domain.Decision.Record.EstimateBasis"
+        [ "estimateAssumptions"
+        , "estimateEffectiveOn"
+        , "estimateName"
+        , "estimateUnit"
+        , "estimateValue"
+        ]
+    , shown "Domain.Decision.Record.Outcome" ["NoPosting", "Postings"]
+    , shown
+        "Domain.Decision.Record.PeriodEffect"
+        [ "effectAccount"
+        , "effectAmount"
+        , "effectCalculation"
+        , "effectYear"
+        ]
+    , shown "Domain.Fact.BusinessEvent" ["factKey", "recordedOrigin", "recordedStatus", "revisions"]
+    , shown
+        "Domain.Fact.FactContent"
+        [ "amount"
+        , "contract"
+        , "counterparty"
+        , "dates"
+        , "description"
+        , "items"
+        , "kind"
+        ]
+    , shown
+        "Domain.Fact.FactDates"
+        [ "availableOn"
+        , "contractedOn"
+        , "invoicedOn"
+        , "occurredOn"
+        , "settledOn"
+        ]
+    , shown
+        "Domain.Fact.FactKind"
+        [ "Borrowing"
+        , "CapitalContribution"
+        , "OtherFact"
+        , "OwnerContribution"
+        , "OwnerDrawing"
+        , "Payment"
+        , "Purchase"
+        , "Receipt"
+        , "Refund"
+        , "Repayment"
+        , "ResourceAcquisition"
+        , "ResourceDisposal"
+        , "Return"
+        , "Sale"
+        , "Transfer"
+        ]
+    , shown "Domain.Fact.FactLink" ["FactLink"]
+    , shown "Domain.Fact.FactLinkStatus" ["FactLinkActive", "FactLinkRevokedStatus"]
+    , shown "Domain.Fact.FactOrigin" ["Manual", "Observed"]
+    , shown "Domain.Fact.FactRelationKind" ["Modifies", "Refunds", "RelatedTo", "Returns", "Settles"]
+    , shown "Domain.Fact.FactState" ["discardedFacts", "factLinks", "facts"]
+    , shown "Domain.Fact.FactStatus" ["Confirmed", "Draft", "Retracted"]
+    , shown "Domain.Fact.KnownOn" ["Declared", "DefaultedToRecordedDay"]
+    , shown "Domain.Fact.Revision" ["Revision"]
+    , shown "Domain.Fact.RevisionKind" ["AddsInformation", "CorrectsRecord"]
+    , shown
+        "Domain.Policy.DecisionRule"
+        [ "drAutoConfirm"
+        , "drId"
+        , "drPropose"
+        , "drVersion"
+        , "drWhen"
+        ]
+    , shown "Domain.Policy.DepreciationDefaults" ["DepreciationDefaults"]
+    , shown "Domain.Policy.DepreciationMethod" ["StraightLine"]
+    , shown "Domain.Policy.DepreciationStart" ["FromAvailableMonth"]
+    , shown
+        "Domain.Policy.EvidenceRule"
+        [ "requiresManualFactEvidence"
+        , "requiresManualJournalEvidence"
+        , "requiresOpeningEvidence"
+        ]
+    , shown "Domain.Policy.MeasurementBasis" ["HistoricalCost"]
+    , shown
+        "Domain.Policy.PolicyContent"
+        [ "capitalizationThreshold"
+        , "depreciationDefaults"
+        , "evidenceRule"
+        , "measurementBasis"
+        , "policyRounding"
+        , "policyRules"
+        , "policyTransition"
+        , "standardReferences"
+        , "supportedTreatments"
+        ]
+    , shown "Domain.Policy.PolicyState" ["PolicyState"]
+    , shown "Domain.Policy.PolicyTransition" ["Prospective", "Retrospective"]
+    , shown "Domain.Policy.PolicyVersion" ["PolicyVersion"]
+    , shown
+        "Domain.Policy.RuleCondition"
+        [ "rcCounterparty"
+        , "rcDescriptionContains"
+        , "rcFactKind"
+        , "rcMaxAmount"
+        , "rcMinAmount"
+        , "rcSourceAccount"
+        ]
+    , shown "Domain.Policy.RuleLineTemplate" ["rltAccount", "rltShare", "rltSide", "rltSubaccount"]
+    , shown "Domain.Policy.RuleOutcome" ["roLines", "roTreatment"]
+    , shown "Domain.Policy.StandardRef" ["ConceptualFramework", "IAS1", "IAS16", "IAS8", "IFRS15"]
+    , shown
+        "Domain.Policy.Treatment"
+        [ "Borrow"
+        , "CapitalizePPE"
+        , "Depreciate"
+        , "Dispose"
+        , "Expense"
+        , "NoEntry"
+        , "OtherTreatment"
+        , "OwnerEquity"
+        , "RecognizePayable"
+        , "RecognizeReceivable"
+        , "RecognizeRevenue"
+        , "Repay"
+        , "SettleOpenItem"
+        , "TransferFunds"
+        ]
+    ]

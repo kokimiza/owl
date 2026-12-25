@@ -39,8 +39,8 @@ import Data.UUID.Types qualified as UUID
 
 import Domain.Book (BookState)
 import Domain.Storage (SealedLocator (..))
+import Query.Export.Classification (FieldExport (..), recordClassification)
 import Query.Export.Document
-import Query.ExportClassification (FieldExport (..), recordClassification)
 
 
 -- | 帳簿の状態の欄の出し方（帳簿全体の出力、FR-EXP-001）。

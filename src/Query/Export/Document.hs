@@ -52,7 +52,7 @@ data ExportOmission
       OmissionStorageLocations
     | -- | 出し方を決めていない帳簿の状態の欄（足した集約を黙って出さない）
       OmissionUnclassifiedAggregates
-    | -- | 出した集約の中で、出し方を決めていない記録の型・欄（'Query.ExportClassification'）
+    | -- | 出した集約の中で、出し方を決めていない記録の型・欄（'Query.Export.Classification'）
       OmissionUnclassifiedFields
     | -- | 認証の材料（パスキーの署名・公開鍵、招待の秘密のハッシュ）
       OmissionAuthenticationMaterial
