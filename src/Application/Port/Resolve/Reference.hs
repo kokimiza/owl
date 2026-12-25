@@ -141,6 +141,7 @@ import Domain.Ingestion
     , allImports
     , allObservations
     , allProfiles
+    , findLatestProfile
     , importId
     , observationId
     )
@@ -156,12 +157,10 @@ import Domain.Management (ManagementState, findAllRecurring, recurringId)
 import Domain.Management.Tags (RecurringId)
 import Domain.Master.Counterparty
     ( CounterpartyId
-    , CounterpartyInput (..)
     , CounterpartyState
-    , counterpartyContent
     , counterpartyId
     , findAllCounterparties
-    , isActive
+    , findUsableCounterpartiesNamed
     )
 import Domain.Master.JournalTemplate
     ( JournalTemplateId
@@ -290,22 +289,12 @@ findCounterpartyByIdOrName state raw
         isDigits digits = not (T.null digits) && T.all isHexDigit digits
 
 
-{- | 名称（前後の空白を除いて完全一致）が同じ有効な取引先。なければ 'Nothing'、複数あれば曖昧として拒否する。
-無効化した取引先は新しい記録に使えないので候補にしない（MS4）。
--}
+-- | 名称が同じ有効な取引先。なければ 'Nothing'、複数あれば曖昧として拒否する。
 findCounterpartyByName :: CounterpartyState -> Text -> Either [RequestError] (Maybe CounterpartyId)
-findCounterpartyByName state raw = case matches of
+findCounterpartyByName state raw = case map counterpartyId (findUsableCounterpartiesNamed raw state) of
     [] -> Right Nothing
     [one] -> Right (Just one)
-    many -> Left [AmbiguousCounterpartyName name (map (displayCounterpartyIn state) many)]
-    where
-        name = T.strip raw
-        matches =
-            [ counterpartyId c
-            | c <- findAllCounterparties state
-            , isActive c
-            , T.strip (counterpartyName (counterpartyContent c)) == name
-            ]
+    many -> Left [AmbiguousCounterpartyName (T.strip raw) (map (displayCounterpartyIn state) many)]
 
 
 -- | 照合の対象：明細の観測情報（@OBS-@）または帳簿の仕訳明細（@JE-xxxxxxxx/n@）。
@@ -348,9 +337,7 @@ resolveProfile ingestion text = case T.breakOnEnd "@" (T.strip text) of
         known ref
             | ref `elem` profiles = Right ref
             | otherwise = Left [UnknownReference text]
-        latest name = case [ref | ref@(ProfileRef other _) <- profiles, other == name] of
-            [] -> Left [UnknownReference text]
-            refs -> Right (maximum refs)
+        latest name = maybe (Left [UnknownReference text]) Right (findLatestProfile name ingestion)
 
 
 {- | @JE-xxxxxxxx/n@ の形の仕訳明細の参照。明細が実在するかはドメインが判断する。

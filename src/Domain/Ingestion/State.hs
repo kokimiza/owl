@@ -13,6 +13,7 @@ module Domain.Ingestion.State
     , findUnresolvedObservations
     , findBatchObservations
     , findProfile
+    , findLatestProfile
     , IngestionContext (..)
     , IngestionEvent (..)
     , IngestionEffect (..)
@@ -24,6 +25,7 @@ where
 import Data.Data (Data)
 import Data.List (sortOn)
 import Data.Map.Strict (Map)
+import Data.Text (Text)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
@@ -85,6 +87,13 @@ findUnresolvedObservations =
 findBatchObservations :: ImportId -> IngestionState -> [Observation]
 findBatchObservations i (IngestionState _ _ observations) =
     filter ((== i) . observationBatch) (Map.elems observations)
+
+
+-- | その名前の取込プロファイルの最新の版。
+findLatestProfile :: Text -> IngestionState -> Maybe ProfileRef
+findLatestProfile name state = case [ref | ref@(ProfileRef other _) <- allProfiles state, other == name] of
+    [] -> Nothing
+    refs -> Just (maximum refs)
 
 
 findProfile :: ProfileRef -> IngestionState -> Maybe ProfileInput

@@ -37,7 +37,7 @@ defineProfile raw contents state =
             )
     where
         name = T.strip raw
-        ref = ProfileRef name (1 + maximum (0 : [n | ProfileRef other n <- allProfiles state, other == name]))
+        ref = ProfileRef name (maybe 1 (\(ProfileRef _ latest) -> latest + 1) (findLatestProfile name state))
 
 
 identifyObservation

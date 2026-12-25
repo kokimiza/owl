@@ -97,6 +97,7 @@ import Domain.Decision
     , JournalTarget (..)
     , Outcome (..)
     , PeriodEffect (..)
+    , entriesToReverse
     )
 import Domain.Evidence
     ( Acquisition (..)
@@ -107,13 +108,7 @@ import Domain.Evidence
     , ScanInfo
     )
 import Domain.Fact (FactContent (..), FactDates, FactKind, KnowledgeInput)
-import Domain.Ledger.Journal
-    ( EntryId
-    , EntryKind (..)
-    , LineInput (..)
-    , ReversalPlan (..)
-    , correctionGroup
-    )
+import Domain.Ledger.Journal (EntryId, EntryKind (..), LineInput (..), ReversalPlan (..))
 import Domain.LegalRule (ConsumptionTaxStatus, TaxpayerType, mkRuleSetVersion)
 import Domain.Management.Tags (emptyLineTags)
 import Domain.Master.Counterparty
@@ -420,12 +415,8 @@ resolveJournalTarget state outcome on entry spare request =
         (jrDescription request)
         (jrPost request)
         Nothing
-        (zipWith const spare group)
+        (zipWith const spare (entriesToReverse outcome (bookLedger state)))
         <$> resolveReversalPlan state on (jrReverseOn request)
-    where
-        group = case outcome of
-            Postings _ (Just (AmendsByCorrection root)) -> correctionGroup root (bookLedger state)
-            _ -> []
 
 
 -- | 消込の配分。発生側と決済側の仕訳明細を @JE-xxxxxxxx/n@ の形で指定する。

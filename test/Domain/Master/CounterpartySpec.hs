@@ -58,6 +58,15 @@ usability setup i = findCounterpartyProblem i <$> partiesAfter setup
 
 spec :: Spec
 spec = do
+    describe "名称での検索" $
+        it "MS4 finds the active counterparties of a name, and not the deactivated one" $ do
+            let
+                same =
+                    registered
+                        <> [RegisterCounterparty (cid 2) input, RegisterCounterparty (cid 3) input {counterpartyName = "別の商事"}]
+                found setup = map counterpartyId . findUsableCounterpartiesNamed " 株式会社東京商事 " <$> partiesAfter setup
+            found same `shouldBe` Right [cid 1, cid 2]
+            found (same <> [DeactivateCounterparty (cid 1) (reason "取引終了")]) `shouldBe` Right [cid 2]
     describe "InvoiceRegistrationNumber（MS7 FR-MST-004）" $ do
         it "T と 13 桁の ASCII 数字を受理する" $
             fmap registrationNumberText (mkInvoiceRegistrationNumber "T1234567890123")

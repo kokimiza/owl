@@ -9,6 +9,7 @@ module Domain.Decision.Context
     , DecisionEffect (..)
     , DecisionError (..)
     , policyFor
+    , entriesToReverse
     )
 where
 
@@ -40,6 +41,13 @@ data JournalTarget = JournalTarget {
     -- ^ 期首の取崩しの予定。訂正では元の仕訳の予定を引き継がず、改めて指定する（6.24.4）
     }
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 判断を確定すると取り消す仕訳（訂正の対象のグループ、K2）。訂正でなければ空。
+entriesToReverse :: Outcome -> Journal.LedgerState -> [Journal.EntryId]
+entriesToReverse = \case
+    Postings _ (Just (AmendsByCorrection root)) -> Journal.correctionGroup root
+    _ -> const []
 
 
 data DecisionContext = DecisionContext {

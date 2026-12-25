@@ -13,6 +13,7 @@ module Domain.Decision
     , PeriodEffect (..)
     , DecisionInput (..)
     , JournalTarget (..)
+    , entriesToReverse
     , DecisionStatus (..)
     , DecisionReason (..)
     , AccountingDecision

@@ -43,6 +43,7 @@ module Domain.Ingestion
     , findImport
     , allImports
     , allProfiles
+    , findLatestProfile
     , findObservation
     , allObservations
     , findUnresolvedObservations

@@ -24,6 +24,7 @@ module Domain.Master.Counterparty
     , findAllCounterparties
     , CounterpartyProblem (..)
     , findCounterpartyProblem
+    , findUsableCounterpartiesNamed
     , CounterpartyCommand (..)
     , CounterpartyEvent (..)
     , CounterpartyError (..)
@@ -155,6 +156,18 @@ findCounterparty i (CounterpartyState m) = Map.lookup i m
 
 findAllCounterparties :: CounterpartyState -> [Counterparty]
 findAllCounterparties (CounterpartyState m) = Map.elems m
+
+
+{- | 名称（前後の空白を除いて完全一致）が同じ有効な取引先。
+無効化した取引先は新しい記録に使えないので含めない（MS4）。
+-}
+findUsableCounterpartiesNamed :: Text -> CounterpartyState -> [Counterparty]
+findUsableCounterpartiesNamed raw state =
+    [ c
+    | c <- findAllCounterparties state
+    , isActive c
+    , T.strip (counterpartyName (counterpartyContent c)) == T.strip raw
+    ]
 
 
 -- | 新しい記録から参照してよいか（MS4・J13）。取消・訂正が元の参照を引き継ぐときは使わない。
