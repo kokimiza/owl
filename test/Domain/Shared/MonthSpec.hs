@@ -19,6 +19,8 @@ spec = do
         it "tells the first and the last day of a month" $ do
             map isMonthEnd [fromGregorian 2028 2 28, fromGregorian 2028 2 29] `shouldBe` [False, True]
             map isMonthStart [fromGregorian 2028 3 1, fromGregorian 2028 3 2] `shouldBe` [True, False]
+        it "numbers the months without a gap across the year" $
+            monthIndex (fromGregorian 2028 1 1) - monthIndex (fromGregorian 2027 12 31) `shouldBe` 1
     describe "period keys" $ do
         it "covers its month" $ do
             february <- expectJust "a month" (mkPeriodKey 2028 2)
