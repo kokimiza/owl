@@ -16,234 +16,20 @@ where
 import Control.Monad (unless, when)
 import Control.Monad.Except (ExceptT (..), runExceptT, throwError)
 import Control.Monad.IO.Class (liftIO)
-import Crypto.Error (CryptoFailable (..))
 import Crypto.Random (getRandomBytes)
-import Data.Bits (shiftL, shiftR, (.&.), (.|.))
-import Data.ByteArray (ScrubbedBytes)
-import Data.ByteArray.Encoding (Base (Base16), convertToBase)
 import Data.ByteString (ByteString)
 import Data.Foldable (for_, traverse_)
-import Data.Text (Text)
 import Data.UUID.Types (UUID)
 import Data.Word (Word32)
-import System.IO (Handle, hPutBuf)
 
-import Crypto.Hash qualified as Hash
 import Crypto.PubKey.Curve25519 qualified as X
 import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.ByteArray qualified as BA
-import Data.ByteString qualified as BS
-import Data.ByteString.Char8 qualified as BC
-import Data.ByteString.Lazy qualified as LBS
-import Data.Map.Strict qualified as Map
-import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
-import Data.UUID.Types qualified as UUID
 
-import Infrastructure.Crypto
 import Infrastructure.Crypto.KeyStore
-import Infrastructure.DataFile (findDataFile)
-
-
-newtype RecoveryCode = RecoveryCode ScrubbedBytes
-
-
-instance Show RecoveryCode where show _ = "<復旧コード>"
-
-
-instance Eq RecoveryCode where
-    RecoveryCode a == RecoveryCode b = BA.constEq a b
-
-
-uuid :: UUID -> ByteString
-uuid = LBS.toStrict . UUID.toByteString
-
-
--- | 語彙ファイルの場所（'findDataFile'）。見つからなければ、探した場所と対処を示して失敗する。
-dictionaryPath :: IO FilePath
-dictionaryPath =
-    findDataFile "data/bip39-english.txt" >>= \case
-        Right path -> pure path
-        Left candidates ->
-            fail
-                ( "復旧コードの語彙ファイル（data/bip39-english.txt）が見つかりません。探した場所: "
-                    <> unwords candidates
-                    <> "。OWLをインストールするか、cabal run で実行するか、owl_datadir を設定してください。"
-                )
-
-
--- BIP-39 English の 256 bit の乱数と 8 bit のチェックサム。
-newRecoveryCode :: IO RecoveryCode
-newRecoveryCode = do
-    path <- dictionaryPath
-    dictionary <- BC.lines <$> BS.readFile path
-    unless
-        ( length dictionary == 2048
-            && (convertToBase Base16 (Hash.hashWith Hash.SHA256 (BC.unlines dictionary)) :: ByteString)
-                == "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda"
-        )
-        (fail "復旧コードの語彙ファイルが不正")
-    entropy <- getRandomBytes 32 :: IO ScrubbedBytes
-    -- SHA-256 の先頭の 1 バイト（ダイジェストは常に 32 バイト）
-    checksum <-
-        maybe (fail "チェックサムを作れない") (pure . fst) (BS.uncons (BA.convert (Hash.hashWith Hash.SHA256 entropy)))
-    let
-        byte i =
-            if i == 32
-                then fromIntegral checksum
-                else if i < 32 then fromIntegral (BA.index entropy i) else 0 :: Int
-        index n =
-            let
-                (i, bit) = (11 * n) `divMod` 8
-                window = shiftL (byte i) 16 .|. shiftL (byte (i + 1)) 8 .|. byte (i + 2)
-            in
-                shiftR window (13 - bit) .&. 2047
-        vocabulary = Map.fromList (zip [0 ..] dictionary)
-    words' <-
-        maybe
-            (fail "復旧コードの語彙ファイルが不正")
-            pure
-            ( traverse
-                (\n -> (BA.convert :: ByteString -> ScrubbedBytes) <$> Map.lookup (index n) vocabulary)
-                [0 .. 23 :: Int]
-            )
-    pure (RecoveryCode (mconcat (separate words')))
-    where
-        separate [] = []
-        separate (w : ws) = w : concatMap (\word -> [BA.convert (" " :: ByteString), word]) ws
-
-
-readRecoveryCode :: ByteString -> Either String RecoveryCode
-readRecoveryCode input = case BC.words input of
-    ws
-        | length ws == 24 && all (BS.all (\c -> c >= 97 && c <= 122)) ws ->
-            Right (RecoveryCode (BA.convert (BC.unwords ws)))
-    _ -> Left "復旧コードは英小文字の 24 語"
-
-
-displayRecoveryCode :: Handle -> RecoveryCode -> IO ()
-displayRecoveryCode h (RecoveryCode raw) = BA.withByteArray raw (\p -> hPutBuf h p (BA.length raw))
-
-
-{- | 画面に一度だけ示す 24 語（9.8.5）。
-ponytail: 表示のために消去されない 'Text' へ写す。画面のメモリに残るのを避けるなら、描画を ScrubbedBytes から直接行う。
--}
-recoveryWords :: RecoveryCode -> [Text]
-recoveryWords (RecoveryCode raw) = T.words (TE.decodeLatin1 (BA.convert raw))
-
-
--- | @position@ 番目（1 から）の語。
-codeWord :: Int -> RecoveryCode -> Maybe ScrubbedBytes
-codeWord position (RecoveryCode raw) = case drop (position - 1) (zip starts (spaces <> [BA.length raw])) of
-    (start, end) : _ | position >= 1 -> Just (BA.take (end - start) (BA.drop start raw))
-    _ -> Nothing
-    where
-        spaces = [i | i <- [0 .. BA.length raw - 1], BA.index raw i == 32]
-        starts = 0 : map (+ 1) spaces
-
-
-checked :: CryptoFailable a -> Either String a
-checked (CryptoPassed a) = Right a
-checked (CryptoFailed _) = Left "鍵の形式が不正"
-
-
-saveSlot :: KeyStore -> UUID -> UUID -> KeySlot -> ScrubbedBytes -> ExceptT String IO ()
-saveSlot keys repo peer slot value = do
-    before <-
-        ExceptT
-            (fmap (either (const (Left "E-CRY-001 KeyStoreUnavailable")) Right) (readKey keys repo peer slot))
-    case before of
-        Just old -> unless (BA.constEq old value) (throwError "既に異なる鍵が登録されている")
-        Nothing ->
-            ExceptT
-                ( fmap
-                    (either (const (Left "E-CRY-001 KeyStoreUnavailable")) Right)
-                    (writeKey keys repo peer slot value)
-                )
-
-
--- | 復旧パッケージの中身：作成した端末、Organization Root 鍵、その端末の署名公開鍵、版ごとの DEK/EEK。
-data Package = Package UUID ScrubbedBytes ScrubbedBytes [(ScrubbedBytes, ScrubbedBytes)]
-
-
--- | 復旧パッケージの形式。
-sealPackage
-    :: UUID
-    -> UUID
-    -> Ed.SecretKey
-    -> ScrubbedBytes
-    -> ScrubbedBytes
-    -> [(ScrubbedBytes, ScrubbedBytes)]
-    -> IO (Either String ByteString)
-sealPackage repo peer signer code root versions = do
-    salt <- getRandomBytes 16
-    let
-        header = "OWLRPK2" <> uuid repo <> uuid peer <> salt
-        public = Ed.toPublic signer
-        count = fromIntegral (length versions) :: Word32
-        bundle =
-            mconcat
-                ( [ BA.convert
-                        ( BS.pack
-                            [ fromIntegral (count `div` 16777216)
-                            , fromIntegral (count `div` 65536)
-                            , fromIntegral (count `div` 256)
-                            , fromIntegral count
-                            ]
-                        )
-                  , root
-                  , BA.convert public
-                  ]
-                    <> concatMap (\(dek, eek) -> [dek, eek]) versions
-                )
-                :: ScrubbedBytes
-        signed = bundle <> BA.convert (Ed.sign signer public bundle)
-    case deriveRecoveryKey code salt of
-        Left e -> pure (Left e)
-        Right recovery ->
-            fmap (\(nonce, ciphertext) -> header <> nonce <> ciphertext) <$> sealBytes recovery header signed
-
-
-openPackage :: UUID -> ScrubbedBytes -> ByteString -> Either String Package
-openPackage repo code package = do
-    let
-        (header, payload) = BS.splitAt 55 package
-        (nonce, ciphertext) = BS.splitAt 24 payload
-        magic = BS.take 7 header
-    unless'
-        ( BS.length header == 55
-            && BS.take 16 (BS.drop 7 header) == uuid repo
-            && magic == "OWLRPK2"
-        )
-        "復旧パッケージの形式または帳簿が違う"
-    oldPeer <-
-        maybe
-            (Left "復旧元の端末 ID が不正")
-            Right
-            (UUID.fromByteString (LBS.fromStrict (BS.take 16 (BS.drop 23 header))))
-    recovery <- deriveRecoveryKey code (BS.drop 39 header)
-    plain <- openBytes recovery nonce header ciphertext :: Either String ScrubbedBytes
-    let
-        (bundle, signature) = BA.splitAt (BA.length plain - 64) plain
-        at n = BA.take 32 (BA.drop n bundle)
-    (root, publicBytes, versions) <- do
-        let
-            countBytes = BA.convert (BA.take 4 bundle) :: ByteString
-            count =
-                foldl' (\n b -> n * 256 + fromIntegral b) 0 (BS.unpack countBytes) :: Int
-        unless' (count >= 1 && count <= 10000 && BA.length bundle == 68 + 64 * count) "復旧パッケージの形式が違う"
-        pure
-            ( at 4
-            , at 36
-            , [(at (68 + 64 * i), at (100 + 64 * i)) | i <- [0 .. count - 1]]
-            )
-    trusted <- checked (Ed.publicKey publicBytes)
-    proof <- checked (Ed.signature signature)
-    unless' (Ed.verify trusted bundle proof) "復旧パッケージの署名が不正"
-    pure (Package oldPeer root publicBytes versions)
-    where
-        unless' True _ = Right ()
-        unless' False e = Left e
+import Infrastructure.Crypto.Recovery.Code
+import Infrastructure.Crypto.Recovery.Package
+import Infrastructure.Crypto.Recovery.Slot
 
 
 initializeKeys :: KeyStore -> UUID -> UUID -> RecoveryCode -> IO (Either String ByteString)
@@ -312,26 +98,6 @@ rotateKeys keys repo peer (RecoveryCode code) package = runExceptT do
     eek <- freshSlot keys repo peer (EvidenceKey next)
     renewed <- ExceptT (sealPackage repo peer signer code root (versions <> [(dek, eek)]))
     pure (next, renewed)
-
-
-requiredSlot :: KeyStore -> UUID -> UUID -> KeySlot -> ExceptT String IO ScrubbedBytes
-requiredSlot keys repo peer slot =
-    liftIO (readKey keys repo peer slot) >>= \case
-        Left _ -> throwError "E-CRY-001 KeyStoreUnavailable"
-        Right Nothing -> throwError "帳簿の鍵がこの端末に登録されていない"
-        Right (Just key) -> pure key
-
-
--- | 既に登録されていればそれを、なければ新しく作って登録する（中断した更新の再実行）。
-freshSlot :: KeyStore -> UUID -> UUID -> KeySlot -> ExceptT String IO ScrubbedBytes
-freshSlot keys repo peer slot =
-    liftIO (readKey keys repo peer slot) >>= \case
-        Left _ -> throwError "E-CRY-001 KeyStoreUnavailable"
-        Right (Just key) -> pure key
-        Right Nothing -> do
-            key <- liftIO (getRandomBytes 32)
-            saveSlot keys repo peer slot key
-            pure key
 
 
 -- | 復旧コードがパッケージを開け、この端末の鍵と一致すれば、パッケージの最新のデータ鍵の版を返す（鍵は変えない）。

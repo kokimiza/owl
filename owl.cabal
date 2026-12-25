@@ -762,6 +762,9 @@ library
         Infrastructure.Crypto.Envelope.Open
         Infrastructure.Crypto.ObjectFailure
         Infrastructure.Crypto.Recovery
+        Infrastructure.Crypto.Recovery.Code
+        Infrastructure.Crypto.Recovery.Package
+        Infrastructure.Crypto.Recovery.Slot
         Infrastructure.Crypto.RecoveryCheck
         Infrastructure.DataFile
         Infrastructure.Store.Initialize
