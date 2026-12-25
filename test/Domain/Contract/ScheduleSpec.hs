@@ -86,17 +86,20 @@ anyTerms = do
 anyAmendment :: FinancingTerms -> Gen Amendment
 anyAmendment terms = do
     on <- (`addDays` openingOn (opening terms)) <$> choose (0, 1200)
-    Amendment on
-        <$> oneof
-            [ ChangeRate . (/ 10000) . fromInteger <$> choose (0, 1500)
-            , ChangeRepayment . LevelPrincipal . pos <$> choose (1, 5000000)
-            , ( \n months ->
-                    ChangeDueDates (DueDateRule (addDays n on) SameDayOfMonth months 12 NextBusinessDay)
-              )
-                <$> choose (1, 40)
-                <*> choose (1, 6)
-            , Prepay . pos <$> choose (1, 5000000) <*> pure KeepPayment <*> elements [minBound .. maxBound]
-            ]
+    oneof
+        [ TermsAmended on . ChangeRate . (/ 10000) . fromInteger <$> choose (0, 1500)
+        , (\ends -> TermsAmended on (ChangeInterest (Daily OverActualYear ends CountToMovedDate) HalfUp))
+            <$> elements [minBound .. maxBound]
+        , TermsAmended on . ChangeRepayment . LevelPrincipal . pos <$> choose (1, 5000000)
+        , ( \n months ->
+                TermsAmended on . ChangeDueDates $
+                    (DueDateRule (addDays n on) SameDayOfMonth months 12 NextBusinessDay)
+          )
+            <$> choose (1, 40)
+            <*> choose (1, 6)
+        , PrincipalPrepaid on
+            <$> (Prepayment . pos <$> choose (1, 5000000) <*> pure KeepPayment <*> elements [minBound .. maxBound])
+        ]
 
 
 spec :: Spec
@@ -153,13 +156,28 @@ spec = describe "6.34 契約条件の予定表" $ do
     describe "FR-SCH-001 利息の計算の約束" $ do
         it "両端の日の数え方で、利息が一日分ずつ変わる" $
             [ interests (plan (counting (Daily Over365 ends CountToOriginalDate)) {repayment = Bullet} [])
-            | ends <- [ExcludeFirstDay, ExcludeLastDay, IncludeBothOnce, IncludeBothEachPeriod]
+            | ends <- [ExcludeLastDay, ExcludeFirstDay, IncludeBothDays, ExcludeBothDays]
             ]
                 `shouldBe` [ Right [2800, 3100, 3000, 3100]
                            , Right [2800, 3100, 3000, 3100]
-                           , Right [2900, 3100, 3000, 3100]
                            , Right [2900, 3200, 3100, 3200]
+                           , Right [2700, 3000, 2900, 3000]
                            ]
+        it "期間の途中の繰上返済では、利息を次に払うなら期間を分けず、その場で払うなら期間を分けて両端を数える" $ do
+            let
+                -- 3 月は、10 日まで 100 万円、その後は 50 万円
+                counted ends whenPaid =
+                    interests
+                        $ fmap (take 2 . drop 1)
+                        $ plan
+                            (counting (Daily Over365 ends CountToOriginalDate)) {repayment = Bullet}
+                            [PrincipalPrepaid (day 2027 3 10) (Prepayment (pos 500000) KeepPayment whenPaid)]
+            map (`counted` PayOnNextDue) [ExcludeLastDay, ExcludeFirstDay, IncludeBothDays, ExcludeBothDays]
+                `shouldBe` map Right [[0, 2050], [0, 2050], [0, 2150], [0, 2000]]
+            map
+                (`counted` PayWithPrepayment)
+                [ExcludeLastDay, ExcludeFirstDay, IncludeBothDays, ExcludeBothDays]
+                `shouldBe` map Right [[1000, 1050], [1000, 1050], [1100, 1100], [900, 1000]]
         it "うるう年に属する日だけを 366 日で割る" $ do
             let
                 overYear basis =
@@ -234,16 +252,26 @@ spec = describe "6.34 契約条件の予定表" $ do
                 `shouldBe` Right [day 2027 1 31, day 2027 2 28, day 2027 3 31]
     describe "FR-SCH-005 条件の変更と繰上返済" $ do
         it "期間の途中の利率の変更は、適用開始日から新しい利率で数える" $
-            interests (plan loan {repayment = Bullet} [Amendment (day 2027 3 11) (ChangeRate (730 / 10000))])
+            interests (plan loan {repayment = Bullet} [TermsAmended (day 2027 3 11) (ChangeRate (730 / 10000))])
                 -- 3 月は 10 日が 100 円、21 日が 200 円
                 `shouldBe` Right [2800, 5200, 6000, 6200]
+        it "利息の約束の変更は、適用開始日以後に始まる期間から使い、途中の期間は元の約束で数え終える" $ do
+            let
+                bothEnds = ChangeInterest (Daily Over365 IncludeBothDays CountToOriginalDate) Down
+                changedOn on terms = interests (plan terms {repayment = Bullet} [TermsAmended on bothEnds])
+            interests (plan loan {repayment = Bullet} []) `shouldBe` Right [2800, 3100, 3000, 3100]
+            changedOn (day 2027 3 10) loan `shouldBe` Right [2800, 3100, 3100, 3200]
+            changedOn (day 2027 3 31) loan `shouldBe` Right [2800, 3100, 3100, 3200]
+            changedOn (day 2027 4 1) loan `shouldBe` Right [2800, 3100, 3000, 3200]
+            -- 先払いでは、期日に払う利息が、その日から始まる期間のもの
+            changedOn (day 2027 3 31) inAdvance `shouldBe` Right [2800, 3100, 3100, 3200, 0]
         it "繰上返済で毎回の額を保つと、回数が減る" $
             fmap
                 (map figures)
-                (plan loan [Amendment (day 2027 2 28) (Prepay (pos 500000) KeepPayment PayOnNextDue)])
+                (plan loan [PrincipalPrepaid (day 2027 2 28) (Prepayment (pos 500000) KeepPayment PayOnNextDue)])
                 `shouldBe` Right
                     [ (Installment 1, day 2027 2 28, 250000, 2800, 750000)
-                    , (Prepayment 1, day 2027 2 28, 500000, 0, 250000)
+                    , (PrepaymentLine 1, day 2027 2 28, 500000, 0, 250000)
                     , (Installment 2, day 2027 3 31, 250000, 775, 0)
                     ]
         it "繰上返済で毎回の額を減らすと、回数は変わらない" $
@@ -251,11 +279,12 @@ spec = describe "6.34 契約条件の予定表" $ do
                 (map figures)
                 ( plan
                     loan
-                    [Amendment (day 2027 2 28) (Prepay (pos 300000) (ReducePayment (pos 150000)) PayOnNextDue)]
+                    [ PrincipalPrepaid (day 2027 2 28) (Prepayment (pos 300000) (ReducePayment (pos 150000)) PayOnNextDue)
+                    ]
                 )
                 `shouldBe` Right
                     [ (Installment 1, day 2027 2 28, 250000, 2800, 750000)
-                    , (Prepayment 1, day 2027 2 28, 300000, 0, 450000)
+                    , (PrepaymentLine 1, day 2027 2 28, 300000, 0, 450000)
                     , (Installment 2, day 2027 3 31, 150000, 1395, 300000)
                     , (Installment 3, day 2027 4 30, 150000, 900, 150000)
                     , (Installment 4, day 2027 5 31, 150000, 465, 0)
@@ -265,42 +294,44 @@ spec = describe "6.34 契約条件の予定表" $ do
                 prepaid whenPaid =
                     fmap
                         (map figures . take 3)
-                        (plan loan [Amendment (day 2027 3 10) (Prepay (pos 250000) KeepPayment whenPaid)])
+                        (plan loan [PrincipalPrepaid (day 2027 3 10) (Prepayment (pos 250000) KeepPayment whenPaid)])
             prepaid PayWithPrepayment
                 `shouldBe` Right
                     [ (Installment 1, day 2027 2 28, 250000, 2800, 750000)
-                    , (Prepayment 1, day 2027 3 10, 250000, 750, 500000)
+                    , (PrepaymentLine 1, day 2027 3 10, 250000, 750, 500000)
                     , (Installment 2, day 2027 3 31, 250000, 1050, 250000)
                     ]
             prepaid PayOnNextDue
                 `shouldBe` Right
                     [ (Installment 1, day 2027 2 28, 250000, 2800, 750000)
-                    , (Prepayment 1, day 2027 3 10, 250000, 0, 500000)
+                    , (PrepaymentLine 1, day 2027 3 10, 250000, 0, 500000)
                     , (Installment 2, day 2027 3 31, 250000, 1800, 250000)
                     ]
         it "全額の繰上返済で予定は終わる" $
             fmap
                 (map figures)
-                (plan loan [Amendment (day 2027 2 28) (Prepay (pos 750000) KeepPayment PayWithPrepayment)])
+                (plan loan [PrincipalPrepaid (day 2027 2 28) (Prepayment (pos 750000) KeepPayment PayWithPrepayment)])
                 `shouldBe` Right
-                    [(Installment 1, day 2027 2 28, 250000, 2800, 750000), (Prepayment 1, day 2027 2 28, 750000, 0, 0)]
+                    [ (Installment 1, day 2027 2 28, 250000, 2800, 750000)
+                    , (PrepaymentLine 1, day 2027 2 28, 750000, 0, 0)
+                    ]
         it "期間の途中で全額を返すと、次の期日がないので利息も同時に払う" $
             fmap
                 (map figures)
-                (plan loan [Amendment (day 2027 3 10) (Prepay (pos 750000) KeepPayment PayOnNextDue)])
+                (plan loan [PrincipalPrepaid (day 2027 3 10) (Prepayment (pos 750000) KeepPayment PayOnNextDue)])
                 `shouldBe` Right
                     [ (Installment 1, day 2027 2 28, 250000, 2800, 750000)
-                    , (Prepayment 1, day 2027 3 10, 750000, 750, 0)
+                    , (PrepaymentLine 1, day 2027 3 10, 750000, 750, 0)
                     ]
         it "期日を二度置き換えても、番号は重ならない" $
             fmap
                 (map lineKey)
                 ( plan
                     loan
-                    [ Amendment
+                    [ TermsAmended
                         (day 2027 3 1)
                         (ChangeDueDates (DueDateRule (day 2027 6 15) SameDayOfMonth 3 2 KeepDueDate))
-                    , Amendment
+                    , TermsAmended
                         (day 2027 7 1)
                         (ChangeDueDates (DueDateRule (day 2027 8 15) SameDayOfMonth 1 2 KeepDueDate))
                     ]
@@ -311,7 +342,7 @@ spec = describe "6.34 契約条件の予定表" $ do
                 (map lineKey)
                 ( plan
                     loan
-                    [ Amendment
+                    [ TermsAmended
                         (day 2027 3 1)
                         (ChangeDueDates (DueDateRule (day 2027 6 15) SameDayOfMonth 3 2 KeepDueDate))
                     ]
@@ -320,15 +351,15 @@ spec = describe "6.34 契約条件の予定表" $ do
         it "先払いの繰上返済は、期日にだけ受け付け、次の期間の利息を減らす" $ do
             fmap
                 (map figures . take 3)
-                (plan inAdvance [Amendment (day 2027 2 28) (Prepay (pos 250000) KeepPayment PayOnNextDue)])
+                (plan inAdvance [PrincipalPrepaid (day 2027 2 28) (Prepayment (pos 250000) KeepPayment PayOnNextDue)])
                 `shouldBe` Right
                     [ (OpeningInterest, day 2027 1 31, 0, 2800, 1000000)
-                    , (Prepayment 1, day 2027 2 28, 250000, 0, 750000)
+                    , (PrepaymentLine 1, day 2027 2 28, 250000, 0, 750000)
                     , (Installment 1, day 2027 2 28, 250000, 1550, 500000)
                     ]
-            plan inAdvance [Amendment (day 2027 3 10) (Prepay (pos 250000) KeepPayment PayOnNextDue)]
+            plan inAdvance [PrincipalPrepaid (day 2027 3 10) (Prepayment (pos 250000) KeepPayment PayOnNextDue)]
                 `shouldRejectWith` AdvanceInterestAlreadyPaid (day 2027 3 10)
-            plan inAdvance [Amendment (day 2027 3 10) (ChangeRate 0)]
+            plan inAdvance [TermsAmended (day 2027 3 10) (ChangeRate 0)]
                 `shouldRejectWith` AdvanceInterestAlreadyPaid (day 2027 3 10)
     describe "FR-SCH-001 受け付けない条件" $ do
         let
@@ -337,7 +368,7 @@ spec = describe "6.34 契約条件の予定表" $ do
             plan (level 2800) [] `shouldRejectWith` PrincipalNotReduced (Installment 1)
             shouldAccept (plan (level 4000) [])
         it "PS4 利率の変更で元本が減らなくなる変更を拒否する" $
-            plan (level 4000) [Amendment (day 2027 3 1) (ChangeRate (1 / 10))]
+            plan (level 4000) [TermsAmended (day 2027 3 1) (ChangeRate (1 / 10))]
                 `shouldRejectWith` PrincipalNotReduced (Installment 2)
         it "条件の誤りを拒否する" $
             for_
@@ -357,21 +388,21 @@ spec = describe "6.34 契約条件の予定表" $ do
                 \(terms, expected) -> plan terms [] `shouldRejectWith` expected
         it "変更の誤りを拒否する" $ do
             let
-                prepay amount effect = Prepay (pos amount) effect PayOnNextDue
+                prepay amount effect = Prepayment (pos amount) effect PayOnNextDue
             for_
-                [ ([Amendment (day 2027 1 30) (ChangeRate 0)], AmendmentBeforeOpening (day 2027 1 30))
+                [ ([TermsAmended (day 2027 1 30) (ChangeRate 0)], AmendmentBeforeOpening (day 2027 1 30))
                 ,
-                    ( [Amendment (day 2027 4 1) (ChangeRate 0), Amendment (day 2027 3 1) (ChangeRate 0)]
+                    ( [TermsAmended (day 2027 4 1) (ChangeRate 0), TermsAmended (day 2027 3 1) (ChangeRate 0)]
                     , AmendmentOutOfOrder (day 2027 3 1)
                     )
-                , ([Amendment (day 2027 3 1) (ChangeRate (-1))], NegativeRate (day 2027 3 1))
+                , ([TermsAmended (day 2027 3 1) (ChangeRate (-1))], NegativeRate (day 2027 3 1))
                 ,
-                    ( [Amendment (day 2027 2 28) (prepay 750001 KeepPayment)]
+                    ( [PrincipalPrepaid (day 2027 2 28) (prepay 750001 KeepPayment)]
                     , PrepaymentExceedsPrincipal (day 2027 2 28) (yen 750000)
                     )
-                , ([Amendment (day 2027 6 1) (prepay 1 KeepPayment)], NothingLeftToAmend (day 2027 6 1))
+                , ([PrincipalPrepaid (day 2027 6 1) (prepay 1 KeepPayment)], NothingLeftToAmend (day 2027 6 1))
                 ,
-                    ( [Amendment (day 2027 3 1) (ChangeDueDates (dueDates loan))]
+                    ( [TermsAmended (day 2027 3 1) (ChangeDueDates (dueDates loan))]
                     , NewDueBeforeAmendment (day 2027 2 28)
                     )
                 ]
@@ -379,12 +410,12 @@ spec = describe "6.34 契約条件の予定表" $ do
             -- 2027-03-13 は土曜日で、前営業日は適用開始日より前になる
             plan
                 loan
-                [ Amendment
+                [ TermsAmended
                     (day 2027 3 13)
                     (ChangeDueDates (DueDateRule (day 2027 3 13) SameDayOfMonth 1 2 PreviousBusinessDay))
                 ]
                 `shouldRejectWith` NewDueBeforeAmendment (day 2027 3 12)
-            plan loan {repayment = Bullet} [Amendment (day 2027 2 28) (prepay 1 (ReducePayment (pos 1)))]
+            plan loan {repayment = Bullet} [PrincipalPrepaid (day 2027 2 28) (prepay 1 (ReducePayment (pos 1)))]
                 `shouldRejectWith` NoPaymentToReduce (day 2027 2 28)
     describe "性質" $ do
         it "PS1 元本の合計は当初の元本に等しく、残りは負にならず、最終回で 0 になる" $
@@ -415,7 +446,7 @@ spec = describe "6.34 契約条件の予定表" $ do
                         conjoin
                             [ (minor (interestAmount l), roundingResult (calculation l))
                                 === calculateRounding
-                                    (rounding (interest terms))
+                                    (method (roundingResult (calculation l)))
                                     ( sum
                                         [ toRational (minor (segmentPrincipal s)) * segmentRate s * yearFraction s
                                         | s <- segments (calculation l)

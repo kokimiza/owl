@@ -23,7 +23,9 @@ module Domain.Contract.Schedule
     , InterestTiming (..)
     , PrepaymentInterest (..)
     , Amendment (..)
+    , effectiveOn
     , TermsChange (..)
+    , Prepayment (..)
     , PrepaymentEffect (..)
     , BusinessCalendar
     , LineKey (..)
@@ -153,16 +155,16 @@ data DailyBasis
     deriving stock (Bounded, Data, Enum, Eq, Generic, Ord, Show)
 
 
--- | 利息の期間の両端の日の数え方。
+-- | 利息の期間ごとの、両端の日の数え方。
 data BoundaryDays
-    = -- | 片端：初日を数えない
-      ExcludeFirstDay
-    | -- | 片端：最終日を数えない
+    = -- | 初日算入・最終日不算入
       ExcludeLastDay
-    | -- | 両端：実行日と返済日の両方を数え、途中の期日は一度だけ数える
-      IncludeBothOnce
-    | -- | 両端：期間ごとに両端を数える（途中の期日は二度数える）
-      IncludeBothEachPeriod
+    | -- | 初日不算入・最終日算入
+      ExcludeFirstDay
+    | -- | 両端入。途中の期日は、前の期間と次の期間の両方で数える
+      IncludeBothDays
+    | -- | 両端落
+      ExcludeBothDays
     deriving stock (Bounded, Data, Enum, Eq, Generic, Ord, Show)
 
 
@@ -175,9 +177,18 @@ data InterestTiming = InArrears | InAdvance
     deriving stock (Bounded, Data, Enum, Eq, Generic, Ord, Show)
 
 
--- | 条件の変更。記録した順で、適用開始日は後戻りしない。
-data Amendment = Amendment {effectiveOn :: Day, change :: TermsChange}
+-- | 予定を変える記録。記録した順で、日付は後戻りしない。
+data Amendment
+    = -- | 適用開始日と、変える条件
+      TermsAmended Day TermsChange
+    | PrincipalPrepaid Day Prepayment
     deriving stock (Data, Eq, Generic, Show)
+
+
+effectiveOn :: Amendment -> Day
+effectiveOn = \case
+    TermsAmended day _ -> day
+    PrincipalPrepaid day _ -> day
 
 
 data TermsChange
@@ -185,7 +196,18 @@ data TermsChange
     | ChangeRepayment RepaymentMethod
     | -- | 適用開始日以後の回を、新しい期日の列に置き換える
       ChangeDueDates DueDateRule
-    | Prepay Positive PrepaymentEffect PrepaymentInterest
+    | {- | 利息の数え方と端数処理。適用開始日以後に始まる利息の期間から使い、
+      途中の期間は元の約束のまま数え終える
+      -}
+      ChangeInterest DayCount RoundingMethod
+    deriving stock (Data, Eq, Generic, Show)
+
+
+data Prepayment = Prepayment {
+    prepaidAmount :: Positive
+    , prepaymentEffect :: PrepaymentEffect
+    , prepaymentInterest :: PrepaymentInterest
+    }
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -213,8 +235,8 @@ data LineKey
     = -- | 先払いの利息のうち、実行日に払う分
       OpeningInterest
     | Installment Int
-    | -- | 何件目の条件の変更による繰上返済か
-      Prepayment Int
+    | -- | 何件目の変更の記録による繰上返済か
+      PrepaymentLine Int
     deriving stock (Data, Eq, Generic, Ord, Show)
 
 
@@ -300,10 +322,12 @@ deriveSchedule calendar terms amendments = do
             Progress {
                 balance = minor (openingAmount (opening terms))
                 , accruedTo = openingOn (opening terms)
-                , startOfAccrual = OpeningDay
+                , startOfAccrual = PeriodStart
                 , carried = []
                 , knownRates = toList (rates terms)
                 , method' = repayment terms
+                , convention = interest terms
+                , nextConvention = interest terms
                 , months = dueDates terms
                 , upcoming = dues
                 , nextNumber = 1 + numberOfDues (dueDates terms)
@@ -328,7 +352,12 @@ data Due = Due {
 
 
 -- | 次に数える利息の期間が、どこから始まるか。両端を数える約束で、最初の日を数えるかが変わる。
-data StartOfAccrual = OpeningDay | PeriodStart | WithinPeriod
+data StartOfAccrual = PeriodStart | WithinPeriod
+    deriving stock Eq
+
+
+-- | 数え終える日で利息の期間が終わるか、次の期日まで続くか。
+data PeriodEnd = EndsPeriod | Continues
     deriving stock Eq
 
 
@@ -341,6 +370,9 @@ data Progress = Progress {
     -- ^ 次の期日に払う、期間の途中までの利息
     , knownRates :: [(Day, Rational)]
     , method' :: RepaymentMethod
+    , convention :: InterestConvention
+    , nextConvention :: InterestConvention
+    -- ^ 次に始まる利息の期間から使う約束
     , months :: DueDateRule
     -- ^ 月割の区切りになる期日の規則
     , upcoming :: [Due]
@@ -364,7 +396,7 @@ planFrom calendar terms = go
             ([], _) -> Right []
             (due : _, (number, amendment) : rest)
                 | effectiveOn amendment < movedDate due
-                    || (effectiveOn amendment == movedDate due && comesBeforeLine (change amendment)) -> do
+                    || (effectiveOn amendment == movedDate due && comesBeforeLine amendment) -> do
                     (made, after) <- amend calendar terms number amendment due now
                     (made <>) <$> go after rest
             (due : later, _) -> do
@@ -373,7 +405,7 @@ planFrom calendar terms = go
         -- 条件の変更はその日の回から効く。繰上返済は、その日の回を払った後の元本に充てる。
         -- 先払いでは、その日の回で次の期間の利息を払うので、先に充てる
         comesBeforeLine = \case
-            Prepay {} -> timing (interest terms) == InAdvance
+            PrincipalPrepaid _ _ -> timing (interest terms) == InAdvance
             _ -> True
 
 
@@ -382,8 +414,8 @@ installment
 installment terms due later now = case timing (interest terms) of
     InArrears -> do
         let
-            parts = carried now <> accrue terms (accrualDate terms due) now
-            (charged, figure) = roundInterest terms parts
+            parts = carried now <> accrue terms EndsPeriod (accrualDate now due) now
+            (charged, figure) = roundInterest now parts
         repaid <- principalPart charged
         let
             left = balance now - repaid
@@ -391,8 +423,9 @@ installment terms due later now = case timing (interest terms) of
             ( line repaid charged left (LineCalculation parts figure)
             , now {
                 balance = left
-                , accruedTo = accrualDate terms due
+                , accruedTo = accrualDate now due
                 , startOfAccrual = PeriodStart
+                , convention = nextConvention now
                 , carried = []
                 , upcoming = later
                 }
@@ -403,13 +436,13 @@ installment terms due later now = case timing (interest terms) of
             after =
                 now {
                     balance = balance now - repaid
-                    , accruedTo = accrualDate terms due
+                    , accruedTo = accrualDate now due
                     , startOfAccrual = PeriodStart
                     , upcoming = later
                     }
         Right case later of
             next : _ -> interestAhead terms key (movedDate due, uncertain due) repaid next after
-            [] -> (line repaid 0 0 (LineCalculation [] (snd (roundInterest terms []))), after)
+            [] -> (line repaid 0 0 (LineCalculation [] (snd (roundInterest now []))), after)
     where
         key = Installment (dueNumber due)
         money = Money (currency (openingAmount (opening terms)))
@@ -442,8 +475,8 @@ interestAhead terms key (day, unsure) repaid next now =
     )
     where
         money = Money (currency (openingAmount (opening terms)))
-        parts = accrue terms (accrualDate terms next) now
-        (charged, figure) = roundInterest terms parts
+        parts = accrue terms EndsPeriod (accrualDate now next) now
+        (charged, figure) = roundInterest now parts
 
 
 amend
@@ -454,14 +487,20 @@ amend
     -> Due
     -> Progress
     -> Either ScheduleError ([PlannedLine], Progress)
-amend calendar terms number (Amendment day change') due now = case change' of
-    ChangeRate rate -> do
+amend calendar terms number amendment due now = case amendment of
+    TermsAmended _ (ChangeRate rate) -> do
         onlyOnDueDate
         Right ([], now {knownRates = takeWhile ((< day) . fst) (knownRates now) <> [(day, rate)]})
-    ChangeRepayment method
+    TermsAmended _ (ChangeRepayment method)
         | LevelPayment _ <- method, advance -> Left LevelPaymentInAdvance
         | otherwise -> Right ([], now {method' = method})
-    ChangeDueDates rule
+    TermsAmended _ (ChangeInterest count rounding') ->
+        let
+            agreed = (convention now) {dayCount = count, rounding = rounding'}
+        in
+            -- 先払いでは、この後の回から始まる期間の利息を払う
+            Right ([], now {convention = if advance then agreed else convention now, nextConvention = agreed})
+    TermsAmended _ (ChangeDueDates rule)
         | advance -> Left (AdvanceInterestAlreadyPaid day)
         | first : _ <- replaced, movedDate first < day -> Left (NewDueBeforeAmendment (movedDate first))
         | otherwise ->
@@ -473,7 +512,7 @@ amend calendar terms number (Amendment day change') due now = case change' of
                     , nextNumber = nextNumber now + numberOfDues rule
                     }
                 )
-    Prepay amount effect whenPaid -> do
+    PrincipalPrepaid _ (Prepayment amount effect whenPaid) -> do
         onlyOnDueDate
         let
             paid = minor (toMoney amount)
@@ -485,14 +524,17 @@ amend calendar terms number (Amendment day change') due now = case change' of
             (ReducePayment each, LevelPrincipal _) -> Right (LevelPrincipal each)
             (ReducePayment _, Bullet) -> Left (NoPaymentToReduce day)
         let
-            parts = if advance then [] else carried now <> accrue terms until' now
+            parts =
+                if advance
+                    then []
+                    else carried now <> accrue terms (if payNow then EndsPeriod else Continues) until' now
             -- すべて返すなら次の期日がないので、利息も同時に払う
             payNow = whenPaid == PayWithPrepayment || left == 0
             settled = if payNow then parts else []
-            (charged, figure) = roundInterest terms settled
+            (charged, figure) = roundInterest now settled
             line =
                 PlannedLine
-                    (Prepayment number)
+                    (PrepaymentLine number)
                     day
                     False
                     amountPaid
@@ -509,12 +551,14 @@ amend calendar terms number (Amendment day change') due now = case change' of
                     after {
                         accruedTo = until'
                         , startOfAccrual = if payNow then PeriodStart else WithinPeriod
+                        , convention = if payNow then nextConvention now else convention now
                         , carried = if payNow then [] else parts
                         }
             )
     where
-        replaced = case change' of
-            ChangeDueDates rule -> duesFrom calendar (nextNumber now) rule
+        day = effectiveOn amendment
+        replaced = case amendment of
+            TermsAmended _ (ChangeDueDates rule) -> duesFrom calendar (nextNumber now) rule
             _ -> []
         advance = timing (interest terms) == InAdvance
         money = Money (currency (openingAmount (opening terms)))
@@ -522,27 +566,27 @@ amend calendar terms number (Amendment day change') due now = case change' of
             | advance && day /= movedDate due = Left (AdvanceInterestAlreadyPaid day)
             | otherwise = Right ()
         -- 期日が休日で動いた前後の数日は、利息を数える期間の外に出ることがある
-        until' = max (accruedTo now) (min day (accrualDate terms due))
+        until' = max (accruedTo now) (min day (accrualDate now due))
 
 
-roundInterest :: FinancingTerms -> [InterestSegment] -> (Integer, RoundingResult)
-roundInterest terms parts =
+roundInterest :: Progress -> [InterestSegment] -> (Integer, RoundingResult)
+roundInterest now parts =
     calculateRounding
-        (rounding (interest terms))
+        (rounding (convention now))
         (sum [toRational (minor (segmentPrincipal s)) * segmentRate s * yearFraction s | s <- parts])
 
 
 -- | 利息をどの日まで数えるか。月割は日数を数えないので、期日が動いても変わらない。
-accrualDate :: FinancingTerms -> Due -> Day
-accrualDate terms due = case dayCount (interest terms) of
+accrualDate :: Progress -> Due -> Day
+accrualDate now due = case dayCount (convention now) of
     Daily _ _ CountToMovedDate -> movedDate due
     Daily _ _ CountToOriginalDate -> originalDate due
     Monthly _ -> originalDate due
 
 
 -- | 前に数え終えた日から指定の日までの利息を、利率が同じ区間に分ける。
-accrue :: FinancingTerms -> Day -> Progress -> [InterestSegment]
-accrue terms end now = case dayCount (interest terms) of
+accrue :: FinancingTerms -> PeriodEnd -> Day -> Progress -> [InterestSegment]
+accrue terms ending end now = case dayCount (convention now) of
     Daily basis ends _ ->
         [ segment basis rate 0 (daysIn a b)
         | (a, b, rate) <- spans (addDays 1) (firstCounted ends) (lastCounted ends)
@@ -556,12 +600,15 @@ accrue terms end now = case dayCount (interest terms) of
         ]
     where
         start = accruedTo now
-        firstCounted ends
-            | ends == ExcludeLastDay = start
-            | ends == IncludeBothOnce && startOfAccrual now == OpeningDay = start
-            | ends == IncludeBothEachPeriod && startOfAccrual now /= WithinPeriod = start
-            | otherwise = addDays 1 start
-        lastCounted ends = if ends == ExcludeLastDay then addDays (-1) end else end
+        -- 期間を途中で分けた日は、初日を数える約束なら後ろの、数えない約束なら前の区間で一度だけ数える
+        firstCounted ends = case ends of
+            ExcludeLastDay -> start
+            IncludeBothDays | startOfAccrual now == PeriodStart -> start
+            _ -> addDays 1 start
+        lastCounted ends = case ends of
+            ExcludeLastDay -> addDays (-1) end
+            ExcludeBothDays | ending == EndsPeriod -> addDays (-1) end
+            _ -> end
         segment basis rate whole (ordinary, leap) =
             InterestSegment
                 (Money (currency (openingAmount (opening terms))) (balance now))
@@ -697,9 +744,11 @@ validateAmendments terms amendments =
             )
             (zip amendments (drop 1 amendments))
     where
-        validateOne (Amendment day change') =
-            check (openingOn (opening terms) <= day) (AmendmentBeforeOpening day) *> case change' of
-                ChangeRate rate -> check (rate >= 0) (NegativeRate day)
-                ChangeDueDates rule ->
+        validateOne amendment =
+            check (openingOn (opening terms) <= day) (AmendmentBeforeOpening day) *> case amendment of
+                TermsAmended _ (ChangeRate rate) -> check (rate >= 0) (NegativeRate day)
+                TermsAmended _ (ChangeDueDates rule) ->
                     validateDueDates rule *> check (day <= firstDueOn rule) (NewDueBeforeAmendment (firstDueOn rule))
                 _ -> ok ()
+            where
+                day = effectiveOn amendment
