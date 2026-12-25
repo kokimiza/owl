@@ -66,5 +66,48 @@
       "report": "Text"
     },
     "text": "Report {report} was not found. List the reports with owl report list."
+  },
+  "asApproved": {
+    "$params": {
+      "tx": "Text"
+    },
+    "text": "The list below is what the book held when the approval was recorded ({tx}). Later records do not change it."
+  },
+  "sinceHeading": {
+    "text": "Changed after the approval was recorded (not in the list above)"
+  },
+  "moved": {
+    "$params": {
+      "event": "Text",
+      "new": "Text",
+      "old": "Text"
+    },
+    "text": "  {event}: the date it occurred was changed from {old} to {new}"
+  },
+  "retracted": {
+    "$params": {
+      "event": "Text"
+    },
+    "text": "  {event}: retracted"
+  },
+  "revised": {
+    "$params": {
+      "event": "Text"
+    },
+    "text": "  {event}: revised, the date it occurred is the same"
+  },
+  "found": {
+    "$params": {
+      "date": "Text",
+      "event": "Text",
+      "relation": "Text"
+    },
+    "text": "  {event}: now falls in the range too ({relation} {date})"
+  },
+  "notReproduced": {
+    "$params": {
+      "report": "Text"
+    },
+    "text": "The book as of the approval of {report} cannot be rebuilt from the history. Run owl doctor to check the records."
   }
 }

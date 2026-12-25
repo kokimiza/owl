@@ -39,7 +39,7 @@ spec = describe "subsequentEvents" $ do
             sc <- scenario
             purchaseFact <- expectResolved (resolveFact (bookFacts (scState sc)) (scPurchaseFact sc))
             (frozen, i) <- finalized BalanceSheet (scState sc)
-            subsequentEvents i (committedState frozen)
+            subsequentEvents [] i (committedState frozen)
                 `shouldSatisfy` \case
                     Right view ->
                         approvedOn view == Nothing
@@ -52,13 +52,9 @@ spec = describe "subsequentEvents" $ do
                         (committedState frozen)
                         (ApproveReportRequest (responseReport (committedResponse frozen)) (fromGregorian 2027 2 15))
                     )
-            case subsequentEvents i (committedState approved) of
-                Right view -> do
-                    balanceSheetDate view `shouldBe` fromGregorian 2027 1 31
-                    approvedOn view `shouldBe` Just (fromGregorian 2027 2 15)
-                    subsequent view `shouldBe` [OccurredAfter purchaseFact (fromGregorian 2027 2 10)]
-                Left e -> expectationFailure (show e)
+            -- 承認の時点を履歴から再現できなければ、今の内容で代えずに断る
+            subsequentEvents [] i (committedState approved) `shouldBe` Left (ApprovalNotReproduced i)
     it "rejects a report without a balance sheet" $ do
         sc <- scenario
         (frozen, i) <- finalized TrialBalance (scState sc)
-        subsequentEvents i (committedState frozen) `shouldBe` Left (NotABalanceSheet i)
+        subsequentEvents [] i (committedState frozen) `shouldBe` Left (NotABalanceSheet i)

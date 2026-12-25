@@ -61,14 +61,14 @@ import Query.CorrectionView (correctionTiming)
 import Query.Diff (DiffError (DiffHistory))
 import Query.Explanation (entitySummary, explainBalance, explainDecision, explainEntity)
 import Query.FinancialView
-import Query.History (RecordedAt (..), asRecordedAt, knowledgeAt)
+import Query.History (RecordedAt (..), asRecordedAt, historyAt, knowledgeAt)
 import Query.PreservationView
 import Query.RecordSearch
 import Query.Reference (resolveReference)
 import Query.ReportLineageView (reportLineageView)
 import Query.ScheduleView (ScheduleView, matchingSchedules, scheduleViews, viewContract)
 import Query.StatementTable (statementTable)
-import Query.SubsequentEventView (subsequentEvents)
+import Query.SubsequentEventView (SubsequentEventView (knownThrough), subsequentEvents)
 import Query.TaxAssessmentView (TaxAssessmentView (viewAssessment), taxAssessmentViews)
 import Query.Traceability
 
@@ -293,8 +293,13 @@ answer lang now root book = \case
                 Right (foldMap (presentReportLineage lang state) (reportLineageView i (bookReports state)))
             SubsequentTo wanted -> do
                 i <- named (resolveReport (bookReports state) wanted)
-                view <- first (pure . presentSubsequentError lang state) (subsequentEvents i state)
-                p <- projection
+                view <-
+                    first (pure . presentSubsequentError lang state) (subsequentEvents (openedTxHistory book) i state)
+                -- 一覧の内容も、一覧を作った時点のものを示す
+                let
+                    asApproved = maybe Right (historyAt . AtTransaction) (knownThrough view) (openedTxHistory book)
+                p <-
+                    either (const projection) (first (pure . presentTraceError lang state) . projectTrace) asApproved
                 Right (presentSubsequentEvents lang state p i view)
             PreservationStatus wanted name -> do
                 range <- traverse period name

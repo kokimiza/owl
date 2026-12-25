@@ -3,12 +3,13 @@ module Query.History
     ( RecordedAt (..)
     , HistoryError (..)
     , asRecordedAt
+    , historyAt
     , KnownFact (..)
     , knowledgeAt
     )
 where
 
-import Control.Monad (foldM)
+import Control.Monad (foldM, (<=<))
 import Data.Bifunctor (first)
 import Data.Foldable (toList)
 import Data.Time.Calendar (Day)
@@ -38,8 +39,16 @@ data HistoryError
 
 
 asRecordedAt :: RecordedAt -> [(TxHeader, [DomainEvent])] -> Either HistoryError BookState
-asRecordedAt (AtTime _) [] = Right emptyBookState
-asRecordedAt point history = do
+asRecordedAt point = foldM replay emptyBookState <=< historyAt point
+    where
+        replay state (h, es) = first InvalidTransaction (replayTransaction h es state)
+
+
+-- | その時点までの Tx（指定した Tx とその祖先、または時刻までに記録したもの）。親が先。
+historyAt
+    :: RecordedAt -> [(TxHeader, [DomainEvent])] -> Either HistoryError [(TxHeader, [DomainEvent])]
+historyAt (AtTime _) [] = Right []
+historyAt point history = do
     selected <- case point of
         AtTransaction target | Map.notMember target events -> Left (UnknownTransaction target)
         _ -> do
@@ -50,10 +59,9 @@ asRecordedAt point history = do
     lineage <- case [h | (h, _) <- history, Set.member (txId h) selected] of
         [] -> Right []
         headers -> lineageOrder <$> first InvalidLineage (linearize headers)
-    foldM replay emptyBookState lineage
+    pure [(h, Map.findWithDefault [] (txId h) events) | h <- lineage]
     where
         events = Map.fromList [(txId h, es) | (h, es) <- history]
-        replay state h = first InvalidTransaction (replayTransaction h (Map.findWithDefault [] (txId h) events) state)
         includeAncestors h ids
             | Set.member (txId h) ids = foldr Set.insert ids (txParents (txLink h))
             | otherwise = ids

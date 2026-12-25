@@ -46,6 +46,13 @@ data SubsequentText
     | NotClassifiedNote
     | NotBalanceSheet Text
     | MissingReport Text
+    | AsApprovedNote Text
+    | SinceHeading
+    | MovedLine Text Text Text
+    | RetractedLine Text
+    | RevisedLine Text
+    | FoundLine Text Text Text
+    | NotReproduced Text
     deriving stock (Eq, Show)
 
 
@@ -68,5 +75,12 @@ subsequentText lang = \case
     NotClassifiedNote -> notClassified locale
     NotBalanceSheet a -> notBalanceSheet locale a
     MissingReport a -> missing locale a
+    AsApprovedNote a -> asApproved locale a
+    SinceHeading -> sinceHeading locale
+    MovedLine a b c -> moved locale a b c
+    RetractedLine a -> retracted locale a
+    RevisedLine a -> revised locale a
+    FoundLine a b c -> found locale a b c
+    NotReproduced a -> notReproduced locale a
     where
         locale = localeOf lang

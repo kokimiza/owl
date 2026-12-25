@@ -66,5 +66,48 @@
       "report": "Text"
     },
     "text": "報告版 {report} が見つかりません。owl report list で一覧を確かめてください。"
+  },
+  "asApproved": {
+    "$params": {
+      "tx": "Text"
+    },
+    "text": "次の一覧は、承認を記録した時点（{tx}）の帳簿によります。後の記録では変わりません。"
+  },
+  "sinceHeading": {
+    "text": "承認を記録した後に変わったこと（上の一覧には含めない）"
+  },
+  "moved": {
+    "$params": {
+      "event": "Text",
+      "new": "Text",
+      "old": "Text"
+    },
+    "text": "  {event}：発生日を {old} から {new} に直した"
+  },
+  "retracted": {
+    "$params": {
+      "event": "Text"
+    },
+    "text": "  {event}：取り消した"
+  },
+  "revised": {
+    "$params": {
+      "event": "Text"
+    },
+    "text": "  {event}：内容を直した（発生日は同じ）"
+  },
+  "found": {
+    "$params": {
+      "date": "Text",
+      "event": "Text",
+      "relation": "Text"
+    },
+    "text": "  {event}：いまは範囲に入る（{relation} {date}）"
+  },
+  "notReproduced": {
+    "$params": {
+      "report": "Text"
+    },
+    "text": "{report} を承認した時点の帳簿を、履歴から再現できません。owl doctor で記録を確かめてください。"
   }
 }

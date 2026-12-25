@@ -167,6 +167,45 @@ spec = do
                 (facts, occurred) `shouldSatisfy` \case
                     ([_, second, third, _], found) -> found == [second, third]
                     _ -> False
+        it
+            "FR-RPT-027 keeps the list of an approved report when an event is revised or found later, and says so"
+            $ withCommands \_ run -> do
+                moved <- purchaseOn run "2027-03-02" >>= firstWord "EVT-"
+                dropped <- purchaseOn run "2027-03-03" >>= firstWord "EVT-"
+                reworded <- purchaseOn run "2027-03-03" >>= firstWord "EVT-"
+                report <- must run ["report", "finalize", "bs", "--as-of", "2027-02-28"] >>= firstWord "RPT-"
+                _ <- must run ["report", "approve", report, "--date", "2027-03-05"]
+                let
+                    fixedRows outcome =
+                        takeWhile (not . T.isInfixOf "after the approval was recorded") (T.lines (said outcome))
+                before' <- must run ["report", "subsequent", report]
+                said before' `shouldNotSatisfy` T.isInfixOf "after the approval was recorded"
+                _ <-
+                    must
+                        run
+                        ( ["event", "revise", moved, "--correct", "--kind", "仕入", "--date", "2027-04-20"]
+                            <> ["--desc", "機材の購入", "--amount", "100000", "--reason", "日付の誤り"]
+                        )
+                _ <- must run ["event", "retract", dropped, "--reason", "二重の記録"]
+                _ <-
+                    must
+                        run
+                        ( ["event", "revise", reworded, "--correct", "--kind", "仕入", "--date", "2027-03-03"]
+                            <> ["--desc", "消耗品の購入", "--amount", "100000", "--reason", "摘要の誤り"]
+                        )
+                late <- purchaseOn run "2027-03-04" >>= firstWord "EVT-"
+                after' <- must run ["report", "subsequent", report]
+                let
+                    ids = filter (T.isPrefixOf "EVT-") . concatMap T.words
+                    note = T.unlines (drop (length (fixedRows after')) (T.lines (said after')))
+                ids (fixedRows after') `shouldBe` ids (fixedRows before')
+                shows' after' ["2027-03-02"]
+                -- 一覧の摘要も、承認したときのまま
+                T.unlines (fixedRows after') `shouldNotSatisfy` T.isInfixOf "消耗品の購入"
+                T.lines note
+                    `shouldSatisfy` any (\l -> all (`T.isInfixOf` l) [T.pack reworded, "date it occurred is the same"])
+                for_ [T.pack moved, "2027-04-20", T.pack dropped, "retracted", T.pack late, "2027-03-04"] \part ->
+                    note `shouldSatisfy` T.isInfixOf part
         it "FR-RPT-027 says so when nothing falls in the range" $
             withCommands \_ run -> do
                 report <- must run ["report", "finalize", "bs", "--as-of", "2027-02-28"] >>= firstWord "RPT-"
