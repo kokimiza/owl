@@ -90,5 +90,4 @@ isMembershipAuthorized membership tx = and [isAuthorized event | MembershipEvent
             OrganizationCreated {} -> null (membershipOrganization membership)
             OwnerRecovered peer signing exchange signature ->
                 verifyOwnerRecovery membership peer signing exchange signature
-            DataKeyRotated _ -> isReached && not (null (validAt (authoredBy tx) epoch membership))
             _ -> isReached && hasPermissionAt (authoredBy tx) ManageMembership epoch membership

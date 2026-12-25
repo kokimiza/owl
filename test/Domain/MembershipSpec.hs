@@ -11,7 +11,11 @@ import Data.ByteString qualified as BS
 import Data.Set qualified as Set
 import Data.UUID.Types qualified as UUID
 
+import Domain.Book.AuthoredTx
+import Domain.Book.Transaction (TxHeader (..), TxLink (..))
+import Domain.Event (DomainEvent (..))
 import Domain.Membership
+import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.Reason (Reason, mkReason)
@@ -133,6 +137,19 @@ membershipShape =
         <*> elements [0, 0, 0, 1, 2]
 
 
+-- | 端末が、構成員がそろった後の Epoch で記録した、データ暗号化鍵の更新の Tx。
+rotationBy :: PeerId -> AuthoredTx
+rotationBy peer =
+    AuthoredTx {
+        authoredHeader =
+            TxHeader (Id (uuid 90)) (Id (uuid 91)) (Follows (Id (uuid 92))) (declaredUser "test") now
+        , authoredParents = Set.singleton (Id (uuid 92))
+        , authoredBy = peer
+        , authoredEpoch = membershipEpoch joined
+        , authoredEvents = [MembershipEvent (DataKeyRotated 2)]
+        }
+
+
 spec :: Spec
 spec = describe "Membership (6.22)" do
     it "FR-MEM-001 creates the organization with the first device as Owner at epoch 1" do
@@ -186,6 +203,18 @@ spec = describe "Membership (6.22)" do
             `shouldSatisfy` isLeft'
         decide (ctx second) (RevokePeer owner reason 2) joined `shouldSatisfy` isLeft'
         decide (ctx third) (ChangePeerRole second Owner) joined `shouldSatisfy` isLeft'
+
+    it
+        "MB2 FR-MEM-004 lets only a device that manages membership rotate the data key, like every other device judges it"
+        do
+            -- 他の端末は、管理の権限がない端末の更新も、その端末が包んだ鍵も受け入れない
+            decide (ctx second) (RecordDataKeyRotation 2) joined
+                `shouldBe` Left [ActorCannotManageMembership second]
+            decide (ctx owner) (RecordDataKeyRotation 2) joined `shouldBe` Right [DataKeyRotated 2]
+            [isMembershipAuthorized joined (rotationBy peer) | peer <- [owner, second, third]]
+                `shouldBe` [True, False, False]
+            [judgeAuthorship joined (rotationBy peer) | peer <- [owner, second, third]]
+                `shouldBe` [Right (), Left NotPermitted, Left NotAMember]
 
     it "MB4 rejects membership changes while diverged" do
         decide (MembershipContext owner now True) (RevokePeer second reason 2) joined

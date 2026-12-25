@@ -72,11 +72,12 @@ revokePeer context peer reason version state =
             *> pure [PeerRevoked peer reason, DataKeyRotated version]
 
 
+-- | 鍵を配れるのは構成員を管理できる端末だけなので、更新もその端末だけが記録する（MB2）。
 recordDataKeyRotation
     :: MembershipContext -> Word32 -> MembershipState -> Either [MembershipError] [MembershipEvent]
 recordDataKeyRotation context version state =
     toEither $
-        validateMember context state
+        validateManager context state
             *> validateUndiverged context
             *> validateNextKeyVersion version state
             *> pure [DataKeyRotated version]

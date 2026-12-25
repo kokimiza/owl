@@ -1,7 +1,6 @@
 -- | 構成員を変えてよいかの検証（権限・分岐・鍵の使い回し・最後の Owner）。
 module Domain.Membership.Authority
     ( MembershipContext (..)
-    , validateMember
     , validateManager
     , validateUndiverged
     , validateNewPeer
