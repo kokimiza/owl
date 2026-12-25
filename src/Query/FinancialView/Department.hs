@@ -13,7 +13,12 @@ import Data.Time.Calendar (Day, toGregorian)
 import Data.Map.Strict qualified as Map
 
 import Domain.Book (BookState)
-import Domain.Book.Account (AccountType (..), Side (..), accountType)
+import Domain.Book.Account
+    ( AccountType (..)
+    , Side (..)
+    , accountType
+    , isProfitAndLoss
+    )
 import Domain.Ledger.Journal (accountingDate, amountOn, journalLines)
 import Query.FinancialView.Common
 import Query.FinancialView.JournalBook
@@ -46,7 +51,7 @@ managementRows today state =
                     (y, m, _) = toGregorian (accountingDate entry)
                 , y == year && m == month
                 , line <- journalLines entry
-                , maybe False ((`elem` [Income, Expense]) . accountType) (accountOf state line)
+                , maybe False (isProfitAndLoss . accountType) (accountOf state line)
                 , let
                     label = fromMaybe mempty (bookLineDepartment (bookLineOf state entry line))
                 ]
