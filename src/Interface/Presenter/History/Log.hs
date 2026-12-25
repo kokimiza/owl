@@ -32,6 +32,7 @@ import Domain.Shared.Id (Id, Kind (KTx))
 import Domain.Shared.IdResolution (displayIdAmong, displayRecordAmong)
 import Domain.Shared.Reason (reasonToText)
 import Interface.Catalog.Cli.History
+import Interface.Catalog.Event (eventNameText)
 import Interface.Catalog.Language (Language)
 import Query.Log (LogEntry (..), LogError (..), TxKind (..))
 import Query.Reference (ReferenceError (..))
@@ -84,7 +85,9 @@ presentEntry lang format e =
         say = historyText lang
         short = formatTx format
         shorts = joinTexts lang . map short
-        counted (name, n) = if n == 1 then name else say (LogEventCount name n)
+        counted (name, n) = case (eventNameText lang name, n) of
+            (shown, 1) -> shown
+            (shown, _) -> say (LogEventCount shown n)
         kindLines = case logKind e of
             OrdinaryTx -> []
             MergeTx -> [say LogMerge]

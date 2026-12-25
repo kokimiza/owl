@@ -109,14 +109,14 @@ spec = describe "FR-HIS-001 FR-HIS-002 6.14.2 presentLog" $ do
         "6.14.2 counts repeated kinds of change instead of repeating them, in the order they first appear"
         $ present
             (entry 1 OrdinaryTx []) {
-                logEvents = ["BookCreated", "AccountAdded", "AccountAdded", "PolicyAdopted", "AccountAdded"]
+                logEvents = ["BookCreated", "AccountAdded", "AccountAdded", "PolicyVersionAdopted", "AccountAdded"]
                 }
             `shouldContain` [ historyText
                                 Japanese
                                 ( LogEvents
                                     ( T.intercalate
                                         (historyText Japanese Separator)
-                                        ["BookCreated", historyText Japanese (LogEventCount "AccountAdded" 3), "PolicyAdopted"]
+                                        ["帳簿の作成", historyText Japanese (LogEventCount "科目の追加" 3), "会計方針の採用"]
                                     )
                                 )
                             ]

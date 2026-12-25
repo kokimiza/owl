@@ -17,17 +17,17 @@ where
 
 import Data.Text (Text)
 
-import Data.Text qualified as T
-
 import Domain.Actor (ActorRole (..), ApprovalPolicy (..))
 import Domain.Event (DomainEvent)
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (displayId)
 import Infrastructure.OpenBook (ApprovalFailure (..), Failure (..), PasskeyFailure)
 import Interface.Catalog.Cli.Actor
+import Interface.Catalog.Event (eventNameText)
 import Interface.Catalog.Language (Language)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Failure (plainLabels, presentFailure)
+import Interface.Presenter.History.Log (joinTexts)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Query.ActorView (ActorView (..), CredentialView (..))
 import Query.Log (eventNames)
@@ -97,4 +97,6 @@ presentPasskeyFailure lang = presentActorFailure lang . Unapproved . PresenceFai
 presentApprovalRequest :: Language -> [DomainEvent] -> [Text]
 presentApprovalRequest lang events =
     approvalNeededText lang
-        : [approvalContentText lang (T.unwords (eventNames events)) | not (null events)]
+        : [ approvalContentText lang (joinTexts lang (map (eventNameText lang) (eventNames events)))
+          | not (null events)
+          ]

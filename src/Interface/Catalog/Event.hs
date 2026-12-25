@@ -1,0 +1,212 @@
+{-# LANGUAGE TemplateHaskell #-}
+
+{- | 文言：変更（ドメインイベント）の種類の名前。変更履歴・差分と、承認の対象の表示に使う（6.14.2・6.25.5）。
+文言の正本は @messages/cli/event/@ の JSON 定義。
+-}
+module Interface.Catalog.Event (eventNameText) where
+
+import Data.Map.Strict (Map)
+import Data.Maybe (fromMaybe)
+import Data.Text (Text)
+import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, settingsDirectory)
+
+import Data.Map.Strict qualified as Map
+
+import Interface.Catalog.Language (Language (..), localeOf)
+
+
+$( haraglideDispatcher
+    defaultSettings {
+        settingsDirectory = "messages/cli/event"
+        , settingsBaseLocale = "en"
+        }
+    ["en", "ja"]
+ )
+
+
+{- | 記録に残る種類の名前（構成子）を、利用者の言葉にする。すべての種類に言葉があることはテストで確かめる
+（@Interface.Catalog.EventSpec@）。知らない名前はそのまま示す。
+-}
+eventNameText :: Language -> Text -> Text
+eventNameText lang name = fromMaybe name (Map.lookup name names)
+    where
+        names = case lang of
+            English -> englishNames
+            Japanese -> japaneseNames
+
+
+englishNames, japaneseNames :: Map Text Text
+englishNames = namesIn English
+japaneseNames = namesIn Japanese
+
+
+namesIn :: Language -> Map Text Text
+namesIn lang =
+    Map.fromList
+        [ ("AccountAdded", accountAdded locale)
+        , ("AccountDeactivated", accountDeactivated locale)
+        , ("AccountMoved", accountMoved locale)
+        , ("AccountReactivated", accountReactivated locale)
+        , ("AccountRenamed", accountRenamed locale)
+        , ("ActorCredentialsReset", actorCredentialsReset locale)
+        , ("ActorInvited", actorInvited locale)
+        , ("ActorJoined", actorJoined locale)
+        , ("ActorRegistered", actorRegistered locale)
+        , ("ActorRetired", actorRetired locale)
+        , ("ActorRoleChanged", actorRoleChanged locale)
+        , ("ActorSignedIn", actorSignedIn locale)
+        , ("ActorSignedOut", actorSignedOut locale)
+        , ("AgentDraftApproved", agentDraftApproved locale)
+        , ("AgentDraftRejected", agentDraftRejected locale)
+        , ("AgentDrafted", agentDrafted locale)
+        , ("AgentRegistered", agentRegistered locale)
+        , ("AgentRevokedEvent", agentRevokedEvent locale)
+        , ("AgentSuspendedEvent", agentSuspendedEvent locale)
+        , ("AllocationVersionAdopted", allocationVersionAdopted locale)
+        , ("ApprovalPolicyChanged", approvalPolicyChanged locale)
+        , ("AssessmentConfirmed", assessmentConfirmed locale)
+        , ("AssessmentProposed", assessmentProposed locale)
+        , ("AssessmentSuperseded", assessmentSuperseded locale)
+        , ("AssessmentWithdrawn", assessmentWithdrawn locale)
+        , ("AssetDisposed", assetDisposed locale)
+        , ("AssetEstimateRevised", assetEstimateRevised locale)
+        , ("AssetValuationEstablished", assetValuationEstablished locale)
+        , ("AvailabilityObserved", availabilityObserved locale)
+        , ("AxisRequirementSet", axisRequirementSet locale)
+        , ("BookCreated", bookCreated locale)
+        , ("BookSettingChanged", bookSettingChanged locale)
+        , ("BudgetEditionRecorded", budgetEditionRecorded locale)
+        , ("ClearingCancelled", clearingCancelled locale)
+        , ("ClearingRecorded", clearingRecorded locale)
+        , ("ClosureRecorded", closureRecorded locale)
+        , ("ComplianceAssessed", complianceAssessed locale)
+        , ("ConsumptionTaxMethodSelected", consumptionTaxMethodSelected locale)
+        , ("ContractChanged", contractChanged locale)
+        , ("ContractEvidenceLinked", contractEvidenceLinked locale)
+        , ("ContractEvidenceUnlinked", contractEvidenceUnlinked locale)
+        , ("ContractRegistered", contractRegistered locale)
+        , ("ContractTerminated", contractTerminated locale)
+        , ("CounterpartyChanged", counterpartyChanged locale)
+        , ("CounterpartyDeactivated", counterpartyDeactivated locale)
+        , ("CounterpartyReactivated", counterpartyReactivated locale)
+        , ("CounterpartyRegistered", counterpartyRegistered locale)
+        , ("CredentialAdded", credentialAdded locale)
+        , ("CredentialRevoked", credentialRevoked locale)
+        , ("DataKeyRotated", dataKeyRotated locale)
+        , ("DeadlineCompleted", deadlineCompleted locale)
+        , ("DeadlineReopened", deadlineReopened locale)
+        , ("DecisionConfirmed", decisionConfirmed locale)
+        , ("DecisionProposalWithdrawn", decisionProposalWithdrawn locale)
+        , ("DecisionProposed", decisionProposed locale)
+        , ("DecisionSuperseded", decisionSuperseded locale)
+        , ("DepartmentClosed", departmentClosed locale)
+        , ("DepartmentRegistered", departmentRegistered locale)
+        , ("DifferenceJustified", differenceJustified locale)
+        , ("DimensionDeactivated", dimensionDeactivated locale)
+        , ("DimensionRegistered", dimensionRegistered locale)
+        , ("DimensionValueAdded", dimensionValueAdded locale)
+        , ("DimensionValueChanged", dimensionValueChanged locale)
+        , ("DocumentFieldsConfirmed", documentFieldsConfirmed locale)
+        , ("DocumentFieldsExtracted", documentFieldsExtracted locale)
+        , ("DraftFactDiscarded", draftFactDiscarded locale)
+        , ("DraftFactEdited", draftFactEdited locale)
+        , ("EvidenceAcquired", evidenceAcquired locale)
+        , ("EvidenceClassified", evidenceClassified locale)
+        , ("EvidenceCounterpartyChanged", evidenceCounterpartyChanged locale)
+        , ("EvidenceLinked", evidenceLinked locale)
+        , ("EvidenceSuperseded", evidenceSuperseded locale)
+        , ("EvidenceUnlinked", evidenceUnlinked locale)
+        , ("EvidenceVerified", evidenceVerified locale)
+        , ("EvidenceWaived", evidenceWaived locale)
+        , ("EvidenceWaiverRevoked", evidenceWaiverRevoked locale)
+        , ("EvidenceWithdrawn", evidenceWithdrawn locale)
+        , ("FactConfirmed", factConfirmed locale)
+        , ("FactLinkRevoked", factLinkRevoked locale)
+        , ("FactRecorded", factRecorded locale)
+        , ("FactRetracted", factRetracted locale)
+        , ("FactRevised", factRevised locale)
+        , ("FactsLinked", factsLinked locale)
+        , ("FiscalYearAdded", fiscalYearAdded locale)
+        , ("FiscalYearChangeRecorded", fiscalYearChangeRecorded locale)
+        , ("FiscalYearClosed", fiscalYearClosed locale)
+        , ("FiscalYearReopened", fiscalYearReopened locale)
+        , ("GoingConcernAssessmentRecorded", goingConcernAssessmentRecorded locale)
+        , ("HierarchyVersionAdopted", hierarchyVersionAdopted locale)
+        , ("ImportProfileDefined", importProfileDefined locale)
+        , ("InspectionExported", inspectionExported locale)
+        , ("ItemsPaired", itemsPaired locale)
+        , ("ItemsUnpaired", itemsUnpaired locale)
+        , ("JournalDraftDiscarded", journalDraftDiscarded locale)
+        , ("JournalDraftEdited", journalDraftEdited locale)
+        , ("JournalDrafted", journalDrafted locale)
+        , ("JournalPosted", journalPosted locale)
+        , ("JournalTemplateChanged", journalTemplateChanged locale)
+        , ("JournalTemplateDeactivated", journalTemplateDeactivated locale)
+        , ("JournalTemplateReactivated", journalTemplateReactivated locale)
+        , ("JournalTemplateRegistered", journalTemplateRegistered locale)
+        , ("LabelAttached", labelAttached locale)
+        , ("LineTagsReassigned", lineTagsReassigned locale)
+        , ("LocationRegistered", locationRegistered locale)
+        , ("LocationRemoved", locationRemoved locale)
+        , ("MatchCandidateRejected", matchCandidateRejected locale)
+        , ("ObligationEstablished", obligationEstablished locale)
+        , ("ObligationReleased", obligationReleased locale)
+        , ("ObservationIdentified", observationIdentified locale)
+        , ("ObservationIgnored", observationIgnored locale)
+        , ("ObservationMarkedDuplicate", observationMarkedDuplicate locale)
+        , ("ObservationUnresolved", observationUnresolved locale)
+        , ("OfficeChanged", officeChanged locale)
+        , ("OfficeClosed", officeClosed locale)
+        , ("OfficeRegistered", officeRegistered locale)
+        , ("OrganizationCreated", organizationCreated locale)
+        , ("OriginalRedacted", originalRedacted locale)
+        , ("OwnerRecovered", ownerRecovered locale)
+        , ("PeerAdded", peerAdded locale)
+        , ("PeerInvitationFailed", peerInvitationFailed locale)
+        , ("PeerInvited", peerInvited locale)
+        , ("PeerRevoked", peerRevoked locale)
+        , ("PeerRoleChanged", peerRoleChanged locale)
+        , ("PeriodClosed", periodClosed locale)
+        , ("PeriodProfileCorrected", periodProfileCorrected locale)
+        , ("PeriodProfileRecorded", periodProfileRecorded locale)
+        , ("PeriodReopened", periodReopened locale)
+        , ("PolicyVersionAdopted", policyVersionAdopted locale)
+        , ("PracticeDeclared", practiceDeclared locale)
+        , ("PreservationRecorded", preservationRecorded locale)
+        , ("PrimaryOfficeChanged", primaryOfficeChanged locale)
+        , ("ProductionCostRecorded", productionCostRecorded locale)
+        , ("ProductionProjectAbandoned", productionProjectAbandoned locale)
+        , ("ProductionProjectCompleted", productionProjectCompleted locale)
+        , ("ProductionProjectRegistered", productionProjectRegistered locale)
+        , ("ProductionProjectReleased", productionProjectReleased locale)
+        , ("ReconciliationConfirmed", reconciliationConfirmed locale)
+        , ("ReconciliationStarted", reconciliationStarted locale)
+        , ("RecurringAmountChanged", recurringAmountChanged locale)
+        , ("RecurringRegistered", recurringRegistered locale)
+        , ("RecurringStopped", recurringStopped locale)
+        , ("RegistrationChecked", registrationChecked locale)
+        , ("ReportApproved", reportApproved locale)
+        , ("ReportFinalized", reportFinalized locale)
+        , ("ReportIssued", reportIssued locale)
+        , ("ResourceMadeAvailable", resourceMadeAvailable locale)
+        , ("ResourceRegistered", resourceRegistered locale)
+        , ("RetentionRecalculated", retentionRecalculated locale)
+        , ("ReversalWithdrawn", reversalWithdrawn locale)
+        , ("RoyaltyEstimateRecorded", royaltyEstimateRecorded locale)
+        , ("RoyaltyReportRecorded", royaltyReportRecorded locale)
+        , ("RuleSetAdopted", ruleSetAdopted locale)
+        , ("StatementImported", statementImported locale)
+        , ("StorageRegistered", storageRegistered locale)
+        , ("SubaccountAdded", subaccountAdded locale)
+        , ("SubaccountChanged", subaccountChanged locale)
+        , ("SubaccountDeactivated", subaccountDeactivated locale)
+        , ("SubaccountReactivated", subaccountReactivated locale)
+        , ("SubaccountRequirementChanged", subaccountRequirementChanged locale)
+        , ("TaxAssessed", taxAssessed locale)
+        , ("TaxReassessed", taxReassessed locale)
+        , ("TaxReturnRecorded", taxReturnRecorded locale)
+        , ("TaxpayerRegistered", taxpayerRegistered locale)
+        , ("ValuesRedacted", valuesRedacted locale)
+        ]
+    where
+        locale = localeOf lang

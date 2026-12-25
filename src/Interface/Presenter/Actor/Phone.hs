@@ -21,9 +21,11 @@ import Data.Text qualified as T
 import Domain.Event (DomainEvent)
 import Infrastructure.OpenBook (PhoneStep (..))
 import Interface.Catalog.Actor.Phone (PhoneText (..), phoneText)
+import Interface.Catalog.Event (eventNameText)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (clockFormat)
 import Interface.Presenter.Actor.Subject (subjectText)
+import Interface.Presenter.History.Log (joinTexts)
 import Query.ActorView (SubjectView)
 import Query.Log (eventNames)
 
@@ -80,7 +82,7 @@ presentPhone lang progress =
         say = phoneText lang
         (title, content) = case progressAsk progress of
             AskSignIn name -> (SaySignInTitle, SaySignInAs name)
-            AskApproval events -> (SayApprovalTitle, SayApproving (T.unwords (eventNames events)))
+            AskApproval events -> (SayApprovalTitle, SayApproving (joinTexts lang (map (eventNameText lang) (eventNames events))))
 
 
 -- | 画面の上部に常に示す主体（FR-ACT-003）。サインイン中なら、端末の時刻帯での期限を添える。

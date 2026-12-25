@@ -484,6 +484,7 @@ library
         Interface.Catalog.Launch
         Interface.Catalog.Book.CreateBook
         Interface.Catalog.Book.Recovery
+        Interface.Catalog.Event
         Interface.Catalog.Failure
         Interface.Catalog.Failure.Decision
         Interface.Catalog.Failure.Journal
@@ -1123,6 +1124,7 @@ test-suite owl-test
         Interface.CliSpec
         Interface.Cli.DiagnosisSpec
         Interface.Cli.UsageSpec
+        Interface.Catalog.EventSpec
         Interface.Catalog.Failure.RuleSpec
         Interface.Catalog.TokenSpec
         Interface.Utf8Spec
