@@ -145,6 +145,10 @@ library
         Domain.Actor.Assertion
         Domain.Actor.RecordedEvents
         Domain.Actor.Registry
+        Domain.Actor.Registry.Key
+        Domain.Actor.Registry.Entity
+        Domain.Actor.Registry.Error
+        Domain.Actor.Registry.State
         Domain.Membership
         Domain.Membership.Key
         Domain.Membership.Member

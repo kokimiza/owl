@@ -34,7 +34,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Actor.Registry.Actor"
+            ( "Domain.Actor.Registry.Entity.Actor"
             , fields
                 [ ("actorId", ExportField)
                 , ("actorName", ExportField)
@@ -45,7 +45,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Actor.Registry.ActorCredential"
+            ( "Domain.Actor.Registry.Entity.ActorCredential"
             , fields
                 [ ("credentialAddedAt", ExportField)
                 , ("credentialId", ExportField)
@@ -55,7 +55,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Actor.Registry.ActorInvitation"
+            ( "Domain.Actor.Registry.Entity.ActorInvitation"
             , fields
                 [ ("invitationExpiresAt", ExportField)
                 , ("invitationSecretHash", WithheldAuthentication)
@@ -64,7 +64,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Actor.Registry.ActorRegistry"
+            ( "Domain.Actor.Registry.State.ActorRegistry"
             , fields
                 [ ("actors", ExportField)
                 , ("credentialOwners", ExportField)
@@ -75,41 +75,41 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Actor.Registry.ActorRole"
+            ( "Domain.Actor.Registry.Entity.ActorRole"
             , fields
                 [ ("Member", ExportField)
                 , ("Owner", ExportField)
                 ]
             )
         ,
-            ( "Domain.Actor.Registry.ActorSession"
+            ( "Domain.Actor.Registry.Entity.ActorSession"
             , fields
                 [ ("isSessionEnded", ExportField)
                 , ("sessionStart", ExportField)
                 ]
             )
         ,
-            ( "Domain.Actor.Registry.ApprovalPolicy"
+            ( "Domain.Actor.Registry.Entity.ApprovalPolicy"
             , fields
                 [ ("ApprovalOptional", ExportField)
                 , ("ApprovalRequired", ExportField)
                 ]
             )
         ,
-            ( "Domain.Actor.Registry.CredentialId"
+            ( "Domain.Actor.Registry.Key.CredentialId"
             , fields
                 [ ("CredentialId", ExportField)
                 ]
             )
         ,
-            ( "Domain.Actor.Registry.InvitationTarget"
+            ( "Domain.Actor.Registry.Entity.InvitationTarget"
             , fields
                 [ ("ExistingActor", ExportField)
                 , ("NewActor", ExportField)
                 ]
             )
         ,
-            ( "Domain.Actor.Registry.PasskeyEvidence"
+            ( "Domain.Actor.Registry.Key.PasskeyEvidence"
             , fields
                 [ ("evidenceAuthenticatorData", WithheldAuthentication)
                 , ("evidenceClientData", WithheldAuthentication)
@@ -118,27 +118,27 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Actor.Registry.PasskeyPublicKey"
+            ( "Domain.Actor.Registry.Key.PasskeyPublicKey"
             , fields
                 [ ("PasskeyPublicKey", ExportField)
                 ]
             )
         ,
-            ( "Domain.Actor.Registry.Revocation"
+            ( "Domain.Actor.Registry.Entity.Revocation"
             , fields
                 [ ("ResetByRecovery", ExportField)
                 , ("RevokedFor", ExportField)
                 ]
             )
         ,
-            ( "Domain.Actor.Registry.SessionStart"
+            ( "Domain.Actor.Registry.Entity.SessionStart"
             , fields
                 [ ("sessionEvidence", WithheldAuthentication)
                 , ("sessionTerms", ExportField)
                 ]
             )
         ,
-            ( "Domain.Actor.Registry.SessionTerms"
+            ( "Domain.Actor.Registry.Entity.SessionTerms"
             , fields
                 [ ("termsActor", ExportField)
                 , ("termsBook", ExportField)
