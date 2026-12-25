@@ -1,0 +1,93 @@
+-- | 定期取引・期首の取崩し・償却の予定の照会（設計書 11.2）。
+module Interface.Controller.Book.Listing.Planned
+    ( recurringList
+    , recurringOf
+    , reversalList
+    , depreciationSchedule
+    )
+where
+
+import Data.Foldable (toList)
+import Data.Maybe (fromMaybe)
+import Data.Text (Text)
+import Data.Time.Calendar (Day)
+
+import Application.Port.Resolve.Reference
+import Domain.Book
+import Domain.Book.Context (managementContext)
+import Domain.Management (findRecurring, recurringId)
+import Infrastructure.OpenBook
+import Interface.Catalog.Cli.Listing
+import Interface.Controller.Book.Listing.Common
+import Interface.Presenter.Book.Listing
+import Interface.Presenter.Management.Recurring (presentRecurring, presentRecurringList)
+import Interface.Presenter.Management.Reversal (presentReversals)
+import Query.RecurringView (recurringRecords, recurringView, rovRecurring)
+import Query.ReversalView (reversalView)
+
+import Domain.Asset qualified as Asset
+
+
+-- | 定期取引の一覧と、処理していない回。
+recurringList :: Inquiry -> Maybe Day -> Either [Text] [Text]
+recurringList inquiry asOf =
+    let
+        reference = fromMaybe (inquiryDay inquiry) asOf
+    in
+        Right (presentRecurringList lang state reference (recurringAt reference))
+    where
+        lang = inquiryLanguage inquiry
+        state = inquiryState inquiry
+
+        recurringAt day = recurringView day (managementContext state) (bookManagement state) (bookEvidence state)
+
+
+-- | 一つの定期取引の条件と回ごとの仕訳。
+recurringOf :: Inquiry -> Text -> Maybe Day -> Either [Text] [Text]
+recurringOf inquiry wanted asOf = do
+    i <- named inquiry (resolveRecurring (bookManagement state) wanted)
+    let
+        reference = fromMaybe (inquiryDay inquiry) asOf
+    Right $
+        concat
+            [ presentRecurring
+                lang
+                state
+                (inquiryTransactions inquiry)
+                reference
+                (recurringRecords (openedTxHistory book) i)
+                recurring
+                [v | v <- recurringAt reference, recurringId (rovRecurring v) == i]
+            | recurring <- toList (findRecurring i (bookManagement state))
+            ]
+    where
+        lang = inquiryLanguage inquiry
+        book = inquiryBook inquiry
+        state = inquiryState inquiry
+
+        recurringAt day = recurringView day (managementContext state) (bookManagement state) (bookEvidence state)
+
+
+-- | 期首の取崩しの予定。
+reversalList :: Inquiry -> Maybe Day -> Either [Text] [Text]
+reversalList inquiry asOf =
+    let
+        reference = fromMaybe (inquiryDay inquiry) asOf
+    in
+        Right . presentReversals lang state reference $
+            reversalView reference (bookManagement state) (bookLedger state)
+    where
+        lang = inquiryLanguage inquiry
+        state = inquiryState inquiry
+
+
+-- | 一つの資産の償却予定。
+depreciationSchedule :: Inquiry -> Text -> Either [Text] [Text]
+depreciationSchedule inquiry wanted = do
+    i <- named inquiry (resolveResource (bookAssets state) wanted)
+    case (Asset.findResource i (bookAssets state), Asset.findValuation i (bookAssets state)) of
+        (Just resource, Just valuation) -> Right (presentSchedule lang state resource valuation)
+        _ -> Right [listingText lang NoRows]
+    where
+        lang = inquiryLanguage inquiry
+        state = inquiryState inquiry

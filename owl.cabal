@@ -1049,6 +1049,13 @@ library
         Interface.Catalog.Cli.Redaction
         Interface.Controller.Contract.Manage
         Interface.Controller.Book.Listing
+        Interface.Controller.Book.Listing.Common
+        Interface.Controller.Book.Listing.Contract
+        Interface.Controller.Book.Listing.Planned
+        Interface.Controller.Book.Listing.Preservation
+        Interface.Controller.Book.Listing.Record
+        Interface.Controller.Book.Listing.Report
+        Interface.Controller.Book.Listing.Taxpayer
         Interface.Controller.Book.Operate
         Interface.Presenter.Deadline.List
         Interface.Presenter.Contract.List
