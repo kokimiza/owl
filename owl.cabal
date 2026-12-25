@@ -371,6 +371,11 @@ library
         Query.Export.Total
         Query.FilingForm
         Query.Explanation
+        Query.Explanation.Balance
+        Query.Explanation.Decision
+        Query.Explanation.Figure
+        Query.Explanation.Item
+        Query.Explanation.Entity
         Application.Command.Env
         Application.Command.Error
         Application.Command.Run
