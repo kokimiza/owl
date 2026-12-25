@@ -1450,6 +1450,15 @@ test-suite owl-test
         Support.ApprovalBook
         Support.FakeS3
         Support.History
+        Support.History.Closing
+        Support.History.Compliance
+        Support.History.Contract
+        Support.History.Evidence
+        Support.History.Judgement
+        Support.History.Management
+        Support.History.Master
+        Support.History.Membership
+        Support.History.Recorder
         Support.LoanView
         Support.Loan
         Support.SourceFiles
@@ -1926,6 +1935,15 @@ benchmark owl-bench
         Support.AppFixtures.Transaction
         Support.Fixtures
         Support.History
+        Support.History.Closing
+        Support.History.Compliance
+        Support.History.Contract
+        Support.History.Evidence
+        Support.History.Judgement
+        Support.History.Management
+        Support.History.Master
+        Support.History.Membership
+        Support.History.Recorder
         Support.Loan
         Support.Rules
         Support.TaxpayerFixtures
@@ -1963,6 +1981,15 @@ benchmark owl-scale
         Support.AppFixtures.Transaction
         Support.Fixtures
         Support.History
+        Support.History.Closing
+        Support.History.Compliance
+        Support.History.Contract
+        Support.History.Evidence
+        Support.History.Judgement
+        Support.History.Management
+        Support.History.Master
+        Support.History.Membership
+        Support.History.Recorder
         Support.Loan
         Support.Rules
         Support.Store
