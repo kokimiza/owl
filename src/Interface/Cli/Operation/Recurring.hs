@@ -31,7 +31,7 @@ recurringOperation = \case
             parsed
                 []
                 ["--line", "--amount"]
-                ["--desc", "--every", "--day", "--month", "--from", "--to", "--template"]
+                ["--desc", "--every", "--day", "--month", "--from", "--to", "--template", "--contract"]
                 args
         [] <- Just (positional a)
         on <-
@@ -54,6 +54,7 @@ recurringOperation = \case
                 <*> traverse lineAmountOf (many "--amount" a)
                 <*> day "--from" a
                 <*> optionalDay "--to" a
+                <*> pure (text "--contract" a)
         pure (book, OnRecurring (RegisterRecurringOp request))
     "change-amount" : args -> do
         (book, a) <- parsed [] ["--amount"] ["--from", "--reason"] args

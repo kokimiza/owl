@@ -169,6 +169,18 @@ spec = describe "6.24.3 FR-MGT-003 owl recurring" $ do
                     )
             detail <- must run (["recurring", "show", recurring] <> asOf "2027-01-01")
             hasRow detail ["2027-02-01", "98,000", "共益費の改定"]
+    it "PS8 names the contract it pays for, and refuses one that is not there" $
+        withCommands \_ run -> do
+            contract <-
+                must run ["contract", "add", "--title", "事務所の賃貸借", "--from", "2027-01-01"] >>= firstWord "CTR-"
+            recurring <- must run (rent <> ["--contract", contract]) >>= firstWord "RCR-"
+            detail <- must run (["recurring", "show", recurring] <> asOf "2027-01-31")
+            contains detail ["事務所の賃貸借", T.pack contract]
+            unlinked <- must run rent >>= firstWord "RCR-"
+            other <- must run (["recurring", "show", unlinked] <> asOf "2027-01-31")
+            lacks other ["事務所の賃貸借"]
+            missing <- run (rent <> ["--contract", "CTR-ffffffff"])
+            outcomeExit missing `shouldBe` 1
     it "MG10 FR-MGT-003 stopping keeps the occurrences before that day" $
         withRent \_ run recurring -> do
             _ <- must run ["recurring", "stop", recurring, "--from", "2027-02-01", "--reason", "退去"]

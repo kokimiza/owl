@@ -211,5 +211,8 @@
       "entry": "Text"
     },
     "text": "{day} の回の下書き {entry} を作りました。内容を確かめ、仕訳の画面で確定してください。"
+  },
+  "forContract": {
+    "text": "契約「{title}」（{contract}）の支払い"
   }
 }

@@ -22,6 +22,8 @@ data RegisterRecurringRequest = RegisterRecurringRequest {
     -- ^ 最初の日からの、明細の番号ごとの金額（円）
     , rrFrom :: Day
     , rrTo :: Maybe Day
+    , rrContract :: Maybe Text
+    -- ^ この取引が払う契約
     }
     deriving stock (Eq, Show)
 

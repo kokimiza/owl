@@ -135,6 +135,7 @@ managementSteps r = do
                         , Management.riAmounts = []
                         , Management.riStartsOn = fromGregorian 2027 2 1
                         , Management.riEndsOn = Just (fromGregorian 2027 12 31)
+                        , Management.riContract = Nothing
                         }
                 )
                 :| []

@@ -19,13 +19,23 @@ import Data.Time.Calendar (Day, addGregorianYearsClip)
 import Data.Text qualified as T
 
 import Application.Port.Resolve.Reference
-    ( displayEntryIn
+    ( displayContractIn
+    , displayEntryIn
     , displayEvidenceIn
     , displayJournalTemplateIn
     , displayRecurringIn
     )
 import Domain.Book.Account (Side (..))
-import Domain.Book.State (BookState, bookEvidence, bookJournalTemplates, bookLedger, bookManagement)
+import Domain.Book.State
+    ( BookState
+    , bookContracts
+    , bookEvidence
+    , bookJournalTemplates
+    , bookLedger
+    , bookManagement
+    )
+import Domain.Contract (contractContent, contractId, findContract)
+import Domain.Contract.Content (ContractInput (..))
 import Domain.Evidence (SubjectEvidenceStatus (..))
 import Domain.Management
 import Domain.Management.Tags (Occurrence (..))
@@ -154,6 +164,13 @@ presentRecurring lang state known today records rec views =
         (scheduleText lang (riSchedule content))
         (maybe (showNoEnd lang) T.show (riEndsOn content))
     ]
+        <> [ showForContract
+                lang
+                (contractTitle (contractContent contract))
+                (displayContractIn (bookContracts state) (contractId contract))
+           | Just i <- [riContract content]
+           , Just contract <- [findContract i (bookContracts state)]
+           ]
         <> [ showStopped lang (T.show from) (reasonToText reason) (txText (stoppedIn records))
            | RecurringInactive from reason <- [recurringStatus rec]
            ]

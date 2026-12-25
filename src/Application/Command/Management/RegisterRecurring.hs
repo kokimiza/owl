@@ -12,9 +12,19 @@ import Application.Command.Run
 import Application.Port.Management.RegisterRecurring
 import Application.Port.Resolve.Error (resolved)
 import Application.Port.Resolve.Input (resolveTemplateLine)
-import Application.Port.Resolve.Reference (displayRecurringIn, resolveJournalTemplate)
+import Application.Port.Resolve.Reference
+    ( displayRecurringIn
+    , resolveContract
+    , resolveJournalTemplate
+    )
 import Application.Port.Resolve.Value (resolveAmount)
-import Domain.Book (BookCommand (..), BookState, bookJournalTemplates, bookManagement)
+import Domain.Book
+    ( BookCommand (..)
+    , BookState
+    , bookContracts
+    , bookJournalTemplates
+    , bookManagement
+    )
 import Domain.Management (ManagementCommand (RegisterRecurring), RecurringInput (..))
 
 
@@ -26,7 +36,7 @@ registerRecurring
 registerRecurring env state request = do
     content <-
         requested
-            ( ( \source amounts ->
+            ( ( \source amounts contract ->
                     RecurringInput {
                         riDescription = rrDescription request
                         , riTemplate = source
@@ -34,6 +44,7 @@ registerRecurring env state request = do
                         , riAmounts = [(rrFrom request, amounts) | not (null amounts)]
                         , riStartsOn = rrFrom request
                         , riEndsOn = rrTo request
+                        , riContract = contract
                         }
               )
                 <$> either
@@ -41,6 +52,7 @@ registerRecurring env state request = do
                     (fmap Right . traverse (resolveTemplateLine state))
                     (rrPattern request)
                 <*> traverse (\(n, amount) -> (n,) <$> resolved (resolveAmount amount)) (rrAmounts request)
+                <*> traverse (resolved . resolveContract (bookContracts state)) (rrContract request)
             )
     let
         recurring = freshId 1 env

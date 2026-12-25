@@ -34,6 +34,7 @@ import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
 
+import Domain.Contract.Content (ContractId)
 import Domain.Ledger.JournalEntry (LineInput (..), inputTotal)
 import Domain.Management.Error
 import Domain.Management.Schedule
@@ -63,6 +64,8 @@ data RecurringInput = RecurringInput {
     -- ^ 適用開始日 → 明細番号ごとの金額（履歴）
     , riStartsOn :: Day
     , riEndsOn :: Maybe Day
+    , riContract :: Maybe ContractId
+    -- ^ この取引が払う契約。同じ支払いを、契約の予定と二重に数えないために結び付ける（PS8）
     }
     deriving stock (Data, Eq, Generic, Show)
 

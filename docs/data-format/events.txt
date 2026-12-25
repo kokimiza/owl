@@ -775,7 +775,7 @@ ReconciliationEvent.ReconciliationStarted Reconciliation
 ReconciliationStatus.ReconciliationConfirmedStatus Actor, RecResult
 ReconciliationStatus.ReconciliationDraft
 ReconciliationStatus.ReconciliationSupersededStatus Id 'KReconciliation, Actor, RecResult
-RecurringInput.RecurringInput {riDescription : Text, riTemplate : Either (Id 'KJournalTemplate) (NonEmpty TemplateLine), riSchedule : Schedule, riAmounts : [(Day,[(Int,Positive)])], riStartsOn : Day, riEndsOn : Maybe Day}
+RecurringInput.RecurringInput {riDescription : Text, riTemplate : Either (Id 'KJournalTemplate) (NonEmpty TemplateLine), riSchedule : Schedule, riAmounts : [(Day,[(Int,Positive)])], riStartsOn : Day, riEndsOn : Maybe Day, riContract : Maybe (Id 'KContract)}
 RedactedValue.RedactedValue {redactedTx : Id 'KTx, redactedSlot : Int, redactedField : Text, redactedBasis : RedactionBasis}
 RedactionBasis.BooksRetentionExpired [LegalRuleRef]
 RedactionBasis.NotBookEntry

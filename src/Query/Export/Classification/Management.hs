@@ -91,6 +91,7 @@ managementFields =
     , shown
         "Domain.Management.Recurring.RecurringInput"
         [ "riAmounts"
+        , "riContract"
         , "riDescription"
         , "riEndsOn"
         , "riSchedule"

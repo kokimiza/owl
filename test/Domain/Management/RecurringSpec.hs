@@ -40,6 +40,7 @@ spec = do
                     , riAmounts = []
                     , riStartsOn = day 2027 1 1
                     , riEndsOn = Just (day 2027 12 31)
+                    , riContract = Nothing
                     }
             rentState =
                 runM emptyLedger (baseCommands <> [RegisterRecurring recId rentInput])

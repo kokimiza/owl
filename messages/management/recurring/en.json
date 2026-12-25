@@ -211,5 +211,12 @@
       "entry": "Text"
     },
     "text": "Drafted {entry} for {day}. Check it, then post it from the journal."
+  },
+  "forContract": {
+    "$params": {
+      "title": "Text",
+      "contract": "Text"
+    },
+    "text": "For the contract {title} ({contract})"
   }
 }

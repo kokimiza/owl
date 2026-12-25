@@ -48,6 +48,7 @@ registered i name on from amount =
             , riAmounts = []
             , riStartsOn = from
             , riEndsOn = Nothing
+            , riContract = Nothing
             }
 
 

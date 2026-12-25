@@ -42,6 +42,7 @@ module Interface.Catalog.Management.Recurring
     , showHeading
     , showSchedule
     , showNoEnd
+    , showForContract
     , showStopped
     , showRecorded
     , showTemplate
@@ -228,6 +229,10 @@ showHeading = heading . localeOf
 
 showSchedule :: Language -> Text -> Text -> Text -> Text
 showSchedule = schedule . localeOf
+
+
+showForContract :: Language -> Text -> Text -> Text
+showForContract = forContract . localeOf
 
 
 showNoEnd :: Language -> Text
