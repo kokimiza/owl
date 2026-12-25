@@ -11,8 +11,9 @@ module Query.Forecast.CashFlow
     )
 where
 
-import Data.List (sortOn, (!?))
+import Data.List (find, sortOn, transpose)
 import Data.Map.Strict (Map)
+import Data.Maybe (mapMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day, addDays)
 
@@ -132,7 +133,7 @@ cashFlowForecast spec opening reconciled training items scheduled =
             [ SparseCounterparty name count
             | (name, count) <- Map.toList counterpartySettled
             , count < minimumSettled
-            , name `elem` mapMaybe' fiCounterparty items
+            , name `elem` mapMaybe fiCounterparty items
             ]
         counterpartySettled :: Map Text Int
         counterpartySettled =
@@ -143,7 +144,6 @@ cashFlowForecast spec opening reconciled training items scheduled =
                 , soSettled o
                 , Just name <- [soCounterparty o]
                 ]
-        mapMaybe' f = foldr (\x acc -> maybe acc (: acc) (f x)) []
         fittedInfo = case fitResult of
             Right model ->
                 [ FittedModelInfo {
@@ -161,9 +161,9 @@ cashFlowForecast spec opening reconciled training items scheduled =
         bands
             | probabilistic =
                 [ ( addDays (fromIntegral (stepDays (fsStep spec) * step)) (fsOrigin spec)
-                  , quantilesOf (fsLevels spec) [value | path <- paths, Just value <- [path !? (step - 1)]]
+                  , quantilesOf (fsLevels spec) balances
                   )
-                | step <- [1 .. fsHorizon spec]
+                | (step, balances) <- zip [1 ..] (transpose paths)
                 ]
             | otherwise = []
         liquidity
@@ -234,12 +234,13 @@ simulate spec opening model items scheduled =
                         ]
             in
                 map (minor opening +) stepBalances
-        -- 債権債務ごとに生存曲線を一度だけ作る（経路ごとに再計算しない）
+        -- 債権債務ごとに、生存曲線とその日が入るステップを一度だけ作る（経路ごとに再計算しない）
         curves =
             [ ( item
               , survivalAt model (fiAge item) (fiCovariates item)
-              , [ survivalAt model (fiAge item + t) (fiCovariates item)
-                | t <- [1 .. horizon * daysPerStep]
+              , [ (survival, (t + daysPerStep - 1) `div` daysPerStep)
+                | (t, survival) <-
+                    zip [1 .. horizon * daysPerStep] (drop (fiAge item + 1) (survivalCurve model (fiCovariates item)))
                 ]
               )
             | item <- sortedItems
@@ -253,8 +254,5 @@ simulate spec opening model items scheduled =
                 (u, _) = uniform01 seed
                 -- 条件付き分布の逆関数：S(a+t)/S(a) <= 1-u となる最小の t
                 target = (1 - u) * survivalAge
-                days = [t | (t, survival) <- zip [1 ..] curve, survival <= target]
             in
-                case days of
-                    t : _ -> Just ((t + daysPerStep - 1) `div` daysPerStep)
-                    [] -> Nothing
+                snd <$> find ((<= target) . fst) curve

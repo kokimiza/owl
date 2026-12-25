@@ -12,6 +12,7 @@ module Query.Forecast.Survival
     , irls
     , hazardAt
     , survivalAt
+    , survivalCurve
     , settleWithin
     , expectedDuration
     )
@@ -212,6 +213,13 @@ survivalAt model t covariates =
     product [1 - hazardAt model s covariates | s <- [1 .. t]]
 
 
+{- | @S(0), S(1), S(2), …@。前の期間までの積を引き継ぐので、続けて使うときは
+期間ごとに 'survivalAt' を呼ぶより速い（値は同じ）。
+-}
+survivalCurve :: DiscreteSurvivalModel -> [Double] -> [Double]
+survivalCurve model covariates = scanl (*) 1 [1 - hazardAt model s covariates | s <- [1 ..]]
+
+
 -- | 既に @a@ 期間未決済の債権が、今後 @h@ 期間以内に決済される確率。
 settleWithin :: DiscreteSurvivalModel -> Int -> Int -> [Double] -> Double
 settleWithin model age horizon covariates
@@ -226,7 +234,7 @@ settleWithin model age horizon covariates
 expectedDuration :: DiscreteSurvivalModel -> Int -> [Double] -> Double
 expectedDuration model limit covariates =
     sum
-        [ fromIntegral t * hazardAt model t covariates * survivalAt model (t - 1) covariates
-        | t <- [1 .. limit]
+        [ fromIntegral t * hazardAt model t covariates * before
+        | (t, before) <- zip [1 .. limit] (survivalCurve model covariates)
         ]
         + fromIntegral limit * survivalAt model limit covariates

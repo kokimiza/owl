@@ -8,6 +8,7 @@ where
 
 import Data.List
     ( sort
+    , transpose
     , (!?)
     )
 import Data.Maybe (fromMaybe)
@@ -74,9 +75,9 @@ fitBsts spec series
                     observationVariance
                     finalState
                     finalCovariance
-            quantilesAt horizonIndex =
+            quantilesOf drawn =
                 let
-                    values = sort [value | path <- paths, Just value <- [path !? horizonIndex]]
+                    values = sort drawn
                 in
                     ( quantile values 0.1
                     , quantile values 0.5
@@ -86,7 +87,7 @@ fitBsts spec series
             Just
                 BstsForecast {
                     bfQuantiles =
-                        [quantilesAt h | h <- [0 .. bsHorizon spec - 1]]
+                        map quantilesOf (transpose paths)
                     , bfLevel = head' finalState
                     , bfTrend = atIndex finalState 1
                     , bfObservationSd = sqrt observationVariance

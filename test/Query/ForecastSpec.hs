@@ -1,11 +1,13 @@
 -- | 確率的資金繰り予測（設計書 6.24.7）のテスト。
 module Query.ForecastSpec (spec) where
 
-import Data.List (unsnoc)
+import Data.Foldable (for_)
+import Data.List (transpose, unsnoc)
 import Test.Hspec
 import Test.QuickCheck
 
 import Query.Forecast
+import Query.Forecast.CashFlow (simulate)
 import Support.Fixtures (day, yen)
 
 
@@ -118,6 +120,25 @@ spec = do
                     settleWithin model 10 20 [0]
                         `shouldSatisfy` (\p -> 0 < p && p < 1)
 
+        it "FR-MGT-007 経路の中で週末までに決済した割合は、経過日数を条件とするモデルの確率に一致する" $ do
+            case fitDiscreteSurvival training of
+                Left e -> expectationFailure (show e)
+                Right model -> do
+                    let
+                        age = 5
+                        paths =
+                            simulate
+                                specForecast {fsRuns = 20000}
+                                (yen 0)
+                                model
+                                [ForecastItem "one" 1 age 0 [0] Nothing]
+                                []
+                        -- 残高が 1 になった経路だけが、その週の終わりまでに決済している
+                        shares = [fromIntegral (sum balances) / 20000 | balances <- transpose paths] :: [Double]
+                    length shares `shouldBe` 12
+                    for_ (zip [1 .. 3] shares) \(week, share) ->
+                        share `shouldSatisfy` \s -> abs (s - settleWithin model age (7 * week) [0]) < 0.015
+
         it "性質：ハザードと生存確率は [0,1]、生存は単調非増加" $ do
             case fitDiscreteSurvival training of
                 Left e -> expectationFailure (show e)
@@ -127,6 +148,12 @@ spec = do
                         survivals = [survivalAt model t [0] | t <- [0 .. 60]]
                     all (\h -> 0 <= h && h <= 1) hazards `shouldBe` True
                     and (zipWith (>=) survivals (drop 1 survivals)) `shouldBe` True
+                    -- 前の期間から引き継いだ曲線は、期間ごとに計算した値と一致する
+                    take 61 (survivalCurve model [0]) `shouldBe` survivals
+                    -- 期待決済期間は、未決済のまま t 期間が過ぎる確率 S(0)..S(limit-1) を足したものに等しい
+                    let
+                        summed = sum (take 60 (survivalCurve model [0]))
+                    expectedDuration model 60 [0] `shouldSatisfy` \expected -> abs (expected - summed) < 1e-9
                     expectedDuration model 365 [1]
                         `shouldSatisfy` (< expectedDuration model 365 [0])
 

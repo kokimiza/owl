@@ -30,6 +30,7 @@ module Query.Forecast
     , fitDiscreteSurvival
     , hazardAt
     , survivalAt
+    , survivalCurve
     , settleWithin
     , expectedDuration
 
