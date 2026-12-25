@@ -499,5 +499,18 @@
   },
   "basisDrafts": {
     "text": "including drafts"
+  },
+  "gapRecurrence": {
+    "$params": {
+      "day": "Text",
+      "recurring": "Text"
+    },
+    "text": "from the occurrence of {day} of the recurring transaction {recurring}; no accounting decision is recorded"
+  },
+  "gapSchedule": {
+    "$params": {
+      "contract": "Text"
+    },
+    "text": "from the repayment schedule of the contract {contract}; no accounting decision is recorded"
   }
 }

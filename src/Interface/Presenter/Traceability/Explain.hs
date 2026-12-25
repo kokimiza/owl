@@ -64,6 +64,7 @@ import Domain.Book
     , bookReports
     )
 import Domain.Book.Account (AccountId)
+import Domain.Management.Tags (Occurrence (..))
 import Domain.Shared.Id (displayId, displayPolicyRef)
 import Domain.Shared.Money (Money (..))
 import Domain.Shared.Reason (reasonToText)
@@ -399,6 +400,12 @@ gapLines lang display gaps =
 gapWord :: Language -> (NodeRef -> Text) -> Gap -> Text
 gapWord lang display = \case
     NoDecision -> gapNoDecisionText lang
+    RecurrenceWithoutDecision occurrence ->
+        gapRecurrenceText
+            lang
+            (T.show (occurrenceDay occurrence))
+            (displayId (occurrenceRecurring occurrence))
+    ScheduleWithoutDecision contract -> gapScheduleText lang (displayId contract)
     NoFact -> gapNoFactText lang
     NoPolicy -> gapNoPolicyText lang
     NoCalculation -> gapNoCalculationText lang

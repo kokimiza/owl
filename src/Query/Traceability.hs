@@ -47,6 +47,7 @@ module Query.Traceability
     , edgeGroupsOf
     , nodeGroupsOf
     , nodeSummary
+    , originGaps
     , edgesFrom
     , edgesTo
 
@@ -93,6 +94,7 @@ import Domain.Book
     , linearize
     )
 import Domain.Event (DomainEvent (..))
+import Domain.Management.Tags (Occurrence)
 import Domain.Shared.Actor (Actor)
 import Domain.Shared.DateRange (DateRange, containsDay)
 import Domain.Shared.Id (Id, Kind (..), LineId (..), displayId, displayPolicyRef)
@@ -274,6 +276,10 @@ isActiveEdge = edgeActive
 data Gap
     = -- | 判断のない仕訳（手動仕訳・開始残高で参照もない）
       NoDecision
+    | -- | 定期取引の発生回から作った仕訳で、判断の記録がない（6.24.3）
+      RecurrenceWithoutDecision Occurrence
+    | -- | 契約の返済予定から作った仕訳で、判断の記録がない（6.34.3）
+      ScheduleWithoutDecision (Id 'KContract)
     | -- | 事実のない判断
       NoFact
     | -- | 適用した方針が記録されていない、または方針の版が見つからない
@@ -1039,7 +1045,7 @@ nodeGroups =
                     Journal.Draft -> NodeDraft
                     Journal.Posted -> NodePosted
                 )
-                (journalGaps e)
+                (originGaps (Journal.origin e))
                 : [ summary
                         (entity (RefLine (LineId (Journal.entryId e) (Journal.lineNo line))))
                         (Journal.description e)
@@ -1194,11 +1200,14 @@ nodeGroups =
                 []
 
 
-journalGaps :: Journal.JournalEntry -> [Gap]
-journalGaps entry = case Journal.origin entry of
+-- | 判断の記録がない仕訳の不足。予定から作った仕訳は、もとの予定を示す。
+originGaps :: Journal.Origin -> [Gap]
+originGaps = \case
     Journal.FromDecisions _ -> []
     Journal.CorrectionOf _ _ _ -> []
     Journal.AdjustmentOf _ _ -> []
+    Journal.FromRecurrence occurrence -> [RecurrenceWithoutDecision occurrence]
+    Journal.FromSchedule contract _ -> [ScheduleWithoutDecision contract]
     _ -> [NoDecision]
 
 

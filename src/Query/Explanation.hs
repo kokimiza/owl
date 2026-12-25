@@ -228,7 +228,7 @@ explainBalance projection accountId asOf =
                                 projection
                                 (EntityNode (RefJournal (Journal.entryId entry)))
                     , contributionGaps =
-                        [NoDecision | null decisions]
+                        originGaps (Journal.origin entry)
                             <> [EvidenceMissing | null evidence]
                             <> [ TxUnknown
                                | not

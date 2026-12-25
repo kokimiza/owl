@@ -92,6 +92,12 @@ spec = describe "6.24.3 FR-MGT-003 owl recurring" $ do
             hasRow detail ["2027-01-31", "posted", T.pack entry, "missing"]
             hasRow detail ["2027-02-28", "unprocessed"]
             contains detail ["TX-", "5110", "1012"]
+    it "FR-MGT-003 FR-TRC-025 explains which occurrence an entry comes from" $
+        withRent \_ run recurring -> do
+            entry <- must run ["recurring", "draft", recurring, "--on", "2027-01-31"] >>= firstWord "JE-"
+            explained <- must run ["explain", entry]
+            contains explained [T.pack recurring, "occurrence of 2027-01-31"]
+            lacks explained ["manual or opening entry"]
     it "FR-MGT-003 shows the next occurrences, and how many more follow within a year" $
         withRent \_ run recurring -> do
             detail <- must run (["recurring", "show", recurring] <> asOf "2027-02-28")

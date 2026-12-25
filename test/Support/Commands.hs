@@ -28,6 +28,7 @@ import Interface.Controller.Deadline.Manage (runDeadlines)
 import Interface.Controller.Evidence.Originals (runOriginals)
 import Interface.Controller.History.Manage (runHistory)
 import Interface.Controller.History.RedactValues (runRedaction)
+import Interface.Controller.Traceability.Explain (runExplain)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Notice (Notice (..))
 import Support.AppFixtures (createRequest)
@@ -56,6 +57,7 @@ withCommandsIn request body = withTempDir \dir -> do
             Right (subject, Operate book operation) -> runOperation English subject keys testPeer book operation
             Right (_, ReadBook book wanted) -> runListing English keys testPeer book wanted
             Right (_, StatusBook book period) -> runStatus English keys testPeer book period
+            Right (_, ExplainBook book action) -> runExplain English keys testPeer book action
             Right (subject, Contracts book action) -> runContracts English subject keys testPeer book action
             Right (subject, Deadlines book action) -> runDeadlines English subject keys testPeer book action
             Right (subject, HistoryBook book action) -> runHistory English subject keys testPeer book action

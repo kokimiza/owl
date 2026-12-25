@@ -499,5 +499,18 @@
   },
   "basisDrafts": {
     "text": "下書き含む"
+  },
+  "gapRecurrence": {
+    "$params": {
+      "day": "Text",
+      "recurring": "Text"
+    },
+    "text": "定期取引 {recurring} の {day} の回から作った仕訳で、会計判断の記録がない"
+  },
+  "gapSchedule": {
+    "$params": {
+      "contract": "Text"
+    },
+    "text": "契約 {contract} の返済予定から作った仕訳で、会計判断の記録がない"
   }
 }

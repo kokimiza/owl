@@ -225,6 +225,7 @@ import Domain.Management
 import Domain.Management.Tags
     ( LineTags (..)
     , LineTax (..)
+    , Occurrence (..)
     , TaxTreatment
     , calculateTaxAmount
     )
@@ -1595,6 +1596,14 @@ nodeStatusValue = \case
 gapValue :: Gap -> ExportValue
 gapValue = \case
     NoDecision -> gap "no-decision" []
+    RecurrenceWithoutDecision occurrence ->
+        gap
+            "recurrence-without-decision"
+            [ ("recurring", text (idText (occurrenceRecurring occurrence)))
+            , ("day", text (T.show (occurrenceDay occurrence)))
+            ]
+    ScheduleWithoutDecision contract ->
+        gap "schedule-without-decision" [("contract", text (idText contract))]
     NoFact -> gap "no-fact" []
     NoPolicy -> gap "no-policy" []
     NoCalculation -> gap "no-calculation" []

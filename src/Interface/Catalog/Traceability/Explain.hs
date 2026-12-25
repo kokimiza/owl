@@ -120,6 +120,8 @@ module Interface.Catalog.Traceability.Explain
     , gapEvidenceFileAlteredText
     , gapEvidenceNotCheckedText
     , gapDanglingText
+    , gapRecurrenceText
+    , gapScheduleText
     , decisionKindText
     , treatmentText
     , decisionStatusText
@@ -613,6 +615,14 @@ gapEvidenceFileAlteredText lang = gapEvidenceFileAltered (localeOf lang)
 
 gapEvidenceNotCheckedText :: Language -> Text
 gapEvidenceNotCheckedText lang = gapEvidenceNotChecked (localeOf lang)
+
+
+gapRecurrenceText :: Language -> Text -> Text -> Text
+gapRecurrenceText = gapRecurrence . localeOf
+
+
+gapScheduleText :: Language -> Text -> Text
+gapScheduleText = gapSchedule . localeOf
 
 
 gapDanglingText :: Language -> Text -> Text
