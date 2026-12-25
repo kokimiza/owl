@@ -57,6 +57,7 @@
   - [8.31. 探索・類似検索（shittaka）](08-functional/31-exploratory-search.md)
   - [8.32. 類似に基づく候補の提示](08-functional/32-similarity-suggestions.md)
   - [8.33. 制作台帳（リソース管理）](08-functional/33-production-ledger.md)
+  - [8.34. 契約条件の予定表](08-functional/34-contract-schedules.md)
 - [9. 追跡可能性に関する要件](09-traceability.md)
 - [10. 訂正および取消に関する要件](10-correction.md)
 - [11. 会計期間および締め管理](11-closing.md)
