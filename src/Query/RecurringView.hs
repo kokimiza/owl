@@ -22,7 +22,7 @@ import Data.Map.Strict qualified as Map
 
 import Domain.Book.Transaction (TxHeader (..))
 import Domain.Event (DomainEvent (..))
-import Domain.Evidence (EvidenceState, SubjectEvidenceStatus, deriveSubjectEvidenceStatus)
+import Domain.Evidence (EvidenceState, SubjectEvidenceStatus, evidenceStatusOf)
 import Domain.Ledger.JournalEntry
 import Domain.Management
 import Domain.Management.Tags (Occurrence (..), RecurringId)
@@ -65,13 +65,14 @@ recurringView today context state evidence =
         , occ <- occurrences rec range
         ]
     where
+        evidenceOf = evidenceStatusOf evidence
         entries = occurrenceEntries (managementLedger context)
         viewOf rec occ entry =
             RecurringOccurrenceView {
                 rovRecurring = rec
                 , rovOccurrence = occ
                 , rovStatus = maybe (waiting occ) statusOf entry
-                , rovEvidence = (\e -> deriveSubjectEvidenceStatus (RefJournal (entryId e)) evidence) <$> entry
+                , rovEvidence = evidenceOf . RefJournal . entryId <$> entry
                 , rovAmount =
                     maybe
                         (plannedAmountOn (managementTemplates context) rec (occurrenceDay occ))

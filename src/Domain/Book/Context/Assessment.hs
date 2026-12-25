@@ -31,8 +31,7 @@ assessmentContext state =
         periodFor ref = do
             date <- case ref of
                 RefFact i ->
-                    Fact.occurredOn . Fact.dates . Fact.revisionContent . Fact.currentRevision
-                        <$> Fact.findFact i (bookFacts state)
+                    Fact.factDate <$> Fact.findFact i (bookFacts state)
                 RefDecision i ->
                     Decision.inputEffectiveOn . Decision.decisionInput <$> Decision.findDecision i (bookDecisions state)
                 RefJournal i -> Journal.accountingDate <$> Journal.findEntry i (bookLedger state)

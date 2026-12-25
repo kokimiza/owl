@@ -67,10 +67,12 @@ edgeGroups =
 stateNodes :: BookState -> Map NodeRef NodeSummary
 stateNodes state =
     Map.fromList
-        [ (summaryRef node, node {summaryGaps = summaryGaps node <> currentGaps state (summaryRef node)})
+        [ (summaryRef node, node {summaryGaps = summaryGaps node <> gapsOf (summaryRef node)})
         | group <- nodeGroups
         , node <- buildGroup everything state group
         ]
+    where
+        gapsOf = currentGaps state
 
 
 {- | ノードのグループ。件数の増える記録（@changed*@）は、Tx が変えたもの（仕訳はその明細も、報告書は表示行も）だけを読む。

@@ -3,7 +3,6 @@ module Query.Traceability.RecordGaps
     ( currentGaps
     , originGaps
     , decisionGaps
-    , subjectEvidenceGaps
     , evidenceFileGaps
     )
 where
@@ -24,13 +23,17 @@ import Domain.Storage qualified as Storage
 
 {- | 要約の不足のうち、そのノードの記録のほかの部分（証憑・保存先）から分かるもの。射影の記録には使わず、
 最後の状態の要約にだけ足す（証憑や保存先が変わるたびに、ノードを作り直さない）。
+状態だけを渡した関数を、ノードごとに使い回す（証憑の索引を一度だけ作る）。
 -}
 currentGaps :: BookState -> NodeRef -> [Gap]
-currentGaps state = \case
-    EntityNode (RefEvidence i) | isJust (Evidence.findEvidence i (bookEvidence state)) -> evidenceFileGaps state i
-    EntityNode subject@(RefFact _) -> subjectEvidenceGaps state subject
-    EntityNode subject@(RefDecision _) -> subjectEvidenceGaps state subject
-    _ -> []
+currentGaps state = gapsOf
+    where
+        statusOf = Evidence.evidenceStatusOf (bookEvidence state)
+        gapsOf = \case
+            EntityNode (RefEvidence i) | isJust (Evidence.findEvidence i (bookEvidence state)) -> evidenceFileGaps state i
+            EntityNode subject@(RefFact _) -> evidenceGaps (statusOf subject)
+            EntityNode subject@(RefDecision _) -> evidenceGaps (statusOf subject)
+            _ -> []
 
 
 -- | 判断の記録がない仕訳の不足。予定から作った仕訳は、もとの予定を示す。
@@ -65,13 +68,12 @@ decisionGaps decision =
 {- | 対象の証憑の状態を不足として示す。証憑がある場合は不足にしない
 （原本の確認状態は証憑ノード側の 'evidenceFileGaps' で示す）。
 -}
-subjectEvidenceGaps :: BookState -> EntityRef -> [Gap]
-subjectEvidenceGaps state subject =
-    case Evidence.deriveSubjectEvidenceStatus subject (bookEvidence state) of
-        Evidence.Evidenced _ -> []
-        Evidence.Waived kind reason -> [EvidenceWaived kind reason]
-        Evidence.NoEvidence -> [EvidenceMissing]
-        Evidence.EvidenceNotApplicable -> []
+evidenceGaps :: Evidence.SubjectEvidenceStatus -> [Gap]
+evidenceGaps = \case
+    Evidence.Evidenced _ -> []
+    Evidence.Waived kind reason -> [EvidenceWaived kind reason]
+    Evidence.NoEvidence -> [EvidenceMissing]
+    Evidence.EvidenceNotApplicable -> []
 
 
 {- | 原本の確認状態。検証の記録から判断し、確認していないことを
