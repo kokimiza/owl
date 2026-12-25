@@ -1,8 +1,10 @@
 -- | プレゼンター：入力欄・ユースケース・保存の失敗の表示（11.5, UX-012, NFR-SEC-007, E-STO-001/002/004）。
 module Interface.Presenter.FailureSpec (spec) where
 
+import Data.Data (dataTypeConstrs, dataTypeOf, showConstr)
 import Data.Foldable (for_)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (isNothing)
 import Data.Text (Text)
 import Test.Hspec
 
@@ -18,6 +20,7 @@ import Domain.Book (BookError (..), BookState)
 import Domain.Book.Account (Side (..))
 import Domain.Shared.Id (Id (..))
 import Infrastructure.OpenBook (Failure (..), StoreError (..), StoreReason (..))
+import Interface.Catalog.Failure.Rule (findRuleCode)
 import Interface.Catalog.Language (Language (..))
 import Interface.Catalog.Transaction.RecordTransaction (transactionFieldLabel)
 import Interface.Controller.Form (FieldError (..), FieldProblem (..))
@@ -27,6 +30,7 @@ import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Support.AppFixtures
 
 import Domain.Clearing.Clearing qualified as Clearing
+import Domain.Decision qualified as Decision
 import Domain.Ledger.Journal qualified as Journal
 import Domain.Master.Counterparty qualified as Counterparty
 import Domain.Master.JournalTemplate qualified as Template
@@ -49,6 +53,7 @@ count word = length . filter (word `T.isInfixOf`) . noticeLines
 spec :: Spec
 spec = do
     keyStoreSpec
+    decisionSpec
     reasonSpec
     describe "presentFieldErrors" $ do
         it "names each unreadable field and what it accepts" $ do
@@ -205,6 +210,28 @@ reasonSpec = describe "UX-019 store failure reasons are worded in the chosen lan
     it "keeps external detail as it is" $
         presentFailure English plainLabels (NotSaved (StoreFailed (ExternalReason "disk full")))
             `shouldSatisfy` mentions "disk full"
+
+
+decisionSpec :: Spec
+decisionSpec = describe "11.5 UX-012 decision rules" $ do
+    it "every rule has a code, so that its explanation is shown instead of its name" $
+        [ name
+        | kind <- dataTypeConstrs (dataTypeOf Decision.ChangeCategoryRequired)
+        , let
+            name = T.pack (showConstr kind)
+        , name /= "DecisionPostingError"
+        , isNothing (findRuleCode name)
+        ]
+            `shouldBe` []
+    it "C1 says how to give the category of a change" $ do
+        let
+            notice =
+                presentFailure
+                    Japanese
+                    plainLabels
+                    (Refused (Rejected [BookDecisionError Decision.ChangeCategoryRequired]))
+        all (`mentions` notice) ["E-CHG-001", "変更の区分", "--change", "estimate", "none"] `shouldBe` True
+        mentions "ChangeCategoryRequired" notice `shouldBe` False
 
 
 keyStoreSpec :: Spec

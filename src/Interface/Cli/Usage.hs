@@ -386,7 +386,7 @@ usageTerms =
         )
     ,
         ( "DETAILS"
-        , "[--reason REASON] [--change estimate|presentation|policy:NAME@V|error:DEC[,DEC]] [--basis NAME=VALUE]... [--effect FY:ACCOUNT:JPY]... [--impracticable FY=REASON] [--manual]"
+        , "[--reason REASON] [--change estimate|presentation|none|policy:NAME@V|error:ASM[,ASM]] [--basis NAME=VALUE]... [--effect FY:ACCOUNT:JPY]... [--impracticable FY=REASON] [--manual]"
         )
     ,
         ( "TERMS"

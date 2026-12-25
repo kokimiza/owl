@@ -38,6 +38,7 @@ import Infrastructure.OpenBook
     , passkeyProblem
     )
 import Interface.Catalog.Failure
+import Interface.Catalog.Failure.Decision (decisionExplanation)
 import Interface.Catalog.Failure.Journal (journalExplanation)
 import Interface.Catalog.Failure.Master (masterExplanation)
 import Interface.Catalog.Failure.Reason (storeReasonText)
@@ -109,7 +110,10 @@ presentFailure lang labels =
                 maybe
                     (Left (errorName other))
                     Right
-                    (masterExplanation lang labels (ruleName other) other <|> ruleExplanation lang (errorName other))
+                    (contextExplanation other <|> ruleExplanation lang (errorName other))
+        contextExplanation = \case
+            BookDecisionError e -> decisionExplanation lang labels (ruleName e) e
+            other -> masterExplanation lang labels (ruleName other) other
         journal = journalExplanation lang labels
         notSaved = \case
             Locked _ _ -> [say LockedMessage, say UnlockHint]

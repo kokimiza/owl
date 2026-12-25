@@ -65,8 +65,17 @@
 | E-EVT-001 | ConfirmedFactImmutable | F1 |
 | E-EVT-002 | ReasonRequired | F6 |
 | E-POL-001 | RetroactivePolicy | PO2 |
-| E-DEC-001 | UnsupportedTreatment（manual 未指定） | D5 |
-| E-DEC-002 | AlreadySuperseded | D2 |
+| E-DEC-001 | ManualDecisionRequired | D5 |
+| E-DEC-002 | DecisionNotConfirmed / AlreadySuperseded | D2 |
+| E-DEC-003 | DecisionNotFound | 5.2 |
+| E-DEC-004 | DecisionNotProposed | D7 |
+| E-DEC-005 | DecisionSubjectUnavailable | D6 |
+| E-DEC-006 | DecisionReasonRequired | D5, D8 |
+| E-DEC-007 | InvalidDecisionOutcome | D3, D8 |
+| E-DEC-008 | MissingJournalTarget | D3 |
+| E-DEC-009 | UnexpectedJournalTarget | D3 |
+| E-DEC-010 | DecisionBasisChanged | D4, D7 |
+| E-DEC-012 | DuplicateDecisionId | 5.2 |
 | E-JNL-001 | Unbalanced | J1 |
 | E-JNL-002 | CurrencyMismatch | J3 |
 | E-JNL-003 | UnknownAccount | J4 |
@@ -111,6 +120,17 @@
 | E-CLS-005 | ReopenOrder | CL2 |
 | E-CHG-001 | ChangeCategoryRequired（確定判断の改訂に変更区分がない） | FR-CHG-001, C1 |
 | E-CHG-002 | AssessmentConclusionRequired | FR-CHG-002, FR-CHG-003 |
+| E-CHG-003 | ErrorAssessmentUnavailable | FR-CHG-001, C3 |
+| E-CHG-004 | PolicyChangeMismatch | FR-CHG-001, C4 |
+| E-CHG-005 | EstimateChangeOnKind | FR-CHG-001, C5 |
+| E-CHG-006 | AmendmentRequiresPosting | FR-CHG-001, C2 |
+| E-CHG-007 | PeriodEffectsWithoutRestatement | FR-CHG-005 |
+| E-CHG-008 | UnknownEffectYear | FR-CHG-005 |
+| E-CHG-009 | EffectYearNotPrior | FR-CHG-005 |
+| E-CHG-010 | UnknownEffectAccount | FR-CHG-005 |
+| E-CHG-011 | UnbalancedPeriodEffects | RS1 |
+| E-CHG-012 | PeriodEffectsDisagreeWithPostings | RS2 |
+| E-CHG-013 | EffectBeforeImpracticable | RS3 |
 | E-RPT-001 | ReportImmutable | RV1 |
 | E-RPT-002 | NotApproved（承認前の交付） | RV3 |
 | E-RPT-003 | AlreadyIssued（交付済みの版の差し替え） | RV4 |

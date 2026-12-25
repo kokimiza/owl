@@ -232,7 +232,7 @@ samples =
     , ("YYYY", "2026")
     , ("YYYY-MM", "2026-01")
     , ("ZONE", "Asia/Tokyo")
-    , ("error:DEC[,DEC]", "error:DEC-0123abcd")
+    , ("error:ASM[,ASM]", "error:ASM-0123abcd")
     , ("other:TEXT", "other:文")
     , ("policy:NAME@V", "policy:policy@1")
     ]

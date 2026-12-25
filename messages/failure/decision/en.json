@@ -1,0 +1,313 @@
+{
+  "duplicateDecision": {
+    "what": {
+      "text": "The id of the new decision is already in use."
+    },
+    "why": {
+      "text": "Every record has its own id."
+    },
+    "fix": {
+      "text": "Run the command again; ids are generated each time."
+    }
+  },
+  "decisionNotFound": {
+    "what": {
+      "$params": {
+        "decision": "Text"
+      },
+      "text": "There is no decision {decision} in this book."
+    },
+    "why": {
+      "text": "Only recorded decisions can be used."
+    },
+    "fix": {
+      "text": "Check the id with owl find --kind decision."
+    }
+  },
+  "notProposed": {
+    "what": {
+      "$params": {
+        "decision": "Text"
+      },
+      "text": "Decision {decision} is not a proposal."
+    },
+    "why": {
+      "text": "Only a proposed decision can be confirmed or withdrawn."
+    },
+    "fix": {
+      "text": "To change a confirmed decision, record a new one with owl decide supersede."
+    }
+  },
+  "notConfirmed": {
+    "what": {
+      "$params": {
+        "decision": "Text"
+      },
+      "text": "Decision {decision} is not a confirmed decision in effect."
+    },
+    "why": {
+      "text": "Only a confirmed decision that has not been superseded can be revised."
+    },
+    "fix": {
+      "$params": {
+        "decision": "Text"
+      },
+      "text": "For a proposal, use owl decide confirm or withdraw. If it was already superseded, use the id of the latest decision (owl explain {decision})."
+    }
+  },
+  "subjectUnavailable": {
+    "what": {
+      "$params": {
+        "subject": "Text"
+      },
+      "text": "{subject} cannot be the subject of a decision."
+    },
+    "why": {
+      "text": "A subject must exist in this book, be confirmed, and not be retracted."
+    },
+    "fix": {
+      "$params": {
+        "subject": "Text"
+      },
+      "text": "Check its state with owl show {subject}. Confirm a draft fact with owl event confirm."
+    }
+  },
+  "manualRequired": {
+    "what": {
+      "text": "The accounting policy in effect does not cover this treatment."
+    },
+    "why": {
+      "text": "A treatment outside the policy is recorded as a manual decision with its reason."
+    },
+    "fix": {
+      "text": "Check the name of the treatment, or add --manual and --reason."
+    }
+  },
+  "reasonRequired": {
+    "what": {
+      "text": "This decision needs a reason."
+    },
+    "why": {
+      "text": "A decision not to recognize, or one the policy does not settle by itself, must be explainable later."
+    },
+    "fix": {
+      "text": "Write the reason with --reason."
+    }
+  },
+  "invalidOutcome": {
+    "what": {
+      "text": "The kind of decision does not match whether it creates a journal entry."
+    },
+    "why": {
+      "text": "A decision not to recognize creates no entry; other decisions create an entry or say why there is none."
+    },
+    "fix": {
+      "text": "Give --line to create an entry, or --no-posting with --why."
+    }
+  },
+  "missingTarget": {
+    "what": {
+      "text": "There is no description for the journal entry this decision creates."
+    },
+    "why": {
+      "text": "The lines of a confirmed decision are recorded as a journal entry with it."
+    },
+    "fix": {
+      "text": "Write the description with --desc."
+    }
+  },
+  "unexpectedTarget": {
+    "what": {
+      "text": "A decision without a journal entry was given a description or posting."
+    },
+    "why": {
+      "text": "A decision that creates no entry has nothing to describe or post."
+    },
+    "fix": {
+      "text": "Remove --desc and --post, or give the lines with --line."
+    }
+  },
+  "basisChanged": {
+    "what": {
+      "text": "The facts or the policy changed after this decision was proposed."
+    },
+    "why": {
+      "text": "A decision must rest on the facts and the policy as they are now when it is confirmed."
+    },
+    "fix": {
+      "text": "Withdraw the proposal with owl decide withdraw and decide again."
+    }
+  },
+  "categoryRequired": {
+    "what": {
+      "text": "The category of this change is missing."
+    },
+    "why": {
+      "text": "Revising a confirmed decision, and correcting or adjusting an entry, records what kind of accounting change it is. The category decides the effect on earlier years, so it is not guessed."
+    },
+    "fix": {
+      "text": "Add --change: estimate, policy:NAME@V, error:ASM (assess it first with owl assess error), presentation, or none (not an accounting change)."
+    }
+  },
+  "assessmentUnavailable": {
+    "what": {
+      "$params": {
+        "assessment": "Text"
+      },
+      "text": "Assessment {assessment} cannot support the correction of an error."
+    },
+    "why": {
+      "text": "It must be a confirmed error assessment that did not conclude that there was no error."
+    },
+    "fix": {
+      "$params": {
+        "assessment": "Text"
+      },
+      "text": "Check its state and conclusion with owl show {assessment}, and confirm a proposal with owl assess confirm."
+    }
+  },
+  "policyMismatch": {
+    "what": {
+      "$params": {
+        "applied": "Text",
+        "version": "Text"
+      },
+      "text": "The policy version {version} is not the one that applies to this decision ({applied})."
+    },
+    "why": {
+      "text": "A change of policy names the version that applies to the new decision."
+    },
+    "fix": {
+      "text": "Check the versions and their start dates with owl policy list, then fix --change or --date."
+    }
+  },
+  "estimateOnKind": {
+    "what": {
+      "text": "This decision cannot be revised as a change of estimate."
+    },
+    "why": {
+      "text": "Only decisions on an estimate or a measurement can be revised that way."
+    },
+    "fix": {
+      "text": "Give --change the category that applies: policy, error, presentation, or none."
+    }
+  },
+  "amendmentPosting": {
+    "what": {
+      "text": "The correcting entry would not be posted."
+    },
+    "why": {
+      "text": "Correcting a posted entry takes effect only when the correcting entry is posted with it."
+    },
+    "fix": {
+      "text": "Add --post."
+    }
+  },
+  "effectsWithoutRestatement": {
+    "what": {
+      "text": "This change cannot carry effects on earlier years."
+    },
+    "why": {
+      "text": "Only the correction of an error or a change of policy has effects by period."
+    },
+    "fix": {
+      "text": "Remove --effect and --impracticable, or use error or policy for --change."
+    }
+  },
+  "unknownYear": {
+    "what": {
+      "$params": {
+        "year": "Text"
+      },
+      "text": "There is no fiscal year {year} in this book."
+    },
+    "why": {
+      "text": "Effects belong to fiscal years of the book."
+    },
+    "fix": {
+      "text": "Check the names with owl period list."
+    }
+  },
+  "yearNotPrior": {
+    "what": {
+      "$params": {
+        "year": "Text"
+      },
+      "text": "Fiscal year {year} does not end before the decision takes effect."
+    },
+    "why": {
+      "text": "Effects by period are only for earlier years."
+    },
+    "fix": {
+      "text": "Fix the year of --effect, or --date."
+    }
+  },
+  "unknownAccount": {
+    "what": {
+      "$params": {
+        "account": "Text"
+      },
+      "text": "The account {account} of an effect is not in this book."
+    },
+    "why": {
+      "text": "Effects are given for accounts of the chart."
+    },
+    "fix": {
+      "text": "Check the accounts with owl account list."
+    }
+  },
+  "unbalancedEffects": {
+    "what": {
+      "$params": {
+        "year": "Text"
+      },
+      "text": "The effects on fiscal year {year} do not balance."
+    },
+    "why": {
+      "text": "Debits and credits agree within each year."
+    },
+    "fix": {
+      "$params": {
+        "year": "Text"
+      },
+      "text": "Fix the amounts of --effect for {year} (debits positive, credits negative)."
+    }
+  },
+  "effectsDisagree": {
+    "what": {
+      "$params": {
+        "account": "Text"
+      },
+      "text": "The effects on earlier years for {account} do not add up to the entry of this year."
+    },
+    "why": {
+      "text": "For assets and liabilities, the accumulated effect equals the current entry."
+    },
+    "fix": {
+      "$params": {
+        "account": "Text"
+      },
+      "text": "Fix the amounts of --effect or --line for {account}."
+    }
+  },
+  "beforeImpracticable": {
+    "what": {
+      "$params": {
+        "year": "Text"
+      },
+      "text": "Fiscal year {year} is before the year declared impracticable."
+    },
+    "why": {
+      "text": "No effect is given before that year; the accumulated effect goes to its opening balances."
+    },
+    "fix": {
+      "$params": {
+        "year": "Text"
+      },
+      "text": "Remove --effect for {year}, or fix the year of --impracticable."
+    }
+  },
+  "noPolicy": {
+    "text": "none"
+  }
+}

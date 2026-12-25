@@ -1,0 +1,313 @@
+{
+  "duplicateDecision": {
+    "what": {
+      "text": "新しい判断の ID は既に使われています。"
+    },
+    "why": {
+      "text": "記録はそれぞれ別の ID を持ちます。"
+    },
+    "fix": {
+      "text": "もう一度実行してください。ID は毎回作り直します。"
+    }
+  },
+  "decisionNotFound": {
+    "what": {
+      "$params": {
+        "decision": "Text"
+      },
+      "text": "この帳簿に判断 {decision} はありません。"
+    },
+    "why": {
+      "text": "記録した判断だけを指定できます。"
+    },
+    "fix": {
+      "text": "owl find --kind decision で ID を確かめてください。"
+    }
+  },
+  "notProposed": {
+    "what": {
+      "$params": {
+        "decision": "Text"
+      },
+      "text": "判断 {decision} は提案中ではありません。"
+    },
+    "why": {
+      "text": "確定と取り下げは、提案中の判断にだけできます。"
+    },
+    "fix": {
+      "text": "確定した判断を変えるには owl decide supersede で新しい判断を記録してください。"
+    }
+  },
+  "notConfirmed": {
+    "what": {
+      "$params": {
+        "decision": "Text"
+      },
+      "text": "判断 {decision} は、有効な確定済みの判断ではありません。"
+    },
+    "why": {
+      "text": "改訂できるのは、まだ改訂していない確定済みの判断だけです。"
+    },
+    "fix": {
+      "$params": {
+        "decision": "Text"
+      },
+      "text": "提案中なら owl decide confirm か withdraw を、改訂済みなら最新の判断の ID を使ってください（owl explain {decision}）。"
+    }
+  },
+  "subjectUnavailable": {
+    "what": {
+      "$params": {
+        "subject": "Text"
+      },
+      "text": "判断の対象 {subject} を使えません。"
+    },
+    "why": {
+      "text": "対象は、この帳簿にあり、取り消されておらず、確定した記録に限ります。"
+    },
+    "fix": {
+      "$params": {
+        "subject": "Text"
+      },
+      "text": "owl show {subject} で状態を確かめ、下書きの事実なら owl event confirm で確定してください。"
+    }
+  },
+  "manualRequired": {
+    "what": {
+      "text": "適用する会計方針は、この処理に対応していません。"
+    },
+    "why": {
+      "text": "方針にない処理は、方針によらない判断として理由とともに記録します。"
+    },
+    "fix": {
+      "text": "処理の名前を確かめるか、--manual と --reason を付けてください。"
+    }
+  },
+  "reasonRequired": {
+    "what": {
+      "text": "この判断には理由が必要です。"
+    },
+    "why": {
+      "text": "認識しない判断や、方針だけでは決まらない判断は、後から理由を辿れるようにします。"
+    },
+    "fix": {
+      "text": "--reason で理由を書いてください。"
+    }
+  },
+  "invalidOutcome": {
+    "what": {
+      "text": "判断の種類と、仕訳の有無が合いません。"
+    },
+    "why": {
+      "text": "認識しない判断は仕訳を作らず、認識する判断は仕訳か、作らない理由を持ちます。"
+    },
+    "fix": {
+      "text": "仕訳を作るなら --line を、作らないなら --no-posting と --why を指定してください。"
+    }
+  },
+  "missingTarget": {
+    "what": {
+      "text": "この判断から作る仕訳の摘要がありません。"
+    },
+    "why": {
+      "text": "確定した判断の明細は、判断と一緒に仕訳として記録します。"
+    },
+    "fix": {
+      "text": "--desc で摘要を書いてください。"
+    }
+  },
+  "unexpectedTarget": {
+    "what": {
+      "text": "仕訳を作らない判断に、仕訳の摘要や転記が指定されています。"
+    },
+    "why": {
+      "text": "仕訳を作らない判断は、仕訳を生みません。"
+    },
+    "fix": {
+      "text": "--desc と --post を外すか、--line で明細を指定してください。"
+    }
+  },
+  "basisChanged": {
+    "what": {
+      "text": "提案の後で、対象の事実か適用する方針が変わりました。"
+    },
+    "why": {
+      "text": "確定する判断は、今の事実と方針に基づいている必要があります。"
+    },
+    "fix": {
+      "text": "owl decide withdraw で提案を取り下げ、もう一度判断してください。"
+    }
+  },
+  "categoryRequired": {
+    "what": {
+      "text": "この変更の区分がありません。"
+    },
+    "why": {
+      "text": "確定した判断の改訂と、仕訳の訂正・差額修正では、会計上どの変更かを記録します。区分によって過年度への影響が変わるため、自動では決めません。"
+    },
+    "fix": {
+      "text": "--change を付けてください：estimate（見積りの変更）、policy:名前@版（会計方針の変更）、error:ASM（誤謬の訂正。先に owl assess error で評価）、presentation（表示の変更）、none（会計上の変更ではない）。"
+    }
+  },
+  "assessmentUnavailable": {
+    "what": {
+      "$params": {
+        "assessment": "Text"
+      },
+      "text": "評価 {assessment} は、誤謬の訂正の根拠にできません。"
+    },
+    "why": {
+      "text": "訂正の根拠は、確定した誤謬の評価で、結論が「誤謬ではない」でないものに限ります。"
+    },
+    "fix": {
+      "$params": {
+        "assessment": "Text"
+      },
+      "text": "owl show {assessment} で状態と結論を確かめ、提案中なら owl assess confirm で確定してください。"
+    }
+  },
+  "policyMismatch": {
+    "what": {
+      "$params": {
+        "applied": "Text",
+        "version": "Text"
+      },
+      "text": "指定した方針の版 {version} は、この判断に適用される版（{applied}）と違います。"
+    },
+    "why": {
+      "text": "会計方針の変更は、新しい判断に適用される版を指します。"
+    },
+    "fix": {
+      "text": "owl policy list で版と適用開始日を確かめ、--change か --date を直してください。"
+    }
+  },
+  "estimateOnKind": {
+    "what": {
+      "text": "この判断は、見積りの変更では改訂できません。"
+    },
+    "why": {
+      "text": "見積りの変更で改訂できるのは、見積りか測定の判断だけです。"
+    },
+    "fix": {
+      "text": "--change に、方針の変更・誤謬の訂正・表示の変更・none から当てはまる区分を指定してください。"
+    }
+  },
+  "amendmentPosting": {
+    "what": {
+      "text": "訂正・差額修正の仕訳が、転記されない指定になっています。"
+    },
+    "why": {
+      "text": "転記済みの仕訳の訂正は、取消と新しい仕訳を一緒に転記して成立します。"
+    },
+    "fix": {
+      "text": "--post を付けてください。"
+    }
+  },
+  "effectsWithoutRestatement": {
+    "what": {
+      "text": "過年度への影響額を付けられない変更です。"
+    },
+    "why": {
+      "text": "過年度への影響額は、誤謬の訂正か会計方針の変更にだけ付けます。"
+    },
+    "fix": {
+      "text": "--effect と --impracticable を外すか、--change を error か policy にしてください。"
+    }
+  },
+  "unknownYear": {
+    "what": {
+      "$params": {
+        "year": "Text"
+      },
+      "text": "会計年度 {year} はこの帳簿にありません。"
+    },
+    "why": {
+      "text": "影響額は、帳簿にある会計年度に帰属させます。"
+    },
+    "fix": {
+      "text": "owl period list で年度の名前を確かめてください。"
+    }
+  },
+  "yearNotPrior": {
+    "what": {
+      "$params": {
+        "year": "Text"
+      },
+      "text": "会計年度 {year} は、判断の効力発生日より前に終わっていません。"
+    },
+    "why": {
+      "text": "影響額を付けられるのは、過年度だけです。"
+    },
+    "fix": {
+      "text": "--effect の年度か --date を直してください。"
+    }
+  },
+  "unknownAccount": {
+    "what": {
+      "$params": {
+        "account": "Text"
+      },
+      "text": "影響額の科目 {account} はこの帳簿にありません。"
+    },
+    "why": {
+      "text": "影響額は、科目表にある科目に付けます。"
+    },
+    "fix": {
+      "text": "owl account list で科目を確かめてください。"
+    }
+  },
+  "unbalancedEffects": {
+    "what": {
+      "$params": {
+        "year": "Text"
+      },
+      "text": "会計年度 {year} の影響額の借方と貸方が一致しません。"
+    },
+    "why": {
+      "text": "影響額は、年度ごとに貸借が一致します。"
+    },
+    "fix": {
+      "$params": {
+        "year": "Text"
+      },
+      "text": "{year} の --effect の金額（借方は正、貸方は負）を合わせてください。"
+    }
+  },
+  "effectsDisagree": {
+    "what": {
+      "$params": {
+        "account": "Text"
+      },
+      "text": "科目 {account} の過年度の影響額の累計が、当期の仕訳と一致しません。"
+    },
+    "why": {
+      "text": "資産と負債は、過年度の影響の累計が当期の仕訳と同じになります。"
+    },
+    "fix": {
+      "$params": {
+        "account": "Text"
+      },
+      "text": "{account} の --effect か --line の金額を直してください。"
+    }
+  },
+  "beforeImpracticable": {
+    "what": {
+      "$params": {
+        "year": "Text"
+      },
+      "text": "会計年度 {year} は、実務上算定できないとした年度より前です。"
+    },
+    "why": {
+      "text": "算定できない年度より前には影響額を付けず、累積の影響をその年度の期首にまとめます。"
+    },
+    "fix": {
+      "$params": {
+        "year": "Text"
+      },
+      "text": "{year} の --effect を外すか、--impracticable の年度を直してください。"
+    }
+  },
+  "noPolicy": {
+    "text": "なし"
+  }
+}

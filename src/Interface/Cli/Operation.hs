@@ -1196,7 +1196,7 @@ factEditOperation args = do
 {- | @owl decide new <対象>… <判断>@ と @owl decide supersede <DEC> <対象>… <判断> --because R@（FR-DEC-*）。
 判断：@--kind recognition|non-recognition|measurement|classification|estimate|settlement --treatment T
 --date D (--line L… --desc 摘要 [--post] [--correct JE | --adjust JE] | --no-posting [--why T]) [--reason R]
-[--change estimate|presentation|policy:NAME\@V|error:DEC,DEC] [--manual] [--propose]
+[--change estimate|presentation|policy:NAME\@V|error:ASM,ASM] [--manual] [--propose]
 [--basis 項目=値]… [--effect 年度:科目:増減]… [--impracticable 年度=理由]@。
 @--desc@ と @--post@ は作る仕訳の摘要と、下書きにとどめず確定するか。@--propose@ は確定せず提案として記録し、
 仕訳は @owl decide confirm@ で作る。@--basis@ は判断の基礎とした事実、@--effect@ は遡及処理の期間別影響額

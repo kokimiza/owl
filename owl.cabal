@@ -485,6 +485,7 @@ library
         Interface.Catalog.Book.CreateBook
         Interface.Catalog.Book.Recovery
         Interface.Catalog.Failure
+        Interface.Catalog.Failure.Decision
         Interface.Catalog.Failure.Journal
         Interface.Catalog.Failure.Master
         Interface.Catalog.Failure.Reason
