@@ -1067,6 +1067,12 @@ library
         Interface.Catalog.Failure.Contract
         Interface.Presenter.Contract.Apportionment
         Interface.Presenter.Contract.Schedule
+        Interface.Presenter.Contract.Schedule.Words
+        Interface.Presenter.Contract.Schedule.Answer
+        Interface.Presenter.Contract.Schedule.Payment
+        Interface.Presenter.Contract.Schedule.Listing
+        Interface.Presenter.Contract.Schedule.Show
+        Interface.Presenter.Contract.Schedule.Document
         Interface.Presenter.Contract.Timeline
         Interface.Maintenance
         Interface.Controller.Evidence.Originals
