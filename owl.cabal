@@ -527,6 +527,12 @@ library
         Application.Command.Book.ChangeBookSetting
         Application.Port.Book.ChangeBookSetting
         Application.Port.Resolve.Input
+        Application.Port.Resolve.Input.Fact
+        Application.Port.Resolve.Input.Journal
+        Application.Port.Resolve.Input.Decision
+        Application.Port.Resolve.Input.Assessment
+        Application.Port.Resolve.Input.Master
+        Application.Port.Resolve.Input.Period
         Application.Command.Fact.RecordFact
         Application.Port.Fact.RecordFact
         Application.Command.Fact.EditDraftFact
