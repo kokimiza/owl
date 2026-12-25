@@ -79,6 +79,7 @@ module Domain.Actor.Registry
 
       -- * イベント
     , ActorEvent (..)
+    , changesConfiguration
     , applyEvent
     )
 where

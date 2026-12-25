@@ -454,7 +454,7 @@ applyEvent state = \case
             actorState =
                 ActorRegistry.applyEvent txEpoch event <$> actorState state
             , actorAdvancePending =
-                actorAdvancePending state || changesConfiguration event
+                actorAdvancePending state || ActorRegistry.changesConfiguration event
             }
         where
             -- 適用の基準は Tx の Epoch。同じ Tx で Membership の変更が Epoch を
@@ -465,8 +465,3 @@ applyEvent state = \case
                         Epoch n | n > 0 -> Epoch (n - 1)
                         epoch -> epoch
                 | otherwise = Membership.membershipEpoch (bookMembership state)
-            -- サインイン・サインアウトは権限の構成を変えない（6.25.3）
-            changesConfiguration = \case
-                ActorRegistry.ActorSignedIn _ -> False
-                ActorRegistry.ActorSignedOut _ -> False
-                _ -> True

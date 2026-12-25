@@ -11,6 +11,7 @@ module Domain.Actor.Registry.State
     , policyAt
     , hasCredentialedOwnerAt
     , ActorEvent (..)
+    , changesConfiguration
     , applyEvent
     )
 where
@@ -110,6 +111,14 @@ data ActorEvent
     | ActorSignedIn SessionStart
     | ActorSignedOut SessionId
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 利用者の構成（権限の判定の材料）を変えるイベントか。サインイン・サインアウトは変えない（設計書 6.25.3）。
+changesConfiguration :: ActorEvent -> Bool
+changesConfiguration = \case
+    ActorSignedIn _ -> False
+    ActorSignedOut _ -> False
+    _ -> True
 
 
 {- | 検証済みのイベントを反映する（全域関数）。引数の Epoch はイベントを含む Tx の Epoch で、
