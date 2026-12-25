@@ -522,7 +522,7 @@ spec = describe "11.2 11.6 記録の操作のコマンド" $ do
             -- 元の仕訳は残り、訂正の仕訳が確定している
             length (entriesIn corrected) `shouldBe` 1
             parseInvocation ["amend", "XX-1", "--reason", "r"] `shouldBe` Left (CommandUsage Amend)
-    it "FR-IMP-009 owl amend OBS moves the observation to another event in one transaction" $
+    it "FR-MAT-005 owl amend OBS moves the observation to another event in one transaction" $
         withBook \root run -> do
             _ <- run ["import", "profile", "bank", "--date", "日付", "--amount", "金額", "--description", "摘要"]
             let

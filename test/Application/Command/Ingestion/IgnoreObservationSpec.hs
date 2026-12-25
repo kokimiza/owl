@@ -1,4 +1,4 @@
--- | 観測情報の対象外の指定（FR-IMP-011）。
+-- | 観測情報の対象外の指定（FR-MAT-006）。
 module Application.Command.Ingestion.IgnoreObservationSpec (spec) where
 
 import Test.Hspec
@@ -15,7 +15,7 @@ import Domain.Ingestion qualified as Ingestion
 
 spec :: Spec
 spec = describe "ignoreObservation" $ do
-    it "FR-IMP-011 ignores an observation with the reason" $ do
+    it "FR-MAT-006 ignores an observation with the reason" $ do
         (s, observations, refs) <- observationRefs
         observation <- firstOf observations
         ref <- firstOf refs

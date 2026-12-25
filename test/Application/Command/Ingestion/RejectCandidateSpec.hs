@@ -1,4 +1,4 @@
--- | 観測情報の照合候補の却下（FR-IMP-010）。
+-- | 観測情報の照合候補の却下（FR-MAT-004）。
 module Application.Command.Ingestion.RejectCandidateSpec (spec) where
 
 import Test.Hspec
@@ -16,7 +16,7 @@ import Domain.Ingestion qualified as Ingestion
 
 spec :: Spec
 spec = describe "rejectCandidate" $ do
-    it "FR-IMP-010 rejects a candidate once and refuses to reject it again" $ do
+    it "FR-MAT-004 rejects a candidate once and refuses to reject it again" $ do
         (s, observations, fact) <- withFact
         ref <- firstOf observations
         c <- expectCommitted (rejectCandidate (envOn 5) s (RejectCandidateRequest ref fact "別の取引"))

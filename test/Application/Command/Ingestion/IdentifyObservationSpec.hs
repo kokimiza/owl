@@ -1,4 +1,4 @@
--- | 観測情報と経済的事実の同一性の確認（FR-IMP-009）。
+-- | 観測情報と経済的事実の同一性の確認（FR-MAT-001）。
 module Application.Command.Ingestion.IdentifyObservationSpec (spec) where
 
 import Test.Hspec
@@ -17,7 +17,7 @@ import Domain.Ingestion qualified as Ingestion
 
 spec :: Spec
 spec = describe "identifyObservation" $ do
-    it "AC-008 FR-IMP-009 records who identified the observation with which fact and why" $ do
+    it "AC-008 FR-MAT-001 records who identified the observation with which fact and why" $ do
         (s, observations, fact) <- withFact
         ref <- firstOf observations
         c <-

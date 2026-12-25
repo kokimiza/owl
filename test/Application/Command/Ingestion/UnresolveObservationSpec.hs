@@ -1,4 +1,4 @@
--- | 観測情報の判定の取消（FR-IMP-012）。
+-- | 観測情報の判定の取消（FR-MAT-005）。
 module Application.Command.Ingestion.UnresolveObservationSpec (spec) where
 
 import Test.Hspec
@@ -17,7 +17,7 @@ import Domain.Ingestion qualified as Ingestion
 
 spec :: Spec
 spec = describe "unresolveObservation" $ do
-    it "FR-IMP-012 returns a resolved observation to unresolved" $ do
+    it "FR-MAT-005 returns a resolved observation to unresolved" $ do
         (s, observations, refs) <- observationRefs
         observation <- firstOf observations
         ref <- firstOf refs

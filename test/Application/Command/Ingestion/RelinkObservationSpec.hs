@@ -1,4 +1,4 @@
--- | 観測情報の対応付けの訂正（FR-COR-001, FR-IMP-012）。
+-- | 観測情報の対応付けの訂正（FR-COR-001, FR-MAT-005）。
 module Application.Command.Ingestion.RelinkObservationSpec (spec) where
 
 import Test.Hspec
@@ -19,7 +19,7 @@ import Domain.Ingestion qualified as Ingestion
 
 spec :: Spec
 spec = describe "relinkObservation" $ do
-    it "FR-IMP-012 moves the observation to another fact in one transaction, keeping both steps" $ do
+    it "FR-MAT-005 moves the observation to another fact in one transaction, keeping both steps" $ do
         (s, observations, first) <- withFact
         original <- expectResolved (resolveFact (bookFacts s) first)
         ref <- firstOf observations

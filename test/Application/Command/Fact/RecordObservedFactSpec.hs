@@ -1,4 +1,4 @@
--- | 観測情報に基づく経済的事実の記録（FR-EVT-001, FR-IMP-009）。
+-- | 観測情報に基づく経済的事実の記録（FR-EVT-001, FR-MAT-001）。
 module Application.Command.Fact.RecordObservedFactSpec (spec) where
 
 import Data.List.NonEmpty (NonEmpty (..))
@@ -26,7 +26,7 @@ observedPayment = purchaseContent {fcKind = Fact.Payment, fcDescription = "機�
 spec :: Spec
 spec = describe "recordObservedFact" $ do
     it
-        "FR-EVT-001 FR-IMP-009 records a confirmed fact observed in the statement and identifies the observation with it"
+        "FR-EVT-001 FR-MAT-001 records a confirmed fact observed in the statement and identifies the observation with it"
         $ do
             (s, observations) <- imported
             observation <- firstOf observations

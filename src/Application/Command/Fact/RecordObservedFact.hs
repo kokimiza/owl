@@ -1,5 +1,5 @@
 {- | 観測情報に基づく経済的事実の記録（FR-EVT-001）。事実の由来に観測情報を残し、
-同じ Tx で各観測情報をこの事実と同一と確認する（FR-IMP-009）。どれかが確認できなければ何も記録しない。
+同じ Tx で各観測情報をこの事実と同一と確認する（FR-MAT-001）。どれかが確認できなければ何も記録しない。
 -}
 module Application.Command.Fact.RecordObservedFact
     ( recordObservedFact
