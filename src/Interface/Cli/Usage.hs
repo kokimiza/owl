@@ -122,9 +122,9 @@ commandForms = \case
         , "owl contract prepay ID --on DATE --amount JPY (--keep-payment | --reduce-payment-to JPY) --pay-interest now|next-due --reason REASON [--dry-run] [--book DIR]"
         , "owl contract settle ID --payment N|start|prepay:N --on DATE --money ACCOUNT [--principal-account ACCOUNT] [--interest-account ACCOUNT] [--amount JPY] [--description TEXT] [--dry-run] [--book DIR]"
         , "owl contract settle ID --payment N|start|prepay:N --on DATE --money ACCOUNT (--fees JPY --fees-account ACCOUNT | --interest JPY --interest-account ACCOUNT | --principal JPY --principal-account ACCOUNT) (--as-contracted | --agreed TEXT) [--description TEXT] [--dry-run] [--book DIR]"
-        , "owl contract match ID --payment N|start|prepay:N --entry JOURNAL [--dry-run] [--book DIR]"
-        , "owl contract match ID --payment N|start|prepay:N --entry JOURNAL (--fees LINE=JPY | --interest LINE=JPY | --principal LINE=JPY) (--as-contracted | --agreed TEXT | --by-law) [--dry-run] [--book DIR]"
-        , "owl contract unmatch ID --payment N|start|prepay:N --entry JOURNAL --reason REASON [--dry-run] [--book DIR]"
+        , "owl contract match ID --payment N|start|prepay:N --entry JE [--dry-run] [--book DIR]"
+        , "owl contract match ID --payment N|start|prepay:N --entry JE (--fees LINE=JPY | --interest LINE=JPY | --principal LINE=JPY) (--as-contracted | --agreed TEXT | --by-law) [--dry-run] [--book DIR]"
+        , "owl contract unmatch ID --payment N|start|prepay:N --entry JE --reason REASON [--dry-run] [--book DIR]"
         , "owl contract accrue ID --through DATE --interest-account ACCOUNT --balance-account ACCOUNT [--reverse-on DATE] [--description TEXT] [--dry-run] [--book DIR]"
         ]
     Schedule ->

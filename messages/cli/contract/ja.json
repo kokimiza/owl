@@ -61,7 +61,7 @@
       "id": "Text",
       "entry": "Text"
     },
-    "text": "下書き {entry} を作り、予定の回に対応付けました（{id}）。確かめてから owl journal post {entry} で確定してください。"
+    "text": "下書き {entry} を作り、予定の回に対応付けました（{id}）。確かめてから owl post {entry} で確定してください。"
   },
   "matched": {
     "$params": {
@@ -80,6 +80,6 @@
       "id": "Text",
       "entry": "Text"
     },
-    "text": "利息の下書き {entry} を作りました（{id}）。確かめてから owl journal post {entry} で確定してください。"
+    "text": "利息の下書き {entry} を作りました（{id}）。確かめてから owl post {entry} で確定してください。"
   }
 }
