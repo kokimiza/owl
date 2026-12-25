@@ -50,6 +50,10 @@ module Interface.Catalog.Management.Recurring
     , showOlder
     , showNote
     , showMore
+    , showTabContext
+    , showDetailSchedule
+    , showDetailVaries
+    , showDraftMade
     , showWithoutAmount
     , lineAmountText
     )
@@ -264,3 +268,19 @@ showWithoutAmount = withoutAmount . localeOf
 
 showMore :: Language -> Int -> Text
 showMore = more . localeOf
+
+
+showTabContext :: Language -> Text -> Text
+showTabContext = tabContext . localeOf
+
+
+showDetailSchedule :: Language -> Text -> Text -> Text
+showDetailSchedule = detailSchedule . localeOf
+
+
+showDetailVaries :: Language -> Text
+showDetailVaries = detailVaries . localeOf
+
+
+showDraftMade :: Language -> Text -> Text -> Text
+showDraftMade = draftMade . localeOf

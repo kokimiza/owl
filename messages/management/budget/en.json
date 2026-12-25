@@ -11,6 +11,9 @@
     },
     "forecast": {
       "text": "Cash forecast"
+    },
+    "recurring": {
+      "text": "Recurring"
     }
   },
   "common": {

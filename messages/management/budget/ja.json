@@ -11,6 +11,9 @@
     },
     "forecast": {
       "text": "資金繰り予測"
+    },
+    "recurring": {
+      "text": "定期取引"
     }
   },
   "common": {

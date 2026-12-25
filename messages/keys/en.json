@@ -299,6 +299,9 @@
     },
     "quit": {
       "text": "Quit"
+    },
+    "draftOccurrence": {
+      "text": "draft the recurring entry"
     }
   },
   "master": {

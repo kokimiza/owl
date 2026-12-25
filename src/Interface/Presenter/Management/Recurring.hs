@@ -5,12 +5,14 @@
 module Interface.Presenter.Management.Recurring
     ( presentRecurringList
     , presentRecurring
+    , OccurrencePanel (..)
+    , presentOccurrencePanel
     )
 where
 
 import Data.Foldable (toList)
 import Data.List (partition)
-import Data.Maybe (fromMaybe, listToMaybe)
+import Data.Maybe (fromMaybe, isNothing, listToMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day, addGregorianYearsClip)
 
@@ -39,6 +41,49 @@ import Interface.Catalog.Management.Recurring
 import Interface.Presenter.Failure (labelsFor)
 import Interface.Presenter.Table (renderTable)
 import Query.RecurringView
+
+
+-- | 画面のタブに並べる表（見出し・行・行ごとの詳細）。
+data OccurrencePanel = OccurrencePanel {
+    opContext :: [Text]
+    , opHeader :: [Text]
+    , opRows :: [[Text]]
+    , opDetails :: [[Text]]
+    , opEmpty :: Text
+    , opNote :: Text
+    }
+    deriving stock (Eq, Show)
+
+
+presentOccurrencePanel
+    :: Language -> BookState -> Day -> [RecurringOccurrenceView] -> OccurrencePanel
+presentOccurrencePanel lang state today views =
+    OccurrencePanel {
+        opContext = [showTabContext lang (T.show today)]
+        , opHeader =
+            map
+                ($ lang)
+                [showColDescription, showColDue, showColAmount, showColStatus, showColEntry, showColEvidence]
+        , opRows =
+            [ [ riDescription (contentOf v)
+              , T.show (occurrenceDay (rovOccurrence v))
+              , amountText lang v
+              , statusText lang (rovStatus v)
+              , entryText lang state v
+              , evidenceText lang state v
+              ]
+            | v <- views
+            ]
+        , opDetails =
+            [ showDetailSchedule lang (idOf state (rovRecurring v)) (scheduleText lang (riSchedule (contentOf v)))
+                : [showDetailVaries lang | rovStatus v == Unprocessed, isNothing (rovAmount v)]
+            | v <- views
+            ]
+        , opEmpty = showEmpty lang
+        , opNote = showNote lang
+        }
+    where
+        contentOf = recurringContent . rovRecurring
 
 
 -- | 処理していない回と、登録している取引。
@@ -125,7 +170,7 @@ presentRecurring lang state known today records rec views =
               , amountText lang v
               , statusText lang (rovStatus v)
               , entryText lang state v
-              , evidenceText v
+              , evidenceText lang state v
               ]
             | v <- shown <> next
             ]
@@ -181,20 +226,6 @@ presentRecurring lang state known today records rec views =
                         ]
                     )
             Left _ -> Nothing
-        evidenceText v = case rovEvidence v of
-            Nothing -> showNoValue lang
-            Just (Evidenced linked) -> T.unwords (map (displayEvidenceIn (bookEvidence state)) linked)
-            Just (Waived _ reason) -> showEvidenceWaived lang (reasonToText reason)
-            Just NoEvidence -> showEvidenceMissing lang
-            Just EvidenceNotApplicable -> showNoValue lang
-
-
-isPending :: RecurringOccurrenceView -> Bool
-isPending v = case rovStatus v of
-    Unprocessed -> True
-    DraftedOccurrence _ -> True
-    PostedOccurrence _ -> False
-    Upcoming -> False
 
 
 idOf :: BookState -> RecurringTransaction -> Text
@@ -226,3 +257,12 @@ scheduleText lang = \case
     Monthly (MonthDay n) -> showMonthlyOn lang n
     Yearly month EndOfMonth -> showYearlyEnd lang month
     Yearly month (MonthDay n) -> showYearlyOn lang n month
+
+
+evidenceText :: Language -> BookState -> RecurringOccurrenceView -> Text
+evidenceText lang state v = case rovEvidence v of
+    Nothing -> showNoValue lang
+    Just (Evidenced linked) -> T.unwords (map (displayEvidenceIn (bookEvidence state)) linked)
+    Just (Waived _ reason) -> showEvidenceWaived lang (reasonToText reason)
+    Just NoEvidence -> showEvidenceMissing lang
+    Just EvidenceNotApplicable -> showNoValue lang

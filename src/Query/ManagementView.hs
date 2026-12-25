@@ -6,7 +6,8 @@
 学習期間と件数・バックテスト・採用可否・前提と警告を併せて返す。
 -}
 module Query.ManagementView
-    ( ManagementSelection (..)
+    ( managementOccurrences
+    , ManagementSelection (..)
     , defaultSelection
     , ManagementOptions (..)
     , managementOptions
@@ -43,6 +44,7 @@ import Domain.Book
     , bookChart
     , bookClearing
     , bookCounterparties
+    , bookEvidence
     , bookLedger
     , bookManagement
     )
@@ -59,6 +61,7 @@ import Domain.Book.Account
     , openItem
     , postable
     )
+import Domain.Book.Context (managementContext)
 import Domain.Clearing
     ( ClearingStatus (..)
     , allocatedAmount
@@ -150,6 +153,7 @@ import Query.Forecast
     , forecastValidation
     , settleWithin
     )
+import Query.RecurringView (RecurringOccurrenceView, attentionOccurrences, recurringView)
 
 
 -- | 管理会計の照会の絞り込み（画面で選んでいる対象）。'Nothing' は絞り込まない（全件）。
@@ -862,3 +866,10 @@ forecastReport today selection state =
                 <> [ModelFitFailedWarning | ModelFitFailed _ <- cfvWarnings view]
                 <> [HierarchicalReferenceOnlyWarning | isJust hierarchicalFit]
                 <> [BstsInsufficientWarning (length cashSeries) | not (isJust bstsFit)]
+
+
+-- | 定期取引のタブに並べる回。
+managementOccurrences :: Day -> BookState -> [RecurringOccurrenceView]
+managementOccurrences today state =
+    attentionOccurrences
+        (recurringView today (managementContext state) (bookManagement state) (bookEvidence state))

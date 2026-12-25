@@ -188,5 +188,28 @@
       "count": "Int"
     },
     "text": "このあと 1 年以内に、さらに {count} 件あります。"
+  },
+  "tabContext": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "{day} 時点：処理していない回と、それぞれの次の回（単位は円）"
+  },
+  "detailSchedule": {
+    "$params": {
+      "id": "Text",
+      "schedule": "Text"
+    },
+    "text": "{id}：{schedule}"
+  },
+  "detailVaries": {
+    "text": "毎回額の違う取引です。owl recurring draft ID --on 日付 --amount 番号=金額 で下書きを作ってください。"
+  },
+  "draftMade": {
+    "$params": {
+      "day": "Text",
+      "entry": "Text"
+    },
+    "text": "{day} の回の下書き {entry} を作りました。内容を確かめ、仕訳の画面で確定してください。"
   }
 }

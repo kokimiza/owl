@@ -188,5 +188,28 @@
       "count": "Int"
     },
     "text": "{count} more occurrence(s) follow within a year."
+  },
+  "tabContext": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "As of {day}: occurrences to be processed, and the next one of each recurring transaction. Amounts are in yen."
+  },
+  "detailSchedule": {
+    "$params": {
+      "id": "Text",
+      "schedule": "Text"
+    },
+    "text": "{id}: {schedule}"
+  },
+  "detailVaries": {
+    "text": "The amount is different each time. Draft it with owl recurring draft ID --on DATE --amount LINE-NO=JPY."
+  },
+  "draftMade": {
+    "$params": {
+      "day": "Text",
+      "entry": "Text"
+    },
+    "text": "Drafted {entry} for {day}. Check it, then post it from the journal."
   }
 }

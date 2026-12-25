@@ -7,6 +7,8 @@ module Query.RecurringView
     ( OccurrenceStatus (..)
     , RecurringOccurrenceView (..)
     , recurringView
+    , attentionOccurrences
+    , isPending
     , RecurringRecords (..)
     , recurringRecords
     )
@@ -104,3 +106,25 @@ recurringRecords history i =
         }
     where
         recorded = [(txId header, event) | (header, events) <- history, ManagementEvent event <- events]
+
+
+-- | 画面に並べる回：処理していない回と下書きの回すべてと、定期取引ごとの次の回（発生日の順）。
+attentionOccurrences :: [RecurringOccurrenceView] -> [RecurringOccurrenceView]
+attentionOccurrences views =
+    [ v
+    | v <- views
+    , isPending v || (rovStatus v == Upcoming && Map.lookup (idOf v) nextDays == Just (dayOf v))
+    ]
+    where
+        idOf = recurringId . rovRecurring
+        dayOf = occurrenceDay . rovOccurrence
+        nextDays = Map.fromListWith min [(idOf v, dayOf v) | v <- views, rovStatus v == Upcoming]
+
+
+-- | まだ確定していない、発生日の来た回か。
+isPending :: RecurringOccurrenceView -> Bool
+isPending v = case rovStatus v of
+    Unprocessed -> True
+    DraftedOccurrence _ -> True
+    PostedOccurrence _ -> False
+    Upcoming -> False

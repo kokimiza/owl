@@ -299,6 +299,9 @@
     },
     "quit": {
       "text": "終了"
+    },
+    "draftOccurrence": {
+      "text": "定期取引の下書きを作る"
     }
   },
   "master": {

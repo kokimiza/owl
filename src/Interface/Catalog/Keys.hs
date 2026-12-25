@@ -173,6 +173,7 @@ managementKeys lang = ScreenKeys keys say
             ManagementDepartmentPrevious -> [bind 'B']
             ManagementEditionNext -> [bind 'v']
             ManagementBudgetNext -> [bind 'V']
+            ManagementDraftOccurrence -> [bind 'd']
             ManagementOpenMaster -> [masterKey]
             ManagementHelp -> [bind '?']
             ManagementClose -> [bind Vty.KEsc]
@@ -192,6 +193,7 @@ managementKeys lang = ScreenKeys keys say
             ManagementDepartmentPrevious -> managementDepartmentPrevious locale
             ManagementEditionNext -> managementEditionNext locale
             ManagementBudgetNext -> managementBudgetNext locale
+            ManagementDraftOccurrence -> managementDraftOccurrence locale
             ManagementOpenMaster -> managementMasterData locale
             ManagementHelp -> managementHelp locale
             ManagementClose -> managementBack locale

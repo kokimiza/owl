@@ -80,8 +80,13 @@ import Data.UUID.Types qualified as UUID
 import Graphics.Vty qualified as Vty
 
 import Application.Command.Journal.PostJournal (postJournal)
+import Application.Command.Management.DraftOccurrence (draftOccurrence)
 import Application.Port.Journal.PostJournal (PostJournalRequest (..))
-import Application.Port.Resolve.Reference (resolveNodeRef)
+import Application.Port.Management.DraftOccurrence
+    ( DraftOccurrenceRequest (..)
+    , responseOccurrenceEntry
+    )
+import Application.Port.Resolve.Reference (displayRecurringIn, resolveNodeRef)
 import Domain.Actor (ActorId)
 import Domain.Actor.Approval (ActorClaim (Registered, SignedIn))
 import Domain.Book (BookState, bookIdentity, bookManagement)
@@ -89,6 +94,7 @@ import Domain.Book.Settings (BookInput (..), bookContents)
 import Domain.Book.Transaction (TxHeader (txId))
 import Domain.Contract (contractContent, contractId, contractTitle)
 import Domain.Management (budgetEditions, budgetId, findAllBudgets)
+import Domain.Management.Tags (Occurrence (..))
 import Domain.Shared.Actor (Actor (..), claimedActor, declaredUser)
 import Domain.Shared.Id (Id (..), Kind (KTx), parseId)
 import Domain.Shared.Ref (EntityRef (RefJournal))
@@ -135,6 +141,7 @@ import Interface.Catalog.Keys
     )
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Launch (deviceUnusableText, helpHintText, launchErrorText, usageText)
+import Interface.Catalog.Management.Recurring (showDraftMade)
 import Interface.Catalog.Retro (blankChar)
 import Interface.Catalog.Search.Explore (noAnswerText, queryLabelText, selectedMarkText, titleText)
 import Interface.Catalog.Traceability.Explain (explainHeadingText)
@@ -297,7 +304,7 @@ import Query.ExploratorySearch
     , projectDocuments
     )
 import Query.Export (ExportDocument (..))
-import Query.ManagementView (ManagementOptions (..), managementOptions)
+import Query.ManagementView (ManagementOptions (..), managementOccurrences, managementOptions)
 import Query.NetworkPulse
     ( EngineStop
     , NetworkPulseView
@@ -306,6 +313,7 @@ import Query.NetworkPulse
     , loseEngine
     , observe
     )
+import Query.RecurringView (rovOccurrence)
 import Query.ScheduleView (scheduleViews, viewContract, viewLines)
 import Query.Traceability
     ( NodeRef (EntityNode)
@@ -953,6 +961,12 @@ handle event = do
                             selBudget = cycleSelection budgetOptions (selBudget selection) 1
                             , selEdition = Nothing
                             }
+                ManagementDraftOccurrence
+                    | tab == RecurringTab' ->
+                        traverse_
+                            (draftSelected . rovOccurrence)
+                            (listToMaybe (drop row (managementOccurrences (today t) (bookState t))))
+                    | otherwise -> pure ()
                 ManagementOpenMaster -> put (openMaster t)
                 ManagementHelp -> put t {helpOpen = True}
                 ManagementClose -> put t {mode = ViewingFinance ManagementTab 0, notice = Nothing}
@@ -975,6 +989,29 @@ handle event = do
                 editionsOf budget = case budgetEditions budget of
                     first :| rest -> first : rest
                 reselect next = put t {mode = ViewingManagement tab 0 next, notice = Nothing}
+                -- 作るのは下書きだけで、確定は仕訳の画面で行う
+                draftSelected occurrence = transit t RecordingTransaction do
+                    let
+                        shownId = displayRecurringIn (bookManagement (bookState t)) (occurrenceRecurring occurrence)
+                        request = DraftOccurrenceRequest shownId (occurrenceDay occurrence) []
+                    result <- runUseCase (openedBook t) (\env s -> draftOccurrence env s request)
+                    pure \current -> case result of
+                        Right (next, made) ->
+                            current {
+                                openedBook = next
+                                , notice =
+                                    Just . Notice Succeeded $
+                                        [ showDraftMade
+                                            (language current)
+                                            (T.show (occurrenceDay occurrence))
+                                            (responseOccurrenceEntry made)
+                                        ]
+                                }
+                        Left err ->
+                            current {
+                                notice =
+                                    Just (presentFailure (language current) (labelsFor (bookState current)) err)
+                                }
         exporting t state editor key mods
             -- 保存場所の行では文字入力を優先する（移動・確定・取消だけ操作として扱う）
             | wzRow state == 2

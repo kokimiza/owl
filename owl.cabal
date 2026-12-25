@@ -1063,6 +1063,7 @@ test-suite owl-test
         Query.BudgetVarianceViewSpec
         Query.AllocationViewSpec
         Query.ManagementViewSpec
+        Query.RecurringViewSpec
         Domain.Book.AccountPropertySpec
         Application.BookPropertySpec
         Application.IdempotencePropertySpec
