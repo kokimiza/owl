@@ -1,0 +1,156 @@
+{-# LANGUAGE OrPatterns #-}
+{-# LANGUAGE PatternSynonyms #-}
+
+-- | 仕訳帳の状態・イベントと、その中の検索。
+module Domain.Ledger.JournalEntry.State
+    ( LedgerState (..)
+    , emptyLedger
+    , findEntry
+    , findLineById
+    , findActiveEntries
+    , findPostedEntries
+    , findDraftEntries
+    , deriveNetByAccount
+    , JournalEvent (..)
+    , applyEvent
+    , activeAdjustments
+    , correctionGroup
+    , standingEntries
+    , scheduledReversals
+    , correctedBy
+    )
+where
+
+import Data.Data (Data)
+import Data.Map.Strict (Map)
+import GHC.Generics (Generic)
+
+import Data.Map.Strict qualified as Map
+
+import Domain.Book.Account (AccountId)
+import Domain.Ledger.JournalEntry.Entry
+import Domain.Ledger.JournalEntry.Line
+import Domain.Shared.Id
+
+
+-- 台帳 ----------------------------------------------------------------------
+
+newtype LedgerState = LedgerState (Map EntryId JournalEntry)
+    deriving stock (Data, Eq, Generic, Show)
+
+
+emptyLedger :: LedgerState
+emptyLedger = LedgerState Map.empty
+
+
+findEntry :: EntryId -> LedgerState -> Maybe JournalEntry
+findEntry i (LedgerState m) = Map.lookup i m
+
+
+findLineById :: LineId -> LedgerState -> Maybe (JournalEntry, JournalLine)
+findLineById (LineId i n) l = do
+    e <- findEntry i l
+    ln <- findLine n e
+    pure (e, ln)
+
+
+findActiveEntries :: LedgerState -> [JournalEntry]
+findActiveEntries (LedgerState m) = filter isActive (Map.elems m)
+
+
+findPostedEntries :: LedgerState -> [JournalEntry]
+findPostedEntries (LedgerState m) = filter ((== Posted) . entryStatus) (Map.elems m)
+
+
+findDraftEntries :: LedgerState -> [JournalEntry]
+findDraftEntries (LedgerState m) = filter ((== Draft) . entryStatus) (Map.elems m)
+
+
+-- | 確定仕訳の科目別純増減（借方を正）。下書きは含めない（J12）。
+deriveNetByAccount :: LedgerState -> Map AccountId Integer
+deriveNetByAccount (LedgerState m) =
+    Map.fromListWith
+        (+)
+        [(lineAccount l, signedAmount l) | e <- Map.elems m, entryStatus e == Posted, l <- journalLines e]
+
+
+data JournalEvent
+    = JournalDrafted JournalEntry
+    | JournalDraftEdited JournalEntry
+    | JournalDraftDiscarded EntryId
+    | JournalPosted EntryId
+    deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 検証済みのイベントを反映する。検証はしない（設計書 4.3 規則1）。
+applyEvent :: LedgerState -> JournalEvent -> LedgerState
+applyEvent (LedgerState m) ev = LedgerState $ case ev of
+    JournalDrafted e -> Map.insert (entryId e) e m
+    JournalDraftEdited e -> Map.insert (entryId e) e m
+    JournalDraftDiscarded i -> Map.delete i m
+    JournalPosted i -> case Map.lookup i m of
+        Nothing -> m
+        Just e ->
+            let
+                m' = Map.insert i e {entryStatus = Posted} m
+            in
+                case origin e of
+                    ReversalOf t _ -> Map.adjust (\x -> x {reversedBy = Just i}) t m'
+                    _ -> m'
+
+
+-- | 根に対する有効な差額修正（確定済み・未取消。識別子順）。
+activeAdjustments :: EntryId -> LedgerState -> [EntryId]
+activeAdjustments root (LedgerState m) =
+    [ entryId e
+    | e <- Map.elems m
+    , isActive e
+    , AdjustmentOf target _ <- [origin e]
+    , target == root
+    ]
+
+
+-- | 訂正で取り消す仕訳：根と、その有効な差額修正（K2）。
+correctionGroup :: EntryId -> LedgerState -> [EntryId]
+correctionGroup root ledger = root : activeAdjustments root ledger
+
+
+{- | 由来から決まる鍵（定期取引の発生回など）ごとの、会計上の効果を持つ仕訳か下書き。
+
+取り消した仕訳は数えず、訂正した仕訳は訂正後の仕訳に置き換える。どちらも、その鍵が処理済みかを正しく示すためである。
+同じ鍵に下書きと確定した仕訳があれば、確定した方を示す。
+-}
+standingEntries :: Ord k => (Origin -> Maybe k) -> LedgerState -> Map k JournalEntry
+standingEntries keyOf ledger@(LedgerState m) =
+    Map.fromListWith
+        preferPosted
+        [ (key, standing)
+        | e <- Map.elems m
+        , Just key <- [keyOf (origin e)]
+        , Just standing <- [standingOf e]
+        ]
+    where
+        standingOf e
+            | entryStatus e == Draft || isActive e = Just e
+            | otherwise = correctedBy (entryId e) ledger >>= (`findEntry` ledger) >>= standingOf
+        preferPosted a b = if entryStatus a == Posted then a else b
+
+
+-- | 仕訳の期首の取崩し（取り消していない下書きか確定した仕訳。MG11）。
+scheduledReversals :: LedgerState -> Map EntryId JournalEntry
+scheduledReversals = standingEntries \case
+    ScheduledReversalOf original -> Just original
+    _ -> Nothing
+
+
+-- | 根を訂正した仕訳 N（導出。K3）。
+correctedBy :: EntryId -> LedgerState -> Maybe EntryId
+correctedBy root (LedgerState m) =
+    case [ entryId e
+         | e <- Map.elems m
+         , entryStatus e == Posted
+         , CorrectionOf target _ _ <- [origin e]
+         , target == root
+         ] of
+        i : _ -> Just i
+        [] -> Nothing

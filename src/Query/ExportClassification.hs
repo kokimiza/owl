@@ -1317,7 +1317,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Ledger.JournalEntry.LineInput"
+            ( "Domain.Ledger.JournalEntry.Line.LineInput"
             , fields
                 [ ("liAccount", ExportField)
                 , ("liAmount", ExportField)

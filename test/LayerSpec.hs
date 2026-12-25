@@ -76,6 +76,7 @@ aggregates =
     , ("Domain.Decision", [])
     , ("Domain.Evidence", [])
     , ("Domain.Ingestion", [])
+    , ("Domain.Ledger.JournalEntry", [])
     , ("Domain.Management", ["Domain.Management.Tags"])
     , ("Domain.Membership", [])
     , ("Domain.Reconciliation", [])

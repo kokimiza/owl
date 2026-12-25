@@ -121,6 +121,10 @@ library
         Domain.Book.Transaction
         Domain.Period.FiscalYear
         Domain.Ledger.JournalEntry
+        Domain.Ledger.JournalEntry.Line
+        Domain.Ledger.JournalEntry.Error
+        Domain.Ledger.JournalEntry.Entry
+        Domain.Ledger.JournalEntry.State
         Domain.Ledger.PostingService
         Domain.Ledger.Journal
         Domain.Clearing.Clearing
