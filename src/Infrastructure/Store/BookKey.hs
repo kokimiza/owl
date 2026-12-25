@@ -3,7 +3,6 @@ module Infrastructure.Store.BookKey
     , currentEvidenceKey
     , evidenceKeyAt
     , sealLocator
-    , validLocator
     , openLocator
     )
 where
@@ -50,11 +49,6 @@ sealLocator (v, key) name =
         Right (nonce, cipher) ->
             pure
                 (Just (SealedLocator (T.show v <> "." <> TE.decodeUtf8 (convertToBase Base16 (nonce <> cipher)))))
-
-
--- | 復号した文字列をパスとして使わず、ID から導いた名前と一致する場合だけ読む。
-validLocator :: OpenBook -> SealedLocator -> ByteString -> IO Bool
-validLocator b locator expected = (== Just expected) <$> openLocator b locator
 
 
 {- | 所在を復号する。走査で見つけた原本は正規名でない場所にあるため、

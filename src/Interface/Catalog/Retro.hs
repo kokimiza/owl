@@ -17,7 +17,6 @@ module Interface.Catalog.Retro
     , spinnerFrames
     , meterFull
     , meterEmpty
-    , fillChar
     , spaceText
     , blankChar
     , barLevels
@@ -72,10 +71,9 @@ blankChar = ' '
 
 
 -- | 進み具合のメーター（'Brick.Widgets.ProgressBar.customProgressBar' の文字）。
-meterFull, meterEmpty, fillChar :: Char
+meterFull, meterEmpty :: Char
 meterFull = '█'
 meterEmpty = '░'
-fillChar = '─'
 
 
 -- | スクロールバーの、つまみ以外の部分。一覧の端まで続くことを示す。

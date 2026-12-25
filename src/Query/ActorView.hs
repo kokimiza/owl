@@ -6,9 +6,7 @@
 module Query.ActorView
     ( ActorView (..)
     , CredentialView (..)
-    , InvitationView (..)
     , actorViews
-    , invitationViews
     , currentPolicy
     , SubjectView (..)
     , subjectView
@@ -16,15 +14,12 @@ module Query.ActorView
 where
 
 import Data.Text (Text)
-import Data.Time.Clock (UTCTime)
 
 import Domain.Actor
     ( ActorId
     , ActorRole
     , ApprovalPolicy
     , CredentialId
-    , InvitationId
-    , InvitationTarget
     , actorId
     , actorName
     , actorRegisteredAt
@@ -34,13 +29,9 @@ import Domain.Actor
     , credentialLabel
     , credentialRevocation
     , findAllActors
-    , findAllInvitations
     , findCredentials
-    , invitationExpiresAt
-    , invitationTarget
     , isActorActiveAt
     , isCredentialActiveAt
-    , isInvitationConsumed
     , policyAt
     , roleAt
     , subjectNameIn
@@ -72,15 +63,6 @@ data ActorView = ActorView {
     deriving stock (Eq, Show)
 
 
-data InvitationView = InvitationView {
-    invitationViewId :: InvitationId
-    , invitationViewTarget :: InvitationTarget
-    , invitationViewExpiresAt :: UTCTime
-    , invitationViewConsumed :: Bool
-    }
-    deriving stock (Eq, Show)
-
-
 -- | 現在の Epoch での利用者の一覧（登録順ではなく ID 順）。
 actorViews :: BookState -> [ActorView]
 actorViews state = case bookActors state of
@@ -108,20 +90,6 @@ actorViews state = case bookActors state of
         ]
     where
         epoch = membershipEpoch (bookMembership state)
-
-
--- | 招待の一覧。秘密のハッシュは示さない。
-invitationViews :: BookState -> [InvitationView]
-invitationViews state = case bookActors state of
-    Nothing -> []
-    Just registry ->
-        [ InvitationView
-            invitation
-            (invitationTarget found)
-            (invitationExpiresAt found)
-            (isInvitationConsumed found)
-        | (invitation, found) <- findAllInvitations registry
-        ]
 
 
 -- | 現在の Epoch で効いている承認の方針。組織がなければ 'Nothing'。

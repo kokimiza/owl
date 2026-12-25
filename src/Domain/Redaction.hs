@@ -22,7 +22,6 @@ module Domain.Redaction
     , emptyRedactions
     , isRedacted
     , isValueRedacted
-    , redactedArtifacts
     , RedactionContext (..)
     , decideRedaction
     , applyEvent
@@ -189,10 +188,6 @@ isRedacted a = Set.member a . originalsRedacted
 
 isValueRedacted :: Id 'KTx -> Int -> RedactionState -> Bool
 isValueRedacted tx slot = Set.member (tx, slot) . valuesRedacted
-
-
-redactedArtifacts :: RedactionState -> Set (Id 'KArtifact)
-redactedArtifacts = originalsRedacted
 
 
 data RedactionContext = RedactionContext {

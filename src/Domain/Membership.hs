@@ -53,7 +53,6 @@ module Domain.Membership
     , MembershipState
     , emptyMembership
     , membershipOrganization
-    , membershipRootKey
     , membershipEpoch
     , advanceEpoch
     , membershipDataKeyVersion
@@ -314,10 +313,6 @@ membershipFromSegments org root epoch version members =
 
 membershipOrganization :: MembershipState -> Maybe OrganizationId
 membershipOrganization = fmap organizationId . membershipOrg
-
-
-membershipRootKey :: MembershipState -> Maybe OrganizationRootKey
-membershipRootKey = fmap organizationRoot . membershipOrg
 
 
 -- | 現在の Epoch。組織がまだなければ、既存の帳簿の Tx と同じ 1。

@@ -1,4 +1,4 @@
--- | 観測情報と経済的事実の同一性の確認（FR-IMP-009）：リクエストとレスポンス（Port）。
+-- | 観測情報と経済的事実の同一性の確認（FR-MAT-001）：リクエストとレスポンス（Port）。
 module Application.Port.Ingestion.IdentifyObservation
     ( IdentifyObservationRequest (..)
     , IdentifyObservationResponse (..)

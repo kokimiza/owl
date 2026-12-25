@@ -592,13 +592,6 @@
   "timelineHeading": {
     "text": "Payments"
   },
-  "timelineTitle": {
-    "$params": {
-      "id": "Text",
-      "title": "Text"
-    },
-    "text": "{title} ({id})"
-  },
   "timelineNote": {
     "text": "Balance is contractual. ✓ paid  ◐ part  … draft  ? no entry  ! check"
   },

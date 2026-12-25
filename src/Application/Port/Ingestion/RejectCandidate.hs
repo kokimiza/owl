@@ -1,4 +1,4 @@
--- | 観測情報の照合候補の却下（FR-IMP-010）：リクエストとレスポンス（Port）。
+-- | 観測情報の照合候補の却下（FR-MAT-004）：リクエストとレスポンス（Port）。
 module Application.Port.Ingestion.RejectCandidate
     ( RejectCandidateRequest (..)
     , RejectCandidateResponse (..)

@@ -1,7 +1,6 @@
 -- | 法令上の保存区分と、その判定（設計書 6.20.2, FR-PRS-001）。値オブジェクト。
 module Domain.Preservation.Classification
     ( PreservationProfile (..)
-    , isStatutory
     , classify
     , ClassificationBasis (..)
     , Classification (..)
@@ -25,11 +24,6 @@ data PreservationProfile
     | NonStatutoryReference
     | PendingClassification
     deriving stock (Bounded, Data, Enum, Eq, Generic, Show)
-
-
--- | 法令上の保存義務がある区分か（未分類は分からないので偽）。
-isStatutory :: PreservationProfile -> Bool
-isStatutory = (`notElem` [NonStatutoryReference, PendingClassification])
 
 
 {- | 取得経路からの判定。拡張子やメディアタイプからは決めない。

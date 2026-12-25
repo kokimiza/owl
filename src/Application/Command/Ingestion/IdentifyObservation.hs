@@ -1,4 +1,4 @@
--- | 観測情報と経済的事実の同一性の確認（FR-IMP-009）。誰が・どの事実と・なぜ同一と判断したかを残す。
+-- | 観測情報と経済的事実の同一性の確認（FR-MAT-001）。誰が・どの事実と・なぜ同一と判断したかを残す。
 module Application.Command.Ingestion.IdentifyObservation
     ( identifyObservation
     )

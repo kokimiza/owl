@@ -1,4 +1,4 @@
--- | 観測情報の判定の取消（FR-IMP-012）：リクエストとレスポンス（Port）。
+-- | 観測情報の判定の取消（FR-MAT-005）：リクエストとレスポンス（Port）。
 module Application.Port.Ingestion.UnresolveObservation
     ( UnresolveObservationRequest (..)
     , UnresolveObservationResponse (..)

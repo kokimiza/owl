@@ -9,7 +9,6 @@ module Application.Command.Env
     , txIdOf
     , freshId
     , CommandEnv (..)
-    , noApproval
     , recordedBy
     , envToday
     , factKnowledge
@@ -30,7 +29,7 @@ import Domain.Event (DomainEvent)
 import Domain.Fact (KnowledgeInput (..))
 import Domain.Membership (OrganizationFounder, PeerId)
 import Domain.Shared.Actor (Actor (..))
-import Domain.Shared.Digest (Digest, HashPurpose (..), sha256)
+import Domain.Shared.Digest (Digest, HashPurpose (..))
 import Domain.Shared.Id (Id (..), Kind (..))
 
 
@@ -74,17 +73,6 @@ data CommandEnv = CommandEnv {
     , envDraft :: Bool
     -- ^ 下書きの判断（承認・証明の対象を決めるため）。確定では偽
     }
-
-
--- | 承認・証明のない通常の文脈の既定値。
-noApproval
-    :: ( Maybe ApprovedBy
-       , [PasskeyEvidence]
-       , [PasskeyAssertion 'CredentialProofPurpose]
-       , Digest 'CredentialProofPurpose
-       , Bool
-       )
-noApproval = (Nothing, [], [], sha256 "", False)
 
 
 {- | 記録の中に残す主体（判断した人・検証した人など）。

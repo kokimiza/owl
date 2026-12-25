@@ -17,7 +17,6 @@ module Infrastructure.OpenBook.Actor
     , encodeActorInviteCode
     , decodeActorInviteCode
     , newInvitationSecret
-    , bookPolicy
     , newActorId
     , newSessionId
     )
@@ -51,7 +50,6 @@ import Application.Command.Env (CommandEnv (envRecordedAt))
 import Domain.Actor
     ( ActorCredential
     , ActorId
-    , ApprovalPolicy
     , BookId
     , InvitationId
     , InvitationSecret
@@ -66,7 +64,6 @@ import Domain.Actor
     , isSessionEnded
     , maxSessionLength
     , mkInvitationSecret
-    , policyAt
     , sessionDigest
     , sessionStart
     , sessionTerms
@@ -338,14 +335,6 @@ newInvitationSecret = do
     case mkInvitationSecret bytes of
         Just secret -> pure secret
         Nothing -> newInvitationSecret
-
-
--- | 現在の方針。組織がなければ 'Nothing'。
-bookPolicy :: OpenBook -> Maybe ApprovalPolicy
-bookPolicy session =
-    policyAt
-        (membershipEpoch (bookMembership (openedState session)))
-        <$> bookActors (openedState session)
 
 
 -- | 新しい利用者の識別子。

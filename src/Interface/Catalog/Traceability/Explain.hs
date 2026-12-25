@@ -37,7 +37,6 @@ module Interface.Catalog.Traceability.Explain
     , contributionsLabelText
     , debitLabelText
     , creditLabelText
-    , balanceLabelText
     , unexplainedLabelText
     , originalLabelText
     , settledLabelText
@@ -285,10 +284,6 @@ debitLabelText lang = debitLabel (localeOf lang)
 
 creditLabelText :: Language -> Text
 creditLabelText lang = creditLabel (localeOf lang)
-
-
-balanceLabelText :: Language -> Text
-balanceLabelText lang = balanceLabel (localeOf lang)
 
 
 unexplainedLabelText :: Language -> Text

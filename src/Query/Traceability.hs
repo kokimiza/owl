@@ -36,9 +36,6 @@ module Query.Traceability
     , projectionState
     , projectionEdges
     , projectionNodes
-    , projectionTxOrder
-    , projectionMerges
-    , projectionExcluded
     , TraceError (..)
     , projectTrace
     , projectTraceFull
@@ -89,7 +86,6 @@ import Domain.Book
     ( BookState
     , Lineage (..)
     , TxHeader (..)
-    , TxLink (..)
     , bookEvidence
     , bookStorage
     , emptyBookState
@@ -320,8 +316,6 @@ data TraceProjection = TraceProjection {
     , projEdges :: [Edge]
     , projNodes :: Map NodeRef NodeSummary
     , projTxOrder :: [TxRef]
-    , projMerges :: [TxRef]
-    , projExcluded :: [TxRef]
     , projFromHistory :: Bool
     }
     deriving stock (Eq, Show)
@@ -337,20 +331,6 @@ projectionEdges = projEdges
 
 projectionNodes :: TraceProjection -> Map NodeRef NodeSummary
 projectionNodes = projNodes
-
-
-projectionTxOrder :: TraceProjection -> [TxRef]
-projectionTxOrder = projTxOrder
-
-
--- | 統合 Tx・解決 Tx（会計グラフには出さず、履歴として分けて示す。FR-GRP-011）。
-projectionMerges :: TraceProjection -> [TxRef]
-projectionMerges = projMerges
-
-
--- | 解決 Tx で除外された Tx（イベントは適用されていない）。
-projectionExcluded :: TraceProjection -> [TxRef]
-projectionExcluded = projExcluded
 
 
 data TraceError
@@ -381,7 +361,7 @@ projectTraceBy
     -> [(TxHeader, [DomainEvent])]
     -> Either TraceError TraceProjection
 projectTraceBy changed history
-    | null history = Right (buildProjection emptyBookState [] [] [] True Map.empty Map.empty)
+    | null history = Right (buildProjection emptyBookState [] True Map.empty Map.empty)
     | otherwise = do
         lineage <- case linearize (map fst history) of
             Left errors -> Left (InvalidHistory (T.pack (show errors)))
@@ -390,8 +370,6 @@ projectTraceBy changed history
             eventsOf = Map.fromList [(txId h, es) | (h, es) <- history]
             ordered = lineageOrder lineage
             excludedIds = excludedTxs ordered
-            merges = [txRefOf h | h <- ordered, isMerge (txLink h)]
-            excluded = [txRefOf h | h <- ordered, txId h `Set.member` excludedIds]
             step (state, seenEdges, seenNodes) header =
                 let
                     events =
@@ -429,22 +407,15 @@ projectTraceBy changed history
             ( buildProjection
                 finalState
                 (map txRefOf ordered)
-                merges
-                excluded
                 True
                 edgeRecords
                 nodeRecords
             )
-    where
-        isMerge = \case
-            Merges _ _ -> True
-            Resolves _ _ _ _ -> True
-            _ -> False
 
 
 -- | 状態だけから構築する。記録 Tx は不明として 'TxUnknown' で示す。
 projectTraceState :: BookState -> TraceProjection
-projectTraceState state = buildProjection state [] [] [] False Map.empty Map.empty
+projectTraceState state = buildProjection state [] False Map.empty Map.empty
 
 
 txRefOf :: TxHeader -> TxRef
@@ -473,20 +444,16 @@ mergeEdgeRecord old new
 buildProjection
     :: BookState
     -> [TxRef]
-    -> [TxRef]
-    -> [TxRef]
     -> Bool
     -> Map (RelationKind, NodeRef, NodeRef, Maybe Money, Maybe Day) Edge
     -> Map NodeRef TxRef
     -> TraceProjection
-buildProjection state txOrder merges excluded fromHistory edgeRecords nodeRecords =
+buildProjection state txOrder fromHistory edgeRecords nodeRecords =
     TraceProjection
         state
         edges
         nodes
         txOrder
-        merges
-        excluded
         fromHistory
     where
         -- 関係の同一性（'edgeKey'）ごとにまとめて記録と突き合わせ、その順に並べる

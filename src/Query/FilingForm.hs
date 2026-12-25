@@ -2,12 +2,18 @@
 
 対応を付けるのは、様式に印刷された欄の名前と科目の名前が同じ場合と、国税庁の「書き方」の説明から
 対応が読み取れる場合だけである。どちらでもない科目は未確定のままにし、推測で欄に当てはめない。
+
+欄の名前と番号は、次の様式と書き方で確かめた（2026-12-24）：
+
+* 青色申告決算書（一般用、令和八年分以降用）<https://www.nta.go.jp/taxes/shiraberu/shinkoku/yoshiki/01/shinkokusho/pdf/r08/10.pdf>、
+  書き方（令和８年分）<https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/037.pdf>
+* 収支内訳書（一般用、令和八年分以降用）<https://www.nta.go.jp/taxes/shiraberu/shinkoku/yoshiki/01/shinkokusho/pdf/r08/05.pdf>、
+  書き方（令和８年分）<https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/034.pdf>
+* 勘定科目内訳明細書の標準フォーム等（令和６年３月１日以後終了事業年度分）<https://www.e-tax.nta.go.jp/hojin/gimuka/csv_jyoho2_meisai_20240325a.htm>
 -}
 module Query.FilingForm
     ( FilingForm (..)
     , FormField (..)
-    , FormSource (..)
-    , formSources
     , findFormField
     , coversYear
     )
@@ -32,42 +38,6 @@ data FormField = FormField {
     -- ^ 対応の根拠
     }
     deriving stock (Eq, Show)
-
-
-data FormSource = FormSource {
-    sourceTitle :: Text
-    , sourceUrl :: Text
-    , sourceCheckedOn :: Text
-    }
-    deriving stock (Eq, Show)
-
-
--- | 欄の名前と番号を確かめた様式と書き方。
-formSources :: FilingForm -> [FormSource]
-formSources = \case
-    BlueReturnForm ->
-        [ source
-            "令和　年分所得税青色申告決算書（一般用）（令和八年分以降用）"
-            "https://www.nta.go.jp/taxes/shiraberu/shinkoku/yoshiki/01/shinkokusho/pdf/r08/10.pdf"
-        , source
-            "令和８年分 青色申告決算書の書き方"
-            "https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/037.pdf"
-        ]
-    IncomeExpenseForm ->
-        [ source
-            "令和　年分収支内訳書（一般用）（令和八年分以降用）"
-            "https://www.nta.go.jp/taxes/shiraberu/shinkoku/yoshiki/01/shinkokusho/pdf/r08/05.pdf"
-        , source
-            "令和８年分 収支内訳書の書き方"
-            "https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/034.pdf"
-        ]
-    AccountBreakdownForm ->
-        [ source
-            "勘定科目内訳明細書の標準フォーム等（令和６年３月１日以後終了事業年度分）"
-            "https://www.e-tax.nta.go.jp/hojin/gimuka/csv_jyoho2_meisai_20240325a.htm"
-        ]
-    where
-        source title url = FormSource title url "2026-12-24"
 
 
 -- | 確かめた様式を使う年分か（令和 8 年分以降用）。それより前の年分は、欄の番号が違うことがあるので対応を付けない。

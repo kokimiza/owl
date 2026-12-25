@@ -18,7 +18,6 @@ module Interface.View.Retro
     , keyChip
     , tabStrip
     , cursorRow
-    , progressMeter
     , meterRatio
     , spinnerFrame
     , spinner
@@ -32,7 +31,6 @@ module Interface.View.Retro
     , stackedWidths
     , intervalBand
     , intervalCells
-    , dataTable
     , fitText
     , tableWidget
     , tableRows
@@ -77,15 +75,6 @@ import Brick.Widgets.Core
     , (<+>)
     )
 import Brick.Widgets.List (list, listMoveTo, renderList)
-import Brick.Widgets.ProgressBar (customProgressBar)
-import Brick.Widgets.Table
-    ( alignRight
-    , columnBorders
-    , renderTable
-    , rowBorders
-    , surroundingBorder
-    , table
-    )
 import Data.Either (rights)
 import Data.List (sortOn, transpose, uncons)
 import Data.Text (Text)
@@ -198,18 +187,6 @@ cursorRow :: Bool -> Widget n -> Widget n
 cursorRow chosen body
     | chosen = hBox [withAttr cursorAttr (txt cursorMark), withAttr selectedAttr body]
     | otherwise = hBox [txt cursorBlank, body]
-
-
-{- | 進み具合のメーター（brick の ProgressBar をレトロな文字で）。
-全体が分からなければ進んでいないものとして示し、終わったことにはしない。
--}
-progressMeter :: Text -> Int -> Int -> Widget n
-progressMeter label done total =
-    hBox
-        [ padRight (Pad 1) (txt label)
-        , withAttr progressAttr $
-            customProgressBar meterFull meterEmpty Nothing (meterRatio done total)
-        ]
 
 
 -- | 割合を 0..1 に収める。全体が 0 以下なら 0（不明を完了にしない）。
@@ -484,30 +461,6 @@ intervalCells width scaleMin scaleMax (lower, median, upper) actual
             | i == end = bandClose
             | start < i && i < end = fillText
             | otherwise = spaceText
-
-
-{- | 金額列を右寄せする表（brick の Table）。
-右寄せする列の番号（0始まり）と、見出し・行のセルを受け取る。
-行のセル数は見出しにそろえる。
--}
-dataTable :: [Int] -> [Text] -> [[Text]] -> Widget n
-dataTable rightAlignedColumns header rows =
-    renderTable
-        ( foldr
-            alignRight
-            ( surroundingBorder False
-                . rowBorders False
-                . columnBorders False
-                $ table (headingRow : map bodyRow rows)
-            )
-            rightAlignedColumns
-        )
-    where
-        columns = length header
-        headingRow =
-            take columns (map (withAttr headingAttr . padRight (Pad 2) . txt) header <> repeat (txt mempty))
-        bodyRow cells =
-            take columns (map (padRight (Pad 2) . txt) cells <> repeat (txt mempty))
 
 
 {- | 表示幅（全角は 2 桁）で切り詰め、不足分を空白で埋める。

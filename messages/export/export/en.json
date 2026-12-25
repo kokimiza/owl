@@ -45,12 +45,6 @@
     "relations": {
       "text": "Omitted: the full relations between records (use owl export trace)."
     },
-    "unknown": {
-      "$params": {
-        "code": "Text"
-      },
-      "text": "Omitted: {code}."
-    },
     "storageLocations": {
       "text": "Omitted: where evidence originals are stored (sealed locations and custodian names). Use owl storage on this device."
     },

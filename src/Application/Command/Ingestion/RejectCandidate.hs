@@ -1,4 +1,4 @@
--- | 観測情報の照合候補の却下（FR-IMP-010）。却下した候補は再び提示しない。
+-- | 観測情報の照合候補の却下（FR-MAT-004）。却下した候補は再び提示しない。
 module Application.Command.Ingestion.RejectCandidate
     ( rejectCandidate
     )

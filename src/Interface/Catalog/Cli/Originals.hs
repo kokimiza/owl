@@ -46,7 +46,6 @@ module Interface.Catalog.Cli.Originals
     , fetchInvalidPieceText
     , fetchDecryptFailedText
     , fetchHashMismatchText
-    , fetchFailedText
     , providerText
     , operationText
     , availabilityText
@@ -270,10 +269,6 @@ fetchDecryptFailedText lang = fetchDecryptFailed (localeOf lang)
 
 fetchHashMismatchText :: Language -> Text
 fetchHashMismatchText lang = fetchHashMismatch (localeOf lang)
-
-
-fetchFailedText :: Language -> Text -> Text
-fetchFailedText lang = fetchFailed (localeOf lang)
 
 
 providerText :: Language -> ProviderType -> Text

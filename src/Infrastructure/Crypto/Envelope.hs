@@ -11,7 +11,6 @@ module Infrastructure.Crypto.Envelope
     , openObject
     , openInspected
     , authenticateObject
-    , openUnsignedObject
     , inspectHeader
     )
 where
@@ -296,12 +295,3 @@ authenticateObject repo expected dek input =
         SignedObject peer epoch _ verify ->
             Right (peer, epoch, fmap (\c -> (contentsKind c, contentsBody c)) . verify)
         UnsignedObject _ -> Left "署名者または署名方式が不正"
-
-
--- | 署名を持たないオブジェクト（統合 Tx、9.3.3）だけを開く。
-openUnsignedObject
-    :: UUID -> Maybe UUID -> ScrubbedBytes -> ByteString -> Either String (Text, Value)
-openUnsignedObject repo expected dek input =
-    openObject repo expected dek input >>= \case
-        UnsignedObject c -> Right (contentsKind c, contentsBody c)
-        SignedObject {} -> Left "署名者または署名方式が不正"

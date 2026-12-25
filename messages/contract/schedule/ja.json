@@ -592,13 +592,6 @@
   "timelineHeading": {
     "text": "返済の予定"
   },
-  "timelineTitle": {
-    "$params": {
-      "id": "Text",
-      "title": "Text"
-    },
-    "text": "{title}（{id}）"
-  },
   "timelineNote": {
     "text": "残りは契約上の額。✓ 済　◐ 一部　… 下書き　? 未照合　! 要確認"
   },

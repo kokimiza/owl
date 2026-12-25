@@ -21,7 +21,6 @@ module Domain.Actor.Approval
     , draftApproval
     , approvedIsVerified
     , approvedActor
-    , approvedCredential
     , approvedRole
     , approvedEpoch
     , verifyApproval
@@ -127,10 +126,6 @@ approvedIsVerified (ApprovedBy _ _ _ _ verified) = verified
 
 approvedActor :: ApprovedBy -> ActorId
 approvedActor (ApprovedBy a _ _ _ _) = a
-
-
-approvedCredential :: ApprovedBy -> CredentialId
-approvedCredential (ApprovedBy _ c _ _ _) = c
 
 
 approvedRole :: ApprovedBy -> ActorRole

@@ -1,6 +1,8 @@
 {
   "unlinkedCounterparty": {
-    "$params": { "evidence": "Text" },
+    "$params": {
+      "evidence": "Text"
+    },
     "text": "The counterparty is not in the master, so the evidence keeps only the name on the document. To link it: owl master counterparty add, then owl evidence counterparty {evidence} --counterparty CP --reason REASON"
   },
   "confirmOriginals": {
@@ -171,12 +173,6 @@
   },
   "fetchHashMismatch": {
     "text": "The fetched original did not match the evidence hash; nothing was saved."
-  },
-  "fetchFailed": {
-    "$params": {
-      "reason": "Text"
-    },
-    "text": "Could not fetch the original: {reason}"
   },
   "providerLocal": {
     "text": "local filesystem"

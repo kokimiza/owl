@@ -1,4 +1,4 @@
--- | 観測情報に基づく経済的事実の記録（FR-EVT-001, FR-IMP-009）：リクエストとレスポンス（Port）。
+-- | 観測情報に基づく経済的事実の記録（FR-EVT-001, FR-MAT-001）：リクエストとレスポンス（Port）。
 module Application.Port.Fact.RecordObservedFact
     ( RecordObservedFactRequest (..)
     , RecordObservedFactResponse (..)

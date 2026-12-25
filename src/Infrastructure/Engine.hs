@@ -26,7 +26,6 @@ module Infrastructure.Engine
     , withEngine
     , announce
     , fetchEvidence
-    , syncNow
     , scanStorage
     , ScanOutcome (..)
     , givenUp
@@ -260,15 +259,6 @@ fetchEvidence engine peer evidence offset =
         Just pipes ->
             either (const False) (const True)
                 <$> writeMessage pipes (encodeToEngine (FetchEvidence peer evidence offset))
-
-
--- | 認証済みの相手と今すぐ Anti-Entropy の照合をする。
-syncNow :: Engine -> IO Bool
-syncNow engine =
-    readMVar (engineCurrent engine) >>= \case
-        Nothing -> pure False
-        Just pipes ->
-            either (const False) (const True) <$> writeMessage pipes (encodeToEngine (SyncNow 0))
 
 
 {- | Discovery Lease の告知のうち、まだ送っていないものを認証済みの端末へ送る（6.21.5）。

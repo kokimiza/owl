@@ -27,7 +27,6 @@ module Domain.Storage.Discovery
     , DiscoveryDecision (..)
     , DiscoveryError (..)
     , decideDiscovery
-    , isLeaseCurrent
 
       -- * 候補の絞り込み
     , WantedOriginal (..)
@@ -199,17 +198,6 @@ decideDiscovery now duration reason self scope known
                 (maxGeneration + 1)
                 now
                 (addUTCTime duration now)
-
-
--- | その Lease が今も効いているか（最も新しい世代で、期限内）。
-isLeaseCurrent :: UTCTime -> DiscoveryLease -> [DiscoveryLease] -> Bool
-isLeaseCurrent now lease known =
-    leaseGeneration lease == maximum (0 : map leaseGeneration inScope)
-        && leaseIssuedAt lease <= addUTCTime clockSkewAllowance now
-        && now < leaseExpiresAt lease
-        && length (filter ((== leaseGeneration lease) . leaseGeneration) inScope) == 1
-    where
-        inScope = filter ((== leaseScope lease) . leaseScope) known
 
 
 -- 候補の絞り込み ---------------------------------------------------------------

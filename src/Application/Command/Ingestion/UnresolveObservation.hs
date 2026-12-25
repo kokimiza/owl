@@ -1,4 +1,4 @@
--- | 観測情報の判定の取消（FR-IMP-012）。判定の履歴は残る。
+-- | 観測情報の判定の取消（FR-MAT-005）。判定の履歴は残る。
 module Application.Command.Ingestion.UnresolveObservation
     ( unresolveObservation
     )

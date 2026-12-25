@@ -21,7 +21,6 @@ module Interface.Catalog.Export.Export
     , omissionUnclassifiedFieldsText
     , omissionAuthenticationMaterialText
     , unsupportedScopeText
-    , omissionUnknownText
     , noBookText
     , divergedText
     , unknownPeriodText
@@ -98,10 +97,6 @@ omissionUnclassifiedAggregatesText = omissionUnclassifiedAggregates . localeOf
 omissionUnclassifiedFieldsText = omissionUnclassifiedFields . localeOf
 omissionAuthenticationMaterialText = omissionAuthenticationMaterial . localeOf
 unsupportedScopeText = unsupportedScope . localeOf
-
-
-omissionUnknownText :: Language -> Text -> Text
-omissionUnknownText = omissionUnknown . localeOf
 
 
 noBookText, divergedText, noFinalizedReportText, reportNotInScopeText :: Language -> Text

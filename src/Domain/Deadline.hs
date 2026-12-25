@@ -38,7 +38,6 @@ module Domain.Deadline
     , DeadlineCompletionState
     , emptyDeadlineCompletions
     , findCompletion
-    , allCompletions
     , DeadlineContext (..)
     , DeadlineCommand (..)
     , DeadlineEvent (..)
@@ -498,10 +497,6 @@ emptyDeadlineCompletions = DeadlineCompletionState Map.empty
 
 findCompletion :: DeadlineKey -> DeadlineCompletionState -> Maybe DeadlineCompletion
 findCompletion key (DeadlineCompletionState m) = Map.lookup key m
-
-
-allCompletions :: DeadlineCompletionState -> [DeadlineCompletion]
-allCompletions (DeadlineCompletionState m) = Map.elems m
 
 
 data DeadlineCommand

@@ -117,7 +117,6 @@ module Interface.Catalog.Contract.Schedule
     , sayTriedOnly
     , sayBrokenTerms
     , sayTimelineHeading
-    , sayTimelineTitle
     , sayTimelineNote
     , sayProgressLabel
     , sayProgressValue
@@ -719,11 +718,6 @@ sayBrokenTerms lang = brokenTerms (localeOf lang)
 
 sayTimelineHeading :: Language -> Text
 sayTimelineHeading lang = timelineHeading (localeOf lang)
-
-
--- | 引数：id・title
-sayTimelineTitle :: Language -> Text -> Text -> Text
-sayTimelineTitle lang p0 p1 = timelineTitle (localeOf lang) p0 p1
 
 
 sayTimelineNote :: Language -> Text

@@ -69,7 +69,6 @@ module Domain.Actor.Registry
     , findCredentials
     , findCredentialOwner
     , findInvitation
-    , findAllInvitations
     , findSession
     , policyAt
     , roleAt
@@ -405,11 +404,6 @@ findCredentialOwner c reg = do
 
 findInvitation :: InvitationId -> ActorRegistry -> Maybe ActorInvitation
 findInvitation i = Map.lookup i . invitations
-
-
--- | すべての招待（ID 順）。
-findAllInvitations :: ActorRegistry -> [(InvitationId, ActorInvitation)]
-findAllInvitations = Map.toList . invitations
 
 
 findSession :: SessionId -> ActorRegistry -> Maybe ActorSession

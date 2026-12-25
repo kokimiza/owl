@@ -36,7 +36,6 @@ module Interface.Catalog.Cli.Actor
     , policyOptionalDoneText
     , policyRequiredText
     , policyRequiredDoneText
-    , refusedText
     , retiredText
     , roleChangedText
     , roleMemberText
@@ -181,10 +180,6 @@ policyRequiredText lang = policyRequired (localeOf lang)
 
 policyRequiredDoneText :: Language -> Text
 policyRequiredDoneText lang = policyRequiredDone (localeOf lang)
-
-
-refusedText :: Language -> Text -> Text
-refusedText lang p0 = refused (localeOf lang) p0
 
 
 retiredText :: Language -> Text -> Text
