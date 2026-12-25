@@ -1,0 +1,26 @@
+{
+  "redactNeedsConfirmation": {
+    "text": "Nothing has been deleted. Check the locations above and run the command again with --yes. The deletion cannot be undone."
+  },
+  "redactLimits": {
+    "text": "Copies on devices that stay offline, in backups and in exported files are not deleted. On your other devices, run the same command to delete their copies."
+  },
+  "redactDeclared": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Recorded the deletion of the original: {id}"
+  },
+  "redactDeleted": {
+    "text": "deleted"
+  },
+  "redactRemaining": {
+    "$params": {
+      "reason": "Text"
+    },
+    "text": "not deleted here: {reason}"
+  },
+  "redactPlanned": {
+    "text": "to be deleted"
+  }
+}

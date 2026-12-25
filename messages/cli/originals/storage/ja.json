@@ -1,0 +1,158 @@
+{
+  "noLocation": {
+    "text": "対象の原本に有効な所在がありません。"
+  },
+  "providerLocal": {
+    "text": "ローカル"
+  },
+  "providerExternal": {
+    "text": "外部ディスク"
+  },
+  "providerNetwork": {
+    "text": "ネットワーク"
+  },
+  "providerObject": {
+    "text": "オブジェクトストレージ"
+  },
+  "providerPeer": {
+    "text": "端末上"
+  },
+  "opList": {
+    "text": "一覧"
+  },
+  "opRead": {
+    "text": "読込"
+  },
+  "opWrite": {
+    "text": "書込"
+  },
+  "opVerify": {
+    "text": "照合"
+  },
+  "opDelete": {
+    "text": "削除"
+  },
+  "opMove": {
+    "text": "移動"
+  },
+  "opMetadata": {
+    "text": "メタデータ"
+  },
+  "opAvailability": {
+    "text": "可用性確認"
+  },
+  "opRetention": {
+    "text": "保持確認"
+  },
+  "opEnumerate": {
+    "text": "候補列挙"
+  },
+  "availClaimed": {
+    "text": "申告のみ"
+  },
+  "availVerified": {
+    "text": "照合済み"
+  },
+  "availOnline": {
+    "text": "接続可"
+  },
+  "availOffline": {
+    "text": "接続不可"
+  },
+  "availUnreachable": {
+    "text": "到達不可"
+  },
+  "availMissing": {
+    "text": "なし"
+  },
+  "availCorrupted": {
+    "text": "破損"
+  },
+  "availUnknown": {
+    "text": "未確認"
+  },
+  "elapsedDays": {
+    "text": "{count}日前",
+    "$params": {
+      "count": "Int"
+    }
+  },
+  "elapsedHours": {
+    "text": "{count}時間前",
+    "$params": {
+      "count": "Int"
+    }
+  },
+  "elapsedMinutes": {
+    "text": "{count}分前",
+    "$params": {
+      "count": "Int"
+    }
+  },
+  "elapsedNow": {
+    "text": "たった今"
+  },
+  "verifyPassed": {
+    "text": "照合済み"
+  },
+  "verifyFailed": {
+    "text": "照合失敗"
+  },
+  "errKeyUnavailable": {
+    "text": "帳簿の鍵を使えません"
+  },
+  "errStorageUnreachable": {
+    "text": "保存先に届きません"
+  },
+  "errStoragePermission": {
+    "text": "保存先で権限がありません"
+  },
+  "errStorageMissing": {
+    "text": "保存された原本が見つかりません"
+  },
+  "errStorageFull": {
+    "text": "保存先の空きがありません"
+  },
+  "errStorageUnsupported": {
+    "text": "保存先は{operation}に対応していません",
+    "$params": {
+      "operation": "Text"
+    }
+  },
+  "errStorageFailure": {
+    "text": "保存先で失敗しました"
+  },
+  "errStorageBadHash": {
+    "text": "保存された原本のハッシュが一致しません"
+  },
+  "errStorageEndpoint": {
+    "text": "この保存先のエンドポイントには対応していません"
+  },
+  "errStorageConfig": {
+    "text": "保存先の設定を確認してください（接続先・認証情報）"
+  },
+  "scanWaiting": {
+    "text": "他の端末がこの保存先の探索を担当しているため、走査しませんでした。再走査するには --force を付けてください。"
+  },
+  "scanDone": {
+    "text": "候補 {candidates} 件、特定 {identified} 件、新しく記録した所在 {recorded} 件、飛ばした項目 {skipped} 件。",
+    "$params": {
+      "candidates": "Int",
+      "identified": "Int",
+      "recorded": "Int",
+      "skipped": "Int"
+    }
+  },
+  "scanTruncated": {
+    "text": "上限に達したため走査を打ち切りました。候補は全体ではありません。"
+  },
+  "scanDespite": {
+    "text": "他の端末の担当ですが、明示的な要求のため再走査しました。"
+  },
+  "putDone": {
+    "text": "原本を暗号化して保存先へ置き、読み直して照合し、所在を記録しました。"
+  },
+  "s3CredentialsMissing": {
+    "text": "S3 の認証情報がありません。OWL_S3_ACCESS_KEY_ID と OWL_S3_SECRET_ACCESS_KEY を設定してから登録してください。認証情報は OS の資格情報ストアに保存されます。"
+  }
+}

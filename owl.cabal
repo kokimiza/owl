@@ -1303,6 +1303,10 @@ library
         Interface.Controller.Sync.Service
         Interface.Presenter.Evidence.Search
         Interface.Catalog.Cli.Originals
+        Interface.Catalog.Cli.Originals.Export
+        Interface.Catalog.Cli.Originals.Fetch
+        Interface.Catalog.Cli.Originals.Storage
+        Interface.Catalog.Cli.Originals.Redact
         Interface.Catalog.Cli.Sync
         Interface.Catalog.Cli.Sync.Process
         Interface.Catalog.Cli.Sync.Conflict

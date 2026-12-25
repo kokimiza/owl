@@ -1,0 +1,26 @@
+{
+  "redactNeedsConfirmation": {
+    "text": "まだ何も削除していません。上の所在を確かめ、--yes を付けてもう一度実行してください。削除は元に戻せません。"
+  },
+  "redactLimits": {
+    "text": "オフラインの端末・バックアップ・書き出したファイルに残った写しは消えません。ほかの端末の写しは、その端末で同じコマンドを実行すると消えます。"
+  },
+  "redactDeclared": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "原本の削除を記録しました：{id}"
+  },
+  "redactDeleted": {
+    "text": "削除済み"
+  },
+  "redactRemaining": {
+    "$params": {
+      "reason": "Text"
+    },
+    "text": "この端末からは削除できません：{reason}"
+  },
+  "redactPlanned": {
+    "text": "削除の対象"
+  }
+}

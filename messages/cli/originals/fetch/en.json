@@ -1,0 +1,108 @@
+{
+  "fetchDone": {
+    "$params": {
+      "evidence": "Text",
+      "peer": "Text",
+      "bytes": "Int"
+    },
+    "text": "Fetched original {evidence} from device {peer} ({bytes} bytes), verified its hash, and recorded the location."
+  },
+  "fetchAlreadyLocal": {
+    "$params": {
+      "evidence": "Text",
+      "bytes": "Int"
+    },
+    "text": "Original {evidence} is already in this storage ({bytes} bytes); nothing was fetched."
+  },
+  "fetchBadEvidence": {
+    "$params": {
+      "evidence": "Text"
+    },
+    "text": "Specify an unambiguous evidence ID: {evidence}"
+  },
+  "fetchBadPeer": {
+    "$params": {
+      "peer": "Text"
+    },
+    "text": "Not an active member device: {peer}"
+  },
+  "fetchAmbiguousPeer": {
+    "$params": {
+      "peer": "Text"
+    },
+    "text": "Ambiguous device: {peer}. Give more digits or the full ID."
+  },
+  "fetchBadAddress": {
+    "$params": {
+      "address": "Text"
+    },
+    "text": "Not an address with a port: {address}"
+  },
+  "fetchNoBook": {
+    "text": "Initialize the book first."
+  },
+  "fetchNotFound": {
+    "$params": {
+      "evidence": "Text"
+    },
+    "text": "Evidence not found: {evidence}"
+  },
+  "fetchPeerUnavailable": {
+    "$params": {
+      "peer": "Text"
+    },
+    "text": "That device is not an active member, so the original cannot be fetched from it: {peer}"
+  },
+  "fetchNoCandidate": {
+    "text": "No other active device can provide the original. Register a device first, or check membership."
+  },
+  "fetchNotPermitted": {
+    "text": "This device does not have permission to retrieve originals."
+  },
+  "fetchEngineUnavailable": {
+    "$params": {
+      "reason": "Text"
+    },
+    "text": "hushway cannot run, so the original was not fetched: {reason}"
+  },
+  "fetchTimedOut": {
+    "text": "Timed out waiting for an authenticated device or an original chunk. Check that the other device is running owl serve and reachable, or give --dial."
+  },
+  "fetchRefused": {
+    "$params": {
+      "peer": "Text",
+      "reason": "Text"
+    },
+    "text": "Device {peer} refused to provide the original: {reason}"
+  },
+  "fetchRefusedUnreadable": {
+    "text": "it could not read its book"
+  },
+  "fetchRefusedPermission": {
+    "text": "this device lacks permission"
+  },
+  "fetchRefusedMissing": {
+    "text": "it does not have the original"
+  },
+  "fetchRefusedOffset": {
+    "text": "the requested position was invalid"
+  },
+  "fetchRefusedCrypto": {
+    "text": "it could not encrypt the original"
+  },
+  "fetchRefusedOther": {
+    "$params": {
+      "code": "Int"
+    },
+    "text": "reason code {code}"
+  },
+  "fetchInvalidPiece": {
+    "text": "The received chunks did not join up; nothing was saved."
+  },
+  "fetchDecryptFailed": {
+    "text": "A received chunk could not be decrypted; nothing was saved."
+  },
+  "fetchHashMismatch": {
+    "text": "The fetched original did not match the evidence hash; nothing was saved."
+  }
+}

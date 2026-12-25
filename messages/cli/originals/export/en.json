@@ -1,0 +1,110 @@
+{
+  "unlinkedCounterparty": {
+    "$params": {
+      "evidence": "Text"
+    },
+    "text": "The counterparty is not in the master, so the evidence keeps only the name on the document. To link it: owl master counterparty add, then owl evidence counterparty {evidence} --counterparty CP --reason REASON"
+  },
+  "confirmOriginals": {
+    "text": "Export confidential plaintext originals for this period? Type yes to proceed."
+  },
+  "cancelledExport": {
+    "text": "Export cancelled."
+  },
+  "checkDisk": {
+    "text": "Check the file, storage, permissions and destination."
+  },
+  "badReference": {
+    "text": "Specify an unambiguous evidence or storage ID."
+  },
+  "noDecision": {
+    "text": "Needs review. No recorded assessment."
+  },
+  "practiceLabel": {
+    "text": "Declared search method and exemption conditions"
+  },
+  "priorDecision": {
+    "text": "Recorded assessment and findings"
+  },
+  "pastObservation": {
+    "text": "Last observation, UTC and elapsed time. Current access unchecked."
+  },
+  "staleIndex": {
+    "text": "The index was stale. Applied the changes."
+  },
+  "noIndex": {
+    "text": "Index unavailable. Searched the canonical state."
+  },
+  "orphanLabel": {
+    "text": "CHK-STG-03  Unreferenced originals"
+  },
+  "rowsLabel": {
+    "text": "Rows"
+  },
+  "noBook": {
+    "text": "Initialize the book first."
+  },
+  "unknownField": {
+    "text": "Unconfirmed"
+  },
+  "checkResult": {
+    "text": "Verification results"
+  },
+  "missingSource": {
+    "text": "Rule source unavailable. Needs review."
+  },
+  "indexCreated": {
+    "text": "Rebuilt the encrypted index."
+  },
+  "currentIndex": {
+    "text": "The index is up to date."
+  },
+  "alreadyAdded": {
+    "text": "This original is already registered."
+  },
+  "verifiedRows": {
+    "text": "Verified"
+  },
+  "arrangementSearch": {
+    "text": "search function"
+  },
+  "arrangementSales": {
+    "text": "sales-threshold exemption"
+  },
+  "arrangementPaper": {
+    "text": "organized paper output"
+  },
+  "arrangementGrace": {
+    "text": "grace measure"
+  },
+  "arrangementOther": {
+    "text": "other exception: {detail}",
+    "$params": {
+      "detail": "Text"
+    }
+  },
+  "complianceCompliant": {
+    "text": "compliant"
+  },
+  "compliancePartial": {
+    "text": "partially compliant"
+  },
+  "complianceNon": {
+    "text": "non-compliant"
+  },
+  "complianceNA": {
+    "text": "not applicable"
+  },
+  "complianceReview": {
+    "text": "needs review"
+  },
+  "complianceNotEvaluated": {
+    "text": "not evaluated"
+  },
+  "errInvalidPeriod": {
+    "text": "the period is invalid"
+  },
+  "errOutputMismatch": {
+    "text": "the written file does not match the original"
+  }
+}
