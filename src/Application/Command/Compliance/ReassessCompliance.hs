@@ -10,8 +10,6 @@ where
 
 import Data.Bifunctor (first)
 import Data.List.NonEmpty (nonEmpty)
-import Data.Maybe (listToMaybe)
-import Data.Time.Clock (NominalDiffTime, nominalDay)
 
 import Data.List.NonEmpty qualified as NE
 
@@ -22,8 +20,8 @@ import Application.Port.Compliance.ReassessCompliance
 import Application.Port.Resolve.Reference (displayEvidenceIn, resolveEvidence)
 import Domain.Book (BookCommand (..), BookState, bookEvidence, bookPreservation)
 
-import Domain.Evidence qualified as E
 import Domain.Preservation qualified as P
+import Domain.Preservation.Reassessment qualified as P
 
 
 reassessCompliance
@@ -33,14 +31,18 @@ reassessCompliance
     -> Either AppError (Committed ReassessComplianceResponse)
 reassessCompliance env state (ReassessComplianceRequest wanted) = do
     one <- traverse (first InvalidRequest . resolveEvidence (bookEvidence state)) wanted
-    targets <- maybe (Left NothingToRecord) Right (nonEmpty (maybe unsettled pure one))
+    targets <-
+        maybe
+            (Left NothingToRecord)
+            Right
+            (nonEmpty (maybe (P.evidenceToReassess (bookEvidence state) (bookPreservation state)) pure one))
     committed <- commitCommands env state (NE.zipWith assess (NE.iterate (+ 1) 1) targets)
     pure $
         respond committed $ \after ->
             ReassessComplianceResponse
                 [ (displayEvidenceIn (bookEvidence after) e, P.complianceResult a)
                 | e <- NE.toList targets
-                , Just a <- [latest e (bookPreservation after)]
+                , Just a <- [P.latestAssessment e (bookPreservation after)]
                 ]
     where
         assess i e =
@@ -49,22 +51,5 @@ reassessCompliance env state (ReassessComplianceRequest wanted) = do
                     (freshId i env)
                     e
                     (envRecordedAt env)
-                    verificationFreshness
-                    (P.complianceId <$> latest e (bookPreservation state))
-        latest e = listToMaybe . P.findAssessmentsOf e
-        unsettled =
-            [ i
-            | e <- E.findAllEvidence (bookEvidence state)
-            , E.evidenceStatus e == E.Current
-            , let
-                i = E.evidenceId e
-                method = E.acquisitionMethod (E.artifactAcquisition (E.originalArtifact e))
-            , maybe (P.classify method) P.classifiedProfile (P.findClassification i (bookPreservation state))
-                == P.ElectronicTransactionPreservation
-            , (P.complianceResult <$> latest i (bookPreservation state)) /= Just P.Compliant
-            ]
-
-
--- | 原本の照合を新しいとみなす長さ。過ぎたものは、照合し直すまで要確認になる（FR-STG-003）。
-verificationFreshness :: NominalDiffTime
-verificationFreshness = 365 * nominalDay
+                    P.verificationFreshness
+                    (P.complianceId <$> P.latestAssessment e (bookPreservation state))

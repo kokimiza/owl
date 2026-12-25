@@ -87,6 +87,8 @@ library
         Domain.Book.AuthoredTx
         Domain.Book.Authorization
         Domain.Book.Revocation
+        Domain.Book.DecisionReview
+        Domain.Book.RedactionScope
         Domain.Book.Replay
         Domain.Book.Reporting
         Domain.Book.State
@@ -121,6 +123,7 @@ library
         Domain.Preservation.Retention
         Domain.Preservation.Classification
         Domain.Preservation.Compliance
+        Domain.Preservation.Reassessment
         Domain.Preservation.Measure
         Domain.Preservation.Obligation
         Domain.Preservation.Practice

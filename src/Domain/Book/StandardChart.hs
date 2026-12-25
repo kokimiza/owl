@@ -1,5 +1,9 @@
 -- | 付録A「jp-corporation」の法人向け初期科目。
-module Domain.Book.StandardChart (standardAccountCommands) where
+module Domain.Book.StandardChart
+    ( standardAccountCount
+    , standardAccountCommands
+    )
+where
 
 import Data.Maybe (listToMaybe)
 import Data.Text (Text)
@@ -16,6 +20,11 @@ import Domain.Book.Account
 
 
 data DefaultAccount = DefaultAccount Text Text (Maybe AccountType) Bool Bool Bool Bool
+
+
+-- | 標準勘定科目の数（付録 A）。帳簿を作るときに、この数だけ識別子を割り当てる。
+standardAccountCount :: Int
+standardAccountCount = length defaults
 
 
 standardAccountCommands :: [AccountId] -> Maybe [AccountCommand]

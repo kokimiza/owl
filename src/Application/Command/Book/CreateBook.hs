@@ -15,12 +15,8 @@ import Application.Port.Resolve.Input (toOfficeInput)
 import Application.Port.Resolve.Value (resolveCurrency)
 import Domain.Book (BookCommand (..), BookError (..), BookState)
 import Domain.Book.Settings (BookInput (..), Entity (..))
+import Domain.Book.StandardChart (standardAccountCount)
 import Domain.Shared.Id (displayId)
-
-
--- | 標準勘定科目の数（付録 A）。帳簿作成時にその数だけ識別子を割り当てる。
-standardAccountCount :: Int
-standardAccountCount = 67
 
 
 createBook

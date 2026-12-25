@@ -7,7 +7,6 @@ module Application.Command.Fact.RetractFact
 where
 
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Text (Text)
 
 import Application.Command.Env
 import Application.Command.Error
@@ -16,11 +15,9 @@ import Application.Port.Fact.RetractFact
 import Application.Port.Resolve.Error (resolved)
 import Application.Port.Resolve.Reference (displayDecisionIn, displayFactIn, resolveFact)
 import Application.Port.Resolve.Value (resolveReason)
-import Domain.Book (BookCommand (..), BookState, bookAssessments, bookDecisions, bookFacts)
-import Domain.Decision (StaleReason (..), staleDecisions)
-import Domain.Fact (FactCommand (..), FactId)
-
-import Domain.Assessment qualified as A
+import Domain.Book (BookCommand (..), BookState, bookDecisions, bookFacts)
+import Domain.Book.DecisionReview (decisionsToReview)
+import Domain.Fact (FactCommand (..))
 
 
 retractFact
@@ -41,21 +38,6 @@ retractFact env state request = do
         respond committed $ \after ->
             RetractFactResponse {
                 responseRetractedFact = displayFactIn (bookFacts after) fact
-                , responseRetractStaleDecisions = staleDecisionsOf fact after
+                , responseRetractStaleDecisions =
+                    map (displayDecisionIn (bookDecisions after)) (decisionsToReview fact after)
                 }
-
-
--- | この事実を根拠とし、見直しが必要になった確定済みの判断。
-staleDecisionsOf :: FactId -> BookState -> [Text]
-staleDecisionsOf fact after =
-    [ displayDecisionIn (bookDecisions after) decision
-    | (decision, reason) <-
-        staleDecisions (bookFacts after) (A.isConfirmedError (bookAssessments after)) (bookDecisions after)
-    , staleFact reason == Just fact
-    ]
-    where
-        staleFact = \case
-            FactRevisionChanged f _ _ -> Just f
-            DecisionFactRetracted f -> Just f
-            DecisionFactMissing f -> Just f
-            ErrorAssessmentNotCurrent _ -> Nothing

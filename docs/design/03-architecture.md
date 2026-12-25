@@ -127,7 +127,7 @@ src/
                                   --   エンティティ・値オブジェクト（Dimension Department Hierarchy Recurring Schedule Budget AllocationRule）・
                                   --   ドメインサービス（LineTagService RecurrenceService ReversalService AllocationService）・状態（State）
     Taxpayer/{Profile,Method}.hs  LegalRule/  Tax.hs            -- 6.18・6.19・6.16
-    Preservation/{Classification,Retention,Obligation,Measure,Practice,Compliance}.hs   -- 6.20
+    Preservation/{Classification,Retention,Obligation,Measure,Practice,Compliance,Reassessment}.hs   -- 6.20
     Storage/{Provider,Location,OriginalCheck}.hs  Redaction.hs  Membership/   -- 6.21・9.15・6.22
     Actor/{Registry,Approval}.hs  -- 利用者・パスキー・承認の検証（hasskey の純粋な検証を使う）（6.25）
     Event.hs                      -- DomainEvent（各コンテキストのイベントの和）

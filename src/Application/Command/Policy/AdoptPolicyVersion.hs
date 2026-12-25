@@ -20,8 +20,7 @@ import Domain.Policy
     ( PolicyCommand (..)
     , PolicyContent (..)
     , applicablePolicy
-    , defaultPolicyContent
-    , versionContent
+    , contentInForce
     , versionRef
     )
 import Domain.Shared.Id (defaultPolicyId, displayPolicyRef)
@@ -63,4 +62,4 @@ adoptPolicyVersion env state request = do
         )
     where
         effective = apEffectiveFrom request
-        base = maybe defaultPolicyContent versionContent (applicablePolicy effective (bookPolicies state))
+        base = contentInForce effective (bookPolicies state)

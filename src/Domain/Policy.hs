@@ -35,6 +35,7 @@ module Domain.Policy
     , findPolicyVersion
     , allPolicyVersions
     , applicablePolicy
+    , contentInForce
     , policyVersionsDuring
     , PolicyCommand (..)
     , PolicyEvent (..)
@@ -362,6 +363,11 @@ allPolicyVersions (PolicyState versions) = Map.elems versions
 
 applicablePolicy :: Day -> PolicyState -> Maybe PolicyVersion
 applicablePolicy date (PolicyState versions) = snd <$> Map.lookupLE date versions
+
+
+-- | その日に適用される方針の内容。採用した版がまだなければ既定の内容。新しい版は、変えない項目をここから引き継ぐ。
+contentInForce :: Day -> PolicyState -> PolicyContent
+contentInForce date = maybe defaultPolicyContent versionContent . applicablePolicy date
 
 
 policyVersionsDuring :: DateRange -> PolicyState -> [PolicyVersion]

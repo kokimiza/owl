@@ -33,6 +33,7 @@ module Domain.Decision
     , allDecisions
     , StaleReason (..)
     , staleDecisions
+    , staleFact
     , DecisionContext (..)
     , DecisionCommand (..)
     , DecisionEvent (..)
@@ -250,6 +251,15 @@ data StaleReason
     | DecisionFactMissing Fact.FactId
     | ErrorAssessmentNotCurrent (Id 'KAssessment)
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 見直しの理由になった事実。
+staleFact :: StaleReason -> Maybe Fact.FactId
+staleFact = \case
+    FactRevisionChanged fact _ _ -> Just fact
+    DecisionFactRetracted fact -> Just fact
+    DecisionFactMissing fact -> Just fact
+    ErrorAssessmentNotCurrent _ -> Nothing
 
 
 staleDecisions
