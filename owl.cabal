@@ -1704,7 +1704,13 @@ test-suite owl-test
         Query.OpenItemViewSpec
         Query.TraceabilitySpec
         Query.ExplanationSpec
-        Query.ExportSpec
+        Query.Export.AdvisorSpec
+        Query.Export.Fixture
+        Query.Export.InspectionSpec
+        Query.Export.JournalSpec
+        Query.Export.PlainTextSpec
+        Query.Export.ReportSpec
+        Query.Export.WholeSpec
         Query.SubaccountBalanceViewSpec
         Query.JournalViewSpec
         Query.FilingFormSpec
