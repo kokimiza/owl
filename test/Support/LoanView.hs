@@ -56,6 +56,8 @@ loanFrom from method times happened =
         , viewReference = fromGregorian 2026 12 25
         , viewLines = deriveSchedule bankBusinessDay terms (map recordedAmendment changes)
         , viewMatches = Map.empty
+        , viewStatements = []
+        , viewSuperseded = []
         , viewPosition = Nothing
         }
     where

@@ -17,6 +17,12 @@ module Interface.Catalog.Cli.Contract
     , settledText
     , matchedText
     , unmatchedText
+    , scheduleStatedText
+    , scheduleWithdrawnText
+    , scheduleUnreadableText
+    , scheduleHeaderText
+    , scheduleRowText
+    , scheduleEmptyText
     , accruedText
     )
 where
@@ -85,3 +91,22 @@ accruedText lang = accrued (localeOf lang)
 matchedText, unmatchedText :: Language -> Text -> Text
 matchedText lang = matched (localeOf lang)
 unmatchedText lang = unmatched (localeOf lang)
+
+
+-- | 番号、契約の順に受け取る。
+scheduleStatedText :: Language -> Int -> Text -> Text
+scheduleStatedText lang n contract = scheduleStated (localeOf lang) contract n
+
+
+scheduleWithdrawnText :: Language -> Text -> Text
+scheduleWithdrawnText lang = scheduleWithdrawn (localeOf lang)
+
+
+scheduleUnreadableText, scheduleHeaderText, scheduleEmptyText :: Language -> Text
+scheduleUnreadableText = scheduleUnreadable . localeOf
+scheduleHeaderText = scheduleHeader . localeOf
+scheduleEmptyText = scheduleEmpty . localeOf
+
+
+scheduleRowText :: Language -> Int -> Text
+scheduleRowText lang = scheduleRow (localeOf lang)

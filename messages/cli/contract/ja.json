@@ -81,5 +81,33 @@
       "entry": "Text"
     },
     "text": "利息の下書き {entry} を作りました（{id}）。確かめてから owl post {entry} で確定してください。"
+  },
+  "scheduleStated": {
+    "$params": {
+      "id": "Text",
+      "n": "Int"
+    },
+    "text": "相手方の予定表 {n} を記録しました（{id}）。予定には、その金額を使います。"
+  },
+  "scheduleWithdrawn": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "相手方の予定表を取り消しました（{id}）。履歴には残ります。"
+  },
+  "scheduleUnreadable": {
+    "text": "予定表のファイルを、UTF-8 の CSV として読めません。何も記録していません。"
+  },
+  "scheduleHeader": {
+    "text": "最初の行は、payment,due,principal,interest,balance としてください。"
+  },
+  "scheduleRow": {
+    "$params": {
+      "n": "Int"
+    },
+    "text": "ファイルの {n} 行目を読めません（Row {n}）。回の番号・期日（YYYY-MM-DD）・元本・利息・残高（空でよい）の順に書いてください。何も記録していません。"
+  },
+  "scheduleEmpty": {
+    "text": "予定表のファイルに回がありません。何も記録していません。"
   }
 }

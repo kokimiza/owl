@@ -162,6 +162,22 @@ module Interface.Catalog.Contract.Schedule
     , sayAccruedNow
     , sayUnexpiredNow
     , sayWarnLeftBehind
+    , sayWarnDiffer
+    , sayWarnNewSchedule
+    , sayNoStatement
+    , sayStatementLine
+    , sayStatementWithdrawn
+    , sayNoDifference
+    , sayCompareNote
+    , sayStatedReason
+    , sayComputedReason
+    , sayColComputed
+    , sayColDifference
+    , sayColBalanceDifference
+    , sayColStatedBy
+    , sayColPrincipalDifference
+    , sayColInterestDifference
+    , signedText
     , sayNoEntryMatched
     , sayColPaidInterest
     , sayColPaidPrincipal
@@ -970,3 +986,68 @@ sayYearPrepaid lang p0 p1 = yearPrepaid (localeOf lang) p0 p1
 
 sayYearChanged :: Language -> Text -> Text
 sayYearChanged lang p0 = yearChanged (localeOf lang) p0
+
+
+sayWarnDiffer :: Language -> Int -> Text
+sayWarnDiffer = warnDiffer . localeOf
+
+
+sayWarnNewSchedule :: Language -> Int -> Text
+sayWarnNewSchedule = warnNewSchedule . localeOf
+
+
+sayNoStatement :: Language -> Text
+sayNoStatement = noStatement . localeOf
+
+
+sayStatementLine :: Language -> Text -> Text -> Int -> Text -> Text
+sayStatementLine = statementLine . localeOf
+
+
+sayStatementWithdrawn :: Language -> Text -> Text
+sayStatementWithdrawn = statementWithdrawn . localeOf
+
+
+sayNoDifference :: Language -> Text
+sayNoDifference = noDifference . localeOf
+
+
+sayCompareNote :: Language -> Text
+sayCompareNote = compareNote . localeOf
+
+
+sayStatedReason :: Language -> Text -> Int -> Text
+sayStatedReason = statedReason . localeOf
+
+
+sayComputedReason :: Language -> Text -> Text -> Text -> Text -> Text
+sayComputedReason = computedReason . localeOf
+
+
+sayColComputed :: Language -> Text
+sayColComputed = colComputed . localeOf
+
+
+sayColDifference :: Language -> Text
+sayColDifference = colDifference . localeOf
+
+
+sayColBalanceDifference :: Language -> Text
+sayColBalanceDifference = colBalanceDifference . localeOf
+
+
+sayColStatedBy :: Language -> Text
+sayColStatedBy = colStatedBy . localeOf
+
+
+sayColPrincipalDifference :: Language -> Text
+sayColPrincipalDifference = colPrincipalDifference . localeOf
+
+
+sayColInterestDifference :: Language -> Text
+sayColInterestDifference = colInterestDifference . localeOf
+
+
+-- | 符号を付けた差。同じなら 0。
+signedText :: Integer -> Text
+signedText n = (if n > 0 then "+" else if n < 0 then "-" else "") <> groupDigits (abs n)

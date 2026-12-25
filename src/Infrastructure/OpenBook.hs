@@ -22,6 +22,7 @@ module Infrastructure.OpenBook
     , approvalCandidates
     , cancellable
     , module Infrastructure.Originals
+    , module Infrastructure.StatedSchedule
     , module Infrastructure.Statement
     , openLocator
     , scanOriginals
@@ -94,6 +95,7 @@ import Infrastructure.Passkey
 import Infrastructure.Presence (approvalCandidates, cancellable)
 import Infrastructure.QrCode (renderQrCode)
 import Infrastructure.RuleData (RuleDataError (..), bundledRulesDir, loadRuleSet)
+import Infrastructure.StatedSchedule
 import Infrastructure.Statement
 import Infrastructure.Storage.Nas (NasProtocol (..))
 import Infrastructure.Storage.S3 (S3Config, S3Credentials (..), mkS3Config)

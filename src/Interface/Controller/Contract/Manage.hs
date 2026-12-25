@@ -27,9 +27,11 @@ import Application.Command.Contract.RecordPrepayment (recordPrepayment)
 import Application.Command.Contract.RegisterContract (registerContract)
 import Application.Command.Contract.RetractApportionment (retractApportionment)
 import Application.Command.Contract.SettlePayment (settlePayment)
+import Application.Command.Contract.StateCounterpartySchedule (stateCounterpartySchedule)
 import Application.Command.Contract.TerminateContract (terminateContract)
 import Application.Command.Contract.UnlinkContractEvidence (unlinkContractEvidence)
 import Application.Command.Contract.UnmatchPayment (unmatchPayment)
+import Application.Command.Contract.WithdrawCounterpartySchedule (withdrawCounterpartySchedule)
 import Application.Command.Env (CommandEnv, Committed (..))
 import Application.Command.Error (AppError)
 import Application.Port.Contract.AccrueInterest (responseAccrualEntry, responseAccruedContract)
@@ -59,6 +61,11 @@ import Application.Port.Contract.RetractApportionment
     , responseRetractedContract
     )
 import Application.Port.Contract.SettlePayment (responseSettledContract, responseSettlingEntry)
+import Application.Port.Contract.StateCounterpartySchedule
+    ( StateCounterpartyScheduleRequest (..)
+    , responseStatedContract
+    , responseStatedSchedule
+    )
 import Application.Port.Contract.TerminateContract
     ( TerminateContractRequest (..)
     , responseTerminatedContract
@@ -68,6 +75,7 @@ import Application.Port.Contract.UnlinkContractEvidence
     , responseUnlinkedContract
     )
 import Application.Port.Contract.UnmatchPayment (responseUnmatchedContract)
+import Application.Port.Contract.WithdrawCounterpartySchedule (responseWithdrawnContract)
 import Application.Port.Resolve.Reference (resolveContract)
 import Domain.Book
     ( BookState
@@ -163,6 +171,24 @@ run lang book = \case
                 (\env s -> accrueInterest env s request)
                 (accruedText lang . responseAccrualEntry)
                 responseAccruedContract
+        StateScheduleAction contract evidence madeOn file ->
+            loadStatedSchedule file >>= \case
+                Left problem -> pure (Outcome (Notice Failed [scheduleFileText lang problem]) 1)
+                Right payments ->
+                    onLoanWith
+                        attempt
+                        ( \env s ->
+                            stateCounterpartySchedule env s $
+                                StateCounterpartyScheduleRequest contract evidence madeOn payments
+                        )
+                        (scheduleStatedText lang . responseStatedSchedule)
+                        responseStatedContract
+        WithdrawScheduleAction request ->
+            onLoan
+                attempt
+                (\env s -> withdrawCounterpartySchedule env s request)
+                (scheduleWithdrawnText lang)
+                responseWithdrawnContract
     ApportionmentTermsAction attempt action -> case action of
         ApportionAmountAction request ->
             onApportionment attempt (\env s -> apportionAmount env s request) tellRecorded \r ->
@@ -175,6 +201,11 @@ run lang book = \case
                 (responseRetractedContract r, responseRetractedApportionment r)
     where
         state = openedState book
+        scheduleFileText language = \case
+            StatedScheduleUnreadable -> scheduleUnreadableText language
+            StatedScheduleHeader -> scheduleHeaderText language
+            StatedScheduleRow n -> scheduleRowText language n
+            StatedScheduleEmpty -> scheduleEmptyText language
         success shown = Outcome (Notice Succeeded shown) 0
         write
             :: forall r

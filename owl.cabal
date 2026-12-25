@@ -435,6 +435,7 @@ library
         Infrastructure.Passkey
         Infrastructure.Presence
         Infrastructure.QrCode
+        Infrastructure.StatedSchedule
         Infrastructure.Statement
         Infrastructure.Store.Layout
         Infrastructure.Store.Identity
@@ -1032,6 +1033,7 @@ test-suite owl-test
         Query.ScheduleViewSpec
         Interface.Cli.LoanSpec
         Interface.Controller.Contract.ApportionmentSpec
+        Interface.Controller.Contract.CounterpartyScheduleSpec
         Interface.Controller.Contract.ScheduleSpec
         Interface.Controller.Contract.TimelineSpec
         Domain.Master.CounterpartySpec

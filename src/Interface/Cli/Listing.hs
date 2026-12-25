@@ -39,6 +39,8 @@ data ScheduleDetail
       ComingPayments
     | -- | 条件と、全部の回
       WholeSchedule
+    | -- | 相手方の予定表と計算の違い
+      ComparedSchedule
     | -- | 一つの回の理由
       OnePayment PaymentChoice
     | -- | 全部の回を CSV に書く
@@ -161,15 +163,16 @@ listing = \case
     "review" : rest -> Just (bare ReviewList rest)
     "items" : rest -> Just (items rest)
     "schedule" : "show" : rest -> Just do
-        (book, a) <- parsed ["--all"] [] ["--as-of", "--csv", "--payment"] rest
+        (book, a) <- parsed ["--all", "--compare"] [] ["--as-of", "--csv", "--payment"] rest
         [target] <- Just (positional a)
         asOf <- optionalDay "--as-of" a
-        detail <- case (flag "--all" a, lookup "--payment" (valued a), lookup "--csv" (valued a)) of
-            (False, Nothing, Nothing) -> Just ComingPayments
-            (True, Nothing, Nothing) -> Just WholeSchedule
-            (False, Just one, Nothing) ->
+        detail <- case (flags a, lookup "--payment" (valued a), lookup "--csv" (valued a)) of
+            ([], Nothing, Nothing) -> Just ComingPayments
+            (["--all"], Nothing, Nothing) -> Just WholeSchedule
+            (["--compare"], Nothing, Nothing) -> Just ComparedSchedule
+            ([], Just one, Nothing) ->
                 OnePayment <$> ((Left <$> readMaybe one) <|> (Right <$> optionalDay "--payment" a >>= traverse id))
-            (False, Nothing, Just file) -> Just (ScheduleFile file)
+            ([], Nothing, Just file) -> Just (ScheduleFile file)
             _ -> Nothing
         pure (book, LoanSchedule (T.pack target) asOf detail)
     "schedule" : "apportionments" : rest -> Just do

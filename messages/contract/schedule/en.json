@@ -867,5 +867,75 @@
       "what": "Text"
     },
     "text": "Terms change in this period: {what}."
+  },
+  "warnDiffer": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "! {count} payment(s) of the counterparty's schedule differ from the calculation. See owl schedule show --compare."
+  },
+  "warnNewSchedule": {
+    "$params": {
+      "n": "Int"
+    },
+    "text": "! The terms changed after the counterparty's schedule was made. From payment {n}, the calculated amounts are shown. Record the new schedule with owl contract state-schedule."
+  },
+  "noStatement": {
+    "text": "No schedule from the counterparty is in use. Record one with owl contract state-schedule."
+  },
+  "statementLine": {
+    "$params": {
+      "day": "Text",
+      "evidence": "Text",
+      "n": "Int",
+      "tx": "Text"
+    },
+    "text": "Schedule {n} from the counterparty: made on {day}, {evidence} ({tx})"
+  },
+  "statementWithdrawn": {
+    "$params": {
+      "reason": "Text"
+    },
+    "text": "  withdrawn: {reason}"
+  },
+  "noDifference": {
+    "text": "Every payment is the same as the calculation."
+  },
+  "compareNote": {
+    "text": "The difference is counterparty minus calculation. OWL does not say which one is wrong."
+  },
+  "statedReason": {
+    "$params": {
+      "evidence": "Text",
+      "n": "Int"
+    },
+    "text": "  These amounts are from schedule {n} of the counterparty ({evidence})"
+  },
+  "computedReason": {
+    "$params": {
+      "balance": "Text",
+      "day": "Text",
+      "interest": "Text",
+      "principal": "Text"
+    },
+    "text": "  The calculation gives: due {day}, principal {principal}, interest {interest}, balance {balance}"
+  },
+  "colComputed": {
+    "text": "Calculated"
+  },
+  "colDifference": {
+    "text": "Diff."
+  },
+  "colBalanceDifference": {
+    "text": "Balance diff."
+  },
+  "colStatedBy": {
+    "text": "Schedule of the counterparty"
+  },
+  "colPrincipalDifference": {
+    "text": "Principal minus calculated"
+  },
+  "colInterestDifference": {
+    "text": "Interest minus calculated"
   }
 }

@@ -8,6 +8,7 @@ module Interface.Presenter.Contract.Schedule
     , presentComingPayments
     , presentWholeSchedule
     , presentPayments
+    , presentComparison
     , warningTexts
     , nextText
     , endingText
@@ -29,7 +30,7 @@ module Interface.Presenter.Contract.Schedule
 where
 
 import Data.List (intersperse)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isJust)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
@@ -39,6 +40,7 @@ import Data.Text qualified as T
 import Application.Port.Resolve.Reference (displayContractIn, displayEntryIn, displayEvidenceIn)
 import Domain.Book.State (BookState, bookContracts, bookEvidence, bookLedger, bookLegalRules)
 import Domain.Contract
+import Domain.Contract.CounterpartySchedule (CounterpartySchedule (..), RecordedSchedule (..))
 import Domain.Contract.Schedule
 import Domain.Contract.Settlement
 import Domain.LegalRule (LegalRuleRef (..), findAdoptedRule)
@@ -237,6 +239,8 @@ warningTexts lang = map text . scheduleWarnings
                 sayWarnFinal lang (moneyText lang (paymentOf final)) (moneyText lang (paymentOf before))
             EndsEarlier planned agreed -> sayWarnEarly lang agreed planned
             MatchesLeftBehind count -> sayWarnLeftBehind lang count
+            PaymentsDiffer count -> sayWarnDiffer lang count
+            NewScheduleNeeded n -> sayWarnNewSchedule lang n
 
 
 -- | 期日を過ぎた回のうち、支払いを仕訳で確かめられたもの。
@@ -280,7 +284,85 @@ paymentStatusText lang = \case
 -- | 一回の、利息の理由と支払いの記録。
 paymentLines :: Language -> BookState -> [Id 'KTx] -> ScheduleView -> PlannedLine -> [Text]
 paymentLines lang state known view l =
-    reasonLines lang known (explainPayment view l) <> matchLines lang state known view l
+    reasonLines lang known (statedLines lang state view l) (explainPayment view l)
+        <> matchLines lang state known view l
+
+
+-- | 相手方の予定表の金額を使う回の、予定表と計算した額。
+statedLines :: Language -> BookState -> ScheduleView -> PlannedLine -> [Text]
+statedLines lang state view l =
+    foldMap
+        ( \computed ->
+            [ sayStatedReason lang (evidenceOf (replacedBy computed)) (replacedBy computed)
+            , sayComputedReason
+                lang
+                (money (computedRemaining computed))
+                (T.show (computedDueOn computed))
+                (money (computedInterest computed))
+                (money (computedPrincipal computed))
+            ]
+        )
+        (computedFigure l)
+    where
+        money = moneyText lang
+        evidenceOf n =
+            joinTexts
+                lang
+                [ displayEvidenceIn (bookEvidence state) (scheduleEvidence (recordedSchedule r))
+                | (r, _) <- viewStatements view
+                , recordedNumber r == n
+                ]
+
+
+-- | 相手方の予定表と、計算が違う回（PS9）。
+presentComparison :: Language -> BookState -> [Id 'KTx] -> ScheduleView -> [Text]
+presentComparison lang state known view =
+    headingLines lang state view
+        <> foldMap statement (viewStatements view)
+        <> if all (isJust . withdrawnFor . fst) (viewStatements view)
+            then [sayNoStatement lang]
+            else
+                [sayWarnNewSchedule lang n | n <- take 1 (viewSuperseded view)]
+                    <> (T.empty : comparison (differingLines view))
+    where
+        statement (r, tx) =
+            sayStatementLine
+                lang
+                (T.show (scheduleMadeOn (recordedSchedule r)))
+                (displayEvidenceIn (bookEvidence state) (scheduleEvidence (recordedSchedule r)))
+                (recordedNumber r)
+                (maybe (sayNotRecorded lang) (displayIdAmong known) tx)
+                : [sayStatementWithdrawn lang (reasonToText reason) | reason <- foldMap pure (withdrawnFor r)]
+        comparison = \case
+            [] -> [sayNoDifference lang]
+            differing ->
+                renderTable
+                    ( map
+                        ($ lang)
+                        [ sayColLine
+                        , sayColDue
+                        , sayColComputed
+                        , sayColPlainPrincipal
+                        , sayColComputed
+                        , sayColDifference
+                        , sayColPlainInterest
+                        , sayColComputed
+                        , sayColDifference
+                        , sayColBalanceDifference
+                        ]
+                    )
+                    [ [ lineText lang (lineKey l)
+                      , T.show (dueOn l)
+                      , T.show (computedDueOn computed)
+                      ]
+                        <> against (principal l) (computedPrincipal computed)
+                        <> against (interestAmount l) (computedInterest computed)
+                        <> [signedText (minor (remaining l) - minor (computedRemaining computed))]
+                    | (l, computed) <- differing
+                    ]
+                    <> [T.empty, sayCompareNote lang]
+        against theirs ours = [yen theirs, yen ours, signedText (minor theirs - minor ours)]
+        yen = groupDigits . minor
 
 
 -- | 状態と、対応付けた仕訳・内訳・その根拠、予定との差。
@@ -369,16 +451,17 @@ paymentTable lang view planned =
         yen = groupDigits . minor
 
 
--- | 利息の計算と、前の回から変わった理由、利率を決めた記録。
-reasonLines :: Language -> [Id 'KTx] -> PaymentExplanation -> [Text]
-reasonLines lang known explanation =
+-- | 利息の計算と、前の回から変わった理由、利率を決めた記録。題の額が計算と違うことがあるので、出どころを計算より先に示す。
+reasonLines :: Language -> [Id 'KTx] -> [Text] -> PaymentExplanation -> [Text]
+reasonLines lang known stated explanation =
     sayReasonTitle
         lang
         (T.show (dueOn l))
         (moneyText lang (interestAmount l))
         (lineName lang (lineKey l))
-        : sayComputed lang (basisText lang (calculation l))
-        : foldMap comparison (explainedPrevious explanation)
+        : stated
+            <> [sayComputed lang (basisText lang (calculation l))]
+            <> foldMap comparison (explainedPrevious explanation)
             <> [ maybe
                     (sayRateByTerms lang (txText (explainedTermsIn explanation)))
                     ( \(AmendmentView recorded tx) ->
@@ -526,6 +609,9 @@ scheduleDocument lang state view = case viewLines view of
                 , sayColPaidInterest
                 , sayColPaidPrincipal
                 , sayColEntries
+                , sayColStatedBy
+                , sayColPrincipalDifference
+                , sayColInterestDifference
                 ]
         row l =
             [ ValueText ident
@@ -548,7 +634,15 @@ scheduleDocument lang state view = case viewLines view of
                     , matchedStanding m == MatchCounts
                     ]
                 )
+            , maybe (ValueText T.empty) (ValueInteger . toInteger . replacedBy) (computedFigure l)
+            , difference principal computedPrincipal l
+            , difference interestAmount computedInterest l
             ]
+        difference theirs ours l =
+            maybe
+                (ValueText T.empty)
+                (\c -> ValueInteger (minor (theirs l) - minor (ours c)))
+                (computedFigure l)
         paid purpose l =
             ValueInteger
                 ( sum

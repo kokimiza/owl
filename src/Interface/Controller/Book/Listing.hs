@@ -263,6 +263,7 @@ answer lang now root book = \case
                 case detail of
                     OnePayment one -> presentPayments lang state known view one
                     WholeSchedule -> Right (presentWholeSchedule lang state known view)
+                    ComparedSchedule -> Right (presentComparison lang state known view)
                     _ -> Right (presentComingPayments lang state known view)
             OpenItems query -> do
                 past <- recorded (itemsAt query)

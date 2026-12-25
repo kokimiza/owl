@@ -81,5 +81,33 @@
       "entry": "Text"
     },
     "text": "Draft {entry} made for the interest ({id}). Check it, then post it with owl post {entry}."
+  },
+  "scheduleStated": {
+    "$params": {
+      "id": "Text",
+      "n": "Int"
+    },
+    "text": "Recorded schedule {n} from the counterparty ({id}). Its amounts are now the plan."
+  },
+  "scheduleWithdrawn": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Withdrew the counterparty's schedule ({id}). It remains in the history."
+  },
+  "scheduleUnreadable": {
+    "text": "The schedule file could not be read as UTF-8 CSV. Nothing was recorded."
+  },
+  "scheduleHeader": {
+    "text": "The first row must be: payment,due,principal,interest,balance"
+  },
+  "scheduleRow": {
+    "$params": {
+      "n": "Int"
+    },
+    "text": "Row {n} of the file could not be read: payment number, due date (YYYY-MM-DD), principal, interest and balance (may be empty). Nothing was recorded."
+  },
+  "scheduleEmpty": {
+    "text": "The schedule file has no payments. Nothing was recorded."
   }
 }

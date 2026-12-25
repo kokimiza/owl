@@ -26,6 +26,7 @@ module Query.ScheduleView
     , comingLines
     , ScheduleWarning (..)
     , scheduleWarnings
+    , differingLines
     , PaymentExplanation (..)
     , InterestDifference (..)
     , explainPayment
@@ -47,6 +48,7 @@ import Data.Text qualified as T
 import Domain.Book.State (BookState, bookContracts, bookCounterparties, bookLedger)
 import Domain.Book.Transaction (TxHeader (..))
 import Domain.Contract
+import Domain.Contract.CounterpartySchedule (CounterpartySchedule (..), RecordedSchedule (..))
 import Domain.Contract.Schedule
 import Domain.Contract.Settlement
 import Domain.Contract.SettlementService (settlingJournalIn)
@@ -68,6 +70,10 @@ data ScheduleView = ScheduleView {
     , viewLines :: Either [ScheduleError] [PlannedLine]
     , viewMatches :: Map LineKey [MatchedEntry]
     -- ^ 回に対応付けた仕訳（記録した順）
+    , viewStatements :: [(RecordedSchedule, Maybe (Id 'KTx))]
+    -- ^ 基準の日までに作られた、相手方の予定表（取り消したものも含む）
+    , viewSuperseded :: [Int]
+    -- ^ 条件が変わったために相手方の予定表を使わなくなり、新しいものを受け取っていない回
     , viewPosition :: Maybe InterestPosition
     -- ^ 基準の日の終わりの、利息の見越し・繰延べ
     }
@@ -149,7 +155,7 @@ scheduleViews today asOf history state =
                     , viewAgreedIn = listToMaybe recordedIn
                     , viewAmendments = amendments
                     , viewReference = fromMaybe today asOf
-                    , viewLines = deriveSchedule bankBusinessDay (agreedTerms agreed) applied
+                    , viewLines = agreedSchedule bankBusinessDay asOf agreed
                     , viewMatches =
                         Map.fromListWith
                             (flip (<>))
@@ -159,6 +165,12 @@ scheduleViews today asOf history state =
                                 matched = matchOf (contractId contract) (side (agreedTerms agreed)) settlement
                             , maybe True (\day -> maybe True (<= day) (matchedOn matched)) asOf
                             ]
+                    , viewStatements =
+                        [ (r, Map.lookup (contractId contract, recordedNumber r) stated)
+                        | r <- counterpartySchedules agreed
+                        , all (scheduleMadeOn (recordedSchedule r) <=) asOf
+                        ]
+                    , viewSuperseded = paymentsAwaitingSchedule asOf agreed
                     , viewPosition =
                         either (const Nothing) id $
                             interestPosition bankBusinessDay (agreedTerms agreed) applied (fromMaybe today asOf)
@@ -185,6 +197,12 @@ scheduleViews today asOf history state =
                 [ ((i, settledLine settlement, settledBy settlement), txId header)
                 | (header, events) <- history
                 , ContractEvent (SettlementAssigned i settlement) <- events
+                ]
+        stated =
+            Map.fromList
+                [ ((i, n), txId header)
+                | (header, events) <- history
+                , ContractEvent (CounterpartyScheduleStated i n _) <- events
                 ]
         -- 条件・変更・繰上返済を記録した Tx を、契約ごとに記録の順で。条件は最初に一度だけ記録される
         recordings i = Map.findWithDefault [] i recorded
@@ -334,6 +352,10 @@ data ScheduleWarning
       EndsEarlier Int Int
     | -- | 条件の変更でなくなった回に、仕訳が対応付いたまま残っている（件数）
       MatchesLeftBehind Int
+    | -- | 相手方の予定表が、計算と違う回の数
+      PaymentsDiffer Int
+    | -- | 条件が変わり、相手方の新しい予定表がない。計算の額を示している最初の回
+      NewScheduleNeeded Int
     deriving stock (Eq, Show)
 
 
@@ -355,6 +377,12 @@ scheduleWarnings view =
            , length regular < agreed
            ]
         <> [MatchesLeftBehind leftBehind | leftBehind > 0]
+        <> [ PaymentsDiffer differing
+           | let
+                differing = length (differingLines view)
+           , differing > 0
+           ]
+        <> [NewScheduleNeeded first' | first' : _ <- [viewSuperseded view]]
     where
         terms = viewTerms view
         changes = map (recordedAmendment . viewAmendment) (viewAmendments view)
@@ -378,6 +406,21 @@ scheduleWarnings view =
         isBullet = \case
             Bullet -> True
             _ -> False
+
+
+-- | 相手方の予定表の金額か期日が、計算と違う回。
+differingLines :: ScheduleView -> [(PlannedLine, ComputedFigure)]
+differingLines view =
+    [ (l, computed)
+    | l <- linesOf view
+    , Just computed <- [computedFigure l]
+    , (dueOn l, principal l, interestAmount l, remaining l)
+        /= ( computedDueOn computed
+           , computedPrincipal computed
+           , computedInterest computed
+           , computedRemaining computed
+           )
+    ]
 
 
 -- | 回の指し方：当初の番号か、期日。

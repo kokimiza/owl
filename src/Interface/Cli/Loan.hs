@@ -1,4 +1,4 @@
-{- | 返済の条件を記録するコマンドの構文（@owl contract terms|amend|prepay|settle|match|unmatch|accrue@、設計書 6.34）。
+{- | 返済の条件を記録するコマンドの構文（@owl contract terms|amend|prepay|settle|match|unmatch|accrue|state-schedule|withdraw-schedule@、設計書 6.34）。
 
 利息の計算の約束と繰上返済の扱いには既定値がない（DEC-045）。足りなければ受け付けない。
 -}
@@ -14,6 +14,8 @@ import Control.Monad (guard)
 import Data.List (partition)
 import Data.List.NonEmpty (nonEmpty)
 import Data.Maybe (catMaybes, isJust, isNothing)
+import Data.Text (Text)
+import Data.Time.Calendar (Day)
 import Text.Read (readMaybe)
 
 import Data.Text qualified as T
@@ -27,6 +29,9 @@ import Application.Port.Contract.SettlePayment (AmountPaid (..), SettlePaymentRe
 import Application.Port.Contract.SettlementInput (BasisChoice (..))
 import Application.Port.Contract.TermsInput
 import Application.Port.Contract.UnmatchPayment (UnmatchPaymentRequest (..))
+import Application.Port.Contract.WithdrawCounterpartySchedule
+    ( WithdrawCounterpartyScheduleRequest (..)
+    )
 import Domain.Contract.Purpose (SettlementPurpose (..))
 import Domain.Contract.Schedule
 import Domain.Shared.Money (RoundingMethod (..))
@@ -41,6 +46,9 @@ data LoanAction
     | MatchPaymentAction MatchPaymentRequest
     | UnmatchPaymentAction UnmatchPaymentRequest
     | AccrueInterestAction AccrueInterestRequest
+    | -- | 契約・証憑・作られた日・予定表のファイル
+      StateScheduleAction Text Text Day FilePath
+    | WithdrawScheduleAction WithdrawCounterpartyScheduleRequest
     deriving stock (Eq, Show)
 
 
@@ -59,6 +67,8 @@ loanCommand = \case
     "match" : rest -> Just (attempted match rest)
     "unmatch" : rest -> Just (attempted unmatch rest)
     "accrue" : rest -> Just (attempted accrue rest)
+    "state-schedule" : rest -> Just (attempted stateSchedule rest)
+    "withdraw-schedule" : rest -> Just (attempted withdrawSchedule rest)
     _ -> Nothing
     where
         attempted form args = case partition (== "--dry-run") args of
@@ -254,6 +264,30 @@ accrue args = do
         , AccrueInterestAction
             (AccrueInterestRequest (T.pack contract) through interest' balance reverseOn (text "--description" a))
         )
+
+
+-- | 相手方の返済予定表。金額は、書類から写したファイルで渡す。
+stateSchedule :: [String] -> Maybe (FilePath, LoanAction)
+stateSchedule args = do
+    (book, a) <- parsed [] [] ["--evidence", "--on", "--file"] args
+    [contract] <- Just (positional a)
+    action <-
+        StateScheduleAction (T.pack contract)
+            <$> required "--evidence" a
+            <*> day "--on" a
+            <*> lookup "--file" (valued a)
+    pure (book, action)
+
+
+withdrawSchedule :: [String] -> Maybe (FilePath, LoanAction)
+withdrawSchedule args = do
+    (book, a) <- parsed [] [] ["--number", "--reason"] args
+    [contract] <- Just (positional a)
+    request <-
+        WithdrawCounterpartyScheduleRequest (T.pack contract)
+            <$> number "--number" a
+            <*> required "--reason" a
+    pure (book, WithdrawScheduleAction request)
 
 
 purposes :: [(String, SettlementPurpose)]
