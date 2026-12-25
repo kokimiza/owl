@@ -57,6 +57,7 @@ where
 import Data.Data (Data)
 import Data.Foldable (find, traverse_)
 import Data.Map.Strict (Map)
+import Data.Maybe (isJust, isNothing)
 import Data.Set (Set)
 import Data.Text (Text)
 import GHC.Generics (Generic)
@@ -309,145 +310,203 @@ isCodeTaken :: ChartState -> AccountCode -> Maybe AccountId -> Bool
 isCodeTaken chart c self = maybe False ((/= self) . Just . accountId) (findAccountByCode c chart)
 
 
+-- | 科目を加える。根は要素ごとに一つの集計用の科目で、子は親の要素を引き継ぐ（A2・A3）。
+addAccount :: AccountId -> NewAccount -> ChartState -> Validation [AccountError] AccountEvent
+addAccount i na chart = added <$> (common *> validatePlacement na chart)
+    where
+        c = T.strip (naCode na)
+        n = T.strip (naName na)
+        common = check (isNothing (findAccount i chart)) (DuplicateAccountId i) *> validateNames chart c n Nothing
+        added element =
+            AccountAdded
+                Account {
+                    accountId = i
+                    , code = c
+                    , name = n
+                    , accountType = element
+                    , parent = naParent na
+                    , postable = naPostable na
+                    , contra = naContra na
+                    , openItem = naOpenItem na
+                    , reconcilable = naReconcilable na
+                    , status = Active
+                    , subaccountsOf = Map.empty
+                    , subaccountRequirement = Optional
+                    , axisRequirements = Map.empty
+                    }
+
+
+-- | 根か子かで、要素の決まり方と制約が変わる（A2・A3）。
+validatePlacement :: NewAccount -> ChartState -> Validation [AccountError] AccountType
+validatePlacement na chart = case naParent na of
+    Nothing ->
+        check (not (naPostable na || naContra na || naOpenItem na || naReconcilable na)) RootMustBeAggregate
+            *> case naAccountType na of
+                Nothing -> failure [MissingAccountType]
+                Just e -> e <$ check (not (any (isRootOf e) (findAllAccounts chart))) (RootExists e)
+    Just p ->
+        check (isNothing (naAccountType na)) AccountTypeOnlyForRoot
+            *> check (naPostable na || not (naOpenItem na || naReconcilable na)) FlagRequiresPostable
+            *> case findAccount p chart of
+                Nothing -> failure [ParentNotFound p]
+                Just pa ->
+                    accountType pa
+                        <$ (check (not (postable pa)) (ParentIsPostable p) *> check (isActive pa) (ParentInactive p))
+    where
+        isRootOf e a = isNothing (parent a) && accountType a == e
+
+
+-- | 科目のコードと名称。コードは科目表の中で一意（A1）。
+validateNames
+    :: ChartState -> AccountCode -> Text -> Maybe AccountId -> Validation [AccountError] ()
+validateNames chart c n self =
+    check (not (T.null c)) EmptyCode
+        *> check (T.null c || not (isCodeTaken chart c self)) (DuplicateCode c)
+        *> check (not (T.null n)) EmptyName
+
+
+renameAccount
+    :: Account -> AccountCode -> Text -> Reason -> ChartState -> Validation [AccountError] AccountEvent
+renameAccount a c0 n0 r chart = AccountRenamed (accountId a) c n r <$ validateNames chart c n (Just (accountId a))
+    where
+        c = T.strip c0
+        n = T.strip n0
+
+
+-- | 科目を別の親へ移す。要素が同じ有効な集計用の科目の下にだけ移せ、循環は作れない。
+moveAccount
+    :: Account -> AccountId -> Reason -> ChartState -> Validation [AccountError] AccountEvent
+moveAccount a p r chart = case (parent a, findAccount p chart) of
+    (Nothing, _) -> failure [CannotMoveRoot]
+    (_, Nothing) -> failure [ParentNotFound p]
+    (Just current, Just pa) ->
+        AccountMoved (accountId a) p r
+            <$ ( check (current /= p) AlreadyUnderParent
+                    *> check (not (postable pa)) (ParentIsPostable p)
+                    *> check (isActive pa) (ParentInactive p)
+                    *> check (accountType pa == accountType a) (AccountTypeMismatch (accountType a) (accountType pa))
+                    *> check (accountId a `notElem` deriveAncestry p chart) CycleDetected
+               )
+
+
+-- | 科目の使用を止める。残高・未消込の明細・有効な子がなければ止められる（A6）。
+deactivateAccount
+    :: Account -> AccountUsage -> Reason -> ChartState -> Validation [AccountError] AccountEvent
+deactivateAccount a usage r chart =
+    AccountDeactivated i r
+        <$ ( check (isJust (parent a)) CannotDeactivateRoot
+                *> check (isActive a) (AlreadyInactive i)
+                *> check (balanceIsZero usage) (NonZeroBalance i)
+                *> check (not (hasOpenItems usage)) (OpenItemsRemain i)
+                *> check (not (any isActive (findChildren i chart))) (HasActiveChildren i)
+           )
+    where
+        i = accountId a
+
+
+reactivateAccount :: Account -> Reason -> ChartState -> Validation [AccountError] AccountEvent
+reactivateAccount a r chart =
+    AccountReactivated i r
+        <$ ( check (not (isActive a)) (AlreadyActive i)
+                *> traverse_ (\p -> check (maybe False isActive (findAccount p chart)) (ParentInactive p)) (parent a)
+           )
+    where
+        i = accountId a
+
+
+setAxisRequirement
+    :: Account -> Axis -> AxisRequirement -> Reason -> Validation [AccountError] AccountEvent
+setAxisRequirement a axis requirement r =
+    AxisRequirementSet (accountId a) axis requirement r
+        <$ check (requirementFor axis a /= requirement) (AxisRequirementUnchanged (accountId a) axis)
+
+
+-- | 補助科目を加える。有効な、転記できる科目にだけ付ける。
+addSubaccount
+    :: Account
+    -> SubaccountId
+    -> AccountCode
+    -> Text
+    -> ChartState
+    -> Validation [AccountError] AccountEvent
+addSubaccount account s c0 n0 chart =
+    SubaccountAdded a (Subaccount s c n Active)
+        -- 補助科目 ID の重複は全科目を走査する。追加は稀なので索引は持たない。
+        <$ ( check (not (any (Map.member s . subaccountsOf) (findAllAccounts chart))) (DuplicateSubaccountId s)
+                *> validateSubaccountNames account c n Nothing
+                *> check (postable account) (SubaccountOnAggregate a)
+                *> check (isActive account) (AccountInactive a)
+           )
+    where
+        a = accountId account
+        c = T.strip c0
+        n = T.strip n0
+
+
+changeSubaccount
+    :: Account -> Subaccount -> AccountCode -> Text -> Reason -> Validation [AccountError] AccountEvent
+changeSubaccount account sub c0 n0 r =
+    SubaccountChanged (accountId account) (subaccountId sub) c n r
+        <$ validateSubaccountNames account c n (Just (subaccountId sub))
+    where
+        c = T.strip c0
+        n = T.strip n0
+
+
+-- | 補助科目の使用を止める。指定を求める科目では、有効なものを一つは残す（A9）。
+deactivateSubaccount :: Account -> Subaccount -> Reason -> Validation [AccountError] AccountEvent
+deactivateSubaccount account sub r =
+    SubaccountDeactivated (accountId account) s r
+        <$ ( check (subaccountStatus sub == Active) (SubaccountAlreadyInactive s)
+                *> check
+                    (subaccountRequirement account == Optional || hasActiveSubaccount account (Just s))
+                    (RequiredWithoutSubaccounts (accountId account))
+           )
+    where
+        s = subaccountId sub
+
+
+reactivateSubaccount :: Account -> Subaccount -> Reason -> Validation [AccountError] AccountEvent
+reactivateSubaccount account sub r =
+    SubaccountReactivated (accountId account) s r
+        <$ check (subaccountStatus sub /= Active) (SubaccountAlreadyActive s)
+    where
+        s = subaccountId sub
+
+
+-- | 補助科目の指定を求めるか（A9）。有効な補助科目がなければ求められない。
+setSubaccountRequirement
+    :: Account -> SubaccountRequirement -> Reason -> Validation [AccountError] AccountEvent
+setSubaccountRequirement account requirement r =
+    SubaccountRequirementChanged a requirement r
+        <$ ( check (subaccountRequirement account /= requirement) (SubaccountRequirementUnchanged a)
+                *> check
+                    (requirement == Optional || hasActiveSubaccount account Nothing)
+                    (RequiredWithoutSubaccounts a)
+           )
+    where
+        a = accountId account
+
+
 decide
     :: (AccountId -> AccountUsage) -> AccountCommand -> ChartState -> Either [AccountError] AccountEvent
-decide usage cmd chart@(ChartState m) = case cmd of
-    AddAccount i na ->
-        let
-            c = T.strip (naCode na)
-            n = T.strip (naName na)
-            common =
-                check (not (Map.member i m)) (DuplicateAccountId i)
-                    *> check (not (T.null c)) EmptyCode
-                    *> check (T.null c || not (isCodeTaken chart c Nothing)) (DuplicateCode c)
-                    *> check (not (T.null n)) EmptyName
-            mk e =
-                AccountAdded
-                    Account {
-                        accountId = i
-                        , code = c
-                        , name = n
-                        , accountType = e
-                        , parent = naParent na
-                        , postable = naPostable na
-                        , contra = naContra na
-                        , openItem = naOpenItem na
-                        , reconcilable = naReconcilable na
-                        , status = Active
-                        , subaccountsOf = Map.empty
-                        , subaccountRequirement = Optional
-                        , axisRequirements = Map.empty
-                        }
-        in
-            toEither (mk <$> (common *> placement na))
-    RenameAccount i c0 n0 r -> withAccount i $ \_ ->
-        let
-            c = T.strip c0
-            n = T.strip n0
-        in
-            toEither $
-                AccountRenamed i c n r
-                    <$ ( check (not (T.null c)) EmptyCode
-                            *> check (T.null c || not (isCodeTaken chart c (Just i))) (DuplicateCode c)
-                            *> check (not (T.null n)) EmptyName
-                       )
-    MoveAccount i p r -> withAccount i $ \a -> case parent a of
-        Nothing -> Left [CannotMoveRoot]
-        Just current -> case findAccount p chart of
-            Nothing -> Left [ParentNotFound p]
-            Just pa ->
-                toEither $
-                    AccountMoved i p r
-                        <$ ( check (current /= p) AlreadyUnderParent
-                                *> check (not (postable pa)) (ParentIsPostable p)
-                                *> check (isActive pa) (ParentInactive p)
-                                *> check (accountType pa == accountType a) (AccountTypeMismatch (accountType a) (accountType pa))
-                                *> check (i `notElem` deriveAncestry p chart) CycleDetected
-                           )
-    DeactivateAccount i r -> withAccount i $ \a ->
-        let
-            u = usage i
-        in
-            toEither $
-                AccountDeactivated i r
-                    <$ ( check (parent a /= Nothing) CannotDeactivateRoot
-                            *> check (isActive a) (AlreadyInactive i)
-                            *> check (balanceIsZero u) (NonZeroBalance i)
-                            *> check (not (hasOpenItems u)) (OpenItemsRemain i)
-                            *> check (not (any isActive (findChildren i chart))) (HasActiveChildren i)
-                       )
-    ReactivateAccount i r -> withAccount i $ \a ->
-        toEither $
-            AccountReactivated i r
-                <$ ( check (not (isActive a)) (AlreadyActive i)
-                        *> traverse_ (\p -> check (maybe False isActive (findAccount p chart)) (ParentInactive p)) (parent a)
-                   )
-    AddSubaccount a s c0 n0 -> withAccount a \account ->
-        let
-            c = T.strip c0
-            n = T.strip n0
-        in
-            toEither $
-                SubaccountAdded a (Subaccount s c n Active)
-                    -- ponytail: 補助科目 ID の重複は全科目を走査する。追加は稀なので索引は持たない。
-                    <$ ( check (not (any (Map.member s . subaccountsOf) (Map.elems m))) (DuplicateSubaccountId s)
-                            *> validateSubaccountNames account a c n Nothing
-                            *> check (postable account) (SubaccountOnAggregate a)
-                            *> check (isActive account) (AccountInactive a)
-                       )
-    ChangeSubaccount a s c0 n0 r -> withSubaccount a s \account _ ->
-        let
-            c = T.strip c0
-            n = T.strip n0
-        in
-            toEither (SubaccountChanged a s c n r <$ validateSubaccountNames account a c n (Just s))
-    DeactivateSubaccount a s r -> withSubaccount a s \account sub ->
-        toEither $
-            SubaccountDeactivated a s r
-                <$ ( check (subaccountStatus sub == Active) (SubaccountAlreadyInactive s)
-                        *> check
-                            (subaccountRequirement account == Optional || hasActiveSubaccount account (Just s))
-                            (RequiredWithoutSubaccounts a)
-                   )
-    ReactivateSubaccount a s r -> withSubaccount a s \_ sub ->
-        toEither
-            (SubaccountReactivated a s r <$ check (subaccountStatus sub /= Active) (SubaccountAlreadyActive s))
-    SetAxisRequirement a axis requirement r -> withAccount a \account ->
-        toEither $
-            AxisRequirementSet a axis requirement r
-                <$ check (requirementFor axis account /= requirement) (AxisRequirementUnchanged a axis)
-    SetSubaccountRequirement a requirement r -> withAccount a \account ->
-        toEither $
-            SubaccountRequirementChanged a requirement r
-                <$ ( check (subaccountRequirement account /= requirement) (SubaccountRequirementUnchanged a)
-                        *> check
-                            (requirement == Optional || hasActiveSubaccount account Nothing)
-                            (RequiredWithoutSubaccounts a)
-                   )
+decide usage command chart = case command of
+    AddAccount i new -> toEither (addAccount i new chart)
+    RenameAccount i c n r -> onAccount i \a -> renameAccount a c n r chart
+    MoveAccount i p r -> onAccount i \a -> moveAccount a p r chart
+    DeactivateAccount i r -> onAccount i \a -> deactivateAccount a (usage i) r chart
+    ReactivateAccount i r -> onAccount i \a -> reactivateAccount a r chart
+    SetAxisRequirement i axis requirement r -> onAccount i \a -> setAxisRequirement a axis requirement r
+    AddSubaccount i s c n -> onAccount i \a -> addSubaccount a s c n chart
+    ChangeSubaccount i s c n r -> onSubaccount i s \a sub -> changeSubaccount a sub c n r
+    DeactivateSubaccount i s r -> onSubaccount i s \a sub -> deactivateSubaccount a sub r
+    ReactivateSubaccount i s r -> onSubaccount i s \a sub -> reactivateSubaccount a sub r
+    SetSubaccountRequirement i requirement r -> onAccount i \a -> setSubaccountRequirement a requirement r
     where
-        withAccount i k = maybe (Left [AccountNotFound i]) k (findAccount i chart)
-        withSubaccount a s k =
-            withAccount a \account -> maybe (Left [SubaccountNotFound a s]) (k account) (Map.lookup s (subaccountsOf account))
-
-        -- 根か子かで要素の決まり方と制約が変わる（A2, A3）。
-        placement na = case naParent na of
-            Nothing ->
-                check (not (naPostable na || naContra na || naOpenItem na || naReconcilable na)) RootMustBeAggregate
-                    *> case naAccountType na of
-                        Nothing -> failure [MissingAccountType]
-                        Just e ->
-                            e
-                                <$ check (not (any (\a -> parent a == Nothing && accountType a == e) (Map.elems m))) (RootExists e)
-            Just p ->
-                check (naAccountType na == Nothing) AccountTypeOnlyForRoot
-                    *> check (naPostable na || not (naOpenItem na || naReconcilable na)) FlagRequiresPostable
-                    *> case findAccount p chart of
-                        Nothing -> failure [ParentNotFound p]
-                        Just pa ->
-                            accountType pa
-                                <$ ( check (not (postable pa)) (ParentIsPostable p)
-                                        *> check (isActive pa) (ParentInactive p)
-                                   )
+        onAccount i k = toEither (withAccount i k)
+        onSubaccount i s k =
+            onAccount i \a -> maybe (failure [SubaccountNotFound i s]) (k a) (Map.lookup s (subaccountsOf a))
+        withAccount i k = maybe (failure [AccountNotFound i]) k (findAccount i chart)
 
 
 -- | 検証済みのイベントを反映する。検証はしない（設計書 4.3 規則1）。
@@ -477,10 +536,10 @@ adjustSubaccount a s f = Map.adjust (\x -> x {subaccountsOf = Map.adjust f s (su
 
 -- | 補助科目のコードと名称（A8：コードは親の勘定科目の中で、無効化したものも含めて一意）。
 validateSubaccountNames
-    :: Account -> AccountId -> AccountCode -> Text -> Maybe SubaccountId -> Validation [AccountError] ()
-validateSubaccountNames account a c n self =
+    :: Account -> AccountCode -> Text -> Maybe SubaccountId -> Validation [AccountError] ()
+validateSubaccountNames account c n self =
     check (not (T.null c)) EmptySubaccountCode
-        *> check (T.null c || not taken) (DuplicateSubaccountCode a c)
+        *> check (T.null c || not taken) (DuplicateSubaccountCode (accountId account) c)
         *> check (not (T.null n)) EmptySubaccountName
     where
         taken = any (\x -> subaccountCode x == c && Just (subaccountId x) /= self) (subaccountsOf account)
