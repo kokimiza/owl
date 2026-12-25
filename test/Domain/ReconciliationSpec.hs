@@ -117,6 +117,11 @@ spec = do
                     run context [start coverage recA, PairItems recA obsA bankLine UseTrace] $ \paired ->
                         fmap (map tracePair . reconciliationPairs) (findReconciliation recA paired)
                             `shouldBe` Just [(obsA, bankLine, ViaTrace (mkId 830) (decisionId 81))]
+        it "FR-REC-002 does not suggest a line of the same amount whose decision is about another fact" $
+            withContext $ \coverage context ->
+                run context [start coverage recA] $ \state ->
+                    proposeTracePairs context {traceDecisions = const (Set.singleton (decisionId 82))} recA state
+                        `shouldBe` []
         it "rejects already paired observations and lines across reconciliations" $
             withContext $ \coverage context ->
                 run

@@ -278,6 +278,31 @@ spec = do
                     (WriteJournal (J.Correct [eid 3] (eid 2) (amending (J.CorrectionOf (eid 1) why sources))))
                     state
                     `shouldBe` Left [JournalDecisionUnavailable (decisionId 1)]
+        it "INV-003 CHK-INT-03 reports an entry whose decision or original entry is not in the book" $
+            withBook $ \state -> do
+                let
+                    recorded source = do
+                        entry <-
+                            expectRight
+                                "entry"
+                                (J.createDraftEntry (eid 1) (draft (day 2027 1 2) "仕入" []) {J.diOrigin = source})
+                        pure
+                            ( foldl'
+                                applyEvent
+                                state
+                                [JournalEvent (J.JournalDrafted entry), JournalEvent (J.JournalPosted (eid 1))]
+                            )
+                    dangling book =
+                        [ Check.checkFindings c
+                        | c <- checkBook emptyCheckInputs book
+                        , Check.checkId c == "CHK-INT-03"
+                        ]
+                manual <- recorded (J.Manual why)
+                dangling manual `shouldBe` [[]]
+                decided <- recorded (J.FromDecisions (decisionId 1 :| []))
+                dangling decided `shouldBe` [[Check.Finding [RefJournal (eid 1), RefDecision (decisionId 1)]]]
+                takingBack <- recorded (J.ScheduledReversalOf (eid 9))
+                dangling takingBack `shouldBe` [[Check.Finding [RefJournal (eid 1), RefJournal (eid 9)]]]
         it "records a fact through the same replayable domain event stream" $
             withBook $ \state -> do
                 let
