@@ -1454,7 +1454,12 @@ test-suite owl-test
         Domain.Storage.DiscoverySpec
         Domain.Storage.OriginalCheckSpec
         Domain.MembershipSpec
-        Domain.ActorSpec
+        Domain.Actor.ApprovalSpec
+        Domain.Actor.CredentialSpec
+        Domain.Actor.Fixture
+        Domain.Actor.JoiningSpec
+        Domain.Actor.RegistrationSpec
+        Domain.Actor.SignInSpec
         Domain.Actor.BoundarySpec
         Domain.Tax.InputCreditSpec
         Domain.Tax.MeasuresSpec

@@ -108,7 +108,7 @@
 | AC-102 | `test/Infrastructure/ActorValidationSpec.hs` | あり |
 | AC-103 | `test/Infrastructure/OpenBook/ApprovalSpec.hs` | あり |
 | AC-104 | `test/Infrastructure/OpenBook/RecoverySpec.hs`<br>`test/Interface/CliSpec.hs` | あり |
-| AC-105 | `test/Domain/ActorSpec.hs` | あり |
+| AC-105 | `test/Domain/Actor/JoiningSpec.hs` | あり |
 | AC-106 | `test/Infrastructure/OpenBook/SignInSpec.hs` | あり |
 | AC-107 | — | なし |
 | AC-108 | — | なし |
