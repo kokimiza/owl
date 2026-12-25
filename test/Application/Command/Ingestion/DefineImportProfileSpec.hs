@@ -21,8 +21,17 @@ spec = describe "defineImportProfile" $ do
         second <-
             expectCommitted
                 (defineImportProfile (envOn 3) (committedState first) (DefineImportProfileRequest "bank" bankProfile))
-        map responseProfile [committedResponse first, committedResponse second]
-            `shouldBe` ["bank@1", "bank@2"]
+        third <-
+            expectCommitted
+                ( defineImportProfile
+                    (envOn 4)
+                    (committedState second)
+                    (DefineImportProfileRequest "bank" bankProfile)
+                )
+        map responseProfile [committedResponse first, committedResponse second, committedResponse third]
+            `shouldBe` ["bank@1", "bank@2", "bank@3"]
+        Ingestion.findLatestProfile "bank" (bookIngestion (committedState third))
+            `shouldBe` Just (Ingestion.ProfileRef "bank" 3)
         Ingestion.allProfiles (bookIngestion (committedState second))
             `shouldBe` [Ingestion.ProfileRef "bank" 1, Ingestion.ProfileRef "bank" 2]
     it "rejects an empty name through the domain" $ do
