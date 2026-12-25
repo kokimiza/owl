@@ -16,10 +16,12 @@ import Data.ByteString.Lazy qualified as LBS
 import Data.Csv qualified as Csv
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
+import Data.UUID.Types qualified as UUID
 
 import Application.Command.Book.CreateBook (createBook)
 import Domain.Book (bookPreservation, bookStorage)
 import Domain.Shared.Actor (declaredUser)
+import Domain.Shared.Id (Id (..))
 import Domain.Shared.Money (Currency (..), Money (..))
 import Infrastructure.OpenBook
 import Infrastructure.Storage.Local (requireOperation)
@@ -317,6 +319,10 @@ spec = around withOriginal $ describe "electronic originals" do
             TE.decodeUtf8 readme `shouldSatisfy` T.isInfixOf "ファイル一覧"
             TE.decodeUtf8 readme `shouldSatisfy` T.isInfixOf "検索方法"
             TE.decodeUtf8 readme `shouldSatisfy` T.isInfixOf "index.csv"
+            -- 対応表の証憑 ID は index.csv と同じ表記（表紙から一覧を検索できる）
+            let
+                Id evidenceUuid = f.evidence
+            TE.decodeUtf8 readme `shouldSatisfy` T.isInfixOf ("（証憑ID " <> UUID.toText evidenceUuid <> "）")
             names <- listDirectory (out </> "originals")
             names `shouldSatisfy` all (T.isSuffixOf ".pdf" . T.pack)
             csvBytes <- BS.readFile (out </> "index.csv")
