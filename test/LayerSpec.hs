@@ -72,6 +72,7 @@ aggregates :: [(String, [String])]
 aggregates =
     [ ("Domain.Asset", [])
     , ("Domain.Contract.Schedule", [])
+    , ("Domain.Decision", [])
     , ("Domain.Evidence", [])
     , ("Domain.Ingestion", [])
     , ("Domain.Management", ["Domain.Management.Tags"])

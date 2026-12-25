@@ -181,6 +181,13 @@ library
         Domain.Fact
         Domain.Policy
         Domain.Decision
+        Domain.Decision.Record
+        Domain.Decision.State
+        Domain.Decision.Staleness
+        Domain.Decision.Context
+        Domain.Decision.Change
+        Domain.Decision.Proposal
+        Domain.Decision.Confirmation
         Domain.Ingestion
         Domain.Ingestion.ObservationService
         Domain.Ingestion.Profile

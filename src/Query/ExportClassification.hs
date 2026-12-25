@@ -840,7 +840,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Decision.AccountingDecision"
+            ( "Domain.Decision.Record.AccountingDecision"
             , fields
                 [ ("appliedPolicy", ExportField)
                 , ("decisionKey", ExportField)
@@ -850,14 +850,14 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Decision.Amends"
+            ( "Domain.Decision.Record.Amends"
             , fields
                 [ ("AmendsByAdjustment", ExportField)
                 , ("AmendsByCorrection", ExportField)
                 ]
             )
         ,
-            ( "Domain.Decision.Calculation"
+            ( "Domain.Decision.Record.Calculation"
             , fields
                 [ ("calculationInputs", ExportField)
                 , ("calculationMethod", ExportField)
@@ -867,7 +867,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Decision.DecisionInput"
+            ( "Domain.Decision.Record.DecisionInput"
             , fields
                 [ ("inputActor", ExportField)
                 , ("inputBasisFacts", ExportField)
@@ -887,7 +887,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Decision.DecisionKind"
+            ( "Domain.Decision.Record.DecisionKind"
             , fields
                 [ ("Classification", ExportField)
                 , ("Estimate", ExportField)
@@ -898,13 +898,13 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Decision.DecisionState"
+            ( "Domain.Decision.State.DecisionState"
             , fields
                 [ ("DecisionState", ExportField)
                 ]
             )
         ,
-            ( "Domain.Decision.DecisionStatus"
+            ( "Domain.Decision.Record.DecisionStatus"
             , fields
                 [ ("Confirmed", ExportField)
                 , ("Proposed", ExportField)
@@ -913,7 +913,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Decision.EstimateBasis"
+            ( "Domain.Decision.Record.EstimateBasis"
             , fields
                 [ ("estimateAssumptions", ExportField)
                 , ("estimateEffectiveOn", ExportField)
@@ -923,14 +923,14 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Decision.Outcome"
+            ( "Domain.Decision.Record.Outcome"
             , fields
                 [ ("NoPosting", ExportField)
                 , ("Postings", ExportField)
                 ]
             )
         ,
-            ( "Domain.Decision.PeriodEffect"
+            ( "Domain.Decision.Record.PeriodEffect"
             , fields
                 [ ("effectAccount", ExportField)
                 , ("effectAmount", ExportField)
