@@ -993,6 +993,12 @@ library
         Interface.Cli.Invocation
         Interface.Cli.Diagnosis
         Interface.Cli.Listing
+        Interface.Cli.Listing.Type
+        Interface.Cli.Listing.Syntax
+        Interface.Cli.Listing.Planned
+        Interface.Cli.Listing.Record
+        Interface.Cli.Listing.Report
+        Interface.Cli.Listing.Preservation
         Interface.Cli.Loan
         Interface.Cli.Operation
         Interface.Cli.Operation.Type
