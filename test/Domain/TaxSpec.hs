@@ -133,7 +133,7 @@ spec = do
                             ( ReassessTax
                                 (mkId 11)
                                 (mkId 10)
-                                (inputFor profile rid) {taxCategory = NonTaxable}
+                                (inputFor profile rid) {taxCategory = NonTaxable, taxRate = Nothing, taxAmount = Nothing}
                                 at
                                 (reason "非課税に訂正")
                             )

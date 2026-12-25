@@ -195,6 +195,7 @@
 | E-TAX-001 | InvalidTaxAmount（税額が負） | FR-TAX-002 |
 | E-TAX-002 | InvalidTaxRate（税率が 0% から 100% の間でない） | FR-TAX-002 |
 | E-TAX-003 | AssessmentAlreadySuperseded（置き換え済みの判定の再評価） | FR-TAX-014 |
+| E-TAX-004 | ContradictsCategory（区分と税率・税額の矛盾） | FR-TAX-002 |
 | E-RUL-001 | RuleGap（規則なし・重複・下書きのみ。判定は NeedsReview） | FR-RUL-003 |
 | E-RUL-002 | MissingVerification（確認日のない PrimarySourceChecked） | FR-RUL-003 |
 | E-RUL-003 | UnknownCondition（規則にない前提への回答） | FR-RUL-003 |

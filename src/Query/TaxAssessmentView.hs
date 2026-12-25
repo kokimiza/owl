@@ -6,18 +6,20 @@
 module Query.TaxAssessmentView
     ( TaxAssessmentView (..)
     , TaxReview (..)
+    , TaxGap (..)
     , taxAssessmentViews
     )
 where
 
 import Data.List (sortOn)
-import Data.Maybe (maybeToList)
+import Data.Maybe (isNothing, maybeToList)
 
 import Data.Map.Strict qualified as Map
 
 import Domain.Book (BookState, TxHeader (..), bookLegalRules, bookTax)
 import Domain.Event (DomainEvent (TaxEvent))
 import Domain.LegalRule
+import Domain.Shared.Money (minor)
 import Domain.Shared.Reason (Reason)
 import Domain.Tax
 import Query.Traceability (TxRef (..))
@@ -36,11 +38,25 @@ data TaxReview
     deriving stock (Eq, Show)
 
 
+{- | 判定を支える根拠の不足。記録は受け付けるが、根拠のそろった判定と同じには見せない。
+税額を伴わない区分では、税率と税額を求めない。
+-}
+data TaxGap
+    = NoEvidenceAttached
+    | NoRateStated
+    | NoTaxableAmountStated
+    | NoTaxAmountStated
+    | -- | 税額が、課税標準の額 × 税率（丸める前の値）と 1 円以上違う
+      TaxAmountDiffers Rational
+    deriving stock (Eq, Show)
+
+
 data TaxAssessmentView = TaxAssessmentView {
     viewAssessment :: TaxAssessment
     , viewRule :: Maybe LegalRule
     -- ^ 判定に使った版の規則（いま採用している版ではない）
     , viewReviews :: [TaxReview]
+    , viewGaps :: [TaxGap]
     , viewReplaces :: Maybe (TaxAssessmentId, Reason)
     , viewRecordedIn :: Maybe TxRef
     }
@@ -56,6 +72,7 @@ taxAssessmentViews history state =
             RuleBasis (LegalRuleRef i version _) -> findAdoptedRule i version (bookLegalRules state)
             NoRuleBasis _ -> Nothing
         , viewReviews = reviewsOf a
+        , viewGaps = gapsOf (taxAssessmentInput a)
         , viewReplaces = Map.lookup (taxAssessmentId a) replaced
         , viewRecordedIn = Map.lookup (taxAssessmentId a) recorded
         }
@@ -76,6 +93,24 @@ taxAssessmentViews history state =
                     TaxReassessed new _ _ -> Just new
                     RegistrationChecked _ -> Nothing
                 ]
+
+
+gapsOf :: TaxAssessmentInput -> [TaxGap]
+gapsOf input =
+    [NoEvidenceAttached | null (taxEvidence input)]
+        <> [NoRateStated | taxed, isNothing (taxRate input)]
+        <> [NoTaxableAmountStated | isNothing (taxableAmount input)]
+        <> [NoTaxAmountStated | taxed, isNothing (taxAmount input)]
+        <> [ TaxAmountDiffers expected
+           | Just rate <- [taxRate input]
+           , Just amount <- [taxableAmount input]
+           , Just tax <- [taxAmount input]
+           , let
+                expected = fromInteger (minor amount) * rate
+           , abs (fromInteger (minor tax) - expected) >= 1
+           ]
+    where
+        taxed = taxCategory input == Taxable
 
 
 reviewsOf :: TaxAssessment -> [TaxReview]

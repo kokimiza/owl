@@ -15,7 +15,7 @@ import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, s
 import Data.Text qualified as T
 
 import Domain.LegalRule (Condition (..))
-import Domain.Tax (TaxError (..))
+import Domain.Tax (TaxCategory (..), TaxError (..))
 import Interface.Catalog.Failure (Explanation (..))
 import Interface.Catalog.Failure.Rule (findRuleCode)
 import Interface.Catalog.Language (Language, localeOf)
@@ -42,6 +42,10 @@ taxExplanation lang name = \case
                 [] -> noConditions locale
                 _ -> T.intercalate listSeparator [k | Condition k <- known]
             )
+    ContradictsCategory Taxable ->
+        explained name (taxableAtZeroWhat locale, taxableAtZeroWhy locale, taxableAtZeroFix locale)
+    ContradictsCategory _ ->
+        explained name (taxOnUntaxedWhat locale, taxOnUntaxedWhy locale, taxOnUntaxedFix locale)
     _ -> Nothing
     where
         locale = localeOf lang

@@ -24,7 +24,7 @@ import Domain.Shared.Money (Money, minor)
 import Domain.Shared.Reason (reasonToText)
 import Domain.Tax
 import Domain.Taxpayer (taxPeriodText)
-import Interface.Catalog.Contract.Schedule (percentText)
+import Interface.Catalog.Contract.Schedule (decimalText, percentText)
 import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Tax.Assessment
@@ -115,7 +115,9 @@ presentTaxOutcome lang state shown =
 
 
 resultLines :: Language -> TaxAssessmentView -> [Text]
-resultLines lang v = say (LabelledLine (say ResultLabel) (say (resultOf v))) : map (say . review) (viewReviews v)
+resultLines lang v =
+    say (LabelledLine (say ResultLabel) (say (resultOf v)))
+        : map (say . review) (viewReviews v) <> map (say . gap) (viewGaps v)
     where
         say = taxText lang
         review = \case
@@ -127,11 +129,26 @@ resultLines lang v = say (LabelledLine (say ResultLabel) (say (resultOf v))) : m
             ConditionOpen (Condition c) Nothing -> UnansweredReview c
             ConditionOpen (Condition c) (Just _) -> DeniedReview c
             CreditUndecided -> CreditReview
+        gap = \case
+            NoEvidenceAttached -> NoEvidenceGap
+            NoRateStated -> NoRateGap
+            NoTaxableAmountStated -> NoTaxableGap
+            NoTaxAmountStated -> NoTaxGap
+            TaxAmountDiffers expected ->
+                DiffersGap
+                    (foldMap yen (taxableAmount input))
+                    (decimalText 2 expected)
+                    (foldMap percentText (taxRate input))
+                    (foldMap yen (taxAmount input))
+        input = taxAssessmentInput (viewAssessment v)
         refName (LegalRuleRef rule _ _) = ruleIdText rule
 
 
 resultOf :: TaxAssessmentView -> TaxText
-resultOf v = if needsReview (viewAssessment v) then NeedsReviewResult else SettledResult
+resultOf v
+    | needsReview (viewAssessment v) = NeedsReviewResult
+    | null (viewGaps v) = SettledResult
+    | otherwise = IncompleteResult
 
 
 categoryWord :: TaxCategory -> TaxText

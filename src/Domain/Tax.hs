@@ -351,6 +351,8 @@ data TaxError
     | TaxPeriodNotFound TaxPeriodId
     | RuleSetNotAdopted RuleSetVersion
     | InvalidTaxRate
+    | -- | 課税でない区分に税率・税額がある、または課税なのに税率が 0
+      ContradictsCategory TaxCategory
     | -- | 規則にない前提への回答と、その規則の前提
       UnknownCondition Condition [Condition]
     | InvalidAmount
@@ -415,6 +417,7 @@ decide context command state = case command of
                     *> check (subjectExists context (taxSubject input)) (SubjectNotFound (taxSubject input))
                     *> traverse_ (\e -> check (evidenceExists context e) (EvidenceNotFound e)) (taxEvidence input)
                     *> check (all (\r -> 0 <= r && r <= 1) (taxRate input)) InvalidTaxRate
+                    *> check (agreesWithCategory input) (ContradictsCategory (taxCategory input))
                     *> check
                         ( all validAmount (taxableAmount input)
                             && all validAmount (taxAmount input)
@@ -424,6 +427,9 @@ decide context command state = case command of
                         InvalidAmount
             pure (profile, set)
         validAmount m = currency m == JPY
+        agreesWithCategory input = case taxCategory input of
+            Taxable -> taxRate input /= Just 0
+            _ -> all (== 0) (taxRate input) && all ((== 0) . minor) (taxAmount input)
         assess i input at = do
             (profile, set) <- common i input
             let

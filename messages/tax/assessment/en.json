@@ -157,5 +157,29 @@
   },
   "scopeNote": {
     "text": "OWL does not prepare the income tax return, the consumption tax return or any other statutory return."
+  },
+  "incomplete": {
+    "text": "Declared, not fully supported"
+  },
+  "noEvidence": {
+    "text": "  - no evidence is attached"
+  },
+  "noRate": {
+    "text": "  - no tax rate is given"
+  },
+  "noTaxable": {
+    "text": "  - no taxable amount is given"
+  },
+  "noTax": {
+    "text": "  - no tax amount is given"
+  },
+  "differs": {
+    "$params": {
+      "amount": "Text",
+      "expected": "Text",
+      "rate": "Text",
+      "tax": "Text"
+    },
+    "text": "  - the tax amount {tax} is not {amount} × {rate} = {expected}"
   }
 }

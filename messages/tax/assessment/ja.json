@@ -157,5 +157,29 @@
   },
   "scopeNote": {
     "text": "OWL は、確定申告書・消費税の申告書などの法定の申告書を作成しません。"
+  },
+  "incomplete": {
+    "text": "申告のみ（根拠に不足あり）"
+  },
+  "noEvidence": {
+    "text": "  - 証憑が付いていない"
+  },
+  "noRate": {
+    "text": "  - 税率の記載がない"
+  },
+  "noTaxable": {
+    "text": "  - 課税標準の額の記載がない"
+  },
+  "noTax": {
+    "text": "  - 税額の記載がない"
+  },
+  "differs": {
+    "$params": {
+      "amount": "Text",
+      "expected": "Text",
+      "rate": "Text",
+      "tax": "Text"
+    },
+    "text": "  - 税額 {tax} が、{amount} × {rate} = {expected} と合わない"
   }
 }

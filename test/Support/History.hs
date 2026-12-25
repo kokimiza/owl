@@ -1457,7 +1457,7 @@ richHistory = recording \r -> do
             ( Tax.ReassessTax
                 (mkId 9009)
                 (mkId 9008)
-                (taxInput i) {Tax.taxCategory = Tax.NonTaxable}
+                (taxInput i) {Tax.taxCategory = Tax.NonTaxable, Tax.taxRate = Nothing, Tax.taxAmount = Nothing}
                 (on (fromGregorian 2027 3 6))
                 nonTaxable
             )

@@ -67,6 +67,12 @@ data TaxText
     | CreditNotApplicableLine
     | AuthorityNote
     | ScopeNote
+    | IncompleteResult
+    | NoEvidenceGap
+    | NoRateGap
+    | NoTaxableGap
+    | NoTaxGap
+    | DiffersGap Text Text Text Text
     deriving stock (Eq, Show)
 
 
@@ -113,5 +119,11 @@ taxText lang = \case
     CreditNotApplicableLine -> creditNotApplicable locale
     AuthorityNote -> authorityNote locale
     ScopeNote -> scopeNote locale
+    IncompleteResult -> incomplete locale
+    NoEvidenceGap -> noEvidence locale
+    NoRateGap -> noRate locale
+    NoTaxableGap -> noTaxable locale
+    NoTaxGap -> noTax locale
+    DiffersGap a b c d -> differs locale a b c d
     where
         locale = localeOf lang

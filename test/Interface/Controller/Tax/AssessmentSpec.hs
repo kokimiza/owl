@@ -172,6 +172,60 @@ spec = describe "6.16 owl tax" $ do
                 refused <- run (assessing fact <> answers <> ["--answer", "input-credit.book-entry=" <> second])
                 outcomeExit refused `shouldBe` 1
                 contains refused ["E-SHR-010", "input-credit.book-entry"]
+    it "FR-TAX-002 refuses a rate or a tax that contradicts the category" $
+        withPurchase \run fact -> do
+            let
+                stated category figures' =
+                    run
+                        (["tax", "assess", fact, "--period", "2027", "--category", category, "--rule", qualified] <> figures')
+            for_
+                [ ("non-taxable", ["--rate", "10"])
+                , ("not-subject", ["--tax", "1"])
+                , ("export-exempt", ["--rate", "10"])
+                , ("taxable", ["--rate", "0"])
+                ]
+                \(category, figures') -> do
+                    refused <- stated category figures'
+                    (category, outcomeExit refused) `shouldBe` (category, 1)
+                    contains refused ["E-TAX-004"]
+            for_
+                [ ("non-taxable", ["--amount", "50000", "--tax", "0"])
+                , ("export-exempt", ["--amount", "50000", "--rate", "0", "--tax", "0"])
+                , ("taxable", ["--rate", "10", "--tax", "0"])
+                ]
+                \(category, figures') -> stated category figures' >>= \ok -> (category, outcomeExit ok) `shouldBe` (category, 0)
+    it
+        "FR-TAX-002 says what is missing or does not add up, instead of showing the assessment as settled"
+        $ withPurchase \run fact -> do
+            bare <-
+                must
+                    run
+                    (["tax", "assess", fact, "--period", "2027", "--category", "taxable", "--rule", qualified] <> answers)
+            contains
+                bare
+                ["not fully supported", "no evidence", "no tax rate", "no taxable amount", "no tax amount"]
+            listed <- must run ["tax", "list"]
+            contains listed ["not fully supported"]
+            off <- must run (assessing fact <> ["--rate", "7.8"] <> answers)
+            contains off ["not fully supported", "7,800", "10,000"]
+            lacks off ["no tax rate"]
+            -- 9.9 円の端数処理は、切り捨ても切り上げも合っているとみなす
+            for_ [("8", True), ("9", False), ("10", False), ("11", True)] \(tax, differs) -> do
+                small <-
+                    must
+                        run
+                        ( ["tax", "assess", fact, "--period", "2027", "--category", "taxable", "--rule", qualified]
+                            <> ["--rate", "10", "--amount", "99", "--tax", tax]
+                        )
+                (tax, T.isInfixOf "= 9.9" (said small)) `shouldBe` (tax, differs)
+            untaxed <-
+                must
+                    run
+                    ( ["tax", "assess", fact, "--period", "2027", "--category", "non-taxable", "--rule", qualified]
+                        <> answers
+                    )
+            contains untaxed ["no evidence"]
+            lacks untaxed ["no tax rate", "no tax amount"]
     it "FR-TAX-001 does not touch the journal" $
         withPurchase \run fact -> do
             before' <- said <$> must run ["journal", "list"]

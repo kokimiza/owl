@@ -32,5 +32,27 @@
   },
   "noConditions": {
     "text": "(it asks for no answers)"
+  },
+  "taxOnUntaxed": {
+    "what": {
+      "text": "A rate or a tax amount is given for something that is not taxed."
+    },
+    "why": {
+      "text": "Non-taxable, out-of-scope and export-exempt items carry no tax."
+    },
+    "fix": {
+      "text": "Correct the category, or leave out the rate and the tax amount."
+    }
+  },
+  "taxableAtZero": {
+    "what": {
+      "text": "The category is taxable, but the rate is 0%."
+    },
+    "why": {
+      "text": "A taxable item has a rate above zero."
+    },
+    "fix": {
+      "text": "Give the rate, or use non-taxable, not-subject or export-exempt."
+    }
   }
 }
