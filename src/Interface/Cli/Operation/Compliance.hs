@@ -57,7 +57,6 @@ complianceOperation args = do
             ]
             args
     let
-        only names = guard (all (`elem` ("--book" : names)) (map fst (valued a)))
         choice :: String -> [(String, x)] -> Maybe x
         choice name table = lookup name (valued a) >>= (`lookup` table)
         answered name = case lookup name (valued a) of
@@ -71,10 +70,10 @@ complianceOperation args = do
                 other t <$ guard (not (T.null t))
     fmap (book,) $ case positional a of
         ["reassess"] -> do
-            only ["--evidence"]
+            only ["--evidence"] a
             pure (ReassessComplianceOp (ReassessComplianceRequest (text "--evidence" a)))
         ["classify", evidence] -> do
-            only ["--as", "--reason"]
+            only ["--as", "--reason"] a
             profile <-
                 choice
                     "--as"
@@ -86,7 +85,7 @@ complianceOperation args = do
                     ]
             ClassifyEvidenceOp . ClassifyEvidenceRequest (T.pack evidence) profile <$> required "--reason" a
         ["oblige", evidence] -> do
-            only ["--period", "--category", "--base-day", "--deduction", "--loss-year"]
+            only ["--period", "--category", "--base-day", "--deduction", "--loss-year"] a
             period <- required "--period" a
             category <-
                 choice
@@ -105,13 +104,13 @@ complianceOperation args = do
                         <*> answered "--loss-year"
                     )
         ["recalculate", obligation] -> do
-            only ["--reason"]
+            only ["--reason"] a
             RecalculateRetentionOp . RecalculateRetentionRequest (T.pack obligation) <$> required "--reason" a
         ["release", obligation] -> do
-            only ["--reason"]
+            only ["--reason"] a
             ReleaseObligationOp . ReleaseObligationRequest (T.pack obligation) <$> required "--reason" a
         ["measure", evidence] -> do
-            only ["--measure", "--regulation", "--obligation", "--detail"]
+            only ["--measure", "--regulation", "--obligation", "--detail"] a
             measure <- case (lookup "--measure" (valued a), text "--regulation" a) of
                 (Just "regulation", Just regulation) -> Just (ByRegulation regulation)
                 (Just _, Nothing) ->
@@ -128,7 +127,7 @@ complianceOperation args = do
             RecordPreservationOp . RecordPreservationRequest (T.pack evidence) (text "--obligation" a) measure
                 <$> required "--detail" a
         ["practice", period] -> do
-            only ["--search", "--answer"]
+            only ["--search", "--answer"] a
             arrangement <-
                 described
                     OtherException

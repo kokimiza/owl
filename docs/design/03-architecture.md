@@ -107,6 +107,7 @@ src/
     Presenter/{Notice,Failure}.hs               -- 知らせと失敗の表示の共通部分
     View/<コンテキスト>/<画面>.hs                -- 表示用の値 → Brick の部品
     View/{Name,Theme,Notice,Form}.hs            -- 部品の共通部分
+    Cli.hs  Cli/*.hs                            -- 起動の引数の構文。コマンドごとに、操作の型と読み方を一組で持つ（共通の読み方は Cli/Args、記録の操作は Cli/Operation/*）
     Tui.hs  Preferences.hs                      -- 画面のアプリケーション（出来事を画面ごとのキー操作へ振り分ける）、端末ごとの利用者設定
     Tui/{State,Screen,Draw,Transit,...}.hs      -- 画面の状態・見せる内容・描画・待つ操作と、画面ごとのキー操作（Browse・Form・Report・Explain・Explore・Export・SignIn）
   Application/

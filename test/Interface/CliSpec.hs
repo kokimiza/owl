@@ -113,6 +113,16 @@ spec = describe "parseLaunch" $ do
                 (Contracts "." (LinkContractEvidenceAction "CTR-1" "EVD-1" "契約書"))
         parseInvocation ["contract", "add", "--title", "賃貸借"]
             `shouldBe` Left (CommandUsage Contract)
+    it "UX-012 never takes an option name for the value of another option" do
+        -- 値を書き忘れたとき、次のオプションを帳簿のフォルダや識別子として読まない
+        parseInvocation ["unlock", "--book", "--force", "b"] `shouldBe` Left (CommandUsage Unlock)
+        parseInvocation ["sync", "quarantine", "--discard", "--force", "abc"]
+            `shouldBe` Left (CommandUsage Sync)
+        parseInvocation ["doctor", "--book", "--x"] `shouldBe` Left (CommandUsage Doctor)
+        parseInvocation ["unlock", "--force", "--book", "b"] `shouldBe` Right (UnlockBook "b")
+    it "UX-012 names an option given twice, flags included" do
+        parseInvocation ["trace", "--up", "--up", "JE-1"] `shouldBe` Left (DuplicateOption "--up")
+        parseInvocation ["unlock", "--force", "--force"] `shouldBe` Left (DuplicateOption "--force")
     it "FR-DLN-005 parses deadlines list, completion and rule adoption" do
         parseInvocation ["deadlines", "--all"]
             `shouldBe` Right (Deadlines "." (ListDeadlinesAction Nothing Nothing True))

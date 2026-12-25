@@ -4,6 +4,9 @@
 module Interface.Cli.Args
     ( Args (..)
     , parsed
+    , parsedFilled
+    , only
+    , bookOnly
     , text
     , required
     , day
@@ -12,6 +15,7 @@ module Interface.Cli.Args
     , many
     , flag
     , percentage
+    , dayRange
     )
 where
 
@@ -63,6 +67,26 @@ parsed known repeatable options args = do
     pure (fromMaybe "." (lookup "--book" (valued a)), a)
 
 
+-- | 'parsed' に加えて、空の値を拒む。
+parsedFilled :: [String] -> [String] -> [String] -> [String] -> Maybe (FilePath, Args)
+parsedFilled known repeatable options args = do
+    (book, a) <- parsed known repeatable options args
+    guard (not (any (null . snd) (valued a)))
+    pure (book, a)
+
+
+-- | 使ったオプションとフラグが、@--book@ のほかは、名指ししたものだけか。
+only :: [String] -> Args -> Maybe ()
+only allowed a = guard (all (`elem` ("--book" : allowed)) (map fst (valued a) <> flags a))
+
+
+-- | 帳簿の指定だけを受け付けるコマンド。
+bookOnly :: [String] -> Maybe FilePath
+bookOnly args = do
+    (book, a) <- parsed [] [] [] args
+    book <$ guard (null (positional a))
+
+
 text :: String -> Args -> Maybe Text
 text name a = T.pack <$> lookup name (valued a)
 
@@ -89,6 +113,14 @@ many name a = [T.pack v | (n, v) <- valued a, n == name]
 
 flag :: String -> Args -> Bool
 flag name a = name `elem` flags a
+
+
+-- | 始まりと終わりの日。どちらも省けるが、逆順は受け付けない。
+dayRange :: String -> String -> Args -> Maybe (Maybe Day, Maybe Day)
+dayRange from to a = do
+    start <- optionalDay from a
+    end <- optionalDay to a
+    (start, end) <$ guard (all (\s -> all (s <=) end) start)
 
 
 -- | 割合（%）。小数をそのままの値で読む（浮動小数点数を通さない）。

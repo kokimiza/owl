@@ -853,6 +853,18 @@ library
         Interface.Cli
         Interface.Cli.Apportionment
         Interface.Cli.Args
+        Interface.Cli.Command
+        Interface.Cli.Secret
+        Interface.Cli.Launch
+        Interface.Cli.Original
+        Interface.Cli.Peer
+        Interface.Cli.Actor
+        Interface.Cli.Trace
+        Interface.Cli.History
+        Interface.Cli.Export
+        Interface.Cli.Contract
+        Interface.Cli.Deadline
+        Interface.Cli.Invocation
         Interface.Cli.Diagnosis
         Interface.Cli.Listing
         Interface.Cli.Loan
