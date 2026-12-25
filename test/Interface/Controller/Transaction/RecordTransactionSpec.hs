@@ -2,10 +2,13 @@
 module Interface.Controller.Transaction.RecordTransactionSpec (spec) where
 
 import Data.Containers.ListUtils (nubOrd)
+import Data.Either (isLeft)
+import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Time.Calendar (Day, fromGregorian)
 import Test.Hspec
 
+import Application.Port.Resolve.Input (AxisRequest (..), TagRequest (..))
 import Application.Port.Transaction.RecordTransaction
 import Domain.Book.Account (Side (..))
 import Domain.Fact (FactKind (..))
@@ -59,8 +62,20 @@ spec = describe "transactionRequest" $ do
                     (Just (LineTax Taxable10 True Nothing))
                     (Just (fromGregorian 2027 3 31))
                     (Just "消耗品")
+                    []
                     :| [simpleLine Credit "2012" 11000]
                 )
+    it
+        "FR-MGT-001 reads the assignments of a line from its last column, and refuses one without a value"
+        $ do
+            let
+                tagsOf lines' =
+                    fmap (toList . fmap tlTags . rtLines) $
+                        transactionRequest (filled (transactionFields today) (purchaseTyped <> [(LinesField, lines')]))
+            tagsOf "借方|5110|100|||||||||dept=営業, 製品=A; 貸方|2012|100"
+                `shouldBe` Right [[TagRequest DepartmentAxisRequest "営業", TagRequest (DimensionAxisRequest "製品") "A"], []]
+            tagsOf "借方|5110|100|||||||||dept=; 貸方|2012|100" `shouldSatisfy` isLeft
+            tagsOf "借方|5110|100|||||||||営業; 貸方|2012|100" `shouldSatisfy` isLeft
     it "parses evidence and clearing targets" $
         (\r -> (rtEvidence r, rtClearings r))
             <$> transactionRequest

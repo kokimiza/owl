@@ -1,0 +1,211 @@
+{
+  "blankDimensionName": {
+    "what": {
+      "text": "軸の名前がありません。"
+    },
+    "why": {
+      "text": "軸は名前で指定します。"
+    },
+    "fix": {
+      "text": "名前を入力してください。"
+    }
+  },
+  "dimensionAlreadyInactive": {
+    "what": {
+      "text": "{id} は、すでに使用停止です。"
+    },
+    "why": {
+      "text": "軸の使用停止は一度だけ記録します。"
+    },
+    "fix": {
+      "text": "何もする必要はありません。"
+    }
+  },
+  "blankDimensionValueCode": {
+    "what": {
+      "text": "値のコードがありません。"
+    },
+    "why": {
+      "text": "値はコードで見分けます。"
+    },
+    "fix": {
+      "text": "コードを入力してください。"
+    }
+  },
+  "blankDimensionValueName": {
+    "what": {
+      "text": "値の名称がありません。"
+    },
+    "why": {
+      "text": "名称は集計に示します。"
+    },
+    "fix": {
+      "text": "名称を入力してください。"
+    }
+  },
+  "duplicateDimensionValueCode": {
+    "what": {
+      "text": "この軸には、コード {code} の値がすでにあります。"
+    },
+    "why": {
+      "text": "同じ軸の値はコードで見分けます。"
+    },
+    "fix": {
+      "text": "別のコードにするか、今ある値を変えてください（owl dim value change）。"
+    }
+  },
+  "invalidDimensionValueDates": {
+    "what": {
+      "text": "値の終了日が開始日より前です。"
+    },
+    "why": {
+      "text": "値は、開始日から終了日まで使えます。"
+    },
+    "fix": {
+      "text": "--from と --to を確かめてください。"
+    }
+  },
+  "blankDepartmentCode": {
+    "what": {
+      "text": "部門のコードがありません。"
+    },
+    "why": {
+      "text": "部門はコードで見分けます。"
+    },
+    "fix": {
+      "text": "コードを入力してください。"
+    }
+  },
+  "blankDepartmentName": {
+    "what": {
+      "text": "部門の名称がありません。"
+    },
+    "why": {
+      "text": "名称は集計に示します。"
+    },
+    "fix": {
+      "text": "名称を入力してください。"
+    }
+  },
+  "duplicateDepartmentCode": {
+    "what": {
+      "text": "コード {code} の部門がすでにあります。"
+    },
+    "why": {
+      "text": "部門はコードで見分けます。"
+    },
+    "fix": {
+      "text": "別のコードにしてください。"
+    }
+  },
+  "departmentAlreadyClosed": {
+    "what": {
+      "text": "{department} は、すでに閉鎖しています。"
+    },
+    "why": {
+      "text": "部門の閉鎖は一度だけ記録します。"
+    },
+    "fix": {
+      "text": "何もする必要はありません。"
+    }
+  },
+  "invalidDepartmentDates": {
+    "what": {
+      "text": "{department} の閉鎖日が開設日より前です。"
+    },
+    "why": {
+      "text": "部門は、開設日から閉鎖日まで使えます。"
+    },
+    "fix": {
+      "text": "日付を確かめてください（開設日は owl dept で示します）。"
+    }
+  },
+  "hierarchyDuplicateDepartment": {
+    "what": {
+      "text": "{department} の位置を二度指定しています。"
+    },
+    "why": {
+      "text": "部門の位置は、一つの階層の中で一つです。"
+    },
+    "fix": {
+      "text": "--parent か --top に一度だけ書いてください。"
+    }
+  },
+  "hierarchyCycle": {
+    "what": {
+      "text": "{department} が、自分自身の下に入ります。"
+    },
+    "why": {
+      "text": "金額は下から上へ合計するので、階層は循環できません。"
+    },
+    "fix": {
+      "text": "どの部門がどの部門の下かを確かめてください。"
+    }
+  },
+  "hierarchyVersionExists": {
+    "what": {
+      "text": "{day} から始まる階層がすでにあります。"
+    },
+    "why": {
+      "text": "過去の階層は書き換えません。変更は別の日から始めます。"
+    },
+    "fix": {
+      "text": "--from を別の日にしてください。"
+    }
+  },
+  "reassignEntryNotPosted": {
+    "what": {
+      "text": "{entry} は、有効な確定済みの仕訳ではありません。"
+    },
+    "why": {
+      "text": "下書きは直接直せます。取り消した仕訳は集計に入りません。"
+    },
+    "fix": {
+      "text": "下書きなら owl journal edit-line を使ってください。"
+    }
+  },
+  "reassignLineNotFound": {
+    "what": {
+      "text": "{entry} に明細 {line} はありません。"
+    },
+    "why": {
+      "text": "明細は、仕訳と番号で指定します。"
+    },
+    "fix": {
+      "text": "番号を owl show で確かめてください。"
+    }
+  },
+  "reassignTagsUnchanged": {
+    "what": {
+      "text": "{entry} の明細 {line} は、すでにその割当です。"
+    },
+    "why": {
+      "text": "変わるときだけ記録します。"
+    },
+    "fix": {
+      "text": "何もする必要はありません。"
+    }
+  },
+  "invalidLineTags": {
+    "what": {
+      "text": "その割当は、仕訳の会計日には使えません。"
+    },
+    "why": {
+      "text": "拠点と部門は開設中で、部門は下に部門を持たず、値は使える期間の中である必要があります。"
+    },
+    "fix": {
+      "text": "owl dept --as-of・owl dim list・owl master office list で確かめてください。"
+    }
+  },
+  "axisRequirementUnchanged": {
+    "what": {
+      "text": "{account} は、すでにその要否です。"
+    },
+    "why": {
+      "text": "変わるときだけ記録します。"
+    },
+    "fix": {
+      "text": "何もする必要はありません。"
+    }
+  }
+}

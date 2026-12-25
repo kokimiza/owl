@@ -36,6 +36,7 @@ import Interface.Cli.Operation
     )
 import Interface.Controller.Book.Operate.Asset
 import Interface.Controller.Book.Operate.Chart
+import Interface.Controller.Book.Operate.Classification
 import Interface.Controller.Book.Operate.Compliance
 import Interface.Controller.Book.Operate.Decision
 import Interface.Controller.Book.Operate.Evidence
@@ -89,6 +90,7 @@ runOperation lang subject keys peer root operation =
                 OnDecision chosen -> write book (decisionWrite chosen)
                 OnChart chosen -> write book (chartWrite chosen)
                 OnMaster chosen -> write book (masterWrite chosen)
+                OnClassification chosen -> write book (classificationWrite chosen)
                 OnRecurring chosen -> write book (recurringWrite lang chosen)
                 OnCompliance chosen -> write book (complianceWrite lang chosen)
     where

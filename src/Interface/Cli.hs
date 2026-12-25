@@ -278,6 +278,8 @@ parseArguments = \case
     "reconcile" : rest -> operate Reconcile (reconcileOperation rest)
     "taxpayer" : rest -> operate TaxpayerCommand (taxpayerOperation rest)
     "tax" : rest -> operate TaxCommand (taxOperation rest)
+    "dim" : rest -> operate Dim (dimensionOperation rest)
+    "dept" : rest -> operate Dept (departmentOperation rest)
     "recurring" : rest -> operate Recurring (recurringOperation rest)
     "reversal" : rest -> operate Reversal (reversalOperation rest)
     "event" : rest@(op : _) | op `elem` ["edit", "revise"] -> operate Event (factEditOperation rest)
@@ -325,6 +327,8 @@ parseArguments = \case
             "compliance" -> Compliance
             "storage" -> Storage
             "schedule" -> Schedule
+            "dim" -> Dim
+            "dept" -> Dept
             "recurring" -> Recurring
             "reversal" -> Reversal
             "forecast" -> Forecast

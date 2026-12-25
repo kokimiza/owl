@@ -1,5 +1,5 @@
 {- | コントローラー：取引情報と仕訳明細表の記録（要件 7.1）。
-明細表は @貸借|科目|金額|補助科目|部門|税区分|税込税抜|税額|支払期日|取引先|摘要@ を
+明細表は @貸借|科目|金額|補助科目|部門|税区分|税込税抜|税額|支払期日|取引先|摘要|分類@ を
 @;@ で区切り、末尾の列は省略できる。消込対象は @科目|発生明細|今回明細番号|金額@ を @;@ で区切る。
 -}
 module Interface.Controller.Transaction.RecordTransaction
@@ -12,6 +12,7 @@ where
 
 import Data.Char (isDigit)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.Time.Format.ISO8601 (iso8601ParseM)
@@ -41,6 +42,7 @@ import Interface.Catalog.Token
     , treatmentTokens
     )
 import Interface.Controller.Form
+import Interface.Controller.Management.LineTag (tagRequestOf)
 
 
 data TransactionField
@@ -116,7 +118,7 @@ parseLines raw = case traverse parseLine segments of
 parseLine :: Text -> Maybe TransactionLineRequest
 parseLine raw = case map T.strip (T.split (== transactionFieldSeparator) raw) of
     fields@(side : account : amountText : rest)
-        | length fields <= 11
+        | length fields <= 12
         , not (T.null account) ->
             TransactionLineRequest account (present (at 0 rest))
                 <$> lookup side sideTokens
@@ -126,6 +128,9 @@ parseLine raw = case map T.strip (T.split (== transactionFieldSeparator) raw) of
                 <*> taxOf rest
                 <*> dueOf rest
                 <*> pure (present (at 7 rest))
+                <*> traverse
+                    tagRequestOf
+                    (filter (not . T.null) (T.split (== listSeparator) (fromMaybe mempty (at 8 rest))))
     _ -> Nothing
     where
         at i xs = case drop i xs of

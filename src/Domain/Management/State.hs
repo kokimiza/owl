@@ -17,6 +17,7 @@ module Domain.Management.State
     , hierarchyAt
     , hierarchyVersions
     , isLeafDepartment
+    , revisedParents
     , effectiveTags
     , tagHistory
     , isReversalWithdrawn
@@ -24,6 +25,7 @@ module Domain.Management.State
     )
 where
 
+import Control.Monad (join)
 import Data.Data (Data)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
@@ -166,6 +168,21 @@ isLeafDepartment :: Day -> DepartmentId -> ManagementState -> Bool
 isLeafDepartment day department state = case hierarchyAt day state of
     Nothing -> Map.member department (departments state)
     Just version -> isLeafIn version department
+
+
+{- | その日の版に @changes@ を重ねた、登録済みの全部門の親。挙げなかった部門は、それまでの親のまま（版になければ最上位）。
+
+版にない部門は明細に使えない（MG7）ので、挙げ忘れた部門が使えなくならないように、必ず全部門を並べる。
+-}
+revisedParents
+    :: Day
+    -> [(DepartmentId, Maybe DepartmentId)]
+    -> ManagementState
+    -> [(DepartmentId, Maybe DepartmentId)]
+revisedParents day changes state =
+    changes <> [(i, parentNow i) | i <- Map.keys (departments state), i `notElem` map fst changes]
+    where
+        parentNow i = hierarchyAt day state >>= join . Map.lookup i . hierarchyParents
 
 
 -- | 明細の現在の割当：再分類があればそれ、なければ転記時の割当（MG4）。

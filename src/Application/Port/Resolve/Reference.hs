@@ -26,6 +26,11 @@ module Application.Port.Resolve.Reference
     , resolveCounterparty
     , resolveJournalTemplate
     , resolveRecurring
+    , resolveDimension
+    , resolveDimensionValue
+    , displayDimensionIn
+    , displayDimensionValueIn
+    , displayDepartmentIn
     , findCounterpartyByIdOrName
     , resolveStatementItem
     , resolveReport
@@ -68,6 +73,7 @@ module Application.Port.Resolve.Reference
     )
 where
 
+import Application.Port.Resolve.Reference.Classification
 import Application.Port.Resolve.Reference.Deadline
 import Application.Port.Resolve.Reference.Ledger
 import Application.Port.Resolve.Reference.Master

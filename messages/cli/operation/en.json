@@ -662,5 +662,59 @@
       "ids": "Text"
     },
     "text": "Withdrew the planned reversing entry of (the entry itself is unchanged): {ids}"
+  },
+  "dimensionAdded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Added the analysis axis (add its values with owl dim value add): {ids}"
+  },
+  "dimensionValueRecorded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Added the value: {ids}"
+  },
+  "dimensionValueRevised": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Changed the value; the lines assigned to it stay assigned: {ids}"
+  },
+  "dimensionStopped": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Stopped using the axis; past assignments stay: {ids}"
+  },
+  "axisRequirementRecorded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Set the requirement of the axis for entries posted from now on: {ids}"
+  },
+  "lineRetagged": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Changed the assignment; the entry is unchanged: {ids}"
+  },
+  "departmentAdded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Added the department: {ids}"
+  },
+  "departmentShut": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Closed the department; it can be used on lines up to that day: {ids}"
+  },
+  "hierarchyAdopted": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Adopted the hierarchy; departments you did not name keep their place. In force from: {ids}"
   }
 }

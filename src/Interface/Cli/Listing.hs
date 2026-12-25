@@ -9,6 +9,8 @@ module Interface.Cli.Listing
     , ForecastDetail (..)
     , RecordQuery (..)
     , MasterTable (..)
+    , TotalsQuery (..)
+    , DepartmentBreakdown (..)
     , SubaccountScope (..)
     , ItemQuery (..)
     , StatementKind (..)
@@ -19,6 +21,7 @@ where
 
 import Text.Read (readMaybe)
 
+import Interface.Cli.Listing.Classification
 import Interface.Cli.Listing.Planned
 import Interface.Cli.Listing.Preservation
 import Interface.Cli.Listing.Record
@@ -37,6 +40,8 @@ listing = \case
     "review" : rest -> Just (bare ReviewList rest)
     "items" : rest -> Just (items rest)
     "forecast" : rest -> Just (forecast rest)
+    "dim" : rest -> dimensions rest
+    "dept" : rest -> departments rest
     args@("recurring" : _) -> planned args
     args@("reversal" : _) -> planned args
     args@("schedule" : _) -> planned args

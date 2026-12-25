@@ -287,5 +287,19 @@
     "fix": {
       "text": "Register the year with owl period add-year, or give the date itself."
     }
+  },
+  "repeatedAxis": {
+    "what": {
+      "$params": {
+        "value": "Text"
+      },
+      "text": "One line gives the same axis twice: {value}."
+    },
+    "why": {
+      "text": "A line has one assignment per axis."
+    },
+    "fix": {
+      "text": "Keep one of them."
+    }
   }
 }

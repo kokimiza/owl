@@ -87,6 +87,7 @@ module Domain.Management
     , hierarchyAt
     , hierarchyVersions
     , isLeafDepartment
+    , revisedParents
     , departmentAncestors
     , effectiveTags
     , tagHistory

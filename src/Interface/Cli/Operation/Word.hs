@@ -29,8 +29,10 @@ import Application.Port.Resolve.Input
     )
 import Domain.Book.Account (Side (..))
 import Domain.Shared.Text (isBlank)
+import Interface.Catalog.Token (assignmentSign)
 import Interface.Cli.Args
 import Interface.Cli.Operation.Type
+import Interface.Controller.Management.LineTag (tagRequestOf)
 
 
 -- | 規則の前提への回答（@前提=yes|no@）。
@@ -68,12 +70,18 @@ knownOn = optionalDay "--known-on"
 -}
 lineOf :: Text -> Maybe LineRequest
 lineOf t = case T.splitOn ":" t of
-    account : rest -> case rest of
-        side : amount : more | Just s <- sideOf side -> build account Nothing s amount more
-        subaccount : side : amount : more | Just s <- sideOf side -> build account (Just subaccount) s amount more
-        _ -> Nothing
+    account : written -> do
+        let
+            (rest, tags) = break (T.isInfixOf assignmentSign) written
+        l <- untagged account rest
+        assigned <- traverse tagRequestOf tags
+        pure l {lrTags = assigned}
     [] -> Nothing
     where
+        untagged account = \case
+            side : amount : more | Just s <- sideOf side -> build account Nothing s amount more
+            subaccount : side : amount : more | Just s <- sideOf side -> build account (Just subaccount) s amount more
+            _ -> Nothing
         build account subaccount side amount more = do
             value <- readMaybe (T.unpack amount)
             (counterparty, due) <- case more of
@@ -82,7 +90,7 @@ lineOf t = case T.splitOn ":" t of
                 [cp, d] -> (Just cp,) . Just <$> readMaybe (T.unpack d)
                 _ -> Nothing
             guard (not (T.null account))
-            pure (LineRequest account side value counterparty due Nothing Nothing subaccount)
+            pure (LineRequest account side value counterparty due Nothing Nothing subaccount [])
 
 
 -- | 方針の版 @NAME\@V@。

@@ -82,8 +82,8 @@ capitalize fact =
         , drTreatment = CapitalizePPE
         , drOutcome =
             PostLines
-                ( LineRequest "1111" Debit 100000 Nothing Nothing Nothing Nothing Nothing
-                    :| [LineRequest "2012" Credit 100000 Nothing Nothing Nothing Nothing Nothing]
+                ( LineRequest "1111" Debit 100000 Nothing Nothing Nothing Nothing Nothing []
+                    :| [LineRequest "2012" Credit 100000 Nothing Nothing Nothing Nothing Nothing []]
                 )
         , drReason = Just "事業用の機材として資産計上"
         , drBasisFacts = []
@@ -162,8 +162,8 @@ draftRequest =
         , cjDate = fromGregorian 2027 2 15
         , cjDescription = "消耗品の購入"
         , cjLines =
-            [ LineRequest "5110" Debit 3000 Nothing Nothing Nothing Nothing Nothing
-            , LineRequest "1011" Credit 3000 Nothing Nothing Nothing Nothing Nothing
+            [ LineRequest "5110" Debit 3000 Nothing Nothing Nothing Nothing Nothing []
+            , LineRequest "1011" Credit 3000 Nothing Nothing Nothing Nothing Nothing []
             ]
         , cjReason = "レシートに基づき手入力"
         , cjReverseOn = Nothing

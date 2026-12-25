@@ -160,6 +160,7 @@ presentRequestError lang = \case
         ambiguousReferenceText lang reference (T.unwords candidates)
     UnknownAccountCode reference -> unknownReferenceText lang reference
     UnknownDepartment reference -> unknownReferenceText lang reference
+    RepeatedAxis reference -> unknownReferenceText lang reference
     AmbiguousDepartment reference candidates ->
         ambiguousReferenceText lang reference (T.unwords candidates)
     UnknownSubaccountCode reference _ -> unknownReferenceText lang reference

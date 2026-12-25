@@ -126,7 +126,7 @@ commitWithAcks recorder@(Recorder ref) label run = do
 
 
 line :: Text -> Side -> Integer -> LineRequest
-line account side amount = LineRequest account side amount Nothing Nothing Nothing Nothing Nothing
+line account side amount = LineRequest account side amount Nothing Nothing Nothing Nothing Nothing []
 
 
 -- | ドメインのコマンドを直接使って一つの Tx を記録する（ユースケースのない記録）。

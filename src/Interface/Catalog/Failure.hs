@@ -27,6 +27,7 @@ import Data.Text qualified as T
 
 import Domain.Book.Account (AccountId, SubaccountId)
 import Domain.Ledger.JournalEntry (EntryId)
+import Domain.Management.Tags (DepartmentId)
 import Interface.Catalog.Failure.Rule (findRuleCode)
 import Interface.Catalog.Language (Language, localeOf)
 
@@ -55,6 +56,7 @@ data FailureLabels = FailureLabels {
     accountLabel :: AccountId -> Text
     , subaccountLabel :: SubaccountId -> Text
     , entryLabel :: EntryId -> Text
+    , departmentLabel :: DepartmentId -> Text
     }
 
 

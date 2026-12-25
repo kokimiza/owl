@@ -19,6 +19,7 @@ import Interface.Catalog.Cli.Status (StatusText (NoBook), statusText)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (defaultActorName)
 import Interface.Cli.Listing
+import Interface.Controller.Book.Listing.Classification
 import Interface.Controller.Book.Listing.Common
 import Interface.Controller.Book.Listing.Contract
 import Interface.Controller.Book.Listing.Planned
@@ -82,6 +83,10 @@ answer inquiry root = \case
     LoanSchedule wanted asOf detail -> pureAnswer (loanSchedule inquiry wanted asOf detail)
     Apportionments asOf wanted -> pureAnswer (apportionments inquiry asOf wanted)
     ApportionmentOf wanted chosen asOf Nothing -> pureAnswer (apportionmentOf inquiry wanted chosen asOf)
+    DimensionList -> showing (dimensionList inquiry)
+    DimensionTotals axis query -> pureAnswer (dimensionTotals inquiry axis query)
+    DepartmentTree asOf -> showing (departmentTree inquiry asOf)
+    DepartmentTotals breakdown query -> pureAnswer (departmentTotals inquiry breakdown query)
     RecurringList asOf -> pureAnswer (recurringList inquiry asOf)
     RecurringOf wanted asOf -> pureAnswer (recurringOf inquiry wanted asOf)
     CashForecast asOf setting detail -> pureAnswer (cashForecast inquiry asOf setting detail)

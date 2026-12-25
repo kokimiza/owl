@@ -123,6 +123,7 @@ textOf lang = \case
         , ambiguousDepartmentWhy locale
         , ambiguousDepartmentFix locale
         )
+    RepeatedAxis value -> (repeatedAxisWhat locale value, repeatedAxisWhy locale, repeatedAxisFix locale)
     InvalidTaxAmount amount ->
         ( invalidTaxAmountWhat locale amount
         , invalidTaxAmountWhy locale

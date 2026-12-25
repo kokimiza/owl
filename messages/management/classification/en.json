@@ -1,0 +1,163 @@
+{
+  "dimensionsTitle": {
+    "text": "Analysis axes"
+  },
+  "noDimensions": {
+    "text": "No analysis axes. Offices and departments can be used as they are; add your own axis with owl dim add."
+  },
+  "dimensionHeading": {
+    "$params": {
+      "id": "Text",
+      "name": "Text"
+    },
+    "text": "{id}  {name}"
+  },
+  "dimensionStoppedOn": {
+    "$params": {
+      "reason": "Text"
+    },
+    "text": "  Out of use: {reason}"
+  },
+  "noValues": {
+    "text": "  No values yet (owl dim value add)."
+  },
+  "colId": {
+    "text": "ID"
+  },
+  "colCode": {
+    "text": "Code"
+  },
+  "colName": {
+    "text": "Name"
+  },
+  "colFrom": {
+    "text": "From"
+  },
+  "colTo": {
+    "text": "To"
+  },
+  "colAccount": {
+    "text": "Account"
+  },
+  "colAxis": {
+    "text": "Axis"
+  },
+  "colRequirement": {
+    "text": "Requirement"
+  },
+  "colValue": {
+    "text": "Assigned to"
+  },
+  "colAmount": {
+    "text": "Amount (yen)"
+  },
+  "colLines": {
+    "text": "Lines"
+  },
+  "colAbove": {
+    "text": "Under"
+  },
+  "colOffice": {
+    "text": "Office"
+  },
+  "colDepartment": {
+    "text": "Department"
+  },
+  "colLine": {
+    "text": "Line"
+  },
+  "colBefore": {
+    "text": "Before"
+  },
+  "colAfter": {
+    "text": "After"
+  },
+  "colReason": {
+    "text": "Reason"
+  },
+  "requirementsTitle": {
+    "text": "Requirements by account (every other axis is optional)"
+  },
+  "requirementRequired": {
+    "text": "required"
+  },
+  "requirementOptional": {
+    "text": "optional"
+  },
+  "requirementUnused": {
+    "text": "unused"
+  },
+  "officeWord": {
+    "text": "Office"
+  },
+  "departmentWord": {
+    "text": "Department"
+  },
+  "unassigned": {
+    "text": "(unassigned)"
+  },
+  "totalsHeading": {
+    "$params": {
+      "account": "Text",
+      "axis": "Text",
+      "from": "Text",
+      "to": "Text"
+    },
+    "text": "{account} by {axis}, {from} to {to}"
+  },
+  "totalLine": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "Total: {amount} yen, the same as the account in the ledger"
+  },
+  "notReconciled": {
+    "text": "The totals do not match the ledger, so they are not shown."
+  },
+  "reassignedTitle": {
+    "text": "Changed after posting (the amounts above use the current assignment)"
+  },
+  "departmentsTitle": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "Departments as of {day}"
+  },
+  "noDepartments": {
+    "text": "No departments. Add one with owl dept add."
+  },
+  "hierarchyFrom": {
+    "$params": {
+      "day": "Text",
+      "reason": "Text"
+    },
+    "text": "Hierarchy in force from {day}: {reason}"
+  },
+  "noHierarchy": {
+    "text": "No hierarchy is in force: every department can be used on a line."
+  },
+  "outsideHierarchy": {
+    "$params": {
+      "names": "Text"
+    },
+    "text": "Not in the hierarchy, so not usable on a line (add it with owl dept hierarchy adopt): {names}"
+  },
+  "leafNote": {
+    "text": "Lines are assigned to departments that have no department under them."
+  },
+  "rollupNote": {
+    "text": "Each department includes the departments under it."
+  },
+  "restatedNote": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "Restated with the hierarchy in force on {day}."
+  },
+  "asOfDateNote": {
+    "text": "Each line is counted under the hierarchy in force on its accounting date."
+  },
+  "indentText": {
+    "text": "  "
+  }
+}

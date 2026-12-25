@@ -122,8 +122,8 @@ spec = describe "recordDecision" $ do
                     drOutcome =
                         AmendLines
                             (CorrectEntry (displayEntryIn (bookLedger before') original))
-                            ( LineRequest "1111" Debit 80000 Nothing Nothing Nothing Nothing Nothing
-                                :| [LineRequest "2012" Credit 80000 Nothing Nothing Nothing Nothing Nothing]
+                            ( LineRequest "1111" Debit 80000 Nothing Nothing Nothing Nothing Nothing []
+                                :| [LineRequest "2012" Credit 80000 Nothing Nothing Nothing Nothing Nothing []]
                             )
                     , drEffectiveOn = fromGregorian 2027 2 20
                     , drChange = Just ChangeNone
@@ -150,8 +150,8 @@ spec = describe "recordDecision" $ do
                         drOutcome =
                             AmendLines
                                 (how (displayEntryIn (bookLedger state) original))
-                                ( LineRequest debit Debit amount Nothing Nothing Nothing Nothing Nothing
-                                    :| [LineRequest credit Credit amount Nothing Nothing Nothing Nothing Nothing]
+                                ( LineRequest debit Debit amount Nothing Nothing Nothing Nothing Nothing []
+                                    :| [LineRequest credit Credit amount Nothing Nothing Nothing Nothing Nothing []]
                                 )
                         , drEffectiveOn = fromGregorian 2027 2 20
                         , drChange = Just ChangeNone

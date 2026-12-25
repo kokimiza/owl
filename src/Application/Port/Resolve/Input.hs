@@ -23,6 +23,11 @@ module Application.Port.Resolve.Input
     , resolveJournalTarget
     , ReverseOnRequest (..)
     , resolveReversalPlan
+    , AxisRequest (..)
+    , TagRequest (..)
+    , resolveAxis
+    , resolveAxisValues
+    , resolveLineTags
     , AllocationRequest (..)
     , ClearingRequest (..)
     , resolveClearingInput
@@ -47,6 +52,7 @@ module Application.Port.Resolve.Input
 where
 
 import Application.Port.Resolve.Input.Assessment
+import Application.Port.Resolve.Input.Classification
 import Application.Port.Resolve.Input.Decision
 import Application.Port.Resolve.Input.Fact
 import Application.Port.Resolve.Input.Journal

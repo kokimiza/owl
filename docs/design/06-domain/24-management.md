@@ -427,7 +427,7 @@ data SandboxBook = SandboxBook
 
 - 基準ハザードの基底は、3 次 B スプラインの代わりに `log t` の自然スプライン（結節点 1・2・3・4、3 自由度）で近似している。person-period 行は（期間・共変量・結果）で集約し、重み付き IRLS で推定する。
 - 取引先・区分・全体のどの推定を使うかは `Query.Forecast.Settlement` が決める。
-- 仮想帳簿の端末ローカル保存（`.owl/sandbox/`）は未実装。CLI/TUI 入口は、定期取引（`owl recurring` と画面のタブ）・期首の取崩し（`owl reversal`）・資金繰り予測（`owl forecast` と画面のタブ）がある（課題管理表 T15-01〜T15-06）。
+- 仮想帳簿の端末ローカル保存（`.owl/sandbox/`）は未実装。入口は、分析軸と部門（`owl dim`・`owl dept`）・定期取引（`owl recurring` と画面のタブ）・期首の取崩し（`owl reversal`）・資金繰り予測（`owl forecast` と画面のタブ）がある（課題管理表 T15-01〜T15-06）。
 
 ## 6.24.13. 実装メモ（Phase 17）
 

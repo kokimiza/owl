@@ -32,6 +32,10 @@ module Domain.Management.Tags
     , emptyLineTags
     , withoutTax
     , hasAxisValue
+    , AxisValue (..)
+    , axisOf
+    , withAxisValue
+    , withoutAxis
     , Occurrence (..)
     )
 where
@@ -200,6 +204,37 @@ hasAxisValue axis tags = case axis of
     OfficeAxis -> tagOffice tags /= Nothing
     DepartmentAxis -> tagDepartment tags /= Nothing
     CustomAxis dimension -> Map.member dimension (tagCustom tags)
+
+
+-- | 一つの軸への割当。
+data AxisValue
+    = OfficeValue (Id 'KOffice)
+    | DepartmentValue DepartmentId
+    | CustomValue DimensionId DimensionValueId
+    deriving stock (Data, Eq, Generic, Ord, Show)
+
+
+axisOf :: AxisValue -> Axis
+axisOf = \case
+    OfficeValue _ -> OfficeAxis
+    DepartmentValue _ -> DepartmentAxis
+    CustomValue dimension _ -> CustomAxis dimension
+
+
+-- | その軸の割当を置き換える。ほかの軸は変えない（軸は互いに独立。MG5）。
+withAxisValue :: AxisValue -> LineTags -> LineTags
+withAxisValue value tags = case value of
+    OfficeValue office -> tags {tagOffice = Just office}
+    DepartmentValue department -> tags {tagDepartment = Just department}
+    CustomValue dimension v -> tags {tagCustom = Map.insert dimension v (tagCustom tags)}
+
+
+-- | その軸を未割当にする。
+withoutAxis :: Axis -> LineTags -> LineTags
+withoutAxis axis tags = case axis of
+    OfficeAxis -> tags {tagOffice = Nothing}
+    DepartmentAxis -> tags {tagDepartment = Nothing}
+    CustomAxis dimension -> tags {tagCustom = Map.delete dimension (tagCustom tags)}
 
 
 -- | 定期取引の発生回の識別子（6.24.3）。定期取引と発生日で一意。

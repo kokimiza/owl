@@ -84,8 +84,8 @@ registered = do
             (capitalize (displayFactIn (bookFacts withResource) fact)) {
                 drOutcome =
                     PostLines
-                        ( LineRequest "1111" Debit 100000 Nothing Nothing Nothing (Just resourceRef) Nothing
-                            :| [LineRequest "2012" Credit 100000 Nothing Nothing Nothing Nothing Nothing]
+                        ( LineRequest "1111" Debit 100000 Nothing Nothing Nothing (Just resourceRef) Nothing []
+                            :| [LineRequest "2012" Credit 100000 Nothing Nothing Nothing Nothing Nothing []]
                         )
                 }
     d <-

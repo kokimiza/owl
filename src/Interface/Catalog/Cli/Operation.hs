@@ -124,6 +124,15 @@ data Done
     | TemplateDeactivated
     | TemplateReactivated
     | TemplateApplied
+    | DimensionAdded
+    | DimensionValueRecorded
+    | DimensionValueRevised
+    | DimensionStopped
+    | AxisRequirementRecorded
+    | LineRetagged
+    | DepartmentAdded
+    | DepartmentShut
+    | HierarchyAdopted
     | RecurringAdded
     | RecurringRepriced
     | RecurringEnded
@@ -239,6 +248,15 @@ doneText lang done shown = message (localeOf lang) ids
             TemplateDeactivated -> templateDeactivated
             TemplateReactivated -> templateReactivated
             TemplateApplied -> templateApplied
+            DimensionAdded -> dimensionAdded
+            DimensionValueRecorded -> dimensionValueRecorded
+            DimensionValueRevised -> dimensionValueRevised
+            DimensionStopped -> dimensionStopped
+            AxisRequirementRecorded -> axisRequirementRecorded
+            LineRetagged -> lineRetagged
+            DepartmentAdded -> departmentAdded
+            DepartmentShut -> departmentShut
+            HierarchyAdopted -> hierarchyAdopted
             RecurringAdded -> recurringAdded
             RecurringRepriced -> recurringRepriced
             RecurringEnded -> recurringEnded

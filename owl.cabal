@@ -594,6 +594,35 @@ library
         Application.Port.Management.DraftDueReversals
         Application.Command.Management.WithdrawReversal
         Application.Port.Management.WithdrawReversal
+        Application.Command.Management.RegisterDimension
+        Application.Port.Management.RegisterDimension
+        Application.Command.Management.AddDimensionValue
+        Application.Port.Management.AddDimensionValue
+        Application.Command.Management.ChangeDimensionValue
+        Application.Port.Management.ChangeDimensionValue
+        Application.Command.Management.DeactivateDimension
+        Application.Port.Management.DeactivateDimension
+        Application.Command.Management.RegisterDepartment
+        Application.Port.Management.RegisterDepartment
+        Application.Command.Management.CloseDepartment
+        Application.Port.Management.CloseDepartment
+        Application.Command.Management.AdoptHierarchy
+        Application.Port.Management.AdoptHierarchy
+        Application.Command.Management.RetagLine
+        Application.Port.Management.RetagLine
+        Application.Command.Chart.RequireAxis
+        Interface.Catalog.Management.Classification
+        Interface.Catalog.Failure.Classification
+        Interface.Controller.Management.LineTag
+        Interface.Cli.Operation.Type.Classification
+        Interface.Cli.Operation.Classification
+        Interface.Controller.Book.Operate.Classification
+        Interface.Cli.Listing.Classification
+        Interface.Controller.Book.Listing.Classification
+        Interface.Presenter.Management.Classification
+        Application.Port.Chart.RequireAxis
+        Application.Port.Resolve.Input.Classification
+        Application.Port.Resolve.Reference.Classification
         Application.Command.Master.ChangeOffice
         Application.Port.Master.ChangeOffice
         Application.Command.Master.SetPrimaryOffice
@@ -1684,6 +1713,17 @@ test-suite owl-test
         Interface.Controller.Contract.ScheduleSpec
         Interface.Controller.Contract.TimelineSpec
         Interface.Controller.Management.RecurringSpec
+        Interface.Controller.Management.ClassificationSpec
+        Support.Classification
+        Application.Command.Management.RetagLineSpec
+        Application.Command.Chart.RequireAxisSpec
+        Application.Command.Management.RegisterDimensionSpec
+        Application.Command.Management.AddDimensionValueSpec
+        Application.Command.Management.ChangeDimensionValueSpec
+        Application.Command.Management.DeactivateDimensionSpec
+        Application.Command.Management.RegisterDepartmentSpec
+        Application.Command.Management.CloseDepartmentSpec
+        Application.Command.Management.AdoptHierarchySpec
         Interface.Controller.Management.ForecastSpec
         Interface.Controller.Management.ReversalSpec
         Domain.Master.CounterpartySpec

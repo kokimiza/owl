@@ -16,6 +16,7 @@ where
 import Data.Bifunctor (first)
 import Data.Foldable (find)
 import Data.Map.Strict (Map)
+import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
@@ -23,6 +24,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import Application.Port.Resolve.Error
+import Application.Port.Resolve.Reference.Among (resolveAmong)
 import Domain.Book.Account
     ( AccountId
     , ChartState
@@ -41,10 +43,12 @@ import Domain.Management
     , departmentCode
     , departmentContent
     , departmentId
+    , findAllDepartments
     , findDepartmentsKnownAs
     )
 import Domain.Management.Tags (DepartmentId)
 import Domain.Shared.DateRange (DateRange, mkDateRange)
+import Domain.Shared.Id (HasPrefix (..), Kind (..))
 import Domain.Shared.Money (Currency (..), Positive, functionalMoney, mkPositive, parseCurrency)
 import Domain.Shared.Reason (Reason, mkReason)
 
@@ -101,9 +105,14 @@ resolveDateRange :: Day -> Day -> Either [RequestError] DateRange
 resolveDateRange start end = maybe (Left [InvalidDateRange start end]) Right (mkDateRange start end)
 
 
--- | 部門はコードまたは名称（前後の空白を除いて完全一致）で指定する。同名が複数あれば曖昧として拒否する。
+{- | 部門は短縮 ID（@DPT-@）か、コードまたは名称（前後の空白を除いて完全一致）で指定する。
+コード・名称を先に探し、同名が複数あれば曖昧として拒否する。
+-}
 resolveDepartment :: ManagementState -> Text -> Either [RequestError] DepartmentId
 resolveDepartment state raw = case findDepartmentsKnownAs raw state of
-    [] -> Left [UnknownDepartment (T.strip raw)]
+    []
+        | prefix (Proxy @'KDepartment) `T.isPrefixOf` T.toUpper (T.strip raw) ->
+            resolveAmong (map departmentId (findAllDepartments state)) (T.strip raw)
+        | otherwise -> Left [UnknownDepartment (T.strip raw)]
     [one] -> Right (departmentId one)
     many -> Left [AmbiguousDepartment (T.strip raw) (map (departmentCode . departmentContent) many)]

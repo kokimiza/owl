@@ -26,7 +26,8 @@ import Data.Text qualified as T
 
 import Application.Command.Error (AppError (..))
 import Application.Port.Resolve.Reference (displayEntryIn)
-import Domain.Book (BookError (..), BookState, bookChart, bookLedger)
+import Domain.Book (BookError (..), BookState, bookChart, bookLedger, bookManagement)
+import Domain.Management (departmentCode, departmentContent, departmentName, findDepartment)
 import Domain.Shared.Id (displayId)
 import Infrastructure.OpenBook
     ( ApprovalFailure (..)
@@ -38,6 +39,7 @@ import Infrastructure.OpenBook
     , passkeyProblem
     )
 import Interface.Catalog.Failure
+import Interface.Catalog.Failure.Classification (classificationExplanation, requirementExplanation)
 import Interface.Catalog.Failure.Contract (contractExplanation)
 import Interface.Catalog.Failure.Decision (decisionExplanation)
 import Interface.Catalog.Failure.Journal (journalExplanation)
@@ -75,6 +77,11 @@ labelsFor state =
                 sub : _ -> namedAccount (Account.subaccountCode sub) (Account.subaccountName sub)
                 [] -> displayId s
         , entryLabel = displayEntryIn (bookLedger state)
+        , departmentLabel = \i ->
+            maybe
+                (displayId i)
+                ((namedAccount <$> departmentCode <*> departmentName) . departmentContent)
+                (findDepartment i (bookManagement state))
         }
     where
         chart = bookChart state
@@ -83,7 +90,7 @@ labelsFor state =
 
 -- | 帳簿を開けていないときの表示（短縮 ID だけ）。
 plainLabels :: FailureLabels
-plainLabels = FailureLabels displayId displayId displayId
+plainLabels = FailureLabels displayId displayId displayId displayId
 
 
 presentFailure :: Language -> FailureLabels -> Failure -> Notice
@@ -119,7 +126,10 @@ presentFailure lang labels =
         contextExplanation = \case
             BookContractError e -> contractExplanation lang ruleName ruleName ruleName ruleName ruleName e
             BookDecisionError e -> decisionExplanation lang labels (ruleName e) e
-            BookManagementError e -> managementExplanation lang labels (ruleName e) e
+            BookManagementError e ->
+                managementExplanation lang labels (ruleName e) e
+                    <|> classificationExplanation lang labels (ruleName e) e
+            BookAccountError e -> requirementExplanation lang labels (ruleName e) e
             BookTaxError e -> taxExplanation lang (ruleName e) e
             BookTaxpayerError e@(Taxpayer.UnknownCondition c) -> unknownConditionExplanation lang (ruleName e) c
             BookPreservationError e@(Preservation.UnknownCondition c) -> unknownConditionExplanation lang (ruleName e) c

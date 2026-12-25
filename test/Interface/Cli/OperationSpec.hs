@@ -80,7 +80,7 @@ spec = describe "parseLaunch" $ do
                                     Regular
                                     (fromGregorian 2027 3 1)
                                     "d"
-                                    [ LineRequest "1111" Debit 500 Nothing Nothing Nothing Nothing Nothing
+                                    [ LineRequest "1111" Debit 500 Nothing Nothing Nothing Nothing Nothing []
                                     , LineRequest
                                         "2012"
                                         Credit
@@ -90,6 +90,7 @@ spec = describe "parseLaunch" $ do
                                         Nothing
                                         Nothing
                                         (Just "SUB-1")
+                                        []
                                     ]
                                     "r"
                                     Nothing

@@ -42,8 +42,8 @@ spec = describe "setSubaccountRequirement" $ do
         s <- withBankSubaccount
         let
             lines' sub =
-                [ LineRequest "1012" Debit 100 Nothing Nothing Nothing Nothing sub
-                , LineRequest "4001" Credit 100 Nothing Nothing Nothing Nothing Nothing
+                [ LineRequest "1012" Debit 100 Nothing Nothing Nothing Nothing sub []
+                , LineRequest "4001" Credit 100 Nothing Nothing Nothing Nothing Nothing []
                 ]
         requestErrors (createDraftJournal (envOn 3) s draftRequest {cjLines = lines' (Just "99")})
             `shouldBe` [UnknownSubaccountCode "1012" "99"]

@@ -41,6 +41,8 @@ data RequestError
       AmbiguousCounterpartyName Text [Text]
     | UnknownDepartment Text
     | AmbiguousDepartment Text [Text]
+    | -- | 一つの明細で同じ軸に二つ以上の割当。指定した値を示す
+      RepeatedAxis Text
     | InvalidTaxAmount Integer
     | InvalidClearingLine Int
     | ClearingRequiresPosted

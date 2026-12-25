@@ -1,0 +1,134 @@
+{
+  "dimensionsTitle": {
+    "text": "分析軸"
+  },
+  "noDimensions": {
+    "text": "分析軸はありません。拠点と部門はそのまま使えます。自分の軸は owl dim add で加えます。"
+  },
+  "dimensionHeading": {
+    "text": "{id}  {name}"
+  },
+  "dimensionStoppedOn": {
+    "text": "  使用停止：{reason}"
+  },
+  "noValues": {
+    "text": "  値はまだありません（owl dim value add）。"
+  },
+  "colId": {
+    "text": "ID"
+  },
+  "colCode": {
+    "text": "コード"
+  },
+  "colName": {
+    "text": "名称"
+  },
+  "colFrom": {
+    "text": "開始日"
+  },
+  "colTo": {
+    "text": "終了日"
+  },
+  "colAccount": {
+    "text": "科目"
+  },
+  "colAxis": {
+    "text": "軸"
+  },
+  "colRequirement": {
+    "text": "要否"
+  },
+  "colValue": {
+    "text": "割当"
+  },
+  "colAmount": {
+    "text": "金額（円）"
+  },
+  "colLines": {
+    "text": "明細数"
+  },
+  "colAbove": {
+    "text": "上の部門"
+  },
+  "colOffice": {
+    "text": "拠点"
+  },
+  "colDepartment": {
+    "text": "部門"
+  },
+  "colLine": {
+    "text": "明細"
+  },
+  "colBefore": {
+    "text": "変更前"
+  },
+  "colAfter": {
+    "text": "変更後"
+  },
+  "colReason": {
+    "text": "理由"
+  },
+  "requirementsTitle": {
+    "text": "科目ごとの要否（ここにない軸は任意）"
+  },
+  "requirementRequired": {
+    "text": "必須"
+  },
+  "requirementOptional": {
+    "text": "任意"
+  },
+  "requirementUnused": {
+    "text": "使わない"
+  },
+  "officeWord": {
+    "text": "拠点"
+  },
+  "departmentWord": {
+    "text": "部門"
+  },
+  "unassigned": {
+    "text": "（未割当）"
+  },
+  "totalsHeading": {
+    "text": "{account} の{axis}ごとの金額（{from} から {to} まで）"
+  },
+  "totalLine": {
+    "text": "合計：{amount} 円（元帳の科目の金額と一致）"
+  },
+  "notReconciled": {
+    "text": "集計が元帳と一致しないため、示しません。"
+  },
+  "reassignedTitle": {
+    "text": "確定した後の変更（上の金額は、いまの割当で集計）"
+  },
+  "departmentsTitle": {
+    "text": "{day} の部門"
+  },
+  "noDepartments": {
+    "text": "部門はありません。owl dept add で加えます。"
+  },
+  "hierarchyFrom": {
+    "text": "{day} から適用の階層：{reason}"
+  },
+  "noHierarchy": {
+    "text": "適用中の階層はありません。どの部門も明細に使えます。"
+  },
+  "outsideHierarchy": {
+    "text": "階層に入っていないため、明細に使えない部門（owl dept hierarchy adopt で入れます）：{names}"
+  },
+  "leafNote": {
+    "text": "明細には、下に部門を持たない部門だけを割り当てます。"
+  },
+  "rollupNote": {
+    "text": "上の部門の金額には、下の部門の金額を含みます。"
+  },
+  "restatedNote": {
+    "text": "{day} に適用の階層で組み替えた金額です。"
+  },
+  "asOfDateNote": {
+    "text": "明細ごとに、会計日に適用されていた階層で集計しています。"
+  },
+  "indentText": {
+    "text": "  "
+  }
+}

@@ -25,6 +25,7 @@ import Application.Command.Env
 import Application.Command.Error
 import Application.Command.Run
 import Application.Port.Resolve.Error (RequestError (..), Resolving, resolved)
+import Application.Port.Resolve.Input (AxisRequest (..), TagRequest (..), resolveLineTags)
 import Application.Port.Resolve.Reference
 import Application.Port.Resolve.Value
 import Application.Port.Transaction.RecordTransaction
@@ -37,10 +38,9 @@ import Domain.Book
     , bookEvidence
     , bookFacts
     , bookLedger
-    , bookManagement
     )
 import Domain.Book.TransactionService
-import Domain.Management.Tags (LineTags (..), emptyLineTags, withTaxAmount)
+import Domain.Management.Tags (LineTags (..), withTaxAmount)
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (failure, toEither)
@@ -140,7 +140,7 @@ recordTransaction env state request = do
                     failure [EmptyReason "recordReason"]
                 | otherwise -> resolved (resolveReason "recordReason" "取引入力画面から記録")
         resolveTxLine line =
-            ( \(account, subaccount) amount department tax ->
+            ( \(account, subaccount) amount tags tax ->
                 ResolvedLine (effectiveName line) $
                     Journal.LineInput {
                         Journal.liAccount = account
@@ -151,12 +151,14 @@ recordTransaction env state request = do
                         , Journal.liDueDate = tlDueDate line
                         , Journal.liMemo = tlMemo line
                         , Journal.liResource = Nothing
-                        , Journal.liTags = emptyLineTags {tagDepartment = department, tagTax = tax}
+                        , Journal.liTags = tags {tagTax = tax}
                         }
             )
                 <$> resolved accountOf
                 <*> resolved (resolveAmount (tlAmount line))
-                <*> traverse (resolved . resolveDepartment (bookManagement state)) (present (tlDepartment line))
+                <*> resolveLineTags
+                    state
+                    ([TagRequest DepartmentAxisRequest d | Just d <- [present (tlDepartment line)]] <> tlTags line)
                 <*> traverse (resolved . first (pure . InvalidTaxAmount) . withTaxAmount (tlAmount line)) (tlTax line)
             where
                 chart = bookChart state

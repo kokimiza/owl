@@ -41,8 +41,8 @@ expensed fact =
         drTreatment = Expense
         , drOutcome =
             PostLines
-                ( LineRequest "5110" Debit 100000 Nothing Nothing Nothing Nothing Nothing
-                    :| [LineRequest "2012" Credit 100000 Nothing Nothing Nothing Nothing Nothing]
+                ( LineRequest "5110" Debit 100000 Nothing Nothing Nothing Nothing Nothing []
+                    :| [LineRequest "2012" Credit 100000 Nothing Nothing Nothing Nothing Nothing []]
                 )
         , drReason = Just "少額のため費用処理"
         , drChange = Just ChangeNone
@@ -107,8 +107,8 @@ spec = describe "supersedeDecision" $ do
                                 drOutcome =
                                     AmendLines
                                         (how original)
-                                        ( LineRequest "1111" Debit 80000 Nothing Nothing Nothing Nothing Nothing
-                                            :| [LineRequest "2012" Credit 80000 Nothing Nothing Nothing Nothing Nothing]
+                                        ( LineRequest "1111" Debit 80000 Nothing Nothing Nothing Nothing Nothing []
+                                            :| [LineRequest "2012" Credit 80000 Nothing Nothing Nothing Nothing Nothing []]
                                         )
                                 }
                             (Just (JournalRequest "取得原価の訂正" True Nothing))

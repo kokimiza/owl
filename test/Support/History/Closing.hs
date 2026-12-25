@@ -167,8 +167,8 @@ closingSteps r paid = do
                     (capitalize acquisition) {
                         drOutcome =
                             PostLines
-                                ( LineRequest "1111" Debit 100000 Nothing Nothing Nothing (Just resource) Nothing
-                                    :| [LineRequest "2012" Credit 100000 Nothing Nothing Nothing Nothing Nothing]
+                                ( LineRequest "1111" Debit 100000 Nothing Nothing Nothing (Just resource) Nothing []
+                                    :| [LineRequest "2012" Credit 100000 Nothing Nothing Nothing Nothing Nothing []]
                                 )
                         }
                     (Just (JournalRequest "機材の購入" True Nothing))

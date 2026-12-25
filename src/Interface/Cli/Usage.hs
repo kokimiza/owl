@@ -194,6 +194,25 @@ commandForms = \case
         , "owl reconcile justify REC ITEM --kind timing|external|other --reason REASON [--book DIR]"
         , "owl reconcile confirm REC [--book DIR]"
         ]
+    Dim ->
+        [ "owl dim [list] [--book DIR]"
+        , "owl dim show AXIS --account ACCOUNT [--from DATE] [--to DATE] [--at TX] [--book DIR]"
+        , "owl dim add NAME [--book DIR]"
+        , "owl dim value add DIM --code CODE --name NAME --from DATE [--to DATE] [--book DIR]"
+        , "owl dim value change DIM VALUE --code CODE [--name NAME] [--from DATE] [--to DATE | --no-end] --reason REASON [--book DIR]"
+        , "owl dim value change DIM VALUE (--name NAME | --from DATE | --to DATE | --no-end) --reason REASON [--book DIR]"
+        , "owl dim stop DIM --reason REASON [--book DIR]"
+        , "owl dim require ACCOUNT AXIS required|optional|unused --reason REASON [--book DIR]"
+        , "owl dim retag JE/N --office OFF [--dept DPT] [--dim DIM=VALUE]... [--clear DIM]... --reason REASON [--book DIR]"
+        , "owl dim retag JE/N (--dept DPT | --dim DIM=VALUE | --clear AXIS) --reason REASON [--book DIR]"
+        ]
+    Dept ->
+        [ "owl dept [tree] [--as-of DATE] [--book DIR]"
+        , "owl dept show --account ACCOUNT [--from DATE] [--to DATE] [--restate DATE | --by-office] [--at TX] [--book DIR]"
+        , "owl dept add --code CODE --name NAME --from DATE [--book DIR]"
+        , "owl dept close DPT --on DATE --reason REASON [--book DIR]"
+        , "owl dept hierarchy adopt --from DATE (--parent DPT=DPT... | --top DPT...) --reason REASON [--book DIR]"
+        ]
     Recurring ->
         [ "owl recurring [--as-of DATE] [--book DIR]"
         , "owl recurring list [--as-of DATE] [--book DIR]"
@@ -415,7 +434,7 @@ commandForms = \case
 -- | 書き方の中で名前だけを示した部分の中身。
 usageTerms :: [(Text, Text)]
 usageTerms =
-    [ ("LINE", "ACCOUNT[:SUB]:dr|cr:JPY[:CP[:DUE]]")
+    [ ("LINE", "ACCOUNT[:SUB]:dr|cr:JPY[:CP[:DUE]][:AXIS=VALUE]...")
     , ("TARGET", "ORIGIN-LINE:RESOLVING-LINE=JPY")
     ,
         ( "CONDITIONS"

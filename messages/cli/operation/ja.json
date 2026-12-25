@@ -662,5 +662,32 @@
       "ids": "Text"
     },
     "text": "期首の取崩しの予定を取りやめました（元の仕訳は変わりません）：{ids}"
+  },
+  "dimensionAdded": {
+    "text": "分析軸を登録しました（値は owl dim value add で加えます）：{ids}"
+  },
+  "dimensionValueRecorded": {
+    "text": "値を加えました：{ids}"
+  },
+  "dimensionValueRevised": {
+    "text": "値を変えました。割り当てた明細はそのままです：{ids}"
+  },
+  "dimensionStopped": {
+    "text": "分析軸の使用を止めました。過去の割当は残ります：{ids}"
+  },
+  "axisRequirementRecorded": {
+    "text": "これから確定する仕訳の、軸の要否を決めました：{ids}"
+  },
+  "lineRetagged": {
+    "text": "割当を変えました。仕訳は変わりません：{ids}"
+  },
+  "departmentAdded": {
+    "text": "部門を登録しました：{ids}"
+  },
+  "departmentShut": {
+    "text": "部門を閉鎖しました。その日までの明細には使えます：{ids}"
+  },
+  "hierarchyAdopted": {
+    "text": "階層を採用しました。挙げなかった部門の位置は変わりません。適用開始日：{ids}"
   }
 }

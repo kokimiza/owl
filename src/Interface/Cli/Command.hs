@@ -43,6 +43,8 @@ data Command
     | Contract
     | DeadlinesCommand
     | Schedule
+    | Dim
+    | Dept
     | Recurring
     | Reversal
     | Forecast

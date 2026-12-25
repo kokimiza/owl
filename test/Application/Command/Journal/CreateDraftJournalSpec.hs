@@ -32,7 +32,7 @@ spec = describe "createDraftJournal" $ do
         let
             request =
                 draftRequest {
-                    cjLines = [LineRequest "9999" Debit 0 Nothing Nothing Nothing Nothing Nothing]
+                    cjLines = [LineRequest "9999" Debit 0 Nothing Nothing Nothing Nothing Nothing []]
                     , cjReason = ""
                     }
         requestErrors (createDraftJournal (envOn 2) s request)
@@ -42,7 +42,7 @@ spec = describe "createDraftJournal" $ do
         let
             request =
                 draftRequest {
-                    cjLines = [LineRequest "1111" Debit 1 Nothing Nothing Nothing (Just "AST-00000000") Nothing]
+                    cjLines = [LineRequest "1111" Debit 1 Nothing Nothing Nothing (Just "AST-00000000") Nothing []]
                     }
         requestErrors (createDraftJournal (envOn 2) s request) `shouldBe` [UnknownReference "AST-00000000"]
     it "FR-BOOK-004 J11 creates an opening entry, and it can be posted on the first day of the book" $ do

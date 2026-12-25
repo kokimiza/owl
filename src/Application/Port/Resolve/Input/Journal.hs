@@ -16,6 +16,7 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
 import Application.Port.Resolve.Error
+import Application.Port.Resolve.Input.Classification (TagRequest, resolveLineTags)
 import Application.Port.Resolve.Reference (resolveCounterparty, resolveLine, resolveResource)
 import Application.Port.Resolve.Value (resolveAccount, resolveAmount, resolveSubaccount)
 import Domain.Book (BookState, bookAssets, bookChart, bookCounterparties, bookLedger, bookYears)
@@ -23,7 +24,6 @@ import Domain.Book.Account (Side)
 import Domain.Clearing (AllocationInput (..), ClearingInput (..))
 import Domain.Decision (JournalTarget (..), Outcome (..), entriesToReverse)
 import Domain.Ledger.Journal (EntryId, EntryKind (..), LineInput (..), ReversalPlan (..))
-import Domain.Management.Tags (emptyLineTags)
 import Domain.Period.FiscalYear (findNextPeriodStart, findNextYearStart)
 
 
@@ -40,13 +40,15 @@ data LineRequest = LineRequest {
     -- ^ 資産計上・償却・処分の明細が対象とする資源
     , lrSubaccount :: Maybe Text
     -- ^ 補助科目。勘定科目の中のコードで指定する
+    , lrTags :: [TagRequest]
+    -- ^ 拠点・部門・分析軸への割当
     }
     deriving stock (Eq, Show)
 
 
 resolveLineInput :: BookState -> LineRequest -> Resolving LineInput
 resolveLineInput state request =
-    ( \(account, subaccount) money party resource ->
+    ( \(account, subaccount) money party resource tags ->
         LineInput {
             liAccount = account
             , liSubaccount = subaccount
@@ -56,13 +58,14 @@ resolveLineInput state request =
             , liDueDate = lrDueDate request
             , liMemo = lrMemo request
             , liResource = resource
-            , liTags = emptyLineTags
+            , liTags = tags
             }
     )
         <$> resolved accountOf
         <*> resolved (resolveAmount (lrAmount request))
         <*> traverse (resolved . resolveCounterparty (bookCounterparties state)) (lrCounterparty request)
         <*> traverse (resolved . resolveResource (bookAssets state)) (lrResource request)
+        <*> resolveLineTags state (lrTags request)
     where
         chart = bookChart state
         accountOf = do

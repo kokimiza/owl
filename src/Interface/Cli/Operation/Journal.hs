@@ -38,6 +38,7 @@ import Interface.Cli.Args
 import Interface.Cli.Operation.Type
 import Interface.Cli.Operation.Word
 import Interface.Controller.Form (yesNo)
+import Interface.Controller.Management.LineTag (tagRequestText)
 import Interface.Controller.Transaction.RecordTransaction (TransactionField (..))
 
 
@@ -171,7 +172,7 @@ addOperation args = do
         )
 
 
--- | 明細を画面の明細表の列（貸借|科目|金額|補助科目|部門|税区分|税込税抜|税額|支払期日|取引先|摘要）に並べる。
+-- | 明細を画面の明細表の列（貸借|科目|金額|補助科目|部門|税区分|税込税抜|税額|支払期日|取引先|摘要|分類）に並べる。
 transactionLine :: LineRequest -> Text
 transactionLine l =
     T.intercalate
@@ -187,4 +188,5 @@ transactionLine l =
         , maybe mempty T.show (lrDueDate l)
         , fromMaybe mempty (lrCounterparty l)
         , mempty
+        , T.intercalate (T.singleton listSeparator) (map tagRequestText (lrTags l))
         ]

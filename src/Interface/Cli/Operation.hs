@@ -11,6 +11,8 @@ module Interface.Cli.Operation
     , reportOperation
     , taxOperation
     , recurringOperation
+    , dimensionOperation
+    , departmentOperation
     , reversalOperation
     , clearOperation
     , reconcileOperation
@@ -44,6 +46,7 @@ where
 
 import Interface.Cli.Operation.Amend
 import Interface.Cli.Operation.Asset
+import Interface.Cli.Operation.Classification
 import Interface.Cli.Operation.Clearing
 import Interface.Cli.Operation.Compliance
 import Interface.Cli.Operation.Decision

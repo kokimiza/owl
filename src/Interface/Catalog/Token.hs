@@ -12,6 +12,9 @@ module Interface.Catalog.Token
     , roleTokens
     , sideTokens
     , taxTreatmentTokens
+    , assignmentSign
+    , axisTokens
+    , axisRequirementTokens
     , taxInclusiveTokens
     , contractKindTokens
     , RenewalChoice (..)
@@ -52,11 +55,15 @@ import Data.Text (Text)
 
 import Data.Text qualified as T
 
+import Application.Port.Resolve.Input (AxisRequest (..))
 import Domain.Book.Account (Side (..))
 import Domain.Book.Settings (EntityKind (..))
 import Domain.Contract (ContractKind (..))
 import Domain.Fact (FactKind (..))
-import Domain.Management.Tags (TaxTreatment (..))
+import Domain.Management.Tags
+    ( AxisRequirement (..)
+    , TaxTreatment (..)
+    )
 import Domain.Master.Counterparty (CounterpartyRole (..))
 import Domain.Policy (Treatment (..))
 
@@ -175,6 +182,21 @@ templateFieldSeparator = ':'
 -- | 展開のときに明細番号と金額を結ぶ区切り（@2=5000@）。
 amountAssignmentSeparator :: Char
 amountAssignmentSeparator = '='
+
+
+-- | 軸と値を結ぶ記号（@dept=営業@）。
+assignmentSign :: Text
+assignmentSign = "="
+
+
+-- | 標準の軸の語。ほかの語は、利用者の分析軸の名前として読む。
+axisTokens :: [(Text, AxisRequest)]
+axisTokens = [("office", OfficeAxisRequest), ("dept", DepartmentAxisRequest)]
+
+
+-- | 勘定科目ごとの、軸の要否の語。
+axisRequirementTokens :: [(Text, AxisRequirement)]
+axisRequirementTokens = [("required", AxisRequired), ("optional", AxisOptional), ("unused", AxisNotUsed)]
 
 
 -- | 区切りの後に置く空白。

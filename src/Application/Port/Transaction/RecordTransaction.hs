@@ -11,6 +11,7 @@ import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
+import Application.Port.Resolve.Input (TagRequest)
 import Domain.Book.Account (Side)
 import Domain.Fact (FactKind)
 import Domain.Management.Tags (LineTax)
@@ -29,6 +30,8 @@ data TransactionLineRequest = TransactionLineRequest {
     , tlTax :: Maybe LineTax
     , tlDueDate :: Maybe Day
     , tlMemo :: Maybe Text
+    , tlTags :: [TagRequest]
+    -- ^ 拠点・部門・分析軸への割当。部門の欄と両方に部門を書けば拒否する
     }
     deriving stock (Eq, Show)
 

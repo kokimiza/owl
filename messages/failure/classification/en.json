@@ -1,0 +1,249 @@
+{
+  "blankDimensionName": {
+    "what": {
+      "text": "The axis has no name."
+    },
+    "why": {
+      "text": "An axis is chosen by its name."
+    },
+    "fix": {
+      "text": "Enter a name."
+    }
+  },
+  "dimensionAlreadyInactive": {
+    "what": {
+      "$params": {
+        "id": "Text"
+      },
+      "text": "{id} is already out of use."
+    },
+    "why": {
+      "text": "An axis is stopped only once."
+    },
+    "fix": {
+      "text": "No action is needed."
+    }
+  },
+  "blankDimensionValueCode": {
+    "what": {
+      "text": "The value has no code."
+    },
+    "why": {
+      "text": "Values are kept apart by their codes."
+    },
+    "fix": {
+      "text": "Enter a code."
+    }
+  },
+  "blankDimensionValueName": {
+    "what": {
+      "text": "The value has no name."
+    },
+    "why": {
+      "text": "The name is shown in the totals."
+    },
+    "fix": {
+      "text": "Enter a name."
+    }
+  },
+  "duplicateDimensionValueCode": {
+    "what": {
+      "$params": {
+        "code": "Text"
+      },
+      "text": "The axis already has a value with the code {code}."
+    },
+    "why": {
+      "text": "Values of one axis are kept apart by their codes."
+    },
+    "fix": {
+      "text": "Use another code, or change the existing value (owl dim value change)."
+    }
+  },
+  "invalidDimensionValueDates": {
+    "what": {
+      "text": "The value ends before it starts."
+    },
+    "why": {
+      "text": "A value can be used from its first day to its last day."
+    },
+    "fix": {
+      "text": "Check --from and --to."
+    }
+  },
+  "blankDepartmentCode": {
+    "what": {
+      "text": "The department has no code."
+    },
+    "why": {
+      "text": "Departments are kept apart by their codes."
+    },
+    "fix": {
+      "text": "Enter a code."
+    }
+  },
+  "blankDepartmentName": {
+    "what": {
+      "text": "The department has no name."
+    },
+    "why": {
+      "text": "The name is shown in the totals."
+    },
+    "fix": {
+      "text": "Enter a name."
+    }
+  },
+  "duplicateDepartmentCode": {
+    "what": {
+      "$params": {
+        "code": "Text"
+      },
+      "text": "There is already a department with the code {code}."
+    },
+    "why": {
+      "text": "Departments are kept apart by their codes."
+    },
+    "fix": {
+      "text": "Use another code."
+    }
+  },
+  "departmentAlreadyClosed": {
+    "what": {
+      "$params": {
+        "department": "Text"
+      },
+      "text": "{department} is already closed."
+    },
+    "why": {
+      "text": "A department is closed only once."
+    },
+    "fix": {
+      "text": "No action is needed."
+    }
+  },
+  "invalidDepartmentDates": {
+    "what": {
+      "$params": {
+        "department": "Text"
+      },
+      "text": "{department} would close before it opened."
+    },
+    "why": {
+      "text": "A department can be used from the day it opened to the day it closed."
+    },
+    "fix": {
+      "text": "Check the date (owl dept shows when it opened)."
+    }
+  },
+  "hierarchyDuplicateDepartment": {
+    "what": {
+      "$params": {
+        "department": "Text"
+      },
+      "text": "{department} is placed twice."
+    },
+    "why": {
+      "text": "A department has one place in a hierarchy."
+    },
+    "fix": {
+      "text": "Name it once in --parent or --top."
+    }
+  },
+  "hierarchyCycle": {
+    "what": {
+      "$params": {
+        "department": "Text"
+      },
+      "text": "{department} would be under itself."
+    },
+    "why": {
+      "text": "Amounts are added up from the bottom to the top, so the hierarchy cannot go round."
+    },
+    "fix": {
+      "text": "Check which department is under which."
+    }
+  },
+  "hierarchyVersionExists": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "A hierarchy already starts on {day}."
+    },
+    "why": {
+      "text": "A past hierarchy is not rewritten; a change starts from another day."
+    },
+    "fix": {
+      "text": "Choose another day for --from."
+    }
+  },
+  "reassignEntryNotPosted": {
+    "what": {
+      "$params": {
+        "entry": "Text"
+      },
+      "text": "{entry} is not a posted entry in force."
+    },
+    "why": {
+      "text": "A draft can be edited directly, and a reversed entry is no longer counted."
+    },
+    "fix": {
+      "text": "For a draft, use owl journal edit-line."
+    }
+  },
+  "reassignLineNotFound": {
+    "what": {
+      "$params": {
+        "entry": "Text",
+        "line": "Text"
+      },
+      "text": "{entry} has no line {line}."
+    },
+    "why": {
+      "text": "A line is named by the entry and its number."
+    },
+    "fix": {
+      "text": "Check the number with owl show."
+    }
+  },
+  "reassignTagsUnchanged": {
+    "what": {
+      "$params": {
+        "entry": "Text",
+        "line": "Text"
+      },
+      "text": "Line {line} of {entry} is already assigned that way."
+    },
+    "why": {
+      "text": "Only a change is recorded."
+    },
+    "fix": {
+      "text": "No action is needed."
+    }
+  },
+  "invalidLineTags": {
+    "what": {
+      "text": "The assignment cannot be used on the accounting date of the entry."
+    },
+    "why": {
+      "text": "An office and a department must be open, a department must have none under it, and a value must be in its period."
+    },
+    "fix": {
+      "text": "Check them with owl dept --as-of, owl dim list and owl master office list."
+    }
+  },
+  "axisRequirementUnchanged": {
+    "what": {
+      "$params": {
+        "account": "Text"
+      },
+      "text": "{account} already has that requirement."
+    },
+    "why": {
+      "text": "Only a change is recorded."
+    },
+    "fix": {
+      "text": "No action is needed."
+    }
+  }
+}

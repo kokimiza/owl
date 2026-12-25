@@ -43,7 +43,7 @@
     "$params": {
       "label": "Text"
     },
-    "text": "{label}: not a line table (side|account|amount|sub-account|department|tax|tax-included/excluded|tax amount|due date|counterparty|memo, separated by ;)"
+    "text": "{label}: not a line table (side|account|amount|sub-account|department|tax|tax-included/excluded|tax amount|due date|counterparty|memo|assignments such as dept=NAME,office=OFF,AXIS=VALUE, separated by ;)"
   },
   "notClearingTargets": {
     "$params": {

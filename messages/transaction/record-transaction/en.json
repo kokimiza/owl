@@ -13,7 +13,7 @@
       "text": "Counterparty"
     },
     "lines": {
-      "text": "Journal lines (side|account|amount|sub-account|department|tax|included/excluded|tax amount|due date|counterparty|memo; lines separated by ;)"
+      "text": "Journal lines (side|account|amount|sub-account|department|tax|included/excluded|tax amount|due date|counterparty|memo|assignments such as dept=NAME,office=OFF,AXIS=VALUE; lines separated by ;)"
     },
     "evidence": {
       "text": "Evidence (IDs, comma-separated, optional)"

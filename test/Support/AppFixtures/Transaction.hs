@@ -43,7 +43,7 @@ import Support.AppFixtures.Env
 -- | 明細表の 1 行（補助科目・部門・税区分・支払期日・取引先・摘要なし）。
 simpleLine :: Side -> Text -> Integer -> TransactionLineRequest
 simpleLine side account amount =
-    TransactionLineRequest account Nothing side amount Nothing Nothing Nothing Nothing Nothing
+    TransactionLineRequest account Nothing side amount Nothing Nothing Nothing Nothing Nothing []
 
 
 -- | 機材 100,000 円を未払金で購入（UC-003 の縮小版）。

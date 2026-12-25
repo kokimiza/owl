@@ -5,6 +5,8 @@ module Interface.Cli.Listing.Type
     , Listing (..)
     , RecordQuery (..)
     , MasterTable (..)
+    , TotalsQuery (..)
+    , DepartmentBreakdown (..)
     , SubaccountScope (..)
     , ItemQuery (..)
     , StatementKind (..)
@@ -15,6 +17,7 @@ where
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
+import Application.Port.Resolve.Input (AxisRequest)
 import Domain.Book.Account (AccountType (..))
 import Query.ManagementView (ForecastSetting)
 import Query.ScheduleView (PaymentChoice)
@@ -82,6 +85,14 @@ data Listing
       Apportionments (Maybe Day) (Maybe Text)
     | -- | 一つの契約の期間配分（契約・番号・時点・書き出すファイル）
       ApportionmentOf Text (Maybe Int) (Maybe Day) (Maybe FilePath)
+    | -- | 分析軸とその値・科目ごとの軸の要否
+      DimensionList
+    | -- | ある科目の、軸ごとの金額
+      DimensionTotals AxisRequest TotalsQuery
+    | -- | ある日の部門と階層
+      DepartmentTree (Maybe Day)
+    | -- | ある科目の、部門ごとの金額（部門ごと・拠点と部門の組ごと）
+      DepartmentTotals DepartmentBreakdown TotalsQuery
     | -- | 定期取引の一覧と、処理していない回。基準の日
       RecurringList (Maybe Day)
     | -- | 一つの定期取引の条件と回ごとの仕訳
@@ -106,6 +117,21 @@ data Listing
     | LegalRules (Maybe Text)
     | EvidenceLocations Text
     | StorageDetail Text
+    deriving stock (Eq, Show)
+
+
+-- | 軸ごとの集計の条件：科目・期間・記録軸の時点（Tx かラベル）。
+data TotalsQuery = TotalsQuery {
+    totalsAccount :: Text
+    , totalsFrom :: Maybe Day
+    , totalsTo :: Maybe Day
+    , totalsAt :: Maybe Text
+    }
+    deriving stock (Eq, Show)
+
+
+-- | 部門の集計の仕方。上の部門へ寄せる階層は、明細の会計日のものか、ある日のものに組み替える。
+data DepartmentBreakdown = ByHierarchy (Maybe Day) | ByOfficeAndDepartment
     deriving stock (Eq, Show)
 
 
