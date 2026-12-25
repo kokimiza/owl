@@ -40,6 +40,8 @@ data MasterKey
     | -- | 契約書の証憑の紐付けと解除（FR-CTR-004）
       LinkEvidenceItem
     | UnlinkEvidenceItem
+    | -- | 返済の予定を開く（FR-SCH-009）
+      ScheduleItem
     | -- | 期限の完了記録と取消（FR-DLN-005）
       CompleteItem
     | MasterHelp

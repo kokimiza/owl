@@ -43,6 +43,7 @@ data Activity
     | SavingMaster
     | Searching
     | TracingGrounds
+    | DerivingSchedule
     | SigningIn
     | SigningOut
     deriving stock (Bounded, Enum, Eq, Show)
@@ -57,6 +58,7 @@ activityText lang = \case
     SavingMaster -> activitySavingMaster (localeOf lang)
     Searching -> activitySearching (localeOf lang)
     TracingGrounds -> activityTracingGrounds (localeOf lang)
+    DerivingSchedule -> activityDerivingSchedule (localeOf lang)
     SigningIn -> activitySigningIn (localeOf lang)
     SigningOut -> activitySigningOut (localeOf lang)
 
@@ -71,6 +73,7 @@ doneText lang = \case
     SavingMaster -> doneSavingMaster (localeOf lang)
     Searching -> doneSearching (localeOf lang)
     TracingGrounds -> doneTracingGrounds (localeOf lang)
+    DerivingSchedule -> doneDerivingSchedule (localeOf lang)
     SigningIn -> doneSigningIn (localeOf lang)
     SigningOut -> doneSigningOut (localeOf lang)
 

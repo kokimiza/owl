@@ -588,5 +588,85 @@
   },
   "brokenTerms": {
     "text": "記録した条件から予定表を計算できません。"
+  },
+  "timelineHeading": {
+    "text": "返済の予定"
+  },
+  "timelineTitle": {
+    "$params": {
+      "id": "Text",
+      "title": "Text"
+    },
+    "text": "{title}（{id}）"
+  },
+  "timelineNote": {
+    "text": "契約上の予定です。実際の入出金とは、まだ照合していません。"
+  },
+  "progressLabel": {
+    "text": "返済"
+  },
+  "progressValue": {
+    "$params": {
+      "percent": "Text"
+    },
+    "text": "{percent}%"
+  },
+  "earlierRow": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "経過 {count} 回"
+  },
+  "yearRow": {
+    "$params": {
+      "year": "Text",
+      "count": "Int"
+    },
+    "text": "{year}年 {count}回"
+  },
+  "changeRow": {
+    "$params": {
+      "day": "Text",
+      "what": "Text",
+      "reason": "Text"
+    },
+    "text": "┄ {day}  {what}（{reason}）"
+  },
+  "earlierDetail": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "期日を過ぎた {count} 回です。実際に支払われたかは、入出金と照合するまで分かりません。"
+  },
+  "yearDetail": {
+    "$params": {
+      "percent": "Text",
+      "balance": "Text"
+    },
+    "text": "この年の支払額のうち、利息は {percent}% です。年末の残りは {balance}です。"
+  },
+  "foldHint": {
+    "text": "Enter で各回を開く・閉じる。"
+  },
+  "recordTitle": {
+    "text": "この行のもとになった記録"
+  },
+  "noRecord": {
+    "text": "この行のもとになった記録が見つかりません。"
+  },
+  "noTerms": {
+    "$params": {
+      "title": "Text"
+    },
+    "text": "{title} には返済の条件がありません。owl contract terms で記録してください。"
+  },
+  "markNext": {
+    "text": "●"
+  },
+  "markOpen": {
+    "text": "▾"
+  },
+  "markClosed": {
+    "text": "▸"
   }
 }

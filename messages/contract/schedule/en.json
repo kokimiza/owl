@@ -588,5 +588,85 @@
   },
   "brokenTerms": {
     "text": "The schedule cannot be computed from the recorded terms."
+  },
+  "timelineHeading": {
+    "text": "Payments"
+  },
+  "timelineTitle": {
+    "$params": {
+      "id": "Text",
+      "title": "Text"
+    },
+    "text": "{title} ({id})"
+  },
+  "timelineNote": {
+    "text": "Planned from the terms. Not matched with actual payments yet."
+  },
+  "progressLabel": {
+    "text": "Repaid"
+  },
+  "progressValue": {
+    "$params": {
+      "percent": "Text"
+    },
+    "text": "{percent}%"
+  },
+  "earlierRow": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "{count} past"
+  },
+  "yearRow": {
+    "$params": {
+      "year": "Text",
+      "count": "Int"
+    },
+    "text": "{year}: {count}"
+  },
+  "changeRow": {
+    "$params": {
+      "day": "Text",
+      "what": "Text",
+      "reason": "Text"
+    },
+    "text": "┄ {day}  {what} ({reason})"
+  },
+  "earlierDetail": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "{count} due date(s) have passed. Whether they were paid is not known until they are matched with actual payments."
+  },
+  "yearDetail": {
+    "$params": {
+      "percent": "Text",
+      "balance": "Text"
+    },
+    "text": "Interest is {percent}% of the payments of the year. Balance at the end: {balance}."
+  },
+  "foldHint": {
+    "text": "Enter shows or hides each payment."
+  },
+  "recordTitle": {
+    "text": "The record behind this row"
+  },
+  "noRecord": {
+    "text": "The record behind this row was not found."
+  },
+  "noTerms": {
+    "$params": {
+      "title": "Text"
+    },
+    "text": "{title} has no repayment terms. Record them with owl contract terms."
+  },
+  "markNext": {
+    "text": "●"
+  },
+  "markOpen": {
+    "text": "▾"
+  },
+  "markClosed": {
+    "text": "▸"
   }
 }

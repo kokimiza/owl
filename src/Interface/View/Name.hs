@@ -14,6 +14,7 @@ data Name
     | HelpList
     | FinanceList
     | ExplainList
+    | TimelineList
     | FilterField
     | ManagementList
     | ManagementChart

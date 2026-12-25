@@ -41,6 +41,7 @@ data HelpScreen
     | ManagementHelpScreen
     | ExportHelpScreen
     | ExplainHelpScreen
+    | ScheduleHelpScreen
     deriving stock (Bounded, Enum, Eq, Ord, Show)
 
 

@@ -161,6 +161,9 @@
     },
     "title": {
       "text": "ヘルプ：キー操作"
+    },
+    "schedule": {
+      "text": "返済の予定"
     }
   },
   "journal": {
@@ -358,6 +361,9 @@
     },
     "unlinkEvidence": {
       "text": "証憑の紐付け解除"
+    },
+    "schedule": {
+      "text": "返済の予定"
     }
   },
   "settings": {
@@ -413,6 +419,38 @@
     },
     "valuePrevious": {
       "text": "前の選択肢"
+    }
+  },
+  "schedule": {
+    "back": {
+      "text": "戻る"
+    },
+    "fold": {
+      "text": "開く・閉じる"
+    },
+    "help": {
+      "text": "ヘルプ"
+    },
+    "next": {
+      "text": "次へ"
+    },
+    "nextDue": {
+      "text": "次の期日"
+    },
+    "pageNext": {
+      "text": "次ページ"
+    },
+    "pagePrevious": {
+      "text": "前ページ"
+    },
+    "previous": {
+      "text": "前へ"
+    },
+    "quit": {
+      "text": "終了"
+    },
+    "record": {
+      "text": "記録"
     }
   }
 }

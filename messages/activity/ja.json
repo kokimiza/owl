@@ -26,6 +26,9 @@
     },
     "signingOut": {
       "text": "サインアウト中"
+    },
+    "derivingSchedule": {
+      "text": "返済の予定を計算しています"
     }
   },
   "elapsed": {
@@ -58,6 +61,9 @@
     },
     "signingOut": {
       "text": "サインアウト"
+    },
+    "derivingSchedule": {
+      "text": "返済の予定の計算"
     }
   },
   "found": {

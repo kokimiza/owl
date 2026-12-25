@@ -5,13 +5,17 @@
 -}
 module Interface.Controller.History.Manage
     ( runHistory
+    , recordedLines
     )
 where
 
+import Data.Bifunctor (bimap)
 import Data.Maybe (fromMaybe, isNothing)
+import Data.Text (Text)
 import Data.Time.Clock (getCurrentTime)
 import Data.Time.LocalTime
-    ( getTimeZone
+    ( TimeZone
+    , getTimeZone
     , getZonedTime
     , localDay
     , zonedTimeToLocalTime
@@ -20,11 +24,14 @@ import Data.Time.LocalTime
 import Data.UUID.Types (UUID)
 
 import Data.Text qualified as T
+import Data.UUID.Types qualified as UUID
 
 import Application.Command.History.AttachLabel (attachLabel)
 import Application.Port.History.AttachLabel (AttachLabelRequest (..))
 import Domain.Book (bookLabels, bookTransactionIds)
+import Domain.Book.Transaction (TxHeader (txId))
 import Domain.Label (allLabels)
+import Domain.Shared.Id (Id (..), Kind (KTx))
 import Infrastructure.OpenBook
 import Interface.Catalog.Cli.History (HistoryText (NoBook), historyText)
 import Interface.Catalog.Language (Language)
@@ -36,7 +43,9 @@ import Interface.Presenter.Failure (labelsFor, presentFailure)
 import Interface.Presenter.History.Diff (presentDiff, presentDiffError)
 import Interface.Presenter.History.Label (presentAttached, presentLabels)
 import Interface.Presenter.History.Log
-    ( logFormat
+    ( LogFormat
+    , logFormat
+    , presentEntry
     , presentLog
     , presentLogError
     , presentReferenceError
@@ -44,7 +53,7 @@ import Interface.Presenter.History.Log
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Query.ActorView (subjectView)
 import Query.Diff (semanticDiff)
-import Query.Log (mentionedIds, transactionLog)
+import Query.Log (LogEntry, mentionedIds, transactionLog)
 import Query.Reference (resolveReference)
 
 
@@ -62,16 +71,7 @@ run :: Language -> OpenBook -> HistoryAction -> IO Outcome
 run lang book = \case
     LogAction target -> do
         zone <- getCurrentTime >>= getTimeZone
-        pure
-            ( either
-                (failed . pure . presentLogError lang known)
-                ( success
-                    . presentLog
-                        lang
-                        (logFormat zone known (mentionedIds history) (subjectText lang . subjectView (openedState book)))
-                )
-                (transactionLog (openedAuthors book) target history)
-            )
+        pure (either (failed . pure) success (logLines presentLog lang zone book target))
     LabelListAction -> pure (success (presentLabels lang known (allLabels (bookLabels state))))
     LabelAttachAction name tx ->
         runUseCase book (\env s -> attachLabel env s (AttachLabelRequest name tx)) >>= \case
@@ -107,3 +107,31 @@ run lang book = \case
         known = bookTransactionIds state
         success shown = Outcome (Notice Succeeded shown) 0
         failed shown = Outcome (Notice Failed shown) 1
+
+
+-- | 変更履歴の行（全部か、識別子を指定した分）。
+logLines
+    :: (Language -> LogFormat -> [LogEntry] -> [Text])
+    -> Language
+    -> TimeZone
+    -> OpenBook
+    -> Maybe Text
+    -> Either Text [Text]
+logLines present lang zone book target =
+    bimap
+        (presentLogError lang known)
+        ( present
+            lang
+            (logFormat zone known (mentionedIds history) (subjectText lang . subjectView (openedState book)))
+        )
+        (transactionLog (openedAuthors book) target history)
+    where
+        history = openedTxHistory book
+        known = map (txId . fst) history
+
+
+-- | 一つの Tx の記録：いつ・誰が・何を・なぜ。
+recordedLines :: Language -> TimeZone -> OpenBook -> Id 'KTx -> [Text]
+recordedLines lang zone book (Id tx) = either pure id (logLines entryOnly lang zone book (Just (UUID.toText tx)))
+    where
+        entryOnly said = foldMap . presentEntry said

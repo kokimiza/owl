@@ -599,6 +599,7 @@ library
         Interface.View.Preferences.Settings
         Interface.View.Search.Explore
         Interface.View.Traceability.Browse
+        Interface.View.Contract.Timeline
         Interface.Catalog.Token
         Interface.Controller.Form
         Interface.Controller.Book.CreateBook
@@ -691,6 +692,7 @@ library
         Interface.Catalog.Contract.Schedule
         Interface.Catalog.Failure.Contract
         Interface.Presenter.Contract.Schedule
+        Interface.Presenter.Contract.Timeline
         Interface.Maintenance
         Interface.Controller.Evidence.Originals
         Interface.Controller.Evidence.Fetch
@@ -719,6 +721,7 @@ library
         Interface.Presenter.Export.Wizard
         Interface.View.Export.Wizard
         Interface.Controller.Traceability.Browse
+        Interface.Controller.Contract.Timeline
         Interface.Controller.Traceability.Explain
         Interface.Presenter.Traceability.Explain
         Interface.Catalog.Book.Maintenance
@@ -800,6 +803,7 @@ test-suite owl-test
         Support.ApprovalBook
         Support.FakeS3
         Support.History
+        Support.LoanView
         Support.Loan
         Support.SourceFiles
         Support.Platform
@@ -979,6 +983,7 @@ test-suite owl-test
         Query.ScheduleViewSpec
         Interface.Cli.LoanSpec
         Interface.Controller.Contract.ScheduleSpec
+        Interface.Controller.Contract.TimelineSpec
         Domain.Master.CounterpartySpec
         Domain.Master.JournalTemplateSpec
         Domain.DeadlineSpec

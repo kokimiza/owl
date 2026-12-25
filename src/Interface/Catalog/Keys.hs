@@ -19,6 +19,7 @@ module Interface.Catalog.Keys
     , lookupKeys
     , exploreKeys
     , explainKeys
+    , timelineKeys
     , hintLine
     , helpTitleText
     , helpCloseText
@@ -38,6 +39,7 @@ import Data.Text qualified as T
 import Graphics.Vty qualified as Vty
 
 import Interface.Catalog.Language (Language, localeOf)
+import Interface.Controller.Contract.Timeline (TimelineKey (..))
 import Interface.Controller.Export.Wizard (WizardKey (..))
 import Interface.Controller.Finance.FinanceList (FinanceKey (..))
 import Interface.Controller.Form (FormKey (..))
@@ -277,6 +279,7 @@ masterKeys lang tab = ScreenKeys keys say
             ApplyItem -> on [TemplatesTab] 'a'
             LinkEvidenceItem -> on [ContractsTab] 'l'
             UnlinkEvidenceItem -> on [ContractsTab] 'u'
+            ScheduleItem -> on [ContractsTab] 's'
             CompleteItem -> on [DeadlinesTab] 'c'
             MasterHelp -> [bind '?']
             CloseMaster -> [bind Vty.KEsc, masterKey]
@@ -300,6 +303,7 @@ masterKeys lang tab = ScreenKeys keys say
             ApplyItem -> masterApplyTemplate locale
             LinkEvidenceItem -> masterLinkEvidence locale
             UnlinkEvidenceItem -> masterUnlinkEvidence locale
+            ScheduleItem -> masterSchedule locale
             CompleteItem -> masterCompleteDeadline locale
             MasterHelp -> masterHelp locale
             CloseMaster -> masterBack locale
@@ -396,6 +400,34 @@ explainKeys lang = ScreenKeys keys say
             ExplainQuit -> explainQuit locale
 
 
+timelineKeys :: Language -> ScreenKeys TimelineKey
+timelineKeys lang = ScreenKeys keys say
+    where
+        locale = localeOf lang
+        keys = \case
+            TimelinePrevious -> [bind Vty.KUp, bind 'k']
+            TimelineNext -> [bind Vty.KDown, bind 'j']
+            TimelinePagePrevious -> [bind Vty.KPageUp]
+            TimelinePageNext -> [bind Vty.KPageDown]
+            TimelineFold -> [bind Vty.KEnter]
+            TimelineNextDue -> [bind 'n']
+            TimelineRecord -> [bind 't']
+            TimelineHelp -> [bind '?']
+            TimelineBack -> [bind Vty.KEsc]
+            TimelineQuit -> [bind 'q']
+        say = \case
+            TimelinePrevious -> schedulePrevious locale
+            TimelineNext -> scheduleNext locale
+            TimelinePagePrevious -> schedulePagePrevious locale
+            TimelinePageNext -> schedulePageNext locale
+            TimelineFold -> scheduleFold locale
+            TimelineNextDue -> scheduleNextDue locale
+            TimelineRecord -> scheduleRecord locale
+            TimelineHelp -> scheduleHelp locale
+            TimelineBack -> scheduleBack locale
+            TimelineQuit -> scheduleQuit locale
+
+
 -- | 選んだ記録の説明を開くキー（どの一覧でも同じ）。
 explainKey :: Binding
 explainKey = bind 'x'
@@ -446,6 +478,7 @@ helpSections lang current =
             , (ManagementHelpScreen, helpManagement locale, entries (managementKeys lang))
             , (ExportHelpScreen, helpExport locale, entries (wizardKeys lang))
             , (ExplainHelpScreen, helpExplain locale, entries (explainKeys lang))
+            , (ScheduleHelpScreen, helpSchedule locale, entries (timelineKeys lang))
             ]
         entries :: (Bounded k, Enum k, Ord k, Show k) => ScreenKeys k -> [(Text, Text)]
         entries keys =

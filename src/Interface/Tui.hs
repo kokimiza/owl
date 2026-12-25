@@ -86,12 +86,20 @@ import Domain.Actor (ActorId)
 import Domain.Actor.Approval (ActorClaim (Registered, SignedIn))
 import Domain.Book (BookState, bookIdentity, bookManagement)
 import Domain.Book.Settings (BookInput (..), bookContents)
+import Domain.Book.Transaction (TxHeader (txId))
+import Domain.Contract (contractContent, contractId, contractTitle)
 import Domain.Management (budgetEditions, budgetId, findAllBudgets)
 import Domain.Shared.Actor (Actor (..), claimedActor, declaredUser)
-import Domain.Shared.Id (Id (..), parseId)
+import Domain.Shared.Id (Id (..), Kind (KTx), parseId)
 import Infrastructure.OpenBook
 import Interface.Catalog.Activity (Activity (..))
 import Interface.Catalog.Actor.Phone (PhoneText (..), phoneText)
+import Interface.Catalog.Contract.Schedule
+    ( sayNoRecord
+    , sayNoTerms
+    , sayRecordTitle
+    , sayTimelineHeading
+    )
 import Interface.Catalog.Export.Wizard
     ( WizardText (..)
     , defaultDestinationName
@@ -119,6 +127,7 @@ import Interface.Catalog.Keys
     , managementKeys
     , masterKeys
     , settingsKeys
+    , timelineKeys
     , wizardKeys
     )
 import Interface.Catalog.Language (Language)
@@ -129,6 +138,7 @@ import Interface.Catalog.Traceability.Explain (explainHeadingText)
 import Interface.Cli (LaunchError (..), Misuse (..), defaultExploreLimit)
 import Interface.Controller.Book.CreateBook (bookFields, bookUseCase)
 import Interface.Controller.Book.Recovery (recoveryFields)
+import Interface.Controller.Contract.Timeline
 import Interface.Controller.Export.Wizard
     ( WizardKey (..)
     , WizardState (..)
@@ -139,6 +149,7 @@ import Interface.Controller.Export.Wizard
     )
 import Interface.Controller.Finance.FinanceList
 import Interface.Controller.Form (FormKey (..))
+import Interface.Controller.History.Manage (recordedLines)
 import Interface.Controller.Journal.JournalList (JournalKey (..))
 import Interface.Controller.Journal.ReverseJournal (reversalFields)
 import Interface.Controller.Keys
@@ -196,6 +207,12 @@ import Interface.Presenter.Actor.Phone
     , presentSubject
     )
 import Interface.Presenter.Book.Maintenance (Outcome (outcomeNotice))
+import Interface.Presenter.Contract.Timeline
+    ( TimelineRow (..)
+    , TimelineScreen (tlRows)
+    , presentTimeline
+    , timelineRows
+    )
 import Interface.Presenter.Export.Export (presentExportFileError, presentExportWarnings)
 import Interface.Presenter.Export.Wizard (WizardScreen (..), presentWizard)
 import Interface.Presenter.Failure
@@ -217,7 +234,7 @@ import Interface.Presenter.Journal.JournalList
 import Interface.Presenter.Management.Budget (ManagementScreen (..), presentManagement)
 import Interface.Presenter.Master.Lookup (LookupItem (..), LookupScreen (..), presentLookup)
 import Interface.Presenter.Master.MasterList
-    ( MasterItem
+    ( MasterItem (ContractItem)
     , MasterRow (..)
     , MasterScreen (..)
     , presentMaster
@@ -249,6 +266,7 @@ import Interface.Presenter.Traceability.Explain
     )
 import Interface.Presenter.Transaction.RecordTransaction (presentTransactionConfirmation)
 import Interface.View.Actor.Phone (drawPhone)
+import Interface.View.Contract.Timeline (drawTimeline)
 import Interface.View.Export.Wizard (drawWizard)
 import Interface.View.Finance.FinanceList (drawFinance)
 import Interface.View.Form (belowField, drawForm, withPreface)
@@ -267,6 +285,7 @@ import Interface.View.Theme (attributes, borderStyleFor)
 import Interface.View.Traceability.Browse (drawBrowse)
 import Paths_owl (version)
 import Query.ActorView (ActorView (..), CredentialView (..), actorViews, subjectView)
+import Query.ContractView (ContractRow (rowContract))
 import Query.ExploratorySearch
     ( ExploreUnavailable (..)
     , SearchDocument
@@ -284,6 +303,7 @@ import Query.NetworkPulse
     , loseEngine
     , observe
     )
+import Query.ScheduleView (scheduleViews, viewContract, viewLines)
 import Query.Traceability (TraceProjection, projectTrace)
 
 import Interface.View.Retro qualified as Retro
@@ -324,6 +344,8 @@ data Mode where
     Exporting :: WizardState -> Editor Text Name -> Mode
     -- | 説明の画面：帳簿の関係・通った対象・戻る画面。
     Explaining :: TraceProjection -> Trail -> Mode -> Mode
+    -- | 返済の予定の画面：予定と開いたまとまり・選んだ行、戻る画面。
+    Scheduling :: Timeline [Text] -> Mode -> Mode
     -- | 絞り込みの入力（対象と欄）。
     Filtering :: FilterTarget -> Editor Text Name -> Mode
     -- | 確認画面：確定（承認）する下書きの短縮 ID と戻り先。
@@ -497,6 +519,7 @@ helpScreenOf = \case
     Filling {} -> FormHelpScreen
     Exploring {} -> ExploreHelpScreen
     Explaining {} -> ExplainHelpScreen
+    Scheduling {} -> ScheduleHelpScreen
     ConfirmingForm {} -> FormHelpScreen
     Filtering _ _ -> JournalHelpScreen
     Confirming _ back -> helpScreenOf back
@@ -505,6 +528,10 @@ helpScreenOf = \case
 explained :: Tui -> TraceProjection -> Trail -> [ExplainRow]
 explained t projection (Trail ((subject, _) :| _)) =
     presentExplainRows (language t) (bookState t) projection subject
+
+
+txIds :: Tui -> [Id 'KTx]
+txIds t = [txId header | (header, _) <- openedTxHistory (openedBook t)]
 
 
 master :: Tui -> MasterTab -> MasterScreen
@@ -620,6 +647,22 @@ draw t =
                 [drawWizard theme (wizard t state editor) (wzRow state) editor (notice t)]
             Explaining projection trail@(Trail ((_, row) :| _)) _ ->
                 [drawBrowse theme (explainHeadingText lang) (explained t projection trail) row (notice t)]
+            Scheduling timeline _ ->
+                let
+                    screen =
+                        presentTimeline lang (bookState t) (txIds t) (timelineSchedule timeline) (timelineOpened timeline)
+                    detail = foldMap tlDetail (take 1 (drop (timelineSelected timeline) (tlRows screen)))
+                in
+                    [ drawTimeline
+                        theme
+                        screen
+                        ( case timelineRecord timeline of
+                            Just record -> (sayRecordTitle lang, record)
+                            Nothing -> (T.concat (take 1 detail), drop 1 detail)
+                        )
+                        (timelineSelected timeline)
+                        (notice t)
+                    ]
             Filtering _ editor ->
                 [ vBox
                     [ sectionHeading (borderStyleFor theme) (filterLabelText lang)
@@ -700,6 +743,7 @@ draw t =
             Setting row draft -> [settingsTitle (presentSettings (actorNames t) row draft)]
             Exploring {} -> crumbs Browsing <> [titleText lang]
             Explaining _ _ back -> crumbs back <> [explainHeadingText lang]
+            Scheduling _ back -> crumbs back <> [sayTimelineHeading lang]
             ConfirmingForm kind back _ _ _ -> crumbs (backMode back) <> [formTitle lang kind]
             ViewingFinance tab _ -> [financeTitle (finance t tab)]
             ViewingManagement tab _ selection -> [msTitle (management t tab selection)]
@@ -723,6 +767,7 @@ draw t =
             Viewing tab _ -> masterHelp (master t tab)
             Exploring {} -> hintLine (keyHints (exploreKeys lang))
             Explaining {} -> hintLine (keyHints (explainKeys lang))
+            Scheduling {} -> hintLine (keyHints (timelineKeys lang))
             ConfirmingForm {} -> confirmApproveText lang
             ViewingFinance tab _ -> financeHelp (finance t tab)
             ViewingManagement tab _ selection -> msHelp (management t tab selection)
@@ -787,6 +832,7 @@ handle event = do
         (Viewing tab row, VtyEvent (Vty.EvKey key [])) -> viewing t tab row key
         (Exploring editor header hits chosen, VtyEvent (Vty.EvKey key mods)) -> exploring t editor header hits chosen key mods
         (Explaining projection trail back, VtyEvent (Vty.EvKey key [])) -> explaining t projection trail back key
+        (Scheduling timeline back, VtyEvent (Vty.EvKey key [])) -> scheduling t timeline back key
         (ConfirmingForm kind back ring fields _confirmLines, VtyEvent (Vty.EvKey key [])) -> confirmingForm t kind back ring fields key
         (ViewingFinance tab row, VtyEvent (Vty.EvKey key [])) -> viewingFinance t tab row key
         (ViewingManagement tab row selection, VtyEvent (Vty.EvKey key [])) ->
@@ -1078,6 +1124,51 @@ handle event = do
             where
                 lines' = explained t projection trail
                 move step = put t {mode = Explaining projection (moveTrail step lines' trail) back}
+        -- 予定は Tx の履歴（記録した Tx の対応付け）から作るので、遷移として待つ
+        openSchedule t contract = transitWith t DerivingSchedule do
+            let
+                found =
+                    [ view
+                    | view <- scheduleViews (today t) Nothing (openedTxHistory (openedBook t)) (bookState t)
+                    , contractId (viewContract view) == contractId contract
+                    ]
+            _ <- evaluate (length (foldMap (either (const []) id . viewLines) found))
+            pure . (,Nothing) $ \current -> case found of
+                view : _ ->
+                    current {
+                        mode =
+                            Scheduling
+                                (startTimeline (timelineRows (language current) (txIds current) view) view)
+                                (mode current)
+                        , notice = Nothing
+                        }
+                [] ->
+                    current {
+                        notice =
+                            Just (Notice Failed [sayNoTerms (language current) (contractTitle (contractContent contract))])
+                        }
+        scheduling t timeline back key = void $ dispatch (timelineKeys (language t)) key [] \case
+            TimelinePrevious -> move (-1)
+            TimelineNext -> move 1
+            TimelinePagePrevious -> move (-10)
+            TimelinePageNext -> move 10
+            TimelineFold -> put t {mode = Scheduling (foldTimeline shownRows timeline) back}
+            TimelineNextDue -> put t {mode = Scheduling (seekNextDue rowsOf timeline) back}
+            TimelineRecord -> case take 1 (drop (timelineSelected timeline) shownRows) >>= foldMap pure . tlRecordedIn of
+                [] -> put t {mode = Scheduling (showRecord [sayNoRecord lang] timeline) back}
+                tx : _ -> transitWith t TracingGrounds do
+                    let
+                        shownRecord = recordedLines lang (timeZone t) (openedBook t) tx
+                    _ <- evaluate (sum (map T.length shownRecord))
+                    pure (\current -> current {mode = Scheduling (showRecord shownRecord timeline) back}, Nothing)
+            TimelineHelp -> put t {helpOpen = True}
+            TimelineBack -> put t {mode = back, notice = Nothing}
+            TimelineQuit -> halt
+            where
+                lang = language t
+                rowsOf = timelineRows lang (txIds t) (timelineSchedule timeline)
+                shownRows = rowsOf (timelineOpened timeline)
+                move step = put t {mode = Scheduling (moveTimeline step shownRows timeline) back}
         exploring t editor header hits chosen key mods = do
             handled <- dispatch (exploreKeys lang) key mods \case
                 CloseExplore -> put t {mode = Browsing, notice = Nothing}
@@ -1138,6 +1229,9 @@ handle event = do
             MasterHelp -> put t {helpOpen = True}
             CloseMaster -> put t {mode = Browsing, notice = Nothing}
             QuitFromMaster -> halt
+            ScheduleItem -> case itemAt screen row of
+                Just (ContractItem _ shownContract _) -> openSchedule t (rowContract shownContract)
+                _ -> pure ()
             -- 編集の操作：選んだ行の項目の入力欄を開き、閉じたらこの行に戻る（FR-MST-008）
             action -> case masterForm (today t) tab (itemAt screen row) action of
                 Just (Opening kind fields) -> put t {mode = fillOut kind (ToMaster tab row) fields, notice = Nothing}

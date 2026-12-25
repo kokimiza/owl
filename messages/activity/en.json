@@ -26,6 +26,9 @@
     },
     "signingOut": {
       "text": "Signing out"
+    },
+    "derivingSchedule": {
+      "text": "working out the schedule"
     }
   },
   "elapsed": {
@@ -61,6 +64,9 @@
     },
     "signingOut": {
       "text": "Signing out"
+    },
+    "derivingSchedule": {
+      "text": "schedule"
     }
   },
   "found": {

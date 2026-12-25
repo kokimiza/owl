@@ -116,6 +116,23 @@ module Interface.Catalog.Contract.Schedule
     , sayNoPayment
     , sayTriedOnly
     , sayBrokenTerms
+    , sayTimelineHeading
+    , sayTimelineTitle
+    , sayTimelineNote
+    , sayProgressLabel
+    , sayProgressValue
+    , sayEarlierRow
+    , sayYearRow
+    , sayChangeRow
+    , sayEarlierDetail
+    , sayYearDetail
+    , sayFoldHint
+    , sayRecordTitle
+    , sayNoRecord
+    , sayNoTerms
+    , sayMarkNext
+    , sayMarkOpen
+    , sayMarkClosed
     , dayText
     , percentText
     , decimalText
@@ -654,3 +671,75 @@ dayText lang day = dayOfWeek locale (T.show day) (name locale)
 
 sayBrokenTerms :: Language -> Text
 sayBrokenTerms lang = brokenTerms (localeOf lang)
+
+
+sayTimelineHeading :: Language -> Text
+sayTimelineHeading lang = timelineHeading (localeOf lang)
+
+
+-- | 引数：id・title
+sayTimelineTitle :: Language -> Text -> Text -> Text
+sayTimelineTitle lang p0 p1 = timelineTitle (localeOf lang) p0 p1
+
+
+sayTimelineNote :: Language -> Text
+sayTimelineNote lang = timelineNote (localeOf lang)
+
+
+sayProgressLabel :: Language -> Text
+sayProgressLabel lang = progressLabel (localeOf lang)
+
+
+sayProgressValue :: Language -> Text -> Text
+sayProgressValue lang p0 = progressValue (localeOf lang) p0
+
+
+sayEarlierRow :: Language -> Int -> Text
+sayEarlierRow lang p0 = earlierRow (localeOf lang) p0
+
+
+-- | 引数：count・year
+sayYearRow :: Language -> Int -> Text -> Text
+sayYearRow lang p0 p1 = yearRow (localeOf lang) p0 p1
+
+
+-- | 引数：day・reason・what
+sayChangeRow :: Language -> Text -> Text -> Text -> Text
+sayChangeRow lang p0 p1 p2 = changeRow (localeOf lang) p0 p1 p2
+
+
+sayEarlierDetail :: Language -> Int -> Text
+sayEarlierDetail lang p0 = earlierDetail (localeOf lang) p0
+
+
+-- | 引数：balance・percent
+sayYearDetail :: Language -> Text -> Text -> Text
+sayYearDetail lang p0 p1 = yearDetail (localeOf lang) p0 p1
+
+
+sayFoldHint :: Language -> Text
+sayFoldHint lang = foldHint (localeOf lang)
+
+
+sayRecordTitle :: Language -> Text
+sayRecordTitle lang = recordTitle (localeOf lang)
+
+
+sayNoRecord :: Language -> Text
+sayNoRecord lang = noRecord (localeOf lang)
+
+
+sayNoTerms :: Language -> Text -> Text
+sayNoTerms lang p0 = noTerms (localeOf lang) p0
+
+
+sayMarkNext :: Language -> Text
+sayMarkNext lang = markNext (localeOf lang)
+
+
+sayMarkOpen :: Language -> Text
+sayMarkOpen lang = markOpen (localeOf lang)
+
+
+sayMarkClosed :: Language -> Text
+sayMarkClosed lang = markClosed (localeOf lang)

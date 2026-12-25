@@ -9,6 +9,15 @@ module Interface.Presenter.Contract.Schedule
     , presentWholeSchedule
     , presentPayments
     , warningTexts
+    , nextText
+    , endingText
+    , balanceText
+    , scheduleTitle
+    , reasonLines
+    , amendmentText
+    , amendmentLine
+    , marked
+    , moneyText
     , presentCandidates
     , scheduleDocument
     , scheduleNotes
@@ -150,42 +159,63 @@ presentPayments lang state known view wanted = case filter chosen (either (const
 
 headingLines :: Language -> BookState -> ScheduleView -> [Text]
 headingLines lang state view =
-    [ sayTitle
-        lang
-        (displayContractIn (bookContracts state) (contractId contract))
-        (contractTitle (contractContent contract))
+    [ scheduleTitle lang state view
     , sayCounterparty lang (fromMaybe (sayNoValue lang) (viewCounterpartyName view))
     , case opening (viewTerms view) of
         AtInception day amount -> sayInception lang (money amount) (T.show day) sided
         CarriedIn day amount -> sayCarriedIn lang (money amount) (T.show day) sided
     ]
     where
-        contract = viewContract view
         money = moneyText lang . toMoney
         sided = sideText lang (side (viewTerms view))
 
 
--- | 次はいつ・いくらか、残りはいくらか、いつ終わるか、気を付けることは何か。
+scheduleTitle :: Language -> BookState -> ScheduleView -> Text
+scheduleTitle lang state view =
+    sayTitle
+        lang
+        (displayContractIn (bookContracts state) (contractId (viewContract view)))
+        (contractTitle (contractContent (viewContract view)))
+
+
 answerLines :: Language -> ScheduleView -> [Text]
-answerLines lang view = case viewLines view of
+answerLines lang view = answerTexts lang view <> warningTexts lang view
+
+
+-- | 次はいつ・いくらか、いつ終わるか、残りはいくらか。
+answerTexts :: Language -> ScheduleView -> [Text]
+answerTexts lang view = nextText lang view <> endingText lang view <> balanceText lang view
+
+
+-- | 次の期日と金額。
+nextText :: Language -> ScheduleView -> [Text]
+nextText lang view = case viewLines view of
     Left _ -> [sayBrokenTerms lang]
-    Right _ ->
-        maybe [sayFinished lang] (\l -> nextText l : ending) (nextLine view)
-            <> foldMap balanceText ((,) <$> plannedBalance view <*> principalDue view)
-            <> warningTexts lang view
+    Right _ -> [maybe (sayFinished lang) next (nextLine view)]
     where
         money = moneyText lang
-        nextText l =
+        next l =
             (case side (viewTerms view) of Lent -> sayNextReceived; Borrowed -> sayNextPaid)
                 lang
                 (money (paymentOf l))
                 (marked lang l (dayText lang (dueOn l)))
                 (money (interestAmount l))
                 (money (principal l))
-        ending = case reverse (snd (comingLines view)) of
-            final : before -> [sayEndsOn lang (length before + 1) (T.show (dueOn final))]
-            [] -> []
-        balanceText (balance, (within, beyond)) =
+
+
+-- | 最後の期日と、そこまでの回数。
+endingText :: Language -> ScheduleView -> [Text]
+endingText lang view = case reverse (snd (comingLines view)) of
+    final : before -> [sayEndsOn lang (length before + 1) (T.show (dueOn final))]
+    [] -> []
+
+
+-- | 基準の日の残りと、1 年以内・1 年超の内訳。
+balanceText :: Language -> ScheduleView -> [Text]
+balanceText lang view = foldMap said ((,) <$> plannedBalance view <*> principalDue view)
+    where
+        money = moneyText lang
+        said (balance, (within, beyond)) =
             [sayBalanceNow lang (money balance) (money beyond) (T.show (viewReference view)) (money within)]
 
 
@@ -279,38 +309,45 @@ termsLines lang state known view =
            ]
         <> ( if null (viewAmendments view)
                 then []
-                else sayChanges lang : map changeText (viewAmendments view)
+                else sayChanges lang : map (amendmentLine lang known) (viewAmendments view)
            )
     where
         contract = viewContract view
         terms = viewTerms view
         convention = interest terms
         txText = maybe (sayNoValue lang) (displayIdAmong known)
-        money = moneyText lang
-        changeText (AmendmentView recorded tx) =
-            sayChangeLine
-                lang
-                (whatChanged (recordedAmendment recorded))
-                (T.show (effectiveOn (recordedAmendment recorded)))
-                (reasonToText (amendmentReason recorded))
-                (txText tx)
-        whatChanged = \case
-            TermsAmended _ (ChangeRate rate) -> sayChangeRate lang (percentText rate)
-            TermsAmended _ (ChangeRepayment method') -> sayChangeRepayment lang (methodText lang method')
-            TermsAmended _ (ChangeDueDates rule) -> sayChangeDues lang (dueRuleText lang rule)
-            TermsAmended _ (ChangeInterest count method') -> sayChangeInterest lang (countText lang count) (roundingText lang method')
-            PrincipalPrepaid _ (Prepayment amount effect whenPaid) ->
-                sayPrepaid
-                    lang
-                    (money (toMoney amount))
-                    ( case effect of
-                        KeepPayment -> sayKeepPayment lang
-                        ReducePayment each -> sayReducePayment lang (money (toMoney each))
-                    )
-                    ( case whenPaid of
-                        PayWithPrepayment -> sayPayNow lang
-                        PayOnNextDue -> sayPayNext lang
-                    )
+
+
+-- | 変更の日・内容・理由・記録した Tx。
+amendmentLine :: Language -> [Id 'KTx] -> AmendmentView -> Text
+amendmentLine lang known (AmendmentView recorded tx) =
+    sayChangeLine
+        lang
+        (amendmentText lang (recordedAmendment recorded))
+        (T.show (effectiveOn (recordedAmendment recorded)))
+        (reasonToText (amendmentReason recorded))
+        (maybe (sayNoValue lang) (displayIdAmong known) tx)
+
+
+-- | 何をどう変えたか。
+amendmentText :: Language -> Amendment -> Text
+amendmentText lang = \case
+    TermsAmended _ (ChangeRate rate) -> sayChangeRate lang (percentText rate)
+    TermsAmended _ (ChangeRepayment method') -> sayChangeRepayment lang (methodText lang method')
+    TermsAmended _ (ChangeDueDates rule) -> sayChangeDues lang (dueRuleText lang rule)
+    TermsAmended _ (ChangeInterest count method') -> sayChangeInterest lang (countText lang count) (roundingText lang method')
+    PrincipalPrepaid _ (Prepayment amount effect whenPaid) ->
+        sayPrepaid
+            lang
+            (moneyText lang (toMoney amount))
+            ( case effect of
+                KeepPayment -> sayKeepPayment lang
+                ReducePayment each -> sayReducePayment lang (moneyText lang (toMoney each))
+            )
+            ( case whenPaid of
+                PayWithPrepayment -> sayPayNow lang
+                PayOnNextDue -> sayPayNext lang
+            )
 
 
 -- | 語に合う契約が一つに決まらないときの候補。

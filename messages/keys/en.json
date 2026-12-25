@@ -161,6 +161,9 @@
     },
     "title": {
       "text": "help: keys"
+    },
+    "schedule": {
+      "text": "Payment schedule"
     }
   },
   "journal": {
@@ -358,6 +361,9 @@
     },
     "unlinkEvidence": {
       "text": "Unlink document"
+    },
+    "schedule": {
+      "text": "Schedule"
     }
   },
   "settings": {
@@ -413,6 +419,38 @@
     },
     "valuePrevious": {
       "text": "Previous choice"
+    }
+  },
+  "schedule": {
+    "back": {
+      "text": "Back"
+    },
+    "fold": {
+      "text": "Open/close"
+    },
+    "help": {
+      "text": "Help"
+    },
+    "next": {
+      "text": "Next"
+    },
+    "nextDue": {
+      "text": "Next due"
+    },
+    "pageNext": {
+      "text": "Next page"
+    },
+    "pagePrevious": {
+      "text": "Previous page"
+    },
+    "previous": {
+      "text": "Previous"
+    },
+    "quit": {
+      "text": "Quit"
+    },
+    "record": {
+      "text": "Record"
     }
   }
 }

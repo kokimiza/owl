@@ -34,6 +34,7 @@ module Interface.View.Retro
     , dataTable
     , fitText
     , tableWidget
+    , tableRows
     , wrappedText
     , wrapLine
     )
@@ -80,6 +81,7 @@ import Brick.Widgets.Table
     , surroundingBorder
     , table
     )
+import Data.Either (rights)
 import Data.List (sortOn, transpose, uncons)
 import Data.Text (Text)
 
@@ -523,7 +525,12 @@ fitText width rightAligned value
 収まらないときだけ、全体のどこにいるかをスクロールバーで示す。
 -}
 tableWidget :: (Ord n, Show n) => n -> [Int] -> [Text] -> [[Text]] -> Int -> Widget n
-tableWidget name rightAligned header rows selected =
+tableWidget name rightAligned header = tableRows name rightAligned header . map Right
+
+
+-- | 列に分けない文（'Left'）を挟める表。文は列幅の計算に入れない。
+tableRows :: (Ord n, Show n) => n -> [Int] -> [Text] -> [Either Text [Text]] -> Int -> Widget n
+tableRows name rightAligned header rows selected =
     vBox
         [ withAttr headingAttr (hBox [txt cursorBlank, rowWidget header])
         , Widget Greedy Greedy $ do
@@ -533,13 +540,14 @@ tableWidget name rightAligned header rows selected =
                     (renderList cursorRowOf True listed)
         ]
     where
-        cursorRowOf chosen = cursorRow chosen . rowWidget
+        cursorRowOf chosen = cursorRow chosen . either txt rowWidget
         listed = listMoveTo selected (list name (Seq.fromList rows) 1)
         widths =
             [ min 30 (maximum (textWidth h : [textWidth cell | cell <- column]))
-            | (h, column) <- zip header (columnsOf rows <> repeat [])
+            | (h, column) <- zip columns (columnsOf (rights rows) <> repeat [])
             ]
-        columnsOf = transpose . map (take (length header))
+        columns = header <> replicate (maximum (0 : map length (rights rows)) - length header) mempty
+        columnsOf = transpose
         rowWidget cells =
             hBox
                 [ padRight (Pad 2) (txt (fitText width (i `elem` rightAligned) cell))
