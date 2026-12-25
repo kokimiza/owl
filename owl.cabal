@@ -198,6 +198,13 @@ library
         Domain.Ingestion.Matching
         Domain.Ingestion.StatementImport
         Domain.Reconciliation
+        Domain.Reconciliation.Pair
+        Domain.Reconciliation.Record
+        Domain.Reconciliation.State
+        Domain.Reconciliation.Context
+        Domain.Reconciliation.Result
+        Domain.Reconciliation.Tracing
+        Domain.Reconciliation.Rules
         Domain.Assessment
         Domain.Asset
         Domain.Asset.Resource

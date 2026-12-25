@@ -2306,7 +2306,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Reconciliation.DifferenceKind"
+            ( "Domain.Reconciliation.Pair.DifferenceKind"
             , fields
                 [ ("ExternalError", ExportField)
                 , ("OtherDifference", ExportField)
@@ -2314,32 +2314,32 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Reconciliation.Justification"
+            ( "Domain.Reconciliation.Pair.Justification"
             , fields
                 [ ("Justification", ExportField)
                 ]
             )
         ,
-            ( "Domain.Reconciliation.ManualBalance"
+            ( "Domain.Reconciliation.Record.ManualBalance"
             , fields
                 [ ("ManualBalance", ExportField)
                 ]
             )
         ,
-            ( "Domain.Reconciliation.Pair"
+            ( "Domain.Reconciliation.Pair.Pair"
             , fields
                 [ ("Pair", ExportField)
                 ]
             )
         ,
-            ( "Domain.Reconciliation.PairBasis"
+            ( "Domain.Reconciliation.Pair.PairBasis"
             , fields
                 [ ("ManuallyPaired", ExportField)
                 , ("ViaTrace", ExportField)
                 ]
             )
         ,
-            ( "Domain.Reconciliation.RecResult"
+            ( "Domain.Reconciliation.Record.RecResult"
             , fields
                 [ ("coverageGaps", ExportField)
                 , ("difference", ExportField)
@@ -2351,7 +2351,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Reconciliation.Reconciliation"
+            ( "Domain.Reconciliation.Record.Reconciliation"
             , fields
                 [ ("recAccount", ExportField)
                 , ("recCoverage", ExportField)
@@ -2366,13 +2366,13 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Reconciliation.ReconciliationState"
+            ( "Domain.Reconciliation.State.ReconciliationState"
             , fields
                 [ ("ReconciliationState", ExportField)
                 ]
             )
         ,
-            ( "Domain.Reconciliation.ReconciliationStatus"
+            ( "Domain.Reconciliation.Record.ReconciliationStatus"
             , fields
                 [ ("ReconciliationConfirmedStatus", ExportField)
                 , ("ReconciliationDraft", ExportField)
