@@ -6,11 +6,13 @@
 module Query.Linear
     ( solveLinear
     , invertMatrix
+    , multiplyMatrix
     )
 where
 
 import Control.Monad (guard)
 import Data.Foldable (maximumBy)
+import Data.List (transpose)
 import Data.List.NonEmpty (nonEmpty)
 import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Ord (comparing)
@@ -60,3 +62,8 @@ gaussJordan n = go 0
                 (index, row) = maximumBy (comparing (\(i, r) -> (abs (fromMaybe 0 (at col r)), negate i))) candidates
             pure (row, [r | (i, r) <- zip [0 ..] rows, i /= index])
         at i row = listToMaybe (drop i row)
+
+
+-- | 行列の積。
+multiplyMatrix :: [[Double]] -> [[Double]] -> [[Double]]
+multiplyMatrix a b = [[sum (zipWith (*) row column) | column <- transpose b] | row <- a]

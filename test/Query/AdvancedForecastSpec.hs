@@ -7,6 +7,7 @@ import Test.Hspec
 import Data.Text qualified as T
 
 import Query.AdvancedForecast
+import Query.Forecast (adoptIfImproves)
 import Support.Fixtures (expectJust)
 
 

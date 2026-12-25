@@ -93,7 +93,7 @@ forecastValidation cases =
         improves =
             not (null results)
                 && all bcrProbabilistic results
-                && meanOf bcrMae < meanOf bcrBaselineMae
+                && adoptIfImproves (meanOf bcrBaselineMae) (meanOf bcrMae)
         allActual = concatMap (map fromIntegral . bcActual) cases
         allMedian = concatMap snd3 evaluated
         snd3 (_, medians, _, _) = medians

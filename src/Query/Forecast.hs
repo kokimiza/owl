@@ -52,6 +52,7 @@ module Query.Forecast
     , pinball
     , coverage
     , calibration
+    , adoptIfImproves
     , BacktestCase (..)
     , BacktestCaseResult (..)
     , ForecastValidationView (..)

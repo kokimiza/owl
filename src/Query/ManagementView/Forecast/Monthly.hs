@@ -9,7 +9,8 @@ import Data.List (unsnoc)
 import Data.Maybe (isNothing, listToMaybe)
 
 import Domain.Management.Tags (PeriodKey, periodKeyEnd, periodKeyStart, shiftPeriodKey)
-import Query.AdvancedForecast (BstsForecast (..), BstsSpec (..), adoptIfImproves, fitBsts)
+import Query.AdvancedForecast (BstsForecast (..), BstsSpec (..), fitBsts)
+import Query.Forecast (adoptIfImproves)
 import Query.ManagementView.ForecastReport
 
 

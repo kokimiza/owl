@@ -52,9 +52,6 @@ module Query.AdvancedForecast
       -- * 複合ポアソン
     , CompoundPoissonEstimate (..)
     , estimateCompoundPoisson
-
-      -- * 採用ゲート
-    , adoptIfImproves
     )
 where
 
@@ -69,7 +66,10 @@ import Data.Word (Word64)
 import Data.Map.Strict qualified as Map
 
 import Query.Forecast (normal01, uniform01)
-import Query.Linear (invertMatrix)
+import Query.Linear
+    ( invertMatrix
+    , multiplyMatrix
+    )
 
 
 -- 多状態モデル ---------------------------------------------------------------
@@ -174,23 +174,6 @@ absorbingAnalysis q r = do
             | i <- [0 .. n - 1]
             ]
         subtractMatrix = zipWith (zipWith (-))
-
-
-multiplyMatrix :: [[Double]] -> [[Double]] -> [[Double]]
-multiplyMatrix a b =
-    [ [ sum (zipWith (*) row column)
-      | column <- transpose b
-      ]
-    | row <- a
-    ]
-    where
-        transpose [] = []
-        transpose ([] : _) = []
-        transpose rows = map head' rows : transpose (map tail' rows)
-        head' (x : _) = x
-        head' [] = 0
-        tail' (_ : xs) = xs
-        tail' [] = []
 
 
 -- 部分決済 -------------------------------------------------------------------
@@ -670,10 +653,3 @@ estimateCompoundPoisson counts amounts
                     , cpPeriodMean = rate * amountMean
                     , cpPeriodVariance = rate * amountSecondMoment
                     }
-
-
--- 採用ゲート -----------------------------------------------------------------
-
--- | 検証スコア（小さいほど良い）が基準より改善した場合だけ採用する。
-adoptIfImproves :: Double -> Double -> Bool
-adoptIfImproves baseline candidate = candidate < baseline

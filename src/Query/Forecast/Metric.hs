@@ -8,6 +8,7 @@ module Query.Forecast.Metric
     , pinball
     , coverage
     , calibration
+    , adoptIfImproves
     )
 where
 
@@ -104,3 +105,8 @@ calibration probabilities outcomes =
                 else fromIntegral (length (filter id inBucket)) / fromIntegral count
     , count > 0
     ]
+
+
+-- | 検証の誤差（小さいほど良い）が基準より改善したか。改善したモデルだけを採用する（DEC-035）。
+adoptIfImproves :: Double -> Double -> Bool
+adoptIfImproves baseline candidate = candidate < baseline
