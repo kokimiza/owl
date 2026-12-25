@@ -14,6 +14,7 @@ module Query.ManagementView
     , managementOptions
     , BudgetReport (..)
     , budgetReport
+    , selectedBudget
     , allocationReports
     , ForecastReport (..)
     , ForecastBandRow (..)
@@ -26,8 +27,14 @@ module Query.ManagementView
     )
 where
 
+import Control.Applicative ((<|>))
 import Data.Containers.ListUtils (nubOrd)
-import Data.List (sort, sortOn, unsnoc)
+import Data.List
+    ( find
+    , sort
+    , sortOn
+    , unsnoc
+    )
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (isJust, mapMaybe)
 import Data.Text (Text)
@@ -85,7 +92,8 @@ import Domain.Ledger.JournalEntry
     , lineSide
     )
 import Domain.Management
-    ( BudgetCellKey (..)
+    ( Budget
+    , BudgetCellKey (..)
     , BudgetEdition (..)
     , budgetEditions
     , budgetFiscalYear
@@ -227,9 +235,20 @@ data BudgetReport = BudgetReport {
     deriving stock (Eq, Show)
 
 
+{- | 見ている予算：選んだ予算。選んでいないか、選んだものがなければ、会計年度が最も新しい予算。
+表と版の選択が同じ予算を指すよう、ここだけで決める。
+-}
+selectedBudget :: ManagementSelection -> BookState -> Maybe Budget
+selectedBudget selection state = find ((`elem` selBudget selection) . budgetId) budgets <|> latest
+    where
+        budgets = findAllBudgets (bookManagement state)
+        latest = snd <$> unsnoc (sortOn (fiscalYear . budgetFiscalYear) budgets)
+        fiscalYear (FiscalYearId text) = text
+
+
 budgetReport :: ManagementSelection -> BookState -> BudgetReport
 budgetReport selection state =
-    case chosenBudget of
+    case selectedBudget selection state of
         Nothing -> BudgetReport Nothing [] [] []
         Just budget ->
             case budgetVarianceView state (budgetId budget) (selEdition selection) False of
@@ -254,16 +273,6 @@ budgetReport selection state =
                             , brMonthly = monthlyOf rows
                             }
     where
-        budgets = findAllBudgets (bookManagement state)
-        chosenBudget = case selBudget selection of
-            Just chosen ->
-                case filter ((== chosen) . budgetId) budgets of
-                    budget : _ -> Just budget
-                    [] -> latestBudget
-            Nothing -> latestBudget
-        latestBudget = snd <$> unsnoc (sortOn fiscalYearText budgets)
-        fiscalYearText budget = case budgetFiscalYear budget of
-            FiscalYearId text -> text
         matches row =
             maybe True (== bcPeriod (bvrCell row)) (selPeriod selection)
                 && maybe True (== bcAccount (bvrCell row)) (selAccount selection)

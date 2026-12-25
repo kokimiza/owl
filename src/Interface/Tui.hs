@@ -59,7 +59,10 @@ import Control.Exception
 import Control.Monad (forever, unless, void, when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.State.Strict (get, put)
-import Data.Foldable (traverse_)
+import Data.Foldable
+    ( toList
+    , traverse_
+    )
 import Data.List (findIndex)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (catMaybes, fromMaybe, isJust, isNothing, listToMaybe)
@@ -313,6 +316,7 @@ import Query.ManagementView
     , managementOccurrences
     , managementOptions
     , managementReversals
+    , selectedBudget
     )
 import Query.NetworkPulse
     ( EngineStop
@@ -994,14 +998,8 @@ handle event = do
                 optionsDepartments = map fst (moDepartments options)
                 budgets = findAllBudgets (bookManagement (bookState t))
                 budgetOptions = map budgetId budgets
-                editionOptions = case chosenBudget of
-                    budget : _ -> [0 .. length (editionsOf budget) - 1]
-                    [] -> []
-                chosenBudget = case selBudget selection of
-                    Just budget -> [b | b <- budgets, budgetId b == budget]
-                    Nothing -> take 1 (reverse budgets)
-                editionsOf budget = case budgetEditions budget of
-                    first :| rest -> first : rest
+                editionOptions =
+                    foldMap (zipWith const [0 ..] . toList . budgetEditions) (selectedBudget selection (bookState t))
                 reselect next = put t {mode = ViewingManagement tab 0 next, notice = Nothing}
                 -- 作るのは下書きだけで、確定は仕訳の画面で行う
                 draftSelected occurrence =

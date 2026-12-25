@@ -8,11 +8,15 @@ import Test.Hspec
 
 import Domain.Book (BookState)
 import Domain.Book.Account (AccountId, AccountType (..), Side (..))
+import Domain.Event (DomainEvent (ManagementEvent))
 import Domain.Management
     ( AllocationPresentation (..)
     , AllocationVersion (..)
     , BasisKind (..)
     , BudgetCellKey (..)
+    , BudgetEdition (..)
+    , ManagementEvent (BudgetEditionRecorded)
+    , budgetId
     )
 import Domain.Management.Tags
     ( AllocationId
@@ -22,14 +26,20 @@ import Domain.Management.Tags
     , emptyLineTags
     )
 import Domain.Master.Counterparty (CounterpartyId)
+import Domain.Period.FiscalYear (FiscalYearId (..))
 import Interface.Controller.Management.Budget (cycleSelection)
 import Query.AllocationView (AllocationReport (..), AllocationRow (..))
-import Query.BudgetVarianceView (BudgetVarianceRow (..))
+import Query.BudgetVarianceView
+    ( BudgetVarianceRow (..)
+    , BudgetVarianceView (..)
+    )
 import Query.ManagementView
-import Support.Fixtures (expectJust, mkId)
+import Support.Fixtures
+    ( expectJust
+    , mkId
+    , reason
+    )
 import Support.ManagementFixtures
-
-import Domain.Event qualified
 
 
 sales, rent, cash :: AccountId
@@ -112,6 +122,24 @@ managementSpec = describe "managementView（管理会計の組み立てと選択
         moPeriods options `shouldContain` [period 2026 1, period 2026 2]
         map snd (moAccounts options) `shouldContain` ["4001 売上高", "5113 地代家賃"]
         map snd (moDepartments options) `shouldBe` ["営業部", "管理部"]
+    it "予算を選んでいなければ、登録順ではなく会計年度が最も新しい予算を見る（版の選択と表が同じ予算を指す）" do
+        let
+            of' i year = ManagementEvent . BudgetEditionRecorded i (FiscalYearId year)
+            edition label = BudgetEdition label (reason "年度計画") mempty
+            older = mkId 722290
+            state =
+                stateOf
+                    [ of' budget1 "FY2027" (edition "当初")
+                    , of' budget1 "FY2027" (edition "修正")
+                    , of' older "FY2026" (edition "当初")
+                    ]
+            seen selection = budgetId <$> selectedBudget selection state
+        seen defaultSelection `shouldBe` Just budget1
+        (bvvBudget <$> brView (budgetReport defaultSelection state)) `shouldBe` Just budget1
+        seen defaultSelection {selBudget = Just older} `shouldBe` Just older
+        -- 選んだものがなくなっていれば、最新に戻る
+        seen defaultSelection {selBudget = Just (mkId 722299)} `shouldBe` Just budget1
+        selectedBudget defaultSelection (stateOf []) `shouldBe` Nothing
     it "期間・科目・部門で予算予実を絞り込める" do
         let
             allRows = brRows (budgetReport defaultSelection fixture)
