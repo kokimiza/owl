@@ -5,12 +5,14 @@ module Domain.Contract.Content
     , BillingCycle (..)
     , cycleMonths
     , PaymentTerms (..)
+    , regularPayment
     , RenewalTerms (..)
     , ContractInput (..)
     )
 where
 
 import Data.Data (Data)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
@@ -50,6 +52,14 @@ data PaymentTerms = PaymentTerms {
     , firstPaymentOn :: Day
     }
     deriving stock (Data, Eq, Generic, Show)
+
+
+{- | 定額の支払条件。周期を示さなければ月払い、初回の支払日を示さなければ契約の開始日（CT2）。
+示された値は直さない（0 か月の周期は、契約の検証が拒む）。
+-}
+regularPayment :: Day -> Money -> Maybe Int -> Maybe Day -> PaymentTerms
+regularPayment startsOn amount months first =
+    PaymentTerms amount (BillingCycle (fromMaybe 1 months)) (fromMaybe startsOn first)
 
 
 -- | 更新の条件。

@@ -87,6 +87,15 @@ spec = do
                     rent {contractPayment = Just (PaymentTerms (yen 100) (BillingCycle 0) (day 2026 4 30))}
                 )
                 `shouldRejectWith` InvalidPaymentTerms
+        it "CT2 示さない周期は月払い、初回は開始日とし、示した値は直さずに検証へ渡す" $ do
+            let
+                payment = regularPayment (day 2026 4 1) (yen 100)
+                registering terms = after [] (RegisterContract (cid 1) rent {contractPayment = Just terms})
+            payment Nothing Nothing `shouldBe` PaymentTerms (yen 100) (BillingCycle 1) (day 2026 4 1)
+            payment (Just 12) (Just (day 2026 5 31))
+                `shouldBe` PaymentTerms (yen 100) (BillingCycle 12) (day 2026 5 31)
+            shouldAccept (registering (payment Nothing Nothing))
+            registering (payment (Just 0) Nothing) `shouldRejectWith` InvalidPaymentTerms
         it "支払額0を拒否する" $
             after
                 []

@@ -1259,6 +1259,7 @@ test-suite owl-test
         Query.ScheduleViewSpec
         Interface.Cli.LoanSpec
         Interface.Controller.Contract.ApportionmentSpec
+        Interface.Controller.Contract.ContractFormSpec
         Interface.Controller.Contract.CounterpartyScheduleSpec
         Interface.Controller.Contract.ScheduleSpec
         Interface.Controller.Contract.TimelineSpec

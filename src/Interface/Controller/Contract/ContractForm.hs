@@ -20,11 +20,11 @@ import Data.Text qualified as T
 
 import Application.Port.Contract.Input (ContractContentInput (..))
 import Domain.Contract
-    ( BillingCycle (..)
-    , ContractInput (..)
+    ( ContractInput (..)
     , PaymentTerms (..)
     , RenewalTerms (..)
     , cycleMonths
+    , regularPayment
     )
 import Domain.Shared.Money (Money (..), functionalMoney, minor)
 import Interface.Catalog.Token
@@ -91,18 +91,16 @@ contractContentOf fields form =
         paymentParts =
             (,,)
                 <$> optionalAmount (cfAmount fields)
-                <*> integerOrZero (cfCycleMonths fields)
+                <*> optionalInteger (cfCycleMonths fields)
                 <*> optionalDate form (cfFirstPayment fields)
         paymentOf startsOn (given, months, first) =
-            fmap
-                ( \value -> PaymentTerms (functionalMoney value) (BillingCycle (max 1 months)) (fromMaybe startsOn first)
-                )
-                given
-        integerOrZero key =
+            (\value -> regularPayment startsOn (functionalMoney value) months first) <$> given
+        integerOrZero key = fromMaybe 0 <$> optionalInteger key
+        optionalInteger key =
             parsed
                 form
                 key
-                (\raw -> if T.null raw then Just 0 else readMaybe (T.unpack raw))
+                (\raw -> if T.null raw then Just Nothing else Just <$> readMaybe (T.unpack raw))
                 NotAnAmount
         optionalAmount key =
             parsed

@@ -14,6 +14,7 @@ module Domain.Contract
     , BillingCycle (..)
     , cycleMonths
     , PaymentTerms (..)
+    , regularPayment
     , RenewalTerms (..)
     , ContractInput (..)
     , Contract

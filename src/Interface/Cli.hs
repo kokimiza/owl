@@ -77,10 +77,9 @@ import Data.Text qualified as T
 import Application.Port.Contract.Input (ContractContentInput (..))
 import Domain.Actor.Registry (ActorRole)
 import Domain.Contract
-    ( BillingCycle (..)
-    , ContractKind (..)
-    , PaymentTerms (..)
+    ( ContractKind (..)
     , RenewalTerms (..)
+    , regularPayment
     )
 import Domain.Evidence (DocumentKind, documentKindFromCode)
 import Domain.Membership (MemberRole (..))
@@ -1422,9 +1421,9 @@ parseArguments = \case
                     pure Nothing
                 Just raw -> do
                     amount <- readMaybe raw
-                    months <- maybe (Just 1) readMaybe (lookup "--cycle-months" options)
-                    first <- maybe (Just from) readMaybe (lookup "--first-payment" options)
-                    pure (Just (PaymentTerms (functionalMoney amount) (BillingCycle months) first))
+                    months <- traverse readMaybe (lookup "--cycle-months" options)
+                    first <- traverse readMaybe (lookup "--first-payment" options)
+                    pure (Just (regularPayment from (functionalMoney amount) months first))
             pure
                 ContractContentInput {
                     cciTitle = title
