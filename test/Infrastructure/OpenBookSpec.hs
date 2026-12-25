@@ -13,7 +13,13 @@ import Application.Command.Book.CreateBook (createBook)
 import Application.Command.Env (Committed)
 import Application.Command.Error (AppError (..))
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
-import Domain.Book (bookLedger, emptyBookState)
+import Application.Port.Transaction.RecordTransaction (RecordTransactionRequest (..))
+import Domain.Book
+    ( TxHeader (..)
+    , TxLink (..)
+    , bookLedger
+    , emptyBookState
+    )
 import Domain.Shared.Actor (declaredUser)
 import Infrastructure.OpenBook
 import Infrastructure.Store.Manifest (saveManifest, saveSeen, seenFile)
@@ -80,11 +86,28 @@ spec = describe "OpenBook" $ do
             essence known `shouldBe` essence fresh
             storedSnapshot known `shouldBe` storedSnapshot fresh
             openedState thrice `shouldBe` storedState fresh
-        it "E-STO-002 refuses to save over transactions another session added, without reading them first" $ withTempDir \root -> do
+        it
+            "E-STO-002 9.5.1 decides again on the transactions another session added, and saves the same decision after them"
+            $ withTempDir \root -> do
+                created <- ran . (`runUseCase` \env st -> createBook env st createRequest) =<< opened root
+                -- 取引先を先に登録しておく（なければ、後の記録は同じ名前の取引先をもう登録しないので、確定する内容が変わる）
+                known <- ran (runUseCase created \env st -> recordTransaction env st purchase)
+                other <- opened root
+                first <- ran (runUseCase known \env st -> recordTransaction env st purchase)
+                second <- ran (runUseCase other \env st -> recordTransaction env st purchase)
+                storedTxCount root `shouldReturn` 4
+                length (Journal.findPostedEntries (bookLedger (openedState second))) `shouldBe` 3
+                [txLink h | (h, _) <- openedTxHistory second, txId h `elem` openedTips second]
+                    `shouldBe` [Follows tip | tip <- openedTips first]
+        it "E-STO-002 9.5.1 does not save a decision that changed after another session's transactions" $ withTempDir \root -> do
             created <- ran . (`runUseCase` \env st -> createBook env st createRequest) =<< opened root
             other <- opened root
             _ <- ran (runUseCase created \env st -> recordTransaction env st purchase)
-            result <- runUseCase other \env st -> recordTransaction env st purchase
+            let
+                entries = length . Journal.findPostedEntries . bookLedger
+                -- 見ていた件数を摘要に書く：別の記録が入ると、確定する内容が変わる
+                counting env st = recordTransaction env st (purchase {rtDescription = T.show (entries st :: Int)})
+            result <- runUseCase other counting
             case result of
                 Left (NotSaved (Stale [_] [_])) -> pure ()
                 stale -> expectationFailure ("expected a stale write, got " <> show (either Just (const Nothing) stale))

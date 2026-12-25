@@ -76,6 +76,23 @@ spec = describe "承認を伴う実行（6.25.5）" $ do
                 >>= refusedWith (Unapproved (PresenceFailed PasskeyCredentialInvalid))
             storedTxCount root `shouldReturn` before
 
+    it "FR-ACT-004 E-STO-002 承認した内容は、他の記録が先に入っても、別の Tx に付け替えて確定しない" $
+        withRequired \root book owner -> do
+            asked <- newIORef (0 :: Int)
+            let
+                once =
+                    Presence (Just owner) True \request ->
+                        modifyIORef' asked (+ 1) >> presenceConfirm (phone owner) request
+            _ <- runUseCase book (\env st -> recordTransaction env st purchase) >>= accepted
+            before <- storedTxCount root
+            result <-
+                runUseCase book {openedPresence = Just once} (\env st -> recordTransaction env st purchase)
+            case result of
+                Left (NotSaved (Stale [_] [_])) -> pure ()
+                other -> expectationFailure ("expected a stale write, got " <> show (const () <$> other))
+            readIORef asked `shouldReturn` 1
+            storedTxCount root `shouldReturn` before
+
     it "FR-ACT-005 通常の記帳では確認を求めない" $
         withRequired \_ book owner -> do
             asked <- newIORef (0 :: Int)

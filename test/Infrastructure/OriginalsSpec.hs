@@ -5,6 +5,7 @@ module Infrastructure.OriginalsSpec (spec) where
 import Data.Bits (xor)
 import Data.Either (isLeft)
 import Data.Foldable (for_, toList)
+import Data.Maybe (isJust)
 import Data.Time.Calendar (Day, addDays, fromGregorian)
 import Data.Time.Clock (getCurrentTime)
 import System.Directory (listDirectory, removeFile)
@@ -177,22 +178,34 @@ spec = around withOriginal $ describe "electronic originals" do
             saved <- reopen f.root
             saved.openedState `shouldBe` f.book.openedState
             storedTxCount f.root `shouldReturn` 2
-        it "CHK-STG-03 keeps a stale write out of the book and reuses the orphan" \f -> do
+        it "CHK-STG-03 keeps an original whose record was not saved out of the book, and reuses it" \f -> do
             let
                 source = f.root </> "second.pdf"
+                -- 承認できる人がいないのに承認を求めるので、原本を書いた後、記録の前に断られる
+                unapprovable = f.book {openedPresence = Just (Presence Nothing True (\_ -> fail "not asked"))}
             BS.writeFile source "new bytes"
-            (current, _) <- expectRight (verifyOriginals f.book f.disk)
-            result <- importOriginal f.book f.disk source E.Invoice fields
+            result <- importOriginal unapprovable f.disk source E.Invoice fields
             case result of
-                Left (CommitFailed (NotSaved (Stale _ _))) -> pure ()
-                _ -> expectationFailure "Expected stale commit"
+                Left (CommitFailed (Unapproved NoApprover)) -> pure ()
+                other -> expectationFailure ("Expected a refused commit, got " <> show (snd <$> other))
             saved <- reopen f.root
-            saved.openedState `shouldBe` current.openedState
+            saved.openedState `shouldBe` f.book.openedState
             unused <- expectRight (checkOriginals saved f.disk)
             length unused `shouldBe` 1
             (recovered, key) <- expectRight (importOriginal saved f.disk source E.Invoice fields)
             map fst unused `shouldBe` [key]
             checkOriginals recovered f.disk `shouldReturn` Right []
+        it "9.5.1 imports after records another session added since the book was opened" \f -> do
+            let
+                source = f.root </> "second.pdf"
+            BS.writeFile source "new bytes"
+            (current, _) <- expectRight (verifyOriginals f.book f.disk)
+            openedState current `shouldNotBe` f.book.openedState
+            (imported, key) <- expectRight (importOriginal f.book f.disk source E.Invoice fields)
+            saved <- reopen f.root
+            saved.openedState `shouldBe` imported.openedState
+            isJust (E.findEvidence key (bookEvidence saved.openedState)) `shouldBe` True
+            checkOriginals saved f.disk `shouldReturn` Right []
     describe "searchOriginals" do
         it "AC-078 shows the Japanese name and marks a missing assessment for review" \f -> do
             let

@@ -4,6 +4,7 @@ module Infrastructure.OpenBook.Session.UseCase.Prepare
     , Prepared (..)
     , preparedTx
     , prepareUseCase
+    , prepareWith
     , planUseCase
     , Judged (..)
     , judgeUnapproved
@@ -75,9 +76,13 @@ preparedTx (Prepared _ committed) = committed
 承認を得て判断し直す（6.25.5）。
 -}
 prepareUseCase :: OpenBook -> UseCase r -> IO (Either Failure (Prepared r))
-prepareUseCase session useCase = runExceptT do
+prepareUseCase session useCase = commandEnvFor session >>= \env -> prepareWith env session useCase
+
+
+-- | 'prepareUseCase' と同じことを、作っておいた実行文脈で行う。
+prepareWith :: CommandEnv -> OpenBook -> UseCase r -> IO (Either Failure (Prepared r))
+prepareWith env session useCase = runExceptT do
     when (openedDiverged session) (throwError Diverged)
-    env <- liftIO (commandEnvFor session)
     judged <- liftEither (judgeUnapproved session (useCase env (openedState session)))
     case judged of
         Settled committed -> (`Prepared` committed) <$> liftIO newSaltSeed

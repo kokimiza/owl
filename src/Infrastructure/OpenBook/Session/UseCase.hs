@@ -17,6 +17,7 @@ module Infrastructure.OpenBook.Session.UseCase
 where
 
 import Control.Monad.Except (ExceptT (..), runExceptT)
+import Control.Monad.IO.Class (liftIO)
 import Data.Bifunctor (first)
 import Data.Foldable (toList)
 
@@ -24,9 +25,13 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
 
-import Application.Command.Env (Committed (..))
+import Application.Command.Env
+    ( CommandEnv
+    , Committed (..)
+    )
 import Domain.Book (TxHeader (..))
 import Domain.Shared.Digest (digestHex)
+import Infrastructure.Codec.Redactable (newSaltSeed)
 import Infrastructure.OpenBook.Session.State
 import Infrastructure.OpenBook.Session.UseCase.Prepare
 import Infrastructure.Store.Tx (LoadReport (..), StoreError (..), StoredBook (..), appendKnown)
@@ -42,8 +47,29 @@ ponytail: 時間帯は端末のもの。帳簿の時間帯（IANA 名）への�
 runUseCase :: OpenBook -> UseCase r -> IO (Either Failure (OpenBook, r))
 runUseCase session useCase = runExceptT do
     united <- ExceptT (first NotSaved <$> uniteBranches session)
-    prepared <- ExceptT (prepareUseCase united useCase)
-    ExceptT (saveCommitted united prepared)
+    env <- liftIO (commandEnvFor united)
+    prepared <- ExceptT (prepareWith env united useCase)
+    ExceptT $
+        saveCommitted united prepared >>= \case
+            Left stale@(NotSaved (Stale _ _)) ->
+                decideAgain united env useCase prepared >>= maybe (pure (Left stale)) (uncurry saveCommitted)
+            result -> pure result
+
+
+{- | 判断の後に別の記録が加わっていたとき、読み直して一度だけ判断をやり直す（9.5.1）。
+同じ識別子・時刻で判断して、確定するイベントが同じになるときだけ返す。違えば、利用者が見て決めた内容と
+変わるので確定しない。承認の対象は Tx の内容（親を含む）なので、承認が要る操作もやり直さない（6.25.2）。
+-}
+decideAgain
+    :: OpenBook -> CommandEnv -> UseCase r -> Prepared r -> IO (Maybe (OpenBook, Prepared r))
+decideAgain session env useCase prepared =
+    (reopenBook session >>= either (pure . Left) uniteBranches) >>= \case
+        Right latest
+            | not (openedDiverged latest)
+            , Right (Settled again) <- judgeUnapproved latest (useCase env (openedState latest))
+            , toList (committedEvents again) == toList (committedEvents (preparedTx prepared)) ->
+                Just . (latest,) . (`Prepared` again) <$> newSaltSeed
+        _ -> pure Nothing
 
 
 {- | 同期で受け取ってまだ統合していない分岐があれば、記録する前に統合して開き直す（9.11.7）。
