@@ -58,7 +58,7 @@ presentClosingCheck lang state checks =
                 Error -> ErrorCheck
                 NotChecked -> UncheckedCheck
                 NotApplicable -> NotApplicableCheck
-          , maybe mempty (say lang) (checkName (checkId c))
+          , maybe mempty (checkText lang) (checkName (checkId c))
           , joinedText [displayNode state (EntityNode ref) | Finding refs <- checkFindings c, ref <- refs]
           ]
         | c <- checks

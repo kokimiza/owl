@@ -1049,6 +1049,10 @@ library
         Interface.Catalog.Cli.Contract
         Interface.Catalog.Cli.Operation
         Interface.Catalog.Cli.Listing
+        Interface.Catalog.Cli.Listing.Check
+        Interface.Catalog.Cli.Listing.Common
+        Interface.Catalog.Cli.Listing.Preservation
+        Interface.Catalog.Cli.Listing.Taxpayer
         Interface.Catalog.Journal.Correction
         Interface.Catalog.Reporting.Lineage
         Interface.Catalog.Reporting.Subsequent

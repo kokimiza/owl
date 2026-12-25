@@ -1,0 +1,92 @@
+{
+  "cellCheckInt01": {
+    "text": "確定仕訳の貸借の一致"
+  },
+  "cellCheckInt02": {
+    "text": "確定明細の科目の有効性"
+  },
+  "cellCheckInt03": {
+    "text": "参照先の存在"
+  },
+  "cellCheckInt04": {
+    "text": "目録と帳簿の一致"
+  },
+  "cellCheckInt06": {
+    "text": "過剰な消込がないこと"
+  },
+  "cellCheckInt07": {
+    "text": "取消関係の整合"
+  },
+  "cellCheckInt08": {
+    "text": "転記キーの重複がないこと"
+  },
+  "cellCheckJnl01": {
+    "text": "期間内の下書き仕訳がないこと"
+  },
+  "cellCheckObs01": {
+    "text": "明細（観測）の解決"
+  },
+  "cellCheckObs02": {
+    "text": "重複候補の確認"
+  },
+  "cellCheckEvt01": {
+    "text": "下書きの事実がないこと"
+  },
+  "cellCheckDec01": {
+    "text": "事実に対する判断の確定"
+  },
+  "cellCheckDec02": {
+    "text": "要再判断がないこと"
+  },
+  "cellCheckRec01": {
+    "text": "照合対象の科目の照合"
+  },
+  "cellCheckRec02": {
+    "text": "照合の差異の説明"
+  },
+  "cellCheckRec03": {
+    "text": "照合が古くなっていないこと"
+  },
+  "cellCheckRec04": {
+    "text": "外部明細の対象期間の網羅"
+  },
+  "cellCheckAst01": {
+    "text": "償却の計上"
+  },
+  "cellCheckPol01": {
+    "text": "手動判断の有無"
+  },
+  "cellCheckOpn01": {
+    "text": "未決済・期日超過の有無"
+  },
+  "cellCheckChg01": {
+    "text": "重要な過年度誤謬の修正再表示"
+  },
+  "cellCheckChg02": {
+    "text": "過年度誤謬の重要性の判断"
+  },
+  "cellCheckMst01": {
+    "text": "拠点の整合"
+  },
+  "cellCheckMst02": {
+    "text": "拠点・取引先・補助科目の参照"
+  },
+  "cellCheckMst03": {
+    "text": "補助科目コードの重複がないこと"
+  },
+  "cellCheckEvd01": {
+    "text": "原本のハッシュの一致"
+  },
+  "cellCheckEvd02": {
+    "text": "原本の所在"
+  },
+  "cellCheckEvd03": {
+    "text": "必要な証憑の対応付け"
+  },
+  "cellCheckEvd04": {
+    "text": "原本の最近の照合"
+  },
+  "cellCheckEvd05": {
+    "text": "抽出した記載事項の確認"
+  }
+}

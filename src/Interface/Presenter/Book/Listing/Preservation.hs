@@ -35,7 +35,10 @@ presentPreservation lang state rows =
         [ [ displayEvidenceIn (bookEvidence state) (rowEvidence r)
           , T.show (rowTransactionDay r)
           , profileText lang (rowProfile r)
-          , maybe (say lang NotEvaluatedYet) (complianceText lang . P.complianceResult) (rowLatest r)
+          , maybe
+                (preservationText lang NotEvaluatedYet)
+                (complianceText lang . P.complianceResult)
+                (rowLatest r)
           , orNone lang (T.show . P.complianceEvaluatedAt) (rowLatest r)
           ]
         | r <- rows
@@ -49,14 +52,16 @@ presentPreservationDetail lang state row =
     presentPreservation lang state [row]
         <> case rowLatest row of
             Nothing -> []
-            Just a -> say lang RequirementsHeading : map finding (P.complianceFindings a)
+            Just a -> preservationText lang RequirementsHeading : map finding (P.complianceFindings a)
     where
         finding = \case
-            P.Satisfied r -> say lang (Pair (requirement r) (say lang SatisfiedFinding))
-            P.Unsatisfied r p -> say lang (Pair (requirement r) (joinedText [say lang UnsatisfiedFinding, problem p]))
-            P.Undetermined r p -> say lang (Pair (requirement r) (joinedText [say lang UndeterminedFinding, problem p]))
+            P.Satisfied r -> say lang (Pair (requirement r) (preservationText lang SatisfiedFinding))
+            P.Unsatisfied r p ->
+                say lang (Pair (requirement r) (joinedText [preservationText lang UnsatisfiedFinding, problem p]))
+            P.Undetermined r p ->
+                say lang (Pair (requirement r) (joinedText [preservationText lang UndeterminedFinding, problem p]))
         requirement =
-            say lang . \case
+            preservationText lang . \case
                 P.ClassifiedRequirement -> ReqClassified
                 P.ObligationRequirement -> ReqObligation
                 P.RetentionRequirement -> ReqRetention
@@ -70,7 +75,7 @@ presentPreservationDetail lang state row =
                 P.RuleRequirement i -> ReqRule (ruleIdText i)
                 P.ProfileRequirement _ -> ReqProfile
         problem =
-            say lang . \case
+            preservationText lang . \case
                 P.Unclassified -> ProbUnclassified
                 P.NoObligation -> ProbNoObligation
                 P.RetentionProblem _ -> ProbRetention
@@ -100,7 +105,7 @@ presentPreservationDetail lang state row =
 
 profileText :: Language -> P.PreservationProfile -> Text
 profileText lang =
-    say lang . \case
+    preservationText lang . \case
         P.ElectronicTransactionPreservation -> ElectronicProfile
         P.ScannerPreservation -> ScannerProfile
         P.ElectronicBookPreservation -> BookProfile
@@ -117,14 +122,14 @@ presentRetention lang state rows =
         [ [ displayObligationIn (bookPreservation state) (P.obligationId o)
           , displayEvidenceIn (bookEvidence state) (P.obligationEvidence o)
           , Tax.taxPeriodText (P.obligationPeriod o)
-          , say lang case P.obligationCategory (P.obligationInput o) of
+          , preservationText lang case P.obligationCategory (P.obligationInput o) of
                 P.StatutoryBooks -> StatutoryBooksCategory
                 P.OtherBooks -> OtherBooksCategory
                 P.FinancialStatements -> StatementsCategory
                 P.CashTransactionDocuments -> CashCategory
                 P.OtherDocuments -> OtherCategory
                 P.RelatedPartySpecifiedMatters -> RelatedPartyCategory
-          , say lang case retentionState r of
+          , preservationText lang case retentionState r of
                 P.Retaining until' -> RetainUntil (T.show until')
                 P.Expired until' -> RetentionExpired (T.show until')
                 P.RetentionNeedsReview _ -> RetentionReview
@@ -137,4 +142,4 @@ presentRetention lang state rows =
             lang
             state
             (concat [P.retentionRefs (P.recordedResult (P.latestRetention (retentionOf r))) | r <- rows])
-        <> [say lang RetentionNote | not (null rows)]
+        <> [preservationText lang RetentionNote | not (null rows)]

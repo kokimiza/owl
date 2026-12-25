@@ -1,0 +1,92 @@
+{
+  "cellCheckInt01": {
+    "text": "Posted entries balance"
+  },
+  "cellCheckInt02": {
+    "text": "Posted lines use valid accounts"
+  },
+  "cellCheckInt03": {
+    "text": "References exist"
+  },
+  "cellCheckInt04": {
+    "text": "The book matches its manifest"
+  },
+  "cellCheckInt06": {
+    "text": "Nothing is settled beyond its amount"
+  },
+  "cellCheckInt07": {
+    "text": "Reversals are consistent"
+  },
+  "cellCheckInt08": {
+    "text": "No duplicate posting keys"
+  },
+  "cellCheckJnl01": {
+    "text": "No draft journals in the period"
+  },
+  "cellCheckObs01": {
+    "text": "Statement rows are resolved"
+  },
+  "cellCheckObs02": {
+    "text": "Duplicate candidates are checked"
+  },
+  "cellCheckEvt01": {
+    "text": "No draft facts"
+  },
+  "cellCheckDec01": {
+    "text": "Every fact has a confirmed decision"
+  },
+  "cellCheckDec02": {
+    "text": "No decision needs to be made again"
+  },
+  "cellCheckRec01": {
+    "text": "Accounts to reconcile are reconciled"
+  },
+  "cellCheckRec02": {
+    "text": "Differences are explained"
+  },
+  "cellCheckRec03": {
+    "text": "Reconciliations are up to date"
+  },
+  "cellCheckRec04": {
+    "text": "Statements cover the period"
+  },
+  "cellCheckAst01": {
+    "text": "Depreciation is posted"
+  },
+  "cellCheckPol01": {
+    "text": "Manual decisions"
+  },
+  "cellCheckOpn01": {
+    "text": "Open and overdue items"
+  },
+  "cellCheckChg01": {
+    "text": "Material errors have restated reports"
+  },
+  "cellCheckChg02": {
+    "text": "Prior-period errors have a materiality decision"
+  },
+  "cellCheckMst01": {
+    "text": "Offices are consistent"
+  },
+  "cellCheckMst02": {
+    "text": "Offices, counterparties and subaccounts exist"
+  },
+  "cellCheckMst03": {
+    "text": "Subaccount codes are unique"
+  },
+  "cellCheckEvd01": {
+    "text": "Originals are intact"
+  },
+  "cellCheckEvd02": {
+    "text": "Originals are not lost"
+  },
+  "cellCheckEvd03": {
+    "text": "Required evidence is linked"
+  },
+  "cellCheckEvd04": {
+    "text": "Originals are verified recently"
+  },
+  "cellCheckEvd05": {
+    "text": "Extracted values are confirmed"
+  }
+}

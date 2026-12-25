@@ -1,0 +1,199 @@
+{
+  "cellElectronicProfile": {
+    "text": "電子取引"
+  },
+  "cellScannerProfile": {
+    "text": "スキャナ保存"
+  },
+  "cellBookProfile": {
+    "text": "電子帳簿"
+  },
+  "cellTaxDocumentProfile": {
+    "text": "国税関係書類"
+  },
+  "cellReferenceProfile": {
+    "text": "法定外の参考資料"
+  },
+  "cellPendingProfile": {
+    "text": "未分類"
+  },
+  "cellStatutoryBooksCategory": {
+    "text": "仕訳帳・総勘定元帳など"
+  },
+  "cellOtherBooksCategory": {
+    "text": "その他の帳簿"
+  },
+  "cellStatementsCategory": {
+    "text": "決算関係書類"
+  },
+  "cellCashCategory": {
+    "text": "現金預金取引等関係書類"
+  },
+  "cellOtherCategory": {
+    "text": "その他の書類"
+  },
+  "cellRelatedPartyCategory": {
+    "text": "関連者間取引の書類"
+  },
+  "cellNotEvaluatedYet": {
+    "text": "未評価"
+  },
+  "cellRetentionReview": {
+    "text": "要確認"
+  },
+  "cellRetentionNote": {
+    "text": "期限を過ぎても自動では削除しません。削除の前に保存義務を評価し直してください。"
+  },
+  "cellRequirementsHeading": {
+    "text": "要件"
+  },
+  "cellSatisfiedFinding": {
+    "text": "充足"
+  },
+  "cellUnsatisfiedFinding": {
+    "text": "不充足"
+  },
+  "cellUndeterminedFinding": {
+    "text": "要確認"
+  },
+  "cellReqClassified": {
+    "text": "保存区分の分類"
+  },
+  "cellReqObligation": {
+    "text": "保存義務の記録"
+  },
+  "cellReqRetention": {
+    "text": "保存期間"
+  },
+  "cellReqOriginal": {
+    "text": "原本"
+  },
+  "cellReqTamper": {
+    "text": "改ざん防止の措置"
+  },
+  "cellReqSearch": {
+    "text": "検索要件"
+  },
+  "cellReqScannerClass": {
+    "text": "スキャナ保存の書類の区分"
+  },
+  "cellReqResolution": {
+    "text": "解像度"
+  },
+  "cellReqGradation": {
+    "text": "階調"
+  },
+  "cellReqProfile": {
+    "text": "この区分の要件"
+  },
+  "cellProbUnclassified": {
+    "text": "分類していない"
+  },
+  "cellProbNoObligation": {
+    "text": "保存義務の記録がない"
+  },
+  "cellProbRetention": {
+    "text": "期間を計算できない"
+  },
+  "cellProbRule": {
+    "text": "適用する規則を選べない"
+  },
+  "cellProbTaxPeriod": {
+    "text": "その日の課税期間の属性がない"
+  },
+  "cellProbNoLocation": {
+    "text": "所在の記録がない"
+  },
+  "cellProbNotVerified": {
+    "text": "ハッシュを照合していない"
+  },
+  "cellProbNoTamper": {
+    "text": "措置の記録がない"
+  },
+  "cellProbUnknownTamper": {
+    "text": "認められた措置ではない"
+  },
+  "cellProbNoDeclaration": {
+    "text": "運用の申告がない"
+  },
+  "cellProbDenied": {
+    "text": "満たしていないと申告している"
+  },
+  "cellProbUnanswered": {
+    "text": "回答がない"
+  },
+  "cellProbBaseSales": {
+    "text": "基準期間の売上高が分からない"
+  },
+  "cellProbNoSearch": {
+    "text": "検索機能がない"
+  },
+  "cellProbNotByOwl": {
+    "text": "OWL は評価しない"
+  },
+  "cellProbDocumentClass": {
+    "text": "重要書類か一般書類かを決められない"
+  },
+  "cellProbScanMissing": {
+    "text": "読み取りの記録がない"
+  },
+  "cellProbColor": {
+    "text": "カラー画像が必要"
+  },
+  "cellReqCondition": {
+    "$params": {
+      "condition": "Text"
+    },
+    "text": "前提：{condition}"
+  },
+  "cellReqRule": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "規則 {rule}"
+  },
+  "cellProbState": {
+    "$params": {
+      "state": "Text"
+    },
+    "text": "原本の状態：{state}"
+  },
+  "cellProbStale": {
+    "$params": {
+      "at": "Text"
+    },
+    "text": "最後の照合は {at}。照合し直してください"
+  },
+  "cellProbSalesExceed": {
+    "$params": {
+      "actual": "Text",
+      "limit": "Text"
+    },
+    "text": "基準期間の売上高 {actual} が上限 {limit} を超える"
+  },
+  "cellProbTooLow": {
+    "$params": {
+      "actual": "Int",
+      "limit": "Int"
+    },
+    "text": "{actual} は下限 {limit} に足りない"
+  },
+  "cellProbScanUnknown": {
+    "$params": {
+      "item": "Text"
+    },
+    "text": "読み取りの値が不明：{item}"
+  },
+  "cellRetainUntil": {
+    "$params": {
+      "until": "Text"
+    },
+    "text": "{until} まで保存"
+  },
+  "cellRetentionExpired": {
+    "$params": {
+      "until": "Text"
+    },
+    "text": "{until} に期限を過ぎた"
+  }
+}

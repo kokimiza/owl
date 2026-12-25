@@ -89,18 +89,18 @@ profileTable lang rows =
         [ [ Tax.taxPeriodText (Tax.profilePeriod p)
           , T.show (rangeStart (Tax.profileRange p))
           , T.show (rangeEnd (Tax.profileRange p))
-          , say lang case Tax.profileTaxpayerType p of
+          , taxpayerText lang case Tax.profileTaxpayerType p of
                 Rule.IndividualBusiness -> IndividualType
                 Rule.Corporation -> CorporationType
-          , say lang case Tax.profileFiling p of
+          , taxpayerText lang case Tax.profileFiling p of
                 Tax.BlueReturn -> BlueFiling
                 Tax.WhiteReturn -> WhiteFiling
-          , say lang case Tax.profileConsumptionTax p of
+          , taxpayerText lang case Tax.profileConsumptionTax p of
                 TaxableBusiness -> TaxableStatus
                 ExemptBusiness -> ExemptStatus
           , case Tax.profileInvoice p of
                 Tax.Registered number on -> joinedText [registrationNumberText number, T.show on]
-                Tax.NotRegistered -> say lang NotRegisteredInvoice
+                Tax.NotRegistered -> taxpayerText lang NotRegisteredInvoice
           , methodText lang method
           , orNone lang yen (Tax.profileBaseTaxableSales p)
           , orNone lang yen (Tax.profileBaseSales p)
@@ -112,8 +112,8 @@ profileTable lang rows =
 
 methodText :: Language -> Maybe Tax.TaxPeriodMethod -> Text
 methodText lang = \case
-    Nothing -> say lang MethodUndecided
-    Just m -> say lang case Tax.selectedMethod (Tax.methodSelection m) of
+    Nothing -> taxpayerText lang MethodUndecided
+    Just m -> taxpayerText lang case Tax.selectedMethod (Tax.methodSelection m) of
         Tax.GeneralTaxation -> GeneralMethod
         Tax.SimplifiedTaxation -> SimplifiedMethod
         Tax.SpecialTwoTenths -> TwoTenthsMethod

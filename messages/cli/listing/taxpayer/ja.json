@@ -1,0 +1,38 @@
+{
+  "cellBlueFiling": {
+    "text": "青色申告"
+  },
+  "cellWhiteFiling": {
+    "text": "白色申告"
+  },
+  "cellIndividualType": {
+    "text": "個人"
+  },
+  "cellCorporationType": {
+    "text": "法人"
+  },
+  "cellTaxableStatus": {
+    "text": "課税"
+  },
+  "cellExemptStatus": {
+    "text": "免税"
+  },
+  "cellNotRegisteredInvoice": {
+    "text": "未登録"
+  },
+  "cellGeneralMethod": {
+    "text": "一般課税"
+  },
+  "cellSimplifiedMethod": {
+    "text": "簡易課税"
+  },
+  "cellTwoTenthsMethod": {
+    "text": "2割特例"
+  },
+  "cellThreeTenthsMethod": {
+    "text": "3割特例"
+  },
+  "cellMethodUndecided": {
+    "text": "未選択"
+  }
+}

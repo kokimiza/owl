@@ -1,0 +1,199 @@
+{
+  "cellElectronicProfile": {
+    "text": "Electronic transaction"
+  },
+  "cellScannerProfile": {
+    "text": "Scanner"
+  },
+  "cellBookProfile": {
+    "text": "Electronic books"
+  },
+  "cellTaxDocumentProfile": {
+    "text": "Tax documents"
+  },
+  "cellReferenceProfile": {
+    "text": "Reference only"
+  },
+  "cellPendingProfile": {
+    "text": "Unclassified"
+  },
+  "cellStatutoryBooksCategory": {
+    "text": "Statutory books"
+  },
+  "cellOtherBooksCategory": {
+    "text": "Other books"
+  },
+  "cellStatementsCategory": {
+    "text": "Financial statements"
+  },
+  "cellCashCategory": {
+    "text": "Cash transaction documents"
+  },
+  "cellOtherCategory": {
+    "text": "Other documents"
+  },
+  "cellRelatedPartyCategory": {
+    "text": "Related party matters"
+  },
+  "cellNotEvaluatedYet": {
+    "text": "NOT EVALUATED"
+  },
+  "cellRetentionReview": {
+    "text": "NEEDS REVIEW"
+  },
+  "cellRetentionNote": {
+    "text": "Records are not deleted automatically after the date; review the obligation before deleting."
+  },
+  "cellRequirementsHeading": {
+    "text": "Requirements"
+  },
+  "cellSatisfiedFinding": {
+    "text": "met"
+  },
+  "cellUnsatisfiedFinding": {
+    "text": "NOT MET"
+  },
+  "cellUndeterminedFinding": {
+    "text": "NEEDS REVIEW"
+  },
+  "cellReqClassified": {
+    "text": "classification"
+  },
+  "cellReqObligation": {
+    "text": "preservation obligation"
+  },
+  "cellReqRetention": {
+    "text": "retention period"
+  },
+  "cellReqOriginal": {
+    "text": "original"
+  },
+  "cellReqTamper": {
+    "text": "tamper prevention"
+  },
+  "cellReqSearch": {
+    "text": "search"
+  },
+  "cellReqScannerClass": {
+    "text": "scanner document class"
+  },
+  "cellReqResolution": {
+    "text": "resolution"
+  },
+  "cellReqGradation": {
+    "text": "gradation"
+  },
+  "cellReqProfile": {
+    "text": "requirements of this class"
+  },
+  "cellProbUnclassified": {
+    "text": "not classified"
+  },
+  "cellProbNoObligation": {
+    "text": "no obligation recorded"
+  },
+  "cellProbRetention": {
+    "text": "the period cannot be calculated"
+  },
+  "cellProbRule": {
+    "text": "no applicable rule"
+  },
+  "cellProbTaxPeriod": {
+    "text": "no tax period recorded for the day"
+  },
+  "cellProbNoLocation": {
+    "text": "no location recorded"
+  },
+  "cellProbNotVerified": {
+    "text": "the hash has not been verified"
+  },
+  "cellProbNoTamper": {
+    "text": "no measure recorded"
+  },
+  "cellProbUnknownTamper": {
+    "text": "the measure is not recognized"
+  },
+  "cellProbNoDeclaration": {
+    "text": "no practice declared"
+  },
+  "cellProbDenied": {
+    "text": "declared as not met"
+  },
+  "cellProbUnanswered": {
+    "text": "not answered"
+  },
+  "cellProbBaseSales": {
+    "text": "base-period sales unknown"
+  },
+  "cellProbNoSearch": {
+    "text": "no search capability"
+  },
+  "cellProbNotByOwl": {
+    "text": "OWL does not evaluate this"
+  },
+  "cellProbDocumentClass": {
+    "text": "important or general cannot be decided"
+  },
+  "cellProbScanMissing": {
+    "text": "scan facts not recorded"
+  },
+  "cellProbColor": {
+    "text": "colour image required"
+  },
+  "cellReqCondition": {
+    "$params": {
+      "condition": "Text"
+    },
+    "text": "condition: {condition}"
+  },
+  "cellReqRule": {
+    "$params": {
+      "rule": "Text"
+    },
+    "text": "rule {rule}"
+  },
+  "cellProbState": {
+    "$params": {
+      "state": "Text"
+    },
+    "text": "original is {state}"
+  },
+  "cellProbStale": {
+    "$params": {
+      "at": "Text"
+    },
+    "text": "last verified {at}; verify again"
+  },
+  "cellProbSalesExceed": {
+    "$params": {
+      "actual": "Text",
+      "limit": "Text"
+    },
+    "text": "base-period sales {actual} exceed {limit}"
+  },
+  "cellProbTooLow": {
+    "$params": {
+      "actual": "Int",
+      "limit": "Int"
+    },
+    "text": "{actual} is below {limit}"
+  },
+  "cellProbScanUnknown": {
+    "$params": {
+      "item": "Text"
+    },
+    "text": "scan value unknown: {item}"
+  },
+  "cellRetainUntil": {
+    "$params": {
+      "until": "Text"
+    },
+    "text": "keep until {until}"
+  },
+  "cellRetentionExpired": {
+    "$params": {
+      "until": "Text"
+    },
+    "text": "expired on {until}"
+  }
+}

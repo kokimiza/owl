@@ -1,0 +1,38 @@
+{
+  "cellBlueFiling": {
+    "text": "Blue return"
+  },
+  "cellWhiteFiling": {
+    "text": "White return"
+  },
+  "cellIndividualType": {
+    "text": "Individual"
+  },
+  "cellCorporationType": {
+    "text": "Corporation"
+  },
+  "cellTaxableStatus": {
+    "text": "Taxable"
+  },
+  "cellExemptStatus": {
+    "text": "Exempt"
+  },
+  "cellNotRegisteredInvoice": {
+    "text": "Not registered"
+  },
+  "cellGeneralMethod": {
+    "text": "General"
+  },
+  "cellSimplifiedMethod": {
+    "text": "Simplified"
+  },
+  "cellTwoTenthsMethod": {
+    "text": "Two tenths"
+  },
+  "cellThreeTenthsMethod": {
+    "text": "Three tenths"
+  },
+  "cellMethodUndecided": {
+    "text": "Not selected"
+  }
+}

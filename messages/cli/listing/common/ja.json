@@ -128,9 +128,6 @@
   "cellRuleColumn": {
     "text": "規則"
   },
-  "cellSourceColumn": {
-    "text": "出典"
-  },
   "cellCheckColumn": {
     "text": "一次資料の確認"
   },
@@ -221,9 +218,6 @@
   "cellBaseTaxableColumn": {
     "text": "基準期間の課税売上高"
   },
-  "cellCorrectionColumn": {
-    "text": "訂正の理由"
-  },
   "cellFileColumn": {
     "text": "ファイル"
   },
@@ -292,84 +286,6 @@
   },
   "cellClosedPeriod": {
     "text": "締め済み"
-  },
-  "cellBlueFiling": {
-    "text": "青色申告"
-  },
-  "cellWhiteFiling": {
-    "text": "白色申告"
-  },
-  "cellIndividualType": {
-    "text": "個人"
-  },
-  "cellCorporationType": {
-    "text": "法人"
-  },
-  "cellTaxableStatus": {
-    "text": "課税"
-  },
-  "cellExemptStatus": {
-    "text": "免税"
-  },
-  "cellNotRegisteredInvoice": {
-    "text": "未登録"
-  },
-  "cellGeneralMethod": {
-    "text": "一般課税"
-  },
-  "cellSimplifiedMethod": {
-    "text": "簡易課税"
-  },
-  "cellTwoTenthsMethod": {
-    "text": "2割特例"
-  },
-  "cellThreeTenthsMethod": {
-    "text": "3割特例"
-  },
-  "cellMethodUndecided": {
-    "text": "未選択"
-  },
-  "cellElectronicProfile": {
-    "text": "電子取引"
-  },
-  "cellScannerProfile": {
-    "text": "スキャナ保存"
-  },
-  "cellBookProfile": {
-    "text": "電子帳簿"
-  },
-  "cellTaxDocumentProfile": {
-    "text": "国税関係書類"
-  },
-  "cellReferenceProfile": {
-    "text": "法定外の参考資料"
-  },
-  "cellPendingProfile": {
-    "text": "未分類"
-  },
-  "cellStatutoryBooksCategory": {
-    "text": "仕訳帳・総勘定元帳など"
-  },
-  "cellOtherBooksCategory": {
-    "text": "その他の帳簿"
-  },
-  "cellStatementsCategory": {
-    "text": "決算関係書類"
-  },
-  "cellCashCategory": {
-    "text": "現金預金取引等関係書類"
-  },
-  "cellOtherCategory": {
-    "text": "その他の書類"
-  },
-  "cellRelatedPartyCategory": {
-    "text": "関連者間取引の書類"
-  },
-  "cellNotEvaluatedYet": {
-    "text": "未評価"
-  },
-  "cellRetentionReview": {
-    "text": "要確認"
   },
   "cellPassedCheck": {
     "text": "合格"
@@ -443,9 +359,6 @@
   "cellNotAuthority": {
     "text": "記録した規則による計算であり、税務当局の判断ではありません。"
   },
-  "cellRetentionNote": {
-    "text": "期限を過ぎても自動では削除しません。削除の前に保存義務を評価し直してください。"
-  },
   "cellObservationNote": {
     "text": "過去の観測です。今読めるかどうかは確かめていません。"
   },
@@ -467,9 +380,6 @@
   "cellClosingAcknowledge": {
     "text": "警告と未検証の項目は、--ack 検証=理由 で一つずつ承認してください。"
   },
-  "cellNoClosingPeriod": {
-    "text": "その会計期間・会計年度はありません。"
-  },
   "cellWrongKind": {
     "text": "種類の違う記録の ID です。owl show ID を使ってください。"
   },
@@ -478,18 +388,6 @@
   },
   "cellKnownNote": {
     "text": "事実を記録したときの申告に基づきます。"
-  },
-  "cellRequirementsHeading": {
-    "text": "要件"
-  },
-  "cellSatisfiedFinding": {
-    "text": "充足"
-  },
-  "cellUnsatisfiedFinding": {
-    "text": "不充足"
-  },
-  "cellUndeterminedFinding": {
-    "text": "要確認"
   },
   "cellLinesHeading": {
     "text": "明細"
@@ -502,9 +400,6 @@
   },
   "cellEstimatesHeading": {
     "text": "見積り"
-  },
-  "cellLocationsHeading": {
-    "text": "原本の所在"
   },
   "cellUnresolvedStatus": {
     "text": "未対応"
@@ -520,180 +415,6 @@
   },
   "cellDeadlineRuleValue": {
     "text": "申告・納付などの期限"
-  },
-  "cellReqClassified": {
-    "text": "保存区分の分類"
-  },
-  "cellReqObligation": {
-    "text": "保存義務の記録"
-  },
-  "cellReqRetention": {
-    "text": "保存期間"
-  },
-  "cellReqOriginal": {
-    "text": "原本"
-  },
-  "cellReqTamper": {
-    "text": "改ざん防止の措置"
-  },
-  "cellReqSearch": {
-    "text": "検索要件"
-  },
-  "cellReqScannerClass": {
-    "text": "スキャナ保存の書類の区分"
-  },
-  "cellReqResolution": {
-    "text": "解像度"
-  },
-  "cellReqGradation": {
-    "text": "階調"
-  },
-  "cellReqProfile": {
-    "text": "この区分の要件"
-  },
-  "cellProbUnclassified": {
-    "text": "分類していない"
-  },
-  "cellProbNoObligation": {
-    "text": "保存義務の記録がない"
-  },
-  "cellProbRetention": {
-    "text": "期間を計算できない"
-  },
-  "cellProbRule": {
-    "text": "適用する規則を選べない"
-  },
-  "cellProbTaxPeriod": {
-    "text": "その日の課税期間の属性がない"
-  },
-  "cellProbNoLocation": {
-    "text": "所在の記録がない"
-  },
-  "cellProbNotVerified": {
-    "text": "ハッシュを照合していない"
-  },
-  "cellProbNoTamper": {
-    "text": "措置の記録がない"
-  },
-  "cellProbUnknownTamper": {
-    "text": "認められた措置ではない"
-  },
-  "cellProbNoDeclaration": {
-    "text": "運用の申告がない"
-  },
-  "cellProbDenied": {
-    "text": "満たしていないと申告している"
-  },
-  "cellProbUnanswered": {
-    "text": "回答がない"
-  },
-  "cellProbBaseSales": {
-    "text": "基準期間の売上高が分からない"
-  },
-  "cellProbNoSearch": {
-    "text": "検索機能がない"
-  },
-  "cellProbNotByOwl": {
-    "text": "OWL は評価しない"
-  },
-  "cellProbDocumentClass": {
-    "text": "重要書類か一般書類かを決められない"
-  },
-  "cellProbScanMissing": {
-    "text": "読み取りの記録がない"
-  },
-  "cellProbColor": {
-    "text": "カラー画像が必要"
-  },
-  "cellCheckInt01": {
-    "text": "確定仕訳の貸借の一致"
-  },
-  "cellCheckInt02": {
-    "text": "確定明細の科目の有効性"
-  },
-  "cellCheckInt03": {
-    "text": "参照先の存在"
-  },
-  "cellCheckInt04": {
-    "text": "目録と帳簿の一致"
-  },
-  "cellCheckInt06": {
-    "text": "過剰な消込がないこと"
-  },
-  "cellCheckInt07": {
-    "text": "取消関係の整合"
-  },
-  "cellCheckInt08": {
-    "text": "転記キーの重複がないこと"
-  },
-  "cellCheckJnl01": {
-    "text": "期間内の下書き仕訳がないこと"
-  },
-  "cellCheckObs01": {
-    "text": "明細（観測）の解決"
-  },
-  "cellCheckObs02": {
-    "text": "重複候補の確認"
-  },
-  "cellCheckEvt01": {
-    "text": "下書きの事実がないこと"
-  },
-  "cellCheckDec01": {
-    "text": "事実に対する判断の確定"
-  },
-  "cellCheckDec02": {
-    "text": "要再判断がないこと"
-  },
-  "cellCheckRec01": {
-    "text": "照合対象の科目の照合"
-  },
-  "cellCheckRec02": {
-    "text": "照合の差異の説明"
-  },
-  "cellCheckRec03": {
-    "text": "照合が古くなっていないこと"
-  },
-  "cellCheckRec04": {
-    "text": "外部明細の対象期間の網羅"
-  },
-  "cellCheckAst01": {
-    "text": "償却の計上"
-  },
-  "cellCheckPol01": {
-    "text": "手動判断の有無"
-  },
-  "cellCheckOpn01": {
-    "text": "未決済・期日超過の有無"
-  },
-  "cellCheckChg01": {
-    "text": "重要な過年度誤謬の修正再表示"
-  },
-  "cellCheckChg02": {
-    "text": "過年度誤謬の重要性の判断"
-  },
-  "cellCheckMst01": {
-    "text": "拠点の整合"
-  },
-  "cellCheckMst02": {
-    "text": "拠点・取引先・補助科目の参照"
-  },
-  "cellCheckMst03": {
-    "text": "補助科目コードの重複がないこと"
-  },
-  "cellCheckEvd01": {
-    "text": "原本のハッシュの一致"
-  },
-  "cellCheckEvd02": {
-    "text": "原本の所在"
-  },
-  "cellCheckEvd03": {
-    "text": "必要な証憑の対応付け"
-  },
-  "cellCheckEvd04": {
-    "text": "原本の最近の照合"
-  },
-  "cellCheckEvd05": {
-    "text": "抽出した記載事項の確認"
   },
   "cellYearsValue": {
     "$params": {
@@ -733,12 +454,6 @@
     },
     "text": "{from} から {to} まで"
   },
-  "cellAtNote": {
-    "$params": {
-      "reference": "Text"
-    },
-    "text": "{reference} の時点の記録"
-  },
   "cellPolicyNote": {
     "$params": {
       "policies": "Text"
@@ -768,70 +483,6 @@
       "reference": "Text"
     },
     "text": "一つに決まる記録がありません：{reference}"
-  },
-  "cellReqCondition": {
-    "$params": {
-      "condition": "Text"
-    },
-    "text": "前提：{condition}"
-  },
-  "cellReqRule": {
-    "$params": {
-      "rule": "Text"
-    },
-    "text": "規則 {rule}"
-  },
-  "cellProbState": {
-    "$params": {
-      "state": "Text"
-    },
-    "text": "原本の状態：{state}"
-  },
-  "cellProbStale": {
-    "$params": {
-      "at": "Text"
-    },
-    "text": "最後の照合は {at}。照合し直してください"
-  },
-  "cellProbSalesExceed": {
-    "$params": {
-      "actual": "Text",
-      "limit": "Text"
-    },
-    "text": "基準期間の売上高 {actual} が上限 {limit} を超える"
-  },
-  "cellProbTooLow": {
-    "$params": {
-      "actual": "Int",
-      "limit": "Int"
-    },
-    "text": "{actual} は下限 {limit} に足りない"
-  },
-  "cellProbScanUnknown": {
-    "$params": {
-      "item": "Text"
-    },
-    "text": "読み取りの値が不明：{item}"
-  },
-  "cellRetainUntil": {
-    "$params": {
-      "until": "Text"
-    },
-    "text": "{until} まで保存"
-  },
-  "cellRetentionExpired": {
-    "$params": {
-      "until": "Text"
-    },
-    "text": "{until} に期限を過ぎた"
-  },
-  "cellImportCounts": {
-    "$params": {
-      "new": "Int",
-      "read": "Int",
-      "rejected": "Int"
-    },
-    "text": "読込 {read}・新規 {new}・却下 {rejected}"
   },
   "cellSignNote": {
     "text": "金額は、借方残高を正、貸方残高を負で示しています。"

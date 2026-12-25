@@ -128,9 +128,6 @@
   "cellRuleColumn": {
     "text": "Rule"
   },
-  "cellSourceColumn": {
-    "text": "Source"
-  },
   "cellCheckColumn": {
     "text": "Primary source"
   },
@@ -221,9 +218,6 @@
   "cellBaseTaxableColumn": {
     "text": "Base-period taxable sales"
   },
-  "cellCorrectionColumn": {
-    "text": "Correction"
-  },
   "cellFileColumn": {
     "text": "File"
   },
@@ -292,84 +286,6 @@
   },
   "cellClosedPeriod": {
     "text": "Closed"
-  },
-  "cellBlueFiling": {
-    "text": "Blue return"
-  },
-  "cellWhiteFiling": {
-    "text": "White return"
-  },
-  "cellIndividualType": {
-    "text": "Individual"
-  },
-  "cellCorporationType": {
-    "text": "Corporation"
-  },
-  "cellTaxableStatus": {
-    "text": "Taxable"
-  },
-  "cellExemptStatus": {
-    "text": "Exempt"
-  },
-  "cellNotRegisteredInvoice": {
-    "text": "Not registered"
-  },
-  "cellGeneralMethod": {
-    "text": "General"
-  },
-  "cellSimplifiedMethod": {
-    "text": "Simplified"
-  },
-  "cellTwoTenthsMethod": {
-    "text": "Two tenths"
-  },
-  "cellThreeTenthsMethod": {
-    "text": "Three tenths"
-  },
-  "cellMethodUndecided": {
-    "text": "Not selected"
-  },
-  "cellElectronicProfile": {
-    "text": "Electronic transaction"
-  },
-  "cellScannerProfile": {
-    "text": "Scanner"
-  },
-  "cellBookProfile": {
-    "text": "Electronic books"
-  },
-  "cellTaxDocumentProfile": {
-    "text": "Tax documents"
-  },
-  "cellReferenceProfile": {
-    "text": "Reference only"
-  },
-  "cellPendingProfile": {
-    "text": "Unclassified"
-  },
-  "cellStatutoryBooksCategory": {
-    "text": "Statutory books"
-  },
-  "cellOtherBooksCategory": {
-    "text": "Other books"
-  },
-  "cellStatementsCategory": {
-    "text": "Financial statements"
-  },
-  "cellCashCategory": {
-    "text": "Cash transaction documents"
-  },
-  "cellOtherCategory": {
-    "text": "Other documents"
-  },
-  "cellRelatedPartyCategory": {
-    "text": "Related party matters"
-  },
-  "cellNotEvaluatedYet": {
-    "text": "NOT EVALUATED"
-  },
-  "cellRetentionReview": {
-    "text": "NEEDS REVIEW"
   },
   "cellPassedCheck": {
     "text": "PASSED"
@@ -443,9 +359,6 @@
   "cellNotAuthority": {
     "text": "This is a calculation from the recorded rules, not a ruling by the tax authority."
   },
-  "cellRetentionNote": {
-    "text": "Records are not deleted automatically after the date; review the obligation before deleting."
-  },
   "cellObservationNote": {
     "text": "These are past observations. Whether the original can be read now is not checked."
   },
@@ -467,9 +380,6 @@
   "cellClosingAcknowledge": {
     "text": "Acknowledge each WARNING and NOT CHECKED item with --ack CHECK=REASON."
   },
-  "cellNoClosingPeriod": {
-    "text": "No such period or fiscal year."
-  },
   "cellWrongKind": {
     "text": "This ID is a different kind of record. Use owl show ID."
   },
@@ -478,18 +388,6 @@
   },
   "cellKnownNote": {
     "text": "Based on the dates declared when each event was recorded."
-  },
-  "cellRequirementsHeading": {
-    "text": "Requirements"
-  },
-  "cellSatisfiedFinding": {
-    "text": "met"
-  },
-  "cellUnsatisfiedFinding": {
-    "text": "NOT MET"
-  },
-  "cellUndeterminedFinding": {
-    "text": "NEEDS REVIEW"
   },
   "cellLinesHeading": {
     "text": "Lines"
@@ -502,9 +400,6 @@
   },
   "cellEstimatesHeading": {
     "text": "Estimates"
-  },
-  "cellLocationsHeading": {
-    "text": "Locations of the original"
   },
   "cellUnresolvedStatus": {
     "text": "unresolved"
@@ -520,180 +415,6 @@
   },
   "cellDeadlineRuleValue": {
     "text": "filing or payment deadline"
-  },
-  "cellReqClassified": {
-    "text": "classification"
-  },
-  "cellReqObligation": {
-    "text": "preservation obligation"
-  },
-  "cellReqRetention": {
-    "text": "retention period"
-  },
-  "cellReqOriginal": {
-    "text": "original"
-  },
-  "cellReqTamper": {
-    "text": "tamper prevention"
-  },
-  "cellReqSearch": {
-    "text": "search"
-  },
-  "cellReqScannerClass": {
-    "text": "scanner document class"
-  },
-  "cellReqResolution": {
-    "text": "resolution"
-  },
-  "cellReqGradation": {
-    "text": "gradation"
-  },
-  "cellReqProfile": {
-    "text": "requirements of this class"
-  },
-  "cellProbUnclassified": {
-    "text": "not classified"
-  },
-  "cellProbNoObligation": {
-    "text": "no obligation recorded"
-  },
-  "cellProbRetention": {
-    "text": "the period cannot be calculated"
-  },
-  "cellProbRule": {
-    "text": "no applicable rule"
-  },
-  "cellProbTaxPeriod": {
-    "text": "no tax period recorded for the day"
-  },
-  "cellProbNoLocation": {
-    "text": "no location recorded"
-  },
-  "cellProbNotVerified": {
-    "text": "the hash has not been verified"
-  },
-  "cellProbNoTamper": {
-    "text": "no measure recorded"
-  },
-  "cellProbUnknownTamper": {
-    "text": "the measure is not recognized"
-  },
-  "cellProbNoDeclaration": {
-    "text": "no practice declared"
-  },
-  "cellProbDenied": {
-    "text": "declared as not met"
-  },
-  "cellProbUnanswered": {
-    "text": "not answered"
-  },
-  "cellProbBaseSales": {
-    "text": "base-period sales unknown"
-  },
-  "cellProbNoSearch": {
-    "text": "no search capability"
-  },
-  "cellProbNotByOwl": {
-    "text": "OWL does not evaluate this"
-  },
-  "cellProbDocumentClass": {
-    "text": "important or general cannot be decided"
-  },
-  "cellProbScanMissing": {
-    "text": "scan facts not recorded"
-  },
-  "cellProbColor": {
-    "text": "colour image required"
-  },
-  "cellCheckInt01": {
-    "text": "Posted entries balance"
-  },
-  "cellCheckInt02": {
-    "text": "Posted lines use valid accounts"
-  },
-  "cellCheckInt03": {
-    "text": "References exist"
-  },
-  "cellCheckInt04": {
-    "text": "The book matches its manifest"
-  },
-  "cellCheckInt06": {
-    "text": "Nothing is settled beyond its amount"
-  },
-  "cellCheckInt07": {
-    "text": "Reversals are consistent"
-  },
-  "cellCheckInt08": {
-    "text": "No duplicate posting keys"
-  },
-  "cellCheckJnl01": {
-    "text": "No draft journals in the period"
-  },
-  "cellCheckObs01": {
-    "text": "Statement rows are resolved"
-  },
-  "cellCheckObs02": {
-    "text": "Duplicate candidates are checked"
-  },
-  "cellCheckEvt01": {
-    "text": "No draft facts"
-  },
-  "cellCheckDec01": {
-    "text": "Every fact has a confirmed decision"
-  },
-  "cellCheckDec02": {
-    "text": "No decision needs to be made again"
-  },
-  "cellCheckRec01": {
-    "text": "Accounts to reconcile are reconciled"
-  },
-  "cellCheckRec02": {
-    "text": "Differences are explained"
-  },
-  "cellCheckRec03": {
-    "text": "Reconciliations are up to date"
-  },
-  "cellCheckRec04": {
-    "text": "Statements cover the period"
-  },
-  "cellCheckAst01": {
-    "text": "Depreciation is posted"
-  },
-  "cellCheckPol01": {
-    "text": "Manual decisions"
-  },
-  "cellCheckOpn01": {
-    "text": "Open and overdue items"
-  },
-  "cellCheckChg01": {
-    "text": "Material errors have restated reports"
-  },
-  "cellCheckChg02": {
-    "text": "Prior-period errors have a materiality decision"
-  },
-  "cellCheckMst01": {
-    "text": "Offices are consistent"
-  },
-  "cellCheckMst02": {
-    "text": "Offices, counterparties and subaccounts exist"
-  },
-  "cellCheckMst03": {
-    "text": "Subaccount codes are unique"
-  },
-  "cellCheckEvd01": {
-    "text": "Originals are intact"
-  },
-  "cellCheckEvd02": {
-    "text": "Originals are not lost"
-  },
-  "cellCheckEvd03": {
-    "text": "Required evidence is linked"
-  },
-  "cellCheckEvd04": {
-    "text": "Originals are verified recently"
-  },
-  "cellCheckEvd05": {
-    "text": "Extracted values are confirmed"
   },
   "cellYearsValue": {
     "$params": {
@@ -733,12 +454,6 @@
     },
     "text": "{from} to {to}"
   },
-  "cellAtNote": {
-    "$params": {
-      "reference": "Text"
-    },
-    "text": "As recorded at {reference}"
-  },
   "cellPolicyNote": {
     "$params": {
       "policies": "Text"
@@ -768,70 +483,6 @@
       "reference": "Text"
     },
     "text": "No single record matches: {reference}"
-  },
-  "cellReqCondition": {
-    "$params": {
-      "condition": "Text"
-    },
-    "text": "condition: {condition}"
-  },
-  "cellReqRule": {
-    "$params": {
-      "rule": "Text"
-    },
-    "text": "rule {rule}"
-  },
-  "cellProbState": {
-    "$params": {
-      "state": "Text"
-    },
-    "text": "original is {state}"
-  },
-  "cellProbStale": {
-    "$params": {
-      "at": "Text"
-    },
-    "text": "last verified {at}; verify again"
-  },
-  "cellProbSalesExceed": {
-    "$params": {
-      "actual": "Text",
-      "limit": "Text"
-    },
-    "text": "base-period sales {actual} exceed {limit}"
-  },
-  "cellProbTooLow": {
-    "$params": {
-      "actual": "Int",
-      "limit": "Int"
-    },
-    "text": "{actual} is below {limit}"
-  },
-  "cellProbScanUnknown": {
-    "$params": {
-      "item": "Text"
-    },
-    "text": "scan value unknown: {item}"
-  },
-  "cellRetainUntil": {
-    "$params": {
-      "until": "Text"
-    },
-    "text": "keep until {until}"
-  },
-  "cellRetentionExpired": {
-    "$params": {
-      "until": "Text"
-    },
-    "text": "expired on {until}"
-  },
-  "cellImportCounts": {
-    "$params": {
-      "new": "Int",
-      "read": "Int",
-      "rejected": "Int"
-    },
-    "text": "{read} read, {new} new, {rejected} rejected"
   },
   "cellSignNote": {
     "text": "Amounts are positive for debit balances and negative for credit balances."
