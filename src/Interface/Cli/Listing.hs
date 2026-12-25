@@ -79,6 +79,8 @@ data Listing
     | Statements StatementQuery
     | -- | 報告版の系譜（FR-RPT-026）
       LineageOf Text
+    | -- | 報告版の決算日の後の事実（FR-RPT-027）
+      SubsequentTo Text
     | -- | 証憑・会計期間（省略時はすべての電子取引データ）
       PreservationStatus (Maybe Text) (Maybe Text)
     | RetentionList (Maybe Text)
@@ -189,6 +191,7 @@ listing = \case
     "asset" : rest -> records ResourceNode rest
     "match" : rest -> matches rest
     "report" : "lineage" : rest -> Just (single LineageOf rest)
+    "report" : "subsequent" : rest -> Just (single SubsequentTo rest)
     "report" : rest@(kind : options)
         | Just wanted <- lookup kind statementKinds -> Just (statements wanted options)
         | otherwise -> records ReportNode rest

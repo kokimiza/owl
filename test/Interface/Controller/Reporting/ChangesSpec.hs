@@ -141,6 +141,47 @@ spec = do
                 parseInvocation ["report", "lineage"] `shouldBe` Left (CommandUsage Report)
                 parseInvocation ["report", "lineage", "RPT-1", "--all"] `shouldBe` Left (CommandUsage Report)
 
+    describe "FR-RPT-027 owl report subsequent" $ do
+        it
+            "FR-RPT-027 lists what occurred after the balance sheet date up to the approval, without classifying it"
+            $ withCommands \_ run -> do
+                -- 決算日の当日・翌日・承認日・承認日の翌日
+                facts <-
+                    traverse
+                        (\date -> purchaseOn run date >>= firstWord "EVT-")
+                        ["2027-02-28", "2027-03-01", "2027-03-05", "2027-03-06"]
+                report <- must run ["report", "finalize", "bs", "--as-of", "2027-02-28"] >>= firstWord "RPT-"
+                open <- must run ["report", "subsequent", report]
+                shows' open ["2027-02-28", "not approved", "not classified"]
+                _ <- must run ["report", "approve", report, "--date", "2027-03-05"]
+                listed <- must run ["report", "subsequent", report]
+                shows' listed ["2027-03-05", "機材の購入", "100,000"]
+                let
+                    occurred =
+                        [ T.unpack w
+                        | row <- T.lines (said listed)
+                        , T.isInfixOf "occurred" row
+                        , w <- T.words row
+                        , T.isPrefixOf "EVT-" w
+                        ]
+                (facts, occurred) `shouldSatisfy` \case
+                    ([_, second, third, _], found) -> found == [second, third]
+                    _ -> False
+        it "FR-RPT-027 says so when nothing falls in the range" $
+            withCommands \_ run -> do
+                report <- must run ["report", "finalize", "bs", "--as-of", "2027-02-28"] >>= firstWord "RPT-"
+                _ <- must run ["report", "approve", report, "--date", "2027-03-05"]
+                listed <- must run ["report", "subsequent", report]
+                shows' listed ["No events"]
+        it "FR-RPT-027 refuses a report without a balance sheet date" $
+            withCommands \_ run -> do
+                report <-
+                    must run ["report", "finalize", "pl", "--from", "2027-02-01", "--to", "2027-02-28"]
+                        >>= firstWord "RPT-"
+                refused <- run ["report", "subsequent", report]
+                outcomeExit refused `shouldBe` 1
+                shows' refused ["balance sheet", "owl report finalize bs"]
+
     describe "FR-COR-013 owl journal show" $ do
         it "K11 FR-COR-013 tells a correction in a later period from one after reopening, with the reason" $
             withCommands \_ run -> do

@@ -1,0 +1,70 @@
+{
+  "heading": {
+    "$params": {
+      "report": "Text",
+      "title": "Text"
+    },
+    "text": "Events after the balance sheet date: {report} {title}"
+  },
+  "range": {
+    "$params": {
+      "from": "Text",
+      "to": "Text"
+    },
+    "text": "Balance sheet date {from}, approved on {to}"
+  },
+  "openRange": {
+    "$params": {
+      "from": "Text"
+    },
+    "text": "Balance sheet date {from}, not approved: everything after it is listed"
+  },
+  "none": {
+    "text": "No events occurred or became known in this range."
+  },
+  "eventColumn": {
+    "text": "Event"
+  },
+  "relationColumn": {
+    "text": "Relation"
+  },
+  "dateColumn": {
+    "text": "Date"
+  },
+  "labelColumn": {
+    "text": "Description"
+  },
+  "amountColumn": {
+    "text": "Amount (yen)"
+  },
+  "statusColumn": {
+    "text": "Status"
+  },
+  "noValue": {
+    "text": "-"
+  },
+  "occurred": {
+    "text": "occurred"
+  },
+  "known": {
+    "text": "became known (declared)"
+  },
+  "knownDefault": {
+    "text": "became known (recording date)"
+  },
+  "notClassified": {
+    "text": "Only the dates are compared. Whether an event adjusts the report is not classified."
+  },
+  "notBalanceSheet": {
+    "$params": {
+      "report": "Text"
+    },
+    "text": "{report} is not a balance sheet, so it has no balance sheet date. Choose a report made with owl report finalize bs."
+  },
+  "missing": {
+    "$params": {
+      "report": "Text"
+    },
+    "text": "Report {report} was not found. List the reports with owl report list."
+  }
+}

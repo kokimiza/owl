@@ -1,0 +1,70 @@
+{
+  "heading": {
+    "$params": {
+      "report": "Text",
+      "title": "Text"
+    },
+    "text": "後発事象の日付：{report} {title}"
+  },
+  "range": {
+    "$params": {
+      "from": "Text",
+      "to": "Text"
+    },
+    "text": "決算日 {from}、承認日 {to}"
+  },
+  "openRange": {
+    "$params": {
+      "from": "Text"
+    },
+    "text": "決算日 {from}、まだ承認していない：その後のすべてを示す"
+  },
+  "none": {
+    "text": "この範囲に、発生した事実も知った事実もありません。"
+  },
+  "eventColumn": {
+    "text": "事実"
+  },
+  "relationColumn": {
+    "text": "日付の関係"
+  },
+  "dateColumn": {
+    "text": "日付"
+  },
+  "labelColumn": {
+    "text": "内容"
+  },
+  "amountColumn": {
+    "text": "金額（円）"
+  },
+  "statusColumn": {
+    "text": "状態"
+  },
+  "noValue": {
+    "text": "-"
+  },
+  "occurred": {
+    "text": "発生した"
+  },
+  "known": {
+    "text": "知った（申告した日）"
+  },
+  "knownDefault": {
+    "text": "知った（申告がなく記録日）"
+  },
+  "notClassified": {
+    "text": "日付だけを比べています。報告を修正すべき事象かどうかは分類していません（未分類）。"
+  },
+  "notBalanceSheet": {
+    "$params": {
+      "report": "Text"
+    },
+    "text": "{report} は貸借対照表ではないので、決算日がありません。owl report finalize bs で作った報告版を選んでください。"
+  },
+  "missing": {
+    "$params": {
+      "report": "Text"
+    },
+    "text": "報告版 {report} が見つかりません。owl report list で一覧を確かめてください。"
+  }
+}

@@ -53,6 +53,7 @@ import Interface.Presenter.History.Log (presentReferenceError)
 import Interface.Presenter.Journal.Correction (presentCorrectionTiming)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Interface.Presenter.Reporting.Lineage (presentReportLineage)
+import Interface.Presenter.Reporting.Subsequent (presentSubsequentError, presentSubsequentEvents)
 import Interface.Presenter.Traceability.Explain
 import Query.CorrectionView (correctionTiming)
 import Query.Diff (DiffError (DiffHistory))
@@ -65,6 +66,7 @@ import Query.Reference (resolveReference)
 import Query.ReportLineageView (reportLineageView)
 import Query.ScheduleView (ScheduleView, matchingSchedules, scheduleViews, viewContract)
 import Query.StatementTable (statementTable)
+import Query.SubsequentEventView (subsequentEvents)
 import Query.Traceability
 
 import Domain.Asset qualified as Asset
@@ -277,6 +279,11 @@ answer lang now root book = \case
             LineageOf wanted -> do
                 i <- named (resolveReport (bookReports state) wanted)
                 Right (foldMap (presentReportLineage lang state) (reportLineageView i (bookReports state)))
+            SubsequentTo wanted -> do
+                i <- named (resolveReport (bookReports state) wanted)
+                view <- first (pure . presentSubsequentError lang state) (subsequentEvents i state)
+                p <- projection
+                Right (presentSubsequentEvents lang state p i view)
             PreservationStatus wanted name -> do
                 range <- traverse period name
                 chosen <- traverse (named . resolveEvidence (bookEvidence state)) wanted
