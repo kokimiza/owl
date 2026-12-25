@@ -583,315 +583,356 @@ edgeGroups =
     , groupOf (concatMap assessmentEdges <$> allAssessments)
     , groupOf (concatMap templateEdges <$> allTemplates)
     ]
+
+
+templateEdges :: JournalTemplate.JournalTemplate -> [Edge]
+templateEdges t =
+    [ mkEdge PostsTo (TemplateNodeRef (JournalTemplate.journalTemplateId t)) (entity target)
+    | target <-
+        nubOrd
+            [ ref
+            | line <- toList (JournalTemplate.jtLines (JournalTemplate.journalTemplateContent t))
+            , ref <-
+                RefAccount (JournalTemplate.tlAccount line)
+                    : [RefSubaccount s | Just s <- [JournalTemplate.tlSubaccount line]]
+            ]
+    ]
+
+
+evidenceEdge :: Evidence.EvidenceLink -> Edge
+evidenceEdge link =
+    ( mkEdge
+        EvidencedBy
+        (entity (Evidence.linkSubject link))
+        (entity (RefEvidence (Evidence.linkedEvidence link)))
+    ) {
+        edgeEndedReason = case Evidence.linkStatus link of
+            Evidence.Unlinked reason -> Just reason
+            Evidence.Linked -> Nothing
+        , edgeActive = Evidence.linkStatus link == Evidence.Linked
+        }
+
+
+observationEdges :: Ingestion.Observation -> [Edge]
+observationEdges o =
+    mkEdge
+        ObservedFrom
+        (entity (RefObservation (Ingestion.observationId o)))
+        (entity (RefImport (Ingestion.observationBatch o)))
+        : resolutionEdges
     where
-        templateEdges t =
-            [ mkEdge PostsTo (TemplateNodeRef (JournalTemplate.journalTemplateId t)) (entity target)
-            | target <-
-                nubOrd
-                    [ ref
-                    | line <- toList (JournalTemplate.jtLines (JournalTemplate.journalTemplateContent t))
-                    , ref <-
-                        RefAccount (JournalTemplate.tlAccount line)
-                            : [RefSubaccount s | Just s <- [JournalTemplate.tlSubaccount line]]
-                    ]
-            ]
-        evidenceEdge link =
-            ( mkEdge
-                EvidencedBy
-                (entity (Evidence.linkSubject link))
-                (entity (RefEvidence (Evidence.linkedEvidence link)))
-            ) {
-                edgeEndedReason = case Evidence.linkStatus link of
-                    Evidence.Unlinked reason -> Just reason
-                    Evidence.Linked -> Nothing
-                , edgeActive = Evidence.linkStatus link == Evidence.Linked
+        resolutionEdges = case Ingestion.observationResolution o of
+            Ingestion.Identified fact _actor reason ->
+                [ ( mkEdge
+                        Identifies
+                        (entity (RefObservation (Ingestion.observationId o)))
+                        (entity (RefFact fact))
+                  ) {
+                    edgeAmount = Just (Ingestion.rowAmount (Ingestion.observationNormalized o))
+                    , edgeEffectiveOn = Just (Ingestion.rowDate (Ingestion.observationNormalized o))
+                    , edgeReason = Just reason
+                    }
+                ]
+            Ingestion.Duplicate other _ ->
+                [ mkEdge
+                    DuplicateOf
+                    (entity (RefObservation (Ingestion.observationId o)))
+                    (entity (RefObservation other))
+                ]
+            _ -> []
+
+
+importEdge :: Ingestion.ImportBatch -> Edge
+importEdge batch =
+    mkEdge
+        ObservedFrom
+        (entity (RefImport (Ingestion.importId batch)))
+        (entity (RefEvidence (Ingestion.batchSource batch)))
+
+
+factEdge :: Fact.FactLink -> Edge
+factEdge link =
+    ( mkEdge
+        relation
+        (entity (RefFact (Fact.factLinkFrom link)))
+        (entity (RefFact (Fact.factLinkTo link)))
+    ) {
+        edgeAmount = Fact.factLinkAmount link
+        , edgeEndedReason = case Fact.factLinkStatus link of
+            Fact.FactLinkRevokedStatus reason -> Just reason
+            Fact.FactLinkActive -> Nothing
+        , edgeActive = Fact.factLinkStatus link == Fact.FactLinkActive
+        }
+    where
+        relation = case Fact.factLinkKind link of
+            Fact.Settles -> Settles
+            Fact.Returns -> Returns
+            Fact.Refunds -> Refunds
+            Fact.RelatedTo -> RelatedTo
+            Fact.Modifies -> Modifies
+
+
+decisionEdges :: Decision.AccountingDecision -> [Edge]
+decisionEdges decision =
+    [ (mkEdge relation (entity (RefDecision (Decision.decisionId decision))) (entity subject)) {
+        edgeAmount = decisionAmount decision
+        , edgeEffectiveOn = Just (Decision.inputEffectiveOn (Decision.decisionInput decision))
+        , -- 方針の定型の処理は理由の文を持たない（方針は適用方針の辺、処理は判断の名前に示す）
+          edgeReason = case Decision.decisionReason decision of
+            Decision.StatedReason reason -> Just reason
+            Decision.PolicyRoutine -> Nothing
+        , edgeActive = case Decision.decisionStatus decision of
+            Decision.Withdrawn _ -> False
+            _ -> True
+        , edgeEndedReason = case Decision.decisionStatus decision of
+            Decision.Withdrawn reason -> Just reason
+            _ -> Nothing
+        }
+    | subject <- toList (Decision.inputSubjects (Decision.decisionInput decision))
+    , let
+        relation = case Decision.inputKind (Decision.decisionInput decision) of
+            Decision.Recognition -> Recognizes
+            Decision.NonRecognition -> Recognizes
+            Decision.Measurement -> Measures
+            Decision.Estimate -> Measures
+            _ -> DerivedFrom
+    ]
+        <> [ ( mkEdge
+                AppliesPolicy
+                (entity (RefDecision (Decision.decisionId decision)))
+                (entity (RefPolicy policy))
+             ) {
+                edgeEffectiveOn = Just (Decision.inputEffectiveOn (Decision.decisionInput decision))
                 }
-        observationEdges o =
-            mkEdge
-                ObservedFrom
-                (entity (RefObservation (Ingestion.observationId o)))
-                (entity (RefImport (Ingestion.observationBatch o)))
-                : resolutionEdges
-            where
-                resolutionEdges = case Ingestion.observationResolution o of
-                    Ingestion.Identified fact _actor reason ->
-                        [ ( mkEdge
-                                Identifies
-                                (entity (RefObservation (Ingestion.observationId o)))
-                                (entity (RefFact fact))
-                          ) {
-                            edgeAmount = Just (Ingestion.rowAmount (Ingestion.observationNormalized o))
-                            , edgeEffectiveOn = Just (Ingestion.rowDate (Ingestion.observationNormalized o))
-                            , edgeReason = Just reason
-                            }
-                        ]
-                    Ingestion.Duplicate other _ ->
-                        [ mkEdge
-                            DuplicateOf
-                            (entity (RefObservation (Ingestion.observationId o)))
-                            (entity (RefObservation other))
-                        ]
-                    _ -> []
-        importEdge batch =
-            mkEdge
-                ObservedFrom
-                (entity (RefImport (Ingestion.importId batch)))
-                (entity (RefEvidence (Ingestion.batchSource batch)))
-        factEdge link =
-            ( mkEdge
-                relation
-                (entity (RefFact (Fact.factLinkFrom link)))
-                (entity (RefFact (Fact.factLinkTo link)))
-            ) {
-                edgeAmount = Fact.factLinkAmount link
-                , edgeEndedReason = case Fact.factLinkStatus link of
-                    Fact.FactLinkRevokedStatus reason -> Just reason
-                    Fact.FactLinkActive -> Nothing
-                , edgeActive = Fact.factLinkStatus link == Fact.FactLinkActive
-                }
-            where
-                relation = case Fact.factLinkKind link of
-                    Fact.Settles -> Settles
-                    Fact.Returns -> Returns
-                    Fact.Refunds -> Refunds
-                    Fact.RelatedTo -> RelatedTo
-                    Fact.Modifies -> Modifies
-        decisionEdges decision =
-            [ (mkEdge relation (entity (RefDecision (Decision.decisionId decision))) (entity subject)) {
-                edgeAmount = decisionAmount decision
-                , edgeEffectiveOn = Just (Decision.inputEffectiveOn (Decision.decisionInput decision))
-                , -- 方針の定型の処理は理由の文を持たない（方針は適用方針の辺、処理は判断の名前に示す）
-                  edgeReason = case Decision.decisionReason decision of
-                    Decision.StatedReason reason -> Just reason
-                    Decision.PolicyRoutine -> Nothing
-                , edgeActive = case Decision.decisionStatus decision of
-                    Decision.Withdrawn _ -> False
-                    _ -> True
-                , edgeEndedReason = case Decision.decisionStatus decision of
-                    Decision.Withdrawn reason -> Just reason
-                    _ -> Nothing
-                }
-            | subject <- toList (Decision.inputSubjects (Decision.decisionInput decision))
-            , let
-                relation = case Decision.inputKind (Decision.decisionInput decision) of
-                    Decision.Recognition -> Recognizes
-                    Decision.NonRecognition -> Recognizes
-                    Decision.Measurement -> Measures
-                    Decision.Estimate -> Measures
-                    _ -> DerivedFrom
-            ]
-                <> [ ( mkEdge
-                        AppliesPolicy
-                        (entity (RefDecision (Decision.decisionId decision)))
-                        (entity (RefPolicy policy))
-                     ) {
-                        edgeEffectiveOn = Just (Decision.inputEffectiveOn (Decision.decisionInput decision))
-                        }
-                   | Just policy <- [Decision.decisionPolicy decision]
-                   ]
-                <> [ ( mkEdge
-                        Supersedes
-                        (entity (RefDecision successor))
-                        (entity (RefDecision (Decision.decisionId decision)))
-                     ) {
-                        edgeReason = Just reason
-                        }
-                   | Decision.Superseded successor reason <- [Decision.decisionStatus decision]
-                   ]
-        journalEdges entry = originEdges <> concatMap lineEdges (Journal.journalLines entry)
-            where
-                originEdges = case Journal.origin entry of
-                    Journal.FromDecisions decisions ->
-                        [derived decision | decision <- toList decisions]
-                    Journal.Manual _ -> []
-                    Journal.OpeningBalance _ -> []
-                    Journal.FromRecurrence _ -> []
-                    Journal.FromAllocation _ _ -> []
-                    Journal.FromSchedule _ _ -> []
-                    Journal.ScheduledReversalOf original ->
-                        [ (mkEdge TakesBack (entity (RefJournal (Journal.entryId entry))) (entity (RefJournal original))) {
-                            edgeEffectiveOn = Just (Journal.accountingDate entry)
-                            }
-                        ]
-                    Journal.ReversalOf original reason ->
-                        [ (mkEdge Reverses (entity (RefJournal (Journal.entryId entry))) (entity (RefJournal original))) {
-                            edgeEffectiveOn = Just (Journal.accountingDate entry)
-                            , edgeReason = Just reason
-                            }
-                        ]
-                    Journal.CorrectionOf original reason decisions ->
-                        (mkEdge Corrects (entity (RefJournal (Journal.entryId entry))) (entity (RefJournal original))) {
-                            edgeEffectiveOn = Just (Journal.accountingDate entry)
-                            , edgeReason = Just reason
-                            }
-                            : [derived decision | decision <- toList decisions]
-                    Journal.AdjustmentOf original decisions ->
-                        (mkEdge Corrects (entity (RefJournal (Journal.entryId entry))) (entity (RefJournal original))) {
-                            edgeEffectiveOn = Just (Journal.accountingDate entry)
-                            }
-                            : [derived decision | decision <- toList decisions]
-                    where
-                        derived decision =
-                            ( mkEdge
-                                DerivedFrom
-                                (entity (RefJournal (Journal.entryId entry)))
-                                (entity (RefDecision decision))
-                            ) {
-                                edgeEffectiveOn = Just (Journal.accountingDate entry)
-                                }
-                lineEdges line =
-                    let
-                        lineRef = entity (RefLine (LineId (Journal.entryId entry) (Journal.lineNo line)))
-                    in
-                        [ (mkEdge BelongsTo lineRef (entity (RefJournal (Journal.entryId entry)))) {
-                            edgeAmount = Just (toMoney (Journal.lineAmount line))
-                            , edgeEffectiveOn = Just (Journal.accountingDate entry)
-                            }
-                        , (mkEdge PostsTo lineRef (entity (RefAccount (Journal.lineAccount line)))) {
-                            edgeAmount = Just (functionalMoney (Journal.signedAmount line))
-                            , edgeEffectiveOn = Just (Journal.accountingDate entry)
-                            }
-                        ]
-                            <> [ mkEdge DerivedFrom lineRef (entity (RefResource resource))
-                               | Just resource <- [Journal.lineResource line]
-                               ]
-                            <> [ mkEdge BelongsTo lineRef (entity (RefSubaccount subaccount))
-                               | Just subaccount <- [Journal.lineSubaccount line]
-                               ]
-        clearingEdges clearing =
-            let
-                clearingRef = entity (RefClearing (Clearing.clearingId clearing))
-                ended = case Clearing.clearingStatus clearing of
-                    Clearing.Cancelled reason -> Just reason
-                    Clearing.Active -> Nothing
-                stamp edge =
-                    edge {
-                        edgeEffectiveOn = Just (Clearing.appliedOn clearing)
-                        , edgeActive = Clearing.clearingStatus clearing == Clearing.Active
-                        , edgeEndedReason = ended
-                        }
-            in
-                concat
-                    [ [ stamp
-                            ( mkEdge
-                                Allocates
-                                (entity (RefLine (Clearing.resolution allocation)))
-                                (entity (RefLine (Clearing.origination allocation)))
-                            ) {
-                                edgeAmount = Just (toMoney (Clearing.allocatedAmount allocation))
-                                }
-                      , stamp
-                            (mkEdge Clears clearingRef (entity (RefLine (Clearing.origination allocation)))) {
-                                edgeAmount = Just (toMoney (Clearing.allocatedAmount allocation))
-                                }
-                      , stamp
-                            (mkEdge Clears clearingRef (entity (RefLine (Clearing.resolution allocation)))) {
-                                edgeAmount = Just (toMoney (Clearing.allocatedAmount allocation))
-                                }
-                      ]
-                    | allocation <- Clearing.allocationList clearing
-                    ]
-                    <> [ (mkEdge Corrects clearingRef (entity (RefClearing replaced))) {
-                            edgeEffectiveOn = Just (Clearing.appliedOn clearing)
-                            }
-                       | Just replaced <- [Clearing.replaces clearing]
-                       ]
-        reconciliationEdges rec =
-            [ mkEdge
+           | Just policy <- [Decision.decisionPolicy decision]
+           ]
+        <> [ ( mkEdge
                 Supersedes
-                (entity (RefReconciliation successor))
-                (entity (RefReconciliation (Reconciliation.reconciliationId rec)))
-            | Reconciliation.ReconciliationSupersededStatus successor _ _ <-
-                [Reconciliation.reconciliationStatus rec]
-            ]
-                <> [ mkEdge
-                        DerivedFrom
-                        (entity (RefReconciliation (Reconciliation.reconciliationId rec)))
-                        (entity (RefImport source))
-                   | source <- Reconciliation.reconciliationSources rec
-                   ]
-        pairEdge (PairedLine rec pair amount) =
-            ( mkEdge
-                ReconcilesWith
-                (entity (RefObservation (Reconciliation.pairObservation pair)))
-                (entity (RefLine (Reconciliation.pairLine pair)))
-            ) {
-                edgeAmount = amount
-                , edgeReason = case Reconciliation.pairBasis pair of
-                    Reconciliation.ManuallyPaired reason -> Just reason
-                    Reconciliation.ViaTrace _ _ -> Nothing
-                , edgeActive = case Reconciliation.reconciliationStatus rec of
-                    Reconciliation.ReconciliationSupersededStatus _ _ _ -> False
-                    _ -> True
+                (entity (RefDecision successor))
+                (entity (RefDecision (Decision.decisionId decision)))
+             ) {
+                edgeReason = Just reason
                 }
-        reportEdges report =
-            let
-                reportRef = entity (RefReport (Report.finalizedId report))
-                figures = flattenFigures (Report.statementFigures (Report.finalizedStatement report))
-            in
-                concatMap figureEdges figures
-                    <> lineageEdges reportRef (Report.reportLineage (Report.finalizedEdition report))
-                    <> [ mkEdge AppliesPolicy reportRef (entity (RefPolicy policy))
-                       | policy <- Report.statementPolicies (Report.finalizedStatement report)
-                       ]
+           | Decision.Superseded successor reason <- [Decision.decisionStatus decision]
+           ]
+
+
+journalEdges :: Journal.JournalEntry -> [Edge]
+journalEdges entry = originEdges <> concatMap lineEdges (Journal.journalLines entry)
+    where
+        originEdges = case Journal.origin entry of
+            Journal.FromDecisions decisions ->
+                [derived decision | decision <- toList decisions]
+            Journal.Manual _ -> []
+            Journal.OpeningBalance _ -> []
+            Journal.FromRecurrence _ -> []
+            Journal.FromAllocation _ _ -> []
+            Journal.FromSchedule _ _ -> []
+            Journal.ScheduledReversalOf original ->
+                [ (mkEdge TakesBack (entity (RefJournal (Journal.entryId entry))) (entity (RefJournal original))) {
+                    edgeEffectiveOn = Just (Journal.accountingDate entry)
+                    }
+                ]
+            Journal.ReversalOf original reason ->
+                [ (mkEdge Reverses (entity (RefJournal (Journal.entryId entry))) (entity (RefJournal original))) {
+                    edgeEffectiveOn = Just (Journal.accountingDate entry)
+                    , edgeReason = Just reason
+                    }
+                ]
+            Journal.CorrectionOf original reason decisions ->
+                (mkEdge Corrects (entity (RefJournal (Journal.entryId entry))) (entity (RefJournal original))) {
+                    edgeEffectiveOn = Just (Journal.accountingDate entry)
+                    , edgeReason = Just reason
+                    }
+                    : [derived decision | decision <- toList decisions]
+            Journal.AdjustmentOf original decisions ->
+                (mkEdge Corrects (entity (RefJournal (Journal.entryId entry))) (entity (RefJournal original))) {
+                    edgeEffectiveOn = Just (Journal.accountingDate entry)
+                    }
+                    : [derived decision | decision <- toList decisions]
             where
-                figureEdges figure =
-                    [ ( mkEdge
-                            ContributesTo
-                            (entity (RefLine line))
-                            (FigureNode (FigureRef (Report.finalizedId report) (Report.figureKey figure)))
-                      ) {
+                derived decision =
+                    ( mkEdge
+                        DerivedFrom
+                        (entity (RefJournal (Journal.entryId entry)))
+                        (entity (RefDecision decision))
+                    ) {
+                        edgeEffectiveOn = Just (Journal.accountingDate entry)
+                        }
+        lineEdges line =
+            let
+                lineRef = entity (RefLine (LineId (Journal.entryId entry) (Journal.lineNo line)))
+            in
+                [ (mkEdge BelongsTo lineRef (entity (RefJournal (Journal.entryId entry)))) {
+                    edgeAmount = Just (toMoney (Journal.lineAmount line))
+                    , edgeEffectiveOn = Just (Journal.accountingDate entry)
+                    }
+                , (mkEdge PostsTo lineRef (entity (RefAccount (Journal.lineAccount line)))) {
+                    edgeAmount = Just (functionalMoney (Journal.signedAmount line))
+                    , edgeEffectiveOn = Just (Journal.accountingDate entry)
+                    }
+                ]
+                    <> [ mkEdge DerivedFrom lineRef (entity (RefResource resource))
+                       | Just resource <- [Journal.lineResource line]
+                       ]
+                    <> [ mkEdge BelongsTo lineRef (entity (RefSubaccount subaccount))
+                       | Just subaccount <- [Journal.lineSubaccount line]
+                       ]
+
+
+clearingEdges :: Clearing.Clearing -> [Edge]
+clearingEdges clearing =
+    let
+        clearingRef = entity (RefClearing (Clearing.clearingId clearing))
+        ended = case Clearing.clearingStatus clearing of
+            Clearing.Cancelled reason -> Just reason
+            Clearing.Active -> Nothing
+        stamp edge =
+            edge {
+                edgeEffectiveOn = Just (Clearing.appliedOn clearing)
+                , edgeActive = Clearing.clearingStatus clearing == Clearing.Active
+                , edgeEndedReason = ended
+                }
+    in
+        concat
+            [ [ stamp
+                    ( mkEdge
+                        Allocates
+                        (entity (RefLine (Clearing.resolution allocation)))
+                        (entity (RefLine (Clearing.origination allocation)))
+                    ) {
+                        edgeAmount = Just (toMoney (Clearing.allocatedAmount allocation))
+                        }
+              , stamp
+                    (mkEdge Clears clearingRef (entity (RefLine (Clearing.origination allocation)))) {
+                        edgeAmount = Just (toMoney (Clearing.allocatedAmount allocation))
+                        }
+              , stamp
+                    (mkEdge Clears clearingRef (entity (RefLine (Clearing.resolution allocation)))) {
+                        edgeAmount = Just (toMoney (Clearing.allocatedAmount allocation))
+                        }
+              ]
+            | allocation <- Clearing.allocationList clearing
+            ]
+            <> [ (mkEdge Corrects clearingRef (entity (RefClearing replaced))) {
+                    edgeEffectiveOn = Just (Clearing.appliedOn clearing)
+                    }
+               | Just replaced <- [Clearing.replaces clearing]
+               ]
+
+
+reconciliationEdges :: Reconciliation.Reconciliation -> [Edge]
+reconciliationEdges rec =
+    [ mkEdge
+        Supersedes
+        (entity (RefReconciliation successor))
+        (entity (RefReconciliation (Reconciliation.reconciliationId rec)))
+    | Reconciliation.ReconciliationSupersededStatus successor _ _ <-
+        [Reconciliation.reconciliationStatus rec]
+    ]
+        <> [ mkEdge
+                DerivedFrom
+                (entity (RefReconciliation (Reconciliation.reconciliationId rec)))
+                (entity (RefImport source))
+           | source <- Reconciliation.reconciliationSources rec
+           ]
+
+
+pairEdge :: PairedLine -> Edge
+pairEdge (PairedLine rec pair amount) =
+    ( mkEdge
+        ReconcilesWith
+        (entity (RefObservation (Reconciliation.pairObservation pair)))
+        (entity (RefLine (Reconciliation.pairLine pair)))
+    ) {
+        edgeAmount = amount
+        , edgeReason = case Reconciliation.pairBasis pair of
+            Reconciliation.ManuallyPaired reason -> Just reason
+            Reconciliation.ViaTrace _ _ -> Nothing
+        , edgeActive = case Reconciliation.reconciliationStatus rec of
+            Reconciliation.ReconciliationSupersededStatus _ _ _ -> False
+            _ -> True
+        }
+
+
+reportEdges :: Report.FinalizedReport -> [Edge]
+reportEdges report =
+    let
+        reportRef = entity (RefReport (Report.finalizedId report))
+        figures = flattenFigures (Report.statementFigures (Report.finalizedStatement report))
+    in
+        concatMap figureEdges figures
+            <> lineageEdges reportRef (Report.reportLineage (Report.finalizedEdition report))
+            <> [ mkEdge AppliesPolicy reportRef (entity (RefPolicy policy))
+               | policy <- Report.statementPolicies (Report.finalizedStatement report)
+               ]
+    where
+        figureEdges figure =
+            [ ( mkEdge
+                    ContributesTo
+                    (entity (RefLine line))
+                    (FigureNode (FigureRef (Report.finalizedId report) (Report.figureKey figure)))
+              ) {
+                edgeAmount = Just amount
+                }
+            | (line, amount) <- Report.figureContributions figure
+            ]
+                <> [ ( mkEdge
+                        BelongsTo
+                        (FigureNode (FigureRef (Report.finalizedId report) (Report.figureKey child)))
+                        (FigureNode (FigureRef (Report.finalizedId report) (Report.figureKey figure)))
+                     ) {
+                        edgeAmount = Just (Report.figureAmount child)
+                        }
+                   | child <- Report.figureChildren figure
+                   ]
+                <> [ ( mkEdge
+                        DerivedFrom
+                        (FigureNode (FigureRef (Report.finalizedId report) (Report.figureKey figure)))
+                        (entity (RefDecision decision))
+                     ) {
                         edgeAmount = Just amount
                         }
-                    | (line, amount) <- Report.figureContributions figure
-                    ]
-                        <> [ ( mkEdge
-                                BelongsTo
-                                (FigureNode (FigureRef (Report.finalizedId report) (Report.figureKey child)))
-                                (FigureNode (FigureRef (Report.finalizedId report) (Report.figureKey figure)))
-                             ) {
-                                edgeAmount = Just (Report.figureAmount child)
-                                }
-                           | child <- Report.figureChildren figure
-                           ]
-                        <> [ ( mkEdge
-                                DerivedFrom
-                                (FigureNode (FigureRef (Report.finalizedId report) (Report.figureKey figure)))
-                                (entity (RefDecision decision))
-                             ) {
-                                edgeAmount = Just amount
-                                }
-                           | (decision, amount) <- Report.figureEffects figure
-                           ]
-                lineageEdges reportRef = \case
-                    Report.Original -> []
-                    Report.Replaces target reason ->
-                        [(mkEdge Supersedes reportRef (entity (RefReport target))) {edgeReason = Just reason}]
-                    Report.Restates target decisions ->
-                        mkEdge Corrects reportRef (entity (RefReport target))
-                            : [mkEdge DerivedFrom reportRef (entity (RefDecision d)) | d <- toList decisions]
-                    Report.RetrospectivelyApplies target policy decisions ->
-                        mkEdge Corrects reportRef (entity (RefReport target))
-                            : mkEdge AppliesPolicy reportRef (entity (RefPolicy policy))
-                            : [mkEdge DerivedFrom reportRef (entity (RefDecision d)) | d <- toList decisions]
-                    Report.Reclassifies target reason ->
-                        [(mkEdge Corrects reportRef (entity (RefReport target))) {edgeReason = Just reason}]
-        closeEdges close =
-            [ mkEdge DerivedFrom (entity (RefClose (Closing.closeId close))) (entity (RefReport report))
-            | report <- Closing.closeReports close
-            ]
-                <> [ mkEdge AppliesPolicy (entity (RefClose (Closing.closeId close))) (entity (RefPolicy policy))
-                   | policy <- Closing.closePolicies close
+                   | (decision, amount) <- Report.figureEffects figure
                    ]
-        assetEdges resource =
-            [ mkEdge DerivedFrom (entity (RefResource (Asset.resourceId resource))) (entity (RefFact fact))
-            | fact <- Asset.acquisitionFacts (Asset.resourceInput resource)
-            ]
-        assessmentEdges a =
-            [ mkEdge DerivedFrom (entity (RefAssessment (Assessment.assessmentId a))) (entity subject)
-            | Assessment.ErrorContent subjects _ _ _ _ _ _ <- [Assessment.assessmentContent a]
-            , subject <- toList subjects
-            ]
+        lineageEdges reportRef = \case
+            Report.Original -> []
+            Report.Replaces target reason ->
+                [(mkEdge Supersedes reportRef (entity (RefReport target))) {edgeReason = Just reason}]
+            Report.Restates target decisions ->
+                mkEdge Corrects reportRef (entity (RefReport target))
+                    : [mkEdge DerivedFrom reportRef (entity (RefDecision d)) | d <- toList decisions]
+            Report.RetrospectivelyApplies target policy decisions ->
+                mkEdge Corrects reportRef (entity (RefReport target))
+                    : mkEdge AppliesPolicy reportRef (entity (RefPolicy policy))
+                    : [mkEdge DerivedFrom reportRef (entity (RefDecision d)) | d <- toList decisions]
+            Report.Reclassifies target reason ->
+                [(mkEdge Corrects reportRef (entity (RefReport target))) {edgeReason = Just reason}]
+
+
+closeEdges :: Closing.PeriodClose -> [Edge]
+closeEdges close =
+    [ mkEdge DerivedFrom (entity (RefClose (Closing.closeId close))) (entity (RefReport report))
+    | report <- Closing.closeReports close
+    ]
+        <> [ mkEdge AppliesPolicy (entity (RefClose (Closing.closeId close))) (entity (RefPolicy policy))
+           | policy <- Closing.closePolicies close
+           ]
+
+
+assetEdges :: Asset.EconomicResource -> [Edge]
+assetEdges resource =
+    [ mkEdge DerivedFrom (entity (RefResource (Asset.resourceId resource))) (entity (RefFact fact))
+    | fact <- Asset.acquisitionFacts (Asset.resourceInput resource)
+    ]
+
+
+assessmentEdges :: Assessment.Assessment -> [Edge]
+assessmentEdges a =
+    [ mkEdge DerivedFrom (entity (RefAssessment (Assessment.assessmentId a))) (entity subject)
+    | Assessment.ErrorContent subjects _ _ _ _ _ _ <- [Assessment.assessmentContent a]
+    , subject <- toList subjects
+    ]
 
 
 flattenFigures :: [Report.Figure] -> [Report.Figure]
@@ -963,243 +1004,304 @@ nodeGroups =
     , groupOf (map assessmentNode <$> allAssessments)
     , groupOf (map templateNode <$> allTemplates)
     ]
+
+
+summarize :: NodeRef -> Text -> Maybe Money -> Maybe Day -> NodeStatus -> [Gap] -> NodeSummary
+summarize ref label = labelled ref (NamedLabel label)
+
+
+labelled :: NodeRef -> NodeLabel -> Maybe Money -> Maybe Day -> NodeStatus -> [Gap] -> NodeSummary
+labelled ref label amount date status gaps =
+    NodeSummary ref (nodeKindOf ref) label amount date status Nothing gaps
+
+
+-- | 利用者が確かめた値だけを示す（読み取っただけの値を記録の値として見せない）
+confirmed :: (Evidence.DocumentFields -> Maybe a) -> Evidence.Evidence -> Maybe a
+confirmed field e = case Evidence.readField field e of
+    Evidence.ConfirmedValue v -> Just v
+    _ -> Nothing
+
+
+evidenceNode :: Evidence.Evidence -> NodeSummary
+evidenceNode e =
+    summarize
+        (entity (RefEvidence (Evidence.evidenceId e)))
+        ( fromMaybe
+            (nodeLabel (entity (RefEvidence (Evidence.evidenceId e))))
+            (Evidence.evidenceNote e <|> confirmed Evidence.dfCounterpartyName e)
+        )
+        (confirmed Evidence.dfAmount e)
+        (confirmed Evidence.dfTransactionDate e)
+        ( case Evidence.evidenceStatus e of
+            Evidence.Current -> NodeActive
+            Evidence.Superseded successor reason ->
+                NodeSuperseded (entity (RefEvidence successor)) (Just reason)
+            Evidence.Withdrawn reason -> NodeWithdrawn reason
+        )
+        []
+
+
+successorNode :: Evidence.EvidenceId -> NodeSummary
+successorNode successor =
+    let
+        ref = entity (RefEvidence successor)
+    in
+        summarize ref (nodeLabel ref) Nothing Nothing NodeActive []
+
+
+observationNode :: Ingestion.Observation -> NodeSummary
+observationNode o =
+    summarize
+        (entity (RefObservation (Ingestion.observationId o)))
+        (Ingestion.rowDescription (Ingestion.observationNormalized o))
+        (Just (Ingestion.rowAmount (Ingestion.observationNormalized o)))
+        (Just (Ingestion.rowDate (Ingestion.observationNormalized o)))
+        NodeActive
+        []
+
+
+factNode :: Fact.BusinessEvent -> NodeSummary
+factNode f =
+    summarize
+        (entity (RefFact (Fact.factId f)))
+        (Fact.description (Fact.revisionContent (Fact.currentRevision f)))
+        (Just (Fact.amount (Fact.revisionContent (Fact.currentRevision f))))
+        (Just (Fact.occurredOn (Fact.dates (Fact.revisionContent (Fact.currentRevision f)))))
+        ( case Fact.factStatus f of
+            Fact.Draft -> NodeDraft
+            Fact.Confirmed -> NodeActive
+            Fact.Retracted reason _ -> NodeRetracted reason
+        )
+        []
+
+
+policyNode :: Policy.PolicyVersion -> NodeSummary
+policyNode v =
+    summarize
+        (entity (RefPolicy (Policy.versionRef v)))
+        (displayPolicyRef (Policy.versionRef v))
+        Nothing
+        (Just (Policy.versionEffectiveFrom v))
+        NodeActive
+        []
+
+
+decisionNode :: Decision.AccountingDecision -> NodeSummary
+decisionNode d =
+    labelled
+        (entity (RefDecision (Decision.decisionId d)))
+        (DecisionLabel (Decision.inputKind input) (Decision.inputTreatment input))
+        (decisionAmount d)
+        (Just (Decision.inputEffectiveOn input))
+        ( case Decision.decisionStatus d of
+            Decision.Proposed -> NodeDraft
+            Decision.Confirmed -> NodeActive
+            Decision.Superseded successor reason ->
+                NodeSuperseded (entity (RefDecision successor)) (Just reason)
+            Decision.Withdrawn reason -> NodeWithdrawn reason
+        )
+        (decisionGaps d)
     where
-        summary ref label = labelled ref (NamedLabel label)
-        labelled ref label amount date status gaps =
-            NodeSummary ref (nodeKindOf ref) label amount date status Nothing gaps
-        -- 利用者が確かめた値だけを示す（読み取っただけの値を記録の値として見せない）
-        confirmed :: (Evidence.DocumentFields -> Maybe a) -> Evidence.Evidence -> Maybe a
-        confirmed field e = case Evidence.readField field e of
-            Evidence.ConfirmedValue v -> Just v
-            _ -> Nothing
-        evidenceNode e =
-            summary
-                (entity (RefEvidence (Evidence.evidenceId e)))
-                ( fromMaybe
-                    (nodeLabel (entity (RefEvidence (Evidence.evidenceId e))))
-                    (Evidence.evidenceNote e <|> confirmed Evidence.dfCounterpartyName e)
-                )
-                (confirmed Evidence.dfAmount e)
-                (confirmed Evidence.dfTransactionDate e)
-                ( case Evidence.evidenceStatus e of
-                    Evidence.Current -> NodeActive
-                    Evidence.Superseded successor reason ->
-                        NodeSuperseded (entity (RefEvidence successor)) (Just reason)
-                    Evidence.Withdrawn reason -> NodeWithdrawn reason
-                )
-                []
-        successorNode successor =
-            let
-                ref = entity (RefEvidence successor)
-            in
-                summary ref (nodeLabel ref) Nothing Nothing NodeActive []
-        observationNode o =
-            summary
-                (entity (RefObservation (Ingestion.observationId o)))
-                (Ingestion.rowDescription (Ingestion.observationNormalized o))
-                (Just (Ingestion.rowAmount (Ingestion.observationNormalized o)))
-                (Just (Ingestion.rowDate (Ingestion.observationNormalized o)))
-                NodeActive
-                []
-        factNode f =
-            summary
-                (entity (RefFact (Fact.factId f)))
-                (Fact.description (Fact.revisionContent (Fact.currentRevision f)))
-                (Just (Fact.amount (Fact.revisionContent (Fact.currentRevision f))))
-                (Just (Fact.occurredOn (Fact.dates (Fact.revisionContent (Fact.currentRevision f)))))
-                ( case Fact.factStatus f of
-                    Fact.Draft -> NodeDraft
-                    Fact.Confirmed -> NodeActive
-                    Fact.Retracted reason _ -> NodeRetracted reason
-                )
-                []
-        policyNode v =
-            summary
-                (entity (RefPolicy (Policy.versionRef v)))
-                (displayPolicyRef (Policy.versionRef v))
-                Nothing
-                (Just (Policy.versionEffectiveFrom v))
-                NodeActive
-                []
-        decisionNode d =
-            labelled
-                (entity (RefDecision (Decision.decisionId d)))
-                (DecisionLabel (Decision.inputKind input) (Decision.inputTreatment input))
-                (decisionAmount d)
-                (Just (Decision.inputEffectiveOn input))
-                ( case Decision.decisionStatus d of
-                    Decision.Proposed -> NodeDraft
-                    Decision.Confirmed -> NodeActive
-                    Decision.Superseded successor reason ->
-                        NodeSuperseded (entity (RefDecision successor)) (Just reason)
-                    Decision.Withdrawn reason -> NodeWithdrawn reason
-                )
-                (decisionGaps d)
-            where
-                input = Decision.decisionInput d
-        journalNodes e =
-            summary
-                (entity (RefJournal (Journal.entryId e)))
+        input = Decision.decisionInput d
+
+
+journalNodes :: Journal.JournalEntry -> [NodeSummary]
+journalNodes e =
+    summarize
+        (entity (RefJournal (Journal.entryId e)))
+        (Journal.description e)
+        (Just (functionalMoney (Journal.debitTotal e)))
+        (Just (Journal.accountingDate e))
+        ( case Journal.entryStatus e of
+            Journal.Draft -> NodeDraft
+            Journal.Posted -> NodePosted
+        )
+        (originGaps (Journal.origin e))
+        : [ summarize
+                (entity (RefLine (LineId (Journal.entryId e) (Journal.lineNo line))))
                 (Journal.description e)
-                (Just (functionalMoney (Journal.debitTotal e)))
+                (Just (functionalMoney (Journal.signedAmount line)))
                 (Just (Journal.accountingDate e))
                 ( case Journal.entryStatus e of
                     Journal.Draft -> NodeDraft
                     Journal.Posted -> NodePosted
                 )
-                (originGaps (Journal.origin e))
-                : [ summary
-                        (entity (RefLine (LineId (Journal.entryId e) (Journal.lineNo line))))
-                        (Journal.description e)
-                        (Just (functionalMoney (Journal.signedAmount line)))
-                        (Just (Journal.accountingDate e))
-                        ( case Journal.entryStatus e of
-                            Journal.Draft -> NodeDraft
-                            Journal.Posted -> NodePosted
-                        )
-                        []
-                  | line <- Journal.journalLines e
-                  ]
-        clearingNode c =
-            summary
-                (entity (RefClearing (Clearing.clearingId c)))
-                (fromMaybe (nodeLabel (entity (RefClearing (Clearing.clearingId c)))) (Clearing.memo c))
-                ( Just
-                    ( Money
-                        JPY
-                        (sum [minor (toMoney (Clearing.allocatedAmount a)) | a <- Clearing.allocationList c])
-                    )
-                )
-                (Just (Clearing.appliedOn c))
-                ( case Clearing.clearingStatus c of
-                    Clearing.Active -> NodeActive
-                    Clearing.Cancelled reason -> NodeCancelled reason
-                )
                 []
-        reconciliationNode r =
-            summary
-                (entity (RefReconciliation (Reconciliation.reconciliationId r)))
-                (nodeLabel (entity (RefReconciliation (Reconciliation.reconciliationId r))))
+          | line <- Journal.journalLines e
+          ]
+
+
+clearingNode :: Clearing.Clearing -> NodeSummary
+clearingNode c =
+    summarize
+        (entity (RefClearing (Clearing.clearingId c)))
+        (fromMaybe (nodeLabel (entity (RefClearing (Clearing.clearingId c)))) (Clearing.memo c))
+        ( Just
+            ( Money
+                JPY
+                (sum [minor (toMoney (Clearing.allocatedAmount a)) | a <- Clearing.allocationList c])
+            )
+        )
+        (Just (Clearing.appliedOn c))
+        ( case Clearing.clearingStatus c of
+            Clearing.Active -> NodeActive
+            Clearing.Cancelled reason -> NodeCancelled reason
+        )
+        []
+
+
+reconciliationNode :: Reconciliation.Reconciliation -> NodeSummary
+reconciliationNode r =
+    summarize
+        (entity (RefReconciliation (Reconciliation.reconciliationId r)))
+        (nodeLabel (entity (RefReconciliation (Reconciliation.reconciliationId r))))
+        Nothing
+        Nothing
+        ( case Reconciliation.reconciliationStatus r of
+            Reconciliation.ReconciliationDraft -> NodeDraft
+            Reconciliation.ReconciliationConfirmedStatus _ _ -> NodeActive
+            Reconciliation.ReconciliationSupersededStatus successor _ _ ->
+                NodeSuperseded (entity (RefReconciliation successor)) Nothing
+        )
+        []
+
+
+reportNodes :: Report.FinalizedReport -> [NodeSummary]
+reportNodes r =
+    summarize
+        (entity (RefReport (Report.finalizedId r)))
+        (Report.reportTitle (Report.finalizedEdition r))
+        Nothing
+        (Report.approvedOn r)
+        NodeActive
+        []
+        : [ summarize
+                (FigureNode (FigureRef (Report.finalizedId r) (Report.figureKey f)))
+                (Report.figureLabel f)
+                (Just (Report.figureAmount f))
                 Nothing
-                Nothing
-                ( case Reconciliation.reconciliationStatus r of
-                    Reconciliation.ReconciliationDraft -> NodeDraft
-                    Reconciliation.ReconciliationConfirmedStatus _ _ -> NodeActive
-                    Reconciliation.ReconciliationSupersededStatus successor _ _ ->
-                        NodeSuperseded (entity (RefReconciliation successor)) Nothing
-                )
-                []
-        reportNodes r =
-            summary
-                (entity (RefReport (Report.finalizedId r)))
-                (Report.reportTitle (Report.finalizedEdition r))
-                Nothing
-                (Report.approvedOn r)
                 NodeActive
                 []
-                : [ summary
-                        (FigureNode (FigureRef (Report.finalizedId r) (Report.figureKey f)))
-                        (Report.figureLabel f)
-                        (Just (Report.figureAmount f))
-                        Nothing
-                        NodeActive
-                        []
-                  | f <- flattenFigures (Report.statementFigures (Report.finalizedStatement r))
-                  ]
-        closeNode c =
-            summary
-                (entity (RefClose (Closing.closeId c)))
-                (nodeLabel (entity (RefClose (Closing.closeId c))))
+          | f <- flattenFigures (Report.statementFigures (Report.finalizedStatement r))
+          ]
+
+
+closeNode :: Closing.PeriodClose -> NodeSummary
+closeNode c =
+    summarize
+        (entity (RefClose (Closing.closeId c)))
+        (nodeLabel (entity (RefClose (Closing.closeId c))))
+        Nothing
+        Nothing
+        ( case Closing.closeStatus c of
+            Closing.Active -> NodeActive
+            Closing.Reopened reason -> NodeReopened reason
+        )
+        []
+
+
+accountNodes :: Account.Account -> [NodeSummary]
+accountNodes a =
+    summarize
+        (entity (RefAccount (Account.accountId a)))
+        (Account.code a <> " " <> Account.name a)
+        Nothing
+        Nothing
+        ( case Account.status a of
+            Account.Active -> NodeActive
+            Account.Inactive reason -> NodeInactive reason
+        )
+        []
+        : [ summarize
+                (entity (RefSubaccount (Account.subaccountId sub)))
+                (Account.subaccountName sub)
                 Nothing
                 Nothing
-                ( case Closing.closeStatus c of
-                    Closing.Active -> NodeActive
-                    Closing.Reopened reason -> NodeReopened reason
-                )
-                []
-        accountNodes a =
-            summary
-                (entity (RefAccount (Account.accountId a)))
-                (Account.code a <> " " <> Account.name a)
-                Nothing
-                Nothing
-                ( case Account.status a of
+                ( case Account.subaccountStatus sub of
                     Account.Active -> NodeActive
                     Account.Inactive reason -> NodeInactive reason
                 )
                 []
-                : [ summary
-                        (entity (RefSubaccount (Account.subaccountId sub)))
-                        (Account.subaccountName sub)
-                        Nothing
-                        Nothing
-                        ( case Account.subaccountStatus sub of
-                            Account.Active -> NodeActive
-                            Account.Inactive reason -> NodeInactive reason
-                        )
-                        []
-                  | sub <- Map.elems (Account.subaccountsOf a)
-                  ]
-        resourceNode r =
-            summary
-                (entity (RefResource (Asset.resourceId r)))
-                (Asset.resourceName (Asset.resourceInput r))
-                Nothing
-                (Just (Asset.acquiredOn (Asset.resourceInput r)))
-                NodeActive
-                []
-        importNode b =
-            summary
-                (entity (RefImport (Ingestion.importId b)))
-                (nodeLabel (entity (RefImport (Ingestion.importId b))))
-                Nothing
-                Nothing
-                NodeActive
-                []
-        officeNode o =
-            summary
-                (entity (RefOffice (Office.officeId o)))
-                (Office.officeName (Office.officeContent o))
-                Nothing
-                Nothing
-                NodeActive
-                []
-        counterpartyNode c =
-            summary
-                (entity (RefCounterparty (Counterparty.counterpartyId c)))
-                (Counterparty.counterpartyName (Counterparty.counterpartyContent c))
-                Nothing
-                Nothing
-                ( case Counterparty.counterpartyStatus c of
-                    Counterparty.Active -> NodeActive
-                    Counterparty.Inactive reason -> NodeInactive reason
-                )
-                []
-        templateNode t =
-            summary
-                (TemplateNodeRef (JournalTemplate.journalTemplateId t))
-                (JournalTemplate.jtName (JournalTemplate.journalTemplateContent t))
-                Nothing
-                Nothing
-                ( case JournalTemplate.journalTemplateStatus t of
-                    JournalTemplate.Active -> NodeActive
-                    JournalTemplate.Inactive reason -> NodeInactive reason
-                )
-                []
-        assessmentNode a =
-            summary
-                (entity (RefAssessment (Assessment.assessmentId a)))
-                (nodeLabel (entity (RefAssessment (Assessment.assessmentId a))))
-                Nothing
-                (Just (Assessment.assessmentDay a))
-                ( case Assessment.assessmentStatus a of
-                    Assessment.Proposed -> NodeDraft
-                    Assessment.Confirmed -> NodeActive
-                    Assessment.Withdrawn reason -> NodeWithdrawn reason
-                    Assessment.Superseded successor reason ->
-                        NodeSuperseded (entity (RefAssessment successor)) (Just reason)
-                )
-                []
+          | sub <- Map.elems (Account.subaccountsOf a)
+          ]
+
+
+resourceNode :: Asset.EconomicResource -> NodeSummary
+resourceNode r =
+    summarize
+        (entity (RefResource (Asset.resourceId r)))
+        (Asset.resourceName (Asset.resourceInput r))
+        Nothing
+        (Just (Asset.acquiredOn (Asset.resourceInput r)))
+        NodeActive
+        []
+
+
+importNode :: Ingestion.ImportBatch -> NodeSummary
+importNode b =
+    summarize
+        (entity (RefImport (Ingestion.importId b)))
+        (nodeLabel (entity (RefImport (Ingestion.importId b))))
+        Nothing
+        Nothing
+        NodeActive
+        []
+
+
+officeNode :: Office.Office -> NodeSummary
+officeNode o =
+    summarize
+        (entity (RefOffice (Office.officeId o)))
+        (Office.officeName (Office.officeContent o))
+        Nothing
+        Nothing
+        NodeActive
+        []
+
+
+counterpartyNode :: Counterparty.Counterparty -> NodeSummary
+counterpartyNode c =
+    summarize
+        (entity (RefCounterparty (Counterparty.counterpartyId c)))
+        (Counterparty.counterpartyName (Counterparty.counterpartyContent c))
+        Nothing
+        Nothing
+        ( case Counterparty.counterpartyStatus c of
+            Counterparty.Active -> NodeActive
+            Counterparty.Inactive reason -> NodeInactive reason
+        )
+        []
+
+
+templateNode :: JournalTemplate.JournalTemplate -> NodeSummary
+templateNode t =
+    summarize
+        (TemplateNodeRef (JournalTemplate.journalTemplateId t))
+        (JournalTemplate.jtName (JournalTemplate.journalTemplateContent t))
+        Nothing
+        Nothing
+        ( case JournalTemplate.journalTemplateStatus t of
+            JournalTemplate.Active -> NodeActive
+            JournalTemplate.Inactive reason -> NodeInactive reason
+        )
+        []
+
+
+assessmentNode :: Assessment.Assessment -> NodeSummary
+assessmentNode a =
+    summarize
+        (entity (RefAssessment (Assessment.assessmentId a)))
+        (nodeLabel (entity (RefAssessment (Assessment.assessmentId a))))
+        Nothing
+        (Just (Assessment.assessmentDay a))
+        ( case Assessment.assessmentStatus a of
+            Assessment.Proposed -> NodeDraft
+            Assessment.Confirmed -> NodeActive
+            Assessment.Withdrawn reason -> NodeWithdrawn reason
+            Assessment.Superseded successor reason ->
+                NodeSuperseded (entity (RefAssessment successor)) (Just reason)
+        )
+        []
 
 
 -- | 判断の記録がない仕訳の不足。予定から作った仕訳は、もとの予定を示す。
