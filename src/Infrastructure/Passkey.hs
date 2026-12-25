@@ -77,6 +77,7 @@ import Domain.Actor.Registry
 import Domain.Shared.Digest (Digest, HashPurpose (..), digestHex)
 import Domain.Shared.Epoch (Epoch)
 import Domain.Shared.Id (Id (..))
+import Domain.Shared.Text (isBlank)
 
 import Domain.Actor.Registry qualified as Registry
 
@@ -179,7 +180,7 @@ newCredentialFrom :: Text -> StoredCredential -> Maybe NewCredential
 newCredentialFrom label stored = do
     credential <- mkCredentialId (storedCredentialId stored)
     key <- mkPasskeyPublicKey (BS.cons 0x04 (es256KeyBytes (storedKey stored)))
-    if T.null (T.strip label)
+    if isBlank label
         then Nothing
         else Just (NewCredential credential key (T.strip label))
 

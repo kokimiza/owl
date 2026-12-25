@@ -21,10 +21,10 @@ import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
-import Data.Text qualified as T
 
 import Domain.Deadline.Derivation
 import Domain.Shared.Reason (Reason)
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (check, toEither)
 
 
@@ -87,7 +87,7 @@ decide context command state = case command of
             [DeadlineCompleted key on note]
                 <$ ( check (isDerivableDeadline context key) (UnknownDeadline key)
                         *> check (isNothing (findCompletion key state)) (DeadlineAlreadyCompleted key)
-                        *> check (maybe True (not . T.null . T.strip) note) BlankDeadlineNote
+                        *> check (maybe True (not . isBlank) note) BlankDeadlineNote
                    )
     ReopenDeadline key reason ->
         toEither $

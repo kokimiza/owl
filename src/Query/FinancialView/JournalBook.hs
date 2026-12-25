@@ -63,6 +63,7 @@ import Domain.Master.Office (findOffice, officeContent, officeName)
 import Domain.Reporting (ReportBasis (..))
 import Domain.Shared.DateRange (DateRange, containsDay)
 import Domain.Shared.Money (minor, toMoney)
+import Domain.Shared.Text (isBlank)
 import Query.FinancialView.Common
 
 
@@ -174,7 +175,7 @@ journalBook state = map rowOf (allEntries state)
 -- | 摘要・科目・取引先・部門・日付への部分一致（英字の大小は区別しない）。
 filterJournalBook :: Text -> [JournalBookRow] -> [JournalBookRow]
 filterJournalBook query rows
-    | T.null (T.strip query) = rows
+    | isBlank query = rows
     | otherwise = filter matches rows
     where
         needle = T.toCaseFold (T.strip query)

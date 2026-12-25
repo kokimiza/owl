@@ -15,8 +15,6 @@ import Data.List.NonEmpty (NonEmpty)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
-import Data.Text qualified as T
-
 import Domain.Contract.Agreement
 import Domain.Contract.Apportionment
 import Domain.Contract.Content
@@ -30,6 +28,7 @@ import Domain.LegalRule.Ref (LegalRuleRef)
 import Domain.Master.Counterparty (CounterpartyId)
 import Domain.Shared.Id
 import Domain.Shared.Money (Money (..))
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (Validation, check, ok)
 
 
@@ -71,7 +70,7 @@ data ContractError
 
 validateInput :: ContractContext -> ContractInput -> Validation [ContractError] ()
 validateInput context input =
-    check (not (T.null (T.strip (contractTitle input)))) BlankContractTitle
+    check (not (isBlank (contractTitle input))) BlankContractTitle
         *> check
             (maybe True (contractStartsOn input <=) (contractEndsOn input))
             InvalidContractDates

@@ -14,7 +14,6 @@ import Data.Foldable (traverse_)
 import Data.Maybe (isNothing)
 
 import Data.Map.Strict qualified as Map
-import Data.Text qualified as T
 
 import Domain.Evidence.Artifact
 import Domain.Evidence.Document
@@ -25,6 +24,7 @@ import Domain.Evidence.State
 import Domain.LegalRule.Ref (LegalRuleRef (..), RuleId, RuleVersion)
 import Domain.Master.Counterparty (CounterpartyId, CounterpartyState, findCounterpartyProblem)
 import Domain.Shared.Ref
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation
 
 
@@ -90,7 +90,7 @@ acquireEvidence ctx state i input =
                 *> validateCounterparty ctx (eiCounterparty input)
            )
     where
-        named = not . T.null . T.strip
+        named = not . isBlank
 
 
 -- | 記載事項は、存在する証憑について、何か一つは書いてあるときだけ記録する（取下げ・置換の後も記録できる）。

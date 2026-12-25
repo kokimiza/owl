@@ -44,7 +44,6 @@ import GHC.Generics (Generic)
 
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.Map.Strict qualified as Map
-import Data.Text qualified as T
 
 import Domain.LegalRule
     ( Condition
@@ -58,6 +57,7 @@ import Domain.Period.FiscalYear (FiscalYearId)
 import Domain.Shared.DateRange (containsDay)
 import Domain.Shared.Id
 import Domain.Shared.Reason (Reason)
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (Validation, check, failure, ok, toEither)
 import Domain.Taxpayer.Method
 import Domain.Taxpayer.Profile
@@ -195,8 +195,8 @@ decide context command (TaxpayerState current) = case command of
         Nothing ->
             toEither $
                 [TaxpayerRegistered i input]
-                    <$ ( check (not (blank (legalName input))) BlankLegalName
-                            *> check (not (any blank (businessName input))) BlankBusinessName
+                    <$ ( check (not (isBlank (legalName input))) BlankLegalName
+                            *> check (not (any isBlank (businessName input))) BlankBusinessName
                        )
     RecordPeriodProfile p -> withTaxpayer \t ->
         toEither $
@@ -235,7 +235,6 @@ decide context command (TaxpayerState current) = case command of
                            )
     where
         withTaxpayer k = maybe (Left [TaxpayerNotRegistered]) k current
-        blank = T.null . T.strip
 
 
 -- | 属性の自己検証と、他の課税期間・会計年度・規則の組との整合（TP1）。

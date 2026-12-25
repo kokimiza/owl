@@ -37,6 +37,7 @@ import Domain.LegalRule
     )
 import Domain.Shared.DateRange (rangeEnd, rangeStart)
 import Domain.Shared.Month (monthEnd)
+import Domain.Shared.Text (isBlank)
 import Domain.Taxpayer.Profile (PeriodProfile (..))
 
 import Domain.LegalRule qualified as LegalRule
@@ -72,10 +73,10 @@ data DeadlineRule = DeadlineRule {
 -- | 規則データの自己検証。空の識別子・題名と使えないずらしを拒否する。
 validateRule :: DeadlineRule -> [Text]
 validateRule rule =
-    ["規則の識別子が空" | T.null (T.strip (ruleKey rule))]
-        <> ["規則の題名が空" | T.null (T.strip (ruleTitle rule))]
+    ["規則の識別子が空" | isBlank (ruleKey rule)]
+        <> ["規則の題名が空" | isBlank (ruleTitle rule)]
         <> ["期限のずらしが使えない" | not (validDueOffset (ruleOffset rule))]
-        <> ["規則の注記が空" | maybe False (T.null . T.strip) (ruleNote rule)]
+        <> ["規則の注記が空" | maybe False isBlank (ruleNote rule)]
 
 
 dueOn :: DeadlineRule -> PeriodProfile -> Day

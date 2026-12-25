@@ -28,6 +28,7 @@ import Application.Port.Resolve.Input
     , TemplateLineRequest (..)
     )
 import Domain.Book.Account (Side (..))
+import Domain.Shared.Text (isBlank)
 import Interface.Cli.Args
 import Interface.Cli.Operation.Type
 
@@ -98,9 +99,9 @@ policyVersionOf t = case T.breakOnEnd "@" t of
 assignment :: Text -> Maybe (Text, Text)
 assignment t = case T.breakOn "=" t of
     (name, value)
-        | not (T.null (T.strip name))
+        | not (isBlank name)
         , Just v <- T.stripPrefix "=" value
-        , not (T.null (T.strip v)) ->
+        , not (isBlank v) ->
             Just (name, v)
     _ -> Nothing
 

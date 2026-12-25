@@ -20,6 +20,7 @@ import Domain.Deadline.Types (DeadlineCategory (..), validDueOffset)
 import Domain.LegalRule.Ref
 import Domain.LegalRule.Rule
 import Domain.Shared.Money (Money (..))
+import Domain.Shared.Text (isBlank)
 
 
 data RuleError
@@ -35,7 +36,7 @@ data RuleError
 
 validateRule :: LegalRule -> [RuleError]
 validateRule r =
-    [EmptySourceField i v name | (name, field) <- fields, T.null (T.strip (field (source r)))]
+    [EmptySourceField i v name | (name, field) <- fields, isBlank (field (source r))]
         <> [NotPrimarySource i v (url (source r)) | checked, not (isPrimarySource (url (source r)))]
         <> [MissingVerification i v | checked, isNothing (verifiedOn (source r))]
         <> [ InvalidEffectivePeriod i v

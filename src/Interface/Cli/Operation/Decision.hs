@@ -43,6 +43,7 @@ import Domain.Assessment
     )
 import Domain.Decision (DecisionKind (..))
 import Domain.Policy (StandardRef (..), Treatment (..))
+import Domain.Shared.Text (isBlank)
 import Interface.Catalog.Token (treatmentTokens)
 import Interface.Cli.Args
 import Interface.Cli.Operation.Type
@@ -206,7 +207,7 @@ assessmentOperation args = do
             (word, rest) <- T.breakOn ":" <$> text name a
             because <- T.stripPrefix ":" rest
             make <- lookup word [("yes", YesBecause), ("no", NoBecause), ("undetermined", UndeterminedBecause)]
-            make because <$ guard (not (T.null (T.strip because)))
+            make because <$ guard (not (isBlank because))
         contentOf = \case
             "error" : subjects -> do
                 ss <- NE.nonEmpty (map T.pack subjects)

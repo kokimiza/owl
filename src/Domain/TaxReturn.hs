@@ -39,10 +39,10 @@ import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
-import Data.Text qualified as T
 
 import Domain.Shared.Id
 import Domain.Shared.Money (Currency (..), Money (..), functionalMoney)
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (check, toEither)
 import Domain.Taxpayer.Profile (TaxPeriodId)
 
@@ -160,9 +160,9 @@ decide (RecordTaxReturn i input) state =
     toEither $
         [TaxReturnRecorded i input]
             <$ ( check (isNothing (findTaxReturn i state)) (TaxReturnAlreadyRecorded i)
-                    *> check (not (blank (returnKindLabel input))) BlankReturnKindLabel
+                    *> check (not (isBlank (returnKindLabel input))) BlankReturnKindLabel
                     *> check
-                        (all (not . blank . differenceLabel) (returnDifferences input))
+                        (all (not . isBlank . differenceLabel) (returnDifferences input))
                         BlankDifferenceLabel
                     *> check
                         (all validAmount (returnDifferences input))
@@ -170,7 +170,6 @@ decide (RecordTaxReturn i input) state =
                     *> kindChecks
                )
     where
-        blank = T.null . T.strip
         validAmount d =
             currency (differenceBookAmount d) == JPY
                 && currency (differenceFiledAmount d) == JPY
@@ -186,7 +185,7 @@ decide (RecordTaxReturn i input) state =
                             (returnPeriod (taxReturnInputOf original) == returnPeriod input)
                             (AmendmentPeriodMismatch i)
                             *> check
-                                (maybe False (not . blank) (returnReason input))
+                                (maybe False (not . isBlank) (returnReason input))
                                 (AmendmentReasonRequired i)
                             *> check (isJust (returnReason input)) (AmendmentReasonRequired i)
 

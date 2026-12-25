@@ -26,6 +26,7 @@ import Domain.LegalRule.Applicability
 import Domain.LegalRule.Ref
 import Domain.LegalRule.Rule
 import Domain.LegalRule.Validation
+import Domain.Shared.Text (isBlank)
 
 
 -- | 規則の組の版（例：@jp-2027.1@）。
@@ -39,7 +40,7 @@ ruleSetVersionText (RuleSetVersion t) = t
 
 mkRuleSetVersion :: Text -> Maybe RuleSetVersion
 mkRuleSetVersion t
-    | T.null (T.strip t) = Nothing
+    | isBlank t = Nothing
     | otherwise = Just (RuleSetVersion (T.strip t))
 
 

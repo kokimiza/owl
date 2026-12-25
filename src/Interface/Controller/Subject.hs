@@ -25,6 +25,7 @@ import Domain.Actor (ActorId)
 import Domain.Shared.Actor (claimedActor, declaredUser)
 import Domain.Shared.Id (parseId)
 import Domain.Shared.IdResolution (ResolutionResult (..), resolveId)
+import Domain.Shared.Text (isBlank)
 import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Actor (actorAmbiguousText, actorNotFoundText)
 import Interface.Catalog.Language (Language)
@@ -57,7 +58,7 @@ declaredName :: IO Text
 declaredName = do
     found <- traverse lookupEnv ["OWL_USER", "USERNAME", "USER"]
     pure . maybe defaultActorName T.pack . listToMaybe $
-        [name | Just name <- found, not (T.null (T.strip (T.pack name)))]
+        [name | Just name <- found, not (isBlank (T.pack name))]
 
 
 -- | 承認が要るときに、何を承認するかを示してからスマートフォンでの確認を求めるようにする。

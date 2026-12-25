@@ -26,6 +26,7 @@ import Domain.Book.Account (accountId, code, findAccount, findAccountByCode)
 import Domain.Reporting (ReportKind (..), ReportRange (..))
 import Domain.Shared.DateRange (rangeStart)
 import Domain.Shared.Ref (EntityRef (..))
+import Domain.Shared.Text (isBlank)
 import Interface.Catalog.Finance.FinanceList
 import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Keys (financeKeys, hintParts)
@@ -99,7 +100,7 @@ presentFinance lang today tab query state =
                     )
             _ -> say (Summary (length rows))
         matches q row
-            | T.null (T.strip q) = True
+            | isBlank q = True
             | otherwise =
                 T.toCaseFold (T.strip q)
                     `T.isInfixOf` T.toCaseFold (T.unwords (financeCells row <> financeDetail row))

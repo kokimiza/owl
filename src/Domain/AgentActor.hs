@@ -46,11 +46,11 @@ import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
-import Data.Text qualified as T
 
 import Domain.Actor.Registry (ActorId)
 import Domain.Shared.Id
 import Domain.Shared.Reason (Reason)
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (check, toEither)
 
 
@@ -200,7 +200,7 @@ decide command state = case command of
         toEither $
             [AgentRegistered i input]
                 <$ ( check (isNothing (findAgent i state)) (AgentAlreadyRegistered i)
-                        *> check (not (blank (agentName input))) BlankAgentName
+                        *> check (not (isBlank (agentName input))) BlankAgentName
                         *> check (not (null (agentScope input))) EmptyAgentScope
                    )
     SuspendAgent i r -> withAgent i \a ->
@@ -222,7 +222,7 @@ decide command state = case command of
                         *> check
                             (permission `elem` agentScope (agentActorInput a))
                             (AgentOutOfScope i permission)
-                        *> check (not (blank summary)) BlankDraftSummary
+                        *> check (not (isBlank summary)) BlankDraftSummary
                    )
     ApproveAgentDraft d human day ->
         withPendingDraft d $
@@ -231,7 +231,6 @@ decide command state = case command of
         withPendingDraft d $
             Right [AgentDraftRejected d human r]
     where
-        blank = T.null . T.strip
         withAgent i k = maybe (Left [AgentNotFound i]) k (findAgent i state)
         withPendingDraft d k = case findDraft d state of
             Nothing -> Left [DraftNotFound d]

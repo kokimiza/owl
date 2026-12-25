@@ -40,10 +40,9 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
-import Data.Text qualified as T
-
 import Domain.Period.FiscalYear (FiscalYearId)
 import Domain.Shared.Id
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (check, toEither)
 
 
@@ -196,7 +195,7 @@ decide knownYears command state = case command of
                                 (fiscalYearChangesOf state)
                             )
                             (FiscalYearChangeAlreadyRecorded (changeFiscalYear input))
-                        *> check (not (blank (changeReason input))) BlankLifecycleReason
+                        *> check (not (isBlank (changeReason input))) BlankLifecycleReason
                    )
     RecordClosure i input ->
         toEither $
@@ -207,7 +206,7 @@ decide knownYears command state = case command of
                         *> check
                             (all ((/= closureKind input) . closureKind . closureInputOf) (closuresOf state))
                             (ClosureAlreadyRecorded (closureKind input))
-                        *> check (not (blank (closureReason input))) BlankLifecycleReason
+                        *> check (not (isBlank (closureReason input))) BlankLifecycleReason
                         *> liquidationChecks input
                    )
     RecordGoingConcernAssessment i input ->
@@ -217,20 +216,19 @@ decide knownYears command state = case command of
                         (all ((/= i) . goingConcernAssessmentIdOf) (goingConcernAssessmentsOf state))
                         (LifecycleRecordAlreadyExists i)
                         *> check
-                            (not (blank (assessmentPeriodLabel input)))
+                            (not (isBlank (assessmentPeriodLabel input)))
                             (BlankAssessmentPeriod i)
-                        *> check (not (blank (assessmentBasis input))) (BlankAssessmentBasis i)
+                        *> check (not (isBlank (assessmentBasis input))) (BlankAssessmentBasis i)
                         *> check
-                            (not (blank (assessmentEvaluator input)))
+                            (not (isBlank (assessmentEvaluator input)))
                             (BlankAssessmentEvaluator i)
                         *> check
                             ( assessmentConclusion input /= MaterialUncertainty
-                                || maybe False (not . blank) (assessmentManagementPlan input)
+                                || maybe False (not . isBlank) (assessmentManagementPlan input)
                             )
                             (ManagementPlanRequired i)
                    )
     where
-        blank = T.null . T.strip
         liquidationChecks input
             | closureKind input /= LiquidationCompleted = check True LiquidationWithoutDissolution
             | otherwise =

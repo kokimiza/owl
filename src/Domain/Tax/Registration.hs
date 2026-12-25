@@ -24,12 +24,11 @@ import Data.Time.Calendar (Day)
 import Data.Time.Clock (UTCTime)
 import GHC.Generics (Generic)
 
-import Data.Text qualified as T
-
 import Domain.Evidence (DocumentFields (..), TaxRateAmount (..))
 import Domain.Master.Counterparty (CounterpartyId, mkInvoiceRegistrationNumber)
 import Domain.Shared.Id (Id, Kind (KRegistrationCheck))
 import Domain.Shared.Money (minor)
+import Domain.Shared.Text (isBlank)
 
 
 type RegistrationCheckId = Id 'KRegistrationCheck
@@ -122,7 +121,7 @@ assessQualifiedInvoiceFields confirmed fields
             ("税率ごとの対価と税額の合計が合計金額と合わない" : notes)
     | otherwise = QualifiedInvoiceAssessment QualifiedInvoiceComplete [] notes
     where
-        blank = maybe True (T.null . T.strip)
+        blank = maybe True (isBlank)
         missing =
             [IssuerItem | blank (dfIssuer fields)]
                 <> [ RegistrationNumberItem

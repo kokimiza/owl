@@ -39,10 +39,10 @@ import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
-import Data.Text qualified as T
 
 import Domain.Shared.Id
 import Domain.Shared.Reason (Reason)
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (Validation, check, toEither)
 
 
@@ -149,10 +149,8 @@ findPrimaryOffice = find (\o -> isPrimary o && isOpen o) . findAllOffices
 -- | 入力の自己検証：名称と住所の各行は空でない。
 validateInput :: OfficeInput -> Validation [OfficeError] ()
 validateInput i =
-    check (not (blank (officeName i))) BlankOfficeName
-        *> check (not (any blank (addressLines (officeAddress i)))) BlankAddressLine
-    where
-        blank = T.null . T.strip
+    check (not (isBlank (officeName i))) BlankOfficeName
+        *> check (not (any isBlank (addressLines (officeAddress i)))) BlankAddressLine
 
 
 -- | MS2：閉鎖日は開設日以前にならない。

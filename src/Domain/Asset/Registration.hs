@@ -11,11 +11,10 @@ import Data.Foldable (traverse_)
 import Data.Maybe (isJust)
 import Data.Time.Calendar (Day)
 
-import Data.Text qualified as T
-
 import Domain.Asset.Resource
 import Domain.Asset.State
 import Domain.Shared.Reason (Reason)
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation
 
 import Domain.Fact qualified as Fact
@@ -27,7 +26,7 @@ registerResource context i input state =
     assetChanged (ResourceRegistered (EconomicResource i input))
         <$ toEither
             ( check (not (isJust (findResource i state))) (DuplicateResourceId i)
-                *> check (not (T.null (T.strip (resourceName input)))) MissingResourceName
+                *> check (not (isBlank (resourceName input))) MissingResourceName
                 *> validateAvailable input (availableOn input)
                 *> traverse_
                     ( \fact ->

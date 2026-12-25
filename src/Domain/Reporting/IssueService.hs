@@ -9,13 +9,12 @@ where
 
 import Data.Time.Calendar (Day)
 
-import Data.Text qualified as T
-
 import Domain.Reporting.Edition
 import Domain.Reporting.Error
 import Domain.Reporting.State
 import Domain.Reporting.Statement
 import Domain.Shared.DateRange (rangeEnd)
+import Domain.Shared.Text (isBlank)
 
 
 approveReport :: ReportId -> Day -> ReportState -> Either ReportError ReportEvent
@@ -38,5 +37,5 @@ issueReport i delivery reports = do
     if
         | replaced i reports -> Left (ReportAlreadyReplaced i)
         | issuedOn delivery < date -> Left IssueBeforeApproval
-        | T.null (T.strip (recipient delivery)) -> Left EmptyIssueRecipient
+        | isBlank (recipient delivery) -> Left EmptyIssueRecipient
         | otherwise -> Right (ReportIssued i delivery)

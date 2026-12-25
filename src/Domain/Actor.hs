@@ -31,6 +31,7 @@ import Domain.Shared.Digest (Digest, HashPurpose (..))
 import Domain.Shared.Epoch (Epoch, nextEpoch)
 import Domain.Shared.Id (displayId)
 import Domain.Shared.Reason (Reason)
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (check, ok, toEither)
 
 
@@ -97,7 +98,7 @@ decideCommand ctx cmd reg = case cmd of
         toEither $
             (\() () -> [ActorRegistered a (T.strip name) role])
                 <$> check (isNothing (findActor a reg)) (ActorAlreadyRegistered a)
-                <*> check (not (blank name)) EmptyActorName
+                <*> check (not (isBlank name)) EmptyActorName
     ChangeActorRole a role -> do
         administer
         _ <- current a
@@ -124,7 +125,7 @@ decideCommand ctx cmd reg = case cmd of
     InviteActor i target digest expires -> do
         administer
         targetOk <- case target of
-            NewActor name _ -> Right (check (not (blank name)) EmptyActorName)
+            NewActor name _ -> Right (check (not (isBlank name)) EmptyActorName)
             ExistingActor a -> current a >> Right (ok ())
         toEither $
             (\() () () -> [ActorInvited i target digest expires])
@@ -187,7 +188,6 @@ decideCommand ctx cmd reg = case cmd of
             | otherwise -> Right [ActorSignedOut s]
     where
         e = ctxEpoch ctx
-        blank = T.null . T.strip
         administer
             | ctxDraft ctx = case (policyAt e reg, ctxApproval ctx) of
                 (ApprovalOptional, _) -> Right ()
@@ -241,7 +241,7 @@ decideCommand ctx cmd reg = case cmd of
                 toEither $
                     (\() () () -> ())
                         <$> check (isNothing (findCredentialOwner c reg)) (CredentialAlreadyRegistered c)
-                        <*> check (not (blank (newCredentialLabel new))) EmptyCredentialLabel
+                        <*> check (not (isBlank (newCredentialLabel new))) EmptyCredentialLabel
                         <*> check
                             (ctxDraft ctx || any proven (ctxProofs ctx))
                             (CredentialProofInvalid c)

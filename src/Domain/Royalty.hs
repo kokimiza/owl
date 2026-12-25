@@ -35,11 +35,10 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
-import Data.Text qualified as T
-
 import Domain.Contract (ContractId)
 import Domain.Shared.Id
 import Domain.Shared.Money (Currency (..), Money (..), functionalMoney)
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (check, toEither)
 
 
@@ -204,11 +203,11 @@ decide command state = case command of
                         *> check
                             ( maybe
                                 True
-                                (const (maybe False (not . blank) (estimateConstraintReason input)))
+                                (const (maybe False (not . isBlank) (estimateConstraintReason input)))
                                 (estimateConstrainedAmount input)
                             )
                             (ConstraintReasonRequired i)
-                        *> check (not (blank (estimateBasis input))) (BlankEstimateBasis i)
+                        *> check (not (isBlank (estimateBasis input))) (BlankEstimateBasis i)
                    )
     RecordRoyaltyReport i input ->
         toEither $
@@ -224,7 +223,6 @@ decide command state = case command of
                             (InvalidReportAmount i)
                    )
     where
-        blank = T.null . T.strip
         validAmount amount = currency amount == JPY && minor amount >= 0
 
 

@@ -24,6 +24,7 @@ import Data.Text qualified as T
 
 import Application.Port.Resolve.Input (TemplateLineRequest (..))
 import Domain.Book.Account (Side)
+import Domain.Shared.Text (isBlank)
 import Interface.Catalog.Token
     ( amountAssignmentSeparator
     , digitSeparator
@@ -98,7 +99,7 @@ formatSearchTerms = T.intercalate (T.singleton listSeparator <> spaceSeparator)
 -- | 展開の金額の欄：@明細番号=金額@ を区切って並べる。空なら金額の指定なし。
 parseTemplateAmounts :: Text -> Maybe [(Int, Integer)]
 parseTemplateAmounts raw
-    | T.null (T.strip raw) = Just []
+    | isBlank raw = Just []
     | otherwise = traverse assignment segments
     where
         segments = filter (not . T.null) (map T.strip (T.split (== listSeparator) raw))

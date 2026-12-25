@@ -23,6 +23,7 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
 import Application.Port.Contract.StateCounterpartySchedule (StatedPaymentInput (..))
+import Domain.Shared.Text (isBlank)
 
 
 data StatedScheduleError
@@ -67,7 +68,7 @@ paymentOf = \case
             <*> iso8601ParseM (word due)
             <*> amount principal
             <*> amount interest
-            <*> (if T.null (T.strip balance) then Just Nothing else Just <$> amount balance)
+            <*> (if isBlank balance then Just Nothing else Just <$> amount balance)
     _ -> Nothing
     where
         word = T.unpack . T.strip

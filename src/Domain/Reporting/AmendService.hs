@@ -9,7 +9,6 @@ where
 import Data.Foldable (find)
 
 import Data.Map.Strict qualified as Map
-import Data.Text qualified as T
 
 import Domain.Reporting.Amendment
 import Domain.Reporting.Digest
@@ -18,6 +17,7 @@ import Domain.Reporting.Error
 import Domain.Reporting.FinalizeService
 import Domain.Reporting.State
 import Domain.Reporting.Statement
+import Domain.Shared.Text (isBlank)
 
 
 {- | 交付済みの版を修正した版を確定する（6.17.8、RV5・RV7）。数値は凍結した版から計算し、台帳を再計算しない。
@@ -33,7 +33,7 @@ amendReport context i edition state@(ReportState reports) = do
         frozen = finalizedStatement target
         sameVersion saved = finalizedSpec saved == spec && reportLineage (finalizedEdition saved) == reportLineage edition
     if
-        | T.null (T.strip (reportTitle edition)) -> Left EmptyReportTitle
+        | isBlank (reportTitle edition) -> Left EmptyReportTitle
         | null (issuances target) -> Left (AmendedReportNotIssued targetId)
         | Just existing <- find sameVersion reports -> Right (ExistingReport (finalizedId existing))
         | Map.member i reports -> Left (DuplicateReportId i)

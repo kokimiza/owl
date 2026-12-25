@@ -23,6 +23,7 @@ import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Application.Port.Transaction.RecordTransaction
 import Domain.Book.Account (Side (..))
 import Domain.Management.Tags (LineTax (..))
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (toEither)
 import Interface.Catalog.Token
     ( defaultFactKind
@@ -151,7 +152,7 @@ parseLine raw = case map T.strip (T.split (== transactionFieldSeparator) raw) of
 
 parseClearings :: Text -> Maybe [ClearingTargetRequest]
 parseClearings raw
-    | T.null (T.strip raw) = Just []
+    | isBlank raw = Just []
     | otherwise = traverse parseClearing segments
     where
         segments = filter (not . T.null) (map T.strip (T.split (== transactionLineSeparator) raw))

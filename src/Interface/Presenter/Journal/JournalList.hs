@@ -22,6 +22,7 @@ import Application.Port.Resolve.Reference (displayEntryIn)
 import Domain.Book (BookState, bookLedger)
 import Domain.Ledger.Journal (EntryStatus (..), Origin (..))
 import Domain.Management.Tags (LineTax (..), TaxTreatment (..))
+import Domain.Shared.Text (isBlank)
 import Interface.Catalog.Journal.JournalList
 import Interface.Catalog.Keys (hintParts, journalKeys)
 import Interface.Catalog.Language (Language)
@@ -66,7 +67,7 @@ presentJournal lang name query state =
         (say JournalLabel)
         (journalHeader lang)
         (say (SummaryText count (groupDigits debitTotal) (groupDigits creditTotal)))
-        (if T.null (T.strip query) then say NoEntriesYet else say EmptyFiltered)
+        (if isBlank query then say NoEntriesYet else say EmptyFiltered)
         (hintParts (keyHints (journalKeys lang)))
         rows
         (say DetailTitle)

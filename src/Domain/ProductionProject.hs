@@ -36,10 +36,10 @@ import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
-import Data.Text qualified as T
 
 import Domain.Shared.Id
 import Domain.Shared.Money (Currency (..), Money (..), functionalMoney)
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (check, toEither)
 
 
@@ -144,7 +144,7 @@ decide command state = case command of
                 <$ ( check
                         (isNothing (findProductionProject i state))
                         (ProductionProjectAlreadyRegistered i)
-                        *> check (not (blank (projectTitle input))) BlankProjectTitle
+                        *> check (not (isBlank (projectTitle input))) BlankProjectTitle
                    )
     RecordProductionCost i day amount note -> withProject i \p ->
         toEither $
@@ -153,7 +153,7 @@ decide command state = case command of
                         *> check
                             (currency amount == JPY && minor amount > 0)
                             (InvalidProductionCost i)
-                        *> check (not (blank note)) (BlankCostNote i)
+                        *> check (not (isBlank note)) (BlankCostNote i)
                         *> check
                             (projectStartedOn (productionProjectInputOf p) <= day)
                             (ProjectDateOutOfOrder i)
@@ -177,13 +177,12 @@ decide command state = case command of
         toEither $
             [ProductionProjectAbandoned i day reason]
                 <$ ( check (projectStateOf p == Producing) (InvalidProjectTransition i)
-                        *> check (not (blank reason)) (AbandonReasonRequired i)
+                        *> check (not (isBlank reason)) (AbandonReasonRequired i)
                         *> check
                             (projectStartedOn (productionProjectInputOf p) <= day)
                             (ProjectDateOutOfOrder i)
                    )
     where
-        blank = T.null . T.strip
         closed p = case projectStateOf p of
             Released _ -> True
             Abandoned _ _ -> True

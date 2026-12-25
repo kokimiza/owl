@@ -30,6 +30,7 @@ import Data.Text qualified as T
 
 import Domain.Shared.Actor (Actor)
 import Domain.Shared.Money (Money)
+import Domain.Shared.Text (isBlank)
 
 
 -- | 書類の業務上の種類（FR-EVD-001）。法令上の保存区分（6.20）とは別に持つ。
@@ -167,7 +168,7 @@ documentKindCode = \case
 
 documentKindFromCode :: Text -> Maybe DocumentKind
 documentKindFromCode code = case T.stripPrefix otherDocumentPrefix code of
-    Just other -> OtherBusinessDocument (T.strip other) <$ guard (not (T.null (T.strip other)))
+    Just other -> OtherBusinessDocument (T.strip other) <$ guard (not (isBlank other))
     Nothing -> find ((== code) . documentKindCode) standardDocumentKinds
 
 
@@ -186,4 +187,4 @@ validScan acquisition = case acquisitionScan acquisition of
             && all named (scanDocumentSize scan)
             && all named (scanDevice scan)
     where
-        named = not . T.null . T.strip
+        named = not . isBlank

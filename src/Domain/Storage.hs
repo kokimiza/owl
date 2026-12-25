@@ -39,11 +39,11 @@ import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
-import Data.Text qualified as T
 
 import Domain.Shared.Digest (ContentHash)
 import Domain.Shared.Id
 import Domain.Shared.Reason (Reason)
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (check, toEither)
 import Domain.Storage.Location
 import Domain.Storage.OriginalCheck
@@ -173,7 +173,7 @@ decide context command state = case command of
                                 (artifact == locationArtifact input)
                                 (ArtifactMismatch (locationEvidence input) (locationArtifact input))
                             *> check (isStorageKnown (locationStorage input)) (StorageNotFound (locationStorage input))
-                            *> check (not (T.null (T.strip (locationCustodian input)))) BlankCustodian
+                            *> check (not (isBlank (locationCustodian input))) BlankCustodian
                             *> traverse_ (check False . DuplicateLocation . locationId) (sameLocation input)
                        )
     RecordVerification v -> withActive (verifiedLocation v) \l ->

@@ -21,11 +21,10 @@ import Data.Data (Data)
 import Data.Text (Text)
 import GHC.Generics (Generic)
 
-import Data.Text qualified as T
-
 import Domain.Shared.Id
 import Domain.Shared.Money (Currency)
 import Domain.Shared.Reason (Reason)
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation
 
 
@@ -123,4 +122,4 @@ validate input =
         *> check (nonempty (displayTimeZone input)) EmptyTimeZone
     where
         Entity name _ = accountingEntity input
-        nonempty = not . T.null . T.strip
+        nonempty = not . isBlank

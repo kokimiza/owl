@@ -27,6 +27,7 @@ import Domain.Period.FiscalYear (FiscalYearId)
 import Domain.Shared.DateRange (DateRange, rangeEnd, rangeStart)
 import Domain.Shared.Money (Currency (..), Money (..))
 import Domain.Shared.Reason (Reason)
+import Domain.Shared.Text (isBlank)
 
 
 -- | 課税期間の識別子（例：@TP2027@）。空でない文字列。
@@ -36,7 +37,7 @@ newtype TaxPeriodId = TaxPeriodId Text
 
 mkTaxPeriodId :: Text -> Maybe TaxPeriodId
 mkTaxPeriodId t
-    | T.null (T.strip t) = Nothing
+    | isBlank t = Nothing
     | otherwise = Just (TaxPeriodId (T.strip t))
 
 

@@ -6,9 +6,8 @@ where
 
 import Data.Maybe (isJust)
 
-import Data.Text qualified as T
-
 import Domain.Master.Counterparty (mkInvoiceRegistrationNumber)
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (check, toEither)
 import Domain.Tax.Context
 import Domain.Tax.Registration (RegistrationCheck (..), RegistrationStatus (..))
@@ -24,7 +23,7 @@ checkRegistration context checkRecord state =
             ( check
                 (counterpartyExists context (checkCounterparty checkRecord))
                 (CounterpartyNotFound (checkCounterparty checkRecord))
-                *> check (not (T.null (T.strip (checkSource checkRecord)))) BlankRegistrationSource
+                *> check (not (isBlank (checkSource checkRecord))) BlankRegistrationSource
                 *> check (validPeriod (checkStatus checkRecord)) InvalidRegistrationPeriod
                 *> check
                     (all ((/= checkId checkRecord) . checkId) (allRegistrationChecks state))

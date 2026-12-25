@@ -15,13 +15,13 @@ import Data.Foldable (find)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
-import Data.Text qualified as T
 
 import Domain.Reporting.Digest
 import Domain.Reporting.Edition
 import Domain.Reporting.Error
 import Domain.Reporting.State
 import Domain.Reporting.Statement
+import Domain.Shared.Text (isBlank)
 
 
 data Finalization = NewReport ReportEvent | ExistingReport ReportId
@@ -65,7 +65,7 @@ finalizeEdition
 finalizeEdition context i spec edition state@(ReportState reports)
     | reportBasis spec == IncludingDrafts = Left ReportContainsDrafts
     | reportAt spec /= snapshotTransaction context = Left ReportBasisMismatch
-    | T.null (T.strip (reportTitle edition)) = Left EmptyReportTitle
+    | isBlank (reportTitle edition) = Left EmptyReportTitle
     | Just _ <- amendedTarget (reportLineage edition) = Left LineageMismatch
     | Just existing <- find sameVersion reports =
         Right (ExistingReport (finalizedId existing))

@@ -15,7 +15,6 @@ import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
-import Data.Text qualified as T
 
 import Domain.Book.Account (Side (..))
 import Domain.Policy.Content
@@ -24,6 +23,7 @@ import Domain.Policy.State
 import Domain.Shared.Id (PolicyId, PolicyRef (..))
 import Domain.Shared.Money
 import Domain.Shared.Reason
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation
 
 
@@ -76,14 +76,14 @@ adoptPolicyVersion closedThrough (PolicyState versions) i contents effectiveFrom
 -- | 判断規則の検証。処理区分が方針の supported に含まれない規則は受け付けない（6.7.5）。
 validRule :: PolicyContent -> DecisionRule -> Bool
 validRule contents rule =
-    not (T.null (T.strip (drId rule)))
+    not (isBlank (drId rule))
         && drVersion rule >= 1
         && roTreatment (drPropose rule) `Set.member` supportedTreatments contents
         && not (null (roLines (drPropose rule)))
         && all (\l -> 0 < rltShare l && rltShare l <= 1) (roLines (drPropose rule))
         && shareOf Debit == 1
         && shareOf Credit == 1
-        && maybe True (not . T.null . T.strip) (rcDescriptionContains (drWhen rule))
+        && maybe True (not . isBlank) (rcDescriptionContains (drWhen rule))
         && case (rcMinAmount (drWhen rule), rcMaxAmount (drWhen rule)) of
             (Just lo, Just hi) -> minor lo <= minor hi
             _ -> True

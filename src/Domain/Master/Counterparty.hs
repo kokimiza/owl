@@ -48,6 +48,7 @@ import Data.Text qualified as T
 
 import Domain.Shared.Id
 import Domain.Shared.Reason (Reason)
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (Validation, check, failure, toEither)
 
 
@@ -182,12 +183,11 @@ findCounterpartyProblem i state = case findCounterparty i state of
 -- | 入力の自己検証：名称・フリガナは空でなく、区分は重複しない。
 validateInput :: CounterpartyInput -> Validation [CounterpartyError] ()
 validateInput i =
-    check (not (blank (counterpartyName i))) BlankCounterpartyName
-        *> check (not (any blank (counterpartyKana i))) BlankCounterpartyKana
-        *> check (not (any blank (counterpartyPaymentTerms i))) BlankCounterpartyPaymentTerms
+    check (not (isBlank (counterpartyName i))) BlankCounterpartyName
+        *> check (not (any isBlank (counterpartyKana i))) BlankCounterpartyKana
+        *> check (not (any isBlank (counterpartyPaymentTerms i))) BlankCounterpartyPaymentTerms
         *> traverse_ (failure . pure . DuplicateCounterpartyRole) (duplicates (toList (counterpartyRoles i)))
     where
-        blank = T.null . T.strip
         duplicates roles = Map.keys (Map.filter (> (1 :: Int)) (Map.fromListWith (+) [(r, 1) | r <- roles]))
 
 

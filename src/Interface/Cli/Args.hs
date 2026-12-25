@@ -30,6 +30,8 @@ import Text.Read (readMaybe)
 
 import Data.Text qualified as T
 
+import Domain.Shared.Text (isBlank)
+
 
 -- | 位置引数と、値を取るオプション（繰り返してよい）と、値を取らないフラグ。
 data Args = Args {
@@ -92,7 +94,7 @@ text name a = T.pack <$> lookup name (valued a)
 
 
 required :: String -> Args -> Maybe Text
-required name a = text name a >>= \t -> t <$ guard (not (T.null (T.strip t)))
+required name a = text name a >>= \t -> t <$ guard (not (isBlank t))
 
 
 day :: String -> Args -> Maybe Day

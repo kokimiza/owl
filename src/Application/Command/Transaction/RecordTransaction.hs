@@ -42,6 +42,7 @@ import Domain.Book
 import Domain.Book.TransactionService
 import Domain.Management.Tags (LineTags (..), emptyLineTags, withTaxAmount)
 import Domain.Shared.Reason (Reason)
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (failure, toEither)
 
 import Domain.Ledger.Journal qualified as Journal
@@ -126,7 +127,7 @@ recordTransaction env state request = do
                 (displayEntryIn (bookLedger after) entry)
                 (rtPost request)
     where
-        present = (>>= \value -> if T.null (T.strip value) then Nothing else Just (T.strip value))
+        present = (>>= \value -> if isBlank value then Nothing else Just (T.strip value))
         effectiveName line = present (tlCounterparty line) <|> present (rtCounterparty request)
         partyNames =
             nubOrd (catMaybes (present (rtCounterparty request) : map effectiveName (toList (rtLines request))))
