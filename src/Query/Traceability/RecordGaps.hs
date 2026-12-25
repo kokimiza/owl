@@ -9,7 +9,7 @@ module Query.Traceability.RecordGaps
 where
 
 import Data.Foldable (toList)
-import Data.Maybe (isJust, listToMaybe)
+import Data.Maybe (isJust)
 
 import Domain.Book (BookState, bookEvidence, bookStorage)
 import Domain.Shared.Ref (EntityRef (..))
@@ -78,35 +78,9 @@ subjectEvidenceGaps state subject =
 確認済みのように見せない。所在がなければ未確認とする。
 -}
 evidenceFileGaps :: BookState -> Evidence.EvidenceId -> [Gap]
-evidenceFileGaps state evidenceId =
-    let
-        locations = Storage.findActiveLocationsOf evidenceId (bookStorage state)
-        verifications = concatMap Storage.locationVerifications locations
-        hashResults =
-            [ Storage.verificationResult v
-            | v <- verifications
-            , Storage.verificationKind v == Storage.ContentHashVerified
-            ]
-        latestAvailability =
-            listToMaybe
-                [ Storage.observedAvailability o
-                | l <- locations
-                , Just o <- [Storage.currentObservation l]
-                ]
-    in
-        if any isHashMismatch hashResults
-            then [EvidenceFileAltered]
-            else
-                if any isObjectNotFound hashResults || latestAvailability == Just Storage.Missing
-                    then [EvidenceFileMissing]
-                    else
-                        if Storage.Passed `elem` hashResults
-                            then []
-                            else [EvidenceNotChecked]
-    where
-        isHashMismatch = \case
-            Storage.Failed Storage.HashMismatch -> True
-            _ -> False
-        isObjectNotFound = \case
-            Storage.Failed Storage.ObjectNotFound -> True
-            _ -> False
+evidenceFileGaps state evidence =
+    case Storage.deriveOriginalStanding (Storage.findActiveLocationsOf evidence (bookStorage state)) of
+        Storage.OriginalVerified -> []
+        Storage.OriginalUnchecked -> [EvidenceNotChecked]
+        Storage.OriginalMissing -> [EvidenceFileMissing]
+        Storage.OriginalAltered -> [EvidenceFileAltered]

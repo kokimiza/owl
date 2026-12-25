@@ -7,10 +7,18 @@ module Domain.Storage.OriginalCheck
     ( checkContent
     , ReadCheck (..)
     , checkRead
+    , OriginalStanding (..)
+    , deriveOriginalStanding
     )
 where
 
+import Data.List (sortOn)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe
+    ( listToMaybe
+    , mapMaybe
+    )
+import Data.Ord (Down (..))
 import Data.Time.Clock (UTCTime)
 
 import Domain.Shared.Actor (Actor)
@@ -78,3 +86,38 @@ checkRead (existenceId, readableId, contentId) location at actor expected observ
             Failed ObjectNotFound -> readable
             _ -> NotPerformed "ExistenceUnknown"
         performed i kind method = Verification i location kind at actor method Nothing Nothing
+
+
+-- | 記録から分かる原本の状態。確かめていないことを、確かめたことにしない。
+data OriginalStanding
+    = -- | 所在がないか、内容の一致を確かめていない
+      OriginalUnchecked
+    | -- | 内容の一致を確かめた所在がある
+      OriginalVerified
+    | OriginalMissing
+    | OriginalAltered
+    deriving stock (Bounded, Enum, Eq, Ord, Show)
+
+
+{- | 証憑の有効な所在から、原本の状態を導く（重い状態ほど後の構成子）。所在ごとの状態は最も新しい照合と観測で決まり（ST4）、
+一つの所在の改変や欠落は、ほかの所在の一致で隠さない。
+-}
+deriveOriginalStanding :: [StorageLocation] -> OriginalStanding
+deriveOriginalStanding locations =
+    case mapMaybe standingAt locations of
+        [] -> OriginalUnchecked
+        standings -> maximum standings
+    where
+        standingAt location
+            | (observedAvailability <$> currentObservation location) == Just Missing = Just OriginalMissing
+            | otherwise = listToMaybe (mapMaybe (concluded . verificationResult) (latestChecks location))
+        latestChecks =
+            sortOn (Down . verifiedAt)
+                . filter ((== ContentHashVerified) . verificationKind)
+                . locationVerifications
+        -- 読めなかった照合は、内容について何も言わない
+        concluded = \case
+            Passed -> Just OriginalVerified
+            Failed HashMismatch -> Just OriginalAltered
+            Failed ObjectNotFound -> Just OriginalMissing
+            _ -> Nothing

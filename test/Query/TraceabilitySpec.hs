@@ -12,6 +12,7 @@ import Data.List (sort)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (isJust, listToMaybe, mapMaybe)
 import Data.Time.Calendar (fromGregorian)
+import Data.Time.Clock (UTCTime (..))
 import Data.UUID.Types (fromWords)
 import Test.Hspec
 import Test.QuickCheck
@@ -48,6 +49,7 @@ import Domain.Book
     , bookPolicies
     , bookReconciliation
     , bookReports
+    , bookStorage
     , emptyBookState
     )
 import Domain.Clearing (AllocationInput (..), ClearingInput (..), createClearing)
@@ -64,6 +66,7 @@ import Domain.Ledger.Journal
     , findPostedEntries
     )
 import Domain.Shared.Actor (declaredUser)
+import Domain.Shared.Digest (sha256Text)
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.Money (Currency (JPY), Money (..), mkPositive)
 import Domain.Shared.Ref (EntityRef (..))
@@ -77,6 +80,7 @@ import Domain.Clearing qualified as Clearing
 import Domain.Evidence qualified as Evidence
 import Domain.Ingestion qualified as Ingestion
 import Domain.Reporting qualified as Report
+import Domain.Storage qualified as Storage
 import Support.Fixtures qualified as Fixtures
 
 
@@ -595,6 +599,45 @@ spec = do
                 result = provenance projection (EntityNode (RefJournal bought))
             map nodeKindOf (provenancePath result) `shouldBe` [JournalNode, DecisionNode, FactNode]
             provenanceGaps result `shouldSatisfy` elem EvidenceMissing
+
+        it "FR-TRC-025 ST4 names what the checks of the original last found" $ do
+            state <- historyState <$> richHistory
+            evidence <- expectJust "evidence" (listToMaybe (Evidence.findAllEvidence (bookEvidence state)))
+            let
+                place = Fixtures.mkId 901
+                at = UTCTime (fromGregorian 2027 4 1) 0
+                input =
+                    Storage.LocationInput
+                        (Evidence.evidenceId evidence)
+                        (Evidence.artifactId (Evidence.originalArtifact evidence))
+                        (Fixtures.mkId 902)
+                        (Storage.SealedLocator "")
+                        "owner"
+                        1
+                unplaced =
+                    foldl'
+                        applyEvent
+                        state
+                        [ StorageEvent (Storage.LocationRemoved (Storage.locationId l) Fixtures.why)
+                        | l <- Storage.findActiveLocationsOf (Evidence.evidenceId evidence) (bookStorage state)
+                        ]
+                placed = applyEvent unplaced (StorageEvent (Storage.LocationRegistered place input at))
+                expected = Evidence.contentHash evidence
+                gapsAfter found =
+                    maybe [] summaryGaps
+                        . (`nodeSummary` EntityNode (RefEvidence (Evidence.evidenceId evidence)))
+                        . projectTraceState
+                        $ applyEvent
+                            placed
+                            ( StorageEvent
+                                ( Storage.EvidenceVerified
+                                    (Storage.checkContent (Fixtures.mkId 903) place at (declaredUser "owner") expected found)
+                                )
+                            )
+            gapsAfter (Right expected) `shouldBe` [TxUnknown]
+            gapsAfter (Right (sha256Text "別の内容")) `shouldSatisfy` elem EvidenceFileAltered
+            gapsAfter (Left (Storage.Failed Storage.ObjectNotFound)) `shouldSatisfy` elem EvidenceFileMissing
+            gapsAfter (Left (Storage.Failed Storage.StorageUnreachable)) `shouldSatisfy` elem EvidenceNotChecked
 
         it "a projection from state alone names the unknown recording Tx as a gap" $ do
             (history, bought, _) <- scenario
