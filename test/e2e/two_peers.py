@@ -163,7 +163,7 @@ def create_book(a):
     )
     t.expect(r"Write down the recovery code")
     words = t.expect(r"^((?:[a-z]+ ){23}[a-z]+)\s*$").group(1).split()
-    for position in t.expect(r"Enter words (\d+) and (\d+)").groups():
+    for position in t.expect(r"Enter the words (\d+) and (\d+)").groups():
         t.send(words[int(position) - 1])
     t.expect(r"Your name, shown as the author")
     t.send("Alice")
