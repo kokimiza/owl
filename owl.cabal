@@ -987,6 +987,7 @@ test-suite owl-test
         Domain.AssetSpec
         Domain.BookSpec
         Domain.Book.ActorIntegrationSpec
+        Domain.Book.IndependenceSpec
         Domain.Book.TransactionSpec
         Domain.ClosingSpec
         Domain.ReportingSpec
