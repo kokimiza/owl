@@ -1,6 +1,7 @@
 -- | 管理会計画面の組み立て：対象期間・科目・部門の選択と絞り込み。
 module Query.ManagementViewSpec (spec) where
 
+import Data.List (find)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (listToMaybe)
 import Data.Time.Calendar (addDays, fromGregorian)
@@ -387,6 +388,33 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
         -- 基準日より後の取消は、基準日の時点ではまだ起きていない
         later <- reversedOn (fromGregorian 2026 2 20)
         (frOpenItemCount later, frReceivableTotal later) `shouldBe` (3, 700000)
+    it "FR-MGT-007 現金の動きがなかった月も、月次の系列に 0 として並べる" do
+        let
+            received n day =
+                postedEntryEventsDetailed
+                    n
+                    day
+                    "入金"
+                    [ (cash, Debit, 1000, emptyLineTags, Nothing, Nothing)
+                    , (sales, Credit, 1000, emptyLineTags, Nothing, Nothing)
+                    ]
+            report =
+                forecastReport
+                    (fromGregorian 2026 5 15)
+                    defaultSelection
+                    ( stateOf
+                        ( forecastAccounts
+                            <> received 723201 (fromGregorian 2026 1 10)
+                            <> received 723202 (fromGregorian 2026 3 10)
+                            <> received 723203 (fromGregorian 2026 5 10)
+                        )
+                    )
+        -- 基準日の月は途中なので、系列に入れない
+        frBstsActual report
+            `shouldBe` [(period 2026 1, 1000), (period 2026 2, 0), (period 2026 3, 1000), (period 2026 4, 0)]
+        monthly <- expectJust "the monthly model" (find ((== BstsModel) . mrKind) (frModels report))
+        (mrTrainingFrom monthly, mrTrainingTo monthly)
+            `shouldBe` (Just (fromGregorian 2026 1 1), Just (fromGregorian 2026 4 30))
     it "部門で絞ると未消込の対象が変わる" do
         let
             report =

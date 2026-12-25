@@ -49,7 +49,7 @@ import Domain.Ledger.JournalEntry
     , signedAmount
     )
 import Domain.Management (effectiveTags)
-import Domain.Management.Tags (LineTags (tagDepartment), PeriodKey, periodKeyOfDay)
+import Domain.Management.Tags (LineTags (tagDepartment), PeriodKey, periodKeyOfDay, shiftPeriodKey)
 import Domain.Master.Counterparty (counterpartyContent, counterpartyName, findCounterparty)
 import Domain.Shared.Money (minor, toMoney)
 import Query.Forecast (ForecastItem (..), SettlementObservation (..))
@@ -151,9 +151,14 @@ cashBalanceOn :: [CashMovement] -> Day -> Integer
 cashBalanceOn movements day = sum [movedAmount m | m <- movements, movedOn m <= day]
 
 
--- | @day@ の月より前の、動きのあった月ごとの現金の増減。
+{- | 最初に動きのあった月から、@day@ の前の月までの、月ごとの現金の増減。
+@day@ の月は途中なので入れない。動きのなかった月は 0 とし、月の並びに隙間を作らない。
+-}
 monthlyCashBefore :: Day -> [CashMovement] -> [(PeriodKey, Integer)]
 monthlyCashBefore day movements =
-    Map.toList (Map.filterWithKey (\month _ -> month < periodKeyOfDay day) byMonth)
+    [ (month, Map.findWithDefault 0 month byMonth)
+    | start <- take 1 (Map.keys byMonth)
+    , month <- takeWhile (< periodKeyOfDay day) (iterate (shiftPeriodKey 1) start)
+    ]
     where
         byMonth = Map.fromListWith (+) [(periodKeyOfDay (movedOn m), movedAmount m) | m <- movements]

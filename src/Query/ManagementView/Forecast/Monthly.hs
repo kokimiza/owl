@@ -8,7 +8,7 @@ where
 import Data.List (unsnoc)
 import Data.Maybe (isNothing, listToMaybe)
 
-import Domain.Management.Tags (PeriodKey, periodKeyStart, shiftPeriodKey)
+import Domain.Management.Tags (PeriodKey, periodKeyEnd, periodKeyStart, shiftPeriodKey)
 import Query.AdvancedForecast (BstsForecast (..), BstsSpec (..), adoptIfImproves, fitBsts)
 import Query.ManagementView.ForecastReport
 
@@ -22,7 +22,7 @@ data MonthlyForecast = MonthlyForecast {
     deriving stock (Eq, Show)
 
 
--- | 月次の系列から作る。8 か月に満たなければ予測しない。
+-- | 隙間のない月次の系列から作る。8 か月に満たなければ予測しない。
 monthlyForecast :: [(PeriodKey, Integer)] -> MonthlyForecast
 monthlyForecast months =
     MonthlyForecast {
@@ -37,7 +37,7 @@ monthlyForecast months =
             ModelReport {
                 mrKind = BstsModel
                 , mrTrainingFrom = periodKeyStart . fst <$> listToMaybe months
-                , mrTrainingTo = periodKeyStart <$> lastMonth
+                , mrTrainingTo = periodKeyEnd <$> lastMonth
                 , mrTrainingCount = length series
                 , mrBacktestMae = fst <$> held
                 , mrBaselineMae = snd <$> held
