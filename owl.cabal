@@ -249,6 +249,16 @@ library
         Query.CorrectionView
         Query.JournalView
         Query.FinancialView
+        Query.FinancialView.Common
+        Query.FinancialView.JournalBook
+        Query.FinancialView.AccountBalance
+        Query.FinancialView.Ledger
+        Query.FinancialView.Clearing
+        Query.FinancialView.EvidenceCheck
+        Query.FinancialView.Pending
+        Query.FinancialView.Dashboard
+        Query.FinancialView.Department
+        Query.FinancialView.Audit
         Query.DeadlineView
         Query.ContractView
         Query.ScheduleView
