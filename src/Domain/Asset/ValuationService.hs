@@ -20,6 +20,7 @@ import Domain.Asset.Recognition
 import Domain.Asset.Resource
 import Domain.Asset.State
 import Domain.Shared.Money
+import Domain.Shared.Month (monthStart)
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Validation
 

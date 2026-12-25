@@ -735,9 +735,7 @@ presentReview lang state rows = case rows of
 
 -- 固定資産・報告 -------------------------------------------------------------
 
-{- | 償却の予定。月ごとの償却額と、その月までの予定を引いた帳簿価額（見積りの改訂があれば改訂後の額から続く）。
-確定した償却があるかも示す。
--}
+-- | 償却の予定。月ごとの償却額と、予定どおりに償却したときの帳簿価額を、確定した償却があるかとともに示す。
 presentSchedule :: Language -> BookState -> Asset.EconomicResource -> Asset.AssetValuation -> [Text]
 presentSchedule lang state resource valuation =
     table
@@ -745,17 +743,15 @@ presentSchedule lang state resource valuation =
         [MonthColumn, ChargeColumn, CarryingColumn, PostedColumn]
         [ [ T.show (Asset.chargeMonth c)
           , yen (Asset.chargeAmount c)
-          , groupDigits (cost - total)
+          , yen (Asset.carryingAfter c)
           , yesNo lang (hasPosted (Asset.chargeMonth c))
           ]
-        | (c, total) <- zip charges (drop 1 (scanl (+) 0 (map (minor . Asset.chargeAmount) charges)))
+        | c <- Asset.schedule resource valuation
         ]
     where
         hasPosted month = case findBookPeriod state month of
             InPeriod period _ -> Asset.hasPostedDepreciation (Asset.resourceId resource) period (bookLedger state)
             NoFiscalYear -> False
-        cost = minor (Asset.valuationCost valuation)
-        charges = Asset.schedule resource valuation
 
 
 -- | 確定していない報告。適用した方針と、下書きを含むか・確定していないことを必ず示す。

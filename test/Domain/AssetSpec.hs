@@ -189,6 +189,7 @@ spec = do
                                             && sum amounts == base - residual
                                             && all (>= 0) amounts
                                             && map chargeMonth charges == months
+                                            && map (minor . carryingAfter) charges == drop 1 (scanl (-) base amounts)
     describe "AS2 AS4 FR-AST-006 FR-AST-008 AC-059" $ do
         it
             "starts at the first day of the available month, records rounding and exhausts the depreciable base"
@@ -300,6 +301,28 @@ spec = do
                                 )
                                 updated
                                 `shouldRejectWith` InvalidEstimateDate (day 2027 3 20)
+        it
+            "AS5 the planned carrying amount continues from the revised base, even when a month was not posted"
+            $ withAsset (Just available)
+            $ \context state ->
+                step
+                    context
+                    state
+                    ( ReviseEstimate
+                        resource
+                        (decisionId 94)
+                        (day 2027 3 1)
+                        (EstimateInput 10 (yen 0))
+                        (reason "耐用年数の見直し")
+                    )
+                    $ \_ updated -> do
+                        valued <- expectJust "a valuation" (findValuation resource updated)
+                        owned <- expectJust "a resource" (findResource resource updated)
+                        let
+                            planned = [(chargeMonth c, carryingAfter c) | c <- schedule owned valued]
+                        -- 2 月分は記帳していないので、改めた見積りは 1,000,000 円から始まる
+                        take 2 planned `shouldBe` [(day 2027 2 1, yen 983334), (day 2027 3 1, yen 900000)]
+                        fmap snd (lastOf "the plan" planned) `shouldReturn` yen 0
         it "refuses negative proceeds of a disposal, but not proceeds of zero" $
             withAsset (Just available) $ \context state -> do
                 let

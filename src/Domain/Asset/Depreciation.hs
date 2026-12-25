@@ -6,19 +6,19 @@ module Domain.Asset.Depreciation
     , calculateStraightLine
     , validateEstimate
     , plannedCharges
-    , monthStart
     , schedule
     )
 where
 
 import Data.Data (Data)
 import Data.Ratio ((%))
-import Data.Time.Calendar (Day, addGregorianMonthsClip, fromGregorian, toGregorian)
+import Data.Time.Calendar (Day, addGregorianMonthsClip)
 import GHC.Generics (Generic)
 
 import Domain.Asset.Resource
 import Domain.Asset.State
 import Domain.Shared.Money
+import Domain.Shared.Month (monthStart)
 import Domain.Shared.Validation
 
 import Domain.Decision qualified as Decision
@@ -27,6 +27,8 @@ import Domain.Decision qualified as Decision
 data ScheduledCharge = ScheduledCharge {
     chargeMonth :: Day
     , chargeAmount :: Money
+    , carryingAfter :: Money
+    -- ^ この月までを予定どおりに償却したときの帳簿価額。見積りを改めた月からは、改めたときの帳簿価額から続く
     , chargeCalculation :: Decision.Calculation
     }
     deriving stock (Data, Eq, Generic, Show)
@@ -69,12 +71,8 @@ plannedCharges rounding start base residual life = go (monthStart start) (minor 
                             value
                             (Just trace)
                 in
-                    ScheduledCharge date value calculation
+                    ScheduledCharge date value (base {minor = minor residual + remaining - roundedValue}) calculation
                         : go (addGregorianMonthsClip 1 date) (remaining - roundedValue) (months - 1)
-
-
-monthStart :: Day -> Day
-monthStart date = let (y, m, _) = toGregorian date in fromGregorian y m 1
 
 
 schedule :: EconomicResource -> AssetValuation -> [ScheduledCharge]
