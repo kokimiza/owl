@@ -1523,6 +1523,7 @@ test-suite owl-test
         Support.JsonMutation
         Support.Screen
         Support.TempDir
+        Support.TempDirSpec
         Support.Store
         Support.Rules
         Support.TaxpayerFixtures
