@@ -10,6 +10,7 @@ module Domain.Book.Transaction
     , isDiverged
     , LineageError (..)
     , linearize
+    , excludedTxs
     )
 where
 
@@ -20,6 +21,7 @@ import Data.Graph (SCC (..), flattenSCC, stronglyConnComp)
 import Data.List (sortOn)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe, listToMaybe)
+import Data.Set (Set)
 import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
 import GHC.Generics (Generic)
@@ -165,6 +167,19 @@ linearize headers = do
         isCyclic = \case
             AcyclicSCC _ -> False
             _ -> True
+
+
+{- | 解決 Tx が除外した Tx（9.11.7）。並びは、親が子より先にある順（'lineageOrder' など）で渡す。
+
+除外された解決 Tx の指示は効かない。二人が別々に逆の系列を残し、後からその一方を選んだとき、選ばなかった方の
+指示まで数えると、どちらの系列の記録も失われる。除外する解決 Tx は、除外される解決 Tx の子孫なので、後ろから見る。
+-}
+excludedTxs :: [TxHeader] -> Set (Id 'KTx)
+excludedTxs = foldr collect Set.empty
+    where
+        collect header excluded = case txLink header of
+            Resolves _ _ dropped _ | txId header `Set.notMember` excluded -> foldr Set.insert excluded dropped
+            _ -> excluded
 
 
 -- | 各末端の系列を、まだ並べていない最初の Tx の UUID が小さい順に、重ならないように連ねる。

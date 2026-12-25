@@ -518,6 +518,53 @@ spec = do
                 reread <- readAgain (txs <> [(mergedTx resolved, [])])
                 contentsOf reread `shouldBe` contentsOf alone
                 contentsOf (mergedState resolved) `shouldBe` contentsOf alone
+        it "MG2 does not merge two resolutions that chose opposite branches, and resolves them to either" $ do
+            (h, fact) <- base
+            a <- stored <$> fork 300 (revising fact) (historyState h)
+            b <- stored <$> fork 301 (retracting fact) (historyState h)
+            let
+                txs = baseTxs h <> [a, b]
+            keepsA <- (\r -> (mergedTx r, [])) <$> resolving 310 (fst a) txs
+            keepsB <- (\r -> (mergedTx r, [])) <$> resolving 311 (fst b) txs
+            let
+                both = txs <> [keepsA, keepsB]
+            mergeAt 312 (fst keepsA) both
+                `shouldBe` Left (BookWideChange (txId (fst keepsA) :| [txId (fst keepsB)]))
+            for_ [(keepsA, a), (keepsB, b)] \((resolution, _), (_, events)) -> do
+                resolved <- resolving 313 resolution both
+                reread <- readAgain (both <> [(mergedTx resolved, [])])
+                contentsOf reread `shouldBe` contentsOf (foldl' applyEvent (historyState h) events)
+        it "merges two resolutions that chose the same branch" $ do
+            (h, fact) <- base
+            a <- stored <$> fork 300 (revising fact) (historyState h)
+            b <- stored <$> fork 301 (retracting fact) (historyState h)
+            let
+                txs = baseTxs h <> [a, b]
+            first' <- (\r -> (mergedTx r, [])) <$> resolving 310 (fst a) txs
+            second <- (\r -> (mergedTx r, [])) <$> resolving 311 (fst a) txs
+            merged <- either (fail . show) pure (mergeAt 312 (fst first') (txs <> [first', second]))
+            contentsOf (mergedState merged) `shouldBe` contentsOf (foldl' applyEvent (historyState h) (snd a))
+        it "MG2 does not merge a record made on the branch that the other side excluded" $ do
+            (h, fact) <- base
+            a <- stored <$> fork 300 (revising fact) (historyState h)
+            excluded <- fork 301 (retracting fact) (historyState h)
+            onExcluded <- stored <$> fork 302 (recordOther "除外を知らずに続けた記録") (committedState excluded)
+            let
+                txs = baseTxs h <> [a, stored excluded]
+            resolution <- (\r -> (mergedTx r, [])) <$> resolving 310 (fst a) txs
+            mergeAt 312 (fst onExcluded) (txs <> [resolution, onExcluded])
+                `shouldBe` Left (BookWideChange (txId (fst resolution) :| []))
+        it "merges a resolution with a record that does not rest on the excluded branch" $ do
+            (h, fact) <- base
+            a <- stored <$> fork 300 (revising fact) (historyState h)
+            b <- stored <$> fork 301 (retracting fact) (historyState h)
+            other <- stored <$> fork 302 (recordOther "無関係の記録") (historyState h)
+            let
+                txs = baseTxs h <> [a, b]
+            resolution <- (\r -> (mergedTx r, [])) <$> resolving 310 (fst a) txs
+            merged <- either (fail . show) pure (mergeAt 312 (fst other) (txs <> [resolution, other]))
+            contentsOf (mergedState merged)
+                `shouldBe` contentsOf (foldl' applyEvent (historyState h) (snd a <> snd other))
 
     describe "MG3 §6.5 統合した帳簿の検証で新しく Error になる" $ do
         it "reports only error findings that neither branch had" $ do

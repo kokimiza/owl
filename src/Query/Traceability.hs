@@ -107,6 +107,7 @@ import Domain.Book
     , bookReports
     , bookStorage
     , emptyBookState
+    , excludedTxs
     , linearize
     )
 import Domain.Event (DomainEvent (..))
@@ -401,7 +402,7 @@ projectTraceBy changed history
         let
             eventsOf = Map.fromList [(txId h, es) | (h, es) <- history]
             ordered = lineageOrder lineage
-            excludedIds = Set.fromList [i | h <- ordered, Resolves _ _ xs _ <- [txLink h], i <- xs]
+            excludedIds = excludedTxs ordered
             merges = [txRefOf h | h <- ordered, isMerge (txLink h)]
             excluded = [txRefOf h | h <- ordered, txId h `Set.member` excludedIds]
             step (state, seenEdges, seenNodes) header =

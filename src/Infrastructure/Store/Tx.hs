@@ -777,13 +777,7 @@ assemble cached book table own seen rollback left = do
                 headers = map (bodyHeader . stxBody) (Map.elems canonical)
             lineage <- first StoreLineage (linearize headers)
             let
-                excluded =
-                    Set.fromList
-                        [ i
-                        | h <- lineageOrder lineage
-                        , Resolves _ _ xs _ <- [txLink h]
-                        , i <- xs
-                        ]
+                excluded = excludedTxs (lineageOrder lineage)
                 replay state h
                     | txId h `Set.member` excluded = Right (recordExcludedTransaction h state)
                     | otherwise = case Map.lookup (txId h) canonical of
@@ -820,9 +814,10 @@ assemble cached book table own seen rollback left = do
                 order = lineageOrder lineage
                 prefix = case cached of
                     Just cache
-                        | Set.null (cacheTxs cache `Set.intersection` excluded)
-                        , let
+                        | let
                             taken = takeWhile (\h -> txId h `Set.member` cacheTxs cache) order
+                        , -- 覆う Tx のうち除外されるものが、キャッシュを作った後の解決で変わっていない
+                          excludedTxs taken == cacheTxs cache `Set.intersection` excluded
                         , Set.fromList (map txId taken) == cacheTxs cache
                         , tipDigests canonical (cacheTxs cache) == cacheTips cache ->
                             Just (cacheState cache, drop (length taken) order)

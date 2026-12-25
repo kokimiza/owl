@@ -100,7 +100,7 @@ admit header events state = do
 replayHistory :: [(TxHeader, [DomainEvent])] -> Either TransactionError BookState
 replayHistory txs = foldM step emptyBookState txs
     where
-        excluded = Set.fromList [i | (h, _) <- txs, Resolves _ _ xs _ <- [txLink h], i <- xs]
+        excluded = excludedTxs (map fst txs)
         step state (header, events)
             | txId header `Set.member` excluded =
                 -- 帳簿の作成を含む除外はありえない（共通の祖先は除外されない）。記録だけ残す

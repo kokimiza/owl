@@ -175,7 +175,7 @@ mergeBranchesWithDigests local digests txs = do
             topoOrder
                 txs
                 (Set.fromList (concatMap (toList . ancestorsOf txs) parents) `Set.difference` baseAncestors)
-    checkConflicts txs branches
+    checkConflicts txs lineage branches
     book <- bookOf txs base
     let
         parentDigests =
@@ -208,7 +208,7 @@ conflictReport txs = do
         branches = divergedBranches txs tips
         kinds =
             [ConflictSameRecords xs | Just xs <- [nonEmpty (Set.toAscList (sharedRecords txs branches))]]
-                <> [ConflictBookWide xs | Just xs <- [nonEmpty (bookWideTxs txs branches)]]
+                <> [ConflictBookWide xs | Just xs <- [nonEmpty (bookWideTxs txs lineage branches)]]
                 <> case mergedInvalid txs tips of
                     [] -> []
                     errors -> [ConflictInvalid errors]
@@ -318,15 +318,52 @@ sharedRecords txs branches =
 
 
 -- | 帳簿全体に効く記録を含む、すべての系列に共通ではない Tx（MG2）。それを持たない系列の末端は、その Tx と並行している。
-bookWideTxs :: History -> [(Id 'KTx, Set (Id 'KTx))] -> [Id 'KTx]
-bookWideTxs txs branches =
-    sort [txId h | (h, events) <- txs, any (Set.member (txId h) . snd) branches, any isBookWide events]
+bookWideTxs :: History -> Lineage -> [(Id 'KTx, Set (Id 'KTx))] -> [Id 'KTx]
+bookWideTxs txs lineage branches =
+    Set.toAscList
+        ( Set.fromList [txId h | (h, events) <- txs, isDivergent h, any isBookWide events]
+            <> contradictedResolutions txs lineage isDivergent
+        )
+    where
+        isDivergent h = any (Set.member (txId h) . snd) branches
 
 
-checkConflicts :: History -> [(Id 'KTx, Set (Id 'KTx))] -> Either MergeError ()
-checkConflicts txs branches = do
+{- | 除外した Tx を、ほかの系列が前提にしている解決 Tx（MG2）。
+
+除外を知らずに、除外された Tx の後に続けた記録と、除外された系列を残すと決めた別の解決が当たる。そのまま統合すると、
+前提の記録がない帳簿に続きだけを適用するか、どちらの系列も失う。統合 Tx は判断を含まないので、前提には数えない。
+-}
+contradictedResolutions :: History -> Lineage -> (TxHeader -> Bool) -> Set (Id 'KTx)
+contradictedResolutions txs lineage isDivergent =
+    Set.fromList
+        [ txId resolution
+        | resolution <- inForce
+        , Resolves _ _ dropped _ <- [txLink resolution]
+        , any (restsOn (txId resolution) (Set.fromList dropped)) premises
+        ]
+    where
+        order = lineageOrder lineage
+        excluded = excludedTxs order
+        inForce = [h | h <- order, isDivergent h, txId h `Set.notMember` excluded]
+        premises =
+            [ (ancestors, ancestors `Set.difference` excludedTxs (filter ((`Set.member` ancestors) . txId) order))
+            | h <- inForce
+            , not (isMerge (txLink h))
+            , let
+                ancestors = ancestorsOf txs (txId h)
+            ]
+        -- その解決を知らずに（祖先に持たずに）、除外された Tx が効いている帳簿の上に作られた
+        restsOn resolution dropped (ancestors, effective) =
+            resolution `Set.notMember` ancestors && not (Set.disjoint dropped effective)
+        isMerge = \case
+            Merges _ _ -> True
+            _ -> False
+
+
+checkConflicts :: History -> Lineage -> [(Id 'KTx, Set (Id 'KTx))] -> Either MergeError ()
+checkConflicts txs lineage branches = do
     traverse_ (Left . SameRecords) (nonEmpty (Set.toAscList (sharedRecords txs branches)))
-    traverse_ (Left . BookWideChange) (nonEmpty (bookWideTxs txs branches))
+    traverse_ (Left . BookWideChange) (nonEmpty (bookWideTxs txs lineage branches))
 
 
 {- | 系列ごとの試算表（転記済み仕訳の科目別残高）を比べ、残高が違う科目だけを出す。

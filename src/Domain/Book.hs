@@ -17,6 +17,7 @@ module Domain.Book
     , isDiverged
     , LineageError (..)
     , linearize
+    , excludedTxs
     , decide
     )
 where
