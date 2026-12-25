@@ -216,6 +216,13 @@ library
         Domain.Tax.Registration
         Domain.Redaction
         Domain.Fact
+        Domain.Fact.Content
+        Domain.Fact.Entity
+        Domain.Fact.Link
+        Domain.Fact.State
+        Domain.Fact.Error
+        Domain.Fact.FactService
+        Domain.Fact.LinkService
         Domain.Policy
         Domain.Decision
         Domain.Decision.Record

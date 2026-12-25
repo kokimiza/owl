@@ -76,6 +76,7 @@ aggregates =
     , ("Domain.Deadline", ["Domain.Deadline.Types"])
     , ("Domain.Decision", [])
     , ("Domain.Evidence", [])
+    , ("Domain.Fact", [])
     , ("Domain.Ingestion", [])
     , ("Domain.Ledger.JournalEntry", [])
     , ("Domain.Management", ["Domain.Management.Tags"])

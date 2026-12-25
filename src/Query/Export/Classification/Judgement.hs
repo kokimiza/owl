@@ -104,9 +104,11 @@ judgementFields =
         , "effectCalculation"
         , "effectYear"
         ]
-    , shown "Domain.Fact.BusinessEvent" ["factKey", "recordedOrigin", "recordedStatus", "revisions"]
     , shown
-        "Domain.Fact.FactContent"
+        "Domain.Fact.Entity.BusinessEvent"
+        ["factKey", "recordedOrigin", "recordedStatus", "revisions"]
+    , shown
+        "Domain.Fact.Content.FactContent"
         [ "amount"
         , "contract"
         , "counterparty"
@@ -116,7 +118,7 @@ judgementFields =
         , "kind"
         ]
     , shown
-        "Domain.Fact.FactDates"
+        "Domain.Fact.Content.FactDates"
         [ "availableOn"
         , "contractedOn"
         , "invoicedOn"
@@ -124,7 +126,7 @@ judgementFields =
         , "settledOn"
         ]
     , shown
-        "Domain.Fact.FactKind"
+        "Domain.Fact.Content.FactKind"
         [ "Borrowing"
         , "CapitalContribution"
         , "OtherFact"
@@ -141,15 +143,15 @@ judgementFields =
         , "Sale"
         , "Transfer"
         ]
-    , shown "Domain.Fact.FactLink" ["FactLink"]
-    , shown "Domain.Fact.FactLinkStatus" ["FactLinkActive", "FactLinkRevokedStatus"]
-    , shown "Domain.Fact.FactOrigin" ["Manual", "Observed"]
-    , shown "Domain.Fact.FactRelationKind" ["Modifies", "Refunds", "RelatedTo", "Returns", "Settles"]
-    , shown "Domain.Fact.FactState" ["discardedFacts", "factLinks", "facts"]
-    , shown "Domain.Fact.FactStatus" ["Confirmed", "Draft", "Retracted"]
-    , shown "Domain.Fact.KnownOn" ["Declared", "DefaultedToRecordedDay"]
-    , shown "Domain.Fact.Revision" ["Revision"]
-    , shown "Domain.Fact.RevisionKind" ["AddsInformation", "CorrectsRecord"]
+    , shown "Domain.Fact.Link.FactLink" ["FactLink"]
+    , shown "Domain.Fact.Link.FactLinkStatus" ["FactLinkActive", "FactLinkRevokedStatus"]
+    , shown "Domain.Fact.Content.FactOrigin" ["Manual", "Observed"]
+    , shown "Domain.Fact.Link.FactRelationKind" ["Modifies", "Refunds", "RelatedTo", "Returns", "Settles"]
+    , shown "Domain.Fact.State.FactState" ["discardedFacts", "factLinks", "facts"]
+    , shown "Domain.Fact.Entity.FactStatus" ["Confirmed", "Draft", "Retracted"]
+    , shown "Domain.Fact.Content.KnownOn" ["Declared", "DefaultedToRecordedDay"]
+    , shown "Domain.Fact.Content.Revision" ["Revision"]
+    , shown "Domain.Fact.Content.RevisionKind" ["AddsInformation", "CorrectsRecord"]
     , shown
         "Domain.Policy.DecisionRule"
         [ "drAutoConfirm"
