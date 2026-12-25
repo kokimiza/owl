@@ -1,13 +1,25 @@
 -- | 仕訳の出力（FR-EXP-002、設計書 10.4）のテスト。
 module Query.Export.JournalSpec (spec) where
 
-import Data.Maybe (fromMaybe)
+import Data.Maybe
+    ( fromMaybe
+    , listToMaybe
+    )
 import Data.Time.Calendar (fromGregorian)
 import Test.Hspec
 
 import Data.UUID.Types qualified as UUID
 
-import Domain.Book (applyEvent, bookChart, bookCounterparties)
+import Application.Command.Env (Committed (..))
+import Application.Command.Journal.CreateDraftJournal (createDraftJournal)
+import Application.Port.Journal.CreateDraftJournal (CreateDraftJournalRequest (..))
+import Application.Port.Resolve.Input (AxisRequest (..), LineRequest (..), TagRequest (..))
+import Domain.Book
+    ( applyEvent
+    , bookChart
+    , bookCounterparties
+    , bookOffices
+    )
 import Domain.Book.Account
     ( Side (..)
     , accountId
@@ -25,12 +37,23 @@ import Domain.Ledger.Journal
     )
 import Domain.Management.Tags (emptyLineTags)
 import Domain.Master.Counterparty (counterpartyId, findAllCounterparties)
-import Domain.Shared.Id (Id (..))
+import Domain.Master.Office (findAllOffices, officeContent, officeId, officeName)
+import Domain.Shared.Id
+    ( Id (..)
+    , displayId
+    )
 import Domain.Shared.Money (Currency (JPY), Money (..), mkPositive)
 import Domain.Shared.Reason (mkReason)
 import Query.Export
 import Query.Export.Fixture
-import Support.AppFixtures (Scenario (..), scenario)
+import Support.AppFixtures
+    ( Scenario (..)
+    , draftRequest
+    , envOn
+    , expectCommitted
+    , scenario
+    )
+import Support.Classification (withDimension)
 
 
 spec :: Spec
@@ -105,6 +128,32 @@ spec = do
                 `shouldBe` map ValueText ["", "100000", "", "60000"]
             map (cell "derivation") (tableRows table)
                 `shouldSatisfy` all (/= ValueText "")
+
+        it "FR-MGT-001 FR-EXP-002 exports the office, the department and the analysis axes of each line" do
+            state <- withDimension
+            office <- maybe (fail "no office") pure (listToMaybe (findAllOffices (bookOffices state)))
+            let
+                assigned =
+                    [ TagRequest OfficeAxisRequest (displayId (officeId office))
+                    , TagRequest (DimensionAxisRequest "製品") "A"
+                    ]
+                line account side = LineRequest account side 100 Nothing Nothing Nothing Nothing Nothing
+                request =
+                    draftRequest {
+                        cjLines = [line "5110" Debit assigned, line "1011" Credit []]
+                        }
+            c <- expectCommitted (createDraftJournal (envOn 90) state request)
+            csv <- expectRight (journalExport ExportCsv emptyExportScope (committedState c))
+            table <- maybe (fail "no table") pure (documentTable csv)
+            let
+                cells name = [value | row <- tableRows table, (column, value) <- zip (tableColumns table) row, column == name]
+            cells "office_name" `shouldBe` map ValueText [officeName (officeContent office), ""]
+            cells "dimension_labels" `shouldBe` map ValueText ["製品=A 製品 A", ""]
+            json <-
+                expectRight (journalExport ExportJson emptyExportScope (committedState c))
+                    >>= maybe (fail "no json") pure . documentJson
+            map (map (textField "value_code") . listField "dimensions") (listField "rows" json)
+                `shouldBe` [[Just "A"], []]
 
         it "FR-INT-003 FR-EXP-006 marks the JSON envelope as a plaintext copy and lists omissions" do
             sc <- scenario

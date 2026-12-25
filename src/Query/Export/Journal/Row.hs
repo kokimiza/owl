@@ -6,6 +6,7 @@ where
 
 import Data.List (sortOn)
 import Data.Maybe (isNothing, mapMaybe)
+import Data.Text (Text)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -19,6 +20,7 @@ import Domain.Book
     , bookEvidence
     , bookLedger
     , bookManagement
+    , bookOffices
     )
 import Domain.Book.Account
     ( Side (..)
@@ -70,13 +72,23 @@ import Domain.Ledger.Journal
     , reversedBy
     )
 import Domain.Management
-    ( departmentContent
+    ( Dimension (..)
+    , DimensionValue (..)
+    , departmentContent
     , departmentName
     , effectiveTags
     , findDepartment
+    , findDimension
     )
-import Domain.Management.Tags (LineTags (..), LineTax (..), taxAmountOf)
+import Domain.Management.Tags
+    ( DimensionId
+    , DimensionValueId
+    , LineTags (..)
+    , LineTax (..)
+    , taxAmountOf
+    )
 import Domain.Master.Counterparty (CounterpartyInput (..), counterpartyContent, findCounterparty)
+import Domain.Master.Office (findOffice, officeContent, officeName)
 import Domain.Shared.Money (Money (..), minor, toMoney)
 import Query.Export.Decision
 import Query.Export.Document
@@ -145,6 +157,11 @@ journalRows scope state =
                 departmentLabel =
                     departmentName . departmentContent
                         <$> (tagDepartment tags >>= flip findDepartment (bookManagement state))
+                -- 今の名前で示す（見つからなければ識別子）
+                assigned =
+                    [ (d, v, findDimension d (bookManagement state))
+                    | (d, v) <- Map.toList (tagCustom tags)
+                    ]
                 reviewReasons =
                     ["下書きのため未確定" | entryStatus entry == Draft]
                         <> ["証憑が関連付けられていない" | null evidence]
@@ -223,6 +240,14 @@ journalRows scope state =
                         )
                     , ("department_id", maybeText (idText <$> tagDepartment tags))
                     , ("department_name", maybeText departmentLabel)
+                    , ("office_id", maybeText (idText <$> tagOffice tags))
+                    ,
+                        ( "office_name"
+                        , maybeText
+                            (officeName . officeContent <$> (tagOffice tags >>= flip findOffice (bookOffices state)))
+                        )
+                    , ("dimensions", ValueList (map dimensionObject assigned))
+                    , ("dimension_labels", ValueList (map (text . dimensionLabel) assigned))
                     ,
                         ( "evidence_file_names"
                         , ValueList
@@ -260,3 +285,28 @@ journalRows scope state =
                     ]
                 )
         postingKeyText (PostingKey key) = key
+
+
+-- | 明細に割り当てた分析軸の値：軸と値の識別子・名前・コード。
+dimensionObject :: (DimensionId, DimensionValueId, Maybe Dimension) -> ExportValue
+dimensionObject (d, v, dimension) =
+    ValueObject
+        [ ("dimension_id", text (idText d))
+        , ("dimension_name", maybeText (dimensionName <$> dimension))
+        , ("value_id", text (idText v))
+        , ("value_code", maybeText (valueCode <$> value))
+        , ("value_name", maybeText (valueName <$> value))
+        ]
+    where
+        value = dimension >>= Map.lookup v . dimensionValues
+
+
+-- | 表での書き方（@軸=コード 名称@）。
+dimensionLabel :: (DimensionId, DimensionValueId, Maybe Dimension) -> Text
+dimensionLabel (d, v, dimension) =
+    maybe (idText d) dimensionName dimension
+        <> "="
+        <> maybe
+            (idText v)
+            (\value -> valueCode value <> " " <> valueName value)
+            (dimension >>= Map.lookup v . dimensionValues)
