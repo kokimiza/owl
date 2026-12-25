@@ -23,6 +23,8 @@ module Domain.Evidence
     , ScanInfo (..)
     , Acquisition (..)
     , EvidenceInput (..)
+    , electronicOriginal
+    , mediaTypeExtension
     , EvidenceStatus (..)
     , OriginalArtifact
     , artifactId
@@ -103,6 +105,7 @@ import Domain.Evidence.Error
 import Domain.Evidence.Event
 import Domain.Evidence.Link
 import Domain.Evidence.LinkService
+import Domain.Evidence.MediaType
 import Domain.Evidence.Record
 import Domain.Evidence.Registration
 import Domain.Evidence.State

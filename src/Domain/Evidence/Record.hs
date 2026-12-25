@@ -4,6 +4,7 @@
 module Domain.Evidence.Record
     ( EvidenceId
     , EvidenceInput (..)
+    , electronicOriginal
     , FieldReading (..)
     , EvidenceStatus (..)
     , Evidence (..)
@@ -24,11 +25,14 @@ where
 
 import Data.Data (Data)
 import Data.Text (Text)
+import Data.Time.Clock (UTCTime)
 import GHC.Generics (Generic)
 
 import Domain.Evidence.Artifact
 import Domain.Evidence.Document
+import Domain.Evidence.MediaType (mediaTypeOf)
 import Domain.Master.Counterparty (CounterpartyId)
+import Domain.Shared.Actor (Actor)
 import Domain.Shared.Digest (ContentHash)
 import Domain.Shared.Id
 import Domain.Shared.Reason
@@ -51,6 +55,25 @@ data EvidenceInput = EvidenceInput {
     , eiNote :: Maybe Text
     }
     deriving stock (Data, Eq, Generic, Show)
+
+
+{- | 電子取引で受け取った原本の登録の内容（FR-EVD-001）。引数は、原本の識別子・内容のハッシュ・大きさ・元のファイル名・
+取得した日時と人・書類の種類。取引先は、記載事項と取引先マスタを照らしてから結ぶ。
+-}
+electronicOriginal
+    :: ArtifactId -> ContentHash -> Integer -> Text -> UTCTime -> Actor -> DocumentKind -> EvidenceInput
+electronicOriginal artifact hash size fileName receivedAt receiver kind =
+    EvidenceInput {
+        eiArtifact = artifact
+        , eiHash = hash
+        , eiSize = size
+        , eiMediaType = mediaTypeOf fileName
+        , eiOriginalName = fileName
+        , eiAcquisition = Acquisition ElectronicTransaction receivedAt receiver Nothing Nothing
+        , eiKind = kind
+        , eiCounterparty = Nothing
+        , eiNote = Nothing
+        }
 
 
 -- | 記載事項の一項目の読み。利用者が確認していない抽出値を、確認済みとして扱わない。

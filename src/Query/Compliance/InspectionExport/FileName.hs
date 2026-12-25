@@ -10,7 +10,12 @@ import Data.Text (Text)
 
 import Data.Text qualified as T
 
-import Domain.Evidence (artifactMediaType, artifactOriginalName, originalArtifact)
+import Domain.Evidence
+    ( artifactMediaType
+    , artifactOriginalName
+    , mediaTypeExtension
+    , originalArtifact
+    )
 import Query.EvidenceSearch (EvidenceSearchView (..))
 
 
@@ -34,7 +39,7 @@ humanFileName index view =
         basePart = sanitize base
         extension
             | not (T.null ext) = "." <> sanitize ext
-            | otherwise = mediaExtension (artifactMediaType artifact)
+            | otherwise = "." <> mediaTypeExtension (artifactMediaType artifact)
         splitExtension value = case T.breakOnEnd "." value of
             (before, after)
                 | not (T.null before)
@@ -45,14 +50,3 @@ humanFileName index view =
         sanitize =
             T.map (\c -> if c `elem` ("\\/:*?\"<>| \t\n\r" :: String) then '_' else c)
                 . T.strip
-        mediaExtension = \case
-            "application/pdf" -> ".pdf"
-            "image/png" -> ".png"
-            "image/jpeg" -> ".jpg"
-            "image/gif" -> ".gif"
-            "text/csv" -> ".csv"
-            "text/plain" -> ".txt"
-            "application/json" -> ".json"
-            "application/xml" -> ".xml"
-            "text/xml" -> ".xml"
-            _ -> ".bin"

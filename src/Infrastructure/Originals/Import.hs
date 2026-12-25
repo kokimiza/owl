@@ -13,7 +13,7 @@ import Control.Monad.IO.Class (liftIO)
 import Data.Maybe (isNothing)
 import Data.Time.Clock (getCurrentTime)
 import System.Directory (createDirectoryIfMissing)
-import System.FilePath (takeExtension, takeFileName)
+import System.FilePath (takeFileName)
 
 import Data.ByteString qualified as BS
 import Data.Text qualified as T
@@ -163,24 +163,15 @@ importOriginal b disk file kind fields = runExceptT do
     when (isNothing reused) (storage (writeOriginal disk e a bytes))
     now <- liftIO getCurrentTime
     let
-        acquisition = E.Acquisition E.ElectronicTransaction now (openedActor b) Nothing Nothing
-        media = case T.toLower (T.pack (takeExtension file)) of
-            ".pdf" -> "application/pdf"
-            ".csv" -> "text/csv"
-            ".xml" -> "application/xml"
-            ".eml" -> "message/rfc822"
-            _ -> "application/octet-stream"
         input =
-            E.EvidenceInput
+            E.electronicOriginal
                 a
                 hash
                 (fromIntegral (BS.length bytes))
-                media
                 (T.pack (takeFileName file))
-                acquisition
+                now
+                (openedActor b)
                 kind
-                Nothing
-                Nothing
     commit
         ( runUseCase b \env st -> acquireOriginal env st (ImportOriginalRequest e input fields provider locator)
         )

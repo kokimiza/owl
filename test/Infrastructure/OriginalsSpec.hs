@@ -19,7 +19,7 @@ import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 
 import Application.Command.Book.CreateBook (createBook)
-import Domain.Book (bookPreservation, bookStorage)
+import Domain.Book (bookEvidence, bookPreservation, bookStorage)
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.Money (Currency (..), Money (..))
@@ -136,6 +136,16 @@ spec = around withOriginal $ describe "electronic originals" do
                 BS.isInfixOf "PDF bytes" bytes `shouldBe` False
                 BS.isInfixOf "Example, Inc." bytes `shouldBe` False
     describe "importOriginal" do
+        it "FR-EVD-001 画像で届いた電子取引データも、種類の分かる原本として記録する" \f -> do
+            let
+                file = f.root </> "screen.PNG"
+            BS.writeFile file "PNG bytes"
+            (saved, key) <- expectRight (importOriginal f.book f.disk file E.Receipt fields)
+            evidence <-
+                maybe (fail "expected evidence") pure (E.findEvidence key (bookEvidence (openedState saved)))
+            E.artifactMediaType (E.originalArtifact evidence) `shouldBe` "image/png"
+            E.acquisitionMethod (E.artifactAcquisition (E.originalArtifact evidence))
+                `shouldBe` E.ElectronicTransaction
         it "FR-STG-003 persists a dated verification in the acquisition Tx" \f -> do
             storedTxCount f.root `shouldReturn` 2
             saved <- reopen f.root
