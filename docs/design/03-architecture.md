@@ -125,6 +125,8 @@ src/
     Book/{TxHistory,Merge,Merge/*}.hs                           -- Tx の全体の再生、分岐の競合・統合・解決（9.3.3・9.11.7）
     Book/{TransactionService,PostingBatch,DecisionReview,RedactionScope}.hs -- 取引の一括記録、下書きの一括の確定、見直しが必要な判断、抹消する値の利用範囲
     Book/{AuthoredTx,Revocation,Authorization}.hs               -- 記録の権限・失効の境界・承認の要る操作（6.22・6.25）
+    Evidence.hs  Evidence/*.hs                                  -- 証憑の集約。コマンドの振り分けと、その中の
+                                                                -- 値オブジェクト・子エンティティ・判断
     Management.hs  Management/*.hs                              -- 6.24。コマンドの振り分けと、その中の
                                   --   エンティティ・値オブジェクト（Dimension Department Hierarchy Recurring Schedule Budget AllocationRule）・
                                   --   ドメインサービス（LineTagService RecurrenceService ReversalService AllocationService）・状態（State）

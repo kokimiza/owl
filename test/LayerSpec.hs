@@ -69,7 +69,10 @@ layers =
 検証せずに状態を反映する関数は、集約の外からは見えない（CLAUDE.md 4）。
 -}
 aggregates :: [(String, [String])]
-aggregates = [("Domain.Management", ["Domain.Management.Tags"])]
+aggregates =
+    [ ("Domain.Evidence", [])
+    , ("Domain.Management", ["Domain.Management.Tags"])
+    ]
 
 
 -- | import しているモジュールの名前。

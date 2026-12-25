@@ -1011,7 +1011,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Evidence.AcquisitionMethod"
+            ( "Domain.Evidence.Document.AcquisitionMethod"
             , fields
                 [ ("EInvoice", ExportField)
                 , ("ElectronicTransaction", ExportField)
@@ -1026,7 +1026,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Evidence.DocumentKind"
+            ( "Domain.Evidence.Document.DocumentKind"
             , fields
                 [ ("BankStatement", ExportField)
                 , ("CardStatement", ExportField)

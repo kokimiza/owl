@@ -109,6 +109,16 @@ library
         Domain.Clearing
         Domain.Correction
         Domain.Evidence
+        Domain.Evidence.Document
+        Domain.Evidence.Artifact
+        Domain.Evidence.Record
+        Domain.Evidence.Link
+        Domain.Evidence.Error
+        Domain.Evidence.State
+        Domain.Evidence.Check
+        Domain.Evidence.Event
+        Domain.Evidence.Registration
+        Domain.Evidence.LinkService
         Domain.LegalRule
         Domain.LegalRule.Ref
         Domain.Taxpayer
