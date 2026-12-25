@@ -465,6 +465,7 @@ recordClassification =
             , fields
                 [ ("agreedAmendments", ExportField)
                 , ("agreedTerms", ExportField)
+                , ("counterpartySchedules", ExportField)
                 ]
             )
         ,
@@ -752,6 +753,33 @@ recordClassification =
             ( "Domain.Contract.ContractState"
             , fields
                 [ ("ContractState", ExportField)
+                ]
+            )
+        ,
+            ( "Domain.Contract.CounterpartySchedule.CounterpartySchedule"
+            , fields
+                [ ("scheduleEvidence", ExportField)
+                , ("scheduleMadeOn", ExportField)
+                , ("statedPayments", ExportField)
+                ]
+            )
+        ,
+            ( "Domain.Contract.CounterpartySchedule.RecordedSchedule"
+            , fields
+                [ ("amendmentsBefore", ExportField)
+                , ("recordedNumber", ExportField)
+                , ("recordedSchedule", ExportField)
+                , ("withdrawnFor", ExportField)
+                ]
+            )
+        ,
+            ( "Domain.Contract.CounterpartySchedule.StatedPayment"
+            , fields
+                [ ("statedDueOn", ExportField)
+                , ("statedInterest", ExportField)
+                , ("statedNumber", ExportField)
+                , ("statedPrincipal", ExportField)
+                , ("statedRemaining", ExportField)
                 ]
             )
         ,

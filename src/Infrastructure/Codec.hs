@@ -100,6 +100,7 @@ import Domain.Clearing.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
 import Domain.Contract qualified as Contract
 import Domain.Contract.Apportionment qualified as Apportionment
+import Domain.Contract.CounterpartySchedule qualified as CounterpartySchedule
 import Domain.Contract.Purpose qualified as Settlement
 import Domain.Contract.Schedule qualified as Schedule
 import Domain.Contract.Settlement qualified as Settlement
@@ -1650,6 +1651,15 @@ instance Stored Apportionment.ApportionmentStatus
 
 
 instance Stored Apportionment.Apportionment
+
+
+instance Stored CounterpartySchedule.StatedPayment
+
+
+instance Stored CounterpartySchedule.CounterpartySchedule
+
+
+instance Stored CounterpartySchedule.RecordedSchedule
 
 
 instance Stored Contract.ContractEvent

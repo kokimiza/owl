@@ -32,6 +32,7 @@ import Support.AppFixtures
 import Domain.Clearing.Clearing qualified as Clearing
 import Domain.Contract qualified as Contract
 import Domain.Contract.Apportionment qualified as Apportionment
+import Domain.Contract.CounterpartySchedule qualified as CounterpartySchedule
 import Domain.Contract.Schedule qualified as Contract
 import Domain.Contract.Settlement qualified as Contract
 import Domain.Decision qualified as Decision
@@ -246,13 +247,15 @@ contractSpec = describe "11.5 UX-012 contract rules" $ do
         | kinds <-
             [ dataTypeConstrs (dataTypeOf Contract.BlankContractTitle)
             , dataTypeConstrs (dataTypeOf Contract.RatesNotInOrder)
+            , dataTypeConstrs (dataTypeOf (CounterpartySchedule.StatedOutOfOrder 1))
             , dataTypeConstrs (dataTypeOf Apportionment.NotWholeCalendarMonths)
             , dataTypeConstrs (dataTypeOf (Contract.NothingOwed Contract.OpeningInterest))
             ]
         , kind <- kinds
         , let
             name = T.pack (showConstr kind)
-        , name `notElem` ["TermsRejected", "SettlementRejected", "ApportionmentRejected"]
+        , name
+            `notElem` ["TermsRejected", "SettlementRejected", "ApportionmentRejected", "CounterpartyScheduleRejected"]
         , isNothing (findRuleCode name)
         ]
             `shouldBe` []

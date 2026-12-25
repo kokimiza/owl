@@ -249,10 +249,7 @@ onlyOnce ledger i item =
 
 scheduleOf :: ContractContext -> AgreedTerms -> Either [ScheduleError] [PlannedLine]
 scheduleOf context agreed =
-    deriveSchedule
-        (businessCalendar context)
-        (agreedTerms agreed)
-        (map recordedAmendment (agreedAmendments agreed))
+    agreedSchedule (businessCalendar context) Nothing agreed
 
 
 lineOf :: AccountId -> Side -> Positive -> Maybe CounterpartyId -> LineInput

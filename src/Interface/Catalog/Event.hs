@@ -91,6 +91,8 @@ namesIn lang =
         , ("PrepaymentAgreed", prepaymentAgreed locale)
         , ("SettlementAssigned", settlementAssigned locale)
         , ("SettlementWithdrawn", settlementWithdrawn locale)
+        , ("CounterpartyScheduleStated", counterpartyScheduleStated locale)
+        , ("CounterpartyScheduleWithdrawn", counterpartyScheduleWithdrawn locale)
         , ("AmountApportioned", amountApportioned locale)
         , ("ApportionmentEnded", apportionmentEnded locale)
         , ("ApportionmentCancelled", apportionmentCancelled locale)

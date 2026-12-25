@@ -781,5 +781,75 @@
     "fix": {
       "text": "返金された額だけを指定してください（なければ 0）。利息や違約金は、別の仕訳で記録してください。"
     }
+  },
+  "statedAmountNegative": {
+    "what": {
+      "$params": {
+        "n": "Int"
+      },
+      "text": "予定表の {n} 回目に、負の金額があります。"
+    },
+    "why": {
+      "text": "元本・利息・残高は 0 以上です。"
+    },
+    "fix": {
+      "text": "書類と見比べて、行を直してください。"
+    }
+  },
+  "statedOutOfOrder": {
+    "what": {
+      "$params": {
+        "n": "Int"
+      },
+      "text": "{n} 回目が、前の行より後になっていません。"
+    },
+    "why": {
+      "text": "回の番号の順に並べ、期日も後になっている必要があります。"
+    },
+    "fix": {
+      "text": "行の番号と期日を直してください。"
+    }
+  },
+  "statedOutsidePlan": {
+    "what": {
+      "$params": {
+        "n": "Int"
+      },
+      "text": "この契約の予定に、{n} 回目はありません。"
+    },
+    "why": {
+      "text": "金額は回ごとに比べるので、比べる相手の回が必要です。"
+    },
+    "fix": {
+      "text": "予定の番号（owl schedule show --all）に合わせてください。回数が違うなら、先に条件を直してください。"
+    }
+  },
+  "noSuchCounterpartySchedule": {
+    "what": {
+      "$params": {
+        "n": "Int"
+      },
+      "text": "相手方の予定表 {n} はありません。"
+    },
+    "why": {
+      "text": "予定表には、契約ごとに 1 から番号を付けています。"
+    },
+    "fix": {
+      "text": "番号は owl schedule show --compare で確かめてください。"
+    }
+  },
+  "counterpartyScheduleAlreadyWithdrawn": {
+    "what": {
+      "$params": {
+        "n": "Int"
+      },
+      "text": "予定表 {n} は、もう取り消しています。"
+    },
+    "why": {
+      "text": "取り消した予定表は履歴に残り、予定には使いません。"
+    },
+    "fix": {
+      "text": "正しい予定表は owl contract state-schedule で記録してください。"
+    }
   }
 }

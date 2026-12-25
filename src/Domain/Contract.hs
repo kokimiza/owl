@@ -28,6 +28,9 @@ module Domain.Contract
     , AgreedTerms (..)
     , RecordedAmendment (..)
     , contractSchedule
+    , agreedSchedule
+    , paymentsAwaitingSchedule
+    , nextScheduleNumber
     , copyInterestConvention
     , isActiveOn
     , noticeDeadline
@@ -62,6 +65,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import Domain.Contract.Apportionment
+import Domain.Contract.CounterpartySchedule
 import Domain.Contract.Schedule
 import Domain.Contract.Settlement
 import Domain.Evidence (EvidenceId)
@@ -155,6 +159,8 @@ data Contract = Contract {
 data AgreedTerms = AgreedTerms {
     agreedTerms :: FinancingTerms
     , agreedAmendments :: [RecordedAmendment]
+    , counterpartySchedules :: [RecordedSchedule]
+    -- ^ 相手方の返済予定表（番号の順。取り消したものも残る）
     }
     deriving stock (Data, Eq, Generic, Show)
 
@@ -218,10 +224,42 @@ paymentDaysBetween from end c = case contractPayment input of
 
 -- | 契約の返済の予定。条件を記録していなければ 'Nothing'。
 contractSchedule :: BusinessCalendar -> Contract -> Maybe (Either [ScheduleError] [PlannedLine])
-contractSchedule calendar = fmap scheduleOf . contractTerms
+contractSchedule calendar = fmap (agreedSchedule calendar Nothing) . contractTerms
+
+
+{- | 条件・変更・相手方の予定表から導いた予定。
+
+時点を指定すると、その日までに適用が始まった変更と、その日までに作られた予定表だけを使う。
+-}
+agreedSchedule
+    :: BusinessCalendar -> Maybe Day -> AgreedTerms -> Either [ScheduleError] [PlannedLine]
+agreedSchedule calendar asOf agreed =
+    applyCounterpartySchedules changes (schedulesBy asOf agreed)
+        <$> deriveSchedule calendar (agreedTerms agreed) (map snd changes)
     where
-        scheduleOf agreed =
-            deriveSchedule calendar (agreedTerms agreed) (map recordedAmendment (agreedAmendments agreed))
+        changes = changesBy asOf agreed
+
+
+-- | 条件が変わったために相手方の予定表を使わなくなり、新しいものを受け取っていない回。
+paymentsAwaitingSchedule :: Maybe Day -> AgreedTerms -> [Int]
+paymentsAwaitingSchedule asOf agreed = supersededPayments (changesBy asOf agreed) (schedulesBy asOf agreed)
+
+
+-- | その日までに適用が始まった変更と、記録した順の番号。
+changesBy :: Maybe Day -> AgreedTerms -> [(Int, Amendment)]
+changesBy asOf agreed =
+    [ (order, change)
+    | (order, change) <- zip [0 ..] (map recordedAmendment (agreedAmendments agreed))
+    , all (effectiveOn change <=) asOf
+    ]
+
+
+schedulesBy :: Maybe Day -> AgreedTerms -> [RecordedSchedule]
+schedulesBy asOf agreed = [r | r <- counterpartySchedules agreed, all (scheduleMadeOn (recordedSchedule r) <=) asOf]
+
+
+nextScheduleNumber :: AgreedTerms -> Int
+nextScheduleNumber = (+ 1) . maximum . (0 :) . map recordedNumber . counterpartySchedules
 
 
 {- | 別の契約の、今の利息の計算の約束を写す。同じ取引先の契約からだけ写せる。
@@ -284,6 +322,8 @@ data ContractCommand
     | -- | 内訳を省けば、残っている利息と元本にちょうど同じ額の明細を当てる
       AssignSettlement ContractId LineKey (Id 'KJournal) (Maybe (NonEmpty SettlementPart)) BasisInput
     | WithdrawSettlement ContractId LineKey (Id 'KJournal) Reason
+    | StateCounterpartySchedule ContractId CounterpartySchedule
+    | WithdrawCounterpartySchedule ContractId Int Reason
     | ApportionAmount ContractId ApportionmentTerms
     | -- | 契約・番号・サービスを受けなくなった最初の日・返された額
       EndApportionment ContractId Int Day Money Reason
@@ -302,6 +342,8 @@ data ContractEvent
     | PrepaymentAgreed ContractId Day Prepayment Reason
     | SettlementAssigned ContractId Settlement
     | SettlementWithdrawn ContractId LineKey (Id 'KJournal) Reason
+    | CounterpartyScheduleStated ContractId Int CounterpartySchedule
+    | CounterpartyScheduleWithdrawn ContractId Int Reason
     | AmountApportioned ContractId Int ApportionmentTerms
     | ApportionmentEnded ContractId Int Day Money Reason
     | ApportionmentCancelled ContractId Int Reason
@@ -329,6 +371,7 @@ data ContractError
     | TermsRejected ScheduleError
     | SettlementRejected SettlementError
     | ApportionmentRejected ApportionmentError
+    | CounterpartyScheduleRejected CounterpartyScheduleError
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -442,6 +485,22 @@ decide context command state = case command of
         if any (\s -> settledLine s == key && settledBy s == entry) (contractSettlements c)
             then Right [SettlementWithdrawn i key entry r]
             else Left [SettlementRejected (SettlementNotMatched key entry)]
+    StateCounterpartySchedule i schedule -> withContract i \c -> do
+        agreed <- termsOf i c
+        planned <- first (map TermsRejected) (calculated agreed)
+        case [ ContractEvidenceNotFound (scheduleEvidence schedule)
+             | not (evidenceExists context (scheduleEvidence schedule))
+             ]
+            <> map CounterpartyScheduleRejected (validateCounterpartySchedule planned schedule) of
+            [] -> Right [CounterpartyScheduleStated i (nextScheduleNumber agreed) schedule]
+            problems -> Left problems
+    WithdrawCounterpartySchedule i n r -> withContract i \c -> do
+        agreed <- termsOf i c
+        case find ((== n) . recordedNumber) (counterpartySchedules agreed) of
+            Nothing -> Left [CounterpartyScheduleRejected (NoSuchCounterpartySchedule n)]
+            Just found
+                | isNothing (withdrawnFor found) -> Right [CounterpartyScheduleWithdrawn i n r]
+                | otherwise -> Left [CounterpartyScheduleRejected (CounterpartyScheduleAlreadyWithdrawn n)]
     ApportionAmount i terms -> withContract i \c ->
         case [ContractAlreadyTerminated i | maybe False (<= rangeStart (servicePeriod terms)) (terminatedOn c)]
             <> map ApportionmentRejected (validateApportionment terms) of
@@ -464,12 +523,14 @@ decide context command state = case command of
             planned <-
                 first
                     (map TermsRejected)
-                    ( deriveSchedule
-                        (businessCalendar context)
-                        (agreedTerms agreed)
-                        (map recordedAmendment (agreedAmendments agreed))
-                    )
+                    (agreedSchedule (businessCalendar context) Nothing agreed)
             rejecting (maybe (Left (NoSuchPayment key)) Right (find ((== key) . lineKey) planned))
+        -- 相手方の予定表に置き換える前の、計算した予定
+        calculated agreed =
+            deriveSchedule
+                (businessCalendar context)
+                (agreedTerms agreed)
+                (map recordedAmendment (agreedAmendments agreed))
         amendable i amendment = withContract i \c -> case contractTerms c of
             Nothing -> Left [TermsNotAgreed i]
             Just agreed ->
@@ -520,7 +581,7 @@ applyEvent (ContractState m) = \case
         ContractState
             (Map.adjust (\c -> c {contractEvidence = filter (/= evidence) (contractEvidence c)}) i m)
     ContractTermsAgreed i terms ->
-        ContractState (Map.adjust (\c -> c {contractTerms = Just (AgreedTerms terms [])}) i m)
+        ContractState (Map.adjust (\c -> c {contractTerms = Just (AgreedTerms terms [] [])}) i m)
     ContractTermsAmended i day changed r -> amendedWith i (RecordedAmendment (TermsAmended day changed) r)
     PrepaymentAgreed i day prepayment r -> amendedWith i (RecordedAmendment (PrincipalPrepaid day prepayment) r)
     SettlementAssigned i settlement ->
@@ -538,6 +599,21 @@ applyEvent (ContractState m) = \case
                 i
                 m
             )
+    CounterpartyScheduleStated i n schedule ->
+        onTerms i \agreed ->
+            agreed {
+                counterpartySchedules =
+                    counterpartySchedules agreed
+                        <> [RecordedSchedule n schedule (length (agreedAmendments agreed)) Nothing]
+                }
+    CounterpartyScheduleWithdrawn i n r ->
+        onTerms i \agreed ->
+            agreed {
+                counterpartySchedules =
+                    [ if recordedNumber s == n then s {withdrawnFor = Just r} else s
+                    | s <- counterpartySchedules agreed
+                    ]
+                }
     AmountApportioned i n terms ->
         ContractState
             ( Map.adjust
@@ -562,5 +638,6 @@ applyEvent (ContractState m) = \case
                     i
                     m
                 )
-        amendedWith i recorded = ContractState (Map.adjust (\c -> c {contractTerms = append recorded <$> contractTerms c}) i m)
+        onTerms i change = ContractState (Map.adjust (\c -> c {contractTerms = change <$> contractTerms c}) i m)
+        amendedWith i recorded = onTerms i (append recorded)
         append recorded agreed = agreed {agreedAmendments = agreedAmendments agreed <> [recorded]}

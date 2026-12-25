@@ -781,5 +781,75 @@
     "fix": {
       "text": "Give the refund itself, or 0 if there was none. Record interest or penalties as separate entries."
     }
+  },
+  "statedAmountNegative": {
+    "what": {
+      "$params": {
+        "n": "Int"
+      },
+      "text": "Payment {n} of the schedule has a negative amount."
+    },
+    "why": {
+      "text": "Principal, interest and balance are zero or more."
+    },
+    "fix": {
+      "text": "Check the row against the document."
+    }
+  },
+  "statedOutOfOrder": {
+    "what": {
+      "$params": {
+        "n": "Int"
+      },
+      "text": "Payment {n} does not come after the row before it."
+    },
+    "why": {
+      "text": "Payments are listed by number, and each is due after the one before."
+    },
+    "fix": {
+      "text": "Check the numbers and the due dates of the rows."
+    }
+  },
+  "statedOutsidePlan": {
+    "what": {
+      "$params": {
+        "n": "Int"
+      },
+      "text": "Payment {n} is not in the plan of this contract."
+    },
+    "why": {
+      "text": "The amounts are compared payment by payment, so each needs a payment to compare with."
+    },
+    "fix": {
+      "text": "Number the payments as in the plan (owl schedule show --all). If the number of payments differs, correct the terms first."
+    }
+  },
+  "noSuchCounterpartySchedule": {
+    "what": {
+      "$params": {
+        "n": "Int"
+      },
+      "text": "There is no schedule {n} from the counterparty."
+    },
+    "why": {
+      "text": "Schedules are numbered from 1 for each contract."
+    },
+    "fix": {
+      "text": "See the numbers with owl schedule show --compare."
+    }
+  },
+  "counterpartyScheduleAlreadyWithdrawn": {
+    "what": {
+      "$params": {
+        "n": "Int"
+      },
+      "text": "Schedule {n} is already withdrawn."
+    },
+    "why": {
+      "text": "A withdrawn schedule stays in the history and is not used."
+    },
+    "fix": {
+      "text": "Record the correct schedule with owl contract state-schedule."
+    }
   }
 }

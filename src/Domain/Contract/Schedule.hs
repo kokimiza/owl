@@ -30,6 +30,7 @@ module Domain.Contract.Schedule
     , BusinessCalendar
     , LineKey (..)
     , PlannedLine (..)
+    , ComputedFigure (..)
     , LineCalculation (..)
     , InterestSegment (..)
     , yearFraction
@@ -261,6 +262,19 @@ data PlannedLine = PlannedLine {
     , interestAmount :: Money
     , remaining :: Money
     , calculation :: LineCalculation
+    , computedFigure :: Maybe ComputedFigure
+    -- ^ 相手方の予定表の金額に置き換えた回の、計算した額（PS9）
+    }
+    deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 相手方の予定表（番号で指す）に置き換えられた、計算した額。
+data ComputedFigure = ComputedFigure {
+    replacedBy :: Int
+    , computedDueOn :: Day
+    , computedPrincipal :: Money
+    , computedInterest :: Money
+    , computedRemaining :: Money
     }
     deriving stock (Data, Eq, Generic, Show)
 
@@ -518,7 +532,7 @@ installment terms due later now = case timing (interest terms) of
         let
             left = balance now - repaid
         Right
-            ( line repaid charged left (LineCalculation parts figure)
+            ( line repaid charged left (LineCalculation parts figure) Nothing
             , now {
                 balance = left
                 , accruedTo = accrualDate now due
@@ -540,7 +554,7 @@ installment terms due later now = case timing (interest terms) of
                     }
         Right case later of
             next : _ -> interestAhead terms key (movedDate due, uncertain due) repaid next after
-            [] -> (line repaid 0 0 (LineCalculation [] (snd (roundInterest now []))), after)
+            [] -> (line repaid 0 0 (LineCalculation [] (snd (roundInterest now []))) Nothing, after)
     where
         key = Installment (dueNumber due)
         money = Money (currency (openingAmount (opening terms)))
@@ -569,6 +583,7 @@ interestAhead terms key (day, unsure) repaid next now =
         (money charged)
         (money (balance now))
         (LineCalculation parts figure)
+        Nothing
     , now
     )
     where
@@ -639,6 +654,7 @@ amend calendar terms number amendment due now = case amendment of
                     (money charged)
                     (money left)
                     (LineCalculation settled figure)
+                    Nothing
             amountPaid = toMoney amount
             after = now {balance = left, method' = method}
         Right

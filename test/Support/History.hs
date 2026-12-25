@@ -80,9 +80,11 @@ import Application.Command.Contract.RecordPrepayment (recordPrepayment)
 import Application.Command.Contract.RegisterContract (registerContract)
 import Application.Command.Contract.RetractApportionment (retractApportionment)
 import Application.Command.Contract.SettlePayment (settlePayment)
+import Application.Command.Contract.StateCounterpartySchedule (stateCounterpartySchedule)
 import Application.Command.Contract.TerminateContract (terminateContract)
 import Application.Command.Contract.UnlinkContractEvidence (unlinkContractEvidence)
 import Application.Command.Contract.UnmatchPayment (unmatchPayment)
+import Application.Command.Contract.WithdrawCounterpartySchedule (withdrawCounterpartySchedule)
 import Application.Command.Deadline.CompleteDeadline (completeDeadline)
 import Application.Command.Deadline.ReopenDeadline (reopenDeadline)
 import Application.Command.Decision.ConfirmDecision (confirmDecision)
@@ -203,10 +205,17 @@ import Application.Port.Contract.SettlePayment
     , responseSettlingEntry
     )
 import Application.Port.Contract.SettlementInput (BasisChoice (..))
+import Application.Port.Contract.StateCounterpartySchedule
+    ( StateCounterpartyScheduleRequest (..)
+    , StatedPaymentInput (..)
+    )
 import Application.Port.Contract.TerminateContract
 import Application.Port.Contract.TermsInput (ChangeInput (..))
 import Application.Port.Contract.UnlinkContractEvidence
 import Application.Port.Contract.UnmatchPayment (UnmatchPaymentRequest (..))
+import Application.Port.Contract.WithdrawCounterpartySchedule
+    ( WithdrawCounterpartyScheduleRequest (..)
+    )
 import Application.Port.Deadline.CompleteDeadline
 import Application.Port.Deadline.ReopenDeadline
 import Application.Port.Decision.ConfirmDecision
@@ -916,6 +925,16 @@ richHistory = recording \r -> do
         linkContractEvidence e s (LinkContractEvidenceRequest lease invoice "契約書を紐付け")
     _ <- commit r "unlink contract evidence" \e s ->
         unlinkContractEvidence e s (UnlinkContractEvidenceRequest lease invoice "別の契約書に差し替え")
+    -- 貸付の相手方の予定表（記録・取消）
+    _ <- commit r "state counterparty schedule" \e s ->
+        stateCounterpartySchedule e s $
+            StateCounterpartyScheduleRequest
+                loan
+                invoice
+                (fromGregorian 2027 2 1)
+                (StatedPaymentInput 1 (fromGregorian 2027 2 28) 250000 2801 (Just 750000) :| [])
+    _ <- commit r "withdraw counterparty schedule" \e s ->
+        withdrawCounterpartySchedule e s (WithdrawCounterpartyScheduleRequest loan 1 "別の契約の表")
     _ <- commit r "complete deadline" \e s ->
         completeDeadline
             e

@@ -176,6 +176,11 @@
 | E-APT-005 | ApportionmentNotRunning | FR-SCH-008 |
 | E-APT-006 | EndOutsidePeriod | FR-SCH-008 |
 | E-APT-007 | InvalidRefund | FR-SCH-008 |
+| E-CPS-001 | StatedAmountNegative | FR-SCH-003 |
+| E-CPS-002 | StatedOutOfOrder | FR-SCH-003 |
+| E-CPS-003 | StatedOutsidePlan | FR-SCH-003 |
+| E-CPS-004 | NoSuchCounterpartySchedule | FR-SCH-003 |
+| E-CPS-005 | CounterpartyScheduleAlreadyWithdrawn | FR-SCH-003 |
 | E-CLS-001 | CloseBlocked | FR-CLS-011 |
 | E-CLS-002 | Unacknowledged | FR-CLS-012 |
 | E-CLS-003 | AlreadyClosed | FR-CLS-015 |

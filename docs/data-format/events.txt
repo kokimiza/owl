@@ -199,6 +199,8 @@ ContractEvent.ContractRegistered Id 'KContract, ContractInput
 ContractEvent.ContractTerminated Id 'KContract, Day, Reason
 ContractEvent.ContractTermsAgreed Id 'KContract, FinancingTerms
 ContractEvent.ContractTermsAmended Id 'KContract, Day, TermsChange, Reason
+ContractEvent.CounterpartyScheduleStated Id 'KContract, Int, CounterpartySchedule
+ContractEvent.CounterpartyScheduleWithdrawn Id 'KContract, Int, Reason
 ContractEvent.PrepaymentAgreed Id 'KContract, Day, Prepayment, Reason
 ContractEvent.SettlementAssigned Id 'KContract, Settlement
 ContractEvent.SettlementWithdrawn Id 'KContract, LineKey, Id 'KJournal, Reason
@@ -217,6 +219,7 @@ CounterpartyInput.CounterpartyInput {counterpartyName : Text, counterpartyKana :
 CounterpartyRole.Customer
 CounterpartyRole.Other
 CounterpartyRole.Supplier
+CounterpartySchedule.CounterpartySchedule {scheduleMadeOn : Day, scheduleEvidence : Id 'KEvidence, statedPayments : NonEmpty StatedPayment}
 Coverage.DeclaredCoverage DateRange
 Coverage.InferredCoverage DateRange
 CredentialId.CredentialId ByteString
@@ -915,6 +918,7 @@ StandardRef.IAS8
 StandardRef.IFRS15
 StartRule.DayAfterInNextYear Int, Int
 StartRule.MonthsAfterPeriodEnd PeriodBasis, Int, Bool
+StatedPayment.StatedPayment {statedNumber : Int, statedDueOn : Day, statedPrincipal : Money, statedInterest : Money, statedRemaining : Maybe Money}
 Statement.Statement {statementStatus : ReportStatus, statementFigures : [Figure], statementSpec : ReportSpec, statementPolicies : [PolicyRef], statementLimitations : [Text], statementCurrency : Currency}
 StorageEvent.AvailabilityObserved Id 'KLocation, Availability, UTCTime
 StorageEvent.EvidenceVerified Verification

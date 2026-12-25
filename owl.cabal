@@ -39,6 +39,7 @@ library
         Domain.Shared.Epoch
         Domain.Book.Account
         Domain.Contract
+        Domain.Contract.CounterpartySchedule
         Domain.Contract.Purpose
         Domain.Contract.Apportionment
         Domain.Contract.Schedule
@@ -203,6 +204,7 @@ library
         Application.Command.Contract.RegisterContract
         Application.Command.Contract.ChangeContract
         Application.Command.Contract.SettlePayment
+        Application.Command.Contract.StateCounterpartySchedule
         Application.Command.Contract.TerminateContract
         Application.Command.Master.RegisterCounterparty
         Application.Port.Contract.RegisterContract
@@ -214,9 +216,11 @@ library
         Application.Port.Deadline.CompleteDeadline
         Application.Command.Contract.UnlinkContractEvidence
         Application.Command.Contract.UnmatchPayment
+        Application.Command.Contract.WithdrawCounterpartySchedule
         Application.Command.Contract.LinkContractEvidence
         Application.Port.Contract.UnlinkContractEvidence
         Application.Port.Contract.UnmatchPayment
+        Application.Port.Contract.WithdrawCounterpartySchedule
         Application.Port.Contract.LinkContractEvidence
         Application.Port.Contract.Input
         Application.Port.Contract.TermsInput
@@ -239,6 +243,7 @@ library
         Application.Port.Contract.ChangeContract
         Application.Port.Contract.SettlePayment
         Application.Port.Contract.SettlementInput
+        Application.Port.Contract.StateCounterpartySchedule
         Application.Port.Contract.TerminateContract
         Application.Port.Master.RegisterCounterparty
         Application.Command.Master.ChangeCounterparty
@@ -1021,6 +1026,7 @@ test-suite owl-test
         Domain.Book.SubaccountSpec
         Domain.ContractSpec
         Domain.Contract.ApportionmentSpec
+        Domain.Contract.CounterpartyScheduleSpec
         Domain.Contract.ScheduleSpec
         Domain.Contract.SettlementSpec
         Query.ScheduleViewSpec

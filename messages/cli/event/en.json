@@ -514,5 +514,11 @@
   },
   "apportionmentCancelled": {
     "text": "Allocation over a period cancelled"
+  },
+  "counterpartyScheduleStated": {
+    "text": "Counterparty's schedule recorded"
+  },
+  "counterpartyScheduleWithdrawn": {
+    "text": "Counterparty's schedule withdrawn"
   }
 }

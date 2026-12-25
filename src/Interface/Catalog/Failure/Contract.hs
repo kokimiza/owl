@@ -12,6 +12,7 @@ import Data.Text qualified as T
 
 import Domain.Contract (ContractError (..))
 import Domain.Contract.Apportionment (ApportionmentError (..))
+import Domain.Contract.CounterpartySchedule (CounterpartyScheduleError (..))
 import Domain.Contract.Purpose (SettlementPurpose (..))
 import Domain.Contract.Schedule (LineKey (..), ScheduleError (..), ScheduleItem (..))
 import Domain.Contract.Settlement (SettlementError (..))
@@ -39,9 +40,10 @@ contractExplanation
     -> (ScheduleError -> Text)
     -> (SettlementError -> Text)
     -> (ApportionmentError -> Text)
+    -> (CounterpartyScheduleError -> Text)
     -> ContractError
     -> Maybe Explanation
-contractExplanation lang nameOf scheduleNameOf settlementNameOf apportionmentNameOf problem =
+contractExplanation lang nameOf scheduleNameOf settlementNameOf apportionmentNameOf statedNameOf problem =
     (\(code, _) -> Explanation code what why fix) <$> findRuleCode name
     where
         (what, why, fix) = contractText lang problem
@@ -49,6 +51,7 @@ contractExplanation lang nameOf scheduleNameOf settlementNameOf apportionmentNam
             TermsRejected e -> scheduleNameOf e
             SettlementRejected e -> settlementNameOf e
             ApportionmentRejected e -> apportionmentNameOf e
+            CounterpartyScheduleRejected e -> statedNameOf e
             _ -> nameOf problem
 
 
@@ -108,6 +111,7 @@ contractText lang = \case
     TermsRejected e -> scheduleText lang e
     SettlementRejected e -> settlementText lang e
     ApportionmentRejected e -> apportionmentText lang e
+    CounterpartyScheduleRejected e -> counterpartyScheduleText lang e
     where
         locale = localeOf lang
 
@@ -180,6 +184,26 @@ lineText lang = \case
     Installment n -> installmentNumber locale n
     OpeningInterest -> paymentAtStart locale
     PrepaymentLine _ -> prepaymentNumber locale
+    where
+        locale = localeOf lang
+
+
+counterpartyScheduleText :: Language -> CounterpartyScheduleError -> (Text, Text, Text)
+counterpartyScheduleText lang = \case
+    StatedAmountNegative n ->
+        (statedAmountNegativeWhat locale n, statedAmountNegativeWhy locale, statedAmountNegativeFix locale)
+    StatedOutOfOrder n -> (statedOutOfOrderWhat locale n, statedOutOfOrderWhy locale, statedOutOfOrderFix locale)
+    StatedOutsidePlan n -> (statedOutsidePlanWhat locale n, statedOutsidePlanWhy locale, statedOutsidePlanFix locale)
+    NoSuchCounterpartySchedule n ->
+        ( noSuchCounterpartyScheduleWhat locale n
+        , noSuchCounterpartyScheduleWhy locale
+        , noSuchCounterpartyScheduleFix locale
+        )
+    CounterpartyScheduleAlreadyWithdrawn n ->
+        ( counterpartyScheduleAlreadyWithdrawnWhat locale n
+        , counterpartyScheduleAlreadyWithdrawnWhy locale
+        , counterpartyScheduleAlreadyWithdrawnFix locale
+        )
     where
         locale = localeOf lang
 

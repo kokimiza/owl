@@ -514,5 +514,11 @@
   },
   "apportionmentCancelled": {
     "text": "期間配分を取消"
+  },
+  "counterpartyScheduleStated": {
+    "text": "相手方の予定表を記録"
+  },
+  "counterpartyScheduleWithdrawn": {
+    "text": "相手方の予定表を取消"
   }
 }
