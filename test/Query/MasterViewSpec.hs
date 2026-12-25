@@ -19,11 +19,35 @@ import Application.Port.Master.RegisterCounterparty
     , RegisterCounterpartyResponse (..)
     )
 import Application.Port.Resolve.Input (CounterpartyRequest (..))
-import Domain.Book (BookState, bookChart, bookCounterparties, bookJournalTemplates, bookOffices)
-import Domain.Book.Account (AccountType (..), code, findAllAccounts)
+import Domain.Book
+    ( BookState
+    , applyEvent
+    , bookChart
+    , bookCounterparties
+    , bookJournalTemplates
+    , bookLedger
+    , bookOffices
+    )
+import Domain.Book.Account (AccountType (..), Side (..), code, findAllAccounts)
+import Domain.Event (DomainEvent (..))
+import Domain.Ledger.JournalEntry
+    ( DraftInput (..)
+    , EntryKind (..)
+    , JournalEvent (..)
+    , LineInput (..)
+    , Origin (..)
+    , createDraftEntry
+    , findEntry
+    , reverseEntry
+    )
+import Domain.Management.Tags (emptyLineTags)
 import Domain.Master.Counterparty (CounterpartyRole (..))
 import Query.MasterView
 import Support.AppFixtures (bookCreated, envOn, expectCommitted, withTemplate)
+import Support.Fixtures (day, expectJust, expectRight, mkId, pos, why)
+import Support.ManagementFixtures (accountEvents, stateOf)
+
+import Domain.Book.Account qualified as Account
 
 
 -- | 二つの取引先（一つは使用を停止）と、普通預金の補助科目を足し、雑費の使用を停止した帳簿。
@@ -161,3 +185,58 @@ spec = do
         it "has no templates in a new book" $ do
             s <- bookCreated
             journalTemplateView (bookChart s) (bookJournalTemplates s) `shouldBe` []
+    describe "FR-HIS-012 FR-MST-006 chartViewWithBalances：基準日の残高" $ do
+        it "基準日より後に取り消した仕訳も、基準日の補助科目の残高に入れる" $ do
+            let
+                bank = mkId 731001
+                savings = mkId 731009
+                equity = mkId 731002
+                paidIn = JournalPosted (mkId 731101)
+                opened =
+                    stateOf $
+                        accountEvents 731001 "1012" "普通預金" Asset False
+                            <> accountEvents 731002 "3001" "元入金" Equity False
+                withSub =
+                    foldl'
+                        applyEvent
+                        opened
+                        [ AccountEvent event
+                        | Right event <-
+                            [ Account.decide
+                                (const (Account.AccountUsage True False))
+                                (Account.AddSubaccount bank savings "01" "みどり銀行")
+                                (bookChart opened)
+                            ]
+                        ]
+                line account sub side = LineInput account sub side (pos 5000) Nothing Nothing Nothing Nothing emptyLineTags
+            entry <-
+                expectRight "entry" $
+                    createDraftEntry
+                        (mkId 731101)
+                        DraftInput {
+                            diKind = Regular
+                            , diDate = day 2027 1 10
+                            , diDescription = "元入れ"
+                            , diLines = [line bank (Just savings) Debit, line equity Nothing Credit]
+                            , diOrigin = Manual why
+                            , diPostingKey = Nothing
+                            , diReversal = Nothing
+                            }
+            let
+                posted = foldl' applyEvent withSub [JournalEvent (JournalDrafted entry), JournalEvent paidIn]
+            standing <- expectJust "posted entry" (findEntry (mkId 731101) (bookLedger posted))
+            reversal <- expectRight "reversal" (reverseEntry (mkId 731102) (day 2027 2 10) why standing)
+            let
+                state =
+                    foldl'
+                        applyEvent
+                        posted
+                        [JournalEvent (JournalDrafted reversal), JournalEvent (JournalPosted (mkId 731102))]
+                balancesOn date =
+                    [ (chartCode row, chartBalance row)
+                    | section <- chartViewWithBalances date state
+                    , row <- sectionRows section
+                    , chartCode row `elem` ["1012", "01"]
+                    ]
+            balancesOn (day 2027 1 31) `shouldBe` [("1012", 5000), ("01", 5000)]
+            balancesOn (day 2027 2 28) `shouldBe` [("1012", 0), ("01", 0)]

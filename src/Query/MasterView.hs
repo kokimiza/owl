@@ -53,7 +53,7 @@ import Domain.Ledger.Journal (signedAmount)
 import Domain.Ledger.JournalEntry
     ( accountingDate
     , findPostedEntries
-    , isActive
+    , isActiveOn
     , journalLines
     , lineAccount
     , lineSubaccount
@@ -122,18 +122,19 @@ chartViewWithBalances asOf state =
             Map.fromList
                 [ (balanceCode row, row) | row <- allAccountBalances asOf state
                 ]
-        posted =
+        ledger = bookLedger state
+        -- 基準日より後に取り消した仕訳も、基準日にはまだ効果を持つ（FR-HIS-012）
+        standing =
             [ (accountingDate entry, line)
-            | entry <- findPostedEntries (bookLedger state)
-            , isActive entry
-            , accountingDate entry <= asOf
+            | entry <- findPostedEntries ledger
+            , isActiveOn ledger asOf entry
             , line <- journalLines entry
             ]
         -- 日付順に上書きし、直近の税区分を残す
         taxByAccount =
             Map.fromList
                 [ (lineAccount line, treatment)
-                | (_, line) <- sortOn fst posted
+                | (_, line) <- sortOn fst standing
                 , Just tax <- [tagTax (lineTags line)]
                 , let
                     treatment = lineTaxTreatment tax
@@ -141,7 +142,7 @@ chartViewWithBalances asOf state =
         taxBySubaccount =
             Map.fromList
                 [ (subaccount, treatment)
-                | (_, line) <- sortOn fst posted
+                | (_, line) <- sortOn fst standing
                 , Just subaccount <- [lineSubaccount line]
                 , Just tax <- [tagTax (lineTags line)]
                 , let
@@ -151,7 +152,7 @@ chartViewWithBalances asOf state =
             Map.fromListWith
                 (+)
                 [ (subaccount, signedAmount line)
-                | (_, line) <- posted
+                | (_, line) <- standing
                 , Just subaccount <- [lineSubaccount line]
                 ]
 
