@@ -58,7 +58,6 @@ import GHC.Generics (Generic)
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
-import Data.Text qualified as T
 
 import Domain.Evidence (AcquisitionMethod, DocumentKind, ScanInfo)
 import Domain.LegalRule
@@ -78,6 +77,7 @@ import Domain.Preservation.Retention
 import Domain.Shared.DateRange (DateRange)
 import Domain.Shared.Id
 import Domain.Shared.Reason (Reason)
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (check, toEither)
 import Domain.Storage (LocationId, VerificationResult (..))
 import Domain.Taxpayer (PeriodProfile (..), TaxPeriodId)
@@ -316,6 +316,14 @@ booksRetention context today content = fromMaybe BooksRetentionUnknown do
         RetentionNeedsReview _ -> BooksRetentionUnknown
 
 
+requireProfile :: PreservationContext -> TaxPeriodId -> Either [PreservationError] PeriodProfile
+requireProfile context period = maybe (Left [TaxPeriodNotFound period]) Right (profileOf context period)
+
+
+requireRuleSet :: PreservationContext -> RuleSetVersion -> Either [PreservationError] RuleSet
+requireRuleSet context version = maybe (Left [RuleSetNotAdopted version]) Right (ruleSetOf context version)
+
+
 -- | 課税期間の現在の属性と、その規則の組で保存期間を計算し直す。
 recalculate
     :: PreservationContext -> PreservationObligation -> Either [PreservationError] RetentionRecord
@@ -329,14 +337,208 @@ computeRetention
     -> Maybe Reason
     -> Either [PreservationError] RetentionRecord
 computeRetention context period input reason = do
-    profile <- maybe (Left [TaxPeriodNotFound period]) Right (profileOf context period)
-    set <-
-        maybe
-            (Left [RuleSetNotAdopted (profileRules profile)])
-            Right
-            (ruleSetOf context (profileRules profile))
+    profile <- requireProfile context period
+    set <- requireRuleSet context (profileRules profile)
     year <- maybe (Left [BusinessYearNotFound period]) Right (businessYearOf context profile)
     pure (calculateWith set (profileRules profile) (retentionInputFor profile year input) reason)
+
+
+-- | 保存区分を記録する。分類を指定しなければ取得経路から判定し、利用者は「未分類」を選べない。
+classifyEvidence
+    :: PreservationContext
+    -> Id 'KEvidence
+    -> Maybe (PreservationProfile, Reason)
+    -> PreservationState
+    -> Either [PreservationError] [PreservationEvent]
+classifyEvidence context e requested state = do
+    facts <- requireEvidence context e
+    classification <- case requested of
+        Nothing -> Right (deriveClassification (factAcquisition facts))
+        Just (PendingClassification, _) -> Left [UserClassificationPending]
+        Just (profile, r) -> Right (Classification profile (ClassifiedByUser r))
+    if (classifiedProfile <$> findClassification e state) == Just (classifiedProfile classification)
+        then Left [ClassificationUnchanged e]
+        else Right [EvidenceClassified e classification]
+
+
+-- | 保存義務を設け、保存期間を計算する。法定の保存区分でない証憑には設けない。
+establishObligationFor
+    :: PreservationContext
+    -> ObligationId
+    -> Id 'KEvidence
+    -> TaxPeriodId
+    -> ObligationInput
+    -> PreservationState
+    -> Either [PreservationError] [PreservationEvent]
+establishObligationFor context i e period input state = do
+    _ <- requireEvidence context e
+    toEither $
+        check (isNothing (findObligation i state)) (DuplicateObligationId i)
+            *> check
+                ((classifiedProfile <$> findClassification e state) /= Just NonStatutoryReference)
+                (NotStatutory e)
+    record <- computeRetention context period input Nothing
+    pure [ObligationEstablished (establishObligation i e period input record)]
+
+
+-- | 現在の属性と規則で保存期間を計算し直す。変わらなければ記録しない。
+recalculateRetention
+    :: PreservationContext
+    -> ObligationId
+    -> Reason
+    -> PreservationState
+    -> Either [PreservationError] [PreservationEvent]
+recalculateRetention context i r state = do
+    o <- requireActiveObligation i state
+    record <- computeRetention context (obligationPeriod o) (obligationInput o) (Just r)
+    let
+        previous = latestRetention o
+    if recordedResult previous == recordedResult record && recordedInput previous == recordedInput record
+        then Left [RetentionUnchanged i]
+        else Right [RetentionRecalculated i record]
+
+
+-- | 保存義務を終える。計算し直して期限を過ぎているときだけ（FR-RET-004）。
+releaseExpired
+    :: PreservationContext
+    -> ObligationId
+    -> Reason
+    -> Day
+    -> PreservationState
+    -> Either [PreservationError] [PreservationEvent]
+releaseExpired context i r today state = do
+    o <- requireActiveObligation i state
+    record <- recalculate context o
+    case retentionStatus today (recordedResult record) of
+        Expired _ -> Right [ObligationReleased i r (retentionRefs (recordedResult record))]
+        status -> Left [ObligationActive i status]
+
+
+-- | 税務調査向けの出力の記録。原本の内容を確かめられたときだけ、保存措置としても記録する。
+recordInspectionExport
+    :: PreservationContext
+    -> DateRange
+    -> Id 'KEvidence
+    -> VerificationResult
+    -> PreservationRecord
+    -> PreservationState
+    -> Either [PreservationError] [PreservationEvent]
+recordInspectionExport context period e result record state = do
+    _ <- requireEvidence context e
+    measures <- case result of
+        Passed ->
+            recordPreservation context record {recordEvidence = e, recordMeasure = ExportedForInspection} state
+        _ -> Right []
+    pure (InspectionExported period e result : measures)
+
+
+-- | 実施した保存措置の記録。保存義務・所在は、その証憑のものに限る。
+recordPreservation
+    :: PreservationContext
+    -> PreservationRecord
+    -> PreservationState
+    -> Either [PreservationError] [PreservationEvent]
+recordPreservation context record state = do
+    _ <- requireEvidence context (recordEvidence record)
+    toEither $
+        [PreservationRecorded record]
+            <$ ( check (Map.notMember (recordId record) (records state)) (DuplicateRecordId (recordId record))
+                    *> check (not (isBlank (recordDetail record))) BlankDetail
+                    *> traverse_ (\o -> check (isOwnObligation o) (ObligationOfOtherEvidence o)) (recordObligation record)
+                    *> traverse_ (\l -> check (isOwnLocation l) (LocationOfOtherEvidence l)) (recordLocation record)
+                    *> regulationRegistered
+               )
+    where
+        isOwnObligation o = (obligationEvidence <$> findObligation o state) == Just (recordEvidence record)
+        isOwnLocation l = locationOf context l == Just (recordEvidence record)
+        regulationRegistered = case recordMeasure record of
+            TamperPrevention (ProcessingRegulation regulation) ->
+                check (isJust (evidenceFacts context regulation)) (RegulationEvidenceNotFound regulation)
+            _ -> pure ()
+
+
+-- | 課税期間の運用の申告。採用した規則にある前提にだけ答えられる。
+declarePractice
+    :: PreservationContext
+    -> TaxPeriodId
+    -> PracticeDeclaration
+    -> Either [PreservationError] [PreservationEvent]
+declarePractice context period declaration = do
+    profile <- requireProfile context period
+    set <- requireRuleSet context (profileRules profile)
+    case unknownConditions (ruleSetRules set) (declaredAnswers declaration) of
+        [] -> Right [PracticeDeclared period declaration]
+        unknown -> Left (map UnknownCondition unknown)
+
+
+-- | 証憑の法定保存を評価する。前の評価を置き換えるなら、その証憑の最新の評価に限る。
+recordAssessment
+    :: PreservationContext
+    -> ComplianceId
+    -> Id 'KEvidence
+    -> UTCTime
+    -> NominalDiffTime
+    -> Maybe ComplianceId
+    -> PreservationState
+    -> Either [PreservationError] [PreservationEvent]
+recordAssessment context i e at freshness supersedes state = do
+    facts <- requireEvidence context e
+    toEither $
+        check (Map.notMember i (assessments state)) (DuplicateComplianceId i)
+            *> traverse_ latest supersedes
+    let
+        day = factAcquiredOn facts
+        taxProfile = profileOn context day
+        set = taxProfile >>= ruleSetOf context . profileRules
+        input =
+            ComplianceInput {
+                ciClassification = classifiedProfile <$> findClassification e state
+                , ciObligations = findObligationsOf e state
+                , ciRecords = findRecordsOf e state
+                , ciTaxProfile = taxProfile
+                , ciDeclaration = taxProfile >>= \p -> findDeclaration (profilePeriod p) state
+                , ciLocations = locationFacts context e
+                , ciTransactionDay = day
+                , ciNow = at
+                , ciFreshness = freshness
+                , ciScan = factScan facts
+                , ciDocumentKind = factDocumentKind facts
+                }
+        (result, refs, findings) = assessCompliance set input
+    pure
+        [ ComplianceAssessed
+            ComplianceAssessment {
+                complianceId = i
+                , complianceEvidence = e
+                , complianceResult = result
+                , complianceRules = refs
+                , complianceRuleSet = profileRules <$> taxProfile
+                , complianceFindings = findings
+                , complianceLocations = ciLocations input
+                , complianceEvaluatedAt = at
+                , complianceSupersedes = supersedes
+                }
+        ]
+    where
+        latest c = case findAssessment c state of
+            Nothing -> check False (ComplianceNotFound c)
+            Just a ->
+                check
+                    (complianceEvidence a == e && fmap complianceId (listToMaybe (findAssessmentsOf e state)) == Just c)
+                    (SupersededNotLatest c)
+
+
+requireEvidence :: PreservationContext -> Id 'KEvidence -> Either [PreservationError] EvidenceFacts
+requireEvidence context e = maybe (Left [EvidenceNotFound e]) Right (evidenceFacts context e)
+
+
+requireActiveObligation
+    :: ObligationId -> PreservationState -> Either [PreservationError] PreservationObligation
+requireActiveObligation i state = case findObligation i state of
+    Nothing -> Left [ObligationNotFound i]
+    Just o -> case obligationStatus o of
+        Released _ _ -> Left [ObligationAlreadyReleased i]
+        ActiveObligation -> Right o
 
 
 decide
@@ -345,120 +547,14 @@ decide
     -> PreservationState
     -> Either [PreservationError] [PreservationEvent]
 decide context command state = case command of
-    ClassifyEvidence e requested -> withEvidence e \facts -> do
-        classification <- case requested of
-            Nothing -> Right (deriveClassification (factAcquisition facts))
-            Just (PendingClassification, _) -> Left [UserClassificationPending]
-            Just (profile, r) -> Right (Classification profile (ClassifiedByUser r))
-        if (classifiedProfile <$> findClassification e state) == Just (classifiedProfile classification)
-            then Left [ClassificationUnchanged e]
-            else Right [EvidenceClassified e classification]
-    EstablishObligation i e period input -> withEvidence e \_ -> do
-        toEither $
-            check (isNothing (findObligation i state)) (DuplicateObligationId i)
-                *> check
-                    ((classifiedProfile <$> findClassification e state) /= Just NonStatutoryReference)
-                    (NotStatutory e)
-        record <- computeRetention context period input Nothing
-        pure [ObligationEstablished (establishObligation i e period input record)]
-    RecalculateRetention i r -> withActiveObligation i \o -> do
-        record <- computeRetention context (obligationPeriod o) (obligationInput o) (Just r)
-        let
-            previous = latestRetention o
-        if recordedResult previous == recordedResult record && recordedInput previous == recordedInput record
-            then Left [RetentionUnchanged i]
-            else Right [RetentionRecalculated i record]
-    ReleaseObligation i r today -> withActiveObligation i \o -> do
-        record <- recalculate context o
-        case retentionStatus today (recordedResult record) of
-            Expired _ -> Right [ObligationReleased i r (retentionRefs (recordedResult record))]
-            status -> Left [ObligationActive i status]
-    RecordInspectionExport period e result record -> withEvidence e \_ -> do
-        measures <- case result of
-            Passed ->
-                decide
-                    context
-                    (RecordPreservation record {recordEvidence = e, recordMeasure = ExportedForInspection})
-                    state
-            _ -> Right []
-        pure (InspectionExported period e result : measures)
-    RecordPreservation record -> withEvidence (recordEvidence record) \_ ->
-        toEither $
-            [PreservationRecorded record]
-                <$ ( check (Map.notMember (recordId record) (records state)) (DuplicateRecordId (recordId record))
-                        *> check (not (T.null (T.strip (recordDetail record)))) BlankDetail
-                        *> traverse_
-                            ( \o ->
-                                check
-                                    ((obligationEvidence <$> findObligation o state) == Just (recordEvidence record))
-                                    (ObligationOfOtherEvidence o)
-                            )
-                            (recordObligation record)
-                        *> traverse_
-                            (\l -> check (locationOf context l == Just (recordEvidence record)) (LocationOfOtherEvidence l))
-                            (recordLocation record)
-                        *> case recordMeasure record of
-                            TamperPrevention (ProcessingRegulation regulation) ->
-                                check (isJust (evidenceFacts context regulation)) (RegulationEvidenceNotFound regulation)
-                            _ -> pure ()
-                   )
-    DeclarePractice period declaration -> case profileOf context period of
-        Nothing -> Left [TaxPeriodNotFound period]
-        Just profile -> case ruleSetOf context (profileRules profile) of
-            Nothing -> Left [RuleSetNotAdopted (profileRules profile)]
-            Just set -> case unknownConditions (ruleSetRules set) (declaredAnswers declaration) of
-                [] -> Right [PracticeDeclared period declaration]
-                unknown -> Left (map UnknownCondition unknown)
-    AssessCompliance i e at freshness supersedes -> withEvidence e \facts -> do
-        toEither $
-            check (Map.notMember i (assessments state)) (DuplicateComplianceId i)
-                *> traverse_ (latestOf e) supersedes
-        let
-            day = factAcquiredOn facts
-            taxProfile = profileOn context day
-            set = taxProfile >>= ruleSetOf context . profileRules
-            input =
-                ComplianceInput {
-                    ciClassification = classifiedProfile <$> findClassification e state
-                    , ciObligations = findObligationsOf e state
-                    , ciRecords = findRecordsOf e state
-                    , ciTaxProfile = taxProfile
-                    , ciDeclaration = taxProfile >>= \p -> findDeclaration (profilePeriod p) state
-                    , ciLocations = locationFacts context e
-                    , ciTransactionDay = day
-                    , ciNow = at
-                    , ciFreshness = freshness
-                    , ciScan = factScan facts
-                    , ciDocumentKind = factDocumentKind facts
-                    }
-            (result, refs, findings) = assessCompliance set input
-        pure
-            [ ComplianceAssessed
-                ComplianceAssessment {
-                    complianceId = i
-                    , complianceEvidence = e
-                    , complianceResult = result
-                    , complianceRules = refs
-                    , complianceRuleSet = profileRules <$> taxProfile
-                    , complianceFindings = findings
-                    , complianceLocations = ciLocations input
-                    , complianceEvaluatedAt = at
-                    , complianceSupersedes = supersedes
-                    }
-            ]
-    where
-        withEvidence e k = maybe (Left [EvidenceNotFound e]) k (evidenceFacts context e)
-        withActiveObligation i k = case findObligation i state of
-            Nothing -> Left [ObligationNotFound i]
-            Just o -> case obligationStatus o of
-                Released _ _ -> Left [ObligationAlreadyReleased i]
-                ActiveObligation -> k o
-        latestOf e c = case findAssessment c state of
-            Nothing -> check False (ComplianceNotFound c)
-            Just a ->
-                check
-                    (complianceEvidence a == e && fmap complianceId (listToMaybe (findAssessmentsOf e state)) == Just c)
-                    (SupersededNotLatest c)
+    ClassifyEvidence e requested -> classifyEvidence context e requested state
+    EstablishObligation i e period input -> establishObligationFor context i e period input state
+    RecalculateRetention i r -> recalculateRetention context i r state
+    ReleaseObligation i r today -> releaseExpired context i r today state
+    RecordInspectionExport period e result record -> recordInspectionExport context period e result record state
+    RecordPreservation record -> recordPreservation context record state
+    DeclarePractice period declaration -> declarePractice context period declaration
+    AssessCompliance i e at freshness supersedes -> recordAssessment context i e at freshness supersedes state
 
 
 applyEvent :: PreservationState -> PreservationEvent -> PreservationState
