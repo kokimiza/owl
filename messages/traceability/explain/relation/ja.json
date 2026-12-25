@@ -1,0 +1,71 @@
+{
+  "relationEvidencedBy": {
+    "text": "証憑による裏付け"
+  },
+  "relationObservedFrom": {
+    "text": "観測元"
+  },
+  "relationIdentifies": {
+    "text": "同一の事実"
+  },
+  "relationDuplicateOf": {
+    "text": "重複"
+  },
+  "relationDerivedFrom": {
+    "text": "由来"
+  },
+  "relationRecognizes": {
+    "text": "認識"
+  },
+  "relationMeasures": {
+    "text": "測定"
+  },
+  "relationSettles": {
+    "text": "決済"
+  },
+  "relationReturns": {
+    "text": "返品"
+  },
+  "relationRefunds": {
+    "text": "返金"
+  },
+  "relationRelatedTo": {
+    "text": "関連"
+  },
+  "relationModifies": {
+    "text": "変更"
+  },
+  "relationAllocates": {
+    "text": "充当"
+  },
+  "relationClears": {
+    "text": "消込"
+  },
+  "relationReconcilesWith": {
+    "text": "照合"
+  },
+  "relationTakesBack": {
+    "text": "期首の取崩し"
+  },
+  "relationReverses": {
+    "text": "取消"
+  },
+  "relationCorrects": {
+    "text": "訂正"
+  },
+  "relationSupersedes": {
+    "text": "置換え"
+  },
+  "relationContributesTo": {
+    "text": "寄与"
+  },
+  "relationAppliesPolicy": {
+    "text": "適用方針"
+  },
+  "relationBelongsTo": {
+    "text": "所属"
+  },
+  "relationPostsTo": {
+    "text": "転記先"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "traceHeading": {
+    "text": "由来と訂正の連鎖"
+  },
+  "graphHeading": {
+    "text": "会計グラフ"
+  },
+  "explainHeading": {
+    "text": "説明"
+  },
+  "provenanceHeading": {
+    "text": "由来の経路"
+  },
+  "gapsHeading": {
+    "text": "不足している根拠"
+  },
+  "outgoingHeading": {
+    "text": "由来・参照先"
+  },
+  "incomingHeading": {
+    "text": "派生・参照元"
+  },
+  "noGaps": {
+    "text": "不足している根拠は見つかりませんでした。"
+  },
+  "noRelations": {
+    "text": "関係はありません。"
+  },
+  "seenAbove": {
+    "$params": {
+      "ref": "Text"
+    },
+    "text": "{ref}（上に表示）"
+  },
+  "truncated": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "… 関係 {count} 件を省略"
+  },
+  "arrow": {
+    "text": "->"
+  },
+  "indent": {
+    "text": "  "
+  },
+  "branch": {
+    "text": "- "
+  }
+}

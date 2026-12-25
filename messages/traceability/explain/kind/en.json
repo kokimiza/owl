@@ -1,0 +1,92 @@
+{
+  "kindEvidence": {
+    "text": "evidence"
+  },
+  "kindObservation": {
+    "text": "observation"
+  },
+  "kindFact": {
+    "text": "fact"
+  },
+  "kindPolicy": {
+    "text": "policy"
+  },
+  "kindAssessment": {
+    "text": "assessment"
+  },
+  "kindDecision": {
+    "text": "decision"
+  },
+  "kindJournal": {
+    "text": "journal"
+  },
+  "kindLine": {
+    "text": "journal line"
+  },
+  "kindClearing": {
+    "text": "clearing"
+  },
+  "kindReconciliation": {
+    "text": "reconciliation"
+  },
+  "kindResource": {
+    "text": "resource"
+  },
+  "kindImport": {
+    "text": "import"
+  },
+  "kindAccount": {
+    "text": "account"
+  },
+  "kindClose": {
+    "text": "close"
+  },
+  "kindReport": {
+    "text": "report"
+  },
+  "kindFigure": {
+    "text": "figure"
+  },
+  "kindTemplate": {
+    "text": "Journal template"
+  },
+  "kindOffice": {
+    "text": "office"
+  },
+  "kindCounterparty": {
+    "text": "counterparty"
+  },
+  "kindSubaccount": {
+    "text": "subaccount"
+  },
+  "statusActive": {
+    "text": "active"
+  },
+  "statusDraft": {
+    "text": "draft"
+  },
+  "statusPosted": {
+    "text": "posted"
+  },
+  "statusCancelled": {
+    "text": "cancelled"
+  },
+  "statusSuperseded": {
+    "text": "superseded"
+  },
+  "statusWithdrawn": {
+    "text": "withdrawn"
+  },
+  "statusRetracted": {
+    "text": "retracted"
+  },
+  "statusReopened": {
+    "text": "reopened"
+  },
+  "statusInactive": {
+    "text": "inactive"
+  },
+  "statusMissing": {
+    "text": "missing"
+  }
+}

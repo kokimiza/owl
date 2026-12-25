@@ -1,0 +1,109 @@
+{
+  "amountLabel": {
+    "text": "金額"
+  },
+  "dateLabel": {
+    "text": "日付"
+  },
+  "statusLabel": {
+    "text": "状態"
+  },
+  "recordedInLabel": {
+    "text": "記録 Tx"
+  },
+  "endedInLabel": {
+    "text": "終了 Tx"
+  },
+  "reasonLabel": {
+    "text": "理由"
+  },
+  "routineReason": {
+    "$params": {
+      "policy": "Text",
+      "treatment": "Text"
+    },
+    "text": "{policy} の定型の処理：{treatment}"
+  },
+  "policyLabel": {
+    "text": "方針"
+  },
+  "calculationLabel": {
+    "text": "計算"
+  },
+  "actorLabel": {
+    "text": "主体"
+  },
+  "decidedOnLabel": {
+    "text": "判断日"
+  },
+  "effectiveOnLabel": {
+    "text": "効力発生日"
+  },
+  "subjectsLabel": {
+    "text": "対象"
+  },
+  "factsLabel": {
+    "text": "事実"
+  },
+  "journalsLabel": {
+    "text": "仕訳"
+  },
+  "evidenceLabel": {
+    "text": "証憑"
+  },
+  "contributionsLabel": {
+    "text": "寄与明細"
+  },
+  "debitLabel": {
+    "text": "借方合計"
+  },
+  "creditLabel": {
+    "text": "貸方合計"
+  },
+  "unexplainedLabel": {
+    "text": "説明できない部分"
+  },
+  "originalLabel": {
+    "text": "当初"
+  },
+  "settledLabel": {
+    "text": "充当済み"
+  },
+  "remainingLabel": {
+    "text": "残額"
+  },
+  "allRecords": {
+    "text": "すべての記録"
+  },
+  "countedPeriod": {
+    "$params": {
+      "from": "Text",
+      "to": "Text"
+    },
+    "text": "{from} から {to} まで"
+  },
+  "asOfLabel": {
+    "text": "時点"
+  },
+  "effectsLabel": {
+    "text": "期間別影響額"
+  },
+  "childrenLabel": {
+    "text": "子表示行"
+  },
+  "specLabel": {
+    "text": "報告の条件"
+  },
+  "kindLabel": {
+    "text": "種類"
+  },
+  "treatmentLabel": {
+    "text": "処理区分"
+  },
+  "basisLabel": {
+    "text": "判断の根拠"
+  },
+  "estimatesLabel": {
+    "text": "見積り"
+  }
+}

@@ -1,0 +1,92 @@
+{
+  "kindEvidence": {
+    "text": "証憑"
+  },
+  "kindObservation": {
+    "text": "観測情報"
+  },
+  "kindFact": {
+    "text": "経済的事実"
+  },
+  "kindPolicy": {
+    "text": "会計方針"
+  },
+  "kindAssessment": {
+    "text": "評価"
+  },
+  "kindDecision": {
+    "text": "会計判断"
+  },
+  "kindJournal": {
+    "text": "仕訳"
+  },
+  "kindLine": {
+    "text": "仕訳明細"
+  },
+  "kindClearing": {
+    "text": "消込"
+  },
+  "kindReconciliation": {
+    "text": "照合"
+  },
+  "kindResource": {
+    "text": "経済的資源"
+  },
+  "kindImport": {
+    "text": "取込"
+  },
+  "kindAccount": {
+    "text": "勘定科目"
+  },
+  "kindClose": {
+    "text": "締め"
+  },
+  "kindReport": {
+    "text": "報告"
+  },
+  "kindFigure": {
+    "text": "表示行"
+  },
+  "kindTemplate": {
+    "text": "仕訳辞書"
+  },
+  "kindOffice": {
+    "text": "拠点"
+  },
+  "kindCounterparty": {
+    "text": "取引先"
+  },
+  "kindSubaccount": {
+    "text": "補助科目"
+  },
+  "statusActive": {
+    "text": "有効"
+  },
+  "statusDraft": {
+    "text": "下書き"
+  },
+  "statusPosted": {
+    "text": "確定"
+  },
+  "statusCancelled": {
+    "text": "取消済み"
+  },
+  "statusSuperseded": {
+    "text": "置換え済み"
+  },
+  "statusWithdrawn": {
+    "text": "取下げ済み"
+  },
+  "statusRetracted": {
+    "text": "取消済み"
+  },
+  "statusReopened": {
+    "text": "再開済み"
+  },
+  "statusInactive": {
+    "text": "使用停止"
+  },
+  "statusMissing": {
+    "text": "参照先なし"
+  }
+}

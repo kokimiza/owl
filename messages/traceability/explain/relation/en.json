@@ -1,0 +1,71 @@
+{
+  "relationEvidencedBy": {
+    "text": "evidenced by"
+  },
+  "relationObservedFrom": {
+    "text": "observed from"
+  },
+  "relationIdentifies": {
+    "text": "identifies"
+  },
+  "relationDuplicateOf": {
+    "text": "duplicate of"
+  },
+  "relationDerivedFrom": {
+    "text": "derived from"
+  },
+  "relationRecognizes": {
+    "text": "recognizes"
+  },
+  "relationMeasures": {
+    "text": "measures"
+  },
+  "relationSettles": {
+    "text": "settles"
+  },
+  "relationReturns": {
+    "text": "returns"
+  },
+  "relationRefunds": {
+    "text": "refunds"
+  },
+  "relationRelatedTo": {
+    "text": "related to"
+  },
+  "relationModifies": {
+    "text": "modifies"
+  },
+  "relationAllocates": {
+    "text": "allocates"
+  },
+  "relationClears": {
+    "text": "clears"
+  },
+  "relationReconcilesWith": {
+    "text": "reconciles with"
+  },
+  "relationTakesBack": {
+    "text": "start-of-period reversal of"
+  },
+  "relationReverses": {
+    "text": "reverses"
+  },
+  "relationCorrects": {
+    "text": "corrects"
+  },
+  "relationSupersedes": {
+    "text": "supersedes"
+  },
+  "relationContributesTo": {
+    "text": "contributes to"
+  },
+  "relationAppliesPolicy": {
+    "text": "applies policy"
+  },
+  "relationBelongsTo": {
+    "text": "belongs to"
+  },
+  "relationPostsTo": {
+    "text": "posts to"
+  }
+}

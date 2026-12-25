@@ -1,0 +1,92 @@
+{
+  "decisionRecognition": {
+    "text": "recognition"
+  },
+  "decisionNonRecognition": {
+    "text": "non-recognition"
+  },
+  "decisionMeasurement": {
+    "text": "measurement"
+  },
+  "decisionClassification": {
+    "text": "classification"
+  },
+  "decisionEstimate": {
+    "text": "estimate"
+  },
+  "decisionSettlement": {
+    "text": "settlement"
+  },
+  "treatmentExpense": {
+    "text": "expense"
+  },
+  "treatmentCapitalize": {
+    "text": "capitalize PPE"
+  },
+  "treatmentPayable": {
+    "text": "recognize payable"
+  },
+  "treatmentReceivable": {
+    "text": "recognize receivable"
+  },
+  "treatmentRevenue": {
+    "text": "recognize revenue"
+  },
+  "treatmentSettle": {
+    "text": "settle open item"
+  },
+  "treatmentTransfer": {
+    "text": "transfer funds"
+  },
+  "treatmentOwnerEquity": {
+    "text": "net assets"
+  },
+  "treatmentBorrow": {
+    "text": "borrow"
+  },
+  "treatmentRepay": {
+    "text": "repay"
+  },
+  "treatmentNoEntry": {
+    "text": "no entry"
+  },
+  "treatmentDepreciate": {
+    "text": "depreciate"
+  },
+  "treatmentDispose": {
+    "text": "dispose"
+  },
+  "treatmentOther": {
+    "text": "other: {detail}",
+    "$params": {
+      "detail": "Text"
+    }
+  },
+  "decisionProposed": {
+    "text": "proposed"
+  },
+  "decisionConfirmed": {
+    "text": "confirmed"
+  },
+  "decisionSuperseded": {
+    "text": "superseded"
+  },
+  "decisionWithdrawn": {
+    "text": "withdrawn"
+  },
+  "reportTrial": {
+    "text": "trial balance"
+  },
+  "reportBalanceSheet": {
+    "text": "balance sheet"
+  },
+  "reportIncome": {
+    "text": "income statement"
+  },
+  "basisPosted": {
+    "text": "posted only"
+  },
+  "basisDrafts": {
+    "text": "including drafts"
+  }
+}

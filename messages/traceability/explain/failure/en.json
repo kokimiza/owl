@@ -1,0 +1,48 @@
+{
+  "noBook": {
+    "text": "Initialize a book first."
+  },
+  "unknownReference": {
+    "$params": {
+      "reference": "Text"
+    },
+    "text": "No record matches {reference}. Check the identifier and try again."
+  },
+  "ambiguousReference": {
+    "$params": {
+      "reference": "Text",
+      "candidates": "Text"
+    },
+    "text": "{reference} matches several records: {candidates}. Use a longer identifier."
+  },
+  "malformedReference": {
+    "$params": {
+      "reference": "Text"
+    },
+    "text": "{reference} is not a readable identifier."
+  },
+  "invalidQuery": {
+    "$params": {
+      "detail": "Text"
+    },
+    "text": "Invalid graph query: {detail}."
+  },
+  "notOpenItem": {
+    "$params": {
+      "reference": "Text"
+    },
+    "text": "{reference} is not an open item at the given date."
+  },
+  "unknownNode": {
+    "$params": {
+      "reference": "Text"
+    },
+    "text": "No record matches {reference}."
+  },
+  "historyInvalid": {
+    "$params": {
+      "detail": "Text"
+    },
+    "text": "The transaction history could not be read as a graph: {detail}."
+  }
+}

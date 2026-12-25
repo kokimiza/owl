@@ -1,0 +1,50 @@
+{
+  "traceHeading": {
+    "text": "Trace (origin and corrections)"
+  },
+  "graphHeading": {
+    "text": "Accounting graph"
+  },
+  "explainHeading": {
+    "text": "Explanation"
+  },
+  "provenanceHeading": {
+    "text": "Provenance"
+  },
+  "gapsHeading": {
+    "text": "Missing grounds"
+  },
+  "outgoingHeading": {
+    "text": "Derived from / points to"
+  },
+  "incomingHeading": {
+    "text": "Derived into this / pointed to by"
+  },
+  "noGaps": {
+    "text": "No missing grounds found."
+  },
+  "noRelations": {
+    "text": "No relations."
+  },
+  "seenAbove": {
+    "$params": {
+      "ref": "Text"
+    },
+    "text": "{ref} (shown above)"
+  },
+  "truncated": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "... {count} more relations omitted"
+  },
+  "arrow": {
+    "text": "->"
+  },
+  "indent": {
+    "text": "  "
+  },
+  "branch": {
+    "text": "- "
+  }
+}

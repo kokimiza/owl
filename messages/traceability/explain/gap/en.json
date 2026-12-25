@@ -1,0 +1,76 @@
+{
+  "gapNoDecision": {
+    "text": "no accounting decision (manual or opening entry)"
+  },
+  "gapNoFact": {
+    "text": "no economic fact behind the decision"
+  },
+  "gapNoPolicy": {
+    "text": "no applied policy recorded, or its version is missing"
+  },
+  "gapNoCalculation": {
+    "text": "no calculation recorded for the measurement or estimate"
+  },
+  "gapEvidenceMissing": {
+    "text": "evidence not registered (not yet investigated)"
+  },
+  "gapEvidenceWaived": {
+    "$params": {
+      "kind": "Text",
+      "reason": "Text"
+    },
+    "text": "evidence declared absent ({kind}): {reason}"
+  },
+  "gapEvidenceFileMissing": {
+    "text": "evidence file is missing at its recorded location"
+  },
+  "gapEvidenceFileAltered": {
+    "text": "evidence file differs from its recorded hash"
+  },
+  "gapEvidenceNotChecked": {
+    "text": "evidence file location and hash have not been checked"
+  },
+  "gapDangling": {
+    "$params": {
+      "ref": "Text"
+    },
+    "text": "reference target does not exist: {ref}"
+  },
+  "gapTxUnknown": {
+    "text": "recording transaction is unknown (built from state alone)"
+  },
+  "gapUnexplained": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "amount not explained by contributions and effects: {amount}"
+  },
+  "waiverNotRequired": {
+    "text": "not required"
+  },
+  "waiverUnobtainable": {
+    "text": "unobtainable"
+  },
+  "waiverNotYetObtained": {
+    "text": "not yet obtained"
+  },
+  "waiverLost": {
+    "text": "lost"
+  },
+  "waiverLegalException": {
+    "text": "legal exception"
+  },
+  "gapRecurrence": {
+    "$params": {
+      "day": "Text",
+      "recurring": "Text"
+    },
+    "text": "from the occurrence of {day} of the recurring transaction {recurring}; no accounting decision is recorded"
+  },
+  "gapSchedule": {
+    "$params": {
+      "contract": "Text"
+    },
+    "text": "from the repayment schedule of the contract {contract}; no accounting decision is recorded"
+  }
+}

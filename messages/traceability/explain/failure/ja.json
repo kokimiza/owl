@@ -1,0 +1,48 @@
+{
+  "noBook": {
+    "text": "先に帳簿を初期化してください。"
+  },
+  "unknownReference": {
+    "$params": {
+      "reference": "Text"
+    },
+    "text": "{reference} に一致する記録がありません。識別子を確かめてください。"
+  },
+  "ambiguousReference": {
+    "$params": {
+      "reference": "Text",
+      "candidates": "Text"
+    },
+    "text": "{reference} は複数の記録に一致します: {candidates}。より長い識別子を使ってください。"
+  },
+  "malformedReference": {
+    "$params": {
+      "reference": "Text"
+    },
+    "text": "{reference} は識別子として読めません。"
+  },
+  "invalidQuery": {
+    "$params": {
+      "detail": "Text"
+    },
+    "text": "グラフの問い合わせが不正です: {detail}。"
+  },
+  "notOpenItem": {
+    "$params": {
+      "reference": "Text"
+    },
+    "text": "{reference} は指定日の時点で未消込明細ではありません。"
+  },
+  "unknownNode": {
+    "$params": {
+      "reference": "Text"
+    },
+    "text": "{reference} に一致する記録がありません。"
+  },
+  "historyInvalid": {
+    "$params": {
+      "detail": "Text"
+    },
+    "text": "Tx 履歴をグラフとして読めませんでした: {detail}。"
+  }
+}

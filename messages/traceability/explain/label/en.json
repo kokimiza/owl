@@ -1,0 +1,109 @@
+{
+  "amountLabel": {
+    "text": "amount"
+  },
+  "dateLabel": {
+    "text": "date"
+  },
+  "statusLabel": {
+    "text": "status"
+  },
+  "recordedInLabel": {
+    "text": "recorded in"
+  },
+  "endedInLabel": {
+    "text": "ended in"
+  },
+  "reasonLabel": {
+    "text": "reason"
+  },
+  "routineReason": {
+    "$params": {
+      "policy": "Text",
+      "treatment": "Text"
+    },
+    "text": "routine treatment under {policy}: {treatment}"
+  },
+  "policyLabel": {
+    "text": "policy"
+  },
+  "calculationLabel": {
+    "text": "calculation"
+  },
+  "actorLabel": {
+    "text": "actor"
+  },
+  "decidedOnLabel": {
+    "text": "decided on"
+  },
+  "effectiveOnLabel": {
+    "text": "effective on"
+  },
+  "subjectsLabel": {
+    "text": "subjects"
+  },
+  "factsLabel": {
+    "text": "facts"
+  },
+  "journalsLabel": {
+    "text": "journals"
+  },
+  "evidenceLabel": {
+    "text": "evidence"
+  },
+  "contributionsLabel": {
+    "text": "contributions"
+  },
+  "debitLabel": {
+    "text": "debit total"
+  },
+  "creditLabel": {
+    "text": "credit total"
+  },
+  "unexplainedLabel": {
+    "text": "unexplained"
+  },
+  "originalLabel": {
+    "text": "original"
+  },
+  "settledLabel": {
+    "text": "settled"
+  },
+  "remainingLabel": {
+    "text": "remaining"
+  },
+  "allRecords": {
+    "text": "over all records"
+  },
+  "countedPeriod": {
+    "$params": {
+      "from": "Text",
+      "to": "Text"
+    },
+    "text": "{from} to {to}"
+  },
+  "asOfLabel": {
+    "text": "as of"
+  },
+  "effectsLabel": {
+    "text": "period effects"
+  },
+  "childrenLabel": {
+    "text": "child figures"
+  },
+  "specLabel": {
+    "text": "report specification"
+  },
+  "kindLabel": {
+    "text": "kind"
+  },
+  "treatmentLabel": {
+    "text": "treatment"
+  },
+  "basisLabel": {
+    "text": "basis"
+  },
+  "estimatesLabel": {
+    "text": "estimates"
+  }
+}

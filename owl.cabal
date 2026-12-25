@@ -1103,6 +1103,13 @@ library
         Interface.Controller.Peer.Membership
         Interface.Presenter.Search.Explore
         Interface.Catalog.Traceability.Explain
+        Interface.Catalog.Traceability.Explain.Heading
+        Interface.Catalog.Traceability.Explain.Label
+        Interface.Catalog.Traceability.Explain.Failure
+        Interface.Catalog.Traceability.Explain.Relation
+        Interface.Catalog.Traceability.Explain.Kind
+        Interface.Catalog.Traceability.Explain.Gap
+        Interface.Catalog.Traceability.Explain.Decision
         Interface.Catalog.Export.Export
         Interface.Presenter.Export.Export
         Interface.Controller.Export.Export
