@@ -38,6 +38,7 @@ import Infrastructure.OpenBook
     , passkeyProblem
     )
 import Interface.Catalog.Failure
+import Interface.Catalog.Failure.Contract (contractExplanation)
 import Interface.Catalog.Failure.Decision (decisionExplanation)
 import Interface.Catalog.Failure.Journal (journalExplanation)
 import Interface.Catalog.Failure.Master (masterExplanation)
@@ -112,6 +113,7 @@ presentFailure lang labels =
                     Right
                     (contextExplanation other <|> ruleExplanation lang (errorName other))
         contextExplanation = \case
+            BookContractError e -> contractExplanation lang ruleName ruleName e
             BookDecisionError e -> decisionExplanation lang labels (ruleName e) e
             other -> masterExplanation lang labels (ruleName other) other
         journal = journalExplanation lang labels

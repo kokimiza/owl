@@ -686,6 +686,7 @@ library
         Interface.Presenter.Taxpayer.Method
         Interface.Catalog.Deadline.List
         Interface.Catalog.Contract.List
+        Interface.Catalog.Failure.Contract
         Interface.Maintenance
         Interface.Controller.Evidence.Originals
         Interface.Controller.Evidence.Fetch

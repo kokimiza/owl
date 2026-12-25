@@ -1,0 +1,433 @@
+{
+  "duplicateContractId": {
+    "what": {
+      "text": "The ID of the new contract is already in use."
+    },
+    "why": {
+      "text": "Every record has its own ID."
+    },
+    "fix": {
+      "text": "Run the command again. A new ID is made each time."
+    }
+  },
+  "contractNotFound": {
+    "what": {
+      "$params": {
+        "contract": "Text"
+      },
+      "text": "There is no contract {contract} in this book."
+    },
+    "why": {
+      "text": "Only registered contracts can be named."
+    },
+    "fix": {
+      "text": "Look up the ID with owl contract list."
+    }
+  },
+  "blankContractTitle": {
+    "what": {
+      "text": "The contract has no title."
+    },
+    "why": {
+      "text": "The title tells contracts apart."
+    },
+    "fix": {
+      "text": "Give a title."
+    }
+  },
+  "contractCounterpartyNotFound": {
+    "what": {
+      "$params": {
+        "counterparty": "Text"
+      },
+      "text": "Counterparty {counterparty} is not registered."
+    },
+    "why": {
+      "text": "A contract can name only a registered counterparty."
+    },
+    "fix": {
+      "text": "Register the counterparty first with owl master counterparty add."
+    }
+  },
+  "invalidContractDates": {
+    "what": {
+      "text": "The dates of the contract are out of order."
+    },
+    "why": {
+      "text": "A contract cannot end before it starts."
+    },
+    "fix": {
+      "text": "Check the start, end and termination dates."
+    }
+  },
+  "invalidNoticeDays": {
+    "what": {
+      "text": "The notice period is negative."
+    },
+    "why": {
+      "text": "It counts the days before the end of the contract."
+    },
+    "fix": {
+      "text": "Give 0 or more days."
+    }
+  },
+  "invalidRenewalMonths": {
+    "what": {
+      "text": "The renewal period is not at least one month."
+    },
+    "why": {
+      "text": "An automatic renewal extends the contract by whole months."
+    },
+    "fix": {
+      "text": "Give 1 or more months."
+    }
+  },
+  "invalidPaymentTerms": {
+    "what": {
+      "text": "The regular payment cannot be used."
+    },
+    "why": {
+      "text": "The amount and the cycle must be positive, and the first payment cannot come before the start."
+    },
+    "fix": {
+      "text": "Check the amount, the cycle and the first payment date."
+    }
+  },
+  "contractAlreadyTerminated": {
+    "what": {
+      "$params": {
+        "contract": "Text"
+      },
+      "text": "Contract {contract} is already terminated."
+    },
+    "why": {
+      "text": "A contract is terminated once, and a terminated contract takes no new repayment terms."
+    },
+    "fix": {
+      "text": "Register a new contract if there is a new agreement."
+    }
+  },
+  "contractEvidenceNotFound": {
+    "what": {
+      "$params": {
+        "evidence": "Text"
+      },
+      "text": "There is no evidence {evidence} in this book."
+    },
+    "why": {
+      "text": "Only registered evidence can be linked."
+    },
+    "fix": {
+      "text": "Look up the ID with owl evidence list."
+    }
+  },
+  "contractEvidenceAlreadyLinked": {
+    "what": {
+      "$params": {
+        "evidence": "Text"
+      },
+      "text": "Evidence {evidence} is already linked to the contract."
+    },
+    "why": {
+      "text": "The same document is linked once."
+    },
+    "fix": {
+      "text": "Nothing needs to be done."
+    }
+  },
+  "contractEvidenceNotLinked": {
+    "what": {
+      "$params": {
+        "evidence": "Text"
+      },
+      "text": "Evidence {evidence} is not linked to the contract."
+    },
+    "why": {
+      "text": "Only a linked document can be unlinked."
+    },
+    "fix": {
+      "text": "Check the linked documents with owl contract show."
+    }
+  },
+  "termsAlreadyAgreed": {
+    "what": {
+      "$params": {
+        "contract": "Text"
+      },
+      "text": "Contract {contract} already has repayment terms."
+    },
+    "why": {
+      "text": "Terms are recorded once, and later changes keep their date and reason."
+    },
+    "fix": {
+      "text": "Use owl contract amend to change them, or owl contract prepay for a prepayment."
+    }
+  },
+  "termsNotAgreed": {
+    "what": {
+      "$params": {
+        "contract": "Text"
+      },
+      "text": "Contract {contract} has no repayment terms."
+    },
+    "why": {
+      "text": "Changes, prepayments and copies start from recorded terms."
+    },
+    "fix": {
+      "text": "Record the terms first with owl contract terms."
+    }
+  },
+  "paymentStatedTwice": {
+    "what": {
+      "$params": {
+        "contract": "Text"
+      },
+      "text": "Contract {contract} would have both a regular payment and repayment terms."
+    },
+    "why": {
+      "text": "The same payment would be counted twice."
+    },
+    "fix": {
+      "text": "Remove the regular payment with owl contract change (leave out --amount) before adding repayment terms."
+    }
+  },
+  "conventionFromAnotherCounterparty": {
+    "what": {
+      "$params": {
+        "contract": "Text"
+      },
+      "text": "The interest convention cannot be copied from contract {contract}."
+    },
+    "why": {
+      "text": "A convention is copied only between contracts that name the same counterparty."
+    },
+    "fix": {
+      "text": "Check the counterparty of both contracts, or give the convention with --day-count and the other options."
+    }
+  },
+  "negativeRate": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "The interest rate from {day} is negative."
+    },
+    "why": {
+      "text": "Interest cannot be negative."
+    },
+    "fix": {
+      "text": "Give 0 or a positive rate."
+    }
+  },
+  "ratesNotInOrder": {
+    "what": {
+      "text": "The interest rates are not in date order."
+    },
+    "why": {
+      "text": "Each rate applies until the next one starts."
+    },
+    "fix": {
+      "text": "Put the rates in date order, one for each day."
+    }
+  },
+  "noRateAtOpening": {
+    "what": {
+      "text": "No interest rate applies on the day the principal starts."
+    },
+    "why": {
+      "text": "Interest is counted from that day."
+    },
+    "fix": {
+      "text": "Give the rate that applies from that day."
+    }
+  },
+  "invalidCycle": {
+    "what": {
+      "$params": {
+        "months": "Int"
+      },
+      "text": "The due dates are {months} months apart."
+    },
+    "why": {
+      "text": "Due dates must move forward."
+    },
+    "fix": {
+      "text": "Give 1 or more months."
+    }
+  },
+  "invalidNumberOfDues": {
+    "what": {
+      "$params": {
+        "times": "Int"
+      },
+      "text": "The number of payments is {times}."
+    },
+    "why": {
+      "text": "A schedule has between 1 and 1200 payments."
+    },
+    "fix": {
+      "text": "Check the number of payments."
+    }
+  },
+  "firstDueNotAfterOpening": {
+    "what": {
+      "text": "The first due date is not after the day the principal starts."
+    },
+    "why": {
+      "text": "Interest needs at least one day. A due date moved for a holiday counts from the moved day."
+    },
+    "fix": {
+      "text": "Check the first due date and the holiday rule."
+    }
+  },
+  "firstDueNotAtMonthEnd": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "The first due date {day} is not the end of a month."
+    },
+    "why": {
+      "text": "Due dates were set to the end of the month."
+    },
+    "fix": {
+      "text": "Give the last day of a month, or use --due same-day."
+    }
+  },
+  "levelPaymentInAdvance": {
+    "what": {
+      "text": "Level payments with interest paid in advance are not supported."
+    },
+    "why": {
+      "text": "How the first payment is split depends on the contract, and owl does not guess it."
+    },
+    "fix": {
+      "text": "Check whether interest is paid in arrears, or record it as level principal."
+    }
+  },
+  "amendmentBeforeOpening": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "The change on {day} comes before the principal starts."
+    },
+    "why": {
+      "text": "There are no payments to change before that day."
+    },
+    "fix": {
+      "text": "Check the date."
+    }
+  },
+  "amendmentOutOfOrder": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "The change on {day} comes before a change that is already recorded."
+    },
+    "why": {
+      "text": "Changes are applied in the order they are recorded, so that earlier payments stay the same."
+    },
+    "fix": {
+      "text": "Use a date on or after the latest change. owl schedule show lists the changes."
+    }
+  },
+  "newDueBeforeAmendment": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "The new due date {day} comes before the change takes effect."
+    },
+    "why": {
+      "text": "A change does not alter earlier payments. A due date moved for a holiday counts from the moved day."
+    },
+    "fix": {
+      "text": "Give a first due date on or after the effective date."
+    }
+  },
+  "advanceInterestAlreadyPaid": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "Interest for the period that includes {day} is already paid in advance."
+    },
+    "why": {
+      "text": "How paid interest is returned depends on the contract, and owl does not guess it."
+    },
+    "fix": {
+      "text": "Use a due date as the effective date. Due dates themselves cannot be changed for such a loan."
+    }
+  },
+  "prepaymentExceedsPrincipal": {
+    "what": {
+      "$params": {
+        "day": "Text",
+        "amount": "Text"
+      },
+      "text": "The prepayment on {day} is more than the remaining principal of {amount}."
+    },
+    "why": {
+      "text": "The principal cannot fall below zero."
+    },
+    "fix": {
+      "text": "Give the remaining principal or less. Interest is added separately."
+    }
+  },
+  "noPaymentToReduce": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "There is no regular principal to reduce on {day}."
+    },
+    "why": {
+      "text": "The principal is repaid at maturity."
+    },
+    "fix": {
+      "text": "Use --keep-payment."
+    }
+  },
+  "nothingLeftToAmend": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "Everything is repaid before {day}."
+    },
+    "why": {
+      "text": "There are no payments left to change."
+    },
+    "fix": {
+      "text": "Check the date with owl schedule show."
+    }
+  },
+  "principalNotReduced": {
+    "what": {
+      "$params": {
+        "line": "Text"
+      },
+      "text": "Payment {line} does not cover more than its interest, so the principal would never shrink."
+    },
+    "why": {
+      "text": "A loan whose principal does not shrink has no end."
+    },
+    "fix": {
+      "text": "Check the payment, the rate and the number of days."
+    }
+  },
+  "installmentNumber": {
+    "$params": {
+      "n": "Int"
+    },
+    "text": "number {n}"
+  },
+  "paymentAtStart": {
+    "text": "at the start"
+  },
+  "prepaymentNumber": {
+    "text": "for the prepayment"
+  }
+}

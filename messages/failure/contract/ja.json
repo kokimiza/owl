@@ -1,0 +1,433 @@
+{
+  "duplicateContractId": {
+    "what": {
+      "text": "新しい契約の ID は既に使われています。"
+    },
+    "why": {
+      "text": "記録はそれぞれ別の ID を持ちます。"
+    },
+    "fix": {
+      "text": "もう一度実行してください。ID は毎回作り直します。"
+    }
+  },
+  "contractNotFound": {
+    "what": {
+      "$params": {
+        "contract": "Text"
+      },
+      "text": "この帳簿に契約 {contract} はありません。"
+    },
+    "why": {
+      "text": "登録した契約だけを指定できます。"
+    },
+    "fix": {
+      "text": "owl contract list で ID を確かめてください。"
+    }
+  },
+  "blankContractTitle": {
+    "what": {
+      "text": "契約の題名がありません。"
+    },
+    "why": {
+      "text": "題名は契約を見分けるために使います。"
+    },
+    "fix": {
+      "text": "題名を入れてください。"
+    }
+  },
+  "contractCounterpartyNotFound": {
+    "what": {
+      "$params": {
+        "counterparty": "Text"
+      },
+      "text": "取引先 {counterparty} は登録されていません。"
+    },
+    "why": {
+      "text": "契約に付けられるのは登録済みの取引先だけです。"
+    },
+    "fix": {
+      "text": "先に owl master counterparty add で取引先を登録してください。"
+    }
+  },
+  "invalidContractDates": {
+    "what": {
+      "text": "契約の日付の前後が合いません。"
+    },
+    "why": {
+      "text": "契約は開始日より前に終わりません。"
+    },
+    "fix": {
+      "text": "開始日・終了日・解約日を確かめてください。"
+    }
+  },
+  "invalidNoticeDays": {
+    "what": {
+      "text": "申出期限の日数が負です。"
+    },
+    "why": {
+      "text": "期間満了日の何日前かを表します。"
+    },
+    "fix": {
+      "text": "0 以上の日数を入れてください。"
+    }
+  },
+  "invalidRenewalMonths": {
+    "what": {
+      "text": "自動更新の月数が 1 以上ではありません。"
+    },
+    "why": {
+      "text": "自動更新は月単位で契約を延ばします。"
+    },
+    "fix": {
+      "text": "1 以上の月数を入れてください。"
+    }
+  },
+  "invalidPaymentTerms": {
+    "what": {
+      "text": "定額の支払条件が正しくありません。"
+    },
+    "why": {
+      "text": "金額と周期は正で、初回の支払日は開始日以降でなければなりません。"
+    },
+    "fix": {
+      "text": "金額・周期・初回の支払日を確かめてください。"
+    }
+  },
+  "contractAlreadyTerminated": {
+    "what": {
+      "$params": {
+        "contract": "Text"
+      },
+      "text": "契約 {contract} は既に解約されています。"
+    },
+    "why": {
+      "text": "解約は一度だけで、解約した契約に返済の条件は登録できません。"
+    },
+    "fix": {
+      "text": "新しい合意なら、新しい契約として登録してください。"
+    }
+  },
+  "contractEvidenceNotFound": {
+    "what": {
+      "$params": {
+        "evidence": "Text"
+      },
+      "text": "この帳簿に証憑 {evidence} はありません。"
+    },
+    "why": {
+      "text": "登録した証憑だけを紐付けられます。"
+    },
+    "fix": {
+      "text": "owl evidence list で ID を確かめてください。"
+    }
+  },
+  "contractEvidenceAlreadyLinked": {
+    "what": {
+      "$params": {
+        "evidence": "Text"
+      },
+      "text": "証憑 {evidence} は既にこの契約に紐付いています。"
+    },
+    "why": {
+      "text": "同じ証憑は一度だけ紐付けます。"
+    },
+    "fix": {
+      "text": "何もする必要はありません。"
+    }
+  },
+  "contractEvidenceNotLinked": {
+    "what": {
+      "$params": {
+        "evidence": "Text"
+      },
+      "text": "証憑 {evidence} はこの契約に紐付いていません。"
+    },
+    "why": {
+      "text": "紐付いている証憑だけを解除できます。"
+    },
+    "fix": {
+      "text": "owl contract show で紐付いた証憑を確かめてください。"
+    }
+  },
+  "termsAlreadyAgreed": {
+    "what": {
+      "$params": {
+        "contract": "Text"
+      },
+      "text": "契約 {contract} には、返済の条件が既にあります。"
+    },
+    "why": {
+      "text": "条件は一度だけ登録し、その後は変更として日付と理由を残します。"
+    },
+    "fix": {
+      "text": "変えるなら owl contract amend、繰上返済なら owl contract prepay を使ってください。"
+    }
+  },
+  "termsNotAgreed": {
+    "what": {
+      "$params": {
+        "contract": "Text"
+      },
+      "text": "契約 {contract} には、返済の条件がありません。"
+    },
+    "why": {
+      "text": "変更・繰上返済・写しは、登録した条件がもとになります。"
+    },
+    "fix": {
+      "text": "先に owl contract terms で条件を登録してください。"
+    }
+  },
+  "paymentStatedTwice": {
+    "what": {
+      "$params": {
+        "contract": "Text"
+      },
+      "text": "契約 {contract} に、定額の支払条件と返済の条件が両方あることになります。"
+    },
+    "why": {
+      "text": "同じ支払いを二重に数えてしまいます。"
+    },
+    "fix": {
+      "text": "返済の条件を使うなら、owl contract change で --amount を付けずに定額の支払条件を外してください。"
+    }
+  },
+  "conventionFromAnotherCounterparty": {
+    "what": {
+      "$params": {
+        "contract": "Text"
+      },
+      "text": "契約 {contract} から利息の約束を写せません。"
+    },
+    "why": {
+      "text": "約束を写せるのは、同じ取引先を付けた契約の間だけです。"
+    },
+    "fix": {
+      "text": "両方の契約の取引先を確かめるか、--day-count などで約束を入れてください。"
+    }
+  },
+  "negativeRate": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "{day} からの利率が負です。"
+    },
+    "why": {
+      "text": "利息は負になりません。"
+    },
+    "fix": {
+      "text": "0 以上の利率を入れてください。"
+    }
+  },
+  "ratesNotInOrder": {
+    "what": {
+      "text": "利率の適用開始日が順に並んでいません。"
+    },
+    "why": {
+      "text": "利率は、次の利率が始まる日まで適用します。"
+    },
+    "fix": {
+      "text": "日付の順に、一日に一つずつ並べてください。"
+    }
+  },
+  "noRateAtOpening": {
+    "what": {
+      "text": "元本が始まる日に適用する利率がありません。"
+    },
+    "why": {
+      "text": "利息はその日から数えます。"
+    },
+    "fix": {
+      "text": "その日から適用する利率を入れてください。"
+    }
+  },
+  "invalidCycle": {
+    "what": {
+      "$params": {
+        "months": "Int"
+      },
+      "text": "期日の間隔が {months} か月です。"
+    },
+    "why": {
+      "text": "期日は先へ進まなければなりません。"
+    },
+    "fix": {
+      "text": "1 以上の月数を入れてください。"
+    }
+  },
+  "invalidNumberOfDues": {
+    "what": {
+      "$params": {
+        "times": "Int"
+      },
+      "text": "返済の回数が {times} 回です。"
+    },
+    "why": {
+      "text": "予定表の回数は 1 回から 1200 回までです。"
+    },
+    "fix": {
+      "text": "回数を確かめてください。"
+    }
+  },
+  "firstDueNotAfterOpening": {
+    "what": {
+      "text": "初回の期日が、元本の始まる日より後ではありません。"
+    },
+    "why": {
+      "text": "利息を数える日が要ります。休日で動く期日は、動いた後の日で確かめます。"
+    },
+    "fix": {
+      "text": "初回の期日と休日の扱いを確かめてください。"
+    }
+  },
+  "firstDueNotAtMonthEnd": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "初回の期日 {day} は月末ではありません。"
+    },
+    "why": {
+      "text": "期日を月末と指定しています。"
+    },
+    "fix": {
+      "text": "月の最後の日を入れるか、--due same-day を使ってください。"
+    }
+  },
+  "levelPaymentInAdvance": {
+    "what": {
+      "text": "先払いの元利均等には対応していません。"
+    },
+    "why": {
+      "text": "元本と利息の分け方が契約によって違い、推測で決めないためです。"
+    },
+    "fix": {
+      "text": "後払いでないか契約書を確かめるか、元金均等として登録してください。"
+    }
+  },
+  "amendmentBeforeOpening": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "{day} の変更は、元本の始まる日より前です。"
+    },
+    "why": {
+      "text": "それより前に変える回がありません。"
+    },
+    "fix": {
+      "text": "日付を確かめてください。"
+    }
+  },
+  "amendmentOutOfOrder": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "{day} の変更は、既に記録した変更より前の日付です。"
+    },
+    "why": {
+      "text": "過去の回を変えないよう、変更は記録した順に効かせます。"
+    },
+    "fix": {
+      "text": "最後の変更以後の日付にしてください。変更は owl schedule show で見られます。"
+    }
+  },
+  "newDueBeforeAmendment": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "新しい期日 {day} が、変更の適用開始日より前です。"
+    },
+    "why": {
+      "text": "変更は過去の回を変えません。休日で動く期日は、動いた後の日で確かめます。"
+    },
+    "fix": {
+      "text": "適用開始日以後の初回の期日を入れてください。"
+    }
+  },
+  "advanceInterestAlreadyPaid": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "{day} を含む期間の利息は、先払い済みです。"
+    },
+    "why": {
+      "text": "払った利息の戻し方は契約によって違い、推測で決めないためです。"
+    },
+    "fix": {
+      "text": "適用開始日を期日に合わせてください。先払いの契約では、期日そのものの変更には対応していません。"
+    }
+  },
+  "prepaymentExceedsPrincipal": {
+    "what": {
+      "$params": {
+        "day": "Text",
+        "amount": "Text"
+      },
+      "text": "{day} の繰上返済が、残りの元本 {amount} を超えています。"
+    },
+    "why": {
+      "text": "残りの元本は負になりません。"
+    },
+    "fix": {
+      "text": "残りの元本以下の金額を入れてください。利息は別に計算します。"
+    }
+  },
+  "noPaymentToReduce": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "{day} の時点で、減らす毎回の額がありません。"
+    },
+    "why": {
+      "text": "元本を最終回にまとめて返す条件です。"
+    },
+    "fix": {
+      "text": "--keep-payment を使ってください。"
+    }
+  },
+  "nothingLeftToAmend": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "{day} より前に、すべて返し終わっています。"
+    },
+    "why": {
+      "text": "変える回が残っていません。"
+    },
+    "fix": {
+      "text": "owl schedule show で日付を確かめてください。"
+    }
+  },
+  "principalNotReduced": {
+    "what": {
+      "$params": {
+        "line": "Text"
+      },
+      "text": "{line}の支払額が利息以下で、元本が減りません。"
+    },
+    "why": {
+      "text": "元本が減らなければ、返済が終わりません。"
+    },
+    "fix": {
+      "text": "支払額・利率・日数を確かめてください。"
+    }
+  },
+  "installmentNumber": {
+    "$params": {
+      "n": "Int"
+    },
+    "text": "{n} 回目"
+  },
+  "paymentAtStart": {
+    "text": "実行日の回"
+  },
+  "prepaymentNumber": {
+    "text": "繰上返済"
+  }
+}

@@ -30,6 +30,8 @@ import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Support.AppFixtures
 
 import Domain.Clearing.Clearing qualified as Clearing
+import Domain.Contract qualified as Contract
+import Domain.Contract.Schedule qualified as Contract
 import Domain.Decision qualified as Decision
 import Domain.Ledger.Journal qualified as Journal
 import Domain.Master.Counterparty qualified as Counterparty
@@ -54,6 +56,7 @@ spec :: Spec
 spec = do
     keyStoreSpec
     decisionSpec
+    contractSpec
     reasonSpec
     describe "presentFieldErrors" $ do
         it "names each unreadable field and what it accepts" $ do
@@ -232,6 +235,36 @@ decisionSpec = describe "11.5 UX-012 decision rules" $ do
                     (Refused (Rejected [BookDecisionError Decision.ChangeCategoryRequired]))
         all (`mentions` notice) ["E-CHG-001", "変更の区分", "--change", "estimate", "none"] `shouldBe` True
         mentions "ChangeCategoryRequired" notice `shouldBe` False
+
+
+contractSpec :: Spec
+contractSpec = describe "11.5 UX-012 contract rules" $ do
+    it "every rule has a code, so that its explanation is shown instead of its name" $
+        [ name
+        | kinds <-
+            [ dataTypeConstrs (dataTypeOf Contract.BlankContractTitle)
+            , dataTypeConstrs (dataTypeOf Contract.RatesNotInOrder)
+            ]
+        , kind <- kinds
+        , let
+            name = T.pack (showConstr kind)
+        , name /= "TermsRejected"
+        , isNothing (findRuleCode name)
+        ]
+            `shouldBe` []
+    it "PS4 explains why terms whose principal never shrinks are refused" $ do
+        let
+            notice =
+                presentFailure
+                    Japanese
+                    plainLabels
+                    ( Refused
+                        ( Rejected
+                            [BookContractError (Contract.TermsRejected (Contract.PrincipalNotReduced (Contract.Installment 3)))]
+                        )
+                    )
+        all (`mentions` notice) ["E-SCH-016", "3 回目", "元本が減りません", "直し方"] `shouldBe` True
+        mentions "PrincipalNotReduced" notice `shouldBe` False
 
 
 keyStoreSpec :: Spec
