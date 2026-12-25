@@ -10,9 +10,13 @@ import System.Directory
     ( createDirectory
     , createFileLink
     , doesDirectoryExist
+    , getPermissions
     , listDirectory
     , removeFile
     , renameFile
+    , setOwnerWritable
+    , setPermissions
+    , writable
     )
 import System.FilePath (takeFileName, (</>))
 import Test.Hspec
@@ -29,7 +33,7 @@ import Domain.Evidence (findAllEvidence)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Backup
 import Infrastructure.Crypto.KeyStore (KeySlot (DataKey), writeKey)
-import Infrastructure.Store.Identity (loadIdentity)
+import Infrastructure.Store.Identity (identityFile, loadIdentity)
 import Infrastructure.Store.Layout (StoreReason (..))
 import Infrastructure.Store.Object (objectFiles)
 import Infrastructure.Store.Pack (encodePack, packFiles, packLoose, packPath)
@@ -155,6 +159,19 @@ spec = aroundAll buildOnce $ do
                 restoreBook testKeys backup (parent </> "empty") otherPeer `returnsSatisfying` \case
                     Right (RestoredVerified r) -> restoredMatches r
                     _ -> False
+        it "restores files that can be written from a read-only backup" $
+            withBackup \h backup parent -> do
+                protected <- map snd <$> objectFiles backup
+                length protected `shouldBe` length (historyTxs h)
+                for_ (identityFile backup : protected) \file ->
+                    getPermissions file >>= setPermissions file . setOwnerWritable False
+                restoreBook testKeys backup (parent </> "restored") otherPeer
+                    `returnsSatisfying` either (const False) (const True)
+                restored <- map snd <$> objectFiles (parent </> "restored")
+                length restored `shouldBe` length (historyTxs h)
+                writables <-
+                    traverse (fmap writable . getPermissions) (identityFile (parent </> "restored") : restored)
+                writables `shouldSatisfy` and
         it "refuses to write a second backup with the same name" $
             \_ -> withTempDir \book -> withTempDir \dest -> do
                 saveHistory book =<< closingHistory

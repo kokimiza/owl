@@ -35,6 +35,8 @@ module Infrastructure.Store.Layout
     , unlock
     , loadLock
     , syncFile
+    , syncTree
+    , renameDirectoryDurably
     , renameDurably
     , syncDirectory
     , writeDurably

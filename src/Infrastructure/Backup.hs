@@ -37,12 +37,7 @@ import Data.ByteArray.Encoding (Base (Base16), convertToBase)
 import Data.Time.Clock (UTCTime)
 import Data.Time.Format (defaultTimeLocale, formatTime)
 import Data.UUID.Types (UUID)
-import System.Directory
-    ( doesDirectoryExist
-    , doesFileExist
-    , makeAbsolute
-    , renameDirectory
-    )
+import System.Directory (doesDirectoryExist, doesFileExist, makeAbsolute)
 import System.FilePath (dropTrailingPathSeparator, takeFileName, (</>))
 
 import Data.ByteString qualified as BS
@@ -60,6 +55,7 @@ import Infrastructure.Codec.Redactable (plainBody)
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.IdGen (newIdSupply)
 import Infrastructure.Membership (signingEpoch)
+import Infrastructure.Store.Layout (renameDirectoryDurably, syncTree)
 import Infrastructure.Store.Object (sealVerified)
 import Infrastructure.Store.Tx (StoredBook (..), withConsistentBook)
 
@@ -77,7 +73,7 @@ data BackupReport = BackupReport {
 
 
 {- | @dest@ の下に @<帳簿のフォルダ名>-<日時>.owlbak@ を作る。帳簿をすべて検証してから、一時フォルダに書き、
-ディスクへ同期し（ファイルの複製は 'copyFile'）、目録を照合してから名前を変える。
+目録を照合し、すべてのファイルとフォルダをディスクへ同期してから名前を変える。
 -}
 backupBook
     :: KeyStore -> FilePath -> UUID -> Bool -> FilePath -> UTCTime -> IO (Either BackupError BackupReport)
@@ -127,7 +123,8 @@ backupBook keys book peer withOriginals dest now
                         case checked of
                             Left e -> pure (Left e)
                             Right _ -> do
-                                renameDirectory temporary final
+                                syncTree temporary
+                                renameDirectoryDurably temporary final
                                 pure
                                     ( Right
                                         BackupReport {

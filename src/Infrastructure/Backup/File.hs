@@ -5,6 +5,7 @@ module Infrastructure.Backup.File
     ( withStaging
     , claimDirectory
     , copyBook
+    , copyWritable
     , manifestFile
     , manifestPeers
     , filesBelow
@@ -26,9 +27,13 @@ import System.Directory
     , createDirectoryIfMissing
     , doesDirectoryExist
     , doesFileExist
+    , getPermissions
     , listDirectory
     , pathIsSymbolicLink
     , removeDirectoryRecursive
+    , setOwnerWritable
+    , setPermissions
+    , writable
     )
 import System.FilePath
     ( dropExtension
@@ -93,7 +98,7 @@ claimDirectory path = do
 copyBook :: FilePath -> FilePath -> BookId -> StoredBook -> IO Catalog
 copyBook book target repository stored = do
     createDirectoryIfMissing True target
-    copyFile (identityFile book) (identityFile target)
+    copyWritable (identityFile book) (identityFile target)
     -- 検証した読込が読んだファイルだけを複製する（読んだ後に増えたものや、読めないものを持ち込まない）
     copiedObjects <- forM (storedObjectFiles stored) \f -> do
         let
@@ -131,8 +136,18 @@ copyBook book target repository stored = do
             unless present (copyOver from to)
         copyOver from to = do
             createDirectoryIfMissing True (takeDirectory to)
-            copyFile from to
+            copyWritable from to
         measured bytes = (sha256 bytes, BS.length bytes)
+
+
+{- | ファイルを複製し、書ける状態にする（読み取り専用の媒体のバックアップから復元しても、帳簿に書けるように）。
+ディスクへの同期は、すべて書いた後に 'syncTree' でまとめて行う。
+-}
+copyWritable :: FilePath -> FilePath -> IO ()
+copyWritable from to = do
+    copyFile from to
+    permissions <- getPermissions to
+    unless (writable permissions) (setPermissions to (setOwnerWritable True permissions))
 
 
 manifestFile :: FilePath -> UUID -> FilePath

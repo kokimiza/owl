@@ -18,15 +18,13 @@ import Data.Foldable (for_)
 import Data.Maybe (isJust)
 import Data.UUID.Types (UUID)
 import System.Directory
-    ( copyFile
-    , createDirectory
+    ( createDirectory
     , createDirectoryIfMissing
     , doesDirectoryExist
     , doesFileExist
     , listDirectory
     , removeDirectory
     , removeFile
-    , renameDirectory
     )
 import System.FilePath (dropTrailingPathSeparator, makeRelative, takeDirectory, (</>))
 
@@ -41,7 +39,14 @@ import Infrastructure.Backup.Verify
 import Infrastructure.Crypto.KeyStore (KeySlot (DataKey), KeyStore, readKey)
 import Infrastructure.Crypto.ObjectFailure (describeFailure)
 import Infrastructure.Store.Identity (identityFile)
-import Infrastructure.Store.Layout (StoreReason (..), detailReason, readStrict, storeDir)
+import Infrastructure.Store.Layout
+    ( StoreReason (..)
+    , detailReason
+    , readStrict
+    , renameDirectoryDurably
+    , storeDir
+    , syncTree
+    )
 import Infrastructure.Store.Object (decodeObject)
 import Infrastructure.Store.Tx (LoadReport, StoredBook (..), loadBook)
 
@@ -138,20 +143,21 @@ restoreBook keys backup dir peer = guardedIO $ runExceptT do
         commit :: Bool -> IO () -> IO ()
         commit existed disown = do
             removeFile (backupManifestFile temporary)
+            syncTree temporary
             mask_ do
                 when existed (removeDirectory dir)
                 -- 置き換えに失敗したら、取り除いた空の復元先を戻す（作業用のフォルダは withStaging が片付ける）
-                renameDirectory temporary dir
+                renameDirectoryDurably temporary dir
                     `onException` when existed (void (try @IOException (createDirectory dir)))
                 disown
 
         -- 帳簿の識別・正本・目録だけを複製する（それ以外のファイルは持ち込まない）
         copyTree from to = do
-            copyFile (identityFile from) (identityFile to)
-            copyFile (backupManifestFile from) (backupManifestFile to)
+            copyWritable (identityFile from) (identityFile to)
+            copyWritable (backupManifestFile from) (backupManifestFile to)
             files <- filesBelow (storeDir from)
             for_ files \f -> do
                 let
                     target = to </> makeRelative from f
                 createDirectoryIfMissing True (takeDirectory target)
-                copyFile f target
+                copyWritable f target

@@ -8,6 +8,8 @@ module Infrastructure.Store.Layout.File
     , readAllResults
     , overAll
     , syncFile
+    , syncTree
+    , renameDirectoryDurably
     , renameDurably
     , syncDirectory
     )
@@ -16,12 +18,16 @@ where
 import Control.Concurrent (forkIO, killThread)
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
 import Control.Exception (IOException, SomeException, evaluate, mask, onException, throwIO, try)
-import Control.Monad ((>=>))
+import Control.Monad (filterM, (>=>))
 import Data.ByteString (ByteString)
 import Data.Foldable (traverse_)
 import Data.List (sort, transpose)
 import Data.Traversable (for)
-import System.Directory (createDirectoryIfMissing, doesDirectoryExist, listDirectory)
+import System.Directory
+    ( createDirectoryIfMissing
+    , doesDirectoryExist
+    , listDirectory
+    )
 import System.FilePath (takeDirectory, takeFileName, (</>))
 
 import Data.ByteString qualified as BS
@@ -35,7 +41,7 @@ import System.Win32.File (MoveFileFlag, flushFileBuffers, moveFileEx)
 import System.Win32.Types (withHandleToHANDLE)
 #else
 import Control.Exception (bracket)
-import System.Directory (doesFileExist, renameFile)
+import System.Directory (doesFileExist, renameDirectory, renameFile)
 import System.Posix.IO (OpenMode (ReadOnly, WriteOnly), closeFd, defaultFileFlags, openFd)
 import System.Posix.Unistd (fileSynchronise)
 #endif
@@ -128,6 +134,27 @@ renameDurably replace from to = do
     if exists && not replace
         then ioError (userError ("already exists: " <> to))
         else renameFile from to >> syncDirectory (takeDirectory to)
+#endif
+
+
+{- | フォルダの下のすべてのファイルとフォルダをディスクへ同期する。自分で作ったばかりの、リンクを含まない木に使う
+（名前を変えて確定する前に呼ぶ）。
+-}
+syncTree :: FilePath -> IO ()
+syncTree dir = do
+    entries <- map (dir </>) <$> listDirectory dir
+    nested <- filterM doesDirectoryExist entries
+    traverse_ syncTree nested
+    _ <- overAll syncFile (filter (`notElem` nested) entries)
+    syncDirectory dir
+
+
+-- | フォルダの名前を変え、その変更を電源断の後にも残るようにする。@to@ が既にあれば置き換えない。
+renameDirectoryDurably :: FilePath -> FilePath -> IO ()
+#if defined(mingw32_HOST_OS)
+renameDirectoryDurably from to = moveFileEx from (Just to) moveFileWriteThrough
+#else
+renameDirectoryDurably from to = renameDirectory from to >> syncDirectory (takeDirectory to)
 #endif
 
 
