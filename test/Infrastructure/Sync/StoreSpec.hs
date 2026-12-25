@@ -13,7 +13,7 @@ import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..))
 import Data.Word (Word64)
 import Numeric.Natural (Natural)
-import System.Directory (createDirectoryIfMissing)
+import System.Directory (createDirectoryIfMissing, doesFileExist)
 import System.FilePath (takeDirectory, (</>))
 import Test.Hspec
 import Test.QuickCheck
@@ -73,6 +73,7 @@ import Infrastructure.IdGen (generateId)
 import Infrastructure.Store.Manifest (Manifest (..), loadManifest, saveManifest)
 import Infrastructure.Store.MergeAttestation (MergeAttestation (..), encodeMergeAttestation)
 import Infrastructure.Store.Object (objectPath)
+import Infrastructure.Store.StateCache (stateCachePath)
 import Infrastructure.Store.Tx
     ( LoadReport (..)
     , StoredBook (..)
@@ -821,6 +822,37 @@ spec = parallel $ around withTempDir do
             -- 除外した系列の Tx は正本に残る
             Map.member (txId (committedTx b)) (storedTxs stored) `shouldBe` True
             syncConflicts testKeys root testPeer `shouldReturn` Right Nothing
+        it "13.18 P-14 a cache that covers a branch excluded later gives the same book as a full replay" \_ ->
+            for_ [True, False] \keepsFirst -> withTempDir \inner -> do
+                h <- closingHistory
+                let
+                    txs = recordedTxs h
+                saveAll inner txs
+                a <- forkAccount 410 "5196" (historyState h)
+                tip <- lastOf "the saved Txs" txs
+                append inner [txId (fst tip)] (recorded a)
+                b <- forkAccount 411 "5195" (historyState h)
+                placeBranch inner (recorded b)
+                -- 二つの系列を含む状態が、解決の前にキャッシュに書かれている
+                diverged <- loaded inner
+                doesFileExist (stateCachePath inner) `shouldReturn` True
+                let
+                    (kept, dropped) = if keepsFirst then (a, b) else (b, a)
+                resolveConflict
+                    testKeys
+                    inner
+                    testPeer
+                    (declaredUser "owner")
+                    Nothing
+                    (txId (committedTx kept))
+                    "残す系列を選んだ"
+                    `shouldReturn` Right ()
+                cached <- loaded inner
+                full <- Tx.loadBookFull testKeys inner testPeer >>= either (fail . show) pure
+                storedState cached `shouldBe` storedState full
+                bookChart (storedState cached) `shouldBe` bookChart (committedState kept)
+                bookChart (storedState cached) `shouldNotBe` bookChart (committedState dropped)
+                bookChart (storedState diverged) `shouldNotBe` bookChart (storedState cached)
 
 
 -- | 失効の境界の判定に使う最小限の Tx（番号・作成者・Epoch・親の番号・イベント）。

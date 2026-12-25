@@ -59,6 +59,9 @@ import Support.AppFixtures (createRequest, draftRequest, purchaseContent)
 import Support.Fixtures (lastOf, mkId)
 import Support.History
 
+import Domain.Book.Account qualified as Account
+import Domain.Fact qualified as Fact
+
 
 type StoredTx = (TxHeader, [DomainEvent])
 
@@ -116,6 +119,31 @@ sharedBy state = do
     a <- fork 301 (recordOther "A") state
     b <- fork 302 (recordOther "B") state
     pure [stored a, stored b]
+
+
+-- | 残す系列を選んで解決する。
+resolving :: Word64 -> TxHeader -> [StoredTx] -> IO Merged
+resolving seed kept txs =
+    either (fail . show) pure (resolveBranches (historyEnv seed) (txId kept) "残す系列を選んだ" txs)
+
+
+-- | 保存した後の読込と同じ手順（線形化して再生する）。
+readAgain :: [StoredTx] -> IO BookState
+readAgain txs = do
+    lineage <- either (fail . show) pure (linearize (map fst txs))
+    let
+        events = Map.fromList [(txId header, es) | (header, es) <- txs]
+    either
+        (fail . show)
+        pure
+        ( replayHistory
+            [(header, Map.findWithDefault [] (txId header) events) | header <- lineageOrder lineage]
+        )
+
+
+-- | Tx の並びを除いた帳簿の内容（ここのテストが変えるもの）。
+contentsOf :: BookState -> (Fact.FactState, Account.ChartState)
+contentsOf state = (bookFacts state, bookChart state)
 
 
 -- | 系列の末端が記録すること（三つ以上の系列の統合の性質テスト）。
@@ -472,6 +500,24 @@ spec = do
                                 $ cover 20 together "conflicting"
                                 $ cover 20 (not together) "mergeable"
                                 $ together === or [conflicts (mergeOf [a, b]) | a : rest <- tails tips, b <- rest]
+
+    describe "13.18 FR-DST-011 9.11.7 解決は、選んだ系列の帳簿をそのまま残す" $ do
+        it "keeps exactly the chosen branch, whichever of three it is, and the book can be read again" $ do
+            (h, fact) <- base
+            branches <-
+                sequenceA
+                    [ stored <$> fork 300 (revising fact) (historyState h)
+                    , stored <$> fork 301 (retracting fact) (historyState h)
+                    , stored <$> fork 302 (addLeaf "5196") (historyState h)
+                    ]
+            for_ branches \(kept, events) -> do
+                let
+                    txs = baseTxs h <> branches
+                    alone = foldl' applyEvent (historyState h) events
+                resolved <- resolving 310 kept txs
+                reread <- readAgain (txs <> [(mergedTx resolved, [])])
+                contentsOf reread `shouldBe` contentsOf alone
+                contentsOf (mergedState resolved) `shouldBe` contentsOf alone
 
     describe "MG3 §6.5 統合した帳簿の検証で新しく Error になる" $ do
         it "reports only error findings that neither branch had" $ do

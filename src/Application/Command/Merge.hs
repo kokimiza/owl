@@ -239,23 +239,18 @@ resolveBranches env keep reason txs
             excludedSet =
                 Set.fromList (concatMap (toList . ancestorsOf txs) parents) `Set.difference` kept
             excluded = topoOrder txs excludedSet
-            base = firstOr keep parents
-            order =
-                topoOrder
-                    txs
-                    (kept `Set.difference` ancestorsOf txs base `Set.difference` excludedSet)
             header =
                 TxHeader {
                     txBook = book
                     , txId = txIdOf env
-                    , txLink = Resolves (keepParents parents keep) order excluded (T.strip reason)
+                    , txLink = Resolves (keepParents parents keep) [] excluded (T.strip reason)
                     , txActor = envActor env
                     , txRecordedAt = envRecordedAt env
                     }
         state <- replayAll (orderedHistory txs lineage <> [(header, [])])
         pure (Merged header state)
     where
-        -- 先頭の親は残す系列の末端にし、再生の土台を残す系列に置く
+        -- 先頭の親は残す系列の末端にし、再生の土台を残す系列に置く。土台のほかに再生する Tx はない
         keepParents parents keptTip = keptTip :| filter (/= keptTip) parents
 
 
@@ -397,7 +392,7 @@ orderedHistory txs lineage =
 replayAll :: History -> Either MergeError BookState
 replayAll txs = case linearize (map fst txs) of
     Right lineage -> either (Left . MergeReplayFailed) Right (replayHistory (orderedHistory txs lineage))
-    Left _ -> either (Left . MergeReplayFailed) Right (replayHistory txs)
+    Left errors -> Left (MergeLineage errors)
 
 
 -- | 親がすべて先に並ぶ順（同順位は Tx ID 順）。
