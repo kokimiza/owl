@@ -1819,7 +1819,11 @@ test-suite owl-test
         Interface.Presenter.Book.StatusSpec
         Interface.Presenter.Book.DoctorSpec
         Interface.Controller.Book.DoctorSpec
-        Interface.Controller.Book.OperateSpec
+        Interface.Controller.Book.Operate.CorrectSpec
+        Interface.Controller.Book.Operate.Fixture
+        Interface.Controller.Book.Operate.ImportSpec
+        Interface.Controller.Book.Operate.RecordSpec
+        Interface.Controller.Book.Operate.SettingSpec
         Interface.Controller.Book.ListingSpec
         Interface.Controller.Compliance.RecordsSpec
         Interface.Controller.Reporting.ChangesSpec
