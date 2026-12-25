@@ -12,7 +12,6 @@ module Infrastructure.Sync.Store
     , quarantineDir
     , attestationsDir
     , receiveObject
-    , beyondRevocation
     , promoteQuarantine
     , listQuarantine
     , discardQuarantine
@@ -73,6 +72,7 @@ import Data.UUID.Types qualified as UUID
 import Domain.Actor (policyAt)
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Book
+import Domain.Book.AuthoredTx (AuthorRefusal (..), judgeAuthor, judgeAuthorship)
 import Domain.Book.Merge
     ( ConflictReport
     , MergeError (..)
@@ -82,16 +82,14 @@ import Domain.Book.Merge
     , mergeBranches
     , resolveBranches
     )
+import Domain.Book.Revocation (beyondRevocation)
 import Domain.Book.State (recordTransaction)
 import Domain.Event (DomainEvent (..))
 import Domain.Membership
     ( Member
-    , MembershipEvent (..)
     , MembershipState
-    , Permission (..)
     , currentMember
     , findAllMembers
-    , hasPermissionAt
     , memberPeer
     , memberSigningKey
     , memberSigningKeyBytes
@@ -111,6 +109,7 @@ import Infrastructure.ActorValidation
 import Infrastructure.Codec
     ( TxBody (..)
     , approvalDigest
+    , authoredTx
     , canonicalJson
     , decodeTxBody
     , encodeTxBody
@@ -560,95 +559,6 @@ data CandidateKind
     deriving stock (Eq, Show)
 
 
-{- | 失効・停止の境界（6.22.2・6.25.6 の AU4、DEC-043）。正本の Tx（@canonical@）と今回昇格しようとする Tx（@candidates@）から、
-候補のうち受け入れられない Tx の ID を返す。
-
-失効した端末・停止した利用者・停止したパスキーに頼る Tx で、失効・停止を記録した Tx の Epoch 以下の Epoch を名乗るものは、
-その記録の Tx の祖先にあるか、別の失効していない端末の Tx の祖先にあるときだけ受け入れる。Epoch は書いた端末が選べる値で、
-それだけでは失効・停止の後に作られた Tx と見分けられないため。書いた端末自身の後の Tx は裏書きに数えない。
--}
-beyondRevocation :: [TxBody] -> [TxBody] -> Set (Id 'KTx)
-beyondRevocation canonical candidates =
-    Set.fromList
-        [ txId (bodyHeader tx)
-        | tx <- candidates
-        , revocation <- concatMap (\subject -> Map.findWithDefault [] subject revocations) (subjectsOf tx)
-        , txId (bodyHeader tx) /= txId (bodyHeader revocation)
-        , bodyEpoch tx <= bodyEpoch revocation
-        , not (txId (bodyHeader tx) `Set.member` ancestorsOf [revocation])
-        , not (vouchedFor tx)
-        ]
-    where
-        everything = canonical <> candidates
-        byId = Map.fromList [(txId (bodyHeader tx), tx) | tx <- everything]
-        -- 失効・停止されたものごとの、それを記録した Tx
-        revocations =
-            Map.fromListWith
-                (<>)
-                [ (subject, [tx])
-                | tx <- everything
-                , subject <- concatMap revokedBy (bodyEvents tx)
-                ]
-        revokedBy = \case
-            MembershipEvent (PeerRevoked (Id revoked) _) -> [RevokedPeerOf revoked]
-            -- 復旧は、新しい Owner 以外のすべての端末を失効させる（復旧を書いた既存の端末も含む。6.22.2）
-            MembershipEvent (OwnerRecovered (Id owner) _ _ _) ->
-                [RevokedPeerOf author | author <- Set.toList authors, author /= owner]
-            ActorEvent (ActorRegistry.ActorRetired actor _) -> [RetiredActorOf actor]
-            ActorEvent (ActorRegistry.CredentialRevoked _ credential _) -> [RevokedCredentialOf credential]
-            ActorEvent (ActorRegistry.ActorCredentialsReset _ credentials) -> map RevokedCredentialOf credentials
-            _ -> []
-        authors = Set.fromList (map bodyPeer everything)
-        -- Tx が頼る端末・利用者・パスキー。名乗り（'Declared'）は本人確認を持たないので対象外
-        subjectsOf tx =
-            RevokedPeerOf (bodyPeer tx) : case txActor (bodyHeader tx) of
-                User (Registered actor) -> [RetiredActorOf actor]
-                User (SignedIn actor session) ->
-                    RetiredActorOf actor
-                        : [RevokedCredentialOf credential | Just credential <- [Map.lookup session sessionCredentials]]
-                User (Approved actor evidence) ->
-                    [RetiredActorOf actor, RevokedCredentialOf (ActorRegistry.evidenceCredential evidence)]
-                _ -> []
-        sessionCredentials =
-            Map.fromList
-                [ ( ActorRegistry.termsSession (ActorRegistry.sessionTerms start)
-                  , ActorRegistry.evidenceCredential (ActorRegistry.sessionEvidence start)
-                  )
-                | tx <- everything
-                , ActorEvent (ActorRegistry.ActorSignedIn start) <- bodyEvents tx
-                ]
-        -- 失効していない端末ごとの、その端末の Tx が基にしている Tx（裏書き）
-        vouchedBy =
-            Map.map
-                ancestorsOf
-                ( Map.fromListWith
-                    (<>)
-                    [(bodyPeer tx, [tx]) | tx <- everything, not (Map.member (RevokedPeerOf (bodyPeer tx)) revocations)]
-                )
-        vouchedFor tx =
-            or
-                [ txId (bodyHeader tx) `Set.member` seen
-                | (voucher, seen) <- Map.toList vouchedBy
-                , voucher /= bodyPeer tx
-                ]
-        -- 親をたどって到達できる Tx（自分自身は含めない）
-        ancestorsOf starts = go Set.empty (concatMap parentsOf starts)
-            where
-                go seen [] = seen
-                go seen (next : rest)
-                    | next `Set.member` seen = go seen rest
-                    | otherwise = go (Set.insert next seen) (maybe [] parentsOf (Map.lookup next byId) <> rest)
-        parentsOf = Map.keys . bodyParents
-
-
--- | 失効・停止の対象（'beyondRevocation'）。
-data Revoked
-    = RevokedPeerOf UUID
-    | RetiredActorOf ActorRegistry.ActorId
-    | RevokedCredentialOf ActorRegistry.CredentialId
-    deriving stock (Eq, Ord)
-
-
 {- | Quarantine のすべてを検証し、合格したものを親から順に正本へ移す。
 分岐の統合は、受信が落ち着いてから 'mergeIfPossible' で判断する（9.11.7）。
 
@@ -698,8 +608,8 @@ promoteOnce keys root peer adopting = do
                     -- 失効の境界の外にある、失効した端末の Tx（6.22.2、DEC-043）
                     beyond =
                         beyondRevocation
-                            (map stxBody (Map.elems (storedTxs stored)))
-                            [stxBody tx | (_, Candidate _ _ (CandidateTx tx)) <- accepted]
+                            (map (authoredTx . stxBody) (Map.elems (storedTxs stored)))
+                            [authoredTx (stxBody tx) | (_, Candidate _ _ (CandidateTx tx)) <- accepted]
                     outside = \case
                         Candidate _ _ (CandidateTx tx) -> txId (bodyHeader (stxBody tx)) `Set.member` beyond
                         _ -> False
@@ -843,9 +753,9 @@ classifyTx book stored q bytes v = case decodeTxBody (verifiedBody v) of
                 Left EquivocationReason
             | isJust (Map.lookup (txId header) (storedTxs stored)) =
                 Right (Candidate (quarantinedObject q) bytes CandidateDuplicate)
-            | otherwise = case membershipCheck stored (stxBody received) of
-                Just reason -> Left reason
-                Nothing -> Right (Candidate (quarantinedObject q) bytes (CandidateTx received))
+            | otherwise = case judgeAuthorship (membershipOf stored) (authoredTx (stxBody received)) of
+                Left refusal -> Left (refusedAuthor refusal)
+                Right () -> Right (Candidate (quarantinedObject q) bytes (CandidateTx received))
             where
                 header = bodyHeader (stxBody received)
 
@@ -858,7 +768,8 @@ classifyAttestation stored q bytes body =
         Right a
             | Just (attestedBook a) /= storedBookId stored -> Left ForeignRepository
             | attestingPeer a == UUID.nil -> Left InvalidSignature
-            | Just reason <- memberCheck stored (attestingPeer a) (attestingEpoch a) -> Left reason
+            | Left refusal <- judgeAuthor (membershipOf stored) (Id (attestingPeer a)) (attestingEpoch a) ->
+                Left (refusedAuthor refusal)
             | contradicts a -> Left SchemaViolation
             | otherwise -> Right (Candidate (quarantinedObject q) bytes CandidateAttestation)
     where
@@ -867,34 +778,16 @@ classifyAttestation stored q bytes body =
             maybe False ((/= attestedDigest a) . stxDigest) (Map.lookup (attestedMerge a) (storedTxs stored))
 
 
-memberCheck :: StoredBook -> UUID -> Epoch -> Maybe QuarantineReason
-memberCheck stored author epoch
-    | membershipOrganization membership == Nothing = Nothing
-    | epoch > membershipEpoch membership = Just AwaitingMembership
-    | isJust (validAt (Id author) epoch membership) = Nothing
-    | otherwise = Just RevokedPeer
-    where
-        membership = bookMembership (storedState stored)
+membershipOf :: StoredBook -> MembershipState
+membershipOf = bookMembership . storedState
 
 
-membershipCheck :: StoredBook -> TxBody -> Maybe QuarantineReason
-membershipCheck stored tx = case txLink (bodyHeader tx) of
-    Merges _ _ -> Nothing
-    _ -> case memberCheck stored (bodyPeer tx) (bodyEpoch tx) of
-        Just reason -> Just reason
-        Nothing
-            | membershipOrganization membership /= Nothing
-            , not (hasPermissionAt (Id (bodyPeer tx)) required (bodyEpoch tx) membership) ->
-                Just Unauthorized
-            | otherwise -> Nothing
-    where
-        membership = bookMembership (storedState stored)
-        required
-            | isMembershipOnly tx = ManageMembership
-            | otherwise = WriteAccounting
-        isMembershipOnly t =
-            not (null (bodyEvents t))
-                && all (\case MembershipEvent _ -> True; _ -> False) (bodyEvents t)
+-- | 書いた端末を認められない理由の、隔離の理由への対応。
+refusedAuthor :: AuthorRefusal -> QuarantineReason
+refusedAuthor = \case
+    EpochNotReached -> AwaitingMembership
+    NotAMember -> RevokedPeer
+    NotPermitted -> Unauthorized
 
 
 {- | 親がそろったものから順に昇格する。検証に落ちたものは理由を、親待ちのものはそのまま返す。

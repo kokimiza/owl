@@ -11,23 +11,13 @@ where
 
 import Control.Monad (foldM)
 import Data.Bifunctor (first)
-import Data.Foldable (toList, traverse_)
+import Data.Foldable (for_, toList)
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
-import Data.Maybe (isJust)
 
 import Application.Command.Env
 import Application.Command.Error
-import Domain.Actor.Approval
-    ( ActorClaim (..)
-    , Operation (..)
-    , approvedActor
-    , approvedEpoch
-    , approvedIsVerified
-    , authorizeOperation
-    )
-import Domain.Actor.Registry (ActorError (..), ApprovalFlaw (..), ApprovalPolicy (..), policyAt)
 import Domain.Book
-    ( BookCommand (..)
+    ( BookCommand
     , BookError (..)
     , BookState
     , TxHeader (..)
@@ -40,25 +30,30 @@ import Domain.Book
     , bookMembership
     , decide
     )
+import Domain.Book.Authorization (authorizeOwnRecord)
 import Domain.Book.Settings (BookEvent (..), BookId, bookId)
-import Domain.Closing (ClosingCommand (..))
 import Domain.Event (DomainEvent (..))
-import Domain.Membership (MembershipCommand (..), membershipEpoch)
-import Domain.Shared.Actor (Actor (..))
+import Domain.Membership (membershipEpoch)
 
 
 commitCommands :: CommandEnv -> BookState -> NonEmpty BookCommand -> Either AppError (Committed ())
 commitCommands env state commands = do
-    checkApproval env state commands
     (_, reversed) <- first Rejected (foldM step (state, []) (toList commands))
     planned <- maybe (Left NothingToRecord) Right (nonEmpty (reverse reversed))
     book <- maybe (Left (Rejected [])) Right (bookOf planned)
+    let
+        link = maybe Genesis Follows (bookHead state)
+        epoch = membershipEpoch (bookMembership state)
+    -- 本人確認を求める操作の権限を、Tx を確定する唯一の入口で確かめる（6.25.5）
+    for_ (bookActors state) \registry ->
+        first (Rejected . map BookActorError) $
+            authorizeOwnRecord (envDraft env) registry epoch (envActor env) link planned (envApproval env)
     let
         header =
             TxHeader {
                 txBook = book
                 , txId = txIdOf env
-                , txLink = maybe Genesis Follows (bookHead state)
+                , txLink = link
                 , txActor = envActor env
                 , txRecordedAt = envRecordedAt env
                 }
@@ -83,68 +78,3 @@ createdBook planned = case [bookId book | BookEvent (BookCreated book) <- toList
 -- | 確定後の状態から応答を作る（表示形式は確定後の帳簿内で一意になるように決める）。
 respond :: Committed () -> (BookState -> r) -> Committed r
 respond committed make = make (committedState committed) <$ committed
-
-
-{- | 本人確認を求める操作の権限を、Tx を確定する唯一の入口で確かめる（6.25.5）。
-
-下書き（'envDraft'）では対象を決めるためだけに通し、確定では検証済みの承認が
-なければ拒否する。本人確認ができないときに承認なしの確定へ切り替えない（AU5）。
-利用者の登録簿の操作は 'Domain.Actor.decide' が判定する。
--}
-checkApproval :: CommandEnv -> BookState -> NonEmpty BookCommand -> Either AppError ()
-checkApproval env state commands = case bookActors state of
-    Nothing -> Right ()
-    Just registry
-        | envDraft env -> traverse_ (draftOperation . operationOf) (toList commands)
-        | otherwise -> do
-            case envApproval env of
-                Just by
-                    | not (approvedIsVerified by) ->
-                        Left (Rejected [BookActorError ApprovalMissing])
-                    | approvedEpoch by /= epoch ->
-                        Left (Rejected [BookActorError (ApprovalInvalid OtherEpoch)])
-                _ -> Right ()
-            traverse_ checkOperation (toList commands)
-        where
-            epoch = membershipEpoch (bookMembership state)
-            -- 下書き：まだ承認がないことだけを見逃す。役割の足りない利用者は、確認を求める前に断る
-            draftOperation = \case
-                Nothing -> Right ()
-                Just operation -> case authorizeOperation registry epoch operation (envApproval env) of
-                    Left [ApprovalMissing] | isJust (envApproval env) -> Right ()
-                    result -> first (Rejected . map BookActorError) result
-            checkOperation command = case operationOf command of
-                Nothing -> Right ()
-                Just operation -> do
-                    first
-                        (Rejected . map BookActorError)
-                        (authorizeOperation registry epoch operation (envApproval env))
-                    -- 主体は承認した利用者でなければならない（方針が求めるとき）
-                    case (policyAt epoch registry, envActor env, envApproval env) of
-                        (ApprovalOptional, _, _) -> Right ()
-                        (_, User (Approved actor _), Just by)
-                            | actor == approvedActor by -> Right ()
-                        _ ->
-                            Left
-                                ( Rejected
-                                    [BookActorError ApprovalMissing]
-                                )
-
-
--- | コマンドが本人確認を求める操作かどうか（6.25.5）。
-operationOf :: BookCommand -> Maybe Operation
-operationOf = \case
-    WriteMembership _ command -> case command of
-        InvitePeer {} -> Just PeerAdministration
-        AddPeer {} -> Just PeerAdministration
-        ChangePeerRole {} -> Just PeerAdministration
-        RevokePeer {} -> Just PeerAdministration
-        RecordDataKeyRotation {} -> Just DataKeyRotation
-        _ -> Nothing
-    WriteClosing _ command -> case command of
-        ClosePeriod {} -> Just PeriodClosing
-        CloseYear {} -> Just PeriodClosing
-        ReopenClose {} -> Just PeriodClosing
-    AdoptPolicy _ -> Just AccountingPolicyChange
-    Redact _ -> Just Redaction
-    _ -> Nothing

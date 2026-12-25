@@ -80,17 +80,14 @@ import Data.Text qualified as T
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Actor.Registry (PasskeyEvidence)
 import Domain.Book
+import Domain.Book.AuthoredTx (isMembershipAuthorized)
 import Domain.Book.State (recordTransaction)
 import Domain.Event (DomainEvent (..))
 import Domain.Membership
     ( MembershipEvent (..)
-    , Permission (..)
-    , hasPermissionAt
     , membershipDataKeyVersion
     , membershipEpoch
     , membershipOrganization
-    , validAt
-    , verifyOwnerRecovery
     )
 import Domain.Redaction (RedactedValue (..), RedactionEvent (..))
 import Domain.Shared.Actor (Actor (..))
@@ -99,6 +96,7 @@ import Domain.Shared.Id (Id (..), Kind (KTx))
 import Infrastructure.ActorValidation (validateActorTx)
 import Infrastructure.Codec
     ( TxBody (..)
+    , authoredTx
     , canonicalJson
     , decodeTxBody
     , encodeTxBodyWithProofs
@@ -784,7 +782,9 @@ assemble cached book table own seen rollback left = do
                         Nothing -> replayTransaction h [] state
                         Just stored -> do
                             ancestor <- ancestorState state h
-                            validateMembershipTx ancestor (stxBody stored)
+                            unless
+                                (isMembershipAuthorized (bookMembership ancestor) (authoredTx (stxBody stored)))
+                                (Left MembershipTxRejected)
                             validateActorForLoad ancestor stored
                             replayTransaction h (bodyEvents (stxBody stored)) state
                 -- 分岐していないときは再生中の状態がそのまま祖先。
@@ -853,38 +853,6 @@ validateActorForLoad state stored =
 -- | 証拠のダイジェストの対象。証拠のない Tx では使わない値で、証拠と一致することはない。
 challengeValue :: StoredTx -> Value
 challengeValue = fromMaybe Aeson.Null . stxChallenge
-
-
-{- | Membership のイベントの作者を確かめる（6.22.3、FR-MEM-005）。
-変更は、その Tx の Epoch で ManageMembership を持っていた端末の署名でなければならない。
-署名そのものは Envelope の検証で確かめている。組織の作成は最初の Tx にだけ現れる。
--}
-validateMembershipTx :: BookState -> TxBody -> Either TransactionError ()
-validateMembershipTx state body = traverse_ checkEvent (bodyEvents body)
-    where
-        membership = bookMembership state
-        author = Id (bodyPeer body)
-        epoch = bodyEpoch body
-        checkEvent = \case
-            MembershipEvent event -> case event of
-                OrganizationCreated {}
-                    | membershipOrganization membership == Nothing -> Right ()
-                    | otherwise -> Left (MembershipTxRejected)
-                OwnerRecovered peer signing exchange signature
-                    | verifyOwnerRecovery membership peer signing exchange signature -> Right ()
-                    | otherwise -> Left (MembershipTxRejected)
-                DataKeyRotated _
-                    | epoch <= membershipEpoch membership
-                    , Just _ <- validAt author epoch membership ->
-                        Right ()
-                    | otherwise -> Left (MembershipTxRejected)
-                _
-                    | epoch <= membershipEpoch membership
-                    , hasPermissionAt author ManageMembership epoch membership ->
-                        Right ()
-                    | otherwise ->
-                        Left (MembershipTxRejected)
-            _ -> Right ()
 
 
 -- | 末端から親をたどって到達できる Tx（表にない親はたどらない）。

@@ -2,6 +2,7 @@ module Domain.ActorSpec (spec) where
 
 import Data.Either (isRight)
 import Data.Foldable (foldlM, traverse_)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..), addUTCTime)
 import Data.Word (Word8)
@@ -13,6 +14,11 @@ import Data.Text qualified as T
 
 import Domain.Actor
 import Domain.Actor.Assertion (PasskeyAssertion (..))
+import Domain.Book.Authorization (authorizeOwnRecord, operationsIn)
+import Domain.Book.Transaction (TxLink (..))
+import Domain.Event (DomainEvent (MembershipEvent))
+import Domain.Membership (MembershipEvent (DataKeyRotated))
+import Domain.Shared.Actor (Actor (User), declaredUser)
 import Domain.Shared.Digest (Digest, HashPurpose (..), sha256Text)
 import Domain.Shared.Epoch (Epoch (..), nextEpoch)
 import Support.Fixtures (mkId, reason, shouldAccept, shouldRejectWith)
@@ -281,6 +287,40 @@ spec = do
 
         it "どの操作も Owner は行える" $
             all ((Owner `elem`) . requiredRoles) [minBound .. maxBound] `shouldBe` True
+
+    describe "記録に要る本人確認（6.25.5）" $ do
+        let
+            -- 鍵の更新（Owner だけ）を含む、分岐の解決（Owner と Member）
+            link = Resolves (mkId 1 :| [mkId 2]) [] [mkId 2] "残す系列を選んだ"
+            events = [MembershipEvent (DataKeyRotated 2)]
+            own draft reg actor = authorizeOwnRecord draft reg e5 actor
+
+        it "AU5 記録のイベントと親子関係の両方から、承認の要る操作を求める" $ do
+            operationsIn link events `shouldBe` [BranchResolution, DataKeyRotation]
+            operationsIn (Follows (mkId 1)) (events <> events) `shouldBe` [DataKeyRotation]
+            operationsIn (Follows (mkId 1)) [] `shouldBe` []
+
+        it "AU5 下書きでも、含まれる操作のどれかに役割が足りなければ、確認を求める前に断る" $
+            withRegistry required $ \reg -> do
+                let
+                    draftOf who = own True reg (declaredUser "x") link events (draftApproval reg e5 who)
+                draftOf bob `shouldRejectWith` ApproverNotPermitted bob
+                draftOf alice `shouldBe` Right ()
+
+        it "AU5 確定では、検証していない承認も、承認した利用者と違う主体も受け付けない" $
+            withRegistry required $ \reg -> do
+                let
+                    verified = ctxApproval (approvedBy reg alice 1 (ctxAt e5))
+                    as claim = own False reg (User claim) link events
+                as (Approved alice (evidenceOf 1)) verified `shouldBe` Right ()
+                as (Approved alice (evidenceOf 1)) (draftApproval reg e5 alice) `shouldRejectWith` ApprovalMissing
+                as (Approved bob (evidenceOf 2)) verified `shouldRejectWith` ApprovalMissing
+                as (Declared "alice") verified `shouldRejectWith` ApprovalMissing
+                as (Approved alice (evidenceOf 1)) Nothing `shouldRejectWith` ApprovalMissing
+
+        it "FR-ACT-005 承認を求める操作のない記録は、承認なしで確定できる" $
+            withRegistry required $ \reg ->
+                own False reg (declaredUser "x") (Follows (mkId 1)) [] Nothing `shouldBe` Right ()
 
     describe "記録の主体（6.25.2・6.25.3）" $ do
         it "AU6 FR-ACT-003 主体の段は Declared < Registered < SignedIn < Approved" $

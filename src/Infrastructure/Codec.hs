@@ -21,6 +21,7 @@ module Infrastructure.Codec
     ( Stored (..)
     , parseStored
     , TxBody (..)
+    , authoredTx
     , encodeTxBody
     , encodeTxBodyWithProofs
     , decodeTxBody
@@ -71,6 +72,7 @@ import Data.UUID.Types qualified as UUID
 
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Book (BookState, TxHeader (..), TxLink (..))
+import Domain.Book.AuthoredTx (AuthoredTx (..))
 import Domain.Book.Merge.Identity (mergeRule)
 import Domain.Event (DomainEvent)
 import Domain.Shared.Change (ChangeCategory)
@@ -180,6 +182,18 @@ data TxBody = TxBody {
     , bodyMigratedFrom :: Maybe TxDigest
     }
     deriving stock (Eq, Show)
+
+
+-- | 記録の権限と失効の境界の判断に渡す形。
+authoredTx :: TxBody -> AuthoredTx
+authoredTx body =
+    AuthoredTx {
+        authoredHeader = bodyHeader body
+        , authoredParents = Map.keysSet (bodyParents body)
+        , authoredBy = Id (bodyPeer body)
+        , authoredEpoch = bodyEpoch body
+        , authoredEvents = bodyEvents body
+        }
 
 
 -- | Tx の body を作る。親の 'TxDigest' は @digestOf@ で引く。引けない親があれば、その ID を返す（作らない）。

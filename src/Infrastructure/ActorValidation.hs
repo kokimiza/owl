@@ -16,7 +16,6 @@ where
 
 import Data.Aeson (Value)
 import Data.Containers.ListUtils (nubOrd)
-import Data.Foldable (traverse_)
 import Data.List (sort)
 
 import Domain.Actor
@@ -25,12 +24,10 @@ import Domain.Actor
     , ActorError
     , ActorEvent (..)
     , NewCredential (..)
-    , Operation (..)
     , SessionStart (..)
     , SessionTerms (..)
     , actorId
     , applyEvent
-    , authorizeOperation
     , credentialId
     , credentialKey
     , decide
@@ -46,6 +43,7 @@ import Domain.Actor
     , verifyClaim
     )
 import Domain.Actor.Approval (ActorClaim (..), ClaimContext (..))
+import Domain.Book.Authorization (authorizeRecord)
 import Domain.Book.State (BookState, bookActors, bookMembership)
 import Domain.Book.Transaction (TxHeader (..), TxLink (..))
 import Domain.Event (DomainEvent (..))
@@ -171,16 +169,7 @@ validateActorTx ancestor value body = case txLink header of
                         }
             replayCommands context registry commands actorEvents
             -- 他の集約の承認必須の操作（6.25.5）。
-            traverse_
-                ( \operation ->
-                    mapLeft classifyOperation $
-                        authorizeOperation registry epoch operation approval
-                )
-                (operationsOf body)
-            -- 承認があっても、主体が承認した利用者でなければ受け付けない。
-            case (txActor header, approval) of
-                (User (Approved _ _), Just _) -> Right ()
-                _ -> Right ()
+            mapLeft classifyOperation (authorizeRecord registry epoch (txLink header) events approval)
 
         rootSigned = any recoveryValid events
             where
@@ -319,30 +308,6 @@ validateActorTx ancestor value body = case txLink header of
                 isSession = \case
                     ActorDomain.SessionInvalid _ -> True
                     _ -> False
-
-
--- | Tx のイベント・リンクから、承認を求める操作を求める（6.25.5）。
-operationsOf :: TxBody -> [Operation]
-operationsOf body =
-    nubOrd $
-        [ operation
-        | event <- bodyEvents body
-        , Just operation <- [operationOf event]
-        ]
-            <> [BranchResolution | Resolves _ _ _ _ <- [txLink (bodyHeader body)]]
-    where
-        operationOf = \case
-            MembershipEvent event -> case event of
-                PeerInvited {} -> Just PeerAdministration
-                PeerAdded {} -> Just PeerAdministration
-                PeerRoleChanged {} -> Just PeerAdministration
-                PeerRevoked {} -> Just PeerAdministration
-                DataKeyRotated _ -> Just DataKeyRotation
-                _ -> Nothing
-            ClosingEvent _ -> Just PeriodClosing
-            PolicyEvent _ -> Just AccountingPolicyChange
-            RedactionEvent _ -> Just Redaction
-            _ -> Nothing
 
 
 mapLeft :: (e -> f) -> Either e a -> Either f a

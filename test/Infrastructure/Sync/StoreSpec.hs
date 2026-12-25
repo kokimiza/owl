@@ -12,7 +12,6 @@ import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..))
 import Data.Word (Word64)
-import Numeric.Natural (Natural)
 import System.Directory (createDirectoryIfMissing, doesFileExist)
 import System.FilePath (takeDirectory, (</>))
 import Test.Hspec
@@ -40,7 +39,6 @@ import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
-import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
@@ -51,24 +49,14 @@ import Application.Command.Fact.RecordFact (recordFact)
 import Application.Port.Chart.AddAccount
 import Application.Port.Fact.RecordFact
 import Application.Port.Resolve.Input (FactContentRequest (..))
-import Domain.Actor.Approval (ActorClaim (..))
-import Domain.Actor.Registry
-    ( ActorEvent (..)
-    , PasskeyEvidence (..)
-    , SessionStart (..)
-    , SessionTerms (..)
-    , mkCredentialId
-    )
 import Domain.Book hiding (createBook)
 import Domain.Event (DomainEvent (..))
 import Domain.Fact (InitialFactStatus (..))
-import Domain.Membership (MembershipEvent (..), mkMemberExchangeKey, mkMemberSigningKey)
 import Domain.Shared.Actor (Actor (..), declaredUser)
 import Domain.Shared.Digest (TxDigest, sha256Text)
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..), Kind (KTx))
-import Domain.Shared.Reason (mkReason)
-import Infrastructure.Codec (TxBody (..), encodeTxBody)
+import Infrastructure.Codec (encodeTxBody)
 import Infrastructure.IdGen (generateId)
 import Infrastructure.Store.Manifest (Manifest (..), loadManifest, saveManifest)
 import Infrastructure.Store.MergeAttestation (MergeAttestation (..), encodeMergeAttestation)
@@ -83,7 +71,7 @@ import Infrastructure.Store.Tx
     )
 import Infrastructure.Sync.Store
 import Support.AppFixtures (createRequest, purchaseContent)
-import Support.Fixtures (assured, expectJust, lastOf, mkId)
+import Support.Fixtures (expectJust, lastOf, mkId)
 import Support.History (History (..), closingHistory, commit, historyEnv, recording)
 import Support.Store (otherPeer, registerTestKeys, sealObject, sealTx, testKeys, testPeer)
 import Support.TempDir (copyDirectory, withTempDir)
@@ -278,145 +266,6 @@ spec = parallel $ around withTempDir do
                                     .&&. (promotedB === length txs - 1)
             result `shouldSatisfy` isSuccess
 
-    describe "FR-MEM-003 DEC-043 失効の境界（6.22.2）" do
-        let
-            revoked = UUID.fromWords64 0x0196000000007000 0x8000000000000a01
-            owner = UUID.fromWords64 0x0196000000007000 0x8000000000000a02
-            other = UUID.fromWords64 0x0196000000007000 0x8000000000000a03
-            reason = assured (either (const Nothing) Just (mkReason "端末の紛失"))
-            revoke = MembershipEvent (PeerRevoked (Id revoked) reason)
-            -- 共通の祖先（帳簿の作成）
-            genesis = revocationTx 1 owner 1 [] []
-            -- 失効させた端末が知っていた、失効した端末の Tx
-            known = revocationTx 2 revoked 1 [1] []
-            revocation = revocationTx 4 owner 1 [2] [revoke]
-            -- 失効を知らずに（あるいは知っていて）古い Epoch で書いた Tx
-            afterwards = revocationTx 5 revoked 1 [2] []
-            ids = Set.fromList . map (mkId @'KTx)
-        it
-            "refuses a revoked device's Tx that neither the revocation nor a valid device has seen, even if relayed"
-            \_ ->
-                beyondRevocation [genesis, known, revocation] [afterwards] `shouldBe` ids [5]
-        it "accepts a revoked device's Tx that the revocation has as an ancestor" \_ ->
-            beyondRevocation [genesis] [known, revocation] `shouldBe` Set.empty
-        it
-            "accepts a revoked device's Tx that the revocation has as an ancestor, even after the revoking device is revoked itself"
-            \_ -> do
-                let
-                    -- 失効させた端末が Epoch 2 で失効を記録し、後に Epoch 1 の別の端末に失効させられた
-                    laterRevocation = revocationTx 4 owner 2 [2] [revoke]
-                    demotion = revocationTx 7 other 1 [1] [MembershipEvent (PeerRevoked (Id owner) reason)]
-                beyondRevocation [genesis, demotion] [known, laterRevocation] `shouldBe` Set.empty
-        it "accepts a revoked device's Tx that another valid device has built on" \_ ->
-            beyondRevocation [genesis, known, revocation] [afterwards, revocationTx 6 other 1 [5] []]
-                `shouldBe` Set.empty
-        it "does not count a Tx by the revoked device itself as building on it" \_ ->
-            beyondRevocation [genesis, known, revocation] [afterwards, revocationTx 6 revoked 1 [5] []]
-                `shouldBe` ids [5, 6]
-        it "applies when the revocation arrives in the same batch" \_ ->
-            beyondRevocation [genesis, known] [revocation, afterwards] `shouldBe` ids [5]
-        it "leaves Tx of devices that were not revoked alone" \_ ->
-            beyondRevocation [genesis, known, revocation] [revocationTx 6 other 1 [1] []] `shouldBe` Set.empty
-        it "leaves Tx from after a re-registration (a later Epoch) to the Epoch check" \_ ->
-            beyondRevocation [genesis, known, revocation] [revocationTx 6 revoked 3 [4] []] `shouldBe` Set.empty
-        it
-            "judges a recovery as revoking every device but the new owner, the device that wrote it included"
-            \_ -> do
-                let
-                    recoveredBy author =
-                        revocationTx
-                            4
-                            author
-                            1
-                            [2]
-                            [ MembershipEvent
-                                ( OwnerRecovered
-                                    (Id owner)
-                                    (assured (mkMemberSigningKey (BS.replicate 32 1)))
-                                    (assured (mkMemberExchangeKey (BS.replicate 32 2)))
-                                    BS.empty
-                                )
-                            ]
-                -- 新しい Owner 自身が書いた復旧：Owner の続きの Tx は失効の対象外
-                beyondRevocation [genesis, known, recoveredBy owner] [afterwards, revocationTx 6 owner 1 [1] []]
-                    `shouldBe` ids [5]
-                -- 既存の端末が書いた復旧：その端末も失効する（6.22.2 の復旧）
-                beyondRevocation [genesis, known, recoveredBy other] [afterwards, revocationTx 6 other 1 [1] []]
-                    `shouldBe` ids [5, 6]
-    describe "AU4 FR-ACT-002 FR-ACT-004 DEC-043 利用者・パスキーの停止の境界（6.25.6）" do
-        let
-            device = UUID.fromWords64 0x0196000000007000 0x8000000000000b01
-            owner = UUID.fromWords64 0x0196000000007000 0x8000000000000b02
-            witness = UUID.fromWords64 0x0196000000007000 0x8000000000000b03
-            retired = mkId 700
-            colleague = mkId 701
-            stolen = assured (mkCredentialId "stolen-passkey")
-            kept = assured (mkCredentialId "kept-passkey")
-            reason = assured (either (const Nothing) Just (mkReason "退職"))
-            evidence credential = PasskeyEvidence credential "" "" ""
-            as claim tx = tx {bodyHeader = (bodyHeader tx) {txActor = User claim}}
-            genesis = revocationTx 1 owner 1 [] []
-            -- 停止を記録した端末が受け取っていた、停止された利用者の Tx
-            known = as (Registered retired) (revocationTx 2 device 1 [1] [])
-            retirement = revocationTx 4 owner 1 [2] [ActorEvent (ActorRetired retired reason)]
-            -- 有効な端末が、停止を知りながら古い Epoch で書いた Tx
-            backdated claim = as claim (revocationTx 5 device 1 [2] [])
-            ids = Set.fromList . map (mkId @'KTx)
-        it "refuses a retired actor's Tx at an Epoch before the retirement that no one else has seen" \_ ->
-            beyondRevocation [genesis, known, retirement] [backdated (Registered retired)] `shouldBe` ids [5]
-        it "refuses a Tx approved by a retired actor in the same way" \_ ->
-            beyondRevocation [genesis, known, retirement] [backdated (Approved retired (evidence kept))]
-                `shouldBe` ids [5]
-        it "accepts a retired actor's Tx that the retirement has as an ancestor" \_ ->
-            beyondRevocation [genesis] [known, retirement] `shouldBe` Set.empty
-        it "accepts a retired actor's Tx that another valid device has built on" \_ ->
-            beyondRevocation
-                [genesis, known, retirement]
-                [backdated (Registered retired), revocationTx 6 witness 1 [5] []]
-                `shouldBe` Set.empty
-        it "does not count a later Tx of the same device as building on it" \_ ->
-            beyondRevocation
-                [genesis, known, retirement]
-                [backdated (Registered retired), revocationTx 6 device 1 [5] []]
-                `shouldBe` ids [5]
-        it "accepts the retirement itself even when the retired actor records it" \_ ->
-            beyondRevocation [genesis, known] [as (Registered retired) retirement] `shouldBe` Set.empty
-        it "refuses a Tx approved with a revoked passkey while its actor stays active" \_ -> do
-            let
-                revocation = revocationTx 4 owner 1 [2] [ActorEvent (CredentialRevoked colleague stolen reason)]
-            beyondRevocation [genesis, known, revocation] [backdated (Approved colleague (evidence stolen))]
-                `shouldBe` ids [5]
-            beyondRevocation [genesis, known, revocation] [backdated (Approved colleague (evidence kept))]
-                `shouldBe` Set.empty
-        it "refuses a Tx of a session started with a revoked passkey" \_ -> do
-            let
-                session = mkId 800
-                terms =
-                    SessionTerms
-                        session
-                        colleague
-                        (mkId 900)
-                        (Id device)
-                        (UTCTime (fromGregorian 2027 1 1) 0)
-                        (UTCTime (fromGregorian 2027 1 1) 3600)
-                        (Epoch 1)
-                signedIn = revocationTx 3 device 1 [2] [ActorEvent (ActorSignedIn (SessionStart terms (evidence stolen)))]
-                revocation = revocationTx 4 owner 1 [3] [ActorEvent (CredentialRevoked colleague stolen reason)]
-                inSession = as (SignedIn colleague session) (revocationTx 5 device 1 [3] [])
-            beyondRevocation [genesis, known, signedIn, revocation] [inSession] `shouldBe` ids [5]
-        it "treats a reset of the passkeys as revoking each of them" \_ -> do
-            let
-                reset = revocationTx 4 owner 1 [2] [ActorEvent (ActorCredentialsReset colleague [stolen])]
-            beyondRevocation [genesis, known, reset] [backdated (Approved colleague (evidence stolen))]
-                `shouldBe` ids [5]
-        it "leaves names that are only declared, other actors and later Epochs alone" \_ ->
-            beyondRevocation
-                [genesis, known, retirement]
-                [ backdated (Declared "retired")
-                , as (Registered colleague) (revocationTx 6 device 1 [2] [])
-                , as (Registered retired) (revocationTx 7 device 2 [4] [])
-                ]
-                `shouldBe` Set.empty
     describe "P-19 FR-SYN-005 NFR-SEC-014 Quarantine の検証" do
         it "promotes exactly the valid objects and quarantines every one-point corruption" \root -> do
             h <- smallHistory
@@ -853,23 +702,3 @@ spec = parallel $ around withTempDir do
                 bookChart (storedState cached) `shouldBe` bookChart (committedState kept)
                 bookChart (storedState cached) `shouldNotBe` bookChart (committedState dropped)
                 bookChart (storedState diverged) `shouldNotBe` bookChart (storedState cached)
-
-
--- | 失効の境界の判定に使う最小限の Tx（番号・作成者・Epoch・親の番号・イベント）。
-revocationTx :: Int -> UUID.UUID -> Natural -> [Int] -> [DomainEvent] -> TxBody
-revocationTx n author epoch parents events =
-    TxBody {
-        bodyHeader =
-            TxHeader (mkId 900) (mkId n) link (declaredUser "test") (UTCTime (fromGregorian 2027 1 1) 0)
-        , bodyPeer = author
-        , bodyEpoch = Epoch epoch
-        , bodyParents = Map.fromList [(mkId p, sha256Text "parent") | p <- parents]
-        , bodyEvents = events
-        , bodyCredentialProofs = []
-        , bodyMigratedFrom = Nothing
-        }
-    where
-        link = case parents of
-            [] -> Genesis
-            [p] -> Follows (mkId p)
-            p : ps -> Merges (mkId p :| map mkId ps) []
