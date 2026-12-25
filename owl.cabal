@@ -272,6 +272,32 @@ library
         Query.TracePart
         Query.Traceability
         Query.Export
+        Query.Export.Document
+        Query.Export.Value
+        Query.Export.Journal
+        Query.Export.JournalWord
+        Query.Export.Origin
+        Query.Export.Decision
+        Query.Export.Report
+        Query.Export.Node
+        Query.Export.Trace
+        Query.Export.Aggregate
+        Query.Export.Master
+        Query.Export.All
+        Query.Export.Inspection
+        Query.Export.Storage
+        Query.Export.LegalRule
+        Query.Export.Tax
+        Query.Export.Preservation
+        Query.Export.Taxpayer
+        Query.Export.Review
+        Query.Export.Hledger
+        Query.Export.Beancount
+        Query.Export.AdvisorDocument
+        Query.Export.Advisor
+        Query.Export.AdvisorFigure
+        Query.Export.Statement
+        Query.Export.Total
         Query.ExportClassification
         Query.FilingForm
         Query.Explanation
