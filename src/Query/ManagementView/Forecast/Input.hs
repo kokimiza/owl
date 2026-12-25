@@ -54,12 +54,14 @@ import Domain.Management (effectiveTags)
 import Domain.Management.Tags (LineTags (tagDepartment), PeriodKey, periodKeyOfDay, shiftPeriodKey)
 import Domain.Master.Counterparty
     ( CounterpartyId
+    , CounterpartyInput (counterpartyRoles)
+    , CounterpartyRole (..)
     , counterpartyContent
     , counterpartyName
     , findCounterparty
     )
 import Domain.Shared.Money (minor, toMoney)
-import Query.Forecast (ForecastItem (..), SettlementObservation (..))
+import Query.Forecast (ForecastItem (..), SettlementObservation (..), SettlementSegment (..))
 import Query.ManagementView.Selection
 
 
@@ -83,7 +85,7 @@ forecastItemsOn state day items =
     [ ForecastItem {
         fiId = ""
         , fiAmount =
-            if accountType (outstandingAccount item) == Liability
+            if isOwed item
                 then negate (outstandingRemaining item)
                 else outstandingRemaining item
         , fiStartsIn = 0
@@ -91,10 +93,13 @@ forecastItemsOn state day items =
         , fiDueIn = weeksUntilDue day (outstandingJournalLine item)
         , fiCovariates = []
         , fiCounterparty = counterpartyNameOf state (lineCounterparty (outstandingJournalLine item))
+        , fiSegment = segmentOf item
         }
     | item <- items
     , not (isSettled item)
     ]
+    where
+        segmentOf item = settlementSegment state (isOwed item) (lineCounterparty (outstandingJournalLine item))
 
 
 -- | 決済までの日数の履歴。残りのある明細は、その日まで決済されていないこと（打切り）だけが分かっている。
@@ -103,6 +108,7 @@ settlementHistoryOn state day items =
     [ SettlementObservation {
         soId = ""
         , soCounterparty = counterpartyNameOf state (lineCounterparty line)
+        , soSegment = settlementSegment state (isOwed item) (lineCounterparty line)
         , soAmount = minor (toMoney (lineAmount line))
         , soDuration = max 1 (daysSince item lastDay)
         , soSettled = isSettled item
@@ -113,6 +119,21 @@ settlementHistoryOn state day items =
         line = outstandingJournalLine item
         lastDay = if isSettled item then fromMaybe day (outstandingLastSettledOn item) else day
     ]
+
+
+isOwed :: Outstanding -> Bool
+isOwed item = accountType (outstandingAccount item) == Liability
+
+
+-- | 決済時期を一緒に推定する範囲。@owed@ は、こちらが払う側か。
+settlementSegment :: BookState -> Bool -> Maybe CounterpartyId -> SettlementSegment
+settlementSegment state owed counterparty
+    | isOther = if owed then ToOthers else FromOthers
+    | otherwise = if owed then ToSuppliers else FromCustomers
+    where
+        isOther = case counterparty >>= (`findCounterparty` bookCounterparties state) of
+            Just known -> all (== Other) (counterpartyRoles (counterpartyContent known))
+            Nothing -> False
 
 
 daysSince :: Outstanding -> Day -> Int
@@ -130,6 +151,11 @@ claimItemsOn state day claims =
         , fiDueIn = (startsIn + 6) `div` 7 + usualWeeksUntilDue
         , fiCovariates = []
         , fiCounterparty = counterpartyNameOf state (claimCounterparty claim)
+        , fiSegment =
+            settlementSegment
+                state
+                (claimAmount claim < 0)
+                (claimCounterparty claim)
         }
     | claim <- claims
     , let

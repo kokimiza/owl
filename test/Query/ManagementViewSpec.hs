@@ -34,7 +34,12 @@ import Domain.Management.Tags
     , LineTags (..)
     , emptyLineTags
     )
-import Domain.Master.Counterparty (CounterpartyId)
+import Domain.Master.Counterparty
+    ( CounterpartyEvent (..)
+    , CounterpartyId
+    , CounterpartyInput (..)
+    , CounterpartyRole (..)
+    )
 import Domain.Master.JournalTemplate (TemplateLine (..))
 import Domain.Period.FiscalYear (FiscalYearId (..))
 import Interface.Controller.Management.Budget (cycleSelection)
@@ -43,6 +48,7 @@ import Query.BudgetVarianceView
     ( BudgetVarianceRow (..)
     , BudgetVarianceView (..)
     )
+import Query.Forecast (SettlementSegment (..))
 import Query.ManagementView
 import Support.Fixtures
     ( expectJust
@@ -466,6 +472,56 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
             narrowed = forecastReport today defaultSelection {selDepartment = Just deptSales}
         frBaseline (narrowed (applyEvent richForecastFixture monthlyRent))
             `shouldBe` frBaseline (narrowed richForecastFixture)
+    it "FR-MGT-007 6.24.7.2 得意先への支払いを、得意先が払う速さで推定しない" do
+        let
+            sparse events =
+                [ (segment, count)
+                | SparseSegmentWarning segment count <-
+                    frWarnings
+                        ( forecastReport
+                            (fromGregorian 2026 2 15)
+                            defaultSelection
+                            (foldl' applyEvent richForecastFixture events)
+                        )
+                ]
+            asOther =
+                CounterpartyEvent
+                    ( CounterpartyRegistered
+                        (mkId 723401)
+                        (CounterpartyInput "税務署" Nothing Nothing Nothing Nothing (Other :| []))
+                    )
+            owedTo account side =
+                postedEntryEventsDetailed
+                    723402
+                    (fromGregorian 2026 2 1)
+                    "その他"
+                    [ (account, side, 1000, emptyLineTags, Just (mkId 723401), Nothing)
+                    , (cash, if side == Debit then Credit else Debit, 1000, emptyLineTags, Nothing, Nothing)
+                    ]
+        -- 得意先としてだけ登録した相手への買掛金がある
+        sparse [] `shouldBe` [(ToSuppliers, 0)]
+        sparse (asOther : owedTo payable Credit) `shouldBe` [(ToSuppliers, 0), (ToOthers, 0)]
+        sparse (asOther : owedTo receivable Debit) `shouldBe` [(ToSuppliers, 0), (FromOthers, 0)]
+        -- これから立つ買掛金も、支払う側で推定する
+        let
+            purchase =
+                ManagementEvent $
+                    RecurringRegistered
+                        (mkId 723403)
+                        RecurringInput {
+                            riDescription = "顧問料"
+                            , riTemplate =
+                                Right
+                                    ( TemplateLine rent Nothing Nothing Debit (Just (pos 30000))
+                                        :| [TemplateLine payable Nothing (Just (mkId 723401)) Credit (Just (pos 30000))]
+                                    )
+                            , riSchedule = Monthly EndOfMonth
+                            , riAmounts = []
+                            , riStartsOn = fromGregorian 2026 2 20
+                            , riEndsOn = Nothing
+                            , riContract = Nothing
+                            }
+        sparse [asOther, purchase] `shouldBe` [(ToSuppliers, 0), (ToOthers, 0)]
     it "FR-MGT-007 期間・下限の額・模擬の回数・乱数の種は、指定した条件で計算して結果に示す" do
         let
             reportWith setting =

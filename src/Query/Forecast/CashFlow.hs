@@ -4,7 +4,7 @@ module Query.Forecast.CashFlow
     , FittedModelInfo (..)
     , ForecastWarning (..)
     , CashFlowForecastView (..)
-    , minimumSettled
+    , expectedWithin
     , baselineForecast
     , cashFlowForecast
     , simulate
@@ -13,7 +13,6 @@ where
 
 import Data.List (find, sortOn, transpose)
 import Data.Map.Strict (Map)
-import Data.Maybe (mapMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day, addDays)
 
@@ -24,6 +23,7 @@ import Domain.Shared.Money (Money (..), minor)
 import Query.Forecast.Input
 import Query.Forecast.Liquidity
 import Query.Forecast.Random
+import Query.Forecast.Settlement
 import Query.Forecast.Survival
 
 
@@ -47,7 +47,7 @@ data FittedModelInfo = FittedModelInfo {
 
 data ForecastWarning
     = InsufficientHistory Int
-    | SparseCounterparty Text Int
+    | SparseSettlement SparseHistory
     | ModelFitFailed Text
     deriving stock (Eq, Show)
 
@@ -62,14 +62,10 @@ data CashFlowForecastView = CashFlowForecastView {
     , cfvLiquidity :: LiquidityRisk
     , cfvContributions :: [Contribution]
     , cfvFitted :: [FittedModelInfo]
+    , cfvModels :: SettlementModels
     , cfvWarnings :: [ForecastWarning]
     }
     deriving stock (Eq, Show)
-
-
--- | 決済がこの件数未満なら確率的な予測を出さない（6.24.7.2 の既定）。
-minimumSettled :: Int
-minimumSettled = 20
 
 
 {- | 期日ベースの確定的な推計（比較の基準）。
@@ -114,50 +110,28 @@ cashFlowForecast spec opening reconciled training items scheduled =
         , cfvLiquidity = liquidity
         , cfvContributions = contributions
         , cfvFitted = fittedInfo
+        , cfvModels = models
         , cfvWarnings = warnings
         }
     where
         settledCount = length (filter soSettled training)
-        fitResult = fitDiscreteSurvival training
-        probabilistic = settledCount >= minimumSettled && isRight fitResult
-        isRight (Right _) = True
-        isRight (Left _) = False
+        models = fitSettlementModels training
+        probabilistic = isProbabilistic models
         warnings =
             [InsufficientHistory settledCount | settledCount < minimumSettled]
-                <> [ ModelFitFailed (T.pack (show e))
-                   | Left e <- [fitResult]
-                   , settledCount >= minimumSettled
-                   ]
-                <> sparseWarnings
-        sparseWarnings =
-            [ SparseCounterparty name count
-            | (name, count) <- Map.toList counterpartySettled
-            , count < minimumSettled
-            , name `elem` mapMaybe fiCounterparty items
+                <> [ModelFitFailed (T.pack (show e)) | Left e <- [wholeModel models], settledCount >= minimumSettled]
+                <> map SparseSettlement (sparseHistories models items)
+        fittedInfo =
+            [ FittedModelInfo {
+                fittedModelName = fsModel spec
+                , fittedParameters = fittedCoefficients model
+                , fittedTrainingCount = fittedObservations model
+                , fittedTrainingEvents = fittedEvents model
+                , fittedKaplanMeier = kaplanMeier training
+                }
+            | Right model <- [wholeModel models]
             ]
-        counterpartySettled :: Map Text Int
-        counterpartySettled =
-            Map.fromListWith
-                (+)
-                [ (name, 1)
-                | o <- training
-                , soSettled o
-                , Just name <- [soCounterparty o]
-                ]
-        fittedInfo = case fitResult of
-            Right model ->
-                [ FittedModelInfo {
-                    fittedModelName = fsModel spec
-                    , fittedParameters = fittedCoefficients model
-                    , fittedTrainingCount = fittedObservations model
-                    , fittedTrainingEvents = fittedEvents model
-                    , fittedKaplanMeier = kaplanMeier training
-                    }
-                ]
-            Left _ -> []
-        paths = case (probabilistic, fitResult) of
-            (True, Right model) -> simulate spec opening model items scheduled
-            _ -> []
+        paths = if probabilistic then simulate spec opening models items scheduled else []
         bands
             | probabilistic =
                 [ ( addDays (fromIntegral (stepDays (fsStep spec) * step)) (fsOrigin spec)
@@ -173,20 +147,18 @@ cashFlowForecast spec opening reconciled training items scheduled =
             [ Contribution "open-items" expectedOpen (length items)
             , Contribution "scheduled" (fromIntegral scheduledTotal) (length scheduled)
             ]
-        expectedOpen = case fitResult of
-            Right model ->
-                sum
-                    [ fromIntegral (fiAmount item)
-                        * settleWithin
-                            model
-                            (fiAge item)
-                            (max 0 (fsHorizon spec * stepDays (fsStep spec) - fiStartsIn item))
-                            (fiCovariates item)
-                    | item <- items
-                    ]
-            Left _ -> 0
+        expectedOpen = sum [expectedWithin models (fsHorizon spec * stepDays (fsStep spec)) item | item <- items]
         scheduledTotal =
             sum [sfAmount flow | flow <- scheduled, sfStep flow <= fsHorizon spec]
+
+
+-- | 起点から @days@ 日のうちに決済すると見込む額（確率を掛けた額）。確率的な予測を出せなければ 0。
+expectedWithin :: SettlementModels -> Int -> ForecastItem -> Double
+expectedWithin models days item = case modelFor models item of
+    Nothing -> 0
+    Just model ->
+        fromIntegral (fiAmount item)
+            * settleWithin model (fiAge item) (max 0 (days - fiStartsIn item)) (fiCovariates item)
 
 
 {- | 経路の生成。債権債務ごと・経路ごとにシードを分け、識別子の順で固定する。
@@ -197,11 +169,11 @@ cashFlowForecast spec opening reconciled training items scheduled =
 simulate
     :: ForecastSpec
     -> Money
-    -> DiscreteSurvivalModel
+    -> SettlementModels
     -> [ForecastItem]
     -> [ScheduledFlow]
     -> [[Integer]]
-simulate spec opening model items scheduled =
+simulate spec opening models items scheduled =
     [pathFor run | run <- [0 .. runs - 1]]
     where
         runs = max 1 (fsRuns spec)
@@ -246,6 +218,7 @@ simulate spec opening model items scheduled =
                 ]
               )
             | item <- sortedItems
+            , Just model <- [modelFor models item]
             ]
         settlementStep run index (_item, survivalAge, curve) =
             let

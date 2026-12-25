@@ -16,7 +16,6 @@ import Query.Forecast.CashFlow
 import Query.Forecast.Input
 import Query.Forecast.Liquidity
 import Query.Forecast.Metric
-import Query.Forecast.Survival
 
 
 -- バックテスト --------------------------------------------------------------
@@ -133,22 +132,21 @@ forecastValidation cases =
                     | (_, quantiles) <- cfvBands view
                     ]
                 finalActual = fromMaybe 0 (lastMaybe actual)
-                crps = case fitDiscreteSurvival (bcTraining backtestCase) of
-                    Right model
-                        | cfvProbabilistic view ->
-                            crpsSamples
-                                ( mapMaybe
-                                    (fmap (fromIntegral . snd) . unsnoc)
-                                    ( simulate
-                                        spec
-                                        (bcOpening backtestCase)
-                                        model
-                                        (bcItems backtestCase)
-                                        (bcScheduled backtestCase)
-                                    )
+                crps
+                    | cfvProbabilistic view =
+                        crpsSamples
+                            ( mapMaybe
+                                (fmap (fromIntegral . snd) . unsnoc)
+                                ( simulate
+                                    spec
+                                    (bcOpening backtestCase)
+                                    (cfvModels view)
+                                    (bcItems backtestCase)
+                                    (bcScheduled backtestCase)
                                 )
-                                finalActual
-                    _ -> 0
+                            )
+                            finalActual
+                    | otherwise = 0
                 result =
                     BacktestCaseResult {
                         bcrOrigin = bcOrigin backtestCase

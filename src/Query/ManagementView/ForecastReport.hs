@@ -16,6 +16,7 @@ import Data.Time.Calendar (Day)
 import Data.Word (Word64)
 
 import Domain.Management.Tags (PeriodKey)
+import Query.Forecast (SettlementSegment (..))
 
 
 -- 資金繰り予測 ----------------------------------------------------------------
@@ -29,6 +30,8 @@ data ForecastReportWarning
       InsufficientSettledWarning Int
     | -- | 取引先の学習データが少ない（名前・件数）。
       SparseCounterpartyWarning Text Int
+    | -- | 取引先の区分の学習データが少ない（区分・件数）。
+      SparseSegmentWarning SettlementSegment Int
     | -- | モデルの推定に失敗した。
       ModelFitFailedWarning
     | -- | 科目か部門で絞ったので、定期取引と契約の予定は予測に含めていない。

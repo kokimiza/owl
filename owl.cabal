@@ -354,6 +354,7 @@ library
         Query.Forecast
         Query.Forecast.Input
         Query.Forecast.Random
+        Query.Forecast.Settlement
         Query.Forecast.Survival
         Query.Forecast.Liquidity
         Query.Forecast.CashFlow
@@ -1690,6 +1691,7 @@ test-suite owl-test
         Domain.BudgetAllocationSpec
         Query.AdvancedForecastSpec
         Domain.SandboxSpec
+        Query.Forecast.SettlementSpec
         Query.ForecastSpec
         Query.BudgetVarianceViewSpec
         Query.AllocationViewSpec

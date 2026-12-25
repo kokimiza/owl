@@ -18,6 +18,7 @@ import Haraglide.TH
     )
 
 import Interface.Catalog.Language (Language, localeOf)
+import Query.Forecast (SettlementSegment (..))
 
 
 $( haraglideDispatcher
@@ -142,6 +143,7 @@ data ManagementText
     | ForecastBstsBandLabel Text
     | ForecastWarnInsufficient Int
     | ForecastWarnSparse Text Int
+    | ForecastWarnSparseSegment SettlementSegment Int
     | ForecastWarnFitFailed
     | ForecastWarnScheduledExcluded
     | ForecastPlannedTitle
@@ -280,6 +282,12 @@ managementText lang = \case
     ForecastBstsBandLabel v0 -> forecastBstsBandLabel locale v0
     ForecastWarnInsufficient v0 -> forecastWarnInsufficient locale v0
     ForecastWarnSparse v0 v1 -> forecastWarnSparse locale v1 v0
+    ForecastWarnSparseSegment segment count ->
+        forecastWarnSparseSegment locale count case segment of
+            FromCustomers -> forecastSegmentFromCustomers locale
+            ToSuppliers -> forecastSegmentToSuppliers locale
+            FromOthers -> forecastSegmentFromOthers locale
+            ToOthers -> forecastSegmentToOthers locale
     ForecastWarnFitFailed -> forecastWarnFitFailed locale
     ForecastWarnScheduledExcluded -> forecastWarnScheduledExcluded locale
     ForecastPlannedTitle -> forecastPlannedTitle locale

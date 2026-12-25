@@ -1,6 +1,7 @@
 -- | 予測の入力：決済の履歴・未決済の債権債務・予定の入出金
 module Query.Forecast.Input
-    ( SettlementObservation (..)
+    ( SettlementSegment (..)
+    , SettlementObservation (..)
     , ForecastItem (..)
     , ScheduledFlow (..)
     , ForecastStep (..)
@@ -19,10 +20,18 @@ import Domain.Shared.Money (Money (..))
 
 -- 入力 ----------------------------------------------------------------------
 
+{- | 決済時期を一緒に推定する範囲。相手が払う速さと自分が払う速さは別のものなので、回収と支払いを必ず分ける。
+得意先・仕入先でない取引先（税務署・従業員など）も分ける。
+-}
+data SettlementSegment = FromCustomers | ToSuppliers | FromOthers | ToOthers
+    deriving stock (Bounded, Enum, Eq, Ord, Show)
+
+
 -- | 決済までの期間の観測。決済済みは決済までの期間、未決済は打切りまでの期間。
 data SettlementObservation = SettlementObservation {
     soId :: Text
     , soCounterparty :: Maybe Text
+    , soSegment :: SettlementSegment
     , soAmount :: Integer
     , soDuration :: Int
     , soSettled :: Bool
@@ -43,6 +52,7 @@ data ForecastItem = ForecastItem {
     -- ^ 期日までの期間（ステップ数。負は期日超過）
     , fiCovariates :: [Double]
     , fiCounterparty :: Maybe Text
+    , fiSegment :: SettlementSegment
     }
     deriving stock (Eq, Show)
 

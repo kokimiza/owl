@@ -14,6 +14,7 @@
 module Query.Forecast
     ( -- * 入力
       SettlementObservation (..)
+    , SettlementSegment (..)
     , ForecastItem (..)
     , ScheduledFlow (..)
     , ForecastStep (..)
@@ -34,6 +35,12 @@ module Query.Forecast
     , settleWithin
     , expectedDuration
 
+      -- * 取引先・区分ごとのモデル
+    , SettlementModels (..)
+    , SparseHistory (..)
+    , fitSettlementModels
+    , minimumSettled
+
       -- * 予測
     , Quantiles (..)
     , LiquidityRisk (..)
@@ -43,6 +50,7 @@ module Query.Forecast
     , CashFlowForecastView (..)
     , cashFlowForecast
     , baselineForecast
+    , expectedWithin
 
       -- * 評価指標とバックテスト
     , mae
@@ -71,6 +79,7 @@ import Query.Forecast.Input
 import Query.Forecast.Liquidity
 import Query.Forecast.Metric
 import Query.Forecast.Random
+import Query.Forecast.Settlement
 import Query.Forecast.Survival
 import Query.Forecast.Validation
 

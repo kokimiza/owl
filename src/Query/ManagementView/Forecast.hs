@@ -51,7 +51,7 @@ forecastReportOn setting origin selection state =
         , frBaseline = cfvBaseline view
         , frActualCash =
             [(day, cashBalanceOn movements day) | not (null movements), day <- map weeksBefore [11, 10 .. 0]]
-        , frExpectedCollections = expectedCollections horizonWeeks fitted view items
+        , frExpectedCollections = expectedCollections horizonWeeks view items
         , frOpenItemCount = length items
         , frReceivableTotal = sum (filter (> 0) (map fiAmount items))
         , frPayableTotal = negate (sum (filter (< 0) (map fiAmount items)))
@@ -63,7 +63,8 @@ forecastReportOn setting origin selection state =
         , frSeed = settingSeed setting
         , frModels =
             [ (survivalReport cases) {
-                mrWarnings = tooFewSettled <> [ModelFitFailedWarning | isLeft fitted, settledCount >= 20]
+                mrWarnings =
+                    tooFewSettled <> [ModelFitFailedWarning | isLeft fitted, settledCount >= minimumSettled]
                 }
             , (unvalidated HierarchicalModel settledCount) {mrWarnings = counterpartyWarnings counterparties}
             , monthlyReport monthly
@@ -79,7 +80,7 @@ forecastReportOn setting origin selection state =
             plannedWarnings selection state planned
                 <> [NoOpenItemsWarning | null items]
                 <> tooFewSettled
-                <> [SparseCounterpartyWarning name count | SparseCounterparty name count <- cfvWarnings view]
+                <> [sparseWarning sparse | SparseSettlement sparse <- cfvWarnings view]
                 <> [ModelFitFailedWarning | ModelFitFailed _ <- cfvWarnings view]
                 <> filter (== HierarchicalReferenceOnlyWarning) (counterpartyWarnings counterparties)
                 <> mrWarnings (monthlyReport monthly)
@@ -95,9 +96,9 @@ forecastReportOn setting origin selection state =
         history = historyOn origin
         items = itemsOn origin
         planned = plannedOn selection state horizonWeeks origin
-        fitted = fitDiscreteSurvival history
+        fitted = wholeModel (cfvModels view)
         settledCount = length (filter soSettled history)
-        tooFewSettled = [InsufficientSettledWarning settledCount | settledCount < 20]
+        tooFewSettled = [InsufficientSettledWarning settledCount | settledCount < minimumSettled]
         specOn = forecastSpec setting runs
         view =
             cashFlowForecast
@@ -196,17 +197,18 @@ bandRow (day, quantiles) =
 -- | 予測の期間に入る見込みの額。確率的な予測を出せなければ、期日が期間の中にある債権の合計。
 expectedCollections
     :: Int
-    -> Either ForecastError DiscreteSurvivalModel
     -> CashFlowForecastView
     -> [ForecastItem]
     -> Integer
-expectedCollections horizonWeeks fitted view items = case fitted of
-    Right model
-        | cfvProbabilistic view ->
-            round
-                ( sum
-                    [fromIntegral (fiAmount i) * settleWithin model (fiAge i) (horizonWeeks * 7) [] | i <- receivables]
-                )
-    _ -> sum [fiAmount i | i <- receivables, fiDueIn i <= horizonWeeks]
+expectedCollections horizonWeeks view items
+    | cfvProbabilistic view =
+        round (sum (map (expectedWithin (cfvModels view) (horizonWeeks * 7)) receivables))
+    | otherwise = sum [fiAmount i | i <- receivables, fiDueIn i <= horizonWeeks]
     where
         receivables = filter ((> 0) . fiAmount) items
+
+
+sparseWarning :: SparseHistory -> ForecastReportWarning
+sparseWarning = \case
+    SparseByCounterparty name count -> SparseCounterpartyWarning name count
+    SparseBySegment segment count -> SparseSegmentWarning segment count

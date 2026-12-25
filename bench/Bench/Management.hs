@@ -83,6 +83,7 @@ benchTraining =
     [ Forecast.SettlementObservation
         "bench"
         Nothing
+        Forecast.FromCustomers
         100000
         (10 + i `mod` 50)
         (i `mod` 5 /= 0)
@@ -93,6 +94,6 @@ benchTraining =
 
 benchForecastItems :: [Forecast.ForecastItem]
 benchForecastItems =
-    [ Forecast.ForecastItem "bench" (100000 * fromIntegral i) 10 2 [0] Nothing
+    [ Forecast.ForecastItem "bench" (100000 * fromIntegral i) 10 2 [0] Nothing Forecast.FromCustomers
     | i <- [1 .. 20 :: Int]
     ]

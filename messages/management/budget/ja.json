@@ -502,7 +502,7 @@
         "name": "Text",
         "count": "Int"
       },
-      "text": "警告：{name} の決済済みデータが {count} 件と少ないため、傾向の推定は不確かです。"
+      "text": "注意：{name} は決済の記録が {count} 件だけなので、同じ区分の取引先の推定を使っています。"
     },
     "warnFitFailed": {
       "text": "警告：モデルの推定に失敗しました。期日ベースの推計を確認してください。"
@@ -588,6 +588,21 @@
     },
     "conditionLine": {
       "text": "計算の条件：模擬 {runs} 回・乱数の種 {seed}。同じ記録と条件なら、同じ結果になります。"
+    },
+    "warnSparseSegment": {
+      "text": "注意：{segment}の決済の記録は {count} 件だけなので、全体の推定を使っています。"
+    },
+    "segmentFromCustomers": {
+      "text": "得意先からの回収"
+    },
+    "segmentToSuppliers": {
+      "text": "仕入先への支払い"
+    },
+    "segmentFromOthers": {
+      "text": "その他の取引先からの回収"
+    },
+    "segmentToOthers": {
+      "text": "その他の取引先への支払い"
     }
   }
 }

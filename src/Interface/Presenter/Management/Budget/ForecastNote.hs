@@ -142,6 +142,7 @@ forecastWarningText lang = \case
     InsufficientSettledWarning count -> managementText lang (ForecastWarnInsufficient count)
     SparseCounterpartyWarning counterparty count ->
         managementText lang (ForecastWarnSparse counterparty count)
+    SparseSegmentWarning segment count -> managementText lang (ForecastWarnSparseSegment segment count)
     ModelFitFailedWarning -> managementText lang ForecastWarnFitFailed
     ScheduledFlowsExcludedWarning -> managementText lang ForecastWarnScheduledExcluded
     PastPlannedWarning name count -> managementText lang (ForecastWarnPastPlanned name count)

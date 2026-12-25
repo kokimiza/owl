@@ -16,6 +16,7 @@ obs duration settled =
     SettlementObservation {
         soId = "x"
         , soCounterparty = Nothing
+        , soSegment = FromCustomers
         , soAmount = 100000
         , soDuration = duration
         , soSettled = settled
@@ -29,6 +30,7 @@ synthetic n =
     [ SettlementObservation {
         soId = "s"
         , soCounterparty = Nothing
+        , soSegment = FromCustomers
         , soAmount = 100000
         , soDuration = duration
         , soSettled = settled
@@ -80,6 +82,7 @@ item amount dueIn =
         , fiDueIn = dueIn
         , fiCovariates = [0]
         , fiCounterparty = Nothing
+        , fiSegment = FromCustomers
         }
 
 
@@ -131,8 +134,8 @@ spec = do
                             simulate
                                 specForecast {fsRuns = 20000}
                                 (yen 0)
-                                model
-                                [ForecastItem "one" 1 0 age 0 [0] Nothing]
+                                (fitSettlementModels training)
+                                [ForecastItem "one" 1 0 age 0 [0] Nothing FromCustomers]
                                 []
                         -- 残高が 1 になった経路だけが、その週の終わりまでに決済している
                         shares = [fromIntegral (sum balances) / 20000 | balances <- transpose paths] :: [Double]
@@ -143,9 +146,9 @@ spec = do
         it "FR-MGT-007 これから立つ債権は、立つ日より前に決済せず、立ってからの日数で決済する" $ do
             model <- either (fail . show) pure (fitDiscreteSurvival training)
             let
-                arising = ForecastItem "one" 1 14 0 6 [0] Nothing
+                arising = ForecastItem "one" 1 14 0 6 [0] Nothing FromCustomers
                 view = cashFlowForecast specForecast {fsRuns = 20000} (yen 0) Nothing training [arising] []
-                paths = simulate specForecast {fsRuns = 20000} (yen 0) model [arising] []
+                paths = simulate specForecast {fsRuns = 20000} (yen 0) (fitSettlementModels training) [arising] []
                 shares = [fromIntegral (sum balances) / 20000 | balances <- transpose paths] :: [Double]
             take 2 shares `shouldBe` [0, 0]
             for_ (drop 2 (zip [1 .. 12] shares)) \(week, share) ->

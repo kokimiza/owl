@@ -502,7 +502,7 @@
         "name": "Text",
         "count": "Int"
       },
-      "text": "Warning: {name} has only {count} settled observations."
+      "text": "Warning: {name} has only {count} settled observations, so the estimate for the same kind of counterparty is used."
     },
     "warnFitFailed": {
       "text": "Warning: model fitting failed; check the due-date baseline."
@@ -617,6 +617,25 @@
         "seed": "Text"
       },
       "text": "Calculated with {runs} runs and seed {seed}. The same records and conditions give the same result."
+    },
+    "warnSparseSegment": {
+      "$params": {
+        "segment": "Text",
+        "count": "Int"
+      },
+      "text": "Warning: only {count} settled observations of {segment}, so the estimate from all records is used."
+    },
+    "segmentFromCustomers": {
+      "text": "collections from customers"
+    },
+    "segmentToSuppliers": {
+      "text": "payments to suppliers"
+    },
+    "segmentFromOthers": {
+      "text": "collections from other counterparties"
+    },
+    "segmentToOthers": {
+      "text": "payments to other counterparties"
     }
   }
 }
