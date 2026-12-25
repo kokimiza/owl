@@ -27,6 +27,7 @@ module Domain.Deadline
     , Deadline (..)
     , validateRule
     , japaneseHoliday
+    , bankBusinessDay
     , deferDeadline
     , taxDeadlines
     , deriveTaxDeadlines
@@ -194,6 +195,22 @@ japaneseHoliday day = case toGregorian day of
     (year, _, _)
         | year `elem` [2024 .. 2027] -> Just (day `Set.member` bundledHolidays)
         | otherwise -> Nothing
+
+
+{- | 銀行の営業日か。返済の期日を動かすかの判定に使う。
+休日は日曜（銀行法第15条第1項）と、国民の祝日・12月31日から1月3日まで・土曜（銀行法施行令第5条第1項。
+e-Gov 法令検索、2026-12-25確認）。祝日の一覧にない年の平日は 'Nothing'。
+営業所ごとに告示・承認された休日（同条第2項）は含まない。
+-}
+bankBusinessDay :: Day -> Maybe Bool
+bankBusinessDay day
+    | dayOfWeek day `elem` [Saturday, Sunday] || aroundNewYear = Just False
+    | otherwise = not <$> japaneseHoliday day
+    where
+        aroundNewYear = case toGregorian day of
+            (_, 12, dom) -> dom == 31
+            (_, 1, dom) -> dom <= 3
+            _ -> False
 
 
 -- | 内閣府「国民の祝日」一覧（syukujitsu.csv、2026-12-20確認）の2024〜2027年分。

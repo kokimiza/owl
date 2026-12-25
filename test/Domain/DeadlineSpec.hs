@@ -85,7 +85,11 @@ rentContractFixture =
     either
         (const Nothing)
         (\events -> findContract (mkId 1) (foldl' applyEvent emptyContracts events))
-        (decide (ContractContext (const True) (const True)) (RegisterContract (mkId 1) input) emptyContracts)
+        ( decide
+            (ContractContext (const True) (const True))
+            (RegisterContract (mkId 1) input)
+            emptyContracts
+        )
     where
         input =
             ContractInput {
@@ -222,6 +226,35 @@ spec = do
                         [rentContract]
             map deadlineCategory result `shouldBe` [ContractPayment, TaxFiling, ContractPayment]
             map deadlineDueOn result `shouldBe` [day 2027 5 30, day 2027 5 31, day 2027 6 30]
+    describe "6.34 銀行の営業日"
+        $ it "年末年始・土日・祝日・振替休日は休み、祝日の一覧にない年の平日は分からない"
+        $ [ (d, bankBusinessDay d)
+          | d <-
+                [ day 2026 12 30
+                , day 2026 12 31
+                , day 2027 1 1
+                , day 2027 1 4
+                , day 2027 3 20
+                , day 2027 3 21
+                , day 2027 3 22
+                , day 2027 3 23
+                , day 2028 1 3
+                , day 2028 1 4
+                , day 2028 1 8
+                ]
+          ]
+            `shouldBe` [ (day 2026 12 30, Just True)
+                       , (day 2026 12 31, Just False)
+                       , (day 2027 1 1, Just False)
+                       , (day 2027 1 4, Just True)
+                       , (day 2027 3 20, Just False)
+                       , (day 2027 3 21, Just False)
+                       , (day 2027 3 22, Just False)
+                       , (day 2027 3 23, Just True)
+                       , (day 2028 1 3, Just False)
+                       , (day 2028 1 4, Nothing)
+                       , (day 2028 1 8, Just False)
+                       ]
     describe "FR-DLN-004 休日による期限の繰り延べ（国税通則法第10条第2項）" $ do
         it "日曜日の期限は翌日に繰り延べる" $
             deferDeadline (day 2026 3 15) `shouldBe` (day 2026 3 16, False)
