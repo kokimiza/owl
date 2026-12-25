@@ -191,7 +191,9 @@ coverageOf  :: InterpretationRun -> CoverageSummary             -- outcomes か�
 ```haskell
 -- 何を読むか（取り出せる）と、読んだものから結果を作る関数の組
 data Reads i a          -- Applicative。Monad にはしない
-inputsOf :: Reads i a -> Set i                       -- 実行せずに取り出せる
+reading  :: i v -> Reads i v                         -- 入力を一つ読む。i は、値の型 v を添えた入力の種類（GADT）
+inputsOf :: Monoid m => (forall v. i v -> m) -> Reads i a -> m                    -- 実行せずに取り出せる
+runReads :: Applicative f => (forall v. i v -> f v) -> Reads i a -> f a           -- 入力を与えて結果を作る
 ```
 
 - `Monad` にしないのは、読んだ値によって次に読むものを変えられると、必要な入力を実行の前に取り出せなくなるためである。条件によって要る事実が変わる論点（短期リースの免除など）は、論点を分けるか、「なくてもよい入力」として宣言する。

@@ -23,7 +23,7 @@
 | 7 | P0 | Rust の workspace・IPC・プロセスの監督・justfile・CI | 完了 | 9（9/0/0） |
 | 8 | P0 | Peer の認証・ペアリング・Membership | 完了 | 5（5/0/0） |
 | 9 | P0 | 2 台の同期 | 完了 | 11（11/0/0） |
-| 10 | P0 | CLI・受入・性能・公開ドキュメント | 一部 | 19（18/0/1） |
+| 10 | P0 | CLI・受入・性能・公開ドキュメント | 完了 | 19（19/0/0） |
 | 11 | P1 | 仕訳辞書 | 完了 | 1（1/0/0） |
 | 12 | P1 | 税務調査向けの出力・hledger 形式の出力・専門家に見せる資料 | 完了 | 3（3/0/0） |
 | 13 | P1 | Full Mesh・Discovery Lease・Actor/承認 | 一部 | 4（3/1/0） |
@@ -161,7 +161,7 @@
 | T9-10 | 三つ以上の系列の競合の判定（MG1・MG2） | 完了 | `Application.Command.Merge`（`divergedBranches`・`sharedRecords`・`bookWideTxs`）。以前は土台の系列と残りの全体だけを比べ、残りの系列どうしの競合と、一部の系列が共有する Tx の競合を見落として自動で統合していた。まとめた判定が二つずつの判定と一致することを性質テストで確認（`MergeSpec`） | — | 9.11.7。FR-DST-007 |
 | T9-11 | 競合の解決と再生の整合（解決した帳簿は残した系列と同じ） | 完了 | `Domain.Book.Transaction.excludedTxs`（除外の計算を一か所にまとめる）・`Application.Command.Merge.contradictedResolutions`。以前は、残す系列の末端の ID が最小でないと解決した後の帳簿が開けず、逆の系列を残した二つの解決を自動で統合して両方の記録を除外していた（`MergeSpec`） | — | 9.11.7。FR-DST-011、AC-086 |
 
-## Phase 10：CLI・受入・性能・公開ドキュメント（一部）
+## Phase 10：CLI・受入・性能・公開ドキュメント（完了）
 
 | ID | 項目 | 状態 | 完了範囲 | 残り・未検証 | 関連・備考 |
 | --- | --- | --- | --- | --- | --- |
@@ -183,7 +183,7 @@
 | T10-17 | TUI：マスタの項目を受ける入力欄の候補と、`Ctrl+Space` で重ねて開くマスタ（11.7、FR-MST-007） | 完了 | `Query/MasterView`（`suggest*`）・`Interface/Controller/Master/Lookup`・`Interface/{Catalog,Presenter,View}/Master/Lookup`・`Interface/Forms`（`fieldLookup`）・`Tui`。AC-098。手元の端末で `Ctrl+Space` の届き方（`Ctrl+@` も受け付ける）を確認済み | — | — |
 | T10-18 | TUI：マスタ画面からの拠点・科目・補助科目・取引先の登録・変更・使用の停止と再開（11.7、FR-MST-008） | 完了 | `Interface/{Controller,Catalog,Presenter}/{Master,Chart}/*`（ユースケースごと 18）・`Interface/Forms`（`masterForm`）・`Tui`。AC-099 | — | 仕訳辞書の編集は T11-01 で実装 |
 | T10-19 | 法則の棚卸し（13.18）：成り立つ条件・破れる所・検査の対応 | 完了 | 並行する Tx の順の入れ替え（`IndependenceSpec`）、関係の記録 Tx・終了 Tx（`TraceabilitySpec`）、解決を挟むキャッシュ（`StoreSpec`）。割合の確認が失敗にならない性質テストを直し、`ci/style.py` で検出する | — | 解決の欠陥（T9-11）が見つかった。基準の間の法則は T23-02・T23-04 |
-| T10-20 | 読む部分を引数で限る射影（`Reads`、6.13.1） | 未着手 | — | `Domain.Shared` の部品、関係・ノードのグループの書き換え、読まれない文脈のイベントで何も導出し直さないこと、`trace projection` のベンチの比較 | T10-04、T23-02 の前提 |
+| T10-20 | 読む部分を引数で限る射影（`Reads`、6.13.1） | 完了 | `Domain.Shared.Reads`、`Query.TracePart`（部分・範囲の中の記録・イベントが変える部分）。関係とノードのグループは状態を受け取らない。読まれない文脈のイベントでは何も導出し直さない（`TraceabilitySpec`・`ReadsSpec`） | — | T10-04、T23-02・T25-02 の前提 |
 
 ## Phase 11：仕訳辞書（完了）
 
