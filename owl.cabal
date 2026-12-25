@@ -69,6 +69,10 @@ library
         Domain.Master.Counterparty
         Domain.Master.JournalTemplate
         Domain.Deadline
+        Domain.Deadline.Rule
+        Domain.Deadline.Holiday
+        Domain.Deadline.Derivation
+        Domain.Deadline.Completion
         Domain.Label
         Domain.Deadline.Types
         Domain.Master.Office

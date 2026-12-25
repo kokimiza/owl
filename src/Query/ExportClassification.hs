@@ -799,7 +799,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Deadline.DeadlineCompletion"
+            ( "Domain.Deadline.Completion.DeadlineCompletion"
             , fields
                 [ ("completionKey", ExportField)
                 , ("completionNote", ExportField)
@@ -807,13 +807,13 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Deadline.DeadlineCompletionState"
+            ( "Domain.Deadline.Completion.DeadlineCompletionState"
             , fields
                 [ ("DeadlineCompletionState", ExportField)
                 ]
             )
         ,
-            ( "Domain.Deadline.DeadlineKey"
+            ( "Domain.Deadline.Derivation.DeadlineKey"
             , fields
                 [ ("ContractDeadlineKey", ExportField)
                 , ("TaxDeadlineKey", ExportField)
