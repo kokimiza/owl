@@ -99,6 +99,7 @@ import Domain.Book.Settings qualified as Settings
 import Domain.Clearing.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
 import Domain.Contract qualified as Contract
+import Domain.Contract.Schedule qualified as Schedule
 import Domain.Deadline qualified as Deadline
 import Domain.Deadline.Types qualified as DeadlineTypes
 import Domain.Decision qualified as Decision
@@ -1558,6 +1559,60 @@ instance Stored Contract.RenewalTerms
 instance Stored Contract.ContractInput
 
 
+instance Stored Schedule.FinancingSide
+
+
+instance Stored Schedule.FinancingTerms
+
+
+instance Stored Schedule.OpeningPrincipal
+
+
+instance Stored Schedule.RepaymentMethod
+
+
+instance Stored Schedule.DueDateRule
+
+
+instance Stored Schedule.DueDay
+
+
+instance Stored Schedule.HolidayRule
+
+
+instance Stored Schedule.InterestConvention
+
+
+instance Stored Schedule.DayCount
+
+
+instance Stored Schedule.DailyBasis
+
+
+instance Stored Schedule.BoundaryDays
+
+
+instance Stored Schedule.MovedDates
+
+
+instance Stored Schedule.InterestTiming
+
+
+instance Stored Schedule.Amendment
+
+
+instance Stored Schedule.TermsChange
+
+
+instance Stored Schedule.Prepayment
+
+
+instance Stored Schedule.PrepaymentEffect
+
+
+instance Stored Schedule.PrepaymentInterest
+
+
 instance Stored Contract.ContractEvent
 
 
@@ -2005,6 +2060,12 @@ instance Stored JournalTemplate.JournalTemplate
 
 
 instance Stored Contract.Contract
+
+
+instance Stored Contract.AgreedTerms
+
+
+instance Stored Contract.RecordedAmendment
 
 
 instance Stored Taxpayer.Taxpayer

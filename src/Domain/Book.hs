@@ -222,6 +222,7 @@ decideInBook book command state = case command of
                 ( Contract.ContractContext
                     (\cp -> isJust (Counterparty.findCounterparty cp (bookCounterparties state)))
                     (\evidence -> isJust (Evidence.findEvidence evidence (bookEvidence state)))
+                    Deadline.bankBusinessDay
                 )
                 contract
                 (bookContracts state)

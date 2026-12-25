@@ -210,6 +210,13 @@ library
         Application.Port.Contract.UnlinkContractEvidence
         Application.Port.Contract.LinkContractEvidence
         Application.Port.Contract.Input
+        Application.Port.Contract.TermsInput
+        Application.Port.Contract.AgreeTerms
+        Application.Command.Contract.AgreeTerms
+        Application.Port.Contract.AmendTerms
+        Application.Command.Contract.AmendTerms
+        Application.Port.Contract.RecordPrepayment
+        Application.Command.Contract.RecordPrepayment
         Application.Port.Contract.ChangeContract
         Application.Port.Contract.TerminateContract
         Application.Port.Master.RegisterCounterparty
@@ -788,6 +795,7 @@ test-suite owl-test
         Support.ApprovalBook
         Support.FakeS3
         Support.History
+        Support.Loan
         Support.SourceFiles
         Support.Platform
         Support.TypeWalk
@@ -887,6 +895,9 @@ test-suite owl-test
         Application.Command.History.AttachLabelSpec
         Application.Command.Contract.LinkContractEvidenceSpec
         Application.Command.Contract.ChangeContractSpec
+        Application.Command.Contract.AgreeTermsSpec
+        Application.Command.Contract.AmendTermsSpec
+        Application.Command.Contract.RecordPrepaymentSpec
         Application.Command.Contract.TerminateContractSpec
         Application.Command.Master.RegisterCounterpartySpec
         Application.Command.Master.RegisterJournalTemplateSpec

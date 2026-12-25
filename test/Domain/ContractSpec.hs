@@ -1,8 +1,11 @@
 module Domain.ContractSpec (spec) where
 
+import Data.List.NonEmpty (NonEmpty (..))
 import Test.Hspec hiding (after)
 
 import Domain.Contract
+import Domain.Contract.Schedule
+import Domain.Shared.Money (RoundingMethod (..))
 import Support.Fixtures
 
 
@@ -11,15 +14,15 @@ cid = mkId
 
 
 ctx :: ContractContext
-ctx = ContractContext (const True) (const True)
+ctx = ContractContext (const True) (const True) (const (Just True))
 
 
 noCounterpartyCtx :: ContractContext
-noCounterpartyCtx = ContractContext (const False) (const True)
+noCounterpartyCtx = ContractContext (const False) (const True) (const (Just True))
 
 
 noEvidenceCtx :: ContractContext
-noEvidenceCtx = ContractContext (const True) (const False)
+noEvidenceCtx = ContractContext (const True) (const False) (const (Just True))
 
 
 rent :: ContractInput
@@ -269,3 +272,85 @@ spec = do
                     [RegisterContract (cid 1) rent, TerminateContract (cid 1) (day 2027 1 15) why]
                     (LinkContractEvidence (cid 1) (mkId 200) why)
                 )
+    describe "6.34 返済の条件の記録" $ do
+        let
+            loanContract = rent {contractKind = LoanContract, contractPayment = Nothing}
+            terms =
+                FinancingTerms {
+                    side = Lent
+                    , opening = AtInception (day 2027 1 31) (pos 1000000)
+                    , rates = (day 2027 1 31, 365 / 10000) :| []
+                    , repayment = LevelPrincipal (pos 250000)
+                    , dueDates = DueDateRule (day 2027 2 28) EndOfMonth 1 4 KeepDueDate
+                    , interest = InterestConvention (Daily Over365 ExcludeFirstDay CountToOriginalDate) InArrears Down
+                    }
+            lent = [RegisterContract (cid 1) loanContract, AgreeTerms (cid 1) terms]
+            bothEnds = ChangeInterest (Daily OverActualYear IncludeBothDays CountToMovedDate) HalfUp
+            linesOf commands =
+                fmap
+                    (>>= contractSchedule (const (Just True)))
+                    (findContract (cid 1) <$> contractsFrom commands)
+        it "FR-SCH-001 条件と利息の約束を契約の条件として記録し、予定表を導く" $ do
+            fmap (fmap (fmap length)) (linesOf lent) `shouldBe` Right (Just (Right 4))
+            fmap (fmap (fmap agreedTerms . contractTerms) . findContract (cid 1)) (contractsFrom lent)
+                `shouldBe` Right (Just (Just terms))
+            linesOf (take 1 lent) `shouldBe` Right Nothing
+        it "FR-SCH-001 条件は一度だけ登録でき、定額の支払条件とは同時に持てない" $ do
+            after lent (AgreeTerms (cid 1) terms) `shouldRejectWith` TermsAlreadyAgreed (cid 1)
+            after [RegisterContract (cid 1) rent] (AgreeTerms (cid 1) terms)
+                `shouldRejectWith` PaymentStatedTwice (cid 1)
+            after lent (ChangeContract (cid 1) rent why) `shouldRejectWith` PaymentStatedTwice (cid 1)
+            shouldAccept (after lent (ChangeContract (cid 1) loanContract why))
+            after (take 1 lent <> [TerminateContract (cid 1) (day 2027 1 1) why]) (AgreeTerms (cid 1) terms)
+                `shouldRejectWith` ContractAlreadyTerminated (cid 1)
+            after [] (AgreeTerms (cid 1) terms) `shouldRejectWith` ContractNotFound (cid 1)
+        it "PS4 予定表を計算できない条件・変更・繰上返済を記録しない" $ do
+            after (take 1 lent) (AgreeTerms (cid 1) terms {repayment = LevelPayment (pos 1)})
+                `shouldRejectWith` TermsRejected (PrincipalNotReduced (Installment 1))
+            after lent (AmendTerms (cid 1) (day 2027 1 1) bothEnds why)
+                `shouldRejectWith` TermsRejected (AmendmentBeforeOpening (day 2027 1 1))
+            after
+                lent
+                (RecordPrepayment (cid 1) (day 2027 2 28) (Prepayment (pos 750001) KeepPayment PayOnNextDue) why)
+                `shouldRejectWith` TermsRejected (PrepaymentExceedsPrincipal (day 2027 2 28) (yen 750000))
+            after (take 1 lent) (AmendTerms (cid 1) (day 2027 3 1) bothEnds why)
+                `shouldRejectWith` TermsNotAgreed (cid 1)
+        it "FR-SCH-005 変更と繰上返済を、適用開始日と理由とともに順に残し、過去の回を変えない" $ do
+            let
+                amended =
+                    lent
+                        <> [ AmendTerms (cid 1) (day 2027 3 1) bothEnds why
+                           , RecordPrepayment (cid 1) (day 2027 3 31) (Prepayment (pos 100000) KeepPayment PayWithPrepayment) why
+                           ]
+            fmap (fmap (fmap agreedAmendments . contractTerms) . findContract (cid 1)) (contractsFrom amended)
+                `shouldBe` Right
+                    ( Just
+                        ( Just
+                            [ RecordedAmendment (TermsAmended (day 2027 3 1) bothEnds) why
+                            , RecordedAmendment
+                                (PrincipalPrepaid (day 2027 3 31) (Prepayment (pos 100000) KeepPayment PayWithPrepayment))
+                                why
+                            ]
+                        )
+                    )
+            fmap (fmap (fmap (take 1))) (linesOf amended) `shouldBe` fmap (fmap (fmap (take 1))) (linesOf lent)
+            linesOf amended `shouldNotBe` linesOf lent
+        it "DEC-045 利息の約束は、同じ取引先の契約からだけ、今の約束を写せる" $ do
+            let
+                other counterparty = loanContract {contractCounterparty = counterparty}
+                copyTo counterparty =
+                    either (const Nothing) Just $
+                        copyInterestConvention (cid 1) (cid 2)
+                            <$> contractsFrom
+                                ( lent
+                                    <> [AmendTerms (cid 1) (day 2027 3 1) bothEnds why, RegisterContract (cid 2) (other counterparty)]
+                                )
+            copyTo (Just (mkId 100))
+                `shouldBe` Just
+                    (Right (InterestConvention (Daily OverActualYear IncludeBothDays CountToMovedDate) InArrears HalfUp))
+            copyTo (Just (mkId 101)) `shouldBe` Just (Left (ConventionFromAnotherCounterparty (cid 1)))
+            copyTo Nothing `shouldBe` Just (Left (ConventionFromAnotherCounterparty (cid 1)))
+            fmap
+                (copyInterestConvention (cid 2) (cid 1))
+                (contractsFrom (lent <> [RegisterContract (cid 2) loanContract]))
+                `shouldBe` Right (Left (TermsNotAgreed (cid 2)))

@@ -21,6 +21,11 @@ module Domain.Contract
     , contractContent
     , contractEvidence
     , terminatedOn
+    , contractTerms
+    , AgreedTerms (..)
+    , RecordedAmendment (..)
+    , contractSchedule
+    , copyInterestConvention
     , isActiveOn
     , noticeDeadline
     , paymentDaysBetween
@@ -38,6 +43,7 @@ module Domain.Contract
 where
 
 import Data.Data (Data)
+import Data.Foldable (traverse_)
 import Data.Map.Strict (Map)
 import Data.Maybe (isNothing)
 import Data.Text (Text)
@@ -47,12 +53,13 @@ import GHC.Generics (Generic)
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
+import Domain.Contract.Schedule
 import Domain.Evidence (EvidenceId)
 import Domain.Master.Counterparty (CounterpartyId)
 import Domain.Shared.Id
 import Domain.Shared.Money (Money (..))
 import Domain.Shared.Reason (Reason)
-import Domain.Shared.Validation (Validation, check, toEither)
+import Domain.Shared.Validation (Validation, check, ok, toEither)
 
 
 type ContractId = Id 'KContract
@@ -121,6 +128,24 @@ data Contract = Contract {
     , contractEvidence :: [EvidenceId]
     -- ^ 契約書などの証憑（紐付けた順）。証憑の原本は証憑の集約が持つ。
     , terminatedOn :: Maybe Day
+    , contractTerms :: Maybe AgreedTerms
+    }
+    deriving stock (Data, Eq, Generic, Show)
+
+
+{- | 合意した返済の条件と、その後の変更（記録した順。設計書 6.34）。
+利息の計算の約束も、契約ごとの条件としてここに記録する（DEC-045）。
+-}
+data AgreedTerms = AgreedTerms {
+    agreedTerms :: FinancingTerms
+    , agreedAmendments :: [RecordedAmendment]
+    }
+    deriving stock (Data, Eq, Generic, Show)
+
+
+data RecordedAmendment = RecordedAmendment {
+    recordedAmendment :: Amendment
+    , amendmentReason :: Reason
     }
     deriving stock (Data, Eq, Generic, Show)
 
@@ -170,6 +195,34 @@ paymentDaysBetween from end c = case contractPayment input of
                 (end : maybe [] pure (contractEndsOn input) <> maybe [] (\d -> [addDays (-1) d]) (terminatedOn c))
 
 
+-- | 契約の返済の予定。条件を記録していなければ 'Nothing'。
+contractSchedule :: BusinessCalendar -> Contract -> Maybe (Either [ScheduleError] [PlannedLine])
+contractSchedule calendar = fmap scheduleOf . contractTerms
+    where
+        scheduleOf agreed =
+            deriveSchedule calendar (agreedTerms agreed) (map recordedAmendment (agreedAmendments agreed))
+
+
+{- | 別の契約の、今の利息の計算の約束を写す。同じ取引先の契約からだけ写せる。
+写した値は写した先の条件になり、元の契約の変更には追従しない（DEC-045）。
+-}
+copyInterestConvention
+    :: ContractId -> ContractId -> ContractState -> Either ContractError InterestConvention
+copyInterestConvention from to state = do
+    source <- found from
+    target <- found to
+    agreed <- maybe (Left (TermsNotAgreed from)) Right (contractTerms source)
+    case (counterpartyOf source, counterpartyOf target) of
+        (Just a, Just b) | a == b -> Right (foldl' amended (interest (agreedTerms agreed)) (agreedAmendments agreed))
+        _ -> Left (ConventionFromAnotherCounterparty from)
+    where
+        found i = maybe (Left (ContractNotFound i)) Right (findContract i state)
+        counterpartyOf = contractCounterparty . contractContent
+        amended convention recorded = case recordedAmendment recorded of
+            TermsAmended _ (ChangeInterest count method) -> convention {dayCount = count, rounding = method}
+            _ -> convention
+
+
 emptyContracts :: ContractState
 emptyContracts = ContractState Map.empty
 
@@ -186,6 +239,7 @@ findAllContracts (ContractState m) = Map.elems m
 data ContractContext = ContractContext {
     counterpartyExists :: CounterpartyId -> Bool
     , evidenceExists :: EvidenceId -> Bool
+    , businessCalendar :: BusinessCalendar
     }
 
 
@@ -195,6 +249,9 @@ data ContractCommand
     | TerminateContract ContractId Day Reason
     | LinkContractEvidence ContractId EvidenceId Reason
     | UnlinkContractEvidence ContractId EvidenceId Reason
+    | AgreeTerms ContractId FinancingTerms
+    | AmendTerms ContractId Day TermsChange Reason
+    | RecordPrepayment ContractId Day Prepayment Reason
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -204,6 +261,9 @@ data ContractEvent
     | ContractTerminated ContractId Day Reason
     | ContractEvidenceLinked ContractId EvidenceId Reason
     | ContractEvidenceUnlinked ContractId EvidenceId Reason
+    | ContractTermsAgreed ContractId FinancingTerms
+    | ContractTermsAmended ContractId Day TermsChange Reason
+    | PrepaymentAgreed ContractId Day Prepayment Reason
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -220,6 +280,12 @@ data ContractError
     | ContractEvidenceNotFound EvidenceId
     | ContractEvidenceAlreadyLinked ContractId EvidenceId
     | ContractEvidenceNotLinked ContractId EvidenceId
+    | TermsAlreadyAgreed ContractId
+    | TermsNotAgreed ContractId
+    | -- | 定額の支払条件と返済の条件は同時に持てない
+      PaymentStatedTwice ContractId
+    | ConventionFromAnotherCounterparty ContractId
+    | TermsRejected ScheduleError
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -262,6 +328,7 @@ decide context command state = case command of
             [ContractChanged i input r]
                 <$ ( validateInput context input
                         *> check (maybe True (contractStartsOn input <) (terminatedOn c)) InvalidContractDates
+                        *> check (isNothing (contractTerms c) || isNothing (contractPayment input)) (PaymentStatedTwice i)
                    )
     TerminateContract i day r -> withContract i \c ->
         toEither $
@@ -283,14 +350,39 @@ decide context command state = case command of
                 <$ check
                     (evidence `elem` contractEvidence c)
                     (ContractEvidenceNotLinked i evidence)
+    AgreeTerms i terms -> withContract i \c ->
+        toEither $
+            [ContractTermsAgreed i terms]
+                <$ ( check (isNothing (contractTerms c)) (TermsAlreadyAgreed i)
+                        *> check (isNothing (contractPayment (contractContent c))) (PaymentStatedTwice i)
+                        *> check (isNothing (terminatedOn c)) (ContractAlreadyTerminated i)
+                        *> derivable terms []
+                   )
+    AmendTerms i day changed r ->
+        [ContractTermsAmended i day changed r] <$ amendable i (TermsAmended day changed)
+    RecordPrepayment i day prepayment r ->
+        [PrepaymentAgreed i day prepayment r] <$ amendable i (PrincipalPrepaid day prepayment)
     where
+        amendable i amendment = withContract i \c -> case contractTerms c of
+            Nothing -> Left [TermsNotAgreed i]
+            Just agreed ->
+                toEither
+                    (derivable (agreedTerms agreed) (map recordedAmendment (agreedAmendments agreed) <> [amendment]))
+        -- 記録できるのは、予定表を最後まで計算できる条件だけ（PS4）
+        derivable terms amendments =
+            either
+                (traverse_ (check False . TermsRejected))
+                (const (ok ()))
+                (deriveSchedule (businessCalendar context) terms amendments)
+        withContract
+            :: forall r. ContractId -> (Contract -> Either [ContractError] r) -> Either [ContractError] r
         withContract i k = maybe (Left [ContractNotFound i]) k (findContract i state)
 
 
 -- | 検証済みのイベントを反映する。検証はしない（設計書 4.3 規則1）。
 applyEvent :: ContractState -> ContractEvent -> ContractState
 applyEvent (ContractState m) = \case
-    ContractRegistered i input -> ContractState (Map.insert i (Contract i input [] Nothing) m)
+    ContractRegistered i input -> ContractState (Map.insert i (Contract i input [] Nothing Nothing) m)
     ContractChanged i input _ -> ContractState (Map.adjust (\c -> c {contractContent = input}) i m)
     ContractTerminated i day _ -> ContractState (Map.adjust (\c -> c {terminatedOn = Just day}) i m)
     ContractEvidenceLinked i evidence _ ->
@@ -298,3 +390,10 @@ applyEvent (ContractState m) = \case
     ContractEvidenceUnlinked i evidence _ ->
         ContractState
             (Map.adjust (\c -> c {contractEvidence = filter (/= evidence) (contractEvidence c)}) i m)
+    ContractTermsAgreed i terms ->
+        ContractState (Map.adjust (\c -> c {contractTerms = Just (AgreedTerms terms [])}) i m)
+    ContractTermsAmended i day changed r -> amendedWith i (RecordedAmendment (TermsAmended day changed) r)
+    PrepaymentAgreed i day prepayment r -> amendedWith i (RecordedAmendment (PrincipalPrepaid day prepayment) r)
+    where
+        amendedWith i recorded = ContractState (Map.adjust (\c -> c {contractTerms = append recorded <$> contractTerms c}) i m)
+        append recorded agreed = agreed {agreedAmendments = agreedAmendments agreed <> [recorded]}

@@ -124,6 +124,10 @@ BookSetting.ChangeCurrency Currency
 BookSetting.ChangeEntity Entity
 BookSetting.ChangeTimeZone Text
 BookSetting.RenameBook Text
+BoundaryDays.ExcludeBothDays
+BoundaryDays.ExcludeFirstDay
+BoundaryDays.ExcludeLastDay
+BoundaryDays.IncludeBothDays
 BudgetCellKey.BudgetCellKey {bcAccount : Id 'KAccount, bcPeriod : PeriodKey, bcTags : LineTags}
 BudgetEdition.BudgetEdition {beLabel : Text, beReason : Reason, beCells : Map BudgetCellKey Money}
 BusinessEvent.BusinessEvent {factKey : Id 'KFact, recordedOrigin : FactOrigin, recordedStatus : FactStatus, revisions : NonEmpty Revision}
@@ -181,6 +185,9 @@ ContractEvent.ContractEvidenceLinked Id 'KContract, Id 'KEvidence, Reason
 ContractEvent.ContractEvidenceUnlinked Id 'KContract, Id 'KEvidence, Reason
 ContractEvent.ContractRegistered Id 'KContract, ContractInput
 ContractEvent.ContractTerminated Id 'KContract, Day, Reason
+ContractEvent.ContractTermsAgreed Id 'KContract, FinancingTerms
+ContractEvent.ContractTermsAmended Id 'KContract, Day, TermsChange, Reason
+ContractEvent.PrepaymentAgreed Id 'KContract, Day, Prepayment, Reason
 ContractInput.ContractInput {contractTitle : Text, contractKind : ContractKind, contractCounterparty : Maybe (Id 'KCounterparty), contractStartsOn : Day, contractEndsOn : Maybe Day, contractRenewal : RenewalTerms, contractNoticeDays : Int, contractPayment : Maybe PaymentTerms, contractNote : Maybe Text}
 ContractKind.InsuranceContract
 ContractKind.LeaseContract
@@ -200,9 +207,13 @@ Coverage.DeclaredCoverage DateRange
 Coverage.InferredCoverage DateRange
 CredentialId.CredentialId ByteString
 Currency.JPY
+DailyBasis.Over365
+DailyBasis.OverActualYear
 DateFormat.YmdHyphen
 DateFormat.YmdSlash
 DateRange.DateRange Day, Day
+DayCount.Daily DailyBasis, BoundaryDays, MovedDates
+DayCount.Monthly DailyBasis
 DayOfMonth.EndOfMonth
 DayOfMonth.MonthDay Int
 DeadlineCategory.ContractNotice
@@ -305,6 +316,9 @@ DomainEvent.StorageEvent StorageEvent
 DomainEvent.TaxEvent TaxEvent
 DomainEvent.TaxReturnEvent TaxReturnEvent
 DomainEvent.TaxpayerEvent TaxpayerEvent
+DueDateRule.DueDateRule {firstDueOn : Day, dueDay : DueDay, cycleInMonths : Int, numberOfDues : Int, holidayRule : HolidayRule}
+DueDay.EndOfMonth
+DueDay.SameDayOfMonth
 DueOffset.DaysAfterPeriodEnd Int
 DueOffset.FixedDayAfterPeriodEnd Int, Int
 DueOffset.MonthsAfterPeriodEnd Int
@@ -436,6 +450,9 @@ FilingKind.AmendedReturn
 FilingKind.CorrectionByAuthority
 FilingKind.InitialReturn
 FinalizedReport.FinalizedReport {savedId : Id 'KReport, savedSpec : ReportSpec, savedStatement : Statement, savedEdition : ReportEdition, savedDigest : Digest 'ReportPurpose, approvalDate : Maybe Day, deliveries : [Issuance]}
+FinancingSide.Borrowed
+FinancingSide.Lent
+FinancingTerms.FinancingTerms {side : FinancingSide, opening : OpeningPrincipal, rates : NonEmpty (Day,(Ratio Integer)), repayment : RepaymentMethod, dueDates : DueDateRule, interest : InterestConvention}
 Finding.Finding [EntityRef]
 Finding.Satisfied Requirement
 Finding.Undetermined Requirement, Problem
@@ -448,6 +465,10 @@ GoingConcernConclusion.GoingConcernBasisNotAppropriate
 GoingConcernConclusion.MaterialUncertainty
 GoingConcernConclusion.NoMaterialUncertainty
 HierarchyVersion.HierarchyVersion {hierarchyEffectiveFrom : Day, hierarchyParents : Map (Id 'KDepartment) (Maybe (Id 'KDepartment)), hierarchyReason : Reason}
+HolidayRule.KeepDueDate
+HolidayRule.NextBusinessDay
+HolidayRule.NextBusinessDayInMonth
+HolidayRule.PreviousBusinessDay
 Id.Id UUID
 Id.Id UUID
 Id.Id UUID
@@ -508,6 +529,9 @@ IngestionEvent.ObservationIgnored Id 'KObservation, Reason
 IngestionEvent.ObservationMarkedDuplicate Id 'KObservation, Id 'KObservation, Reason
 IngestionEvent.ObservationUnresolved Id 'KObservation, Reason
 IngestionEvent.StatementImported ImportBatch, [Observation]
+InterestConvention.InterestConvention {dayCount : DayCount, timing : InterestTiming, rounding : RoundingMethod}
+InterestTiming.InAdvance
+InterestTiming.InArrears
 InvitationSecret.InvitationSecret ByteString
 InvitationTarget.ExistingActor Id 'KActor
 InvitationTarget.NewActor Text, ActorRole
@@ -597,6 +621,8 @@ MethodEligibility.MethodNeedsReview [LegalRuleRef], [Unresolved]
 MethodEligibility.NotEligible [LegalRuleRef], [Unmet]
 MethodSelection.MethodSelection {selectedMethod : ConsumptionTaxMethod, selectionAnswers : Map Condition Bool, selectionAppliedOn : Maybe Day, selectionElection : Maybe (Id 'KEvidence)}
 Money.Money {currency : Currency, minor : Integer}
+MovedDates.CountToMovedDate
+MovedDates.CountToOriginalDate
 NegativeFormat.Minus
 NegativeFormat.Parentheses
 NegativeFormat.Triangle
@@ -613,6 +639,8 @@ OfficeEvent.OfficeClosed Id 'KOffice, Day, Reason
 OfficeEvent.OfficeRegistered Id 'KOffice, OfficeInput, Bool
 OfficeEvent.PrimaryOfficeChanged Id 'KOffice, Id 'KOffice, Reason
 OfficeInput.OfficeInput {officeName : Text, officeAddress : OfficeAddress, openedOn : Day}
+OpeningPrincipal.AtInception Day, Positive
+OpeningPrincipal.CarriedIn Day, Positive
 OrganizationRootKey.OrganizationRootKey ByteString
 Origin.AdjustmentOf Id 'KJournal, NonEmpty (Id 'KDecision)
 Origin.CorrectionOf Id 'KJournal, Reason, NonEmpty (Id 'KDecision)
@@ -651,6 +679,11 @@ PolicyVersion.PolicyVersion PolicyRef, Day, PolicyContent, Reason
 Positive.Positive Money
 PostingKey.PostingKey Text
 PracticeDeclaration.PracticeDeclaration {declaredArrangement : SearchArrangement, declaredAnswers : Map Condition Bool}
+Prepayment.Prepayment {prepaidAmount : Positive, prepaymentEffect : PrepaymentEffect, prepaymentInterest : PrepaymentInterest}
+PrepaymentEffect.KeepPayment
+PrepaymentEffect.ReducePayment Positive
+PrepaymentInterest.PayOnNextDue
+PrepaymentInterest.PayWithPrepayment
 PreservationEvent.ComplianceAssessed ComplianceAssessment
 PreservationEvent.EvidenceClassified Id 'KEvidence, Classification
 PreservationEvent.InspectionExported DateRange, Id 'KEvidence, VerificationResult
@@ -735,6 +768,9 @@ RegistrationStatus.RegistrationUnknown
 RenewalTerms.AutoRenewal Int
 RenewalTerms.ManualRenewal
 RenewalTerms.NoRenewal
+RepaymentMethod.Bullet
+RepaymentMethod.LevelPayment Positive
+RepaymentMethod.LevelPrincipal Positive
 ReportBasis.IncludingDrafts
 ReportBasis.PostedOnly
 ReportEdition.ReportEdition {reportTitle : Text, reportNotes : [Text], reportLineage : ReportLineage}
@@ -910,6 +946,10 @@ TaxpayerInput.TaxpayerInput {legalName : Text, businessName : Maybe Text, jurisd
 TaxpayerType.Corporation
 TaxpayerType.IndividualBusiness
 TemplateLine.TemplateLine {tlAccount : Id 'KAccount, tlSubaccount : Maybe (Id 'KSubaccount), tlCounterparty : Maybe (Id 'KCounterparty), tlSide : Side, tlAmount : Maybe Positive}
+TermsChange.ChangeDueDates DueDateRule
+TermsChange.ChangeInterest DayCount, RoundingMethod
+TermsChange.ChangeRate Ratio Integer
+TermsChange.ChangeRepayment RepaymentMethod
 Treatment.Borrow
 Treatment.CapitalizePPE
 Treatment.Depreciate

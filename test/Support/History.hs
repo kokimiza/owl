@@ -68,8 +68,11 @@ import Application.Command.Closing.CloseYear (closeYear)
 import Application.Command.Closing.ReopenClose (reopenClose)
 import Application.Command.Compliance.EstablishObligation (establishObligation)
 import Application.Command.Compliance.RecordInspectionExport (recordInspectionExport)
+import Application.Command.Contract.AgreeTerms (agreeTerms)
+import Application.Command.Contract.AmendTerms (amendTerms)
 import Application.Command.Contract.ChangeContract (changeContract)
 import Application.Command.Contract.LinkContractEvidence (linkContractEvidence)
+import Application.Command.Contract.RecordPrepayment (recordPrepayment)
 import Application.Command.Contract.RegisterContract (registerContract)
 import Application.Command.Contract.TerminateContract (terminateContract)
 import Application.Command.Contract.UnlinkContractEvidence (unlinkContractEvidence)
@@ -175,11 +178,15 @@ import Application.Port.Closing.CloseYear
 import Application.Port.Closing.ReopenClose
 import Application.Port.Compliance.EstablishObligation
 import Application.Port.Compliance.RecordInspectionExport (InspectionRequest (..))
+import Application.Port.Contract.AgreeTerms
+import Application.Port.Contract.AmendTerms
 import Application.Port.Contract.ChangeContract
 import Application.Port.Contract.Input (ContractContentInput (..))
 import Application.Port.Contract.LinkContractEvidence
+import Application.Port.Contract.RecordPrepayment
 import Application.Port.Contract.RegisterContract
 import Application.Port.Contract.TerminateContract
+import Application.Port.Contract.TermsInput (ChangeInput (..))
 import Application.Port.Contract.UnlinkContractEvidence
 import Application.Port.Deadline.CompleteDeadline
 import Application.Port.Deadline.ReopenDeadline
@@ -304,6 +311,7 @@ import Domain.Book
 import Domain.Book.Account (Side (..))
 import Domain.Closing (ClosingError (..))
 import Domain.Contract
+import Domain.Contract.Schedule (PrepaymentInterest (..))
 import Domain.Deadline (DeadlineCategory (..), DeadlineKey (..))
 import Domain.Event (DomainEvent)
 import Domain.Evidence
@@ -373,6 +381,7 @@ import Support.AppFixtures
     , valuationRequest
     )
 import Support.Fixtures (assured)
+import Support.Loan (loanContent, loanTerms)
 import Support.Rules (bundledRule, bundledRules)
 import Support.TaxpayerFixtures (individualProfile)
 
@@ -621,6 +630,17 @@ richHistory = recording \r -> do
             e
             s
             (TerminateContractRequest lease (fromGregorian 2027 12 31) "移転のため解約")
+
+    -- 貸付の条件（登録・変更・繰上返済）
+    loan <-
+        responseContract <$> commit r "register loan contract" \e s ->
+            registerContract e s (RegisterContractRequest loanContent)
+    _ <- commit r "agree terms" \e s -> agreeTerms e s (AgreeTermsRequest loan loanTerms)
+    _ <- commit r "amend terms" \e s ->
+        amendTerms e s (AmendTermsRequest loan (fromGregorian 2027 3 1) (NewRate (2 / 100)) "利率の見直し")
+    _ <- commit r "record prepayment" \e s ->
+        recordPrepayment e s $
+            RecordPrepaymentRequest loan (fromGregorian 2027 3 31) 100000 Nothing PayWithPrepayment "資金に余裕"
     _ <- commit r "add fiscal year" \e s ->
         addFiscalYear e s (AddFiscalYearRequest (fromGregorian 2028 1 1) (fromGregorian 2028 12 31))
     _ <- commit r "adopt policy" \e s ->
