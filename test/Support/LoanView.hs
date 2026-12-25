@@ -22,7 +22,7 @@ jpy = assured . either (const Nothing) Just . mkPositive . yen
 
 
 -- | 契約したあとに起きたこと。
-data LoanEvent = RateRaised | Shortened
+data LoanEvent = RateRaised | Shortened | Agreed Amendment
     deriving stock Eq
 
 
@@ -70,6 +70,7 @@ loanFrom from method times happened =
                         why
                    | Shortened `elem` happened
                    ]
+                <> [RecordedAmendment amendment why | Agreed amendment <- happened]
         terms =
             FinancingTerms {
                 side = Borrowed

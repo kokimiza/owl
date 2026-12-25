@@ -302,7 +302,7 @@ matchLines lang state known view l
             let
                 settlement = matchedSettlement m
                 entry = displayEntryIn (bookLedger state) (settledBy settlement)
-                tx = maybe (sayNoValue lang) (displayIdAmong known) (matchedIn m)
+                tx = maybe (sayNotRecorded lang) (displayIdAmong known) (matchedIn m)
                 shownDay = maybe (sayNoValue lang) T.show (matchedOn m)
                 shownParts =
                     joinTexts
@@ -389,7 +389,7 @@ reasonLines lang known explanation =
                ]
     where
         l = explainedLine explanation
-        txText = maybe (sayNoValue lang) (displayIdAmong known)
+        txText = maybe (sayNotRecorded lang) (displayIdAmong known)
         comparison before =
             let
                 change = minor (interestAmount l) - minor (interestAmount before)
@@ -405,7 +405,11 @@ reasonLines lang known explanation =
             PrincipalDiffers a b -> sayDiffPrincipal lang (values yen b) (values yen a)
             RateDiffers a b -> sayDiffRate lang (values percentText b) (values percentText a)
             PeriodDiffers a b -> sayDiffDays lang (periodText b) (periodText a)
-        values one = T.intercalate plusSign . map one
+        -- 利息の期間の途中で変わったら、初めの値と、途中からの値（足し算に見せない）
+        values :: (a -> Text) -> [a] -> Text
+        values one ofPeriod = case map one ofPeriod of
+            first : later@(_ : _) -> sayWithinPeriod lang first (joinTexts lang later)
+            same -> T.concat same
         yen = groupDigits . minor
         periodText (months, days)
             | months == 0 = sayPeriodDays lang (T.show days)
@@ -435,7 +439,7 @@ termsLines lang state known view =
         contract = viewContract view
         terms = viewTerms view
         convention = interest terms
-        txText = maybe (sayNoValue lang) (displayIdAmong known)
+        txText = maybe (sayNotRecorded lang) (displayIdAmong known)
 
 
 -- | 変更の日・内容・理由・記録した Tx。
@@ -446,7 +450,7 @@ amendmentLine lang known (AmendmentView recorded tx) =
         (amendmentText lang (recordedAmendment recorded))
         (T.show (effectiveOn (recordedAmendment recorded)))
         (reasonToText (amendmentReason recorded))
-        (maybe (sayNoValue lang) (displayIdAmong known) tx)
+        (maybe (sayNotRecorded lang) (displayIdAmong known) tx)
 
 
 -- | 何をどう変えたか。

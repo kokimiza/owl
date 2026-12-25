@@ -181,7 +181,7 @@ spec = describe "6.34.7 owl schedule" $ do
             contains
                 second
                 [ "10/365 + 750,000 × 7.3% × 21/365"
-                , "rate 3.65% → 3.65% + 7.3%"
+                , "rate 3.65% → 3.65% (then 7.3%)"
                 , "Rate set by the change on 2027-03-11 (reason: 見直し; TX-"
                 ]
             past <- said <$> run ["schedule", "show", contract, "--as-of", "2027-03-10", "--all"]

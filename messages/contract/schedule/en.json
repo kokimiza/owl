@@ -845,5 +845,34 @@
   },
   "colPlainBalance": {
     "text": "Balance"
+  },
+  "withinPeriod": {
+    "$params": {
+      "first": "Text",
+      "later": "Text"
+    },
+    "text": "{first} (then {later})"
+  },
+  "notRecorded": {
+    "text": "not recorded"
+  },
+  "yearPrepaidMark": {
+    "text": ", prepaid"
+  },
+  "yearChangedMark": {
+    "text": ", change"
+  },
+  "yearPrepaid": {
+    "$params": {
+      "count": "Int",
+      "amount": "Text"
+    },
+    "text": "Includes {count} prepayment(s) of principal, {amount} in total."
+  },
+  "yearChanged": {
+    "$params": {
+      "what": "Text"
+    },
+    "text": "Terms change in this period: {what}."
   }
 }

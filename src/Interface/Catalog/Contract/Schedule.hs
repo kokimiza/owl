@@ -175,6 +175,12 @@ module Interface.Catalog.Contract.Schedule
     , sayColPlainPrincipal
     , sayColPlainInterest
     , sayColPlainBalance
+    , sayWithinPeriod
+    , sayNotRecorded
+    , sayYearPrepaidMark
+    , sayYearChangedMark
+    , sayYearPrepaid
+    , sayYearChanged
     )
 where
 
@@ -944,3 +950,29 @@ sayColPlainInterest lang = colPlainInterest (localeOf lang)
 
 sayColPlainBalance :: Language -> Text
 sayColPlainBalance lang = colPlainBalance (localeOf lang)
+
+
+-- | 引数：first・later
+sayWithinPeriod :: Language -> Text -> Text -> Text
+sayWithinPeriod lang p0 p1 = withinPeriod (localeOf lang) p0 p1
+
+
+sayNotRecorded :: Language -> Text
+sayNotRecorded lang = notRecorded (localeOf lang)
+
+
+sayYearPrepaidMark :: Language -> Text
+sayYearPrepaidMark lang = yearPrepaidMark (localeOf lang)
+
+
+sayYearChangedMark :: Language -> Text
+sayYearChangedMark lang = yearChangedMark (localeOf lang)
+
+
+-- | 引数：amount・count
+sayYearPrepaid :: Language -> Text -> Int -> Text
+sayYearPrepaid lang p0 p1 = yearPrepaid (localeOf lang) p0 p1
+
+
+sayYearChanged :: Language -> Text -> Text
+sayYearChanged lang p0 = yearChanged (localeOf lang) p0

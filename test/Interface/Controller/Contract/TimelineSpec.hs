@@ -13,7 +13,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import Domain.Book (emptyBookState)
-import Domain.Contract.Schedule (LineKey (..))
+import Domain.Contract.Schedule
 import Domain.Contract.Settlement
 import Interface.Catalog.Language (Language (..))
 import Interface.Controller.Contract.Timeline
@@ -146,3 +146,23 @@ spec = describe "6.34.7 返済の予定の画面" $ do
             paid = moveTimeline 1 (shown (opened [MatchCounts])) (opened [MatchCounts])
         for_ ["過ぎた期日：55 回", "状態：済", "仕訳 JE-", "根拠："] \part ->
             (part, any (part `T.isInfixOf`) (drawn (80, 30) paid)) `shouldBe` (part, True)
+    it "tells on a folded year what else happened in it" $ do
+        let
+            view =
+                thirtyFiveYearLoan
+                    [ Agreed (TermsAmended (day 2029 4 1) (ChangeRate (19 / 1000)))
+                    , Agreed (PrincipalPrepaid (day 2029 5 10) (Prepayment (pos 1000000) KeepPayment PayOnNextDue))
+                    ]
+            rowsOf =
+                [ (T.unwords cells, T.unlines (tlDetail row))
+                | row <- shown (started view)
+                , Right cells <- [tlCells row]
+                ]
+            ofYear year = [found | found@(cells, _) <- rowsOf, (year <> "年") `T.isInfixOf` cells]
+        case (ofYear "2029", ofYear "2030") of
+            ([(label, detail)], [(plain, _)]) -> do
+                label `shouldSatisfy` T.isInfixOf "2029年 12回・繰上・変更"
+                for_ ["繰上返済 1 回", "1,000,000 円", "利率を 1.9% にする"] \part ->
+                    (part, part `T.isInfixOf` detail) `shouldBe` (part, True)
+                plain `shouldSatisfy` not . T.isInfixOf "・"
+            other -> expectationFailure ("expected one folded row for each year, got " <> show other)

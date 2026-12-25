@@ -845,5 +845,34 @@
   },
   "colPlainBalance": {
     "text": "残り"
+  },
+  "withinPeriod": {
+    "$params": {
+      "first": "Text",
+      "later": "Text"
+    },
+    "text": "{first}（途中から {later}）"
+  },
+  "notRecorded": {
+    "text": "未記録"
+  },
+  "yearPrepaidMark": {
+    "text": "・繰上"
+  },
+  "yearChangedMark": {
+    "text": "・変更"
+  },
+  "yearPrepaid": {
+    "$params": {
+      "count": "Int",
+      "amount": "Text"
+    },
+    "text": "繰上返済 {count} 回を含みます（元本 {amount}）。"
+  },
+  "yearChanged": {
+    "$params": {
+      "what": "Text"
+    },
+    "text": "この間に条件が変わります：{what}。"
   }
 }
