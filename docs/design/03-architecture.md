@@ -107,7 +107,8 @@ src/
     Presenter/{Notice,Failure}.hs               -- 知らせと失敗の表示の共通部分
     View/<コンテキスト>/<画面>.hs                -- 表示用の値 → Brick の部品
     View/{Name,Theme,Notice,Form}.hs            -- 部品の共通部分
-    Tui.hs  Preferences.hs                      -- 画面の状態・キー操作、端末ごとの利用者設定
+    Tui.hs  Preferences.hs                      -- 画面のアプリケーション（出来事を画面ごとのキー操作へ振り分ける）、端末ごとの利用者設定
+    Tui/{State,Screen,Draw,Transit,...}.hs      -- 画面の状態・見せる内容・描画・待つ操作と、画面ごとのキー操作（Browse・Form・Report・Explain・Explore・Export・SignIn）
   Application/
     Command/<コンテキスト>/<ユースケース>.hs   -- ユースケースごとに 1 モジュール
     Command/{Env,Error,Run}.hs                 -- 共通部分
@@ -140,7 +141,7 @@ src/
     Preservation/{Classification,Retention,Obligation,Measure,Practice,Compliance,Reassessment}.hs   -- 6.20
     Storage/{Provider,Location,OriginalCheck}.hs  Redaction.hs  Membership/   -- 6.21・9.15・6.22。Membership は集約で、
                                   --   振り分けの下に 鍵・構成員・状態・招待・管理・復旧
-    Actor/{Registry,Approval,RecordedEvents}.hs  -- 利用者・パスキー・承認の検証、受け取ったイベントの判断のやり直し（hasskey の純粋な検証を使う）（6.25）
+    Actor/{Registry,Approval,Subject,RecordedEvents}.hs  -- 利用者・パスキー・承認の検証、受け取ったイベントの判断のやり直し（hasskey の純粋な検証を使う）（6.25）
     Event.hs                      -- DomainEvent（各コンテキストのイベントの和）
   Infrastructure/
     OpenBook.hs                   -- IO の外殻：帳簿の読込・時計と識別子の供給・確定した Tx の追記（10.3）

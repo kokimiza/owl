@@ -985,6 +985,18 @@ library
         Interface.Presenter.Actor.Subject
         Interface.Presenter.Peer.Membership
         Interface.Tui
+        Interface.Tui.State
+        Interface.Tui.Screen
+        Interface.Tui.Draw
+        Interface.Tui.Transit
+        Interface.Tui.SignIn
+        Interface.Tui.Explore
+        Interface.Tui.Explain
+        Interface.Tui.Export
+        Interface.Tui.Report
+        Interface.Tui.Form
+        Interface.Tui.Browse
+        Interface.Tui.Launch
         Interface.Utf8
     other-modules:
         Domain.Book.StandardChart
