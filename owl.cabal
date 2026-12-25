@@ -152,6 +152,7 @@ library
         Domain.Actor.Approval
         Domain.Actor.Assertion
         Domain.Actor.RecordedEvents
+        Domain.Actor.Subject
         Domain.Actor.Registry
         Domain.Actor.Registry.Key
         Domain.Actor.Registry.Entity

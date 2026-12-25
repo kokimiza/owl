@@ -22,7 +22,6 @@ module Infrastructure.OpenBook.Actor
     )
 where
 
-import Control.Applicative ((<|>))
 import Control.Exception (IOException, try)
 import Control.Monad (guard, when)
 import Control.Monad.Except (ExceptT (..), runExceptT, throwError, withExceptT)
@@ -31,9 +30,8 @@ import Crypto.Random (getRandomBytes)
 import Data.Aeson (object, (.:), (.=))
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
 import Data.ByteString (ByteString)
-import Data.Maybe (fromMaybe)
 import Data.Text (Text)
-import Data.Time.Clock (NominalDiffTime, UTCTime, addUTCTime, getCurrentTime)
+import Data.Time.Clock (NominalDiffTime, UTCTime, getCurrentTime)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime, utcTimeToPOSIXSeconds)
 import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile)
 import System.FilePath ((</>))
@@ -53,33 +51,29 @@ import Domain.Actor
     , BookId
     , InvitationId
     , InvitationSecret
+    , LocalSession (..)
     , OrganizationId
     , PasskeyAssertion
     , SessionId
     , SessionTerms (..)
-    , findActor
-    , findSession
+    , approvalCandidates
+    , chooseClaim
     , invitationSecretBytes
-    , isActorActiveAt
-    , isSessionEnded
-    , maxSessionLength
     , mkInvitationSecret
     , sessionDigest
-    , sessionStart
-    , sessionTerms
+    , sessionEnd
     )
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Book (bookActors, bookIdentity, bookMembership)
 import Domain.Book.Settings (bookId)
 import Domain.Membership (membershipEpoch, membershipOrganization)
-import Domain.Shared.Actor (Actor (..))
+import Domain.Shared.Actor (Actor (..), signedOut)
 import Domain.Shared.Digest (Digest, HashPurpose (SessionPurpose))
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Codec (Stored (..), parseStored)
 import Infrastructure.IdGen (generateId)
 import Infrastructure.OpenBook.Session
 import Infrastructure.Passkey (PasskeyFailure)
-import Infrastructure.Presence (approvalCandidates)
 import Infrastructure.Store.Layout (stateDir, writeDurably)
 
 
@@ -92,19 +86,6 @@ runProofUseCase session ceremony useCase =
 
 
 -- セッション（6.25.3） -------------------------------------------------------
-
-{- | この端末のサインインの記録。帳簿のローカル状態に置き、同期しない。
-
-秘密は含まない。セッションの有効性は登録簿（祖先の 'ActorSignedIn'）で確かめるので、
-このファイルだけではサインインを主張できない。
--}
-data LocalSession = LocalSession {
-    localSessionActor :: ActorId
-    , localSessionId :: SessionId
-    , localSessionExpiresAt :: UTCTime
-    }
-    deriving stock (Eq, Show)
-
 
 sessionFile :: FilePath -> FilePath
 sessionFile root = stateDir root </> "session.json"
@@ -148,10 +129,7 @@ clearLocalSession root = do
     when exists (removeFile (sessionFile root))
 
 
-{- | 現在の主体の段（10.3）。サインインが有効なら 'SignedIn'、選んだ・既定の利用者が
-登録簿にいれば 'Registered'、どちらでもなければ帳簿を開いた主体のまま。
-利用者を明示的に選んだときは、別の利用者のサインインを使わない。
--}
+-- | 現在の主体と、有効ならこの端末のサインイン（'chooseClaim'）。登録簿にいる利用者でなければ、帳簿を開いた主体のまま。
 currentClaim
     :: OpenBook
     -> Maybe ActorId
@@ -162,32 +140,15 @@ currentClaim
 currentClaim session chosen usual = do
     now <- getCurrentTime
     local <- loadLocalSession (openedRoot session)
-    pure case (bookActors state, local) of
-        (Just registry, Just found)
-            | maybe True (== localSessionActor found) chosen
-            , isValid now registry found ->
-                (User (SignedIn (localSessionActor found) (localSessionId found)), Just found)
-        (Just registry, _)
-            | Just actor <- chosen <|> usual
-            , maybe False (isActorActiveAt epoch) (findActor actor registry) ->
-                (User (Registered actor), Nothing)
-        _ -> (openedActor session, Nothing)
+    let
+        claimIn registry = chooseClaim now epoch (Id (openedPeer session)) registry local chosen usual
+    pure case bookActors state >>= claimIn of
+        Just claim@(SignedIn _ _) -> (User claim, local)
+        Just claim -> (User claim, Nothing)
+        Nothing -> (openedActor session, Nothing)
     where
         state = openedState session
         epoch = membershipEpoch (bookMembership state)
-        isValid now registry found = fromMaybe False do
-            actor <- findActor (localSessionActor found) registry
-            started <- findSession (localSessionId found) registry
-            let
-                terms = sessionTerms (sessionStart started)
-            pure
-                ( localSessionExpiresAt found > now
-                    && isActorActiveAt epoch actor
-                    && not (isSessionEnded started)
-                    && termsPeer terms == Id (openedPeer session)
-                    && termsActor terms == localSessionActor found
-                    && termsExpiresAt terms > now
-                )
 
 
 -- | サインインの本人確認。組織・SessionDigest・その利用者のパスキーを受け取り、検証した証拠を返す。
@@ -216,7 +177,7 @@ beginSession ceremony wanted session actor = runExceptT do
     sessionId <- liftIO newSessionId
     let
         epoch = membershipEpoch (bookMembership state)
-        expires = addUTCTime (min maxSessionLength wanted) now
+        expires = sessionEnd wanted now
         terms = SessionTerms sessionId actor (bookId book) (Id (openedPeer session)) now expires epoch
         candidates = filter ((== actor) . fst) (approvalCandidates registry epoch)
         local = LocalSession actor sessionId expires
@@ -245,7 +206,7 @@ beginSession ceremony wanted session actor = runExceptT do
 endSession :: OpenBook -> IO (Either Failure (Maybe OpenBook))
 endSession session =
     currentClaim session Nothing Nothing >>= \case
-        (claim@(User (SignedIn actor sessionId)), _) ->
+        (claim@(User (SignedIn _ sessionId)), _) ->
             runUseCase
                 session {openedActor = claim, openedPresence = Nothing}
                 (\env state -> signOutActor env state sessionId)
@@ -257,7 +218,7 @@ endSession session =
                             ( Right
                                 ( Just
                                     saved {
-                                        openedActor = User (Registered actor)
+                                        openedActor = signedOut claim
                                         , openedPresence = openedPresence session
                                         }
                                 )

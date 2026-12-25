@@ -37,6 +37,7 @@ import Domain.Actor
     , ActorId
     , NewCredential
     , PasskeyEvidence
+    , chooseApprover
     , draftApproval
     )
 import Domain.Book
@@ -57,7 +58,7 @@ import Infrastructure.IdGen (newIdSupply)
 import Infrastructure.Membership (founderOf)
 import Infrastructure.OpenBook.Session.State
 import Infrastructure.Passkey (PasskeyFailure (..), verifyProofAssertions)
-import Infrastructure.Presence (ApprovalFailure (..), Presence (..), chooseApprover, obtainApproval)
+import Infrastructure.Presence (ApprovalFailure (..), Presence (..), obtainApproval)
 import Infrastructure.Store.Tx (LoadReport (..), StoreError (..), StoredBook (..), appendKnown)
 import Infrastructure.Sync.Store (mergeIfPossible)
 import Infrastructure.Timing (Stage (..), measure)

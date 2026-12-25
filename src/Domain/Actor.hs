@@ -7,6 +7,7 @@ Organization Root 鍵の署名は 'ctxRootSigned' で渡す。ドメインはパ
 module Domain.Actor
     ( module Domain.Actor.Registry
     , module Domain.Actor.Approval
+    , module Domain.Actor.Subject
     , ActorContext (..)
     , ActorCommand (..)
     , maxInvitationLength
@@ -24,6 +25,7 @@ import Data.Text qualified as T
 
 import Domain.Actor.Approval
 import Domain.Actor.Registry hiding (Actor)
+import Domain.Actor.Subject
 import Domain.Shared.Actor (Actor (..), actorNameText)
 import Domain.Shared.Digest (Digest, HashPurpose (..))
 import Domain.Shared.Epoch (Epoch, nextEpoch)

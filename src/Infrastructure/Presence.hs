@@ -7,8 +7,6 @@ module Infrastructure.Presence
     ( Presence (..)
     , ApprovalRequest (..)
     , ApprovalFailure (..)
-    , approvalCandidates
-    , chooseApprover
     , obtainApproval
     , cancellable
     )
@@ -26,16 +24,11 @@ import Domain.Actor
     , ActorCredential
     , ActorId
     , ActorRegistry
-    , ActorRole (..)
     , ApprovedBy
     , OrganizationId
     , PasskeyEvidence
-    , activeCredentialsAt
-    , actorId
-    , findActor
-    , findAllActors
+    , approvalCandidates
     , registryOrganization
-    , roleAt
     )
 import Domain.Event (DomainEvent)
 import Domain.Shared.Digest (Digest, HashPurpose (..))
@@ -72,28 +65,6 @@ data ApprovalFailure
     | -- | 下書きと確定でイベントが変わった
       DraftChanged
     deriving stock (Eq, Show)
-
-
--- | その Epoch で承認できる利用者とパスキー。
-approvalCandidates :: ActorRegistry -> Epoch -> [(ActorId, ActorCredential)]
-approvalCandidates registry epoch =
-    [ (actorId actor, credential)
-    | actor <- findAllActors registry
-    , credential <- activeCredentialsAt epoch actor
-    ]
-
-
-{- | 承認する利用者。希望の利用者が有効なパスキーを持てばその人、
-なければ有効なパスキーを持つ Owner、いなければ有効なパスキーを持つ誰か。
--}
-chooseApprover :: ActorRegistry -> Epoch -> Maybe ActorId -> Maybe ActorId
-chooseApprover registry epoch preferred =
-    case filter ((== preferred) . Just) holders <> filter isOwner holders <> holders of
-        approver : _ -> Just approver
-        [] -> Nothing
-    where
-        holders = map fst (approvalCandidates registry epoch)
-        isOwner actor = (findActor actor registry >>= roleAt epoch) == Just Owner
 
 
 -- | スマートフォンで承認を得て、登録簿と照らして検証する。検証できない証拠は承認にしない。

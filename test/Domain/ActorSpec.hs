@@ -385,6 +385,46 @@ spec = do
                 claimAt e5 peerA (hours 8) reg `shouldRejectWith` SessionInvalid SessionOutsidePeriod
                 claimAt e5 peerA (hours 7.99) reg `shouldBe` Right ()
 
+        it "AU6 AU10 端末のサインインを、登録簿でも有効なときだけ使い、ほかは本人確認のない段に下げる" $ do
+            let
+                kept = LocalSession alice session (hours 8)
+                claimed time peer local chosen usual reg = chooseClaim time e5 peer reg local chosen usual
+                signed = Just (SignedIn alice session)
+            withRegistry signedIn $ \reg -> do
+                claimed (hours 1) peerA (Just kept) Nothing Nothing reg `shouldBe` signed
+                claimed (hours 1) peerA (Just kept) (Just alice) (Just bob) reg `shouldBe` signed
+                -- 端末のファイルの期限を延ばしても、帳簿の期限を超えられない
+                claimed (hours 9) peerA (Just kept {localSessionExpiresAt = hours 99}) Nothing Nothing reg
+                    `shouldBe` Nothing
+                claimed (hours 2) peerA (Just kept {localSessionExpiresAt = hours 1}) Nothing Nothing reg
+                    `shouldBe` Nothing
+                claimed (hours 1) peerB (Just kept) Nothing (Just alice) reg `shouldBe` Just (Registered alice)
+                claimed (hours 1) peerA (Just kept {localSessionActor = bob}) Nothing Nothing reg `shouldBe` Nothing
+                -- 利用者を選んだときは、別の利用者のサインインを使わない
+                claimed (hours 1) peerA (Just kept) (Just bob) (Just alice) reg `shouldBe` Just (Registered bob)
+                claimed (hours 1) peerA Nothing (Just carol) (Just alice) reg `shouldBe` Nothing
+                claimed (hours 1) peerA Nothing Nothing Nothing reg `shouldBe` Nothing
+            withRegistry (signedIn >>= run (ctxAt e5) (SignOut session)) $ \reg ->
+                claimed (hours 1) peerA (Just kept) Nothing (Just alice) reg `shouldBe` Just (Registered alice)
+
+        it "AU6 AU10 求めた長さが上限を超えれば上限で終わり、終わった後はサインインの段を残さない" $ do
+            sessionEnd (3600 * 3) t0 `shouldBe` hours 3
+            sessionEnd (3600 * 99) t0 `shouldBe` addUTCTime maxSessionLength t0
+            withoutSession (SignedIn alice session) `shouldBe` Registered alice
+            map withoutSession [Registered bob, Declared "x"] `shouldBe` [Registered bob, Declared "x"]
+
+        it "6.25.5 希望の利用者、Owner の順で承認する利用者を選び、サインインする利用者は一人に決まるときだけ選ぶ" $ do
+            withRegistry seeded $ \reg -> do
+                chooseApprover reg e4 (Just bob) `shouldBe` Just bob
+                chooseApprover reg e4 Nothing `shouldBe` Just alice
+                chooseApprover reg e4 (Just carol) `shouldBe` Just alice
+                chooseSigner reg e4 Nothing `shouldBe` Nothing
+                chooseSigner reg e4 (Just bob) `shouldBe` Just bob
+                chooseSigner reg e4 (Just carol) `shouldBe` Nothing
+                -- bob のパスキーが効く前は、alice だけに決まる
+                chooseSigner reg (Epoch 3) Nothing `shouldBe` Just alice
+                chooseApprover reg (Epoch 0) Nothing `shouldBe` Nothing
+
         it "AU10 祖先にないセッションを拒否する" $
             withRegistry seeded $ \reg ->
                 claimAt e5 peerA (hours 1) reg `shouldRejectWith` SessionInvalid SessionUnknown

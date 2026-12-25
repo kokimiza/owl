@@ -70,7 +70,11 @@ where
 import Data.Text (Text)
 import Hasskey (Options (..), Progress (..), StoredCredential, defaultOptions, qrSessionUri)
 
-import Domain.Actor (ActorId, assertedEvidence)
+import Domain.Actor
+    ( ActorId
+    , approvalCandidates
+    , assertedEvidence
+    )
 import Domain.Book.Merge
     ( ConflictKind (..)
     , ConflictReport (..)
@@ -92,7 +96,7 @@ import Infrastructure.Passkey
     , passkeyProblem
     , registerPasskey
     )
-import Infrastructure.Presence (approvalCandidates, cancellable)
+import Infrastructure.Presence (cancellable)
 import Infrastructure.QrCode (renderQrCode)
 import Infrastructure.RuleData (RuleDataError (..), bundledRulesDir, loadRuleSet)
 import Infrastructure.StatedSchedule

@@ -10,6 +10,7 @@ module Domain.Shared.Actor
     , declaredUser
     , actorNameText
     , claimedActor
+    , signedOut
     )
 where
 
@@ -22,6 +23,7 @@ import Data.UUID.Types qualified as UUID
 
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Actor.Registry (ActorId)
+import Domain.Actor.Subject (withoutSession)
 import Domain.Shared.Id (Id (..))
 
 
@@ -71,3 +73,10 @@ claimedActor = \case
     User (SignedIn actor _) -> Just actor
     User (Approved actor _) -> Just actor
     _ -> Nothing
+
+
+-- | サインインが終わった後の主体（'withoutSession'）。
+signedOut :: Actor -> Actor
+signedOut = \case
+    User claim -> User (withoutSession claim)
+    other -> other

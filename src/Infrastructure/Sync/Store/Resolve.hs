@@ -16,6 +16,7 @@ import Data.UUID.Types (UUID)
 
 import Data.Map.Strict qualified as Map
 
+import Domain.Actor (chooseApprover)
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Book
 import Domain.Book.Authorization (isApprovalRequired)
@@ -35,7 +36,7 @@ import Infrastructure.Codec (TxBody (..), approvalDigest, encodeTxBody)
 import Infrastructure.Codec.Redactable (plainBody)
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.IdGen (generateId)
-import Infrastructure.Presence (ApprovalFailure (..), Presence (..), chooseApprover, obtainApproval)
+import Infrastructure.Presence (ApprovalFailure (..), Presence (..), obtainApproval)
 import Infrastructure.Store.Layout
     ( StoreError (..)
     , StoreReason (..)

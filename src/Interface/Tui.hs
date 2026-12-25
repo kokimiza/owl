@@ -63,7 +63,10 @@ import Data.Foldable
     ( toList
     , traverse_
     )
-import Data.List (findIndex)
+import Data.List
+    ( find
+    , findIndex
+    )
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (catMaybes, fromMaybe, isJust, isNothing, listToMaybe)
 import Data.Text (Text)
@@ -92,16 +95,30 @@ import Application.Port.Management.DraftOccurrence
     )
 import Application.Port.Management.DraftReversal (DraftReversalRequest (..), responseReversalEntry)
 import Application.Port.Resolve.Reference (displayEntryIn, displayRecurringIn, resolveNodeRef)
-import Domain.Actor (ActorId)
-import Domain.Actor.Approval (ActorClaim (Registered, SignedIn))
-import Domain.Book (BookState, bookIdentity, bookLedger, bookManagement)
+import Domain.Actor
+    ( ActorId
+    , chooseSigner
+    )
+import Domain.Book
+    ( BookState
+    , bookActors
+    , bookIdentity
+    , bookLedger
+    , bookManagement
+    , bookMembership
+    )
 import Domain.Book.Settings (BookInput (..), bookContents)
 import Domain.Book.Transaction (TxHeader (txId))
 import Domain.Contract (contractContent, contractId, contractTitle)
 import Domain.Ledger.JournalEntry (entryId)
 import Domain.Management (budgetEditions, budgetId, findAllBudgets)
 import Domain.Management.Tags (Occurrence (..))
-import Domain.Shared.Actor (Actor (..), claimedActor, declaredUser)
+import Domain.Membership (membershipEpoch)
+import Domain.Shared.Actor
+    ( claimedActor
+    , declaredUser
+    , signedOut
+    )
 import Domain.Shared.Id (Id (..), Kind (KTx), parseId)
 import Domain.Shared.Ref (EntityRef (RefJournal))
 import Infrastructure.OpenBook
@@ -301,7 +318,7 @@ import Interface.View.Search.Explore (drawExplore)
 import Interface.View.Theme (attributes, borderStyleFor)
 import Interface.View.Traceability.Browse (drawBrowse)
 import Paths_owl (version)
-import Query.ActorView (ActorView (..), CredentialView (..), actorViews, subjectView)
+import Query.ActorView (ActorView (..), actorViews, subjectView)
 import Query.ContractView (ContractRow (rowContract))
 import Query.ExploratorySearch
     ( ExploreUnavailable (..)
@@ -1480,21 +1497,15 @@ identifier :: Id k -> Text
 identifier (Id uuid) = UUID.toText uuid
 
 
-{- | この端末の既定の利用者。決まっていなければ、パスキーを持つ利用者が一人だけのときその人。
-パスキーがなければサインインできないので 'Nothing'。
--}
+-- | 選ばずにサインインするときの利用者（'chooseSigner'）。設定の既定の利用者を読めなければ決めない。
 usualSigner :: Tui -> Maybe ActorView
-usualSigner t = case filter chosen holders of
-    [only] -> Just only
-    _ -> Nothing
+usualSigner t = do
+    usual <- traverse parseId (prefDefaultActor (prefs t))
+    registry <- bookActors state
+    signer <- chooseSigner registry (membershipEpoch (bookMembership state)) usual
+    find ((== signer) . actorViewId) (actorViews state)
     where
-        holders =
-            [ actor
-            | actor <- actorViews (bookState t)
-            , actorViewActive actor
-            , any credentialViewActive (actorViewCredentials actor)
-            ]
-        chosen actor = maybe True (== identifier (actorViewId actor)) (prefDefaultActor (prefs t))
+        state = bookState t
 
 
 -- | 画面を開いたとき：設定で求めていて、まだサインインしていなければ、サインインの画面を重ねる（Esc で飛ばせる）。
@@ -1563,15 +1574,10 @@ sessionExpired now t = isNothing (pending t) && maybe False (<= now) (signedInUn
 expire :: Tui -> Tui
 expire t =
     t {
-        openedBook = book {openedActor = lowered}
+        openedBook = (openedBook t) {openedActor = signedOut (openedActor (openedBook t))}
         , signedInUntil = Nothing
         , notice = Just (Notice Failed [phoneText (language t) SayExpired])
         }
-    where
-        book = openedBook t
-        lowered = case openedActor book of
-            User (SignedIn actor _) -> User (Registered actor)
-            other -> other
 
 
 {- | スマートフォンでの確認の間、画面に QR と進み具合を重ねる。@stop@ の合図でやめる。
