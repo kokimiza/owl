@@ -10,6 +10,7 @@ module Domain.Period.FiscalYear
     , fiscalYearId
     , yearStart
     , yearEnd
+    , usualYearEnd
     , periods
     , FiscalYearState
     , emptyYears
@@ -40,7 +41,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (listToMaybe)
 import Data.Set (Set)
 import Data.Text (Text)
-import Data.Time.Calendar (Day, addDays, toGregorian)
+import Data.Time.Calendar (Day, addDays, addGregorianMonthsClip, toGregorian)
 import GHC.Generics (Generic)
 
 import Data.List.NonEmpty qualified as NE
@@ -208,3 +209,8 @@ findNextPeriodStart d (FiscalYearState ys) =
     listToMaybe
         [ addDays 1 (periodEnd p) | y <- ys, p <- NE.toList (periods y), periodStart p <= d, d <= periodEnd p
         ]
+
+
+-- | 開始日から 12 か月の年度の終わり。利用者が終わりを決めていないときの年度の長さ。
+usualYearEnd :: Day -> Day
+usualYearEnd start = addDays (-1) (addGregorianMonthsClip 12 start)

@@ -8,11 +8,12 @@ module Domain.Contract.Schedule.Outlook
 where
 
 import Control.Monad (guard)
-import Data.Time.Calendar (Day, addGregorianYearsClip)
+import Data.Time.Calendar (Day)
 
 import Domain.Contract.Schedule.Line
 import Domain.Contract.Schedule.Terms
 import Domain.Shared.Money (Money (..))
+import Domain.Shared.Month (withinYearOf)
 
 
 -- | @day@ より前の回がすべて予定どおりだったときの、残りの元本。まだ実行していなければ 'Nothing'。
@@ -31,7 +32,7 @@ derivePrincipalDue day terms planned =
     (total (filter withinYear ahead), total (filter (not . withinYear) ahead))
     where
         ahead = filter ((>= day) . dueOn) planned
-        withinYear = (<= addGregorianYearsClip 1 day) . dueOn
+        withinYear = (<= withinYearOf day) . dueOn
         total = Money (currency (openingAmount (opening terms))) . sum . map (minor . principal)
 
 

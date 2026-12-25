@@ -60,6 +60,9 @@ spec = do
         it "accepts a contiguous year before the first one" $
             shouldAccept (decide (AddFiscalYear (day 2026 1 1) (day 2026 12 31)) (yearsFrom [fy2027]))
 
+        it "takes twelve months as the usual length of a year" $ do
+            usualYearEnd (fromGregorian 2027 1 1) `shouldBe` fromGregorian 2027 12 31
+            usualYearEnd (fromGregorian 2027 3 1) `shouldBe` fromGregorian 2028 2 29
     describe "FR-PRD-004 AddFiscalYear 異常系" $ do
         let
             rej c s e = decide c s `shouldRejectWith` e

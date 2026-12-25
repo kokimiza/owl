@@ -16,7 +16,7 @@ where
 
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
-import Data.Time.Calendar (Day, addDays, addGregorianYearsClip)
+import Data.Time.Calendar (Day, addDays)
 
 import Data.Map.Strict qualified as Map
 
@@ -28,6 +28,7 @@ import Domain.Event (DomainEvent (..))
 import Domain.Master.Counterparty (counterpartyContent, counterpartyName, findCounterparty)
 import Domain.Shared.Id (Id, Kind (..))
 import Domain.Shared.Money
+import Domain.Shared.Month (withinYearOf)
 import Query.ScheduleView (namesContract)
 
 
@@ -121,4 +122,4 @@ remainingWithinYear view = (functionalMoney (minor now - minor later), later)
     where
         balance day = apportionmentBalance day (apportionmentAsOf view)
         now = balance (apportionmentReference view)
-        later = balance (addGregorianYearsClip 1 (apportionmentReference view))
+        later = balance (withinYearOf (apportionmentReference view))

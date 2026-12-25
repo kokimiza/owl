@@ -15,7 +15,6 @@ where
 
 import Data.Foldable (traverse_)
 import Data.Text (Text)
-import Data.Time.Calendar (addDays, addGregorianYearsClip)
 import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
 import System.Directory (createDirectoryIfMissing)
@@ -31,6 +30,7 @@ import Application.Command.Book.CreateBook (createBook)
 import Application.Port.Book.CreateBook (CreateBookRequest (..))
 import Application.Port.Resolve.Input (OfficeRequest (..))
 import Domain.Book.Settings (EntityKind (SoleProprietor))
+import Domain.Period.FiscalYear (usualYearEnd)
 import Domain.Shared.Actor (declaredUser)
 import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Actor (setupLaterText)
@@ -230,7 +230,7 @@ initBook lang keys peer root options = case request of
                     defaultCurrency
                     defaultTimeZone
                     start
-                    (addDays (-1) (addGregorianYearsClip 1 start))
+                    (usualYearEnd start)
                     (OfficeRequest office Nothing address openedOn)
                 )
         failed message = Outcome (Notice Failed [message]) 1

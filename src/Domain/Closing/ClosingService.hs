@@ -17,7 +17,7 @@ import Control.Monad (foldM)
 import Data.Bifunctor (bimap)
 import Data.Data (Data)
 import Data.Foldable (find, toList)
-import Data.Time.Calendar (Day, addDays, addGregorianMonthsClip)
+import Data.Time.Calendar (Day, addDays)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
@@ -104,7 +104,7 @@ addSuccessor context current
             (FY.decide (FY.AddFiscalYear nextStart nextEnd) (closingYears context))
     where
         nextStart = addDays 1 (FY.yearEnd current)
-        nextEnd = addDays (-1) (addGregorianMonthsClip 12 nextStart)
+        nextEnd = FY.usualYearEnd nextStart
 
 
 closingRange :: Day -> Day -> Either [ClosingError] DateRange
