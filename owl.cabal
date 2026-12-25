@@ -1636,7 +1636,11 @@ test-suite owl-test
         Domain.DeadlineSpec
         Domain.LabelSpec
         Domain.Master.OfficeSpec
-        Domain.ManagementSpec
+        Domain.Management.DepartmentSpec
+        Domain.Management.DimensionSpec
+        Domain.Management.Fixture
+        Domain.Management.RecurringSpec
+        Domain.Management.ReversalSpec
         Domain.BudgetAllocationSpec
         Query.AdvancedForecastSpec
         Domain.SandboxSpec
