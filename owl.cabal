@@ -135,6 +135,7 @@ library
         Domain.Book.Replay
         Domain.Book.Reporting
         Domain.Book.State
+        Domain.Book.State.Record
         Domain.Book.Settings
         Domain.Book.Transaction
         Domain.Period.FiscalYear

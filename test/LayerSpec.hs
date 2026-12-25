@@ -73,6 +73,7 @@ aggregates =
     [ ("Domain.Assessment", [])
     , ("Domain.Asset", [])
     , ("Domain.Book.Account", [])
+    , ("Domain.Book.State", [])
     , ("Domain.Closing", [])
     , ("Domain.Contract.Schedule", [])
     , ("Domain.Deadline", ["Domain.Deadline.Types"])
