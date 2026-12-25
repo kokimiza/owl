@@ -56,17 +56,20 @@ data DayCount
   | Monthly DailyBasis                             -- 月割。1 か月に満たない日だけを日割にする
 
 data DailyBasis = Over365 | OverActualYear         -- うるう年に属する日だけを 366 日で割る
-data BoundaryDays                                  -- 片端（初日・最終日の不算入）と、両端の二通り
-  = ExcludeFirstDay | ExcludeLastDay
-  | IncludeBothOnce                                -- 実行日と返済日を数え、途中の期日は一度だけ
-  | IncludeBothEachPeriod                          -- 期間ごとに両端を数える
+data BoundaryDays                                  -- 利息の期間ごとの、両端の日の数え方
+  = ExcludeLastDay                                 -- 初日算入・最終日不算入
+  | ExcludeFirstDay                                -- 初日不算入・最終日算入
+  | IncludeBothDays                                -- 両端入（途中の期日は、前後の期間の両方で数える）
+  | ExcludeBothDays                                -- 両端落
 data MovedDates = CountToMovedDate | CountToOriginalDate  -- 期日が休日で動いたとき、どの日まで数えるか
 
--- 条件の変更。適用開始日は、記録した順に後戻りしない
-data Amendment = Amendment { effectiveOn :: Day, change :: TermsChange }
+-- 予定を変える記録。日付は、記録した順に後戻りしない
+data Amendment = TermsAmended Day TermsChange | PrincipalPrepaid Day Prepayment
 data TermsChange
   = ChangeRate Rational | ChangeRepayment RepaymentMethod | ChangeDueDates DueDateRule
-  | Prepay Positive PrepaymentEffect PrepaymentInterest
+  | ChangeInterest DayCount RoundingMethod         -- 適用開始日以後に始まる利息の期間から使う
+data Prepayment = Prepayment
+  { prepaidAmount :: Positive, prepaymentEffect :: PrepaymentEffect, prepaymentInterest :: PrepaymentInterest }
 data PrepaymentEffect = KeepPayment | ReducePayment Positive     -- 期間の短縮・返済額の軽減（新しい額は合意した額）
 data PrepaymentInterest = PayWithPrepayment | PayOnNextDue       -- その日までの利息をいつ払うか
 
@@ -85,7 +88,16 @@ data PlannedLine = PlannedLine
   , calculation :: LineCalculation }               -- 期首の元本・利率・日数・丸め前の値・方式・適用した条件の版
 ```
 
-- 利息の計算の約束には既定値を置かない（FR-SCH-001）。入力画面は候補を示すが、選ばれるまで登録しない。
+- 利息の計算の約束は、契約ごとの条件として帳簿に記録する（DEC-045）。利用者設定にも帳簿の設定にも置かず、既定値も置かない。入力画面は候補を示すが、選ばれるまで登録しない。
+
+  | 約束 | 置き場所 | 選べる値 |
+  | --- | --- | --- |
+  | 初日・最終日 | 契約の条件（`BoundaryDays`） | 初日算入・最終日不算入／初日不算入・最終日算入／両端入／両端落 |
+  | 日割の基準日数 | 契約の条件（`DayCount`） | 365 日／実日数（うるう年は 366 日）／月割（1 か月に満たない日の基準も選ぶ） |
+  | 期日が休日で動いたときの利息 | 契約の条件（`MovedDates`。期日の動かし方 `HolidayRule` とは別の欄） | 本来の期日まで／動いた日まで |
+  | 繰上返済の日までの利息の支払時期 | 繰上返済の記録（`PrepaymentInterest`） | その場で払う／次の期日に払う |
+
+- 同じ取引先の別の契約から約束を写せるが、利用者が契約を指定したときだけ行う。写した値は、写した先の契約の条件として記録する。元の契約を後で変えても、写した先は変わらない。
 - 途中計算は `Rational` で行い、丸めは回ごとに一度だけ（7 の値の原則、`Money`）。最終回は残りの元本をすべて返す回とし、元利均等の端数はそこに寄せる。
 
 ## 6.34.2. コマンドとイベント
@@ -127,6 +139,7 @@ data PlannedLine = PlannedLine
   - 条件の変更は適用開始日の回から効く。同じ日の繰上返済は、その日の回を払った後の元本に充てる。
   - 営業日か分からない日（祝日データの範囲外の年）では期日を動かさず、`dueUncertain` で確かでないと示す。
   - 期間の途中で利率や元本が変わると、利息を区間（`InterestSegment`）に分けて示す。丸めは回ごとに一度だけ行う。
+  - 利息の約束を変えたとき、途中の利息の期間は元の約束で数え終え、適用開始日以後に始まる期間から新しい約束を使う。一つの期間に二つの数え方を混ぜないためである。
   - 先払いの利息を払った期間の途中では、利率・期日の変更と繰上返済を受け付けない。戻し利息の約束が決まっていないためである。先払いの元利均等も同じ理由で扱わない。
 - `accruedInterest :: ContractTerms -> [Amendment] -> Day -> LineCalculation`：指定した日までに発生した利息。期末の見越し・繰延べの候補に使う。取崩しは逆仕訳の予定（6.24.4）に任せる。
 - `unexpiredAmount :: ApportionmentTerms -> Day -> Money`：指定した日の未経過の残額。
