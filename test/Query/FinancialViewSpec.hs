@@ -1,17 +1,25 @@
 -- | 財務レビュー用の読み取りモデル：仕訳帳・試算表・元帳・財務諸表・未処理・監査。
 module Query.FinancialViewSpec (spec) where
 
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Time.Calendar (fromGregorian)
 import Test.Hspec
 
+import Application.Command.Chart.AddAccount (addAccount)
 import Application.Command.Env (Committed (..))
 import Application.Command.Journal.ReverseJournal (reverseJournal)
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
+import Application.Port.Chart.AddAccount (AddAccountRequest (..))
 import Application.Port.Journal.ReverseJournal (ReverseJournalRequest (..))
-import Application.Port.Transaction.RecordTransaction (RecordTransactionResponse (..))
+import Application.Port.Transaction.RecordTransaction
+    ( RecordTransactionRequest (..)
+    , RecordTransactionResponse (..)
+    )
 import Domain.Book.Account (AccountType (..), Side (..))
 import Query.FinancialView
 import Support.AppFixtures
+
+import Domain.Policy qualified as Policy
 
 
 spec :: Spec
@@ -63,6 +71,20 @@ spec = describe "financialView" $ do
         length (evidenceCheckRows state) `shouldBe` 0
         map clearingLabel (clearingRows day state) `shouldContain` ["機材商事"]
         managementRows day state `shouldBe` [] -- 資産・負債のみの取引は部門損益に出ない
+    it "足した預金の科目も、現金・預金の残高に入る" $ do
+        s <- bookCreated
+        a <-
+            expectCommitted
+                (addAccount (envOn 2) s (AddAccountRequest "1013" "定期預金" "101" True False False True))
+        let
+            deposit =
+                purchase {
+                    rtDescription = "定期預金の売上入金"
+                    , rtLines = simpleLine Debit "1013" 70000 :| [simpleLine Credit "4001" 70000]
+                    , rtTreatment = Policy.Expense
+                    }
+        c <- expectCommitted (recordTransaction (envOn 3) (committedState a) deposit)
+        dashboardCash (monthlyDashboard (fromGregorian 2027 2 28) (committedState c)) `shouldBe` 70000
     it "空の帳簿では各一覧が空で、合計は零になる" $ do
         s <- bookCreated
         journalBook s `shouldBe` []

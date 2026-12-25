@@ -46,6 +46,7 @@ import Data.Time.Calendar
     )
 
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 
 import Domain.Book
     ( BookState
@@ -70,6 +71,7 @@ import Domain.Book.Account
     , postable
     )
 import Domain.Book.Context (managementContext)
+import Domain.Book.StandardChart (StandardGroup (..), findStandardGroup)
 import Domain.Clearing
     ( ClearingStatus (..)
     , allocatedAmount
@@ -580,25 +582,21 @@ forecastReport today selection state =
         settledTraining = filter soSettled training
         items = itemsAsOf origin
         -- 現金・預金残高
-        cashAccountIds =
-            [ accountId account
-            | account <- findAllAccounts (bookChart state)
-            , code account `elem` ["1011", "1012"]
-            ]
+        cashAccounts = findStandardGroup CashAndEquivalents (bookChart state)
         cashBalanceAsOf asOf =
             sum
                 [ normalSideAmount state line
                 | entry <- entries
                 , accountingDate entry <= asOf
                 , line <- journalLines entry
-                , lineAccount line `elem` cashAccountIds
+                , Set.member (lineAccount line) cashAccounts
                 ]
         openingCash = cashBalanceAsOf origin
         hasCashEntries =
             any
                 ( \entry ->
                     any
-                        (\line -> lineAccount line `elem` cashAccountIds)
+                        (\line -> Set.member (lineAccount line) cashAccounts)
                         (journalLines entry)
                 )
                 entries
@@ -792,7 +790,7 @@ forecastReport today selection state =
                     | entry <- entries
                     , accountingDate entry <= origin
                     , line <- journalLines entry
-                    , lineAccount line `elem` cashAccountIds
+                    , Set.member (lineAccount line) cashAccounts
                     ]
         completeMonths =
             [ (period, amount)

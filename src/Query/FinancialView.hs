@@ -49,6 +49,7 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day, toGregorian)
 
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Domain.Book
@@ -82,6 +83,7 @@ import Domain.Book.Account
     , status
     , subaccountName
     )
+import Domain.Book.StandardChart (StandardGroup (..), findStandardGroup)
 import Domain.Clearing
     ( allocatedAmount
     , allocationList
@@ -577,9 +579,9 @@ monthlyDashboard today state =
         sales
         expenses
         (sales - expenses)
-        (balanceOfCodes ["1011", "1012"])
-        (balanceOfCodes ["1021", "1022"])
-        (negate (balanceOfCodes ["2011", "2012", "2013"]))
+        (balanceOf CashAndEquivalents)
+        (balanceOf TradeReceivables)
+        (negate (balanceOf TradePayables))
         (length (findDraftEntries (bookLedger state)))
         (length (pendingItems today state))
         (length [entry | entry <- postedEntries state, inMonth entry])
@@ -600,15 +602,16 @@ monthlyDashboard today state =
                 ]
         sales = negate (signedFor [Income])
         expenses = signedFor [Expense]
-        totals = accountTotals today state
-        balanceOfCodes codes =
+        balanceOf group =
             sum
-                [ debit - credit
-                | account <- findAllAccounts (bookChart state)
-                , code account `elem` codes
-                , let
-                    (debit, credit) = fromMaybe (0, 0) (Map.lookup (accountId account) totals)
+                [ signedAmount line
+                | entry <- postedEntries state
+                , accountingDate entry <= today
+                , line <- journalLines entry
+                , Set.member (lineAccount line) accounts
                 ]
+            where
+                accounts = findStandardGroup group (bookChart state)
 
 
 -- 未処理・証憑確認・消込 ----------------------------------------------------

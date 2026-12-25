@@ -2,10 +2,13 @@
 module Domain.Book.StandardChart
     ( standardAccountCount
     , standardAccountCommands
+    , StandardGroup (..)
+    , findStandardGroup
     )
 where
 
 import Data.Maybe (listToMaybe)
+import Data.Set (Set)
 import Data.Text (Text)
 
 import Data.Map.Strict qualified as Map
@@ -15,7 +18,11 @@ import Domain.Book.Account
     ( AccountCommand (AddAccount)
     , AccountId
     , AccountType (..)
+    , ChartState
     , NewAccount (..)
+    , accountId
+    , deriveSubtree
+    , findAccountByCode
     )
 
 
@@ -43,6 +50,21 @@ standardAccountCommands allocated = traverse make defaults
                             , Just parentId <- [Map.lookup parentCode ids]
                             ]
             pure (AddAccount i (NewAccount code name parent kind leaf contra open reconcilable))
+
+
+-- | 標準勘定科目の集計科目のうち、表示区分として使うもの。
+data StandardGroup = CashAndEquivalents | TradeReceivables | TradePayables
+    deriving stock (Bounded, Enum, Eq, Show)
+
+
+-- | 表示区分に属する科目。利用者がその集計科目の下に足した科目も含む。
+findStandardGroup :: StandardGroup -> ChartState -> Set AccountId
+findStandardGroup group chart = foldMap ((`deriveSubtree` chart) . accountId) (findAccountByCode groupCode chart)
+    where
+        groupCode = case group of
+            CashAndEquivalents -> "101"
+            TradeReceivables -> "102"
+            TradePayables -> "201"
 
 
 defaults :: [DefaultAccount]

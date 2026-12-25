@@ -25,6 +25,7 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day, fromGregorian)
 
 import Data.Map.Strict qualified as Map
+import Data.Text qualified as T
 
 import Domain.Book (BookState, applyEvent, emptyBookState)
 import Domain.Book.Account
@@ -89,7 +90,7 @@ period :: Integer -> Int -> PeriodKey
 period year month = assured (mkPeriodKey year month)
 
 
-{- | 転記可能な科目を作るイベント（根の集約科目と子）。
+{- | 転記可能な科目を作るイベント（根の集約科目と子）。根の科目コードは、子のコードの末尾を除いたもの。
 子の識別子は @mkId n@、根は @mkId (900000 + n)@。
 -}
 accountEvents :: Int -> Text -> Text -> AccountType -> Bool -> [DomainEvent]
@@ -102,7 +103,7 @@ accountEvents n code name accountType openItem =
                 usage
                 ( AddAccount
                     rootId
-                    (NewAccount (code <> "0") name Nothing (Just accountType) False False False False)
+                    (NewAccount (T.dropEnd 1 code) name Nothing (Just accountType) False False False False)
                 )
                 Account.emptyChart
             )
@@ -126,7 +127,7 @@ accountEvents n code name accountType openItem =
                 usage
                 ( AddAccount
                     rootId
-                    (NewAccount (code <> "0") name Nothing (Just accountType) False False False False)
+                    (NewAccount (T.dropEnd 1 code) name Nothing (Just accountType) False False False False)
                 )
                 Account.emptyChart of
                 Right event -> Account.applyEvent Account.emptyChart event
