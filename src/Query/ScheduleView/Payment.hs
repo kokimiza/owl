@@ -10,6 +10,7 @@ module Query.ScheduleView.Payment
     , pastPayments
     , plannedBalance
     , principalDue
+    , totalPrincipalDue
     , comingLines
     , ScheduleWarning (..)
     , scheduleWarnings
@@ -20,6 +21,7 @@ where
 import Data.List (find)
 import Data.Map.Strict (Map)
 
+import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
@@ -27,7 +29,10 @@ import Domain.Contract
 import Domain.Contract.Progress
 import Domain.Contract.Schedule
 import Domain.Contract.Settlement
-import Domain.Shared.Money (Money (..))
+import Domain.Shared.Money
+    ( Money (..)
+    , functionalMoney
+    )
 import Query.ScheduleView.View
 
 
@@ -90,6 +95,18 @@ principalDue view =
         (const Nothing)
         (Just . derivePrincipalDue (viewReference view) (viewTerms view))
         (viewLines view)
+
+
+{- | 貸付か借入のそれぞれで、期日の来る元本の合計（1 年以内・1 年超）。
+
+計算できない予定は含めない。数える予定が一つもなければ 'Nothing'。
+-}
+totalPrincipalDue :: FinancingSide -> [ScheduleView] -> Maybe (Money, Money)
+totalPrincipalDue lending views =
+    (\known -> (total fst known, total snd known))
+        <$> NE.nonEmpty [due | view <- views, side (viewTerms view) == lending, Just due <- [principalDue view]]
+    where
+        total part = functionalMoney . sum . fmap (minor . part)
 
 
 -- | 過ぎた回と、基準の日以後の回。

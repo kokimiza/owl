@@ -23,6 +23,7 @@ module Query.ScheduleView
     , nextLine
     , plannedBalance
     , principalDue
+    , totalPrincipalDue
     , paymentOf
     , comingLines
     , ScheduleWarning (..)

@@ -61,6 +61,13 @@ spec = describe "6.34.5 返済の予定" $ do
         principalDue split `shouldBe` Just (yen 1000000, yen 0)
         earlier <- loanAt (day 2026 5 30) Nothing
         fmap (minor . snd) (principalDue earlier) `shouldBe` Just 150000
+    it "FR-SCH-009 totals the principal due of loans made, apart from money borrowed" $ do
+        view <- loanAt (day 2026 5 30) Nothing
+        let
+            borrowed = view {viewTerms = (viewTerms view) {side = Borrowed}}
+            broken = view {viewLines = Left []}
+        totalPrincipalDue Lent [view, borrowed, view, broken] `shouldBe` Just (yen 1700000, yen 300000)
+        totalPrincipalDue Borrowed [view, broken] `shouldBe` Nothing
     it "PS3 as of a past day, uses only the changes in effect by then" $ do
         now <- loanAt (day 2027 12 31) Nothing
         length (viewAmendments now) `shouldBe` 2

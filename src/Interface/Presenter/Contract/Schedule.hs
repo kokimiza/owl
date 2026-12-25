@@ -85,16 +85,12 @@ presentScheduleList lang state day = \case
             totals one =
                 [ sayTotalOf
                     lang
-                    (total (foldMap both known))
-                    (total (map snd known))
+                    (moneyText lang (functionalMoney (minor within + minor beyond)))
+                    (moneyText lang beyond)
                     (sideText lang one)
-                    (total (map fst known))
-                | let
-                    known = [due | view <- views, side (viewTerms view) == one, Just due <- [principalDue view]]
-                , not (null known)
+                    (moneyText lang within)
+                | Just (within, beyond) <- [totalPrincipalDue one views]
                 ]
-            both (within, beyond) = [within, beyond]
-            total = moneyText lang . functionalMoney . sum . map minor
     where
         idOf = displayContractIn (bookContracts state) . contractId . viewContract
         none = sayNoValue lang
