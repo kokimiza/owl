@@ -274,6 +274,13 @@ library
         Query.RecurringView
         Query.ReversalView
         Query.Forecast
+        Query.Forecast.Input
+        Query.Forecast.Random
+        Query.Forecast.Survival
+        Query.Forecast.Liquidity
+        Query.Forecast.CashFlow
+        Query.Forecast.Metric
+        Query.Forecast.Validation
         Query.AdvancedForecast
         Query.ApportionmentView
         Query.BudgetVarianceView
