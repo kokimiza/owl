@@ -51,6 +51,7 @@ import Query.FinancialView
     , PendingKind (..)
     , PendingRow (..)
     , clearingRows
+    , countPostedAfter
     , pendingItems
     )
 import Query.PreservationView (electronicRows, isSettled, rowTransactionDay)
@@ -81,6 +82,10 @@ data StatusView = StatusView {
     statusBookName :: Maybe Text
     , statusPeriod :: PeriodLookupResult
     -- ^ @today@ を含む会計期間と、その状態
+    , statusAsOf :: Day
+    -- ^ 未消込・期限超過・照合を集計した日
+    , statusLater :: Int
+    -- ^ その日より後の会計日の、転記済みの仕訳の数（集計に入らないもの）
     , statusObservations :: Int
     , statusUnresolved :: Int
     , statusProposedDecisions :: Int
@@ -108,13 +113,15 @@ data StatusView = StatusView {
 
 {- | 会計期間を指定すればその期間、省けば @today@ を含む期間の状態。
 期間を指定すると、明細・下書き・証憑のない仕訳は期間内のものだけを数え、未消込と照合は期間の末日
-（@today@ より後なら @today@）の時点で示す。省けば、帳簿全体の今の件数を数える。
+（期間の途中なら @today@）の時点で示す。省けば、帳簿全体の今の件数を数える。
 -}
 statusView :: Maybe DateRange -> Day -> BookState -> StatusView
 statusView chosen today state =
     StatusView {
         statusBookName = bookName . bookContents <$> bookIdentity state
         , statusPeriod = period
+        , statusAsOf = asOf
+        , statusLater = countPostedAfter asOf state
         , statusObservations = length observations
         , statusUnresolved = unresolved
         , statusProposedDecisions = proposed
@@ -149,7 +156,11 @@ statusView chosen today state =
             (Just r, _) -> Just r
             (Nothing, InPeriod (PeriodId name) _) -> findNamedRange name (bookYears state)
             (Nothing, NoFiscalYear) -> Nothing
-        asOf = maybe today (min today . rangeEnd) chosen
+        -- まだ始まっていない期間を指定したときは、その期間の末日で見る
+        asOf = case chosen of
+            Just r | rangeStart r <= today -> min today (rangeEnd r)
+            Just r -> rangeEnd r
+            Nothing -> today
         within day = maybe True (`containsDay` day) chosen
         observations = [o | o <- allObservations (bookIngestion state), within (rowDate (observationNormalized o))]
         unresolved = length [o | o <- observations, observationResolution o == Unresolved]

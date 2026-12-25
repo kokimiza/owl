@@ -59,12 +59,13 @@ presentStatus lang accountText store v =
     , say (Electronic (statusElectronic v))
     , say (PreservationOpen (statusPreservationOpen v))
     , say (DraftRules (statusDraftRules v))
-    , say OpenItemsHeading
+    , say (OpenItemsHeading (T.show (statusAsOf v)))
     , say (Payables (groupDigits (statusPayables v)))
     , say (Receivables (groupDigits (statusReceivables v)))
     , say (Overdue (statusOverdue v))
-    , say ReconciliationHeading
     ]
+        <> [say (LaterEntries (statusLater v)) | statusLater v > 0]
+        <> [say ReconciliationHeading]
         <> case statusReconciled v of
             [] -> [say ReconciliationNone]
             rows -> concatMap reconciled rows

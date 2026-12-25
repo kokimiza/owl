@@ -1,6 +1,7 @@
 -- | プレゼンター：帳簿の状態（owl status、FR-BOOK-005・UX-004・UX-005・UX-006）。
 module Interface.Presenter.Book.StatusSpec (spec) where
 
+import Data.Time.Calendar (fromGregorian)
 import Test.Hspec
 
 import Domain.Period.FiscalYear (PeriodId (..), PeriodLookupResult (..), PeriodStatus (..))
@@ -13,7 +14,26 @@ import Interface.Catalog.Book.Maintenance qualified as Maintenance
 
 
 quiet :: StatusView
-quiet = StatusView (Just "shop") (InPeriod (PeriodId "2027-03") Open) 0 0 0 0 0 0 0 0 0 0 0 [] Nothing []
+quiet =
+    StatusView
+        (Just "shop")
+        (InPeriod (PeriodId "2027-03") Open)
+        (fromGregorian 2027 3 15)
+        0
+        0
+        0
+        0
+        0
+        0
+        0
+        0
+        0
+        0
+        0
+        0
+        []
+        Nothing
+        []
 
 
 sound :: StoreState
@@ -38,6 +58,10 @@ spec = describe "FR-BOOK-005 UX-004 UX-005 presentStatus" $ do
         lines' `shouldNotContain` [say NothingToDo]
     it "asks to create a fiscal year when none covers today" $
         shown sound quiet {statusPeriod = NoFiscalYear} `shouldEndWith` [say NextHeading, say CreateYear]
+    it "UX-005 dates the open items, and says when entries dated later are left out" $ do
+        shown sound quiet `shouldContain` [say (OpenItemsHeading "2027-03-15")]
+        shown sound quiet `shouldNotContain` [say (LaterEntries 0)]
+        shown sound quiet {statusLater = 2} `shouldContain` [say (LaterEntries 2)]
     it "shows a closed period, divergence and integrity problems" $ do
         let
             lines' =

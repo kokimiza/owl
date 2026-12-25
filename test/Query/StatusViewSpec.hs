@@ -13,6 +13,7 @@ import Application.Port.Transaction.RecordTransaction (RecordTransactionRequest 
 import Domain.LegalRule (LegalRule (..), mkRuleSet, ruleSetRules, ruleSetVersion)
 import Domain.LegalRule.Ref (ReviewStatus (..))
 import Domain.Period.FiscalYear (PeriodLookupResult (..), PeriodStatus (..))
+import Domain.Shared.DateRange (mkDateRange)
 import Query.StatusView
 import Support.AppFixtures
     ( Scenario (..)
@@ -26,7 +27,7 @@ import Support.AppFixtures
     , ruleSet
     , scenario
     )
-import Support.Fixtures (expectRight)
+import Support.Fixtures (expectJust, expectRight)
 
 
 spec :: Spec
@@ -54,6 +55,20 @@ spec = describe "AC-042 FR-BOOK-005 UX-004 UX-005 17.3 statusView" $ do
     it "says when today is outside every fiscal year" $ do
         s <- bookCreated
         statusPeriod (statusView Nothing (fromGregorian 2030 1 1) s) `shouldBe` NoFiscalYear
+    it
+        "UX-005 counts the posted entries dated after the day it reports on, and reports a coming period at its end"
+        $ do
+            sc <- scenario
+            let
+                earlier = statusView Nothing (fromGregorian 2026 12 25) (scState sc)
+                coming = mkDateRange (fromGregorian 2027 1 1) (fromGregorian 2027 12 31)
+            statusAsOf earlier `shouldBe` fromGregorian 2026 12 25
+            statusLater earlier `shouldBe` 2
+            (statusPayables earlier, statusReceivables earlier) `shouldBe` (0, 0)
+            range <- expectJust "a period" coming
+            let
+                whole = statusView (Just range) (fromGregorian 2026 12 25) (scState sc)
+            (statusAsOf whole, statusLater whole) `shouldBe` (fromGregorian 2027 12 31, 0)
     it "counts posted journals without evidence and asks to attach it" $ do
         sc <- scenario
         let

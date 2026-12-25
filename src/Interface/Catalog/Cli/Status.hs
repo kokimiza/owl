@@ -58,7 +58,10 @@ data StatusText
     | NextHeading
     | NothingToDo
     | CreateYear
-    | OpenItemsHeading
+    | -- | 集計した日
+      OpenItemsHeading Text
+    | -- | 集計した日より後の、転記済みの仕訳の数
+      LaterEntries Int
     | Payables Text
     | Receivables Text
     | ReconciliationHeading
@@ -111,7 +114,8 @@ statusText lang = \case
     NextHeading -> next locale
     NothingToDo -> nothing locale
     CreateYear -> createYear locale
-    OpenItemsHeading -> openItemsHeading locale
+    OpenItemsHeading day -> openItemsHeading locale day
+    LaterEntries n -> laterEntries locale n
     Payables amount' -> payables locale amount'
     Receivables amount' -> receivables locale amount'
     ReconciliationHeading -> reconciliationHeading locale

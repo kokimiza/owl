@@ -20,6 +20,7 @@ module Query.FinancialView
     , subledger
     , DashboardView (..)
     , monthlyDashboard
+    , countPostedAfter
     , PendingKind (..)
     , PendingRow (..)
     , pendingItems
@@ -218,6 +219,11 @@ allEntries state =
 
 postedEntries :: BookState -> [JournalEntry]
 postedEntries state = sortOn (\e -> (accountingDate e, entryId e)) (findPostedEntries (bookLedger state))
+
+
+-- | @day@ より後の会計日の、転記済みの仕訳の数（@day@ の時点の集計に入らないもの）。
+countPostedAfter :: Day -> BookState -> Int
+countPostedAfter day state = length [e | e <- findPostedEntries (bookLedger state), accountingDate e > day]
 
 
 accountOf :: BookState -> JournalLine -> Maybe Account
