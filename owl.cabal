@@ -818,6 +818,9 @@ library
         Infrastructure.Sync.Control
         Infrastructure.Sync.Serve
         Infrastructure.Sync.Handler
+        Infrastructure.Sync.Handler.Piece
+        Infrastructure.Sync.Handler.Evidence
+        Infrastructure.Sync.Handler.Lease
         Infrastructure.Sync.Store
         Infrastructure.Sync.Store.Quarantine
         Infrastructure.Sync.Store.Inventory
