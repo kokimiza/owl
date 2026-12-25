@@ -86,8 +86,8 @@ validate :: BookState -> JournalEntry -> [Violation]   -- post と同じ検証�
 
 | コマンド | 内容 | 要件 |
 | --- | --- | --- |
-| `Reverse { entry, date, reason }` | 反対仕訳を作成・転記する。`ReversalOf` を持つ。有効な差額修正を持つ仕訳は拒否する（K4） | FR-COR-001, FR-COR-003, AC-032 |
-| `Correct { reversals, entry, draft }` | 訂正グループ全体の反対仕訳と訂正仕訳を同じ判断で作成・転記する。訂正仕訳は `CorrectionOf` を持つ。判断（`Amends`）からだけ生成する | FR-COR-002, FR-COR-011 |
+| `Reverse { entry, date, reason }` | 反対仕訳を作成・転記する。`ReversalOf` を持つ。有効な差額修正を持つ仕訳（K4）と、有効な期首の取崩しがある仕訳（MG13）は拒否する | FR-COR-001, FR-COR-003, AC-032 |
+| `Correct { reversals, entry, draft }` | 訂正グループ全体の反対仕訳と訂正仕訳を同じ判断で作成・転記する。訂正仕訳は `CorrectionOf` を持つ。有効な期首の取崩しがある仕訳は拒否する（MG13）。判断（`Amends`）からだけ生成する | FR-COR-002, FR-COR-011 |
 | `Adjust { entry, draft }` | 差額だけの仕訳を作成・転記する。`AdjustmentOf` を持つ。判断（`Amends`）からだけ生成する | FR-COR-011 |
 
 訂正方式の不変条件（K1〜K11）、訂正の連鎖、当期訂正と再開訂正の区別は 6.17.6 に定める。

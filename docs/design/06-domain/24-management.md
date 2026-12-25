@@ -120,15 +120,20 @@ data ReversalPlan = ReversalPlan { reverseOn :: Day }   -- 既定は翌会計年
   | ScheduledReversalOf (Id 'KJournal)                   -- 期首の取崩し（取消ではない）
 ```
 
-- 予定の状態は `Planned | Drafted | Posted | Withdrawn Reason` で、`ReversalView` がイベントから導出する。
-- `reverseOn` が到来し、その期間が Open（J5）のとき、`DraftScheduledReversal { entry }` が元の仕訳の貸借を反転した下書きを作る。明細の `LineTags` は引き継ぐ。転記キーは `reversal/<JournalId>`。
-- 元の仕訳を取消・訂正する判断（`decideCorrection`、6.17）は、同じ判断で予定を取りやめる（`ReversalWithdrawn`）。訂正後の仕訳に予定を付けるかは、訂正の入力で利用者が指定する。
+- 予定は仕訳の下書きを作るときに付ける（`--reverse-on next-year|next-period|<日付>`）。翌期・翌会計年度の期首日は、仕訳の日を含む期間・年度の翌日で決め、翌年度が未登録でもよい。取崩しの日は仕訳の日より後でなければならない。作った下書きへ後から予定を付ける操作はない。
+- 予定の状態は `ReversalView` がイベントから導出する：`ReversalUpcoming`（日が来ていない）・`ReversalDue`（日が来て下書きがない＝未処理）・`ReversalDrafted`・`ReversalPosted`・`ReversalCalledOff`（取りやめ。理由と、残っている取崩しの下書きを持つ）。日が来た未確定の取崩し（下書きのままのものを含む）と、取りやめたのに下書きが残っているものを、処理を待っているものとして示す。
+- `reverseOn` が到来し、その期間が Open（J5）のとき、`DraftScheduledReversal { entry }` が元の仕訳の貸借を反転した下書きを作る。明細の `LineTags` は引き継ぐ。転記キーは `reversal/<JournalId>`。`owl reversal draft --due` は、到来した取崩しのうち期間が Open のものだけを作り、除いたものを日付とともに示す。
+- 取崩しの下書きを確定できるのは、元の仕訳が効力を持ち、予定を取りやめておらず、金額・科目・日付が予定どおりのときだけとする。
+- 有効な取崩しがある仕訳は、取消・訂正できない（同じ額を二度戻すことになる）。先に取崩しを取り消す。
+- 元の仕訳を取消・訂正する判断（`decideCorrection`、6.17）は、同じ判断で予定を取りやめる（`ReversalWithdrawn`）。予定は訂正後の仕訳に引き継がず、付けるなら訂正の入力で利用者が指定する。予定だけの取りやめは `WithdrawReversal { entry, reason }` で行う。
+- 別の端末で元の仕訳の取消と取崩しの確定が別々に行われると、統合した帳簿に、元のない取崩しが残る。CHK-INT-07 で見つけ、自動で統合しない。
+- 元の仕訳との関係は `TakesBack`（6.13.1）で表し、取消（`Reverses`）と区別して示す。
 
 | ID | 不変条件 | 要件 |
 | --- | --- | --- |
 | MG11 | 一つの仕訳に対する期首の取崩しは高々一つ（転記キー）。締めを繰り返しても重複しない。 | FR-MGT-004 |
 | MG12 | 取崩しは元の仕訳の全明細の貸借を反転したもので、会計日は `reverseOn`。 | FR-MGT-004 |
-| MG13 | 取消・訂正された仕訳の予定は `Withdrawn` になり、取崩しの下書きを作らない。 | FR-MGT-004 |
+| MG13 | 取消・訂正された仕訳の予定は `Withdrawn` になり、取崩しの下書きを作らず、残っている下書きも確定できない。有効な取崩しがある仕訳は取消・訂正できない。 | FR-MGT-004 |
 
 ## 6.24.5. 予算（Budget、P2）
 

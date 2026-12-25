@@ -30,7 +30,7 @@ statusView  :: Maybe DateRange -> Day -> BookState -> StatusView        -- owl s
 | CHK-INT-04 | 目録の不一致：Manifest の署名の失敗、末端の Tx の欠落・`TxDigest` の不一致、到達できる Tx の数の不一致（9.4.2）、抹消を宣言していない値の欠落（9.15.3） | Error | INV-004, INV-013, FR-VER-006 |
 | CHK-INT-05 | 締め済み期間に会計日を持つ、締め後に記録された確定仕訳・消込 | Error | INV-005 |
 | CHK-INT-06 | 過剰消込（発生側・解消側） | Error | INV-006, C2 |
-| CHK-INT-07 | 二重取消、取消関係の不整合 | Error | INV-007, J8 |
+| CHK-INT-07 | 二重取消、取消関係の不整合、取り消した仕訳に残る期首の取崩し | Error | INV-007, J8, MG13 |
 | CHK-INT-08 | 転記キーの重複 | Error | INV-008, J7, AS3 |
 | CHK-INT-09 | 補助元帳（未消込明細）と元帳の不一致 | Error | FR-OPN-008 |
 | CHK-INT-10 | 他の帳簿 ID の混入 | Error | INV-016 |

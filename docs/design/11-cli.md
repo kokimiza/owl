@@ -64,7 +64,7 @@
 | `owl dim` | `add <名前> / value add|change <DIM> / require <科目> <軸> required|optional|unused / retag <JE>:<明細> --office --dept --dim --reason / show <DIM> [--as-of --at]` | FR-MGT-001 | P1 |
 | `owl dept` | `add / close <DPT> / tree [--as-of] / hierarchy adopt --effective-from --parent <DPT>=<DPT> … --reason` | FR-MGT-002 | P1 |
 | `owl recur` | `add --template <TPL> --every month|week|year --from [--to] / list / due [--until] / draft <RCR> [--until] / change <RCR> --amount --from / stop <RCR> --reason` | FR-MGT-003 | P1 |
-| `owl reversal` | `list [--period] / draft [--period]`（仕訳の予定は `owl journal --reverse-on <日>`） | FR-MGT-004 | P1 |
+| `owl reversal` | `[list] [--as-of] / draft <仕訳>\|--due / withdraw <仕訳> --reason`（予定は、仕訳を作る `owl journal new`・`owl decision new`・`supersede`・`owl amend`・`owl decide confirm` の `--reverse-on next-year\|next-period\|<日付>` で付ける） | FR-MGT-004 | P1 |
 | `owl budget` | `add <期間> --edition <名前> --line <科目>[:<軸>]=<金額> … / variance [--edition --period --dim]` | FR-MGT-005 | P2 |
 | `owl alloc` | `rule add|adopt / preview <ALC> --period / draft <ALC> --period` | FR-MGT-006 | P2 |
 | `owl forecast` | `run [--horizon --trials --seed --model km|survival --as-of --at --scenario <名前>] / validate [--origins --horizon] / settlement [--counterparty <CP>]` | FR-MGT-007, FR-MGT-009〜014 | P1（多状態・BSTS・階層ベイズは P2） |
