@@ -1,7 +1,7 @@
 {- | 本人確認の信頼境界（設計書 6.25.10）。
 
 ドメイン層はパスキーの実装（hasskey）を知らない。検証済みの事実 'Domain.Actor.Assertion' を作れるのは
-基盤（'Infrastructure.Passkey'）だけで、他の本番コードはその構成子を import しない。
+基盤の検証（'Infrastructure.Passkey.Verify'）だけで、他の本番コードはその構成子を import しない。
 -}
 module Domain.Actor.BoundarySpec (spec) where
 
@@ -42,12 +42,12 @@ spec = describe "本人確認の信頼境界（6.25.10）" $ do
         length found `shouldSatisfy` (> 50)
         [(file, m) | (file, ms) <- found, m <- ms, "Hasskey" `isPrefixOf` m] `shouldBe` []
 
-    it "AU3 検証済みのパスキーの事実を作れるのは基盤の Passkey だけ" $ do
+    it "AU3 検証済みのパスキーの事実を作れるのは基盤の検証だけ" $ do
         found <- importsUnder "src"
         let
             allowed =
                 [ ["src", "Domain", "Actor", "Approval.hs"]
-                , ["src", "Infrastructure", "Passkey.hs"]
+                , ["src", "Infrastructure", "Passkey", "Verify.hs"]
                 ]
             offenders = [file | (file, ms) <- found, "Domain.Actor.Assertion" `elem` ms, file `notElem` allowed]
         any

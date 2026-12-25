@@ -773,6 +773,10 @@ library
         Infrastructure.PairingLog
         Infrastructure.ActorValidation
         Infrastructure.Passkey
+        Infrastructure.Passkey.Failure
+        Infrastructure.Passkey.Credential
+        Infrastructure.Passkey.Verify
+        Infrastructure.Passkey.Ceremony
         Infrastructure.Presence
         Infrastructure.QrCode
         Infrastructure.StatedSchedule
