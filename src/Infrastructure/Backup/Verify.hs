@@ -1,0 +1,92 @@
+{-# LANGUAGE MultiWayIf #-}
+
+-- | バックアップの検証。
+module Infrastructure.Backup.Verify
+    ( verifyBackup
+    , verifyPresent
+    )
+where
+
+import Control.Exception (IOException, try)
+import Control.Monad (filterM, forM)
+import Data.Bifunctor (first)
+import System.Directory (doesFileExist)
+
+import Data.ByteString qualified as BS
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+
+import Domain.Shared.Digest (sha256)
+import Infrastructure.Backup.Catalog
+import Infrastructure.Backup.File
+import Infrastructure.Store.Identity (identityFile, loadIdentity)
+import Infrastructure.Store.Initialize (recoveryFile)
+import Infrastructure.Store.Layout (StoreReason (..), detailReason, readStrict, storeDir)
+import Infrastructure.Store.Object (objectPath)
+import Infrastructure.Store.Pack (decodePack, packFiles)
+
+
+-- | 目録と中身を照合する（鍵は要らない）。照合した保存オブジェクトの数を返す。
+verifyBackup :: FilePath -> IO (Either BackupError Int)
+verifyBackup dir = guardedIO do
+    present <- doesFileExist (backupManifestFile dir)
+    if not present
+        then pure (Left (NotABackup dir BackupManifestMissing))
+        else verifyPresent dir
+
+
+verifyPresent :: FilePath -> IO (Either BackupError Int)
+verifyPresent dir = do
+    raw <- try @IOException (readStrict (backupManifestFile dir))
+    case first show raw >>= parseBackup of
+        Left reason -> pure (Left (NotABackup dir (detailReason reason)))
+        Right (_, catalog, _) -> do
+            identity <- loadIdentity dir
+            packs <- packFiles dir
+            unpacked <- forM packs \file -> (file,) . decodePack <$> readStrict file
+            let
+                -- Pack の中のオブジェクト：同じ ID が二つの Pack にあれば、どちらも照合する
+                packed =
+                    Map.fromListWith
+                        (<>)
+                        [(o, [(file, bytes)]) | (file, Right entries) <- unpacked, (o, bytes) <- entries]
+                checkObject o expected = do
+                    loose <- doesFileExist (objectPath dir o)
+                    case Map.lookup o packed of
+                        Just copies | not loose -> pure [AlteredFile file | (file, bytes) <- copies, altered bytes expected]
+                        _ -> check (objectPath dir o) expected
+            objects <- forM (Map.toList (catalogObjects catalog)) (uncurry checkObject)
+            manifests <- forM (Map.toList (catalogManifests catalog)) \(p, expected) -> check (manifestFile dir p) expected
+            recovery <- maybe (pure []) (check (recoveryFile dir)) (catalogRecovery catalog)
+            present <- filesBelow (storeDir dir)
+            linked <- filterM isLink (identityFile dir : backupManifestFile dir : present)
+            let
+                listed =
+                    Set.fromList $
+                        map (objectPath dir) (Map.keys (catalogObjects catalog))
+                            <> [ file
+                               | (file, content) <- unpacked
+                               , all (all ((`Map.member` catalogObjects catalog) . fst)) content
+                               ]
+                            <> map (manifestFile dir) (Map.keys (catalogManifests catalog))
+                            <> [recoveryFile dir | Just _ <- [catalogRecovery catalog]]
+                unlisted = [UnlistedFile f | f <- present, f `Set.notMember` listed]
+                stranger = [ForeignIdentity | identity /= Right (Just (catalogRepository catalog))]
+                damage =
+                    map LinkedFile linked
+                        <> concat objects
+                        <> [AlteredFile file | (file, Left _) <- unpacked]
+                        <> concat manifests
+                        <> recovery
+                        <> unlisted
+                        <> stranger
+            pure if null damage then Right (Map.size (catalogObjects catalog)) else Left (BackupDamaged damage)
+    where
+        check file (hash, size) = do
+            exists <- doesFileExist file
+            if not exists
+                then pure [MissingFile file]
+                else do
+                    bytes <- readStrict file
+                    pure [AlteredFile file | altered bytes (hash, size)]
+        altered bytes (hash, size) = sha256 bytes /= hash || BS.length bytes /= size

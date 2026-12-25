@@ -1,0 +1,155 @@
+{-# LANGUAGE MultiWayIf #-}
+
+-- | バックアップからの復元。
+module Infrastructure.Backup.Restore
+    ( RestoreReport (..)
+    , Restored (..)
+    , restoreBook
+    )
+where
+
+import Control.Exception (IOException, mask_, onException, try)
+import Control.Monad (void, when)
+import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, throwError, withExceptT)
+import Control.Monad.IO.Class (liftIO)
+import Data.Aeson (Value)
+import Data.Bifunctor (first)
+import Data.Foldable (for_)
+import Data.Maybe (isJust)
+import Data.UUID.Types (UUID)
+import System.Directory
+    ( copyFile
+    , createDirectory
+    , createDirectoryIfMissing
+    , doesDirectoryExist
+    , doesFileExist
+    , listDirectory
+    , removeDirectory
+    , removeFile
+    , renameDirectory
+    )
+import System.FilePath (dropTrailingPathSeparator, makeRelative, takeDirectory, (</>))
+
+import Data.ByteString qualified as BS
+import Data.Map.Strict qualified as Map
+
+import Domain.Book (BookId)
+import Domain.Shared.Id (Id (..))
+import Infrastructure.Backup.Catalog
+import Infrastructure.Backup.File
+import Infrastructure.Backup.Verify
+import Infrastructure.Crypto.KeyStore (KeySlot (DataKey), KeyStore, readKey)
+import Infrastructure.Store.Identity (identityFile)
+import Infrastructure.Store.Layout (StoreReason (..), detailReason, readStrict, storeDir)
+import Infrastructure.Store.Object (decodeObject)
+import Infrastructure.Store.Tx (LoadReport, StoredBook (..), loadBook)
+
+
+data RestoreReport = RestoreReport {
+    restoredPath :: FilePath
+    , restoredTxCount :: Int
+    , restoredMatches :: Bool
+    -- ^ 末端の 'TxDigest' と件数が、バックアップ時の正本と一致した
+    , restoredReport :: LoadReport
+    }
+    deriving stock (Eq, Show)
+
+
+{- | 復元の結果。鍵を持つ端末（構成員）は中身まで検証し、鍵をまだ持たない新しい端末は、
+目録とハッシュの照合だけで複製を置く。中身は参加のときに受け取った鍵で確かめる（9.10.3）。
+-}
+data Restored
+    = RestoredVerified RestoreReport
+    | -- | 置いた場所と、照合したオブジェクトの数
+      RestoredAwaitingKeys FilePath Int
+    deriving stock (Eq, Show)
+
+
+{- | バックアップを空の（またはない）フォルダ @dir@ に復元し、すべてを読み込んで検証する（9.14.2）。
+既存の帳簿・ファイルを上書きしない。復元した帳簿は、この端末として登録し直すまで同期に参加しない。
+-}
+restoreBook :: KeyStore -> FilePath -> FilePath -> UUID -> IO (Either BackupError Restored)
+restoreBook keys backup dir peer = guardedIO $ runExceptT do
+    existed <- liftIO (doesDirectoryExist dir)
+    occupied <- liftIO if existed then not . null <$> listDirectory dir else doesFileExist dir
+    -- 既存の帳簿・ファイルを上書きしない（NFR-BKP-005）
+    when occupied (throwError (TargetExists dir))
+    withStaging temporary \disown -> do
+        _ <- ExceptT (verifyBackup backup)
+        liftIO (copyTree backup temporary)
+        (objects, catalogBody, catalog, sealed) <- verifyCopy
+        holds <- holdsKeys (catalogRepository catalog)
+        -- 鍵の有無で変わるのは、中身の検証と結果だけ。確定は共通
+        restored <-
+            if holds
+                then RestoredVerified <$> verifyWithKeys catalogBody catalog sealed
+                -- 参加する前の新しい端末：中身は参加のときに受け取った鍵で確かめる
+                else pure (RestoredAwaitingKeys dir objects)
+        liftIO (commit existed disown)
+        pure restored
+    where
+        temporary = dropTrailingPathSeparator dir <> ".restoring"
+        notABackup = NotABackup backup . detailReason
+
+        -- 照合の後に差し替えられないよう、複製したものをもう一度照合してから目録を読む
+        verifyCopy :: ExceptT BackupError IO (Int, Value, Catalog, BS.ByteString)
+        verifyCopy = do
+            objects <- ExceptT (verifyBackup temporary)
+            raw <- liftIO (readStrict (backupManifestFile temporary))
+            (catalogBody, catalog, sealed) <- liftEither (first notABackup (parseBackup raw))
+            pure (objects, catalogBody, catalog, sealed)
+
+        -- この端末が帳簿の最初の版のデータ鍵を持つか（構成員なら必ず持つ）。資格情報ストアが使えなければ断る
+        holdsKeys :: BookId -> ExceptT BackupError IO Bool
+        holdsKeys (Id repository) = do
+            held <- liftIO (readKey keys repository peer (DataKey 1))
+            case held of
+                Left _ -> throwError (BackupFailed KeyStoreUnavailableReason)
+                Right key -> pure (isJust key)
+
+        -- 帳簿をすべて読み込んで検証し、暗号化した要約（末端と件数）を目録と照合する
+        verifyWithKeys :: Value -> Catalog -> BS.ByteString -> ExceptT BackupError IO RestoreReport
+        verifyWithKeys catalogBody catalog sealed = do
+            stored <- withExceptT RestoredUnreadable (ExceptT (loadBook keys temporary peer))
+            summary <- liftIO (decodeObject keys peer (catalogRepository catalog) Nothing sealed)
+            (tips, count) <- liftEither (first notABackup (summary >>= validateSummary catalogBody))
+            let
+                txCount = Map.size (storedTxs stored)
+            pure
+                RestoreReport {
+                    restoredPath = dir
+                    , restoredTxCount = txCount
+                    , restoredMatches = tipsOf stored == tips && txCount == count
+                    , restoredReport = storedReport stored
+                    }
+
+        {- 確定：目録を外し、空の（またはない）復元先を作業用のフォルダで置き換える（9.14.2）。
+        保全するのは利用者のデータとバックアップで、空の復元先フォルダそのものの属性ではない。
+        * 復元先は空であることを確かめてある。その後に中身が置かれていれば removeDirectory が失敗し、中身には触れない。
+        * 名前の変更に失敗したら、取り除いた復元先を空のフォルダとして作り直す（できる限り。元の権限・所有者・
+          ACL は戻らず、作り直せないこともある）。作業用のフォルダは withStaging が片付ける。
+        * mask_ は非同期例外を止めるだけで、ファイル操作の原子性は保証しない。取り除きと名前の変更の間で
+          プロセスが止まる（強制終了・電源断）と、復元先がなく、照合済みの複製が作業用のフォルダに残る。
+          次の復元はそのフォルダを消さずに 'TargetExists' で知らせる。バックアップは読むだけなので、
+          作業用のフォルダを確かめて取り除けば、復元をやり直せる。
+        -}
+        commit :: Bool -> IO () -> IO ()
+        commit existed disown = do
+            removeFile (backupManifestFile temporary)
+            mask_ do
+                when existed (removeDirectory dir)
+                -- 置き換えに失敗したら、取り除いた空の復元先を戻す（作業用のフォルダは withStaging が片付ける）
+                renameDirectory temporary dir
+                    `onException` when existed (void (try @IOException (createDirectory dir)))
+                disown
+
+        -- 帳簿の識別・正本・目録だけを複製する（それ以外のファイルは持ち込まない）
+        copyTree from to = do
+            copyFile (identityFile from) (identityFile to)
+            copyFile (backupManifestFile from) (backupManifestFile to)
+            files <- filesBelow (storeDir from)
+            for_ files \f -> do
+                let
+                    target = to </> makeRelative from f
+                createDirectoryIfMissing True (takeDirectory target)
+                copyFile f target

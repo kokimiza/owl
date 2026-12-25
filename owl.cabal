@@ -564,6 +564,10 @@ library
         Infrastructure.Store.Initialize
         Infrastructure.Store.Migration
         Infrastructure.Backup
+        Infrastructure.Backup.Catalog
+        Infrastructure.Backup.File
+        Infrastructure.Backup.Verify
+        Infrastructure.Backup.Restore
         Infrastructure.IdGen
         Infrastructure.Timing
         Infrastructure.PairingLog
