@@ -26,7 +26,7 @@ where
 import Control.Monad (unless)
 import Data.Bits ((.&.), (.|.))
 import Data.Foldable (toList, traverse_)
-import Data.List (sort, sortOn)
+import Data.List (sort, sortOn, tails)
 import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Map.Strict (Map)
 import Data.Set (Set)
@@ -64,9 +64,9 @@ data MergeError
     = MergeLineage [LineageError]
     | NothingToMerge
     | UnknownLocalTip (Id 'KTx)
-    | -- | MG1：両方の系列が言及した記録
+    | -- | MG1：どれか二つの系列が、並行する Tx で言及した記録
       SameRecords (NonEmpty UUID)
-    | -- | MG2：帳簿全体に効く記録を含む、一方の系列だけの Tx
+    | -- | MG2：帳簿全体に効く記録を含む、すべての系列に共通ではない Tx
       BookWideChange (NonEmpty (Id 'KTx))
     | -- | MG3：統合した帳簿で新しく生じた Error
       MergedBookInvalid [CheckResult]
@@ -168,14 +168,14 @@ mergeBranchesWithDigests local digests txs = do
     (lineage, tips) <- diverged local txs
     let
         parents = sort (toList tips)
+        branches = divergedBranches txs tips
         base = firstOr local parents
         baseAncestors = ancestorsOf txs base
         order =
             topoOrder
                 txs
                 (Set.fromList (concatMap (toList . ancestorsOf txs) parents) `Set.difference` baseAncestors)
-        (mine, theirs) = branchSplit txs base tips
-    checkConflicts txs mine theirs
+    checkConflicts txs branches
     book <- bookOf txs base
     let
         parentDigests =
@@ -205,11 +205,10 @@ conflictReport txs = do
     unless (isDiverged lineage) (Left NothingToMerge)
     let
         tips = lineageTips lineage
-        base = firstOr (case tips of x :| _ -> x) (sort (toList tips))
-        (mine, theirs) = branchSplit txs base tips
+        branches = divergedBranches txs tips
         kinds =
-            [ConflictSameRecords xs | Just xs <- [nonEmpty (Set.toAscList (sharedRecords mine theirs))]]
-                <> [ConflictBookWide xs | Just xs <- [nonEmpty (bookWideTxs mine theirs)]]
+            [ConflictSameRecords xs | Just xs <- [nonEmpty (Set.toAscList (sharedRecords txs branches))]]
+                <> [ConflictBookWide xs | Just xs <- [nonEmpty (bookWideTxs txs branches)]]
                 <> case mergedInvalid txs tips of
                     [] -> []
                     errors -> [ConflictInvalid errors]
@@ -218,7 +217,7 @@ conflictReport txs = do
             conflictTips = tips
             , conflictKinds = kinds
             , conflictBranches =
-                [(tip, sort (toList (branchOnly txs tip tips))) | tip <- toList tips]
+                [(tip, Set.toAscList own) | (tip, own) <- branches]
             , conflictTrialBalance = trialBalanceDifferences txs tips
             }
     where
@@ -291,41 +290,48 @@ ancestorsOf txs = go Set.empty . (: [])
                         (maybe [] (txParents . txLink . fst) (Map.lookup x table) <> rest)
 
 
--- | その末端の系列だけにある Tx（他の末端の系列と共通でないもの）。
-branchOnly :: History -> Id 'KTx -> NonEmpty (Id 'KTx) -> Set (Id 'KTx)
-branchOnly txs tip tips =
-    ancestorsOf txs tip
-        `Set.difference` Set.fromList
-            (concatMap (toList . ancestorsOf txs) (filter (/= tip) (toList tips)))
-
-
--- | 土台の系列だけの Tx と、それ以外の系列だけの Tx（MG1・MG2 の判定用）。
-branchSplit :: History -> Id 'KTx -> NonEmpty (Id 'KTx) -> (History, History)
-branchSplit txs base tips = (pick mine, pick theirs)
+{- | 末端ごとの、すべての末端に共通ではない Tx（末端を含む）。三つ以上の系列では、一部の系列だけが共有する Tx が
+それぞれの系列に入る。
+-}
+divergedBranches :: History -> NonEmpty (Id 'KTx) -> [(Id 'KTx, Set (Id 'KTx))]
+divergedBranches txs tips = [(tip, own `Set.difference` common) | (tip, own) <- toList histories]
     where
-        mine = branchOnly txs base tips
-        theirs =
-            Set.fromList
-                (concatMap (toList . ancestorsOf txs) (filter (/= base) (toList tips)))
-                `Set.difference` ancestorsOf txs base
-        pick ids = [(h, es) | (h, es) <- txs, txId h `Set.member` ids]
+        histories = fmap (\tip -> (tip, ancestorsOf txs tip)) tips
+        common = foldr1 Set.intersection (fmap snd histories)
 
 
-sharedRecords :: History -> History -> Set UUID
-sharedRecords mine theirs = touched mine `Set.intersection` touched theirs
+{- | どれか二つの系列の、互いに相手にない Tx が、ともに言及した記録（MG1）。
+
+一方にしかない Tx どうしは、どちらも他方の祖先ではない（並行している）。土台の系列と残りの全体だけを比べると、
+残りの系列どうしの競合と、土台がほかの系列と共有する Tx の競合を見落とす。
+-}
+sharedRecords :: History -> [(Id 'KTx, Set (Id 'KTx))] -> Set UUID
+sharedRecords txs branches =
+    Set.unions
+        [ touchedIn (a `Set.difference` b) `Set.intersection` touchedIn (b `Set.difference` a)
+        | (_, a) : rest <- tails branches
+        , (_, b) <- rest
+        ]
     where
-        touched = foldMap (foldMap touchedRecords . snd)
+        touchedIn ids = Set.unions (Map.elems (Map.restrictKeys touched ids))
+        touched =
+            Map.fromList
+                [ (txId h, foldMap touchedRecords events)
+                | (h, events) <- txs
+                , any (Set.member (txId h) . snd) branches
+                ]
 
 
-bookWideTxs :: History -> History -> [Id 'KTx]
-bookWideTxs mine theirs =
-    [txId h | (h, events) <- mine <> theirs, any isBookWide events]
+-- | 帳簿全体に効く記録を含む、すべての系列に共通ではない Tx（MG2）。それを持たない系列の末端は、その Tx と並行している。
+bookWideTxs :: History -> [(Id 'KTx, Set (Id 'KTx))] -> [Id 'KTx]
+bookWideTxs txs branches =
+    sort [txId h | (h, events) <- txs, any (Set.member (txId h) . snd) branches, any isBookWide events]
 
 
-checkConflicts :: History -> History -> History -> Either MergeError ()
-checkConflicts _ mine theirs = do
-    traverse_ (Left . SameRecords) (nonEmpty (Set.toAscList (sharedRecords mine theirs)))
-    traverse_ (Left . BookWideChange) (nonEmpty (bookWideTxs mine theirs))
+checkConflicts :: History -> [(Id 'KTx, Set (Id 'KTx))] -> Either MergeError ()
+checkConflicts txs branches = do
+    traverse_ (Left . SameRecords) (nonEmpty (Set.toAscList (sharedRecords txs branches)))
+    traverse_ (Left . BookWideChange) (nonEmpty (bookWideTxs txs branches))
 
 
 {- | 系列ごとの試算表（転記済み仕訳の科目別残高）を比べ、残高が違う科目だけを出す。

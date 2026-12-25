@@ -1,13 +1,14 @@
 -- | 分岐した系列の統合（設計書 9.3.3・9.11.7、MG1〜MG3）。
 module Application.Command.MergeSpec (spec) where
 
-import Data.Foldable (toList)
+import Data.Foldable (for_, toList)
 import Data.IORef (newIORef, readIORef, writeIORef)
-import Data.List (sortOn)
+import Data.List (permutations, sortOn, tails)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..), secondsToDiffTime)
+import Data.Traversable (for)
 import Data.Word (Word64)
 import Test.Hspec
 import Test.QuickCheck
@@ -18,6 +19,7 @@ import Test.QuickCheck
     , cover
     , elements
     , forAll
+    , frequency
     , generate
     , ioProperty
     , shuffle
@@ -94,6 +96,31 @@ recordOther description e s =
 
 addLeaf :: Text -> CommandEnv -> BookState -> Either AppError (Committed AddAccountResponse)
 addLeaf code e s = addAccount e s (AddAccountRequest code "分岐で追加" "51" True False False False)
+
+
+revising :: Text -> CommandEnv -> BookState -> Either AppError (Committed ReviseFactResponse)
+revising fact e s =
+    reviseFact
+        e
+        s
+        (ReviseFactRequest Nothing fact CorrectsRecord purchaseContent {fcAmount = 1} "金額の誤り")
+
+
+retracting :: Text -> CommandEnv -> BookState -> Either AppError (Committed RetractFactResponse)
+retracting fact e s = retractFact e s (RetractFactRequest Nothing fact "二重登録")
+
+
+-- | 一つの Tx の後から分かれた二つの系列（無関係の記録を一つずつ）。
+sharedBy :: BookState -> IO [StoredTx]
+sharedBy state = do
+    a <- fork 301 (recordOther "A") state
+    b <- fork 302 (recordOther "B") state
+    pure [stored a, stored b]
+
+
+-- | 系列の末端が記録すること（三つ以上の系列の統合の性質テスト）。
+data BranchChange = Unrelated | Revises | Retracts | ChangesChart
+    deriving stock Show
 
 
 baseTxs :: History -> [StoredTx]
@@ -366,6 +393,85 @@ spec = do
                 `shouldSatisfy` (not . null)
             all isBookWide [e | (_, events) <- historyTxs closing, e@(ClosingEvent _) <- toList events]
                 `shouldBe` True
+
+    describe "MG1 MG2 9.11.7 三つ以上の系列の統合" $ do
+        it "MG1 finds a record changed by any two of three branches, whichever branch the merge starts from" $ do
+            (h, fact) <- base
+            for_ (permutations [300, 301, 302]) \case
+                [forRevision, forRetraction, forOther] -> do
+                    revised <- fork forRevision (revising fact) (historyState h)
+                    retracted <- fork forRetraction (retracting fact) (historyState h)
+                    other <- fork forOther (recordOther "無関係の記録") (historyState h)
+                    let
+                        txs = baseTxs h <> [stored revised, stored retracted, stored other]
+                    mergeAt 310 (committedTx other) txs
+                        `shouldSatisfy` rejectedWith \case SameRecords _ -> True; _ -> False
+                    fmap conflictKinds (conflictReport txs)
+                        `shouldSatisfy` either (const False) (any \case ConflictSameRecords _ -> True; _ -> False)
+                seeds -> expectationFailure (show seeds)
+        it "MG1 MG2 finds a conflict with a transaction that two of the three branches share" $
+            -- 三つ目の系列の ID が、共有する二つの系列より前でも後でも（土台がどの系列でも）同じ
+            for_ [305, 299] \third -> do
+                (h, fact) <- base
+                revised <- fork 300 (revising fact) (historyState h)
+                afterRevision <- sharedBy (committedState revised)
+                retracted <- fork third (retracting fact) (historyState h)
+                mergeAt
+                    310
+                    (committedTx retracted)
+                    (baseTxs h <> [stored revised, stored retracted] <> afterRevision)
+                    `shouldSatisfy` rejectedWith \case SameRecords _ -> True; _ -> False
+                chart <- fork 300 (addLeaf "5196") (historyState h)
+                afterChart <- sharedBy (committedState chart)
+                other <- fork third (recordOther "無関係の記録") (historyState h)
+                let
+                    txs = baseTxs h <> [stored chart, stored other] <> afterChart
+                mergeAt 310 (committedTx other) txs
+                    `shouldBe` Left (BookWideChange (txId (committedTx chart) :| []))
+                -- 競合の確認は、二つの系列が共有する Tx を、どちらの系列にも示す
+                fmap
+                    (length . filter (elem (txId (committedTx chart)) . snd) . conflictBranches)
+                    (conflictReport txs)
+                    `shouldBe` Right 2
+        it "merges three branches when the shared transaction concerns neither side" $
+            for_ [305, 299] \third -> do
+                (h, fact) <- base
+                revised <- fork 300 (revising fact) (historyState h)
+                afterRevision <- sharedBy (committedState revised)
+                other <- fork third (recordOther "無関係の記録") (historyState h)
+                case mergeAt 310 (committedTx other) (baseTxs h <> [stored revised, stored other] <> afterRevision) of
+                    Left e -> expectationFailure (show e)
+                    Right merged -> length (txParents (txLink (mergedTx merged))) `shouldBe` 3
+        it "MG1 MG2 rejects many branches together exactly when it rejects some two of them" $
+            checkCoverage $
+                forAll
+                    ( (,)
+                        <$> vectorOf
+                            4
+                            (frequency [(5, pure Unrelated), (1, pure Revises), (1, pure Retracts), (1, pure ChangesChart)])
+                        <*> shuffle [300 .. 303]
+                    )
+                    \(changes, seeds) ->
+                        ioProperty do
+                            (h, fact) <- base
+                            tips <- for (zip seeds changes) \(seed, change) -> case change of
+                                Unrelated -> stored <$> fork seed (recordOther ("記録" <> T.show seed)) (historyState h)
+                                Revises -> stored <$> fork seed (revising fact) (historyState h)
+                                Retracts -> stored <$> fork seed (retracting fact) (historyState h)
+                                ChangesChart -> stored <$> fork seed (addLeaf ("51" <> T.show (seed - 220))) (historyState h)
+                            let
+                                mergeOf branches = case branches of
+                                    (header, _) : _ -> mergeAt 310 header (baseTxs h <> branches)
+                                    [] -> Left NothingToMerge
+                                conflicts = rejectedWith \case
+                                    SameRecords _ -> True
+                                    BookWideChange _ -> True
+                                    _ -> False
+                                together = conflicts (mergeOf tips)
+                            pure
+                                $ cover 20 together "conflicting"
+                                $ cover 20 (not together) "mergeable"
+                                $ together === or [conflicts (mergeOf [a, b]) | a : rest <- tails tips, b <- rest]
 
     describe "MG3 §6.5 統合した帳簿の検証で新しく Error になる" $ do
         it "reports only error findings that neither branch had" $ do

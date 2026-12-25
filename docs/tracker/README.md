@@ -22,7 +22,7 @@
 | 6 | P0 | 暗号・鍵・データ移行 | 完了 | 3（3/0/0） |
 | 7 | P0 | Rust の workspace・IPC・プロセスの監督・justfile・CI | 完了 | 9（9/0/0） |
 | 8 | P0 | Peer の認証・ペアリング・Membership | 完了 | 5（5/0/0） |
-| 9 | P0 | 2 台の同期 | 完了 | 9（9/0/0） |
+| 9 | P0 | 2 台の同期 | 完了 | 10（10/0/0） |
 | 10 | P0 | CLI・受入・性能・公開ドキュメント | 完了 | 17（17/0/0） |
 | 11 | P1 | 仕訳辞書 | 完了 | 1（1/0/0） |
 | 12 | P1 | 税務調査向けの出力・hledger 形式の出力・専門家に見せる資料 | 完了 | 3（3/0/0） |
@@ -157,6 +157,7 @@
 | T9-07 | 競合と解決 Tx（`owl sync conflicts/resolve`） | 完了 | `conflictReport`（試算表の差を含む）・`resolveBranches`（除外 Tx と理由を記録、履歴に残す）・CLI | — | AC-086 |
 | T9-08 | 原本の明示的な取得（`owl evidence fetch`） | 完了 | `Infrastructure.Sync.Fetch`・転送鍵（EEK 包装）・ChunkHash・ContentHash 照合・所在/検証の同一 Tx 記録。ハッシュ不一致時は保存せず所在と `EvidenceVerified (Failed HashMismatch)` を記録 | — | AC-089 |
 | T9-09 | mDNS による発見 | 完了 | `hushway::mdns`（`_owl._udp`、A/AAAA、ff02::fb と 224.0.0.251、TXT は不透明な組織値のみ、認証まで同期しない）。全アドレスの広告は送信元のアドレスとインターフェース（IPv6 の scope id）で解く。IPv6 のソケットは IPV6_V6ONLY で IPv4 と同じポートに並べて結ぶ。Docker の 2 台で IPv4 の LAN と IPv6 だけの LAN の両方で発見・接続・同期を確認（`two_peers.py --ipv6`） | — | — |
+| T9-10 | 三つ以上の系列の競合の判定（MG1・MG2） | 完了 | `Application.Command.Merge`（`divergedBranches`・`sharedRecords`・`bookWideTxs`）。以前は土台の系列と残りの全体だけを比べ、残りの系列どうしの競合と、一部の系列が共有する Tx の競合を見落として自動で統合していた。まとめた判定が二つずつの判定と一致することを性質テストで確認（`MergeSpec`） | — | 9.11.7。FR-DST-007 |
 
 ## Phase 10：CLI・受入・性能・公開ドキュメント（完了）
 
