@@ -39,6 +39,7 @@ module Query.Export
     )
 where
 
+import Control.Applicative ((<|>))
 import Data.ByteString (ByteString)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Data
@@ -377,6 +378,7 @@ import Domain.Taxpayer
     , Taxpayer
     , TaxpayerInput (..)
     , currentProfiles
+    , findProfileOn
     , findTaxpayer
     , methodHistory
     , profileHistory
@@ -3262,7 +3264,7 @@ advisorExport format scope specified state = do
         ExportBeancountFormat -> Left (UnsupportedExportFormat format)
         _ -> pure document
     where
-        documentKind' = fromMaybe (defaultAdvisorDocument state) specified
+        documentKind' = fromMaybe (defaultAdvisorDocument scope state) specified
         figures = advisorFigures scope documentKind' state
         reviews = needsReviewItems scope state
         omissions = [OmissionAdvisorMapping, OmissionEvidenceOriginals]
@@ -3369,16 +3371,16 @@ advisorOfficeValue office =
         address = officeAddress (officeContent office)
 
 
--- | 書類の指定がなければ、課税期間の属性（申告の種類・納税者の種類）から決める（6.19.6）。
-defaultAdvisorDocument :: BookState -> AdvisorDocument
-defaultAdvisorDocument state = case findTaxpayer (bookTaxpayer state) of
-    Nothing -> AdvisorBlueReturn
-    Just taxpayer -> case currentProfiles taxpayer of
-        [] -> AdvisorBlueReturn
-        profile : rest -> fromProfile (foldl' later profile rest)
+{- | 書類の指定がなければ、出力する期間の課税期間の属性（申告の種類・納税者の種類）から決める（6.19.6）。
+期間の指定がなければ最も新しい課税期間。今の属性を、記録のない過去の期間に当てはめない。
+-}
+defaultAdvisorDocument :: ExportScope -> BookState -> AdvisorDocument
+defaultAdvisorDocument scope state =
+    maybe AdvisorBlueReturn documentOf (findTaxpayer (bookTaxpayer state) >>= profileOf)
     where
-        later a b = if profilePeriod a <= profilePeriod b then b else a
-        fromProfile profile = case (profileTaxpayerType profile, profileFiling profile) of
+        profileOf = maybe newest findProfileOn (scopeTo scope <|> scopeFrom scope)
+        newest = fmap snd . Map.lookupMax . Map.fromList . map (\p -> (profileRange p, p)) . currentProfiles
+        documentOf profile = case (profileTaxpayerType profile, profileFiling profile) of
             (Corporation, _) -> AdvisorCorporateStatements
             (IndividualBusiness, BlueReturn) -> AdvisorBlueReturn
             (IndividualBusiness, WhiteReturn) -> AdvisorIncomeExpense

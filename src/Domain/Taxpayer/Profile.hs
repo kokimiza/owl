@@ -44,19 +44,6 @@ taxPeriodText :: TaxPeriodId -> Text
 taxPeriodText (TaxPeriodId t) = t
 
 
--- | 税法の管轄。初期は日本だけ。
-data Jurisdiction = JP
-    deriving stock (Bounded, Data, Enum, Eq, Generic, Show)
-
-
-data TaxpayerInput = TaxpayerInput {
-    legalName :: Text
-    , businessName :: Maybe Text
-    , jurisdiction :: Jurisdiction
-    }
-    deriving stock (Data, Eq, Generic, Show)
-
-
 data Filing = BlueReturn | WhiteReturn
     deriving stock (Bounded, Data, Enum, Eq, Generic, Show)
 

@@ -55,13 +55,18 @@ import Domain.Shared.Id (Id (..))
 import Domain.Shared.Money (Currency (JPY), Money (..), mkPositive)
 import Domain.Shared.Reason (mkReason)
 import Domain.Shared.Ref (EntityRef (..))
+import Domain.Taxpayer (Filing (..), PeriodProfile (..), TaxpayerEvent (..), TaxpayerInput (..))
 import Query.Export
 import Query.ExportClassification (recordClassification)
 import Query.Traceability (NodeRef (..), TraceProjection, projectTrace)
 import Support.AppFixtures (Scenario (..), scenario)
-import Support.Fixtures (expectJust)
+import Support.Fixtures
+    ( expectJust
+    , mkId
+    )
 import Support.History (History (..), richHistory)
 import Support.Platform (runBeancount, runHledger)
+import Support.TaxpayerFixtures (individualProfile)
 import Support.TypeWalk
 
 
@@ -977,6 +982,32 @@ spec = do
             change "derived:retained-earnings" `shouldBe` map Just ["300000", "0", "0", "300000"]
             change "derived:current-profit" `shouldBe` map Just ["0", "460000", "0", "460000"]
             details `shouldBe` [(Just "純資産の変動の内訳：資本金 2027-06-01 増資", Just "200000")]
+        it "FR-RUL-007 picks the document from the attributes of the exported period, not the latest one" do
+            white <- (\p -> p {profileFiling = WhiteReturn}) <$> individualProfile 2026
+            blue <- individualProfile 2027
+            let
+                state =
+                    foldl'
+                        applyEvent
+                        emptyBookState
+                        [ TaxpayerEvent (TaxpayerRegistered (mkId 9) (TaxpayerInput "山田太郎" (Just "山田商店") minBound))
+                        , TaxpayerEvent (PeriodProfileRecorded white)
+                        , TaxpayerEvent (PeriodProfileRecorded blue)
+                        ]
+                year y =
+                    emptyExportScope {
+                        scopeFrom = Just (fromGregorian y 1 1)
+                        , scopeTo = Just (fromGregorian y 12 31)
+                        }
+                chosen scope = do
+                    document <- expectRight (advisorExport ExportJson scope Nothing state)
+                    pure (documentJson document >>= textField "document")
+            chosen (year 2026) `shouldReturn` Just "income-expense"
+            chosen (year 2027) `shouldReturn` Just "blue-return"
+            chosen emptyExportScope {scopeTo = Just (fromGregorian 2026 6 30)}
+                `shouldReturn` Just "income-expense"
+            -- 範囲を指定しなければ、最も新しい課税期間
+            chosen emptyExportScope `shouldReturn` Just "blue-return"
         it "derives consumption-tax figures from recorded assessments only" do
             history <- richHistory
             document <-
