@@ -15,7 +15,7 @@ import Application.Port.Resolve.Input (resolveLineInput, resolveReversalPlan)
 import Application.Port.Resolve.Reference (displayEntryIn)
 import Application.Port.Resolve.Value (resolveReason)
 import Domain.Book (BookCommand (..), BookState, bookLedger)
-import Domain.Ledger.Journal (DraftInput (..), EntryKind (..), JournalCommand (..), Origin (..))
+import Domain.Ledger.Journal (DraftInput (..), JournalCommand (..), enteredOrigin)
 
 
 createDraftJournal
@@ -38,7 +38,7 @@ createDraftJournal env state request = do
                 , diDate = cjDate request
                 , diDescription = cjDescription request
                 , diLines = lines'
-                , diOrigin = originFor reason
+                , diOrigin = enteredOrigin (cjKind request) reason
                 , diPostingKey = Nothing
                 , diReversal = plan
                 }
@@ -46,7 +46,3 @@ createDraftJournal env state request = do
     pure (respond committed (CreateDraftJournalResponse . flip displayEntryIn entry . bookLedger))
     where
         entry = freshId 1 env
-        -- 期首残高は手入力とは別の由来を持つ（J11、設計書 6.8.7）
-        originFor = case cjKind request of
-            Opening -> OpeningBalance
-            _ -> Manual

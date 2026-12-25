@@ -63,6 +63,7 @@ library
         Domain.Management.Context
         Domain.Management.Department
         Domain.Management.Dimension
+        Domain.Management.DueDraftService
         Domain.Management.Error
         Domain.Management.Event
         Domain.Management.Hierarchy
@@ -89,6 +90,7 @@ library
         Domain.Book.Authorization
         Domain.Book.Revocation
         Domain.Book.DecisionReview
+        Domain.Book.PostingBatch
         Domain.Book.RedactionScope
         Domain.Book.Replay
         Domain.Book.Reporting

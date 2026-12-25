@@ -9,26 +9,13 @@ module Application.Command.Journal.PostValidDrafts
     )
 where
 
-import Data.List (sortOn)
-import Data.List.NonEmpty (nonEmpty)
-
 import Application.Command.Env
 import Application.Command.Error
 import Application.Command.Run
 import Application.Port.Journal.PostValidDrafts
 import Application.Port.Resolve.Reference (displayEntryIn)
-import Domain.Book
-    ( BookCommand (..)
-    , BookState
-    , applyEvent
-    , bookLedger
-    , bookYears
-    , decide
-    )
-import Domain.Ledger.JournalEntry (accountingDate, entryId, findDraftEntries)
-import Domain.Period.FiscalYear (PeriodId (..), PeriodLookupResult (..), findPeriod)
-
-import Domain.Ledger.Journal qualified as Journal
+import Domain.Book (BookState, bookLedger)
+import Domain.Book.PostingBatch (PostingBatch (..), postableDrafts)
 
 
 postValidDrafts
@@ -37,29 +24,12 @@ postValidDrafts
     -> PostValidDraftsRequest
     -> Either AppError (Committed PostValidDraftsResponse)
 postValidDrafts env state (PostValidDraftsRequest period) = do
-    commands <-
-        maybe
-            (Left (if null refused then NothingToRecord else Rejected refused))
-            Right
-            (nonEmpty (map post posted))
+    commands <- someOf (concatMap snd (remainingDrafts batch)) (postingCommands batch)
     committed <- commitCommands env state commands
     pure $
         respond committed $ \after ->
             PostValidDraftsResponse
-                (map (displayEntryIn (bookLedger after)) posted)
-                (map (displayEntryIn (bookLedger after)) remaining)
+                (map (displayEntryIn (bookLedger after)) (postedDrafts batch))
+                (map (displayEntryIn (bookLedger after) . fst) (remainingDrafts batch))
     where
-        drafts =
-            [ entryId entry
-            | entry <- sortOn (\e -> (accountingDate e, entryId e)) (findDraftEntries (bookLedger state))
-            , all (within (accountingDate entry)) period
-            ]
-        within day wanted = case findPeriod mempty day (bookYears state) of
-            InPeriod (PeriodId p) _ -> p == wanted
-            NoFiscalYear -> False
-        post entry = WriteJournal (Journal.Post entry [])
-        (_, postedReversed, remainingReversed, refused) = foldl' step (state, [], [], []) drafts
-        (posted, remaining) = (reverse postedReversed, reverse remainingReversed)
-        step (provisional, done, left, errors) entry = case decide (post entry) provisional of
-            Right events -> (foldl' applyEvent provisional events, entry : done, left, errors)
-            Left problems -> (provisional, done, entry : left, errors <> problems)
+        batch = postableDrafts period state

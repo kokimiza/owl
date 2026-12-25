@@ -528,6 +528,36 @@ spec = do
             length (unprocessedOccurrences (day 2027 3 31) rentState emptyLedger) `shouldBe` 3
             length (unprocessedOccurrences (day 2027 3 30) rentState emptyLedger) `shouldBe` 2
 
+        it "FR-MGT-003 期日の来た回を、下書きにできる回と、額がなくて作れない回に理由付きで分ける" $ do
+            let
+                powerId = mkId 951
+                power =
+                    rentInput {
+                        riDescription = "電気代"
+                        , riTemplate =
+                            Right
+                                ( TemplateLine supplies Nothing Nothing Debit Nothing
+                                    :| [TemplateLine bank Nothing Nothing Credit Nothing]
+                                )
+                        }
+                state' =
+                    runM
+                        emptyLedger
+                        (baseCommands <> [RegisterRecurring recId rentInput, RegisterRecurring powerId power])
+                due through ledger = dueOccurrences (ctxM ledger) (map eid [60 ..]) through state'
+                first' = Occurrence recId (day 2027 1 31)
+                now = due (day 2027 2 27) emptyLedger
+                alreadyDrafted =
+                    either
+                        (error . show)
+                        (Journal.applyEvent emptyLedger)
+                        (draftRecurrence (ctxM emptyLedger) (eid 10) first' [] state')
+            map snd (draftable now) `shouldBe` [first']
+            notDraftable now
+                `shouldBe` [(Occurrence powerId (day 2027 1 31), [MissingTemplateAmount 1, MissingTemplateAmount 2])]
+            due (day 2027 1 30) emptyLedger `shouldBe` DueDrafts [] []
+            map snd (draftable (due (day 2027 2 27) alreadyDrafted)) `shouldBe` []
+
         it "MG9 FR-MGT-003 取り消した仕訳の回は未処理に戻り、訂正した仕訳の回は訂正後の仕訳を示す" $ do
             let
                 occ = Occurrence recId (day 2027 2 28)

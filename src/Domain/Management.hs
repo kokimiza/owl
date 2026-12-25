@@ -40,6 +40,9 @@ module Domain.Management
     , occurrenceLines
     , occurrenceEntries
     , unprocessedOccurrences
+    , DueDrafts (..)
+    , dueOccurrences
+    , dueReversals
 
       -- * 予算と費用配賦
     , Budget
@@ -120,6 +123,7 @@ import Domain.Management.Budget
 import Domain.Management.Context
 import Domain.Management.Department
 import Domain.Management.Dimension
+import Domain.Management.DueDraftService
 import Domain.Management.Error
 import Domain.Management.Event
 import Domain.Management.Hierarchy

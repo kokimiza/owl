@@ -16,6 +16,7 @@ module Domain.Ledger.JournalEntry
     , EntryKind (..)
     , EntryStatus (..)
     , Origin (..)
+    , enteredOrigin
     , ReversalPlan (..)
     , PostingKey (..)
     , LineInput (..)
@@ -151,6 +152,13 @@ data Origin
     | -- | 返済の予定の回や、利息の見越しから作った下書き（6.34.3、PS5）。確定は利用者の操作による
       FromSchedule (Id 'KContract) ScheduleItem
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 利用者が入力した仕訳の由来。期首残高は手入力とは別の由来を持つ（J11、設計書 6.8.7）。
+enteredOrigin :: EntryKind -> Reason -> Origin
+enteredOrigin = \case
+    Opening -> OpeningBalance
+    _ -> Manual
 
 
 -- | 逆仕訳の予定（6.24.4）。見越・繰延を 'reverseOn' に取り崩す計画で、仕訳と一緒に記録する。

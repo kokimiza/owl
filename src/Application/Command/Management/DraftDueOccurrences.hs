@@ -7,8 +7,6 @@ module Application.Command.Management.DraftDueOccurrences
     )
 where
 
-import Data.Either (partitionEithers)
-import Data.List.NonEmpty (nonEmpty)
 import Data.Maybe (fromMaybe)
 
 import Application.Command.Env
@@ -16,15 +14,9 @@ import Application.Command.Error
 import Application.Command.Run
 import Application.Port.Management.DraftDueOccurrences
 import Application.Port.Resolve.Reference (displayEntryIn, displayRecurringIn)
-import Domain.Book
-    ( BookCommand (..)
-    , BookError (..)
-    , BookState
-    , bookJournalTemplates
-    , bookLedger
-    , bookManagement
-    )
-import Domain.Management (findRecurring, occurrenceLines, unprocessedOccurrences)
+import Domain.Book (BookCommand (..), BookError (..), BookState, bookLedger, bookManagement)
+import Domain.Book.Context (managementContext)
+import Domain.Management (DueDrafts (..), dueOccurrences)
 import Domain.Management.Tags (Occurrence (..))
 
 
@@ -35,33 +27,22 @@ draftDueOccurrences
     -> Either AppError (Committed DraftDueOccurrencesResponse)
 draftDueOccurrences env state request = do
     commands <-
-        maybe
-            (Left (if null refused then NothingToRecord else Rejected (map BookManagementError refused)))
-            Right
-            $ nonEmpty [DraftRecurrence entry occ [] | (entry, occ) <- numbered]
+        someOf
+            (map BookManagementError (concatMap snd (notDraftable due)))
+            [DraftRecurrence entry occurrence [] | (entry, occurrence) <- draftable due]
     committed <- commitCommands env state commands
     pure . respond committed $ \s ->
         DraftDueOccurrencesResponse {
-            responseDueEntries = map (displayEntryIn (bookLedger s) . fst) numbered
+            responseDueEntries = map (displayEntryIn (bookLedger s) . fst) (draftable due)
             , responseWithoutAmount =
-                [ (displayRecurringIn (bookManagement s) (occurrenceRecurring occ), occurrenceDay occ)
-                | (occ, _) <- waiting
+                [ (displayRecurringIn (bookManagement s) (occurrenceRecurring occurrence), occurrenceDay occurrence)
+                | (occurrence, _) <- notDraftable due
                 ]
             }
     where
         due =
-            unprocessedOccurrences
+            dueOccurrences
+                (managementContext state)
+                (map (`freshId` env) [1 ..])
                 (fromMaybe (envToday env) (ddThrough request))
                 (bookManagement state)
-                (bookLedger state)
-        (waiting, ready) =
-            partitionEithers
-                [ either
-                    (Left . (occ,))
-                    (const (Right occ))
-                    (occurrenceLines (bookJournalTemplates state) recurring day)
-                | occ@(Occurrence i day) <- due
-                , Just recurring <- [findRecurring i (bookManagement state)]
-                ]
-        refused = concatMap snd waiting
-        numbered = zip (map (`freshId` env) [1 ..]) ready

@@ -5,6 +5,7 @@
 -}
 module Application.Command.Run
     ( commitCommands
+    , someOf
     , respond
     )
 where
@@ -67,6 +68,11 @@ commitCommands env state commands = do
         bookOf planned = case bookIdentity state of
             Just existing -> Just (bookId existing)
             Nothing -> createdBook planned
+
+
+-- | 一括の操作で、対象になったコマンド。一つもなければ、対象にできなかった理由か、対象がないことを示す。
+someOf :: [BookError] -> [BookCommand] -> Either AppError (NonEmpty BookCommand)
+someOf refused = maybe (Left (if null refused then NothingToRecord else Rejected refused)) Right . nonEmpty
 
 
 createdBook :: NonEmpty DomainEvent -> Maybe BookId
