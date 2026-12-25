@@ -3,7 +3,6 @@ module Query.Export.Journal
     ( journalColumns
     , journalExport
     , journalRows
-    , findEvidenceIn
     )
 where
 
@@ -38,12 +37,10 @@ import Domain.Book.Account
     )
 import Domain.Decision (findDecision)
 import Domain.Evidence
-    ( Evidence
-    , LinkStatus (..)
+    ( LinkStatus (..)
     , artifactOriginalName
-    , evidenceId
-    , findAllEvidence
     , findAllLinks
+    , findEvidence
     , linkStatus
     , linkSubject
     , linkedEvidence
@@ -91,7 +88,6 @@ import Query.Export.Origin
 import Query.Export.Value
 
 import Domain.Book.Account qualified as Account
-import Domain.Evidence qualified as Evidence
 
 
 -- 仕訳（FR-EXP-002） ---------------------------------------------------------
@@ -307,7 +303,7 @@ journalRows scope state =
                         , ValueList
                             [ text (artifactOriginalName (originalArtifact e))
                             | evidenceId' <- evidence
-                            , Just e <- [findEvidenceIn state evidenceId']
+                            , Just e <- [findEvidence evidenceId' (bookEvidence state)]
                             ]
                         )
                     , ("needs_review", ValueBool (not (null reviewReasons)))
@@ -327,7 +323,7 @@ journalRows scope state =
                                   ]
                                     <> [ "証憑：" <> artifactOriginalName (originalArtifact e)
                                        | evidenceId' <- evidence
-                                       , Just e <- [findEvidenceIn state evidenceId']
+                                       , Just e <- [findEvidence evidenceId' (bookEvidence state)]
                                        ]
                                 )
                             )
@@ -339,10 +335,3 @@ journalRows scope state =
                     ]
                 )
         postingKeyText (PostingKey key) = key
-
-
-findEvidenceIn :: BookState -> Evidence.EvidenceId -> Maybe Evidence
-findEvidenceIn state evidenceId' =
-    case [e | e <- findAllEvidence (bookEvidence state), evidenceId e == evidenceId'] of
-        e : _ -> Just e
-        [] -> Nothing
