@@ -6,9 +6,7 @@ module Application.Command.Evidence.ImportOriginal (acquireOriginal) where
 
 import Control.Applicative ((<|>))
 import Control.Monad (join)
-import Data.Foldable (find)
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (isNothing)
 
 import Application.Command.Env
 import Application.Command.Error (AppError, requested)
@@ -48,28 +46,18 @@ acquireOriginal env state (ImportOriginalRequest e input written disk locator) =
             ( WriteEvidence (E.AcquireEvidence e input {E.eiCounterparty = linked})
                 :| ( [WriteEvidence (E.ConfirmDocumentFields e fields) | fields /= E.noDocumentFields]
                         <> [WritePreservation (P.ClassifyEvidence e Nothing)]
-                        <> [WriteStorage (S.RegisterStorage storage disk) | isNothing existing]
+                        <> map WriteStorage connecting
                         <> [ WriteStorage (S.RegisterLocation location details now)
                            , WriteStorage (S.RecordVerification verification)
                            ]
                    )
             )
     where
-        existing = find ((== S.identity disk) . S.identity . S.storageInput) (S.findAllStorage (bookStorage state))
-        storage = maybe (freshId 1 env) S.storageId existing
+        (storage, connecting) = S.connectStorage (freshId 1 env) disk (bookStorage state)
         location = freshId 2 env
         now = envRecordedAt env
         custodian = subjectNameIn (bookActors state) (recordedBy env)
         details = S.LocationInput e (E.eiArtifact input) storage locator custodian 0
-        hash = Just (E.eiHash input)
-        verification =
-            S.Verification
-                (freshId 3 env)
-                location
-                S.ContentHashVerified
-                now
-                (recordedBy env)
-                "sha256/evidence/1"
-                hash
-                hash
-                S.Passed
+        hash = E.eiHash input
+        -- 書き込んだ原本を読み直して、同じハッシュになったものだけが届く
+        verification = S.checkContent (freshId 3 env) location now (recordedBy env) hash (Right hash)

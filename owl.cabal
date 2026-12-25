@@ -114,6 +114,7 @@ library
         Domain.Membership
         Domain.Storage
         Domain.Storage.Location
+        Domain.Storage.OriginalCheck
         Domain.Storage.Provider
         Domain.Storage.Discovery
         Domain.Preservation
@@ -910,6 +911,7 @@ test-suite owl-test
         Domain.PreservationSpec
         Domain.StorageSpec
         Domain.Storage.DiscoverySpec
+        Domain.Storage.OriginalCheckSpec
         Domain.MembershipSpec
         Domain.ActorSpec
         Domain.Actor.BoundarySpec

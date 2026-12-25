@@ -9,10 +9,12 @@
 module Domain.Storage
     ( module Domain.Storage.Provider
     , module Domain.Storage.Location
+    , module Domain.Storage.OriginalCheck
     , StorageState
     , emptyStorage
     , findStorage
     , findAllStorage
+    , connectStorage
     , findLocation
     , findLocationsOf
     , findActiveLocationsOf
@@ -43,6 +45,7 @@ import Domain.Shared.Id
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Validation (check, toEither)
 import Domain.Storage.Location
+import Domain.Storage.OriginalCheck
 import Domain.Storage.Provider
 
 
@@ -134,6 +137,13 @@ data StorageError
     | -- | 保存義務が続く原本の所在は削除できない（E-PRS-002 ObligationActive。ST3）
       ObligationActive (Id 'KEvidence)
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 保存先を使う。同じ保存先（'StorageIdentity'）が登録済みならそれを、なければ @new@ として登録するコマンドを返す。
+connectStorage :: StorageId -> StorageInput -> StorageState -> (StorageId, [StorageCommand])
+connectStorage new input state = case Map.lookup (identity input) (identities state) of
+    Just existing -> (existing, [])
+    Nothing -> (new, [RegisterStorage new input])
 
 
 decide :: StorageContext -> StorageCommand -> StorageState -> Either [StorageError] [StorageEvent]

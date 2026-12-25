@@ -1,6 +1,9 @@
 module Application.Command.Storage.VerifyOriginal (verifyOriginal) where
 
+import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty (..))
+
+import Data.List.NonEmpty qualified as NE
 
 import Application.Command.Env
 import Application.Command.Error (AppError)
@@ -14,43 +17,20 @@ import Domain.Storage qualified as S
 verifyOriginal
     :: CommandEnv -> BookState -> VerifyOriginalRequest -> Either AppError (Committed S.VerificationResult)
 verifyOriginal env state (VerifyOriginalRequest location expected observed) =
-    fmap (result <$) $
-        commitCommands
+    (S.verificationResult (NE.last (S.readVerifications checked)) <$)
+        <$> commitCommands
             env
             state
-            ( WriteStorage (S.RecordAvailability location availability now)
-                :| [ check 1 S.StorageObjectExists "local/existence" existence
-                   , check 2 S.StorageObjectReadable "local/read" readable
-                   , WriteStorage (S.RecordVerification verification)
-                   ]
+            ( WriteStorage (S.RecordAvailability location (S.readAvailability checked) now)
+                :| map (WriteStorage . S.RecordVerification) (toList (S.readVerifications checked))
             )
     where
         now = envRecordedAt env
-        availability = either (const S.Unknown) (const S.Online) observed
-        -- 読み出せた原本は存在する。読取エラーだけでは不在と断定できない。
-        readable = either id (const S.Passed) observed
-        existence = case readable of
-            S.Passed -> S.Passed
-            S.Failed S.ObjectNotFound -> readable
-            _ -> S.NotPerformed "ExistenceUnknown"
-        check i kind method outcome =
-            WriteStorage
-                ( S.RecordVerification
-                    (S.Verification (freshId i env) location kind now (recordedBy env) method Nothing Nothing outcome)
-                )
-        result = case observed of
-            Left failure -> failure
-            Right actual
-                | actual == expected -> S.Passed
-                | otherwise -> S.Failed S.HashMismatch
-        verification =
-            S.Verification
-                (freshId 3 env)
+        checked =
+            S.checkRead
+                (freshId 1 env, freshId 2 env, freshId 3 env)
                 location
-                S.ContentHashVerified
                 now
                 (recordedBy env)
-                "sha256/evidence/1"
-                (Just expected)
-                (either (const Nothing) Just observed)
-                result
+                expected
+                observed

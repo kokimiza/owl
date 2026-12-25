@@ -42,17 +42,11 @@ recordDiscoveredOriginal env state request =
                 (discoveredLocator request)
                 (discoveredCustodian request)
                 0
-        result
-            | discoveredObserved request == discoveredExpected request = S.Passed
-            | otherwise = S.Failed S.HashMismatch
         verification =
-            S.Verification
+            S.checkContent
                 (freshId 2 env)
                 location
-                S.ContentHashVerified
                 now
                 (recordedBy env)
-                "sha256/evidence/1"
-                (Just (discoveredExpected request))
-                (Just (discoveredObserved request))
-                result
+                (discoveredExpected request)
+                (Right (discoveredObserved request))

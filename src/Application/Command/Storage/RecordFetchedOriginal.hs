@@ -1,8 +1,6 @@
 module Application.Command.Storage.RecordFetchedOriginal (recordFetchedOriginal) where
 
-import Data.Foldable (find)
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (isNothing)
 
 import Application.Command.Env
 import Application.Command.Error (AppError)
@@ -25,18 +23,13 @@ recordFetchedOriginal env state request =
             env
             state
             ( WriteStorage (S.RegisterLocation location details now)
-                :| ( [WriteStorage (S.RegisterStorage storage provider) | isNothing existing]
+                :| ( map WriteStorage connecting
                         <> [WriteStorage (S.RecordVerification verification)]
                    )
             )
     where
         evidence = fetchedEvidence request
-        provider = fetchedProvider request
-        existing =
-            find
-                ((== S.identity provider) . S.identity . S.storageInput)
-                (S.findAllStorage (bookStorage state))
-        storage = maybe (freshId 1 env) S.storageId existing
+        (storage, connecting) = S.connectStorage (freshId 1 env) (fetchedProvider request) (bookStorage state)
         location = freshId 2 env
         now = envRecordedAt env
         artifact =
@@ -52,17 +45,11 @@ recordFetchedOriginal env state request =
                 (fetchedLocator request)
                 (fetchedCustodian request)
                 0
-        result
-            | fetchedObserved request == fetchedExpected request = S.Passed
-            | otherwise = S.Failed S.HashMismatch
         verification =
-            S.Verification
+            S.checkContent
                 (freshId 3 env)
                 location
-                S.ContentHashVerified
                 now
                 (recordedBy env)
-                "sha256/evidence/1"
-                (Just (fetchedExpected request))
-                (Just (fetchedObserved request))
-                result
+                (fetchedExpected request)
+                (Right (fetchedObserved request))
