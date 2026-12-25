@@ -9,13 +9,15 @@ import Interface.Catalog.Language (Language (..))
 import Interface.Presenter.Book.Status
 import Query.StatusView (NextAction (..), StatusView (..))
 
+import Interface.Catalog.Book.Maintenance qualified as Maintenance
+
 
 quiet :: StatusView
 quiet = StatusView (Just "shop") (InPeriod (PeriodId "2027-03") Open) 0 0 0 0 0 0 0 0 0 0 0 [] Nothing []
 
 
 sound :: StoreState
-sound = StoreState 1 False 0 0 Nothing
+sound = StoreState 1 False 0 [] 0 Nothing
 
 
 spec :: Spec
@@ -39,7 +41,17 @@ spec = describe "FR-BOOK-005 UX-004 UX-005 presentStatus" $ do
     it "shows a closed period, divergence and integrity problems" $ do
         let
             lines' =
-                shown (StoreState 2 True 3 2 (Just 1)) quiet {statusPeriod = InPeriod (PeriodId "2027-02") Closed}
+                shown
+                    (StoreState 2 True 3 [] 2 (Just 1))
+                    quiet {statusPeriod = InPeriod (PeriodId "2027-02") Closed}
         lines' `shouldContain` [say (PeriodClosed "2027-02")]
         lines' `shouldContain` [say Diverged, say (Problems 3)]
+        lines' `shouldEndWith` [say NextHeading, say CheckIntegrity]
         shown sound quiet `shouldContain` [say Single, say Sound]
+    it "FR-SYN-007 9.4.3 shows a suspected rollback instead of claiming that the store is sound" $ do
+        let
+            suspected = [Maintenance.RolledBack 3 5, Maintenance.SyncToCheck]
+            lines' = shown sound {storeWarnings = [suspected]} quiet
+        lines' `shouldContain` (say (Warnings 1) : map (Maintenance.maintenanceText Japanese) suspected)
+        lines' `shouldNotContain` [say Sound]
+        lines' `shouldEndWith` [say NextHeading, say CheckIntegrity]

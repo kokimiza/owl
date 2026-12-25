@@ -19,6 +19,8 @@ import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Support.Store (testPeer)
 
+import Interface.Catalog.Book.Maintenance qualified as Maintenance
+
 
 healthy :: [Finding]
 healthy =
@@ -83,6 +85,15 @@ spec = describe "UX-022 presentDoctor" do
             `shouldContain` [say (LockLeft "4242" (UUID.toText testPeer) "2027-03-01T09:00:00Z"), say LockHint]
         noticeLines notice `shouldNotContain` [say ShittakaHint]
         lastLine notice `shouldBe` Just (say (Problems 3))
+    it "UX-022 9.4.3 a suspected rollback is a problem, shown with how to check it" do
+        let
+            suspected = [Maintenance.RolledBack 3 5, Maintenance.SyncToCheck]
+            Outcome notice code = presentDoctor English [KeysFound, StoreSuspect [suspected]]
+        code `shouldBe` 1
+        noticeLines notice
+            `shouldContain` ( say (IntegrityWarnings 1)
+                                : map (say . WarningDetail . Maintenance.maintenanceText English) suspected
+                            )
     it "UX-022 a lock whose holder cannot be read is still a problem" do
         linesOf [LockRemains Nothing] `shouldContain` [say LockUnknown, say LockHint]
         isProblem (LockRemains Nothing) `shouldBe` True

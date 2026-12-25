@@ -41,6 +41,8 @@ data DoctorText
     | IntegritySound
     | IntegrityProblems Int
     | IntegrityHint
+    | IntegrityWarnings Int
+    | WarningDetail Text
     | LockFree
     | -- | プロセス・端末・時刻
       LockLeft Text Text Text
@@ -71,6 +73,8 @@ doctorText lang = \case
     IntegritySound -> integritySound locale
     IntegrityProblems n -> integrityProblems locale n
     IntegrityHint -> integrityHint locale
+    IntegrityWarnings n -> integrityWarnings locale n
+    WarningDetail text -> warningDetail locale text
     LockFree -> lockFree locale
     -- 生成された関数の引数は名前の順（peer・process・since）
     LockLeft process peer since -> lockLeft locale peer process since

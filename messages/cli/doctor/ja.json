@@ -15,6 +15,8 @@
   "integritySound": {"text": "✔ 正本：読込で整合性の問題は見つかりませんでした"},
   "integrityProblems": {"$params": {"count": "Int"}, "text": "✘ 正本：読込で整合性の問題が {count} 件見つかりました"},
   "integrityHint": {"text": "    → owl check で詳しく確かめてください。バックアップがあれば owl restore で戻せます。"},
+  "integrityWarnings": {"$params": {"count": "Int"}, "text": "✘ 正本：読込で整合性の警告が {count} 件見つかりました"},
+  "warningDetail": {"$params": {"text": "Text"}, "text": "    {text}"},
   "lockFree": {"text": "✔ 書込のロック：残っていません"},
   "lockLeft": {"$params": {"peer": "Text", "process": "Text", "since": "Text"}, "text": "✘ 書込のロックが残っています（プロセス {process}・端末 {peer}・{since} から）"},
   "lockUnknown": {"text": "✘ 書込のロックが残っています（保持者は読めません）"},

@@ -53,6 +53,8 @@ data StatusText
     | Single
     | Problems Int
     | Sound
+    | Warnings Int
+    | CheckIntegrity
     | NextHeading
     | NothingToDo
     | CreateYear
@@ -104,6 +106,8 @@ statusText lang = \case
     Single -> single locale
     Problems n -> problems locale n
     Sound -> sound locale
+    Warnings n -> warnings locale n
+    CheckIntegrity -> checkIntegrity locale
     NextHeading -> next locale
     NothingToDo -> nothing locale
     CreateYear -> createYear locale

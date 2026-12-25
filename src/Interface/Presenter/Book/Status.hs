@@ -17,6 +17,7 @@ import Domain.Book.Account (AccountId)
 import Domain.Period.FiscalYear (PeriodId (..), PeriodLookupResult (..), PeriodStatus (..))
 import Domain.Reconciliation (RecResult (..))
 import Domain.Shared.Money (minor)
+import Interface.Catalog.Book.Maintenance (MaintenanceMessage, maintenanceText)
 import Interface.Catalog.Cli.Status
 import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Language (Language)
@@ -28,6 +29,8 @@ data StoreState = StoreState {
     storeTips :: Int
     , storeDiverged :: Bool
     , storeProblems :: Int
+    , storeWarnings :: [[MaintenanceMessage]]
+    -- ^ 読込で分かった警告（'integrityWarnings'）
     , storePeers :: Int
     -- ^ 登録されているほかの端末の数（失効した端末を除く）
     , storeConnected :: Maybe Int
@@ -71,9 +74,9 @@ presentStatus lang accountText store v =
            , say
                 (maybe (PeersStopped (storePeers store)) (`PeersConnected` storePeers store) (storeConnected store))
            , say (if storeDiverged store then Diverged else Single)
-           , say (if storeProblems store > 0 then Problems (storeProblems store) else Sound)
-           , say NextHeading
            ]
+        <> integrity
+        <> [say NextHeading]
         <> case next of
             [] -> [say NothingToDo]
             actions -> actions
@@ -97,6 +100,13 @@ presentStatus lang accountText store v =
                         else if acknowledge > 0 then ClosingNeedsAck acknowledge else ClosingReady
                 ]
             ]
+        integrity =
+            [say Sound | integrityHolds]
+                <> [say (Problems (storeProblems store)) | storeProblems store > 0]
+                <> [say (Warnings (length (storeWarnings store))) | not (null (storeWarnings store))]
+                <> map (maintenanceText lang) (concat (storeWarnings store))
+        integrityHolds = storeProblems store == 0 && null (storeWarnings store)
         next =
-            [say CreateYear | statusPeriod v == NoFiscalYear]
+            [say CheckIntegrity | not integrityHolds]
+                <> [say CreateYear | statusPeriod v == NoFiscalYear]
                 <> map (nextActionText lang) (statusNext v)

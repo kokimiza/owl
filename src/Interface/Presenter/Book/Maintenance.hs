@@ -6,6 +6,7 @@
 module Interface.Presenter.Book.Maintenance
     ( Outcome (..)
     , presentCheck
+    , integrityWarnings
     , presentUnlock
     , presentBackup
     , presentVerify
@@ -47,19 +48,7 @@ presentCheck lang = \case
                 | problems@(_ : _) <- [reportProblems report]
                 , line <- [IntegrityErrors (T.intercalate listSeparator (map errorName problems)), ViewOnly]
                 ]
-            warnings =
-                [UnreachableTxs (length (reportUnreachable report)) | not (null (reportUnreachable report))]
-                    <> concat
-                        [ [suspected, SyncToCheck]
-                        | Just sign <- [reportRollback report]
-                        , let
-                            suspected = case sign of
-                                OlderThanSeen now before -> RolledBack (fromIntegral now) (fromIntegral before)
-                                DiffersFromSeen number -> Replaced (fromIntegral number)
-                        ]
-                    <> concat [[SeenUnreadable, SyncToCheck] | reportSeenLost report]
-                    <> [CacheDiffered | reportCacheDiffers report]
-                    <> concat [[Leftover (T.pack path), RemoveLeftovers] | path <- reportLeftovers report]
+            warnings = concat (integrityWarnings report)
             info = [PendingTxs (length (reportPending report)) | not (null (reportPending report))]
             orphanWarnings = case checkedOrphans c of
                 Right items -> [T.unwords [orphanLabelText lang, T.show (length items)] | not (null items)]
@@ -79,6 +68,22 @@ presentCheck lang = \case
                 exit
     where
         say = maintenanceText lang
+
+
+{- | 読込で分かった警告（9.4.3・9.5.3）を、一件ずつ、内容と確かめ方の文にする。
+@owl check@・@owl status@・@owl doctor@ は同じ判定を使う（一方だけが「問題なし」と言わないように）。
+-}
+integrityWarnings :: LoadReport -> [[MaintenanceMessage]]
+integrityWarnings report =
+    [[UnreachableTxs (length (reportUnreachable report))] | not (null (reportUnreachable report))]
+        <> [[suspected sign, SyncToCheck] | Just sign <- [reportRollback report]]
+        <> [[SeenUnreadable, SyncToCheck] | reportSeenLost report]
+        <> [[CacheDiffered] | reportCacheDiffers report]
+        <> [[Leftover (T.pack path), RemoveLeftovers] | path <- reportLeftovers report]
+    where
+        suspected = \case
+            OlderThanSeen now before -> RolledBack (fromIntegral now) (fromIntegral before)
+            DiffersFromSeen number -> Replaced (fromIntegral number)
 
 
 presentUnlock :: Language -> Either StoreError (Maybe LockOwner) -> Outcome

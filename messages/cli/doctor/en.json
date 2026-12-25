@@ -15,6 +15,8 @@
   "integritySound": {"text": "✔ Canonical store: no integrity problems found while loading"},
   "integrityProblems": {"$params": {"count": "Int"}, "text": "✘ Canonical store: {count} integrity problem(s) found while loading"},
   "integrityHint": {"text": "    → Check the details with owl check. If you have a backup, owl restore brings it back."},
+  "integrityWarnings": {"$params": {"count": "Int"}, "text": "✘ Canonical store: {count} integrity warning(s) found while loading"},
+  "warningDetail": {"$params": {"text": "Text"}, "text": "    {text}"},
   "lockFree": {"text": "✔ Write lock: none left"},
   "lockLeft": {"$params": {"peer": "Text", "process": "Text", "since": "Text"}, "text": "✘ A write lock is left (process {process}, device {peer}, since {since})"},
   "lockUnknown": {"text": "✘ A write lock is left (its holder cannot be read)"},

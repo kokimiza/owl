@@ -25,6 +25,8 @@
   "single": {"text": "  Divergence            none"},
   "problems": {"$params": {"count": "Int"}, "text": "  Integrity problems    {count} (see owl check)"},
   "sound": {"text": "  Integrity problems    none"},
+  "warnings": {"$params": {"count": "Int"}, "text": "  Integrity warnings    {count} (see owl check)"},
+  "checkIntegrity": {"text": "  Check the integrity of the store (owl check)"},
   "next": {"text": "Next"},
   "nothing": {"text": "Nothing needs your attention."},
   "resolveObservations": {"text": "  Match imported rows to facts (owl match)"},

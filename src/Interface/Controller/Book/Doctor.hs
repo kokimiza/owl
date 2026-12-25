@@ -19,7 +19,7 @@ import Infrastructure.OpenBook
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (defaultActorName)
 import Interface.Presenter.Book.Doctor (Component (..), Finding (..), presentDoctor)
-import Interface.Presenter.Book.Maintenance (Outcome)
+import Interface.Presenter.Book.Maintenance (Outcome, integrityWarnings)
 import Query.SyncView (SyncReport (..))
 
 
@@ -61,9 +61,20 @@ examineBook keys peer root = do
             Left err -> [BookFailed (NotSaved err)]
             Right b
                 | isNothing (openedRepository b) -> [NoBookHere]
-                | null (reportProblems (openedReport b)) -> [KeysFound, StoreSound]
-                | otherwise -> [KeysFound, StoreDamaged (length (reportProblems (openedReport b)))]
+                | otherwise -> KeysFound : examineReport (openedReport b)
     pure (BookAt folder : book <> [lock, if serving then SyncServing else SyncIdle])
+
+
+-- | 正本の読込で見つかった問題と警告。どちらもないときだけ、問題がないとする。
+examineReport :: LoadReport -> [Finding]
+examineReport report
+    | null problems && null warnings = [StoreSound]
+    | otherwise =
+        [StoreDamaged (length problems) | not (null problems)]
+            <> [StoreSuspect warnings | not (null warnings)]
+    where
+        problems = reportProblems report
+        warnings = integrityWarnings report
 
 
 runDoctor :: Language -> KeyStore -> Environment -> FilePath -> IO Outcome

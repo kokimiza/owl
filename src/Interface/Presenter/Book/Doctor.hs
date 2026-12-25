@@ -19,6 +19,7 @@ import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
 import Infrastructure.OpenBook (Failure, LockOwner (..))
+import Interface.Catalog.Book.Maintenance (MaintenanceMessage, maintenanceText)
 import Interface.Catalog.Cli.Doctor
 import Interface.Catalog.Language (Language)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
@@ -44,6 +45,8 @@ data Finding
     | KeysFound
     | StoreSound
     | StoreDamaged Int
+    | -- | 読込で分かった警告（巻き戻しの疑いなど。'integrityWarnings'）
+      StoreSuspect [[MaintenanceMessage]]
     | NoLockLeft
     | -- | 残ったロックの保持者（読めなければ 'Nothing'）
       LockRemains (Maybe LockOwner)
@@ -59,6 +62,7 @@ isProblem = \case
     ComponentAbsent _ _ -> True
     BookFailed _ -> True
     StoreDamaged _ -> True
+    StoreSuspect _ -> True
     LockRemains _ -> True
     _ -> False
 
@@ -88,6 +92,9 @@ presentFinding lang = \case
     KeysFound -> [say KeysReadable]
     StoreSound -> [say IntegritySound]
     StoreDamaged n -> [say (IntegrityProblems n), say IntegrityHint]
+    StoreSuspect warnings ->
+        say (IntegrityWarnings (length warnings))
+            : map (say . WarningDetail . maintenanceText lang) (concat warnings)
     NoLockLeft -> [say LockFree]
     LockRemains (Just o) ->
         [ say

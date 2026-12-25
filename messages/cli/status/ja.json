@@ -25,6 +25,8 @@
   "single": {"text": "  分岐                  なし"},
   "problems": {"$params": {"count": "Int"}, "text": "  整合性の問題          {count}（owl check で確かめてください）"},
   "sound": {"text": "  整合性の問題          なし"},
+  "warnings": {"$params": {"count": "Int"}, "text": "  整合性の警告          {count}（owl check で確かめてください）"},
+  "checkIntegrity": {"text": "  正本の整合性を確かめる（owl check）"},
   "next": {"text": "次の操作"},
   "nothing": {"text": "対応が必要な事項はありません。"},
   "resolveObservations": {"text": "  取り込んだ明細を事実と対応付ける（owl match）"},

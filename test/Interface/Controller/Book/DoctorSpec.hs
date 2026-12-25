@@ -17,12 +17,15 @@ import Test.Hspec
 import Data.ByteString qualified as BS
 
 import Application.Command.Book.CreateBook (createBook)
+import Application.Command.Chart.AddAccount (addAccount)
+import Application.Port.Chart.AddAccount
 import Domain.Shared.Actor (declaredUser)
 import Infrastructure.OpenBook
+import Infrastructure.Store.Manifest (manifestPath)
 import Interface.Controller.Book.Doctor
 import Interface.Presenter.Book.Doctor (Component (..), Finding (..))
 import Support.AppFixtures (createRequest)
-import Support.Store (memoryKeyStore, testKeys, testPeer)
+import Support.Store (deviceKeyStore, memoryKeyStore, testKeys, testPeer)
 import Support.TempDir (withTempDir)
 
 
@@ -68,6 +71,21 @@ spec = describe "UX-022 examineEnvironment" do
                                , NoLockLeft
                                , SyncIdle
                                ]
+    it "UX-022 9.4.3 a book folder replaced by an older copy is not reported as sound" do
+        withBook \dir root -> do
+            keys <- deviceKeyStore
+            let
+                record n = do
+                    b <- expectRight (openBook keys testPeer (declaredUser "owner") root)
+                    expectRight
+                        (runUseCase b \env st -> addAccount env st (AddAccountRequest n n "51" True False False False))
+            _ <- record "5801"
+            older <- BS.readFile (manifestPath root testPeer)
+            _ <- record "5802"
+            BS.writeFile (manifestPath root testPeer) older
+            findings <- examineEnvironment keys (environment dir) root
+            [length warnings | StoreSuspect warnings <- findings] `shouldSatisfy` any (> 0)
+            findings `shouldNotContain` [StoreSound]
     it "UX-022 9.5.3 reports a lock left by an interruption and leaves it in place" do
         withBook \dir root -> do
             createDirectoryIfMissing True (root </> ".owl" </> "lock")
