@@ -336,6 +336,10 @@ library
         Query.ScheduleView.Projection
         Query.ScheduleView.Explanation
         Query.MasterView
+        Query.MasterView.Chart
+        Query.MasterView.Party
+        Query.MasterView.Template
+        Query.MasterView.Suggestion
         Query.NetworkPulse
         Query.SyncView
         Query.ReportLineageView
