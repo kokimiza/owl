@@ -52,6 +52,7 @@ import Infrastructure.Codec (approvalDigest, encodeTxBodyWithProofs, proofDigest
 import Infrastructure.Codec.Redactable (SaltSeed, SealedBody (..), newSaltSeed, sealBody)
 import Infrastructure.IdGen (newIdSupply)
 import Infrastructure.Membership (founderOf)
+import Infrastructure.OpenBook.Session.Branch (onOwnBranch, refuseBookWide)
 import Infrastructure.OpenBook.Session.State
 import Infrastructure.Passkey (PasskeyFailure (..), verifyProofAssertions)
 import Infrastructure.Presence (ApprovalFailure (..), Presence (..), obtainApproval)
@@ -82,10 +83,12 @@ prepareUseCase session useCase = commandEnvFor session >>= \env -> prepareWith e
 -- | 'prepareUseCase' と同じことを、作っておいた実行文脈で行う。
 prepareWith :: CommandEnv -> OpenBook -> UseCase r -> IO (Either Failure (Prepared r))
 prepareWith env session useCase = runExceptT do
-    when (openedDiverged session) (throwError Diverged)
-    judged <- liftEither (judgeUnapproved session (useCase env (openedState session)))
+    basis <- liftEither (onOwnBranch session)
+    judged <- liftEither (judgeUnapproved basis (useCase env (openedState basis)))
     case judged of
-        Settled committed -> (`Prepared` committed) <$> liftIO newSaltSeed
+        Settled committed -> do
+            liftEither (refuseBookWide session committed)
+            (`Prepared` committed) <$> liftIO newSaltSeed
         NeedsApproval presence approver ->
             ExceptT (prepareConfirmed session (Just (presence, approver)) noAddedPasskey useCase)
     where
@@ -98,10 +101,12 @@ prepareWith env session useCase = runExceptT do
 -}
 planUseCase :: OpenBook -> UseCase r -> IO (Either Failure (Committed r))
 planUseCase session useCase = runExceptT do
-    when (openedDiverged session) (throwError Diverged)
+    basis <- liftEither (onOwnBranch session)
     env <- liftIO (commandEnvFor session)
-    judged <- liftEither (judgeUnapproved session (useCase env state))
-    case judged of
+    let
+        state = openedState basis
+    judged <- liftEither (judgeUnapproved basis (useCase env state))
+    planned <- case judged of
         Settled committed -> pure committed
         NeedsApproval _ approver ->
             liftEither . first Refused $
@@ -114,8 +119,8 @@ planUseCase session useCase = runExceptT do
                         , envDraft = True
                         }
                     state
-    where
-        state = openedState session
+    liftEither (refuseBookWide session planned)
+    pure planned
 
 
 -- | 承認なしの判断の結果。
@@ -170,7 +175,7 @@ prepareConfirmed
     -> UseCase r
     -> IO (Either Failure (Prepared r))
 prepareConfirmed session approval ceremony useCase = runExceptT do
-    when (openedDiverged session) (throwError Diverged)
+    state <- openedState <$> liftEither (onOwnBranch session)
     (registry, organization) <-
         maybe (throwError (Unapproved NoApprover)) pure $
             (,) <$> bookActors state <*> membershipOrganization (bookMembership state)
@@ -188,6 +193,8 @@ prepareConfirmed session approval ceremony useCase = runExceptT do
                 , envApproval = approver >>= draftApproval registry epoch
                 , envDraft = True
                 }
+    -- 確定できない操作に、本人の確認を求めない
+    liftEither (refuseBookWide session draft)
     let
         events = toList (committedEvents draft)
         added = [(owner, new) | ActorEvent (CredentialAdded owner new) <- events]
@@ -225,8 +232,6 @@ prepareConfirmed session approval ceremony useCase = runExceptT do
     committed <- judge confirmed
     when (toList (committedEvents committed) /= events) (throwError (Unapproved DraftChanged))
     pure (Prepared seed committed)
-    where
-        state = openedState session
 
 
 -- | ユースケースの実行文脈を作る（時計・時間帯・新しい識別子・主体）。

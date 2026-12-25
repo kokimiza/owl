@@ -14,6 +14,7 @@ where
 
 import Control.Exception (IOException, try)
 import Control.Monad (when)
+import Data.Bifunctor (first)
 import Data.Foldable (toList)
 import Data.List (sort)
 import Data.List.NonEmpty (NonEmpty (..))
@@ -27,6 +28,7 @@ import Data.Set qualified as Set
 import Domain.Actor.Registry (PasskeyEvidence)
 import Domain.Book
 import Domain.Book.State (recordTransaction)
+import Domain.Book.TxHistory (replay, replayUpTo)
 import Domain.Event (DomainEvent (..))
 import Domain.Membership (MembershipEvent (..), membershipDataKeyVersion, membershipEpoch)
 import Domain.Shared.Digest (TxDigest, sha256)
@@ -190,10 +192,12 @@ appendUnder keys seed origin root peer current expected header events proofs
         pure (Left (Unhealthy (reportProblems (storedReport current))))
     | storedTips current /= sort expected = pure (Left (Stale (sort expected) (storedTips current)))
     | txId header `Map.member` storedTxs current = pure (Left (AlreadyStored (txId header)))
-    | otherwise = do
+    | Left e <- judgedOn = pure (Left e)
+    | Right basis <- judgedOn = do
         let
             digestOf t = stxDigest <$> Map.lookup t (storedTxs current)
-            epochBefore = membershipEpoch (bookMembership (storedState current))
+            -- Tx の Epoch は、その祖先（分岐していれば自端末の系列）で決まる
+            epochBefore = membershipEpoch (bookMembership basis)
             epochAfter =
                 membershipEpoch
                     ( bookMembership
@@ -204,7 +208,7 @@ appendUnder keys seed origin root peer current expected header events proofs
                     )
         case (encodeTxBodyWithProofs digestOf peer epochBefore header events proofs, nextState) of
             (Left missing, _) -> pure (Left (Stale (sort expected) [missing]))
-            (_, Left e) -> pure (Left (StoreReplay e))
+            (_, Left e) -> pure (Left e)
             (Right originalBody, Right state) -> do
                 ids <- newIdSupply
                 let
@@ -308,7 +312,18 @@ appendUnder keys seed origin root peer current expected header events proofs
                         , digest
                         )
     where
-        nextState = replayTransaction header events (storedState current)
+        -- 分岐が残っている間に続けるなら（9.5.2）、判断に使った状態は親の系列だけのもの。追記した後の状態は、照会のための
+        -- 並び（9.3.3）で再生し直して、帳簿が開けることを確かめる
+        extendsBranch = case txLink header of
+            Follows parent | storedTips current /= [parent] -> Just parent
+            _ -> Nothing
+        history = storedHistory current
+        judgedOn = case extendsBranch of
+            Just parent -> first unreadableHistory (replayUpTo history parent)
+            Nothing -> Right (storedState current)
+        nextState = case extendsBranch of
+            Just _ -> first unreadableHistory (replay ((header, events) : history))
+            Nothing -> first StoreReplay (replayTransaction header events (storedState current))
         -- 親が末端のすべてなら、新しい Tx は線形化の最後に来る。そうでなければ線形化し直す
         extendLineage parents = case storedLineage current of
             Just lineage

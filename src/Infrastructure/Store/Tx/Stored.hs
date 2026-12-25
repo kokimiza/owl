@@ -9,6 +9,7 @@ module Infrastructure.Store.Tx.Stored
     , LoadReport (..)
     , storedTips
     , storedHistory
+    , unreadableHistory
     , pendingErasures
     , tipDigests
     , challengeValue
@@ -33,6 +34,7 @@ import Data.Set qualified as Set
 
 import Domain.Book
 import Domain.Book.RedactionScope (declaredValues)
+import Domain.Book.TxHistory (HistoryError (..))
 import Domain.Event (DomainEvent (..))
 import Domain.Shared.Digest (ManifestHash, TxDigest)
 import Domain.Shared.Id (Id (..), Kind (KTx))
@@ -113,6 +115,12 @@ data LoadReport = LoadReport {
 
 storedTips :: StoredBook -> [Id 'KTx]
 storedTips = maybe [] (sort . toList . lineageTips) . storedLineage
+
+
+unreadableHistory :: HistoryError -> StoreError
+unreadableHistory = \case
+    BrokenLineage errors -> StoreLineage errors
+    ReplayFailed e -> StoreReplay e
 
 
 -- | 正本の Tx（ヘッダとイベント）。統合の判断（'Domain.Book.Merge'）に渡す。

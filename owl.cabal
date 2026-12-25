@@ -131,6 +131,7 @@ library
         Domain.Book.TxHistory
         Domain.Book.Admission
         Domain.Book.AuthoredTx
+        Domain.Book.Branch
         Domain.Book.Authorization
         Domain.Book.EntryEvidence
         Domain.Book.ObservationMatch
@@ -872,6 +873,7 @@ library
         Infrastructure.OpenBook.Actor.SignIn
         Infrastructure.OpenBook.Actor.Invite
         Infrastructure.OpenBook.Session
+        Infrastructure.OpenBook.Session.Branch
         Infrastructure.OpenBook.Session.State
         Infrastructure.OpenBook.Session.UseCase
         Infrastructure.OpenBook.Session.UseCase.Prepare
@@ -1637,6 +1639,7 @@ test-suite owl-test
         Infrastructure.IdGenSpec
         Infrastructure.TimingSpec
         Infrastructure.OpenBook.ApprovalSpec
+        Infrastructure.OpenBook.DivergedSpec
         Infrastructure.OpenBook.RecoverySpec
         Infrastructure.OpenBook.SignInSpec
         Interface.Controller.Actor.SetupSpec
@@ -1735,6 +1738,7 @@ test-suite owl-test
         Domain.BookSpec
         Domain.Book.ActorIntegrationSpec
         Domain.Book.AdmissionSpec
+        Domain.Book.BranchSpec
         Domain.Book.EntryEvidenceSpec
         Domain.Book.ObservationMatchSpec
         Domain.Book.PlannedCashSpec

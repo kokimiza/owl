@@ -34,7 +34,13 @@ import Domain.Shared.Digest (digestHex)
 import Infrastructure.Codec.Redactable (newSaltSeed)
 import Infrastructure.OpenBook.Session.State
 import Infrastructure.OpenBook.Session.UseCase.Prepare
-import Infrastructure.Store.Tx (LoadReport (..), StoreError (..), StoredBook (..), appendKnown)
+import Infrastructure.Store.Tx
+    ( LoadReport (..)
+    , StoreError (..)
+    , StoredBook (..)
+    , appendKnown
+    , storedTips
+    )
 import Infrastructure.Sync.Store (mergeIfPossible)
 import Infrastructure.Timing (Stage (..), measure)
 import Query.EvidenceSearch (changedEvidence)
@@ -73,7 +79,7 @@ decideAgain session env useCase prepared =
 
 
 {- | 同期で受け取ってまだ統合していない分岐があれば、記録する前に統合して開き直す（9.11.7）。
-統合の順番を待つ間も記帳を断らない。競合があれば分岐のまま返す（記録は 'Diverged' で断る）。
+統合の順番を待つ間も記帳を断らない。競合があれば分岐のまま返す（記録は自端末の系列に続ける。9.5.2）。
 -}
 uniteBranches :: OpenBook -> IO (Either StoreError OpenBook)
 uniteBranches session
@@ -105,13 +111,14 @@ saveCommitted session (Prepared seed c) = do
         Right (stored, number, digest) ->
             Right
                 ( session {
-                    openedTips = [txId (committedTx c)]
+                    openedTips = storedTips stored
                     , openedHistory =
                         Map.insert
                             (txId (committedTx c))
                             (digest, Set.fromList [e | event <- toList (committedEvents c), Just e <- [changedEvidence event]])
                             (openedHistory session)
-                    , openedState = committedState c
+                    , -- 分岐が残っていれば、判断は自端末の系列だけで行った。見せるのは、相手の系列も合わせた帳簿
+                      openedState = if openedDiverged session then storedState stored else committedState c
                     , openedTxHistory =
                         openedTxHistory session
                             <> [(committedTx c, toList (committedEvents c))]

@@ -33,7 +33,7 @@
     "text": "A file of the book cannot be read or was replaced: {path}"
   },
   "DivergedMessage": {
-    "text": "The book has diverged into branches, so nothing was recorded."
+    "text": "The book has diverged, so an operation that affects the whole book (closing, reopening, policies, fiscal years, users, devices, keys) cannot be recorded. Nothing was recorded. Ordinary records can still be made."
   },
   "FixLabel": {
     "text": "Fix: "
@@ -69,7 +69,7 @@
     "text": "Another process is writing the book; nothing was recorded. Try again."
   },
   "MergeFirst": {
-    "text": "Merge the branches before recording again."
+    "text": "Resolve the branches, then run it again (owl sync conflicts shows them, and owl sync resolve keeps one)."
   },
   "NewerFormat": {
     "$params": {

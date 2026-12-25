@@ -42,6 +42,7 @@ module Infrastructure.Store.Tx
     , loadBookFull
     , storedTips
     , storedHistory
+    , unreadableHistory
     , attestedTx
     , isCanonicalTx
     , challengeValue
