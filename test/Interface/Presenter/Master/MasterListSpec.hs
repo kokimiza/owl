@@ -12,6 +12,7 @@ import Domain.Management.Tags (emptyLineTags)
 import Interface.Catalog.Language (Language (..))
 import Interface.Controller.Master.MasterList (MasterTab (..))
 import Interface.Presenter.Master.MasterList
+import Query.MasterView (ChartRow (..))
 import Support.AppFixtures (bookCreated)
 import Support.Fixtures (mkId)
 import Support.ManagementFixtures (accountEvents, postedEntryEvents, stateOf)
@@ -79,6 +80,26 @@ spec = do
                     , any ((== "1011") . T.strip) cs
                     ]
             cells `shouldSatisfy` any (elem "1,234,567")
+        it "FR-HIS-012 先の日付の仕訳は、一覧の科目表と同じくまだ残高に入れない" do
+            let
+                cash = mkId 725001
+                sales = mkId 725002
+                state =
+                    stateOf $
+                        accountEvents 725001 "1011" "現金" Asset False
+                            <> accountEvents 725002 "4001" "売上高" Income False
+                            <> postedEntryEvents
+                                725101
+                                (read "2026-12-21")
+                                "売上"
+                                [(cash, Debit, 1234567, emptyLineTags), (sales, Credit, 1234567, emptyLineTags)]
+                balanceOn day =
+                    [ chartBalance row
+                    | ItemRow (AccountItem row) _ <- masterRows (presentMaster Japanese day AccountsTab state)
+                    , T.strip (chartCode row) == "1011"
+                    ]
+            balanceOn (fromGregorian 2026 12 20) `shouldBe` [0]
+            balanceOn (fromGregorian 2026 12 21) `shouldBe` [1234567]
     describe "拠点・取引先・仕訳辞書" $ do
         it "marks the primary office" $ do
             s <- bookCreated

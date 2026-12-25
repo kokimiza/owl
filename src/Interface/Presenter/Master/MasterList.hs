@@ -10,7 +10,7 @@ module Interface.Presenter.Master.MasterList
 where
 
 import Data.Text (Text)
-import Data.Time.Calendar (Day, addDays, addGregorianYearsClip, fromGregorian)
+import Data.Time.Calendar (Day)
 
 import Data.Text qualified as T
 
@@ -57,7 +57,7 @@ import Interface.Presenter.Deadline.List
     , paymentCells
     )
 import Query.ContractView (ContractRow (..), contractView)
-import Query.DeadlineView (DeadlineView (..), DueItem (..), deadlineView)
+import Query.DeadlineView (DeadlineView (..), DueItem (..), deadlineOutlook)
 import Query.MasterView
 import Query.ScheduleView (viewContract)
 
@@ -134,7 +134,7 @@ presentMaster lang today tab book =
                     , PresentationColumn
                     , StatusColumn
                     ]
-                , concatMap chartSection (chartViewWithBalances (fromGregorian 9999 12 31) book)
+                , concatMap chartSection (chartViewWithBalances today book)
                 , Nothing
                 , NoAccountsYet
                 )
@@ -311,7 +311,7 @@ presentMaster lang today tab book =
                     ]
                         <> [DeadlineText.noTaxpayerText lang | not (viewHasTaxpayer deadlines)]
         deadlines =
-            deadlineView today (addDays (-90) today) (addGregorianYearsClip 1 today) book
+            deadlineOutlook today book
         dueCells = \case
             DueDeadline deadline -> deadlineCells deadline
             DuePayment schedule line ->

@@ -9,6 +9,7 @@ module Query.DeadlineView
     ( DeadlineView (..)
     , DueItem (..)
     , deadlineView
+    , deadlineOutlook
     , dueItemOn
     , isSettled
     )
@@ -18,7 +19,11 @@ import Data.Containers.ListUtils (nubOrd)
 import Data.Either (partitionEithers)
 import Data.List (sortOn)
 import Data.Maybe (isJust)
-import Data.Time.Calendar (Day)
+import Data.Time.Calendar
+    ( Day
+    , addDays
+    , addGregorianYearsClip
+    )
 
 import Domain.Book.Context (deadlineRuleSets)
 import Domain.Book.State
@@ -106,3 +111,10 @@ deadlineView today from end state =
                 deadlineCompletedOn =
                     completionOn <$> findCompletion (deadlineKey deadline) (bookDeadlines state)
                 }
+
+
+{- | 画面で見渡す期限：今日から 1 年先までと、過ぎた期限を見落とさないための 90 日前から。
+期間を選ばない画面のための範囲で、選ぶときは 'deadlineView' に期間を渡す。
+-}
+deadlineOutlook :: Day -> BookState -> DeadlineView
+deadlineOutlook today = deadlineView today (addDays (-90) today) (addGregorianYearsClip 1 today)
