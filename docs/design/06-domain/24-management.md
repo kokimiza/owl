@@ -82,7 +82,7 @@ data RecurringTransaction = RecurringTransaction
   , schedule :: Schedule
   , amounts :: Map Day (Map Int Positive)          -- 適用開始日 → 明細番号ごとの金額（履歴）
   , startsOn :: Day, endsOn :: Maybe Day
-  , status :: Active | Inactive Reason }
+  , status :: Active | Inactive Day Reason }       -- その日から発生しない
 
 data Schedule = Monthly DayOfMonth | Yearly MonthOfYear DayOfMonth
 data DayOfMonth = Day Int | EndOfMonth             -- 存在しない日（2/30 など）はその月の末日
@@ -92,7 +92,13 @@ newtype Occurrence = Occurrence (Id 'KRecurring, Day)   -- 発生回の識別子
 
 - `occurrences :: RecurringTransaction -> DateRange -> [Occurrence]` は純粋関数。発生日は会計日として使う。
 - `DraftRecurrence { occurrence }` は、発生回の内容を下書きの仕訳として生成する（`Origin = FromRecurrence Occurrence`、6.8.1 に追加）。転記キー（6.8.3）を `recurrence/<RecurringId>/<発生日>` とし、J7 で二重の確定を防ぐ。
-- 未処理の発生回（発生日 ≤ 今日で、確定した仕訳がない）は `RecurringView` で導出する。証憑のない下書きは `EvidenceMissing` を示す（CHK-EVD-01 と同じ判定）。
+- 未処理の発生回（発生日 ≤ 今日で、仕訳も下書きもない）は `RecurringView` で導出する。取り消した仕訳の回は未処理に戻り、作り直せる。訂正した仕訳の回は、訂正後の仕訳で処理済みとする。
+- 証憑の状態は、回から作った仕訳への関連付け・ない理由の宣言から判定する（CHK-EVD-01 と同じ判定）。定期取引の登録そのものは、取引があったことの証憑として扱わない。
+- 停止は「この日から発生しない」と記録する。前の日までの回は、停止した後も処理できる。
+- 金額の優先順位は、その回だけに渡した金額、適用開始日ごとの金額、明細の型（仕訳辞書）の金額の順。型の金額を空けておけば、電気代のように毎回額の違う取引にも使える。金額の決まらない回は推測で埋めず、下書きにしない。
+- 明細の番号・片側だけの明細・貸借の不一致は、登録と金額の変更の時点で拒否する。金額の決まっていない明細があれば、貸借は下書きを作るときに確かめる。
+- 回から作った仕訳の説明（`owl explain`・`owl journal show`）には、元の定期取引と発生日を示す。会計判断の記録はないので、「判断の記録がない」ことも不足として示す。
+- コマンドは `owl recurring`（11.2）。`draft --due` は、発生日の来た回を一つの Tx でまとめて下書きにし、金額が決まっていないために残した回を示す。確定は `owl post` で行う。
 
 | ID | 不変条件 | 要件 |
 | --- | --- | --- |
@@ -395,7 +401,7 @@ data SandboxBook = SandboxBook
 
 - 基準ハザードの基底は、3 次 B スプラインの代わりに `log t` の自然スプライン（結節点 1・2・3・4、3 自由度）で近似している。person-period 行は（期間・共変量・結果）で集約し、重み付き IRLS で推定する。
 - 取引先ごとの学習件数が少ない場合は警告を出し、全体の推定を使う。取引先区分ごとの推定は未実装。
-- 仮想帳簿の端末ローカル保存（`.owl/sandbox/`）と、未消込明細・定期取引から予測入力を組み立てる入口、CLI/TUI 入口は未実装（課題管理表 T15-01〜T15-06）。
+- 仮想帳簿の端末ローカル保存（`.owl/sandbox/`）と、未消込明細・定期取引から予測入力を組み立てる入口は未実装。CLI/TUI 入口は、定期取引の CLI（`owl recurring`）だけがある（課題管理表 T15-01〜T15-06）。
 
 ## 6.24.13. 実装メモ（Phase 17）
 
