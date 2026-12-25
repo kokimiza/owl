@@ -31,7 +31,22 @@ explainMisuse args = \case
             forms = formsFor given command
         in
             Misused (misuseOf given forms) forms
+    -- 帳簿のフォルダの名前と読んだ語が、コマンドの打ち間違いのとき
+    ExtraArgument _ | Just word <- mistyped -> UnknownCommand word
+    UnknownOption option | T.pack option `elem` everyOption, Just word <- mistyped -> UnknownCommand word
     other -> other
+    where
+        mistyped = case args of
+            word : _ | looksLikeCommand word -> Just word
+            _ -> Nothing
+        looksLikeCommand word = length word > 1 && all (\c -> isAsciiLower c || c == '-') word && take 1 word /= "-"
+        everyOption =
+            [ bare w
+            | command <- [minBound .. maxBound]
+            , form <- commandForms command
+            , w <- T.words form
+            , isOption (bare w)
+            ]
 
 
 {- | 引数の始めの語に合う書き方。決まった語が最も多く合うものに絞る（@owl report ledger …@ なら元帳だけ）。

@@ -47,6 +47,13 @@ spec = describe "UX-001 UX-019 explainMisuse" $ do
         misuse ["reverse", "JE-0123abcd", "--date", "--reason", "r"] `shouldReturn` NeedsValue "--date"
         misuse ["reverse", "JE-0123abcd", "--date", "2026-01-01", "--reason"]
             `shouldReturn` NeedsValue "--reason"
+    it "names a mistyped command instead of taking it for a book folder" $ do
+        let
+            explained args = either (explainMisuse args) (const ConflictingOptions) (parseCommand args)
+        explained ["balance", "1021"] `shouldBe` UnknownCommand "balance"
+        explained ["balance", "--as-of", "2027-12-31"] `shouldBe` UnknownCommand "balance"
+        explained ["./books", "other"] `shouldBe` ExtraArgument "other"
+        explained ["books", "--bogus"] `shouldBe` UnknownOption "--bogus"
     it "shows every form when the operation itself is unknown" $ do
         (found, forms) <- diagnose ["period", "frobnicate"]
         found `shouldBe` NoSuchForm
