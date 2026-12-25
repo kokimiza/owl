@@ -332,17 +332,9 @@ data RuleGap
     deriving stock (Data, Eq, Generic, Show)
 
 
+-- | その日に効力のある版を選ぶ。確認済みの版を優先し、重なりや下書きだけの場合は選ばない。
 selectRule :: RuleSet -> RuleId -> Subject -> Day -> Either RuleGap LegalRule
-selectRule set i subject d = case (checked, drafts) of
-    ([r], _) -> Right r
-    ([], []) -> Left (NoRuleFor i d)
-    ([], r : _) -> Left (DraftOnly (ruleRef r))
-    (many, _) -> Left (AmbiguousRules i (map ruleVersion many))
-    where
-        (drafts, checked) =
-            partition ((== Draft) . review) . sortOn ruleVersion $
-                [ r | r <- ruleSetRules set, ruleId r == i, isEffectiveOn d r, appliesToSubject (appliesTo r) subject
-                ]
+selectRule set i subject d = selectRuleOverlapping set i subject d d
 
 
 {- | 期間と適用期間が重なる版を選ぶ（「令和 5 年 10 月 1 日から令和 8 年 9 月 30 日までの日の属する課税期間」のような規則）。

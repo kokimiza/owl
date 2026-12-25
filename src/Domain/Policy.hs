@@ -49,6 +49,7 @@ import Data.Data (Data)
 import Data.Foldable (find, traverse_)
 import Data.List (group, sort, sortOn)
 import Data.Map.Strict (Map)
+import Data.Maybe (fromMaybe)
 import Data.Set (Set)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
@@ -192,7 +193,7 @@ defaultPolicyContent =
 
 -- | 方針に含まれる判断規則（規則なしは空）。
 policyDecisionRules :: PolicyContent -> [DecisionRule]
-policyDecisionRules = maybe [] id . policyRules
+policyDecisionRules = fromMaybe [] . policyRules
 
 
 {- | 判断規則の条件（6.7.5）。'Nothing' の条件は限定しない。

@@ -34,7 +34,7 @@ module Domain.Closing
 where
 
 import Control.Monad (foldM)
-import Data.Bifunctor (first)
+import Data.Bifunctor (bimap)
 import Data.Data (Data)
 import Data.Foldable (find, toList)
 import Data.List (sortOn)
@@ -216,42 +216,71 @@ decide
     -> Report.ReportState
     -> Either [ClosingError] [ClosingEffect]
 decide context command state reports = case command of
-    ClosePeriod i period ids acks -> do
-        current <- maybe (Left [UnknownPeriod period]) Right (find ((== period) . FY.periodId) periods)
-        range <- checkedRange (FY.periodStart current) (FY.periodEnd current)
-        createClose context i (MonthlyPeriod period) range ids acks state reports $ do
-            case reverse (takeWhile ((< FY.periodStart current) . FY.periodStart) periods) of
-                previous : _
-                    | Set.notMember (FY.periodId previous) (closedPeriods state) ->
-                        Left [PreviousPeriodOpen (FY.periodId previous)]
-                _ -> Right []
-    CloseYear i year ids acks -> do
-        current <- maybe (Left [UnknownFiscalYear year]) Right (find ((== year) . FY.fiscalYearId) years)
-        range <- checkedRange (FY.yearStart current) (FY.yearEnd current)
-        createClose context i (AnnualPeriod year) range ids acks state reports $ do
-            case [ FY.periodId p
-                 | p <- toList (FY.periods current)
-                 , Set.notMember (FY.periodId p) (closedPeriods state)
-                 ] of
-                [] -> addSuccessor current
-                open -> Left [YearHasOpenPeriods open]
+    ClosePeriod i period ids acks -> closeMonth context i period ids acks state reports
+    CloseYear i year ids acks -> closeYear context i year ids acks state reports
     ReopenClose i reason -> reopenClose i reason state
+
+
+-- | 会計期間を締める。直前の期間が締められていなければ締められない。
+closeMonth
+    :: ClosingContext
+    -> CloseId
+    -> FY.PeriodId
+    -> CloseReportIds
+    -> [Ack]
+    -> ClosingState
+    -> Report.ReportState
+    -> Either [ClosingError] [ClosingEffect]
+closeMonth context i period ids acks state reports = do
+    current <- maybe (Left [UnknownPeriod period]) Right (find ((== period) . FY.periodId) periods)
+    range <- closingRange (FY.periodStart current) (FY.periodEnd current)
+    createClose context i (MonthlyPeriod period) range ids acks state reports $
+        case reverse (takeWhile ((< FY.periodStart current) . FY.periodStart) periods) of
+            previous : _
+                | Set.notMember (FY.periodId previous) (closedPeriods state) ->
+                    Left [PreviousPeriodOpen (FY.periodId previous)]
+            _ -> Right []
+    where
+        periods = concatMap (toList . FY.periods) (FY.fiscalYears (closingYears context))
+
+
+-- | 会計年度を締める。すべての期間が締められていなければ締められない。次の年度がなければ合わせて作る。
+closeYear
+    :: ClosingContext
+    -> CloseId
+    -> FY.FiscalYearId
+    -> CloseReportIds
+    -> [Ack]
+    -> ClosingState
+    -> Report.ReportState
+    -> Either [ClosingError] [ClosingEffect]
+closeYear context i year ids acks state reports = do
+    current <- maybe (Left [UnknownFiscalYear year]) Right (find ((== year) . FY.fiscalYearId) years)
+    range <- closingRange (FY.yearStart current) (FY.yearEnd current)
+    createClose context i (AnnualPeriod year) range ids acks state reports $
+        case filter (`Set.notMember` closedPeriods state) (map FY.periodId (toList (FY.periods current))) of
+            [] -> addSuccessor context current
+            open -> Left [YearHasOpenPeriods open]
     where
         years = FY.fiscalYears (closingYears context)
-        periods = concatMap (toList . FY.periods) years
-        checkedRange start end = maybe (Left [InvalidCloseRange]) Right (mkDateRange start end)
-        addSuccessor current
-            | any ((== nextStart) . FY.yearStart) years = Right []
-            | otherwise =
-                ((: []) . ClosingPeriod)
-                    <$> first
-                        (map NextFiscalYearError)
-                        ( FY.decide
-                            (FY.AddFiscalYear nextStart (addDays (-1) (addGregorianMonthsClip 12 nextStart)))
-                            (closingYears context)
-                        )
-            where
-                nextStart = addDays 1 (FY.yearEnd current)
+
+
+-- | 締めた年度の翌日から始まる 12 か月の年度。すでにあれば作らない。
+addSuccessor :: ClosingContext -> FY.FiscalYear -> Either [ClosingError] [ClosingEffect]
+addSuccessor context current
+    | any ((== nextStart) . FY.yearStart) (FY.fiscalYears (closingYears context)) = Right []
+    | otherwise =
+        bimap
+            (map NextFiscalYearError)
+            (pure . ClosingPeriod)
+            (FY.decide (FY.AddFiscalYear nextStart nextEnd) (closingYears context))
+    where
+        nextStart = addDays 1 (FY.yearEnd current)
+        nextEnd = addDays (-1) (addGregorianMonthsClip 12 nextStart)
+
+
+closingRange :: Day -> Day -> Either [ClosingError] DateRange
+closingRange start end = maybe (Left [InvalidCloseRange]) Right (mkDateRange start end)
 
 
 createClose
