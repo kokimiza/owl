@@ -80,7 +80,7 @@ recurringView today context state evidence =
             either
                 (const Nothing)
                 (\ls -> Just (sum [minor (toMoney (liAmount l)) | l <- ls, liSide l == Debit]))
-                (occurrenceLines context rec day)
+                (occurrenceLines (managementTemplates context) rec day)
         waiting occ = if occurrenceDay occ <= today then Unprocessed else Upcoming
         statusOf e = case entryStatus e of
             Draft -> DraftedOccurrence (entryId e)

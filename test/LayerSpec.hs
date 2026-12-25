@@ -65,6 +65,13 @@ layers =
         outer = ["Application.", "Query.", "Interface.", "Infrastructure."]
 
 
+{- | 中をエンティティ・値オブジェクト・ドメインサービスのモジュールに分けた集約と、外から使ってよい中のモジュール。
+検証せずに状態を反映する関数は、集約の外からは見えない（CLAUDE.md 4）。
+-}
+aggregates :: [(String, [String])]
+aggregates = [("Domain.Management", ["Domain.Management.Tags"])]
+
+
 -- | import しているモジュールの名前。
 importsOf :: String -> [String]
 importsOf source =
@@ -123,6 +130,21 @@ spec = describe "layers" $ do
                         )
                         files
                 concat found `shouldBe` []
+    describe "aggregate boundaries (design 3.4)" $
+        for_ aggregates \(root, public) ->
+            it ("only " <> root <> " itself uses the modules of its entities") $ do
+                files <- haskellFiles "src"
+                imports <-
+                    traverse
+                        (\file -> (normalise file,) . importsOf . T.unpack . TE.decodeUtf8Lenient <$> BS.readFile file)
+                        files
+                let
+                    inside = normalise ("src" </> map (\c -> if c == '.' then '/' else c) root)
+                    internal m = (root <> ".") `isPrefixOf` m && m `notElem` public
+                    users = [(file, m) | (file, ms) <- imports, m <- ms, internal m]
+                -- 集約の中では使っている（規則が空振りしていない）
+                users `shouldSatisfy` any ((inside `isPrefixOf`) . fst)
+                filter (not . (inside `isPrefixOf`) . fst) users `shouldBe` []
     it
         "NFR-SEC-016 9.8.1 only Infrastructure.Crypto uses the ciphers, and randomness comes only from the OS"
         $ do

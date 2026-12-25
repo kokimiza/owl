@@ -1,0 +1,257 @@
+-- | 定期取引（設計書 6.24.3、MG8・MG9）。発生日と、その日に適用する金額を自分で答える。
+module Domain.Management.Recurring
+    ( RecurringTransaction
+    , recurringId
+    , recurringContent
+    , recurringStatus
+    , RecurringInput (..)
+    , RecurringStatus (..)
+    , createRecurring
+    , validateRecurring
+    , validateAmountChange
+    , validateStopping
+    , validateOccurrence
+    , withAmounts
+    , stopped
+    , occurrences
+    , isOccurrenceDay
+    , occurrenceLines
+    , linesFor
+    )
+where
+
+import Data.Containers.ListUtils (nubOrd)
+import Data.Data (Data)
+import Data.Foldable (toList, traverse_)
+import Data.List (sortOn, unsnoc)
+import Data.List.NonEmpty (NonEmpty)
+import Data.Map.Strict (Map)
+import Data.Maybe (isNothing)
+import Data.Text (Text)
+import Data.Time.Calendar (Day)
+import GHC.Generics (Generic)
+
+import Data.Map.Strict qualified as Map
+
+import Domain.Ledger.JournalEntry (LineInput (..))
+import Domain.Management.Error
+import Domain.Management.Schedule
+import Domain.Management.Tags
+import Domain.Master.JournalTemplate
+import Domain.Shared.DateRange (DateRange, rangeEnd, rangeStart)
+import Domain.Shared.Money (Money (..), Positive, toMoney)
+import Domain.Shared.Reason (Reason)
+import Domain.Shared.Text (isBlank)
+import Domain.Shared.Validation (Validation, check, failure, toEither)
+
+import Domain.Book.Account qualified as Account
+
+
+data RecurringStatus
+    = RecurringActive
+    | -- | この日から発生しない（前の日までの発生回は、止めた後も処理できる）
+      RecurringInactive Day Reason
+    deriving stock (Data, Eq, Generic, Show)
+
+
+data RecurringInput = RecurringInput {
+    riDescription :: Text
+    , riTemplate :: Either JournalTemplateId (NonEmpty TemplateLine)
+    , riSchedule :: Schedule
+    , riAmounts :: [(Day, [(Int, Positive)])]
+    -- ^ 適用開始日 → 明細番号ごとの金額（履歴）
+    , riStartsOn :: Day
+    , riEndsOn :: Maybe Day
+    }
+    deriving stock (Data, Eq, Generic, Show)
+
+
+data RecurringTransaction = RecurringTransaction {
+    recurringId :: RecurringId
+    , recurringContent :: RecurringInput
+    , recurringStatus :: RecurringStatus
+    }
+    deriving stock (Data, Eq, Generic, Show)
+
+
+createRecurring :: RecurringId -> RecurringInput -> RecurringTransaction
+createRecurring i input = RecurringTransaction i input RecurringActive
+
+
+-- | 適用開始日の金額を足す。同じ日のものがあれば置き換える。
+withAmounts :: Day -> [(Int, Positive)] -> RecurringTransaction -> RecurringTransaction
+withAmounts from amounts rec =
+    rec {recurringContent = input {riAmounts = sortOn fst ((from, amounts) : others)}}
+    where
+        input = recurringContent rec
+        others = filter ((/= from) . fst) (riAmounts input)
+
+
+stopped :: Day -> Reason -> RecurringTransaction -> RecurringTransaction
+stopped on reason rec = rec {recurringStatus = RecurringInactive on reason}
+
+
+validateRecurring :: JournalTemplateState -> RecurringTransaction -> Validation [ManagementError] ()
+validateRecurring templates rec =
+    check (not (isBlank (riDescription input))) BlankRecurringDescription
+        *> check (all (riStartsOn input <=) (riEndsOn input)) InvalidRecurringDates
+        *> check (isValidSchedule (riSchedule input)) InvalidSchedule
+        *> validateAmounts templates input
+        *> case riTemplate input of
+            Left template ->
+                check (not (null (findJournalTemplate template templates))) (TemplateUnavailable template)
+            Right lines' ->
+                check (all (`elem` fmap tlSide lines') [Account.Debit, Account.Credit]) RecurringOneSided
+    where
+        input = recurringContent rec
+
+
+validateAmountChange
+    :: JournalTemplateState
+    -> Day
+    -> [(Int, Positive)]
+    -> RecurringTransaction
+    -> Validation [ManagementError] ()
+validateAmountChange templates from amounts =
+    validateAmounts templates . recurringContent . withAmounts from amounts
+
+
+validateStopping :: RecurringTransaction -> Validation [ManagementError] ()
+validateStopping rec =
+    check (recurringStatus rec == RecurringActive) (RecurringAlreadyStopped (recurringId rec))
+
+
+-- | 金額が決まっていない明細があれば、貸借は下書きのときに確かめる。
+validateAmounts :: JournalTemplateState -> RecurringInput -> Validation [ManagementError] ()
+validateAmounts templates input =
+    validateLineNumbers templates input (map snd (riAmounts input))
+        *> traverse_
+            (failure . pure . RecurringAmountsUnbalanced)
+            [ from
+            | from <- nubOrd (riStartsOn input : map fst (riAmounts input))
+            , Right lines' <- [linesOn templates input from Map.empty]
+            , not (isBalanced lines')
+            ]
+
+
+-- | 金額を渡した明細の番号が、型の明細にあり、一度の指定で重ならないこと。
+validateLineNumbers
+    :: JournalTemplateState -> RecurringInput -> [[(Int, Positive)]] -> Validation [ManagementError] ()
+validateLineNumbers templates input amounts =
+    rejectAll RecurringLineUnknown [n | (n, _) <- concat amounts, n < 1 || n > count]
+        *> rejectAll RecurringLineDuplicated (concatMap (repeated . map fst) amounts)
+    where
+        rejectAll toError = traverse_ (failure . pure . toError) . nubOrd
+        repeated numbers = Map.keys (Map.filter (> 1) (Map.fromListWith (+) [(n, 1 :: Int) | n <- numbers]))
+        count = either (const 0) length (templateLinesOf templates input)
+
+
+-- | その日が、止める前の発生回か。
+validateOccurrence :: Occurrence -> RecurringTransaction -> Either [ManagementError] ()
+validateOccurrence occurrence rec = do
+    case recurringStatus rec of
+        RecurringInactive from _ | from <= day -> Left [OccurrenceAfterStop occurrence from]
+        _ -> Right ()
+    toEither (check (isOccurrenceDay rec day) (NotOccurrenceDay occurrence))
+    where
+        day = occurrenceDay occurrence
+
+
+-- | 期間内の発生回。存在しない日はその月の末日に寄せる。
+occurrences :: RecurringTransaction -> DateRange -> [Occurrence]
+occurrences rec range =
+    [ Occurrence (recurringId rec) day
+    | day <- daysWithin (riSchedule (recurringContent rec)) (rangeStart range) (rangeEnd range)
+    , isInForce rec day
+    ]
+
+
+-- | その日が発生回か（開始・終了・止めた日の範囲内）。
+isOccurrenceDay :: RecurringTransaction -> Day -> Bool
+isOccurrenceDay rec day = day `elem` daysWithin (riSchedule (recurringContent rec)) day day && isInForce rec day
+
+
+-- | 開始日・終了日・止めた日の範囲の中か。
+isInForce :: RecurringTransaction -> Day -> Bool
+isInForce rec day =
+    riStartsOn input <= day
+        && all (day <=) (riEndsOn input)
+        && case recurringStatus rec of
+            RecurringActive -> True
+            RecurringInactive from _ -> day < from
+    where
+        input = recurringContent rec
+
+
+-- | その日の回の明細。金額の決まっていない明細があれば、その番号を返す。
+occurrenceLines
+    :: JournalTemplateState -> RecurringTransaction -> Day -> Either [ManagementError] [LineInput]
+occurrenceLines templates rec day = linesOn templates (recurringContent rec) day Map.empty
+
+
+-- | この回だけの金額を明細の番号ごとに渡した明細（履歴は変えない）。貸借が合わなければ拒否する。
+linesFor
+    :: JournalTemplateState
+    -> RecurringTransaction
+    -> Day
+    -> [(Int, Positive)]
+    -> Either [ManagementError] [LineInput]
+linesFor templates rec day given = do
+    toEither (validateLineNumbers templates input [given])
+    lines' <- linesOn templates input day (Map.fromList given)
+    toEither (check (isBalanced lines') (RecurringAmountsUnbalanced day))
+    pure lines'
+    where
+        input = recurringContent rec
+
+
+isBalanced :: [LineInput] -> Bool
+isBalanced lines' = total Account.Debit == total Account.Credit
+    where
+        total side = sum [minor (toMoney (liAmount line)) | line <- lines', liSide line == side]
+
+
+templateLinesOf :: JournalTemplateState -> RecurringInput -> Either [ManagementError] [TemplateLine]
+templateLinesOf templates input = case riTemplate input of
+    Right lines' -> Right (toList lines')
+    Left i -> case findJournalTemplate i templates of
+        Just template
+            | isNothing (findJournalTemplateProblem templates i) ->
+                Right (toList (jtLines (journalTemplateContent template)))
+        _ -> Left [TemplateUnavailable i]
+
+
+-- | この回だけの金額、適用開始日ごとの金額、型の金額の順に使う。
+linesOn
+    :: JournalTemplateState
+    -> RecurringInput
+    -> Day
+    -> Map Int Positive
+    -> Either [ManagementError] [LineInput]
+linesOn templates input day given = do
+    numbered <- zip [1 ..] <$> templateLinesOf templates input
+    let
+        overrides = given <> amountsAt input day
+        priced = [(n, line, maybe (tlAmount line) Just (Map.lookup n overrides)) | (n, line) <- numbered]
+    case [MissingTemplateAmount n | (n, _, Nothing) <- priced] of
+        [] -> Right [toLine line amount | (_, line, Just amount) <- priced]
+        missing -> Left missing
+    where
+        toLine line amount =
+            LineInput {
+                liAccount = tlAccount line
+                , liSubaccount = tlSubaccount line
+                , liSide = tlSide line
+                , liAmount = amount
+                , liCounterparty = tlCounterparty line
+                , liDueDate = Nothing
+                , liMemo = Nothing
+                , liResource = Nothing
+                , liTags = emptyLineTags
+                }
+
+
+-- | 発生日に適用される金額の上書き（適用開始日がその日以前で最も新しい履歴）。
+amountsAt :: RecurringInput -> Day -> Map Int Positive
+amountsAt input day =
+    foldMap (Map.fromList . snd . snd) (unsnoc (filter ((<= day) . fst) (sortOn fst (riAmounts input))))

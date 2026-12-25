@@ -57,6 +57,22 @@ library
         Domain.Deadline.Types
         Domain.Master.Office
         Domain.Management.Tags
+        Domain.Management.AllocationRule
+        Domain.Management.AllocationService
+        Domain.Management.Budget
+        Domain.Management.Context
+        Domain.Management.Department
+        Domain.Management.Dimension
+        Domain.Management.Error
+        Domain.Management.Event
+        Domain.Management.Hierarchy
+        Domain.Management.LineTagService
+        Domain.Management.RecurrenceService
+        Domain.Management.Recurring
+        Domain.Management.ReversalService
+        Domain.Management.Schedule
+        Domain.Management.State
+        Domain.Shared.Text
         Domain.Management
         Domain.Sandbox
         Domain.Book

@@ -121,6 +121,11 @@ src/
     Master/                       -- Office・Counterparty・JournalTemplate（6.23）
     Change/                       -- 会計上の変更区分・評価判断・報告版（6.17）
     Book/{Settings,State,Replay,Command,Context,Reporting}.hs   -- 帳簿の集約（設定・状態・Tx の再生・コマンド・各集約への文脈・報告）
+    Book/{TxHistory,Merge,Merge/*}.hs                           -- Tx の全体の再生、分岐の競合・統合・解決（9.3.3・9.11.7）
+    Book/{AuthoredTx,Revocation,Authorization}.hs               -- 記録の権限・失効の境界・承認の要る操作（6.22・6.25）
+    Management.hs  Management/*.hs                              -- 6.24。コマンドの振り分けと、その中の
+                                  --   エンティティ・値オブジェクト（Dimension Department Hierarchy Recurring Schedule Budget AllocationRule）・
+                                  --   ドメインサービス（LineTagService RecurrenceService ReversalService AllocationService）・状態（State）
     Taxpayer/{Profile,Method}.hs  LegalRule/  Tax.hs            -- 6.18・6.19・6.16
     Preservation/{Classification,Retention,Obligation,Measure,Practice,Compliance}.hs   -- 6.20
     Storage/{Provider,Location}.hs  Redaction.hs  Membership/   -- 6.21・9.15・6.22
@@ -149,6 +154,8 @@ crates/                           -- Rust の Cargo workspace
   hushway/                        -- Peer 同士の QUIC の専用通信路：Full Mesh・Gossip・Anti-Entropy・転送・mDNS
   shittaka/                       -- 探索・類似検索（Qdrant Edge）：候補 ID・スコア・鮮度だけを返す（要件 8.31）
 ```
+
+大きい集約は、エンティティ・値オブジェクト・ドメインサービスごとのモジュールに分け、集約と同じ名前のフォルダに置く。コマンドを受ける入口は集約の名前のモジュール（例：`Domain.Management`）だけで、中のモジュールは集約の外から import しない（検証せずに状態を反映する関数が中にあるため。`test/LayerSpec.hs` で検査する）。
 
 命名上の注意：経済的事実（Business Event）と、永続化の単位であるドメインイベント（DomainEvent）を混同しないため、経済的事実のコンテキストを `Fact`、型を `BusinessEvent` と呼ぶ。
 

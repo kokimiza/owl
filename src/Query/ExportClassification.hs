@@ -1496,14 +1496,14 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Management.AllocationPresentation"
+            ( "Domain.Management.AllocationRule.AllocationPresentation"
             , fields
                 [ ("ReclassifyAllocation", ExportField)
                 , ("SameLineAllocation", ExportField)
                 ]
             )
         ,
-            ( "Domain.Management.AllocationRule"
+            ( "Domain.Management.AllocationRule.AllocationRule"
             , fields
                 [ ("allocationId", ExportField)
                 , ("ruleEarliest", ExportField)
@@ -1511,7 +1511,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Management.AllocationVersion"
+            ( "Domain.Management.AllocationRule.AllocationVersion"
             , fields
                 [ ("avBasis", ExportField)
                 , ("avEffectiveFrom", ExportField)
@@ -1523,7 +1523,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Management.BasisKind"
+            ( "Domain.Management.AllocationRule.BasisKind"
             , fields
                 [ ("AreaBasis", ExportField)
                 , ("CustomBasis", ExportField)
@@ -1533,7 +1533,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Management.Budget"
+            ( "Domain.Management.Budget.Budget"
             , fields
                 [ ("budgetEditions", ExportField)
                 , ("budgetFiscalYear", ExportField)
@@ -1541,7 +1541,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Management.BudgetCellKey"
+            ( "Domain.Management.Budget.BudgetCellKey"
             , fields
                 [ ("bcAccount", ExportField)
                 , ("bcPeriod", ExportField)
@@ -1549,7 +1549,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Management.BudgetEdition"
+            ( "Domain.Management.Budget.BudgetEdition"
             , fields
                 [ ("beCells", ExportField)
                 , ("beLabel", ExportField)
@@ -1557,14 +1557,14 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Management.DayOfMonth"
+            ( "Domain.Management.Schedule.DayOfMonth"
             , fields
                 [ ("EndOfMonth", ExportField)
                 , ("MonthDay", ExportField)
                 ]
             )
         ,
-            ( "Domain.Management.Department"
+            ( "Domain.Management.Department.Department"
             , fields
                 [ ("departmentClosedOn", ExportField)
                 , ("departmentContent", ExportField)
@@ -1572,7 +1572,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Management.DepartmentInput"
+            ( "Domain.Management.Department.DepartmentInput"
             , fields
                 [ ("departmentCode", ExportField)
                 , ("departmentName", ExportField)
@@ -1580,7 +1580,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Management.Dimension"
+            ( "Domain.Management.Dimension.Dimension"
             , fields
                 [ ("dimensionId", ExportField)
                 , ("dimensionName", ExportField)
@@ -1589,14 +1589,14 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Management.DimensionStatus"
+            ( "Domain.Management.Dimension.DimensionStatus"
             , fields
                 [ ("DimensionActive", ExportField)
                 , ("DimensionInactive", ExportField)
                 ]
             )
         ,
-            ( "Domain.Management.DimensionValue"
+            ( "Domain.Management.Dimension.DimensionValue"
             , fields
                 [ ("validFrom", ExportField)
                 , ("validTo", ExportField)
@@ -1606,7 +1606,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Management.HierarchyVersion"
+            ( "Domain.Management.Hierarchy.HierarchyVersion"
             , fields
                 [ ("hierarchyEffectiveFrom", ExportField)
                 , ("hierarchyParents", ExportField)
@@ -1614,7 +1614,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Management.ManagementState"
+            ( "Domain.Management.State.ManagementState"
             , fields
                 [ ("allocations", ExportField)
                 , ("budgets", ExportField)
@@ -1628,7 +1628,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Management.RecurringInput"
+            ( "Domain.Management.Recurring.RecurringInput"
             , fields
                 [ ("riAmounts", ExportField)
                 , ("riDescription", ExportField)
@@ -1639,14 +1639,14 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Management.RecurringStatus"
+            ( "Domain.Management.Recurring.RecurringStatus"
             , fields
                 [ ("RecurringActive", ExportField)
                 , ("RecurringInactive", ExportField)
                 ]
             )
         ,
-            ( "Domain.Management.RecurringTransaction"
+            ( "Domain.Management.Recurring.RecurringTransaction"
             , fields
                 [ ("recurringContent", ExportField)
                 , ("recurringId", ExportField)
@@ -1654,14 +1654,14 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Management.Schedule"
+            ( "Domain.Management.Schedule.Schedule"
             , fields
                 [ ("Monthly", ExportField)
                 , ("Yearly", ExportField)
                 ]
             )
         ,
-            ( "Domain.Management.TagReassignment"
+            ( "Domain.Management.Event.TagReassignment"
             , fields
                 [ ("tagAfter", ExportField)
                 , ("tagBefore", ExportField)

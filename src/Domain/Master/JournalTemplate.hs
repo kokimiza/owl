@@ -63,6 +63,7 @@ import Domain.Master.Counterparty (CounterpartyId, CounterpartyProblem, Counterp
 import Domain.Shared.Id
 import Domain.Shared.Money (Currency (..), Money (..), Positive, minor, toMoney)
 import Domain.Shared.Reason (Reason)
+import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (Validation, check, failure, toEither)
 
 import Domain.Book.Account qualified as Account
@@ -195,16 +196,12 @@ findJournalTemplateProblem state i = case findJournalTemplate i state of
         | otherwise -> Just InactiveJournalTemplate
 
 
-blank :: Text -> Bool
-blank = T.null . T.strip
-
-
 -- | 入力の自己検証：名称・摘要は空でなく、検索語は空でなく重複せず、借方と貸方の両方がある。
 validateInput :: JournalTemplateInput -> Validation [JournalTemplateError] ()
 validateInput input =
-    check (not (blank (jtName input))) BlankJournalTemplateName
-        *> check (not (blank (jtDescription input))) BlankJournalTemplateDescription
-        *> check (not (any blank (jtSearchTerms input))) BlankSearchTerm
+    check (not (isBlank (jtName input))) BlankJournalTemplateName
+        *> check (not (isBlank (jtDescription input))) BlankJournalTemplateDescription
+        *> check (not (any isBlank (jtSearchTerms input))) BlankSearchTerm
         *> traverse_ (failure . pure . DuplicateSearchTerm) duplicateTerms
         *> check (any ((== Debit) . tlSide) lines') NoDebitTemplateLine
         *> check (any ((== Credit) . tlSide) lines') NoCreditTemplateLine
@@ -218,7 +215,7 @@ validateInput input =
         debit = sum [n | (Debit, n) <- amounts]
         credit = sum [n | (Credit, n) <- amounts]
         balanced = length amounts /= length lines' || debit == credit
-        normalized = [T.toCaseFold (T.strip term) | term <- jtSearchTerms input, not (blank term)]
+        normalized = [T.toCaseFold (T.strip term) | term <- jtSearchTerms input, not (isBlank term)]
         duplicateTerms =
             Map.keys (Map.filter (> (1 :: Int)) (Map.fromListWith (+) [(term, 1) | term <- normalized]))
 
@@ -332,7 +329,7 @@ expandTemplate context date description amounts reason template =
     toEither $
         DraftInput Regular date chosenDescription lines' (Manual reason) Nothing Nothing
             <$ ( check (isActive template) (JournalTemplateInactive (journalTemplateId template))
-                    *> check (not (any blank description)) BlankJournalTemplateDescription
+                    *> check (not (any isBlank description)) BlankJournalTemplateDescription
                     *> validateReferences context content
                     *> amountProblems
                )

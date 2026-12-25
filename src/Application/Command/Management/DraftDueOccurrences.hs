@@ -16,8 +16,14 @@ import Application.Command.Error
 import Application.Command.Run
 import Application.Port.Management.DraftDueOccurrences
 import Application.Port.Resolve.Reference (displayEntryIn, displayRecurringIn)
-import Domain.Book (BookCommand (..), BookError (..), BookState, bookLedger, bookManagement)
-import Domain.Book.Context (managementContext)
+import Domain.Book
+    ( BookCommand (..)
+    , BookError (..)
+    , BookState
+    , bookJournalTemplates
+    , bookLedger
+    , bookManagement
+    )
 import Domain.Management (findRecurring, occurrenceLines, unprocessedOccurrences)
 import Domain.Management.Tags (Occurrence (..))
 
@@ -50,7 +56,10 @@ draftDueOccurrences env state request = do
                 (bookLedger state)
         (waiting, ready) =
             partitionEithers
-                [ either (Left . (occ,)) (const (Right occ)) (occurrenceLines (managementContext state) recurring day)
+                [ either
+                    (Left . (occ,))
+                    (const (Right occ))
+                    (occurrenceLines (bookJournalTemplates state) recurring day)
                 | occ@(Occurrence i day) <- due
                 , Just recurring <- [findRecurring i (bookManagement state)]
                 ]
