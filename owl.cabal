@@ -752,6 +752,8 @@ library
         Application.Port.Evidence.LinkEvidence
         Application.Port.Evidence.WaiveEvidence
         Infrastructure.Codec
+        Infrastructure.Codec.Json
+        Infrastructure.Codec.Digest
         Infrastructure.Codec.Stored
         Infrastructure.Codec.Redactable
         Infrastructure.Crypto

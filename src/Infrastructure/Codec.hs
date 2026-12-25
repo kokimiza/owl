@@ -42,7 +42,6 @@ where
 
 import Control.Monad (unless)
 import Data.Aeson (Value (..), object, (.:), (.=))
-import Data.Aeson.RFC8785 (encodeCanonical)
 import Data.Aeson.Types (parseEither)
 import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
@@ -59,9 +58,11 @@ import Domain.Book (TxHeader (..), TxLink (..))
 import Domain.Book.AuthoredTx (AuthoredTx (..))
 import Domain.Book.Merge.Identity (mergeRule)
 import Domain.Event (DomainEvent)
-import Domain.Shared.Digest (Digest, HashPurpose (..), TxDigest, sha256)
+import Domain.Shared.Digest (TxDigest)
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..), Kind (KTx))
+import Infrastructure.Codec.Digest
+import Infrastructure.Codec.Json
 import Infrastructure.Codec.Stored
 
 import Domain.Actor.Registry qualified as ActorRegistry
@@ -159,61 +160,6 @@ encodeTxBodyWithProofs digestOf peer (Epoch epoch) header events proofs = do
                     <$> traverse ref (toList parents)
         versioned event = case toStored event of
             Object o -> Object (KeyMap.insert "v" (Aeson.toJSON eventVersion) o)
-            other -> other
-
-
-{- | 承認のチャレンジ（6.25.2）：@actor.approval@（証拠）を除き、Actor ID を含む
-正規化した Tx 全体の SHA-256。承認を別の Tx に移せない。
--}
-approvalDigest :: Value -> Digest 'ApprovalPurpose
-approvalDigest body =
-    sha256 ("owl/actor-approval/1" <> LBS.toStrict (canonicalJson (withoutApproval body)))
-
-
-{- | 所有の証明のチャレンジ（6.25.2）：@actor.approval@ と @credentialProofs@ を除いた
-正規化した Tx 全体の SHA-256。
--}
-proofDigest :: Value -> Digest 'CredentialProofPurpose
-proofDigest body =
-    sha256 ("owl/credential-proof/1" <> LBS.toStrict (canonicalJson (withoutProofs body)))
-    where
-        withoutProofs = \case
-            Object fields ->
-                withoutApproval (Object (KeyMap.delete "credentialProofs" fields))
-            other -> withoutApproval other
-
-
-{- | 主体の承認の証拠だけを取り除く（Actor ID は残す）。
-
-登録・サインイン・承認の主体は、段によらず Actor ID だけにそろえる。
-承認の対象は「誰が承認するか」で決まり、段の表し方では変わらない。
--}
-withoutApproval :: Value -> Value
-withoutApproval = \case
-    Object fields ->
-        Object
-            ( case KeyMap.lookup "actor" fields of
-                Just actor -> KeyMap.insert "actor" (stripEvidence actor) fields
-                Nothing -> fields
-            )
-    other -> other
-    where
-        stripEvidence = \case
-            Object actor
-                | Just (Object claim) <- KeyMap.lookup "contents" actor
-                , Just (String tag) <- KeyMap.lookup "tag" claim
-                , tag `elem` ["Registered", "SignedIn", "Approved"]
-                , Just contents <- KeyMap.lookup "contents" claim ->
-                    Object
-                        ( KeyMap.insert
-                            "contents"
-                            ( case contents of
-                                Array parts
-                                    | actorId : _ <- toList parts -> actorId
-                                other -> other
-                            )
-                            actor
-                        )
             other -> other
 
 
@@ -332,8 +278,3 @@ recordMigration (Just digest) (Object o) =
     Object
         (KeyMap.insert "migratedFrom" (object ["format" .= (1 :: Int), "digest" .= toStored digest]) o)
 recordMigration _ body = body
-
-
--- | RFC 8785 に従った正規化 JSON（9.2.3）。
-canonicalJson :: Value -> LBS.ByteString
-canonicalJson = encodeCanonical
