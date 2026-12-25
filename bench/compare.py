@@ -5,7 +5,7 @@
       実行時間が 20% 以上遅い、割り当て量が許容を超えて多い、または GREEN にあって名前に PATTERN を
       含むのに結果のない（打ち切られた・消えた）ベンチがあれば失敗する。
   python bench/compare.py --merge bench/green.csv bench/partial.csv
-      partial の行で green の同じ名前の行を置き換え、新しい名前は足す。
+      partial の行で green の同じ名前の行を置き換え、新しい名前は足す。green がなければ作る。
   python bench/compare.py --clear bench/refactor.csv
       前の計測の結果を消す。
 Peak Memory はプロセス全体の最大値なので比べない。
@@ -25,8 +25,9 @@ def rows(path):
 
 
 def merge(green_path, partial_path):
-    fields, green = rows(green_path)
-    _, partial = rows(partial_path)
+    fields, partial = rows(partial_path)
+    # 初めて保存する端末には、置き換える前の計測がない
+    green = rows(green_path)[1] if os.path.exists(green_path) else {}
     green.update(partial)
     with open(green_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fields)
