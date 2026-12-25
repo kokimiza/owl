@@ -22,7 +22,7 @@ import Domain.LegalRule
     , mkRuleId
     , ruleSetRules
     )
-import Domain.Shared.Money (Currency (JPY), Money (..))
+import Domain.Shared.Money (functionalMoney)
 import Domain.Shared.Ref (EntityRef)
 import Domain.Tax (TaxAssessmentInput (..), TaxCategory)
 import Domain.Taxpayer (TaxPeriodId)
@@ -54,8 +54,8 @@ resolveTaxContent state request =
             , taxEvidence = evidence
             , taxCategory = tcCategory request
             , taxRate = tcRate request
-            , taxableAmount = Money JPY <$> tcTaxableAmount request
-            , taxAmount = Money JPY <$> tcTaxAmount request
+            , taxableAmount = functionalMoney <$> tcTaxableAmount request
+            , taxAmount = functionalMoney <$> tcTaxAmount request
             , taxRule = rule
             , taxCounterparty = Nothing
             , taxTransactionDay = Nothing

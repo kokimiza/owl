@@ -70,7 +70,7 @@ presentApportionments lang state day views = case listed of
             , not (null parts)
             ]
         both (within, later) = [within, later]
-        total = moneyText lang . Money JPY . sum . map minor
+        total = moneyText lang . functionalMoney . sum . map minor
 
 
 apportionmentTable :: Language -> BookState -> [ApportionmentView] -> [Text]
@@ -157,7 +157,7 @@ presentApportionment lang state known view =
                     ]
                 <> [T.empty, apportionmentNote lang]
         exactPlaces = 4
-        difference x y = Money JPY (minor x - minor y)
+        difference x y = functionalMoney (minor x - minor y)
         allocatedThrough day = case apportionmentStatus a of
             EndedEarly on _ _ -> min (addDays (-1) on) day
             _ -> day

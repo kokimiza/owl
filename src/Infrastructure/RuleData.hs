@@ -77,7 +77,7 @@ import Domain.LegalRule
     , ruleIdText
     , ruleVersionNumber
     )
-import Domain.Shared.Money (Currency (..), Money (..))
+import Domain.Shared.Money (functionalMoney)
 import Infrastructure.DataFile (findDataFile)
 
 import Domain.Deadline.Types qualified as Due
@@ -256,8 +256,8 @@ instance FromValue ValueTable where
                 reqKey "kind" >>= \case
                     "retention" -> RetentionPeriod <$> (unStart <$> reqKey "start") <*> reqKey "years"
                     "percentage" -> Percentage <$> reqKeyOf "rate" decimal
-                    "threshold" -> Threshold . Money JPY <$> reqKey "yen"
-                    "amount-cap" -> AmountCap . Money JPY <$> reqKey "yen"
+                    "threshold" -> Threshold . functionalMoney <$> reqKey "yen"
+                    "amount-cap" -> AmountCap . functionalMoney <$> reqKey "yen"
                     "minimum-count" -> MinimumCount <$> reqKey "count"
                     "flag" -> Flag <$> reqKey "flag"
                     "allocation-order" ->

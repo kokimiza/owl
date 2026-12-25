@@ -102,7 +102,7 @@ isRetracted view = case apportionmentStatus (apportionmentAsOf view) of
 
 -- | 基準の日の終わりまでに配った額。途中で終えたら、その前の日まで。
 allocatedSoFar :: ApportionmentView -> Money
-allocatedSoFar view = Money JPY (rounded (snd (allocatedBy (apportionmentTerms a) through)))
+allocatedSoFar view = functionalMoney (rounded (snd (allocatedBy (apportionmentTerms a) through)))
     where
         a = apportionmentAsOf view
         through = case apportionmentStatus a of
@@ -112,7 +112,7 @@ allocatedSoFar view = Money JPY (rounded (snd (allocatedBy (apportionmentTerms a
 
 -- | 未経過の残額のうち、基準の日から 1 年以内に経過する額と、それより後の額。
 remainingWithinYear :: ApportionmentView -> (Money, Money)
-remainingWithinYear view = (Money JPY (minor now - minor later), later)
+remainingWithinYear view = (functionalMoney (minor now - minor later), later)
     where
         balance day = apportionmentBalance day (apportionmentAsOf view)
         now = balance (apportionmentReference view)

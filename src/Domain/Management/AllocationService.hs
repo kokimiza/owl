@@ -33,7 +33,7 @@ import Domain.Management.Error
 import Domain.Management.State
 import Domain.Management.Tags
 import Domain.Shared.Id (Id (..))
-import Domain.Shared.Money (Currency (..), Money (..), mkPositive)
+import Domain.Shared.Money (functionalMoney, mkPositive)
 
 
 -- | 配賦先ごとの基準の値と、その出典・測定日。
@@ -214,7 +214,7 @@ allocationLines version result = do
             SameLineAllocation -> avSourceAccount version
             ReclassifyAllocation account -> account
         lineOf account side tags amount = do
-            positive <- first (const [AllocationSourceNotPositive amount]) (mkPositive (Money JPY amount))
+            positive <- first (const [AllocationSourceNotPositive amount]) (mkPositive (functionalMoney amount))
             pure
                 LineInput {
                     liAccount = account

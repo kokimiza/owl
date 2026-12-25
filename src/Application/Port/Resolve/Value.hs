@@ -46,7 +46,7 @@ import Domain.Management
     )
 import Domain.Management.Tags (DepartmentId)
 import Domain.Shared.DateRange (DateRange, mkDateRange)
-import Domain.Shared.Money (Currency (..), Money (..), Positive, mkPositive, parseCurrency)
+import Domain.Shared.Money (Currency (..), Positive, functionalMoney, mkPositive, parseCurrency)
 import Domain.Shared.Reason (Reason, mkReason)
 
 
@@ -87,7 +87,7 @@ resolveReason field = first (const [EmptyReason field]) . mkReason
 
 -- | 機能通貨（JPY）の正の金額。
 resolveAmount :: Integer -> Either [RequestError] Positive
-resolveAmount n = first (const [NonPositiveAmount n]) (mkPositive (Money JPY n))
+resolveAmount n = first (const [NonPositiveAmount n]) (mkPositive (functionalMoney n))
 
 
 resolveCurrency :: Text -> Either [RequestError] Currency

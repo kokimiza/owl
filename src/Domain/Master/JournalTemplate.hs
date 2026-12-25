@@ -61,7 +61,7 @@ import Domain.Ledger.JournalEntry (DraftInput (..), EntryKind (..), LineInput (.
 import Domain.Management.Tags (emptyLineTags)
 import Domain.Master.Counterparty (CounterpartyId, CounterpartyProblem, CounterpartyState)
 import Domain.Shared.Id
-import Domain.Shared.Money (Currency (..), Money (..), Positive, minor, toMoney)
+import Domain.Shared.Money (Money (..), Positive, functionalMoney, minor, toMoney)
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (Validation, check, failure, toEither)
@@ -208,7 +208,7 @@ validateInput input =
         *> check balanced (UnbalancedTemplate (yen debit) (yen credit))
     where
         lines' = toList (jtLines input)
-        yen = Money JPY
+        yen = functionalMoney
         -- 全明細の金額が固定のときだけ、型の時点で貸借を判定する。
         -- 空欄のある型は、記帳のときに金額を入れてから転記で判定する。
         amounts = [(tlSide line, minor (toMoney amount)) | line <- lines', Just amount <- [tlAmount line]]

@@ -155,7 +155,7 @@ defaultPolicyContent =
     PolicyContent {
         policyTransition = Prospective
         , policyRounding = Down
-        , capitalizationThreshold = Money JPY 100_000
+        , capitalizationThreshold = functionalMoney 100_000
         , measurementBasis = HistoricalCost
         , standardReferences =
             Map.fromList
@@ -168,7 +168,7 @@ defaultPolicyContent =
                 , (Depreciate, [IAS16, IAS8])
                 , (Dispose, [IAS16])
                 ]
-        , depreciationDefaults = DepreciationDefaults StraightLine FromAvailableMonth (Money JPY 0)
+        , depreciationDefaults = DepreciationDefaults StraightLine FromAvailableMonth (functionalMoney 0)
         , supportedTreatments =
             Set.fromList
                 [ Expense

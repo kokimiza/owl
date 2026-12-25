@@ -26,7 +26,7 @@ import Domain.Contract
     , RenewalTerms (..)
     , cycleMonths
     )
-import Domain.Shared.Money (Currency (..), Money (..), minor)
+import Domain.Shared.Money (Money (..), functionalMoney, minor)
 import Interface.Catalog.Token
     ( RenewalChoice (..)
     , contractKindTokens
@@ -95,7 +95,8 @@ contractContentOf fields form =
                 <*> optionalDate form (cfFirstPayment fields)
         paymentOf startsOn (given, months, first) =
             fmap
-                (\value -> PaymentTerms (Money JPY value) (BillingCycle (max 1 months)) (fromMaybe startsOn first))
+                ( \value -> PaymentTerms (functionalMoney value) (BillingCycle (max 1 months)) (fromMaybe startsOn first)
+                )
                 given
         integerOrZero key =
             parsed

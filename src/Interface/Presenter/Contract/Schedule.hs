@@ -94,7 +94,7 @@ presentScheduleList lang state day = \case
                 , not (null known)
                 ]
             both (within, beyond) = [within, beyond]
-            total = moneyText lang . Money JPY . sum . map minor
+            total = moneyText lang . functionalMoney . sum . map minor
     where
         idOf = displayContractIn (bookContracts state) . contractId . viewContract
         none = sayNoValue lang

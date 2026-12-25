@@ -85,7 +85,7 @@ import Domain.Contract
 import Domain.Evidence (DocumentKind, documentKindFromCode)
 import Domain.Membership (MemberRole (..))
 import Domain.Shared.DateRange (DateRange, mkDateRange)
-import Domain.Shared.Money (Currency (..), Money (..))
+import Domain.Shared.Money (functionalMoney)
 import Interface.Cli.Apportionment (ApportionmentAction, apportionmentCommand)
 import Interface.Cli.Args (Args (positional), parsed)
 import Interface.Cli.Listing (Listing, listing)
@@ -1424,7 +1424,7 @@ parseArguments = \case
                     amount <- readMaybe raw
                     months <- maybe (Just 1) readMaybe (lookup "--cycle-months" options)
                     first <- maybe (Just from) readMaybe (lookup "--first-payment" options)
-                    pure (Just (PaymentTerms (Money JPY amount) (BillingCycle months) first))
+                    pure (Just (PaymentTerms (functionalMoney amount) (BillingCycle months) first))
             pure
                 ContractContentInput {
                     cciTitle = title

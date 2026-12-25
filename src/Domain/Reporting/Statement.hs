@@ -31,7 +31,7 @@ import Domain.Period.FiscalYear (FiscalYearState)
 import Domain.Reporting.Error
 import Domain.Shared.DateRange (DateRange, containsDay)
 import Domain.Shared.Id
-import Domain.Shared.Money (Currency (JPY), Money (..), toMoney)
+import Domain.Shared.Money (Currency (JPY), Money (..), functionalMoney, toMoney)
 
 import Domain.Book.Account qualified as Account
 import Domain.Ledger.Journal qualified as Journal
@@ -215,9 +215,9 @@ aggregate key label side postings children =
     Figure
         key
         label
-        (Money JPY (sum (map (minor . snd) contributions) + sum (map (minor . figureAmount) children)))
-        (Money JPY (total Debit + sum (map (minor . figureDebit) children)))
-        (Money JPY (total Credit + sum (map (minor . figureCredit) children)))
+        (functionalMoney (sum (map (minor . snd) contributions) + sum (map (minor . figureAmount) children)))
+        (functionalMoney (total Debit + sum (map (minor . figureDebit) children)))
+        (functionalMoney (total Credit + sum (map (minor . figureCredit) children)))
         children
         contributions
         Nothing

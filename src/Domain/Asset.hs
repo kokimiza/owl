@@ -801,12 +801,12 @@ carryingAmount valuation ledger date =
     let
         (cost, accumulated) = assetBalances valuation ledger date
     in
-        Money JPY (cost - accumulated)
+        functionalMoney (cost - accumulated)
 
 
 assetLine :: AccountId -> Side -> ResourceId -> Integer -> Either [AssetError] Journal.LineInput
 assetLine account side i amount = do
-    positive <- first (const [InvalidAssetJournalAmount]) (mkPositive (Money JPY amount))
+    positive <- first (const [InvalidAssetJournalAmount]) (mkPositive (functionalMoney amount))
     pure
         (Journal.LineInput account Nothing side positive Nothing Nothing Nothing (Just i) emptyLineTags)
 

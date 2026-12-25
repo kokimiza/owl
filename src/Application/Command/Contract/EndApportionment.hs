@@ -15,7 +15,7 @@ import Application.Port.Resolve.Reference (displayContractIn, resolveContract)
 import Application.Port.Resolve.Value (resolveReason)
 import Domain.Book (BookCommand (..), BookState, bookContracts)
 import Domain.Contract (ContractCommand (..))
-import Domain.Shared.Money (Currency (JPY), Money (..))
+import Domain.Shared.Money (functionalMoney)
 
 
 endApportionment
@@ -39,7 +39,7 @@ endApportionment env state request = do
                     contract
                     (eaNumber request)
                     (eaEndedOn request)
-                    (Money JPY (eaRefund request))
+                    (functionalMoney (eaRefund request))
                     reason
                 )
                 :| []

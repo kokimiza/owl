@@ -27,7 +27,7 @@ import Domain.Book
     , bookReconciliation
     )
 import Domain.Reconciliation (ManualBalance (..), ReconciliationCommand (..))
-import Domain.Shared.Money (Currency (..), Money (..))
+import Domain.Shared.Money (functionalMoney)
 
 
 startReconciliation
@@ -57,5 +57,5 @@ startReconciliation env state request = do
     where
         reconciliation = freshId 1 env
         statementBalance b =
-            ManualBalance (sbDate b) (Money JPY (sbAmount b))
+            ManualBalance (sbDate b) (functionalMoney (sbAmount b))
                 <$> resolved (resolveEvidence (bookEvidence state) (sbEvidence b))

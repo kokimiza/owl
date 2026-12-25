@@ -139,7 +139,7 @@ endApportionment on refund reason a
         terms = apportionmentTerms a
         problems =
             [EndOutsidePeriod on | not (containsDay (servicePeriod terms) on)]
-                <> [InvalidRefund refund | refund < Money JPY 0 || refund > toMoney (apportionedTotal terms)]
+                <> [InvalidRefund refund | refund < functionalMoney 0 || refund > toMoney (apportionedTotal terms)]
 
 
 retractApportionment :: Reason -> Apportionment -> Either [ApportionmentError] Apportionment
@@ -173,14 +173,14 @@ allocatedBy terms on = (share, snd (calculateRounding (apportionmentRounding ter
 -- | 指定した日の終わりの、未経過の残額。
 unexpiredAmount :: ApportionmentTerms -> Day -> Money
 unexpiredAmount terms on =
-    Money JPY (minor (toMoney (apportionedTotal terms)) - rounded (snd (allocatedBy terms on)))
+    functionalMoney (minor (toMoney (apportionedTotal terms)) - rounded (snd (allocatedBy terms on)))
 
 
 -- | 配分に残っている額。途中で終えた後と、取り消した配分には残らない。
 apportionmentBalance :: Day -> Apportionment -> Money
 apportionmentBalance on a = case apportionmentStatus a of
-    ApportionmentRetracted _ -> Money JPY 0
-    _ | isEndedBy on a -> Money JPY 0
+    ApportionmentRetracted _ -> functionalMoney 0
+    _ | isEndedBy on a -> functionalMoney 0
     _ -> unexpiredAmount (apportionmentTerms a) on
 
 
@@ -221,7 +221,7 @@ apportionedLines a = case apportionmentStatus a of
             in
                 ApportionedLine {
                     lineThrough = day
-                    , lineAllocated = Money JPY (rounded figure - before)
+                    , lineAllocated = functionalMoney (rounded figure - before)
                     , lineUnexpired = unexpiredAmount terms day
                     , lineShare = share
                     , lineFigure = figure

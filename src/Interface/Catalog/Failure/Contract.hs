@@ -17,7 +17,7 @@ import Domain.Contract.Purpose (SettlementPurpose (..))
 import Domain.Contract.Schedule (LineKey (..), ScheduleError (..), ScheduleItem (..))
 import Domain.Contract.Settlement (SettlementError (..))
 import Domain.Shared.Id (displayId)
-import Domain.Shared.Money (Currency (JPY), Money (..))
+import Domain.Shared.Money (functionalMoney)
 import Interface.Catalog.Failure (Explanation (..))
 import Interface.Catalog.Failure.Rule (findRuleCode)
 import Interface.Catalog.Journal.JournalList (moneyText)
@@ -325,7 +325,7 @@ settlementText lang = \case
         )
     where
         locale = localeOf lang
-        money = moneyText lang . Money JPY
+        money = moneyText lang . functionalMoney
         payment = lineText lang
         planned = \case
             PlannedPayment key -> payment key

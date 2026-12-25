@@ -115,7 +115,7 @@ import Domain.Master.Counterparty
     )
 import Domain.Period.FiscalYear (FiscalYearId (..))
 import Domain.Shared.Id (LineId (..))
-import Domain.Shared.Money (Currency (..), Money (..), minor, toMoney)
+import Domain.Shared.Money (Money (..), functionalMoney, minor, toMoney)
 import Query.AdvancedForecast
     ( BstsForecast (..)
     , BstsSpec (..)
@@ -611,7 +611,7 @@ forecastReport today selection state =
                 , fsOrigin = asOf
                 , fsHorizon = horizon
                 , fsStep = WeekStep
-                , fsFloor = Money JPY 0
+                , fsFloor = functionalMoney 0
                 , fsRuns = runs
                 , fsSeed = 20261220
                 , fsModel = "discrete-survival"
@@ -620,7 +620,7 @@ forecastReport today selection state =
         view =
             cashFlowForecast
                 (specFor origin horizonWeeks)
-                (Money JPY openingCash)
+                (functionalMoney openingCash)
                 Nothing
                 training
                 items
@@ -664,7 +664,7 @@ forecastReport today selection state =
             [ BacktestCase {
                 bcOrigin = pastOrigin
                 , bcSpec = specFor pastOrigin 4
-                , bcOpening = Money JPY (cashBalanceAsOf pastOrigin)
+                , bcOpening = functionalMoney (cashBalanceAsOf pastOrigin)
                 , bcTraining = trainingAsOf pastOrigin
                 , bcItems = itemsAsOf pastOrigin
                 , bcScheduled = []

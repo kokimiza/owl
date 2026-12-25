@@ -458,7 +458,7 @@ validateBalance :: JournalEntry -> [JournalError]
 validateBalance e =
     [NoDebitLine | noDebit]
         <> [NoCreditLine | noCredit]
-        <> [ Unbalanced (Money JPY (debitTotal e)) (Money JPY (creditTotal e))
+        <> [ Unbalanced (functionalMoney (debitTotal e)) (functionalMoney (creditTotal e))
            | not noDebit
            , not noCredit
            , debitTotal e /= creditTotal e

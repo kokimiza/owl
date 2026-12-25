@@ -88,7 +88,7 @@ import Domain.Shared.Actor (Actor)
 import Domain.Shared.DateRange (DateRange, mkDateRange)
 import Domain.Shared.Digest (ContentHash, ObservationFingerprint, frameFields, sha256Text)
 import Domain.Shared.Id
-import Domain.Shared.Money (Currency (JPY), Money (..))
+import Domain.Shared.Money (Money (..), functionalMoney)
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Ref (EntityRef (..))
 import Domain.Shared.Validation
@@ -209,7 +209,7 @@ normalizeRow profile headers n raw =
         parseMoney value =
             maybe
                 (failure [InvalidAmount value])
-                (ok . Money JPY)
+                (ok . functionalMoney)
                 (parseAmount (profileAmountFormat profile) value)
         amount = case profileAmount profile of
             Signed col -> fromColumn col parseMoney
@@ -217,7 +217,7 @@ normalizeRow profile headers n raw =
                 case toEither ((,) <$> amountOrZero credit <*> amountOrZero debit) of
                     Left issues -> failure issues
                     Right (incoming, outgoing) ->
-                        Money JPY (incoming - outgoing)
+                        functionalMoney (incoming - outgoing)
                             <$ check (incoming >= 0 && outgoing >= 0 && (incoming == 0 || outgoing == 0)) InvalidInOut
         amountOrZero col = fromColumn col (\value -> if T.null value then ok 0 else minor <$> parseMoney value)
 

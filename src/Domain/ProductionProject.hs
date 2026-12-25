@@ -39,7 +39,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import Domain.Shared.Id
-import Domain.Shared.Money (Currency (..), Money (..))
+import Domain.Shared.Money (Currency (..), Money (..), functionalMoney)
 import Domain.Shared.Validation (check, toEither)
 
 
@@ -81,7 +81,7 @@ data ProductionProject = ProductionProject {
 
 -- | 制作費累計。
 productionCostTotal :: ProductionProject -> Money
-productionCostTotal p = Money JPY (sum (map (minor . costAmount) (productionCostsOf p)))
+productionCostTotal p = functionalMoney (sum (map (minor . costAmount) (productionCostsOf p)))
 
 
 newtype ProductionProjectState

@@ -23,7 +23,7 @@ import Domain.Period.FiscalYear (FiscalYearState)
 import Domain.Reporting.Error
 import Domain.Reporting.Statement
 import Domain.Shared.DateRange (rangeEnd)
-import Domain.Shared.Money (Currency (JPY), Money (..))
+import Domain.Shared.Money (Money (..), functionalMoney)
 
 import Domain.Book.Account qualified as Account
 import Domain.Period.FiscalYear qualified as Year
@@ -172,8 +172,8 @@ reclassify chart kind figures
                     , figureContributions = figureContributions own
                     , figureEffects = sort (figureEffects own <> concatMap figureEffects children)
                     }
-        total field own children = Money JPY (minor (field own) + sum (map (minor . field) children))
-        emptyFigure = Figure "" "" (Money JPY 0) (Money JPY 0) (Money JPY 0) [] [] Nothing []
+        total field own children = functionalMoney (minor (field own) + sum (map (minor . field) children))
+        emptyFigure = Figure "" "" (functionalMoney 0) (functionalMoney 0) (functionalMoney 0) [] [] Nothing []
 
 
 -- | 科目の行ごとの、子の行を除いた自分の分（金額・借方・貸方・寄与・影響額）。

@@ -132,7 +132,7 @@ import Domain.Policy (StandardRef, Treatment)
 import Domain.Shared.Actor (Actor)
 import Domain.Shared.Change (ChangeCategory (..))
 import Domain.Shared.Id (PolicyRef (..), mkPolicyId)
-import Domain.Shared.Money (Currency (..), Money (..), toMoney)
+import Domain.Shared.Money (functionalMoney, toMoney)
 import Domain.Taxpayer (Filing, InvoiceRegistration (..), PeriodProfile (..), mkTaxPeriodId)
 
 
@@ -295,7 +295,7 @@ resolveDecisionInput state actor decidedOn request =
             (drImpracticable request)
     where
         effectOf e =
-            (\account -> PeriodEffect (FiscalYearId (perYear e)) account (Money JPY (perAmount e)) Nothing)
+            (\account -> PeriodEffect (FiscalYearId (perYear e)) account (functionalMoney (perAmount e)) Nothing)
                 <$> resolved (resolveAccount (bookChart state) (perAccount e))
         outcomeOf = \case
             PostLines ls -> (`Postings` Nothing) <$> traverse (resolveLineInput state) ls
@@ -381,7 +381,7 @@ resolveAssessmentInput state actor decidedOn knowledge request =
             NoBecause text -> No <$> resolved (resolveReason field text)
             UndeterminedBecause text -> Undetermined <$> resolved (resolveReason field text)
         measure (MeasureRequest name amount benchmarkName benchmark) =
-            Measure name (Money JPY amount) benchmarkName (Money JPY benchmark)
+            Measure name (functionalMoney amount) benchmarkName (functionalMoney benchmark)
 
 
 -- | 期首の取崩しの日。翌年度・翌期間の最初の日か、日付で指定する。
@@ -513,7 +513,7 @@ data EstimateRequest = EstimateRequest {
 
 
 toEstimateInput :: EstimateRequest -> EstimateInput
-toEstimateInput request = EstimateInput (erUsefulLifeMonths request) (Money JPY (erResidual request))
+toEstimateInput request = EstimateInput (erUsefulLifeMonths request) (functionalMoney (erResidual request))
 
 
 -- | 締めで承認する検証（警告・未実施）。承認には理由を必須とする。
@@ -654,8 +654,8 @@ resolveProfile request =
             , profileInvoice = invoice
             , profileFiscalYear = FiscalYearId (prFiscalYear request)
             , profileRules = rules
-            , profileBaseTaxableSales = Money JPY <$> prBaseTaxableSales request
-            , profileBaseSales = Money JPY <$> prBaseSales request
+            , profileBaseTaxableSales = functionalMoney <$> prBaseTaxableSales request
+            , profileBaseSales = functionalMoney <$> prBaseSales request
             , profileFilingExtension = prFilingExtension request
             }
     )

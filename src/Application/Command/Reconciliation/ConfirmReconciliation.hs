@@ -25,7 +25,7 @@ import Domain.Reconciliation
     , findReconciliation
     , reconciliationStatus
     )
-import Domain.Shared.Money (Currency (..), Money (..))
+import Domain.Shared.Money (functionalMoney)
 
 
 confirmReconciliation
@@ -46,7 +46,7 @@ confirmReconciliation env state request = do
             let
                 result = case reconciliationStatus <$> findReconciliation reconciliation (bookReconciliation after) of
                     Just (ReconciliationConfirmedStatus _ r) -> r
-                    _ -> RecResult (Money JPY 0) Nothing Nothing [] [] Nothing []
+                    _ -> RecResult (functionalMoney 0) Nothing Nothing [] [] Nothing []
             in
                 ConfirmReconciliationResponse {
                     responseConfirmedReconciliation = displayReconciliationIn (bookReconciliation after) reconciliation

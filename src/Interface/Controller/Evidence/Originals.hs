@@ -22,7 +22,7 @@ import Application.Port.Resolve.Reference (displayEvidenceIn, resolveEvidence)
 import Domain.Book (bookEvidence, bookStorage)
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.IdResolution (ResolutionResult (..), displayIdAmong, resolveId)
-import Domain.Shared.Money (Currency (..), Money (..))
+import Domain.Shared.Money (functionalMoney)
 import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Originals
 import Interface.Catalog.Language (Language)
@@ -79,7 +79,7 @@ runOriginals lang subject exe keys peer root directory action =
                     fields =
                         E.noDocumentFields {
                             E.dfTransactionDate = Just day
-                            , E.dfAmount = Just (Money JPY total)
+                            , E.dfAmount = Just (functionalMoney total)
                             , E.dfCounterpartyName = Just name
                             }
                 outcome <- importOriginal b disk file kind fields

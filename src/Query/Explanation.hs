@@ -43,7 +43,7 @@ import Domain.Book
     )
 import Domain.Shared.Actor (Actor)
 import Domain.Shared.Id (LineId (..), PolicyRef)
-import Domain.Shared.Money (Currency (JPY), Money (..), minor, toMoney)
+import Domain.Shared.Money (Money (..), functionalMoney, minor, toMoney)
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Ref (EntityRef (..))
 import Query.Traceability
@@ -163,7 +163,7 @@ explainBalance projection accountId asOf =
                 groups =
                     [ BalanceGroup
                         key
-                        (Money JPY (sum [minor (contributionAmount c) | c <- members]))
+                        (functionalMoney (sum [minor (contributionAmount c) | c <- members]))
                         members
                     | (key, members) <-
                         Map.toList
@@ -176,9 +176,9 @@ explainBalance projection accountId asOf =
                         , balanceAccountCode = Account.code account
                         , balanceAccountName = Account.name account
                         , balanceAsOf = asOf
-                        , balanceAmount = Money JPY amount
-                        , balanceDebitTotal = Money JPY debitTotal
-                        , balanceCreditTotal = Money JPY creditTotal
+                        , balanceAmount = functionalMoney amount
+                        , balanceDebitTotal = functionalMoney debitTotal
+                        , balanceCreditTotal = functionalMoney creditTotal
                         , balanceGroups = groups
                         , balanceContributions = contributions
                         , balancePolicies =
@@ -216,7 +216,7 @@ explainBalance projection accountId asOf =
                     , contributionEntry = Journal.entryId entry
                     , contributionDate = Journal.accountingDate entry
                     , contributionSide = Journal.lineSide line
-                    , contributionAmount = Money JPY signed
+                    , contributionAmount = functionalMoney signed
                     , contributionOrigin = Journal.origin entry
                     , contributionDecisions = decisions
                     , contributionFacts = facts
@@ -411,14 +411,14 @@ explainFigure projection ref =
                                 , figureExplanationPolicies =
                                     Report.statementPolicies (Report.finalizedStatement report)
                                 , figureExplanationContributions = contributions
-                                , figureExplanationContributionsTotal = Money JPY contributionsTotal
+                                , figureExplanationContributionsTotal = functionalMoney contributionsTotal
                                 , figureExplanationEffects = Report.figureEffects figure
-                                , figureExplanationEffectsTotal = Money JPY effectsTotal
-                                , figureExplanationUnexplained = Money JPY unexplained
+                                , figureExplanationEffectsTotal = functionalMoney effectsTotal
+                                , figureExplanationUnexplained = functionalMoney unexplained
                                 , figureExplanationChildren =
                                     map Report.figureKey (Report.figureChildren figure)
                                 , figureExplanationGaps =
-                                    [UnexplainedAmount (Money JPY unexplained) | unexplained /= 0]
+                                    [UnexplainedAmount (functionalMoney unexplained) | unexplained /= 0]
                                 }
     where
         state = projectionState projection
@@ -490,9 +490,9 @@ explainItem projection line asOf =
                             itemLine = line
                             , itemAccount = Journal.lineAccount journalLine
                             , itemAsOf = asOf
-                            , itemOriginal = Money JPY original
-                            , itemSettled = Money JPY settled
-                            , itemRemaining = Money JPY (original - settled)
+                            , itemOriginal = functionalMoney original
+                            , itemSettled = functionalMoney settled
+                            , itemRemaining = functionalMoney (original - settled)
                             , itemSettlements = active
                             , itemWithdrawnSettlements = withdrawn
                             , itemSourceEntry = Journal.entryId entry

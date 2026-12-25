@@ -90,6 +90,7 @@ import Domain.Shared.Money
     , RoundingMethod
     , RoundingResult
     , calculateRounding
+    , functionalMoney
     , minor
     )
 import Domain.Shared.Reason (Reason)
@@ -577,7 +578,7 @@ evaluateCredit context set profile input day standing
                                 (roundingFor context (taxPeriod input))
                                 (fromIntegral (minor amount) * effectiveRate)
                     in
-                        ( DeductionPartial effectiveRate (Money JPY rounded)
+                        ( DeductionPartial effectiveRate (functionalMoney rounded)
                         , ruleRef rule : capRefs
                         , RuleBasis (ruleRef rule)
                         , Just trace

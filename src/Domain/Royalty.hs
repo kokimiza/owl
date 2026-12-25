@@ -39,7 +39,7 @@ import Data.Text qualified as T
 
 import Domain.Contract (ContractId)
 import Domain.Shared.Id
-import Domain.Shared.Money (Currency (..), Money (..))
+import Domain.Shared.Money (Currency (..), Money (..), functionalMoney)
 import Domain.Shared.Validation (check, toEither)
 
 
@@ -145,7 +145,7 @@ reportVariance :: RoyaltyReport -> RoyaltyState -> Maybe Money
 reportVariance report state =
     fmap
         ( \estimate ->
-            Money JPY (minor (reportAmount input) - minor (effectiveEstimateAmount estimate))
+            functionalMoney (minor (reportAmount input) - minor (effectiveEstimateAmount estimate))
         )
         (latestEstimateFor (reportContract input) (reportPeriodStart input) (reportPeriodEnd input) state)
     where

@@ -98,7 +98,7 @@ import Domain.Management.Tags (Occurrence)
 import Domain.Shared.Actor (Actor)
 import Domain.Shared.DateRange (DateRange, containsDay)
 import Domain.Shared.Id (Id, Kind (..), LineId (..), displayId, displayPolicyRef)
-import Domain.Shared.Money (Currency (JPY), Money (..), minor, toMoney)
+import Domain.Shared.Money (Currency (JPY), Money (..), functionalMoney, minor, toMoney)
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Ref (EntityRef (..), displayRef)
 import Query.TracePart
@@ -748,7 +748,7 @@ edgeGroups =
                             , edgeEffectiveOn = Just (Journal.accountingDate entry)
                             }
                         , (mkEdge PostsTo lineRef (entity (RefAccount (Journal.lineAccount line)))) {
-                            edgeAmount = Just (Money JPY (Journal.signedAmount line))
+                            edgeAmount = Just (functionalMoney (Journal.signedAmount line))
                             , edgeEffectiveOn = Just (Journal.accountingDate entry)
                             }
                         ]
@@ -1041,7 +1041,7 @@ nodeGroups =
             summary
                 (entity (RefJournal (Journal.entryId e)))
                 (Journal.description e)
-                (Just (Money JPY (Journal.debitTotal e)))
+                (Just (functionalMoney (Journal.debitTotal e)))
                 (Just (Journal.accountingDate e))
                 ( case Journal.entryStatus e of
                     Journal.Draft -> NodeDraft
@@ -1051,7 +1051,7 @@ nodeGroups =
                 : [ summary
                         (entity (RefLine (LineId (Journal.entryId e) (Journal.lineNo line))))
                         (Journal.description e)
-                        (Just (Money JPY (Journal.signedAmount line)))
+                        (Just (functionalMoney (Journal.signedAmount line)))
                         (Just (Journal.accountingDate e))
                         ( case Journal.entryStatus e of
                             Journal.Draft -> NodeDraft

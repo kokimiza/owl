@@ -31,7 +31,7 @@ import Domain.Book
     , bookFacts
     , bookLedger
     )
-import Domain.Shared.Money (Currency (..), Money (..))
+import Domain.Shared.Money (functionalMoney)
 
 
 disposeAsset
@@ -58,7 +58,7 @@ disposeAsset env state request = do
                     decision
                     entry
                     (dsDate request)
-                    (Money JPY (dsProceeds request))
+                    (functionalMoney (dsProceeds request))
                     accounts
                     reason
                     (dsPost request)

@@ -4,6 +4,7 @@ module Domain.Shared.Money
     , Money (..)
     , Positive
     , toMoney
+    , functionalMoney
     , mkPositive
     , MoneyError (..)
     , parseCurrency
@@ -51,7 +52,13 @@ toMoney :: Positive -> Money
 toMoney (Positive m) = m
 
 
--- | ISO 4217 の大文字コードのみ受け付ける（DR-003）。
+{- | ISO 4217 の大文字コードのみ受け付ける（DR-003）。
+| 帳簿の機能通貨（いまは円だけ）での金額。
+-}
+functionalMoney :: Integer -> Money
+functionalMoney = Money JPY
+
+
 parseCurrency :: Text -> Either MoneyError Currency
 parseCurrency "JPY" = Right JPY
 parseCurrency t = Left (UnsupportedCurrency t)

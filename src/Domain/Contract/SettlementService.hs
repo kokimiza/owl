@@ -36,7 +36,7 @@ import Domain.Ledger.JournalEntry hiding (applyEvent)
 import Domain.Management.Tags (emptyLineTags)
 import Domain.Master.Counterparty (CounterpartyId)
 import Domain.Shared.Id (Id (..))
-import Domain.Shared.Money (Currency (JPY), Money (..), Positive, mkPositive, toMoney)
+import Domain.Shared.Money (Money (..), Positive, functionalMoney, mkPositive, toMoney)
 
 import Domain.Ledger.JournalEntry qualified as Journal
 
@@ -276,7 +276,7 @@ rejected = Left . pure . refused
 
 
 positive :: Integer -> Maybe Positive
-positive = either (const Nothing) Just . mkPositive . Money JPY
+positive = either (const Nothing) Just . mkPositive . functionalMoney
 
 
 firstOf :: (a -> Bool) -> [a] -> Maybe a

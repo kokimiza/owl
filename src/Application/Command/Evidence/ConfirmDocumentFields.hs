@@ -17,7 +17,7 @@ import Application.Port.Resolve.Error (resolved)
 import Application.Port.Resolve.Reference (displayEvidenceIn, resolveEvidence)
 import Domain.Book (BookCommand (..), BookState, bookEvidence)
 import Domain.Evidence (DocumentFields (..), EvidenceCommand (..), TaxRateAmount (..))
-import Domain.Shared.Money (Currency (..), Money (..))
+import Domain.Shared.Money (functionalMoney)
 
 
 confirmDocumentFields
@@ -35,7 +35,7 @@ confirmDocumentFields env state request = do
             DocumentFields {
                 dfTransactionDate = cfTransactionDate request
                 , dfIssueDate = cfIssueDate request
-                , dfAmount = Money JPY <$> cfAmount request
+                , dfAmount = functionalMoney <$> cfAmount request
                 , dfCounterpartyName = written (cfCounterpartyName request)
                 , dfIssuer = written (cfIssuer request)
                 , dfRecipient = written (cfRecipient request)
@@ -43,7 +43,7 @@ confirmDocumentFields env state request = do
                 , dfContent = written (cfContent request)
                 , dfTaxBreakdown =
                     fmap
-                        (map (\(rate, taxable, tax) -> TaxRateAmount rate (Money JPY taxable) (Money JPY tax)))
+                        (map (\(rate, taxable, tax) -> TaxRateAmount rate (functionalMoney taxable) (functionalMoney tax)))
                         (cfTaxBreakdown request)
                 }
 

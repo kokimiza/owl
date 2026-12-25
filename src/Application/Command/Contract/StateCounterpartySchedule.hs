@@ -15,7 +15,7 @@ import Application.Port.Resolve.Reference (displayContractIn, resolveContract, r
 import Domain.Book (BookCommand (..), BookState, bookContracts, bookEvidence)
 import Domain.Contract (ContractCommand (..), contractTerms, findContract, nextScheduleNumber)
 import Domain.Contract.CounterpartySchedule (CounterpartySchedule (..), StatedPayment (..))
-import Domain.Shared.Money (Currency (JPY), Money (..))
+import Domain.Shared.Money (functionalMoney)
 
 
 stateCounterpartySchedule
@@ -39,7 +39,7 @@ stateCounterpartySchedule env state request = do
         StateCounterpartyScheduleResponse (displayContractIn (bookContracts s) contract) number
     where
         contracts = bookContracts state
-        yen = Money JPY
+        yen = functionalMoney
         payment p =
             StatedPayment {
                 statedNumber = spNumber p

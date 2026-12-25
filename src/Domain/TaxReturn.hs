@@ -42,7 +42,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import Domain.Shared.Id
-import Domain.Shared.Money (Currency (..), Money (..))
+import Domain.Shared.Money (Currency (..), Money (..), functionalMoney)
 import Domain.Shared.Validation (check, toEither)
 import Domain.Taxpayer.Profile (TaxPeriodId)
 
@@ -108,7 +108,7 @@ returnAmendsOf = returnAmends . taxReturnInputOf
 -- | 差異の合計（申告額 − 帳簿額）。
 totalDifference :: TaxReturn -> Money
 totalDifference r =
-    Money JPY (sum (map (minor . differenceAmount) (returnDifferencesOf r)))
+    functionalMoney (sum (map (minor . differenceAmount) (returnDifferencesOf r)))
 
 
 newtype TaxReturnState = TaxReturnState (Map TaxReturnId TaxReturn)
