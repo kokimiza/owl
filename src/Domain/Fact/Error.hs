@@ -1,7 +1,7 @@
 {-# LANGUAGE BlockArguments #-}
 {-# LANGUAGE OverloadedRecordDot #-}
 
--- | 経済的事実の判断の失敗（設計書 6.4）。
+-- | 経済的事実の判断の失敗（設計書 6.5）。
 module Domain.Fact.Error
     ( FactError (..)
     )

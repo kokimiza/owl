@@ -1,7 +1,7 @@
 {-# LANGUAGE BlockArguments #-}
 {-# LANGUAGE OverloadedRecordDot #-}
 
--- | 事実の間の関係の判断。決済と変更は循環させない（設計書 6.4.4）。
+-- | 事実の間の関係の判断。決済と変更は循環させない（設計書 6.5.2）。
 module Domain.Fact.LinkService
     ( linkFacts
     , revokeFactLink

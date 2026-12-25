@@ -1,7 +1,7 @@
 {-# LANGUAGE BlockArguments #-}
 {-# LANGUAGE OverloadedRecordDot #-}
 
--- | 経済的事実の内容・版・知った日（設計書 6.4、6.4.3）。
+-- | 経済的事実の内容・版・知った日（設計書 6.5.1）。
 module Domain.Fact.Content
     ( FactId
     , FactDates (..)

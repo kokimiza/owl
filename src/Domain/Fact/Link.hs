@@ -1,7 +1,7 @@
 {-# LANGUAGE BlockArguments #-}
 {-# LANGUAGE OverloadedRecordDot #-}
 
--- | 経済的事実の間の関係（設計書 6.4.4）。
+-- | 経済的事実の間の関係（設計書 6.5.2）。
 module Domain.Fact.Link
     ( FactRelationKind (..)
     , FactLinkStatus (..)

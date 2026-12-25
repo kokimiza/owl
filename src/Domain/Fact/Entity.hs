@@ -1,7 +1,7 @@
 {-# LANGUAGE BlockArguments #-}
 {-# LANGUAGE OverloadedRecordDot #-}
 
--- | 経済的事実と、自分の状態だけで決まる性質（設計書 6.4）。
+-- | 経済的事実と、自分の状態だけで決まる性質（設計書 6.5）。
 module Domain.Fact.Entity
     ( FactStatus (..)
     , BusinessEvent (..)

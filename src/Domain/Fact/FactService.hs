@@ -1,7 +1,7 @@
 {-# LANGUAGE BlockArguments #-}
 {-# LANGUAGE OverloadedRecordDot #-}
 
--- | 事実の記録・訂正の判断（設計書 6.4、MS4・J13）。
+-- | 事実の記録・訂正の判断（設計書 6.5、MS4・J13）。
 module Domain.Fact.FactService
     ( knownOn
     , FactContext (..)
