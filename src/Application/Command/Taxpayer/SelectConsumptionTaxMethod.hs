@@ -6,16 +6,14 @@ where
 
 import Data.List.NonEmpty (NonEmpty (..))
 
-import Data.Map.Strict qualified as Map
-
 import Application.Command.Env
 import Application.Command.Error
 import Application.Command.Run
 import Application.Port.Resolve.Error (RequestError (..), resolved)
 import Application.Port.Resolve.Reference (resolveEvidence)
+import Application.Port.Resolve.Value (resolveAnswers)
 import Application.Port.Taxpayer.SelectConsumptionTaxMethod
 import Domain.Book (BookCommand (..), BookState, bookEvidence, bookTaxpayer)
-import Domain.LegalRule (Condition (..))
 import Domain.Taxpayer
     ( MethodSelection (..)
     , TaxPeriodMethod (..)
@@ -33,18 +31,19 @@ selectConsumptionTaxMethod
     -> SelectConsumptionTaxMethodRequest
     -> Either AppError (Committed SelectConsumptionTaxMethodResponse)
 selectConsumptionTaxMethod env state request = do
-    (period, election) <-
+    (period, election, answers) <-
         requested
-            ( (,)
+            ( (,,)
                 <$> resolved
                     (maybe (Left [MalformedReference (smPeriod request)]) Right (mkTaxPeriodId (smPeriod request)))
                 <*> traverse (resolved . resolveEvidence (bookEvidence state)) (smElection request)
+                <*> resolved (resolveAnswers (smAnswers request))
             )
     let
         selection =
             MethodSelection {
                 selectedMethod = smMethod request
-                , selectionAnswers = Map.fromList [(Condition c, b) | (c, b) <- smAnswers request]
+                , selectionAnswers = answers
                 , selectionAppliedOn = smAppliedOn request
                 , selectionElection = election
                 }

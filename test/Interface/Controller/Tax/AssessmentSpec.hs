@@ -62,7 +62,7 @@ qualified = "consumption-tax.input-credit.qualified"
 assessing :: String -> [String]
 assessing fact =
     ["tax", "assess", fact, "--period", "2027", "--category", "taxable", "--rule", qualified]
-        <> ["--rate", "7.8", "--amount", "100000", "--tax", "10000"]
+        <> ["--amount", "100000", "--tax", "10000"]
 
 
 answers :: [String]
@@ -75,14 +75,14 @@ spec = describe "6.16 owl tax" $ do
     it
         "FR-TAX-002 FR-TAX-004 FR-RUL-006 shows the grounds: the subject, the rule, its source and period of application"
         $ withPurchase \run fact -> do
-            recorded <- must run (assessing fact <> answers)
+            recorded <- must run (assessing fact <> ["--rate", "10"] <> answers)
             i <- firstWord "TAX-" recorded
             shown <- must run ["tax", "show", i]
             contains
                 shown
                 [ T.pack fact
                 , "2027"
-                , "7.8%"
+                , "10%"
                 , "100,000"
                 , "10,000"
                 , T.pack qualified <> " version 1"
@@ -97,17 +97,20 @@ spec = describe "6.16 owl tax" $ do
             contains listed [T.pack i, T.pack fact]
     it "FR-TAX-008 says that the returns are not covered and that no authority made the judgement" $
         withPurchase \run fact -> do
-            i <- must run (assessing fact <> answers) >>= firstWord "TAX-"
+            i <- must run (assessing fact <> ["--rate", "10"] <> answers) >>= firstWord "TAX-"
             shown <- must run ["tax", "show", i]
             contains
                 shown
                 ["not a judgement by the tax authorities", "does not prepare", "consumption tax return"]
     it "FR-RUL-003 needs review while a condition of the rule is unanswered or denied, and names it" $
         withPurchase \run fact -> do
-            unanswered <- must run (assessing fact <> take 2 answers)
+            unanswered <- must run (assessing fact <> ["--rate", "10"] <> take 2 answers)
             contains unanswered ["Needs review", "input-credit.book-entry"]
             lacks unanswered ["input-credit.qualified-invoice-saved (not answered)"]
-            denied <- must run (assessing fact <> take 2 answers <> ["--answer", "input-credit.book-entry=no"])
+            denied <-
+                must
+                    run
+                    (assessing fact <> ["--rate", "10"] <> take 2 answers <> ["--answer", "input-credit.book-entry=no"])
             contains denied ["Needs review", "input-credit.book-entry"]
             i <- firstWord "TAX-" denied
             shown <- must run ["tax", "show", i]
@@ -141,6 +144,34 @@ spec = describe "6.16 owl tax" $ do
                     ["tax", "reassess", old, "--category", "taxable", "--rule", qualified, "--reason", "二度目"]
             outcomeExit again `shouldBe` 1
             contains again ["E-TAX-"]
+    it "FR-RUL-003 refuses an answer to a condition the rule does not have, and names the ones it has" $
+        withPurchase \run fact -> do
+            refused <-
+                run
+                    (assessing fact <> ["--rate", "10"] <> take 2 answers <> ["--answer", "input-credit.book-entri=yes"])
+            outcomeExit refused `shouldBe` 1
+            contains
+                refused
+                [ "E-RUL-003"
+                , "input-credit.book-entri"
+                , "input-credit.book-entry"
+                , "input-credit.qualified-invoice-saved"
+                ]
+            -- 規則の版を選べないときも、その規則のどの版にもない前提は断る
+            another <-
+                run
+                    ( ["tax", "assess", fact, "--period", "2027", "--category", "taxable"]
+                        <> ["--rule", "consumption-tax.special-two-tenths", "--answer", "input-credit.book-entry=yes"]
+                    )
+            outcomeExit another `shouldBe` 1
+            listed <- must run ["tax", "list"]
+            wordsWith "TAX-" listed `shouldBe` []
+    it "FR-RUL-003 refuses two answers to one condition, whether they agree or not" $
+        withPurchase \run fact ->
+            for_ ["yes", "no"] \second -> do
+                refused <- run (assessing fact <> answers <> ["--answer", "input-credit.book-entry=" <> second])
+                outcomeExit refused `shouldBe` 1
+                contains refused ["E-SHR-010", "input-credit.book-entry"]
     it "FR-TAX-001 does not touch the journal" $
         withPurchase \run fact -> do
             before' <- said <$> must run ["journal", "list"]

@@ -9,15 +9,14 @@ where
 
 import Data.Text (Text)
 
-import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import Application.Port.Resolve.Error
 import Application.Port.Resolve.Reference (resolveEvidence)
+import Application.Port.Resolve.Value (resolveAnswers)
 import Domain.Book (BookState, bookEvidence, bookLegalRules)
 import Domain.LegalRule
-    ( Condition (..)
-    , LegalRule (ruleId)
+    ( LegalRule (ruleId)
     , RuleId
     , adoptedRuleSets
     , mkRuleId
@@ -48,7 +47,7 @@ data TaxContentRequest = TaxContentRequest {
 resolveTaxContent
     :: BookState -> TaxContentRequest -> Resolving (EntityRef -> TaxPeriodId -> TaxAssessmentInput)
 resolveTaxContent state request =
-    ( \rule evidence subject period ->
+    ( \rule given evidence subject period ->
         TaxAssessmentInput {
             taxSubject = subject
             , taxPeriod = period
@@ -62,10 +61,11 @@ resolveTaxContent state request =
             , taxTransactionDay = Nothing
             , taxSupplierTotal = Nothing
             , taxAmountIncludedTotal = Nothing
-            , taxAnswers = Just (Map.fromList [(Condition c, b) | (c, b) <- tcAnswers request])
+            , taxAnswers = Just given
             }
     )
         <$> resolved (resolveRule state (tcRule request))
+        <*> resolved (resolveAnswers (tcAnswers request))
         <*> traverse (resolved . resolveEvidence (bookEvidence state)) (tcEvidence request)
 
 

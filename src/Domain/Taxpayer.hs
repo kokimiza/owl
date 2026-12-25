@@ -46,7 +46,14 @@ import Data.List.NonEmpty qualified as NonEmpty
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
-import Domain.LegalRule (RuleSet, RuleSetVersion, TaxpayerType (..))
+import Domain.LegalRule
+    ( Condition
+    , RuleSet
+    , RuleSetVersion
+    , TaxpayerType (..)
+    , ruleSetRules
+    , unknownConditions
+    )
 import Domain.Period.FiscalYear (FiscalYearId)
 import Domain.Shared.DateRange (containsDay)
 import Domain.Shared.Id
@@ -173,6 +180,8 @@ data TaxpayerError
     | RuleSetNotAdopted RuleSetVersion
     | ElectionEvidenceNotFound (Id 'KEvidence)
     | ProfileUnchanged TaxPeriodId
+    | -- | 採用した規則のどれにもない前提への回答
+      UnknownCondition Condition
     | -- | 納税者の形態は納税者そのものの属性で、課税期間で切り替えない（6.29.1）。法人化は新しい納税者・帳簿で扱う
       TaxpayerTypeChanged TaxPeriodId
     deriving stock (Data, Eq, Generic, Show)
@@ -217,9 +226,13 @@ decide context command (TaxpayerState current) = case command of
                             (profileRules p)
                         )
                     ]
-                        <$ traverse_
-                            (\e -> check (evidenceExists context e) (ElectionEvidenceNotFound e))
-                            (selectionElection selection)
+                        <$ ( traverse_
+                                (\e -> check (evidenceExists context e) (ElectionEvidenceNotFound e))
+                                (selectionElection selection)
+                                *> traverse_
+                                    (check False . UnknownCondition)
+                                    (unknownConditions (ruleSetRules set) (selectionAnswers selection))
+                           )
     where
         withTaxpayer k = maybe (Left [TaxpayerNotRegistered]) k current
         blank = T.null . T.strip

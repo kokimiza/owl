@@ -230,6 +230,8 @@ ruleCodes =
         , ("ProfileMissing", ("E-TXP-002", "TP3"))
         , ("TaxPeriodNotFound", ("E-TXP-002", "TP3"))
         , ("InvalidTaxAmount", ("E-TAX-001", "FR-TAX-002"))
+        , ("UnknownCondition", ("E-RUL-003", "FR-RUL-003"))
+        , ("DuplicateAnswer", ("E-SHR-010", "FR-RUL-003"))
         , ("UnsupportedCurrencyCode", ("E-SHR-001", "DR-003"))
         , ("AmbiguousReference", ("E-SHR-002", "5.2"))
         , ("EntryNotFound", ("E-SHR-003", "INV-003"))

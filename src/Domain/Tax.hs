@@ -59,6 +59,7 @@ import Data.Time.Clock (UTCTime)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Domain.LegalRule
@@ -78,6 +79,7 @@ import Domain.LegalRule
     , ruleSetRules
     , selectRule
     , selectRuleOverlapping
+    , unknownConditions
     )
 import Domain.Master.Counterparty (CounterpartyId, mkInvoiceRegistrationNumber)
 import Domain.Shared.DateRange (containsDay, rangeEnd, rangeStart)
@@ -349,6 +351,8 @@ data TaxError
     | TaxPeriodNotFound TaxPeriodId
     | RuleSetNotAdopted RuleSetVersion
     | InvalidTaxRate
+    | -- | 規則にない前提への回答と、その規則の前提
+      UnknownCondition Condition [Condition]
     | InvalidAmount
     | MissingCounterparty
     | MissingTransactionDay
@@ -428,6 +432,16 @@ decide context command state = case command of
                     Subject (Just (profileTaxpayerType profile)) Nothing Nothing (Just (profileConsumptionTax profile))
                 chosen = selectRuleOverlapping set (taxRule input) subject (rangeStart range) (rangeEnd range)
                 answered = fromMaybe Map.empty (taxAnswers input)
+                -- 版を選べないときは、その規則のどの版にもない前提だけを断る
+                sameRule = [rule | rule <- ruleSetRules set, ruleId rule == taxRule input]
+                candidates = either (const sameRule) pure chosen
+            toEither $
+                traverse_
+                    ( \c ->
+                        check False (UnknownCondition c (Set.toList (foldMap (Set.fromList . preconditions) candidates)))
+                    )
+                    (unknownConditions candidates answered)
+            let
                 open = [c | Right rule <- [chosen], c <- preconditions rule, Map.lookup c answered /= Just True]
             pure
                 ( TaxAssessment

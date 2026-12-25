@@ -4,6 +4,7 @@ module Application.Port.Resolve.Value
     , resolveSubaccount
     , resolveSubaccountCode
     , resolveReason
+    , resolveAnswers
     , resolveAmount
     , resolveCurrency
     , resolveContentHash
@@ -14,9 +15,11 @@ where
 
 import Data.Bifunctor (first)
 import Data.Foldable (find)
+import Data.Map.Strict (Map)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
+import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import Application.Port.Resolve.Error
@@ -32,6 +35,7 @@ import Domain.Book.Account
     , subaccountsOf
     )
 import Domain.Evidence (ContentHash, mkContentHash)
+import Domain.LegalRule (Condition (..))
 import Domain.Management
     ( ManagementState
     , departmentCode
@@ -66,7 +70,17 @@ resolveSubaccountCode chart accountCode code = do
     (account,) <$> resolveSubaccount chart account accountCode code
 
 
--- | 空の理由は、どの項目が空かを示して拒否する。
+{- | 空の理由は、どの項目が空かを示して拒否する。
+| 規則の前提への回答。同じ前提に二度答えたら、どちらも採らずに断る。
+-}
+resolveAnswers :: [(Text, Bool)] -> Either [RequestError] (Map Condition Bool)
+resolveAnswers given = case Map.keys (Map.filter (> (1 :: Int)) times) of
+    [] -> Right (Map.fromList [(Condition name, met) | (name, met) <- given])
+    repeated -> Left (map DuplicateAnswer repeated)
+    where
+        times = Map.fromListWith (+) [(name, 1) | (name, _) <- given]
+
+
 resolveReason :: Text -> Text -> Either [RequestError] Reason
 resolveReason field = first (const [EmptyReason field]) . mkReason
 

@@ -1,0 +1,36 @@
+{
+  "unknownCondition": {
+    "what": {
+      "$params": {
+        "condition": "Text"
+      },
+      "text": "この規則に、前提 {condition} はありません。"
+    },
+    "why": {
+      "text": "存在しない前提への回答を記録すると、満たしたように見えてしまいます。"
+    },
+    "fix": {
+      "$params": {
+        "conditions": "Text"
+      },
+      "text": "つづりを確かめてください。この規則の前提：{conditions}"
+    }
+  },
+  "unknownAnywhere": {
+    "what": {
+      "$params": {
+        "condition": "Text"
+      },
+      "text": "採用した規則のどれにも、前提 {condition} はありません。"
+    },
+    "why": {
+      "text": "存在しない前提への回答を記録すると、満たしたように見えてしまいます。"
+    },
+    "fix": {
+      "text": "つづりを確かめてください。答えていない前提の名前は、評価の結果に表示されます。"
+    }
+  },
+  "noConditions": {
+    "text": "（答える前提はない）"
+  }
+}

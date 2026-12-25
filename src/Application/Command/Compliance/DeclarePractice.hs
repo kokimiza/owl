@@ -6,15 +6,13 @@ where
 
 import Data.List.NonEmpty (NonEmpty (..))
 
-import Data.Map.Strict qualified as Map
-
 import Application.Command.Env
 import Application.Command.Error
 import Application.Command.Run
 import Application.Port.Compliance.DeclarePractice
 import Application.Port.Resolve.Error (RequestError (..), resolved)
+import Application.Port.Resolve.Value (resolveAnswers)
 import Domain.Book (BookCommand (..), BookState)
-import Domain.LegalRule (Condition (..))
 import Domain.Taxpayer (mkTaxPeriodId, taxPeriodText)
 
 import Domain.Preservation qualified as P
@@ -26,10 +24,12 @@ declarePractice
     -> DeclarePracticeRequest
     -> Either AppError (Committed DeclarePracticeResponse)
 declarePractice env state request = do
-    period <-
+    (period, answers) <-
         requested
-            ( resolved
-                (maybe (Left [MalformedReference (dpPeriod request)]) Right (mkTaxPeriodId (dpPeriod request)))
+            ( (,)
+                <$> resolved
+                    (maybe (Left [MalformedReference (dpPeriod request)]) Right (mkTaxPeriodId (dpPeriod request)))
+                <*> resolved (resolveAnswers (dpAnswers request))
             )
     committed <-
         commitCommands
@@ -40,7 +40,7 @@ declarePractice env state request = do
                     period
                     ( P.PracticeDeclaration
                         (dpArrangement request)
-                        (Map.fromList [(Condition name, satisfied) | (name, satisfied) <- dpAnswers request])
+                        answers
                     )
                 )
                 :| []

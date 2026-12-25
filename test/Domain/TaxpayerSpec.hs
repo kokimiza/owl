@@ -294,6 +294,15 @@ spec = do
                     methodEligibility m `shouldSatisfy` isEligible
                     methodRules m `shouldBe` ruleSetVersion set
                 other -> expectationFailure (show other)
+        it "FR-RUL-003 rejects an answer to a condition that no adopted rule has" $ do
+            set <- bundledRules
+            p <- individualProfile 2026
+            state <- either (fail . show) pure (run set [RecordPeriodProfile p] (registered set))
+            let
+                misspelt = Condition "consumption-tax.special.exempt-but-for-registratoin"
+                selection = MethodSelection SpecialTwoTenths (Map.insert misspelt True (allYes set)) Nothing Nothing
+            decide (txpContext set) (SelectConsumptionTaxMethod (profilePeriod p) selection) state
+                `shouldBe` Left [UnknownCondition misspelt]
         it "rejects a method for an unknown period and a missing election document" $ do
             set <- bundledRules
             p <- individualProfile 2026

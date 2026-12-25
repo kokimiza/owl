@@ -44,6 +44,7 @@ import Interface.Catalog.Failure.Journal (journalExplanation)
 import Interface.Catalog.Failure.Master (masterExplanation)
 import Interface.Catalog.Failure.Reason (storeReasonText)
 import Interface.Catalog.Failure.Request (requestExplanation)
+import Interface.Catalog.Failure.Tax (taxExplanation, unknownConditionExplanation)
 import Interface.Catalog.Form (fieldErrorText)
 import Interface.Catalog.Language (Language)
 import Interface.Controller.Form (FieldError (..))
@@ -51,6 +52,8 @@ import Interface.Presenter.Notice (Notice (..), Tone (..))
 
 import Domain.Book.Account qualified as Account
 import Domain.Decision qualified as Decision
+import Domain.Preservation qualified as Preservation
+import Domain.Taxpayer qualified as Taxpayer
 
 
 -- | 読めない欄ごとに、欄の名前（@label@ が画面の言語で引く）と受け付ける入力を示す。
@@ -115,6 +118,9 @@ presentFailure lang labels =
         contextExplanation = \case
             BookContractError e -> contractExplanation lang ruleName ruleName ruleName e
             BookDecisionError e -> decisionExplanation lang labels (ruleName e) e
+            BookTaxError e -> taxExplanation lang (ruleName e) e
+            BookTaxpayerError e@(Taxpayer.UnknownCondition c) -> unknownConditionExplanation lang (ruleName e) c
+            BookPreservationError e@(Preservation.UnknownCondition c) -> unknownConditionExplanation lang (ruleName e) c
             other -> masterExplanation lang labels (ruleName other) other
         journal = journalExplanation lang labels
         notSaved = \case

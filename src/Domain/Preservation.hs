@@ -61,7 +61,14 @@ import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Domain.Evidence (AcquisitionMethod, DocumentKind, ScanInfo)
-import Domain.LegalRule (LegalRuleRef, RuleSet, RuleSetVersion)
+import Domain.LegalRule
+    ( Condition
+    , LegalRuleRef
+    , RuleSet
+    , RuleSetVersion
+    , ruleSetRules
+    , unknownConditions
+    )
 import Domain.Preservation.Classification
 import Domain.Preservation.Compliance
 import Domain.Preservation.Measure
@@ -249,6 +256,8 @@ data PreservationError
     | LocationOfOtherEvidence LocationId
     | RegulationEvidenceNotFound (Id 'KEvidence)
     | BlankDetail
+    | -- | 採用した規則のどれにもない前提への回答
+      UnknownCondition Condition
     | DuplicateComplianceId ComplianceId
     | ComplianceNotFound ComplianceId
     | -- | 置き換える評価が、その証憑の最新の評価でない
@@ -395,7 +404,11 @@ decide context command state = case command of
                    )
     DeclarePractice period declaration -> case profileOf context period of
         Nothing -> Left [TaxPeriodNotFound period]
-        Just _ -> Right [PracticeDeclared period declaration]
+        Just profile -> case ruleSetOf context (profileRules profile) of
+            Nothing -> Left [RuleSetNotAdopted (profileRules profile)]
+            Just set -> case unknownConditions (ruleSetRules set) (declaredAnswers declaration) of
+                [] -> Right [PracticeDeclared period declaration]
+                unknown -> Left (map UnknownCondition unknown)
     AssessCompliance i e at freshness supersedes -> withEvidence e \facts -> do
         toEither $
             check (Map.notMember i (assessments state)) (DuplicateComplianceId i)

@@ -13,6 +13,7 @@
 | E-SHR-007 | NonPositiveAmount | 5.1 |
 | E-SHR-008 | InvalidContentHash | 7 |
 | E-SHR-009 | InvalidDateRange | 5.1 |
+| E-SHR-010 | DuplicateAnswer（同じ前提への二つ以上の回答） | FR-RUL-003 |
 | E-ACC-001 | DuplicateAccountCode | A1 |
 | E-ACC-002 | NotPostable / AggregateAccountOnLine | A3 |
 | E-ACC-003 | AttributeLocked | A5 |
@@ -196,6 +197,7 @@
 | E-TAX-003 | AssessmentAlreadySuperseded（置き換え済みの判定の再評価） | FR-TAX-014 |
 | E-RUL-001 | RuleGap（規則なし・重複・下書きのみ。判定は NeedsReview） | FR-RUL-003 |
 | E-RUL-002 | MissingVerification（確認日のない PrimarySourceChecked） | FR-RUL-003 |
+| E-RUL-003 | UnknownCondition（規則にない前提への回答） | FR-RUL-003 |
 | E-PRS-001 | UnclassifiedEvidence | FR-PRS-001 |
 | E-PRS-002 | ObligationActive（保存義務の残る所在・値の削除） | FR-PRS-007, ST3 |
 | E-PRS-002 | BooksStillRetained（帳簿の保存期間が過ぎていない・計算できない値の抹消） | FR-RET-004, 9.15.3 |

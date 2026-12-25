@@ -133,5 +133,6 @@ textOf lang = \case
         , clearingRequiresPostedWhy locale
         , clearingRequiresPostedFix locale
         )
+    DuplicateAnswer name -> (duplicateAnswerWhat locale name, duplicateAnswerWhy locale, duplicateAnswerFix locale)
     where
         locale = localeOf lang

@@ -207,5 +207,19 @@
     "fix": {
       "text": "確定するを選ぶか、消込対象を空にしてください。"
     }
+  },
+  "duplicateAnswer": {
+    "what": {
+      "$params": {
+        "condition": "Text"
+      },
+      "text": "前提 {condition} に、二度以上答えています。"
+    },
+    "why": {
+      "text": "どちらの答えを採るかを、OWL は選びません。"
+    },
+    "fix": {
+      "text": "前提ごとに一度だけ答えてください。"
+    }
   }
 }

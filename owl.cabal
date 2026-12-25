@@ -512,6 +512,7 @@ library
         Interface.Catalog.Failure.Master
         Interface.Catalog.Failure.Reason
         Interface.Catalog.Failure.Request
+        Interface.Catalog.Failure.Tax
         Interface.Catalog.Failure.Rule
         Interface.Catalog.Form
         Interface.Catalog.Journal.JournalList

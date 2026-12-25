@@ -1,0 +1,36 @@
+{
+  "unknownCondition": {
+    "what": {
+      "$params": {
+        "condition": "Text"
+      },
+      "text": "The rule has no condition {condition}."
+    },
+    "why": {
+      "text": "An answer to a condition that does not exist would look as if it had been met."
+    },
+    "fix": {
+      "$params": {
+        "conditions": "Text"
+      },
+      "text": "Check the spelling. The rule asks: {conditions}"
+    }
+  },
+  "unknownAnywhere": {
+    "what": {
+      "$params": {
+        "condition": "Text"
+      },
+      "text": "No adopted rule has the condition {condition}."
+    },
+    "why": {
+      "text": "An answer to a condition that does not exist would look as if it had been met."
+    },
+    "fix": {
+      "text": "Check the spelling. The result of the evaluation names the conditions that are not answered."
+    }
+  },
+  "noConditions": {
+    "text": "(it asks for no answers)"
+  }
+}

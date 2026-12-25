@@ -5,6 +5,7 @@
 -}
 module Domain.LegalRule
     ( module Domain.LegalRule.Ref
+    , unknownConditions
     , TaxpayerType (..)
     , ConsumptionTaxStatus (..)
     , Applicability (..)
@@ -58,6 +59,7 @@ import Data.Time.Calendar (Day, fromGregorianValid)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Domain.Contract.Purpose (SettlementPurpose)
@@ -185,6 +187,11 @@ data Source = Source {
     , verifiedOn :: Maybe Day
     }
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | どの規則の前提でもない回答。書き間違えた名前を、答えた前提として記録しないために使う。
+unknownConditions :: [LegalRule] -> Map.Map Condition Bool -> [Condition]
+unknownConditions rules answers = Map.keys (Map.withoutKeys answers (Set.fromList (concatMap preconditions rules)))
 
 
 -- | 規則（不変。改正は新しい版）。

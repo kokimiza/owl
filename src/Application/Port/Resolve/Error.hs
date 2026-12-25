@@ -42,6 +42,8 @@ data RequestError
     | InvalidTaxAmount Integer
     | InvalidClearingLine Int
     | ClearingRequiresPosted
+    | -- | 同じ前提への二つ以上の回答
+      DuplicateAnswer Text
     deriving stock (Data, Eq, Show)
 
 

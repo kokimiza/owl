@@ -259,5 +259,19 @@
     "fix": {
       "text": "Choose to post, or clear the clearing targets."
     }
+  },
+  "duplicateAnswer": {
+    "what": {
+      "$params": {
+        "condition": "Text"
+      },
+      "text": "The condition {condition} is answered more than once."
+    },
+    "why": {
+      "text": "OWL does not choose between two answers."
+    },
+    "fix": {
+      "text": "Answer each condition once."
+    }
   }
 }

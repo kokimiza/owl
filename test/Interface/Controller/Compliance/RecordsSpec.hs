@@ -136,6 +136,19 @@ spec = describe "6.20 9.15 法定保存の記録と原本の削除のコマン�
                     )
             outcomeExit fully `shouldBe` 0
             assessed >>= (`shouldSatisfy` T.isInfixOf " compliant\n")
+    it "FR-ETX-004 FR-RUL-003 refuses an answer to a condition no rule has, and two answers to one" $
+        withElectronic \_ run period _ -> do
+            let
+                answered given =
+                    run
+                        ( ["compliance", "practice", period, "--search", "paper-output"]
+                            <> concat [["--answer", g] | g <- given]
+                        )
+            misspelt <- answered ["etx.readable-display=yes", "etx.readable-displey=yes"]
+            (outcomeExit misspelt, T.isInfixOf "etx.readable-displey" (said misspelt)) `shouldBe` (1, True)
+            said misspelt `shouldSatisfy` T.isInfixOf "E-RUL-003"
+            twice <- answered ["etx.readable-display=no", "etx.readable-display=yes"]
+            (outcomeExit twice, T.isInfixOf "E-SHR-010" (said twice)) `shouldBe` (1, True)
     it
         "FR-PRS-007 DEC-022 refuses to delete an original, or to end the obligation, while the retention period runs"
         $ withElectronic \root run period evidence -> do
