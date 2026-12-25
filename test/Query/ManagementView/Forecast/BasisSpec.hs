@@ -70,7 +70,7 @@ third = mkId 13
 
 
 reportOf :: [DomainEvent] -> ForecastReport
-reportOf events = forecastReport (day 2027 3 1) defaultSelection (stateOf (accounts <> events) :: BookState)
+reportOf events = forecastKept (day 2027 3 1) defaultSelection (stateOf (accounts <> events) :: BookState)
 
 
 named :: [DomainEvent]

@@ -4,6 +4,7 @@ module Interface.Presenter.Management.Budget.ForecastNote
     , collectionNotes
     , plannedNotes
     , basisNotes
+    , conditionLine
     , shortfallNotes
     , warningNotes
     , modelNotes
@@ -11,6 +12,7 @@ module Interface.Presenter.Management.Budget.ForecastNote
     )
 where
 
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 
 import Data.Text qualified as T
@@ -40,6 +42,17 @@ forecastNotes lang report scaleLow scaleHigh =
         <> [managementText lang ForecastBstsTitle | not (null (frBstsBands report))]
         <> warningNotes lang report
         <> detailNotes lang report
+        <> [conditionLine lang report]
+
+
+-- | 計算を再現するための条件（FR-MGT-014）。
+conditionLine :: Language -> ForecastReport -> Text
+conditionLine lang report =
+    managementText lang $
+        ForecastConditionLine
+            (fromMaybe (managementText lang CommonNoValue) (frBase report))
+            (groupDigits (toInteger (frRuns report)))
+            (T.show (frSeed report))
 
 
 collectionNotes :: Language -> ForecastReport -> [Text]

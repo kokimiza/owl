@@ -10,20 +10,22 @@ import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day, addDays)
 
-import Domain.Book (BookState)
-import Domain.Book.PlannedCash (PlannedCash (plannedClaims))
+import Domain.Book (BookState, bookHead, bookTransactionIds)
 import Domain.Clearing (Outstanding (..))
 import Domain.Ledger.JournalEntry (accountingDate)
 import Domain.Management.Tags (periodKeyEnd)
 import Domain.Master.Counterparty (CounterpartyId)
+import Domain.Shared.Id (Id, Kind (KTx))
+import Domain.Shared.IdResolution (displayIdAmong)
 import Domain.Shared.Money (functionalMoney)
 import Query.Forecast
 import Query.ManagementView.Forecast.Basis
 import Query.ManagementView.Forecast.Counterparty
-import Query.ManagementView.Forecast.Covariate (counterpartyPast)
 import Query.ManagementView.Forecast.Input
 import Query.ManagementView.Forecast.Monthly
 import Query.ManagementView.Forecast.Planned
+import Query.ManagementView.Forecast.Recorded
+import Query.ManagementView.Forecast.Standing
 import Query.ManagementView.ForecastReport
 import Query.ManagementView.ForecastSetting
 import Query.ManagementView.Selection
@@ -35,7 +37,7 @@ import Query.ManagementView.Selection
 部門・科目の選択は、未消込明細と学習データの両方に効かせる。期間を選べば、予測の基準日をその月末
 （未来なら今日）にする。定期取引と契約の予定（6.24.7.1）を加え、数えられなかったものを警告する。
 -}
-forecastReport :: Day -> ManagementSelection -> BookState -> ForecastReport
+forecastReport :: Day -> ManagementSelection -> RecordedOn -> BookState -> ForecastReport
 forecastReport today selection =
     forecastReportOn
         defaultForecastSetting
@@ -43,11 +45,13 @@ forecastReport today selection =
         selection
 
 
--- | 計算の条件と基準日を指定した予測。
-forecastReportOn :: ForecastSetting -> Day -> ManagementSelection -> BookState -> ForecastReport
-forecastReportOn setting origin selection state =
+-- | 計算の条件と基準日を指定した予測。過去の日に立った検証には、@recorded@ の帳簿（その日までに記録した分）を使う。
+forecastReportOn
+    :: ForecastSetting -> Day -> ManagementSelection -> RecordedOn -> BookState -> ForecastReport
+forecastReportOn setting origin selection recorded state =
     ForecastReport {
         frOrigin = origin
+        , frBase = displayIdAmong (bookTransactionIds state) <$> bookHead state
         , frHorizonWeeks = horizonWeeks
         , frOpeningCash = cashBalanceOn movements origin
         , frProbabilistic = cfvProbabilistic view
@@ -95,20 +99,17 @@ forecastReportOn setting origin selection state =
         horizonWeeks = settingWeeks setting
         runs = fromMaybe (runsFor items) (settingRuns setting)
         weeksBefore n = addDays (-7 * n) origin
-        movements = cashMovements state
-        originations = receivablesAndPayables selection state
-        historyOn day = settlementHistoryOn past state day (originations day)
-        itemsOn day = forecastItemsOn past state day (originations day)
-        past = counterpartyPast state (receivablesAndPayables defaultSelection state origin)
-        history = historyOn origin
-        items = itemsOn origin
-        planned = plannedOn selection state horizonWeeks origin
-        allItems = items <> claimItemsOn past state origin (originations origin) (plannedClaims planned)
+        now = standingOn selection horizonWeeks origin state
+        movements = standingMovements now
+        history = standingHistory now
+        items = standingItems now
+        planned = standingPlanned now
+        allItems = items <> standingClaims now
         nameOf = counterpartyLabel state
         fitted = wholeModel (cfvModels view)
         settledCount = length (filter soSettled history)
         tooFewSettled = [InsufficientSettledWarning settledCount | settledCount < minimumSettled]
-        specOn = forecastSpec setting runs
+        specOn = forecastSpec (bookHead state) setting runs
         view =
             cashFlowForecast
                 (specOn origin horizonWeeks)
@@ -116,25 +117,25 @@ forecastReportOn setting origin selection state =
                 Nothing
                 history
                 allItems
-                (scheduledFlows state origin planned)
+                (standingScheduled now)
         counterparties = counterpartyForecast nameOf history
-        monthly = monthlyForecast (monthlyCashBefore origin movements)
-        -- 過去の日に立ち、その時点の情報だけから 4 週先までを予測して、実績と比べる
+        monthly = monthlyForecast (fmap cashMovements . recorded) (monthlyCashBefore origin movements)
+        -- 過去の日に立ち、その日までに記録した分だけから 4 週先までを予測して、実績と比べる
         cases =
             [ BacktestCase {
                 bcOrigin = day
                 , bcSpec = specOn day 4
-                , bcOpening = functionalMoney (cashBalanceOn movements day)
-                , bcTraining = known
-                , bcItems = itemsOn day <> claimItemsOn past state day (originations day) (plannedClaims expected)
-                , bcScheduled = scheduledFlows state day expected
+                , bcOpening = functionalMoney (cashBalanceOn (standingMovements known) day)
+                , bcTraining = standingHistory known
+                , bcItems = standingItems known <> standingClaims known
+                , bcScheduled = standingScheduled known
                 , bcActual = [cashBalanceOn movements (addDays (7 * week) day) | week <- [1 .. 4]]
                 }
             | day <- map weeksBefore [12, 8, 4]
+            , Just book <- [recorded day]
             , let
-                known = historyOn day
-                expected = plannedOn selection state 4 day
-            , not (null known)
+                known = standingOn selection 4 day book
+            , not (null (standingHistory known))
             ]
         survivalReport backtests =
             (unvalidated SurvivalModel (length history)) {
@@ -146,7 +147,7 @@ forecastReportOn setting origin selection state =
             where
                 validated :: (ForecastValidationView -> a) -> Maybe a
                 validated figure = if null backtests then Nothing else Just (figure (forecastValidation backtests))
-        trainingDays = map (accountingDate . outstandingEntry) (originations origin)
+        trainingDays = map (accountingDate . outstandingEntry) (standingOriginations now)
         unvalidated kind count =
             ModelReport {
                 mrKind = kind
@@ -169,10 +170,10 @@ runsFor items
     | otherwise = 1000
 
 
-forecastSpec :: ForecastSetting -> Int -> Day -> Int -> ForecastSpec
-forecastSpec setting runs origin weeks =
+forecastSpec :: Maybe (Id 'KTx) -> ForecastSetting -> Int -> Day -> Int -> ForecastSpec
+forecastSpec base setting runs origin weeks =
     ForecastSpec {
-        fsBaseTx = Nothing
+        fsBaseTx = base
         , fsOrigin = origin
         , fsHorizon = weeks
         , fsStep = WeekStep

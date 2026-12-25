@@ -391,6 +391,8 @@ library
         Query.ManagementView.Forecast.Counterparty
         Query.ManagementView.Forecast.Monthly
         Query.ManagementView.Forecast.Planned
+        Query.ManagementView.Forecast.Recorded
+        Query.ManagementView.Forecast.Standing
         Query.Linear
         Query.SandboxView
         Query.ActorView
@@ -1704,6 +1706,7 @@ test-suite owl-test
         Query.ApportionmentViewSpec
         Query.ManagementView.Forecast.BasisSpec
         Query.ManagementView.Forecast.CovariateSpec
+        Query.ManagementView.Forecast.RecordedSpec
         Query.ManagementViewSpec
         Query.RecurringViewSpec
         Query.ReversalViewSpec

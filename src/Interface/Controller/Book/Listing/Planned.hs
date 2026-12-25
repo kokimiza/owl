@@ -12,6 +12,7 @@ import Data.Foldable (toList)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
+import Data.Time.LocalTime (zonedTimeZone)
 
 import Data.Text qualified as T
 
@@ -28,7 +29,12 @@ import Interface.Presenter.Book.Listing
 import Interface.Presenter.Management.ForecastListing
 import Interface.Presenter.Management.Recurring (presentRecurring, presentRecurringList)
 import Interface.Presenter.Management.Reversal (presentReversals)
-import Query.ManagementView (ForecastSetting, defaultSelection, forecastReportOn)
+import Query.ManagementView
+    ( ForecastSetting
+    , defaultSelection
+    , forecastReportOn
+    , recordedOn
+    )
 import Query.RecurringView (recurringRecords, recurringView, rovRecurring)
 import Query.ReversalView (reversalView)
 
@@ -105,10 +111,12 @@ cashForecast :: Inquiry -> Maybe Day -> ForecastSetting -> ForecastDetail -> Eit
 cashForecast inquiry asOf setting detail
     | origin > inquiryDay inquiry = Left [managementText lang (ForecastFutureOrigin (T.show origin))]
     | otherwise =
-        Right (present lang (forecastReportOn setting origin defaultSelection (inquiryState inquiry)))
+        Right
+            (present lang (forecastReportOn setting origin defaultSelection recordedBy (inquiryState inquiry)))
     where
         lang = inquiryLanguage inquiry
         origin = fromMaybe (inquiryDay inquiry) asOf
+        recordedBy = recordedOn (zonedTimeZone (inquiryNow inquiry)) (openedTxHistory (inquiryBook inquiry))
         present = case detail of
             ForecastBalances -> presentForecastBalances
             ForecastValidity -> presentForecastValidity

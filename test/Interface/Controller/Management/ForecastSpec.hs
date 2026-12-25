@@ -102,7 +102,7 @@ spec = describe "6.24.7 FR-MGT-007 owl forecast" $ do
     it "names the conditions of the calculation, so that it can be repeated" $
         withRent \run -> do
             outcome <- must run ["forecast", "--as-of", "2025-02-01", "--trials", "250", "--seed", "7"]
-            contains outcome ["250 runs", "seed 7"]
+            contains outcome ["records up to ", "250 runs", "seed 7"]
     it "shows the models and the counterparties without claiming what was not verified" $
         withRent \run -> do
             validity <- must run ["forecast", "validate", "--as-of", "2025-02-01"]

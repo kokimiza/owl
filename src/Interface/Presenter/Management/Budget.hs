@@ -40,9 +40,10 @@ presentManagement
     -> Day
     -> ManagementTab
     -> ManagementSelection
+    -> RecordedOn
     -> BookState
     -> ManagementScreen
-presentManagement lang today tab selection state =
+presentManagement lang today tab selection recorded state =
     case tab of
         BudgetTab' -> budgetScreen lang base (budgetReport selection state)
         AllocationTab' ->
@@ -51,7 +52,7 @@ presentManagement lang today tab selection state =
                 base
                 (fromMaybe (periodKeyOfDay today) (selPeriod selection))
                 (allocationReports today selection state)
-        ForecastTab' -> forecastScreen lang base (forecastReport today selection state)
+        ForecastTab' -> forecastScreen lang base (forecastReport today selection recorded state)
         RecurringTab' -> recurringScreen
         ReversalTab' -> reversalScreen
     where

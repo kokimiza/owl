@@ -327,7 +327,7 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
     it "空の帳簿では確率的予測を出さず、材料不足を警告する" do
         let
             report =
-                forecastReport
+                forecastKept
                     (fromGregorian 2026 2 15)
                     defaultSelection
                     (stateOf [])
@@ -343,7 +343,7 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
     it "決済履歴があれば80%区間・中央値・実績・モデル検証を持つ" do
         let
             report =
-                forecastReport
+                forecastKept
                     (fromGregorian 2026 2 15)
                     defaultSelection
                     richForecastFixture
@@ -385,7 +385,7 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
             reversedOn day = do
                 reversal <- expectRight "reversal" (reverseEntry (mkId 723101) day (reason "二重登録") original)
                 pure
-                    ( forecastReport
+                    ( forecastKept
                         (fromGregorian 2026 2 15)
                         defaultSelection
                         ( foldl'
@@ -410,7 +410,7 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
                     , (sales, Credit, 1000, emptyLineTags, Nothing, Nothing)
                     ]
             report =
-                forecastReport
+                forecastKept
                     (fromGregorian 2026 5 15)
                     defaultSelection
                     ( stateOf
@@ -429,7 +429,7 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
     it "部門で絞ると未消込の対象が変わる" do
         let
             report =
-                forecastReport
+                forecastKept
                     (fromGregorian 2026 2 15)
                     defaultSelection {selDepartment = Just deptSales}
                     richForecastFixture
@@ -456,7 +456,7 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
                             , riEndsOn = Nothing
                             , riContract = Nothing
                             }
-            report = forecastReport today defaultSelection
+            report = forecastKept today defaultSelection
             without = report richForecastFixture
             with = report (applyEvent richForecastFixture monthlyRent)
             -- 2/28 は 2 週目、3/31 は 7 週目、4/30 は 11 週目の終わりまでに入る
@@ -469,7 +469,7 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
         frOpenItemCount with `shouldBe` frOpenItemCount without
         -- 絞ったときは、一部だけを足さない
         let
-            narrowed = forecastReport today defaultSelection {selDepartment = Just deptSales}
+            narrowed = forecastKept today defaultSelection {selDepartment = Just deptSales}
         frBaseline (narrowed (applyEvent richForecastFixture monthlyRent))
             `shouldBe` frBaseline (narrowed richForecastFixture)
     it "FR-MGT-007 6.24.7.2 得意先への支払いを、得意先が払う速さで推定しない" do
@@ -478,7 +478,7 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
                 [ (segment, count)
                 | SparseSegmentWarning segment count <-
                     frWarnings
-                        ( forecastReport
+                        ( forecastKept
                             (fromGregorian 2026 2 15)
                             defaultSelection
                             (foldl' applyEvent richForecastFixture events)
@@ -525,7 +525,7 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
     it "FR-MGT-007 期間・下限の額・模擬の回数・乱数の種は、指定した条件で計算して結果に示す" do
         let
             reportWith setting =
-                forecastReportOn setting (fromGregorian 2026 2 15) defaultSelection richForecastFixture
+                forecastKeptOn setting (fromGregorian 2026 2 15) defaultSelection richForecastFixture
             usual = reportWith defaultForecastSetting
             changed =
                 reportWith
@@ -561,8 +561,8 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
                             , riEndsOn = Just (fromGregorian 2026 3 1)
                             , riContract = Nothing
                             }
-            without = forecastReport today defaultSelection richForecastFixture
-            with = forecastReport today defaultSelection (applyEvent richForecastFixture sale)
+            without = forecastKept today defaultSelection richForecastFixture
+            with = forecastKept today defaultSelection (applyEvent richForecastFixture sale)
             rise report = map snd (frBaseline report)
         -- 2/28 に立ち、この取引先のこれまでの期日（30 日）に合わせて、3/30 の週に入る基準の推計
         zipWith (-) (rise with) (rise without) `shouldBe` replicate 6 0 <> replicate 6 50000

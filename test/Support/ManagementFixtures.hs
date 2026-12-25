@@ -16,6 +16,8 @@ module Support.ManagementFixtures
     , counterpartyEvent
     , clearingEvent
     , period
+    , forecastKept
+    , forecastKeptOn
     )
 where
 
@@ -77,6 +79,13 @@ import Domain.Master.Counterparty
 import Domain.Period.FiscalYear (FiscalYearId (..))
 import Domain.Shared.Id (LineId (..))
 import Domain.Shared.Money (Currency (..), Money (..))
+import Query.ManagementView
+    ( ForecastReport
+    , ForecastSetting
+    , ManagementSelection
+    , forecastReport
+    , forecastReportOn
+    )
 import Support.Fixtures (assured, mkId, pos, reason)
 
 import Domain.Book.Account qualified as Account
@@ -288,3 +297,13 @@ clearingEvent n account appliedOn allocations =
                     ]
                 , ciMemo = Nothing
                 }
+
+
+-- | すべてがその会計日のうちに記録されていた帳簿の予測（記録の遅れを問わないテスト用）。
+forecastKept :: Day -> ManagementSelection -> BookState -> ForecastReport
+forecastKept today selection state = forecastReport today selection (const (Just state)) state
+
+
+forecastKeptOn :: ForecastSetting -> Day -> ManagementSelection -> BookState -> ForecastReport
+forecastKeptOn setting origin selection state =
+    forecastReportOn setting origin selection (const (Just state)) state

@@ -613,10 +613,11 @@
     },
     "conditionLine": {
       "$params": {
+        "base": "Text",
         "runs": "Text",
         "seed": "Text"
       },
-      "text": "Calculated with {runs} runs and seed {seed}. The same records and conditions give the same result."
+      "text": "Calculated from the records up to {base}, with {runs} runs and seed {seed}. The same records and conditions give the same result."
     },
     "warnSparseSegment": {
       "$params": {

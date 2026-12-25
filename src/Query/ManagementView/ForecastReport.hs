@@ -136,6 +136,8 @@ data ModelReport = ModelReport {
 
 data ForecastReport = ForecastReport {
     frOrigin :: Day
+    , frBase :: Maybe Text
+    -- ^ 入力にした帳簿の時点（最後の Tx の短縮 ID）。同じ記録・同じ条件なら、同じ結果になる（FR-MGT-014）
     , frHorizonWeeks :: Int
     , frOpeningCash :: Integer
     -- ^ 基準日の現金・預金残高（円）。

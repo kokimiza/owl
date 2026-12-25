@@ -80,6 +80,7 @@ import Interface.Presenter.Master.MasterList
 import Interface.Presenter.Traceability.Explain (ExplainRow, presentExplainRows)
 import Interface.Tui.State
 import Interface.View.Name (Name (..))
+import Query.ManagementView (recordedOn)
 import Query.Traceability (TraceProjection, projectTrace)
 
 
@@ -133,7 +134,9 @@ finance t tab = presentFinance (language t) (today t) tab (financeQuery t) (book
 
 management :: Tui -> ManagementTab -> ManagementSelection -> ManagementScreen
 management t tab selection =
-    presentManagement (language t) (today t) tab selection (bookState t)
+    presentManagement (language t) (today t) tab selection recorded (bookState t)
+    where
+        recorded = recordedOn (timeZone t) (openedTxHistory (openedBook t))
 
 
 -- | 管理会計画面を開く（最初は予算予実、選択は全件）。

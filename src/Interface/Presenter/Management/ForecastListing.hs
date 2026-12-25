@@ -73,10 +73,3 @@ contextLine lang report =
             (T.show (frOrigin report))
             (frHorizonWeeks report)
             (groupDigits (frOpeningCash report))
-
-
-conditionLine :: Language -> ForecastReport -> Text
-conditionLine lang report =
-    managementText
-        lang
-        (ForecastConditionLine (groupDigits (toInteger (frRuns report))) (T.show (frSeed report)))

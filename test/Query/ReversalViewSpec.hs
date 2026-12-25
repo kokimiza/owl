@@ -64,7 +64,7 @@ book extra =
 
 
 screen :: BookState -> ManagementScreen
-screen = presentManagement Japanese (day 2027 4 1) ReversalTab' defaultSelection
+screen = presentManagement Japanese (day 2027 4 1) ReversalTab' defaultSelection (const Nothing)
 
 
 spec :: Spec

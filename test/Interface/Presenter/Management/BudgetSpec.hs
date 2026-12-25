@@ -115,6 +115,7 @@ screenOf tab =
         (fromGregorian 2026 2 15)
         tab
         defaultSelection {selPeriod = Just (period 2026 1)}
+        (const (Just fixture))
         fixture
 
 
@@ -199,7 +200,7 @@ spec = describe "presentManagement（管理会計画面）" do
     it "FR-MGT-007 予測に加えた予定の件数と合計、加えなかった予定の名前と理由を示す" do
         let
             report =
-                (forecastReport (fromGregorian 2026 1 31) defaultSelection (stateOf [])) {
+                (forecastKept (fromGregorian 2026 1 31) defaultSelection (stateOf [])) {
                     frPlanned = [PlannedRow "家賃" 3 (-270000)]
                     , frEstimates =
                         [ EstimateRow (Just "甲商事") FromCustomers OwnHistory 31 True 2 450000

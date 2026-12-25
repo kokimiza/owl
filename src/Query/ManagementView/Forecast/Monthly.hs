@@ -5,12 +5,15 @@ module Query.ManagementView.Forecast.Monthly
     )
 where
 
+import Control.Monad (guard)
 import Data.List (unsnoc)
 import Data.Maybe (isNothing, listToMaybe)
+import Data.Time.Calendar (Day, addDays)
 
 import Domain.Management.Tags (PeriodKey, periodKeyEnd, periodKeyStart, shiftPeriodKey)
 import Query.AdvancedForecast (BstsForecast (..), BstsSpec (..), fitBsts)
 import Query.Forecast (adoptIfImproves)
+import Query.ManagementView.Forecast.Input (CashMovement (..), monthlyCashBefore)
 import Query.ManagementView.ForecastReport
 
 
@@ -23,9 +26,9 @@ data MonthlyForecast = MonthlyForecast {
     deriving stock (Eq, Show)
 
 
--- | 隙間のない月次の系列から作る。8 か月に満たなければ予測しない。
-monthlyForecast :: [(PeriodKey, Integer)] -> MonthlyForecast
-monthlyForecast months =
+-- | 隙間のない月次の系列から作る。8 か月に満たなければ予測しない。検証には、その日までに記録した動き（@recorded@）で学習する。
+monthlyForecast :: (Day -> Maybe [CashMovement]) -> [(PeriodKey, Integer)] -> MonthlyForecast
+monthlyForecast recorded months =
     MonthlyForecast {
         monthlyBands =
             [ (shiftPeriodKey offset final, lower, median, upper)
@@ -52,20 +55,31 @@ monthlyForecast months =
         lastMonth = fst . snd <$> unsnoc months
         spec = BstsSpec (if length series >= 24 then 12 else 1) horizonMonths 20261220 500
         fitted = if length series >= 8 then fitBsts spec series else Nothing
-        held = if length series >= 8 + horizonMonths then holdout spec series else Nothing
+        held = if length series >= 8 + horizonMonths then holdout recorded spec months else Nothing
 
 
 horizonMonths :: Int
 horizonMonths = 3
 
 
--- | 最後の 3 か月を取り置き、残りで学習したときの誤差（モデル・直前の月を続ける基準）。
-holdout :: BstsSpec -> [Double] -> Maybe (Double, Double)
-holdout spec series = do
+{- | 最後の 3 か月の前に立ち、その日までに記録した月だけで学習したときの誤差（モデル・直前の月を続ける基準）。
+後から記録した月があり、直前の月までがそろわなければ、検証しない。
+-}
+holdout
+    :: (Day -> Maybe [CashMovement]) -> BstsSpec -> [(PeriodKey, Integer)] -> Maybe (Double, Double)
+holdout recorded spec months = do
     let
-        (training, actual) = splitAt (length series - horizonMonths) series
+        (before, after) = splitAt (length months - horizonMonths) months
         errorOf predictions =
-            sum (zipWith (\a b -> abs (a - b)) predictions actual) / fromIntegral horizonMonths
-    (_, naive) <- unsnoc training
-    fit <- fitBsts spec training
-    pure (errorOf [median | (_, median, _) <- bfQuantiles fit], errorOf (replicate horizonMonths naive))
+            sum (zipWith (\a (_, b) -> abs (a - fromIntegral b)) predictions after) / fromIntegral horizonMonths
+    (_, (lastMonth, _)) <- unsnoc before
+    let
+        cutoff = periodKeyEnd lastMonth
+    known <- monthlyCashBefore (addDays 1 cutoff) . filter ((<= cutoff) . movedOn) <$> recorded cutoff
+    guard (length known >= 8)
+    (_, (_, naive)) <- unsnoc known
+    fit <- fitBsts spec (map (fromIntegral . snd) known)
+    pure
+        ( errorOf [median | (_, median, _) <- bfQuantiles fit]
+        , errorOf (replicate horizonMonths (fromIntegral naive))
+        )

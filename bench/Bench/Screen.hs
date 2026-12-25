@@ -15,7 +15,11 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import Bench.Material
-import Domain.Book (TxHeader (..), emptyBookState)
+import Domain.Book
+    ( TxHeader (..)
+    , bookTransactionIds
+    , emptyBookState
+    )
 import Domain.LegalRule
 import Domain.Shared.Id (Id (..), Kind (..))
 import Domain.Shared.IdResolution (displayIdAmong)
@@ -34,6 +38,7 @@ import Interface.Presenter.Master.MasterList (presentMaster)
 import Interface.View.Retro (intervalCells, sparklineText, stackedWidths, tableWidget)
 import Query.ActorView (subjectView)
 import Query.Log (mentionedIds, transactionLog)
+import Query.ManagementView (recordedOn)
 import Support.History
 
 
@@ -113,6 +118,12 @@ screenBenchmarks Material {..} =
                 [fromIntegral i | i <- [1 .. 1000 :: Int]]
             )
         , bench
+            "book as recorded by a day (300 transactions)"
+            ( whnf
+                (\txs -> length . bookTransactionIds <$> recordedOn utc txs (fromGregorian 2027 12 31))
+                (txsOf many)
+            )
+        , bench
             "management screen (every tab, rich history)"
             ( whnf
                 ( \s ->
@@ -123,6 +134,7 @@ screenBenchmarks Material {..} =
                                 (fromGregorian 2027 12 31)
                                 tab
                                 defaultSelection
+                                (recordedOn utc (txsOf rich))
                                 s
                             | tab <- [BudgetTab', AllocationTab', ForecastTab']
                             ]
