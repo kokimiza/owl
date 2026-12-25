@@ -1143,6 +1143,12 @@ library
         Interface.Controller.Contract.Timeline
         Interface.Controller.Traceability.Explain
         Interface.Presenter.Traceability.Explain
+        Interface.Presenter.Traceability.Explain.Word
+        Interface.Presenter.Traceability.Explain.Display
+        Interface.Presenter.Traceability.Explain.Line
+        Interface.Presenter.Traceability.Explain.Failure
+        Interface.Presenter.Traceability.Explain.Subject
+        Interface.Presenter.Traceability.Explain.Reason
         Interface.Catalog.Book.Maintenance
         Interface.Catalog.Cli.Maintenance
         Interface.Presenter.Book.Maintenance
