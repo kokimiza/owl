@@ -42,7 +42,7 @@ import Data.Data (Data)
 import Data.Foldable (toList, traverse_)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Map.Strict (Map)
-import Data.Maybe (isNothing)
+import Data.Maybe (fromMaybe, isNothing)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
@@ -270,31 +270,63 @@ decide
     -> JournalTemplateState
     -> Either [JournalTemplateError] [JournalTemplateEvent]
 decide context command state = case command of
-    RegisterJournalTemplate i content ->
-        toEither $
-            [JournalTemplateRegistered i content]
-                <$ ( check (isNothing (findJournalTemplate i state)) (DuplicateJournalTemplateId i)
-                        *> validateContent context content
-                   )
-    ChangeJournalTemplate i content r -> withTemplate i \template ->
-        toEither $
-            [JournalTemplateChanged i content r]
-                <$ ( validateContent context content
-                        *> check (journalTemplateContent template /= content) (JournalTemplateUnchanged i)
-                   )
-    DeactivateJournalTemplate i r -> withTemplate i \template ->
-        if isActive template
-            then Right [JournalTemplateDeactivated i r]
-            else Left [JournalTemplateAlreadyInactive i]
-    ReactivateJournalTemplate i r -> withTemplate i \template ->
-        if isActive template
-            then Left [JournalTemplateAlreadyActive i]
-            else
-                toEither $
-                    [JournalTemplateReactivated i r]
-                        <$ validateReferences context (journalTemplateContent template)
+    RegisterJournalTemplate i content -> toEither (registerTemplate context i content state)
+    ChangeJournalTemplate i content r -> withTemplate i \template -> changeTemplate context template content r
+    DeactivateJournalTemplate i r -> withTemplate i \template -> deactivateTemplate template r
+    ReactivateJournalTemplate i r -> withTemplate i \template -> reactivateTemplate context template r
     where
-        withTemplate i k = maybe (Left [JournalTemplateNotFound i]) k (findJournalTemplate i state)
+        withTemplate i k =
+            toEither (maybe (failure [JournalTemplateNotFound i]) k (findJournalTemplate i state))
+
+
+registerTemplate
+    :: JournalTemplateContext
+    -> JournalTemplateId
+    -> JournalTemplateInput
+    -> JournalTemplateState
+    -> Validation [JournalTemplateError] [JournalTemplateEvent]
+registerTemplate context i content state =
+    [JournalTemplateRegistered i content]
+        <$ ( check (isNothing (findJournalTemplate i state)) (DuplicateJournalTemplateId i)
+                *> validateContent context content
+           )
+
+
+changeTemplate
+    :: JournalTemplateContext
+    -> JournalTemplate
+    -> JournalTemplateInput
+    -> Reason
+    -> Validation [JournalTemplateError] [JournalTemplateEvent]
+changeTemplate context template content r =
+    [JournalTemplateChanged i content r]
+        <$ ( validateContent context content
+                *> check (journalTemplateContent template /= content) (JournalTemplateUnchanged i)
+           )
+    where
+        i = journalTemplateId template
+
+
+deactivateTemplate
+    :: JournalTemplate -> Reason -> Validation [JournalTemplateError] [JournalTemplateEvent]
+deactivateTemplate template r =
+    [JournalTemplateDeactivated i r] <$ check (isActive template) (JournalTemplateAlreadyInactive i)
+    where
+        i = journalTemplateId template
+
+
+-- | 使用を再開する。止めている間に使えなくなった科目や取引先を指していれば断る。
+reactivateTemplate
+    :: JournalTemplateContext
+    -> JournalTemplate
+    -> Reason
+    -> Validation [JournalTemplateError] [JournalTemplateEvent]
+reactivateTemplate context template r
+    | isActive template = failure [JournalTemplateAlreadyActive i]
+    | otherwise =
+        [JournalTemplateReactivated i r] <$ validateReferences context (journalTemplateContent template)
+    where
+        i = journalTemplateId template
 
 
 -- | 検証済みのイベントを反映する。検証はしない（設計書 4.3 規則1）。
@@ -335,7 +367,7 @@ expandTemplate context date description amounts reason template =
                )
     where
         content = journalTemplateContent template
-        chosenDescription = maybe (jtDescription content) id description
+        chosenDescription = fromMaybe (jtDescription content) description
         numbered = zip [1 ..] (toList (jtLines content))
         given = Map.fromList amounts
         amountOf n line = maybe (tlAmount line) Just (Map.lookup n given)
