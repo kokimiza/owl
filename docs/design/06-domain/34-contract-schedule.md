@@ -16,10 +16,8 @@
 ## 6.34.1. 型
 
 ```haskell
--- 契約（6.26）が高々一つ持つ。契約の期間・相手方・証憑は契約の側にあり、ここで重ねて持たない
-data ContractTerms
-  = Financing FinancingTerms                       -- 貸付・借入
-  | Apportionment ApportionmentTerms               -- 前払・前受の期間配分
+-- 契約（6.26）は、返済の条件（貸付・借入）を高々一つと、期間配分をいくつでも持つ。
+-- 契約の期間・相手方・証憑は契約の側にあり、ここで重ねて持たない
 
 data FinancingSide = Lent | Borrowed
 
@@ -73,12 +71,20 @@ data Prepayment = Prepayment
 data PrepaymentEffect = KeepPayment | ReducePayment Positive     -- 期間の短縮・返済額の軽減（新しい額は合意した額）
 data PrepaymentInterest = PayWithPrepayment | PayOnNextDue       -- その日までの利息をいつ払うか
 
+-- 番号は契約ごとに 1 から。自動更新の保険のように、一つの契約が毎年一つずつ持てる
+data Apportionment = Apportionment
+  { apportionmentNumber :: Int, apportionmentTerms :: ApportionmentTerms, apportionmentStatus :: ApportionmentStatus }
 data ApportionmentTerms = ApportionmentTerms
-  { direction :: Prepaid | ReceivedInAdvance
-  , total :: Positive
-  , serviceRange :: DateRange
-  , basis :: ByMonth | ByDay
-  , rounding :: RoundingMethod }
+  { apportionmentSide :: PaidInAdvance | ReceivedInAdvance
+  , apportionedTotal :: Positive
+  , servicePeriod :: DateRange
+  , apportionmentBasis :: ByDay | ByCalendarMonth | ByContractMonth FirstMonth
+  , apportionmentRounding :: RoundingMethod }
+data FirstMonth = CountFirstMonth | SkipFirstMonth               -- 月の途中から始まるとき、始まる月に一か月分を配るか
+data ApportionmentStatus
+  = Apportioning
+  | EndedEarly Day Money Reason                    -- サービスを受けなくなった最初の日と、返金額
+  | ApportionmentRetracted Reason
 
 -- 予定の一回。金額だけでなく、計算の根拠を必ず持つ
 data PlannedLine = PlannedLine
@@ -166,7 +172,12 @@ data AllocationBasis
 - `interestPosition :: BusinessCalendar -> FinancingTerms -> [Amendment] -> Day -> Either [ScheduleError] (Maybe InterestPosition)`：指定した日の終わりの、利息の見越し（後払いで、発生したが期日の来ていない分）か繰延べ（先払いで、払ったが期間の過ぎていない分）。期末の候補に使う。取崩しは逆仕訳の予定（6.24.4）に任せる。
   - その日が期日なら、その回は払うべきものとして数え終えており、見越しは残らない。元本の始まる前と、返し終えた後には値がない。
   - 指定した日そのものは過ぎたものとして数える。最後の日を数えない約束でも、期日の前日までに、その回の利息がすべて発生する。
-- `unexpiredAmount :: ApportionmentTerms -> Day -> Money`：指定した日の未経過の残額。
+- `unexpiredAmount :: ApportionmentTerms -> Day -> Money`：指定した日の終わりの、未経過の残額。
+  - 指定した日までに配った額を、総額から一度だけ丸めて求める。月ごとの額はその差とする。どの日の残額も、前の月の丸めに左右されない。
+  - 月割は、月の末日に一か月分を配る。暦月の月割は、月の初日から末日までの期間だけに使える。月の途中から始まる期間は、ちょうど何か月かであることを確かめ、始まる月の扱いを利用者が選ぶ。方法・端数処理・前払か前受かに既定値はない。
+  - 途中で終えたら、終えた日の前日までを配り、残額と返金額を別々に示す。違いがあっても、どちらも書き換えない。
+  - 期間配分は支払いではないので、期限の一覧と資金繰り予測には数えない。返済の条件や定額の支払条件と同じ契約に並べて持てる。
+  - 取り消した番号は使い回さない。
 - 遅れて入金されたときに、利息がどう増えるか（遅延損害金）は計算しない。期日超過と日数を示し、請求する額は利用者が決めて記録する。
 
 ## 6.34.5. 読み取りモデル（`ScheduleView`）
@@ -199,6 +210,8 @@ data AllocationBasis
 - 資金繰り予測（6.24.7）にも、同じ `PlannedLine` を渡す。予測では、相手が期日どおりに払うかを決済時期の推定（6.24.7.2）で扱い、予定の日を確実な入金として扱わない。
 - 射影は、契約ごとに宣言した部分だけを読む形（`Reads`、6.13.1）で作る。一つの入金で、関係のない契約の予定表を作り直さない。
 
+- 期間配分（`ApportionmentView`）は、基準の日までに配った額・未経過の残額・1 年以内と 1 年超・月ごとの額に、配分の割合と丸める前の値、条件と終わりを記録した Tx を添える。基準の日より後に終えた配分は、終わる前の姿で示す。取消は記録の誤りなので、どの時点から見ても取り消したものとして示し、一覧と合計に含めない。
+
 ## 6.34.6. 会計基準との関係（6.33）
 
 契約の条件は一度だけ登録し、会計基準ごとの違いは読み方で扱う。例えば、手数料を含めた実効金利による利息の配分は、同じ `ContractTerms` を入力にして、論点の規則（`TopicRule`）が計算する。予定表の利息は契約上の額であり、どの基準による測定額でもない。画面でも「契約上の予定」と表示する。
@@ -227,6 +240,11 @@ data AllocationBasis
   - `owl contract match <契約> --payment <回> --entry <仕訳>`：記録済みの仕訳を対応付ける。内訳は `--interest 2=1500` のように明細の番号と額で指す。根拠には `--by-law` も選べる。
   - `owl contract unmatch`：理由を添えて対応付けを取り消す。仕訳は残る。
   - `owl contract accrue <契約> --through <日>`：利息の見越し・繰延べの下書きを作る。`--reverse-on` で取崩しの日を持たせる。
+- 期間配分の記録も契約のコマンドで行う（いずれも `--dry-run` を付けられる）。
+  - `owl contract apportion <契約> (--prepaid | --received) --total <円> --from <日> --to <日> --by day|month|month-from-start|month-from-next --round <端数処理>`
+  - `owl contract end-apportionment <契約> --number <番号> --on <日> --refund <円> --reason <理由>`：途中で終える。返金がなければ 0 と書く。
+  - `owl contract retract-apportionment <契約> --number <番号> --reason <理由>`：誤って記録したものを取り消す。
+  - 照会は `owl schedule apportionments`（一覧と、前払・前受それぞれの残りの合計）と `owl schedule apportionment <契約> [--number] [--as-of] [--csv]`。いくつもある契約で番号を省けば、選ばずに並べる。契約から計算した額で、元帳の残高ではないことを、画面と書き出しの両方で示す。
 - 書き出し（CSV）は、`owl export` と同じ書き方（新しいファイルだけに書く・数式として読まれる文字を無害にする・平文であることを知らせる）を使う。
 - 取引先の名前・契約の題名で探せるようにする。一つに決まらなければ候補を示す。
 
