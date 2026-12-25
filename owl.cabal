@@ -227,6 +227,11 @@ library
         Domain.Fact.FactService
         Domain.Fact.LinkService
         Domain.Policy
+        Domain.Policy.Rule
+        Domain.Policy.Content
+        Domain.Policy.State
+        Domain.Policy.RuleService
+        Domain.Policy.AdoptionService
         Domain.Decision
         Domain.Decision.Record
         Domain.Decision.State

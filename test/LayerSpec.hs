@@ -81,6 +81,7 @@ aggregates =
     , ("Domain.Ledger.JournalEntry", [])
     , ("Domain.Management", ["Domain.Management.Tags"])
     , ("Domain.Membership", [])
+    , ("Domain.Policy", [])
     , ("Domain.Reconciliation", [])
     , ("Domain.Tax", ["Domain.Tax.Registration", "Domain.Tax.Measures"])
     ]

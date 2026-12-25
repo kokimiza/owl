@@ -153,25 +153,25 @@ judgementFields =
     , shown "Domain.Fact.Content.Revision" ["Revision"]
     , shown "Domain.Fact.Content.RevisionKind" ["AddsInformation", "CorrectsRecord"]
     , shown
-        "Domain.Policy.DecisionRule"
+        "Domain.Policy.Rule.DecisionRule"
         [ "drAutoConfirm"
         , "drId"
         , "drPropose"
         , "drVersion"
         , "drWhen"
         ]
-    , shown "Domain.Policy.DepreciationDefaults" ["DepreciationDefaults"]
-    , shown "Domain.Policy.DepreciationMethod" ["StraightLine"]
-    , shown "Domain.Policy.DepreciationStart" ["FromAvailableMonth"]
+    , shown "Domain.Policy.Content.DepreciationDefaults" ["DepreciationDefaults"]
+    , shown "Domain.Policy.Content.DepreciationMethod" ["StraightLine"]
+    , shown "Domain.Policy.Content.DepreciationStart" ["FromAvailableMonth"]
     , shown
-        "Domain.Policy.EvidenceRule"
+        "Domain.Policy.Content.EvidenceRule"
         [ "requiresManualFactEvidence"
         , "requiresManualJournalEvidence"
         , "requiresOpeningEvidence"
         ]
-    , shown "Domain.Policy.MeasurementBasis" ["HistoricalCost"]
+    , shown "Domain.Policy.Content.MeasurementBasis" ["HistoricalCost"]
     , shown
-        "Domain.Policy.PolicyContent"
+        "Domain.Policy.Content.PolicyContent"
         [ "capitalizationThreshold"
         , "depreciationDefaults"
         , "evidenceRule"
@@ -182,11 +182,11 @@ judgementFields =
         , "standardReferences"
         , "supportedTreatments"
         ]
-    , shown "Domain.Policy.PolicyState" ["PolicyState"]
-    , shown "Domain.Policy.PolicyTransition" ["Prospective", "Retrospective"]
-    , shown "Domain.Policy.PolicyVersion" ["PolicyVersion"]
+    , shown "Domain.Policy.State.PolicyState" ["PolicyState"]
+    , shown "Domain.Policy.Content.PolicyTransition" ["Prospective", "Retrospective"]
+    , shown "Domain.Policy.State.PolicyVersion" ["PolicyVersion"]
     , shown
-        "Domain.Policy.RuleCondition"
+        "Domain.Policy.Rule.RuleCondition"
         [ "rcCounterparty"
         , "rcDescriptionContains"
         , "rcFactKind"
@@ -194,11 +194,11 @@ judgementFields =
         , "rcMinAmount"
         , "rcSourceAccount"
         ]
-    , shown "Domain.Policy.RuleLineTemplate" ["rltAccount", "rltShare", "rltSide", "rltSubaccount"]
-    , shown "Domain.Policy.RuleOutcome" ["roLines", "roTreatment"]
-    , shown "Domain.Policy.StandardRef" ["ConceptualFramework", "IAS1", "IAS16", "IAS8", "IFRS15"]
+    , shown "Domain.Policy.Rule.RuleLineTemplate" ["rltAccount", "rltShare", "rltSide", "rltSubaccount"]
+    , shown "Domain.Policy.Rule.RuleOutcome" ["roLines", "roTreatment"]
+    , shown "Domain.Policy.Content.StandardRef" ["ConceptualFramework", "IAS1", "IAS16", "IAS8", "IFRS15"]
     , shown
-        "Domain.Policy.Treatment"
+        "Domain.Policy.Rule.Treatment"
         [ "Borrow"
         , "CapitalizePPE"
         , "Depreciate"
