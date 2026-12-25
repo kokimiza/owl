@@ -860,6 +860,7 @@ library
         Infrastructure.OpenBook.Session
         Infrastructure.OpenBook.Session.State
         Infrastructure.OpenBook.Session.UseCase
+        Infrastructure.OpenBook.Session.UseCase.Prepare
         Infrastructure.OpenBook.Session.Check
         Infrastructure.Originals
         Infrastructure.Originals.Operation
