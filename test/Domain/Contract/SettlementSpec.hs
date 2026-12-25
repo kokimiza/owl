@@ -1,5 +1,6 @@
 module Domain.Contract.SettlementSpec (spec) where
 
+import Data.Either (isRight)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Time.Calendar (Day, addDays)
 import Test.Hspec hiding (context, pending)
@@ -199,6 +200,11 @@ spec = do
                 []
                 (assign (Installment 1) first Nothing ByContract)
                 `refusedWith` PaidBeforeOpening (day 2027 1 30)
+            attempt
+                (contextWith [(first, receipt (day 2027 1 31) 2800 250000)])
+                []
+                (assign (Installment 1) first Nothing ByContract)
+                `shouldSatisfy` isRight
         it "返済を表す向きでない明細と、仕訳にない明細を断る" $ do
             attempt context [] (assign (Installment 1) first (parts [(Principal, 1, 100)]) ByContract)
                 `refusedWith` SettlingLineOnWrongSide first 1

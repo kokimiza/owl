@@ -30,6 +30,21 @@ spec = describe "markDuplicate" $ do
         (s, _, refs) <- observationRefs
         ref <- firstOf refs
         markDuplicate (envOn 4) s (MarkDuplicateRequest ref ref "誤り") `shouldSatisfy` isRejected
+    it
+        "FR-IMP-005 refuses a duplicate as the original, so that two observations never point at each other"
+        $ do
+            (s, observations, refs) <- observationRefs
+            case (observations, refs) of
+                ([original, _], [originalRef, copyRef]) -> do
+                    c <-
+                        expectCommitted (markDuplicate (envOn 4) s (MarkDuplicateRequest copyRef originalRef "同じ取引の二重出力"))
+                    markDuplicate (envOn 5) (committedState c) (MarkDuplicateRequest originalRef copyRef "逆向き")
+                        `shouldSatisfy` isRejected
+                    ( Ingestion.observationResolution
+                            <$> Ingestion.findObservation original (bookIngestion (committedState c))
+                        )
+                        `shouldBe` Just Ingestion.Unresolved
+                _ -> expectationFailure "expected two observations"
     it "rejects an empty reason before reaching the domain" $ do
         (s, _, refs) <- observationRefs
         ref <- firstOf refs

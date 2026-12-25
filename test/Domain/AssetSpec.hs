@@ -288,6 +288,38 @@ spec = do
                             fmap (map estimateBase . valuationEstimates) saved `shouldBe` Just [yen 983334, yen 1000000]
                             J.entryStatus <$> J.findEntry (eid 93) (D.decisionLedger (assetDecisionContext after))
                                 `shouldBe` Just J.Posted
+                            -- 同じ月にもう一度は改めない（どちらの見積りで償却するか決まらない）
+                            decide
+                                after
+                                ( ReviseEstimate
+                                    resource
+                                    (decisionId 95)
+                                    (day 2027 3 20)
+                                    (EstimateInput 20 (yen 0))
+                                    (reason "耐用年数の見直し")
+                                )
+                                updated
+                                `shouldRejectWith` InvalidEstimateDate (day 2027 3 20)
+        it "refuses negative proceeds of a disposal, but not proceeds of zero" $
+            withAsset (Just available) $ \context state -> do
+                let
+                    disposing proceeds =
+                        decide
+                            context
+                            ( DisposeAsset
+                                resource
+                                (mkId 96)
+                                (decisionId 96)
+                                (eid 96)
+                                (day 2027 2 28)
+                                proceeds
+                                (DisposalAccounts bank sales supplies)
+                                why
+                                False
+                            )
+                            state
+                disposing (yen (-1)) `shouldRejectWith` NegativeProceeds
+                either (filter (== NegativeProceeds)) (const []) (disposing (yen 0)) `shouldBe` []
         it "requires posted depreciation through the month of disposal" $
             withAsset (Just available) $ \context state ->
                 decide
