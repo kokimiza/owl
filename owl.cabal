@@ -1201,6 +1201,8 @@ library
         Interface.Presenter.Book.Listing
         Interface.Presenter.Book.Listing.Common
         Interface.Presenter.Book.Listing.Record
+        Interface.Presenter.Book.Listing.Record.Fact
+        Interface.Presenter.Book.Listing.Record.Holding
         Interface.Presenter.Book.Listing.Master
         Interface.Presenter.Book.Listing.Taxpayer
         Interface.Presenter.Book.Listing.Pending
