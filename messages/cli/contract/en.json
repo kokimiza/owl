@@ -1,1 +1,59 @@
-{"added": {"$params": {"id": "Text"}, "text": "Registered the contract ({id})."}, "changed": {"$params": {"id": "Text"}, "text": "Changed the contract ({id}). The previous content remains in the history."}, "linked": {"$params": {"id": "Text"}, "text": "Linked the contract document to the contract ({id})."}, "noBook": {"text": "This folder has no book yet. Create one with owl init first."}, "notFound": {"$params": {"id": "Text"}, "text": "No contract matches {id}."}, "terminated": {"$params": {"id": "Text"}, "text": "Terminated the contract ({id}). It is kept in the ledger."}, "unlinked": {"$params": {"id": "Text"}, "text": "Unlinked the contract document from the contract ({id}). The history remains."}}
+{
+  "added": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Registered the contract ({id})."
+  },
+  "changed": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Changed the contract ({id}). The previous content remains in the history."
+  },
+  "linked": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Linked the contract document to the contract ({id})."
+  },
+  "noBook": {
+    "text": "This folder has no book yet. Create one with owl init first."
+  },
+  "notFound": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "No contract matches {id}."
+  },
+  "terminated": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Terminated the contract ({id}). It is kept in the ledger."
+  },
+  "unlinked": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Unlinked the contract document from the contract ({id}). The history remains."
+  },
+  "termsAgreed": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Repayment terms recorded ({id}). See the schedule with owl schedule show {id}."
+  },
+  "termsAmended": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Repayment terms amended ({id}). Earlier due dates are unchanged."
+  },
+  "prepaid": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "Prepayment recorded ({id}). This changes the schedule only. Record the payment itself as a journal entry."
+  }
+}

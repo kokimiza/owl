@@ -1,1 +1,59 @@
-{"added": {"$params": {"id": "Text"}, "text": "契約を登録しました（{id}）。"}, "changed": {"$params": {"id": "Text"}, "text": "契約を変更しました（{id}）。変更前の内容は履歴に残ります。"}, "linked": {"$params": {"id": "Text"}, "text": "契約書の証憑を契約に紐付けました（{id}）。"}, "noBook": {"text": "このフォルダにはまだ帳簿がありません。先に owl init で作ってください。"}, "notFound": {"$params": {"id": "Text"}, "text": "{id} に合う契約がありません。"}, "terminated": {"$params": {"id": "Text"}, "text": "契約を解約しました（{id}）。台帳には残ります。"}, "unlinked": {"$params": {"id": "Text"}, "text": "契約書の証憑の紐付けを解除しました（{id}）。経緯は履歴に残ります。"}}
+{
+  "added": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "契約を登録しました（{id}）。"
+  },
+  "changed": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "契約を変更しました（{id}）。変更前の内容は履歴に残ります。"
+  },
+  "linked": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "契約書の証憑を契約に紐付けました（{id}）。"
+  },
+  "noBook": {
+    "text": "このフォルダにはまだ帳簿がありません。先に owl init で作ってください。"
+  },
+  "notFound": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "{id} に合う契約がありません。"
+  },
+  "terminated": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "契約を解約しました（{id}）。台帳には残ります。"
+  },
+  "unlinked": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "契約書の証憑の紐付けを解除しました（{id}）。経緯は履歴に残ります。"
+  },
+  "termsAgreed": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "返済の条件を登録しました（{id}）。owl schedule show {id} で予定を見られます。"
+  },
+  "termsAmended": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "返済の条件を変更しました（{id}）。適用開始日より前の回は変わりません。"
+  },
+  "prepaid": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "繰上返済を記録しました（{id}）。変わるのは予定だけです。支払いの仕訳は別に記録してください。"
+  }
+}

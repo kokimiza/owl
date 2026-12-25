@@ -117,6 +117,9 @@ commandForms = \case
         , "owl contract terminate ID --on DATE --reason REASON [--book DIR]"
         , "owl contract link-evidence ID EVIDENCE --reason REASON [--book DIR]"
         , "owl contract unlink-evidence ID EVIDENCE --reason REASON [--book DIR]"
+        , "owl contract terms ID (--lent | --borrowed) --principal JPY --date DATE [--carried-in] --rate PERCENT --repay level:JPY|principal:JPY|maturity DUES (COUNTING --interest arrears|advance | --same-as ID) [--book DIR]"
+        , "owl contract amend ID --on DATE (--rate PERCENT | --repay level:JPY|principal:JPY|maturity | DUES | COUNTING) --reason REASON [--book DIR]"
+        , "owl contract prepay ID --on DATE --amount JPY (--keep-payment | --reduce-payment-to JPY) --pay-interest now|next-due --reason REASON [--book DIR]"
         ]
     DeadlinesCommand ->
         [ "owl deadlines [--from DATE --to DATE] [--all] [--book DIR]"
@@ -391,6 +394,14 @@ usageTerms =
     ,
         ( "TERMS"
         , "--title TITLE --from DATE [--kind lease|subscription|insurance|loan|service|other] [--counterparty ID] [--to DATE] [--renewal none|manual | --renewal auto --renewal-months N] [--notice-days N] [--amount JPY --cycle-months N --first-payment DATE] [--note TEXT]"
+        )
+    ,
+        ( "DUES"
+        , "--first DATE --due same-day|month-end --every N --times N --holiday keep|previous|next|next-in-month"
+        )
+    ,
+        ( "COUNTING"
+        , "(--day-count 365|actual --count-ends first|last|both|neither --count-to original|moved | --day-count monthly-365|monthly-actual) --round down|up|half-up|half-even"
         )
     , ("ANSWER", "yes:REASON|no:REASON|undetermined:REASON")
     , ("OFFICE", "--name NAME --address ADDRESS --opened-on DATE [--postal CODE]")

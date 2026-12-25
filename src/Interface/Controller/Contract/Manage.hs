@@ -13,13 +13,18 @@ import Data.Text (Text)
 import Data.Time.LocalTime (getZonedTime, localDay, zonedTimeToLocalTime)
 import Data.UUID.Types (UUID)
 
+import Application.Command.Contract.AgreeTerms (agreeTerms)
+import Application.Command.Contract.AmendTerms (amendTerms)
 import Application.Command.Contract.ChangeContract (changeContract)
 import Application.Command.Contract.LinkContractEvidence (linkContractEvidence)
+import Application.Command.Contract.RecordPrepayment (recordPrepayment)
 import Application.Command.Contract.RegisterContract (registerContract)
 import Application.Command.Contract.TerminateContract (terminateContract)
 import Application.Command.Contract.UnlinkContractEvidence (unlinkContractEvidence)
 import Application.Command.Env (CommandEnv, Committed)
 import Application.Command.Error (AppError)
+import Application.Port.Contract.AgreeTerms (responseAgreedContract)
+import Application.Port.Contract.AmendTerms (responseAmendedContract)
 import Application.Port.Contract.ChangeContract
     ( ChangeContractRequest (..)
     , responseChangedContract
@@ -28,6 +33,7 @@ import Application.Port.Contract.LinkContractEvidence
     ( LinkContractEvidenceRequest (..)
     , responseLinkedContract
     )
+import Application.Port.Contract.RecordPrepayment (responsePrepaidContract)
 import Application.Port.Contract.RegisterContract (RegisterContractRequest (..), responseContract)
 import Application.Port.Contract.TerminateContract
     ( TerminateContractRequest (..)
@@ -47,6 +53,7 @@ import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Contract
 import Interface.Catalog.Language (Language)
 import Interface.Cli (ContractAction (..), Subject)
+import Interface.Cli.Loan (LoanAction (..))
 import Interface.Controller.Subject (openAs)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Contract.List (presentContractRow, presentContracts)
@@ -96,6 +103,18 @@ run lang book = \case
         write
             (\env s -> unlinkContractEvidence env s (UnlinkContractEvidenceRequest shown evidence reason))
             (\response -> [unlinkedText lang (responseUnlinkedContract response)])
+    LoanTermsAction (AgreeTermsAction request) ->
+        write
+            (\env s -> agreeTerms env s request)
+            (\response -> [termsAgreedText lang (responseAgreedContract response)])
+    LoanTermsAction (AmendTermsAction request) ->
+        write
+            (\env s -> amendTerms env s request)
+            (\response -> [termsAmendedText lang (responseAmendedContract response)])
+    LoanTermsAction (RecordPrepaymentAction request) ->
+        write
+            (\env s -> recordPrepayment env s request)
+            (\response -> [prepaidText lang (responsePrepaidContract response)])
     where
         state = openedState book
         success shown = Outcome (Notice Succeeded shown) 0

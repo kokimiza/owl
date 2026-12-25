@@ -1,0 +1,205 @@
+{- | 返済の条件を記録するコマンドの構文（@owl contract terms|amend|prepay@、設計書 6.34）。
+
+利息の計算の約束と繰上返済の扱いには既定値がない（DEC-045）。足りなければ受け付けない。
+-}
+module Interface.Cli.Loan
+    ( LoanAction (..)
+    , loanCommand
+    )
+where
+
+import Control.Applicative ((<|>))
+import Control.Monad (guard)
+import Data.Char (isDigit)
+import Data.Maybe (isJust, isNothing)
+import Data.Ratio ((%))
+import Text.Read (readMaybe)
+
+import Data.Text qualified as T
+
+import Application.Port.Contract.AgreeTerms (AgreeTermsRequest (..))
+import Application.Port.Contract.AmendTerms (AmendTermsRequest (..))
+import Application.Port.Contract.RecordPrepayment (RecordPrepaymentRequest (..))
+import Application.Port.Contract.TermsInput
+import Domain.Contract.Schedule
+import Domain.Shared.Money (RoundingMethod (..))
+import Interface.Cli.Args
+
+
+data LoanAction
+    = AgreeTermsAction AgreeTermsRequest
+    | AmendTermsAction AmendTermsRequest
+    | RecordPrepaymentAction RecordPrepaymentRequest
+    deriving stock (Eq, Show)
+
+
+-- | 契約のサブコマンドのうち、返済の条件に関わるもの。ほかのサブコマンドなら外側が 'Nothing'。
+loanCommand :: [String] -> Maybe (Maybe (FilePath, LoanAction))
+loanCommand = \case
+    "terms" : rest -> Just (terms rest)
+    "amend" : rest -> Just (amend rest)
+    "prepay" : rest -> Just (prepay rest)
+    _ -> Nothing
+
+
+terms :: [String] -> Maybe (FilePath, LoanAction)
+terms args = do
+    (book, a) <-
+        parsed
+            ["--lent", "--borrowed", "--carried-in"]
+            []
+            ( ["--principal", "--date", "--rate", "--repay", "--same-as", "--interest"]
+                <> dueOptions
+                <> countingOptions
+            )
+            args
+    [contract] <- Just (positional a)
+    direction <- case (flag "--lent" a, flag "--borrowed" a) of
+        (True, False) -> Just Lent
+        (False, True) -> Just Borrowed
+        _ -> Nothing
+    start <- day "--date" a
+    amount <- number "--principal" a
+    rate <- percentage =<< lookup "--rate" (valued a)
+    method <- repaymentOf =<< lookup "--repay" (valued a)
+    rule <- dueDateRule a
+    convention <- case text "--same-as" a of
+        Just source -> do
+            guard (not (any (`given` a) ("--interest" : countingOptions)))
+            pure (CopiedConvention source)
+        Nothing -> do
+            (count, roundingMethod) <- counting a
+            whenPaid <- choice "--interest" [("arrears", InArrears), ("advance", InAdvance)] a
+            pure (StatedConvention (InterestConvention count whenPaid roundingMethod))
+    pure
+        ( book
+        , AgreeTermsAction . AgreeTermsRequest (T.pack contract) $
+            TermsInput {
+                tiSide = direction
+                , tiCarriedIn = flag "--carried-in" a
+                , tiOpeningOn = start
+                , tiPrincipal = amount
+                , tiRate = rate
+                , tiRepayment = method
+                , tiDueDates = rule
+                , tiConvention = convention
+                }
+        )
+
+
+-- | 一度に変えるのは一種類。組で決まる条件（期日・利息の数え方）は組のまま入れる。
+amend :: [String] -> Maybe (FilePath, LoanAction)
+amend args = do
+    (book, a) <-
+        parsed [] [] (["--on", "--reason", "--rate", "--repay"] <> dueOptions <> countingOptions) args
+    [contract] <- Just (positional a)
+    on <- day "--on" a
+    reason <- required "--reason" a
+    let
+        groups = [["--rate"], ["--repay"], dueOptions, countingOptions]
+    [_] <- Just (filter (any (`given` a)) groups)
+    changed <-
+        (NewRate <$> (percentage =<< lookup "--rate" (valued a)))
+            <|> (NewRepayment <$> (repaymentOf =<< lookup "--repay" (valued a)))
+            <|> (NewDueDates <$> dueDateRule a)
+            <|> (uncurry NewInterest <$> counting a)
+    pure (book, AmendTermsAction (AmendTermsRequest (T.pack contract) on changed reason))
+
+
+prepay :: [String] -> Maybe (FilePath, LoanAction)
+prepay args = do
+    (book, a) <-
+        parsed
+            ["--keep-payment"]
+            []
+            ["--on", "--amount", "--reduce-payment-to", "--pay-interest", "--reason"]
+            args
+    [contract] <- Just (positional a)
+    on <- day "--on" a
+    amount <- number "--amount" a
+    reduced <- traverse readMaybe (lookup "--reduce-payment-to" (valued a))
+    guard (flag "--keep-payment" a == isNothing reduced)
+    whenPaid <- choice "--pay-interest" [("now", PayWithPrepayment), ("next-due", PayOnNextDue)] a
+    reason <- required "--reason" a
+    pure
+        ( book
+        , RecordPrepaymentAction (RecordPrepaymentRequest (T.pack contract) on amount reduced whenPaid reason)
+        )
+
+
+dueOptions, countingOptions :: [String]
+dueOptions = ["--first", "--due", "--every", "--times", "--holiday"]
+countingOptions = ["--day-count", "--count-ends", "--count-to", "--round"]
+
+
+given :: String -> Args -> Bool
+given name a = isJust (lookup name (valued a))
+
+
+choice :: String -> [(String, b)] -> Args -> Maybe b
+choice name words' a = lookup name (valued a) >>= (`lookup` words')
+
+
+dueDateRule :: Args -> Maybe DueDateRule
+dueDateRule a =
+    DueDateRule
+        <$> day "--first" a
+        <*> choice "--due" [("same-day", SameDayOfMonth), ("month-end", EndOfMonth)] a
+        <*> number "--every" a
+        <*> number "--times" a
+        <*> choice
+            "--holiday"
+            [ ("keep", KeepDueDate)
+            , ("previous", PreviousBusinessDay)
+            , ("next", NextBusinessDay)
+            , ("next-in-month", NextBusinessDayInMonth)
+            ]
+            a
+
+
+-- | 利息の数え方と端数処理。両端の数え方と休日で動いた期日の扱いは、日割だけが持つ。
+counting :: Args -> Maybe (DayCount, RoundingMethod)
+counting a = do
+    count <-
+        lookup "--day-count" (valued a) >>= \case
+            "365" -> daily Over365
+            "actual" -> daily OverActualYear
+            "monthly-365" -> monthly Over365
+            "monthly-actual" -> monthly OverActualYear
+            _ -> Nothing
+    roundingMethod <-
+        choice "--round" [("down", Down), ("up", Up), ("half-up", HalfUp), ("half-even", HalfEven)] a
+    pure (count, roundingMethod)
+    where
+        daily basis =
+            Daily basis
+                <$> choice
+                    "--count-ends"
+                    [ ("first", ExcludeLastDay)
+                    , ("last", ExcludeFirstDay)
+                    , ("both", IncludeBothDays)
+                    , ("neither", ExcludeBothDays)
+                    ]
+                    a
+                <*> choice "--count-to" [("original", CountToOriginalDate), ("moved", CountToMovedDate)] a
+        monthly basis = Monthly basis <$ guard (not (given "--count-ends" a || given "--count-to" a))
+
+
+repaymentOf :: String -> Maybe RepaymentInput
+repaymentOf word = case break (== ':') word of
+    ("level", ':' : amount) -> LevelPaymentOf <$> readMaybe amount
+    ("principal", ':' : amount) -> LevelPrincipalOf <$> readMaybe amount
+    ("maturity", "") -> Just PrincipalAtMaturity
+    _ -> Nothing
+
+
+-- | 年利率（%）。小数をそのままの値で読む（浮動小数点数を通さない）。
+percentage :: String -> Maybe Rational
+percentage word = case break (== '.') word of
+    (whole, "") | digits whole -> (% 100) <$> readMaybe whole
+    (whole, '.' : decimals)
+        | digits whole && digits decimals ->
+            (% (100 * 10 ^ length decimals)) <$> readMaybe (whole <> decimals)
+    _ -> Nothing
+    where
+        digits part = not (null part) && all isDigit part

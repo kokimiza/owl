@@ -23,6 +23,7 @@ import Interface.Cli (Invocation (..), parseCommand)
 import Interface.Controller.Book.Listing (runListing)
 import Interface.Controller.Book.Operate (runOperation)
 import Interface.Controller.Book.Status (runStatus)
+import Interface.Controller.Contract.Manage (runContracts)
 import Interface.Controller.Deadline.Manage (runDeadlines)
 import Interface.Controller.Evidence.Originals (runOriginals)
 import Interface.Controller.History.Manage (runHistory)
@@ -55,6 +56,7 @@ withCommandsIn request body = withTempDir \dir -> do
             Right (subject, Operate book operation) -> runOperation English subject keys testPeer book operation
             Right (_, ReadBook book wanted) -> runListing English keys testPeer book wanted
             Right (_, StatusBook book period) -> runStatus English keys testPeer book period
+            Right (subject, Contracts book action) -> runContracts English subject keys testPeer book action
             Right (subject, Deadlines book action) -> runDeadlines English subject keys testPeer book action
             Right (subject, HistoryBook book action) -> runHistory English subject keys testPeer book action
             Right (subject, RedactBook book action) -> runRedaction English subject keys testPeer book action

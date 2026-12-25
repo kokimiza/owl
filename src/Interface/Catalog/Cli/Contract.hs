@@ -11,6 +11,9 @@ module Interface.Catalog.Cli.Contract
     , notFoundText
     , terminatedText
     , unlinkedText
+    , termsAgreedText
+    , termsAmendedText
+    , prepaidText
     )
 where
 
@@ -55,3 +58,15 @@ terminatedText lang p0 = terminated (localeOf lang) p0
 
 unlinkedText :: Language -> Text -> Text
 unlinkedText lang p0 = unlinked (localeOf lang) p0
+
+
+termsAgreedText :: Language -> Text -> Text
+termsAgreedText lang p0 = termsAgreed (localeOf lang) p0
+
+
+termsAmendedText :: Language -> Text -> Text
+termsAmendedText lang p0 = termsAmended (localeOf lang) p0
+
+
+prepaidText :: Language -> Text -> Text
+prepaidText lang p0 = prepaid (localeOf lang) p0
