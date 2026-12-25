@@ -613,6 +613,13 @@ library
         Infrastructure.OpenBook.Actor
         Infrastructure.OpenBook.Session
         Infrastructure.Originals
+        Infrastructure.Originals.Operation
+        Infrastructure.Originals.Provider
+        Infrastructure.Originals.Read
+        Infrastructure.Originals.Import
+        Infrastructure.Originals.Verify
+        Infrastructure.Originals.Redact
+        Infrastructure.Originals.Export
         Infrastructure.ExportFile
         Infrastructure.Storage.Discovery
         Infrastructure.Storage.Local
