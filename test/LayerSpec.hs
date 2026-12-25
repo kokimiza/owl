@@ -70,7 +70,8 @@ layers =
 -}
 aggregates :: [(String, [String])]
 aggregates =
-    [ ("Domain.Asset", [])
+    [ ("Domain.Assessment", [])
+    , ("Domain.Asset", [])
     , ("Domain.Book.Account", [])
     , ("Domain.Closing", [])
     , ("Domain.Contract.Schedule", [])

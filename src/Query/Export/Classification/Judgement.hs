@@ -9,20 +9,22 @@ import Query.Export.Classification.Field
 
 judgementFields :: [TypeFields]
 judgementFields =
-    [ shown "Domain.Assessment.AffectedPeriod" ["affectedPeriod", "closedBy", "reportedIn"]
-    , shown "Domain.Assessment.Answer" ["No", "Undetermined", "Yes"]
-    , shown "Domain.Assessment.Assessment" ["Assessment"]
-    , shown "Domain.Assessment.AssessmentContent" ["ErrorContent", "MaterialityContent"]
-    , shown "Domain.Assessment.AssessmentState" ["AssessmentState"]
-    , shown "Domain.Assessment.AssessmentStatus" ["Confirmed", "Proposed", "Superseded", "Withdrawn"]
+    [ shown "Domain.Assessment.Entity.AffectedPeriod" ["affectedPeriod", "closedBy", "reportedIn"]
+    , shown "Domain.Assessment.Entity.Answer" ["No", "Undetermined", "Yes"]
+    , shown "Domain.Assessment.Entity.Assessment" ["Assessment"]
+    , shown "Domain.Assessment.Entity.AssessmentContent" ["ErrorContent", "MaterialityContent"]
+    , shown "Domain.Assessment.State.AssessmentState" ["AssessmentState"]
     , shown
-        "Domain.Assessment.ErrorConclusion"
+        "Domain.Assessment.Entity.AssessmentStatus"
+        ["Confirmed", "Proposed", "Superseded", "Withdrawn"]
+    , shown
+        "Domain.Assessment.Entity.ErrorConclusion"
         [ "CurrentPeriodError"
         , "NotAnError"
         , "PriorPeriodError"
         ]
     , shown
-        "Domain.Assessment.FactorKind"
+        "Domain.Assessment.Entity.FactorKind"
         [ "AffectsUsersDecisions"
         , "ChangesTrend"
         , "EarningsManagement"
@@ -32,10 +34,10 @@ judgementFields =
         , "RelatedParty"
         , "TurnsProfitIntoLoss"
         ]
-    , shown "Domain.Assessment.Materiality" ["Material", "NotMaterial"]
-    , shown "Domain.Assessment.Measure" ["Measure"]
-    , shown "Domain.Assessment.QualitativeFactor" ["QualitativeFactor"]
-    , shown "Domain.Assessment.ReportStage" ["Approved", "Finalized", "Issued"]
+    , shown "Domain.Assessment.Entity.Materiality" ["Material", "NotMaterial"]
+    , shown "Domain.Assessment.Entity.Measure" ["Measure"]
+    , shown "Domain.Assessment.Entity.QualitativeFactor" ["QualitativeFactor"]
+    , shown "Domain.Assessment.Entity.ReportStage" ["Approved", "Finalized", "Issued"]
     , shown
         "Domain.Decision.Record.AccountingDecision"
         [ "appliedPolicy"
