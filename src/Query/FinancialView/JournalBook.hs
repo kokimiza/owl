@@ -12,7 +12,7 @@ where
 
 import Data.Containers.ListUtils (nubOrd)
 import Data.List (sortOn)
-import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
@@ -53,11 +53,11 @@ import Domain.Management
     )
 import Domain.Management.Tags
     ( LineTax (..)
-    , TaxTreatment (..)
     , tagDepartment
     , tagOffice
     , tagTax
     , taxAmountOf
+    , taxRateOf
     )
 import Domain.Master.Office (findOffice, officeContent, officeName)
 import Domain.Reporting (ReportBasis (..))
@@ -95,7 +95,8 @@ data JournalBookRow = JournalBookRow {
     , bookDebitLines :: [BookLine]
     , bookCreditLines :: [BookLine]
     , bookCounterpartyNames :: [Text]
-    , bookTaxTreatments :: [TaxTreatment]
+    , bookRepresentativeTaxes :: [LineTax]
+    -- ^ 取引を代表する税区分。なければ空。
     , bookEvidenceCount :: Int
     , bookEvidenceIds :: [EvidenceId]
     , bookWaived :: Bool
@@ -154,8 +155,8 @@ journalBook state = map rowOf (allEntries state)
                 [bookLineOf state entry line | line <- journalLines entry, lineSide line == Debit]
                 [bookLineOf state entry line | line <- journalLines entry, lineSide line == Credit]
                 (nubOrd (mapMaybe (counterpartyNameOf state) (journalLines entry)))
-                ( nubOrd
-                    [ lineTaxTreatment tax
+                ( representativeTaxes
+                    [ tax
                     | line <- journalLines entry
                     , Just tax <- [tagTax (effectiveTags (bookManagement state) entry line)]
                     ]
@@ -170,6 +171,15 @@ journalBook state = map rowOf (allEntries state)
             where
                 evidence = evidenceOf entry
                 attached = attachedTo evidence
+
+
+{- | 取引を代表する税区分。課税の明細があれば、そのすべて。なければ、設定した区分の最初の一つ。
+現金・売掛金などの対象外の明細を先に拾って、課税の取引を対象外と見せない。
+-}
+representativeTaxes :: [LineTax] -> [LineTax]
+representativeTaxes taxes = case filter (isJust . taxRateOf . lineTaxTreatment) taxes of
+    [] -> take 1 taxes
+    taxable -> nubOrd taxable
 
 
 -- | 摘要・科目・取引先・部門・日付への部分一致（英字の大小は区別しない）。

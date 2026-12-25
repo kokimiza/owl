@@ -12,8 +12,7 @@ module Interface.Presenter.Journal.JournalList
     )
 where
 
-import Data.Containers.ListUtils (nubOrd)
-import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 
 import Data.Text qualified as T
@@ -21,7 +20,6 @@ import Data.Text qualified as T
 import Application.Port.Resolve.Reference (displayEntryIn)
 import Domain.Book (BookState, bookLedger)
 import Domain.Ledger.Journal (EntryStatus (..), Origin (..))
-import Domain.Management.Tags (LineTax (..), TaxTreatment (..))
 import Domain.Shared.Text (isBlank)
 import Interface.Catalog.Journal.JournalList
 import Interface.Catalog.Keys (hintParts, journalKeys)
@@ -112,29 +110,9 @@ toView lang state row =
         joined values
             | null values = say NoValue
             | otherwise = T.intercalate (say JoinedSeparator) values
-        -- 一覧の税区分は取引を代表する課税明細のもの。現金・売掛金などの
-        -- 対象外明細を先に拾って「未設定／対象外」にしない。課税がなければ
-        -- 設定済みの区分、どれもなければ未設定。
-        taxLabel =
-            let
-                taxes =
-                    nubOrd
-                        ( mapMaybe
-                            bookLineTax
-                            (bookDebitLines row <> bookCreditLines row)
-                        )
-                taxable =
-                    [ tax
-                    | tax <- taxes
-                    , lineTaxTreatment tax `elem` [Taxable10, Taxable8]
-                    ]
-            in
-                case taxable <> taxes of
-                    [] -> taxText lang Nothing
-                    representative : _ ->
-                        T.intercalate
-                            (say JoinedSeparator)
-                            (map (taxText lang . Just) (nubOrd (representative : taxable)))
+        taxLabel = case bookRepresentativeTaxes row of
+            [] -> taxText lang Nothing
+            taxes -> T.intercalate (say JoinedSeparator) (map (taxText lang . Just) taxes)
         evidenceLabel
             | bookEvidenceCount row > 0 = say (EvidenceCount (bookEvidenceCount row))
             | bookWaived row = say EvidenceWaived
