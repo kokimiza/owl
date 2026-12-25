@@ -26,11 +26,11 @@ import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Domain.Book
+import Domain.Book.Account (deriveSubtree)
 import Domain.Shared.Id (Id, Kind (..))
 import Domain.Shared.Money (minor)
 import Domain.Shared.Reason (reasonToText)
 import Domain.Shared.Ref (EntityRef (..))
-import Query.Export (accountWithDescendants)
 import Query.Traceability
 
 import Domain.Assessment qualified as Assessment
@@ -77,7 +77,7 @@ findRecords wanted projection =
     where
         state = projectionState projection
         kinds = Set.fromList (if null (filterKinds wanted) then searchableKinds else filterKinds wanted)
-        accounts = accountWithDescendants state <$> filterAccount wanted
+        accounts = (`deriveSubtree` bookChart state) <$> filterAccount wanted
         matches s =
             summaryKind s `Set.member` kinds
                 && maybe True (\from -> maybe False (>= from) (summaryDate s)) (filterFrom wanted)

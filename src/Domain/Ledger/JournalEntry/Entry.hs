@@ -21,6 +21,8 @@ module Domain.Ledger.JournalEntry.Entry
     , debitTotal
     , sideTotal
     , validateBalance
+    , isBalanced
+    , isCorrective
     , isActive
     , hasSameEffect
     , takesBack
@@ -33,6 +35,7 @@ where
 import Data.Data (Data)
 import Data.List (sort)
 import Data.Map.Strict (Map)
+import Data.Maybe (isJust)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
@@ -191,6 +194,22 @@ validateBalance e =
     where
         noDebit = not (any ((== Debit) . lineSide) (journalLines e))
         noCredit = not (any ((== Credit) . lineSide) (journalLines e))
+
+
+isBalanced :: JournalEntry -> Bool
+isBalanced = null . validateBalance
+
+
+{- | 訂正・取消に関わる仕訳か：ほかの仕訳を取り消す・訂正する・差額を直すもの（6.8.4）と、取り消されたもの。
+期首の取崩し（'ScheduledReversalOf'）は誤りを正すものではないので含まない。
+-}
+isCorrective :: JournalEntry -> Bool
+isCorrective e =
+    isJust (reversedBy e) || case origin e of
+        ReversalOf _ _ -> True
+        CorrectionOf {} -> True
+        AdjustmentOf _ _ -> True
+        _ -> False
 
 
 -- | 会計上の効果を持つ確定仕訳か（取り消されておらず、反対仕訳でもない）。

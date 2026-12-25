@@ -11,6 +11,7 @@ module Domain.Preservation.Compliance
     , Problem (..)
     , Finding (..)
     , ComplianceResult (..)
+    , isUnresolvedResult
     , ComplianceInput (..)
     , assessCompliance
     , ComplianceAssessment (..)
@@ -143,6 +144,17 @@ data ComplianceResult
     | NeedsReview
     | NotEvaluated
     deriving stock (Bounded, Data, Enum, Eq, Generic, Show)
+
+
+-- | 利用者の対応か確認が残っている結果か。適合と、義務の対象外だけが残らない。
+isUnresolvedResult :: ComplianceResult -> Bool
+isUnresolvedResult = \case
+    Compliant -> False
+    NotApplicable -> False
+    PartiallyCompliant -> True
+    NonCompliant -> True
+    NeedsReview -> True
+    NotEvaluated -> True
 
 
 -- | 評価の入力（他の集約から集めた事実）。

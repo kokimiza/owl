@@ -49,6 +49,8 @@ module Domain.Evidence
     , extractedFields
     , fieldConfirmations
     , readField
+    , isUnconfirmed
+    , awaitsConfirmation
     , LinkStatus (..)
     , EvidenceLink
     , linkId

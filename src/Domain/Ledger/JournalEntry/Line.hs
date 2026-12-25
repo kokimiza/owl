@@ -25,6 +25,7 @@ module Domain.Ledger.JournalEntry.Line
     , lineSubaccount
     , lineTags
     , toLine
+    , amountOn
     , signedAmount
     )
 where
@@ -192,5 +193,13 @@ toLine n li =
         (liTags li)
 
 
+-- | その側を正とした、符号付きの金額。
+amountOn :: Side -> JournalLine -> Integer
+amountOn side l = if lineSide l == side then amount else negate amount
+    where
+        amount = minor (toMoney (lineAmount l))
+
+
+-- | 借方を正とした、符号付きの金額。
 signedAmount :: JournalLine -> Integer
-signedAmount l = let n = minor (toMoney (lineAmount l)) in if lineSide l == Debit then n else negate n
+signedAmount = amountOn Debit

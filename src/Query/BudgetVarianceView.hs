@@ -42,6 +42,7 @@ import Domain.Book.Account
     , findAccount
     , name
     )
+import Domain.Ledger.Journal (amountOn)
 import Domain.Ledger.JournalEntry
     ( JournalLine
     , accountingDate
@@ -49,8 +50,6 @@ import Domain.Ledger.JournalEntry
     , findPostedEntries
     , journalLines
     , lineAccount
-    , lineAmount
-    , lineSide
     )
 import Domain.Management
     ( BudgetCellKey (..)
@@ -78,7 +77,7 @@ import Domain.Management.Tags
     )
 import Domain.Master.Office (findOffice, officeContent, officeName)
 import Domain.Period.FiscalYear (FiscalYearId (..))
-import Domain.Shared.Money (minor, toMoney)
+import Domain.Shared.Money (minor)
 
 
 -- | 差異の好ましさ。区分で向きが決まらないものは中立とする。
@@ -347,12 +346,7 @@ dimensionLabels state tags =
 -}
 normalSideAmount :: BookState -> JournalLine -> Integer
 normalSideAmount state line =
-    let
-        amount = minor (toMoney (lineAmount line))
-        normalSide =
-            maybe Debit deriveNormalSide (findAccount (lineAccount line) (bookChart state))
-    in
-        if lineSide line == normalSide then amount else negate amount
+    amountOn (maybe Debit deriveNormalSide (findAccount (lineAccount line) (bookChart state))) line
 
 
 actualByCell :: BookState -> Bool -> Map BudgetCellKey Integer

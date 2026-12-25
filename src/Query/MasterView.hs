@@ -46,16 +46,16 @@ import Domain.Book.Account
     , Side (..)
     , SubaccountId
     , SubaccountRequirement
+    , deriveNormalBalance
     , deriveNormalSide
     )
+import Domain.Ledger.Journal (signedAmount)
 import Domain.Ledger.JournalEntry
     ( accountingDate
     , findPostedEntries
     , isActive
     , journalLines
     , lineAccount
-    , lineAmount
-    , lineSide
     , lineSubaccount
     , lineTags
     )
@@ -150,11 +150,7 @@ chartViewWithBalances asOf state =
         subBalances =
             Map.fromListWith
                 (+)
-                [ ( subaccount
-                  , case lineSide line of
-                        Debit -> minor (toMoney (lineAmount line))
-                        Credit -> negate (minor (toMoney (lineAmount line)))
-                  )
+                [ (subaccount, signedAmount line)
                 | (_, line) <- posted
                 , Just subaccount <- [lineSubaccount line]
                 ]
@@ -212,10 +208,7 @@ chartViewOf balances subBalances taxByAccount taxBySubaccount chart =
                 SubaccountRow
                 (Account.subaccountStatus sub == Active)
                 (Just (Account.code owner))
-                ( case deriveNormalSide owner of
-                    Debit -> debitPositive
-                    Credit -> negate debitPositive
-                )
+                (deriveNormalBalance owner debitPositive 0)
                 (Just (deriveNormalSide owner))
                 (Map.lookup (Account.subaccountId sub) taxBySubaccount)
                 (Account.name owner)

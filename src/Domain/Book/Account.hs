@@ -35,6 +35,8 @@ module Domain.Book.Account
     , SubaccountRequirement (..)
     , findSubaccount
     , deriveNormalSide
+    , deriveNormalBalance
+    , deriveSubtree
     , ChartState
     , emptyChart
     , findAccount
@@ -55,10 +57,12 @@ where
 import Data.Data (Data)
 import Data.Foldable (find, traverse_)
 import Data.Map.Strict (Map)
+import Data.Set (Set)
 import Data.Text (Text)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Domain.Management.Tags (Axis, AxisRequirement (..))
@@ -267,12 +271,33 @@ derivePostability i chart = case findAccount i chart of
         | otherwise -> Postable
 
 
+-- | 借方・貸方の合計から、通常残高側を正とした残高を求める。
+deriveNormalBalance :: Account -> Integer -> Integer -> Integer
+deriveNormalBalance a debit credit = case deriveNormalSide a of
+    Debit -> debit - credit
+    Credit -> credit - debit
+
+
 isActive :: Account -> Bool
 isActive a = status a == Active
 
 
 findChildren :: AccountId -> ChartState -> [Account]
 findChildren i (ChartState m) = filter ((== Just i) . parent) (Map.elems m)
+
+
+-- | i 自身と、その子孫のすべて。
+deriveSubtree :: AccountId -> ChartState -> Set AccountId
+deriveSubtree root (ChartState m) = go (Set.singleton root) [root]
+    where
+        children = Map.fromListWith (<>) [(p, [accountId a]) | a <- Map.elems m, Just p <- [parent a]]
+        go seen = \case
+            [] -> seen
+            next : rest ->
+                let
+                    fresh = filter (`Set.notMember` seen) (Map.findWithDefault [] next children)
+                in
+                    go (foldr Set.insert seen fresh) (rest <> fresh)
 
 
 -- | i 自身と、その祖先を根まで。

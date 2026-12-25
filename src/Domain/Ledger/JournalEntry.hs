@@ -61,6 +61,8 @@ module Domain.Ledger.JournalEntry
     , debitTotal
     , creditTotal
     , validateBalance
+    , isBalanced
+    , isCorrective
     , isActive
     , hasSameEffect
     , netEffect
@@ -75,6 +77,7 @@ module Domain.Ledger.JournalEntry
     , findLineById
     , findActiveEntries
     , findPostedEntries
+    , amountOn
     , signedAmount
     , findDraftEntries
     , deriveNetByAccount

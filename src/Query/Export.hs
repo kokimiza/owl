@@ -34,7 +34,6 @@ module Query.Export
     , parseAdvisorDocument
     , advisorExport
     , statementTables
-    , accountWithDescendants
     , needsReviewItems
     )
 where
@@ -109,7 +108,9 @@ import Domain.Book.Account
     , accountType
     , code
     , contra
+    , deriveNormalBalance
     , deriveNormalSide
+    , deriveSubtree
     , findAccount
     , findAllAccounts
     , findSubaccount
@@ -160,6 +161,7 @@ import Domain.Evidence
     , artifactMediaType
     , artifactOriginalName
     , artifactSize
+    , awaitsConfirmation
     , contentHash
     , documentKindCode
     , evidenceCounterparty
@@ -183,12 +185,15 @@ import Domain.Ledger.Journal
     , Origin (..)
     , PostingKey (..)
     , accountingDate
+    , amountOn
     , description
     , entryId
     , entryKind
     , entryStatus
     , findDraftEntries
     , findPostedEntries
+    , isBalanced
+    , isCorrective
     , journalLines
     , lineAccount
     , lineAmount
@@ -202,6 +207,7 @@ import Domain.Ledger.Journal
     , origin
     , postingKey
     , reversedBy
+    , signedAmount
     )
 import Domain.LegalRule
     ( Condition (..)
@@ -275,6 +281,7 @@ import Domain.Preservation
     , obligationRetention
     , obligationStatus
     )
+import Domain.Preservation.Compliance (isUnresolvedResult)
 import Domain.Preservation.Retention
     ( RetentionComponent (..)
     , RetentionResult (..)
@@ -616,25 +623,6 @@ tableOf columns rows =
             _ -> ValueNull
 
 
--- | 科目とその子孫（科目フィルタは集計科目で絞れるようにする）。
-accountWithDescendants :: BookState -> AccountId -> Set AccountId
-accountWithDescendants state root = go (Set.singleton root) [root]
-    where
-        children =
-            Map.fromListWith
-                (<>)
-                [ (p, [accountId account])
-                | account <- findAllAccounts (bookChart state)
-                , Just p <- [parent account]
-                ]
-        go seen [] = seen
-        go seen (next : rest) =
-            let
-                fresh = [child | child <- Map.findWithDefault [] next children, Set.notMember child seen]
-            in
-                go (foldr Set.insert seen fresh) (rest <> fresh)
-
-
 -- 仕訳（FR-EXP-002） ---------------------------------------------------------
 
 journalColumns :: [(Text, Text)]
@@ -718,7 +706,7 @@ journalRows scope state =
                 ]
         accounts = case scopeAccount scope of
             Nothing -> Nothing
-            Just root -> Just (accountWithDescendants state root)
+            Just root -> Just (deriveSubtree root (bookChart state))
         evidenceBySubject =
             Map.fromListWith
                 (<>)
@@ -1223,7 +1211,7 @@ reportValue scope state report =
                 (flattenFigure wantedAccounts state report Nothing 0)
                 (statementFigures statement)
         wantedAccounts =
-            accountWithDescendants state <$> scopeAccount scope
+            (`deriveSubtree` bookChart state) <$> scopeAccount scope
         basisCode = \case
             PostedOnly -> "posted-only"
             IncludingDrafts -> "including-drafts"
@@ -2673,17 +2661,10 @@ correctionEntries scope state =
         [ entry
         | entry <- findPostedEntries ledger <> findDraftEntries ledger
         , inRange scope (accountingDate entry)
-        , isCorrection entry
+        , isCorrective entry
         ]
     where
         ledger = bookLedger state
-        isCorrection entry =
-            isJust (reversedBy entry)
-                || case origin entry of
-                    ReversalOf _ _ -> True
-                    CorrectionOf _ _ _ -> True
-                    AdjustmentOf _ _ -> True
-                    _ -> False
 
 
 correctionsValue :: ExportScope -> BookState -> ExportValue
@@ -2774,7 +2755,7 @@ needsReviewItems scope state =
                 (idText (complianceId assessment))
                 (complianceResultCode (complianceResult assessment))
             | assessment <- allComplianceAssessments (bookPreservation state)
-            , complianceResult assessment `elem` [NeedsReview, NotEvaluated, PartiallyCompliant, NonCompliant]
+            , isUnresolvedResult (complianceResult assessment)
             ]
         draftReviews =
             [ item "draft-journal" (idText (entryId entry)) "draft-not-posted"
@@ -2784,15 +2765,8 @@ needsReviewItems scope state =
         evidenceReviews =
             [ item "evidence" (idText (evidenceId evidence)) "unconfirmed-fields"
             | evidence <- findAllEvidence (bookEvidence state)
-            , unconfirmed evidence
+            , awaitsConfirmation evidence
             ]
-        unconfirmed evidence =
-            isUnconfirmed (readField dfTransactionDate evidence)
-                || isUnconfirmed (readField dfAmount evidence)
-                || isUnconfirmed (readField dfCounterpartyName evidence)
-        isUnconfirmed = \case
-            UnconfirmedValue _ -> True
-            _ -> False
         ruleReviews =
             [ item
                 "legal-rule"
@@ -2841,17 +2815,7 @@ hledgerExport scope state = do
                 | entry <- findPostedEntries (bookLedger state) <> findDraftEntries (bookLedger state)
                 , inRange scope (accountingDate entry)
                 ]
-        (included, excluded) = partition balanced candidates
-        balanced entry =
-            sum
-                [ signedAmount line
-                | line <- journalLines entry
-                ]
-                == 0
-                && not (null (journalLines entry))
-        signedAmount line = case lineSide line of
-            Debit -> minor (toMoney (lineAmount line))
-            Credit -> negate (minor (toMoney (lineAmount line)))
+        (included, excluded) = partition isBalanced candidates
         header =
             [ "; owl export hledger: a copy of the OWL ledger, not the original (FR-INT-003)"
             , "; plaintext, not encrypted. Amounts are signed minor units (JPY = yen); debit is positive."
@@ -2916,9 +2880,7 @@ hledgerPosting state _entry line = do
                     <> maybe [] (\sub -> [hledgerAccountComponent (subaccountName sub)]) subaccount
                 )
         amount = toMoney (lineAmount line)
-        signed = case lineSide line of
-            Debit -> minor amount
-            Credit -> negate (minor amount)
+        signed = signedAmount line
         comment =
             T.concat
                 [ maybe
@@ -3036,13 +2998,7 @@ beancountExport scope state = do
                 | entry <- findPostedEntries (bookLedger state) <> findDraftEntries (bookLedger state)
                 , inRange scope (accountingDate entry)
                 ]
-        (included, excluded) = partition balanced candidates
-        balanced entry =
-            sum [signedAmount line | line <- journalLines entry] == 0
-                && not (null (journalLines entry))
-        signedAmount line = case lineSide line of
-            Debit -> minor (toMoney (lineAmount line))
-            Credit -> negate (minor (toMoney (lineAmount line)))
+        (included, excluded) = partition isBalanced candidates
         header =
             [ "; owl export beancount: a copy of the OWL ledger, not the original (FR-INT-003)"
             , "; plaintext, not encrypted. Amounts are signed minor units (JPY = yen); debit is positive."
@@ -3139,9 +3095,7 @@ beancountPosting state line = do
                 (findCounterparty counterpartyId' (bookCounterparties state))
     let
         amount = toMoney (lineAmount line)
-        signed = case lineSide line of
-            Debit -> minor amount
-            Credit -> negate (minor amount)
+        signed = signedAmount line
     pure $
         [ "  "
             <> beancountAccountName account
@@ -3416,9 +3370,7 @@ advisorFigures scope document state = case document of
             ]
         openingOf account = case Map.lookup (accountId account) openingTotals of
             Nothing -> 0
-            Just (debit, credit, _) -> case deriveNormalSide account of
-                Debit -> debit - credit
-                Credit -> credit - debit
+            Just (debit, credit, _) -> deriveNormalBalance account debit credit
         -- 欄の対応は、様式が対象とする 1 年分（1 月 1 日から 12 月 31 日）の範囲でだけ付ける
         formFieldOf account
             | document == AdvisorAccountBreakdown =
@@ -3444,15 +3396,11 @@ advisorFigures scope document state = case document of
         -- 利益は純資産の科目に記録されないため、貸借を合わせる派生の行として示す
         profitOf entries =
             sum
-                [ case lineSide line of
-                    Credit -> amount
-                    Debit -> negate amount
+                [ amountOn Credit line
                 | entry <- entries
                 , line <- journalLines entry
                 , Just account <- [findAccount (lineAccount line) (bookChart state)]
                 , accountType account `elem` [Income, Account.Expense]
-                , let
-                    amount = minor (toMoney (lineAmount line))
                 ]
         retainedEarnings = profitOf (filter beforeScope posted)
         currentProfit = profitOf (filter inScope posted)
@@ -3503,9 +3451,7 @@ advisorFigures scope document state = case document of
                        , equityChangeFigure "derived:current-profit" "当期純利益" 0 currentProfit
                        ]
                     <> equityChangeDetails
-        normalOf account (debit, credit, _) = case deriveNormalSide account of
-            Debit -> debit - credit
-            Credit -> credit - debit
+        normalOf account (debit, credit, _) = deriveNormalBalance account debit credit
         equityChangeFigure :: Text -> Text -> Integer -> Integer -> ExportValue
         equityChangeFigure key label opening closing =
             ValueObject
@@ -3579,19 +3525,10 @@ advisorFigures scope document state = case document of
             Map.elems $
                 Map.fromListWith
                     (\(a, x) (_, y) -> (a, x + y))
-                    [ ( accountId account
-                      ,
-                          ( account
-                          , case lineSide line of
-                                Credit -> amount
-                                Debit -> negate amount
-                          )
-                      )
+                    [ (accountId account, (account, amountOn Credit line))
                     | line <- journalLines entry
                     , Just account <- [findAccount (lineAccount line) (bookChart state)]
                     , accountType account == Equity
-                    , let
-                        amount = minor (toMoney (lineAmount line))
                     ]
         consumptionFigures =
             [ ValueObject
@@ -3779,9 +3716,7 @@ figureValue formField opening account (debit, credit, lineCount) entryIds =
         ]
     where
         normalSide = deriveNormalSide account
-        normalBalance = case normalSide of
-            Debit -> debit - credit
-            Credit -> credit - debit
+        normalBalance = deriveNormalBalance account debit credit
 
 
 accountTypeLabel :: AccountType -> Text
@@ -3911,9 +3846,7 @@ statementTables scope state = do
                         step (balance, rows) (entry, line) =
                             let
                                 amount = minor (toMoney (lineAmount line))
-                                delta =
-                                    if lineSide line == normal then amount else negate amount
-                                balance' = balance + delta
+                                balance' = balance + amountOn normal line
                                 counterpartyLabel = do
                                     counterpartyId' <- lineCounterparty line
                                     counterparty <-
@@ -4014,15 +3947,11 @@ statementTables scope state = do
                 beforeScope entry = all (accountingDate entry <) (scopeFrom scope)
                 profitOf entries =
                     sum
-                        [ case lineSide line of
-                            Credit -> amount
-                            Debit -> negate amount
+                        [ amountOn Credit line
                         | entry <- entries
                         , line <- journalLines entry
                         , Just account <- [findAccount (lineAccount line) (bookChart state)]
                         , accountType account `elem` [Income, Account.Expense]
-                        , let
-                            amount = minor (toMoney (lineAmount line))
                         ]
                 derivedRow label amount =
                     ValueObject
@@ -4045,12 +3974,7 @@ statementTables scope state = do
                 ,
                     ( "amount_yen"
                     , text
-                        ( T.show
-                            ( case normal of
-                                Debit -> debit - credit
-                                Credit -> credit - debit
-                            )
-                        )
+                        (T.show (deriveNormalBalance account debit credit))
                     )
                 , ("debit_total_yen", text (T.show debit))
                 , ("credit_total_yen", text (T.show credit))

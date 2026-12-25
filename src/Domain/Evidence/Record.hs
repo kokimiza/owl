@@ -16,6 +16,8 @@ module Domain.Evidence.Record
     , extractedFields
     , fieldConfirmations
     , readField
+    , isUnconfirmed
+    , awaitsConfirmation
     , evidenceStatus
     )
 where
@@ -113,6 +115,25 @@ readField :: (DocumentFields -> Maybe a) -> Evidence -> FieldReading a
 readField field e = case storedConfirmations e of
     latest : _ -> maybe NotRecorded ConfirmedValue (field latest)
     [] -> maybe NotRecorded UnconfirmedValue (storedExtracted e >>= field)
+
+
+isUnconfirmed :: FieldReading a -> Bool
+isUnconfirmed = \case
+    UnconfirmedValue _ -> True
+    ConfirmedValue _ -> False
+    NotRecorded -> False
+
+
+{- | 集計と検索に使う記載事項（取引年月日・金額・取引先）に、利用者が確認していない抽出値が残っているか。
+置き換えた・取り下げた証憑は、確認する意味がないので問わない。
+-}
+awaitsConfirmation :: Evidence -> Bool
+awaitsConfirmation e =
+    evidenceStatus e == Current
+        && ( isUnconfirmed (readField dfTransactionDate e)
+                || isUnconfirmed (readField dfAmount e)
+                || isUnconfirmed (readField dfCounterpartyName e)
+           )
 
 
 evidenceStatus :: Evidence -> EvidenceStatus

@@ -170,6 +170,9 @@ isComplete g = and [withRules g, withAnswers g, freshCheck g, withTamper g, with
 
 spec :: Spec
 spec = do
+    it "適合と対象外のほかは、対応か確認が残っている結果として扱う（不確かなものを正常にしない）" $
+        [r | r <- [minBound .. maxBound], not (isUnresolvedResult r)] `shouldBe` [Compliant, NotApplicable]
+
     set <- runIO bundledRules
     profile <- runIO (individualProfile 2026)
     obligation <- runIO (activeObligation set profile)

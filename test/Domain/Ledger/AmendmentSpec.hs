@@ -72,6 +72,27 @@ spec = do
                     (adjustment (eid 1) 1 less100k {diLines = [line payable Debit 100000, line equipment Credit 99999]})
                 )
                 `shouldRejectWith` Unbalanced (yen 100000) (yen 99999)
+        it
+            "FR-COR-011 the entries that take part in a correction know it themselves, and a plain entry does not"
+            $ do
+                let
+                    correctives l = [entryId e | e <- findPostedEntries l, isCorrective e]
+                correctives (given (posted (eid 1) purchase)) `shouldBe` []
+                correctives adjusted `shouldBe` [eid 2]
+                -- 取り消された仕訳と、反対仕訳の両方
+                correctives (given (posted (eid 1) purchase <> [Reverse (eid 1) (eid 2) (day 2027 2 12) why]))
+                    `shouldMatchList` [eid 1, eid 2]
+        it "INV-001 amounts are signed towards the chosen side, and only a balanced entry is balanced" $ do
+            let
+                l = given (posted (eid 1) purchase)
+                entryLines = foldMap journalLines (findEntry (eid 1) l)
+            map (amountOn Credit) entryLines `shouldBe` map (negate . signedAmount) entryLines
+            sum (map signedAmount entryLines) `shouldBe` 0
+            [amountOn (lineSide x) x | x <- entryLines] `shouldSatisfy` \amounts -> not (null amounts) && all (> 0) amounts
+            isBalanced <$> findEntry (eid 1) l `shouldBe` Just True
+            let
+                unbalanced = given [CreateDraft (eid 1) purchase {diLines = [line equipment Debit 1, line payable Credit 2]}]
+            isBalanced <$> findEntry (eid 1) unbalanced `shouldBe` Just False
         it "K6 rejects an adjustment of an adjustment" $
             whenRun adjusted (Adjust (eid 3) (adjustment (eid 2) 2 less100k))
                 `shouldRejectWith` CannotAmendAdjustment (eid 2)

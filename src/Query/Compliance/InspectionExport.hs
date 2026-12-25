@@ -39,6 +39,7 @@ import Domain.Evidence
     , evidenceId
     , evidenceKind
     , findAllLinks
+    , isUnconfirmed
     , linkStatus
     , linkSubject
     , linkedEvidence
@@ -219,9 +220,6 @@ reviewReasonsOf _state (InspectionRow view _sources _file result) =
            ]
     where
         e = original view
-        isUnconfirmed = \case
-            UnconfirmedValue _ -> True
-            _ -> False
 
 
 -- | 証憑に関連付けられた仕訳と、その勘定科目（コード＋名前）。

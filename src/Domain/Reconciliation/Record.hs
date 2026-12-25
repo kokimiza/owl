@@ -27,7 +27,7 @@ import Domain.Reconciliation.Pair
 import Domain.Shared.Actor (Actor)
 import Domain.Shared.DateRange (DateRange)
 import Domain.Shared.Id
-import Domain.Shared.Money (Money (..), toMoney)
+import Domain.Shared.Money (Money (..), functionalMoney)
 
 import Domain.Ledger.Journal qualified as Journal
 
@@ -103,8 +103,4 @@ reconciliationJustifications = recJustifications
 
 
 signedLine :: Reconciliation -> Journal.JournalLine -> Money
-signedLine rec line
-    | Journal.lineSide line == recSide rec = value
-    | otherwise = value {minor = negate (minor value)}
-    where
-        value = toMoney (Journal.lineAmount line)
+signedLine rec = functionalMoney . Journal.amountOn (recSide rec)

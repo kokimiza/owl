@@ -70,6 +70,7 @@ import Domain.Book.Account
     , accountId
     , accountType
     , code
+    , deriveNormalBalance
     , deriveNormalSide
     , findAccount
     , findAllAccounts
@@ -97,6 +98,7 @@ import Domain.Evidence
     , LinkStatus (..)
     , TaxRateAmount (..)
     , WaiverStatus (..)
+    , awaitsConfirmation
     , documentKindCode
     , evidenceCounterparty
     , evidenceId
@@ -120,6 +122,7 @@ import Domain.Ledger.Journal
     , JournalLine
     , Origin (..)
     , accountingDate
+    , amountOn
     , creditTotal
     , debitTotal
     , description
@@ -139,6 +142,7 @@ import Domain.Ledger.Journal
     , lineSubaccount
     , origin
     , reversedBy
+    , signedAmount
     )
 import Domain.Management
     ( departmentContent
@@ -386,16 +390,15 @@ balanceRowOf state totals account =
         (name account)
         (accountType account)
         (depthOf state account)
-        normal
+        (deriveNormalSide account)
         (maybe mempty name (parent account >>= flip findAccount (bookChart state)))
         debit
         credit
-        (case normal of Debit -> debit - credit; Credit -> credit - debit)
+        (deriveNormalBalance account debit credit)
         (status account == Active)
         (postable account)
     where
         (debit, credit) = fromMaybe (0, 0) (Map.lookup (accountId account) totals)
-        normal = deriveNormalSide account
 
 
 -- | 試算表：転記科目の行（借方合計＝貸方合計）。残高零の科目も科目マスタとして残す。
@@ -473,8 +476,7 @@ generalLedger state = concatMap accountRows grouped
                 step running (entry, line) =
                     let
                         amount = minor (toMoney (lineAmount line))
-                        normal = maybe Debit deriveNormalSide (accountOf state line)
-                        delta = if lineSide line == normal then amount else negate amount
+                        delta = amountOn (maybe Debit deriveNormalSide (accountOf state line)) line
                         running' = running + delta
                         row =
                             LedgerRow
@@ -536,7 +538,7 @@ subledger state =
                 label
                 (if lineSide line == Debit then amount else 0)
                 (if lineSide line == Credit then amount else 0)
-                (case lineSide line of Debit -> amount; Credit -> negate amount)
+                (signedAmount line)
                 1
                 (Just (accountingDate entry))
             where
@@ -592,11 +594,9 @@ monthlyDashboard today state =
             ]
         signedFor types =
             sum
-                [ case lineSide line of Debit -> amount; Credit -> negate amount
+                [ signedAmount line
                 | (_, line) <- monthLines
                 , maybe False ((`elem` types) . accountType) (accountOf state line)
-                , let
-                    amount = minor (toMoney (lineAmount line))
                 ]
         sales = negate (signedFor [Income])
         expenses = signedFor [Expense]
@@ -673,10 +673,7 @@ pendingItems today state = drafts <> missingEvidence <> overdue <> unconfirmed
         unconfirmed =
             [ PendingRow PendingUnconfirmedEvidence Nothing mempty mempty 0 Nothing
             | evidence <- findAllEvidence (bookEvidence state)
-            , evidenceStatus evidence == Current
-            , case readField dfAmount evidence of
-                UnconfirmedValue _ -> True
-                _ -> False
+            , awaitsConfirmation evidence
             ]
 
 

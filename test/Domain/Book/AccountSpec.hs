@@ -2,6 +2,8 @@ module Domain.Book.AccountSpec (spec) where
 
 import Test.Hspec hiding (after)
 
+import Data.Set qualified as Set
+
 import Domain.Book.Account
 import Support.Fixtures
 
@@ -29,6 +31,20 @@ spec = do
         it "contra equity is debit" $ side ownerDraw `shouldBe` Just Debit
         it "income is credit" $ side sales `shouldBe` Just Credit
         it "expense is debit" $ side supplies `shouldBe` Just Debit
+
+    describe "deriveNormalBalance・deriveSubtree" $ do
+        it "通常残高側を正とし、控除科目では向きが反対になる" $ do
+            let
+                balance a = (\found -> deriveNormalBalance found 300 100) <$> findAccount a stdChart
+            balance bank `shouldBe` Just 200
+            balance accumDep `shouldBe` Just (-200)
+            balance sales `shouldBe` Just (-200)
+        it "科目自身と、孫までの子孫だけを含む" $ do
+            deriveSubtree supplies stdChart `shouldBe` Set.fromList [supplies]
+            let
+                expenses = deriveSubtree expensesRoot stdChart
+            expenses `shouldSatisfy` (Set.fromList [expensesRoot, sgaGroup, supplies] `Set.isSubsetOf`)
+            Set.member bank expenses `shouldBe` False
 
     describe "A2 子は親の accountType を継承する"
         $ it "leaf under PPE is an asset"

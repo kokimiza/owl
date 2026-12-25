@@ -320,6 +320,23 @@ spec = do
             run (registered <> [WithdrawEvidence (evd 2) why]) (SupersedeEvidence (evd 1) (evd 2) why)
                 `shouldRejectWith` NotCurrent (evd 2)
 
+    describe "awaitsConfirmation（確認していない抽出値）" $
+        it "FR-EVD-010 E6 抽出したままの記載事項を未確認とし、確認・取下げ・置換えの後は問わない" $ do
+            let
+                extracted = registered <> [RecordDocumentFields (evd 1) (fields 11000)]
+                waiting commands = map evidenceId (filter awaitsConfirmation (findAllEvidence (stateFrom commands)))
+            -- 記録がないことは、未確認とは別（もう一方の証憑には抽出値がない）
+            waiting extracted `shouldBe` [evd 1]
+            -- どれか一つの項目だけでも未確認
+            let
+                only found = waiting (registered <> [RecordDocumentFields (evd 1) found])
+            only noDocumentFields {dfAmount = Just (yen 1)} `shouldBe` [evd 1]
+            only noDocumentFields {dfTransactionDate = Just (day 2027 1 1)} `shouldBe` [evd 1]
+            only noDocumentFields {dfCounterpartyName = Just "機材商事"} `shouldBe` [evd 1]
+            waiting (extracted <> [ConfirmDocumentFields (evd 1) (fields 12100)]) `shouldBe` []
+            waiting (extracted <> [WithdrawEvidence (evd 1) why]) `shouldBe` []
+            waiting (extracted <> [SupersedeEvidence (evd 1) (evd 2) why]) `shouldBe` []
+
     describe "WithdrawEvidence（E3）：誤登録は取り下げても記録と関連付けは残る" $ do
         let
             s =
