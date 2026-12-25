@@ -28,6 +28,7 @@ import Application.Command.Error (AppError (..))
 import Application.Port.Resolve.Reference (displayEntryIn)
 import Domain.Book (BookError (..), BookState, bookChart, bookLedger, bookManagement)
 import Domain.Management (departmentCode, departmentContent, departmentName, findDepartment)
+import Domain.Sandbox (SandboxError (..))
 import Domain.Shared.Id (displayId)
 import Infrastructure.OpenBook
     ( ApprovalFailure (..)
@@ -38,6 +39,10 @@ import Infrastructure.OpenBook
     , StoreReason (..)
     , passkeyProblem
     )
+import Interface.Catalog.Cli.Sandbox
+    ( SandboxText (BlankName, CanonicalOnly, Missing, MissingFix, NotIssuable, NotNext)
+    , sandboxText
+    )
 import Interface.Catalog.Failure
 import Interface.Catalog.Failure.Classification (classificationExplanation, requirementExplanation)
 import Interface.Catalog.Failure.Contract (contractExplanation)
@@ -47,6 +52,7 @@ import Interface.Catalog.Failure.Management (managementExplanation)
 import Interface.Catalog.Failure.Master (masterExplanation)
 import Interface.Catalog.Failure.Reason (storeReasonText)
 import Interface.Catalog.Failure.Request (requestExplanation)
+import Interface.Catalog.Failure.Rule (codeOfRule)
 import Interface.Catalog.Failure.Tax (taxExplanation, unknownConditionExplanation)
 import Interface.Catalog.Form (fieldErrorText)
 import Interface.Catalog.Language (Language)
@@ -99,6 +105,7 @@ presentFailure lang labels =
         Refused e -> refused e
         NotSaved e -> notSaved e
         Diverged -> [say DivergedMessage, say MergeFirst]
+        SandboxRefused e -> [sandboxRefusal lang e]
         Unapproved NoApprover -> [say NoApproverMessage]
         Unapproved DraftChanged -> [say DraftChangedMessage]
         Unapproved (PresenceFailed e) -> [say UnapprovedMessage, say (passkeyReason e)]
@@ -149,6 +156,7 @@ presentFailure lang labels =
                 [ say (IntegrityFailed (T.intercalate listSeparator (map errorName problems)))
                 , say RestoreFromBackup
                 ]
+            SandboxMissing i -> [sandboxText lang (Missing (displayId i)), sandboxText lang MissingFix]
             StoreLineage es -> [say (NotOneHistory (T.intercalate listSeparator (map errorName es)))]
             StoreReplay e -> [say (CannotReplay (errorName e))]
             StoreFailed KeyStoreUnavailableReason ->
@@ -156,6 +164,17 @@ presentFailure lang labels =
             -- 読めなかった（書込の失敗ではない）ので、フォルダの権限と空き容量の案内は出さない
             StoreFailed ChangedWhileReading -> [storeReasonText lang ChangedWhileReading]
             StoreFailed reason -> [say (WriteFailed (storeReasonText lang reason)), say CheckFolder]
+
+
+-- | 仮想帳簿ではできないことと、その規則のコード（MG17）。
+sandboxRefusal :: Language -> SandboxError -> Text
+sandboxRefusal lang e =
+    sandboxText lang $
+        ($ codeOfRule e) case e of
+            SandboxNotIssuable -> NotIssuable
+            SandboxCanonicalOnly -> CanonicalOnly
+            SandboxTxNotNext -> NotNext
+            BlankSandboxName -> BlankName
 
 
 -- | 本人確認ができなかった理由（FR-ACT-006：中断・拒否・時間切れ・通信の失敗を区別する）。

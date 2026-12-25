@@ -1,11 +1,10 @@
 -- | 開いた帳簿と、開き方。
 module Infrastructure.OpenBook.Session.State
     ( OpenBook (..)
+    , BookSource (..)
     , Failure (..)
     , openBook
-    , reopenBook
     , openBookWith
-    , prepareBook
     , trustChecks
     )
 where
@@ -19,14 +18,13 @@ import Application.Command.Error (AppError (..))
 import Domain.Book (BookState, TxHeader (..))
 import Domain.Book.Transaction (isDiverged)
 import Domain.Event (DomainEvent (..))
+import Domain.Sandbox (SandboxBook, SandboxError)
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Digest (TxDigest)
 import Domain.Shared.Id (Id (..), Kind (..))
 import Infrastructure.Codec (TxBody (..))
 import Infrastructure.Crypto.KeyStore (KeyStore)
-import Infrastructure.Crypto.Recovery (RecoveryCode)
 import Infrastructure.Presence (ApprovalFailure (..), Presence (..))
-import Infrastructure.Store.Initialize (initializeBookWith)
 import Infrastructure.Store.Manifest (Manifest (..), RollbackSign (..))
 import Infrastructure.Store.Tx
     ( LoadReport (..)
@@ -44,6 +42,14 @@ import Query.EvidenceSearch (changedEvidence)
 import Query.NetworkPulse (TrustCheck (..))
 
 import Domain.Evidence qualified as E
+
+
+-- | 開いている帳簿が正本か、仮想帳簿か（6.24.8）。
+data BookSource
+    = Canonical
+    | -- | 正本の時点を起点にした試算用の帳簿。記録は正本に書かない（MG16）
+      InSandbox SandboxBook
+    deriving stock (Eq, Show)
 
 
 data OpenBook = OpenBook {
@@ -73,6 +79,7 @@ data OpenBook = OpenBook {
     -- ^ 処理時間の内訳の受け皿（設計書 11.7.3）。開き直しても同じものを使う
     , openedStored :: StoredBook
     -- ^ 読み込んで検証した正本。保存のときに正本が変わっていなければ読み直さない（設計書 12.4）
+    , openedSource :: BookSource
     }
 
 
@@ -85,6 +92,8 @@ data Failure
       Diverged
     | -- | 承認を得られなかった（帳簿は変わらない。承認なしの確定へは切り替えない。AU5）
       Unapproved ApprovalFailure
+    | -- | 仮想帳簿ではできない（正本も仮想帳簿も変わらない。MG17）
+      SandboxRefused SandboxError
     deriving stock (Eq, Show)
 
 
@@ -93,13 +102,6 @@ openBook :: KeyStore -> UUID -> Actor -> FilePath -> IO (Either StoreError OpenB
 openBook keys peer actor root = do
     sink <- newTimingSink
     openBookWith sink keys peer actor root
-
-
--- | 開いている帳簿を開き直す。処理時間の受け皿と承認を得る手段は引き継ぐ。
-reopenBook :: OpenBook -> IO (Either StoreError OpenBook)
-reopenBook b =
-    fmap (\opened -> opened {openedPresence = openedPresence b})
-        <$> openBookWith (openedTiming b) (openedKeys b) (openedPeer b) (openedActor b) (openedRoot b)
 
 
 openBookWith
@@ -140,20 +142,7 @@ openBookWith sink keys peer actor root = do
                 (trustChecks b)
                 sink
                 b
-
-
-{- | まだ鍵のない帳簿のフォルダに、確かめた復旧コードで鍵を作り、開き直す（9.8.5）。
-鍵があれば何もせずそのまま返す。
--}
-prepareBook :: OpenBook -> RecoveryCode -> IO (Either StoreError OpenBook)
-prepareBook b code = case openedRepository b of
-    Just _ -> pure (Right b)
-    Nothing -> do
-        made <- initializeBookWith (openedKeys b) (openedRoot b) (openedPeer b) code
-        either
-            (pure . Left)
-            (const (reopenBook b))
-            made
+                Canonical
 
 
 -- | 読み込んだ正本について、確かめたこと・確かめられなかったこと（9.4.2・9.4.3・9.5.3）。Tx がなければ何もない。

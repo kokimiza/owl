@@ -10,6 +10,7 @@ module Query.Diff
     , ElementChange (..)
     , DiffError (..)
     , semanticDiff
+    , compareBooks
     )
 where
 
@@ -80,6 +81,18 @@ semanticDiff asOf history from to = do
     before <- first DiffHistory (asRecordedAt from history)
     after <- first DiffHistory (asRecordedAt (fromMaybe everything to) history)
     entries <- first DiffLog (transactionLog Map.empty Nothing history)
+    pure (compareBooks asOf entries before after)
+    where
+        -- 現在：記録したすべての Tx
+        everything = AtTime (maximum (minimalTime : map (txRecordedAt . fst) history))
+        minimalTime = UTCTime (fromGregorian 1 1 1) 0
+
+
+{- | 会計日 @asOf@ までの集計で、帳簿の状態 A（@before@）と B（@after@）を比べる。@entries@ は両方の Tx を含む変更履歴
+（位相順）。
+-}
+compareBooks :: Day -> [LogEntry] -> BookState -> BookState -> SemanticDiff
+compareBooks asOf entries before after =
     let
         txsOf = Set.fromList . bookTransactionIds
         (inA, inB) = (txsOf before, txsOf after)
@@ -88,7 +101,7 @@ semanticDiff asOf history from to = do
         amount = maybe 0 balanceAmount
         elementsOf rows = Map.fromListWith (+) [(balanceType r, balanceAmount r) | r <- Map.elems rows]
         (elementsA, elementsB) = (elementsOf rowsA, elementsOf rowsB)
-    pure
+    in
         SemanticDiff {
             diffAdded = [e | e <- entries, logTx e `Set.member` inB, not (logTx e `Set.member` inA)]
             , diffMissing = [logTx e | e <- entries, logTx e `Set.member` inA, not (logTx e `Set.member` inB)]
@@ -116,7 +129,3 @@ semanticDiff asOf history from to = do
                 in
                     if a == b then Nothing else Just (a, b)
             }
-    where
-        -- 現在：記録したすべての Tx
-        everything = AtTime (maximum (minimalTime : map (txRecordedAt . fst) history))
-        minimalTime = UTCTime (fromGregorian 1 1 1) 0

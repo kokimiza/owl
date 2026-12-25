@@ -11,6 +11,7 @@
   .owl/tmp/                              書込の一時ファイル（中断で残れば 'leftovers'）
   .owl/state/manifest-seen.toml          各端末について最後に受け入れた Manifest の番号
   .owl/state/sync-status.json            同期のプロセスの最後の状態（'Infrastructure.Sync.Control'）
+  .owl/sandbox/                          仮想帳簿（'Infrastructure.Store.Sandbox'）。正本に含めず、同期しない
   .owl/run/                              動いている同期のプロセスのロックと停止の要求
 @
 -}
@@ -30,6 +31,7 @@ module Infrastructure.Store.Layout
     , stateDir
     , runDir
     , cacheDir
+    , sandboxesDir
     , guarded
     , withLock
     , unlock

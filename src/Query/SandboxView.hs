@@ -1,125 +1,84 @@
-{- | 読み取りモデル：仮想帳簿（設計書 6.24.8、MG16・MG17）。
+{- | 読み取りモデル：仮想帳簿（設計書 6.24.8、FR-MGT-008、MG16・MG17）。
 
-起点・正本との差分・古くなったかを示す。すべての出力に仮想帳簿であることと
-起点を付ける。
+起点・正本との差分・古くなったかを示す。仮想帳簿から出すすべての出力に、この内容を付ける。
 -}
 module Query.SandboxView
     ( SandboxView (..)
     , sandboxView
+    , isStale
     )
 where
 
+import Control.Applicative ((<|>))
 import Data.Map.Strict (Map)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
+import Data.Time.Calendar (Day (ModifiedJulianDay))
+import Data.Time.Clock (UTCTime)
+import Data.UUID.Types (UUID)
 
-import Data.Map.Strict qualified as Map
-
-import Domain.Book (BookState, bookHead, bookLedger)
-import Domain.Book.Account (AccountId)
-import Domain.Event (DomainEvent (..))
-import Domain.Ledger.JournalEntry (deriveNetByAccount)
+import Domain.Book (BookState, bookLedger)
+import Domain.Book.TxHistory (TxHistory)
+import Domain.Ledger.JournalEntry (accountingDate, findPostedEntries)
 import Domain.Management.Tags (SandboxId)
 import Domain.Sandbox
-    ( SandboxBook
-    , sandboxBase
-    , sandboxEventCount
-    , sandboxEvents
-    , sandboxId
-    , sandboxName
-    , sandboxOutputLabel
-    , sandboxState
-    )
 import Domain.Shared.Id (Id, Kind (..))
+import Query.Diff (SemanticDiff (..), compareBooks)
+import Query.Log (transactionLog)
 
 
 data SandboxView = SandboxView {
-    svId :: SandboxId
-    , svName :: Text
-    , svBase :: Maybe (Id 'KTx)
-    , svLabel :: Text
-    , svStale :: Maybe (Id 'KTx)
-    -- ^ 起点の後に正本が進んでいれば、正本の末端
-    , svEventCount :: Int
-    , svDifferences :: [(Text, Int)]
-    -- ^ イベントの種類ごとの件数（意味的差分の要約）
-    , svBalanceDifferences :: [(AccountId, Integer)]
-    -- ^ 科目ごとの残高差分（仮想帳簿 − 正本）
+    viewSandbox :: SandboxId
+    , viewName :: Text
+    , viewBase :: Id 'KTx
+    -- ^ 起点の Tx
+    , viewCreatedAt :: UTCTime
+    , viewTips :: [Id 'KTx]
+    -- ^ 今の正本の末端
+    , viewRecorded :: Int
+    -- ^ 仮想帳簿だけの Tx の件数
+    , viewAsOf :: Maybe Day
+    -- ^ 差分を集計した会計日（正本と仮想帳簿の、最も遅い確定仕訳の日）。確定仕訳がなければ 'Nothing'
+    , viewDiff :: SemanticDiff
+    -- ^ 正本（A）と仮想帳簿（B）の差分。'diffMissing' は、起点が知らない正本の Tx
     }
     deriving stock (Eq, Show)
 
 
--- | @canonical@ は現在の正本、@base@ は起点の状態。
-sandboxView :: BookState -> SandboxBook -> SandboxView
-sandboxView canonical sandbox =
-    sandboxViewFrom canonical canonical sandbox
+-- | 起点の後に正本が進んだか。起点だけが末端なら、正本の Tx はすべて起点の祖先である。
+isStale :: SandboxView -> Bool
+isStale view = viewTips view /= [viewBase view]
 
 
--- | 起点の状態と現在の正本が違う場合。
-sandboxViewFrom :: BookState -> BookState -> SandboxBook -> SandboxView
-sandboxViewFrom base canonical sandbox =
+{- | @authors@ は Tx を書いた端末、@history@・@tips@・@canonical@ は今の正本、@simulated@ は仮想帳簿の状態。差分を集計する会計日は @asOf@、
+なければ最も遅い確定仕訳の日（先の日付の試算も差分に入るように）。
+-}
+sandboxView
+    :: Maybe Day
+    -> Map (Id 'KTx) UUID
+    -> TxHistory
+    -> [Id 'KTx]
+    -> BookState
+    -> BookState
+    -> SandboxBook
+    -> SandboxView
+sandboxView asOf authors history tips canonical simulated sandbox =
     SandboxView {
-        svId = sandboxId sandbox
-        , svName = sandboxName sandbox
-        , svBase = sandboxBase sandbox
-        , svLabel = sandboxOutputLabel sandbox
-        , svStale =
-            if bookHead canonical /= sandboxBase sandbox
-                then bookHead canonical
-                else Nothing
-        , svEventCount = sandboxEventCount sandbox
-        , svDifferences = Map.toList differenceCounts
-        , svBalanceDifferences =
-            [ (account, amount)
-            | (account, amount) <- Map.toList balanceDifferences
-            , amount /= 0
-            ]
+        viewSandbox = sandboxId sandbox
+        , viewName = sandboxName sandbox
+        , viewBase = sandboxBase sandbox
+        , viewCreatedAt = sandboxCreatedAt sandbox
+        , viewTips = tips
+        , viewRecorded = length (sandboxTxs sandbox)
+        , viewAsOf = day
+        , viewDiff = compareBooks (fromMaybe (ModifiedJulianDay 0) day) entries canonical simulated
         }
     where
-        differenceCounts :: Map Text Int
-        differenceCounts =
-            Map.fromListWith (+) [(eventKind event, 1) | event <- sandboxEvents sandbox]
-        derived = sandboxState base sandbox
-        balanceDifferences =
-            Map.unionWith
-                (+)
-                (deriveNetByAccount (bookLedger derived))
-                (Map.map negate (deriveNetByAccount (bookLedger canonical)))
-
-
-eventKind :: DomainEvent -> Text
-eventKind = \case
-    AccountEvent _ -> "account"
-    PeriodEvent _ -> "period"
-    JournalEvent _ -> "journal"
-    ClearingEvent _ -> "clearing"
-    EvidenceEvent _ -> "evidence"
-    FactEvent _ -> "fact"
-    PolicyEvent _ -> "policy"
-    AssessmentEvent _ -> "assessment"
-    LegalRuleEvent _ -> "legal-rule"
-    DecisionEvent _ -> "decision"
-    IngestionEvent _ -> "ingestion"
-    ReconciliationEvent _ -> "reconciliation"
-    AssetEvent _ -> "asset"
-    BookEvent _ -> "book"
-    ClosingEvent _ -> "closing"
-    ReportEvent _ -> "report"
-    OfficeEvent _ -> "office"
-    CounterpartyEvent _ -> "counterparty"
-    JournalTemplateEvent _ -> "journal-template"
-    ContractEvent _ -> "contract"
-    DeadlineEvent _ -> "deadline"
-    TaxpayerEvent _ -> "taxpayer"
-    PreservationEvent _ -> "preservation"
-    StorageEvent _ -> "storage"
-    TaxEvent _ -> "tax"
-    RedactionEvent _ -> "redaction"
-    MembershipEvent _ -> "membership"
-    ActorEvent _ -> "actor"
-    ManagementEvent _ -> "management"
-    AgentEvent _ -> "agent"
-    TaxReturnEvent _ -> "tax-return"
-    ProductionProjectEvent _ -> "production-project"
-    RoyaltyEvent _ -> "royalty"
-    LifecycleEvent _ -> "lifecycle"
-    LabelEvent _ -> "label"
+        day =
+            asOf
+                <|> maximum
+                    ( Nothing
+                        : map (Just . accountingDate) (concatMap (findPostedEntries . bookLedger) [canonical, simulated])
+                    )
+        -- 識別子で絞らない変更履歴は、並べられない Tx があるときだけ失敗する。正本も仮想帳簿も再生できているので起きない
+        entries = either (const []) id (transactionLog authors Nothing (history <> sandboxTxs sandbox))

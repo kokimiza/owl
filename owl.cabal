@@ -905,6 +905,7 @@ library
         Infrastructure.OpenBook.Actor.Invite
         Infrastructure.OpenBook.Session
         Infrastructure.OpenBook.Session.Branch
+        Infrastructure.OpenBook.Session.Sandbox
         Infrastructure.OpenBook.Session.State
         Infrastructure.OpenBook.Session.UseCase
         Infrastructure.OpenBook.Session.UseCase.Prepare
@@ -930,6 +931,7 @@ library
         Infrastructure.Storage.Registry
         Infrastructure.Storage.Sealed
         Infrastructure.Storage.Scan
+        Infrastructure.Store.Sandbox
         Infrastructure.Store.SearchIndex
         Infrastructure.Store.StateCache
         Infrastructure.Store.Attestation
@@ -1274,6 +1276,7 @@ library
         Interface.Presenter.History.RedactValues
         Interface.Presenter.History.Diff
         Interface.Catalog.Cli.History
+        Interface.Catalog.Cli.Sandbox
         Interface.Catalog.Cli.Redaction
         Interface.Controller.Contract.Manage
         Interface.Controller.Book.Listing
@@ -1685,6 +1688,7 @@ test-suite owl-test
         Infrastructure.OpenBook.DivergedSpec
         Infrastructure.OpenBook.RecoverySpec
         Infrastructure.OpenBook.SignInSpec
+        Infrastructure.OpenBook.SandboxSpec
         Interface.Controller.Actor.SetupSpec
         Interface.Controller.SubjectSpec
         Infrastructure.PresenceSpec

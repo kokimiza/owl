@@ -56,7 +56,7 @@
 | E-MGT-006 | ReversalAlreadyDrafted | MG11 |
 | E-MGT-007 | AllocationAlreadyDrafted（P2） | MG15 |
 | E-MGT-008 | InvalidAllocationBasis（基準の合計が 0・負の基準） | MG14 |
-| E-MGT-009 | SandboxNotIssuable（仮想帳簿の報告の承認・交付） | MG17 |
+| E-MGT-009 | SandboxNotIssuable（仮想帳簿の報告の確定・承認・交付） | MG17 |
 | E-MGT-010 | InvalidForecastSpec（試行回数・期間・乱数の種の欠落） | 6.24.7.7 |
 | E-MGT-011 | AxisNotUsedOnLine（使わない軸の値がある） | MG2 |
 | E-MGT-012 | OfficeUnavailableOnLine（会計日に使えない事業所） | MG3 |
@@ -87,6 +87,10 @@
 | E-MGT-037 | InvalidLineTags | MG3 |
 | E-MGT-038 | AxisRequirementUnchanged | MG2 |
 | E-MGT-039 | RepeatedAxis | FR-MGT-001 |
+| E-MGT-040 | SandboxCanonicalOnly（仮想帳簿での締め・Membership・利用者の構成・値の抹消） | MG16, MG17 |
+| E-MGT-041 | SandboxTxNotNext（仮想帳簿の末端に続かない Tx） | MG16 |
+| E-MGT-042 | BlankSandboxName | FR-MGT-008 |
+| E-MGT-043 | SandboxMissing（この端末にない仮想帳簿） | FR-MGT-008 |
 | E-RCR-001 | BlankRecurringDescription | FR-MGT-003 |
 | E-RCR-002 | InvalidRecurringDates | FR-MGT-003 |
 | E-RCR-003 | InvalidSchedule | FR-MGT-003 |

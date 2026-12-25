@@ -10,6 +10,7 @@ module Infrastructure.Store.Layout.Path
     , stateDir
     , runDir
     , cacheDir
+    , sandboxesDir
     )
 where
 
@@ -26,6 +27,7 @@ storeDir
     , stateDir
     , runDir
     , cacheDir
+    , sandboxesDir
         :: FilePath -> FilePath
 storeDir root = root </> "store"
 objectsDir root = storeDir root </> "objects"
@@ -37,3 +39,4 @@ tmpDir root = localDir root </> "tmp"
 stateDir root = localDir root </> "state"
 runDir root = localDir root </> "run"
 cacheDir root = localDir root </> "cache"
+sandboxesDir root = localDir root </> "sandbox"

@@ -16,7 +16,7 @@ module Infrastructure.OpenBook.Session.UseCase
     )
 where
 
-import Control.Monad.Except (ExceptT (..), runExceptT)
+import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Data.Bifunctor (first)
 import Data.Foldable (toList)
@@ -29,11 +29,15 @@ import Application.Command.Env
     ( CommandEnv
     , Committed (..)
     )
-import Domain.Book (TxHeader (..))
+import Domain.Book (TxHeader (..), bookMembership)
+import Domain.Membership (membershipEpoch)
+import Domain.Sandbox (SandboxBook, SandboxError (SandboxCanonicalOnly), recordInSandbox)
 import Domain.Shared.Digest (digestHex)
 import Infrastructure.Codec.Redactable (newSaltSeed)
+import Infrastructure.OpenBook.Session.Sandbox
 import Infrastructure.OpenBook.Session.State
 import Infrastructure.OpenBook.Session.UseCase.Prepare
+import Infrastructure.Store.Sandbox (appendSandboxTx)
 import Infrastructure.Store.Tx
     ( LoadReport (..)
     , StoreError (..)
@@ -51,7 +55,42 @@ import Query.NetworkPulse (TrustCheck (..))
 ponytail: 時間帯は端末のもの。帳簿の時間帯（IANA 名）への変換は時間帯データベースを入れるときに行う。
 -}
 runUseCase :: OpenBook -> UseCase r -> IO (Either Failure (OpenBook, r))
-runUseCase session useCase = runExceptT do
+runUseCase session useCase = case openedSource session of
+    InSandbox sandbox -> simulateUseCase session sandbox useCase
+    Canonical -> recordUseCase session useCase
+
+
+{- | ユースケースを仮想帳簿で実行し、仮想帳簿にだけ保存する（6.24.8、MG16）。判断は正本と同じハンドラで行う。
+正本の記録ではないので、本人の確認が要る操作もスマートフォンを求めず、計画の表示と同じ下書きの承認で判断する。
+-}
+simulateUseCase :: OpenBook -> SandboxBook -> UseCase r -> IO (Either Failure (OpenBook, r))
+simulateUseCase session sandbox useCase = runExceptT do
+    committed <- ExceptT (planUseCase session useCase)
+    let
+        header = committedTx committed
+        events = toList (committedEvents committed)
+    recorded <- liftEither (first SandboxRefused (recordInSandbox header events sandbox))
+    seed <- liftIO newSaltSeed
+    digest <-
+        withExceptT NotSaved . ExceptT . measure (openedTiming session) Saving $
+            appendSandboxTx
+                (openedKeys session)
+                seed
+                (openedRoot session)
+                (openedPeer session)
+                (\tx -> fst <$> Map.lookup tx (openedHistory session))
+                (membershipEpoch (bookMembership (openedState session)))
+                sandbox
+                header
+                events
+    pure
+        ( sandboxRecorded recorded header digest events (committedState committed) session
+        , committedResponse committed
+        )
+
+
+recordUseCase :: OpenBook -> UseCase r -> IO (Either Failure (OpenBook, r))
+recordUseCase session useCase = runExceptT do
     united <- ExceptT (first NotSaved <$> uniteBranches session)
     env <- liftIO (commandEnvFor united)
     prepared <- ExceptT (prepareWith env united useCase)
@@ -93,6 +132,9 @@ uniteBranches session
 保存の失敗では帳簿もセッションも変わらない。
 -}
 saveCommitted :: OpenBook -> Prepared r -> IO (Either Failure (OpenBook, r))
+saveCommitted session _
+    -- 正本に書く唯一の入口なので、仮想帳簿の判断を正本に書かないことをここで守る（MG16）
+    | InSandbox _ <- openedSource session = pure (Left (SandboxRefused SandboxCanonicalOnly))
 saveCommitted session (Prepared seed c) = do
     saved <-
         measure (openedTiming session) Saving $

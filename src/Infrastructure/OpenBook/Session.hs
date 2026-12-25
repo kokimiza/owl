@@ -15,6 +15,18 @@ module Infrastructure.OpenBook.Session
     , RollbackSign (..)
     , openBook
     , reopenBook
+
+      -- * 仮想帳簿（6.24.8）
+    , BookSource (..)
+    , openWorkingBook
+    , openedSandboxView
+    , sandboxViewAsOf
+    , createSandboxBook
+    , listSandboxes
+    , selectSandbox
+    , leaveSandbox
+    , discardSandboxBook
+    , openedSelection
     , KeyStore
     , osKeyStore
     , UseCase
@@ -80,6 +92,7 @@ import Infrastructure.Crypto.Recovery
     )
 import Infrastructure.Crypto.RecoveryCheck (RecoveryCheck (..), chooseRecoveryCheck, isConfirmedBy)
 import Infrastructure.OpenBook.Session.Check
+import Infrastructure.OpenBook.Session.Sandbox
 import Infrastructure.OpenBook.Session.State
 import Infrastructure.OpenBook.Session.UseCase
 import Infrastructure.Presence (ApprovalFailure (..), ApprovalRequest (..), Presence (..))

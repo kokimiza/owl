@@ -31,6 +31,7 @@ import Infrastructure.Codec (Stored (..), parseStored)
 import Infrastructure.IdGen (generateId)
 import Infrastructure.OpenBook.Session
 import Infrastructure.Store.Layout (stateDir, writeDurably)
+import Infrastructure.Store.Tx (StoredBook (storedState))
 
 
 -- セッション（6.25.3） -------------------------------------------------------
@@ -96,7 +97,10 @@ currentClaim session chosen usual = do
         Just claim -> (User claim, Nothing)
         Nothing -> (openedActor session, Nothing)
     where
-        state = openedState session
+        -- 利用者とセッションは端末のもの。仮想帳簿を使っていても、正本の今の登録で決める（6.24.8）
+        state = case openedSource session of
+            Canonical -> openedState session
+            InSandbox _ -> storedState (openedStored session)
         epoch = membershipEpoch (bookMembership state)
 
 

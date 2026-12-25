@@ -17,6 +17,7 @@ import Data.Time.Clock (UTCTime)
 import Data.UUID.Types (UUID)
 
 import Domain.Book (LineageError, TransactionError)
+import Domain.Management.Tags (SandboxId)
 import Domain.Shared.Id (Id, Kind (KTx))
 import Infrastructure.Crypto.ObjectFailure (ObjectFailure (..), describeFailure)
 
@@ -43,6 +44,8 @@ data StoreError
       Equivocation (Id 'KTx)
     | -- | 完全性の問題（9.4.2）がある帳簿には書き込まない。照会はできる
       Unhealthy [IntegrityProblem]
+    | -- | この ID の仮想帳簿が、この端末にない（6.24.8）
+      SandboxMissing SandboxId
     | StoreLineage [LineageError]
     | StoreReplay TransactionError
     | -- | ファイル操作の失敗（権限・容量など）

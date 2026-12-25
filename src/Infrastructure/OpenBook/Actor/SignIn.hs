@@ -33,6 +33,7 @@ import Domain.Shared.Digest (Digest, HashPurpose (SessionPurpose))
 import Domain.Shared.Id (Id (..))
 import Infrastructure.OpenBook.Actor.Session
 import Infrastructure.OpenBook.Session
+import Infrastructure.OpenBook.Session.Sandbox (asCanonical, backInto)
 import Infrastructure.Passkey (PasskeyFailure)
 
 
@@ -54,7 +55,10 @@ beginSession
     -> OpenBook
     -> ActorId
     -> IO (Either Failure (OpenBook, LocalSession))
-beginSession ceremony wanted session actor = runExceptT do
+beginSession ceremony wanted opened actor = runExceptT do
+    session <- withExceptT NotSaved (ExceptT (asCanonical opened))
+    let
+        state = openedState session
     (org, book, registry) <-
         maybe (throwError (Unapproved NoApprover)) pure $
             (,,) <$> membershipOrganization (bookMembership state) <*> bookIdentity state <*> bookActors state
@@ -77,35 +81,28 @@ beginSession ceremony wanted session actor = runExceptT do
                 -- 記録日時は、本人確認の対象にした開始の時刻にする（確認を待つ間に時計が進む。6.25.3）
                 (\env current -> signInActor env {envRecordedAt = now} current terms assertion)
     liftIO (saveLocalSession (openedRoot session) local)
-    pure
-        ( saved {openedActor = User (SignedIn actor sessionId), openedPresence = openedPresence session}
-        , local
-        )
-    where
-        state = openedState session
+    continued <-
+        withExceptT NotSaved . ExceptT $
+            backInto
+                opened
+                saved {openedActor = User (SignedIn actor sessionId), openedPresence = openedPresence opened}
+    pure (continued, local)
 
 
 {- | サインアウトを記録する。有効なセッションがなければ 'Nothing'
 （期限が過ぎた記録がこの端末に残っていれば片付ける）。以後の主体は 'Registered' に戻る。
 -}
 endSession :: OpenBook -> IO (Either Failure (Maybe OpenBook))
-endSession session =
-    currentClaim session Nothing Nothing >>= \case
-        (claim@(User (SignedIn _ sessionId)), _) ->
-            runUseCase
-                session {openedActor = claim, openedPresence = Nothing}
-                (\env state -> signOutActor env state sessionId)
-                >>= \case
-                    Left failure -> pure (Left failure)
-                    Right (saved, ()) -> do
-                        clearLocalSession (openedRoot session)
-                        pure
-                            ( Right
-                                ( Just
-                                    saved {
-                                        openedActor = signedOut claim
-                                        , openedPresence = openedPresence session
-                                        }
-                                )
-                            )
-        _ -> Right Nothing <$ clearLocalSession (openedRoot session)
+endSession opened = runExceptT do
+    session <- withExceptT NotSaved (ExceptT (asCanonical opened))
+    liftIO (currentClaim session Nothing Nothing) >>= \case
+        (claim@(User (SignedIn _ sessionId)), _) -> do
+            (saved, ()) <-
+                ExceptT $
+                    runUseCase
+                        session {openedActor = claim, openedPresence = Nothing}
+                        (\env state -> signOutActor env state sessionId)
+            liftIO (clearLocalSession (openedRoot session))
+            fmap Just . withExceptT NotSaved . ExceptT $
+                backInto opened saved {openedActor = signedOut claim, openedPresence = openedPresence opened}
+        _ -> Nothing <$ liftIO (clearLocalSession (openedRoot session))
