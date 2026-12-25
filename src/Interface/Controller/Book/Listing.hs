@@ -50,12 +50,14 @@ import Interface.Presenter.Export.Export
 import Interface.Presenter.Failure (labelsFor, plainLabels, presentFailure)
 import Interface.Presenter.History.Diff (presentDiffError)
 import Interface.Presenter.History.Log (presentReferenceError)
+import Interface.Presenter.Journal.Correction (presentCorrectionTiming)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Interface.Presenter.Traceability.Explain
+import Query.CorrectionView (correctionTiming)
 import Query.Diff (DiffError (DiffHistory))
 import Query.Explanation (entitySummary, explainBalance, explainDecision, explainEntity)
 import Query.FinancialView
-import Query.History (asRecordedAt, knowledgeAt)
+import Query.History (RecordedAt (..), asRecordedAt, knowledgeAt)
 import Query.PreservationView
 import Query.RecordSearch
 import Query.Reference (resolveReference)
@@ -167,7 +169,8 @@ answer lang now root book = \case
                 explained <- case ref of
                     EntityNode (RefDecision i) -> presentDecisionExplanation lang state <$> traced (explainDecision p i)
                     _ -> presentEntityExplanation lang state <$> traced (explainEntity p ref)
-                pure (presentRecord lang today state ref explained)
+                timing <- correctionOf p ref
+                pure (presentRecord lang today state ref (timing <> explained))
             MasterRows wanted ->
                 Right $
                     presentMasterTable
@@ -302,6 +305,17 @@ answer lang now root book = \case
                         (\provider -> presentStorage lang (displayStorageIn (bookStorage state) i) provider (held i))
                         (S.findStorage i (bookStorage state))
             EvidenceLocations _ -> Right []
+
+        -- 訂正の区別は、その仕訳を記録した時点の締めの状態で決まる（後の締めや再開で変えない）
+        correctionOf p = \case
+            EntityNode (RefJournal i)
+                | Just tx <- summaryRecordedIn =<< nodeSummary p (EntityNode (RefJournal i)) -> do
+                    past <-
+                        first
+                            (pure . presentDiffError lang known . DiffHistory)
+                            (asRecordedAt (AtTransaction (txRefId tx)) (openedTxHistory book))
+                    Right (map (presentCorrectionTiming lang past) (toList (correctionTiming past i)))
+            _ -> Right []
 
         -- 受け付ける種類の記録だけを返す
         target kinds wanted = do

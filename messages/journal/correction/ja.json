@@ -1,0 +1,18 @@
+{
+  "openPeriod": {
+    "text": "訂正の時期：記録したとき、元の仕訳の期間は開いていた"
+  },
+  "laterPeriod": {
+    "$params": {
+      "period": "Text"
+    },
+    "text": "訂正の時期：当期訂正。元の仕訳の期間 {period} は締めたまま、後の期間に記録した"
+  },
+  "afterReopening": {
+    "$params": {
+      "close": "Text",
+      "reason": "Text"
+    },
+    "text": "訂正の時期：再開訂正。締め {close} を再開し、その期間の中に記録した。再開の理由：{reason}"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "openPeriod": {
+    "text": "Correction timing: the period of the original entry was open when this was recorded"
+  },
+  "laterPeriod": {
+    "$params": {
+      "period": "Text"
+    },
+    "text": "Correction timing: recorded in a later period; {period} of the original entry stayed closed"
+  },
+  "afterReopening": {
+    "$params": {
+      "close": "Text",
+      "reason": "Text"
+    },
+    "text": "Correction timing: recorded in the same period after close {close} was reopened. Reason for reopening: {reason}"
+  }
+}

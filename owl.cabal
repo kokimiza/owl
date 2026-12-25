@@ -697,6 +697,8 @@ library
         Interface.Catalog.Cli.Contract
         Interface.Catalog.Cli.Operation
         Interface.Catalog.Cli.Listing
+        Interface.Catalog.Journal.Correction
+        Interface.Presenter.Journal.Correction
         Interface.Catalog.Taxpayer.Method
         Interface.Presenter.Taxpayer.Method
         Interface.Catalog.Deadline.List
@@ -1134,6 +1136,7 @@ test-suite owl-test
         Interface.Controller.Book.OperateSpec
         Interface.Controller.Book.ListingSpec
         Interface.Controller.Compliance.RecordsSpec
+        Interface.Controller.Reporting.ChangesSpec
         Interface.Controller.Traceability.BrowseSpec
         Support.Commands
         Interface.Presenter.Network.PulseSpec
