@@ -138,11 +138,11 @@ masterKeys lang tab = ScreenKeys keys say
             PreviousTab -> [bind Vty.KLeft, bind Vty.KBackTab]
             MasterPrevious -> [bind Vty.KUp, bind 'k']
             MasterNext -> [bind Vty.KDown, bind 'j']
-            AddItem -> on [OfficesTab, AccountsTab, CounterpartiesTab, TemplatesTab, ContractsTab] 'n'
+            AddItem -> on [OfficesTab, DepartmentsTab, AccountsTab, CounterpartiesTab, TemplatesTab, ContractsTab] 'n'
             EditItem -> on [OfficesTab, AccountsTab, CounterpartiesTab, TemplatesTab, ContractsTab] 'e'
-            ToggleItem -> on [OfficesTab, AccountsTab, CounterpartiesTab, TemplatesTab, ContractsTab] 'd'
+            ToggleItem -> on [OfficesTab, DepartmentsTab, AccountsTab, CounterpartiesTab, TemplatesTab, ContractsTab] 'd'
             MakePrimary -> on [OfficesTab] 'p'
-            MoveItem -> on [AccountsTab] 'v'
+            MoveItem -> on [DepartmentsTab, AccountsTab] 'v'
             AddSubItem -> on [AccountsTab] 'b'
             RequirementItem -> on [AccountsTab] 'o'
             ApplyItem -> on [TemplatesTab] 'a'
@@ -162,7 +162,7 @@ masterKeys lang tab = ScreenKeys keys say
             AddItem -> masterAdd locale
             EditItem -> masterChange locale
             ToggleItem
-                | tab == OfficesTab -> masterToggleClose locale
+                | tab `elem` [OfficesTab, DepartmentsTab] -> masterToggleClose locale
                 | tab == ContractsTab -> masterToggleTerminate locale
                 | otherwise -> masterToggleStopResume locale
             MakePrimary -> masterMakePrimary locale

@@ -1,0 +1,22 @@
+{
+  "title": {
+    "text": "Add a department"
+  },
+  "field": {
+    "code": {
+      "text": "Code"
+    },
+    "name": {
+      "text": "Name"
+    },
+    "openedOn": {
+      "text": "Opened on"
+    }
+  },
+  "done": {
+    "$params": {
+      "department": "Text"
+    },
+    "text": "Added department {department}. If a hierarchy is in force, place it with v before using it on a line."
+  }
+}

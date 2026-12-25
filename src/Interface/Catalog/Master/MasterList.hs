@@ -45,6 +45,7 @@ data MasterText
     | OpenedColumn
     | ClosedColumn
     | PrimaryColumn
+    | AboveColumn
     | KanaColumn
     | RegistrationColumn
     | RolesColumn
@@ -77,11 +78,14 @@ data MasterText
     | ActiveStatus
     | InactiveStatus
     | PrimaryMark
+    | TopDepartment
+    | OutOfHierarchyMark
     | RoleName CounterpartyRole
     | NoValue
     | -- 空の一覧
       NoCounterpartiesYet
     | NoOfficesYet
+    | NoDepartmentsYet
     | NoAccountsYet
     | NoTemplatesYet
     | NoContractsYet
@@ -97,6 +101,7 @@ masterText :: Language -> MasterText -> Text
 masterText lang = \case
     MasterTitle -> masterTitle (localeOf lang)
     TabName OfficesTab -> tabNameOfficesTab (localeOf lang)
+    TabName DepartmentsTab -> tabNameDepartmentsTab (localeOf lang)
     TabName AccountsTab -> tabNameAccountsTab (localeOf lang)
     TabName CounterpartiesTab -> tabNameCounterpartiesTab (localeOf lang)
     TabName TemplatesTab -> tabNameTemplatesTab (localeOf lang)
@@ -114,6 +119,7 @@ masterText lang = \case
     StatusColumn -> columnStatusColumn (localeOf lang)
     OpenedColumn -> columnOpenedColumn (localeOf lang)
     ClosedColumn -> columnClosedColumn (localeOf lang)
+    AboveColumn -> columnAboveColumn (localeOf lang)
     PrimaryColumn -> columnPrimaryColumn (localeOf lang)
     KanaColumn -> columnKanaColumn (localeOf lang)
     RegistrationColumn -> columnRegistrationColumn (localeOf lang)
@@ -145,6 +151,8 @@ masterText lang = \case
     SubaccountOptional -> valueSubaccountOptional (localeOf lang)
     ActiveStatus -> valueActiveStatus (localeOf lang)
     InactiveStatus -> valueInactiveStatus (localeOf lang)
+    TopDepartment -> valueTopDepartment (localeOf lang)
+    OutOfHierarchyMark -> valueOutOfHierarchy (localeOf lang)
     PrimaryMark -> valuePrimaryMark (localeOf lang)
     RoleName Customer -> roleNameCustomer (localeOf lang)
     RoleName Supplier -> roleNameSupplier (localeOf lang)
@@ -152,6 +160,7 @@ masterText lang = \case
     NoValue -> valueNoValue (localeOf lang)
     NoCounterpartiesYet -> emptyNoCounterpartiesYet (localeOf lang)
     NoOfficesYet -> emptyNoOfficesYet (localeOf lang)
+    NoDepartmentsYet -> emptyNoDepartmentsYet (localeOf lang)
     NoAccountsYet -> emptyNoAccountsYet (localeOf lang)
     NoTemplatesYet -> emptyNoTemplatesYet (localeOf lang)
     NoContractsYet -> emptyNoContractsYet (localeOf lang)

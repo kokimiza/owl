@@ -46,6 +46,7 @@ import Interface.Catalog.Management.Classification
 import Interface.Catalog.Token (spaceSeparator)
 import Interface.Presenter.Failure (labelsFor)
 import Interface.Presenter.Table (renderTable)
+import Query.DepartmentTree
 import Query.DimensionView
 
 
@@ -153,14 +154,13 @@ presentDepartments lang state day
         [say (DepartmentsTitle (T.show day)), standing]
             <> renderTable
                 (map say [ColId, ColName, ColFrom, ColTo])
-                [ [ displayDepartmentIn management i
-                  , T.replicate depth (say IndentText) <> departmentLabel (labelsFor state) i
-                  , foldMap (T.show . departmentOpenedOn . departmentContent) found
-                  , foldMap T.show (found >>= departmentClosedOn)
+                [ [ displayDepartmentIn management (departmentId d)
+                  , T.replicate (depthOf place) (say IndentText) <> departmentLabel (labelsFor state) (departmentId d)
+                  , T.show (departmentOpenedOn (departmentContent d))
+                  , foldMap T.show (departmentClosedOn d)
                   ]
-                | (depth, i) <- ordered
-                , let
-                    found = findDepartment i management
+                | DepartmentRow d place <- rows
+                , place /= OutOfHierarchy
                 ]
             <> [ say
                     (OutsideHierarchy (T.intercalate listSeparator (map (departmentLabel (labelsFor state)) outside)))
@@ -176,16 +176,11 @@ presentDepartments lang state day
                 (say NoHierarchy)
                 (\v -> say (HierarchyFrom (T.show (hierarchyEffectiveFrom v)) (reasonToText (hierarchyReason v))))
                 version
-        everyone = byCode (map departmentId (findAllDepartments management))
-        parents = foldMap hierarchyParents version
-        outside = [i | isJust version, i <- everyone, Map.notMember i parents]
-        ordered
-            | isJust version = under 0 Nothing
-            | otherwise = map (0 :: Int,) everyone
-        under depth parent =
-            concat
-                [(depth, i) : under (depth + 1) (Just i) | i <- everyone, Map.lookup i parents == Just parent]
-        byCode = sortOn (fmap (departmentCode . departmentContent) . (`findDepartment` management))
+        rows = departmentTree day management
+        outside = [departmentId d | DepartmentRow d OutOfHierarchy <- rows]
+        depthOf = \case
+            PlacedAt depth _ -> depth
+            _ -> 0
 
 
 -- | ある科目の、部門ごとの金額。上の部門は、下の部門の金額を含む。

@@ -28,6 +28,7 @@ import Interface.Forms.Chart
 import Interface.Forms.Contract
 import Interface.Forms.Counterparty
 import Interface.Forms.Definition
+import Interface.Forms.Department
 import Interface.Forms.Kind
 import Interface.Forms.Master
 import Interface.Forms.Office
@@ -47,6 +48,9 @@ definitionOf = \case
     ChangeOfficeForm -> changeOfficeForm
     SetPrimaryOfficeForm -> setPrimaryOfficeForm
     CloseOfficeForm -> closeOfficeForm
+    RegisterDepartmentForm -> registerDepartmentForm
+    CloseDepartmentForm -> closeDepartmentForm
+    PlaceDepartmentForm -> placeDepartmentForm
     RegisterCounterpartyForm -> registerCounterpartyForm
     ChangeCounterpartyForm -> changeCounterpartyForm
     DeactivateCounterpartyForm -> deactivateCounterpartyForm

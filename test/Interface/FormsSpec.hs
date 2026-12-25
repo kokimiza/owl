@@ -99,6 +99,21 @@ spec = do
             fmap fst (opened (masterForm today OfficesTab item ToggleItem)) `shouldBe` Just "CloseOfficeForm"
             fmap fst (opened (masterForm today OfficesTab item MakePrimary))
                 `shouldBe` Just "SetPrimaryOfficeForm"
+        it "FR-MGT-002 closes the chosen department, and places it from where it is now" $ do
+            let
+                item = Just (DepartmentItem "DPT-1" (Just "DPT-2"))
+                typed key =
+                    [ value
+                    | Just (_, values) <- [opened (masterForm today DepartmentsTab item key)]
+                    , value <- values
+                    ]
+            fmap fst (opened (masterForm today DepartmentsTab Nothing AddItem))
+                `shouldBe` Just "RegisterDepartmentForm"
+            fmap fst (opened (masterForm today DepartmentsTab item ToggleItem))
+                `shouldBe` Just "CloseDepartmentForm"
+            fmap fst (opened (masterForm today DepartmentsTab item MoveItem))
+                `shouldBe` Just "PlaceDepartmentForm"
+            take 2 (typed MoveItem) `shouldBe` ["DPT-1", "DPT-2"]
         it "does nothing on a heading row or with nothing chosen, except adding" $ do
             opened (masterForm today AccountsTab Nothing EditItem) `shouldBe` Nothing
             fmap fst (opened (masterForm today CounterpartiesTab Nothing AddItem))

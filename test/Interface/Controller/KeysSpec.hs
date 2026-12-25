@@ -59,8 +59,8 @@ spec = do
             accepts (masterKeys English AccountsTab) (bind Vty.KBackTab) `shouldBe` True
             nextTab maxBound `shouldBe` minBound
             previousTab minBound `shouldBe` (maxBound :: MasterTab)
-            map nextTab [OfficesTab, AccountsTab, CounterpartiesTab]
-                `shouldBe` [AccountsTab, CounterpartiesTab, TemplatesTab]
+            map nextTab [OfficesTab, DepartmentsTab, AccountsTab, CounterpartiesTab]
+                `shouldBe` [DepartmentsTab, AccountsTab, CounterpartiesTab, TemplatesTab]
         it "stops the selection at both ends" $ do
             moveSelection 3 1 2 `shouldBe` 2
             moveSelection 3 (-1) 0 `shouldBe` 0
@@ -71,6 +71,8 @@ spec = do
             offered tab = [c | c <- "nedpvboa", accepts (masterKeys English tab) (bind c)]
         it "offers add, change and close on offices, with making the primary office" $
             offered OfficesTab `shouldBe` "nedp"
+        it "FR-MGT-002 offers add, close and placing under another on departments" $
+            offered DepartmentsTab `shouldBe` "ndv"
         it "offers moving accounts and adding sub-accounts and the requirement on accounts" $
             offered AccountsTab `shouldBe` "nedvbo"
         it "offers add, change and stop/resume on counterparties" $

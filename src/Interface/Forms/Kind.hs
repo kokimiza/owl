@@ -23,6 +23,9 @@ import Interface.Controller.Deadline.CompleteDeadline (CompleteDeadlineField (..
 import Interface.Controller.Deadline.ReopenDeadline (ReopenDeadlineField (..))
 import Interface.Controller.Form (Form)
 import Interface.Controller.Journal.ReverseJournal (ReversalField)
+import Interface.Controller.Management.CloseDepartment (CloseDepartmentField (..))
+import Interface.Controller.Management.PlaceDepartment (PlaceDepartmentField (..))
+import Interface.Controller.Management.RegisterDepartment (RegisterDepartmentField (..))
 import Interface.Controller.Master.ApplyJournalTemplate (ApplyJournalTemplateField (..))
 import Interface.Controller.Master.ChangeCounterparty (ChangeCounterpartyField (..))
 import Interface.Controller.Master.ChangeJournalTemplate (ChangeJournalTemplateField (..))
@@ -50,6 +53,9 @@ data FormKind f where
     ChangeOfficeForm :: FormKind ChangeOfficeField
     SetPrimaryOfficeForm :: FormKind SetPrimaryOfficeField
     CloseOfficeForm :: FormKind CloseOfficeField
+    RegisterDepartmentForm :: FormKind RegisterDepartmentField
+    CloseDepartmentForm :: FormKind CloseDepartmentField
+    PlaceDepartmentForm :: FormKind PlaceDepartmentField
     RegisterCounterpartyForm :: FormKind RegisterCounterpartyField
     ChangeCounterpartyForm :: FormKind ChangeCounterpartyField
     DeactivateCounterpartyForm :: FormKind DeactivateCounterpartyField

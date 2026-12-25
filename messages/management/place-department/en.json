@@ -1,0 +1,25 @@
+{
+  "title": {
+    "text": "Place a department under another"
+  },
+  "field": {
+    "department": {
+      "text": "Department"
+    },
+    "parent": {
+      "text": "Department above it (empty for the top)"
+    },
+    "from": {
+      "text": "In force from"
+    },
+    "reason": {
+      "text": "Reason"
+    }
+  },
+  "done": {
+    "$params": {
+      "department": "Text"
+    },
+    "text": "Adopted the hierarchy in force from {department}. Totals before that day keep the earlier one."
+  }
+}

@@ -1089,6 +1089,17 @@ library
         Interface.Forms.Kind
         Interface.Forms.Master
         Interface.Forms.Office
+        Query.DepartmentTree
+        Interface.Forms.Department
+        Interface.Controller.Management.RegisterDepartment
+        Interface.Catalog.Management.RegisterDepartment
+        Interface.Presenter.Management.RegisterDepartment
+        Interface.Controller.Management.CloseDepartment
+        Interface.Catalog.Management.CloseDepartment
+        Interface.Presenter.Management.CloseDepartment
+        Interface.Controller.Management.PlaceDepartment
+        Interface.Catalog.Management.PlaceDepartment
+        Interface.Presenter.Management.PlaceDepartment
         Interface.Forms.Template
         Interface.Controller.Journal.JournalList
         Interface.Controller.Master.MasterList
@@ -1714,6 +1725,7 @@ test-suite owl-test
         Interface.Controller.Contract.TimelineSpec
         Interface.Controller.Management.RecurringSpec
         Interface.Controller.Management.ClassificationSpec
+        Interface.Controller.Management.PlaceDepartmentSpec
         Support.Classification
         Application.Command.Management.RetagLineSpec
         Application.Command.Chart.RequireAxisSpec

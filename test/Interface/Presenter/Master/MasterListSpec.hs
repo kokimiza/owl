@@ -7,13 +7,19 @@ import Test.Hspec
 
 import Data.Text qualified as T
 
+import Application.Command.Env (Committed (..))
+import Application.Command.Management.AdoptHierarchy (adoptHierarchy)
+import Application.Command.Management.RegisterDepartment (registerDepartment)
+import Application.Port.Management.AdoptHierarchy (AdoptHierarchyRequest (..))
+import Application.Port.Management.RegisterDepartment (RegisterDepartmentRequest (..))
 import Domain.Book.Account (AccountType (..), Side (..))
 import Domain.Management.Tags (emptyLineTags)
 import Interface.Catalog.Language (Language (..))
 import Interface.Controller.Master.MasterList (MasterTab (..))
 import Interface.Presenter.Master.MasterList
 import Query.MasterView (ChartRow (..))
-import Support.AppFixtures (bookCreated)
+import Support.AppFixtures (bookCreated, envOn, expectCommitted)
+import Support.Classification (openedOn, withDepartments)
 import Support.Fixtures (mkId)
 import Support.ManagementFixtures (accountEvents, postedEntryEvents, stateOf)
 
@@ -27,16 +33,44 @@ cellsOf = \case
 spec :: Spec
 spec = do
     describe "FR-MST-006 タブ" $ do
-        it "shows the six tabs and marks only the chosen one" $ do
+        it "shows the seven tabs and marks only the chosen one" $ do
             s <- bookCreated
             let
                 screen = presentMaster English (fromGregorian 2026 12 20) AccountsTab s
-            length (masterTabs screen) `shouldBe` 6
-            [i | (i, (_, True)) <- zip [0 :: Int ..] (masterTabs screen)] `shouldBe` [1]
+            length (masterTabs screen) `shouldBe` 7
+            [i | (i, (_, True)) <- zip [0 :: Int ..] (masterTabs screen)] `shouldBe` [2]
         it "names the tabs in Japanese" $ do
             s <- bookCreated
             map fst (masterTabs (presentMaster Japanese (fromGregorian 2026 12 20) OfficesTab s))
-                `shouldBe` ["拠点", "科目", "取引先", "仕訳辞書", "契約台帳", "期限"]
+                `shouldBe` ["拠点", "部門", "科目", "取引先", "仕訳辞書", "契約台帳", "期限"]
+
+    describe "FR-MGT-002 部門のタブ" $ do
+        it "lists the departments under one another, and says which are not placed" $ do
+            (s, _) <- withDepartments
+            let
+                day = fromGregorian 2027 5 1
+                shownIn st =
+                    [ map T.strip (take 3 cells)
+                    | ItemRow _ cells <- masterRows (presentMaster English day DepartmentsTab st)
+                    ]
+                depths st =
+                    [ T.length (T.takeWhile (== ' ') c)
+                    | ItemRow _ (c : _) <- masterRows (presentMaster English day DepartmentsTab st)
+                    ]
+            map (take 2) (shownIn s) `shouldBe` [["D", "開発"], ["H", "本部"], ["S", "営業"]]
+            c <-
+                expectCommitted
+                    (adoptHierarchy (envOn 95) s (AdoptHierarchyRequest openedOn [("営業", Just "本部")] "組織図"))
+            d <-
+                expectCommitted
+                    (registerDepartment (envOn 96) (committedState c) (RegisterDepartmentRequest "A" "新規" openedOn))
+            shownIn (committedState d)
+                `shouldBe` [ ["D", "開発", "(top)"]
+                           , ["H", "本部", "(top)"]
+                           , ["S", "営業", "本部"]
+                           , ["A", "新規", "not placed: not usable on a line"]
+                           ]
+            depths (committedState d) `shouldBe` [0, 0, 2, 0]
 
     describe "FR-MST-002 科目表：会計要素別・親子・コード順" $ do
         it "heads each element and lists its accounts with their kind" $ do

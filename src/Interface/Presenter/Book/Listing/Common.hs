@@ -84,6 +84,7 @@ accountText state i =
 itemKey :: MasterItem -> Maybe Text
 itemKey = \case
     OfficeItem i _ -> Just i
+    DepartmentItem i _ -> Just i
     CounterpartyItem i _ -> Just i
     TemplateItem i _ _ -> Just i
     ContractItem i _ _ -> Just i

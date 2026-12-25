@@ -18,6 +18,7 @@ import Application.Port.Resolve.Reference
     ( displayContractIn
     , displayCounterpartyIn
     , displayDeadlineKey
+    , displayDepartmentIn
     , displayJournalTemplateIn
     , displayOfficeIn
     )
@@ -27,6 +28,7 @@ import Domain.Book
     , bookContracts
     , bookCounterparties
     , bookJournalTemplates
+    , bookManagement
     , bookOffices
     )
 import Domain.Book.Account (SubaccountRequirement (..))
@@ -41,6 +43,15 @@ import Domain.Contract
     )
 import Domain.Deadline (Deadline (..))
 import Domain.LegalRule (ReviewStatus (..), ruleSetVersionText)
+import Domain.Management
+    ( departmentClosedOn
+    , departmentCode
+    , departmentContent
+    , departmentId
+    , departmentName
+    , departmentOpenedOn
+    , findDepartment
+    )
 import Domain.Shared.Money (minor)
 import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Keys (hintParts, masterKeys)
@@ -58,6 +69,7 @@ import Interface.Presenter.Deadline.List
     )
 import Query.ContractView (ContractRow (..), contractView)
 import Query.DeadlineView (DeadlineView (..), DueItem (..), deadlineOutlook)
+import Query.DepartmentTree
 import Query.MasterView
 import Query.ScheduleView (viewContract)
 
@@ -76,6 +88,8 @@ data MasterRow
 -- | 行の項目。拠点・取引先は短縮 ID（帳簿内で一意な表示形式）と一緒に持つ。
 data MasterItem
     = OfficeItem Text OfficeRow
+    | -- | 部門の短縮 ID・上の部門の短縮 ID
+      DepartmentItem Text (Maybe Text)
     | AccountItem ChartRow
     | CounterpartyItem Text CounterpartyRow
     | -- | 短縮 ID・行・明細の欄の初期値（取引先の表示形式を含む）
@@ -121,6 +135,12 @@ presentMaster lang today tab book =
                 , map officeCells (officeView (bookOffices book))
                 , Nothing
                 , NoOfficesYet
+                )
+            DepartmentsTab ->
+                ( [CodeColumn, NameColumn, AboveColumn, OpenedColumn, ClosedColumn]
+                , map departmentCells (departmentTree today (bookManagement book))
+                , Nothing
+                , NoDepartmentsYet
                 )
             AccountsTab ->
                 (
@@ -190,6 +210,22 @@ presentMaster lang today tab book =
                 , orNone T.show (officeClosedOn o)
                 , if officePrimary o then say PrimaryMark else mempty
                 ]
+        departmentCells (DepartmentRow d place) =
+            ItemRow
+                (DepartmentItem (departmentRef (departmentId d)) (above >>= fmap departmentRef))
+                [ indentBy depth (departmentCode (departmentContent d))
+                , departmentName (departmentContent d)
+                , aboveText
+                , T.show (departmentOpenedOn (departmentContent d))
+                , orNone T.show (departmentClosedOn d)
+                ]
+            where
+                departmentRef = displayDepartmentIn (bookManagement book)
+                (depth, above, aboveText) = case place of
+                    PlacedAt n parent -> (n, Just parent, maybe (say TopDepartment) nameOf parent)
+                    NoHierarchyYet -> (0, Nothing, say NoValue)
+                    OutOfHierarchy -> (0, Nothing, say OutOfHierarchyMark)
+                nameOf i = foldMap (departmentName . departmentContent) (findDepartment i (bookManagement book))
         chartSection sec =
             SectionRow (say (ElementName (sectionElement sec)))
                 : map (chartCells (sectionElement sec)) (sectionRows sec)

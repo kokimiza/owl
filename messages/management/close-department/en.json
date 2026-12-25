@@ -1,0 +1,22 @@
+{
+  "title": {
+    "text": "Close a department"
+  },
+  "field": {
+    "department": {
+      "text": "Department"
+    },
+    "lastDay": {
+      "text": "Last day it can be used"
+    },
+    "reason": {
+      "text": "Reason"
+    }
+  },
+  "done": {
+    "$params": {
+      "department": "Text"
+    },
+    "text": "Closed department {department}. Lines up to that day can still use it."
+  }
+}

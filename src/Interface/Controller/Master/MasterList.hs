@@ -1,4 +1,4 @@
-{- | コントローラー：マスタ画面（設計書 11.7、FR-MST-006）。拠点・科目・取引先・仕訳辞書のタブを持つ。
+{- | コントローラー：マスタ画面（設計書 11.7、FR-MST-006）。拠点・部門・科目・取引先・仕訳辞書のタブを持つ。
 
 タブは端で反対の端に戻り、行の選択は端で止まる（既定のキーと説明は 'Interface.Catalog.Keys'）。
 -}
@@ -14,6 +14,7 @@ where
 
 data MasterTab
     = OfficesTab
+    | DepartmentsTab
     | AccountsTab
     | CounterpartiesTab
     | TemplatesTab

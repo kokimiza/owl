@@ -1,0 +1,19 @@
+{
+  "title": {
+    "text": "部門の閉鎖"
+  },
+  "field": {
+    "department": {
+      "text": "部門"
+    },
+    "lastDay": {
+      "text": "使える最後の日"
+    },
+    "reason": {
+      "text": "理由"
+    }
+  },
+  "done": {
+    "text": "部門を閉鎖しました：{department}。その日までの明細には使えます。"
+  }
+}

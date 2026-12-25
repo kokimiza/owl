@@ -5,6 +5,7 @@ module Interface.Forms.Master
     )
 where
 
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
@@ -28,6 +29,9 @@ import Interface.Controller.Contract.TerminateContract (terminateContractFields)
 import Interface.Controller.Contract.UnlinkContractEvidence (unlinkContractEvidenceFields)
 import Interface.Controller.Deadline.CompleteDeadline (completeDeadlineFields)
 import Interface.Controller.Deadline.ReopenDeadline (reopenDeadlineFields)
+import Interface.Controller.Management.CloseDepartment (closeDepartmentFields)
+import Interface.Controller.Management.PlaceDepartment (placeDepartmentFields)
+import Interface.Controller.Management.RegisterDepartment (registerDepartmentFields)
 import Interface.Controller.Master.ApplyJournalTemplate (applyJournalTemplateFields)
 import Interface.Controller.Master.ChangeCounterparty (changeCounterpartyFields)
 import Interface.Controller.Master.ChangeJournalTemplate (changeJournalTemplateFields)
@@ -68,6 +72,7 @@ masterForm :: Day -> MasterTab -> Maybe MasterItem -> MasterKey -> Maybe Opening
 masterForm today tab item key = case (key, item) of
     (AddItem, _) -> case tab of
         OfficesTab -> Just (Opening RegisterOfficeForm (registerOfficeFields today))
+        DepartmentsTab -> Just (Opening RegisterDepartmentForm (registerDepartmentFields today))
         AccountsTab -> Just (Opening AddAccountForm (addAccountFields parent))
         CounterpartiesTab -> Just (Opening RegisterCounterpartyForm registerCounterpartyFields)
         TemplatesTab -> Just (Opening RegisterJournalTemplateForm registerJournalTemplateFields)
@@ -81,6 +86,9 @@ masterForm today tab item key = case (key, item) of
             )
     (MakePrimary, Just (OfficeItem ref _)) -> Just (Opening SetPrimaryOfficeForm (setPrimaryOfficeFields ref))
     (ToggleItem, Just (OfficeItem ref _)) -> Just (Opening CloseOfficeForm (closeOfficeFields ref today))
+    (ToggleItem, Just (DepartmentItem ref _)) -> Just (Opening CloseDepartmentForm (closeDepartmentFields ref today))
+    (MoveItem, Just (DepartmentItem ref above)) ->
+        Just (Opening PlaceDepartmentForm (placeDepartmentFields ref (fromMaybe mempty above) today))
     (EditItem, Just (AccountItem r)) -> Just case chartOwner r of
         Nothing -> Opening RenameAccountForm (renameAccountFields (chartCode r) (chartCode r) (chartName r))
         Just owner ->
