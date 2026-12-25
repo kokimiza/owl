@@ -3,10 +3,13 @@ module Infrastructure.Store.TxSpec (spec) where
 
 import Control.Concurrent (forkIO, threadDelay)
 import Control.Exception (IOException, try)
+import Data.Either (isRight)
 import Data.Foldable (for_, toList)
+import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (listToMaybe)
 import Data.Text (Text)
+import Data.Traversable (for)
 import Data.UUID.Types (UUID)
 import Data.Word (Word64)
 import System.Directory
@@ -39,7 +42,13 @@ import Domain.Shared.Digest (TxDigest)
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..), Kind (KTx))
 import Infrastructure.Codec (TxBody (..), encodeTxBody)
-import Infrastructure.Crypto.KeyStore (KeySlot (..), readKey, writeKey)
+import Infrastructure.Crypto.KeyStore
+    ( KeySlot (..)
+    , KeyStore (..)
+    , KeyStoreError (..)
+    , readKey
+    , writeKey
+    )
 import Infrastructure.IdGen (generateId)
 import Infrastructure.Store.Identity (identityFile, loadIdentity)
 import Infrastructure.Store.Layout (lockDir, manifestsDir, objectsDir)
@@ -47,7 +56,7 @@ import Infrastructure.Store.Manifest
 import Infrastructure.Store.Object (objectFiles, objectPath)
 import Infrastructure.Store.StateCache (stateCachePath)
 import Infrastructure.Store.Tx hiding (appendTx)
-import Support.Fixtures (expectJust, lastOf, mkId)
+import Support.Fixtures (expectJust, expectRight, lastOf, mkId)
 import Support.History
 import Support.Store
     ( memoryKeyStore
@@ -663,6 +672,35 @@ spec = parallel $ around withTempDir do
         it "rejects a corrupt object and names it" $ withStored \root path -> do
             BS.writeFile path "OWLOBJ\n{\"format\":1"
             loadBook testKeys root testPeer `returnsSatisfying` unreadable path
+        it "E-CRY-001 a key store that fails once is not reported as damage to the book" $ withStored \root _ -> do
+            -- 何度目の読取りが失敗しても、ファイルの差し替えとは言わない（読めるようになれば同じ帳簿が開く）
+            asked <- newIORef (0 :: Int)
+            let
+                counting =
+                    testKeys {
+                        fetchSecret = \name -> atomicModifyIORef' asked (\n -> (n + 1, ())) *> fetchSecret testKeys name
+                        }
+            _ <- expectRight "the book" =<< loadBookFull counting root testPeer
+            total <- readIORef asked
+            outcomes <- for [1 .. total] \nth -> do
+                turn <- newIORef (0 :: Int)
+                let
+                    failing =
+                        testKeys {
+                            fetchSecret = \name -> do
+                                n <- atomicModifyIORef' turn (\n -> (n + 1, n + 1))
+                                if n == nth then pure (Left KeyStoreUnavailable) else fetchSecret testKeys name
+                            }
+                loadBookFull failing root testPeer
+            [e | Left e <- outcomes] `shouldSatisfy` (not . null)
+            [e | Left e <- outcomes, e /= StoreFailed KeyStoreUnavailableReason] `shouldBe` []
+            loadBookFull testKeys root testPeer `returnsSatisfying` isRight
+        it "E-CRY-002 a key that this device does not hold is not reported as damage to the book" $ withStored \root _ -> do
+            empty <- memoryKeyStore
+            loadBook empty root testPeer
+                `returnsSatisfying` \case
+                    Left (KeyAbsent _) -> True
+                    _ -> False
         it "rejects an object of another book (the envelope names another repository)" $ withStored \root path -> do
             bytes <- BS.readFile path
             Id book <- either (fail . show) (maybe (fail "no book") pure) =<< loadIdentity root

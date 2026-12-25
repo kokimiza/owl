@@ -20,6 +20,7 @@ module Infrastructure.Store.Layout
     ( StoreError (..)
     , StoreReason (..)
     , detailReason
+    , unreadable
     , IntegrityProblem (..)
     , LockOwner (..)
     , storeDir
@@ -111,6 +112,8 @@ data StoreError
       AlreadyStored (Id 'KTx)
     | -- | 読めない・壊れた・差し替えられたファイル（他の帳簿のオブジェクト、正規化されていない表現、新しすぎる版を含む）
       Unreadable FilePath String
+    | -- | E-CRY-002：ファイルを読んで確かめるための鍵が、この端末にない（壊れた・差し替えられたとは限らない）
+      KeyAbsent FilePath
     | -- | 帳簿の形式（@owl.toml@ の @book.format@）がこの OWL より新しい（DR-043）
       UnsupportedFormat FilePath Int
     | -- | 正本があるのに帳簿の識別（@owl.toml@）がない
@@ -169,6 +172,16 @@ data StoreReason
       ChangedWhileReading
     | ExternalReason String
     deriving stock (Eq, Show)
+
+
+{- | ファイルを読めなかった理由を分ける。鍵を読めない・鍵がないことは、ファイルが壊れた・差し替えられたことではない
+（復元を案内しない。9.8.2）。それ以外は 'Unreadable'。
+-}
+unreadable :: FilePath -> String -> StoreError
+unreadable file detail = case detailReason detail of
+    KeyStoreUnavailableReason -> StoreFailed KeyStoreUnavailableReason
+    KeyNotRegistered -> KeyAbsent file
+    _ -> Unreadable file detail
 
 
 {- | 下位層（暗号・復旧・解析器）が文字列で返した理由を種類に分類する。

@@ -116,6 +116,7 @@ presentFailure lang labels =
             Stale _ _ -> [say StaleMessage, say ReopenToSeeLatest]
             AlreadyStored _ -> [say AlreadyStoredMessage]
             Unreadable path _ -> [say (CorruptFile (T.pack path)), say RestoreFromBackup]
+            KeyAbsent path -> [say (KeyMissing (T.pack path)), say KeyMissingHint]
             UnsupportedFormat path n -> [say (NewerFormat (T.pack path) n)]
             MissingIdentity path -> [say (IdentityMissing (T.pack path)), say RestoreFromBackup]
             BookExists path -> [say (BookAlreadyThere (T.pack path)), say ChooseAnotherFolder]

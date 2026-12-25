@@ -35,8 +35,17 @@
   "IntegrityFailed": {
     "text": "帳簿が完全性の検査に通らないため、照会だけができ、変更はできません：{names}"
   },
+  "KeyMissing": {
+    "$params": {
+      "path": "Text"
+    },
+    "text": "帳簿のファイルを確かめるための鍵が、この端末で見つかりません（E-CRY-002）：{path}。ファイルが壊れた・差し替えられたとは限りません。"
+  },
+  "KeyMissingHint": {
+    "text": "OSの資格情報ストアがロックされていれば解除して、もう一度試してください。この端末の鍵を失ったときは、ほかの端末からの招待（owl peer invite）で登録し直してください。使える端末が一つもないときだけ、復旧コードで戻します（owl peer recover。ほかの端末はすべて失効します）。"
+  },
   "KeyStoreHint": {
-    "text": "Linuxでは、デスクトップセッションでSecret Serviceを提供するデーモン（gnome-keyringやkwalletなど）を起動してください。headless環境やWSLでは、そのような提供元が使える環境でOWLを実行してください。"
+    "text": "一時的な失敗のことがあるので、まずもう一度試してください。続くときは、Linuxでは、デスクトップセッションでSecret Serviceを提供するデーモン（gnome-keyringやkwalletなど）を起動してください。headless環境やWSLでは、そのような提供元が使える環境でOWLを実行してください。"
   },
   "KeyStoreUnavailableMessage": {
     "text": "OSの資格情報ストアが使えないため、何も記録していません（E-CRY-001）。平文の鍵ファイルには切り替えません。"

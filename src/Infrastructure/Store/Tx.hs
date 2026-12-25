@@ -547,7 +547,7 @@ loadObserved useCache keys root peer observed = do
             decoded <- verifyObject keys peer book named bytes
             pure case named of
                 Nothing -> Left (Unreadable file "ファイル名がオブジェクトの ID でない")
-                Just _ -> first (Unreadable file) do
+                Just _ -> first (unreadable file) do
                     v <- decoded
                     stored <- attestedTx book named v
                     unless (isCanonicalTx v (stxBody stored)) (Left "正規化されていない表現")

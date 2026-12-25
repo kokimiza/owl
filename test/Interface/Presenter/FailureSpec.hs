@@ -208,7 +208,7 @@ reasonSpec = describe "UX-019 store failure reasons are worded in the chosen lan
 
 
 keyStoreSpec :: Spec
-keyStoreSpec = describe "E-CRY-001 key store unavailable" $
+keyStoreSpec = describe "E-CRY-001 key store unavailable" $ do
     it "explains the Secret Service requirement instead of showing the raw error" $ do
         let
             notice =
@@ -218,3 +218,11 @@ keyStoreSpec = describe "E-CRY-001 key store unavailable" $
                     (NotSaved (StoreFailed KeyStoreUnavailableReason))
         all (`mentions` notice) ["Secret Service", "gnome-keyring", "平文"] `shouldBe` True
         count "StoreFailed" notice `shouldBe` 0
+    it "suggests a retry before anything else, since the store may have failed only once" $
+        presentFailure Japanese plainLabels (NotSaved (StoreFailed KeyStoreUnavailableReason))
+            `shouldSatisfy` mentions "もう一度"
+    it "E-CRY-002 an absent key does not tell the user to restore a backup" $ do
+        let
+            notice = presentFailure Japanese plainLabels (NotSaved (KeyAbsent "store/a.owl"))
+        all (`mentions` notice) ["store/a.owl", "E-CRY-002", "限りません"] `shouldBe` True
+        mentions "restore" notice `shouldBe` False

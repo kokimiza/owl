@@ -85,6 +85,8 @@ data FailureMessage
     | CheckFolder
     | KeyStoreUnavailableMessage
     | KeyStoreHint
+    | KeyMissing Text
+    | KeyMissingHint
     | WhyLabel
     | FixLabel
     | RuleWhy Text Text
@@ -130,6 +132,8 @@ failureText lang = \case
     CheckFolder -> checkFolder loc
     KeyStoreUnavailableMessage -> keyStoreUnavailableMessage loc
     KeyStoreHint -> keyStoreHint loc
+    KeyMissing path -> keyMissing loc path
+    KeyMissingHint -> keyMissingHint loc
     WhyLabel -> whyLabel loc
     FixLabel -> fixLabel loc
     -- 生成した関数のパラメータは名前の順（basis・name）

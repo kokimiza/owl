@@ -50,8 +50,17 @@
     },
     "text": "The book failed the integrity check, so it can be viewed but not changed: {names}"
   },
+  "KeyMissing": {
+    "$params": {
+      "path": "Text"
+    },
+    "text": "This device does not have the key needed to check a file of the book (E-CRY-002): {path}. The file is not necessarily damaged or replaced."
+  },
+  "KeyMissingHint": {
+    "text": "If the OS credential store is locked, unlock it and try again. If this device lost its keys, register it again with an invitation from another device (owl peer invite). Only when no device is left, use the recovery code (owl peer recover; it revokes every other device)."
+  },
   "KeyStoreHint": {
-    "text": "On Linux, start a Secret Service provider (e.g. gnome-keyring or kwallet) in your desktop session; in headless or WSL environments, run OWL where such a provider is available."
+    "text": "The failure may be temporary, so try again first. If it continues: on Linux, start a Secret Service provider (e.g. gnome-keyring or kwallet) in your desktop session; in headless or WSL environments, run OWL where such a provider is available."
   },
   "KeyStoreUnavailableMessage": {
     "text": "The OS credential store is unavailable, so nothing was recorded (E-CRY-001). OWL does not fall back to a plaintext key file."
