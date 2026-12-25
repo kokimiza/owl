@@ -24,7 +24,6 @@ module Infrastructure.Store.Object
     )
 where
 
-import Control.Monad (filterM)
 import Crypto.Error (CryptoFailable (..))
 import Data.Aeson (Value)
 import Data.Bifunctor (first)
@@ -33,15 +32,11 @@ import Data.ByteString (ByteString)
 import Data.Maybe (isNothing)
 import Data.Set (Set)
 import Data.Text (Text)
-import Data.Traversable (for)
 import Data.UUID.Types (UUID)
 import Data.Word (Word32)
-import System.Directory (doesDirectoryExist, doesFileExist, listDirectory)
-import System.FilePath (dropExtension, takeExtension, (</>))
 
 import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.ByteString.Lazy qualified as LBS
-import Data.UUID.Types qualified as UUID
 
 import Domain.Book (BookId)
 import Domain.Shared.Digest (ObjectHash, sha256)
@@ -55,43 +50,9 @@ import Infrastructure.Codec.Redactable
 import Infrastructure.Crypto.KeyStore
 import Infrastructure.Crypto.ObjectFailure (ObjectFailure (..), describeFailure)
 import Infrastructure.Store.Attestation (Attestation (..))
-import Infrastructure.Store.Layout (objectsDir)
+import Infrastructure.Store.Object.File
 
 import Infrastructure.Crypto.Envelope qualified as Envelope
-
-
--- | @store/objects/<先頭2文字>/<object-id>.owl@
-objectPath :: FilePath -> UUID -> FilePath
-objectPath root objectId = objectsDir root </> take 2 name </> (name <> ".owl")
-    where
-        name = UUID.toString objectId
-
-
-{- | オブジェクトの候補：@store/objects/@ の下の @.owl@ の名前（ID の順。順序の根拠には使わない）。
-名前が ID でないものは 'Nothing' で返す（壊れたものとして報告する）。
-
-名前だけで選び、ファイルごとに属性を問い合わせない（Windows では 1 件ごとの負担が大きい。設計書 12.4）。
-そのため @.owl@ の名前のフォルダも含む。これを使うのは、候補をすべて読み、ファイルとして読めないものを
-壊れたオブジェクトとして扱う読込（'Infrastructure.Store.Tx.loadBook'）だけにする。中身を読まずに
-「持っている」とみなす使い方（同期の目録など）は 'objectFiles' を使う。
--}
-objectCandidates :: FilePath -> IO [(Maybe UUID, FilePath)]
-objectCandidates root = do
-    exists <- doesDirectoryExist (objectsDir root)
-    if not exists
-        then pure []
-        else do
-            shards <- map (objectsDir root </>) <$> listDirectory (objectsDir root)
-            dirs <- filterM doesDirectoryExist shards
-            concat <$> for dirs \dir -> do
-                names <- listDirectory dir
-                pure
-                    [(UUID.fromString (dropExtension name), dir </> name) | name <- names, takeExtension name == ".owl"]
-
-
--- | オブジェクトのファイル：候補（'objectCandidates'）のうち、通常のファイルであるもの。
-objectFiles :: FilePath -> IO [(Maybe UUID, FilePath)]
-objectFiles root = objectCandidates root >>= filterM (doesFileExist . snd)
 
 
 {- | この端末が持つ DEK の最新版。版は 1 から欠けなく登録されている前提で、登録の有無を順に確かめる。
