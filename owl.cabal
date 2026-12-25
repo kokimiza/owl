@@ -593,6 +593,11 @@ library
         Infrastructure.Ipc.Pipe
         Infrastructure.Engine
         Infrastructure.Membership
+        Infrastructure.Membership.Proof
+        Infrastructure.Membership.Joined
+        Infrastructure.Membership.Invite
+        Infrastructure.Membership.Keys
+        Infrastructure.Membership.Current
         Infrastructure.Sync.Control
         Infrastructure.Sync.Serve
         Infrastructure.Sync.Handler
