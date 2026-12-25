@@ -199,7 +199,7 @@ E2・E3 の「報告済み」の境目は Approved とする。IAS 8 は「公�
 | K8 | 訂正で、N がグループの正味の効果と同じなら拒否する（`NoEffectiveChange`）。正味の効果は科目・取引先・期日・資源ごとの借方を正とした合計で、摘要・メモ・会計日は含めない | FR-COR-011 |
 | K9 | 取り消す仕訳（根・差額修正）に有効な消込があれば J10 を適用して拒否する（`HasActiveClearings`）。利用者が消込を明示的に取り消してから訂正する | FR-COR-008 |
 | K10 | 訂正・差額修正は判断（`change` 付き）から生成する。手動の反対仕訳（`ReverseJournal`）は理由だけで行える | FR-COR-011 |
-| K11 | 締め済み期間の記録の訂正は、当期訂正と再開訂正を導出で区別して表示する（`correctionTiming`）。記録の構造は同じ。訂正を記録した時点の区別は、その Tx までの状態（`asRecordedAt`）で導出する | FR-COR-013 |
+| K11 | 締め済み期間の記録の訂正は、当期訂正と再開訂正を導出で区別して表示する（`correctionTiming`）。記録の構造は同じ。訂正を記録した時点の区別は、その Tx までの状態（`asRecordedAt`）で導出する（`owl journal show <JE>` に示す） | FR-COR-013 |
 
 - **当期訂正**：元仕訳の期間が締め済みのまま、後の Open な期間に訂正を記録した。「前期間（対象期間）の訂正」と表示する。
 - **再開訂正**：元仕訳の期間を再開し（`Reopened` の締めがある）、その期間内に訂正を記録した。「締め（CLS-…）を再開して訂正」と表示し、再開理由を添える。
@@ -284,7 +284,7 @@ inputImpracticable :: Maybe (FiscalYearId, Reason)   -- これより前の年度
 - 修正した版は `AmendReport ReportId ReportEdition`（ユースケース `AmendReport`）で確定する。仕様と基準 Tx は元の版のものを引き継ぐ。表示行は科目 ID（`figureAccount`）を持ち、影響額と組替えは科目コードではなく科目 ID で行と対応させる（科目コードは後から変わり得る）。凍結した版にない行への影響額は拒否する（`RestatedLinesMissing`）。
 - 前提を満たさない判断は帳簿が拒否する：確定していない（`AmendmentDecisionUnavailable`）、誤謬の訂正でない（`RestatementNeedsErrorCorrection`）、参照する評価が重要性の判断のある過年度誤謬でない（`RestatementNeedsJudgedPriorPeriodError`）、方針の版が遡及適用でない（`PolicyNotRetrospective`）、方針の変更の判断でない（`RetrospectiveNeedsPolicyChange`）。
 - 修正した版は台帳から再計算できないので、`verifyReport` は凍結した数値と digest の整合だけを確かめる。digest は影響額のある表示行だけで影響額を含め、既存の版の digest を変えない。
-- 系譜の読み取りモデル `ReportLineageView`（FR-RPT-026）は、元の版へ遡る系譜・根拠の判断・承認と交付・各表示行の As-reported の数値・修正後の数値・元の寄与・期間別影響額を示す。
+- 系譜の読み取りモデル `ReportLineageView`（FR-RPT-026）は、元の版へ遡る系譜・根拠の判断・承認と交付・各表示行の As-reported の数値・修正後の数値・元の寄与・期間別影響額を示す（`owl report lineage <RPT>`。金額のない行は省き、件数を示す）。
 - 貸借対照表（ある日時点）は、その日が属する年度以前の影響額の累計を加える。損益計算書（期間）は、その期間の年度の影響額を加える。
 - 修正後の各表示行には、元の寄与明細に加えて「期間別影響額（DEC-…）」を寄与として示す。
 - 重要性の結論から処理を自動では決めない。状態表示では、重要と判断した過年度誤謬に修正再表示の報告版がない場合と、過年度誤謬の評価に重要性判断がない場合を Warning とする（CHK-CHG-01・02、FR-CHG-004）。
@@ -297,7 +297,7 @@ inputImpracticable :: Maybe (FiscalYearId, Reason)   -- これより前の年度
 | `asRecordedAt`（Tx または日時） | その時点で OWL に記録されていた内容 | Tx DAG の、その時点までの部分を再生する | 厳密に再現できる |
 | `knowledgeAt`（日付） | その日に組織が知っていたと記録された事実・評価 | 事実・改訂・取消・誤謬の評価のうち、Known Time がその日以前のもの。後から記録したものも含む | 利用者の申告に基づく。申告であることと、省略して既定値を使ったものを結果に明示する |
 
-後発事象（`SubsequentEventView`）は分類を判断せず、日付の関係だけを示す。対象は、貸借対照表を含む報告版ごとに、事実の発生日または Known Time が「決算日の翌日から承認日まで」に入るもの（FR-RPT-027）。
+後発事象（`SubsequentEventView`）は分類を判断せず、日付の関係だけを示す。対象は、貸借対照表を含む報告版ごとに、事実の発生日または Known Time が「決算日の翌日から承認日まで」に入るもの（FR-RPT-027）。`owl report subsequent <RPT>` で示し、まだ承認していなければ終わりを設けない。
 
 ## 6.17.10. テスト観点
 

@@ -15,7 +15,7 @@
 | --- | --- | --- | --- | --- |
 | 0 | — | 会計の中核 | 一部 | 12（11/1/0） |
 | 1 | — | 文書の整備 | 完了 | 1（1/0/0） |
-| 2 | P0 | 会計上の変更の管理 | 一部 | 6（4/2/0） |
+| 2 | P0 | 会計上の変更の管理 | 完了 | 6（6/0/0） |
 | 3 | P0 | 証憑と法定保存のドメイン | 一部 | 10（9/1/0） |
 | 4 | P0 | Storage Provider・検索・税務調査向けの出力 | 完了 | 5（5/0/0） |
 | 5 | P0 | Canonical Store・バックアップと復元 | 完了 | 9（9/0/0） |
@@ -63,7 +63,7 @@
 | --- | --- | --- | --- | --- | --- |
 | T1-01 | 文書の整備（要件定義書・基本設計書・CLAUDE.md） | 完了 | 要件定義書・基本設計書・CLAUDE.md の整備（実装に合わせた更新は各課題で行う） | — | 利用者のレビューは不要とした |
 
-## Phase 2：会計上の変更の管理（一部）
+## Phase 2：会計上の変更の管理（完了）
 
 | ID | 項目 | 状態 | 完了範囲 | 残り・未検証 | 関連・備考 |
 | --- | --- | --- | --- | --- | --- |
@@ -71,8 +71,8 @@
 | T2-02 | 変更区分（C1〜C6） | 完了 | `Domain/Shared/Change`・`Decision` | — | — |
 | T2-03 | 評価判断（誤謬・重要性） | 完了 | `Domain/Assessment` | — | — |
 | T2-04 | 報告版の確定・承認・交付 | 完了 | `Domain/Reporting` | — | — |
-| T2-05 | `KnownOn` と記録時点・認識時点の区別 | 一部 | `Query/History`・`CorrectionView`・`SubsequentEventView`（計算とテスト） | 当期訂正と再開訂正の区別（`CorrectionView`、FR-COR-013）と後発事象の日付の関係（`SubsequentEventView`、FR-RPT-027）を示す CLI・画面 | — |
-| T2-06 | 修正した報告版（修正再表示・遡及適用・組替え）と期間別影響額（RS1〜RS3） | 一部 | `Domain/Decision`・`Domain/Reporting/Amendment`・`Command/Reporting/AmendReport`・`Query/ReportLineageView`（計算とテスト） | 報告版の系譜（`ReportLineageView`、FR-RPT-026）を示す CLI・画面 | — |
+| T2-05 | `KnownOn` と記録時点・認識時点の区別 | 完了 | `Query/History`・`CorrectionView`・`SubsequentEventView`・`owl journal show`（当期訂正と再開訂正。訂正を記録した時点の締めの状態で決める）・`owl report subsequent` | — | — |
+| T2-06 | 修正した報告版（修正再表示・遡及適用・組替え）と期間別影響額（RS1〜RS3） | 完了 | `Domain/Decision`・`Domain/Reporting/Amendment`・`Command/Reporting/AmendReport`・`Query/ReportLineageView`・`owl report lineage` | — | 画面（TUI）は T10 で |
 
 ## Phase 3：証憑と法定保存のドメイン（一部）
 
