@@ -6,6 +6,7 @@ module Query.ManagementView.ForecastReport
     , ForecastBandRow (..)
     , CounterpartyEffect (..)
     , PlannedRow (..)
+    , EstimateRow (..)
     , ModelReport (..)
     , ForecastReport (..)
     )
@@ -16,7 +17,7 @@ import Data.Time.Calendar (Day)
 import Data.Word (Word64)
 
 import Domain.Management.Tags (PeriodKey)
-import Query.Forecast (SettlementSegment (..))
+import Query.Forecast (DueBasis, EstimateScope, SettlementSegment (..))
 
 
 -- 資金繰り予測 ----------------------------------------------------------------
@@ -100,6 +101,21 @@ data PlannedRow = PlannedRow {
     deriving stock (Eq, Show)
 
 
+-- | 取引先と向きごとの、決済時期の推定に使った記録。
+data EstimateRow = EstimateRow {
+    esCounterparty :: Maybe Text
+    , esSegment :: SettlementSegment
+    , esScope :: EstimateScope
+    , esSettled :: Int
+    -- ^ 推定に使った決済の件数
+    , esUsesCovariates :: Bool
+    -- ^ 金額・期日・時期・延滞・分割払いの違いも推定に入れたか
+    , esItems :: Int
+    , esTotal :: Integer
+    }
+    deriving stock (Eq, Show)
+
+
 data ModelReport = ModelReport {
     mrKind :: ModelKind
     , mrTrainingFrom :: Maybe Day
@@ -136,6 +152,9 @@ data ForecastReport = ForecastReport {
     , frReceivableTotal :: Integer
     , frPayableTotal :: Integer
     , frPlanned :: [PlannedRow]
+    , frEstimates :: [EstimateRow]
+    , frAssumedDues :: [(DueBasis, Int, Integer)]
+    -- ^ 期日の記録がない明細の、みなした根拠ごとの件数と合計
     , frShortfallProbability :: Maybe Double
     -- ^ 現金残高が下限を割る確率。
     , frFloor :: Integer

@@ -119,6 +119,15 @@ manyObservations =
 
 benchForecastItems :: [Forecast.ForecastItem]
 benchForecastItems =
-    [ Forecast.ForecastItem "bench" (100000 * fromIntegral i) 0 10 2 [0] Nothing Forecast.FromCustomers
+    [ Forecast.ForecastItem
+        "bench"
+        (100000 * fromIntegral i)
+        0
+        10
+        2
+        Forecast.DueRecorded
+        [0]
+        Nothing
+        Forecast.FromCustomers
     | i <- [1 .. 20 :: Int]
     ]

@@ -9,7 +9,6 @@ where
 
 import Data.List ((!?))
 import Data.Maybe (fromMaybe)
-import Data.Text (Text)
 import Data.Word (Word64)
 
 import Data.Map.Strict qualified as Map
@@ -20,8 +19,8 @@ import Query.Forecast (normal01, uniform01)
 -- 階層ベイズ -----------------------------------------------------------------
 
 -- | person-period 形式の観測：群（取引先）・期間・その期間に決済したか・共変量。
-data GroupObservation = GroupObservation {
-    goGroup :: Text
+data GroupObservation group = GroupObservation {
+    goGroup :: group
     , goPeriod :: Int
     , goEvent :: Bool
     , goCovariates :: [Double]
@@ -29,10 +28,10 @@ data GroupObservation = GroupObservation {
     deriving stock (Eq, Show)
 
 
-data HierarchicalHazardFit = HierarchicalHazardFit {
+data HierarchicalHazardFit group = HierarchicalHazardFit {
     hhIntercept :: Double
     , -- \^ 全体の切片（事後平均）。
-      hhGroupEffects :: [(Text, Double)]
+      hhGroupEffects :: [(group, Double)]
     -- ^ 群ごとの変量効果 b_i（事後平均、部分プーリング済み）。
     , hhSigma :: Double
     -- ^ 変量効果の標準偏差 σ（事後平均）。
@@ -50,7 +49,7 @@ Metropolis-within-Gibbs（ランダムウォーク提案）で標本化し、
 前半を burn-in として捨てる。同じシード・同じ入力では同じ結果。
 -}
 fitHierarchicalHazard
-    :: Word64 -> Int -> [GroupObservation] -> Maybe HierarchicalHazardFit
+    :: Ord group => Word64 -> Int -> [GroupObservation group] -> Maybe (HierarchicalHazardFit group)
 fitHierarchicalHazard seed iterations observations
     | null observations || iterations < 10 = Nothing
     | otherwise =

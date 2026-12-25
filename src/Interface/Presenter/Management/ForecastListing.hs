@@ -28,6 +28,7 @@ presentForecastBalances lang report =
         <> table
         <> collectionNotes lang report
         <> plannedNotes lang report
+        <> basisNotes lang report
         <> shortfallNotes lang report
         <> warningNotes lang report
         <> [managementText lang ForecastIntervalDefinition | frProbabilistic report]

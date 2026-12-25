@@ -2,6 +2,7 @@
 module Query.Forecast.Input
     ( SettlementSegment (..)
     , SettlementObservation (..)
+    , DueBasis (..)
     , ForecastItem (..)
     , ScheduledFlow (..)
     , ForecastStep (..)
@@ -14,6 +15,7 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.Word (Word64)
 
+import Domain.Master.Counterparty (CounterpartyId)
 import Domain.Shared.Id (Id, Kind (..))
 import Domain.Shared.Money (Money (..))
 
@@ -30,7 +32,7 @@ data SettlementSegment = FromCustomers | ToSuppliers | FromOthers | ToOthers
 -- | 決済までの期間の観測。決済済みは決済までの期間、未決済は打切りまでの期間。
 data SettlementObservation = SettlementObservation {
     soId :: Text
-    , soCounterparty :: Maybe Text
+    , soCounterparty :: Maybe CounterpartyId
     , soSegment :: SettlementSegment
     , soAmount :: Integer
     , soDuration :: Int
@@ -38,6 +40,19 @@ data SettlementObservation = SettlementObservation {
     , soCovariates :: [Double]
     }
     deriving stock (Eq, Show)
+
+
+-- | 期日の根拠。
+data DueBasis
+    = -- | 期日の記録がある
+      DueRecorded
+    | -- | 同じ取引先の、これまでの期日までの日数の中央値
+      DueByCounterparty
+    | -- | 同じ区分の、これまでの期日までの日数の中央値
+      DueBySegment
+    | -- | 参考にする記録がなく、立ってから 28 日とみなした
+      DueByDefault
+    deriving stock (Bounded, Enum, Eq, Ord, Show)
 
 
 -- | 未決済の債権債務（金額は入金を正、出金を負）。
@@ -50,8 +65,9 @@ data ForecastItem = ForecastItem {
     -- ^ 既に未決済の期間（日）
     , fiDueIn :: Int
     -- ^ 期日までの期間（ステップ数。負は期日超過）
+    , fiDueBasis :: DueBasis
     , fiCovariates :: [Double]
-    , fiCounterparty :: Maybe Text
+    , fiCounterparty :: Maybe CounterpartyId
     , fiSegment :: SettlementSegment
     }
     deriving stock (Eq, Show)

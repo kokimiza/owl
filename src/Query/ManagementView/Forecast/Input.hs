@@ -7,6 +7,7 @@ module Query.ManagementView.Forecast.Input
     , forecastItemsOn
     , claimItemsOn
     , settlementHistoryOn
+    , counterpartyLabel
     , CashMovement (..)
     , cashMovements
     , cashBalanceOn
@@ -20,6 +21,7 @@ import Data.Time.Calendar (Day, diffDays)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
+import Data.Text qualified as T
 
 import Domain.Book
     ( BookState
@@ -35,12 +37,12 @@ import Domain.Clearing
     ( OpenItemKind (..)
     , Outstanding (..)
     , isSettled
+    , outstandingLine
     , outstandingOn
     , outstandingRemaining
     )
 import Domain.Ledger.JournalEntry
-    ( JournalLine
-    , accountingDate
+    ( accountingDate
     , findPostedEntries
     , journalLines
     , lineAccount
@@ -56,12 +58,16 @@ import Domain.Master.Counterparty
     , CounterpartyInput (counterpartyRoles)
     , CounterpartyRole (..)
     , counterpartyContent
+    , counterpartyId
     , counterpartyName
+    , findAllCounterparties
     , findCounterparty
     )
+import Domain.Shared.IdResolution (displayIdAmong)
 import Domain.Shared.Money (minor, toMoney)
 import Query.Forecast (ForecastItem (..), SettlementObservation (..), SettlementSegment (..))
 import Query.ManagementView.Forecast.Covariate
+import Query.ManagementView.Forecast.Due
 import Query.ManagementView.Selection
 
 
@@ -83,23 +89,47 @@ receivablesAndPayables selection state day =
 forecastItemsOn :: CounterpartyPast -> BookState -> Day -> [Outstanding] -> [ForecastItem]
 forecastItemsOn past state day items =
     [ ForecastItem {
-        fiId = ""
+        fiId = T.show (outstandingLine item)
         , fiAmount =
             if isOwed item
                 then negate (outstandingRemaining item)
                 else outstandingRemaining item
         , fiStartsIn = 0
         , fiAge = max 0 (daysSince item day)
-        , fiDueIn = weeksUntilDue day (outstandingJournalLine item)
+        , fiDueIn = weeksUntilDue day due
+        , fiDueBasis = basis
         , fiCovariates = covariatesOf past day item
-        , fiCounterparty = counterpartyNameOf state (lineCounterparty (outstandingJournalLine item))
-        , fiSegment = segmentOf item
+        , fiCounterparty = counterparty
+        , fiSegment = segment
         }
     | item <- items
     , not (isSettled item)
+    , let
+        line = outstandingJournalLine item
+        counterparty = lineCounterparty line
+        segment = settlementSegment state (isOwed item) counterparty
+        (due, basis) =
+            dueOrAssumed terms segment counterparty (accountingDate (outstandingEntry item)) (lineDueDate line)
     ]
     where
-        segmentOf item = settlementSegment state (isOwed item) (lineCounterparty (outstandingJournalLine item))
+        terms = termsOf state items
+
+
+-- | その日までに立った債権・債務の、期日までの日数。
+termsOf :: BookState -> [Outstanding] -> UsualTerms
+termsOf state items =
+    usualTerms
+        [ ( settlementSegment state (isOwed item) counterparty
+          , counterparty
+          , accountingDate (outstandingEntry item)
+          , due
+          )
+        | item <- items
+        , let
+            line = outstandingJournalLine item
+            counterparty = lineCounterparty line
+        , Just due <- [lineDueDate line]
+        ]
 
 
 -- | 決済までの日数の履歴。残りのある明細は、その日まで決済されていないこと（打切り）だけが分かっている。
@@ -107,8 +137,8 @@ settlementHistoryOn
     :: CounterpartyPast -> BookState -> Day -> [Outstanding] -> [SettlementObservation]
 settlementHistoryOn past state day items =
     [ SettlementObservation {
-        soId = ""
-        , soCounterparty = counterpartyNameOf state (lineCounterparty line)
+        soId = T.show (outstandingLine item)
+        , soCounterparty = lineCounterparty line
         , soSegment = settlementSegment state (isOwed item) (lineCounterparty line)
         , soAmount = minor (toMoney (lineAmount line))
         , soDuration = max 1 (daysSince item lastDay)
@@ -153,58 +183,58 @@ daysSince :: Outstanding -> Day -> Int
 daysSince item day = fromIntegral (diffDays day (accountingDate (outstandingEntry item)))
 
 
--- | 予定の日に立つ債権・債務（定期取引の掛けの回）。期日は決まっていないので、立ってから 4 週間後とみなす。
-claimItemsOn :: CounterpartyPast -> BookState -> Day -> [PlannedClaim] -> [ForecastItem]
-claimItemsOn past state day claims =
+-- | 予定の日に立つ債権・債務（定期取引の掛けの回）。@known@ は、期日のみなし方の材料にする、その日までの明細。
+claimItemsOn
+    :: CounterpartyPast -> BookState -> Day -> [Outstanding] -> [PlannedClaim] -> [ForecastItem]
+claimItemsOn past state day known claims =
     [ ForecastItem {
-        fiId = ""
+        fiId = T.show (claimedBy claim) <> T.show (arisesOn claim)
         , fiAmount = claimAmount claim
-        , fiStartsIn = startsIn
+        , fiStartsIn = fromIntegral (diffDays (arisesOn claim) day)
         , fiAge = 0
-        , fiDueIn = (startsIn + 6) `div` 7 + usualWeeksUntilDue
+        , fiDueIn = weeksUntilDue day due
+        , fiDueBasis = basis
         , fiCovariates =
             settlementCovariates
                 past
                 day
-                ( Arisen
-                    (arisesOn claim)
-                    (abs (claimAmount claim))
-                    Nothing
-                    (claimAmount claim < 0)
-                    (claimCounterparty claim)
-                )
-        , fiCounterparty = counterpartyNameOf state (claimCounterparty claim)
-        , fiSegment =
-            settlementSegment
-                state
-                (claimAmount claim < 0)
-                (claimCounterparty claim)
+                (Arisen (arisesOn claim) (abs (claimAmount claim)) Nothing owed counterparty)
+        , fiCounterparty = counterparty
+        , fiSegment = segment
         }
     | claim <- claims
     , let
-        startsIn = fromIntegral (diffDays (arisesOn claim) day)
+        owed = claimAmount claim < 0
+        counterparty = claimCounterparty claim
+        segment = settlementSegment state owed counterparty
+        (due, basis) = dueOrAssumed terms segment counterparty (arisesOn claim) Nothing
     ]
+    where
+        terms = termsOf state known
 
 
-usualWeeksUntilDue :: Int
-usualWeeksUntilDue = 4
+-- | 期日までの週数（過ぎていれば 0 以下）。
+weeksUntilDue :: Day -> Day -> Int
+weeksUntilDue day due
+    | days > 0 = (days - 1) `div` 7 + 1
+    | otherwise = days `div` 7
+    where
+        days = fromIntegral (diffDays due day)
 
 
--- | 期日までの週数（過ぎていれば負）。期日の記録がない明細は、4 週間後とみなす。
-weeksUntilDue :: Day -> JournalLine -> Int
-weeksUntilDue day line = case lineDueDate line of
-    Nothing -> usualWeeksUntilDue
-    Just due
-        | days > 0 -> (days - 1) `div` 7 + 1
-        | otherwise -> days `div` 7
-        where
-            days = fromIntegral (diffDays due day)
-
-
-counterpartyNameOf :: BookState -> Maybe CounterpartyId -> Maybe Text
-counterpartyNameOf state counterparty =
-    counterpartyName . counterpartyContent
-        <$> (counterparty >>= (`findCounterparty` bookCounterparties state))
+-- | 画面に出す取引先の名前。同じ名前の取引先がほかにあれば、識別子を添えて見分けられるようにする。
+counterpartyLabel :: BookState -> CounterpartyId -> Text
+counterpartyLabel state = \i -> case findCounterparty i counterparties of
+    Nothing -> display i
+    Just known
+        | Map.findWithDefault (0 :: Int) (nameOf known) sameNames > 1 -> nameOf known <> " " <> display i
+        | otherwise -> nameOf known
+    where
+        counterparties = bookCounterparties state
+        everyone = findAllCounterparties counterparties
+        nameOf = counterpartyName . counterpartyContent
+        sameNames = Map.fromListWith (+) [(nameOf c, 1) | c <- everyone]
+        display = displayIdAmong (map counterpartyId everyone)
 
 
 -- | 現金・預金の増減一件。

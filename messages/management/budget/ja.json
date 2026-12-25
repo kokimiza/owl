@@ -603,6 +603,36 @@
     },
     "segmentToOthers": {
       "text": "その他の取引先への支払い"
+    },
+    "estimateTitle": {
+      "text": "決済時期の推定に使った記録"
+    },
+    "estimateLine": {
+      "text": "  {who}（{segment}）：{count} 件、合計 {total} 円。{basis}（決済 {settled} 件）から推定"
+    },
+    "estimateAnyone": {
+      "text": "取引先の記録なし"
+    },
+    "scopeOwn": {
+      "text": "その取引先の記録"
+    },
+    "scopeSegment": {
+      "text": "同じ区分の取引先の記録"
+    },
+    "scopeWhole": {
+      "text": "すべての記録"
+    },
+    "covariatesUsed": {
+      "text": "  金額・期日までの期間・時期・それまでの延滞と分割払いの違いも推定に入れています。"
+    },
+    "assumedByCounterparty": {
+      "text": "みなした期日：期日の記録がない {count} 件（{total} 円）は、同じ取引先のこれまでの期日までの日数（中央値）に合わせました。"
+    },
+    "assumedBySegment": {
+      "text": "みなした期日：期日の記録がない {count} 件（{total} 円）は、同じ区分の取引先のこれまでの期日までの日数（中央値）に合わせました。"
+    },
+    "assumedByDefault": {
+      "text": "みなした期日：期日の記録がなく、参考になる記録もない {count} 件（{total} 円）は、立ってから 28 日後としました。"
     }
   }
 }

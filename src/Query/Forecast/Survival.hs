@@ -4,6 +4,7 @@ module Query.Forecast.Survival
     , ForecastError (..)
     , DiscreteSurvivalModel (..)
     , fitDiscreteSurvival
+    , usesCovariates
     , hazardAt
     , survivalAt
     , survivalCurve
@@ -227,6 +228,11 @@ irls covariates groups = go (replicate (4 + covariates) 0) (50 :: Int)
                     ( zipWith (\b cells -> zipWith (\cell b' -> cell + weight * b * b') cells basis) basis matrix
                     , zipWith (\b v -> v + response * b) basis vector
                     )
+
+
+-- | 説明変数の違いも推定に入れたか。
+usesCovariates :: DiscreteSurvivalModel -> Bool
+usesCovariates = (> 0) . covariateCount
 
 
 hazardAt :: DiscreteSurvivalModel -> Int -> [Double] -> Double

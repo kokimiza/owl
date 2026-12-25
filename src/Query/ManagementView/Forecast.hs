@@ -7,6 +7,7 @@ where
 
 import Data.Either (isLeft)
 import Data.Maybe (fromMaybe)
+import Data.Text (Text)
 import Data.Time.Calendar (Day, addDays)
 
 import Domain.Book (BookState)
@@ -14,8 +15,10 @@ import Domain.Book.PlannedCash (PlannedCash (plannedClaims))
 import Domain.Clearing (Outstanding (..))
 import Domain.Ledger.JournalEntry (accountingDate)
 import Domain.Management.Tags (periodKeyEnd)
+import Domain.Master.Counterparty (CounterpartyId)
 import Domain.Shared.Money (functionalMoney)
 import Query.Forecast
+import Query.ManagementView.Forecast.Basis
 import Query.ManagementView.Forecast.Counterparty
 import Query.ManagementView.Forecast.Covariate (counterpartyPast)
 import Query.ManagementView.Forecast.Input
@@ -57,6 +60,8 @@ forecastReportOn setting origin selection state =
         , frReceivableTotal = sum (filter (> 0) (map fiAmount items))
         , frPayableTotal = negate (sum (filter (< 0) (map fiAmount items)))
         , frPlanned = plannedRows state planned
+        , frEstimates = estimateRows nameOf (cfvModels view) allItems
+        , frAssumedDues = assumedDueRows allItems
         , frShortfallProbability =
             if cfvProbabilistic view then Just (lrShortfallProbability (cfvLiquidity view)) else Nothing
         , frFloor = settingFloor setting
@@ -81,7 +86,7 @@ forecastReportOn setting origin selection state =
             plannedWarnings selection state planned
                 <> [NoOpenItemsWarning | null items]
                 <> tooFewSettled
-                <> [sparseWarning sparse | SparseSettlement sparse <- cfvWarnings view]
+                <> [sparseWarning nameOf sparse | SparseSettlement sparse <- cfvWarnings view]
                 <> [ModelFitFailedWarning | ModelFitFailed _ <- cfvWarnings view]
                 <> filter (== HierarchicalReferenceOnlyWarning) (counterpartyWarnings counterparties)
                 <> mrWarnings (monthlyReport monthly)
@@ -98,6 +103,8 @@ forecastReportOn setting origin selection state =
         history = historyOn origin
         items = itemsOn origin
         planned = plannedOn selection state horizonWeeks origin
+        allItems = items <> claimItemsOn past state origin (originations origin) (plannedClaims planned)
+        nameOf = counterpartyLabel state
         fitted = wholeModel (cfvModels view)
         settledCount = length (filter soSettled history)
         tooFewSettled = [InsufficientSettledWarning settledCount | settledCount < minimumSettled]
@@ -108,9 +115,9 @@ forecastReportOn setting origin selection state =
                 (functionalMoney (cashBalanceOn movements origin))
                 Nothing
                 history
-                (items <> claimItemsOn past state origin (plannedClaims planned))
+                allItems
                 (scheduledFlows state origin planned)
-        counterparties = counterpartyForecast history
+        counterparties = counterpartyForecast nameOf history
         monthly = monthlyForecast (monthlyCashBefore origin movements)
         -- 過去の日に立ち、その時点の情報だけから 4 週先までを予測して、実績と比べる
         cases =
@@ -119,7 +126,7 @@ forecastReportOn setting origin selection state =
                 , bcSpec = specOn day 4
                 , bcOpening = functionalMoney (cashBalanceOn movements day)
                 , bcTraining = known
-                , bcItems = itemsOn day <> claimItemsOn past state day (plannedClaims expected)
+                , bcItems = itemsOn day <> claimItemsOn past state day (originations day) (plannedClaims expected)
                 , bcScheduled = scheduledFlows state day expected
                 , bcActual = [cashBalanceOn movements (addDays (7 * week) day) | week <- [1 .. 4]]
                 }
@@ -210,7 +217,7 @@ expectedCollections horizonWeeks view items
         receivables = filter ((> 0) . fiAmount) items
 
 
-sparseWarning :: SparseHistory -> ForecastReportWarning
-sparseWarning = \case
-    SparseByCounterparty name count -> SparseCounterpartyWarning name count
+sparseWarning :: (CounterpartyId -> Text) -> SparseHistory -> ForecastReportWarning
+sparseWarning nameOf = \case
+    SparseByCounterparty i count -> SparseCounterpartyWarning (nameOf i) count
     SparseBySegment segment count -> SparseSegmentWarning segment count

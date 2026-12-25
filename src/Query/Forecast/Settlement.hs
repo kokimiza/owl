@@ -8,6 +8,8 @@ module Query.Forecast.Settlement
     , minimumSettled
     , fitSettlementModels
     , isProbabilistic
+    , EstimateScope (..)
+    , estimateFor
     , modelFor
     , SparseHistory (..)
     , sparseHistories
@@ -16,12 +18,12 @@ where
 
 import Control.Applicative ((<|>))
 import Data.Map.Strict (Map)
-import Data.Text (Text)
 
 import Data.Map.Lazy qualified as Lazy
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
+import Domain.Master.Counterparty (CounterpartyId)
 import Query.Forecast.Input
 import Query.Forecast.Survival
 
@@ -29,9 +31,9 @@ import Query.Forecast.Survival
 data SettlementModels = SettlementModels {
     wholeModel :: Either ForecastError DiscreteSurvivalModel
     , segmentModels :: Map SettlementSegment DiscreteSurvivalModel
-    , counterpartyModels :: Map (SettlementSegment, Text) DiscreteSurvivalModel
+    , counterpartyModels :: Map (SettlementSegment, CounterpartyId) DiscreteSurvivalModel
     , segmentSettled :: Map SettlementSegment Int
-    , counterpartySettled :: Map (SettlementSegment, Text) Int
+    , counterpartySettled :: Map (SettlementSegment, CounterpartyId) Int
     }
     deriving stock (Eq, Show)
 
@@ -72,21 +74,38 @@ isProbabilistic :: SettlementModels -> Bool
 isProbabilistic models = not (Map.null (segmentModels models))
 
 
--- | その明細の決済時期に使うモデル。確率的な予測を出せないなら 'Nothing'。
-modelFor :: SettlementModels -> ForecastItem -> Maybe DiscreteSurvivalModel
-modelFor models item
+-- | 決済時期の推定に使った記録の範囲。
+data EstimateScope
+    = -- | その取引先の記録
+      OwnHistory
+    | -- | 同じ区分の取引先の記録
+      SegmentHistory
+    | -- | すべての記録
+      WholeHistory
+    deriving stock (Bounded, Enum, Eq, Ord, Show)
+
+
+-- | その明細の決済時期に使うモデルと、推定に使った記録の範囲。確率的な予測を出せないなら 'Nothing'。
+estimateFor :: SettlementModels -> ForecastItem -> Maybe (EstimateScope, DiscreteSurvivalModel)
+estimateFor models item
     | isProbabilistic models =
-        (fiCounterparty item >>= \name -> Map.lookup (segment, name) (counterpartyModels models))
-            <|> Map.lookup segment (segmentModels models)
-            <|> either (const Nothing) Just (wholeModel models)
+        ( (OwnHistory,)
+            <$> (fiCounterparty item >>= \i -> Map.lookup (segment, i) (counterpartyModels models))
+        )
+            <|> ((SegmentHistory,) <$> Map.lookup segment (segmentModels models))
+            <|> either (const Nothing) (Just . (WholeHistory,)) (wholeModel models)
     | otherwise = Nothing
     where
         segment = fiSegment item
 
 
+modelFor :: SettlementModels -> ForecastItem -> Maybe DiscreteSurvivalModel
+modelFor models = fmap snd . estimateFor models
+
+
 -- | 推定に足りず、広い範囲の推定で補ったもの（決済の件数）。
 data SparseHistory
-    = SparseByCounterparty Text Int
+    = SparseByCounterparty CounterpartyId Int
     | SparseBySegment SettlementSegment Int
     deriving stock (Eq, Show)
 
@@ -94,9 +113,10 @@ data SparseHistory
 -- | 予測の対象にある取引先・区分のうち、記録の足りないもの。
 sparseHistories :: SettlementModels -> [ForecastItem] -> [SparseHistory]
 sparseHistories models items =
-    [ SparseByCounterparty name count
-    | key@(_, name) <-
-        Set.toList (Set.fromList [(fiSegment i, name) | i <- items, Just name <- [fiCounterparty i]])
+    [ SparseByCounterparty counterparty count
+    | key@(_, counterparty) <-
+        Set.toList
+            (Set.fromList [(fiSegment i, counterparty) | i <- items, Just counterparty <- [fiCounterparty i]])
     , let
         count = Map.findWithDefault 0 key (counterpartySettled models)
     , count < minimumSettled

@@ -15,6 +15,7 @@ module Query.Forecast
     ( -- * 入力
       SettlementObservation (..)
     , SettlementSegment (..)
+    , DueBasis (..)
     , ForecastItem (..)
     , ScheduledFlow (..)
     , ForecastStep (..)
@@ -29,6 +30,7 @@ module Query.Forecast
     , fittedLogLikelihood
     , ForecastError (..)
     , fitDiscreteSurvival
+    , usesCovariates
     , hazardAt
     , survivalAt
     , survivalCurve
@@ -38,6 +40,8 @@ module Query.Forecast
       -- * 取引先・区分ごとのモデル
     , SettlementModels (..)
     , SparseHistory (..)
+    , EstimateScope (..)
+    , estimateFor
     , fitSettlementModels
     , minimumSettled
 

@@ -9,6 +9,7 @@ module Interface.Catalog.Management.Budget
     )
 where
 
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Haraglide.TH
     ( defaultSettings
@@ -18,7 +19,7 @@ import Haraglide.TH
     )
 
 import Interface.Catalog.Language (Language, localeOf)
-import Query.Forecast (SettlementSegment (..))
+import Query.Forecast (DueBasis (..), EstimateScope (..), SettlementSegment (..))
 
 
 $( haraglideDispatcher
@@ -147,6 +148,10 @@ data ManagementText
     | ForecastWarnFitFailed
     | ForecastWarnScheduledExcluded
     | ForecastPlannedTitle
+    | ForecastEstimateTitle
+    | ForecastEstimateLine (Maybe Text) SettlementSegment Int Text EstimateScope Int
+    | ForecastCovariatesUsed
+    | ForecastAssumedDue DueBasis Int Text
     | ForecastFutureOrigin Text
     | ForecastCounterpartyNone
     | ForecastConditionLine Text Text
@@ -283,13 +288,25 @@ managementText lang = \case
     ForecastWarnInsufficient v0 -> forecastWarnInsufficient locale v0
     ForecastWarnSparse v0 v1 -> forecastWarnSparse locale v1 v0
     ForecastWarnSparseSegment segment count ->
-        forecastWarnSparseSegment locale count case segment of
-            FromCustomers -> forecastSegmentFromCustomers locale
-            ToSuppliers -> forecastSegmentToSuppliers locale
-            FromOthers -> forecastSegmentFromOthers locale
-            ToOthers -> forecastSegmentToOthers locale
+        forecastWarnSparseSegment locale count (segmentText lang segment)
     ForecastWarnFitFailed -> forecastWarnFitFailed locale
     ForecastWarnScheduledExcluded -> forecastWarnScheduledExcluded locale
+    ForecastEstimateTitle -> forecastEstimateTitle locale
+    ForecastEstimateLine who segment count total scope settled ->
+        forecastEstimateLine
+            locale
+            (scopeText lang scope)
+            count
+            (segmentText lang segment)
+            settled
+            total
+            (fromMaybe (forecastEstimateAnyone locale) who)
+    ForecastCovariatesUsed -> forecastCovariatesUsed locale
+    ForecastAssumedDue basis count total -> case basis of
+        DueRecorded -> mempty
+        DueByCounterparty -> forecastAssumedByCounterparty locale count total
+        DueBySegment -> forecastAssumedBySegment locale count total
+        DueByDefault -> forecastAssumedByDefault locale count total
     ForecastPlannedTitle -> forecastPlannedTitle locale
     ForecastFutureOrigin v0 -> forecastFutureOrigin locale v0
     ForecastCounterpartyNone -> forecastCounterpartyNone locale
@@ -311,3 +328,18 @@ managementText lang = \case
     ForecastDetailRow v0 v1 v2 v3 v4 -> forecastDetailRow locale v4 v0 v2 v1 v3
     where
         locale = localeOf lang
+
+
+segmentText :: Language -> SettlementSegment -> Text
+segmentText lang = \case
+    FromCustomers -> forecastSegmentFromCustomers (localeOf lang)
+    ToSuppliers -> forecastSegmentToSuppliers (localeOf lang)
+    FromOthers -> forecastSegmentFromOthers (localeOf lang)
+    ToOthers -> forecastSegmentToOthers (localeOf lang)
+
+
+scopeText :: Language -> EstimateScope -> Text
+scopeText lang = \case
+    OwnHistory -> forecastScopeOwn (localeOf lang)
+    SegmentHistory -> forecastScopeSegment (localeOf lang)
+    WholeHistory -> forecastScopeWhole (localeOf lang)

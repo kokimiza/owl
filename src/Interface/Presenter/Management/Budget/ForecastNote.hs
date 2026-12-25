@@ -3,6 +3,7 @@ module Interface.Presenter.Management.Budget.ForecastNote
     ( forecastNotes
     , collectionNotes
     , plannedNotes
+    , basisNotes
     , shortfallNotes
     , warningNotes
     , modelNotes
@@ -25,6 +26,7 @@ forecastNotes :: Language -> ForecastReport -> Double -> Double -> [Text]
 forecastNotes lang report scaleLow scaleHigh =
     collectionNotes lang report
         <> plannedNotes lang report
+        <> basisNotes lang report
         <> shortfallNotes lang report
         <> [ managementText lang $
                 ForecastScaleLine
@@ -49,6 +51,31 @@ collectionNotes lang report =
             (groupDigits (frReceivableTotal report))
             (groupDigits (frPayableTotal report))
     ]
+
+
+-- | 決済時期の推定に使った記録と、みなした期日の根拠。
+basisNotes :: Language -> ForecastReport -> [Text]
+basisNotes lang report =
+    estimates
+        <> [ managementText lang (ForecastAssumedDue basis count (groupDigits total))
+           | (basis, count, total) <- frAssumedDues report
+           ]
+    where
+        estimates
+            | null (frEstimates report) = []
+            | otherwise =
+                managementText lang ForecastEstimateTitle
+                    : [ managementText lang $
+                            ForecastEstimateLine
+                                (esCounterparty row)
+                                (esSegment row)
+                                (esItems row)
+                                (groupDigits (esTotal row))
+                                (esScope row)
+                                (esSettled row)
+                      | row <- frEstimates report
+                      ]
+                        <> [managementText lang ForecastCovariatesUsed | any esUsesCovariates (frEstimates report)]
 
 
 -- | 資金不足の確率。確率的な予測を出せなければ、そのことを言う。

@@ -109,7 +109,7 @@ spec = do
         it "FR-MGT-009 慣らしで近づいた値から標本を集め、初期値からやり直さない" $ do
             -- 1% だけ決済する群：切片と効果の和の真の値は log (-log 0.99) ≒ -4.6 で、初期値 0 から遠い
             let
-                observations = [GroupObservation "a" 1 (i <= 4) [] | i <- [1 .. 400 :: Int]]
+                observations = [GroupObservation (T.pack "a") 1 (i <= 4) [] | i <- [1 .. 400 :: Int]]
                 totalOf estimate = hhIntercept estimate + sum (map snd (hhGroupEffects estimate))
             for_ [1, 7, 42] \seed -> do
                 estimate <- expectJust "hierarchical hazard" (fitHierarchicalHazard seed 100 observations)
@@ -117,11 +117,11 @@ spec = do
         it "同じシードでは再現する" $ do
             let
                 observations =
-                    [GroupObservation "a" 1 (i <= 30) [] | i <- [1 .. 50 :: Int]]
+                    [GroupObservation (T.pack "a") 1 (i <= 30) [] | i <- [1 .. 50 :: Int]]
             fitHierarchicalHazard 7 500 observations
                 `shouldBe` fitHierarchicalHazard 7 500 observations
         it "観測がなければNothing" $
-            fitHierarchicalHazard 1 100 [] `shouldBe` Nothing
+            fitHierarchicalHazard 1 100 ([] :: [GroupObservation T.Text]) `shouldBe` Nothing
 
     describe "BSTS（Scott & Varian 2014）" $ do
         it "トレンドと季節のある系列を予測し、区間が広がる" $ do

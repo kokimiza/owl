@@ -384,7 +384,9 @@ library
         Query.ManagementView.ForecastSetting
         Query.ManagementView.Forecast
         Query.ManagementView.Forecast.Covariate
+        Query.ManagementView.Forecast.Due
         Query.ManagementView.Forecast.Input
+        Query.ManagementView.Forecast.Basis
         Query.ManagementView.Forecast.Counterparty
         Query.ManagementView.Forecast.Monthly
         Query.ManagementView.Forecast.Planned
@@ -1697,6 +1699,7 @@ test-suite owl-test
         Query.BudgetVarianceViewSpec
         Query.AllocationViewSpec
         Query.ApportionmentViewSpec
+        Query.ManagementView.Forecast.BasisSpec
         Query.ManagementView.Forecast.CovariateSpec
         Query.ManagementViewSpec
         Query.RecurringViewSpec

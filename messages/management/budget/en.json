@@ -636,6 +636,56 @@
     },
     "segmentToOthers": {
       "text": "payments to other counterparties"
+    },
+    "estimateTitle": {
+      "text": "What the settlement times are estimated from"
+    },
+    "estimateLine": {
+      "$params": {
+        "who": "Text",
+        "segment": "Text",
+        "count": "Int",
+        "total": "Text",
+        "basis": "Text",
+        "settled": "Int"
+      },
+      "text": "  {who} ({segment}): {count}, {total} yen in total; {basis}, {settled} settled"
+    },
+    "estimateAnyone": {
+      "text": "no counterparty recorded"
+    },
+    "scopeOwn": {
+      "text": "the counterparty's own records"
+    },
+    "scopeSegment": {
+      "text": "the records of the same kind"
+    },
+    "scopeWhole": {
+      "text": "all records"
+    },
+    "covariatesUsed": {
+      "text": "  The amount, the agreed time, the quarter, and earlier overdue or partial payments are also taken into account."
+    },
+    "assumedByCounterparty": {
+      "$params": {
+        "count": "Int",
+        "total": "Text"
+      },
+      "text": "Assumed due dates: {count} items ({total} yen) without one follow the usual time of the same counterparty."
+    },
+    "assumedBySegment": {
+      "$params": {
+        "count": "Int",
+        "total": "Text"
+      },
+      "text": "Assumed due dates: {count} items ({total} yen) without one follow the usual time of the same kind of counterparty."
+    },
+    "assumedByDefault": {
+      "$params": {
+        "count": "Int",
+        "total": "Text"
+      },
+      "text": "Assumed due dates: {count} items ({total} yen) without one, and with no records to follow, are taken as due 28 days after they arose."
     }
   }
 }

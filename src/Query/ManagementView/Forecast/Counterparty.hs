@@ -15,12 +15,13 @@ import Data.Text (Text)
 
 import Data.Map.Strict qualified as Map
 
+import Domain.Master.Counterparty (CounterpartyId)
 import Query.AdvancedForecast
     ( GroupObservation (..)
     , HierarchicalHazardFit (..)
     , fitHierarchicalHazard
     )
-import Query.Forecast (SettlementObservation (..))
+import Query.Forecast (SettlementObservation (..), SettlementSegment (..))
 import Query.ManagementView.ForecastReport
 
 
@@ -34,8 +35,8 @@ data CounterpartyForecast = CounterpartyForecast {
 
 
 -- | 取引先が 2 つ以上、決済が 10 件以上あるときだけ推定する。
-counterpartyForecast :: [SettlementObservation] -> CounterpartyForecast
-counterpartyForecast history =
+counterpartyForecast :: (CounterpartyId -> Text) -> [SettlementObservation] -> CounterpartyForecast
+counterpartyForecast nameOf observations =
     CounterpartyForecast {
         counterpartyEffects = foldMap effectsOf fitted
         , counterpartyWarnings =
@@ -44,6 +45,8 @@ counterpartyForecast history =
         , counterpartyDetail = foldMap detailOf fitted
         }
     where
+        -- 回収の傾向なので、こちらが払う側の記録は混ぜない
+        history = filter ((`elem` [FromCustomers, FromOthers]) . soSegment) observations
         settled = filter soSettled history
         weekly = concatMap weeklyObservations history
         fitted
@@ -53,18 +56,18 @@ counterpartyForecast history =
                 fitHierarchicalHazard 20261220 2000 weekly
             | otherwise = Nothing
         effectsOf fit =
-            [ effectOf (hhIntercept fit + effect) name (Map.findWithDefault [] name durations)
-            | (name, effect) <- sortOn fst (hhGroupEffects fit)
+            [ effectOf (hhIntercept fit + effect) (nameOf i) (Map.findWithDefault [] i durations)
+            | (i, effect) <- sortOn (nameOf . fst) (hhGroupEffects fit)
             ]
-        durations = Map.fromListWith (<>) [(name, [soDuration o]) | o <- settled, Just name <- [soCounterparty o]]
+        durations = Map.fromListWith (<>) [(i, [soDuration o]) | o <- settled, Just i <- [soCounterparty o]]
         detailOf fit = [(SigmaDetail, hhSigma fit), (DrawsDetail, fromIntegral (hhDraws fit))]
 
 
 -- | 週ごとの観測：決済した週だけが出来事になる。取引先のない明細は使わない。
-weeklyObservations :: SettlementObservation -> [GroupObservation]
+weeklyObservations :: SettlementObservation -> [GroupObservation CounterpartyId]
 weeklyObservations observation =
-    [ GroupObservation name week (soSettled observation && week == weeks) []
-    | Just name <- [soCounterparty observation]
+    [ GroupObservation i week (soSettled observation && week == weeks) []
+    | Just i <- [soCounterparty observation]
     , week <- [1 .. weeks]
     ]
     where

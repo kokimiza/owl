@@ -35,6 +35,7 @@ import Interface.Presenter.Management.Budget
     , signedPercentText
     )
 import Interface.Presenter.Management.Budget.ForecastNote (forecastNotes)
+import Query.Forecast (DueBasis (..), EstimateScope (..), SettlementSegment (..))
 import Query.ManagementView
 import Support.Fixtures (mkId)
 import Support.ManagementFixtures
@@ -200,6 +201,11 @@ spec = describe "presentManagement（管理会計画面）" do
             report =
                 (forecastReport (fromGregorian 2026 1 31) defaultSelection (stateOf [])) {
                     frPlanned = [PlannedRow "家賃" 3 (-270000)]
+                    , frEstimates =
+                        [ EstimateRow (Just "甲商事") FromCustomers OwnHistory 31 True 2 450000
+                        , EstimateRow Nothing ToSuppliers WholeHistory 52 False 1 (-8000)
+                        ]
+                    , frAssumedDues = [(DueByCounterparty, 6, 1100), (DueBySegment, 7, 1200), (DueByDefault, 8, 1300)]
                     , frWarnings =
                         [ PastPlannedWarning "駐車場" 2
                         , AmountUndecidedWarning "電気代" 4
@@ -210,6 +216,13 @@ spec = describe "presentManagement（管理会計画面）" do
                     }
             notes lang = forecastNotes lang report 0 0
             lineWith word = filter (T.isInfixOf word)
+        lineWith "決済 " (notes Japanese)
+            `shouldBe` [ "  甲商事（得意先からの回収）：2 件、合計 450,000 円。その取引先の記録（決済 31 件）から推定"
+                       , "  取引先の記録なし（仕入先への支払い）：1 件、合計 -8,000 円。すべての記録（決済 52 件）から推定"
+                       ]
+        length (lineWith "延滞と分割払い" (notes Japanese)) `shouldBe` 1
+        for_ [("6 件（1,100 円）", "同じ取引先の"), ("7 件（1,200 円）", "同じ区分の"), ("8 件（1,300 円）", "28 日後")] \(amount, basis) ->
+            filter (T.isInfixOf basis) (lineWith amount (notes Japanese)) `shouldSatisfy` ((== 1) . length)
         lineWith "家賃" (notes Japanese) `shouldBe` ["  家賃：3 件、合計 -270,000 円"]
         for_ [Japanese, English] \lang ->
             [ (word, length (lineWith word (notes lang)))

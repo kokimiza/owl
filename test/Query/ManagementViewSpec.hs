@@ -564,7 +564,7 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
             without = forecastReport today defaultSelection richForecastFixture
             with = forecastReport today defaultSelection (applyEvent richForecastFixture sale)
             rise report = map snd (frBaseline report)
-        -- 2/28 に立ち、期日が決まっていないので、4 週間後の 6 週目に入る基準の推計
-        zipWith (-) (rise with) (rise without) `shouldBe` replicate 5 0 <> replicate 7 50000
+        -- 2/28 に立ち、この取引先のこれまでの期日（30 日）に合わせて、3/30 の週に入る基準の推計
+        zipWith (-) (rise with) (rise without) `shouldBe` replicate 6 0 <> replicate 6 50000
         frReceivableTotal with `shouldBe` frReceivableTotal without
         frPlanned with `shouldBe` [PlannedRow "保守料" 1 50000]

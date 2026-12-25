@@ -87,6 +87,7 @@ item amount dueIn =
         , fiStartsIn = 0
         , fiAge = 10
         , fiDueIn = dueIn
+        , fiDueBasis = DueRecorded
         , fiCovariates = [0]
         , fiCounterparty = Nothing
         , fiSegment = FromCustomers
@@ -178,7 +179,7 @@ spec = do
                                 specForecast {fsRuns = 20000}
                                 (yen 0)
                                 (fitSettlementModels training)
-                                [ForecastItem "one" 1 0 age 0 [0] Nothing FromCustomers]
+                                [ForecastItem "one" 1 0 age 0 DueRecorded [0] Nothing FromCustomers]
                                 []
                         -- 残高が 1 になった経路だけが、その週の終わりまでに決済している
                         shares = [fromIntegral (sum balances) / 20000 | balances <- transpose paths] :: [Double]
@@ -189,7 +190,7 @@ spec = do
         it "FR-MGT-007 これから立つ債権は、立つ日より前に決済せず、立ってからの日数で決済する" $ do
             model <- either (fail . show) pure (fitDiscreteSurvival training)
             let
-                arising = ForecastItem "one" 1 14 0 6 [0] Nothing FromCustomers
+                arising = ForecastItem "one" 1 14 0 6 DueRecorded [0] Nothing FromCustomers
                 view = cashFlowForecast specForecast {fsRuns = 20000} (yen 0) Nothing training [arising] []
                 paths = simulate specForecast {fsRuns = 20000} (yen 0) (fitSettlementModels training) [arising] []
                 shares = [fromIntegral (sum balances) / 20000 | balances <- transpose paths] :: [Double]
