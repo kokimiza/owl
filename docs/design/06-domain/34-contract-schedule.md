@@ -1,6 +1,6 @@
 # 6.34. ContractTerms（契約条件の予定表）
 
-要件定義書 8.34（FR-SCH-001〜010）、DEC-044 を具体化する。**設計のみで、実装はまだない。**
+要件定義書 8.34（FR-SCH-001〜010）、DEC-044 を具体化する。貸付・借入の予定表の計算（6.34.4 の `deriveSchedule`）は `Domain.Contract.Schedule` に実装した。契約への記録・照会・画面はまだない（6.34.8）。
 
 貸付の返済も、年払いの保険料の配分も、「条件 → 予定表 → 実績との対応付け → 残り」という同じ形をしている。話題ごとに機能を作らず、共通の形を一つ持つ。
 
@@ -40,11 +40,35 @@ data RepaymentMethod
   | LevelPrincipal Positive                        -- 元金均等。毎回の元本
   | Bullet                                         -- 利息だけを払い、元本は最終回
 
+data DueDateRule = DueDateRule
+  { firstDueOn :: Day
+  , dueDay :: SameDayOfMonth | EndOfMonth          -- 2 月 28 日が「28 日」か「月末」かは日付から分からない
+  , cycleInMonths, numberOfDues :: Int
+  , holidayRule :: KeepDueDate | PreviousBusinessDay | NextBusinessDay | NextBusinessDayInMonth }
+
 data InterestConvention = InterestConvention
-  { dayCount :: DayCount                           -- 365 日・実日数（うるう年は 366 日）・月割
-  , boundaryDays :: BoundaryDays                   -- 初日と最終日のどちらを数えるか（片端・両端）
+  { dayCount :: DayCount
   , timing :: InArrears | InAdvance                -- 後払い・先払い
   , rounding :: RoundingMethod }
+
+data DayCount
+  = Daily DailyBasis BoundaryDays MovedDates       -- 日割
+  | Monthly DailyBasis                             -- 月割。1 か月に満たない日だけを日割にする
+
+data DailyBasis = Over365 | OverActualYear         -- うるう年に属する日だけを 366 日で割る
+data BoundaryDays                                  -- 片端（初日・最終日の不算入）と、両端の二通り
+  = ExcludeFirstDay | ExcludeLastDay
+  | IncludeBothOnce                                -- 実行日と返済日を数え、途中の期日は一度だけ
+  | IncludeBothEachPeriod                          -- 期間ごとに両端を数える
+data MovedDates = CountToMovedDate | CountToOriginalDate  -- 期日が休日で動いたとき、どの日まで数えるか
+
+-- 条件の変更。適用開始日は、記録した順に後戻りしない
+data Amendment = Amendment { effectiveOn :: Day, change :: TermsChange }
+data TermsChange
+  = ChangeRate Rational | ChangeRepayment RepaymentMethod | ChangeDueDates DueDateRule
+  | Prepay Positive PrepaymentEffect PrepaymentInterest
+data PrepaymentEffect = KeepPayment | ReducePayment Positive     -- 期間の短縮・返済額の軽減（新しい額は合意した額）
+data PrepaymentInterest = PayWithPrepayment | PayOnNextDue       -- その日までの利息をいつ払うか
 
 data ApportionmentTerms = ApportionmentTerms
   { direction :: Prepaid | ReceivedInAdvance
@@ -77,7 +101,7 @@ data PlannedLine = PlannedLine
 | `AssignSettlement`（回・仕訳または消込・充当の内訳と根拠） | `SettlementAssigned` |
 | `WithdrawAssignment`（理由付き） | `SettlementAssignmentWithdrawn` |
 
-- 回の識別（`LineKey`）は契約と当初の回の番号とする。期日は休日や条件の変更で動くので、識別に使わない。条件の変更でなくなった回の番号は、別の回に使い回さない。
+- 回の識別（`LineKey`）は契約と当初の回の番号とする（先払いの実行日の利息と繰上返済は、別の識別を持つ）。期日は休日や条件の変更で動くので、識別に使わない。条件の変更でなくなった回の番号は、別の回に使い回さない。
 - 契約の `paymentAmount`（6.26.1 の定額の支払条件）と `ContractTerms` は同時に持てない。同じ支払いを二か所に書かせないためである。
 - 仕訳との対応付けは、仕訳の取消・訂正（6.8・6.17）で無効になる。対応付けを消すのではなく、有効な仕訳がないので「予定」に戻ると導出する。
 
@@ -99,7 +123,11 @@ data PlannedLine = PlannedLine
 
 ## 6.34.4. 導出
 
-- `deriveSchedule :: ContractTerms -> [Amendment] -> [PlannedLine]`：純粋関数。今日の日付も入出金も受け取らない。繰上返済は `Amendment` の一種として渡す。
+- `deriveSchedule :: BusinessCalendar -> FinancingTerms -> [Amendment] -> Either [ScheduleError] [PlannedLine]`：純粋関数。今日の日付も入出金も受け取らない。成り立たない条件（PS4 など）は `Left` で返し、記録するときの検証にも同じ関数を使う。
+  - 条件の変更は適用開始日の回から効く。同じ日の繰上返済は、その日の回を払った後の元本に充てる。
+  - 営業日か分からない日（祝日データの範囲外の年）では期日を動かさず、`dueUncertain` で確かでないと示す。
+  - 期間の途中で利率や元本が変わると、利息を区間（`InterestSegment`）に分けて示す。丸めは回ごとに一度だけ行う。
+  - 先払いの利息を払った期間の途中では、利率・期日の変更と繰上返済を受け付けない。戻し利息の約束が決まっていないためである。先払いの元利均等も同じ理由で扱わない。
 - `accruedInterest :: ContractTerms -> [Amendment] -> Day -> LineCalculation`：指定した日までに発生した利息。期末の見越し・繰延べの候補に使う。取崩しは逆仕訳の予定（6.24.4）に任せる。
 - `unexpiredAmount :: ApportionmentTerms -> Day -> Money`：指定した日の未経過の残額。
 - 遅れて入金されたときに、利息がどう増えるか（遅延損害金）は計算しない。期日超過と日数を示し、請求する額は利用者が決めて記録する。
