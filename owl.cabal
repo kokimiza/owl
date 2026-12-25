@@ -629,6 +629,9 @@ library
         Infrastructure.OpenBook.Redaction
         Infrastructure.OpenBook.Actor
         Infrastructure.OpenBook.Session
+        Infrastructure.OpenBook.Session.State
+        Infrastructure.OpenBook.Session.UseCase
+        Infrastructure.OpenBook.Session.Check
         Infrastructure.Originals
         Infrastructure.Originals.Operation
         Infrastructure.Originals.Provider
