@@ -31,6 +31,7 @@ library
         Domain.Shared.Validation
         Domain.Shared.Actor
         Domain.Shared.Check
+        Domain.Shared.Reads
         Domain.Shared.Ref
         Domain.Shared.DateRange
         Domain.Shared.Digest
@@ -914,6 +915,7 @@ test-suite owl-test
         Support.ClearingFixtures
         Support.ManagementFixtures
         Domain.Shared.MoneySpec
+        Domain.Shared.ReadsSpec
         Domain.Shared.ReasonSpec
         Domain.Shared.IdSpec
         Domain.Shared.IdResolutionSpec
