@@ -80,6 +80,7 @@ module Domain.Ledger.JournalEntry
     , activeAdjustments
     , correctionGroup
     , correctedBy
+    , standingEntries
     , JournalEvent (..)
     , applyEvent
     )
@@ -597,6 +598,27 @@ activeAdjustments root (LedgerState m) =
 -- | 訂正で取り消す仕訳：根と、その有効な差額修正（K2）。
 correctionGroup :: EntryId -> LedgerState -> [EntryId]
 correctionGroup root ledger = root : activeAdjustments root ledger
+
+
+{- | 由来から決まる鍵（定期取引の発生回など）ごとの、会計上の効果を持つ仕訳か下書き。
+
+取り消した仕訳は数えず、訂正した仕訳は訂正後の仕訳に置き換える。どちらも、その鍵が処理済みかを正しく示すためである。
+同じ鍵に下書きと確定した仕訳があれば、確定した方を示す。
+-}
+standingEntries :: Ord k => (Origin -> Maybe k) -> LedgerState -> Map k JournalEntry
+standingEntries keyOf ledger@(LedgerState m) =
+    Map.fromListWith
+        preferPosted
+        [ (key, standing)
+        | e <- Map.elems m
+        , Just key <- [keyOf (origin e)]
+        , Just standing <- [standingOf e]
+        ]
+    where
+        standingOf e
+            | entryStatus e == Draft || isActive e = Just e
+            | otherwise = correctedBy (entryId e) ledger >>= (`findEntry` ledger) >>= standingOf
+        preferPosted a b = if entryStatus a == Posted then a else b
 
 
 -- | 根を訂正した仕訳 N（導出。K3）。

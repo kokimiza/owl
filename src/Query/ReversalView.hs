@@ -13,18 +13,9 @@ where
 import Data.Maybe (isJust)
 import Data.Time.Calendar (Day)
 
+import Data.Map.Strict qualified as Map
+
 import Domain.Ledger.JournalEntry
-    ( EntryId
-    , LedgerState
-    , Origin (..)
-    , ReversalPlan (..)
-    , entryId
-    , findDraftEntries
-    , findPostedEntries
-    , origin
-    , reversalPlan
-    , reversedBy
-    )
 import Domain.Management (ManagementState, isReversalWithdrawn)
 
 
@@ -58,22 +49,9 @@ reversalView today state ledger =
         status
             | isReversalWithdrawn (entryId e) state || isJust (reversedBy e) =
                 WithdrawnPlan
-            | Just i <- postedReversal (entryId e) = ReversalPosted i
-            | Just i <- draftedReversal (entryId e) = ReversalDrafted i
+            | Just made <- Map.lookup (entryId e) drafts =
+                (if entryStatus made == Posted then ReversalPosted else ReversalDrafted) (entryId made)
             | otherwise = Planned
     ]
     where
-        postedReversal original =
-            case [ entryId e
-                 | e <- findPostedEntries ledger
-                 , origin e == ScheduledReversalOf original
-                 ] of
-                i : _ -> Just i
-                [] -> Nothing
-        draftedReversal original =
-            case [ entryId e
-                 | e <- findDraftEntries ledger
-                 , origin e == ScheduledReversalOf original
-                 ] of
-                i : _ -> Just i
-                [] -> Nothing
+        drafts = standingEntries (\case ScheduledReversalOf original -> Just original; _ -> Nothing) ledger

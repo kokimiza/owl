@@ -1,46 +1,40 @@
-{- | 読み取りモデル：定期取引の発生回（設計書 6.24.3、MG9・MG10）。
+{- | 読み取りモデル：定期取引の発生回（設計書 6.24.3、FR-MGT-003、MG9・MG10）。
 
-未処理の発生回（発生日が到来し、確定した仕訳がないもの）を導出する。
-下書きは証憑の受領の代わりにならないため、証憑未確認を明示する
-（仕訳自体は証憑への参照を持たないので、発生回の下書きは常に未確認）。
+発生回が処理済みかは、発生回から作った仕訳の今の姿から決める。取り消した仕訳は数えず、訂正した仕訳は訂正後のものを示す。
+定期取引の登録は証憑の代わりにならないので、仕訳ごとの証憑の状態を添える。
 -}
 module Query.RecurringView
     ( OccurrenceStatus (..)
     , RecurringOccurrenceView (..)
     , recurringView
+    , RecurringRecords (..)
+    , recurringRecords
     )
 where
 
-import Data.Maybe (fromMaybe)
-import Data.Time.Calendar (Day, addDays)
+import Data.List (sortOn)
+import Data.Maybe (listToMaybe)
+import Data.Time.Calendar (Day, addGregorianYearsClip)
 
+import Data.Map.Strict qualified as Map
+
+import Domain.Book.Account (Side (Debit))
+import Domain.Book.Transaction (TxHeader (..))
+import Domain.Event (DomainEvent (..))
+import Domain.Evidence (EvidenceState, SubjectEvidenceStatus, deriveSubjectEvidenceStatus)
 import Domain.Ledger.JournalEntry
-    ( EntryId
-    , EntryStatus (..)
-    , LedgerState
-    , Origin (..)
-    , entryId
-    , entryStatus
-    , findDraftEntries
-    , findPostedEntries
-    , origin
-    )
 import Domain.Management
-    ( ManagementState
-    , RecurringStatus (..)
-    , findAllRecurring
-    , occurrences
-    , recurringContent
-    , recurringStatus
-    , riEndsOn
-    , riStartsOn
-    )
-import Domain.Management.Tags (Occurrence (..))
+import Domain.Management.Tags (Occurrence (..), RecurringId)
 import Domain.Shared.DateRange (mkDateRange)
+import Domain.Shared.Id (Id, Kind (..))
+import Domain.Shared.Money (minor, toMoney)
+import Domain.Shared.Reason (Reason)
+import Domain.Shared.Ref (EntityRef (RefJournal))
 
 
 data OccurrenceStatus
-    = Unprocessed
+    = -- | 発生日が来たが、仕訳も下書きもない
+      Unprocessed
     | DraftedOccurrence EntryId
     | PostedOccurrence EntryId
     | Upcoming
@@ -48,41 +42,65 @@ data OccurrenceStatus
 
 
 data RecurringOccurrenceView = RecurringOccurrenceView {
-    rovOccurrence :: Occurrence
+    rovRecurring :: RecurringTransaction
+    , rovOccurrence :: Occurrence
     , rovStatus :: OccurrenceStatus
-    , rovEvidenceMissing :: Bool
+    , rovEvidence :: Maybe SubjectEvidenceStatus
+    -- ^ 仕訳か下書きがある回の、証憑の状態
+    , rovAmount :: Maybe Integer
+    -- ^ 仕訳か下書きがあればその額、なければ予定の額。決まっていなければ 'Nothing'
     }
     deriving stock (Eq, Show)
 
 
--- | 今日を基準に、開始から終了（なければ今日の 1 年先）までの発生回。
-recurringView :: Day -> ManagementState -> LedgerState -> [RecurringOccurrenceView]
-recurringView today state ledger =
-    [ RecurringOccurrenceView occ (statusOf occ) True
-    | rec <- findAllRecurring state
-    , recurringStatus rec == RecurringActive
-    , let
-        input = recurringContent rec
-        from = riStartsOn input
-        to = fromMaybe (addDays 365 today) (riEndsOn input)
-    , Just range <- [mkDateRange from to]
-    , occ <- occurrences rec range
-    ]
+-- | 開始から、基準の日の 1 年後（それより前に終わるなら終わり）までの発生回を、発生日の順に返す。
+recurringView
+    :: Day -> ManagementContext -> ManagementState -> EvidenceState -> [RecurringOccurrenceView]
+recurringView today context state evidence =
+    sortOn
+        (occurrenceDay . rovOccurrence)
+        [ viewOf rec occ (Map.lookup occ entries)
+        | rec <- findAllRecurring state
+        , Just range <- [mkDateRange (riStartsOn (recurringContent rec)) (addGregorianYearsClip 1 today)]
+        , occ <- occurrences rec range
+        ]
     where
-        statusOf occ
-            | Just i <- postedOf occ = PostedOccurrence i
-            | Just i <- draftedOf occ = DraftedOccurrence i
-            | occurrenceDay occ <= today = Unprocessed
-            | otherwise = Upcoming
-        postedOf occ =
-            case [entryId e | e <- findPostedEntries ledger, origin e == FromRecurrence occ] of
-                i : _ -> Just i
-                [] -> Nothing
-        draftedOf occ =
-            case [ entryId e
-                 | e <- findDraftEntries ledger
-                 , entryStatus e == Draft
-                 , origin e == FromRecurrence occ
-                 ] of
-                i : _ -> Just i
-                [] -> Nothing
+        entries = occurrenceEntries (managementLedger context)
+        viewOf rec occ entry =
+            RecurringOccurrenceView {
+                rovRecurring = rec
+                , rovOccurrence = occ
+                , rovStatus = maybe (waiting occ) statusOf entry
+                , rovEvidence = (\e -> deriveSubjectEvidenceStatus (RefJournal (entryId e)) evidence) <$> entry
+                , rovAmount = maybe (planned rec (occurrenceDay occ)) (Just . debitTotal) entry
+                }
+        planned rec day =
+            either
+                (const Nothing)
+                (\ls -> Just (sum [minor (toMoney (liAmount l)) | l <- ls, liSide l == Debit]))
+                (occurrenceLines context rec day)
+        waiting occ = if occurrenceDay occ <= today then Unprocessed else Upcoming
+        statusOf e = case entryStatus e of
+            Draft -> DraftedOccurrence (entryId e)
+            Posted -> PostedOccurrence (entryId e)
+
+
+-- | 登録・金額の変更・停止を記録した Tx と理由。
+data RecurringRecords = RecurringRecords {
+    registeredIn :: Maybe (Id 'KTx)
+    , repricedIn :: [(Day, Reason, Id 'KTx)]
+    -- ^ 適用開始日・理由・記録した Tx（記録した順。同じ日の後の記録が、前のものを置き換える）
+    , stoppedIn :: Maybe (Id 'KTx)
+    }
+    deriving stock (Eq, Show)
+
+
+recurringRecords :: [(TxHeader, [DomainEvent])] -> RecurringId -> RecurringRecords
+recurringRecords history i =
+    RecurringRecords {
+        registeredIn = listToMaybe [tx | (tx, RecurringRegistered j _) <- recorded, j == i]
+        , repricedIn = [(from, reason, tx) | (tx, RecurringAmountChanged j from _ reason) <- recorded, j == i]
+        , stoppedIn = listToMaybe [tx | (tx, RecurringStopped j _ _) <- recorded, j == i]
+        }
+    where
+        recorded = [(txId header, event) | (header, events) <- history, ManagementEvent event <- events]

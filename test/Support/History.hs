@@ -1648,7 +1648,7 @@ richHistory = recording \r -> do
                 :| []
             )
     inBook "draft recurrence" \_ ->
-        pure (DraftRecurrence (mkId 9110) (Occurrence recurring (fromGregorian 2027 2 28)) :| [])
+        pure (DraftRecurrence (mkId 9110) (Occurrence recurring (fromGregorian 2027 2 28)) [] :| [])
     inBook "post tagged journal" \state ->
         let
             tags = LineTags Nothing (Just departmentLeaf) (Map.singleton dimension dimensionValue) Nothing
@@ -1706,7 +1706,10 @@ richHistory = recording \r -> do
                 :| []
             )
     inBook "stop recurring" \_ ->
-        pure (WriteManagement (Management.StopRecurring recurring managementReason) :| [])
+        pure
+            ( WriteManagement (Management.StopRecurring recurring (fromGregorian 2027 11 1) managementReason)
+                :| []
+            )
     inBook "close department" \_ ->
         pure
             ( WriteManagement

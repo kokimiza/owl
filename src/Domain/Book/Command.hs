@@ -115,7 +115,7 @@ data BookCommand
     | WriteLabel Label.LabelCommand
     | WriteLifecycle Lifecycle.LifecycleCommand
     | -- | 定期取引の発生回の下書き（MG9）。新しい仕訳 ID と発生回。確定はしない
-      DraftRecurrence Journal.EntryId Occurrence
+      DraftRecurrence Journal.EntryId Occurrence [(Int, Positive)]
     | -- | 返済の予定の回の下書きと対応付け（PS5・PS6）。確定はしない
       DraftSchedulePayment Journal.EntryId SettlementService.PaymentCandidate
     | -- | 利息の見越し・繰延べの下書き（設計書 6.34.4）。確定はしない

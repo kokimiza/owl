@@ -607,7 +607,7 @@ ManagementEvent.HierarchyVersionAdopted HierarchyVersion
 ManagementEvent.LineTagsReassigned TagReassignment
 ManagementEvent.RecurringAmountChanged Id 'KRecurring, Day, [(Int,Positive)], Reason
 ManagementEvent.RecurringRegistered Id 'KRecurring, RecurringInput
-ManagementEvent.RecurringStopped Id 'KRecurring, Reason
+ManagementEvent.RecurringStopped Id 'KRecurring, Day, Reason
 ManagementEvent.ReversalWithdrawn Id 'KJournal, Reason
 ManualBalance.ManualBalance Day, Money, Id 'KEvidence
 Materiality.Material

@@ -269,7 +269,7 @@ decideInBook book command state = case command of
             )
     WriteManagement managementCommand ->
         events BookManagementError ManagementEvent $
-            Management.decide managementContext managementCommand (bookManagement state)
+            Management.decide (managementContext state) managementCommand (bookManagement state)
     WriteAgent agentCommand ->
         events BookAgentError AgentEvent $
             AgentActor.decide agentCommand (bookAgents state)
@@ -301,17 +301,17 @@ decideInBook book command state = case command of
             (map candidateError)
             (pure . JournalEvent)
             (SettlementService.draftInterest (contractContext state) ledger entry candidate (bookContracts state))
-    DraftRecurrence entry occurrence ->
+    DraftRecurrence entry occurrence amounts ->
         bimap
             (map BookManagementError)
             (pure . JournalEvent)
-            (Management.draftRecurrence managementContext entry occurrence (bookManagement state))
+            (Management.draftRecurrence (managementContext state) entry occurrence amounts (bookManagement state))
     DraftScheduledReversal entry original today ->
         bimap
             (map BookManagementError)
             (pure . JournalEvent)
             ( Management.draftScheduledReversal
-                managementContext
+                (managementContext state)
                 entry
                 original
                 today
@@ -360,12 +360,6 @@ decideInBook book command state = case command of
                 (bookManagement state)
                 (bookOffices state)
         posting = Correction.postingContextFor context ledger (bookClearing state)
-        managementContext =
-            Management.ManagementContext
-                (bookOffices state)
-                ledger
-                (bookJournalTemplates state)
-                (findBookPeriod state)
         -- MG13：取消・訂正と同じ判断で逆仕訳の予定を取りやめる
         withdrawalEvents = \case
             Journal.Reverse target _ _ r ->

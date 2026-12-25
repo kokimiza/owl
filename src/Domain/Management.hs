@@ -38,6 +38,9 @@ module Domain.Management
     , DayOfMonth (..)
     , occurrences
     , isOccurrenceDay
+    , occurrenceLines
+    , occurrenceEntries
+    , unprocessedOccurrences
 
       -- * 予算と費用配賦
     , Budget
@@ -102,6 +105,8 @@ module Domain.Management
     )
 where
 
+import Data.Bifunctor (first)
+import Data.Containers.ListUtils (nubOrd)
 import Data.Data (Data)
 import Data.Foldable (toList, traverse_)
 import Data.List (sortOn, unsnoc)
@@ -148,10 +153,9 @@ import Domain.Ledger.JournalEntry
     , lineSide
     , lineSubaccount
     , lineTags
-    , origin
-    , postingKey
     , reversalPlan
     , reversedBy
+    , standingEntries
     )
 import Domain.Management.Tags
 import Domain.Master.JournalTemplate
@@ -159,6 +163,7 @@ import Domain.Master.JournalTemplate
     , JournalTemplateState
     , TemplateLine (..)
     , findJournalTemplate
+    , findJournalTemplateProblem
     , journalTemplateContent
     , jtLines
     )
@@ -168,11 +173,11 @@ import Domain.Period.FiscalYear
     , PeriodLookupResult (..)
     , PeriodStatus (..)
     )
-import Domain.Shared.DateRange (DateRange, rangeEnd, rangeStart)
+import Domain.Shared.DateRange (DateRange, mkDateRange, rangeEnd, rangeStart)
 import Domain.Shared.Id (Id (..), LineId (..))
 import Domain.Shared.Money (Currency (..), Money (..), Positive, mkPositive, toMoney)
 import Domain.Shared.Reason (Reason)
-import Domain.Shared.Validation (check, failure, toEither)
+import Domain.Shared.Validation (Validation, check, failure, toEither)
 
 import Domain.Book.Account qualified as Account
 import Domain.Ledger.JournalEntry qualified as Journal
@@ -243,7 +248,10 @@ data Schedule = Monthly DayOfMonth | Yearly Int DayOfMonth
     deriving stock (Data, Eq, Generic, Ord, Show)
 
 
-data RecurringStatus = RecurringActive | RecurringInactive Reason
+data RecurringStatus
+    = RecurringActive
+    | -- | この日から発生しない（前の日までの発生回は、止めた後も処理できる）
+      RecurringInactive Day Reason
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -408,7 +416,7 @@ data AllocationResult = AllocationResult {
 
 -- | 配賦規則を作る（最初の版と、後から加える版から。状態への登録は 'AdoptAllocationVersion'）。
 mkAllocationRule :: AllocationId -> NonEmpty AllocationVersion -> AllocationRule
-mkAllocationRule i (first :| rest) = foldl' (flip withAllocationVersion) (AllocationRule i first Map.empty) rest
+mkAllocationRule i (initial :| rest) = foldl' (flip withAllocationVersion) (AllocationRule i initial Map.empty) rest
 
 
 -- | その日に有効な配賦規則の版。
@@ -630,7 +638,8 @@ data ManagementCommand
     | AdoptHierarchyVersion Day [(DepartmentId, Maybe DepartmentId)] Reason
     | RegisterRecurring RecurringId RecurringInput
     | ChangeRecurringAmount RecurringId Day [(Int, Positive)] Reason
-    | StopRecurring RecurringId Reason
+    | -- | この日から発生しない
+      StopRecurring RecurringId Day Reason
     | ReassignLineTags EntryId Int LineTags Reason
     | RecordBudgetEdition BudgetId FiscalYearId BudgetEdition
     | AdoptAllocationVersion AllocationId AllocationVersion
@@ -647,7 +656,7 @@ data ManagementEvent
     | HierarchyVersionAdopted HierarchyVersion
     | RecurringRegistered RecurringId RecurringInput
     | RecurringAmountChanged RecurringId Day [(Int, Positive)] Reason
-    | RecurringStopped RecurringId Reason
+    | RecurringStopped RecurringId Day Reason
     | LineTagsReassigned TagReassignment
     | ReversalWithdrawn EntryId Reason
     | BudgetEditionRecorded BudgetId FiscalYearId BudgetEdition
@@ -683,9 +692,14 @@ data ManagementError
     | BlankRecurringDescription
     | InvalidRecurringDates
     | InvalidSchedule
-    | UnknownAmountLine Int
-    | DuplicateAmountLine Int
-    | RecurringInactiveError RecurringId
+    | -- | 明細に借方か貸方がない
+      RecurringOneSided
+    | -- | その日から適用される金額の、借方と貸方の合計が違う
+      RecurringAmountsUnbalanced Day
+    | RecurringLineUnknown Int
+    | RecurringLineDuplicated Int
+    | -- | 止めた日以後の回
+      OccurrenceAfterStop Occurrence Day
     | NotOccurrenceDay Occurrence
     | OccurrenceAlreadyDrafted Occurrence EntryId
     | TemplateUnavailable JournalTemplateId
@@ -801,13 +815,13 @@ decide ctx command state = case command of
                 <$ ( check (isNothing (findRecurring i state)) (DuplicateRecurringId i)
                         *> validateRecurring input
                    )
-    ChangeRecurringAmount i effectiveFrom amounts r -> withRecurring i \_ ->
+    ChangeRecurringAmount i effectiveFrom amounts r -> withRecurring i \rec ->
         toEither $
             [RecurringAmountChanged i effectiveFrom amounts r]
-                <$ validateAmounts amounts
-    StopRecurring i r -> withRecurring i \rec ->
+                <$ validateAmounts (withAmounts effectiveFrom amounts (recurringContent rec))
+    StopRecurring i on r -> withRecurring i \rec ->
         if recurringStatus rec == RecurringActive
-            then Right [RecurringStopped i r]
+            then Right [RecurringStopped i on r]
             else Left [RecurringAlreadyStopped i]
     ReassignLineTags entry lineNo' tags r -> reassign entry lineNo' tags r
     RecordBudgetEdition i fiscalYear edition ->
@@ -917,7 +931,7 @@ decide ctx command state = case command of
                     (maybe True (riStartsOn input <=) (riEndsOn input))
                     InvalidRecurringDates
                 *> check (validSchedule (riSchedule input)) InvalidSchedule
-                *> traverse_ (validateAmounts . snd) (riAmounts input)
+                *> validateAmounts input
                 *> case riTemplate input of
                     Left templateId ->
                         check
@@ -928,20 +942,18 @@ decide ctx command state = case command of
                             ( any ((== Account.Debit) . tlSide) (toList lines')
                                 && any ((== Account.Credit) . tlSide) (toList lines')
                             )
-                            InvalidSchedule
+                            RecurringOneSided
 
-        validateAmounts amounts =
-            traverse_
-                (failure . pure . UnknownAmountLine)
-                [n | (n, _) <- amounts, n < 1]
+        -- 金額が決まっていない明細があれば、貸借は下書きのときに確かめる
+        validateAmounts input =
+            validateAmountLines ctx input (map snd (riAmounts input))
                 *> traverse_
-                    (failure . pure . DuplicateAmountLine)
-                    ( Map.keys
-                        ( Map.filter
-                            (> (1 :: Int))
-                            (Map.fromListWith (+) [(n, 1) | (n, _) <- amounts])
-                        )
-                    )
+                    (failure . pure . RecurringAmountsUnbalanced)
+                    [ from
+                    | from <- nubOrd (riStartsOn input : map fst (riAmounts input))
+                    , Right lines' <- [linesOn ctx input from Map.empty]
+                    , not (isBalancedInput lines')
+                    ]
 
         reassign entry lineNo' tags r = case findEntry entry (managementLedger ctx) of
             Nothing -> Left [ReassignEntryNotFound entry]
@@ -1004,27 +1016,15 @@ applyEvent state = \case
             recurring =
                 Map.adjust
                     ( \rec ->
-                        rec {
-                            recurringContent =
-                                (recurringContent rec) {
-                                    riAmounts =
-                                        sortOn
-                                            fst
-                                            ( (effectiveFrom, amounts)
-                                                : filter
-                                                    ((/= effectiveFrom) . fst)
-                                                    (riAmounts (recurringContent rec))
-                                            )
-                                    }
-                            }
+                        rec {recurringContent = withAmounts effectiveFrom amounts (recurringContent rec)}
                     )
                     i
                     (recurring state)
             }
-    RecurringStopped i r ->
+    RecurringStopped i on r ->
         state {
             recurring =
-                Map.adjust (\rec -> rec {recurringStatus = RecurringInactive r}) i (recurring state)
+                Map.adjust (\rec -> rec {recurringStatus = RecurringInactive on r}) i (recurring state)
             }
     LineTagsReassigned reassignment ->
         state {
@@ -1114,9 +1114,20 @@ occurrences :: RecurringTransaction -> DateRange -> [Occurrence]
 occurrences rec range =
     [ Occurrence (recurringId rec) day
     | day <- occurrenceDays (riSchedule input) (rangeStart range) (rangeEnd range)
-    , riStartsOn input <= day
-    , maybe True (day <=) (riEndsOn input)
+    , isInForce rec day
     ]
+    where
+        input = recurringContent rec
+
+
+-- | 開始日・終了日・止めた日の範囲の中か。
+isInForce :: RecurringTransaction -> Day -> Bool
+isInForce rec day =
+    riStartsOn input <= day
+        && all (day <=) (riEndsOn input)
+        && case recurringStatus rec of
+            RecurringActive -> True
+            RecurringInactive from _ -> day < from
     where
         input = recurringContent rec
 
@@ -1158,12 +1169,11 @@ dayInMonth year month = \case
         fromGregorian year month (min n (gregorianMonthLength year month))
 
 
--- | その日が発生回か（開始・終了の範囲内）。
+-- | その日が発生回か（開始・終了・止めた日の範囲内）。
 isOccurrenceDay :: RecurringTransaction -> Day -> Bool
 isOccurrenceDay rec day =
     day `elem` occurrenceDays (riSchedule (recurringContent rec)) day day
-        && riStartsOn (recurringContent rec) <= day
-        && maybe True (day <=) (riEndsOn (recurringContent rec))
+        && isInForce rec day
 
 
 recurrencePostingKey :: Occurrence -> PostingKey
@@ -1188,72 +1198,127 @@ uuidText (Id u) = UUID.toText u
 
 {- | 発生回の下書きを作る（MG9）。
 
-既に下書き・確定の仕訳がある発生回は作らない。転記キーの一意性（J7）でも
-二重の確定を防ぐ。証憑の有無は 'Query.RecurringView' が示す。
+既に下書き・確定の仕訳がある発生回は作らない。転記キーの一意性（J7）でも二重の確定を防ぐ。
+取り消した仕訳は数えないので、取り消した後には作り直せる。
+毎回額の違う取引のために、この回だけの金額を明細の番号ごとに渡せる（履歴は変えない）。
+証憑の有無は 'Query.RecurringView' が示す。
 -}
 draftRecurrence
     :: ManagementContext
     -> EntryId
     -> Occurrence
+    -> [(Int, Positive)]
     -> ManagementState
     -> Either [ManagementError] JournalEvent
-draftRecurrence ctx newEntry occ state = case findRecurring (occurrenceRecurring occ) state of
-    Nothing -> Left [RecurringNotFound (occurrenceRecurring occ)]
-    Just rec
-        | recurringStatus rec /= RecurringActive ->
-            Left [RecurringInactiveError (recurringId rec)]
-        | not (isOccurrenceDay rec (occurrenceDay occ)) -> Left [NotOccurrenceDay occ]
-        | Just existing <- existingOccurrenceEntry ctx occ ->
-            Left [OccurrenceAlreadyDrafted occ existing]
-        | otherwise -> do
-            lines' <- recurrenceLines ctx rec (occurrenceDay occ)
-            let
-                input =
-                    DraftInput {
-                        diKind = Regular
-                        , diDate = occurrenceDay occ
-                        , diDescription = riDescription (recurringContent rec)
-                        , diLines = lines'
-                        , diOrigin = FromRecurrence occ
-                        , diPostingKey = Just (recurrencePostingKey occ)
-                        , diReversal = Nothing
-                        }
-            first' DraftRejected (JournalDrafted <$> createDraftEntry newEntry input)
-    where
-        first' f = either (Left . pure . f) Right
-
-
-existingOccurrenceEntry :: ManagementContext -> Occurrence -> Maybe EntryId
-existingOccurrenceEntry ctx occ =
-    case [ entryId e
-         | e <- allEntries (managementLedger ctx)
-         , origin e == FromRecurrence occ
-            || postingKey e == Just (recurrencePostingKey occ)
-         ] of
-        i : _ -> Just i
-        [] -> Nothing
-
-
-allEntries :: LedgerState -> [JournalEntry]
-allEntries ledger =
-    findPostedEntries ledger
-        <> Journal.findDraftEntries ledger
-
-
-recurrenceLines
-    :: ManagementContext
-    -> RecurringTransaction
-    -> Day
-    -> Either [ManagementError] [LineInput]
-recurrenceLines ctx rec day = do
-    templateLines <- case riTemplate input of
-        Right lines' -> Right (toList lines')
-        Left templateId -> case findJournalTemplate templateId (managementTemplates ctx) of
-            Nothing -> Left [TemplateUnavailable templateId]
-            Just template -> Right (toList (jtLines (journalTemplateContent template)))
+draftRecurrence ctx newEntry occ given state = do
+    rec <-
+        maybe
+            (Left [RecurringNotFound (occurrenceRecurring occ)])
+            Right
+            (findRecurring (occurrenceRecurring occ) state)
+    toEither $
+        traverse_
+            (failure . pure . OccurrenceAfterStop occ)
+            [from | RecurringInactive from _ <- [recurringStatus rec], from <= day]
+    toEither $ check (isOccurrenceDay rec day) (NotOccurrenceDay occ)
+    toEither $
+        traverse_
+            (failure . pure . OccurrenceAlreadyDrafted occ . entryId)
+            (Map.lookup occ (occurrenceEntries (managementLedger ctx)))
+    toEither $ validateAmountLines ctx (recurringContent rec) [given]
+    lines' <- linesOn ctx (recurringContent rec) day (Map.fromList given)
+    toEither $ check (isBalancedInput lines') (RecurringAmountsUnbalanced day)
     let
-        overrides = amountsAt input day
-        numbered = zip [1 ..] templateLines
+        input =
+            DraftInput {
+                diKind = Regular
+                , diDate = day
+                , diDescription = riDescription (recurringContent rec)
+                , diLines = lines'
+                , diOrigin = FromRecurrence occ
+                , diPostingKey = Just (recurrencePostingKey occ)
+                , diReversal = Nothing
+                }
+    first (pure . DraftRejected) (JournalDrafted <$> createDraftEntry newEntry input)
+    where
+        day = occurrenceDay occ
+
+
+-- | 発生回ごとの、会計上の効果を持つ仕訳か下書き（取り消したものは含まない）。
+occurrenceEntries :: LedgerState -> Map Occurrence JournalEntry
+occurrenceEntries = standingEntries \case
+    FromRecurrence occ -> Just occ
+    _ -> Nothing
+
+
+-- | 発生日がその日までに来ていて、仕訳も下書きもない発生回（発生日の順）。止めた取引の、止める前の回も含む。
+unprocessedOccurrences :: Day -> ManagementState -> LedgerState -> [Occurrence]
+unprocessedOccurrences today state ledger =
+    sortOn
+        occurrenceDay
+        [ occ
+        | rec <- findAllRecurring state
+        , Just range <- [mkDateRange (riStartsOn (recurringContent rec)) today]
+        , occ <- occurrences rec range
+        , occ `Map.notMember` entries
+        ]
+    where
+        entries = occurrenceEntries ledger
+
+
+-- | その日の回の明細。金額の決まっていない明細があれば、その番号を返す。
+occurrenceLines
+    :: ManagementContext -> RecurringTransaction -> Day -> Either [ManagementError] [LineInput]
+occurrenceLines ctx rec day = linesOn ctx (recurringContent rec) day Map.empty
+
+
+-- | 金額を渡した明細の番号が、型の明細にあり、一度の指定で重ならないこと。
+validateAmountLines
+    :: ManagementContext -> RecurringInput -> [[(Int, Positive)]] -> Validation [ManagementError] ()
+validateAmountLines ctx input amounts =
+    traverse_
+        (failure . pure . RecurringLineUnknown)
+        (nubOrd [n | (n, _) <- concat amounts, n < 1 || n > count])
+        *> traverse_
+            (failure . pure . RecurringLineDuplicated)
+            ( nubOrd
+                [ n
+                | group <- amounts
+                , (n, times) <- Map.toList (Map.fromListWith (+) [(n, 1 :: Int) | (n, _) <- group])
+                , times > 1
+                ]
+            )
+    where
+        count = either (const 0) length (templateLinesOf ctx input)
+
+
+isBalancedInput :: [LineInput] -> Bool
+isBalancedInput lines' = total Account.Debit == total Account.Credit
+    where
+        total on = sum [minor (toMoney (liAmount l)) | l <- lines', liSide l == on]
+
+
+templateLinesOf :: ManagementContext -> RecurringInput -> Either [ManagementError] [TemplateLine]
+templateLinesOf ctx input = case riTemplate input of
+    Right lines' -> Right (toList lines')
+    Left templateId -> case findJournalTemplate templateId (managementTemplates ctx) of
+        Just template
+            | isNothing (findJournalTemplateProblem (managementTemplates ctx) templateId) ->
+                Right (toList (jtLines (journalTemplateContent template)))
+        _ -> Left [TemplateUnavailable templateId]
+
+
+-- | この回だけの金額、適用開始日ごとの金額、型の金額の順に使う。
+linesOn
+    :: ManagementContext
+    -> RecurringInput
+    -> Day
+    -> Map Int Positive
+    -> Either [ManagementError] [LineInput]
+linesOn ctx input day given = do
+    numbered <- zip [1 ..] <$> templateLinesOf ctx input
+    let
+        overrides = given <> amountsAt input day
         amountOf n line = maybe (tlAmount line) Just (Map.lookup n overrides)
         missing = [n | (n, line) <- numbered, isNothing (amountOf n line)]
     if null missing
@@ -1274,8 +1339,12 @@ recurrenceLines ctx rec day = do
                 , Just amount <- [amountOf n line]
                 ]
         else Left (map MissingTemplateAmount missing)
-    where
-        input = recurringContent rec
+
+
+-- | 適用開始日の金額を足す。同じ日のものがあれば置き換える。
+withAmounts :: Day -> [(Int, Positive)] -> RecurringInput -> RecurringInput
+withAmounts from amounts input =
+    input {riAmounts = sortOn fst ((from, amounts) : filter ((/= from) . fst) (riAmounts input))}
 
 
 -- | 発生日に適用される金額の上書き（適用開始日がその日以前で最も新しい履歴）。
@@ -1354,13 +1423,13 @@ draftScheduledReversal ctx newEntry original today state =
 
 existingReversalEntry :: ManagementContext -> EntryId -> Maybe EntryId
 existingReversalEntry ctx original =
-    case [ entryId e
-         | e <- allEntries (managementLedger ctx)
-         , origin e == ScheduledReversalOf original
-            || postingKey e == Just (reversalPostingKey original)
-         ] of
-        i : _ -> Just i
-        [] -> Nothing
+    entryId
+        <$> Map.lookup
+            ()
+            ( standingEntries
+                (\o -> if o == ScheduledReversalOf original then Just () else Nothing)
+                (managementLedger ctx)
+            )
 
 
 {- | 取消・訂正された仕訳の逆仕訳予定を取りやめるイベント（MG13）。
@@ -1440,13 +1509,13 @@ sourceAmount ctx state version period =
 
 existingAllocationEntry :: ManagementContext -> AllocationId -> PeriodKey -> Maybe EntryId
 existingAllocationEntry ctx i period =
-    case [ entryId e
-         | e <- allEntries (managementLedger ctx)
-         , origin e == FromAllocation i period
-            || postingKey e == Just (allocationPostingKey i period)
-         ] of
-        x : _ -> Just x
-        [] -> Nothing
+    entryId
+        <$> Map.lookup
+            ()
+            ( standingEntries
+                (\o -> if o == FromAllocation i period then Just () else Nothing)
+                (managementLedger ctx)
+            )
 
 
 allocationDraft

@@ -14,6 +14,7 @@ module Domain.Book.Context
     , deadlineRuleSets
     , deadlineContext
     , contractContext
+    , managementContext
     )
 where
 
@@ -43,6 +44,7 @@ import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
 import Domain.Ledger.Journal qualified as Journal
 import Domain.LegalRule qualified as LegalRule
+import Domain.Management qualified as Management
 import Domain.Master.Counterparty qualified as Counterparty
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Policy qualified as Policy
@@ -341,3 +343,12 @@ contractContext state =
         }
     where
         allocationOrderRule = LegalRule.constantRuleId "civil-code.payment-allocation"
+
+
+managementContext :: BookState -> Management.ManagementContext
+managementContext state =
+    Management.ManagementContext
+        (bookOffices state)
+        (bookLedger state)
+        (bookJournalTemplates state)
+        (findBookPeriod state)

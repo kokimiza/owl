@@ -1,13 +1,17 @@
 -- | 管理会計（設計書 6.24.1〜6.24.4、MG1〜MG13）のテスト。
 module Domain.ManagementSpec (spec) where
 
+import Data.Either (isRight)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (isNothing)
 import Test.Hspec
 import Test.QuickCheck hiding (reason)
 
+import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
 
 import Domain.Book.Account hiding (applyEvent, decide)
+import Domain.Evidence (SubjectEvidenceStatus (..), emptyEvidenceState)
 import Domain.Ledger.Journal hiding (applyEvent, decide, management, offices)
 import Domain.Management
 import Domain.Management.Tags
@@ -435,7 +439,7 @@ spec = do
                     either
                         (error . show)
                         id
-                        (draftRecurrence (ctxM emptyLedger) (eid 10) occ rentState)
+                        (draftRecurrence (ctxM emptyLedger) (eid 10) occ [] rentState)
                 ledger1 = Journal.applyEvent emptyLedger drafted
             case drafted of
                 JournalDrafted e -> do
@@ -443,7 +447,7 @@ spec = do
                     origin e `shouldBe` FromRecurrence occ
                 other -> expectationFailure (show other)
             -- 既に下書きがある発生回はもう作らない
-            draftRecurrence (ctxM ledger1) (eid 11) occ rentState `shouldSatisfy` isLeft'
+            draftRecurrence (ctxM ledger1) (eid 11) occ [] rentState `shouldSatisfy` isLeft'
             -- 転記後も作らない（転記キーでも防ぐ）
             let
                 ledger2 =
@@ -459,7 +463,7 @@ spec = do
                                 ledger1
                             )
                         )
-            draftRecurrence (ctxM ledger2) (eid 12) occ rentState `shouldSatisfy` isLeft'
+            draftRecurrence (ctxM ledger2) (eid 12) occ [] rentState `shouldSatisfy` isLeft'
 
         it "金額の履歴は適用開始日以降の発生回に効く" $ do
             let
@@ -485,6 +489,7 @@ spec = do
                             (ctxM emptyLedger)
                             (eid 20)
                             (Occurrence recId (day 2027 4 30))
+                            []
                             state'
                         )
             case drafted of
@@ -497,21 +502,116 @@ spec = do
                     either
                         (error . show)
                         (foldl' applyEvent rentState)
-                        (decide (ctxM postedTagged) (StopRecurring recId why) rentState)
-            draftRecurrence (ctxM emptyLedger) (eid 30) (Occurrence recId (day 2027 3 31)) stopped
-                `shouldSatisfy` isLeft'
+                        (decide (ctxM postedTagged) (StopRecurring recId (day 2027 3 31) why) rentState)
+            draftRecurrence (ctxM emptyLedger) (eid 30) (Occurrence recId (day 2027 3 31)) [] stopped
+                `shouldBe` Left [OccurrenceAfterStop (Occurrence recId (day 2027 3 31)) (day 2027 3 31)]
+            -- 止めた日より前の回は、止めた後も処理できる
+            draftRecurrence (ctxM emptyLedger) (eid 30) (Occurrence recId (day 2027 2 28)) [] stopped
+                `shouldSatisfy` isRight
+            map occurrenceDay (unprocessedOccurrences (day 2027 6 30) stopped emptyLedger)
+                `shouldBe` [day 2027 1 31, day 2027 2 28]
             deriveNetByAccount postedTagged `shouldBe` Map.fromList [(bank, 1500), (sales, -1500)]
 
         it "未処理の発生回を一覧でき、証憑未確認を示す" $ do
             let
-                views = recurringView (day 2027 3 15) rentState emptyLedger
+                views = recurringView (day 2027 3 15) (ctxM emptyLedger) rentState emptyEvidenceState
                 unprocessed =
                     [ occurrenceDay (rovOccurrence v)
                     | v <- views
                     , rovStatus v == Unprocessed
                     ]
             unprocessed `shouldBe` [day 2027 1 31, day 2027 2 28]
-            all rovEvidenceMissing views `shouldBe` True
+            map rovEvidence views `shouldSatisfy` all isNothing
+            unprocessedOccurrences (day 2027 3 15) rentState emptyLedger
+                `shouldBe` [Occurrence recId (day 2027 1 31), Occurrence recId (day 2027 2 28)]
+            -- 発生日の当日から未処理とする
+            length (unprocessedOccurrences (day 2027 3 31) rentState emptyLedger) `shouldBe` 3
+            length (unprocessedOccurrences (day 2027 3 30) rentState emptyLedger) `shouldBe` 2
+
+        it "MG9 FR-MGT-003 取り消した仕訳の回は未処理に戻り、訂正した仕訳の回は訂正後の仕訳を示す" $ do
+            let
+                occ = Occurrence recId (day 2027 2 28)
+                journalContext = ctxWithManagement rentState offices stdChart
+                run =
+                    foldl'
+                        (\ledger c -> foldl' Journal.applyEvent ledger (decided (Journal.decide journalContext c ledger)))
+                decided :: Show e => Either e a -> a
+                decided = either (error . show) id
+                confirmed =
+                    run
+                        ( Journal.applyEvent
+                            emptyLedger
+                            (decided (draftRecurrence (ctxM emptyLedger) (eid 10) occ [] rentState))
+                        )
+                        [Post (eid 10) []]
+                statusIn ledger =
+                    [ (rovStatus v, rovEvidence v)
+                    | v <- recurringView (day 2027 3 15) (ctxM ledger) rentState emptyEvidenceState
+                    , rovOccurrence v == occ
+                    ]
+                reversed = run confirmed [Reverse (eid 10) (eid 11) (day 2027 2 28) why]
+                corrected =
+                    run
+                        confirmed
+                        [ Correct
+                            [eid 11]
+                            (eid 12)
+                            (draft (day 2027 2 28) "家賃" [line supplies Debit 90000, line bank Credit 90000]) {
+                                diOrigin = CorrectionOf (eid 10) why (NE.singleton (mkId 77))
+                                }
+                        ]
+            statusIn confirmed `shouldBe` [(PostedOccurrence (eid 10), Just NoEvidence)]
+            statusIn reversed `shouldBe` [(Unprocessed, Nothing)]
+            draftRecurrence (ctxM reversed) (eid 20) occ [] rentState `shouldSatisfy` isRight
+            statusIn corrected `shouldBe` [(PostedOccurrence (eid 12), Just NoEvidence)]
+            draftRecurrence (ctxM corrected) (eid 20) occ [] rentState
+                `shouldBe` Left [OccurrenceAlreadyDrafted occ (eid 12)]
+
+        it "FR-MGT-003 額が毎回違う取引は、下書きのときにその回の金額を渡す" $ do
+            let
+                power =
+                    rentInput {
+                        riDescription = "電気代"
+                        , riTemplate =
+                            Right
+                                ( TemplateLine supplies Nothing Nothing Debit Nothing
+                                    :| [TemplateLine bank Nothing Nothing Credit Nothing]
+                                )
+                        }
+                repriced input = input {riAmounts = [(riStartsOn input, [(1, pos 100), (2, pos 100)])]}
+                state' = runM emptyLedger (baseCommands <> [RegisterRecurring recId power])
+                attempt amounts =
+                    draftRecurrence (ctxM emptyLedger) (eid 10) (Occurrence recId (day 2027 1 31)) amounts state'
+            attempt [] `shouldBe` Left [MissingTemplateAmount 1, MissingTemplateAmount 2]
+            attempt [(1, pos 5000)] `shouldBe` Left [MissingTemplateAmount 2]
+            attempt [(1, pos 5000), (2, pos 4000)] `shouldBe` Left [RecurringAmountsUnbalanced (day 2027 1 31)]
+            attempt [(1, pos 5000), (3, pos 5000)] `shouldBe` Left [RecurringLineUnknown 3]
+            attempt [(1, pos 5000), (1, pos 4000)] `shouldBe` Left [RecurringLineDuplicated 1]
+            case attempt [(1, pos 5000), (2, pos 5000)] of
+                Right (JournalDrafted e) -> debitTotal e `shouldBe` 5000
+                other -> expectationFailure (show other)
+            -- 金額の履歴がある取引でも、その回に渡した金額が優先される
+            case draftRecurrence
+                (ctxM emptyLedger)
+                (eid 10)
+                (Occurrence recId (day 2027 1 31))
+                [(1, pos 7000), (2, pos 7000)]
+                (runM emptyLedger (baseCommands <> [RegisterRecurring recId (repriced power)])) of
+                Right (JournalDrafted e) -> debitTotal e `shouldBe` 7000
+                other -> expectationFailure (show other)
+
+        it "FR-MGT-003 貸借の合わない金額・ない明細の金額・片側だけの明細は、登録と変更の時点で拒否する" $ do
+            let
+                register input = decide (ctxM emptyLedger) (RegisterRecurring recId input) emptyManagement
+                change amounts = decide (ctxM emptyLedger) (ChangeRecurringAmount recId (day 2027 4 1) amounts why) rentState
+            register rentInput {riAmounts = [(day 2027 4 1, [(1, pos 110000)])]}
+                `shouldBe` Left [RecurringAmountsUnbalanced (day 2027 4 1)]
+            register
+                rentInput {riTemplate = Right (TemplateLine supplies Nothing Nothing Debit (Just (pos 1)) :| [])}
+                `shouldBe` Left [RecurringAmountsUnbalanced (day 2027 1 1), RecurringOneSided]
+            change [(1, pos 110000)] `shouldBe` Left [RecurringAmountsUnbalanced (day 2027 4 1)]
+            change [(3, pos 110000)] `shouldBe` Left [RecurringLineUnknown 3]
+            change [(1, pos 110000), (2, pos 110000)] `shouldSatisfy` isRight
 
         it "不正な定期取引（開始>終了・空の明細番号・重複ID）は拒否する" $ do
             decide
@@ -575,6 +675,17 @@ spec = do
                 ledger1 = Journal.applyEvent ledgerAccrual drafted
             draftScheduledReversal (ctxM ledger1) (eid 42) (eid 40) (day 2027 4 2) baseState
                 `shouldSatisfy` isLeft'
+            let
+                journalContext = ctxWithManagement baseState offices stdChart
+                step ledger c =
+                    either (error . show) (foldl' Journal.applyEvent ledger) (Journal.decide journalContext c ledger)
+                confirmed = step ledger1 (Post (eid 41) [])
+                reversed = step confirmed (Reverse (eid 41) (eid 43) (day 2027 4 1) why)
+            draftScheduledReversal (ctxM confirmed) (eid 42) (eid 40) (day 2027 4 2) baseState
+                `shouldSatisfy` isLeft'
+            -- 取り消した取崩しは、作り直せる
+            draftScheduledReversal (ctxM reversed) (eid 42) (eid 40) (day 2027 4 2) baseState
+                `shouldSatisfy` isRight
 
         it "到来前・予定のない仕訳の取崩しは作らない" $ do
             draftScheduledReversal (ctxM ledgerAccrual) (eid 41) (eid 40) (day 2027 3 31) baseState
