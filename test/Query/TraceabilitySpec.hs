@@ -381,6 +381,38 @@ spec = do
                 projectionNodes incremental `shouldBe` projectionNodes full
                 incremental `shouldBe` full
 
+    describe "13.18 FR-TRC-005 関係の記録 Tx と終了 Tx"
+        $ it
+            "stamps each relation with the first Tx that has it and the first Tx that ended it, however often it is recorded again"
+        $ do
+            histories <- traverse (fmap historyTxs) [richHistory, closingHistory]
+            for_ histories \recorded -> do
+                let
+                    txs = map (fmap toList) recorded
+                    identity e = (edgeRelation e, edgeFrom e, edgeTo e, edgeAmount e, edgeEffectiveOn e)
+                    -- 定義：各 Tx の時点の状態だけから作った関係を、記録した順に見る
+                    states = drop 1 (scanl (foldl' applyEvent) emptyBookState (map snd txs))
+                    seen =
+                        Map.fromListWith
+                            (flip (<>))
+                            [ (identity e, [(txId header, edgeActive e)])
+                            | ((header, _), state) <- zip txs states
+                            , e <- projectionEdges (projectTraceState state)
+                            ]
+                    endedAfter = \case
+                        (_, True) : later -> listToMaybe [i | (i, False) <- later]
+                        _ -> Nothing
+                    expected = Map.map (\times -> (fst <$> listToMaybe times, endedAfter times)) seen
+                projection <- expectRight "the projection" (projectTrace txs)
+                let
+                    stamped =
+                        Map.fromList
+                            [ (identity e, (txRefId <$> edgeRecordedIn e, txRefId <$> edgeEndedIn e))
+                            | e <- projectionEdges projection
+                            ]
+                stamped `shouldBe` expected
+                Map.size (Map.filter ((> 1) . length) seen) `shouldSatisfy` (> 0)
+
     describe "12.4 差分の射影の宣言：グループが読む部分・イベントが変える部分" $ do
         recorded <- runIO (traverse (fmap historyTxs) [fmap fst3 scenario, richHistory, closingHistory])
         let
