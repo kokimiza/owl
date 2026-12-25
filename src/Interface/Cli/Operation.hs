@@ -1318,12 +1318,11 @@ decisionOperation args = do
         (Nothing, True, Nothing, Nothing) -> Just (NoPostingBecause (text "--why" a))
         _ -> Nothing
     change <- traverse changeOf (text "--change" a)
-    -- 確定する判断に明細があれば、作る仕訳の摘要が要る。提案では仕訳を作らない（確定のときに指定する）
+    -- 明細と摘要がそろっているかはドメインが判断する（D3）。提案では仕訳を作らない（確定のときに指定する）
     reverseOn <- traverse reverseOnOf (text "--reverse-on" a)
     let
         journal = (\desc -> JournalRequest desc (flag "--post" a) reverseOn) <$> text "--desc" a
     guard (isNothing reverseOn || isJust journal)
-    guard (flag "--propose" a || isJust journal == isJust (NE.nonEmpty lines'))
     let
         decision subjects =
             DecisionRequest {

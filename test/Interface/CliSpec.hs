@@ -16,6 +16,7 @@ import Application.Port.Journal.ReverseJournal (ReverseJournalRequest (..))
 import Application.Port.Resolve.Input
     ( AckRequest (..)
     , DecisionRequest (..)
+    , JournalRequest (..)
     , LineRequest (..)
     , PeriodEffectRequest (..)
     )
@@ -853,6 +854,22 @@ spec = describe "parseLaunch" $ do
                 (parseInvocation . (base <>))
                 [["--effect", "FY2026:5111"], ["--effect", "FY2026:5111:x"], ["--basis", "根拠"], ["--basis", "=x"]]
                 `shouldBe` replicate 4 (Left (CommandUsage Decide))
+        it
+            "D3 leaves a decision whose postings and journal description disagree to the domain, which names the reason"
+            $ do
+                let
+                    decided options =
+                        parseInvocation
+                            ( ["decide", "new", "EVT-1", "--kind", "measurement", "--treatment", "費用計上"]
+                                <> ["--date", "2027-02-10"]
+                                <> options
+                            )
+                    journalOf = \case
+                        Right (Operate _ (RecordDecisionOp (RecordDecisionRequest _ journal))) -> Just journal
+                        _ -> Nothing
+                journalOf (decided ["--line", "5110:dr:10", "--line", "1012:cr:10"]) `shouldBe` Just Nothing
+                (jrDescription <$>) <$> journalOf (decided ["--no-posting", "--desc", "摘要"])
+                    `shouldBe` Just (Just "摘要")
         it "11.2 owl post takes either an entry or --all-valid, and a period only with --all-valid" $
             map
                 parseInvocation
