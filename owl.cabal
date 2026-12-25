@@ -597,6 +597,13 @@ library
         Infrastructure.Sync.Serve
         Infrastructure.Sync.Handler
         Infrastructure.Sync.Store
+        Infrastructure.Sync.Store.Quarantine
+        Infrastructure.Sync.Store.Inventory
+        Infrastructure.Sync.Store.Classify
+        Infrastructure.Sync.Store.Merge
+        Infrastructure.Sync.Store.Promote
+        Infrastructure.Sync.Store.Resolve
+        Infrastructure.Sync.Store.Receive
         Infrastructure.Sync.Fetch
         Infrastructure.Sync.Overview
         Infrastructure.Device
