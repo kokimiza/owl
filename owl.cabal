@@ -790,6 +790,10 @@ library
         Infrastructure.StatedSchedule
         Infrastructure.Statement
         Infrastructure.Store.Layout
+        Infrastructure.Store.Layout.Failure
+        Infrastructure.Store.Layout.File
+        Infrastructure.Store.Layout.Lock
+        Infrastructure.Store.Layout.Path
         Infrastructure.Store.Identity
         Infrastructure.Store.KeyEnvelope
         Infrastructure.Store.Object
@@ -824,6 +828,7 @@ library
         Infrastructure.Membership.Keys
         Infrastructure.Membership.Current
         Infrastructure.Sync.Control
+        Infrastructure.Sync.Control.Status
         Infrastructure.Sync.Serve
         Infrastructure.Sync.Handler
         Infrastructure.Sync.Handler.Piece

@@ -28,13 +28,9 @@ where
 
 import Control.Concurrent (threadDelay)
 import Control.Exception (IOException, bracket, try)
-import Control.Monad (guard, when)
-import Data.Aeson (object, (.:), (.:?), (.=))
 import Data.Foldable (traverse_)
-import Data.List (find)
-import Data.Text (Text)
 import GHC.IO.Handle (LockMode (ExclusiveLock), hTryLock)
-import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile)
+import System.Directory (createDirectoryIfMissing, doesFileExist)
 import System.FilePath ((</>))
 import System.IO (Handle, IOMode (ReadWriteMode), hClose, openBinaryFile)
 import System.Info (os)
@@ -47,13 +43,12 @@ import System.Process
     , proc
     )
 
-import Data.Aeson qualified as Aeson
-import Data.Aeson.Types qualified as Aeson
 import Data.ByteString qualified as BS
 
 import Infrastructure.Store.Identity (loadIdentity)
-import Infrastructure.Store.Layout (StoreError, readStrict, runDir, stateDir, writeDurably)
-import Query.NetworkPulse (EngineStop (..), IoFailure (..), LinkStatus (..), ListenFailure (..))
+import Infrastructure.Store.Layout (StoreError, runDir)
+import Infrastructure.Sync.Control.Status
+import Query.NetworkPulse (EngineStop (..), LinkStatus (..))
 import Query.SyncView (SavedStatus (..), SyncReport (..), SyncView (..))
 
 
@@ -81,8 +76,7 @@ data SyncFailure
     deriving stock (Eq, Show)
 
 
-syncStatusFile, lockFile, stopFile :: FilePath -> FilePath
-syncStatusFile root = stateDir root </> "sync-status.json"
+lockFile, stopFile :: FilePath -> FilePath
 lockFile root = runDir root </> "serve.lock"
 stopFile root = runDir root </> "stop"
 
@@ -218,42 +212,6 @@ tryLock root =
             if held then pure (Just h) else Nothing <$ hClose h
 
 
--- | 読み手が開いている間は Windows で置き換えられないことがある。書けなければ 'False'（呼び出す側が次の機会に書く）。
-saveSyncStatus :: FilePath -> SyncView -> IO Bool
-saveSyncStatus root v =
-    either (const False) (const True)
-        <$> try @IOException (writeDurably root True (syncStatusFile root) (Aeson.encode (statusValue v)))
-
-
-clearSyncStatus :: FilePath -> IO ()
-clearSyncStatus = removeQuietly . syncStatusFile
-
-
-loadSyncStatus :: FilePath -> IO SavedStatus
-loadSyncStatus root = do
-    exists <- doesFileExist (syncStatusFile root)
-    if not exists
-        then pure NoStatus
-        else do
-            bytes <- try @IOException (readStrict (syncStatusFile root))
-            pure (maybe UnreadableStatus SavedStatus (either (const Nothing) decodeStatus bytes))
-    where
-        decodeStatus bytes = Aeson.decodeStrict bytes >>= Aeson.parseMaybe statusParser
-
-
--- | なければ何もしない。読み手が開いていて消せなければ、少し待って試し直す。
-removeQuietly :: FilePath -> IO ()
-removeQuietly path = go (10 :: Int)
-    where
-        go attempts = do
-            exists <- doesFileExist path
-            when exists do
-                removed <- try @IOException (removeFile path)
-                case removed of
-                    Left _ | attempts > 1 -> threadDelay 50000 >> go (attempts - 1)
-                    _ -> pure ()
-
-
 {- | 入出力の捨て場所。標準入出力を閉じたまま起動すると、後で開いたファイルが標準出力とみなされる。
 GHC は @NUL@ を普通のファイル名として扱うので、デバイスの名前で開く。
 -}
@@ -285,57 +243,3 @@ foreign import ccall unsafe "windows.h SetHandleInformation"
 #else
 keepStandardHandles = pure ()
 #endif
-
-
--- * 状態の符号化
-
-
-statusVersion :: Int
-statusVersion = 1
-
-
-statusValue :: SyncView -> Aeson.Value
-statusValue v =
-    object
-        [ "version" .= statusVersion
-        , "link" .= linkName (syncLink v)
-        , "address" .= syncAddress v
-        , "peers" .= syncPeers v
-        , "startedAt" .= syncStartedAt v
-        , "changedAt" .= syncChangedAt v
-        ]
-
-
-statusParser :: Aeson.Value -> Aeson.Parser SyncView
-statusParser = Aeson.withObject "sync status" \o -> do
-    version <- o .: "version"
-    guard (version == statusVersion)
-    name <- o .: "link"
-    link <- maybe (fail "unknown link") pure (lookup name linkNames)
-    SyncView link <$> o .:? "address" <*> o .: "peers" <*> o .: "startedAt" <*> o .: "changedAt"
-
-
-linkName :: LinkStatus -> Maybe Text
-linkName link = fst <$> find ((== link) . snd) linkNames
-
-
--- | 状態とその名前。ここにない名前は読まない。
-linkNames :: [(Text, LinkStatus)]
-linkNames =
-    [ ("starting", EngineAbsent)
-    , ("online", Online)
-    , ("network-down", Unreachable NetworkDown)
-    , ("network-unreachable", Unreachable NetworkUnreachable)
-    , ("host-unreachable", Unreachable HostUnreachable)
-    , ("connection-reset", Unreachable ConnectionReset)
-    , ("io-failure", Unreachable OtherIoFailure)
-    , ("engine-missing", EngineLost EngineMissing)
-    , ("engine-crashed", EngineLost EngineCrashed)
-    , ("engine-untrusted", EngineLost EngineUntrusted)
-    , ("peer-id-unreadable", EngineLost PeerIdUnreadable)
-    , ("address-in-use", EngineLost (ListenFailed AddressInUse))
-    , ("address-not-available", EngineLost (ListenFailed AddressNotAvailable))
-    , ("permission-denied", EngineLost (ListenFailed PermissionDenied))
-    , ("tls-failure", EngineLost (ListenFailed TlsFailure))
-    , ("listen-failed", EngineLost (ListenFailed OtherListenFailure))
-    ]
