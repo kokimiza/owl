@@ -34,3 +34,4 @@
 - [8.32. 類似に基づく候補の提示](32-similarity-suggestions.md)
 - [8.33. 制作台帳（リソース管理）](33-production-ledger.md)
 - [8.34. 契約条件の予定表](34-contract-schedules.md)
+- [8.35. 借手のリース](35-lessee-leases.md)
