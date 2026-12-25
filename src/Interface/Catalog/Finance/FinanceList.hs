@@ -34,6 +34,10 @@ $( haraglideDispatcher
 data FinanceText
     = Summary Int
     | TrialSummary Int Text Text
+    | -- | 集計した日
+      AsOfText Text
+    | -- | 集計した日と、それより後の転記済みの仕訳の数
+      AsOfExcluding Text Int
     | EmptyText
     | DetailTitle
     | NoValue
@@ -59,6 +63,8 @@ financeText :: Language -> FinanceText -> Text
 financeText lang = \case
     Summary n -> summary locale n
     TrialSummary n d c -> trialSummary locale n d c
+    AsOfText day -> asOf locale day
+    AsOfExcluding day n -> asOfExcluding locale n day
     EmptyText -> empty locale
     DetailTitle -> detailTitle locale
     NoValue -> noValue locale

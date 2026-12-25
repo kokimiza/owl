@@ -36,6 +36,14 @@ spec = describe "presentFinance" $ do
         financeSummary trial `shouldSatisfy` T.isInfixOf "借方合計"
         concatMap financeCells (financeRows audit) `shouldSatisfy` any (T.isInfixOf "要確認")
         concatMap financeDetail (financeRows audit) `shouldSatisfy` any (T.isInfixOf "技術情報")
+    it "UX-005 集計した日と、その日より後で集計に入らない仕訳の数を示す" $ do
+        c <- expectCommitted . (\s -> recordTransaction (envOn 2) s purchase) =<< bookCreated
+        let
+            summaryOn today tab = financeSummary (presentFinance Japanese today tab "" (committedState c))
+            before' = fromGregorian 2026 12 25
+        summaryOn before' DashboardTab `shouldSatisfy` T.isInfixOf "2026-12-25 時点。この日より後の転記済みの仕訳 1 件"
+        summaryOn (fromGregorian 2027 2 28) DashboardTab `shouldSatisfy` T.isSuffixOf "2027-02-28 時点"
+        summaryOn before' GeneralLedgerTab `shouldNotSatisfy` T.isInfixOf "時点"
     it "絞り込みで件数が減り、空でも見出しは残る" $ do
         c <- expectCommitted . (\s -> recordTransaction (envOn 2) s purchase) =<< bookCreated
         let

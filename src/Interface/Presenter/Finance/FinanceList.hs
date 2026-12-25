@@ -71,7 +71,12 @@ presentFinance lang today tab query state =
         say = financeText lang
         allRows = rowsFor lang today tab state
         rows = filter (matches query) allRows
-        summary = case tab of
+        summary = T.intercalate (say JoinedSeparator) (counts : [asOf | isAsOfTab tab])
+        -- 先の日付の記録は集計に入らないので、時点と、入っていない仕訳の数を示す
+        asOf = say case countPostedAfter today state of
+            0 -> AsOfText (T.show today)
+            later -> AsOfExcluding (T.show today) later
+        counts = case tab of
             TrialBalanceTab ->
                 say
                     ( TrialSummary
@@ -85,6 +90,22 @@ presentFinance lang today tab query state =
             | otherwise =
                 T.toCaseFold (T.strip q)
                     `T.isInfixOf` T.toCaseFold (T.unwords (financeCells row <> financeDetail row))
+
+
+-- | 集計する日までの記録だけを示すタブ（残りはすべての記録を示す）。
+isAsOfTab :: FinanceTab -> Bool
+isAsOfTab = \case
+    DashboardTab -> True
+    TrialBalanceTab -> True
+    BalanceSheetTab -> True
+    ProfitLossTab -> True
+    PendingTab -> True
+    ClearingTab -> True
+    ManagementTab -> True
+    GeneralLedgerTab -> False
+    SubledgerTab -> False
+    EvidenceCheckTab -> False
+    AuditTab -> False
 
 
 rowsFor :: Language -> Day -> FinanceTab -> BookState -> [FinanceRow]

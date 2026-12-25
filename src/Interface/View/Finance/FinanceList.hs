@@ -5,7 +5,7 @@ module Interface.View.Finance.FinanceList
 where
 
 import Brick.Types (Widget)
-import Brick.Widgets.Core (txt, vBox)
+import Brick.Widgets.Core (txtWrap, vBox)
 
 import Interface.Preferences (Theme)
 import Interface.Presenter.Finance.FinanceList (FinanceRow (..), FinanceScreen (..))
@@ -28,7 +28,7 @@ drawFinance theme screen selected notice =
     vBox
         [ sectionHeading style (financeTitle screen)
         , tabStrip (financeTabs screen)
-        , txt (financeSummary screen)
+        , txtWrap (financeSummary screen)
         , panel style (financeTitle screen) body
         , panel style (financeDetailTitle screen) detail
         , drawNotice notice

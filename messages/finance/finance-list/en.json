@@ -167,6 +167,19 @@
       "text": "Needs review"
     }
   },
+  "asOf": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "as of {day}"
+  },
+  "asOfExcluding": {
+    "$params": {
+      "count": "Int",
+      "day": "Text"
+    },
+    "text": "as of {day}; {count} posted entries dated later are not included"
+  },
   "summary": {
     "$params": {
       "count": "Int"

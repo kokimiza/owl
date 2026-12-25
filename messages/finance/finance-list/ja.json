@@ -167,6 +167,19 @@
       "text": "要確認"
     }
   },
+  "asOf": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "{day} 時点"
+  },
+  "asOfExcluding": {
+    "$params": {
+      "count": "Int",
+      "day": "Text"
+    },
+    "text": "{day} 時点。この日より後の転記済みの仕訳 {count} 件は含めていません"
+  },
   "summary": {
     "$params": {
       "count": "Int"
