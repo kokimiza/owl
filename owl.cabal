@@ -1343,6 +1343,9 @@ library
         Interface.Catalog.Cli.Maintenance
         Interface.Presenter.Book.Maintenance
         Interface.Presenter.Sync.Service
+        Interface.Presenter.Sync.Service.Common
+        Interface.Presenter.Sync.Service.Conflict
+        Interface.Presenter.Sync.Service.Quarantine
         Interface.Presenter.Actor.Manage
         Interface.Presenter.Actor.Phone
         Interface.Presenter.Actor.Subject
