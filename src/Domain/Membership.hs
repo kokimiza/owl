@@ -71,6 +71,16 @@ module Domain.Membership
     , verifyOwnerRecovery
     , OrganizationFounder (..)
     , maxInvitationFailures
+    , PairingFailure (..)
+    , isCountedFailure
+    , invitationLifetime
+    , joinedMembershipLifetime
+    , provisionalMembership
+    , findVouchingInviter
+    , nextDataKeyVersion
+    , keyRecipients
+    , findKeyWrapper
+    , isTrustedKey
     )
 where
 
@@ -87,6 +97,7 @@ import Domain.Membership.Event
 import Domain.Membership.Invitation
 import Domain.Membership.Key
 import Domain.Membership.Member
+import Domain.Membership.Pairing
 import Domain.Membership.Recovery
 import Domain.Membership.State
 import Domain.Shared.Digest (Digest, HashPurpose (PeerInvitationPurpose))

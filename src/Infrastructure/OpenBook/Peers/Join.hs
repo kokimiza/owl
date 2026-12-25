@@ -190,14 +190,12 @@ acceptPairResponse keys peer root book@(Id repository) code claimed payload = do
             refused
         -- 構成員の一覧だけから作った Membership で、包装した端末の権限と署名・自分の登録を確かめる
         provisional <- maybe refused pure (provisionalMembership org members)
-        inviter <- maybe refused pure (currentMember (Id claimed) provisional)
-        unless
-            ( memberGrantedAt inviter == joinedInviterEpoch joined
-                && verifyJoinedMembership (memberSigningKeyBytes (memberSigningKey inviter)) joined
-                && hasPermissionAt (Id claimed) ManageMembership (membershipEpoch provisional) provisional
-                && isJust (currentMember (Id peer) provisional)
-            )
-            refused
+        inviter <-
+            maybe
+                refused
+                pure
+                (findVouchingInviter (Id claimed) (joinedInviterEpoch joined) (Id peer) provisional)
+        unless (verifyJoinedMembership (memberSigningKeyBytes (memberSigningKey inviter)) joined) refused
         ExceptT
             (either (const (Left PeerPairingFailed)) Right <$> writeTrustedPins staged repository peer members)
         ExceptT

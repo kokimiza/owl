@@ -5,8 +5,7 @@
 ログは帳簿の外で同期もしない。書けなくても参加の判定は変えない。
 -}
 module Infrastructure.PairingLog
-    ( PairingFailure (..)
-    , pairingLogFile
+    ( pairingLogFile
     , formatPairingFailure
     , logPairingFailure
     )
@@ -23,30 +22,9 @@ import Data.ByteString qualified as BS
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
-import Domain.Membership (InviteId)
+import Domain.Membership (InviteId, PairingFailure)
 import Domain.Shared.Id (displayId)
 import Infrastructure.Store.Layout (localDir)
-
-
--- | 参加の失敗の理由。
-data PairingFailure
-    = -- | 参加の要求が読めない
-      MalformedPairRequest
-    | -- | 要求の招待がこの招待と違う
-      InviteMismatch
-    | -- | 要求の端末が接続で証明した端末と違う
-      PeerMismatch
-    | -- | 招待コードによる HMAC が合わない（コードの誤り・この接続のものでない）
-      HmacMismatch
-    | -- | 名乗った署名公開鍵の秘密鍵を持つことの署名が合わない
-      PossessionMismatch
-    | -- | 利用者が指紋を承認しなかった
-      FingerprintDeclined
-    | -- | 帳簿が端末の登録を拒否した
-      RegistrationRefused
-    | -- | 登録した端末へ渡す鍵と一覧を用意できなかった
-      ResponseUnprepared
-    deriving stock (Bounded, Enum, Eq, Show)
 
 
 pairingLogFile :: FilePath -> FilePath

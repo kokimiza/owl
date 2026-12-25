@@ -9,7 +9,7 @@ module Infrastructure.Membership.Keys
     )
 where
 
-import Control.Monad (unless, when)
+import Control.Monad (when)
 import Crypto.Error (CryptoFailable (..))
 import Data.ByteString (ByteString)
 import Data.Foldable (traverse_)
@@ -147,11 +147,8 @@ acceptKeyEnvelopes keys repository peer membership envelopes = do
             when (envelopeRecipient e /= Id peer) (Left "他の端末宛ての KeyEnvelope")
             when (membershipOrganization membership /= Just (envelopeOrganization e)) (Left "組織が違う")
             member <-
-                maybe (Left "包装した端末がその Epoch で有効でない") Right $
-                    validAt (envelopeWrapper e) (envelopeEpoch e) membership
-            unless
-                (hasPermissionAt (envelopeWrapper e) ManageMembership (envelopeEpoch e) membership)
-                (Left "包装した端末に ManageMembership がない")
+                maybe (Left "包装した端末が、その Epoch で構成員を管理できない") Right $
+                    findKeyWrapper (envelopeWrapper e) (envelopeEpoch e) membership
             public <-
                 case Ed.publicKey (memberSigningKeyBytes (memberSigningKey member)) of
                     CryptoPassed p -> Right p
@@ -244,6 +241,4 @@ adoptKeys keys (Id repository) peer membership envelopes = do
     traverse_ (acceptKeyEnvelopes keys repository peer membership . pure) (filter trusted envelopes)
     where
         trusted e =
-            envelopeRecipient e == Id peer
-                && envelopeVersion e <= membershipDataKeyVersion membership
-                && hasPermissionAt (envelopeWrapper e) ManageMembership (membershipEpoch membership) membership
+            envelopeRecipient e == Id peer && isTrustedKey (envelopeWrapper e) (envelopeVersion e) membership

@@ -10,7 +10,7 @@ import Test.Hspec
 import Data.Text qualified as T
 import Data.Text.IO qualified as TIO
 
-import Domain.Membership (InviteId)
+import Domain.Membership (InviteId, PairingFailure (..))
 import Domain.Shared.Id (displayId)
 import Infrastructure.PairingLog
 import Support.Fixtures (mkId)

@@ -3,7 +3,6 @@ module Infrastructure.OpenBook.Peers.Rotation
     ( changePeerRole
     , revokeWithRotation
     , rotateWithDistribution
-    , nextKeyVersion
     , heldKeyVersion
     , renewKeys
     , distributeEnvelopes
@@ -13,7 +12,6 @@ where
 import Control.Monad.Except (ExceptT (..), runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Data.Foldable (sequenceA_)
-import Data.Maybe (isNothing)
 import Data.Word (Word32)
 
 import Application.Command.Membership.RecordDataKeyRotation (recordDataKeyRotation)
@@ -59,7 +57,7 @@ revokeWithRotation session0 target reason code = runExceptT do
     session <- ExceptT (ensureOrganization session0)
     held <- heldKeyVersion session code
     let
-        version = nextKeyVersion session
+        version = nextDataKeyVersion (membershipOf session)
     (session', _) <-
         ExceptT
             (useCase session \env state -> revokePeer env state (RevokePeerRequest target reason version))
@@ -79,7 +77,7 @@ rotateWithDistribution session0 code = runExceptT do
     session <- ExceptT (ensureOrganization session0)
     held <- heldKeyVersion session code
     let
-        version = nextKeyVersion session
+        version = nextDataKeyVersion (membershipOf session)
     prepared <-
         withExceptT PeerFailure . ExceptT $
             prepareUseCase session \env state ->
@@ -89,11 +87,6 @@ rotateWithDistribution session0 code = runExceptT do
     (saved, _) <- withExceptT PeerFailure (ExceptT (saveCommitted reopened prepared))
     ExceptT (distributeEnvelopes saved)
     pure (saved, version)
-
-
--- | 帳簿に次に記録するデータ鍵の版。
-nextKeyVersion :: OpenBook -> Word32
-nextKeyVersion session = membershipDataKeyVersion (membershipOf session) + 1
 
 
 -- | 復旧コードとこの端末の鍵を確かめ、復旧パッケージの最新の版を返す（何も変えない）。
@@ -122,15 +115,9 @@ renewKeys session code held version
 distributeEnvelopes :: OpenBook -> IO (Either PeerError ())
 distributeEnvelopes session = case (openedRepository session, membershipOrganization membership) of
     (Just (Id repository), Just org) -> do
-        results <- traverse distribute targets
+        results <- traverse distribute (keyRecipients (Id (openedPeer session)) membership)
         pure (sequenceA_ results)
         where
-            targets =
-                [ member
-                | member <- findAllMembers membership
-                , isNothing (memberRevokedAt member)
-                , memberPeer member /= Id (openedPeer session)
-                ]
             distribute member = do
                 wrapped <-
                     wrapKeysForMember

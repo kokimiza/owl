@@ -6,7 +6,6 @@ module Infrastructure.OpenBook.Peers.Response
     , Exporter'
     , preparePairResponse
     , prepareAsMember
-    , joinedMembershipLifetime
     , PairRequest (..)
     , decodePairRequest
     , pairRequest
@@ -18,7 +17,7 @@ import Data.Aeson (object, (.:), (.=))
 import Data.ByteString (ByteString)
 import Data.IORef (IORef, readIORef)
 import Data.Text (Text)
-import Data.Time.Clock (NominalDiffTime, addUTCTime, getCurrentTime)
+import Data.Time.Clock (addUTCTime, getCurrentTime)
 import Data.UUID.Types (UUID)
 
 import Data.Aeson qualified as Aeson
@@ -139,11 +138,6 @@ prepareAsMember session membership terms joined exchange inviterEpoch = do
     pure case (wrapped, pinned, signedList) of
         (Right envelopes, Right (), Just signed) -> Right (commitPins, envelopes, encodePairResponse signed envelopes)
         _ -> Left PeerKeyUnavailable
-
-
--- | 参加した端末が、構成員の一覧を同期の認証の根拠にできる期間（9.10.3）。
-joinedMembershipLifetime :: NominalDiffTime
-joinedMembershipLifetime = 7 * 24 * 60 * 60
 
 
 -- | 参加の要求：招待・名乗る端末・公開鍵・招待の秘密による HMAC・署名鍵を持つことの署名。

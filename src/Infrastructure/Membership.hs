@@ -19,7 +19,6 @@ module Infrastructure.Membership
     , verifyJoinedMembership
     , loadJoinedMembership
     , discardJoinedMembership
-    , provisionalMembership
     , saveJoinedMembership
     , InviteCode (..)
     , encodeInviteCode

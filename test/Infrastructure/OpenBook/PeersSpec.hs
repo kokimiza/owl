@@ -25,7 +25,7 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
 import Application.Command.Book.CreateBook (createBook)
-import Domain.Membership (MemberRole (..), memberPeer)
+import Domain.Membership (MemberRole (..), PairingFailure (..), memberPeer)
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Backup (BackupReport (..), backupBook, restoreBook)
@@ -38,8 +38,7 @@ import Infrastructure.Membership
 import Infrastructure.OpenBook (OpenBook, openBook, runUseCase)
 import Infrastructure.OpenBook.Peers
 import Infrastructure.PairingLog
-    ( PairingFailure (..)
-    , pairingLogFile
+    ( pairingLogFile
     )
 import Infrastructure.Store.Identity (loadIdentity)
 import Query.NetworkPulse (Telemetry (..))

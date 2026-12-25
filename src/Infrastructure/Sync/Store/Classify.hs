@@ -17,7 +17,7 @@ where
 import Crypto.Error (CryptoFailable (..))
 import Data.Aeson (Value)
 import Data.ByteString (ByteString)
-import Data.Maybe (isJust)
+import Data.Maybe (isJust, isNothing)
 import Data.UUID.Types (UUID)
 
 import Crypto.PubKey.Ed25519 qualified as Ed
@@ -33,7 +33,6 @@ import Domain.Membership
     , MembershipState
     , memberSigningKey
     , memberSigningKeyBytes
-    , membershipEpoch
     , membershipOrganization
     , validAt
     )
@@ -100,14 +99,15 @@ classifyKeyEnvelope stored (Id repository) q bytes envelope
     | Just org <- membershipOrganization membership
     , envelopeOrganization envelope /= org =
         Left ForeignRepository
-    | otherwise = case validAt (envelopeWrapper envelope) (envelopeEpoch envelope) membership of
-        Nothing
-            | envelopeEpoch envelope > membershipEpoch membership -> Left AwaitingMembership
-            | otherwise -> Left RevokedPeer
-        Just member
-            | verifyKeyEnvelope member envelope ->
-                Right (Candidate (quarantinedObject q) bytes (CandidateKeyEnvelope envelope))
-            | otherwise -> Left InvalidSignature
+    -- 組織の作成がまだ届いていなければ、包んだ端末を判断できない
+    | isNothing (membershipOrganization membership) = Left AwaitingMembership
+    | Left refusal <- judgeAuthor membership (envelopeWrapper envelope) (envelopeEpoch envelope) =
+        Left (refusedAuthor refusal)
+    | any
+        (`verifyKeyEnvelope` envelope)
+        (validAt (envelopeWrapper envelope) (envelopeEpoch envelope) membership) =
+        Right (Candidate (quarantinedObject q) bytes (CandidateKeyEnvelope envelope))
+    | otherwise = Left InvalidSignature
     where
         membership = bookMembership (storedState stored)
 

@@ -51,7 +51,7 @@ import Infrastructure.Membership
 import Infrastructure.OpenBook.Peers.Common
 import Infrastructure.OpenBook.Peers.Response
 import Infrastructure.OpenBook.Session
-import Infrastructure.PairingLog (PairingFailure (..), logPairingFailure)
+import Infrastructure.PairingLog (logPairingFailure)
 import Query.NetworkPulse (Telemetry (..))
 
 
@@ -95,7 +95,7 @@ issueInvite session0 address role = runExceptT do
     secret <- maybe (throwError PeerKeyUnavailable) pure (mkInvitationSecret secretBytes)
     now <- liftIO getCurrentTime
     let
-        expires = addUTCTime (15 * 60) now
+        expires = addUTCTime invitationLifetime now
     (session', response) <-
         ExceptT
             ( useCase
@@ -186,7 +186,7 @@ verifyJoiner sessionRef pendingRef done terms approve exporter claimed proof = d
         Left (reason, ended) -> do
             -- 理由はログにだけ残す（9.10.3）。相手と帳簿には区別を渡さない
             logPairingFailure (openedRoot session) (termsInvite terms) reason
-            when (reason `elem` countedFailures) do
+            when (isCountedFailure reason) do
                 recorded <-
                     useCase
                         session
@@ -196,9 +196,6 @@ verifyJoiner sessionRef pendingRef done terms approve exporter claimed proof = d
                 either (const (pure ())) (writeIORef sessionRef . fst) recorded
             traverse_ (void . tryPutMVar done . Left) ended
             pure False
-    where
-        -- 招待コードを知らない・合わない試行。同じ招待で 5 回続けば招待を無効にする
-        countedFailures = [MalformedPairRequest, InviteMismatch, PeerMismatch, HmacMismatch, PossessionMismatch]
 
 
 {- | 検証と承認を終え、まだ何も書いていない参加（9.10.3）。

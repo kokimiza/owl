@@ -11,7 +11,6 @@ module Infrastructure.Membership.Joined
     , saveJoinedMembership
     , loadJoinedMembership
     , discardJoinedMembership
-    , provisionalMembership
     , decodePairResponse
     , encodePairResponse
     , storedField
@@ -198,17 +197,6 @@ loadJoinedMembership keys root peer now book@(Id repository) = do
 -- | 帳簿に自分の登録が現れたら、一覧は要らない（以後は帳簿だけに拠る。9.10.3）。
 discardJoinedMembership :: FilePath -> IO ()
 discardJoinedMembership root = () <$ try @IOException (removeFile (joinedMembershipFile root))
-
-
-{- | 構成員の一覧だけから作る Membership（9.10.3）。Root 鍵の署名は確かめられないので、
-包装した端末の権限と署名・参加した端末の登録の確認にだけ使う。
--}
-provisionalMembership :: OrganizationId -> [Member] -> Maybe MembershipState
-provisionalMembership org members =
-    (\root -> membershipFromSegments org root latest 1 members)
-        <$> mkOrganizationRootKey (BS.replicate 32 0)
-    where
-        latest = foldl' max (Epoch 1) (map memberGrantedAt members)
 
 
 -- | 参加の応答：署名付きの構成員の一覧と、参加した端末宛てに包装した鍵。

@@ -377,6 +377,40 @@ spec = describe "Membership (6.22)" do
                                     then fmap memberSigningKey (validAt second (Epoch 2) state) === Just (signing 2)
                                     else True === True
                                  )
+
+    describe "9.10.3 端末の参加と鍵の受け渡し" do
+        let
+            listed = findAllMembers joined
+            provisional = provisionalMembership org listed
+            vouching members inviter granted joining =
+                memberPeer <$> (provisionalMembership org members >>= findVouchingInviter inviter granted joining)
+            revoked = applyAll joined (mustDecide (ctx owner) (RevokePeer second reason 2) joined)
+        it "counts only the attempts of the other side against the invitation" do
+            filter (not . isCountedFailure) [minBound ..]
+                `shouldBe` [FingerprintDeclined, RegistrationRefused, ResponseUnprepared]
+        it "rebuilds membership from the list alone, at the latest epoch it mentions" do
+            membershipEpoch <$> provisional `shouldBe` Just (Epoch 2)
+            (membershipOrganization =<< provisional) `shouldBe` Just org
+        it
+            "trusts the list only of an inviter that manages membership, at its own epoch, and that lists the joining device"
+            do
+                vouching listed owner (Epoch 1) second `shouldBe` Just owner
+                vouching listed owner (Epoch 2) second `shouldBe` Nothing
+                vouching listed second (Epoch 2) owner `shouldBe` Nothing
+                vouching listed owner (Epoch 1) third `shouldBe` Nothing
+                vouching (filter ((/= owner) . memberPeer) listed) owner (Epoch 1) second `shouldBe` Nothing
+        it "FR-MEM-004 gives keys to every current device except itself, and never to a revoked one" do
+            map memberPeer (keyRecipients owner joined) `shouldBe` [second]
+            map memberPeer (keyRecipients second joined) `shouldBe` [owner]
+            map memberPeer (keyRecipients owner revoked) `shouldBe` []
+            nextDataKeyVersion joined `shouldBe` 2
+            nextDataKeyVersion revoked `shouldBe` 3
+        it "9.8.3 takes keys only from a device that manages membership, up to the recorded version" do
+            map (\peer -> memberPeer <$> findKeyWrapper peer (Epoch 2) joined) [owner, second, third]
+                `shouldBe` [Just owner, Nothing, Nothing]
+            findKeyWrapper owner (Epoch 0) joined `shouldSatisfy` isNothing
+            [isTrustedKey owner version revoked | version <- [1, 2, 3]] `shouldBe` [True, True, False]
+            isTrustedKey second 1 joined `shouldBe` False
     where
         isLeft' = either (const True) (const False)
         isRight' = either (const False) (const True)

@@ -166,6 +166,7 @@ library
         Domain.Membership.Administration
         Domain.Membership.Authority
         Domain.Membership.Invitation
+        Domain.Membership.Pairing
         Domain.Membership.Recovery
         Domain.Storage
         Domain.Storage.Location
