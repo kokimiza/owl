@@ -164,6 +164,7 @@ commandForms = \case
         , "owl report ledger ACCOUNT [--period PERIOD | --from DATE --to DATE | --as-of DATE] [--at TX] [--book DIR]"
         , "owl report list [--book DIR]"
         , "owl report show RPT [--book DIR]"
+        , "owl report lineage RPT [--book DIR]"
         , "owl report finalize tb|bs|pl (--as-of DATE | --from DATE --to DATE) [--include-drafts] [--title TEXT] [--note TEXT]... [--book DIR]"
         , "owl report approve RPT --date DATE [--book DIR]"
         , "owl report issue RPT --date DATE --channel publication|submission|delivery --recipient NAME [--ref TEXT] [--note TEXT] [--book DIR]"

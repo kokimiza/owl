@@ -698,7 +698,9 @@ library
         Interface.Catalog.Cli.Operation
         Interface.Catalog.Cli.Listing
         Interface.Catalog.Journal.Correction
+        Interface.Catalog.Reporting.Lineage
         Interface.Presenter.Journal.Correction
+        Interface.Presenter.Reporting.Lineage
         Interface.Catalog.Taxpayer.Method
         Interface.Presenter.Taxpayer.Method
         Interface.Catalog.Deadline.List

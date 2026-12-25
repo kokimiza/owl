@@ -77,6 +77,8 @@ data Listing
     | ReviewList
     | DepreciationSchedule Text
     | Statements StatementQuery
+    | -- | 報告版の系譜（FR-RPT-026）
+      LineageOf Text
     | -- | 証憑・会計期間（省略時はすべての電子取引データ）
       PreservationStatus (Maybe Text) (Maybe Text)
     | RetentionList (Maybe Text)
@@ -186,6 +188,7 @@ listing = \case
     "asset" : "schedule" : rest -> Just (single DepreciationSchedule rest)
     "asset" : rest -> records ResourceNode rest
     "match" : rest -> matches rest
+    "report" : "lineage" : rest -> Just (single LineageOf rest)
     "report" : rest@(kind : options)
         | Just wanted <- lookup kind statementKinds -> Just (statements wanted options)
         | otherwise -> records ReportNode rest

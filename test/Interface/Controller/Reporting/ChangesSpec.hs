@@ -3,11 +3,13 @@
 -}
 module Interface.Controller.Reporting.ChangesSpec (spec) where
 
-import Data.Foldable (traverse_)
+import Data.Foldable (for_, traverse_)
+import Data.Text (Text)
 import Test.Hspec
 
 import Data.Text qualified as T
 
+import Interface.Cli (Command (..), LaunchError (..), parseInvocation)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Support.Commands
 
@@ -20,6 +22,17 @@ must run args = do
     outcome <- run args
     (args, outcomeExit outcome, said outcome) `shouldSatisfy` \(_, code, _) -> code == 0
     pure outcome
+
+
+-- | 表示に含まれるべき語。
+shows' :: Outcome -> [Text] -> Expectation
+shows' outcome parts = for_ parts \part -> said outcome `shouldSatisfy` T.isInfixOf part
+
+
+-- | 語をすべて含む行があること。
+hasRow :: Outcome -> [Text] -> Expectation
+hasRow outcome cells =
+    said outcome `shouldSatisfy` any (\row -> all (`elem` T.words row) cells) . T.lines
 
 
 purchaseOn :: Run -> String -> IO Outcome
@@ -55,6 +68,79 @@ closeMonth run month = do
 
 spec :: Spec
 spec = do
+    describe "FR-RPT-026 owl report lineage" $ do
+        it "FR-RPT-026 shows the original, the decision, the issue and what makes up each restated line" $
+            withCommands \_ run -> do
+                added <- purchaseOn run "2027-02-10"
+                entry <- firstWord "JE-" added
+                fact <- firstWord "EVT-" added
+                report <- must run ["report", "finalize", "bs", "--as-of", "2027-02-28"] >>= firstWord "RPT-"
+                _ <- must run ["report", "approve", report, "--date", "2027-03-05"]
+                _ <-
+                    must run $
+                        ["report", "issue", report, "--date", "2027-03-10", "--channel", "submission"]
+                            <> ["--recipient", "取引銀行", "--ref", "第1号", "--note", "書面で提出"]
+                original <- must run ["report", "lineage", report]
+                shows' original ["original version", "2027-03-05", "2027-03-10", "取引銀行", "第1号", "書面で提出"]
+                _ <- must run ["period", "add-year", "--from", "2028-01-01", "--to", "2028-12-31"]
+                mistake <-
+                    must
+                        run
+                        ( ["assess", "error", entry, "--existed", "yes:届いていた", "--obtainable", "yes:読めた"]
+                            <> ["--reasonable", "no:計上漏れ", "--conclusion", "prior", "--reason", "未払の計上漏れ"]
+                        )
+                        >>= firstWord "ASM-"
+                _ <- must run ["assess", "confirm", mistake]
+                weight <-
+                    must
+                        run
+                        ( ["assess", "materiality", mistake, "--measure", "誤謬の金額:5000:税引前利益:0"]
+                            <> ["--factor", "fraud:no:兆候なし", "--conclusion", "material", "--reason", "利益への影響"]
+                        )
+                        >>= firstWord "ASM-"
+                _ <- must run ["assess", "confirm", weight]
+                decision <-
+                    must
+                        run
+                        ( ["decide", "new", fact, "--kind", "recognition", "--treatment", "費用計上", "--date", "2028-01-10"]
+                            <> ["--line", "3001:dr:5000", "--line", "2012:cr:5000", "--reason", "計上漏れの訂正"]
+                            <> ["--change", "error:" <> mistake, "--manual", "--desc", "過年度の計上漏れ", "--post"]
+                            <> ["--effect", "FY2027:5110:5000", "--effect", "FY2027:2012:-5000"]
+                        )
+                        >>= firstWord "DEC-"
+                restated <- must run ["report", "restate", report, "--decision", decision] >>= firstWord "RPT-"
+                lineage <- must run ["report", "lineage", restated]
+                shows'
+                    lineage
+                    ["restatement", T.pack report, T.pack decision, "計上漏れの訂正", "not approved", "not issued"]
+                -- 交付した数値・仕訳からの金額・影響額・この版の数値
+                hasRow lineage ["account:2012", "100,000", "5,000", "105,000"]
+                hasRow lineage [T.pack decision, "account:2012", "5,000"]
+                -- 金額のない行は省き、省いた件数を示す
+                said lineage `shouldSatisfy` not . T.isInfixOf "account:1031"
+                shows' lineage ["not shown: "]
+                -- 修正した版ができても、元の版の数値は変わらない
+                after' <- must run ["report", "lineage", report]
+                said after' `shouldSatisfy` not . T.isInfixOf "105,000"
+        it "FR-RPT-026 shows the reason of a reclassification, and no effects" $
+            withCommands \_ run -> do
+                _ <- purchaseOn run "2027-02-10"
+                report <- must run ["report", "finalize", "bs", "--as-of", "2027-02-28"] >>= firstWord "RPT-"
+                _ <- must run ["report", "approve", report, "--date", "2027-03-05"]
+                _ <-
+                    must run $
+                        ["report", "issue", report, "--date", "2027-03-10", "--channel", "delivery", "--recipient", "出資者"]
+                new <- must run ["report", "reclassify", report, "--reason", "表示の見直し"] >>= firstWord "RPT-"
+                lineage <- must run ["report", "lineage", new]
+                shows' lineage ["reclassification", "表示の見直し", T.pack report]
+                said lineage `shouldSatisfy` not . T.isInfixOf "Period effects"
+        it "11.6 refuses an unknown report and an option that does not exist" $
+            withCommands \_ run -> do
+                missing <- run ["report", "lineage", "RPT-ffffffff"]
+                outcomeExit missing `shouldBe` 1
+                parseInvocation ["report", "lineage"] `shouldBe` Left (CommandUsage Report)
+                parseInvocation ["report", "lineage", "RPT-1", "--all"] `shouldBe` Left (CommandUsage Report)
+
     describe "FR-COR-013 owl journal show" $ do
         it "K11 FR-COR-013 tells a correction in a later period from one after reopening, with the reason" $
             withCommands \_ run -> do

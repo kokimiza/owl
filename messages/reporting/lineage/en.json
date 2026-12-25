@@ -1,0 +1,132 @@
+{
+  "reportLine": {
+    "$params": {
+      "report": "Text",
+      "title": "Text"
+    },
+    "text": "Report: {report} {title}"
+  },
+  "original": {
+    "text": "Relation: original version"
+  },
+  "replaces": {
+    "$params": {
+      "reason": "Text",
+      "report": "Text"
+    },
+    "text": "Relation: replacement of {report} before it was issued. Reason: {reason}"
+  },
+  "restates": {
+    "$params": {
+      "report": "Text"
+    },
+    "text": "Relation: restatement of {report} for a prior-period error"
+  },
+  "retrospective": {
+    "$params": {
+      "policy": "Text",
+      "report": "Text"
+    },
+    "text": "Relation: retrospective application of policy {policy} to {report}"
+  },
+  "reclassifies": {
+    "$params": {
+      "reason": "Text",
+      "report": "Text"
+    },
+    "text": "Relation: reclassification of {report}. Reason: {reason}"
+  },
+  "ancestors": {
+    "$params": {
+      "reports": "Text"
+    },
+    "text": "Earlier versions, newest first: {reports}"
+  },
+  "decisionLine": {
+    "$params": {
+      "decision": "Text",
+      "reason": "Text"
+    },
+    "text": "Decision: {decision} {reason}"
+  },
+  "approved": {
+    "$params": {
+      "date": "Text"
+    },
+    "text": "Approved: {date}"
+  },
+  "notApproved": {
+    "text": "Approved: not approved"
+  },
+  "issued": {
+    "$params": {
+      "channel": "Text",
+      "date": "Text",
+      "recipient": "Text"
+    },
+    "text": "Issued: {date}, {channel} to {recipient}"
+  },
+  "issueReference": {
+    "$params": {
+      "reference": "Text"
+    },
+    "text": "  Reference: {reference}"
+  },
+  "issueNote": {
+    "$params": {
+      "note": "Text"
+    },
+    "text": "  Note: {note}"
+  },
+  "notIssued": {
+    "text": "Issued: not issued"
+  },
+  "publication": {
+    "text": "publication"
+  },
+  "submission": {
+    "text": "submission"
+  },
+  "delivery": {
+    "text": "delivery"
+  },
+  "linesHeading": {
+    "text": "What makes up each line (yen)"
+  },
+  "codeColumn": {
+    "text": "Line"
+  },
+  "nameColumn": {
+    "text": "Name"
+  },
+  "reportedColumn": {
+    "text": "As issued"
+  },
+  "entriesColumn": {
+    "text": "From entries"
+  },
+  "effectColumn": {
+    "text": "Effects"
+  },
+  "amountColumn": {
+    "text": "This version"
+  },
+  "noValue": {
+    "text": "-"
+  },
+  "effectsHeading": {
+    "text": "Period effects added by each decision (yen)"
+  },
+  "decisionColumn": {
+    "text": "Decision"
+  },
+  "policyRoutine": {
+    "text": "(as the policy says)"
+  },
+  "omitted": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "Lines without any amount, not shown: {count}"
+  }
+}

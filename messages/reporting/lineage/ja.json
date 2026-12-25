@@ -1,0 +1,132 @@
+{
+  "reportLine": {
+    "$params": {
+      "report": "Text",
+      "title": "Text"
+    },
+    "text": "報告版：{report} {title}"
+  },
+  "original": {
+    "text": "関係：最初の版"
+  },
+  "replaces": {
+    "$params": {
+      "reason": "Text",
+      "report": "Text"
+    },
+    "text": "関係：{report} の交付前の差し替え。理由：{reason}"
+  },
+  "restates": {
+    "$params": {
+      "report": "Text"
+    },
+    "text": "関係：{report} の修正再表示（過年度の誤謬）"
+  },
+  "retrospective": {
+    "$params": {
+      "policy": "Text",
+      "report": "Text"
+    },
+    "text": "関係：{report} への会計方針 {policy} の遡及適用"
+  },
+  "reclassifies": {
+    "$params": {
+      "reason": "Text",
+      "report": "Text"
+    },
+    "text": "関係：{report} の組替え。理由：{reason}"
+  },
+  "ancestors": {
+    "$params": {
+      "reports": "Text"
+    },
+    "text": "さかのぼった版（新しい順）：{reports}"
+  },
+  "decisionLine": {
+    "$params": {
+      "decision": "Text",
+      "reason": "Text"
+    },
+    "text": "根拠の判断：{decision} {reason}"
+  },
+  "approved": {
+    "$params": {
+      "date": "Text"
+    },
+    "text": "承認：{date}"
+  },
+  "notApproved": {
+    "text": "承認：まだ承認していない"
+  },
+  "issued": {
+    "$params": {
+      "channel": "Text",
+      "date": "Text",
+      "recipient": "Text"
+    },
+    "text": "交付：{date} {channel} 宛先 {recipient}"
+  },
+  "issueReference": {
+    "$params": {
+      "reference": "Text"
+    },
+    "text": "  参照番号：{reference}"
+  },
+  "issueNote": {
+    "$params": {
+      "note": "Text"
+    },
+    "text": "  メモ：{note}"
+  },
+  "notIssued": {
+    "text": "交付：まだ交付していない"
+  },
+  "publication": {
+    "text": "公表"
+  },
+  "submission": {
+    "text": "提出"
+  },
+  "delivery": {
+    "text": "送付"
+  },
+  "linesHeading": {
+    "text": "各表示行の構成（円）"
+  },
+  "codeColumn": {
+    "text": "表示行"
+  },
+  "nameColumn": {
+    "text": "名称"
+  },
+  "reportedColumn": {
+    "text": "交付した数値"
+  },
+  "entriesColumn": {
+    "text": "仕訳から"
+  },
+  "effectColumn": {
+    "text": "影響額"
+  },
+  "amountColumn": {
+    "text": "この版"
+  },
+  "noValue": {
+    "text": "-"
+  },
+  "effectsHeading": {
+    "text": "判断ごとに加えた期間別影響額（円）"
+  },
+  "decisionColumn": {
+    "text": "判断"
+  },
+  "policyRoutine": {
+    "text": "（会計方針どおり）"
+  },
+  "omitted": {
+    "$params": {
+      "count": "Int"
+    },
+    "text": "金額のない行（省略）：{count} 行"
+  }
+}

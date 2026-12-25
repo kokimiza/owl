@@ -52,6 +52,7 @@ import Interface.Presenter.History.Diff (presentDiffError)
 import Interface.Presenter.History.Log (presentReferenceError)
 import Interface.Presenter.Journal.Correction (presentCorrectionTiming)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
+import Interface.Presenter.Reporting.Lineage (presentReportLineage)
 import Interface.Presenter.Traceability.Explain
 import Query.CorrectionView (correctionTiming)
 import Query.Diff (DiffError (DiffHistory))
@@ -61,6 +62,7 @@ import Query.History (RecordedAt (..), asRecordedAt, knowledgeAt)
 import Query.PreservationView
 import Query.RecordSearch
 import Query.Reference (resolveReference)
+import Query.ReportLineageView (reportLineageView)
 import Query.ScheduleView (ScheduleView, matchingSchedules, scheduleViews, viewContract)
 import Query.StatementTable (statementTable)
 import Query.Traceability
@@ -272,6 +274,9 @@ answer lang now root book = \case
                     (Just resource, Just valuation) -> Right (presentSchedule lang state resource valuation)
                     _ -> Right [listingText lang NoRows]
             Statements query -> statement query
+            LineageOf wanted -> do
+                i <- named (resolveReport (bookReports state) wanted)
+                Right (foldMap (presentReportLineage lang state) (reportLineageView i (bookReports state)))
             PreservationStatus wanted name -> do
                 range <- traverse period name
                 chosen <- traverse (named . resolveEvidence (bookEvidence state)) wanted
