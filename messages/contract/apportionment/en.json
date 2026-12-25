@@ -1,0 +1,217 @@
+{
+  "listHeading": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "Prepaid and deferred amounts, as of {day}"
+  },
+  "empty": {
+    "text": "No amounts to apportion are recorded. Record one with owl contract apportion."
+  },
+  "colContract": {
+    "text": "Contract"
+  },
+  "colTitle": {
+    "text": "Title"
+  },
+  "colCounterparty": {
+    "text": "Counterparty"
+  },
+  "colNumber": {
+    "text": "No."
+  },
+  "colSide": {
+    "text": "Side"
+  },
+  "colFrom": {
+    "text": "From"
+  },
+  "colTo": {
+    "text": "Through"
+  },
+  "colTotal": {
+    "text": "Total"
+  },
+  "colAllocated": {
+    "text": "Allocated"
+  },
+  "colUnexpired": {
+    "text": "Not yet allocated"
+  },
+  "colDay": {
+    "text": "Through"
+  },
+  "colShare": {
+    "text": "Share"
+  },
+  "colExact": {
+    "text": "Before rounding"
+  },
+  "prepaid": {
+    "text": "prepaid"
+  },
+  "received": {
+    "text": "received in advance"
+  },
+  "title": {
+    "$params": {
+      "id": "Text",
+      "n": "Text",
+      "title": "Text"
+    },
+    "text": "{id} {title}, apportionment {n}"
+  },
+  "counterparty": {
+    "$params": {
+      "name": "Text"
+    },
+    "text": "Counterparty: {name}"
+  },
+  "noValue": {
+    "text": "-"
+  },
+  "terms": {
+    "$params": {
+      "from": "Text",
+      "side": "Text",
+      "to": "Text",
+      "total": "Text"
+    },
+    "text": "{total} {side}, for {from} through {to}"
+  },
+  "method": {
+    "$params": {
+      "method": "Text",
+      "rounding": "Text"
+    },
+    "text": "Method: {method}, {rounding}"
+  },
+  "byDay": {
+    "text": "by day"
+  },
+  "byMonth": {
+    "text": "by calendar month"
+  },
+  "byMonthCounted": {
+    "text": "by month, one month for the month it starts in"
+  },
+  "byMonthSkipped": {
+    "text": "by month, from the month after it starts"
+  },
+  "recordedIn": {
+    "$params": {
+      "tx": "Text"
+    },
+    "text": "Recorded in: {tx}"
+  },
+  "notRecorded": {
+    "text": "not in the history"
+  },
+  "allocated": {
+    "$params": {
+      "amount": "Text",
+      "day": "Text"
+    },
+    "text": "Allocated by {day}: {amount}"
+  },
+  "unexpired": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "Not yet allocated: {amount}"
+  },
+  "withinYear": {
+    "$params": {
+      "later": "Text",
+      "within": "Text"
+    },
+    "text": "Within one year: {within}, beyond one year: {later}"
+  },
+  "ended": {
+    "$params": {
+      "day": "Text",
+      "reason": "Text",
+      "tx": "Text"
+    },
+    "text": "Ended early on {day}: {reason} ({tx})"
+  },
+  "residual": {
+    "$params": {
+      "difference": "Text",
+      "refund": "Text",
+      "residual": "Text"
+    },
+    "text": "Left when it ended: {residual}, refund: {refund}, difference: {difference}"
+  },
+  "retracted": {
+    "$params": {
+      "reason": "Text",
+      "tx": "Text"
+    },
+    "text": "Retracted: {reason} ({tx})"
+  },
+  "totals": {
+    "$params": {
+      "later": "Text",
+      "side": "Text",
+      "total": "Text",
+      "within": "Text"
+    },
+    "text": "Total {side}: {total} not yet allocated (within one year {within}, beyond {later})"
+  },
+  "several": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "This contract has several. For one of them: owl schedule apportionment {id} --number N"
+  },
+  "notFound": {
+    "$params": {
+      "wanted": "Text"
+    },
+    "text": "No apportionment matches {wanted}. List them with owl schedule apportionments."
+  },
+  "candidates": {
+    "$params": {
+      "wanted": "Text"
+    },
+    "text": "{wanted} matches several contracts. Give the ID of one:"
+  },
+  "candidate": {
+    "$params": {
+      "id": "Text",
+      "title": "Text"
+    },
+    "text": "  {id} {title}"
+  },
+  "note": {
+    "text": "These are figures calculated from the contract, not the balance of the ledger."
+  },
+  "retractedNote": {
+    "$params": {
+      "n": "Text"
+    },
+    "text": "Retracted, not listed: {n}"
+  },
+  "recorded": {
+    "$params": {
+      "id": "Text",
+      "n": "Text"
+    },
+    "text": "Recorded apportionment {n} of the contract ({id})."
+  },
+  "endRecorded": {
+    "$params": {
+      "id": "Text",
+      "n": "Text"
+    },
+    "text": "Ended apportionment {n} of the contract ({id}) early."
+  },
+  "retractRecorded": {
+    "$params": {
+      "id": "Text",
+      "n": "Text"
+    },
+    "text": "Retracted apportionment {n} of the contract ({id})."
+  }
+}

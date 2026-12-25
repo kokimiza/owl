@@ -126,10 +126,15 @@ commandForms = \case
         , "owl contract match ID --payment N|start|prepay:N --entry JE (--fees LINE=JPY | --interest LINE=JPY | --principal LINE=JPY) (--as-contracted | --agreed TEXT | --by-law) [--dry-run] [--book DIR]"
         , "owl contract unmatch ID --payment N|start|prepay:N --entry JE --reason REASON [--dry-run] [--book DIR]"
         , "owl contract accrue ID --through DATE --interest-account ACCOUNT --balance-account ACCOUNT [--reverse-on DATE] [--description TEXT] [--dry-run] [--book DIR]"
+        , "owl contract apportion ID (--prepaid | --received) --total JPY --from DATE --to DATE --by day|month|month-from-start|month-from-next --round down|up|half-up|half-even [--dry-run] [--book DIR]"
+        , "owl contract end-apportionment ID --number N --on DATE --refund JPY --reason REASON [--dry-run] [--book DIR]"
+        , "owl contract retract-apportionment ID --number N --reason REASON [--dry-run] [--book DIR]"
         ]
     Schedule ->
         [ "owl schedule [--as-of DATE] [--counterparty CP] [--book DIR]"
         , "owl schedule show CONTRACT [--as-of DATE] [--all | --payment N|DATE | --csv NEW_FILE] [--book DIR]"
+        , "owl schedule apportionments [--as-of DATE] [--counterparty CP] [--book DIR]"
+        , "owl schedule apportionment CONTRACT [--number N] [--as-of DATE] [--csv NEW_FILE] [--book DIR]"
         ]
     DeadlinesCommand ->
         [ "owl deadlines [--from DATE --to DATE] [--all] [--book DIR]"

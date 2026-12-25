@@ -21,6 +21,7 @@ module Interface.Presenter.Contract.Schedule
     , amendmentLine
     , marked
     , moneyText
+    , roundingText
     , presentCandidates
     , scheduleDocument
     , scheduleNotes

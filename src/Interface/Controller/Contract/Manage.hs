@@ -13,14 +13,19 @@ import Data.Text (Text)
 import Data.Time.LocalTime (getZonedTime, localDay, zonedTimeToLocalTime)
 import Data.UUID.Types (UUID)
 
+import Data.Text qualified as T
+
 import Application.Command.Contract.AccrueInterest (accrueInterest)
 import Application.Command.Contract.AgreeTerms (agreeTerms)
 import Application.Command.Contract.AmendTerms (amendTerms)
+import Application.Command.Contract.ApportionAmount (apportionAmount)
 import Application.Command.Contract.ChangeContract (changeContract)
+import Application.Command.Contract.EndApportionment (endApportionment)
 import Application.Command.Contract.LinkContractEvidence (linkContractEvidence)
 import Application.Command.Contract.MatchPayment (matchPayment)
 import Application.Command.Contract.RecordPrepayment (recordPrepayment)
 import Application.Command.Contract.RegisterContract (registerContract)
+import Application.Command.Contract.RetractApportionment (retractApportionment)
 import Application.Command.Contract.SettlePayment (settlePayment)
 import Application.Command.Contract.TerminateContract (terminateContract)
 import Application.Command.Contract.UnlinkContractEvidence (unlinkContractEvidence)
@@ -30,9 +35,17 @@ import Application.Command.Error (AppError)
 import Application.Port.Contract.AccrueInterest (responseAccrualEntry, responseAccruedContract)
 import Application.Port.Contract.AgreeTerms (responseAgreedContract)
 import Application.Port.Contract.AmendTerms (responseAmendedContract)
+import Application.Port.Contract.ApportionAmount
+    ( responseApportionedContract
+    , responseApportionment
+    )
 import Application.Port.Contract.ChangeContract
     ( ChangeContractRequest (..)
     , responseChangedContract
+    )
+import Application.Port.Contract.EndApportionment
+    ( responseEndedApportionment
+    , responseEndedContract
     )
 import Application.Port.Contract.LinkContractEvidence
     ( LinkContractEvidenceRequest (..)
@@ -41,6 +54,10 @@ import Application.Port.Contract.LinkContractEvidence
 import Application.Port.Contract.MatchPayment (responseMatchedContract)
 import Application.Port.Contract.RecordPrepayment (responsePrepaidContract)
 import Application.Port.Contract.RegisterContract (RegisterContractRequest (..), responseContract)
+import Application.Port.Contract.RetractApportionment
+    ( responseRetractedApportionment
+    , responseRetractedContract
+    )
 import Application.Port.Contract.SettlePayment (responseSettledContract, responseSettlingEntry)
 import Application.Port.Contract.TerminateContract
     ( TerminateContractRequest (..)
@@ -57,18 +74,23 @@ import Domain.Book
     , bookContracts
     )
 import Domain.Contract (contractId)
+import Domain.Contract.Apportionment (apportionmentNumber)
 import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Contract
+import Interface.Catalog.Contract.Apportionment (tellEndRecorded, tellRecorded, tellRetractRecorded)
 import Interface.Catalog.Contract.Schedule (sayTriedOnly)
 import Interface.Catalog.Language (Language)
 import Interface.Cli (ContractAction (..), Subject)
+import Interface.Cli.Apportionment (ApportionmentAction (..))
 import Interface.Cli.Loan (Attempt (..), LoanAction (..))
 import Interface.Controller.Subject (openAs)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
+import Interface.Presenter.Contract.Apportionment (presentApportionment)
 import Interface.Presenter.Contract.List (presentContractRow, presentContracts)
 import Interface.Presenter.Contract.Schedule (presentComingPayments, warningTexts)
 import Interface.Presenter.Failure (labelsFor, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
+import Query.ApportionmentView (ApportionmentView (..), apportionmentViews)
 import Query.ContractView (contractView, rowContract)
 import Query.ScheduleView (scheduleViews, viewContract)
 
@@ -141,6 +163,16 @@ run lang book = \case
                 (\env s -> accrueInterest env s request)
                 (accruedText lang . responseAccrualEntry)
                 responseAccruedContract
+    ApportionmentTermsAction attempt action -> case action of
+        ApportionAmountAction request ->
+            onApportionment attempt (\env s -> apportionAmount env s request) tellRecorded \r ->
+                (responseApportionedContract r, responseApportionment r)
+        EndApportionmentAction request ->
+            onApportionment attempt (\env s -> endApportionment env s request) tellEndRecorded \r ->
+                (responseEndedContract r, responseEndedApportionment r)
+        RetractApportionmentAction request ->
+            onApportionment attempt (\env s -> retractApportionment env s request) tellRetractRecorded \r ->
+                (responseRetractedContract r, responseRetractedApportionment r)
     where
         state = openedState book
         success shown = Outcome (Notice Succeeded shown) 0
@@ -153,6 +185,37 @@ run lang book = \case
             runUseCase book useCase >>= \case
                 Left failure -> pure (Outcome (presentFailure lang (labelsFor state) failure) 1)
                 Right (_, response) -> pure (success (shown response))
+        onApportionment
+            :: forall r
+             . Attempt
+            -> (CommandEnv -> BookState -> Either AppError (Committed r))
+            -> (Language -> Text -> Text -> Text)
+            -> (r -> (Text, Int))
+            -> IO Outcome
+        onApportionment attempt useCase done about = case attempt of
+            Record -> write useCase \response ->
+                let (shown, n) = about response in [done lang shown (T.show n)]
+            DryRun -> do
+                today <- localDay . zonedTimeToLocalTime <$> getZonedTime
+                planned <- planUseCase book useCase
+                pure case planned of
+                    Left failure -> Outcome (presentFailure lang (labelsFor state) failure) 1
+                    Right plan ->
+                        let
+                            after = committedState plan
+                            (shown, n) = about (committedResponse plan)
+                        in
+                            success
+                                ( sayTriedOnly lang
+                                    : foldMap
+                                        (presentApportionment lang after [])
+                                        [ view
+                                        | Right i <- [resolveContract (bookContracts after) shown]
+                                        , view <- apportionmentViews today Nothing (openedTxHistory book) after
+                                        , contractId (apportionedContract view) == i
+                                        , apportionmentNumber (apportionmentAsOf view) == n
+                                        ]
+                                )
         -- 記録しても、試すだけでも、その結果の予定の注意を必ず見せる
         onLoan
             :: forall r

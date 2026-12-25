@@ -86,6 +86,7 @@ import Domain.Evidence (DocumentKind, documentKindFromCode)
 import Domain.Membership (MemberRole (..))
 import Domain.Shared.DateRange (DateRange, mkDateRange)
 import Domain.Shared.Money (Currency (..), Money (..))
+import Interface.Cli.Apportionment (ApportionmentAction, apportionmentCommand)
 import Interface.Cli.Args (Args (positional), parsed)
 import Interface.Cli.Listing (Listing, listing)
 import Interface.Cli.Loan (Attempt, LoanAction, loanCommand)
@@ -394,6 +395,8 @@ data ContractAction
       UnlinkContractEvidenceAction Text Text Text
     | -- | 返済の条件の登録・変更・繰上返済（設計書 6.34）
       LoanTermsAction Attempt LoanAction
+    | -- | 前払・前受の期間配分の登録・途中の終わり・取消（設計書 6.34.4）
+      ApportionmentTermsAction Attempt ApportionmentAction
     deriving stock (Eq, Show)
 
 
@@ -1320,6 +1323,11 @@ parseArguments = \case
                                     go (value : positional) options rest
                             _ -> Nothing
         contractCommand args
+            | Just reading <- apportionmentCommand args =
+                maybe
+                    (Left (CommandUsage Contract))
+                    (Right . uncurry Contracts . fmap (uncurry ApportionmentTermsAction))
+                    reading
             | Just reading <- loanCommand args =
                 maybe
                     (Left (CommandUsage Contract))

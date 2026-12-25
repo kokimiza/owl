@@ -79,7 +79,7 @@ wordsWith prefix outcome =
     , T.isPrefixOf (T.pack prefix) bare
     ]
     where
-        punctuation = ",:()（）、" :: String
+        punctuation = ",.:()（）、。" :: String
 
 
 -- | 結果の文言に最初に現れる、接頭辞を持つ短縮 ID。

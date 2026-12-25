@@ -75,6 +75,10 @@ data Listing
       LoanSchedules (Maybe Day) (Maybe Text)
     | -- | 一つの契約の全回と根拠。契約（ID・題名・取引先の名前）・基準の日・見せ方
       LoanSchedule Text (Maybe Day) ScheduleDetail
+    | -- | 前払・前受の期間配分の一覧（時点・相手方）
+      Apportionments (Maybe Day) (Maybe Text)
+    | -- | 一つの契約の期間配分（契約・番号・時点・書き出すファイル）
+      ApportionmentOf Text (Maybe Int) (Maybe Day) (Maybe FilePath)
     | UnresolvedObservations
     | -- | 観測の照合候補
       MatchesFor Text
@@ -168,6 +172,17 @@ listing = \case
             (False, Nothing, Just file) -> Just (ScheduleFile file)
             _ -> Nothing
         pure (book, LoanSchedule (T.pack target) asOf detail)
+    "schedule" : "apportionments" : rest -> Just do
+        (book, a) <- parsed [] [] ["--as-of", "--counterparty"] rest
+        guard (null (positional a))
+        asOf <- optionalDay "--as-of" a
+        pure (book, Apportionments asOf (text "--counterparty" a))
+    "schedule" : "apportionment" : rest -> Just do
+        (book, a) <- parsed [] [] ["--number", "--as-of", "--csv"] rest
+        [target] <- Just (positional a)
+        asOf <- optionalDay "--as-of" a
+        wanted <- traverse readMaybe (lookup "--number" (valued a))
+        pure (book, ApportionmentOf (T.pack target) wanted asOf (lookup "--csv" (valued a)))
     "schedule" : rest -> Just do
         (book, a) <- parsed [] [] ["--as-of", "--counterparty"] rest
         guard (null (positional a))

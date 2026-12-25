@@ -140,6 +140,7 @@ library
         Query.ReversalView
         Query.Forecast
         Query.AdvancedForecast
+        Query.ApportionmentView
         Query.BudgetVarianceView
         Query.AllocationView
         Query.ManagementView
@@ -651,6 +652,7 @@ library
         Interface.View.Journal.JournalList
         Interface.View.Network.Pulse
         Interface.Cli
+        Interface.Cli.Apportionment
         Interface.Cli.Args
         Interface.Cli.Diagnosis
         Interface.Cli.Listing
@@ -722,8 +724,10 @@ library
         Interface.Presenter.Taxpayer.Method
         Interface.Catalog.Deadline.List
         Interface.Catalog.Contract.List
+        Interface.Catalog.Contract.Apportionment
         Interface.Catalog.Contract.Schedule
         Interface.Catalog.Failure.Contract
+        Interface.Presenter.Contract.Apportionment
         Interface.Presenter.Contract.Schedule
         Interface.Presenter.Contract.Timeline
         Interface.Maintenance
@@ -1021,6 +1025,7 @@ test-suite owl-test
         Domain.Contract.SettlementSpec
         Query.ScheduleViewSpec
         Interface.Cli.LoanSpec
+        Interface.Controller.Contract.ApportionmentSpec
         Interface.Controller.Contract.ScheduleSpec
         Interface.Controller.Contract.TimelineSpec
         Domain.Master.CounterpartySpec

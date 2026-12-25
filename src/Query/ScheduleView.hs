@@ -18,6 +18,7 @@ module Query.ScheduleView
     , pastPayments
     , scheduleViews
     , matchingSchedules
+    , namesContract
     , nextLine
     , plannedBalance
     , principalDue
@@ -204,10 +205,15 @@ scheduleViews today asOf history state =
 
 -- | 題名か取引先の名前に、語を含む契約の予定。
 matchingSchedules :: Text -> [ScheduleView] -> [ScheduleView]
-matchingSchedules word = filter \view ->
+matchingSchedules word = filter \view -> namesContract word (viewContract view) (viewCounterpartyName view)
+
+
+-- | 契約の題名か取引先の名前が、語を含むか。
+namesContract :: Text -> Contract -> Maybe Text -> Bool
+namesContract word contract counterparty =
     any
         (T.isInfixOf (T.toCaseFold (T.strip word)) . T.toCaseFold)
-        (contractTitle (contractContent (viewContract view)) : foldMap pure (viewCounterpartyName view))
+        (contractTitle (contractContent contract) : foldMap pure counterparty)
 
 
 -- | 基準の日以後の、まだ支払いを記録していない最初の回。基準の日の回は、仕訳を対応付けるまでは支払っていないものとして数える。

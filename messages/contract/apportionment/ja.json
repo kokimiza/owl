@@ -1,0 +1,217 @@
+{
+  "listHeading": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "前払・前受の期間配分（{day} 時点）"
+  },
+  "empty": {
+    "text": "期間配分の記録はありません。owl contract apportion で記録します。"
+  },
+  "colContract": {
+    "text": "契約"
+  },
+  "colTitle": {
+    "text": "題名"
+  },
+  "colCounterparty": {
+    "text": "相手方"
+  },
+  "colNumber": {
+    "text": "番号"
+  },
+  "colSide": {
+    "text": "区分"
+  },
+  "colFrom": {
+    "text": "開始"
+  },
+  "colTo": {
+    "text": "終了"
+  },
+  "colTotal": {
+    "text": "総額"
+  },
+  "colAllocated": {
+    "text": "配分済み"
+  },
+  "colUnexpired": {
+    "text": "未経過"
+  },
+  "colDay": {
+    "text": "この日まで"
+  },
+  "colShare": {
+    "text": "割合"
+  },
+  "colExact": {
+    "text": "丸める前（累計）"
+  },
+  "prepaid": {
+    "text": "前払"
+  },
+  "received": {
+    "text": "前受"
+  },
+  "title": {
+    "$params": {
+      "id": "Text",
+      "n": "Text",
+      "title": "Text"
+    },
+    "text": "{id} {title}　配分 {n}"
+  },
+  "counterparty": {
+    "$params": {
+      "name": "Text"
+    },
+    "text": "相手方：{name}"
+  },
+  "noValue": {
+    "text": "-"
+  },
+  "terms": {
+    "$params": {
+      "from": "Text",
+      "side": "Text",
+      "to": "Text",
+      "total": "Text"
+    },
+    "text": "{side} {total}、対象の期間 {from}〜{to}"
+  },
+  "method": {
+    "$params": {
+      "method": "Text",
+      "rounding": "Text"
+    },
+    "text": "配分の方法：{method}、{rounding}"
+  },
+  "byDay": {
+    "text": "日割"
+  },
+  "byMonth": {
+    "text": "月割（暦月）"
+  },
+  "byMonthCounted": {
+    "text": "月割（始まる月に一か月分を配る）"
+  },
+  "byMonthSkipped": {
+    "text": "月割（始まる月の翌月から配る）"
+  },
+  "recordedIn": {
+    "$params": {
+      "tx": "Text"
+    },
+    "text": "記録した Tx：{tx}"
+  },
+  "notRecorded": {
+    "text": "履歴になし"
+  },
+  "allocated": {
+    "$params": {
+      "amount": "Text",
+      "day": "Text"
+    },
+    "text": "{day} までに配分した額：{amount}"
+  },
+  "unexpired": {
+    "$params": {
+      "amount": "Text"
+    },
+    "text": "未経過の残額：{amount}"
+  },
+  "withinYear": {
+    "$params": {
+      "later": "Text",
+      "within": "Text"
+    },
+    "text": "1 年以内：{within}　1 年超：{later}"
+  },
+  "ended": {
+    "$params": {
+      "day": "Text",
+      "reason": "Text",
+      "tx": "Text"
+    },
+    "text": "{day} に途中で終了：{reason}（{tx}）"
+  },
+  "residual": {
+    "$params": {
+      "difference": "Text",
+      "refund": "Text",
+      "residual": "Text"
+    },
+    "text": "終えたときの残額：{residual}　返金額：{refund}　差額：{difference}"
+  },
+  "retracted": {
+    "$params": {
+      "reason": "Text",
+      "tx": "Text"
+    },
+    "text": "取消：{reason}（{tx}）"
+  },
+  "totals": {
+    "$params": {
+      "later": "Text",
+      "side": "Text",
+      "total": "Text",
+      "within": "Text"
+    },
+    "text": "{side}の未経過の合計：{total}（1 年以内 {within}、1 年超 {later}）"
+  },
+  "several": {
+    "$params": {
+      "id": "Text"
+    },
+    "text": "この契約には複数の配分があります。一つを見るには：owl schedule apportionment {id} --number N"
+  },
+  "notFound": {
+    "$params": {
+      "wanted": "Text"
+    },
+    "text": "{wanted} に当たる期間配分はありません。owl schedule apportionments で確かめてください。"
+  },
+  "candidates": {
+    "$params": {
+      "wanted": "Text"
+    },
+    "text": "{wanted} に当たる契約が複数あります。ID で指定してください："
+  },
+  "candidate": {
+    "$params": {
+      "id": "Text",
+      "title": "Text"
+    },
+    "text": "  {id} {title}"
+  },
+  "note": {
+    "text": "契約の条件から計算した額で、元帳の残高ではありません。"
+  },
+  "retractedNote": {
+    "$params": {
+      "n": "Text"
+    },
+    "text": "取り消した配分（一覧に含めない）：{n} 件"
+  },
+  "recorded": {
+    "$params": {
+      "id": "Text",
+      "n": "Text"
+    },
+    "text": "契約（{id}）の配分 {n} を記録しました。"
+  },
+  "endRecorded": {
+    "$params": {
+      "id": "Text",
+      "n": "Text"
+    },
+    "text": "契約（{id}）の配分 {n} を途中で終えました。"
+  },
+  "retractRecorded": {
+    "$params": {
+      "id": "Text",
+      "n": "Text"
+    },
+    "text": "契約（{id}）の配分 {n} を取り消しました。"
+  }
+}

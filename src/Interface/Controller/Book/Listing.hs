@@ -10,6 +10,7 @@ where
 
 import Data.Bifunctor (first)
 import Data.Foldable (toList)
+import Data.Functor ((<&>))
 import Data.List (sortOn)
 import Data.Maybe (fromMaybe, isNothing)
 import Data.Text (Text)
@@ -25,6 +26,7 @@ import Application.Port.Resolve.Error (RequestError)
 import Application.Port.Resolve.Reference
 import Domain.Book
 import Domain.Contract (contractContent, contractCounterparty, contractId)
+import Domain.Contract.Apportionment (apportionmentNumber)
 import Domain.Ledger.Journal (EntryStatus (Draft))
 import Domain.LegalRule (LegalRule (..), adoptedRuleSets, ruleIdText, ruleSetRules)
 import Domain.Period.FiscalYear (findNamedRange)
@@ -42,6 +44,14 @@ import Interface.Cli.Listing
 import Interface.Controller.Master.MasterList (MasterTab (..))
 import Interface.Presenter.Book.Listing
 import Interface.Presenter.Book.Maintenance (Outcome (..))
+import Interface.Presenter.Contract.Apportionment
+    ( apportionmentDocument
+    , apportionmentNote
+    , presentApportionment
+    , presentApportionmentCandidates
+    , presentApportionments
+    , presentSeveral
+    )
 import Interface.Presenter.Contract.Schedule
 import Interface.Presenter.Export.Export
     ( presentExportFileError
@@ -57,6 +67,7 @@ import Interface.Presenter.Reporting.Lineage (presentReportLineage)
 import Interface.Presenter.Reporting.Subsequent (presentSubsequentError, presentSubsequentEvents)
 import Interface.Presenter.Tax.Assessment (presentTaxAssessment, presentTaxAssessments)
 import Interface.Presenter.Traceability.Explain
+import Query.ApportionmentView (ApportionmentView (..), apportionmentViews, matchingApportionments)
 import Query.CorrectionView (correctionTiming)
 import Query.Diff (DiffError (DiffHistory))
 import Query.Explanation (entitySummary, explainBalance, explainDecision, explainEntity)
@@ -108,25 +119,27 @@ answer lang now root book = \case
                     (\l -> (l,) . fmap TE.decodeUtf8Lenient <$> openLocator book (S.locationLocator (S.locationInput l)))
                     (S.findActiveLocationsOf i (bookStorage state))
             pure (shown (presentLocations lang state rows))
-    LoanSchedule wanted asOf (ScheduleFile out) ->
-        case loanWanted lang (localDay (zonedTimeToLocalTime now)) book wanted asOf of
-            Left lines' -> pure (Outcome (Notice Failed lines') 1)
-            Right view -> case scheduleDocument lang state view of
-                Left problem -> pure (Outcome (Notice Failed [problem]) 1)
-                Right document -> do
-                    written <- writeExport root out (renderExport [] document)
-                    pure case written of
-                        Left err -> Outcome (Notice Failed [presentExportFileError lang err]) 4
-                        Right () ->
-                            shown
-                                ( presentExportWritten lang out document
-                                    : presentExportWarnings lang document <> scheduleNotes lang view
-                                )
+    LoanSchedule wanted asOf (ScheduleFile out) -> writing out do
+        view <- loanWanted lang today book wanted asOf
+        document <- first pure (scheduleDocument lang state view)
+        pure (document, scheduleNotes lang view)
+    ApportionmentOf wanted chosen asOf (Just out) -> writing out do
+        views <- apportionmentWanted lang today book wanted chosen asOf
+        pure (apportionmentDocument lang state views, [apportionmentNote lang])
     other -> pure (either (Outcome . Notice Failed <*> const 1) shown (pureAnswer other))
     where
         state = openedState book
         today = localDay (zonedTimeToLocalTime now)
         shown body = Outcome (Notice Succeeded body) 0
+        -- 文書と、書き出したときに添える注意
+        writing out = \case
+            Left lines' -> pure (Outcome (Notice Failed lines') 1)
+            Right (document, notes) -> do
+                written <- writeExport root out (renderExport [] document)
+                pure case written of
+                    Left err -> Outcome (Notice Failed [presentExportFileError lang err]) 4
+                    Right () ->
+                        shown (presentExportWritten lang out document : presentExportWarnings lang document <> notes)
         refused errors = Outcome (Notice Failed (requestProblem errors)) 1
         requestProblem = noticeLines . presentFailure lang (labelsFor state) . Refused . InvalidRequest
         named :: Either [RequestError] a -> Either [Text] a
@@ -231,6 +244,20 @@ answer lang now root book = \case
                     | view <- scheduleViews today asOf (openedTxHistory book) state
                     , maybe True ((`elem` contractCounterparty (contractContent (viewContract view)))) counterparty
                     ]
+            Apportionments asOf wanted -> do
+                counterparty <- named (traverse (resolveCounterparty (bookCounterparties state)) wanted)
+                Right . presentApportionments lang state (fromMaybe today asOf) $
+                    [ view
+                    | view <- apportionmentViews today asOf (openedTxHistory book) state
+                    , maybe
+                        True
+                        (`elem` contractCounterparty (contractContent (apportionedContract view)))
+                        counterparty
+                    ]
+            ApportionmentOf wanted chosen asOf _ ->
+                apportionmentWanted lang today book wanted chosen asOf <&> \case
+                    [view] -> presentApportionment lang state known view
+                    several -> presentSeveral lang state several
             LoanSchedule wanted asOf detail -> do
                 view <- loanWanted lang today book wanted asOf
                 case detail of
@@ -439,6 +466,29 @@ answer lang now root book = \case
                                 , Just (ledgerAccountCode r)
                                     == (Account.code <$> (accountId >>= (`Account.findAccount` bookChart past)))
                                 ]
+
+
+{- | 語が指す契約の期間配分。番号を省けば、その契約のものすべて。
+契約が一つに決まらなければ、選ばずに候補を示す。
+-}
+apportionmentWanted
+    :: Language -> Day -> OpenBook -> Text -> Maybe Int -> Maybe Day -> Either [Text] [ApportionmentView]
+apportionmentWanted lang today book wanted chosen asOf = case found of
+    first' : rest
+        | all ((== contractOf first') . contractOf) rest
+        , numbered@(_ : _) <- filter isChosen found ->
+            Right numbered
+        | all ((== contractOf first') . contractOf) rest -> Left (candidates [])
+    several -> Left (candidates several)
+    where
+        state = openedState book
+        views = apportionmentViews today asOf (openedTxHistory book) state
+        contractOf = contractId . apportionedContract
+        isChosen view = all (== apportionmentNumber (apportionmentAsOf view)) chosen
+        candidates = presentApportionmentCandidates lang state wanted
+        found = case resolveContract (bookContracts state) wanted of
+            Right i -> filter ((== i) . contractOf) views
+            Left _ -> matchingApportionments wanted views
 
 
 {- | 語が指す契約の予定。ID で引けなければ、題名と取引先の名前から探す。
