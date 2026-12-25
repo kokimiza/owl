@@ -71,7 +71,7 @@ complianceOperation args = do
     fmap (book,) $ case positional a of
         ["reassess"] -> do
             only ["--evidence"] a
-            pure (ReassessComplianceOp (ReassessComplianceRequest (text "--evidence" a)))
+            pure (OnCompliance (ReassessComplianceOp (ReassessComplianceRequest (text "--evidence" a))))
         ["classify", evidence] -> do
             only ["--as", "--reason"] a
             profile <-
@@ -83,7 +83,8 @@ complianceOperation args = do
                     , ("document", TaxDocumentPreservation)
                     , ("reference", NonStatutoryReference)
                     ]
-            ClassifyEvidenceOp . ClassifyEvidenceRequest (T.pack evidence) profile <$> required "--reason" a
+            OnCompliance . ClassifyEvidenceOp . ClassifyEvidenceRequest (T.pack evidence) profile
+                <$> required "--reason" a
         ["oblige", evidence] -> do
             only ["--period", "--category", "--base-day", "--deduction", "--loss-year"] a
             period <- required "--period" a
@@ -97,7 +98,7 @@ complianceOperation args = do
                     , ("other-documents", OtherDocuments)
                     , ("related-party", RelatedPartySpecifiedMatters)
                     ]
-            EstablishObligationOp . EstablishObligationRequest (T.pack evidence) period
+            OnCompliance . EstablishObligationOp . EstablishObligationRequest (T.pack evidence) period
                 <$> ( ObligationInput category
                         <$> optionalDay "--base-day" a
                         <*> answered "--deduction"
@@ -105,10 +106,12 @@ complianceOperation args = do
                     )
         ["recalculate", obligation] -> do
             only ["--reason"] a
-            RecalculateRetentionOp . RecalculateRetentionRequest (T.pack obligation) <$> required "--reason" a
+            OnCompliance . RecalculateRetentionOp . RecalculateRetentionRequest (T.pack obligation)
+                <$> required "--reason" a
         ["release", obligation] -> do
             only ["--reason"] a
-            ReleaseObligationOp . ReleaseObligationRequest (T.pack obligation) <$> required "--reason" a
+            OnCompliance . ReleaseObligationOp . ReleaseObligationRequest (T.pack obligation)
+                <$> required "--reason" a
         ["measure", evidence] -> do
             only ["--measure", "--regulation", "--obligation", "--detail"] a
             measure <- case (lookup "--measure" (valued a), text "--regulation" a) of
@@ -124,7 +127,9 @@ complianceOperation args = do
                             , ("specified-system", SpecifiedRecordSystem)
                             ]
                 _ -> Nothing
-            RecordPreservationOp . RecordPreservationRequest (T.pack evidence) (text "--obligation" a) measure
+            OnCompliance
+                . RecordPreservationOp
+                . RecordPreservationRequest (T.pack evidence) (text "--obligation" a) measure
                 <$> required "--detail" a
         ["practice", period] -> do
             only ["--search", "--answer"] a
@@ -137,6 +142,6 @@ complianceOperation args = do
                     , ("paper-output", OrganizedPaperOutput)
                     , ("grace", GraceMeasure)
                     ]
-            DeclarePracticeOp . DeclarePracticeRequest (T.pack period) arrangement
+            OnCompliance . DeclarePracticeOp . DeclarePracticeRequest (T.pack period) arrangement
                 <$> traverse conditionAnswer (many "--answer" a)
         _ -> Nothing

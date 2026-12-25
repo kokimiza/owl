@@ -56,7 +56,7 @@ journalOperation args = do
             _ -> Nothing
     fmap (book,) $ case positional a of
         ["new"] ->
-            CreateDraftJournalOp
+            OnJournal . CreateDraftJournalOp
                 <$> ( CreateDraftJournalRequest Regular
                         <$> day "--date" a
                         <*> required "--desc" a
@@ -65,12 +65,12 @@ journalOperation args = do
                         <*> pure reverseOn
                     )
         ["edit", entry] ->
-            EditJournalHeaderOp
+            OnJournal . EditJournalHeaderOp
                 <$> (EditJournalHeaderRequest (T.pack entry) <$> day "--date" a <*> required "--desc" a)
-        ["add-line", entry] -> AddJournalLineOp . AddJournalLineRequest (T.pack entry) <$> one
-        ["edit-line", line] -> EditJournalLineOp . EditJournalLineRequest (T.pack line) <$> one
-        ["remove-line", line] -> Just (RemoveJournalLineOp (RemoveJournalLineRequest (T.pack line)))
-        ["discard", entry] -> Just (DiscardDraftJournalOp (DiscardDraftJournalRequest (T.pack entry)))
+        ["add-line", entry] -> OnJournal . AddJournalLineOp . AddJournalLineRequest (T.pack entry) <$> one
+        ["edit-line", line] -> OnJournal . EditJournalLineOp . EditJournalLineRequest (T.pack line) <$> one
+        ["remove-line", line] -> Just (OnJournal (RemoveJournalLineOp (RemoveJournalLineRequest (T.pack line))))
+        ["discard", entry] -> Just (OnJournal (DiscardDraftJournalOp (DiscardDraftJournalRequest (T.pack entry))))
         _ -> Nothing
 
 
@@ -85,8 +85,10 @@ openingOperation args = do
     reason <- required "--reason" a
     pure
         ( book
-        , CreateDraftJournalOp
-            (CreateDraftJournalRequest Opening on (fromMaybe reason (text "--desc" a)) lines' reason Nothing)
+        , OnJournal
+            ( CreateDraftJournalOp
+                (CreateDraftJournalRequest Opening on (fromMaybe reason (text "--desc" a)) lines' reason Nothing)
+            )
         )
 
 
@@ -95,8 +97,8 @@ postOperation :: [String] -> Maybe (FilePath, Operation)
 postOperation args = do
     (book, a) <- parsed ["--all-valid"] ["--ack-duplicate"] ["--period"] args
     fmap (book,) $ case (positional a, flag "--all-valid" a, many "--ack-duplicate" a) of
-        ([entry], False, acknowledged) -> Just (PostJournalOp (PostJournalRequest (T.pack entry) acknowledged))
-        ([], True, []) -> Just (PostValidDraftsOp (PostValidDraftsRequest (text "--period" a)))
+        ([entry], False, acknowledged) -> Just (OnJournal (PostJournalOp (PostJournalRequest (T.pack entry) acknowledged)))
+        ([], True, []) -> Just (OnJournal (PostValidDraftsOp (PostValidDraftsRequest (text "--period" a))))
         _ -> Nothing
 
 
@@ -106,7 +108,7 @@ reverseOperation args = do
     (book, a) <- parsed ["--cascade"] [] ["--date", "--reason"] args
     case positional a of
         [entry] ->
-            (book,) . ReverseJournalOp
+            (book,) . OnJournal . ReverseJournalOp
                 <$> ( ReverseJournalRequest (T.pack entry)
                         <$> day "--date" a
                         <*> required "--reason" a

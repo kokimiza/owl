@@ -40,11 +40,12 @@ clearOperation args = do
             on <- day "--date" a
             pure (ClearingRequest (T.pack account) on allocations (text "--memo" a))
     fmap (book,) $ case positional a of
-        ["cancel", clearing] -> CancelClearingOp . CancelClearingRequest (T.pack clearing) <$> required "--reason" a
+        ["cancel", clearing] ->
+            OnSettlement . CancelClearingOp . CancelClearingRequest (T.pack clearing) <$> required "--reason" a
         ["correct", clearing, account] ->
-            CorrectClearingOp
+            OnSettlement . CorrectClearingOp
                 <$> (CorrectClearingRequest (T.pack clearing) <$> content account <*> required "--reason" a)
-        [account] -> RecordClearingOp <$> content account
+        [account] -> OnSettlement . RecordClearingOp <$> content account
         _ -> Nothing
     where
         allocation t = do
@@ -87,28 +88,35 @@ reconcileOperation args = do
                                 <*> required "--balance-evidence" a
                             )
             pure
-                ( StartReconciliationOp
-                    ( StartReconciliationRequest
-                        (T.pack account)
-                        (many "--import" a)
-                        coverage
-                        balance
-                        (text "--replaces" a)
+                ( OnSettlement
+                    ( StartReconciliationOp
+                        ( StartReconciliationRequest
+                            (T.pack account)
+                            (many "--import" a)
+                            coverage
+                            balance
+                            (text "--replaces" a)
+                        )
                     )
                 )
         ["pair", reconciliation, observation, line] ->
             Just
-                ( PairItemsOp
-                    (PairItemsRequest (T.pack reconciliation) (T.pack observation) (T.pack line) (text "--reason" a))
+                ( OnSettlement
+                    ( PairItemsOp
+                        (PairItemsRequest (T.pack reconciliation) (T.pack observation) (T.pack line) (text "--reason" a))
+                    )
                 )
         ["unpair", reconciliation, observation] ->
-            UnpairItemsOp . UnpairItemsRequest (T.pack reconciliation) (T.pack observation)
+            OnSettlement . UnpairItemsOp . UnpairItemsRequest (T.pack reconciliation) (T.pack observation)
                 <$> required "--reason" a
         ["justify", reconciliation, item] -> do
             kind <-
                 lookup "--kind" (valued a)
                     >>= (`lookup` [("timing", TimingDifference), ("external", ExternalError), ("other", OtherDifference)])
-            JustifyDifferenceOp . JustifyDifferenceRequest (T.pack reconciliation) (T.pack item) kind
+            OnSettlement
+                . JustifyDifferenceOp
+                . JustifyDifferenceRequest (T.pack reconciliation) (T.pack item) kind
                 <$> required "--reason" a
-        ["confirm", reconciliation] -> Just (ConfirmReconciliationOp (ConfirmReconciliationRequest (T.pack reconciliation)))
+        ["confirm", reconciliation] ->
+            Just (OnSettlement (ConfirmReconciliationOp (ConfirmReconciliationRequest (T.pack reconciliation))))
         _ -> Nothing

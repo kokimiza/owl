@@ -58,13 +58,15 @@ decideOperation args = do
     fmap (book,) $ case positional a of
         ["confirm", decision] ->
             Just
-                ( ConfirmDecisionOp
-                    ( ConfirmDecisionRequest
-                        (T.pack decision)
-                        ((\desc -> JournalRequest desc (flag "--post" a) reverseOn) <$> text "--desc" a)
+                ( OnDecision
+                    ( ConfirmDecisionOp
+                        ( ConfirmDecisionRequest
+                            (T.pack decision)
+                            ((\desc -> JournalRequest desc (flag "--post" a) reverseOn) <$> text "--desc" a)
+                        )
                     )
                 )
-        ["withdraw", decision] -> reasoned a (\i r -> WithdrawProposalOp (WithdrawProposalRequest i r)) decision
+        ["withdraw", decision] -> reasoned a (\i r -> OnDecision (WithdrawProposalOp (WithdrawProposalRequest i r))) decision
         _ -> Nothing
 
 
@@ -73,8 +75,9 @@ assessOperation :: [String] -> Maybe (FilePath, Operation)
 assessOperation args = do
     (book, a) <- parsed [] [] ["--reason"] args
     fmap (book,) $ case positional a of
-        ["confirm", assessment] -> Just (ConfirmAssessmentOp (ConfirmAssessmentRequest (T.pack assessment)))
-        ["withdraw", assessment] -> reasoned a (\i r -> WithdrawAssessmentOp (WithdrawAssessmentRequest i r)) assessment
+        ["confirm", assessment] -> Just (OnDecision (ConfirmAssessmentOp (ConfirmAssessmentRequest (T.pack assessment))))
+        ["withdraw", assessment] ->
+            reasoned a (\i r -> OnDecision (WithdrawAssessmentOp (WithdrawAssessmentRequest i r))) assessment
         _ -> Nothing
 
 
@@ -158,12 +161,14 @@ decisionOperation args = do
             , isNothing (text "--because" a) ->
                 Just $
                     if flag "--propose" a
-                        then ProposeDecisionOp (ProposeDecisionRequest (decision ss))
-                        else RecordDecisionOp (RecordDecisionRequest (decision ss) journal)
+                        then OnDecision (ProposeDecisionOp (ProposeDecisionRequest (decision ss)))
+                        else OnDecision (RecordDecisionOp (RecordDecisionRequest (decision ss) journal))
         "supersede" : old : subjects
             | Just ss <- NE.nonEmpty (map T.pack subjects)
             , not (flag "--propose" a) ->
-                ( \because -> SupersedeDecisionOp (SupersedeDecisionRequest (T.pack old) (decision ss) because journal)
+                ( \because ->
+                    OnDecision
+                        (SupersedeDecisionOp (SupersedeDecisionRequest (T.pack old) (decision ss) because journal))
                 )
                     <$> required "--because" a
         _ -> Nothing
@@ -225,13 +230,15 @@ assessmentOperation args = do
             _ -> Nothing
     fmap (book,) $ case positional a of
         "supersede" : old : rest ->
-            ( \content because -> SupersedeAssessmentOp (SupersedeAssessmentRequest (T.pack old) (assessment content) because)
+            ( \content because ->
+                OnDecision
+                    (SupersedeAssessmentOp (SupersedeAssessmentRequest (T.pack old) (assessment content) because))
             )
                 <$> contentOf rest
                 <*> required "--because" a
         rest
             | isNothing (text "--because" a) ->
-                ProposeAssessmentOp . ProposeAssessmentRequest . assessment <$> contentOf rest
+                OnDecision . ProposeAssessmentOp . ProposeAssessmentRequest . assessment <$> contentOf rest
         _ -> Nothing
     where
         standardOf t =

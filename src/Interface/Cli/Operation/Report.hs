@@ -40,8 +40,10 @@ reportOperation args = do
             let
                 basis = if flag "--include-drafts" a then IncludingDrafts else PostedOnly
             pure
-                (FinalizeReportOp (FinalizeReportRequest k range basis (text "--title" a) (many "--note" a) Nothing))
-        ["approve", report] -> ApproveReportOp . ApproveReportRequest (T.pack report) <$> day "--date" a
+                ( OnReport
+                    (FinalizeReportOp (FinalizeReportRequest k range basis (text "--title" a) (many "--note" a) Nothing))
+                )
+        ["approve", report] -> OnReport . ApproveReportOp . ApproveReportRequest (T.pack report) <$> day "--date" a
         ["issue", report] -> do
             channel <-
                 lookup "--channel" (valued a)
@@ -53,7 +55,7 @@ reportOperation args = do
                     <*> required "--recipient" a
                     <*> pure (text "--ref" a)
                     <*> pure (text "--note" a)
-            pure (IssueReportOp (IssueReportRequest (T.pack report) issuance))
+            pure (OnReport (IssueReportOp (IssueReportRequest (T.pack report) issuance)))
         _ -> Nothing
 
 
@@ -74,5 +76,6 @@ amendReportOperation args = do
         _ -> Nothing
     pure
         ( book
-        , AmendReportOp (AmendReportRequest (T.pack report) amendment (text "--title" a) (many "--note" a))
+        , OnReport
+            (AmendReportOp (AmendReportRequest (T.pack report) amendment (text "--title" a) (many "--note" a)))
         )

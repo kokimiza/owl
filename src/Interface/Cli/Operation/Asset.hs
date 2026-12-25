@@ -49,7 +49,7 @@ assetOperation args = do
         post = not (flag "--draft" a)
     fmap (book,) $ case positional a of
         ["register", name] ->
-            RegisterResourceOp
+            OnAsset . RegisterResourceOp
                 <$> ( RegisterResourceRequest (T.pack name)
                         <$> day "--acquired" a
                         <*> optionalDay "--available" a
@@ -57,10 +57,10 @@ assetOperation args = do
                         <*> pure (many "--fact" a)
                     )
         ["available", resource] ->
-            MarkAvailableOp
+            OnAsset . MarkAvailableOp
                 <$> (MarkAvailableRequest (T.pack resource) <$> day "--date" a <*> required "--reason" a)
         ["establish", resource] ->
-            EstablishValuationOp
+            OnAsset . EstablishValuationOp
                 <$> ( EstablishValuationRequest (T.pack resource)
                         <$> required "--recognition" a
                         <*> required "--asset-account" a
@@ -71,15 +71,16 @@ assetOperation args = do
                         <*> required "--reason" a
                     )
         ["revise", resource] ->
-            ReviseEstimateOp
+            OnAsset . ReviseEstimateOp
                 <$> (ReviseEstimateRequest (T.pack resource) <$> day "--from" a <*> estimate <*> required "--reason" a)
         ["depreciate", period] ->
-            RunDepreciationOp . (\on -> RunDepreciationRequest (T.pack period) on post) <$> day "--date" a
+            OnAsset . RunDepreciationOp . (\on -> RunDepreciationRequest (T.pack period) on post)
+                <$> day "--date" a
         ["dispose", resource] -> do
             fact <- case many "--fact" a of
                 [f] -> Just f
                 _ -> Nothing
-            DisposeAssetOp
+            OnAsset . DisposeAssetOp
                 <$> ( DisposeAssetRequest (T.pack resource) fact
                         <$> day "--date" a
                         <*> number "--proceeds" a

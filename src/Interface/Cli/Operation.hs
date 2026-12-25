@@ -4,7 +4,7 @@
 構文に合わなければ 'Nothing'（呼び出し側が使い方を示す）。
 -}
 module Interface.Cli.Operation
-    ( Operation (..)
+    ( module Interface.Cli.Operation.Type
     , closeOperation
     , periodOperation
     , assetOperation

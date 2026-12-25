@@ -41,11 +41,11 @@ eventOperation :: [String] -> Maybe (FilePath, Operation)
 eventOperation args = do
     (book, a) <- parsed [] [] ["--reason", "--known-on", "--kind", "--amount"] args
     fmap (book,) $ case positional a of
-        ["confirm", fact] -> Just (ConfirmFactOp (ConfirmFactRequest (T.pack fact)))
-        ["discard", fact] -> Just (DiscardDraftFactOp (DiscardDraftFactRequest (T.pack fact)))
+        ["confirm", fact] -> Just (OnFact (ConfirmFactOp (ConfirmFactRequest (T.pack fact))))
+        ["discard", fact] -> Just (OnFact (DiscardDraftFactOp (DiscardDraftFactRequest (T.pack fact))))
         ["retract", fact] -> do
             on <- knownOn a
-            RetractFactOp . RetractFactRequest on (T.pack fact) <$> required "--reason" a
+            OnFact . RetractFactOp . RetractFactRequest on (T.pack fact) <$> required "--reason" a
         ["link", from, to] -> do
             kind <-
                 lookup "--kind" (valued a)
@@ -58,8 +58,8 @@ eventOperation args = do
                             ]
                         )
             amount <- traverse readMaybe (lookup "--amount" (valued a))
-            pure (LinkFactsOp (LinkFactsRequest (T.pack from) (T.pack to) kind amount))
-        ["unlink", link] -> reasoned a (\i r -> RevokeFactLinkOp (RevokeFactLinkRequest i r)) link
+            pure (OnFact (LinkFactsOp (LinkFactsRequest (T.pack from) (T.pack to) kind amount)))
+        ["unlink", link] -> reasoned a (\i r -> OnFact (RevokeFactLinkOp (RevokeFactLinkRequest i r))) link
         _ -> Nothing
 
 
@@ -70,12 +70,20 @@ matchOperation args = do
     reason <- required "--reason" a
     fmap (book,) $ case positional a of
         ["confirm", observation, fact] ->
-            Just (IdentifyObservationOp (IdentifyObservationRequest (T.pack observation) (T.pack fact) reason))
-        ["reject", observation, fact] -> Just (RejectCandidateOp (RejectCandidateRequest (T.pack observation) (T.pack fact) reason))
+            Just
+                ( OnIngestion
+                    (IdentifyObservationOp (IdentifyObservationRequest (T.pack observation) (T.pack fact) reason))
+                )
+        ["reject", observation, fact] ->
+            Just
+                (OnIngestion (RejectCandidateOp (RejectCandidateRequest (T.pack observation) (T.pack fact) reason)))
         ["duplicate", observation, original] ->
-            Just (MarkDuplicateOp (MarkDuplicateRequest (T.pack observation) (T.pack original) reason))
-        ["ignore", observation] -> Just (IgnoreObservationOp (IgnoreObservationRequest (T.pack observation) reason))
-        ["unresolve", observation] -> Just (UnresolveObservationOp (UnresolveObservationRequest (T.pack observation) reason))
+            Just
+                (OnIngestion (MarkDuplicateOp (MarkDuplicateRequest (T.pack observation) (T.pack original) reason)))
+        ["ignore", observation] -> Just (OnIngestion (IgnoreObservationOp (IgnoreObservationRequest (T.pack observation) reason)))
+        ["unresolve", observation] ->
+            Just
+                (OnIngestion (UnresolveObservationOp (UnresolveObservationRequest (T.pack observation) reason)))
         _ -> Nothing
 
 
@@ -125,12 +133,12 @@ factEditOperation args = do
         parsed ["--correct", "--add-info"] ["--item"] ("--reason" : "--known-on" : factContentOptions) args
     content <- factContentOf a
     fmap (book,) $ case positional a of
-        ["edit", fact] -> Just (EditDraftFactOp (EditDraftFactRequest (T.pack fact) content))
+        ["edit", fact] -> Just (OnFact (EditDraftFactOp (EditDraftFactRequest (T.pack fact) content)))
         ["revise", fact] -> do
             kind <- case (flag "--correct" a, flag "--add-info" a) of
                 (True, False) -> Just CorrectsRecord
                 (False, True) -> Just AddsInformation
                 _ -> Nothing
             on <- knownOn a
-            ReviseFactOp . ReviseFactRequest on (T.pack fact) kind content <$> required "--reason" a
+            OnFact . ReviseFactOp . ReviseFactRequest on (T.pack fact) kind content <$> required "--reason" a
         _ -> Nothing

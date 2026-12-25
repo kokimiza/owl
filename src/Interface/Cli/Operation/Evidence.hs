@@ -40,20 +40,26 @@ evidenceOperation args = do
             ["--reason", "--note", "--counterparty", "--legal-exception"]
             args
     fmap (book,) $ case positional a of
-        ["link", evidence, subject] -> Just (LinkEvidenceOp (LinkEvidenceRequest (T.pack subject) (T.pack evidence) (text "--note" a)))
-        ["unlink", link] -> reasoned a (\i r -> UnlinkEvidenceOp (UnlinkEvidenceRequest i r)) link
+        ["link", evidence, subject] ->
+            Just
+                ( OnEvidence
+                    (LinkEvidenceOp (LinkEvidenceRequest (T.pack subject) (T.pack evidence) (text "--note" a)))
+                )
+        ["unlink", link] -> reasoned a (\i r -> OnEvidence (UnlinkEvidenceOp (UnlinkEvidenceRequest i r))) link
         ["supersede", old, new] ->
-            SupersedeEvidenceOp . SupersedeEvidenceRequest (T.pack old) (T.pack new) <$> required "--reason" a
-        ["withdraw", evidence] -> reasoned a (\i r -> WithdrawEvidenceOp (WithdrawEvidenceRequest i r)) evidence
+            OnEvidence . SupersedeEvidenceOp . SupersedeEvidenceRequest (T.pack old) (T.pack new)
+                <$> required "--reason" a
+        ["withdraw", evidence] -> reasoned a (\i r -> OnEvidence (WithdrawEvidenceOp (WithdrawEvidenceRequest i r))) evidence
         ["waive", subject] -> do
             kind <- case ([k | (f, k) <- waivers, flag f a], text "--legal-exception" a) of
                 ([k], Nothing) -> Just (Plain k)
                 ([], Just rule) -> Just (ByLegalException rule)
                 _ -> Nothing
-            WaiveEvidenceOp . WaiveEvidenceRequest (T.pack subject) kind <$> required "--reason" a
-        ["revoke-waiver", waiver] -> reasoned a (\i r -> RevokeWaiverOp (RevokeWaiverRequest i r)) waiver
+            OnEvidence . WaiveEvidenceOp . WaiveEvidenceRequest (T.pack subject) kind <$> required "--reason" a
+        ["revoke-waiver", waiver] -> reasoned a (\i r -> OnEvidence (RevokeWaiverOp (RevokeWaiverRequest i r))) waiver
         ["counterparty", evidence] ->
-            ChangeEvidenceCounterpartyOp
+            OnEvidence
+                . ChangeEvidenceCounterpartyOp
                 . ChangeEvidenceCounterpartyRequest (T.pack evidence) (text "--counterparty" a)
                 <$> required "--reason" a
         _ -> Nothing
@@ -100,7 +106,7 @@ documentFieldsOperation args = do
             <*> pure (text "--registration" a)
             <*> pure (text "--content" a)
             <*> pure (breakdown <$ guard (not (null breakdown)))
-    pure (book, ConfirmDocumentFieldsOp request)
+    pure (book, OnEvidence (ConfirmDocumentFieldsOp request))
     where
         taxOf t = case T.splitOn ":" t of
             [rate, base, tax] ->

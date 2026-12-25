@@ -54,29 +54,34 @@ recurringOperation = \case
                 <*> traverse lineAmountOf (many "--amount" a)
                 <*> day "--from" a
                 <*> optionalDay "--to" a
-        pure (book, RegisterRecurringOp request)
+        pure (book, OnRecurring (RegisterRecurringOp request))
     "change-amount" : args -> do
         (book, a) <- parsed [] ["--amount"] ["--from", "--reason"] args
         [recurring] <- Just (positional a)
         amounts@(_ : _) <- traverse lineAmountOf (many "--amount" a)
         from <- day "--from" a
-        (book,) . ChangeRecurringAmountOp . ChangeRecurringAmountRequest (T.pack recurring) from amounts
+        (book,)
+            . OnRecurring
+            . ChangeRecurringAmountOp
+            . ChangeRecurringAmountRequest (T.pack recurring) from amounts
             <$> required "--reason" a
     "stop" : args -> do
         (book, a) <- parsed [] [] ["--from", "--reason"] args
         [recurring] <- Just (positional a)
         from <- day "--from" a
-        (book,) . StopRecurringOp . StopRecurringRequest (T.pack recurring) from <$> required "--reason" a
+        (book,) . OnRecurring . StopRecurringOp . StopRecurringRequest (T.pack recurring) from
+            <$> required "--reason" a
     "draft" : args -> do
         (book, a) <- parsed ["--due"] ["--amount"] ["--on", "--through"] args
         amounts <- traverse lineAmountOf (many "--amount" a)
         case (flag "--due" a, positional a, lookup "--on" (valued a), lookup "--through" (valued a)) of
             (True, [], Nothing, _)
                 | null amounts ->
-                    (book,) . DraftDueOccurrencesOp . DraftDueOccurrencesRequest <$> optionalDay "--through" a
+                    (book,) . OnRecurring . DraftDueOccurrencesOp . DraftDueOccurrencesRequest
+                        <$> optionalDay "--through" a
             (False, [recurring], Just _, Nothing) -> do
                 on <- day "--on" a
-                pure (book, DraftOccurrenceOp (DraftOccurrenceRequest (T.pack recurring) on amounts))
+                pure (book, OnRecurring (DraftOccurrenceOp (DraftOccurrenceRequest (T.pack recurring) on amounts)))
             _ -> Nothing
     _ -> Nothing
 
@@ -87,11 +92,12 @@ reversalOperation = \case
     "draft" : args -> do
         (book, a) <- parsed ["--due"] [] [] args
         fmap (book,) $ case (flag "--due" a, positional a) of
-            (True, []) -> Just DraftDueReversalsOp
-            (False, [entry]) -> Just (DraftReversalOp (DraftReversalRequest (T.pack entry)))
+            (True, []) -> Just (OnRecurring DraftDueReversalsOp)
+            (False, [entry]) -> Just (OnRecurring (DraftReversalOp (DraftReversalRequest (T.pack entry))))
             _ -> Nothing
     "withdraw" : args -> do
         (book, a) <- parsed [] [] ["--reason"] args
         [entry] <- Just (positional a)
-        (book,) . WithdrawReversalOp . WithdrawReversalRequest (T.pack entry) <$> required "--reason" a
+        (book,) . OnRecurring . WithdrawReversalOp . WithdrawReversalRequest (T.pack entry)
+            <$> required "--reason" a
     _ -> Nothing

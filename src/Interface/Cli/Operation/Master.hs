@@ -56,7 +56,7 @@ accountOperation args = do
     fmap (book,) $ case map T.pack (positional a) of
         ["add", code', name] ->
             ( \parent ->
-                AddAccountOp $
+                OnChart . AddAccountOp $
                     AddAccountRequest {
                         aaCode = code'
                         , aaName = name
@@ -68,21 +68,21 @@ accountOperation args = do
                         }
             )
                 <$> required "--parent" a
-        ["rename", code', new, name] -> because (RenameAccountOp . RenameAccountRequest code' new name)
-        ["move", code', parent] -> because (MoveAccountOp . MoveAccountRequest code' parent)
-        ["deactivate", code'] -> because (DeactivateAccountOp . DeactivateAccountRequest code')
-        ["reactivate", code'] -> because (ReactivateAccountOp . ReactivateAccountRequest code')
-        ["subaccount", "add", account, sub, name] -> Just (AddSubaccountOp (AddSubaccountRequest account sub name))
+        ["rename", code', new, name] -> because (OnChart . RenameAccountOp . RenameAccountRequest code' new name)
+        ["move", code', parent] -> because (OnChart . MoveAccountOp . MoveAccountRequest code' parent)
+        ["deactivate", code'] -> because (OnChart . DeactivateAccountOp . DeactivateAccountRequest code')
+        ["reactivate", code'] -> because (OnChart . ReactivateAccountOp . ReactivateAccountRequest code')
+        ["subaccount", "add", account, sub, name] -> Just (OnChart (AddSubaccountOp (AddSubaccountRequest account sub name)))
         ["subaccount", "change", account, sub, new, name] ->
-            because (ChangeSubaccountOp . ChangeSubaccountRequest account sub new name)
+            because (OnChart . ChangeSubaccountOp . ChangeSubaccountRequest account sub new name)
         ["subaccount", "deactivate", account, sub] ->
-            because (DeactivateSubaccountOp . DeactivateSubaccountRequest account sub)
+            because (OnChart . DeactivateSubaccountOp . DeactivateSubaccountRequest account sub)
         ["subaccount", "reactivate", account, sub] ->
-            because (ReactivateSubaccountOp . ReactivateSubaccountRequest account sub)
+            because (OnChart . ReactivateSubaccountOp . ReactivateSubaccountRequest account sub)
         ["subaccount-requirement", account, "required"] ->
-            because (SetSubaccountRequirementOp . SetSubaccountRequirementRequest account True)
+            because (OnChart . SetSubaccountRequirementOp . SetSubaccountRequirementRequest account True)
         ["subaccount-requirement", account, "optional"] ->
-            because (SetSubaccountRequirementOp . SetSubaccountRequirementRequest account False)
+            because (OnChart . SetSubaccountRequirementOp . SetSubaccountRequirementRequest account False)
         _ -> Nothing
 
 
@@ -113,12 +113,12 @@ masterOperation = \case
                     <*> required "--address" a
                     <*> day "--opened-on" a
         fmap (book,) $ case map T.pack (positional a) of
-            ["add"] -> RegisterOfficeOp . RegisterOfficeRequest <$> office
-            ["change", key] -> office >>= \o -> because (ChangeOfficeOp . ChangeOfficeRequest key o)
-            ["set-primary", key] -> because (SetPrimaryOfficeOp . SetPrimaryOfficeRequest key)
+            ["add"] -> OnMaster . RegisterOfficeOp . RegisterOfficeRequest <$> office
+            ["change", key] -> office >>= \o -> because (OnMaster . ChangeOfficeOp . ChangeOfficeRequest key o)
+            ["set-primary", key] -> because (OnMaster . SetPrimaryOfficeOp . SetPrimaryOfficeRequest key)
             ["close", key] ->
                 day "--date" a
-                    >>= \on -> because (CloseOfficeOp . CloseOfficeRequest key on (text "--successor" a))
+                    >>= \on -> because (OnMaster . CloseOfficeOp . CloseOfficeRequest key on (text "--successor" a))
             _ -> Nothing
     "counterparty" : args -> do
         (book, a) <-
@@ -139,10 +139,10 @@ masterOperation = \case
                     <*> optionalDay "--invoice-checked" a
                     <*> (traverse role (many "--role" a) >>= NE.nonEmpty)
         fmap (book,) $ case map T.pack (positional a) of
-            ["add"] -> RegisterCounterpartyOp . RegisterCounterpartyRequest <$> party
-            ["change", key] -> party >>= \p -> because (ChangeCounterpartyOp . ChangeCounterpartyRequest key p)
-            ["deactivate", key] -> because (DeactivateCounterpartyOp . DeactivateCounterpartyRequest key)
-            ["reactivate", key] -> because (ReactivateCounterpartyOp . ReactivateCounterpartyRequest key)
+            ["add"] -> OnMaster . RegisterCounterpartyOp . RegisterCounterpartyRequest <$> party
+            ["change", key] -> party >>= \p -> because (OnMaster . ChangeCounterpartyOp . ChangeCounterpartyRequest key p)
+            ["deactivate", key] -> because (OnMaster . DeactivateCounterpartyOp . DeactivateCounterpartyRequest key)
+            ["reactivate", key] -> because (OnMaster . ReactivateCounterpartyOp . ReactivateCounterpartyRequest key)
             _ -> Nothing
     "template" : args -> do
         (book, a) <-
@@ -156,14 +156,15 @@ masterOperation = \case
                     <*> required "--desc" a
                     <*> (traverse templateLineOf (many "--line" a) >>= NE.nonEmpty)
         fmap (book,) $ case map T.pack (positional a) of
-            ["add"] -> RegisterJournalTemplateOp . RegisterJournalTemplateRequest <$> template
+            ["add"] -> OnMaster . RegisterJournalTemplateOp . RegisterJournalTemplateRequest <$> template
             ["change", key] ->
-                template >>= \t -> because (ChangeJournalTemplateOp . ChangeJournalTemplateRequest key t)
-            ["deactivate", key] -> because (DeactivateJournalTemplateOp . DeactivateJournalTemplateRequest key)
-            ["reactivate", key] -> because (ReactivateJournalTemplateOp . ReactivateJournalTemplateRequest key)
+                template >>= \t -> because (OnMaster . ChangeJournalTemplateOp . ChangeJournalTemplateRequest key t)
+            ["deactivate", key] -> because (OnMaster . DeactivateJournalTemplateOp . DeactivateJournalTemplateRequest key)
+            ["reactivate", key] -> because (OnMaster . ReactivateJournalTemplateOp . ReactivateJournalTemplateRequest key)
             ["apply", key] -> do
                 on <- day "--date" a
                 amounts <- traverse lineAmountOf (many "--amount" a)
-                because (ApplyJournalTemplateOp . ApplyJournalTemplateRequest key on (text "--desc" a) amounts)
+                because
+                    (OnMaster . ApplyJournalTemplateOp . ApplyJournalTemplateRequest key on (text "--desc" a) amounts)
             _ -> Nothing
     _ -> Nothing

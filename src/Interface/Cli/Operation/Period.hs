@@ -36,8 +36,8 @@ closeOperation args = do
     (book, a) <- parsed [] ["--ack"] ["--year"] args
     acks <- acknowledgements a
     case (positional a, text "--year" a) of
-        ([period], Nothing) -> pure (book, ClosePeriodOp (ClosePeriodRequest (T.pack period) acks emptyCheckInputs))
-        ([], Just year) -> pure (book, CloseYearOp (CloseYearRequest year acks emptyCheckInputs))
+        ([period], Nothing) -> pure (book, OnPeriod (ClosePeriodOp (ClosePeriodRequest (T.pack period) acks emptyCheckInputs)))
+        ([], Just year) -> pure (book, OnPeriod (CloseYearOp (CloseYearRequest year acks emptyCheckInputs)))
         _ -> Nothing
 
 
@@ -46,8 +46,8 @@ periodOperation :: [String] -> Maybe (FilePath, Operation)
 periodOperation args = do
     (book, a) <- parsed [] [] ["--from", "--to", "--reason"] args
     fmap (book,) $ case positional a of
-        ["add-year"] -> AddFiscalYearOp <$> (AddFiscalYearRequest <$> day "--from" a <*> day "--to" a)
-        ["reopen", close] -> ReopenCloseOp . ReopenCloseRequest (T.pack close) <$> required "--reason" a
+        ["add-year"] -> OnPeriod . AddFiscalYearOp <$> (AddFiscalYearRequest <$> day "--from" a <*> day "--to" a)
+        ["reopen", close] -> OnPeriod . ReopenCloseOp . ReopenCloseRequest (T.pack close) <$> required "--reason" a
         _ -> Nothing
 
 
@@ -67,7 +67,7 @@ policyOperation args = do
             <*> pure rounding
             <*> pure threshold
             <*> required "--reason" a
-    pure (book, AdoptPolicyVersionOp request)
+    pure (book, OnPeriod (AdoptPolicyVersionOp request))
 
 
 -- | @owl book rename NAME | entity NAME --kind 個人事業主|法人|個人 | currency CODE | time-zone ZONE --reason R@（B3）
@@ -80,4 +80,5 @@ bookSettingOperation args = do
         ["currency", code'] -> Just (ChangeCurrencyTo (T.pack code'))
         ["time-zone", zone] -> Just (ChangeTimeZoneTo (T.pack zone))
         _ -> Nothing
-    (book,) . ChangeBookSettingOp . ChangeBookSettingRequest setting <$> required "--reason" a
+    (book,) . OnPeriod . ChangeBookSettingOp . ChangeBookSettingRequest setting
+        <$> required "--reason" a

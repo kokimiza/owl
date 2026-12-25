@@ -37,7 +37,7 @@ import Domain.Shared.DateRange (mkDateRange)
 import Interface.Catalog.Language (Language (..))
 import Interface.Catalog.Launch (launchErrorText, usageText)
 import Interface.Cli
-import Interface.Cli.Operation (Operation (..))
+import Interface.Cli.Operation
 import Query.Export (ExportFormat (..))
 import Query.Traceability (Direction (..), NodeKind (..), RelationKind (..))
 
@@ -709,7 +709,9 @@ spec = describe "parseLaunch" $ do
                 `shouldBe` Right
                     ( Operate
                         "."
-                        (ClosePeriodOp (ClosePeriodRequest "2027-01" [AckRequest "CHK-EVD-04" "別途保管"] emptyCheckInputs))
+                        ( OnPeriod
+                            (ClosePeriodOp (ClosePeriodRequest "2027-01" [AckRequest "CHK-EVD-04" "別途保管"] emptyCheckInputs))
+                        )
                     )
             map
                 parseInvocation
@@ -733,24 +735,26 @@ spec = describe "parseLaunch" $ do
                 `shouldBe` Right
                     ( Operate
                         "."
-                        ( CreateDraftJournalOp
-                            ( CreateDraftJournalRequest
-                                Regular
-                                (fromGregorian 2027 3 1)
-                                "d"
-                                [ LineRequest "1111" Debit 500 Nothing Nothing Nothing Nothing Nothing
-                                , LineRequest
-                                    "2012"
-                                    Credit
-                                    500
-                                    (Just "CP-1")
-                                    (Just (fromGregorian 2027 3 31))
+                        ( OnJournal
+                            ( CreateDraftJournalOp
+                                ( CreateDraftJournalRequest
+                                    Regular
+                                    (fromGregorian 2027 3 1)
+                                    "d"
+                                    [ LineRequest "1111" Debit 500 Nothing Nothing Nothing Nothing Nothing
+                                    , LineRequest
+                                        "2012"
+                                        Credit
+                                        500
+                                        (Just "CP-1")
+                                        (Just (fromGregorian 2027 3 31))
+                                        Nothing
+                                        Nothing
+                                        (Just "SUB-1")
+                                    ]
+                                    "r"
                                     Nothing
-                                    Nothing
-                                    (Just "SUB-1")
-                                ]
-                                "r"
-                                Nothing
+                                )
                             )
                         )
                     )
@@ -766,14 +770,19 @@ spec = describe "parseLaunch" $ do
             parseInvocation
                 ["reverse", "JE-1", "--date", "2027-03-02", "--reason", "誤り", "--cascade", "--book", "b"]
                 `shouldBe` Right
-                    (Operate "b" (ReverseJournalOp (ReverseJournalRequest "JE-1" (fromGregorian 2027 3 2) "誤り" True)))
+                    ( Operate
+                        "b"
+                        (OnJournal (ReverseJournalOp (ReverseJournalRequest "JE-1" (fromGregorian 2027 3 2) "誤り" True)))
+                    )
         it "FR-CLR-001 parses allocations of owl clear and refuses one without an amount" $ do
             parseInvocation ["clear", "2012", "--date", "2027-03-31", "--to", "JE-1/2:JE-2/1=600"]
                 `shouldBe` Right
                     ( Operate
                         "."
-                        ( RecordClearingOp
-                            (ClearingRequest "2012" (fromGregorian 2027 3 31) [AllocationRequest "JE-1/2" "JE-2/1" 600] Nothing)
+                        ( OnSettlement
+                            ( RecordClearingOp
+                                (ClearingRequest "2012" (fromGregorian 2027 3 31) [AllocationRequest "JE-1/2" "JE-2/1" 600] Nothing)
+                            )
                         )
                     )
             map
@@ -845,7 +854,7 @@ spec = describe "parseLaunch" $ do
                     , "--no-posting"
                     ]
                 effects = \case
-                    Right (Operate _ (RecordDecisionOp (RecordDecisionRequest d _))) ->
+                    Right (Operate _ (OnDecision (RecordDecisionOp (RecordDecisionRequest d _)))) ->
                         Just (drPeriodEffects d, drImpracticable d, drBasisFacts d)
                     _ -> Nothing
             effects
@@ -875,7 +884,7 @@ spec = describe "parseLaunch" $ do
                                 <> options
                             )
                     journalOf = \case
-                        Right (Operate _ (RecordDecisionOp (RecordDecisionRequest _ journal))) -> Just journal
+                        Right (Operate _ (OnDecision (RecordDecisionOp (RecordDecisionRequest _ journal)))) -> Just journal
                         _ -> Nothing
                 journalOf (decided ["--line", "5110:dr:10", "--line", "1012:cr:10"]) `shouldBe` Just Nothing
                 (jrDescription <$>) <$> journalOf (decided ["--no-posting", "--desc", "摘要"])
@@ -992,21 +1001,23 @@ spec = describe "parseLaunch" $ do
                 `shouldBe` Right
                     ( Operate
                         "."
-                        ( DefineImportProfileOp
-                            ( DefineImportProfileRequest
-                                "bank"
-                                ProfileInput {
-                                    profileEncoding = Cp932
-                                    , profileDelimiter = ','
-                                    , profileHeaderRows = 1
-                                    , profileDate = (Named "日付", YmdSlash)
-                                    , profileAmount = Signed (Numbered 4)
-                                    , profileAmountFormat = AmountFormat True Minus
-                                    , profileDescription = [Named "摘要"]
-                                    , profileCounterparty = Nothing
-                                    , profileReference = Nothing
-                                    , profileBalance = Just (Named "残高")
-                                    }
+                        ( OnIngestion
+                            ( DefineImportProfileOp
+                                ( DefineImportProfileRequest
+                                    "bank"
+                                    ProfileInput {
+                                        profileEncoding = Cp932
+                                        , profileDelimiter = ','
+                                        , profileHeaderRows = 1
+                                        , profileDate = (Named "日付", YmdSlash)
+                                        , profileAmount = Signed (Numbered 4)
+                                        , profileAmountFormat = AmountFormat True Minus
+                                        , profileDescription = [Named "摘要"]
+                                        , profileCounterparty = Nothing
+                                        , profileReference = Nothing
+                                        , profileBalance = Just (Named "残高")
+                                        }
+                                )
                             )
                         )
                     )

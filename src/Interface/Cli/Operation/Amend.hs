@@ -36,7 +36,8 @@ amendOperation = \case
         "OBS" -> do
             (book, a) <- parsed [] [] ["--reason"] rest
             fmap (book,) $ case positional a of
-                [fact] -> reasoned a (RelinkObservationOp .: RelinkObservationRequest (T.pack record)) fact
+                [fact] ->
+                    reasoned a ((OnIngestion . RelinkObservationOp) .: RelinkObservationRequest (T.pack record)) fact
                 _ -> Nothing
         _ -> Nothing
     [] -> Nothing

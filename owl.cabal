@@ -982,6 +982,20 @@ library
         Interface.Cli.Loan
         Interface.Cli.Operation
         Interface.Cli.Operation.Type
+        Interface.Cli.Operation.Type.Asset
+        Interface.Cli.Operation.Type.Chart
+        Interface.Cli.Operation.Type.Compliance
+        Interface.Cli.Operation.Type.Decision
+        Interface.Cli.Operation.Type.Evidence
+        Interface.Cli.Operation.Type.Fact
+        Interface.Cli.Operation.Type.Ingestion
+        Interface.Cli.Operation.Type.Journal
+        Interface.Cli.Operation.Type.Master
+        Interface.Cli.Operation.Type.Period
+        Interface.Cli.Operation.Type.Recurring
+        Interface.Cli.Operation.Type.Report
+        Interface.Cli.Operation.Type.Settlement
+        Interface.Cli.Operation.Type.Tax
         Interface.Cli.Operation.Word
         Interface.Cli.Operation.Period
         Interface.Cli.Operation.Asset
@@ -1057,6 +1071,21 @@ library
         Interface.Controller.Book.Listing.Report
         Interface.Controller.Book.Listing.Taxpayer
         Interface.Controller.Book.Operate
+        Interface.Controller.Book.Operate.Asset
+        Interface.Controller.Book.Operate.Chart
+        Interface.Controller.Book.Operate.Compliance
+        Interface.Controller.Book.Operate.Decision
+        Interface.Controller.Book.Operate.Evidence
+        Interface.Controller.Book.Operate.Fact
+        Interface.Controller.Book.Operate.Ingestion
+        Interface.Controller.Book.Operate.Journal
+        Interface.Controller.Book.Operate.Master
+        Interface.Controller.Book.Operate.Period
+        Interface.Controller.Book.Operate.Recurring
+        Interface.Controller.Book.Operate.Report
+        Interface.Controller.Book.Operate.Settlement
+        Interface.Controller.Book.Operate.Tax
+        Interface.Controller.Book.Operate.Write
         Interface.Presenter.Deadline.List
         Interface.Presenter.Contract.List
         Interface.Catalog.Cli.Deadline

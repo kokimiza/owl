@@ -79,11 +79,11 @@ taxpayerOperation args = do
         optionalNumber name = traverse readMaybe (lookup name (valued a))
     fmap (book,) $ case positional a of
         ["register"] ->
-            RegisterTaxpayerOp . (`RegisterTaxpayerRequest` text "--business-name" a)
+            OnTax . RegisterTaxpayerOp . (`RegisterTaxpayerRequest` text "--business-name" a)
                 <$> required "--legal-name" a
-        ["profile", "add", period] -> RecordPeriodProfileOp . RecordPeriodProfileRequest <$> profile period
+        ["profile", "add", period] -> OnTax . RecordPeriodProfileOp . RecordPeriodProfileRequest <$> profile period
         ["profile", "correct", period] ->
-            CorrectPeriodProfileOp
+            OnTax . CorrectPeriodProfileOp
                 <$> (CorrectPeriodProfileRequest <$> profile period <*> required "--reason" a)
         ["method", "select", period, method] -> do
             m <-
@@ -97,8 +97,10 @@ taxpayerOperation args = do
             answers <- traverse conditionAnswer (many "--answer" a)
             appliedOn <- optionalDay "--applied-on" a
             pure
-                ( SelectConsumptionTaxMethodOp
-                    (SelectConsumptionTaxMethodRequest (T.pack period) m answers appliedOn (text "--election" a))
+                ( OnTax
+                    ( SelectConsumptionTaxMethodOp
+                        (SelectConsumptionTaxMethodRequest (T.pack period) m answers appliedOn (text "--election" a))
+                    )
                 )
         _ -> Nothing
 
@@ -133,9 +135,9 @@ taxOperation args = do
     fmap (book,) $ case positional a of
         ["assess", subject]
             | isNothing (text "--reason" a) ->
-                (\period -> AssessTaxOp (AssessTaxRequest (T.pack subject) period content))
+                (\period -> OnTax (AssessTaxOp (AssessTaxRequest (T.pack subject) period content)))
                     <$> required "--period" a
         ["reassess", previous]
             | isNothing (text "--period" a) ->
-                ReassessTaxOp . ReassessTaxRequest (T.pack previous) content <$> required "--reason" a
+                OnTax . ReassessTaxOp . ReassessTaxRequest (T.pack previous) content <$> required "--reason" a
         _ -> Nothing

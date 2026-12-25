@@ -77,7 +77,7 @@ importOperation = \case
         guard (not (null descriptions))
         pure
             ( book
-            , DefineImportProfileOp . DefineImportProfileRequest name $
+            , OnIngestion . DefineImportProfileOp . DefineImportProfileRequest name $
                 ProfileInput {
                     profileEncoding = encoding
                     , profileDelimiter = delimiter
