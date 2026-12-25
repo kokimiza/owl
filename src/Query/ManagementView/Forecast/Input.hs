@@ -1,0 +1,159 @@
+{- | 資金繰り予測の材料：ある日の時点の未消込明細・決済の履歴・現金の残高（設計書 6.24.7）。
+
+どれも、その日までに起きたことだけから作る。過去の日を渡せば、その時点で分かっていたことによる検証に使える。
+-}
+module Query.ManagementView.Forecast.Input
+    ( receivablesAndPayables
+    , forecastItemsOn
+    , settlementHistoryOn
+    , CashMovement (..)
+    , cashMovements
+    , cashBalanceOn
+    , monthlyCashBefore
+    )
+where
+
+import Data.Maybe (fromMaybe)
+import Data.Text (Text)
+import Data.Time.Calendar (Day, diffDays)
+
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+
+import Domain.Book
+    ( BookState
+    , bookChart
+    , bookClearing
+    , bookCounterparties
+    , bookLedger
+    , bookManagement
+    )
+import Domain.Book.Account (AccountType (..), accountType)
+import Domain.Book.StandardChart (StandardGroup (..), findStandardGroup)
+import Domain.Clearing
+    ( OpenItemKind (..)
+    , Outstanding (..)
+    , isSettled
+    , outstandingOn
+    , outstandingRemaining
+    )
+import Domain.Ledger.JournalEntry
+    ( JournalLine
+    , accountingDate
+    , findPostedEntries
+    , journalLines
+    , lineAccount
+    , lineAmount
+    , lineCounterparty
+    , lineDueDate
+    , signedAmount
+    )
+import Domain.Management (effectiveTags)
+import Domain.Management.Tags (LineTags (tagDepartment), PeriodKey, periodKeyOfDay)
+import Domain.Master.Counterparty (counterpartyContent, counterpartyName, findCounterparty)
+import Domain.Shared.Money (minor, toMoney)
+import Query.Forecast (ForecastItem (..), SettlementObservation (..))
+import Query.ManagementView.Selection
+
+
+-- | その日の時点の、選んだ科目・部門の発生側の明細（決済し終えたものを含む）。
+receivablesAndPayables :: ManagementSelection -> BookState -> Day -> [Outstanding]
+receivablesAndPayables selection state day =
+    [ item
+    | item <- outstandingOn (bookChart state) (bookLedger state) (bookClearing state) day
+    , outstandingKind item == Origination
+    , let
+        line = outstandingJournalLine item
+        department = tagDepartment (effectiveTags (bookManagement state) (outstandingEntry item) line)
+    , all (== lineAccount line) (selAccount selection)
+    , all ((== department) . Just) (selDepartment selection)
+    ]
+
+
+-- | 予測の対象：その日の時点で残りのある明細。債務は負の金額にする。
+forecastItemsOn :: BookState -> Day -> [Outstanding] -> [ForecastItem]
+forecastItemsOn state day items =
+    [ ForecastItem {
+        fiId = ""
+        , fiAmount =
+            if accountType (outstandingAccount item) == Liability
+                then negate (outstandingRemaining item)
+                else outstandingRemaining item
+        , fiAge = max 0 (daysSince item day)
+        , fiDueIn = weeksUntilDue day (outstandingJournalLine item)
+        , fiCovariates = []
+        , fiCounterparty = counterpartyNameOf state (outstandingJournalLine item)
+        }
+    | item <- items
+    , not (isSettled item)
+    ]
+
+
+-- | 決済までの日数の履歴。残りのある明細は、その日まで決済されていないこと（打切り）だけが分かっている。
+settlementHistoryOn :: BookState -> Day -> [Outstanding] -> [SettlementObservation]
+settlementHistoryOn state day items =
+    [ SettlementObservation {
+        soId = ""
+        , soCounterparty = counterpartyNameOf state line
+        , soAmount = minor (toMoney (lineAmount line))
+        , soDuration = max 1 (daysSince item lastDay)
+        , soSettled = isSettled item
+        , soCovariates = []
+        }
+    | item <- items
+    , let
+        line = outstandingJournalLine item
+        lastDay = if isSettled item then fromMaybe day (outstandingLastSettledOn item) else day
+    ]
+
+
+daysSince :: Outstanding -> Day -> Int
+daysSince item day = fromIntegral (diffDays day (accountingDate (outstandingEntry item)))
+
+
+-- | 期日までの週数（過ぎていれば負）。期日の記録がない明細は、4 週間後とみなす。
+weeksUntilDue :: Day -> JournalLine -> Int
+weeksUntilDue day line = case lineDueDate line of
+    Nothing -> 4
+    Just due
+        | days > 0 -> (days - 1) `div` 7 + 1
+        | otherwise -> days `div` 7
+        where
+            days = fromIntegral (diffDays due day)
+
+
+counterpartyNameOf :: BookState -> JournalLine -> Maybe Text
+counterpartyNameOf state line =
+    counterpartyName . counterpartyContent
+        <$> (lineCounterparty line >>= (`findCounterparty` bookCounterparties state))
+
+
+-- | 現金・預金の増減一件。
+data CashMovement = CashMovement {
+    movedOn :: Day
+    , movedAmount :: Integer
+    }
+    deriving stock (Eq, Show)
+
+
+cashMovements :: BookState -> [CashMovement]
+cashMovements state =
+    [ CashMovement (accountingDate entry) (signedAmount line)
+    | entry <- findPostedEntries (bookLedger state)
+    , line <- journalLines entry
+    , Set.member (lineAccount line) accounts
+    ]
+    where
+        accounts = findStandardGroup CashAndEquivalents (bookChart state)
+
+
+cashBalanceOn :: [CashMovement] -> Day -> Integer
+cashBalanceOn movements day = sum [movedAmount m | m <- movements, movedOn m <= day]
+
+
+-- | @day@ の月より前の、動きのあった月ごとの現金の増減。
+monthlyCashBefore :: Day -> [CashMovement] -> [(PeriodKey, Integer)]
+monthlyCashBefore day movements =
+    Map.toList (Map.filterWithKey (\month _ -> month < periodKeyOfDay day) byMonth)
+    where
+        byMonth = Map.fromListWith (+) [(periodKeyOfDay (movedOn m), movedAmount m) | m <- movements]

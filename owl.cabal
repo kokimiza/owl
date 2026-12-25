@@ -285,6 +285,9 @@ library
         Query.ManagementView.Upcoming
         Query.ManagementView.ForecastReport
         Query.ManagementView.Forecast
+        Query.ManagementView.Forecast.Input
+        Query.ManagementView.Forecast.Counterparty
+        Query.ManagementView.Forecast.Monthly
         Query.Linear
         Query.SandboxView
         Query.ActorView
