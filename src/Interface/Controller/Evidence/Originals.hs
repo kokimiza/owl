@@ -1,5 +1,6 @@
 module Interface.Controller.Evidence.Originals (runOriginals) where
 
+import Control.Monad (when)
 import Data.Either (isRight)
 import Data.Foldable (toList)
 import Data.Maybe (fromMaybe, isNothing)
@@ -82,12 +83,16 @@ runOriginals lang subject exe keys peer root directory action =
                             , E.dfCounterpartyName = Just name
                             }
                 outcome <- importOriginal b disk file kind fields
-                pure
-                    ( either
-                        problem
-                        (\(saved, e) -> done [displayEvidenceIn (bookEvidence (openedState saved)) e])
-                        outcome
-                    )
+                case outcome of
+                    Left err -> pure (problem err)
+                    Right (saved, e) -> do
+                        let
+                            evidence = bookEvidence (openedState saved)
+                            shown = displayEvidenceIn evidence e
+                        -- 標準出力は証憑の ID だけにする（スクリプトが受け取る）
+                        when (isNothing (E.findEvidence e evidence >>= E.evidenceCounterparty)) $
+                            TIO.hPutStrLn stderr (unlinkedCounterpartyText lang shown)
+                        pure (done [shown])
             SearchElectronic query -> do
                 (fresh, ids) <- searchOriginals b query
                 now <- getCurrentTime

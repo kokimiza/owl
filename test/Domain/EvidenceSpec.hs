@@ -74,6 +74,7 @@ input c =
         , eiOriginalName = "invoice.pdf"
         , eiAcquisition = acquired
         , eiKind = Invoice
+        , eiCounterparty = Nothing
         , eiNote = Nothing
         }
 
@@ -537,6 +538,15 @@ spec = do
         it "未登録の取引先を拒否する" $
             run registered (ChangeEvidenceCounterparty (evd 1) (Just (mkId 9)) why)
                 `shouldRejectWith` EvidenceCounterpartyUnavailable (mkId 9) UnknownCounterparty
+        it "取得と同時に結べるのは、登録があり有効な取引先だけ" $ do
+            let
+                acquire party = AcquireEvidence (evd 1) (input 'a') {eiCounterparty = Just party}
+            e <- expectEvidence (evd 1) (stateFrom [acquire supplier])
+            evidenceCounterparty e `shouldBe` Just supplier
+            run [] (acquire (mkId 9))
+                `shouldRejectWith` EvidenceCounterpartyUnavailable (mkId 9) UnknownCounterparty
+            run [] (acquire retired)
+                `shouldRejectWith` EvidenceCounterpartyUnavailable retired InactiveCounterparty
         it "無効化した取引先の新しい関連付けを拒否する" $
             run registered (ChangeEvidenceCounterparty (evd 1) (Just retired) why)
                 `shouldRejectWith` EvidenceCounterpartyUnavailable retired InactiveCounterparty

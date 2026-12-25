@@ -75,6 +75,7 @@ file name hash =
         , E.eiAcquisition =
             E.Acquisition E.WebDownload (UTCTime (day 2027 2 1) 0) (declaredUser "owner") Nothing Nothing
         , E.eiKind = E.BankStatement
+        , E.eiCounterparty = Nothing
         , E.eiNote = Nothing
         }
 

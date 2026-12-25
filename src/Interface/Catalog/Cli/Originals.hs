@@ -2,6 +2,7 @@
 
 module Interface.Catalog.Cli.Originals
     ( confirmOriginalsText
+    , unlinkedCounterpartyText
     , cancelledExportText
     , checkDiskText
     , badReferenceText
@@ -88,6 +89,11 @@ $( haraglideDispatcher
     defaultSettings {settingsDirectory = "messages/cli/originals", settingsBaseLocale = "en"}
     ["en", "ja"]
  )
+
+
+-- | 記載の取引先がマスタになく、結べなかったこと（証憑の表示用 ID を渡す）。
+unlinkedCounterpartyText :: Language -> Text -> Text
+unlinkedCounterpartyText lang = unlinkedCounterparty (localeOf lang)
 
 
 confirmOriginalsText :: Language -> Text

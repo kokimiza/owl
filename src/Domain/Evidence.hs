@@ -212,6 +212,8 @@ data EvidenceInput = EvidenceInput {
     , eiOriginalName :: Text
     , eiAcquisition :: Acquisition
     , eiKind :: DocumentKind
+    , eiCounterparty :: Maybe CounterpartyId
+    -- ^ 取引先マスタの項目。書類に書かれた名称（'dfCounterpartyName'）とは別に持つ
     , eiNote :: Maybe Text
     }
     deriving stock (Data, Eq, Generic, Show)
@@ -686,7 +688,7 @@ checkEvidence files required state =
 decide
     :: EvidenceContext -> EvidenceCommand -> EvidenceState -> Either [EvidenceError] [EvidenceEvent]
 decide ctx command state = fmap (: []) . toEither $ case command of
-    AcquireEvidence i input -> acquireEvidence state i input
+    AcquireEvidence i input -> acquireEvidence ctx state i input
     RecordDocumentFields i fields -> DocumentFieldsExtracted i fields <$ validateFields state i fields
     ConfirmDocumentFields i fields -> DocumentFieldsConfirmed i fields <$ validateFields state i fields
     SupersedeEvidence old new reason ->
@@ -701,25 +703,33 @@ decide ctx command state = fmap (: []) . toEither $ case command of
     ChangeEvidenceCounterparty i c r -> case findEvidence i state of
         Nothing -> failure [EvidenceNotFound i]
         Just e ->
-            EvidenceCounterpartyChanged i c r <$ (validateChanged *> validateCounterparty)
+            EvidenceCounterpartyChanged i c r <$ (validateChanged *> validateCounterparty ctx c)
             where
                 validateChanged = check (evidenceCounterparty e /= c) (EvidenceCounterpartyUnchanged i)
-                validateCounterparty = case c of
-                    Just x
-                        | Just p <- findCounterpartyProblem x (evidenceCounterparties ctx) ->
-                            failure [EvidenceCounterpartyUnavailable x p]
-                    _ -> ok ()
+
+
+-- | 結ぶ取引先は、登録があり有効であること（MS4）。
+validateCounterparty :: EvidenceContext -> Maybe CounterpartyId -> Validation [EvidenceError] ()
+validateCounterparty ctx = \case
+    Just x
+        | Just p <- findCounterpartyProblem x (evidenceCounterparties ctx) ->
+            failure [EvidenceCounterpartyUnavailable x p]
+    _ -> ok ()
 
 
 acquireEvidence
-    :: EvidenceState -> EvidenceId -> EvidenceInput -> Validation [EvidenceError] EvidenceEvent
-acquireEvidence state i input =
+    :: EvidenceContext
+    -> EvidenceState
+    -> EvidenceId
+    -> EvidenceInput
+    -> Validation [EvidenceError] EvidenceEvent
+acquireEvidence ctx state i input =
     EvidenceAcquired
         ( Evidence {
             storedEvidenceId = i
             , storedKind = eiKind input
             , storedNote = eiNote input
-            , storedCounterparty = Nothing
+            , storedCounterparty = eiCounterparty input
             , storedArtifact =
                 OriginalArtifact {
                     storedArtifactId = eiArtifact input
@@ -748,6 +758,7 @@ acquireEvidence state i input =
                     (case acquisitionMethod (eiAcquisition input) of OtherAcquisition m -> named m; _ -> True)
                     EmptyAcquisitionMethod
                 *> check (validScan (eiAcquisition input)) InvalidScanInfo
+                *> validateCounterparty ctx (eiCounterparty input)
            )
     where
         named = not . T.null . T.strip

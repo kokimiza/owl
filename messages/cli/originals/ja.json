@@ -1,4 +1,8 @@
 {
+  "unlinkedCounterparty": {
+    "$params": { "evidence": "Text" },
+    "text": "取引先がマスタにないため、書類に書かれた名称だけを記録しました。結ぶには、owl master counterparty add で登録してから owl evidence counterparty {evidence} --counterparty CP --reason 理由 を実行してください"
+  },
   "confirmOriginals": {
     "text": "この期間の機密情報を含む原本を平文で出力します。続行するには yes を入力してください。"
   },

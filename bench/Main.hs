@@ -297,6 +297,7 @@ acquired n = foldl' step Evidence.emptyEvidenceState [1 .. n]
                             Nothing
                             Nothing
                     , Evidence.eiKind = Evidence.Invoice
+                    , Evidence.eiCounterparty = Nothing
                     , Evidence.eiNote = Nothing
                     }
 

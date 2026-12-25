@@ -472,6 +472,7 @@ resolveEvidenceInput artifact actor at request =
             , eiOriginalName = efOriginalName request
             , eiAcquisition = Acquisition (efMethod request) at actor (efSource request) (efScan request)
             , eiKind = efKind request
+            , eiCounterparty = Nothing
             , eiNote = efNote request
             }
     )

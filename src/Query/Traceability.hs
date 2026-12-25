@@ -69,6 +69,7 @@ module Query.Traceability
     )
 where
 
+import Control.Applicative ((<|>))
 import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (toList)
 import Data.Graph (SCC (..), stronglyConnComp)
@@ -998,7 +999,10 @@ nodeGroups =
         evidenceNode e =
             summary
                 (entity (RefEvidence (Evidence.evidenceId e)))
-                (fromMaybe (nodeLabel (entity (RefEvidence (Evidence.evidenceId e)))) (Evidence.evidenceNote e))
+                ( fromMaybe
+                    (nodeLabel (entity (RefEvidence (Evidence.evidenceId e))))
+                    (Evidence.evidenceNote e <|> confirmed Evidence.dfCounterpartyName e)
+                )
                 (confirmed Evidence.dfAmount e)
                 (confirmed Evidence.dfTransactionDate e)
                 ( case Evidence.evidenceStatus e of
