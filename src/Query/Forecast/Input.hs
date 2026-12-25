@@ -35,6 +35,8 @@ data SettlementObservation = SettlementObservation {
 data ForecastItem = ForecastItem {
     fiId :: Text
     , fiAmount :: Integer
+    , fiStartsIn :: Int
+    -- ^ 債権債務が立つまでの日数。既にあるものは 0
     , fiAge :: Int
     -- ^ 既に未決済の期間（日）
     , fiDueIn :: Int

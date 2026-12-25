@@ -508,7 +508,7 @@
       "text": "警告：モデルの推定に失敗しました。期日ベースの推計を確認してください。"
     },
     "warnScheduledExcluded": {
-      "text": "注意：定期取引などの予定入出金は予測に含めていません。"
+      "text": "注意：科目か部門で絞っているので、定期取引と契約の予定は含めていません。"
     },
     "warnHierarchicalReference": {
       "text": "階層ベイズはバックテスト未実施のため参考表示です。採用の判断には使わないでください。"
@@ -558,6 +558,27 @@
         "baseline": "Text"
       },
       "text": "{date}：中央値 {median} 円　80%区間 {lower} 円〜{upper} 円　期日ベース {baseline} 円"
+    },
+    "plannedTitle": {
+      "text": "予測に加えた予定の入出金"
+    },
+    "plannedLine": {
+      "text": "  {name}：{count} 件、合計 {total} 円"
+    },
+    "warnPastPlanned": {
+      "text": "注意：{name} には、基準日より前の、仕訳のない予定が {count} 件あります。払ったかどうか分からないので、含めていません。"
+    },
+    "warnAmountUndecided": {
+      "text": "注意：{name} の {count} 件は金額が決まっていないので、含めていません。"
+    },
+    "warnUnlinkedPayment": {
+      "text": "注意：{name} の支払いは含めていません。定期取引を --contract で結び付けると、一度だけ数えます。"
+    },
+    "warnScheduleUnavailable": {
+      "text": "注意：{name} は条件から予定を計算できないので、含めていません。"
+    },
+    "warnOtherCurrency": {
+      "text": "注意：{name} は別の通貨なので、含めていません。"
     }
   }
 }

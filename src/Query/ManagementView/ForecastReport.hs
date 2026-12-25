@@ -5,6 +5,7 @@ module Query.ManagementView.ForecastReport
     , DetailKind (..)
     , ForecastBandRow (..)
     , CounterpartyEffect (..)
+    , PlannedRow (..)
     , ModelReport (..)
     , ForecastReport (..)
     )
@@ -29,8 +30,18 @@ data ForecastReportWarning
       SparseCounterpartyWarning Text Int
     | -- | モデルの推定に失敗した。
       ModelFitFailedWarning
-    | -- | 定期取引などの予定入出金は予測に含めていない。
+    | -- | 科目か部門で絞ったので、定期取引と契約の予定は予測に含めていない。
       ScheduledFlowsExcludedWarning
+    | -- | 基準日より前の、記録のない予定（名前・件数）。払ったかどうか分からないので、含めていない。
+      PastPlannedWarning Text Int
+    | -- | 金額の決まっていない回（名前・件数）。
+      AmountUndecidedWarning Text Int
+    | -- | 定額の支払いがあるが、定期取引を結び付けていない契約（名前）。
+      UnlinkedPaymentWarning Text
+    | -- | 条件から予定を計算できない契約（名前）。
+      ScheduleUnavailableWarning Text
+    | -- | 機能通貨でない契約（名前）。
+      OtherCurrencyWarning Text
     | -- | 階層ベイズは検証未実施のため参考表示（既定にしない）。
       HierarchicalReferenceOnlyWarning
     | -- | BSTSの月次系列が短い（件数）。
@@ -76,6 +87,15 @@ data CounterpartyEffect = CounterpartyEffect {
     deriving stock (Eq, Show)
 
 
+-- | 予測に加えた予定の、出どころごとの件数と合計（入金を正、出金を負）。
+data PlannedRow = PlannedRow {
+    prName :: Text
+    , prCount :: Int
+    , prTotal :: Integer
+    }
+    deriving stock (Eq, Show)
+
+
 data ModelReport = ModelReport {
     mrKind :: ModelKind
     , mrTrainingFrom :: Maybe Day
@@ -111,6 +131,7 @@ data ForecastReport = ForecastReport {
     , frOpenItemCount :: Int
     , frReceivableTotal :: Integer
     , frPayableTotal :: Integer
+    , frPlanned :: [PlannedRow]
     , frShortfallProbability :: Maybe Double
     -- ^ 現金残高が下限を割る確率。
     , frFloor :: Integer

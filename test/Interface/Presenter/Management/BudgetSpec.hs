@@ -4,6 +4,7 @@
 -}
 module Interface.Presenter.Management.BudgetSpec (spec) where
 
+import Data.Foldable (for_)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Time.Calendar (fromGregorian)
 import Test.Hspec
@@ -26,17 +27,15 @@ import Domain.Management.Tags
     , emptyLineTags
     )
 import Interface.Catalog.Language (Language (..))
-import Interface.Controller.Management.Budget
-    ( ManagementSelection (..)
-    , ManagementTab (..)
-    , defaultSelection
-    )
+import Interface.Controller.Management.Budget (ManagementTab (..))
 import Interface.Presenter.Management.Budget
     ( ManagementScreen (..)
     , percentText
     , presentManagement
     , signedPercentText
     )
+import Interface.Presenter.Management.Budget.ForecastNote (forecastNotes)
+import Query.ManagementView
 import Support.Fixtures (mkId)
 import Support.ManagementFixtures
 
@@ -179,7 +178,8 @@ spec = describe "presentManagement（管理会計画面）" do
         text `shouldSatisfy` T.isInfixOf "80%区間"
         text `shouldSatisfy` T.isInfixOf "単位：円"
         text `shouldSatisfy` (not . T.isInfixOf "x1000")
-        text `shouldSatisfy` T.isInfixOf "予定入出金は予測に含めていません"
+        -- 含めなかった予定がなければ、含めていないとは言わない
+        text `shouldSatisfy` (not . T.isInfixOf "含めていません")
         -- sigma/draws は詳細の見出しの下にだけ出る
         let
             notes = msNotes screen
@@ -195,3 +195,29 @@ spec = describe "presentManagement（管理会計画面）" do
                 , "σ" `T.isInfixOf` note || "draws" `T.isInfixOf` note
                 ]
         internalBeforeDetail `shouldBe` []
+    it "FR-MGT-007 予測に加えた予定の件数と合計、加えなかった予定の名前と理由を示す" do
+        let
+            report =
+                (forecastReport (fromGregorian 2026 1 31) defaultSelection (stateOf [])) {
+                    frPlanned = [PlannedRow "家賃" 3 (-270000)]
+                    , frWarnings =
+                        [ PastPlannedWarning "駐車場" 2
+                        , AmountUndecidedWarning "電気代" 4
+                        , UnlinkedPaymentWarning "複合機"
+                        , ScheduleUnavailableWarning "運転資金"
+                        , OtherCurrencyWarning "外貨の貸付"
+                        ]
+                    }
+            notes lang = forecastNotes lang report 0 0
+            lineWith word = filter (T.isInfixOf word)
+        lineWith "家賃" (notes Japanese) `shouldBe` ["  家賃：3 件、合計 -270,000 円"]
+        for_ [Japanese, English] \lang ->
+            [ (word, length (lineWith word (notes lang)))
+            | word <- ["家賃", "駐車場", "電気代", "複合機", "運転資金", "外貨の貸付"]
+            ]
+                `shouldBe` [(word, 1) | word <- ["家賃", "駐車場", "電気代", "複合機", "運転資金", "外貨の貸付"]]
+        [ w
+          | w <- ["2", "4"]
+          , not (any (T.isInfixOf w) (lineWith "駐車場" (notes Japanese) <> lineWith "電気代" (notes Japanese)))
+          ]
+            `shouldBe` []

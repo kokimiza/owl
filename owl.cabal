@@ -143,6 +143,7 @@ library
         Domain.Book.State
         Domain.Book.State.Record
         Domain.Book.Settings
+        Domain.Book.PlannedCash
         Domain.Book.Transaction
         Domain.Period.FiscalYear
         Domain.Ledger.JournalEntry
@@ -383,6 +384,7 @@ library
         Query.ManagementView.Forecast.Input
         Query.ManagementView.Forecast.Counterparty
         Query.ManagementView.Forecast.Monthly
+        Query.ManagementView.Forecast.Planned
         Query.Linear
         Query.SandboxView
         Query.ActorView
@@ -1725,6 +1727,7 @@ test-suite owl-test
         Domain.Book.AdmissionSpec
         Domain.Book.EntryEvidenceSpec
         Domain.Book.ObservationMatchSpec
+        Domain.Book.PlannedCashSpec
         Domain.Book.IndependenceSpec
         Domain.Book.Merge.ConflictSpec
         Domain.Book.Merge.DeterminismSpec

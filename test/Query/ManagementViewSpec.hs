@@ -21,7 +21,10 @@ import Domain.Management
     , BasisKind (..)
     , BudgetCellKey (..)
     , BudgetEdition (..)
-    , ManagementEvent (BudgetEditionRecorded)
+    , DayOfMonth (EndOfMonth)
+    , ManagementEvent (BudgetEditionRecorded, RecurringRegistered)
+    , RecurringInput (..)
+    , Schedule (Monthly)
     , budgetId
     )
 import Domain.Management.Tags
@@ -32,6 +35,7 @@ import Domain.Management.Tags
     , emptyLineTags
     )
 import Domain.Master.Counterparty (CounterpartyId)
+import Domain.Master.JournalTemplate (TemplateLine (..))
 import Domain.Period.FiscalYear (FiscalYearId (..))
 import Interface.Controller.Management.Budget (cycleSelection)
 import Query.AllocationView (AllocationReport (..), AllocationRow (..))
@@ -44,6 +48,7 @@ import Support.Fixtures
     ( expectJust
     , expectRight
     , mkId
+    , pos
     , reason
     )
 import Support.ManagementFixtures
@@ -325,7 +330,7 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
         frProbabilistic report `shouldBe` False
         frBands report `shouldBe` []
         frWarnings report `shouldContain` [NoOpenItemsWarning]
-        frWarnings report `shouldContain` [ScheduledFlowsExcludedWarning]
+        frWarnings report `shouldNotContain` [ScheduledFlowsExcludedWarning]
         map mrKind (frModels report)
             `shouldBe` [SurvivalModel, HierarchicalModel, BstsModel]
         map mrAdoptable (frModels report) `shouldBe` [Nothing, Nothing, Nothing]
@@ -367,7 +372,7 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
             `shouldContain` ["得意先A"]
         -- 内部の量は詳細にだけある
         map fst (frDetail report) `shouldContain` [RunsDetail]
-        frWarnings report `shouldContain` [ScheduledFlowsExcludedWarning]
+        frWarnings report `shouldNotContain` [ScheduledFlowsExcludedWarning]
     it "FR-HIS-012 基準日までに取り消した仕訳を、将来の入出金に数えない" do
         original <- expectJust "the sale" (findEntry (mkId 723001) (bookLedger richForecastFixture))
         let
@@ -424,3 +429,67 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
                     richForecastFixture
         frReceivableTotal report `shouldBe` 500000
         frPayableTotal report `shouldBe` 0
+        frWarnings report `shouldContain` [ScheduledFlowsExcludedWarning]
+    it "FR-MGT-003 FR-MGT-007 定期取引の回を、その週の入出金として基準の推計と予測の両方に入れる" do
+        let
+            today = fromGregorian 2026 2 15
+            monthlyRent =
+                ManagementEvent $
+                    RecurringRegistered
+                        (mkId 723301)
+                        RecurringInput {
+                            riDescription = "家賃"
+                            , riTemplate =
+                                Right
+                                    ( TemplateLine rent Nothing Nothing Debit (Just (pos 90000))
+                                        :| [TemplateLine cash Nothing Nothing Credit (Just (pos 90000))]
+                                    )
+                            , riSchedule = Monthly EndOfMonth
+                            , riAmounts = []
+                            , riStartsOn = fromGregorian 2026 1 1
+                            , riEndsOn = Nothing
+                            , riContract = Nothing
+                            }
+            report = forecastReport today defaultSelection
+            without = report richForecastFixture
+            with = report (applyEvent richForecastFixture monthlyRent)
+            -- 2/28 は 2 週目、3/31 は 7 週目、4/30 は 11 週目の終わりまでに入る
+            taken = [0, 90000, 90000, 90000, 90000, 90000, 180000, 180000, 180000, 180000, 270000, 270000]
+            less amounts = zipWith (-) amounts taken
+        map snd (frBaseline with) `shouldBe` less (map snd (frBaseline without))
+        map fbrMedian (frBands with) `shouldBe` less (map fbrMedian (frBands without))
+        frPlanned with `shouldBe` [PlannedRow "家賃" 3 (-270000)]
+        frWarnings with `shouldContain` [PastPlannedWarning "家賃" 1]
+        frOpenItemCount with `shouldBe` frOpenItemCount without
+        -- 絞ったときは、一部だけを足さない
+        let
+            narrowed = forecastReport today defaultSelection {selDepartment = Just deptSales}
+        frBaseline (narrowed (applyEvent richForecastFixture monthlyRent))
+            `shouldBe` frBaseline (narrowed richForecastFixture)
+    it "FR-MGT-007 掛けの定期取引は、まだない債権として予測に入り、いまの債権の数と額には入らない" do
+        let
+            today = fromGregorian 2026 2 15
+            sale =
+                ManagementEvent $
+                    RecurringRegistered
+                        (mkId 723302)
+                        RecurringInput {
+                            riDescription = "保守料"
+                            , riTemplate =
+                                Right
+                                    ( TemplateLine receivable Nothing (Just customerA) Debit (Just (pos 50000))
+                                        :| [TemplateLine sales Nothing Nothing Credit (Just (pos 50000))]
+                                    )
+                            , riSchedule = Monthly EndOfMonth
+                            , riAmounts = []
+                            , riStartsOn = fromGregorian 2026 2 20
+                            , riEndsOn = Just (fromGregorian 2026 3 1)
+                            , riContract = Nothing
+                            }
+            without = forecastReport today defaultSelection richForecastFixture
+            with = forecastReport today defaultSelection (applyEvent richForecastFixture sale)
+            rise report = map snd (frBaseline report)
+        -- 2/28 に立ち、期日が決まっていないので、4 週間後の 6 週目に入る基準の推計
+        zipWith (-) (rise with) (rise without) `shouldBe` replicate 5 0 <> replicate 7 50000
+        frReceivableTotal with `shouldBe` frReceivableTotal without
+        frPlanned with `shouldBe` [PlannedRow "保守料" 1 50000]

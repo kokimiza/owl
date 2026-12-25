@@ -508,7 +508,7 @@
       "text": "Warning: model fitting failed; check the due-date baseline."
     },
     "warnScheduledExcluded": {
-      "text": "Note: scheduled flows such as recurring transactions are not included."
+      "text": "Note: with an account or a department chosen, recurring transactions and contract schedules are not included."
     },
     "warnHierarchicalReference": {
       "text": "Hierarchical Bayes is reference only (no backtest yet)."
@@ -558,6 +558,49 @@
         "baseline": "Text"
       },
       "text": "{date}: median {median} yen  80% interval {lower} to {upper} yen  baseline {baseline} yen"
+    },
+    "plannedTitle": {
+      "text": "Planned receipts and payments included"
+    },
+    "plannedLine": {
+      "$params": {
+        "name": "Text",
+        "count": "Int",
+        "total": "Text"
+      },
+      "text": "  {name}: {count}, {total} yen in total"
+    },
+    "warnPastPlanned": {
+      "$params": {
+        "name": "Text",
+        "count": "Int"
+      },
+      "text": "Note: {name} has {count} earlier planned items without an entry. They are not included, because whether they were paid is unknown."
+    },
+    "warnAmountUndecided": {
+      "$params": {
+        "name": "Text",
+        "count": "Int"
+      },
+      "text": "Note: {count} occurrences of {name} have no amount yet and are not included."
+    },
+    "warnUnlinkedPayment": {
+      "$params": {
+        "name": "Text"
+      },
+      "text": "Note: the payments of {name} are not included. Register a recurring transaction with --contract to include them once."
+    },
+    "warnScheduleUnavailable": {
+      "$params": {
+        "name": "Text"
+      },
+      "text": "Note: the schedule of {name} cannot be calculated and is not included."
+    },
+    "warnOtherCurrency": {
+      "$params": {
+        "name": "Text"
+      },
+      "text": "Note: {name} is in another currency and is not included."
     }
   }
 }

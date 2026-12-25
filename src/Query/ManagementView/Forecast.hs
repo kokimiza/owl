@@ -8,6 +8,7 @@ import Data.Either (isLeft)
 import Data.Time.Calendar (Day, addDays)
 
 import Domain.Book (BookState)
+import Domain.Book.PlannedCash (PlannedCash (plannedClaims))
 import Domain.Clearing (Outstanding (..))
 import Domain.Ledger.JournalEntry (accountingDate)
 import Domain.Management.Tags (periodKeyEnd)
@@ -16,6 +17,7 @@ import Query.Forecast
 import Query.ManagementView.Forecast.Counterparty
 import Query.ManagementView.Forecast.Input
 import Query.ManagementView.Forecast.Monthly
+import Query.ManagementView.Forecast.Planned
 import Query.ManagementView.ForecastReport
 import Query.ManagementView.Selection
 
@@ -24,7 +26,7 @@ import Query.ManagementView.Selection
 
 未消込明細は残りのあるもの、学習データは消込の履歴から作る（消し込み終えた明細は決済済み、残りのある明細は打切り）。
 部門・科目の選択は、未消込明細と学習データの両方に効かせる。期間を選べば、予測の基準日をその月末
-（未来なら今日）にする。定期取引などの予定の入出金は含めず、そのことを必ず警告する。
+（未来なら今日）にする。定期取引と契約の予定（6.24.7.1）を加え、数えられなかったものを警告する。
 -}
 forecastReport :: Day -> ManagementSelection -> BookState -> ForecastReport
 forecastReport today selection state =
@@ -41,6 +43,7 @@ forecastReport today selection state =
         , frOpenItemCount = length items
         , frReceivableTotal = sum (filter (> 0) (map fiAmount items))
         , frPayableTotal = negate (sum (filter (< 0) (map fiAmount items)))
+        , frPlanned = plannedRows state planned
         , frShortfallProbability =
             if cfvProbabilistic view then Just (lrShortfallProbability (cfvLiquidity view)) else Nothing
         , frFloor = 0
@@ -59,7 +62,7 @@ forecastReport today selection state =
                 <> [(LogLikelihoodDetail, fittedLogLikelihood model) | Right model <- [fitted]]
                 <> counterpartyDetail counterparties
         , frWarnings =
-            [ScheduledFlowsExcludedWarning]
+            plannedWarnings selection state planned
                 <> [NoOpenItemsWarning | null items]
                 <> tooFewSettled
                 <> [SparseCounterpartyWarning name count | SparseCounterparty name count <- cfvWarnings view]
@@ -76,6 +79,7 @@ forecastReport today selection state =
         itemsOn day = forecastItemsOn state day (originations day)
         history = historyOn origin
         items = itemsOn origin
+        planned = plannedOn selection state horizonWeeks origin
         fitted = fitDiscreteSurvival history
         settledCount = length (filter soSettled history)
         tooFewSettled = [InsufficientSettledWarning settledCount | settledCount < 20]
@@ -86,8 +90,8 @@ forecastReport today selection state =
                 (functionalMoney (cashBalanceOn movements origin))
                 Nothing
                 history
-                items
-                []
+                (items <> claimItemsOn state origin (plannedClaims planned))
+                (scheduledFlows state origin planned)
         counterparties = counterpartyForecast history
         monthly = monthlyForecast (monthlyCashBefore origin movements)
         -- 過去の日に立ち、その時点の情報だけから 4 週先までを予測して、実績と比べる
@@ -97,13 +101,14 @@ forecastReport today selection state =
                 , bcSpec = specOn day 4
                 , bcOpening = functionalMoney (cashBalanceOn movements day)
                 , bcTraining = known
-                , bcItems = itemsOn day
-                , bcScheduled = []
+                , bcItems = itemsOn day <> claimItemsOn state day (plannedClaims expected)
+                , bcScheduled = scheduledFlows state day expected
                 , bcActual = [cashBalanceOn movements (addDays (7 * week) day) | week <- [1 .. 4]]
                 }
             | day <- map weeksBefore [12, 8, 4]
             , let
                 known = historyOn day
+                expected = plannedOn selection state 4 day
             , not (null known)
             ]
         survivalReport backtests =

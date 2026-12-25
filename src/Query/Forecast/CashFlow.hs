@@ -180,7 +180,7 @@ cashFlowForecast spec opening reconciled training items scheduled =
                         * settleWithin
                             model
                             (fiAge item)
-                            (fsHorizon spec * stepDays (fsStep spec))
+                            (max 0 (fsHorizon spec * stepDays (fsStep spec) - fiStartsIn item))
                             (fiCovariates item)
                     | item <- items
                     ]
@@ -191,7 +191,7 @@ cashFlowForecast spec opening reconciled training items scheduled =
 
 {- | 経路の生成。債権債務ごと・経路ごとにシードを分け、識別子の順で固定する。
 
-決済までの日数は条件付き分布 @P(T = t | T > a)@ から逆関数法で引き、
+決済までの日数は、債権債務が立つ日から、条件付き分布 @P(T = t | T > a)@ から逆関数法で引き、
 ステップへ切り上げる。期間内に決済しない経路では入出金しない。
 -}
 simulate
@@ -238,9 +238,11 @@ simulate spec opening model items scheduled =
         curves =
             [ ( item
               , survivalAt model (fiAge item) (fiCovariates item)
-              , [ (survival, (t + daysPerStep - 1) `div` daysPerStep)
+              , [ (survival, (fiStartsIn item + t + daysPerStep - 1) `div` daysPerStep)
                 | (t, survival) <-
-                    zip [1 .. horizon * daysPerStep] (drop (fiAge item + 1) (survivalCurve model (fiCovariates item)))
+                    zip
+                        [1 .. horizon * daysPerStep - fiStartsIn item]
+                        (drop (fiAge item + 1) (survivalCurve model (fiCovariates item)))
                 ]
               )
             | item <- sortedItems

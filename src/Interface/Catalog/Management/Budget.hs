@@ -144,6 +144,13 @@ data ManagementText
     | ForecastWarnSparse Text Int
     | ForecastWarnFitFailed
     | ForecastWarnScheduledExcluded
+    | ForecastPlannedTitle
+    | ForecastPlannedLine Text Int Text
+    | ForecastWarnPastPlanned Text Int
+    | ForecastWarnAmountUndecided Text Int
+    | ForecastWarnUnlinkedPayment Text
+    | ForecastWarnScheduleUnavailable Text
+    | ForecastWarnOtherCurrency Text
     | ForecastWarnHierarchicalReference
     | ForecastWarnBstsInsufficient Int
     | ForecastWarnNoOpenItems
@@ -272,6 +279,13 @@ managementText lang = \case
     ForecastWarnSparse v0 v1 -> forecastWarnSparse locale v1 v0
     ForecastWarnFitFailed -> forecastWarnFitFailed locale
     ForecastWarnScheduledExcluded -> forecastWarnScheduledExcluded locale
+    ForecastPlannedTitle -> forecastPlannedTitle locale
+    ForecastPlannedLine v0 v1 v2 -> forecastPlannedLine locale v1 v0 v2
+    ForecastWarnPastPlanned v0 v1 -> forecastWarnPastPlanned locale v1 v0
+    ForecastWarnAmountUndecided v0 v1 -> forecastWarnAmountUndecided locale v1 v0
+    ForecastWarnUnlinkedPayment v0 -> forecastWarnUnlinkedPayment locale v0
+    ForecastWarnScheduleUnavailable v0 -> forecastWarnScheduleUnavailable locale v0
+    ForecastWarnOtherCurrency v0 -> forecastWarnOtherCurrency locale v0
     ForecastWarnHierarchicalReference -> forecastWarnHierarchicalReference locale
     ForecastWarnBstsInsufficient v0 -> forecastWarnBstsInsufficient locale v0
     ForecastWarnNoOpenItems -> forecastWarnNoOpenItems locale

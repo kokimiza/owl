@@ -24,6 +24,7 @@ forecastNotes lang report scaleLow scaleHigh =
             (groupDigits (frReceivableTotal report))
             (groupDigits (frPayableTotal report))
     ]
+        <> plannedNotes lang report
         <> [managementText lang ForecastProbabilisticNo | not (frProbabilistic report)]
         <> [ managementText lang $
                 ForecastShortfallLine
@@ -43,6 +44,17 @@ forecastNotes lang report scaleLow scaleHigh =
         <> [managementText lang ForecastBstsTitle | not (null (frBstsBands report))]
         <> map (forecastWarningText lang) (frWarnings report)
         <> detailNotes lang report
+
+
+-- | 予測に加えた予定を、出どころごとに。
+plannedNotes :: Language -> ForecastReport -> [Text]
+plannedNotes lang report
+    | null (frPlanned report) = []
+    | otherwise =
+        managementText lang ForecastPlannedTitle
+            : [ managementText lang (ForecastPlannedLine (prName row) (prCount row) (groupDigits (prTotal row)))
+              | row <- frPlanned report
+              ]
 
 
 modelNotes :: Language -> ModelReport -> [Text]
@@ -111,6 +123,11 @@ forecastWarningText lang = \case
         managementText lang (ForecastWarnSparse counterparty count)
     ModelFitFailedWarning -> managementText lang ForecastWarnFitFailed
     ScheduledFlowsExcludedWarning -> managementText lang ForecastWarnScheduledExcluded
+    PastPlannedWarning name count -> managementText lang (ForecastWarnPastPlanned name count)
+    AmountUndecidedWarning name count -> managementText lang (ForecastWarnAmountUndecided name count)
+    UnlinkedPaymentWarning name -> managementText lang (ForecastWarnUnlinkedPayment name)
+    ScheduleUnavailableWarning name -> managementText lang (ForecastWarnScheduleUnavailable name)
+    OtherCurrencyWarning name -> managementText lang (ForecastWarnOtherCurrency name)
     HierarchicalReferenceOnlyWarning -> managementText lang ForecastWarnHierarchicalReference
     BstsInsufficientWarning count -> managementText lang (ForecastWarnBstsInsufficient count)
     NoOpenItemsWarning -> managementText lang ForecastWarnNoOpenItems

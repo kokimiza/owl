@@ -75,6 +75,7 @@ item amount dueIn =
     ForecastItem {
         fiId = "item"
         , fiAmount = amount
+        , fiStartsIn = 0
         , fiAge = 10
         , fiDueIn = dueIn
         , fiCovariates = [0]
@@ -131,13 +132,26 @@ spec = do
                                 specForecast {fsRuns = 20000}
                                 (yen 0)
                                 model
-                                [ForecastItem "one" 1 age 0 [0] Nothing]
+                                [ForecastItem "one" 1 0 age 0 [0] Nothing]
                                 []
                         -- 残高が 1 になった経路だけが、その週の終わりまでに決済している
                         shares = [fromIntegral (sum balances) / 20000 | balances <- transpose paths] :: [Double]
                     length shares `shouldBe` 12
                     for_ (zip [1 .. 3] shares) \(week, share) ->
                         share `shouldSatisfy` \s -> abs (s - settleWithin model age (7 * week) [0]) < 0.015
+
+        it "FR-MGT-007 これから立つ債権は、立つ日より前に決済せず、立ってからの日数で決済する" $ do
+            model <- either (fail . show) pure (fitDiscreteSurvival training)
+            let
+                arising = ForecastItem "one" 1 14 0 6 [0] Nothing
+                view = cashFlowForecast specForecast {fsRuns = 20000} (yen 0) Nothing training [arising] []
+                paths = simulate specForecast {fsRuns = 20000} (yen 0) model [arising] []
+                shares = [fromIntegral (sum balances) / 20000 | balances <- transpose paths] :: [Double]
+            take 2 shares `shouldBe` [0, 0]
+            for_ (drop 2 (zip [1 .. 12] shares)) \(week, share) ->
+                share `shouldSatisfy` \s -> abs (s - settleWithin model 0 (7 * week - 14) [0]) < 0.015
+            map contribExpectedAmount (take 1 (cfvContributions view))
+                `shouldBe` [settleWithin model 0 (12 * 7 - 14) [0]]
 
         it "性質：ハザードと生存確率は [0,1]、生存は単調非増加" $ do
             case fitDiscreteSurvival training of

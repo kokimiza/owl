@@ -19,6 +19,7 @@ module Query.ManagementView
     , ForecastReport (..)
     , ForecastBandRow (..)
     , CounterpartyEffect (..)
+    , PlannedRow (..)
     , ModelReport (..)
     , ModelKind (..)
     , ForecastReportWarning (..)

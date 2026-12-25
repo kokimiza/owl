@@ -5,6 +5,7 @@
 module Query.ManagementView.Forecast.Input
     ( receivablesAndPayables
     , forecastItemsOn
+    , claimItemsOn
     , settlementHistoryOn
     , CashMovement (..)
     , cashMovements
@@ -29,6 +30,7 @@ import Domain.Book
     , bookManagement
     )
 import Domain.Book.Account (AccountType (..), accountType)
+import Domain.Book.PlannedCash (PlannedClaim (..))
 import Domain.Book.StandardChart (StandardGroup (..), findStandardGroup)
 import Domain.Clearing
     ( OpenItemKind (..)
@@ -50,7 +52,12 @@ import Domain.Ledger.JournalEntry
     )
 import Domain.Management (effectiveTags)
 import Domain.Management.Tags (LineTags (tagDepartment), PeriodKey, periodKeyOfDay, shiftPeriodKey)
-import Domain.Master.Counterparty (counterpartyContent, counterpartyName, findCounterparty)
+import Domain.Master.Counterparty
+    ( CounterpartyId
+    , counterpartyContent
+    , counterpartyName
+    , findCounterparty
+    )
 import Domain.Shared.Money (minor, toMoney)
 import Query.Forecast (ForecastItem (..), SettlementObservation (..))
 import Query.ManagementView.Selection
@@ -79,10 +86,11 @@ forecastItemsOn state day items =
             if accountType (outstandingAccount item) == Liability
                 then negate (outstandingRemaining item)
                 else outstandingRemaining item
+        , fiStartsIn = 0
         , fiAge = max 0 (daysSince item day)
         , fiDueIn = weeksUntilDue day (outstandingJournalLine item)
         , fiCovariates = []
-        , fiCounterparty = counterpartyNameOf state (outstandingJournalLine item)
+        , fiCounterparty = counterpartyNameOf state (lineCounterparty (outstandingJournalLine item))
         }
     | item <- items
     , not (isSettled item)
@@ -94,7 +102,7 @@ settlementHistoryOn :: BookState -> Day -> [Outstanding] -> [SettlementObservati
 settlementHistoryOn state day items =
     [ SettlementObservation {
         soId = ""
-        , soCounterparty = counterpartyNameOf state line
+        , soCounterparty = counterpartyNameOf state (lineCounterparty line)
         , soAmount = minor (toMoney (lineAmount line))
         , soDuration = max 1 (daysSince item lastDay)
         , soSettled = isSettled item
@@ -111,10 +119,32 @@ daysSince :: Outstanding -> Day -> Int
 daysSince item day = fromIntegral (diffDays day (accountingDate (outstandingEntry item)))
 
 
+-- | 予定の日に立つ債権・債務（定期取引の掛けの回）。期日は決まっていないので、立ってから 4 週間後とみなす。
+claimItemsOn :: BookState -> Day -> [PlannedClaim] -> [ForecastItem]
+claimItemsOn state day claims =
+    [ ForecastItem {
+        fiId = ""
+        , fiAmount = claimAmount claim
+        , fiStartsIn = startsIn
+        , fiAge = 0
+        , fiDueIn = (startsIn + 6) `div` 7 + usualWeeksUntilDue
+        , fiCovariates = []
+        , fiCounterparty = counterpartyNameOf state (claimCounterparty claim)
+        }
+    | claim <- claims
+    , let
+        startsIn = fromIntegral (diffDays (arisesOn claim) day)
+    ]
+
+
+usualWeeksUntilDue :: Int
+usualWeeksUntilDue = 4
+
+
 -- | 期日までの週数（過ぎていれば負）。期日の記録がない明細は、4 週間後とみなす。
 weeksUntilDue :: Day -> JournalLine -> Int
 weeksUntilDue day line = case lineDueDate line of
-    Nothing -> 4
+    Nothing -> usualWeeksUntilDue
     Just due
         | days > 0 -> (days - 1) `div` 7 + 1
         | otherwise -> days `div` 7
@@ -122,10 +152,10 @@ weeksUntilDue day line = case lineDueDate line of
             days = fromIntegral (diffDays due day)
 
 
-counterpartyNameOf :: BookState -> JournalLine -> Maybe Text
-counterpartyNameOf state line =
+counterpartyNameOf :: BookState -> Maybe CounterpartyId -> Maybe Text
+counterpartyNameOf state counterparty =
     counterpartyName . counterpartyContent
-        <$> (lineCounterparty line >>= (`findCounterparty` bookCounterparties state))
+        <$> (counterparty >>= (`findCounterparty` bookCounterparties state))
 
 
 -- | 現金・預金の増減一件。
