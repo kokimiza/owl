@@ -8,7 +8,6 @@ where
 
 import Data.Data (Data)
 import Data.Foldable (find, traverse_)
-import Data.List (group, sort)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
@@ -32,7 +31,7 @@ data PolicyError
     | PolicyDateInClosedPeriod Day
     | NegativeCapitalizationThreshold
     | NegativeDefaultResidual
-    | -- | 判断規則の不備（規則 ID）
+    | -- | 判断規則の不備：条件や行が足りない、または同じ版を二度挙げた（規則 ID）
       InvalidDecisionRule Text
     deriving stock (Data, Eq, Generic, Show)
 
@@ -60,12 +59,18 @@ adoptPolicyVersion closedThrough (PolicyState versions) i contents effectiveFrom
                 *> traverse_
                     (\r -> check (validRule contents r) (InvalidDecisionRule (drId r)))
                     (policyDecisionRules contents)
-                *> check
-                    (all ((== 1) . length) (group (sort [(drId r, drVersion r) | r <- policyDecisionRules contents])))
-                    (InvalidDecisionRule "duplicate")
+                *> traverse_ (failure . pure . InvalidDecisionRule) listedTwice
            )
     where
         DepreciationDefaults _ _ residual = depreciationDefaults contents
+        -- 同じ版を二度挙げた規則
+        listedTwice =
+            [ rule
+            | ((rule, _), n) <-
+                Map.toAscList
+                    (Map.fromListWith (+) [((drId r, drVersion r), 1 :: Int) | r <- policyDecisionRules contents])
+            , n > 1
+            ]
         previous = find belongsToPolicy (map snd (Map.toDescList versions))
         belongsToPolicy version = case versionRef version of PolicyRef policyId _ -> policyId == i
         nextVersion = case versionRef <$> previous of

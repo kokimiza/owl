@@ -1,12 +1,14 @@
 module Domain.PolicySpec (spec) where
 
 import Control.Monad (foldM)
+import Data.Either (isRight)
 import Data.Time.Calendar (Day)
 import Test.Hspec
 import Test.QuickCheck (checkCoverage, chooseInteger, cover, forAll)
 
 import Data.Set qualified as Set
 
+import Domain.Fact (FactKind (Purchase))
 import Domain.Policy
 import Domain.Shared.Id (PolicyRef (..), mkPolicyId)
 import Domain.Shared.Money (RoundingMethod (..))
@@ -56,6 +58,27 @@ spec = do
                 fmap (policyRounding . versionContent) (findPolicyVersion first state) `shouldBe` Just Down
                 versionReason <$> findPolicyVersion second state `shouldBe` Just (reason "端数処理の変更")
                 displayRef (RefPolicy second) `shouldBe` "owl-jp-ifrs-oriented@2"
+        it "names every decision rule that a version lists twice (FR-DEC-013)" $ do
+            let
+                rule name =
+                    DecisionRule {
+                        drId = name
+                        , drVersion = 1
+                        , drWhen = RuleCondition (Just Purchase) Nothing Nothing Nothing Nothing Nothing
+                        , drPropose =
+                            RuleOutcome
+                                Expense
+                                [RuleLineTemplate (mkId 11) Nothing Debit 1, RuleLineTemplate (mkId 12) Nothing Credit 1]
+                        , drAutoConfirm = False
+                        }
+                adopting names =
+                    decide
+                        Nothing
+                        (adopt jan defaultPolicyContent {policyRules = Just (map rule names)})
+                        emptyPolicyState
+            adopting ["parts", "fuel", "parts", "rent", "fuel"]
+                `shouldBe` Left [InvalidDecisionRule "fuel", InvalidDecisionRule "parts"]
+            adopting ["parts", "fuel", "rent"] `shouldSatisfy` isRight
         it "rejects matching or earlier dates for all policy ids" $
             run [adopt feb defaultPolicyContent] $ \state -> do
                 case mkPolicyId "another-policy" of
