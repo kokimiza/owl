@@ -81,7 +81,10 @@ import Domain.Book.Account
     , status
     , subaccountName
     )
-import Domain.Book.EntryEvidence (deriveEntryEvidence)
+import Domain.Book.EntryEvidence
+    ( deriveEntryEvidence
+    , lacksEvidence
+    )
 import Domain.Book.StandardChart (StandardGroup (..), findStandardGroup)
 import Domain.Clearing
     ( OpenItemKind (..)
@@ -476,6 +479,7 @@ data SubledgerRow = SubledgerRow {
     , subledgerDebit :: Integer
     , subledgerCredit :: Integer
     , subledgerBalance :: Integer
+    -- ^ その科目の通常残高側を正とした残高
     , subledgerCount :: Int
     , subledgerLastDate :: Maybe Day
     }
@@ -506,7 +510,7 @@ subledger state =
                 label
                 (if lineSide line == Debit then amount else 0)
                 (if lineSide line == Credit then amount else 0)
-                (signedAmount line)
+                (amountOn (maybe Debit deriveNormalSide (accountOf state line)) line)
                 1
                 (Just (accountingDate entry))
             where
@@ -605,7 +609,7 @@ data PendingRow = PendingRow {
 pendingItems :: Day -> BookState -> [PendingRow]
 pendingItems today state = drafts <> missingEvidence <> overdue <> unconfirmed
     where
-        evidenceOf = deriveEntryEvidence state
+        lacks = lacksEvidence state
         drafts =
             [ PendingRow
                 PendingDraft
@@ -625,8 +629,7 @@ pendingItems today state = drafts <> missingEvidence <> overdue <> unconfirmed
                 (debitTotal entry)
                 (Just (entryId entry))
             | entry <- postedEntries state
-            , evidenceOf entry == NoEvidence
-            , reversedBy entry == Nothing
+            , lacks entry
             ]
         overdue =
             [ PendingRow
@@ -789,13 +792,8 @@ managementRows today state =
                 (if isIncome then signed else negate signed)
                 1
             where
-                amount = minor (toMoney (lineAmount line))
                 isIncome = maybe False ((== Income) . accountType) (accountOf state line)
-                signed = case (isIncome, lineSide line) of
-                    (True, Credit) -> amount
-                    (True, Debit) -> negate amount
-                    (False, Debit) -> amount
-                    (False, Credit) -> negate amount
+                signed = amountOn (if isIncome then Credit else Debit) line
         merge a b =
             a {
                 managementSales = managementSales a + managementSales b
@@ -836,6 +834,7 @@ data AuditRow = AuditRow {
 auditRows :: BookState -> [AuditRow]
 auditRows state = map rowOf (reverse (allEntries state))
     where
+        lacks = lacksEvidence state
         evidenceOf = deriveEntryEvidence state
         rowOf entry =
             AuditRow
@@ -857,4 +856,4 @@ auditRows state = map rowOf (reverse (allEntries state))
                     (_, _, AdjustmentOf _ _) -> (AuditCorrection, Nothing)
                     (_, _, Manual r) -> (AuditManual, Just (reasonToText r))
                     _ -> (AuditPosted, Nothing)
-                needsReview = entryStatus entry == Draft || evidenceOf entry == NoEvidence
+                needsReview = entryStatus entry == Draft || lacks entry

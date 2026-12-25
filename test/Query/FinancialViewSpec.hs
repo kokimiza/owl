@@ -62,6 +62,8 @@ spec = describe "financialView" $ do
             state = committedState c
         map ledgerRunningBalance (generalLedger state) `shouldContain` [100000]
         map subledgerLabel (subledger state) `shouldContain` ["機材商事"]
+        -- 残高は、総勘定元帳と同じく科目の通常残高側を正とする
+        [subledgerBalance r | r <- subledger state, subledgerAccountCode r == "2012"] `shouldBe` [100000]
     it "月次ダッシュボードと未処理・監査が導出できる" $ do
         c <- expectCommitted . (\s -> recordTransaction (envOn 2) s purchase) =<< bookCreated
         let
@@ -109,6 +111,7 @@ spec = describe "financialView" $ do
           , pendingKind row == PendingEvidence
           ]
             `shouldBe` []
+        map auditNeedsReview (auditRows (committedState r)) `shouldBe` [False, False]
     it "足した預金の科目も、現金・預金の残高に入る" $ do
         s <- bookCreated
         a <-

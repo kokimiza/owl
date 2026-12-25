@@ -8,11 +8,12 @@ module Domain.Book.EntryEvidence
     , requiresFactEvidence
     , requiresEntryEvidence
     , deriveEntryEvidence
+    , lacksEvidence
     )
 where
 
 import Data.Foldable (toList)
-import Data.Maybe (fromMaybe, listToMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, isNothing, listToMaybe, mapMaybe)
 import Data.Time.Calendar (Day)
 
 import Data.Set qualified as Set
@@ -88,3 +89,10 @@ deriveEntryEvidence state = \entry ->
             else Evidence.Evidenced attached
     where
         statusOf = Evidence.evidenceStatusOf (bookEvidence state)
+
+
+-- | 証憑を付ける必要が残っている仕訳か。取り消した仕訳には求めない。使い回し方は 'deriveEntryEvidence' と同じ。
+lacksEvidence :: BookState -> Journal.JournalEntry -> Bool
+lacksEvidence state = \entry -> isNothing (Journal.reversedBy entry) && evidenceOf entry == Evidence.NoEvidence
+    where
+        evidenceOf = deriveEntryEvidence state
