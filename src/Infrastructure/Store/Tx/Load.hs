@@ -30,6 +30,7 @@ import Domain.Membership (membershipOrganization)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Codec (TxBody (..))
 import Infrastructure.Crypto.KeyStore (KeySlot (..), KeyStore, readKey)
+import Infrastructure.Crypto.ObjectFailure (describeFailure)
 import Infrastructure.Store.Identity (identityFile, loadIdentity, loadIdentityOrganization)
 import Infrastructure.Store.KeyEnvelope (decodeKeyEnvelope)
 import Infrastructure.Store.Layout
@@ -286,7 +287,7 @@ loadObserved useCache keys root peer observed = do
             pure case named of
                 Nothing -> Left (Unreadable file "ファイル名がオブジェクトの ID でない")
                 Just _ -> first (unreadable file) do
-                    v <- decoded
+                    v <- first describeFailure decoded
                     stored <- attestedTx book named v
                     unless (isCanonicalTx v (stxBody stored)) (Left "正規化されていない表現")
                     pure (stored, verifiedAttestation v)

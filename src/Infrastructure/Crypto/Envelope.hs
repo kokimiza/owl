@@ -18,6 +18,7 @@ where
 import Control.Monad (unless, when)
 import Data.Aeson (Value, object, (.:), (.=))
 import Data.Aeson.RFC8785 (encodeCanonical)
+import Data.Bifunctor (first)
 import Data.ByteArray (ScrubbedBytes)
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
 import Data.ByteString (ByteString)
@@ -36,6 +37,7 @@ import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 
 import Infrastructure.Crypto (open, seal, signBody, verifyBody)
+import Infrastructure.Crypto.ObjectFailure (ObjectFailure (..), describeFailure)
 
 
 data Header = Header {objectId :: UUID, repository :: UUID, keyVersion :: Word32}
@@ -62,7 +64,10 @@ headerBytes h =
 
 
 inspectHeader :: ByteString -> Either String (Header, ByteString)
-inspectHeader input = (\(Inspected header _ payload) -> (header, payload)) <$> inspectEnvelope input
+inspectHeader input =
+    first
+        describeFailure
+        ((\(Inspected header _ payload) -> (header, payload)) <$> inspectEnvelope input)
 
 
 -- | 解析した Envelope：見出し、その正規形のバイト列（AAD に使う）、残り（nonce と暗号文）。
@@ -74,32 +79,38 @@ inspectedHeader (Inspected header _ _) = header
 
 
 -- | Envelope の見出しを一度だけ解析する。復号（'openInspected'）は同じ値を使い、見出しを解析し直さない。
-inspectEnvelope :: ByteString -> Either String Inspected
+inspectEnvelope :: ByteString -> Either ObjectFailure Inspected
 inspectEnvelope input = do
-    rest <- maybe (Left "Envelope の magic が不正") Right (BS.stripPrefix magic input)
+    rest <- maybe (Left (BrokenObject "Envelope の magic が不正")) Right (BS.stripPrefix magic input)
     let
         (raw, payload) = BS.break (== 10) rest
-    when (BS.length raw > 1024 || BS.null payload) (Left "Envelope の見出しが不正")
-    value <- A.eitherDecodeStrict raw
-    header <-
-        A.parseEither
+    when (BS.length raw > 1024 || BS.null payload) (Left (BrokenObject "Envelope の見出しが不正"))
+    value <- first BrokenObject (A.eitherDecodeStrict raw)
+    -- 形式と暗号方式を先に見る。知らない形式なら、残りの欄を読めなくても壊れたとはみなさない
+    (format, aead) <-
+        parsed (A.withObject "Envelope" \o -> (,) <$> o .: "format" <*> o .: "aead") value
+    unless
+        (format == (2 :: Int) && aead == ("xchacha20poly1305/1" :: Text))
+        (Left (NewerObject "未対応の Envelope または暗号方式"))
+    (kind, version, identifier, repo) <-
+        parsed
             ( A.withObject "Envelope" \o -> do
-                f <- o .: "format"
-                aead <- o .: "aead"
-                unless
-                    (f == (2 :: Int) && aead == ("xchacha20poly1305/1" :: Text))
-                    (fail "未対応の Envelope または暗号方式。OWL を更新すること")
-                v <-
-                    o .: "keyRef" >>= A.withObject "keyRef" \k -> do
-                        kind <- k .: "kind"
-                        unless (kind == ("DEK" :: Text)) (fail "未知の鍵の種類。OWL を更新すること")
-                        k .: "version"
-                when (v == 0) (fail "鍵の版が不正")
-                Header <$> o .: "objectId" <*> o .: "repository" <*> pure v
+                (kind, version) <-
+                    o .: "keyRef" >>= A.withObject "keyRef" \k -> (,) <$> k .: "kind" <*> k .: "version"
+                (kind,version,,) <$> o .: "objectId" <*> o .: "repository"
             )
             value
-    unless (headerBytes header == raw) (Left "非正規の Envelope")
+    unless (kind == ("DEK" :: Text)) (Left (NewerObject "未知の鍵の種類"))
+    when (version == 0) (Left (BrokenObject "鍵の版が不正"))
+    let
+        header = Header identifier repo version
+    unless (headerBytes header == raw) (Left (NotCanonical "非正規の Envelope"))
     pure (Inspected header raw (BS.drop 1 payload))
+
+
+-- | 欄を読む。読めなければ壊れたオブジェクト。
+parsed :: (Value -> A.Parser a) -> Value -> Either ObjectFailure a
+parsed parser = first BrokenObject . A.parseEither parser
 
 
 {- | 署名者の欄が nil の body（統合 Tx、9.3.3）は署名せず、署名の欄を 'unsignedSignature' の一つの形に固定する
@@ -158,8 +169,8 @@ replaceValues repo dek change input = case rewritten of
     Right (aad, plain) -> fmap (\(nonce, ciphertext) -> aad <> nonce <> ciphertext) <$> seal dek aad plain
     where
         rewritten = do
-            Inspected h raw payload <- inspectEnvelope input
-            unless (repository h == repo) (Left "帳簿またはオブジェクトの ID が違う")
+            Inspected h raw payload <- first describeFailure (inspectEnvelope input)
+            unless (repository h == repo) (Left (describeFailure ForeignObject))
             let
                 aad = magic <> raw <> "\n"
                 (nonce, sealed) = BS.splitAt 24 payload
@@ -207,7 +218,7 @@ data OpenedObject
     = {- | 署名者・Epoch、内容（署名と平文の正規形は未検証）、信頼鍵で署名と正規形を検証する手続き。
       未検証の内容を使ってよいのは、同じバイト列をこの端末が以前に検証したと分かっているときだけ（状態キャッシュ、9.13.1）。
       -}
-      SignedObject UUID Word32 Contents (Ed.PublicKey -> Either String Contents)
+      SignedObject UUID Word32 Contents (Ed.PublicKey -> Either ObjectFailure Contents)
     | -- | 署名者の欄が nil（署名の欄は 'unsignedSignature' の形に限る）。内容の正しさは呼び出し側が親から計算し直して確かめる
       UnsignedObject Contents
 
@@ -215,20 +226,21 @@ data OpenedObject
 {- | オブジェクトを一度だけ復号・解析し、署名者の欄で署名付きか署名なしかを分ける。
 署名なしは署名者の欄が nil のときだけ許す。DEK の認証付き暗号が、組織の鍵を持つ者だけが作れたことを保証する。
 -}
-openObject :: UUID -> Maybe UUID -> ScrubbedBytes -> ByteString -> Either String OpenedObject
+openObject :: UUID -> Maybe UUID -> ScrubbedBytes -> ByteString -> Either ObjectFailure OpenedObject
 openObject repo expected dek input = inspectEnvelope input >>= openInspected repo expected dek
 
 
 -- | 解析済みの Envelope を復号する（'openObject'）。見出しの正規形は 'inspectEnvelope' が確かめたものを AAD に使う。
-openInspected :: UUID -> Maybe UUID -> ScrubbedBytes -> Inspected -> Either String OpenedObject
+openInspected
+    :: UUID -> Maybe UUID -> ScrubbedBytes -> Inspected -> Either ObjectFailure OpenedObject
 openInspected repo expected dek (Inspected h raw payload) = do
-    unless (repo == repository h && all (== objectId h) expected) (Left "帳簿またはオブジェクトの ID が違う")
+    unless (repo == repository h && all (== objectId h) expected) (Left ForeignObject)
     let
         (nonce, sealed) = BS.splitAt 24 payload
-    bytes <- open dek nonce (magic <> raw <> "\n") sealed
-    value <- A.eitherDecodeStrict bytes
+    bytes <- first NotDecryptable (open dek nonce (magic <> raw <> "\n") sealed)
+    value <- first BrokenObject (A.eitherDecodeStrict bytes)
     (kind, body, signature, values) <-
-        A.parseEither
+        parsed
             ( A.withObject "signed object" \o -> do
                 -- 欄は三つと、署名の外に置く値だけ。余分な欄は body のバイト列（'bodyBytesOf'）に紛れて TxDigest を変えうる
                 let
@@ -237,38 +249,41 @@ openInspected repo expected dek (Inspected h raw payload) = do
                 (,,,values) <$> o .: "kind" <*> o .: "body" <*> o .: "signature"
             )
             value
-    (peer, epoch) <- signer body
-    when (peer == nilUuid && isJust values) (Left "署名者または署名方式が不正")
+    (peer, epoch) <- first BrokenObject (signer body)
+    when (peer == nilUuid && isJust values) (Left wrongSigner)
     contents <- (\b -> Contents kind body b values) <$> bodyBytesOf bytes kind signature values
     let
-        canonical = unless (LBS.toStrict (encodeCanonical value) == bytes) (Left "非正規の署名データ")
+        canonical = unless (LBS.toStrict (encodeCanonical value) == bytes) (Left (NotCanonical "非正規の署名データ"))
     if peer == nilUuid
         then do
-            unless (signature == unsignedSignature) (Left "署名者または署名方式が不正")
+            unless (signature == unsignedSignature) (Left wrongSigner)
             canonical
             pure (UnsignedObject contents)
         else do
             (alg, sigPeer, sigEpoch, encoded) <-
-                A.parseEither
-                    ( A.withObject "signature" \o -> do
-                        -- 署名の欄は署名の対象の外にある。余分な欄を許すと、同じ署名のまま違うオブジェクトを作れる
-                        unless (KeyMap.size o == 4) (fail "署名の欄が余分")
-                        (,,,) <$> o .: "alg" <*> o .: "peer" <*> o .: "epoch" <*> o .: "value"
-                    )
-                    signature
-            unless (alg == ("ed25519/1" :: Text) && sigPeer == peer && sigEpoch == epoch) (Left "署名者または署名方式が不正")
-            sig <- convertFromBase Base16 (TE.encodeUtf8 encoded)
+                first SignatureRejected $
+                    A.parseEither
+                        ( A.withObject "signature" \o -> do
+                            -- 署名の欄は署名の対象の外にある。余分な欄を許すと、同じ署名のまま違うオブジェクトを作れる
+                            unless (KeyMap.size o == 4) (fail "署名の欄が余分")
+                            (,,,) <$> o .: "alg" <*> o .: "peer" <*> o .: "epoch" <*> o .: "value"
+                        )
+                        signature
+            unless (alg == ("ed25519/1" :: Text) && sigPeer == peer && sigEpoch == epoch) (Left wrongSigner)
+            sig <- first SignatureRejected (convertFromBase Base16 (TE.encodeUtf8 encoded))
             pure $ SignedObject peer epoch contents \public -> do
-                verifyBody public kind body sig
+                first SignatureRejected (verifyBody public kind body sig)
                 canonical
                 pure contents
+    where
+        wrongSigner = SignatureRejected "署名者または署名方式が不正"
 
 
 {- | 正規形の平文 @{"body":B,"kind":K,"signature":S}@（値があれば続けて @"values":V@）から B のバイト列を切り出す（RFC 8785 は欄の名前の順に並べ、
 入れ子の値もそれぞれ正規形なので、B は body の正規形そのもの）。形が合わなければ正規形でない。
 -}
-bodyBytesOf :: ByteString -> Text -> Value -> Maybe Value -> Either String ByteString
-bodyBytesOf plain kind signature values = maybe (Left "非正規の署名データ") Right do
+bodyBytesOf :: ByteString -> Text -> Value -> Maybe Value -> Either ObjectFailure ByteString
+bodyBytesOf plain kind signature values = maybe (Left (NotCanonical "非正規の署名データ")) Right do
     rest <- BS.stripPrefix "{\"body\":" plain
     BS.stripSuffix suffix rest
     where
@@ -291,7 +306,7 @@ authenticateObject
     -> ByteString
     -> Either String (UUID, Word32, Ed.PublicKey -> Either String (Text, Value))
 authenticateObject repo expected dek input =
-    openObject repo expected dek input >>= \case
+    first describeFailure (openObject repo expected dek input) >>= \case
         SignedObject peer epoch _ verify ->
-            Right (peer, epoch, fmap (\c -> (contentsKind c, contentsBody c)) . verify)
+            Right (peer, epoch, fmap (\c -> (contentsKind c, contentsBody c)) . first describeFailure . verify)
         UnsignedObject _ -> Left "署名者または署名方式が不正"

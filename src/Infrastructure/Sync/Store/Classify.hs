@@ -6,6 +6,7 @@ module Infrastructure.Sync.Store.Classify
     , classifyKeyEnvelope
     , verifyKeyEnvelope
     , classifyEnvelope
+    , unverifiedReason
     , schemaReason
     , classifyTx
     , classifyAttestation
@@ -23,7 +24,6 @@ import Data.UUID.Types (UUID)
 import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.Aeson qualified as Aeson
 import Data.Map.Strict qualified as Map
-import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
 import Domain.Book
@@ -40,6 +40,7 @@ import Domain.Shared.Id (Id (..))
 import Infrastructure.Codec (TxBody (..), authoredTx, decodeTxBody, isUnsupported)
 import Infrastructure.Crypto (verifyBody)
 import Infrastructure.Crypto.KeyStore (KeyStore)
+import Infrastructure.Crypto.ObjectFailure (ObjectFailure (..))
 import Infrastructure.Store.KeyEnvelope
     ( KeyEnvelope (..)
     , decodeKeyEnvelope
@@ -129,19 +130,24 @@ classifyEnvelope
 classifyEnvelope keys peer book stored q bytes = do
     decoded <- verifyObject keys peer book (Just (quarantinedObject q)) bytes
     pure case decoded of
-        Left reason -> Left (reasonOf reason)
+        Left failure -> Left (unverifiedReason failure)
         Right v -> case verifiedKind v of
             "Tx" -> classifyTx book stored q bytes v
             "Attestation" -> classifyAttestation stored q bytes (verifiedBody v)
             _ -> Left SchemaViolation
-    where
-        reasonOf reason
-            | isUnsupported reason = UnsupportedVersion
-            | "帳簿またはオブジェクト" `T.isInfixOf` T.pack reason = ForeignRepository
-            | "署名" `T.isInfixOf` T.pack reason = InvalidSignature
-            | "鍵がこの端末に登録されていない" `T.isInfixOf` T.pack reason = AwaitingKey
-            | "非正規" `T.isInfixOf` T.pack reason = NonCanonical
-            | otherwise = Malformed
+
+
+-- | 復号・検証できない理由の、隔離の理由への対応（9.11.6）。鍵の置き場を読めないだけなら、次の検証を待つ。
+unverifiedReason :: ObjectFailure -> QuarantineReason
+unverifiedReason = \case
+    BrokenObject _ -> Malformed
+    NewerObject _ -> UnsupportedVersion
+    ForeignObject -> ForeignRepository
+    KeyNotHeld -> AwaitingKey
+    KeyStoreUnreadable -> AwaitingKey
+    NotDecryptable _ -> Undecryptable
+    NotCanonical _ -> NonCanonical
+    SignatureRejected _ -> InvalidSignature
 
 
 -- | 署名は正しいが形式に合わない body の理由。新しい OWL が書いたものは、更新すれば読める。

@@ -27,6 +27,7 @@ where
 import Control.Monad (filterM)
 import Crypto.Error (CryptoFailable (..))
 import Data.Aeson (Value)
+import Data.Bifunctor (bimap, first)
 import Data.ByteArray (ScrubbedBytes)
 import Data.ByteString (ByteString)
 import Data.Maybe (isNothing)
@@ -52,6 +53,7 @@ import Infrastructure.Codec.Redactable
     , fillBody
     )
 import Infrastructure.Crypto.KeyStore
+import Infrastructure.Crypto.ObjectFailure (ObjectFailure (..), describeFailure)
 import Infrastructure.Store.Attestation (Attestation (..))
 import Infrastructure.Store.Layout (objectsDir)
 
@@ -103,9 +105,9 @@ currentKeyVersion keys repository peer = go 1
             | v > 10000 = pure (Left "鍵の版が多すぎる")
             | otherwise =
                 readKey keys repository peer (DataKey v) >>= \case
-                    Left _ -> pure (Left "E-CRY-001 KeyStoreUnavailable")
+                    Left _ -> pure (Left (describeFailure KeyStoreUnreadable))
                     Right Nothing
-                        | v == 1 -> pure (Left "帳簿の鍵がこの端末に登録されていない")
+                        | v == 1 -> pure (Left (describeFailure KeyNotHeld))
                         | otherwise -> pure (Right (v - 1))
                     Right (Just _) -> go (v + 1)
 
@@ -130,7 +132,7 @@ encodeObject keys peer objectId (Id repository) kind body = do
             dek <- required keys repository peer (DataKey v)
             signing <- required keys repository peer SigningKey
             case (,) <$> dek <*> signing of
-                Left e -> pure (Left e)
+                Left e -> pure (Left (describeFailure e))
                 Right (key, seed) -> case Ed.secretKey seed of
                     CryptoFailed _ -> pure (Left "署名鍵が不正")
                     CryptoPassed secret ->
@@ -156,7 +158,7 @@ sealVerified keys peer objectId book kind body = do
         Right bytes -> do
             readBack <- verifyObject keys peer book (Just objectId) (LBS.toStrict bytes)
             pure case readBack of
-                Left reason -> Left ("この端末が検証できない署名になる：" <> reason)
+                Left reason -> Left ("この端末が検証できない署名になる：" <> describeFailure reason)
                 Right _ -> Right bytes
 
 
@@ -166,10 +168,10 @@ sealVerified keys peer objectId book kind body = do
 withoutValues
     :: KeyStore -> UUID -> BookId -> Set Int -> ByteString -> IO (Either String LBS.ByteString)
 withoutValues keys peer (Id repository) targets bytes = case Envelope.inspectEnvelope bytes of
-    Left e -> pure (Left e)
+    Left e -> pure (Left (describeFailure e))
     Right inspected ->
         required keys repository peer (DataKey (Envelope.keyVersion (Envelope.inspectedHeader inspected))) >>= \case
-            Left e -> pure (Left e)
+            Left e -> pure (Left (describeFailure e))
             Right dek -> fmap LBS.fromStrict <$> Envelope.replaceValues repository dek (eraseValues targets) bytes
 
 
@@ -201,13 +203,13 @@ attestedFile (Attestation hash) = hash
 
 -- | 復号し、署名と正規形を検証する。
 verifyObject
-    :: KeyStore -> UUID -> BookId -> Maybe UUID -> ByteString -> IO (Either String VerifiedObject)
+    :: KeyStore -> UUID -> BookId -> Maybe UUID -> ByteString -> IO (Either ObjectFailure VerifiedObject)
 verifyObject keys peer (Id repository) expected bytes = case Envelope.inspectEnvelope bytes of
     Left e -> pure (Left e)
     Right inspected
         | header <- Envelope.inspectedHeader inspected
         , Envelope.repository header /= repository || any (/= Envelope.objectId header) expected ->
-            pure (Left "帳簿またはオブジェクトの ID が違う")
+            pure (Left ForeignObject)
         | otherwise -> do
             dek <-
                 required keys repository peer (DataKey (Envelope.keyVersion (Envelope.inspectedHeader inspected)))
@@ -223,7 +225,7 @@ verifyObject keys peer (Id repository) expected bytes = case Envelope.inspectEnv
                     pure do
                         key <- pinned
                         case Ed.publicKey key of
-                            CryptoFailed _ -> Left "登録された公開鍵が不正"
+                            CryptoFailed _ -> Left (SignatureRejected "登録された公開鍵が不正")
                             CryptoPassed public -> verify public >>= verified
     where
         verified = verifiedFrom (Attestation (sha256 bytes))
@@ -232,7 +234,8 @@ verifyObject keys peer (Id repository) expected bytes = case Envelope.inspectEnv
 decodeObject
     :: KeyStore -> UUID -> BookId -> Maybe UUID -> ByteString -> IO (Either String (Text, Value))
 decodeObject keys peer book expected bytes =
-    fmap (\v -> (verifiedKind v, verifiedBody v)) <$> verifyObject keys peer book expected bytes
+    bimap describeFailure (\v -> (verifiedKind v, verifiedBody v))
+        <$> verifyObject keys peer book expected bytes
 
 
 {- | この端末が以前に検証したオブジェクト（@attestation@）を、署名と正規形の検証を省いて読む（9.13.1）。
@@ -246,9 +249,9 @@ decodeKnownObject
     -> Maybe UUID
     -> Attestation
     -> ByteString
-    -> IO (Either String VerifiedObject)
+    -> IO (Either ObjectFailure VerifiedObject)
 decodeKnownObject keys peer (Id repository) expected attestation@(Attestation hash) bytes
-    | sha256 bytes /= hash = pure (Left "検証したときとファイルが違う")
+    | sha256 bytes /= hash = pure (Left (BrokenObject "検証したときとファイルが違う"))
     | otherwise = case Envelope.inspectEnvelope bytes of
         Left e -> pure (Left e)
         Right inspected -> do
@@ -262,9 +265,11 @@ decodeKnownObject keys peer (Id repository) expected attestation@(Attestation ha
 
 
 -- | 署名の外に置いた値を、署名したハッシュと照合して body に戻す。一致しなければ読まない。
-verifiedFrom :: Attestation -> Envelope.Contents -> Either String VerifiedObject
+verifiedFrom :: Attestation -> Envelope.Contents -> Either ObjectFailure VerifiedObject
 verifiedFrom attestation contents = do
-    filled <- fillBody (SealedBody (Envelope.contentsBody contents) (Envelope.contentsValues contents))
+    filled <-
+        first BrokenObject $
+            fillBody (SealedBody (Envelope.contentsBody contents) (Envelope.contentsValues contents))
     pure
         VerifiedObject {
             verifiedKind = Envelope.contentsKind contents
@@ -277,21 +282,22 @@ verifiedFrom attestation contents = do
             }
 
 
-pinnedSigner :: KeyStore -> UUID -> UUID -> UUID -> Word32 -> IO (Either String ScrubbedBytes)
+pinnedSigner
+    :: KeyStore -> UUID -> UUID -> UUID -> Word32 -> IO (Either ObjectFailure ScrubbedBytes)
 pinnedSigner keys repository peer author epoch
-    | epoch == 0 = pure (Left "帳簿の鍵がこの端末に登録されていない")
+    | epoch == 0 = pure (Left KeyNotHeld)
     | otherwise =
         readKey keys repository peer (TrustedSigner author epoch) >>= \case
-            Left _ -> pure (Left "E-CRY-001 KeyStoreUnavailable")
+            Left _ -> pure (Left KeyStoreUnreadable)
             Right (Just key) -> pure (Right key)
             Right Nothing
-                | epoch == 1 -> pure (Left "帳簿の鍵がこの端末に登録されていない")
+                | epoch == 1 -> pure (Left KeyNotHeld)
                 | otherwise -> pinnedSigner keys repository peer author (epoch - 1)
 
 
-required :: KeyStore -> UUID -> UUID -> KeySlot -> IO (Either String ScrubbedBytes)
+required :: KeyStore -> UUID -> UUID -> KeySlot -> IO (Either ObjectFailure ScrubbedBytes)
 required keys repository peer slot =
     readKey keys repository peer slot >>= \case
-        Left _ -> pure (Left "E-CRY-001 KeyStoreUnavailable")
-        Right Nothing -> pure (Left "帳簿の鍵がこの端末に登録されていない")
+        Left _ -> pure (Left KeyStoreUnreadable)
+        Right Nothing -> pure (Left KeyNotHeld)
         Right (Just key) -> pure (Right key)

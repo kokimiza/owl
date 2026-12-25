@@ -2,6 +2,7 @@
 module Infrastructure.Store.ObjectSpec (spec) where
 
 import Data.Aeson (Value, object, (.=))
+import Data.Bits (xor)
 import Data.Foldable (for_, toList)
 import Data.UUID.Types (UUID)
 import System.Directory (createDirectoryIfMissing)
@@ -19,11 +20,13 @@ import Domain.Shared.Digest (sha256)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Codec (canonicalJson)
 import Infrastructure.Codec.Redactable (plainBody)
-import Infrastructure.Crypto.KeyStore (KeySlot (..), readKey)
+import Infrastructure.Crypto.KeyStore (KeySlot (..), KeyStore (..), KeyStoreError (..), readKey)
+import Infrastructure.Crypto.ObjectFailure (ObjectFailure (..))
 import Infrastructure.Store.Layout (StoreError (..))
 import Infrastructure.Store.Object
 import Infrastructure.Store.Tx (appendTx, loadBook)
-import Infrastructure.Sync.Store (syncInventory)
+import Infrastructure.Sync.Store (QuarantineReason (AwaitingKey), syncInventory)
+import Infrastructure.Sync.Store.Classify (unverifiedReason)
 import Support.Fixtures (expectJust)
 import Support.History (History (..), closingHistory)
 import Support.Store (registerTestKeys, testKeys, testPeer)
@@ -55,7 +58,7 @@ sealed body = do
 
 
 verified :: BS.ByteString -> IO VerifiedObject
-verified bytes = verifyObject testKeys testPeer book (Just objectId) bytes >>= either fail pure
+verified bytes = verifyObject testKeys testPeer book (Just objectId) bytes >>= either (fail . show) pure
 
 
 -- | 封をしたオブジェクトの平文を @change@ で書き換え、同じ鍵・同じ見出しで封をし直す（DEK を持つ者が作れるもの）。
@@ -83,6 +86,13 @@ withField name = \case
     other -> other
 
 
+-- | body の欄 @name@ の値を、署名はそのままで差し替える。
+withBody :: Value -> Aeson.Key -> Value -> Value
+withBody body name = \case
+    Aeson.Object o -> Aeson.Object (KeyMap.insert "body" (withField name body) o)
+    other -> other
+
+
 withSignature :: Value -> Value -> Value
 withSignature signature = \case
     Aeson.Object o -> Aeson.Object (KeyMap.insert "signature" signature o)
@@ -104,13 +114,52 @@ spec = describe "Infrastructure.Store.Object" $ do
             v <- verified bytes
             attestedFile (verifiedAttestation v) `shouldBe` sha256 bytes
 
+    describe "9.11.6 読めない理由を種類で返す" $ do
+        let
+            failureOf keys expected bytes =
+                either Just (const Nothing) <$> verifyObject keys testPeer book (Just expected) bytes
+            headerAs header bytes =
+                let
+                    (magic, afterMagic) = BC.break (== '\n') bytes
+                    (_, afterHeader) = BC.break (== '\n') (BS.drop 1 afterMagic)
+                in
+                    magic <> "\n" <> header <> afterHeader
+            headerOf = BC.takeWhile (/= '\n') . BS.drop 1 . BC.dropWhile (/= '\n')
+        it "tells an object of another ID, a missing key and an unreadable key store apart" $ do
+            bytes <- sealed (bodyBy testPeer)
+            failureOf testKeys UUID.nil bytes `shouldReturn` Just ForeignObject
+            failureOf testKeys {fetchSecret = \_ -> pure (Right Nothing)} objectId bytes
+                `shouldReturn` Just KeyNotHeld
+            failureOf testKeys {fetchSecret = \_ -> pure (Left KeyStoreUnavailable)} objectId bytes
+                `shouldReturn` Just KeyStoreUnreadable
+        it "tells ciphertext that does not authenticate from a signature that does not match" $ do
+            bytes <- sealed (bodyBy testPeer)
+            (front, tag) <- expectJust "the last byte" (BS.unsnoc bytes)
+            failureOf testKeys objectId (BS.snoc front (tag `xor` 1))
+                >>= (`shouldSatisfy` \case Just (NotDecryptable _) -> True; _ -> False)
+            changed <- resealed (withBody (bodyBy testPeer) "note") bytes
+            failureOf testKeys objectId changed
+                >>= (`shouldSatisfy` \case Just (SignatureRejected _) -> True; _ -> False)
+        it
+            "reports a newer format as newer even when its other fields are unknown, and a respelled header as not canonical"
+            $ do
+                bytes <- sealed (bodyBy testPeer)
+                failureOf testKeys objectId (headerAs "{\"aead\":\"next/1\",\"format\":3}" bytes)
+                    >>= (`shouldSatisfy` \case Just (NewerObject _) -> True; _ -> False)
+                failureOf testKeys objectId (headerAs (headerOf bytes <> " ") bytes)
+                    >>= (`shouldSatisfy` \case Just (NotCanonical _) -> True; _ -> False)
+                failureOf testKeys objectId (headerAs "{}" bytes)
+                    >>= (`shouldSatisfy` \case Just (BrokenObject _) -> True; _ -> False)
+        it "never rejects an object for good only because the key store could not be read" $
+            map unverifiedReason [KeyNotHeld, KeyStoreUnreadable] `shouldBe` [AwaitingKey, AwaitingKey]
+
     describe "9.13.1 この端末の検証の証明で、署名の検証を省いて読む" $ do
         it "reads the bytes of its attestation and gives the same contents as the verification" $ do
             bytes <- sealed (bodyBy testPeer)
             v <- verified bytes
             known <-
                 decodeKnownObject testKeys testPeer book (Just objectId) (verifiedAttestation v) bytes
-                    >>= either fail pure
+                    >>= either (fail . show) pure
             (verifiedKind known, verifiedBody known, verifiedBodyBytes known)
                 `shouldBe` (verifiedKind v, verifiedBody v, verifiedBodyBytes v)
         it "refuses bytes other than those of its attestation, even when they decrypt" $ do

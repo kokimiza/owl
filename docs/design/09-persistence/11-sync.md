@@ -64,7 +64,7 @@ engine：Quarantine に置く → owl serve：検証（9.11.6）→ 合格した
 | --- | --- | --- |
 | 形式 | 長さ・Envelope の構造・版・アルゴリズム ID | `Malformed` / `UnsupportedVersion` |
 | 組織・帳簿 | 追加認証データの帳簿 ID、平文の組織 ID・帳簿 ID | `ForeignRepository` |
-| 復号 | 持っている鍵の版で復号できる | `Undecryptable`（鍵の版が未着なら `AwaitingKey` で待つ） |
+| 復号 | 持っている鍵の版で復号できる | `Undecryptable`（鍵の版が未着か、鍵の置き場を一時的に読めないなら `AwaitingKey` で待つ） |
 | 正規化 | 再正規化して元の表現と一致する | `NonCanonical` |
 | 署名 | 署名者の公開鍵で検証できる | `InvalidSignature` |
 | Membership | Tx の Epoch で署名者が有効・権限を持つ。失効した端末の失効前の Epoch の Tx は、失効の Tx か他の有効な端末の Tx の祖先にあるときだけ受け入れる（裏書きは同じ受信でそろった Tx も数える。6.22.2） | `RevokedPeer` / `Unauthorized` |

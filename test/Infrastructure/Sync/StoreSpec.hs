@@ -5,7 +5,11 @@ import Control.Monad (forM, void)
 import Data.Aeson (Value (..))
 import Data.Bits (xor)
 import Data.Foldable (for_, toList)
-import Data.List (elemIndex, unsnoc)
+import Data.List
+    ( elemIndex
+    , uncons
+    , unsnoc
+    )
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
@@ -516,6 +520,22 @@ spec = parallel $ around withTempDir do
                     [] -> expectationFailure "no missing objects"
 
     describe "AC-087 Quarantine と検証" do
+        it "keeps an object whose ciphertext does not authenticate as undecryptable, not as malformed" \root ->
+            withTempDir \other -> do
+                h <- closingHistory
+                saveAll root (recordedTxs h)
+                saveAll other (take 1 (recordedTxs h))
+                have <- syncInventory other
+                missing <- filter (`notElem` have) <$> syncInventory root
+                (objectId, _) <- expectJust "a missing object" (uncons missing)
+                bytes <- syncObjectBytes root objectId >>= expectJust "its bytes"
+                -- 見出しは正しいまま、認証タグの最後のバイトだけを変える
+                (sealed, tag) <- expectJust "the last byte" (BS.unsnoc bytes)
+                _ <-
+                    receiveObject testKeys other testPeer otherPeer objectId (BS.snoc sealed (tag `xor` 1))
+                        >>= either (fail . show) pure
+                map quarantinedReason <$> listQuarantine other `shouldReturn` [Just Undecryptable]
+
         it "keeps malformed data out of the canonical store until discarded" \root -> do
             h <- closingHistory
             saveAll root (recordedTxs h)
