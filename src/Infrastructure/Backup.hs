@@ -37,7 +37,12 @@ import Data.ByteArray.Encoding (Base (Base16), convertToBase)
 import Data.Time.Clock (UTCTime)
 import Data.Time.Format (defaultTimeLocale, formatTime)
 import Data.UUID.Types (UUID)
-import System.Directory (doesDirectoryExist, doesFileExist, makeAbsolute, renameDirectory)
+import System.Directory
+    ( doesDirectoryExist
+    , doesFileExist
+    , makeAbsolute
+    , renameDirectory
+    )
 import System.FilePath (dropTrailingPathSeparator, takeFileName, (</>))
 
 import Data.ByteString qualified as BS
@@ -45,7 +50,7 @@ import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Data.Text.Encoding qualified as TE
 
-import Domain.Book (bookEvidence)
+import Domain.Book (bookEvidence, bookMembership)
 import Infrastructure.Backup.Catalog
 import Infrastructure.Backup.File
 import Infrastructure.Backup.Restore
@@ -54,7 +59,8 @@ import Infrastructure.Codec (canonicalJson)
 import Infrastructure.Codec.Redactable (plainBody)
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.IdGen (newIdSupply)
-import Infrastructure.Store.Object (encodeObject)
+import Infrastructure.Membership (signingEpoch)
+import Infrastructure.Store.Object (sealVerified)
 import Infrastructure.Store.Tx (StoredBook (..), withConsistentBook)
 
 import Domain.Evidence qualified as Evidence
@@ -100,11 +106,13 @@ backupBook keys book peer withOriginals dest now
                     Right Nothing -> pure (Left (NotABook book))
                     Right (Just (repository, stored, catalog)) -> do
                         objectId <- ($ 0) <$> newIdSupply
+                        epoch <- signingEpoch keys book peer repository (bookMembership (storedState stored))
                         let
                             publicCatalog = encodeCatalog peer now catalog
-                            signedSummary = encodeSummary peer publicCatalog catalog
+                            signedSummary = encodeSummary peer epoch publicCatalog catalog
                         sealed <-
-                            encodeObject keys peer objectId repository "BackupSummary" (plainBody signedSummary)
+                            -- この端末が読み戻せない要約を書くと、復元するときまで気付けない
+                            sealVerified keys peer objectId repository "BackupSummary" (plainBody signedSummary)
                                 >>= either fail pure
                         BS.writeFile
                             (backupManifestFile temporary)

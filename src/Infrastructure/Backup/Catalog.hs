@@ -37,6 +37,7 @@ import Data.Text.Encoding qualified as TE
 
 import Domain.Book (BookId, lineageTips)
 import Domain.Shared.Digest (ObjectHash, TxDigest, sha256)
+import Domain.Shared.Epoch (Epoch)
 import Domain.Shared.Id (Id (..), Kind (KTx))
 import Infrastructure.Codec (Stored (..), canonicalJson, parseStored, version)
 import Infrastructure.Store.Layout (StoreError, StoreReason (..))
@@ -154,11 +155,11 @@ catalogHash :: Value -> ObjectHash
 catalogHash = sha256 . LBS.toStrict . canonicalJson
 
 
-encodeSummary :: UUID -> Value -> Catalog -> Value
-encodeSummary peer catalog c =
+encodeSummary :: UUID -> Epoch -> Value -> Catalog -> Value
+encodeSummary peer epoch catalog c =
     object
         [ "peer" .= peer
-        , "epoch" .= (1 :: Int)
+        , "epoch" .= toStored epoch
         , "catalogHash" .= toStored (catalogHash catalog)
         , "tips"
             .= [object ["tx" .= toStored t, "digest" .= toStored d] | (t, d) <- Map.toAscList (catalogTips c)]

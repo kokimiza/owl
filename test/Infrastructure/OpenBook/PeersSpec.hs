@@ -28,7 +28,13 @@ import Application.Command.Book.CreateBook (createBook)
 import Domain.Membership (MemberRole (..), PairingFailure (..), memberPeer)
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
-import Infrastructure.Backup (BackupReport (..), backupBook, restoreBook)
+import Infrastructure.Backup
+    ( BackupReport (..)
+    , RestoreReport (..)
+    , Restored (..)
+    , backupBook
+    , restoreBook
+    )
 import Infrastructure.Crypto.KeyStore (KeyStore (..))
 import Infrastructure.Engine (EngineConfig (..), EngineEvents (..), noSync, withEngine)
 import Infrastructure.Membership
@@ -232,6 +238,13 @@ pairsWith copyBook =
         -- 参加した端末は、受け取った鍵で自分の複製を開ける
         openBook fresh otherPeer (declaredUser "owner") joining
             >>= either (expectationFailure . show) (const (pure ()))
+        -- 参加した端末のバックアップを、その端末の鍵で中身まで確かめて復元できる（9.14.2）
+        withTempDir \backups -> do
+            now <- getCurrentTime
+            report <- backupBook fresh joining otherPeer False backups now >>= either (fail . show) pure
+            restoreBook fresh (backupPath report) (backups </> "restored") otherPeer >>= \case
+                Right (RestoredVerified r) -> restoredMatches r `shouldBe` True
+                other -> expectationFailure ("expected a verified restore, got " <> show other)
         -- 複製がまだ組織・自分の登録より前でも、同期の認証で互いを認証できる（9.10.2。でなければ追いつけない）
         heard <- newChan
         let
