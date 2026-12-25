@@ -525,7 +525,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Contract.Schedule.LineKey"
+            ( "Domain.Contract.Schedule.Line.LineKey"
             , fields
                 [ ("Installment", ExportField)
                 , ("OpeningInterest", ExportField)
@@ -558,14 +558,14 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Contract.Schedule.Amendment"
+            ( "Domain.Contract.Schedule.Terms.Amendment"
             , fields
                 [ ("PrincipalPrepaid", ExportField)
                 , ("TermsAmended", ExportField)
                 ]
             )
         ,
-            ( "Domain.Contract.Schedule.BoundaryDays"
+            ( "Domain.Contract.Schedule.Terms.BoundaryDays"
             , fields
                 [ ("ExcludeBothDays", ExportField)
                 , ("ExcludeFirstDay", ExportField)
@@ -574,21 +574,21 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Contract.Schedule.DailyBasis"
+            ( "Domain.Contract.Schedule.Terms.DailyBasis"
             , fields
                 [ ("Over365", ExportField)
                 , ("OverActualYear", ExportField)
                 ]
             )
         ,
-            ( "Domain.Contract.Schedule.DayCount"
+            ( "Domain.Contract.Schedule.Terms.DayCount"
             , fields
                 [ ("Daily", ExportField)
                 , ("Monthly", ExportField)
                 ]
             )
         ,
-            ( "Domain.Contract.Schedule.DueDateRule"
+            ( "Domain.Contract.Schedule.Terms.DueDateRule"
             , fields
                 [ ("cycleInMonths", ExportField)
                 , ("dueDay", ExportField)
@@ -598,21 +598,21 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Contract.Schedule.DueDay"
+            ( "Domain.Contract.Schedule.Terms.DueDay"
             , fields
                 [ ("EndOfMonth", ExportField)
                 , ("SameDayOfMonth", ExportField)
                 ]
             )
         ,
-            ( "Domain.Contract.Schedule.FinancingSide"
+            ( "Domain.Contract.Schedule.Terms.FinancingSide"
             , fields
                 [ ("Borrowed", ExportField)
                 , ("Lent", ExportField)
                 ]
             )
         ,
-            ( "Domain.Contract.Schedule.FinancingTerms"
+            ( "Domain.Contract.Schedule.Terms.FinancingTerms"
             , fields
                 [ ("dueDates", ExportField)
                 , ("interest", ExportField)
@@ -623,7 +623,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Contract.Schedule.HolidayRule"
+            ( "Domain.Contract.Schedule.Terms.HolidayRule"
             , fields
                 [ ("KeepDueDate", ExportField)
                 , ("NextBusinessDay", ExportField)
@@ -632,7 +632,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Contract.Schedule.InterestConvention"
+            ( "Domain.Contract.Schedule.Terms.InterestConvention"
             , fields
                 [ ("dayCount", ExportField)
                 , ("rounding", ExportField)
@@ -640,28 +640,28 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Contract.Schedule.InterestTiming"
+            ( "Domain.Contract.Schedule.Terms.InterestTiming"
             , fields
                 [ ("InAdvance", ExportField)
                 , ("InArrears", ExportField)
                 ]
             )
         ,
-            ( "Domain.Contract.Schedule.MovedDates"
+            ( "Domain.Contract.Schedule.Terms.MovedDates"
             , fields
                 [ ("CountToMovedDate", ExportField)
                 , ("CountToOriginalDate", ExportField)
                 ]
             )
         ,
-            ( "Domain.Contract.Schedule.OpeningPrincipal"
+            ( "Domain.Contract.Schedule.Terms.OpeningPrincipal"
             , fields
                 [ ("AtInception", ExportField)
                 , ("CarriedIn", ExportField)
                 ]
             )
         ,
-            ( "Domain.Contract.Schedule.Prepayment"
+            ( "Domain.Contract.Schedule.Terms.Prepayment"
             , fields
                 [ ("prepaidAmount", ExportField)
                 , ("prepaymentEffect", ExportField)
@@ -669,14 +669,14 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Contract.Schedule.PrepaymentEffect"
+            ( "Domain.Contract.Schedule.Terms.PrepaymentEffect"
             , fields
                 [ ("KeepPayment", ExportField)
                 , ("ReducePayment", ExportField)
                 ]
             )
         ,
-            ( "Domain.Contract.Schedule.PrepaymentInterest"
+            ( "Domain.Contract.Schedule.Terms.PrepaymentInterest"
             , fields
                 [ ("PayOnNextDue", ExportField)
                 , ("PayWithPrepayment", ExportField)
@@ -690,7 +690,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Contract.Schedule.RepaymentMethod"
+            ( "Domain.Contract.Schedule.Terms.RepaymentMethod"
             , fields
                 [ ("Bullet", ExportField)
                 , ("LevelPayment", ExportField)
@@ -698,7 +698,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Contract.Schedule.TermsChange"
+            ( "Domain.Contract.Schedule.Terms.TermsChange"
             , fields
                 [ ("ChangeDueDates", ExportField)
                 , ("ChangeInterest", ExportField)

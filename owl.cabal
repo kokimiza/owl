@@ -43,6 +43,13 @@ library
         Domain.Contract.Purpose
         Domain.Contract.Apportionment
         Domain.Contract.Schedule
+        Domain.Contract.Schedule.Terms
+        Domain.Contract.Schedule.Line
+        Domain.Contract.Schedule.DueDate
+        Domain.Contract.Schedule.Accrual
+        Domain.Contract.Schedule.Plan
+        Domain.Contract.Schedule.Position
+        Domain.Contract.Schedule.Validation
         Domain.Contract.Settlement
         Domain.Contract.SettlementService
         Domain.AgentActor
