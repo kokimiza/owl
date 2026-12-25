@@ -592,6 +592,10 @@ library
         Infrastructure.Store.Tx.Append
         Infrastructure.Ipc.Wire
         Infrastructure.Ipc.Message
+        Infrastructure.Ipc.Message.Address
+        Infrastructure.Ipc.Message.Wire
+        Infrastructure.Ipc.Message.ToEngine
+        Infrastructure.Ipc.Message.FromEngine
         Infrastructure.Ipc.Search
         Infrastructure.Shittaka
         Infrastructure.Ipc.Pipe
