@@ -1598,7 +1598,9 @@ test-suite owl-test
         Domain.Shared.IdSpec
         Domain.Shared.IdResolutionSpec
         Infrastructure.CodecSpec
-        Infrastructure.FormatSpec
+        Infrastructure.Format.CryptoSpec
+        Infrastructure.Format.EventSpec
+        Infrastructure.Format.Fixture
         Infrastructure.ActorTxSpec
         Infrastructure.ActorValidationSpec
         Infrastructure.CryptoSpec

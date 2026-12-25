@@ -1,25 +1,34 @@
-{- | 保存形式の固定（設計書 9.17.1・9.17.7、DR-041）。
+-- | Format のテストに共通の材料。
+module Infrastructure.Format.Fixture
+    ( eventsPath
+    , schemaPath
+    , vectorsPath
+    , writing
+    , fileLines
+    , bodyWithEvent
+    , at
+    , uuidOf
+    , eventTag
+    , currentSamples
+    , schemaLines
+    , hex
+    , unhex
+    , textAt
+    , exampleKey
+    , exampleRecoveryCode
+    , newVectors
+    , vectors
+    , openVector
+    , shouldBeText
+    )
+where
 
-@docs/data-format/@ の三つのファイルを、公開する形式の見本と照合する：
-
-* @events.txt@：イベントから辿れるすべての型の構成子・欄・欄の型。名前と並びの変更に気づくため
-* @events.jsonl@：イベントの種類ごとの、実際のバイト列。符号化の変更に気づくため
-* @vectors.json@：署名・暗号化・ハッシュ・鍵の包装・復旧パッケージの例。別の実装が照合するため
-
-往復のテストは、符号化と復号が同時に変わっても通る。ここではファイルに固定したバイト列と比べる。
-
-形式を意図して変えたときは、版を上げるかを決めたうえで、環境変数 @OWL_WRITE_FORMAT@ に値を入れてテストを実行し、
-書き直されたファイルの差分を確かめる。@events.jsonl@ は、まだ例のない種類だけを足す（既にある行を変えるには、その行を消す）。
--}
-module Infrastructure.FormatSpec (spec) where
-
-import Control.Monad (when)
 import Crypto.Error (CryptoFailable (..))
 import Data.Aeson (Value (..), eitherDecodeStrict, object, toJSON, (.=))
 import Data.ByteArray (ScrubbedBytes)
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
 import Data.ByteString (ByteString)
-import Data.Foldable (for_, toList)
+import Data.Foldable (toList)
 import Data.List (intercalate, sort)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
@@ -68,7 +77,6 @@ import Infrastructure.Store.Manifest
 import Infrastructure.Store.MergeAttestation
 import Support.Fixtures (expectJust, expectRight, mkId)
 import Support.History
-import Support.JsonMutation (fieldMutations)
 import Support.ManagementFixtures (allocationEvent, budgetEvent)
 import Support.Store (memoryKeyStore)
 import Support.TypeWalk
@@ -392,125 +400,3 @@ openVector v name = do
 
 shouldBeText :: Text -> IO Text -> Expectation
 shouldBeText actual expected = expected >>= (actual `shouldBe`)
-
-
-spec :: Spec
-spec = do
-    describe "DR-041 DR-043 イベントの形式の見本" $ beforeAll prepareEvents do
-        it "reads every published event and writes it back as the same bytes" \_ -> do
-            published <- fileLines eventsPath
-            length published `shouldSatisfy` (> 150)
-            for_ published \line -> do
-                event <- expectRight "the event" (eitherDecodeStrict line)
-                decoded <- expectRight (BC.unpack line) (bodyWithEvent event >>= decodeTxBody)
-                reencoded <-
-                    expectRight
-                        "the encoded event"
-                        (encodeTxBody (const Nothing) (uuidOf 1) (Epoch 1) (bodyHeader decoded) (bodyEvents decoded))
-                -- 固定した行と、いまの符号化
-                Right reencoded `shouldBe` bodyWithEvent event
-                LBS.toStrict (canonicalJson event) `shouldBe` line
-        it "publishes an example of every kind of event" \_ -> do
-            published <- fileLines eventsPath
-            current <- currentSamples
-            let
-                tags = [tag | line <- published, Right event <- [eitherDecodeStrict line], Just tag <- [eventTag event]]
-            tags `shouldBe` Map.keys (Map.fromList [(t, ()) | t <- tags])
-            tags `shouldBe` Map.keys current
-        it "publishes every type, constructor and field an event can hold" \_ -> do
-            published <- fileLines schemaPath
-            current <- schemaLines
-            length published `shouldSatisfy` (> 300)
-            published `shouldBe` current
-
-    describe "DR-041 DR-050 DR-051 署名と暗号化の例" $ beforeAll prepareVectors do
-        it "opens the signed transaction, its values and its digest" \_ -> do
-            v <- vectors
-            (sealed, body) <- openVector v "tx"
-            sealedCount sealed `shouldSatisfy` (> 0)
-            digestHex (sha256 (LBS.toStrict (canonicalJson (signedBody sealed))) :: TxDigest)
-                `shouldBeText` textAt "tx.txDigest" v
-            decoded <- expectRight "the transaction" (decodeTxBody body)
-            bodyEvents decoded `shouldSatisfy` (not . null)
-        it "opens the merge, which carries no signature, and the attestation that names its digest" \_ -> do
-            v <- vectors
-            (_, body) <- openVector v "mergeTx"
-            (_, attested) <- openVector v "attestation"
-            merge <- expectRight "the merge" (decodeTxBody body)
-            attestation <- expectRight "the attestation" (decodeMergeAttestation attested)
-            attestedMerge attestation `shouldBe` txId (bodyHeader merge)
-            digestHex (attestedDigest attestation) `shouldBeText` textAt "mergeTx.txDigest" v
-        it "opens the manifest and derives its hash" \_ -> do
-            v <- vectors
-            (_, body) <- openVector v "manifest"
-            repository <- expectJust "the repository" . UUID.fromText =<< textAt "repository" v
-            manifest <- expectRight "the manifest" (decodeManifest (Id repository) body)
-            digestHex (hashOf (Id repository) manifest) `shouldBeText` textAt "manifest.manifestHash" v
-        it "signs the same body to the same bytes" \_ -> do
-            v <- vectors
-            CryptoPassed secret <- Ed.secretKey <$> (textAt "signingSeed" v >>= unhex @ByteString)
-            hex (Ed.toPublic secret) `shouldBeText` textAt "signingPublic" v
-            wrapped <- textAt "keyEnvelope.object" v
-            keyEnvelope <-
-                expectRight "the key envelope" (eitherDecodeStrict (TE.encodeUtf8 wrapped) >>= decodeKeyEnvelope)
-            signBody secret "KeyEnvelope" (envelopeBody keyEnvelope)
-                `shouldBe` Right (envelopeSignature keyEnvelope)
-        it "NFR-SEC-010 unwraps the distributed key with the recipient's private key" \_ -> do
-            v <- vectors
-            wrapped <- textAt "keyEnvelope.object" v
-            e <-
-                expectRight "the key envelope" (eitherDecodeStrict (TE.encodeUtf8 wrapped) >>= decodeKeyEnvelope)
-            CryptoPassed private <-
-                X25519.secretKey <$> (textAt "keyEnvelope.recipientPrivate" v >>= unhex @ByteString)
-            let
-                Id recipient = envelopeRecipient e
-                target = WrapTarget (envelopeRepository e) (envelopePurpose e) (envelopeVersion e) recipient
-            unwrapped <- expectRight "the key" (unwrapKey private target (envelopeWrapped e))
-            hex unwrapped `shouldBeText` textAt "keyEnvelope.unwrapped" v
-        it "9.8.5 opens the recovery package with the recovery code" \_ -> do
-            v <- vectors
-            repository <- expectJust "the repository" . UUID.fromText =<< textAt "repository" v
-            code <-
-                expectRight "the code" . readRecoveryCode . TE.encodeUtf8 =<< textAt "recoveryPackage.code" v
-            package <- textAt "recoveryPackage.package" v >>= unhex
-            keys <- memoryKeyStore
-            recoverKeys keys repository (uuidOf 30) code package `shouldReturn` Right ()
-            for_ [(RootKey, "root"), (DataKey 1, "dek"), (EvidenceKey 1, "eek")] \(slot, name) -> do
-                key <-
-                    readKey keys repository (uuidOf 30) slot >>= either (fail . show) (expectJust "the recovered key")
-                hex key `shouldBeText` textAt ("recoveryPackage." <> name) v
-        it "DR-043 rejects an unknown or missing field in every object" \_ -> do
-            v <- vectors
-            repository <- expectJust "the repository" . UUID.fromText =<< textAt "repository" v
-            wrapped <-
-                textAt "keyEnvelope.object" v
-                    >>= expectRight "the key envelope" . eitherDecodeStrict . TE.encodeUtf8
-            manifest <- snd <$> openVector v "manifest"
-            attestation <- snd <$> openVector v "attestation"
-            let
-                accepted decode value = [place | (place, changed) <- fieldMutations value, Right _ <- [decode changed]]
-            length (fieldMutations manifest) `shouldSatisfy` (> 10)
-            accepted (fmap (const ()) . decodeManifest (Id repository)) manifest `shouldBe` []
-            accepted (fmap (const ()) . decodeMergeAttestation) attestation `shouldBe` []
-            accepted (fmap (const ()) . decodeKeyEnvelope) wrapped `shouldBe` []
-    where
-        prepareEvents = do
-            update <- writing
-            when update do
-                published <- fileLines eventsPath
-                current <- currentSamples
-                let
-                    kept =
-                        Map.fromList
-                            [ (tag, line)
-                            | line <- published
-                            , Right event <- [eitherDecodeStrict line]
-                            , Just tag <- [eventTag event]
-                            ]
-                BS.writeFile eventsPath (BC.unlines (Map.elems (Map.union kept current)))
-                schemaLines >>= BS.writeFile schemaPath . BC.unlines
-        prepareVectors = do
-            update <- writing
-            exists <- doesFileExist vectorsPath
-            when (update && not exists) (newVectors >>= LBS.writeFile vectorsPath . pretty)
-        pretty = (<> "\n") . canonicalJson
