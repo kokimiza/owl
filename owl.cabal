@@ -282,6 +282,12 @@ library
         Query.Forecast.Metric
         Query.Forecast.Validation
         Query.AdvancedForecast
+        Query.AdvancedForecast.Transition
+        Query.AdvancedForecast.PartialPayment
+        Query.AdvancedForecast.Hierarchical
+        Query.AdvancedForecast.Bsts
+        Query.AdvancedForecast.CompoundPoisson
+        Query.AdvancedForecast.Quantile
         Query.ApportionmentView
         Query.BudgetVarianceView
         Query.AllocationView
