@@ -963,6 +963,11 @@ library
         Interface.View.Name
         Interface.View.Theme
         Interface.View.Retro
+        Interface.View.Retro.Text
+        Interface.View.Retro.Frame
+        Interface.View.Retro.Progress
+        Interface.View.Retro.Chart
+        Interface.View.Retro.Table
         Interface.Catalog.Retro
         Interface.View.Actor.Phone
         Interface.View.Notice
