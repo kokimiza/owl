@@ -13,7 +13,6 @@ module Query.FinancialView
     , AccountBalanceRow (..)
     , trialBalance
     , allAccountBalances
-    , financialStatementRows
     , LedgerRow (..)
     , generalLedger
     , SubledgerRow (..)
@@ -405,22 +404,6 @@ allAccountBalances asOf state =
     sortOn
         (\r -> (balanceType r, balanceCode r))
         [balanceRowOf state totals account | account <- findAllAccounts (bookChart state)]
-    where
-        totals = accountTotals asOf state
-
-
--- | 貸借対照表・損益計算書の行：指定した要素の科目（集計科目を含む、残高のある行と要素行）。
-financialStatementRows :: [AccountType] -> Day -> BookState -> [AccountBalanceRow]
-financialStatementRows types asOf state =
-    sortOn
-        (\r -> (balanceType r, balanceCode r))
-        [ row
-        | account <- findAllAccounts (bookChart state)
-        , accountType account `elem` types
-        , let
-            row = balanceRowOf state totals account
-        , balanceDebit row /= 0 || balanceCredit row /= 0 || balanceDepth row == 0
-        ]
     where
         totals = accountTotals asOf state
 

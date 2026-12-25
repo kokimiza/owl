@@ -167,6 +167,15 @@
       "text": "要確認"
     }
   },
+  "since": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "{day} から"
+  },
+  "noFiscalYear": {
+    "text": "今日の日付が属する会計年度がないので、この表は作れません。"
+  },
   "asOf": {
     "$params": {
       "day": "Text"

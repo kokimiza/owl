@@ -5,12 +5,16 @@
 module Query.StatementTable
     ( StatementRow (..)
     , statementTable
+    , StandingStatement (..)
+    , standingStatement
     )
 where
 
 import Data.Text (Text)
+import Data.Time.Calendar (Day)
 
 import Domain.Book
+import Domain.Book.Account (AccountId)
 import Domain.Book.Context (bookPoliciesDuring)
 import Domain.Period.FiscalYear (findFirstDay)
 import Domain.Reporting
@@ -27,8 +31,32 @@ data StatementRow = StatementRow {
     , statementDebit :: Integer
     , statementCredit :: Integer
     , statementAmount :: Integer
+    , statementAccount :: Maybe AccountId
+    -- ^ 科目の行なら科目。導出した行（繰越利益など）は 'Nothing'
     }
     deriving stock (Eq, Show)
+
+
+-- | ある日の時点の報告の表と、その範囲。
+data StandingStatement = StandingStatement {
+    standingStatementRange :: ReportRange
+    , standingStatementRows :: [StatementRow]
+    -- ^ 金額のある行と、最上位の行
+    }
+    deriving stock (Eq, Show)
+
+
+-- | @day@ の時点の、確定済みの仕訳による報告。会計年度の外の日なら 'Nothing'。
+standingStatement :: ReportKind -> Day -> BookState -> Maybe StandingStatement
+standingStatement kind day state = do
+    range <- standingRange kind day (bookYears state)
+    (rows, _) <- either (const Nothing) Just (statementTable kind range PostedOnly state)
+    pure (StandingStatement range (filter isShown rows))
+    where
+        isShown row =
+            statementDepth row == 0
+                || statementDebit row /= 0
+                || statementCredit row /= 0
 
 
 -- | 表の行と、期間に適用した方針。帳簿に記録がなければ、時点が定まらないので失敗とする。
@@ -57,4 +85,5 @@ statementTable kind range basis state = case bookHead state of
                 (minor (figureDebit f))
                 (minor (figureCredit f))
                 (minor (figureAmount f))
+                (figureAccount f)
                 : concatMap (rowsOf (depth + 1)) (figureChildren f)

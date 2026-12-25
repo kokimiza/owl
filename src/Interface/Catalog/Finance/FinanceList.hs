@@ -38,7 +38,10 @@ data FinanceText
       AsOfText Text
     | -- | 集計した日と、それより後の転記済みの仕訳の数
       AsOfExcluding Text Int
+    | -- | 集計を始めた日
+      SinceText Text
     | EmptyText
+    | NoFiscalYearText
     | DetailTitle
     | NoValue
     | JoinedSeparator
@@ -65,7 +68,9 @@ financeText lang = \case
     TrialSummary n d c -> trialSummary locale n d c
     AsOfText day -> asOf locale day
     AsOfExcluding day n -> asOfExcluding locale n day
+    SinceText day -> since locale day
     EmptyText -> empty locale
+    NoFiscalYearText -> noFiscalYear locale
     DetailTitle -> detailTitle locale
     NoValue -> noValue locale
     JoinedSeparator -> joinedSeparator locale
@@ -222,7 +227,7 @@ financeColumns lang = \case
         statementHeader =
             [ columnCode locale
             , columnAccount locale
-            , columnPresentation locale
-            , columnNormalSide locale
+            , columnDebit locale
+            , columnCredit locale
             , columnBalance locale
             ]

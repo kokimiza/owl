@@ -10,7 +10,11 @@ module Interface.Presenter.Finance.FinanceList
     )
 where
 
-import Data.Maybe (fromMaybe)
+import Data.Maybe
+    ( fromMaybe
+    , isJust
+    , isNothing
+    )
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
@@ -18,8 +22,9 @@ import Data.Text qualified as T
 
 import Application.Port.Resolve.Reference (displayEntryIn, displayEvidenceIn)
 import Domain.Book (BookState, bookChart, bookEvidence, bookLedger)
-import Domain.Book.Account (AccountType (..), accountId, findAccountByCode)
-import Domain.Reporting (ReportRange (..))
+import Domain.Book.Account (accountId, code, findAccount, findAccountByCode)
+import Domain.Reporting (ReportKind (..), ReportRange (..))
+import Domain.Shared.DateRange (rangeStart)
 import Domain.Shared.Ref (EntityRef (..))
 import Interface.Catalog.Finance.FinanceList
 import Interface.Catalog.Journal.JournalList (groupDigits)
@@ -30,6 +35,7 @@ import Interface.Controller.Finance.FinanceList (FinanceTab (..))
 import Interface.Controller.Keys (keyHints)
 import Interface.Presenter.Traceability.Explain (ExplainSubject (..))
 import Query.FinancialView
+import Query.StatementTable (StandingStatement (..), StatementRow (..), standingStatement)
 import Query.Traceability (NodeRef (EntityNode))
 
 
@@ -65,14 +71,20 @@ presentFinance lang today tab query state =
         (financeColumns lang tab)
         summary
         rows
-        (say EmptyText)
+        (say (if isJust kind && isNothing statement then NoFiscalYearText else EmptyText))
         (hintParts (keyHints (financeKeys lang)))
         (say DetailTitle)
     where
         say = financeText lang
-        allRows = rowsFor lang today tab state
+        kind = statementKindOf tab
+        statement = kind >>= \k -> standingStatement k today state
+        since =
+            [ say (SinceText (T.show (rangeStart range)))
+            | Just (StandingStatement (During range) _) <- [statement]
+            ]
+        allRows = maybe (rowsFor lang today tab state) (const (foldMap (statementRows lang state) statement)) kind
         rows = filter (matches query) allRows
-        summary = T.intercalate (say JoinedSeparator) (counts : [asOf | isAsOfTab tab])
+        summary = T.intercalate (say JoinedSeparator) (counts : since <> [asOf | isAsOfTab tab])
         -- 先の日付の記録は集計に入らないので、時点と、入っていない仕訳の数を示す
         asOf = say case countPostedAfter today state of
             0 -> AsOfText (T.show today)
@@ -91,6 +103,38 @@ presentFinance lang today tab query state =
             | otherwise =
                 T.toCaseFold (T.strip q)
                     `T.isInfixOf` T.toCaseFold (T.unwords (financeCells row <> financeDetail row))
+
+
+-- | 財務諸表のタブが示す報告。
+statementKindOf :: FinanceTab -> Maybe ReportKind
+statementKindOf = \case
+    BalanceSheetTab -> Just BalanceSheet
+    ProfitLossTab -> Just IncomeStatement
+    _ -> Nothing
+
+
+-- | 財務諸表の行。科目の行は、同じ範囲の構成要素をたどる。導出した行（繰越利益など）には、たどる先がない。
+statementRows :: Language -> BookState -> StandingStatement -> [FinanceRow]
+statementRows lang state statement = map rowOf (standingStatementRows statement)
+    where
+        rowOf row =
+            FinanceRow
+                cells
+                cells
+                Nothing
+                (flip BalanceSubject (standingStatementRange statement) <$> statementAccount row)
+            where
+                cells =
+                    [ maybe (financeText lang NoValue) code (statementAccount row >>= (`findAccount` bookChart state))
+                    , indented (statementDepth row) (statementLabel row)
+                    , groupDigits (statementDebit row)
+                    , groupDigits (statementCredit row)
+                    , groupDigits (statementAmount row)
+                    ]
+
+
+indented :: Int -> Text -> Text
+indented depth value = T.replicate (2 * depth) spaceText <> value
 
 
 -- | 集計する日までの記録だけを示すタブ（残りはすべての記録を示す）。
@@ -158,10 +202,8 @@ rowsFor lang today tab state = case tab of
             ]
         | r <- subledger state
         ]
-    BalanceSheetTab ->
-        map statementRow (financialStatementRows [Asset, Liability, Equity] today state)
-    ProfitLossTab ->
-        map statementRow (financialStatementRows [Income, Expense] today state)
+    BalanceSheetTab -> []
+    ProfitLossTab -> []
     PendingTab ->
         [ FinanceRow
             [ say (PendingKindName (pendingKind r))
@@ -261,7 +303,7 @@ rowsFor lang today tab state = case tab of
             balanceOf
                 r
                 [ balanceCode r
-                , indent (balanceDepth r) (balanceName r)
+                , indented (balanceDepth r) (balanceName r)
                 , if T.null (balancePresentation r)
                     then say (ElementName (balanceType r))
                     else balancePresentation r
@@ -270,16 +312,4 @@ rowsFor lang today tab state = case tab of
                 , groupDigits (balanceCredit r)
                 , groupDigits (balanceAmount r)
                 ]
-        statementRow r =
-            balanceOf
-                r
-                [ balanceCode r
-                , indent (balanceDepth r) (balanceName r)
-                , if T.null (balancePresentation r)
-                    then say (ElementName (balanceType r))
-                    else balancePresentation r
-                , say (SideName (balanceNormalSide r))
-                , groupDigits (balanceAmount r)
-                ]
-        indent depth value = T.replicate (2 * depth) spaceText <> value
         statusText status = say (EvidenceStatusName status)

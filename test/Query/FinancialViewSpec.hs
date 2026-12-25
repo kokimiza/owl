@@ -19,7 +19,7 @@ import Application.Port.Transaction.RecordTransaction
     ( RecordTransactionRequest (..)
     , RecordTransactionResponse (..)
     )
-import Domain.Book.Account (AccountType (..), Side (..))
+import Domain.Book.Account (Side (..))
 import Query.FinancialView
 import Support.AppFixtures
 
@@ -62,13 +62,11 @@ spec = describe "financialView" $ do
             state = committedState c
         map ledgerRunningBalance (generalLedger state) `shouldContain` [100000]
         map subledgerLabel (subledger state) `shouldContain` ["機材商事"]
-    it "BSとPLが要素別に分かれ、月次ダッシュボードと未処理・監査が導出できる" $ do
+    it "月次ダッシュボードと未処理・監査が導出できる" $ do
         c <- expectCommitted . (\s -> recordTransaction (envOn 2) s purchase) =<< bookCreated
         let
             state = committedState c
             day = fromGregorian 2027 2 28
-        map balanceType (financialStatementRows [Asset, Liability, Equity] day state)
-            `shouldSatisfy` all (`elem` [Asset, Liability, Equity])
         dashboardPayables (monthlyDashboard day state) `shouldBe` 100000
         map pendingKind (pendingItems day state) `shouldContain` [PendingEvidence]
         map auditKind (auditRows state) `shouldContain` [AuditPosted]

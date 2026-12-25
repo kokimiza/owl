@@ -167,6 +167,15 @@
       "text": "Needs review"
     }
   },
+  "since": {
+    "$params": {
+      "day": "Text"
+    },
+    "text": "from {day}"
+  },
+  "noFiscalYear": {
+    "text": "Today is not in any fiscal year of this book, so the statement cannot be made."
+  },
   "asOf": {
     "$params": {
       "day": "Text"
