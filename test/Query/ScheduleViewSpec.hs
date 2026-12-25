@@ -9,6 +9,7 @@ import Test.Hspec
 
 import Data.Map.Strict qualified as Map
 
+import Domain.Contract (RecordedAmendment (..))
 import Domain.Contract.Schedule
 import Domain.Contract.Settlement
 import Domain.Shared.Money (Money (..), RoundingMethod (..))
@@ -68,6 +69,23 @@ spec = describe "6.34.5 返済の予定" $ do
             broken = view {viewLines = Left []}
         totalPrincipalDue Lent [view, borrowed, view, broken] `shouldBe` Just (yen 1700000, yen 300000)
         totalPrincipalDue Borrowed [view, broken] `shouldBe` Nothing
+    it "PS3 marks a change of terms on the one payment it first affects, the day it falls due included" $ do
+        view <- loanAt (day 2027 12 31) Nothing
+        let
+            markedDays v = [dueOn l | l <- either (const []) id (viewLines v), Map.member (lineKey l) (amendmentsByLine v)]
+            movedTo on =
+                view {
+                    viewAmendments =
+                        [ change {viewAmendment = recorded {recordedAmendment = TermsAmended on changed}}
+                        | change <- viewAmendments view
+                        , let
+                            recorded = viewAmendment change
+                        , TermsAmended _ changed <- [recordedAmendment recorded]
+                        ]
+                    }
+        -- 2027-03-01 の利率の変更は、次に期日の来る 3 月末の回だけに付く
+        markedDays view `shouldBe` [day 2027 3 31]
+        markedDays (movedTo (day 2027 2 28)) `shouldBe` [day 2027 2 28]
     it "PS3 as of a past day, uses only the changes in effect by then" $ do
         now <- loanAt (day 2027 12 31) Nothing
         length (viewAmendments now) `shouldBe` 2

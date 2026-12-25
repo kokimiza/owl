@@ -22,9 +22,11 @@ import Application.Port.Transaction.RecordTransaction
     )
 import Domain.Book (bookChart)
 import Domain.Book.Account (Side (..))
+import Domain.Management.Tags (LineTax (..))
 import Domain.Reporting (ReportBasis (..))
 import Domain.Shared.DateRange (mkDateRange)
 import Query.FinancialView
+import Query.FinancialView.JournalBook (representativeTaxes)
 import Support.AppFixtures
 
 import Domain.Policy qualified as Policy
@@ -165,5 +167,14 @@ spec = describe "financialView" $ do
             openOn day = map clearingRemaining (openItemRows day (committedState r))
         openOn (fromGregorian 2027 3 9) `shouldBe` [100000]
         openOn (fromGregorian 2027 3 10) `shouldBe` []
+    it
+        "FR-TAX-001 stands for an entry with every taxable treatment once, or with one treatment that has no rate"
+        $ do
+            let
+                tax treatment = LineTax treatment True Nothing
+            representativeTaxes (map tax [NotSubjectToTax, Taxable10, Taxable8, Taxable10])
+                `shouldBe` map tax [Taxable10, Taxable8]
+            representativeTaxes (map tax [NonTaxable, NotSubjectToTax]) `shouldBe` [tax NonTaxable]
+            representativeTaxes [] `shouldBe` []
     it "税区分は明細の属性として保持できる" $
         taxRateOf Taxable10 `shouldBe` Just (1 / 10)

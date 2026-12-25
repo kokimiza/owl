@@ -7,6 +7,7 @@ module Query.FinancialView.JournalBook
     , journalBookIn
     , filterJournalBook
     , journalTotals
+    , representativeTaxes
     )
 where
 
