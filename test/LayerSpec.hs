@@ -79,6 +79,18 @@ aggregates =
     , ("Domain.Ledger.JournalEntry", [])
     , ("Domain.Management", ["Domain.Management.Tags"])
     , ("Domain.Membership", [])
+    ,
+        ( "Domain.Preservation"
+        ,
+            [ "Domain.Preservation.Classification"
+            , "Domain.Preservation.Compliance"
+            , "Domain.Preservation.Measure"
+            , "Domain.Preservation.Obligation"
+            , "Domain.Preservation.Practice"
+            , "Domain.Preservation.Reassessment"
+            , "Domain.Preservation.Retention"
+            ]
+        )
     , ("Domain.Reconciliation", [])
     , ("Domain.Tax", ["Domain.Tax.Registration", "Domain.Tax.Measures"])
     ]

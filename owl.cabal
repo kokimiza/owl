@@ -181,6 +181,12 @@ library
         Domain.Storage.Provider
         Domain.Storage.Discovery
         Domain.Preservation
+        Domain.Preservation.Error
+        Domain.Preservation.State
+        Domain.Preservation.Context
+        Domain.Preservation.RetentionService
+        Domain.Preservation.ObligationService
+        Domain.Preservation.AssessmentService
         Domain.Preservation.Retention
         Domain.Preservation.Classification
         Domain.Preservation.Compliance

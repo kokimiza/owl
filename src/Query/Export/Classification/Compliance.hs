@@ -260,7 +260,7 @@ complianceFields =
         , "SearchFunction"
         ]
     , shown
-        "Domain.Preservation.PreservationState"
+        "Domain.Preservation.State.PreservationState"
         [ "assessments"
         , "assessmentsByEvidence"
         , "classifications"
