@@ -115,6 +115,12 @@ library
         Domain.Book.References
         Domain.Book.Command
         Domain.Book.Context
+        Domain.Book.Context.Period
+        Domain.Book.Context.Tax
+        Domain.Book.Context.Evidence
+        Domain.Book.Context.Assessment
+        Domain.Book.Context.Reconciliation
+        Domain.Book.Context.Agreement
         Domain.Book.Merge
         Domain.Book.Merge.Conflict
         Domain.Book.Merge.Identity
