@@ -692,5 +692,94 @@
       "day": "Text"
     },
     "text": "interest through {day}"
+  },
+  "notWholeCalendarMonths": {
+    "what": {
+      "text": "The period does not run from the first day of a month to the last day of a month."
+    },
+    "why": {
+      "text": "Allocating by calendar month gives each month the same share, so every month must be whole."
+    },
+    "fix": {
+      "text": "For a period that starts inside a month, use --by month-from-start or month-from-next. Otherwise use --by day."
+    }
+  },
+  "notWholeContractMonths": {
+    "what": {
+      "text": "The period is not a whole number of months."
+    },
+    "why": {
+      "text": "Allocating by month needs a period such as 15 June to 14 June of the next year."
+    },
+    "fix": {
+      "text": "Check the last day of the period, or use --by day."
+    }
+  },
+  "startsOnFirstOfMonth": {
+    "what": {
+      "text": "The period starts on the first day of a month."
+    },
+    "why": {
+      "text": "The choice of the first month only matters for a period that starts inside a month."
+    },
+    "fix": {
+      "text": "Use --by month."
+    }
+  },
+  "noSuchApportionment": {
+    "what": {
+      "$params": {
+        "number": "Int"
+      },
+      "text": "This contract has no allocation {number}."
+    },
+    "why": {
+      "text": "Allocations are numbered from 1 in each contract."
+    },
+    "fix": {
+      "text": "See the numbers with owl schedule apportionment ID."
+    }
+  },
+  "apportionmentNotRunning": {
+    "what": {
+      "$params": {
+        "number": "Int"
+      },
+      "text": "Allocation {number} has already ended or been cancelled."
+    },
+    "why": {
+      "text": "A record is never changed after it has ended."
+    },
+    "fix": {
+      "text": "If the record itself was wrong, cancel it and record a new one."
+    }
+  },
+  "endOutsidePeriod": {
+    "what": {
+      "$params": {
+        "date": "Text"
+      },
+      "text": "{date} is outside the period of the allocation."
+    },
+    "why": {
+      "text": "An allocation can end early only on a day inside its period."
+    },
+    "fix": {
+      "text": "Give the first day without the service."
+    }
+  },
+  "invalidRefund": {
+    "what": {
+      "$params": {
+        "amount": "Text"
+      },
+      "text": "The refund of {amount} is negative or more than the total."
+    },
+    "why": {
+      "text": "No more than the total can come back."
+    },
+    "fix": {
+      "text": "Give the refund itself, or 0 if there was none. Record interest or penalties as separate entries."
+    }
   }
 }

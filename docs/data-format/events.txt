@@ -79,6 +79,12 @@ Answer.No Reason
 Answer.Undetermined Reason
 Answer.Yes Reason
 Applicability.Applicability {forTaxpayers : [TaxpayerType], forDocuments : [DocumentKind], forAcquisitions : [AcquisitionMethod], forConsumptionTax : Maybe ConsumptionTaxStatus}
+ApportionmentBasis.ByCalendarMonth
+ApportionmentBasis.ByContractMonth FirstMonth
+ApportionmentBasis.ByDay
+ApportionmentSide.PaidInAdvance
+ApportionmentSide.ReceivedInAdvance
+ApportionmentTerms.ApportionmentTerms {apportionmentSide : ApportionmentSide, apportionedTotal : Positive, servicePeriod : DateRange, apportionmentBasis : ApportionmentBasis, apportionmentRounding : RoundingMethod}
 ApprovalPolicy.ApprovalOptional
 ApprovalPolicy.ApprovalRequired
 Assessment.Assessment Id 'KAssessment, AssessmentContent, Reason, [StandardRef], Actor, Day, Maybe PolicyRef, AssessmentStatus
@@ -183,6 +189,9 @@ ConsumptionTaxMethod.SpecialThreeTenths
 ConsumptionTaxMethod.SpecialTwoTenths
 ConsumptionTaxStatus.ExemptBusiness
 ConsumptionTaxStatus.TaxableBusiness
+ContractEvent.AmountApportioned Id 'KContract, Int, ApportionmentTerms
+ContractEvent.ApportionmentCancelled Id 'KContract, Int, Reason
+ContractEvent.ApportionmentEnded Id 'KContract, Int, Day, Money, Reason
 ContractEvent.ContractChanged Id 'KContract, ContractInput, Reason
 ContractEvent.ContractEvidenceLinked Id 'KContract, Id 'KEvidence, Reason
 ContractEvent.ContractEvidenceUnlinked Id 'KContract, Id 'KEvidence, Reason
@@ -462,6 +471,8 @@ Finding.Finding [EntityRef]
 Finding.Satisfied Requirement
 Finding.Undetermined Requirement, Problem
 Finding.Unsatisfied Requirement, Problem
+FirstMonth.CountFirstMonth
+FirstMonth.SkipFirstMonth
 FiscalYear.FiscalYear {fiscalYearId : FiscalYearId, yearStart : Day, yearEnd : Day, periods : NonEmpty Period}
 FiscalYearChangeInput.FiscalYearChangeInput {changeFiscalYear : FiscalYearId, changeDecidedOn : Day, changeReason : Text}
 FiscalYearId.FiscalYearId Text

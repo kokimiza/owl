@@ -505,5 +505,14 @@
   },
   "settlementWithdrawn": {
     "text": "予定の回と仕訳の対応付けを取消"
+  },
+  "amountApportioned": {
+    "text": "期間配分を登録"
+  },
+  "apportionmentEnded": {
+    "text": "期間配分を途中で終了"
+  },
+  "apportionmentCancelled": {
+    "text": "期間配分を取消"
   }
 }

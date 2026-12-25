@@ -71,11 +71,14 @@ import Application.Command.Compliance.RecordInspectionExport (recordInspectionEx
 import Application.Command.Contract.AccrueInterest (accrueInterest)
 import Application.Command.Contract.AgreeTerms (agreeTerms)
 import Application.Command.Contract.AmendTerms (amendTerms)
+import Application.Command.Contract.ApportionAmount (apportionAmount)
 import Application.Command.Contract.ChangeContract (changeContract)
+import Application.Command.Contract.EndApportionment (endApportionment)
 import Application.Command.Contract.LinkContractEvidence (linkContractEvidence)
 import Application.Command.Contract.MatchPayment (matchPayment)
 import Application.Command.Contract.RecordPrepayment (recordPrepayment)
 import Application.Command.Contract.RegisterContract (registerContract)
+import Application.Command.Contract.RetractApportionment (retractApportionment)
 import Application.Command.Contract.SettlePayment (settlePayment)
 import Application.Command.Contract.TerminateContract (terminateContract)
 import Application.Command.Contract.UnlinkContractEvidence (unlinkContractEvidence)
@@ -185,12 +188,15 @@ import Application.Port.Compliance.RecordInspectionExport (InspectionRequest (..
 import Application.Port.Contract.AccrueInterest (AccrueInterestRequest (..))
 import Application.Port.Contract.AgreeTerms
 import Application.Port.Contract.AmendTerms
+import Application.Port.Contract.ApportionAmount
 import Application.Port.Contract.ChangeContract
+import Application.Port.Contract.EndApportionment
 import Application.Port.Contract.Input (ContractContentInput (..))
 import Application.Port.Contract.LinkContractEvidence
 import Application.Port.Contract.MatchPayment (MatchPaymentRequest (..))
 import Application.Port.Contract.RecordPrepayment
 import Application.Port.Contract.RegisterContract
+import Application.Port.Contract.RetractApportionment
 import Application.Port.Contract.SettlePayment
     ( AmountPaid (..)
     , SettlePaymentRequest (..)
@@ -324,6 +330,7 @@ import Domain.Book
 import Domain.Book.Account (Side (..))
 import Domain.Closing (ClosingError (..))
 import Domain.Contract
+import Domain.Contract.Apportionment (ApportionmentBasis (..), ApportionmentSide (..))
 import Domain.Contract.Schedule
     ( LineKey (..)
     , PrepaymentInterest (..)
@@ -372,7 +379,7 @@ import Domain.Shared.DateRange (mkDateRange)
 import Domain.Shared.Digest (sha256)
 import Domain.Shared.Epoch (Epoch)
 import Domain.Shared.Id (Id (..))
-import Domain.Shared.Money (Currency (JPY), Money (..), mkPositive)
+import Domain.Shared.Money (Currency (JPY), Money (..), RoundingMethod (Down, Up), mkPositive)
 import Domain.Shared.Reason (mkReason)
 import Domain.Shared.Ref (EntityRef (..))
 import Domain.Taxpayer (PeriodProfile (..))
@@ -647,6 +654,33 @@ richHistory = recording \r -> do
             e
             s
             (TerminateContractRequest lease (fromGregorian 2027 12 31) "移転のため解約")
+
+    -- 前払の期間配分（登録・途中の解約・取消）
+    let
+        premium =
+            ApportionAmountRequest
+                lease
+                PaidInAdvance
+                120000
+                (fromGregorian 2027 4 1)
+                (fromGregorian 2028 3 31)
+                ByCalendarMonth
+                Down
+    _ <- commit r "apportion amount" \e s -> apportionAmount e s premium
+    _ <- commit r "end apportionment" \e s ->
+        endApportionment e s (EndApportionmentRequest lease 1 (fromGregorian 2027 12 31) 25000 "移転のため解約")
+    _ <- commit r "apportion again" \e s ->
+        apportionAmount
+            e
+            s
+            premium {
+                aaSide = ReceivedInAdvance
+                , aaTo = fromGregorian 2027 4 20
+                , aaBasis = ByDay
+                , aaRounding = Up
+                }
+    _ <- commit r "retract apportionment" \e s ->
+        retractApportionment e s (RetractApportionmentRequest lease 2 "二重に登録")
 
     -- 貸付の条件（登録・変更・繰上返済）
     loan <-

@@ -116,7 +116,7 @@ presentFailure lang labels =
                     Right
                     (contextExplanation other <|> ruleExplanation lang (errorName other))
         contextExplanation = \case
-            BookContractError e -> contractExplanation lang ruleName ruleName ruleName e
+            BookContractError e -> contractExplanation lang ruleName ruleName ruleName ruleName e
             BookDecisionError e -> decisionExplanation lang labels (ruleName e) e
             BookTaxError e -> taxExplanation lang (ruleName e) e
             BookTaxpayerError e@(Taxpayer.UnknownCondition c) -> unknownConditionExplanation lang (ruleName e) c

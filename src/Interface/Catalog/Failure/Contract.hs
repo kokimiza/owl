@@ -11,6 +11,7 @@ import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, s
 import Data.Text qualified as T
 
 import Domain.Contract (ContractError (..))
+import Domain.Contract.Apportionment (ApportionmentError (..))
 import Domain.Contract.Purpose (SettlementPurpose (..))
 import Domain.Contract.Schedule (LineKey (..), ScheduleError (..), ScheduleItem (..))
 import Domain.Contract.Settlement (SettlementError (..))
@@ -37,15 +38,17 @@ contractExplanation
     -> (ContractError -> Text)
     -> (ScheduleError -> Text)
     -> (SettlementError -> Text)
+    -> (ApportionmentError -> Text)
     -> ContractError
     -> Maybe Explanation
-contractExplanation lang nameOf scheduleNameOf settlementNameOf problem =
+contractExplanation lang nameOf scheduleNameOf settlementNameOf apportionmentNameOf problem =
     (\(code, _) -> Explanation code what why fix) <$> findRuleCode name
     where
         (what, why, fix) = contractText lang problem
         name = case problem of
             TermsRejected e -> scheduleNameOf e
             SettlementRejected e -> settlementNameOf e
+            ApportionmentRejected e -> apportionmentNameOf e
             _ -> nameOf problem
 
 
@@ -104,6 +107,7 @@ contractText lang = \case
         )
     TermsRejected e -> scheduleText lang e
     SettlementRejected e -> settlementText lang e
+    ApportionmentRejected e -> apportionmentText lang e
     where
         locale = localeOf lang
 
@@ -176,6 +180,34 @@ lineText lang = \case
     Installment n -> installmentNumber locale n
     OpeningInterest -> paymentAtStart locale
     PrepaymentLine _ -> prepaymentNumber locale
+    where
+        locale = localeOf lang
+
+
+apportionmentText :: Language -> ApportionmentError -> (Text, Text, Text)
+apportionmentText lang = \case
+    NotWholeCalendarMonths ->
+        ( notWholeCalendarMonthsWhat locale
+        , notWholeCalendarMonthsWhy locale
+        , notWholeCalendarMonthsFix locale
+        )
+    NotWholeContractMonths ->
+        ( notWholeContractMonthsWhat locale
+        , notWholeContractMonthsWhy locale
+        , notWholeContractMonthsFix locale
+        )
+    StartsOnFirstOfMonth ->
+        (startsOnFirstOfMonthWhat locale, startsOnFirstOfMonthWhy locale, startsOnFirstOfMonthFix locale)
+    NoSuchApportionment n -> (noSuchApportionmentWhat locale n, noSuchApportionmentWhy locale, noSuchApportionmentFix locale)
+    ApportionmentNotRunning n ->
+        ( apportionmentNotRunningWhat locale n
+        , apportionmentNotRunningWhy locale
+        , apportionmentNotRunningFix locale
+        )
+    EndOutsidePeriod day ->
+        (endOutsidePeriodWhat locale (T.show day), endOutsidePeriodWhy locale, endOutsidePeriodFix locale)
+    InvalidRefund amount ->
+        (invalidRefundWhat locale (moneyText lang amount), invalidRefundWhy locale, invalidRefundFix locale)
     where
         locale = localeOf lang
 

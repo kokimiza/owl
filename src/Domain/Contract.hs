@@ -23,6 +23,8 @@ module Domain.Contract
     , terminatedOn
     , contractTerms
     , contractSettlements
+    , contractApportionments
+    , nextApportionmentNumber
     , AgreedTerms (..)
     , RecordedAmendment (..)
     , contractSchedule
@@ -59,11 +61,13 @@ import GHC.Generics (Generic)
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
+import Domain.Contract.Apportionment
 import Domain.Contract.Schedule
 import Domain.Contract.Settlement
 import Domain.Evidence (EvidenceId)
 import Domain.LegalRule.Ref (LegalRuleRef)
 import Domain.Master.Counterparty (CounterpartyId)
+import Domain.Shared.DateRange (rangeStart)
 import Domain.Shared.Id
 import Domain.Shared.Money (Money (..))
 import Domain.Shared.Reason (Reason)
@@ -139,6 +143,8 @@ data Contract = Contract {
     , contractTerms :: Maybe AgreedTerms
     , contractSettlements :: [Settlement]
     -- ^ 予定の回と仕訳の対応付け（記録した順。取り消したものは含まない）
+    , contractApportionments :: [Apportionment]
+    -- ^ 前払・前受の期間配分（番号の順。終えたもの・取り消したものも残る）
     }
     deriving stock (Data, Eq, Generic, Show)
 
@@ -162,6 +168,11 @@ data RecordedAmendment = RecordedAmendment {
 
 newtype ContractState = ContractState (Map ContractId Contract)
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 次に記録する期間配分の番号。
+nextApportionmentNumber :: Contract -> Int
+nextApportionmentNumber = (+ 1) . maximum . (0 :) . map apportionmentNumber . contractApportionments
 
 
 -- | その日に有効か（開始日以降、解約日より前。期間満了日は含む）。
@@ -273,6 +284,10 @@ data ContractCommand
     | -- | 内訳を省けば、残っている利息と元本にちょうど同じ額の明細を当てる
       AssignSettlement ContractId LineKey (Id 'KJournal) (Maybe (NonEmpty SettlementPart)) BasisInput
     | WithdrawSettlement ContractId LineKey (Id 'KJournal) Reason
+    | ApportionAmount ContractId ApportionmentTerms
+    | -- | 契約・番号・サービスを受けなくなった最初の日・返された額
+      EndApportionment ContractId Int Day Money Reason
+    | RetractApportionment ContractId Int Reason
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -287,6 +302,9 @@ data ContractEvent
     | PrepaymentAgreed ContractId Day Prepayment Reason
     | SettlementAssigned ContractId Settlement
     | SettlementWithdrawn ContractId LineKey (Id 'KJournal) Reason
+    | AmountApportioned ContractId Int ApportionmentTerms
+    | ApportionmentEnded ContractId Int Day Money Reason
+    | ApportionmentCancelled ContractId Int Reason
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -310,6 +328,7 @@ data ContractError
     | ConventionFromAnotherCounterparty ContractId
     | TermsRejected ScheduleError
     | SettlementRejected SettlementError
+    | ApportionmentRejected ApportionmentError
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -423,8 +442,23 @@ decide context command state = case command of
         if any (\s -> settledLine s == key && settledBy s == entry) (contractSettlements c)
             then Right [SettlementWithdrawn i key entry r]
             else Left [SettlementRejected (SettlementNotMatched key entry)]
+    ApportionAmount i terms -> withContract i \c ->
+        case [ContractAlreadyTerminated i | maybe False (<= rangeStart (servicePeriod terms)) (terminatedOn c)]
+            <> map ApportionmentRejected (validateApportionment terms) of
+            [] -> Right [AmountApportioned i (nextApportionmentNumber c) terms]
+            problems -> Left problems
+    EndApportionment i n on refund r ->
+        [ApportionmentEnded i n on refund r] <$ changing i n (endApportionment on refund r)
+    RetractApportionment i n r ->
+        [ApportionmentCancelled i n r] <$ changing i n (retractApportionment r)
     where
         rejecting = first (pure . SettlementRejected)
+        changing i n change = withContract i \c ->
+            first (map ApportionmentRejected) $
+                maybe
+                    (Left [NoSuchApportionment n])
+                    change
+                    (find ((== n) . apportionmentNumber) (contractApportionments c))
         termsOf i c = maybe (Left [TermsNotAgreed i]) Right (contractTerms c)
         plannedLine agreed key = do
             planned <-
@@ -477,7 +511,7 @@ settlementsBy entry state =
 -- | 検証済みのイベントを反映する。検証はしない（設計書 4.3 規則1）。
 applyEvent :: ContractState -> ContractEvent -> ContractState
 applyEvent (ContractState m) = \case
-    ContractRegistered i input -> ContractState (Map.insert i (Contract i input [] Nothing Nothing []) m)
+    ContractRegistered i input -> ContractState (Map.insert i (Contract i input [] Nothing Nothing [] []) m)
     ContractChanged i input _ -> ContractState (Map.adjust (\c -> c {contractContent = input}) i m)
     ContractTerminated i day _ -> ContractState (Map.adjust (\c -> c {terminatedOn = Just day}) i m)
     ContractEvidenceLinked i evidence _ ->
@@ -504,6 +538,29 @@ applyEvent (ContractState m) = \case
                 i
                 m
             )
+    AmountApportioned i n terms ->
+        ContractState
+            ( Map.adjust
+                (\c -> c {contractApportionments = contractApportionments c <> [Apportionment n terms Apportioning]})
+                i
+                m
+            )
+    ApportionmentEnded i n on refund r -> standing i n (EndedEarly on refund r)
+    ApportionmentCancelled i n r -> standing i n (ApportionmentRetracted r)
     where
+        standing i n status =
+            ContractState
+                ( Map.adjust
+                    ( \c ->
+                        c {
+                            contractApportionments =
+                                [ if apportionmentNumber a == n then a {apportionmentStatus = status} else a
+                                | a <- contractApportionments c
+                                ]
+                            }
+                    )
+                    i
+                    m
+                )
         amendedWith i recorded = ContractState (Map.adjust (\c -> c {contractTerms = append recorded <$> contractTerms c}) i m)
         append recorded agreed = agreed {agreedAmendments = agreedAmendments agreed <> [recorded]}

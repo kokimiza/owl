@@ -40,6 +40,7 @@ library
         Domain.Book.Account
         Domain.Contract
         Domain.Contract.Purpose
+        Domain.Contract.Apportionment
         Domain.Contract.Schedule
         Domain.Contract.Settlement
         Domain.Contract.SettlementService
@@ -226,8 +227,14 @@ library
         Application.Command.Contract.AmendTerms
         Application.Port.Contract.MatchPayment
         Application.Port.Contract.RecordPrepayment
+        Application.Port.Contract.RetractApportionment
+        Application.Port.Contract.EndApportionment
+        Application.Port.Contract.ApportionAmount
         Application.Command.Contract.MatchPayment
         Application.Command.Contract.RecordPrepayment
+        Application.Command.Contract.RetractApportionment
+        Application.Command.Contract.EndApportionment
+        Application.Command.Contract.ApportionAmount
         Application.Port.Contract.ChangeContract
         Application.Port.Contract.SettlePayment
         Application.Port.Contract.SettlementInput
@@ -936,6 +943,7 @@ test-suite owl-test
         Application.Command.Contract.AgreeTermsSpec
         Application.Command.Contract.AmendTermsSpec
         Application.Command.Contract.RecordPrepaymentSpec
+        Application.Command.Contract.ApportionmentSpec
         Application.Command.Contract.SettlePaymentSpec
         Application.Command.Contract.TerminateContractSpec
         Application.Command.Master.RegisterCounterpartySpec
@@ -1008,6 +1016,7 @@ test-suite owl-test
         Domain.Book.AccountSpec
         Domain.Book.SubaccountSpec
         Domain.ContractSpec
+        Domain.Contract.ApportionmentSpec
         Domain.Contract.ScheduleSpec
         Domain.Contract.SettlementSpec
         Query.ScheduleViewSpec

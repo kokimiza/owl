@@ -468,6 +468,54 @@ recordClassification =
                 ]
             )
         ,
+            ( "Domain.Contract.Apportionment.Apportionment"
+            , fields
+                [ ("apportionmentNumber", ExportField)
+                , ("apportionmentStatus", ExportField)
+                , ("apportionmentTerms", ExportField)
+                ]
+            )
+        ,
+            ( "Domain.Contract.Apportionment.ApportionmentBasis"
+            , fields
+                [ ("ByCalendarMonth", ExportField)
+                , ("ByContractMonth", ExportField)
+                , ("ByDay", ExportField)
+                ]
+            )
+        ,
+            ( "Domain.Contract.Apportionment.ApportionmentSide"
+            , fields
+                [ ("PaidInAdvance", ExportField)
+                , ("ReceivedInAdvance", ExportField)
+                ]
+            )
+        ,
+            ( "Domain.Contract.Apportionment.ApportionmentStatus"
+            , fields
+                [ ("Apportioning", ExportField)
+                , ("ApportionmentRetracted", ExportField)
+                , ("EndedEarly", ExportField)
+                ]
+            )
+        ,
+            ( "Domain.Contract.Apportionment.ApportionmentTerms"
+            , fields
+                [ ("apportionedTotal", ExportField)
+                , ("apportionmentBasis", ExportField)
+                , ("apportionmentRounding", ExportField)
+                , ("apportionmentSide", ExportField)
+                , ("servicePeriod", ExportField)
+                ]
+            )
+        ,
+            ( "Domain.Contract.Apportionment.FirstMonth"
+            , fields
+                [ ("CountFirstMonth", ExportField)
+                , ("SkipFirstMonth", ExportField)
+                ]
+            )
+        ,
             ( "Domain.Contract.Purpose.SettlementPurpose"
             , fields
                 [ ("Fees", ExportField)
@@ -666,7 +714,8 @@ recordClassification =
         ,
             ( "Domain.Contract.Contract"
             , fields
-                [ ("contractContent", ExportField)
+                [ ("contractApportionments", ExportField)
+                , ("contractContent", ExportField)
                 , ("contractEvidence", ExportField)
                 , ("contractId", ExportField)
                 , ("contractSettlements", ExportField)

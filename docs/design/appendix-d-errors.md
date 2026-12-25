@@ -169,6 +169,13 @@
 | E-STL-015 | PaidBeforeOpening | FR-SCH-006 |
 | E-STL-016 | NoAccountFor | FR-SCH-006 |
 | E-STL-017 | NoInterestToAccrue | 6.34.4 |
+| E-APT-001 | NotWholeCalendarMonths | FR-SCH-008 |
+| E-APT-002 | NotWholeContractMonths | FR-SCH-008 |
+| E-APT-003 | StartsOnFirstOfMonth | FR-SCH-008 |
+| E-APT-004 | NoSuchApportionment | FR-SCH-008 |
+| E-APT-005 | ApportionmentNotRunning | FR-SCH-008 |
+| E-APT-006 | EndOutsidePeriod | FR-SCH-008 |
+| E-APT-007 | InvalidRefund | FR-SCH-008 |
 | E-CLS-001 | CloseBlocked | FR-CLS-011 |
 | E-CLS-002 | Unacknowledged | FR-CLS-012 |
 | E-CLS-003 | AlreadyClosed | FR-CLS-015 |

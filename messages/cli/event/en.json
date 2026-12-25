@@ -505,5 +505,14 @@
   },
   "settlementWithdrawn": {
     "text": "Undid the match of an entry to a scheduled payment"
+  },
+  "amountApportioned": {
+    "text": "Allocation over a period recorded"
+  },
+  "apportionmentEnded": {
+    "text": "Allocation over a period ended early"
+  },
+  "apportionmentCancelled": {
+    "text": "Allocation over a period cancelled"
   }
 }

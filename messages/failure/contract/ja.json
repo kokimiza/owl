@@ -692,5 +692,94 @@
       "day": "Text"
     },
     "text": "{day} までの利息"
+  },
+  "notWholeCalendarMonths": {
+    "what": {
+      "text": "期間が、月の初日から月の末日までになっていません。"
+    },
+    "why": {
+      "text": "暦の月で配る方法は、どの月にも同じ割合を配るので、すべての月がそろっている必要があります。"
+    },
+    "fix": {
+      "text": "月の途中から始まるなら --by month-from-start か month-from-next を、そうでなければ --by day を使ってください。"
+    }
+  },
+  "notWholeContractMonths": {
+    "what": {
+      "text": "期間が、ちょうど何か月かになっていません。"
+    },
+    "why": {
+      "text": "月割には、6月15日から翌年6月14日までのような、ちょうどの月数の期間が必要です。"
+    },
+    "fix": {
+      "text": "期間の最後の日を確かめるか、--by day を使ってください。"
+    }
+  },
+  "startsOnFirstOfMonth": {
+    "what": {
+      "text": "期間が月の初日に始まっています。"
+    },
+    "why": {
+      "text": "始まる月の扱いを選ぶのは、月の途中から始まる期間だけです。"
+    },
+    "fix": {
+      "text": "--by month を使ってください。"
+    }
+  },
+  "noSuchApportionment": {
+    "what": {
+      "$params": {
+        "number": "Int"
+      },
+      "text": "この契約に、配分 {number} はありません。"
+    },
+    "why": {
+      "text": "配分の番号は、契約ごとに 1 から付きます。"
+    },
+    "fix": {
+      "text": "owl schedule apportionment <契約> で番号を確かめてください。"
+    }
+  },
+  "apportionmentNotRunning": {
+    "what": {
+      "$params": {
+        "number": "Int"
+      },
+      "text": "配分 {number} は、すでに終わったか取り消されています。"
+    },
+    "why": {
+      "text": "終わった記録は書き換えません。"
+    },
+    "fix": {
+      "text": "記録が誤っていたなら、取り消して新しく記録してください。"
+    }
+  },
+  "endOutsidePeriod": {
+    "what": {
+      "$params": {
+        "date": "Text"
+      },
+      "text": "{date} は、配分の期間の外にあります。"
+    },
+    "why": {
+      "text": "途中で終えられるのは、期間の中の日だけです。"
+    },
+    "fix": {
+      "text": "サービスを受けなくなった最初の日を指定してください。"
+    }
+  },
+  "invalidRefund": {
+    "what": {
+      "$params": {
+        "amount": "Text"
+      },
+      "text": "返金額 {amount} が、負か、総額を超えています。"
+    },
+    "why": {
+      "text": "総額より多くは返りません。"
+    },
+    "fix": {
+      "text": "返金された額だけを指定してください（なければ 0）。利息や違約金は、別の仕訳で記録してください。"
+    }
   }
 }
