@@ -580,6 +580,12 @@ library
         Infrastructure.Store.Pack
         Infrastructure.Store.Manifest
         Infrastructure.Store.Tx
+        Infrastructure.Store.Tx.Observation
+        Infrastructure.Store.Tx.Stored
+        Infrastructure.Store.Tx.Assemble
+        Infrastructure.Store.Tx.Load
+        Infrastructure.Store.Tx.Erase
+        Infrastructure.Store.Tx.Append
         Infrastructure.Ipc.Wire
         Infrastructure.Ipc.Message
         Infrastructure.Ipc.Search
