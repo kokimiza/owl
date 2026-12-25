@@ -6,6 +6,7 @@
 module Interface.Cli.Listing
     ( Listing (..)
     , ScheduleDetail (..)
+    , ForecastDetail (..)
     , RecordQuery (..)
     , MasterTable (..)
     , SubaccountScope (..)
@@ -35,6 +36,7 @@ listing = \case
     "find" : rest -> Just (find rest)
     "review" : rest -> Just (bare ReviewList rest)
     "items" : rest -> Just (items rest)
+    "forecast" : rest -> Just (forecast rest)
     args@("recurring" : _) -> planned args
     args@("reversal" : _) -> planned args
     args@("schedule" : _) -> planned args

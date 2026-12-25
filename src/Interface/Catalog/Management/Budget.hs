@@ -145,6 +145,9 @@ data ManagementText
     | ForecastWarnFitFailed
     | ForecastWarnScheduledExcluded
     | ForecastPlannedTitle
+    | ForecastFutureOrigin Text
+    | ForecastCounterpartyNone
+    | ForecastConditionLine Text Text
     | ForecastPlannedLine Text Int Text
     | ForecastWarnPastPlanned Text Int
     | ForecastWarnAmountUndecided Text Int
@@ -280,6 +283,9 @@ managementText lang = \case
     ForecastWarnFitFailed -> forecastWarnFitFailed locale
     ForecastWarnScheduledExcluded -> forecastWarnScheduledExcluded locale
     ForecastPlannedTitle -> forecastPlannedTitle locale
+    ForecastFutureOrigin v0 -> forecastFutureOrigin locale v0
+    ForecastCounterpartyNone -> forecastCounterpartyNone locale
+    ForecastConditionLine v0 v1 -> forecastConditionLine locale v0 v1
     ForecastPlannedLine v0 v1 v2 -> forecastPlannedLine locale v1 v0 v2
     ForecastWarnPastPlanned v0 v1 -> forecastWarnPastPlanned locale v1 v0
     ForecastWarnAmountUndecided v0 v1 -> forecastWarnAmountUndecided locale v1 v0

@@ -601,6 +601,22 @@
         "name": "Text"
       },
       "text": "Note: {name} is in another currency and is not included."
+    },
+    "futureOrigin": {
+      "$params": {
+        "origin": "Text"
+      },
+      "text": "{origin} is in the future. The balance on that day is not recorded yet; choose today or earlier for --as-of."
+    },
+    "counterpartyNone": {
+      "text": "No counterparty has settled items yet."
+    },
+    "conditionLine": {
+      "$params": {
+        "runs": "Text",
+        "seed": "Text"
+      },
+      "text": "Calculated with {runs} runs and seed {seed}. The same records and conditions give the same result."
     }
   }
 }

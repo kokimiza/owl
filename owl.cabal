@@ -380,6 +380,7 @@ library
         Query.ManagementView.Allocation
         Query.ManagementView.Upcoming
         Query.ManagementView.ForecastReport
+        Query.ManagementView.ForecastSetting
         Query.ManagementView.Forecast
         Query.ManagementView.Forecast.Input
         Query.ManagementView.Forecast.Counterparty
@@ -1072,6 +1073,7 @@ library
         Interface.Presenter.Management.Budget.Format
         Interface.Presenter.Management.Budget.Screen
         Interface.Presenter.Management.Budget.Variance
+        Interface.Presenter.Management.ForecastListing
         Interface.Presenter.Management.Recurring
         Interface.Presenter.Management.Reversal
         Interface.View.Master.MasterList
@@ -1673,6 +1675,7 @@ test-suite owl-test
         Interface.Controller.Contract.ScheduleSpec
         Interface.Controller.Contract.TimelineSpec
         Interface.Controller.Management.RecurringSpec
+        Interface.Controller.Management.ForecastSpec
         Interface.Controller.Management.ReversalSpec
         Domain.Master.CounterpartySpec
         Domain.Master.JournalTemplateSpec

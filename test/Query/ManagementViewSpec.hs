@@ -466,6 +466,25 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
             narrowed = forecastReport today defaultSelection {selDepartment = Just deptSales}
         frBaseline (narrowed (applyEvent richForecastFixture monthlyRent))
             `shouldBe` frBaseline (narrowed richForecastFixture)
+    it "FR-MGT-007 期間・下限の額・模擬の回数・乱数の種は、指定した条件で計算して結果に示す" do
+        let
+            reportWith setting =
+                forecastReportOn setting (fromGregorian 2026 2 15) defaultSelection richForecastFixture
+            usual = reportWith defaultForecastSetting
+            changed =
+                reportWith
+                    defaultForecastSetting {
+                        settingWeeks = 5
+                        , settingRuns = Just 321
+                        , settingFloor = 1000000000
+                        }
+        length (frBands changed) `shouldBe` 5
+        (frRuns changed, frHorizonWeeks changed, frFloor changed) `shouldBe` (321, 5, 1000000000)
+        -- どの経路も下限に届かないので、必ず資金不足になる
+        frShortfallProbability changed `shouldBe` Just 1
+        frShortfallProbability usual `shouldSatisfy` maybe False (< 1)
+        frBands (reportWith defaultForecastSetting {settingSeed = 7}) `shouldNotBe` frBands usual
+        frBands (reportWith defaultForecastSetting) `shouldBe` frBands usual
     it "FR-MGT-007 掛けの定期取引は、まだない債権として予測に入り、いまの債権の数と額には入らない" do
         let
             today = fromGregorian 2026 2 15

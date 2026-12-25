@@ -327,6 +327,7 @@ parseArguments = \case
             "schedule" -> Schedule
             "recurring" -> Recurring
             "reversal" -> Reversal
+            "forecast" -> Forecast
             _ -> Items
 
 

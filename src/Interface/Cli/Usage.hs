@@ -212,6 +212,9 @@ commandForms = \case
         , "owl reversal draft --due [--book DIR]"
         , "owl reversal withdraw JE --reason REASON [--book DIR]"
         ]
+    Forecast ->
+        [ "owl forecast [run|validate|settlement] [--as-of DATE] [--horizon N] [--trials N] [--seed N] [--floor JPY] [--book DIR]"
+        ]
     TaxCommand ->
         [ "owl tax list [--book DIR]"
         , "owl tax show TAX [--book DIR]"

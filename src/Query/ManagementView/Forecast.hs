@@ -1,10 +1,12 @@
 -- | 資金繰り予測の組み立て（設計書 6.24.7）。
 module Query.ManagementView.Forecast
     ( forecastReport
+    , forecastReportOn
     )
 where
 
 import Data.Either (isLeft)
+import Data.Maybe (fromMaybe)
 import Data.Time.Calendar (Day, addDays)
 
 import Domain.Book (BookState)
@@ -19,6 +21,7 @@ import Query.ManagementView.Forecast.Input
 import Query.ManagementView.Forecast.Monthly
 import Query.ManagementView.Forecast.Planned
 import Query.ManagementView.ForecastReport
+import Query.ManagementView.ForecastSetting
 import Query.ManagementView.Selection
 
 
@@ -29,7 +32,16 @@ import Query.ManagementView.Selection
 （未来なら今日）にする。定期取引と契約の予定（6.24.7.1）を加え、数えられなかったものを警告する。
 -}
 forecastReport :: Day -> ManagementSelection -> BookState -> ForecastReport
-forecastReport today selection state =
+forecastReport today selection =
+    forecastReportOn
+        defaultForecastSetting
+        (maybe today (min today . periodKeyEnd) (selPeriod selection))
+        selection
+
+
+-- | 計算の条件と基準日を指定した予測。
+forecastReportOn :: ForecastSetting -> Day -> ManagementSelection -> BookState -> ForecastReport
+forecastReportOn setting origin selection state =
     ForecastReport {
         frOrigin = origin
         , frHorizonWeeks = horizonWeeks
@@ -39,14 +51,16 @@ forecastReport today selection state =
         , frBaseline = cfvBaseline view
         , frActualCash =
             [(day, cashBalanceOn movements day) | not (null movements), day <- map weeksBefore [11, 10 .. 0]]
-        , frExpectedCollections = expectedCollections fitted view items
+        , frExpectedCollections = expectedCollections horizonWeeks fitted view items
         , frOpenItemCount = length items
         , frReceivableTotal = sum (filter (> 0) (map fiAmount items))
         , frPayableTotal = negate (sum (filter (< 0) (map fiAmount items)))
         , frPlanned = plannedRows state planned
         , frShortfallProbability =
             if cfvProbabilistic view then Just (lrShortfallProbability (cfvLiquidity view)) else Nothing
-        , frFloor = 0
+        , frFloor = settingFloor setting
+        , frRuns = runs
+        , frSeed = settingSeed setting
         , frModels =
             [ (survivalReport cases) {
                 mrWarnings = tooFewSettled <> [ModelFitFailedWarning | isLeft fitted, settledCount >= 20]
@@ -58,7 +72,7 @@ forecastReport today selection state =
         , frBstsBands = monthlyBands monthly
         , frBstsActual = monthlyActual monthly
         , frDetail =
-            [(RunsDetail, fromIntegral (runsFor items))]
+            [(RunsDetail, fromIntegral runs)]
                 <> [(LogLikelihoodDetail, fittedLogLikelihood model) | Right model <- [fitted]]
                 <> counterpartyDetail counterparties
         , frWarnings =
@@ -71,7 +85,8 @@ forecastReport today selection state =
                 <> mrWarnings (monthlyReport monthly)
         }
     where
-        origin = maybe today (min today . periodKeyEnd) (selPeriod selection)
+        horizonWeeks = settingWeeks setting
+        runs = fromMaybe (runsFor items) (settingRuns setting)
         weeksBefore n = addDays (-7 * n) origin
         movements = cashMovements state
         originations = receivablesAndPayables selection state
@@ -83,7 +98,7 @@ forecastReport today selection state =
         fitted = fitDiscreteSurvival history
         settledCount = length (filter soSettled history)
         tooFewSettled = [InsufficientSettledWarning settledCount | settledCount < 20]
-        specOn day weeks = forecastSpec (runsFor items) day weeks
+        specOn = forecastSpec setting runs
         view =
             cashFlowForecast
                 (specOn origin horizonWeeks)
@@ -136,10 +151,6 @@ forecastReport today selection state =
                 }
 
 
-horizonWeeks :: Int
-horizonWeeks = 12
-
-
 -- | 模擬の回数。明細が多いほど減らし、画面を待たせない。
 runsFor :: [ForecastItem] -> Int
 runsFor items
@@ -148,16 +159,16 @@ runsFor items
     | otherwise = 1000
 
 
-forecastSpec :: Int -> Day -> Int -> ForecastSpec
-forecastSpec runs origin weeks =
+forecastSpec :: ForecastSetting -> Int -> Day -> Int -> ForecastSpec
+forecastSpec setting runs origin weeks =
     ForecastSpec {
         fsBaseTx = Nothing
         , fsOrigin = origin
         , fsHorizon = weeks
         , fsStep = WeekStep
-        , fsFloor = functionalMoney 0
+        , fsFloor = functionalMoney (settingFloor setting)
         , fsRuns = runs
-        , fsSeed = 20261220
+        , fsSeed = settingSeed setting
         , fsModel = "discrete-survival"
         , fsLevels = [bandLevel]
         }
@@ -184,8 +195,12 @@ bandRow (day, quantiles) =
 
 -- | 予測の期間に入る見込みの額。確率的な予測を出せなければ、期日が期間の中にある債権の合計。
 expectedCollections
-    :: Either ForecastError DiscreteSurvivalModel -> CashFlowForecastView -> [ForecastItem] -> Integer
-expectedCollections fitted view items = case fitted of
+    :: Int
+    -> Either ForecastError DiscreteSurvivalModel
+    -> CashFlowForecastView
+    -> [ForecastItem]
+    -> Integer
+expectedCollections horizonWeeks fitted view items = case fitted of
     Right model
         | cfvProbabilistic view ->
             round

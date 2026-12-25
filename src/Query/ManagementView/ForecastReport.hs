@@ -13,6 +13,7 @@ where
 
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
+import Data.Word (Word64)
 
 import Domain.Management.Tags (PeriodKey)
 
@@ -135,6 +136,9 @@ data ForecastReport = ForecastReport {
     , frShortfallProbability :: Maybe Double
     -- ^ 現金残高が下限を割る確率。
     , frFloor :: Integer
+    , frRuns :: Int
+    , frSeed :: Word64
+    -- ^ 同じ記録・条件・種なら、同じ結果になる
     , frModels :: [ModelReport]
     , frCounterpartyEffects :: [CounterpartyEffect]
     , frBstsBands :: [(PeriodKey, Double, Double, Double)]

@@ -4,6 +4,7 @@ module Interface.Controller.Book.Listing.Planned
     , recurringOf
     , reversalList
     , depreciationSchedule
+    , cashForecast
     )
 where
 
@@ -12,16 +13,22 @@ import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
+import Data.Text qualified as T
+
 import Application.Port.Resolve.Reference
 import Domain.Book
 import Domain.Book.Context (managementContext)
 import Domain.Management (findRecurring, recurringId)
 import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Listing
+import Interface.Catalog.Management.Budget (ManagementText (ForecastFutureOrigin), managementText)
+import Interface.Cli.Listing (ForecastDetail (..))
 import Interface.Controller.Book.Listing.Common
 import Interface.Presenter.Book.Listing
+import Interface.Presenter.Management.ForecastListing
 import Interface.Presenter.Management.Recurring (presentRecurring, presentRecurringList)
 import Interface.Presenter.Management.Reversal (presentReversals)
+import Query.ManagementView (ForecastSetting, defaultSelection, forecastReportOn)
 import Query.RecurringView (recurringRecords, recurringView, rovRecurring)
 import Query.ReversalView (reversalView)
 
@@ -91,3 +98,18 @@ depreciationSchedule inquiry wanted = do
     where
         lang = inquiryLanguage inquiry
         state = inquiryState inquiry
+
+
+-- | 資金繰り予測。先の日の残高は記録にないので、基準の日は今日まで。
+cashForecast :: Inquiry -> Maybe Day -> ForecastSetting -> ForecastDetail -> Either [Text] [Text]
+cashForecast inquiry asOf setting detail
+    | origin > inquiryDay inquiry = Left [managementText lang (ForecastFutureOrigin (T.show origin))]
+    | otherwise =
+        Right (present lang (forecastReportOn setting origin defaultSelection (inquiryState inquiry)))
+    where
+        lang = inquiryLanguage inquiry
+        origin = fromMaybe (inquiryDay inquiry) asOf
+        present = case detail of
+            ForecastBalances -> presentForecastBalances
+            ForecastValidity -> presentForecastValidity
+            ForecastSettlement -> presentForecastSettlement

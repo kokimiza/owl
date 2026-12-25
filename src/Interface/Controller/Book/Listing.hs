@@ -84,6 +84,7 @@ answer inquiry root = \case
     ApportionmentOf wanted chosen asOf Nothing -> pureAnswer (apportionmentOf inquiry wanted chosen asOf)
     RecurringList asOf -> pureAnswer (recurringList inquiry asOf)
     RecurringOf wanted asOf -> pureAnswer (recurringOf inquiry wanted asOf)
+    CashForecast asOf setting detail -> pureAnswer (cashForecast inquiry asOf setting detail)
     ReversalList asOf -> pureAnswer (reversalList inquiry asOf)
     DepreciationSchedule wanted -> pureAnswer (depreciationSchedule inquiry wanted)
     PreservationStatus wanted name -> pureAnswer (preservationStatus inquiry wanted name)

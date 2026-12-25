@@ -25,6 +25,10 @@ module Query.ManagementView
     , ForecastReportWarning (..)
     , DetailKind (..)
     , forecastReport
+    , forecastReportOn
+    , ForecastSetting (..)
+    , defaultForecastSetting
+    , isUsableSetting
     )
 where
 
@@ -32,6 +36,7 @@ import Query.ManagementView.Allocation
 import Query.ManagementView.Budget
 import Query.ManagementView.Forecast
 import Query.ManagementView.ForecastReport
+import Query.ManagementView.ForecastSetting
 import Query.ManagementView.Selection
 import Query.ManagementView.Upcoming
 

@@ -1,6 +1,12 @@
 -- | 資金繰り予測の、集計・モデル・前提・警告の注記。
 module Interface.Presenter.Management.Budget.ForecastNote
     ( forecastNotes
+    , collectionNotes
+    , plannedNotes
+    , shortfallNotes
+    , warningNotes
+    , modelNotes
+    , counterpartyNotes
     )
 where
 
@@ -17,21 +23,9 @@ import Query.ManagementView
 
 forecastNotes :: Language -> ForecastReport -> Double -> Double -> [Text]
 forecastNotes lang report scaleLow scaleHigh =
-    [ managementText lang $
-        ForecastCollectionsLine
-            (groupDigits (frExpectedCollections report))
-            (frOpenItemCount report)
-            (groupDigits (frReceivableTotal report))
-            (groupDigits (frPayableTotal report))
-    ]
+    collectionNotes lang report
         <> plannedNotes lang report
-        <> [managementText lang ForecastProbabilisticNo | not (frProbabilistic report)]
-        <> [ managementText lang $
-                ForecastShortfallLine
-                    (groupDigits (frFloor report))
-                    (percentText (toRational probability))
-           | Just probability <- [frShortfallProbability report]
-           ]
+        <> shortfallNotes lang report
         <> [ managementText lang $
                 ForecastScaleLine
                     (groupDigits (round scaleLow))
@@ -42,8 +36,35 @@ forecastNotes lang report scaleLow scaleHigh =
         <> concatMap (modelNotes lang) (frModels report)
         <> counterpartyNotes lang report
         <> [managementText lang ForecastBstsTitle | not (null (frBstsBands report))]
-        <> map (forecastWarningText lang) (frWarnings report)
+        <> warningNotes lang report
         <> detailNotes lang report
+
+
+collectionNotes :: Language -> ForecastReport -> [Text]
+collectionNotes lang report =
+    [ managementText lang $
+        ForecastCollectionsLine
+            (groupDigits (frExpectedCollections report))
+            (frOpenItemCount report)
+            (groupDigits (frReceivableTotal report))
+            (groupDigits (frPayableTotal report))
+    ]
+
+
+-- | 資金不足の確率。確率的な予測を出せなければ、そのことを言う。
+shortfallNotes :: Language -> ForecastReport -> [Text]
+shortfallNotes lang report =
+    [managementText lang ForecastProbabilisticNo | not (frProbabilistic report)]
+        <> [ managementText lang $
+                ForecastShortfallLine
+                    (groupDigits (frFloor report))
+                    (percentText (toRational probability))
+           | Just probability <- [frShortfallProbability report]
+           ]
+
+
+warningNotes :: Language -> ForecastReport -> [Text]
+warningNotes lang = map (forecastWarningText lang) . frWarnings
 
 
 -- | 予測に加えた予定を、出どころごとに。

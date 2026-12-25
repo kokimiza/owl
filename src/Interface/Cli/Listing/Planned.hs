@@ -1,6 +1,7 @@
 -- | 定期取引・期首の取崩し・返済予定・期間配分の照会の構文（設計書 11.2）。
 module Interface.Cli.Listing.Planned
     ( planned
+    , forecast
     )
 where
 
@@ -13,6 +14,7 @@ import Data.Text qualified as T
 
 import Interface.Cli.Args
 import Interface.Cli.Listing.Type
+import Query.ManagementView (ForecastSetting (..), defaultForecastSetting, isUsableSetting)
 
 
 -- | 定期取引・期首の取崩し・返済予定・期間配分の照会。ほかの語なら、記録する操作として読む。
@@ -61,3 +63,28 @@ planned = \case
             (book, a) <- parsed [] [] ["--as-of"] rest
             [] <- Just (positional a)
             (book,) . wanted <$> optionalDay "--as-of" a
+
+
+-- | 資金繰り予測（FR-MGT-007）。見せ方を省けば、残高の予測を示す。
+forecast :: [String] -> Maybe (FilePath, Listing)
+forecast args = do
+    (book, a) <- parsed [] [] ["--as-of", "--horizon", "--trials", "--seed", "--floor"] args
+    detail <- case positional a of
+        [] -> Just ForecastBalances
+        ["run"] -> Just ForecastBalances
+        ["validate"] -> Just ForecastValidity
+        ["settlement"] -> Just ForecastSettlement
+        _ -> Nothing
+    asOf <- optionalDay "--as-of" a
+    weeks <- orDefault settingWeeks "--horizon" a
+    runs <- traverse readMaybe (lookup "--trials" (valued a))
+    seed <- orDefault settingSeed "--seed" a
+    limit <- orDefault settingFloor "--floor" a
+    let
+        setting =
+            ForecastSetting {settingWeeks = weeks, settingRuns = runs, settingSeed = seed, settingFloor = limit}
+    guard (isUsableSetting setting)
+    pure (book, CashForecast asOf setting detail)
+    where
+        orDefault :: Read a => (ForecastSetting -> a) -> String -> Args -> Maybe a
+        orDefault usual option a = maybe (Just (usual defaultForecastSetting)) readMaybe (lookup option (valued a))

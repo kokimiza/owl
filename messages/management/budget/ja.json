@@ -579,6 +579,15 @@
     },
     "warnOtherCurrency": {
       "text": "注意：{name} は別の通貨なので、含めていません。"
+    },
+    "futureOrigin": {
+      "text": "{origin} は未来の日付です。その日の残高はまだ記録にないので、--as-of には今日までの日付を指定してください。"
+    },
+    "counterpartyNone": {
+      "text": "決済の記録がある取引先は、まだありません。"
+    },
+    "conditionLine": {
+      "text": "計算の条件：模擬 {runs} 回・乱数の種 {seed}。同じ記録と条件なら、同じ結果になります。"
     }
   }
 }

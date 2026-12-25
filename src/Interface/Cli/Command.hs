@@ -45,6 +45,7 @@ data Command
     | Schedule
     | Recurring
     | Reversal
+    | Forecast
     | Close
     | Period
     | AssetCommand

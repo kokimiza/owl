@@ -1,6 +1,7 @@
 -- | 記録を読むコマンドの種類と、その条件（設計書 11.2）。
 module Interface.Cli.Listing.Type
     ( ScheduleDetail (..)
+    , ForecastDetail (..)
     , Listing (..)
     , RecordQuery (..)
     , MasterTable (..)
@@ -15,6 +16,7 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
 import Domain.Book.Account (AccountType (..))
+import Query.ManagementView (ForecastSetting)
 import Query.ScheduleView (PaymentChoice)
 import Query.Traceability (NodeKind (..))
 
@@ -33,6 +35,17 @@ data ScheduleDetail
       OnePayment PaymentChoice
     | -- | 全部の回を CSV に書く
       ScheduleFile FilePath
+    deriving stock (Eq, Show)
+
+
+-- | 資金繰り予測の見せ方。
+data ForecastDetail
+    = -- | 週ごとの残高と、加えた予定
+      ForecastBalances
+    | -- | モデルと、過去の時点での検証
+      ForecastValidity
+    | -- | 取引先ごとの回収の傾向
+      ForecastSettlement
     deriving stock (Eq, Show)
 
 
@@ -75,6 +88,8 @@ data Listing
       RecurringOf Text (Maybe Day)
     | -- | 期首の取崩しの予定。基準の日
       ReversalList (Maybe Day)
+    | -- | 資金繰り予測。基準の日・計算の条件・見せ方
+      CashForecast (Maybe Day) ForecastSetting ForecastDetail
     | UnresolvedObservations
     | -- | 観測の照合候補
       MatchesFor Text
