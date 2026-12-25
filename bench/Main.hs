@@ -8,6 +8,7 @@
 -}
 module Main (main) where
 
+import Brick.Main (renderWidget)
 import Control.Exception (evaluate)
 import Data.Aeson (Value, decode, eitherDecode)
 import Data.Data (Data, gmapQ)
@@ -19,6 +20,7 @@ import Data.Time.Calendar (Day, fromGregorian)
 import Data.Time.Clock (UTCTime (..))
 import Data.Time.LocalTime (utc)
 import Data.UUID.Types (UUID, fromWords)
+import Graphics.Vty.PictureToSpans (displayOpsForPic)
 import Test.Tasty.Bench
 
 import Data.ByteArray qualified as BA
@@ -97,7 +99,7 @@ import Interface.Presenter.Management.Budget (presentManagement)
 import Interface.Presenter.Master.Lookup (presentLookup)
 import Interface.Presenter.Master.MasterList (presentMaster)
 import Interface.View.Notice (wrapLine)
-import Interface.View.Retro (intervalCells, sparklineText, stackedWidths)
+import Interface.View.Retro (intervalCells, sparklineText, stackedWidths, tableWidget)
 import Query.ActorView (subjectView)
 import Query.Explanation (explainBalance)
 import Query.Export
@@ -1037,6 +1039,17 @@ main = do
         , bgroup
             "presenter"
             [ bench
+                "table on a 120x40 screen (10000 rows)"
+                ( whnf
+                    ( \chosen ->
+                        sum . map length . toList . fmap toList $
+                            displayOpsForPic
+                                (renderWidget Nothing [tableWidget () [3] ["ID", "日付", "摘要", "金額"] tableRows chosen] (120, 40))
+                                (120, 40)
+                    )
+                    5000
+                )
+            , bench
                 "log lines (300 transactions)"
                 ( whnf
                     ( \txs ->
@@ -1243,6 +1256,13 @@ contracts n =
                     }
             | i <- [1 .. n]
             ]
+
+
+tableRows :: [[T.Text]]
+tableRows =
+    [ ["JE-" <> T.show (i * 7919), "2026-04-01", "摘要" <> T.show i, "1,234,567"]
+    | i <- [1 .. 10000 :: Int]
+    ]
 
 
 loanSchedules :: [(TxHeader, [DomainEvent])] -> BookState -> [ScheduleView.ScheduleView]

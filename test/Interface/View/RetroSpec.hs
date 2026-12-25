@@ -7,6 +7,7 @@ module Interface.View.RetroSpec (spec) where
 import Brick.AttrMap (attrMapLookup)
 import Brick.Keybindings (bind)
 import Brick.Widgets.Border.Style (ascii, unicode, unicodeBold, unicodeRounded)
+import Brick.Widgets.Core (textWidth, txt, (<=>))
 import Data.Foldable (traverse_)
 import Test.Hspec
 import Test.QuickCheck (chooseInt, forAll, property)
@@ -27,6 +28,7 @@ import Interface.View.Retro
     , sparklineText
     , spinnerFrame
     , stackedWidths
+    , tableWidget
     )
 import Interface.View.Theme
     ( attributes
@@ -37,10 +39,49 @@ import Interface.View.Theme
     , selectedAttr
     , statusBarAttr
     )
+import Support.Screen (screenLines)
 
 
 spec :: Spec
 spec = do
+    describe "tableWidget（一覧の表）" do
+        let
+            rowsOf n = [[T.show i, "摘要" <> T.show i, T.show (i * 1000)] | i <- [1 .. n :: Int]]
+            drawn size n chosen = screenLines size (tableWidget () [2] ["番号", "摘要", "金額"] (rowsOf n) chosen)
+            -- 全角を 2 桁とした、語の始まる桁
+            columnOf word line = textWidth (fst (T.breakOn word line))
+        it "UX-008 lines the headings up with the cells, whether or not a row is chosen" do
+            case drawn (40, 10) 3 1 of
+                heading : first : chosen : _ -> do
+                    columnOf "番号" heading `shouldBe` columnOf "1" first
+                    columnOf "摘要" heading `shouldBe` columnOf "摘要" first
+                    columnOf "摘要" heading `shouldBe` columnOf "摘要" chosen
+                    textWidth heading `shouldBe` textWidth first
+                other -> expectationFailure ("expected a heading and rows, got " <> show other)
+        it "shows no scroll bar when all of the rows fit" $
+            drawn (40, 10) 3 0 `shouldSatisfy` all (\line -> textWidth line < 39)
+        it "leaves room for what is drawn below it, however many rows there are" $
+            traverse_
+                ( \n ->
+                    filter
+                        ("詳細" `T.isInfixOf`)
+                        (screenLines (40, 10) (tableWidget () [2] ["番号", "摘要", "金額"] (rowsOf n) 0 <=> txt "詳細"))
+                        `shouldSatisfy` ((== 1) . length)
+                )
+                [0, 3, 1000]
+        it "keeps the heading and the chosen row on screen, with a scroll bar, when the rows do not fit" $
+            traverse_
+                ( \chosen -> do
+                    let
+                        shown = drawn (40, 10) 1000 chosen
+                    length shown `shouldBe` 10
+                    take 1 shown `shouldSatisfy` all ("番号" `T.isInfixOf`)
+                    filter (("摘要" <> T.show (chosen + 1) <> " ") `T.isInfixOf`) shown `shouldSatisfy` ((== 1) . length)
+                    filter ((== 40) . textWidth) shown `shouldSatisfy` (not . null)
+                )
+                [0, 1, 500, 998, 999]
+        it "draws nothing but the heading for no rows" $
+            filter (not . T.null) (drawn (40, 10) 0 0) `shouldSatisfy` ((== 1) . length)
     describe "meterRatio（処理中の進み具合）" do
         it "clamps to the 0..1 range and treats an unknown total as no progress" do
             meterRatio 0 10 `shouldBe` 0

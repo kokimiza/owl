@@ -805,6 +805,7 @@ test-suite owl-test
         Support.Platform
         Support.TypeWalk
         Support.JsonMutation
+        Support.Screen
         Support.TempDir
         Support.Store
         Support.Rules
@@ -1199,6 +1200,8 @@ benchmark owl-bench
         Support.TaxpayerFixtures
     build-depends:
         owl,
+        brick,
+        vty,
         aeson,
         bytestring,
         containers,

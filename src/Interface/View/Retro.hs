@@ -39,7 +39,16 @@ module Interface.View.Retro
     )
 where
 
-import Brick.Types (Size (..), ViewportType (..), Widget (..), availWidth, getContext, render)
+import Brick.Types
+    ( Size (..)
+    , VScrollBarOrientation (..)
+    , ViewportType (..)
+    , Widget (..)
+    , availHeight
+    , availWidth
+    , getContext
+    , render
+    )
 import Brick.Widgets.Border (borderWithLabel, hBorder)
 import Brick.Widgets.Border.Style (BorderStyle)
 import Brick.Widgets.Center (centerLayer)
@@ -54,14 +63,14 @@ import Brick.Widgets.Core
     , textWidth
     , txt
     , vBox
-    , vLimit
     , vLimitPercent
     , viewport
-    , visible
     , withAttr
     , withBorderStyle
+    , withVScrollBars
     , (<+>)
     )
+import Brick.Widgets.List (list, listMoveTo, renderList)
 import Brick.Widgets.ProgressBar (customProgressBar)
 import Brick.Widgets.Table
     ( alignRight
@@ -71,9 +80,10 @@ import Brick.Widgets.Table
     , surroundingBorder
     , table
     )
-import Data.List (sortOn, uncons)
+import Data.List (sortOn, transpose, uncons)
 import Data.Text (Text)
 
+import Data.Sequence qualified as Seq
 import Data.Text qualified as T
 
 import Interface.Catalog.Retro
@@ -506,31 +516,35 @@ fitText width rightAligned value
                 if rightAligned then spaces <> text else text <> spaces
 
 
-{- | 見出し付きの表。列幅は見出しとセルの表示幅から決め（上限つき）、
-選んだ行が見える位置まで送る。金額列は右寄せする。
+{- | 見出し付きの表。列幅は見出しとセルの表示幅から決め（上限つき）、選んだ行が見える位置まで送る。
+金額列は右寄せする。
+
+画面に見える行だけを描く（全部の行を描くと、行を一つ動かすたびに件数に比例して待たせる）。
+収まらないときだけ、全体のどこにいるかをスクロールバーで示す。
 -}
 tableWidget :: (Ord n, Show n) => n -> [Int] -> [Text] -> [[Text]] -> Int -> Widget n
 tableWidget name rightAligned header rows selected =
     vBox
-        [ withAttr headingAttr (rowWidget header)
-        , -- 行数が少ない表が画面いっぱいに伸びて巨大な空白にならないよう、
-          -- 表の高さは行数までに限る（多いときは画面に収まる分だけ送る）
-          vLimit (max 1 (length rows)) $
-            viewport name Vertical (vBox (zipWith bodyRow [0 ..] rows))
+        [ withAttr headingAttr (hBox [txt cursorBlank, rowWidget header])
+        , Widget Greedy Greedy $ do
+            c <- getContext
+            render $
+                (if length rows > availHeight c then withVScrollBars OnRight else id)
+                    (renderList cursorRowOf True listed)
         ]
     where
+        cursorRowOf chosen = cursorRow chosen . rowWidget
+        listed = listMoveTo selected (list name (Seq.fromList rows) 1)
         widths =
-            [ min 30 (maximum (textWidth h : [textWidth cell | cells <- rows, cell <- take 1 (drop i cells)]))
-            | (i, h) <- zip [0 ..] header
+            [ min 30 (maximum (textWidth h : [textWidth cell | cell <- column]))
+            | (h, column) <- zip header (columnsOf rows <> repeat [])
             ]
+        columnsOf = transpose . map (take (length header))
         rowWidget cells =
             hBox
                 [ padRight (Pad 2) (txt (fitText width (i `elem` rightAligned) cell))
                 | (i, width, cell) <- zip3 [0 ..] widths (cells <> repeat mempty)
                 ]
-        bodyRow i cells
-            | i == selected = visible (cursorRow True (rowWidget cells))
-            | otherwise = cursorRow False (rowWidget cells)
 
 
 -- | 画面の幅で折り返す文（全角幅で割る）。
