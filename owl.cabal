@@ -832,6 +832,9 @@ library
         Infrastructure.OpenBook.Peers.Recovery
         Infrastructure.OpenBook.Redaction
         Infrastructure.OpenBook.Actor
+        Infrastructure.OpenBook.Actor.Session
+        Infrastructure.OpenBook.Actor.SignIn
+        Infrastructure.OpenBook.Actor.Invite
         Infrastructure.OpenBook.Session
         Infrastructure.OpenBook.Session.State
         Infrastructure.OpenBook.Session.UseCase
