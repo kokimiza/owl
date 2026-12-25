@@ -13,7 +13,7 @@
 | AC-007 | `test/Application/Command/Ingestion/ImportStatementSpec.hs` | あり |
 | AC-008 | `test/Application/Command/Ingestion/IdentifyObservationSpec.hs` | あり |
 | AC-009 | `test/Application/Command/Transaction/RecordTransactionSpec.hs` | あり |
-| AC-010 | `test/Domain/DecisionSpec.hs` | あり |
+| AC-010 | `test/Domain/Decision/ConfirmationSpec.hs` | あり |
 | AC-011 | `test/Query/OpenItemViewSpec.hs` | あり |
 | AC-012 | `test/Query/OpenItemViewSpec.hs` | あり |
 | AC-013 | `test/Query/OpenItemViewSpec.hs` | あり |
@@ -71,7 +71,7 @@
 | AC-065 | `test/Acceptance/ScenarioSpec.hs` | あり |
 | AC-066 | `test/Application/Command/Decision/RecordDecisionSpec.hs` | あり |
 | AC-067 | `test/Application/Command/Decision/RecordDecisionSpec.hs` | あり |
-| AC-068 | `test/Application/Command/Decision/RecordDecisionSpec.hs`<br>`test/Application/Command/Decision/SupersedeDecisionSpec.hs`<br>`test/Domain/DecisionSpec.hs` | あり |
+| AC-068 | `test/Application/Command/Decision/RecordDecisionSpec.hs`<br>`test/Application/Command/Decision/SupersedeDecisionSpec.hs`<br>`test/Domain/Decision/ChangeSpec.hs` | あり |
 | AC-069 | `test/Application/Command/Assessment/ConfirmAssessmentSpec.hs`<br>`test/Application/Command/Assessment/ProposeAssessmentSpec.hs` | あり |
 | AC-070 | `test/Application/Command/Reporting/IssueReportSpec.hs`<br>`test/Domain/ReportingSpec.hs` | あり |
 | AC-071 | `test/Query/HistorySpec.hs` | あり |

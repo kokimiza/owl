@@ -1681,7 +1681,9 @@ test-suite owl-test
         Domain.FactSpec
         Domain.Policy.DecisionRuleSpec
         Domain.PolicySpec
-        Domain.DecisionSpec
+        Domain.Decision.ChangeSpec
+        Domain.Decision.ConfirmationSpec
+        Domain.Decision.Fixture
         Domain.IngestionSpec
         Domain.ReconciliationSpec
         Domain.AssessmentSpec
