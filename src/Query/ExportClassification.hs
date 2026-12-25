@@ -1159,73 +1159,73 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Ingestion.AmountColumns"
+            ( "Domain.Ingestion.Profile.AmountColumns"
             , fields
                 [ ("InOut", ExportField)
                 , ("Signed", ExportField)
                 ]
             )
         ,
-            ( "Domain.Ingestion.AmountFormat"
+            ( "Domain.Ingestion.Profile.AmountFormat"
             , fields
                 [ ("AmountFormat", ExportField)
                 ]
             )
         ,
-            ( "Domain.Ingestion.Column"
+            ( "Domain.Ingestion.Profile.Column"
             , fields
                 [ ("Named", ExportField)
                 , ("Numbered", ExportField)
                 ]
             )
         ,
-            ( "Domain.Ingestion.Coverage"
+            ( "Domain.Ingestion.Batch.Coverage"
             , fields
                 [ ("DeclaredCoverage", ExportField)
                 , ("InferredCoverage", ExportField)
                 ]
             )
         ,
-            ( "Domain.Ingestion.DateFormat"
+            ( "Domain.Ingestion.Profile.DateFormat"
             , fields
                 [ ("YmdHyphen", ExportField)
                 , ("YmdSlash", ExportField)
                 ]
             )
         ,
-            ( "Domain.Ingestion.DuplicateBasis"
+            ( "Domain.Ingestion.Observation.DuplicateBasis"
             , fields
                 [ ("FingerprintMatch", ExportField)
                 , ("UserConfirmedDuplicate", ExportField)
                 ]
             )
         ,
-            ( "Domain.Ingestion.Encoding"
+            ( "Domain.Ingestion.Profile.Encoding"
             , fields
                 [ ("Cp932", ExportField)
                 , ("Utf8", ExportField)
                 ]
             )
         ,
-            ( "Domain.Ingestion.ImportBatch"
+            ( "Domain.Ingestion.Batch.ImportBatch"
             , fields
                 [ ("ImportBatch", ExportField)
                 ]
             )
         ,
-            ( "Domain.Ingestion.ImportResult"
+            ( "Domain.Ingestion.Batch.ImportResult"
             , fields
                 [ ("ImportResult", ExportField)
                 ]
             )
         ,
-            ( "Domain.Ingestion.IngestionState"
+            ( "Domain.Ingestion.State.IngestionState"
             , fields
                 [ ("IngestionState", ExportField)
                 ]
             )
         ,
-            ( "Domain.Ingestion.NegativeFormat"
+            ( "Domain.Ingestion.Profile.NegativeFormat"
             , fields
                 [ ("Minus", ExportField)
                 , ("Parentheses", ExportField)
@@ -1233,7 +1233,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Ingestion.NormalizedRow"
+            ( "Domain.Ingestion.Row.NormalizedRow"
             , fields
                 [ ("rowAmount", ExportField)
                 , ("rowBalance", ExportField)
@@ -1244,7 +1244,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Ingestion.Observation"
+            ( "Domain.Ingestion.Observation.Observation"
             , fields
                 [ ("duplicateCandidate", ExportField)
                 , ("normalizedRow", ExportField)
@@ -1258,7 +1258,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Ingestion.ProfileInput"
+            ( "Domain.Ingestion.Profile.ProfileInput"
             , fields
                 [ ("profileAmount", ExportField)
                 , ("profileAmountFormat", ExportField)
@@ -1273,13 +1273,13 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Ingestion.ProfileRef"
+            ( "Domain.Ingestion.Profile.ProfileRef"
             , fields
                 [ ("ProfileRef", ExportField)
                 ]
             )
         ,
-            ( "Domain.Ingestion.Resolution"
+            ( "Domain.Ingestion.Observation.Resolution"
             , fields
                 [ ("Duplicate", ExportField)
                 , ("Identified", ExportField)
@@ -1288,7 +1288,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Ingestion.RowError"
+            ( "Domain.Ingestion.Row.RowError"
             , fields
                 [ ("rowErrorCells", ExportField)
                 , ("rowErrorIssues", ExportField)
@@ -1296,7 +1296,7 @@ recordClassification =
                 ]
             )
         ,
-            ( "Domain.Ingestion.RowIssue"
+            ( "Domain.Ingestion.Row.RowIssue"
             , fields
                 [ ("AmbiguousColumn", ExportField)
                 , ("InvalidInOut", ExportField)

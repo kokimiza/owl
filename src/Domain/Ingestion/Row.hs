@@ -1,0 +1,132 @@
+{-# LANGUAGE OrPatterns #-}
+{-# LANGUAGE OverloadedRecordDot #-}
+
+-- | 明細の一行の正規化。
+module Domain.Ingestion.Row
+    ( NormalizedRow (..)
+    , RawRow (..)
+    , RowIssue (..)
+    , RowError (..)
+    , normalizeRow
+    , parseAmount
+    )
+where
+
+import Data.Bifunctor (first)
+import Data.Data (Data)
+import Data.Text (Text)
+import Data.Time.Calendar (Day)
+import Data.Time.Format (defaultTimeLocale, parseTimeM)
+import GHC.Generics (Generic)
+import Text.Read (readMaybe)
+
+import Data.Text qualified as T
+
+import Domain.Ingestion.Profile
+import Domain.Shared.Money (Money (..), functionalMoney)
+import Domain.Shared.Validation
+
+
+data NormalizedRow = NormalizedRow {
+    rowDate :: Day
+    , rowAmount :: Money
+    , rowDescription :: Text
+    , rowCounterparty :: Maybe Text
+    , rowReference :: Maybe Text
+    , rowBalance :: Maybe Money
+    }
+    deriving stock (Data, Eq, Generic, Show)
+
+
+data RawRow = RawRow [Text] | UnreadableRow [Text] Text deriving stock (Data, Eq, Generic, Show)
+
+
+data RowIssue
+    = MissingColumn Column
+    | AmbiguousColumn Column
+    | InvalidDate {issueCell :: Text}
+    | InvalidAmount {issueCell :: Text}
+    | InvalidInOut
+    | MalformedRow {issueCell :: Text}
+    deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 取り込めなかった行：行番号・原文のセル・理由。
+data RowError = RowError {
+    rowErrorNumber :: Int
+    , rowErrorCells :: [Text]
+    , rowErrorIssues :: [RowIssue]
+    }
+    deriving stock (Data, Eq, Generic, Show)
+
+
+normalizeRow :: ProfileInput -> [Text] -> Int -> [Text] -> Either RowError NormalizedRow
+normalizeRow profile headers n raw =
+    first (RowError n raw) . toEither $
+        NormalizedRow
+            <$> fromColumn (fst (profileDate profile)) parseDate
+            <*> amount
+            <*> (T.unwords . filter (not . T.null) <$> traverse cell (profileDescription profile))
+            <*> optionalText (profileCounterparty profile)
+            <*> optionalText (profileReference profile)
+            <*> optional (profileBalance profile) parseMoney
+    where
+        cell col = case col of
+            Numbered index -> at col index
+            Named name -> case [index | (index, header) <- zip [1 ..] headers, header == name] of
+                [index] -> at col index
+                [] -> failure [MissingColumn col]
+                _ -> failure [AmbiguousColumn col]
+        at col index
+            | index <= 0 = failure [MissingColumn col]
+            | otherwise = case drop (index - 1) raw of
+                value : _ -> ok (T.strip value)
+                _ -> failure [MissingColumn col]
+        fromColumn :: Column -> (Text -> Validation [RowIssue] a) -> Validation [RowIssue] a
+        fromColumn col parse = case toEither (cell col) of
+            Left issues -> failure issues
+            Right value -> parse value
+        optional :: Maybe Column -> (Text -> Validation [RowIssue] a) -> Validation [RowIssue] (Maybe a)
+        optional col parse = case col of
+            Nothing -> ok Nothing
+            Just column -> fromColumn column (\value -> if T.null value then ok Nothing else Just <$> parse value)
+        optionalText col = optional col ok
+        format = case snd (profileDate profile) of YmdSlash -> "%Y/%m/%d"; YmdHyphen -> "%Y-%m-%d"
+        parseDate value =
+            maybe (failure [InvalidDate value]) ok (parseTimeM True defaultTimeLocale format (T.unpack value))
+        parseMoney value =
+            maybe
+                (failure [InvalidAmount value])
+                (ok . functionalMoney)
+                (parseAmount (profileAmountFormat profile) value)
+        amount = case profileAmount profile of
+            Signed col -> fromColumn col parseMoney
+            InOut credit debit ->
+                case toEither ((,) <$> amountOrZero credit <*> amountOrZero debit) of
+                    Left issues -> failure issues
+                    Right (incoming, outgoing) ->
+                        functionalMoney (incoming - outgoing)
+                            <$ check (incoming >= 0 && outgoing >= 0 && (incoming == 0 || outgoing == 0)) InvalidInOut
+        amountOrZero col = fromColumn col (\value -> if T.null value then ok 0 else minor <$> parseMoney value)
+
+
+parseAmount :: AmountFormat -> Text -> Maybe Integer
+parseAmount (AmountFormat grouped format) raw
+    | validGroups = (sign *) <$> readMaybe @Integer (T.unpack (T.concat groups))
+    | otherwise = Nothing
+    where
+        (sign, digits) = case format of
+            Minus | Just number <- T.stripPrefix "-" raw -> (-1, number)
+            Triangle | Just number <- T.stripPrefix "△" raw -> (-1, number)
+            Parentheses | Just number <- T.stripPrefix "(" raw >>= T.stripSuffix ")" -> (-1, number)
+            _ -> (1, raw)
+        groups = T.splitOn "," digits
+        validDigits text = not (T.null text) && T.all (\c -> '0' <= c && c <= '9') text
+        validGroups = case groups of
+            [part] -> validDigits part
+            firstGroup : rest ->
+                grouped
+                    && validDigits firstGroup
+                    && T.length firstGroup <= 3
+                    && all (\part -> T.length part == 3 && validDigits part) rest
+            [] -> False

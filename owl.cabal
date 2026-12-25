@@ -167,6 +167,14 @@ library
         Domain.Policy
         Domain.Decision
         Domain.Ingestion
+        Domain.Ingestion.ObservationService
+        Domain.Ingestion.Profile
+        Domain.Ingestion.Row
+        Domain.Ingestion.Observation
+        Domain.Ingestion.Batch
+        Domain.Ingestion.State
+        Domain.Ingestion.Matching
+        Domain.Ingestion.StatementImport
         Domain.Reconciliation
         Domain.Assessment
         Domain.Asset

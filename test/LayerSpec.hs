@@ -73,6 +73,7 @@ aggregates =
     [ ("Domain.Asset", [])
     , ("Domain.Contract.Schedule", [])
     , ("Domain.Evidence", [])
+    , ("Domain.Ingestion", [])
     , ("Domain.Management", ["Domain.Management.Tags"])
     , ("Domain.Membership", [])
     ]
