@@ -271,14 +271,16 @@ electronic set input =
             <> searchFindings
     )
     where
-        (baseRefs, baseFindings) = case selectFor set input etxPreservationRule of
+        (baseRefs, baseFindings) = case selectFor Nothing set input etxPreservationRule of
             Left problem -> ([], [Undetermined (RuleRequirement etxPreservationRule) problem])
-            Right rule -> ([ruleRef rule], conditionsOf input rule)
+            Right rule -> ([ruleRef rule], conditionsOf (const False) input rule)
         (searchRefs, searchFindings, graced) = searchFindingsOf set input
 
 
-selectFor :: Maybe RuleSet -> ComplianceInput -> RuleId -> Either Problem LegalRule
-selectFor set input i = case set of
+-- | 取引の日の規則。取得経路で対象を限る規則には、経路を渡す。
+selectFor
+    :: Maybe AcquisitionMethod -> Maybe RuleSet -> ComplianceInput -> RuleId -> Either Problem LegalRule
+selectFor method set input i = case set of
     Nothing -> Left TaxPeriodUnknown
     Just s -> either (Left . RuleProblem) Right (selectRule s i subject (ciTransactionDay input))
     where
@@ -286,19 +288,21 @@ selectFor set input i = case set of
             Subject
                 (profileTaxpayerType <$> ciTaxProfile input)
                 Nothing
-                Nothing
+                method
                 (profileConsumptionTax <$> ciTaxProfile input)
 
 
--- | 規則の前提への回答。未回答は判断できない。
-conditionsOf :: ComplianceInput -> LegalRule -> [Finding]
-conditionsOf input rule = map answer (preconditions rule)
+-- | 規則の前提への回答。答えがなく、記録の裏付けもない前提は判断できない。
+conditionsOf :: (Condition -> Bool) -> ComplianceInput -> LegalRule -> [Finding]
+conditionsOf backed input rule = map answer (preconditions rule)
     where
         answers = maybe Map.empty declaredAnswers (ciDeclaration input)
         answer c = case Map.lookup c answers of
             Just True -> Satisfied (DeclaredCondition c)
             Just False -> Unsatisfied (DeclaredCondition c) ConditionDenied
-            Nothing -> Undetermined (DeclaredCondition c) ConditionUnanswered
+            Nothing
+                | backed c -> Satisfied (DeclaredCondition c)
+                | otherwise -> Undetermined (DeclaredCondition c) ConditionUnanswered
 
 
 -- | 原本：確認済み（又は接続中）で、内容のハッシュの確認が新しい所在が一つでもあること。過去の確認を現在の状態としない。
@@ -320,13 +324,23 @@ originalFinding input = case ciLocations input of
         latestFirst ts = [maximum ts | not (null ts)]
 
 
+-- | 記録した改ざん防止の措置。
+tamperMeasures :: [PreservationRecord] -> [TamperMeasure]
+tamperMeasures records = [m | r <- records, TamperPrevention m <- [recordMeasure r]]
+
+
+-- | 検索用の索引を作った記録があるか。
+hasSearchIndex :: ComplianceInput -> Bool
+hasSearchIndex = any ((== SearchIndexBuilt) . recordMeasure) . ciRecords
+
+
 tamperFinding :: [PreservationRecord] -> Finding
 tamperFinding records
     | any isRecognizedTamperMeasure measures = Satisfied TamperRequirement
     | null measures = Unsatisfied TamperRequirement NoTamperMeasure
     | otherwise = Undetermined TamperRequirement UnrecognizedTamperMeasure
     where
-        measures = [m | r <- records, TamperPrevention m <- [recordMeasure r]]
+        measures = tamperMeasures records
 
 
 -- | 検索要件。猶予措置を選んだときは、真実性の措置を求めない（第 3 の値が真）。
@@ -334,12 +348,12 @@ searchFindingsOf :: Maybe RuleSet -> ComplianceInput -> ([LegalRuleRef], [Findin
 searchFindingsOf set input = case declaredArrangement <$> ciDeclaration input of
     Nothing -> ([], [Undetermined SearchRequirement NoDeclaration], False)
     Just SearchFunction
-        | any ((== SearchIndexBuilt) . recordMeasure) (ciRecords input) ->
+        | hasSearchIndex input ->
             ([], [Satisfied SearchRequirement], False)
         | otherwise -> ([], [Unsatisfied SearchRequirement NoSearchCapability], False)
-    Just SalesThresholdExemption -> case selectFor set input salesLimitRule of
+    Just SalesThresholdExemption -> case selectFor Nothing set input salesLimitRule of
         Left problem -> ([], [Undetermined SearchRequirement problem], False)
-        Right rule -> ([ruleRef rule], salesFinding rule : conditionsOf input rule, False)
+        Right rule -> ([ruleRef rule], salesFinding rule : conditionsOf (const False) input rule, False)
     Just OrganizedPaperOutput -> flagRule organizedOutputRule False
     Just GraceMeasure -> flagRule graceMeasureRule True
     Just (OtherException _) -> ([], [Undetermined SearchRequirement NotEvaluatedByOwl], False)
@@ -352,10 +366,10 @@ searchFindingsOf set input = case declaredArrangement <$> ciDeclaration input of
                 | otherwise -> Unsatisfied SearchRequirement (BaseSalesExceed base limit)
             (Threshold _, Nothing) -> Undetermined SearchRequirement BaseSalesUnknown
             _ -> Undetermined SearchRequirement (UnexpectedRuleValue salesLimitRule)
-        flagRule i graced = case selectFor set input i of
+        flagRule i graced = case selectFor Nothing set input i of
             Left problem -> ([], [Undetermined SearchRequirement problem], False)
             Right rule -> case value rule of
-                Flag True -> ([ruleRef rule], Satisfied SearchRequirement : conditionsOf input rule, graced)
+                Flag True -> ([ruleRef rule], Satisfied SearchRequirement : conditionsOf (const False) input rule, graced)
                 _ -> ([ruleRef rule], [Undetermined SearchRequirement (UnexpectedRuleValue i)], False)
 
 
@@ -435,12 +449,12 @@ scanner set input =
         documentClass = ciDocumentKind input >>= scannerDocumentClass
         (classRefs, classFindings) = case documentClass of
             Nothing -> ([], [Undetermined ScannerClassRequirement DocumentClassUnknown])
-            Just cls -> case selectScannerFor set input (ruleFor cls) of
+            Just cls -> case selectFor (Just ScannedPaper) set input (ruleFor cls) of
                 Left problem -> ([], [Undetermined (RuleRequirement (ruleFor cls)) problem])
                 Right rule -> case value rule of
                     Flag True ->
                         ( [ruleRef rule]
-                        , Satisfied ScannerClassRequirement : scannerConditions input rule
+                        , Satisfied ScannerClassRequirement : conditionsOf (isBackedByMeasure input) input rule
                         )
                     _ ->
                         ([ruleRef rule], [Undetermined (RuleRequirement (ruleFor cls)) (UnexpectedRuleValue (ruleFor cls))])
@@ -463,7 +477,7 @@ scanner set input =
                     | cls == ImportantDocument && color /= ColorScan ->
                         Unsatisfied ScannerGradationRequirement ColorScanRequired
                     | otherwise -> Satisfied ScannerGradationRequirement
-        minimumFinding i requirement check = case selectScannerFor set input i of
+        minimumFinding i requirement check = case selectFor (Just ScannedPaper) set input i of
             Left problem -> ([], Undetermined requirement problem)
             Right rule -> case value rule of
                 MinimumCount required -> case ciScan input of
@@ -471,38 +485,16 @@ scanner set input =
                     Just scan -> ([ruleRef rule], check required scan)
                 _ -> ([ruleRef rule], Undetermined requirement (UnexpectedRuleValue i))
         searchFinding
-            | any ((== SearchIndexBuilt) . recordMeasure) (ciRecords input) = Satisfied SearchRequirement
+            | hasSearchIndex input = Satisfied SearchRequirement
             | otherwise = Unsatisfied SearchRequirement NoSearchCapability
 
 
--- | スキャナ保存の規則の前提への回答。保存措置の記録で裏付けられる前提は、申告がなくても満たす。
-scannerConditions :: ComplianceInput -> LegalRule -> [Finding]
-scannerConditions input rule = map answer (preconditions rule)
+-- | 保存措置の記録で裏付けられる前提。申告がなくても満たす。
+isBackedByMeasure :: ComplianceInput -> Condition -> Bool
+isBackedByMeasure input c
+    | c == Condition "scanner.correction-history" = CorrectionHistorySystem `elem` measures
+    | c == Condition "scanner.timestamp-or-input-confirmation" =
+        any (`elem` measures) [TimestampApplied, TimestampReceived]
+    | otherwise = False
     where
-        answers = maybe Map.empty declaredAnswers (ciDeclaration input)
-        measures = [m | r <- ciRecords input, TamperPrevention m <- [recordMeasure r]]
-        backed c
-            | c == Condition "scanner.correction-history" = CorrectionHistorySystem `elem` measures
-            | c == Condition "scanner.timestamp-or-input-confirmation" =
-                any (`elem` measures) [TimestampApplied, TimestampReceived]
-            | otherwise = False
-        answer c = case Map.lookup c answers of
-            Just True -> Satisfied (DeclaredCondition c)
-            Just False -> Unsatisfied (DeclaredCondition c) ConditionDenied
-            Nothing
-                | backed c -> Satisfied (DeclaredCondition c)
-                | otherwise -> Undetermined (DeclaredCondition c) ConditionUnanswered
-
-
--- | スキャナ保存の規則の選択。対象は取得経路（スキャンした紙）で限定されている。
-selectScannerFor :: Maybe RuleSet -> ComplianceInput -> RuleId -> Either Problem LegalRule
-selectScannerFor set input i = case set of
-    Nothing -> Left TaxPeriodUnknown
-    Just s -> either (Left . RuleProblem) Right (selectRule s i subject (ciTransactionDay input))
-    where
-        subject =
-            Subject
-                (profileTaxpayerType <$> ciTaxProfile input)
-                Nothing
-                (Just ScannedPaper)
-                (profileConsumptionTax <$> ciTaxProfile input)
+        measures = tamperMeasures (ciRecords input)
