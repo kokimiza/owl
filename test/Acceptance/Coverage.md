@@ -88,8 +88,8 @@
 | AC-082 | `test/Domain/LegalRuleSpec.hs` | あり |
 | AC-083 | `test/e2e/two_peers.py` | あり |
 | AC-084 | `test/Infrastructure/MembershipSpec.hs`<br>`test/Infrastructure/OpenBook/PeersSpec.hs`<br>`test/e2e/two_peers.py` | あり |
-| AC-085 | `test/Domain/Book/MergeSpec.hs`<br>`test/Infrastructure/Sync/Store/MergeSpec.hs` | あり |
-| AC-086 | `test/Domain/Book/MergeSpec.hs`<br>`test/Infrastructure/Sync/Store/MergeSpec.hs` | あり |
+| AC-085 | `test/Domain/Book/Merge/DeterminismSpec.hs`<br>`test/Infrastructure/Sync/Store/MergeSpec.hs` | あり |
+| AC-086 | `test/Domain/Book/Merge/ResolutionSpec.hs`<br>`test/Infrastructure/Sync/Store/MergeSpec.hs` | あり |
 | AC-087 | `test/Infrastructure/Sync/Store/QuarantineSpec.hs` | あり |
 | AC-088 | `test/Infrastructure/Sync/Store/OrderSpec.hs`<br>`test/e2e/two_peers.py` | あり |
 | AC-089 | `test/Infrastructure/OriginalsSpec.hs` | あり |

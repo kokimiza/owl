@@ -1692,7 +1692,10 @@ test-suite owl-test
         Domain.Book.EntryEvidenceSpec
         Domain.Book.ObservationMatchSpec
         Domain.Book.IndependenceSpec
-        Domain.Book.MergeSpec
+        Domain.Book.Merge.ConflictSpec
+        Domain.Book.Merge.DeterminismSpec
+        Domain.Book.Merge.Fixture
+        Domain.Book.Merge.ResolutionSpec
         Domain.Book.RevocationSpec
         Domain.Book.TransactionServiceSpec
         Domain.Book.TransactionSpec
