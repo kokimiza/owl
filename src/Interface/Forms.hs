@@ -19,7 +19,7 @@ import Data.Text (Text)
 
 import Infrastructure.OpenBook
 import Interface.Catalog.Activity (Activity (..))
-import Interface.Catalog.Book.Recovery (recoveryPreface)
+import Interface.Catalog.Book.Recovery (hiddenRecoveryPreface)
 import Interface.Catalog.Language (Language)
 import Interface.Controller.Form (Form)
 import Interface.Controller.Master.Lookup (Lookup (..))
@@ -79,10 +79,10 @@ formTitle :: Language -> FormKind f -> Text
 formTitle lang kind = definedTitle (definitionOf kind) lang
 
 
--- | 入力欄の上に示す文（復旧コードの確認だけ）。
+-- | 入力欄の上に示す文（復旧コードの確認だけ。語は示さない）。
 formPreface :: Language -> FormKind f -> [Text]
 formPreface lang = \case
-    RecoveryForm code _ _ -> recoveryPreface lang (recoveryWords code)
+    RecoveryForm {} -> hiddenRecoveryPreface lang
     _ -> []
 
 

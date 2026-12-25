@@ -160,5 +160,16 @@
     "valuePrevious": {
       "text": "前の選択肢"
     }
+  },
+  "recovery": {
+    "seeAgain": {
+      "text": "語をもう一度見る"
+    },
+    "hide": {
+      "text": "書き留めたので隠す"
+    },
+    "leave": {
+      "text": "帳簿の入力に戻る"
+    }
   }
 }

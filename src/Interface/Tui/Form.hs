@@ -3,6 +3,7 @@ module Interface.Tui.Form
     ( confirmingForm
     , submitForm
     , fillForm
+    , showRecovery
     , edit
     , editFocused
     )
@@ -12,12 +13,12 @@ import Brick.Focus (FocusRing, focusGetCurrent, focusNext, focusPrev)
 import Brick.Main (halt)
 import Brick.Types (BrickEvent (..), EventM, nestEventM')
 import Brick.Widgets.Edit (Editor, getEditContents, handleEditorEvent)
-import Control.Monad (unless)
+import Control.Monad (unless, void)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.State.Strict (put)
 import Data.Foldable (traverse_)
 import Data.List (findIndex)
-import Data.Maybe (fromMaybe, isJust, isNothing)
+import Data.Maybe (fromMaybe, isNothing)
 import Data.Text (Text)
 
 import Data.Map.Strict qualified as Map
@@ -25,10 +26,10 @@ import Data.Text qualified as T
 import Graphics.Vty qualified as Vty
 
 import Infrastructure.OpenBook
-import Interface.Catalog.Keys (formKeys, lookupKeys)
-import Interface.Controller.Book.CreateBook (bookUseCase)
-import Interface.Controller.Book.Recovery (recoveryFields)
-import Interface.Controller.Form (FormKey (..))
+import Interface.Catalog.Keys (lookupKeys, shownRecoveryKeys)
+import Interface.Controller.Book.CreateBook (BookField, bookUseCase)
+import Interface.Controller.Book.Recovery (ShownRecoveryKey (..), recoveryFields)
+import Interface.Controller.Form (Form, FormKey (..))
 import Interface.Controller.Master.Lookup (LookupKey (..))
 import Interface.Controller.Master.MasterList (moveSelection)
 import Interface.Controller.Transaction.RecordTransaction (transactionRequest)
@@ -125,8 +126,11 @@ fillForm t kind back ring fields picking key mods = case (context, picking) of
             Suggesting _ -> edit t kind back ring fields key mods
             Consulting _ -> pure ()
     _ -> do
-        handled <- dispatch (formKeys (language t) (isJust context)) key mods \case
+        handled <- dispatch (formKeysOf (language t) kind ring fields) key mods \case
             CancelForm
+                -- 語をもう一度見る。次に隠すときは、別の場所を選び直す
+                | RecoveryForm code _ book <- kind ->
+                    put t {mode = ShowingRecovery code book back, notice = Nothing}
                 | hasBook t -> put t {mode = backMode back, notice = Nothing}
                 | otherwise -> halt
             NextField -> put t {mode = Filling kind back (focusNext ring) fields Nothing}
@@ -137,8 +141,7 @@ fillForm t kind back ring fields picking key mods = case (context, picking) of
                 , isNothing (openedRepository (openedBook t))
                 , Right _ <- bookUseCase form -> do
                     code <- liftIO newRecoveryCode
-                    check <- liftIO (chooseRecoveryCheck code)
-                    put t {mode = fillOut (RecoveryForm code check form) back recoveryFields, notice = Nothing}
+                    put t {mode = ShowingRecovery code form back, notice = Nothing}
                 | TransactionForm <- kind -> case transactionRequest form of
                     Right request ->
                         put
@@ -182,6 +185,17 @@ fillForm t kind back ring fields picking key mods = case (context, picking) of
     where
         context = lookupContext kind ring fields
         form = Map.fromList [(f, T.concat (getEditContents e)) | (f, e) <- fields]
+
+
+-- | 復旧コードの 24 語を示す画面のキー。隠すときに、尋ねる場所を選ぶ（9.8.5）。
+showRecovery
+    :: Tui -> RecoveryCode -> Form BookField -> Back -> Vty.Key -> [Vty.Modifier] -> EventM Name Tui ()
+showRecovery t code book back key mods =
+    void $ dispatch (shownRecoveryKeys (language t)) key mods \case
+        HideRecovery -> do
+            check <- liftIO (chooseRecoveryCheck code)
+            put t {mode = fillOut (RecoveryForm code check book) back recoveryFields, notice = Nothing}
+        LeaveRecovery -> put t {mode = fillOut BookForm back (Map.toList book), notice = Nothing}
 
 
 -- | 選んだ欄に、打った文字を入れる。

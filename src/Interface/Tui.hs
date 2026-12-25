@@ -120,6 +120,7 @@ handle event = do
                     else pure ()
         (Browsing, VtyEvent (Vty.EvKey key [])) -> browse t key
         (Filling kind back ring fields picking, VtyEvent (Vty.EvKey key mods)) -> fillForm t kind back ring fields picking key mods
+        (ShowingRecovery code book back, VtyEvent (Vty.EvKey key mods)) -> showRecovery t code book back key mods
         (Setting row draft, VtyEvent (Vty.EvKey key [])) -> setting t row draft key
         (Viewing tab row, VtyEvent (Vty.EvKey key [])) -> viewing t tab row key
         (Exploring editor header hits chosen, VtyEvent (Vty.EvKey key mods)) -> exploring t editor header hits chosen key mods

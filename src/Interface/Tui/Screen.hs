@@ -10,6 +10,7 @@ module Interface.Tui.Screen
     , finance
     , management
     , openManagement
+    , formKeysOf
     , openExport
     , wizard
     , helpScreenOf
@@ -29,7 +30,7 @@ where
 import Brick.Focus (FocusRing, focusGetCurrent, focusRing)
 import Brick.Widgets.Edit (Editor, applyEdit, editorText, getEditContents)
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (isNothing)
+import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
 import System.FilePath (takeDirectory, (</>))
 
@@ -42,10 +43,15 @@ import Domain.Book.Transaction (TxHeader (txId))
 import Domain.Shared.Id (Id (..), Kind (KTx))
 import Infrastructure.OpenBook
 import Interface.Catalog.Export.Wizard (defaultDestinationName)
+import Interface.Catalog.Keys (formKeys, recoveryFormKeys)
 import Interface.Catalog.Language (Language)
 import Interface.Controller.Export.Wizard (WizardState (..), defaultWizard)
 import Interface.Controller.Finance.FinanceList
-import Interface.Controller.Keys (HelpScreen (..))
+import Interface.Controller.Form (FormKey)
+import Interface.Controller.Keys
+    ( HelpScreen (..)
+    , ScreenKeys
+    )
 import Interface.Controller.Management.Budget
     ( ManagementSelection (..)
     , ManagementTab (..)
@@ -182,6 +188,7 @@ helpScreenOf = \case
     Exporting {} -> ExportHelpScreen
     Viewing _ _ -> MasterHelpScreen
     Setting _ _ -> SettingsHelpScreen
+    ShowingRecovery {} -> FormHelpScreen
     Filling _ _ _ _ (Just _) -> LookupHelpScreen
     Filling {} -> FormHelpScreen
     Exploring {} -> ExploreHelpScreen
@@ -229,6 +236,14 @@ lookupContext kind ring fields = case focusGetCurrent ring of
         (field, editor) : _ -> (i,,T.strip (T.concat (getEditContents editor))) <$> fieldLookup kind field
         [] -> Nothing
     _ -> Nothing
+
+
+-- | 入力欄の画面のキー（マスタを受ける欄か、復旧コードを尋ねる画面かで変わる）。
+formKeysOf
+    :: Language -> FormKind f -> FocusRing Name -> [(f, Editor Text Name)] -> ScreenKeys FormKey
+formKeysOf lang kind ring fields = case kind of
+    RecoveryForm {} -> recoveryFormKeys lang
+    _ -> formKeys lang (isJust (lookupContext kind ring fields))
 
 
 -- | 欄の下に出す候補：打った文字から始まる項目（何も打っていなければ出さない）。

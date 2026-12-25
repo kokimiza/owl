@@ -22,6 +22,7 @@ import Data.Version (showVersion)
 import Data.Text qualified as T
 
 import Infrastructure.OpenBook
+import Interface.Catalog.Book.Recovery (recoveryPreface, shownRecoveryTitle)
 import Interface.Catalog.Contract.Schedule (sayRecordTitle, sayTimelineHeading)
 import Interface.Catalog.Header (crumbSeparator, versionLabel)
 import Interface.Catalog.Keys
@@ -30,13 +31,13 @@ import Interface.Catalog.Keys
     , explainKeys
     , exploreKeys
     , filterLabelText
-    , formKeys
     , helpCloseKeysText
     , helpCloseText
     , helpSections
     , helpTitleText
     , hintParts
     , lookupKeys
+    , shownRecoveryKeys
     , timelineKeys
     )
 import Interface.Catalog.Retro (blankChar)
@@ -79,7 +80,7 @@ import Interface.View.Master.Lookup (drawLookup, drawSuggestions)
 import Interface.View.Master.MasterList (drawMaster)
 import Interface.View.Name (Name (..))
 import Interface.View.Network.Pulse (drawPulse)
-import Interface.View.Notice (drawFooter)
+import Interface.View.Notice (blankLine, drawFooter)
 import Interface.View.Preferences.Settings (drawSettings)
 import Interface.View.Retro (emptyState, helpOverlay, sectionHeading)
 import Interface.View.Search.Explore (drawExplore)
@@ -128,6 +129,12 @@ draw t =
                         (Nothing, _) -> []
                 in
                     overlay <> [form]
+            ShowingRecovery code _ _ ->
+                [ vBox
+                    ( [sectionHeading (borderStyleFor theme) (shownRecoveryTitle lang), blankLine]
+                        <> map txt (recoveryPreface lang (recoveryWords code))
+                    )
+                ]
             Setting row draft -> [drawSettings theme (presentSettings (actorNames t) row draft) (notice t)]
             Viewing tab row -> [drawMaster theme (master t tab) row (notice t)]
             ViewingFinance tab row -> [drawFinance theme (finance t tab) row (notice t)]
@@ -240,6 +247,7 @@ draw t =
             Exporting state editor -> [wzTitle (wizard t state editor)]
             Filtering _ _ -> crumbs Browsing
             Confirming _ back -> crumbs back
+            ShowingRecovery _ _ back -> crumbs (backMode back) <> [shownRecoveryTitle lang]
             Filling kind back ring fields picking ->
                 crumbs (backMode back)
                     <> [formTitle lang kind]
@@ -252,7 +260,8 @@ draw t =
             Browsing -> screenHelp (journal t)
             Filling kind _ ring fields picking -> case picking of
                 Just _ -> hintParts (keyHints (lookupKeys lang))
-                Nothing -> hintParts (keyHints (formKeys lang (isJust (lookupContext kind ring fields))))
+                Nothing -> hintParts (keyHints (formKeysOf lang kind ring fields))
+            ShowingRecovery {} -> hintParts (keyHints (shownRecoveryKeys lang))
             Setting row draft -> settingsHelp (presentSettings (actorNames t) row draft)
             Viewing tab _ -> masterHelp (master t tab)
             Exploring {} -> hintParts (keyHints (exploreKeys lang))

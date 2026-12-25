@@ -150,7 +150,7 @@ indexingSpec = describe "indexing" $ do
 submitSpec :: Spec
 submitSpec = describe "submit" $ do
     describe "9.8.5 FR-BOOK-001 the recovery code before the first book in a folder without keys" $ do
-        it "shows 24 words once and creates the keys and the book only after words 6 and 19 match" $ withTempDir \root -> do
+        it "shows 24 words once and creates the keys and the book only after the words asked for match" $ withTempDir \root -> do
             s0 <- unprepared root
             openedRepository s0 `shouldBe` Nothing
             code <- newRecoveryCode

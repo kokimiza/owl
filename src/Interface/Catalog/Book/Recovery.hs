@@ -4,7 +4,9 @@
 module Interface.Catalog.Book.Recovery
     ( recoveryTitle
     , recoveryFieldLabel
+    , shownRecoveryTitle
     , recoveryPreface
+    , hiddenRecoveryPreface
     , recoveryMismatchText
     )
 where
@@ -32,6 +34,11 @@ recoveryTitle :: Language -> Text
 recoveryTitle lang = title (localeOf lang)
 
 
+-- | 24 語を示す画面の題。
+shownRecoveryTitle :: Language -> Text
+shownRecoveryTitle lang = shownTitle (localeOf lang)
+
+
 recoveryFieldLabel :: Language -> RecoveryCheck -> RecoveryField -> Text
 recoveryFieldLabel lang check =
     fieldWord (localeOf lang) . \case
@@ -49,6 +56,11 @@ recoveryPreface lang ws = notes <> [mempty] <> grid
         grid = [T.concat [c | (j, c) <- zip [0 :: Int ..] cells, j `mod` rows == r] | r <- [0 .. rows - 1]]
         loc = localeOf lang
         notes = [prefaceWriteDown loc, prefaceLoseEveryDevice loc]
+
+
+-- | 語を隠した後の、尋ねる画面の注意書き。
+hiddenRecoveryPreface :: Language -> [Text]
+hiddenRecoveryPreface lang = [prefaceHidden (localeOf lang)]
 
 
 recoveryMismatchText :: Language -> Text

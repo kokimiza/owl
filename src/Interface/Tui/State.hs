@@ -22,9 +22,11 @@ import Data.Time.LocalTime (TimeZone)
 
 import Infrastructure.OpenBook
 import Interface.Catalog.Activity (Activity (..))
+import Interface.Controller.Book.CreateBook (BookField)
 import Interface.Controller.Contract.Timeline
 import Interface.Controller.Export.Wizard (WizardState (..))
 import Interface.Controller.Finance.FinanceList
+import Interface.Controller.Form (Form)
 import Interface.Controller.Management.Budget (ManagementSelection (..), ManagementTab (..))
 import Interface.Controller.Master.MasterList (MasterTab (..))
 import Interface.Controller.Preferences.Settings (SettingsRow)
@@ -55,6 +57,8 @@ data Mode where
     Browsing :: Mode
     Filling
         :: Ord f => FormKind f -> Back -> FocusRing Name -> [(f, Editor Text Name)] -> Maybe Picking -> Mode
+    -- | 復旧コードの 24 語を示す画面：語・帳簿の作成の入力・戻る画面（9.8.5）。
+    ShowingRecovery :: RecoveryCode -> Form BookField -> Back -> Mode
     -- | 編集中の設定（画面にはその場で反映し、Esc で戻す）。
     Setting :: SettingsRow -> Preferences -> Mode
     -- | マスタ画面：選んだタブと、表の中で選んだ行。

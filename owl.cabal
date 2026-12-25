@@ -1386,6 +1386,7 @@ library
         Paths_owl
     build-depends:
         aeson,
+        ansi-terminal,
         brick,
         containers,
         deepseq,
@@ -1840,6 +1841,7 @@ test-suite owl-test
         Interface.Presenter.Book.StatusSpec
         Interface.Presenter.Book.DoctorSpec
         Interface.Controller.Book.DoctorSpec
+        Interface.Controller.Book.RecoverySpec
         Interface.Controller.Book.Operate.CorrectSpec
         Interface.Controller.Book.Operate.Fixture
         Interface.Controller.Book.Operate.ImportSpec

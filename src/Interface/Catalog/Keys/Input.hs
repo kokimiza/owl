@@ -8,6 +8,8 @@ module Interface.Catalog.Keys.Input
     , confirmTitleText
     , settingsKeys
     , formKeys
+    , recoveryFormKeys
+    , shownRecoveryKeys
     , lookupKeys
     )
 where
@@ -20,6 +22,7 @@ import Graphics.Vty qualified as Vty
 
 import Interface.Catalog.Keys.Common
 import Interface.Catalog.Language (Language, localeOf)
+import Interface.Controller.Book.Recovery (ShownRecoveryKey (..))
 import Interface.Controller.Export.Wizard (WizardKey (..))
 import Interface.Controller.Form (FormKey (..))
 import Interface.Controller.Keys (ScreenKeys (..))
@@ -165,6 +168,31 @@ formKeys lang withLookup = ScreenKeys keys say
             CancelForm -> formCancel locale
             ChooseSuggestion -> formChooseSuggestion locale
             BrowseMaster -> formOpenMaster locale
+
+
+-- | 復旧コードの語を尋ねる画面のキー。@Esc@ は取消ではなく、語をもう一度見る（9.8.5）。
+recoveryFormKeys :: Language -> ScreenKeys FormKey
+recoveryFormKeys lang =
+    common {
+        describeKey = \case
+            CancelForm -> recoverySeeAgain (localeOf lang)
+            key -> describeKey common key
+        }
+    where
+        common = formKeys lang False
+
+
+-- | 復旧コードの 24 語を示す画面のキー（9.8.5）。
+shownRecoveryKeys :: Language -> ScreenKeys ShownRecoveryKey
+shownRecoveryKeys lang = ScreenKeys keys say
+    where
+        locale = localeOf lang
+        keys = \case
+            HideRecovery -> [bind Vty.KEnter]
+            LeaveRecovery -> [bind Vty.KEsc]
+        say = \case
+            HideRecovery -> recoveryHide locale
+            LeaveRecovery -> recoveryLeave locale
 
 
 -- | 候補・マスタの一覧から選ぶ（FR-MST-007）。

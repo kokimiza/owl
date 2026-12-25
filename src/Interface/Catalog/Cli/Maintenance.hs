@@ -10,6 +10,9 @@ module Interface.Catalog.Cli.Maintenance
     , createBookFailedText
     , bookCreatedText
     , recoveryWriteDownText
+    , recoveryHideText
+    , recoveryCannotHideText
+    , recoveryRetryText
     , recoveryConfirmPromptText
     , recoveryInputPromptText
     , recoveryCodeUnreadableText
@@ -60,6 +63,18 @@ bookCreatedText lang = bookCreated (localeOf lang)
 
 recoveryWriteDownText :: Language -> Text
 recoveryWriteDownText lang = recoveryWriteDown (localeOf lang)
+
+
+recoveryHideText :: Language -> Text
+recoveryHideText lang = recoveryHide (localeOf lang)
+
+
+recoveryCannotHideText :: Language -> Text
+recoveryCannotHideText lang = recoveryCannotHide (localeOf lang)
+
+
+recoveryRetryText :: Language -> Text
+recoveryRetryText lang = recoveryMismatch (localeOf lang)
 
 
 recoveryConfirmPromptText :: Language -> RecoveryCheck -> Text

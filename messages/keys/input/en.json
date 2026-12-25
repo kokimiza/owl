@@ -160,5 +160,16 @@
     "valuePrevious": {
       "text": "Previous choice"
     }
+  },
+  "recovery": {
+    "seeAgain": {
+      "text": "see the words again"
+    },
+    "hide": {
+      "text": "written down, hide the words"
+    },
+    "leave": {
+      "text": "back to the book"
+    }
   }
 }
