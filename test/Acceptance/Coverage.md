@@ -56,7 +56,7 @@
 | AC-050 | `test/Infrastructure/BackupSpec.hs` | あり |
 | AC-051 | `test/Infrastructure/BackupSpec.hs` | あり |
 | AC-052 | `test/Infrastructure/BackupSpec.hs` | あり |
-| AC-053 | `test/Domain/EvidenceSpec.hs` | あり |
+| AC-053 | `test/Domain/Evidence/LinkSpec.hs` | あり |
 | AC-054 | `test/Infrastructure/Store/Tx/RecoverySpec.hs` | あり |
 | AC-055 | `test/Infrastructure/OriginalsSpec.hs` | あり |
 | AC-056 | `test/Infrastructure/BackupSpec.hs` | あり |
@@ -76,7 +76,7 @@
 | AC-070 | `test/Application/Command/Reporting/IssueReportSpec.hs`<br>`test/Domain/ReportingSpec.hs` | あり |
 | AC-071 | `test/Query/HistorySpec.hs` | あり |
 | AC-072 | `test/Domain/StorageSpec.hs` | あり |
-| AC-073 | `test/Domain/EvidenceSpec.hs` | あり |
+| AC-073 | `test/Domain/Evidence/AcquireSpec.hs` | あり |
 | AC-074 | `test/Domain/StorageSpec.hs` | あり |
 | AC-075 | `test/Domain/TaxpayerSpec.hs` | あり |
 | AC-076 | `test/Domain/PreservationSpec.hs` | あり |

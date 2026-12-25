@@ -1673,7 +1673,10 @@ test-suite owl-test
         Domain.ClearingPropertySpec
         Domain.CorrectionSpec
         Domain.CorrectionPropertySpec
-        Domain.EvidenceSpec
+        Domain.Evidence.AcquireSpec
+        Domain.Evidence.FieldSpec
+        Domain.Evidence.Fixture
+        Domain.Evidence.LinkSpec
         Domain.LegalRuleSpec
         Domain.FactSpec
         Domain.Policy.DecisionRuleSpec
