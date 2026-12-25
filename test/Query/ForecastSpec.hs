@@ -6,8 +6,15 @@ import Data.List (transpose, unsnoc)
 import Test.Hspec
 import Test.QuickCheck
 
-import Query.Forecast
+import Query.Forecast hiding
+    ( DiscreteSurvivalModel
+    , fittedCoefficients
+    , fittedEvents
+    , fittedLogLikelihood
+    , fittedObservations
+    )
 import Query.Forecast.CashFlow (simulate)
+import Query.Forecast.Survival (DiscreteSurvivalModel (..))
 import Support.Fixtures (day, yen)
 
 
@@ -123,6 +130,42 @@ spec = do
                     survivalAt model 20 [0] `shouldSatisfy` (\s -> 0.001 < s && s < 0.1)
                     settleWithin model 10 20 [0]
                         `shouldSatisfy` (\p -> 0 < p && p < 1)
+
+        it "対数尤度は一件ごとの定義どおりの和で、推定した係数のところで最大になる" $ do
+            model <- either (fail . show) pure (fitDiscreteSurvival training)
+            let
+                -- 決済：λ(T) Π (1 - λ(s))、打切り：Π (1 - λ(s))
+                likelihoodOf m =
+                    sum
+                        [ sum [log (1 - hazardAt m t (soCovariates o)) | t <- [1 .. soDuration o - 1]]
+                            + log (if soSettled o then hazard else 1 - hazard)
+                        | o <- training
+                        , let
+                            hazard = hazardAt m (soDuration o) (soCovariates o)
+                        ]
+                moved =
+                    [ model {
+                        fittedCoefficients =
+                            [if i == k then c + step else c | (i, c) <- zip [0 ..] (fittedCoefficients model)]
+                        }
+                    | k <- [0 .. 4 :: Int]
+                    , step <- [-0.01, 0.01]
+                    ]
+            fittedLogLikelihood model `shouldSatisfy` \l -> abs (l - likelihoodOf model) < 1e-6
+            length (fittedCoefficients model) `shouldBe` 5
+            for_ moved \m -> likelihoodOf m `shouldSatisfy` (< likelihoodOf model)
+
+        it "FR-MGT-009 決済の件数が、推定する係数の 10 倍に届かなければ、説明変数を使わない" $ do
+            let
+                withCovariates n =
+                    [ (obs (5 + i `mod` 9) True) {soCovariates = [fromIntegral (i `mod` 3), fromIntegral (i `mod` 2)]}
+                    | i <- [1 .. n]
+                    ]
+                coefficientsOf n = length . fittedCoefficients <$> fitDiscreteSurvival (withCovariates n)
+            coefficientsOf 59 `shouldBe` Right 4
+            coefficientsOf 60 `shouldBe` Right 6
+            fitDiscreteSurvival (withCovariates 59)
+                `shouldBe` fitDiscreteSurvival [o {soCovariates = []} | o <- withCovariates 59]
 
         it "FR-MGT-007 経路の中で週末までに決済した割合は、経過日数を条件とするモデルの確率に一致する" $ do
             case fitDiscreteSurvival training of

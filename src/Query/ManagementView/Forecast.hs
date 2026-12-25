@@ -17,6 +17,7 @@ import Domain.Management.Tags (periodKeyEnd)
 import Domain.Shared.Money (functionalMoney)
 import Query.Forecast
 import Query.ManagementView.Forecast.Counterparty
+import Query.ManagementView.Forecast.Covariate (counterpartyPast)
 import Query.ManagementView.Forecast.Input
 import Query.ManagementView.Forecast.Monthly
 import Query.ManagementView.Forecast.Planned
@@ -91,8 +92,9 @@ forecastReportOn setting origin selection state =
         weeksBefore n = addDays (-7 * n) origin
         movements = cashMovements state
         originations = receivablesAndPayables selection state
-        historyOn day = settlementHistoryOn state day (originations day)
-        itemsOn day = forecastItemsOn state day (originations day)
+        historyOn day = settlementHistoryOn past state day (originations day)
+        itemsOn day = forecastItemsOn past state day (originations day)
+        past = counterpartyPast state (receivablesAndPayables defaultSelection state origin)
         history = historyOn origin
         items = itemsOn origin
         planned = plannedOn selection state horizonWeeks origin
@@ -106,7 +108,7 @@ forecastReportOn setting origin selection state =
                 (functionalMoney (cashBalanceOn movements origin))
                 Nothing
                 history
-                (items <> claimItemsOn state origin (plannedClaims planned))
+                (items <> claimItemsOn past state origin (plannedClaims planned))
                 (scheduledFlows state origin planned)
         counterparties = counterpartyForecast history
         monthly = monthlyForecast (monthlyCashBefore origin movements)
@@ -117,7 +119,7 @@ forecastReportOn setting origin selection state =
                 , bcSpec = specOn day 4
                 , bcOpening = functionalMoney (cashBalanceOn movements day)
                 , bcTraining = known
-                , bcItems = itemsOn day <> claimItemsOn state day (plannedClaims expected)
+                , bcItems = itemsOn day <> claimItemsOn past state day (plannedClaims expected)
                 , bcScheduled = scheduledFlows state day expected
                 , bcActual = [cashBalanceOn movements (addDays (7 * week) day) | week <- [1 .. 4]]
                 }

@@ -29,7 +29,6 @@ import Domain.Book
     , bookLedger
     , bookManagement
     )
-import Domain.Book.Account (AccountType (..), accountType)
 import Domain.Book.PlannedCash (PlannedClaim (..))
 import Domain.Book.StandardChart (StandardGroup (..), findStandardGroup)
 import Domain.Clearing
@@ -62,6 +61,7 @@ import Domain.Master.Counterparty
     )
 import Domain.Shared.Money (minor, toMoney)
 import Query.Forecast (ForecastItem (..), SettlementObservation (..), SettlementSegment (..))
+import Query.ManagementView.Forecast.Covariate
 import Query.ManagementView.Selection
 
 
@@ -80,8 +80,8 @@ receivablesAndPayables selection state day =
 
 
 -- | 予測の対象：その日の時点で残りのある明細。債務は負の金額にする。
-forecastItemsOn :: BookState -> Day -> [Outstanding] -> [ForecastItem]
-forecastItemsOn state day items =
+forecastItemsOn :: CounterpartyPast -> BookState -> Day -> [Outstanding] -> [ForecastItem]
+forecastItemsOn past state day items =
     [ ForecastItem {
         fiId = ""
         , fiAmount =
@@ -91,7 +91,7 @@ forecastItemsOn state day items =
         , fiStartsIn = 0
         , fiAge = max 0 (daysSince item day)
         , fiDueIn = weeksUntilDue day (outstandingJournalLine item)
-        , fiCovariates = []
+        , fiCovariates = covariatesOf past day item
         , fiCounterparty = counterpartyNameOf state (lineCounterparty (outstandingJournalLine item))
         , fiSegment = segmentOf item
         }
@@ -103,8 +103,9 @@ forecastItemsOn state day items =
 
 
 -- | 決済までの日数の履歴。残りのある明細は、その日まで決済されていないこと（打切り）だけが分かっている。
-settlementHistoryOn :: BookState -> Day -> [Outstanding] -> [SettlementObservation]
-settlementHistoryOn state day items =
+settlementHistoryOn
+    :: CounterpartyPast -> BookState -> Day -> [Outstanding] -> [SettlementObservation]
+settlementHistoryOn past state day items =
     [ SettlementObservation {
         soId = ""
         , soCounterparty = counterpartyNameOf state (lineCounterparty line)
@@ -112,7 +113,7 @@ settlementHistoryOn state day items =
         , soAmount = minor (toMoney (lineAmount line))
         , soDuration = max 1 (daysSince item lastDay)
         , soSettled = isSettled item
-        , soCovariates = []
+        , soCovariates = covariatesOf past day item
         }
     | item <- items
     , let
@@ -121,8 +122,20 @@ settlementHistoryOn state day items =
     ]
 
 
-isOwed :: Outstanding -> Bool
-isOwed item = accountType (outstandingAccount item) == Liability
+covariatesOf :: CounterpartyPast -> Day -> Outstanding -> [Double]
+covariatesOf past day item =
+    settlementCovariates
+        past
+        day
+        Arisen {
+            arisenOn = accountingDate (outstandingEntry item)
+            , arisenAmount = minor (toMoney (lineAmount line))
+            , arisenDue = lineDueDate line
+            , arisenOwed = isOwed item
+            , arisenWith = lineCounterparty line
+            }
+    where
+        line = outstandingJournalLine item
 
 
 -- | 決済時期を一緒に推定する範囲。@owed@ は、こちらが払う側か。
@@ -141,15 +154,25 @@ daysSince item day = fromIntegral (diffDays day (accountingDate (outstandingEntr
 
 
 -- | 予定の日に立つ債権・債務（定期取引の掛けの回）。期日は決まっていないので、立ってから 4 週間後とみなす。
-claimItemsOn :: BookState -> Day -> [PlannedClaim] -> [ForecastItem]
-claimItemsOn state day claims =
+claimItemsOn :: CounterpartyPast -> BookState -> Day -> [PlannedClaim] -> [ForecastItem]
+claimItemsOn past state day claims =
     [ ForecastItem {
         fiId = ""
         , fiAmount = claimAmount claim
         , fiStartsIn = startsIn
         , fiAge = 0
         , fiDueIn = (startsIn + 6) `div` 7 + usualWeeksUntilDue
-        , fiCovariates = []
+        , fiCovariates =
+            settlementCovariates
+                past
+                day
+                ( Arisen
+                    (arisesOn claim)
+                    (abs (claimAmount claim))
+                    Nothing
+                    (claimAmount claim < 0)
+                    (claimCounterparty claim)
+                )
         , fiCounterparty = counterpartyNameOf state (claimCounterparty claim)
         , fiSegment =
             settlementSegment

@@ -41,6 +41,9 @@ managementBenchmarks =
                 []
             )
         , bench
+            "settlement model (5000 observations, 7 covariates)"
+            (whnf (length . show . Forecast.fitDiscreteSurvival) manyObservations)
+        , bench
             "kaplan-meier (1000 observations)"
             (whnf (length . Forecast.kaplanMeier) benchTraining)
         , bench
@@ -92,8 +95,30 @@ benchTraining =
     ]
 
 
+-- | 説明変数の組合せが多い決済の履歴。
+manyObservations :: [Forecast.SettlementObservation]
+manyObservations =
+    [ Forecast.SettlementObservation
+        "bench"
+        Nothing
+        Forecast.FromCustomers
+        100000
+        (10 + i `mod` 50)
+        (i `mod` 5 /= 0)
+        [ fromIntegral (i `mod` 7) / 2 - 1
+        , fromIntegral (i `mod` 3)
+        , if i `mod` 4 == 1 then 1 else 0
+        , if i `mod` 4 == 2 then 1 else 0
+        , if i `mod` 4 == 3 then 1 else 0
+        , fromIntegral (i `mod` 11 `div` 3) / 5
+        , fromIntegral (i `mod` 13 `div` 9)
+        ]
+    | i <- [1 .. 5000 :: Int]
+    ]
+
+
 benchForecastItems :: [Forecast.ForecastItem]
 benchForecastItems =
-    [ Forecast.ForecastItem "bench" (100000 * fromIntegral i) 10 2 [0] Nothing Forecast.FromCustomers
+    [ Forecast.ForecastItem "bench" (100000 * fromIntegral i) 0 10 2 [0] Nothing Forecast.FromCustomers
     | i <- [1 .. 20 :: Int]
     ]

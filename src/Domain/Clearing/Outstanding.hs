@@ -9,6 +9,7 @@ module Domain.Clearing.Outstanding
     , isSettled
     , outstandingLine
     , outstandingOn
+    , settlementsByLine
     )
 where
 
@@ -92,6 +93,19 @@ settledOn day clearings =
         | clearing <- findAllClearings clearings
         , not (isCancelled clearing)
         , appliedOn clearing <= day
+        , allocation <- allocationList clearing
+        , line <- [origination allocation, resolution allocation]
+        ]
+
+
+-- | 明細ごとの、有効な消込の適用日と金額。
+settlementsByLine :: ClearingState -> Map LineId [(Day, Integer)]
+settlementsByLine clearings =
+    Map.fromListWith
+        (<>)
+        [ (line, [(appliedOn clearing, minor (toMoney (allocatedAmount allocation)))])
+        | clearing <- findAllClearings clearings
+        , not (isCancelled clearing)
         , allocation <- allocationList clearing
         , line <- [origination allocation, resolution allocation]
         ]

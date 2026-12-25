@@ -3,13 +3,7 @@ module Query.Forecast.Survival
     ( kaplanMeier
     , ForecastError (..)
     , DiscreteSurvivalModel (..)
-    , baselineBasis
-    , designRow
     , fitDiscreteSurvival
-    , logLikelihood
-    , cloglog
-    , dot
-    , irls
     , hazardAt
     , survivalAt
     , survivalCurve
@@ -18,6 +12,7 @@ module Query.Forecast.Survival
     )
 where
 
+import Control.DeepSeq (force)
 import Data.Containers.ListUtils (nubOrd)
 import Data.List (sort, sortOn)
 import Data.Text (Text)
@@ -96,12 +91,22 @@ designRow :: Int -> [Double] -> [Double]
 designRow t covariates = 1 : baselineBasis t <> covariates
 
 
--- | person-period 形式へ展開して IRLS で推定する。打切りは決済なしの行として含める。
+-- | 同じ説明変数を持つ観測の集まり：期間ごとの、基底・未決済だった件数・その期間に決済した件数。
+data RiskGroup = RiskGroup {
+    groupCovariates :: [Double]
+    , groupPeriods :: [([Double], Double, Double)]
+    }
+
+
+{- | person-period 形式へ展開して IRLS で推定する。打切りは決済なしの行として含める。
+
+一件ずつの行を作らず、説明変数と期間ごとの件数にまとめる（二項分布の尤度は同じ）。
+-}
 fitDiscreteSurvival
     :: [SettlementObservation] -> Either ForecastError DiscreteSurvivalModel
 fitDiscreteSurvival observations
     | settledCount == 0 = Left NoSettledObservations
-    | otherwise = case irls rows dimension of
+    | otherwise = case irls covariates groups of
         Nothing -> Left SingularDesign
         Just coefficients ->
             Right
@@ -109,37 +114,49 @@ fitDiscreteSurvival observations
                     fittedCoefficients = coefficients
                     , fittedObservations = length observations
                     , fittedEvents = settledCount
-                    , fittedLogLikelihood = logLikelihood coefficients rows
+                    , fittedLogLikelihood = logLikelihood coefficients groups
                     , covariateCount = covariates
                     }
     where
         settledCount = length (filter soSettled observations)
-        covariates = maximum (0 : map (length . soCovariates) observations)
-        dimension = 4 + covariates
-        -- person-period 行は (期間・共変量・結果) で集約し、重み付きで推定する
-        rows =
-            [ (designRow t observed, y, fromIntegral count)
-            | ((t, observed, y), count) <-
-                Map.toList $
-                    Map.fromListWith
-                        (+)
-                        [ ((t, pad (soCovariates o), y), 1 :: Int)
-                        | o <- observations
-                        , t <- [1 .. max 1 (soDuration o)]
-                        , let
-                            y = if soSettled o && t == soDuration o then 1 else 0
-                        ]
-            ]
+        declared = maximum (0 : map (length . soCovariates) observations)
+        -- 係数 1 つにつき決済が 10 件なければ、偶然の偏りに合わせてしまうので、説明変数を使わない
+        covariates = if settledCount >= 10 * (4 + declared) then declared else 0
         pad xs = take covariates (xs <> repeat 0)
+        groups =
+            [ RiskGroup covariate (periodsOf endings)
+            | (covariate, endings) <- Map.toList byCovariates
+            ]
+        byCovariates =
+            Map.fromListWith
+                (Map.unionWith plus)
+                [ (pad (soCovariates o), Map.singleton (max 1 (soDuration o)) (1, if soSettled o then 1 else 0))
+                | o <- observations
+                ]
+        plus (n, d) (n', d') = (n + n', d + d')
+        -- 期間 t に未決済だった件数は、t 以後に終わった観測の件数
+        periodsOf :: Map.Map Int (Int, Int) -> [([Double], Double, Double)]
+        periodsOf endings =
+            [ (designRow t [], fromIntegral atRisk, fromIntegral settled)
+            | (t, atRisk) <- zip [1 .. maximum (0 : Map.keys endings)] (scanl (-) total ended)
+            , let
+                (_, settled) = Map.findWithDefault (0, 0) t endings
+            ]
+            where
+                total = sum (map fst (Map.elems endings))
+                ended = [fst (Map.findWithDefault (0, 0) t endings) | t <- [1 ..]]
 
 
-logLikelihood :: [Double] -> [([Double], Double, Double)] -> Double
-logLikelihood coefficients rows =
+logLikelihood :: [Double] -> [RiskGroup] -> Double
+logLikelihood coefficients groups =
     sum
-        [ count * (y * log (max epsilon mu) + (1 - y) * log (max epsilon (1 - mu)))
-        | (row, y, count) <- rows
+        [ settled * log (max epsilon mu) + (atRisk - settled) * log (max epsilon (1 - mu))
+        | group <- groups
         , let
-            mu = cloglog (dot coefficients row)
+            shift = dot (drop 4 coefficients) (groupCovariates group)
+        , (basis, atRisk, settled) <- groupPeriods group
+        , let
+            mu = cloglog (dot coefficients basis + shift)
         ]
     where
         epsilon = 1e-12
@@ -155,49 +172,61 @@ dot :: [Double] -> [Double] -> Double
 dot xs ys = sum (zipWith (*) xs ys)
 
 
--- | IRLS（補対数対数リンク）。発散を避けるためリッジとステップ制限を付ける。
-irls :: [([Double], Double, Double)] -> Int -> Maybe [Double]
-irls rows dimension = go (replicate dimension 0) (50 :: Int)
+{- | IRLS（補対数対数リンク）。発散を避けるためリッジとステップ制限を付ける。
+
+説明変数は集まりの中で同じなので、期間の基底（先頭は切片の 1）についてだけ足し込み、残りの行列はその和から作る。
+足し込みは毎回評価し切る（遅延させると、件数とともに記憶域が膨らむ）。
+-}
+irls :: Int -> [RiskGroup] -> Maybe [Double]
+irls covariates groups = go (replicate (4 + covariates) 0) (50 :: Int)
     where
         go beta 0 = Just beta
-        go beta stepsLeft =
+        go beta stepsLeft = do
             let
-                (xtwx, xtwz) = foldl' accumulate (zeroMatrix, replicate dimension 0) rows
-                accumulate (matrix, vector) (row, y, count) =
+                (matrix, vector) = foldl' addGroup (replicate size (replicate size 0), replicate size 0) groups
+                size = 4 + covariates
+                addGroup (m, v) group =
                     let
-                        eta = dot beta row
-                        mu = cloglog eta
-                        -- dμ/dη = exp(η - exp(η))
-                        dmu = exp (clampEta eta - exp (clampEta eta))
-                        variance = max 1e-10 (mu * (1 - mu))
-                        weight = count * dmu * dmu / variance
-                        z = eta + (y - mu) / max 1e-10 dmu
+                        (m', v') = contribution beta group
                     in
-                        ( addOuter weight row matrix
-                        , zipWith (+) vector (map (\x -> weight * x * z) row)
-                        )
-                clampEta = max (-30) . min 30
-                zeroMatrix = replicate dimension (replicate dimension 0)
-                addOuter weight row matrix =
-                    [ [ cell + weight * xi * xj
-                      | (cell, xj) <- zip cells row
-                      ]
-                    | (cells, xi) <- zip matrix row
-                    ]
-                ridge = 1e-6
+                        force (zipWith (zipWith (+)) m m', zipWith (+) v v')
                 regularized =
-                    [ [ cell + (if i == j then ridge else 0)
-                      | (j, cell) <- zip [0 :: Int ..] cells
-                      ]
-                    | (i, cells) <- zip [0 :: Int ..] xtwx
+                    [ [cell + (if i == j then 1e-6 else 0) | (j, cell) <- zip [0 :: Int ..] cells]
+                    | (i, cells) <- zip [0 ..] matrix
                     ]
+            solveLinear regularized vector >>= advance beta stepsLeft
+        advance beta stepsLeft next
+            | maximum (map abs (zipWith (-) next beta)) < 1e-9 = Just next
+            | any (\x -> isNaN x || isInfinite x) next = Nothing
+            | otherwise = go next (stepsLeft - 1)
+        contribution beta group =
+            let
+                xs = groupCovariates group
+                shift = dot (drop 4 beta) xs
+                (basisMatrix, basisVector) = foldl' (addPeriod beta shift) (replicate 4 (replicate 4 0), replicate 4 0) (groupPeriods group)
+                -- 切片の行：重みの和と基底ごとの重み付きの和
+                firstRow = concat (take 1 basisMatrix)
+                weightSum = sum (take 1 firstRow)
+                responseSum = sum (take 1 basisVector)
             in
-                case solveLinear regularized xtwz of
-                    Nothing -> Nothing
-                    Just next
-                        | maximum (map abs (zipWith (-) next beta)) < 1e-9 -> Just next
-                        | any (\x -> isNaN x || isInfinite x) next -> Nothing
-                        | otherwise -> go next (stepsLeft - 1)
+                ( [row <> map (first *) xs | row <- basisMatrix, first <- take 1 row]
+                    <> [map (x *) firstRow <> map ((x * weightSum) *) xs | x <- xs]
+                , basisVector <> map (* responseSum) xs
+                )
+        addPeriod beta shift (matrix, vector) (basis, atRisk, settled) =
+            let
+                eta = dot beta basis + shift
+                bounded = max (-30) (min 30 eta)
+                mu = cloglog eta
+                -- dμ/dη = exp(η - exp(η))
+                dmu = exp (bounded - exp bounded)
+                weight = atRisk * dmu * dmu / max 1e-10 (mu * (1 - mu))
+                response = weight * (eta + (settled / atRisk - mu) / max 1e-10 dmu)
+            in
+                force
+                    ( zipWith (\b cells -> zipWith (\cell b' -> cell + weight * b * b') cells basis) basis matrix
+                    , zipWith (\b v -> v + response * b) basis vector
+                    )
 
 
 hazardAt :: DiscreteSurvivalModel -> Int -> [Double] -> Double
