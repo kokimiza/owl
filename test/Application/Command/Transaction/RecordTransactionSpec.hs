@@ -1,8 +1,12 @@
 -- | 単純な取引の一括記録（要件 7.1, UX-018, AC-008〜AC-010）。
 module Application.Command.Transaction.RecordTransactionSpec (spec) where
 
+import Data.Foldable (for_)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (listToMaybe)
 import Test.Hspec
+
+import Data.UUID.Types qualified as UUID
 
 import Application.Command.Env
 import Application.Command.Transaction.RecordTransaction
@@ -21,9 +25,17 @@ import Domain.Ledger.Journal
     , origin
     )
 import Domain.Management.Tags (LineTax (..), TaxTreatment (..), tagTax)
+import Domain.Master.Counterparty
+    ( CounterpartyInput (..)
+    , counterpartyContent
+    , counterpartyId
+    , findAllCounterparties
+    )
 import Domain.Policy (Treatment (..))
+import Domain.Shared.Id (Id (..))
 import Domain.Shared.Ref (EntityRef (..))
 import Support.AppFixtures
+import Support.Fixtures (expectJust)
 
 import Domain.Decision qualified as Decision
 import Domain.Fact qualified as Fact
@@ -139,6 +151,39 @@ spec = describe "recordTransaction" $ do
                     }
             )
             `shouldSatisfy` (\es -> InvalidClearingLine 9 `elem` es && ClearingRequiresPosted `elem` es)
+    it "MS3 FR-MST-004 uses the counterparty named by its id instead of registering the id as a name" $ do
+        s <- bookCreated
+        first <- expectCommitted (recordTransaction (envOn 2) s purchase)
+        let
+            st = committedState first
+            uuidText (Id u) = UUID.toText u
+            parties = findAllCounterparties (bookCounterparties st)
+        party <- expectJust "登録した取引先" (listToMaybe parties)
+        for_
+            [ displayCounterpartyIn (bookCounterparties st) (counterpartyId party)
+            , uuidText (counterpartyId party)
+            ]
+            \key -> do
+                second <- expectCommitted (recordTransaction (envOn 3) st purchase {rtCounterparty = Just key})
+                let
+                    later = committedState second
+                findAllCounterparties (bookCounterparties later) `shouldBe` parties
+                fact <- expectResolved (resolveFact (bookFacts later) (responseFact (committedResponse second)))
+                ( Fact.counterparty . Fact.revisionContent . Fact.currentRevision
+                        <$> Fact.findFact fact (bookFacts later)
+                    )
+                    `shouldBe` Just (Just (counterpartyId party))
+    it "MS3 rejects a counterparty id that is not registered, instead of registering it as a name" $ do
+        s <- bookCreated
+        requestErrors (recordTransaction (envOn 2) s purchase {rtCounterparty = Just "CP-0123abcd"})
+            `shouldBe` [UnknownReference "CP-0123abcd"]
+    it "registers a name that only resembles an id (CP-販売)" $ do
+        s <- bookCreated
+        c <- expectCommitted (recordTransaction (envOn 2) s purchase {rtCounterparty = Just "CP-販売"})
+        map
+            (counterpartyName . counterpartyContent)
+            (findAllCounterparties (bookCounterparties (committedState c)))
+            `shouldBe` ["CP-販売"]
     it "reports an unknown department" $ do
         s <- bookCreated
         requestErrors

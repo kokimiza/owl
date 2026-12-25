@@ -25,7 +25,7 @@ module Application.Port.Resolve.Reference
     , resolveContract
     , resolveCounterparty
     , resolveJournalTemplate
-    , findCounterpartyByName
+    , findCounterpartyByIdOrName
     , resolveStatementItem
     , resolveReport
     , resolveAssessment
@@ -64,13 +64,15 @@ module Application.Port.Resolve.Reference
 where
 
 import Data.Bifunctor (first)
-import Data.Char (isDigit)
+import Data.Char (isDigit, isHexDigit)
+import Data.Maybe (isJust)
 import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import Text.Read (readMaybe)
 
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
+import Data.UUID.Types qualified as UUID
 
 import Application.Port.Resolve.Error
 import Domain.Asset (AssetState, ResourceId, allResources, resourceId)
@@ -256,6 +258,20 @@ resolveJournalTemplate = resolveAmong . journalTemplateIds
 
 resolveContract :: ContractState -> Text -> Either [RequestError] ContractId
 resolveContract = resolveAmong . contractIds
+
+
+{- | 記録に書かれた取引先。ID の形（@CP-@ と 16 進の桁、または正式な UUID）なら ID として解決し、登録がなければ拒否する
+（ID を名称として登録すると、同じ取引先が二つに分かれる。MS3）。それ以外は名称で探し、なければ 'Nothing'。
+-}
+findCounterpartyByIdOrName
+    :: CounterpartyState -> Text -> Either [RequestError] (Maybe CounterpartyId)
+findCounterpartyByIdOrName state raw
+    | isId = Just <$> resolveCounterparty state text
+    | otherwise = findCounterpartyByName state text
+    where
+        text = T.strip raw
+        isId = isJust (UUID.fromText text) || maybe False isDigits (T.stripPrefix "CP-" text)
+        isDigits digits = not (T.null digits) && T.all isHexDigit digits
 
 
 {- | 名称（前後の空白を除いて完全一致）が同じ有効な取引先。なければ 'Nothing'、複数あれば曖昧として拒否する。

@@ -61,7 +61,7 @@ import Domain.Ledger.Journal qualified as Journal
 import Domain.Master.Counterparty qualified as Counterparty
 
 
--- | 詰め替え済みの明細。取引先は名称のまま持ち、登録後に識別子へ替える。
+-- | 詰め替え済みの明細。取引先は書かれたまま（ID か名称）持ち、登録後に識別子へ替える。
 data ResolvedLine = ResolvedLine {
     rlAccount :: AccountId
     , rlSubaccount :: Maybe SubaccountId
@@ -216,7 +216,7 @@ recordTransaction env state request = do
         effectiveName line = present (tlCounterparty line) <|> present (rtCounterparty request)
         partyNames =
             nubOrd (catMaybes (present (rtCounterparty request) : map effectiveName (toList (rtLines request))))
-        knownParty name = (name,) <$> resolved (findCounterpartyByName (bookCounterparties state) name)
+        knownParty name = (name,) <$> resolved (findCounterpartyByIdOrName (bookCounterparties state) name)
         -- 事実の金額は借方合計。借方がなければ貸方合計を使う
         factAmountOf =
             let
