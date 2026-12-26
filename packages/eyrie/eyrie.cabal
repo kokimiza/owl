@@ -75,6 +75,7 @@ library core
         Eyrie.Format.Body
         Eyrie.Format.Bytes
         Eyrie.Format.Commit
+        Eyrie.Format.Compact
         Eyrie.Format.Discards
         Eyrie.Format.Envelope
         Eyrie.Format.Fields
