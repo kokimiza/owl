@@ -141,7 +141,7 @@ src/
     Event.hs                      -- DomainEvent（各コンテキストのイベントの和）
   Infrastructure/
     OpenBook.hs  OpenBook/        -- IO の外殻：帳簿の読込・時計と識別子の供給・確定した Tx の追記・サインイン（10.3）
-    Store/                        -- 保存データへのアクセス（DAO に相当）。Tx・Manifest・Object・AttestationCache・SearchIndex・Identity ほか、
+    Store/                        -- 保存データへのアクセス（DAO に相当）。Tx・Manifest・Object・AttestationCache・RecordCopy・SearchIndex・Identity ほか、
                                   --   保存するものごとに 1 モジュール。Layout はフォルダの配置・ロック・原子的な書込（9.1〜9.6・9.13）
     Codec/                        -- 正規化 JSON の符号化・復号（9.2.3, 9.7）
     Crypto/                       -- AEAD・署名・Envelope・復旧・KeyStore（OS の資格情報ストア）（9.8）

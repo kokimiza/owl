@@ -47,6 +47,7 @@ import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
 import Data.Map.Strict (Map)
 import Data.UUID.Types (UUID)
+import GHC.Generics (Generic)
 
 import Data.Aeson qualified as Aeson
 import Data.Aeson.KeyMap qualified as KeyMap
@@ -88,7 +89,7 @@ data TxBody = TxBody {
       bodyCredentialProofs :: ![ActorRegistry.PasskeyEvidence]
     , bodyMigratedFrom :: !(Maybe TxDigest)
     }
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Generic, Show)
 
 
 -- | 記録の権限と失効の境界の判断に渡す形。

@@ -89,6 +89,7 @@
     "text": "Warning: this device's manifest number {number} is not the one this device wrote. The book folder may have been replaced by another copy."
   },
   "SeenUnreadable": { "text": "Warning: the record of the last manifest on this device (in the book folder or the OS credential store) is unreadable, so a rollback of the book folder cannot be detected." },
+  "CopiesDiffered": { "text": "Warning: this device's copies of the records did not match the verified records. They were rebuilt; the book itself is unchanged. This is a defect in OWL." },
   "SyncToCheck": { "text": "Compare with another device or a backup." },
   "UnlistedItem": {
     "$params": { "path": "Text" },

@@ -26,6 +26,7 @@ import Data.Maybe (fromMaybe)
 import Data.Set (Set)
 import Data.UUID.Types (UUID)
 import Data.Word (Word64)
+import GHC.Generics (Generic)
 
 import Data.Aeson qualified as Aeson
 import Data.Map.Strict qualified as Map
@@ -59,7 +60,7 @@ data StoredTx = StoredTx {
     , stxChallenge :: !(Maybe Value)
     -- ^ 署名した body（承認・所有の証明がある Tx だけ。証拠のダイジェストの対象、6.25.2）
     }
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Generic, Show)
 
 
 -- | 読み込んだ正本。
@@ -109,6 +110,8 @@ data LoadReport = LoadReport {
     -- ^ 中断した書込の一時ファイル。Tx としては存在しない
     , reportSeenLost :: Bool
     -- ^ Warning：受け入れた Manifest の番号の記録か、資格情報ストアの控えを読めない（またはどちらもない）ので、巻き戻しを検出できない
+    , reportCopiesDiffer :: Bool
+    -- ^ Warning：全件を検証し直したとき（@owl check@）、記録の写しがその結果と違った（9.13.5）。写しは作り直した
     }
     deriving stock (Eq, Show)
 

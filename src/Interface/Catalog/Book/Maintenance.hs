@@ -40,6 +40,8 @@ data MaintenanceMessage
     | -- | この端末が書いたものと内容が違う自端末の Manifest の番号
       Replaced Int
     | SyncToCheck
+    | -- | 記録の写しが、検証し直した結果と違った（作り直した）
+      CopiesDiffered
     | -- | 受け入れた Manifest の番号の記録を読めない
       SeenUnreadable
     | -- | 中断で残った一時ファイル
@@ -88,6 +90,7 @@ maintenanceText lang = \case
     UnreachableTxs n -> unreachableTxs loc n
     RolledBack now before -> rolledBack loc now before
     Replaced number -> replaced loc number
+    CopiesDiffered -> copiesDiffered loc
     SyncToCheck -> syncToCheck loc
     SeenUnreadable -> seenUnreadable loc
     Leftover path -> leftover loc path

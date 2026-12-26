@@ -4,11 +4,12 @@
 module Infrastructure.OpenBook.RedactionSpec (spec) where
 
 import Data.Foldable (for_)
+import Data.List (partition)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..))
-import System.Directory (createDirectory)
+import System.Directory (createDirectory, createDirectoryIfMissing, doesFileExist)
 import System.FilePath (takeDirectory, (</>))
 import Test.Hspec
 
@@ -49,6 +50,7 @@ import Infrastructure.Store.Object
     , withoutValues
     )
 import Infrastructure.Store.Pack (packFiles, packLoose, packedBytes)
+import Infrastructure.Store.RecordCopy (recordCopyPath)
 import Infrastructure.Store.Tx
     ( StoredBook (..)
     , StoredTx (..)
@@ -275,6 +277,28 @@ spec = describe "Infrastructure.OpenBook.Redaction" $ do
             book <- reopen f (fixtureRoot f)
             shown (openedState book) `shouldSatisfy` (not . T.isInfixOf secretShown)
             packFiles (fixtureRoot f) >>= (`shouldSatisfy` all (`notElem` map fst old))
+        it "9.13.5 removes the copies of the replaced packs, even when it stopped before removing them" $ withBook \f -> do
+            (_, memos) <- memosOf (fixtureBook f)
+            packLoose 1 (fixtureRoot f) `shouldReturn` True
+            packed <- reopen f (fixtureRoot f)
+            old <- packFiles (fixtureRoot f)
+            _ <- expectRight "the erasure" =<< redactRecordedValues packed True memos "本人の求め"
+            now <- packFiles (fixtureRoot f)
+            let
+                copyOf = recordCopyPath (fixtureRoot f)
+                -- 消した値のない Pack はそのまま残り、その写しも使い続ける
+                (kept, replaced) = partition (`elem` now) old
+                onlyCurrent = do
+                    traverse (doesFileExist . copyOf) replaced >>= (`shouldSatisfy` all not)
+                    traverse (doesFileExist . copyOf) kept >>= (`shouldSatisfy` and)
+            replaced `shouldSatisfy` (not . null)
+            onlyCurrent
+            -- Pack を置き換えた後、写しを消す前に止まった状態
+            for_ replaced \p -> do
+                createDirectoryIfMissing True (takeDirectory (copyOf p))
+                BS.writeFile (copyOf p) "the copy of the replaced pack"
+            _ <- reopen f (fixtureRoot f)
+            onlyCurrent
         it "9.5.4 erases the value from both places when an object is loose and packed" $ withBook \f -> do
             (tx, memos) <- memosOf (fixtureBook f)
             stored <- reload f

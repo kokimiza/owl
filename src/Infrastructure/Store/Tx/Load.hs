@@ -12,7 +12,7 @@ module Infrastructure.Store.Tx.Load
 where
 
 import Control.Exception (IOException, evaluate, throwIO, try)
-import Control.Monad (foldM, guard, unless)
+import Control.Monad (foldM, guard, join, unless, void)
 import Data.Bifunctor (first)
 import Data.Either (fromRight, isLeft, lefts, rights)
 import Data.Functor ((<&>))
@@ -35,11 +35,25 @@ import Infrastructure.Store.AttestationCache
     , saveAttestations
     )
 import Infrastructure.Store.Identity (identityFile, loadIdentity, loadIdentityOrganization)
-import Infrastructure.Store.KeyEnvelope (decodeKeyEnvelope)
+import Infrastructure.Store.KeyEnvelope (KeyEnvelope, decodeKeyEnvelope)
 import Infrastructure.Store.Layout
 import Infrastructure.Store.Manifest
-import Infrastructure.Store.Object (decodeKnownObject, verifiedAttestation, verifyObject)
+import Infrastructure.Store.Object
+    ( Attestation
+    , decodeKnownObject
+    , verifiedAttestation
+    , verifyObject
+    )
 import Infrastructure.Store.Pack (decodePack)
+import Infrastructure.Store.RecordCopy
+    ( CopiedPack
+    , PackSource
+    , discardStaleCopies
+    , loadRecordCopy
+    , packSource
+    , recordCopyKey
+    , saveRecordCopy
+    )
 import Infrastructure.Store.Tx.Assemble
 import Infrastructure.Store.Tx.Observation
 import Infrastructure.Store.Tx.Stored
@@ -112,6 +126,24 @@ readAttempts :: Int
 readAttempts = 3
 
 
+-- | 読んだオブジェクト（Tx か鍵配布の記録）と、次に検証を省くための証明。
+type ReadObject = (Either StoreError (Either StoredTx KeyEnvelope), Maybe (UUID, Attestation))
+
+
+-- | 読んだ Pack。
+data PackRead = PackRead {
+    packObjects :: ![ReadObject]
+    , packCopy :: !(Maybe Copy)
+    -- ^ この Pack の写し（9.13.5）。全体を読めなかった Pack にはない
+    , packCopyDiffers :: !Bool
+    -- ^ 検証し直した結果と違う写しがあった
+    }
+
+
+-- | 置いてある写しをそのまま使うか、新しく書くか。
+data Copy = Reused | Renewed !PackSource !CopiedPack
+
+
 -- | @observed@ の様子の正本を読む。オブジェクトは一覧のもの、Manifest と受け入れた番号の記録は様子のバイト列から読む。
 loadObserved
     :: Bool -> KeyStore -> FilePath -> UUID -> Observation -> IO (Either StoreError StoredBook)
@@ -132,16 +164,22 @@ loadObserved trusting keys root peer observed = do
         files = observedObjects observed
         packs = observedPacks observed
         loadWithOrg book identityOrg left = do
-            cacheKey <- localKey book
+            signing <- localSeed book
+            let
+                cacheKey = (`attestationCacheKey` book) <$> signing
+                copyKey = (`recordCopyKey` book) <$> signing
+            discardStaleCopies root packs
             known <- maybe (pure Map.empty) (`loadAttestations` root) (guard trusting *> cacheKey)
             -- 読んだバイト列は、復号と解析が終わりしだい手放す（全件を同時に持たない。12.4）
             loose <- overAll (\(named, file) -> readAll file >>= readKnown known book named file) files
-            packed <- overAll (readPack known book (Set.fromList (mapMaybe fst files))) packs
+            packed <- overAll (readPack known book copyKey (Set.fromList (mapMaybe fst files))) packs
             let
-                readObjects = loose <> concat (rights packed)
+                -- 写しのある Pack は、写しが検証の証明を兼ねる
+                attested = loose <> concat [packObjects p | p <- rights packed, isNothing (packCopy p)]
+                readObjects = loose <> concatMap packObjects (rights packed)
                 -- 読めなかった Pack は最後に並べる
                 decoded = map fst readObjects <> map Left (lefts packed)
-                verified = Map.fromList (mapMaybe snd readObjects)
+                verified = Map.fromList (mapMaybe snd attested)
             manifest <- case observedManifest observed of
                 Nothing -> pure (Right Nothing)
                 Just bytes -> fmap Just <$> readManifestBytes keys root book peer peer bytes
@@ -175,10 +213,22 @@ loadObserved trusting keys root peer observed = do
                         _ ->
                             pure
                                 stored {
-                                    storedReport = (storedReport stored) {reportSeenLost = undetectable}
+                                    storedReport =
+                                        (storedReport stored) {
+                                            reportSeenLost = undetectable
+                                            , reportCopiesDiffer = any packCopyDiffers (rights packed)
+                                            }
                                     , storedKeyEnvelopes = [e | Right e <- objects]
                                     , storedSnapshot = snapshotOf observed (storedTips stored)
                                     }
+            case (assembled, copyKey) of
+                (Right _, Just key) ->
+                    void
+                        ( overAll
+                            (uncurry (saveRecordCopy key root))
+                            [(source, copy) | Right (PackRead {packCopy = Just (Renewed source copy)}) <- packed]
+                        )
+                _ -> pure ()
             case (assembled, cacheKey) of
                 (Right stored, Just key)
                     | not (Map.null (storedTxs stored)) -> do
@@ -189,13 +239,41 @@ loadObserved trusting keys root peer observed = do
                 _ -> pure ()
             pure assembled
         readAll file = try @IOException (readStrict file)
-        -- Pack 一つを読み、中のオブジェクトを読み終える。同じ ID のばらのファイルがあれば、そちらを採る
-        readPack known book loose file =
-            readStrict file
-                >>= either
-                    (pure . Left . Unreadable file)
-                    (fmap Right . traverse (inPack known book file) . filter ((`Set.notMember` loose) . fst))
-                    . decodePack
+        {- Pack 一つを読み、中のオブジェクトを読み終える。同じ ID のばらのファイルがあれば、そちらを採る。
+        この Pack のバイト列の写し（9.13.5）があれば、復号・解析・変換を省いて写しの Tx を採る。証明を使わない読込では、
+        写しを採らずにすべてを検証し、写しと比べる -}
+        readPack known book copyKey loose file = do
+            bytes <- readStrict file
+            let
+                source = packSource file bytes
+                kept :: (UUID, a) -> Bool
+                kept (objectId, _) = objectId `Set.notMember` loose
+            copy <- maybe (pure Nothing) (\key -> loadRecordCopy key root source) copyKey
+            case (decodePack bytes, guard trusting *> copy) of
+                (Left e, _) -> pure (Left (Unreadable file e))
+                (Right objects, Just rows) -> do
+                    let
+                        original = Map.fromDistinctAscList objects
+                        restore (objectId, row) = case (row, Map.lookup objectId original) of
+                            (Nothing, Just object) -> inPack known book file (objectId, object)
+                            (Just tx, _) -> pure (Right (Left tx), Nothing)
+                            (Nothing, Nothing) -> pure (Left (Unreadable file "写しにあるオブジェクトが Pack にない"), Nothing)
+                    restored <- traverse restore (filter kept rows)
+                    Right <$> evaluate (PackRead restored (Just Reused) False)
+                (Right objects, Nothing) -> do
+                    results <- traverse (inPack known book file) (filter kept objects)
+                    let
+                        -- すべてを読めた Pack だけを写す
+                        fresh = guard (all kept objects) *> traverse copied (zip (map fst objects) results)
+                        -- 計算を先送りにすると、書くまで Pack のバイト列をつかみ続ける（12.4）
+                        copied = \case
+                            (!objectId, (Right (Left tx), _)) -> tx `seq` Just (objectId, Just tx)
+                            (!objectId, (Right (Right _), _)) -> Just (objectId, Nothing)
+                            (_, (Left _, _)) -> Nothing
+                        renewed
+                            | isJust copy && copy == fresh = Just Reused
+                            | otherwise = Renewed source <$> fresh
+                    Right <$> evaluate (PackRead results renewed (isJust copy && isJust fresh && copy /= fresh))
         inPack known book file (objectId, bytes) = readKnown known book (Just objectId) file (Right bytes) >>= evaluate
         {- この端末の検証の証明があるオブジェクトは、ファイルのバイト列が同じなら、署名の検証・正規形の
         照合を省き、復号して読むだけにする（設計書 9.13.1）。違えば（差し替え・壊れ・別のもの）検証する。
@@ -221,10 +299,7 @@ loadObserved trusting keys root peer observed = do
                                 (Right (Left stored), Just (stxObject stored, attestation))
                             Right (Right envelope) -> (Right (Right envelope), Nothing)
                             Left e -> (Left e, Nothing)
-        localKey (Id repo) =
-            readKey keys repo peer SigningKey <&> \case
-                Right (Just seed) -> Just (attestationCacheKey seed (Id repo))
-                _ -> Nothing
+        localSeed (Id repo) = join . either (const Nothing) Just <$> readKey keys repo peer SigningKey
         emptyStore left =
             StoredBook
                 Nothing
@@ -233,7 +308,7 @@ loadObserved trusting keys root peer observed = do
                 emptyBookState
                 Nothing
                 Map.empty
-                (LoadReport [] [] [] Nothing left False)
+                (LoadReport [] [] [] Nothing left False False)
                 []
                 (snapshotOf observed [])
         readObject book named file bytes =

@@ -155,6 +155,7 @@ assemble book table own seen rollback left = do
                 rollback
                 left
                 False
+                False
     if Map.null canonical
         then
             pure (StoredBook (Just book) canonical Nothing emptyBookState own seen report [] Unobserved)

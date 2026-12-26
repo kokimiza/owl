@@ -6,6 +6,7 @@
 - Infrastructure は Interface を知らない。
 - 検証の証明（'Infrastructure.Store.Attestation'）を作れるのは、検証した 'Infrastructure.Store.Object' と、
   端末の鍵で認証したキャッシュを読む 'Infrastructure.Store.AttestationCache' だけ（設計書 9.13.1）。
+- 記録の写し（'Infrastructure.Store.RecordCopy'）を読み書きできるのは、検証を通す読込だけ（設計書 9.13.5）。
 -}
 module LayerSpec (spec) where
 
@@ -184,20 +185,26 @@ spec = describe "layers" $ do
     it
         "9.13.1 only the object reader and the attestation cache import the attestation (they alone may mint one)"
         $ do
+            importers <- importersOf "Infrastructure.Store.Attestation"
+            importers
+                `shouldBe` sort
+                    [ normalise ("src" </> "Infrastructure" </> "Store" </> f)
+                    | f <- ["Object.hs", "AttestationCache.hs"]
+                    ]
+    it "9.13.5 only the verifying loader reads and writes the copies of records" $
+        importersOf "Infrastructure.Store.RecordCopy"
+            `shouldReturn` [normalise ("src" </> "Infrastructure" </> "Store" </> "Tx" </> "Load.hs")]
+    where
+        importersOf name = do
             files <- haskellFiles "src"
             importers <-
                 traverse
                     ( \file -> do
                         source <- T.unpack . TE.decodeUtf8Lenient <$> BS.readFile file
-                        pure [normalise file | "Infrastructure.Store.Attestation" `elem` importsOf source]
+                        pure [normalise file | name `elem` importsOf source]
                     )
                     files
-            sort (concat importers)
-                `shouldBe` sort
-                    [ normalise ("src" </> "Infrastructure" </> "Store" </> f)
-                    | f <- ["Object.hs", "AttestationCache.hs"]
-                    ]
-    where
+            pure (sort (concat importers))
         samples =
             [ "Infrastructure.Engine"
             , "Infrastructure.OpenBook"

@@ -841,6 +841,7 @@ library
         Infrastructure.Store.Object
         Infrastructure.Store.Object.File
         Infrastructure.Store.Pack
+        Infrastructure.Store.RecordCopy
         Infrastructure.Store.SealedCache
         Infrastructure.Store.Manifest
         Infrastructure.Store.Manifest.Codec
@@ -1723,6 +1724,7 @@ test-suite owl-test
         Infrastructure.Store.ObjectSpec
         Infrastructure.Store.ManifestSpec
         Infrastructure.Store.PackSpec
+        Infrastructure.Store.RecordCopySpec
         Infrastructure.DataFileSpec
         Infrastructure.Store.KeyRotationSpec
         Domain.Shared.ValidationSpec

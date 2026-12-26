@@ -78,6 +78,7 @@ integrityWarnings report =
     [[UnreachableTxs (length (reportUnreachable report))] | not (null (reportUnreachable report))]
         <> [[suspected sign, SyncToCheck] | Just sign <- [reportRollback report]]
         <> [[SeenUnreadable, SyncToCheck] | reportSeenLost report]
+        <> [[CopiesDiffered] | reportCopiesDiffer report]
         <> [[Leftover (T.pack path), RemoveLeftovers] | path <- reportLeftovers report]
     where
         suspected = \case
