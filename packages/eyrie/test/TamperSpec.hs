@@ -169,8 +169,8 @@ closings =
 sample :: Body (Salt, Plain)
 sample =
     eventsBody
-        ( Event "sample" (Int53 1) (Redactable (saltOf 0, Written "A"))
-            :| [Event "other" (Int53 1) (Redactable (saltOf 1, Written "B"))]
+        ( Typed "sample" (Int53 1) (Redactable (saltOf 0, Written "A"))
+            :| [Typed "other" (Int53 1) (Redactable (saltOf 1, Written "B"))]
         )
 
 

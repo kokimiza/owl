@@ -165,7 +165,7 @@ spec = describe "コミットの形式" do
         second = "sample-digest/1" :: DigestName
         both = Map.insert second (hashFor "sample-digest" . pure) standardMethods
         prepared = either (fail . show) pure . prepare standardMethods
-        event = Event "sample" (Int53 1)
+        event = Typed "sample" (Int53 1)
         withValue value = eventsBody (event value :| [])
         twoEvents =
             eventsBody

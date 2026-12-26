@@ -133,8 +133,8 @@ bodyWith :: Int -> Content r -> Body r
 bodyWith n = Body record (nameOf n) sha256Commit
 
 
-event :: Text -> Int -> Document r -> Event r
-event kind version = Event kind (Int53 (fromIntegral version))
+event :: Text -> Int -> Document r -> Typed r
+event kind version = Typed kind (Int53 (fromIntegral version))
 
 
 rootBody :: Body (Salt, Plain)

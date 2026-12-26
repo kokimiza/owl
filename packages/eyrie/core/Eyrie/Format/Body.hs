@@ -2,7 +2,7 @@
 module Eyrie.Format.Body
     ( Body (..)
     , Content (..)
-    , Event (..)
+    , Typed (..)
     , Several
     , several
     , severalToMap
@@ -29,10 +29,11 @@ import Eyrie.Format.Fields
 import Eyrie.Name
 
 
-data Event r = Event {
-    eventType :: Text
-    , eventVersion :: Int53
-    , eventValue :: Document r
+-- | 型の名前と版を付けた、イベントの中身（FR-EYR-019）。
+data Typed r = Typed {
+    typeName :: Text
+    , typeVersion :: Int53
+    , typedValue :: Document r
     }
     deriving stock (Eq, Foldable, Functor, Show, Traversable)
 
@@ -62,9 +63,9 @@ data Body r = Body {
 -- | 抹消できる値を持つ欄は、本文に現れる順に並べる。番号は、この順に付く（設計書 2.6）。
 data Content r
     = -- | 著者は、自分の中の登録イベントの番号で指す
-      RootBody RootSecret Int (NonEmpty (Event r)) (Document r)
+      RootBody RootSecret Int (NonEmpty (Typed r)) (Document r)
     | -- | 著者、一つの親、イベント、付随情報
-      EventsBody (Reference, Int) Reference (NonEmpty (Event r)) (Document r)
+      EventsBody (Reference, Int) Reference (NonEmpty (Typed r)) (Document r)
     | MergeBody Several
     | -- | 著者、親、外すコミット、付随情報、理由
       ResolutionBody (Reference, Int) Several (Map CommitId Name) (Document r) (Document r)
@@ -126,7 +127,7 @@ bodyDocument (Body inRecord name (DigestName method) content) =
                 ]
         references = List . fmap reference . Map.toAscList
         eventList = List . fmap event . NonEmpty.toList
-        event (Event kind version value) =
+        event (Typed kind version value) =
             object [("type", Written kind), ("value", value), ("version", Small version)]
 
 
@@ -170,4 +171,4 @@ readBody methods = record do
                 _ -> misshapen
         atLeastTwo value = ascending methods value >>= maybe misshapen Right . several
         eventList value = aList (record event) value >>= maybe misshapen Right . NonEmpty.nonEmpty
-        event = Event <$> field "type" aText <*> field "version" aSmall <*> field "value" theDocument
+        event = Typed <$> field "type" aText <*> field "version" aSmall <*> field "value" theDocument

@@ -134,7 +134,7 @@ isLeftWith :: (Eq a, Show a) => Either a b -> a -> Expectation
 isLeftWith result reason = either Just (const Nothing) result `shouldBe` Just reason
 
 
-eventsBody :: NonEmpty (Event (Salt, Plain)) -> Body (Salt, Plain)
+eventsBody :: NonEmpty (Typed (Salt, Plain)) -> Body (Salt, Plain)
 eventsBody events =
     Body theRecord (nameOf 9) sha256Commit (EventsBody (referenceOf 1, 0) (referenceOf 2) events Null)
 
@@ -213,7 +213,7 @@ anyBody = settled <$> (Body theRecord . nameOf <$> choose (0, 255) <*> pure sha2
         index = choose (0, 5)
         writer = (,) . referenceOf <$> choose (0, 255) <*> index
         events = (\e es -> e :| take 3 es) <$> event <*> listOf event
-        event = Event <$> anyText <*> anyInt53 <*> redactableValue
+        event = Typed <$> anyText <*> anyInt53 <*> redactableValue
         commits =
             Map.fromList . fmap referenceOf <$> (choose (0, 3) >>= \n -> vectorOf n (choose (0, 255)))
                 :: Gen (Map CommitId Name)
