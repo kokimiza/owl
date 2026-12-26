@@ -12,6 +12,7 @@ import JudgeSpec qualified
 import KeySpec qualified
 import OneUseSpec qualified
 import OrderSpec qualified
+import StoreSpec qualified
 import TamperSpec qualified
 import VectorSpec qualified
 import WitnessSpec qualified
@@ -36,5 +37,6 @@ main = do
                 *> TamperSpec.spec
                 *> WitnessSpec.spec
                 *> VectorSpec.spec
+                *> StoreSpec.spec
             )
         )

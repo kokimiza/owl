@@ -47,6 +47,7 @@ tx/
 store/
 !src/Infrastructure/Store/
 !test/Infrastructure/Store/
+!packages/eyrie/store/
 /originals/
 
 # Python のバイトコード（ci/ のスクリプトを import したときにできる）

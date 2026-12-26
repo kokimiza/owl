@@ -61,6 +61,27 @@ library core
         text,
         transformers
 
+-- 保存先。暗号文を置くだけで、中身は知らない
+library store
+    import:             shared
+    visibility:         private
+    hs-source-dirs:     store
+    exposed-modules:
+        Eyrie.Store
+        Eyrie.Store.Files
+        Eyrie.Store.Local
+    build-depends:
+        bytestring,
+        containers,
+        directory,
+        eyrie:core,
+        filepath,
+        text
+    if os(windows)
+        build-depends: Win32
+    else
+        build-depends: unix
+
 -- 利用側の試験の部品：小さな応用、履歴の生成器、並べ方を試す部品
 library testing
     import:             shared
@@ -68,12 +89,15 @@ library testing
     hs-source-dirs:     testing
     exposed-modules:
         Eyrie.Testing.Bank
+        Eyrie.Testing.Disk
         Eyrie.Testing.Order
         Eyrie.Testing.Scenario
     build-depends:
         bytestring,
         containers,
         eyrie,
+        eyrie:store,
+        filepath,
         QuickCheck >=2.15 && <2.20
 
 test-suite eyrie-test
@@ -94,6 +118,7 @@ test-suite eyrie-test
         KeySpec
         OneUseSpec
         OrderSpec
+        StoreSpec
         Support
         TamperSpec
         VectorSpec
@@ -101,9 +126,12 @@ test-suite eyrie-test
     build-depends:
         bytestring,
         containers,
+        directory,
         eyrie,
         eyrie:core,
+        eyrie:store,
         eyrie:testing,
+        filepath,
         ram,
         text,
         hspec >=2.11 && <2.12,
