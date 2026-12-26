@@ -17,7 +17,7 @@
   "recordedAt": "2027-02-28T01:15:00Z",
   "command": "clear",
   "events": [
-    { "type": "ClearingRecorded", "v": 1,
+    { "type": "ClearingRecorded", "v": 3,
       "clearing": "0195a3e8-1b2c-7d41-a0b1-c2d36d0e5b38",
       "appliedOn": "2027-02-28",
       "allocations": [ { "origination": "…", "resolution": "…",

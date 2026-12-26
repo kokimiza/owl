@@ -248,7 +248,7 @@ data ReportLineage
 | RV6 | 締めで作る報告は Finalized で止まる。承認・交付は任意 | FR-RPT-019 |
 | RV7 | 同じ仕様・同じ基準 Tx・同じ系譜の確定は一つ | FR-RPT-016 |
 
-報告版に凍結する項目：対象期間（`spec.range`）、報告物の種類（`spec.kind` と表題）、適用基準・方針（`policies`・`limitations`）、基準 Tx（`spec.at`）、報告数値（`figures`、寄与明細付き）、注記（`notes`）、仕様・計算の版（`spec.specificationVersion`）、digest（数値・注記・表題・系譜）、承認・交付の日時、報告物の識別情報（ID・表題・`externalRef`）、元の報告との関係（`lineage`）。
+報告版に凍結する項目：対象期間（`spec.range`）、報告物の種類（`spec.kind` と表題）、適用基準・方針（`policies`・`limitations`）、基準 Tx（`spec.at`）、報告数値（`figures`）、注記（`notes`）、仕様・計算の版（`spec.specificationVersion`）、digest（数値・注記・表題・系譜のものと、寄与明細のもの。寄与明細そのものは保存しない。6.12.5）、承認・交付の日時、報告物の識別情報（ID・表題・`externalRef`）、元の報告との関係（`lineage`）。
 
 ## 6.17.8. 修正した報告版
 
@@ -279,7 +279,7 @@ inputImpracticable :: Maybe (FiscalYearId, Reason)   -- これより前の年度
 | As-reported | 実際に公表・提出・交付した内容 | 交付済みの報告版 | 凍結した数値をそのまま示す。再計算しない |
 | Restated | 過年度誤謬の修正再表示 | 確定した判断が `ErrorCorrection` で `PriorPeriodError` の評価を参照し、その評価を対象とする確定した重要性判断がある（結論は問わない） | As-reported の数値に、判断の期間別影響額のうち対象範囲に属するものを加え、As-reported の科目の木で集計し直す |
 | Retrospectively applied | 会計方針の遡及適用 | 方針の版の `transition = Retrospective`。判断が `PolicyChange v` | Restated と同じ計算。根拠は方針変更の判断 |
-| Reclassified | 表示方法の変更による組替え | 理由。判断（`PresentationChange`）を任意で添える | 凍結した寄与明細と金額をそのまま使い、別の時点の科目体系の木で集計し直す。合計は変わらない |
+| Reclassified | 表示方法の変更による組替え | 理由。判断（`PresentationChange`）を任意で添える | 元の版の寄与明細（計算し直して digest で確かめたもの。6.12.5）と金額をそのまま使い、別の時点の科目体系の木で集計し直す。合計は変わらない |
 
 - 修正した版は `AmendReport ReportId ReportEdition`（ユースケース `AmendReport`）で確定する。仕様と基準 Tx は元の版のものを引き継ぐ。表示行は科目 ID（`figureAccount`）を持ち、影響額と組替えは科目コードではなく科目 ID で行と対応させる（科目コードは後から変わり得る）。凍結した版にない行への影響額は拒否する（`RestatedLinesMissing`）。
 - 前提を満たさない判断は帳簿が拒否する：確定していない（`AmendmentDecisionUnavailable`）、誤謬の訂正でない（`RestatementNeedsErrorCorrection`）、参照する評価が重要性の判断のある過年度誤謬でない（`RestatementNeedsJudgedPriorPeriodError`）、方針の版が遡及適用でない（`PolicyNotRetrospective`）、方針の変更の判断でない（`RetrospectiveNeedsPolicyChange`）。

@@ -20,7 +20,7 @@
 | TakesBack | 期首の取崩しの仕訳 | 元仕訳 | JournalEntry.origin | — | 会計日 |
 | Corrects | 訂正仕訳／事実の改訂／新消込 | 元の記録 | 各集約 | — | — |
 | Supersedes | 新判断／新方針版／新証憑／再締め | 旧 | 各集約 | — | — |
-| ContributesTo | 仕訳明細 | 報告の表示行 | Figure.contributions（計算時） | 寄与額 | 報告範囲 |
+| ContributesTo | 仕訳明細 | 報告の表示行 | Breakdown（台帳から計算。6.12.5） | 寄与額 | 報告範囲 |
 
 ```haskell
 data Edge = Edge
