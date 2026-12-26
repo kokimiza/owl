@@ -69,7 +69,7 @@ readValue  :: Record … -> ValueRef -> IO (Either ReadFailure Found)   -- Prese
 
 `readValue`は、宣言があれば、ファイルにまだ値が残っていても`Erased`を返す。
 
-記録ごとに型を分け、別の記録の参照を渡せないようにすること（`withRecord`、FR-EYR-094）と、確かめる深さの選択は、まだ作っていない（E7）。下の型の`s`は、その記録ごとの型である。
+記録ごとに型を分け、別の記録の参照を渡せないようにすること（`withRecord`、FR-EYR-094）は、まだ作っていない（E7）。下の型の`s`は、その記録ごとの型である。
 
 ```haskell
 data Reading s state violation
@@ -134,7 +134,7 @@ finishErasure :: Record … -> IO (Done (Record …))
 E7までを作った後の形である。
 
 ```haskell
-withRecord ledger custody store Collated \record ->
+withRecord ledger custody store Compared \record ->
     case reading record of
         Conflicted conflict -> showChoices conflict
         Agreed at balance
