@@ -7,6 +7,10 @@ module Query.Traceability.Explore
     , TraceTree (..)
     , explore
     , edgeVisibleAt
+    , isEffectiveBy
+    , passesThrough
+    , offers
+    , displayOrder
     )
 where
 
@@ -21,6 +25,7 @@ import Data.Set qualified as Set
 
 import Domain.Shared.DateRange (DateRange, containsDay)
 import Domain.Shared.Id (Id, Kind (..))
+import Domain.Shared.Money (Money)
 import Query.Traceability.Edge
 import Query.Traceability.Node
 import Query.Traceability.Projection
@@ -94,19 +99,16 @@ explore query projection
                         Map.insertWith (<>) (edgeTo edge) [(edge, edgeFrom edge)] acc
         walk depth cameFrom ref seen
             | ref `Set.member` seen = (SeenAbove ref, seen)
-            | depth <= 0 || isSharedMaster ref = (TraceNode (summaryOf ref) [], Set.insert ref seen)
+            | depth <= 0 || not (passesThrough query ref) = (TraceNode (summaryOf ref) [], Set.insert ref seen)
             | otherwise =
                 let
                     seen' = Set.insert ref seen
                     neighbours =
-                        sortOn (\(edge, neighbour) -> (edgeRelation edge, neighbour, edgeAmount edge)) $
+                        sortOn displayOrder $
                             [ (edge, neighbour)
                             | (edge, neighbour) <- Map.findWithDefault [] ref adjacency
-                            , traversable edge ref
                             , Just (edgeKey edge) /= cameFrom
-                            , relationAllowed edge
-                            , kindAllowed neighbour
-                            , dateAllowed edge
+                            , offers query ref (edge, neighbour)
                             ]
                     (shown, omitted) = splitAt (graphLimitPerNode query) neighbours
                     (children, seen'') =
@@ -126,18 +128,32 @@ explore query projection
                 in
                     (TraceNode (summaryOf ref) (children <> truncatedNode), seen'')
         summaryOf ref = fromMaybe (missingSummary ref) (nodeSummary projection ref)
-        traversable edge ref = case graphDirection query of
+
+
+{- | そのノードから先へ辿るか。多くの記録が共有するマスタ（方針・科目など）は、起点でなければ示すだけで先へ辿らない。
+辿ると、同じ方針や科目を使う無関係な記録へ広がる（設計書 6.13・11.2。起点にすれば、使う記録を辿れる）。
+-}
+passesThrough :: GraphQuery -> NodeRef -> Bool
+passesThrough query ref = ref == graphRoot query || nodeKindOf ref `notElem` sharedMasterKinds
+
+
+-- | @ref@ から、この関係で隣のノードへ進んでよいか（向き・関係の種類・ノードの種類・日付の範囲）。
+offers :: GraphQuery -> NodeRef -> (Edge, NodeRef) -> Bool
+offers query ref (edge, neighbour) =
+    traversable
+        && maybe True (Set.member (edgeRelation edge)) (graphRelations query)
+        && maybe True (Set.member (nodeKindOf neighbour)) (graphEntityKinds query)
+        && maybe True (\range -> maybe False (containsDay range) (edgeEffectiveOn edge)) (graphDateRange query)
+    where
+        traversable = case graphDirection query of
             Both -> True
             Upstream -> edgeFrom edge == ref || edgeRelation edge == RelatedTo
             Downstream -> edgeTo edge == ref || edgeRelation edge == RelatedTo
-        -- 多くの記録が共有するマスタ（方針・科目など）は、起点でなければ示すだけで先へ辿らない。
-        -- 辿ると、同じ方針や科目を使う無関係な記録へ広がる（設計書 6.13・11.2。起点にすれば、使う記録を辿れる）
-        isSharedMaster ref = ref /= graphRoot query && nodeKindOf ref `elem` sharedMasterKinds
-        relationAllowed edge = maybe True (Set.member (edgeRelation edge)) (graphRelations query)
-        kindAllowed neighbour = maybe True (Set.member (nodeKindOf neighbour)) (graphEntityKinds query)
-        dateAllowed edge = case graphDateRange query of
-            Nothing -> True
-            Just range -> maybe False (containsDay range) (edgeEffectiveOn edge)
+
+
+-- | 隣を示す順。ノードごとの上限は、この順の先頭から数える。
+displayOrder :: (Edge, NodeRef) -> (RelationKind, NodeRef, Maybe Money)
+displayOrder (edge, neighbour) = (edgeRelation edge, neighbour, edgeAmount edge)
 
 
 {- | 指定時点に見える関係か。記録軸では指定 Tx までに記録された関係だけを示し、
@@ -148,7 +164,7 @@ explore query projection
 edgeVisibleAt :: AsOf -> TraceProjection -> Edge -> Bool
 edgeVisibleAt asOf projection = case asOf of
     Current -> const True
-    AccountingDay day -> maybe True (<= day) . edgeEffectiveOn
+    AccountingDay day -> isEffectiveBy day
     RecordedTx target -> \edge -> case edgeRecordedIn edge of
         Just recorded -> txPosition (txRefId recorded) <= txPosition target
         Nothing -> False
@@ -157,3 +173,8 @@ edgeVisibleAt asOf projection = case asOf of
         -- 関係ごとに Tx の列を探さない（関係の数 × Tx の数にしない）
         positions = Map.fromList [(txRefId ref, i) | (i, ref) <- zip [0 :: Int ..] (projTxOrder projection)]
         txPosition tx = Map.findWithDefault (Map.size positions) tx positions
+
+
+-- | その日までに適用された関係か。適用日のない関係は除かない。
+isEffectiveBy :: Day -> Edge -> Bool
+isEffectiveBy day = maybe True (<= day) . edgeEffectiveOn

@@ -58,6 +58,7 @@ module Query.Traceability
     , defaultGraphQuery
     , TraceTree (..)
     , explore
+    , exploreHistory
 
       -- * 由来と完全性
     , Provenance (..)
@@ -72,6 +73,7 @@ import Query.Traceability.Edge
 import Query.Traceability.Explore
 import Query.Traceability.Gap
 import Query.Traceability.Groups
+import Query.Traceability.Nearby
 import Query.Traceability.Node
 import Query.Traceability.Problems
 import Query.Traceability.Projection

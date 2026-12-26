@@ -4,6 +4,7 @@ module Query.TracePart.Scope
     , allParts
     , ItemScope (..)
     , everything
+    , narrowedTo
     )
 where
 
@@ -94,3 +95,29 @@ everything =
         , scopeReports = Nothing
         , scopeResources = Nothing
         }
+
+
+-- | 二つの範囲の共通部分。
+narrowedTo :: ItemScope -> ItemScope -> ItemScope
+narrowedTo a b =
+    ItemScope {
+        scopeEntries = both scopeEntries
+        , scopeFacts = both scopeFacts
+        , scopeFactLinks = both scopeFactLinks
+        , scopeDecisions = both scopeDecisions
+        , scopeReconciliations = both scopeReconciliations
+        , scopeEvidence = both scopeEvidence
+        , scopeEvidenceLinks = both scopeEvidenceLinks
+        , scopeImports = both scopeImports
+        , scopeObservations = both scopeObservations
+        , scopePolicies = both scopePolicies
+        , scopeClearings = both scopeClearings
+        , scopeReports = both scopeReports
+        , scopeResources = both scopeResources
+        }
+    where
+        both :: Ord k => (ItemScope -> Maybe (Set k)) -> Maybe (Set k)
+        both keysOf = case (keysOf a, keysOf b) of
+            (Just x, Just y) -> Just (Set.intersection x y)
+            (Nothing, y) -> y
+            (x, Nothing) -> x

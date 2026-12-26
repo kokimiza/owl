@@ -415,6 +415,7 @@ library
         Query.Traceability.Groups
         Query.Traceability.Projection
         Query.Traceability.Explore
+        Query.Traceability.Nearby
         Query.Traceability.Provenance
         Query.Traceability.Problems
         Query.Export
@@ -1844,6 +1845,7 @@ test-suite owl-test
         Query.Traceability.ExplorationSpec
         Query.Traceability.Fixture
         Query.Traceability.GapSpec
+        Query.Traceability.NearbySpec
         Query.Traceability.ProjectionSpec
         Query.ExplanationSpec
         Query.Export.AdvisorSpec

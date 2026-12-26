@@ -13,11 +13,11 @@ import Bench.Material
 import Domain.Book (TxHeader (..), bookChart)
 import Domain.Book.Transaction (TxLink (..), linearize)
 import Domain.Event (DomainEvent (..))
-import Domain.Ledger.JournalEntry (LedgerState, findPostedEntries, lineIds)
+import Domain.Ledger.JournalEntry (LedgerState, entryId, findPostedEntries, lineIds)
 import Domain.Master.Counterparty (emptyCounterparties)
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
-import Domain.Shared.Ref (EntityRef (RefFact))
+import Domain.Shared.Ref (EntityRef (RefFact, RefJournal))
 import Query.Explanation (explainBalance)
 import Query.FinancialView (journalBook, openItemRows, trialBalance)
 import Query.History (knowledgeAt)
@@ -28,8 +28,10 @@ import Query.StatementTable (statementTable)
 import Query.StatusView (statusView)
 import Query.SubaccountBalanceView (subaccountBalanceView)
 import Query.Traceability
-    ( defaultGraphQuery
+    ( NodeRef (EntityNode)
+    , defaultGraphQuery
     , explore
+    , exploreHistory
     , projectTrace
     , projectionEdges
     , projectionNodes
@@ -134,6 +136,21 @@ queryBenchmarks Material {..} =
                             either (const 0) (length . show) (explore (defaultGraphQuery root) projection)
                 )
                 rich
+            )
+        , -- 1 件の照会（全体の射影を作らない）
+          bench
+            "trace one record (300 transactions)"
+            ( whnf
+                ( \h -> case findPostedEntries (ledgerOf h) of
+                    [] -> 0
+                    entry : _ ->
+                        either (const 0) (length . show) $
+                            exploreHistory
+                                (historyState h)
+                                (txsOf h)
+                                (defaultGraphQuery (EntityNode (RefJournal (entryId entry))))
+                )
+                many
             )
         , bench
             "explain balance (300 transactions)"
