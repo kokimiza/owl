@@ -17,8 +17,7 @@ module Infrastructure.Store.AttestationCache
     )
 where
 
-import Control.Exception (IOException, bracketOnError, try)
-import Control.Monad (guard, void)
+import Control.Monad (guard)
 import Data.ByteArray (ScrubbedBytes)
 import Data.ByteString (ByteString)
 import Data.List (unfoldr)
@@ -26,9 +25,7 @@ import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe)
 import Data.UUID.Types (UUID)
 import Data.Version (showVersion)
-import System.Directory (createDirectoryIfMissing, removeFile)
 import System.FilePath ((</>))
-import System.IO (hClose, openBinaryTempFile)
 
 import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BC
@@ -41,7 +38,8 @@ import Domain.Book (BookId)
 import Domain.Shared.Digest (digestHex, parseSha256)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Store.Attestation (Attestation (..))
-import Infrastructure.Store.Layout (cacheDir, readStrict, renameDurably)
+import Infrastructure.Store.Layout (cacheDir)
+import Infrastructure.Store.SealedCache (openSealed, saveSealed)
 import Paths_owl (version)
 
 import Infrastructure.Crypto qualified as Crypto
@@ -72,42 +70,13 @@ aad = purpose <> "/" <> BC.pack (showVersion version)
 
 -- | 読めない・復号できない・形の合わないキャッシュは、証明が一つもないものとする（すべてを検証し直す）。
 loadAttestations :: ScrubbedBytes -> FilePath -> IO (Map UUID Attestation)
-loadAttestations key root = do
-    file <- try @IOException (readStrict (attestationCachePath root))
-    pure $ fromMaybe Map.empty do
-        bytes <- either (const Nothing) Just file
-        let
-            (nonce, sealed) = BS.splitAt 24 bytes
-        plain <- either (const Nothing) Just (Crypto.open key nonce aad sealed)
-        decodeAttestations plain
+loadAttestations key root =
+    fromMaybe Map.empty . (>>= decodeAttestations) <$> openSealed key aad (attestationCachePath root)
 
 
-{- | キャッシュを置き換える。書けなくても帳簿の処理は止めない（派生データ。次に開くときに作り直す）。
-捨てるのは暗号化と IO の失敗だけで、非同期例外は通す。暗号化に失敗したら書かない。
--}
+-- | キャッシュを置き換える（'saveSealed'）。
 saveAttestations :: ScrubbedBytes -> FilePath -> Map UUID Attestation -> IO ()
-saveAttestations key root attestations = do
-    sealed <- Crypto.seal key aad (encodeAttestations attestations)
-    case sealed of
-        Left _ -> pure ()
-        Right (nonce, cipher) -> void (try @IOException (replaceCache root (nonce <> cipher)))
-
-
-{- | 同じフォルダに一意な名前の一時ファイルを作って書き、名前の変更で置き換える。
-失敗・例外のときは一時ファイルを消し、元のキャッシュはそのまま残る（強制終了・電源断で残った一時ファイルは読まれず、害はない）。
--}
-replaceCache :: FilePath -> ByteString -> IO ()
-replaceCache root bytes = do
-    createDirectoryIfMissing True (cacheDir root)
-    bracketOnError (openBinaryTempFile (cacheDir root) "attestations.tmp") discard \(tmp, h) -> do
-        BS.hPut h bytes
-        hClose h
-        renameDurably True tmp (attestationCachePath root)
-    where
-        -- 後始末の失敗で元の失敗を隠さない。Windows では開いたままのファイルを消せないので、先に閉じる
-        discard (tmp, h) = do
-            _ <- try @IOException (hClose h)
-            void (try @IOException (removeFile tmp))
+saveAttestations key root = saveSealed key aad (attestationCachePath root) . encodeAttestations
 
 
 -- * 符号化（純粋）
