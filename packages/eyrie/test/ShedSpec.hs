@@ -199,7 +199,9 @@ spec = describe "容量の上限" do
                 go i = foldMap (\c -> c : go c) (Map.findWithDefault [] i children)
         greeting disk =
             fst
-                <$> onDisk disk (\store -> opening store >>= \r -> greet r (theFounder r) >>= either (fail . show) pure)
+                <$> onDisk
+                    disk
+                    (\store -> opening store >>= \r -> greet r (theFounder r) >>= either (fail . show) (pure . toSend))
         replies hello disk = fst <$> onDisk disk (\store -> opening store >>= (`collected` hello))
 
 

@@ -116,6 +116,8 @@ module Eyrie
 
       -- * 端末の間でやり取りする
     , greet
+    , Greeted (..)
+    , Asking (..)
     , respond
     , receiveParcel
     , Received (..)

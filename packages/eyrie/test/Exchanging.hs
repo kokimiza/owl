@@ -78,7 +78,7 @@ exchanged (one, signOne, whoOne) (two, signTwo, whoTwo) = do
         saluting signs who store = do
             r <- opening store
             _ <- attest r (who r) (signerFor signs) [] >>= either (fail . show) pure
-            greet r (who r) >>= either (fail . show) pure
+            greet r (who r) >>= either (fail . show) (pure . toSend)
 
 
 everything :: Passbook -> IO [ByteString]

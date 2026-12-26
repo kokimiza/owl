@@ -215,7 +215,7 @@ sail c seed = do
         greets d to = do
             r <- readIORef (book (device d))
             (who, _) <- readIORef (me (device d))
-            greet r who >>= either (note d . ("greet " <>) . show) (transmits d . Hello to d)
+            greet r who >>= either (note d . ("greet " <>) . show) (transmits d . Hello to d . toSend)
 
         -- 鍵の封筒の代わりに、鍵の番号と、だれに渡さないかだけを運ぶ
         letterFor :: Int -> Int -> Attachment

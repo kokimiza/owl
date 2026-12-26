@@ -4,6 +4,8 @@
 -}
 module Eyrie.Share
     ( greet
+    , Greeted (..)
+    , Asking (..)
     , respond
     , receiveParcel
     , Received (..)
@@ -11,6 +13,7 @@ module Eyrie.Share
     )
 where
 
+import Control.Monad (unless)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (..), except, runExceptT, throwE, withExceptT)
 import Data.Bifunctor (first)
@@ -43,25 +46,46 @@ data ShareFailure
     | ShareLocked KeyFailure
     | -- | 相手の伝文が読めない
       NotUnderstandable Unreadable
+    | -- | 登録されていない主体。利用側の取り違えか、登録がまだ届いていない
+      NotOneOfUs
     | NotOffered OfferFailure
     | WitnessesFailed WitnessFailure
     | NotTaken ImportFailure
     deriving stock (Eq, Show)
 
 
+-- | 送る挨拶と、それで何が届くか。
+data Greeted = Greeted {
+    toSend :: ByteString
+    , asking :: Asking
+    }
+    deriving stock (Eq, Show)
+
+
+data Asking
+    = ForCommits
+    | -- | 封をする鍵がない。付帯物だけが届く。鍵の封筒が届いたら、もう一度挨拶する。届かなければ、遅れたままになる
+      ForAttachmentsOnly
+    deriving stock (Eq, Show)
+
+
 -- | 自分の持つものを知らせる。封ができる鍵がなければ、付帯物の名前だけを知らせる。
 greet
     :: Ord permission
-    => Record permission event state violation -> Principal -> IO (Either ShareFailure ByteString)
+    => Record permission event state violation -> Principal -> IO (Either ShareFailure Greeted)
 greet r me = runExceptT do
+    unless (Map.member me (enrolled r)) (throwE NotOneOfUs)
     ring <- lift (keyRing (custody r))
     names <- Map.keysSet . attachedOnes <$> withExceptT ShareUnread (ExceptT (attachedTo (store r)))
     key <- withExceptT ShareLocked (sharedKey r ring me)
     name <- lift (fresh 16 mkName)
     nonce <- lift (fresh 24 mkNonce)
+    let
+        summarized = key >>= \k -> sealSummary k (label r) name nonce (Summary (summary r) (closedTo r))
     pure
-        ( renderGreeting
-            (Greeting names (key >>= \k -> sealSummary k (label r) name nonce (Summary (summary r) (closedTo r))))
+        ( Greeted
+            (renderGreeting (Greeting names summarized))
+            (maybe ForAttachmentsOnly (const ForCommits) summarized)
         )
 
 

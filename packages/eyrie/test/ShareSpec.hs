@@ -118,9 +118,25 @@ spec = describe "端末の間で渡す" do
                 _ <- onDisk two \store -> do
                     r <- recordNow <$> (openingWith every store >>= outcome >>= (`taking` fromOne))
                     Set.size (position r) `shouldBe` 2
-                    hello <- greet r (theFounder r) >>= either (fail . show) pure
+                    hello <- greet r (theFounder r) >>= either (fail . show) (pure . toSend)
                     sealedBy hello `shouldBe` (sampleRecordKey 1 >>= nameOfKey bookName)
                 pure ()
+
+        it "登録していない主体では、挨拶を作らない" do
+            _ <- onDisk emptyDisk \store -> do
+                r <- founded store
+                greet r (Principal (rootOf r) 99) >>= (`shouldBe` Left NotOneOfUs)
+            pure ()
+
+        it "封をする鍵がなければ、コミットを受け取れないことを知らせる" do
+            (_, base) <- onDisk emptyDisk founded
+            holding <- newIORef custodian
+            _ <- onDisk base \store -> do
+                r <- openingWith (Custody \name -> readIORef holding >>= (`findKey` name)) store >>= outcome
+                fmap asking <$> greet r (theFounder r) >>= (`shouldBe` Right ForCommits)
+                writeIORef holding (Custody (const (pure (Right Nothing))))
+                fmap asking <$> greet r (theFounder r) >>= (`shouldBe` Right ForAttachmentsOnly)
+            pure ()
 
         it "相手の要約を読む鍵がなければ、付帯物だけを渡す" do
             (_, base) <- onDisk emptyDisk \store -> do
@@ -312,5 +328,7 @@ spec = describe "端末の間で渡す" do
 
         greeting who disk =
             fst
-                <$> onDisk disk (\store -> opening store >>= \r -> greet r (who r) >>= either (fail . show) pure)
+                <$> onDisk
+                    disk
+                    (\store -> opening store >>= \r -> greet r (who r) >>= either (fail . show) (pure . toSend))
         replies hello disk = fst <$> onDisk disk (\store -> opening store >>= (`collected` hello))

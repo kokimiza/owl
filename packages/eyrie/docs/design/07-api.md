@@ -98,7 +98,7 @@ mergeHeads    :: Record … -> Principal -> IO (Either (AppendFailure …) (Done
 resolve       :: Record … -> Principal -> Signer -> Choice -> IO (Either (AppendFailure …) (Done (Record …)))
 endorse       :: Record … -> CommitId -> Principal -> Signer -> Draft -> IO (Either (AppendFailure …) (Done (Record …)))
 importCommits :: Record … -> [ByteString] -> IO (Either ImportFailure (Done (Imported …)))
-greet         :: Record … -> Principal -> IO (Either ShareFailure ByteString)
+greet         :: Record … -> Principal -> IO (Either ShareFailure Greeted)
 respond       :: Record … -> Int -> ByteString -> (ByteString -> IO ()) -> IO (Either ShareFailure ())
 receiveParcel :: Record … -> Principal -> (Attachment -> Bool) -> ByteString -> IO (Either ShareFailure (Done (Received …)))
 attest        :: Record … -> Principal -> Signer -> [ByteString] -> IO (Either AttestFailure ByteString)
