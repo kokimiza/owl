@@ -1,0 +1,175 @@
+-- | 書く直前まで用意する。本文を作り、採否を確かめ、鍵を選び、署名し、封をする（設計書 4.3）。
+module Eyrie.Compose
+    ( Setting (..)
+    , Writing
+    , AppendFailure (..)
+    , Signing (..)
+    , Ready (..)
+    , composed
+    )
+where
+
+import Control.Monad (when)
+import Control.Monad.Trans.Class (lift)
+import Control.Monad.Trans.Except (ExceptT (..), except, throwE)
+import Data.Bifunctor (first)
+import Data.ByteString (ByteString)
+import Data.Foldable (asum, toList, traverse_)
+import Data.Map.Strict (Map)
+import Data.Set (Set)
+
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+
+import Eyrie.Application
+import Eyrie.Commit
+import Eyrie.Document hiding (Fields)
+import Eyrie.Envelopes
+import Eyrie.Failure
+import Eyrie.Format.Body
+import Eyrie.Format.Commit
+import Eyrie.Format.Signature
+import Eyrie.History (Defect (..))
+import Eyrie.Interpret
+import Eyrie.Judge.Judgement
+import Eyrie.Name
+import Eyrie.Record
+import Eyrie.Store
+
+import Eyrie.Judge qualified as Judge
+
+
+data AppendFailure permission violation
+    = -- | 開いた後に、ほかの書き手が進めた。開き直して、判断からやり直す
+      HeadsMoved
+    | -- | 採用された先端ではない
+      NotAHead
+    | -- | 採用された先端が一つしかないので、合わせるものがない
+      NothingToJoin
+    | -- | 除外されたコミットではない。追記するなら 'Eyrie.Append.append' を使う
+      NotExcluded
+    | -- | 使えないコミットがある（FR-EYR-101）
+      Unsound
+    | -- | 開いた後に、ファイルがなくなった
+      FilesLost (Set Path)
+    | -- | 規則が採用しない
+      NotAdopted (Judgement permission violation)
+    | -- | 履歴に置けない
+      Unplaced Defect
+    | -- | 書いたイベントを、利用側の関数が読めない
+      Unread Unknown
+    | Unwritten Unwritable
+    | -- | 使ってよい鍵がない。新しい鍵を渡すコミットを、先に書く（FR-EYR-131）
+      NoSafeKey
+    | -- | 使ってよい鍵を、どれも持っていない
+      KeysMissing (Set KeyName)
+    | KeysUnread KeyFailure
+    | NotSigned KeyFailure
+    | -- | 登録した鍵の署名ではない
+      WrongSigner Rejection
+    | NotStored StoreFailure
+    | {- | 書いたものは見えているが、電源断で消えるかもしれない。同じ内容をもう一度書くと二重になりうるので、開き直して
+      確かめる
+      -}
+      Uncertain StoreFailure
+    | -- | 新しい記録を作る場所に、すでに何かがある
+      Occupied
+    | CallbackRaised
+    | -- | 起きないはずのこと。eyrie の不具合
+      Impossible
+    deriving stock (Eq, Show)
+
+
+type Writing permission violation = ExceptT (AppendFailure permission violation) IO
+
+
+-- | 書く前の記録。新しい記録を作るときは、空である。
+data Setting permission event state violation = Setting {
+    app :: Application permission event state violation
+    , keys :: Custody
+    , rootKey :: RootSecret
+    , known :: Map CommitId (Kept event)
+    , already :: Map Principal event
+    }
+
+
+data Signing
+    = SignedBy Signer
+    | -- | 統合は署名を持たない（FR-EYR-029）。鍵だけは、書く主体が使ってよいものから選ぶ
+      UnsignedFrom Principal
+
+
+data Ready permission event state violation = Ready {
+    envelope :: ByteString
+    , readyKept :: Kept event
+    , readyIdentity :: CommitId
+    , readyEnrolled :: Map Principal event
+    , readyProgress :: Judge.Progress permission state violation
+    }
+
+
+{- | 採否と鍵は、このコミットを加えた履歴で決める。書いた後に開き直したときと、同じ計算になる（FR-EYR-048）。
+
+本文は、乱数の名前を受け取って作る。統合の名前は親から決まるので、受け取った名前を使わない。
+-}
+composed
+    :: Ord permission
+    => Setting permission event state violation
+    -> Signing
+    -> (Name -> Body Plain)
+    -> ( Footprint permission
+         -> Map CommitId (Kept event)
+         -> Either (AppendFailure permission violation) (Judge.Progress permission state violation)
+       )
+    -> Writing permission violation (Ready permission event state violation)
+composed setting signing bodyFor judge = do
+    body <- lift (fresh 16 mkName >>= traverse salted . bodyFor)
+    unsigned <- except (first Unwritten (prepare methods body))
+    let
+        here = preparedIdentity unsigned
+        written = preparedBody unsigned
+        name = bodyName written
+    understood <- raised (either (Left . Unread) Right (interpret (app setting) here written))
+    let
+        mine =
+            Kept
+                name
+                Nothing
+                (entry understood)
+                (length written)
+                (Map.singleton (CommitFile name) (valuesHeld written))
+        enrolled' = Map.union (enrolments (app setting) understood) (already setting)
+    progress <-
+        raised case judge (footprint understood) (Map.insert here mine (known setting)) of
+            Left failure -> Left failure
+            Right progress -> Right $! worked progress
+    traverse_ (throwE . Unplaced) (Map.lookup here (Judge.refusedEntry progress))
+    case Judge.judgementOf (Judge.evaluation progress) here of
+        Just Adopted -> pure ()
+        Just judgement -> throwE (NotAdopted judgement)
+        Nothing -> throwE Impossible
+    writer <- case signing of
+        UnsignedFrom who -> pure who
+        SignedBy _ -> maybe (throwE Impossible) (pure . author) (signedBy (lineage (footprint understood)))
+    key <- keyFrom (Judge.safeKeys writer here (Judge.evaluation progress))
+    signature <- case signing of
+        UnsignedFrom _ -> pure Nothing
+        SignedBy signer ->
+            Just . Signature (scheme signer)
+                <$> ExceptT (first NotSigned <$> sign signer (messageOf (scheme signer) here))
+    closed <- maybe (throwE Impossible) pure (close signature unsigned)
+    let
+        checking message = maybe (const Forged) (\e -> checkSignature (app setting) e message) (Map.lookup writer enrolled')
+    checked <- raised (first WrongSigner (verify (rootKey setting) checking closed))
+    nonce <- lift (fresh 24 mkNonce)
+    bytes <- except (first Unwritten (sealCommit key nonce checked))
+    pure (Ready bytes mine here (enrolments (app setting) understood) progress)
+    where
+        salted value = (,value) <$> fresh 32 mkSalt
+        raised :: Either (AppendFailure permission violation) a -> Writing permission violation a
+        raised = ExceptT . fmap (either (\CallbackFailed -> Left CallbackRaised) id) . guarding . pure
+        keyFrom names = do
+            when (Set.null names) (throwE NoSafeKey)
+            held <-
+                traverse (\name -> ExceptT (first KeysUnread <$> findKey (keys setting) name)) (toList names)
+            maybe (throwE (KeysMissing names)) pure (asum held)

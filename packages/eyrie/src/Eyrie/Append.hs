@@ -1,18 +1,19 @@
--- | 追記と、新しい記録（設計書 4.3）。
+-- | 記録に、一つのコミットを加える（設計書 4.3、5.5）。
 module Eyrie.Append
     ( append
+    , endorse
+    , mergeHeads
+    , resolve
     , createRecord
-    , AppendFailure (..)
+    , Choice (..)
     )
 where
 
-import Control.Monad (join, unless, when)
+import Control.Monad (join, unless)
 import Control.Monad.Trans.Class (lift)
-import Control.Monad.Trans.Except (ExceptT (..), except, runExceptT, throwE)
+import Control.Monad.Trans.Except (ExceptT (..), runExceptT, throwE)
 import Data.Bifunctor (first)
-import Data.ByteString (ByteString)
-import Data.Foldable (asum, toList, traverse_)
-import Data.List.NonEmpty (NonEmpty)
+import Data.Foldable (asum)
 import Data.Map.Strict (Map)
 import Data.Set (Set)
 
@@ -21,75 +22,28 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Eyrie.Application
+import Eyrie.Appraise
 import Eyrie.Commit
+import Eyrie.Compose
 import Eyrie.Digest
 import Eyrie.Document hiding (Fields)
 import Eyrie.Envelopes
 import Eyrie.Erase
-import Eyrie.Failure
 import Eyrie.Format.Body
-import Eyrie.Format.Commit
 import Eyrie.Format.Fields (Reference)
-import Eyrie.Format.Signature
 import Eyrie.History (Defect (..))
-import Eyrie.Interpret
 import Eyrie.Judge.Judgement
 import Eyrie.Name
 import Eyrie.Record
+import Eyrie.Settle
 import Eyrie.Store
 import Eyrie.Survey (labelBytes)
 
 import Eyrie.Judge qualified as Judge
 
 
-data AppendFailure permission violation
-    = -- | 開いた後に、ほかの書き手が進めた。開き直して、判断からやり直す
-      HeadsMoved
-    | -- | 採用された先端ではない
-      NotAHead
-    | -- | 使えないコミットがある（FR-EYR-101）
-      Unsound
-    | -- | 開いた後に、ファイルがなくなった
-      FilesLost (Set Path)
-    | -- | 規則が採用しない
-      NotAdopted (Judgement permission violation)
-    | -- | 履歴に置けない
-      Unplaced Defect
-    | -- | 書いたイベントを、利用側の関数が読めない
-      Unread Unknown
-    | Unwritten Unwritable
-    | -- | 使ってよい鍵がない。新しい鍵を渡すコミットを、先に書く（FR-EYR-131）
-      NoSafeKey
-    | -- | 使ってよい鍵を、どれも持っていない
-      KeysMissing (Set KeyName)
-    | KeysUnread KeyFailure
-    | NotSigned KeyFailure
-    | -- | 登録した鍵の署名ではない
-      WrongSigner Rejection
-    | NotStored StoreFailure
-    | {- | 書いたものは見えているが、電源断で消えるかもしれない。同じ内容をもう一度書くと二重になりうるので、開き直して
-      確かめる
-      -}
-      Uncertain StoreFailure
-    | -- | 新しい記録を作る場所に、すでに何かがある
-      Occupied
-    | CallbackRaised
-    | -- | 起きないはずのこと。eyrie の不具合
-      Impossible
-    deriving stock (Eq, Show)
-
-
--- | 書く直前まで用意したもの。
-data Ready permission event state violation = Ready {
-    envelope :: ByteString
-    , readyKept :: Kept event
-    , readyIdentity :: CommitId
-    , readyEnrolled :: Map Principal event
-    , readyProgress :: Judge.Progress permission state violation
-    }
-
-
-type Writing permission violation = ExceptT (AppendFailure permission violation) IO
+type Written permission event state violation =
+    Either (AppendFailure permission violation) (Done (Record permission event state violation))
 
 
 {- | 採用された先端の一つに、一つのコミットを加える。
@@ -104,44 +58,155 @@ append
     -> Principal
     -> Signer
     -> Draft
-    -> IO (Either (AppendFailure permission violation) (Done (Record permission event state violation)))
+    -> IO (Written permission event state violation)
 append r parent who signer draft = runExceptT do
-    unless (null (troubles r)) (throwE Unsound)
+    sound r
     unless (Set.member parent (position r)) (throwE NotAHead)
-    by <- referenceTo (enrolledIn who)
-    from <- referenceTo parent
+    saying r parent who draft >>= \body -> adding r (SignedBy signer) body (alone r)
+
+
+{- | 除外されたコミットの上に書き、それと祖先を受け入れる（裏書き、FR-EYR-116）。間違って裏書きしないよう、'append' とは
+別の操作にする（FR-EYR-103）。
+-}
+endorse
+    :: (Eq violation, Ord permission)
+    => Record permission event state violation
+    -> CommitId
+    -> Principal
+    -> Signer
+    -> Draft
+    -> IO (Written permission event state violation)
+endorse r parent who signer draft = runExceptT do
+    sound r
+    case Judge.judgementOf (calculated r) parent of
+        Just judgement | not (isAdopted judgement) -> pure ()
+        _ -> throwE NotExcluded
+    body <- saying r parent who draft
+    adding r (SignedBy signer) body \added known' ->
+        case reappraise (application r) known' (calculated r) [added] of
+            Nothing -> Left Impossible
+            Just appraised -> case leftOut appraised of
+                [] -> Right (progress appraised)
+                -- 裏書きすると、もう無視できない
+                left -> Left (maybe Impossible Unread (asum [Map.lookup (identity f) known' >>= strange | f <- left]))
+
+
+{- | 採用された先端のすべてを、一つに合わせる。どの端末が行っても、同じコミットになる（FR-EYR-046、119）。合わなければ、
+何も書かない。主体は、鍵を選ぶためだけに使う。
+-}
+mergeHeads
+    :: (Eq violation, Ord permission)
+    => Record permission event state violation
+    -> Principal
+    -> IO (Written permission event state violation)
+mergeHeads r who = runExceptT do
+    sound r
+    parents <- joined r
+    adding r (UnsignedFrom who) (const (mergeOf (secret r) (label r) parents)) (alone r)
+
+
+-- | 人が選んだ、競合の解き方。
+data Choice = Choice {
+    drops :: Set CommitId
+    , reason :: Document Plain
+    , remark :: Document Plain
+    -- ^ 付随情報
+    }
+
+
+-- | 合わない先端を、一部のコミットを外して合わせる（FR-EYR-053）。
+resolve
+    :: (Eq violation, Ord permission)
+    => Record permission event state violation
+    -> Principal
+    -> Signer
+    -> Choice
+    -> IO (Written permission event state violation)
+resolve r who signer choice = runExceptT do
+    sound r
+    parents <- joined r
+    (by, at) <- (,enrolledAt who) <$> referenceTo r (enrolledIn who)
+    dropped <- Map.fromList <$> traverse (referenceTo r) (Set.toList (drops choice))
+    adding
+        r
+        (SignedBy signer)
+        ( \name ->
+            Body
+                (label r)
+                name
+                sha256Commit
+                (ResolutionBody (by, at) parents dropped (remark choice) (reason choice))
+        )
+        (alone r)
+
+
+sound :: Record permission event state violation -> Writing permission violation ()
+sound r = unless (null (troubles r)) (throwE Unsound)
+
+
+referenceTo
+    :: Record permission event state violation -> CommitId -> Writing permission violation Reference
+referenceTo r i = maybe (throwE (Unplaced UnknownAuthor)) (pure . (i,) . named) (Map.lookup i (kept r))
+
+
+-- | 採用された先端のすべて。二つ以上あるときだけ。
+joined :: Record permission event state violation -> Writing permission violation Several
+joined r = do
+    parents <- traverse (referenceTo r) (Set.toList (position r))
+    maybe (throwE NothingToJoin) pure (several (Map.fromList parents))
+
+
+saying
+    :: Record permission event state violation
+    -> CommitId
+    -> Principal
+    -> Draft
+    -> Writing permission violation (Name -> Body Plain)
+saying r parent who draft = do
+    by <- referenceTo r (enrolledIn who)
+    from <- referenceTo r parent
+    pure \name ->
+        Body (label r) name sha256Commit (EventsBody (by, enrolledAt who) from (said draft) (aside draft))
+
+
+-- | 一つだけ加えた後の採否。
+alone
+    :: (Eq violation, Ord permission)
+    => Record permission event state violation
+    -> Footprint permission
+    -> Map CommitId (Kept event)
+    -> Either (AppendFailure permission violation) (Judge.Progress permission state violation)
+alone r added known' =
+    maybe
+        (Left Impossible)
+        Right
+        (Judge.advance (ruling (application r)) (lookupEntry known') [added] (calculated r))
+
+
+adding
+    :: Ord permission
+    => Record permission event state violation
+    -> Signing
+    -> (Name -> Body Plain)
+    -> ( Footprint permission
+         -> Map CommitId (Kept event)
+         -> Either (AppendFailure permission violation) (Judge.Progress permission state violation)
+       )
+    -> Writing permission violation (Done (Record permission event state violation))
+adding r signing body judge = do
     ready <-
-        prepared
-            (application r)
-            (custody r)
-            (label r)
-            (secret r)
-            (kept r)
-            (enrolled r)
-            signer
-            (EventsBody (by, enrolledAt who) from)
-            draft
-            (\body reading' -> Right <$> Judge.advance (ruling (application r)) reading' [body] (calculated r))
+        composed (Setting (application r) (custody r) (secret r) (kept r) (enrolled r)) signing body judge
     let
         path = CommitFile (named (readyKept ready))
     creation <-
         ExceptT . fmap (join . first NotStored) . exclusively (store r) $ \w -> runExceptT do
-            unchanged
+            (others, lost) <- stored (runExceptT (differences r))
+            unless (Set.null others) (throwE HeadsMoved)
+            unless (Set.null lost) (throwE (FilesLost lost))
             stored (createNew w path (envelope ready))
     settledBy creation
     lift (finishErasure (extended path ready))
     where
-        referenceTo :: CommitId -> Writing permission violation Reference
-        referenceTo i = maybe (throwE (Unplaced UnknownAuthor)) (pure . (i,) . named) (Map.lookup i (kept r))
-
-        unchanged = do
-            present <- Set.unions <$> traverse (fmap found . stored . list (store r)) [Commits, Packs]
-            let
-                known = Map.keysSet (files r)
-                lost = Set.difference known present
-            unless (Set.isSubsetOf present known) (throwE HeadsMoved)
-            unless (Set.null lost) (throwE (FilesLost lost))
-
         extended path ready =
             r {
                 calculated = judged
@@ -159,9 +224,8 @@ append r parent who signer draft = runExceptT do
                 kept' =
                     Map.insert
                         (readyIdentity ready)
-                        (readyKept ready) {copies = Map.singleton path (heldIn ready)}
+                        (readyKept ready) {copies = Map.singleton path (mconcat (Map.elems (copies (readyKept ready))))}
                         (kept r)
-        heldIn = mconcat . Map.elems . copies . readyKept
 
 
 {- | 新しい記録を、空の場所に作る。根の著者は、根の中のイベントの番号で指す。記録の鍵も、根の中で著者に渡しておく
@@ -176,12 +240,20 @@ createRecord
     -> Int
     -> Signer
     -> Draft
-    -> IO (Either (AppendFailure permission violation) (Done (Record permission event state violation)))
-createRecord app keys at name self signer draft = runExceptT do
-    rootKey <- lift (fresh 32 rootSecret)
+    -> IO (Written permission event state violation)
+createRecord given from at inRecord self signer draft = runExceptT do
+    rootKey' <- lift (fresh 32 rootSecret)
     ready <-
-        prepared app keys name rootKey Map.empty Map.empty signer (RootBody rootKey self) draft \body reading' ->
-            fmap (fmap begun) (Judge.evaluate (ruling app) reading' body)
+        composed
+            (Setting given from rootKey' Map.empty Map.empty)
+            (SignedBy signer)
+            (\name -> Body inRecord name sha256Commit (RootBody rootKey' self (said draft) (aside draft)))
+            ( \body known' ->
+                maybe
+                    (Left Impossible)
+                    (either (Left . Unplaced) (Right . begun))
+                    (Judge.evaluate (ruling given) (lookupEntry known') body)
+            )
     let
         path = CommitFile (named (readyKept ready))
     (creation, labelled) <-
@@ -189,17 +261,17 @@ createRecord app keys at name self signer draft = runExceptT do
             present <- traverse (fmap found . stored . list at) [Top, Commits, Packs]
             unless (all Set.null present) (throwE Occupied)
             creation <- stored (createNew w path (envelope ready))
-            (creation,) <$> lift (replace w Label (labelBytes name))
+            (creation,) <$> lift (replace w Label (labelBytes inRecord))
     settledBy creation
     pure
         ( Done
             Record {
-                application = app
-                , custody = keys
+                application = given
+                , custody = from
                 , store = at
-                , label = name
+                , label = inRecord
                 , rootOf = readyIdentity ready
-                , secret = rootKey
+                , secret = rootKey'
                 , calculated = Judge.evaluation (readyProgress ready)
                 , kept =
                     Map.singleton
@@ -227,74 +299,3 @@ settledBy = \case
     Created -> pure ()
     AlreadyThere -> throwE Impossible
     MayVanish failure -> throwE (Uncertain failure)
-
-
-{- | 本文を作り、読み直し、採否を確かめ、鍵を選び、署名し、封をする。
-
-採否と鍵は、このコミットを加えた履歴で決める。書いた後に開き直したときと、同じ計算になる（FR-EYR-048）。
--}
-prepared
-    :: Ord permission
-    => Application permission event state violation
-    -> Custody
-    -> RecordName
-    -> RootSecret
-    -> Map CommitId (Kept event)
-    -> Map Principal event
-    -> Signer
-    -> (NonEmpty (Typed (Salt, Plain)) -> Document (Salt, Plain) -> Content (Salt, Plain))
-    -> Draft
-    -> ( Footprint permission
-         -> (CommitId -> Maybe (Entry event))
-         -> Maybe (Either Defect (Judge.Progress permission state violation))
-       )
-    -> Writing permission violation (Ready permission event state violation)
-prepared app keys inRecord rootKey known already signer body draft judge = do
-    name <- lift (fresh 16 mkName)
-    said' <- lift (traverse (traverse salted) (said draft))
-    aside' <- lift (traverse salted (aside draft))
-    unsigned <-
-        except (first Unwritten (prepare methods (Body inRecord name sha256Commit (body said' aside'))))
-    let
-        here = preparedIdentity unsigned
-        written = preparedBody unsigned
-    understood <- raised (either (Left . Unread) Right (interpret app here written))
-    let
-        mine =
-            Kept
-                name
-                Nothing
-                (entry understood)
-                (length written)
-                (Map.singleton (CommitFile name) (valuesHeld written))
-        enrolled' = Map.union (enrolments app understood) already
-    progress <-
-        raised case judge (footprint understood) (lookupEntry (Map.insert here mine known)) of
-            Nothing -> Left Impossible
-            Just (Left defect) -> Left (Unplaced defect)
-            Just (Right progress) -> Right $! worked progress
-    traverse_ (throwE . Unplaced) (Map.lookup here (Judge.refusedEntry progress))
-    case judgementOf' here progress of
-        Just Adopted -> pure ()
-        Just judgement -> throwE (NotAdopted judgement)
-        Nothing -> throwE Impossible
-    author' <- maybe (throwE Impossible) (pure . author) (signedBy (lineage (footprint understood)))
-    key <- keyFrom (Judge.safeKeys author' here (Judge.evaluation progress))
-    signature <- ExceptT (first NotSigned <$> sign signer (messageOf (scheme signer) here))
-    closed <-
-        maybe (throwE Impossible) pure (close (Just (Signature (scheme signer) signature)) unsigned)
-    let
-        checking message = maybe (const Forged) (\e -> checkSignature app e message) (Map.lookup author' enrolled')
-    checked <- raised (first WrongSigner (verify rootKey checking closed))
-    nonce <- lift (fresh 24 mkNonce)
-    bytes <- except (first Unwritten (sealCommit key nonce checked))
-    pure (Ready bytes mine here (enrolments app understood) progress)
-    where
-        salted value = (,value) <$> fresh 32 mkSalt
-        judgementOf' i progress = Judge.judgementOf (Judge.evaluation progress) i
-        raised :: Either (AppendFailure permission violation) a -> Writing permission violation a
-        raised = ExceptT . fmap (either (\CallbackFailed -> Left CallbackRaised) id) . guarding . pure
-        keyFrom names = do
-            when (Set.null names) (throwE NoSafeKey)
-            held <- traverse (\name -> ExceptT (first KeysUnread <$> findKey keys name)) (toList names)
-            maybe (throwE (KeysMissing names)) pure (asum held)

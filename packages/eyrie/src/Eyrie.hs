@@ -94,6 +94,10 @@ module Eyrie
     , openRecord
     , OpenFailure (..)
     , append
+    , endorse
+    , mergeHeads
+    , resolve
+    , Choice (..)
     , AppendFailure (..)
     , Unwritable (..)
     , Done (..)
@@ -146,6 +150,7 @@ where
 import Eyrie.Append
 import Eyrie.Application
 import Eyrie.Commit
+import Eyrie.Compose
 import Eyrie.Document
 import Eyrie.Envelopes
 import Eyrie.Erase

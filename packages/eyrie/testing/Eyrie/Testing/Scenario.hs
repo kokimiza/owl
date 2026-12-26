@@ -202,7 +202,7 @@ commit leaning sketch i = do
           , (3, recover' sketch i parent)
           ]
             <> [(4, pure (Recorded (Footprint i (Merge (Set.fromList apart))) [])) | length apart > 1]
-            <> [(3, resolve sketch i apart) | length apart > 1]
+            <> [(3, resolving sketch i apart) | length apart > 1]
         )
 
 
@@ -332,8 +332,8 @@ recover' sketch i parent = do
         everyone = foldMap id (Map.lookup parent (principals sketch))
 
 
-resolve :: Sketch -> CommitId -> [CommitId] -> Gen Recorded
-resolve sketch i apart = do
+resolving :: Sketch -> CommitId -> [CommitId] -> Gen Recorded
+resolving sketch i apart = do
     signed <- signer sketch apart (Set.singleton Write)
     seeds <- sublistOf (Set.toList (Set.difference inside shared))
     exact <- frequency [(5, pure True), (1, pure False)]

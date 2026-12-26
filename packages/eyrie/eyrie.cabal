@@ -30,6 +30,7 @@ library
         Eyrie.Import
         Eyrie.Repair
         Eyrie.Settle
+        Eyrie.Compose
         Eyrie.Envelopes
         Eyrie.Erase
         Eyrie.Interpret
@@ -153,6 +154,7 @@ test-suite eyrie-test
         FormatSamples
         HistorySpec
         ImportSpec
+        JoinSpec
         JudgeSpec
         KeySpec
         OneUseSpec

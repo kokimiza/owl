@@ -14,6 +14,7 @@ import ExchangeSpec qualified
 import ForeignSpec qualified
 import HistorySpec qualified
 import ImportSpec qualified
+import JoinSpec qualified
 import JudgeSpec qualified
 import KeySpec qualified
 import OneUseSpec qualified
@@ -54,6 +55,7 @@ main = do
                 *> StrangeSpec.spec
                 *> ImportSpec.spec
                 *> ArrivalSpec.spec
+                *> JoinSpec.spec
                 *> PackSpec.spec
                 *> ErasureSpec.spec
                 *> RecoverySpec.spec
