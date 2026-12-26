@@ -1121,6 +1121,12 @@ instance Stored Reconciliation.ReconciliationStatus
 instance Stored Ref.EntityRef
 
 
+-- | 詰めた持ち方は記録に現れない。明細と金額の列として書く。
+instance Stored Reporting.Contributions where
+    toStored = toStored . Reporting.contributionList
+    fromStored = fmap Reporting.packContributions . fromStored
+
+
 instance Stored Reporting.Figure
 
 

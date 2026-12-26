@@ -33,6 +33,7 @@ import Domain.Book.Account (Account, AccountId, AccountType (..), ChartState, Si
 import Domain.Decision (DecisionId)
 import Domain.Ledger.Journal (LedgerState)
 import Domain.Period.FiscalYear (FiscalYearState)
+import Domain.Reporting.Contributions
 import Domain.Reporting.Error
 import Domain.Shared.DateRange
     ( DateRange
@@ -96,7 +97,7 @@ data Figure = Figure {
     , figureDebit :: Money
     , figureCredit :: Money
     , figureChildren :: [Figure]
-    , figureContributions :: [(LineId, Money)]
+    , figureContributions :: Contributions
     -- ^ この行に直接寄与した明細（子の行の分は含めない）。子を含めたすべては 'allContributions'。
     , figureAccount :: Maybe AccountId
     -- ^ 科目の行なら科目。導出した行（繰越利益など）は Nothing。
@@ -274,7 +275,7 @@ aggregate key label side postings children =
         (functionalMoney (total Debit + sum (map (minor . figureDebit) children)))
         (functionalMoney (total Credit + sum (map (minor . figureCredit) children)))
         children
-        contributions
+        (packContributions contributions)
         Nothing
         []
     where
@@ -294,7 +295,7 @@ figureWithDescendants figure = figure : concatMap figureWithDescendants (figureC
 
 -- | 表示行と、その子孫の行に寄与したすべての明細。
 allContributions :: Figure -> [(LineId, Money)]
-allContributions figure = sort (concatMap figureContributions (figureWithDescendants figure))
+allContributions figure = sort (concatMap (contributionList . figureContributions) (figureWithDescendants figure))
 
 
 limitations :: [Text]

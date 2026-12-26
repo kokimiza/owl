@@ -13,6 +13,9 @@ module Domain.Reporting
     , figureAmount
     , figureChildren
     , figureContributions
+    , Contributions
+    , packContributions
+    , contributionList
     , allContributions
     , figureWithDescendants
     , figureDebit
@@ -70,6 +73,7 @@ where
 
 import Domain.Reporting.AmendService
 import Domain.Reporting.Amendment
+import Domain.Reporting.Contributions
 import Domain.Reporting.Edition
 import Domain.Reporting.Error
 import Domain.Reporting.FinalizeService

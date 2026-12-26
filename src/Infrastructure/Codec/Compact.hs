@@ -43,7 +43,10 @@ import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
+import Domain.Reporting (Contributions, contributionList, packContributions)
 import Domain.Shared.Digest (ObjectHash, sha256)
+import Domain.Shared.Id (LineId)
+import Domain.Shared.Money (Money)
 import Infrastructure.Codec.Compact.Wire
 
 
@@ -101,6 +104,13 @@ instance
         | otherwise = gShapes @(Rep a) (Map.insert this (gConstructors @(Rep a)) seen)
         where
             this = typeRep (Proxy @a)
+
+
+-- | 詰めた持ち方は写しに現れない。明細と金額の列として書く。
+instance Compact Contributions where
+    write = write . contributionList
+    readCompact = packContributions <$> readCompact
+    shapesFrom = shapesFrom @[(LineId, Money)]
 
 
 instance Compact Text where

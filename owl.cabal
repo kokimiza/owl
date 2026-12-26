@@ -1886,6 +1886,7 @@ test-suite owl-test
         Infrastructure.OpenBook.RedactionSpec
         Infrastructure.Codec.CompactSpec
         Infrastructure.Codec.CompactSpec.Reordered
+        Infrastructure.Codec.ContributionsSpec
         Infrastructure.Codec.RedactableSpec
         Infrastructure.Storage.ProviderConfigSpec
         Infrastructure.Sync.ControlSpec

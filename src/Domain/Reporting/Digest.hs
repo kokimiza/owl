@@ -11,6 +11,7 @@ import Data.Foldable (toList)
 import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
+import Domain.Reporting.Contributions (contributionList)
 import Domain.Reporting.Edition
 import Domain.Reporting.Statement
 import Domain.Shared.Digest (ReportDigest, frameFields, sha256Text)
@@ -44,7 +45,7 @@ digestReport edition figures =
                 , encodeMoney (figureDebit figure)
                 , encodeMoney (figureCredit figure)
                 ]
-                <> encodeList encodeContribution (figureContributions figure)
+                <> encodeList encodeContribution (contributionList (figureContributions figure))
                 <> encodeList encodeFigure (figureChildren figure)
                 <> if null (figureEffects figure) then mempty else encodeList encodeEffect (figureEffects figure)
         encodeEffect (Id decision, amount) = frameFields [UUID.toText decision, encodeMoney amount]

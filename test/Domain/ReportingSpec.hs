@@ -70,7 +70,7 @@ spec = do
                         equity = [child | figure <- figures, figureKey figure == "account:3", child <- figureChildren figure]
                     let
                         retained = [f | f <- equity, figureKey f == "retained-earnings"]
-                    map figureContributions retained `shouldBe` [[(LineId (eid 111) 2, yen 1000)]]
+                    map (contributionList . figureContributions) retained `shouldBe` [[(LineId (eid 111) 2, yen 1000)]]
                     let
                         profit = [f | f <- equity, figureKey f == "current-profit"]
                     map figureAmount profit `shouldBe` [yen 350]
@@ -95,9 +95,10 @@ spec = do
                     -- 子に明細のある小計の行が存在する（空の集合で成功しない）
                     parents `shouldNotBe` []
                     for_ parents \f -> do
-                        Set.fromList (map fst (figureContributions f)) `Set.disjoint` childLines f `shouldBe` True
+                        Set.fromList (map fst (contributionList (figureContributions f))) `Set.disjoint` childLines f
+                            `shouldBe` True
                         sort (allContributions f)
-                            `shouldBe` sort (figureContributions f <> concatMap allContributions (figureChildren f))
+                            `shouldBe` sort (contributionList (figureContributions f) <> concatMap allContributions (figureChildren f))
                     for_ figures \f ->
                         sum (map (minor . snd) (allContributions f)) `shouldBe` minor (figureAmount f)
         it "labels draft-inclusive trials and preserves debit and credit totals" $
@@ -240,7 +241,7 @@ spec = do
                         [figureAmount f | f <- lines', figureKey f == "retained-earnings"] `shouldBe` [yen 900]
                         [figureEffects f | f <- lines', figureAccount f == Just payable]
                             `shouldBe` [[(decision31, yen 100)]]
-                        [figureContributions f | f <- lines', figureKey f == "retained-earnings"]
+                        [contributionList (figureContributions f) | f <- lines', figureKey f == "retained-earnings"]
                             `shouldBe` [[(LineId (eid 111) 2, yen 1000)]]
                         finalizedSpec restated `shouldBe` finalizedSpec issued
                         finalizedDigest restated `shouldNotBe` finalizedDigest issued
@@ -340,8 +341,8 @@ spec = do
                                         Right (NewReport (ReportFinalized reclassified)) ->
                                             map figureAmount (figuresOf reclassified) == map figureAmount (figuresOf issued)
                                                 && map figureDebit (figuresOf reclassified) == map figureDebit (figuresOf issued)
-                                                && concatMap figureContributions (figuresOf reclassified)
-                                                    == concatMap figureContributions (figuresOf issued)
+                                                && concatMap (contributionList . figureContributions) (figuresOf reclassified)
+                                                    == concatMap (contributionList . figureContributions) (figuresOf issued)
                                         _ -> False
                                 Left _ -> False
     where

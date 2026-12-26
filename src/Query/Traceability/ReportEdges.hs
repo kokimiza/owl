@@ -124,7 +124,7 @@ reportEdges contributed report =
               ) {
                 edgeAmount = Just amount
                 }
-            | (line, amount) <- contributed (Report.figureContributions figure)
+            | (line, amount) <- contributed (Report.contributionList (Report.figureContributions figure))
             ]
                 <> [ ( mkEdge
                         BelongsTo
