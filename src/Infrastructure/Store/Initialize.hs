@@ -17,7 +17,9 @@ import System.FilePath ((</>))
 
 import Data.ByteString.Lazy qualified as LBS
 
+import Domain.Book (bookMembership)
 import Domain.Book.Transaction (isDiverged)
+import Domain.Membership (membershipDataKeyVersion)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Crypto.Recovery
@@ -25,6 +27,7 @@ import Infrastructure.IdGen (newIdSupply)
 import Infrastructure.Store.Identity
 import Infrastructure.Store.Layout
 import Infrastructure.Store.Manifest (saveManifest)
+import Infrastructure.Store.Object (currentKeyVersion)
 import Infrastructure.Store.Tx (LoadReport (..), StoredBook (..), loadBook)
 
 
@@ -90,7 +93,8 @@ recoverBookKeys keys root peer code = guarded do
 
 
 {- | DEK/EEK の鍵を更新する（@owl peer rotate-keys@、9.8.4）。
-正本をすべて読み込んで検証し、分岐中・完全性の問題がある間は更新しない。
+正本をすべて読み込んで検証し、分岐中・完全性の問題がある間は更新しない。ただし、記録済みの版の鍵がこの端末になければ、
+新しい更新ではなく失われた鍵の代わりなので、分岐中でも作る（9.8.5）。
 復旧パッケージを作り直して置き換え、Manifest を新しい版で封じ直す（seq は変えない）。
 以後の Tx は新しい版で暗号化され、古いオブジェクトは古い版の鍵でそのまま読める。
 新しい版の番号を返す。
@@ -107,12 +111,14 @@ rotateBookKeys keys root peer code = guarded do
                 Right Nothing -> pure (Left (MissingIdentity root))
                 Right (Just book@(Id repo)) -> do
                     loaded <- loadBook keys root peer
+                    held <- currentKeyVersion keys repo peer
                     case loaded of
                         Left e -> pure (Left e)
                         Right stored
                             | not (null (reportProblems (storedReport stored))) ->
                                 pure (Left (Unhealthy (reportProblems (storedReport stored))))
-                            | any isDiverged (storedLineage stored) ->
+                            | any isDiverged (storedLineage stored)
+                            , held >= Right (membershipDataKeyVersion (bookMembership (storedState stored))) ->
                                 pure (Left (StoreFailed DivergedKeyRotationRefused))
                             | otherwise -> do
                                 bytes <- readStrict (recoveryFile root)

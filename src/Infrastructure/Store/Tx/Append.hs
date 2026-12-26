@@ -132,7 +132,8 @@ appendKnown keys seed root peer known expected header events proofs = guarded $ 
 
 
 {- | ロックの中で、@current@ を判断の根拠にして Tx を一つ追記する。追記した後の正本も返す。
-更新された鍵がまだ届いていなければ、古い鍵では書かずに断る（CR4）。
+更新された鍵がまだ届いていなければ、古い鍵では書かずに断る（CR4）。復旧の記録だけは待たない。鍵を配れる端末が残って
+いないときに使うもので、待つと復旧できなくなる。会計の内容は含まない（9.8.5）。
 -}
 appendLocked
     :: KeyStore
@@ -148,8 +149,8 @@ appendLocked
     -> IO (Either StoreError (StoredBook, Word64, TxDigest))
 appendLocked keys seed origin root peer current expected header events proofs =
     awaitsRenewedKey keys repository peer recorded >>= \case
-        True -> pure (Left (StoreFailed RenewedKeyNotArrived))
-        False ->
+        True | not isRecovery -> pure (Left (StoreFailed RenewedKeyNotArrived))
+        _ ->
             appendUnder keys seed origin root peer current expected header events proofs >>= traverse \(stored, number, digest) -> do
                 packed <- packStored root [stxObject tx | Just tx <- [Map.lookup (txId header) (storedTxs stored)]]
                 -- 置き場所が変わったので、次の追記が読み直さずに済むよう様子を取り直す（ロックの中なので、ほかに書いたものはない）
@@ -161,6 +162,11 @@ appendLocked keys seed origin root peer current expected header events proofs =
                 pure (settled, number, digest)
     where
         Id repository = txBook header
+        isRecovery = or [True | MembershipEvent OwnerRecovered {} <- events] && all isAdministrative events
+        isAdministrative = \case
+            MembershipEvent _ -> True
+            ActorEvent _ -> True
+            _ -> False
         recorded = membershipDataKeyVersion (bookMembership (storedState current))
 
 

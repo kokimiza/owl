@@ -5,6 +5,7 @@ module Infrastructure.OpenBook.Peers.Rotation
     , rotateWithDistribution
     , heldKeyVersion
     , renewKeys
+    , replaceLostKeys
     , distributeEnvelopes
     )
 where
@@ -109,6 +110,16 @@ renewKeys session code held version
             withExceptT PeerStore . ExceptT $
                 rotateBookKeys (openedKeys session) (openedRoot session) (openedPeer session) code
         renewKeys session code renewed version
+
+
+{- | 記録済みの版のうち、復旧パッケージにない鍵を作る。復旧の記録を書いた後にだけ使う。
+更新の記録だけがあって鍵を配れる端末が残っていないと、その版を待ち続けて、記帳も分岐の解決もできない（CR4）。
+ほかの端末はすべて失効しているので、同じ版の鍵を別に持つ構成員はいない。
+-}
+replaceLostKeys :: OpenBook -> RecoveryCode -> ExceptT PeerError IO ()
+replaceLostKeys session code = do
+    held <- heldKeyVersion session code
+    renewKeys session code held (max held (membershipDataKeyVersion (membershipOf session)))
 
 
 -- | 現在の構成員（自端末以外）へ、すべての版の鍵を包装して正本に置く。

@@ -877,6 +877,7 @@ library
         Infrastructure.Membership.Joined
         Infrastructure.Membership.Invite
         Infrastructure.Membership.Keys
+        Infrastructure.Membership.Signers
         Infrastructure.Membership.Current
         Infrastructure.Sync.Control
         Infrastructure.Sync.Control.Status

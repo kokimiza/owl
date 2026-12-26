@@ -19,23 +19,29 @@ import Data.ByteArray qualified as BA
 import Application.Command.Membership.RecoverOwner (recoverOwner)
 import Application.Port.Membership.RecoverOwner (RecoverOwnerRequest (..))
 import Domain.Actor (ActorClaim (..), ActorId, NewCredential)
+import Domain.Book (bookMembership)
 import Domain.Membership
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore (KeySlot (..), readKey)
 import Infrastructure.Membership
+import Infrastructure.Membership.Signers (restoreTrustedSigners)
 import Infrastructure.OpenBook.Actor (runProofUseCase)
 import Infrastructure.OpenBook.Peers.Common
 import Infrastructure.OpenBook.Peers.Rotation
 import Infrastructure.OpenBook.Session
+import Infrastructure.Store.Identity (loadIdentity)
 
 
--- | 復旧コードで帳簿の鍵をこの端末に戻し、帳簿を開く（9.8.5）。正本は変えない。
+-- | 復旧コードで帳簿の鍵をこの端末に戻し、正本からほかの端末の公開鍵を取り戻して、帳簿を開く（9.8.5）。正本は変えない。
 openForRecovery
     :: KeyStore -> UUID -> Actor -> FilePath -> RecoveryCode -> IO (Either PeerError OpenBook)
 openForRecovery keys peer actor root code = runExceptT do
-    withExceptT PeerStore (ExceptT (recoverBookKeys keys root peer code))
+    withExceptT PeerStore do
+        ExceptT (recoverBookKeys keys root peer code)
+        book <- ExceptT (loadIdentity root) >>= maybe (throwError (MissingIdentity root)) pure
+        ExceptT (restoreTrustedSigners keys book peer root)
     withExceptT PeerStore (ExceptT (openBook keys peer actor root))
 
 
@@ -56,6 +62,8 @@ data Recovered = Recovered {
 
 復旧と鍵の更新は別の Tx である。承認必須の方針では鍵の更新に Owner の承認が要るため、
 足したパスキーは復旧の Tx の後の Epoch で初めて使える（AU12）。
+
+分岐した帳簿では鍵の更新はできず、理由を添えて残る。失われた鍵の代わりは作ってあるので、分岐を解決してから更新する。
 -}
 recoverOwnership
     :: OpenBook -> RecoveryCode -> Maybe PasskeyReset -> IO (Either PeerError Recovered)
@@ -70,11 +78,12 @@ recoverOwnership session code reset = runExceptT do
     seed <- liftIO (readKey keys repository peer RootKey) >>= keyOf . either (const Nothing) id
     secret <- keyOf (maybeCryptoError (Ed.secretKey (BA.convert seed :: ByteString)))
     let
-        message =
-            ownerRecoveryMessage org (membershipEpoch (membershipOf session)) (Id peer) signing exchange
-        signature = BA.convert (Ed.sign secret (Ed.toPublic secret) message)
-        request passkey = RecoverOwnerRequest (Id peer) signing exchange signature passkey
-        recover passkey env state = recoverOwner env state (request passkey)
+        -- 分岐していれば、記録は一つの枝の上に書く。署名するのは、その枝の帳簿の Epoch
+        signatureAt state =
+            BA.convert . Ed.sign secret (Ed.toPublic secret) $
+                ownerRecoveryMessage org (membershipEpoch (bookMembership state)) (Id peer) signing exchange
+        recover passkey env state =
+            recoverOwner env state (RecoverOwnerRequest (Id peer) signing exchange (signatureAt state) passkey)
     (saved, _) <- withExceptT PeerFailure . ExceptT $ case reset of
         Nothing -> runUseCase session {openedPresence = Nothing} (recover Nothing)
         Just (PasskeyReset actor new ceremony) ->
@@ -82,7 +91,9 @@ recoverOwnership session code reset = runExceptT do
                 session {openedActor = User (Registered actor)}
                 ceremony
                 (recover (Just (actor, new)))
-    rotated <- liftIO (rotateWithDistribution saved {openedPresence = openedPresence session} code)
+    rotated <- liftIO $ runExceptT do
+        replaceLostKeys saved code
+        ExceptT (rotateWithDistribution saved {openedPresence = openedPresence session} code)
     pure
         Recovered {
             recoveredEpoch = membershipEpoch (membershipOf saved)
