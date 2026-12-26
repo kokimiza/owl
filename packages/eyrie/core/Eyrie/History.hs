@@ -14,6 +14,7 @@ module Eyrie.History
     , idOf
     , lineageAt
     , parentNumbers
+    , tips
     , ancestors
     , beyond
     , isWithin
@@ -54,6 +55,8 @@ data Entry permission = Entry {
 data History permission = History {
     entries :: IntMap (Entry permission)
     , numbers :: Map CommitId Number
+    , tips :: IntSet
+    -- ^ 子を持たないもの。採否によらない
     }
 
 
@@ -74,7 +77,7 @@ data Defect
 -- | 根から始める。根の著者は、根の中で登録する。
 begin :: Footprint permission -> Either Defect (History permission)
 begin footprint = case lineage footprint of
-    Root _ _ -> place footprint [] (History IntMap.empty Map.empty)
+    Root _ _ -> place footprint [] (History IntMap.empty Map.empty IntSet.empty)
     _ -> Left MisplacedRoot
 
 
@@ -101,12 +104,17 @@ insert footprint history
 
 place
     :: Footprint permission -> [Number] -> History permission -> Either Defect (History permission)
-place footprint parents (History es ns)
+place footprint parents (History es ns ends)
     | Just signed <- signedBy (lineage footprint)
     , Set.notMember (author signed) announced =
         Left UnknownAuthor
     | otherwise =
-        Right (History (IntMap.insert number entry es) (Map.insert (identity footprint) number ns))
+        Right
+            History {
+                entries = IntMap.insert number entry es
+                , numbers = Map.insert (identity footprint) number ns
+                , tips = IntSet.insert number (IntSet.difference ends (IntSet.fromList parents))
+                }
     where
         number = IntMap.size es
         entry = Entry (identity footprint) (lineage footprint) parents announced
@@ -179,12 +187,13 @@ related history ns = any (`IntSet.member` strict) ns
         strict = reachable history (minimum ns) (foldMap (parentNumbers history) ns)
 
 
-{- | @heads@ の祖先（自分を含む）のうち、@base@ の祖先でないもの。
+{- | @heads@ の祖先（自分を含む）のうち、@bases@ のどれの祖先でもないもの。
 
-番号の大きい方からたどり、残りがすべて @base@ の祖先になったら止まる。手間は、分かれた後の長さに見合う。
+番号の大きい方からたどり、残りがすべて @bases@ の祖先になったら止まる。手間は、分かれた後の長さに見合う。
 -}
-beyond :: History permission -> Number -> [Number] -> IntSet
-beyond history base heads = go IntSet.empty (IntMap.fromListWith (||) ((base, True) : [(h, False) | h <- heads]))
+beyond :: History permission -> [Number] -> [Number] -> IntSet
+beyond history bases heads =
+    go IntSet.empty (IntMap.fromListWith (||) ([(b, True) | b <- bases] <> [(h, False) | h <- heads]))
     where
         go found frontier
             | and frontier = found

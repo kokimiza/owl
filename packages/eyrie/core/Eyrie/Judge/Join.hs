@@ -88,7 +88,7 @@ joinHeads env initial extra heads
                     own = snd (droppedBy history IntSet.empty (resolutionsAt env h))
                 in
                     not (any (\d -> isWithin history d h) (IntSet.toList (IntSet.difference dropped own)))
-        from h = replay (idOf history h) (stateAfter env h) (beyond history h (toList heads))
+        from h = replay (idOf history h) (stateAfter env h) (beyond history [h] (toList heads))
         replay base begins members = do
             s <- begins
             -- 外したものも含めて並べてから除く。先に除くと、間を外された前後の、親子の順が分からなくなる

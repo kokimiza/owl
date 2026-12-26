@@ -9,6 +9,7 @@ import DevicesSpec qualified
 import EnvelopeSpec qualified
 import ErasureSpec qualified
 import ExampleSpec qualified
+import ExchangeSpec qualified
 import ForeignSpec qualified
 import HistorySpec qualified
 import JudgeSpec qualified
@@ -43,6 +44,7 @@ main = do
                 *> TamperSpec.spec
                 *> WitnessSpec.spec
                 *> VectorSpec.spec
+                *> ExchangeSpec.spec
                 *> StoreSpec.spec
                 *> RecordSpec.spec
                 *> ForeignSpec.spec

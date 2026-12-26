@@ -53,6 +53,7 @@ library core
         Eyrie.Digest
         Eyrie.Document
         Eyrie.Document.Canonical
+        Eyrie.Exchange
         Eyrie.Failure
         Eyrie.Format.Body
         Eyrie.Format.Bytes
@@ -70,6 +71,7 @@ library core
         Eyrie.Judge.Join
         Eyrie.Judge.Judgement
         Eyrie.Judge.Keys
+        Eyrie.Judge.Spare
         Eyrie.Judge.States
         Eyrie.Name
     build-depends:
@@ -137,6 +139,7 @@ test-suite eyrie-test
         EnvelopeSpec
         ErasureSpec
         ExampleSpec
+        ExchangeSpec
         ForeignSpec
         FormatSamples
         HistorySpec

@@ -19,6 +19,8 @@ module Eyrie.Judge
     , authorityOf
     , contested
     , safeKeys
+    , spare
+    , overflow
     )
 where
 
@@ -45,6 +47,7 @@ import Eyrie.Judge.Boundary
 import Eyrie.Judge.Join
 import Eyrie.Judge.Judgement
 import Eyrie.Judge.Keys
+import Eyrie.Judge.Spare
 import Eyrie.Judge.States
 
 
@@ -164,6 +167,24 @@ contested e = idsOf (history e) <$> rivalUses (standing e)
 safeKeys
     :: Ord permission => Principal -> CommitId -> Evaluation permission state violation -> Set KeyName
 safeKeys writer i e = foldMap (safeKeysAt (history e) (standing e) (limits e) writer) (numberOf (history e) i)
+
+
+-- | 捨てても、残りの答えが変わらないコミット。失効した端末が書き続けたものなど（FR-EYR-123）。
+spare :: Ord permission => Evaluation permission state violation -> Set CommitId
+spare e = idsOf (history e) (spareNumbers e)
+
+
+spareNumbers :: Ord permission => Evaluation permission state violation -> IntSet
+spareNumbers e = spareAmong (history e) (limits e) (verdicts (known e))
+
+
+-- | 捨てられるもののうち、合わせた大きさが上限を超える分。
+overflow
+    :: Ord permission => (CommitId -> Int) -> Int -> Evaluation permission state violation -> Set CommitId
+overflow sizeOf allowance e =
+    idsOf
+        (history e)
+        (overflowing (history e) (maybe 0 sizeOf . idOf (history e)) allowance (spareNumbers e))
 
 
 idsOf :: History permission -> IntSet -> Set CommitId
