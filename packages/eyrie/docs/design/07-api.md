@@ -14,6 +14,7 @@ data Application permission event state violation = Application
     , step          :: Standpoint -> Commit event -> state -> Either violation state   -- 3.6
     , controlOf     :: event -> Maybe (Control permission)
     , mayControl    :: Authority permission -> Signed permission -> Control permission -> Bool
+    , chosen        :: Map Principal CommitId       -- 一度だけ使える主体が二度使われたとき、人が選んだ使用
     , relies        :: Commit event -> Map Principal (Set permission)   -- 頼る主体（著者を含む）と、要る権限
     , erases        :: event -> [ValueRef]               -- 抹消の宣言
     , verify        :: PublicKey -> SignedMessage -> Signature -> Bool
@@ -41,7 +42,7 @@ data Custody = Custody
     }
 ```
 
-書くときの鍵は、利用側に尋ねない。履歴から使える鍵の名前を求め（3.5節）、`recordKey`で引く。使える鍵がなければ`NoSafeKey`を、手元になければ、その名前を返す。
+書くときの鍵は、利用側に尋ねない。履歴から使える鍵の名前を求め（`safeKeys`、3.5節）、`recordKey`で引く。使える鍵がなければ`NoSafeKey`を、手元になければ、その名前を返す。
 
 `SecretKey`は`Show`を持たない。失敗の値に、鍵・本文・イベントの中身を入れない（FR-EYR-097）。
 
