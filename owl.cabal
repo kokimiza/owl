@@ -942,7 +942,6 @@ library
         Infrastructure.Storage.Sealed
         Infrastructure.Storage.Scan
         Infrastructure.Store.Sandbox
-        Infrastructure.Store.SearchIndex
         Infrastructure.Store.AttestationCache
         Infrastructure.Store.Attestation
         Infrastructure.Store.MergeAttestation
@@ -1464,7 +1463,6 @@ library
         deepseq,
         bytestring,
         cassava ==0.5.4.1,
-        direct-sqlite ==2.3.29,
         crypton ==2.3.0,
         ram,
         directory,
@@ -1891,6 +1889,7 @@ test-suite owl-test
         Infrastructure.OpenBook.RedactionSpec
         Infrastructure.Codec.CompactSpec
         Infrastructure.Codec.CompactSpec.Reordered
+        Query.EvidenceSearchSpec
         Query.ReportBreakdownsSpec
         Infrastructure.Codec.RedactableSpec
         Infrastructure.Storage.ProviderConfigSpec

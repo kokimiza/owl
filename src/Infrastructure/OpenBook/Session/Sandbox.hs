@@ -32,7 +32,6 @@ import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
 
 import Data.Map.Strict qualified as Map
-import Data.Set qualified as Set
 
 import Domain.Book (BookState, TxHeader (..), bookMembership)
 import Domain.Book.TxHistory (replayUpTo)
@@ -56,7 +55,6 @@ import Infrastructure.Store.Tx
     , storedTips
     , unreadableHistory
     )
-import Query.EvidenceSearch (changedEvidence)
 import Query.SandboxView (SandboxView, sandboxView)
 
 
@@ -107,7 +105,7 @@ enterSandbox canonical i = runExceptT do
                 (openedRoot canonical)
                 (openedPeer canonical)
                 book
-                (\tx -> fst <$> Map.lookup tx (openedHistory canonical))
+                (`Map.lookup` openedHistory canonical)
                 i
             )
     liftEither do
@@ -126,8 +124,8 @@ enterSandbox canonical i = runExceptT do
                 , openedHistory =
                     openedHistory canonical
                         <> Map.fromList
-                            [ (txId header, (digest, evidenceIn events))
-                            | (header, events) <- sandboxTxs sandbox
+                            [ (txId header, digest)
+                            | (header, _) <- sandboxTxs sandbox
                             , Just digest <- [Map.lookup (txId header) (storedSandboxDigests stored)]
                             ]
                 , openedDiverged = False
@@ -137,8 +135,6 @@ enterSandbox canonical i = runExceptT do
                     openedAuthors canonical
                         <> Map.fromList [(txId header, openedPeer canonical) | (header, _) <- sandboxTxs sandbox]
                 }
-    where
-        evidenceIn events = Set.fromList [e | event <- events, Just e <- [changedEvidence event]]
 
 
 {- | 端末のセッション（サインイン・サインアウト）のために、正本を開く。セッションは端末の利用者のもので、
@@ -167,7 +163,7 @@ sandboxRecorded sandbox header digest events state b =
         , openedHistory =
             Map.insert
                 (txId header)
-                (digest, Set.fromList [e | event <- events, Just e <- [changedEvidence event]])
+                digest
                 (openedHistory b)
         , openedState = state
         , openedTxHistory = openedTxHistory b <> [(header, events)]

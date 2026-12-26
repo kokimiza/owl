@@ -1,6 +1,6 @@
 {-# LANGUAGE TemplateHaskell #-}
 
--- | 文言：索引・書き出しと、法定保存の判定（設計書 6.20）（正本は @messages/cli/originals/export/@）。
+-- | 文言：検索・書き出しと、法定保存の判定（設計書 6.20）（正本は @messages/cli/originals/export/@）。
 module Interface.Catalog.Cli.Originals.Export
     ( unlinkedCounterpartyText
     , confirmOriginalsText
@@ -11,16 +11,12 @@ module Interface.Catalog.Cli.Originals.Export
     , practiceLabelText
     , priorDecisionText
     , pastObservationText
-    , staleIndexText
-    , noIndexText
     , orphanLabelText
     , rowsLabelText
     , noBookText
     , unknownFieldText
     , checkResultText
     , missingSourceText
-    , indexCreatedText
-    , currentIndexText
     , alreadyAddedText
     , verifiedRowsText
     , arrangementText
@@ -81,14 +77,6 @@ pastObservationText :: Language -> Text
 pastObservationText lang = pastObservation (localeOf lang)
 
 
-staleIndexText :: Language -> Text
-staleIndexText lang = staleIndex (localeOf lang)
-
-
-noIndexText :: Language -> Text
-noIndexText lang = noIndex (localeOf lang)
-
-
 orphanLabelText :: Language -> Text
 orphanLabelText lang = orphanLabel (localeOf lang)
 
@@ -111,14 +99,6 @@ checkResultText lang = checkResult (localeOf lang)
 
 missingSourceText :: Language -> Text
 missingSourceText lang = missingSource (localeOf lang)
-
-
-indexCreatedText :: Language -> Text
-indexCreatedText lang = indexCreated (localeOf lang)
-
-
-currentIndexText :: Language -> Text
-currentIndexText lang = currentIndex (localeOf lang)
 
 
 alreadyAddedText :: Language -> Text

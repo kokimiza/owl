@@ -29,12 +29,6 @@
   "pastObservation": {
     "text": "Last observation, UTC and elapsed time. Current access unchecked."
   },
-  "staleIndex": {
-    "text": "The index was stale. Applied the changes."
-  },
-  "noIndex": {
-    "text": "Index unavailable. Searched the canonical state."
-  },
   "orphanLabel": {
     "text": "CHK-STG-03  Unreferenced originals"
   },
@@ -52,12 +46,6 @@
   },
   "missingSource": {
     "text": "Rule source unavailable. Needs review."
-  },
-  "indexCreated": {
-    "text": "Rebuilt the encrypted index."
-  },
-  "currentIndex": {
-    "text": "The index is up to date."
   },
   "alreadyAdded": {
     "text": "This original is already registered."

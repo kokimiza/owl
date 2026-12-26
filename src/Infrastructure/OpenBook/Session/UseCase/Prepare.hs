@@ -203,7 +203,7 @@ prepareConfirmed session approval ceremony useCase = runExceptT do
             liftEither . first (const (Unapproved DraftChanged)) $
                 signedBody . sealBody seed
                     <$> encodeTxBodyWithProofs
-                        (\tx -> fst <$> Map.lookup tx (openedHistory session))
+                        (`Map.lookup` openedHistory session)
                         (openedPeer session)
                         epoch
                         (committedTx draft) {txActor = claimed}

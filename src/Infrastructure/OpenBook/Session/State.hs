@@ -12,7 +12,6 @@ where
 import Data.UUID.Types (UUID)
 
 import Data.Map.Strict qualified as Map
-import Data.Set qualified as Set
 
 import Application.Command.Error (AppError (..))
 import Domain.Book (BookState, TxHeader (..))
@@ -38,10 +37,7 @@ import Infrastructure.Store.Tx
     , storedTips
     )
 import Infrastructure.Timing (Stage (..), TimingSink, measure, newTimingSink)
-import Query.EvidenceSearch (changedEvidence)
 import Query.NetworkPulse (TrustCheck (..))
-
-import Domain.Evidence qualified as E
 
 
 -- | 開いている帳簿が正本か、仮想帳簿か（6.24.8）。
@@ -64,7 +60,7 @@ data OpenBook = OpenBook {
     , openedRepository :: Maybe (Id 'KBook)
     , openedTips :: [Id 'KTx]
     -- ^ 読み込んだ時点の末端。保存のときに変わっていないことを確かめる（E-STO-002）
-    , openedHistory :: Map.Map (Id 'KTx) (TxDigest, Set.Set E.EvidenceId)
+    , openedHistory :: Map.Map (Id 'KTx) TxDigest
     , openedDiverged :: Bool
     , openedState :: BookState
     , openedTxHistory :: [(TxHeader, [DomainEvent])]
@@ -126,14 +122,7 @@ openBookWith sink keys peer actor root = do
                 Nothing
                 (storedBookId b)
                 (storedTips b)
-                ( Map.map
-                    ( \tx ->
-                        ( stxDigest tx
-                        , Set.fromList [e | event <- bodyEvents (stxBody tx), Just e <- [changedEvidence event]]
-                        )
-                    )
-                    (storedTxs b)
-                )
+                (Map.map stxDigest (storedTxs b))
                 (any isDiverged (storedLineage b))
                 (storedState b)
                 (storedHistory b)

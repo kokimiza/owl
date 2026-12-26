@@ -2,7 +2,6 @@
 
 module Infrastructure.OriginalsSpec (spec) where
 
-import Data.Bits (xor)
 import Data.Either (isLeft)
 import Data.Foldable (for_, toList)
 import Data.Maybe (isJust)
@@ -29,8 +28,9 @@ import Infrastructure.Storage.Local (requireOperation)
 import Infrastructure.Sync.Store (syncInventory, syncObjectBytes)
 import Interface.Catalog.Language (Language (Japanese))
 import Interface.Presenter.Evidence.Search (presentOriginal)
+import Query.EvidenceSearch (searchEvidence)
 import Support.AppFixtures (createRequest)
-import Support.Store (memoryKeyStore, storedTxCount, testKeys, testPeer)
+import Support.Store (storedTxCount, testKeys, testPeer)
 import Support.TempDir (withTempDir)
 
 import Domain.Evidence qualified as E
@@ -106,10 +106,6 @@ measures :: Fixture -> IO [P.MeasureKind]
 measures f = do
     saved <- reopen f.root
     pure (map P.recordMeasure (P.findRecordsOf f.evidence (bookPreservation saved.openedState)))
-
-
-indexPath :: Fixture -> FilePath
-indexPath f = f.root </> ".owl" </> "cache" </> "index.sqlite"
 
 
 spec :: Spec
@@ -206,7 +202,7 @@ spec = around withOriginal $ describe "electronic originals" do
             saved.openedState `shouldBe` imported.openedState
             isJust (E.findEvidence key (bookEvidence saved.openedState)) `shouldBe` True
             checkOriginals saved f.disk `shouldReturn` Right []
-    describe "searchOriginals" do
+    describe "searchEvidence" do
         it "AC-078 shows the Japanese name and marks a missing assessment for review" \f -> do
             let
                 file = f.root </> "japanese.pdf"
@@ -222,53 +218,15 @@ spec = around withOriginal $ describe "electronic originals" do
             output `shouldSatisfy` (not . T.isInfixOf "LocalFilesystem")
             output `shouldSatisfy` (not . T.isInfixOf "ListObjects")
             output `shouldSatisfy` (not . T.isInfixOf "Unconfirmed")
-        it "AC-078 combines inclusive bounds and case-folded names" \f -> do
-            searchOriginals f.book query `shouldReturn` (Rebuilt, [f.evidence])
-        for_
-            [ ("amount upper", Search Nothing Nothing Nothing (Just (amount - 1)) Nothing)
-            , ("amount lower", Search Nothing Nothing (Just (amount + 1)) Nothing Nothing)
-            , ("date lower", Search (Just (addDays 1 day)) Nothing Nothing Nothing Nothing)
-            , ("date upper", Search Nothing (Just (addDays (-1) day)) Nothing Nothing Nothing)
-            , ("counterparty", Search Nothing Nothing Nothing Nothing (Just "other"))
-            ]
-            \(field, criteria) ->
-                it ("AC-078 excludes nonmatching " <> field) \f -> do
-                    searchOriginals f.book criteria `shouldReturn` (Rebuilt, [])
-        it "NFR-PRF-008 applies new transactions and discards an index ahead of the book" \f -> do
-            searchOriginals f.book query `shouldReturn` (Rebuilt, [f.evidence])
+        it "FR-ETX-003 NFR-PRF-008 answers from the opened book, before and after reopening" \f -> do
             let
                 path = f.root </> "next.pdf"
             BS.writeFile path "second original"
             (next, key) <- expectRight (importOriginal f.book f.disk path E.Invoice fields)
-            (status, keys) <- searchOriginals next query
-            status `shouldBe` Refreshed
-            keys `shouldMatchList` [f.evidence, key]
-            searchOriginals f.book query `shouldReturn` (Rebuilt, [f.evidence])
-        it "NFR-SEC-008 searches in memory when the data key is unavailable" \f -> do
-            keys <- memoryKeyStore
-            let
-                locked = f.book {openedKeys = keys}
-            searchOriginals locked query `shouldReturn` (Unavailable, [f.evidence])
-        it "NFR-PRF-008 reuses the current index" \f -> do
-            searchOriginals f.book query `shouldReturn` (Rebuilt, [f.evidence])
+            searchEvidence query f.book.openedState `shouldBe` [f.evidence]
+            searchEvidence query next.openedState `shouldMatchList` [f.evidence, key]
             saved <- reopen f.root
-            searchOriginals saved query `shouldReturn` (CurrentIndex, [f.evidence])
-        it "NFR-SEC-008 exposes no plaintext SQLite header or counterparty" \f -> do
-            searchOriginals f.book query `shouldReturn` (Rebuilt, [f.evidence])
-            bytes <- BS.readFile (indexPath f)
-            filter (`BS.isInfixOf` bytes) ["Example", "example", "SQLite format"] `shouldBe` []
-        it "NFR-SEC-008 rebuilds after a single bit changes without truncation" \f -> do
-            searchOriginals f.book query `shouldReturn` (Rebuilt, [f.evidence])
-            bytes <- BS.readFile (indexPath f)
-            case BS.unsnoc bytes of
-                Nothing -> expectationFailure "Empty encrypted index"
-                Just (prefix, lastByte) -> BS.writeFile (indexPath f) (BS.snoc prefix (lastByte `xor` 1))
-            searchOriginals f.book query `shouldReturn` (Rebuilt, [f.evidence])
-        it "DEC-029 rebuilds from the canonical book after deletion" \f -> do
-            searchOriginals f.book query `shouldReturn` (Rebuilt, [f.evidence])
-            removeFile (indexPath f)
-            saved <- reopen f.root
-            searchOriginals saved query `shouldReturn` (Rebuilt, [f.evidence])
+            searchEvidence query saved.openedState `shouldMatchList` [f.evidence, key]
     describe "verifyOriginals" do
         it "ST4 authenticates the registered locator after key rotation" \f -> do
             rotateBookKeys testKeys f.root testPeer f.recovery `shouldReturn` Right 2

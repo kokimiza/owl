@@ -131,7 +131,6 @@ recordsUnderSubject = \case
     Originals _ _ action -> case action of
         SearchElectronic _ -> False
         ListStorage -> False
-        RebuildIndex -> False
         _ -> True
     FetchEvidence {} -> True
     Peers _ action -> case action of
@@ -202,7 +201,6 @@ parseArguments = \case
     "evidence" : args -> original Evidence args
     "storage" : args -> original Storage args
     "compliance" : args -> original Compliance args
-    "cache" : args -> original Cache args
     "redact" : args
         | "--original" `elem` args -> original Redact args
         | otherwise -> usage Redact (uncurry RedactBook <$> redactionCommand args)

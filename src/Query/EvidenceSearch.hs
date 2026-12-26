@@ -4,8 +4,7 @@ module Query.EvidenceSearch
     , EvidenceSearchView (..)
     , projectEvidence
     , projectAll
-    , matches
-    , changedEvidence
+    , searchEvidence
     , searchBasis
     )
 where
@@ -18,7 +17,6 @@ import Data.Time.Clock (utctDay)
 import Data.Text qualified as T
 
 import Domain.Book (BookState, bookEvidence, bookPreservation, bookTaxpayer)
-import Domain.Event (DomainEvent (..))
 import Domain.Shared.Money (minor)
 
 import Domain.Evidence qualified as E
@@ -72,6 +70,13 @@ projectAll :: BookState -> [EvidenceSearchView]
 projectAll state = mapMaybe (projectEvidence state) (E.findAllEvidence (bookEvidence state))
 
 
+{- | 条件に合う電子取引データ。帳簿の状態のすべてを調べる（証憑 1 万件で 0.004 秒以内。設計書 12.4）。索引を持たないので、
+古い索引で漏らすことがない。
+-}
+searchEvidence :: Search -> BookState -> [E.EvidenceId]
+searchEvidence criteria state = [E.evidenceId (original row) | row <- projectAll state, matches criteria row]
+
+
 matches :: Search -> EvidenceSearchView -> Bool
 matches (Search start end low high name) row =
     within start end (transactionDay row)
@@ -82,15 +87,7 @@ matches (Search start end low high name) row =
         within lo hi value = any (\x -> all (<= x) lo && all (>= x) hi) value
 
 
-changedEvidence :: DomainEvent -> Maybe E.EvidenceId
-changedEvidence = \case
-    EvidenceEvent (E.EvidenceAcquired e) -> Just (E.evidenceId e)
-    EvidenceEvent (E.DocumentFieldsConfirmed e _) -> Just e
-    PreservationEvent (P.EvidenceClassified e _) -> Just e
-    _ -> Nothing
-
-
--- | 申告と過去の評価は別々に示す。索引の有無を根拠に判定しない。
+-- | 申告と過去の評価は別々に示す。検索できることを根拠に判定しない。
 searchBasis
     :: BookState -> E.Evidence -> (Maybe P.PracticeDeclaration, Maybe P.ComplianceAssessment)
 searchBasis state e = (declaration, listToMaybe (P.findAssessmentsOf (E.evidenceId e) preservation))

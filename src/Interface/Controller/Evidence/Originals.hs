@@ -33,6 +33,7 @@ import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Evidence.Search (presentOriginal)
 import Interface.Presenter.Failure (plainLabels, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
+import Query.EvidenceSearch (searchEvidence)
 
 import Domain.Evidence qualified as E
 import Domain.Storage qualified as S
@@ -68,11 +69,6 @@ runOriginals lang subject exe keys peer root directory action =
             BadStorageConfig -> failed [errStorageConfigText lang]
             InvalidPeriod -> failed [errInvalidPeriodText lang]
             OutputMismatch -> failed [errOutputMismatchText lang]
-        status = \case
-            Refreshed -> staleIndexText lang
-            Unavailable -> noIndexText lang
-            Rebuilt -> indexCreatedText lang
-            CurrentIndex -> currentIndexText lang
         run b = case action of
             AddElectronic file kind day total name -> do
                 let
@@ -94,17 +90,10 @@ runOriginals lang subject exe keys peer root directory action =
                             TIO.hPutStrLn stderr (unlinkedCounterpartyText lang shown)
                         pure (done [shown])
             SearchElectronic query -> do
-                (fresh, ids) <- searchOriginals b query
+                let
+                    ids = searchEvidence query state
                 now <- getCurrentTime
-                pure
-                    ( done
-                        ( [status fresh | fresh `elem` [Refreshed, Unavailable]]
-                            <> (count ids : concatMap (presentOriginal lang now state) ids)
-                        )
-                    )
-            RebuildIndex -> do
-                result <- rebuildIndex b
-                pure (if result == Unavailable then failed [checkDiskText lang] else done [status result])
+                pure (done (count ids : concatMap (presentOriginal lang now state) ids))
             AddStorage kind dir -> do
                 result <- registerDisk b kind dir
                 pure (either problem (\(_, key) -> done [displayIdAmong (key : stores) key]) result)

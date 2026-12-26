@@ -26,7 +26,6 @@ data Command
     | Storage
     | Compliance
     | Redact
-    | Cache
     | Serve
     | Sync
     | Explore

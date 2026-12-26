@@ -1,4 +1,4 @@
--- | 証憑の原本と保存先のコマンドの構文（@owl evidence@・@owl storage@・@owl compliance export@・@owl redact --original@・@owl cache@、設計書 9.12・6.20）。
+-- | 証憑の原本と保存先のコマンドの構文（@owl evidence@・@owl storage@・@owl compliance export@・@owl redact --original@、設計書 9.12・6.20）。
 module Interface.Cli.Original
     ( OriginalAction (..)
     , originalCommand
@@ -37,7 +37,6 @@ data OriginalAction
     | -- | 原本の例外的な削除（証憑・理由・確認済みか）
       RedactOriginalAction Text Text Bool
     | ListStorage
-    | RebuildIndex
     | ExportElectronic Day Day FilePath
     deriving stock (Eq, Show)
 
@@ -67,7 +66,6 @@ originalCommand command args = case (command, args) of
     (Storage, "list" : rest) -> form [] [] rest ((ListStorage <$) . noWords)
     (Compliance, "export" : rest) -> form [] ["--disk", "--from", "--to", "--out"] rest export
     (Redact, rest) -> form ["--original", "--yes"] ["--disk", "--reason"] rest redact
-    (Cache, "rebuild" : rest) -> form [] [] rest ((RebuildIndex <$) . noWords)
     _ -> Nothing
     where
         form known options rest action = do

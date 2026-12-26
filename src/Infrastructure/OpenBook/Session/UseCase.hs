@@ -22,7 +22,6 @@ import Data.Bifunctor (first)
 import Data.Foldable (toList)
 
 import Data.Map.Strict qualified as Map
-import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Application.Command.Env
@@ -47,7 +46,6 @@ import Infrastructure.Store.Tx
     )
 import Infrastructure.Sync.Store (mergeIfPossible)
 import Infrastructure.Timing (Stage (..), measure)
-import Query.EvidenceSearch (changedEvidence)
 import Query.NetworkPulse (TrustCheck (..))
 
 
@@ -78,7 +76,7 @@ simulateUseCase session sandbox useCase = runExceptT do
                 seed
                 (openedRoot session)
                 (openedPeer session)
-                (\tx -> fst <$> Map.lookup tx (openedHistory session))
+                (`Map.lookup` openedHistory session)
                 (membershipEpoch (bookMembership (openedState session)))
                 sandbox
                 header
@@ -157,7 +155,7 @@ saveCommitted session (Prepared seed c) = do
                     , openedHistory =
                         Map.insert
                             (txId (committedTx c))
-                            (digest, Set.fromList [e | event <- toList (committedEvents c), Just e <- [changedEvidence event]])
+                            digest
                             (openedHistory session)
                     , -- 分岐が残っていれば、判断は自端末の系列だけで行った。見せるのは、相手の系列も合わせた帳簿
                       openedState = if openedDiverged session then storedState stored else committedState c

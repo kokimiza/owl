@@ -3,15 +3,12 @@ module Infrastructure.Originals
     ( OriginalError (..)
     , StorageError (..)
     , Search (..)
-    , IndexStatus (..)
     , registerDisk
     , registerNas
     , registerS3
     , putOriginalToS3
     , recordDiscoveredLocation
     , importOriginal
-    , searchOriginals
-    , rebuildIndex
     , verifyOriginals
     , verifySelected
     , exportOriginals
@@ -32,6 +29,5 @@ import Infrastructure.Originals.Read
 import Infrastructure.Originals.Redact
 import Infrastructure.Originals.Verify
 import Infrastructure.Storage.Local
-import Infrastructure.Store.SearchIndex
 import Query.EvidenceSearch
 

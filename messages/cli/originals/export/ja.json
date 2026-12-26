@@ -29,12 +29,6 @@
   "pastObservation": {
     "text": "最終観測と日時（UTC）、経過時間。現在のアクセス可否は未確認です。"
   },
-  "staleIndex": {
-    "text": "古い索引に差分を反映しました。"
-  },
-  "noIndex": {
-    "text": "索引を利用できないため正本の状態から検索しました。"
-  },
   "orphanLabel": {
     "text": "CHK-STG-03  正本から参照されていない原本"
   },
@@ -52,12 +46,6 @@
   },
   "missingSource": {
     "text": "出典を確認できないため要確認です。"
-  },
-  "indexCreated": {
-    "text": "暗号化索引を再構築しました。"
-  },
-  "currentIndex": {
-    "text": "索引は最新です。"
   },
   "alreadyAdded": {
     "text": "この原本は登録済みです。"

@@ -61,9 +61,6 @@ commandForms = \case
         , "owl redact TX --value N[,N] --reason REASON [--yes] [--book DIR]"
         , "owl redact EVD --original --reason REASON [--yes] [--disk DIR] [--book DIR]"
         ]
-    Cache ->
-        [ "owl cache rebuild [--book DIR]"
-        ]
     Serve ->
         [ "owl serve [--listen ADDR] [--dial ADDR]... [--book DIR]"
         ]
