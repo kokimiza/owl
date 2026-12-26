@@ -124,7 +124,7 @@ projectTraceBy changed history = do
     pure
         (buildProjection breakdowns final (reverse txs) True (recordedEdges records) (recordedNodes records))
     where
-        breakdowns = reportBreakdowns history
+        breakdowns = alongside (reportBreakdowns history)
         recorded (_, txs, records) step@Step {stepTx = tx, stepAfter = after} =
             let
                 !records' = recordStep (const True) records step

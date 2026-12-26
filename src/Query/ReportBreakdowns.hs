@@ -7,11 +7,13 @@ module Query.ReportBreakdowns
     , noBreakdowns
     , reportBreakdowns
     , findBreakdown
+    , alongside
     )
 where
 
 import Data.Map.Strict (Map)
 import Data.Set (Set)
+import GHC.Conc (par)
 
 import Data.Map.Lazy qualified as Lazy
 import Data.Map.Strict qualified as Map
@@ -51,6 +53,13 @@ noBreakdowns = ReportBreakdowns Map.empty
 -- | 確定したときの寄与明細。計算し直せないか、確定したときの要約と合わなければ 'Nothing'。
 findBreakdown :: ReportBreakdowns -> ReportId -> Maybe Breakdown
 findBreakdown (ReportBreakdowns found) i = Map.findWithDefault Nothing i found
+
+
+{- | 一つが要るならすべてが要る照会のために、一つを求めたら、ほかも空いたコアで同時に計算し始める。答えは変わらない
+（10 万件の帳簿で 1 通に約 0.3 秒かかる。設計書 12.4）。
+-}
+alongside :: ReportBreakdowns -> ReportBreakdowns
+alongside (ReportBreakdowns found) = ReportBreakdowns (Lazy.map (\wanted -> foldr par wanted found) found)
 
 
 reportBreakdowns :: [(TxHeader, [DomainEvent])] -> ReportBreakdowns

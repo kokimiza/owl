@@ -38,7 +38,8 @@ exploreHistory
     :: BookState -> [(TxHeader, [DomainEvent])] -> GraphQuery -> Either TraceError TraceTree
 exploreHistory state history query
     | narrows =
-        nearbyProjection (reportBreakdowns history) state history query Map.empty >>= explore query
+        nearbyProjection (alongside (reportBreakdowns history)) state history query Map.empty
+            >>= explore query
     | otherwise = projectTrace history >>= explore query
     where
         narrows =

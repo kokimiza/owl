@@ -70,6 +70,11 @@ spec = describe "FR-RPT-017 FR-TRC-021 6.12.5 報告書の寄与明細の計算�
         let
             history = baseTxs h <> [open, other, own, (mergedTx resolved, []), final]
         entriesIn history (snd final) `shouldReturn` (postedBy (baseTxs h) <> postedBy [other])
+    it "gives the same contributions when all are calculated alongside" do
+        h <- reportedHistory
+        length (allReports (bookReports (historyState h)))
+            `shouldSatisfy` (> 1)
+        alongside (reportBreakdowns (baseTxs h)) `shouldBe` reportBreakdowns (baseTxs h)
     it "shows nothing when the ledger does not give what was sealed, or there is no history" do
         h <- reportedHistory
         let
