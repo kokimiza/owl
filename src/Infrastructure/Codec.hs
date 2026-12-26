@@ -78,15 +78,15 @@ txFormat = 2
 
 -- | 保存した Tx の body：ヘッダ・作成した端末・親の 'TxDigest'・イベント。
 data TxBody = TxBody {
-    bodyHeader :: TxHeader
-    , bodyPeer :: UUID
-    , bodyEpoch :: Epoch
+    bodyHeader :: !TxHeader
+    , bodyPeer :: !UUID
+    , bodyEpoch :: !Epoch
     -- ^ Tx を作った時点の Membership Epoch（6.22.2）。
-    , bodyParents :: Map (Id 'KTx) TxDigest
-    , bodyEvents :: [DomainEvent]
+    , bodyParents :: !(Map (Id 'KTx) TxDigest)
+    , bodyEvents :: ![DomainEvent]
     , -- 足すパスキーの所有の証明（6.25.2）。無い Tx では空
-      bodyCredentialProofs :: [ActorRegistry.PasskeyEvidence]
-    , bodyMigratedFrom :: Maybe TxDigest
+      bodyCredentialProofs :: ![ActorRegistry.PasskeyEvidence]
+    , bodyMigratedFrom :: !(Maybe TxDigest)
     }
     deriving stock (Eq, Show)
 
@@ -183,7 +183,7 @@ decodeTxBody = parseEither $ Aeson.withObject "Tx" \o -> do
             <*> field o "recordedAt"
     peer <- field o "peer"
     epoch <- o .: "epoch" >>= epochOf
-    events <- o .: "events" >>= traverse eventOf
+    events <- o .: "events" >>= settledList eventOf
     proofs <- case KeyMap.lookup "credentialProofs" o of
         Nothing -> pure []
         -- 証明のない Tx は欄を持たない（空の配列と二通りに書けないようにする）
@@ -194,7 +194,7 @@ decodeTxBody = parseEither $ Aeson.withObject "Tx" \o -> do
         parseOrigin = exactRecord "MigratedFrom" ["format", "digest"] \o -> do
             version "移行元の形式" 1 =<< o .: "format"
             field o "digest"
-        field o k = o .: k >>= fromStored
+        field o k = o .: k >>= settled . fromStored
         epochOf n
             | n >= 1 = pure (Epoch n)
             | otherwise = fail "Membership Epoch が不正"
@@ -232,7 +232,7 @@ decodeTxBody = parseEither $ Aeson.withObject "Tx" \o -> do
         eventOf = Aeson.withObject "event" \o -> do
             v <- o .: "v"
             version "イベントの版" eventVersion v
-            fromStored (Object (KeyMap.delete "v" o))
+            settled (fromStored (Object (KeyMap.delete "v" o)))
 
 
 -- | 移行専用。開発形式の親参照と数値の金額を読み取る。

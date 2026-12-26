@@ -77,15 +77,14 @@ attestedTx book named v = do
     when (verifiedKind v /= "Tx") (Left ("Tx でない：" <> T.unpack (verifiedKind v)))
     tx <- decodeTxBody (verifiedBody v)
     when (txBook (bodyHeader tx) /= book) (Left "他の帳簿の Tx")
-    pure
-        ( StoredTx
+    pure $!
+        StoredTx
             tx
             (sha256 (verifiedBodyBytes v))
             objectId
             (verifiedSlots v)
             (verifiedErased v)
             (challengeOf tx (verifiedSigned v))
-        )
 
 
 -- | 証拠のダイジェストの対象にする、署名した body。証拠のない Tx では持たない（読込の間、全件の body を残さない）。

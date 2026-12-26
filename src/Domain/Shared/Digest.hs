@@ -143,8 +143,9 @@ sha256Algorithm :: forall p. KnownPurpose p => Proxy p -> Text
 sha256Algorithm p = "sha256/" <> purposeLabel p <> "/1"
 
 
+-- 16 進はその場で計算し終える（先送りにすると、ハッシュの対象のバイト列を持ち続ける）
 sha256 :: ByteString -> Digest p
-sha256 = Digest Sha256 . T.pack . show . Hash.hashWith Hash.SHA256
+sha256 bytes = Digest Sha256 $! T.pack (show (Hash.hashWith Hash.SHA256 bytes))
 
 
 sha256Text :: Text -> Digest p
@@ -161,7 +162,7 @@ parseDigest algorithm hex
 -- | 利用者が入力した SHA-256 の 16 進 64 桁（大文字も受け付け、小文字にそろえる）。
 parseSha256 :: Text -> Maybe (Digest p)
 parseSha256 raw
-    | T.length raw == 64 && T.all isHex raw = Just (Digest Sha256 (T.toLower raw))
+    | T.length raw == 64 && T.all isHex raw = Just (Digest Sha256 $! T.toLower raw)
     | otherwise = Nothing
     where
         isHex c = ('0' <= c && c <= '9') || ('a' <= c && c <= 'f') || ('A' <= c && c <= 'F')

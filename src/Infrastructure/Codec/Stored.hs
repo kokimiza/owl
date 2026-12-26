@@ -4,6 +4,8 @@
 module Infrastructure.Codec.Stored
     ( Stored (..)
     , parseStored
+    , settled
+    , settledList
     , eventVersion
     , version
     , exactFields
@@ -37,7 +39,7 @@ import Data.Ratio (denominator, numerator, (%))
 import Data.Set (Set)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
-import Data.Time.Clock (UTCTime)
+import Data.Time.Clock (UTCTime (..))
 import Data.UUID.Types (UUID)
 import Data.Word (Word32)
 import GHC.Generics
@@ -123,7 +125,24 @@ class Stored a where
 
 
 parseStored :: Stored a => Value -> Either String a
-parseStored = parseEither fromStored
+parseStored = parseEither (settled . fromStored)
+
+
+{- | 読んだ値をその場で計算し終える。
+
+復号した値の部品は、どれもこれを通して組み立てる。先送りにすると、残った計算が復号の途中の JSON を丸ごとつかみ、
+帳簿を開いている間のメモリが、値そのものの何倍にもなる（12.4）。部品がそれぞれ計算し終えているので、
+外側の構成子まで計算すれば、値の全体が計算し終わる。
+-}
+settled :: Parser a -> Parser a
+settled parser = parser >>= (pure $!)
+
+
+-- | 要素を順に読み、並びの最後まで計算し終える（'traverse' は並びの後ろを先送りにする）。
+settledList :: (a -> Parser b) -> [a] -> Parser [b]
+settledList parse items = do
+    parsed <- traverse parse items
+    settled (pure (foldr (\x rest -> x `seq` rest `seq` (x : rest)) [] parsed))
 
 
 -- | イベントの形式の版。
@@ -306,11 +325,13 @@ instance (Selector s, Stored a) => GFields (S1 s (K1 i a)) where
     gFieldsTo (M1 (K1 x)) = [(selName (At :: At s (K1 i a) ()), toStored x)]
     gFieldsFrom o vs = case selName (At :: At s (K1 i a) ()) of
         "" -> case vs of
-            v : rest -> (,rest) . M1 . K1 <$> fromStored v
+            v : rest -> do
+                x <- settled (fromStored v)
+                pure (M1 (K1 x), rest)
             [] -> fail "引数が足りない"
         name -> do
             x <-
-                maybe (fail ("欄がない：" <> name)) fromStored (KeyMap.lookup (Key.fromString name) o)
+                maybe (fail ("欄がない：" <> name)) (settled . fromStored) (KeyMap.lookup (Key.fromString name) o)
                     <?> Key (Key.fromString name)
             pure (M1 (K1 x), vs)
 
@@ -345,7 +366,10 @@ instance Stored Day where
 
 instance Stored UTCTime where
     toStored = Aeson.toJSON
-    fromStored = Aeson.parseJSON
+    fromStored v = do
+        -- 'UTCTime' の欄は正格でないので、日と時刻をそれぞれ計算し終える
+        UTCTime day time <- Aeson.parseJSON v
+        UTCTime <$> settled (pure day) <*> settled (pure time)
 
 
 instance Stored UUID where
@@ -365,12 +389,12 @@ instance Stored a => Stored (Maybe a) where
     toStored = maybe Null toStored
     fromStored = \case
         Null -> pure Nothing
-        v -> Just <$> fromStored v
+        v -> Just <$> settled (fromStored v)
 
 
 instance Stored a => Stored [a] where
     toStored = Aeson.toJSON . map toStored
-    fromStored = Aeson.withArray "list" (traverse fromStored . toList)
+    fromStored = Aeson.withArray "list" (settledList (settled . fromStored) . toList)
 
 
 instance Stored a => Stored (NonEmpty a) where
@@ -381,7 +405,7 @@ instance Stored a => Stored (NonEmpty a) where
 instance (Stored a, Stored b) => Stored (a, b) where
     toStored (a, b) = Aeson.toJSON [toStored a, toStored b]
     fromStored = Aeson.withArray "pair" \vs -> case toList vs of
-        [a, b] -> (,) <$> fromStored a <*> fromStored b
+        [a, b] -> (,) <$> settled (fromStored a) <*> settled (fromStored b)
         _ -> fail "要素が 2 つの配列"
 
 
@@ -842,10 +866,9 @@ instance Stored LegalRule.RuleSet where
     toStored = gToStored . from
     fromStored v = do
         set <- to <$> gFromStored v
-        either
-            (fail . ("規則の組が不正：" <>) . show)
-            pure
-            (LegalRule.mkRuleSet (LegalRule.ruleSetVersion set) (LegalRule.ruleSetRules set))
+        setVersion <- settled (pure (LegalRule.ruleSetVersion set))
+        rules <- settled (pure (LegalRule.ruleSetRules set))
+        either (fail . ("規則の組が不正：" <>) . show) pure (LegalRule.mkRuleSet setVersion rules)
 
 
 instance Stored LegalRule.RuleValue

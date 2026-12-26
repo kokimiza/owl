@@ -45,16 +45,19 @@ import Infrastructure.Store.Manifest
 import Infrastructure.Store.Tx.Observation
 
 
--- | 読み込んだ Tx：body・'TxDigest'・保存オブジェクトの ID。
+{- | 読み込んだ Tx：body・'TxDigest'・保存オブジェクトの ID。
+
+欄は計算し終えて持つ。先送りにすると、普通の Tx では空の 'stxChallenge' まで、それを求めるための body を全件つかみ続ける（12.4）。
+-}
 data StoredTx = StoredTx {
-    stxBody :: TxBody
-    , stxDigest :: TxDigest
-    , stxObject :: UUID
-    , stxSlots :: Int
+    stxBody :: !TxBody
+    , stxDigest :: !TxDigest
+    , stxObject :: !UUID
+    , stxSlots :: !Int
     -- ^ 抹消できる値の数（消えているものを含む。9.15.3）
-    , stxErased :: Set Int
+    , stxErased :: !(Set Int)
     -- ^ 消えている値の番号
-    , stxChallenge :: Maybe Value
+    , stxChallenge :: !(Maybe Value)
     -- ^ 署名した body（承認・所有の証明がある Tx だけ。証拠のダイジェストの対象、6.25.2）
     }
     deriving stock (Eq, Show)

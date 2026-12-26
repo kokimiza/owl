@@ -1,9 +1,10 @@
 -- | 状態キャッシュ（設計書 9.13.1・12.4）のテスト。
 module Infrastructure.Store.Tx.CacheSpec (spec) where
 
+import Control.Monad (replicateM_)
 import Data.Foldable (for_)
 import Data.Maybe (listToMaybe)
-import System.Directory (doesFileExist, getModificationTime, setModificationTime)
+import System.Directory (doesFileExist, getModificationTime, removeFile, setModificationTime)
 import Test.Hspec
 
 import Data.ByteString qualified as BS
@@ -16,6 +17,7 @@ import Infrastructure.Store.StateCache (stateCachePath)
 import Infrastructure.Store.Tx hiding (appendTx)
 import Infrastructure.Store.Tx.Fixture
 import Support.Fixtures (expectJust, lastOf)
+import Support.Heap (deferredWithin)
 import Support.History
 import Support.Store (testKeys, testPeer)
 import Support.TempDir (withTempDir)
@@ -84,3 +86,24 @@ spec = parallel $ around withTempDir do
             BS.readFile (stateCachePath root) `shouldReturn` cachedBefore
             storedTxs second `shouldBe` storedTxs first'
             storedState second `shouldBe` storedState first'
+
+    describe "12.4 NFR-PRF-006 読み込んだ値は計算し終えていて、復号の途中のデータをつかまない" $ do
+        for_ [("without the state cache", 1 :: Int), ("from the state cache", 2)] \(from, openings) ->
+            it ("keeps no deferred value in the transactions opened " <> from) \root -> do
+                h <- richHistory
+                saveAll root (recordedTxs h)
+                -- 記録のときに書かれたキャッシュを消し、最初の読込で全件を再生させる
+                removeFile (stateCachePath root)
+                replicateM_ (openings - 1) (loaded root)
+                stored <- loaded root
+                Map.size (storedTxs stored) `shouldSatisfy` (> 3)
+                fmap
+                    (Set.toList . Set.fromList . concat)
+                    (traverse (deferredWithin 50) (Map.elems (storedTxs stored)))
+                    `shouldReturn` []
+        it "keeps no deferred value in the state taken from the cache" \root -> do
+            h <- richHistory
+            saveAll root (recordedTxs h)
+            _ <- loaded root
+            stored <- loaded root
+            fmap (Set.toList . Set.fromList) (deferredWithin 5000 (storedState stored)) `shouldReturn` []
