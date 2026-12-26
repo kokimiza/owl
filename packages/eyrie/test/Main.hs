@@ -6,6 +6,7 @@ import Test.Hspec
 import CanonicalSpec qualified
 import CommitFormatSpec qualified
 import EnvelopeSpec qualified
+import ErasureSpec qualified
 import ExampleSpec qualified
 import ForeignSpec qualified
 import HistorySpec qualified
@@ -44,5 +45,6 @@ main = do
                 *> RecordSpec.spec
                 *> ForeignSpec.spec
                 *> PackSpec.spec
+                *> ErasureSpec.spec
             )
         )

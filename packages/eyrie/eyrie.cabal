@@ -134,6 +134,7 @@ test-suite eyrie-test
         CommitFormatSpec
         Definition
         EnvelopeSpec
+        ErasureSpec
         ExampleSpec
         ForeignSpec
         FormatSamples
