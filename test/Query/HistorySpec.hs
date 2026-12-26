@@ -10,9 +10,15 @@ import Application.Command.Env
 import Application.Command.Fact.RecordFact
 import Application.Port.Fact.RecordFact
 import Domain.Book hiding (createBook)
+import Domain.Book.Merge (Merged (..))
+import Domain.Book.Merge.Fixture
 import Domain.Book.Reporting (bookReportContext)
+import Domain.Event (DomainEvent (..))
+import Domain.Membership (MembershipEvent (PeerRevoked), currentMember)
 import Query.History
+import Query.Traceability.Projection (projectTrace, projectionState)
 import Support.AppFixtures
+import Support.Fixtures (why)
 import Support.History (History (..), richHistory)
 
 import Domain.Fact qualified as F
@@ -59,6 +65,20 @@ spec = do
                             pure (either (const False) (const True) trial)
             -- 試算表を作れた時点がある（作れない時点だけで空虚に成功しない）
             length (filter id reports) `shouldSatisfy` (> 5)
+    it "FR-DST-011 9.11.7 shows a resolved book as it is, at the resolution and in the trace" $ do
+        (h, fact) <- base
+        kept <- stored <$> fork 300 (revising fact) (historyState h)
+        dropped <- stored <$> fork 301 (retracting fact) (historyState h)
+        let
+            revoking = MembershipEvent (PeerRevoked dummyPeer why)
+            txs = baseTxs h <> [kept, fmap (<> [revoking]) dropped]
+        resolved <- resolving 310 (fst kept) txs
+        let
+            history = txs <> [(mergedTx resolved, [])]
+        currentMember dummyPeer (bookMembership (mergedState resolved)) `shouldBe` Nothing
+        asRecordedAt (AtTransaction (txId (mergedTx resolved))) history
+            `shouldBe` Right (mergedState resolved)
+        (projectionState <$> projectTrace history) `shouldBe` Right (mergedState resolved)
     it "FR-HIS-014 AC-071 includes the known time of error assessments, defaulted when omitted" $ do
         (s, i) <- proposedAssessment
         knowledgeAt (fromGregorian 2027 3 1) s

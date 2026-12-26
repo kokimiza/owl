@@ -9,7 +9,7 @@ module Query.History
     )
 where
 
-import Control.Monad (foldM, (<=<))
+import Control.Monad ((<=<))
 import Data.Bifunctor (first)
 import Data.Foldable (toList)
 import Data.Time.Calendar (Day)
@@ -39,9 +39,7 @@ data HistoryError
 
 
 asRecordedAt :: RecordedAt -> [(TxHeader, [DomainEvent])] -> Either HistoryError BookState
-asRecordedAt point = foldM replay emptyBookState <=< historyAt point
-    where
-        replay state (h, es) = first InvalidTransaction (replayTransaction h es state)
+asRecordedAt point = first InvalidTransaction . replayHistory <=< historyAt point
 
 
 -- | その時点までの Tx（指定した Tx とその祖先、または時刻までに記録したもの）。親が先。

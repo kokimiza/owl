@@ -43,6 +43,7 @@ import Domain.Book
     , emptyBookState
     , excludedTxs
     , linearize
+    , recordExcludedTransaction
     )
 import Domain.Event (DomainEvent (..))
 import Domain.Shared.Id (LineId (..))
@@ -132,7 +133,7 @@ data Step = Step {
 
 
 {- | 線形化した順に再生する。並びは、使う分だけ順に作る（先頭から使って手放せば、途中の状態を抱えない）。
-解決 Tx で除外された Tx のイベントは適用しない（9.11.7）。
+解決 Tx で除外された Tx は、権限を取り上げる変更だけを適用する（9.11.7。関係には現れない）。
 -}
 replaySteps
     :: (BookState -> [DomainEvent] -> (Set Part, ItemScope))
@@ -141,28 +142,37 @@ replaySteps
 replaySteps changed history = go emptyBookState <$> replayOrder history
     where
         go _ [] = []
-        go state ((header, events) : rest) =
+        go state (Replayed header events isExcluded : rest) =
             let
-                !after = BookState.recordTransaction header (foldl' BookState.applyEvent state events)
-                (parts, scope) = changed after events
+                !after
+                    | isExcluded = recordExcludedTransaction header events state
+                    | otherwise = BookState.recordTransaction header (foldl' BookState.applyEvent state events)
+                (parts, scope) = changed after (if isExcluded then [] else events)
             in
                 Step (txRefOf header) state after parts scope : go after rest
 
 
--- | 再生する順の Tx と、適用するイベント。
-replayOrder :: [(TxHeader, [DomainEvent])] -> Either TraceError [(TxHeader, [DomainEvent])]
+-- | 再生する Tx と、解決 Tx で除外されたか。
+data Replayed = Replayed TxHeader [DomainEvent] Bool
+
+
+-- | 再生する順の Tx。
+replayOrder :: [(TxHeader, [DomainEvent])] -> Either TraceError [Replayed]
 replayOrder history
-    | isChain headers = Right history
+    | isChain headers = Right [Replayed header events False | (header, events) <- history]
     | otherwise = do
         lineage <- first (InvalidHistory . T.pack . show) (linearize headers)
         let
             eventsOf = Map.fromList [(txId h, es) | (h, es) <- history]
             ordered = lineageOrder lineage
             excludedIds = excludedTxs ordered
-            applied header
-                | txId header `Set.member` excludedIds = []
-                | otherwise = Map.findWithDefault [] (txId header) eventsOf
-        pure [(header, applied header) | header <- ordered]
+        pure
+            [ Replayed
+                header
+                (Map.findWithDefault [] (txId header) eventsOf)
+                (txId header `Set.member` excludedIds)
+            | header <- ordered
+            ]
     where
         headers = map fst history
 
