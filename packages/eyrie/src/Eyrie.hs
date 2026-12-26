@@ -1,7 +1,15 @@
--- | eyrie の公開 API。いまあるのは、履歴の形と、採否の計算だけである（設計書 3 章）。
+-- | eyrie の公開 API。いまあるのは、値の形（設計書 2.5）、履歴の形、採否の計算（3 章）である。形式の読み書きは、保存と一緒に公開する。
 module Eyrie
-    ( -- * コミット
-      DigestName (..)
+    ( -- * 値
+      Document (..)
+    , Plain
+    , Int53
+    , int53
+    , FieldName
+    , fieldName
+
+      -- * コミット
+    , DigestName (..)
     , CommitId
     , commitId
     , digestName
@@ -62,6 +70,7 @@ module Eyrie
 where
 
 import Eyrie.Commit
+import Eyrie.Document
 import Eyrie.History
 import Eyrie.Judge
 import Eyrie.Judge.Authority

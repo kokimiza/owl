@@ -28,6 +28,11 @@ library core
     hs-source-dirs:     core
     exposed-modules:
         Eyrie.Commit
+        Eyrie.Digest
+        Eyrie.Document
+        Eyrie.Document.Canonical
+        Eyrie.Failure
+        Eyrie.Format.Fields
         Eyrie.History
         Eyrie.Judge
         Eyrie.Judge.Authority
@@ -36,9 +41,12 @@ library core
         Eyrie.Judge.Judgement
         Eyrie.Judge.Keys
         Eyrie.Judge.States
+        Eyrie.Name
     build-depends:
         bytestring,
         containers,
+        crypton >=2.3 && <2.4,
+        ram >=0.22 && <0.23,
         text,
         transformers
 
@@ -64,8 +72,10 @@ test-suite eyrie-test
     main-is:            Main.hs
     ghc-options:        -threaded -rtsopts "-with-rtsopts=-N4"
     other-modules:
+        CanonicalSpec
         Definition
         ExampleSpec
+        FormatSamples
         HistorySpec
         JudgeSpec
         KeySpec
@@ -73,8 +83,11 @@ test-suite eyrie-test
         OrderSpec
         Support
     build-depends:
+        bytestring,
         containers,
         eyrie,
+        eyrie:core,
         eyrie:testing,
+        text,
         hspec >=2.11 && <2.12,
         QuickCheck

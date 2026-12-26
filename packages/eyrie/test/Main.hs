@@ -3,6 +3,7 @@ module Main (main) where
 import System.IO (hSetEncoding, stderr, stdout, utf8)
 import Test.Hspec
 
+import CanonicalSpec qualified
 import ExampleSpec qualified
 import HistorySpec qualified
 import JudgeSpec qualified
@@ -24,5 +25,6 @@ main = do
                 *> KeySpec.spec
                 *> JudgeSpec.spec
                 *> OrderSpec.spec
+                *> CanonicalSpec.spec
             )
         )
