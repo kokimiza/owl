@@ -16,7 +16,7 @@
 | [9.10. P2P 通信](10-p2p.md) | Raw QUIC、mDNS、Peer の認証（チャネルバインディング）、ペアリング | DEC-026, FR-SYN-003 |
 | [9.11. 同期](11-sync.md) | Gossip、Anti-Entropy、Quarantine、自動統合、分岐、原本の取得 | FR-SYN-*, FR-DST-* |
 | [9.12. Storage Provider](12-storage-provider.md) | 保存先のアダプタ、原本の取込と検証 | FR-STG-*, DEC-005 |
-| [9.13. 派生データ](13-derived.md) | 検証の証明のキャッシュ、検索用の索引、スナップショット | DEC-029, DR-054, NFR-PRF-008 |
+| [9.13. 派生データ](13-derived.md) | 検証の証明のキャッシュ、記録の写し（設計）、検索用の索引、スナップショット | DEC-029, DR-054, NFR-PRF-008 |
 | [9.14. バックアップと復元](14-backup.md) | 外部ツールに依存しないバックアップ、復元と検証 | NFR-BKP-*, AC-091 |
 | [9.15. 例外的な削除](15-redaction.md) | 原本の削除、保存義務の評価、値の抹消の形式 | DEC-022, DEC-031 |
 | [9.16. データ移行](16-migration.md) | 旧形式（平文の JSON Tx）からの移行と照合 | DR-042 |
