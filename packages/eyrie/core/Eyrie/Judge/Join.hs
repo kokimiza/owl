@@ -12,11 +12,13 @@ where
 import Control.Monad (foldM)
 import Data.Foldable (toList)
 import Data.IntSet (IntSet)
-import Data.List (sortOn)
+import Data.List (sort, sortOn)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (isJust)
 import Data.Set (Set)
 
 import Data.IntSet qualified as IntSet
+import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Eyrie.Commit
@@ -34,6 +36,7 @@ data Joining permission violation state m = Joining {
     , resolutionsAt :: Number -> Resolutions
     , stateAfter :: Number -> m state
     -- ^ 採用されたコミットまでの状態
+    , adoptedAt :: Number -> Bool
     , applying :: state -> Number -> m (Either violation state)
     -- ^ 採用されたコミットのイベントを当てる。イベントのないコミットと、除外されたコミットは何もしない
     }
@@ -52,8 +55,8 @@ joinHeads
     -> NonEmpty Number
     -> m (Either (Clash violation) state)
 joinHeads env initial extra heads
-    | Just (a, b) <- Set.lookupMin (disagreements history (resolutionsAt env) effective) =
-        pure (Left (Disagree a b))
+    | clash : _ <- sort [if both then Left (min m r, max m r) else Right (m, r) | (m, r, both) <- found] =
+        pure (Left (either (uncurry Disagree) (uncurry BuiltOnDropped) clash))
     | otherwise = case filter keepsBase (sortOn (idOf history) (toList heads)) of
         [] -> replay Nothing (pure initial) (ancestors history (toList heads))
         base : others -> do
@@ -61,6 +64,7 @@ joinHeads env initial extra heads
             foldM (\r h -> either (pure . Left) (const ((r <*) <$> from h)) r) result others
     where
         history = joiningHistory env
+        found = contradictions env (IntSet.difference (ancestors history (toList heads)) dropped) effective
         resolutions = foldMap (resolutionsAt env) heads
         (effective, dropped) = droppedBy history extra resolutions
         -- 外すものが、その先端だけのときと変わらなければ、先端の状態から続けられる
@@ -104,30 +108,41 @@ dropsAt history n = case lineageAt history n of
     _ -> IntSet.empty
 
 
-{- | 並行する二つの解決のうち、選択の違うもの（FR-EYR-054）。
+{- | 効いている解決が外したものの上に、その解決を知らずに書かれたコミット（FR-EYR-054）。
 
-一方が外し、もう一方がそれを祖先に持ちながら外さなかったら、違う選択である。知らなかっただけなら、違いに数えない。
+残すと、書いた者が見ていた前提のないまま、続きだけを当てることになる。書いた者から見ても外れていたものは、数えない。別の解決で
+同じものを外していたときである。統合は、書いた者の判断を含まないので数えない。
 -}
-disagreements
-    :: History permission -> (Number -> Resolutions) -> [Number] -> Set (CommitId, CommitId)
-disagreements history at effective =
-    Set.fromList
-        [ (min i j, max i j)
-        | (a, rest) <- pairs effective
-        , b <- rest
-        , not (IntSet.member a (at b)) && not (IntSet.member b (at a))
-        , differs a b || differs b a
-        , Just i <- [idOf history a]
-        , Just j <- [idOf history b]
-        ]
+contradictions
+    :: Joining permission violation state m -> IntSet -> [Number] -> [(CommitId, CommitId, Bool)]
+contradictions env live effective =
+    [ (i, j, isResolution m)
+    | not (null effective)
+    , (resolutions, written) <- Map.toList byView
+    , let
+        unseen = snd (droppedBy history IntSet.empty resolutions)
+    , r <- effective
+    , let
+        relied = IntSet.difference (dropsAt history r) unseen
+    , not (IntSet.null relied)
+    , m <- IntSet.toList (IntSet.intersection written (descendants history relied live))
+    , Just i <- [idOf history m]
+    , Just j <- [idOf history r]
+    ]
     where
-        differs a b =
-            any
-                (\d -> isWithin history d b)
-                (IntSet.toList (IntSet.difference (dropsAt history a) (dropsAt history b)))
-        pairs = \case
-            [] -> []
-            x : xs -> (x, xs) : pairs xs
+        history = joiningHistory env
+        -- 同じ解決を知っているコミットからは、外れて見えるものも同じになる
+        byView =
+            Map.fromListWith
+                IntSet.union
+                [ (resolutionsAt env n, IntSet.singleton n)
+                | n <- IntSet.toList live
+                , adoptedAt env n
+                , any (isJust . signedBy) (lineageAt history n)
+                ]
+        isResolution n = case lineageAt history n of
+            Just (Resolution {}) -> True
+            _ -> False
 
 
 -- | 解決の外す指定の誤り。祖先でないものと、外したものを親に持つのに残したもの。

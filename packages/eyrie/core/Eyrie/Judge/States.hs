@@ -117,5 +117,6 @@ joinedAt from known = joinHeads joining (start (sourceRule from))
                 joiningHistory = source from
                 , resolutionsAt = \n -> IntMap.findWithDefault IntSet.empty n (resolved known)
                 , stateAfter = fmap (fromMaybe (start (sourceRule from))) . stateAt from known
+                , adoptedAt = \n -> any isAdopted (IntMap.lookup n (verdicts known))
                 , applying = stepOver from known
                 }

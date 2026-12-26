@@ -227,6 +227,41 @@ spec = do
                 `shouldReturn` Just 40
             fmap conflicting (answer (apart <> [resolutionOf 3 [1, 2] [1] a, resolutionOf 4 [1, 2] [2] b]))
                 `shouldReturn` True
+        it "conflicts with a commit written on a dropped one without knowing of the resolution" do
+            let
+                ws = apart <> [resolutionOf 3 [1, 2] [1] a, entry 4 (sampleId 1) c (bill 4)]
+            answer ws >>= \case
+                Agreed _ _ -> expectationFailure "the heads were taken to agree"
+                Conflicted found -> clash found `shouldBe` BuiltOnDropped (sampleId 4) (sampleId 3)
+            (ws <> [resolutionOf 5 [3, 4] [4] a]) `shouldJudge` [(5, In)]
+            fmap conflicting (answer (apart <> [resolutionOf 3 [1, 2] [1] a, entry 4 (sampleId 2) c (bill 4)]))
+                `shouldReturn` False
+        it "FR-EYR-113 does not let a revoked device start a conflict by writing on a dropped commit" do
+            let
+                ws =
+                    apart
+                        <> [resolutionOf 3 [1, 2] [1] a, control 4 (sampleId 3) a (Revoke c), entry 5 (sampleId 1) c (bill 5)]
+            ws `shouldJudge` [(5, Beyond)]
+            fmap balance (answer ws) `shouldReturn` Just 40
+        it "names the adopted commit, not the excluded one below it, as written on a dropped commit" do
+            let
+                ws =
+                    apart <> [resolutionOf 3 [1, 2] [1] a, takes 4 (sampleId 1) 1000, entry 5 (sampleId 4) c (bill 5)]
+            ws `shouldJudge` [(4, Wrong (Overdrawn 0)), (5, In)]
+            answer ws >>= \case
+                Agreed _ _ -> expectationFailure "the heads were taken to agree"
+                Conflicted found -> clash found `shouldBe` BuiltOnDropped (sampleId 5) (sampleId 3)
+        it "does not blame a resolution for keeping what an earlier one had already dropped" do
+            let
+                ws =
+                    apart
+                        <> [ resolutionOf 3 [1, 2] [1] a
+                           , resolutionOf 4 [1, 2] [1] b
+                           , takes 5 (sampleId 3) 30
+                           , takes 6 (sampleId 3) 30
+                           , resolutionOf 7 [5, 6] [5] a
+                           ]
+            fmap balance (answer ws) `shouldReturn` Just 10
         it "lets a later resolution drop an earlier one, whose choice then has no effect" do
             let
                 ws =

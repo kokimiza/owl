@@ -197,7 +197,8 @@ define s = Outcome judged heads (either (const Nothing) Just (joined heads Set.e
             where
                 effectiveAfter r = effective (Set.filter (\q -> q /= r && Set.member r (ancestorsOf q)) here) extra
         joined ns extra
-            | or [clashes a b | a <- Set.toList live, b <- Set.toList live, a < b] = Left ()
+            | or [restsOn m r | r <- Set.toList live, m <- Set.toList here, adopted m, Set.notMember m gone] =
+                Left ()
             | null bases = fold (start bankRule) (ordered here)
             | otherwise = traverse from bases >>= maybe (Left ()) Right . listToMaybe
             where
@@ -222,11 +223,13 @@ define s = Outcome judged heads (either (const Nothing) Just (joined heads Set.e
             Root _ _ -> True
             Events {} -> True
             _ -> False
-        clashes a b =
-            Set.notMember a (ancestorsOf b)
-                && Set.notMember b (ancestorsOf a)
-                && (chose a b || chose b a)
-        chose a b = not (Set.null (Set.intersection (Set.difference (dropsOf a) (dropsOf b)) (ancestorsOf b)))
+        -- 解決 r を知らずに、r が外したものを前提にして書かれた。前提は、書いた者から見て外れていなかった祖先
+        restsOn m r =
+            (isBusiness m || isResolution m)
+                && Set.notMember r (ancestorsOf m)
+                && Set.notMember m (ancestorsOf r)
+                && not (Set.null (Set.intersection (dropsOf r) (premises m)))
+        premises m = Set.difference (ancestorsOf m) (foldMap dropsOf (effective (ancestorsOf m) Set.empty))
         -- 並べられるもののうち、いつも最も小さいもの
         ordered set = case [i | i <- Set.toAscList set, Set.null (Set.intersection (parents i) set)] of
             [] -> []

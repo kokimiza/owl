@@ -17,6 +17,7 @@ module Eyrie.History
     , ancestors
     , beyond
     , isWithin
+    , descendants
     , inOrder
     , Divergence (..)
     , divergence
@@ -153,6 +154,16 @@ ancestors history = reachable history 0
 -- | 一つ目が、二つ目と同じか、その祖先か。
 isWithin :: History permission -> Number -> Number -> Bool
 isWithin history old new = IntSet.member old (reachable history old [new])
+
+
+-- | @within@ のうち、@origins@ のどれかと、その子孫。
+descendants :: History permission -> IntSet -> IntSet -> IntSet
+descendants history origins within = IntSet.intersection within (foldl' reach origins [oldest + 1 .. size history - 1])
+    where
+        oldest = maybe (size history) fst (IntSet.minView origins)
+        reach found n
+            | any (`IntSet.member` found) (parentNumbers history n) = IntSet.insert n found
+            | otherwise = found
 
 
 related :: History permission -> [Number] -> Bool

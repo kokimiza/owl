@@ -69,6 +69,8 @@ data Clash violation
       Refuses (Maybe CommitId) CommitId violation
     | -- | 並行する二つの解決の選択が違う
       Disagree CommitId CommitId
+    | -- | 前のコミットが、後の解決を知らずに、それが外したコミットの上に書かれている
+      BuiltOnDropped CommitId CommitId
     deriving stock (Eq, Show)
 
 
