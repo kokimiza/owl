@@ -1,0 +1,39 @@
+cabal-version: 3.8
+name:          eyrie-comparison
+version:       0.1.0.0
+synopsis:      Compares what OWL and eyrie admit into the same history.
+license:       Apache-2.0
+author:        ukihot
+build-type:    Simple
+tested-with:   GHC == 9.14.1
+
+-- eyrie は会計を知らず、OWL はまだ eyrie を使わない。両方に依存するものは、どちらにも置かずにここへ分ける
+test-suite eyrie-comparison-test
+    type:               exitcode-stdio-1.0
+    default-language:   GHC2024
+    default-extensions: BlockArguments, OverloadedStrings
+    ghc-options:
+        -Wall -Wcompat -Widentities -Wincomplete-record-updates
+        -Wincomplete-uni-patterns -Wredundant-constraints -Wunused-packages
+        -threaded -rtsopts "-with-rtsopts=-N4"
+    hs-source-dirs:     test
+    main-is:            Main.hs
+    other-modules:
+        Books
+        Differences
+        Lineages
+        Story
+        Telling
+    build-depends:
+        base ^>=4.22.0.0,
+        bytestring,
+        containers,
+        crypton,
+        eyrie,
+        hspec >=2.11 && <2.12,
+        ram,
+        owl,
+        QuickCheck,
+        text,
+        time,
+        uuid-types

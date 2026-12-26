@@ -1,6 +1,8 @@
 packages: .
 -- eyrie は、このリポジトリの中で作っているパッケージ。ソースを持ち込まないコンテナのビルドでは、なくてよい
-optional-packages: packages/eyrie
+optional-packages:
+  packages/eyrie
+  packages/eyrie-comparison
 
 -- ツールチェーン固定（ghcup: ghc 9.14.1 / cabal 3.18.2.0 / hls 2.15.0.0）
 with-compiler: ghc-9.14.1
@@ -19,4 +21,7 @@ package owl
   ghc-options: -Werror -fkeep-going
 
 package eyrie
+  ghc-options: -Werror -fkeep-going
+
+package eyrie-comparison
   ghc-options: -Werror -fkeep-going

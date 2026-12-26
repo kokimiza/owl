@@ -13,7 +13,7 @@ import re
 import sys
 from pathlib import Path
 
-EYRIE = [f"packages/eyrie/{sub}" for sub in ("core", "src", "testing", "test")]
+EYRIE = [f"packages/eyrie/{sub}" for sub in ("core", "src", "testing", "test")] + ["packages/eyrie-comparison/test"]
 ROOTS = ["src", "test", "bench", "app", *EYRIE]
 
 SYMBOL = r"!#$%&*+./<=>?@\\^|~:-"
