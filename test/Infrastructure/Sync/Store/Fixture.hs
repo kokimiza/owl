@@ -11,6 +11,7 @@ module Infrastructure.Sync.Store.Fixture
     , placeBranch
     , divergedFacts
     , smallHistory
+    , largeHistory
     , canonicalOf
     )
 where
@@ -43,6 +44,7 @@ import Infrastructure.Codec (encodeTxBody)
 import Infrastructure.IdGen (generateId)
 import Infrastructure.Store.Manifest (Manifest (..), saveManifest)
 import Infrastructure.Store.Object (objectPath)
+import Infrastructure.Store.Pack (largeObject)
 import Infrastructure.Store.Tx (StoredBook (..), StoredTx (..), loadBook, storedTips)
 import Support.AppFixtures (createRequest, purchaseContent)
 import Support.Fixtures (lastOf)
@@ -144,16 +146,25 @@ divergedFacts root = do
 
 -- | P-18・P-19 用の小さい履歴：帳簿の作成と事実 4 件（親子が一列につながる）。
 smallHistory :: IO History
-smallHistory = recording \r -> do
+smallHistory = factsHistory ["事実" <> T.pack (show n) | n <- [1 :: Int .. 4]]
+
+
+-- | 最後の 1 件だけが 'largeObject' より大きい履歴。
+largeHistory :: IO History
+largeHistory = factsHistory ["事実", T.replicate (fromIntegral largeObject) "a"]
+
+
+factsHistory :: [Text] -> IO History
+factsHistory descriptions = recording \r -> do
     _ <- commit r "create book" \e s -> createBook e s createRequest
-    for_ [1 :: Int .. 4] \n ->
-        commit r ("record fact " <> show n) \e s ->
+    for_ descriptions \description ->
+        commit r "record fact" \e s ->
             recordFact
                 e
                 s
                 ( RecordFactRequest
                     Nothing
-                    purchaseContent {fcDescription = "事実" <> T.pack (show n)}
+                    purchaseContent {fcDescription = description}
                     AsConfirmed
                     "手入力"
                 )

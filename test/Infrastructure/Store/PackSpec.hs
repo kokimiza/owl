@@ -18,9 +18,15 @@ import Test.QuickCheck
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
+import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
+import Application.Command.Book.CreateBook (createBook)
+import Application.Command.Fact.RecordFact (recordFact)
+import Application.Port.Fact.RecordFact
+import Application.Port.Resolve.Input (FactContentRequest (..))
 import Domain.Book (TxHeader (..))
+import Domain.Fact (InitialFactStatus (..))
 import Domain.Shared.Epoch (Epoch (..))
 import Infrastructure.Codec (encodeTxBody)
 import Infrastructure.Codec.Redactable (newSaltSeed)
@@ -29,8 +35,9 @@ import Infrastructure.Store.Object (objectFiles, objectPath)
 import Infrastructure.Store.Pack
 import Infrastructure.Store.Tx
 import Infrastructure.Sync.Store (syncInventory, syncObjectBytes)
+import Support.AppFixtures (createRequest, purchaseContent)
 import Support.Fixtures (expectRight)
-import Support.History (History (..), closingHistory)
+import Support.History (History (..), closingHistory, commit, recording)
 import Support.Store (saveHistory, sealTx, testKeys, testPeer)
 import Support.TempDir (withTempDir)
 
@@ -132,6 +139,47 @@ spec = describe "Infrastructure.Store.Pack" $ do
             takeMVar finished `shouldReturn` True
             sameBook h root
 
+    describe "9.5.4 NFR-PRF-006 大きいオブジェクトは、たまるのを待たずに 1 件で Pack にする" $ around withTempDir $ do
+        it "packs each named object that is large enough, by itself, and leaves the others loose" \root -> do
+            h <- savedHistory root
+            before' <- everyObject root
+            files <- looseContents root
+            let
+                bySize = sortOn (\(_, _, bytes) -> BS.length bytes) files
+                limit = maximum (0 : [BS.length bytes | (_, _, bytes) <- drop (length files - 2) bySize])
+                large = [(i, bytes) | (i, _, bytes) <- files, BS.length bytes >= limit]
+                small = [i | (i, _, bytes) <- files, BS.length bytes < limit]
+            length large `shouldSatisfy` (> 0)
+            length small `shouldSatisfy` (> 0)
+            packLarge (fromIntegral limit) root small `shouldReturn` False
+            packFiles root `shouldReturn` []
+            packLarge (fromIntegral limit) root (UUID.nil : small <> map fst large) `shouldReturn` True
+            packed <- traverse (fmap decodePack . readStrict) =<< packFiles root
+            sortOn show packed `shouldBe` sortOn show [Right [object] | object <- large]
+            (sort . map (\(i, _, _) -> i) <$> looseContents root) `shouldReturn` sort small
+            everyObject root `shouldReturn` before'
+            sameBook h root
+        it "packs a large record as soon as it is recorded, and the next record still joins the tip" \root -> do
+            h <- largeLast
+            case reverse (historyTxs h) of
+                (lastHeader, lastEvents) : earlier -> do
+                    saveHistory root h {historyTxs = reverse earlier}
+                    packFiles root `shouldReturn` []
+                    known <- expectRight "the book" =<< loadBook testKeys root testPeer
+                    seed <- newSaltSeed
+                    (appended, _, _) <-
+                        expectRight "saved"
+                            =<< appendKnown testKeys seed root testPeer known (storedTips known) lastHeader (toList lastEvents) []
+                    pack <- onlyPack root
+                    objects <- expectRight "the pack" . decodePack =<< readStrict pack
+                    map fst objects
+                        `shouldBe` [stxObject tx | Just tx <- [Map.lookup (txId lastHeader) (storedTxs appended)]]
+                    (length <$> objectFiles root) `shouldReturn` length earlier
+                    reloaded <- expectRight "the book" =<< loadBook testKeys root testPeer
+                    storedSnapshot appended `shouldBe` storedSnapshot reloaded
+                    sameBook h root
+                [] -> expectationFailure "no history"
+
     describe "NFR-SEC-016 FR-VER-006 壊れた Pack" $ around withTempDir $ do
         it "refuses an altered object in a pack, and is repaired by a sound loose file" \root -> do
             h <- savedHistory root
@@ -171,6 +219,18 @@ someObjects = do
     ids <- replicateM n (UUID.fromWords64 <$> arbitrary <*> arbitrary)
     bodies <- replicateM n (BS.pack <$> arbitrary)
     pure (Map.toList (Map.fromList (zip ids bodies)))
+
+
+-- | 最後の 1 件だけが 'largeObject' より大きい履歴。
+largeLast :: IO History
+largeLast = recording \r -> do
+    _ <- commit r "create book" \e s -> createBook e s createRequest
+    for_ ["事実", T.replicate (fromIntegral largeObject) "a"] \description ->
+        commit r "record fact" \e s ->
+            recordFact
+                e
+                s
+                (RecordFactRequest Nothing purchaseContent {fcDescription = description} AsConfirmed "手入力")
 
 
 savedHistory :: FilePath -> IO History

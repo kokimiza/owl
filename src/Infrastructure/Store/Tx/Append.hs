@@ -47,7 +47,7 @@ import Infrastructure.Store.Identity (saveIdentityWithOrganization)
 import Infrastructure.Store.Layout
 import Infrastructure.Store.Manifest
 import Infrastructure.Store.Object (awaitsRenewedKey, objectPath, sealVerified)
-import Infrastructure.Store.Pack (packCapacity, packLoose)
+import Infrastructure.Store.Pack (largeObject, packCapacity, packLarge, packLoose)
 import Infrastructure.Store.Tx.Assemble
 import Infrastructure.Store.Tx.Load
 import Infrastructure.Store.Tx.Observation
@@ -151,7 +151,7 @@ appendLocked keys seed origin root peer current expected header events proofs =
         True -> pure (Left (StoreFailed RenewedKeyNotArrived))
         False ->
             appendUnder keys seed origin root peer current expected header events proofs >>= traverse \(stored, number, digest) -> do
-                packed <- packStored root
+                packed <- packStored root [stxObject tx | Just tx <- [Map.lookup (txId header) (storedTxs stored)]]
                 -- 置き場所が変わったので、次の追記が読み直さずに済むよう様子を取り直す（ロックの中なので、ほかに書いたものはない）
                 after <- if packed then Just <$> observe root peer else pure Nothing
                 let
@@ -164,11 +164,13 @@ appendLocked keys seed origin root peer current expected header events proofs =
         recorded = membershipDataKeyVersion (bookMembership (storedState current))
 
 
-{- | たまったばらのオブジェクトを Pack にまとめる。まとめたら真を返す。書込は既に確定しているので、まとめられなくても
+{- | いま書いたオブジェクト（@written@）のうち大きいものと、たまったばらのオブジェクトを Pack にまとめる。まとめたら真を返す。書込は既に確定しているので、まとめられなくても
 失敗にしない（ばらのままでも読める。次の書込でもう一度試す）。
 -}
-packStored :: FilePath -> IO Bool
-packStored root = either (const True) id <$> try @IOException (packLoose packCapacity root)
+packStored :: FilePath -> [UUID] -> IO Bool
+packStored root written =
+    either (const True) id
+        <$> try @IOException ((||) <$> packLarge largeObject root written <*> packLoose packCapacity root)
 
 
 -- | 'appendLocked' のうち、鍵を確かめた後の判断と書込。

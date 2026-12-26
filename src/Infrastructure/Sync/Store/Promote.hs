@@ -68,7 +68,10 @@ data Promotion = Promotion {
 ないので、新しい構成員・鍵が届かなくなるまで繰り返す（親を待つ記録は、一巡の中で親から順に判定する）。
 -}
 promoteQuarantine :: KeyStore -> FilePath -> UUID -> IO (Either StoreError Promotion)
-promoteQuarantine keys root peer = guarded $ withLock root peer (go False (Promotion 0 0 0) <* packStored root)
+promoteQuarantine keys root peer = guarded $ withLock root peer do
+    received <- map quarantinedObject <$> listQuarantine root
+    -- 昇格しなかったものは正本の置き場所にないので、まとめる対象にならない
+    go False (Promotion 0 0 0) <* packStored root received
     where
         go adopting sofar =
             promoteOnce keys root peer adopting >>= \case

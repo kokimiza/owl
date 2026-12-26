@@ -23,6 +23,8 @@ module Infrastructure.Store.Pack
     , packedIds
     , packedBytes
     , packLoose
+    , largeObject
+    , packLarge
     , rewritePacks
     )
 where
@@ -31,14 +33,14 @@ import Control.Exception (IOException, try)
 import Control.Monad (filterM, unless, when)
 import Data.Bits (shiftL, (.|.))
 import Data.ByteString (ByteString)
-import Data.Foldable (for_, traverse_)
+import Data.Foldable (for_, toList, traverse_)
 import Data.List (sort, sortOn)
 import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Map.Strict (Map)
 import Data.Maybe (catMaybes)
 import Data.Traversable (for)
 import Data.UUID.Types (UUID)
-import System.Directory (doesDirectoryExist, listDirectory, removeFile)
+import System.Directory (doesDirectoryExist, doesFileExist, getFileSize, listDirectory, removeFile)
 import System.FilePath (takeExtension, (</>))
 import System.IO (IOMode (ReadMode), SeekMode (AbsoluteSeek), hSeek, withBinaryFile)
 
@@ -58,7 +60,7 @@ import Infrastructure.Store.Layout
     , syncDirectory
     , writeDurably
     )
-import Infrastructure.Store.Object (objectCandidates, objectFiles)
+import Infrastructure.Store.Object (objectCandidates, objectFiles, objectPath)
 
 
 -- * 形式（純粋）
@@ -216,16 +218,44 @@ packLoose capacity root = do
             for_ again \(objectId, file) -> do
                 same <- (==) . Just <$> readStrict file <*> packedBytes root objectId
                 when same (discard file)
-            traverse_ packGroup (groupsOf fresh)
+            traverse_ (packGroup root) (groupsOf fresh)
             pure True
     where
         groupsOf objects = case splitAt capacity objects of
             (group, rest) | length group == capacity, Just some <- nonEmpty group -> some : groupsOf rest
             _ -> []
-        packGroup group = do
-            contents <- readAllResults (map snd (foldr (:) [] group)) >>= traverse (either ioError pure)
-            for_ (nonEmpty (zip (map fst (foldr (:) [] group)) contents)) (writePack root)
-            for_ group (discard . snd)
+
+
+{- | 1 件で一つの Pack にするオブジェクトの大きさ（バイト。1 MiB）。確定報告書のほかの記録は、大きくても数十 KB
+（設計書 12.4）。
+-}
+largeObject :: Integer
+largeObject = 1024 * 1024
+
+
+{- | @written@ のばらのオブジェクトのうち、@limit@ バイト以上のものを、たまるのを待たずに 1 件で一つの Pack にする。
+まとめたら真を返す。大きいオブジェクトは解析に時間がかかり、写し（9.13.5）は Pack にしか作られないためである。
+
+大きさを調べるのは、いま書いたものだけにする。ばらのファイルをすべて調べると、書込のたびに属性の問い合わせが要る。
+途中で止まって残ったものは、'packLoose' がほかと一緒にまとめる。
+-}
+packLarge :: Integer -> FilePath -> [UUID] -> IO Bool
+packLarge limit root written = do
+    large <- filterM (isLarge . snd) [(objectId, objectPath root objectId) | objectId <- written]
+    for_ large (packGroup root . pure)
+    pure (not (null large))
+    where
+        isLarge file = do
+            exists <- doesFileExist file
+            if exists then (>= limit) <$> getFileSize file else pure False
+
+
+-- | ばらのファイルを一つの Pack にまとめ、確かめてから元のファイルを消す。
+packGroup :: FilePath -> NonEmpty (UUID, FilePath) -> IO ()
+packGroup root group = do
+    contents <- readAllResults (map snd (toList group)) >>= traverse (either ioError pure)
+    for_ (nonEmpty (zip (map fst (toList group)) contents)) (writePack root)
+    for_ group (discard . snd)
 
 
 -- | 新しい Pack を書き、読み戻して確かめる。

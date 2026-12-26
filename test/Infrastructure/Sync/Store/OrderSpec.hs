@@ -30,9 +30,12 @@ import Data.UUID.Types qualified as UUID
 import Domain.Book hiding (createBook)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.IdGen (generateId)
+import Infrastructure.Store.Layout (readStrict)
+import Infrastructure.Store.Pack (decodePack, packFiles)
 import Infrastructure.Store.Tx (StoredBook (..), StoredTx (..), storedTips)
 import Infrastructure.Sync.Store
 import Infrastructure.Sync.Store.Fixture
+import Support.Fixtures (expectJust, lastOf)
 import Support.History (closingHistory)
 import Support.Store (otherPeer, testKeys, testPeer)
 import Support.TempDir (withTempDir)
@@ -107,6 +110,26 @@ spec = parallel $ around withTempDir do
                                     .&&. (promotedA === length txs - 1)
                                     .&&. (promotedB === length txs - 1)
             result `shouldSatisfy` isSuccess
+    describe "9.5.4 NFR-PRF-006 受け取った大きいオブジェクト" do
+        it "packs a large record by itself as soon as it is promoted" \root -> do
+            h <- largeHistory
+            let
+                txs = recordedTxs h
+                recipient = root </> "recipient"
+            saveAll root txs
+            saveAll recipient (take 1 txs)
+            source <- loaded root
+            wanted <- lastOf "the saved Txs" txs
+            large <-
+                stxObject <$> expectJust "the large record" (Map.lookup (txId (fst wanted)) (storedTxs source))
+            inventory <- syncInventory root
+            for_ inventory \objectId -> do
+                bytes <- syncObjectBytes root objectId >>= maybe (fail "no bytes") pure
+                receiveObject testKeys recipient testPeer otherPeer objectId bytes >>= either (fail . show) pure
+            packed <- packFiles recipient >>= traverse (fmap (fmap (map fst) . decodePack) . readStrict)
+            packed `shouldBe` [Right [large]]
+            book <- loaded recipient
+            canonicalOf book `shouldBe` canonicalOf source
 
     describe "AC-088 Anti-Entropy の欠落補完" do
         it "promotes missing objects received out of order and drops duplicates" \root ->
