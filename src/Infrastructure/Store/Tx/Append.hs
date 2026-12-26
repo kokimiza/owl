@@ -46,7 +46,7 @@ import Infrastructure.IdGen (newIdSupply)
 import Infrastructure.Store.Identity (saveIdentityWithOrganization)
 import Infrastructure.Store.Layout
 import Infrastructure.Store.Manifest
-import Infrastructure.Store.Object (awaitsRenewedKey, objectPath, sealVerified)
+import Infrastructure.Store.Object (awaitsRenewedKey, maxObjectBytes, objectPath, sealVerified)
 import Infrastructure.Store.Pack (largeObject, packCapacity, packLarge, packLoose)
 import Infrastructure.Store.Tx.Assemble
 import Infrastructure.Store.Tx.Load
@@ -261,58 +261,61 @@ appendUnder keys seed origin root peer current expected header events proofs
                     seen = Map.insert peer next (storedSeen current)
                 lineage <- either (fail . show) pure (extendLineage parents)
                 sealed <- sealVerified keys peer objectId book "Tx" sealedBody >>= either fail pure
-                sealedManifest <- sealManifest keys book (ids 1) manifest >>= either fail pure
-                when (Map.null (storedTxs current) && null (reportUnreachable (storedReport current))) $
-                    saveIdentityWithOrganization
-                        root
-                        book
-                        ( case [org | MembershipEvent (OrganizationCreated org _ _ _ _) <- events] of
-                            org : _ -> Just org
-                            [] -> Nothing
-                        )
-                writeDurably root False final sealed
-                -- ここから先で失敗しても、Tx は既に確定している（9.5.1）。失敗と答えると、利用者が同じ記録をもう一度作る。
-                -- 目録に含めていない Tx として返し、次の書込で含める
-                listed <- try @IOException (commitManifest keys root book seen manifest sealedManifest)
-                -- 書いたものから様子を作る（ロックの中なので、ほかに書いたものはない）。読み込んだ様子と結び付いて
-                -- いない正本なら、様子も結び付けない（次の追記で読み直す）
-                let
-                    tipsAfter = sort (toList (lineageTips lineage))
-                    recorded =
-                        current {
-                            storedBookId = Just book
-                            , storedTxs = txs
-                            , storedLineage = Just lineage
-                            , storedState = state
-                            }
-                pure . Right $ case listed of
-                    Left _ ->
-                        ( recorded {
-                            storedReport =
-                                (storedReport current) {reportPending = reportPending (storedReport current) <> [txId header]}
-                            , storedSnapshot = Unobserved
-                            }
-                        , before
-                        , digest
-                        )
-                    Right seenBytes ->
-                        ( recorded {
-                            storedManifest = Just (manifest, hashOf book manifest)
-                            , storedSeen = seen
-                            , -- 中断で残っていた Tx も、新しい Manifest に含めた
-                              storedReport = (storedReport current) {reportPending = [], reportRollback = Nothing}
-                            , storedSnapshot = case storedSnapshot current of
-                                StoreSnapshot written _ _ _ ->
-                                    StoreSnapshot
-                                        (Set.insert final written)
-                                        (Just (LBS.toStrict sealedManifest))
-                                        (SeenBytes seenBytes)
-                                        tipsAfter
-                                Unobserved -> Unobserved
-                            }
-                        , next
-                        , digest
-                        )
+                if LBS.length sealed > fromIntegral maxObjectBytes
+                    then pure (Left (TooLargeToSync (fromIntegral (LBS.length sealed)) maxObjectBytes))
+                    else do
+                        sealedManifest <- sealManifest keys book (ids 1) manifest >>= either fail pure
+                        when (Map.null (storedTxs current) && null (reportUnreachable (storedReport current))) $
+                            saveIdentityWithOrganization
+                                root
+                                book
+                                ( case [org | MembershipEvent (OrganizationCreated org _ _ _ _) <- events] of
+                                    org : _ -> Just org
+                                    [] -> Nothing
+                                )
+                        writeDurably root False final sealed
+                        -- ここから先で失敗しても、Tx は既に確定している（9.5.1）。失敗と答えると、利用者が同じ記録をもう一度作る。
+                        -- 目録に含めていない Tx として返し、次の書込で含める
+                        listed <- try @IOException (commitManifest keys root book seen manifest sealedManifest)
+                        -- 書いたものから様子を作る（ロックの中なので、ほかに書いたものはない）。読み込んだ様子と結び付いて
+                        -- いない正本なら、様子も結び付けない（次の追記で読み直す）
+                        let
+                            tipsAfter = sort (toList (lineageTips lineage))
+                            recorded =
+                                current {
+                                    storedBookId = Just book
+                                    , storedTxs = txs
+                                    , storedLineage = Just lineage
+                                    , storedState = state
+                                    }
+                        pure . Right $ case listed of
+                            Left _ ->
+                                ( recorded {
+                                    storedReport =
+                                        (storedReport current) {reportPending = reportPending (storedReport current) <> [txId header]}
+                                    , storedSnapshot = Unobserved
+                                    }
+                                , before
+                                , digest
+                                )
+                            Right seenBytes ->
+                                ( recorded {
+                                    storedManifest = Just (manifest, hashOf book manifest)
+                                    , storedSeen = seen
+                                    , -- 中断で残っていた Tx も、新しい Manifest に含めた
+                                      storedReport = (storedReport current) {reportPending = [], reportRollback = Nothing}
+                                    , storedSnapshot = case storedSnapshot current of
+                                        StoreSnapshot written _ _ _ ->
+                                            StoreSnapshot
+                                                (Set.insert final written)
+                                                (Just (LBS.toStrict sealedManifest))
+                                                (SeenBytes seenBytes)
+                                                tipsAfter
+                                        Unobserved -> Unobserved
+                                    }
+                                , next
+                                , digest
+                                )
     where
         -- 分岐が残っている間に続けるなら（9.5.2）、判断に使った状態は親の系列だけのもの。追記した後の状態は、照会のための
         -- 並び（9.3.3）で再生し直して、帳簿が開けることを確かめる

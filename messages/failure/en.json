@@ -162,5 +162,15 @@
   },
   "unapprovedMessage": {
     "text": "[E-ACT-002] Your identity was not confirmed, so nothing was changed. OWL never completes the operation without the confirmation."
+  },
+  "tooLargeRecord": {
+    "$params": {
+      "limit": "Int",
+      "size": "Int"
+    },
+    "text": "Not saved: the record would be about {size} MB, and a record over {limit} MB cannot be sent to your other devices (E-STO-008)."
+  },
+  "splitRecord": {
+    "text": "Record it in smaller parts, for example with fewer lines or statement rows at a time."
   }
 }

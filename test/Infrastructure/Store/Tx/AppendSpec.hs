@@ -15,6 +15,7 @@ import Test.Hspec
 import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BC
 import Data.Map.Strict qualified as Map
+import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
 import Domain.Book
@@ -25,9 +26,12 @@ import Infrastructure.Store.Manifest
 import Infrastructure.Store.Object (objectFiles)
 import Infrastructure.Store.Tx hiding (appendTx)
 import Infrastructure.Store.Tx.Fixture
+import Support.Fixtures (lastOf)
 import Support.History
 import Support.Store (otherPeer, storedTxCount, testKeys, testPeer)
 import Support.TempDir (withTempDir)
+
+import Domain.Book.Merge.Fixture qualified as Merge
 
 
 spec :: Spec
@@ -94,6 +98,22 @@ spec = parallel $ around withTempDir do
                     appendTx root testPeer [txId g] g es `shouldReturn` Left (AlreadyStored (txId g))
                     storedTxCount root `shouldReturn` 1
                 [] -> expectationFailure "empty history"
+        it
+            "FR-SYN-006 9.11.5 refuses a record too large to send to another device, writes nothing and still takes the next one"
+            \root -> do
+                (h, _) <- Merge.base
+                let
+                    described size = Merge.stored <$> Merge.fork 300 (Merge.recordOther (T.replicate size "a")) (historyState h)
+                saveAll root (recordedTxs h)
+                (tip, _) <- lastOf "the shared records" (recordedTxs h)
+                (large, largeEvents) <- described (16 * 1024 * 1024)
+                appendTx root testPeer [txId tip] large largeEvents >>= \case
+                    Left (TooLargeToSync size limit) -> size `shouldSatisfy` (> limit)
+                    other -> expectationFailure (either show (const "saved") other)
+                storedTxCount root `shouldReturn` length (recordedTxs h)
+                (small, smallEvents) <- described 1000
+                appendTx root testPeer [txId tip] small smallEvents
+                    `returnsSatisfying` either (const False) (const True)
         it "rejects a writer while the lock is held, writes nothing and succeeds after release" \root -> do
             h <- closingHistory
             case recordedTxs h of

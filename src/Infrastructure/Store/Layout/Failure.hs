@@ -30,6 +30,8 @@ data StoreError
       Stale [Id 'KTx] [Id 'KTx]
     | -- | 同じ Tx ID の Tx が既にある（上書きしない）
       AlreadyStored (Id 'KTx)
+    | -- | E-STO-008：暗号化した後の大きさ（バイト）が上限を超え、他の端末へ送れない（9.11.5）
+      TooLargeToSync Int Int
     | -- | 読めない・壊れた・差し替えられたファイル（他の帳簿のオブジェクト、正規化されていない表現、新しすぎる版を含む）
       Unreadable FilePath String
     | -- | E-CRY-002：ファイルを読んで確かめるための鍵が、この端末にない（壊れた・差し替えられたとは限らない）

@@ -5,6 +5,7 @@ import Data.ByteString (ByteString)
 import Data.ByteString.Builder (Builder, toLazyByteString)
 import Data.Char (digitToInt, isHexDigit)
 import Data.Foldable (traverse_)
+import Data.Maybe (isJust)
 import Data.UUID.Types (UUID)
 import Data.Word (Word16)
 import Test.Hspec
@@ -29,7 +30,9 @@ import Data.UUID.Types qualified as UUID
 
 import Infrastructure.Ipc.Message
 import Infrastructure.Ipc.Wire (bytes, message, varint)
+import Infrastructure.Store.Object (maxObjectBytes)
 import Query.NetworkPulse
+import Support.Store (testPeer)
 
 
 -- | 向き・名前ごとの例（@proto/owl/ipc/v1/vectors.txt@）。
@@ -338,3 +341,6 @@ spec = do
             frameLength (BS.pack [0xff, 0xff, 0xff, 0xff]) `shouldBe` Nothing
             frameLength (BS.pack [0, 0, 1]) `shouldBe` Nothing
             framed (BS.replicate (maxMessage + 1) 0) `shouldBe` Nothing
+        it "FR-SYN-006 9.11.5 carries the largest object a book can hold, wrapped in its message" $
+            framed (encodeToEngine (ObjectData maxBound testPeer (BS.replicate maxObjectBytes 255) True))
+                `shouldSatisfy` isJust

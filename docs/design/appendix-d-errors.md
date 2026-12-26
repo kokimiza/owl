@@ -297,6 +297,7 @@
 | E-STO-006 | ManifestMismatch（更新拒否） | FR-VER-006, CHK-INT-04 |
 | E-STO-006 | ValueMissing（抹消を宣言していない値の欠落。更新拒否） | 9.15.3, CHK-INT-04 |
 | E-STO-007 | RestoreTargetNotEmpty | NFR-BKP-005 |
+| E-STO-008 | TooLargeToSync（暗号化した後の大きさが、他の端末へ送れる上限を超える） | 9.11.5 |
 | E-CRY-001 | KeyStoreUnavailable | 9.8.2 |
 | E-CRY-002 | KeyNotFound（鍵の版がない。鍵の更新の Tx だけが届き、新しい鍵がまだない間の記録の拒否を含む） | 9.8 |
 | E-CRY-003 | DecryptFailed | NFR-SEC-016 |

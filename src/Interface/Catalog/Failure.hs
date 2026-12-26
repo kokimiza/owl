@@ -72,6 +72,9 @@ data FailureMessage
     | StaleMessage
     | ReopenToSeeLatest
     | AlreadyStoredMessage
+    | -- | 大きさ・上限（MB。端数は切り上げ・切り捨て）
+      TooLargeRecord Int Int
+    | SplitRecord
     | UnlockHint
     | CorruptFile Text
     | NewerFormat Text Int
@@ -119,6 +122,8 @@ failureText lang = \case
     StaleMessage -> staleMessage loc
     ReopenToSeeLatest -> reopenToSeeLatest loc
     AlreadyStoredMessage -> alreadyStoredMessage loc
+    TooLargeRecord size limit -> tooLargeRecord loc limit size
+    SplitRecord -> splitRecord loc
     UnlockHint -> unlockHint loc
     CorruptFile path -> corruptFile loc path
     NewerFormat path n -> newerFormat loc path n

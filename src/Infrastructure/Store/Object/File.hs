@@ -3,6 +3,7 @@ module Infrastructure.Store.Object.File
     ( objectPath
     , objectCandidates
     , objectFiles
+    , maxObjectBytes
     )
 where
 
@@ -15,6 +16,15 @@ import System.FilePath (dropExtension, takeExtension, (</>))
 import Data.UUID.Types qualified as UUID
 
 import Infrastructure.Store.Layout (objectsDir)
+
+
+{- | 保存オブジェクトの大きさの上限（暗号化した後のバイト数）。
+
+hushway と IPC が一つのメッセージで運べる 16 MiB から、包む分（名前・ハッシュ・送り手。100 バイト程度）の余裕を引いた値。
+これより大きいものは他の端末へ送れず、その後の記録も相手で親を待ち続けるので、作らない（9.11.5）。
+-}
+maxObjectBytes :: Int
+maxObjectBytes = 16 * 1024 * 1024 - 1024
 
 
 -- | @store/objects/<先頭2文字>/<object-id>.owl@

@@ -3,6 +3,7 @@ module Infrastructure.Store.Object
     ( objectPath
     , objectCandidates
     , objectFiles
+    , maxObjectBytes
     , encodeObject
     , sealVerified
     , VerifiedObject

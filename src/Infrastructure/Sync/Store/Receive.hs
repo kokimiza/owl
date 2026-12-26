@@ -16,7 +16,12 @@ import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.IdGen (generateId)
 import Infrastructure.Store.Identity (loadIdentity)
 import Infrastructure.Store.Layout (StoreError (..), readStrict)
-import Infrastructure.Store.Object (verifiedBodyBytes, verifiedKind, verifyObject)
+import Infrastructure.Store.Object
+    ( maxObjectBytes
+    , verifiedBodyBytes
+    , verifiedKind
+    , verifyObject
+    )
 import Infrastructure.Sync.Store.Inventory
 import Infrastructure.Sync.Store.Promote
 import Infrastructure.Sync.Store.Quarantine

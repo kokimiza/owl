@@ -358,6 +358,7 @@ ruleCodes =
         , ("WriteFailed", ("E-STO-005", "NFR-REL-002"))
         , ("ManifestMismatch", ("E-STO-006", "FR-VER-006, CHK-INT-04"))
         , ("RestoreTargetNotEmpty", ("E-STO-007", "NFR-BKP-005"))
+        , ("TooLargeToSync", ("E-STO-008", "9.11.5"))
         , ("KeyStoreUnavailable", ("E-CRY-001", "9.8.2"))
         , ("KeyNotFound", ("E-CRY-002", "9.8"))
         , ("DecryptFailed", ("E-CRY-003", "NFR-SEC-016"))

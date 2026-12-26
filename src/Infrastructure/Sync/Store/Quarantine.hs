@@ -9,7 +9,6 @@ module Infrastructure.Sync.Store.Quarantine
     , quarantinePath
     , quarantineMetaPath
     , attestationPath
-    , maxObjectBytes
     , storeQuarantined
     , writeMeta
     , listQuarantine
@@ -106,10 +105,6 @@ quarantineMetaPath root objectId = quarantineDir root </> (UUID.toString objectI
 
 attestationPath :: FilePath -> UUID -> FilePath
 attestationPath root objectId = attestationsDir root </> (UUID.toString objectId <> ".owl")
-
-
-maxObjectBytes :: Int
-maxObjectBytes = 16 * 1024 * 1024
 
 
 storeQuarantined :: FilePath -> UUID -> UUID -> ByteString -> Maybe QuarantineReason -> IO ()

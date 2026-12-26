@@ -142,10 +142,13 @@ presentFailure lang labels =
             BookPreservationError e@(Preservation.UnknownCondition c) -> unknownConditionExplanation lang (ruleName e) c
             other -> masterExplanation lang labels (ruleName other) other
         journal = journalExplanation lang labels
+        -- 上限を超えたことが伝わるよう、大きさは切り上げる
+        megabytes bytes = (bytes + 1024 * 1024 - 1) `div` (1024 * 1024)
         notSaved = \case
             Locked _ _ -> [say LockedMessage, say UnlockHint]
             Stale _ _ -> [say StaleMessage, say ReopenToSeeLatest]
             AlreadyStored _ -> [say AlreadyStoredMessage]
+            TooLargeToSync size limit -> [say (TooLargeRecord (megabytes size) (megabytes limit)), say SplitRecord]
             Unreadable path _ -> [say (CorruptFile (T.pack path)), say RestoreFromBackup]
             KeyAbsent path -> [say (KeyMissing (T.pack path)), say KeyMissingHint]
             UnsupportedFormat path n -> [say (NewerFormat (T.pack path) n)]

@@ -127,5 +127,15 @@
   },
   "unapprovedMessage": {
     "text": "[E-ACT-002] 本人確認が完了しなかったので、何も変更していません。本人確認を省いて確定することはしません。"
+  },
+  "tooLargeRecord": {
+    "$params": {
+      "limit": "Int",
+      "size": "Int"
+    },
+    "text": "保存しませんでした。この記録は約 {size} MB になり、上限の {limit} MB を超えるので、他の端末へ送れません（E-STO-008）。"
+  },
+  "splitRecord": {
+    "text": "一度に記録する明細や取引の数を減らし、分けて記録してください。"
   }
 }
