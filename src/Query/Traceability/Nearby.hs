@@ -112,8 +112,10 @@ findNearby state query lost = go (max 1 (graphDepth query)) (Nearby root Set.emp
                     (next `Set.difference` nearbyReached nearby)
             where
                 frontier = Set.filter (passesThrough query) arrived
-                -- 前の段につながる関係は、もう残してある
-                isNew edge = touches frontier edge && not (touches (nearbyExpanded nearby) edge)
+                -- 前の段から通れる関係は、もう残してある
+                isNew edge = leaves frontier edge && not (leaves (nearbyExpanded nearby) edge)
+                leaves refs edge =
+                    any (\ref -> ref `Set.member` refs && leavesBy query ref edge) [edgeFrom edge, edgeTo edge]
                 current = select isNew
                 currentKeys = Set.fromList (map edgeKey current)
                 found =

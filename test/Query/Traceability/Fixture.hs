@@ -2,6 +2,7 @@
 module Query.Traceability.Fixture
     ( fst3
     , scenario
+    , reportedHistory
     , projectionOf
     , treeNodes
     , seenAbove
@@ -19,7 +20,7 @@ module Query.Traceability.Fixture
     )
 where
 
-import Data.Foldable (toList)
+import Data.Foldable (for_, toList)
 import Data.Function (on)
 import Data.IORef (newIORef, readIORef, writeIORef)
 import Data.List (sort)
@@ -30,10 +31,15 @@ import Test.QuickCheck
 
 import Application.Command.Book.CreateBook (createBook)
 import Application.Command.Clearing.RecordClearing (recordClearing)
+import Application.Command.Reporting.FinalizeReport (finalizeReport)
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Application.Port.Clearing.RecordClearing
     ( AllocationRequest (..)
     , ClearingRequest (..)
+    )
+import Application.Port.Reporting.FinalizeReport
+    ( FinalizeReportRequest (..)
+    , ReportRangeRequest (..)
     )
 import Application.Port.Resolve.Reference (resolveEntry)
 import Application.Port.Transaction.RecordTransaction (RecordTransactionResponse (..))
@@ -61,6 +67,7 @@ import Domain.Book
     )
 import Domain.Event (DomainEvent (..))
 import Domain.Ledger.Journal (EntryId)
+import Domain.Reporting (ReportBasis (PostedOnly))
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
 import Query.Traceability
@@ -77,6 +84,20 @@ import Support.Fixtures qualified as Fixtures
 
 fst3 :: (a, b, c) -> a
 fst3 (a, _, _) = a
+
+
+-- | 購入 2 件・支払の後に、小計のある報告書（貸借対照表）と試算表を確定した履歴。
+reportedHistory :: IO History
+reportedHistory = recording \r -> do
+    _ <- commit r "create book" \e s -> createBook e s createRequest
+    for_ [purchase, payment, purchase] \request ->
+        commit r "record" \e s -> recordTransaction e s request
+    for_ [Report.BalanceSheet, Report.TrialBalance] \kind ->
+        commit r "finalize" \e s ->
+            finalizeReport
+                e
+                s
+                (FinalizeReportRequest kind (AsOf (fromGregorian 2027 12 31)) PostedOnly Nothing [] Nothing)
 
 
 -- | 購入（未払金 100,000）→ 一部支払（60,000）→ 消込（60,000）の履歴。

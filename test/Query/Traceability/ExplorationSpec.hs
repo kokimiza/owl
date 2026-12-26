@@ -1,7 +1,9 @@
 -- | 起点・方向・範囲・省略（FR-GRP-003〜009）のテスト。
 module Query.Traceability.ExplorationSpec (spec) where
 
+import Data.Foldable (for_)
 import Data.Maybe (isJust)
+import Data.Traversable (for)
 import Test.Hspec
 
 import Data.Set qualified as Set
@@ -11,6 +13,7 @@ import Domain.Ledger.Journal (LineId (..), entryId, findPostedEntries)
 import Domain.Shared.Ref (EntityRef (..))
 import Query.Traceability
 import Query.Traceability.Fixture
+import Support.Fixtures (expectRight)
 import Support.History (History (..), richHistory)
 
 
@@ -67,6 +70,48 @@ spec = do
             -- 方針と科目は示される（空の集合で成功しない）
             map fst reachedMasters `shouldSatisfy` \kinds -> PolicyNode `elem` kinds && AccountNode `elem` kinds
             [kind | (kind, n) <- reachedMasters, n > 0] `shouldBe` []
+        it
+            "FR-TRC-011 FR-TRC-024 shows the report lines a journal contributes to, but not the other lines added up there"
+            $ do
+                history <- reportedHistory
+                projection <- projectionOf history
+                let
+                    entries = [entryId e | e <- findPostedEntries (bookLedger (historyState history))]
+                    figures = \case
+                        TraceNode summary children ->
+                            [ (edgeRelation edge, edgeFrom edge == summaryRef summary)
+                            | summaryKind summary == FigureNodeKind
+                            , (edge, _) <- children
+                            ]
+                                <> concatMap (figures . snd) children
+                        _ -> []
+                trees <- for entries \entry ->
+                    expectRight "the trace" (explore (defaultGraphQuery (EntityNode (RefJournal entry))) projection)
+                let
+                    below = concatMap figures trees
+                -- 表示行と、その上の小計・合計の行は示す（空の集合で成功しない）
+                below `shouldSatisfy` elem (BelongsTo, True)
+                -- 表示行の構成要素（明細・内訳の行）へは下らない
+                [relation | (relation, False) <- below] `shouldBe` []
+        it "FR-TRC-020 FR-TRC-023 walks from a report line, or a total above it, down to journals" $ do
+            history <- reportedHistory
+            projection <- projectionOf history
+            let
+                direct = Set.fromList [edgeTo e | e <- projectionEdges projection, edgeRelation e == ContributesTo]
+                totals =
+                    Set.fromList
+                        [ edgeTo e
+                        | e <- projectionEdges projection
+                        , edgeRelation e == BelongsTo
+                        , edgeFrom e `Set.member` direct
+                        , edgeTo e `Set.notMember` direct
+                        ]
+            Set.size direct `shouldSatisfy` (> 0)
+            Set.size totals `shouldSatisfy` (> 0)
+            for_ (Set.union direct totals) \figure -> do
+                tree <- expectRight "the trace" (explore (defaultGraphQuery figure) projection)
+                map summaryKind [s | TraceNode s _ <- flatten tree]
+                    `shouldSatisfy` \kinds -> all (`elem` kinds) [LineNode, JournalNode]
         it "a shared master as the root is walked, so the records that use it can be found" $ do
             history <- richHistory
             projection <- projectionOf history

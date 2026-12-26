@@ -9,6 +9,7 @@ module Query.Traceability.Explore
     , edgeVisibleAt
     , isEffectiveBy
     , passesThrough
+    , leavesBy
     , offers
     , displayOrder
     )
@@ -137,10 +138,21 @@ passesThrough :: GraphQuery -> NodeRef -> Bool
 passesThrough query ref = ref == graphRoot query || nodeKindOf ref `notElem` sharedMasterKinds
 
 
--- | @ref@ から、この関係で隣のノードへ進んでよいか（向き・関係の種類・ノードの種類・日付の範囲）。
+{- | @ref@ から、この関係を通って先へ進めるか。報告書の表示行から、その構成要素（合計された明細・内訳の行）へ下るのは、
+表示行を起点にしたときだけ。仕訳や証憑から来たときに下ると、同じ行に合計されただけの無関係な仕訳へ広がる（設計書 6.13.3）。
+-}
+leavesBy :: GraphQuery -> NodeRef -> Edge -> Bool
+leavesBy query ref edge =
+    edgeFrom edge == ref
+        || nodeKindOf ref /= FigureNodeKind
+        || nodeKindOf (graphRoot query) == FigureNodeKind
+
+
+-- | @ref@ から、この関係で隣のノードへ進んでよいか（通ってよい関係・向き・関係の種類・ノードの種類・日付の範囲）。
 offers :: GraphQuery -> NodeRef -> (Edge, NodeRef) -> Bool
 offers query ref (edge, neighbour) =
-    traversable
+    leavesBy query ref edge
+        && traversable
         && maybe True (Set.member (edgeRelation edge)) (graphRelations query)
         && maybe True (Set.member (nodeKindOf neighbour)) (graphEntityKinds query)
         && maybe True (\range -> maybe False (containsDay range) (edgeEffectiveOn edge)) (graphDateRange query)

@@ -135,10 +135,13 @@ someDay = (`addDays` fromGregorian 2027 1 1) <$> choose (-30, 400)
 
 spec :: Spec
 spec = describe "6.13.6 FR-TRC-011 1 件の照会" $ do
-    recorded <- runIO (traverse (fmap historyTxs) [fmap fst3 scenario, richHistory, closingHistory])
+    recorded <-
+        runIO
+            (traverse (fmap historyTxs) [fmap fst3 scenario, richHistory, closingHistory, reportedHistory])
 
     it "answers from every record of a book as exploring the whole projection does" $ do
-        histories <- traverse (fmap txsOf) [fmap fst3 scenario, richHistory, closingHistory]
+        histories <-
+            traverse (fmap txsOf) [fmap fst3 scenario, richHistory, closingHistory, reportedHistory]
         for_ histories \txs -> do
             (projection, state) <- expectRight "the projection" (wholeOf txs)
             length (rootsOf projection) `shouldSatisfy` (> 10)
