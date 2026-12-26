@@ -128,7 +128,11 @@ unreadableHistory = \case
 
 -- | 正本の Tx（ヘッダとイベント）。統合の判断（'Domain.Book.Merge'）に渡す。
 storedHistory :: StoredBook -> [(TxHeader, [DomainEvent])]
-storedHistory b = [(bodyHeader (stxBody t), bodyEvents (stxBody t)) | t <- Map.elems (storedTxs b)]
+storedHistory b =
+    [ (header, bodyEvents (stxBody t))
+    | header <- foldMap lineageOrder (storedLineage b)
+    , Just t <- [Map.lookup (txId header) (storedTxs b)]
+    ]
 
 
 -- | 抹消を宣言したのに、この端末のファイルにまだ残っている値。
