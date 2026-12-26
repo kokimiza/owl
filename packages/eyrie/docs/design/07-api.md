@@ -22,17 +22,26 @@ data Application permission event state violation = Application
 
 すべて純粋な関数で、どの入力にも値を返すこと（FR-EYR-065）。`step`には、3.7節の並べ替えの性質も求める。
 
+`mayControl`は、次の関数で権限の状態を読む。値の中身は公開しない。
+
+```haskell
+enrolmentOf      :: Principal -> Authority permission -> Maybe (Enrolment permission)
+everyEnrolment   :: Authority permission -> Map Principal (Enrolment permission)   -- 失効したものも含む
+activePrincipals :: Authority permission -> Map Principal (Set permission)         -- いま持つ権限
+```
+
 入出力を伴うものは、別に渡す。
 
 ```haskell
 data Custody = Custody
-    { recordKey  :: KeyVersion -> IO (Either KeyFailure (Maybe SecretKey))   -- 鍵がない／置き場を読めない
-    , currentKey :: IO (Either KeyFailure KeyVersion)
+    { recordKey  :: KeyName -> IO (Either KeyFailure (Maybe SecretKey))      -- 鍵がない／置き場を読めない
     , deviceKey  :: IO (Either KeyFailure SecretKey)                          -- 写しのため
     , signAs     :: SignedMessage -> IO (Either KeyFailure Signature)
     , lastSeen   :: Checkpoint                                                -- 外の控えの読み書き
     }
 ```
+
+書くときの鍵は、利用側に尋ねない。履歴から使える鍵の名前を求め（3.5節）、`recordKey`で引く。使える鍵がなければ`NoSafeKey`を、手元になければ、その名前を返す。
 
 `SecretKey`は`Show`を持たない。失敗の値に、鍵・本文・イベントの中身を入れない（FR-EYR-097）。
 
