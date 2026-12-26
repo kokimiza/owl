@@ -1,27 +1,25 @@
 # 7. API
 
-名前と型の案である。実装しながら変わりうるが、次の三つは変えない。純粋な計算と入出力を分けること、失敗を型で返すこと、開いた記録が値であること。
+7.1節から7.3節までのうち、「まだ作っていない」と書いたもの以外は、実装に合わせてある。次の三つは変えない。純粋な計算と入出力を分けること、失敗を型で返すこと、開いた記録が値であること。
 
 ## 7.1 利用側が渡すもの
 
 ```haskell
 data Application permission event state violation = Application
-    { rulesVersion  :: RulesVersion                 -- step や mayControl を変えたら上げる
-    , encodeEvent   :: event -> Typed Document      -- 型の名前と版を付ける
-    , decodeEvent   :: Typed Document -> Either Undecodable event
-    , fastCodec     :: Maybe (FastCodec event)      -- 写しを速く読む形（6.2）
-    , initialState  :: state
-    , step          :: Standpoint -> Commit event -> state -> Either violation state   -- 3.6
-    , controlOf     :: event -> Maybe (Control permission)
-    , mayControl    :: Authority permission -> Signed permission -> Control permission -> Bool
-    , chosen        :: Map Principal CommitId       -- 一度だけ使える主体が二度使われたとき、人が選んだ使用
-    , relies        :: Commit event -> Map Principal (Set permission)   -- 頼る主体（著者を含む）と、要る権限
-    , erases        :: event -> [ValueRef]               -- 抹消の宣言
-    , verify        :: PublicKey -> SignedMessage -> Signature -> Bool
+    { ruling         :: Rules permission (Entry event) state violation         -- 3章。step、mayControl、選択
+    , decodeEvent    :: Typed ValueRef -> Maybe event                          -- 知らない型・版なら Nothing
+    , controlOf      :: event -> Maybe (Control permission)
+    , reliesOn       :: Entry event -> Map Principal (Set permission)          -- 頼る主体（著者を含む）と、要る権限
+    , erases         :: event -> Set ValueRef                                  -- 抹消の宣言
+    , checkSignature :: event -> SignedMessage -> Signature -> Checked         -- 登録したイベントの公開鍵で確かめる
     }
 ```
 
-すべて純粋な関数で、どの入力にも値を返すこと（FR-EYR-065）。`step`には、3.7節の並べ替えの性質も求める。
+すべて純粋な関数で、どの入力にも値を返すこと（FR-EYR-065）。`step`には、3.7節の並べ替えの性質も求める。例外を投げたら、開くときは`CallbackThrew`、書くときは`CallbackRaised`を返し、何も書かない。ただし、状態の奥に遅延した例外までは捕まえられない。状態の欄は正格にする。
+
+`decodeEvent`は、抹消できる値を参照で受け取る。中身を渡さない理由は4.5節にある。イベントを書くときは、型の名前と版を付けた文書（`Draft`）を渡す。eyrieがそれを`decodeEvent`で読み直してから採否を決めるので、書いたものと読めるものが食い違わない。
+
+規則の版と、写しを速く読む形（`FastCodec`）は、写しと一緒に加える（まだ作っていない。E7）。
 
 `mayControl`は、次の関数で権限の状態を読む。値の中身は公開しない。
 
@@ -34,36 +32,43 @@ activePrincipals :: Authority permission -> Map Principal (Set permission)      
 入出力を伴うものは、別に渡す。
 
 ```haskell
-data Custody = Custody
-    { recordKey  :: KeyName -> IO (Either KeyFailure (Maybe SecretKey))      -- 鍵がない／置き場を読めない
-    , deviceKey  :: IO (Either KeyFailure SecretKey)                          -- 写しのため
-    , signAs     :: SignedMessage -> IO (Either KeyFailure Signature)
-    , lastSeen   :: Checkpoint                                                -- 外の控えの読み書き
-    }
+newtype Custody = Custody
+    { findKey :: KeyName -> IO (Either KeyFailure (Maybe RecordKey)) }        -- 置き場を読めない／鍵がない
+
+data Signer = Signer
+    { scheme :: Text
+    , sign   :: SignedMessage -> IO (Either KeyFailure ByteString) }
 ```
 
-書くときの鍵は、利用側に尋ねない。履歴から使える鍵の名前を求め（`safeKeys`、3.5節）、`recordKey`で引く。使える鍵がなければ`NoSafeKey`を、手元になければ、その名前を返す。
+端末の鍵（写しのため）と、外の控えの読み書きは、まだない（E6、E7）。
 
-`SecretKey`は`Show`を持たない。失敗の値に、鍵・本文・イベントの中身を入れない（FR-EYR-097）。
+書くときの鍵は、利用側に尋ねない。履歴から使える鍵の名前を求め（`safeKeys`、3.5節）、`findKey`で引く。使える鍵がなければ`NoSafeKey`を、手元になければ、その名前を`KeysMissing`で返す。
+
+`RecordKey`は`Show`を持たない。失敗の値に、鍵・本文・イベントの中身を入れない（FR-EYR-097）。
 
 ## 7.2 開いた記録
 
 ```haskell
-withRecord
-    :: Application permission event state violation
-    -> Custody -> Store -> Depth
-    -> (forall s. Record s permission event state violation -> IO a)
-    -> IO (Either OpenFailure a)
+openRecord   :: Application … -> Custody -> Store -> IO (Either OpenFailure (Done (Record …)))
+createRecord :: Application … -> Custody -> Store -> RecordName -> Int -> Signer -> Draft
+             -> IO (Either (AppendFailure …) (Done (Record …)))
+
+data Done a = Done { result :: a, warnings :: [Warning] }
+
+position   :: Record … -> Set CommitId                    -- 採用された先端
+calculated :: Record … -> Evaluation …                    -- reading、judgements、adoptedHeads、safeKeys などで読む
+entryOf    :: Record … -> CommitId -> Maybe (Entry event)
+troubles   :: Record … -> [Trouble]                       -- 使えないものと、その理由
+erasures   :: Record … -> Set ValueRef                    -- 効いている抹消の宣言
+notArrived :: Record … -> Set ValueRef                    -- 宣言がないのに、中身がない
+readValue  :: Record … -> ValueRef -> IO (Either ReadFailure Found)   -- Present / Erased / NotArrived
 ```
 
-`s`は記録ごとに違う型になる。ある記録の位置やコミットの参照を、別の記録に渡すと型が合わない（FR-EYR-094）。
+`readValue`は、宣言があれば、ファイルにまだ値が残っていても`Erased`を返す。
+
+記録ごとに型を分け、別の記録の参照を渡せないようにすること（`withRecord`、FR-EYR-094）と、確かめる深さの選択は、まだ作っていない（E7）。下の型の`s`は、その記録ごとの型である。
 
 ```haskell
-position   :: Record s … -> Position s
-reading    :: Record s … -> Reading s state violation
-judgements :: Record s … -> Map (CommitRef s) (Judgement s violation)
-health     :: Record s … -> Health            -- Sound / Damaged と、どの深さで確かめたか
-
 data Reading s state violation
     = Agreed (Position s) state
     | Conflicted (Conflict s state violation)  -- 合わない組、共通の祖先、分岐ごとの状態
@@ -85,32 +90,34 @@ data Judgement s violation
 ## 7.3 変える操作
 
 ```haskell
-append
-    :: Record s … -> CommitRef s -> Meta -> NonEmpty event
-    -> IO (Either (AppendFailure violation) (Appended s …))
-
-importCommits :: Record s … -> [Envelope] -> IO (Either ImportFailure (Imported s …))
-mergeHeads    :: Record s … -> IO (Either (MergeFailure s state violation) (Appended s …))
-resolve       :: Record s … -> Resolution s -> Meta -> IO (Either (AppendFailure violation) (Appended s …))
-pack          :: Record s … -> IO (Either StoreFailure (Record s …))
-finishErasure :: Record s … -> IO (Either StoreFailure (Record s …))
-endorse       :: Record s … -> CommitRef s -> Meta -> NonEmpty event -> IO …   -- 除外されたものを親にする
+append        :: Record … -> CommitId -> Principal -> Signer -> Draft
+              -> IO (Either (AppendFailure …) (Done (Record …)))
+isPackDue     :: Record … -> Bool
+pack          :: Record … -> IO (Either StoreFailure (Done (Record …)))
+finishErasure :: Record … -> IO (Done (Record …))
 ```
 
 - `append`は、根拠にした先端を引数に取る。採用された先端のどれかでなければならない。競合していても、一つの分岐に追記できる（FR-EYR-051）。
 - 返すのは新しい記録の値と、警告の一覧である。古い値も読める。古い値で追記すれば`HeadsMoved`になる（FR-EYR-095）。
-- `endorse`は`append`と別の名前にする。間違って裏書きしないためである（FR-EYR-103）。
+- 抹消は、宣言のイベントを`append`すれば続けて行う。`finishErasure`は、警告`ErasureUnfinished`が付いたときに、やり直すためのものである。
+- 取り込み、統合、解決、裏書き（`importCommits`、`mergeHeads`、`resolve`、`endorse`）は、まだ作っていない（E6）。`endorse`は`append`と別の名前にする。間違って裏書きしないためである（FR-EYR-103）。
 
-```haskell
-data AppendFailure violation
-    = HeadsMoved | NotAHead | Refused violation | NotPermitted | TooLarge Int Int
-    | RecordDamaged | Uncertain | KeyUnavailable KeyFailure | StoreFailed StoreFailure
-    | CallbackFailed
-```
+`AppendFailure`の主なものは次のとおりである。
 
-`CallbackFailed`は、利用側の関数が例外を投げたことを示す。何も書かない。非同期例外は、そのまま伝える（FR-EYR-066）。
+| 値 | 意味と、次にすること |
+|---|---|
+| `HeadsMoved` | ほかの書き手が進めた。開き直して、判断からやり直す |
+| `Unsound`、`FilesLost` | 使えないコミットがある、ファイルがなくなった。直すまで書けない |
+| `NotAdopted` | 規則が採用しない。採否の理由が付く |
+| `NoSafeKey`、`KeysMissing`、`KeysUnread` | 使ってよい鍵がない、持っていない、置き場を読めない |
+| `Uncertain` | 記録されたか確かめられない。開き直して確かめる |
+| `NotStored` | 保存先の失敗。何も記録していない |
+
+非同期例外は、そのまま伝える（FR-EYR-066）。
 
 ## 7.4 使う側から見た例
+
+E7までを作った後の形である。
 
 ```haskell
 withRecord ledger custody store Collated \record ->

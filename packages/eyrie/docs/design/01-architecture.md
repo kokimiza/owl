@@ -2,15 +2,16 @@
 
 ## 1.1 パッケージ
 
-`packages/eyrie/` に、一つのcabalパッケージとして置く。中を三つのライブラリに分ける。
+`packages/eyrie/` に、一つのcabalパッケージとして置く。中を四つのライブラリに分ける。
 
 | ライブラリ | 中身 | 依存 |
 |---|---|---|
-| `eyrie` | 公開API | 下の二つ |
+| `eyrie` | 公開APIと、開く・書く手順 | `eyrie:core`、`eyrie:store` |
 | `eyrie:core`（非公開） | 形式、採否、不足分の計算。純粋な関数だけ | `base`、`bytestring`、`containers`、`transformers`、`text`、`crypton`、`ram` |
-| `eyrie:testing`（公開） | メモリ内の保存先、障害の注入、履歴の生成器、性質を試す部品 | `eyrie`、`QuickCheck` |
+| `eyrie:store`（非公開） | 保存先の操作と、ローカルの実装。暗号文を置くだけで、中身は知らない | `eyrie:core`、`directory`、`filepath`、OSごとの`unix`か`Win32` |
+| `eyrie:testing`（公開） | 障害を起こせる模擬のディスク、履歴の生成器、性質を試す部品 | `eyrie`、`QuickCheck` |
 
-- `eyrie`が加える依存は、`directory`、`filepath`、`entropy`と、OSごとの`unix`か`Win32`だけである。
+- 乱数は、暗号に使う`crypton`の`getRandomBytes`から取る。
 - `aeson`、`uuid`、`time`、データベースのライブラリには依存しない。時刻は、利用側が付随情報として渡す。
 - OWLのパッケージには依存しない。会計の語が公開する名前にないことと合わせて、CIで検査する（FR-EYR-099）。
 - 形式の見本、CHANGELOG、ベンチは、このパッケージの中に置く。`haraglide`、`hasskey`と同じ持ち方である。
@@ -20,7 +21,18 @@
 ```
 Eyrie                    公開API
 Eyrie.Application        利用側が渡すもの（7章）
-Eyrie.Store              保存先の操作（六つ）と、ローカルファイルの実装
+Eyrie.Interpret          本文を、利用側のイベントと足跡に読む
+Eyrie.Survey             すべてのファイルを読む
+Eyrie.Envelopes          封筒を開ける
+Eyrie.Vouch              親から順に、署名を確かめて履歴に入れる
+Eyrie.Record             開いた記録の値
+Eyrie.Open  Eyrie.Append  Eyrie.Pack  Eyrie.Erase  Eyrie.Value
+                         開く、書く、まとめる、抹消する、値を読む
+
+store/
+  Eyrie.Store            保存先の操作とパス
+  Eyrie.Store.Files      書く手順。本物と模擬のディスクで共有する
+  Eyrie.Store.Local      ローカルのファイル
 
 core/
   Eyrie.Document         利用側とやり取りする値
@@ -41,13 +53,14 @@ core/
 
 testing/
   Eyrie.Testing.Bank      口座の応用
+  Eyrie.Testing.Passbook  口座の応用を、保存できる形にしたもの
+  Eyrie.Testing.Disk      障害を起こせるディスク
   Eyrie.Testing.Scenario  履歴の生成器
   Eyrie.Testing.Order     並べ方を試す部品（FR-EYR-118）
 
-io/
-  Eyrie.Open  Eyrie.Append  Eyrie.Import  Eyrie.Pack
-  Eyrie.Erase Eyrie.Copy    Eyrie.Witness
 ```
+
+取り込み・証言（E6）と写し（E7）のモジュールは、まだない。
 
 `core`は入出力を持たない（FR-EYR-096）。`core`の`build-depends`に`directory`などを入れないことで守る。
 
