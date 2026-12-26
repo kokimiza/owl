@@ -1,13 +1,17 @@
 -- | 受け取った Tx を正本に受け入れるかの判断（設計書 9.11.6）。
 module Domain.Book.AdmissionSpec (spec) where
 
+import Crypto.Error (CryptoFailable (..))
 import Data.Foldable (for_, toList)
 import Data.List (permutations)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (listToMaybe)
 import Data.Text (Text)
 import Data.Word (Word64)
 import Test.Hspec
 
+import Crypto.PubKey.Ed25519 qualified as Ed
+import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -32,13 +36,14 @@ import Domain.Membership
     , PeerId
     , mkMemberExchangeKey
     , mkMemberSigningKey
+    , ownerRecoveryMessage
     )
 import Domain.Redaction (RedactedValue (..), RedactionBasis (..), RedactionEvent (..))
 import Domain.Shared.Digest (TxDigest, sha256Text)
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id, Kind (KTx))
 import Support.AppFixtures (createRequest, dummyPeer, purchaseContent)
-import Support.Fixtures (assured, day, mkId, why)
+import Support.Fixtures (assured, day, expectJust, mkId, why)
 import Support.History
 
 
@@ -164,6 +169,46 @@ spec = describe "FR-DST-004 9.11.6 受け取った Tx の受け入れ" $ do
                 verdict = map snd . admitted [created b] . pure . mixed
             verdict (mkId 71) `shouldBe` [Left (AuthorRefused NotAMember)]
             verdict dummyPeer `shouldBe` [Right Admitted]
+    it
+        "9.8.5 lets only the recovered device itself write a recovery, and nothing else in the same record"
+        $ do
+            b <- books
+            root <- case Ed.secretKey (BS.replicate 32 3) of
+                CryptoPassed secret -> pure secret
+                CryptoFailed e -> fail (show e)
+            organization <-
+                expectJust
+                    "the organization"
+                    (listToMaybe [org | MembershipEvent (OrganizationCreated org _ _ _ _) <- snd (created b)])
+            let
+                (header, events) = second b
+                newcomer = mkId 71
+                signing = assured (mkMemberSigningKey (BS.replicate 32 41))
+                exchange = assured (mkMemberExchangeKey (BS.replicate 32 42))
+                signature epoch =
+                    BA.convert
+                        ( Ed.sign
+                            root
+                            (Ed.toPublic root)
+                            (ownerRecoveryMessage organization epoch newcomer signing exchange)
+                        )
+                recovery = MembershipEvent (OwnerRecovered newcomer signing exchange (signature (Epoch 1)))
+                forged = MembershipEvent (OwnerRecovered newcomer signing exchange (signature (Epoch 2)))
+                verdict author epoch es =
+                    map
+                        snd
+                        ( admitted
+                            [created b]
+                            [tx {receivedAuthored = (receivedAuthored tx) {authoredBy = author, authoredEpoch = epoch}}]
+                        )
+                    where
+                        tx = received (header, es)
+            verdict newcomer (Epoch 1) [recovery] `shouldBe` [Right Admitted]
+            verdict newcomer (Epoch 2) [recovery] `shouldBe` [Left (AuthorRefused EpochNotReached)]
+            verdict newcomer (Epoch 1) [forged] `shouldBe` [Left (AuthorRefused NotPermitted)]
+            verdict newcomer (Epoch 1) (recovery : events) `shouldBe` [Left (AuthorRefused NotAMember)]
+            verdict newcomer (Epoch 1) [recovery, recovery] `shouldBe` [Left (AuthorRefused NotAMember)]
+            verdict (mkId 72) (Epoch 1) [recovery] `shouldBe` [Left (AuthorRefused NotAMember)]
     describe "FR-MEM-003 並行する構成員の変更" $ do
         let
             second' = mkId 71 :: PeerId

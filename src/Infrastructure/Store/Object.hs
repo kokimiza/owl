@@ -25,23 +25,28 @@ module Infrastructure.Store.Object
     )
 where
 
+import Control.Monad (guard)
 import Crypto.Error (CryptoFailable (..))
 import Data.Aeson (Value)
 import Data.Bifunctor (first)
 import Data.ByteArray (ScrubbedBytes)
 import Data.ByteString (ByteString)
-import Data.Maybe (isNothing)
+import Data.Maybe (isNothing, listToMaybe)
 import Data.Set (Set)
 import Data.Text (Text)
 import Data.UUID.Types (UUID)
 import Data.Word (Word32)
 
 import Crypto.PubKey.Ed25519 qualified as Ed
+import Data.ByteArray qualified as BA
 import Data.ByteString.Lazy qualified as LBS
 
 import Domain.Book (BookId)
+import Domain.Event (DomainEvent (..))
+import Domain.Membership (MembershipEvent (..), memberSigningKeyBytes)
 import Domain.Shared.Digest (ObjectHash, sha256)
 import Domain.Shared.Id (Id (..))
+import Infrastructure.Codec (TxBody (..), decodeTxBody)
 import Infrastructure.Codec.Redactable
     ( FilledBody (..)
     , SealedBody (..)
@@ -179,16 +184,19 @@ verifyObject keys peer (Id repository) expected bytes = case Envelope.inspectEnv
             case dek >>= (\k -> Envelope.openInspected repository expected k inspected) of
                 Left e -> pure (Left e)
                 Right (Envelope.UnsignedObject contents) -> pure (verified contents)
-                Right (Envelope.SignedObject author epoch _ verify) -> do
+                Right (Envelope.SignedObject author epoch contents verify) -> do
                     -- ピンは端末の登録時の Epoch に置く。Epoch が進んだ後の Tx は、
                     -- その Epoch 以下で最も新しいピンで確かめる（新しい鍵で戻った端末の
                     -- 古い Tx が、新しい鍵では検証できないようにするため）。
                     pinned <- pinnedSigner keys repository peer author epoch
-                    pure do
-                        key <- pinned
-                        case Ed.publicKey key of
+                    let
+                        verifiedWith key = case Ed.publicKey key of
                             CryptoFailed _ -> Left (SignatureRejected "登録された公開鍵が不正")
                             CryptoPassed public -> verify public >>= verified
+                    pure case (pinned >>= verifiedWith, introducedSigner author contents) of
+                        (Left KeyNotHeld, Just key) -> verifiedWith key
+                        (Left (SignatureRejected _), Just key) -> verifiedWith key
+                        (result, _) -> result
     where
         verified = verifiedFrom (Attestation (sha256 bytes))
 
@@ -241,6 +249,27 @@ verifiedFrom attestation contents = do
             , verifiedErased = filledErased filled
             , verifiedAttestation = attestation
             }
+
+
+{- | 復旧の記録が運ぶ、書いた端末自身の公開鍵（9.8.5）。その端末は、この記録で初めて構成員になるので、鍵がまだ登録されていない。
+
+ここで確かめられるのは、記録にある鍵で署名されたことだけである。その鍵を Organization Root 鍵が認めたことは、正本に入れるときと
+帳簿を開くときに 'Domain.Book.AuthoredTx.isMembershipAuthorized' が確かめる。
+-}
+introducedSigner :: UUID -> Envelope.Contents -> Maybe ScrubbedBytes
+introducedSigner author contents = do
+    guard (Envelope.contentsKind contents == "Tx")
+    filled <-
+        rightToMaybe
+            (fillBody (SealedBody (Envelope.contentsBody contents) (Envelope.contentsValues contents)))
+    tx <- rightToMaybe (decodeTxBody (filledBody filled))
+    listToMaybe
+        [ BA.convert (memberSigningKeyBytes key)
+        | MembershipEvent (OwnerRecovered (Id peer) key _ _) <- bodyEvents tx
+        , peer == author
+        ]
+    where
+        rightToMaybe = either (const Nothing) Just
 
 
 pinnedSigner

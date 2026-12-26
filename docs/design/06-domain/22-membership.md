@@ -23,7 +23,7 @@ data Member = Member                          -- 子
 - Epoch は組織の作成時に 1 で、構成員の変更を記録した Tx の次の Epoch から変更が効く（変更の Tx 自体は変更前の Epoch で作る）。Epoch は Tx の署名対象に含める（9.3）。受信した Tx の正当性は「Tx を作った時点の Epoch で、その端末が有効だったか」で判定する。
 - 権限は役割から導く。`Owner` は `WriteAccounting`・`ManageMembership`・`RetrieveEvidence` のすべて、`Bookkeeper` は `WriteAccounting` と `RetrieveEvidence`、`Viewer` は `RetrieveEvidence` だけを持つ。
 - 失効した端末の記録は消さない。再登録（MB3）は新しい署名鍵と鍵交換鍵で行い、古い Epoch の記録は古い鍵で判定できるよう、端末ごとの登録の区間をすべて残す。署名鍵・鍵交換鍵の再利用は、同じ端末でも他の端末でも拒否する。
-- `OrganizationCreated` は Organization Root 鍵の公開鍵を記録する。Root 鍵の署名による復旧（`RecoverOwner`）は、新しい Owner を登録し、それまで有効だった他の端末をすべて失効させる（Root 鍵の保持が最終の権限であり、全端末を失った場合の手順であるため。9.8.5）。
+- `OrganizationCreated` は Organization Root 鍵の公開鍵を記録する。Root 鍵の署名による復旧（`RecoverOwner`）は、新しい Owner を登録し、それまで有効だった他の端末をすべて失効させる（Root 鍵の保持が最終の権限であり、全端末を失った場合の手順であるため。9.8.5）。新しい Owner の端末は、書いた時点ではまだ構成員でないので、受け取る側はこの Tx に限って構成員であることを求めず、Root 鍵の署名で権限を確かめる。認めるのは、復旧で登録される端末自身が署名し、復旧とパスキーの作り直しだけを含む Tx である。Root 鍵の署名は届いた Tx から写せるので、別の端末が使ったものや、ほかの記録を混ぜたものは受け入れない。
 
 ## 6.22.2. 失効の判定
 

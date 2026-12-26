@@ -27,7 +27,7 @@ import Application.Port.Fact.RecordFact
 import Domain.Book (bookMembership)
 import Domain.Book.Merge (quietRoundsFor)
 import Domain.Fact (InitialFactStatus (..))
-import Domain.Membership (MemberRole (..))
+import Domain.Membership (MemberRole (..), currentMember)
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.Reason (Reason, mkReason)
@@ -153,6 +153,31 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
                     (take 1 (openedTips mine))
             resolved `shouldBe` [Left (ResolveNotSaved (StoreFailed RenewedKeyNotArrived))]
             tipsOf second `shouldReturn` branches
+    it "9.8.5 FR-MEM-003 takes in the recovery written by a device that was not a member until then" $
+        withThree \code owner second third -> do
+            deliver id owner second
+            replacement <- newDevice (deviceRoot owner <> "-replacement")
+            copyDirectory (deviceRoot owner) (deviceRoot replacement)
+            recovering <-
+                openForRecovery
+                    (deviceKeys replacement)
+                    (devicePeer replacement)
+                    (declaredUser "owner")
+                    (deviceRoot replacement)
+                    code
+                    >>= accepted
+            _ <- recoverOwnership recovering code Nothing >>= accepted
+            deliver id replacement second
+            membership <- bookMembership . openedState <$> open second
+            [ isJust (currentMember (Id (devicePeer d)) membership)
+              | d <- [replacement, owner, second, third]
+              ]
+                `shouldBe` [True, False, False, False]
+            -- 復旧の後に加わった端末も、復旧の記録を読み、書いたものを渡せる
+            newcomer <- join replacement (deviceRoot owner <> "-newcomer")
+            record newcomer
+            deliver id newcomer replacement
+            replacement `hasEverythingOf` newcomer
     it "FR-DST-006 FR-DST-010 converges when the devices first merged different pairs of branches" $
         withThree \_ owner second third -> do
             deliver id owner second

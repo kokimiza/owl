@@ -13,6 +13,7 @@ where
 import Control.Monad (unless)
 import Data.Set (Set)
 
+import Domain.Actor.Registry (ActorEvent (..))
 import Domain.Book.Transaction (TxHeader (..), TxLink (..))
 import Domain.Event (DomainEvent (..))
 import Domain.Membership
@@ -60,12 +61,31 @@ judgeAuthor membership peer epoch
 judgeAuthorship :: MembershipState -> AuthoredTx -> Either AuthorRefusal ()
 judgeAuthorship membership tx = case txLink (authoredHeader tx) of
     Merges _ _ -> Right ()
+    _ | isRecovery tx -> unless (authoredEpoch tx <= membershipEpoch membership) (Left EpochNotReached)
     _ -> do
         judgeAuthor membership (authoredBy tx) (authoredEpoch tx)
         unless (null (membershipOrganization membership) || isPermitted) (Left NotPermitted)
     where
         isPermitted = all isHeld (requiredPermissions tx)
         isHeld permission = hasPermissionAt (authoredBy tx) permission (authoredEpoch tx) membership
+
+
+{- | Organization Root 鍵による復旧だけの記録か。新しい Owner の端末は、この記録で初めて構成員になるので、書いた時点では構成員でない。
+権限は Root 鍵の署名で示し、'isMembershipAuthorized' が確かめる。
+
+書いた端末が、復旧で登録される端末でなければならない。Root 鍵の署名は記録から写せるので、ほかの端末が使うと、自分のパスキーで
+利用者を作り直せる。同じ記録に入れてよいのは、パスキーの作り直しだけ（6.25.8）。
+-}
+isRecovery :: AuthoredTx -> Bool
+isRecovery tx = case [peer | MembershipEvent (OwnerRecovered peer _ _ _) <- authoredEvents tx] of
+    [peer] -> peer == authoredBy tx && all isPartOfRecovery (authoredEvents tx)
+    _ -> False
+    where
+        isPartOfRecovery = \case
+            MembershipEvent OwnerRecovered {} -> True
+            ActorEvent (ActorCredentialsReset _ _) -> True
+            ActorEvent (CredentialAdded _ _) -> True
+            _ -> False
 
 
 {- | この Tx を記録するのに要る権限。Membership だけを変える Tx は、記帳ではなく構成員の管理とみなす。

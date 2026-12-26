@@ -67,7 +67,7 @@ engine：Quarantine に置く → owl serve：検証（9.11.6）→ 合格した
 | 組織・帳簿 | 追加認証データの帳簿 ID、平文の組織 ID・帳簿 ID | `ForeignRepository` |
 | 復号 | 持っている鍵の版で復号できる | `Undecryptable`（鍵の版が未着か、鍵の置き場を一時的に読めないなら `AwaitingKey` で待つ） |
 | 正規化 | 再正規化して元の表現と一致する | `NonCanonical` |
-| 署名 | 署名者の公開鍵で検証できる | `InvalidSignature` |
+| 署名 | 署名者の公開鍵で検証できる。復旧の Tx（9.8.5）だけは、登録された鍵がなければ、Tx が運ぶ新しい Owner の公開鍵で検証する | `InvalidSignature` |
 | Membership | 祖先だけを再生した Membership で、Tx の Epoch に署名者が有効・権限を持つ。失効した端末の失効前の Epoch の Tx と、役割を下げられた端末の、取り上げた権限が要る Tx は、失効・引き下げの Tx か他の有効な端末の Tx の祖先にあるときだけ受け入れる。端末の権限を取り上げるだけの Tx は境界の外でも受け入れる（裏書きは同じ受信でそろった Tx も数える。6.22.2） | `RevokedPeer` / `Unauthorized` |
 | 承認 | `Approved` の承認が Tx の Epoch で有効な利用者とパスキーで検証できる。`SignedIn` のセッションが同じ端末の祖先にあり、終わっておらず期限内で、その証拠が検証できる。パスキーを足す Tx は、足すパスキーごとの所有の証明が同じ Tx の公開鍵で検証でき、権限（承認・招待・Organization Root 鍵の署名）を別に持つ。本人確認を求める方針のとき、6.25.5 の操作が求める役割の承認を持つ（6.25.3, 6.25.4） | `ApprovalInvalid` / `SessionInvalid` / `CredentialProofInvalid` / `ApprovalRequired` |
 | スキーマ | イベントの種類と版を復号できる、識別子の形式 | `SchemaViolation` |
