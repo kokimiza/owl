@@ -10,7 +10,6 @@ where
 import Control.Monad (guard, join, unless)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (..), runExceptT)
-import Data.ByteString (ByteString)
 import Data.IntSet (IntSet)
 import Data.Map.Strict (Map)
 import Data.Set (Set)
@@ -24,7 +23,6 @@ import Data.Set qualified as Set
 import Eyrie.Commit
 import Eyrie.Envelopes
 import Eyrie.Format.Commit
-import Eyrie.Format.Envelope
 import Eyrie.Interpret
 import Eyrie.Name
 import Eyrie.Record
@@ -102,20 +100,13 @@ eraseIn r ring w wanted path =
         targets :: Set Name
         targets = Set.fromList [named k | k <- Map.elems (Map.restrictKeys (kept r) (Map.keysSet wanted))]
 
-        -- 値が残っていないと確かめたコミットと、置き換える封筒
-        without :: ByteString -> IO (Maybe CommitId, ByteString)
-        without envelope
-            | either (const False) ((`Set.member` targets) . headerName) (readHeader envelope) =
-                openOne ring (label r) envelope >>= \case
-                    Right (Opened key commit) -> do
-                        let
-                            here = identityOf commit
-                            numbers = IntSet.intersection (valuesHeld (bodyOf commit)) (Map.findWithDefault IntSet.empty here wanted)
-                            emptied = withoutValues (Set.fromDistinctAscList (IntSet.toAscList numbers)) commit
-                        if IntSet.null numbers
-                            then pure (Just here, envelope)
-                            else
-                                either (const (Nothing, envelope)) (Just here,) . (\nonce -> sealCommit key nonce emptied)
-                                    <$> fresh 24 mkNonce
-                    _ -> pure (Nothing, envelope)
-            | otherwise = pure (Nothing, envelope)
+        without = resealed ring (label r) (`Set.member` targets) \commit ->
+            let
+                numbers =
+                    IntSet.intersection
+                        (valuesHeld (bodyOf commit))
+                        (Map.findWithDefault IntSet.empty (identityOf commit) wanted)
+            in
+                if IntSet.null numbers
+                    then Nothing
+                    else Just (withoutValues (Set.fromDistinctAscList (IntSet.toAscList numbers)) commit)

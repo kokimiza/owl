@@ -4,6 +4,7 @@ module Eyrie.Record
     , Kept (..)
     , Held (..)
     , Need (..)
+    , stillNeeding
     , Trouble (..)
     , Done (..)
     , Warning (..)
@@ -17,8 +18,10 @@ module Eyrie.Record
     , declared
     , declaredBy
     , owed
+    , erasedNumbers
     , notArrived
     , entryOf
+    , everyKept
     , lookupEntry
     , methods
     )
@@ -95,6 +98,7 @@ data Held = Held {
     , need :: Need
     , heldSize :: Int
     }
+    deriving stock (Eq, Show)
 
 
 data Need
@@ -104,6 +108,13 @@ data Need
     | -- | 新しい版のeyrieか利用側が要る。開き直したときに試す
       Upgrade
     deriving stock (Eq, Show)
+
+
+-- | 届いた親は、待つものから除く。
+stillNeeding :: (CommitId -> Bool) -> Held -> Held
+stillNeeding isHere' held = case need held of
+    Parents parents -> held {need = Parents (Set.filter (not . isHere') parents)}
+    _ -> held
 
 
 -- | 使えなかったもの。一つでもあれば、読めても書けない（FR-EYR-101）。
@@ -136,6 +147,8 @@ data Warning
       -}
       ErasureUnfinished (Maybe StoreFailure)
     | PackingUnfinished StoreFailure
+    | -- | 保留か隔離に置けなかった、または片付けられなかった。履歴には関わらない
+      AsideUnwritten StoreFailure
     | LabelUnwritten StoreFailure
     | -- | 前の書き手が途中で止まった跡を、片付けられなかった
       LeftUnsettled StoreFailure
@@ -209,6 +222,11 @@ troubles r =
         out = Set.fromList [identity f | (f, _) <- unread r]
 
 
+-- | 採否を決められないものも含む、履歴のすべて。
+everyKept :: Record permission event state violation -> Map CommitId (Kept event)
+everyKept r = Map.union (kept r) (Map.fromList [(identity f, k) | (f, k) <- unread r])
+
+
 lookupEntry :: Map CommitId (Kept event) -> CommitId -> Maybe (Entry event)
 lookupEntry known i = Map.lookup i known >>= told
 
@@ -233,14 +251,15 @@ declaredBy :: Application permission event state violation -> Entry event -> Set
 declaredBy app = foldMap (erases app) . spoken
 
 
+erasedNumbers :: Set ValueRef -> Map CommitId IntSet
+erasedNumbers refs =
+    Map.fromListWith IntSet.union [(valueIn v, IntSet.singleton (valueNumber v)) | v <- Set.toList refs]
+
+
 -- | 宣言があるのに、まだファイルに残っている値。
 owed :: Record permission event state violation -> Map CommitId IntSet
-owed r = Map.filter (not . IntSet.null) (Map.intersectionWith still (kept r) wanted)
+owed r = Map.filter (not . IntSet.null) (Map.intersectionWith still (kept r) (erasedNumbers (erasures r)))
     where
-        wanted =
-            Map.fromListWith
-                IntSet.union
-                [(valueIn v, IntSet.singleton (valueNumber v)) | v <- Set.toList (erasures r)]
         still k numbers = IntSet.intersection numbers (IntSet.unions (Map.elems (copies k)))
 
 

@@ -110,6 +110,21 @@ module Eyrie
     , Fault (..)
     , Rejection (..)
 
+      -- * 端末の間でやり取りする
+    , summary
+    , lackedBy
+    , envelopesFor
+    , Batch (..)
+    , OfferFailure (..)
+    , importCommits
+    , Imported (..)
+    , ImportFailure (..)
+    , TurnedAway (..)
+    , waiting
+    , Held (..)
+    , Need (..)
+    , equivocal
+
       -- * まとめる、抹消する
     , pack
     , isPackDue
@@ -140,17 +155,21 @@ import Eyrie.Format.Commit hiding (Commit)
 import Eyrie.Format.Envelope
 import Eyrie.Format.Signature
 import Eyrie.History
+import Eyrie.Import
 import Eyrie.Interpret
 import Eyrie.Judge
 import Eyrie.Judge.Authority
 import Eyrie.Judge.Judgement
 import Eyrie.Name
+import Eyrie.Offer
 import Eyrie.Open
 import Eyrie.Pack
 import Eyrie.Record
+import Eyrie.Settle
 import Eyrie.Store
 import Eyrie.Store.Local
 import Eyrie.Value
+import Eyrie.Weigh
 
 
 -- | 新しい記録の名前。推測できない乱数で作る。

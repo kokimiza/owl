@@ -1,6 +1,6 @@
 {- | 二台の端末で、書く・抹消する・まとめる・ファイルを渡す・電源を落とす、をランダムに混ぜる（NFR-EYR-011）。
 
-渡すのはファイルそのもので、取り込みの検査は通らない。どの並びでも、開いた値と、開き直した値は一致する。
+渡し方は、ファイルをそのまま写すのと、取り込むのと、二通りある。どの並びでも、開いた値と、開き直した値は一致する。
 -}
 module DevicesSpec (spec) where
 
@@ -21,6 +21,7 @@ import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
 import Passbooks
+import Sharing
 
 
 data Step
@@ -28,6 +29,8 @@ data Step
     | Pack
     | -- | もう一台から、ファイルを写す
       Fetch
+    | -- | もう一台から、足りないものを取り込む
+      Receive
     | -- | 何番目の操作の後で、電源が落ちる
       Crash Int Said
     deriving stock Show
@@ -40,17 +43,21 @@ data Said
     | Jot Int
     | -- | 何番目のメモを消すか
       Forget Int
+    | -- | もう一つの端末が書く
+      ByDeputy Int
+    | Dismiss
     deriving stock Show
 
 
 steps :: Gen [(Bool, Step)]
-steps = resize 25 (listOf1 ((,) <$> arbitrary <*> step'))
+steps = resize 35 (listOf1 ((,) <$> arbitrary <*> step'))
     where
         step' =
             frequency
                 [ (8, Say <$> chooseInt (0, 3) <*> spoken')
                 , (2, pure Pack)
-                , (4, pure Fetch)
+                , (3, pure Fetch)
+                , (3, pure Receive)
                 , (2, Crash <$> chooseInt (0, 40) <*> spoken')
                 ]
         spoken' =
@@ -60,6 +67,8 @@ steps = resize 25 (listOf1 ((,) <$> arbitrary <*> step'))
                 , (1, Label' <$> chooseInt (1, 3))
                 , (4, Jot <$> chooseInt (0, 999))
                 , (3, Forget <$> chooseInt (0, 5))
+                , (7, ByDeputy <$> chooseInt (1, 50))
+                , (4, pure Dismiss)
                 ]
 
 
@@ -97,16 +106,69 @@ spec = describe "二台の端末" do
             fmap Right (Present <$> Map.withoutKeys (jotted end) gone) `shouldBe` read'
             pure
                 ( cover 40 (Set.size (position one) > 1) "分岐がある"
-                    . cover 5 (isConflicted one) "競合がある"
-                    . cover 20 (not (Set.null gone)) "抹消がある"
+                    . cover 1 (isConflicted one) "競合がある"
+                    . cover 10 (not (Set.null gone)) "抹消がある"
+                    . cover 6 (any isBeyond (judgements (calculated one))) "境界の外の記録がある"
                     . cover 20 (any (isPack . fst) (Map.toList (filesOf oneDisk))) "まとめたファイルがある"
                     $ Set.size known > 0
                 )
+
+    it "FR-EYR-045 FR-EYR-056 届く順・まとまり・重なりによらず、同じ答えになる" do
+        checkCoverage $ forAllShrink steps (shrinkList (const [])) \chosen' -> ioProperty do
+            (_, base) <- onDisk emptyDisk founded
+            end <- foldM act (World base base Map.empty) (zip [0 ..] chosen')
+            ((whole, envelopes), _) <- onDisk (copied (there end) (here end)) \store -> do
+                r <- opening store
+                (r,) <$> everythingFor r Set.empty
+            repeated <- generate (sublistOf envelopes)
+            mixed <- generate (shuffle (envelopes <> repeated))
+            parts <- generate (inParts mixed)
+            let
+                came = 1 < length parts
+            held' <- newIORef False
+            _ <- onDisk base \store -> do
+                r <- opening store
+                done <- foldM (takingPart held') r parts
+                answers done `shouldBe` answers whole
+                erasures done `shouldBe` erasures whole
+                troubles done `shouldBe` []
+                waiting done `shouldBe` Map.empty
+                agreed done store
+            waited <- readIORef held'
+            pure
+                ( cover 40 waited "親を待ったものがある"
+                    . cover 40 came "分けて届いた"
+                    . cover 6 (any isBeyond (judgements (calculated whole))) "境界の外の記録がある"
+                    . cover 10 (not (Set.null (erasures whole))) "抹消がある"
+                    $ True
+                )
     where
+        inParts = \case
+            [] -> pure []
+            es -> do
+                n <- chooseInt (1, length es)
+                (take n es :) <$> inParts (drop n es)
+        takingPart held' r part = do
+            got <- taking r part
+            if Map.null (waiting (recordNow got)) then pure () else writeIORef held' True
+            turnedAway got `shouldBe` []
+            pure (recordNow got)
         isConflicted r = case reading (calculated r) of
             Conflicted _ -> True
             Agreed _ _ -> False
+        isBeyond = \case
+            BeyondBoundary _ -> True
+            _ -> False
         isPack = T.isInfixOf "packs/" . T.pack
+
+
+-- | 手元の値と、開き直した値が一致する。
+agreed :: Passbook -> Store -> Expectation
+agreed r store = do
+    reopened <- opening store
+    answers reopened `shouldBe` answers r
+    erasures reopened `shouldBe` erasures r
+    notArrived reopened `shouldBe` notArrived r
 
 
 copied :: Disk -> Disk -> Disk
@@ -119,6 +181,19 @@ act w (at, (swapped, step')) = turned <$> go (turned w)
         turned v = if swapped then World (there v) (here v) (jotted v) else v
         go v = case step' of
             Fetch -> pure v {here = copied (there v) (here v)}
+            Receive -> do
+                (theirs, _) <- onDisk (there v) opening
+                (_, disk) <- onDisk (here v) \store -> do
+                    r <- opening store
+                    sent <- fst <$> onDisk (there v) (\other -> opening other >>= (`everythingFor` summary r))
+                    got <- taking r sent
+                    agreed (recordNow got) store
+                    -- 相手が持つものは、すべて持つ
+                    Map.keysSet (judgements (calculated theirs))
+                        `shouldSatisfy` (`Set.isSubsetOf` Map.keysSet (judgements (calculated (recordNow got))))
+                    turnedAway got `shouldBe` []
+                    waiting (recordNow got) `shouldBe` Map.empty
+                settled v disk
             Pack -> do
                 (_, disk) <- onDisk (here v) \store -> do
                     r <- opening store
@@ -157,14 +232,17 @@ saying at w n said' store = do
                     (banking (Deposit 0 0 1))
                     erasing
                     (foldr (const . Just) Nothing (drop (k `mod` max 1 (length remembered)) remembered))
-    result' <- saysAs "founder" (theFounder r) r parent (one :| [])
+            ByDeputy amount -> banking (Deposit 0 0 amount)
+            Dismiss -> banking (Deposit 0 0 1)
+    result' <- case said' of
+        ByDeputy _ -> saysAs "deputy" (theDeputy r) r parent (one :| [])
+        Dismiss -> saysAs "founder" (theFounder r) r parent (dismissing r)
+        _ -> saysAs "founder" (theFounder r) r parent (one :| [])
     case result' of
         Left _ -> pure Map.empty
         Right done -> do
             let
                 r' = result done
                 new = Set.toList (Set.difference (position r') (position r))
-            reopened <- opening store
-            answers reopened `shouldBe` answers r'
-            erasures reopened `shouldBe` erasures r'
+            agreed r' store
             pure (Map.fromList [(ValueRef h 0, text) | h <- new, Typed "note" _ (Redactable text) <- [one]])

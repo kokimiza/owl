@@ -7,6 +7,7 @@ module Eyrie.Envelopes
     , Opened (..)
     , openOne
     , troubleIn
+    , resealed
     , fresh
     )
 where
@@ -76,6 +77,29 @@ openOne ring inRecord envelope = case readHeader envelope of
                         (Right (either Illegible (Opened key) (openCommit methods key inRecord envelope)))
     where
         shut = pure . Right
+
+
+{- | 当てはまる名前の封筒だけを開き、変えるものがあれば、元と同じ鍵で封をし直す。中身を確かめたコミットと、置き換える封筒を
+返す。開けないものは、そのまま残す。
+-}
+resealed
+    :: KeyRing
+    -> RecordName
+    -> (Name -> Bool)
+    -> (Commit Unverified -> Maybe (Commit Unverified))
+    -> ByteString
+    -> IO (Maybe CommitId, ByteString)
+resealed ring inRecord wanted change envelope
+    | either (const False) (wanted . headerName) (readHeader envelope) =
+        openOne ring inRecord envelope >>= \case
+            Right (Opened key commit) -> case change commit of
+                Nothing -> pure (Just (identityOf commit), envelope)
+                Just changed ->
+                    either (const (Nothing, envelope)) (Just (identityOf commit),)
+                        . (\nonce -> sealCommit key nonce changed)
+                        <$> fresh 24 mkNonce
+            _ -> pure (Nothing, envelope)
+    | otherwise = pure (Nothing, envelope)
 
 
 -- | そのファイルの中で、使えなかった理由。

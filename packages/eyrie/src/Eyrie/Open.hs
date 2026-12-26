@@ -118,13 +118,10 @@ assemble app keys at read' = do
                     <> refused checked
                     <> [Misplaced i defect | (i, defect) <- Map.toList (Judge.refusedEntry (progress appraised))]
             , unread = [(f, k) | f <- leftOut appraised, Just k <- [Map.lookup (identity f) known]]
-            , waiting = still settled <$> undecided read'
+            , waiting = stillNeeding (`Map.member` known) <$> undecided read'
             , erasures = declared app judged settled
             }
     where
-        still settled held = case need held of
-            Parents ps -> held {need = Parents (Set.filter (`Map.notMember` settled) ps)}
-            _ -> held
         roots =
             [ (i, rootKey)
             | (i, g) <- Map.toList (commits read')

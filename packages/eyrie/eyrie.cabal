@@ -26,15 +26,21 @@ library
         Eyrie.Append
         Eyrie.Application
         Eyrie.Appraise
+        Eyrie.Aside
+        Eyrie.Import
+        Eyrie.Repair
+        Eyrie.Settle
         Eyrie.Envelopes
         Eyrie.Erase
         Eyrie.Interpret
+        Eyrie.Offer
         Eyrie.Open
         Eyrie.Pack
         Eyrie.Record
         Eyrie.Survey
         Eyrie.Value
         Eyrie.Vouch
+        Eyrie.Weigh
     build-depends:
         bytestring,
         containers,
@@ -133,6 +139,7 @@ test-suite eyrie-test
     main-is:            Main.hs
     ghc-options:        -threaded -rtsopts "-with-rtsopts=-N4"
     other-modules:
+        ArrivalSpec
         CanonicalSpec
         CommitFormatSpec
         Definition
@@ -145,6 +152,7 @@ test-suite eyrie-test
         ForeignSpec
         FormatSamples
         HistorySpec
+        ImportSpec
         JudgeSpec
         KeySpec
         OneUseSpec
@@ -152,6 +160,7 @@ test-suite eyrie-test
         PackSpec
         Passbooks
         Placing
+        Sharing
         RecordSpec
         RecoverySpec
         StoreSpec

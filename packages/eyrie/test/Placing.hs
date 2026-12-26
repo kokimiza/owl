@@ -2,7 +2,10 @@
 module Placing
     ( following
     , numbered
+    , joining
     , sealing
+    , sealingAs
+    , recast
     , placing
     , pathOf
     , nameFor
@@ -12,13 +15,17 @@ where
 
 import Data.ByteString (ByteString)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Set (Set)
+import Data.Text (Text)
 
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Eyrie
 import Eyrie.Digest
 import Eyrie.Format.Body
-import Eyrie.Format.Commit hiding (Commit)
+import Eyrie.Format.Commit
 import Eyrie.Name
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -52,6 +59,19 @@ following disk enrolling parent who act =
         )
 
 
+-- | これらを親とする統合。
+joining :: Disk -> Set CommitId -> Body (Salt, Plain)
+joining disk parents = mergeOf secret' bookName (expected "親" (several names))
+    where
+        commits = stored disk
+        secret' =
+            expected
+                "根の秘密"
+                (foldr const Nothing [Just s | c <- commits, RootBody s _ _ _ <- [bodyContent (bodyOf c)]])
+        names =
+            Map.fromList [(identityOf c, bodyName (bodyOf c)) | c <- commits, Set.member (identityOf c) parents]
+
+
 numbered :: Int -> Body r -> Body r
 numbered n body = body {bodyName = nameOf n}
 
@@ -63,17 +83,31 @@ unheard = (noting "先の版の中身") {typeName = "tomorrow"}
 
 -- | この鍵で署名して（統合なら署名せずに）封をする。
 sealing :: ByteString -> Body (Salt, Plain) -> IO (CommitId, ByteString)
-sealing by body = do
+sealing = sealingAs "sample/1"
+
+
+-- | 署名の方式の名前を変えられる。
+sealingAs :: Text -> ByteString -> Body (Salt, Plain) -> IO (CommitId, ByteString)
+sealingAs scheme by body = do
     unsigned <- either (fail . show) pure (prepare standardMethods body)
     signature <- case bodyContent body of
         MergeBody _ -> pure Nothing
         _ -> do
-            signed <- sign (signerFor by) (messageOf "sample/1" (preparedIdentity unsigned))
-            either (fail . show) (pure . Just . Signature "sample/1") signed
+            signed <- sign (signerFor by) (messageOf scheme (preparedIdentity unsigned))
+            either (fail . show) (pure . Just . Signature scheme) signed
     commit <- maybe (fail "署名の有無が合わない") pure (close signature unsigned)
     bytes <-
         either (fail . show) pure (sealCommit (expected "鍵" (sampleRecordKey 1)) (nonceOf 1) commit)
     pure (preparedIdentity unsigned, bytes)
+
+
+-- | 同じコミットを、変えてから封をし直す。
+recast :: Int -> (Commit Unverified -> Commit Unverified) -> ByteString -> IO ByteString
+recast n change bytes = do
+    commit <- either (fail . show) pure (openCommit standardMethods theKey bookName bytes)
+    either (fail . show) pure (sealCommit theKey (nonceOf n) (change commit))
+    where
+        theKey = expected "鍵" (sampleRecordKey 1)
 
 
 -- | ファイルを置いて、開く。

@@ -13,6 +13,7 @@ import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
 import Passbooks
 import Placing
+import Sharing
 
 
 spec :: Spec
@@ -78,5 +79,62 @@ spec = describe "知らない型のコミット" do
             placing "newcomer" (numbered 72 (following later hidden hidden 0 (banking (Deposit 0 0 1)))) later
         [missing | Orphaned _ missing <- troubles two] `shouldBe` [Set.singleton hidden]
         length (troubles two) `shouldBe` 2
+
+    it "FR-EYR-020 読めないものがある記録にも取り込め、読めないものも、読める相手に渡せる" do
+        (r, disk) <- onDisk emptyDisk founded
+        (one, held') <-
+            placing "founder" (numbered 71 (following disk (rootOf r) (rootOf r) 0 unheard)) disk
+        (_, side) <-
+            sealing "deputy" (numbered 72 (following held' (rootOf r) (rootOf r) 1 (banking (Deposit 0 0 3))))
+        (_, child) <-
+            sealing
+                "deputy"
+                (numbered 73 (following held' (rootOf r) (strangeIn one) 1 (banking (Deposit 0 0 4))))
+        (sent, _) <- onDisk held' \store -> do
+            two <- openingWith custodian store >>= either (fail . show) (pure . result)
+            got <- taking two [child, side]
+            length (troubles (recordNow got)) `shouldBe` 2
+            Set.size (added got) `shouldBe` 2
+            reopened <- opening store
+            troubles reopened `shouldBe` troubles (recordNow got)
+            answers reopened `shouldBe` answers (recordNow got)
+            everythingFor (recordNow got) (summary r)
+        length sent `shouldBe` 3
+        _ <- onDisk disk \store -> do
+            Done able _ <- openRecord understanding custodian store >>= either (fail . show) pure
+            got <- importCommits able sent >>= outcome
+            troubles (recordNow got) `shouldBe` []
+            Set.size (added got) `shouldBe` 3
+        pure ()
+
+    it "FR-EYR-116 除外していたものへの裏書きが後から届いたら、除外をやめて、読めないものとする" do
+        (r, disk) <- onDisk emptyDisk \store -> do
+            r <- founded store
+            says r (dismissing r) >>= outcome
+        (one, held') <- placing "deputy" (numbered 71 (following disk (rootOf r) (rootOf r) 1 unheard)) disk
+        let
+            excluded = [i | (i, BeyondBoundary _) <- Map.toList (judgements (calculated one))]
+        (_, backing) <-
+            sealing
+                "founder"
+                ( numbered
+                    72
+                    (following held' (rootOf r) (foldr const (rootOf r) excluded) 0 (banking (Deposit 0 0 1)))
+                )
+        _ <- onDisk held' \store -> do
+            two <- opening store
+            got <- taking two [backing]
+            length (troubles (recordNow got)) `shouldBe` 2
+            Map.keys (changed got) `shouldBe` []
+            reopened <- opening store
+            troubles reopened `shouldBe` troubles (recordNow got)
+            answers reopened `shouldBe` answers (recordNow got)
+        pure ()
     where
         strangeIn r = foldr const (rootOf r) [i | NotUnderstood i _ <- troubles r]
+        -- 新しい版の利用側。知らなかった型を、メモとして読む
+        understanding =
+            passbook {
+                decodeEvent = \e ->
+                    decodeEvent passbook (if typeName e == "tomorrow" then e {typeName = "note"} else e)
+                }

@@ -16,6 +16,7 @@ import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
 import Passbooks
+import Sharing
 
 
 spec :: Spec
@@ -57,6 +58,19 @@ spec = describe "途中で止まる" do
                 (r, later) <- onDisk end opening
                 (Written "消す" `elem` withValues later) `shouldBe` (target `notElem` erasures r)
                 Written "残す" `elem` withValues later `shouldBe` True
+
+    it "FR-EYR-045 EI-1 EI-5 取り込む。止まっても履歴は閉じていて、もう一度取り込めば、すべて入る" do
+        (envelopes, base) <- chain 3
+        whole <- fst <$> onDisk base \store -> opening store >>= (`taking` envelopes)
+        let
+            importing store =
+                openingWith custodian store >>= \case
+                    Left failure -> pure (Left (show failure))
+                    Right (Done r _) -> either (Left . show) (Right . recordNow . result) <$> importCommits r (reverse envelopes)
+        survives base importing agree
+        everyEnd base importing \_ end -> do
+            (again, _) <- onDisk end \store -> opening store >>= (`taking` envelopes)
+            answers (recordNow again) `shouldBe` answers (recordNow whole)
 
     it "EI-1 止まった後の続き（開くときの作業）の途中で、もう一度止まる" do
         (start', disk) <- onDisk emptyDisk \store -> fst <$> (founded store >>= deposits 1 >>= note "残す")

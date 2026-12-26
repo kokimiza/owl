@@ -3,6 +3,8 @@ module Eyrie.Pack
     ( pack
     , isPackDue
     , tidy
+    , large
+    , fullest
     )
 where
 

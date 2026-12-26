@@ -12,11 +12,10 @@ import Data.Set qualified as Set
 
 import Eyrie
 import Eyrie.Format.Body
-import Eyrie.Format.Commit hiding (Commit)
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
-import FormatSamples (expected, nameOf)
+import FormatSamples (nameOf)
 import Passbooks
 import Placing
 
@@ -52,17 +51,7 @@ spec = describe "よそから置かれたファイル" do
         (two, _) <- onDisk disk' opening
         Set.size (position two) `shouldBe` 2
         let
-            commits = stored disk'
-            secret' = expected "根の秘密" (firstOf [s | c <- commits, RootBody s _ _ _ <- [bodyContent (bodyOf c)]])
-            parents =
-                expected
-                    "親"
-                    ( several
-                        ( Map.fromList
-                            [(identityOf c, bodyName (bodyOf c)) | c <- commits, Set.member (identityOf c) (position two)]
-                        )
-                    )
-            joined = mergeOf secret' bookName parents
+            joined = joining disk' (position two)
         (merged, _) <- placing "" joined disk'
         troubles merged `shouldBe` []
         Set.size (position merged) `shouldBe` 1
@@ -110,5 +99,4 @@ spec = describe "よそから置かれたファイル" do
             Right _ -> expectationFailure "開いてしまった"
     where
         began = onDisk emptyDisk \store -> founded store >>= deposits 1
-        firstOf = foldr (\x _ -> Just x) Nothing
         keys = toList (sampleRecordKey 1)
