@@ -39,3 +39,38 @@ library core
         bytestring,
         containers,
         transformers
+
+-- 利用側の試験の部品：小さな応用、履歴の生成器、並べ方を試す部品
+library testing
+    import:             shared
+    visibility:         public
+    hs-source-dirs:     testing
+    exposed-modules:
+        Eyrie.Testing.Bank
+        Eyrie.Testing.Order
+        Eyrie.Testing.Scenario
+    build-depends:
+        bytestring,
+        containers,
+        eyrie,
+        QuickCheck >=2.15 && <2.20
+
+test-suite eyrie-test
+    import:             shared
+    type:               exitcode-stdio-1.0
+    hs-source-dirs:     test
+    main-is:            Main.hs
+    ghc-options:        -threaded -rtsopts "-with-rtsopts=-N4"
+    other-modules:
+        Definition
+        ExampleSpec
+        HistorySpec
+        JudgeSpec
+        OrderSpec
+        Support
+    build-depends:
+        containers,
+        eyrie,
+        eyrie:testing,
+        hspec >=2.11 && <2.12,
+        QuickCheck

@@ -1,0 +1,98 @@
+module JudgeSpec (spec) where
+
+import Data.List (sort)
+import Test.Hspec
+import Test.QuickCheck
+
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+
+import Definition
+import Eyrie
+import Eyrie.Testing.Bank
+import Eyrie.Testing.Scenario
+import Support
+
+
+spec :: Spec
+spec = describe "EI-3 採否と状態" do
+    it "NFR-EYR-011 draws forks, exclusions and conflicts often enough to test with" $
+        checkCoverage $
+            forAllShrink histories smaller \s ->
+                let
+                    e = settled s
+                    verdicts = map verdictOf (Map.elems (judgements e))
+                    seen v = v `elem` verdicts
+                in
+                    cover 5 (seen Refused) "refused by authority"
+                        $ cover 15 (seen Beyond) "beyond a boundary"
+                        $ cover 20 (any wrong verdicts) "against the rule"
+                        $ cover 3 (seen Unjoined) "joins heads that do not agree"
+                        $ cover 2 (seen BadDrops) "drops the wrong commits"
+                        $ cover 5 (seen NoGround) "without ground"
+                        $ cover 5 (not (Set.null (setAside e))) "dropped by a resolution"
+                        $ cover 15 (conflicted e) "in conflict"
+                        $ cover 30 (not (conflicted e)) "agreed"
+                        $ cover 40 (Set.size (adoptedHeads e) > 1) "forked"
+                        $ property True
+    it "FR-EYR-113 agrees with the definition written out plainly" $
+        withNumTests 3000 $
+            forAllShrink histories smaller \s ->
+                let
+                    expected = define s
+                    e = settled s
+                in
+                    (verdictOf <$> judgements e, adoptedHeads e, agreed e)
+                        === (outcomes expected, tops expected, whole expected)
+    it "FR-EYR-056 FR-EYR-047 reaches the same answer whatever the order and the size of the batches" $
+        withNumTests 1000 $
+            forAllShrink histories smaller \s ->
+                forAll (shuffled s) \t ->
+                    forAll (listOf (chooseInt (1, 4))) \sizes ->
+                        let
+                            one = settled s
+                            other =
+                                foldl' (\e ws -> evaluation (continued t ws e)) (settled t {later = []}) (batches sizes (later t))
+                        in
+                            (judgements other, adoptedHeads other, agreed other)
+                                === (judgements one, adoptedHeads one, agreed one)
+    it "FR-EYR-055 reports exactly the judgements that a batch changed" $
+        checkCoverage $
+            forAllShrink histories smaller \s ->
+                forAll (shuffled s) \t ->
+                    let
+                        (firsts, rest) = splitAt (length (later t) * 2 `div` 3) (later t)
+                        earlier = settled t {later = firsts}
+                        progress = continued t rest earlier
+                        latest = judgements (evaluation progress)
+                        expected = Map.filter (uncurry (/=)) (Map.intersectionWith (,) (judgements earlier) latest)
+                    in
+                        cover 5 (not (Map.null expected)) "some changed" $
+                            fmap (\x -> (was x, became x)) (changes progress) === expected
+    it "FR-EYR-117 does not let the choice of identifiers decide a judgement" $
+        checkCoverage $
+            forAllShrink (scenario OnlyLasting) smaller \s ->
+                forAll (shuffle (Map.keys (judgements (settled s)))) \ids ->
+                    let
+                        renaming = Map.fromList (zip (sort ids) ids)
+                        into i = Map.findWithDefault i i renaming
+                        e = settled s
+                        e' = settled (renamed into s)
+                    in
+                        cover 10 (conflicted e) "in conflict"
+                            $ cover 10 (Set.size (adoptedHeads e) > 1 && not (conflicted e)) "forked and agreed"
+                            $ (verdictOf <$> judgements e', agreed e')
+                                === (Map.mapKeys into (verdictOf <$> judgements e), agreed e)
+    where
+        histories = scenario Everything
+        wrong = \case
+            Wrong _ -> True
+            _ -> False
+        conflicted e = agreed e == Nothing
+        agreed :: Judged -> Maybe Balances
+        agreed e = case reading e of
+            Agreed _ s -> Just s
+            Conflicted _ -> Nothing
+        batches _ [] = []
+        batches (n : ns) ws = let (now, rest) = splitAt n ws in now : batches ns rest
+        batches [] ws = [ws]

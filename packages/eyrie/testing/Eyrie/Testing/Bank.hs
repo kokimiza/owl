@@ -1,0 +1,115 @@
+{- | 試験用の小さな応用：預り金の口座、請求の消し込み、月の締め。
+
+支配イベントのほかに、残高の範囲（出して入れれば戻る条件）、消し込みの残り（戻らない条件）、締め（件数と照らす条件）を
+一つずつ持ち、分岐を合わせるときの難しさがそろうようにしてある。
+-}
+module Eyrie.Testing.Bank
+    ( Permission (..)
+    , Event (..)
+    , Balances (..)
+    , Problem (..)
+    , bank
+    , bankRule
+    )
+where
+
+import Control.Monad (foldM)
+import Data.Map.Strict (Map)
+import Data.Set (Set)
+
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+
+import Eyrie
+
+
+data Permission
+    = -- | 記録する
+      Write
+    | -- | 主体を登録・失効・縮小する
+      Manage
+    | -- | 承認する（利用者）
+      Approve
+    deriving stock (Bounded, Enum, Eq, Ord, Show)
+
+
+data Event
+    = -- | 月・口座・金額
+      Deposit Int Int Int
+    | Withdrawal Int Int Int
+    | -- | 番号・金額
+      Bill Int Int
+    | Settle Int Int
+    | -- | 月と、締める側が見た件数
+      Close Int Int
+    | -- | 支配イベント。状態は変えない
+      Administer
+    deriving stock (Eq, Ord, Show)
+
+
+data Balances = Balances {
+    balances :: Map Int Int
+    , outstanding :: Map Int Int
+    , entered :: Map Int Int
+    -- ^ 月ごとの件数
+    , closed :: Set Int
+    }
+    deriving stock (Eq, Show)
+
+
+data Problem
+    = NotPositive
+    | MonthClosed Int
+    | Overdrawn Int
+    | DuplicateBill Int
+    | UnknownBill Int
+    | OverSettled Int
+    | CountDiffers Int
+    deriving stock (Eq, Show)
+
+
+-- | @Manage@ を持つ著者だけが、自分の持つ権限の範囲で登録できる。
+bank :: Rules Permission [Event] Balances Problem
+bank = Rules {mayControl = permitted, rule = bankRule}
+    where
+        permitted authority signed control =
+            holds (author signed) Manage authority && case control of
+                Enrol enrolment -> all (\p -> p == Approve || holds (author signed) p authority) (grants enrolment)
+                Revoke _ -> True
+                Withdraw _ _ -> True
+
+
+bankRule :: Rule [Event] Balances Problem
+bankRule = Rule (Balances Map.empty Map.empty Map.empty Set.empty) (\events s -> foldM apply s events)
+    where
+        apply s = \case
+            Administer -> Right s
+            Deposit month account amount -> money month account amount amount s
+            Withdrawal month account amount -> money month account amount (negate amount) s
+            Bill number amount
+                | amount <= 0 -> Left NotPositive
+                | Map.member number (outstanding s) -> Left (DuplicateBill number)
+                | otherwise -> Right s {outstanding = Map.insert number amount (outstanding s)}
+            Settle number amount
+                | amount <= 0 -> Left NotPositive
+                | otherwise -> case Map.lookup number (outstanding s) of
+                    Nothing -> Left (UnknownBill number)
+                    Just remaining
+                        | amount > remaining -> Left (OverSettled number)
+                        | otherwise -> Right s {outstanding = Map.insert number (remaining - amount) (outstanding s)}
+            Close month count
+                | Set.member month (closed s) -> Left (MonthClosed month)
+                | Map.findWithDefault 0 month (entered s) /= count -> Left (CountDiffers month)
+                | otherwise -> Right s {closed = Set.insert month (closed s)}
+        money month account amount change s
+            | amount <= 0 = Left NotPositive
+            | Set.member month (closed s) = Left (MonthClosed month)
+            | after < 0 = Left (Overdrawn account)
+            | otherwise =
+                Right
+                    s {
+                        balances = Map.insert account after (balances s)
+                        , entered = Map.insertWith (+) month 1 (entered s)
+                        }
+            where
+                after = Map.findWithDefault 0 account (balances s) + change

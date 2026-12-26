@@ -1,0 +1,230 @@
+{- | 採否の定義を、速さを考えずにそのまま書いたもの。実装と答えを比べるために使う。
+
+集合と「すべて」「ある」だけで書き、番号・走査の順・途中の状態の使い回しを持ち込まない。
+-}
+module Definition (Verdict (..), Outcome (..), verdictOf, define) where
+
+import Control.Monad (foldM)
+import Data.Map.Strict (Map)
+import Data.Maybe (isJust, listToMaybe, mapMaybe)
+import Data.Set (Set)
+
+import Data.Map.Lazy qualified as Map
+import Data.Set qualified as Set
+
+import Eyrie
+import Eyrie.Testing.Bank
+import Eyrie.Testing.Scenario
+
+
+data Verdict = In | Refused | Beyond | Wrong Problem | Unjoined | BadDrops | NoGround
+    deriving stock (Eq, Show)
+
+
+data Outcome = Outcome {
+    outcomes :: Map CommitId Verdict
+    , tops :: Set CommitId
+    , whole :: Maybe Balances
+    -- ^ 合わせた状態。合わなければない
+    }
+    deriving stock (Eq, Show)
+
+
+verdictOf :: Judgement Permission Problem -> Verdict
+verdictOf = \case
+    Adopted -> In
+    Unauthorised _ -> Refused
+    BeyondBoundary _ -> Beyond
+    Violates v -> Wrong v
+    DoesNotJoin _ -> Unjoined
+    MisplacedDrops _ -> BadDrops
+    Groundless _ -> NoGround
+
+
+define :: Scenario -> Outcome
+define s = Outcome judged heads (either (const Nothing) Just (joined heads Set.empty))
+    where
+        commits = Map.fromList [(identity (footprint w), w) | w <- root s : later s]
+        everything = Map.keysSet commits
+        line i = maybe (Merge Set.empty) (lineage . footprint) (Map.lookup i commits)
+        parents = Set.fromList . parentsOf . line
+        up = Map.fromList [(i, Set.insert i (foldMap ancestorsOf (parents i))) | i <- Set.toList everything]
+        ancestorsOf i = Map.findWithDefault Set.empty i up
+        before i = Set.delete i (ancestorsOf i)
+
+        -- 第 1 層
+        lawful = Map.fromSet isLawful everything
+        isLawful i = case line i of
+            Root _ _ -> True
+            Merge _ -> True
+            commit ->
+                and
+                    [ allowed (before i) p x
+                    | Just signed <- [signedBy commit]
+                    , (p, xs) <- Map.toList (relied signed)
+                    , x <- Nothing : map Just (Set.toList xs)
+                    ]
+                    && and
+                        [ allowed (before i) (author signed) (Just Manage) && grantable (before i) (author signed) c
+                        | Just signed <- [signedBy commit]
+                        , c <- Map.elems (controlsOf commit)
+                        ]
+        grantable seen who = \case
+            Enrol e ->
+                all (\x -> x == Approve || allowed seen who (Just x)) (grants e)
+                    && all (\p -> isJust (enrolment seen p)) (succeeds e)
+            Revoke p -> isJust (enrolment seen p)
+            Withdraw p _ -> isJust (enrolment seen p)
+        relied signed = Map.insertWith Set.union (author signed) Set.empty (relies signed)
+        effects = effectsIn everything
+        effectsIn seen =
+            [ (i, at, c)
+            | i <- Set.toList seen
+            , (at, c) <- Map.toList (controlsOf (line i))
+            , Map.lookup i lawful == Just True
+            ]
+        enrolment seen p = Map.lookup p (Map.fromList [(Principal i at, e) | (i, at, Enrol e) <- effectsIn seen])
+        allowed seen p permission =
+            any (\e -> all (`Set.member` grants e) permission) (enrolment seen p)
+                && null [() | (_, _, Revoke q) <- effectsIn seen, q == p]
+                && null [() | (_, _, Withdraw q xs) <- effectsIn seen, q == p, Just x <- [permission], Set.member x xs]
+
+        -- 第 2 層
+        enrolments = [(i, Principal i at, e) | (i, at, Enrol e) <- effects]
+        outside i = Set.filter (\r -> Set.notMember i (ancestorsOf r))
+        narrowed = grow
+            ( Map.fromListWith
+                Set.union
+                [((p, x), Set.singleton i) | (i, _, Withdraw p xs) <- effects, x <- Set.toList xs]
+            )
+            \cuts ->
+                [ ((q, x), unknown)
+                | (i, q, e) <- enrolments
+                , ((p, x), cut) <- Map.toList cuts
+                , Just p == succeeds e
+                , let
+                    unknown = Set.difference cut (ancestorsOf i)
+                , not (Set.null unknown)
+                ]
+        banned = grow (Map.fromListWith Set.union [(p, Set.singleton i) | (i, _, Revoke p) <- effects]) \cuts ->
+            [(q, cut) | (_, q, e) <- enrolments, (p, cut) <- Map.toList cuts, Just p == succeeds e]
+                <> [ (q, cut)
+                   | (i, q, _) <- enrolments
+                   , Just signed <- [signedBy (line i)]
+                   , (p, xs) <- Map.toList (relied signed)
+                   , cut <-
+                        mapMaybe (`Map.lookup` cuts) [p] <> [c | x <- Set.toList xs, Just c <- [Map.lookup (p, x) narrowed]]
+                   , not (Set.null (outside i cut))
+                   ]
+        grow
+            :: Ord k
+            => Map k (Set CommitId) -> (Map k (Set CommitId) -> [(k, Set CommitId)]) -> Map k (Set CommitId)
+        grow now more
+            | next == now = now
+            | otherwise = grow next more
+            where
+                next = Map.unionWith Set.union now (Map.fromListWith Set.union (more now))
+        source p = maybe p source (lookup p [(q, old) | (_, q, e) <- enrolments, Just old <- [succeeds e]])
+        vouched who without i =
+            or
+                [ True
+                | v <- Set.toList everything
+                , Set.member i (before v)
+                , Map.lookup v lawful == Just True
+                , Just signed <- [signedBy (line v)]
+                , source (author signed) /= source who
+                , all (`Map.notMember` banned) (Map.keys (relied signed))
+                , all (\p -> all ((/= source p) . source) without) (Map.keys (relied signed))
+                ]
+        within i = case signedBy (line i) of
+            Nothing -> all within (parents i)
+            Just signed ->
+                and
+                    [ all (Set.null . outside i) (Map.lookup p banned) || vouched (author signed) Nothing i
+                    | p <- Map.keys (relied signed)
+                    ]
+                    && and
+                        [ Set.null (outside i cut) || vouched (author signed) (Just p) i
+                        | (p, xs) <- Map.toList (relied signed)
+                        , let
+                            cut = Set.unions [c | x <- Set.toList xs, Just c <- [Map.lookup (p, x) narrowed]]
+                        ]
+
+        -- 第 3 層
+        judged = Map.fromSet (fst . result) everything
+        results = Map.fromSet judge everything
+        result i = Map.findWithDefault (NoGround, Nothing) i results
+        adopted i = fst (result i) == In
+        judge i = case line i of
+            Root _ _ -> apply (start bankRule)
+            Events p _ _
+                | Map.lookup i lawful /= Just True -> (Refused, snd (result p))
+                | not (within i) -> (Beyond, snd (result p))
+                | otherwise -> maybe (NoGround, Nothing) apply (snd (result p))
+            Merge ps
+                | not (within i) -> (Beyond, Nothing)
+                | not (all adopted ps) -> (NoGround, Nothing)
+                | otherwise -> either (const (Unjoined, Nothing)) (\st -> (In, Just st)) (joined ps Set.empty)
+            Resolution ps drops _
+                | Map.lookup i lawful /= Just True -> (Refused, Nothing)
+                | not (within i) -> (Beyond, Nothing)
+                | not (wellPlaced i drops) -> (BadDrops, Nothing)
+                | not (all adopted ps) -> (NoGround, Nothing)
+                | otherwise -> either (const (Unjoined, Nothing)) (\st -> (In, Just st)) (joined ps drops)
+            where
+                apply st = either (\v -> (Wrong v, Just st)) (\st' -> (In, Just st')) (step bankRule (eventsOf i) st)
+        eventsOf i = foldMap events (Map.lookup i commits)
+        wellPlaced i drops =
+            Set.isSubsetOf drops (before i)
+                && and [Set.member c drops | c <- Set.toList (before i), any (`Set.member` drops) (parents c)]
+
+        dropsOf i = case line i of
+            Resolution _ drops _ -> drops
+            _ -> Set.empty
+        isResolution i = case line i of
+            Resolution {} -> adopted i
+            _ -> False
+        -- 効いている解決：効いているほかの解決に外されていないもの
+        effective here extra =
+            Set.filter
+                ( \r -> isResolution r && Set.notMember r extra && not (any (Set.member r . dropsOf) (effectiveAfter r))
+                )
+                here
+            where
+                effectiveAfter r = effective (Set.filter (\q -> q /= r && Set.member r (ancestorsOf q)) here) extra
+        joined ns extra
+            | or [clashes a b | a <- Set.toList live, b <- Set.toList live, a < b] = Left ()
+            | null bases = fold (start bankRule) (ordered here)
+            | otherwise = traverse from bases >>= maybe (Left ()) Right . listToMaybe
+            where
+                here = foldMap ancestorsOf ns
+                live = effective here extra
+                gone = Set.union extra (foldMap dropsOf live)
+                bases =
+                    [ b
+                    | b <- Set.toAscList ns
+                    , Set.intersection gone (ancestorsOf b) == foldMap dropsOf (effective (ancestorsOf b) Set.empty)
+                    ]
+                from b = maybe (Left ()) (\st -> fold st (ordered (Set.difference here (ancestorsOf b)))) (snd (result b))
+                fold = foldM \st i ->
+                    if adopted i && Set.notMember i gone && isBusiness i
+                        then either (const (Left ())) Right (step bankRule (eventsOf i) st)
+                        else Right st
+        isBusiness i = case line i of
+            Root _ _ -> True
+            Events {} -> True
+            _ -> False
+        clashes a b =
+            Set.notMember a (ancestorsOf b)
+                && Set.notMember b (ancestorsOf a)
+                && (chose a b || chose b a)
+        chose a b = not (Set.null (Set.intersection (Set.difference (dropsOf a) (dropsOf b)) (ancestorsOf b)))
+        -- 並べられるもののうち、いつも最も小さいもの
+        ordered set = case [i | i <- Set.toAscList set, Set.null (Set.intersection (parents i) set)] of
+            [] -> []
+            i : _ -> i : ordered (Set.delete i set)
+
+        heads =
+            Set.filter
+                (\i -> adopted i && not (any (\c -> adopted c && Set.member i (before c)) (Set.toList everything)))
+                everything
