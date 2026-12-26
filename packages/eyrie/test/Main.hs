@@ -22,6 +22,7 @@ import JudgeSpec qualified
 import KeySpec qualified
 import LadderSpec qualified
 import LongSpec qualified
+import MixedSpec qualified
 import OneUseSpec qualified
 import OrderSpec qualified
 import PackSpec qualified
@@ -61,6 +62,7 @@ main = do
                 *> RecordSpec.spec
                 *> RangeSpec.spec
                 *> CopySpec.spec
+                *> MixedSpec.spec
                 *> ForeignSpec.spec
                 *> StrangeSpec.spec
                 *> ImportSpec.spec

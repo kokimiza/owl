@@ -17,6 +17,7 @@ import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Eyrie
+import Eyrie.Digest
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -76,21 +77,30 @@ data World = World {
     here :: Disk
     , there :: Disk
     , jotted :: Map ValueRef Plain
+    , ours :: Book
+    -- ^ here の端末が使う方式
+    , theirs :: Book
     }
 
 
 spec :: Spec
-spec = describe "二台の端末" do
+spec = do
+    describe "二台の端末" (mixing passbook passbook)
+    describe "FR-EYR-108 ダイジェストの方式が違う、二台の端末" (mixing younger elder)
+
+
+mixing :: Book -> Book -> Spec
+mixing mine yours = do
     it "NFR-EYR-011 EI-1 EI-5 EI-7 どの並びでも、書いたものは残り、消したものは戻らず、最後は同じ答えになる" do
         checkCoverage $ forAllShrink steps (shrinkList (const [])) \chosen' -> ioProperty do
             (_, base) <- onDisk emptyDisk founded
-            end <- foldM act (World base base Map.empty) (zip [0 ..] chosen')
+            end <- foldM act (World base base Map.empty mine yours) (zip [0 ..] chosen')
             -- 互いに渡し合ってから、それぞれ開く
             let
                 both = copied (there end) (here end)
                 back = copied (here end) (there end)
-            (one, oneDisk) <- onDisk both opening
-            (two, twoDisk) <- onDisk back opening
+            (one, oneDisk) <- onDisk both (openingAs mine)
+            (two, twoDisk) <- onDisk back (openingAs yours)
             let
                 known = Map.keysSet (judgements (calculated one))
                 gone = erasures one
@@ -101,7 +111,7 @@ spec = describe "二台の端末" do
                 notArrived r `shouldBe` Set.empty
             read' <-
                 fst <$> onDisk oneDisk \store -> do
-                    r <- opening store
+                    r <- openingAs mine store
                     Map.traverseWithKey (\ref _ -> readValue r ref) (Map.withoutKeys (jotted end) gone)
             fmap Right (Present <$> Map.withoutKeys (jotted end) gone) `shouldBe` read'
             pure
@@ -109,6 +119,7 @@ spec = describe "二台の端末" do
                     . cover 1 (isConflicted one) "競合がある"
                     . cover 10 (not (Set.null gone)) "抹消がある"
                     . cover 6 (any isBeyond (judgements (calculated one))) "境界の外の記録がある"
+                    . cover (if writesAlike then 0 else 50) (Set.size (Set.map digestName known) > 1) "方式が混ざっている"
                     . cover 20 (any (isPack . fst) (Map.toList (filesOf oneDisk))) "まとめたファイルがある"
                     $ Set.size known > 0
                 )
@@ -116,9 +127,9 @@ spec = describe "二台の端末" do
     it "FR-EYR-045 FR-EYR-056 届く順・まとまり・重なりによらず、同じ答えになる" do
         checkCoverage $ forAllShrink steps (shrinkList (const [])) \chosen' -> ioProperty do
             (_, base) <- onDisk emptyDisk founded
-            end <- foldM act (World base base Map.empty) (zip [0 ..] chosen')
+            end <- foldM act (World base base Map.empty mine yours) (zip [0 ..] chosen')
             ((whole, envelopes), _) <- onDisk (copied (there end) (here end)) \store -> do
-                r <- opening store
+                r <- openingAs mine store
                 (r,) <$> everythingFor r Set.empty
             repeated <- generate (sublistOf envelopes)
             mixed <- generate (shuffle (envelopes <> repeated))
@@ -127,13 +138,13 @@ spec = describe "二台の端末" do
                 came = 1 < length parts
             held' <- newIORef False
             _ <- onDisk base \store -> do
-                r <- opening store
+                r <- openingAs yours store
                 done <- foldM (takingPart held') r parts
                 answers done `shouldBe` answers whole
                 erasures done `shouldBe` erasures whole
                 troubles done `shouldBe` []
                 waiting done `shouldBe` Map.empty
-                agreed done store
+                agreed yours done store
             waited <- readIORef held'
             pure
                 ( cover 40 waited "親を待ったものがある"
@@ -143,6 +154,7 @@ spec = describe "二台の端末" do
                     $ True
                 )
     where
+        writesAlike = forNew (digests mine) == forNew (digests yours)
         inParts = \case
             [] -> pure []
             es -> do
@@ -163,9 +175,9 @@ spec = describe "二台の端末" do
 
 
 -- | 手元の値と、開き直した値が一致する。
-agreed :: Passbook -> Store -> Expectation
-agreed r store = do
-    reopened <- opening store
+agreed :: Book -> Passbook -> Store -> Expectation
+agreed book r store = do
+    reopened <- openingAs book store
     answers reopened `shouldBe` answers r
     erasures reopened `shouldBe` erasures r
     notArrived reopened `shouldBe` notArrived r
@@ -178,25 +190,26 @@ copied from to = Map.foldrWithKey putFile to (filesOf from `Map.difference` file
 act :: World -> (Int, (Bool, Step)) -> IO World
 act w (at, (swapped, step')) = turned <$> go (turned w)
     where
-        turned v = if swapped then World (there v) (here v) (jotted v) else v
+        turned v = if swapped then World (there v) (here v) (jotted v) (theirs v) (ours v) else v
         go v = case step' of
             Fetch -> pure v {here = copied (there v) (here v)}
             Receive -> do
-                (theirs, _) <- onDisk (there v) opening
+                (others, _) <- onDisk (there v) (openingAs (theirs v))
                 (_, disk) <- onDisk (here v) \store -> do
-                    r <- opening store
-                    sent <- fst <$> onDisk (there v) (\other -> opening other >>= (`everythingFor` summary r))
+                    r <- openingAs (ours v) store
+                    sent <-
+                        fst <$> onDisk (there v) (\other -> openingAs (theirs v) other >>= (`everythingFor` summary r))
                     got <- taking r sent
-                    agreed (recordNow got) store
+                    agreed (ours v) (recordNow got) store
                     -- 相手が持つものは、すべて持つ
-                    Map.keysSet (judgements (calculated theirs))
+                    Map.keysSet (judgements (calculated others))
                         `shouldSatisfy` (`Set.isSubsetOf` Map.keysSet (judgements (calculated (recordNow got))))
                     turnedAway got `shouldBe` []
                     waiting (recordNow got) `shouldBe` Map.empty
                 settled v disk
             Pack -> do
                 (_, disk) <- onDisk (here v) \store -> do
-                    r <- opening store
+                    r <- openingAs (ours v) store
                     packed <- pack r >>= outcome
                     answers packed `shouldBe` answers r
                 settled v disk
@@ -210,14 +223,14 @@ act w (at, (swapped, step')) = turned <$> go (turned w)
                 lost <- generate (loseUnsynced (leaves r))
                 settled v {jotted = Map.union jots (jotted v)} lost
         settled v disk = do
-            (_, later) <- onDisk disk opening
+            (_, later) <- onDisk disk (openingAs (ours v))
             pure v {here = later}
 
 
 -- | 断られることもある。書けたときは、返した値と開き直した値が一致する。
 saying :: Int -> World -> Int -> Said -> Store -> IO (Map ValueRef Plain)
 saying at w n said' store = do
-    r <- opening store
+    r <- openingAs (ours w) store
     let
         choices = Set.toList (position r)
         parent = foldr const (rootOf r) (drop (n `mod` max 1 (length choices)) choices)
@@ -244,5 +257,5 @@ saying at w n said' store = do
             let
                 r' = result done
                 new = Set.toList (Set.difference (position r') (position r))
-            agreed r' store
+            agreed (ours w) r' store
             pure (Map.fromList [(ValueRef h 0, text) | h <- new, Typed "note" _ (Redactable text) <- [one]])

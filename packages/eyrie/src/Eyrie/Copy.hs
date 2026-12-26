@@ -49,6 +49,8 @@ data Copyist permission event = Copyist {
     , deskKey :: DeviceKey
     , shelf :: Store
     , ofRecord :: RecordName
+    , known :: Methods
+    -- ^ 計算できるダイジェストの方式
     }
 
 
@@ -58,7 +60,7 @@ copyistFor
     -> Store
     -> RecordName
     -> Maybe (Copyist permission event)
-copyistFor app key at name = (\fast -> Copyist fast key at name) <$> copying app
+copyistFor app key at name = (\fast -> Copyist fast key at name (methods (digests app))) <$> copying app
 
 
 -- | 元のファイル一つについての、写しの中身。
@@ -93,7 +95,7 @@ readCopies c = runExceptT do
                 -- 利用側の読み方が例外を投げても、写しがないものとして開く
                 lift . fmap (either (\CallbackFailed -> Nothing) id) . guarding . pure $ do
                     content <- bytes >>= openCopy ForCopyIndex (deskKey c) (ofRecord c) name
-                    index <- unpackIndex (codec c) content
+                    index <- unpackIndex (codec c) (known c) content
                     pure $! split name index
             _ -> pure Nothing
         split name index =

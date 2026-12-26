@@ -8,6 +8,11 @@ module Passbooks
     , foundedOn
     , foundingFor
     , opening
+    , openingAs
+    , Book
+    , secondMethod
+    , elder
+    , younger
     , openingWith
     , says
     , saysAs
@@ -37,6 +42,7 @@ import Data.Text (Text)
 import Test.Hspec (Expectation, shouldBe)
 import Test.QuickCheck (generate)
 
+import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Eyrie
@@ -100,7 +106,32 @@ openingWith = openRecord passbook
 
 
 opening :: Store -> IO Passbook
-opening store = openingWith custodian store >>= outcome
+opening = openingAs passbook
+
+
+openingAs :: Book -> Store -> IO Passbook
+openingAs book store = openRecord book custodian store >>= outcome
+
+
+type Book = Application Permission Act Balances Problem
+
+
+-- | 試験だけの、二つ目のダイジェストの方式（FR-EYR-108）。
+secondMethod :: DigestName
+secondMethod = "sample/commit/1"
+
+
+twoDigests :: Digests
+twoDigests =
+    standardDigests {
+        methods = Map.insert secondMethod (hashFor "sample-digest" . pure) (methods standardDigests)
+        }
+
+
+-- | どちらの方式も読める。書くのは、elder は今までの方式、younger は新しい方式。
+elder, younger :: Book
+elder = passbook {digests = twoDigests}
+younger = passbook {digests = twoDigests {forNew = secondMethod}}
 
 
 entryIn :: Passbook -> CommitId -> IO (Maybe (Entry Act))
@@ -189,7 +220,7 @@ opened disk =
     | bytes <- toList (filesOf disk)
     , envelope <- bytes : fst (readPack bytes)
     , k <- [1, 2]
-    , Right commit <- [openCommit standardMethods (key k) bookName envelope]
+    , Right commit <- [openCommit (methods twoDigests) (key k) bookName envelope]
     ]
 
 

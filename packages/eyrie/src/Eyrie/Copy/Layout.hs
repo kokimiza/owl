@@ -35,6 +35,7 @@ import Data.Set qualified as Set
 
 import Eyrie.Application
 import Eyrie.Commit
+import Eyrie.Digest
 import Eyrie.Format.Compact
 import Eyrie.Name
 import Eyrie.Record
@@ -97,9 +98,25 @@ type Look = Int -> Unpacking CommitId
 
 
 unpackTable :: Unpacking Look
-unpackTable = do
-    table <- IntMap.fromDistinctAscList . zip [0 ..] <$> unpackMany unpackId
-    pure (orUnfit . (`IntMap.lookup` table))
+unpackTable = lookingIn <$> unpackMany unpackId
+
+
+{- | 計算できない方式の識別子が一つでもあれば、読まない。
+
+写しがなければ、そのコミットは履歴に入らず、待つ。写しから入れると、写しの有無で答えが変わる（FR-EYR-108、129）。
+本文は、索引を読めたときだけ使うので、索引で確かめれば足りる。
+-}
+unpackKnownTable :: Methods -> Unpacking Look
+unpackKnownTable known = do
+    ids <- unpackMany unpackId
+    orUnfit (guard (all ((`Map.member` known) . digestName) ids))
+    pure (lookingIn ids)
+
+
+lookingIn :: [CommitId] -> Look
+lookingIn ids = orUnfit . (`IntMap.lookup` table)
+    where
+        !table = IntMap.fromDistinctAscList (zip [0 ..] ids)
 
 
 many' :: (a -> Numbering Packed) -> [a] -> Numbering Packed
@@ -138,10 +155,11 @@ packIndex codec covering sketches =
 
 
 unpackIndex
-    :: Ord permission => FastCodec permission event -> ByteString -> Maybe (Index permission event)
-unpackIndex codec = unstamped codec do
+    :: Ord permission
+    => FastCodec permission event -> Methods -> ByteString -> Maybe (Index permission event)
+unpackIndex codec known = unstamped codec do
     sources <- unpackMany ((,) <$> unpackSource <*> (Cover <$> unpackWhole <*> unpackBytes))
-    look <- unpackTable
+    look <- unpackKnownTable known
     let
         paths = IntMap.fromList (zip [0 ..] (map fst sources))
         one = do

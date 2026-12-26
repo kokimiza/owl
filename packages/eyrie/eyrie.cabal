@@ -180,6 +180,7 @@ test-suite eyrie-test
         KeySpec
         LadderSpec
         LongSpec
+        MixedSpec
         OneUseSpec
         OrderSpec
         PackSpec
