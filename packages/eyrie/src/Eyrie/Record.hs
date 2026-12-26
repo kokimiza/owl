@@ -24,7 +24,6 @@ module Eyrie.Record
     , erasedNumbers
     , notArrived
     , everyKept
-    , methods
     )
 where
 
@@ -47,7 +46,6 @@ import Data.Set qualified as Set
 
 import Eyrie.Application
 import Eyrie.Commit
-import Eyrie.Digest
 import Eyrie.Failure
 import Eyrie.Format.Commit (Rejection)
 import Eyrie.Format.Discards
@@ -245,10 +243,6 @@ finished r =
         `seq` foldr seq () (unusable r)
         `seq` erasures r
         `seq` r
-
-
-methods :: Methods
-methods = standardMethods
 
 
 -- | 採用された先端。追記の親になる。

@@ -68,6 +68,7 @@ passbook =
             _ | signatureScheme signature /= sampleScheme -> UnknownScheme
             Governing _ key | signatureBytes signature == signedWith key message -> Genuine
             _ -> Forged
+        , digests = standardDigests
         , copying = Just fastActs
         }
     where

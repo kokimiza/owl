@@ -63,14 +63,15 @@ data Inside
       Nothing'
 
 
-newShelf :: Custody -> Store -> RecordName -> Desk -> IO Shelf
-newShelf keys at name onDesk = do
-    ring' <- keyRing keys
+newShelf
+    :: Application permission event state violation -> Custody -> Store -> RecordName -> Desk -> IO Shelf
+newShelf app keys at name onDesk = do
+    ring' <- keyRing app keys
     Shelf ring' at name onDesk <$> newIORef [] <*> newIORef Set.empty
 
 
 shelfOf :: Record permission event state violation -> IO Shelf
-shelfOf r = newShelf (custody r) (store r) (label r) (desk r)
+shelfOf r = newShelf (application r) (custody r) (store r) (label r) (desk r)
 
 
 -- | 読めなかった写し。捨てて、次に作り直す。

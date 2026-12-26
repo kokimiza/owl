@@ -132,7 +132,7 @@ resolve r who signer choice = runExceptT do
             Body
                 (label r)
                 name
-                sha256Commit
+                (forNew (digests (application r)))
                 (ResolutionBody (by, at) parents dropped (remark choice) (reason choice))
         )
         (alone r)
@@ -164,7 +164,11 @@ saying r parent who draft = do
     by <- referenceTo r (enrolledIn who)
     from <- referenceTo r parent
     pure \name ->
-        Body (label r) name sha256Commit (EventsBody (by, enrolledAt who) from (said draft) (aside draft))
+        Body
+            (label r)
+            name
+            (forNew (digests (application r)))
+            (EventsBody (by, enrolledAt who) from (said draft) (aside draft))
 
 
 -- | 一つだけ加えた後の採否。

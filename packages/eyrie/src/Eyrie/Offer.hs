@@ -70,7 +70,7 @@ data OfferFailure
 envelopesFor
     :: Record permission event state violation -> Int -> [CommitId] -> IO (Either OfferFailure Batch)
 envelopesFor r limit wanted = do
-    ring <- keyRing (custody r)
+    ring <- ringOf r
     runExceptT (go ring Nothing 0 [] wanted)
     where
         known = everyKept r

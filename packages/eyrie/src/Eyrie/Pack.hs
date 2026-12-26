@@ -75,7 +75,7 @@ pack
     :: Record permission event state violation
     -> IO (Either StoreFailure (Done (Record permission event state violation)))
 pack r = do
-    ring <- keyRing (custody r)
+    ring <- ringOf r
     fmap join . exclusively (store r) $ \w -> runExceptT do
         ready <- catMaybes <$> traverse (readable ring) inOrder'
         groups <- for (filter ((> 1) . length) (grouped ready)) \group -> do

@@ -32,6 +32,7 @@ import Data.Set qualified as Set
 import Eyrie.Application
 import Eyrie.Aside (placeFor)
 import Eyrie.Commit
+import Eyrie.Digest
 import Eyrie.Envelopes
 import Eyrie.Failure
 import Eyrie.Format.Envelope
@@ -79,11 +80,11 @@ checked
 checked r ring bytes = case readHeader bytes of
     Left _ -> pure Nothing
     Right header -> do
-        key <- withExceptT WitnessLocked (ExceptT (ring (label r) (headerKey header)))
+        key <- withExceptT WitnessLocked (ExceptT (unlocking ring (label r) (headerKey header)))
         pure do
             opened <- key
             (one, signature) <-
-                either (const Nothing) Just (openWitness methods (secret r) opened (label r) bytes)
+                either (const Nothing) Just (openWitness (computable ring) (secret r) opened (label r) bytes)
             let
                 ((enrolling, _), event) = witnessAuthor one
                 who = Principal enrolling event
@@ -109,7 +110,7 @@ latest = foldl' (\m h -> Map.insertWith newer (saidBy h) h m) Map.empty
 -- | 手元にある、著者ごとの証言。矛盾の証拠も含む。ほかの端末に渡す。
 heardSoFar :: Record permission event state violation -> IO (Either WitnessFailure [ByteString])
 heardSoFar r = runExceptT do
-    ring <- lift (keyRing (custody r))
+    ring <- lift (ringOf r)
     map asSealed <$> readStored r ring
 
 
@@ -125,7 +126,7 @@ hear
 hear r me known arriving
     | null arriving = pure (Right [])
     | otherwise = runExceptT do
-        ring <- lift (keyRing (custody r))
+        ring <- lift (ringOf r)
         came <- catMaybes <$> traverse (checked r ring) arriving
         ExceptT . fmap (either (Left . WitnessUnread) id) . exclusively (store r) $ \w -> runExceptT do
             before' <- readStored r ring
@@ -193,7 +194,7 @@ attest
     -> [ByteString]
     -> IO (Either AttestFailure ByteString)
 attest r who signer outside = runExceptT do
-    ring <- lift (keyRing (custody r))
+    ring <- lift (ringOf r)
     stored' <- withExceptT AttestUnread (readStored r ring)
     controls <- withExceptT AttestUnread (catMaybes <$> traverse (checked r ring) outside)
     author' <-
@@ -229,7 +230,14 @@ attest r who signer outside = runExceptT do
                 except
                     ( first
                         AttestUnsealed
-                        (sealWitness methods (secret r) key nonce one (Signature (scheme signer) signature))
+                        ( sealWitness
+                            (methods (digests (application r)))
+                            (secret r)
+                            key
+                            nonce
+                            one
+                            (Signature (scheme signer) signature)
+                        )
                     )
             verified <- withExceptT AttestUnread (checked r ring bytes)
             when (null verified) (throwE NotEnrolled)
@@ -262,7 +270,7 @@ compareWith
     -> Maybe ByteString
     -> IO (Either WitnessFailure Progressed)
 compareWith r who control = runExceptT do
-    ring <- lift (keyRing (custody r))
+    ring <- lift (ringOf r)
     read' <- traverse (checked r ring) control
     pure case join read' of
         Just h | saidBy h == who -> progressed (witness h)
@@ -290,4 +298,4 @@ sharedKey r ring who = go (Set.toList everywhere <> Set.toList (Set.difference s
         everywhere = Set.filter (\k -> all (Set.member k) each) somewhere
         go = \case
             [] -> pure Nothing
-            name : rest -> ExceptT (ring (label r) name) >>= maybe (go rest) (pure . Just)
+            name : rest -> ExceptT (unlocking ring (label r) name) >>= maybe (go rest) (pure . Just)

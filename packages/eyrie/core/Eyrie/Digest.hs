@@ -2,6 +2,8 @@
 module Eyrie.Digest
     ( Methods
     , standardMethods
+    , Digests (..)
+    , standardDigests
     , sha256Commit
     , hashFor
     , keyedNameFor
@@ -37,6 +39,21 @@ standardMethods = Map.singleton sha256Commit (hashFor "eyrie/commit/1" . pure)
 
 sha256Commit :: DigestName
 sha256Commit = "sha256/commit/1"
+
+
+{- | 読める方式と、新しいコミットに使う方式。
+
+公開する側では中身を見せず、標準のものだけを渡せるようにする。利用側が、弱い方式を足せないようにするためである。
+-}
+data Digests = Digests {
+    methods :: Methods
+    , forNew :: DigestName
+    -- ^ 統合には使わない。統合の方式は、統合の規則の版で決まる（FR-EYR-107）
+    }
+
+
+standardDigests :: Digests
+standardDigests = Digests standardMethods sha256Commit
 
 
 -- | 用途の名前に NUL を続けてから、中身をつなぐ。用途の違うハッシュは、同じ中身でも一致しない。

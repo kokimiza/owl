@@ -52,7 +52,7 @@ withoutSpoiled
 withoutSpoiled r w sound = traverse_ mend
     where
         mend path = do
-            ring <- lift (keyRing (custody r))
+            ring <- lift (ringOf r)
             ExceptT (fetch (store r) path) >>= \case
                 Just bytes
                     | (envelopes, Nothing) <- envelopesIn path bytes
@@ -84,7 +84,7 @@ fillIn
 fillIn r w gained
     | Map.null gained = pure (Map.empty, Map.empty)
     | otherwise = do
-        ring <- lift (keyRing (custody r))
+        ring <- lift (ringOf r)
         done <-
             traverse
                 (one ring)

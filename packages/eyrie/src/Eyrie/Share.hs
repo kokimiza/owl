@@ -75,7 +75,7 @@ greet
     => Record permission event state violation -> Principal -> IO (Either ShareFailure Greeted)
 greet r me = runExceptT do
     unless (Map.member me (enrolled r)) (throwE NotOneOfUs)
-    ring <- lift (keyRing (custody r))
+    ring <- lift (ringOf r)
     names <- Map.keysSet . attachedOnes <$> withExceptT ShareUnread (ExceptT (attachedTo (store r)))
     key <- withExceptT ShareLocked (sharedKey r ring me)
     name <- lift (fresh 16 mkName)
@@ -102,7 +102,7 @@ respond
     -> IO (Either ShareFailure ())
 respond r limit greeting send = runExceptT do
     hello <- except (first NotUnderstandable (readGreeting greeting))
-    ring <- lift (keyRing (custody r))
+    ring <- lift (ringOf r)
     here <- attachedOnes <$> withExceptT ShareUnread (ExceptT (attachedTo (store r)))
     theirs <- traverse (opening ring) (sealedSummary hello)
     said <- withExceptT WitnessesFailed (ExceptT (heardSoFar r))
@@ -127,9 +127,13 @@ respond r limit greeting send = runExceptT do
             Left (Newer _) -> pure Nothing
             Left reason -> throwE (NotUnderstandable reason)
             Right header ->
-                withExceptT ShareLocked (ExceptT (ring (label r) (headerKey header))) >>= \case
+                withExceptT ShareLocked (ExceptT (unlocking ring (label r) (headerKey header))) >>= \case
                     Nothing -> pure Nothing
-                    Just key -> either (throwE . NotUnderstandable) (pure . Just) (openSummary methods key (label r) sealed')
+                    Just key ->
+                        either
+                            (throwE . NotUnderstandable)
+                            (pure . Just)
+                            (openSummary (computable ring) key (label r) sealed')
 
 
 -- | 伝文の初めの、印と版と数の大きさ。

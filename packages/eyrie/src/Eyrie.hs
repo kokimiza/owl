@@ -70,6 +70,8 @@ module Eyrie
       -- * 利用側が渡すもの
     , Application (..)
     , FastCodec (..)
+    , Digests
+    , standardDigests
     , Entry (..)
     , Typed (..)
     , ValueRef (..)
@@ -190,6 +192,7 @@ import Eyrie.Application
 import Eyrie.Attach
 import Eyrie.Commit
 import Eyrie.Compose
+import Eyrie.Digest (Digests, standardDigests)
 import Eyrie.Document
 import Eyrie.Envelopes
 import Eyrie.Erase

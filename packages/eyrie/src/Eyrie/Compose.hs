@@ -24,6 +24,7 @@ import Data.Set qualified as Set
 
 import Eyrie.Application
 import Eyrie.Commit
+import Eyrie.Digest
 import Eyrie.Document hiding (Fields)
 import Eyrie.Envelopes
 import Eyrie.Failure
@@ -134,7 +135,7 @@ composed
     -> Writing permission violation (Ready permission event state violation)
 composed setting signing bodyFor judge = do
     body <- lift (fresh 16 mkName >>= traverse salted . bodyFor)
-    unsigned <- except (first Unwritten (prepare methods body))
+    unsigned <- except (first Unwritten (prepare (methods (digests (app setting))) body))
     let
         here = preparedIdentity unsigned
         written = preparedBody unsigned

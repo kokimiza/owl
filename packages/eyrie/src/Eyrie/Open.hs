@@ -54,7 +54,7 @@ openRecordTo
     -> Store
     -> IO (Either OpenFailure (Done (Record permission event state violation)))
 openRecordTo depth app keys at = runExceptT do
-    ring <- lift (keyRing keys)
+    ring <- lift (keyRing app keys)
     onDevice <- if depth == Whole then pure (Right Nothing) else lift (findDeviceKey keys)
     read' <- survey app ring at depth (either (const Nothing) id onDevice)
     Done record' copyWarnings <- ExceptT (assembled app keys at depth read' Map.empty)
@@ -144,12 +144,12 @@ assemble app keys at depth read' inHand = do
     (written, unwritten) <- lift case copyist read' of
         Nothing -> pure (Map.empty, Nothing)
         Just c -> do
-            ring <- keyRing keys
+            ring <- keyRing app keys
             writeCopies app c ring (wanting checked)
     let
         onDevice = deskKey <$> copyist read'
         copied' = Map.union written (fromCopies read')
-    shelf <- lift (newShelf keys at (surveyed read') (Desk onDevice copied'))
+    shelf <- lift (newShelf app keys at (surveyed read') (Desk onDevice copied'))
     let
         fetching = entriesFrom app shelf (Map.keysSet (sizes read')) known inHand
     appraised <-

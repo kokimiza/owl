@@ -2,8 +2,9 @@
 module Eyrie.Envelopes
     ( envelopesIn
     , fileOf
-    , KeyRing
+    , KeyRing (..)
     , keyRing
+    , ringOf
     , Opened (..)
     , openOne
     , resealed
@@ -19,6 +20,7 @@ import Data.Map.Strict qualified as Map
 
 import Eyrie.Application
 import Eyrie.Commit
+import Eyrie.Digest
 import Eyrie.Failure
 import Eyrie.Format.Commit
 import Eyrie.Format.Envelope
@@ -45,14 +47,18 @@ fileOf = \case
     _ -> mconcat
 
 
-type KeyRing = RecordName -> KeyName -> IO (Either KeyFailure (Maybe RecordKey))
+-- | 封筒を開けるのに要るもの。
+data KeyRing = KeyRing {
+    unlocking :: RecordName -> KeyName -> IO (Either KeyFailure (Maybe RecordKey))
+    , computable :: Methods
+    }
 
 
 -- | 一つの操作の間、同じ鍵を二度尋ねず、封筒ごとに計算し直さない。失敗は覚えない。
-keyRing :: Custody -> IO KeyRing
-keyRing from = do
+keyRing :: Application permission event state violation -> Custody -> IO KeyRing
+keyRing app from = do
     asked <- newIORef Map.empty
-    pure \inRecord name ->
+    pure . (`KeyRing` methods (digests app)) $ \inRecord name ->
         readIORef asked >>= \known -> case Map.lookup (inRecord, name) known of
             Just key -> pure (Right key)
             Nothing ->
@@ -60,6 +66,10 @@ keyRing from = do
                     let
                         key = readyIn inRecord <$> found'
                     key <$ modifyIORef' asked (Map.insert (inRecord, name) key)
+
+
+ringOf :: Record permission event state violation -> IO KeyRing
+ringOf r = keyRing (application r) (custody r)
 
 
 data Opened
@@ -75,12 +85,12 @@ openOne ring inRecord envelope = case readHeader envelope of
     Right header
         | headerRecord header /= inRecord -> shut (Illegible OtherRecord)
         | otherwise ->
-            ring inRecord (headerKey header) >>= \case
+            unlocking ring inRecord (headerKey header) >>= \case
                 Left failure -> pure (Left failure)
                 Right Nothing -> shut (Locked (headerKey header))
                 Right (Just key) ->
                     pure
-                        (Right (either Illegible (Opened key) (openCommit methods key inRecord envelope)))
+                        (Right (either Illegible (Opened key) (openCommit (computable ring) key inRecord envelope)))
     where
         shut = pure . Right
 

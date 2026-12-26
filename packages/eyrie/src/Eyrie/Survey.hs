@@ -211,8 +211,8 @@ surveying seen app ring at depth onDevice = go (5 :: Int)
         discardsIn name bytes = case readHeader bytes of
             Left _ -> pure Nothing
             Right header -> do
-                key <- ExceptT (first KeysFailed <$> ring name (headerKey header))
-                pure (key >>= \k -> either (const Nothing) Just (openDiscards methods k name bytes))
+                key <- ExceptT (first KeysFailed <$> unlocking ring name (headerKey header))
+                pure (key >>= \k -> either (const Nothing) Just (openDiscards (computable ring) k name bytes))
 
         undecidedIn name bytes = do
             opened <- ExceptT (first KeysFailed <$> openOne ring name bytes)

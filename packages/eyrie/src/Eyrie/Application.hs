@@ -43,6 +43,7 @@ data Application permission event state violation = Application {
     -- ^ 抹消の宣言。よいかどうかは規則が決める。採用されたものだけが効く
     , checkSignature :: event -> SignedMessage -> Signature -> Checked
     -- ^ 登録したイベントが持つ公開鍵で、署名を確かめる
+    , digests :: Digests
     , copying :: Maybe (FastCodec permission event)
     -- ^ なければ、写しを作らない。開くたびに、すべてを復号して確かめる
     }

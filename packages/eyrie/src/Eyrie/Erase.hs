@@ -35,7 +35,7 @@ finishErasure
 finishErasure r
     | Map.null wanted = pure (Done r [])
     | otherwise = do
-        ring <- keyRing (custody r)
+        ring <- ringOf r
         done <- exclusively (store r) \w -> runExceptT do
             present <- Set.unions <$> traverse (fmap found . ExceptT . list (store r)) [Commits, Packs]
             let

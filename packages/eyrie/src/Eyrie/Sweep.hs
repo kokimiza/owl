@@ -34,7 +34,7 @@ sweep
 sweep r unwanted
     | Map.null unwanted = pure (Done r [])
     | otherwise = do
-        ring <- keyRing (custody r)
+        ring <- ringOf r
         done <- exclusively (store r) \w -> runExceptT (sweepWith r ring w unwanted)
         pure (either (Done r . pure . DiscardingUnfinished) (\left -> Done (now left) []) (join done))
     where

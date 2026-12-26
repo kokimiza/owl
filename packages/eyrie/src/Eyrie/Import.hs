@@ -89,7 +89,7 @@ importCommits
     -> [ByteString]
     -> IO (Either ImportFailure (Done (Imported permission event state violation)))
 importCommits r envelopes = runExceptT do
-    ring <- lift (keyRing (custody r))
+    ring <- lift (ringOf r)
     outside <- traverse (opening ring) envelopes
     retried <- ripe ring r (Map.keysSet (arrivalsIn outside)) >>= traverse (opening ring)
     let
@@ -151,7 +151,7 @@ ripe ring r arriving = do
     keys <-
         Set.fromList . catMaybes
             <$> traverse
-                (\name -> (name <$) <$> withExceptT KeysClosed (ExceptT (ring (label r) name)))
+                (\name -> (name <$) <$> withExceptT KeysClosed (ExceptT (unlocking ring (label r) name)))
                 (Set.toList (Set.fromList [name | Key name <- need <$> Map.elems (waiting r)]))
     let
         go have pending

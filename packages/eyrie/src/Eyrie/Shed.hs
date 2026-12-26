@@ -72,7 +72,7 @@ shed r me allowance
     | not (null (unusable r)) = pure (Left ShedUnsound)
     | Map.null (absent r) && upperBound <= allowance = pure (Right (Done r []))
     | otherwise = runExceptT do
-        ring <- lift (keyRing (custody r))
+        ring <- lift (ringOf r)
         sizes <- measured ring
         let
             sizeOf i = Map.findWithDefault 0 i sizes

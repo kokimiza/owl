@@ -60,9 +60,10 @@ createRecord given from at inRecord self signer draft = runExceptT do
         composed
             (Setting given from rootKey' Map.empty)
             (SignedBy signer)
-            (\name -> Body inRecord name sha256Commit (RootBody rootKey' self (said draft) (aside draft)))
+            ( \name -> Body inRecord name (forNew (digests given)) (RootBody rootKey' self (said draft) (aside draft))
+            )
             ( \body inHand -> do
-                shelf <- lift (newShelf from at inRecord noDesk)
+                shelf <- lift (newShelf given from at inRecord noDesk)
                 either (Left . Unplaced) (Right . begun)
                     <$> Judge.evaluate (ruling given) (entriesFrom given shelf Set.empty Map.empty inHand) body
             )
@@ -148,7 +149,7 @@ adoptRecord
     -> [ByteString]
     -> IO (Either AdoptFailure (Done (Imported permission event state violation)))
 adoptRecord given from at inRecord rootId envelopes = runExceptT do
-    ring <- lift (keyRing from)
+    ring <- lift (keyRing given from)
     opened <-
         traverse (\e -> (e,) <$> withExceptT AdoptKeysClosed (ExceptT (openOne ring inRecord e))) envelopes
     (bytes, root) <- case [(e, c) | (e, Opened _ c) <- opened, identityOf c == rootId] of
