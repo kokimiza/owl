@@ -1,7 +1,7 @@
 {- | 受け取った Tx を正本に受け入れるかの判断（設計書 9.11.6）。
 
-署名・形式・書いた端末の権限（'Domain.Book.AuthoredTx'・'Domain.Book.Revocation'）を確かめ終えた候補を、親から順に、
-正本と、先に受け入れた候補の上で判断する。パスキーの暗号の検証は基盤が行い、結果だけを受け取る。
+署名と形式を確かめ終えた候補を、親から順に、正本と、先に受け入れた候補の上で判断する。書いた端末の権限も、ここで判断する。
+パスキーの暗号の検証は基盤が行い、結果だけを受け取る。
 -}
 module Domain.Book.Admission
     ( ReceivedTx (..)
@@ -23,13 +23,17 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Domain.Actor.RecordedEvents (ActorRefusal)
-import Domain.Book.AuthoredTx (AuthoredTx (..), authoredId, isMembershipAuthorized)
+import Domain.Book.AuthoredTx
 import Domain.Book.Merge (Merged (..), mergeBranches)
 import Domain.Book.Merge.Identity (mergeEpoch, mergePeer)
 import Domain.Book.RedactionScope (declaredValues)
+import Domain.Book.Revocation (beyondRevocation)
 import Domain.Book.State (BookState, bookMembership, emptyBookState)
 import Domain.Book.Transaction (TxLink (..))
 import Domain.Book.TxHistory
+import Domain.Book.Withdrawal (isWithdrawalOnly)
+import Domain.Event (DomainEvent (..))
+import Domain.Membership (MembershipEvent (..))
 import Domain.Shared.Digest (TxDigest)
 import Domain.Shared.Id (Id, Kind (KTx))
 
@@ -59,8 +63,10 @@ data AdmissionRefusal
       BrokenGraph
     | -- | 正本に加えると帳簿を再生できない（別の帳簿の記録・空の Tx・帳簿の二重の作成など）
       NotReplayable
-    | -- | 書いた端末に、祖先だけを再生した帳簿の上で Membership を変える権限がない
-      MembershipNotPermitted
+    | -- | 書いた端末が、祖先だけを再生した帳簿の上で有効な構成員でない・記録の権限がない
+      AuthorRefused AuthorRefusal
+    | -- | 失効・停止・役割の引き下げの境界の外にある（6.22.2・6.25.6、DEC-043）
+      BeyondRevocation
     | ActorRefused ActorRefusal
     deriving stock (Eq, Show)
 
@@ -80,7 +86,55 @@ admitReceived
     -> Map (Id 'KTx) ReceivedTx
     -> [(label, ReceivedTx)]
     -> [(label, ReceivedTx, Either AdmissionRefusal Admission)]
-admitReceived checkActor canonical = go
+admitReceived checkActor canonical candidates
+    | Set.null beyond = judged
+    | otherwise =
+        judgeTogether checkActor canonical [(label, tx) | (label, tx) <- candidates, isWithin tx]
+            <> [(label, tx, Left BeyondRevocation) | (label, tx) <- candidates, not (isWithin tx)]
+    where
+        judged = judgeTogether checkActor canonical candidates
+        verified = Map.fromList [(idOf tx, tx) | (_, tx, Right Admitted) <- judged]
+        isWithin tx = idOf tx `Set.notMember` beyond
+        beyond =
+            Set.filter
+                (not . maybe False (isBindingWithdrawal (canonical <> verified)) . (`Map.lookup` verified))
+                ( beyondRevocation
+                    (receivedAuthored <$> Map.elems canonical)
+                    (receivedAuthored <$> Map.elems verified)
+                )
+
+
+{- | 境界の外でも効かせる記録か。書いた時点の帳簿の上で、端末の権限を取り上げるだけのもの。並行して互いを失効させたら、
+両方の失効を効かせる（MB7）。届いた順で一方だけを採ると、端末ごとに構成員が違ったままになる。
+
+鍵の更新は、書いた端末を失効させた記録が進めた版までに限る。それより先の版の鍵はだれにも配られず、
+受け入れるとすべての端末が鍵を待って書けなくなる（CR4）。
+-}
+isBindingWithdrawal :: Map (Id 'KTx) ReceivedTx -> ReceivedTx -> Bool
+isBindingWithdrawal known tx =
+    all (\version -> not (null issued) && all (version <=) issued) (rotations events) && isWithdrawing
+    where
+        author = authoredBy (receivedAuthored tx)
+        events = authoredEvents (receivedAuthored tx)
+        isWithdrawing = either (const False) (`isWithdrawalOnly` events) (ancestorBook known tx)
+        -- 失効した端末どうしが組んで上げられないよう、失効の記録が複数あれば、すべての版に収まるものだけ
+        issued =
+            [ version
+            | other <- receivedAuthored <$> Map.elems known
+            , authoredBy other /= author
+            , or [peer == author | MembershipEvent (PeerRevoked peer _) <- authoredEvents other]
+            , version <- rotations (authoredEvents other)
+            ]
+        rotations es = [version | MembershipEvent (DataKeyRotated version) <- es]
+
+
+-- | 境界のほかの判断。
+judgeTogether
+    :: (BookState -> label -> Either ActorRefusal ())
+    -> Map (Id 'KTx) ReceivedTx
+    -> [(label, ReceivedTx)]
+    -> [(label, ReceivedTx, Either AdmissionRefusal Admission)]
+judgeTogether checkActor canonical = go
     where
         go candidates
             | null undeclared = judged <> [(label, tx, Left ParentNotAdmitted) | (label, tx) <- orphans]
@@ -146,25 +200,32 @@ judge checkActor known tx = case Map.lookup (idOf tx) known of
             (or (Map.intersectionWith (/=) (receivedParents tx) (receivedDigest <$> known)))
             (Left BrokenGraph)
         unless (isGenuineMerge known tx) (Left BrokenGraph)
-        -- 本人確認は、書いた端末が見ていた帳簿（祖先だけの再生）で行う。並行する系列の変更を混ぜない
-        ancestor <-
-            if null parents
-                then Right emptyBookState
-                else first toRefusal (replay (among (unionOfAncestors history parents)))
+        -- 本人確認と端末の権限は、書いた端末が見ていた帳簿（祖先だけの再生）で行う。並行する系列の変更を混ぜない
+        ancestor <- first toRefusal (ancestorBook known tx)
         first ActorRefused (checkActor ancestor)
         _ <- first toRefusal (replay history)
+        first AuthorRefused (judgeAuthorship (bookMembership ancestor) (receivedAuthored tx))
         -- 帳簿を開くときと同じ判定。ここで受け入れると、以後この帳簿を開けない
         unless
             (isMembershipAuthorized (bookMembership ancestor) (receivedAuthored tx))
-            (Left MembershipNotPermitted)
+            (Left (AuthorRefused NotPermitted))
         pure Admitted
     where
-        parents = authoredParents (receivedAuthored tx)
         history = historyOf (tx : Map.elems known)
-        among ids = [entry | entry@(header, _) <- history, Tx.txId header `Set.member` ids]
         toRefusal = \case
             BrokenLineage _ -> BrokenGraph
             ReplayFailed _ -> NotReplayable
+
+
+-- | 祖先だけを再生した帳簿。
+ancestorBook :: Map (Id 'KTx) ReceivedTx -> ReceivedTx -> Either HistoryError BookState
+ancestorBook known tx
+    | null parents = Right emptyBookState
+    | otherwise = replay [entry | entry@(header, _) <- history, Tx.txId header `Set.member` ids]
+    where
+        parents = authoredParents (receivedAuthored tx)
+        history = historyOf (Map.elems known)
+        ids = unionOfAncestors history parents
 
 
 historyOf :: [ReceivedTx] -> TxHistory

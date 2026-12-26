@@ -25,7 +25,6 @@ import Data.Set qualified as Set
 import Domain.Actor.RecordedEvents (ActorRefusal (..))
 import Domain.Book
 import Domain.Book.Admission
-import Domain.Book.Revocation (beyondRevocation)
 import Domain.Book.State (recordTransaction)
 import Domain.Event (DomainEvent (..))
 import Infrastructure.ActorValidation
@@ -109,19 +108,8 @@ promoteOnce keys root peer adopting = do
                         then pure (Left EquivocationReason)
                         else classify keys root peer book stored q
                 let
-                    accepted = [(q, c) | (q, Right c) <- zip items classified]
-                    -- 失効の境界の外にある、失効した端末の Tx（6.22.2、DEC-043）
-                    beyond =
-                        beyondRevocation
-                            (map (authoredTx . stxBody) (Map.elems (storedTxs stored)))
-                            [authoredTx (stxBody tx) | (_, Candidate _ _ (CandidateTx tx)) <- accepted]
-                    outside = \case
-                        Candidate _ _ (CandidateTx tx) -> txId (bodyHeader (stxBody tx)) `Set.member` beyond
-                        _ -> False
-                    ready = [c | (_, c) <- accepted, not (outside c)]
-                    rejected =
-                        [(q, r) | (q, Left r) <- zip items classified, not (waiting r)]
-                            <> [(q, RevokedPeer) | (q, c) <- accepted, outside c]
+                    ready = [c | Right c <- classified]
+                    rejected = [(q, r) | (q, Left r) <- zip items classified, not (waiting r)]
                     waitingItems = [(q, r) | (q, Left r) <- zip items classified, waiting r]
                 for_ (rejected <> waitingItems) \(q, reason) ->
                     writeMeta root q {quarantinedReason = Just reason}
@@ -209,7 +197,8 @@ refusedAdmission = \case
     ConflictingContent -> EquivocationReason
     BrokenGraph -> DagViolation
     NotReplayable -> DomainViolation
-    MembershipNotPermitted -> Unauthorized
+    AuthorRefused refusal -> refusedAuthor refusal
+    BeyondRevocation -> RevokedPeer
     ActorRefused refusal -> case refusal of
         InvalidApproval -> ApprovalInvalid
         InvalidSession -> SessionInvalid

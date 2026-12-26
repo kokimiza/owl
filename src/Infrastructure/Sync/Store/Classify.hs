@@ -27,7 +27,7 @@ import Data.Map.Strict qualified as Map
 import Data.UUID.Types qualified as UUID
 
 import Domain.Book
-import Domain.Book.AuthoredTx (AuthorRefusal (..), judgeAuthor, judgeAuthorship)
+import Domain.Book.AuthoredTx (AuthorRefusal (..), judgeAuthor)
 import Domain.Membership
     ( Member
     , MembershipState
@@ -37,7 +37,7 @@ import Domain.Membership
     , validAt
     )
 import Domain.Shared.Id (Id (..))
-import Infrastructure.Codec (TxBody (..), authoredTx, decodeTxBody, isUnsupported)
+import Infrastructure.Codec (TxBody (..), decodeTxBody, isUnsupported)
 import Infrastructure.Crypto (verifyBody)
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Crypto.ObjectFailure (ObjectFailure (..))
@@ -179,9 +179,8 @@ classifyTx book stored q bytes v = case decodeTxBody (verifiedBody v) of
                 Left EquivocationReason
             | isJust (Map.lookup (txId header) (storedTxs stored)) =
                 Right (Candidate (quarantinedObject q) bytes CandidateDuplicate)
-            | otherwise = case judgeAuthorship (membershipOf stored) (authoredTx (stxBody received)) of
-                Left refusal -> Left (refusedAuthor refusal)
-                Right () -> Right (Candidate (quarantinedObject q) bytes (CandidateTx received))
+            -- 書いた端末の権限は、祖先だけを再生した帳簿の上で判断する（'Domain.Book.Admission'）
+            | otherwise = Right (Candidate (quarantinedObject q) bytes (CandidateTx received))
             where
                 header = bodyHeader (stxBody received)
 

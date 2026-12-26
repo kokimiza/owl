@@ -26,6 +26,8 @@ import Domain.Shared.Id (Id (..), Kind (KTx))
 import Domain.Shared.Reason (mkReason)
 import Support.Fixtures (assured, mkId)
 
+import Domain.Membership qualified as Membership
+
 
 spec :: Spec
 spec = do
@@ -95,6 +97,24 @@ spec = do
         it "leaves Tx from after a re-registration (a later Epoch) to the Epoch check" $
             beyondRevocation [genesis, known, revocation] [revocationTx 6 revoked 3 [4] []] `shouldBe` Set.empty
         it
+            "MB6 holds a device whose role was lowered to the same boundary, for what the lower role may not do"
+            $ do
+                let
+                    lowering = revocationTx 4 owner 1 [2] [MembershipEvent (PeerRoleChanged revoked Viewer)]
+                    kept = revocationTx 4 owner 1 [2] [MembershipEvent (PeerRoleChanged revoked Bookkeeper)]
+                    inviting = revocationTx 5 revoked 1 [2] [MembershipEvent (PeerRoleChanged other Membership.Owner)]
+                    booked = revocationTx 5 revoked 1 [2] [retiredSomeone]
+                    retiredSomeone = ActorEvent (ActorSignedOut (mkId 950))
+                beyondRevocation [genesis, known, lowering] [booked] `shouldBe` ids [5]
+                beyondRevocation [genesis, known, lowering] [inviting] `shouldBe` ids [5]
+                -- 記帳の権限が残る役割なら、記帳は受け入れ、構成員の変更だけを断る
+                beyondRevocation [genesis, known, kept] [booked] `shouldBe` Set.empty
+                beyondRevocation [genesis, known, kept] [inviting] `shouldBe` ids [5]
+                -- 引き下げを記録した端末と、ほかの端末が知っていたものは受け入れる
+                beyondRevocation [genesis] [known, lowering] `shouldBe` Set.empty
+                beyondRevocation [genesis, known, lowering] [booked, revocationTx 6 other 1 [5] []]
+                    `shouldBe` Set.empty
+        it
             "judges a recovery as revoking every device but the new owner, the device that wrote it included"
             $ do
                 let
@@ -115,6 +135,8 @@ spec = do
                 -- 新しい Owner 自身が書いた復旧：Owner の続きの Tx は失効の対象外
                 beyondRevocation [genesis, known, recoveredBy owner] [afterwards, revocationTx 6 owner 1 [1] []]
                     `shouldBe` ids [5]
+                -- 復旧と一緒に届いた Tx にも効く（復旧の権限は Organization Root 鍵による）
+                beyondRevocation [genesis, known] [recoveredBy owner, afterwards] `shouldBe` ids [5]
                 -- 既存の端末が書いた復旧：その端末も失効する（6.22.2 の復旧）
                 beyondRevocation [genesis, known, recoveredBy other] [afterwards, revocationTx 6 other 1 [1] []]
                     `shouldBe` ids [5, 6]

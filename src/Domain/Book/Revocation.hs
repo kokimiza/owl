@@ -14,14 +14,18 @@ import Domain.Actor.Registry hiding (Actor, PeerId)
 import Domain.Book.AuthoredTx
 import Domain.Book.Transaction (TxHeader (..), TxLink (Merges))
 import Domain.Event (DomainEvent (..))
-import Domain.Membership (MembershipEvent (..), PeerId)
+import Domain.Membership (MembershipEvent (..), PeerId, Permission, rolePermissions)
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Id (Id, Kind (KTx))
+
+import Domain.Membership qualified as Membership
 
 
 -- | 失効・停止の対象。
 data Revoked
     = RevokedPeerOf PeerId
+    | -- | 役割の引き下げで取り上げた、端末の一つの権限
+      LoweredPeerOf PeerId Permission
     | RetiredActorOf ActorId
     | RevokedCredentialOf CredentialId
     deriving stock (Eq, Ord)
@@ -29,14 +33,72 @@ data Revoked
 
 {- | 正本の Tx（@canonical@）と今回昇格しようとする Tx（@candidates@）から、候補のうち受け入れられない Tx の ID を返す。
 
-失効した端末・停止した利用者・停止したパスキーに頼る Tx は、失効・停止を記録した Tx の祖先にあるか、別の失効していない端末の
+失効した端末・停止した利用者・停止したパスキーに頼る Tx と、役割の引き下げで取り上げられた権限が要る Tx は、失効・停止を記録した Tx の祖先にあるか、別の失効していない端末の
 Tx の祖先にあるときだけ受け入れる。失効の Tx の子孫で、それより大きい Epoch を名乗るもの（登録し直した端末の Tx）だけは、
 Epoch の検査に任せる。並行する系列の Epoch は比べられないので、大きいだけでは失効の後とみなさない。Epoch は書いた端末が選べる値で、
 それだけでは失効・停止の後に作られた Tx と見分けられないため。書いた端末自身の後の Tx は裏書きに数えない。統合 Tx も数えない。
 統合 Tx は誰が作っても同じ内容で、失効した端末が自分の Tx どうしを統合しても作れるため。
 -}
 beyondRevocation :: [AuthoredTx] -> [AuthoredTx] -> Set (Id 'KTx)
-beyondRevocation canonical candidates =
+beyondRevocation canonical candidates = settle (Map.size grants + 1) (Map.keysSet grants)
+    where
+        -- 今回の候補だけが与える権限と、与えた Tx。正本で既に持っていた権限は含めない
+        grants =
+            Map.fromListWith
+                (<>)
+                [ (granted, [tx])
+                | tx <- candidates
+                , granted <- concatMap grantedBy (authoredEvents tx)
+                , granted `Set.notMember` heldBefore
+                ]
+        heldBefore =
+            Set.fromList (concatMap grantedBy recorded)
+                `Set.difference` Set.fromList (concatMap withdrawnBy recorded)
+        recorded = concatMap authoredEvents canonical
+        -- 疑わしい権限（与えた Tx が境界の外にある）を、変わらなくなるまで求め直す。初めはすべてを疑う
+        settle :: Int -> Set (PeerId, Permission) -> Set (Id 'KTx)
+        settle remaining doubted
+            | remaining <= 0 || doubted' == doubted = beyond
+            | otherwise = settle (remaining - 1) doubted'
+            where
+                beyond = beyondGiven origins (null . Set.intersection doubted . exercisedBy) canonical candidates
+                doubted' = Map.keysSet (Map.filter (not . any isSound) grants)
+                isSound tx = authoredId tx `Set.notMember` beyond && null (Set.intersection doubted (exercisedBy tx))
+        -- その Tx を書いた権限の由来となった候補（与えた端末の権限の由来も含む）
+        origins = go Set.empty . Set.toList
+            where
+                go seen [] = seen
+                go seen (granted : rest) =
+                    let
+                        new = [t | t <- Map.findWithDefault [] granted grants, authoredId t `Set.notMember` seen]
+                    in
+                        go
+                            (seen <> Set.fromList (map authoredId new))
+                            (concatMap (Set.toList . exercisedBy) new <> rest)
+        grantedBy = \case
+            MembershipEvent (PeerAdded _ peer _ _ role) -> permissionsOf peer role
+            MembershipEvent (PeerRoleChanged peer role) -> permissionsOf peer role
+            MembershipEvent (OrganizationCreated _ _ peer _ _) -> permissionsOf peer Membership.Owner
+            MembershipEvent (OwnerRecovered peer _ _ _) -> permissionsOf peer Membership.Owner
+            _ -> []
+        withdrawnBy = \case
+            MembershipEvent (PeerRevoked peer _) -> map (peer,) [minBound ..]
+            MembershipEvent (PeerRoleChanged peer role) ->
+                map (peer,) (filter (`Set.notMember` rolePermissions role) [minBound ..])
+            _ -> []
+        permissionsOf peer role = map (peer,) (Set.toList (rolePermissions role))
+
+
+{- | 'beyondRevocation' の一段。@isCounted@ に当たる Tx だけを、失効と裏書きに数える。@origins@ は、権限の由来となった Tx で、
+その端末は自分の由来を裏書きできない（失効した端末が、失効の前を装って登録した仲間に、その登録を裏書きさせられるため）。
+-}
+beyondGiven
+    :: (Set (PeerId, Permission) -> Set (Id 'KTx))
+    -> (AuthoredTx -> Bool)
+    -> [AuthoredTx]
+    -> [AuthoredTx]
+    -> Set (Id 'KTx)
+beyondGiven origins isCounted canonical candidates =
     Set.fromList
         [ authoredId tx
         | tx <- candidates
@@ -48,13 +110,14 @@ beyondRevocation canonical candidates =
         ]
     where
         everything = canonical <> candidates
+        counted = canonical <> filter isCounted candidates
         authors = Set.fromList (map authoredBy everything)
         -- 失効・停止されたものごとの、それを記録した Tx
         revocations =
             Map.fromListWith
                 (<>)
                 [ (subject, [tx])
-                | tx <- everything
+                | tx <- counted
                 , subject <- concatMap (revokedBy authors) (authoredEvents tx)
                 ]
         sessionCredentials =
@@ -65,24 +128,30 @@ beyondRevocation canonical candidates =
                 ]
         -- Tx が頼る端末・利用者・パスキー。名乗り（'Declared'）は本人確認を持たないので対象外
         reliedOn tx =
-            RevokedPeerOf (authoredBy tx) : case txActor (authoredHeader tx) of
-                User (Registered actor) -> [RetiredActorOf actor]
-                User (SignedIn actor session) ->
-                    RetiredActorOf actor
-                        : foldMap (pure . RevokedCredentialOf) (Map.lookup session sessionCredentials)
-                User (Approved actor evidence) ->
-                    [RetiredActorOf actor, RevokedCredentialOf (evidenceCredential evidence)]
-                _ -> []
-        -- 失効していない端末ごとの、その端末の Tx が基にしている Tx（裏書き）
+            RevokedPeerOf (authoredBy tx)
+                : map (LoweredPeerOf (authoredBy tx)) (requiredPermissions tx) <> case txActor (authoredHeader tx) of
+                    User (Registered actor) -> [RetiredActorOf actor]
+                    User (SignedIn actor session) ->
+                        RetiredActorOf actor
+                            : foldMap (pure . RevokedCredentialOf) (Map.lookup session sessionCredentials)
+                    User (Approved actor evidence) ->
+                        [RetiredActorOf actor, RevokedCredentialOf (evidenceCredential evidence)]
+                    _ -> []
+        -- 失効していない端末と使った権限ごとの、その端末の Tx が基にしている Tx（裏書き）。権限の由来は除く
         vouchedBy =
-            Map.map ancestors . Map.fromListWith (<>) $
-                [ (authoredBy tx, [tx])
-                | tx <- everything
-                , RevokedPeerOf (authoredBy tx) `Map.notMember` revocations
-                , not (isMerge tx)
-                ]
+            Map.mapWithKey (\(_, exercised) txs -> ancestors txs `Set.difference` origins exercised)
+                . Map.fromListWith (<>)
+                $ [ ((authoredBy tx, exercisedBy tx), [tx])
+                  | tx <- counted
+                  , RevokedPeerOf (authoredBy tx) `Map.notMember` revocations
+                  , not (isMerge tx)
+                  ]
         vouchedFor tx =
-            any (Set.member (authoredId tx)) (Map.elems (Map.delete (authoredBy tx) vouchedBy))
+            or
+                [ authoredId tx `Set.member` known
+                | ((peer, _), known) <- Map.toList vouchedBy
+                , peer /= authoredBy tx
+                ]
         isMerge tx = case txLink (authoredHeader tx) of
             Merges _ _ -> True
             _ -> False
@@ -109,10 +178,30 @@ beyondRevocation canonical candidates =
                     | otherwise = go (Set.insert i seen) (next i <> rest)
 
 
+{- | Tx を書くのに使った、書いた端末の権限。組織の作成と Owner の復旧は、端末の権限ではなく Organization Root 鍵による
+（6.22.3 の MB2、9.8.5）。
+-}
+exercisedBy :: AuthoredTx -> Set (PeerId, Permission)
+exercisedBy tx
+    | any isRooted (authoredEvents tx) = Set.empty
+    | otherwise = Set.fromList (map (authoredBy tx,) (requiredPermissions tx))
+    where
+        isRooted = \case
+            MembershipEvent OrganizationCreated {} -> True
+            MembershipEvent OwnerRecovered {} -> True
+            _ -> False
+
+
 -- | 記録が失効・停止させるもの。@authors@ は、これまでに記録を書いた端末。
 revokedBy :: Set PeerId -> DomainEvent -> [Revoked]
 revokedBy authors = \case
     MembershipEvent (PeerRevoked revoked _) -> [RevokedPeerOf revoked]
+    -- 役割の変更は、新しい役割にない権限を取り上げる
+    MembershipEvent (PeerRoleChanged peer role) ->
+        [ LoweredPeerOf peer permission
+        | permission <- [minBound ..]
+        , permission `Set.notMember` rolePermissions role
+        ]
     -- 復旧は、新しい Owner 以外のすべての端末を失効させる（復旧を書いた既存の端末も含む。6.22.2）
     MembershipEvent (OwnerRecovered owner _ _ _) -> map RevokedPeerOf (Set.toList (Set.delete owner authors))
     ActorEvent (ActorRetired actor _) -> [RetiredActorOf actor]

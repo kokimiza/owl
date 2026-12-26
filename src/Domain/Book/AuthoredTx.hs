@@ -5,6 +5,7 @@ module Domain.Book.AuthoredTx
     , AuthorRefusal (..)
     , judgeAuthor
     , judgeAuthorship
+    , requiredPermissions
     , isMembershipAuthorized
     )
 where
