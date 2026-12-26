@@ -82,7 +82,7 @@ data PairedLine = PairedLine {
 
 {- | 照合が変わった Tx ではその照合のすべての組を、仕訳だけが変わった Tx では、その仕訳の明細の組だけを返す
 （すべての照合を毎回たどらない）。組にできる明細は照合の科目と期間の中のものだけ（'Reconciliation.validatePair'）
-なので、仕訳の科目と会計日を含む照合だけを調べる。
+なので、仕訳の科目と会計日を含む照合だけを調べる（消えた仕訳があれば、すべての照合）。
 -}
 changedPairs :: Reads Source [PairedLine]
 changedPairs =
@@ -110,12 +110,14 @@ changedPairs =
                         (toMoney . Journal.lineAmount . snd <$> Journal.findLineById (Reconciliation.pairLine pair) entries)
                 changedIds = Set.fromList (map Reconciliation.reconciliationId changedRecs)
                 foundEntries = mapMaybe (`Journal.findEntry` entries) (Set.toList touchedEntries)
+                -- 消えた仕訳（下書きの破棄）は、科目も会計日も分からないので、すべての照合を調べる
+                isGone = length foundEntries < Set.size touchedEntries
                 touchedByEntries =
                     [ rec
-                    | not (null foundEntries)
+                    | not (Set.null touchedEntries)
                     , rec <- Reconciliation.allReconciliations state
                     , Reconciliation.reconciliationId rec `Set.notMember` changedIds
-                    , any (covers rec) foundEntries
+                    , isGone || any (covers rec) foundEntries
                     ]
         covers rec entry =
             containsDay (Reconciliation.reconciliationCoverage rec) (Journal.accountingDate entry)

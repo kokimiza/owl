@@ -11,9 +11,13 @@ import Data.Set qualified as Set
 
 import Domain.Book (applyEvent, emptyBookState)
 import Domain.Event (DomainEvent (..))
+import Domain.Shared.Id (LineId (..))
 import Query.Traceability
 import Query.Traceability.Fixture
 import Support.History (History (..), closingHistory, richHistory)
+
+import Domain.Ledger.Journal qualified as Journal
+import Domain.Reconciliation qualified as Reconciliation
 
 
 spec :: Spec
@@ -33,6 +37,27 @@ spec = do
                 projectionEdges incremental `shouldBe` projectionEdges full
                 projectionNodes incremental `shouldBe` projectionNodes full
                 incremental `shouldBe` full
+
+        it "12.4 FR-TRC-011 follows a pair whose journal entry is gone, as rebuilding every relation does" do
+            history <- richHistory
+            let
+                txs = [(header, toList events) | (header, events) <- historyTxs history]
+                paired =
+                    [ entry
+                    | (_, events) <- txs
+                    , ReconciliationEvent (Reconciliation.ItemsPaired _ pair) <- events
+                    , let
+                        LineId entry _ = Reconciliation.pairLine pair
+                    ]
+            paired `shouldNotBe` []
+            for_ paired \entry -> do
+                let
+                    gone =
+                        [ (h, es <> [JournalEvent (Journal.JournalDraftDiscarded entry) | n == length txs])
+                        | (n, (h, es)) <- zip [1 ..] txs
+                        ]
+                full <- either (fail . show) pure (projectTraceFull gone)
+                projectTrace gone `shouldBe` Right full
 
     describe "12.4 差分の射影の宣言：グループが読む部分・イベントが変える部分" $ do
         recorded <- runIO (traverse (fmap historyTxs) [fmap fst3 scenario, richHistory, closingHistory])
