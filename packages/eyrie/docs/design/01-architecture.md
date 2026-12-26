@@ -7,7 +7,7 @@
 | ライブラリ | 中身 | 依存 |
 |---|---|---|
 | `eyrie` | 公開API | 下の二つ |
-| `eyrie:core`（非公開） | 形式、採否、不足分の計算。純粋な関数だけ | `base`、`bytestring`、`containers`、`transformers`、`text`、`array`、`crypton` |
+| `eyrie:core`（非公開） | 形式、採否、不足分の計算。純粋な関数だけ | `base`、`bytestring`、`containers`、`transformers`、`text`、`crypton`、`ram` |
 | `eyrie:testing`（公開） | メモリ内の保存先、障害の注入、履歴の生成器、性質を試す部品 | `eyrie`、`QuickCheck` |
 
 - `eyrie`が加える依存は、`directory`、`filepath`、`entropy`と、OSごとの`unix`か`Win32`だけである。
@@ -23,10 +23,12 @@ Eyrie.Application        利用側が渡すもの（7章）
 Eyrie.Store              保存先の操作（六つ）と、ローカルファイルの実装
 
 core/
-  Eyrie.Document         正規形のJSONの値。読み手と書き手
-  Eyrie.Digest           用途を型で区別したSHA-256
+  Eyrie.Document         利用側とやり取りする値
+  Eyrie.Document.Canonical  正規形のJSON。読み手と書き手
+  Eyrie.Digest           用途を区別したSHA-256
+  Eyrie.Failure          読めない理由、書けない理由
   Eyrie.Name             名前（乱数と、統合の名前）
-  Eyrie.Format.*         本文、封筒、詰め物、証言、まとめたファイル
+  Eyrie.Format.*         本文、署名、封筒、詰め物、証言、まとめたファイル
   Eyrie.Commit           コミットの識別子と足跡。主体、支配イベント
   Eyrie.History          足跡の索引。番号、祖先、正準順、分岐の差分
   Eyrie.Judge            三つの層をまとめる。差分の計算し直し
