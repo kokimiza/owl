@@ -182,7 +182,7 @@ reading
     -> Map CommitId (Entry event)
     -> ExceptT Misread IO (Fetching event)
 reading r inHand = do
-    shelf <- lift (newShelf (custody r) (store r) (label r))
+    shelf <- lift (shelfOf r)
     pure (entriesFrom (application r) shelf (Map.keysSet (files r)) (kept r) inHand)
 
 

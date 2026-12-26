@@ -1,6 +1,7 @@
 -- | 利用側が渡すもの（設計書 7.1）。
 module Eyrie.Application
     ( Application (..)
+    , FastCodec (..)
     , Entry (..)
     , ValueRef (..)
     , valueRefDocument
@@ -13,6 +14,7 @@ module Eyrie.Application
 where
 
 import Data.ByteString (ByteString)
+import Data.ByteString.Builder (Builder)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Map.Strict (Map)
 import Data.Set (Set)
@@ -41,6 +43,23 @@ data Application permission event state violation = Application {
     -- ^ 抹消の宣言。よいかどうかは規則が決める。採用されたものだけが効く
     , checkSignature :: event -> SignedMessage -> Signature -> Checked
     -- ^ 登録したイベントが持つ公開鍵で、署名を確かめる
+    , copying :: Maybe (FastCodec permission event)
+    -- ^ なければ、写しを作らない。開くたびに、すべてを復号して確かめる
+    }
+
+
+{- | 写しに使う、速く読める形（設計書 6.2）。写しは、確かめ終えた結果を持つ。だから 'codecVersion' は、この並べ方だけでなく、
+'decodeEvent'・'controlOf'・'reliesOn'・'erases'・'checkSignature' のどれかの答えを変えたときにも変える。変え忘れると、古い
+答えのまま開く。規則（'ruling'）は、開くたびに計算し直すので、含まない。
+
+'unpackEvent' は、渡されたバイト列をつかまず、計算し終えた値を返すこと。
+-}
+data FastCodec permission event = FastCodec {
+    codecVersion :: Text
+    , packEvent :: event -> Builder
+    , unpackEvent :: ByteString -> Maybe event
+    , packPermission :: permission -> Int
+    , unpackPermission :: Int -> Maybe permission
     }
 
 
@@ -90,8 +109,10 @@ data Draft = Draft {
 
 
 -- | 鍵の置き場。入出力を伴う。置き場を読めないことと、鍵を持っていないことを区別する。
-newtype Custody = Custody {
+data Custody = Custody {
     findKey :: KeyName -> IO (Either KeyFailure (Maybe RecordKey))
+    , findDeviceKey :: IO (Either KeyFailure (Maybe DeviceKey))
+    -- ^ 写しを守る鍵。この端末から出さず、記録の鍵とは別に作る。なければ、写しを使わずに開く
     }
 
 

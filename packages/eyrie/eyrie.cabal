@@ -36,6 +36,8 @@ library
         Eyrie.Shelf
         Eyrie.Sketch
         Eyrie.Compose
+        Eyrie.Copy
+        Eyrie.Copy.Layout
         Eyrie.Envelopes
         Eyrie.Establish
         Eyrie.Erase
@@ -158,6 +160,7 @@ test-suite eyrie-test
         ArrivalSpec
         CanonicalSpec
         CommitFormatSpec
+        CopySpec
         Definition
         DevicesSpec
         EnvelopeSpec

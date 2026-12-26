@@ -69,6 +69,7 @@ module Eyrie
 
       -- * 利用側が渡すもの
     , Application (..)
+    , FastCodec (..)
     , Entry (..)
     , Typed (..)
     , ValueRef (..)
@@ -77,6 +78,8 @@ module Eyrie
     , Draft (..)
     , Custody (..)
     , KeyFailure (..)
+    , DeviceKey
+    , deviceKey
     , RecordKey
     , recordKey
     , nameOfKey
@@ -92,6 +95,9 @@ module Eyrie
     , Record
     , createRecord
     , openRecord
+    , openRecordTo
+    , Depth (..)
+    , openedAt
     , OpenFailure (..)
     , append
     , endorse

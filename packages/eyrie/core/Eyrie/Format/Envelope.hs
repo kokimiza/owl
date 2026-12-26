@@ -3,7 +3,12 @@ module Eyrie.Format.Envelope
     ( Purpose (..)
     , RecordKey
     , recordKey
+    , readyIn
     , nameOfKey
+    , DeviceKey
+    , deviceKey
+    , sealCopy
+    , openCopy
     , Header (..)
     , sealEnvelope
     , openEnvelope
@@ -37,27 +42,66 @@ data Purpose
       ForSummary
     | -- | 捨てたコミットの一覧
       ForDiscards
+    | -- | 写しの索引と本文。端末の鍵だけを使う
+      ForCopyIndex
+    | ForCopyBodies
     deriving stock (Bounded, Enum, Eq, Show)
 
 
 -- | 記録の鍵。表示も比較もできない。
-newtype RecordKey = RecordKey ScrubbedBytes
+data RecordKey = RecordKey {
+    material :: !ScrubbedBytes
+    , ready :: !(Maybe Ready)
+    }
+
+
+-- | 一つの記録のために、前もって計算したもの。
+data Ready = Ready {
+    readyFor :: !RecordName
+    , readyName :: !(Maybe KeyName)
+    , readyCommits :: !ScrubbedBytes
+    }
+
+
+-- | 一つの記録の封筒をいくつも開く前に、一度だけ計算しておく。答えは変わらない。
+readyIn :: RecordName -> RecordKey -> RecordKey
+readyIn record key =
+    key {
+        ready =
+            Just (Ready record (nameOfKey record plain) (derived (purposeName ForCommit) record plain 32))
+        }
+    where
+        plain = key {ready = Nothing}
 
 
 recordKey :: ScrubbedBytes -> Maybe RecordKey
 recordKey bytes
-    | BA.length bytes == 32 = Just (RecordKey bytes)
+    | BA.length bytes == 32 = Just (RecordKey bytes Nothing)
+    | otherwise = Nothing
+
+
+{- | この端末だけの鍵。写しだけに使う。記録の鍵とは別の型にして、取り違えられないようにする。記録の鍵で写しを作ると、その鍵を
+持つほかの端末が「検証済み」と偽れる（設計書 6.2）。
+-}
+newtype DeviceKey = DeviceKey ScrubbedBytes
+
+
+deviceKey :: ScrubbedBytes -> Maybe DeviceKey
+deviceKey bytes
+    | BA.length bytes == 32 = Just (DeviceKey bytes)
     | otherwise = Nothing
 
 
 derived :: BA.ByteArray out => ByteString -> RecordName -> RecordKey -> Int -> out
-derived info record (RecordKey key) =
-    HKDF.expand (HKDF.extract (recordNameBytes record) key :: HKDF.PRK SHA256) info
+derived info record key =
+    HKDF.expand (HKDF.extract (recordNameBytes record) (material key) :: HKDF.PRK SHA256) info
 
 
 -- | 鍵の中身から計算する名前（FR-EYR-023）。
 nameOfKey :: RecordName -> RecordKey -> Maybe KeyName
-nameOfKey record key = keyName (derived "eyrie/key-name/1" record key 16)
+nameOfKey record key = case ready key of
+    Just known | readyFor known == record -> readyName known
+    _ -> keyName (derived "eyrie/key-name/1" record key 16)
 
 
 data Header = Header {
@@ -117,15 +161,25 @@ readHeader envelope = do
 
 cipher :: Purpose -> RecordName -> RecordKey -> Nonce -> ByteString -> Maybe State
 cipher purpose record key nonce header = maybeCryptoError do
-    secret <- Cipher.key (derived info record key 32 :: ScrubbedBytes)
+    secret <- Cipher.key (secretFor purpose record key)
     start <- Cipher.nonce24 (nonceBytes nonce)
     pure (Cipher.finalizeAAD (Cipher.appendAAD header (Cipher.initializeX secret start)))
-    where
-        info = case purpose of
-            ForCommit -> "eyrie/commit/1"
-            ForWitness -> "eyrie/witness/1"
-            ForSummary -> "eyrie/summary/1"
-            ForDiscards -> "eyrie/discards/1"
+
+
+secretFor :: Purpose -> RecordName -> RecordKey -> ScrubbedBytes
+secretFor purpose record key = case ready key of
+    Just known | purpose == ForCommit && readyFor known == record -> readyCommits known
+    _ -> derived (purposeName purpose) record key 32
+
+
+purposeName :: Purpose -> ByteString
+purposeName = \case
+    ForCommit -> "eyrie/commit/1"
+    ForWitness -> "eyrie/witness/1"
+    ForSummary -> "eyrie/summary/1"
+    ForDiscards -> "eyrie/discards/1"
+    ForCopyIndex -> "eyrie/copy-index/1"
+    ForCopyBodies -> "eyrie/copy-bodies/1"
 
 
 sealEnvelope
@@ -156,3 +210,14 @@ openEnvelope purpose key record envelope = do
         (padded, end) = Cipher.decrypt encrypted start
     unless (BA.constEq tag (Cipher.finalize end)) (Left NotAuthentic)
     maybe (Left (Broken BadPadding)) (Right . (headerName header,)) (unpad padded)
+
+
+sealCopy :: Purpose -> DeviceKey -> RecordName -> Name -> Nonce -> ByteString -> Maybe ByteString
+sealCopy purpose (DeviceKey key) = sealEnvelope purpose (RecordKey key Nothing)
+
+
+-- | 名前の違う写しを、その場所に置いても開かない。
+openCopy :: Purpose -> DeviceKey -> RecordName -> Name -> ByteString -> Maybe ByteString
+openCopy purpose (DeviceKey key) record name envelope = case openEnvelope purpose (RecordKey key Nothing) record envelope of
+    Right (actual, content) | actual == name -> Just content
+    _ -> Nothing

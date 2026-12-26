@@ -9,11 +9,13 @@ module Eyrie.Survey
     )
 where
 
+import Control.Monad (guard, (<$!>))
+import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (..), throwE)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
+import Data.Either (partitionEithers)
 import Data.Map.Strict (Map)
-import Data.Maybe (mapMaybe)
 import Data.Set (Set)
 import Data.Text (Text)
 
@@ -23,6 +25,8 @@ import Data.Set qualified as Set
 
 import Eyrie.Application
 import Eyrie.Commit
+import Eyrie.Copy
+import Eyrie.Copy.Layout
 import Eyrie.Digest
 import Eyrie.Document hiding (Fields)
 import Eyrie.Document.Canonical
@@ -79,18 +83,43 @@ data Survey permission event = Survey {
     -- ^ 足りない親は、直接の親のすべて。手元にあるものは、まだ除いていない
     , letGo :: Maybe Discards
     -- ^ 一覧があるのに読めなければ、ない
+    , copyist :: Maybe (Copyist permission event)
+    -- ^ 写しを使わない深さなら、ない
+    , fromCopies :: Map Path Name
+    -- ^ 写しから読んだファイルと、その写し
+    , uncopied :: Map Path Cover
+    , idleCopies :: Set Path
+    -- ^ もう使わない写し
     }
+
+
+-- | 一つのファイルから読んだもの。
+data Filed permission event = Filed {
+    filedSize :: !Int
+    , filedCommits :: !(Map CommitId (Sketch permission event))
+    , filedFailures :: ![Trouble]
+    , filedFrom :: !Origin
+    }
+
+
+data Origin
+    = OfCopy !Name
+    | -- | 復号した。写しを作るなら、そのときに比べるハッシュ
+      Decrypted !(Maybe Cover)
 
 
 {- | すべてのファイルを読む。排他は取らない。まとめる作業は、まとめたファイルを作ってから元を消すので、元の一覧を先に取れば、
 消えていたときに一覧を取り直すだけで、漏れなく読める。
 -}
 survey
-    :: Application permission event state violation
+    :: Ord permission
+    => Application permission event state violation
     -> KeyRing
     -> Store
+    -> Depth
+    -> Maybe DeviceKey
     -> Opening (Survey permission event)
-survey app ring at = go (5 :: Int)
+survey app ring at depth onDevice = go (5 :: Int)
     where
         go left = do
             top <- listing Top
@@ -98,13 +127,18 @@ survey app ring at = go (5 :: Int)
             packed <- listing Packs
             later <- listing Waiting
             turned <- listing Refused
-            other <- traverse listing [Witnesses, Attached]
+            other <- traverse listing [Witnesses, Attached, Local]
             let
                 paths = Set.toAscList (found loose <> found packed)
             if null paths then throwE NothingThere else pure ()
             stored <- get Label >>= maybe (pure Nothing) readLabelFile
             name <- maybe (guess paths) pure stored
-            reading <- traverse (\p -> get p >>= traverse (one name p)) paths
+            let
+                copying' = guard (depth /= Whole) *> onDevice >>= \key -> copyistFor app key at name
+            -- 写しを読めないことは、開けない理由にしない
+            shelved <-
+                maybe (pure nothingShelved) (fmap (either (const nothingShelved) id) . lift . readCopies) copying'
+            reading <- traverse (oneFrom copying' (candidates shelved) name) paths
             case sequenceA reading of
                 Nothing
                     | left > 0 -> go (left - 1)
@@ -114,51 +148,87 @@ survey app ring at = go (5 :: Int)
                         traverse (\p -> (p,) <$> (get p >>= traverse (undecidedIn name))) (Set.toList (found later))
                     -- 捨てる側は、一覧を書いてからファイルを消す。最後に読めば、消えたものは必ず一覧にある
                     gone <- get DiscardsFile >>= maybe (pure (Just noDiscards)) (discardsIn name)
+                    let
+                        used = Map.fromList [(p, copy) | (p, Filed {filedFrom = OfCopy copy}) <- zip paths files']
                     pure
                         Survey {
                             surveyed = name
                             , labelled = stored /= Nothing
                             , otherFiles = foldMap strays (top : loose : packed : later : turned : other)
                             , interrupted = unfinished top
-                            , commits = Map.unionsWith together [held | (_, held, _) <- files']
-                            , closed = foldMap (\(_, _, failures) -> failures) files'
-                            , sizes = Map.fromList (zip paths [size | (size, _, _) <- files'])
+                            , commits = Map.unionsWith together [filedCommits f | f <- files']
+                            , closed = foldMap filedFailures files'
+                            , sizes = Map.fromList (zip paths (map filedSize files'))
                             , undecided = Map.fromList [(p, h) | (p, Just h) <- pending]
                             , letGo = gone
+                            , copyist = copying'
+                            , fromCopies = used
+                            , uncopied = Map.fromList [(p, c) | (p, Filed {filedFrom = Decrypted (Just c)}) <- zip paths files']
+                            , idleCopies =
+                                Set.union
+                                    (unreadable shelved)
+                                    ( foldMap
+                                        filesOfCopy
+                                        ( Set.difference
+                                            (Set.fromList (map inCopy (concat (Map.elems (candidates shelved)))))
+                                            (Set.fromList (Map.elems used))
+                                        )
+                                    )
                             }
         listing = ExceptT . fmap (first StoreFailed) . list at
         get = ExceptT . fmap (first StoreFailed) . fetch at
 
+        nothingShelved = Shelved Map.empty Set.empty
+
+        -- なくなっていれば、ない
+        oneFrom copying' shelved name path
+            | depth == Listed, PackFile _ <- path, c : _ <- here = pure (Just (copiedAs c))
+            | otherwise =
+                get path >>= traverse \bytes -> do
+                    let
+                        hash = sourceHash bytes
+                    case matching hash here of
+                        Just c -> pure (copiedAs c)
+                        Nothing -> one name path bytes ((\_ -> Cover (BS.length bytes) hash) <$!> copying')
+            where
+                here = Map.findWithDefault [] path shelved
+        copiedAs c = Filed (coveredSize (cover c)) (sketches c) [] (OfCopy (inCopy c))
+
         discardsIn name bytes = case readHeader bytes of
             Left _ -> pure Nothing
             Right header -> do
-                key <- ExceptT (first KeysFailed <$> ring (headerKey header))
+                key <- ExceptT (first KeysFailed <$> ring name (headerKey header))
                 pure (key >>= \k -> either (const Nothing) Just (openDiscards methods k name bytes))
 
         undecidedIn name bytes = do
             opened <- ExceptT (first KeysFailed <$> openOne ring name bytes)
             pure (uncurry Held (needOf opened) (BS.length bytes))
 
-        one name path bytes = do
+        one name path bytes cover' = do
             let
                 (envelopes, cut) = envelopesIn path bytes
-            opened <- ExceptT (first KeysFailed . sequenceA <$> traverse (openOne ring name) envelopes)
+            (failed, found') <- partitionEithers <$> traverse (drawnFrom name path) envelopes
             let
-                drawn =
-                    Map.fromListWith
-                        together
-                        [ (identityOf c, sketch app (Map.singleton path (valuesHeld (bodyOf c))) c)
-                        | Opened _ c <- opened
-                        ]
-                failures = mapMaybe (troubleIn path) opened <> foldMap (pure . Unreadable path) cut
-            -- 次のファイルへ進む前に、本文を手放す
-            ExceptT
-                ( first (\CallbackFailed -> CallbackThrew)
-                    <$> guarding (pure $! foldr seq () failures `seq` drawn `seq` ())
-                )
-            let
+                !drawn = Map.fromListWith together found'
+                !failures = failed <> foldMap (pure . Unreadable path) cut
                 !size = BS.length bytes
-            pure (size, drawn, failures)
+            pure (Filed size drawn failures (Decrypted cover'))
+
+        -- 次の封筒へ進む前に、本文を手放す
+        drawnFrom name path envelope = do
+            opened <- ExceptT (first KeysFailed <$> openOne ring name envelope)
+            case opened of
+                Opened _ c -> do
+                    drawn <-
+                        ExceptT
+                            ( first (\CallbackFailed -> CallbackThrew)
+                                <$> guarding (pure $! sketch app (Map.singleton path (valuesHeld (bodyOf c))) c)
+                            )
+                    let
+                        !i = identityOf c
+                    pure (Right (i, drawn))
+                Locked key -> pure (Left (NoKey path key))
+                Illegible !reason -> pure (Left (Unreadable path reason))
 
         -- 識別を失っていたら、封筒の見出しから決める（設計書 4.6）
         guess paths = do

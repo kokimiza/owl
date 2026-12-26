@@ -47,7 +47,7 @@ readValue r ref
     | otherwise = runExceptT do
         k <- maybe (throwE NoSuchValue) pure (Map.lookup (valueIn ref) (kept r))
         if valueNumber ref < 0 || valueNumber ref >= valueCount k then throwE NoSuchValue else pure ()
-        shelf <- lift (newShelf (custody r) (store r) (label r))
+        shelf <- lift (shelfOf r)
         maybe NotArrived Present
             <$> withExceptT ValueUnread (commitFrom shelf (Map.keysSet (files r)) (valueIn ref) k held)
     where
@@ -61,7 +61,7 @@ readEntry
     :: Record permission event state violation -> CommitId -> IO (Either Misread (Maybe (Entry event)))
 readEntry r i = case Map.lookup i (kept r) of
     Just k | strange k == Nothing -> runExceptT do
-        shelf <- lift (newShelf (custody r) (store r) (label r))
+        shelf <- lift (shelfOf r)
         -- 統合は、読めても中身がない。読めなければ失敗にする
         commitFrom
             shelf

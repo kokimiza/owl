@@ -66,7 +66,8 @@ spec = describe "届き方" do
         (_, later) <- onDisk base \store -> opening store >>= \r -> says r (dismissing r) >>= outcome
         holding <- newIORef lesser
         _ <- onDisk base \store -> do
-            two <- openingWith (Custody \name -> readIORef holding >>= (`findKey` name)) store >>= outcome
+            two <-
+                openingWith custodian {findKey = \name -> readIORef holding >>= (`findKey` name)} store >>= outcome
             got <- sentTo two later >>= taking two
             added got `shouldBe` Set.empty
             writeIORef holding custodian

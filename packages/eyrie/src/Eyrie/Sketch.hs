@@ -6,6 +6,7 @@ module Eyrie.Sketch
     ( Sketch (..)
     , sketch
     , entriesOf
+    , entryOf
     , together
     )
 where
@@ -37,7 +38,8 @@ data Sketch permission event = Sketch {
     , restsOn :: !(Set CommitId)
     , rootly :: !(Maybe RootSecret)
     -- ^ 根なら、記録の秘密
-    , claim :: !Claim
+    , claim :: !(Maybe Claim)
+    -- ^ 写しから読んだものは、もう確かめてあるので、ない
     }
 
 
@@ -63,7 +65,7 @@ sketch app at commit =
         , rootly = case bodyContent body of
             RootBody secret' _ _ _ -> Just $! secret'
             _ -> Nothing
-        , claim = claimOf commit
+        , claim = Just $! claimOf commit
         }
     where
         here = identityOf commit
@@ -76,7 +78,12 @@ entriesOf
     :: Application permission event state violation
     -> Map CommitId (Commit standing)
     -> Map CommitId (Entry event)
-entriesOf app = Map.mapMaybeWithKey \i commit -> understood (understand app i (bodyOf commit)) >>= entry
+entriesOf app = Map.mapMaybeWithKey (entryOf app)
+
+
+entryOf
+    :: Application permission event state violation -> CommitId -> Commit standing -> Maybe (Entry event)
+entryOf app i commit = understood (understand app i (bodyOf commit)) >>= entry
 
 
 -- | 同じコミットの、別の写し。

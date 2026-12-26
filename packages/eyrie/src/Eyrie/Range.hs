@@ -64,7 +64,7 @@ foldCommits
 foldCommits r range f start' = runExceptT do
     tops <- traverse number (Set.toList (upTo range))
     bases <- traverse number (Set.toList (notIn range))
-    shelf <- lift (newShelf (custody r) (store r) (label r))
+    shelf <- lift (shelfOf r)
     let
         reading' = entriesFrom (application r) shelf (Map.keysSet (files r)) (kept r) Map.empty
         next !done n = case (,) <$> (Footprint <$> idOf h n <*> lineageAt h n) <*> judged n of

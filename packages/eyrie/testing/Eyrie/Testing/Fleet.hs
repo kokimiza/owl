@@ -428,9 +428,12 @@ launch n = do
                 <*> newIORef True
                 <*> newIORef 0
                 <*> newIORef False
-        custodyFor keys = Custody \name -> do
-            held <- readIORef keys
-            findKey (custodyOf theBook (foldMap (toList . sampleRecordKey) (Set.toList held))) name
+        custodyFor keys =
+            (custodyOf theBook []) {
+                findKey = \name -> do
+                    held <- readIORef keys
+                    findKey (custodyOf theBook (foldMap (toList . sampleRecordKey) (Set.toList held))) name
+                }
 
 
 theBook :: RecordName

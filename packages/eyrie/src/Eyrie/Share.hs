@@ -127,7 +127,7 @@ respond r limit greeting send = runExceptT do
             Left (Newer _) -> pure Nothing
             Left reason -> throwE (NotUnderstandable reason)
             Right header ->
-                withExceptT ShareLocked (ExceptT (ring (headerKey header))) >>= \case
+                withExceptT ShareLocked (ExceptT (ring (label r) (headerKey header))) >>= \case
                     Nothing -> pure Nothing
                     Just key -> either (throwE . NotUnderstandable) (pure . Just) (openSummary methods key (label r) sealed')
 

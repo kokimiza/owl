@@ -7,6 +7,7 @@ import AdoptSpec qualified
 import ArrivalSpec qualified
 import CanonicalSpec qualified
 import CommitFormatSpec qualified
+import CopySpec qualified
 import DevicesSpec qualified
 import EnvelopeSpec qualified
 import ErasureSpec qualified
@@ -59,6 +60,7 @@ main = do
                 *> StoreSpec.spec
                 *> RecordSpec.spec
                 *> RangeSpec.spec
+                *> CopySpec.spec
                 *> ForeignSpec.spec
                 *> StrangeSpec.spec
                 *> ImportSpec.spec

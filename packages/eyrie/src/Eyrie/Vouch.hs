@@ -95,7 +95,7 @@ vouch app rootKey before' all' =
                 enroller = writtenBy drawn >>= (`Map.lookup` registered')
                 checking message signature = maybe Forged (\e -> checkSignature app e message signature) enroller
             when (isNothing enroller) (traverse_ (Left . unknownAuthor here done) (writtenBy drawn))
-            first (Rejected here) (checkClaim rootKey checking (claim drawn))
+            traverse_ (first (Rejected here) . checkClaim rootKey checking) (claim drawn)
             print' <- case (outlined drawn, strange (keeping drawn)) of
                 (Just print', _) -> Right print'
                 (Nothing, Just unknown) -> Left (NotUnderstood here unknown)

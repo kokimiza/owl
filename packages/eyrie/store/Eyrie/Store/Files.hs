@@ -129,14 +129,24 @@ writerOn files root =
                     -- 同期できなければ、次の書き手が気付けるように、一時ファイルを残す
                     settle path >>= either (pure . Right . MayVanish) (\() -> Right Created <$ discard temporary)
         , replace = \path bytes -> do
-            (temporary, wrote) <- draft path bytes
+            forgotten <- attempt (forget [path])
+            (temporary, wrote) <- either (pure . ("",) . Left) (\() -> draft path bytes) forgotten
             taken <- either (pure . Left) (\() -> attempt (takeOver files temporary (place root path))) wrote
             either (pure . Left) (\() -> settle path) taken
+        , jot = \path bytes -> do
+            let
+                temporary = root </> scratch </> snd (pathWithin path)
+            attempt (writeFresh files temporary bytes *> takeOver files temporary (place root path))
         , remove = \paths -> attempt do
+            forget paths
             traverse_ (unlink files . place root) paths
             traverse_ (syncFolder files . folderAt root) (Set.fromList (map (fst . pathWithin) paths))
         }
     where
+        -- 写しが消えたことを残してから、元を変える
+        forget paths = case foldMap copiesOf paths of
+            [] -> pure ()
+            old -> traverse_ (unlink files . place root) old *> syncFolder files (folderAt root Local)
         draft path bytes = do
             let
                 temporary = root </> scratch </> snd (pathWithin path)

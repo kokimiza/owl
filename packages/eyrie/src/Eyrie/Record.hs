@@ -1,6 +1,9 @@
 -- | 開いた記録（設計書 7.2）。値なので、追記しても古い値は変わらない（FR-EYR-095）。
 module Eyrie.Record
     ( Record (..)
+    , Depth (..)
+    , Desk (..)
+    , noDesk
     , Kept (..)
     , Held (..)
     , Need (..)
@@ -48,6 +51,7 @@ import Eyrie.Digest
 import Eyrie.Failure
 import Eyrie.Format.Commit (Rejection)
 import Eyrie.Format.Discards
+import Eyrie.Format.Envelope (DeviceKey)
 import Eyrie.History (Defect)
 import Eyrie.Interpret (Unknown)
 import Eyrie.Judge (adoptedHeads, judgements, reading)
@@ -80,7 +84,32 @@ data Record permission event state violation = Record {
     -- ^ 採用された、抹消の宣言
     , discards :: !Discards
     -- ^ 前に捨てたもの。後で受け取り直して、いまは持っているものも含む
+    , openedAt :: !Depth
+    -- ^ どこまで確かめて開いたか。写しを使えなければ、'Whole' になる
+    , desk :: !Desk
     }
+
+
+-- | 開くときに、どこまで確かめるか（FR-EYR-063）。
+data Depth
+    = -- | すべてのファイルのハッシュを、写しに刻んだものと比べる。違うものと新しいものは、復号して確かめる
+      Compared
+    | -- | まとめたファイルは、名前だけを比べる。読んでいないファイルの改変は、見つからない
+      Listed
+    | -- | 写しを使わず、すべてを復号して確かめる
+      Whole
+    deriving stock (Bounded, Enum, Eq, Show)
+
+
+-- | 本文の写しの在りか。元のファイルごとの、写しの名前。
+data Desk = Desk {
+    deskKeyOf :: !(Maybe DeviceKey)
+    , copied :: !(Map Path Name)
+    }
+
+
+noDesk :: Desk
+noDesk = Desk Nothing Map.empty
 
 
 -- | 一つのコミットについて、メモリに持つもの。本文は持たない（NFR-EYR-001）。
@@ -160,6 +189,10 @@ data Warning
       DiscardingUnfinished StoreFailure
     | -- | 前の書き手が途中で止まった跡を、片付けられなかった
       LeftUnsettled StoreFailure
+    | -- | 写しを書けなかった。次に開くときも、時間がかかる
+      CopiesUnwritten StoreFailure
+    | -- | 端末の鍵の置き場を読めず、写しを使わなかった
+      CopiesUnused KeyFailure
     | -- | eyrie が作らないファイル。触らない
       Strays [FilePath]
     deriving stock (Eq, Show)

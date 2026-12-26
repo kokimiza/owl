@@ -57,7 +57,8 @@ spec = describe "端末の間で渡す" do
             hello <- greeting theFounder base
             sent <- replies hello chief
             _ <- onDisk base \store -> do
-                r <- openingWith (Custody \name -> readIORef holding >>= (`findKey` name)) store >>= outcome
+                r <-
+                    openingWith custodian {findKey = \name -> readIORef holding >>= (`findKey` name)} store >>= outcome
                 got <- receiving r theDeputy sent
                 Map.size (waiting got) `shouldBe` 1
                 Right have <- attachedTo store
@@ -132,9 +133,10 @@ spec = describe "端末の間で渡す" do
             (_, base) <- onDisk emptyDisk founded
             holding <- newIORef custodian
             _ <- onDisk base \store -> do
-                r <- openingWith (Custody \name -> readIORef holding >>= (`findKey` name)) store >>= outcome
+                r <-
+                    openingWith custodian {findKey = \name -> readIORef holding >>= (`findKey` name)} store >>= outcome
                 fmap asking <$> greet r (theFounder r) >>= (`shouldBe` Right ForCommits)
-                writeIORef holding (Custody (const (pure (Right Nothing))))
+                writeIORef holding custodian {findKey = const (pure (Right Nothing))}
                 fmap asking <$> greet r (theFounder r) >>= (`shouldBe` Right ForAttachmentsOnly)
             pure ()
 

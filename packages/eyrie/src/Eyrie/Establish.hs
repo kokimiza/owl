@@ -62,7 +62,7 @@ createRecord given from at inRecord self signer draft = runExceptT do
             (SignedBy signer)
             (\name -> Body inRecord name sha256Commit (RootBody rootKey' self (said draft) (aside draft)))
             ( \body inHand -> do
-                shelf <- lift (newShelf from at inRecord)
+                shelf <- lift (newShelf from at inRecord noDesk)
                 either (Left . Unplaced) (Right . begun)
                     <$> Judge.evaluate (ruling given) (entriesFrom given shelf Set.empty Map.empty inHand) body
             )
@@ -87,6 +87,8 @@ createRecord given from at inRecord self signer draft = runExceptT do
                 , waiting = Map.empty
                 , erasures = Set.empty
                 , discards = noDiscards
+                , openedAt = Whole
+                , desk = noDesk
                 }
             warned
         )
@@ -154,11 +156,18 @@ adoptRecord given from at inRecord rootId envelopes = runExceptT do
         [] -> throwE (maybe RootNotAmong RootLocked (asum [Just key | (_, Locked key) <- opened]))
     let
         path = CommitFile (bodyName (bodyOf root))
-    start <-
+    Done start _ <-
         withExceptT
             RootUnfit
             ( ExceptT
-                (assembled given from at (onlyRoot path bytes root) (entriesOf given (Map.singleton rootId root)))
+                ( assembled
+                    given
+                    from
+                    at
+                    Whole
+                    (onlyRoot path bytes root)
+                    (entriesOf given (Map.singleton rootId root))
+                )
             )
     warned <- withExceptT refusal (ExceptT (establish at inRecord path bytes))
     Done imported more <- withExceptT RestNotImported (ExceptT (importCommits start envelopes))
@@ -176,6 +185,10 @@ adoptRecord given from at inRecord rootId envelopes = runExceptT do
                 , sizes = Map.singleton path (BS.length bytes)
                 , undecided = Map.empty
                 , letGo = Just noDiscards
+                , copyist = Nothing
+                , fromCopies = Map.empty
+                , uncopied = Map.empty
+                , idleCopies = Set.empty
                 }
         refusal = \case
             Taken -> PlaceTaken

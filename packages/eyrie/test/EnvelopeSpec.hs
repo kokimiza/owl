@@ -8,6 +8,7 @@ import Data.Maybe (mapMaybe)
 import Test.Hspec
 import Test.QuickCheck hiding (total)
 
+import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 
 import Eyrie.Failure
@@ -44,6 +45,17 @@ spec = do
             for_ (filter (/= purpose) [minBound .. maxBound]) \other ->
                 openEnvelope other theKey theRecord bytes `isLeftWith` NotAuthentic
             openEnvelope purpose theKey otherRecord bytes `isLeftWith` OtherRecord
+        it "FR-EYR-129 写しは、書いた名前と用途と端末の鍵が同じときだけ開く" do
+            let
+                deskKey n = maybe (fail "端末の鍵") pure (deviceKey (BA.convert (BS.replicate 32 n)))
+            ours <- deskKey 1
+            theirs <- deskKey 2
+            bytes <- maybe (fail "封") pure (sealCopy ForCopyIndex ours theRecord (nameOf 1) (nonceOf 1) "中身")
+            openCopy ForCopyIndex ours theRecord (nameOf 1) bytes `shouldBe` Just "中身"
+            openCopy ForCopyIndex ours theRecord (nameOf 2) bytes `shouldBe` Nothing
+            openCopy ForCopyBodies ours theRecord (nameOf 1) bytes `shouldBe` Nothing
+            openCopy ForCopyIndex theirs theRecord (nameOf 1) bytes `shouldBe` Nothing
+            openCopy ForCopyIndex ours otherRecord (nameOf 1) bytes `shouldBe` Nothing
         it "違う鍵なら、求めている鍵の名前を返す" do
             bytes <- enveloped ForCommit
             wanted <- maybe (fail "鍵の名前を作れない") pure (nameOfKey theRecord theKey)

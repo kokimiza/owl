@@ -79,7 +79,7 @@ checked
 checked r ring bytes = case readHeader bytes of
     Left _ -> pure Nothing
     Right header -> do
-        key <- withExceptT WitnessLocked (ExceptT (ring (headerKey header)))
+        key <- withExceptT WitnessLocked (ExceptT (ring (label r) (headerKey header)))
         pure do
             opened <- key
             (one, signature) <-
@@ -290,4 +290,4 @@ sharedKey r ring who = go (Set.toList everywhere <> Set.toList (Set.difference s
         everywhere = Set.filter (\k -> all (Set.member k) each) somewhere
         go = \case
             [] -> pure Nothing
-            name : rest -> ExceptT (ring name) >>= maybe (go rest) (pure . Just)
+            name : rest -> ExceptT (ring (label r) name) >>= maybe (go rest) (pure . Just)

@@ -13,7 +13,9 @@ module Eyrie.Testing.Passbook
     , draftOf
     , signerFor
     , sampleRecordKey
+    , sampleDeviceKey
     , custodyOf
+    , fastActs
     )
 where
 
@@ -32,6 +34,7 @@ import Data.Set qualified as Set
 
 import Eyrie
 import Eyrie.Digest
+import Eyrie.Format.Compact
 import Eyrie.Testing.Bank
 
 
@@ -65,6 +68,7 @@ passbook =
             _ | signatureScheme signature /= sampleScheme -> UnknownScheme
             Governing _ key | signatureBytes signature == signedWith key message -> Genuine
             _ -> Forged
+        , copying = Just fastActs
         }
     where
         stepped at entry s = foldM (acted at) s (spoken entry)
@@ -96,11 +100,19 @@ sampleRecordKey :: Int -> Maybe RecordKey
 sampleRecordKey n = recordKey (BA.convert (BS.replicate 32 (fromIntegral n)))
 
 
+sampleDeviceKey :: Int -> Maybe DeviceKey
+sampleDeviceKey n = deviceKey (BA.convert (BS.replicate 32 (fromIntegral n)))
+
+
 -- | これらの鍵だけを持つ置き場。
 custodyOf :: RecordName -> [RecordKey] -> Custody
-custodyOf name keys = Custody \wanted -> pure (Right (Map.lookup wanted held))
+custodyOf name keys =
+    Custody {
+        findKey = \wanted -> pure (Right (Map.lookup wanted held))
+        , findDeviceKey = pure (Right (sampleDeviceKey 200))
+        }
     where
-        held = Map.fromList [(known, key) | key <- keys, Just known <- [nameOfKey name key]]
+        held = Map.fromList [(name', key) | key <- keys, Just name' <- [nameOfKey name key]]
 
 
 draftOf :: NonEmpty (Typed Plain) -> Draft
@@ -113,14 +125,30 @@ typed kind = Typed kind (small' 1)
 
 banking :: Event -> Typed Plain
 banking =
-    typed "bank" . List . map (Small . small') . \case
-        Deposit a b c -> [0, a, b, c]
-        Withdrawal a b c -> [1, a, b, c]
-        Bill a b -> [2, a, b]
-        Settle a b -> [3, a, b]
-        Close a b -> [4, a, b]
-        Rename a b -> [5, a, b]
-        Administer -> [6]
+    typed "bank" . List . map (Small . small') . numbersOf
+
+
+numbersOf :: Event -> [Int]
+numbersOf = \case
+    Deposit a b c -> [0, a, b, c]
+    Withdrawal a b c -> [1, a, b, c]
+    Bill a b -> [2, a, b]
+    Settle a b -> [3, a, b]
+    Close a b -> [4, a, b]
+    Rename a b -> [5, a, b]
+    Administer -> [6]
+
+
+bankingFrom :: [Int] -> Maybe Event
+bankingFrom = \case
+    [0, a, b, c] -> Just (Deposit a b c)
+    [1, a, b, c] -> Just (Withdrawal a b c)
+    [2, a, b] -> Just (Bill a b)
+    [3, a, b] -> Just (Settle a b)
+    [4, a, b] -> Just (Close a b)
+    [5, a, b] -> Just (Rename a b)
+    [6] -> Just Administer
+    _ -> Nothing
 
 
 noting :: Text -> Typed Plain
@@ -156,15 +184,7 @@ decoded :: Typed ValueRef -> Maybe Act
 decoded event =
     guard (typeVersion event == small' 1) *> case (typeName event, typedValue event) of
         ("bank", List items) ->
-            traverse whole items >>= \case
-                [0, a, b, c] -> Just (Banking (Deposit a b c))
-                [1, a, b, c] -> Just (Banking (Withdrawal a b c))
-                [2, a, b] -> Just (Banking (Bill a b))
-                [3, a, b] -> Just (Banking (Settle a b))
-                [4, a, b] -> Just (Banking (Close a b))
-                [5, a, b] -> Just (Banking (Rename a b))
-                [6] -> Just (Banking Administer)
-                _ -> Nothing
+            traverse whole items >>= fmap Banking . bankingFrom
         ("note", Redactable ref) -> Just (Noting ref)
         ("erase", ref) -> Erasing <$> readValueRef ref
         ("govern", List [c, Written key]) -> Governing <$> controlled c <*> fromHex key
@@ -202,3 +222,63 @@ permissions = Map.fromList [(fromEnum p, p) | p <- [minBound .. maxBound]]
 -- | 試験で使う範囲の整数。
 wholes :: Map Int53 Int
 wholes = Map.fromDistinctAscList [(small' n, n) | n <- [0 .. 100_000]]
+
+
+-- | 写しに使う形。
+fastActs :: FastCodec Permission Act
+fastActs =
+    FastCodec {
+        codecVersion = "passbook/1"
+        , packEvent = packAct
+        , unpackEvent = unpacked unpackAct
+        , packPermission = fromEnum
+        , unpackPermission = (`Map.lookup` permissions)
+        }
+
+
+packAct :: Act -> Packed
+packAct = \case
+    Banking e -> packWhole 0 <> packMany packWhole (numbersOf e)
+    Governing c key -> packWhole 1 <> control c <> packBytes key
+    Noting ref -> packWhole 2 <> reference ref
+    Erasing ref -> packWhole 3 <> reference ref
+    where
+        reference (ValueRef i n) = packId i <> packWhole n
+        principal (Principal i n) = packId i <> packWhole n
+        granted = packMany (packWhole . fromEnum)
+        control = \case
+            Enrol e -> packWhole 0 <> granted (grants e) <> packMaybe principal (succeeds e)
+            EnrolForOneUse ps -> packWhole 1 <> granted ps
+            Revoke who -> packWhole 2 <> principal who
+            Withdraw who ps -> packWhole 3 <> principal who <> granted ps
+            Entrust name to -> packWhole 4 <> packBytes (keyNameBytes name) <> packMany recipient to
+        recipient = \case
+            Enrolled who -> packWhole 0 <> principal who
+            EnrolledHere n -> packWhole 1 <> packWhole n
+
+
+unpackAct :: Unpacking Act
+unpackAct =
+    unpackWhole >>= \case
+        0 -> unpackMany unpackWhole >>= fmap Banking . orUnfit . bankingFrom
+        1 -> Governing <$> control <*> unpackBytes
+        2 -> Noting <$> reference
+        3 -> Erasing <$> reference
+        _ -> unfit
+    where
+        reference = ValueRef <$> unpackId <*> unpackWhole
+        principal = Principal <$> unpackId <*> unpackWhole
+        granted = Set.fromList <$> unpackMany (unpackWhole >>= orUnfit . (`Map.lookup` permissions))
+        control =
+            unpackWhole >>= \case
+                0 -> Enrol <$> (Enrolment <$> granted <*> unpackMaybe principal)
+                1 -> EnrolForOneUse <$> granted
+                2 -> Revoke <$> principal
+                3 -> Withdraw <$> principal <*> granted
+                4 -> Entrust <$> (unpackBytes >>= orUnfit . keyName) <*> (Set.fromList <$> unpackMany recipient)
+                _ -> unfit
+        recipient =
+            unpackWhole >>= \case
+                0 -> Enrolled <$> principal
+                1 -> EnrolledHere <$> unpackWhole
+                _ -> unfit

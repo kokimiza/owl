@@ -5,7 +5,7 @@
 module Differences
     ( Verdict (..)
     , Reason (..)
-    , Compared (..)
+    , SideBySide (..)
     , compared
     , roots
     , reasons
@@ -42,16 +42,16 @@ data Verdict = Verdict {
     deriving stock Show
 
 
-data Compared = Compared {
+data SideBySide = SideBySide {
     told :: Told
     , known :: Map Int (Set Int)
     , verdictOf :: Map Int Verdict
     }
 
 
-compared :: Story -> Compared
+compared :: Story -> SideBySide
 compared ds =
-    Compared
+    SideBySide
         together
         (ancestry ds)
         (Map.fromList [(n, Verdict (Map.lookup n owl) (Map.lookup n eyrie)) | n <- map number ds])
@@ -67,7 +67,7 @@ eyrieTakes = any isAdopted . byEyrie
 
 
 -- | 判定の違う操作のうち、祖先には違いのないもの。
-roots :: Compared -> [Deed]
+roots :: SideBySide -> [Deed]
 roots c = [d | d <- story (told c), differs (number d), not (any differs (before (known c) d))]
     where
         differs n = any (\v -> owlTakes v /= eyrieTakes v) (Map.lookup n (verdictOf c))
@@ -111,7 +111,7 @@ data Reason
 
 
 -- | この違いに当てはまる説明。
-reasons :: Compared -> Deed -> [Reason]
+reasons :: SideBySide -> Deed -> [Reason]
 reasons c d = case Map.lookup n (verdictOf c) of
     Nothing -> []
     Just v
@@ -244,7 +244,7 @@ reasons c d = case Map.lookup n (verdictOf c) of
 
 
 -- | 祖先の時点で、書いてよかったか。境界の外でも、失効の効果は残る。
-isLawful :: Compared -> Int -> Bool
+isLawful :: SideBySide -> Int -> Bool
 isLawful c n = case byEyrie =<< Map.lookup n (verdictOf c) of
     Just (Unauthorised _) -> False
     Nothing -> False
@@ -326,7 +326,7 @@ enrolledBy = \case
 
 
 -- | OWL がその失効を、その記録より後に受け入れたのではない。OWL は、受け入れたものを戻さない。
-heededByOwl :: Compared -> (Deed, Deed) -> Bool
+heededByOwl :: SideBySide -> (Deed, Deed) -> Bool
 heededByOwl c = \(d, r) -> fromMaybe False ((<=) <$> Map.lookup (number r) rounds <*> Map.lookup (number d) rounds)
     where
         rounds = admittedInRound (books (told c))
@@ -337,14 +337,14 @@ heededByOwl c = \(d, r) -> fromMaybe False ((<=) <$> Map.lookup (number r) round
 操作の列だけから求める。端末を登録した記録が失効の祖先になければ、その失効は別の登録に向いたものなので数えない。
 失効のコミットそのものは、その失効の祖先にあるものとして扱う。
 -}
-unvouched :: Compared -> [(Deed, Deed)]
+unvouched :: SideBySide -> [(Deed, Deed)]
 unvouched c = unvouchedWhere (isLawful c) (isLawful c) c
 
 
 {- | 同じものを、OWL の判定で求める。失効は受け入れたものだけを、裏書きは、境界の外で受け入れなかったものも数える。
 境界の外でも、書いた端末がその祖先を受け取っていたことは分かる。
 -}
-unvouchedInOwl :: Compared -> [(Deed, Deed)]
+unvouchedInOwl :: SideBySide -> [(Deed, Deed)]
 unvouchedInOwl c = filter (heededByOwl c) (unvouchedWhere takes (\n -> takes n || isBeyond n) c)
     where
         takes n = any owlTakes (Map.lookup n (verdictOf c))
@@ -353,7 +353,7 @@ unvouchedInOwl c = filter (heededByOwl c) (unvouchedWhere takes (\n -> takes n |
                 `elem` [Just (Left BeyondRevocation), Just (Left ParentNotAdmitted)]
 
 
-unvouchedWhere :: (Int -> Bool) -> (Int -> Bool) -> Compared -> [(Deed, Deed)]
+unvouchedWhere :: (Int -> Bool) -> (Int -> Bool) -> SideBySide -> [(Deed, Deed)]
 unvouchedWhere isRevocation isWord c =
     [ (d, r)
     | d <- ds

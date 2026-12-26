@@ -238,7 +238,8 @@ spec = describe "抹消" do
                 `shouldReturn` Right ()
             inside <- exclusively store \_ -> openingWith custodian store
             opened <- either (fail . show) (either (fail . show) pure) inside
-            warnings opened `shouldBe` [ErasureUnfinished (Just InUse)]
+            -- まとめたファイルがあれば、写しも書けない
+            filter (/= CopiesUnwritten InUse) (warnings opened) `shouldBe` [ErasureUnfinished (Just InUse)]
             pure (result opened)
         contentsOf store paths =
             Map.toList . Map.mapMaybe id . Map.fromList

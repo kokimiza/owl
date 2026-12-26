@@ -140,9 +140,11 @@ spec = describe "まとめる" do
         (_, packed) <- onDisk disk \store -> opening store >>= packing
         let
             both = Map.foldrWithKey putFile packed (filesOf disk)
+            -- 開いたときに作る写しは、記録に含めない
+            inRecord = Map.filterWithKey (\p _ -> not ("book/local" `isPrefixOf` p)) . filesOf
         (reopened, later) <- onDisk both opening
         answers reopened `shouldBe` answers r
-        filesOf later `shouldBe` filesOf packed
+        inRecord later `shouldBe` inRecord packed
 
     it "FR-EYR-043 媒体が違う中身を残したら、元を消さず、失敗を返す" do
         (r, disk) <- onDisk emptyDisk \store -> founded store >>= deposits 2

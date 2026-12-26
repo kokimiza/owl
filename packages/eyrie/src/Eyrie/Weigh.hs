@@ -59,7 +59,7 @@ weigh
     -> Map CommitId (Commit Unverified)
     -> ExceptT Misread IO (Weighed permission event state violation)
 weigh r new = do
-    shelf <- lift (newShelf (custody r) (store r) (label r))
+    shelf <- lift (shelfOf r)
     weighed
         <$> reappraise
             app

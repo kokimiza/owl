@@ -123,7 +123,7 @@ refusing = do
     it "NFR-EYR-012 鍵の置き場を読めないときは、破損と言わず、何も書かない" do
         (_, disk) <- onDisk emptyDisk founded
         ((), later) <- onDisk disk \store -> do
-            result' <- openingWith (Custody (const (pure (Left KeysUnreachable)))) store
+            result' <- openingWith custodian {findKey = const (pure (Left KeysUnreachable))} store
             fmap (const ()) result' `isLeftWith` KeysFailed KeysUnreachable
         filesOf later `shouldBe` filesOf disk
 

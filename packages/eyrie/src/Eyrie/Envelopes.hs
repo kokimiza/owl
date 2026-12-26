@@ -6,7 +6,6 @@ module Eyrie.Envelopes
     , keyRing
     , Opened (..)
     , openOne
-    , troubleIn
     , resealed
     , fresh
     )
@@ -34,6 +33,8 @@ envelopesIn :: Path -> ByteString -> ([ByteString], Maybe Unreadable)
 envelopesIn = \case
     Label -> const ([], Nothing)
     DiscardsFile -> const ([], Nothing)
+    IndexFile _ -> const ([], Nothing)
+    BodiesFile _ -> const ([], Nothing)
     PackFile _ -> readPack
     _ -> \bytes -> ([bytes], Nothing)
 
@@ -44,17 +45,21 @@ fileOf = \case
     _ -> mconcat
 
 
-type KeyRing = KeyName -> IO (Either KeyFailure (Maybe RecordKey))
+type KeyRing = RecordName -> KeyName -> IO (Either KeyFailure (Maybe RecordKey))
 
 
--- | 一つの操作の間、同じ鍵を二度尋ねない。失敗は覚えない。
+-- | 一つの操作の間、同じ鍵を二度尋ねず、封筒ごとに計算し直さない。失敗は覚えない。
 keyRing :: Custody -> IO KeyRing
 keyRing from = do
     asked <- newIORef Map.empty
-    pure \name ->
-        readIORef asked >>= \known -> case Map.lookup name known of
+    pure \inRecord name ->
+        readIORef asked >>= \known -> case Map.lookup (inRecord, name) known of
             Just key -> pure (Right key)
-            Nothing -> findKey from name >>= traverse (\key -> key <$ modifyIORef' asked (Map.insert name key))
+            Nothing ->
+                findKey from name >>= traverse \found' -> do
+                    let
+                        key = readyIn inRecord <$> found'
+                    key <$ modifyIORef' asked (Map.insert (inRecord, name) key)
 
 
 data Opened
@@ -70,7 +75,7 @@ openOne ring inRecord envelope = case readHeader envelope of
     Right header
         | headerRecord header /= inRecord -> shut (Illegible OtherRecord)
         | otherwise ->
-            ring (headerKey header) >>= \case
+            ring inRecord (headerKey header) >>= \case
                 Left failure -> pure (Left failure)
                 Right Nothing -> shut (Locked (headerKey header))
                 Right (Just key) ->
@@ -101,14 +106,6 @@ resealed ring inRecord wanted change envelope
                         <$> fresh 24 mkNonce
             _ -> pure (Nothing, envelope)
     | otherwise = pure (Nothing, envelope)
-
-
--- | そのファイルの中で、使えなかった理由。
-troubleIn :: Path -> Opened -> Maybe Trouble
-troubleIn path = \case
-    Opened _ _ -> Nothing
-    Locked name -> Just (NoKey path name)
-    Illegible reason -> Just (Unreadable path reason)
 
 
 -- | 暗号に使える乱数。長さが合うまで作り直す（合わないことはない）。

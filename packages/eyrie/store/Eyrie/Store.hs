@@ -13,6 +13,7 @@ module Eyrie.Store
     , pathWithin
     , pathNamed
     , folderName
+    , copiesOf
     )
 where
 
@@ -39,6 +40,9 @@ data Store = Store {
 data Writer = Writer {
     createNew :: Path -> ByteString -> IO (Either StoreFailure Creation)
     , replace :: Path -> ByteString -> IO (Either StoreFailure ())
+    -- ^ まとめたファイルなら、その写しを先に消す。中身の変わったファイルを、古い写しで開かないため
+    , jot :: Path -> ByteString -> IO (Either StoreFailure ())
+    -- ^ 置き換えるが、同期しない。電源断で消えても壊れてもよい、作り直せるものだけに使う
     , remove :: [Path] -> IO (Either StoreFailure ())
     -- ^ ないものは、消えたものと同じに扱う。途中で失敗すると、一部だけが消える
     }
@@ -87,6 +91,8 @@ data Folder
       Waiting
     | -- | 届いたが、壊れているか、偽りのもの
       Refused
+    | -- | 作り直せる写し。この端末だけのもの
+      Local
     deriving stock (Bounded, Enum, Eq, Ord, Show)
 
 
@@ -102,6 +108,10 @@ data Path
     | AttachedFile Name
     | WaitingFile Name
     | RefusedFile Name
+    | -- | 写し：足跡の索引
+      IndexFile Name
+    | -- | 写し：速く読める本文
+      BodiesFile Name
     deriving stock (Eq, Ord, Show)
 
 
@@ -114,6 +124,7 @@ folderName = \case
     Attached -> "attached"
     Waiting -> "waiting"
     Refused -> "refused"
+    Local -> "local"
 
 
 -- | 置くフォルダと、その中の名前。
@@ -127,6 +138,8 @@ pathWithin = \case
     AttachedFile name -> (Attached, hex name)
     WaitingFile name -> (Waiting, hex name)
     RefusedFile name -> (Refused, hex name)
+    IndexFile name -> (Local, hex name <> indexEnding)
+    BodiesFile name -> (Local, hex name <> bodiesEnding)
     where
         hex = T.unpack . toHex . nameBytes
 
@@ -143,5 +156,24 @@ pathNamed folder text = case folder of
     Attached -> AttachedFile <$> name
     Waiting -> WaitingFile <$> name
     Refused -> RefusedFile <$> name
+    Local
+        | Just stem <- T.stripSuffix (T.pack indexEnding) (T.pack text) -> IndexFile <$> named stem
+        | Just stem <- T.stripSuffix (T.pack bodiesEnding) (T.pack text) -> BodiesFile <$> named stem
+        | otherwise -> Nothing
     where
-        name = fromHex (T.pack text) >>= mkName
+        name = named (T.pack text)
+        named stem = fromHex stem >>= mkName
+
+
+indexEnding, bodiesEnding :: FilePath
+indexEnding = ".index"
+bodiesEnding = ".bodies"
+
+
+{- | そのファイルの写しでありうるもの。まとめたファイルの写しは、同じ名前で置く。まとめていないファイルの写しは、いくつかを
+合わせて別の名前で置き、元のハッシュを確かめずには使わないので、ここには入らない。
+-}
+copiesOf :: Path -> [Path]
+copiesOf = \case
+    PackFile name -> [IndexFile name, BodiesFile name]
+    _ -> []

@@ -99,7 +99,8 @@ shed r me allowance
                         pure ()
                 if Set.null going
                     then pure (Done r {discards = remembered} [])
-                    else ExceptT (first ShedNotReopened <$> openRecord (application r) (custody r) (store r))
+                    else
+                        ExceptT (first ShedNotReopened <$> openRecordTo (openedAt r) (application r) (custody r) (store r))
     where
         loose = Judge.spare (calculated r)
         holding = whereabouts r loose

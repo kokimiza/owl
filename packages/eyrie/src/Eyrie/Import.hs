@@ -126,7 +126,7 @@ importCommits r envelopes = runExceptT do
             pure (Done (report clean) (warned <> erasing))
         else do
             Done mended also <-
-                withExceptT NotReopened (ExceptT (openRecord (application r) (custody r) (store r)))
+                withExceptT NotReopened (ExceptT (openRecordTo (openedAt r) (application r) (custody r) (store r)))
             pure (Done (report mended) (warned <> also))
     where
         settled = everyKept r
@@ -151,7 +151,7 @@ ripe ring r arriving = do
     keys <-
         Set.fromList . catMaybes
             <$> traverse
-                (\name -> (name <$) <$> withExceptT KeysClosed (ExceptT (ring name)))
+                (\name -> (name <$) <$> withExceptT KeysClosed (ExceptT (ring (label r) name)))
                 (Set.toList (Set.fromList [name | Key name <- need <$> Map.elems (waiting r)]))
     let
         go have pending

@@ -29,8 +29,12 @@ memoryStore = do
                                 if Map.member path there
                                     then pure (Right AlreadyThere)
                                     else Right Created <$ writeIORef files' (Map.insert path bytes there)
-                            , replace = \path bytes -> Right <$> modifyIORef' files' (Map.insert path bytes)
+                            , replace = \path bytes ->
+                                Right <$> modifyIORef' files' (Map.insert path bytes . forgetting path)
+                            , jot = \path bytes -> Right <$> modifyIORef' files' (Map.insert path bytes)
                             , remove = \paths ->
-                                Right <$> traverse_ (modifyIORef' files' . Map.delete) paths
+                                Right <$> traverse_ (\path -> modifyIORef' files' (Map.delete path . forgetting path)) paths
                             }
             }
+    where
+        forgetting path there = foldl' (flip Map.delete) there (copiesOf path)

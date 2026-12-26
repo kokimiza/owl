@@ -1,6 +1,7 @@
--- | 記録を開く（設計書 6.3 の、写しを使わない深さ）。
+-- | 記録を開く（設計書 6.3）。
 module Eyrie.Open
     ( openRecord
+    , openRecordTo
     , assembled
     , OpenFailure (..)
     )
@@ -19,6 +20,7 @@ import Data.Set qualified as Set
 import Eyrie.Application hiding (aside)
 import Eyrie.Appraise
 import Eyrie.Commit
+import Eyrie.Copy
 import Eyrie.Envelopes
 import Eyrie.Erase
 import Eyrie.Format.Discards
@@ -40,11 +42,24 @@ openRecord
     -> Custody
     -> Store
     -> IO (Either OpenFailure (Done (Record permission event state violation)))
-openRecord app keys at = runExceptT do
+openRecord = openRecordTo Compared
+
+
+-- | 確かめる深さを選んで開く（FR-EYR-063）。端末の鍵か 'copying' がなければ、どれを選んでも 'Whole' になる。
+openRecordTo
+    :: (Eq violation, Ord permission)
+    => Depth
+    -> Application permission event state violation
+    -> Custody
+    -> Store
+    -> IO (Either OpenFailure (Done (Record permission event state violation)))
+openRecordTo depth app keys at = runExceptT do
     ring <- lift (keyRing keys)
-    read' <- survey app ring at
-    record' <- ExceptT (assembled app keys at read' Map.empty)
-    lift (finish read' record')
+    onDevice <- if depth == Whole then pure (Right Nothing) else lift (findDeviceKey keys)
+    read' <- survey app ring at depth (either (const Nothing) id onDevice)
+    Done record' copyWarnings <- ExceptT (assembled app keys at depth read' Map.empty)
+    Done opened warned <- lift (finish read' record')
+    pure (Done opened ([CopiesUnused failure | Left failure <- [onDevice]] <> copyWarnings <> warned))
 
 
 -- | 途中で止まった作業の続き。できなくても、開いた結果は返す。
@@ -94,13 +109,15 @@ assembled
     => Application permission event state violation
     -> Custody
     -> Store
+    -> Depth
     -> Survey permission event
     -> Map CommitId (Entry event)
     -- ^ まだファイルに置いていないもの
-    -> IO (Either OpenFailure (Record permission event state violation))
-assembled app keys at read' inHand =
-    either (\CallbackFailed -> Left CallbackThrew) id
-        <$> guarding (runExceptT (assemble app keys at read' inHand) >>= \made -> pure $! finished <$!> made)
+    -> IO (Either OpenFailure (Done (Record permission event state violation)))
+assembled app keys at depth read' inHand =
+    either (\CallbackFailed -> Left CallbackThrew) id <$> guarding do
+        made <- runExceptT (assemble app keys at depth read' inHand)
+        pure $! (\(Done r warned) -> finished r `seq` Done r warned) <$!> made
 
 
 assemble
@@ -108,10 +125,11 @@ assemble
     => Application permission event state violation
     -> Custody
     -> Store
+    -> Depth
     -> Survey permission event
     -> Map CommitId (Entry event)
-    -> Opening (Record permission event state violation)
-assemble app keys at read' inHand = do
+    -> Opening (Done (Record permission event state violation))
+assemble app keys at depth read' inHand = do
     (rootId, rootKey) <- case nonEmpty roots of
         Nothing -> throwE (RootMissing (closed read'))
         Just (one :| []) -> pure one
@@ -122,7 +140,16 @@ assemble app keys at read' inHand = do
     (firstOne, rest) <- case reverse (footprints checked) of
         f : fs | identity f == rootId -> pure (f, fs)
         _ -> throwE (RootMissing (refused checked))
-    shelf <- lift (newShelf keys at (surveyed read'))
+    -- 採否を計算する前に写す。計算は、いま書いた写しから本文を読めばよく、もう一度復号しなくて済む
+    (written, unwritten) <- lift case copyist read' of
+        Nothing -> pure (Map.empty, Nothing)
+        Just c -> do
+            ring <- keyRing keys
+            writeCopies app c ring (wanting checked)
+    let
+        onDevice = deskKey <$> copyist read'
+        copied' = Map.union written (fromCopies read')
+    shelf <- lift (newShelf keys at (surveyed read') (Desk onDevice copied'))
     let
         fetching = entriesFrom app shelf (Map.keysSet (sizes read')) known inHand
     appraised <-
@@ -132,7 +159,13 @@ assemble app keys at read' inHand = do
         judged = Judge.evaluation (progress appraised)
         out = Set.fromList (identity <$> leftOut appraised)
         settled = Map.withoutKeys known out
-    pure
+    -- 捨てられなくても、次に開いたときに捨てる
+    bad <- lift (badCopies shelf)
+    let
+        -- まとめたファイルの写しは、作り直しても同じ名前になる
+        old = Set.difference (idleCopies read') (foldMap filesOfCopy written)
+    undiscarded <- lift (discardCopies at (Set.union old (foldMap filesOfCopy bad)))
+    pure . (`Done` [CopiesUnwritten failure | Just failure <- [unwritten, undiscarded]]) $
         Record {
             application = app
             , custody = keys
@@ -152,8 +185,32 @@ assemble app keys at read' inHand = do
             , waiting = stillNeeding (`Map.member` known) <$> undecided read'
             , erasures = declared judged settled
             , discards = remembered
+            , openedAt = maybe Whole (const depth) (copyist read')
+            , desk = Desk onDevice (Map.filter (`Set.notMember` bad) copied')
             }
     where
+        -- 一つでも確かめられないものがあるファイルは、写さない
+        wanting checked =
+            Map.mapMaybeWithKey
+                (\path cover' -> Wanting cover' <$> (Map.lookup path inFiles >>= traverse (sure checked)))
+                (Map.withoutKeys (uncopied read') (Set.fromList (foldMap troubled (closed read'))))
+        inFiles =
+            Map.fromListWith
+                Map.union
+                [ (path, Map.singleton i s {keeping = (keeping s) {copies = Map.singleton path held}})
+                | (i, s) <- Map.toList (commits read')
+                , (path, held) <- Map.toList (Map.intersection (copies (keeping s)) (uncopied read'))
+                ]
+        sure checked s
+            | strange (keeping s) == Nothing
+            , Just f <- outlined s
+            , Map.member (identity f) (vouched checked) =
+                Just s
+            | otherwise = Nothing
+        troubled = \case
+            Unreadable path _ -> [path]
+            NoKey path _ -> [path]
+            _ -> []
         remembered = fromMaybe noDiscards (letGo read')
         isLeftover = \case
             Orphaned i _ -> Map.member i (listed remembered)
