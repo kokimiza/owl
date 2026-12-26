@@ -1898,6 +1898,7 @@ test-suite owl-test
         Infrastructure.Sync.ServeSpec
         Infrastructure.Sync.FetchSpec
         Infrastructure.Sync.HandlerSpec
+        Infrastructure.Sync.LargeReportSpec
         Infrastructure.Sync.MembersSpec
         Infrastructure.Sync.Store.Fixture
         Infrastructure.Sync.Store.ForgerySpec

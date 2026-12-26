@@ -1,12 +1,15 @@
 -- | 端末の招待・追加・失効・鍵の更新・復旧の Tx。
 module Support.History.Membership
     ( membershipSteps
+    , memberKey
+    , memberExchange
     )
 where
 
 import Crypto.Error (CryptoFailable (..))
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..), secondsToDiffTime)
+import Data.Word (Word8)
 
 import Crypto.PubKey.Curve25519 qualified as X25519
 import Crypto.PubKey.Ed25519 qualified as Ed
@@ -57,14 +60,6 @@ membershipSteps :: Recorder -> IO ()
 membershipSteps r = do
     -- Membership：招待・失敗・追加・役割変更・失効・鍵更新・復旧
     let
-        memberKey n = assured (mkMemberSigningKey (edPub n))
-        memberExchange n = assured (mkMemberExchangeKey (xPub n))
-        edPub n = case Ed.secretKey (BS.replicate 32 n) of
-            CryptoPassed secret -> BA.convert (Ed.toPublic secret)
-            CryptoFailed _ -> error "history key"
-        xPub n = case X25519.secretKey (BS.replicate 32 n) of
-            CryptoPassed secret -> BA.convert (X25519.toPublic secret)
-            CryptoFailed _ -> error "history key"
         secondPeer = Id (UUID.fromWords64 0x0196000000007000 0x80000000000000f1)
         thirdPeer = Id (UUID.fromWords64 0x0196000000007000 0x80000000000000f2)
         inviteSecret = assured (mkInvitationSecret (BS.replicate 32 9))
@@ -134,3 +129,21 @@ rootSignature org epoch peer signing exchange =
             BA.convert
                 (Ed.sign secret (Ed.toPublic secret) (ownerRecoveryMessage org epoch peer signing exchange))
         CryptoFailed _ -> error "history root key"
+
+
+-- | 種から作る構成員の署名鍵。
+memberKey :: Word8 -> MemberSigningKey
+memberKey n = assured (mkMemberSigningKey public)
+    where
+        public = case Ed.secretKey (BS.replicate 32 n) of
+            CryptoPassed secret -> BA.convert (Ed.toPublic secret)
+            CryptoFailed _ -> error "history key"
+
+
+-- | 種から作る構成員の鍵交換鍵。
+memberExchange :: Word8 -> MemberExchangeKey
+memberExchange n = assured (mkMemberExchangeKey public)
+    where
+        public = case X25519.secretKey (BS.replicate 32 n) of
+            CryptoPassed secret -> BA.convert (X25519.toPublic secret)
+            CryptoFailed _ -> error "history key"
