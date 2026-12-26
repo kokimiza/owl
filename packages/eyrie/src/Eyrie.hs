@@ -125,6 +125,7 @@ module Eyrie
     , attachedTo
     , Attachments (..)
     , shed
+    , suggestedAllowance
     , ShedFailure (..)
     , discarded
     , Tally (..)

@@ -40,7 +40,7 @@ data Signer = Signer
     , sign   :: SignedMessage -> IO (Either KeyFailure ByteString) }
 ```
 
-端末の鍵（写しのため）と、外の控えの読み書きは、まだない（E6、E7）。
+端末の鍵（写しのため）は、まだない（E7）。外の控えは、`attest`が返したものを利用側が置く（5.6節）。
 
 書くときの鍵は、利用側に尋ねない。履歴から使える鍵の名前を求め（`safeKeys`、3.5節）、`findKey`で引く。使える鍵がなければ`NoSafeKey`を、手元になければ、その名前を`KeysMissing`で返す。
 

@@ -4,6 +4,7 @@
 -}
 module Eyrie.Shed
     ( shed
+    , suggestedAllowance
     , ShedFailure (..)
     , discarded
     , Tally (..)
@@ -125,6 +126,11 @@ shed r me allowance
                 (names, over) = Map.splitAt mostListed (Map.union (absent r) came)
             in
                 Discards names (unlisted (discards r) + Map.size over)
+
+
+-- | 推奨する上限。64 MiB（設計書 5.8）。
+suggestedAllowance :: Int
+suggestedAllowance = 64 * 1024 * 1024
 
 
 -- | 一覧に残す名前の数。量を制限するための一覧が、際限なく大きくならないようにする。

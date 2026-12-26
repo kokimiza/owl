@@ -56,11 +56,12 @@ testing/
   Eyrie.Testing.Passbook  口座の応用を、保存できる形にしたもの
   Eyrie.Testing.Disk      障害を起こせるディスク
   Eyrie.Testing.Scenario  履歴の生成器
+  Eyrie.Testing.Fleet     仮想の時計の上で、10台をやり取りさせる模擬（9.5節）
   Eyrie.Testing.Order     並べ方を試す部品（FR-EYR-118）
 
 ```
 
-取り込み・証言（E6）と写し（E7）のモジュールは、まだない。
+写し（E7）のモジュールは、まだない。
 
 `core`は入出力を持たない（FR-EYR-096）。`core`の`build-depends`に`directory`などを入れないことで守る。
 
