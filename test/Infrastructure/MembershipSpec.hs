@@ -257,7 +257,7 @@ spec = do
             envelopes <-
                 wrapKeysForMember wrapperKeys repository own org (Epoch 2) (Id claimed) exchange 3
                     >>= either fail pure
-            adoptKeys recipientKeys book claimed state envelopes
+            adoptKeys recipientKeys book claimed mempty state envelopes
             readKey recipientKeys repository claimed (DataKey 2) >>= (`shouldSatisfy` isJustBytes)
             readKey recipientKeys repository claimed (DataKey 3) `shouldReturn` Right Nothing
         it "失効した端末が古いEpochを名乗って配った鍵は受け取らない" do
@@ -265,13 +265,13 @@ spec = do
             envelopes <-
                 wrapKeysForMember wrapperKeys repository own org (Epoch 2) (Id claimed) exchange 2
                     >>= either fail pure
-            adoptKeys recipientKeys book claimed ownerReplaced envelopes
+            adoptKeys recipientKeys book claimed mempty ownerReplaced envelopes
             readKey recipientKeys repository claimed (DataKey 1) `shouldReturn` Right Nothing
         it "構成員の署名公開鍵を加え、既にある違う鍵は上書きせずに残りを続ける" do
             keys <- memoryKeyStore
             writeKey keys repository claimed (TrustedSigner own 1) (BA.convert (BS.replicate 32 9))
                 >>= either (fail . show) pure
-            adoptKeys keys book claimed state []
+            adoptKeys keys book claimed mempty state []
             pinnedOwner <- readKey keys repository claimed (TrustedSigner own 1)
             fmap BA.convert <$> pinnedOwner `shouldBe` Right (Just (BS.replicate 32 9))
             pinnedSelf <- readKey keys repository claimed (TrustedSigner claimed 2)

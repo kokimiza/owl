@@ -14,8 +14,10 @@ where
 import Control.Monad (forM, unless, void, when)
 import Data.Foldable (for_, toList)
 import Data.List (partition)
+import Data.Set (Set)
 import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
+import Data.Word (Word32)
 import System.Directory (doesFileExist, removeFile)
 
 import Data.ByteString.Lazy qualified as LBS
@@ -25,8 +27,10 @@ import Data.Set qualified as Set
 import Domain.Actor.RecordedEvents (ActorRefusal (..))
 import Domain.Book
 import Domain.Book.Admission
+import Domain.Book.AuthoredTx (AuthoredTx (..))
 import Domain.Book.State (recordTransaction)
 import Domain.Event (DomainEvent (..))
+import Domain.Membership (MembershipEvent (..), PeerId)
 import Infrastructure.ActorValidation
     ( validateActorTx
     )
@@ -83,6 +87,16 @@ promoteQuarantine keys root peer = guarded $ withLock root peer do
                         Settled -> pure (Right total)
 
 
+-- | 鍵の版を進めた記録ごとの、書いた端末と版。
+keyRenewals :: StoredBook -> Set (PeerId, Word32)
+keyRenewals stored =
+    Set.fromList
+        [ (authoredBy tx, version)
+        | tx <- map (authoredTx . stxBody) (Map.elems (storedTxs stored))
+        , MembershipEvent (DataKeyRotated version) <- authoredEvents tx
+        ]
+
+
 -- | 一巡の後にすること。
 data NextPass
     = -- | 正本に加わった構成員・鍵を鍵の置き場に加えてから、もう一巡する
@@ -101,7 +115,13 @@ promoteOnce keys root peer adopting = do
             Nothing -> pure (Right (Promotion 0 0 0, Settled))
             Just book -> do
                 when adopting $
-                    adoptKeys keys book peer (bookMembership (storedState stored)) (storedKeyEnvelopes stored)
+                    adoptKeys
+                        keys
+                        book
+                        peer
+                        (keyRenewals stored)
+                        (bookMembership (storedState stored))
+                        (storedKeyEnvelopes stored)
                 items <- listQuarantine root
                 classified <- forM items \q ->
                     if quarantinedReason q == Just EquivocationReason

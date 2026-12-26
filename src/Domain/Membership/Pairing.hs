@@ -9,16 +9,19 @@ module Domain.Membership.Pairing
     , nextDataKeyVersion
     , keyRecipients
     , findKeyWrapper
-    , isTrustedKey
+    , findTrustedWrapper
     )
 where
 
+import Control.Applicative ((<|>))
 import Control.Monad (guard)
 import Data.Maybe (isJust, isNothing)
+import Data.Set (Set)
 import Data.Time.Clock (NominalDiffTime)
 import Data.Word (Word32)
 
 import Data.ByteString qualified as BS
+import Data.Set qualified as Set
 
 import Domain.Membership.Key
 import Domain.Membership.Member
@@ -129,10 +132,21 @@ findKeyWrapper wrapper epoch membership = do
     validAt wrapper epoch membership
 
 
-{- | 同期で届いた鍵を取り込んでよいか：いま構成員を管理できる端末が包んだ、記録済みの版。
+{- | 同期で届いた鍵を取り込んでよいとき、それを包んだ端末：いま構成員を管理できる端末で、記録済みの版だけ。
 失効した端末が、まだ記録のない版の鍵を先に入れさせることを防ぐ。
+
+役割を下げられても構成員のままの端末からは、自分の記録で進めた版（@renewals@）だけを受け取る。受け取らないと、その端末が
+並行して書いた失効の後、だれも新しい鍵を持てない。構成員なので、その鍵を知っていてもよい。
 -}
-isTrustedKey :: PeerId -> Word32 -> MembershipState -> Bool
-isTrustedKey wrapper version membership =
-    version <= membershipDataKeyVersion membership
-        && hasPermissionAt wrapper ManageMembership (membershipEpoch membership) membership
+findTrustedWrapper
+    :: Set (PeerId, Word32) -> PeerId -> Epoch -> Word32 -> MembershipState -> Maybe Member
+findTrustedWrapper renewals wrapper epoch version membership = do
+    guard (version <= membershipDataKeyVersion membership)
+    managing <|> renewing
+    where
+        managing = do
+            guard (hasPermissionAt wrapper ManageMembership (membershipEpoch membership) membership)
+            findKeyWrapper wrapper epoch membership
+        renewing = do
+            guard ((wrapper, version) `Set.member` renewals)
+            currentMember wrapper membership

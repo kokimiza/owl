@@ -13,6 +13,7 @@ import Control.Monad (when)
 import Crypto.Error (CryptoFailable (..))
 import Data.ByteString (ByteString)
 import Data.Foldable (traverse_)
+import Data.Set (Set)
 import Data.UUID.Types (UUID)
 import Data.Word (Word32)
 
@@ -116,7 +117,21 @@ acceptKeyEnvelopes
     -> MembershipState
     -> [KeyEnvelope]
     -> IO (Either String ())
-acceptKeyEnvelopes keys repository peer membership envelopes = do
+acceptKeyEnvelopes keys repository peer membership =
+    openKeyEnvelopes keys repository peer membership \e ->
+        findKeyWrapper (envelopeWrapper e) (envelopeEpoch e) membership
+
+
+-- | @findWrapper@ が認めた端末の署名を確かめて開き、鍵置き場に入れる。
+openKeyEnvelopes
+    :: KeyStore
+    -> UUID
+    -> UUID
+    -> MembershipState
+    -> (KeyEnvelope -> Maybe Member)
+    -> [KeyEnvelope]
+    -> IO (Either String ())
+openKeyEnvelopes keys repository peer membership findWrapper envelopes = do
     exchange <- readKey keys repository peer ExchangeKey
     case exchange of
         Right (Just seed) -> case X25519.secretKey (BA.convert seed :: ByteString) of
@@ -147,8 +162,7 @@ acceptKeyEnvelopes keys repository peer membership envelopes = do
             when (envelopeRecipient e /= Id peer) (Left "他の端末宛ての KeyEnvelope")
             when (membershipOrganization membership /= Just (envelopeOrganization e)) (Left "組織が違う")
             member <-
-                maybe (Left "包装した端末が、その Epoch で構成員を管理できない") Right $
-                    findKeyWrapper (envelopeWrapper e) (envelopeEpoch e) membership
+                maybe (Left "包装した端末が、その Epoch で構成員を管理できない") Right (findWrapper e)
             public <-
                 case Ed.publicKey (memberSigningKeyBytes (memberSigningKey member)) of
                     CryptoPassed p -> Right p
@@ -231,14 +245,17 @@ writeTrustedPins keys repository peer members = go members
 {- | 正本に記録のある構成員の署名公開鍵と、この端末に配られた暗号鍵を、鍵の置き場に加える（9.8.3・9.11.4）。
 
 ペアリングに立ち会わなかった端末は、後から加わった端末の鍵も、更新された暗号鍵も、同期で届いた正本からだけ受け取る。
-暗号鍵は、いま ManageMembership を持つ端末が包装した、記録済みの版だけを受け取る。失効した端末が古い Epoch を名乗って
+暗号鍵は、いま ManageMembership を持つ端末か、その版へ進めた記録（@renewals@）を書いた構成員が包装した、記録済みの版だけを受け取る。失効した端末が古い Epoch を名乗って
 まだ記録のない版の鍵を配っても、先に入れさせない（既にある鍵は上書きしないので、先に入ったものが残る）。
 加えられなかった鍵は、それを使う記録が Quarantine で待つことに表れる。一つの失敗で残りを止めない。
 -}
-adoptKeys :: KeyStore -> BookId -> UUID -> MembershipState -> [KeyEnvelope] -> IO ()
-adoptKeys keys (Id repository) peer membership envelopes = do
+adoptKeys
+    :: KeyStore -> BookId -> UUID -> Set (PeerId, Word32) -> MembershipState -> [KeyEnvelope] -> IO ()
+adoptKeys keys (Id repository) peer renewals membership envelopes = do
     traverse_ (writeTrustedPins keys repository peer . pure) (findAllMembers membership)
-    traverse_ (acceptKeyEnvelopes keys repository peer membership . pure) (filter trusted envelopes)
+    traverse_
+        (openKeyEnvelopes keys repository peer membership trusted . pure)
+        (filter addressed envelopes)
     where
-        trusted e =
-            envelopeRecipient e == Id peer && isTrustedKey (envelopeWrapper e) (envelopeVersion e) membership
+        addressed e = envelopeRecipient e == Id peer
+        trusted e = findTrustedWrapper renewals (envelopeWrapper e) (envelopeEpoch e) (envelopeVersion e) membership

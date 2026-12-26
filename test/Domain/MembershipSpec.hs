@@ -427,8 +427,19 @@ spec = describe "Membership (6.22)" do
             map (\peer -> memberPeer <$> findKeyWrapper peer (Epoch 2) joined) [owner, second, third]
                 `shouldBe` [Just owner, Nothing, Nothing]
             findKeyWrapper owner (Epoch 0) joined `shouldSatisfy` isNothing
-            [isTrustedKey owner version revoked | version <- [1, 2, 3]] `shouldBe` [True, True, False]
-            isTrustedKey second 1 joined `shouldBe` False
+            [memberPeer <$> findTrustedWrapper mempty owner (Epoch 2) version revoked | version <- [1, 2, 3]]
+                `shouldBe` [Just owner, Just owner, Nothing]
+            findTrustedWrapper mempty second (Epoch 2) 1 joined `shouldSatisfy` isNothing
+        it
+            "CR4 takes the version a device itself advanced to after it was lowered, but never from a revoked one"
+            do
+                memberPeer <$> findTrustedWrapper (Set.singleton (second, 1)) second (Epoch 2) 1 joined
+                    `shouldBe` Just second
+                findTrustedWrapper (Set.singleton (owner, 1)) second (Epoch 2) 1 joined `shouldSatisfy` isNothing
+                [ memberPeer <$> findTrustedWrapper (Set.singleton (second, version)) second (Epoch 2) version revoked
+                  | version <- [1, 2, 3]
+                  ]
+                    `shouldBe` [Nothing, Nothing, Nothing]
     where
         isLeft' = either (const True) (const False)
         isRight' = either (const False) (const True)

@@ -80,7 +80,7 @@ module Domain.Membership
     , nextDataKeyVersion
     , keyRecipients
     , findKeyWrapper
-    , isTrustedKey
+    , findTrustedWrapper
     )
 where
 
