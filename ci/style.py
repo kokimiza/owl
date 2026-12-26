@@ -13,7 +13,8 @@ import re
 import sys
 from pathlib import Path
 
-ROOTS = ["src", "test", "bench", "app"]
+EYRIE = [f"packages/eyrie/{sub}" for sub in ("core", "src", "testing", "test")]
+ROOTS = ["src", "test", "bench", "app", *EYRIE]
 
 SYMBOL = r"!#$%&*+./<=>?@\\^|~:-"
 
@@ -140,6 +141,7 @@ def check_coverage(path: Path) -> list[str]:
 
 # 作業計画の用語は、コメント・文字列（テスト名）・モジュール名のどこにも書かない
 PLAN_ROOTS = [("src", "*.hs"), ("test", "*.hs"), ("bench", "*.hs"), ("app", "*.hs"), ("proto", "*.proto")]
+PLAN_ROOTS += [(root, "*.hs") for root in EYRIE]
 PLAN_ROOTS += [(str(d / sub), "*.rs") for d in Path("crates").glob("*") for sub in ("src", "tests", "benches")]
 PLAN_TERM = re.compile(r"(?i:phase)\s*\d+|\bT\d{1,2}-\d{2}\b")
 
@@ -158,7 +160,7 @@ def check_plan_terms(path: Path) -> list[str]:
 def main() -> int:
     paths = sorted(p for root in ROOTS for p in Path(root).rglob("*.hs"))
     found = [f for p in paths for f in check(p)]
-    found += [f for p in paths if p.parts[0] == "test" for f in check_coverage(p)]
+    found += [f for p in paths if "test" in p.parts for f in check_coverage(p)]
     planned = sorted(p for root, glob in PLAN_ROOTS if Path(root).is_dir() for p in Path(root).rglob(glob))
     found += [f for p in planned for f in check_plan_terms(p)]
     for f in found:
