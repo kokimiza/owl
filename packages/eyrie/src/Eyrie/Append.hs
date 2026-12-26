@@ -4,7 +4,6 @@ module Eyrie.Append
     , endorse
     , mergeHeads
     , resolve
-    , createRecord
     , Choice (..)
     )
 where
@@ -27,7 +26,6 @@ import Eyrie.Commit
 import Eyrie.Compose
 import Eyrie.Digest
 import Eyrie.Document hiding (Fields)
-import Eyrie.Envelopes
 import Eyrie.Erase
 import Eyrie.Format.Body
 import Eyrie.Format.Fields (Reference)
@@ -37,7 +35,6 @@ import Eyrie.Name
 import Eyrie.Record
 import Eyrie.Settle
 import Eyrie.Store
-import Eyrie.Survey (labelBytes)
 
 import Eyrie.Judge qualified as Judge
 
@@ -226,68 +223,6 @@ adding r signing body judge = do
                         (readyIdentity ready)
                         (readyKept ready) {copies = Map.singleton path (mconcat (Map.elems (copies (readyKept ready))))}
                         (kept r)
-
-
-{- | 新しい記録を、空の場所に作る。根の著者は、根の中のイベントの番号で指す。記録の鍵も、根の中で著者に渡しておく
-（書くのに使ってよい鍵の決まりは、根にも同じように当てはまる）。
--}
-createRecord
-    :: (Eq violation, Ord permission)
-    => Application permission event state violation
-    -> Custody
-    -> Store
-    -> RecordName
-    -> Int
-    -> Signer
-    -> Draft
-    -> IO (Written permission event state violation)
-createRecord given from at inRecord self signer draft = runExceptT do
-    rootKey' <- lift (fresh 32 rootSecret)
-    ready <-
-        composed
-            (Setting given from rootKey' Map.empty Map.empty)
-            (SignedBy signer)
-            (\name -> Body inRecord name sha256Commit (RootBody rootKey' self (said draft) (aside draft)))
-            ( \body known' ->
-                maybe
-                    (Left Impossible)
-                    (either (Left . Unplaced) (Right . begun))
-                    (Judge.evaluate (ruling given) (lookupEntry known') body)
-            )
-    let
-        path = CommitFile (named (readyKept ready))
-    (creation, labelled) <-
-        ExceptT . fmap (join . first NotStored) . exclusively at $ \w -> runExceptT do
-            present <- traverse (fmap found . stored . list at) [Top, Commits, Packs]
-            unless (all Set.null present) (throwE Occupied)
-            creation <- stored (createNew w path (envelope ready))
-            (creation,) <$> lift (replace w Label (labelBytes inRecord))
-    settledBy creation
-    pure
-        ( Done
-            Record {
-                application = given
-                , custody = from
-                , store = at
-                , label = inRecord
-                , rootOf = readyIdentity ready
-                , secret = rootKey'
-                , calculated = Judge.evaluation (readyProgress ready)
-                , kept =
-                    Map.singleton
-                        (readyIdentity ready)
-                        (readyKept ready) {copies = Map.mapKeys (const path) (copies (readyKept ready))}
-                , enrolled = readyEnrolled ready
-                , files = Map.singleton path (BS.length (envelope ready))
-                , unusable = []
-                , unread = []
-                , waiting = Map.empty
-                , erasures = Set.empty
-                }
-            (either (pure . LabelUnwritten) (const []) labelled)
-        )
-    where
-        begun judged = Judge.Progress judged Map.empty Map.empty
 
 
 stored :: IO (Either StoreFailure a) -> Writing permission violation a

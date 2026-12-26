@@ -3,6 +3,7 @@ module Main (main) where
 import System.IO (hSetEncoding, stderr, stdout, utf8)
 import Test.Hspec
 
+import AdoptSpec qualified
 import ArrivalSpec qualified
 import CanonicalSpec qualified
 import CommitFormatSpec qualified
@@ -56,6 +57,7 @@ main = do
                 *> ImportSpec.spec
                 *> ArrivalSpec.spec
                 *> JoinSpec.spec
+                *> AdoptSpec.spec
                 *> PackSpec.spec
                 *> ErasureSpec.spec
                 *> RecoverySpec.spec

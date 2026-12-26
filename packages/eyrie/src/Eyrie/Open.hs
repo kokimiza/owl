@@ -1,6 +1,7 @@
 -- | 記録を開く（設計書 6.3 の、写しを使わない深さ）。
 module Eyrie.Open
     ( openRecord
+    , assembled
     , OpenFailure (..)
     )
 where
@@ -38,11 +39,7 @@ openRecord
 openRecord app keys at = runExceptT do
     ring <- lift (keyRing keys)
     read' <- survey ring at
-    record' <-
-        ExceptT
-            ( either (\CallbackFailed -> Left CallbackThrew) id
-                <$> guarding (pure (finished <$!> assemble app keys at read'))
-            )
+    record' <- ExceptT (assembled app keys at read')
     lift (finish read' record')
 
 
@@ -73,6 +70,19 @@ finish read' opened = do
         writeLabel = do
             wrote <- exclusively (store opened) \w -> replace w Label (labelBytes (label opened))
             pure (either (pure . LabelUnwritten) (const []) (either Left id wrote))
+
+
+-- | 読んだものから、記録の値を作る。利用側の関数の例外は、失敗にする。
+assembled
+    :: (Eq violation, Ord permission)
+    => Application permission event state violation
+    -> Custody
+    -> Store
+    -> Survey
+    -> IO (Either OpenFailure (Record permission event state violation))
+assembled app keys at read' =
+    either (\CallbackFailed -> Left CallbackThrew) id
+        <$> guarding (pure (finished <$!> assemble app keys at read'))
 
 
 assemble

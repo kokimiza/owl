@@ -121,6 +121,8 @@ module Eyrie
     , Batch (..)
     , OfferFailure (..)
     , importCommits
+    , adoptRecord
+    , AdoptFailure (..)
     , Imported (..)
     , ImportFailure (..)
     , TurnedAway (..)
@@ -154,6 +156,7 @@ import Eyrie.Compose
 import Eyrie.Document
 import Eyrie.Envelopes
 import Eyrie.Erase
+import Eyrie.Establish
 import Eyrie.Failure
 import Eyrie.Format.Body
 import Eyrie.Format.Commit hiding (Commit)
