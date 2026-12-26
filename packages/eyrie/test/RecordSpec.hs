@@ -159,6 +159,19 @@ refusing = do
             (result', _) <- onDisk disk (openRecord (raising thrown) custodian)
             fmap (const ()) result' `isLeftWith` CallbackThrew
 
+    for_
+        [ ("型を読む関数", passbook {decodeEvent = const thrownHere})
+        , ("支配を見分ける関数", passbook {controlOf = const thrownHere})
+        , ("頼る権限を返す関数", passbook {reliesOn = const thrownHere})
+        , ("宣言を見分ける関数", passbook {erases = const thrownHere})
+        , ("署名を確かめる関数", passbook {checkSignature = \_ _ _ -> thrownHere})
+        ]
+        \(which, app) ->
+            it ("FR-EYR-066 開くときに、" <> which <> "が例外を投げても、失敗を返す") do
+                (_, disk) <- onDisk emptyDisk \store -> founded store >>= deposits 1
+                (result', _) <- onDisk disk (openRecord app custodian)
+                fmap (const ()) result' `isLeftWith` CallbackThrew
+
     it "FR-EYR-066 分岐を合わせたときだけ例外になる関数でも、開くときに失敗を返す" do
         (_, base) <- onDisk emptyDisk founded
         (_, left) <- onDisk base \store -> opening store >>= (`says` (banking (Rename 0 1) :| [])) >>= outcome
@@ -182,6 +195,8 @@ refusing = do
         filesOf later `shouldBe` filesOf disk
     where
         one = expected "版" (int53 1)
+        thrownHere :: a
+        thrownHere = errorWithoutStackTrace "利用側の誤り"
         theKey = expected "鍵" . sampleRecordKey
         handing n r =
             governing

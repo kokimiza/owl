@@ -5,8 +5,9 @@ module Eyrie.Open
     )
 where
 
+import Control.Monad ((<$!>))
 import Control.Monad.Trans.Class (lift)
-import Control.Monad.Trans.Except (ExceptT (..), runExceptT, throwE)
+import Control.Monad.Trans.Except (ExceptT (..), runExceptT)
 import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 
 import Data.Map.Strict qualified as Map
@@ -37,7 +38,11 @@ openRecord
 openRecord app keys at = runExceptT do
     ring <- lift (keyRing keys)
     read' <- survey ring at
-    record' <- ExceptT (assemble app keys at read')
+    record' <-
+        ExceptT
+            ( either (\CallbackFailed -> Left CallbackThrew) id
+                <$> guarding (pure (finished <$!> assemble app keys at read'))
+            )
     lift (finish read' record')
 
 
@@ -76,26 +81,22 @@ assemble
     -> Custody
     -> Store
     -> Survey
-    -> IO (Either OpenFailure (Record permission event state violation))
-assemble app keys at read' = runExceptT do
+    -> Either OpenFailure (Record permission event state violation)
+assemble app keys at read' = do
     (rootId, rootKey) <- case nonEmpty roots of
-        Nothing -> throwE (RootMissing (closed read'))
-        Just (one :| []) -> pure one
-        Just several' -> throwE (SeveralRoots (foldMap (Set.singleton . fst) several'))
+        Nothing -> Left (RootMissing (closed read'))
+        Just (one :| []) -> Right one
+        Just several' -> Left (SeveralRoots (foldMap (Set.singleton . fst) several'))
     let
         checked = vouch app rootKey nothingTrusted (commits read')
         known = vouched checked
     (firstOne, rest) <- case reverse (footprints checked) of
         f : fs | identity f == rootId -> pure (f, fs)
-        _ -> throwE (RootMissing (refused checked))
-    attempted <-
-        lift . guarding . pure $
-            appraise app known firstOne rest
-    appraised <- case attempted of
-        Left CallbackFailed -> throwE CallbackThrew
-        Right Nothing -> throwE Inconsistent
-        Right (Just (Left defect)) -> throwE (RootRefused defect)
-        Right (Just (Right appraised)) -> pure appraised
+        _ -> Left (RootMissing (refused checked))
+    appraised <- case appraise app known firstOne rest of
+        Nothing -> Left Inconsistent
+        Just (Left defect) -> Left (RootRefused defect)
+        Just (Right appraised) -> Right appraised
     let
         judged = Judge.evaluation (progress appraised)
         out = Set.fromList (identity <$> leftOut appraised)

@@ -10,6 +10,7 @@ module Eyrie.Record
     , CallbackFailed (..)
     , guarding
     , worked
+    , finished
     , position
     , verdictsOf
     , troubles
@@ -164,6 +165,21 @@ worked :: Judge.Progress permission state violation -> Judge.Progress permission
 worked progress = case reading (Judge.evaluation progress) of
     Agreed _ s -> s `seq` progress
     Conflicted _ -> progress
+
+
+{- | 記録の値を、利用側の関数がもう呼ばれない所まで計算しておく。開いた後や取り込んだ後に、値を見ただけで例外が現れない
+ようにする。イベントと状態の中まで済むかは、利用側の型による
+-}
+finished :: Record permission event state violation -> Record permission event state violation
+finished r =
+    foldr (seq . heard) () (kept r)
+        `seq` foldr (seq . heard . snd) () (unread r)
+        `seq` foldr seq () (enrolled r)
+        `seq` foldr seq () (unusable r)
+        `seq` erasures r
+        `seq` r
+    where
+        heard k = foldr (\e done -> foldr seq done (spoken e)) () (told k)
 
 
 methods :: Methods
