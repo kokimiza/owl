@@ -7,7 +7,7 @@
 | ライブラリ | 中身 | 依存 |
 |---|---|---|
 | `eyrie` | 公開API | 下の二つ |
-| `eyrie:core`（非公開） | 形式、採否、不足分の計算。純粋な関数だけ | `base`、`bytestring`、`containers`、`text`、`array`、`crypton` |
+| `eyrie:core`（非公開） | 形式、採否、不足分の計算。純粋な関数だけ | `base`、`bytestring`、`containers`、`transformers`、`text`、`array`、`crypton` |
 | `eyrie:testing`（公開） | メモリ内の保存先、障害の注入、履歴の生成器、性質を試す部品 | `eyrie`、`QuickCheck` |
 
 - `eyrie`が加える依存は、`directory`、`filepath`、`entropy`と、OSごとの`unix`か`Win32`だけである。
@@ -27,13 +27,20 @@ core/
   Eyrie.Digest           用途を型で区別したSHA-256
   Eyrie.Name             名前（乱数と、統合の名前）
   Eyrie.Format.*         本文、封筒、詰め物、証言、まとめたファイル
-  Eyrie.Shape            足跡の索引。親、著者、ダイジェストを番号で引く
-  Eyrie.Order            正準順
+  Eyrie.Commit           コミットの識別子と足跡。主体、支配イベント
+  Eyrie.History          足跡の索引。番号、祖先、正準順、分岐の差分
+  Eyrie.Judge            三つの層をまとめる。差分の計算し直し
+  Eyrie.Judge.Judgement  採否、合わない理由、先端を合わせた結果の値
   Eyrie.Judge.Authority  第1層：権限
   Eyrie.Judge.Boundary   第2層：境界
-  Eyrie.Judge.Rule       第3層：規則
-  Eyrie.Judge.Join       先端を合わせる。競合を見つける
+  Eyrie.Judge.States     第3層：規則を祖先の状態に当てる
+  Eyrie.Judge.Join       先端を合わせる。解決で外すもの
   Eyrie.Exchange         位置の要約と不足分
+
+testing/
+  Eyrie.Testing.Bank      口座の応用
+  Eyrie.Testing.Scenario  履歴の生成器
+  Eyrie.Testing.Order     並べ方を試す部品（FR-EYR-118）
 
 io/
   Eyrie.Open  Eyrie.Append  Eyrie.Import  Eyrie.Pack

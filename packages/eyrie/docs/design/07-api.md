@@ -13,9 +13,8 @@ data Application permission event state violation = Application
     , initialState  :: state
     , step          :: Commit event -> state -> Either violation state
     , controlOf     :: event -> Maybe (Control permission)
-    , mayControl    :: Authority permission -> Commit event -> Control permission -> Bool
-    , needs         :: Commit event -> Set permission    -- 要る権限
-    , reliesOn      :: Commit event -> Set Principal     -- 著者のほかに頼る主体
+    , mayControl    :: Authority permission -> Signed permission -> Control permission -> Bool
+    , relies        :: Commit event -> Map Principal (Set permission)   -- 頼る主体（著者を含む）と、要る権限
     , erases        :: event -> [ValueRef]               -- 抹消の宣言
     , verify        :: PublicKey -> SignedMessage -> Signature -> Bool
     }
@@ -61,10 +60,15 @@ data Reading s state violation
 
 data Judgement s violation
     = Adopted
+    | Unauthorised (NonEmpty (Refusal …))      -- 書いた時点で、書いてよくなかった
     | BeyondBoundary (NonEmpty (CommitRef s))  -- 原因になった失効や縮小
     | Violates violation
-    | DropsWith (CommitRef s)                  -- 解決で外した
+    | DoesNotJoin (Clash s violation)          -- 合わない先端を合わせている
+    | MisplacedDrops (Set (CommitRef s))       -- 解決の外す指定が誤っている
+    | Groundless (CommitRef s)                 -- 土台になる状態がない
 ```
+
+解決で外したコミットは、採用のままである。外すのは採否ではなく、いまの先端の選択だからで、`setAside`で別に尋ねる。
 
 `reading`は、競合を一つの状態に見せかけない。`Agreed`でなければ、状態を取り出せない（FR-EYR-052）。
 
