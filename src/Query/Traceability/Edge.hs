@@ -3,6 +3,7 @@ module Query.Traceability.Edge
     ( RelationKind (..)
     , Edge (..)
     , isActiveEdge
+    , EdgeKey
     , edgeKey
     , mergeEdgeRecord
     , mkEdge
@@ -68,7 +69,10 @@ isActiveEdge = edgeActive
 
 
 -- | 関係の同一性（状態の変化で金額・適用日が変われば別の関係として記録する）。
-edgeKey :: Edge -> (RelationKind, NodeRef, NodeRef, Maybe Money, Maybe Day)
+type EdgeKey = (RelationKind, NodeRef, NodeRef, Maybe Money, Maybe Day)
+
+
+edgeKey :: Edge -> EdgeKey
 edgeKey e = (edgeRelation e, edgeFrom e, edgeTo e, edgeAmount e, edgeEffectiveOn e)
 
 

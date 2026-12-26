@@ -11,25 +11,41 @@ module Query.Traceability.Projection
     , projectTraceState
     , txRefOf
     , buildProjection
+    , projectionFrom
+
+      -- * 履歴の再生
+    , Step (..)
+    , replaySteps
+    , stepEdges
+    , Records (..)
+    , emptyRecords
+    , recordStep
     , nodeSummary
     , edgesFrom
     , edgesTo
     )
 where
 
+import Data.Bifunctor (first)
 import Data.Map.Strict (Map)
 import Data.Set (Set)
 import Data.Text (Text)
-import Data.Time.Calendar (Day)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
 
-import Domain.Book (BookState, Lineage (..), TxHeader (..), emptyBookState, excludedTxs, linearize)
+import Domain.Book
+    ( BookState
+    , Lineage (..)
+    , TxHeader (..)
+    , TxLink (..)
+    , emptyBookState
+    , excludedTxs
+    , linearize
+    )
 import Domain.Event (DomainEvent (..))
 import Domain.Shared.Id (LineId (..))
-import Domain.Shared.Money (Money (..))
 import Query.TracePart
 import Query.Traceability.Edge
 import Query.Traceability.Gap
@@ -91,57 +107,128 @@ projectTraceBy
     :: (BookState -> [DomainEvent] -> (Set Part, ItemScope))
     -> [(TxHeader, [DomainEvent])]
     -> Either TraceError TraceProjection
-projectTraceBy changed history
-    | null history = Right (buildProjection emptyBookState [] True Map.empty Map.empty)
+projectTraceBy changed history = do
+    steps <- replaySteps changed history
+    let
+        -- 一度だけたどり、要る値だけを取り出して残す（どちらを欠いても、すべての Tx の時点の状態を抱える）
+        (final, txs, records) = foldl' recorded (emptyBookState, [], emptyRecords) steps
+    pure (buildProjection final (reverse txs) True (recordedEdges records) (recordedNodes records))
+    where
+        recorded (_, txs, records) step@Step {stepTx = tx, stepAfter = after} =
+            let
+                !records' = recordStep (const True) records step
+            in
+                (after, tx : txs, records')
+
+
+-- | 履歴の Tx 一つの再生：前後の状態と、変えた部分・範囲。
+data Step = Step {
+    stepTx :: !TxRef
+    , stepBefore :: !BookState
+    , stepAfter :: !BookState
+    , stepParts :: !(Set Part)
+    , stepScope :: !ItemScope
+    }
+
+
+{- | 線形化した順に再生する。並びは、使う分だけ順に作る（先頭から使って手放せば、途中の状態を抱えない）。
+解決 Tx で除外された Tx のイベントは適用しない（9.11.7）。
+-}
+replaySteps
+    :: (BookState -> [DomainEvent] -> (Set Part, ItemScope))
+    -> [(TxHeader, [DomainEvent])]
+    -> Either TraceError [Step]
+replaySteps changed history = go emptyBookState <$> replayOrder history
+    where
+        go _ [] = []
+        go state ((header, events) : rest) =
+            let
+                !after = BookState.recordTransaction header (foldl' BookState.applyEvent state events)
+                (parts, scope) = changed after events
+            in
+                Step (txRefOf header) state after parts scope : go after rest
+
+
+-- | 再生する順の Tx と、適用するイベント。
+replayOrder :: [(TxHeader, [DomainEvent])] -> Either TraceError [(TxHeader, [DomainEvent])]
+replayOrder history
+    | isChain headers = Right history
     | otherwise = do
-        lineage <- case linearize (map fst history) of
-            Left errors -> Left (InvalidHistory (T.pack (show errors)))
-            Right lineage -> Right lineage
+        lineage <- first (InvalidHistory . T.pack . show) (linearize headers)
         let
             eventsOf = Map.fromList [(txId h, es) | (h, es) <- history]
             ordered = lineageOrder lineage
             excludedIds = excludedTxs ordered
-            step (state, seenEdges, seenNodes) header =
-                let
-                    events =
-                        if txId header `Set.member` excludedIds
-                            then []
-                            else Map.findWithDefault [] (txId header) eventsOf
-                    state' = BookState.recordTransaction header (foldl' BookState.applyEvent state events)
-                    (parts, scope) = changed state' events
-                    affected :: Group a -> Bool
-                    affected group = not (Set.disjoint (groupParts group) parts)
-                    edgesNow = concat [buildGroup scope state' group | group <- edgeGroups, affected group]
-                    seenEdges' = foldl' recordEdge seenEdges edgesNow
-                    -- 記録済みなら先の記録を正とし、終了したときだけ終了 Tx を刻む（'mergeEdgeRecord'）
-                    recordEdge acc edge =
-                        Map.insertWith
-                            (\new old -> mergeEdgeRecord old new)
-                            (edgeKey edge)
-                            (edge {edgeRecordedIn = Just (txRefOf header)})
-                            acc
-                    seenNodes' =
-                        foldl'
-                            ( \acc ref ->
-                                if ref `Map.member` acc
-                                    then acc
-                                    else Map.insert ref (txRefOf header) acc
-                            )
-                            seenNodes
-                            [summaryRef node | group <- nodeGroups, affected group, node <- buildGroup scope state' group]
-                in
-                    -- 次の Tx の前に評価しきる（途中の状態を未評価のまま連ねて、すべての Tx の時点の状態を抱えない）
-                    state' `seq` seenEdges' `seq` seenNodes' `seq` (state', seenEdges', seenNodes')
-            (finalState, edgeRecords, nodeRecords) =
-                foldl' step (emptyBookState, Map.empty, Map.empty) ordered
-        pure
-            ( buildProjection
-                finalState
-                (map txRefOf ordered)
-                True
-                edgeRecords
-                nodeRecords
-            )
+            applied header
+                | txId header `Set.member` excludedIds = []
+                | otherwise = Map.findWithDefault [] (txId header) eventsOf
+        pure [(header, applied header) | header <- ordered]
+    where
+        headers = map fst history
+
+
+{- | 最初の Tx から一つずつ続くだけの並びか。そうなら、並べ直しても同じで、除外もない（'linearize' を省く）。
+ID の重なりも確かめる。
+-}
+isChain :: [TxHeader] -> Bool
+isChain headers =
+    map txLink headers == zipWith const (Genesis : map (Follows . txId) headers) headers
+        && Set.size (Set.fromList (map txId headers)) == length headers
+
+
+-- | その Tx が変えた範囲の関係。@at@ は 'stepBefore' か 'stepAfter'。
+stepEdges :: (Step -> BookState) -> Step -> [Edge]
+stepEdges at step = concat [buildGroup (stepScope step) (at step) group | group <- edgeGroups, affected step group]
+
+
+affected :: Step -> Group a -> Bool
+affected step group = not (Set.disjoint (groupParts group) (stepParts step))
+
+
+-- | 関係とノードを初めて記録した Tx（と、関係を終了した Tx）。
+data Records = Records {
+    recordedEdges :: !(Map EdgeKey Edge)
+    , recordedNodes :: !(Map NodeRef TxRef)
+    }
+
+
+emptyRecords :: Records
+emptyRecords = Records Map.empty Map.empty
+
+
+{- | Tx が変えた範囲の関係とノードに、その Tx を刻む。刻むのは、@kept@ のノードと、両端が @kept@ の関係だけ。
+次の Tx の前に評価しきる（途中の状態を未評価のまま連ねて、すべての Tx の時点の状態を抱えない）。
+-}
+recordStep :: (NodeRef -> Bool) -> Records -> Step -> Records
+-- 刻む Tx は取り出して持つ（@stepTx step@ のまま関係に残すと、その Tx の前後の状態を抱える）
+recordStep kept (Records seenEdges seenNodes) step@Step {stepTx = tx} =
+    Records
+        ( foldl'
+            recordEdge
+            seenEdges
+            [edge | edge <- stepEdges stepAfter step, kept (edgeFrom edge), kept (edgeTo edge)]
+        )
+        ( foldl'
+            recordNode
+            seenNodes
+            [ summaryRef node
+            | group <- nodeGroups
+            , affected step group
+            , node <- buildGroup (stepScope step) (stepAfter step) group
+            , kept (summaryRef node)
+            ]
+        )
+    where
+        -- 記録済みなら先の記録を正とし、終了したときだけ終了 Tx を刻む（'mergeEdgeRecord'）
+        recordEdge acc edge =
+            Map.insertWith
+                (\new old -> mergeEdgeRecord old new)
+                (edgeKey edge)
+                (edge {edgeRecordedIn = Just tx})
+                acc
+        recordNode acc ref
+            | ref `Map.member` acc = acc
+            | otherwise = Map.insert ref tx acc
 
 
 -- | 状態だけから構築する。記録 Tx は不明として 'TxUnknown' で示す。
@@ -157,10 +244,23 @@ buildProjection
     :: BookState
     -> [TxRef]
     -> Bool
-    -> Map (RelationKind, NodeRef, NodeRef, Maybe Money, Maybe Day) Edge
+    -> Map EdgeKey Edge
     -> Map NodeRef TxRef
     -> TraceProjection
-buildProjection state txOrder fromHistory edgeRecords nodeRecords =
+buildProjection state = projectionFrom state (stateEdges state) (stateNodes state)
+
+
+-- | 状態の関係 @current@ とノードの要約 @baseNodes@ に、記録した Tx を突き合わせる。
+projectionFrom
+    :: BookState
+    -> [Edge]
+    -> Map NodeRef NodeSummary
+    -> [TxRef]
+    -> Bool
+    -> Map EdgeKey Edge
+    -> Map NodeRef TxRef
+    -> TraceProjection
+projectionFrom state current baseNodes txOrder fromHistory edgeRecords nodeRecords =
     TraceProjection
         state
         edges
@@ -169,11 +269,11 @@ buildProjection state txOrder fromHistory edgeRecords nodeRecords =
         fromHistory
     where
         -- 関係の同一性（'edgeKey'）ごとにまとめて記録と突き合わせ、その順に並べる
-        currentEdges = Map.fromListWith (flip (<>)) [(edgeKey e, [e]) | e <- stateEdges state]
+        currentEdges = Map.fromListWith (flip (<>)) [(edgeKey e, [e]) | e <- current]
         edges =
             concat . Map.elems $
                 Map.mergeWithKey
-                    (\_ current recorded -> Just (map (`withRecord` recorded) current))
+                    (\_ es recorded -> Just (map (`withRecord` recorded) es))
                     id
                     -- 現在の状態に残っていない関係（下書きの破棄など）も履歴として残す
                     (Map.map (\recorded -> [recorded {edgeActive = False}]))
@@ -185,7 +285,6 @@ buildProjection state txOrder fromHistory edgeRecords nodeRecords =
                 , edgeEndedIn = edgeEndedIn recorded
                 , edgeEndedReason = maybe (edgeEndedReason e) Just (edgeEndedReason recorded)
                 }
-        baseNodes = stateNodes state
         -- 関係が指すのに状態にないものは、欠けたノードとして示す
         dangling =
             Map.fromList
