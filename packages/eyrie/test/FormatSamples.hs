@@ -4,6 +4,11 @@ module FormatSamples
     , saltOf
     , isLeftWith
     , plainValue
+    , theRecord
+    , aKey
+    , theKey
+    , nameOf
+    , nonceOf
     )
 where
 
@@ -12,11 +17,13 @@ import Data.Text (Text)
 import Test.Hspec
 import Test.QuickCheck hiding (Small)
 
+import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import Eyrie.Document
+import Eyrie.Format.Envelope
 import Eyrie.Name
 
 
@@ -25,8 +32,28 @@ expected :: String -> Maybe a -> a
 expected what = fromMaybe (errorWithoutStackTrace ("試験データを作れない：" <> what))
 
 
+theRecord :: RecordName
+theRecord = expected "記録の名前" (recordName (BS.replicate 16 0x11))
+
+
+aKey :: Int -> RecordKey
+aKey n = expected "鍵" (recordKey (BA.convert (BS.replicate 32 (fromIntegral n))))
+
+
+theKey :: RecordKey
+theKey = aKey 0x22
+
+
+nameOf :: Int -> Name
+nameOf n = expected "名前" (mkName (BS.replicate 15 0x44 <> BS.singleton (fromIntegral n)))
+
+
 saltOf :: Int -> Salt
 saltOf n = expected "ソルト" (mkSalt (BS.replicate 31 0x55 <> BS.singleton (fromIntegral n)))
+
+
+nonceOf :: Int -> Nonce
+nonceOf n = expected "使い捨ての値" (mkNonce (BS.replicate 23 0x66 <> BS.singleton (fromIntegral n)))
 
 
 isLeftWith :: (Eq a, Show a) => Either a b -> a -> Expectation

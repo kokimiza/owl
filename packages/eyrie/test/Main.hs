@@ -4,6 +4,7 @@ import System.IO (hSetEncoding, stderr, stdout, utf8)
 import Test.Hspec
 
 import CanonicalSpec qualified
+import EnvelopeSpec qualified
 import ExampleSpec qualified
 import HistorySpec qualified
 import JudgeSpec qualified
@@ -26,5 +27,6 @@ main = do
                 *> JudgeSpec.spec
                 *> OrderSpec.spec
                 *> CanonicalSpec.spec
+                *> EnvelopeSpec.spec
             )
         )

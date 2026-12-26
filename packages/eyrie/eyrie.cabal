@@ -32,7 +32,11 @@ library core
         Eyrie.Document
         Eyrie.Document.Canonical
         Eyrie.Failure
+        Eyrie.Format.Bytes
+        Eyrie.Format.Envelope
         Eyrie.Format.Fields
+        Eyrie.Format.Pack
+        Eyrie.Format.Padding
         Eyrie.History
         Eyrie.Judge
         Eyrie.Judge.Authority
@@ -74,6 +78,7 @@ test-suite eyrie-test
     other-modules:
         CanonicalSpec
         Definition
+        EnvelopeSpec
         ExampleSpec
         FormatSamples
         HistorySpec
@@ -88,6 +93,7 @@ test-suite eyrie-test
         eyrie,
         eyrie:core,
         eyrie:testing,
+        ram,
         text,
         hspec >=2.11 && <2.12,
         QuickCheck
