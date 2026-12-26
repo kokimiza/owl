@@ -22,7 +22,7 @@
 | 6 | P0 | 暗号・鍵・データ移行 | 完了 | 3（3/0/0） |
 | 7 | P0 | Rust の workspace・IPC・プロセスの監督・justfile・CI | 完了 | 9（9/0/0） |
 | 8 | P0 | Peer の認証・ペアリング・Membership | 完了 | 5（5/0/0） |
-| 9 | P0 | 2 台の同期 | 一部 | 14（13/1/0） |
+| 9 | P0 | 2 台の同期 | 完了 | 14（14/0/0） |
 | 10 | P0 | CLI・受入・性能・公開ドキュメント | 完了 | 25（25/0/0） |
 | 11 | P1 | 仕訳辞書 | 完了 | 1（1/0/0） |
 | 12 | P1 | 税務調査向けの出力・hledger 形式の出力・専門家に見せる資料 | 完了 | 3（3/0/0） |
@@ -147,7 +147,7 @@
 | T8-04 | ペアリング（9.10.3、`owl peer invite/join`） | 完了 | `owl peer invite/join/list/show/role/revoke`・招待コードと HMAC・招待コードの QR 表示（`Infrastructure.QrCode`）・指紋の承認（`[y/N]` の表示と受理を一致、`isApproval`）・`KeyEnvelope` の配布（全 DEK/EEK 版）・認証後のペイロード（hushway は中身を解釈しない）。参加時の構成員の一覧は招待した端末が署名し期限（7 日）を持ち、読込のたびに固定した招待側の公開鍵で検証、帳簿に自分の登録が現れたら削除（`JoinedMembership`）。検証を副作用の前に置く（`stagedKeyStore` に溜めて全検証の後に確定）。参加する端末は招待した端末と同じ種類（IPv4・IPv6）のアドレスで待ち受ける。Docker の 2 台（IPv4・IPv6 だけの LAN の両方）でペアリングから同期まで通る（`just e2e`） 。参加の失敗理由を `.owl/logs/pairing.log` に区別して記録（`Infrastructure.PairingLog`） | — | — |
 | T8-05 | Membership と失効・Membership Epoch（6.22） | 完了 | `Domain.Membership`・Epoch の Tx/Manifest への組込み・失効と鍵の更新・復旧（Root 鍵の署名で全端末を失効）・読込時の作成者検証 | — | AC-084。失効後に作られた受信 Tx の拒否は Quarantine（Phase 9） |
 
-## Phase 9：2 台の同期（一部）
+## Phase 9：2 台の同期（完了）
 
 | ID | 項目 | 状態 | 完了範囲 | 残り・未検証 | 関連・備考 |
 | --- | --- | --- | --- | --- | --- |
@@ -162,7 +162,7 @@
 | T9-09 | mDNS による発見 | 完了 | `hushway::mdns`（`_owl._udp`、A/AAAA、ff02::fb と 224.0.0.251、TXT は不透明な組織値のみ、認証まで同期しない）。全アドレスの広告は送信元のアドレスとインターフェース（IPv6 の scope id）で解く。IPv6 のソケットは IPV6_V6ONLY で IPv4 と同じポートに並べて結ぶ。Docker の 2 台で IPv4 の LAN と IPv6 だけの LAN の両方で発見・接続・同期を確認（`two_peers.py --ipv6`） | — | — |
 | T9-10 | 三つ以上の系列の競合の判定（MG1・MG2） | 完了 | `Domain.Book.Merge`（`divergedBranches`・`sharedRecords`・`bookWideTxs`）。以前は土台の系列と残りの全体だけを比べ、残りの系列どうしの競合と、一部の系列が共有する Tx の競合を見落として自動で統合していた。まとめた判定が二つずつの判定と一致することを性質テストで確認（`MergeSpec`） | — | 9.11.7。FR-DST-007 |
 | T9-11 | 競合の解決と再生の整合（解決した帳簿は残した系列と同じ） | 完了 | `Domain.Book.Transaction.excludedTxs`（除外の計算を一か所にまとめる）・`Domain.Book.Merge.Conflict.contradictedResolutions`。以前は、残す系列の末端の ID が最小でないと解決した後の帳簿が開けず、逆の系列を残した二つの解決を自動で統合して両方の記録を除外していた（`MergeSpec`） | — | 9.11.7。FR-DST-011、AC-086 |
-| T9-12 | 16 MiB を超える記録の同期 | 一部 | 2 台で再現した。明細 14 万件の帳簿の試算表（17.3 MB）は送られず、その後の記録も相手の Quarantine で親を待ち続ける。明細 10 件の報告書は届く。仕訳 100,000 件の帳簿の確定報告書は 1 通 30〜32 MB で、寄与明細を除くと最大 27 KB。報告書のほかで最大の Tx は 31 KB。直し方の設計案（6.12.5） | 実装：寄与明細を保存しない形・digest の分割・記録の前の大きさの検査・送れなかった記録の表示。再現のテストは、直しと一緒に加える | 上限の値は eyrie の U-04 と合わせる |
+| T9-12 | 16 MiB を超える記録の同期 | 完了 | 確定報告書は寄与明細を保存せず、基準 Tx の時点の台帳から計算し直す（`Domain.Reporting.Breakdown`・`Query.ReportBreakdowns`）。要約を数値用と寄与用に分け、合わなければ寄与を見せない（`Domain.Reporting.Digest`）。上限（16 MiB から包む分の 1 KiB を引いた値）を超える記録は、書く前に断る（E-STO-008）。帳簿に上限を超える記録があれば `owl sync status` に示す。明細 14 万件の帳簿の試算表が 2 台目に届くことを確かめる（`Infrastructure.Sync.LargeReportSpec`） | — | 6.12.5・9.11.5。以前は仕訳 100,000 件の帳簿の報告書が 1 通 30〜32 MB で、それを親に持つ以後の記録も届かなかった。hushway は変えていない |
 | T9-13 | 失効の境界と構成員の変更の権限の抜け道 | 完了 | eyrie の採否の試作（`packages/eyrie/docs/requirements.md` の 10.1）との比較で見つけた三つを直した。① 失効した端末が、自分の並行する Tx どうしを統合すると、統合 Tx が別の端末の裏書きと数えられた（`Domain.Book.Revocation`）。② 並行する系列の構成員の変更で大きくなった Epoch を名乗ると、境界の判定を受けなかった（同上）。③ 記帳に混ぜた構成員の変更は、記帳の権限だけで受け入れられ、受け入れると帳簿を開けなくなった（`Domain.Book.AuthoredTx.requiredPermissions`・`Domain.Book.Admission`） | — | 6.22.2・MB2。FR-MEM-003・FR-MEM-005 |
 | T9-14 | 並行する構成員の変更の扱い | 完了 | — | 役割を下げられた端末の記録にも失効と同じ境界を当てる（MB6）。解決で外した系列でも、権限を取り上げる変更は効き続ける（MB3、`Domain.Book.Withdrawal`）。並行して互いを失効させたら、届いた順によらず両方が効く（MB7。鍵の版は、失効の記録が進めた版まで）。書いた端末の権限は、祖先だけを再生した帳簿で判定する。同じ受信の中で登録された端末は、自分の権限の由来を裏書きできない | eyrie の試作の 13 場面と 1,120 件のランダムな履歴で比べた。決まりは設計書 6.22.2・6.22.3・9.11.7、DEC-043 |
 
