@@ -34,7 +34,7 @@ import Data.IntMap.Strict (IntMap)
 import Data.IntSet (IntSet)
 import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Map.Strict (Map)
-import Data.Maybe (listToMaybe)
+import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Set (Set)
 
 import Data.IntMap.Strict qualified as IntMap
@@ -67,7 +67,7 @@ data Rules permission commit state violation = Rules {
 data Evaluation permission state violation = Evaluation {
     history :: History permission
     , standing :: Standing permission
-    , limits :: Limits
+    , limits :: Limits permission
     , known :: Verdicts permission violation
     , states :: IntMap state
     , heads :: IntSet
@@ -106,7 +106,7 @@ evaluate rules fetching root = traverse (fmap fst . judgeFrom rules fetching . b
             , Evaluation
                 h
                 noStanding
-                (Limits IntMap.empty Map.empty)
+                noLimits
                 noVerdicts
                 IntMap.empty
                 IntSet.empty
@@ -214,7 +214,7 @@ judgeFrom rules fetching (h, old) = do
     (now, reached) <-
         runStateT (foldM settle remembered (IntSet.toAscList stale)) (IntMap.withoutKeys (states old) stale)
     let
-        tops = topmost h (verdicts now)
+        tops = topmost h judged stale (heads old) (verdicts now)
     (answer, final) <- runStateT (readHeads from now tops) reached
     pure
         ( Evaluation
@@ -230,9 +230,10 @@ judgeFrom rules fetching (h, old) = do
     where
         from = Source (rule rules) fetching h (rivalUses standing')
         standing' = extendStanding (mayControl rules) (chosen rules) h (standing old)
-        limits' = judgeBoundary h standing'
+        judged = nextAfter (verdicts (known old))
+        (limits', moved) = extendLimits h standing' judged (limits old)
         boundary' = boundary limits'
-        stale = staleSince h (IntMap.size (verdicts (known old))) (boundary (limits old)) boundary'
+        stale = staleSince h judged moved
         kept = worthKeeping h
         remembered =
             Verdicts
@@ -257,12 +258,9 @@ judgeFrom rules fetching (h, old) = do
 
 
 -- | 計算し直すもの。新しいコミットと、境界の結果が変わったコミットと、それらの子孫だけ（設計書 3.10）。
-staleSince :: History permission -> Int -> Boundary -> Boundary -> IntSet
-staleSince h judged before after = foldl' spread IntSet.empty [first .. size h - 1]
+staleSince :: History permission -> Int -> IntSet -> IntSet
+staleSince h judged moved = foldl' spread IntSet.empty [first .. size h - 1]
     where
-        moved =
-            IntMap.keysSet
-                (IntMap.mergeWithKey (\_ a b -> if a == b then Nothing else Just ()) (() <$) (() <$) before after)
         first = maybe judged (min judged . fst) (IntSet.minView moved)
         spread found n
             | n >= judged || IntSet.member n moved || any (`IntSet.member` found) (parentNumbers h n) =
@@ -323,9 +321,30 @@ judgeCommit from standing' boundary' now n = case (,) <$> idOf h n <*> lineageAt
                     (nonEmpty parents)
 
 
-topmost :: History permission -> IntMap (Judgement permission violation) -> IntSet
-topmost h vs = fst (foldl' visit (IntSet.empty, IntSet.empty) [size h - 1, size h - 2 .. 0])
+{- | 採用されたコミットのうち、採用された子孫を持たないもの。新しいコミットのほかが変わっていなければ、前の先端から、
+新しいものの祖先を除くだけで済む。
+-}
+topmost
+    :: History permission
+    -> Int
+    -> IntSet
+    -> IntSet
+    -> IntMap (Judgement permission violation)
+    -> IntSet
+topmost h judged stale before vs
+    | any ((< judged) . fst) (IntSet.minView stale) = fst (among [size h - 1, size h - 2 .. 0])
+    | otherwise =
+        IntSet.union fresh (passing IntSet.empty before (IntSet.toList (fst (IntSet.split judged above))))
     where
+        (fresh, above) = among (IntSet.toDescList stale)
+        -- 採用されたものに着いたら止まる。前の先端でなければ、その祖先にも先端はない
+        passing seen left = \case
+            [] -> left
+            n : rest
+                | IntSet.member n seen -> passing seen left rest
+                | any isAdopted (IntMap.lookup n vs) -> passing (IntSet.insert n seen) (IntSet.delete n left) rest
+                | otherwise -> passing (IntSet.insert n seen) left (parentNumbers h n <> rest)
+        among = foldl' visit (IntSet.empty, IntSet.empty)
         visit (tops, covered) n
             | IntSet.member n covered = (tops, over)
             | any isAdopted (IntMap.lookup n vs) = (IntSet.insert n tops, over)
@@ -338,11 +357,7 @@ topmost h vs = fst (foldl' visit (IntSet.empty, IntSet.empty) [size h - 1, size 
 worthKeeping :: History permission -> IntSet
 worthKeeping h = IntSet.fromList (filter (>= 0) (map (size h -) [1, 2, 17, 257, 4097]) <> take 64 forks)
     where
-        forks = [n | (n, children) <- IntMap.toDescList counts, children > (1 :: Int)]
-        counts =
-            IntMap.fromListWith
-                (+)
-                [(p, 1) | n <- [max 0 (size h - 4096) .. size h - 1], p <- parentNumbers h n]
+        forks = takeWhile (>= size h - 4096) (IntSet.toDescList (branched h))
 
 
 readHeads
@@ -353,6 +368,8 @@ readHeads
     -> Reached state m (Reading state violation)
 readHeads from now tops = case nonEmpty (IntSet.toList tops) of
     Nothing -> pure (Agreed Set.empty initial)
+    -- 一つなら、合わせるものがない
+    Just (n :| []) -> Agreed (idsOf h tops) . fromMaybe initial <$> stateAt from now n
     Just ns ->
         joined ns >>= \case
             Right s -> pure (Agreed (idsOf h tops) s)

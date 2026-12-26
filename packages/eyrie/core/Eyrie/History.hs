@@ -17,6 +17,8 @@ module Eyrie.History
     , lineageAt
     , parentNumbers
     , tips
+    , branched
+    , nextAfter
     , ancestors
     , beyond
     , isWithin
@@ -59,6 +61,8 @@ data History permission = History {
     , numbers :: Map CommitId Number
     , tips :: IntSet
     -- ^ 子を持たないもの。採否によらない
+    , branched :: IntSet
+    -- ^ 子を二つ以上持つもの
     }
 
 
@@ -79,7 +83,7 @@ data Defect
 -- | 根から始める。根の著者は、根の中で登録する。
 begin :: Footprint permission -> Either Defect (History permission)
 begin footprint = case lineage footprint of
-    Root _ _ -> place footprint [] (History IntMap.empty Map.empty IntSet.empty)
+    Root _ _ -> place footprint [] (History IntMap.empty Map.empty IntSet.empty IntSet.empty)
     _ -> Left MisplacedRoot
 
 
@@ -106,7 +110,7 @@ insert footprint history
 
 place
     :: Footprint permission -> [Number] -> History permission -> Either Defect (History permission)
-place footprint parents (History es ns ends)
+place footprint parents (History es ns ends forks)
     | Just signed <- signedBy (lineage footprint)
     , Set.notMember (author signed) announced =
         Left UnknownAuthor
@@ -115,10 +119,12 @@ place footprint parents (History es ns ends)
             History {
                 entries = IntMap.insert number entry es
                 , numbers = Map.insert (identity footprint) number ns
-                , tips = IntSet.insert number (IntSet.difference ends (IntSet.fromList parents))
+                , tips = IntSet.insert number (IntSet.difference ends above)
+                , branched = IntSet.union forks (IntSet.difference above ends)
                 }
     where
-        number = IntMap.size es
+        number = nextAfter es
+        above = IntSet.fromList parents
         entry = Entry (identity footprint) (lineage footprint) parents announced
         own =
             Set.fromList
@@ -147,7 +153,12 @@ footprintsIn history = [Footprint (entryId e) (entryLineage e) | e <- IntMap.ele
 
 
 size :: History permission -> Int
-size = IntMap.size . entries
+size = nextAfter . entries
+
+
+-- | 0 から隙間なく番号を付けたものの、次の番号。数え直さない。
+nextAfter :: IntMap a -> Number
+nextAfter = maybe 0 ((+ 1) . fst) . IntMap.lookupMax
 
 
 numberOf :: History permission -> CommitId -> Maybe Number

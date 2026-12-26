@@ -1,0 +1,68 @@
+{- | 履歴が長くなっても、一つ加える手間が増えないこと（NFR-EYR-002）。
+
+時間は機械の混み具合で変わるので、割り当てたメモリの量で比べる。
+-}
+module LongSpec (spec) where
+
+import Control.Monad (foldM)
+import Data.Foldable (for_)
+import System.Mem (getAllocationCounter)
+import Test.Hspec
+
+import Control.Exception qualified as Strictly
+import Data.Set qualified as Set
+
+import Eyrie
+import Eyrie.Testing.Bank
+import Eyrie.Testing.Scenario
+import Support
+
+
+spec :: Spec
+spec = describe "長い履歴" do
+    for_ [("何も起きていない", []), ("失効があり、除外されたコミットがある", troubled)] \(name, before') ->
+        it ("NFR-EYR-002 " <> name <> "履歴で、加える手間が長さによらない") do
+            short <- costAfter before' 500
+            long <- costAfter before' 8_000
+            long `shouldSatisfy` (< 2 * short)
+
+
+-- | 一直線の履歴に、さらに 20 件を一つずつ加えるときの、一件あたりの割り当て。
+costAfter :: [Recorded] -> Int -> IO Double
+costAfter before' n = do
+    first <- evaluate bank fetch (footprint (founding origin)) >>= either (fail . show) pure
+    grown <- evaluation <$> advance bank fetch (map footprint (before' <> line)) first
+    _ <- Strictly.evaluate (looked grown)
+    from <- getAllocationCounter
+    end <-
+        foldM
+            ( \e w -> evaluation <$> advance bank fetch [footprint w] e >>= \e' -> e' <$ Strictly.evaluate (looked e')
+            )
+            grown
+            more
+    to <- getAllocationCounter
+    adoptedHeads end `shouldBe` Set.singleton (sampleId (first' + n + 20))
+    pure (fromIntegral (from - to) / 20)
+    where
+        first' = 1_000
+        fetch = reads' (bodiesOf (founding origin : before' <> line <> more))
+        (line, more) = splitAt n [link k | k <- [1 .. n + 20]]
+        link k =
+            entry
+                (first' + k)
+                (if k == 1 then start' else sampleId (first' + k - 1))
+                (founder origin)
+                [Deposit 0 0 1]
+        start' = if null before' then origin else sampleId 10
+        looked e = case reading e of
+            Agreed heads' _ -> length [() | i <- Set.toList heads', Just Adopted <- [judgementOf e i]]
+            Conflicted _ -> 0
+
+
+-- | 失効（10）と、それを知らずに書かれて除外されるコミット（11〜30）。
+troubled :: [Recorded]
+troubled =
+    control 10 origin (founder origin) (Revoke (deputy origin))
+        : [ entry k (if k == 11 then origin else sampleId (k - 1)) (deputy origin) [Deposit 0 0 1]
+          | k <- [11 .. 30]
+          ]

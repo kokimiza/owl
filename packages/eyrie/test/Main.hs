@@ -20,6 +20,7 @@ import JoinSpec qualified
 import JudgeSpec qualified
 import KeySpec qualified
 import LadderSpec qualified
+import LongSpec qualified
 import OneUseSpec qualified
 import OrderSpec qualified
 import PackSpec qualified
@@ -63,6 +64,7 @@ main = do
                 *> JoinSpec.spec
                 *> AdoptSpec.spec
                 *> LadderSpec.spec
+                *> LongSpec.spec
                 *> FleetSpec.spec
                 *> ShareSpec.spec
                 *> ShedSpec.spec

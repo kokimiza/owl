@@ -3,8 +3,15 @@
 失効・縮小された主体のコミットは、その失効・縮小の__すべて__の祖先にあるか、別の著者が裏書きしたときだけ受け入れる。
 見るのは、履歴の形と第 1 層の結果だけである。
 -}
-module Eyrie.Judge.Boundary (Boundary, Limits (..), judgeBoundary) where
+module Eyrie.Judge.Boundary
+    ( Boundary
+    , Limits (..)
+    , noLimits
+    , extendLimits
+    )
+where
 
+import Control.Monad (foldM)
 import Data.Foldable (toList)
 import Data.IntMap.Strict (IntMap)
 import Data.IntSet (IntSet)
@@ -41,22 +48,86 @@ data Admission permission = Admission {
 type Cuts key = Map key IntSet
 
 
-data Limits = Limits {
+data Limits permission = Limits {
     boundary :: Boundary
     , distrusted :: Cuts Principal
     -- ^ 信頼を失った主体。失効したものをすべて含む
+    , narrowed :: Cuts (Principal, permission)
+    -- ^ 取り上げられた権限
+    , downstream :: IntSet
+    -- ^ 境界の外のコミットと、その子孫
     }
 
 
-noLimits :: Limits
-noLimits = Limits IntMap.empty Map.empty
+noLimits :: Limits permission
+noLimits = Limits IntMap.empty Map.empty Map.empty IntSet.empty
 
 
-judgeBoundary :: Ord permission => History permission -> Standing permission -> Limits
+{- | 大きくなった履歴の境界と、結果が変わった古いコミット。渡す番号から後が、新しいもの。
+
+新しいコミットが古いものの結果を変えるのは、登録・失効・縮小を含むときと、境界の外のコミットを裏書きするときだけである。
+どちらでもなければ、新しいものだけを見る。結果は、初めから計算したものと同じになる。
+-}
+extendLimits
+    :: Ord permission
+    => History permission
+    -> Standing permission
+    -> Number
+    -> Limits permission
+    -> (Limits permission, IntSet)
+extendLimits history standing from old = maybe (whole, moved) (,IntSet.empty) quick
+    where
+        fresh = [from .. size history - 1]
+        quick
+            | any (any shifts) (snd (IntMap.split (from - 1) (effectiveControls standing))) = Nothing
+            | otherwise = foldM alone old fresh
+        shifts = \case
+            Entrust _ _ -> False
+            _ -> True
+        alone limits n
+            | any (`IntSet.member` downstream limits) (parentNumbers history n) = Nothing
+            | otherwise = Just (maybe limits (turnedAway limits n) (nonEmpty (Set.toList (causes limits n))))
+        turnedAway limits n some =
+            limits {
+                boundary = IntMap.insert n some (boundary limits)
+                , downstream = IntSet.insert n (downstream limits)
+                }
+        -- 新しいものは、どの失効・縮小の祖先でもなく、まだだれも裏書きしていない
+        causes limits n =
+            foldMap
+                (\(p, permissions) -> idsIn history (foldMap id (cutsOn limits p permissions)))
+                (Map.toList (foldMap reliance (signedBy =<< lineageAt history n)))
+        cutsOn limits p permissions =
+            toList (Map.lookup p (distrusted limits))
+                <> [c | x <- Set.toList permissions, Just c <- [Map.lookup (p, x) (narrowed limits)]]
+
+        whole = judgeBoundary history standing
+        moved =
+            IntMap.keysSet
+                ( IntMap.mergeWithKey
+                    (\_ a b -> if a == b then Nothing else Just ())
+                    (() <$)
+                    (() <$)
+                    (boundary old)
+                    (boundary whole)
+                )
+
+
+idsIn :: History permission -> IntSet -> Set CommitId
+idsIn history = Set.fromList . foldMap (toList . idOf history) . IntSet.toList
+
+
+judgeBoundary :: Ord permission => History permission -> Standing permission -> Limits permission
 judgeBoundary history standing
     | null revocations && null withdrawals = noLimits
-    | otherwise = Limits (foldl' settle IntMap.empty [0 .. size history - 1]) distrusted
+    | otherwise =
+        Limits outsiders distrusted withdrawnFrom (foldl' below IntSet.empty [0 .. size history - 1])
     where
+        outsiders = foldl' settle IntMap.empty [0 .. size history - 1]
+        below found n
+            | IntMap.member n outsiders || any (`IntSet.member` found) (parentNumbers history n) =
+                IntSet.insert n found
+            | otherwise = found
         controls =
             [ (n, i, at, control)
             | (n, cs) <- IntMap.toList (effectiveControls standing)
@@ -135,7 +206,7 @@ judgeBoundary history standing
         causesOf n signed = Set.unions (revokedCauses : withdrawnCauses)
             where
                 self = origin (author signed)
-                ids = Set.fromList . foldMap (toList . idOf history) . IntSet.toList
+                ids = idsIn history
                 endorsedIn = any (byAnother self) . IntMap.lookup n
                 revokedCauses
                     | endorsedIn endorsements = Set.empty

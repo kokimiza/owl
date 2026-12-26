@@ -32,7 +32,7 @@ instance Semigroup Holders where
 -}
 safeKeysAt
     :: Ord permission
-    => History permission -> Standing permission -> Limits -> Principal -> Number -> Set KeyName
+    => History permission -> Standing permission -> Limits permission -> Principal -> Number -> Set KeyName
 safeKeysAt history standing limits writer here = Map.keysSet (Map.filter isSafe handed)
     where
         handed =

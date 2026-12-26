@@ -41,9 +41,13 @@ run at n size = bracket (folder <$ createDirectory folder) removeDirectoryRecurs
         store = localStore (folder </> "book")
     start' <-
         createRecord passbook keys store name 0 (signerFor "founder") (founding' name) >>= done "create"
+    -- 目安に達したらまとめながら書く。履歴の長さで変わらないかを見るため、初めと終わりを分けて示す
     (written, appends) <-
-        unzip' <$> repeated n start' \r i -> say (noting (T.replicate size (T.pack (show (i `mod` 10))))) r
-    report "append" appends
+        unzip' <$> repeated n start' \r i -> do
+            r' <- if isPackDue r then pack r >>= done "pack" else pure r
+            say (noting (T.replicate size (T.pack (show (i `mod` 10))))) r'
+    report "append, the first tenth" (take (n `div` 10) appends)
+    report "append, the last tenth" (drop (n - n `div` 10) appends)
     (packed, took) <- timed (pack written >>= done "pack")
     report "pack" [took]
     files <- listDirectory (folder </> "book" </> "packs")

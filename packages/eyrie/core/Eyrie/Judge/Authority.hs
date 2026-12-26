@@ -161,7 +161,7 @@ extendStanding
     -> Standing permission
     -> Standing permission
 extendStanding mayControl chosen history standing =
-    foldl' admit standing [IntMap.size (authorities standing) .. size history - 1]
+    foldl' admit standing [nextAfter (authorities standing) .. size history - 1]
     where
         admit s n = case (,) <$> idOf history n <*> lineageAt history n of
             Nothing -> s

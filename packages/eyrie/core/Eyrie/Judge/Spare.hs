@@ -32,7 +32,7 @@ import Eyrie.Judge.Judgement
 -}
 spareAmong
     :: Ord permission
-    => History permission -> Limits -> IntMap (Judgement permission violation) -> IntSet
+    => History permission -> Limits permission -> IntMap (Judgement permission violation) -> IntSet
 spareAmong history limits verdicts
     | not (any turnedAway verdicts) = IntSet.empty
     | otherwise =
