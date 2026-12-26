@@ -34,6 +34,7 @@ library
         Eyrie.Share
         Eyrie.Shed
         Eyrie.Shelf
+        Eyrie.Sharing
         Eyrie.Sketch
         Eyrie.Compose
         Eyrie.Copy

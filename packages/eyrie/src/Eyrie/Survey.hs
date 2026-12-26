@@ -15,6 +15,7 @@ import Control.Monad.Trans.Except (ExceptT (..), throwE)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.Either (partitionEithers)
+import Data.IORef
 import Data.Map.Strict (Map)
 import Data.Set (Set)
 import Data.Text (Text)
@@ -40,6 +41,7 @@ import Eyrie.History (Defect)
 import Eyrie.Interpret
 import Eyrie.Name
 import Eyrie.Record
+import Eyrie.Sharing
 import Eyrie.Shelf
 import Eyrie.Sketch
 import Eyrie.Store
@@ -119,7 +121,19 @@ survey
     -> Depth
     -> Maybe DeviceKey
     -> Opening (Survey permission event)
-survey app ring at depth onDevice = go (5 :: Int)
+survey app ring at depth onDevice = lift (newIORef nothingSeen) >>= \seen -> surveying seen app ring at depth onDevice
+
+
+surveying
+    :: Ord permission
+    => IORef Seen
+    -> Application permission event state violation
+    -> KeyRing
+    -> Store
+    -> Depth
+    -> Maybe DeviceKey
+    -> Opening (Survey permission event)
+surveying seen app ring at depth onDevice = go (5 :: Int)
     where
         go left = do
             top <- listing Top
@@ -214,6 +228,10 @@ survey app ring at depth onDevice = go (5 :: Int)
                 !size = BS.length bytes
             pure (Filed size drawn failures (Decrypted cover'))
 
+        state' act = do
+            (!a, !next) <- act <$> readIORef seen
+            a <$ writeIORef seen next
+
         -- 次の封筒へ進む前に、本文を手放す
         drawnFrom name path envelope = do
             opened <- ExceptT (first KeysFailed <$> openOne ring name envelope)
@@ -224,9 +242,10 @@ survey app ring at depth onDevice = go (5 :: Int)
                             ( first (\CallbackFailed -> CallbackThrew)
                                 <$> guarding (pure $! sketch app (Map.singleton path (valuesHeld (bodyOf c))) c)
                             )
+                    shared <- lift (state' (`sharing` drawn))
                     let
-                        !i = identityOf c
-                    pure (Right (i, drawn))
+                        !i = maybe (identityOf c) identity (outlined shared)
+                    pure (Right (i, shared))
                 Locked key -> pure (Left (NoKey path key))
                 Illegible !reason -> pure (Left (Unreadable path reason))
 
