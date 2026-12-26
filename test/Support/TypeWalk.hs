@@ -1,4 +1,4 @@
-{- | 値を作らずに、ある型から辿れる型の構成子と欄をすべて集める。分類の表（書き出し・抹消）に漏れがないことを確かめる
+{- | ある型から辿れる型の構成子と欄をすべて集める。分類の表（書き出し・抹消）に漏れがないことを確かめる
 テストで使う（新しい型や欄を足したときに、扱いを決めるまで落ちるようにする）。
 -}
 module Support.TypeWalk
@@ -23,6 +23,7 @@ import Data.UUID.Types (UUID)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
+import Data.UUID.Types qualified as UUID
 
 import Domain.Shared.Money (Currency (JPY), Money (..))
 import Domain.Storage.Location (SealedLocator)
@@ -70,20 +71,39 @@ isStructural :: [String] -> Bool
 isStructural = all (\name -> name `elem` ["[]", "(:)", "Nothing", "Just", "fromList"] || take 2 name == "(,")
 
 
--- | 欄が正格で 'fromConstr' から作れない型の、走査に使う実例。
+-- | 欄に置く値の条件（分母が 0 でないなど）か、'Data' の作り方の都合で、'placeholder' では作れない型の実例。
 strictExamples :: Map TypeRep Sample
 strictExamples =
     Map.fromList
         [ (typeOf money, Sample money)
         , (typeOf ratio, Sample ratio)
+        , (typeOf UUID.nil, Sample UUID.nil)
+        , (typeOf bytes, Sample bytes)
         ]
     where
         money = Money JPY 0
+        bytes = mempty :: ByteString
         ratio = 1 % 2 :: Rational
 
 
+{- | 欄を満たすだけの値。正格な欄があっても構成子を組み立てられるように、型の最初の構成子から作る
+（列は空、数は 0）。中身に意味はなく、型を辿るためだけに使う。
+-}
+placeholder :: forall d. Data d => d
+placeholder = case Map.lookup (typeRep (Proxy @d)) strictExamples of
+    Just (Sample sample) | Just example <- cast sample -> example
+    _ -> case dataTypeRep dataType of
+        AlgRep (simplest : _) -> fromConstrB placeholder simplest
+        IntRep -> fromConstr (mkIntegralConstr dataType (0 :: Integer))
+        FloatRep -> fromConstr (mkRealConstr dataType (0 :: Double))
+        CharRep -> fromConstr (mkCharConstr dataType 'x')
+        _ -> error ("no placeholder for " <> dataTypeName dataType)
+    where
+        dataType = dataTypeOf (placeholder @d)
+
+
 {- | 渡した値の型から辿れる構成子（構造として扱う型を除く）と、辿れなかった型の名前。
-値を作らずに型だけを辿る（各構成子は 'fromConstr' で作り、欄は評価しない）。
+型だけを辿る（各構成子は、欄を 'placeholder' で満たして作る）。
 -}
 reachableShapes :: [Sample] -> IO ([Shape], [String])
 reachableShapes samples = do
@@ -114,7 +134,7 @@ reachableShapes samples = do
                             sequenceA_ (gmapQ walk sample)
                         Nothing -> for_ constrs \c -> do
                             let
-                                blank = fromConstr c `asTypeOf` x
+                                blank = fromConstrB placeholder c `asTypeOf` x
                             built <- try @SomeException (evaluate (length (gmapQ (const ()) blank)))
                             case built of
                                 Left _ -> modifyIORef' unwalked (name :)
