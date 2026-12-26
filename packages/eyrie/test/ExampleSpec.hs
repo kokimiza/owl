@@ -33,6 +33,16 @@ shouldJudge ws expected = do
         `shouldBe` [(i, Just v) | (i, v) <- expected]
 
 
+-- | 失効した著者の記録を別の著者が裏書きし、その後で自分の登録を失効させる。
+witnessed :: [Written]
+witnessed =
+    [ entry 1 origin c (bill 1)
+    , entry 2 (sampleId 1) b (bill 2)
+    , control 3 origin a (Revoke c)
+    , control 4 (sampleId 2) b (Revoke b)
+    ]
+
+
 headsOf :: [Written] -> IO (Set CommitId)
 headsOf ws = adoptedHeads . evaluation <$> receive ws (founding origin)
 
@@ -100,6 +110,31 @@ spec = do
             , control 3 origin b (Revoke c)
             ]
                 `shouldJudge` [(1, In), (2, Beyond), (3, In)]
+        it "FR-EYR-114 lets a revoked device write again once it is enrolled anew by one that knew" $
+            [ control 1 origin a (Revoke c)
+            , control 2 (sampleId 1) a (Enrol (Enrolment (Set.singleton Write) (Just c)))
+            , entry 3 (sampleId 2) (Principal (sampleId 2) 0) (bill 3)
+            ]
+                `shouldJudge` [(1, In), (2, In), (3, In)]
+        it "FR-EYR-114 still bounds the device enrolled anew by a revocation its enroller did not know of" $
+            [ control 1 origin a (Revoke c)
+            , control 2 (sampleId 1) a (Enrol (Enrolment (Set.singleton Write) (Just c)))
+            , entry 3 (sampleId 2) (Principal (sampleId 2) 0) (bill 3)
+            , control 4 origin b (Revoke c)
+            ]
+                `shouldJudge` [(1, In), (2, In), (3, Beyond), (4, In)]
+        it "FR-EYR-116 does not let the device enrolled anew vouch for what it wrote beside its revocation" $
+            [ entry 1 origin c (bill 1)
+            , control 2 origin a (Revoke c)
+            , control 3 (sampleId 2) a (Enrol (Enrolment (Set.singleton Write) (Just c)))
+            , mergeOf 4 [1, 3]
+            , entry 5 (sampleId 4) (Principal (sampleId 3) 0) (bill 5)
+            ]
+                `shouldJudge` [(1, Beyond), (2, In), (3, In), (4, Beyond), (5, NoGround)]
+        it "FR-EYR-116 keeps an author's word that the author's own revocation had seen" $
+            witnessed `shouldJudge` [(1, In), (2, In), (3, In), (4, In)]
+        it "FR-EYR-116 drops that word once a revocation that had not seen it arrives" $
+            (witnessed <> [control 5 origin a (Revoke b)]) `shouldJudge` [(1, Beyond), (2, Beyond), (4, Beyond)]
         it "leaves a device alone when a revoked one claims to succeed it" $
             [ control 1 origin b (Enrol (Enrolment (Set.singleton Write) (Just c)))
             , entry 2 origin c (bill 2)
@@ -141,6 +176,19 @@ spec = do
                 stop = control 3 origin a (Revoke u)
             [approved, entry 2 (sampleId 1) c (bill 2), stop] `shouldJudge` [(1, Beyond), (2, In)]
             [approved, entry 2 (sampleId 1) b (bill 2), stop] `shouldJudge` [(1, In), (2, In)]
+        it
+            "does not let another device vouch for the use of a user whose permission was withdrawn, by relying on that user"
+            do
+                let
+                    using i parent device relied =
+                        Written
+                            (Footprint (sampleId i) (Events parent (signedAs device ((device, [Write]) : relied)) Map.empty))
+                            (bill i)
+                    approved = using 1 origin c [(u, [Approve])]
+                    lowered = control 3 origin a (Withdraw u (Set.singleton Approve))
+                [approved, using 2 (sampleId 1) b [(u, [Approve])], lowered]
+                    `shouldJudge` [(1, Beyond), (2, Beyond), (3, In)]
+                [approved, using 2 (sampleId 1) b [], lowered] `shouldJudge` [(1, In), (2, In), (3, In)]
         it "refuses a control that the author may not make, with everything it carries" $
             [ control 1 origin c (Enrol (Enrolment (Set.singleton Write) Nothing))
             , entry 2 (sampleId 1) (Principal (sampleId 1) 0) (bill 2)

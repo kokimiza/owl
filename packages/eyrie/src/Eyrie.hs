@@ -28,6 +28,8 @@ module Eyrie
     , isActive
     , holds
     , enrolmentOf
+    , everyEnrolment
+    , activePrincipals
 
       -- * 採否と状態
     , Evaluation

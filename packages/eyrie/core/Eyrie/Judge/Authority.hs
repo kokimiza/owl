@@ -7,6 +7,8 @@ module Eyrie.Judge.Authority
     , isActive
     , holds
     , enrolmentOf
+    , everyEnrolment
+    , activePrincipals
     , MayControl
     , Refusal (..)
     , Standing
@@ -68,6 +70,19 @@ holds p permission authority =
     isActive p authority
         && any (Set.member permission . grants) (enrolmentOf p authority)
         && not (any (Set.member permission) (Map.lookup p (withdrawn authority)))
+
+
+-- | これまでのすべての登録。失効したものを含む。
+everyEnrolment :: Authority permission -> Map Principal (Enrolment permission)
+everyEnrolment = enrolled
+
+
+-- | 有効な主体と、いま持っている権限。取り上げられたものは除く。
+activePrincipals :: Ord permission => Authority permission -> Map Principal (Set permission)
+activePrincipals authority =
+    Map.mapWithKey remaining (Map.withoutKeys (enrolled authority) (revoked authority))
+    where
+        remaining p e = Set.difference (grants e) (Map.findWithDefault Set.empty p (withdrawn authority))
 
 
 -- | 誰が誰を登録・失効・縮小してよいか。渡すのは、祖先の権限の状態と、コミットの署名の欄だけ。

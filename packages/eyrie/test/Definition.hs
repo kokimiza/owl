@@ -107,7 +107,14 @@ define s = Outcome judged heads (either (const Nothing) Just (joined heads Set.e
                 , not (Set.null unknown)
                 ]
         banned = grow (Map.fromListWith Set.union [(p, Set.singleton i) | (i, _, Revoke p) <- effects]) \cuts ->
-            [(q, cut) | (_, q, e) <- enrolments, (p, cut) <- Map.toList cuts, Just p == succeeds e]
+            [ (q, unknown)
+            | (i, q, e) <- enrolments
+            , (p, cut) <- Map.toList cuts
+            , Just p == succeeds e
+            , let
+                unknown = Set.difference cut (ancestorsOf i)
+            , not (Set.null unknown)
+            ]
                 <> [ (q, cut)
                    | (i, q, _) <- enrolments
                    , Just signed <- [signedBy (line i)]
@@ -133,7 +140,7 @@ define s = Outcome judged heads (either (const Nothing) Just (joined heads Set.e
                 , Map.lookup v lawful == Just True
                 , Just signed <- [signedBy (line v)]
                 , source (author signed) /= source who
-                , all (`Map.notMember` banned) (Map.keys (relied signed))
+                , all (all (Set.null . outside v) . (`Map.lookup` banned)) (Map.keys (relied signed))
                 , all (\p -> all ((/= source p) . source) without) (Map.keys (relied signed))
                 ]
         within i = case signedBy (line i) of

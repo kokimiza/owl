@@ -79,13 +79,16 @@ judgeBoundary history standing
 
         withdrawnFrom =
             spreadWithdrawals
-                (\n w -> isWithin history w n)
+                knew
                 admissions
                 (Map.fromListWith IntSet.union withdrawals)
-        distrusted = spreadRevocations outside admissions withdrawnFrom (Map.fromListWith IntSet.union revocations)
+        knew n w = isWithin history w n
+        distrusted =
+            spreadRevocations knew outside admissions withdrawnFrom (Map.fromListWith IntSet.union revocations)
 
         origin = originOf admissions
-        trusted relied = all (`Map.notMember` distrusted) (Map.keys relied)
+        -- 失効が知っているコミットは境界の内側なので、その主体が後で止められても、裏書きに数え続ける
+        trusted n = all (all (IntSet.null . outside n) . (`Map.lookup` distrusted)) . Map.keys
         relianceAt n = foldMap reliance (signedBy =<< lineageAt history n)
         endorsements = endorsementsOf history standing origin trusted
         -- 権限を減らされた主体は信頼を失わないので、その主体に頼るコミットを裏書きから除いて数え直す
@@ -96,7 +99,7 @@ judgeBoundary history standing
                         history
                         standing
                         origin
-                        (\relied -> trusted relied && all ((/= o) . origin) (Map.keys relied))
+                        (\n relied -> trusted n relied && all ((/= o) . origin) (Map.keys relied))
                 )
                 (Set.map (origin . fst) (Map.keysSet withdrawnFrom))
 
@@ -156,24 +159,32 @@ spreadWithdrawals knew admissions = untilStable \known ->
         ]
 
 
-{- | 失効は、引き継いだ登録と、信頼を失った主体が登録した主体へ広がる。
+{- | 失効は、それを知らずに引き継いだ登録と、信頼を失った主体が登録した主体へ広がる。知った後に引き継いだ登録は、
+その失効を受けた主体を、改めて認めたものである。
 
 登録したコミットが、登録した主体の失効のすべての祖先にあれば、登録した主体を理由には広げない。登録の裏書きは見ない。
 -}
 spreadRevocations
     :: Ord permission
-    => (Number -> IntSet -> IntSet)
+    => (Number -> Number -> Bool)
+    -> (Number -> IntSet -> IntSet)
     -> [Admission permission]
     -> Cuts (Principal, permission)
     -> Cuts Principal
     -> Cuts Principal
-spreadRevocations outside admissions withdrawnFrom = untilStable \known ->
+spreadRevocations knew outside admissions withdrawnFrom = untilStable \known ->
     Map.fromListWith
         IntSet.union
         [ (admitted a, cut)
         | a <- admissions
         , cut <-
-            [c | Just old <- [predecessor a], Just c <- [Map.lookup old known]]
+            [ unseen
+            | Just old <- [predecessor a]
+            , Just c <- [Map.lookup old known]
+            , let
+                unseen = IntSet.filter (not . knew (admittedIn a)) c
+            , not (IntSet.null unseen)
+            ]
                 <> [c | p <- Map.keys (vouchers a), Just c <- [Map.lookup p known], uncovered a c]
                 <> [ c
                    | (p, permissions) <- Map.toList (vouchers a)
@@ -223,7 +234,7 @@ endorsementsOf
     => History permission
     -> Standing permission
     -> (Principal -> Principal)
-    -> (Map Principal (Set permission) -> Bool)
+    -> (Number -> Map Principal (Set permission) -> Bool)
     -> IntMap Endorsers
 endorsementsOf history standing origin trusted = foldl' pass IntMap.empty [size history - 1, size history - 2 .. 0]
     where
@@ -238,5 +249,5 @@ endorsementsOf history standing origin trusted = foldl' pass IntMap.empty [size 
             [ One (origin (author signed))
             | IntMap.notMember n (refusals standing)
             , Just signed <- [signedBy =<< lineageAt history n]
-            , trusted (reliance signed)
+            , trusted n (reliance signed)
             ]
