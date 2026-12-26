@@ -12,7 +12,7 @@ import Data.Set qualified as Set
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Actor.Registry hiding (Actor, PeerId)
 import Domain.Book.AuthoredTx
-import Domain.Book.Transaction (TxHeader (..))
+import Domain.Book.Transaction (TxHeader (..), TxLink (Merges))
 import Domain.Event (DomainEvent (..))
 import Domain.Membership (MembershipEvent (..), PeerId)
 import Domain.Shared.Actor (Actor (..))
@@ -31,7 +31,8 @@ data Revoked
 
 失効した端末・停止した利用者・停止したパスキーに頼る Tx で、失効・停止を記録した Tx の Epoch 以下の Epoch を名乗るものは、
 その記録の Tx の祖先にあるか、別の失効していない端末の Tx の祖先にあるときだけ受け入れる。Epoch は書いた端末が選べる値で、
-それだけでは失効・停止の後に作られた Tx と見分けられないため。書いた端末自身の後の Tx は裏書きに数えない。
+それだけでは失効・停止の後に作られた Tx と見分けられないため。書いた端末自身の後の Tx は裏書きに数えない。統合 Tx も数えない。
+統合 Tx は誰が作っても同じ内容で、失効した端末が自分の Tx どうしを統合しても作れるため。
 -}
 beyondRevocation :: [AuthoredTx] -> [AuthoredTx] -> Set (Id 'KTx)
 beyondRevocation canonical candidates =
@@ -77,9 +78,13 @@ beyondRevocation canonical candidates =
                 [ (authoredBy tx, [tx])
                 | tx <- everything
                 , RevokedPeerOf (authoredBy tx) `Map.notMember` revocations
+                , not (isMerge tx)
                 ]
         vouchedFor tx =
             any (Set.member (authoredId tx)) (Map.elems (Map.delete (authoredBy tx) vouchedBy))
+        isMerge tx = case txLink (authoredHeader tx) of
+            Merges _ _ -> True
+            _ -> False
         parents = Map.fromList [(authoredId tx, authoredParents tx) | tx <- everything]
         -- 親をたどって到達できる Tx（自分自身は含めない）
         ancestors starts = go Set.empty (concatMap (Set.toList . authoredParents) starts)

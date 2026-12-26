@@ -15,6 +15,7 @@ import Data.UUID.Types qualified as UUID
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Actor.Registry hiding (Actor, PeerId)
 import Domain.Book.AuthoredTx
+import Domain.Book.Merge.Identity (mergePeer)
 import Domain.Book.Revocation
 import Domain.Book.Transaction
 import Domain.Event (DomainEvent (..))
@@ -62,6 +63,20 @@ spec = do
         it "does not count a Tx by the revoked device itself as building on it" $
             beyondRevocation [genesis, known, revocation] [afterwards, revocationTx 6 revoked 1 [5] []]
                 `shouldBe` ids [5, 6]
+        it "does not count a merge as building on it: the revoked device can make one of its own Tx" $ do
+            let
+                -- 統合 Tx は誰が作っても同じ内容で、作った端末を示さない
+                alongside = revocationTx 6 revoked 1 [2] []
+                merge = revocationTx 7 mergePeer 1 [5, 6] []
+            beyondRevocation [genesis, known, revocation] [afterwards, alongside, merge] `shouldBe` ids [5, 6]
+        it "accepts what a merge brought in once another valid device has built on the merge" $ do
+            let
+                alongside = revocationTx 6 other 1 [2] []
+                merge = revocationTx 7 mergePeer 1 [5, 6] []
+            beyondRevocation
+                [genesis, known, revocation]
+                [afterwards, alongside, merge, revocationTx 8 other 1 [7] []]
+                `shouldBe` Set.empty
         it "applies when the revocation arrives in the same batch" $
             beyondRevocation [genesis, known] [revocation, afterwards] `shouldBe` ids [5]
         it "leaves Tx of devices that were not revoked alone" $
