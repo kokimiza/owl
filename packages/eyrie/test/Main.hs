@@ -12,6 +12,7 @@ import EnvelopeSpec qualified
 import ErasureSpec qualified
 import ExampleSpec qualified
 import ExchangeSpec qualified
+import FleetSpec qualified
 import ForeignSpec qualified
 import HistorySpec qualified
 import ImportSpec qualified
@@ -62,6 +63,7 @@ main = do
                 *> JoinSpec.spec
                 *> AdoptSpec.spec
                 *> LadderSpec.spec
+                *> FleetSpec.spec
                 *> ShareSpec.spec
                 *> ShedSpec.spec
                 *> PackSpec.spec

@@ -127,6 +127,8 @@ library testing
     exposed-modules:
         Eyrie.Testing.Bank
         Eyrie.Testing.Disk
+        Eyrie.Testing.Fleet
+        Eyrie.Testing.Memory
         Eyrie.Testing.Order
         Eyrie.Testing.Passbook
         Eyrie.Testing.Scenario
@@ -160,6 +162,7 @@ test-suite eyrie-test
         ExchangeSpec
         Exchanging
         StrangeSpec
+        FleetSpec
         ForeignSpec
         FormatSamples
         HistorySpec
@@ -211,3 +214,13 @@ benchmark eyrie-cost
         eyrie:testing,
         filepath,
         text
+
+-- 何台もの端末の模擬で、統合の数と、落ち着くまでの時間を測る（設計書 9.5）
+benchmark eyrie-fleet
+    import:             shared
+    type:               exitcode-stdio-1.0
+    hs-source-dirs:     bench
+    main-is:            Fleet.hs
+    ghc-options:        -threaded -rtsopts "-with-rtsopts=-N8"
+    build-depends:
+        eyrie:testing
