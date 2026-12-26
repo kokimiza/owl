@@ -213,7 +213,7 @@ data ClaimContext = ClaimContext {
 
 
 {- | Tx の主体を検証する（AU4・AU10）。'Approved' は、同じ利用者・同じ Epoch の 'ApprovedBy' がなければ受け付けない。
-'SignedIn' は、祖先（受け取った登録簿）にあり、同じ端末で、終わっておらず、期限内のセッションでだけ受け付ける。
+'SignedIn' は、祖先（受け取った登録簿）にあり、同じ端末で、終わっておらず、期限内で、始めたパスキーが停止されていないセッションでだけ受け付ける。
 -}
 verifyClaim
     :: ActorRegistry -> ClaimContext -> ActorClaim -> Maybe ApprovedBy -> Either [ActorError] ()
@@ -225,14 +225,16 @@ verifyClaim reg ctx claim approval = case claim of
         session <- maybe (Left [SessionInvalid SessionUnknown]) (Right . sessionStart) (findSession s reg)
         let
             terms = sessionTerms session
+            passkey = evidenceCredential (sessionEvidence session)
         toEither $
-            (\() () () () -> ())
+            (\() () () () () -> ())
                 <$> check (termsActor terms == a) (SessionInvalid SessionOtherActor)
                 <*> check (termsPeer terms == claimPeer ctx) (SessionInvalid SessionOtherPeer)
                 <*> check (maybe False (not . isSessionEnded) (findSession s reg)) (SessionInvalid SessionEnded)
                 <*> check
                     (termsStartedAt terms <= claimRecordedAt ctx && claimRecordedAt ctx < termsExpiresAt terms)
                     (SessionInvalid SessionOutsidePeriod)
+                <*> check (any (isUsableWith passkey) (findActor a reg)) (RevokedCredential passkey)
     Approved a _ -> case approval of
         Nothing -> Left [ApprovalMissing]
         Just by ->
@@ -242,6 +244,8 @@ verifyClaim reg ctx claim approval = case claim of
                     <*> check (approvedEpoch by == claimEpoch ctx) (ApprovalInvalid OtherEpoch)
     where
         e = claimEpoch ctx
+        isUsableWith passkey actor =
+            any (\c -> credentialId c == passkey && isCredentialActiveAt e c) (findCredentials actor)
         activeActor a = case findActor a reg of
             Just actor
                 | actorRegisteredAt actor > e -> Left [UnknownActor a]

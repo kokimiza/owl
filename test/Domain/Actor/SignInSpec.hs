@@ -106,6 +106,21 @@ spec = do
             withRegistry (signedIn >>= run (ctxAt e5) (SignOut session)) $ \reg ->
                 claimAt (Epoch 6) peerA (hours 2) reg `shouldRejectWith` SessionInvalid SessionEnded
 
+        it "AU4 AU10 停止したパスキーで始めたセッションは、停止の後の Tx で無効になり、端末もサインインの段を使わない" $
+            withRegistry (signedIn >>= run (ctxAt e5) (RevokeCredential alice (credOf 1) (reason "紛失"))) $ \reg -> do
+                claimAt (Epoch 6) peerA (hours 2) reg `shouldRejectWith` RevokedCredential (credOf 1)
+                -- 停止の前の Epoch の Tx は、受信の境界（'Domain.Book.Revocation'）が判断する
+                claimAt e5 peerA (hours 2) reg `shouldBe` Right ()
+                chooseClaim
+                    (hours 2)
+                    (Epoch 6)
+                    peerA
+                    reg
+                    (Just (LocalSession alice session (hours 8)))
+                    Nothing
+                    Nothing
+                    `shouldBe` Nothing
+
         it "AU4 停止した利用者のセッションは、停止の後の Tx で無効になる" $
             withRegistry (signedIn >>= run (approvedBy' alice 1 e5) (RetireActor alice (reason "退職"))) $ \reg ->
                 claimAt (Epoch 6) peerA (hours 2) reg `shouldRejectWith` RetiredActor alice
