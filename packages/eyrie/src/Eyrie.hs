@@ -1,4 +1,4 @@
--- | eyrie の公開 API。いまあるのは、値の形（設計書 2.5）、履歴の形、採否の計算（3 章）である。形式の読み書きは、保存と一緒に公開する。
+-- | eyrie の公開 API（設計書 7 章）。純粋な計算と入出力を分け、失敗を型で返す。
 module Eyrie
     ( -- * 値
       Document (..)
@@ -66,13 +66,93 @@ module Eyrie
     , authorityOf
     , contested
     , safeKeys
+
+      -- * 利用側が渡すもの
+    , Application (..)
+    , Entry (..)
+    , Typed (..)
+    , ValueRef (..)
+    , valueRefDocument
+    , readValueRef
+    , Draft (..)
+    , Custody (..)
+    , KeyFailure (..)
+    , RecordKey
+    , recordKey
+    , nameOfKey
+    , RecordName
+    , recordName
+    , newRecordName
+    , Signer (..)
+    , SignedMessage (..)
+    , Signature (..)
+    , Checked (..)
+
+      -- * 記録を開く、書く
+    , Record
+    , createRecord
+    , openRecord
+    , OpenFailure (..)
+    , append
+    , AppendFailure (..)
+    , Unwritable (..)
+    , Done (..)
+    , Warning (..)
+    , rootOf
+    , calculated
+    , position
+    , entryOf
+    , troubles
+    , Trouble (..)
+    , Unknown (..)
+    , Unreadable (..)
+    , Novelty (..)
+    , Fault (..)
+    , Rejection (..)
+
+      -- * まとめる、抹消する
+    , pack
+    , isPackDue
+    , finishErasure
+    , erasures
+    , notArrived
+    , readValue
+    , Found (..)
+    , ReadFailure (..)
+
+      -- * 保存先
+    , Store
+    , StoreFailure (..)
+    , Path
+    , localStore
     )
 where
 
+import Eyrie.Append
+import Eyrie.Application
 import Eyrie.Commit
 import Eyrie.Document
+import Eyrie.Envelopes
+import Eyrie.Erase
+import Eyrie.Failure
+import Eyrie.Format.Body
+import Eyrie.Format.Commit hiding (Commit)
+import Eyrie.Format.Envelope
+import Eyrie.Format.Signature
 import Eyrie.History
+import Eyrie.Interpret
 import Eyrie.Judge
 import Eyrie.Judge.Authority
 import Eyrie.Judge.Judgement
+import Eyrie.Name
+import Eyrie.Open
+import Eyrie.Pack
+import Eyrie.Record
+import Eyrie.Store
+import Eyrie.Store.Local
+import Eyrie.Value
 
+
+-- | 新しい記録の名前。推測できない乱数で作る。
+newRecordName :: IO RecordName
+newRecordName = fresh 16 recordName

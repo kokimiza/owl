@@ -33,6 +33,7 @@ data Novelty
     | DigestMethod DigestName
     | ValueHash Text
     | MergeRule Text
+    | RecordFormat Text
     deriving stock (Eq, Show)
 
 

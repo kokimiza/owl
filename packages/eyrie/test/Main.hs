@@ -7,11 +7,13 @@ import CanonicalSpec qualified
 import CommitFormatSpec qualified
 import EnvelopeSpec qualified
 import ExampleSpec qualified
+import ForeignSpec qualified
 import HistorySpec qualified
 import JudgeSpec qualified
 import KeySpec qualified
 import OneUseSpec qualified
 import OrderSpec qualified
+import RecordSpec qualified
 import StoreSpec qualified
 import TamperSpec qualified
 import VectorSpec qualified
@@ -38,5 +40,7 @@ main = do
                 *> WitnessSpec.spec
                 *> VectorSpec.spec
                 *> StoreSpec.spec
+                *> RecordSpec.spec
+                *> ForeignSpec.spec
             )
         )

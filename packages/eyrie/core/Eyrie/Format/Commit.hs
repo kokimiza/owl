@@ -10,6 +10,7 @@ module Eyrie.Format.Commit
     , Prepared
     , prepare
     , preparedIdentity
+    , preparedBody
     , messageOf
     , close
     , sealCommit
@@ -99,6 +100,10 @@ readIdentified methods bytes = do
 
 preparedIdentity :: Prepared -> CommitId
 preparedIdentity (Prepared commit) = identityOf commit
+
+
+preparedBody :: Prepared -> Body Value
+preparedBody (Prepared commit) = bodyOf commit
 
 
 -- | この方式で署名するときの、署名の対象。

@@ -71,6 +71,8 @@ data Problem
     | CountDiffers Int
     | -- | 知らないうちに書き換えられていた。相手のコミット
       RenamedBy CommitId
+    | -- | 知らないコミットの値を、抹消しようとした
+      UnknownValue CommitId
     deriving stock (Eq, Show)
 
 

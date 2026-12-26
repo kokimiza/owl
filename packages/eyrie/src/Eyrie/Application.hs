@@ -1,0 +1,108 @@
+-- | 利用側が渡すもの（設計書 7.1）。
+module Eyrie.Application
+    ( Application (..)
+    , Entry (..)
+    , ValueRef (..)
+    , valueRefDocument
+    , readValueRef
+    , Draft (..)
+    , Custody (..)
+    , KeyFailure (..)
+    , Signer (..)
+    )
+where
+
+import Data.ByteString (ByteString)
+import Data.List.NonEmpty (NonEmpty)
+import Data.Map.Strict (Map)
+import Data.Set (Set)
+import Data.Text (Text)
+
+import Eyrie.Commit
+import Eyrie.Digest
+import Eyrie.Document hiding (Fields)
+import Eyrie.Format.Body
+import Eyrie.Format.Envelope
+import Eyrie.Format.Fields
+import Eyrie.Format.Signature
+import Eyrie.Judge
+
+
+-- | 純粋な関数だけからなる。どの入力にも値を返すこと（FR-EYR-065）。
+data Application permission event state violation = Application {
+    ruling :: Rules permission (Entry event) state violation
+    , decodeEvent :: Typed ValueRef -> Maybe event
+    {- ^ 知らない型・版なら、ない。抹消できる値は、中身ではなく参照で渡す。中身に頼る状態を作れないので、
+    抹消の前と後、抹消した端末とまだの端末で、状態が食い違わない（EI-3）
+    -}
+    , controlOf :: event -> Maybe (Control permission)
+    , reliesOn :: Entry event -> Map Principal (Set permission)
+    , erases :: event -> Set ValueRef
+    -- ^ 抹消の宣言。よいかどうかは規則が決める。採用されたものだけが効く
+    , checkSignature :: event -> SignedMessage -> Signature -> Checked
+    -- ^ 登録したイベントが持つ公開鍵で、署名を確かめる
+    }
+
+
+-- | 規則に渡す、一つのコミットの中身。
+data Entry event = Entry {
+    spokenBy :: Principal
+    , spoken :: [event]
+    -- ^ 解決のコミットでは空
+    , about :: Document ValueRef
+    -- ^ 付随情報
+    }
+    deriving stock (Eq, Show)
+
+
+-- | 抹消できる値の所在。コミットと、その中の番号（設計書 2.6）。
+data ValueRef = ValueRef {
+    valueIn :: CommitId
+    , valueNumber :: Int
+    }
+    deriving stock (Eq, Ord, Show)
+
+
+-- | 抹消を宣言するイベントが、値を指すための書き方。
+valueRefDocument :: ValueRef -> Document r
+valueRefDocument (ValueRef commit number) =
+    object
+        [ ("alg", Written method)
+        , ("number", Small (Int53 (fromIntegral number)))
+        , ("value", Written (toHex (commitIdBytes commit)))
+        ]
+    where
+        DigestName method = digestName commit
+
+
+readValueRef :: Document r -> Maybe ValueRef
+readValueRef =
+    either (const Nothing) Just . record do
+        method <- field "alg" (fmap DigestName . aText)
+        ValueRef <$> field "value" (bytesOf (commitId method)) <*> field "number" aCount
+
+
+-- | 書こうとするもの。抹消できる値は、中身を持つ。
+data Draft = Draft {
+    said :: NonEmpty (Typed Plain)
+    , aside :: Document Plain
+    }
+
+
+-- | 鍵の置き場。入出力を伴う。置き場を読めないことと、鍵を持っていないことを区別する。
+newtype Custody = Custody {
+    findKey :: KeyName -> IO (Either KeyFailure (Maybe RecordKey))
+    }
+
+
+data KeyFailure
+    = KeysUnreachable
+    | -- | 本人が断った
+      Declined
+    deriving stock (Eq, Show)
+
+
+data Signer = Signer {
+    scheme :: Text
+    , sign :: SignedMessage -> IO (Either KeyFailure ByteString)
+    }

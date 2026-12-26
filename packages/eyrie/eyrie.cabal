@@ -22,7 +22,26 @@ library
     import:             shared
     hs-source-dirs:     src
     exposed-modules:    Eyrie
-    build-depends:      eyrie:core
+    other-modules:
+        Eyrie.Append
+        Eyrie.Application
+        Eyrie.Envelopes
+        Eyrie.Erase
+        Eyrie.Interpret
+        Eyrie.Open
+        Eyrie.Pack
+        Eyrie.Record
+        Eyrie.Survey
+        Eyrie.Value
+        Eyrie.Vouch
+    build-depends:
+        bytestring,
+        containers,
+        crypton,
+        eyrie:core,
+        eyrie:store,
+        text,
+        transformers
 
 -- 純粋な関数だけ。入出力のライブラリに依存させない（設計書 1.2）
 library core
@@ -91,13 +110,17 @@ library testing
         Eyrie.Testing.Bank
         Eyrie.Testing.Disk
         Eyrie.Testing.Order
+        Eyrie.Testing.Passbook
         Eyrie.Testing.Scenario
     build-depends:
         bytestring,
         containers,
         eyrie,
+        eyrie:core,
         eyrie:store,
         filepath,
+        ram,
+        text,
         QuickCheck >=2.15 && <2.20
 
 test-suite eyrie-test
@@ -112,12 +135,15 @@ test-suite eyrie-test
         Definition
         EnvelopeSpec
         ExampleSpec
+        ForeignSpec
         FormatSamples
         HistorySpec
         JudgeSpec
         KeySpec
         OneUseSpec
         OrderSpec
+        Passbooks
+        RecordSpec
         StoreSpec
         Support
         TamperSpec

@@ -1,0 +1,150 @@
+-- | 記録のファイルをすべて読み、開けたコミットと、開けなかった理由に分ける。
+module Eyrie.Survey
+    ( Survey (..)
+    , survey
+    , labelBytes
+    , Opening
+    , OpenFailure (..)
+    )
+where
+
+import Control.Monad.Trans.Except (ExceptT (..), throwE)
+import Data.Bifunctor (first)
+import Data.ByteString (ByteString)
+import Data.Map.Strict (Map)
+import Data.Set (Set)
+import Data.Text (Text)
+
+import Data.ByteString qualified as BS
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+
+import Eyrie.Application
+import Eyrie.Commit
+import Eyrie.Digest
+import Eyrie.Document hiding (Fields)
+import Eyrie.Document.Canonical
+import Eyrie.Envelopes
+import Eyrie.Failure
+import Eyrie.Format.Commit
+import Eyrie.Format.Envelope
+import Eyrie.Format.Fields
+import Eyrie.History (Defect)
+import Eyrie.Interpret
+import Eyrie.Name
+import Eyrie.Record
+import Eyrie.Store
+import Eyrie.Vouch
+
+
+data OpenFailure
+    = -- | 記録がない
+      NothingThere
+    | StoreFailed StoreFailure
+    | -- | 鍵の置き場を読めない。破損ではない
+      KeysFailed KeyFailure
+    | -- | この版の eyrie が知らない形式
+      TooNew Unreadable
+    | -- | 記録の名前が、一つに決まらない
+      Unlabelled
+    | -- | 根を読めない。理由
+      RootMissing [Trouble]
+    | SeveralRoots (Set CommitId)
+    | RootRefused Defect
+    | -- | ほかの書き手がまとめ続けていて、読み終えられない
+      KeepsMoving
+    | CallbackThrew
+    | -- | 起きないはずのこと。eyrie の不具合
+      Inconsistent
+    deriving stock (Eq, Show)
+
+
+type Opening = ExceptT OpenFailure IO
+
+
+data Survey = Survey {
+    surveyed :: RecordName
+    , labelled :: Bool
+    , otherFiles :: [FilePath]
+    , commits :: Map CommitId Gathered
+    , interrupted :: Bool
+    -- ^ 前の書き手が、途中で止まった跡がある
+    , closed :: [Trouble]
+    , sizes :: Map Path Int
+    }
+
+
+{- | すべてのファイルを読む。排他は取らない。まとめる作業は、まとめたファイルを作ってから元を消すので、元の一覧を先に取れば、
+消えていたときに一覧を取り直すだけで、漏れなく読める。
+-}
+survey :: KeyRing -> Store -> Opening Survey
+survey ring at = go (5 :: Int)
+    where
+        go left = do
+            top <- listing Top
+            loose <- listing Commits
+            packed <- listing Packs
+            let
+                paths = Set.toAscList (found loose <> found packed)
+            if null paths then throwE NothingThere else pure ()
+            stored <- get Label >>= maybe (pure Nothing) readLabelFile
+            name <- maybe (guess paths) pure stored
+            reading <- traverse (\p -> get p >>= traverse (one name p)) paths
+            case sequenceA reading of
+                Nothing
+                    | left > 0 -> go (left - 1)
+                    | otherwise -> throwE KeepsMoving
+                Just files' ->
+                    pure
+                        Survey {
+                            surveyed = name
+                            , labelled = stored /= Nothing
+                            , otherFiles = foldMap strays [top, loose, packed]
+                            , interrupted = unfinished top
+                            , commits = Map.unionsWith together [held | (_, held, _) <- files']
+                            , closed = foldMap (\(_, _, failures) -> failures) files'
+                            , sizes = Map.fromList (zip paths [size | (size, _, _) <- files'])
+                            }
+        listing = ExceptT . fmap (first StoreFailed) . list at
+        get = ExceptT . fmap (first StoreFailed) . fetch at
+        together a b = a {places = Map.union (places a) (places b)}
+
+        one name path bytes = do
+            let
+                (envelopes, cut) = envelopesIn path bytes
+            opened <- ExceptT (first KeysFailed . sequenceA <$> traverse (openOne ring name path) envelopes)
+            let
+                legible = [c | Opened _ c <- opened]
+            pure
+                ( BS.length bytes
+                , Map.fromListWith
+                    together
+                    [(identityOf c, Gathered c (Map.singleton path (valuesHeld (bodyOf c)))) | c <- legible]
+                , [t | Shut t <- opened] <> foldMap (pure . Unreadable path) cut
+                )
+
+        -- 識別を失っていたら、封筒の見出しから決める（設計書 4.6）
+        guess paths = do
+            headers <- traverse (\p -> foldMap (fst . envelopesIn p) <$> get p) paths
+            case Set.toList (Set.fromList [headerRecord h | Right h <- readHeader <$> concat headers]) of
+                [only] -> pure only
+                _ -> throwE Unlabelled
+
+
+labelFormat :: Text
+labelFormat = "eyrie/1"
+
+
+labelBytes :: RecordName -> ByteString
+labelBytes name =
+    renderPlain
+        (object [("format", Written labelFormat), ("record", Written (toHex (recordNameBytes name)))])
+
+
+-- | 壊れていれば、ないものとして扱う。知らない版なら、開かない。
+readLabelFile :: ByteString -> Opening (Maybe RecordName)
+readLabelFile bytes = case readPlain bytes >>= record ((,) <$> field "format" aText <*> field "record" theDocument) of
+    Left _ -> pure Nothing
+    Right (format, name)
+        | format /= labelFormat -> throwE (TooNew (Newer (RecordFormat format)))
+        | otherwise -> pure (either (const Nothing) Just (bytesOf recordName name))

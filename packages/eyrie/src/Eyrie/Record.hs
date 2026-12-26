@@ -1,0 +1,208 @@
+-- | 開いた記録（設計書 7.2）。値なので、追記しても古い値は変わらない（FR-EYR-095）。
+module Eyrie.Record
+    ( Record (..)
+    , Kept (..)
+    , Trouble (..)
+    , Done (..)
+    , Warning (..)
+    , CallbackFailed (..)
+    , guarding
+    , worked
+    , position
+    , verdictsOf
+    , troubles
+    , declared
+    , declaredBy
+    , owed
+    , notArrived
+    , entryOf
+    , lookupEntry
+    , methods
+    )
+where
+
+import Control.Exception
+    ( SomeAsyncException (..)
+    , SomeException
+    , evaluate
+    , fromException
+    , throwIO
+    , try
+    )
+import Data.IntSet (IntSet)
+import Data.Map.Strict (Map)
+import Data.Set (Set)
+
+import Data.IntSet qualified as IntSet
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+
+import Eyrie.Application
+import Eyrie.Commit
+import Eyrie.Digest
+import Eyrie.Failure
+import Eyrie.Format.Commit (Rejection)
+import Eyrie.History (Defect)
+import Eyrie.Interpret (Unknown)
+import Eyrie.Judge (adoptedHeads, judgements, reading)
+import Eyrie.Judge.Judgement
+import Eyrie.Name
+import Eyrie.Store
+
+import Eyrie.Judge qualified as Judge
+
+
+data Record permission event state violation = Record {
+    application :: Application permission event state violation
+    , custody :: Custody
+    , store :: Store
+    , label :: RecordName
+    , rootOf :: CommitId
+    -- ^ 根。記録の同一性（EI-2）
+    , secret :: RootSecret
+    , calculated :: Judge.Evaluation permission state violation
+    , kept :: Map CommitId (Kept event)
+    , enrolled :: Map Principal event
+    , files :: Map Path Int
+    -- ^ 開いたときと、その後に自分が書いたファイルの大きさ。これにないものは、ほかの書き手のもの
+    , unusable :: [Trouble]
+    , erasures :: Set ValueRef
+    -- ^ 採用された、抹消の宣言
+    }
+
+
+data Kept event = Kept {
+    named :: Name
+    , told :: Maybe (Entry event)
+    , valueCount :: Int
+    , copies :: Map Path IntSet
+    -- ^ 置いてあるファイルと、そこに中身がある値の番号
+    }
+
+
+-- | 使えなかったもの。一つでもあれば、読めても書けない（FR-EYR-101）。
+data Trouble
+    = -- | 封筒かファイルを読めない
+      Unreadable Path Unreadable
+    | -- | 壊れてはいない。鍵を持っていない
+      NoKey Path KeyName
+    | -- | 署名が合わない、または統合が親から作り直したものと違う
+      Rejected CommitId Rejection
+    | -- | 利用側が知らない型のイベント。失効を見落としているかもしれない
+      NotUnderstood CommitId Unknown
+    | -- | 親が欠けているか、親を使えなかった
+      Orphaned CommitId (Set CommitId)
+    | Misplaced CommitId Defect
+    deriving stock (Eq, Show)
+
+
+-- | 済んだ操作の結果。確定した後の失敗は、警告として添える（FR-EYR-040）。
+data Done a = Done {
+    result :: a
+    , warnings :: [Warning]
+    }
+    deriving stock Functor
+
+
+data Warning
+    = {- | 抹消の宣言は確定した。値を消す作業は、次に開いたときに続ける
+      保存先の失敗でなければ、値のあるコミットを開けなかった（鍵がない、壊れている）
+      -}
+      ErasureUnfinished (Maybe StoreFailure)
+    | PackingUnfinished StoreFailure
+    | LabelUnwritten StoreFailure
+    | -- | 前の書き手が途中で止まった跡を、片付けられなかった
+      LeftUnsettled StoreFailure
+    | -- | eyrie が作らないファイル。触らない
+      Strays [FilePath]
+    deriving stock (Eq, Show)
+
+
+-- | 利用側の関数が例外を投げた。例外の中身は、値を含みうるので持たない（FR-EYR-097）。
+data CallbackFailed = CallbackFailed
+    deriving stock (Eq, Show)
+
+
+-- | 非同期例外は、そのまま伝える（FR-EYR-066）。
+guarding :: IO a -> IO (Either CallbackFailed a)
+guarding act = try (act >>= evaluate) >>= either caught (pure . Right)
+    where
+        caught (e :: SomeException) = case fromException e of
+            Just (SomeAsyncException _) -> throwIO e
+            Nothing -> pure (Left CallbackFailed)
+
+
+{- | 合わせた状態の外側まで、計算しておく。採否と途中の状態は、計算した時点で済んでいる。先に済ませないと、利用側の関数の
+例外が、開いた後や書いた後に現れる。状態の中まで済むかは、利用側の型（正格な欄）による
+-}
+worked :: Judge.Progress permission state violation -> Judge.Progress permission state violation
+worked progress = case reading (Judge.evaluation progress) of
+    Agreed _ s -> s `seq` progress
+    Conflicted _ -> progress
+
+
+methods :: Methods
+methods = standardMethods
+
+
+-- | 採用された先端。追記の親になる。
+position :: Record permission event state violation -> Set CommitId
+position = adoptedHeads . calculated
+
+
+verdictsOf
+    :: Record permission event state violation -> Map CommitId (Judgement permission violation)
+verdictsOf = judgements . calculated
+
+
+troubles :: Record permission event state violation -> [Trouble]
+troubles = unusable
+
+
+lookupEntry :: Map CommitId (Kept event) -> CommitId -> Maybe (Entry event)
+lookupEntry known i = Map.lookup i known >>= told
+
+
+entryOf :: Record permission event state violation -> CommitId -> Maybe (Entry event)
+entryOf = lookupEntry . kept
+
+
+-- | 採用されたコミットの宣言だけを数える。
+declared
+    :: Application permission event state violation
+    -> Judge.Evaluation permission state violation
+    -> Map CommitId (Kept event)
+    -> Set ValueRef
+declared app judged known =
+    foldMap
+        (foldMap (declaredBy app) . told)
+        (Map.restrictKeys known (Map.keysSet (Map.filter isAdopted (judgements judged))))
+
+
+declaredBy :: Application permission event state violation -> Entry event -> Set ValueRef
+declaredBy app = foldMap (erases app) . spoken
+
+
+-- | 宣言があるのに、まだファイルに残っている値。
+owed :: Record permission event state violation -> Map CommitId IntSet
+owed r = Map.filter (not . IntSet.null) (Map.intersectionWith still (kept r) wanted)
+    where
+        wanted =
+            Map.fromListWith
+                IntSet.union
+                [(valueIn v, IntSet.singleton (valueNumber v)) | v <- Set.toList (erasures r)]
+        still k numbers = IntSet.intersection numbers (IntSet.unions (Map.elems (copies k)))
+
+
+-- | 宣言がないのに、中身のない値。抹消とは呼ばない（設計書 2.6）。
+notArrived :: Record permission event state violation -> Set ValueRef
+notArrived r =
+    Set.difference
+        ( Set.fromList
+            [ ValueRef i n
+            | (i, k) <- Map.toList (kept r)
+            , n <- [0 .. valueCount k - 1]
+            , IntSet.notMember n (IntSet.unions (Map.elems (copies k)))
+            ]
+        )
+        (erasures r)
