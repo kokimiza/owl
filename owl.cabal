@@ -1845,6 +1845,7 @@ test-suite owl-test
         Query.Traceability.ExplorationSpec
         Query.Traceability.Fixture
         Query.Traceability.GapSpec
+        Query.Traceability.GroupsSpec
         Query.Traceability.NearbySpec
         Query.Traceability.ProjectionSpec
         Query.ExplanationSpec

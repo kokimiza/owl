@@ -112,11 +112,15 @@ findNearby state query lost = go (max 1 (graphDepth query)) (Nearby root Set.emp
                     (next `Set.difference` nearbyReached nearby)
             where
                 frontier = Set.filter (passesThrough query) arrived
+                -- 表示行の構成要素へ下らないなら、寄与は段の明細の分だけでよい
+                contributors
+                    | descendsFigures query = Nothing
+                    | otherwise = Just (linesIn frontier)
                 -- 前の段から通れる関係は、もう残してある
                 isNew edge = leaves frontier edge && not (leaves (nearbyExpanded nearby) edge)
                 leaves refs edge =
                     any (\ref -> ref `Set.member` refs && leavesBy query ref edge) [edgeFrom edge, edgeTo edge]
-                current = select isNew
+                current = select frontier contributors isNew
                 currentKeys = Set.fromList (map edgeKey current)
                 found =
                     current
@@ -137,6 +141,10 @@ findNearby state query lost = go (max 1 (graphDepth query)) (Nearby root Set.emp
         visible = case graphAsOf query of
             AccountingDay day -> isEffectiveBy day
             _ -> const True
+
+
+linesIn :: Set NodeRef -> Set LineId
+linesIn refs = Set.fromList [line | EntityNode (RefLine line) <- Set.toList refs]
 
 
 touches :: Set NodeRef -> Edge -> Bool
@@ -172,11 +180,16 @@ recordNearby kept scope (records, lost) step = records' `seq` lost' `seq` (recor
         isGone edge = edgeKey edge `Set.notMember` remaining
 
 
-{- | 刻むために読む記録の範囲：届いた仕訳と判断。仕訳と判断の関係は、どれもその記録か明細を端に持つので、届いていない
-記録の関係は刻まない。ほかの記録（関連付け・照合の組など）の関係は、端からは持ち主が分からないので絞らない。
+{- | 刻むために読む記録の範囲：届いた仕訳と判断、寄与を見る明細。仕訳と判断の関係は、どれもその記録か明細を端に持ち、
+寄与はどれも明細を端に持つので、届いていない記録の関係は刻まない。ほかの記録（関連付け・照合の組など）の関係は、端からは持ち主が分からないので絞らない。
 -}
 recordingScope :: Set NodeRef -> ItemScope
-recordingScope reached = everything {scopeEntries = scopeEntries scope, scopeDecisions = scopeDecisions scope}
+recordingScope reached =
+    everything {
+        scopeEntries = scopeEntries scope
+        , scopeDecisions = scopeDecisions scope
+        , scopeContributors = scopeContributors scope
+        }
     where
         scope = scopeOf reached
 
@@ -203,6 +216,7 @@ scopeOf reached =
         , scopeClearings = only \case RefClearing i -> Just i; _ -> Nothing
         , scopeReports = Just (Set.fromList (concatMap reportsOf (Set.toList reached)))
         , scopeResources = only \case RefResource i -> Just i; _ -> Nothing
+        , scopeContributors = Just (linesIn reached)
         }
     where
         only :: Ord k => (EntityRef -> Maybe k) -> Maybe (Set k)

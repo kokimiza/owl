@@ -37,6 +37,7 @@ module Query.TracePart
     , PairedLine (..)
     , changedPairs
     , changedReports
+    , contributionsInScope
     , changedResources
     , allCloses
     , allAssessments

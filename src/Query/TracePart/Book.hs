@@ -6,6 +6,7 @@ module Query.TracePart.Book
     , PairedLine (..)
     , changedPairs
     , changedReports
+    , contributionsInScope
     , changedResources
     , allCloses
     , allAssessments
@@ -121,6 +122,15 @@ changedPairs =
                 && any
                     ((== Reconciliation.reconciliationAccount rec) . Journal.lineAccount)
                     (Journal.journalLines entry)
+
+
+-- | 報告書の行への寄与のうち、範囲の中の明細のもの。
+contributionsInScope :: Reads Source ([(LineId, Money)] -> [(LineId, Money)])
+contributionsInScope = reading (Source PartReports (\scope _ -> maybe id within (scopeContributors scope)))
+    where
+        within wanted
+            | Set.null wanted = const []
+            | otherwise = filter ((`Set.member` wanted) . fst)
 
 
 changedReports :: Reads Source [Report.FinalizedReport]

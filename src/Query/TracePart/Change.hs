@@ -47,6 +47,8 @@ changesOf after events =
         , scopeClearings = only [clearingOf e | ClearingEvent e <- events]
         , scopeReports = only [reportOf e | ReportEvent e <- events]
         , scopeResources = only [i | AssetEvent e <- events, i <- resourcesOf e]
+        , -- 確定した報告書の寄与は、すべて新しい
+          scopeContributors = Nothing
         }
     )
     where

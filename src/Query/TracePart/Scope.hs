@@ -12,7 +12,7 @@ import Data.Set (Set)
 
 import Data.Set qualified as Set
 
-import Domain.Shared.Id (Id, Kind (..), PolicyRef)
+import Domain.Shared.Id (Id, Kind (..), LineId, PolicyRef)
 
 import Domain.Asset qualified as Asset
 import Domain.Clearing qualified as Clearing
@@ -75,6 +75,8 @@ data ItemScope = ItemScope {
     , scopeClearings :: Maybe (Set Clearing.ClearingId)
     , scopeReports :: Maybe (Set Report.ReportId)
     , scopeResources :: Maybe (Set Asset.ResourceId)
+    , scopeContributors :: Maybe (Set LineId)
+    -- ^ 報告書の行への寄与を見る明細。寄与は報告書の中で最も数が多く、1 件の照会に要るのは少しの明細の分だけである
     }
 
 
@@ -94,6 +96,7 @@ everything =
         , scopeClearings = Nothing
         , scopeReports = Nothing
         , scopeResources = Nothing
+        , scopeContributors = Nothing
         }
 
 
@@ -114,6 +117,7 @@ narrowedTo a b =
         , scopeClearings = both scopeClearings
         , scopeReports = both scopeReports
         , scopeResources = both scopeResources
+        , scopeContributors = both scopeContributors
         }
     where
         both :: Ord k => (ItemScope -> Maybe (Set k)) -> Maybe (Set k)

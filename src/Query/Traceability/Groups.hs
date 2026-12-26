@@ -20,6 +20,7 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Domain.Book (BookState, bookLedger)
+import Domain.Shared.Id (LineId)
 import Query.TracePart
 import Query.TracePart.Scope
 import Query.Traceability.Edge
@@ -39,22 +40,29 @@ stateEdges state = concatMap (buildGroup everything state) edgeGroups
 
 
 {- | 現在の状態の関係から、条件に合うものを選ぶ関数（'stateEdges' から選ぶのと同じ関係。並びは、同一性の同じものの
-間でだけ同じ）。状態だけを渡した関数を、条件を変えて使い回す。
+間でだけ同じ）。状態だけを渡した関数を、段（@frontier@）と条件を変えて使い回す。@wanted@ は、段のノードにつながる関係だけを
+選ぶ条件にする。@contributors@ があれば、報告書の行への寄与は、その明細の分だけを作る。
 
 すべての関係を作っては捨てる流し読みなので、いくつかに分けて並行に評価する（結果は変わらない）。関係の大半は仕訳のもの
 なので、仕訳だけを読むグループは、仕訳を等分する。分け方は先に一度だけ求める（分ける計算を待ち合うと並行にならない）。
 -}
-selectStateEdges :: BookState -> (Edge -> Bool) -> [Edge]
+selectStateEdges :: BookState -> Set NodeRef -> Maybe (Set LineId) -> (Edge -> Bool) -> [Edge]
 selectStateEdges state = scopes `seq` select
     where
         -- 後で使う値そのものを並行に評価する（使わない式を渡すと、評価する前に捨てられる）
-        select wanted = concat (foldr par selected selected)
+        select frontier contributors wanted = concat (foldr par selected selected)
             where
                 selected =
                     [ evaluated (filter wanted (buildGroup scope state group))
                     | group <- edgeGroups
-                    , scope <- if groupParts group == Set.singleton PartLedger then scopes else [everything]
+                    , -- 表示行につながる関係は、報告書を読むグループだけが作る
+                    PartReports `Set.member` groupParts group || not onlyFigures
+                    , scope <-
+                        if groupParts group == Set.singleton PartLedger
+                            then scopes
+                            else [everything {scopeContributors = contributors}]
                     ]
+                onlyFigures = all ((== FigureNodeKind) . nodeKindOf) frontier
         evaluated edges = length edges `seq` edges
         scopes = foldr seq slices slices
             where
@@ -93,7 +101,7 @@ edgeGroups =
     , groupOf (concatMap clearingEdges <$> changedClearings)
     , groupOf (concatMap reconciliationEdges <$> changedReconciliations)
     , groupOf (map pairEdge <$> changedPairs)
-    , groupOf (concatMap reportEdges <$> changedReports)
+    , groupOf (concatMap . reportEdges <$> contributionsInScope <*> changedReports)
     , groupOf (concatMap closeEdges <$> allCloses)
     , groupOf (concatMap assetEdges <$> changedResources)
     , groupOf (concatMap assessmentEdges <$> allAssessments)
