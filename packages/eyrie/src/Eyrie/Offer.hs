@@ -1,6 +1,7 @@
 -- | 相手に渡すコミットを選び、封筒を取り出す（設計書 5.1、5.2）。
 module Eyrie.Offer
     ( summary
+    , wholeHistory
     , lackedBy
     , envelopesFor
     , Batch (..)
@@ -62,7 +63,7 @@ data OfferFailure
     deriving stock (Eq, Show)
 
 
-{- | 先頭から、上限までの封筒を取り出す。少なくとも一つは入れる。まとめたファイルは、続けて使う間は読み直さない。
+{- | 先頭から、上限までの封筒を取り出す。一件ごとに、長さと種類の 5 バイトも数える。少なくとも一つは入れる。まとめたファイルは、続けて使う間は読み直さない。
 
 抹消の宣言があるのに、まだ消し終えていない値は、除いてから渡す。
 -}
@@ -81,7 +82,7 @@ envelopesFor r limit wanted = do
                 (path, inside) <- contentsOf open k
                 envelope <- pick ring i (Map.findWithDefault [] (named k) inside) >>= cleaned ring i
                 let
-                    total' = total + BS.length envelope + 4
+                    total' = total + BS.length envelope + 5
                 if total' > limit && not (null taken)
                     then pure (Batch (reverse taken) whole)
                     else go ring (Just (path, inside)) total' (envelope : taken) rest

@@ -94,13 +94,23 @@ append        :: Record … -> CommitId -> Principal -> Signer -> Draft
               -> IO (Either (AppendFailure …) (Done (Record …)))
 isPackDue     :: Record … -> Bool
 pack          :: Record … -> IO (Either StoreFailure (Done (Record …)))
+mergeHeads    :: Record … -> Principal -> IO (Either (AppendFailure …) (Done (Record …)))
+resolve       :: Record … -> Principal -> Signer -> Choice -> IO (Either (AppendFailure …) (Done (Record …)))
+endorse       :: Record … -> CommitId -> Principal -> Signer -> Draft -> IO (Either (AppendFailure …) (Done (Record …)))
+importCommits :: Record … -> [ByteString] -> IO (Either ImportFailure (Done (Imported …)))
+greet         :: Record … -> Principal -> IO (Either ShareFailure ByteString)
+respond       :: Record … -> Int -> ByteString -> (ByteString -> IO ()) -> IO (Either ShareFailure ())
+receiveParcel :: Record … -> Principal -> (Attachment -> Bool) -> ByteString -> IO (Either ShareFailure (Done (Received …)))
+attest        :: Record … -> Principal -> Signer -> [ByteString] -> IO (Either AttestFailure ByteString)
+adoptRecord   :: Application … -> Custody -> Store -> RecordName -> CommitId -> [ByteString] -> IO (Either AdoptFailure (Done (Imported …)))
 finishErasure :: Record … -> IO (Done (Record …))
 ```
 
 - `append`は、根拠にした先端を引数に取る。採用された先端のどれかでなければならない。競合していても、一つの分岐に追記できる（FR-EYR-051）。
 - 返すのは新しい記録の値と、警告の一覧である。古い値も読める。古い値で追記すれば`HeadsMoved`になる（FR-EYR-095）。
 - 抹消は、宣言のイベントを`append`すれば続けて行う。`finishErasure`は、警告`ErasureUnfinished`が付いたときに、やり直すためのものである。
-- 取り込み、統合、解決、裏書き（`importCommits`、`mergeHeads`、`resolve`、`endorse`）は、まだ作っていない（E6）。`endorse`は`append`と別の名前にする。間違って裏書きしないためである（FR-EYR-103）。
+- 統合、解決、裏書き、取り込みは、5章のとおりである。`mergeHeads`は署名を取らない。だれが作っても同じになるためである。引数の主体は、鍵を選ぶのに使う。
+- `endorse`は`append`と別の名前にする。間違って裏書きしないためである（FR-EYR-103）。
 
 `AppendFailure`の主なものは次のとおりである。
 

@@ -19,6 +19,7 @@ module Eyrie.Format.Fields
     , author
     , anAuthor
     , aCommitId
+    , commitIdDocument
     )
 where
 

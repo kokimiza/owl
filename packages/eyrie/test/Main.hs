@@ -23,6 +23,7 @@ import OrderSpec qualified
 import PackSpec qualified
 import RecordSpec qualified
 import RecoverySpec qualified
+import ShareSpec qualified
 import StoreSpec qualified
 import StrangeSpec qualified
 import TamperSpec qualified
@@ -58,6 +59,7 @@ main = do
                 *> ArrivalSpec.spec
                 *> JoinSpec.spec
                 *> AdoptSpec.spec
+                *> ShareSpec.spec
                 *> PackSpec.spec
                 *> ErasureSpec.spec
                 *> RecoverySpec.spec

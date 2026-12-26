@@ -3,6 +3,7 @@ module Eyrie.Aside
     ( Aside (..)
     , sorting
     , setAside
+    , placeFor
     )
 where
 

@@ -27,9 +27,11 @@ library
         Eyrie.Application
         Eyrie.Appraise
         Eyrie.Aside
+        Eyrie.Attach
         Eyrie.Import
         Eyrie.Repair
         Eyrie.Settle
+        Eyrie.Share
         Eyrie.Compose
         Eyrie.Envelopes
         Eyrie.Establish
@@ -40,6 +42,7 @@ library
         Eyrie.Pack
         Eyrie.Record
         Eyrie.Survey
+        Eyrie.Testify
         Eyrie.Value
         Eyrie.Vouch
         Eyrie.Weigh
@@ -69,6 +72,7 @@ library core
         Eyrie.Format.Commit
         Eyrie.Format.Envelope
         Eyrie.Format.Fields
+        Eyrie.Format.Message
         Eyrie.Format.Pack
         Eyrie.Format.Padding
         Eyrie.Format.Signature
@@ -151,6 +155,7 @@ test-suite eyrie-test
         ErasureSpec
         ExampleSpec
         ExchangeSpec
+        Exchanging
         StrangeSpec
         ForeignSpec
         FormatSamples
@@ -167,6 +172,7 @@ test-suite eyrie-test
         Sharing
         RecordSpec
         RecoverySpec
+        ShareSpec
         StoreSpec
         Support
         TamperSpec

@@ -79,6 +79,10 @@ data Folder
     = Top
     | Commits
     | Packs
+    | -- | 位置の証言
+      Witnesses
+    | -- | 付帯物
+      Attached
     | -- | 届いたが、まだ確かめられないもの
       Waiting
     | -- | 届いたが、壊れているか、偽りのもの
@@ -92,6 +96,8 @@ data Path
       Label
     | CommitFile Name
     | PackFile Name
+    | WitnessFile Name
+    | AttachedFile Name
     | WaitingFile Name
     | RefusedFile Name
     deriving stock (Eq, Ord, Show)
@@ -102,6 +108,8 @@ folderName = \case
     Top -> ""
     Commits -> "commits"
     Packs -> "packs"
+    Witnesses -> "witnesses"
+    Attached -> "attached"
     Waiting -> "waiting"
     Refused -> "refused"
 
@@ -112,6 +120,8 @@ pathWithin = \case
     Label -> (Top, "record.json")
     CommitFile name -> (Commits, hex name)
     PackFile name -> (Packs, hex name)
+    WitnessFile name -> (Witnesses, hex name)
+    AttachedFile name -> (Attached, hex name)
     WaitingFile name -> (Waiting, hex name)
     RefusedFile name -> (Refused, hex name)
     where
@@ -125,6 +135,8 @@ pathNamed folder text = case folder of
     Top -> Nothing
     Commits -> CommitFile <$> name
     Packs -> PackFile <$> name
+    Witnesses -> WitnessFile <$> name
+    Attached -> AttachedFile <$> name
     Waiting -> WaitingFile <$> name
     Refused -> RefusedFile <$> name
     where

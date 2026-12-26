@@ -90,6 +90,7 @@ survey ring at = go (5 :: Int)
             packed <- listing Packs
             later <- listing Waiting
             turned <- listing Refused
+            other <- traverse listing [Witnesses, Attached]
             let
                 paths = Set.toAscList (found loose <> found packed)
             if null paths then throwE NothingThere else pure ()
@@ -107,7 +108,7 @@ survey ring at = go (5 :: Int)
                         Survey {
                             surveyed = name
                             , labelled = stored /= Nothing
-                            , otherFiles = foldMap strays [top, loose, packed, later, turned]
+                            , otherFiles = foldMap strays (top : loose : packed : later : turned : other)
                             , interrupted = unfinished top
                             , commits = Map.unionsWith together [held | (_, held, _) <- files']
                             , closed = foldMap (\(_, _, failures) -> failures) files'

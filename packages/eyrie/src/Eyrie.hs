@@ -115,6 +115,24 @@ module Eyrie
     , Rejection (..)
 
       -- * 端末の間でやり取りする
+    , greet
+    , respond
+    , receiveParcel
+    , Received (..)
+    , ShareFailure (..)
+    , Attachment (..)
+    , attach
+    , attachedTo
+    , Attachments (..)
+    , attest
+    , hear
+    , AttestFailure (..)
+    , Finding (..)
+    , WitnessFailure (..)
+    , compareWith
+    , Progressed (..)
+
+      -- ** その部品
     , summary
     , lackedBy
     , envelopesFor
@@ -151,6 +169,7 @@ where
 
 import Eyrie.Append
 import Eyrie.Application
+import Eyrie.Attach
 import Eyrie.Commit
 import Eyrie.Compose
 import Eyrie.Document
@@ -161,6 +180,7 @@ import Eyrie.Failure
 import Eyrie.Format.Body
 import Eyrie.Format.Commit hiding (Commit)
 import Eyrie.Format.Envelope
+import Eyrie.Format.Message
 import Eyrie.Format.Signature
 import Eyrie.History
 import Eyrie.Import
@@ -174,8 +194,10 @@ import Eyrie.Open
 import Eyrie.Pack
 import Eyrie.Record
 import Eyrie.Settle
+import Eyrie.Share
 import Eyrie.Store
 import Eyrie.Store.Local
+import Eyrie.Testify
 import Eyrie.Value
 import Eyrie.Weigh
 
