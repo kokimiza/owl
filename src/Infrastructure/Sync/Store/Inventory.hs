@@ -2,6 +2,7 @@
 module Infrastructure.Sync.Store.Inventory
     ( syncInventory
     , syncObjectBytes
+    , oversizedObjects
     , ownManifestBytes
     , receiveManifest
     , heldManifestBytes
@@ -13,7 +14,7 @@ module Infrastructure.Sync.Store.Inventory
 where
 
 import Control.Exception (IOException, try)
-import Control.Monad (unless, void)
+import Control.Monad (mfilter, unless, void)
 import Control.Monad.Except (ExceptT (..), runExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Data.ByteString (ByteString)
@@ -23,7 +24,7 @@ import Data.List (sort)
 import Data.Maybe (isJust)
 import Data.UUID.Types (UUID)
 import Data.Word (Word64)
-import System.Directory (doesDirectoryExist, doesFileExist, listDirectory)
+import System.Directory (doesDirectoryExist, doesFileExist, getFileSize, listDirectory)
 import System.FilePath (dropExtension, takeExtension, takeFileName)
 
 import Data.ByteString qualified as BS
@@ -47,8 +48,8 @@ import Infrastructure.Store.Manifest
     , saveCheckpoint
     , saveSeen
     )
-import Infrastructure.Store.Object (objectFiles, objectPath)
-import Infrastructure.Store.Pack (packedBytes, packedIds)
+import Infrastructure.Store.Object (maxObjectBytes, objectFiles, objectPath)
+import Infrastructure.Store.Pack (packedBytes, packedIds, packedSizes)
 import Infrastructure.Store.Tx (StoredBook (..), loadBook, storedManifestBytes)
 import Infrastructure.Sync.Store.Quarantine
 
@@ -80,16 +81,27 @@ syncInventory root = do
                         ]
 
 
--- | 転送のために暗号化オブジェクトのバイト列を読む（中身は解釈しない）。
+{- | 大きすぎて送れない正本のオブジェクト（@maxObjectBytes@ を超えるもの）。追記は作らせないが、上限を設ける前の記録には
+ありうる。
+-}
+oversizedObjects :: FilePath -> IO [UUID]
+oversizedObjects root = do
+    loose <- objectFiles root >>= traverse (\(i, file) -> (i,) . fromIntegral <$> getFileSize file)
+    packed <- packedSizes root
+    pure [i | (i, size) <- [(i, size) | (Just i, size) <- loose] <> packed, size > maxObjectBytes]
+
+
+-- | 転送のために暗号化オブジェクトのバイト列を読む（中身は解釈しない）。大きすぎて送れないものは、ないものとして答える。
 syncObjectBytes :: FilePath -> UUID -> IO (Maybe ByteString)
 syncObjectBytes root objectId = do
     let
         candidates = [objectPath root objectId, attestationPath root objectId]
     -- 読む間に Pack にまとめられてばらのファイルが消えたら、Pack から読む
     loose <- traverse (try @IOException . readStrict) candidates
-    case rights loose of
+    found <- case rights loose of
         bytes : _ -> pure (Just bytes)
         [] -> packedBytes root objectId
+    pure (mfilter ((<= maxObjectBytes) . BS.length) found)
 
 
 ownManifestBytes :: KeyStore -> FilePath -> UUID -> IO (Maybe (Word64, ByteString))

@@ -18,6 +18,7 @@ import Data.UUID.Types (UUID)
 import System.Directory (getModificationTime)
 
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 
 import Domain.Book (bookMembership)
 import Domain.Book.Merge (ConflictReport (..))
@@ -27,10 +28,12 @@ import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.OpenBook.Session (OpenBook (..), openBook)
 import Infrastructure.Store.Manifest (Manifest (..), loadManifest, manifestPath)
+import Infrastructure.Store.Tx (StoredBook (..), StoredTx (..), loadBook)
 import Infrastructure.Sync.Store
     ( Quarantined (..)
     , isWaiting
     , listQuarantine
+    , oversizedObjects
     , syncConflicts
     )
 import Query.SyncView (ManifestSummary (..), SyncCounts (..), estimateUnsynced)
@@ -75,6 +78,15 @@ syncCounts keys root peer = do
                             (isJust (membershipOrganization membership))
                             summaries
                 pure (exact, lower, catMaybes times)
+    oversized <- Set.fromList <$> oversizedObjects root
+    tooLarge <-
+        if Set.null oversized
+            then pure (Just [])
+            else
+                either
+                    (const Nothing)
+                    (\stored -> Just [tx | (tx, s) <- Map.toList (storedTxs stored), stxObject s `Set.member` oversized])
+                    <$> loadBook keys root peer
     let
         (conflict, tips) = case conflicts of
             Left _ -> (Nothing, 0)
@@ -93,6 +105,7 @@ syncCounts keys root peer = do
             , countsQuarantineTotal = length quarantined
             , countsConflict = conflict
             , countsConflictTips = tips
+            , countsTooLarge = tooLarge
             }
     where
         unId (Id u) = u

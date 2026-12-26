@@ -25,6 +25,7 @@ module Interface.Catalog.Cli.Sync.Process
     , quarantineCountsText
     , conflictYesText
     , conflictNoText
+    , tooLargeText
     , conflictUnknownText
     , countsUnknownText
     )
@@ -132,6 +133,11 @@ quarantineCountsText = \lang waiting total rejected -> quarantineCounts (localeO
 
 conflictYesText :: Language -> Int -> Text
 conflictYesText lang = conflictYes (localeOf lang)
+
+
+-- | 記録の ID の並び
+tooLargeText :: Language -> Text -> Text
+tooLargeText lang = tooLarge (localeOf lang)
 
 
 conflictNoText :: Language -> Text

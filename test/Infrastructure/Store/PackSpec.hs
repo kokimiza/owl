@@ -31,10 +31,10 @@ import Domain.Shared.Epoch (Epoch (..))
 import Infrastructure.Codec (encodeTxBody)
 import Infrastructure.Codec.Redactable (newSaltSeed)
 import Infrastructure.Store.Layout (readStrict)
-import Infrastructure.Store.Object (objectFiles, objectPath)
+import Infrastructure.Store.Object (maxObjectBytes, objectFiles, objectPath)
 import Infrastructure.Store.Pack
 import Infrastructure.Store.Tx
-import Infrastructure.Sync.Store (syncInventory, syncObjectBytes)
+import Infrastructure.Sync.Store (oversizedObjects, syncInventory, syncObjectBytes)
 import Support.AppFixtures (createRequest, purchaseContent)
 import Support.Fixtures (expectRight)
 import Support.History (History (..), closingHistory, commit, recording)
@@ -44,6 +44,18 @@ import Support.TempDir (withTempDir)
 
 spec :: Spec
 spec = describe "Infrastructure.Store.Pack" $ do
+    it
+        "FR-SYN-009 9.11.5 names the objects too large to send, packed or not, and answers that it has none to send"
+        $ withTempDir \root -> do
+            let
+                object n = UUID.fromWords64 0x0197000000007000 (0x8000000000000000 + n)
+                over = BS.replicate (maxObjectBytes + 1) 1
+            for_ [(1, over), (2, BS.replicate maxObjectBytes 1), (3, over)] \(n, bytes) ->
+                writeLoose (objectPath root (object n)) bytes
+            _ <- packLarge largeObject root [object 1]
+            sort <$> oversizedObjects root `shouldReturn` [object 1, object 3]
+            for_ [1, 3] \n -> (fmap BS.length <$> syncObjectBytes root (object n)) `shouldReturn` Nothing
+            (fmap BS.length <$> syncObjectBytes root (object 2)) `shouldReturn` Just maxObjectBytes
     describe "9.5.4 形式" $ do
         it "returns every object, byte for byte, in the order of the IDs" $ property $ forAll someObjects \objects ->
             fmap decoded (nonEmpty objects) === fmap (const (Right (sortOn fst objects))) (nonEmpty objects)

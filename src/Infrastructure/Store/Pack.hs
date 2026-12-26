@@ -21,6 +21,7 @@ module Infrastructure.Store.Pack
     , packPath
     , packFiles
     , packedIds
+    , packedSizes
     , packedBytes
     , packLoose
     , largeObject
@@ -178,6 +179,11 @@ readIndex file = withBinaryFile file ReadMode \h -> do
 -- | すべての Pack のオブジェクトの ID（中身は読まない）。
 packedIds :: FilePath -> IO [UUID]
 packedIds root = packFiles root >>= fmap concat . traverse (fmap Map.keys . readIndex)
+
+
+-- | すべての Pack のオブジェクトの ID と大きさ（中身は読まない）。
+packedSizes :: FilePath -> IO [(UUID, Int)]
+packedSizes root = packFiles root >>= fmap concat . traverse (fmap (Map.toList . Map.map snd) . readIndex)
 
 
 -- | Pack の中のオブジェクトのバイト列。その ID を持つ Pack がなければ 'Nothing'。

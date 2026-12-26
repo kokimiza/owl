@@ -30,8 +30,10 @@ where
 
 import Data.Text (Text)
 
+import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
+import Domain.Shared.Id (displayId)
 import Infrastructure.OpenBook (SyncFailure (..))
 import Interface.Catalog.Cli.Sync
 import Interface.Catalog.Language (Language)
@@ -90,6 +92,7 @@ countsClean = \case
             && countsConflictTips counts <= 1
             && countsQuarantineTotal counts == 0
             && countsUnsynced counts == Just 0
+            && countsTooLarge counts == Just []
 
 
 presentSyncCounts :: Language -> Maybe SyncCounts -> [Text]
@@ -105,6 +108,9 @@ presentSyncCounts lang = \case
             (countsQuarantineTotal counts - countsQuarantineWaiting counts)
         , conflictLine
         ]
+            <> [ tooLargeText lang (T.unwords (map displayId records))
+               | Just records@(_ : _) <- [countsTooLarge counts]
+               ]
         where
             unsyncedLine = case countsUnsynced counts of
                 Just count -> unsyncedExactText lang count

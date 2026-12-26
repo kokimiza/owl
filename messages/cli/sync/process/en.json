@@ -103,5 +103,11 @@
   },
   "countsUnknown": {
     "text": "Sync counts could not be checked."
+  },
+  "tooLarge": {
+    "$params": {
+      "records": "Text"
+    },
+    "text": "Too large to send to other devices: {records}. The other devices keep waiting for these records and the ones after them."
   }
 }

@@ -75,6 +75,8 @@ data SyncCounts = SyncCounts {
     , countsQuarantineTotal :: Int
     , countsConflict :: Maybe Bool
     , countsConflictTips :: Int
+    , countsTooLarge :: Maybe [Id 'KTx]
+    -- ^ 大きすぎて他の端末へ送れない記録（9.11.5）
     }
     deriving stock (Eq, Show)
 

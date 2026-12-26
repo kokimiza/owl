@@ -18,6 +18,7 @@ module Infrastructure.Sync.Store
     , discardQuarantine
     , syncInventory
     , syncObjectBytes
+    , oversizedObjects
     , manifestReply
     , receiveManifestReply
     , ownManifestBytes

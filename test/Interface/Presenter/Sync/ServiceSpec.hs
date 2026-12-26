@@ -10,7 +10,7 @@ import Test.Hspec
 import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
-import Domain.Shared.Id (Id (..))
+import Domain.Shared.Id (Id (..), Kind (KTx), displayId)
 import Infrastructure.OpenBook
     ( ConflictKind (..)
     , ConflictReport (..)
@@ -26,6 +26,7 @@ import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Interface.Presenter.Sync.Service
 import Query.NetworkPulse
 import Query.SyncView
+import Support.Fixtures (mkId)
 import Support.Store (testPeer)
 
 
@@ -36,7 +37,7 @@ view link = SyncView link (Just "127.0.0.1:4433") [testPeer] at at
 
 
 cleanCounts :: SyncCounts
-cleanCounts = SyncCounts Nothing (Just 0) 0 0 0 (Just False) 0
+cleanCounts = SyncCounts Nothing (Just 0) 0 0 0 (Just False) 0 (Just [])
 
 
 spec :: Spec
@@ -86,10 +87,19 @@ spec = describe "Presenter.Sync.Service" $ do
                     2
                     (Just True)
                     2
+                    (Just [mkId 7])
             shown = presentSyncReport Japanese (SyncReport False NoStatus) (Just counts)
         outcomeExit shown `shouldBe` 3
         text shown `shouldSatisfy` T.isInfixOf "2026-12-14T"
         text shown `shouldSatisfy` T.isInfixOf "owl sync conflicts"
+    it "FR-SYN-009 9.11.5 names a record too large to send, and does not call the sync clean" $ do
+        let
+            shown counts = presentSyncReport Japanese (SyncReport False NoStatus) (Just counts)
+            record = displayId (mkId 7 :: Id 'KTx)
+        outcomeExit (shown cleanCounts) `shouldBe` 0
+        for_ [Just [mkId 7], Nothing] \found ->
+            outcomeExit (shown cleanCounts {countsTooLarge = found}) `shouldBe` 3
+        text (shown cleanCounts {countsTooLarge = Just [mkId 7]}) `shouldSatisfy` T.isInfixOf record
     it "FR-DST-008 shows branch tips, recording devices and conflict kinds" $ do
         let
             tipA = Id testPeer

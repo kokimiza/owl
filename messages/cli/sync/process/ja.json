@@ -73,5 +73,11 @@
   },
   "countsUnknown": {
     "text": "同期の件数を確かめられませんでした。"
+  },
+  "tooLarge": {
+    "$params": {
+      "records": "Text"
+    },
+    "text": "大きすぎて他の端末へ送れない記録：{records}。他の端末は、これと、これより後の記録を受け取れません。"
   }
 }
