@@ -229,3 +229,17 @@ benchmark eyrie-fleet
     ghc-options:        -threaded -rtsopts "-with-rtsopts=-N8"
     build-depends:
         eyrie:testing
+
+-- 件数の多い記録を作り、別のプロセスで開いて、時間と使うメモリを測る（設計書 9.4）
+benchmark eyrie-opening
+    import:             shared
+    type:               exitcode-stdio-1.0
+    hs-source-dirs:     bench
+    main-is:            Opening.hs
+    ghc-options:        -threaded -rtsopts "-with-rtsopts=-T"
+    build-depends:
+        bytestring,
+        containers,
+        eyrie,
+        eyrie:testing,
+        text
