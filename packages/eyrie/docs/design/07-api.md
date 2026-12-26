@@ -11,6 +11,7 @@ data Application permission event state violation = Application
     , controlOf      :: event -> Maybe (Control permission)
     , reliesOn       :: Entry event -> Map Principal (Set permission)          -- 頼る主体（著者を含む）と、要る権限
     , erases         :: event -> Set ValueRef                                  -- 抹消の宣言
+    , digests        :: Digests                                                -- 読めるダイジェストの方式と、書くときの方式
     , checkSignature :: event -> SignedMessage -> Signature -> Checked         -- 登録したイベントの公開鍵で確かめる
     }
 ```
@@ -18,6 +19,8 @@ data Application permission event state violation = Application
 すべて純粋な関数で、どの入力にも値を返すこと（FR-EYR-065）。`step`には、3.7節の並べ替えの性質も求める。例外を投げたら、開くときは`CallbackThrew`、書くときは`CallbackRaised`を返し、何も書かない。ただし、状態の奥に遅延した例外までは捕まえられない。状態の欄は正格にする。
 
 `decodeEvent`は、抹消できる値を参照で受け取る。中身を渡さない理由は4.5節にある。イベントを書くときは、型の名前と版を付けた文書（`Draft`）を渡す。eyrieがそれを`decodeEvent`で読み直してから採否を決めるので、書いたものと読めるものが食い違わない。
+
+`digests`には`standardDigests`を渡す。中身は公開しないので、利用側が弱い方式を足すことはできない。試験だけが、二つ目の方式を足す。
 
 写しを速く読む形は、`copying :: Maybe (FastCodec permission event)`で渡す。なければ、写しを作らない（6.2節）。
 
