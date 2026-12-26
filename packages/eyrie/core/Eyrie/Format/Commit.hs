@@ -30,11 +30,13 @@ import Control.Monad (unless)
 import Control.Monad.Trans.State.Strict (StateT (..), runState, state)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
+import Data.ByteString.Short (ShortByteString)
 import Data.Foldable (toList, traverse_)
 import Data.Set (Set)
 import Data.Text (Text)
 
 import Data.ByteString qualified as BS
+import Data.ByteString.Short qualified as SBS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
@@ -207,17 +209,21 @@ verify secret check commit =
         <$ checkClaim secret check (claimOf commit)
 
 
--- | 確かめるのに要る欄だけ。本文を手放した後でも、確かめられる。
+{- | 確かめるのに要る欄だけ。本文を手放した後でも、確かめられる。
+
+署名は 'ShortByteString' で持つ。'ByteString' の中身は動かせない領域にあり、小さくても、周りの領域ごと引き留める。
+-}
 data Claim
     = MergeClaim !RecordName !Name !Several
-    | SignedClaim !CommitId !Signature
+    | SignedClaim !CommitId !Text !ShortByteString
     | Unsigned
 
 
 claimOf :: Commit standing -> Claim
 claimOf commit = case (bodyContent body, signatureOf commit) of
     (MergeBody parents, _) -> MergeClaim (bodyRecord body) (bodyName body) parents
-    (_, Just signature) -> SignedClaim (identityOf commit) signature
+    (_, Just signature) ->
+        SignedClaim (identityOf commit) (signatureScheme signature) (SBS.toShort (signatureBytes signature))
     (_, Nothing) -> Unsigned
     where
         body = bodyOf commit
@@ -228,10 +234,10 @@ checkClaim secret check = \case
     MergeClaim inRecord name parents ->
         unless (bodyName (mergeOf secret inRecord parents) == name) (Left NotThatMerge)
     Unsigned -> Left BadSignature
-    SignedClaim identity signature -> case check (messageOf (signatureScheme signature) identity) signature of
+    SignedClaim identity scheme bytes -> case check (messageOf scheme identity) (Signature scheme (SBS.fromShort bytes)) of
         Genuine -> Right ()
         Forged -> Left BadSignature
-        UnknownScheme -> Left (CannotCheck (signatureScheme signature))
+        UnknownScheme -> Left (CannotCheck scheme)
 
 
 -- | 番号で指した値を、ソルトごと除く。本文は変えないので、ダイジェストも署名も変わらない（FR-EYR-031）。

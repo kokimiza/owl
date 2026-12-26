@@ -25,7 +25,7 @@ module Eyrie.Format.Fields
     )
 where
 
-import Control.Monad (guard, unless)
+import Control.Monad (guard)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.State.Strict (StateT (..), state)
 import Data.Bifunctor (first)
@@ -119,8 +119,11 @@ commitIdDocument commit = object [("alg", Written method), ("value", Written (to
 
 aCommitId :: Methods -> Document r -> Either Unreadable CommitId
 aCommitId methods = record do
-    method <- field "alg" (fmap DigestName . aText)
-    unless (Map.member method methods) (lift (Left (Newer (DigestMethod method))))
+    written <- field "alg" (fmap DigestName . aText)
+    -- 読んだ名前ではなく、方式の表の名前を使う。識別子ごとに、同じ名前を持たずに済む
+    method <- case Map.lookupLE written methods of
+        Just (known, _) | known == written -> pure known
+        _ -> lift (Left (Newer (DigestMethod written)))
     field "value" (bytesOf (commitId method))
 
 
