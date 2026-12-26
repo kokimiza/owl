@@ -58,24 +58,35 @@ vouch
     -> Map CommitId (Sketch permission event)
     -> Vouched permission event
 vouch app rootKey before' all' =
-    report
-        ( go
-            (Map.keys (Map.filter Set.null parents))
-            parents
-            (Vouched Map.empty [] (enrolledBefore before') [])
-        )
+    report (go [] [one | one@(_, drawn) <- Map.toList all', all (isHere before') (restsOn drawn)] start)
     where
-        parents = Set.filter (not . isHere before') . restsOn <$> all'
-        children = Map.fromListWith (<>) [(p, [i]) | (i, ps) <- Map.toList parents, p <- Set.toList ps]
+        start = Vouched Map.empty [] (enrolledBefore before') []
 
-        go [] waiting' done = (waiting', done)
-        go (i : rest) waiting' done = case maybe (Right done) (accept i done) (Map.lookup i all') of
-            Left trouble -> go rest (Map.delete i waiting') done {refused = trouble : refused done}
-            Right more -> go (ready <> rest) left more
-            where
-                below = Map.findWithDefault [] i children
-                left = foldl' (flip (Map.adjust (Set.delete i))) (Map.delete i waiting') below
-                ready = [c | c <- below, any Set.null (Map.lookup c left)]
+        children =
+            Map.fromListWith
+                (<>)
+                [ (p, [one])
+                | one@(_, drawn) <- Map.toList all'
+                , p <- Set.toList (restsOn drawn)
+                , not (isHere before' p)
+                ]
+
+        -- 子は、最後の親を確かめ終えたときに、ちょうど一度だけ加わる
+        go turned [] done = (Map.fromList turned, done)
+        go turned ((i, drawn) : rest) done = case accept i done drawn of
+            Left trouble -> go ((i, trouble) : turned) rest done
+            Right more ->
+                go
+                    turned
+                    ( [ one
+                      | one@(_, child) <- Map.findWithDefault [] i children
+                      , all (isSettled more) (restsOn child)
+                      ]
+                        <> rest
+                    )
+                    more
+
+        isSettled done p = Map.member p (vouched done) || isHere before' p
 
         -- 署名を先に確かめる。知らない型を含むだけなら、書いた者は確かなので、分かる所だけを使う
         accept here done drawn = do
@@ -103,5 +114,11 @@ vouch app rootKey before' all' =
                 Orphaned here (Set.singleton (enrolledIn who))
             | otherwise = Misplaced here UnknownAuthor
 
-        report (waiting', done) =
-            done {refused = refused done <> [Orphaned i missing | (i, missing) <- Map.toList waiting']}
+        report (turned, done) =
+            done {
+                refused =
+                    Map.elems turned
+                        <> [ Orphaned i (Set.filter (not . isSettled done) (restsOn drawn))
+                           | (i, drawn) <- Map.toList (Map.difference (Map.difference all' (vouched done)) turned)
+                           ]
+                }
