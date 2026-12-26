@@ -12,6 +12,7 @@ module Passbooks
     , says
     , saysAs
     , deposits
+    , dismissing
     , note
     , answers
     , Answers
@@ -124,6 +125,19 @@ deposits n r =
         (\earlier i -> earlier >>= (`says` pure (banking (Deposit 0 0 i))) >>= outcome)
         (pure r)
         [1 .. n]
+
+
+-- | もう一つの端末を失効させ、新しい鍵を自分に渡す。
+dismissing :: Passbook -> NonEmpty (Typed Plain)
+dismissing r =
+    governing (Revoke (theDeputy r)) ""
+        :| [ governing
+                ( Entrust
+                    (expected "鍵の名前" (nameOfKey bookName (key 2)))
+                    (Set.singleton (Enrolled (theFounder r)))
+                )
+                ""
+           ]
 
 
 -- | メモを一つ書き、その値の所在を返す。

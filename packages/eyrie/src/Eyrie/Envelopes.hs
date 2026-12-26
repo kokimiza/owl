@@ -6,6 +6,7 @@ module Eyrie.Envelopes
     , keyRing
     , Opened (..)
     , openOne
+    , troubleIn
     , fresh
     )
 where
@@ -31,8 +32,8 @@ import Eyrie.Store
 envelopesIn :: Path -> ByteString -> ([ByteString], Maybe Unreadable)
 envelopesIn = \case
     Label -> const ([], Nothing)
-    CommitFile _ -> \bytes -> ([bytes], Nothing)
     PackFile _ -> readPack
+    _ -> \bytes -> ([bytes], Nothing)
 
 
 fileOf :: Path -> [ByteString] -> ByteString
@@ -56,23 +57,33 @@ keyRing from = do
 
 data Opened
     = Opened RecordKey (Commit Unverified)
-    | Shut Trouble
+    | -- | 壊れてはいない。鍵を持っていない
+      Locked KeyName
+    | Illegible Unreadable
 
 
-openOne :: KeyRing -> RecordName -> Path -> ByteString -> IO (Either KeyFailure Opened)
-openOne ring inRecord path envelope = case readHeader envelope of
-    Left reason -> shut (Unreadable path reason)
+openOne :: KeyRing -> RecordName -> ByteString -> IO (Either KeyFailure Opened)
+openOne ring inRecord envelope = case readHeader envelope of
+    Left reason -> shut (Illegible reason)
     Right header
-        | headerRecord header /= inRecord -> shut (Unreadable path OtherRecord)
+        | headerRecord header /= inRecord -> shut (Illegible OtherRecord)
         | otherwise ->
             ring (headerKey header) >>= \case
                 Left failure -> pure (Left failure)
-                Right Nothing -> shut (NoKey path (headerKey header))
+                Right Nothing -> shut (Locked (headerKey header))
                 Right (Just key) ->
                     pure
-                        (Right (either (Shut . Unreadable path) (Opened key) (openCommit methods key inRecord envelope)))
+                        (Right (either Illegible (Opened key) (openCommit methods key inRecord envelope)))
     where
-        shut = pure . Right . Shut
+        shut = pure . Right
+
+
+-- | そのファイルの中で、使えなかった理由。
+troubleIn :: Path -> Opened -> Maybe Trouble
+troubleIn path = \case
+    Opened _ _ -> Nothing
+    Locked name -> Just (NoKey path name)
+    Illegible reason -> Just (Unreadable path reason)
 
 
 -- | 暗号に使える乱数。長さが合うまで作り直す（合わないことはない）。

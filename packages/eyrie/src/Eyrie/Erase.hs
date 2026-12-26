@@ -106,7 +106,7 @@ eraseIn r ring w wanted path =
         without :: ByteString -> IO (Maybe CommitId, ByteString)
         without envelope
             | either (const False) ((`Set.member` targets) . headerName) (readHeader envelope) =
-                openOne ring (label r) path envelope >>= \case
+                openOne ring (label r) envelope >>= \case
                     Right (Opened key commit) -> do
                         let
                             here = identityOf commit

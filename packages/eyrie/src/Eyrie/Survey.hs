@@ -3,6 +3,7 @@ module Eyrie.Survey
     ( Survey (..)
     , survey
     , labelBytes
+    , needOf
     , Opening
     , OpenFailure (..)
     )
@@ -12,6 +13,7 @@ import Control.Monad.Trans.Except (ExceptT (..), throwE)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.Map.Strict (Map)
+import Data.Maybe (mapMaybe)
 import Data.Set (Set)
 import Data.Text (Text)
 
@@ -71,6 +73,8 @@ data Survey = Survey {
     -- ^ 前の書き手が、途中で止まった跡がある
     , closed :: [Trouble]
     , sizes :: Map Path Int
+    , undecided :: Map Path Held
+    -- ^ 足りない親は、直接の親のすべて。手元にあるものは、まだ除いていない
     }
 
 
@@ -84,6 +88,8 @@ survey ring at = go (5 :: Int)
             top <- listing Top
             loose <- listing Commits
             packed <- listing Packs
+            later <- listing Waiting
+            turned <- listing Refused
             let
                 paths = Set.toAscList (found loose <> found packed)
             if null paths then throwE NothingThere else pure ()
@@ -94,25 +100,32 @@ survey ring at = go (5 :: Int)
                 Nothing
                     | left > 0 -> go (left - 1)
                     | otherwise -> throwE KeepsMoving
-                Just files' ->
+                Just files' -> do
+                    pending <-
+                        traverse (\p -> (p,) <$> (get p >>= traverse (undecidedIn name))) (Set.toList (found later))
                     pure
                         Survey {
                             surveyed = name
                             , labelled = stored /= Nothing
-                            , otherFiles = foldMap strays [top, loose, packed]
+                            , otherFiles = foldMap strays [top, loose, packed, later, turned]
                             , interrupted = unfinished top
                             , commits = Map.unionsWith together [held | (_, held, _) <- files']
                             , closed = foldMap (\(_, _, failures) -> failures) files'
                             , sizes = Map.fromList (zip paths [size | (size, _, _) <- files'])
+                            , undecided = Map.fromList [(p, h) | (p, Just h) <- pending]
                             }
         listing = ExceptT . fmap (first StoreFailed) . list at
         get = ExceptT . fmap (first StoreFailed) . fetch at
         together a b = a {places = Map.union (places a) (places b)}
 
+        undecidedIn name bytes = do
+            opened <- ExceptT (first KeysFailed <$> openOne ring name bytes)
+            pure (uncurry Held (needOf opened) (BS.length bytes))
+
         one name path bytes = do
             let
                 (envelopes, cut) = envelopesIn path bytes
-            opened <- ExceptT (first KeysFailed . sequenceA <$> traverse (openOne ring name path) envelopes)
+            opened <- ExceptT (first KeysFailed . sequenceA <$> traverse (openOne ring name) envelopes)
             let
                 legible = [c | Opened _ c <- opened]
             pure
@@ -120,7 +133,7 @@ survey ring at = go (5 :: Int)
                 , Map.fromListWith
                     together
                     [(identityOf c, Gathered c (Map.singleton path (valuesHeld (bodyOf c)))) | c <- legible]
-                , [t | Shut t <- opened] <> foldMap (pure . Unreadable path) cut
+                , mapMaybe (troubleIn path) opened <> foldMap (pure . Unreadable path) cut
                 )
 
         -- 識別を失っていたら、封筒の見出しから決める（設計書 4.6）
@@ -129,6 +142,13 @@ survey ring at = go (5 :: Int)
             case Set.toList (Set.fromList [headerRecord h | Right h <- readHeader <$> concat headers]) of
                 [only] -> pure only
                 _ -> throwE Unlabelled
+
+
+needOf :: Opened -> (Maybe CommitId, Need)
+needOf = \case
+    Opened _ commit -> (Just (identityOf commit), Parents (parentsIn (bodyOf commit)))
+    Locked name -> (Nothing, Key name)
+    Illegible _ -> (Nothing, Upgrade)
 
 
 labelFormat :: Text

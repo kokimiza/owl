@@ -20,6 +20,7 @@ import PackSpec qualified
 import RecordSpec qualified
 import RecoverySpec qualified
 import StoreSpec qualified
+import StrangeSpec qualified
 import TamperSpec qualified
 import VectorSpec qualified
 import WitnessSpec qualified
@@ -48,6 +49,7 @@ main = do
                 *> StoreSpec.spec
                 *> RecordSpec.spec
                 *> ForeignSpec.spec
+                *> StrangeSpec.spec
                 *> PackSpec.spec
                 *> ErasureSpec.spec
                 *> RecoverySpec.spec

@@ -18,9 +18,11 @@ module Eyrie.Format.Commit
     , Rejection (..)
     , verify
     , withoutValues
+    , filledFrom
     )
 where
 
+import Control.Applicative ((<|>))
 import Control.Monad (unless)
 import Control.Monad.Trans.State.Strict (StateT (..), runState, state)
 import Data.Bifunctor (first)
@@ -216,3 +218,15 @@ withoutValues :: Set Int -> Commit standing -> Commit standing
 withoutValues erased commit = commit {bodyOf = fst (runState (traverse next (bodyOf commit)) 0)}
     where
         next value = state \n -> (if Set.member n erased then value {contents = Nothing} else value, n + 1)
+
+
+-- | 中身の足りない値を、同じコミットの別の写しから補う。違うコミットなら、何もしない。
+filledFrom :: Commit other -> Commit standing -> Commit standing
+filledFrom other commit
+    | identityOf other /= identityOf commit = commit
+    | otherwise =
+        commit {bodyOf = fst (runState (traverse next (bodyOf commit)) (toList (bodyOf other)))}
+    where
+        next value = state \case
+            another : rest -> (value {contents = contents value <|> contents another}, rest)
+            [] -> (value, [])

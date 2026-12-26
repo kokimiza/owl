@@ -106,7 +106,7 @@ append
     -> Draft
     -> IO (Either (AppendFailure permission violation) (Done (Record permission event state violation)))
 append r parent who signer draft = runExceptT do
-    unless (null (unusable r)) (throwE Unsound)
+    unless (null (troubles r)) (throwE Unsound)
     unless (Set.member parent (position r)) (throwE NotAHead)
     by <- referenceTo (enrolledIn who)
     from <- referenceTo parent
@@ -208,6 +208,8 @@ createRecord app keys at name self signer draft = runExceptT do
                 , enrolled = readyEnrolled ready
                 , files = Map.singleton path (BS.length (envelope ready))
                 , unusable = []
+                , unread = []
+                , waiting = Map.empty
                 , erasures = Set.empty
                 }
             (either (pure . LabelUnwritten) (const []) labelled)
@@ -259,7 +261,12 @@ prepared app keys inRecord rootKey known already signer body draft judge = do
     understood <- raised (either (Left . Unread) Right (interpret app here written))
     let
         mine =
-            Kept name (entry understood) (length written) (Map.singleton (CommitFile name) (valuesHeld written))
+            Kept
+                name
+                Nothing
+                (entry understood)
+                (length written)
+                (Map.singleton (CommitFile name) (valuesHeld written))
         enrolled' = Map.union (enrolments app understood) already
     progress <-
         raised case judge (footprint understood) (lookupEntry (Map.insert here mine known)) of

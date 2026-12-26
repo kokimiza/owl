@@ -25,6 +25,7 @@ library
     other-modules:
         Eyrie.Append
         Eyrie.Application
+        Eyrie.Appraise
         Eyrie.Envelopes
         Eyrie.Erase
         Eyrie.Interpret
@@ -140,6 +141,7 @@ test-suite eyrie-test
         ErasureSpec
         ExampleSpec
         ExchangeSpec
+        StrangeSpec
         ForeignSpec
         FormatSamples
         HistorySpec
@@ -149,6 +151,7 @@ test-suite eyrie-test
         OrderSpec
         PackSpec
         Passbooks
+        Placing
         RecordSpec
         RecoverySpec
         StoreSpec

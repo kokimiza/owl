@@ -12,7 +12,8 @@ import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
-import Eyrie.Application
+import Eyrie.Application hiding (aside)
+import Eyrie.Appraise
 import Eyrie.Commit
 import Eyrie.Envelopes
 import Eyrie.Erase
@@ -82,20 +83,23 @@ assemble app keys at read' = runExceptT do
         Just (one :| []) -> pure one
         Just several' -> throwE (SeveralRoots (foldMap (Set.singleton . fst) several'))
     let
-        checked = vouch app rootKey (commits read')
+        checked = vouch app rootKey nothingTrusted (commits read')
+        known = vouched checked
     (firstOne, rest) <- case reverse (footprints checked) of
         f : fs | identity f == rootId -> pure (f, fs)
         _ -> throwE (RootMissing (refused checked))
-    let
-        reading' = lookupEntry (vouched checked)
-    attempted <- lift . guarding . pure $ do
-        begun <- Judge.evaluate (ruling app) reading' firstOne
-        traverse (\e -> Judge.advance (ruling app) reading' rest e >>= \p -> pure $! worked p) begun
-    progress <- case attempted of
+    attempted <-
+        lift . guarding . pure $
+            appraise app known firstOne rest
+    appraised <- case attempted of
         Left CallbackFailed -> throwE CallbackThrew
         Right Nothing -> throwE Inconsistent
         Right (Just (Left defect)) -> throwE (RootRefused defect)
-        Right (Just (Right progress)) -> pure progress
+        Right (Just (Right appraised)) -> pure appraised
+    let
+        judged = Judge.evaluation (progress appraised)
+        out = Set.fromList (identity <$> leftOut appraised)
+        settled = Map.withoutKeys known out
     pure
         Record {
             application = app
@@ -104,17 +108,22 @@ assemble app keys at read' = runExceptT do
             , label = surveyed read'
             , rootOf = rootId
             , secret = rootKey
-            , calculated = Judge.evaluation progress
-            , kept = vouched checked
+            , calculated = judged
+            , kept = settled
             , enrolled = registered checked
             , files = sizes read'
             , unusable =
                 closed read'
                     <> refused checked
-                    <> [Misplaced i defect | (i, defect) <- Map.toList (Judge.refusedEntry progress)]
-            , erasures = declared app (Judge.evaluation progress) (vouched checked)
+                    <> [Misplaced i defect | (i, defect) <- Map.toList (Judge.refusedEntry (progress appraised))]
+            , unread = [(f, k) | f <- leftOut appraised, Just k <- [Map.lookup (identity f) known]]
+            , waiting = still settled <$> undecided read'
+            , erasures = declared app judged settled
             }
     where
+        still settled held = case need held of
+            Parents ps -> held {need = Parents (Set.filter (`Map.notMember` settled) ps)}
+            _ -> held
         roots =
             [ (i, rootKey)
             | (i, g) <- Map.toList (commits read')

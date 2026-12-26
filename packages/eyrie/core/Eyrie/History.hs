@@ -9,6 +9,8 @@ module Eyrie.History
     , Defect (..)
     , begin
     , insert
+    , fitting
+    , footprintsIn
     , size
     , numberOf
     , idOf
@@ -129,6 +131,19 @@ place footprint parents (History es ns ends)
             EnrolForOneUse _ -> True
             _ -> False
         announced = Set.unions (own : [entryAnnounced e | p <- parents, Just e <- [IntMap.lookup p es]])
+
+
+-- | 順に加える。親は子より先に並べる。加えられなかったものは、理由とともに返す。
+fitting
+    :: [Footprint permission] -> History permission -> (History permission, Map CommitId Defect)
+fitting footprints history = foldl' admit (history, Map.empty) footprints
+    where
+        admit (h, bad) f = either (\defect -> (h, Map.insert (identity f) defect bad)) (,bad) (insert f h)
+
+
+-- | 加えた順。
+footprintsIn :: History permission -> [Footprint permission]
+footprintsIn history = [Footprint (entryId e) (entryLineage e) | e <- IntMap.elems (entries history)]
 
 
 size :: History permission -> Int

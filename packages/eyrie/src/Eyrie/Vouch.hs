@@ -5,14 +5,18 @@
 module Eyrie.Vouch
     ( Gathered (..)
     , Vouched (..)
+    , Trusted (..)
+    , nothingTrusted
     , vouch
     )
 where
 
 import Control.Monad (when)
 import Data.Bifunctor (first)
+import Data.Foldable (traverse_)
 import Data.IntSet (IntSet)
 import Data.Map.Strict (Map)
+import Data.Maybe (isJust, isNothing)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -44,46 +48,76 @@ data Vouched permission event = Vouched {
     }
 
 
+-- | すでに確かめてあるもの。開くときは、何もない。
+data Trusted event = Trusted {
+    isHere :: CommitId -> Bool
+    , isStrange :: CommitId -> Bool
+    -- ^ 知らない型を含む
+    , enrolledBefore :: Map Principal event
+    }
+
+
+nothingTrusted :: Trusted event
+nothingTrusted = Trusted (const False) (const False) Map.empty
+
+
 vouch
     :: Application permission event state violation
     -> RootSecret
+    -> Trusted event
     -> Map CommitId Gathered
     -> Vouched permission event
-vouch app rootKey all' = report (go (Map.keys (Map.filter Set.null parents)) parents (Vouched Map.empty [] Map.empty []))
+vouch app rootKey before' all' =
+    report
+        ( go
+            (Map.keys (Map.filter Set.null parents))
+            parents
+            (Vouched Map.empty [] (enrolledBefore before') [])
+        )
     where
-        parents = parentsIn . bodyOf . gathered <$> all'
+        parents = Set.filter (not . isHere before') . parentsIn . bodyOf . gathered <$> all'
         children = Map.fromListWith (<>) [(p, [i]) | (i, ps) <- Map.toList parents, p <- Set.toList ps]
 
-        go [] waiting done = (waiting, done)
-        go (i : rest) waiting done = case maybe (Right done) (accept i done) (Map.lookup i all') of
-            Left trouble -> go rest (Map.delete i waiting) done {refused = trouble : refused done}
-            Right more -> go (ready <> rest) waiting' more
+        go [] waiting' done = (waiting', done)
+        go (i : rest) waiting' done = case maybe (Right done) (accept i done) (Map.lookup i all') of
+            Left trouble -> go rest (Map.delete i waiting') done {refused = trouble : refused done}
+            Right more -> go (ready <> rest) left more
             where
                 below = Map.findWithDefault [] i children
-                waiting' = foldl' (flip (Map.adjust (Set.delete i))) (Map.delete i waiting) below
-                ready = [c | c <- below, any Set.null (Map.lookup c waiting')]
+                left = foldl' (flip (Map.adjust (Set.delete i))) (Map.delete i waiting') below
+                ready = [c | c <- below, any Set.null (Map.lookup c left)]
 
+        -- 署名を先に確かめる。知らない型を含むだけなら、書いた者は確かなので、分かる所だけを使う
         accept here done (Gathered commit at) = do
-            understood <- first (NotUnderstood here) (interpret app here (bodyOf commit))
             let
-                registered' = Map.union (enrolments app understood) (registered done)
-                writtenBy = author <$> signedBy (lineage (footprint understood))
-                checking message signature =
-                    maybe
-                        Forged
-                        (\enrolling -> checkSignature app enrolling message signature)
-                        (writtenBy >>= (`Map.lookup` registered'))
-            when (any (`Map.notMember` registered') writtenBy) (Left (Misplaced here UnknownAuthor))
+                body = bodyOf commit
+                read' = interpret app here body
+                registered' = Map.union (either (const Map.empty) (enrolments app) read') (registered done)
+                enrolling = authorIn here body >>= (`Map.lookup` registered')
+                checking message signature = maybe Forged (\e -> checkSignature app e message signature) enrolling
+            when (isNothing enrolling) (traverse_ (Left . unknownAuthor here done) (authorIn here body))
             _ <- first (Rejected here) (verify rootKey checking commit)
+            (understood, strange') <- case read' of
+                Right understood -> Right (understood, Nothing)
+                Left unknown ->
+                    maybe (Left (NotUnderstood here unknown)) (\o -> Right (o, Just unknown)) (outline here body)
             pure
                 done {
                     vouched =
                         Map.insert
                             here
-                            (Kept (bodyName (bodyOf commit)) (entry understood) (length (bodyOf commit)) at)
+                            (Kept (bodyName body) strange' (entry understood) (length body) at)
                             (vouched done)
                     , footprints = footprint understood : footprints done
                     , registered = registered'
                     }
 
-        report (waiting, done) = done {refused = refused done <> [Orphaned i missing | (i, missing) <- Map.toList waiting]}
+        -- 知らない型の中に登録があったのかもしれない。偽りとは言わず、読めるようになるのを待つ
+        unknownAuthor here done who
+            | isStrange before' (enrolledIn who)
+                || any (isJust . strange) (Map.lookup (enrolledIn who) (vouched done)) =
+                Orphaned here (Set.singleton (enrolledIn who))
+            | otherwise = Misplaced here UnknownAuthor
+
+        report (waiting', done) =
+            done {refused = refused done <> [Orphaned i missing | (i, missing) <- Map.toList waiting']}

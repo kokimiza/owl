@@ -3,6 +3,8 @@ module Eyrie.Interpret
     ( Understood (..)
     , Unknown (..)
     , interpret
+    , outline
+    , authorIn
     , enrolments
     , valuesHeld
     , parentsIn
@@ -70,6 +72,34 @@ interpret app here body = case bodyContent (referring here body) of
         decoded =
             traverse (\t -> maybe (Left (Unknown (typeName t) (typeVersion t))) Right (decodeEvent app t))
                 . toList
+
+
+{- | 知らない型のイベントを含むコミットの、分かる所だけ。だれが、どこに書いたかだけを使う。イベントのないものとして採否を計算し、
+境界の外なら、中身を知らなくても除外できる。
+-}
+outline :: CommitId -> Body r -> Maybe (Understood permission event)
+outline here body = case bodyContent body of
+    EventsBody ((enrolling, _), event) (parent, _) _ _ ->
+        let
+            who = Principal enrolling event
+        in
+            Just
+                ( Understood
+                    (Footprint here (Events parent (Signed who (Map.singleton who Set.empty)) Map.empty))
+                    (Just (Entry who [] Null))
+                )
+    _ -> Nothing
+
+
+-- | 本文に書かれた著者。署名を確かめるまでは、名乗っているだけである。
+authorIn :: CommitId -> Body r -> Maybe Principal
+authorIn here body = case bodyContent body of
+    RootBody _ self _ _ -> Just (Principal here self)
+    EventsBody by _ _ _ -> Just (principal by)
+    MergeBody _ -> Nothing
+    ResolutionBody by _ _ _ _ -> Just (principal by)
+    where
+        principal ((enrolling, _), event) = Principal enrolling event
 
 
 -- | 抹消できる値を、本文に現れる順の番号で指す。

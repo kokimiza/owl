@@ -107,7 +107,7 @@ pack r = do
             ExceptT (fetch (store r) path) >>= \case
                 Nothing -> pure Nothing
                 Just envelope ->
-                    lift (openOne ring (label r) path envelope) >>= \case
+                    lift (openOne ring (label r) envelope) >>= \case
                         Right (Opened _ commit) | identityOf commit == i -> pure (Just (i, path, envelope))
                         _ -> pure Nothing
 

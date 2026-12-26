@@ -2,6 +2,8 @@
 module Eyrie.Record
     ( Record (..)
     , Kept (..)
+    , Held (..)
+    , Need (..)
     , Trouble (..)
     , Done (..)
     , Warning (..)
@@ -66,6 +68,10 @@ data Record permission event state violation = Record {
     , files :: Map Path Int
     -- ^ 開いたときと、その後に自分が書いたファイルの大きさ。これにないものは、ほかの書き手のもの
     , unusable :: [Trouble]
+    -- ^ ファイルの破損など。'unread' の分は含まない
+    , unread :: [(Footprint permission, Kept event)]
+    -- ^ 署名は正しいが、知らない型を含むので採否を決められないものと、その子孫。親が先
+    , waiting :: Map Path Held
     , erasures :: Set ValueRef
     -- ^ 採用された、抹消の宣言
     }
@@ -73,11 +79,30 @@ data Record permission event state violation = Record {
 
 data Kept event = Kept {
     named :: Name
+    , strange :: Maybe Unknown
+    -- ^ 利用側が知らない型を含む。採用されていれば、履歴に入れたまま使うことはない
     , told :: Maybe (Entry event)
     , valueCount :: Int
     , copies :: Map Path IntSet
     -- ^ 置いてあるファイルと、そこに中身がある値の番号
     }
+
+
+-- | 届いたが、まだ確かめられないもの。
+data Held = Held {
+    heldAs :: Maybe CommitId
+    , need :: Need
+    , heldSize :: Int
+    }
+
+
+data Need
+    = -- | 足りない親。すべて届いたら、確かめる
+      Parents (Set CommitId)
+    | Key KeyName
+    | -- | 新しい版のeyrieか利用側が要る。開き直したときに試す
+      Upgrade
+    deriving stock (Eq, Show)
 
 
 -- | 使えなかったもの。一つでもあれば、読めても書けない（FR-EYR-101）。
@@ -156,7 +181,16 @@ verdictsOf = judgements . calculated
 
 
 troubles :: Record permission event state violation -> [Trouble]
-troubles = unusable
+troubles r =
+    unusable r
+        <> [ maybe (Orphaned i missing) (NotUnderstood i) (strange k)
+           | (f, k) <- unread r
+           , let
+                i = identity f
+                missing = Set.filter (`Set.member` out) (Set.fromList (parentsOf (lineage f)))
+           ]
+    where
+        out = Set.fromList [identity f | (f, _) <- unread r]
 
 
 lookupEntry :: Map CommitId (Kept event) -> CommitId -> Maybe (Entry event)
@@ -164,7 +198,7 @@ lookupEntry known i = Map.lookup i known >>= told
 
 
 entryOf :: Record permission event state violation -> CommitId -> Maybe (Entry event)
-entryOf = lookupEntry . kept
+entryOf r i = Map.lookup i (kept r) >>= \k -> if strange k == Nothing then told k else Nothing
 
 
 -- | 採用されたコミットの宣言だけを数える。

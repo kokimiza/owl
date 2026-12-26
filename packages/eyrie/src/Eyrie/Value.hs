@@ -67,7 +67,7 @@ readValue r ref
                     , Right header <- [readHeader envelope]
                     , headerName header == named k
                     ]
-            opened <- traverse (ExceptT . fmap (first ValueLocked) . openOne ring (label r) path) mine
+            opened <- traverse (ExceptT . fmap (first ValueLocked) . openOne ring (label r)) mine
             pure
                 ( catMaybes
                     [ snd <$> contents value

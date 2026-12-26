@@ -124,8 +124,7 @@ advance rules fetching footprints old = do
     (new, changed) <- judgeFrom rules fetching (larger, old)
     pure (Progress new refused changed)
     where
-        (larger, refused) = foldl' admit (history old, Map.empty) footprints
-        admit (h, bad) f = either (\defect -> (h, Map.insert (identity f) defect bad)) (,bad) (insert f h)
+        (larger, refused) = fitting footprints (history old)
 
 
 judgementOf

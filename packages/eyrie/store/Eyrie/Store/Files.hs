@@ -69,7 +69,12 @@ storeOn files root =
                 , folder /= Top || n `notElem` ours
                 ]
                 left
-        ours = [lockName, scratch, folderName Commits, folderName Packs]
+        ours = lockName : scratch : map folderName holding
+
+
+-- | 'Top' のほかの、eyrie が作るフォルダ。
+holding :: [Folder]
+holding = filter (/= Top) [minBound .. maxBound]
 
 
 place :: FilePath -> Path -> FilePath
@@ -109,8 +114,6 @@ prepareFolders files root = do
     traverse_ (unlink files . ((root </> scratch) </>)) left
     held <- traverse (namesIn files . folderAt root) holding
     when (all null held) (traverse_ (syncFolder files) [root, takeDirectory root])
-    where
-        holding = [Commits, Packs]
 
 
 writerOn :: Files -> FilePath -> Writer

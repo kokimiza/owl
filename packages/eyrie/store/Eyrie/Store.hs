@@ -75,7 +75,14 @@ data StoreFailure
     deriving stock (Eq, Show)
 
 
-data Folder = Top | Commits | Packs
+data Folder
+    = Top
+    | Commits
+    | Packs
+    | -- | 届いたが、まだ確かめられないもの
+      Waiting
+    | -- | 届いたが、壊れているか、偽りのもの
+      Refused
     deriving stock (Bounded, Enum, Eq, Ord, Show)
 
 
@@ -85,6 +92,8 @@ data Path
       Label
     | CommitFile Name
     | PackFile Name
+    | WaitingFile Name
+    | RefusedFile Name
     deriving stock (Eq, Ord, Show)
 
 
@@ -93,6 +102,8 @@ folderName = \case
     Top -> ""
     Commits -> "commits"
     Packs -> "packs"
+    Waiting -> "waiting"
+    Refused -> "refused"
 
 
 -- | 置くフォルダと、その中の名前。
@@ -101,6 +112,8 @@ pathWithin = \case
     Label -> (Top, "record.json")
     CommitFile name -> (Commits, hex name)
     PackFile name -> (Packs, hex name)
+    WaitingFile name -> (Waiting, hex name)
+    RefusedFile name -> (Refused, hex name)
     where
         hex = T.unpack . toHex . nameBytes
 
@@ -112,5 +125,7 @@ pathNamed folder text = case folder of
     Top -> Nothing
     Commits -> CommitFile <$> name
     Packs -> PackFile <$> name
+    Waiting -> WaitingFile <$> name
+    Refused -> RefusedFile <$> name
     where
         name = fromHex (T.pack text) >>= mkName
