@@ -174,7 +174,7 @@ data BookState = BookState
 | `ReportVersionView` | どの報告版を誰に交付し、何が修正されたか | 承認・交付・修正の経緯、期間別影響額（6.17.7〜6.17.8） | FR-RPT-019〜027 |
 | `ComplianceView` | この証憑は保存義務を満たしているか | 保存義務・実施した措置・所在と最終確認日時・満たした／満たしていない要件・規則の版と確認状態 | FR-PRS-*, FR-ETX-* |
 | `RetentionView` | いつまで保存する必要があるか | 起算日・期限・根拠の規則・複数の義務のうち最長のもの | FR-RET-* |
-| `EvidenceSearchView` | 取引年月日・金額・取引先で探す | 確認済みの記載事項、索引の鮮度 | FR-ETX-003, NFR-PRF-008 |
+| `EvidenceSearchView` | 取引年月日・金額・取引先で探す | 確認済みの記載事項 | FR-ETX-003, NFR-PRF-008 |
 | `LocationView` | 原本はどこにあり、いつ確認したか | 所在ごとの状態と確認時刻、保管者、検証の記録 | FR-STG-* |
 | `TaxpayerView` | この課税期間の納税者の属性と計算方式は何か | 課税期間の属性・計算方式・適用可否の評価と規則 | FR-TXP-* |
 | `OfficeView` / `AccountMasterView` | 拠点と、会計要素別に並べた科目・補助科目は何か | 識別子・現在値・変更履歴。科目は表示区分・コード順 | FR-MST-001〜003 |

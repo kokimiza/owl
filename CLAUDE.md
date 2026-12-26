@@ -69,7 +69,7 @@
 - 層の依存の向き（Domain は外側の層と IO を、Application・Query は Interface・Infrastructure と IO を import しない。`Application.Command` は `Query` を import しない。Interface は `Infrastructure.OpenBook` だけ。Infrastructure は Interface を import しない）は `test/LayerSpec.hs` で検査する。画面の選択状態のように Query の入力になる型は Query 側に置き、Interface から import する。
 - Command も Query も入口（ハンドラ）は Domain の外にある。ただし **Command 側の業務判断はドメイン層だけが担う**。ハンドラは受け取った状態でリクエストを解決し、ドメインの判断を一つの Tx にまとめて返すだけで、業務規則も IO も持たない。
 - **永続化は Functional Core, Imperative Shell で分ける。** Domain・Application・Query は永続化を知らず、状態を引数で受け取って結果を値で返す。リポジトリ・DAO にあたる型クラスや関数のレコードを内側の層に置かない（実装が一つのものに抽象を作らない。設計書 3.2）。読込と追記は外殻 `Infrastructure.OpenBook` が一度ずつ行い、保存データへのアクセスは `Infrastructure.Store.*` だけが行う。プレゼンテーション層が使ってよい Infrastructure は `OpenBook` だけで、`Store.*` を直接 import しない。実装が複数あるもの（Storage Provider のアダプタ）だけを関数のレコードにする。
-- Domain は IO・例外・ファイル・ネットワーク・プロセス・時計・乱数・SQLite・Git を持たない。必要な値は引数で受け取る。Domain は Application・Query・Interface・Infrastructure を import しない。
+- Domain は IO・例外・ファイル・ネットワーク・プロセス・時計・乱数・Git を持たない。必要な値は引数で受け取る。Domain は Application・Query・Interface・Infrastructure を import しない。
 - 正本は追記のみのドメインイベント列（Event Sourcing）。`decide :: … -> Command -> State -> Either [Error] [Event]` で検証し、`applyEvent` は検証せず状態に反映するだけ（全域関数）。
 - 残高・未消込残高・会計グラフは保存せず導出する。
 - ドメインイベント（`JournalPosted` などシステム内の状態変化）と、経済的事実（`BusinessEvent`：現実世界で起きた事実）は別の概念として扱う。
@@ -86,7 +86,7 @@
 - **法定保存は標準機能。** 保存義務・実施した保存措置・ファイルの所在の確認を混同しない。保存先があること、ハッシュが一致すること、同期が終わったこと、過去に確認できたことだけでは、法令に適合したと判定しない。判断できない条件があれば `NeedsReview` とする。法令の規則は版付きの不変なデータとして持ち、if 文に固定値で埋め込まない。過去の判定を現在の規則で黙って再評価しない。
 - 電子取引データは紙への出力だけで代わりにしない。検索要件の免除は、適用の経路（基準期間の売上高・整理した書面・ダウンロードの求めへの対応など）とその根拠を判定して記録する。OWL に出力機能があることだけでは免除が成立したとしない。ハッシュの一致や追記型のログだけで、真実性の要件を満たしたとしない（採用した改ざん防止の措置と業務の運用を合わせて評価する）。
 - 保存期間は登録日からの固定年数で計算しない。起算日と期間は、書類の区分・申告の種類・課税期間・仕入税額控除との関係などから規則で決め、複数の保存義務があれば最も長いものを考慮する。期限を過ぎても自動で削除せず、削除の前に保存義務を評価し直す。
-- 検索用 Index（法定検索の SQLite と、探索検索の shittaka）・検証の証明のキャッシュ・記録の写し・スナップショットは派生データとし、Canonical Store から再構築できるようにする。探索検索の結果とスコアを法定保存の評価に使わない。
+- 探索検索の索引（shittaka）・検証の証明のキャッシュ・記録の写し・スナップショットは派生データとし、Canonical Store から再構築できるようにする。探索検索の結果とスコアを法定保存の評価に使わない。法定検索は索引を持たず、開いた帳簿の状態を全件調べる。
 - セキュリティ上重要な処理を、黙って弱い方式に切り替えない。署名の検証に失敗したら拒否し、暗号化に失敗したら保存しない。認証情報・秘密鍵を Tx・Manifest・Git・ログ・IPC・平文の設定ファイルに書かない。ログに平文の摘要・取引先・金額・証憑の本文を出さない。
 - 設計上の優先順位は Security > Performance > Reliability > Convenience。ただし、セキュリティを理由に操作性を不必要に損なわない。性能を理由に、法定保存の要件・データの完全性・会計上の不変条件を緩めない。
 

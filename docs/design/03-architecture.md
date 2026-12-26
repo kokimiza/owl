@@ -43,7 +43,7 @@ shittaka（Rust）    探索・類似検索（Qdrant Edge）。Haskell が作る
 依存規則：
 
 - Command と Query の入口（ハンドラ）はどちらも Domain の外にある。Command 側の業務判断はドメイン層だけが担う。ハンドラは受け取った状態でリクエストを解決し、ドメインの判断を一つの Tx（イベント列と新しい状態）にまとめて返すだけで、業務規則も IO も持たない。
-- Domain は他のどの層も import しない。IO・例外・ファイル・ネットワーク・プロセス・時計・乱数・SQLite・外部ツールを持たない。必要な値（現在時刻、生成した ID、法令の規則、保存先の確認結果）は引数で受け取る。
+- Domain は他のどの層も import しない。IO・例外・ファイル・ネットワーク・プロセス・時計・乱数・外部ツールを持たない。必要な値（現在時刻、生成した ID、法令の規則、保存先の確認結果）は引数で受け取る。
 - 書き込み側は読み取りモデルに依存しない。読み取りモデルは書き込み側のイベントにだけ依存する。
 - Infrastructure は Domain の型（イベント・識別子）を符号化・復号するために Domain を参照する。
 - Interface は Application と Query を呼び、結果を表示に変換する。Infrastructure のうち Interface が使うのは IO の外殻 `Infrastructure.OpenBook` だけで、保存データへのアクセス（`Store.*`）を直接使わない。
@@ -183,7 +183,6 @@ NFR-MNT-006 に従い、以下に限定する。Haskell 側はネットワーク
 | entropy | UUIDv7 の乱数部・nonce | Infrastructure |
 | directory, filepath, process | ファイル操作、プロセス（hushway・shittaka の起動） | Infrastructure |
 | unix・network（POSIX）／Win32（Windows） | ディスクへの同期、IPC（Unix Domain Socket／Named Pipe）と接続元の確認、OS の資格情報ストア、S3 互換の保存先への HTTP（POSIX だけ） | Infrastructure |
-| `direct-sqlite`（メモリ上の DB を直列化して全体を暗号化） | 検索用の索引（9.13.2） | Infrastructure |
 | toml-parser | TOML の読込（DEC-004）・法令の規則のデータ | Infrastructure |
 | cassava | CSV の字句解析 | Infrastructure |
 | qrcode-core | 復旧用の情報の QR コード | Infrastructure |

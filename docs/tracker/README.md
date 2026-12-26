@@ -97,7 +97,7 @@
 | --- | --- | --- | --- | --- | --- |
 | T4-01 | ローカルの Storage Provider（9.12） | 完了 | `Infrastructure.Storage.Local`、`owl storage add`（`local`・`external`）と `owl storage list`。保存先の識別、操作の可否、未対応時の拒否（ST2） | — | NAS・S3 は P1 |
 | T4-02 | 原本の取込と検証 | 完了 | `owl evidence add --electronic`・`storage verify`。原本のディスクへの同期・再読込、暗号化した所在、存在・読取・ハッシュと観測日時。未参照原本の検出と再利用（CHK-STG-03） | — | [操作例と原本の扱い](../design/09-persistence/12-storage-provider.md#9124-ローカルでの操作例)。統合テストは `test/Infrastructure/OriginalsSpec.hs` |
-| T4-03 | 暗号化した検索用の索引（9.13） | 完了 | `Infrastructure.Store.SearchIndex`。メモリ上の SQLite 全体を認証付き暗号化。末端の照合・差分更新、破損時の再構築、`owl cache rebuild` | — | — |
+| T4-03 | 証憑の検索の速さ（9.13.2） | 完了 | 開いた帳簿の状態を全件調べる（`Query.EvidenceSearch.searchEvidence`）。証憑 10,000 件で 0.004 秒以内。以前の暗号化した SQLite の索引と `owl cache rebuild` は、測って遅いと分かったのでやめた（12.4） | — | — |
 | T4-04 | 電子取引データの検索 | 完了 | `Query.EvidenceSearch`・`owl evidence search`。確認済みの取引年月日・金額の範囲と取引先の複合条件、運用の申告・記録済みの評価と根拠の表示（AC-078） | — | — |
 | T4-05 | 最小限の税務調査向けの出力 | 完了 | `Query.Compliance.InspectionExport`・`owl compliance export`。期間指定、出力前確認、原本・CSV・書面用一覧、再読込照合、失敗理由、`InspectionExported` と照合成功時の保存措置（AC-079） | — | 完全な出力は P1 |
 
@@ -289,7 +289,7 @@
 
 ## Phase 21：探索・類似検索 shittaka（一部）
 
-要件定義 8.31・DEC-041。SQLite の法定検索とは併存させ、置き換えない。P0 より先に完成させる対象にはしない。
+要件定義 8.31・DEC-041。法定検索とは併存させ、置き換えない。P0 より先に完成させる対象にはしない。
 
 | ID | 項目 | 状態 | 完了範囲 | 残り・未検証 | 関連・備考 |
 | --- | --- | --- | --- | --- | --- |

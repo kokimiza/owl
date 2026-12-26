@@ -54,7 +54,6 @@ owl evidence add invoice.pdf --electronic --date 2026-04-01 --amount 12800 --cou
 owl storage list
 owl storage verify
 owl evidence search --from 2026-04-01 --to 2026-04-30 --min 10000 --max 20000 --counterparty サンプル
-owl cache rebuild
 owl compliance export --from 2026-04-01 --to 2026-04-30 --out inspection-april
 ```
 
