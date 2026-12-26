@@ -27,7 +27,7 @@ data AuthoredTx = AuthoredTx {
     , authoredBy :: PeerId
     -- ^ 書いて署名した端末
     , authoredEpoch :: Epoch
-    -- ^ 書いた端末が名乗る Epoch。端末が選べる値で、それだけでは時期の証拠にならない
+    -- ^ 書いた端末が名乗る Epoch。祖先の Epoch でなければ断るが、古い祖先は選べるので、時期の証拠にはならない
     , authoredEvents :: [DomainEvent]
     }
     deriving stock (Eq, Show)
@@ -41,6 +41,8 @@ authoredId = txId . authoredHeader
 data AuthorRefusal
     = -- | まだ知らない Epoch。Membership の変更が後から届くことがある
       EpochNotReached
+    | -- | 祖先が知っている構成員の変更より前の Epoch を名乗る。正しい端末は、祖先の Epoch をそのまま書く
+      EpochOutdated
     | -- | その Epoch に有効な構成員でない
       NotAMember
     | -- | 構成員だが、この記録の権限がない
@@ -61,11 +63,19 @@ judgeAuthor membership peer epoch
 judgeAuthorship :: MembershipState -> AuthoredTx -> Either AuthorRefusal ()
 judgeAuthorship membership tx = case txLink (authoredHeader tx) of
     Merges _ _ -> Right ()
-    _ | isRecovery tx -> unless (authoredEpoch tx <= membershipEpoch membership) (Left EpochNotReached)
+    _
+        | isRecovery tx ->
+            unless (authoredEpoch tx <= membershipEpoch membership) (Left EpochNotReached) *> namesItsOwn
     _ -> do
         judgeAuthor membership (authoredBy tx) (authoredEpoch tx)
+        namesItsOwn
         unless (null (membershipOrganization membership) || isPermitted) (Left NotPermitted)
     where
+        -- 古い Epoch を名乗れると、知っている失効や引き下げの前の権限で書ける
+        namesItsOwn =
+            unless
+                (null (membershipOrganization membership) || authoredEpoch tx == membershipEpoch membership)
+                (Left EpochOutdated)
         isPermitted = all isHeld (requiredPermissions tx)
         isHeld permission = hasPermissionAt (authoredBy tx) permission (authoredEpoch tx) membership
 
@@ -110,16 +120,20 @@ requiredPermissions tx =
             _ -> False
 
 
-{- | Membership の変更を、書いた端末が行えるか（FR-MEM-005）。変更は、その Tx の Epoch で ManageMembership を持っていた端末の
-署名でなければならない。組織の作成は最初の Tx にだけ現れ、復旧は Organization Root 鍵の署名で示す。
+{- | Membership の変更を、書いた端末が行えるか（FR-MEM-005）。変更は、祖先の Epoch で ManageMembership を持つ端末の
+署名でなければならない。鍵の版は一つずつ進める（飛ばせると、版を使い切らせられる）。
+組織の作成は最初の Tx にだけ現れ、復旧は Organization Root 鍵の署名で示す。
 -}
 isMembershipAuthorized :: MembershipState -> AuthoredTx -> Bool
 isMembershipAuthorized membership tx = and [isAuthorized event | MembershipEvent event <- authoredEvents tx]
     where
         epoch = authoredEpoch tx
-        isReached = epoch <= membershipEpoch membership
+        isManager =
+            epoch == membershipEpoch membership
+                && hasPermissionAt (authoredBy tx) ManageMembership epoch membership
         isAuthorized = \case
             OrganizationCreated {} -> null (membershipOrganization membership)
             OwnerRecovered peer signing exchange signature ->
                 verifyOwnerRecovery membership peer signing exchange signature
-            _ -> isReached && hasPermissionAt (authoredBy tx) ManageMembership epoch membership
+            DataKeyRotated version -> isManager && version == membershipDataKeyVersion membership + 1
+            _ -> isManager

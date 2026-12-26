@@ -2,12 +2,10 @@
 module Domain.Book.AdmissionSpec (spec) where
 
 import Crypto.Error (CryptoFailable (..))
-import Data.Foldable (for_, toList)
+import Data.Foldable (for_)
 import Data.List (permutations)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (listToMaybe)
-import Data.Text (Text)
-import Data.Word (Word64)
 import Test.Hspec
 
 import Crypto.PubKey.Ed25519 qualified as Ed
@@ -15,13 +13,7 @@ import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
-import Data.Text qualified as T
 
-import Application.Command.Book.CreateBook (createBook)
-import Application.Command.Env (Committed (..))
-import Application.Command.Fact.RecordFact (recordFact)
-import Application.Port.Fact.RecordFact
-import Application.Port.Resolve.Input (FactContentRequest (..))
 import Domain.Actor.RecordedEvents (ActorRefusal (..))
 import Domain.Book hiding (createBook)
 import Domain.Book.Admission
@@ -29,94 +21,18 @@ import Domain.Book.AuthoredTx (AuthorRefusal (..), AuthoredTx (..))
 import Domain.Book.Merge
 import Domain.Book.Merge.Identity (mergeEpoch, mergePeer)
 import Domain.Event (DomainEvent (..))
-import Domain.Fact (InitialFactStatus (..))
 import Domain.Membership
-    ( MemberRole (..)
-    , MembershipEvent (..)
-    , PeerId
+    ( MembershipEvent (..)
     , mkMemberExchangeKey
     , mkMemberSigningKey
     , ownerRecoveryMessage
     )
 import Domain.Redaction (RedactedValue (..), RedactionBasis (..), RedactionEvent (..))
-import Domain.Shared.Digest (TxDigest, sha256Text)
+import Domain.Shared.Digest (sha256Text)
 import Domain.Shared.Epoch (Epoch (..))
-import Domain.Shared.Id (Id, Kind (KTx))
-import Support.AppFixtures (createRequest, dummyPeer, purchaseContent)
+import Support.Admission
+import Support.AppFixtures (dummyPeer)
 import Support.Fixtures (assured, day, expectJust, mkId, why)
-import Support.History
-
-
-type Entry = (TxHeader, [DomainEvent])
-
-
-digestOf :: Id 'KTx -> TxDigest
-digestOf = sha256Text . T.show
-
-
-received :: Entry -> ReceivedTx
-received (header, events) =
-    ReceivedTx {
-        receivedAuthored = AuthoredTx header (Set.fromList parents) dummyPeer (Epoch 1) events
-        , receivedDigest = digestOf (txId header)
-        , receivedParents = Map.fromList [(p, digestOf p) | p <- parents]
-        , receivedErased = Set.empty
-        }
-    where
-        parents = txParents (txLink header)
-
-
--- | 本人確認はすべて通るものとして判断する。
-admitted :: [Entry] -> [ReceivedTx] -> [(Id 'KTx, Either AdmissionRefusal Admission)]
-admitted = admittedBy (\_ _ -> Right ())
-
-
-admittedBy
-    :: (BookState -> Id 'KTx -> Either ActorRefusal ())
-    -> [Entry]
-    -> [ReceivedTx]
-    -> [(Id 'KTx, Either AdmissionRefusal Admission)]
-admittedBy checkActor canonical txs =
-    [ (i, verdict)
-    | (i, _, verdict) <-
-        admitReceived
-            checkActor
-            (Map.fromList [(txId h, received e) | e@(h, _) <- canonical])
-            [(txId (authoredHeader (receivedAuthored tx)), tx) | tx <- txs]
-    ]
-
-
-factAfter :: Word64 -> Text -> BookState -> IO (Entry, BookState)
-factAfter seed description state =
-    either (fail . show) (pure . result) (recordFact (historyEnv seed) state request)
-    where
-        result c = ((committedTx c, toList (committedEvents c)), committedState c)
-        request = RecordFactRequest Nothing purchaseContent {fcDescription = description} AsConfirmed "手入力"
-
-
--- | 帳簿の作成と、その後に続く二つの Tx、作成の直後から分かれた Tx。
-data Books = Books {
-    created :: Entry
-    , second :: Entry
-    , third :: Entry
-    , branch :: Entry
-    }
-
-
-books :: IO Books
-books = do
-    h <- recording \r -> () <$ commit r "create book" \e s -> createBook e s createRequest
-    entry <- case map (fmap toList) (historyTxs h) of
-        [one] -> pure one
-        other -> fail ("expected one Tx, got " <> show (length other))
-    (a, afterA) <- factAfter 301 "A" (historyState h)
-    (b, _) <- factAfter 302 "B" afterA
-    (c, _) <- factAfter 303 "C" (historyState h)
-    pure (Books entry a b c)
-
-
-idOf :: Entry -> Id 'KTx
-idOf = txId . fst
 
 
 spec :: Spec
@@ -209,179 +125,6 @@ spec = describe "FR-DST-004 9.11.6 受け取った Tx の受け入れ" $ do
             verdict newcomer (Epoch 1) (recovery : events) `shouldBe` [Left (AuthorRefused NotAMember)]
             verdict newcomer (Epoch 1) [recovery, recovery] `shouldBe` [Left (AuthorRefused NotAMember)]
             verdict (mkId 72) (Epoch 1) [recovery] `shouldBe` [Left (AuthorRefused NotAMember)]
-    describe "FR-MEM-003 並行する構成員の変更" $ do
-        let
-            second' = mkId 71 :: PeerId
-            third' = mkId 72 :: PeerId
-            joining = mkId 73 :: PeerId
-            key make n = assured (make (BS.replicate 32 n))
-            adding n peer =
-                MembershipEvent
-                    ( PeerAdded
-                        (mkId (9000 + fromIntegral n))
-                        peer
-                        (key mkMemberSigningKey n)
-                        (key mkMemberExchangeKey n)
-                        Owner
-                    )
-            entry b n parent events = ((fst (second b)) {txId = mkId n, txLink = Follows parent}, events)
-            by author epoch e =
-                (received e) {
-                    receivedAuthored =
-                        (receivedAuthored (received e)) {authoredBy = author, authoredEpoch = Epoch epoch}
-                    }
-            revoking peer = [MembershipEvent (PeerRevoked peer why), MembershipEvent (DataKeyRotated 2)]
-            -- 帳簿の作成の後に、Owner の端末を二台足す（Epoch 3）
-            joined b = (entry b 501 (idOf (created b)) [adding 21 second'], entry b 502 (mkId 501) [adding 22 third'])
-            -- 一件ずつ、届いた順に受け入れる
-            arriving base = foldl' step base
-            step held tx =
-                case [t | (_, t, Right Admitted) <- admitReceived (\_ _ -> Right ()) held [((), tx)]] of
-                    [t] -> Map.insert (txId (authoredHeader (receivedAuthored t))) t held
-                    _ -> held
-            idOfReceived = txId . authoredHeader . receivedAuthored
-            baseOf b =
-                Map.fromList
-                    [ (idOf e, tx)
-                    | (e, tx) <-
-                        [ (created b, received (created b))
-                        , (fst (joined b), received (fst (joined b)))
-                        , (snd (joined b), by dummyPeer 2 (snd (joined b)))
-                        ]
-                    ]
-        it "MB3 takes both of two devices revoking each other at once, whichever arrives first" $ do
-            b <- books
-            let
-                mine = by dummyPeer 3 (entry b 510 (mkId 502) (revoking second'))
-                theirs = by second' 3 (entry b 511 (mkId 502) (revoking dummyPeer))
-                held order = Map.keysSet (arriving (baseOf b) order)
-            held [mine, theirs] `shouldBe` Map.keysSet (baseOf b) <> Set.fromList [mkId 510, mkId 511]
-            held [theirs, mine] `shouldBe` held [mine, theirs]
-        it "does not take other records with a revocation that a revoked device wrote" $ do
-            b <- books
-            let
-                mine = by dummyPeer 3 (entry b 510 (mkId 502) (revoking second'))
-                mixed = by second' 3 (entry b 511 (mkId 502) (revoking dummyPeer <> snd (second b)))
-                hidden = by second' 3 (entry b 512 (mkId 502) (snd (second b)))
-                over = by second' 3 (entry b 513 (mkId 512) (revoking dummyPeer))
-                registering = by second' 3 (entry b 514 (mkId 502) [adding 23 joining])
-                held = arriving (baseOf b) [mine, mixed, hidden, over, registering]
-            Map.keysSet held `shouldBe` Map.keysSet (baseOf b) <> Set.fromList [mkId 510]
-        it "CR4 does not let a revoked device advance the key past what its revocation issued" $ do
-            b <- books
-            let
-                mine = by dummyPeer 3 (entry b 510 (mkId 502) (revoking second'))
-                skipping =
-                    by
-                        second'
-                        3
-                        ( entry
-                            b
-                            511
-                            (mkId 502)
-                            [MembershipEvent (PeerRevoked dummyPeer why), MembershipEvent (DataKeyRotated 3)]
-                        )
-                rotating = by second' 3 (entry b 512 (mkId 502) [MembershipEvent (DataKeyRotated 2)])
-                theirs = by second' 3 (entry b 513 (mkId 502) (revoking dummyPeer))
-                again =
-                    by
-                        second'
-                        4
-                        ( entry
-                            b
-                            514
-                            (mkId 513)
-                            [MembershipEvent (PeerRevoked third' why), MembershipEvent (DataKeyRotated 3)]
-                        )
-                held = Map.keysSet . arriving (baseOf b)
-                added ids = Map.keysSet (baseOf b) <> Set.fromList (map mkId ids)
-                -- 失効した二台が互いを失効させて、版の上限を上げようとする
-                both =
-                    by
-                        dummyPeer
-                        3
-                        (entry b 510 (mkId 502) (MembershipEvent (PeerRevoked third' why) : revoking second'))
-                raising author target n =
-                    by
-                        author
-                        3
-                        (entry b n (mkId 502) [MembershipEvent (PeerRevoked target why), MembershipEvent (DataKeyRotated 9)])
-            held [both, raising second' third' 520, raising third' second' 521] `shouldBe` added [510]
-            -- 一度に届いても同じ
-            [ idOfReceived tx
-              | (_, tx, Right Admitted) <-
-                    admitReceived
-                        (\_ _ -> Right ())
-                        (baseOf b)
-                        [((), t) | t <- [both, raising second' third' 520, raising third' second' 521]]
-              ]
-                `shouldBe` [mkId 510]
-            held [mine, skipping] `shouldBe` added [510]
-            held [mine, rotating] `shouldBe` added [510]
-            held [mine, theirs, again] `shouldBe` added [510, 513]
-        it "does not let a device vouch for the record that its own permission comes from" $ do
-            b <- books
-            let
-                mine = by dummyPeer 3 (entry b 510 (mkId 502) (revoking second'))
-                fact n parent = entry b n (mkId parent) (snd (second b))
-                together txs =
-                    [ idOfReceived tx
-                    | (_, tx, Right Admitted) <- admitReceived (\_ _ -> Right ()) (baseOf b) [((), tx) | tx <- mine : txs]
-                    ]
-                -- 失効の前を装って、仲間の端末を登録する・役割を上げる
-                registering = by second' 3 (entry b 511 (mkId 502) [adding 23 joining])
-                chained = by joining 4 (entry b 512 (mkId 511) [adding 24 (mkId 74)])
-                hidden = by second' 4 (fact 520 511)
-            together [registering, by joining 4 (fact 513 511)] `shouldBe` [mkId 510]
-            together [registering, chained, by (mkId 74) 5 (fact 513 512)] `shouldBe` [mkId 510]
-            together [registering, hidden, by joining 4 (fact 513 520)] `shouldBe` [mkId 510]
-            -- 装って登録した端末の失効は、ほかの端末の記録に効かない
-            together
-                [registering, by joining 4 (entry b 513 (mkId 511) (revoking third')), by third' 3 (fact 530 502)]
-                `shouldMatchList` [mkId 510, mkId 530]
-            -- 失効と無関係の端末が知っていた登録なら、登録した端末の記録とともに受け入れる
-            together [registering, by joining 4 (fact 513 511), by third' 4 (fact 514 511)]
-                `shouldMatchList` map mkId [510, 511, 513, 514]
-        it "doubts a permission again when a device that joins in the same delivery revokes its origin" $ do
-            b <- books
-            let
-                together held txs =
-                    [ idOfReceived tx
-                    | (_, tx, Right Admitted) <- admitReceived (\_ _ -> Right ()) held [((), tx) | tx <- txs]
-                    ]
-                joiningThere = by dummyPeer 3 (entry b 510 (mkId 502) [adding 24 (mkId 74)])
-                revokedThere = by (mkId 74) 4 (entry b 511 (mkId 510) (revoking second'))
-                registering = by second' 3 (entry b 512 (mkId 502) [adding 23 joining])
-            together
-                (baseOf b)
-                [joiningThere, revokedThere, registering, by joining 4 (entry b 513 (mkId 512) (snd (second b)))]
-                `shouldMatchList` [mkId 510, mkId 511]
-            -- 役割を下げられていた端末が、失効した端末の並行する記録で戻した権限も同じ
-            let
-                lowered = by dummyPeer 3 (entry b 503 (mkId 502) [MembershipEvent (PeerRoleChanged third' Viewer)])
-                raising = by second' 4 (entry b 521 (mkId 503) [MembershipEvent (PeerRoleChanged third' Bookkeeper)])
-                revoked' = by dummyPeer 4 (entry b 520 (mkId 503) (revoking second'))
-            together
-                (Map.insert (mkId 503) lowered (baseOf b))
-                [revoked', raising, by third' 5 (entry b 522 (mkId 521) (snd (second b)))]
-                `shouldBe` [mkId 520]
-        it "judges the author by the ancestors, not by a branch that the author had not seen" $ do
-            b <- books
-            let
-                -- 並行する系列で構成員が二度変わり、Epoch の番号が先に進んでいる
-                elsewhere = by third' 3 (entry b 510 (mkId 502) [adding 23 joining])
-                lowered = by second' 3 (entry b 511 (mkId 502) [MembershipEvent (PeerRoleChanged dummyPeer Bookkeeper)])
-                revocation = by dummyPeer 4 (entry b 512 (mkId 510) (revoking second'))
-                held order = Map.keysSet (arriving (baseOf b) order)
-            held [elsewhere, lowered, revocation] `shouldBe` held [lowered, elsewhere, revocation]
-        it "refuses an author that the ancestors do not know, or an Epoch they have not reached" $ do
-            b <- books
-            let
-                verdicts tx = [v | (_, _, v) <- admitReceived (\_ _ -> Right ()) (baseOf b) [((), tx)]]
-                fact = entry b 510 (mkId 502) (snd (second b))
-            verdicts (by joining 3 fact) `shouldBe` [Left (AuthorRefused NotAMember)]
-            verdicts (by second' 9 fact) `shouldBe` [Left (AuthorRefused EpochNotReached)]
-            verdicts (by second' 3 fact) `shouldBe` [Right Admitted]
     it "AU5 refuses what the identity check refuses, and does not admit its children" $ do
         b <- books
         let

@@ -33,7 +33,7 @@ import Domain.Book.Transaction (TxLink (..))
 import Domain.Book.TxHistory
 import Domain.Book.Withdrawal (isWithdrawalOnly)
 import Domain.Event (DomainEvent (..))
-import Domain.Membership (MembershipEvent (..))
+import Domain.Membership (MembershipEvent (..), membershipDataKeyVersion)
 import Domain.Shared.Digest (TxDigest)
 import Domain.Shared.Id (Id, Kind (KTx))
 
@@ -96,36 +96,42 @@ admitReceived checkActor canonical candidates
         verified = Map.fromList [(idOf tx, tx) | (_, tx, Right Admitted) <- judged]
         isWithin tx = idOf tx `Set.notMember` beyond
         beyond =
-            Set.filter
-                (not . maybe False (isBindingWithdrawal (canonical <> verified)) . (`Map.lookup` verified))
-                ( beyondRevocation
-                    (receivedAuthored <$> Map.elems canonical)
-                    (receivedAuthored <$> Map.elems verified)
-                )
+            beyondRevocation
+                (Map.keysSet (Map.filter (isBindingWithdrawal (canonical <> verified)) verified))
+                (receivedAuthored <$> Map.elems canonical)
+                (receivedAuthored <$> Map.elems verified)
 
 
 {- | 境界の外でも効かせる記録か。書いた時点の帳簿の上で、端末の権限を取り上げるだけのもの。並行して互いを失効させたら、
 両方の失効を効かせる（MB7）。届いた順で一方だけを採ると、端末ごとに構成員が違ったままになる。
 
-鍵の更新は、書いた端末を失効させた記録が進めた版までに限る。それより先の版の鍵はだれにも配られず、
-受け入れるとすべての端末が鍵を待って書けなくなる（CR4）。
+鍵の更新は、書いた端末を失効させた（または下げた）記録が、その時点で進められた次の版までに限る。それより先まで受け入れると、
+だれにも配られない版を積み上げて、すべての端末を待たせられる（CR4）。相手の記録に鍵の更新があるかどうかは見ない。見ると、
+失効した端末が、鍵の更新のない記録で相手を取り上げるだけで、自分の失効を断らせられる。
 -}
 isBindingWithdrawal :: Map (Id 'KTx) ReceivedTx -> ReceivedTx -> Bool
-isBindingWithdrawal known tx =
-    all (\version -> not (null issued) && all (version <=) issued) (rotations events) && isWithdrawing
+isBindingWithdrawal known tx = any lowersPeer events && isWithdrawing && (null rotations || any reaches limits)
     where
         author = authoredBy (receivedAuthored tx)
         events = authoredEvents (receivedAuthored tx)
+        lowersPeer = \case
+            MembershipEvent PeerRevoked {} -> True
+            MembershipEvent PeerRoleChanged {} -> True
+            _ -> False
         isWithdrawing = either (const False) (`isWithdrawalOnly` events) (ancestorBook known tx)
-        -- 失効した端末どうしが組んで上げられないよう、失効の記録が複数あれば、すべての版に収まるものだけ
-        issued =
-            [ version
-            | other <- receivedAuthored <$> Map.elems known
-            , authoredBy other /= author
-            , or [peer == author | MembershipEvent (PeerRevoked peer _) <- authoredEvents other]
-            , version <- rotations (authoredEvents other)
+        rotations = [version | MembershipEvent (DataKeyRotated version) <- events]
+        reaches limit = all (<= limit) rotations
+        limits =
+            [ membershipDataKeyVersion (bookMembership book) + 1
+            | other <- Map.elems known
+            , authoredBy (receivedAuthored other) /= author
+            , any (isAgainst author) (authoredEvents (receivedAuthored other))
+            , Right book <- [ancestorBook known other]
             ]
-        rotations es = [version | MembershipEvent (DataKeyRotated version) <- es]
+        isAgainst peer = \case
+            MembershipEvent (PeerRevoked target _) -> target == peer
+            MembershipEvent (PeerRoleChanged target _) -> target == peer
+            _ -> False
 
 
 -- | 境界のほかの判断。

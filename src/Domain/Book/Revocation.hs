@@ -13,13 +13,12 @@ import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Actor.Registry hiding (Actor, PeerId)
 import Domain.Book.AuthoredTx
 import Domain.Book.Merge.Identity (mergePeer)
+import Domain.Book.Revocation.Grounds
 import Domain.Book.Transaction (TxHeader (..), TxLink (Merges))
 import Domain.Event (DomainEvent (..))
 import Domain.Membership (MembershipEvent (..), PeerId, Permission, rolePermissions)
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Id (Id, Kind (KTx))
-
-import Domain.Membership qualified as Membership
 
 
 -- | 失効・停止の対象。
@@ -39,79 +38,74 @@ Tx の祖先にあるときだけ受け入れる。失効の Tx の子孫で、�
 Epoch の検査に任せる。並行する系列の Epoch は比べられないので、大きいだけでは失効の後とみなさない。Epoch は書いた端末が選べる値で、
 それだけでは失効・停止の後に作られた Tx と見分けられないため。書いた端末自身の後の Tx は裏書きに数えない。統合 Tx も数えない。
 統合 Tx は誰が作っても同じ内容で、失効した端末が自分の Tx どうしを統合しても作れるため。
+
+@binding@ は、境界の外でも受け入れる、権限を取り上げるだけの候補（MB7）で、返す集合に含めない。受け入れる失効は必ず数え、
+受け入れない失効は数えない。断った失効を数えると、失効した端末が、断られる記録で、ほかの端末の記録を止められる。
 -}
-beyondRevocation :: [AuthoredTx] -> [AuthoredTx] -> Set (Id 'KTx)
-beyondRevocation canonical candidates = settle (Map.size grants + 1) (Map.keysSet grants)
+beyondRevocation :: Set (Id 'KTx) -> [AuthoredTx] -> [AuthoredTx] -> Set (Id 'KTx)
+beyondRevocation binding canonical candidates = settle [] (Doubts (reliantOnCandidates grounds) Set.empty)
     where
-        -- 今回の候補だけが与える権限と、与えた Tx。正本で既に持っていた権限は含めない
-        grants =
-            Map.fromListWith
-                (<>)
-                [ (granted, [tx])
-                | tx <- candidates
-                , granted <- concatMap grantedBy (authoredEvents tx)
-                , granted `Set.notMember` heldBefore
-                ]
-        heldBefore =
-            Set.fromList (concatMap grantedBy recorded)
-                `Set.difference` Set.fromList (concatMap withdrawnBy recorded)
-        recorded = concatMap authoredEvents canonical
-        -- 疑わしい権限（与えた Tx が境界の外にある）を、変わらなくなるまで求め直す。初めはすべてを疑う
-        settle :: Int -> Set (PeerId, Permission) -> Set (Id 'KTx)
-        settle remaining doubted
-            | remaining <= 0 || doubted' == doubted = beyond
-            | otherwise = settle (remaining - 1) doubted'
+        grounds = groundsOf canonical candidates
+        -- 疑いを、同じ答えに戻るまで求め直す。初めは、候補が与えた権限で書いたものをすべて疑う。
+        -- 並行する登録が互いを疑わせると、一つに決まらず、いくつかの答えを巡る。そのどれかで断るものは、すべて断る。
+        -- 途中の一つを採ると、失効を数えない答えに当たり、失効した端末の Tx を受け入れることがあるため。
+        -- 長く巡るときは、登録と失効の数に見合う回数で止め、それまでのどれかで断ったものを断る
+        settle :: [(Doubts, Set (Id 'KTx))] -> Doubts -> Set (Id 'KTx)
+        settle tried doubts
+            | length tried > 2 * length (filter changesParties candidates) + 2 = foldMap snd tried
+            | (_, _ : _) <- (earlier, returned) = foldMap snd (take (length earlier + 1) tried)
+            | otherwise =
+                settle
+                    ((doubts, refused) : tried)
+                    (Doubts groundless (refused <> reachable children (Set.toList refused)))
             where
-                beyond = beyondGiven origins (null . Set.intersection doubted . exercisedBy) canonical candidates
-                doubted' = Map.keysSet (Map.filter (not . any isSound) grants)
-                isSound tx = authoredId tx `Set.notMember` beyond && null (Set.intersection doubted (exercisedBy tx))
-        -- その Tx を書いた権限の由来となった候補（与えた端末の権限の由来も含む）
-        origins = go Set.empty . Set.toList
-            where
-                go seen [] = seen
-                go seen (granted : rest) =
-                    let
-                        new = [t | t <- Map.findWithDefault [] granted grants, authoredId t `Set.notMember` seen]
-                    in
-                        go
-                            (seen <> Set.fromList (map authoredId new))
-                            (concatMap (Set.toList . exercisedBy) new <> rest)
-        grantedBy = \case
-            MembershipEvent (PeerAdded _ peer _ _ role) -> permissionsOf peer role
-            MembershipEvent (PeerRoleChanged peer role) -> permissionsOf peer role
-            MembershipEvent (OrganizationCreated _ _ peer _ _) -> permissionsOf peer Membership.Owner
-            MembershipEvent (OwnerRecovered peer _ _ _) -> permissionsOf peer Membership.Owner
-            _ -> []
-        withdrawnBy = \case
-            MembershipEvent (PeerRevoked peer _) -> map (peer,) [minBound ..]
-            MembershipEvent (PeerRoleChanged peer role) ->
-                map (peer,) (filter (`Set.notMember` rolePermissions role) [minBound ..])
-            _ -> []
-        permissionsOf peer role = map (peer,) (Set.toList (rolePermissions role))
+                (earlier, returned) = break ((== doubts) . fst) tried
+                beyond = beyondGiven grounds doubts canonical candidates
+                refused = beyond `Set.difference` binding
+                groundless = Set.filter (not . isGrounded grounds isSound) (reliantOnCandidates grounds)
+                isSound i = i `Set.notMember` beyond && i `Set.notMember` doubtedTxs doubts
+        children = childrenOf candidates
+        changesParties = any isPartyChange . authoredEvents
+        isPartyChange = \case
+            MembershipEvent _ -> True
+            ActorEvent _ -> True
+            _ -> False
 
 
-{- | 'beyondRevocation' の一段。@isCounted@ に当たる Tx だけを、失効と裏書きに数える。@origins@ は、権限の由来となった Tx で、
-その端末は自分の由来を裏書きできない（失効した端末が、失効の前を装って登録した仲間に、その登録を裏書きさせられるため）。
+{- | 一段の判断で数えないもの。
+
+* 書いた権限の由来が境界の外にある Tx。失効にも裏書きにも数えない。
+* 受け入れない Tx と、その子孫。その失効は数えない。受け取った事実は示すので、裏書きには数える。
+-}
+data Doubts = Doubts {
+    doubtedTxs :: Set (Id 'KTx)
+    , refusedSoFar :: Set (Id 'KTx)
+    }
+    deriving stock Eq
+
+
+{- | 'beyondRevocation' の一段。端末は、自分の権限の由来となった Tx を裏書きできない（失効した端末が、失効の前を装って登録した
+仲間に、その登録を裏書きさせられるため）。
 -}
 beyondGiven
-    :: (Set (PeerId, Permission) -> Set (Id 'KTx))
-    -> (AuthoredTx -> Bool)
+    :: Grounds
+    -> Doubts
     -> [AuthoredTx]
     -> [AuthoredTx]
     -> Set (Id 'KTx)
-beyondGiven origins isCounted canonical candidates =
+beyondGiven grounds doubts canonical candidates =
     Set.fromList
         [ authoredId tx
         | tx <- candidates
         , revocation <- concatMap (\subject -> Map.findWithDefault [] subject revocations) (reliedOn tx)
-        , authoredId tx /= authoredId revocation
+        , not (tx `precedes` revocation)
         , authoredEpoch tx <= authoredEpoch revocation || not (tx `follows` revocation)
-        , authoredId tx `Set.notMember` ancestors [revocation]
         , not (vouchedFor tx)
         ]
     where
         everything = canonical <> candidates
-        counted = canonical <> filter isCounted candidates
+        counted = canonical <> filter ((`Set.notMember` doubtedTxs doubts) . authoredId) candidates
+        effective = filter ((`Set.notMember` refusedSoFar doubts) . authoredId) counted
         -- 復旧が失効させる端末。復旧の後に加わった端末と、著者のない統合 Tx は含めない。
         -- 復旧の前からいた端末は、復旧の後にだけ書いていても含める（古い Epoch を名乗って書けるため）
         revokedByRecovery owner recovery =
@@ -144,7 +138,7 @@ beyondGiven origins isCounted canonical candidates =
             Map.fromListWith
                 (<>)
                 [ (subject, [tx])
-                | tx <- counted
+                | tx <- effective
                 , subject <- concatMap (revokedBy (`revokedByRecovery` tx)) (authoredEvents tx)
                 ]
         sessionCredentials =
@@ -164,13 +158,14 @@ beyondGiven origins isCounted canonical candidates =
                     User (Approved actor evidence) ->
                         [RetiredActorOf actor, RevokedCredentialOf (evidenceCredential evidence)]
                     _ -> []
-        -- 失効していない端末と使った権限ごとの、その端末の Tx が基にしている Tx（裏書き）。権限の由来は除く
+        -- 書いた端末と権限の由来ごとの、その端末の Tx が基にしている Tx（裏書き）。権限の由来は除く。
+        -- 失効した端末の Tx も、失効が知っているものは境界の内にあり、後の失効では裏書きでなくならない
         vouchedBy =
-            Map.mapWithKey (\(_, exercised) txs -> ancestors txs `Set.difference` origins exercised)
+            Map.mapWithKey (\(_, grantors) txs -> ancestors txs `Set.difference` originsOf grounds grantors)
                 . Map.fromListWith (<>)
-                $ [ ((authoredBy tx, exercisedBy tx), [tx])
+                $ [ ((authoredBy tx, grantorsOf grounds (authoredId tx)), [tx])
                   | tx <- counted
-                  , RevokedPeerOf (authoredBy tx) `Map.notMember` revocations
+                  , all (tx `precedes`) (Map.findWithDefault [] (RevokedPeerOf (authoredBy tx)) revocations)
                   , not (isMerge tx)
                   ]
         vouchedFor tx =
@@ -179,44 +174,21 @@ beyondGiven origins isCounted canonical candidates =
                 | ((peer, _), known) <- Map.toList vouchedBy
                 , peer /= authoredBy tx
                 ]
+        tx `precedes` revocation =
+            authoredId tx == authoredId revocation
+                || authoredId tx `Set.member` Map.findWithDefault Set.empty (authoredId revocation) precedents
         isMerge tx = case txLink (authoredHeader tx) of
             Merges _ _ -> True
             _ -> False
         tx `follows` revocation =
             authoredId tx `Set.member` Map.findWithDefault Set.empty (authoredId revocation) followers
-        -- 失効・停止の Tx ごとの、その子孫
+        -- 失効・停止の Tx ごとの、その子孫と祖先
         followers = Map.fromList [(authoredId r, reach children [r]) | r <- concat (Map.elems revocations)]
-        children =
-            Map.fromListWith
-                (<>)
-                [ (parent, Set.singleton (authoredId tx))
-                | tx <- everything
-                , parent <- Set.toList (authoredParents tx)
-                ]
+        precedents = Map.fromList [(authoredId r, ancestors [r]) | r <- concat (Map.elems revocations)]
+        children = childrenOf everything
         parents = Map.fromList [(authoredId tx, authoredParents tx) | tx <- everything]
         ancestors = reach parents
-        -- たどって到達できる Tx（始点は含めない）
-        reach edges starts = go Set.empty (concatMap (next . authoredId) starts)
-            where
-                next i = foldMap Set.toList (Map.lookup i edges)
-                go seen [] = seen
-                go seen (i : rest)
-                    | i `Set.member` seen = go seen rest
-                    | otherwise = go (Set.insert i seen) (next i <> rest)
-
-
-{- | Tx を書くのに使った、書いた端末の権限。組織の作成と Owner の復旧は、端末の権限ではなく Organization Root 鍵による
-（6.22.3 の MB2、9.8.5）。
--}
-exercisedBy :: AuthoredTx -> Set (PeerId, Permission)
-exercisedBy tx
-    | any isRooted (authoredEvents tx) = Set.empty
-    | otherwise = Set.fromList (map (authoredBy tx,) (requiredPermissions tx))
-    where
-        isRooted = \case
-            MembershipEvent OrganizationCreated {} -> True
-            MembershipEvent OwnerRecovered {} -> True
-            _ -> False
+        reach edges = reachable edges . map authoredId
 
 
 -- | 記録が失効・停止させるもの。@others@ は、新しい Owner ごとの、復旧が失効させる端末。

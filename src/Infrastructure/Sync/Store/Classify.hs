@@ -211,5 +211,6 @@ membershipOf = bookMembership . storedState
 refusedAuthor :: AuthorRefusal -> QuarantineReason
 refusedAuthor = \case
     EpochNotReached -> AwaitingMembership
+    EpochOutdated -> Unauthorized
     NotAMember -> RevokedPeer
     NotPermitted -> Unauthorized

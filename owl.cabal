@@ -136,6 +136,7 @@ library
         Domain.Book.EntryEvidence
         Domain.Book.ObservationMatch
         Domain.Book.Revocation
+        Domain.Book.Revocation.Grounds
         Domain.Book.Withdrawal
         Domain.Book.DecisionReview
         Domain.Book.PostingBatch
@@ -1543,6 +1544,7 @@ test-suite owl-test
         Support.Screen
         Support.TempDir
         Support.TempDirSpec
+        Support.Admission
         Support.Store
         Support.Rules
         Support.TaxpayerFixtures
@@ -1819,6 +1821,7 @@ test-suite owl-test
         Domain.BookSpec
         Domain.Book.ActorIntegrationSpec
         Domain.Book.AdmissionSpec
+        Domain.Book.Admission.MembershipSpec
         Domain.Book.BranchSpec
         Domain.Book.EntryEvidenceSpec
         Domain.Book.ObservationMatchSpec
