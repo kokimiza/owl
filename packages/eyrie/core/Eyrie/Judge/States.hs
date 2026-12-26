@@ -1,0 +1,116 @@
+{- | 途中の状態を引く。持っていなければ、持っている祖先まで戻って計算し直す（設計書 3.10）。
+
+どの状態を持っているかは速さだけの問題で、答えには影響しない。
+-}
+module Eyrie.Judge.States
+    ( Verdicts (..)
+    , noVerdicts
+    , Source (..)
+    , Reached
+    , stateAt
+    , joinedAt
+    , stepOver
+    )
+where
+
+import Control.Monad.Trans.Class (lift)
+import Control.Monad.Trans.State.Strict (StateT, gets)
+import Data.IntMap.Strict (IntMap)
+import Data.IntSet (IntSet)
+import Data.List.NonEmpty (NonEmpty, nonEmpty)
+import Data.Maybe (fromMaybe)
+
+import Data.IntMap.Strict qualified as IntMap
+import Data.IntSet qualified as IntSet
+
+import Eyrie.Commit
+import Eyrie.History
+import Eyrie.Judge.Join
+import Eyrie.Judge.Judgement
+
+
+-- | これまでに決まった採否。
+data Verdicts permission violation = Verdicts {
+    verdicts :: IntMap (Judgement permission violation)
+    , resolved :: IntMap Resolutions
+    -- ^ 自分を含む祖先にある、採用された解決
+    }
+
+
+noVerdicts :: Verdicts permission violation
+noVerdicts = Verdicts IntMap.empty IntMap.empty
+
+
+-- | 規則と、イベントの読み方。
+data Source permission commit state violation m = Source {
+    sourceRule :: Rule commit state violation
+    , fetch :: CommitId -> m commit
+    , source :: History permission
+    }
+
+
+-- | 持っている途中の状態を使いながら計算する。
+type Reached state = StateT (IntMap state)
+
+
+-- | そのコミットまでの状態。合わせられなかった統合・解決と、その先にはない。
+stateAt
+    :: Monad m
+    => Source permission commit state violation m
+    -> Verdicts permission violation
+    -> Number
+    -> Reached state m (Maybe state)
+stateAt from known n = gets (IntMap.lookup n) >>= maybe computed (pure . Just)
+    where
+        computed = case lineageAt (source from) n of
+            Just (Root _ _) -> Just <$> passed (start (sourceRule from))
+            Just (Events {})
+                | [p] <- parentNumbers (source from) n -> stateAt from known p >>= traverse passed
+            Just commit
+                | any isAdopted (IntMap.lookup n (verdicts known))
+                , Just parents <- nonEmpty (parentNumbers (source from) n) ->
+                    either (const Nothing) Just <$> joinedAt from known (extra commit) parents
+            _ -> pure Nothing
+        passed s = either (const s) id <$> stepOver from known s n
+        extra = \case
+            Resolution {} -> dropsAt (source from) n
+            _ -> IntSet.empty
+
+
+-- | 採用されたコミットのイベントだけを当てる。
+stepOver
+    :: Monad m
+    => Source permission commit state violation m
+    -> Verdicts permission violation
+    -> state
+    -> Number
+    -> Reached state m (Either violation state)
+stepOver from known s n = case (IntMap.lookup n (verdicts known), idOf (source from) n) of
+    (Just Adopted, Just i) | any hasEvents (lineageAt (source from) n) -> do
+        commit <- lift (fetch from i)
+        pure (step (sourceRule from) commit s)
+    _ -> pure (Right s)
+    where
+        hasEvents = \case
+            Root _ _ -> True
+            Events {} -> True
+            Merge _ -> False
+            Resolution {} -> False
+
+
+joinedAt
+    :: Monad m
+    => Source permission commit state violation m
+    -> Verdicts permission violation
+    -> IntSet
+    -> NonEmpty Number
+    -> Reached state m (Either (Clash violation) state)
+joinedAt from known = joinHeads joining (start (sourceRule from))
+    where
+        joining =
+            Joining {
+                joiningHistory = source from
+                , resolutionsAt = \n -> IntMap.findWithDefault IntSet.empty n (resolved known)
+                , stateAfter = fmap (fromMaybe (start (sourceRule from))) . stateAt from known
+                , applying = stepOver from known
+                }

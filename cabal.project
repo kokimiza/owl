@@ -1,4 +1,6 @@
 packages: .
+-- eyrie は、このリポジトリの中で作っているパッケージ。ソースを持ち込まないコンテナのビルドでは、なくてよい
+optional-packages: packages/eyrie
 
 -- ツールチェーン固定（ghcup: ghc 9.14.1 / cabal 3.18.2.0 / hls 2.15.0.0）
 with-compiler: ghc-9.14.1
@@ -14,4 +16,7 @@ benchmarks: True
 -- 警告ゼロを保つ（CLAUDE.md 2）：owl の警告はすべてエラーにする。-fkeep-going は、
 -- 一つのモジュールが失敗しても他のモジュールのコンパイルを続け、警告をまとめて示すため。
 package owl
+  ghc-options: -Werror -fkeep-going
+
+package eyrie
   ghc-options: -Werror -fkeep-going

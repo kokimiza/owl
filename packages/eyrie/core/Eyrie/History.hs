@@ -1,0 +1,226 @@
+{- | 親について閉じた履歴（設計書 3.2、EI-1・EI-2）。
+
+コミットには、加えた順の番号を付ける。親の番号は必ず子より小さいので、番号の順にたどれば親が先に来る。
+番号は手元だけのもので、端末ごとに違う。
+-}
+module Eyrie.History
+    ( History
+    , Number
+    , Defect (..)
+    , begin
+    , insert
+    , size
+    , numberOf
+    , idOf
+    , lineageAt
+    , parentNumbers
+    , ancestors
+    , beyond
+    , isWithin
+    , inOrder
+    , Divergence (..)
+    , divergence
+    )
+where
+
+import Data.Foldable (toList)
+import Data.IntMap.Strict (IntMap)
+import Data.IntSet (IntSet)
+import Data.List.NonEmpty (NonEmpty, nonEmpty)
+import Data.Map.Strict (Map)
+import Data.Set (Set)
+
+import Data.IntMap.Strict qualified as IntMap
+import Data.IntSet qualified as IntSet
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+
+import Eyrie.Commit
+
+
+type Number = Int
+
+
+data Entry permission = Entry {
+    entryId :: CommitId
+    , entryLineage :: Lineage permission
+    , entryParents :: [Number]
+    , entryAnnounced :: Set Principal
+    -- ^ 自分と祖先が登録した主体。登録が有効かは問わない（署名を確かめる鍵を引くため）
+    }
+
+
+data History permission = History {
+    entries :: IntMap (Entry permission)
+    , numbers :: Map CommitId Number
+    }
+
+
+data Defect
+    = -- | 親が届いていない。届けば検査し直せる
+      MissingParents (NonEmpty CommitId)
+    | -- | 根でないものから始めた、または二つ目の根
+      MisplacedRoot
+    | -- | 統合と解決の親が二つに満たない
+      TooFewParents
+    | -- | 親どうしに親子関係がある
+      RelatedParents
+    | -- | 著者の登録が祖先にない
+      UnknownAuthor
+    deriving stock (Eq, Show)
+
+
+-- | 根から始める。根の著者は、根の中で登録する。
+begin :: Footprint permission -> Either Defect (History permission)
+begin footprint = case lineage footprint of
+    Root _ _ -> place footprint [] (History IntMap.empty Map.empty)
+    _ -> Left MisplacedRoot
+
+
+-- | 一つ加える。すでにあれば変えない。
+insert :: Footprint permission -> History permission -> Either Defect (History permission)
+insert footprint history
+    | Map.member (identity footprint) (numbers history) = Right history
+    | Just missing <- nonEmpty [p | p <- parents, Map.notMember p (numbers history)] =
+        Left (MissingParents missing)
+    | otherwise = case lineage footprint of
+        Root _ _ -> Left MisplacedRoot
+        Events {} -> placed
+        Merge _ -> several
+        Resolution {} -> several
+    where
+        parents = parentsOf (lineage footprint)
+        known = [n | p <- parents, Just n <- [Map.lookup p (numbers history)]]
+        placed = place footprint known history
+        several
+            | length known < 2 = Left TooFewParents
+            | related history known = Left RelatedParents
+            | otherwise = placed
+
+
+place
+    :: Footprint permission -> [Number] -> History permission -> Either Defect (History permission)
+place footprint parents (History es ns)
+    | Just signed <- signedBy (lineage footprint)
+    , Set.notMember (author signed) announced =
+        Left UnknownAuthor
+    | otherwise =
+        Right (History (IntMap.insert number entry es) (Map.insert (identity footprint) number ns))
+    where
+        number = IntMap.size es
+        entry = Entry (identity footprint) (lineage footprint) parents announced
+        own =
+            Set.fromList
+                [Principal (identity footprint) at | (at, Enrol _) <- Map.toList (controlsOf (lineage footprint))]
+        announced = Set.unions (own : [entryAnnounced e | p <- parents, Just e <- [IntMap.lookup p es]])
+
+
+size :: History permission -> Int
+size = IntMap.size . entries
+
+
+numberOf :: History permission -> CommitId -> Maybe Number
+numberOf history = (`Map.lookup` numbers history)
+
+
+idOf :: History permission -> Number -> Maybe CommitId
+idOf history n = entryId <$> IntMap.lookup n (entries history)
+
+
+lineageAt :: History permission -> Number -> Maybe (Lineage permission)
+lineageAt history n = entryLineage <$> IntMap.lookup n (entries history)
+
+
+parentNumbers :: History permission -> Number -> [Number]
+parentNumbers history n = foldMap entryParents (IntMap.lookup n (entries history))
+
+
+-- | 自分を含む祖先。番号が @floor'@ 以上のものだけをたどる。
+reachable :: History permission -> Number -> [Number] -> IntSet
+reachable history floor' = go IntSet.empty
+    where
+        go seen = \case
+            [] -> seen
+            n : rest
+                | n < floor' || IntSet.member n seen -> go seen rest
+                | otherwise -> go (IntSet.insert n seen) (parentNumbers history n <> rest)
+
+
+ancestors :: History permission -> [Number] -> IntSet
+ancestors history = reachable history 0
+
+
+-- | 一つ目が、二つ目と同じか、その祖先か。
+isWithin :: History permission -> Number -> Number -> Bool
+isWithin history old new = IntSet.member old (reachable history old [new])
+
+
+related :: History permission -> [Number] -> Bool
+related history ns = any (`IntSet.member` strict) ns
+    where
+        strict = reachable history (minimum ns) (foldMap (parentNumbers history) ns)
+
+
+{- | @heads@ の祖先（自分を含む）のうち、@base@ の祖先でないもの。
+
+番号の大きい方からたどり、残りがすべて @base@ の祖先になったら止まる。手間は、分かれた後の長さに見合う。
+-}
+beyond :: History permission -> Number -> [Number] -> IntSet
+beyond history base heads = go IntSet.empty (IntMap.fromListWith (||) ((base, True) : [(h, False) | h <- heads]))
+    where
+        go found frontier
+            | and frontier = found
+            | otherwise = case IntMap.maxViewWithKey frontier of
+                Nothing -> found
+                Just ((n, shared), rest) ->
+                    go
+                        (if shared then found else IntSet.insert n found)
+                        (foldl' (\m p -> IntMap.insertWith (||) p shared m) rest (parentNumbers history n))
+
+
+{- | 渡した集合を、親を先に、並べられるもののうち識別子の小さい順に並べる（正準順、設計書 3.3）。
+集合にない親は、すでに並んだものとして扱う。
+-}
+inOrder :: History permission -> IntSet -> [Number]
+inOrder history members = go (Set.fromList (foldMap ready [n | (n, 0) <- IntMap.toList degrees])) degrees
+    where
+        inside n = filter (`IntSet.member` members) (parentNumbers history n)
+        degrees = IntMap.fromSet (length . inside) members
+        children = IntMap.fromListWith (<>) [(p, [n]) | n <- IntSet.toList members, p <- inside n]
+        ready n = [(i, n) | Just i <- [idOf history n]]
+        go queue left = case Set.minView queue of
+            Nothing -> []
+            Just ((_, n), rest) ->
+                let
+                    below = IntMap.findWithDefault [] n children
+                    left' = foldl' (flip (IntMap.adjust (subtract 1))) left below
+                    freed = [c | c <- below, IntMap.lookup c left' == Just 0]
+                in
+                    n : go (foldl' (flip Set.insert) rest (foldMap ready freed)) left'
+
+
+{- | 分かれた先端の材料（FR-EYR-049）。@forkedFrom@ は、すべての先端に共通する祖先のうち最も新しいもの、
+@sinceFork@ は、先端ごとの、共通の祖先より後のコミット（正準順）。
+-}
+data Divergence = Divergence {
+    forkedFrom :: Set CommitId
+    , sinceFork :: Map CommitId [CommitId]
+    }
+    deriving stock (Eq, Show)
+
+
+divergence :: History permission -> [Number] -> Divergence
+divergence history heads = Divergence (ids newest) (Map.fromList (foldMap branch heads))
+    where
+        reach = [(h, ancestors history [h]) | h <- heads]
+        common = case map snd reach of
+            [] -> IntSet.empty
+            first : rest -> foldl' IntSet.intersection first rest
+        newest =
+            common `IntSet.difference` IntSet.fromList (foldMap (parentNumbers history) (IntSet.toList common))
+        ids = Set.fromList . foldMap (toList . idOf history) . IntSet.toList
+        branch h =
+            [ (i, foldMap (toList . idOf history) (inOrder history (IntSet.difference own common)))
+            | Just i <- [idOf history h]
+            , Just own <- [lookup h reach]
+            ]

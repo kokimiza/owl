@@ -1,0 +1,41 @@
+cabal-version: 3.8
+name:          eyrie
+version:       0.1.0.0
+synopsis:      A lineage database: the history is the record, the state is derived from it.
+license:       Apache-2.0
+author:        ukihot
+build-type:    Simple
+tested-with:   GHC == 9.14.1
+
+common shared
+    default-language: GHC2024
+    default-extensions: BlockArguments, OverloadedStrings
+    ghc-options:
+        -Wall -Wcompat -Widentities -Wincomplete-record-updates
+        -Wincomplete-uni-patterns -Wredundant-constraints -Wunused-packages
+    build-depends: base ^>=4.22.0.0
+
+library
+    import:             shared
+    hs-source-dirs:     src
+    exposed-modules:    Eyrie
+    build-depends:      eyrie:core
+
+-- 純粋な関数だけ。入出力のライブラリに依存させない（設計書 1.2）
+library core
+    import:             shared
+    visibility:         private
+    hs-source-dirs:     core
+    exposed-modules:
+        Eyrie.Commit
+        Eyrie.History
+        Eyrie.Judge
+        Eyrie.Judge.Authority
+        Eyrie.Judge.Boundary
+        Eyrie.Judge.Join
+        Eyrie.Judge.Judgement
+        Eyrie.Judge.States
+    build-depends:
+        bytestring,
+        containers,
+        transformers
