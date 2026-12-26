@@ -35,6 +35,8 @@ data Purpose
     | ForWitness
     | -- | 端末の間で渡すだけで、保存しない
       ForSummary
+    | -- | 捨てたコミットの一覧
+      ForDiscards
     deriving stock (Bounded, Enum, Eq, Show)
 
 
@@ -123,6 +125,7 @@ cipher purpose record key nonce header = maybeCryptoError do
             ForCommit -> "eyrie/commit/1"
             ForWitness -> "eyrie/witness/1"
             ForSummary -> "eyrie/summary/1"
+            ForDiscards -> "eyrie/discards/1"
 
 
 sealEnvelope

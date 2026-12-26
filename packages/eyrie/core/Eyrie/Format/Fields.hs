@@ -20,6 +20,8 @@ module Eyrie.Format.Fields
     , anAuthor
     , aCommitId
     , commitIdDocument
+    , principalDocument
+    , aPrincipal
     )
 where
 
@@ -33,7 +35,7 @@ import Data.Text (Text)
 
 import Data.Map.Strict qualified as Map
 
-import Eyrie.Commit (CommitId, DigestName (..), commitId, commitIdBytes, digestName)
+import Eyrie.Commit (CommitId, DigestName (..), Principal (..), commitId, commitIdBytes, digestName)
 import Eyrie.Digest
 import Eyrie.Document
 import Eyrie.Failure
@@ -149,3 +151,13 @@ author (commit, event) = object [("commit", reference commit), ("event", Small (
 
 anAuthor :: Methods -> Document r -> Either Unreadable (Reference, Int)
 anAuthor methods = record ((,) <$> field "commit" (aReference methods) <*> field "event" aCount)
+
+
+-- | 名前を付けずに指す主体。端末の間の伝文と、手元の一覧で使う。
+principalDocument :: Principal -> Document r
+principalDocument (Principal enrolling event) =
+    object [("commit", commitIdDocument enrolling), ("event", Small (Int53 (fromIntegral event)))]
+
+
+aPrincipal :: Methods -> Document r -> Either Unreadable Principal
+aPrincipal methods = record (Principal <$> field "commit" (aCommitId methods) <*> field "event" aCount)

@@ -33,6 +33,7 @@ import Eyrie.Import
 import Eyrie.Name
 import Eyrie.Offer
 import Eyrie.Record
+import Eyrie.Shed
 import Eyrie.Store
 import Eyrie.Testify
 
@@ -60,7 +61,7 @@ greet r me = runExceptT do
     nonce <- lift (fresh 24 mkNonce)
     pure
         ( renderGreeting
-            (Greeting names (key >>= \k -> sealSummary k (label r) name nonce (Summary (summary r) Set.empty)))
+            (Greeting names (key >>= \k -> sealSummary k (label r) name nonce (Summary (summary r) (closedTo r))))
         )
 
 
@@ -69,7 +70,8 @@ greet r me = runExceptT do
 相手の要約を読む鍵がなければ、付帯物だけを渡す。相手から新しい鍵の封筒を受け取った後の、次のやり取りで続ける。
 -}
 respond
-    :: Record permission event state violation
+    :: Ord permission
+    => Record permission event state violation
     -> Int
     -> ByteString
     -> (ByteString -> IO ())
@@ -86,7 +88,7 @@ respond r limit greeting send = runExceptT do
     case theirs of
         Just (Just known) -> do
             traverse_ (\ws -> giving (Parcel [] ws [])) (batches most BS.length said)
-            commitsOf (lackedBy r (held known))
+            commitsOf (filter (`Set.notMember` unwantedBy r (full known)) (lackedBy r (held known)))
         _ -> pure ()
     where
         most = limit - frameSize

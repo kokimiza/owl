@@ -7,7 +7,6 @@ module RecoverySpec (spec) where
 import Data.Foldable (for_)
 import Data.List.NonEmpty (NonEmpty (..))
 import Test.Hspec
-import Test.QuickCheck (generate)
 
 import Data.Map.Strict qualified as Map
 
@@ -106,15 +105,3 @@ survives disk act check = everyEnd disk act \done end -> do
         Right (Done r _) -> do
             troubles r `shouldBe` []
             check done (Just r)
-
-
-everyEnd :: Disk -> (Store -> IO (Either e a)) -> (Maybe a -> Disk -> Expectation) -> Expectation
-everyEnd disk act check = do
-    calm <- withDisk NoMishap disk act
-    either (const False) (either (const False) (const True)) (answer calm) `shouldBe` True
-    for_ [kind n | n <- [0 .. operations calm], kind <- [StopBefore, StopAfter, FullAt, FaultAt]] \mishap -> do
-        end <- withDisk mishap disk act
-        let
-            done = either (const Nothing) (either (const Nothing) Just) (answer end)
-        check done (leaves end)
-        for_ [1 .. 3 :: Int] \_ -> generate (loseUnsynced (leaves end)) >>= check done

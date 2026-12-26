@@ -21,6 +21,8 @@ module Eyrie.Judge
     , safeKeys
     , spare
     , overflow
+    , sparedFrom
+    , attributed
     )
 where
 
@@ -184,6 +186,17 @@ overflow sizeOf allowance e =
     idsOf
         (history e)
         (overflowing (history e) (maybe 0 sizeOf . idOf (history e)) allowance (spareNumbers e))
+
+
+-- | 捨てられるもののうち、これらの主体が書いたものと、その子孫。相手がもう受け取らないもの（設計書 5.8）。
+sparedFrom
+    :: Ord permission => Set Principal -> Evaluation permission state violation -> Set CommitId
+sparedFrom who e = idsOf (history e) (spareBy (history e) who (spareNumbers e))
+
+
+-- | 書いた主体。統合なら、その元になったコミットの著者。
+attributed :: Evaluation permission state violation -> CommitId -> Maybe Principal
+attributed e i = numberOf (history e) i >>= writerOf (history e)
 
 
 idsOf :: History permission -> IntSet -> Set CommitId

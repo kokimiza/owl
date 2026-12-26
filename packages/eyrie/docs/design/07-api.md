@@ -102,6 +102,7 @@ greet         :: Record … -> Principal -> IO (Either ShareFailure ByteString)
 respond       :: Record … -> Int -> ByteString -> (ByteString -> IO ()) -> IO (Either ShareFailure ())
 receiveParcel :: Record … -> Principal -> (Attachment -> Bool) -> ByteString -> IO (Either ShareFailure (Done (Received …)))
 attest        :: Record … -> Principal -> Signer -> [ByteString] -> IO (Either AttestFailure ByteString)
+shed          :: Record … -> Principal -> Int -> IO (Either ShedFailure (Done (Record …)))
 adoptRecord   :: Application … -> Custody -> Store -> RecordName -> CommitId -> [ByteString] -> IO (Either AdoptFailure (Done (Imported …)))
 finishErasure :: Record … -> IO (Done (Record …))
 ```

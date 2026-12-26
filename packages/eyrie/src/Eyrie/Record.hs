@@ -48,6 +48,7 @@ import Eyrie.Commit
 import Eyrie.Digest
 import Eyrie.Failure
 import Eyrie.Format.Commit (Rejection)
+import Eyrie.Format.Discards
 import Eyrie.History (Defect)
 import Eyrie.Interpret (Unknown)
 import Eyrie.Judge (adoptedHeads, judgements, reading)
@@ -78,6 +79,8 @@ data Record permission event state violation = Record {
     , waiting :: Map Path Held
     , erasures :: Set ValueRef
     -- ^ 採用された、抹消の宣言
+    , discards :: Discards
+    -- ^ 前に捨てたもの。後で受け取り直して、いまは持っているものも含む
     }
 
 
@@ -150,6 +153,10 @@ data Warning
     | -- | 保留か隔離に置けなかった、または片付けられなかった。履歴には関わらない
       AsideUnwritten StoreFailure
     | LabelUnwritten StoreFailure
+    | -- | 捨てたコミットの一覧を読めない。採否には関わらない
+      DiscardsUnread
+    | -- | 捨てる作業が途中で止まった。次に開いたときに続ける
+      DiscardingUnfinished StoreFailure
     | -- | 前の書き手が途中で止まった跡を、片付けられなかった
       LeftUnsettled StoreFailure
     | -- | eyrie が作らないファイル。触らない

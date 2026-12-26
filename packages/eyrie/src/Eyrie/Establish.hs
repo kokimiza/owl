@@ -23,6 +23,7 @@ import Eyrie.Digest
 import Eyrie.Envelopes
 import Eyrie.Format.Body
 import Eyrie.Format.Commit
+import Eyrie.Format.Discards
 import Eyrie.Import
 import Eyrie.Interpret
 import Eyrie.Name
@@ -85,6 +86,7 @@ createRecord given from at inRecord self signer draft = runExceptT do
                 , unread = []
                 , waiting = Map.empty
                 , erasures = Set.empty
+                , discards = noDiscards
                 }
             warned
         )
@@ -167,6 +169,7 @@ adoptRecord given from at inRecord rootId envelopes = runExceptT do
                 , closed = []
                 , sizes = Map.singleton path (BS.length bytes)
                 , undecided = Map.empty
+                , letGo = Just noDiscards
                 }
         gatheredAt path root = Gathered root (Map.singleton path (valuesHeld (bodyOf root)))
         refusal = \case

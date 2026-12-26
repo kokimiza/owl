@@ -10,6 +10,7 @@ import Control.Monad ((<$!>))
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (..), runExceptT)
 import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
+import Data.Maybe (fromMaybe)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -21,10 +22,12 @@ import Eyrie.Envelopes
 import Eyrie.Erase
 import Eyrie.Format.Body
 import Eyrie.Format.Commit
+import Eyrie.Format.Discards
 import Eyrie.Pack
 import Eyrie.Record
 import Eyrie.Store
 import Eyrie.Survey
+import Eyrie.Sweep
 import Eyrie.Vouch
 
 import Eyrie.Judge qualified as Judge
@@ -54,19 +57,31 @@ finish read' opened = do
             then either (pure . LeftUnsettled) (const []) <$> exclusively (store opened) (const (pure ()))
             else pure []
     relabelling <- if labelled read' then pure [] else writeLabel
-    Done tidied packing <- tidy opened
+    Done swept sweeping <- sweep opened leftovers
+    Done tidied packing <- tidy swept
     Done erased erasing <- finishErasure tidied
     pure
         ( Done
             erased
             ( settling
                 <> relabelling
+                <> [DiscardsUnread | null (letGo read')]
+                <> sweeping
                 <> packing
                 <> erasing
                 <> [Strays names | names@(_ : _) <- [otherFiles read']]
             )
         )
     where
+        -- 一覧にあるのに使えなかったのは、捨てる途中で止まり、親を先に失ったもの
+        leftovers =
+            Map.fromListWith
+                Set.union
+                [ (path, Set.singleton i)
+                | (i, g) <- Map.toList (Map.withoutKeys (commits read') (Map.keysSet (everyKept opened)))
+                , Map.member i (listed (discards opened))
+                , path <- Map.keys (places g)
+                ]
         writeLabel = do
             wrote <- exclusively (store opened) \w -> replace w Label (labelBytes (label opened))
             pure (either (pure . LabelUnwritten) (const []) (either Left id wrote))
@@ -125,13 +140,18 @@ assemble app keys at read' = do
             , files = sizes read'
             , unusable =
                 closed read'
-                    <> refused checked
+                    <> filter (not . isLeftover) (refused checked)
                     <> [Misplaced i defect | (i, defect) <- Map.toList (Judge.refusedEntry (progress appraised))]
             , unread = [(f, k) | f <- leftOut appraised, Just k <- [Map.lookup (identity f) known]]
             , waiting = stillNeeding (`Map.member` known) <$> undecided read'
             , erasures = declared app judged settled
+            , discards = remembered
             }
     where
+        remembered = fromMaybe noDiscards (letGo read')
+        isLeftover = \case
+            Orphaned i _ -> Map.member i (listed remembered)
+            _ -> False
         roots =
             [ (i, rootKey)
             | (i, g) <- Map.toList (commits read')

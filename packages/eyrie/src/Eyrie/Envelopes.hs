@@ -33,6 +33,7 @@ import Eyrie.Store
 envelopesIn :: Path -> ByteString -> ([ByteString], Maybe Unreadable)
 envelopesIn = \case
     Label -> const ([], Nothing)
+    DiscardsFile -> const ([], Nothing)
     PackFile _ -> readPack
     _ -> \bytes -> ([bytes], Nothing)
 

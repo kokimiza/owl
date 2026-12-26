@@ -110,6 +110,8 @@ spec = describe "端末の間のやり取り" do
                     (control 1 origin (founder origin) (Revoke thief) : flood <> [mergeOf 4 [2, 3]])
                     (founding origin)
         spare e `shouldBe` Set.fromList (map sampleId [2, 3, 4])
+        attributed e (sampleId 4) `shouldBe` Just thief
+        sparedFrom (Set.singleton thief) e `shouldBe` spare e
 
     it "FR-EYR-123 一台の大量の記録で、ほかの端末の少しの記録を押し出さない" do
         let
@@ -120,6 +122,8 @@ spec = describe "端末の間のやり取り" do
         e <- evaluation <$> receive (revoking : also : few : many) (founding origin)
         Set.size (spare e) `shouldBe` 7
         overflow (const 1) 3 e `shouldBe` Set.fromList (map sampleId [6 .. 9])
+        sparedFrom (Set.singleton (clerk origin)) e `shouldBe` Set.singleton (sampleId 3)
+        sparedFrom (Set.singleton (deputy origin)) e `shouldBe` Set.fromList (map sampleId [4 .. 9])
 
     it "FR-EYR-123 上限を超える分だけを、残りが閉じているように選ぶ" $
         checkCoverage $ forAllShrink ((,) <$> scenario Everything <*> chooseInt (0, 6)) (\(s, n) -> (,n) <$> smaller s) \(s, allowance) ->

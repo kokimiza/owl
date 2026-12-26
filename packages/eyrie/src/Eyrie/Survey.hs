@@ -29,6 +29,7 @@ import Eyrie.Document.Canonical
 import Eyrie.Envelopes
 import Eyrie.Failure
 import Eyrie.Format.Commit
+import Eyrie.Format.Discards
 import Eyrie.Format.Envelope
 import Eyrie.Format.Fields
 import Eyrie.History (Defect)
@@ -75,6 +76,8 @@ data Survey = Survey {
     , sizes :: Map Path Int
     , undecided :: Map Path Held
     -- ^ 足りない親は、直接の親のすべて。手元にあるものは、まだ除いていない
+    , letGo :: Maybe Discards
+    -- ^ 一覧があるのに読めなければ、ない
     }
 
 
@@ -104,6 +107,8 @@ survey ring at = go (5 :: Int)
                 Just files' -> do
                     pending <-
                         traverse (\p -> (p,) <$> (get p >>= traverse (undecidedIn name))) (Set.toList (found later))
+                    -- 捨てる側は、一覧を書いてからファイルを消す。最後に読めば、消えたものは必ず一覧にある
+                    gone <- get DiscardsFile >>= maybe (pure (Just noDiscards)) (discardsIn name)
                     pure
                         Survey {
                             surveyed = name
@@ -114,10 +119,17 @@ survey ring at = go (5 :: Int)
                             , closed = foldMap (\(_, _, failures) -> failures) files'
                             , sizes = Map.fromList (zip paths [size | (size, _, _) <- files'])
                             , undecided = Map.fromList [(p, h) | (p, Just h) <- pending]
+                            , letGo = gone
                             }
         listing = ExceptT . fmap (first StoreFailed) . list at
         get = ExceptT . fmap (first StoreFailed) . fetch at
         together a b = a {places = Map.union (places a) (places b)}
+
+        discardsIn name bytes = case readHeader bytes of
+            Left _ -> pure Nothing
+            Right header -> do
+                key <- ExceptT (first KeysFailed <$> ring (headerKey header))
+                pure (key >>= \k -> either (const Nothing) Just (openDiscards methods k name bytes))
 
         undecidedIn name bytes = do
             opened <- ExceptT (first KeysFailed <$> openOne ring name bytes)

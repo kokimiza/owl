@@ -19,6 +19,8 @@ module Passbooks
     , onDisk
     , ran
     , stored
+    , sealedIn
+    , everyEnd
     , withValues
     , outcome
     , sole
@@ -26,17 +28,19 @@ module Passbooks
 where
 
 import Data.ByteString (ByteString)
-import Data.Foldable (toList)
+import Data.Foldable (for_, toList)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
 import Data.Set (Set)
 import Data.Text (Text)
+import Test.Hspec (Expectation, shouldBe)
+import Test.QuickCheck (generate)
 
 import Data.Set qualified as Set
 
 import Eyrie
 import Eyrie.Digest
-import Eyrie.Format.Commit (Commit, Standing (..), Value (..), bodyOf, openCommit)
+import Eyrie.Format.Commit (Commit, Standing (..), Value (..), bodyOf, identityOf, openCommit)
 import Eyrie.Format.Pack
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
@@ -166,8 +170,17 @@ ran r = either (fail . show) (\a -> pure (a, leaves r)) (answer r)
 
 -- | ディスクのファイルから、鍵を持つ者が開けるコミットのすべて。
 stored :: Disk -> [Commit Unverified]
-stored disk =
-    [ commit
+stored = map fst . opened
+
+
+-- | ディスクにある封筒。まとめたファイルの中のものも含む。
+sealedIn :: Disk -> [(CommitId, ByteString)]
+sealedIn disk = [(identityOf commit, envelope) | (commit, envelope) <- opened disk]
+
+
+opened :: Disk -> [(Commit Unverified, ByteString)]
+opened disk =
+    [ (commit, envelope)
     | bytes <- toList (filesOf disk)
     , envelope <- bytes : fst (readPack bytes)
     , k <- [1, 2]
@@ -178,3 +191,16 @@ stored disk =
 -- | ディスクのどこかに残っている、中身のある値。
 withValues :: Disk -> [Plain]
 withValues disk = [value | commit <- stored disk, Just (_, value) <- contents <$> toList (bodyOf commit)]
+
+
+-- | 操作のどこで止まっても失敗しても、電源断の後でも、残ったディスクを調べる。
+everyEnd :: Disk -> (Store -> IO (Either e a)) -> (Maybe a -> Disk -> Expectation) -> Expectation
+everyEnd disk act check = do
+    calm <- withDisk NoMishap disk act
+    either (const False) (either (const False) (const True)) (answer calm) `shouldBe` True
+    for_ [kind n | n <- [0 .. operations calm], kind <- [StopBefore, StopAfter, FullAt, FaultAt]] \mishap -> do
+        end <- withDisk mishap disk act
+        let
+            done = either (const Nothing) (either (const Nothing) Just) (answer end)
+        check done (leaves end)
+        for_ [1 .. 3 :: Int] \_ -> generate (loseUnsynced (leaves end)) >>= check done

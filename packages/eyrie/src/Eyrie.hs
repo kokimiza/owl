@@ -124,6 +124,10 @@ module Eyrie
     , attach
     , attachedTo
     , Attachments (..)
+    , shed
+    , ShedFailure (..)
+    , discarded
+    , Tally (..)
     , attest
     , hear
     , AttestFailure (..)
@@ -195,6 +199,7 @@ import Eyrie.Pack
 import Eyrie.Record
 import Eyrie.Settle
 import Eyrie.Share
+import Eyrie.Shed
 import Eyrie.Store
 import Eyrie.Store.Local
 import Eyrie.Testify

@@ -29,7 +29,7 @@ import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
-import Eyrie.Commit (CommitId, Principal (..))
+import Eyrie.Commit (CommitId, Principal)
 import Eyrie.Digest
 import Eyrie.Document hiding (Fields)
 import Eyrie.Document.Canonical
@@ -144,10 +144,8 @@ sealSummary key inRecord name nonce summary = sealEnvelope ForSummary key inReco
         written =
             object
                 [ ("commits", List (commitIdDocument <$> Set.toAscList (held summary)))
-                , ("full", List (principal <$> Set.toAscList (full summary)))
+                , ("full", List (principalDocument <$> Set.toAscList (full summary)))
                 ]
-        principal (Principal enrolling event) =
-            object [("commit", commitIdDocument enrolling), ("event", Small (Int53 (fromIntegral event)))]
 
 
 openSummary :: Methods -> RecordKey -> RecordName -> ByteString -> Either Unreadable Summary
@@ -157,7 +155,5 @@ openSummary methods key inRecord envelope = do
         >>= record
             ( Summary
                 <$> (Set.fromList <$> field "commits" (aList (aCommitId methods)))
-                <*> (Set.fromList <$> field "full" (aList principal))
+                <*> (Set.fromList <$> field "full" (aList (aPrincipal methods)))
             )
-    where
-        principal = record (Principal <$> field "commit" (aCommitId methods) <*> field "event" aCount)

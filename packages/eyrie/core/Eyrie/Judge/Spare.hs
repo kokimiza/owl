@@ -5,11 +5,14 @@
 module Eyrie.Judge.Spare
     ( spareAmong
     , overflowing
+    , spareBy
+    , writerOf
     )
 where
 
 import Data.IntMap.Strict (IntMap)
 import Data.IntSet (IntSet)
+import Data.Set (Set)
 
 import Data.IntMap.Strict qualified as IntMap
 import Data.IntSet qualified as IntSet
@@ -77,7 +80,7 @@ overflowing history sizeOf allowance spare = go IntSet.empty (sum (map sizeOf (I
                 Map.empty
                 (IntSet.toList spare)
         joined (a, ns) (b, ms) = (a + b, IntSet.union ns ms)
-        writer n = author <$> (signedBy =<< lineageAt history n)
+        writer = writerOf history
         children =
             IntMap.fromListWith (<>) [(p, [n]) | n <- IntSet.toList spare, p <- parentNumbers history n]
 
@@ -110,3 +113,18 @@ overflowing history sizeOf allowance spare = go IntSet.empty (sum (map sizeOf (I
         reach gone seen n
             | IntSet.member n seen || IntSet.member n gone = seen
             | otherwise = foldl' (reach gone) (IntSet.insert n seen) (IntMap.findWithDefault [] n children)
+
+
+-- | 書いた主体。統合には署名がないので、最も新しい親の著者とする。根には必ず著者がいる。
+writerOf :: History permission -> Number -> Maybe Principal
+writerOf history n = case lineageAt history n of
+    Just commit | Just signed <- signedBy commit -> Just (author signed)
+    _ -> case parentNumbers history n of
+        [] -> Nothing
+        parents -> writerOf history (maximum parents)
+
+
+-- | 捨てられるもののうち、これらの主体が書いたものと、その子孫。
+spareBy :: History permission -> Set Principal -> IntSet -> IntSet
+spareBy history who spare =
+    descendants history spare (IntSet.filter (any (`Set.member` who) . writerOf history) spare)

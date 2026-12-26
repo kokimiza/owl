@@ -94,6 +94,8 @@ data Folder
 data Path
     = -- | 記録の識別
       Label
+    | -- | 上限を超えて捨てたものの一覧
+      DiscardsFile
     | CommitFile Name
     | PackFile Name
     | WitnessFile Name
@@ -118,6 +120,7 @@ folderName = \case
 pathWithin :: Path -> (Folder, FilePath)
 pathWithin = \case
     Label -> (Top, "record.json")
+    DiscardsFile -> (Top, "discards")
     CommitFile name -> (Commits, hex name)
     PackFile name -> (Packs, hex name)
     WitnessFile name -> (Witnesses, hex name)
@@ -132,6 +135,7 @@ pathWithin = \case
 pathNamed :: Folder -> FilePath -> Maybe Path
 pathNamed folder text = case folder of
     Top | text == "record.json" -> Just Label
+    Top | text == "discards" -> Just DiscardsFile
     Top -> Nothing
     Commits -> CommitFile <$> name
     Packs -> PackFile <$> name

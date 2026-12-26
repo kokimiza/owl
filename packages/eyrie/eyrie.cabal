@@ -32,6 +32,7 @@ library
         Eyrie.Repair
         Eyrie.Settle
         Eyrie.Share
+        Eyrie.Shed
         Eyrie.Compose
         Eyrie.Envelopes
         Eyrie.Establish
@@ -42,6 +43,7 @@ library
         Eyrie.Pack
         Eyrie.Record
         Eyrie.Survey
+        Eyrie.Sweep
         Eyrie.Testify
         Eyrie.Value
         Eyrie.Vouch
@@ -70,6 +72,7 @@ library core
         Eyrie.Format.Body
         Eyrie.Format.Bytes
         Eyrie.Format.Commit
+        Eyrie.Format.Discards
         Eyrie.Format.Envelope
         Eyrie.Format.Fields
         Eyrie.Format.Message
@@ -173,6 +176,7 @@ test-suite eyrie-test
         RecordSpec
         RecoverySpec
         ShareSpec
+        ShedSpec
         StoreSpec
         Support
         TamperSpec
