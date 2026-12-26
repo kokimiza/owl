@@ -33,8 +33,8 @@ import Eyrie.Judge.Judgement
 
 -- | これまでに決まった採否。
 data Verdicts permission violation = Verdicts {
-    verdicts :: IntMap (Judgement permission violation)
-    , resolved :: IntMap Resolutions
+    verdicts :: !(IntMap (Judgement permission violation))
+    , resolved :: !(IntMap Resolutions)
     -- ^ 自分を含む祖先にある、採用された解決
     }
 

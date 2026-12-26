@@ -42,13 +42,13 @@ import Eyrie.History
 
 -- | 有効な支配イベントの集合。合わせるのは集合の和なので、順にも重なりにもよらない。
 data Authority permission = Authority {
-    enrolled :: Map Principal (Enrolment permission)
-    , revoked :: Set Principal
-    , withdrawn :: Map Principal (Set permission)
-    , forOneUse :: Set Principal
+    enrolled :: !(Map Principal (Enrolment permission))
+    , revoked :: !(Set Principal)
+    , withdrawn :: !(Map Principal (Set permission))
+    , forOneUse :: !(Set Principal)
     -- ^ 登録のうち、一度だけ使えるもの
-    , spent :: Set Principal
-    , holders :: Map KeyName (Set Principal)
+    , spent :: !(Set Principal)
+    , holders :: !(Map KeyName (Set Principal))
     -- ^ 鍵を渡した者と、渡された者
     }
     deriving stock (Eq, Show)
@@ -129,11 +129,11 @@ data Refusal permission
 
 
 data Standing permission = Standing {
-    authorities :: IntMap (Authority permission)
-    , refusals :: IntMap (NonEmpty (Refusal permission))
-    , effectiveControls :: IntMap (Map Int (Control permission))
+    authorities :: !(IntMap (Authority permission))
+    , refusals :: !(IntMap (NonEmpty (Refusal permission)))
+    , effectiveControls :: !(IntMap (Map Int (Control permission)))
     -- ^ 有効な支配イベント。境界の外になっても効き続ける
-    , uses :: Map Principal IntSet
+    , uses :: !(Map Principal IntSet)
     -- ^ 一度だけ使える主体を、使ったコミット
     }
 

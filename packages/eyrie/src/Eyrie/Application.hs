@@ -57,8 +57,8 @@ data Entry event = Entry {
 
 -- | 抹消できる値の所在。コミットと、その中の番号（設計書 2.6）。
 data ValueRef = ValueRef {
-    valueIn :: CommitId
-    , valueNumber :: Int
+    valueIn :: !CommitId
+    , valueNumber :: !Int
     }
     deriving stock (Eq, Ord, Show)
 

@@ -1,4 +1,4 @@
--- | 届いたコミットを、いまの記録に照らして確かめる（設計書 5.3）。ファイルには触れない。
+-- | 届いたコミットを、いまの記録に照らして確かめる（設計書 5.3）。ファイルは、前からある本文を読み直すだけで、変えない。
 module Eyrie.Weigh
     ( Weighed (..)
     , Verdict (..)
@@ -7,6 +7,8 @@ module Eyrie.Weigh
     )
 where
 
+import Control.Monad.Trans.Class (lift)
+import Control.Monad.Trans.Except (ExceptT)
 import Data.Map.Strict (Map)
 import Data.Maybe (isJust)
 
@@ -19,6 +21,8 @@ import Eyrie.Failure
 import Eyrie.Format.Commit
 import Eyrie.History (Defect (..), fitting)
 import Eyrie.Record
+import Eyrie.Shelf
+import Eyrie.Sketch
 import Eyrie.Vouch
 
 import Eyrie.Judge qualified as Judge
@@ -53,8 +57,16 @@ weigh
     :: (Eq violation, Ord permission)
     => Record permission event state violation
     -> Map CommitId (Commit Unverified)
-    -> Maybe (Weighed permission event state violation)
-weigh r new = weighed <$> reappraise app known (calculated r) (undecided <> entering)
+    -> ExceptT Misread IO (Weighed permission event state violation)
+weigh r new = do
+    shelf <- lift (newShelf (custody r) (store r) (label r))
+    weighed
+        <$> reappraise
+            app
+            (entriesFrom app shelf (Map.keysSet (files r)) known (entriesOf app new))
+            known
+            (calculated r)
+            (undecided <> entering)
     where
         app = application r
         settled = everyKept r
@@ -68,7 +80,7 @@ weigh r new = weighed <$> reappraise app known (calculated r) (undecided <> ente
                     (\i -> any (isJust . strange) (Map.lookup i settled))
                     (enrolled r)
                 )
-                ((`Gathered` Map.empty) <$> new)
+                (sketch app Map.empty <$> new)
         arriving = reverse (footprints checked)
         (_, defects) = fitting (undecided <> arriving) (Judge.history (calculated r))
         entering = filter ((`Map.notMember` defects) . identity) arriving
@@ -81,7 +93,7 @@ weigh r new = weighed <$> reappraise app known (calculated r) (undecided <> ente
                     , kept = kept'
                     , unread = [(f, k) | f <- leftOut appraised, Just k <- [Map.lookup (identity f) known]]
                     , enrolled = Map.filterWithKey (\p _ -> Map.member (enrolledIn p) known) (registered checked)
-                    , erasures = declared app judged kept'
+                    , erasures = declared judged kept'
                     }
                 (map identity entering)
                 (Judge.changes (progress appraised))

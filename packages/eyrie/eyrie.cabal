@@ -33,6 +33,8 @@ library
         Eyrie.Settle
         Eyrie.Share
         Eyrie.Shed
+        Eyrie.Shelf
+        Eyrie.Sketch
         Eyrie.Compose
         Eyrie.Envelopes
         Eyrie.Establish

@@ -34,6 +34,7 @@ import Eyrie.Judge.Judgement
 import Eyrie.Name
 import Eyrie.Record
 import Eyrie.Settle
+import Eyrie.Shelf
 import Eyrie.Store
 
 import Eyrie.Judge qualified as Judge
@@ -79,13 +80,13 @@ endorse r parent who signer draft = runExceptT do
         Just judgement | not (isAdopted judgement) -> pure ()
         _ -> throwE NotExcluded
     body <- saying r parent who draft
-    adding r (SignedBy signer) body \added known' ->
-        case reappraise (application r) known' (calculated r) [added] of
-            Nothing -> Left Impossible
-            Just appraised -> case leftOut appraised of
-                [] -> Right (progress appraised)
-                -- 裏書きすると、もう無視できない
-                left -> Left (maybe Impossible Unread (asum [Map.lookup (identity f) known' >>= strange | f <- left]))
+    adding r (SignedBy signer) body \added inHand -> do
+        fetching <- reading r inHand
+        appraised <- reappraise (application r) fetching (kept r) (calculated r) [added]
+        pure case leftOut appraised of
+            [] -> Right (progress appraised)
+            -- 裏書きすると、もう無視できない
+            left -> Left (maybe Impossible Unread (asum [Map.lookup (identity f) (kept r) >>= strange | f <- left]))
 
 
 {- | 採用された先端のすべてを、一つに合わせる。どの端末が行っても、同じコミットになる（FR-EYR-046、119）。合わなければ、
@@ -170,14 +171,19 @@ saying r parent who draft = do
 alone
     :: (Eq violation, Ord permission)
     => Record permission event state violation
-    -> Footprint permission
-    -> Map CommitId (Kept event)
-    -> Either (AppendFailure permission violation) (Judge.Progress permission state violation)
-alone r added known' =
-    maybe
-        (Left Impossible)
-        Right
-        (Judge.advance (ruling (application r)) (lookupEntry known') [added] (calculated r))
+    -> Judging permission event state violation
+alone r added inHand = do
+    fetching <- reading r inHand
+    Right <$> Judge.advance (ruling (application r)) fetching [added] (calculated r)
+
+
+reading
+    :: Record permission event state violation
+    -> Map CommitId (Entry event)
+    -> ExceptT Misread IO (Fetching event)
+reading r inHand = do
+    shelf <- lift (newShelf (custody r) (store r) (label r))
+    pure (entriesFrom (application r) shelf (Map.keysSet (files r)) (kept r) inHand)
 
 
 adding
@@ -185,14 +191,11 @@ adding
     => Record permission event state violation
     -> Signing
     -> (Name -> Body Plain)
-    -> ( Footprint permission
-         -> Map CommitId (Kept event)
-         -> Either (AppendFailure permission violation) (Judge.Progress permission state violation)
-       )
+    -> Judging permission event state violation
     -> Writing permission violation (Done (Record permission event state violation))
 adding r signing body judge = do
     ready <-
-        composed (Setting (application r) (custody r) (secret r) (kept r) (enrolled r)) signing body judge
+        composed (Setting (application r) (custody r) (secret r) (enrolled r)) signing body judge
     let
         path = CommitFile (named (readyKept ready))
     creation <-
@@ -213,8 +216,8 @@ adding r signing body judge = do
                 , erasures =
                     -- ほかの採否が変わらなければ、自分の宣言を足すだけで済む
                     if Map.null (Judge.changes (readyProgress ready))
-                        then Set.union (foldMap (declaredBy (application r)) (told (readyKept ready))) (erasures r)
-                        else declared (application r) judged kept'
+                        then Set.union (declares (readyKept ready)) (erasures r)
+                        else declared judged kept'
                 }
             where
                 judged = Judge.evaluation (readyProgress ready)

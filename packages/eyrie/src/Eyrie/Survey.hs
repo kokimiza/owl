@@ -36,8 +36,9 @@ import Eyrie.History (Defect)
 import Eyrie.Interpret
 import Eyrie.Name
 import Eyrie.Record
+import Eyrie.Shelf
+import Eyrie.Sketch
 import Eyrie.Store
-import Eyrie.Vouch
 
 
 data OpenFailure
@@ -57,19 +58,19 @@ data OpenFailure
     | -- | ほかの書き手がまとめ続けていて、読み終えられない
       KeepsMoving
     | CallbackThrew
-    | -- | 起きないはずのこと。eyrie の不具合
-      Inconsistent
+    | -- | 確かめた後に読み直した本文が、なくなっていた
+      Unreread Misread
     deriving stock (Eq, Show)
 
 
 type Opening = ExceptT OpenFailure IO
 
 
-data Survey = Survey {
+data Survey permission event = Survey {
     surveyed :: RecordName
     , labelled :: Bool
     , otherFiles :: [FilePath]
-    , commits :: Map CommitId Gathered
+    , commits :: Map CommitId (Sketch permission event)
     , interrupted :: Bool
     -- ^ 前の書き手が、途中で止まった跡がある
     , closed :: [Trouble]
@@ -84,8 +85,12 @@ data Survey = Survey {
 {- | すべてのファイルを読む。排他は取らない。まとめる作業は、まとめたファイルを作ってから元を消すので、元の一覧を先に取れば、
 消えていたときに一覧を取り直すだけで、漏れなく読める。
 -}
-survey :: KeyRing -> Store -> Opening Survey
-survey ring at = go (5 :: Int)
+survey
+    :: Application permission event state violation
+    -> KeyRing
+    -> Store
+    -> Opening (Survey permission event)
+survey app ring at = go (5 :: Int)
     where
         go left = do
             top <- listing Top
@@ -123,7 +128,6 @@ survey ring at = go (5 :: Int)
                             }
         listing = ExceptT . fmap (first StoreFailed) . list at
         get = ExceptT . fmap (first StoreFailed) . fetch at
-        together a b = a {places = Map.union (places a) (places b)}
 
         discardsIn name bytes = case readHeader bytes of
             Left _ -> pure Nothing
@@ -140,14 +144,21 @@ survey ring at = go (5 :: Int)
                 (envelopes, cut) = envelopesIn path bytes
             opened <- ExceptT (first KeysFailed . sequenceA <$> traverse (openOne ring name) envelopes)
             let
-                legible = [c | Opened _ c <- opened]
-            pure
-                ( BS.length bytes
-                , Map.fromListWith
-                    together
-                    [(identityOf c, Gathered c (Map.singleton path (valuesHeld (bodyOf c)))) | c <- legible]
-                , mapMaybe (troubleIn path) opened <> foldMap (pure . Unreadable path) cut
+                drawn =
+                    Map.fromListWith
+                        together
+                        [ (identityOf c, sketch app (Map.singleton path (valuesHeld (bodyOf c))) c)
+                        | Opened _ c <- opened
+                        ]
+                failures = mapMaybe (troubleIn path) opened <> foldMap (pure . Unreadable path) cut
+            -- 次のファイルへ進む前に、本文を手放す
+            ExceptT
+                ( first (\CallbackFailed -> CallbackThrew)
+                    <$> guarding (pure $! foldr seq () failures `seq` drawn `seq` ())
                 )
+            let
+                !size = BS.length bytes
+            pure (size, drawn, failures)
 
         -- 識別を失っていたら、封筒の見出しから決める（設計書 4.6）
         guess paths = do

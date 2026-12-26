@@ -17,6 +17,9 @@ module Eyrie.Format.Commit
     , openCommit
     , Rejection (..)
     , verify
+    , Claim
+    , claimOf
+    , checkClaim
     , withoutValues
     , filledFrom
     )
@@ -199,18 +202,36 @@ verify
     -> (SignedMessage -> Signature -> Checked)
     -> Commit Unverified
     -> Either Rejection (Commit Verified)
-verify secret check commit = do
-    case (bodyContent body, signatureOf commit) of
-        (MergeBody parents, _) ->
-            unless (bodyName (mergeOf secret (bodyRecord body) parents) == bodyName body) (Left NotThatMerge)
-        (_, Nothing) -> Left BadSignature
-        (_, Just signature) -> case check (messageOf (signatureScheme signature) (identityOf commit)) signature of
-            Genuine -> Right ()
-            Forged -> Left BadSignature
-            UnknownScheme -> Left (CannotCheck (signatureScheme signature))
-    pure (Commit (identityOf commit) (bodyBytes commit) body (signatureOf commit))
+verify secret check commit =
+    Commit (identityOf commit) (bodyBytes commit) (bodyOf commit) (signatureOf commit)
+        <$ checkClaim secret check (claimOf commit)
+
+
+-- | 確かめるのに要る欄だけ。本文を手放した後でも、確かめられる。
+data Claim
+    = MergeClaim !RecordName !Name !Several
+    | SignedClaim !CommitId !Signature
+    | Unsigned
+
+
+claimOf :: Commit standing -> Claim
+claimOf commit = case (bodyContent body, signatureOf commit) of
+    (MergeBody parents, _) -> MergeClaim (bodyRecord body) (bodyName body) parents
+    (_, Just signature) -> SignedClaim (identityOf commit) signature
+    (_, Nothing) -> Unsigned
     where
         body = bodyOf commit
+
+
+checkClaim :: RootSecret -> (SignedMessage -> Signature -> Checked) -> Claim -> Either Rejection ()
+checkClaim secret check = \case
+    MergeClaim inRecord name parents ->
+        unless (bodyName (mergeOf secret inRecord parents) == name) (Left NotThatMerge)
+    Unsigned -> Left BadSignature
+    SignedClaim identity signature -> case check (messageOf (signatureScheme signature) identity) signature of
+        Genuine -> Right ()
+        Forged -> Left BadSignature
+        UnknownScheme -> Left (CannotCheck (signatureScheme signature))
 
 
 -- | 番号で指した値を、ソルトごと除く。本文は変えないので、ダイジェストも署名も変わらない（FR-EYR-031）。

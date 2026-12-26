@@ -42,8 +42,8 @@ spec = describe "知らない型のコミット" do
         troubles one `shouldBe` []
         [() | BeyondBoundary _ <- Map.elems (judgements (calculated one))] `shouldBe` [()]
         (position one, reading (calculated one)) `shouldBe` (position r, reading (calculated r))
-        [i | i <- Map.keys (judgements (calculated one)), entryOf one i == Nothing]
-            `shouldSatisfy` ((== 1) . length)
+        unheard' <- traverse (entryIn one) (Map.keys (judgements (calculated one)))
+        length (filter (== Nothing) unheard') `shouldBe` 1
 
     it "FR-EYR-116 失効した者のコミットでも、裏書きされたら、知らない型を無視しない" do
         (r, disk) <- onDisk emptyDisk \store -> do

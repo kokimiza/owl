@@ -105,7 +105,7 @@ spec = describe "EI-3 採否と状態" do
             Wrong _ -> True
             _ -> False
         conflicted e = agreed e == Nothing
-        agreed :: Judged -> Maybe Balances
+        agreed :: Evaluated -> Maybe Balances
         agreed e = case reading e of
             Agreed _ s -> Just s
             Conflicted _ -> Nothing

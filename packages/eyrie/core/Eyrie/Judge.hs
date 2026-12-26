@@ -65,21 +65,21 @@ data Rules permission commit state violation = Rules {
 
 
 data Evaluation permission state violation = Evaluation {
-    history :: History permission
-    , standing :: Standing permission
-    , limits :: Limits permission
-    , known :: Verdicts permission violation
-    , states :: IntMap state
-    , heads :: IntSet
-    , reading :: Reading state violation
+    history :: !(History permission)
+    , standing :: !(Standing permission)
+    , limits :: !(Limits permission)
+    , known :: !(Verdicts permission violation)
+    , states :: !(IntMap state)
+    , heads :: !IntSet
+    , reading :: !(Reading state violation)
     -- ^ 採用された先端を合わせた結果
     }
 
 
 -- | 採否が変わったコミットの、前と後（FR-EYR-055）。
 data Change permission violation = Change {
-    was :: Judgement permission violation
-    , became :: Judgement permission violation
+    was :: !(Judgement permission violation)
+    , became :: !(Judgement permission violation)
     }
     deriving stock (Eq, Show)
 

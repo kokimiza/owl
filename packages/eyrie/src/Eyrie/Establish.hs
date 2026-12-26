@@ -29,9 +29,10 @@ import Eyrie.Interpret
 import Eyrie.Name
 import Eyrie.Open
 import Eyrie.Record
+import Eyrie.Shelf
+import Eyrie.Sketch
 import Eyrie.Store
 import Eyrie.Survey
-import Eyrie.Vouch
 
 import Eyrie.Judge qualified as Judge
 
@@ -57,14 +58,13 @@ createRecord given from at inRecord self signer draft = runExceptT do
     rootKey' <- lift (fresh 32 rootSecret)
     ready <-
         composed
-            (Setting given from rootKey' Map.empty Map.empty)
+            (Setting given from rootKey' Map.empty)
             (SignedBy signer)
             (\name -> Body inRecord name sha256Commit (RootBody rootKey' self (said draft) (aside draft)))
-            ( \body known' ->
-                maybe
-                    (Left Impossible)
-                    (either (Left . Unplaced) (Right . begun))
-                    (Judge.evaluate (ruling given) (lookupEntry known') body)
+            ( \body inHand -> do
+                shelf <- lift (newShelf from at inRecord)
+                either (Left . Unplaced) (Right . begun)
+                    <$> Judge.evaluate (ruling given) (entriesFrom given shelf Set.empty Map.empty inHand) body
             )
     let
         path = CommitFile (named (readyKept ready))
@@ -154,7 +154,12 @@ adoptRecord given from at inRecord rootId envelopes = runExceptT do
         [] -> throwE (maybe RootNotAmong RootLocked (asum [Just key | (_, Locked key) <- opened]))
     let
         path = CommitFile (bodyName (bodyOf root))
-    start <- withExceptT RootUnfit (ExceptT (assembled given from at (onlyRoot path bytes root)))
+    start <-
+        withExceptT
+            RootUnfit
+            ( ExceptT
+                (assembled given from at (onlyRoot path bytes root) (entriesOf given (Map.singleton rootId root)))
+            )
     warned <- withExceptT refusal (ExceptT (establish at inRecord path bytes))
     Done imported more <- withExceptT RestNotImported (ExceptT (importCommits start envelopes))
     pure (Done imported (warned <> more))
@@ -164,14 +169,14 @@ adoptRecord given from at inRecord rootId envelopes = runExceptT do
                 surveyed = inRecord
                 , labelled = True
                 , otherFiles = []
-                , commits = Map.singleton rootId (gatheredAt path root)
+                , commits =
+                    Map.singleton rootId (sketch given (Map.singleton path (valuesHeld (bodyOf root))) root)
                 , interrupted = False
                 , closed = []
                 , sizes = Map.singleton path (BS.length bytes)
                 , undecided = Map.empty
                 , letGo = Just noDiscards
                 }
-        gatheredAt path root = Gathered root (Map.singleton path (valuesHeld (bodyOf root)))
         refusal = \case
             Taken -> PlaceTaken
             Unestablished failure -> AdoptNotStored failure

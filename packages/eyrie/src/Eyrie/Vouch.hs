@@ -3,8 +3,7 @@
 著者の鍵は、確かめ終えたコミットの登録からだけ引く。使えないものがあれば、その子孫も使わない（EI-1）。
 -}
 module Eyrie.Vouch
-    ( Gathered (..)
-    , Vouched (..)
+    ( Vouched (..)
     , Trusted (..)
     , nothingTrusted
     , vouch
@@ -14,7 +13,6 @@ where
 import Control.Monad (when)
 import Data.Bifunctor (first)
 import Data.Foldable (traverse_)
-import Data.IntSet (IntSet)
 import Data.Map.Strict (Map)
 import Data.Maybe (isJust, isNothing)
 
@@ -23,24 +21,16 @@ import Data.Set qualified as Set
 
 import Eyrie.Application
 import Eyrie.Commit
-import Eyrie.Format.Body
 import Eyrie.Format.Commit
 import Eyrie.Format.Signature
 import Eyrie.History (Defect (..))
-import Eyrie.Interpret
 import Eyrie.Name
 import Eyrie.Record
-import Eyrie.Store
-
-
-data Gathered = Gathered {
-    gathered :: Commit Unverified
-    , places :: Map Path IntSet
-    }
+import Eyrie.Sketch
 
 
 data Vouched permission event = Vouched {
-    vouched :: Map CommitId (Kept event)
+    vouched :: Map CommitId Kept
     , footprints :: [Footprint permission]
     -- ^ 新しい順。親は必ず後にある
     , registered :: Map Principal event
@@ -65,7 +55,7 @@ vouch
     :: Application permission event state violation
     -> RootSecret
     -> Trusted event
-    -> Map CommitId Gathered
+    -> Map CommitId (Sketch permission event)
     -> Vouched permission event
 vouch app rootKey before' all' =
     report
@@ -75,7 +65,7 @@ vouch app rootKey before' all' =
             (Vouched Map.empty [] (enrolledBefore before') [])
         )
     where
-        parents = Set.filter (not . isHere before') . parentsIn . bodyOf . gathered <$> all'
+        parents = Set.filter (not . isHere before') . restsOn <$> all'
         children = Map.fromListWith (<>) [(p, [i]) | (i, ps) <- Map.toList parents, p <- Set.toList ps]
 
         go [] waiting' done = (waiting', done)
@@ -88,27 +78,21 @@ vouch app rootKey before' all' =
                 ready = [c | c <- below, any Set.null (Map.lookup c left)]
 
         -- 署名を先に確かめる。知らない型を含むだけなら、書いた者は確かなので、分かる所だけを使う
-        accept here done (Gathered commit at) = do
+        accept here done drawn = do
             let
-                body = bodyOf commit
-                read' = interpret app here body
-                registered' = Map.union (either (const Map.empty) (enrolments app) read') (registered done)
-                enrolling = authorIn here body >>= (`Map.lookup` registered')
-                checking message signature = maybe Forged (\e -> checkSignature app e message signature) enrolling
-            when (isNothing enrolling) (traverse_ (Left . unknownAuthor here done) (authorIn here body))
-            _ <- first (Rejected here) (verify rootKey checking commit)
-            (understood, strange') <- case read' of
-                Right understood -> Right (understood, Nothing)
-                Left unknown ->
-                    maybe (Left (NotUnderstood here unknown)) (\o -> Right (o, Just unknown)) (outline here body)
+                registered' = Map.union (enrolling drawn) (registered done)
+                enroller = writtenBy drawn >>= (`Map.lookup` registered')
+                checking message signature = maybe Forged (\e -> checkSignature app e message signature) enroller
+            when (isNothing enroller) (traverse_ (Left . unknownAuthor here done) (writtenBy drawn))
+            first (Rejected here) (checkClaim rootKey checking (claim drawn))
+            print' <- case (outlined drawn, strange (keeping drawn)) of
+                (Just print', _) -> Right print'
+                (Nothing, Just unknown) -> Left (NotUnderstood here unknown)
+                (Nothing, Nothing) -> Left (Misplaced here UnknownAuthor)
             pure
                 done {
-                    vouched =
-                        Map.insert
-                            here
-                            (Kept (bodyName body) strange' (entry understood) (length body) at)
-                            (vouched done)
-                    , footprints = footprint understood : footprints done
+                    vouched = Map.insert here (keeping drawn) (vouched done)
+                    , footprints = print' : footprints done
                     , registered = registered'
                     }
 

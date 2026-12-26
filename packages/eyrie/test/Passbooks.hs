@@ -24,6 +24,7 @@ module Passbooks
     , withValues
     , outcome
     , sole
+    , entryIn
     )
 where
 
@@ -100,6 +101,10 @@ openingWith = openRecord passbook
 
 opening :: Store -> IO Passbook
 opening store = openingWith custodian store >>= outcome
+
+
+entryIn :: Passbook -> CommitId -> IO (Maybe (Entry Act))
+entryIn r i = readEntry r i >>= either (fail . show) pure
 
 
 sole :: Passbook -> IO CommitId

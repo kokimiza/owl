@@ -10,7 +10,7 @@ module Eyrie.Import
     )
 where
 
-import Control.Monad (join, unless)
+import Control.Monad (join, unless, (<$!>))
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (..), except, runExceptT, throwE, withExceptT)
 import Data.Bifunctor (first)
@@ -40,6 +40,7 @@ import Eyrie.Open
 import Eyrie.Record
 import Eyrie.Repair
 import Eyrie.Settle
+import Eyrie.Shelf
 import Eyrie.Store
 import Eyrie.Weigh
 
@@ -68,8 +69,8 @@ data ImportFailure
     | NotSealed Unwritable
     | -- | 取り込んだが、壊れた所を直した後に、開き直せなかった
       NotReopened OpenFailure
-    | -- | 起きないはずのこと。eyrie の不具合
-      ImportImpossible
+    | -- | 手元の本文を読み直せない。何も置いていない
+      NotReread Misread
     deriving stock (Eq, Show)
 
 
@@ -98,8 +99,8 @@ importCommits r envelopes = runExceptT do
     weighed <-
         withExceptT
             (\CallbackFailed -> RaisedOnImport)
-            (ExceptT (guarding (pure (forced <$> weigh r (commit <$> new)))))
-            >>= maybe (throwE ImportImpossible) pure
+            (ExceptT (guarding (runExceptT (forced <$!> weigh r (commit <$> new)))))
+            >>= either (throwE . NotReread) pure
     let
         erased = erasedNumbers (erasures (after weighed))
         allowed i = stripped (Map.findWithDefault IntSet.empty i erased)
@@ -212,7 +213,7 @@ stripped numbers a
 
 
 -- | 手元に中身がなく、届いた方にはある値。
-lacking :: Arrival -> Kept event -> Maybe (Commit Unverified, IntSet)
+lacking :: Arrival -> Kept -> Maybe (Commit Unverified, IntSet)
 lacking a k
     | IntSet.null more = Nothing
     | otherwise = Just (commit a, more)

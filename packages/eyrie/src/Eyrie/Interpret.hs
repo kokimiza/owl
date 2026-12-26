@@ -3,7 +3,8 @@ module Eyrie.Interpret
     ( Understood (..)
     , Unknown (..)
     , interpret
-    , outline
+    , understand
+    , Understanding (..)
     , authorIn
     , enrolments
     , valuesHeld
@@ -38,7 +39,7 @@ data Understood permission event = Understood {
 
 
 -- | 利用側が知らない、イベントの型と版（設計書 5.4）。
-data Unknown = Unknown Text Int53
+data Unknown = Unknown !Text !Int53
     deriving stock (Eq, Show)
 
 
@@ -89,6 +90,20 @@ outline here body = case bodyContent body of
                     (Just (Entry who [] Null))
                 )
     _ -> Nothing
+
+
+-- | 分かる所まで読んだもの。
+data Understanding permission event = Understanding {
+    understood :: Maybe (Understood permission event)
+    , unknownPart :: Maybe Unknown
+    }
+
+
+understand
+    :: Application permission event state violation -> CommitId -> Body r -> Understanding permission event
+understand app here body = case interpret app here body of
+    Right whole -> Understanding (Just whole) Nothing
+    Left unknown -> Understanding (outline here body) (Just unknown)
 
 
 -- | 本文に書かれた著者。署名を確かめるまでは、名乗っているだけである。

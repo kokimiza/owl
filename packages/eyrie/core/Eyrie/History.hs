@@ -48,20 +48,20 @@ type Number = Int
 
 
 data Entry permission = Entry {
-    entryId :: CommitId
-    , entryLineage :: Lineage permission
-    , entryParents :: [Number]
-    , entryAnnounced :: Set Principal
+    entryId :: !CommitId
+    , entryLineage :: !(Lineage permission)
+    , entryParents :: ![Number]
+    , entryAnnounced :: !(Set Principal)
     -- ^ 自分と祖先が登録した主体。登録が有効かは問わない（署名を確かめる鍵を引くため）
     }
 
 
 data History permission = History {
-    entries :: IntMap (Entry permission)
-    , numbers :: Map CommitId Number
-    , tips :: IntSet
+    entries :: !(IntMap (Entry permission))
+    , numbers :: !(Map CommitId Number)
+    , tips :: !IntSet
     -- ^ 子を持たないもの。採否によらない
-    , branched :: IntSet
+    , branched :: !IntSet
     -- ^ 子を二つ以上持つもの
     }
 

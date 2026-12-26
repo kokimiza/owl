@@ -49,12 +49,12 @@ type Cuts key = Map key IntSet
 
 
 data Limits permission = Limits {
-    boundary :: Boundary
-    , distrusted :: Cuts Principal
+    boundary :: !Boundary
+    , distrusted :: !(Cuts Principal)
     -- ^ 信頼を失った主体。失効したものをすべて含む
-    , narrowed :: Cuts (Principal, permission)
+    , narrowed :: !(Cuts (Principal, permission))
     -- ^ 取り上げられた権限
-    , downstream :: IntSet
+    , downstream :: !IntSet
     -- ^ 境界の外のコミットと、その子孫
     }
 

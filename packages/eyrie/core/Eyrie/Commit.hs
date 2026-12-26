@@ -1,4 +1,7 @@
--- | 採否の計算が使う、コミットの欄（足跡、設計書 3.2）。本文は含まない。
+{- | 採否の計算が使う、コミットの欄（足跡、設計書 3.2）。本文は含まない。
+
+どの欄も、作るときに計算し終える。先送りした値が、読み終えた本文をつかまないようにするため（NFR-EYR-014）。
+-}
 module Eyrie.Commit
     ( DigestName (..)
     , CommitId
@@ -68,8 +71,8 @@ commitIdBytes (CommitId _ bytes) = SBS.fromShort bytes
 
 -- | 登録されたもの（端末・利用者・鍵など）。登録したイベントの位置で識別する（FR-EYR-114）。
 data Principal = Principal {
-    enrolledIn :: CommitId
-    , enrolledAt :: Int
+    enrolledIn :: !CommitId
+    , enrolledAt :: !Int
     }
     deriving stock (Eq, Ord, Show)
 
@@ -95,8 +98,8 @@ keyNameBytes (KeyName bytes) = SBS.fromShort bytes
 
 
 data Enrolment permission = Enrolment {
-    grants :: Set permission
-    , succeeds :: Maybe Principal
+    grants :: !(Set permission)
+    , succeeds :: !(Maybe Principal)
     -- ^ 引き継ぐ元の登録。元が失効すれば、これも信頼を失う
     }
     deriving stock (Eq, Ord, Show)
@@ -104,26 +107,26 @@ data Enrolment permission = Enrolment {
 
 -- | 鍵を渡した相手。コミットは自分の識別子を本文に書けないので、同じコミットで登録したものはイベントの番号で指す。
 data Recipient
-    = Enrolled Principal
-    | EnrolledHere Int
+    = Enrolled !Principal
+    | EnrolledHere !Int
     deriving stock (Eq, Ord, Show)
 
 
 -- | ほかのコミットの採否を変えるイベント。権限を足すものはない（足すときは、引き継ぐ登録をする）。
 data Control permission
-    = Enrol (Enrolment permission)
+    = Enrol !(Enrolment permission)
     | -- | 一度だけ使える主体。使うコミットは、必ず後継を一つ登録する（FR-EYR-132）
-      EnrolForOneUse (Set permission)
-    | Revoke Principal
-    | Withdraw Principal (Set permission)
+      EnrolForOneUse !(Set permission)
+    | Revoke !Principal
+    | Withdraw !Principal !(Set permission)
     | -- | 記録の鍵を渡した（FR-EYR-130）
-      Entrust KeyName (Set Recipient)
+      Entrust !KeyName !(Set Recipient)
     deriving stock (Eq, Ord, Show)
 
 
 data Signed permission = Signed {
-    author :: Principal
-    , relies :: Map Principal (Set permission)
+    author :: !Principal
+    , relies :: !(Map Principal (Set permission))
     -- ^ 著者を含む、頼る主体と、それぞれに要る権限
     }
     deriving stock (Eq, Show)
@@ -131,17 +134,17 @@ data Signed permission = Signed {
 
 -- | 種類ごとの、親と固有の欄。支配イベントは、イベントの番号で引く。
 data Lineage permission
-    = Root (Signed permission) (Map Int (Control permission))
-    | Events CommitId (Signed permission) (Map Int (Control permission))
-    | Merge (Set CommitId)
+    = Root !(Signed permission) !(Map Int (Control permission))
+    | Events !CommitId !(Signed permission) !(Map Int (Control permission))
+    | Merge !(Set CommitId)
     | -- | 親・外すコミット
-      Resolution (Set CommitId) (Set CommitId) (Signed permission)
+      Resolution !(Set CommitId) !(Set CommitId) !(Signed permission)
     deriving stock (Eq, Show)
 
 
 data Footprint permission = Footprint {
-    identity :: CommitId
-    , lineage :: Lineage permission
+    identity :: !CommitId
+    , lineage :: !(Lineage permission)
     }
     deriving stock (Eq, Show)
 

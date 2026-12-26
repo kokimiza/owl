@@ -1,6 +1,7 @@
 -- | 書く直前まで用意する。本文を作り、採否を確かめ、鍵を選び、署名し、封をする（設計書 4.3）。
 module Eyrie.Compose
     ( Setting (..)
+    , Judging
     , Writing
     , AppendFailure (..)
     , Signing (..)
@@ -11,7 +12,7 @@ where
 
 import Control.Monad (when)
 import Control.Monad.Trans.Class (lift)
-import Control.Monad.Trans.Except (ExceptT (..), except, throwE)
+import Control.Monad.Trans.Except (ExceptT (..), except, runExceptT, throwE)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.Foldable (asum, toList, traverse_)
@@ -34,6 +35,7 @@ import Eyrie.Interpret
 import Eyrie.Judge.Judgement
 import Eyrie.Name
 import Eyrie.Record
+import Eyrie.Shelf
 import Eyrie.Store
 
 import Eyrie.Judge qualified as Judge
@@ -75,6 +77,8 @@ data AppendFailure permission violation
     | -- | 新しい記録を作る場所に、すでに何かがある
       Occupied
     | CallbackRaised
+    | -- | 前からある本文を読み直せない
+      HistoryUnread Misread
     | -- | 起きないはずのこと。eyrie の不具合
       Impossible
     deriving stock (Eq, Show)
@@ -88,9 +92,18 @@ data Setting permission event state violation = Setting {
     app :: Application permission event state violation
     , keys :: Custody
     , rootKey :: RootSecret
-    , known :: Map CommitId (Kept event)
     , already :: Map Principal event
     }
+
+
+-- | 書こうとするコミットを加えて、採否を計算する。その中身は、まだファイルにないので、一緒に渡す。
+type Judging permission event state violation =
+    Footprint permission
+    -> Map CommitId (Entry event)
+    -> ExceptT
+        Misread
+        IO
+        (Either (AppendFailure permission violation) (Judge.Progress permission state violation))
 
 
 data Signing
@@ -101,7 +114,7 @@ data Signing
 
 data Ready permission event state violation = Ready {
     envelope :: ByteString
-    , readyKept :: Kept event
+    , readyKept :: Kept
     , readyIdentity :: CommitId
     , readyEnrolled :: Map Principal event
     , readyProgress :: Judge.Progress permission state violation
@@ -117,10 +130,7 @@ composed
     => Setting permission event state violation
     -> Signing
     -> (Name -> Body Plain)
-    -> ( Footprint permission
-         -> Map CommitId (Kept event)
-         -> Either (AppendFailure permission violation) (Judge.Progress permission state violation)
-       )
+    -> Judging permission event state violation
     -> Writing permission violation (Ready permission event state violation)
 composed setting signing bodyFor judge = do
     body <- lift (fresh 16 mkName >>= traverse salted . bodyFor)
@@ -135,14 +145,20 @@ composed setting signing bodyFor judge = do
             Kept
                 name
                 Nothing
-                (entry understood)
+                (foldMap (foldMap (erases (app setting)) . spoken) (entry understood))
                 (length written)
                 (Map.singleton (CommitFile name) (valuesHeld written))
         enrolled' = Map.union (enrolments (app setting) understood) (already setting)
+    let
+        judging =
+            judge (footprint understood) (foldMap (Map.singleton here) (entry understood))
+                >>= traverse (\judged -> pure $! worked judged)
     progress <-
-        raised case judge (footprint understood) (Map.insert here mine (known setting)) of
-            Left failure -> Left failure
-            Right progress -> Right $! worked progress
+        ExceptT
+            ( either (\CallbackFailed -> Left CallbackRaised) (first HistoryUnread)
+                <$> guarding (runExceptT judging)
+            )
+            >>= either throwE pure
     traverse_ (throwE . Unplaced) (Map.lookup here (Judge.refusedEntry progress))
     case Judge.judgementOf (Judge.evaluation progress) here of
         Just Adopted -> pure ()

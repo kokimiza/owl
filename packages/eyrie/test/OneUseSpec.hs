@@ -151,7 +151,7 @@ spec = describe "FR-EYR-132 一度だけ使える主体" do
         forAllShrink (scenario Everything) smaller \s ->
             forAll (shuffled s) \t -> contested (settled t) === contested (settled s)
     where
-        agreed :: Judged -> Maybe Balances
+        agreed :: Evaluated -> Maybe Balances
         agreed e = case reading e of
             Agreed _ s -> Just s
             Conflicted _ -> Nothing

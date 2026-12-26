@@ -45,11 +45,13 @@ spec = describe "抹消" do
     it "EI-3 値があるかどうかを、規則に渡さない。抹消の前と後で、同じ中身が渡る" do
         ((earlier, i), disk) <- onDisk emptyDisk \store -> do
             (r, ref) <- founded store >>= note "消す"
-            pure ((entryOf r (valueIn ref), ref), ref)
+            before' <- entryIn r (valueIn ref)
+            pure ((before', ref), ref)
         ((), _) <- onDisk disk \store -> do
             r <- opening store >>= (`says` (erasing i :| [])) >>= outcome
-            entryOf r (valueIn i) `shouldBe` fst earlier
-            fmap spoken (entryOf r (valueIn i)) `shouldBe` Just [Noting i]
+            after' <- entryIn r (valueIn i)
+            after' `shouldBe` fst earlier
+            fmap spoken after' `shouldBe` Just [Noting i]
         pure ()
 
     it "FR-EYR-031 規則が採用しない宣言では、何も消えない" do
@@ -177,13 +179,10 @@ spec = describe "抹消" do
         ((r, seen), disk) <- onDisk (Map.foldrWithKey putFile left' (Map.difference (filesOf right') (filesOf left'))) \store -> do
             both <- opening store
             erasures both `shouldBe` Set.singleton target
-            mine <-
-                maybe
-                    (fail "先端がない")
-                    pure
-                    ( Set.lookupMin
-                        (Set.filter (\h -> fmap spoken (entryOf both h) == Just [Banking (Deposit 0 0 1)]) (position both))
-                    )
+            tops <- traverse (\h -> (h,) . fmap spoken <$> entryIn both h) (Set.toList (position both))
+            mine <- case [h | (h, Just [Banking (Deposit 0 0 1)]) <- tops] of
+                [h] -> pure h
+                _ -> fail "先端がない"
             r <- saysAs "founder" (theFounder both) both mine (revokingDeputy both) >>= outcome
             pure (r, erasures both)
         seen `shouldBe` Set.singleton target

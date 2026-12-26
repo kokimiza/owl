@@ -8,8 +8,9 @@ where
 
 import Control.Monad ((<$!>))
 import Control.Monad.Trans.Class (lift)
-import Control.Monad.Trans.Except (ExceptT (..), runExceptT)
+import Control.Monad.Trans.Except (ExceptT (..), runExceptT, throwE, withExceptT)
 import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
+import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe)
 
 import Data.Map.Strict qualified as Map
@@ -20,11 +21,11 @@ import Eyrie.Appraise
 import Eyrie.Commit
 import Eyrie.Envelopes
 import Eyrie.Erase
-import Eyrie.Format.Body
-import Eyrie.Format.Commit
 import Eyrie.Format.Discards
 import Eyrie.Pack
 import Eyrie.Record
+import Eyrie.Shelf
+import Eyrie.Sketch
 import Eyrie.Store
 import Eyrie.Survey
 import Eyrie.Sweep
@@ -41,14 +42,14 @@ openRecord
     -> IO (Either OpenFailure (Done (Record permission event state violation)))
 openRecord app keys at = runExceptT do
     ring <- lift (keyRing keys)
-    read' <- survey ring at
-    record' <- ExceptT (assembled app keys at read')
+    read' <- survey app ring at
+    record' <- ExceptT (assembled app keys at read' Map.empty)
     lift (finish read' record')
 
 
 -- | 途中で止まった作業の続き。できなくても、開いた結果は返す。
 finish
-    :: Survey
+    :: Survey permission event
     -> Record permission event state violation
     -> IO (Done (Record permission event state violation))
 finish read' opened = do
@@ -80,7 +81,7 @@ finish read' opened = do
                 [ (path, Set.singleton i)
                 | (i, g) <- Map.toList (Map.withoutKeys (commits read') (Map.keysSet (everyKept opened)))
                 , Map.member i (listed (discards opened))
-                , path <- Map.keys (places g)
+                , path <- Map.keys (copies (keeping g))
                 ]
         writeLabel = do
             wrote <- exclusively (store opened) \w -> replace w Label (labelBytes (label opened))
@@ -93,11 +94,13 @@ assembled
     => Application permission event state violation
     -> Custody
     -> Store
-    -> Survey
+    -> Survey permission event
+    -> Map CommitId (Entry event)
+    -- ^ まだファイルに置いていないもの
     -> IO (Either OpenFailure (Record permission event state violation))
-assembled app keys at read' =
+assembled app keys at read' inHand =
     either (\CallbackFailed -> Left CallbackThrew) id
-        <$> guarding (pure (finished <$!> assemble app keys at read'))
+        <$> guarding (runExceptT (assemble app keys at read' inHand) >>= \made -> pure $! finished <$!> made)
 
 
 assemble
@@ -105,23 +108,26 @@ assemble
     => Application permission event state violation
     -> Custody
     -> Store
-    -> Survey
-    -> Either OpenFailure (Record permission event state violation)
-assemble app keys at read' = do
+    -> Survey permission event
+    -> Map CommitId (Entry event)
+    -> Opening (Record permission event state violation)
+assemble app keys at read' inHand = do
     (rootId, rootKey) <- case nonEmpty roots of
-        Nothing -> Left (RootMissing (closed read'))
-        Just (one :| []) -> Right one
-        Just several' -> Left (SeveralRoots (foldMap (Set.singleton . fst) several'))
+        Nothing -> throwE (RootMissing (closed read'))
+        Just (one :| []) -> pure one
+        Just several' -> throwE (SeveralRoots (foldMap (Set.singleton . fst) several'))
     let
         checked = vouch app rootKey nothingTrusted (commits read')
         known = vouched checked
     (firstOne, rest) <- case reverse (footprints checked) of
         f : fs | identity f == rootId -> pure (f, fs)
-        _ -> Left (RootMissing (refused checked))
-    appraised <- case appraise app known firstOne rest of
-        Nothing -> Left Inconsistent
-        Just (Left defect) -> Left (RootRefused defect)
-        Just (Right appraised) -> Right appraised
+        _ -> throwE (RootMissing (refused checked))
+    shelf <- lift (newShelf keys at (surveyed read'))
+    let
+        fetching = entriesFrom app shelf (Map.keysSet (sizes read')) known inHand
+    appraised <-
+        withExceptT Unreread (appraise app fetching known firstOne rest)
+            >>= either (throwE . RootRefused) pure
     let
         judged = Judge.evaluation (progress appraised)
         out = Set.fromList (identity <$> leftOut appraised)
@@ -144,7 +150,7 @@ assemble app keys at read' = do
                     <> [Misplaced i defect | (i, defect) <- Map.toList (Judge.refusedEntry (progress appraised))]
             , unread = [(f, k) | f <- leftOut appraised, Just k <- [Map.lookup (identity f) known]]
             , waiting = stillNeeding (`Map.member` known) <$> undecided read'
-            , erasures = declared app judged settled
+            , erasures = declared judged settled
             , discards = remembered
             }
     where
@@ -153,7 +159,4 @@ assemble app keys at read' = do
             Orphaned i _ -> Map.member i (listed remembered)
             _ -> False
         roots =
-            [ (i, rootKey)
-            | (i, g) <- Map.toList (commits read')
-            , RootBody rootKey _ _ _ <- [bodyContent (bodyOf (gathered g))]
-            ]
+            [(i, rootKey) | (i, Sketch {rootly = Just rootKey}) <- Map.toList (commits read')]

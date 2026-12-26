@@ -10,25 +10,24 @@ module Eyrie.Record
     , Warning (..)
     , CallbackFailed (..)
     , guarding
+    , notCallback
     , worked
     , finished
     , position
     , verdictsOf
     , troubles
     , declared
-    , declaredBy
     , owed
     , erasedNumbers
     , notArrived
-    , entryOf
     , everyKept
-    , lookupEntry
     , methods
     )
 where
 
 import Control.Exception
-    ( SomeAsyncException (..)
+    ( Exception
+    , SomeAsyncException (..)
     , SomeException
     , evaluate
     , fromException
@@ -60,46 +59,48 @@ import Eyrie.Judge qualified as Judge
 
 
 data Record permission event state violation = Record {
-    application :: Application permission event state violation
-    , custody :: Custody
-    , store :: Store
-    , label :: RecordName
-    , rootOf :: CommitId
+    application :: !(Application permission event state violation)
+    , custody :: !Custody
+    , store :: !Store
+    , label :: !RecordName
+    , rootOf :: !CommitId
     -- ^ 根。記録の同一性（EI-2）
-    , secret :: RootSecret
-    , calculated :: Judge.Evaluation permission state violation
-    , kept :: Map CommitId (Kept event)
-    , enrolled :: Map Principal event
-    , files :: Map Path Int
+    , secret :: !RootSecret
+    , calculated :: !(Judge.Evaluation permission state violation)
+    , kept :: !(Map CommitId Kept)
+    , enrolled :: !(Map Principal event)
+    , files :: !(Map Path Int)
     -- ^ 開いたときと、その後に自分が書いたファイルの大きさ。これにないものは、ほかの書き手のもの
-    , unusable :: [Trouble]
+    , unusable :: ![Trouble]
     -- ^ ファイルの破損など。'unread' の分は含まない
-    , unread :: [(Footprint permission, Kept event)]
+    , unread :: ![(Footprint permission, Kept)]
     -- ^ 署名は正しいが、知らない型を含むので採否を決められないものと、その子孫。親が先
-    , waiting :: Map Path Held
-    , erasures :: Set ValueRef
+    , waiting :: !(Map Path Held)
+    , erasures :: !(Set ValueRef)
     -- ^ 採用された、抹消の宣言
-    , discards :: Discards
+    , discards :: !Discards
     -- ^ 前に捨てたもの。後で受け取り直して、いまは持っているものも含む
     }
 
 
-data Kept event = Kept {
-    named :: Name
-    , strange :: Maybe Unknown
+-- | 一つのコミットについて、メモリに持つもの。本文は持たない（NFR-EYR-001）。
+data Kept = Kept {
+    named :: !Name
+    , strange :: !(Maybe Unknown)
     -- ^ 利用側が知らない型を含む。採用されていれば、履歴に入れたまま使うことはない
-    , told :: Maybe (Entry event)
-    , valueCount :: Int
-    , copies :: Map Path IntSet
+    , declares :: !(Set ValueRef)
+    -- ^ 抹消の宣言
+    , valueCount :: !Int
+    , copies :: !(Map Path IntSet)
     -- ^ 置いてあるファイルと、そこに中身がある値の番号
     }
 
 
 -- | 届いたが、まだ確かめられないもの。
 data Held = Held {
-    heldAs :: Maybe CommitId
-    , need :: Need
-    , heldSize :: Int
+    heldAs :: !(Maybe CommitId)
+    , need :: !Need
+    , heldSize :: !Int
     }
     deriving stock (Eq, Show)
 
@@ -169,13 +170,26 @@ data CallbackFailed = CallbackFailed
     deriving stock (Eq, Show)
 
 
--- | 非同期例外は、そのまま伝える（FR-EYR-066）。
+-- | 非同期例外と、'notCallback' で囲んだものの例外は、そのまま伝える（FR-EYR-066）。
 guarding :: IO a -> IO (Either CallbackFailed a)
 guarding act = try (act >>= evaluate) >>= either caught (pure . Right)
     where
-        caught (e :: SomeException) = case fromException e of
-            Just (SomeAsyncException _) -> throwIO e
-            Nothing -> pure (Left CallbackFailed)
+        caught (e :: SomeException)
+            | Just (SomeAsyncException _) <- fromException e = throwIO e
+            | Just (NotFromCallback cause) <- fromException e = throwIO cause
+            | otherwise = pure (Left CallbackFailed)
+
+
+-- | 採否の計算の途中で、保存先や鍵の置き場を使うときに囲む。その例外を、利用側の純粋な関数の例外と取り違えないため。
+notCallback :: IO a -> IO a
+notCallback act = try act >>= either (throwIO . NotFromCallback) pure
+
+
+newtype NotFromCallback = NotFromCallback SomeException
+    deriving stock Show
+
+
+instance Exception NotFromCallback
 
 
 {- | 合わせた状態の外側まで、計算しておく。採否と途中の状態は、計算した時点で済んでいる。先に済ませないと、利用側の関数の
@@ -192,14 +206,12 @@ worked progress = case reading (Judge.evaluation progress) of
 -}
 finished :: Record permission event state violation -> Record permission event state violation
 finished r =
-    foldr (seq . heard) () (kept r)
-        `seq` foldr (seq . heard . snd) () (unread r)
+    foldr seq () (kept r)
+        `seq` foldr (seq . snd) () (unread r)
         `seq` foldr seq () (enrolled r)
         `seq` foldr seq () (unusable r)
         `seq` erasures r
         `seq` r
-    where
-        heard k = foldr (\e done -> foldr seq done (spoken e)) () (told k)
 
 
 methods :: Methods
@@ -230,32 +242,16 @@ troubles r =
 
 
 -- | 採否を決められないものも含む、履歴のすべて。
-everyKept :: Record permission event state violation -> Map CommitId (Kept event)
+everyKept :: Record permission event state violation -> Map CommitId Kept
 everyKept r = Map.union (kept r) (Map.fromList [(identity f, k) | (f, k) <- unread r])
 
 
-lookupEntry :: Map CommitId (Kept event) -> CommitId -> Maybe (Entry event)
-lookupEntry known i = Map.lookup i known >>= told
-
-
-entryOf :: Record permission event state violation -> CommitId -> Maybe (Entry event)
-entryOf r i = Map.lookup i (kept r) >>= \k -> if strange k == Nothing then told k else Nothing
-
-
 -- | 採用されたコミットの宣言だけを数える。
-declared
-    :: Application permission event state violation
-    -> Judge.Evaluation permission state violation
-    -> Map CommitId (Kept event)
-    -> Set ValueRef
-declared app judged known =
+declared :: Judge.Evaluation permission state violation -> Map CommitId Kept -> Set ValueRef
+declared judged known =
     foldMap
-        (foldMap (declaredBy app) . told)
+        declares
         (Map.restrictKeys known (Map.keysSet (Map.filter isAdopted (judgements judged))))
-
-
-declaredBy :: Application permission event state violation -> Entry event -> Set ValueRef
-declaredBy app = foldMap (erases app) . spoken
 
 
 erasedNumbers :: Set ValueRef -> Map CommitId IntSet

@@ -105,7 +105,8 @@ module Eyrie
     , rootOf
     , calculated
     , position
-    , entryOf
+    , readEntry
+    , Misread (..)
     , troubles
     , Trouble (..)
     , Unknown (..)
@@ -203,6 +204,7 @@ import Eyrie.Record
 import Eyrie.Settle
 import Eyrie.Share
 import Eyrie.Shed
+import Eyrie.Shelf
 import Eyrie.Store
 import Eyrie.Store.Local
 import Eyrie.Testify

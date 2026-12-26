@@ -1,6 +1,6 @@
 -- | 試験で使う、履歴の組み立てと計算。
 module Support
-    ( Judged
+    ( Evaluated
     , origin
     , signedAs
     , entry
@@ -32,7 +32,7 @@ import Eyrie.Testing.Bank
 import Eyrie.Testing.Scenario
 
 
-type Judged = Evaluation Permission Balances Problem
+type Evaluated = Evaluation Permission Balances Problem
 
 
 origin :: CommitId
@@ -130,11 +130,11 @@ receiveChoosing choice ws first =
 
 
 -- | 履歴を一度に渡した結果。
-settled :: Scenario -> Judged
+settled :: Scenario -> Evaluated
 settled = settledChoosing Map.empty
 
 
-settledChoosing :: Map Principal CommitId -> Scenario -> Judged
+settledChoosing :: Map Principal CommitId -> Scenario -> Evaluated
 settledChoosing choice s = case runIdentity (evaluate rules fetch (footprint (root s))) of
     Left defect -> error ("the root was refused: " <> show defect)
     Right e -> evaluation (runIdentity (advance rules fetch (map footprint (later s)) e))
@@ -144,5 +144,5 @@ settledChoosing choice s = case runIdentity (evaluate rules fetch (footprint (ro
 
 
 -- | 続きを加えた結果。すでにあるコミットの本文も読めるよう、全体を渡す。
-continued :: Scenario -> [Recorded] -> Judged -> Progress Permission Balances Problem
+continued :: Scenario -> [Recorded] -> Evaluated -> Progress Permission Balances Problem
 continued s ws = runIdentity . advance bank (reads' (bodiesOf (root s : later s))) (map footprint ws)

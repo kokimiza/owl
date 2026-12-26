@@ -28,8 +28,8 @@ import Eyrie.Format.Fields
 
 
 data Signature = Signature {
-    signatureScheme :: Text
-    , signatureBytes :: ByteString
+    signatureScheme :: !Text
+    , signatureBytes :: !ByteString
     }
     deriving stock (Eq, Show)
 

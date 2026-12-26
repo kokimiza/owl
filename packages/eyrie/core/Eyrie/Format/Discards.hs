@@ -24,18 +24,18 @@ import Eyrie.Name
 
 
 data Discards = Discards {
-    listed :: Map CommitId Discard
-    , unlisted :: Int
+    listed :: !(Map CommitId Discard)
+    , unlisted :: !Int
     -- ^ 一覧がいっぱいで、名前を残さなかった数。同じものを二度数えることがある
     }
     deriving stock (Eq, Show)
 
 
 data Discard = Discard {
-    formerly :: Name
-    , wroteIt :: Principal
+    formerly :: !Name
+    , wroteIt :: !Principal
     -- ^ 統合なら、その元になったコミットの著者
-    , bodySize :: Int
+    , bodySize :: !Int
     }
     deriving stock (Eq, Show)
 
