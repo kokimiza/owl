@@ -166,3 +166,18 @@ test-suite eyrie-test
         text,
         hspec >=2.11 && <2.12,
         QuickCheck
+
+-- 引数：コミットの数、一つの大きさ。抹消・追記・まとめるの費用を、ディスクの上で測る（設計書 9.4）
+benchmark eyrie-cost
+    import:             shared
+    type:               exitcode-stdio-1.0
+    hs-source-dirs:     bench
+    main-is:            Main.hs
+    ghc-options:        -rtsopts
+    build-depends:
+        containers,
+        directory,
+        eyrie,
+        eyrie:testing,
+        filepath,
+        text
