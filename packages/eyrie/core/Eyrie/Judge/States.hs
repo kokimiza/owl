@@ -15,7 +15,7 @@ module Eyrie.Judge.States
 where
 
 import Control.Monad.Trans.Class (lift)
-import Control.Monad.Trans.State.Strict (StateT, gets)
+import Control.Monad.Trans.State.Strict (StateT, gets, modify')
 import Data.IntMap.Strict (IntMap)
 import Data.IntSet (IntSet)
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
@@ -57,7 +57,10 @@ data Source permission commit state violation m = Source {
 type Reached state = StateT (IntMap state)
 
 
--- | そのコミットまでの状態。合わせられなかった統合・解決と、その先にはない。
+{- | そのコミットまでの状態。合わせられなかった統合・解決と、その先にはない。
+
+合わせた状態は、この計算の間だけ覚える。覚えないと、交差して重なった統合では、手間が段数に対して倍々に増える。
+-}
 stateAt
     :: Monad m
     => Source permission commit state violation m
@@ -73,7 +76,8 @@ stateAt from known n = gets (IntMap.lookup n) >>= maybe computed (pure . Just)
             Just commit
                 | any isAdopted (IntMap.lookup n (verdicts known))
                 , Just parents <- nonEmpty (parentNumbers (source from) n) ->
-                    either (const Nothing) Just <$> joinedAt from known (extra commit) parents
+                    joinedAt from known (extra commit) parents
+                        >>= either (const (pure Nothing)) (\s -> Just s <$ modify' (IntMap.insert n s))
             _ -> pure Nothing
         passed s = either (const s) id <$> stepOver from known s n
         extra = \case

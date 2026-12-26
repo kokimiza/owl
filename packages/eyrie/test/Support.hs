@@ -10,6 +10,8 @@ module Support
     , resolutionOf
     , begun
     , receive
+    , reads'
+    , bodiesOf
     , receiveChoosing
     , recovery
     , controls

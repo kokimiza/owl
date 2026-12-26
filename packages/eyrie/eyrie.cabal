@@ -167,6 +167,7 @@ test-suite eyrie-test
         JoinSpec
         JudgeSpec
         KeySpec
+        LadderSpec
         OneUseSpec
         OrderSpec
         PackSpec
