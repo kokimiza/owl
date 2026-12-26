@@ -12,7 +12,7 @@ module Lineages
     , labelOf
     , commitOf
     , numberOf
-    , Judged
+    , Evaluated
     )
 where
 
@@ -51,7 +51,7 @@ data Right'
     deriving stock (Eq, Ord, Show)
 
 
-type Judged = Evaluation Right' () ()
+type Evaluated = Evaluation Right' () ()
 
 
 data Subject = DeviceNo Device | PersonNo Person | KeyNo Key | SessionNo Session | RootKey | Waiver
@@ -59,7 +59,7 @@ data Subject = DeviceNo Device | PersonNo Person | KeyNo Key | SessionNo Session
 
 
 data Lineages = Lineages {
-    judgedSoFar :: Maybe Judged
+    judgedSoFar :: Maybe Evaluated
     , introduced :: [(Subject, Principal, Int)]
     -- ^ 新しい順
     , closures :: Map Int (Set Int)

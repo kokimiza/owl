@@ -106,6 +106,10 @@ module Eyrie
     , calculated
     , position
     , readEntry
+    , foldCommits
+    , Range (..)
+    , wholeRange
+    , Judged (..)
     , Misread (..)
     , troubles
     , Trouble (..)
@@ -200,6 +204,7 @@ import Eyrie.Name
 import Eyrie.Offer
 import Eyrie.Open
 import Eyrie.Pack
+import Eyrie.Range
 import Eyrie.Record
 import Eyrie.Settle
 import Eyrie.Share

@@ -24,6 +24,7 @@ import LongSpec qualified
 import OneUseSpec qualified
 import OrderSpec qualified
 import PackSpec qualified
+import RangeSpec qualified
 import RecordSpec qualified
 import RecoverySpec qualified
 import ShareSpec qualified
@@ -57,6 +58,7 @@ main = do
                 *> ExchangeSpec.spec
                 *> StoreSpec.spec
                 *> RecordSpec.spec
+                *> RangeSpec.spec
                 *> ForeignSpec.spec
                 *> StrangeSpec.spec
                 *> ImportSpec.spec

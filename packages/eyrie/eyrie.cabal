@@ -43,6 +43,7 @@ library
         Eyrie.Offer
         Eyrie.Open
         Eyrie.Pack
+        Eyrie.Range
         Eyrie.Record
         Eyrie.Survey
         Eyrie.Sweep
@@ -180,6 +181,7 @@ test-suite eyrie-test
         Passbooks
         Placing
         Sharing
+        RangeSpec
         RecordSpec
         RecoverySpec
         ShareSpec
