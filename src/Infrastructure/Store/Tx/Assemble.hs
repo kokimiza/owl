@@ -13,6 +13,7 @@ where
 import Control.Monad (foldM, unless, when)
 import Data.Aeson (Value)
 import Data.Bifunctor (first)
+import Data.Foldable (for_)
 import Data.Map.Strict (Map)
 import Data.UUID.Types (UUID)
 import Data.Word (Word64)
@@ -25,6 +26,7 @@ import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Book
 import Domain.Book.AuthoredTx (isMembershipAuthorized)
 import Domain.Book.RedactionScope (declaredValues)
+import Domain.Event (DomainEvent (..))
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Digest (ManifestHash, sha256)
 import Domain.Shared.Id (Id (..), Kind (KTx))
@@ -166,7 +168,7 @@ assemble book table own seen rollback left = do
             let
                 excluded = excludedTxs (lineageOrder lineage)
                 replay state h
-                    | txId h `Set.member` excluded = Right (recordExcludedTransaction h state)
+                    | txId h `Set.member` excluded = recordExcluded state h
                     | otherwise = case Map.lookup (txId h) canonical of
                         Nothing -> replayTransaction h [] state
                         Just stored -> do
@@ -176,17 +178,29 @@ assemble book table own seen rollback left = do
                                 (Left MembershipTxRejected)
                             validateActorForLoad ancestor stored
                             replayTransaction h (bodyEvents (stxBody stored)) state
+                -- 外した Tx の、権限を取り上げる変更は残る。残す系列を混ぜず、書いた端末が見ていた帳簿で確かめる
+                recordExcluded state h = do
+                    let
+                        events = eventsOf h
+                    unless (null [() | MembershipEvent _ <- events]) do
+                        ancestor <- replayedAncestors h
+                        for_ (Map.lookup (txId h) canonical) \stored ->
+                            unless
+                                (isMembershipAuthorized (bookMembership ancestor) (authoredTx (stxBody stored)))
+                                (Left MembershipTxRejected)
+                    pure (recordExcludedTransaction h events state)
                 -- 分岐していないときは再生中の状態がそのまま祖先。
                 -- 分岐しているときは、親からたどれる Tx だけを再生し直す
                 -- （別の系列の利用者の変更で判定しないため）。
                 ancestorState state h
                     | not (isDiverged lineage) = Right state
-                    | otherwise =
-                        replayHistory
-                            [ (ancestorHeader, eventsOf ancestorHeader)
-                            | ancestorHeader <- lineageOrder lineage
-                            , txId ancestorHeader `Set.member` ancestorsOf h
-                            ]
+                    | otherwise = replayedAncestors h
+                replayedAncestors h =
+                    replayHistory
+                        [ (ancestorHeader, eventsOf ancestorHeader)
+                        | ancestorHeader <- lineageOrder lineage
+                        , txId ancestorHeader `Set.member` ancestorsOf h
+                        ]
                 ancestorsOf h = go Set.empty (txParents (txLink h))
                     where
                         go visited [] = visited

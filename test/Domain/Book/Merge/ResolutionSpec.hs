@@ -7,6 +7,8 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.Time.Calendar (fromGregorian)
 import Test.Hspec
 
+import Data.ByteString qualified as BS
+
 import Application.Command.Env (Committed (..))
 import Application.Command.Fact.RetractFact (retractFact)
 import Application.Command.Fact.ReviseFact (reviseFact)
@@ -27,8 +29,11 @@ import Application.Port.Resolve.Input (FactContentRequest (..), ReverseOnRequest
 import Domain.Book hiding (createBook)
 import Domain.Book.Merge
 import Domain.Book.Merge.Fixture
+import Domain.Event (DomainEvent (..))
+import Domain.Membership hiding (applyEvent)
 import Domain.Shared.Check (CheckResult (..), CheckStatus (..))
 import Support.AppFixtures (draftRequest, purchaseContent)
+import Support.Fixtures (assured, lastOf, mkId, why)
 import Support.History
 
 
@@ -98,6 +103,53 @@ spec = do
             merged <- either (fail . show) pure (mergeAt (fst other) (txs <> [resolution, other]))
             contentsOf (mergedState merged)
                 `shouldBe` contentsOf (foldl' applyEvent (historyState h) (snd a <> snd other))
+
+    describe "MB3 9.11.7 解決で外した系列の、権限を取り上げる変更は残る" $ do
+        let
+            joining = mkId 73 :: PeerId
+            another = mkId 74 :: PeerId
+            key make n = assured (make (BS.replicate 32 n))
+            adding n peer role =
+                MembershipEvent
+                    ( PeerAdded
+                        (mkId (9000 + fromIntegral n))
+                        peer
+                        (key mkMemberSigningKey n)
+                        (key mkMemberExchangeKey n)
+                        role
+                    )
+            -- 二台目の端末を足した帳簿と、そこから分かれた二つの系列
+            branching excludedEvents = do
+                (h, _) <- base
+                added <- following 501 h [adding 21 joining Bookkeeper]
+                other <- stored <$> fork 302 (addLeaf "5196") (historyState h)
+                let
+                    from tx events = ((fst added) {txId = tx, txLink = Follows (mkId 501)}, events)
+                    kept = from (mkId 502) (snd other)
+                    dropped = from (mkId 503) excludedEvents
+                    txs = baseTxs h <> [added, kept, dropped]
+                resolved <- resolving 310 (fst kept) txs
+                reread <- readAgain (txs <> [(mergedTx resolved, [])])
+                bookMembership reread `shouldBe` bookMembership (mergedState resolved)
+                alone <- readAgain (baseTxs h <> [added, kept])
+                contentsOf reread `shouldBe` contentsOf alone
+                pure (bookMembership alone, bookMembership reread)
+            following n h events = do
+                (header, _) <- lastOf "the base Txs" (baseTxs h)
+                pure (header {txId = mkId n, txLink = Follows (txId header)}, events)
+        it "keeps the revocation and the renewed key" $ do
+            (_, membership) <-
+                branching [MembershipEvent (PeerRevoked joining why), MembershipEvent (DataKeyRotated 2)]
+            currentMember joining membership `shouldBe` Nothing
+            membershipDataKeyVersion membership `shouldBe` 2
+        it "keeps a lowered role" $ do
+            (alone, membership) <- branching [MembershipEvent (PeerRoleChanged joining Viewer)]
+            (memberRole <$> currentMember joining alone) `shouldBe` Just Bookkeeper
+            (memberRole <$> currentMember joining membership) `shouldBe` Just Viewer
+        it "does not keep what gives a permission" $ do
+            (alone, membership) <-
+                branching [MembershipEvent (PeerRoleChanged joining Owner), adding 22 another Owner]
+            membership `shouldBe` alone
 
     describe "MG3 §6.5 統合した帳簿の検証で新しく Error になる" $ do
         it "reports only error findings that neither branch had" $ do

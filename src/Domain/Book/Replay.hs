@@ -20,6 +20,7 @@ import Data.Set qualified as Set
 import Domain.Book.Settings hiding (applyEvent)
 import Domain.Book.State
 import Domain.Book.Transaction
+import Domain.Book.Withdrawal (retainWithdrawals)
 import Domain.Event
 import Domain.Shared.Id
 
@@ -94,7 +95,7 @@ admit header events state = do
         Left (DuplicateTransaction (txId header))
 
 
-{- | 線形化した履歴を再生する。解決 Tx で除外された Tx は履歴に残すが、イベントは適用しない（9.11.7）。
+{- | 線形化した履歴を再生する。解決 Tx で除外された Tx は履歴に残すが、権限を取り上げる変更のほかは適用しない（9.11.7）。
 除外された Tx の子も除外集合に含まれることを 'linearize' が保証する。
 -}
 replayHistory :: [(TxHeader, [DomainEvent])] -> Either TransactionError BookState
@@ -103,11 +104,13 @@ replayHistory txs = foldM step emptyBookState txs
         excluded = excludedTxs (map fst txs)
         step state (header, events)
             | txId header `Set.member` excluded =
-                -- 帳簿の作成を含む除外はありえない（共通の祖先は除外されない）。記録だけ残す
-                pure (recordTransaction header state)
+                -- 帳簿の作成を含む除外はありえない（共通の祖先は除外されない）
+                pure (recordExcludedTransaction header events state)
             | otherwise = replayTransaction header events state
 
 
--- | 解決 Tx で除外された Tx を、イベントを適用せずに履歴へ記録する。
-recordExcludedTransaction :: TxHeader -> BookState -> BookState
-recordExcludedTransaction = recordTransaction
+{- | 解決 Tx で除外された Tx を履歴へ記録する。適用するのは、権限を取り上げる変更だけ（MB3）。
+外してしまうと、失効した端末・停止した利用者が、解決によって戻る。
+-}
+recordExcludedTransaction :: TxHeader -> [DomainEvent] -> BookState -> BookState
+recordExcludedTransaction header events state = recordTransaction header (retainWithdrawals state events)

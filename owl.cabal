@@ -136,6 +136,7 @@ library
         Domain.Book.EntryEvidence
         Domain.Book.ObservationMatch
         Domain.Book.Revocation
+        Domain.Book.Withdrawal
         Domain.Book.DecisionReview
         Domain.Book.PostingBatch
         Domain.Book.RedactionScope
@@ -1826,6 +1827,7 @@ test-suite owl-test
         Domain.Book.Merge.Fixture
         Domain.Book.Merge.ResolutionSpec
         Domain.Book.RevocationSpec
+        Domain.Book.WithdrawalSpec
         Domain.Book.TransactionServiceSpec
         Domain.Book.TransactionSpec
         Domain.ClosingSpec
