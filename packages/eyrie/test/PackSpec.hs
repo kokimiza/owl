@@ -13,6 +13,7 @@ import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Eyrie
+import Eyrie.Format.Pack
 import Eyrie.Store (Folder (..), Listing (..), Store (..), Writer (..))
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
@@ -112,6 +113,21 @@ spec = describe "まとめる" do
                     [t | t@(Unreadable _ (Broken CutShort)) <- troubles r] `shouldSatisfy` (not . null)
                     Map.size (judgements (calculated r)) `shouldBe` 5
                 Left other -> expectationFailure (show other)
+
+    it "FR-EYR-101 コミットのちょうど境目で切れても、末尾の欠けに気付く" do
+        (_, disk) <- onDisk emptyDisk \store -> founded store >>= deposits 5 >>= packing
+        for_ (filesIn "book/packs/" disk) \path -> do
+            lastOne <-
+                maybe
+                    (fail "封筒がない")
+                    pure
+                    (foldl' (const Just) Nothing (foldMap (fst . readPack) (Map.lookup path (filesOf disk))))
+            (result', _) <-
+                onDisk (damageFile path (BS.dropEnd (BS.length lastOne + 4)) disk) (openingWith custodian)
+            opened <- either (fail . show) (pure . result) result'
+            [() | Unreadable _ (Broken CutShort) <- troubles opened] `shouldBe` [()]
+            attempt <- says opened (banking (Deposit 0 0 1) :| [])
+            fmap (const ()) attempt `shouldBe` Left Unsound
 
     it "設計書 4.4 一つだけなら、まとめない" do
         (r, disk) <- onDisk emptyDisk founded

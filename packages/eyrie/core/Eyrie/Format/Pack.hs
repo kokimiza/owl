@@ -6,7 +6,6 @@ module Eyrie.Format.Pack
 where
 
 import Data.ByteString (ByteString)
-import Data.List (unfoldr)
 
 import Data.ByteString qualified as BS
 import Data.ByteString.Builder qualified as Builder
@@ -20,10 +19,17 @@ magic :: ByteString
 magic = "eyriepak"
 
 
+-- | 初めに封筒の数を書く。封筒の境目で切れても、末尾の欠けに気付くためである。
 renderPack :: [ByteString] -> ByteString
 renderPack envelopes =
     LBS.toStrict
-        (Builder.toLazyByteString (Builder.byteString magic <> Builder.word8 1 <> foldMap measured envelopes))
+        ( Builder.toLazyByteString
+            ( Builder.byteString magic
+                <> Builder.word8 1
+                <> Builder.word32BE (fromIntegral (length envelopes))
+                <> foldMap measured envelopes
+            )
+        )
 
 
 -- | 並んでいる封筒と、途中で読めなくなったときの理由。読めた所までは返すので、残りのコミットを救える。
@@ -31,14 +37,11 @@ readPack :: ByteString -> ([ByteString], Maybe Unreadable)
 readPack bytes = case BS.uncons (BS.drop (BS.length magic) bytes) of
     _ | not (magic `BS.isPrefixOf` bytes) -> ([], Just (Broken NotAnEnvelope))
     Nothing -> ([], Just (Broken CutShort))
-    Just (1, rest) ->
-        let
-            steps = unfoldr next rest
-        in
-            (foldMap (foldMap pure) steps, if Nothing `elem` steps then Just (Broken CutShort) else Nothing)
+    Just (1, rest) -> maybe ([], Just (Broken CutShort)) (uncurry (taking [])) (takeCount rest)
     Just (version, _) -> ([], Just (Newer (FormatVersion version)))
     where
-        next rest
-            | BS.null rest = Nothing
-            | otherwise =
-                Just (maybe (Nothing, "") (\(envelope, more) -> (Just envelope, more)) (takeMeasured rest))
+        taking found left rest
+            | left == (0 :: Int) = (reverse found, if BS.null rest then Nothing else Just (Broken BadLength))
+            | otherwise = case takeMeasured rest of
+                Nothing -> (reverse found, Just (Broken CutShort))
+                Just (envelope, more) -> taking (envelope : found) (left - 1) more

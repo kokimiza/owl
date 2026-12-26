@@ -3,9 +3,10 @@ module EnvelopeSpec (spec) where
 
 import Data.ByteString (ByteString)
 import Data.Foldable (for_)
-import Data.Maybe (isJust, mapMaybe)
+import Data.List (isPrefixOf)
+import Data.Maybe (mapMaybe)
 import Test.Hspec
-import Test.QuickCheck
+import Test.QuickCheck hiding (total)
 
 import Data.ByteString qualified as BS
 
@@ -71,16 +72,21 @@ spec = do
     describe "まとめたファイル（FR-EYR-043）" do
         it "並べた封筒を、順に取り出せる" $ forAll (listOf someBytes) \envelopes ->
             readPack (renderPack envelopes) === (envelopes, Nothing)
-        it "途中で切れたら、読めた所までと、壊れていることを返す" $
-            checkCoverage $ forAll ((,) <$> listOf1 someBytes <*> arbitrary) \(envelopes, Positive cut) ->
+        it "FR-EYR-101 どこで切れても、封筒の境目でも、読めた所までと、壊れていることを返す" $
+            forAll (listOf1 someBytes) \envelopes ->
                 let
                     whole = renderPack envelopes
-                    (found, trouble) = readPack (BS.dropEnd cut whole)
-                    boundary = whole `elemPrefix` [renderPack (take n envelopes) | n <- [0 .. length envelopes]]
-                    elemPrefix bytes prefixes = BS.dropEnd cut bytes `elem` prefixes
+                    results = [(cut, readPack (BS.dropEnd cut whole)) | cut <- [1 .. BS.length whole - 13]]
                 in
-                    cover 20 (isJust trouble) "壊れていると分かった" $
-                        found === take (length found) envelopes .&&. (isJust trouble || boundary)
+                    conjoin
+                        [ counterexample (show cut) $
+                            (trouble === Just (Broken CutShort))
+                                .&&. property (length found < length envelopes)
+                                .&&. property (found `isPrefixOf` envelopes)
+                        | (cut, (found, trouble)) <- results
+                        ]
+        it "数より後ろに何かあれば、壊れている" do
+            readPack (renderPack ["one"] <> renderPack ["two"]) `shouldBe` (["one"], Just (Broken BadLength))
         it "印と版を確かめる" do
             readPack "" `shouldBe` ([], Just (Broken NotAnEnvelope))
             readPack "eyriepak" `shouldBe` ([], Just (Broken CutShort))

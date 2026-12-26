@@ -131,7 +131,7 @@ grouped = go [] 0
     where
         go current _ [] = [reverse current | not (null current)]
         go current total (x@(_, _, bytes) : rest)
-            | null current || total + cost <= fullest - 9 = go (x : current) (total + cost) rest
+            | null current || total + cost <= fullest - 13 = go (x : current) (total + cost) rest
             | otherwise = reverse current : go [x] cost rest
             where
                 cost = BS.length bytes + 4

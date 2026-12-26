@@ -137,6 +137,10 @@ def commit(title, name, fields, values, nonce, signed=True):
     return raw, sealed
 
 
+def packed(envelopes):
+    return b"eyriepak\x01" + struct.pack(">I", len(envelopes)) + b"".join(map(measured, envelopes))
+
+
 def show(title, value):
     print(title, "=", value)
 
@@ -249,7 +253,7 @@ def main():
     named = hmac.new(SECRET, writer, hashlib.sha256).digest()[:16]
     show("witness.body", witness.hex())
     show("witness.envelope", envelope(b"eyrie/witness/1", named, measured(witness) + measured(closing), nonce(6)).hex())
-    show("pack", (b"eyriepak\x01" + b"".join(map(measured, [first, second, third, fourth, fifth]))).hex())
+    show("pack", packed([first, second, third, fourth, fifth]).hex())
 
 
 if __name__ == "__main__":

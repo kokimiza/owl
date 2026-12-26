@@ -2,6 +2,7 @@
 module Eyrie.Format.Bytes
     ( measured
     , takeMeasured
+    , takeCount
     )
 where
 
@@ -18,11 +19,18 @@ measured :: ByteString -> Builder
 measured bytes = Builder.word32BE (fromIntegral (BS.length bytes)) <> Builder.byteString bytes
 
 
+-- | 先頭の 4 バイト（ビッグエンディアン）と、残り。
+takeCount :: ByteString -> Maybe (Int, ByteString)
+takeCount bytes = do
+    let
+        (size, rest) = BS.splitAt 4 bytes
+    guard (BS.length size == 4)
+    pure (BS.foldl' (\n w -> n * 256 + fromIntegral w) 0 size, rest)
+
+
 -- | 先頭の一つと、残り。長さのとおりに中身がなければ、読まない。
 takeMeasured :: ByteString -> Maybe (ByteString, ByteString)
 takeMeasured bytes = do
-    let
-        (size, rest) = BS.splitAt 4 bytes
-        expected = BS.foldl' (\n w -> n * 256 + fromIntegral w) 0 size
-    guard (BS.length size == 4 && BS.length rest >= expected)
+    (expected, rest) <- takeCount bytes
+    guard (BS.length rest >= expected)
     pure (BS.splitAt expected rest)
