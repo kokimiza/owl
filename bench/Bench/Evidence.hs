@@ -45,10 +45,13 @@ evidenceBenchmarks Material {..} =
     [ bgroup
         "electronic"
         [ bench
-            "search 400"
+            "search a book of 400"
             ( whnf
-                (length . filter (Search.matches (Search.Search Nothing Nothing Nothing Nothing (Just "trade"))))
-                searchRows
+                ( length
+                    . Search.searchEvidence
+                        (Search.Search (Just (fromGregorian 2026 1 1)) Nothing Nothing Nothing Nothing)
+                )
+                searchable
             )
         ]
     , bgroup

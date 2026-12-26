@@ -20,7 +20,8 @@ where
 import Control.Exception (evaluate)
 import Data.Data (Data, gmapQ)
 import Data.Foldable (toList, traverse_)
-import Data.Maybe (fromMaybe, mapMaybe)
+import Data.List (mapAccumL)
+import Data.Maybe (fromMaybe)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..))
 import Data.UUID.Types (UUID, fromWords)
@@ -35,7 +36,7 @@ import Data.UUID.Types qualified as UUID
 
 import Application.Command.Book.CreateBook (createBook)
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
-import Domain.Book (TxHeader (..), bookChart, bookLedger, emptyBookState)
+import Domain.Book (BookState, TxHeader (..), bookChart, bookLedger, emptyBookState)
 import Domain.Event (DomainEvent (..))
 import Domain.Evidence (hashContent)
 import Domain.Ledger.JournalEntry (LedgerState)
@@ -58,8 +59,8 @@ import Support.Rules (bundledRules)
 import Support.TaxpayerFixtures (calendarYear)
 
 import Domain.Book.Account qualified as Account
+import Domain.Book.State qualified as BookState
 import Domain.Evidence qualified as Evidence
-import Query.EvidenceSearch qualified as Search
 
 
 data Material = Material {
@@ -81,7 +82,8 @@ data Material = Material {
     , latest :: RecordedAt
     , ledgerOf :: History -> LedgerState
     , evidenceSizes :: [Int]
-    , searchRows :: [Search.EvidenceSearchView]
+    , searchable :: BookState
+    -- ^ 電子取引の証憑 400 件がある帳簿
     }
 
 
@@ -117,7 +119,8 @@ prepareMaterial = do
         ledgerOf = bookLedger . historyState
         evidenceSizes = [100, 400]
     let
-        searchRows = mapMaybe (Search.projectEvidence emptyBookState) (Evidence.findAllEvidence (acquired 400))
+        searchable = foldl' BookState.applyEvent emptyBookState (EvidenceEvent <$> snd (acquisitions 400))
+    _ <- evaluate (deepForce searchable)
     pure Material {..}
 
 
@@ -147,9 +150,18 @@ transactions n = recording \r -> do
 
 -- | 内容の違う証憑を @n@ 件取得した状態（重複の検査は件数に比例する）。
 acquired :: Int -> Evidence.EvidenceState
-acquired n = foldl' step Evidence.emptyEvidenceState [1 .. n]
+acquired = fst . acquisitions
+
+
+-- | その状態と、取得のイベント。
+acquisitions :: Int -> (Evidence.EvidenceState, [Evidence.EvidenceEvent])
+acquisitions n = concat <$> mapAccumL step Evidence.emptyEvidenceState [1 .. n]
     where
-        step s i = either (const s) (foldl' Evidence.applyEvent s) (Evidence.decide ctx (command i) s)
+        step s i =
+            either
+                (const (s, []))
+                (\es -> (foldl' Evidence.applyEvent s es, toList es))
+                (Evidence.decide ctx (command i) s)
         ctx = Evidence.EvidenceContext (const False) (\_ _ -> Nothing) emptyCounterparties
         command i =
             Evidence.AcquireEvidence
