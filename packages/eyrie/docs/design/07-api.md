@@ -11,7 +11,7 @@ data Application permission event state violation = Application
     , decodeEvent   :: Typed Document -> Either Undecodable event
     , fastCodec     :: Maybe (FastCodec event)      -- 写しを速く読む形（6.2）
     , initialState  :: state
-    , step          :: Commit event -> state -> Either violation state
+    , step          :: Standpoint -> Commit event -> state -> Either violation state   -- 3.6
     , controlOf     :: event -> Maybe (Control permission)
     , mayControl    :: Authority permission -> Signed permission -> Control permission -> Bool
     , relies        :: Commit event -> Map Principal (Set permission)   -- 頼る主体（著者を含む）と、要る権限
