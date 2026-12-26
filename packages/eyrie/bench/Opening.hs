@@ -1,7 +1,7 @@
 {- | 開く時間と、使うメモリ（設計書 9.4）。
 
 > eyrie-opening make <置き場所> <件数> <付随情報の文字数>
-> eyrie-opening open <置き場所>
+> eyrie-opening open <置き場所> [listed|whole]
 
 作るときは追記を件数だけ繰り返し、目安に達するたびにまとめる。開くときは、作ったのとは別のプロセスで測る。先に
 作ったものの分が、使うメモリに混ざらないようにするためである。
@@ -30,7 +30,9 @@ main :: IO ()
 main =
     getArgs >>= \case
         ["make", at, n, size] -> make at (read n) (read size)
-        ["open", at] -> open at
+        ["open", at] -> open Compared at
+        ["open", at, "listed"] -> open Listed at
+        ["open", at, "whole"] -> open Whole at
         _ -> fail "make <置き場所> <件数> <文字数>、または open <置き場所>"
 
 
@@ -58,11 +60,11 @@ make at n size = do
         remark i = T.take size (T.replicate size (T.pack (show i <> "、")))
 
 
-open :: FilePath -> IO ()
-open at = do
+open :: Depth -> FilePath -> IO ()
+open depth at = do
     name <- theName
     from <- getMonotonicTime
-    r <- openRecord passbook (keysOf name) (localStore at) >>= done "open"
+    r <- openRecordTo depth passbook (keysOf name) (localStore at) >>= done "open"
     to <- getMonotonicTime
     -- 鍵は、使い終えると後始末で消える。それを待ってから量る
     performMajorGC *> threadDelay 100_000 *> performMajorGC
