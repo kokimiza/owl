@@ -49,15 +49,15 @@ import Domain.Shared.Reason (Reason)
 
 
 data ManagementState = ManagementState {
-    dimensions :: Map DimensionId Dimension
-    , departments :: Map DepartmentId Department
-    , hierarchy :: Map Day HierarchyVersion
-    , recurring :: Map RecurringId RecurringTransaction
-    , tagOverrides :: Map LineId LineTags
-    , tagHistoryRev :: [TagReassignment]
-    , withdrawn :: Map EntryId Reason
-    , budgets :: Map BudgetId Budget
-    , allocations :: Map AllocationId AllocationRule
+    dimensions :: !(Map DimensionId Dimension)
+    , departments :: !(Map DepartmentId Department)
+    , hierarchy :: !(Map Day HierarchyVersion)
+    , recurring :: !(Map RecurringId RecurringTransaction)
+    , tagOverrides :: !(Map LineId LineTags)
+    , tagHistoryRev :: ![TagReassignment]
+    , withdrawn :: !(Map EntryId Reason)
+    , budgets :: !(Map BudgetId Budget)
+    , allocations :: !(Map AllocationId AllocationRule)
     }
     deriving stock (Data, Eq, Generic, Show)
 

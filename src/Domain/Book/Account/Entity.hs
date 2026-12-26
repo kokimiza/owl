@@ -61,19 +61,19 @@ data AccountStatus = Active | Inactive Reason
 
 
 data Account = Account {
-    accountId :: AccountId
-    , code :: AccountCode
-    , name :: Text
-    , accountType :: AccountType
-    , parent :: Maybe AccountId
-    , postable :: Bool
-    , contra :: Bool
-    , openItem :: Bool
-    , reconcilable :: Bool
-    , status :: AccountStatus
-    , subaccountsOf :: Map SubaccountId Subaccount
-    , subaccountRequirement :: SubaccountRequirement
-    , axisRequirements :: Map Axis AxisRequirement
+    accountId :: !AccountId
+    , code :: !AccountCode
+    , name :: !Text
+    , accountType :: !AccountType
+    , parent :: !(Maybe AccountId)
+    , postable :: !Bool
+    , contra :: !Bool
+    , openItem :: !Bool
+    , reconcilable :: !Bool
+    , status :: !AccountStatus
+    , subaccountsOf :: !(Map SubaccountId Subaccount)
+    , subaccountRequirement :: !SubaccountRequirement
+    , axisRequirements :: !(Map Axis AxisRequirement)
     -- ^ 分析軸の割当の要否（6.24.1、MG2）。無い軸は 'AxisOptional'
     }
     deriving stock (Data, Eq, Generic, Show)

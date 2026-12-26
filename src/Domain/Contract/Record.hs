@@ -22,15 +22,15 @@ import Domain.Evidence (EvidenceId)
 
 
 data Contract = Contract {
-    contractId :: ContractId
-    , contractContent :: ContractInput
-    , contractEvidence :: [EvidenceId]
+    contractId :: !ContractId
+    , contractContent :: !ContractInput
+    , contractEvidence :: ![EvidenceId]
     -- ^ 契約書などの証憑（紐付けた順）。証憑の原本は証憑の集約が持つ。
-    , terminatedOn :: Maybe Day
-    , contractTerms :: Maybe AgreedTerms
-    , contractSettlements :: [Settlement]
+    , terminatedOn :: !(Maybe Day)
+    , contractTerms :: !(Maybe AgreedTerms)
+    , contractSettlements :: ![Settlement]
     -- ^ 予定の回と仕訳の対応付け（記録した順。取り消したものは含まない）
-    , contractApportionments :: [Apportionment]
+    , contractApportionments :: ![Apportionment]
     -- ^ 前払・前受の期間配分（番号の順。終えたもの・取り消したものも残る）
     }
     deriving stock (Data, Eq, Generic, Show)

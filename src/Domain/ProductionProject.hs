@@ -71,10 +71,10 @@ data ProductionCost = ProductionCost {
 
 
 data ProductionProject = ProductionProject {
-    productionProjectIdOf :: ProductionProjectId
-    , productionProjectInputOf :: ProductionProjectInput
-    , projectStateOf :: ProjectStateKind
-    , productionCostsOf :: [ProductionCost]
+    productionProjectIdOf :: !ProductionProjectId
+    , productionProjectInputOf :: !ProductionProjectInput
+    , projectStateOf :: !ProjectStateKind
+    , productionCostsOf :: ![ProductionCost]
     }
     deriving stock (Data, Eq, Generic, Show)
 

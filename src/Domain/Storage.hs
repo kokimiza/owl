@@ -51,11 +51,11 @@ import Domain.Storage.Provider
 
 
 data StorageState = StorageState {
-    providers :: Map StorageId StorageProvider
-    , identities :: Map StorageIdentity StorageId
-    , locations :: Map LocationId StorageLocation
-    , byEvidence :: Map (Id 'KEvidence) (Set LocationId)
-    , verificationIds :: Set VerificationId
+    providers :: !(Map StorageId StorageProvider)
+    , identities :: !(Map StorageIdentity StorageId)
+    , locations :: !(Map LocationId StorageLocation)
+    , byEvidence :: !(Map (Id 'KEvidence) (Set LocationId))
+    , verificationIds :: !(Set VerificationId)
     }
     deriving stock (Data, Eq, Generic, Show)
 

@@ -24,8 +24,8 @@ import Domain.LegalRule.RuleSet
 
 -- | 帳簿が採用した規則の組（写し）。過去の判定は、その判定で使った版で再現する（FR-RUL-005）。
 data LegalRuleState = LegalRuleState {
-    adoptedSets :: Map.Map RuleSetVersion RuleSet
-    , adoptedRules :: Map.Map (RuleId, RuleVersion) LegalRule
+    adoptedSets :: !(Map.Map RuleSetVersion RuleSet)
+    , adoptedRules :: !(Map.Map (RuleId, RuleVersion) LegalRule)
     -- ^ 採用した規則の版の索引（組をまたいで、同じ版は同じ内容）
     }
     deriving stock (Data, Eq, Generic, Show)

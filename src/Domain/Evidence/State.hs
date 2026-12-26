@@ -45,9 +45,9 @@ data SubjectEvidenceStatus
 
 
 data EvidenceState = EvidenceState {
-    evidences :: Map EvidenceId Evidence
-    , links :: Map LinkId EvidenceLink
-    , waivers :: Map LinkId EvidenceWaiver
+    evidences :: !(Map EvidenceId Evidence)
+    , links :: !(Map LinkId EvidenceLink)
+    , waivers :: !(Map LinkId EvidenceWaiver)
     }
     deriving stock (Data, Eq, Generic, Show)
 

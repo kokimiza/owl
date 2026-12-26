@@ -58,12 +58,12 @@ data Invite = Invite {
 
 
 data Organization = Organization {
-    organizationId :: OrganizationId
-    , organizationRoot :: OrganizationRootKey
-    , organizationEpoch :: Epoch
-    , organizationMembers :: Map PeerId [Member]
-    , organizationInvites :: Map InviteId Invite
-    , organizationDataKeyVersion :: Word32
+    organizationId :: !OrganizationId
+    , organizationRoot :: !OrganizationRootKey
+    , organizationEpoch :: !Epoch
+    , organizationMembers :: !(Map PeerId [Member])
+    , organizationInvites :: !(Map InviteId Invite)
+    , organizationDataKeyVersion :: !Word32
     }
     deriving stock (Data, Eq, Generic, Show)
 

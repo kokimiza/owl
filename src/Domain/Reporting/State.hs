@@ -39,13 +39,13 @@ finalizedEdition = savedEdition
 
 
 data FinalizedReport = FinalizedReport {
-    savedId :: ReportId
-    , savedSpec :: ReportSpec
-    , savedStatement :: Statement
-    , savedEdition :: ReportEdition
-    , savedDigest :: ReportDigest
-    , approvalDate :: Maybe Day
-    , deliveries :: [Issuance]
+    savedId :: !ReportId
+    , savedSpec :: !ReportSpec
+    , savedStatement :: !Statement
+    , savedEdition :: !ReportEdition
+    , savedDigest :: !ReportDigest
+    , approvalDate :: !(Maybe Day)
+    , deliveries :: ![Issuance]
     }
     deriving stock (Data, Eq, Generic, Show)
 

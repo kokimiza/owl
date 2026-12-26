@@ -87,48 +87,51 @@ import Domain.TaxReturn qualified as TaxReturn
 import Domain.Taxpayer qualified as Taxpayer
 
 
+{- | 欄は正格にする。記録を反映するたびに各集約の状態を計算し終え、反映の連なりを先送りの計算として溜めない
+（帳簿を開くたびに全件を再生する。設計書 9.13.1・12.4）。
+-}
 data BookState = BookState {
-    identityState :: Maybe Book
-    , accountState :: Account.ChartState
-    , periodState :: Period.FiscalYearState
-    , policyState :: Policy.PolicyState
-    , factState :: Fact.FactState
-    , ledgerState :: Journal.LedgerState
-    , evidenceState :: Evidence.EvidenceState
-    , assessmentState :: A.AssessmentState
-    , legalRuleState :: LegalRule.LegalRuleState
-    , decisionState :: Decision.DecisionState
-    , ingestionState :: Ingestion.IngestionState
-    , clearingState :: Clearing.ClearingState
-    , reconciliationState :: Reconciliation.ReconciliationState
-    , assetState :: Asset.AssetState
-    , closingState :: Closing.ClosingState
-    , reportState :: Report.ReportState
-    , officeState :: Office.OfficeState
-    , counterpartyState :: Counterparty.CounterpartyState
-    , journalTemplateState :: JournalTemplate.JournalTemplateState
-    , contractState :: Contract.ContractState
-    , deadlineState :: Deadline.DeadlineCompletionState
-    , taxpayerState :: Taxpayer.TaxpayerState
-    , preservationState :: Preservation.PreservationState
-    , storageState :: Storage.StorageState
-    , taxState :: Tax.TaxState
-    , redactionState :: Redaction.RedactionState
-    , membershipState :: Membership.MembershipState
-    , actorState :: Maybe ActorRegistry.ActorRegistry
-    , managementState :: Management.ManagementState
-    , agentState :: AgentActor.AgentState
-    , taxReturnState :: TaxReturn.TaxReturnState
-    , productionProjectState :: ProductionProject.ProductionProjectState
-    , royaltyState :: Royalty.RoyaltyState
-    , labelState :: Label.LabelState
-    , lifecycleState :: Lifecycle.LifecycleState
+    identityState :: !(Maybe Book)
+    , accountState :: !Account.ChartState
+    , periodState :: !Period.FiscalYearState
+    , policyState :: !Policy.PolicyState
+    , factState :: !Fact.FactState
+    , ledgerState :: !Journal.LedgerState
+    , evidenceState :: !Evidence.EvidenceState
+    , assessmentState :: !A.AssessmentState
+    , legalRuleState :: !LegalRule.LegalRuleState
+    , decisionState :: !Decision.DecisionState
+    , ingestionState :: !Ingestion.IngestionState
+    , clearingState :: !Clearing.ClearingState
+    , reconciliationState :: !Reconciliation.ReconciliationState
+    , assetState :: !Asset.AssetState
+    , closingState :: !Closing.ClosingState
+    , reportState :: !Report.ReportState
+    , officeState :: !Office.OfficeState
+    , counterpartyState :: !Counterparty.CounterpartyState
+    , journalTemplateState :: !JournalTemplate.JournalTemplateState
+    , contractState :: !Contract.ContractState
+    , deadlineState :: !Deadline.DeadlineCompletionState
+    , taxpayerState :: !Taxpayer.TaxpayerState
+    , preservationState :: !Preservation.PreservationState
+    , storageState :: !Storage.StorageState
+    , taxState :: !Tax.TaxState
+    , redactionState :: !Redaction.RedactionState
+    , membershipState :: !Membership.MembershipState
+    , actorState :: !(Maybe ActorRegistry.ActorRegistry)
+    , managementState :: !Management.ManagementState
+    , agentState :: !AgentActor.AgentState
+    , taxReturnState :: !TaxReturn.TaxReturnState
+    , productionProjectState :: !ProductionProject.ProductionProjectState
+    , royaltyState :: !Royalty.RoyaltyState
+    , labelState :: !Label.LabelState
+    , lifecycleState :: !Lifecycle.LifecycleState
     , -- この Tx で Membership の変更により Epoch が進んだか（利用者の変更の適用 Epoch の判定）
-      epochAdvancedInTx :: Bool
+      epochAdvancedInTx :: !Bool
     , -- この Tx に利用者の構成の変更があり、記録のときに Epoch を進めるか
-      actorAdvancePending :: Bool
-    , headState :: Maybe (Id 'KTx)
-    , transactions :: Map (Id 'KTx) TxHeader
+      actorAdvancePending :: !Bool
+    , headState :: !(Maybe (Id 'KTx))
+    , transactions :: !(Map (Id 'KTx) TxHeader)
     }
     deriving stock (Data, Eq, Generic, Show)
 

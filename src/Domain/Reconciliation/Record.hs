@@ -59,16 +59,16 @@ data ReconciliationStatus
 
 
 data Reconciliation = Reconciliation {
-    recId :: ReconciliationId
-    , recAccount :: AccountId
-    , recSide :: Side
-    , recSources :: [ImportId]
-    , recCoverage :: DateRange
-    , recManualBalance :: Maybe ManualBalance
-    , recReplaces :: Maybe ReconciliationId
-    , recPairs :: [Pair]
-    , recJustifications :: [Justification]
-    , recStatus :: ReconciliationStatus
+    recId :: !ReconciliationId
+    , recAccount :: !AccountId
+    , recSide :: !Side
+    , recSources :: ![ImportId]
+    , recCoverage :: !DateRange
+    , recManualBalance :: !(Maybe ManualBalance)
+    , recReplaces :: !(Maybe ReconciliationId)
+    , recPairs :: ![Pair]
+    , recJustifications :: ![Justification]
+    , recStatus :: !ReconciliationStatus
     }
     deriving stock (Data, Eq, Generic, Show)
 

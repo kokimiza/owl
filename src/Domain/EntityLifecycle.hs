@@ -125,9 +125,9 @@ data GoingConcernAssessment = GoingConcernAssessment {
 
 
 data LifecycleState = LifecycleState {
-    fiscalYearChangesOf :: [FiscalYearChange]
-    , closuresOf :: [Closure]
-    , goingConcernAssessmentsOf :: [GoingConcernAssessment]
+    fiscalYearChangesOf :: ![FiscalYearChange]
+    , closuresOf :: ![Closure]
+    , goingConcernAssessmentsOf :: ![GoingConcernAssessment]
     }
     deriving stock (Data, Eq, Generic, Show)
 

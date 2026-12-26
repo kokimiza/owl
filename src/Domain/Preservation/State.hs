@@ -45,14 +45,14 @@ import Domain.Taxpayer (TaxPeriodId)
 
 
 data PreservationState = PreservationState {
-    classifications :: Map (Id 'KEvidence) (NonEmpty Classification)
-    , obligations :: Map ObligationId PreservationObligation
-    , obligationsByEvidence :: Map (Id 'KEvidence) (Set ObligationId)
-    , records :: Map RecordId PreservationRecord
-    , recordsByEvidence :: Map (Id 'KEvidence) [RecordId]
-    , declarations :: Map TaxPeriodId (NonEmpty PracticeDeclaration)
-    , assessments :: Map ComplianceId ComplianceAssessment
-    , assessmentsByEvidence :: Map (Id 'KEvidence) [ComplianceId]
+    classifications :: !(Map (Id 'KEvidence) (NonEmpty Classification))
+    , obligations :: !(Map ObligationId PreservationObligation)
+    , obligationsByEvidence :: !(Map (Id 'KEvidence) (Set ObligationId))
+    , records :: !(Map RecordId PreservationRecord)
+    , recordsByEvidence :: !(Map (Id 'KEvidence) [RecordId])
+    , declarations :: !(Map TaxPeriodId (NonEmpty PracticeDeclaration))
+    , assessments :: !(Map ComplianceId ComplianceAssessment)
+    , assessmentsByEvidence :: !(Map (Id 'KEvidence) [ComplianceId])
     -- ^ 新しい評価が先頭
     }
     deriving stock (Data, Eq, Generic, Show)

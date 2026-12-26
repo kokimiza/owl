@@ -35,9 +35,9 @@ import Domain.Shared.Reason (Reason)
 
 
 data FactState = FactState {
-    facts :: Map FactId BusinessEvent
-    , discardedFacts :: Set FactId
-    , factLinks :: Map (Id 'KLink) FactLink
+    facts :: !(Map FactId BusinessEvent)
+    , discardedFacts :: !(Set FactId)
+    , factLinks :: !(Map (Id 'KLink) FactLink)
     }
     deriving stock (Data, Eq, Generic, Show)
 

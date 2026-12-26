@@ -126,8 +126,8 @@ draftParties d = DraftParties (draftAgent d) $ case draftStatus d of
 
 
 data AgentState = AgentState {
-    agents :: Map AgentId AgentActor
-    , drafts :: Map AgentDraftId AgentDraft
+    agents :: !(Map AgentId AgentActor)
+    , drafts :: !(Map AgentDraftId AgentDraft)
     }
     deriving stock (Data, Eq, Generic, Show)
 

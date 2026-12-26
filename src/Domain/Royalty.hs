@@ -108,8 +108,8 @@ effectiveEstimateAmount estimate =
 
 
 data RoyaltyState = RoyaltyState {
-    royaltyEstimates :: [RoyaltyEstimate]
-    , royaltyReports :: [RoyaltyReport]
+    royaltyEstimates :: ![RoyaltyEstimate]
+    , royaltyReports :: ![RoyaltyReport]
     }
     deriving stock (Data, Eq, Generic, Show)
 

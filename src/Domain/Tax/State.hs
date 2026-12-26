@@ -28,10 +28,10 @@ import Domain.Tax.Registration (RegistrationCheck (..), RegistrationStanding (..
 
 
 data TaxState = TaxState {
-    assessments :: Map TaxAssessmentId TaxAssessment
-    , bySubject :: Map EntityRef [TaxAssessmentId]
+    assessments :: !(Map TaxAssessmentId TaxAssessment)
+    , bySubject :: !(Map EntityRef [TaxAssessmentId])
     -- ^ 新しい判定が先頭
-    , registrationChecks :: [RegistrationCheck]
+    , registrationChecks :: ![RegistrationCheck]
     -- ^ 新しい確認が先頭
     }
     deriving stock (Data, Eq, Generic, Show)

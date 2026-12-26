@@ -45,9 +45,9 @@ import Domain.Evidence qualified as Evidence
 
 data IngestionState
     = IngestionState
-        (Map ProfileRef ProfileInput)
-        (Map ImportId ImportBatch)
-        (Map ObservationId Observation)
+        !(Map ProfileRef ProfileInput)
+        !(Map ImportId ImportBatch)
+        !(Map ObservationId Observation)
     deriving stock (Data, Eq, Generic, Show)
 
 

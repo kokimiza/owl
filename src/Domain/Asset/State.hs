@@ -47,7 +47,7 @@ data AssetContext = AssetContext {
     }
 
 
-data AssetState = AssetState (Map ResourceId EconomicResource) (Map ResourceId AssetValuation)
+data AssetState = AssetState !(Map ResourceId EconomicResource) !(Map ResourceId AssetValuation)
     deriving stock (Data, Eq, Generic, Show)
 
 

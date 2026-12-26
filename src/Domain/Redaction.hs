@@ -172,8 +172,8 @@ data RedactionError
 
 -- | 宣言した抹消：原本と、値（Tx と番号）。
 data RedactionState = RedactionState {
-    originalsRedacted :: Set (Id 'KArtifact)
-    , valuesRedacted :: Set (Id 'KTx, Int)
+    originalsRedacted :: !(Set (Id 'KArtifact))
+    , valuesRedacted :: !(Set (Id 'KTx, Int))
     }
     deriving stock (Data, Eq, Generic, Show)
 
