@@ -128,5 +128,8 @@
       "count": "Int"
     },
     "text": "Lines without any amount, not shown: {count}"
+  },
+  "contributionsLost": {
+    "text": "The entries behind this report cannot be reproduced as they were when it was finalized. Run `owl check` to verify the book."
   }
 }

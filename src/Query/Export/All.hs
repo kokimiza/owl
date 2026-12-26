@@ -26,7 +26,7 @@ import Query.Export.Master
 import Query.Export.Report
 import Query.Export.Trace
 import Query.Export.Value
-import Query.Traceability (TraceProjection)
+import Query.Traceability (TraceProjection, projectionBreakdowns)
 
 
 -- 帳簿全体（FR-EXP-001） -----------------------------------------------------
@@ -37,7 +37,7 @@ allExport scope state projection = do
     let
         reports =
             map
-                (reportValue scope state)
+                (reportValue (projectionBreakdowns projection) scope state)
                 (filter (reportInRange scope) (allReports (bookReports state)))
         (nodes, edges) = traceValues scope Nothing projection
         (aggregates, withheld) = aggregateExport state

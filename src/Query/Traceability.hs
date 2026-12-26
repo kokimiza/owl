@@ -36,6 +36,7 @@ module Query.Traceability
     , projectionState
     , projectionEdges
     , projectionNodes
+    , projectionBreakdowns
     , TraceError (..)
     , projectTrace
     , projectTraceFull

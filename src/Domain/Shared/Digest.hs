@@ -18,7 +18,6 @@ module Domain.Shared.Digest
     , frameFields
     , ContentHash
     , ObservationFingerprint
-    , ReportDigest
     , TxDigest
     , ManifestHash
     , ObjectHash
@@ -40,8 +39,10 @@ data HashPurpose
       EvidencePurpose
     | -- | 取込の行の指紋（FR-IMP-005）
       ObservationPurpose
-    | -- | 確定した報告版の内容（RV）
-      ReportPurpose
+    | -- | 確定した報告版の数値（寄与明細を除く。6.12.5）
+      ReportFiguresPurpose
+    | -- | 確定した報告版の寄与明細（6.12.5）
+      ReportContributionsPurpose
     | -- | Tx・統合 Tx の正規化した body（親の参照・Manifest の末端）
       TxPurpose
     | -- | Manifest の正規化した body（Manifest の連鎖）
@@ -72,7 +73,10 @@ instance KnownPurpose 'EvidencePurpose where purposeLabel _ = "evidence"
 instance KnownPurpose 'ObservationPurpose where purposeLabel _ = "observation"
 
 
-instance KnownPurpose 'ReportPurpose where purposeLabel _ = "report"
+instance KnownPurpose 'ReportFiguresPurpose where purposeLabel _ = "report-figures"
+
+
+instance KnownPurpose 'ReportContributionsPurpose where purposeLabel _ = "report-contributions"
 
 
 instance KnownPurpose 'TxPurpose where purposeLabel _ = "tx"
@@ -125,9 +129,6 @@ type ContentHash = Digest 'EvidencePurpose
 
 
 type ObservationFingerprint = Digest 'ObservationPurpose
-
-
-type ReportDigest = Digest 'ReportPurpose
 
 
 type TxDigest = Digest 'TxPurpose

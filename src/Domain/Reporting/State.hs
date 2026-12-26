@@ -8,7 +8,7 @@ module Domain.Reporting.State
     , finalizedKind
     , finalizedStatement
     , finalizedSpec
-    , finalizedDigest
+    , finalizedSeal
     , approvedOn
     , issuances
     , ReportState (..)
@@ -28,10 +28,10 @@ import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
 
+import Domain.Reporting.Digest (ReportSeal)
 import Domain.Reporting.Edition
 import Domain.Reporting.Error
 import Domain.Reporting.Statement
-import Domain.Shared.Digest (ReportDigest)
 
 
 finalizedEdition :: FinalizedReport -> ReportEdition
@@ -43,7 +43,7 @@ data FinalizedReport = FinalizedReport {
     , savedSpec :: !ReportSpec
     , savedStatement :: !Statement
     , savedEdition :: !ReportEdition
-    , savedDigest :: !ReportDigest
+    , savedSeal :: !ReportSeal
     , approvalDate :: !(Maybe Day)
     , deliveries :: ![Issuance]
     }
@@ -66,8 +66,8 @@ finalizedSpec :: FinalizedReport -> ReportSpec
 finalizedSpec = savedSpec
 
 
-finalizedDigest :: FinalizedReport -> ReportDigest
-finalizedDigest = savedDigest
+finalizedSeal :: FinalizedReport -> ReportSeal
+finalizedSeal = savedSeal
 
 
 approvedOn :: FinalizedReport -> Maybe Day

@@ -72,5 +72,8 @@
       "contract": "Text"
     },
     "text": "from the repayment schedule of the contract {contract}; no accounting decision is recorded"
+  },
+  "gapContributions": {
+    "text": "the entries behind this line cannot be reproduced as they were when the report was finalized"
   }
 }

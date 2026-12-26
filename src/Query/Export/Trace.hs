@@ -220,6 +220,7 @@ gapValue = \case
             [ ("amount_minor", text (moneyMinor amount))
             , ("currency", text (currencyText amount))
             ]
+    ContributionsNotReproduced -> gap "contributions-not-reproduced" []
     where
         gap code' fields = ValueObject (("code", text code') : fields)
 

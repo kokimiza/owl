@@ -3,7 +3,7 @@ module Domain.ReportingSpec (spec) where
 import Data.Foldable (for_)
 import Data.List (sort)
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isJust)
 import Data.Time.Calendar (Day)
 import Test.Hspec hiding (context)
 import Test.QuickCheck (checkCoverage, chooseInteger, cover, elements, forAll)
@@ -24,6 +24,7 @@ import Support.LedgerFixtures (ctxOpen, draft, eid, fy2027, givenWith, line, pos
 
 import Domain.Ledger.Journal qualified as J
 import Domain.Period.FiscalYear qualified as FY
+import Domain.Reporting.State qualified as State
 
 
 closeDate :: Day
@@ -32,6 +33,10 @@ closeDate = day 2027 2 28
 
 snapshot :: J.LedgerState -> ReportContext
 snapshot ledger = ReportContext stdChart ledger fy2027 (mkId 1101) []
+
+
+withBreakdown :: ReportContext -> ReportSpec -> Either ReportError (Statement, Breakdown)
+withBreakdown context specification = (,) <$> report context specification <*> breakdown context specification
 
 
 specFor :: ReportKind -> ReportRange -> ReportBasis -> ReportSpec
@@ -60,9 +65,9 @@ spec = do
         it "calculates the balance sheet with prior and current earnings and traceable signed contributions" $ do
             let
                 context = snapshot (sampleLedger 500)
-            case report context (specFor BalanceSheet (AsOfDay closeDate) PostedOnly) of
+            case withBreakdown context (specFor BalanceSheet (AsOfDay closeDate) PostedOnly) of
                 Left err -> expectationFailure (show err)
-                Right statement -> do
+                Right (statement, contributed) -> do
                     let
                         figures = statementFigures statement
                     map (minor . figureAmount) figures `shouldBe` [1350, 0, 1350]
@@ -70,7 +75,7 @@ spec = do
                         equity = [child | figure <- figures, figureKey figure == "account:3", child <- figureChildren figure]
                     let
                         retained = [f | f <- equity, figureKey f == "retained-earnings"]
-                    map (contributionList . figureContributions) retained `shouldBe` [[(LineId (eid 111) 2, yen 1000)]]
+                    map (directContributions contributed) retained `shouldBe` [[(LineId (eid 111) 2, yen 1000)]]
                     let
                         profit = [f | f <- equity, figureKey f == "current-profit"]
                     map figureAmount profit `shouldBe` [yen 350]
@@ -85,22 +90,23 @@ spec = do
             deriveProfit stdChart [] `shouldBe` 0
         it
             "FR-TRC-021 6.12 a subtotal holds only its own lines; all contributions gather its descendants' lines"
-            $ case report (snapshot (sampleLedger 500)) (specFor BalanceSheet (AsOfDay closeDate) PostedOnly) of
+            $ case withBreakdown (snapshot (sampleLedger 500)) (specFor BalanceSheet (AsOfDay closeDate) PostedOnly) of
                 Left err -> expectationFailure (show err)
-                Right statement -> do
+                Right (statement, contributed) -> do
                     let
                         figures = concatMap everyFigure (statementFigures statement)
-                        parents = [f | f <- figures, any (not . null . allContributions) (figureChildren f)]
-                        childLines f = Set.fromList (map fst (concatMap allContributions (figureChildren f)))
+                        parents = [f | f <- figures, any (not . null . allContributions contributed) (figureChildren f)]
+                        childLines f = Set.fromList (map fst (concatMap (allContributions contributed) (figureChildren f)))
                     -- 子に明細のある小計の行が存在する（空の集合で成功しない）
                     parents `shouldNotBe` []
                     for_ parents \f -> do
-                        Set.fromList (map fst (contributionList (figureContributions f))) `Set.disjoint` childLines f
+                        Set.fromList (map fst (directContributions contributed f)) `Set.disjoint` childLines f
                             `shouldBe` True
-                        sort (allContributions f)
-                            `shouldBe` sort (contributionList (figureContributions f) <> concatMap allContributions (figureChildren f))
+                        sort (allContributions contributed f)
+                            `shouldBe` sort
+                                (directContributions contributed f <> concatMap (allContributions contributed) (figureChildren f))
                     for_ figures \f ->
-                        sum (map (minor . snd) (allContributions f)) `shouldBe` minor (figureAmount f)
+                        sum (map (minor . snd) (allContributions contributed f)) `shouldBe` minor (figureAmount f)
         it "labels draft-inclusive trials and preserves debit and credit totals" $
             case report (snapshot (sampleLedger 500)) (specFor TrialBalance (AsOfDay closeDate) IncludingDrafts) of
                 Left err -> expectationFailure (show err)
@@ -147,7 +153,7 @@ spec = do
                                 both = applyEvent saved replacement
                             findReport first both `shouldBe` Just original
                             finalizedEdition revised `shouldBe` edition
-                            finalizedDigest revised `shouldNotBe` finalizedDigest original
+                            finalizedSeal revised `shouldNotBe` finalizedSeal original
                             verifyReport context revised `shouldBe` Right Reproduced
                             replace both `shouldBe` Right (ExistingReport second)
                         other -> expectationFailure (show other)
@@ -193,7 +199,7 @@ spec = do
                                         approvedOn issued `shouldBe` Just closeDate
                                         issuances issued `shouldBe` [first, second]
                                         finalizedStatement issued `shouldBe` finalizedStatement saved
-                                        finalizedDigest issued `shouldBe` finalizedDigest saved
+                                        finalizedSeal issued `shouldBe` finalizedSeal saved
                                     result -> expectationFailure (show result)
                             result -> expectationFailure (show result)
                     result -> expectationFailure (show result)
@@ -209,8 +215,11 @@ spec = do
                     let
                         stored = applyEvent emptyReports event
                     findReport i stored `shouldBe` Just saved
-                    parseSha256 "954769323160496d2c65d07fb44d80b353f867e8b63cf284205a1eabce0c7771"
-                        `shouldBe` Just (finalizedDigest saved)
+                    Just (finalizedSeal saved)
+                        `shouldBe` ( ReportSeal
+                                        <$> parseSha256 "bd98441dfce475fbcc293413c06985b42a524ffe1452d7f870ab868fc08ee0bc"
+                                        <*> parseSha256 "ff5c24f4a8f4356562a4a0f736a6b8c15116f08a98a79f8ecbf9e826238e77ba"
+                                   )
                     statementStatus (finalizedStatement saved) `shouldBe` Final
                     finalize context (mkId 1111) specification stored `shouldBe` Right (ExistingReport i)
                     verifyReport context saved `shouldBe` Right Reproduced
@@ -241,16 +250,39 @@ spec = do
                         [figureAmount f | f <- lines', figureKey f == "retained-earnings"] `shouldBe` [yen 900]
                         [figureEffects f | f <- lines', figureAccount f == Just payable]
                             `shouldBe` [[(decision31, yen 100)]]
-                        [contributionList (figureContributions f) | f <- lines', figureKey f == "retained-earnings"]
+                        contributed <-
+                            maybe (fail "no contributions") pure (reproduceBreakdown (snapshot (sampleLedger 500)) restated)
+                        [directContributions contributed f | f <- lines', figureKey f == "retained-earnings"]
                             `shouldBe` [[(LineId (eid 111) 2, yen 1000)]]
                         finalizedSpec restated `shouldBe` finalizedSpec issued
-                        finalizedDigest restated `shouldNotBe` finalizedDigest issued
+                        finalizedSeal restated `shouldNotBe` finalizedSeal issued
                         let
                             stored = applyEvent state event
                         findReport (finalizedId issued) stored `shouldBe` Just issued
                         verifyReport (snapshot (sampleLedger 500)) restated `shouldBe` Right Reproduced
                         amendReport (amending stdChart [(decision31, priorEffects)]) (mkId 1121) (restates issued) stored
                             `shouldBe` Right (ExistingReport amendedId)
+                    other -> expectationFailure (show other)
+        it
+            "FR-RPT-017 6.12.5 reproduces nothing for altered wording or labels"
+            $ withIssued (specFor BalanceSheet (AsOfDay closeDate) PostedOnly)
+            $ \issued state ->
+                case amendReport (amending stdChart [(decision31, priorEffects)]) amendedId (restates issued) state of
+                    Right (NewReport (ReportFinalized restated)) -> do
+                        let
+                            context = snapshot (sampleLedger 500)
+                            statement = finalizedStatement restated
+                            edition = finalizedEdition restated
+                            relabelled = [f {figureLabel = figureLabel f <> "?"} | f <- statementFigures statement]
+                            altered =
+                                [ restated {State.savedEdition = edition {reportTitle = "別の表題"}}
+                                , restated {State.savedEdition = edition {reportNotes = []}}
+                                , restated {State.savedStatement = statement {statementFigures = relabelled}}
+                                ]
+                        isJust (reproduceBreakdown context restated) `shouldBe` True
+                        for_ altered \saved -> do
+                            verifyReport context saved `shouldBe` Right FiguresDiffer
+                            reproduceBreakdown context saved `shouldBe` Nothing
                     other -> expectationFailure (show other)
         it "FR-RPT-024 applies effects of the report's own year to an income statement and its net profit" $
             case mkDateRange (day 2027 2 1) closeDate of
@@ -341,8 +373,8 @@ spec = do
                                         Right (NewReport (ReportFinalized reclassified)) ->
                                             map figureAmount (figuresOf reclassified) == map figureAmount (figuresOf issued)
                                                 && map figureDebit (figuresOf reclassified) == map figureDebit (figuresOf issued)
-                                                && concatMap (contributionList . figureContributions) (figuresOf reclassified)
-                                                    == concatMap (contributionList . figureContributions) (figuresOf issued)
+                                                && linesOf amount reclassified == linesOf amount issued
+                                                && isJust (linesOf amount issued)
                                         _ -> False
                                 Left _ -> False
     where
@@ -357,6 +389,9 @@ spec = do
         moveSupplies = MoveAccount supplies expensesRoot why
         renameSupplies = RenameAccount supplies "5999" "消耗品費" why
         figuresOf = statementFigures . finalizedStatement
+        linesOf amount saved =
+            (\contributed -> map (allContributions contributed) (figuresOf saved))
+                <$> reproduceBreakdown (snapshot (sampleLedger amount)) saved
         allFigures = concatMap (\f -> f : allFigures (figureChildren f))
         withIssued specification check = case issuedFrom (sampleLedger 500) specification of
             Right (issued, state) -> check issued state

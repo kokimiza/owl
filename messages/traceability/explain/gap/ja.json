@@ -72,5 +72,8 @@
       "contract": "Text"
     },
     "text": "契約 {contract} の返済予定から作った仕訳で、会計判断の記録がない"
+  },
+  "gapContributions": {
+    "text": "この報告書を確定したときの仕訳明細を再現できない"
   }
 }

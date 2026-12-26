@@ -5,6 +5,7 @@ module Domain.Reporting.FinalizeService
     ( Finalization (..)
     , Reproduction (..)
     , verifyReport
+    , reproduceBreakdown
     , finalize
     , finalizeEdition
     )
@@ -16,6 +17,7 @@ import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
 
+import Domain.Reporting.Breakdown (Breakdown)
 import Domain.Reporting.Digest
 import Domain.Reporting.Edition
 import Domain.Reporting.Error
@@ -32,22 +34,41 @@ data Reproduction = Reproduced | FiguresDiffer | CalculationVersionChanged
     deriving stock (Data, Eq, Generic, Show)
 
 
+{- | 確定した報告を、基準 Tx の時点の台帳から再現できるか（FR-RPT-017）。修正した版の数値は台帳から計算できないので、
+保存した数値の要約だけを確かめる。寄与明細は、どの版でも計算し直して確かめる。
+-}
 verifyReport :: ReportContext -> FinalizedReport -> Either ReportError Reproduction
 verifyReport context finalized
     | reportAt spec /= snapshotTransaction context = Left ReportBasisMismatch
     | specificationVersion spec /= currentSpecificationVersion = Right CalculationVersionChanged
-    | Just _ <- amendedTarget (reportLineage (finalizedEdition finalized)) =
-        Right (reproducedWhen (statementFigures (finalizedStatement finalized)))
     | otherwise = do
-        statement <- report context spec
-        pure (reproducedWhen (statementFigures statement))
-    where
-        spec = finalizedSpec finalized
-        -- 修正した版は台帳から再計算できないので、凍結した数値と digest の整合だけを確かめる。
-        reproducedWhen figures =
-            if digestReport (finalizedEdition finalized) figures == finalizedDigest finalized
+        contributed <- breakdown context spec
+        figures <- case amendedTarget (reportLineage edition) of
+            Just _ -> Right (statementFigures (finalizedStatement finalized))
+            Nothing -> statementFigures <$> report context spec
+        pure
+            if figures == statementFigures (finalizedStatement finalized)
+                && matchesSeal edition figures contributed (finalizedSeal finalized)
                 then Reproduced
                 else FiguresDiffer
+    where
+        spec = finalizedSpec finalized
+        edition = finalizedEdition finalized
+
+
+{- | 確定した報告の寄与明細を、基準 Tx の時点の台帳から計算し直す（6.12.5）。確定したときの要約と合わなければ、
+何も返さない（別のものを当時の根拠として見せない）。
+-}
+reproduceBreakdown :: ReportContext -> FinalizedReport -> Maybe Breakdown
+reproduceBreakdown context finalized = case breakdown context (finalizedSpec finalized) of
+    Right contributed
+        | matchesSeal
+            (finalizedEdition finalized)
+            (statementFigures (finalizedStatement finalized))
+            contributed
+            (finalizedSeal finalized) ->
+            Just contributed
+    _ -> Nothing
 
 
 finalize
@@ -79,15 +100,17 @@ finalizeEdition context i spec edition state@(ReportState reports)
                     | replaced target state -> Left (ReportAlreadyReplaced target)
                     | otherwise -> pure ()
             _ -> pure ()
-        NewReport . ReportFinalized . freeze <$> report context spec
+        (\statement -> NewReport . ReportFinalized . freeze statement)
+            <$> report context spec
+            <*> breakdown context spec
     where
         sameVersion saved = finalizedSpec saved == spec && reportLineage (finalizedEdition saved) == reportLineage edition
-        freeze statement =
+        freeze statement contributed =
             FinalizedReport
                 i
                 spec
                 (statement {statementStatus = Final})
                 edition
-                (digestReport edition (statementFigures statement))
+                (sealReport edition (statementFigures statement) contributed)
                 Nothing
                 []

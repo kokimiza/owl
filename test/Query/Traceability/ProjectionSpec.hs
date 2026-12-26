@@ -12,6 +12,7 @@ import Data.Set qualified as Set
 import Domain.Book (applyEvent, emptyBookState)
 import Domain.Event (DomainEvent (..))
 import Domain.Shared.Id (LineId (..))
+import Query.ReportBreakdowns (reportBreakdowns)
 import Query.Traceability
 import Query.Traceability.Fixture
 import Support.History (History (..), closingHistory, richHistory)
@@ -79,10 +80,12 @@ spec = do
                             -- イベント 1 件ごとの前後の状態（Tx ごとにまとめると、宣言の漏れが同じ Tx の別の変更に隠れる）
                             states = scanl applyEvent emptyBookState (concatMap snd txs)
                             pairs = zip states (drop 1 states)
+                            breakdowns = reportBreakdowns txs
                             groupsAgree earlier later =
                                 and
                                     [ edges == edges'
-                                    | ((parts, edges), (_, edges')) <- zip (edgeGroupsOf earlier) (edgeGroupsOf later)
+                                    | ((parts, edges), (_, edges')) <-
+                                        zip (edgeGroupsOf breakdowns earlier) (edgeGroupsOf breakdowns later)
                                     , all (\p -> samePart p earlier later) parts
                                     ]
                                     && and
@@ -94,7 +97,7 @@ spec = do
                             informative =
                                 or
                                     [ any (\p -> not (samePart p earlier later)) [minBound .. maxBound]
-                                        && any (\(parts, _) -> all (\p -> samePart p earlier later) parts) (edgeGroupsOf earlier)
+                                        && any (\(parts, _) -> all (\p -> samePart p earlier later) parts) (edgeGroupsOf breakdowns earlier)
                                     | (earlier, later) <- pairs
                                     ]
                         in

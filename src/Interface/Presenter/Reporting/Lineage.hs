@@ -8,6 +8,7 @@ where
 
 import Data.Foldable (toList)
 import Data.List (partition)
+import Data.Maybe (isNothing)
 import Data.Text (Text)
 
 import Data.Text qualified as T
@@ -54,12 +55,13 @@ presentReportLineage lang state view =
                 [ [ compositionKey c
                   , named c
                   , maybe (say NoValue) yen (compositionAsReported c)
-                  , total (compositionContributions c)
+                  , maybe (say NoValue) total (compositionContributions c)
                   , if null (compositionEffects c) then say NoValue else total (compositionEffects c)
                   , yen (compositionAmount c)
                   ]
                 | c <- used
                 ]
+            <> [say ContributionsLostLine | any (isNothing . compositionContributions) (lineageLines view)]
             <> [say (OmittedLines (length unused)) | not (null unused)]
             <> effects [(decision d, c, amount) | c <- lineageLines view, (d, amount) <- compositionEffects c]
     where
@@ -69,7 +71,7 @@ presentReportLineage lang state view =
         -- 打ち消し合って 0 になった行は、寄与か影響額があるので残る
         hasAmount c =
             any ((/= 0) . minor) (compositionAmount c : toList (compositionAsReported c))
-                || not (null (compositionContributions c) && null (compositionEffects c))
+                || not (null (concat (compositionContributions c)) && null (compositionEffects c))
         shown = displayReportIn (bookReports state)
         decision = displayDecisionIn (bookDecisions state)
         title = foldMap (reportTitle . finalizedEdition) (findReport (lineageReport view) (bookReports state))

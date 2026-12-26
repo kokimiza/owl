@@ -6,12 +6,14 @@ module Query.Explanation.Figure
 where
 
 import Data.List (find)
+import Data.Maybe (isNothing)
 import Data.Text (Text)
 
 import Domain.Book (bookReports)
 import Domain.Shared.Id (LineId (..), PolicyRef)
 import Domain.Shared.Money (Money (..), functionalMoney, minor)
 import Domain.Shared.Ref (EntityRef (..))
+import Query.ReportBreakdowns (findBreakdown)
 import Query.Traceability
 
 import Domain.Decision qualified as Decision
@@ -54,7 +56,8 @@ explainFigure projection ref =
                 Just figure ->
                     let
                         -- 小計・合計の行は、子の行の明細も含めて説明する
-                        contributions = Report.allContributions figure
+                        reproduced = findBreakdown (projectionBreakdowns projection) (figureRefReport ref)
+                        contributions = foldMap (`Report.allContributions` figure) reproduced
                         contributionsTotal =
                             sum [minor amount | (_, amount) <- contributions]
                         effectsTotal =
@@ -81,7 +84,8 @@ explainFigure projection ref =
                                 , figureExplanationChildren =
                                     map Report.figureKey (Report.figureChildren figure)
                                 , figureExplanationGaps =
-                                    [UnexplainedAmount (functionalMoney unexplained) | unexplained /= 0]
+                                    [ContributionsNotReproduced | isNothing reproduced]
+                                        <> [UnexplainedAmount (functionalMoney unexplained) | unexplained /= 0]
                                 }
     where
         state = projectionState projection

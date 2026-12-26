@@ -18,6 +18,7 @@ import Domain.Decision (DecisionId)
 import Domain.Reporting
 import Domain.Shared.Id (LineId)
 import Domain.Shared.Money (Money)
+import Query.ReportBreakdowns
 
 
 data ReportLineageView = ReportLineageView {
@@ -41,16 +42,18 @@ data LineComposition = LineComposition {
     , compositionAsReported :: Maybe Money
     -- ^ 元の版の同じ表示行の数値。元の版にない行は Nothing。
     , compositionAmount :: Money
-    , compositionContributions :: [(LineId, Money)]
+    , compositionContributions :: Maybe [(LineId, Money)]
+    -- ^ 計算し直した寄与明細（6.12.5）。確定したときのものを再現できなければ Nothing。
     , compositionEffects :: [(DecisionId, Money)]
     }
     deriving stock (Eq, Show)
 
 
-reportLineageView :: ReportId -> ReportState -> Maybe ReportLineageView
-reportLineageView i reports = do
+reportLineageView :: ReportBreakdowns -> ReportId -> ReportState -> Maybe ReportLineageView
+reportLineageView breakdowns i reports = do
     saved <- findReport i reports
     let
+        contributed = findBreakdown breakdowns i
         relation = reportLineage (finalizedEdition saved)
         asReported = amendedFrom relation >>= (`findReport` reports)
         reportedAmounts =
@@ -73,7 +76,7 @@ reportLineageView i reports = do
                     (figureLabel f)
                     (if null asReported then Nothing else Map.lookup (figureKey f) reportedAmounts)
                     (figureAmount f)
-                    (allContributions f)
+                    ((`allContributions` f) <$> contributed)
                     (figureEffects f)
                 | f <- concatMap figureWithDescendants (figuresOf saved)
                 ]

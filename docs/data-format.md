@@ -108,14 +108,14 @@ organization = "…"                          # 組織の ID
   "epoch": 12,
   "actor": …,
   "recordedAt": "2027-03-01T09:00:00Z",
-  "events": [ {"v": 2, …}, … ]
+  "events": [ {"v": 3, …}, … ]
 }
 ```
 
 - `link` は親の関係です（最初の Tx・一つの親・統合・競合の解決）。親は `{"tx": Tx の ID, "digest": TxDigest}` の組で参照します。
 - `TxDigest`（`sha256/tx/1`）は正規化した Tx の `body` の SHA-256 です。親の `TxDigest` を含むので、末端の `TxDigest` が一致すれば、そこから辿れるすべての Tx が一致します。
 - 因果関係は親の集合で表します。`recordedAt` は表示用で、順序の根拠にしません。
-- イベントはそれぞれ `v`（イベントの形式の版。今は 2）を持ちます。イベントの種類の一覧は基本設計書の[付録 C](design/appendix-c-events.md) です。
+- イベントはそれぞれ `v`（イベントの形式の版。今は 3。ほかの版は読みません）を持ちます。イベントの種類の一覧は基本設計書の[付録 C](design/appendix-c-events.md) です。
 - 同じ ID で内容の違う Tx は不正（Equivocation）として拒否します。
 
 ## 5. Manifest

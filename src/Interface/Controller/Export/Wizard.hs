@@ -34,7 +34,8 @@ import Query.Export
     , journalExport
     , reportExport
     )
-import Query.Traceability (TraceProjection)
+import Query.ReportBreakdowns (noBreakdowns)
+import Query.Traceability (TraceProjection, projectionBreakdowns)
 
 
 data ExportPurpose
@@ -134,7 +135,8 @@ wizardDocument state today projection bookState = case wzPurpose state of
         Just projection' -> inspectionExport ExportText scope bookState projection'
         Nothing -> journalExport ExportCsv scope bookState
     ForInternal -> journalExport ExportCsv scope bookState
-    ForReport -> reportExport ExportCsv scope Nothing bookState
+    ForReport ->
+        reportExport (maybe noBreakdowns projectionBreakdowns projection) ExportCsv scope Nothing bookState
     ForOtherSystem -> hledgerExport scope bookState
     where
         scope = scopeFor today (wzPeriod state)

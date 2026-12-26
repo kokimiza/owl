@@ -16,6 +16,7 @@ module Interface.Catalog.Traceability.Explain.Gap
     , gapDanglingText
     , gapTxUnknownText
     , gapUnexplainedText
+    , gapContributionsText
     , waiverNotRequiredText
     , waiverUnobtainableText
     , waiverNotYetObtainedText
@@ -93,6 +94,10 @@ gapTxUnknownText lang = gapTxUnknown (localeOf lang)
 
 gapUnexplainedText :: Language -> Text -> Text
 gapUnexplainedText lang amount = gapUnexplained (localeOf lang) amount
+
+
+gapContributionsText :: Language -> Text
+gapContributionsText = gapContributions . localeOf
 
 
 waiverNotRequiredText :: Language -> Text

@@ -297,7 +297,7 @@ spec = do
                     T.isInfixOf "\n" text `shouldBe` False
                     T.isInfixOf ": " text `shouldBe` False
                     T.isInfixOf "\"format\":2" text `shouldBe` True
-                    T.isInfixOf "\"v\":2" text `shouldBe` True
+                    T.isInfixOf "\"v\":3" text `shouldBe` True
                     T.isInfixOf "\"genesis\":true" text `shouldBe` True
                     canonicalJson <$> decode @Value bytes `shouldBe` Just bytes
                 [] -> expectationFailure "empty history"
@@ -318,7 +318,7 @@ spec = do
                 decodeTx (tamper (atKey "format" (const (Number 1))) bytes) `shouldSatisfy` rejected
         it "rejects a newer event version" $
             withFirstTx \bytes ->
-                decodeTx (tamper (firstEvent (atKey "v" (const (Number 3)))) bytes) `shouldSatisfy` rejected
+                decodeTx (tamper (firstEvent (atKey "v" (const (Number 4)))) bytes) `shouldSatisfy` rejected
         it "rejects a version 1 event" $ do
             h <- closingHistory
             let

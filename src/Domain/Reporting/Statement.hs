@@ -1,4 +1,4 @@
--- | 試算表、貸借対照表、損益計算書の計算（設計書 6.12）。数値は表示行ごとに寄与明細を持つ。
+-- | 試算表、貸借対照表、損益計算書の計算（設計書 6.12）。行ごとの寄与明細も、同じ台帳から計算する（6.12.5）。
 module Domain.Reporting.Statement
     ( ReportKind (..)
     , ReportRange (..)
@@ -7,34 +7,31 @@ module Domain.Reporting.Statement
     , ReportBasis (..)
     , ReportSpec (..)
     , ReportStatus (..)
-    , Figure (..)
-    , allContributions
-    , figureWithDescendants
-    , DerivedLine (..)
-    , derivedKey
-    , derivedLineOf
     , Statement (..)
     , ReportContext (..)
     , currentSpecificationVersion
     , report
+    , breakdown
     , elementSide
     )
 where
 
 import Data.Data (Data)
-import Data.List (find, sort, sortOn)
+import Data.List (sortOn)
+import Data.Map.Strict (Map)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 
-import Domain.Book.Account (Account, AccountId, AccountType (..), ChartState, Side (..))
-import Domain.Decision (DecisionId)
+import Domain.Book.Account (Account, AccountType (..), ChartState, Side (..))
 import Domain.Ledger.Journal (LedgerState)
 import Domain.Period.FiscalYear (FiscalYearState)
-import Domain.Reporting.Contributions
+import Domain.Reporting.Breakdown (Breakdown, breakdownOf)
 import Domain.Reporting.Error
+import Domain.Reporting.Figure
 import Domain.Shared.DateRange
     ( DateRange
     , containsDay
@@ -90,54 +87,6 @@ data ReportSpec = ReportSpec {
 data ReportStatus = Final | Provisional | IncludesDrafts deriving stock (Data, Eq, Generic, Show)
 
 
-data Figure = Figure {
-    figureKey :: Text
-    , figureLabel :: Text
-    , figureAmount :: Money
-    , figureDebit :: Money
-    , figureCredit :: Money
-    , figureChildren :: [Figure]
-    , figureContributions :: Contributions
-    -- ^ この行に直接寄与した明細（子の行の分は含めない）。子を含めたすべては 'allContributions'。
-    , figureAccount :: Maybe AccountId
-    -- ^ 科目の行なら科目。導出した行（繰越利益など）は Nothing。
-    , figureEffects :: [(DecisionId, Money)]
-    -- ^ 修正再表示・遡及適用で加えた期間別影響額（6.17.8）。表示行の側に揃えた符号。
-    }
-    deriving stock (Data, Eq, Generic, Show)
-
-
--- | 科目ではなく、損益の集計から導く行。
-data DerivedLine
-    = -- | 損益計算書の当期純損益
-      NetProfit
-    | -- | 貸借対照表の、期首までの利益
-      RetainedEarnings
-    | -- | 貸借対照表の、当期の利益
-      CurrentProfit
-    deriving stock (Bounded, Enum, Eq, Show)
-
-
-derivedKey :: DerivedLine -> Text
-derivedKey = \case
-    NetProfit -> "net-profit"
-    RetainedEarnings -> "retained-earnings"
-    CurrentProfit -> "current-profit"
-
-
--- | 確定した報告書に残す名前。報告書の要約（ハッシュ）に入るので変えない。画面での名前は表示の側が決める。
-derivedLabel :: DerivedLine -> Text
-derivedLabel = \case
-    NetProfit -> "当期純損益"
-    RetainedEarnings -> "繰越利益（導出）"
-    CurrentProfit -> "当期純損益"
-
-
--- | 行の鍵が、導いた行のものなら、その種類。科目の行は 'Nothing'。
-derivedLineOf :: Text -> Maybe DerivedLine
-derivedLineOf key = find ((== key) . derivedKey) [minBound .. maxBound]
-
-
 data Statement = Statement {
     statementStatus :: ReportStatus
     , statementFigures :: [Figure]
@@ -159,14 +108,41 @@ data ReportContext = ReportContext {
 
 
 report :: ReportContext -> ReportSpec -> Either ReportError Statement
-report context spec
-    | reportAt spec /= snapshotTransaction context = Left ReportBasisMismatch
-    | specificationVersion spec /= currentSpecificationVersion =
-        Left (UnsupportedReportVersion (specificationVersion spec))
-    | not (null unknown) = Left (ReportUnknownAccounts unknown)
-    | otherwise =
-        (\figures -> Statement status figures spec (snapshotPolicies context) limitations JPY)
-            <$> figuresFor
+report context spec = do
+    placed <- placedPostings context spec
+    let
+        postingsAt line = Map.findWithDefault [] line placed
+        tree side account extra =
+            ( aggregate
+                (accountKey account)
+                (Account.name account)
+                (postingsAt (AccountLine (Account.accountId account)))
+                ( map
+                    (\child -> tree side child [])
+                    (sortOn Account.code (Map.findWithDefault [] (Account.accountId account) childrenByParent))
+                    <> extra
+                )
+                side
+            ) {
+                figureAccount = Just (Account.accountId account)
+                }
+        derived line =
+            aggregate
+                (derivedKey line)
+                (derivedLabel line)
+                (postingsAt (DerivedLine (derivedKey line)))
+                []
+                Credit
+        extrasOf root = case (reportKind spec, Account.accountType root) of
+            (BalanceSheet, Equity) -> [derived RetainedEarnings, derived CurrentProfit]
+            _ -> []
+        figures =
+            [ tree (lineSide (reportKind spec) (Account.accountType root)) root (extrasOf root)
+            | root <- roots
+            , Account.accountType root `elem` shownTypes (reportKind spec)
+            ]
+                <> [derived NetProfit | reportKind spec == IncomeStatement]
+    pure (Statement status figures spec (snapshotPolicies context) limitations JPY)
     where
         chart = reportChart context
         roots =
@@ -181,6 +157,55 @@ report context spec
                 , Just parent <- [Account.parent account]
                 ]
         status = case reportBasis spec of PostedOnly -> Provisional; IncludingDrafts -> IncludesDrafts
+        accountKey :: Account -> Text
+        accountKey account = "account:" <> Account.code account
+
+
+-- | 行ごとの寄与明細。金額は、行の側を正とする。
+breakdown :: ReportContext -> ReportSpec -> Either ReportError Breakdown
+breakdown context spec = breakdownOf . Map.mapWithKey (map . signed) <$> placedPostings context spec
+    where
+        signed line (Posting i side value _) = (i, if side == sideOf line then value else value {minor = negate (minor value)})
+        sideOf = \case
+            AccountLine account ->
+                maybe
+                    Debit
+                    (lineSide (reportKind spec) . Account.accountType)
+                    (Account.findAccount account (reportChart context))
+            DerivedLine _ -> Credit
+
+
+-- | 仕訳明細の、行への寄与に要る部分。
+data Posting = Posting LineId Side Money Day
+
+
+-- | 報告書の範囲の明細を、直接寄与する行に置く。
+placedPostings :: ReportContext -> ReportSpec -> Either ReportError (Map ReportLine [Posting])
+placedPostings context spec
+    | reportAt spec /= snapshotTransaction context = Left ReportBasisMismatch
+    | specificationVersion spec /= currentSpecificationVersion =
+        Left (UnsupportedReportVersion (specificationVersion spec))
+    | not (null unknown) = Left (ReportUnknownAccounts unknown)
+    | otherwise = do
+        derivedLines <- case (reportKind spec, reportRange spec) of
+            (TrialBalance, _) -> Right (const [])
+            (IncomeStatement, During _) -> Right (const [NetProfit])
+            (BalanceSheet, AsOfDay end) -> case Year.findFiscalYearOn end (reportYears context) of
+                Nothing -> Left InvalidReportRange
+                Just year -> Right \date -> [if date < Year.yearStart year then RetainedEarnings else CurrentProfit]
+            _ -> Left InvalidReportRange
+        pure $
+            Map.fromListWith
+                (<>)
+                [ (line, [posting])
+                | (account, posting@(Posting _ _ _ date)) <- postings
+                , Just kind <- [Account.accountType <$> Account.findAccount account chart]
+                , line <-
+                    [AccountLine account | kind `elem` shownTypes (reportKind spec)]
+                        <> [DerivedLine (derivedKey d) | Account.isProfitAndLoss kind, d <- derivedLines date]
+                ]
+    where
+        chart = reportChart context
         entries =
             Journal.findPostedEntries (reportLedger context)
                 <> [ entry
@@ -189,73 +214,36 @@ report context spec
                    ]
         postings =
             [ ( Journal.lineAccount line
-              ,
-                  ( LineId (Journal.entryId entry) (Journal.lineNo line)
-                  , Journal.lineSide line
-                  , toMoney (Journal.lineAmount line)
-                  , Journal.accountingDate entry
-                  )
+              , Posting
+                    (LineId (Journal.entryId entry) (Journal.lineNo line))
+                    (Journal.lineSide line)
+                    (toMoney (Journal.lineAmount line))
+                    (Journal.accountingDate entry)
               )
             | entry <- entries
             , rangeIncludes (reportRange spec) (Journal.accountingDate entry)
             , line <- Journal.journalLines entry
             ]
-        byAccount = Map.fromListWith (<>) [(i, [posting]) | (i, posting) <- postings]
-        unknown = [i | i <- Map.keys byAccount, Account.findAccount i chart == Nothing]
-        tree side account extra =
-            ( aggregate
-                (accountKey account)
-                (Account.name account)
-                side
-                (Map.findWithDefault [] (Account.accountId account) byAccount)
-                ( map
-                    (\child -> tree side child [])
-                    (sortOn Account.code (Map.findWithDefault [] (Account.accountId account) childrenByParent))
-                    <> extra
-                )
-            ) {
-                figureAccount = Just (Account.accountId account)
-                }
-        figuresFor = case (reportKind spec, reportRange spec) of
-            (TrialBalance, _) -> Right [tree Debit root [] | root <- roots]
-            (IncomeStatement, During _) ->
-                Right
-                    ( [ tree (elementSide (Account.accountType root)) root []
-                      | root <- roots
-                      , Account.isProfitAndLoss (Account.accountType root)
-                      ]
-                        <> [derived NetProfit Credit (profitPostings (const True)) []]
-                    )
-            (BalanceSheet, AsOfDay end) -> case Year.findFiscalYearOn end (reportYears context) of
-                Nothing -> Left InvalidReportRange
-                Just year ->
-                    Right
-                        [ tree
-                            (elementSide kind)
-                            root
-                            [ figure
-                            | kind == Equity
-                            , figure <-
-                                [ derived RetainedEarnings Credit (profitPostings (< Year.yearStart year)) []
-                                , derived CurrentProfit Credit (profitPostings (>= Year.yearStart year)) []
-                                ]
-                            ]
-                        | root <- roots
-                        , let
-                            kind = Account.accountType root
-                        , kind `elem` [Asset, Liability, Equity]
-                        ]
-            _ -> Left InvalidReportRange
-        derived line = aggregate (derivedKey line) (derivedLabel line)
-        profitPostings within =
-            [ posting
-            | (i, posting@(_, _, _, date)) <- postings
-            , within date
-            , Just account <- [Account.findAccount i chart]
-            , Account.isProfitAndLoss (Account.accountType account)
+        unknown =
+            [ i
+            | i <- Set.toList (Set.fromList (map fst postings))
+            , Account.findAccount i chart == Nothing
             ]
-        accountKey :: Account -> Text
-        accountKey account = "account:" <> Account.code account
+
+
+-- | 報告書が科目の行として示す科目の種類。
+shownTypes :: ReportKind -> [AccountType]
+shownTypes = \case
+    TrialBalance -> [minBound ..]
+    BalanceSheet -> [Asset, Liability, Equity]
+    IncomeStatement -> filter Account.isProfitAndLoss [minBound ..]
+
+
+-- | 科目の行の、正とする側。
+lineSide :: ReportKind -> AccountType -> Side
+lineSide = \case
+    TrialBalance -> const Debit
+    _ -> elementSide
 
 
 currentSpecificationVersion :: Integer
@@ -266,36 +254,21 @@ elementSide :: AccountType -> Side
 elementSide = \case Asset -> Debit; Expense -> Debit; _ -> Credit
 
 
-aggregate :: Text -> Text -> Side -> [(LineId, Side, Money, Day)] -> [Figure] -> Figure
-aggregate key label side postings children =
+aggregate :: Text -> Text -> [Posting] -> [Figure] -> Side -> Figure
+aggregate key label postings children side =
     Figure
         key
         label
-        (functionalMoney (sum (map (minor . snd) contributions) + sum (map (minor . figureAmount) children)))
-        (functionalMoney (total Debit + sum (map (minor . figureDebit) children)))
-        (functionalMoney (total Credit + sum (map (minor . figureCredit) children)))
+        (functionalMoney (if side == Debit then debit - credit else credit - debit))
+        (functionalMoney debit)
+        (functionalMoney credit)
         children
-        (packContributions contributions)
         Nothing
         []
     where
-        total direction = sum [minor value | (_, postingSide, value, _) <- postings, postingSide == direction]
-        -- 子の行の明細は子が持つ（親に重ねて持たない。報告書の大きさを階層の深さ倍にしないため、設計書 6.12）
-        contributions =
-            sort
-                [ (line, value {minor = if side == postingSide then minor value else negate (minor value)})
-                | (line, postingSide, value, _) <- postings
-                ]
-
-
--- | 表示行と、その子孫の行（親を子より先に並べる）。
-figureWithDescendants :: Figure -> [Figure]
-figureWithDescendants figure = figure : concatMap figureWithDescendants (figureChildren figure)
-
-
--- | 表示行と、その子孫の行に寄与したすべての明細。
-allContributions :: Figure -> [(LineId, Money)]
-allContributions figure = sort (concatMap (contributionList . figureContributions) (figureWithDescendants figure))
+        debit = total Debit + sum (map (minor . figureDebit) children)
+        credit = total Credit + sum (map (minor . figureCredit) children)
+        total direction = sum [minor value | Posting _ postingSide value _ <- postings, postingSide == direction]
 
 
 limitations :: [Text]

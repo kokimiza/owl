@@ -19,8 +19,8 @@ import Data.Set qualified as Set
 import Domain.Book.Account (AccountId, AccountType (..), ChartState, Side (..), isProfitAndLoss)
 import Domain.Decision (DecisionId, PeriodEffect (..))
 import Domain.Period.FiscalYear (FiscalYearState)
-import Domain.Reporting.Contributions (packContributions)
 import Domain.Reporting.Error
+import Domain.Reporting.Figure
 import Domain.Reporting.Statement
 import Domain.Shared.DateRange (rangeEnd)
 import Domain.Shared.Money (Money (..), functionalMoney)
@@ -114,13 +114,13 @@ place placed figure =
     , added
     )
     where
-        line = maybe (DerivedLine (figureKey figure)) AccountLine (figureAccount figure)
+        line = figureLine figure
         (children, reached, below) = unzip3 (map (place placed) (figureChildren figure))
         added = Map.findWithDefault [] line placed <> concat below
         plus base values = base {minor = minor base + sum (map minor values)}
 
 
-{- | 凍結した科目ごとの寄与と金額を、現在の科目体系の木で集計し直す。導出した行はそのまま残す。
+{- | 凍結した科目ごとの金額を、現在の科目体系の木で集計し直す。導出した行はそのまま残す。
 科目の種類は変わらないので、表示行の符号も合計も変わらない。
 -}
 reclassify :: ChartState -> ReportKind -> [Figure] -> Either ReportError [Figure]
@@ -172,7 +172,6 @@ reclassify chart kind figures
                     , figureAmount = total figureAmount own children
                     , figureDebit = total figureDebit own children
                     , figureCredit = total figureCredit own children
-                    , figureContributions = figureContributions own
                     , figureEffects = sort (figureEffects own <> concatMap figureEffects children)
                     }
         total field own children = functionalMoney (minor (field own) + sum (map (minor . field) children))
@@ -184,12 +183,11 @@ reclassify chart kind figures
                 (functionalMoney 0)
                 (functionalMoney 0)
                 []
-                (packContributions [])
                 Nothing
                 []
 
 
--- | 科目の行ごとの、子の行を除いた自分の分（金額・借方・貸方・寄与・影響額）。
+-- | 科目の行ごとの、子の行を除いた自分の分（金額・借方・貸方・影響額）。
 ownParts :: Figure -> [(AccountId, Figure)]
 ownParts figure =
     [ ( a
@@ -198,7 +196,6 @@ ownParts figure =
             , figureAmount = less figureAmount
             , figureDebit = less figureDebit
             , figureCredit = less figureCredit
-            , figureContributions = figureContributions figure
             , figureEffects = ownEffects
             }
       )

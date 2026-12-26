@@ -13,8 +13,10 @@ import Domain.Book (TxHeader (..), applyEvent, emptyBookState)
 import Domain.Ledger.Journal (LineId (..))
 import Domain.Shared.Money (Currency (JPY), Money (..))
 import Domain.Shared.Ref (EntityRef (..))
+import Query.ReportBreakdowns (reportBreakdowns)
 import Query.Traceability
 import Query.Traceability.Fixture
+import Query.Traceability.Groups (stateEdges)
 import Support.Fixtures (expectJust, expectRight, lastOf)
 import Support.History (History (..), closingHistory, richHistory)
 
@@ -71,7 +73,7 @@ spec = do
                             (flip (<>))
                             [ (identity e, [(txId header, edgeActive e)])
                             | ((header, _), state) <- zip txs states
-                            , e <- projectionEdges (projectTraceState state)
+                            , e <- stateEdges (reportBreakdowns txs) state
                             ]
                     endedAfter = \case
                         (_, True) : later -> listToMaybe [i | (i, False) <- later]

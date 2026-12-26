@@ -15,6 +15,7 @@ import Data.Foldable (toList)
 import Domain.Shared.Id (LineId)
 import Domain.Shared.Money (Money, toMoney)
 import Domain.Shared.Ref (EntityRef (..))
+import Query.ReportBreakdowns
 import Query.TracePart
 import Query.Traceability.Edge
 import Query.Traceability.Node
@@ -103,8 +104,9 @@ pairEdge (PairedLine rec pair amount) =
 
 
 -- | 報告書の関係。寄与は @contributed@ が選ぶ明細の分だけを作る（多くを作ってから捨てない）。
-reportEdges :: ([(LineId, Money)] -> [(LineId, Money)]) -> Report.FinalizedReport -> [Edge]
-reportEdges contributed report =
+reportEdges
+    :: ReportBreakdowns -> ([(LineId, Money)] -> [(LineId, Money)]) -> Report.FinalizedReport -> [Edge]
+reportEdges breakdowns contributed report =
     let
         reportRef = entity (RefReport (Report.finalizedId report))
         figures =
@@ -116,6 +118,7 @@ reportEdges contributed report =
                | policy <- Report.statementPolicies (Report.finalizedStatement report)
                ]
     where
+        breakdown = findBreakdown breakdowns (Report.finalizedId report)
         figureEdges figure =
             [ ( mkEdge
                     ContributesTo
@@ -124,7 +127,7 @@ reportEdges contributed report =
               ) {
                 edgeAmount = Just amount
                 }
-            | (line, amount) <- contributed (Report.contributionList (Report.figureContributions figure))
+            | (line, amount) <- contributed (foldMap (`Report.directContributions` figure) breakdown)
             ]
                 <> [ ( mkEdge
                         BelongsTo

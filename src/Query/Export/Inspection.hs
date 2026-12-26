@@ -65,7 +65,7 @@ import Query.Export.Tax
 import Query.Export.Taxpayer
 import Query.Export.Trace
 import Query.Export.Value
-import Query.Traceability (TraceProjection)
+import Query.Traceability (TraceProjection, projectionBreakdowns)
 
 
 -- 完全な税務調査向けの出力（FR-INS-005） -----------------------------
@@ -173,7 +173,7 @@ inspectionExport format scope state projection = do
         evidence = findAllEvidence (bookEvidence state)
         reports =
             map
-                (reportValue scope state)
+                (reportValue (projectionBreakdowns projection) scope state)
                 (filter (reportInRange scope) (allReports (bookReports state)))
         locations =
             nubOrdOn

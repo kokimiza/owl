@@ -11,6 +11,7 @@ import Domain.Book (bookReports)
 import Domain.Reporting (allReports, finalizedId)
 import Query.Export
 import Query.Export.Fixture
+import Query.ReportBreakdowns (noBreakdowns)
 import Support.AppFixtures (Scenario (..), scenario)
 import Support.History (History (..), richHistory)
 
@@ -22,7 +23,7 @@ spec = do
             history <- richHistory
             let
                 state = historyState history
-            document <- expectRight (reportExport ExportJson emptyExportScope Nothing state)
+            document <- expectRight (reportExport noBreakdowns ExportJson emptyExportScope Nothing state)
             json <- maybe (fail "no json") pure (documentJson document)
             let
                 reports = listField "reports" json
@@ -52,7 +53,7 @@ spec = do
                         reportId = finalizedId finalized
                     csv <-
                         expectRight
-                            (reportExport ExportCsv emptyExportScope (Just reportId) state)
+                            (reportExport noBreakdowns ExportCsv emptyExportScope (Just reportId) state)
                     table <- maybe (fail "no table") pure (documentTable csv)
                     tableColumns table
                         `shouldSatisfy` \columns ->
@@ -63,7 +64,7 @@ spec = do
                     codes csv `shouldContain` ["figure-contributions"]
                     text <-
                         expectRight
-                            (reportExport ExportText emptyExportScope (Just reportId) state)
+                            (reportExport noBreakdowns ExportText emptyExportScope (Just reportId) state)
                     body <- maybe (fail "no text") pure (documentText text)
                     body `shouldSatisfy` T.isInfixOf "trial-balance"
 
@@ -79,12 +80,12 @@ spec = do
             case allReports (bookReports state) of
                 [] -> expectationFailure "no finalized report in rich history"
                 finalized : _ -> do
-                    reportExport ExportCsv past (Just (finalizedId finalized)) state
+                    reportExport noBreakdowns ExportCsv past (Just (finalizedId finalized)) state
                         `shouldBe` Left (ReportNotInScope (finalizedId finalized))
-                    reportExport ExportCsv past Nothing state
+                    reportExport noBreakdowns ExportCsv past Nothing state
                         `shouldBe` Left NoFinalizedReport
 
         it "reports no finalized report instead of an empty file" do
             sc <- scenario
-            reportExport ExportCsv emptyExportScope Nothing (scState sc)
+            reportExport noBreakdowns ExportCsv emptyExportScope Nothing (scState sc)
                 `shouldBe` Left NoFinalizedReport

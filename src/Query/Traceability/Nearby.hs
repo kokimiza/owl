@@ -20,6 +20,7 @@ import Domain.Book (BookState, TxHeader)
 import Domain.Event (DomainEvent)
 import Domain.Shared.Id (LineId (..))
 import Domain.Shared.Ref (EntityRef (..))
+import Query.ReportBreakdowns
 import Query.TracePart
 import Query.TracePart.Scope
 import Query.Traceability.Edge
@@ -36,7 +37,8 @@ import Query.Traceability.Projection
 exploreHistory
     :: BookState -> [(TxHeader, [DomainEvent])] -> GraphQuery -> Either TraceError TraceTree
 exploreHistory state history query
-    | narrows = nearbyProjection state history query Map.empty >>= explore query
+    | narrows =
+        nearbyProjection (reportBreakdowns history) state history query Map.empty >>= explore query
     | otherwise = projectTrace history >>= explore query
     where
         narrows =
@@ -53,23 +55,25 @@ exploreHistory state history query
 たどり直す。たどり直すときは、履歴も初めから再生する（再生の結果を残すと、すべての Tx の時点の状態を抱える。12.4）。
 -}
 nearbyProjection
-    :: BookState
+    :: ReportBreakdowns
+    -> BookState
     -> [(TxHeader, [DomainEvent])]
     -> GraphQuery
     -> Map EdgeKey Edge
     -> Either TraceError TraceProjection
-nearbyProjection state history query known = do
+nearbyProjection breakdowns state history query known = do
     (records, lost) <-
         foldl' (recordNearby (`Set.member` reached) (recordingScope reached)) (emptyRecords, Map.empty)
-            <$> replaySteps changesOf history
+            <$> replaySteps changesOf breakdowns history
     if Map.null known && any (touches (nearbyExpanded nearby)) lost
-        then nearbyProjection state history query lost
+        then nearbyProjection breakdowns state history query lost
         else pure (projectionOf records)
     where
-        nearby = findNearby state query known
+        nearby = findNearby breakdowns state query known
         reached = nearbyReached nearby
         projectionOf records =
             projectionFrom
+                breakdowns
                 state
                 (nearbyEdges nearby)
                 (stateNodesWithin (scopeOf reached) (`Set.member` reached) state)
@@ -93,12 +97,12 @@ data Nearby = Nearby {
 {- | 起点から一段ずつ、すべての関係を流し読みし、今の段のノードにつながるものだけを残す。関係の索引は作らない
 （索引を作る時間は、数段の流し読みより長い。設計書 12.4）。@lost@ は、現在の状態から消えた関係。
 -}
-findNearby :: BookState -> GraphQuery -> Map EdgeKey Edge -> Nearby
-findNearby state query lost = go (max 1 (graphDepth query)) (Nearby root Set.empty []) root
+findNearby :: ReportBreakdowns -> BookState -> GraphQuery -> Map EdgeKey Edge -> Nearby
+findNearby breakdowns state query lost = go (max 1 (graphDepth query)) (Nearby root Set.empty []) root
     where
         -- 参照だけがあって実体のない起点は、関係から分かる。深さが 0 でも一段は読む
         root = Set.singleton (graphRoot query)
-        select = selectStateEdges state
+        select = selectStateEdges breakdowns state
         go depth nearby arrived
             | depth <= 0 || Set.null frontier = nearby
             | otherwise =

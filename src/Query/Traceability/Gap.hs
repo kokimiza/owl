@@ -40,4 +40,6 @@ data Gap
       TxUnknown
     | -- | 表示行の金額のうち構成要素と影響額で説明できない部分
       UnexplainedAmount Money
+    | -- | 報告書の寄与明細を計算し直せないか、確定したときの要約と合わない（6.12.5）
+      ContributionsNotReproduced
     deriving stock (Eq, Ord, Show)

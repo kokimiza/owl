@@ -61,6 +61,7 @@ data LineageText
     | DecisionColumn
     | PolicyRoutineWord
     | OmittedLines Int
+    | ContributionsLostLine
     deriving stock (Eq, Show)
 
 
@@ -95,5 +96,6 @@ lineageText lang = \case
     DecisionColumn -> decisionColumn locale
     PolicyRoutineWord -> policyRoutine locale
     OmittedLines n -> omitted locale n
+    ContributionsLostLine -> contributionsLost locale
     where
         locale = localeOf lang

@@ -5,6 +5,7 @@ module Query.Export.Report.Value
     )
 where
 
+import Data.Maybe (isJust)
 import Data.Set (Set)
 import Data.Text (Text)
 
@@ -14,10 +15,12 @@ import Data.Text qualified as T
 import Domain.Book (BookState, bookChart)
 import Domain.Book.Account (AccountId, code, deriveNormalSide, deriveSubtree, findAccount)
 import Domain.Reporting
-    ( Figure
+    ( Breakdown
+    , Figure
     , FinalizedReport
     , ReportBasis (..)
     , ReportRange (..)
+    , ReportSeal (..)
     , ReportSpec (..)
     , ReportStatus (..)
     , allContributions
@@ -30,9 +33,9 @@ import Domain.Reporting
     , figureEffects
     , figureKey
     , figureLabel
-    , finalizedDigest
     , finalizedEdition
     , finalizedId
+    , finalizedSeal
     , finalizedSpec
     , finalizedStatement
     , issuances
@@ -45,16 +48,17 @@ import Domain.Reporting
     , statementStatus
     )
 import Domain.Shared.DateRange (rangeEnd, rangeStart)
-import Domain.Shared.Digest (digestAlgorithm, digestHex)
+import Domain.Shared.Digest (Digest, KnownPurpose, digestAlgorithm, digestHex)
 import Domain.Shared.Id (LineId (..), displayPolicyRef)
 import Query.Export.Document
 import Query.Export.JournalWord
 import Query.Export.Report.Word
 import Query.Export.Value
+import Query.ReportBreakdowns
 
 
-reportValue :: ExportScope -> BookState -> FinalizedReport -> ExportValue
-reportValue scope state report =
+reportValue :: ReportBreakdowns -> ExportScope -> BookState -> FinalizedReport -> ExportValue
+reportValue breakdowns scope state report =
     ValueObject
         [ ("id", text (idText (finalizedId report)))
         , ("title", text (reportTitle edition))
@@ -70,22 +74,24 @@ reportValue scope state report =
         , ("currency", text (T.show (statementCurrency statement)))
         , ("approved_on", maybeDay (approvedOn report))
         , ("issuances", integer (fromIntegral (length (issuances report))))
-        ,
-            ( "digest"
-            , ValueObject
-                [ ("algorithm", text (digestAlgorithm (finalizedDigest report)))
-                , ("hex", text (digestHex (finalizedDigest report)))
-                ]
-            )
+        , -- 数値と寄与明細を別に要約する（6.12.5）
+          ("digest", digestValue (sealedFigures sealed))
+        , ("contributions_digest", digestValue (sealedContributions sealed))
+        , ("contributions_reproduced", ValueBool (isJust breakdown'))
         , ("figures", ValueList figures)
         ]
     where
+        digestValue :: KnownPurpose p => Digest p -> ExportValue
+        digestValue digest =
+            ValueObject [("algorithm", text (digestAlgorithm digest)), ("hex", text (digestHex digest))]
+        breakdown' = findBreakdown breakdowns (finalizedId report)
+        sealed = finalizedSeal report
         spec = finalizedSpec report
         statement = finalizedStatement report
         edition = finalizedEdition report
         figures =
             concatMap
-                (flattenFigure wantedAccounts state report Nothing 0)
+                (flattenFigure breakdown' wantedAccounts state report Nothing 0)
                 (statementFigures statement)
         wantedAccounts =
             (`deriveSubtree` bookChart state) <$> scopeAccount scope
@@ -104,20 +110,22 @@ reportValue scope state report =
 
 -- | 表示行を平らにし、科目フィルタでは一致する行とその祖先だけを残す。
 flattenFigure
-    :: Maybe (Set AccountId)
+    :: Maybe Breakdown
+    -> Maybe (Set AccountId)
     -> BookState
     -> FinalizedReport
     -> Maybe Text
     -> Int
     -> Figure
     -> [ExportValue]
-flattenFigure wantedAccounts state report parentKey depth figure
+flattenFigure contributed wantedAccounts state report parentKey depth figure
     | not wanted = []
     | otherwise = row : children
     where
+        contributions = (`allContributions` figure) <$> contributed
         children =
             concatMap
-                (flattenFigure wantedAccounts state report (Just (figureKey figure)) (depth + 1))
+                (flattenFigure contributed wantedAccounts state report (Just (figureKey figure)) (depth + 1))
                 (figureChildren figure)
         wanted = case wantedAccounts of
             Nothing -> True
@@ -153,7 +161,7 @@ flattenFigure wantedAccounts state report parentKey depth figure
                     ( "contribution_line_ids"
                     , ValueList
                         [ text (idText entry <> "/" <> T.show line)
-                        | (LineId entry line, _) <- allContributions figure
+                        | (LineId entry line, _) <- concat contributions
                         ]
                     )
                 ,
@@ -186,9 +194,10 @@ flattenFigure wantedAccounts state report parentKey depth figure
                 ,
                     ( "basis"
                     , text
-                        ( "構成仕訳明細 "
-                            <> T.show (length (allContributions figure))
-                            <> "件"
+                        ( maybe
+                            "構成仕訳明細は確定時のものを再現できない"
+                            (\found -> "構成仕訳明細 " <> T.show (length found) <> "件")
+                            contributions
                             <> ( if null (figureEffects figure)
                                     then ""
                                     else "、修正の影響 " <> T.show (length (figureEffects figure)) <> "件"

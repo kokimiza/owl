@@ -278,6 +278,7 @@ Digest.Digest {digestAlg : Algorithm, digestHex : Text}
 Digest.Digest {digestAlg : Algorithm, digestHex : Text}
 Digest.Digest {digestAlg : Algorithm, digestHex : Text}
 Digest.Digest {digestAlg : Algorithm, digestHex : Text}
+Digest.Digest {digestAlg : Algorithm, digestHex : Text}
 DimensionValue.DimensionValue {valueId : Id 'KDimensionValue, valueCode : Text, valueName : Text, validFrom : Day, validTo : Maybe Day}
 Disposal.Disposal Day, Id 'KFact, Id 'KDecision, Id 'KJournal, Money, Reason
 DocumentCategory.CashTransactionDocuments
@@ -459,14 +460,14 @@ FailureReason.ReadError
 FailureReason.StorageUnreachable
 FeatureCheck.ConfirmedAt UTCTime
 FeatureCheck.Unconfirmed
-Figure.Figure {figureKey : Text, figureLabel : Text, figureAmount : Money, figureDebit : Money, figureCredit : Money, figureChildren : [Figure], figureContributions : [(LineId,Money)], figureAccount : Maybe (Id 'KAccount), figureEffects : [((Id 'KDecision),Money)]}
+Figure.Figure {figureKey : Text, figureLabel : Text, figureAmount : Money, figureDebit : Money, figureCredit : Money, figureChildren : [Figure], figureAccount : Maybe (Id 'KAccount), figureEffects : [((Id 'KDecision),Money)]}
 Filing.BlueReturn
 Filing.WhiteReturn
 FilingDifference.FilingDifference {differenceLabel : Text, differenceBookAmount : Money, differenceFiledAmount : Money, differenceNote : Maybe Text}
 FilingKind.AmendedReturn
 FilingKind.CorrectionByAuthority
 FilingKind.InitialReturn
-FinalizedReport.FinalizedReport {savedId : Id 'KReport, savedSpec : ReportSpec, savedStatement : Statement, savedEdition : ReportEdition, savedDigest : Digest 'ReportPurpose, approvalDate : Maybe Day, deliveries : [Issuance]}
+FinalizedReport.FinalizedReport {savedId : Id 'KReport, savedSpec : ReportSpec, savedStatement : Statement, savedEdition : ReportEdition, savedSeal : ReportSeal, approvalDate : Maybe Day, deliveries : [Issuance]}
 FinancingSide.Borrowed
 FinancingSide.Lent
 FinancingTerms.FinancingTerms {side : FinancingSide, opening : OpeningPrincipal, rates : NonEmpty (Day,(Ratio Integer)), repayment : RepaymentMethod, dueDates : DueDateRule, interest : InterestConvention}
@@ -810,6 +811,7 @@ ReportLineage.Restates Id 'KReport, NonEmpty (Id 'KDecision)
 ReportLineage.RetrospectivelyApplies Id 'KReport, PolicyRef, NonEmpty (Id 'KDecision)
 ReportRange.AsOfDay Day
 ReportRange.During DateRange
+ReportSeal.ReportSeal {sealedFigures : Digest 'ReportFiguresPurpose, sealedContributions : Digest 'ReportContributionsPurpose}
 ReportSpec.ReportSpec {reportKind : ReportKind, reportRange : ReportRange, reportBasis : ReportBasis, reportAt : Id 'KTx, specificationVersion : Integer}
 ReportStage.Approved
 ReportStage.Finalized

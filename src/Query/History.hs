@@ -4,6 +4,7 @@ module Query.History
     , HistoryError (..)
     , asRecordedAt
     , historyAt
+    , isChain
     , KnownFact (..)
     , knowledgeAt
     )
@@ -67,6 +68,15 @@ historyAt point history = do
             | txRecordedAt h <= cutoff && all (`Set.member` ids) (txParents (txLink h)) =
                 Set.insert (txId h) ids
             | otherwise = ids
+
+
+{- | 最初の Tx から一つずつ続くだけの並びか。そうなら、並べ直しても同じで、除外もない（'linearize' を省く）。
+ID の重なりも確かめる。
+-}
+isChain :: [TxHeader] -> Bool
+isChain headers =
+    map txLink headers == zipWith const (Genesis : map (Follows . txId) headers) headers
+        && Set.size (Set.fromList (map txId headers)) == length headers
 
 
 data KnownFact

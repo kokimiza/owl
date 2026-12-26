@@ -146,7 +146,7 @@ settledList parse items = do
 
 -- | イベントの形式の版。
 eventVersion :: Int
-eventVersion = 2
+eventVersion = 3
 
 
 -- | 版の確認：新しすぎれば OWL の更新を案内し、それ以外の違う版は拒否する（DR-043）。
@@ -1121,12 +1121,6 @@ instance Stored Reconciliation.ReconciliationStatus
 instance Stored Ref.EntityRef
 
 
--- | 詰めた持ち方は記録に現れない。明細と金額の列として書く。
-instance Stored Reporting.Contributions where
-    toStored = toStored . Reporting.contributionList
-    fromStored = fmap Reporting.packContributions . fromStored
-
-
 instance Stored Reporting.Figure
 
 
@@ -1161,6 +1155,9 @@ instance Stored Reporting.ReportSpec
 
 
 instance Stored Reporting.ReportStatus
+
+
+instance Stored Reporting.ReportSeal
 
 
 instance Stored Reporting.Statement

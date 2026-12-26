@@ -59,6 +59,7 @@ import Interface.Presenter.Export.Export
 import Interface.Presenter.Failure (plainLabels, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Query.Export
+import Query.ReportBreakdowns (reportBreakdowns)
 import Query.Traceability
     ( TraceProjection
     , projectTrace
@@ -130,7 +131,9 @@ buildDocument lang book action = do
             exportError lang (journalExport (exportFormat action) scope state)
         ExportReport -> do
             report <- traverse (resolve lang . resolveReport (bookReports state)) (exportTarget action)
-            exportError lang (reportExport (exportFormat action) scope report state)
+            exportError
+                lang
+                (reportExport (reportBreakdowns (openedTxHistory book)) (exportFormat action) scope report state)
         ExportTrace -> do
             node <- traverse (resolve lang . resolveNodeRef state) (exportTarget action)
             trace <- needProjection lang projection

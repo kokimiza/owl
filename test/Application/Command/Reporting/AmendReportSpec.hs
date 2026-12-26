@@ -51,6 +51,7 @@ import Domain.Policy (StandardRef (..), Treatment (..))
 import Domain.Reporting hiding (amendReport, approveReport, issueReport)
 import Domain.Shared.Check (CheckResult (..), CheckStatus (..))
 import Domain.Shared.Money (minor)
+import Query.ReportBreakdowns (noBreakdowns)
 import Query.ReportLineageView
 import Support.AppFixtures
 
@@ -224,7 +225,7 @@ spec = describe "FR-RPT-023〜026 FR-CHG-004 修正した報告版の確定" $ d
                 other -> expectationFailure (show other)
             statusOf amendedState `shouldBe` [Passed]
             -- FR-RPT-026：系譜と、各表示行の As-reported・修正後・期間別影響額
-            case reportLineageView restated reports of
+            case reportLineageView noBreakdowns restated reports of
                 Nothing -> expectationFailure "no lineage view"
                 Just view -> do
                     lineageAncestors view `shouldBe` [original]
@@ -239,7 +240,7 @@ spec = describe "FR-RPT-023〜026 FR-CHG-004 修正した報告版の確定" $ d
                       , compositionKey c == "account:2012"
                       ]
                         `shouldBe` [(Just 40000, 45000, [5000])]
-            fmap lineageAsReported (reportLineageView original reports) `shouldBe` Just Nothing
+            fmap lineageAsReported (reportLineageView noBreakdowns original reports) `shouldBe` Just Nothing
     it
         "rejects a restatement whose decision is not an error correction with a judged prior-period error"
         $ do

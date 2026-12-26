@@ -301,7 +301,9 @@ library
         Domain.Closing.ReopenService
         Domain.Reporting
         Domain.Reporting.Edition
+        Domain.Reporting.Breakdown
         Domain.Reporting.Contributions
+        Domain.Reporting.Figure
         Domain.Reporting.Digest
         Domain.Reporting.State
         Domain.Reporting.FinalizeService
@@ -347,6 +349,7 @@ library
         Query.MasterView.Suggestion
         Query.NetworkPulse
         Query.SyncView
+        Query.ReportBreakdowns
         Query.ReportLineageView
         Query.SubaccountBalanceView
         Query.SubsequentEventView
@@ -1888,7 +1891,7 @@ test-suite owl-test
         Infrastructure.OpenBook.RedactionSpec
         Infrastructure.Codec.CompactSpec
         Infrastructure.Codec.CompactSpec.Reordered
-        Infrastructure.Codec.ContributionsSpec
+        Query.ReportBreakdownsSpec
         Infrastructure.Codec.RedactableSpec
         Infrastructure.Storage.ProviderConfigSpec
         Infrastructure.Sync.ControlSpec

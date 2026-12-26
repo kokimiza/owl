@@ -65,7 +65,9 @@ lostEdges :: BookState -> TraceProjection -> [Edge]
 lostEdges state projection =
     [e | e <- projectionEdges projection, edgeIdentity e `Set.notMember` current]
     where
-        current = Set.fromList (map edgeIdentity (concatMap snd (edgeGroupsOf state)))
+        current =
+            Set.fromList
+                (map edgeIdentity (concatMap snd (edgeGroupsOf (projectionBreakdowns projection) state)))
         edgeIdentity e = (edgeRelation e, edgeFrom e, edgeTo e, edgeAmount e, edgeEffectiveOn e)
 
 

@@ -49,7 +49,7 @@ amendReport context i edition state@(ReportState reports) = do
                             spec
                             frozen {statementFigures = figures}
                             edition
-                            (digestReport edition figures)
+                            (sealAmended (finalizedSeal target) edition figures)
                             Nothing
                             []
                         )

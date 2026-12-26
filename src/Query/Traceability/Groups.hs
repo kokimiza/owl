@@ -21,6 +21,7 @@ import Data.Set qualified as Set
 
 import Domain.Book (BookState, bookLedger)
 import Domain.Shared.Id (LineId)
+import Query.ReportBreakdowns (ReportBreakdowns)
 import Query.TracePart
 import Query.TracePart.Scope
 import Query.Traceability.Edge
@@ -35,8 +36,8 @@ import Query.Traceability.Summary
 import Domain.Ledger.Journal qualified as Journal
 
 
-stateEdges :: BookState -> [Edge]
-stateEdges state = concatMap (buildGroup everything state) edgeGroups
+stateEdges :: ReportBreakdowns -> BookState -> [Edge]
+stateEdges breakdowns state = concatMap (buildGroup everything state) (edgeGroups breakdowns)
 
 
 {- | 現在の状態の関係から、条件に合うものを選ぶ関数（'stateEdges' から選ぶのと同じ関係。並びは、同一性の同じものの
@@ -46,15 +47,16 @@ stateEdges state = concatMap (buildGroup everything state) edgeGroups
 すべての関係を作っては捨てる流し読みなので、いくつかに分けて並行に評価する（結果は変わらない）。関係の大半は仕訳のもの
 なので、仕訳だけを読むグループは、仕訳を等分する。分け方は先に一度だけ求める（分ける計算を待ち合うと並行にならない）。
 -}
-selectStateEdges :: BookState -> Set NodeRef -> Maybe (Set LineId) -> (Edge -> Bool) -> [Edge]
-selectStateEdges state = scopes `seq` select
+selectStateEdges
+    :: ReportBreakdowns -> BookState -> Set NodeRef -> Maybe (Set LineId) -> (Edge -> Bool) -> [Edge]
+selectStateEdges breakdowns state = scopes `seq` select
     where
         -- 後で使う値そのものを並行に評価する（使わない式を渡すと、評価する前に捨てられる）
         select frontier contributors wanted = concat (foldr par selected selected)
             where
                 selected =
                     [ evaluated (filter wanted (buildGroup scope state group))
-                    | group <- edgeGroups
+                    | group <- edgeGroups breakdowns
                     , -- 表示行につながる関係は、報告書を読むグループだけが作る
                     PartReports `Set.member` groupParts group || not onlyFigures
                     , scope <-
@@ -78,8 +80,8 @@ slicesOf n xs = takeWhile (not . null) (unfoldr (Just . splitAt (length xs `div`
 
 
 -- | 関係のグループごとの、読む状態の部分と、すべてを作ったときの関係（検査のため）。
-edgeGroupsOf :: BookState -> [(Set Part, [Edge])]
-edgeGroupsOf state = [(groupParts group, buildGroup everything state group) | group <- edgeGroups]
+edgeGroupsOf :: ReportBreakdowns -> BookState -> [(Set Part, [Edge])]
+edgeGroupsOf breakdowns state = [(groupParts group, buildGroup everything state group) | group <- edgeGroups breakdowns]
 
 
 -- | ノードのグループごとの、読む状態の部分と、すべてを作ったときのノードの識別子（検査のため）。
@@ -89,9 +91,10 @@ nodeGroupsOf state = [(groupParts group, map summaryRef (buildGroup everything s
 
 {- | 関係のグループ（'projectTrace' は、Tx が変えた部分を読むグループだけを作り直す）。
 それぞれの関係は、グループが読んだ記録だけから決まる。件数の増える記録（@changed*@）は、Tx が変えたものだけを読む。
+報告書の寄与明細は状態になく、履歴から計算した @breakdowns@ を使う（確定した後は変わらない）。
 -}
-edgeGroups :: [Group Edge]
-edgeGroups =
+edgeGroups :: ReportBreakdowns -> [Group Edge]
+edgeGroups breakdowns =
     [ groupOf (map evidenceEdge <$> changedEvidenceLinks)
     , groupOf (concatMap observationEdges <$> changedObservations)
     , groupOf (map importEdge <$> changedImports)
@@ -101,7 +104,7 @@ edgeGroups =
     , groupOf (concatMap clearingEdges <$> changedClearings)
     , groupOf (concatMap reconciliationEdges <$> changedReconciliations)
     , groupOf (map pairEdge <$> changedPairs)
-    , groupOf (concatMap . reportEdges <$> contributionsInScope <*> changedReports)
+    , groupOf (concatMap . reportEdges breakdowns <$> contributionsInScope <*> changedReports)
     , groupOf (concatMap closeEdges <$> allCloses)
     , groupOf (concatMap assetEdges <$> changedResources)
     , groupOf (concatMap assessmentEdges <$> allAssessments)

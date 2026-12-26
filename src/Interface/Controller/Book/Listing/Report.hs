@@ -30,6 +30,7 @@ import Interface.Presenter.Traceability.Explain
 import Query.Explanation (explainBalance)
 import Query.FinancialView
 import Query.History (RecordedAt (..), historyAt)
+import Query.ReportBreakdowns (reportBreakdowns)
 import Query.ReportLineageView (reportLineageView)
 import Query.StatementTable (statementTable)
 import Query.SubsequentEventView (SubsequentEventView (knownThrough), subsequentEvents)
@@ -143,10 +144,12 @@ statement inquiry query = do
 lineageOf :: Inquiry -> Text -> Either [Text] [Text]
 lineageOf inquiry wanted = do
     i <- named inquiry (resolveReport (bookReports state) wanted)
-    Right (foldMap (presentReportLineage lang state) (reportLineageView i (bookReports state)))
+    Right
+        (foldMap (presentReportLineage lang state) (reportLineageView breakdowns i (bookReports state)))
     where
         lang = inquiryLanguage inquiry
         state = inquiryState inquiry
+        breakdowns = reportBreakdowns (openedTxHistory (inquiryBook inquiry))
 
 
 -- | 報告版の決算日の後の事実（FR-RPT-027）。

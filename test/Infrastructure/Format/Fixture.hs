@@ -28,7 +28,6 @@ import Data.Aeson (Value (..), eitherDecodeStrict, object, toJSON, (.=))
 import Data.ByteArray (ScrubbedBytes)
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
 import Data.ByteString (ByteString)
-import Data.Data (Proxy (..), typeRep)
 import Data.Foldable (toList)
 import Data.List (intercalate, sort)
 import Data.List.NonEmpty (NonEmpty (..))
@@ -63,12 +62,10 @@ import Domain.Management
     , BudgetCellKey (..)
     )
 import Domain.Management.Tags (emptyLineTags, mkPeriodKey)
-import Domain.Reporting (Contributions)
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Digest (TxDigest, digestHex, sha256, sha256Text)
 import Domain.Shared.Epoch (Epoch (..))
-import Domain.Shared.Id (Id (..), LineId)
-import Domain.Shared.Money (Money)
+import Domain.Shared.Id (Id (..))
 import Infrastructure.ActorTxSpec (actorEventSamples)
 import Infrastructure.Codec
 import Infrastructure.Codec.Redactable
@@ -192,14 +189,10 @@ schemaLines = do
             T.unpack (snd (T.breakOnEnd "." (T.pack (shapeType s))))
                 <> "."
                 <> shapeConstructor s
-                <> case (shapeFields s, map written (shapeArguments s)) of
+                <> case (shapeFields s, map show (shapeArguments s)) of
                     (_, []) -> ""
                     ([], arguments) -> " " <> intercalate ", " arguments
                     (names, arguments) -> " {" <> intercalate ", " (zipWith (\n t -> n <> " : " <> t) names arguments) <> "}"
-        -- 詰めた持ち方は形式ではない（列として保存する）
-        written argument
-            | argument == typeRep (Proxy @Contributions) = show (typeRep (Proxy @[(LineId, Money)]))
-            | otherwise = show argument
 
 
 -- * 照合の例

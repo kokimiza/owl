@@ -12,10 +12,11 @@ module Domain.Reporting
     , figureKey
     , figureAmount
     , figureChildren
-    , figureContributions
-    , Contributions
-    , packContributions
-    , contributionList
+    , Breakdown
+    , breakdown
+    , breakdownOf
+    , breakdownLines
+    , directContributions
     , allContributions
     , figureWithDescendants
     , figureDebit
@@ -50,7 +51,8 @@ module Domain.Reporting
     , finalizedKind
     , finalizedStatement
     , finalizedSpec
-    , finalizedDigest
+    , finalizedSeal
+    , ReportSeal (..)
     , IssueChannel (..)
     , Issuance (..)
     , approvedOn
@@ -66,6 +68,7 @@ module Domain.Reporting
     , ReportError (..)
     , Reproduction (..)
     , verifyReport
+    , reproduceBreakdown
     , finalize
     , applyEvent
     )
@@ -73,9 +76,11 @@ where
 
 import Domain.Reporting.AmendService
 import Domain.Reporting.Amendment
-import Domain.Reporting.Contributions
+import Domain.Reporting.Breakdown
+import Domain.Reporting.Digest
 import Domain.Reporting.Edition
 import Domain.Reporting.Error
+import Domain.Reporting.Figure
 import Domain.Reporting.FinalizeService
 import Domain.Reporting.IssueService
 import Domain.Reporting.State

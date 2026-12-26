@@ -31,18 +31,20 @@ import Query.Export.Report.TextForm
 import Query.Export.Report.Value
 import Query.Export.Report.Word
 import Query.Export.Value
+import Query.ReportBreakdowns (ReportBreakdowns)
 
 
 reportExport
-    :: ExportFormat
+    :: ReportBreakdowns
+    -> ExportFormat
     -> ExportScope
     -> Maybe ReportId
     -> BookState
     -> Either ExportError ExportDocument
-reportExport format scope specified state = do
+reportExport breakdowns format scope specified state = do
     reports <- selectedReports scope specified state
     let
-        values = map (reportValue scope state) reports
+        values = map (reportValue breakdowns scope state) reports
         rows = concatMap figureRowsOf values
         omissions = case format of
             ExportJson -> []

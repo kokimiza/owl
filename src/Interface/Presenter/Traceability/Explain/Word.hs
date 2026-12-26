@@ -50,6 +50,7 @@ gapWord lang display = \case
     DanglingReferenceGap ref -> gapDanglingText lang (display ref)
     TxUnknown -> gapTxUnknownText lang
     UnexplainedAmount amount -> gapUnexplainedText lang (moneyText lang amount)
+    ContributionsNotReproduced -> gapContributionsText lang
 
 
 waiverWord :: Language -> Evidence.WaiverKind -> Text
