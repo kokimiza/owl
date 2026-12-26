@@ -41,6 +41,7 @@ module Domain.Clearing.Clearing
     , emptyClearingState
     , findClearing
     , findAllClearings
+    , findAllClearingIds
     , findActiveClearingsOn
     , ClearingEvent (..)
     , applyEvent
@@ -210,6 +211,11 @@ emptyClearingState = ClearingState Map.empty
 
 findAllClearings :: ClearingState -> [Clearing]
 findAllClearings (ClearingState m) = Map.elems m
+
+
+-- | 消込の識別子（消込の中身をたどらない）。
+findAllClearingIds :: ClearingState -> [ClearingId]
+findAllClearingIds (ClearingState m) = Map.keys m
 
 
 findClearing :: ClearingId -> ClearingState -> Maybe Clearing

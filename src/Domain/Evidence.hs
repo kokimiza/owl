@@ -73,6 +73,7 @@ module Domain.Evidence
     , emptyEvidenceState
     , findEvidence
     , findAllEvidence
+    , findAllEvidenceIds
     , findEvidenceByHash
     , findLink
     , findAllLinks

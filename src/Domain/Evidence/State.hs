@@ -7,6 +7,7 @@ module Domain.Evidence.State
     , emptyEvidenceState
     , findEvidence
     , findAllEvidence
+    , findAllEvidenceIds
     , findEvidenceByHash
     , findLink
     , findAllLinks
@@ -62,6 +63,11 @@ findEvidence i = Map.lookup i . evidences
 
 findAllEvidence :: EvidenceState -> [Evidence]
 findAllEvidence = Map.elems . evidences
+
+
+-- | 証憑の識別子（証憑の中身をたどらない）。
+findAllEvidenceIds :: EvidenceState -> [EvidenceId]
+findAllEvidenceIds = Map.keys . evidences
 
 
 findEvidenceByHash :: ContentHash -> EvidenceState -> Maybe Evidence

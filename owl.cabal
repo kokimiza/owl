@@ -1449,6 +1449,7 @@ library
         aeson,
         ansi-terminal,
         brick,
+        array,
         containers,
         deepseq,
         bytestring,

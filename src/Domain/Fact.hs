@@ -41,6 +41,7 @@ module Domain.Fact
     , emptyFactState
     , findFact
     , allFacts
+    , allFactIds
     , findRevision
     , findFactLink
     , activeFactLinks

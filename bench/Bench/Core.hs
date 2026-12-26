@@ -5,14 +5,18 @@ module Bench.Core (coreBenchmarks) where
 
 import Data.Aeson (Value, decode, eitherDecode)
 import Data.Maybe (mapMaybe)
+import Data.Word (Word64)
 import Test.Tasty.Bench
 
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.Text qualified as T
+import Data.UUID.Types qualified as UUID
 
 import Bench.Material
 import Domain.Event (DomainEvent (..))
+import Domain.Shared.Id (Id (..), Kind (KJournal))
+import Domain.Shared.IdResolution (displayIdAmong)
 import Infrastructure.Codec (TxBody (..), decodeTxBody)
 import Infrastructure.Codec.Redactable (FilledBody (..), SaltSeed, fillBody, sealBody)
 import Infrastructure.Crypto (open, seal)
@@ -55,6 +59,19 @@ coreBenchmarks Material {..} =
             (whnf (length . mapMaybe (either (const Nothing) Just . decodeTx)) (encoded many))
         ]
     , bgroup
+        "identifier"
+        [ -- 組分けを使い回さないよう、識別子の一覧の方を引数にする
+          bench
+            "display one short ID among 100,000"
+            (whnf (\ids -> T.length (displayIdAmong ids (entryAt 7))) hundredThousand)
+        , bench
+            "display all of 10,000 short IDs"
+            ( whnf
+                (\ids -> let shown = displayIdAmong ids in sum (map (T.length . shown) ids))
+                (map entryAt [1 .. 10000])
+            )
+        ]
+    , bgroup
         "ipc"
         [ bench "encode announce" (whnf (BS.length . encodeToEngine) (Announce 42 (BS.replicate 32 7)))
         , bench
@@ -71,3 +88,12 @@ restored seed = sum . map (either (const 0) filledSlots . fillBody . sealBody se
 
 decodeTx :: LBS.ByteString -> Either String [DomainEvent]
 decodeTx bytes = bodyEvents <$> (eitherDecode bytes >>= decodeTxBody)
+
+
+hundredThousand :: [Id 'KJournal]
+hundredThousand = map entryAt [1 .. 100000]
+
+
+-- | @n@ 番目の仕訳の識別子。末尾は実際の UUIDv7 と同じく散らばり、毎回同じ値になる。
+entryAt :: Word64 -> Id 'KJournal
+entryAt n = Id (UUID.fromWords64 (0x0197000000007000 + n) (n * 0x9E3779B97F4A7C15))

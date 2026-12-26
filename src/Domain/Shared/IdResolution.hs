@@ -10,6 +10,7 @@ module Domain.Shared.IdResolution
     )
 where
 
+import Data.Array (accumArray, (!))
 import Data.Bits (countTrailingZeros, shiftL, shiftR, xor, (.&.), (.|.))
 import Data.Char (isAsciiUpper, isHexDigit)
 import Data.Containers.ListUtils (nubOrd)
@@ -62,9 +63,8 @@ resolveId input known = case UUID.fromText (T.toLower input) of
 
 {- | 末尾 8 桁で表示し、他の識別子と衝突する場合に限り一意になるまで桁を増やす。
 
-@displayIdAmong known@ は索引を一度だけ作り、表示する識別子ごとに全件と比べない（@owl log@ のように多くの
-識別子を表示するときは、部分適用した関数を使い回す）。16 進の桁を逆に並べた値の順では、末尾で最も長く一致する
-相手は、その識別子の直前か直後にある。
+@displayIdAmong known@ は組分け（'displaySuffixAmong'）を一度だけ作り、表示する識別子ごとに全件と比べない（@owl log@ の
+ように多くの識別子を表示するときは、部分適用した関数を使い回す）。
 -}
 displayIdAmong :: forall k. HasPrefix k => [Id k] -> Id k -> Text
 displayIdAmong known = \(Id u) -> prefix (Proxy @k) <> "-" <> suffix u
@@ -83,25 +83,33 @@ displayRecordAmong known = \kind u -> maybe id (\p digits -> p <> "-" <> digits)
 
 {- | 種類の分からない識別子（記録の ID）の、@known@ の中で一意な末尾の 16 進の桁（8 桁以上）。
 'resolveId' と @owl log@ は末尾の桁だけでも受け付ける。
+
+8 桁より多く要るのは、末尾の 8 桁が同じ相手がいるときだけなので、その相手と必ず同じ組になるように分け
+（'groupOf'）、組の中とだけ比べる。組の中の並べ替えは、その組の識別子を表示するときに初めて行う。一件を表示する
+ために全件を並べ替えない（記録のたびに、帳簿のすべての仕訳の中で一意な表示を作る）。
 -}
 displaySuffixAmong :: [UUID.UUID] -> UUID.UUID -> Text
-displaySuffixAmong known = \u -> T.takeEnd (digits u) (T.filter (/= '-') (UUID.toText u))
+displaySuffixAmong known = \u -> T.takeEnd (digits (UUID.toWords64 u)) (T.filter (/= '-') (UUID.toText u))
     where
-        index =
-            Map.fromList
-                [ (reversedDigits w, w)
-                | u <- known
-                , let
-                    w = UUID.toWords64 u
-                ]
-        -- 他の識別子と末尾で一致する最大の桁数より 1 桁多く
-        digits u =
+        groups =
+            (\members -> Map.fromList [(reversedDigits w, w) | w <- members])
+                <$> accumArray (flip (:)) [] (0, 0xFFF) [(groupOf w, w) | w <- map UUID.toWords64 known]
+        -- 他の識別子と末尾で一致する最大の桁数より 1 桁多く。16 進の桁を逆に並べた値の順では、末尾で最も長く
+        -- 一致する相手は、その識別子の直前か直後にある
+        digits w =
             let
-                w = UUID.toWords64 u
+                members = groups ! groupOf w
                 key = reversedDigits w
-                neighbours = [n | Just (_, n) <- [Map.lookupLT key index, Map.lookupGT key index]]
+                neighbours = [n | Just (_, n) <- [Map.lookupLT key members, Map.lookupGT key members]]
             in
                 min 32 (maximum (8 : [sharedLowDigits w n + 1 | n <- neighbours]))
+
+
+{- | 識別子を分ける組（0〜4095）。末尾の 8 桁だけで決まり、末尾の桁に規則があっても散らばるように、奇数を掛けた値の
+上位の桁を使う。
+-}
+groupOf :: (Word64, Word64) -> Int
+groupOf (_, low) = fromIntegral ((((low .&. 0xFFFFFFFF) * 0x9E3779B1) `shiftR` 20) .&. 0xFFF)
 
 
 -- | 128 ビットの値の 16 進の桁を逆に並べたもの（末尾の一致が先頭の一致になり、並びの隣が最も長く一致する）。

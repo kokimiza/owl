@@ -175,7 +175,7 @@ NFR-MNT-006 に従い、以下に限定する。Haskell 側はネットワーク
 
 | ライブラリ | 用途 | 使用層 |
 | --- | --- | --- |
-| base, containers, text, time, bytestring | 基本型 | 全層 |
+| base, array, containers, text, time, bytestring | 基本型 | 全層 |
 | uuid-types | UUID の表現と解析 | 全層 |
 | aeson | 正規化 JSON の符号化（9.2.3） | Infrastructure |
 | crypton, ram | ハッシュ・AEAD・Ed25519・X25519・HKDF・Argon2（9.8.1）、消去できる鍵の領域（`ScrubbedBytes`） | Infrastructure |

@@ -11,6 +11,7 @@ module Domain.Ledger.JournalEntry.State
     , isActiveOn
     , findEntriesActiveOn
     , findPostedEntries
+    , findAllEntryIds
     , findDraftEntries
     , deriveNetByAccount
     , JournalEvent (..)
@@ -74,6 +75,11 @@ isActiveOn ledger day e =
 
 findEntriesActiveOn :: Day -> LedgerState -> [JournalEntry]
 findEntriesActiveOn day ledger = filter (isActiveOn ledger day) (findPostedEntries ledger)
+
+
+-- | 下書きと確定仕訳の識別子（仕訳の中身をたどらない）。
+findAllEntryIds :: LedgerState -> [EntryId]
+findAllEntryIds (LedgerState m) = Map.keys m
 
 
 findPostedEntries :: LedgerState -> [JournalEntry]

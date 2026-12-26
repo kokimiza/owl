@@ -33,15 +33,13 @@ import Data.Text qualified as T
 
 import Application.Port.Resolve.Error
 import Application.Port.Resolve.Reference.Among
-import Domain.Clearing (ClearingId, ClearingState, clearingId, findAllClearings)
+import Domain.Clearing (ClearingId, ClearingState, findAllClearingIds)
 import Domain.Closing (CloseId, ClosingState, allCloses, closeId)
-import Domain.Decision (DecisionId, DecisionState, allDecisions, decisionId)
+import Domain.Decision (DecisionId, DecisionState, allDecisionIds)
 import Domain.Ledger.Journal
     ( EntryId
     , LedgerState
-    , entryId
-    , findDraftEntries
-    , findPostedEntries
+    , findAllEntryIds
     )
 import Domain.Reporting (ReportId, ReportState, allReports, finalizedId)
 import Domain.Shared.Id (LineId (..))
@@ -140,12 +138,12 @@ reportIds = map finalizedId . allReports
 
 
 entryIds :: LedgerState -> [EntryId]
-entryIds ledger = map entryId (findDraftEntries ledger <> findPostedEntries ledger)
+entryIds = findAllEntryIds
 
 
 decisionIds :: DecisionState -> [DecisionId]
-decisionIds = map decisionId . allDecisions
+decisionIds = allDecisionIds
 
 
 clearingIds :: ClearingState -> [ClearingId]
-clearingIds = map clearingId . findAllClearings
+clearingIds = findAllClearingIds

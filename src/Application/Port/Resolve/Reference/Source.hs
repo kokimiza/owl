@@ -43,14 +43,13 @@ import Domain.Evidence
     ( EvidenceId
     , EvidenceState
     , LinkId
-    , evidenceId
-    , findAllEvidence
+    , findAllEvidenceIds
     , findAllLinks
     , findAllWaivers
     , linkId
     , waiverId
     )
-import Domain.Fact (FactId, FactState, allFactLinks, allFacts, factId, factLinkId)
+import Domain.Fact (FactId, FactState, allFactIds, allFactLinks, factLinkId)
 import Domain.Ingestion
     ( ImportId
     , IngestionState
@@ -186,11 +185,11 @@ reconciliationIds = map reconciliationId . allReconciliations
 
 
 factIds :: FactState -> [FactId]
-factIds = map factId . allFacts
+factIds = allFactIds
 
 
 evidenceIds :: EvidenceState -> [EvidenceId]
-evidenceIds = map evidenceId . findAllEvidence
+evidenceIds = findAllEvidenceIds
 
 
 evidenceLinkIds :: EvidenceState -> [LinkId]

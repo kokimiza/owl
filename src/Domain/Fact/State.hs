@@ -7,6 +7,7 @@ module Domain.Fact.State
     , emptyFactState
     , findFact
     , allFacts
+    , allFactIds
     , findRevision
     , findFactLink
     , activeFactLinks
@@ -52,6 +53,11 @@ findFact i = Map.lookup i . facts
 
 allFacts :: FactState -> [BusinessEvent]
 allFacts = Map.elems . facts
+
+
+-- | 事実の識別子（事実の中身をたどらない）。
+allFactIds :: FactState -> [FactId]
+allFactIds = Map.keys . facts
 
 
 findRevision :: FactId -> Integer -> FactState -> Maybe Revision

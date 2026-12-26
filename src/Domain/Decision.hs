@@ -34,6 +34,7 @@ module Domain.Decision
     , findDecision
     , confirmedDecisionsForFact
     , allDecisions
+    , allDecisionIds
     , StaleReason (..)
     , staleDecisions
     , staleFact

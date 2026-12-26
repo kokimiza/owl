@@ -82,6 +82,7 @@ module Domain.Ledger.JournalEntry
     , isActiveOn
     , findEntriesActiveOn
     , findPostedEntries
+    , findAllEntryIds
     , amountOn
     , signedAmount
     , findDraftEntries

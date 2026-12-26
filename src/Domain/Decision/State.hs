@@ -8,6 +8,7 @@ module Domain.Decision.State
     , emptyDecisionState
     , findDecision
     , allDecisions
+    , allDecisionIds
     , confirmedDecisionsForFact
     , DecisionEvent (..)
     , applyEvent
@@ -41,6 +42,11 @@ findDecision i (DecisionState decisions) = Map.lookup i decisions
 
 allDecisions :: DecisionState -> [AccountingDecision]
 allDecisions (DecisionState decisions) = Map.elems decisions
+
+
+-- | 会計判断の識別子（判断の中身をたどらない）。
+allDecisionIds :: DecisionState -> [DecisionId]
+allDecisionIds (DecisionState decisions) = Map.keys decisions
 
 
 confirmedDecisionsForFact :: Fact.FactId -> DecisionState -> Set.Set DecisionId

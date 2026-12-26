@@ -102,6 +102,27 @@ spec = do
                                     .&&. (digits i == 8 || resolveId ("JE-" <> lastHex (digits i - 1) i) ids /= Resolved i)
                             | i <- ids
                             ]
+        it
+            "UX-014 property: extends an id by exactly the digits it shares with its closest neighbour, among many ids"
+            $ forAll (vectorOf 300 ((,) <$> chooseBoundedIntegral (0, 3) <*> elements [0 .. 0x3FF])) \ws ->
+                let
+                    -- 末尾の桁に規則があり、8 桁まで・9 桁以上で一致する組が混ざる
+                    ids =
+                        nubOrd
+                            [ je 0x0195a3e81b2c7d40 (0x8000000000000000 + high * 0x100000000 + low * 0x10000 + 3)
+                            | (high, low) <- ws
+                            ]
+                    shown = displayIdAmong ids
+                    shared a b =
+                        maybe
+                            0
+                            (\(same, _, _) -> T.length same)
+                            (T.commonPrefixes (T.reverse (lastHex 32 a)) (T.reverse (lastHex 32 b)))
+                in
+                    conjoin
+                        [ T.length (shown i) - 3 === max 8 (1 + maximum (0 : [shared i j | j <- ids, j /= i]))
+                        | i <- ids
+                        ]
         it "property: the display form of every id resolves back to that id" $
             property $ \(ws :: [(Word64, Word64)]) ->
                 let
