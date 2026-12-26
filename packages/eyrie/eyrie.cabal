@@ -32,11 +32,14 @@ library core
         Eyrie.Document
         Eyrie.Document.Canonical
         Eyrie.Failure
+        Eyrie.Format.Body
         Eyrie.Format.Bytes
+        Eyrie.Format.Commit
         Eyrie.Format.Envelope
         Eyrie.Format.Fields
         Eyrie.Format.Pack
         Eyrie.Format.Padding
+        Eyrie.Format.Signature
         Eyrie.History
         Eyrie.Judge
         Eyrie.Judge.Authority
@@ -77,6 +80,7 @@ test-suite eyrie-test
     ghc-options:        -threaded -rtsopts "-with-rtsopts=-N4"
     other-modules:
         CanonicalSpec
+        CommitFormatSpec
         Definition
         EnvelopeSpec
         ExampleSpec
@@ -87,6 +91,7 @@ test-suite eyrie-test
         OneUseSpec
         OrderSpec
         Support
+        TamperSpec
     build-depends:
         bytestring,
         containers,

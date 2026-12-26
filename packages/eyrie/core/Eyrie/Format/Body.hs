@@ -1,0 +1,173 @@
+-- | コミットの本文（設計書 2.3）。種類ごとに、持てる欄が違う。
+module Eyrie.Format.Body
+    ( Body (..)
+    , Content (..)
+    , Event (..)
+    , Several
+    , several
+    , severalToMap
+    , mergeOf
+    , bodyDocument
+    , readBody
+    )
+where
+
+import Control.Monad (guard, unless)
+import Control.Monad.Trans.Class (lift)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.Map.Strict (Map)
+import Data.Text (Text)
+
+import Data.List.NonEmpty qualified as NonEmpty
+import Data.Map.Strict qualified as Map
+
+import Eyrie.Commit (CommitId, DigestName (..))
+import Eyrie.Digest
+import Eyrie.Document hiding (Fields)
+import Eyrie.Failure
+import Eyrie.Format.Fields
+import Eyrie.Name
+
+
+data Event r = Event {
+    eventType :: Text
+    , eventVersion :: Int53
+    , eventValue :: Document r
+    }
+    deriving stock (Eq, Foldable, Functor, Show, Traversable)
+
+
+-- | 二つ以上の親。ダイジェストの順に並び、重複がない。
+newtype Several = Several (Map CommitId Name)
+    deriving stock (Eq, Show)
+
+
+several :: Map CommitId Name -> Maybe Several
+several commits = Several commits <$ guard (Map.size commits >= 2)
+
+
+severalToMap :: Several -> Map CommitId Name
+severalToMap (Several commits) = commits
+
+
+data Body r = Body {
+    bodyRecord :: RecordName
+    , bodyName :: Name
+    , bodyMethod :: DigestName
+    , bodyContent :: Content r
+    }
+    deriving stock (Eq, Foldable, Functor, Show, Traversable)
+
+
+-- | 抹消できる値を持つ欄は、本文に現れる順に並べる。番号は、この順に付く（設計書 2.6）。
+data Content r
+    = -- | 著者は、自分の中の登録イベントの番号で指す
+      RootBody RootSecret Int (NonEmpty (Event r)) (Document r)
+    | -- | 著者、一つの親、イベント、付随情報
+      EventsBody (Reference, Int) Reference (NonEmpty (Event r)) (Document r)
+    | MergeBody Several
+    | -- | 著者、親、外すコミット、付随情報、理由
+      ResolutionBody (Reference, Int) Several (Map CommitId Name) (Document r) (Document r)
+    deriving stock (Eq, Foldable, Functor, Show, Traversable)
+
+
+-- | 親だけから決まる、統合の本文。どの端末が作っても同じになる（FR-EYR-046）。
+mergeOf :: RootSecret -> RecordName -> Several -> Body r
+mergeOf secret inRecord parents =
+    Body {
+        bodyRecord = inRecord
+        , bodyName = mergeName secret (Map.keys (severalToMap parents))
+        , bodyMethod = sha256Commit
+        , bodyContent = MergeBody parents
+        }
+
+
+-- | 統合の規則の版。名前の計算の仕方と、ダイジェストの方式を決める。
+mergeRule :: Text
+mergeRule = "eyrie/merge/1"
+
+
+bodyDocument :: Body r -> Document r
+bodyDocument (Body inRecord name (DigestName method) content) =
+    object (common <> specific)
+    where
+        common =
+            [ ("digest", Written method)
+            , ("name", Written (toHex (nameBytes name)))
+            , ("record", Written (toHex (recordNameBytes inRecord)))
+            ]
+        specific = case content of
+            RootBody secret self events meta ->
+                [ ("kind", Written "root")
+                , ("author", object [("self", Small (Int53 (fromIntegral self)))])
+                , ("events", eventList events)
+                , ("meta", meta)
+                , ("secret", Written (toHex (rootSecretBytes secret)))
+                ]
+            EventsBody by parent events meta ->
+                [ ("kind", Written "events")
+                , ("author", author by)
+                , ("events", eventList events)
+                , ("meta", meta)
+                , ("parents", List [reference parent])
+                ]
+            MergeBody parents ->
+                [ ("kind", Written "merge")
+                , ("parents", references (severalToMap parents))
+                , ("rule", Written mergeRule)
+                ]
+            ResolutionBody by parents drops meta reason ->
+                [ ("kind", Written "resolution")
+                , ("author", author by)
+                , ("drops", references drops)
+                , ("meta", meta)
+                , ("parents", references (severalToMap parents))
+                , ("reason", reason)
+                ]
+        references = List . fmap reference . Map.toAscList
+        eventList = List . fmap event . NonEmpty.toList
+        event (Event kind version value) =
+            object [("type", Written kind), ("value", value), ("version", Small version)]
+
+
+readBody :: Methods -> Document r -> Either Unreadable (Body r)
+readBody methods = record do
+    method <- field "digest" (fmap DigestName . aText)
+    unless (Map.member method methods) (lift (Left (Newer (DigestMethod method))))
+    name <- field "name" (bytesOf mkName)
+    inRecord <- field "record" (bytesOf recordName)
+    Body inRecord name method <$> (field "kind" aText >>= contentOf method)
+    where
+        contentOf method = \case
+            "root" ->
+                RootBody
+                    <$> field "secret" (bytesOf rootSecret)
+                    <*> field "author" (record (field "self" aCount))
+                    <*> field "events" eventList
+                    <*> field "meta" theDocument
+            "events" ->
+                EventsBody
+                    <$> field "author" (anAuthor methods)
+                    <*> field "parents" onlyOne
+                    <*> field "events" eventList
+                    <*> field "meta" theDocument
+            "merge" -> do
+                rule <- field "rule" aText
+                unless (rule == mergeRule) (lift (Left (Newer (MergeRule rule))))
+                unless (method == sha256Commit) (lift misshapen)
+                MergeBody <$> field "parents" atLeastTwo
+            "resolution" ->
+                ResolutionBody
+                    <$> field "author" (anAuthor methods)
+                    <*> field "parents" atLeastTwo
+                    <*> field "drops" (ascending methods)
+                    <*> field "meta" theDocument
+                    <*> field "reason" theDocument
+            _ -> lift misshapen
+        onlyOne value =
+            ascending methods value >>= \commits -> case Map.toList commits of
+                [parent] -> Right parent
+                _ -> misshapen
+        atLeastTwo value = ascending methods value >>= maybe misshapen Right . several
+        eventList value = aList (record event) value >>= maybe misshapen Right . NonEmpty.nonEmpty
+        event = Event <$> field "type" aText <*> field "version" aSmall <*> field "value" theDocument

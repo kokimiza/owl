@@ -4,6 +4,7 @@ import System.IO (hSetEncoding, stderr, stdout, utf8)
 import Test.Hspec
 
 import CanonicalSpec qualified
+import CommitFormatSpec qualified
 import EnvelopeSpec qualified
 import ExampleSpec qualified
 import HistorySpec qualified
@@ -11,6 +12,7 @@ import JudgeSpec qualified
 import KeySpec qualified
 import OneUseSpec qualified
 import OrderSpec qualified
+import TamperSpec qualified
 
 
 -- Windows のコンソール既定の文字コードに依存せず、日本語のテスト名を出力する
@@ -28,5 +30,7 @@ main = do
                 *> OrderSpec.spec
                 *> CanonicalSpec.spec
                 *> EnvelopeSpec.spec
+                *> CommitFormatSpec.spec
+                *> TamperSpec.spec
             )
         )
