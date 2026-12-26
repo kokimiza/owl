@@ -1492,8 +1492,7 @@ executable owl
     import:           shared
     main-is:          Main.hs
     hs-source-dirs:   app
-    -- -F3：帳簿を読んだ後の大きなヒープを、照会の途中のメジャー GC で何度も複写しない（設計書 12.4）
-    ghc-options:      -threaded "-with-rtsopts=-F3 -maxN8"
+    ghc-options:      -threaded "-with-rtsopts=-maxN8"
     build-depends: owl, directory, filepath, text, uuid-types
 
 test-suite owl-test
@@ -2083,7 +2082,7 @@ benchmark owl-scale
     hs-source-dirs:     bench test
     main-is:            Scale.hs
     -- owl と同じ RTS の設定で測る（コマンドをこのプロセスの中で動かすため）
-    ghc-options:        -threaded -rtsopts "-with-rtsopts=-T -F3 -maxN8"
+    ghc-options:        -threaded -rtsopts "-with-rtsopts=-T -maxN8"
     other-modules:
         Support.AppFixtures
         Support.AppFixtures.Asset
