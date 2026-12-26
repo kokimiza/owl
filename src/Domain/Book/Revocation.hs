@@ -29,8 +29,9 @@ data Revoked
 
 {- | 正本の Tx（@canonical@）と今回昇格しようとする Tx（@candidates@）から、候補のうち受け入れられない Tx の ID を返す。
 
-失効した端末・停止した利用者・停止したパスキーに頼る Tx で、失効・停止を記録した Tx の Epoch 以下の Epoch を名乗るものは、
-その記録の Tx の祖先にあるか、別の失効していない端末の Tx の祖先にあるときだけ受け入れる。Epoch は書いた端末が選べる値で、
+失効した端末・停止した利用者・停止したパスキーに頼る Tx は、失効・停止を記録した Tx の祖先にあるか、別の失効していない端末の
+Tx の祖先にあるときだけ受け入れる。失効の Tx の子孫で、それより大きい Epoch を名乗るもの（登録し直した端末の Tx）だけは、
+Epoch の検査に任せる。並行する系列の Epoch は比べられないので、大きいだけでは失効の後とみなさない。Epoch は書いた端末が選べる値で、
 それだけでは失効・停止の後に作られた Tx と見分けられないため。書いた端末自身の後の Tx は裏書きに数えない。統合 Tx も数えない。
 統合 Tx は誰が作っても同じ内容で、失効した端末が自分の Tx どうしを統合しても作れるため。
 -}
@@ -41,7 +42,7 @@ beyondRevocation canonical candidates =
         | tx <- candidates
         , revocation <- concatMap (\subject -> Map.findWithDefault [] subject revocations) (reliedOn tx)
         , authoredId tx /= authoredId revocation
-        , authoredEpoch tx <= authoredEpoch revocation
+        , authoredEpoch tx <= authoredEpoch revocation || not (tx `follows` revocation)
         , authoredId tx `Set.notMember` ancestors [revocation]
         , not (vouchedFor tx)
         ]
@@ -85,14 +86,27 @@ beyondRevocation canonical candidates =
         isMerge tx = case txLink (authoredHeader tx) of
             Merges _ _ -> True
             _ -> False
+        tx `follows` revocation =
+            authoredId tx `Set.member` Map.findWithDefault Set.empty (authoredId revocation) followers
+        -- 失効・停止の Tx ごとの、その子孫
+        followers = Map.fromList [(authoredId r, reach children [r]) | r <- concat (Map.elems revocations)]
+        children =
+            Map.fromListWith
+                (<>)
+                [ (parent, Set.singleton (authoredId tx))
+                | tx <- everything
+                , parent <- Set.toList (authoredParents tx)
+                ]
         parents = Map.fromList [(authoredId tx, authoredParents tx) | tx <- everything]
-        -- 親をたどって到達できる Tx（自分自身は含めない）
-        ancestors starts = go Set.empty (concatMap (Set.toList . authoredParents) starts)
+        ancestors = reach parents
+        -- たどって到達できる Tx（始点は含めない）
+        reach edges starts = go Set.empty (concatMap (next . authoredId) starts)
             where
+                next i = foldMap Set.toList (Map.lookup i edges)
                 go seen [] = seen
-                go seen (next : rest)
-                    | next `Set.member` seen = go seen rest
-                    | otherwise = go (Set.insert next seen) (foldMap Set.toList (Map.lookup next parents) <> rest)
+                go seen (i : rest)
+                    | i `Set.member` seen = go seen rest
+                    | otherwise = go (Set.insert i seen) (next i <> rest)
 
 
 -- | 記録が失効・停止させるもの。@authors@ は、これまでに記録を書いた端末。

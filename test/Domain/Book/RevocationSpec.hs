@@ -56,7 +56,10 @@ spec = do
                     -- 失効させた端末が Epoch 2 で失効を記録し、後に Epoch 1 の別の端末に失効させられた
                     laterRevocation = revocationTx 4 owner 2 [2] [revoke]
                     demotion = revocationTx 7 other 1 [1] [MembershipEvent (PeerRevoked owner reason)]
-                beyondRevocation [genesis, demotion] [known, laterRevocation] `shouldBe` Set.empty
+                -- 失効させた端末自身の Tx は、その端末の失効と並行し、誰も基にしていない
+                beyondRevocation [genesis, demotion] [known, laterRevocation] `shouldBe` ids [4]
+                beyondRevocation [genesis, demotion] [known, laterRevocation, revocationTx 8 other 2 [4] []]
+                    `shouldBe` Set.empty
         it "accepts a revoked device's Tx that another valid device has built on" $
             beyondRevocation [genesis, known, revocation] [afterwards, revocationTx 6 other 1 [5] []]
                 `shouldBe` Set.empty
@@ -81,6 +84,14 @@ spec = do
             beyondRevocation [genesis, known] [revocation, afterwards] `shouldBe` ids [5]
         it "leaves Tx of devices that were not revoked alone" $
             beyondRevocation [genesis, known, revocation] [revocationTx 6 other 1 [1] []] `shouldBe` Set.empty
+        it "is not passed by naming the higher Epoch of a branch that has not seen the revocation" $ do
+            let
+                -- 失効と並行して、別の系列でも構成員が変わり、Epoch が一つ進んでいる
+                elsewhere = revocationTx 5 other 1 [2] [MembershipEvent (PeerRoleChanged other Bookkeeper)]
+                evading = revocationTx 6 revoked 2 [5] []
+            beyondRevocation [genesis, known, revocation, elsewhere] [evading] `shouldBe` ids [6]
+            beyondRevocation [genesis, known, revocation, elsewhere] [evading, revocationTx 7 other 2 [6] []]
+                `shouldBe` Set.empty
         it "leaves Tx from after a re-registration (a later Epoch) to the Epoch check" $
             beyondRevocation [genesis, known, revocation] [revocationTx 6 revoked 3 [4] []] `shouldBe` Set.empty
         it
