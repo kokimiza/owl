@@ -52,38 +52,34 @@ runExplain lang keys peer root action =
 
 
 answer :: Language -> OpenBook -> TraceAction -> Outcome
-answer lang book action =
-    case projectTrace (openedTxHistory book) of
+answer lang book action = case action of
+    TraceAction target direction ->
+        withNode target \ref ->
+            explored (traceHeadingText lang) (defaultGraphQuery ref) {graphDirection = direction}
+    GraphAction target depth limit direction asOfInput graphFilter ->
+        withNode target \ref ->
+            case asOfOf asOfInput of
+                Left errors -> requestFailure errors
+                Right asOf ->
+                    explored
+                        (graphHeadingText lang)
+                        (defaultGraphQuery ref) {
+                            graphDirection = direction
+                            , graphDepth = depth
+                            , graphLimitPerNode = limit
+                            , graphAsOf = asOf
+                            , graphRelations = filterRelations graphFilter
+                            , graphEntityKinds = filterKinds graphFilter
+                            , graphDateRange = filterPeriod graphFilter
+                            }
+    -- 説明は関係の全体を読む
+    ExplainAction target -> case projectTrace (openedTxHistory book) of
         Left err -> failure 4 [presentTraceError lang state err]
-        Right projection -> case action of
-            TraceAction target direction ->
-                withNode target \ref ->
-                    treeOutcome
-                        (traceHeadingText lang)
-                        ( explore
-                            (defaultGraphQuery ref) {graphDirection = direction}
-                            projection
-                        )
-            GraphAction target depth limit direction asOfInput graphFilter ->
-                withNode target \ref ->
-                    case asOfOf asOfInput of
-                        Left errors -> requestFailure errors
-                        Right asOf ->
-                            treeOutcome
-                                (graphHeadingText lang)
-                                ( explore
-                                    (defaultGraphQuery ref) {
-                                        graphDirection = direction
-                                        , graphDepth = depth
-                                        , graphLimitPerNode = limit
-                                        , graphAsOf = asOf
-                                        , graphRelations = filterRelations graphFilter
-                                        , graphEntityKinds = filterKinds graphFilter
-                                        , graphDateRange = filterPeriod graphFilter
-                                        }
-                                    projection
-                                )
-            ExplainAction (ExplainEntity target) ->
+        Right projection -> explained projection target
+    where
+        state = openedState book
+        explained projection = \case
+            ExplainEntity target ->
                 withNode target \ref ->
                     case ref of
                         EntityNode (RefDecision decision) ->
@@ -101,22 +97,22 @@ answer lang book action =
                             explanationOutcome $
                                 presentEntityExplanation lang state
                                     <$> explainEntity projection ref
-            ExplainAction (ExplainBalance account asOf) ->
+            ExplainBalance account asOf ->
                 case resolveAccountAny state account of
                     Left errors -> requestFailure errors
                     Right accountId ->
                         explanationOutcome $
                             presentBalanceExplanation lang state
                                 <$> explainBalance projection accountId (AsOfDay <$> asOf)
-            ExplainAction (ExplainFigure report key) ->
+            ExplainFigure report key ->
                 case resolveReport (bookReports state) report of
                     Left errors -> requestFailure errors
                     Right reportId ->
                         explanationOutcome $
                             presentFigureExplanation lang state
                                 <$> explainFigure projection (FigureRef reportId key)
-    where
-        state = openedState book
+        -- 1 件の照会は、届く記録の分だけを読む（6.13.6）
+        explored heading query = treeOutcome heading (exploreHistory state (openedTxHistory book) query)
         withNode target use = case resolveNodeRef state target of
             Left errors -> requestFailure errors
             Right ref -> use ref
@@ -149,7 +145,9 @@ projectionTxOrderOf book =
 traceErrorCode :: TraceError -> Int
 traceErrorCode = \case
     InvalidGraphQuery _ -> 2
-    _ -> 1
+    InvalidHistory _ -> 4
+    UnknownNode _ -> 1
+    NotOpenItem _ -> 1
 
 
 presentRequestError :: Language -> RequestError -> Text
