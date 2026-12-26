@@ -4,6 +4,7 @@
 module Bench.Core (coreBenchmarks) where
 
 import Data.Aeson (Value, decode, eitherDecode)
+import Data.Foldable (toList)
 import Data.Maybe (mapMaybe)
 import Data.Word (Word64)
 import Test.Tasty.Bench
@@ -18,6 +19,7 @@ import Domain.Event (DomainEvent (..))
 import Domain.Shared.Id (Id (..), Kind (KJournal))
 import Domain.Shared.IdResolution (displayIdAmong)
 import Infrastructure.Codec (TxBody (..), decodeTxBody)
+import Infrastructure.Codec.Compact (decodeCompact, encodeCompact)
 import Infrastructure.Codec.Redactable (FilledBody (..), SaltSeed, fillBody, sealBody)
 import Infrastructure.Crypto (open, seal)
 import Infrastructure.Ipc.Message (ToEngine (..), encodeToEngine, parseAddress, renderAddress)
@@ -57,6 +59,10 @@ coreBenchmarks Material {..} =
         , bench
             "decode 300 transactions"
             (whnf (length . mapMaybe (either (const Nothing) Just . decodeTx)) (encoded many))
+        , bench "write the copy of 300 transactions" (whnf (BS.length . encodeCompact . eventsOf) many)
+        , bench
+            "read the copy of 300 transactions"
+            (whnf (fmap length . decodeCompact @[[DomainEvent]]) (encodeCompact (eventsOf many)))
         ]
     , bgroup
         "identifier"
@@ -84,6 +90,10 @@ coreBenchmarks Material {..} =
 -- | 抹消できる値を署名の対象から分け、照合して戻す（9.15.3）。戻した値の数。
 restored :: SaltSeed -> [Value] -> Int
 restored seed = sum . map (either (const 0) filledSlots . fillBody . sealBody seed)
+
+
+eventsOf :: History -> [[DomainEvent]]
+eventsOf = map (toList . snd) . historyTxs
 
 
 decodeTx :: LBS.ByteString -> Either String [DomainEvent]

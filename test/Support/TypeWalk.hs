@@ -6,10 +6,12 @@ module Support.TypeWalk
     , Shape (..)
     , shapeKeys
     , reachableShapes
+    , variants
     )
 where
 
 import Control.Exception (SomeException, evaluate, try)
+import Control.Monad.State.Strict (StateT, evalStateT, get, lift, put)
 import Data.ByteString (ByteString)
 import Data.Data
 import Data.Foldable (for_, sequenceA_)
@@ -100,6 +102,28 @@ placeholder = case Map.lookup (typeRep (Proxy @d)) strictExamples of
         _ -> error ("no placeholder for " <> dataTypeName dataType)
     where
         dataType = dataTypeOf (placeholder @d)
+
+
+{- | 型のすべての構成子の値。欄は一つずつ、その型の @variants (depth - 1)@ に替え、残りは 'placeholder' で満たす
+（深さ @depth@ までに現れる構成子は、どれも一度は使う）。
+-}
+variants :: forall d. Data d => Int -> [d]
+variants depth
+    | depth <= 0
+        || Map.member (typeRep (Proxy @d)) strictExamples
+        || Set.member (typeRep (Proxy @d)) leafTypes =
+        [placeholder]
+    | AlgRep constrs <- dataTypeRep (dataTypeOf (placeholder @d)) = concatMap built constrs
+    | otherwise = [placeholder]
+    where
+        built c = case length (gmapQ (const ()) (fromConstrB placeholder c :: d)) of
+            0 -> [fromConstr c]
+            n -> concat [evalStateT (fromConstrM (field k) c) 0 | k <- [0 .. n - 1]]
+        field :: forall e. Data e => Int -> StateT Int [] e
+        field k = do
+            i <- get
+            put (i + 1)
+            if i == k then lift (variants (depth - 1)) else pure placeholder
 
 
 {- | 渡した値の型から辿れる構成子（構造として扱う型を除く）と、辿れなかった型の名前。

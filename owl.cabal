@@ -793,6 +793,8 @@ library
         Application.Port.Evidence.WaiveEvidence
         Infrastructure.Codec
         Infrastructure.Codec.Json
+        Infrastructure.Codec.Compact
+        Infrastructure.Codec.Compact.Wire
         Infrastructure.Codec.Digest
         Infrastructure.Codec.Stored
         Infrastructure.Codec.Redactable
@@ -1876,6 +1878,8 @@ test-suite owl-test
         Infrastructure.Storage.ProviderIntegrationSpec
         Infrastructure.OpenBook.PeersSpec
         Infrastructure.OpenBook.RedactionSpec
+        Infrastructure.Codec.CompactSpec
+        Infrastructure.Codec.CompactSpec.Reordered
         Infrastructure.Codec.RedactableSpec
         Infrastructure.Storage.ProviderConfigSpec
         Infrastructure.Sync.ControlSpec
@@ -2000,6 +2004,7 @@ test-suite owl-test
         hasskey,
         process,
         containers,
+        mtl,
         text,
         time,
         uuid-types,
