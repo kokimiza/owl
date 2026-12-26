@@ -1,6 +1,7 @@
 -- | ヒープをたどって、計算を先送りにした値（サンク）が残っていないかを調べる。
 module Support.Heap
     ( deferredWithin
+    , closuresWithin
     )
 where
 
@@ -38,3 +39,18 @@ deferredWithin limit value = do
             path@(outer : _) | outer == constructor, constructor == ":" -> path
             path -> constructor : path
         place = intercalate " > " . reverse
+
+
+-- | @value@ からたどれるヒープの値の数（共有は区別しない。多くても @limit@ まで数える）。
+closuresWithin :: Int -> a -> IO Int
+closuresWithin limit value = do
+    performMajorGC
+    whole <- evaluate value
+    go 0 [asBox whole]
+    where
+        go n = \case
+            [] -> pure n
+            _ | n >= limit -> pure n
+            Box inner : rest -> do
+                closure <- getClosureData inner
+                go (n + 1) (allClosures closure <> rest)
