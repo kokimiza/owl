@@ -217,6 +217,11 @@ spec = describe "Membership (6.22)" do
             [judgeAuthorship joined (rotationBy peer) | peer <- [owner, second, third]]
                 `shouldBe` [Right (), Left NotPermitted, Left NotAMember]
 
+    it "CR4 does not go back to an older key when a rotation of another branch is applied later" do
+        let
+            newer = foldl' applyEvent joined [DataKeyRotated 2, DataKeyRotated 3]
+        membershipDataKeyVersion (applyEvent newer (DataKeyRotated 2)) `shouldBe` 3
+
     it "MB2 requires managing membership of a device that mixes a membership change into other records" do
         let
             mixedBy peer =

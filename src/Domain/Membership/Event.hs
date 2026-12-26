@@ -107,8 +107,9 @@ applyEvent state = \case
                             (\member -> member {memberRevokedAt = Just (epoch, RevokedFor reason)})
                             (organizationMembers org)
                     }
+    -- 並行する系列の更新を後から反映しても、版は戻らない
     DataKeyRotated version ->
-        overOrg (\org -> org {organizationDataKeyVersion = version})
+        overOrg (\org -> org {organizationDataKeyVersion = max version (organizationDataKeyVersion org)})
     OwnerRecovered peer signing exchange _signature ->
         overOrg \org ->
             let
