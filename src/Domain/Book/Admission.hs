@@ -23,11 +23,11 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Domain.Actor.RecordedEvents (ActorRefusal)
-import Domain.Book.AuthoredTx (AuthoredTx (..), authoredId)
+import Domain.Book.AuthoredTx (AuthoredTx (..), authoredId, isMembershipAuthorized)
 import Domain.Book.Merge (Merged (..), mergeBranches)
 import Domain.Book.Merge.Identity (mergeEpoch, mergePeer)
 import Domain.Book.RedactionScope (declaredValues)
-import Domain.Book.State (BookState, emptyBookState)
+import Domain.Book.State (BookState, bookMembership, emptyBookState)
 import Domain.Book.Transaction (TxLink (..))
 import Domain.Book.TxHistory
 import Domain.Shared.Digest (TxDigest)
@@ -59,6 +59,8 @@ data AdmissionRefusal
       BrokenGraph
     | -- | 正本に加えると帳簿を再生できない（別の帳簿の記録・空の Tx・帳簿の二重の作成など）
       NotReplayable
+    | -- | 書いた端末に、祖先だけを再生した帳簿の上で Membership を変える権限がない
+      MembershipNotPermitted
     | ActorRefused ActorRefusal
     deriving stock (Eq, Show)
 
@@ -151,6 +153,10 @@ judge checkActor known tx = case Map.lookup (idOf tx) known of
                 else first toRefusal (replay (among (unionOfAncestors history parents)))
         first ActorRefused (checkActor ancestor)
         _ <- first toRefusal (replay history)
+        -- 帳簿を開くときと同じ判定。ここで受け入れると、以後この帳簿を開けない
+        unless
+            (isMembershipAuthorized (bookMembership ancestor) (receivedAuthored tx))
+            (Left MembershipNotPermitted)
         pure Admitted
     where
         parents = authoredParents (receivedAuthored tx)

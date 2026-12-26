@@ -209,6 +209,7 @@ refusedAdmission = \case
     ConflictingContent -> EquivocationReason
     BrokenGraph -> DagViolation
     NotReplayable -> DomainViolation
+    MembershipNotPermitted -> Unauthorized
     ActorRefused refusal -> case refusal of
         InvalidApproval -> ApprovalInvalid
         InvalidSession -> SessionInvalid

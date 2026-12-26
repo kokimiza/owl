@@ -10,7 +10,6 @@ module Domain.Book.AuthoredTx
 where
 
 import Control.Monad (unless)
-import Data.List.NonEmpty (nonEmpty)
 import Data.Set (Set)
 
 import Domain.Book.Transaction (TxHeader (..), TxLink (..))
@@ -64,16 +63,28 @@ judgeAuthorship membership tx = case txLink (authoredHeader tx) of
         judgeAuthor membership (authoredBy tx) (authoredEpoch tx)
         unless (null (membershipOrganization membership) || isPermitted) (Left NotPermitted)
     where
-        isPermitted = hasPermissionAt (authoredBy tx) (requiredPermission tx) (authoredEpoch tx) membership
+        isPermitted = all isHeld (requiredPermissions tx)
+        isHeld permission = hasPermissionAt (authoredBy tx) permission (authoredEpoch tx) membership
 
 
--- | この Tx を記録するのに要る権限。Membership だけを変える Tx は、記帳ではなく構成員の管理とみなす。
-requiredPermission :: AuthoredTx -> Permission
-requiredPermission tx = case nonEmpty (authoredEvents tx) of
-    Just events | all isMembership events -> ManageMembership
-    _ -> WriteAccounting
+{- | この Tx を記録するのに要る権限。Membership だけを変える Tx は、記帳ではなく構成員の管理とみなす。
+
+記帳に混ぜた Membership の変更にも、構成員の管理の権限が要る。組織の作成と復旧の権限は、書いた端末ではなく Root 鍵で示すので、
+記帳に混ざっていれば 'isMembershipAuthorized' に任せる。
+-}
+requiredPermissions :: AuthoredTx -> [Permission]
+requiredPermissions tx =
+    [ManageMembership | isMembershipOnly || any isManagement events]
+        <> [WriteAccounting | not isMembershipOnly]
     where
+        events = authoredEvents tx
+        isMembershipOnly = not (null events) && all isMembership events
         isMembership = \case
+            MembershipEvent _ -> True
+            _ -> False
+        isManagement = \case
+            MembershipEvent OrganizationCreated {} -> False
+            MembershipEvent OwnerRecovered {} -> False
             MembershipEvent _ -> True
             _ -> False
 

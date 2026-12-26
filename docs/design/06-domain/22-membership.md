@@ -45,7 +45,7 @@ validAt :: Membership -> PeerId -> Epoch -> Either MembershipError Member
 | ID | 不変条件 | 要件 |
 | --- | --- | --- |
 | MB1 | 少なくとも一つの有効な `Owner` を残す（最後の Owner は失効できない。先に別の Owner を加える） | FR-MEM-002 |
-| MB2 | 構成員の変更は、変更時点で `ManageMembership` を持つ有効な端末の署名でだけ受け付ける | FR-MEM-005 |
+| MB2 | 構成員の変更は、変更時点で `ManageMembership` を持つ有効な端末の署名でだけ受け付ける。記帳など、ほかの記録に混ぜた変更も同じ。受け取るときと帳簿を開くときに、祖先だけを再生した Membership で判定する | FR-MEM-005 |
 | MB3 | 失効は取り消せない。同じ端末を戻す場合は新しい鍵で再登録する | FR-MEM-003 |
 | MB4 | 分岐中（9.11.7）の構成員の変更は、安全に確定できない限り拒否する | FR-DST-009 |
 | MB5 | 発見しただけの端末（mDNS）を構成員として扱わない。登録（ペアリング）だけが構成員を作る | FR-MEM-001 |

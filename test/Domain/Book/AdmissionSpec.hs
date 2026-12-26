@@ -25,11 +25,12 @@ import Domain.Book.Merge
 import Domain.Book.Merge.Identity (mergeEpoch, mergePeer)
 import Domain.Event (DomainEvent (..))
 import Domain.Fact (InitialFactStatus (..))
+import Domain.Membership (MembershipEvent (PeerRevoked))
 import Domain.Redaction (RedactedValue (..), RedactionBasis (..), RedactionEvent (..))
 import Domain.Shared.Digest (TxDigest, sha256Text)
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id, Kind (KTx))
-import Support.AppFixtures (createRequest, purchaseContent)
+import Support.AppFixtures (createRequest, dummyPeer, purchaseContent)
 import Support.Fixtures (day, mkId, why)
 import Support.History
 
@@ -142,6 +143,20 @@ spec = describe "FR-DST-004 9.11.6 受け取った Tx の受け入れ" $ do
         for_ [[created b, second b], [created b, second b, branch b]] \canonical ->
             map (map snd . admitted canonical . pure) [empty', recreated, foreign', received (third b)]
                 `shouldBe` [[Left NotReplayable], [Left NotReplayable], [Left NotReplayable], [Right Admitted]]
+    it
+        "MB2 refuses a membership change mixed into other records by a device that does not manage membership"
+        $ do
+            b <- books
+            let
+                (header, events) = second b
+                mixed author =
+                    let
+                        tx = received (header, events <> [MembershipEvent (PeerRevoked (mkId 72) why)])
+                    in
+                        tx {receivedAuthored = (receivedAuthored tx) {authoredBy = author}}
+                verdict = map snd . admitted [created b] . pure . mixed
+            verdict (mkId 71) `shouldBe` [Left MembershipNotPermitted]
+            verdict dummyPeer `shouldBe` [Right Admitted]
     it "AU5 refuses what the identity check refuses, and does not admit its children" $ do
         b <- books
         let

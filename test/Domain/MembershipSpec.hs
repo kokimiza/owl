@@ -11,6 +11,7 @@ import Data.ByteString qualified as BS
 import Data.Set qualified as Set
 import Data.UUID.Types qualified as UUID
 
+import Domain.Actor.Registry (ActorEvent (ActorRetired))
 import Domain.Book.AuthoredTx
 import Domain.Book.Transaction (TxHeader (..), TxLink (..))
 import Domain.Event (DomainEvent (..))
@@ -215,6 +216,18 @@ spec = describe "Membership (6.22)" do
                 `shouldBe` [True, False, False]
             [judgeAuthorship joined (rotationBy peer) | peer <- [owner, second, third]]
                 `shouldBe` [Right (), Left NotPermitted, Left NotAMember]
+
+    it "MB2 requires managing membership of a device that mixes a membership change into other records" do
+        let
+            mixedBy peer =
+                let
+                    rotation = rotationBy peer
+                in
+                    rotation {
+                        authoredEvents = authoredEvents rotation <> [ActorEvent (ActorRetired (Id (uuid 95)) reason)]
+                        }
+        [judgeAuthorship joined (mixedBy peer) | peer <- [owner, second, third]]
+            `shouldBe` [Right (), Left NotPermitted, Left NotAMember]
 
     it "MB4 rejects membership changes while diverged" do
         decide (MembershipContext owner now True) (RevokePeer second reason 2) joined
