@@ -19,7 +19,7 @@ data Application permission event state violation = Application
 
 `decodeEvent`は、抹消できる値を参照で受け取る。中身を渡さない理由は4.5節にある。イベントを書くときは、型の名前と版を付けた文書（`Draft`）を渡す。eyrieがそれを`decodeEvent`で読み直してから採否を決めるので、書いたものと読めるものが食い違わない。
 
-規則の版と、写しを速く読む形（`FastCodec`）は、写しと一緒に加える（まだ作っていない。E7）。
+写しを速く読む形は、`copying :: Maybe (FastCodec permission event)`で渡す。なければ、写しを作らない（6.2節）。
 
 `mayControl`は、次の関数で権限の状態を読む。値の中身は公開しない。
 
@@ -32,15 +32,16 @@ activePrincipals :: Authority permission -> Map Principal (Set permission)      
 入出力を伴うものは、別に渡す。
 
 ```haskell
-newtype Custody = Custody
-    { findKey :: KeyName -> IO (Either KeyFailure (Maybe RecordKey)) }        -- 置き場を読めない／鍵がない
+data Custody = Custody
+    { findKey       :: KeyName -> IO (Either KeyFailure (Maybe RecordKey))    -- 置き場を読めない／鍵がない
+    , findDeviceKey :: IO (Either KeyFailure (Maybe DeviceKey)) }             -- 写しを守る、この端末だけの鍵
 
 data Signer = Signer
     { scheme :: Text
     , sign   :: SignedMessage -> IO (Either KeyFailure ByteString) }
 ```
 
-端末の鍵（写しのため）は、まだない（E7）。外の控えは、`attest`が返したものを利用側が置く（5.6節）。
+外の控えは、`attest`が返したものを利用側が置く（5.6節）。
 
 書くときの鍵は、利用側に尋ねない。履歴から使える鍵の名前を求め（`safeKeys`、3.5節）、`findKey`で引く。使える鍵がなければ`NoSafeKey`を、手元になければ、その名前を`KeysMissing`で返す。
 
@@ -50,6 +51,7 @@ data Signer = Signer
 
 ```haskell
 openRecord   :: Application … -> Custody -> Store -> IO (Either OpenFailure (Done (Record …)))
+openRecordTo :: Depth -> Application … -> Custody -> Store -> IO (Either OpenFailure (Done (Record …)))
 createRecord :: Application … -> Custody -> Store -> RecordName -> Int -> Signer -> Draft
              -> IO (Either (AppendFailure …) (Done (Record …)))
 
@@ -57,7 +59,8 @@ data Done a = Done { result :: a, warnings :: [Warning] }
 
 position   :: Record … -> Set CommitId                    -- 採用された先端
 calculated :: Record … -> Evaluation …                    -- reading、judgements、adoptedHeads、safeKeys などで読む
-entryOf    :: Record … -> CommitId -> Maybe (Entry event)
+openedAt   :: Record … -> Depth                           -- 実際に確かめた深さ
+readEntry  :: Record … -> CommitId -> IO (Either Misread (Maybe (Entry event)))
 troubles   :: Record … -> [Trouble]                       -- 使えないものと、その理由
 erasures   :: Record … -> Set ValueRef                    -- 効いている抹消の宣言
 notArrived :: Record … -> Set ValueRef                    -- 宣言がないのに、中身がない

@@ -25,6 +25,12 @@ Eyrie.Interpret          本文を、利用側のイベントと足跡に読む
 Eyrie.Survey             すべてのファイルを読む
 Eyrie.Envelopes          封筒を開ける
 Eyrie.Vouch              親から順に、署名を確かめて履歴に入れる
+Eyrie.Sketch  Eyrie.Sharing
+                         本文を手放した後に残す欄。同じ識別子を一つの値にする
+Eyrie.Copy  Eyrie.Copy.Layout
+                         確かめ終えたコミットの写し（6.2節）
+Eyrie.Shelf              本文を、写しか元のファイルから読む
+Eyrie.Range              本文を順に読んでは手放す（6.5節）
 Eyrie.Record             開いた記録の値
 Eyrie.Open  Eyrie.Append  Eyrie.Pack  Eyrie.Erase  Eyrie.Value
                          開く、書く、まとめる、抹消する、値を読む
@@ -60,8 +66,6 @@ testing/
   Eyrie.Testing.Order     並べ方を試す部品（FR-EYR-118）
 
 ```
-
-写し（E7）のモジュールは、まだない。
 
 `core`は入出力を持たない（FR-EYR-096）。`core`の`build-depends`に`directory`などを入れないことで守る。
 
