@@ -12,6 +12,7 @@ import Data.Set qualified as Set
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Actor.Registry hiding (Actor, PeerId)
 import Domain.Book.AuthoredTx
+import Domain.Book.Merge.Identity (mergePeer)
 import Domain.Book.Transaction (TxHeader (..), TxLink (Merges))
 import Domain.Event (DomainEvent (..))
 import Domain.Membership (MembershipEvent (..), PeerId, Permission, rolePermissions)
@@ -111,14 +112,40 @@ beyondGiven origins isCounted canonical candidates =
     where
         everything = canonical <> candidates
         counted = canonical <> filter isCounted candidates
-        authors = Set.fromList (map authoredBy everything)
+        -- 復旧が失効させる端末。復旧の後に加わった端末と、著者のない統合 Tx は含めない。
+        -- 復旧の前からいた端末は、復旧の後にだけ書いていても含める（古い Epoch を名乗って書けるため）
+        revokedByRecovery owner recovery =
+            Set.delete mergePeer (Map.keysSet writings) `Set.difference` admittedFrom (Set.singleton owner)
+            where
+                after = reach children [recovery]
+                later = [tx | tx <- everything, authoredId tx `Set.member` after]
+                -- 新しい Owner から登録をたどれる端末。復旧で失効した端末どうしが登録し合っても、数えない
+                admittedFrom trusted
+                    | next == trusted = trusted
+                    | otherwise = admittedFrom next
+                    where
+                        next =
+                            trusted
+                                <> Set.fromList
+                                    [ peer
+                                    | tx <- later
+                                    , (peer, known) <- concatMap (admissionsIn trusted tx) (authoredEvents tx)
+                                    , all (`Set.isSubsetOf` known) (Map.lookup peer writings)
+                                    ]
+        -- その記録で加わった端末と、加わった後に書いたといえる Tx。復旧の記録は、復旧する端末自身が書く
+        admissionsIn trusted tx = \case
+            MembershipEvent (PeerAdded _ peer _ _ _)
+                | authoredBy tx `Set.member` trusted -> [(peer, reach children [tx])]
+            MembershipEvent (OwnerRecovered peer _ _ _) -> [(peer, Set.insert (authoredId tx) (reach children [tx]))]
+            _ -> []
+        writings = Map.fromListWith (<>) [(authoredBy tx, Set.singleton (authoredId tx)) | tx <- everything]
         -- 失効・停止されたものごとの、それを記録した Tx
         revocations =
             Map.fromListWith
                 (<>)
                 [ (subject, [tx])
                 | tx <- counted
-                , subject <- concatMap (revokedBy authors) (authoredEvents tx)
+                , subject <- concatMap (revokedBy (`revokedByRecovery` tx)) (authoredEvents tx)
                 ]
         sessionCredentials =
             Map.fromList
@@ -192,9 +219,9 @@ exercisedBy tx
             _ -> False
 
 
--- | 記録が失効・停止させるもの。@authors@ は、これまでに記録を書いた端末。
-revokedBy :: Set PeerId -> DomainEvent -> [Revoked]
-revokedBy authors = \case
+-- | 記録が失効・停止させるもの。@others@ は、新しい Owner ごとの、復旧が失効させる端末。
+revokedBy :: (PeerId -> Set PeerId) -> DomainEvent -> [Revoked]
+revokedBy others = \case
     MembershipEvent (PeerRevoked revoked _) -> [RevokedPeerOf revoked]
     -- 役割の変更は、新しい役割にない権限を取り上げる
     MembershipEvent (PeerRoleChanged peer role) ->
@@ -203,7 +230,7 @@ revokedBy authors = \case
         , permission `Set.notMember` rolePermissions role
         ]
     -- 復旧は、新しい Owner 以外のすべての端末を失効させる（復旧を書いた既存の端末も含む。6.22.2）
-    MembershipEvent (OwnerRecovered owner _ _ _) -> map RevokedPeerOf (Set.toList (Set.delete owner authors))
+    MembershipEvent (OwnerRecovered owner _ _ _) -> map RevokedPeerOf (Set.toList (others owner))
     ActorEvent (ActorRetired actor _) -> [RetiredActorOf actor]
     ActorEvent (CredentialRevoked _ credential _) -> [RevokedCredentialOf credential]
     ActorEvent (ActorCredentialsReset _ credentials) -> map RevokedCredentialOf credentials

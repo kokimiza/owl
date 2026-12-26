@@ -140,6 +140,83 @@ spec = do
                 -- 既存の端末が書いた復旧：その端末も失効する（6.22.2 の復旧）
                 beyondRevocation [genesis, known, recoveredBy other] [afterwards, revocationTx 6 other 1 [1] []]
                     `shouldBe` ids [5, 6]
+        describe "9.8.5 復旧の後の記録" $ do
+            let
+                newcomer = peerOf 0x0196000000007000 0x8000000000000a04
+                signing n = assured (mkMemberSigningKey (BS.replicate 32 n))
+                exchange n = assured (mkMemberExchangeKey (BS.replicate 32 n))
+                recovery =
+                    revocationTx
+                        4
+                        owner
+                        1
+                        [2]
+                        [MembershipEvent (OwnerRecovered owner (signing 1) (exchange 2) BS.empty)]
+                admitting peer =
+                    revocationTx
+                        6
+                        owner
+                        2
+                        [4]
+                        [MembershipEvent (PeerAdded (mkId 906) peer (signing 3) (exchange 4) Bookkeeper)]
+            it "takes in a merge made after the recovery" $ do
+                let
+                    merge = revocationTx 8 mergePeer 1 [6, 7] []
+                beyondRevocation
+                    [genesis, known, recovery]
+                    [revocationTx 6 owner 2 [4] [], revocationTx 7 owner 2 [4] [], merge]
+                    `shouldBe` Set.empty
+            it "counts what a device admitted after the recovery has built on" $ do
+                let
+                    book = [genesis, known, recovery, admitting newcomer]
+                    leaving = revocationTx 9 owner 2 [6] [MembershipEvent (PeerRevoked other reason)]
+                    unseen = revocationTx 10 other 2 [6] []
+                beyondRevocation (leaving : book) [unseen] `shouldBe` ids [10]
+                beyondRevocation (leaving : book) [unseen, revocationTx 11 newcomer 2 [10] []] `shouldBe` Set.empty
+            it "still refuses a device from before the recovery that knows of it and names an older Epoch" $ do
+                let
+                    -- 復旧までに何も書いていない端末が、復旧を知った後に、古い Epoch を名乗って書いた
+                    evading = revocationTx 7 other 1 [4] []
+                beyondRevocation [genesis, known, recovery] [evading] `shouldBe` ids [7]
+                -- 登録し直されていても、それを知らずに書いたものは同じ
+                beyondRevocation [genesis, known, recovery, admitting other] [evading] `shouldBe` ids [7]
+                -- その端末の裏書きも数えない
+                beyondRevocation
+                    [genesis, known, recovery]
+                    [afterwards, revocationTx 8 mergePeer 1 [4, 5] [], revocationTx 7 other 1 [8] []]
+                    `shouldBe` ids [5, 7]
+            it "still refuses two devices from before the recovery that admit and vouch for each other" $ do
+                let
+                    third = peerOf 0x0196000000007000 0x8000000000000a05
+                    colluding = (admitting third) {authoredBy = other, authoredEpoch = Epoch 1}
+                beyondRevocation [genesis, known, recovery] [colluding, revocationTx 7 third 1 [6] []]
+                    `shouldBe` ids [6, 7]
+            it "counts a device that recovered the book once more, and those it admits" $ do
+                let
+                    again =
+                        revocationTx
+                            6
+                            other
+                            2
+                            [4]
+                            [MembershipEvent (OwnerRecovered other (signing 5) (exchange 6) BS.empty)]
+                    joined = (admitting newcomer) {authoredBy = other}
+                    book =
+                        [genesis, known, recovery, again]
+                            <> [ (revocationTx 7 other 3 [6] (authoredEvents joined))
+                               , revocationTx 9 other 3 [7] [MembershipEvent (PeerRevoked owner reason)]
+                               ]
+                    unseen = revocationTx 10 owner 2 [4] []
+                beyondRevocation book [unseen] `shouldBe` ids [10]
+                beyondRevocation
+                    book
+                    [unseen, revocationTx 12 mergePeer 1 [7, 10] [], revocationTx 11 newcomer 3 [12] []]
+                    `shouldBe` Set.empty
+            it "still refuses what a device admitted again had written beside the recovery" $
+                beyondRevocation
+                    [genesis, known, recovery, admitting revoked]
+                    [afterwards, revocationTx 12 mergePeer 1 [6, 5] [], revocationTx 11 revoked 2 [12] []]
+                    `shouldBe` ids [5]
     describe "AU4 FR-ACT-002 FR-ACT-004 DEC-043 利用者・パスキーの停止の境界（6.25.6）" $ do
         let
             device = peerOf 0x0196000000007000 0x8000000000000b01
