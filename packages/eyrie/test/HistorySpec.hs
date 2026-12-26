@@ -32,13 +32,13 @@ spec = describe "EI-1 EI-2 履歴" do
     it "FR-EYR-028 refuses an author whose enrolment is not among the ancestors" do
         let
             stranger = Principal (sampleId 9) 0
-            unknown = Written (Footprint (sampleId 1) (Events origin (Signed stranger Map.empty) Map.empty)) []
+            unknown = Recorded (Footprint (sampleId 1) (Events origin (Signed stranger Map.empty) Map.empty)) []
         progress <- receive [unknown] (founding origin)
         refusedEntry progress `shouldBe` Map.singleton (sampleId 1) UnknownAuthor
     it "FR-EYR-046 merges two or more commits, none of which is an ancestor of another" do
         let
             (a, b, m) = (sampleId 1, sampleId 2, sampleId 3)
-            merge ps = Written (Footprint m (Merge (Set.fromList ps))) []
+            merge ps = Recorded (Footprint m (Merge (Set.fromList ps))) []
         one <- receive [deposit a origin, merge [a]] (founding origin)
         refusedEntry one `shouldBe` Map.singleton m TooFewParents
         lineal <- receive [deposit a origin, deposit b a, merge [a, b]] (founding origin)

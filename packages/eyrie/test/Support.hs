@@ -41,18 +41,18 @@ signedAs :: Principal -> [(Principal, [Permission])] -> Signed Permission
 signedAs who = Signed who . Map.fromList . map (fmap Set.fromList)
 
 
-entry :: Int -> CommitId -> Principal -> [Event] -> Written
-entry i parent who = Written (Footprint (sampleId i) (Events parent (signedAs who [(who, [Write])]) Map.empty))
+entry :: Int -> CommitId -> Principal -> [Event] -> Recorded
+entry i parent who = Recorded (Footprint (sampleId i) (Events parent (signedAs who [(who, [Write])]) Map.empty))
 
 
-control :: Int -> CommitId -> Principal -> Control Permission -> Written
+control :: Int -> CommitId -> Principal -> Control Permission -> Recorded
 control i parent who c = controls i parent who [c]
 
 
 -- | 支配イベントだけのコミット。
-controls :: Int -> CommitId -> Principal -> [Control Permission] -> Written
+controls :: Int -> CommitId -> Principal -> [Control Permission] -> Recorded
 controls i parent who cs =
-    Written
+    Recorded
         ( Footprint
             (sampleId i)
             (Events parent (signedAs who [(who, [Manage])]) (Map.fromList (zip [0 ..] cs)))
@@ -61,7 +61,7 @@ controls i parent who cs =
 
 
 -- | 一度だけ使える主体での復旧：後継（イベント 0）と新しい端末（イベント 1）を登録し、鍵を二つに渡して、残りを行う。
-recovery :: Int -> CommitId -> Principal -> KeyName -> [Control Permission] -> Written
+recovery :: Int -> CommitId -> Principal -> KeyName -> [Control Permission] -> Recorded
 recovery i parent who key more =
     controls i parent who $
         [ EnrolForOneUse rights
@@ -73,13 +73,13 @@ recovery i parent who key more =
         rights = Set.fromList [Write, Manage]
 
 
-mergeOf :: Int -> [Int] -> Written
-mergeOf i ps = Written (Footprint (sampleId i) (Merge (Set.fromList (map sampleId ps)))) []
+mergeOf :: Int -> [Int] -> Recorded
+mergeOf i ps = Recorded (Footprint (sampleId i) (Merge (Set.fromList (map sampleId ps)))) []
 
 
-resolutionOf :: Int -> [Int] -> [Int] -> Principal -> Written
+resolutionOf :: Int -> [Int] -> [Int] -> Principal -> Recorded
 resolutionOf i ps drops who =
-    Written
+    Recorded
         ( Footprint
             (sampleId i)
             ( Resolution
@@ -91,8 +91,8 @@ resolutionOf i ps drops who =
         []
 
 
-deposit :: CommitId -> CommitId -> Written
-deposit i parent = Written (Footprint i (Events parent (signedAs who [(who, [Write])]) Map.empty)) [Deposit 1 0 10]
+deposit :: CommitId -> CommitId -> Recorded
+deposit i parent = Recorded (Footprint i (Events parent (signedAs who [(who, [Write])]) Map.empty)) [Deposit 1 0 10]
     where
         who = founder origin
 
@@ -100,7 +100,7 @@ deposit i parent = Written (Footprint i (Events parent (signedAs who [(who, [Wri
 type Bodies = Map CommitId [Event]
 
 
-bodiesOf :: [Written] -> Bodies
+bodiesOf :: [Recorded] -> Bodies
 bodiesOf ws = Map.fromList [(identity (footprint w), events w) | w <- ws]
 
 
@@ -108,17 +108,17 @@ reads' :: Applicative m => Bodies -> CommitId -> m [Event]
 reads' bodies i = pure (Map.findWithDefault [] i bodies)
 
 
-begun :: Written -> Maybe Defect
+begun :: Recorded -> Maybe Defect
 begun w = either Just (const Nothing) (runIdentity (evaluate bank (reads' (bodiesOf [w])) (footprint w)))
 
 
-receive :: [Written] -> Written -> IO (Progress Permission Balances Problem)
+receive :: [Recorded] -> Recorded -> IO (Progress Permission Balances Problem)
 receive = receiveChoosing Map.empty
 
 
 -- | 一度だけ使える主体の使用を、人が選んだ後の計算。
 receiveChoosing
-    :: Map Principal CommitId -> [Written] -> Written -> IO (Progress Permission Balances Problem)
+    :: Map Principal CommitId -> [Recorded] -> Recorded -> IO (Progress Permission Balances Problem)
 receiveChoosing choice ws first =
     evaluate rules fetch (footprint first)
         >>= either (fail . show) (advance rules fetch (map footprint ws))
@@ -142,5 +142,5 @@ settledChoosing choice s = case runIdentity (evaluate rules fetch (footprint (ro
 
 
 -- | 続きを加えた結果。すでにあるコミットの本文も読めるよう、全体を渡す。
-continued :: Scenario -> [Written] -> Judged -> Progress Permission Balances Problem
+continued :: Scenario -> [Recorded] -> Judged -> Progress Permission Balances Problem
 continued s ws = runIdentity . advance bank (reads' (bodiesOf (root s : later s))) (map footprint ws)

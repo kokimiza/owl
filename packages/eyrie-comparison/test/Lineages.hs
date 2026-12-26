@@ -77,7 +77,7 @@ commitOf :: Int -> CommitId
 commitOf n =
     fromMaybe
         (error "commit id")
-        (commitId (BS.pack (fromIntegral (n * 37 `mod` 251) : fromIntegral n : replicate 30 0)))
+        (commitId "sample/1" (BS.pack (fromIntegral (n * 37 `mod` 251) : fromIntegral n : replicate 30 0)))
 
 
 numberOf :: CommitId -> Int

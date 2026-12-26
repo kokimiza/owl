@@ -26,7 +26,7 @@ bill :: Int -> [Event]
 bill n = [Bill n 10]
 
 
-shouldJudge :: [Written] -> [(Int, Verdict)] -> Expectation
+shouldJudge :: [Recorded] -> [(Int, Verdict)] -> Expectation
 shouldJudge ws expected = do
     e <- evaluation <$> receive ws (founding origin)
     [(i, verdictOf <$> judgementOf e (sampleId i)) | (i, _) <- expected]
@@ -34,7 +34,7 @@ shouldJudge ws expected = do
 
 
 -- | 失効した著者の記録を別の著者が裏書きし、その後で自分の登録を失効させる。
-witnessed :: [Written]
+witnessed :: [Recorded]
 witnessed =
     [ entry 1 origin c (bill 1)
     , entry 2 (sampleId 1) b (bill 2)
@@ -43,11 +43,11 @@ witnessed =
     ]
 
 
-headsOf :: [Written] -> IO (Set CommitId)
+headsOf :: [Recorded] -> IO (Set CommitId)
 headsOf ws = adoptedHeads . evaluation <$> receive ws (founding origin)
 
 
-answer :: [Written] -> IO (Reading Balances Problem)
+answer :: [Recorded] -> IO (Reading Balances Problem)
 answer ws = reading . evaluation <$> receive ws (founding origin)
 
 
@@ -170,7 +170,7 @@ spec = do
         it "does not let the same device vouch for its use of a revoked user" do
             let
                 approved =
-                    Written
+                    Recorded
                         (Footprint (sampleId 1) (Events origin (signedAs c [(c, [Write]), (u, [Approve])]) Map.empty))
                         (bill 1)
                 stop = control 3 origin a (Revoke u)
@@ -181,7 +181,7 @@ spec = do
             do
                 let
                     using i parent device relied =
-                        Written
+                        Recorded
                             (Footprint (sampleId i) (Events parent (signedAs device ((device, [Write]) : relied)) Map.empty))
                             (bill i)
                     approved = using 1 origin c [(u, [Approve])]

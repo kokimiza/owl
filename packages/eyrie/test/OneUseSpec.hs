@@ -36,13 +36,13 @@ next i = Principal (sampleId i) 0
 device i = Principal (sampleId i) 1
 
 
-judging :: Map Principal CommitId -> [Written] -> [Int] -> IO [(Int, Maybe Verdict)]
+judging :: Map Principal CommitId -> [Recorded] -> [Int] -> IO [(Int, Maybe Verdict)]
 judging choice ws is = do
     e <- evaluation <$> receiveChoosing choice ws (founding origin)
     pure [(i, verdictOf <$> judgementOf e (sampleId i)) | i <- is]
 
 
-shouldJudge :: [Written] -> [(Int, Verdict)] -> Expectation
+shouldJudge :: [Recorded] -> [(Int, Verdict)] -> Expectation
 shouldJudge ws expected =
     judging Map.empty ws (map fst expected) `shouldReturn` [(i, Just v) | (i, v) <- expected]
 
@@ -68,13 +68,13 @@ spec = describe "FR-EYR-132 一度だけ使える主体" do
         , controls 2 origin r [successor, successor, rights]
         , entry 3 origin r [Bill 3 10]
         , resolutionOf 4 [1, 2] [] r
-        , Written
+        , Recorded
             ( Footprint
                 (sampleId 5)
                 (Events origin (signedAs r [(r, [Manage]), (b, [])]) (Map.fromList [(0, successor)]))
             )
             [Administer]
-        , Written
+        , Recorded
             ( Footprint
                 (sampleId 6)
                 (Events origin (signedAs b [(b, [Manage]), (r, [Manage])]) (Map.fromList [(0, successor)]))

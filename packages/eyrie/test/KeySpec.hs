@@ -29,18 +29,18 @@ handing k = Entrust (sampleKey k) . Set.fromList . map Enrolled
 
 
 -- | その主体が、最後のコミットを書くのに使える鍵の番号。
-usable :: [Written] -> [(Principal, Int)] -> IO [[Int]]
+usable :: [Recorded] -> [(Principal, Int)] -> IO [[Int]]
 usable = usableChoosing Map.empty
 
 
-usableChoosing :: Map Principal CommitId -> [Written] -> [(Principal, Int)] -> IO [[Int]]
+usableChoosing :: Map Principal CommitId -> [Recorded] -> [(Principal, Int)] -> IO [[Int]]
 usableChoosing choice ws asked = do
     e <- evaluation <$> receiveChoosing choice ws (founding origin)
     pure
         [[k | k <- [0 .. 9], Set.member (sampleKey k) (safeKeys who (sampleId i) e)] | (who, i) <- asked]
 
 
-judged :: [Written] -> [Int] -> IO [Maybe Verdict]
+judged :: [Recorded] -> [Int] -> IO [Maybe Verdict]
 judged ws is = do
     e <- evaluation <$> receive ws (founding origin)
     pure [verdictOf <$> judgementOf e (sampleId i) | i <- is]

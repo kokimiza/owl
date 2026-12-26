@@ -1,8 +1,10 @@
 -- | eyrie の公開 API。いまあるのは、履歴の形と、採否の計算だけである（設計書 3 章）。
 module Eyrie
     ( -- * コミット
-      CommitId
+      DigestName (..)
+    , CommitId
     , commitId
+    , digestName
     , commitIdBytes
     , Principal (..)
     , KeyName

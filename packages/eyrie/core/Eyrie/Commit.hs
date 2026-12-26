@@ -1,7 +1,9 @@
 -- | 採否の計算が使う、コミットの欄（足跡、設計書 3.2）。本文は含まない。
 module Eyrie.Commit
-    ( CommitId
+    ( DigestName (..)
+    , CommitId
     , commitId
+    , digestName
     , commitIdBytes
     , Principal (..)
     , KeyName
@@ -24,6 +26,8 @@ import Data.ByteString (ByteString)
 import Data.ByteString.Short (ShortByteString)
 import Data.Map.Strict (Map)
 import Data.Set (Set)
+import Data.String (IsString)
+import Data.Text (Text)
 
 import Data.ByteString qualified as BS
 import Data.ByteString.Builder qualified as Builder
@@ -33,9 +37,14 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 
--- | コミットの同一性。本文のダイジェスト（32 バイト）。
-newtype CommitId = CommitId ShortByteString
-    deriving newtype (Eq, Ord)
+-- | ダイジェストの方式の名前。用途と版を含む（FR-EYR-106）。
+newtype DigestName = DigestName Text
+    deriving newtype (Eq, IsString, Ord, Show)
+
+
+-- | コミットの同一性。本文のダイジェスト（32 バイト）と、その方式。方式の名前、値の順に並ぶ（FR-EYR-107）。
+data CommitId = CommitId !DigestName !ShortByteString
+    deriving stock (Eq, Ord)
 
 
 instance Show CommitId where
@@ -43,14 +52,18 @@ instance Show CommitId where
 
 
 -- | 長さが 32 バイトでなければ作らない。
-commitId :: ByteString -> Maybe CommitId
-commitId bytes
-    | BS.length bytes == 32 = Just (CommitId (SBS.toShort bytes))
+commitId :: DigestName -> ByteString -> Maybe CommitId
+commitId method bytes
+    | BS.length bytes == 32 = Just (CommitId method (SBS.toShort bytes))
     | otherwise = Nothing
 
 
+digestName :: CommitId -> DigestName
+digestName (CommitId method _) = method
+
+
 commitIdBytes :: CommitId -> ByteString
-commitIdBytes (CommitId bytes) = SBS.fromShort bytes
+commitIdBytes (CommitId _ bytes) = SBS.fromShort bytes
 
 
 -- | 登録されたもの（端末・利用者・鍵など）。登録したイベントの位置で識別する（FR-EYR-114）。

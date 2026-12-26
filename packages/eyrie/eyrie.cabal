@@ -39,6 +39,7 @@ library core
     build-depends:
         bytestring,
         containers,
+        text,
         transformers
 
 -- 利用側の試験の部品：小さな応用、履歴の生成器、並べ方を試す部品
