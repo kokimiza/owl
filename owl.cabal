@@ -1545,6 +1545,7 @@ test-suite owl-test
         Support.TempDir
         Support.TempDirSpec
         Support.Admission
+        Support.Devices
         Support.Store
         Support.Rules
         Support.TaxpayerFixtures
@@ -1903,6 +1904,7 @@ test-suite owl-test
         Infrastructure.Sync.HandlerSpec
         Infrastructure.Sync.LargeReportSpec
         Infrastructure.Sync.MembersSpec
+        Infrastructure.Sync.StolenDeviceSpec
         Infrastructure.Sync.Store.Fixture
         Infrastructure.Sync.Store.ForgerySpec
         Infrastructure.Sync.Store.MergeSpec
