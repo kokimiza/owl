@@ -13,6 +13,7 @@ import JudgeSpec qualified
 import KeySpec qualified
 import OneUseSpec qualified
 import OrderSpec qualified
+import PackSpec qualified
 import RecordSpec qualified
 import StoreSpec qualified
 import TamperSpec qualified
@@ -42,5 +43,6 @@ main = do
                 *> StoreSpec.spec
                 *> RecordSpec.spec
                 *> ForeignSpec.spec
+                *> PackSpec.spec
             )
         )

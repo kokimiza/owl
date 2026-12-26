@@ -142,6 +142,7 @@ test-suite eyrie-test
         KeySpec
         OneUseSpec
         OrderSpec
+        PackSpec
         Passbooks
         RecordSpec
         StoreSpec
