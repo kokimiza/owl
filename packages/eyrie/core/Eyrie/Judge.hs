@@ -324,14 +324,17 @@ readHeads from now tops = case nonEmpty (IntSet.toList tops) of
         joined ns >>= \case
             Right s -> pure (Agreed (idsOf h tops) s)
             Left c -> do
-                apart <- traverse clashOf [(a, b) | a <- toList ns, b <- toList ns, a < b]
-                own <- traverse (\n -> (idOf h n,) <$> stateAt from now n) (toList ns)
+                -- 番号は端末ごとに違うので、識別子の順に並べる
+                let
+                    named = Map.toAscList (Map.fromList [(i, n) | n <- toList ns, Just i <- [idOf h n]])
+                apart <- traverse clashOf [(a, b) | a <- named, b <- named, fst a < fst b]
+                own <- traverse (\(i, n) -> (i,) <$> stateAt from now n) named
                 pure
                     ( Conflicted
                         Conflict {
                             clash = c
                             , clashing = concat apart
-                            , branches = Map.fromList [(i, s) | (Just i, Just s) <- own]
+                            , branches = Map.fromList [(i, s) | (i, Just s) <- own]
                             , parted = divergence h (toList ns)
                             }
                     )
@@ -339,9 +342,8 @@ readHeads from now tops = case nonEmpty (IntSet.toList tops) of
         h = source from
         initial = start (sourceRule from)
         joined = joinedAt from now IntSet.empty
-        clashOf (a, b) =
-            joined (a :| [b]) >>= \result ->
-                pure [(i, j, c) | Left c <- [result], Just i <- [idOf h a], Just j <- [idOf h b]]
+        clashOf ((i, a), (j, b)) =
+            joined (a :| [b]) >>= \result -> pure [(i, j, c) | Left c <- [result]]
 
 
 changedBetween

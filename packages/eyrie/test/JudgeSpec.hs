@@ -54,8 +54,9 @@ spec = describe "EI-3 採否と状態" do
                             other =
                                 foldl' (\e ws -> evaluation (continued t ws e)) (settled t {later = []}) (batches sizes (later t))
                         in
-                            (judgements other, adoptedHeads other, agreed other)
-                                === (judgements one, adoptedHeads one, agreed one)
+                            -- 競合の材料も、並びまで同じでなければならない
+                            (judgements other, adoptedHeads other, reading other)
+                                === (judgements one, adoptedHeads one, reading one)
     it "FR-EYR-055 reports exactly the judgements that a batch changed" $
         checkCoverage $
             forAllShrink histories smaller \s ->
