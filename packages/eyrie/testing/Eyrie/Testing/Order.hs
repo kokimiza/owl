@@ -5,20 +5,20 @@
 module Eyrie.Testing.Order (Swapped (..), swapDefects) where
 
 import Data.List (sortOn)
-import Data.Map.Strict (Map)
+import Data.Map.Lazy (Map)
 import Data.Set (Set)
 import Test.QuickCheck
 
-import Data.Map.Strict qualified as Map
+import Data.Map.Lazy qualified as Map
 import Data.Set qualified as Set
 
 import Eyrie
 
 
 -- | 入れ替えると結果が変わる、並行する二つ。
-data Swapped key state violation = Swapped {
-    firstOne :: key
-    , secondOne :: key
+data Swapped state violation = Swapped {
+    firstOne :: CommitId
+    , secondOne :: CommitId
     , inOrder :: Either violation state
     , reversed :: Either violation state
     }
@@ -30,11 +30,10 @@ data Swapped key state violation = Swapped {
 比べるのは、その状態に対してどちらも単独で正しい組だけである。両方の順で落ちるか、両方の順で通って同じ状態になればよい。
 -}
 swapDefects
-    :: Ord key
-    => (state -> state -> Bool)
+    :: (state -> state -> Bool)
     -> Rule commit state violation
-    -> Map key (Set key, commit)
-    -> Gen [Swapped key state violation]
+    -> Map CommitId (Set CommitId, commit)
+    -> Gen [Swapped state violation]
 swapDefects same (Rule initial apply) commits = do
     priorities <- vectorOf (Map.size commits) (chooseInt (0, 1_000_000))
     let
@@ -46,7 +45,13 @@ swapDefects same (Rule initial apply) commits = do
                     <> go (Set.insert next here) (either (const state) id (at next state)) (Map.delete next waiting)
     pure (go Set.empty initial commits)
     where
-        at key state = maybe (Right state) (\(_, commit) -> apply commit state) (Map.lookup key commits)
+        at key state =
+            maybe
+                (Right state)
+                (\(_, commit) -> apply (Standpoint key (`Set.member` above key)) commit state)
+                (Map.lookup key commits)
+        ancestry = Map.map (\(ps, _) -> Set.union ps (foldMap above ps)) commits
+        above key = Map.findWithDefault Set.empty key ancestry
         compared state a b = case (at a state, at b state) of
             (Right afterA, Right afterB)
                 | not (agree (at b afterA) (at a afterB)) -> [Swapped a b (at b afterA) (at a afterB)]

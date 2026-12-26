@@ -172,7 +172,11 @@ define s = Outcome judged heads (either (const Nothing) Just (joined heads Set.e
                 | not (all adopted ps) -> (NoGround, Nothing)
                 | otherwise -> either (const (Unjoined, Nothing)) (\st -> (In, Just st)) (joined ps drops)
             where
-                apply st = either (\v -> (Wrong v, Just st)) (\st' -> (In, Just st')) (step bankRule (eventsOf i) st)
+                apply st =
+                    either
+                        (\v -> (Wrong v, Just st))
+                        (\st' -> (In, Just st'))
+                        (step bankRule (Standpoint i (`Set.member` before i)) (eventsOf i) st)
         eventsOf i = foldMap events (Map.lookup i commits)
         wellPlaced i drops =
             Set.isSubsetOf drops (before i)
@@ -208,7 +212,11 @@ define s = Outcome judged heads (either (const Nothing) Just (joined heads Set.e
                 from b = maybe (Left ()) (\st -> fold st (ordered (Set.difference here (ancestorsOf b)))) (snd (result b))
                 fold = foldM \st i ->
                     if adopted i && Set.notMember i gone && isBusiness i
-                        then either (const (Left ())) Right (step bankRule (eventsOf i) st)
+                        then
+                            either
+                                (const (Left ()))
+                                Right
+                                (step bankRule (Standpoint i (`Set.member` before i)) (eventsOf i) st)
                         else Right st
         isBusiness i = case line i of
             Root _ _ -> True

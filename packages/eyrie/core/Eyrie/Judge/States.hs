@@ -10,6 +10,7 @@ module Eyrie.Judge.States
     , stateAt
     , joinedAt
     , stepOver
+    , standpointOf
     )
 where
 
@@ -88,7 +89,7 @@ stepOver
 stepOver from known s n = case (IntMap.lookup n (verdicts known), idOf (source from) n) of
     (Just Adopted, Just i) | any hasEvents (lineageAt (source from) n) -> do
         commit <- lift (fetch from i)
-        pure (step (sourceRule from) commit s)
+        pure (step (sourceRule from) (standpointOf (source from) n i) commit s)
     _ -> pure (Right s)
     where
         hasEvents = \case
@@ -96,6 +97,10 @@ stepOver from known s n = case (IntMap.lookup n (verdicts known), idOf (source f
             Events {} -> True
             Merge _ -> False
             Resolution {} -> False
+
+
+standpointOf :: History permission -> Number -> CommitId -> Standpoint
+standpointOf history n i = Standpoint i (\other -> any (\o -> o /= n && isWithin history o n) (numberOf history other))
 
 
 joinedAt

@@ -183,6 +183,17 @@ spec = do
                 ws = [takes 1 origin 60, takes 2 origin 60, mergeOf 3 [1, 2], entry 4 (sampleId 3) b (bill 4)]
             ws `shouldJudge` [(3, Unjoined), (4, NoGround)]
             headsOf ws `shouldReturn` Set.fromList [sampleId 1, sampleId 2]
+        it "conflicts over a value rewritten on both sides, until a commit that knew both" do
+            let
+                names' n i parent = entry i parent b [Rename 0 n]
+                ws = [names' 1 1 origin, names' 2 2 origin]
+                named = \case
+                    Agreed _ s -> fst <$> Map.lookup 0 (names s)
+                    Conflicted _ -> Nothing
+            ws `shouldJudge` [(1, In), (2, In)]
+            answer ws >>= (`shouldSatisfy` conflicting)
+            fmap named (answer [names' 1 1 origin, names' 2 2 (sampleId 1), entry 3 origin c (bill 3)])
+                `shouldReturn` Just 2
         it "FR-EYR-103 leaves an excluded commit out of the heads" do
             let
                 ws = [takes 1 origin 1000, entry 2 origin b (bill 2)]

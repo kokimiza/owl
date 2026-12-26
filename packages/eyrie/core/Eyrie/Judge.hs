@@ -253,7 +253,11 @@ judgeCommit from standing' boundary' now n = case (,) <$> idOf h n <*> lineageAt
         stepped self s = do
             commit <- lift (fetch from self)
             pure
-                (either (\v -> (Violates v, Just s)) (\s' -> (Adopted, Just s')) (step (sourceRule from) commit s))
+                ( either
+                    (\v -> (Violates v, Just s))
+                    (\s' -> (Adopted, Just s'))
+                    (step (sourceRule from) (standpointOf h n self) commit s)
+                )
         joined self extra
             | bad : _ <-
                 [q | p <- parents, not (any isAdopted (IntMap.lookup p (verdicts now))), Just q <- [idOf h p]] =

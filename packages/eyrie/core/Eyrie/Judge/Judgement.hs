@@ -1,6 +1,7 @@
 -- | 採否と、合わない先端の値（設計書 3.6・3.7）。
 module Eyrie.Judge.Judgement
     ( Rule (..)
+    , Standpoint (..)
     , Judgement (..)
     , isAdopted
     , Clash (..)
@@ -22,10 +23,21 @@ import Eyrie.Judge.Authority (Refusal)
 
 並行する二つのコミットが、同じ状態に対してどちらも正しいなら、続けて当てた結果は、順を入れ替えても同じでなければならない
 （どちらの順でも落ちるか、どちらの順でも通って同じ状態になるか）。
+
+@step@ には、コミットを書いた者の立場も渡す。値を書き換える操作は、入れ替えるとどちらの順でも通り、後の値が残る。書き換えた
+コミットを状態に控え、それを知らずに書いたコミットを断れば、並行する書き換えは競合になる。
 -}
 data Rule commit state violation = Rule {
     start :: state
-    , step :: commit -> state -> Either violation state
+    , step :: Standpoint -> commit -> state -> Either violation state
+    }
+
+
+-- | コミットを書いた者の立場。
+data Standpoint = Standpoint {
+    self :: CommitId
+    , knows :: CommitId -> Bool
+    -- ^ そのコミットを祖先に持つか。祖先だけで決まるので、どの端末でも、いつ計算しても同じになる
     }
 
 

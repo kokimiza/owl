@@ -22,6 +22,7 @@ module Eyrie
       -- * 利用側が渡す規則
     , Rules (..)
     , Rule (..)
+    , Standpoint (..)
     , MayControl
     , Authority
     , isActive

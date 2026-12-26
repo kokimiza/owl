@@ -82,8 +82,23 @@ spec = describe "EI-3 採否と状態" do
                         cover 10 (conflicted e) "in conflict"
                             $ cover 10 (Set.size (adoptedHeads e) > 1 && not (conflicted e)) "forked and agreed"
                             $ (verdictOf <$> judgements e', agreed e')
-                                === (Map.mapKeys into (verdictOf <$> judgements e), agreed e)
+                                === (Map.mapKeys into (verdictOf <$> judgements e), signedInto into <$> agreed e)
+    it "FR-EYR-117 excludes no commit for a change it could not have known of" $
+        checkCoverage $
+            forAllShrink histories smaller \s ->
+                let
+                    e = settled s
+                    unknown = \case
+                        Violates (RenamedBy _) -> True
+                        _ -> False
+                in
+                    cover 1 (clashOf e) "in conflict over a name" $
+                        filter unknown (Map.elems (judgements e)) === []
     where
+        clashOf e = case reading e of
+            Conflicted Conflict {clash = Refuses _ _ (RenamedBy _)} -> True
+            _ -> False
+        signedInto into s = s {names = fmap (fmap into) (names s)}
         histories = scenario Everything
         wrong = \case
             Wrong _ -> True

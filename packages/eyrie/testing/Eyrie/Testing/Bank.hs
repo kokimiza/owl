@@ -1,7 +1,7 @@
 {- | 試験用の小さな応用：預り金の口座、請求の消し込み、月の締め。
 
-支配イベントのほかに、残高の範囲（出して入れれば戻る条件）、消し込みの残り（戻らない条件）、締め（件数と照らす条件）を
-一つずつ持ち、分岐を合わせるときの難しさがそろうようにしてある。
+支配イベントのほかに、残高の範囲（出して入れれば戻る条件）、消し込みの残り（戻らない条件）、締め（件数と照らす条件）、
+名前（書き換える値）を一つずつ持ち、分岐を合わせるときの難しさがそろうようにしてある。
 -}
 module Eyrie.Testing.Bank
     ( Permission (..)
@@ -42,6 +42,8 @@ data Event
     | Settle Int Int
     | -- | 月と、締める側が見た件数
       Close Int Int
+    | -- | 口座・新しい名前
+      Rename Int Int
     | -- | 支配イベント。状態は変えない
       Administer
     deriving stock (Eq, Ord, Show)
@@ -53,6 +55,8 @@ data Balances = Balances {
     , entered :: Map Int Int
     -- ^ 月ごとの件数
     , closed :: Set Int
+    , names :: Map Int (Int, CommitId)
+    -- ^ 名前と、それを付けたコミット
     }
     deriving stock (Eq, Show)
 
@@ -65,6 +69,8 @@ data Problem
     | UnknownBill Int
     | OverSettled Int
     | CountDiffers Int
+    | -- | 知らないうちに書き換えられていた。相手のコミット
+      RenamedBy CommitId
     deriving stock (Eq, Show)
 
 
@@ -80,12 +86,18 @@ bank = Rules {mayControl = permitted, rule = bankRule}
 
 
 bankRule :: Rule [Event] Balances Problem
-bankRule = Rule (Balances Map.empty Map.empty Map.empty Set.empty) (\events s -> foldM apply s events)
+bankRule =
+    Rule
+        (Balances Map.empty Map.empty Map.empty Set.empty Map.empty)
+        (\at events s -> foldM (apply at) s events)
     where
-        apply s = \case
+        apply at s = \case
             Administer -> Right s
             Deposit month account amount -> money month account amount amount s
             Withdrawal month account amount -> money month account amount (negate amount) s
+            Rename account name -> case Map.lookup account (names s) of
+                Just (_, by) | by /= self at && not (knows at by) -> Left (RenamedBy by)
+                _ -> Right s {names = Map.insert account (name, self at) (names s)}
             Bill number amount
                 | amount <= 0 -> Left NotPositive
                 | Map.member number (outstanding s) -> Left (DuplicateBill number)

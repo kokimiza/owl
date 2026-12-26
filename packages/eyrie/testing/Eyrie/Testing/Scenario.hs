@@ -222,6 +222,7 @@ business leaning sketch i parent = do
         frequency
             ( [ (4, pure (Withdrawal month 0 amount))
               , (4, pure (Settle 0 amount))
+              , (2, Rename 0 <$> chooseInt (1, 3))
               , (2, pure (Bill 1 amount))
               , (1, pure (Withdrawal month 0 1000))
               ]
