@@ -5,6 +5,7 @@ import Test.Hspec
 
 import CanonicalSpec qualified
 import CommitFormatSpec qualified
+import DevicesSpec qualified
 import EnvelopeSpec qualified
 import ErasureSpec qualified
 import ExampleSpec qualified
@@ -16,6 +17,7 @@ import OneUseSpec qualified
 import OrderSpec qualified
 import PackSpec qualified
 import RecordSpec qualified
+import RecoverySpec qualified
 import StoreSpec qualified
 import TamperSpec qualified
 import VectorSpec qualified
@@ -46,5 +48,7 @@ main = do
                 *> ForeignSpec.spec
                 *> PackSpec.spec
                 *> ErasureSpec.spec
+                *> RecoverySpec.spec
+                *> DevicesSpec.spec
             )
         )
