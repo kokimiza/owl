@@ -933,7 +933,7 @@ library
         Infrastructure.Storage.Scan
         Infrastructure.Store.Sandbox
         Infrastructure.Store.SearchIndex
-        Infrastructure.Store.StateCache
+        Infrastructure.Store.AttestationCache
         Infrastructure.Store.Attestation
         Infrastructure.Store.MergeAttestation
         Infrastructure.Store.BookKey
@@ -1714,7 +1714,7 @@ test-suite owl-test
         Infrastructure.Store.Tx.IntegritySpec
         Infrastructure.Store.Tx.RecoverySpec
         Infrastructure.Store.LayoutSpec
-        Infrastructure.Store.StateCacheSpec
+        Infrastructure.Store.AttestationCacheSpec
         Infrastructure.Store.SnapshotSpec
         Infrastructure.Store.ObjectSpec
         Infrastructure.Store.ManifestSpec

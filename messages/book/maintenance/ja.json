@@ -31,7 +31,6 @@
   "RestoredMatches": { "text": "復元した帳簿は、バックアップした時点の帳簿と一致しています。" },
   "RolledBack": { "text": "Warning：この端末の Manifest は {current} 番で、以前に見た {seen} 番より古いものです。帳簿のフォルダが古い複製で置き換えられた可能性があります。" },
   "Replaced": { "text": "Warning：この端末の Manifest {number} 番の内容が、この端末が書いたものと違います。帳簿のフォルダが別の複製で置き換えられた可能性があります。" },
-  "CacheDiffered": { "text": "Warning：この端末の状態キャッシュが、記録の全件の再生と一致しませんでした。記録から作り直しました（帳簿そのものは変わっていません）。" },
   "SeenUnreadable": { "text": "Warning：この端末の最後の Manifest の記録（帳簿のフォルダか OS の資格情報ストア）を読めないため、帳簿のフォルダの巻き戻しを検出できません。" },
   "SyncToCheck": { "text": "他の端末かバックアップと照らし合わせてください。" },
   "UnlistedItem": { "text": "目録にない：{path}" },

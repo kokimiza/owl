@@ -14,7 +14,6 @@ import Control.Monad (foldM, unless, when)
 import Data.Aeson (Value)
 import Data.Bifunctor (first)
 import Data.Map.Strict (Map)
-import Data.Maybe (fromMaybe, isJust)
 import Data.UUID.Types (UUID)
 import Data.Word (Word64)
 
@@ -48,7 +47,6 @@ import Infrastructure.Store.Object
     , verifiedSigned
     , verifiedSlots
     )
-import Infrastructure.Store.StateCache (StateCache (..))
 import Infrastructure.Store.Tx.Observation
 import Infrastructure.Store.Tx.Stored
 
@@ -68,7 +66,7 @@ isCanonicalTx v tx =
         == Right (verifiedBody v)
 
 
-{- | 復号したオブジェクトを Tx として読む。TxDigest は body の正規形のバイト列から計算する（キャッシュの値を使わない）。
+{- | 復号したオブジェクトを Tx として読む。TxDigest は body の正規形のバイト列から計算する。
 正規化の照合（符号化し直して一致するか）は、検証の証明がないときだけ呼び出し側が行う。
 -}
 attestedTx :: BookId -> Maybe UUID -> VerifiedObject -> Either String StoredTx
@@ -96,19 +94,16 @@ challengeOf tx signed = case txActor (bodyHeader tx) of
         | otherwise -> Just signed
 
 
-{- | 目録の照合・親の 'TxDigest' の照合・線形化・再生（純粋）。状態キャッシュを再生の起点に使ったかも返す
-（覆う Tx が線形化の接頭辞で、その末端の TxDigest がキャッシュの値と一致するときだけ使う）。
--}
+-- | 目録の照合・親の 'TxDigest' の照合・線形化・再生（純粋）。
 assemble
-    :: Maybe StateCache
-    -> BookId
+    :: BookId
     -> Map (Id 'KTx) StoredTx
     -> Maybe (Manifest, ManifestHash)
     -> Map UUID Word64
     -> Maybe RollbackSign
     -> [FilePath]
-    -> Either StoreError (StoredBook, Bool)
-assemble cached book table own seen rollback left = do
+    -> Either StoreError StoredBook
+assemble book table own seen rollback left = do
     let
         tips = maybe Map.empty (manifestTips . fst) own
         tipProblems =
@@ -160,22 +155,9 @@ assemble cached book table own seen rollback left = do
                 rollback
                 left
                 False
-                False
     if Map.null canonical
         then
-            pure
-                ( StoredBook
-                    (Just book)
-                    canonical
-                    Nothing
-                    emptyBookState
-                    own
-                    seen
-                    report
-                    []
-                    Unobserved
-                , False
-                )
+            pure (StoredBook (Just book) canonical Nothing emptyBookState own seen report [] Unobserved)
         else do
             let
                 headers = map (bodyHeader . stxBody) (Map.elems canonical)
@@ -216,32 +198,8 @@ assemble cached book table own seen rollback left = do
                                         (Set.insert t visited)
                                         (txParents (txLink (bodyHeader (stxBody stored))) <> rest)
                 eventsOf h = maybe [] (bodyEvents . stxBody) (Map.lookup (txId h) canonical)
-            let
-                order = lineageOrder lineage
-                prefix = case cached of
-                    Just cache
-                        | let
-                            taken = takeWhile (\h -> txId h `Set.member` cacheTxs cache) order
-                        , -- 覆う Tx のうち除外されるものが、キャッシュを作った後の解決で変わっていない
-                          excludedTxs taken == cacheTxs cache `Set.intersection` excluded
-                        , Set.fromList (map txId taken) == cacheTxs cache
-                        , tipDigests canonical (cacheTxs cache) == cacheTips cache ->
-                            Just (cacheState cache, drop (length taken) order)
-                    _ -> Nothing
-            state <- first StoreReplay (uncurry (foldM replay) (fromMaybe (emptyBookState, order) prefix))
-            pure
-                ( StoredBook
-                    (Just book)
-                    canonical
-                    (Just lineage)
-                    state
-                    own
-                    seen
-                    report
-                    []
-                    Unobserved
-                , isJust prefix
-                )
+            state <- first StoreReplay (foldM replay emptyBookState (lineageOrder lineage))
+            pure (StoredBook (Just book) canonical (Just lineage) state own seen report [] Unobserved)
 
 
 {- | 本人確認を祖先の登録簿で確かめる（6.25.4）。

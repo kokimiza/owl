@@ -152,12 +152,12 @@ data VerifiedObject = VerifiedObject {
     , verifiedErased :: Set Int
     -- ^ 消えている値の番号
     , verifiedAttestation :: Attestation
-    -- ^ 次に同じファイルを読むときに検証を省くための証明（状態キャッシュに置く）
+    -- ^ 次に同じファイルを読むときに検証を省くための証明（証明のキャッシュに置く）
     }
     deriving stock (Eq, Show)
 
 
--- | 証明が指すファイルのバイト列のハッシュ（状態キャッシュに書くため）。
+-- | 証明が指すファイルのバイト列のハッシュ。
 attestedFile :: Attestation -> ObjectHash
 attestedFile (Attestation hash) = hash
 

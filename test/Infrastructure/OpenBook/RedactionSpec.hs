@@ -159,7 +159,7 @@ spec = describe "Infrastructure.OpenBook.Redaction" $ do
             $ withBook \f -> do
                 (tx, memos) <- memosOf (fixtureBook f)
                 original <- reload f
-                -- 前提：消す前は、読み込んだ状態に値がある（状態キャッシュにも入る）
+                -- 前提：消す前は、読み込んだ状態に値がある
                 shown (storedState original) `shouldSatisfy` T.isInfixOf secretShown
                 book <-
                     redactRecordedValues (fixtureBook f) True memos "本人の求め" >>= \case
@@ -173,7 +173,6 @@ spec = describe "Infrastructure.OpenBook.Redaction" $ do
                 for_ [again, full] \stored -> do
                     shown (storedState stored) `shouldSatisfy` (not . T.isInfixOf secretShown)
                     reportProblems (storedReport stored) `shouldBe` []
-                    reportCacheDiffers (storedReport stored) `shouldBe` False
                     pendingErasures stored `shouldSatisfy` null
                     (stxDigest <$> Map.lookup tx (storedTxs stored))
                         `shouldBe` (stxDigest <$> Map.lookup tx (storedTxs original))
@@ -297,7 +296,7 @@ spec = describe "Infrastructure.OpenBook.Redaction" $ do
             strip f (fixtureRoot f) stored tx [0]
             damaged <- reopen f (fixtureRoot f)
             reportProblems (openedReport damaged) `shouldBe` [ValueMissing tx 0]
-            -- 値があったときの状態キャッシュ（TxDigest は同じ）を使わず、欠けたことをそのまま示す
+            -- 値があったときの検証の証明（TxDigest は同じ）を使わず、欠けたことをそのまま示す
             shown (openedState damaged) `shouldSatisfy` T.isInfixOf "REDACTED"
             runUseCase damaged (\env st -> createDraftJournal env st draftRequest) >>= \case
                 Left (NotSaved (Unhealthy _)) -> pure ()

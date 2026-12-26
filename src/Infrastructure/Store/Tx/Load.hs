@@ -11,11 +11,10 @@ module Infrastructure.Store.Tx.Load
     )
 where
 
-import Control.Exception (IOException, throwIO, try)
+import Control.Exception (IOException, evaluate, throwIO, try)
 import Control.Monad (foldM, guard, unless)
 import Data.Bifunctor (first)
-import Data.Either (fromRight, isLeft)
-import Data.Foldable (traverse_)
+import Data.Either (fromRight, isLeft, lefts, rights)
 import Data.Functor ((<&>))
 import Data.Maybe (fromMaybe, isJust, isNothing, mapMaybe)
 import Data.UUID.Types (UUID)
@@ -30,18 +29,17 @@ import Domain.Membership (membershipOrganization)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Codec (TxBody (..))
 import Infrastructure.Crypto.KeyStore (KeySlot (..), KeyStore, readKey)
+import Infrastructure.Store.AttestationCache
+    ( attestationCacheKey
+    , loadAttestations
+    , saveAttestations
+    )
 import Infrastructure.Store.Identity (identityFile, loadIdentity, loadIdentityOrganization)
 import Infrastructure.Store.KeyEnvelope (decodeKeyEnvelope)
 import Infrastructure.Store.Layout
 import Infrastructure.Store.Manifest
 import Infrastructure.Store.Object (decodeKnownObject, verifiedAttestation, verifyObject)
 import Infrastructure.Store.Pack (decodePack)
-import Infrastructure.Store.StateCache
-    ( StateCache (..)
-    , readStateCache
-    , stateCacheKey
-    , writeStateCache
-    )
 import Infrastructure.Store.Tx.Assemble
 import Infrastructure.Store.Tx.Observation
 import Infrastructure.Store.Tx.Stored
@@ -56,13 +54,13 @@ loadBook :: KeyStore -> FilePath -> UUID -> IO (Either StoreError StoredBook)
 loadBook = loadBookWith True
 
 
--- | 状態キャッシュを使わず全件を再生する（@owl check@、9.13.1）。
+-- | 検証の証明を使わず、全件の署名と正規形を検証する（@owl check@、9.13.1）。
 loadBookFull :: KeyStore -> FilePath -> UUID -> IO (Either StoreError StoredBook)
 loadBookFull = loadBookWith False
 
 
 loadBookWith :: Bool -> KeyStore -> FilePath -> UUID -> IO (Either StoreError StoredBook)
-loadBookWith useCache store root peer = guarded (attempt readAttempts)
+loadBookWith trusting store root peer = guarded (attempt readAttempts)
     where
         {- 読む前と後の様子が同じなら、その間に正本を書いた処理はない（書く処理は必ずどれかを変え、同じ様子は二度
         現れない）。そのとき、読んだ一覧・Manifest・記録は、どれも後の様子を取り始めた時点の正本である。
@@ -72,7 +70,7 @@ loadBookWith useCache store root peer = guarded (attempt readAttempts)
             keys <- KeyStore.rememberingKeyStore store
             before <- observe root peer
             -- 読む間に Pack にまとめられると、一覧にあったばらのファイルが読めなくなる。様子が変わっていれば読み直す
-            result <- try @IOException (loadObserved useCache keys root peer before)
+            result <- try @IOException (loadObserved trusting keys root peer before)
             after <- observe root peer
             if
                 | sameObservation before after -> either throwIO pure result
@@ -80,7 +78,7 @@ loadBookWith useCache store root peer = guarded (attempt readAttempts)
                 | otherwise -> withLock root peer (lockedAttempt keys)
         lockedAttempt keys = do
             before <- observe root peer
-            result <- loadObserved useCache keys root peer before
+            result <- loadObserved trusting keys root peer before
             after <- observe root peer
             pure if sameObservation before after then result else Left (StoreFailed ChangedWhileReading)
 
@@ -117,7 +115,7 @@ readAttempts = 3
 -- | @observed@ の様子の正本を読む。オブジェクトは一覧のもの、Manifest と受け入れた番号の記録は様子のバイト列から読む。
 loadObserved
     :: Bool -> KeyStore -> FilePath -> UUID -> Observation -> IO (Either StoreError StoredBook)
-loadObserved useCache keys root peer observed = do
+loadObserved trusting keys root peer observed = do
     identity <- loadIdentity root
     identityOrg <- loadIdentityOrganization root
     left <- leftovers root
@@ -135,35 +133,15 @@ loadObserved useCache keys root peer observed = do
         packs = observedPacks observed
         loadWithOrg book identityOrg left = do
             cacheKey <- localKey book
-            -- 全件を再生するとき（owl check）も読む：キャッシュから続けた再生と比べるため（9.13.1）
-            cached <- maybe (pure Nothing) (`readStateCache` root) cacheKey
-            contents <- readAllResults (map snd files <> packs)
+            known <- maybe (pure Map.empty) (`loadAttestations` root) (guard trusting *> cacheKey)
+            -- 読んだバイト列は、復号と解析が終わりしだい手放す（全件を同時に持たない。12.4）
+            loose <- overAll (\(named, file) -> readAll file >>= readKnown known book named file) files
+            packed <- overAll (readPack known book (Set.fromList (mapMaybe fst files))) packs
             let
-                known = maybe Map.empty cacheObjects cached
-                (looseContents, packContents) = splitAt (length files) contents
-                loose = Set.fromList (mapMaybe fst files)
-                -- 同じ ID のばらのファイルがあれば、そちらを採る
-                located =
-                    [(named, file, content) | ((named, file), content) <- zip files looseContents]
-                        <> [ (Just objectId, file, Right bytes)
-                           | (file, Right objects) <- unpacked
-                           , (objectId, bytes) <- objects
-                           , objectId `Set.notMember` loose
-                           ]
-                unpacked = [(file, decodePack bytes) | (file, Right bytes) <- zip packs packContents]
-            traverse_ (either throwIO (const (pure ()))) packContents
-            -- 復号と解析はオブジェクトごとに独立なので、同時に行う
-            readObjects <-
-                overAll (\(named, file, content) -> readKnown known book (named, file) content) located
-            let
-                decoded = map fst readObjects <> [Left (Unreadable file reason) | (file, Left reason) <- unpacked]
+                readObjects = loose <> concat (rights packed)
+                -- 読めなかった Pack は最後に並べる
+                decoded = map fst readObjects <> map Left (lefts packed)
                 verified = Map.fromList (mapMaybe snd readObjects)
-                -- 覆うファイルが一つでも変わっていれば、キャッシュの状態を使わない。値の抹消（9.15.3）は TxDigest を
-                -- 変えないので、末端の照合だけでは、消した値を含む状態を使い続けてしまう
-                usable = do
-                    cache <- cached
-                    guard (cacheObjects cache `Map.isSubmapOf` verified)
-                    pure cache
             manifest <- case observedManifest observed of
                 Nothing -> pure (Right Nothing)
                 Just bytes -> fmap Just <$> readManifestBytes keys root book peer peer bytes
@@ -189,57 +167,41 @@ loadObserved useCache keys root peer observed = do
                             isNothing seen
                                 || isLeft checkpoint
                                 || isJust own && isNothing known' && Map.notMember peer recorded
-                        assembleFrom c = assemble c book table own numbered rollback left
-                    (stored, prefixUsed) <- assembleFrom (if useCache then usable else Nothing)
-                    let
-                        -- 使えるキャッシュから続けた再生が、全件の再生と同じ状態になるか（失敗も違いに数える）
-                        cacheDiffers =
-                            not useCache && case assembleFrom usable of
-                                Right (viaCache, True) -> storedState viaCache /= storedState stored
-                                Right (_, False) -> False
-                                Left _ -> True
+                    stored <- assemble book table own numbered rollback left
                     case (identityOrg, membershipOrganization (bookMembership (storedState stored))) of
                         (Just org, Just actual)
                             | actual /= org ->
                                 Left (Unreadable (identityFile root) "組織 ID が Membership と一致しない")
                         _ ->
                             pure
-                                ( stored {
-                                    storedReport =
-                                        (storedReport stored) {reportSeenLost = undetectable, reportCacheDiffers = cacheDiffers}
+                                stored {
+                                    storedReport = (storedReport stored) {reportSeenLost = undetectable}
                                     , storedKeyEnvelopes = [e | Right e <- objects]
                                     , storedSnapshot = snapshotOf observed (storedTips stored)
                                     }
-                                , prefixUsed
-                                )
             case (assembled, cacheKey) of
-                (Right (stored, prefixUsed), Just key)
+                (Right stored, Just key)
                     | not (Map.null (storedTxs stored)) -> do
                         let
-                            entries = Map.restrictKeys verified (Set.fromList (map stxObject (Map.elems (storedTxs stored))))
-                            fresh =
-                                StateCache {
-                                    cacheTips = tipDigests (storedTxs stored) (Map.keysSet (storedTxs stored))
-                                    , cacheTxs = Map.keysSet (storedTxs stored)
-                                    , cacheState = storedState stored
-                                    , cacheObjects = entries
-                                    }
-                        -- 続きの再生の起点に使えて、すべてを覆い、証明も同じときだけ書き直さない。一つでも違えば、
-                        -- この読込で検証・再生したものから作り直す（古いキャッシュを残さない）
-                        unless
-                            ( prefixUsed
-                                && fmap cacheTxs cached == Just (cacheTxs fresh)
-                                && fmap cacheTips cached == Just (cacheTips fresh)
-                                && fmap cacheObjects cached == Just entries
-                            )
-                            (writeStateCache key root fresh)
-                        pure (Right stored)
-                _ -> pure (fst <$> assembled)
-        {- 状態キャッシュにこの端末の検証の証明があるオブジェクトは、ファイルのバイト列が同じなら、署名の検証・正規形の
-        照合を省き、復号して読むだけにする（設計書 12.4）。違えば（差し替え・壊れ・別のもの）検証する。
+                            fresh = Map.restrictKeys verified (Set.fromList (map stxObject (Map.elems (storedTxs stored))))
+                        -- 一つでも違えば、この読込で検証したものから作り直す（古い証明を残さない）
+                        unless (fresh == known) (saveAttestations key root fresh)
+                _ -> pure ()
+            pure assembled
+        readAll file = try @IOException (readStrict file)
+        -- Pack 一つを読み、中のオブジェクトを読み終える。同じ ID のばらのファイルがあれば、そちらを採る
+        readPack known book loose file =
+            readStrict file
+                >>= either
+                    (pure . Left . Unreadable file)
+                    (fmap Right . traverse (inPack known book file) . filter ((`Set.notMember` loose) . fst))
+                    . decodePack
+        inPack known book file (objectId, bytes) = readKnown known book (Just objectId) file (Right bytes) >>= evaluate
+        {- この端末の検証の証明があるオブジェクトは、ファイルのバイト列が同じなら、署名の検証・正規形の
+        照合を省き、復号して読むだけにする（設計書 9.13.1）。違えば（差し替え・壊れ・別のもの）検証する。
         Tx として読めたものは、次のキャッシュに置く検証の証明も返す。
         -}
-        readKnown known book (named, file) result = case result of
+        readKnown known book named file result = case result of
             Left failure -> do
                 -- オブジェクトの名前のフォルダは壊れたオブジェクト。ほかの失敗（権限など）はそのまま伝える
                 folder <- doesDirectoryExist file
@@ -261,7 +223,7 @@ loadObserved useCache keys root peer observed = do
                             Left e -> (Left e, Nothing)
         localKey (Id repo) =
             readKey keys repo peer SigningKey <&> \case
-                Right (Just seed) -> Just (stateCacheKey seed (Id repo))
+                Right (Just seed) -> Just (attestationCacheKey seed (Id repo))
                 _ -> Nothing
         emptyStore left =
             StoredBook
@@ -271,7 +233,7 @@ loadObserved useCache keys root peer observed = do
                 emptyBookState
                 Nothing
                 Map.empty
-                (LoadReport [] [] [] Nothing left False False)
+                (LoadReport [] [] [] Nothing left False)
                 []
                 (snapshotOf observed [])
         readObject book named file bytes =
@@ -290,7 +252,10 @@ loadObserved useCache keys root peer observed = do
                     first (Unreadable file) do
                         stored <- attestedTx book named v
                         unless (isCanonicalTx v (stxBody stored)) (Left "正規化されていない表現")
-                        pure (stored, verifiedAttestation v)
+                        let
+                            attestation = verifiedAttestation v
+                        -- 計算を先送りにすると、証明がファイルのバイト列をつかみ続ける
+                        attestation `seq` pure (stored, attestation)
         -- 同じ Tx ID：内容が同じなら重複として一つに、違えば Equivocation（9.3.4）
         collect table tx = case Map.lookup key table of
             Nothing -> Right (Map.insert key tx table)

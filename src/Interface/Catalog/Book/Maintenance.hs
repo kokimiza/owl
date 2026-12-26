@@ -42,8 +42,6 @@ data MaintenanceMessage
     | SyncToCheck
     | -- | 受け入れた Manifest の番号の記録を読めない
       SeenUnreadable
-    | -- | 状態キャッシュが全件の再生と一致しなかった（作り直した）
-      CacheDiffered
     | -- | 中断で残った一時ファイル
       Leftover Text
     | RemoveLeftovers
@@ -92,7 +90,6 @@ maintenanceText lang = \case
     Replaced number -> replaced loc number
     SyncToCheck -> syncToCheck loc
     SeenUnreadable -> seenUnreadable loc
-    CacheDiffered -> cacheDiffered loc
     Leftover path -> leftover loc path
     RemoveLeftovers -> removeLeftovers loc
     CheckLimits -> checkLimits loc

@@ -180,7 +180,7 @@ savedHistory root = do
     pure h
 
 
--- | すべての経路（全件の再生と、状態キャッシュから）で、元の履歴と同じ帳簿が読める。
+-- | すべての経路（証明を使う読込と、使わない読込）で、元の履歴と同じ帳簿が読める。
 sameBook :: History -> FilePath -> Expectation
 sameBook h root = for_ [loadBook, loadBookFull] \load -> do
     stored <- expectRight "the book" =<< load testKeys root testPeer

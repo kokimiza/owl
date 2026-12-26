@@ -24,8 +24,8 @@ import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Codec (encodeTxBody)
 import Infrastructure.IdGen (generateId)
+import Infrastructure.Store.AttestationCache (attestationCachePath)
 import Infrastructure.Store.Layout (readStrict)
-import Infrastructure.Store.StateCache (stateCachePath)
 import Infrastructure.Store.Tx (StoredBook (..), StoredTx (..), storedTips)
 import Infrastructure.Sync.Store
 import Infrastructure.Sync.Store.Fixture
@@ -121,34 +121,36 @@ spec = parallel $ around withTempDir do
             -- 除外した系列の Tx は正本に残る
             Map.member (txId (committedTx b)) (storedTxs stored) `shouldBe` True
             syncConflicts testKeys root testPeer `shouldReturn` Right Nothing
-        it "13.18 P-14 a cache that covers a branch excluded later gives the same book as a full replay" \_ ->
-            for_ [True, False] \keepsFirst -> withTempDir \inner -> do
-                h <- closingHistory
-                let
-                    txs = recordedTxs h
-                saveAll inner txs
-                a <- forkAccount 410 "5196" (historyState h)
-                tip <- lastOf "the saved Txs" txs
-                append inner [txId (fst tip)] (recorded a)
-                b <- forkAccount 411 "5195" (historyState h)
-                placeBranch inner (recorded b)
-                -- 二つの系列を含む状態が、解決の前にキャッシュに書かれている
-                diverged <- loaded inner
-                doesFileExist (stateCachePath inner) `shouldReturn` True
-                let
-                    (kept, dropped) = if keepsFirst then (a, b) else (b, a)
-                resolveConflict
-                    testKeys
-                    inner
-                    testPeer
-                    (declaredUser "owner")
-                    Nothing
-                    (txId (committedTx kept))
-                    "残す系列を選んだ"
-                    `shouldReturn` Right ()
-                cached <- loaded inner
-                full <- Tx.loadBookFull testKeys inner testPeer >>= either (fail . show) pure
-                storedState cached `shouldBe` storedState full
-                bookChart (storedState cached) `shouldBe` bookChart (committedState kept)
-                bookChart (storedState cached) `shouldNotBe` bookChart (committedState dropped)
-                bookChart (storedState diverged) `shouldNotBe` bookChart (storedState cached)
+        it
+            "13.18 P-14 opening with attestations from before a resolution gives the same book as a full replay"
+            \_ ->
+                for_ [True, False] \keepsFirst -> withTempDir \inner -> do
+                    h <- closingHistory
+                    let
+                        txs = recordedTxs h
+                    saveAll inner txs
+                    a <- forkAccount 410 "5196" (historyState h)
+                    tip <- lastOf "the saved Txs" txs
+                    append inner [txId (fst tip)] (recorded a)
+                    b <- forkAccount 411 "5195" (historyState h)
+                    placeBranch inner (recorded b)
+                    -- 二つの系列の証明が、解決の前にキャッシュに書かれている
+                    diverged <- loaded inner
+                    doesFileExist (attestationCachePath inner) `shouldReturn` True
+                    let
+                        (kept, dropped) = if keepsFirst then (a, b) else (b, a)
+                    resolveConflict
+                        testKeys
+                        inner
+                        testPeer
+                        (declaredUser "owner")
+                        Nothing
+                        (txId (committedTx kept))
+                        "残す系列を選んだ"
+                        `shouldReturn` Right ()
+                    cached <- loaded inner
+                    full <- Tx.loadBookFull testKeys inner testPeer >>= either (fail . show) pure
+                    storedState cached `shouldBe` storedState full
+                    bookChart (storedState cached) `shouldBe` bookChart (committedState kept)
+                    bookChart (storedState cached) `shouldNotBe` bookChart (committedState dropped)
+                    bookChart (storedState diverged) `shouldNotBe` bookChart (storedState cached)

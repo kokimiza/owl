@@ -48,7 +48,7 @@ data Contents = Contents {
 -- | 復号したオブジェクト。署名者の欄で、署名付きか署名なし（統合 Tx、9.3.3）かが決まる。
 data OpenedObject
     = {- | 署名者・Epoch、内容（署名と平文の正規形は未検証）、信頼鍵で署名と正規形を検証する手続き。
-      未検証の内容を使ってよいのは、同じバイト列をこの端末が以前に検証したと分かっているときだけ（状態キャッシュ、9.13.1）。
+      未検証の内容を使ってよいのは、同じバイト列をこの端末が以前に検証したと分かっているときだけ（検証の証明、9.13.1）。
       -}
       SignedObject UUID Word32 Contents (Ed.PublicKey -> Either ObjectFailure Contents)
     | -- | 署名者の欄が nil（署名の欄は 'unsignedSignature' の形に限る）。内容の正しさは呼び出し側が親から計算し直して確かめる

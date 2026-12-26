@@ -5,7 +5,7 @@
 - Interface が使ってよい Infrastructure は 'Infrastructure.OpenBook' だけ（hushway・shittaka との連携は基盤層が担う）。
 - Infrastructure は Interface を知らない。
 - 検証の証明（'Infrastructure.Store.Attestation'）を作れるのは、検証した 'Infrastructure.Store.Object' と、
-  端末の鍵で認証したキャッシュを読む 'Infrastructure.Store.StateCache' だけ（設計書 9.13.1）。
+  端末の鍵で認証したキャッシュを読む 'Infrastructure.Store.AttestationCache' だけ（設計書 9.13.1）。
 -}
 module LayerSpec (spec) where
 
@@ -182,7 +182,7 @@ spec = describe "layers" $ do
             using "System.Random" `shouldBe` []
             filter ((/= "Crypto.Random") . snd) (using "Crypto.Random") `shouldBe` []
     it
-        "9.13.1 only the object reader and the state cache import the attestation (they alone may mint one)"
+        "9.13.1 only the object reader and the attestation cache import the attestation (they alone may mint one)"
         $ do
             files <- haskellFiles "src"
             importers <-
@@ -195,7 +195,7 @@ spec = describe "layers" $ do
             sort (concat importers)
                 `shouldBe` sort
                     [ normalise ("src" </> "Infrastructure" </> "Store" </> f)
-                    | f <- ["Object.hs", "StateCache.hs"]
+                    | f <- ["Object.hs", "AttestationCache.hs"]
                     ]
     where
         samples =

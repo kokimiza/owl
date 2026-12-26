@@ -5,7 +5,7 @@
 ウォームアップ 1 回の後、5 回の中央値。
 
 測るのは**このプロセスの中で**入口を呼んだ時間で、プロセスの起動・終了は含まない。ウォームアップの後なので、
-OS のファイルキャッシュも温まっている。@no state cache@ は状態キャッシュ（9.13.1）だけを消した時間で、
+OS のファイルキャッシュも温まっている。@no attestations@ は検証の証明のキャッシュ（9.13.1）だけを消した時間で、
 OS のキャッシュが冷えた状態でも、プロセスの起動からの時間でもない。
 
 鍵は 'fileKeyStore'（ファイル）から読むので、OS の資格情報ストアの時間は含まない。代わりにコマンドごとの
@@ -55,9 +55,9 @@ import Application.Port.Transaction.RecordTransaction
 import Domain.Shared.Actor (declaredUser)
 import Infrastructure.Crypto.KeyStore (KeyStore (..))
 import Infrastructure.OpenBook
+import Infrastructure.Store.AttestationCache (attestationCachePath)
 import Infrastructure.Store.Layout (objectsDir)
 import Infrastructure.Store.Pack (packCapacity, packFiles, packLoose)
-import Infrastructure.Store.StateCache (stateCachePath)
 import Interface.Cli (Invocation, parseInvocation, usualSubject)
 import Interface.Maintenance (runMaintenance)
 import Support.AppFixtures (createRequest, purchase)
@@ -107,7 +107,7 @@ measureIn once count dir = do
             copy = work </> "book"
             fresh = work </> "fresh"
             invoke book args = either (fail . show) pure (parseInvocation (args <> ["--book", book]))
-            {- 報告書を記録する前の帳簿の複製を作り直す。複製元は作業用の複製（ほかの計測で状態キャッシュが今の形式で
+            {- 報告書を記録する前の帳簿の複製を作り直す。複製元は作業用の複製（ほかの計測で検証の証明が今の形式で
             書かれている）。生成した帳簿は古い形式のキャッシュを持ちうるので、そこから複製すると毎回全件を再生してしまう -}
             renew = do
                 exists <- doesDirectoryExist fresh
@@ -171,7 +171,7 @@ measureAll (Measure keys keyReads count) root renew status trace finalize check 
     warm "owl status" 3 (run keys status)
     warm "owl trace" 2 (run keys trace)
     warm "owl check" 15 (run keys check)
-    noStateCache "owl status (no state cache)" root (run keys status)
+    noAttestations "owl status (no attestations)" root (run keys status)
     -- 1 回ごとに報告書を記録する前の複製から複製し直す（確定するたびに報告書が記録され、帳簿が大きくなるため）
     writeIORef keyReads 0
     warmFor "owl report finalize bs" (5 + allowance) renew (run keys finalize)
@@ -281,12 +281,12 @@ warmFor name target prepare action = do
     report name target (median (map fst times))
 
 
-{- | 状態キャッシュ（9.13.1）を消してから一度だけ測る（キャッシュの作り直しを含む）。OS のファイルキャッシュは
+{- | 検証の証明（9.13.1）を消してから一度だけ測る（キャッシュの作り直しを含む）。OS のファイルキャッシュは
 温まったまま、プロセスの起動も含まない。
 -}
-noStateCache :: String -> FilePath -> IO () -> IO ()
-noStateCache name root action = do
-    removeFile (stateCachePath root)
+noAttestations :: String -> FilePath -> IO () -> IO ()
+noAttestations name root action = do
+    removeFile (attestationCachePath root)
     (elapsed, ()) <- timedOnce action
     printf "%-28s %8.2f s\n" name elapsed
 

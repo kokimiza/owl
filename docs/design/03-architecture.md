@@ -141,7 +141,7 @@ src/
     Event.hs                      -- DomainEvent（各コンテキストのイベントの和）
   Infrastructure/
     OpenBook.hs  OpenBook/        -- IO の外殻：帳簿の読込・時計と識別子の供給・確定した Tx の追記・サインイン（10.3）
-    Store/                        -- 保存データへのアクセス（DAO に相当）。Tx・Manifest・Object・StateCache・SearchIndex・Identity ほか、
+    Store/                        -- 保存データへのアクセス（DAO に相当）。Tx・Manifest・Object・AttestationCache・SearchIndex・Identity ほか、
                                   --   保存するものごとに 1 モジュール。Layout はフォルダの配置・ロック・原子的な書込（9.1〜9.6・9.13）
     Codec/                        -- 正規化 JSON の符号化・復号（9.2.3, 9.7）
     Crypto/                       -- AEAD・署名・Envelope・復旧・KeyStore（OS の資格情報ストア）（9.8）
@@ -177,7 +177,7 @@ NFR-MNT-006 に従い、以下に限定する。Haskell 側はネットワーク
 | --- | --- | --- |
 | base, containers, text, time, bytestring | 基本型 | 全層 |
 | uuid-types | UUID の表現と解析 | 全層 |
-| aeson | 正規化 JSON の符号化（9.2.3）・状態キャッシュの直列化（9.13.1） | Infrastructure |
+| aeson | 正規化 JSON の符号化（9.2.3） | Infrastructure |
 | crypton, ram | ハッシュ・AEAD・Ed25519・X25519・HKDF・Argon2（9.8.1）、消去できる鍵の領域（`ScrubbedBytes`） | Infrastructure |
 | hasskey | パスキー（WebAuthn）による利用者の確認 | Infrastructure |
 | entropy | UUIDv7 の乱数部・nonce | Infrastructure |

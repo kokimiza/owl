@@ -161,7 +161,7 @@ unwrapKey private target (WrappedKey ephemeral nonce ciphertext)
 
 
 {- | この端末だけが持つ秘密（自端末の署名鍵の seed）から、用途（@info@）ごとの鍵を導く（HKDF-SHA256）。
-組織で共有する DEK を持つ他の端末には作れない値（状態キャッシュ、9.13.1）を守るのに使う。
+組織で共有する DEK を持つ他の端末には作れない値（検証の証明、9.13.1）を守るのに使う。
 -}
 deriveDeviceKey :: ScrubbedBytes -> ByteString -> ScrubbedBytes
 deriveDeviceKey seed info =

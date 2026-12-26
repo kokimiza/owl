@@ -6,7 +6,7 @@
 作ってよいのは次の二か所だけ（'LayerSpec' で import を確かめる）：
 
 - 'Infrastructure.Store.Object'：署名と正規形を検証した直後
-- 'Infrastructure.Store.StateCache'：この端末だけが持つ鍵で認証した状態キャッシュを読んだとき
+- 'Infrastructure.Store.AttestationCache'：この端末だけが持つ鍵で認証したキャッシュを読んだとき
 
 ほかのモジュールは 'Infrastructure.Store.Object' が公開する抽象の型として受け渡すだけにする。
 -}

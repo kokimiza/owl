@@ -28,7 +28,7 @@ import Infrastructure.Store.Tx.Stored
 
 同じオブジェクトがばらのファイルと Pack の両方にあれば、両方から消す。
 ファイルごとに原子的に置き換え、途中で止まっても宣言は残っているので、次に開いたときに残りを消す。
-値を写した派生データ（状態キャッシュ・検索用 Index）も消す。
+値を写した派生データ（検索用 Index など）も消す。
 -}
 eraseDeclared :: KeyStore -> FilePath -> UUID -> IO (Either StoreError Int)
 eraseDeclared keys root peer = guarded (withLock root peer (eraseDeclaredLocked keys root peer))

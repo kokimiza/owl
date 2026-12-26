@@ -1,30 +1,32 @@
 {- | 正本を一時点の状態として読み、その様子と末端で追記の判断を省く（設計書 9.5.1・9.6.1）と、
-状態キャッシュを使ってよい条件（9.13.1）。
+検証の証明を使ってよい条件（9.13.1）。
 -}
 module Infrastructure.Store.SnapshotSpec (spec) where
 
-import Control.Monad (when)
+import Control.Monad (void, when)
 import Data.ByteArray (ScrubbedBytes)
 import Data.Foldable (for_, toList)
 import Data.IORef (atomicModifyIORef', modifyIORef', newIORef, readIORef)
+import Data.List (isSuffixOf)
+import Data.UUID.Types (UUID)
 import Data.Word (Word64)
 import Test.Hspec
 
+import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
+import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
-import Data.Set qualified as Set
 
 import Domain.Book
 import Domain.Event (DomainEvent)
 import Domain.Shared.Digest (TxDigest, sha256)
 import Domain.Shared.Id (Id (..), Kind (KTx))
-import Infrastructure.Codec (TxBody (..))
-import Infrastructure.Codec.Redactable (newSaltSeed)
+import Infrastructure.Codec.Redactable (newSaltSeed, sealBody)
 import Infrastructure.Crypto.KeyStore (KeySlot (..), KeyStore (..), readKey)
 import Infrastructure.Store.Attestation (Attestation (..))
+import Infrastructure.Store.AttestationCache
 import Infrastructure.Store.Manifest (loadSeen, manifestAnnouncement, saveSeen)
-import Infrastructure.Store.Object (objectPath)
-import Infrastructure.Store.StateCache
+import Infrastructure.Store.Object (decodeObject, encodeObject, objectPath)
 import Infrastructure.Store.Tx
 import Support.Fixtures (expectJust, lastOf)
 import Support.History
@@ -95,33 +97,21 @@ interruptedBy action = do
             }
 
 
--- | この端末だけが持つ状態キャッシュの鍵（自端末の署名鍵から導く）。
+-- | この端末だけが持つ、証明のキャッシュの鍵（自端末の署名鍵から導く）。
 deviceCacheKey :: BookId -> IO ScrubbedBytes
 deviceCacheKey book@(Id repo) =
     readKey testKeys repo testPeer SigningKey >>= \case
-        Right (Just seed) -> pure (stateCacheKey seed book)
+        Right (Just seed) -> pure (attestationCacheKey seed book)
         other -> fail ("no signing key: " <> show other)
 
 
--- | 正本のすべての Tx を覆う、正しい状態キャッシュ（オブジェクトのファイルのハッシュを証明に置く）。
-coveringCache :: FilePath -> StoredBook -> IO StateCache
-coveringCache root stored = do
-    attestations <-
-        traverse
+-- | 正本のすべてのオブジェクトの、今のファイルのハッシュを置いた証明。
+coveringAttestations :: FilePath -> StoredBook -> IO (Map.Map UUID Attestation)
+coveringAttestations root stored =
+    Map.fromList
+        <$> traverse
             (\t -> (stxObject t,) . Attestation . sha256 <$> BS.readFile (objectPath root (stxObject t)))
             (Map.elems (storedTxs stored))
-    pure
-        StateCache {
-            cacheTips =
-                Set.fromList
-                    [ stxDigest t
-                    | t <- Map.elems (storedTxs stored)
-                    , txId (bodyHeader (stxBody t)) `elem` storedTips stored
-                    ]
-            , cacheTxs = Map.keysSet (storedTxs stored)
-            , cacheState = storedState stored
-            , cacheObjects = Map.fromList attestations
-            }
 
 
 bookIdOf :: StoredBook -> IO BookId
@@ -132,10 +122,49 @@ fullState :: FilePath -> IO BookState
 fullState root = storedState <$> (loadBookFull testKeys root testPeer >>= either (fail . show) pure)
 
 
-tipDigest :: StoredBook -> IO TxDigest
-tipDigest stored = do
-    tip <- lastOf "a tip" (storedTips stored)
-    stxDigest <$> expectJust "the tip transaction" (Map.lookup tip (storedTxs stored))
+-- | 最後の Tx のファイルだけを、登録されていない鍵で署名し直したものに差し替えた帳簿。
+data Forged = Forged {
+    forgedBook :: StoredBook
+    , forgedFile :: FilePath
+    , repositoryOf :: UUID
+    }
+
+
+resignedByImpostor :: FilePath -> History -> IO Forged
+resignedByImpostor root h = do
+    ((final, events), tip) <- savedButLast root h
+    known <- loaded root
+    seed <- newSaltSeed
+    (stored, _, _) <-
+        appendKnown testKeys seed root testPeer known [tip] final events [] >>= either (fail . show) pure
+    book@(Id repository) <- bookIdOf stored
+    target <- expectJust "the last transaction" (Map.lookup (txId final) (storedTxs stored))
+    let
+        file = objectPath root (stxObject target)
+        impostor =
+            testKeys {
+                fetchSecret = \name ->
+                    if "/sign" `isSuffixOf` name
+                        then pure (Right (Just (BA.convert (BS.replicate 32 9))))
+                        else fetchSecret testKeys name
+                }
+    (kind, body) <-
+        BS.readFile file
+            >>= decodeObject testKeys testPeer book (Just (stxObject target))
+            >>= either (fail . show) pure
+    -- 同じソルトなので、内容（TxDigest）は変わらず、署名だけが違う
+    resigned <-
+        encodeObject impostor testPeer (stxObject target) book kind (sealBody seed body)
+            >>= either fail pure
+    BS.writeFile file (LBS.toStrict resigned)
+    pure (Forged stored file repository)
+
+
+-- | このファイルを読めないとして拒否した。
+rejects :: FilePath -> Either StoreError a -> Bool
+rejects file = \case
+    Left (Unreadable path _) -> path == file
+    _ -> False
 
 
 spec :: Spec
@@ -229,82 +258,47 @@ spec = parallel $ around withTempDir do
             Map.lookup testPeer seen `shouldBe` Just number
             storedSeen appended `shouldBe` seen
 
-    describe "9.13.1 状態キャッシュを使ってよいのは、この端末の鍵で認証でき、末端の TxDigest が一致するときだけ" $ do
-        it "starts from a cache that matches (so the checks below are not vacuous)" \root -> do
-            h <- closingHistory
-            saveAll root (recordedTxs h)
-            stored <- loaded root
-            book <- bookIdOf stored
-            key <- deviceCacheKey book
-            marked <- coveringCache root stored
-            -- 正しい鍵・末端・証明なら、置いた状態をそのまま起点にする（目印として空の状態を置く）
-            writeStateCache key root marked {cacheState = emptyBookState}
-            storedState <$> loaded root `shouldReturn` emptyBookState
+    describe "9.13.1 検証の証明を使ってよいのは、この端末の鍵で認証でき、ファイルのハッシュが一致するときだけ" $ do
         it
-            "ignores a cache sealed with the shared data key (another device holding the key cannot forge it)"
+            "NFR-SEC-016 ignores attestations sealed with the shared data key (another device holding the key cannot forge them)"
             \root -> do
                 h <- closingHistory
-                saveAll root (recordedTxs h)
-                stored <- loaded root
-                book@(Id repo) <- bookIdOf stored
+                forged <- resignedByImpostor root h
                 dek <-
-                    readKey testKeys repo testPeer (DataKey 1) >>= either (fail . show) (expectJust "the data key")
-                forged <- coveringCache root stored
-                writeStateCache dek root forged {cacheState = emptyBookState}
-                storedState <$> loaded root `shouldReturn` historyState h
-                key <- deviceCacheKey book
-                fmap cacheState <$> readStateCache key root `shouldReturn` Just (historyState h)
-        it "ignores a cache whose tip digest does not match the stored bytes, and rewrites it" \root -> do
-            h <- closingHistory
-            saveAll root (recordedTxs h)
-            stored <- loaded root
-            book <- bookIdOf stored
-            key <- deviceCacheKey book
-            good <- coveringCache root stored
-            writeStateCache
-                key
-                root
-                good {cacheState = emptyBookState, cacheTips = Set.singleton (sha256 "another content")}
-            storedState <$> loaded root `shouldReturn` historyState h
-            digest <- tipDigest stored
-            fmap (\c -> (cacheTips c, cacheState c)) <$> readStateCache key root
-                `shouldReturn` Just (Set.singleton digest, historyState h)
+                    readKey testKeys (repositoryOf forged) testPeer (DataKey 1)
+                        >>= either (fail . show) (expectJust "the data key")
+                coveringAttestations root (forgedBook forged) >>= saveAttestations dek root
+                void <$> loadBook testKeys root testPeer >>= (`shouldSatisfy` rejects (forgedFile forged))
         it "verifies an object whose attestation does not match its file, and replaces the attestation" \root -> do
             h <- closingHistory
             saveAll root (recordedTxs h)
             stored <- loaded root
-            book <- bookIdOf stored
-            key <- deviceCacheKey book
-            good <- coveringCache root stored
-            let
-                wrong = Map.map (const (Attestation (sha256 "other bytes"))) (cacheObjects good)
-            writeStateCache key root good {cacheObjects = wrong}
+            key <- bookIdOf stored >>= deviceCacheKey
+            good <- coveringAttestations root stored
+            Map.size good `shouldBe` Map.size (storedTxs stored)
+            saveAttestations key root (Attestation (sha256 "other bytes") <$ good)
             again <- loaded root
             storedTxs again `shouldBe` storedTxs stored
-            fmap cacheObjects <$> readStateCache key root `shouldReturn` Just (cacheObjects good)
-            storedState <$> loaded root `shouldReturn` historyState h
-            fullState root `shouldReturn` historyState h
+            storedState again `shouldBe` historyState h
+            loadAttestations key root `shouldReturn` good
 
-    describe "9.13.1 owl check は全件を再生し、キャッシュから続けた再生と比べる" $ do
-        it "reports a cache whose state differs from a full replay, and rewrites it from the records" \root -> do
+    describe "9.13.1 12.4 owl check は検証の証明を使わず、全件の署名を検証する" $ do
+        it "NFR-SEC-016 rejects a signature that opening the book trusts through its attestation" \root -> do
+            h <- closingHistory
+            forged <- resignedByImpostor root h
+            -- 証明がなければ拒否する
+            void <$> loadBook testKeys root testPeer >>= (`shouldSatisfy` rejects (forgedFile forged))
+            -- この端末の証明があれば、開くときは署名を確かめ直さない。検査では確かめ直す
+            key <- deviceCacheKey (Id (repositoryOf forged))
+            coveringAttestations root (forgedBook forged) >>= saveAttestations key root
+            storedState <$> loaded root `shouldReturn` historyState h
+            void <$> loadBookFull testKeys root testPeer >>= (`shouldSatisfy` rejects (forgedFile forged))
+        it "replaces the attestations with those it verified itself" \root -> do
             h <- closingHistory
             saveAll root (recordedTxs h)
             stored <- loaded root
-            book <- bookIdOf stored
-            key <- deviceCacheKey book
-            good <- coveringCache root stored
-            writeStateCache key root good {cacheState = emptyBookState}
-            checked <- loadBookFull testKeys root testPeer >>= either (fail . show) pure
-            reportCacheDiffers (storedReport checked) `shouldBe` True
-            storedState checked `shouldBe` historyState h
-            fmap cacheState <$> readStateCache key root `shouldReturn` Just (historyState h)
-        it "does not report a cache that matches the full replay" \root -> do
-            h <- closingHistory
-            saveAll root (recordedTxs h)
-            stored <- loaded root
-            book <- bookIdOf stored
-            key <- deviceCacheKey book
-            readStateCache key root >>= (`shouldSatisfy` (== Just (storedState stored)) . fmap cacheState)
-            checked <- loadBookFull testKeys root testPeer >>= either (fail . show) pure
-            reportCacheDiffers (storedReport checked) `shouldBe` False
-            reportCacheDiffers (storedReport stored) `shouldBe` False
+            key <- bookIdOf stored >>= deviceCacheKey
+            good <- coveringAttestations root stored
+            saveAttestations key root (Attestation (sha256 "other bytes") <$ good)
+            _ <- loadBookFull testKeys root testPeer >>= either (fail . show) pure
+            loadAttestations key root `shouldReturn` good

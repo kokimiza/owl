@@ -11,7 +11,6 @@ module Infrastructure.Store.Tx.Stored
     , storedHistory
     , unreadableHistory
     , pendingErasures
-    , tipDigests
     , challengeValue
     , ancestors
     , descendants
@@ -110,8 +109,6 @@ data LoadReport = LoadReport {
     -- ^ 中断した書込の一時ファイル。Tx としては存在しない
     , reportSeenLost :: Bool
     -- ^ Warning：受け入れた Manifest の番号の記録か、資格情報ストアの控えを読めない（またはどちらもない）ので、巻き戻しを検出できない
-    , reportCacheDiffers :: Bool
-    -- ^ Warning：全件を再生したとき（@owl check@）、状態キャッシュから続けた再生の結果が全件の再生と違った（9.13.1）
     }
     deriving stock (Eq, Show)
 
@@ -141,24 +138,6 @@ pendingErasures b =
         rest = Set.filter (\n -> n >= 0 && n < stxSlots stored) slots `Set.difference` stxErased stored
     , not (Set.null rest)
     ]
-
-
--- | @txs@ のうち、ほかの @txs@ の親でないものの TxDigest（状態キャッシュが覆う Tx の内容に対応する値）。
-tipDigests :: Map (Id 'KTx) StoredTx -> Set (Id 'KTx) -> Set TxDigest
-tipDigests table txs =
-    Set.fromList
-        [ stxDigest stored
-        | t <- Set.toList (txs `Set.difference` parents)
-        , Just stored <- [Map.lookup t table]
-        ]
-    where
-        parents =
-            Set.fromList
-                [ p
-                | t <- Set.toList txs
-                , Just stored <- [Map.lookup t table]
-                , p <- Map.keys (bodyParents (stxBody stored))
-                ]
 
 
 -- | 証拠のダイジェストの対象。証拠のない Tx では使わない値で、証拠と一致することはない。

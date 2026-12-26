@@ -17,9 +17,8 @@
 目録の照合（9.4.2）→ 親の 'TxDigest' の照合 → 線形化 → 再生 → もう一度様子を取り、読む前と同じときだけ結果を採る
 （違えば読み直す。'StoreSnapshot'）。
 
-状態キャッシュ（9.13.1、'Infrastructure.Store.StateCache'）：この端末が検証したオブジェクトは、ファイルのバイト列が
-同じなら署名と正規形の検証を省いて復号だけする。TxDigest は毎回バイト列から計算し、キャッシュの状態は、覆う Tx が
-線形化の接頭辞で、その末端の TxDigest が一致するときだけ続きの再生の起点にする。
+検証の証明（9.13.1、'Infrastructure.Store.AttestationCache'）：この端末が検証したオブジェクトは、ファイルのバイト列が
+同じなら署名と正規形の検証を省いて復号だけする。TxDigest は毎回バイト列から計算し、状態は毎回全件を再生して作る。
 -}
 module Infrastructure.Store.Tx
     ( StoreError (..)

@@ -40,7 +40,7 @@ spec = parallel $ around withTempDir do
             storedState stored `shouldBe` historyState h
             fmap lineageOrder (storedLineage stored) `shouldBe` Just (map fst (historyTxs h))
             fmap isDiverged (storedLineage stored) `shouldBe` Just False
-            storedReport stored `shouldBe` LoadReport [] [] [] Nothing [] False False
+            storedReport stored `shouldBe` LoadReport [] [] [] Nothing [] False
         it
             "9.1.1 9.2.2 writes owl.toml, one envelope per transaction and the device's manifest, and nothing under tx/"
             \root -> do
