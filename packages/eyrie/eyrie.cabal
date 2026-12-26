@@ -34,6 +34,7 @@ library core
         Eyrie.Judge.Boundary
         Eyrie.Judge.Join
         Eyrie.Judge.Judgement
+        Eyrie.Judge.Keys
         Eyrie.Judge.States
     build-depends:
         bytestring,
@@ -66,6 +67,8 @@ test-suite eyrie-test
         ExampleSpec
         HistorySpec
         JudgeSpec
+        KeySpec
+        OneUseSpec
         OrderSpec
         Support
     build-depends:

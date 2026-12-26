@@ -1,0 +1,258 @@
+-- | 書くのに使ってよい鍵（FR-EYR-130・131）。盗まれた端末が鍵を配る時点と、届く順を変えて試す。
+module KeySpec (spec) where
+
+import Control.Monad (foldM)
+import Data.Map.Strict (Map)
+import Data.Set (Set)
+import Test.Hspec
+import Test.QuickCheck
+
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+
+import Definition
+import Eyrie
+import Eyrie.Testing.Bank
+import Eyrie.Testing.Scenario
+import Support
+
+
+a, b, c, r :: Principal
+a = founder origin
+b = deputy origin
+c = clerk origin
+r = reserve origin
+
+
+handing :: Int -> [Principal] -> Control Permission
+handing k = Entrust (sampleKey k) . Set.fromList . map Enrolled
+
+
+-- | その主体が、最後のコミットを書くのに使える鍵の番号。
+usable :: [Written] -> [(Principal, Int)] -> IO [[Int]]
+usable = usableChoosing Map.empty
+
+
+usableChoosing :: Map Principal CommitId -> [Written] -> [(Principal, Int)] -> IO [[Int]]
+usableChoosing choice ws asked = do
+    e <- evaluation <$> receiveChoosing choice ws (founding origin)
+    pure
+        [[k | k <- [0 .. 9], Set.member (sampleKey k) (safeKeys who (sampleId i) e)] | (who, i) <- asked]
+
+
+judged :: [Written] -> [Int] -> IO [Maybe Verdict]
+judged ws is = do
+    e <- evaluation <$> receive ws (founding origin)
+    pure [verdictOf <$> judgementOf e (sampleId i) | i <- is]
+
+
+spec :: Spec
+spec = describe "FR-EYR-131 書くのに使う鍵" do
+    it "is one that was handed to the writer, by the record" $
+        usable [control 1 origin a (handing 1 [a, c])] [(a, 1), (c, 1), (b, 1)]
+            `shouldReturn` [[1], [1], []]
+    it "is lost to everyone when one who holds it is revoked, until a new one is handed out" do
+        let
+            given = control 1 origin a (handing 1 [a, b, c])
+            bare = control 2 (sampleId 1) a (Revoke b)
+            renewed = controls 2 (sampleId 1) a [Revoke b, handing 2 [a, c]]
+        usable [given, bare] [(a, 2), (c, 2)] `shouldReturn` [[], []]
+        usable [given, renewed] [(a, 2), (c, 2)] `shouldReturn` [[2], [2]]
+        -- 失効が並行していても同じ
+        usable [given, control 2 origin a (Revoke b)] [(a, 1), (c, 1)] `shouldReturn` [[], []]
+    it "is never one that the revoked device made, handed out before, beside or after its revocation" do
+        let
+            revoking parent = controls 1 parent a [Revoke b, handing 1 [a, c]]
+            fake i parent = control i parent b (handing 7 [a, c])
+        usable [fake 2 origin, revoking (sampleId 2)] [(a, 1), (c, 1)] `shouldReturn` [[1], [1]]
+        usable [revoking origin, fake 2 origin] [(a, 1), (c, 1)] `shouldReturn` [[1], [1]]
+        usable [fake 2 origin, revoking origin] [(a, 1), (c, 1)] `shouldReturn` [[1], [1]]
+        usable [revoking origin, fake 2 (sampleId 1)] [(a, 1), (c, 1)] `shouldReturn` [[1], [1]]
+    it "is not one that a revoked device made and another device handed on" do
+        let
+            ws = [control 1 origin b (handing 7 [a]), control 2 (sampleId 1) a (handing 7 [c])]
+        usable ws [(c, 2)] `shouldReturn` [[7]]
+        usable (ws <> [control 3 origin a (Revoke b)]) [(a, 2), (c, 2)] `shouldReturn` [[], []]
+    it "is not spoilt by what a revoked device says of it afterwards" do
+        let
+            ws = [controls 1 origin a [Revoke b, handing 1 [a, c]], control 2 origin b (handing 1 [b])]
+        judged ws [2] `shouldReturn` [Just Beyond]
+        usable ws [(a, 1), (c, 1)] `shouldReturn` [[1], [1]]
+    it "FR-EYR-130 is handed on only by one who holds it, and only to those enrolled" do
+        let
+            given = control 1 origin a (handing 1 [a, c])
+        judged
+            [ given
+            , control 2 (sampleId 1) b (handing 1 [b])
+            , control 3 (sampleId 1) a (handing 1 [b])
+            , control 4 (sampleId 1) a (handing 2 [Principal (sampleId 9) 0])
+            , control 5 (sampleId 1) a (Entrust (sampleKey 2) (Set.singleton (EnrolledHere 0)))
+            ]
+            [2, 3, 4, 5]
+            `shouldReturn` [Just Refused, Just In, Just Refused, Just Refused]
+    it "FR-EYR-132 is new after a recovery, and the one given to the spent principal is not used again" do
+        let
+            ws =
+                [ control 1 origin a (handing 1 [a, c, r])
+                , recovery 2 (sampleId 1) r (sampleKey 2) [Revoke b]
+                ]
+            device = Principal (sampleId 2) 1
+        -- 復旧のコミットそのものも、新しい鍵で書ける
+        usable ws [(r, 2), (device, 2), (a, 2), (c, 2)] `shouldReturn` [[2], [2], [], []]
+        usable (take 1 ws) [(a, 1), (c, 1)] `shouldReturn` [[1], [1]]
+    it "FR-EYR-132 is not one from the other side, while a recovery used twice is unsettled" do
+        let
+            mine = recovery 1 origin r (sampleKey 1) []
+            theirs = recovery 2 origin r (sampleKey 2) []
+            -- 盗んだ者の端末が、どちらにも残っている端末に鍵を渡す
+            bait = control 3 (sampleId 2) (Principal (sampleId 2) 1) (handing 2 [a, c])
+            given = control 4 (sampleId 1) (Principal (sampleId 1) 1) (handing 1 [a, c])
+        usable [mine, theirs, bait, given] [(a, 4), (a, 3), (a, 0)] `shouldReturn` [[1], [2], []]
+        usableChoosing (Map.singleton r (sampleId 1)) [mine, theirs, bait, given] [(a, 4)]
+            `shouldReturn` [[1]]
+    it "agrees with the definition written out plainly" $
+        withNumTests 1500 $
+            checkCoverage $
+                forAllShrink (scenario Everything) smaller \s ->
+                    let
+                        e = settled s
+                        expected = fitting (define Map.empty s)
+                        askedOf = [(p, i) | i <- Map.keys (judgements e), p <- everyoneIn s]
+                        found = [safeKeys p i e | (p, i) <- askedOf]
+                    in
+                        cover 15 (not (all Set.null found)) "usable" $
+                            found === [expected p i | (p, i) <- askedOf]
+    it "is never known to a device revoked by what the writer knows" $
+        withNumTests 1500 $
+            checkCoverage $
+                forAll theft \t ->
+                    forAll (shuffled (stolen t)) \arrived ->
+                        let
+                            e = settled arrived
+                            open =
+                                [ (i, k)
+                                | (i, who) <- honestAfter t
+                                , k <- Set.toList (safeKeys who i e)
+                                , Set.member b (Map.findWithDefault Set.empty k (knownBy t))
+                                ]
+                            usableAfter = [() | (i, who) <- honestAfter t, not (Set.null (safeKeys who i e))]
+                        in
+                            cover 40 (not (null usableAfter)) "a key is left to write with"
+                                $ cover 40 (fakes t > 1) "the thief handed out keys"
+                                $ open === []
+
+
+everyoneIn :: Scenario -> [Principal]
+everyoneIn s =
+    [ Principal (identity (footprint w)) at
+    | w <- root s : later s
+    , (at, granted) <- Map.toList (controlsOf (lineage (footprint w)))
+    , case granted of
+        Enrol _ -> True
+        EnrolForOneUse _ -> True
+        _ -> False
+    ]
+
+
+-- | 端末 b が盗まれる履歴。正しい端末は、自分の見ている範囲で使ってよい鍵だけを渡す。
+data Theft = Theft {
+    stolen :: Scenario
+    , knownBy :: Map KeyName (Set Principal)
+    -- ^ その鍵の中身を、本当に知っている者
+    , honestAfter :: [(CommitId, Principal)]
+    -- ^ 失効を知った後に、正しい端末が書いたコミット
+    , fakes :: Int
+    }
+    deriving stock Show
+
+
+theft :: Gen Theft
+theft = do
+    steps <- chooseInt (6, 14)
+    foldM act (Theft (Scenario (founding origin) []) Map.empty [] 0) [1 .. steps]
+    where
+        act t i = do
+            let
+                s = stolen t
+                e = settled s
+                written = Map.keys (judgements e)
+                seenAt parent = settled s {later = [w | w <- later s, Set.member (identity (footprint w)) (upTo s parent)]}
+                revokedAt parent = maybe False (not . isActive b) (authorityOf e parent)
+                fresh = sampleKey (100 + i)
+                putting w known honest faked =
+                    pure
+                        t {
+                            stolen = s {later = later s <> [w]}
+                            , knownBy = Map.unionWith Set.union (knownBy t) known
+                            , honestAfter =
+                                honestAfter t <> [(sampleId i, who) | Just who <- [honest], revokedAt parentOf || revokes w]
+                            , fakes = fakes t + faked
+                            }
+                    where
+                        parentOf = case parentsOf (lineage (footprint w)) of
+                            p : _ -> p
+                            [] -> origin
+            parent <- elements written
+            who <- elements [a, c]
+            to <- Set.fromList <$> sublistOf [a, b, c]
+            let
+                view = seenAt parent
+                gone = revokedAt parent
+                -- 正しい端末は、失効を知っていれば、失効した端末には渡さない
+                fair = if gone then Set.delete b to else to
+                knownTo k = Map.findWithDefault Set.empty k (knownBy t)
+                heldBy p = [k | k <- Set.toList (safeKeys p parent view), Set.member p (knownTo k)]
+                thievesKeys = [k | (k, ps) <- Map.toList (knownBy t), Set.member b ps]
+            frequency $
+                [
+                    ( 3
+                    , putting
+                        (control i parent a (Entrust fresh (Set.map Enrolled fair)))
+                        (Map.singleton fresh (Set.insert a fair))
+                        (Just a)
+                        0
+                    )
+                , (3, putting (entry i parent who [Bill i 10]) Map.empty (Just who) 0)
+                ,
+                    ( 3
+                    , putting
+                        (control i parent b (Entrust fresh (Set.map Enrolled to)))
+                        (Map.singleton fresh (Set.insert b to))
+                        Nothing
+                        1
+                    )
+                ,
+                    ( if gone then 0 else 3
+                    , putting
+                        (controls i parent a [Revoke b, Entrust fresh (Set.fromList [Enrolled a, Enrolled c])])
+                        (Map.singleton fresh (Set.fromList [a, c]))
+                        (Just a)
+                        0
+                    )
+                ]
+                    <> [ ( 4
+                         , do
+                            k <- elements (heldBy a)
+                            putting
+                                (control i parent a (Entrust k (Set.map Enrolled fair)))
+                                (Map.singleton k (Set.insert a fair))
+                                (Just a)
+                                0
+                         )
+                       | not (null (heldBy a))
+                       ]
+                    <> [ ( 2
+                         , do
+                            k <- elements thievesKeys
+                            putting (control i parent b (Entrust k (Set.map Enrolled to))) (Map.singleton k to) Nothing 1
+                         )
+                       | not (null thievesKeys)
+                       ]
+        revokes w = or [True | Revoke _ <- Map.elems (controlsOf (lineage (footprint w)))]
+        upTo s i =
+            Set.insert
+                i
+                ( foldMap
+                    (foldMap (upTo s) . parentsOf . lineage . footprint)
+                    [w | w <- later s, identity (footprint w) == i]
+                )

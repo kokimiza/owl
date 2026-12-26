@@ -19,6 +19,7 @@ import Control.Monad.Trans.State.Strict (StateT, gets)
 import Data.IntMap.Strict (IntMap)
 import Data.IntSet (IntSet)
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
+import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe)
 
 import Data.IntMap.Strict qualified as IntMap
@@ -47,6 +48,8 @@ data Source permission commit state violation m = Source {
     sourceRule :: Rule commit state violation
     , fetch :: CommitId -> m commit
     , source :: History permission
+    , contests :: Map Principal IntSet
+    -- ^ 一度だけ使える主体の、二つ以上ある使用
     }
 
 
@@ -118,5 +121,6 @@ joinedAt from known = joinHeads joining (start (sourceRule from))
                 , resolutionsAt = \n -> IntMap.findWithDefault IntSet.empty n (resolved known)
                 , stateAfter = fmap (fromMaybe (start (sourceRule from))) . stateAt from known
                 , adoptedAt = \n -> any isAdopted (IntMap.lookup n (verdicts known))
+                , rivals = contests from
                 , applying = stepOver from known
                 }

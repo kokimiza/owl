@@ -39,7 +39,7 @@ spec = describe "EI-3 採否と状態" do
         withNumTests 3000 $
             forAllShrink histories smaller \s ->
                 let
-                    expected = define s
+                    expected = define Map.empty s
                     e = settled s
                 in
                     (verdictOf <$> judgements e, adoptedHeads e, agreed e)

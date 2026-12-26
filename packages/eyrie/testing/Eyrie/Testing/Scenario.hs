@@ -16,6 +16,8 @@ module Eyrie.Testing.Scenario
     , deputy
     , clerk
     , approver
+    , reserve
+    , sampleKey
     , founding
     )
 where
@@ -66,14 +68,20 @@ sampleId n =
         (commitId (BS.pack ([fromIntegral (n `div` 256 ^ k) | k <- [7, 6 .. 0 :: Int]] <> replicate 24 0)))
 
 
-founder, deputy, clerk, approver :: CommitId -> Principal
+-- | 試験用の鍵の名前。
+sampleKey :: Int -> KeyName
+sampleKey n = fromMaybe (sampleKey 0) (keyName (BS.pack (fromIntegral n : replicate 15 0)))
+
+
+founder, deputy, clerk, approver, reserve :: CommitId -> Principal
 founder = (`Principal` 0)
 deputy = (`Principal` 1)
 clerk = (`Principal` 2)
 approver = (`Principal` 3)
+reserve = (`Principal` 4)
 
 
--- | 端末三つと利用者一人を登録し、口座 0 に 100、請求 0 に 100 を置く。
+-- | 端末三つと、利用者一人と、一度だけ使える控えの鍵を登録し、口座 0 に 100、請求 0 に 100 を置く。
 founding :: CommitId -> Written
 founding i =
     Written
@@ -90,6 +98,7 @@ founding i =
             [ Enrol (Enrolment (Set.fromList ps) Nothing)
             | ps <- [[Write, Manage], [Write, Manage], [Write], [Approve]]
             ]
+                <> [EnrolForOneUse (Set.fromList [Write, Manage])]
 
 
 data Sketch = Sketch {
@@ -133,9 +142,15 @@ distinctIds n = do
 enrolledBy :: Written -> Map Principal (Set Permission)
 enrolledBy w =
     Map.fromList
-        [ (Principal (identity (footprint w)) at, grants e)
-        | (at, Enrol e) <- Map.toList (controlsOf (lineage (footprint w)))
+        [ (Principal (identity (footprint w)) at, permissions)
+        | (at, c) <- Map.toList (controlsOf (lineage (footprint w)))
+        , Just permissions <- [granted c]
         ]
+    where
+        granted = \case
+            Enrol e -> Just (grants e)
+            EnrolForOneUse permissions -> Just permissions
+            _ -> Nothing
 
 
 record :: Written -> Sketch -> Sketch
@@ -179,7 +194,10 @@ commit leaning sketch i = do
     parent <- frequency [(3, elements tips), (2, elements (order sketch))]
     apart <- antichain sketch tips
     frequency
-        ( [(11, business leaning sketch i parent), (4, administer sketch i parent)]
+        ( [ (11, business leaning sketch i parent)
+          , (4, administer sketch i parent)
+          , (3, recover' sketch i parent)
+          ]
             <> [(4, pure (Written (Footprint i (Merge (Set.fromList apart))) [])) | length apart > 1]
             <> [(3, resolve sketch i apart) | length apart > 1]
         )
@@ -209,7 +227,12 @@ signer sketch parents needed = do
         )
     where
         everyone = Map.unions [ps | p <- parents, Just ps <- [Map.lookup p (principals sketch)]]
-        suited = Map.keys (Map.filter (\ps -> Set.isSubsetOf needed ps && Set.member Write ps) everyone)
+        suited =
+            Map.keys
+                ( Map.filter
+                    (\ps -> Set.isSubsetOf needed ps && Set.member Write ps)
+                    (Map.withoutKeys everyone (reserves sketch parents))
+                )
         users = Map.keys (Map.filter (== Set.singleton Approve) everyone)
 
 
@@ -260,8 +283,48 @@ administer sketch i parent = do
             , (2, pure (Withdraw target (if Set.null ps then Set.singleton Write else ps)))
             , (2, pure (Enrol (Enrolment (Set.insert Write ps) Nothing)))
             , (3, pure (Enrol (Enrolment (Set.insert Write ps) (Just target))))
+            , (1, pure (EnrolForOneUse ps))
+            , (3, Entrust . sampleKey <$> chooseInt (0, 4) <*> recipients)
             ]
     pure (Written (Footprint i (Events parent signed (Map.singleton 0 control))) [Administer])
+    where
+        everyone = foldMap id (Map.lookup parent (principals sketch))
+        recipients = Set.fromList . map Enrolled <$> sublistOf (Map.keys everyone)
+
+
+-- | 一度だけ使える主体。
+reserves :: Sketch -> [CommitId] -> Set Principal
+reserves sketch parents =
+    Set.fromList
+        [ Principal a at
+        | a <- Set.toList (ancestry sketch parents)
+        , Just w <- [Map.lookup a (drawn sketch)]
+        , (at, EnrolForOneUse _) <- Map.toList (controlsOf (lineage (footprint w)))
+        ]
+
+
+-- | 控えの鍵での復旧。使い切ったものを使う・後継を忘れる・ほかの主体にも頼る、も混ぜる。
+recover' :: Sketch -> CommitId -> CommitId -> Gen Written
+recover' sketch i parent = do
+    who <- elements (Set.toList (reserves sketch [parent]))
+    target <- elements (Map.keys everyone)
+    faithful <- frequency [(6, pure True), (1, pure False)]
+    alone <- frequency [(6, pure True), (1, pure False)]
+    key <- sampleKey <$> chooseInt (0, 4)
+    let
+        rights = Set.fromList [Write, Manage]
+        controls =
+            [EnrolForOneUse rights | faithful]
+                <> [ Enrol (Enrolment rights Nothing)
+                   , Revoke target
+                   , Entrust key (Set.fromList (map EnrolledHere [0, 1]))
+                   ]
+        relied = Map.fromList ((who, Set.singleton Manage) : [(target, Set.empty) | not alone])
+    pure
+        ( Written
+            (Footprint i (Events parent (Signed who relied) (Map.fromList (zip [0 ..] controls))))
+            [Administer | _ <- controls]
+        )
     where
         everyone = foldMap id (Map.lookup parent (principals sketch))
 
@@ -270,7 +333,7 @@ resolve :: Sketch -> CommitId -> [CommitId] -> Gen Written
 resolve sketch i apart = do
     signed <- signer sketch apart (Set.singleton Write)
     seeds <- sublistOf (Set.toList (Set.difference inside shared))
-    exact <- frequency [(8, pure True), (1, pure False)]
+    exact <- frequency [(5, pure True), (1, pure False)]
     let
         drops =
             if exact
@@ -327,3 +390,8 @@ renamed f s = Scenario (one (root s)) (map one (later s))
             Enrol e -> Enrol e {succeeds = principal <$> succeeds e}
             Revoke p -> Revoke (principal p)
             Withdraw p ps -> Withdraw (principal p) ps
+            EnrolForOneUse ps -> EnrolForOneUse ps
+            Entrust key to -> Entrust key (Set.map recipient to)
+        recipient = \case
+            Enrolled p -> Enrolled (principal p)
+            EnrolledHere at -> EnrolledHere at

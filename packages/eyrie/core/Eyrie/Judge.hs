@@ -17,6 +17,8 @@ module Eyrie.Judge
     , adoptedHeads
     , setAside
     , authorityOf
+    , contested
+    , safeKeys
     )
 where
 
@@ -42,12 +44,17 @@ import Eyrie.Judge.Authority
 import Eyrie.Judge.Boundary
 import Eyrie.Judge.Join
 import Eyrie.Judge.Judgement
+import Eyrie.Judge.Keys
 import Eyrie.Judge.States
 
 
 -- | 利用側が渡す判断。支配イベントの可否は、状態を見ずに決める（FR-EYR-113）。
 data Rules permission commit state violation = Rules {
     mayControl :: MayControl permission
+    , chosen :: Map Principal CommitId
+    {- ^ 一度だけ使える主体の使用のうち、人が選んだもの。ほかの使用は、届いた順によらず断る（FR-EYR-132）。
+    履歴の中には書けない。盗んだ者にも書けるからである。変えたら、'evaluate' からやり直す
+    -}
     , rule :: Rule commit state violation
     }
 
@@ -55,7 +62,7 @@ data Rules permission commit state violation = Rules {
 data Evaluation permission state violation = Evaluation {
     history :: History permission
     , standing :: Standing permission
-    , boundary :: Boundary
+    , limits :: Limits
     , known :: Verdicts permission violation
     , states :: IntMap state
     , heads :: IntSet
@@ -94,7 +101,7 @@ evaluate rules fetching root = traverse (fmap fst . judgeFrom rules fetching . b
             , Evaluation
                 h
                 noStanding
-                IntMap.empty
+                (Limits IntMap.empty Map.empty)
                 noVerdicts
                 IntMap.empty
                 IntSet.empty
@@ -146,6 +153,19 @@ authorityOf
 authorityOf e = fmap (authorityAt (standing e)) . numberOf (history e)
 
 
+-- | 一度だけ使える主体のうち、並行して二度以上使われたものと、その使用。どれを残すかは人が決め、'chosen' に渡す。
+contested :: Evaluation permission state violation -> Map Principal (Set CommitId)
+contested e = idsOf (history e) <$> rivalUses (standing e)
+
+
+{- | その主体が、そのコミットを書くのに使ってよい鍵（FR-EYR-131）。書こうとするコミットを加えた評価で尋ねる。空なら、
+書かずに断り、新しい鍵を渡すコミットを先に書く。
+-}
+safeKeys
+    :: Ord permission => Principal -> CommitId -> Evaluation permission state violation -> Set KeyName
+safeKeys writer i e = foldMap (safeKeysAt (history e) (standing e) (limits e) writer) (numberOf (history e) i)
+
+
 idsOf :: History permission -> IntSet -> Set CommitId
 idsOf h = Set.fromList . foldMap (toList . idOf h) . IntSet.toList
 
@@ -167,7 +187,7 @@ judgeFrom rules fetching (h, old) = do
         ( Evaluation
             h
             standing'
-            boundary'
+            limits'
             now
             (IntMap.restrictKeys final (IntSet.union tops kept))
             tops
@@ -175,10 +195,11 @@ judgeFrom rules fetching (h, old) = do
         , changedBetween h stale (verdicts (known old)) (verdicts now)
         )
     where
-        from = Source (rule rules) fetching h
-        standing' = extendStanding (mayControl rules) h (standing old)
-        boundary' = judgeBoundary h standing'
-        stale = staleSince h (IntMap.size (verdicts (known old))) (boundary old) boundary'
+        from = Source (rule rules) fetching h (rivalUses standing')
+        standing' = extendStanding (mayControl rules) (chosen rules) h (standing old)
+        limits' = judgeBoundary h standing'
+        boundary' = boundary limits'
+        stale = staleSince h (IntMap.size (verdicts (known old))) (boundary (limits old)) boundary'
         kept = worthKeeping h
         remembered =
             Verdicts

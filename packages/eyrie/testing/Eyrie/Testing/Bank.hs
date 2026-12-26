@@ -76,13 +76,15 @@ data Problem
 
 -- | @Manage@ を持つ著者だけが、自分の持つ権限の範囲で登録できる。
 bank :: Rules Permission [Event] Balances Problem
-bank = Rules {mayControl = permitted, rule = bankRule}
+bank = Rules {mayControl = permitted, chosen = Map.empty, rule = bankRule}
     where
         permitted authority signed control =
             holds (author signed) Manage authority && case control of
                 Enrol enrolment -> all (\p -> p == Approve || holds (author signed) p authority) (grants enrolment)
                 Revoke _ -> True
                 Withdraw _ _ -> True
+                EnrolForOneUse _ -> True
+                Entrust _ _ -> True
 
 
 bankRule :: Rule [Event] Balances Problem

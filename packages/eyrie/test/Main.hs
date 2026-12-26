@@ -6,6 +6,8 @@ import Test.Hspec
 import ExampleSpec qualified
 import HistorySpec qualified
 import JudgeSpec qualified
+import KeySpec qualified
+import OneUseSpec qualified
 import OrderSpec qualified
 
 
@@ -14,4 +16,13 @@ main :: IO ()
 main = do
     hSetEncoding stdout utf8
     hSetEncoding stderr utf8
-    hspec (parallel (HistorySpec.spec *> ExampleSpec.spec *> JudgeSpec.spec *> OrderSpec.spec))
+    hspec
+        ( parallel
+            ( HistorySpec.spec
+                *> ExampleSpec.spec
+                *> OneUseSpec.spec
+                *> KeySpec.spec
+                *> JudgeSpec.spec
+                *> OrderSpec.spec
+            )
+        )

@@ -1,0 +1,79 @@
+-- | 書くのに使ってよい鍵（設計書 3.5、FR-EYR-131）。
+module Eyrie.Judge.Keys (safeKeysAt) where
+
+import Data.Foldable (toList)
+import Data.IntSet (IntSet)
+import Data.Set (Set)
+
+import Data.IntMap.Strict qualified as IntMap
+import Data.IntSet qualified as IntSet
+import Data.Map.Lazy qualified as Lazy
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+
+import Eyrie.Commit
+import Eyrie.History
+import Eyrie.Judge.Authority
+import Eyrie.Judge.Boundary
+
+
+-- | 鍵を持つ者。渡した者と、渡された者。
+data Holders = Holders (Set Principal) (Set Principal)
+
+
+instance Semigroup Holders where
+    Holders g r <> Holders g' r' = Holders (Set.union g g') (Set.union r r')
+
+
+{- | 書く者に渡してあり、持つ者のうちだれも信頼を失っていない鍵。
+
+境界の外の記録は数えない。失効した端末が、後から偽の記録を足して、よい鍵まで使えなくすることを防ぐ。その鍵を別の端末が
+渡し直していれば、裏書きになるので、元の記録は境界の内側に残る。
+-}
+safeKeysAt
+    :: Ord permission
+    => History permission -> Standing permission -> Limits -> Principal -> Number -> Set KeyName
+safeKeysAt history standing limits writer here = Map.keysSet (Map.filter isSafe handed)
+    where
+        handed =
+            Map.fromListWith
+                (<>)
+                [ (key, Holders (Set.singleton (author signed)) (Set.map (recipientIn i) recipients))
+                | (n, controls) <-
+                    IntMap.toList (IntMap.withoutKeys (effectiveControls standing) (IntMap.keysSet (boundary limits)))
+                , Just i <- [idOf history n]
+                , Just signed <- [signedBy =<< lineageAt history n]
+                , Entrust key recipients <- Map.elems controls
+                ]
+        isSafe (Holders gave got) =
+            Set.member writer everyone
+                && all (`Map.notMember` distrusted limits) everyone
+                -- 使い切った主体の秘密は、だれが持っているか分からない。渡した側として使ったときは、鍵を受け取っていない
+                && all (`Map.notMember` uses standing) got
+                && all (all (\n -> isWithin history n here) . IntSet.toList . disputedOrigins) everyone
+            where
+                everyone = Set.union gave got
+
+        -- 競合している使用のうち、その主体の登録の元になったもの。どちらを残すか決まるまで、その使用の上でだけ頼る
+        disputedOrigins p = Lazy.findWithDefault IntSet.empty p origins
+        rivals = foldMap id (rivalUses standing)
+        origins =
+            Lazy.fromList
+                [ (p, foldMap (originOf n) (Map.keys (reliance signed)))
+                | not (IntSet.null rivals)
+                , (n, controls) <- IntMap.toList (effectiveControls standing)
+                , Just i <- [idOf history n]
+                , Just commit <- [lineageAt history n]
+                , not (null (parentsOf commit))
+                , signed <- toList (signedBy commit)
+                , p <- [Principal i at | (at, c) <- Map.toList controls, isEnrolment c]
+                ]
+        originOf :: Number -> Principal -> IntSet
+        originOf n p
+            -- 前の使用は祖先にあるので、最も新しいものだけを見ればよい
+            | IntSet.member n rivals = IntSet.singleton n
+            | otherwise = disputedOrigins p
+        isEnrolment = \case
+            Enrol _ -> True
+            EnrolForOneUse _ -> True
+            _ -> False

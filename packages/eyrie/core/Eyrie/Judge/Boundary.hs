@@ -3,7 +3,7 @@
 失効・縮小された主体のコミットは、その失効・縮小の__すべて__の祖先にあるか、別の著者が裏書きしたときだけ受け入れる。
 見るのは、履歴の形と第 1 層の結果だけである。
 -}
-module Eyrie.Judge.Boundary (Boundary, judgeBoundary) where
+module Eyrie.Judge.Boundary (Boundary, Limits (..), judgeBoundary) where
 
 import Data.Foldable (toList)
 import Data.IntMap.Strict (IntMap)
@@ -41,10 +41,21 @@ data Admission permission = Admission {
 type Cuts key = Map key IntSet
 
 
-judgeBoundary :: Ord permission => History permission -> Standing permission -> Boundary
+data Limits = Limits {
+    boundary :: Boundary
+    , distrusted :: Cuts Principal
+    -- ^ 信頼を失った主体。失効したものをすべて含む
+    }
+
+
+noLimits :: Limits
+noLimits = Limits IntMap.empty Map.empty
+
+
+judgeBoundary :: Ord permission => History permission -> Standing permission -> Limits
 judgeBoundary history standing
-    | null revocations && null withdrawals = IntMap.empty
-    | otherwise = foldl' settle IntMap.empty [0 .. size history - 1]
+    | null revocations && null withdrawals = noLimits
+    | otherwise = Limits (foldl' settle IntMap.empty [0 .. size history - 1]) distrusted
     where
         controls =
             [ (n, i, at, control)
@@ -63,18 +74,23 @@ judgeBoundary history standing
                 n
                 (Principal i at)
                 (foldMap reliance (signedBy =<< lineageAt history n))
-                (succeeds enrolment)
-            | (n, i, at, Enrol enrolment) <- controls
+                old
+            | (n, i, at, control) <- controls
+            , Just old <- [enrolling control]
             ]
+        enrolling = \case
+            Enrol enrolment -> Just (succeeds enrolment)
+            EnrolForOneUse _ -> Just Nothing
+            _ -> Nothing
 
         -- 失効・縮小のコミットごとの、自分を含む祖先
         reach =
             Lazy.fromList
                 [(n, ancestors history [n]) | (n, cs) <- IntMap.toList (effectiveControls standing), any cuts cs]
         cuts = \case
-            Enrol _ -> False
             Revoke _ -> True
             Withdraw _ _ -> True
+            _ -> False
         outside c = IntSet.filter (\n -> not (any (IntSet.member c) (Lazy.lookup n reach)))
 
         withdrawnFrom =

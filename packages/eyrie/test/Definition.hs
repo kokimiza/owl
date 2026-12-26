@@ -26,8 +26,9 @@ data Outcome = Outcome {
     , tops :: Set CommitId
     , whole :: Maybe Balances
     -- ^ 合わせた状態。合わなければない
+    , fitting :: Principal -> CommitId -> Set KeyName
+    -- ^ その主体が、そのコミットを書くのに使ってよい鍵
     }
-    deriving stock (Eq, Show)
 
 
 verdictOf :: Judgement Permission Problem -> Verdict
@@ -41,9 +42,10 @@ verdictOf = \case
     Groundless _ -> NoGround
 
 
-define :: Scenario -> Outcome
-define s = Outcome judged heads (either (const Nothing) Just (joined heads Set.empty))
+define :: Map Principal CommitId -> Scenario -> Outcome
+define choice s = Outcome judged heads (either (const Nothing) Just (joined heads Set.empty)) fit
     where
+        origin' = identity (footprint (root s))
         commits = Map.fromList [(identity (footprint w), w) | w <- root s : later s]
         everything = Map.keysSet commits
         line i = maybe (Merge Set.empty) (lineage . footprint) (Map.lookup i commits)
@@ -59,22 +61,53 @@ define s = Outcome judged heads (either (const Nothing) Just (joined heads Set.e
             Merge _ -> True
             commit ->
                 and
-                    [ allowed (before i) p x
+                    [ allowed (before i) p x && Map.lookup p choice `elem` [Nothing, Just i]
                     | Just signed <- [signedBy commit]
                     , (p, xs) <- Map.toList (relied signed)
                     , x <- Nothing : map Just (Set.toList xs)
                     ]
                     && and
-                        [ allowed (before i) (author signed) (Just Manage) && grantable (before i) (author signed) c
+                        [ allowed (before i) (author signed) (Just Manage) && grantable i (author signed) c
                         | Just signed <- [signedBy commit]
                         , c <- Map.elems (controlsOf commit)
                         ]
-        grantable seen who = \case
-            Enrol e ->
-                all (\x -> x == Approve || allowed seen who (Just x)) (grants e)
-                    && all (\p -> isJust (enrolment seen p)) (succeeds e)
-            Revoke p -> isJust (enrolment seen p)
-            Withdraw p _ -> isJust (enrolment seen p)
+                    && and
+                        [ Map.keys (relied signed) == [p]
+                            && length [() | EnrolForOneUse _ <- Map.elems (controlsOf commit)] == 1
+                        | Just signed <- [signedBy commit]
+                        , p <- Map.keys (relied signed)
+                        , once (before i) p
+                        ]
+        grantable i who c = granting (before i)
+            where
+                granting seen = case c of
+                    Enrol e ->
+                        all (\x -> x == Approve || allowed seen who (Just x)) (grants e)
+                            && all (\p -> isJust (enrolment seen p) && not (once seen p)) (succeeds e)
+                    EnrolForOneUse _ -> once seen who
+                    Revoke p -> isJust (enrolment seen p) && not (once seen p)
+                    Withdraw p _ -> isJust (enrolment seen p) && not (once seen p)
+                    Entrust k to ->
+                        all (isRecipient seen) to
+                            && (Set.null (holdersIn seen k) || Set.member who (holdersIn seen k))
+                isRecipient seen = \case
+                    Enrolled p -> isJust (enrolment seen p)
+                    EnrolledHere at -> case Map.lookup at (controlsOf (line i)) of
+                        Just (Enrol _) -> True
+                        Just (EnrolForOneUse _) -> True
+                        _ -> False
+        once seen p = Set.member p (Set.fromList [Principal i at | (i, at, EnrolForOneUse _) <- effectsIn seen])
+        holdersIn seen k =
+            Set.fromList
+                [ p
+                | (i, _, Entrust k' to) <- effectsIn seen
+                , k' == k
+                , p <- giverOf i <> map (recipient i) (Set.toList to)
+                ]
+        giverOf i = maybe [] (pure . author) (signedBy (line i))
+        recipient i = \case
+            Enrolled p -> p
+            EnrolledHere at -> Principal i at
         relied signed = Map.insertWith Set.union (author signed) Set.empty (relies signed)
         effects = effectsIn everything
         effectsIn seen =
@@ -83,14 +116,31 @@ define s = Outcome judged heads (either (const Nothing) Just (joined heads Set.e
             , (at, c) <- Map.toList (controlsOf (line i))
             , Map.lookup i lawful == Just True
             ]
-        enrolment seen p = Map.lookup p (Map.fromList [(Principal i at, e) | (i, at, Enrol e) <- effectsIn seen])
+        enrolment seen p =
+            Map.lookup
+                p
+                (Map.fromList [(Principal i at, e) | (i, at, c) <- effectsIn seen, Just e <- [enrolling c]])
+        enrolling = \case
+            Enrol e -> Just e
+            EnrolForOneUse ps -> Just (Enrolment ps Nothing)
+            _ -> Nothing
+        usesIn seen p =
+            [ i
+            | i <- Set.toList seen
+            , i /= origin'
+            , Map.lookup i lawful == Just True
+            , Just signed <- [signedBy (line i)]
+            , Map.member p (relied signed)
+            , once (before i) p
+            ]
         allowed seen p permission =
             any (\e -> all (`Set.member` grants e) permission) (enrolment seen p)
                 && null [() | (_, _, Revoke q) <- effectsIn seen, q == p]
+                && null (usesIn seen p)
                 && null [() | (_, _, Withdraw q xs) <- effectsIn seen, q == p, Just x <- [permission], Set.member x xs]
 
         -- 第 2 層
-        enrolments = [(i, Principal i at, e) | (i, at, Enrol e) <- effects]
+        enrolments = [(i, Principal i at, e) | (i, at, c) <- effects, Just e <- [enrolling c]]
         outside i = Set.filter (\r -> Set.notMember i (ancestorsOf r))
         narrowed = grow
             ( Map.fromListWith
@@ -157,6 +207,35 @@ define s = Outcome judged heads (either (const Nothing) Just (joined heads Set.e
                             cut = Set.unions [c | x <- Set.toList xs, Just c <- [Map.lookup (p, x) narrowed]]
                         ]
 
+        -- 書くのに使ってよい鍵
+        fit writer here = Set.filter isFit (Set.fromList [k | (_, _, Entrust k _) <- effects])
+            where
+                isFit k =
+                    Set.member writer (Set.fromList (map fst (people k)))
+                        && and
+                            [ not (Map.member p banned)
+                                && (isGiver || null (usesIn everything p))
+                                && all (`Set.member` ancestorsOf here) (disputed p)
+                            | (p, isGiver) <- people k
+                            ]
+                people k =
+                    concat
+                        [ [(p, True) | p <- giverOf i] <> [(recipient i p, False) | p <- Set.toList to]
+                        | (i, _, Entrust k' to) <- effects
+                        , k' == k
+                        , within i
+                        ]
+        -- 登録をさかのぼって当たる、競合している使用
+        disputed p =
+            concat
+                [ [i | q <- vouchers, length (usesIn everything q) > 1] <> foldMap disputed vouchers
+                | (i, p', _) <- enrolments
+                , p' == p
+                , i /= origin'
+                , let
+                    vouchers = maybe [] (Map.keys . relied) (signedBy (line i))
+                ]
+
         -- 第 3 層
         judged = Map.fromSet (fst . result) everything
         results = Map.fromSet judge everything
@@ -204,6 +283,7 @@ define s = Outcome judged heads (either (const Nothing) Just (joined heads Set.e
             where
                 effectiveAfter r = effective (Set.filter (\q -> q /= r && Set.member r (ancestorsOf q)) here) extra
         joined ns extra
+            | or [length (usesIn here p) > 1 | (_, p, _) <- enrolments] = Left ()
             | or [restsOn m r | r <- Set.toList live, m <- Set.toList here, adopted m, Set.notMember m gone] =
                 Left ()
             | null bases = fold (start bankRule) (ordered here)

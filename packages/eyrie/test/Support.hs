@@ -10,7 +10,11 @@ module Support
     , resolutionOf
     , begun
     , receive
+    , receiveChoosing
+    , recovery
+    , controls
     , settled
+    , settledChoosing
     , continued
     )
 where
@@ -42,10 +46,31 @@ entry i parent who = Written (Footprint (sampleId i) (Events parent (signedAs wh
 
 
 control :: Int -> CommitId -> Principal -> Control Permission -> Written
-control i parent who c =
+control i parent who c = controls i parent who [c]
+
+
+-- | 支配イベントだけのコミット。
+controls :: Int -> CommitId -> Principal -> [Control Permission] -> Written
+controls i parent who cs =
     Written
-        (Footprint (sampleId i) (Events parent (signedAs who [(who, [Manage])]) (Map.singleton 0 c)))
-        [Administer]
+        ( Footprint
+            (sampleId i)
+            (Events parent (signedAs who [(who, [Manage])]) (Map.fromList (zip [0 ..] cs)))
+        )
+        [Administer | _ <- cs]
+
+
+-- | 一度だけ使える主体での復旧：後継（イベント 0）と新しい端末（イベント 1）を登録し、鍵を二つに渡して、残りを行う。
+recovery :: Int -> CommitId -> Principal -> KeyName -> [Control Permission] -> Written
+recovery i parent who key more =
+    controls i parent who $
+        [ EnrolForOneUse rights
+        , Enrol (Enrolment rights Nothing)
+        , Entrust key (Set.fromList [EnrolledHere 0, EnrolledHere 1])
+        ]
+            <> more
+    where
+        rights = Set.fromList [Write, Manage]
 
 
 mergeOf :: Int -> [Int] -> Written
@@ -88,19 +113,31 @@ begun w = either Just (const Nothing) (runIdentity (evaluate bank (reads' (bodie
 
 
 receive :: [Written] -> Written -> IO (Progress Permission Balances Problem)
-receive ws first =
-    evaluate bank fetch (footprint first)
-        >>= either (fail . show) (advance bank fetch (map footprint ws))
+receive = receiveChoosing Map.empty
+
+
+-- | 一度だけ使える主体の使用を、人が選んだ後の計算。
+receiveChoosing
+    :: Map Principal CommitId -> [Written] -> Written -> IO (Progress Permission Balances Problem)
+receiveChoosing choice ws first =
+    evaluate rules fetch (footprint first)
+        >>= either (fail . show) (advance rules fetch (map footprint ws))
     where
+        rules = bank {chosen = choice}
         fetch = reads' (bodiesOf (first : ws))
 
 
 -- | 履歴を一度に渡した結果。
 settled :: Scenario -> Judged
-settled s = case runIdentity (evaluate bank fetch (footprint (root s))) of
+settled = settledChoosing Map.empty
+
+
+settledChoosing :: Map Principal CommitId -> Scenario -> Judged
+settledChoosing choice s = case runIdentity (evaluate rules fetch (footprint (root s))) of
     Left defect -> error ("the root was refused: " <> show defect)
-    Right e -> evaluation (runIdentity (advance bank fetch (map footprint (later s)) e))
+    Right e -> evaluation (runIdentity (advance rules fetch (map footprint (later s)) e))
     where
+        rules = bank {chosen = choice}
         fetch = reads' (bodiesOf (root s : later s))
 
 

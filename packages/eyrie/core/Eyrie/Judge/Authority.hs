@@ -6,9 +6,11 @@ module Eyrie.Judge.Authority
     ( Authority
     , isActive
     , holds
+    , isForOneUse
     , enrolmentOf
     , everyEnrolment
     , activePrincipals
+    , recipientIn
     , MayControl
     , Refusal (..)
     , Standing
@@ -17,16 +19,20 @@ module Eyrie.Judge.Authority
     , refusals
     , authorityAt
     , effectiveControls
+    , uses
+    , rivalUses
     )
 where
 
 import Data.Foldable (toList)
 import Data.IntMap.Strict (IntMap)
+import Data.IntSet (IntSet)
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
 import Data.Map.Strict (Map)
 import Data.Set (Set)
 
 import Data.IntMap.Strict qualified as IntMap
+import Data.IntSet qualified as IntSet
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
@@ -34,11 +40,16 @@ import Eyrie.Commit
 import Eyrie.History
 
 
--- | 有効な登録・失効・縮小の三つの集合。合わせるのは集合の和なので、順にも重なりにもよらない。
+-- | 有効な支配イベントの集合。合わせるのは集合の和なので、順にも重なりにもよらない。
 data Authority permission = Authority {
     enrolled :: Map Principal (Enrolment permission)
     , revoked :: Set Principal
     , withdrawn :: Map Principal (Set permission)
+    , forOneUse :: Set Principal
+    -- ^ 登録のうち、一度だけ使えるもの
+    , spent :: Set Principal
+    , holders :: Map KeyName (Set Principal)
+    -- ^ 鍵を渡した者と、渡された者
     }
     deriving stock (Eq, Show)
 
@@ -49,19 +60,30 @@ instance Ord permission => Semigroup (Authority permission) where
             (Map.union (enrolled a) (enrolled b))
             (Set.union (revoked a) (revoked b))
             (Map.unionWith Set.union (withdrawn a) (withdrawn b))
+            (Set.union (forOneUse a) (forOneUse b))
+            (Set.union (spent a) (spent b))
+            (Map.unionWith Set.union (holders a) (holders b))
 
 
 instance Ord permission => Monoid (Authority permission) where
-    mempty = Authority Map.empty Set.empty Map.empty
+    mempty = Authority Map.empty Set.empty Map.empty Set.empty Set.empty Map.empty
 
 
 enrolmentOf :: Principal -> Authority permission -> Maybe (Enrolment permission)
 enrolmentOf p = Map.lookup p . enrolled
 
 
--- | 登録があり、失効していない。
+-- | 登録があり、失効も、使い切りもしていない。
 isActive :: Principal -> Authority permission -> Bool
-isActive p authority = Map.member p (enrolled authority) && Set.notMember p (revoked authority)
+isActive p authority =
+    Map.member p (enrolled authority)
+        && Set.notMember p (revoked authority)
+        && Set.notMember p (spent authority)
+
+
+-- | 一度だけ使える主体か。使い切ったものも含む。
+isForOneUse :: Principal -> Authority permission -> Bool
+isForOneUse p = Set.member p . forOneUse
 
 
 -- | 登録があり、失効しておらず、その権限を与えられていて、取り上げられていない。
@@ -80,7 +102,9 @@ everyEnrolment = enrolled
 -- | 有効な主体と、いま持っている権限。取り上げられたものは除く。
 activePrincipals :: Ord permission => Authority permission -> Map Principal (Set permission)
 activePrincipals authority =
-    Map.mapWithKey remaining (Map.withoutKeys (enrolled authority) (revoked authority))
+    Map.mapWithKey
+        remaining
+        (Map.withoutKeys (enrolled authority) (Set.union (revoked authority) (spent authority)))
     where
         remaining p e = Set.difference (grants e) (Map.findWithDefault Set.empty p (withdrawn authority))
 
@@ -95,6 +119,12 @@ data Refusal permission
     | Lacks Principal (Set permission)
     | -- | イベントの番号
       ControlRefused Int
+    | -- | 一度だけ使える主体と一緒に、ほかの主体に頼っている
+      NotAlone Principal
+    | -- | 一度だけ使える主体の後継を、ちょうど一つ登録していない
+      NeedsSuccessor Principal
+    | -- | この主体の使用として、別のコミットを選んである
+      NotChosen Principal CommitId
     deriving stock (Eq, Show)
 
 
@@ -103,11 +133,18 @@ data Standing permission = Standing {
     , refusals :: IntMap (NonEmpty (Refusal permission))
     , effectiveControls :: IntMap (Map Int (Control permission))
     -- ^ 有効な支配イベント。境界の外になっても効き続ける
+    , uses :: Map Principal IntSet
+    -- ^ 一度だけ使える主体を、使ったコミット
     }
 
 
 noStanding :: Standing permission
-noStanding = Standing IntMap.empty IntMap.empty IntMap.empty
+noStanding = Standing IntMap.empty IntMap.empty IntMap.empty Map.empty
+
+
+-- | 二度以上使われた主体と、その使用。使ったことを知る者は使えないので、どの二つも並行している。
+rivalUses :: Standing permission -> Map Principal IntSet
+rivalUses = Map.filter ((> 1) . IntSet.size) . uses
 
 
 -- | そのコミットまでの権限の状態。
@@ -118,8 +155,12 @@ authorityAt standing n = IntMap.findWithDefault mempty n (authorities standing)
 -- | まだ見ていないコミットの分だけ進める。
 extendStanding
     :: Ord permission
-    => MayControl permission -> History permission -> Standing permission -> Standing permission
-extendStanding mayControl history standing =
+    => MayControl permission
+    -> Map Principal CommitId
+    -> History permission
+    -> Standing permission
+    -> Standing permission
+extendStanding mayControl chosen history standing =
     foldl' admit standing [IntMap.size (authorities standing) .. size history - 1]
     where
         admit s n = case (,) <$> idOf history n <*> lineageAt history n of
@@ -130,9 +171,16 @@ extendStanding mayControl history standing =
                         [] -> mempty
                         p : ps -> foldl' (\a q -> merged a (authorityAt s q)) (authorityAt s p) ps
                     controls = controlsOf commit
-                    after = foldl' (<>) before (Map.mapWithKey (effectOf . Principal i) controls)
+                    spending = usedBy before commit
+                    after =
+                        foldl'
+                            (<>)
+                            before
+                            ( mempty {spent = spending}
+                                : [effectOf i (author <$> signedBy commit) at control | (at, control) <- Map.toList controls]
+                            )
                 in
-                    case nonEmpty (refusalsOf before commit) of
+                    case nonEmpty (refusalsOf i before commit) of
                         Just reasons ->
                             s {
                                 authorities = IntMap.insert n before (authorities s)
@@ -144,32 +192,75 @@ extendStanding mayControl history standing =
                                 s {
                                     authorities = IntMap.insert n after (authorities s)
                                     , effectiveControls = IntMap.insert n controls (effectiveControls s)
+                                    , uses =
+                                        Map.unionWith IntSet.union (uses s) (Map.fromSet (const (IntSet.singleton n)) spending)
                                     }
         -- 違いがなければ元の値を使い回す
         merged a b = if a == b then a else a <> b
-        refusalsOf before = \case
+        usedBy before commit =
+            Set.filter (`isForOneUse` before) (foldMap (Map.keysSet . reliance) (signedBy commit))
+        refusalsOf i before = \case
             Root _ _ -> []
-            commit -> foldMap (refused before commit) (toList (signedBy commit))
-        refused before commit signed =
+            commit -> foldMap (refused i before commit) (toList (signedBy commit))
+        refused i before commit signed =
             foldMap (uncurry (lacking before)) (Map.toList (reliance signed))
+                <> foldMap (misused i commit signed) (Set.toList (usedBy before commit))
                 <> [ ControlRefused at
                    | (at, control) <- Map.toList (controlsOf commit)
-                   , not (known before control && mayControl before signed control)
+                   , not (known i before commit signed control && mayControl before signed control)
                    ]
+        -- 頼る相手を一つに限るのは、一緒に頼った主体の失効が、後継まで及ばないようにするため
+        misused i commit signed p =
+            [NotAlone p | Map.size (reliance signed) > 1]
+                <> [NeedsSuccessor p | length [() | EnrolForOneUse _ <- Map.elems (controlsOf commit)] /= 1]
+                <> [NotChosen p other | Just other <- [Map.lookup p chosen], other /= i]
         lacking before p needed
             | not (isActive p before) = [NotActive p]
             | Set.null missing = []
             | otherwise = [Lacks p missing]
             where
                 missing = Set.filter (\permission -> not (holds p permission before)) needed
-        known before = \case
-            Enrol enrolment -> all (`Map.member` enrolled before) (succeeds enrolment)
-            Revoke p -> Map.member p (enrolled before)
-            Withdraw p _ -> Map.member p (enrolled before)
+        known i before commit signed = \case
+            Enrol enrolment -> all isOrdinary (succeeds enrolment)
+            EnrolForOneUse _ -> isForOneUse (author signed) before
+            Revoke p -> isOrdinary p
+            Withdraw p _ -> isOrdinary p
+            Entrust key recipients ->
+                all
+                    (`Map.member` enrolled (before <> foldMap enrolling (Map.toList (controlsOf commit))))
+                    (recipientIn i `Set.map` recipients)
+                    && all (Set.member (author signed)) (Map.lookup key (holders before))
+            where
+                -- 一度だけ使える主体は、使うほかに終わらせる方法がない。盗まれた端末に止められると、復旧できなくなる
+                isOrdinary p = Map.member p (enrolled before) && not (isForOneUse p before)
+                enrolling (at, c) = case c of
+                    Enrol _ -> effectOf i Nothing at c
+                    EnrolForOneUse _ -> effectOf i Nothing at c
+                    _ -> mempty
 
 
-effectOf :: Ord permission => Principal -> Control permission -> Authority permission
-effectOf self = \case
+effectOf
+    :: Ord permission => CommitId -> Maybe Principal -> Int -> Control permission -> Authority permission
+effectOf i giver at = \case
     Enrol enrolment -> mempty {enrolled = Map.singleton self enrolment}
+    EnrolForOneUse permissions ->
+        mempty {
+            enrolled = Map.singleton self (Enrolment permissions Nothing)
+            , forOneUse = Set.singleton self
+            }
     Revoke p -> mempty {revoked = Set.singleton p}
     Withdraw p permissions -> mempty {withdrawn = Map.singleton p permissions}
+    Entrust key recipients ->
+        mempty {
+            holders =
+                Map.singleton key (Set.union (foldMap Set.singleton giver) (Set.map (recipientIn i) recipients))
+            }
+    where
+        self = Principal i at
+
+
+-- | 渡した相手を、登録の位置に直す。
+recipientIn :: CommitId -> Recipient -> Principal
+recipientIn i = \case
+    Enrolled p -> p
+    EnrolledHere at -> Principal i at

@@ -14,6 +14,7 @@ import Data.Foldable (toList)
 import Data.IntSet (IntSet)
 import Data.List (sort, sortOn)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Map.Strict (Map)
 import Data.Maybe (isJust)
 import Data.Set (Set)
 
@@ -37,6 +38,8 @@ data Joining permission violation state m = Joining {
     , stateAfter :: Number -> m state
     -- ^ 採用されたコミットまでの状態
     , adoptedAt :: Number -> Bool
+    , rivals :: Map Principal IntSet
+    -- ^ 一度だけ使える主体の、二つ以上ある使用
     , applying :: state -> Number -> m (Either violation state)
     -- ^ 採用されたコミットのイベントを当てる。イベントのないコミットと、除外されたコミットは何もしない
     }
@@ -55,16 +58,25 @@ joinHeads
     -> NonEmpty Number
     -> m (Either (Clash violation) state)
 joinHeads env initial extra heads
+    | twice : _ <- usedTwice = pure (Left twice)
     | clash : _ <- sort [if both then Left (min m r, max m r) else Right (m, r) | (m, r, both) <- found] =
         pure (Left (either (uncurry Disagree) (uncurry BuiltOnDropped) clash))
     | otherwise = case filter keepsBase (sortOn (idOf history) (toList heads)) of
-        [] -> replay Nothing (pure initial) (ancestors history (toList heads))
+        [] -> replay Nothing (pure initial) within
         base : others -> do
             result <- from base
             foldM (\r h -> either (pure . Left) (const ((r <*) <$> from h)) r) result others
     where
         history = joiningHistory env
-        found = contradictions env (IntSet.difference (ancestors history (toList heads)) dropped) effective
+        within = ancestors history (toList heads)
+        -- 解決で外しても、使ったことは消えない。どちらを残すかは、履歴の外で選ぶ
+        usedTwice =
+            [ UsedTwice p x y
+            | (p, together) <- Map.toList (rivals env)
+            , x : y : _ <-
+                [sort (foldMap (toList . idOf history) (IntSet.toList (IntSet.intersection together within)))]
+            ]
+        found = contradictions env (IntSet.difference within dropped) effective
         resolutions = foldMap (resolutionsAt env) heads
         (effective, dropped) = droppedBy history extra resolutions
         -- 外すものが、その先端だけのときと変わらなければ、先端の状態から続けられる

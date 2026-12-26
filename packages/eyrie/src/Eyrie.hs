@@ -5,7 +5,11 @@ module Eyrie
     , commitId
     , commitIdBytes
     , Principal (..)
+    , KeyName
+    , keyName
+    , keyNameBytes
     , Enrolment (..)
+    , Recipient (..)
     , Control (..)
     , Signed (..)
     , Lineage (..)
@@ -26,6 +30,7 @@ module Eyrie
     , MayControl
     , Authority
     , isActive
+    , isForOneUse
     , holds
     , enrolmentOf
     , everyEnrolment
@@ -49,6 +54,8 @@ module Eyrie
     , adoptedHeads
     , setAside
     , authorityOf
+    , contested
+    , safeKeys
     )
 where
 

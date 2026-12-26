@@ -112,7 +112,14 @@ place footprint parents (History es ns)
         entry = Entry (identity footprint) (lineage footprint) parents announced
         own =
             Set.fromList
-                [Principal (identity footprint) at | (at, Enrol _) <- Map.toList (controlsOf (lineage footprint))]
+                [ Principal (identity footprint) at
+                | (at, c) <- Map.toList (controlsOf (lineage footprint))
+                , isEnrolment c
+                ]
+        isEnrolment = \case
+            Enrol _ -> True
+            EnrolForOneUse _ -> True
+            _ -> False
         announced = Set.unions (own : [entryAnnounced e | p <- parents, Just e <- [IntMap.lookup p es]])
 
 

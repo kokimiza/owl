@@ -98,7 +98,7 @@ personRights = \case
 
 
 rules :: Rules Right' (Footprint Right') () ()
-rules = Rules permits (Rule () (\_ _ () -> Right ()))
+rules = Rules permits Map.empty (Rule () (\_ _ () -> Right ()))
 
 
 -- | 誰が誰を登録・失効・縮小してよいか。
@@ -110,6 +110,9 @@ permits authority signed = \case
         Just old -> sameLabel e old && any (mayStop unheld . labelOf . grants) (enrolmentOf old authority)
     Revoke p -> any (mayStop p . labelOf . grants) (enrolmentOf p authority)
     Withdraw p _ -> any (mayStop p . labelOf . grants) (enrolmentOf p authority)
+    -- 今の OWL には、一度だけ使える主体も、鍵を渡した記録もない
+    EnrolForOneUse _ -> False
+    Entrust _ _ -> False
     where
         live = activePrincipals authority
         unheld = Principal (commitOf 0) (-1)

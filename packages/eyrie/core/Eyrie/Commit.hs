@@ -4,7 +4,11 @@ module Eyrie.Commit
     , commitId
     , commitIdBytes
     , Principal (..)
+    , KeyName
+    , keyName
+    , keyNameBytes
     , Enrolment (..)
+    , Recipient (..)
     , Control (..)
     , Signed (..)
     , Lineage (..)
@@ -57,6 +61,26 @@ data Principal = Principal {
     deriving stock (Eq, Ord, Show)
 
 
+-- | 記録の鍵の名前。鍵の中身から計算した 16 バイト（設計書 2.2）。番号と違い、別の鍵が同じ名前になることはない。
+newtype KeyName = KeyName ShortByteString
+    deriving newtype (Eq, Ord)
+
+
+instance Show KeyName where
+    show = LBS8.unpack . Builder.toLazyByteString . Builder.byteStringHex . keyNameBytes
+
+
+-- | 長さが 16 バイトでなければ作らない。
+keyName :: ByteString -> Maybe KeyName
+keyName bytes
+    | BS.length bytes == 16 = Just (KeyName (SBS.toShort bytes))
+    | otherwise = Nothing
+
+
+keyNameBytes :: KeyName -> ByteString
+keyNameBytes (KeyName bytes) = SBS.fromShort bytes
+
+
 data Enrolment permission = Enrolment {
     grants :: Set permission
     , succeeds :: Maybe Principal
@@ -65,11 +89,22 @@ data Enrolment permission = Enrolment {
     deriving stock (Eq, Ord, Show)
 
 
+-- | 鍵を渡した相手。コミットは自分の識別子を本文に書けないので、同じコミットで登録したものはイベントの番号で指す。
+data Recipient
+    = Enrolled Principal
+    | EnrolledHere Int
+    deriving stock (Eq, Ord, Show)
+
+
 -- | ほかのコミットの採否を変えるイベント。権限を足すものはない（足すときは、引き継ぐ登録をする）。
 data Control permission
     = Enrol (Enrolment permission)
+    | -- | 一度だけ使える主体。使うコミットは、必ず後継を一つ登録する（FR-EYR-132）
+      EnrolForOneUse (Set permission)
     | Revoke Principal
     | Withdraw Principal (Set permission)
+    | -- | 記録の鍵を渡した（FR-EYR-130）
+      Entrust KeyName (Set Recipient)
     deriving stock (Eq, Ord, Show)
 
 

@@ -71,6 +71,8 @@ data Clash violation
       Disagree CommitId CommitId
     | -- | 前のコミットが、後の解決を知らずに、それが外したコミットの上に書かれている
       BuiltOnDropped CommitId CommitId
+    | -- | 一度だけ使える主体が、並行する二つのコミットで使われている。どちらが本人かは、記録からは決まらない（FR-EYR-132）
+      UsedTwice Principal CommitId CommitId
     deriving stock (Eq, Show)
 
 
