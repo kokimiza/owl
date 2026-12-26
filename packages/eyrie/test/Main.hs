@@ -13,6 +13,7 @@ import KeySpec qualified
 import OneUseSpec qualified
 import OrderSpec qualified
 import TamperSpec qualified
+import VectorSpec qualified
 import WitnessSpec qualified
 
 
@@ -34,5 +35,6 @@ main = do
                 *> CommitFormatSpec.spec
                 *> TamperSpec.spec
                 *> WitnessSpec.spec
+                *> VectorSpec.spec
             )
         )

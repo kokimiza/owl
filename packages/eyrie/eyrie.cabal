@@ -6,6 +6,9 @@ license:       Apache-2.0
 author:        ukihot
 build-type:    Simple
 tested-with:   GHC == 9.14.1
+extra-source-files:
+    vectors/format-1.txt
+    vectors/make.py
 
 common shared
     default-language: GHC2024
@@ -93,6 +96,7 @@ test-suite eyrie-test
         OrderSpec
         Support
         TamperSpec
+        VectorSpec
         WitnessSpec
     build-depends:
         bytestring,
