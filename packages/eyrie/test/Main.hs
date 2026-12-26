@@ -13,6 +13,7 @@ import KeySpec qualified
 import OneUseSpec qualified
 import OrderSpec qualified
 import TamperSpec qualified
+import WitnessSpec qualified
 
 
 -- Windows のコンソール既定の文字コードに依存せず、日本語のテスト名を出力する
@@ -32,5 +33,6 @@ main = do
                 *> EnvelopeSpec.spec
                 *> CommitFormatSpec.spec
                 *> TamperSpec.spec
+                *> WitnessSpec.spec
             )
         )

@@ -40,6 +40,7 @@ library core
         Eyrie.Format.Pack
         Eyrie.Format.Padding
         Eyrie.Format.Signature
+        Eyrie.Format.Witness
         Eyrie.History
         Eyrie.Judge
         Eyrie.Judge.Authority
@@ -92,6 +93,7 @@ test-suite eyrie-test
         OrderSpec
         Support
         TamperSpec
+        WitnessSpec
     build-depends:
         bytestring,
         containers,
