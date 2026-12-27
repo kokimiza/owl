@@ -2151,6 +2151,7 @@ benchmark owl-bench
         Bench.Member
         Bench.Query
         Bench.Screen
+        Bench.Statement
         Support.AppFixtures
         Support.AppFixtures.Asset
         Support.AppFixtures.Book
@@ -2171,6 +2172,8 @@ benchmark owl-bench
         Support.History.Recorder
         Support.Loan
         Support.Rules
+        Support.StatementSteps
+        Support.Stepping
         Support.TaxpayerFixtures
     build-depends:
         owl,

@@ -19,11 +19,13 @@ import Bench.Material (prepareMaterial)
 import Bench.Member (memberBenchmarks)
 import Bench.Query (queryBenchmarks)
 import Bench.Screen (screenBenchmarks)
+import Bench.Statement (statementBenchmarks)
 
 
 main :: IO ()
 main = do
     material <- prepareMaterial
+    statement <- statementBenchmarks
     defaultMain
         ( concat
             [ coreBenchmarks material
@@ -34,5 +36,6 @@ main = do
             , memberBenchmarks
             , managementBenchmarks material
             , screenBenchmarks material
+            , statement
             ]
         )
