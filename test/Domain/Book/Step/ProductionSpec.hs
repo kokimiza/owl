@@ -161,9 +161,9 @@ spec = describe "step for production and royalties" $ do
         it "見積りと報告は統合する" $
             beside [] [estimate 10 100] [report 20 90] `shouldBe` Right Together
 
-        it "同じ識別子の同じ見積り・同じ報告は一つにまとめる" $ do
+        it "同じ識別子の同じ見積りは一つにまとめ、控えのある報告は同じ文でも人が選ぶ" $ do
             beside [] [estimate 10 100] [estimate 10 100] `shouldBe` Right Together
-            beside [] [report 20 90] [report 20 90] `shouldBe` Right Together
+            beside [] [report 20 90] [report 20 90] `shouldBe` Right Chosen
 
         it "同じ契約・同じ期間の違う見積り、違う報告は、人が選ぶ" $ do
             beside [] [estimate 10 100] [estimate 11 200] `shouldBe` Right Chosen

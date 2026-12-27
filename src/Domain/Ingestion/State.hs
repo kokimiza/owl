@@ -22,6 +22,7 @@ module Domain.Ingestion.State
     , IngestionEffect (..)
     , IngestionError (..)
     , applyEvent
+    , adoptWording
     )
 where
 
@@ -209,6 +210,25 @@ applyEvent state event = case event of
             settle
                 (maybe [] (pure . movementOf) (Map.lookup i (recordedRows kept)))
                 kept {recordedRows = Map.adjust f i (recordedRows kept)}
+
+
+{- | 同じ取込を並行して記録した、もう一方の文（原文と摘要など）を示す。読み取った日付・金額と、行の扱いは変えない。
+両方の記録は履歴に残る。
+-}
+adoptWording :: ImportBatch -> [Observation] -> IngestionState -> IngestionState
+adoptWording batch rows state =
+    settle
+        (map movementOf rows)
+        state {
+            batches = Map.insert (importId batch) batch (batches state)
+            , recordedRows = foldl' reworded (recordedRows state) rows
+            }
+    where
+        reworded kept other =
+            Map.adjust
+                (\row -> row {rawCells = other.rawCells, normalizedRow = other.normalizedRow})
+                (observationId other)
+                kept
 
 
 indexed :: Map ObservationId Observation -> Map Movement (Set ObservationId)

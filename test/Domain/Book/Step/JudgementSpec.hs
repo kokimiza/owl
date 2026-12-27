@@ -145,11 +145,11 @@ spec = describe "step for judgements" $ do
             let
                 withdrawal = on proposed [WriteDecision (Decision.WithdrawProposal (mkId 60) why)]
             beside withdrawal withdrawal `shouldBe` Right Together
-        it "takes the same confirmation once, with or without an entry" $ do
+        it "takes the same confirmation once, but asks when a person worded its entry" $ do
             let
                 quiet = WriteDecision (Decision.ConfirmDecision (mkId 62) Nothing)
             beside (on proposed [quiet]) (on proposed [quiet]) `shouldBe` Right Together
-            beside (on proposed [confirm 60 70]) (on proposed [confirm 60 70]) `shouldBe` Right Together
+            beside (on proposed [confirm 60 70]) (on proposed [confirm 60 70]) `shouldBe` Right Chosen
         it "takes a revision or a retraction of the fact beside a decision on it" $
             for_
                 [ Fact.ReviseFact

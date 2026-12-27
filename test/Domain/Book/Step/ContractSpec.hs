@@ -125,10 +125,10 @@ spec = describe "step for contracts" $ do
             RecordPrepayment loan on (Prepayment (pos amount) KeepPayment PayWithPrepayment)
 
     describe "契約の内容と解約" $ do
-        it "asks when one contract is changed in two ways, and takes the same change once" $ do
+        it "asks when one contract is changed on two devices, even with the same names" $ do
             besideContracts [renamed "甲" why] [renamed "乙" why] `shouldBe` Right Chosen
             besideContracts [renamed "甲" why] [renamed "甲" (reason "別の理由")] `shouldBe` Right Chosen
-            besideContracts [renamed "甲" why] [renamed "甲" why] `shouldBe` Right Together
+            besideContracts [renamed "甲" why] [renamed "甲" why] `shouldBe` Right Chosen
         it "takes a change beside a termination, unless the new start is not before the end" $ do
             let
                 later = (contract LeaseContract "事務所") {contractStartsOn = day 2027 6 1}

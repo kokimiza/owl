@@ -16,6 +16,7 @@ module Domain.Asset.Resource
     , estimateDecision
     , estimateEffectiveFrom
     , Disposal (..)
+    , disposalEntry
     , AssetValuation (..)
     , valuationEstimates
     , valuationCost
@@ -105,6 +106,11 @@ estimateEffectiveFrom = (.effectiveFrom)
 
 data Disposal = Disposal Day FactId Decision.DecisionId Journal.EntryId Money Reason
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 処分の仕訳。
+disposalEntry :: Disposal -> Journal.EntryId
+disposalEntry (Disposal _ _ _ entry _ _) = entry
 
 
 data AssetValuation = AssetValuation {

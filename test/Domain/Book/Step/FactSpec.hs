@@ -61,14 +61,14 @@ spec = describe "step for facts" $ do
             `shouldBe` Right Chosen
     it "takes the same change of a fact once" $
         for_
-            [ revise 50 200
-            , retract 50
-            , edit 53 200
+            [ retract 50
             , WriteFact (ConfirmFact (mkId 53))
             , WriteFact (DiscardDraftFact (mkId 53))
             ]
             \change ->
                 beside [change] [change] `shouldBe` Right Together
+    it "asks when a fact is rewritten in the same words on two devices" $
+        for_ [revise 50 200, edit 53 200] \change -> beside [change] [change] `shouldBe` Right Chosen
     it "keeps every revision, with its reason, after a change that knew the last one" $ do
         first' <- expectRight "a revision" (put base (2, [1], on base [revise 50 200]))
         second <- expectRight "a second revision" (put first' (3, [1, 2], on first' [revise 50 300]))

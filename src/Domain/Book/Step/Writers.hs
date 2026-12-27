@@ -19,6 +19,7 @@ module Domain.Book.Step.Writers
     )
 where
 
+import Data.Data (Data)
 import Data.Map.Strict (Map)
 import Data.Maybe (listToMaybe)
 import Data.Set (Set)
@@ -30,7 +31,14 @@ import Domain.AgentActor (AgentEvent (..), AgentId)
 import Domain.Book.Context (Milestone (..))
 import Domain.Book.Step.Cell
 import Domain.Book.Step.CellOf
-import Domain.Clearing (ClearingContent, ClearingEvent (..), clearingContent, replaces)
+import Domain.Book.Step.Wording (Author (..), authorOf)
+import Domain.Clearing
+    ( ClearingContent
+    , ClearingEvent (..)
+    , clearingContent
+    , contentHasMemo
+    , replaces
+    )
 import Domain.Closing (ClosingEvent (..), closeId)
 import Domain.Decision (DecisionEvent (..), DecisionId)
 import Domain.Event (DomainEvent (..))
@@ -46,6 +54,7 @@ import Domain.Preservation
     )
 import Domain.Reconciliation (ReconciliationEvent (..), isSamePair, unitePairs)
 import Domain.Redaction (RedactionEvent (..))
+import Domain.Redaction.Concealment (isSameButForWording, wordingOf)
 import Domain.Storage (LocationId, StorageEvent (..), Verification (..))
 import Domain.Tax (TaxEvent (..))
 import Domain.Tax.Registration (RegistrationCheck (..))
@@ -67,8 +76,8 @@ isKnown :: Eq c => Standpoint c -> c -> Bool
 isKnown at c = c == self at || knows at c
 
 
--- | 書き換えた値。
-data Value = Value DomainEvent (Maybe Companion)
+-- | 書き換えた値と、その文を書いたもの。
+data Value = Value DomainEvent (Maybe Companion) Author
     deriving stock (Eq, Show)
 
 
@@ -78,7 +87,7 @@ data Companion
       ReplacedBy ClearingContent
     | -- | 判断の確定で作った仕訳
       Drafting JournalEntry
-    deriving stock (Eq, Show)
+    deriving stock (Data, Eq, Show)
 
 
 -- | 範囲ごとの、最後の書き換えと、それを書いた者。
@@ -141,17 +150,33 @@ claim at following event kept = case overwritten following event of
         put cell written = noted {cells = Map.insert cell written (cells kept)}
 
 
--- | 同じ書き換えか。照合の組は、根拠が違っても同じ相手なら同じとする（eyrie の設計書 8.4「消込と照合」）。
+{- | 同じ書き換えか（eyrie の設計書 8.4）。
+
+- 照合の組は、根拠が違っても同じ相手なら同じとする。
+- OWL が文を作る記録は、文の違いを見ない。人が文を書く記録は、文があれば、いつも違うものとする。
+-}
 isSameAs :: Value -> Value -> Bool
-isSameAs (Value (ReconciliationEvent (ItemsPaired i a)) _) (Value (ReconciliationEvent (ItemsPaired j b)) _) =
+isSameAs (Value (ReconciliationEvent (ItemsPaired i a)) _ _) (Value (ReconciliationEvent (ItemsPaired j b)) _ _) =
     i == j && isSamePair a b
-isSameAs a b = a == b
+isSameAs (Value a with Owl) (Value b with' Owl) = isSameButForWording a b && isSameButForWording with with'
+isSameAs a b = a == b && not (isWorded a)
 
 
+isWorded :: Value -> Bool
+isWorded (Value event companion _) =
+    not (null (wordingOf event)) || case companion of
+        Just (ReplacedBy content) -> contentHasMemo content
+        Just (Drafting e) -> not (null (wordingOf e))
+        Nothing -> False
+
+
+-- | 一つにまとめた値。文は、当てた順によらないよう、並べて小さい方を残す（"Domain.Book.Step.Wording"）。
 unite :: Value -> Value -> Value
-unite (Value (ReconciliationEvent (ItemsPaired i a)) companion) (Value (ReconciliationEvent (ItemsPaired _ b)) _) =
-    Value (ReconciliationEvent (ItemsPaired i (unitePairs a b))) companion
-unite kept _ = kept
+unite (Value (ReconciliationEvent (ItemsPaired i a)) companion author) (Value (ReconciliationEvent (ItemsPaired _ b)) _ _) =
+    Value (ReconciliationEvent (ItemsPaired i (unitePairs a b))) companion author
+unite a@(Value event with _) b@(Value event' with' _)
+    | wordingOf (event', with') < wordingOf (event, with) = b
+    | otherwise = a
 
 
 noteWriter :: (Foldable t, Ord c, Ord k) => Standpoint c -> t k -> Map k (Set c) -> Map k (Set c)
@@ -263,9 +288,14 @@ milestoneOf = \case
 -- | 前の値を消す書き換えなら、その範囲と値。加えるだけの記録にはない。
 overwritten :: [DomainEvent] -> DomainEvent -> Maybe (Cell, Value)
 overwritten following event = case event of
-    ClearingEvent (ClearingCancelled i _) -> Just (ClearingCell i, Value event (replacementOf i))
-    DecisionEvent (DecisionConfirmed i) -> Just (DecisionCell i, Value event (Drafting <$> entryFrom i following))
-    _ -> (,Value event Nothing) <$> cellOf event
+    ClearingEvent (ClearingCancelled i _) -> Just (ClearingCell i, Value event (replacementOf i) Person)
+    DecisionEvent (DecisionConfirmed i) ->
+        let
+            entry = entryFrom i following
+            author = maybe Person (authorOf following . JournalEvent . JournalDrafted) entry
+        in
+            Just (DecisionCell i, Value event (Drafting <$> entry) author)
+    _ -> (,Value event Nothing (authorOf following event)) <$> cellOf event
     where
         replacementOf i =
             listToMaybe

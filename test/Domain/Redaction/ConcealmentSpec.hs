@@ -19,7 +19,7 @@ data Sample = Sample {
 
 
 spec :: Spec
-spec = describe "isSameButForWording" $ do
+spec = describe "the wording of values that can be erased" $ do
     let
         sample = Sample (Just "甲") ["1", ""] "1101" 100 []
         same = isSameButForWording sample
@@ -38,3 +38,7 @@ spec = describe "isSameButForWording" $ do
         same sample {amount = 101} `shouldBe` False
         isSameButForWording sample {inner = [sample]} sample {inner = [sample {code = "1102"}]}
             `shouldBe` False
+    it "lists what is written in the values that can be erased, in order and at any depth" $ do
+        wordingOf sample `shouldBe` ["甲", "1"]
+        wordingOf sample {memo = Nothing, inner = [sample {memo = Just "乙"}]} `shouldBe` ["1", "乙", "1"]
+        wordingOf sample {memo = Just "", rawCells = []} `shouldBe` []

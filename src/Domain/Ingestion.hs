@@ -65,6 +65,7 @@ module Domain.Ingestion
     , commandOf
     , receiveImport
     , applyEvent
+    , adoptWording
     )
 where
 

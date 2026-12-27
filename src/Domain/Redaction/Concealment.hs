@@ -5,11 +5,12 @@
 -}
 module Domain.Redaction.Concealment
     ( isSameButForWording
+    , wordingOf
     )
 where
 
 import Control.Monad.State.Strict (State, evalState, state)
-import Data.Data (Data, cast, constrFields, gmapM, gmapT, toConstr)
+import Data.Data (Data, cast, constrFields, gmapM, gmapQ, gmapT, toConstr)
 import Data.Maybe (fromMaybe, isJust)
 import Data.Text (Text)
 
@@ -22,6 +23,28 @@ import Domain.Redaction (redactableFields)
 -- | 抹消できる欄の文字列の中身を除けば、同じ値か。
 isSameButForWording :: (Data a, Eq a) => a -> a -> Bool
 isSameButForWording a b = a == b || concealed a == concealed b
+
+
+-- | 抹消できる欄に書いてある文字列（欄の順）。空の文字列は値として数えない。
+wordingOf :: Data a => a -> [Text]
+wordingOf value
+    | isText value = []
+    | otherwise =
+        concat
+            ( zipWith
+                ($)
+                (gmapQ part value)
+                (map (Just . T.pack) (constrFields (toConstr value)) <> repeat Nothing)
+            )
+    where
+        part :: Data d => d -> Maybe Text -> [Text]
+        part inner = \case
+            Just name | Map.member name redactableFields -> written inner
+            _ -> wordingOf inner
+        written :: Data d => d -> [Text]
+        written inner = case cast inner of
+            Just text -> [text | not (T.null text)]
+            Nothing -> concat (gmapQ written inner)
 
 
 -- | 抹消できる欄の文字列を、同じ印に替えた値。空の文字列は値として数えないので、そのまま残す。

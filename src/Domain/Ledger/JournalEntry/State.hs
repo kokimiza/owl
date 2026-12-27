@@ -17,6 +17,7 @@ module Domain.Ledger.JournalEntry.State
     , deriveNetByAccount
     , JournalEvent (..)
     , applyEvent
+    , adoptWording
     , isDistinguished
     , activeAdjustments
     , correctionGroup
@@ -152,6 +153,20 @@ applyEvent ledger@LedgerState {entriesById = m} = \case
             distinctions =
                 foldl' (\ds other -> Map.insert (pairOf i other) reason ds) (distinctions ledger) others
             }
+
+
+{- | 同じ仕訳を並行して記録した、もう一方の文（摘要と明細のメモ）を示す。金額などの内容と、転記・取消の状態は変えない。
+
+両方の記録は履歴に残る。どちらの文を示すかは、届いた順によらずに、呼び出し側が決める。
+-}
+adoptWording :: JournalEntry -> LedgerState -> LedgerState
+adoptWording other ledger = ledger {entriesById = Map.adjust reworded (entryId other) (entriesById ledger)}
+    where
+        reworded e =
+            e {
+                description = description other
+                , lines_ = Map.unionWith (\line theirs -> line {jlMemo = jlMemo theirs}) (lines_ e) (lines_ other)
+                }
 
 
 pairOf :: EntryId -> EntryId -> (EntryId, EntryId)

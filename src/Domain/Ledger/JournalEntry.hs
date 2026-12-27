@@ -101,6 +101,7 @@ module Domain.Ledger.JournalEntry
     , takesBack
     , JournalEvent (..)
     , applyEvent
+    , adoptWording
     , isDistinguished
     )
 where

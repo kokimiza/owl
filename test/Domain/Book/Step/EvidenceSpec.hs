@@ -41,6 +41,8 @@ spec = describe "step for evidence" $ do
         write = map WriteEvidence
         acquire n c = AcquireEvidence (evd n) (input c)
         about = RefFact (mkId 50)
+        unsourced n = AcquireEvidence (evd n) (input 'd') {eiAcquisition = acquired {acquisitionSource = Nothing}}
+        amounts n = (fields n) {dfCounterpartyName = Nothing}
     base <-
         runIO
             ( expectRight
@@ -76,7 +78,9 @@ spec = describe "step for evidence" $ do
         beside [acquire 4 'd'] [acquire 5 'e'] `shouldBe` Right Together
         beside [acquire 4 'd'] [acquire 5 'd'] `shouldBe` Right Chosen
     it "takes the same registration once, and asks when it differs" $ do
-        beside [acquire 4 'd'] [acquire 4 'd'] `shouldBe` Right Together
+        beside [unsourced 4] [unsourced 4] `shouldBe` Right Together
+        -- 取得元は人が書いた文なので、同じ文でも人が選ぶ
+        beside [acquire 4 'd'] [acquire 4 'd'] `shouldBe` Right Chosen
         beside [acquire 4 'd'] [AcquireEvidence (evd 4) (input 'd') {eiKind = Receipt}]
             `shouldBe` Right Chosen
     it "keeps the confirmed fields beside an automatic reading" $ do
@@ -92,11 +96,14 @@ spec = describe "step for evidence" $ do
             )
             \reached ->
                 fmap amountOf reached `shouldBe` Right (Just (ConfirmedValue (yen 100)))
-    it "asks when one document is confirmed with two contents, and takes the same content once" $ do
+    it "asks when one document is confirmed with two contents, and takes the same amounts once" $ do
         beside [ConfirmDocumentFields (evd 1) (fields 100)] [ConfirmDocumentFields (evd 1) (fields 200)]
             `shouldBe` Right Chosen
-        beside [ConfirmDocumentFields (evd 1) (fields 100)] [ConfirmDocumentFields (evd 1) (fields 100)]
+        beside [ConfirmDocumentFields (evd 1) (amounts 100)] [ConfirmDocumentFields (evd 1) (amounts 100)]
             `shouldBe` Right Together
+        -- 取引先名は人が書いた文なので、同じ文でも人が選ぶ
+        beside [ConfirmDocumentFields (evd 1) (fields 100)] [ConfirmDocumentFields (evd 1) (fields 100)]
+            `shouldBe` Right Chosen
         beside [ConfirmDocumentFields (evd 1) (fields 100)] [ConfirmDocumentFields (evd 2) (fields 200)]
             `shouldBe` Right Together
     it "asks when one document is read automatically in two ways" $ do
@@ -106,11 +113,11 @@ spec = describe "step for evidence" $ do
             `shouldBe` Right Together
     it "keeps one history when a third record, knowing one of two equal confirmations, repeats it" $ do
         let
-            x = on linked (write [ConfirmDocumentFields (evd 1) (fields 100)])
+            x = on linked (write [ConfirmDocumentFields (evd 1) (amounts 100)])
         one <- expectRight "a confirmation" (put linked (3, [1, 2], x))
         for_ (ordersOf one [[(4, [1, 2], x), (5, [1, 2, 3], x)], [(5, [1, 2, 3], x), (4, [1, 2], x)]]) \reached ->
             fmap (fmap fieldConfirmations . findEvidence (evd 1) . bookEvidence . judgedBook) reached
-                `shouldBe` Right (Just [fields 100])
+                `shouldBe` Right (Just [amounts 100])
     it "asks when one document is given two counterparties" $ do
         let
             change c = ChangeEvidenceCounterparty (evd 1) (Just c) why

@@ -160,19 +160,19 @@ spec = describe "step for journals" $ do
             both (onDraft [header "甲"]) (onDraft [Journal.DiscardDraft (mkId 1)]) `shouldBe` Right Chosen
             both (onDraft [Journal.Post (mkId 1) []]) (onDraft [Journal.DiscardDraft (mkId 1)])
                 `shouldBe` Right Chosen
-        it "takes the same edit, posting or discarding once" $ do
+        it "takes the same posting or discarding once, but asks about the same edit" $ do
             let
                 same command = both (onDraft [command]) (onDraft [command])
             map same [header "甲", Journal.Post (mkId 1) [], Journal.DiscardDraft (mkId 1)]
-                `shouldBe` replicate 3 (Right Together)
-        it "takes a posting made knowing only one of two equal edits" $ do
+                `shouldBe` [Right Chosen, Right Together, Right Together]
+        it "asks about an equal edit, also when the first one was posted since" $ do
             let
                 edit = onDraft [header "甲"]
                 edited = unwrap (put draft (2, [1], edit))
                 posting = (3, [1, 2], decided edited [journal (Journal.Post (mkId 1) [])])
                 again = (4, [1], edit)
-            results <- traverse (expectRight "an order") (ordersOf edited [[posting, again], [again, posting]])
-            [r == s | (r, s) <- zip results (drop 1 results)] `shouldBe` [True]
+            [() | Right _ <- ordersOf edited [[posting, again], [again, posting]]] `shouldBe` []
+            put edited posting `shouldSatisfy` taken
         it "takes every kind of edit made on one device" $ do
             let
                 extra = diLines sale

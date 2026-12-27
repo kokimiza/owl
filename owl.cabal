@@ -153,10 +153,12 @@ library
         Domain.Book.Reporting
         Domain.Book.State
         Domain.Book.State.Record
+        Domain.Book.State.Wording
         Domain.Book.Settings
         Domain.Book.PlannedCash
         Domain.Book.PolicyReview
         Domain.Book.Step
+        Domain.Book.Step.Wording
         Domain.Book.Step.Writers
         Domain.Book.Step.Report
         Domain.Book.Step.Statement
@@ -1916,6 +1918,7 @@ test-suite owl-test
         Domain.Book.Step.StorageSpec
         Domain.Book.Step.ReportSpec
         Domain.Book.Step.TaxSpec
+        Domain.Book.Step.WordingSpec
         Domain.Book.Step.ReconciliationSpec
         Domain.Ingestion.OverlapSpec
         Support.StatementSteps

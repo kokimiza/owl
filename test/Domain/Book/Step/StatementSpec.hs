@@ -92,6 +92,9 @@ spec = describe "step for statements" $ do
                 withRows (map \r -> r {Row.duplicateCandidate = Just first'}) `shouldSatisfy` refusedOtherwise
                 withRows (map \r -> r {Row.rawCells = take 1 (Row.rawCells r)}) `shouldSatisfy` notAllowed
                 withRows (take 1) `shouldSatisfy` notAllowed
+                -- 一つの取込の中の行は、指紋がどれも違う
+                withRows (\rs -> [r {Row.rowFingerprint = p} | r <- rs, p <- take 1 (map Row.rowFingerprint rs)])
+                    `shouldSatisfy` notAllowed
                 withRows (map \r -> r {Row.sourceRow = Row.sourceRow r + 5}) `shouldSatisfy` notAllowed
                 withBatch (setHeaders ["日付"] batch) `shouldSatisfy` (not . taken)
                 -- 読み方が指さない見出しは記録に残らないので、書き足した記録は断る

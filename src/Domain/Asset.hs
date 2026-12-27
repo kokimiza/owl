@@ -17,6 +17,7 @@ module Domain.Asset
     , estimateEffectiveFrom
     , AssetValuation
     , Disposal
+    , disposalEntry
     , valuationEstimates
     , valuationCost
     , hasPostedDepreciation

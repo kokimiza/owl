@@ -150,7 +150,7 @@ judge at event following judged = case event of
                     again <- first NotAllowed (redecideSamePair (knewCell known) i pair book)
                     unless (again == [event]) (Left (DecidedOtherwise event again))
                     pure (applyEvent book event)
-            _ -> Right book
+            _ -> Right (adoptWording event book)
         pairsOf i =
             maybe
                 []
@@ -190,7 +190,8 @@ reflect
     :: Ord c => Standpoint c -> Judged c -> (DomainEvent, [DomainEvent]) -> Either Refusal (Judged c)
 reflect at judged (event, following) = case claim at following event (judgedWriters judged) of
     Clashes cell -> Left (OverwritesUnknown cell)
-    Repeats kept -> Right judged {judgedWriters = kept}
+    Repeats kept ->
+        Right judged {judgedBook = adoptWording event (judgedBook judged), judgedWriters = kept}
     Writes kept -> Right judged {judgedBook = applyEvent (judgedBook judged) event, judgedWriters = kept}
 
 
@@ -221,6 +222,10 @@ judgeClearing at c judged = case Set.lookupMin (membersAt place groups) of
         unless (isNothing (Clearing.findClearing i clearings)) duplicate
         when
             (maybe True Clearing.isCancelled (Clearing.findClearing present clearings))
+            (Left (OverwritesUnknown (ClearingCell present)))
+        -- メモの文が同じかは分からないので、まとめずに人が選ぶ
+        when
+            (Clearing.contentHasMemo (Clearing.clearingContent c))
             (Left (OverwritesUnknown (ClearingCell present)))
         validateReplaced
         pure joined {judgedBook = uniteClearings present c book}

@@ -47,6 +47,7 @@ module Domain.Clearing.Clearing
     , applyEvent
     , ClearingContent
     , clearingContent
+    , contentHasMemo
     , uniteClearing
     , withoutReplaced
     , namingRepresentatives
@@ -64,6 +65,7 @@ import GHC.Generics (Generic)
 
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
+import Data.Text qualified as T
 
 import Domain.Book.Account (AccountId)
 import Domain.Period.FiscalYear (PeriodId)
@@ -267,8 +269,11 @@ namingRepresentatives state = \case
         representative i = Map.findWithDefault i i (unitedInto state)
 
 
--- | 消込の内容：科目・適用日・充当（順によらない）・メモ・訂正した元の消込。
-type ClearingContent = (AccountId, Day, [(LineId, LineId, Integer)], Maybe Text, Maybe ClearingId)
+{- | 消込の内容：科目・適用日・充当（順によらない）・メモの有無・訂正した元の消込。
+
+メモの文は抹消できるので、同じ内容かどうかを、文では決めない。
+-}
+type ClearingContent = (AccountId, Day, [(LineId, LineId, Integer)], Bool, Maybe ClearingId)
 
 
 clearingContent :: Clearing -> ClearingContent
@@ -276,9 +281,13 @@ clearingContent c =
     ( clearingAccount c
     , appliedOn c
     , sort [(origination a, resolution a, minor (toMoney (allocatedAmount a))) | a <- allocationList c]
-    , memo c
+    , maybe False (not . T.null) (memo c)
     , replaces c
     )
+
+
+contentHasMemo :: ClearingContent -> Bool
+contentHasMemo (_, _, _, hasMemo, _) = hasMemo
 
 
 {- | 並行して記録された、同じ内容の消込を一つにまとめる。どの順で届いても同じになるよう、識別子の小さい方を代表にする。

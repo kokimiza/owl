@@ -67,11 +67,11 @@ spec = describe "step for counterparties, offices and templates" $ do
         plain = entryOf (day 2027 3 1) fees cash 500
 
     describe "counterparties" $ do
-        it "takes the same change, stop or return once, and asks when they differ" $ do
+        it "takes the same stop or return once, and asks about every change, whose names are erasable" $ do
             let
                 rename name r = parties [ChangeCounterparty party (content name) (reason r)]
                 stop r = parties [DeactivateCounterparty party (reason r)]
-            beside (rename "甲" "改名") (rename "甲" "改名") `shouldBe` Right Together
+            beside (rename "甲" "改名") (rename "甲" "改名") `shouldBe` Right Chosen
             beside (rename "甲" "改名") (rename "乙" "改名") `shouldBe` Right Chosen
             beside (rename "甲" "改名") (rename "甲" "誤字") `shouldBe` Right Chosen
             beside (stop "廃業") (stop "廃業") `shouldBe` Right Together

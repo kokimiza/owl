@@ -93,6 +93,7 @@ module Domain.Evidence
     , decide
     , commandOf
     , applyEvent
+    , adoptOriginalName
     )
 where
 

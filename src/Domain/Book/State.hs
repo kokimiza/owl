@@ -45,6 +45,7 @@ module Domain.Book.State
     , entityExists
     , applyEvent
     , uniteClearings
+    , adoptWording
     )
 where
 
@@ -53,6 +54,7 @@ import Data.Maybe (isJust)
 import Data.Map.Strict qualified as Map
 
 import Domain.Book.State.Record
+import Domain.Book.State.Wording
 import Domain.Book.Transaction
 import Domain.Event
 import Domain.Shared.Epoch (Epoch (..))
