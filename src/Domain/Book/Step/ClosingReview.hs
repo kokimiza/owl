@@ -21,6 +21,7 @@ import Domain.Book.Readiness (emptyCheckInputs)
 import Domain.Book.Reporting (readiness)
 import Domain.Book.State
 import Domain.Event
+import Domain.Redaction.Concealment (isSameButForWording)
 import Domain.Shared.Check
 import Domain.Shared.DateRange (rangeEnd, rangeStart)
 import Domain.Shared.Id (LineId (..))
@@ -75,10 +76,12 @@ redecideClosing state close following = case (Closing.closeReports close, basis)
 
 {- | やり直した判断と同じイベントか。報告は金額で比べる。科目の名称や並びは、並行して変わることがあり、
 締めた範囲の金額を変えない。
+
+自由記述は中身を比べない。取消や訂正は元の仕訳の摘要を写すが、書いた後でどちらかの値が抹消されうる。
 -}
 isSameEvent :: DomainEvent -> DomainEvent -> Bool
 isSameEvent (ReportEvent (Report.ReportFinalized a)) (ReportEvent (Report.ReportFinalized b)) = Report.hasSameAmounts a b
-isSameEvent a b = a == b
+isSameEvent a b = isSameButForWording a b
 
 
 {- | 今の状態で検査し直したときの、締めを妨げる結果と、締めた人が見ていない、承認の要る該当事項。

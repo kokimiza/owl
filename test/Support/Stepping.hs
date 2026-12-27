@@ -23,6 +23,7 @@ module Support.Stepping
     , taken
     , notAllowed
     , refusedOtherwise
+    , withWording
     )
 where
 
@@ -41,6 +42,8 @@ import Domain.Management.Tags (emptyLineTags)
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Check (checkId, checkStatus, requiresAcknowledgement)
 import Domain.Shared.Ref (EntityRef (..))
+import Infrastructure.Codec (parseStored, toStored)
+import Infrastructure.Codec.Redactable (replaceSlots)
 import Support.Fixtures
 
 import Domain.Closing qualified as Closing
@@ -235,3 +238,8 @@ taken, notAllowed, refusedOtherwise :: Either Refusal a -> Bool
 taken = either (const False) (const True)
 notAllowed = \case Left (NotAllowed _) -> True; _ -> False
 refusedOtherwise = \case Left (DecidedOtherwise _ _) -> True; _ -> False
+
+
+-- | 抹消できる値をすべて、その文に替えた記録。
+withWording :: Text -> [DomainEvent] -> Either String [DomainEvent]
+withWording text = traverse parseStored . replaceSlots (\_ _ -> text) . map toStored

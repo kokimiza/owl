@@ -13,6 +13,7 @@ import Domain.Book.Step.Management
 import Domain.Event
 import Domain.Ledger.Journal
 import Domain.Management (inheritedTags)
+import Domain.Redaction.Concealment (isSameButForWording)
 
 
 {- | 記録したときの判断をやり直す。まだ対応していない由来なら 'Nothing'。@knew@ は、その範囲の今の値を知っていたか。
@@ -56,11 +57,11 @@ isSameReversal :: BookState -> DomainEvent -> DomainEvent -> Bool
 isSameReversal book (JournalEvent (JournalDrafted again)) (JournalEvent (JournalDrafted recorded))
     | ReversalOf target reason <- origin again
     , Just original <- findEntry target (bookLedger book) =
-        reverseEntry
-            (inheritedTags (bookManagement book) original recorded)
-            (entryId again)
-            (accountingDate again)
-            reason
-            original
-            == Right recorded
+        either (const False) (isSameButForWording recorded) $
+            reverseEntry
+                (inheritedTags (bookManagement book) original recorded)
+                (entryId again)
+                (accountingDate again)
+                reason
+                original
 isSameReversal _ _ _ = False

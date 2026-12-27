@@ -183,7 +183,11 @@ spec = describe "step for journals" $ do
             put draft (2, [1], onDraft edits) `shouldSatisfy` either (const False) (const True)
         it "refuses an edit that changes two things at once, or the origin" $ do
             let
-                twoChanges = foldl' applyEvent (judgedBook draft) (onDraft [header "甲", Journal.RemoveLine (mkId 1) 2])
+                twoChanges =
+                    foldl'
+                        applyEvent
+                        (judgedBook draft)
+                        (onDraft [Journal.EditHeader (mkId 1) (day 2027 1 11) "取引", Journal.RemoveLine (mkId 1) 2])
                 edited =
                     [ JournalEvent (Journal.JournalDraftEdited e)
                     | Just e <- [Journal.findEntry (mkId 1) (bookLedger twoChanges)]

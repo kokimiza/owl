@@ -272,6 +272,7 @@ library
         Domain.Tax.Measures
         Domain.Tax.Registration
         Domain.Redaction
+        Domain.Redaction.Concealment
         Domain.Fact
         Domain.Fact.Content
         Domain.Fact.Entity
@@ -1622,6 +1623,7 @@ test-suite owl-test
         Domain.RoyaltySpec
         Domain.TaxReturnSpec
         Domain.RedactionSpec
+        Domain.Redaction.ConcealmentSpec
         Application.Command.RunSpec
         Application.Command.Closing.ClosePeriodSpec
         Application.Command.Closing.CloseYearSpec

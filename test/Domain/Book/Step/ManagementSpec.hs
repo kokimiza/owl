@@ -179,6 +179,17 @@ spec = describe "step for management accounting" $ do
             tagsOf unknowing `shouldBe` Just [emptyLineTags, emptyLineTags]
             knowing <- expectRight "a reversal" (put assigned (3, [1, 2], decided assigned undo))
             tagsOf knowing `shouldBe` Just [ofShop, emptyLineTags]
+        it "FR-EYR-030 takes that reversal whatever its wording, but not with another entry confirmed" $ do
+            assigned <- expectRight "an assignment" (put base (2, [1], on (assign 1 ofShop "付替え")))
+            let
+                undone = on [WriteJournal (Journal.Reverse accrual (mkId 75) (day 2027 1 31) why)]
+            reworded <- expectRight "other wording" (withWording "別の摘要" undone)
+            reworded `shouldNotBe` undone
+            put assigned (3, [1], reworded) `shouldSatisfy` taken
+            let
+                reversedOnly = take 1 reworded
+                confirmedElsewhere = [JournalEvent (Journal.JournalPosted (mkId 70) Map.empty)]
+            put assigned (3, [1], reversedOnly <> confirmedElsewhere) `shouldSatisfy` refusedOtherwise
         it "J9 refuses a reversal with an assignment the line never had" $ do
             let
                 undone = on [WriteJournal (Journal.Reverse accrual (mkId 75) (day 2027 1 31) why)]
@@ -287,7 +298,7 @@ spec = describe "step for management accounting" $ do
             put base (2, [1], forged (from missing)) `shouldSatisfy` notAllowed
             put base (2, [1], forged swapped) `shouldSatisfy` refusedOtherwise
             put base (2, [1], forged \input -> input {diPostingKey = Nothing}) `shouldSatisfy` refusedOtherwise
-            put base (2, [1], forged \input -> input {diDescription = "別"}) `shouldSatisfy` refusedOtherwise
+            put base (2, [1], forged \input -> input {diDescription = ""}) `shouldSatisfy` (not . taken)
             -- 仕訳辞書を変えた人を知らないときも、貸借の合わない明細は受け取らない
             changed <-
                 expectRight
@@ -303,6 +314,10 @@ spec = describe "step for management accounting" $ do
             put changed (3, [1], broken) `shouldSatisfy` notAllowed
             -- 辞書を止めたことを知っていたなら、辞書からは作れない
             put changed (3, [1, 2], phoned) `shouldSatisfy` notAllowed
+        it "FR-EYR-030 takes an occurrence whatever its wording" $ do
+            reworded <- expectRight "other wording" (withWording "別" (on (draft 71 (day 2027 3 31) [])))
+            reworded `shouldNotBe` on (draft 71 (day 2027 3 31) [])
+            put base (2, [1], reworded) `shouldSatisfy` taken
         it "refuses amounts given twice for a line, even when the template changed unknown to the writer" $ do
             changed <-
                 expectRight
