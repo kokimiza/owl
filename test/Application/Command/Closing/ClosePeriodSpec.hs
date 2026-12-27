@@ -8,14 +8,19 @@ import Data.Text qualified as T
 import Application.Command.Closing.ClosePeriod
 import Application.Command.Env
 import Application.Command.Error (AppError (..))
+import Application.Command.Ingestion.DefineImportProfile (defineImportProfile)
+import Application.Command.Ingestion.ImportStatement (importStatement)
+import Application.Command.Journal.CreateDraftJournal (createDraftJournal)
 import Application.Port.Closing.ClosePeriod
+import Application.Port.Ingestion.DefineImportProfile (DefineImportProfileRequest (..))
 import Application.Port.Resolve.Error (RequestError (..))
 import Application.Port.Resolve.Input (AckRequest (..))
 import Application.Port.Resolve.Reference
 import Domain.Book
 import Domain.Closing (ClosingError (..))
+import Domain.Fact (InitialFactStatus (..))
 import Domain.Period.FiscalYear (PeriodId (..))
-import Domain.Shared.Check (checkId)
+import Domain.Shared.Check (checkFindings, checkId)
 import Support.AppFixtures
 
 import Domain.Closing qualified as Closing
@@ -43,6 +48,21 @@ monthsClosed n = go (1 :: Int) [] =<< bookCreated
 
 spec :: Spec
 spec = describe "closePeriod" $ do
+    it "FR-CLS-002 締めた月の日付の下書き・判断のない事実・未処理の明細は、締めた後も記録でき、帳簿の検証に残りとして挙がる" $ do
+        (s, _) <- monthsClosed 2
+        let
+            found key state = sum [length (checkFindings c) | c <- checkBook emptyCheckInputs state, checkId c == key]
+        map (`found` s) ["CHK-JNL-01", "CHK-DEC-01", "CHK-OBS-01"] `shouldBe` [0, 0, 0]
+        draft <- expectCommitted (createDraftJournal (envOn 30) s draftRequest)
+        found "CHK-JNL-01" (committedState draft) `shouldBe` 1
+        (fact, _) <- recordedFact 30 AsConfirmed s
+        found "CHK-DEC-01" fact `shouldBe` 1
+        profile <-
+            expectCommitted (defineImportProfile (envOn 30) s (DefineImportProfileRequest "bank" bankProfile))
+        statement <-
+            expectCommitted
+                (importStatement (envOn 31) (committedState profile) (statementRequest statementRows))
+        found "CHK-OBS-01" (committedState statement) `shouldBe` 2
     it "AC-043 FR-CLS-003 rejects a close until every warning is acknowledged, naming the checks" $ do
         s <- bookCreated
         closePeriod (envOn 2) s (ClosePeriodRequest "2027-01" [] emptyCheckInputs)
