@@ -13,7 +13,7 @@ import Data.Text qualified as T
 import Eyrie
 import Eyrie.Open (openRecord)
 import Eyrie.Record (CommitRef (..), heads)
-import Eyrie.Store (Folder (..), Listing (..), Store (..), Writer (..))
+import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -230,7 +230,7 @@ damaged = do
         (_, disk) <- onDisk emptyDisk \store -> founded store >>= deposits 3
         (whole, _) <- onDisk disk opening
         let
-            paths = [p | p <- Map.keys (filesOf disk), p /= "book/record.json"]
+            paths = [p | p <- Map.keys (filesOf disk), p /= placeOf Label]
             flipped = BS.map (+ 1) . BS.takeEnd 1
         length paths `shouldBe` 4
         for_ paths \path -> do
@@ -311,8 +311,8 @@ labels = do
 
     it "設計書 4.2 知らないファイルは、消さずに知らせる" do
         (_, disk) <- onDisk emptyDisk founded
-        (result', later) <- onDisk (putFile "book/memo.txt" "x" disk) (openingWith custodian)
-        fmap warnings result' `shouldSatisfy` either (const False) (== [Strays ["memo.txt"]])
-        Map.member "book/memo.txt" (filesOf later) `shouldBe` True
+        (result', later) <- onDisk (putFile (placeIn Top "memo.txt") "x" disk) (openingWith custodian)
+        fmap warnings result' `shouldSatisfy` either (const False) (== [Strays [placeIn Top "memo.txt"]])
+        Map.member (placeIn Top "memo.txt") (filesOf later) `shouldBe` True
     where
-        labelFile = "book/record.json"
+        labelFile = placeOf Label

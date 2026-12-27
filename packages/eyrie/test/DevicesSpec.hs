@@ -19,6 +19,7 @@ import Data.Text qualified as T
 import Eyrie
 import Eyrie.Digest
 import Eyrie.Record (heads)
+import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -172,7 +173,7 @@ mixing mine yours = do
         isBeyond = \case
             BeyondBoundary _ -> True
             _ -> False
-        isPack = T.isInfixOf "packs/" . T.pack
+        isPack = (== Within Packs) . room
 
 
 -- | 手元の値と、開き直した値が一致する。

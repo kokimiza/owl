@@ -184,6 +184,8 @@ module Eyrie
       -- * 保存先
     , Store
     , StoreFailure (..)
+    , Place
+    , fileName
     , Path
     , localStore
     )

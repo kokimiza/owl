@@ -198,7 +198,7 @@ data Warning
     | -- | 端末の鍵の置き場を読めず、写しを使わなかった
       CopiesUnused KeyFailure
     | -- | eyrie が作らないファイル。触らない
-      Strays [FilePath]
+      Strays [Place]
     deriving stock (Eq, Show)
 
 

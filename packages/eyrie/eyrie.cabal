@@ -158,7 +158,6 @@ library testing
         eyrie:core,
         eyrie:engine,
         eyrie:store,
-        filepath,
         ram,
         text,
         QuickCheck >=2.15 && <2.20

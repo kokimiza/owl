@@ -20,21 +20,21 @@ import Data.Text (Text)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
-import Data.Text qualified as T
 
 import Eyrie
 import Eyrie.Digest
 import Eyrie.Format.Body
 import Eyrie.Format.Commit
 import Eyrie.Name
+import Eyrie.Store
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
 import FormatSamples (expected, nameOf, nonceOf, saltOf)
 import Passbooks
 
 
-pathOf :: Name -> FilePath
-pathOf name = "book/commits/" <> T.unpack (toHex (nameBytes name))
+pathOf :: Name -> Place
+pathOf = placeOf . CommitFile
 
 
 nameFor :: Disk -> CommitId -> Name

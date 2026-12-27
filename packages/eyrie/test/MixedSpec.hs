@@ -2,7 +2,7 @@
 module MixedSpec (spec) where
 
 import Data.Foldable (for_)
-import Data.List (isPrefixOf, subsequences)
+import Data.List (subsequences)
 import Data.List.NonEmpty (NonEmpty (..))
 import Test.Hspec
 
@@ -16,6 +16,7 @@ import Eyrie.Establish (createRecord)
 import Eyrie.Format.Body
 import Eyrie.Format.Commit (bodyOf)
 import Eyrie.Open (openRecord, openRecordTo)
+import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -39,7 +40,7 @@ spec = describe "ダイジェストの方式が混ざった履歴" do
     it "FR-EYR-108 FR-EYR-129 写しがあるとき、ないとき、一部だけのときで、開いた結果が一致する" do
         disk <- mixed
         let
-            local = [p | p <- Map.keys (filesOf disk), "book/local/" `isPrefixOf` p]
+            local = filesIn Local disk
         length local `shouldBe` 4
         (exact, _) <- onDisk disk \store -> openRecordTo Whole elder custodian store >>= outcome
         methodsIn exact `shouldBe` 2
@@ -65,7 +66,7 @@ spec = describe "ダイジェストの方式が混ざった履歴" do
     it "FR-EYR-108 どちらの方式のコミットも、改変を見つける" do
         disk <- fst <$> unpacked'
         let
-            files = [p | p <- Map.keys (filesOf disk), "book/commits/" `isPrefixOf` p]
+            files = filesIn Commits disk
         length files `shouldBe` 7
         for_ files \path -> do
             (r, _) <-

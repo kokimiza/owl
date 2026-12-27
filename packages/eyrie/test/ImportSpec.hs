@@ -14,7 +14,7 @@ import Eyrie.Format.Body
 import Eyrie.Format.Commit hiding (Commit)
 import Eyrie.Open (openRecord)
 import Eyrie.Record (heads)
-import Eyrie.Store (Store (..))
+import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -87,7 +87,7 @@ spec = describe "取り込み" do
             turnedAway got
                 `shouldMatchList` [Untrue forgedId BadSignature, Spoiled NotAuthentic, Spoiled (Broken NotAnEnvelope)]
             troubles (recordNow got) `shouldBe` []
-        length (filesIn "book/refused/" later) `shouldBe` 3
+        length (filesIn Refused later) `shouldBe` 3
 
     it "FR-EYR-102 失効した端末の、前後の見分けがつかない記録も、履歴に入れて除外する" do
         (_, base) <- onDisk emptyDisk founded
@@ -168,7 +168,7 @@ spec = describe "取り込み" do
             let
                 path =
                     if packed
-                        then foldr const "" (filesIn "book/packs/" whole)
+                        then foldr const (placeOf Label) (filesIn Packs whole)
                         else pathOf (nameFor whole (foldr const (rootOf r) (heads r)))
                 broken = damageFile path spoil whole
             ((), _) <- onDisk broken \store -> do
@@ -240,7 +240,7 @@ spec = describe "取り込み" do
                 readIORef reads' `shouldReturn` 0
                 answers <$> opening store >>= (`shouldBe` answers (recordNow got))
             -- まとまって届いたものは、初めからまとめて置く
-            length (filesIn "book/commits/" later) `shouldSatisfy` (<= 257)
+            length (filesIn Commits later) `shouldSatisfy` (<= 257)
     where
         lesser = custodyOf bookName (toList (sampleRecordKey 1))
         emptied bytes = case [c | c <- openings bytes] of
@@ -250,5 +250,5 @@ spec = describe "取り込み" do
                     Just
                     (sealCommit theKey (nonceOf 9) (withoutValues (Set.fromList [0 .. 9]) c))
             _ -> Nothing
-        openings bytes = stored (putFile "book/commits/x" bytes emptyDisk)
+        openings bytes = stored (putFile (placeIn Commits "x") bytes emptyDisk)
         theKey = maybe (errorWithoutStackTrace "鍵") id (sampleRecordKey 1)

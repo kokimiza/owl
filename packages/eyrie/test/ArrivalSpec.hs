@@ -16,7 +16,7 @@ import Eyrie
 import Eyrie.Format.Commit hiding (Commit)
 import Eyrie.Open (openRecord)
 import Eyrie.Record (heads)
-import Eyrie.Store (Store (..), Writer (..))
+import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -57,7 +57,7 @@ spec = describe "届き方" do
         length files' `shouldBe` 2
         withValues
             ( foldr
-                (\(n, bytes) -> putFile ("book/commits/" <> show n) bytes)
+                (\(n, bytes) -> putFile (placeIn Commits (show n)) bytes)
                 emptyDisk
                 (zip [0 :: Int ..] files')
             )
@@ -87,7 +87,7 @@ spec = describe "届き方" do
             one <- opening store >>= (`taking` orphan)
             two <- taking (recordNow one) again
             Map.size (waiting (recordNow two)) `shouldBe` 1
-        length (filesIn "book/waiting/" disk) `shouldBe` 1
+        length (filesIn Waiting disk) `shouldBe` 1
 
     it "知らない方式の署名は、偽りと言わず、待たせる。検査できる版で開けば入る" do
         (r, base) <- onDisk emptyDisk founded
@@ -126,13 +126,13 @@ spec = describe "届き方" do
         let
             kept' =
                 Set.fromList
-                    (toList (Map.restrictKeys (filesOf disk) (Set.fromList (filesIn "book/refused/" disk))))
+                    (toList (Map.restrictKeys (filesOf disk) (Set.fromList (filesIn Refused disk))))
         Set.size kept' `shouldBe` 1000
         Set.isSubsetOf (Set.fromList (junk 1 990)) kept' `shouldBe` True
 
     it "FR-EYR-101 正しいものを持っていない壊れたコミットは、まとめたファイルから除かない" do
         (_, whole) <- onDisk emptyDisk \store -> founded store >>= deposits 3 >>= pack >>= outcome
-        for_ (filesIn "book/packs/" whole) \path -> do
+        for_ (filesIn Packs whole) \path -> do
             let
                 broken = damageFile path spoil whole
             (_, later) <- onDisk broken \store -> do
@@ -149,7 +149,7 @@ spec = describe "届き方" do
                 "founder"
                 ( numbered
                     71
-                    (following (putFile "book/commits/x" bytes disk) (rootOf r) wrong 0 (banking (Deposit 0 0 1)))
+                    (following (putFile (placeIn Commits "x") bytes disk) (rootOf r) wrong 0 (banking (Deposit 0 0 1)))
                 )
         _ <- onDisk disk \store -> do
             got <- opening store >>= (`taking` [bytes, child])
@@ -205,7 +205,9 @@ spec = describe "届き方" do
                 warned `shouldBe` [ErasureUnfinished (Just InUse)]
                 everythingFor r Set.empty
         length sent `shouldBe` 3
-        withValues (foldr (\(n, e) -> putFile (show n) e) emptyDisk (zip [0 :: Int ..] sent)) `shouldBe` []
+        withValues
+            (foldr (\(n, e) -> putFile (placeIn Commits (show n)) e) emptyDisk (zip [0 :: Int ..] sent))
+            `shouldBe` []
     where
         lesser = custodyOf bookName (toList (sampleRecordKey 1))
         noticing written w =
@@ -213,6 +215,6 @@ spec = describe "届き方" do
                 createNew = \path bytes -> modifyIORef' written (bytes :) *> createNew w path bytes
                 , replace = \path bytes -> modifyIORef' written (bytes :) *> replace w path bytes
                 }
-        homeOf disk e = case stored (putFile "book/commits/x" e emptyDisk) of
+        homeOf disk e = case stored (putFile (placeIn Commits "x") e emptyDisk) of
             [c] -> pure (pathOf (nameFor disk (identityOf c)))
             _ -> fail "開けない封筒"

@@ -15,6 +15,7 @@ import Eyrie.Format.Body
 import Eyrie.Format.Commit (bodyOf, identityOf)
 import Eyrie.Format.Pack (renderPack)
 import Eyrie.Record (CommitRef (..), heads)
+import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -56,10 +57,10 @@ spec = describe "容量の上限" do
     it "FR-EYR-025 捨てたものの一覧は、暗号化してある" do
         (_, disk) <- flooded 3
         (_, later) <- onDisk disk \store -> opening store >>= shedding 0
-        case Map.lookup "book/discards" (filesOf later) of
+        case Map.lookup (placeOf DiscardsFile) (filesOf later) of
             Nothing -> expectationFailure "一覧がない"
             Just bytes -> for_ ["commits", "author", "digest", "size"] \w -> bytes `shouldSatisfy` (not . BS.isInfixOf w)
-        (r, _) <- onDisk (damageFile "book/discards" spoil later) (openingWith custodian)
+        (r, _) <- onDisk (damageFile (placeOf DiscardsFile) spoil later) (openingWith custodian)
         fmap warnings (either (const Nothing) Just r) `shouldBe` Just [DiscardsUnread]
 
     it "FR-EYR-123 捨てた著者の分は、もう送られてこない。ほかの著者の分は届く" do
@@ -150,7 +151,7 @@ spec = describe "容量の上限" do
         newest <- lastOf (deputies r disk)
         let
             broken = BS.dropEnd 1 (renderPack ([e | (i, e) <- sealedIn disk, i == newest] <> ["もう一つ"]))
-            path = "book/packs/00000000000000000000000000000001"
+            path = placeIn Packs "00000000000000000000000000000001"
         (reopened, later) <- onDisk (putFile path broken small) (openingWith custodian)
         fmap (length . troubles . result) (either (const Nothing) Just reopened) `shouldBe` Just 1
         Map.lookup path (filesOf later) `shouldBe` Just broken

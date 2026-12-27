@@ -7,7 +7,6 @@ module Sharing
     , everythingFor
     , chain
     , onlyRoot
-    , filesIn
     , spoil
     )
 where
@@ -16,9 +15,7 @@ import Data.ByteString (ByteString)
 import Data.Set (Set)
 
 import Data.ByteString qualified as BS
-import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
-import Data.Text qualified as T
 
 import Eyrie
 import Eyrie.Format.Body
@@ -70,10 +67,6 @@ onlyRoot disk = foldr dropFile disk [pathOf (bodyName (bodyOf c)) | c <- stored 
         isRoot c = case bodyContent (bodyOf c) of
             RootBody {} -> True
             _ -> False
-
-
-filesIn :: FilePath -> Disk -> [FilePath]
-filesIn folder disk = [p | p <- Map.keys (filesOf disk), T.pack folder `T.isPrefixOf` T.pack p]
 
 
 -- | 最後のバイトを変える。

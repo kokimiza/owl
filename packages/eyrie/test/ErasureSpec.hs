@@ -3,7 +3,6 @@ module ErasureSpec (spec) where
 
 import Data.Foldable (for_, traverse_)
 import Data.IORef
-import Data.List (isPrefixOf)
 import Data.List.NonEmpty (NonEmpty (..))
 import Test.Hspec
 
@@ -13,7 +12,7 @@ import Data.Set qualified as Set
 
 import Eyrie
 import Eyrie.Record (heads)
-import Eyrie.Store (Folder (..), Listing (..), Store (..), Writer (..))
+import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -164,7 +163,7 @@ spec = describe "抹消" do
             target <$ (pack r' >>= outcome)
         (_, declaredOn) <- onDisk packed (`betweenDeclaringAndErasing` target)
         let
-            packs = [p | p <- Map.keys (filesOf declaredOn), "book/packs/" `isPrefixOf` p]
+            packs = filesIn Packs declaredOn
             cut = foldl' (flip (`damageFile` (<> "\0\0\1"))) declaredOn packs
         (opened, later) <- onDisk cut (openingWith custodian)
         fmap warnings opened `shouldSatisfy` either (const False) (== [ErasureUnfinished Nothing])
@@ -198,7 +197,7 @@ spec = describe "抹消" do
             r <- opening store >>= pack >>= outcome
             says r (erasing target :| []) >>= outcome
         let
-            packs = Map.filterWithKey (\p _ -> "book/packs/" `isPrefixOf` p) (filesOf hollow)
+            packs = Map.filterWithKey (\p _ -> room p == Within Packs) (filesOf hollow)
         ((), later) <- onDisk (Map.foldrWithKey putFile loose packs) \store -> do
             r <- opening store
             readValue r target `shouldReturn` Right (Present (Written "残る"))

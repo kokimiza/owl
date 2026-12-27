@@ -109,8 +109,8 @@ localOnly = describe "ローカルのフォルダ" do
             _ <- writing store (\w -> createNew w here "one")
             for_ ["memo.txt", "commits" </> "ABC", "tmp" </> "mine"] \name ->
                 writeFile (folder </> "book" </> name) "x"
-            fmap strays <$> list store Top `shouldReturn` Right ["memo.txt"]
-            fmap strays <$> list store Commits `shouldReturn` Right ["commits" </> "ABC"]
+            fmap strays <$> list store Top `shouldReturn` Right [placeIn Top "memo.txt"]
+            fmap strays <$> list store Commits `shouldReturn` Right [placeIn Commits "ABC"]
             writing store (const (pure ()))
             sort <$> listDirectory (folder </> "book" </> "tmp") `shouldReturn` ["mine"]
             doesFileExist (folder </> "book" </> "memo.txt") `shouldReturn` True
@@ -158,41 +158,39 @@ crashes :: Spec
 crashes = describe "障害" do
     it "NFR-EYR-012 FR-EYR-041 作る途中のどこで止まっても、電源が落ちても、半端なものは見えない" do
         everyMishap base (\w -> createNew w other "second") \result now -> do
-            Map.lookup (at here) now `shouldBe` Just "first"
-            Map.lookup (at other) now `shouldSatisfy` (`elem` [Nothing, Just "second"])
+            Map.lookup (placeOf here) now `shouldBe` Just "first"
+            Map.lookup (placeOf other) now `shouldSatisfy` (`elem` [Nothing, Just "second"])
             case result of
-                Just (Right Created) -> Map.lookup (at other) now `shouldBe` Just "second"
-                Just (Left _) -> Map.lookup (at other) now `shouldBe` Nothing
+                Just (Right Created) -> Map.lookup (placeOf other) now `shouldBe` Just "second"
+                Just (Left _) -> Map.lookup (placeOf other) now `shouldBe` Nothing
                 _ -> pure ()
 
     it "NFR-EYR-012 置き換えの途中のどこで止まっても、前か後のどちらかになる" do
         everyMishap base (\w -> replace w here "changed") \result now -> do
-            Map.lookup (at here) now `shouldSatisfy` (`elem` [Just "first", Just "changed"])
+            Map.lookup (placeOf here) now `shouldSatisfy` (`elem` [Just "first", Just "changed"])
             case result of
-                Just (Right ()) -> Map.lookup (at here) now `shouldBe` Just "changed"
+                Just (Right ()) -> Map.lookup (placeOf here) now `shouldBe` Just "changed"
                 _ -> pure ()
 
     it "NFR-EYR-012 成功を返した削除は、電源が落ちても戻らない" do
         everyMishap base (\w -> remove w [here]) \result now -> case result of
-            Just (Right ()) -> Map.lookup (at here) now `shouldBe` Nothing
-            _ -> Map.lookup (at here) now `shouldSatisfy` (`elem` [Nothing, Just "first"])
+            Just (Right ()) -> Map.lookup (placeOf here) now `shouldBe` Nothing
+            _ -> Map.lookup (placeOf here) now `shouldSatisfy` (`elem` [Nothing, Just "first"])
 
     it "NFR-EYR-012 最初の書き込みでも、成功を返したら残る" do
         everyMishap emptyDisk (\w -> createNew w here "first") \result now -> do
-            Map.lookup (at here) now `shouldSatisfy` (`elem` [Nothing, Just "first"])
+            Map.lookup (placeOf here) now `shouldSatisfy` (`elem` [Nothing, Just "first"])
             case result of
-                Just (Right Created) -> Map.lookup (at here) now `shouldBe` Just "first"
+                Just (Right Created) -> Map.lookup (placeOf here) now `shouldBe` Just "first"
                 _ -> pure ()
     where
-        base = putFile (at here) "first" emptyDisk
-        -- ディスクの名前の区切りは、どの OS でも /
-        at path = let (folder, name) = pathWithin path in "book/" <> folderName folder <> "/" <> name
+        base = putFile (placeOf here) "first" emptyDisk
 
 
 everyMishap
     :: Disk
     -> (Writer -> IO a)
-    -> (Maybe a -> Map FilePath ByteString -> Expectation)
+    -> (Maybe a -> Map Place ByteString -> Expectation)
     -> Expectation
 everyMishap start act check = do
     calm <- withDisk NoMishap start (\store -> exclusively store act)

@@ -14,6 +14,7 @@ import Eyrie
 import Eyrie.Establish (createRecord)
 import Eyrie.Format.Body
 import Eyrie.Record (heads)
+import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -85,7 +86,7 @@ spec = describe "よそから置かれたファイル" do
             createRecord passbook (custodyOf name keys) store name 0 (signerFor "founder") (foundingFor name)
                 >>= outcome
         let
-            stray = Map.filterWithKey (\p _ -> p /= "book/record.json") (filesOf foreign')
+            stray = Map.filterWithKey (\p _ -> p /= placeOf Label) (filesOf foreign')
         (result', _) <- onDisk (Map.foldrWithKey putFile disk stray) (openingWith custodian)
         opened <- either (fail . show) (pure . result) result'
         [reason | Unreadable _ reason <- troubles opened] `shouldBe` [OtherRecord]

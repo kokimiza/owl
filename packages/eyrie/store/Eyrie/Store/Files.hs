@@ -5,6 +5,7 @@
 module Eyrie.Store.Files
     ( Files (..)
     , storeOn
+    , roomName
     )
 where
 
@@ -14,7 +15,6 @@ import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.Foldable (traverse_)
 import Data.Maybe (isJust, isNothing)
-import System.FilePath (takeDirectory, (</>))
 import System.IO.Error (isAlreadyInUseError, isFullError, isPermissionError)
 
 import Data.Set qualified as Set
@@ -24,52 +24,53 @@ import Eyrie.Store
 
 -- | できなければ 'IOException' を投げる。
 data Files = Files {
-    readWhole :: FilePath -> IO (Maybe ByteString)
-    , namesIn :: FilePath -> IO [FilePath]
-    -- ^ フォルダがなければ空
-    , writeFresh :: FilePath -> ByteString -> IO ()
-    , syncFile :: FilePath -> IO ()
-    , giveName :: FilePath -> FilePath -> IO Bool
+    readWhole :: Place -> IO (Maybe ByteString)
+    , namesIn :: Room -> IO [String]
+    -- ^ 部屋がなければ空
+    , writeFresh :: Place -> ByteString -> IO ()
+    , syncFile :: Place -> IO ()
+    , giveName :: Place -> Place -> IO Bool
     -- ^ 既にある名前なら、何もせず偽。元の名前は残ってよい
-    , takeOver :: FilePath -> FilePath -> IO ()
+    , takeOver :: Place -> Place -> IO ()
     -- ^ 既にある名前を、原子的に置き換える
-    , unlink :: FilePath -> IO ()
+    , unlink :: Place -> IO ()
     -- ^ なければ何もしない
-    , makeFolder :: FilePath -> IO ()
+    , makeRoom :: Room -> IO ()
     -- ^ 既にあれば何もしない
-    , syncFolder :: FilePath -> IO ()
+    , syncRoom :: Room -> IO ()
     -- ^ その中の名前の変更を、電源断の後にも残す
-    , locked :: forall a. FilePath -> IO a -> IO (Maybe a)
+    , syncAbove :: IO ()
+    -- ^ 保存先そのものの名前を、電源断の後にも残す
+    , locked :: forall a. Place -> IO a -> IO (Maybe a)
     -- ^ しばらく待っても取れなければ、何もしない
     }
 
 
-storeOn :: Files -> FilePath -> Store
-storeOn files root =
+storeOn :: Files -> Store
+storeOn files =
     Store {
         fetch = attempt . readWhole files . placeOf
         , list = \folder -> attempt do
-            left <- if folder == Top then leftovers files root else pure []
-            sorted folder (not (null left)) <$> namesIn files (folderAt root folder)
+            left <- if folder == Top then leftovers files else pure []
+            sorted folder (not (null left)) <$> namesIn files (Within folder)
         , exclusively = \act ->
             join <$> attempt do
-                makeFolder files root
-                maybe (Left InUse) Right <$> locked files (root </> lockName) do
-                    prepareFolders files root
-                    act (writerOn files root)
+                makeRoom files (Within Top)
+                maybe (Left InUse) Right <$> locked files (placeIn Top lockName) do
+                    prepareRooms files
+                    act (writerOn files)
         }
     where
-        placeOf = place root
         sorted folder left names =
             Listing
                 (Set.fromList [p | Just p <- map (pathNamed folder) names])
-                [ folderName folder </> n
+                [ placeIn folder n
                 | n <- names
                 , isNothing (pathNamed folder n)
                 , folder /= Top || n `notElem` ours
                 ]
                 left
-        ours = lockName : scratch : map folderName holding
+        ours = lockName : roomName Scratch : map folderName holding
 
 
 -- | 'Top' のほかの、eyrie が作るフォルダ。
@@ -77,26 +78,22 @@ holding :: [Folder]
 holding = filter (/= Top) [minBound .. maxBound]
 
 
-place :: FilePath -> Path -> FilePath
-place root path = let (folder, name) = pathWithin path in folderAt root folder </> name
+-- | 保存先のフォルダの中での、部屋の名前。
+roomName :: Room -> String
+roomName = \case
+    Within folder -> folderName folder
+    Scratch -> "tmp"
 
 
-folderAt :: FilePath -> Folder -> FilePath
-folderAt root = \case
-    Top -> root
-    folder -> root </> folderName folder
-
-
-lockName, scratch :: FilePath
+lockName :: String
 lockName = "lock"
-scratch = "tmp"
 
 
 -- | 書き手が残した一時ファイル。
-leftovers :: Files -> FilePath -> IO [FilePath]
-leftovers files root =
-    filter (\n -> any (isJust . (`pathNamed` n)) [minBound .. maxBound])
-        <$> namesIn files (root </> scratch)
+leftovers :: Files -> IO [Place]
+leftovers files =
+    map (Place Scratch) . filter (\n -> any (isJust . (`pathNamed` n)) [minBound .. maxBound])
+        <$> namesIn files Scratch
 
 
 {- | 排他の中なので、一時ファイルの持ち主はもういない。
@@ -106,22 +103,24 @@ leftovers files root =
 
 コミットが一つもなければ、フォルダの名前そのものも残す。一つでもあれば、済んでいる。
 -}
-prepareFolders :: Files -> FilePath -> IO ()
-prepareFolders files root = do
-    traverse_ (makeFolder files . (root </>)) (scratch : map folderName holding)
-    left <- leftovers files root
-    unless (null left) (traverse_ (syncFolder files . folderAt root) [minBound .. maxBound])
-    traverse_ (unlink files . ((root </> scratch) </>)) left
-    held <- traverse (namesIn files . folderAt root) holding
-    when (all null held) (traverse_ (syncFolder files) [root, takeDirectory root])
+prepareRooms :: Files -> IO ()
+prepareRooms files = do
+    traverse_ (makeRoom files) (Scratch : map Within holding)
+    left <- leftovers files
+    unless (null left) (traverse_ (syncRoom files . Within) [minBound .. maxBound])
+    traverse_ (unlink files) left
+    held <- traverse (namesIn files . Within) holding
+    when (all null held) (syncRoom files (Within Top) *> syncAbove files)
 
 
-writerOn :: Files -> FilePath -> Writer
-writerOn files root =
+writerOn :: Files -> Writer
+writerOn files =
     Writer {
         createNew = \path bytes -> do
-            (temporary, wrote) <- draft path bytes
-            named <- either (pure . Left) (\() -> attempt (giveName files temporary (place root path))) wrote
+            let
+                temporary = draftOf path
+            wrote <- draft path bytes
+            named <- either (pure . Left) (\() -> attempt (giveName files temporary (placeOf path))) wrote
             case named of
                 Left failure -> Left failure <$ discard temporary
                 Right False -> Right AlreadyThere <$ discard temporary
@@ -130,30 +129,27 @@ writerOn files root =
                     settle path >>= either (pure . Right . MayVanish) (\() -> Right Created <$ discard temporary)
         , replace = \path bytes -> do
             forgotten <- attempt (forget [path])
-            (temporary, wrote) <- either (pure . ("",) . Left) (\() -> draft path bytes) forgotten
-            taken <- either (pure . Left) (\() -> attempt (takeOver files temporary (place root path))) wrote
+            wrote <- either (pure . Left) (\() -> draft path bytes) forgotten
+            taken <- either (pure . Left) (\() -> attempt (takeOver files (draftOf path) (placeOf path))) wrote
             either (pure . Left) (\() -> settle path) taken
-        , jot = \path bytes -> do
-            let
-                temporary = root </> scratch </> snd (pathWithin path)
-            attempt (writeFresh files temporary bytes *> takeOver files temporary (place root path))
+        , jot = \path bytes ->
+            attempt (writeFresh files (draftOf path) bytes *> takeOver files (draftOf path) (placeOf path))
         , remove = \paths -> attempt do
             forget paths
-            traverse_ (unlink files . place root) paths
-            traverse_ (syncFolder files . folderAt root) (Set.fromList (map (fst . pathWithin) paths))
+            traverse_ (unlink files . placeOf) paths
+            traverse_ (syncRoom files) (Set.fromList (map (room . placeOf) paths))
         }
     where
         -- 写しが消えたことを残してから、元を変える
         forget paths = case foldMap copiesOf paths of
             [] -> pure ()
-            old -> traverse_ (unlink files . place root) old *> syncFolder files (folderAt root Local)
-        draft path bytes = do
-            let
-                temporary = root </> scratch </> snd (pathWithin path)
-            (temporary,) <$> attempt (writeFresh files temporary bytes *> syncFile files temporary)
+            old -> traverse_ (unlink files . placeOf) old *> syncRoom files (Within Local)
+        draftOf path = Place Scratch (fileName (placeOf path))
+        draft path bytes =
+            attempt (writeFresh files (draftOf path) bytes *> syncFile files (draftOf path))
         -- 消せなくても、次に排他を取ったときに消える
         discard temporary = void (attempt (unlink files temporary))
-        settle path = attempt (syncFolder files (folderAt root (fst (pathWithin path))))
+        settle path = attempt (syncRoom files (room (placeOf path)))
 
 
 attempt :: IO a -> IO (Either StoreFailure a)

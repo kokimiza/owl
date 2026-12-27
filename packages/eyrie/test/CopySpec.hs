@@ -5,7 +5,7 @@ import Control.Monad (when)
 import Data.ByteString (ByteString)
 import Data.Foldable (for_)
 import Data.IORef
-import Data.List (isPrefixOf, isSuffixOf)
+import Data.List (isSuffixOf)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import Test.Hspec
@@ -23,7 +23,7 @@ import Eyrie.Format.Envelope
 import Eyrie.Format.Pack
 import Eyrie.Name
 import Eyrie.Open (openRecord, openRecordTo)
-import Eyrie.Store (Folder (..), Listing (..), Store (..), Writer (..))
+import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -70,7 +70,7 @@ spec = describe "写し" do
     it "FR-EYR-129 名前の違う場所に置いた写しは、使わない" do
         (whole, disk) <- copied
         let
-            indexes = filter (".index" `isSuffixOf`) (localFiles disk)
+            indexes = filter ((".index" `isSuffixOf`) . fileName) (localFiles disk)
             contentAt p = Map.findWithDefault "" p (filesOf disk)
             swapped =
                 foldl'
@@ -111,7 +111,7 @@ spec = describe "写し" do
     it "FR-EYR-063 元のファイルが変わっていれば、照合と全件は見つけ、一覧だけの深さは見つけない" do
         (_, disk) <- copied
         let
-            packs = [p | p <- Map.keys (filesOf disk), "book/packs/" `isPrefixOf` p]
+            packs = filesIn Packs disk
         length packs `shouldSatisfy` (>= 1)
         for_ packs \p -> do
             let
@@ -210,7 +210,7 @@ spec = describe "写し" do
         (root, h) <- fst <$> onDisk disk \store -> opening store >>= \r -> (rootOf r,) <$> sole r
         (forged, bytes) <- sealing "nobody" (following disk root h 0 (banking (Deposit 0 0 9)))
         let
-            planted = putFile "book/packs/0123456789abcdef0123456789abcdef" (renderPack [bytes]) disk
+            planted = putFile (placeIn Packs "0123456789abcdef0123456789abcdef") (renderPack [bytes]) disk
         (_, first') <- onDisk planted (openingWith custodian)
         localFiles first' `shouldNotBe` []
         (twice, _) <- onDisk first' \store -> openingWith custodian store >>= either (fail . show) (pure . result)
@@ -260,15 +260,15 @@ everySaid r =
         >>= either (fail . show) pure
 
 
-localFiles :: Disk -> [FilePath]
-localFiles disk = [p | p <- Map.keys (filesOf disk), "book/local/" `isPrefixOf` p]
+localFiles :: Disk -> [Place]
+localFiles = filesIn Local
 
 
-without :: (FilePath -> Bool) -> Disk -> Disk
+without :: (Place -> Bool) -> Disk -> Disk
 without chosen disk = foldl' (flip dropFile) disk (filter chosen (localFiles disk))
 
 
-harms :: [(String, FilePath -> Disk -> Disk)]
+harms :: [(String, Place -> Disk -> Disk)]
 harms =
     [ ("なし", const id)
     , ("なし", const id)
@@ -280,12 +280,12 @@ harms =
 
 
 -- | 一つの写しを、端末の鍵で開いた中身。
-contentsOfCopy :: Disk -> FilePath -> [ByteString]
+contentsOfCopy :: Disk -> Place -> [ByteString]
 contentsOfCopy disk path =
     [ content
     | Just bytes <- [Map.lookup path (filesOf disk)]
     , Just deskKey <- [sampleDeviceKey 200]
-    , Just name <- [fromHex (T.takeWhile (/= '.') (T.takeWhileEnd (/= '/') (T.pack path))) >>= mkName]
+    , Just name <- [fromHex (T.takeWhile (/= '.') (T.pack (fileName path))) >>= mkName]
     , purpose <- [ForCopyIndex, ForCopyBodies]
     , Just content <- [openCopy purpose deskKey bookName name bytes]
     ]

@@ -3,7 +3,6 @@ module PackSpec (spec) where
 
 import Data.Foldable (for_)
 import Data.IORef
-import Data.List (isPrefixOf)
 import Data.List.NonEmpty (NonEmpty (..))
 import Test.Hspec
 
@@ -15,7 +14,7 @@ import Data.Text qualified as T
 import Eyrie
 import Eyrie.Format.Pack
 import Eyrie.Record (heads)
-import Eyrie.Store (Folder (..), Listing (..), Store (..), Writer (..))
+import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -26,17 +25,13 @@ packing :: Passbook -> IO Passbook
 packing r = pack r >>= outcome
 
 
-filesIn :: FilePath -> Disk -> [FilePath]
-filesIn folder disk = [p | p <- Map.keys (filesOf disk), folder `isPrefixOf` p]
-
-
 spec :: Spec
 spec = describe "まとめる" do
     it "FR-EYR-043 まとめても、答えは変わらず、元のファイルは消える" do
         (r, disk) <- onDisk emptyDisk \store -> founded store >>= deposits 5
         (packed, later) <- onDisk disk \store -> opening store >>= packing
-        filesIn "book/commits/" later `shouldBe` []
-        length (filesIn "book/packs/" later) `shouldBe` 1
+        filesIn Commits later `shouldBe` []
+        length (filesIn Packs later) `shouldBe` 1
         answers packed `shouldBe` answers r
         (reopened, _) <- onDisk later opening
         answers reopened `shouldBe` answers r
@@ -54,10 +49,10 @@ spec = describe "まとめる" do
     it "ED-8 まとめたものを、さらにまとめない" do
         (first', disk) <- onDisk emptyDisk \store -> founded store >>= deposits 2 >>= packing >>= deposits 3
         (_, later) <- onDisk disk \_ -> packing first'
-        filesIn "book/packs/" later `shouldBe` filesIn "book/packs/" disk
+        filesIn Packs later `shouldBe` filesIn Packs disk
         (_, twice) <- onDisk disk \store -> opening store >>= packing
-        length (filesIn "book/packs/" twice) `shouldBe` 2
-        for_ (filesIn "book/packs/" disk) \p -> Map.lookup p (filesOf twice) `shouldBe` Map.lookup p (filesOf disk)
+        length (filesIn Packs twice) `shouldBe` 2
+        for_ (filesIn Packs disk) \p -> Map.lookup p (filesOf twice) `shouldBe` Map.lookup p (filesOf disk)
 
     it "FR-EYR-043 まとめる間も、前に開いた値から読める" do
         ((), _) <- onDisk emptyDisk \store -> do
@@ -73,8 +68,8 @@ spec = describe "まとめる" do
             r <- founded store >>= deposits 2
             (r', _) <- note (T.replicate (1024 * 1024) "a") r
             packing r'
-        length (filesIn "book/commits/" disk) `shouldBe` 1
-        length (filesIn "book/packs/" disk) `shouldBe` 1
+        length (filesIn Commits disk) `shouldBe` 1
+        length (filesIn Packs disk) `shouldBe` 1
 
     it "設計書 4.4 まとめたファイルは、16 MiB を超えない" do
         (r, disk) <- onDisk emptyDisk \store -> do
@@ -85,7 +80,7 @@ spec = describe "まとめる" do
                 [1 .. 20 :: Int]
                 >>= packing
         let
-            sizes = [BS.length b | p <- filesIn "book/packs/" disk, Just b <- [Map.lookup p (filesOf disk)]]
+            sizes = [BS.length b | p <- filesIn Packs disk, Just b <- [Map.lookup p (filesOf disk)]]
         length sizes `shouldBe` 2
         sizes `shouldSatisfy` all (<= 16 * 1024 * 1024)
         (reopened, _) <- onDisk disk opening
@@ -107,7 +102,7 @@ spec = describe "まとめる" do
 
     it "FR-EYR-101 まとめたファイルが途中で切れても、読めた所までを使い、壊れたと知らせる" do
         (_, disk) <- onDisk emptyDisk \store -> founded store >>= deposits 5 >>= packing
-        for_ (filesIn "book/packs/" disk) \path -> do
+        for_ (filesIn Packs disk) \path -> do
             (result', _) <- onDisk (damageFile path (BS.dropEnd 10) disk) (openingWith custodian)
             case result' of
                 Right (Done r _) -> do
@@ -117,7 +112,7 @@ spec = describe "まとめる" do
 
     it "FR-EYR-101 コミットのちょうど境目で切れても、末尾の欠けに気付く" do
         (_, disk) <- onDisk emptyDisk \store -> founded store >>= deposits 5 >>= packing
-        for_ (filesIn "book/packs/" disk) \path -> do
+        for_ (filesIn Packs disk) \path -> do
             lastOne <-
                 maybe
                     (fail "封筒がない")
@@ -142,7 +137,7 @@ spec = describe "まとめる" do
         let
             both = Map.foldrWithKey putFile packed (filesOf disk)
             -- 開いたときに作る写しは、記録に含めない
-            inRecord = Map.filterWithKey (\p _ -> not ("book/local" `isPrefixOf` p)) . filesOf
+            inRecord = Map.filterWithKey (\p _ -> room p /= Within Local) . filesOf
         (reopened, later) <- onDisk both opening
         answers reopened `shouldBe` answers r
         inRecord later `shouldBe` inRecord packed
@@ -156,7 +151,7 @@ spec = describe "まとめる" do
             failed = [leaves e | e <- ends, Right (Left (Faulty _)) <- [answer e]]
         length failed `shouldBe` 1
         for_ failed \end -> do
-            filesIn "book/packs/" end `shouldBe` []
+            filesIn Packs end `shouldBe` []
             (reopened, _) <- onDisk end opening
             answers reopened `shouldBe` answers r
 
@@ -171,7 +166,7 @@ spec = describe "まとめる" do
                     fetch store first' `shouldReturn` Right (Just "junk")
                     pure first'
                 [] -> fail "ファイルがない"
-        filesIn "book/commits/" disk `shouldSatisfy` ((== 1) . length)
+        filesIn Commits disk `shouldSatisfy` ((== 1) . length)
         show path `shouldNotBe` ""
 
     it "FR-EYR-043 二か所にあると見た後で、まとめた方がなくなったら、元を消さない" do
@@ -183,7 +178,7 @@ spec = describe "まとめる" do
             packs <- either (fail . show) (pure . Set.toList . found) =<< list store Packs
             -- 排他を待つ間に、まとめていた書き手が、読み戻しに失敗して取り下げる
             opening store {exclusively = \act -> exclusively store (`remove` packs) *> exclusively store act}
-        length (filesIn "book/commits/" later) `shouldBe` 3
+        length (filesIn Commits later) `shouldBe` 3
         (reopened, _) <- onDisk later opening
         answers reopened `shouldBe` answers r
 

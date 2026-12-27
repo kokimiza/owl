@@ -15,6 +15,7 @@ import Eyrie
 import Eyrie.Establish (createRecord)
 import Eyrie.Format.Message (Parcel (..), readParcel, renderParcel)
 import Eyrie.Record (heads)
+import Eyrie.Store
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -179,7 +180,7 @@ spec = describe "端末の間で渡す" do
                 _ <- founded store
                 attach store [Attachment "a" "x", Attachment "a" "x", Attachment "b" "x"] >>= (`shouldBe` Right ())
             let
-                paths = filesIn "book/attached/" disk
+                paths = filesIn Attached disk
             length paths `shouldBe` 2
             for_ (take 1 paths) \path -> do
                 _ <- onDisk (damageFile path spoil disk) \store -> do
@@ -200,7 +201,7 @@ spec = describe "端末の間で渡す" do
                 for_ sent \parcel -> do
                     got <- receiveParcel r (theFounder r) (const False) parcel >>= outcome
                     unwelcome got `shouldBe` 1
-            filesIn "book/attached/" later `shouldBe` []
+            filesIn Attached later `shouldBe` []
 
     describe "証言" do
         it "FR-EYR-126 番号は一つずつ増え、進んでいなければ前のものを返す" do
@@ -282,7 +283,7 @@ spec = describe "端末の間で渡す" do
                 _ <- receivingWith (\got -> modifyIORef' found' (<> findings got)) r' theDeputy sent
                 readIORef found' >>= (`shouldBe` [])
                 pure ()
-            length (filesIn "book/witnesses/" later) `shouldBe` 3
+            length (filesIn Witnesses later) `shouldBe` 3
 
         it "FR-EYR-127 矛盾をいくつ送られても、証拠は著者ごとに一組だけ残す" do
             (_, base) <- onDisk emptyDisk founded
@@ -301,12 +302,12 @@ spec = describe "端末の間で渡す" do
                     >>= (`shouldBe` Right [Contradicts (theFounder r) 1, Contradicts (theFounder r) 2])
                 hear r (theDeputy r) (heads r) (ones <> twos)
                     >>= (`shouldBe` Right [Contradicts (theFounder r) 2])
-            length (filesIn "book/witnesses/" later) `shouldBe` 3
+            length (filesIn Witnesses later) `shouldBe` 3
             (_, more) <- onDisk base \store -> do
                 r <- opening store
                 hear r (theDeputy r) (heads r) (take 1 ones <> take 1 twos <> drop 1 ones <> drop 1 twos)
                     >>= (`shouldBe` Right [Contradicts (theFounder r) 1, Contradicts (theFounder r) 2])
-            length (filesIn "book/witnesses/" more) `shouldBe` 3
+            length (filesIn Witnesses more) `shouldBe` 3
 
         it "FR-EYR-127 前より古い証言は、受け入れない" do
             (oldOne, disk) <- onDisk emptyDisk \store -> do
@@ -320,7 +321,7 @@ spec = describe "端末の間で渡す" do
     where
         successor = EnrolForOneUse (Set.fromList [Write, Manage])
         attesting r = attest r (theFounder r) (signerFor "founder") [] >>= either (fail . show) pure
-        withoutAttached disk = foldr dropFile disk (filesIn "book/attached/" disk)
+        withoutAttached disk = foldr dropFile disk (filesIn Attached disk)
         apart = do
             (_, base) <- onDisk emptyDisk founded
             (_, one) <- onDisk base \store -> opening store >>= deposits 3

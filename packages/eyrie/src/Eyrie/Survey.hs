@@ -75,7 +75,7 @@ type Opening = ExceptT OpenFailure IO
 data Survey permission event = Survey {
     surveyed :: RecordName
     , labelled :: Bool
-    , otherFiles :: [FilePath]
+    , otherFiles :: [Place]
     , commits :: Map CommitId (Sketch permission event)
     , interrupted :: Bool
     -- ^ 前の書き手が、途中で止まった跡がある

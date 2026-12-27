@@ -9,7 +9,11 @@ module Eyrie.Store
     , Listing (..)
     , StoreFailure (..)
     , Folder (..)
+    , Room (..)
+    , Place (..)
     , Path (..)
+    , placeIn
+    , placeOf
     , pathWithin
     , pathNamed
     , folderName
@@ -59,7 +63,7 @@ data Creation
 
 data Listing = Listing {
     found :: Set Path
-    , strays :: [FilePath]
+    , strays :: [Place]
     -- ^ eyrie が作らないもの。消さずに知らせる
     , unfinished :: Bool
     {- ^ 前の書き手が、終える前に止まった跡がある。見えているものが、電源断で消えるかもしれない。
@@ -96,6 +100,33 @@ data Folder
     deriving stock (Bounded, Enum, Eq, Ord, Show)
 
 
+-- | ファイルを置く部屋。
+data Room
+    = Within Folder
+    | -- | 書きかけを置く
+      Scratch
+    deriving stock (Eq, Ord, Show)
+
+
+{- | 保存先の中の場所。OS のパスではないので、区切り文字を持たない。
+
+'FilePath' で持つと、区切りの違う二つの名前が、同じ型のまま混ざる。OS のパスへは、ローカルの保存先だけが直す。
+-}
+data Place = Place {
+    room :: Room
+    , fileName :: String
+    }
+    deriving stock (Eq, Ord, Show)
+
+
+placeIn :: Folder -> String -> Place
+placeIn = Place . Within
+
+
+placeOf :: Path -> Place
+placeOf = uncurry placeIn . pathWithin
+
+
 -- | 外から届いた文字列は、パスにならない。名前は必ず 16 バイトの値である。
 data Path
     = -- | 記録の識別
@@ -115,7 +146,7 @@ data Path
     deriving stock (Eq, Ord, Show)
 
 
-folderName :: Folder -> FilePath
+folderName :: Folder -> String
 folderName = \case
     Top -> ""
     Commits -> "commits"
@@ -128,7 +159,7 @@ folderName = \case
 
 
 -- | 置くフォルダと、その中の名前。
-pathWithin :: Path -> (Folder, FilePath)
+pathWithin :: Path -> (Folder, String)
 pathWithin = \case
     Label -> (Top, "record.json")
     DiscardsFile -> (Top, "discards")
@@ -145,7 +176,7 @@ pathWithin = \case
 
 
 -- | フォルダの中で見つけた名前。eyrie が作る形でなければ、読まない。
-pathNamed :: Folder -> FilePath -> Maybe Path
+pathNamed :: Folder -> String -> Maybe Path
 pathNamed folder text = case folder of
     Top | text == "record.json" -> Just Label
     Top | text == "discards" -> Just DiscardsFile
@@ -165,7 +196,7 @@ pathNamed folder text = case folder of
         named stem = fromHex stem >>= mkName
 
 
-indexEnding, bodiesEnding :: FilePath
+indexEnding, bodiesEnding :: String
 indexEnding = ".index"
 bodiesEnding = ".bodies"
 

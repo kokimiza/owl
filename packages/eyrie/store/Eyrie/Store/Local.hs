@@ -10,6 +10,7 @@ import Control.Monad (guard, unless)
 import Data.Functor (void)
 import GHC.IO.Handle (LockMode (ExclusiveLock), hTryLock)
 import System.Directory (createDirectory, listDirectory, removeFile)
+import System.FilePath (takeDirectory, (</>))
 import System.IO (Handle, IOMode (ReadWriteMode), hClose, openBinaryFile)
 import System.IO.Error
     ( isAlreadyExistsError
@@ -43,24 +44,31 @@ import Eyrie.Store.Files
 
 -- | 親のフォルダは、あらかじめあること。
 localStore :: FilePath -> Store
-localStore = storeOn onDisk
+localStore = storeOn . onDisk
 
 
-onDisk :: Files
-onDisk =
+-- | ここだけが、保存先の中の場所を、OS のパスに直す。
+onDisk :: FilePath -> Files
+onDisk root =
     Files {
-        readWhole = unlessMissing . BS.readFile
-        , namesIn = fmap (maybe [] id) . unlessMissing . listDirectory
-        , writeFresh = BS.writeFile
-        , syncFile = flushFile
-        , giveName = nameOnce
-        , takeOver = nameOver
-        , unlink = void . unlessMissing . removeFile
-        , makeFolder = void . unlessThere . createDirectory
-        , syncFolder = flushFolder
-        , locked = \path act ->
-            bracket (openLock path) (traverse hClose) (traverse (const act))
+        readWhole = unlessMissing . BS.readFile . at
+        , namesIn = fmap (maybe [] id) . unlessMissing . listDirectory . folderAt
+        , writeFresh = BS.writeFile . at
+        , syncFile = flushFile . at
+        , giveName = \from to -> nameOnce (at from) (at to)
+        , takeOver = \from to -> nameOver (at from) (at to)
+        , unlink = void . unlessMissing . removeFile . at
+        , makeRoom = void . unlessThere . createDirectory . folderAt
+        , syncRoom = flushFolder . folderAt
+        , syncAbove = flushFolder (takeDirectory root)
+        , locked = \place act ->
+            bracket (openLock (at place)) (traverse hClose) (traverse (const act))
         }
+    where
+        at place = folderAt (room place) </> fileName place
+        folderAt = \case
+            Within Top -> root
+            other -> root </> roomName other
 
 
 unlessMissing :: IO a -> IO (Maybe a)
