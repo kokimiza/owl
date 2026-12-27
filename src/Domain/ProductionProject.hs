@@ -22,6 +22,7 @@ module Domain.ProductionProject
     , findAllProductionProjects
     , ProductionProjectCommand (..)
     , ProductionProjectEvent (..)
+    , commandOf
     , ProductionProjectError (..)
     , decide
     , applyEvent
@@ -29,6 +30,7 @@ module Domain.ProductionProject
 where
 
 import Data.Data (Data)
+import Data.List (insert)
 import Data.Map.Strict (Map)
 import Data.Maybe (isNothing)
 import Data.Text (Text)
@@ -67,7 +69,7 @@ data ProductionCost = ProductionCost {
     , costAmount :: Money
     , costNote :: Text
     }
-    deriving stock (Data, Eq, Generic, Show)
+    deriving stock (Data, Eq, Generic, Ord, Show)
 
 
 data ProductionProject = ProductionProject {
@@ -75,6 +77,7 @@ data ProductionProject = ProductionProject {
     , productionProjectInputOf :: !ProductionProjectInput
     , projectStateOf :: !ProjectStateKind
     , productionCostsOf :: ![ProductionCost]
+    -- ^ 日付の順。記録した順に依らない。同じ内容の 2 件は、どちらも残す（PD6）
     }
     deriving stock (Data, Eq, Generic, Show)
 
@@ -118,6 +121,16 @@ data ProductionProjectEvent
     | ProductionProjectReleased ProductionProjectId Day
     | ProductionProjectAbandoned ProductionProjectId Day Text
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | そのイベントを生む操作。
+commandOf :: ProductionProjectEvent -> ProductionProjectCommand
+commandOf = \case
+    ProductionProjectRegistered i input -> RegisterProductionProject i input
+    ProductionCostRecorded i cost -> RecordProductionCost i (costOn cost) (costAmount cost) (costNote cost)
+    ProductionProjectCompleted i day -> CompleteProductionProject i day
+    ProductionProjectReleased i day -> ReleaseProductionProject i day
+    ProductionProjectAbandoned i day reason -> AbandonProductionProject i day reason
 
 
 data ProductionProjectError
@@ -196,7 +209,7 @@ applyEvent (ProductionProjectState m) = \case
     ProductionProjectRegistered i input ->
         ProductionProjectState (Map.insert i (ProductionProject i input Producing []) m)
     ProductionCostRecorded i cost ->
-        adjust i (\p -> p {productionCostsOf = productionCostsOf p <> [cost]})
+        adjust i (\p -> p {productionCostsOf = insert cost (productionCostsOf p)})
     ProductionProjectCompleted i day -> adjust i (\p -> p {projectStateOf = Completed day})
     ProductionProjectReleased i day -> adjust i (\p -> p {projectStateOf = Released day})
     ProductionProjectAbandoned i day reason ->

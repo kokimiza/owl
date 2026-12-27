@@ -108,3 +108,14 @@ spec = describe "Domain.ProductionProject（6.28）" $ do
     it "未登録プロジェクトへの操作は拒否する" $
         after [] (CompleteProductionProject (pid 99) (day 2027 1 1))
             `shouldRejectWith` ProductionProjectNotFound (pid 99)
+
+    it "PD6 同じ内容の制作費は両方とも累計に入り、記録した順に依らず日付の順に並ぶ" $ do
+        let
+            cost d = RecordProductionCost (pid 1) (day 2026 2 d) (yen 1000) "外注費"
+            costs =
+                fmap (fmap productionCostsOf . findProductionProject (pid 1))
+                    . stateFrom
+                    . (RegisterProductionProject (pid 1) film :)
+        costs [cost 2, cost 1, cost 2] `shouldBe` costs [cost 1, cost 2, cost 2]
+        fmap (fmap (map costOn)) (costs [cost 2, cost 1, cost 2])
+            `shouldBe` Right (Just [day 2026 2 1, day 2026 2 2, day 2026 2 2])
