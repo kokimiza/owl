@@ -19,6 +19,8 @@ module Domain.Ingestion.Observation
     , isOriginal
     , findDoubleIdentifications
     , fingerprint
+    , Movement
+    , movementOf
     )
 where
 
@@ -114,6 +116,21 @@ isOriginal observation = case observationResolution observation of
     _ -> True
 
 
+-- | 同じ入出金かを比べる値：指紋・日付・金額・残高。
+type Movement = (ObservationFingerprint, Day, Money, Maybe Money)
+
+
+{- | その行の入出金。
+
+指紋には摘要が入っていて、摘要を抹消した後は確かめ直せない。日付・金額・残高も比べ、誤った指紋の行が、違う入出金の重複に
+ならないようにする。
+-}
+movementOf :: Observation -> Movement
+movementOf row = (rowFingerprint row, rowDate normal, rowAmount normal, rowBalance normal)
+    where
+        normal = normalizedRow row
+
+
 {- | 残高まで一致する同じ入出金なのに、別の事実に対応付けた明細（6.4.4）。同じ入出金ごとにまとめる。
 一台では取込のときに重複と分かるので、並行して取り込み、それぞれで対応付けたときにだけ起きる。
 重複の候補を示したうえで利用者が対応付けた明細は、確かめ済みなので含めない。
@@ -129,7 +146,7 @@ findDoubleIdentifications rows =
             Identified fact _ _
                 | isJust (rowBalance (normalizedRow row))
                 , isNothing (duplicateCandidate row) ->
-                    Just (rowFingerprint row, [(observedId row, fact)])
+                    Just (movementOf row, [(observedId row, fact)])
             _ -> Nothing
 
 

@@ -29,7 +29,7 @@ import Domain.Ingestion.Row
 import Domain.Ingestion.State
 import Domain.Master.Counterparty (emptyCounterparties)
 import Domain.Shared.DateRange (DateRange)
-import Domain.Shared.Digest (ContentHash)
+import Domain.Shared.Digest (ContentHash, ObservationFingerprint)
 import Domain.Shared.Occasion (Occasion (..))
 import Domain.Shared.Validation
 
@@ -68,12 +68,15 @@ importStatement context state i proposedEvidence input ref account declared file
             zipWith (\n (obs, raw) -> readRow profile headers n obs raw) [profileHeaderRows profile + 1 ..] rows
         batch = ImportBatch i evidence hash ref profile account
     pure
-        (events <> [IngestionChanged (importedAs batch headers declared (observations state) readings)])
+        (events <> [IngestionChanged (importedAs batch headers declared (observations state) const readings)])
     where
         hash = Evidence.eiHash input
 
 
-{- | 受け取った取込を、記録された行と見出しから読み直す。
+{- | 受け取った取込を、記録された読み取りの結果から確かめ直す。
+
+原文と摘要は抹消できるので、中身を見ない。日付・金額・残高・指紋は、記録されたとおりに受け取り、読み方と合うこと、件数・期間・
+重複の扱いがそこから決まることを確かめる。原文から読み直した値との食い違いは、原文が残っている端末の点検（@CHK-OBS-04@）が示す。
 
 @knew@ は、書いた人がその取込を知っていたか。重複の元は、知っていた取込の行からだけ選ぶ。知らない取込と重なった行は、
 状態の側で決める（"Domain.Ingestion.Overlap"）。証憑は、並行して取り下げられていても断らない。
@@ -96,18 +99,18 @@ receiveImport context knew batch@(ImportBatch i evidence hash ref _ account cove
             sortOn
                 (either rowErrorNumber numberOf)
                 ( map Left (importErrors counts)
-                    <> [ readRow profile headers (observationRow row) (observationId row) (RawRow (observationRaw row))
+                    <> [ Right (observationId row, observationRow row, observationRaw row, observationNormalized row)
                        | row <- imported
                        ]
                 )
-        isReadError failed =
-            isMalformed failed
-                || normalizeRow profile headers (rowErrorNumber failed) (rowErrorCells failed) == Left failed
+        prints = Map.fromList [(observationId row, observationFingerprint row) | row <- imported]
         rowNumbers = map (either rowErrorNumber numberOf) readings
     toEither
         ( check
             ( and (zipWith (==) rowNumbers [profileHeaderRows profile + 1 ..])
-                && all isReadError (importErrors counts)
+                && all (isFailureOf profile headers) (importErrors counts)
+                && all (\row -> isReadingOf profile headers (observationRaw row) (observationNormalized row)) imported
+                && Set.size (Set.fromList (Map.elems prints)) == length imported
             )
             (UnreadableImport (batchSource batch))
         )
@@ -117,6 +120,7 @@ receiveImport context knew batch@(ImportBatch i evidence hash ref _ account cove
             headers
             declared
             (observationsKnowing knew state)
+            (\computed i' -> Map.findWithDefault computed i' prints)
             readings
         )
     where
@@ -124,9 +128,6 @@ receiveImport context knew batch@(ImportBatch i evidence hash ref _ account cove
         declared = case coverage of
             Just (DeclaredCoverage range) -> Just range
             _ -> Nothing
-        isMalformed failed = case rowErrorIssues failed of
-            [MalformedRow _] -> True
-            _ -> False
 
 
 validateImport
@@ -161,15 +162,16 @@ readRow profile headers n obs = \case
     RawRow cells -> (obs,n,cells,) <$> normalizeRow profile headers n cells
 
 
--- | 読んだ行から、取込の記録を作る。@known@ は、重複の元になりうる行。
+-- | 読んだ行から、取込の記録を作る。@known@ は、重複の元になりうる行。@printOf@ は、求めた指紋から行の指紋を選ぶ。
 importedAs
     :: (Maybe Coverage -> ImportResult -> [Text] -> ImportBatch)
     -> [Text]
     -> Maybe DateRange
     -> Map ObservationId Observation
+    -> (ObservationFingerprint -> ObservationId -> ObservationFingerprint)
     -> [Either RowError Reading]
     -> IngestionEvent
-importedAs batchWith headers declared known readings =
+importedAs batchWith headers declared known printOf readings =
     StatementImported (batchWith coverage counts headers) imported
     where
         (errors, normalized) = partitionEithers readings
@@ -193,25 +195,27 @@ importedAs batchWith headers declared known readings =
                 needsReview
                 (length errors)
                 errors
-        originalKeys =
+        originals =
             Map.fromListWith
                 min
-                [(row.rowFingerprint, row.observedId) | row <- Map.elems known, isOriginal row]
+                [(movementOf row, row.observedId) | row <- Map.elems known, isOriginal row]
         createObservation occurrences (obs, rowNo, raw, normal) =
             ( Map.insert fields (occurrence + 1) occurrences
-            , Observation {
-                observedId = obs
-                , sourceBatch = i
-                , sourceRow = rowNo
-                , rawCells = raw
-                , normalizedRow = normal
-                , rowFingerprint = key
-                , resolution = initialResolution
-                , duplicateCandidate = candidate
-                , rejectedFacts = Set.empty
-                }
+            , unresolved {resolution = initialResolution, duplicateCandidate = candidate}
             )
             where
+                unresolved =
+                    Observation {
+                        observedId = obs
+                        , sourceBatch = i
+                        , sourceRow = rowNo
+                        , rawCells = raw
+                        , normalizedRow = normal
+                        , rowFingerprint = printOf computed obs
+                        , resolution = Unresolved
+                        , duplicateCandidate = Nothing
+                        , rejectedFacts = Set.empty
+                        }
                 fields =
                     ( rowDate normal
                     , rowAmount normal
@@ -219,9 +223,9 @@ importedAs batchWith headers declared known readings =
                     , rowBalance normal
                     )
                 occurrence = Map.findWithDefault 0 fields occurrences
-                key = case fields of
+                computed = case fields of
                     (date, amount, description, balance) -> fingerprint account date amount description balance occurrence
-                candidate = Map.lookup key originalKeys
+                candidate = Map.lookup (movementOf unresolved) originals
                 initialResolution
                     | Just existing <- candidate, Just _ <- normal.rowBalance = Duplicate existing FingerprintMatch
                     | otherwise = Unresolved

@@ -43,7 +43,6 @@ import Domain.Ingestion.Overlap (settleOverlap)
 import Domain.Ingestion.Profile
 import Domain.Ingestion.Row (rowDate)
 import Domain.Shared.Actor (Actor)
-import Domain.Shared.Digest (ObservationFingerprint)
 import Domain.Shared.Occasion (Occasion (..))
 import Domain.Shared.Reason (Reason)
 
@@ -57,7 +56,7 @@ data IngestionState = IngestionState {
     -- ^ 記録されたとおりの行
     , reopenedRows :: !(Set ObservationId)
     -- ^ 利用者が未処理に戻した行
-    , sameMovements :: !(Map ObservationFingerprint (Set ObservationId))
+    , sameMovements :: !(Map Movement (Set ObservationId))
     , observations :: !(Map ObservationId Observation)
     -- ^ 並行して取り込んだ同じ入出金の扱いを付けた行（'settleOverlap'）
     }
@@ -208,20 +207,20 @@ applyEvent state event = case event of
         resolved i new = change i (\row -> row {resolution = new})
         change i f kept =
             settle
-                (maybe [] (pure . observationFingerprint) (Map.lookup i (recordedRows kept)))
+                (maybe [] (pure . movementOf) (Map.lookup i (recordedRows kept)))
                 kept {recordedRows = Map.adjust f i (recordedRows kept)}
 
 
-indexed :: Map ObservationId Observation -> Map ObservationFingerprint (Set ObservationId)
+indexed :: Map ObservationId Observation -> Map Movement (Set ObservationId)
 indexed rows =
     Map.fromListWith
         Set.union
-        [(observationFingerprint row, Set.singleton i) | (i, row) <- Map.toList rows]
+        [(movementOf row, Set.singleton i) | (i, row) <- Map.toList rows]
 
 
--- | その指紋の行の、重複の扱いを決め直す。
-settle :: [ObservationFingerprint] -> IngestionState -> IngestionState
-settle prints state = state {observations = foldl' put (observations state) prints}
+-- | その入出金の行の、重複の扱いを決め直す。
+settle :: [Movement] -> IngestionState -> IngestionState
+settle movements state = state {observations = foldl' put (observations state) movements}
     where
         put rows key =
             foldl'

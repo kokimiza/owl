@@ -1,6 +1,7 @@
 -- | 届いた明細の取込と行の扱い（eyrie の設計書 8.4「同じ明細や証憑の取込」）。
 module Domain.Book.Step.StatementSpec (spec) where
 
+import Data.Foldable (for_)
 import Test.Hspec
 
 import Domain.Book
@@ -89,8 +90,7 @@ spec = describe "step for statements" $ do
                 withRows (map \r -> r {Row.rejectedFacts = mempty, Row.resolution = Ignored why})
                     `shouldSatisfy` refusedOtherwise
                 withRows (map \r -> r {Row.duplicateCandidate = Just first'}) `shouldSatisfy` refusedOtherwise
-                withRows (map \r -> r {Row.rawCells = map (const "1") (Row.rawCells r)})
-                    `shouldSatisfy` (not . taken)
+                withRows (map \r -> r {Row.rawCells = take 1 (Row.rawCells r)}) `shouldSatisfy` notAllowed
                 withRows (take 1) `shouldSatisfy` notAllowed
                 withRows (map \r -> r {Row.sourceRow = Row.sourceRow r + 5}) `shouldSatisfy` notAllowed
                 withBatch (setHeaders ["日付"] batch) `shouldSatisfy` (not . taken)
@@ -100,6 +100,48 @@ spec = describe "step for statements" $ do
                     `shouldSatisfy` notAllowed
                 withBatch (setEvidence (mkId 799) batch) `shouldSatisfy` notAllowed
             _ -> expectationFailure "expected the evidence and the import"
+        it "FR-EYR-030 judges an import by what was read, without its wording" $ do
+            veiled <- expectRight "an import without its wording" (withWording "…" imported)
+            put base (2, [1], veiled) `shouldSatisfy` taken
+        it "refuses a reading that the profile cannot give" $ case imported of
+            [registered, IngestionEvent (StatementImported batch read')] -> do
+                let
+                    reading f =
+                        put
+                            base
+                            ( 2
+                            , [1]
+                            ,
+                                [ registered
+                                , IngestionEvent
+                                    (StatementImported batch (map (\r -> r {Row.normalizedRow = f (Row.normalizedRow r)}) read'))
+                                ]
+                            )
+                reading id `shouldSatisfy` taken
+                -- 残高の欄が空の行もあるので、残高がないことは断らない
+                reading (\row -> row {rowBalance = Nothing}) `shouldSatisfy` taken
+                reading (\row -> row {rowCounterparty = Just "相手"}) `shouldSatisfy` notAllowed
+                reading (\row -> row {rowReference = Just "番号"}) `shouldSatisfy` notAllowed
+                -- 期間は、読み取った日付から求める
+                reading (\row -> row {rowDate = day 2027 3 1}) `shouldSatisfy` refusedOtherwise
+            _ -> expectationFailure "expected the evidence and the import"
+        it
+            "FR-IMP-005 does not take rows of different amounts for one movement, whatever their fingerprints"
+            $ case on base [load 2 [rowOf "支払" "1,000" "-900"]] of
+                [registered, IngestionEvent (StatementImported batch read')] -> do
+                    let
+                        borrowed =
+                            [ row {Row.rowFingerprint = Row.observationFingerprint known}
+                            | row <- read'
+                            , Just known <- [findObservation first' (bookIngestion (judgedBook loaded))]
+                            ]
+                        record parents' = (3, parents', [registered, IngestionEvent (StatementImported batch borrowed)])
+                    length borrowed `shouldBe` 1
+                    for_ [[1], [1, 2]] \parents' -> do
+                        reached <- expectRight "taken" (put loaded (record parents'))
+                        map observationResolution (allObservations (bookIngestion (judgedBook reached)))
+                            `shouldBe` replicate 3 Unresolved
+                _ -> expectationFailure "expected the evidence and the import"
         it "asks when a registered file is imported twice in the same way" $ do
             let
                 again n = [importingAs "plain" 1 created n (take 1 rows)]

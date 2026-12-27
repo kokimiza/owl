@@ -9,13 +9,17 @@ module Domain.Ingestion.Row
     , RowError (..)
     , normalizeRow
     , usedHeaders
+    , isReadingOf
+    , isFailureOf
     , parseAmount
     )
 where
 
 import Data.Bifunctor (first)
 import Data.Data (Data)
-import Data.Maybe (catMaybes)
+import Data.Either (isRight)
+import Data.Foldable (toList)
+import Data.Maybe (catMaybes, isJust)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.Time.Format (defaultTimeLocale, parseTimeM)
@@ -67,16 +71,63 @@ data RowError = RowError {
 見出しの行には、口座の名義や番号が入っていることがある。読み直すのに要らない文は、記録に残さない。
 -}
 usedHeaders :: ProfileInput -> [Text] -> [Text]
-usedHeaders profile = map \header -> if Named header `elem` columns then header else ""
+usedHeaders profile = map \header -> if Named header `elem` columnsOf profile then header else ""
+
+
+-- | 取込プロファイルが読む列。
+columnsOf :: ProfileInput -> [Column]
+columnsOf profile =
+    fst (profileDate profile)
+        : profileDescription profile
+            <> amounts
+            <> catMaybes [profileCounterparty profile, profileReference profile, profileBalance profile]
     where
-        columns =
-            fst (profileDate profile)
-                : profileDescription profile
-                    <> amounts
-                    <> catMaybes [profileCounterparty profile, profileReference profile, profileBalance profile]
         amounts = case profileAmount profile of
             Signed column -> [column]
             InOut credit debit -> [credit, debit]
+
+
+-- | 列の位置（1 から）。@width@ は、行のセルの数。
+locate :: [Text] -> Int -> Column -> Either RowIssue Int
+locate headers width column = case column of
+    Numbered index -> within index
+    Named name -> case [index | (index, header) <- zip [1 ..] headers, header == name] of
+        [index] -> within index
+        [] -> Left (MissingColumn column)
+        _ -> Left (AmbiguousColumn column)
+    where
+        within index
+            | 1 <= index && index <= width = Right index
+            | otherwise = Left (MissingColumn column)
+
+
+{- | 記録された読み取りの結果が、この読み方で得られる形か。セルの中身は見ない（設計書 6.4.3）。
+
+原文は抹消できるので、残っている端末と消した端末で答えが変わらないよう、列の位置と、読む欄の有無だけで確かめる。
+-}
+isReadingOf :: ProfileInput -> [Text] -> [Text] -> NormalizedRow -> Bool
+isReadingOf profile headers raw row =
+    all (isRight . locate headers (length raw)) (columnsOf profile)
+        && all isFunctional (rowAmount row : toList (rowBalance row))
+        && isGivenBy (rowBalance row) (profileBalance profile)
+        && isGivenBy (rowCounterparty row) (profileCounterparty profile)
+        && isGivenBy (rowReference row) (profileReference profile)
+    where
+        isFunctional amount = amount == functionalMoney (minor amount)
+        isGivenBy :: Maybe a -> Maybe Column -> Bool
+        isGivenBy value column = isJust column || null value
+
+
+-- | 記録された失敗が、この読み方で起きうるか。列の不足は確かめ直し、セルの中身による失敗は記録に従う。
+isFailureOf :: ProfileInput -> [Text] -> RowError -> Bool
+isFailureOf profile headers (RowError _ raw issues) = not (null issues) && all isPossible issues
+    where
+        isPossible issue = case issue of
+            MissingColumn column -> isIssueWith column issue
+            AmbiguousColumn column -> isIssueWith column issue
+            _ -> True
+        isIssueWith column issue =
+            column `elem` columnsOf profile && locate headers (length raw) column == Left issue
 
 
 normalizeRow :: ProfileInput -> [Text] -> Int -> [Text] -> Either RowError NormalizedRow
@@ -90,17 +141,10 @@ normalizeRow profile headers n raw =
             <*> optionalText (profileReference profile)
             <*> optional (profileBalance profile) parseMoney
     where
-        cell col = case col of
-            Numbered index -> at col index
-            Named name -> case [index | (index, header) <- zip [1 ..] headers, header == name] of
-                [index] -> at col index
-                [] -> failure [MissingColumn col]
-                _ -> failure [AmbiguousColumn col]
-        at col index
-            | index <= 0 = failure [MissingColumn col]
-            | otherwise = case drop (index - 1) raw of
-                value : _ -> ok (T.strip value)
-                _ -> failure [MissingColumn col]
+        width = length raw
+        cell col = case locate headers width col of
+            Left issue -> failure [issue]
+            Right index -> ok (foldMap T.strip (take 1 (drop (index - 1) raw)))
         fromColumn :: Column -> (Text -> Validation [RowIssue] a) -> Validation [RowIssue] a
         fromColumn col parse = case toEither (cell col) of
             Left issues -> failure issues
