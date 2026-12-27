@@ -80,6 +80,9 @@
   "cellCheckObs03": {
     "text": "別々の取引に対応付けた同じ入出金の明細"
   },
+  "cellCheckObs04": {
+    "text": "原文と違う値で記録された明細"
+  },
   "cellCheckJnl02": {
     "text": "二重の記帳の疑いがある仕訳"
   },

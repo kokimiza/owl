@@ -61,6 +61,15 @@ workflowChecks range state =
                 Warning
                 (map (Finding . map RefObservation) (Ingestion.findDoubleIdentifications observations))
     , checkRefs
+        "CHK-OBS-04"
+        Warning
+        (not (null observations))
+        [ RefObservation (Ingestion.observationId row)
+        | row <- observations
+        , Just batch <- [Ingestion.findImport (Ingestion.observationBatch row) (readinessIngestion state)]
+        , Ingestion.isMisread batch row
+        ]
+    , checkRefs
         "CHK-EVT-01"
         Warning
         (not (null facts))

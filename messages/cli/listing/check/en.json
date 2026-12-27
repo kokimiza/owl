@@ -80,6 +80,9 @@
   "cellCheckObs03": {
     "text": "One bank movement matched to two transactions"
   },
+  "cellCheckObs04": {
+    "text": "Rows recorded with values that differ from the original"
+  },
   "cellCheckJnl02": {
     "text": "Entries that may be recorded twice"
   },

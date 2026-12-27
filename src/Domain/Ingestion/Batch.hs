@@ -9,6 +9,7 @@ module Domain.Ingestion.Batch
     , importId
     , batchSource
     , batchProfile
+    , isMisread
     , batchAccount
     , batchCoverage
     , batchResult
@@ -66,6 +67,21 @@ batchSource (ImportBatch _ e _ _ _ _ _ _ _) = e
 
 batchProfile :: ImportBatch -> ProfileRef
 batchProfile (ImportBatch _ _ _ ref _ _ _ _ _) = ref
+
+
+{- | 原文から読み直した日付・金額・残高が、記録と違う行か。原文を抹消した行は、読み直せないので含めない。
+
+受け取った取込は、原文を見ずに受け入れる（"Domain.Ingestion.StatementImport"）。食い違いは、原文が残っている端末が示す。
+-}
+isMisread :: ImportBatch -> Observation -> Bool
+isMisread (ImportBatch _ _ _ _ profile _ _ _ headers) row =
+    either
+        (const False)
+        ((/= amounts recorded) . amounts)
+        (normalizeRow profile headers (observationRow row) (observationRaw row))
+    where
+        recorded = observationNormalized row
+        amounts normal = (rowDate normal, rowAmount normal, rowBalance normal)
 
 
 batchAccount :: ImportBatch -> AccountId

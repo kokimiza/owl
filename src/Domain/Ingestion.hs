@@ -36,6 +36,7 @@ module Domain.Ingestion
     , importId
     , batchSource
     , batchProfile
+    , isMisread
     , batchAccount
     , batchCoverage
     , batchResult
