@@ -1730,6 +1730,7 @@ test-suite owl-test
         Spec
         Support.Fixtures
         Support.PasskeyFixture
+        Support.IssuedReport
         Support.LedgerFixtures
         Support.ClearingFixtures
         Support.ManagementFixtures
