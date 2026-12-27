@@ -6,6 +6,7 @@ module Domain.Book.Readiness.Balance
     , masterReferenceCheck
     , subaccountCodeCheck
     , missingAssignmentCheck
+    , accruedInterestCheck
     )
 where
 
@@ -23,6 +24,8 @@ import Domain.Shared.Ref
 import Domain.Asset qualified as Asset
 import Domain.Book.Account qualified as Account
 import Domain.Clearing qualified as Clearing
+import Domain.Contract.InterestReview qualified as Contract
+import Domain.Contract.Schedule qualified as Contract
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
 import Domain.Ledger.Journal qualified as Journal
@@ -170,3 +173,27 @@ missingAssignmentCheck range state
     | otherwise = notApplicable "CHK-MST-04"
     where
         chart = readinessChart state
+
+
+-- | 条件の変更などで、今の条件による額と合わなくなった利息の見越し・繰延べ（6.34.4）。直すかどうかは人が決める。
+accruedInterestCheck :: DateRange -> ReadinessState -> CheckResult
+accruedInterestCheck range state =
+    checkRefs
+        "CHK-SCH-01"
+        Warning
+        (not (null accrued))
+        ( map
+            RefJournal
+            ( Contract.outdatedInterest
+                (readinessContractContext state)
+                (readinessLedger state)
+                (readinessContracts state)
+                accrued
+            )
+        )
+    where
+        accrued =
+            [ (Journal.entryId entry, contract, day)
+            | entry <- inScopeEntries range Journal.findActiveEntries state
+            , Journal.FromSchedule contract (Contract.InterestThrough day) <- [Journal.origin entry]
+            ]

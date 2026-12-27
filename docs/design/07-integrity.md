@@ -85,6 +85,7 @@ statusView  :: Maybe DateRange -> Day -> BookState -> StatusView        -- owl s
 | CHK-TXP-01 | 期間に対応する課税期間の属性・消費税の計算方式の記録がない、または適用可否が `NeedsReview` | Warning | FR-TXP-002, FR-TXP-003 |
 | CHK-TXP-02 | 選んだときの適用可否の評価が、今の課税期間の属性では変わる計算方式（6.18.2） | Warning | FR-TXP-002, FR-TXP-004 |
 | CHK-TAX-01 | 今の課税期間の属性・計算方式で計算し直すと、結果が変わる税務の判定（6.16.4） | Warning | FR-TAX-014 |
+| CHK-SCH-01 | 今の返済の条件で計算し直すと、額が違う利息の見越し・繰延べ（6.34.4） | Warning | FR-SCH-005 |
 | CHK-RUL-01 | 判定に使った規則が `Draft`、または規則の欠落・重複（`RuleGap`） | Not Checked | FR-RUL-003 |
 | CHK-SYN-01 | Quarantine に検証で失敗したデータがある（Equivocation を含む） | Warning | FR-SYN-005, FR-DST-010 |
 | CHK-SYN-02 | 端末が使う鍵の版が、失効の後に更新されていない | Error | FR-MEM-004 |

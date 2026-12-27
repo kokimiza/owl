@@ -68,6 +68,7 @@ library
         Domain.Contract.Schedule.Position
         Domain.Contract.Schedule.Validation
         Domain.Contract.Settlement
+        Domain.Contract.InterestReview
         Domain.Contract.SettlementService
         Domain.AgentActor
         Domain.TaxReturn
@@ -1851,6 +1852,7 @@ test-suite owl-test
         Domain.Book.RevocationSpec
         Domain.Book.WithdrawalSpec
         Domain.Book.TransactionServiceSpec
+        Domain.Book.OutdatedInterestSpec
         Domain.Book.OverlappingStatementSpec
         Domain.Book.UnassignedLineSpec
         Domain.Ledger.DuplicationSpec

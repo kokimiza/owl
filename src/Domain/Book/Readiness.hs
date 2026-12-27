@@ -39,4 +39,5 @@ evaluate inputs range state =
            , masterReferenceCheck state
            , subaccountCodeCheck state
            , missingAssignmentCheck range state
+           , accruedInterestCheck range state
            ]

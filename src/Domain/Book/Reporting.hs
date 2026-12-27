@@ -149,6 +149,8 @@ readiness inputs range state =
             , Readiness.readinessTaxpayer = bookTaxpayer state
             , Readiness.readinessTax = bookTax state
             , Readiness.readinessTaxContext = taxContext state
+            , Readiness.readinessContracts = bookContracts state
+            , Readiness.readinessContractContext = contractContext state
             , Readiness.readinessPreservation = bookPreservation state
             , Readiness.readinessPreservationContext = preservationContext state
             }

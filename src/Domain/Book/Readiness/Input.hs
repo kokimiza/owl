@@ -25,6 +25,7 @@ import Domain.Assessment qualified as Assessment
 import Domain.Asset qualified as Asset
 import Domain.Book.Account qualified as Account
 import Domain.Clearing qualified as Clearing
+import Domain.Contract qualified as Contract
 import Domain.Decision qualified as Decision
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
@@ -79,6 +80,8 @@ data ReadinessState = ReadinessState {
     , readinessTaxpayer :: Taxpayer.TaxpayerState
     , readinessTax :: Tax.TaxState
     , readinessTaxContext :: Tax.TaxContext
+    , readinessContracts :: Contract.ContractState
+    , readinessContractContext :: Contract.ContractContext
     }
 
 

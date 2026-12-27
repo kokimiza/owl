@@ -86,6 +86,9 @@
   "cellCheckTxp02": {
     "text": "Tax method evaluations against the current profile"
   },
+  "cellCheckSch01": {
+    "text": "Accrued or deferred interest that no longer matches the terms"
+  },
   "cellCheckTax01": {
     "text": "Tax assessments against the current profile and method"
   },

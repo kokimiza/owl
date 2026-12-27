@@ -9,6 +9,7 @@ module Domain.Contract.SettlementService
     , draftPayment
     , InterestCandidate (..)
     , draftInterest
+    , interestThroughDay
     , schedulePostingKey
     , CandidateError (..)
     )
@@ -191,12 +192,7 @@ draftInterest context ledger entry candidate state = do
     position <-
         first
             (map (CandidateContractError . TermsRejected))
-            ( interestPosition
-                (businessCalendar context)
-                (agreedTerms agreed)
-                (map recordedAmendment (agreedAmendments agreed))
-                day
-            )
+            (interestThroughDay context agreed day)
     (kind, amount) <-
         maybe (rejected (NoInterestToAccrue day)) Right do
             found <- position
@@ -225,6 +221,16 @@ draftInterest context ledger entry candidate state = do
         i = interestContract candidate
         day = interestThrough candidate
         item = InterestThrough day
+
+
+-- | 今の条件による、指定した日の終わりの利息の見越し・繰延べ。
+interestThroughDay
+    :: ContractContext -> AgreedTerms -> Day -> Either [ScheduleError] (Maybe InterestPosition)
+interestThroughDay context agreed =
+    interestPosition
+        (businessCalendar context)
+        (agreedTerms agreed)
+        (map recordedAmendment (agreedAmendments agreed))
 
 
 contractWithTerms :: ContractId -> ContractState -> Either [CandidateError] (Contract, AgreedTerms)
