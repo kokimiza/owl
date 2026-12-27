@@ -14,7 +14,7 @@ import Domain.Book.Step
 import Domain.Book.Step.Writers (Cell (..))
 import Domain.Event
 import Domain.Ledger.Journal (LineInput (..))
-import Domain.Management.Tags (emptyLineTags)
+import Domain.Management.Tags (LineTags (..), emptyLineTags)
 import Domain.Shared.Change (ChangeCategory (..))
 import Domain.Shared.Id (PolicyRef (..))
 import Support.AppFixtures (bookCreated)
@@ -24,6 +24,8 @@ import Support.Stepping
 import Domain.Decision qualified as Decision
 import Domain.Fact qualified as Fact
 import Domain.Ledger.Journal qualified as Journal
+import Domain.Management qualified as Management
+import Domain.Master.Office qualified as Office
 import Domain.Policy qualified as Policy
 
 
@@ -292,3 +294,9 @@ spec = describe "step for judgements" $ do
                 (on posted' [correct 61 71 300])
                 (on posted' [WriteJournal (Journal.Reverse (mkId 90) (mkId 95) (day 2027 2 20) why)])
                 `shouldBe` Right Chosen
+        it "J9 takes a correction beside a change of the assignment of a line it reverses" $ do
+            let
+                office = Office.officeId <$> Office.findPrimaryOffice (bookOffices created)
+                assigning =
+                    [WriteManagement (Management.ReassignLineTags (mkId 90) 1 (emptyLineTags {tagOffice = office}) why)]
+            besides (on posted' [correct 61 71 300]) (on posted' assigning) `shouldBe` Right Together

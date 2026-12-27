@@ -14,7 +14,13 @@ import Domain.Book (BookState, applyEvent, bookLedger, bookManagement)
 import Domain.Book.Account (AccountId, AccountType (..), Side (..))
 import Domain.Book.Context (managementContext)
 import Domain.Event (DomainEvent (..))
-import Domain.Ledger.JournalEntry (JournalEvent (..), Origin (..), findEntry, reverseEntry)
+import Domain.Ledger.JournalEntry
+    ( JournalEvent (..)
+    , Origin (..)
+    , findEntry
+    , lineTags
+    , reverseEntry
+    )
 import Domain.Management
     ( AllocationPresentation (..)
     , AllocationResult (..)
@@ -272,4 +278,4 @@ reversedOn day state =
         reversal =
             assured $
                 findEntry (mkId 721401) (bookLedger state)
-                    >>= either (const Nothing) Just . reverseEntry (mkId 721402) day (reason "基準の誤り")
+                    >>= either (const Nothing) Just . reverseEntry lineTags (mkId 721402) day (reason "基準の誤り")

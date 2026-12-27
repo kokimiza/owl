@@ -167,6 +167,35 @@ spec = describe "step for management accounting" $ do
             put base (2, [1], forged (ofValue (mkId 999))) `shouldSatisfy` notAllowed
             put base (2, [1], forged emptyLineTags {tagDepartment = Just (mkId 999)}) `shouldSatisfy` notAllowed
             put base (2, [1], forged emptyLineTags {tagOffice = Just (mkId 999)}) `shouldSatisfy` notAllowed
+        it "J9 takes a reversal beside a change of assignment, and keeps what the writer knew" $ do
+            let
+                undo = [WriteJournal (Journal.Reverse accrual (mkId 75) (day 2027 1 31) why)]
+                tagsOf judged =
+                    map Journal.lineTags . Journal.journalLines
+                        <$> Journal.findEntry (mkId 75) (bookLedger (judgedBook judged))
+            beside undo (assign 1 ofShop "付替え") `shouldBe` Right Together
+            assigned <- expectRight "an assignment" (put base (2, [1], on (assign 1 ofShop "付替え")))
+            unknowing <- expectRight "a reversal" (put assigned (3, [1], on undo))
+            tagsOf unknowing `shouldBe` Just [emptyLineTags, emptyLineTags]
+            knowing <- expectRight "a reversal" (put assigned (3, [1, 2], decided assigned undo))
+            tagsOf knowing `shouldBe` Just [ofShop, emptyLineTags]
+        it "J9 refuses a reversal with an assignment the line never had" $ do
+            let
+                undone = on [WriteJournal (Journal.Reverse accrual (mkId 75) (day 2027 1 31) why)]
+                entry' = case Journal.findEntry accrual (bookLedger (judgedBook base)) of
+                    Just found -> found
+                    Nothing -> error "fixture: no entry"
+                with other' =
+                    [ case event of
+                        JournalEvent (Journal.JournalDrafted _) -> JournalEvent (Journal.JournalDrafted other')
+                        _ -> event
+                    | event <- undone
+                    ]
+                reversing tags =
+                    either (error . show) with (Journal.reverseEntry (const tags) (mkId 75) (day 2027 1 31) why entry')
+            put base (2, [1], undone) `shouldSatisfy` taken
+            put base (2, [1], reversing emptyLineTags) `shouldSatisfy` taken
+            put base (2, [1], reversing ofShop) `shouldSatisfy` refusedOtherwise
         it "refuses a change that hides the assignment before it" $
             put
                 base

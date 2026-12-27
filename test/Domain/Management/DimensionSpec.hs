@@ -1,6 +1,7 @@
 -- | 分析軸・値・割当（設計書 6.24.1、MG1〜MG5）のテスト。
 module Domain.Management.DimensionSpec (spec) where
 
+import Data.List.NonEmpty (NonEmpty (..))
 import Test.Hspec
 import Test.QuickCheck hiding (reason)
 
@@ -192,6 +193,31 @@ spec = do
                     tagBefore h `shouldBe` tagsA
                     tagAfter h `shouldBe` newTags
                 other -> expectationFailure ("history: " <> show other)
+
+        it "J9 MG4 付け替えた後の取消・訂正は、今の割当を引き継ぎ、軸ごとの合計を0に戻す" $ do
+            let
+                moved = tagsA {tagDepartment = Just deptLeaf2}
+                state' =
+                    runM postedTagged (baseCommands <> [ReassignLineTags (eid 1) n moved why | n <- [1, 2]])
+                context' = ctxWithManagement state' offices stdChart
+                corrected =
+                    (draft (day 2027 2 20) "訂正" [line bank Debit 700, line sales Credit 700]) {
+                        diOrigin = CorrectionOf (eid 1) why (mkId 90 :| [])
+                        }
+                departmentsAfter command = do
+                    events <- expectRight "a decision" (Journal.decide context' command postedTagged)
+                    let
+                        ledger = foldl' Journal.applyEvent postedTagged events
+                        view = dimensionViewForAccount state' ledger range2027 DepartmentAxis sales
+                    reversal <- expectJust "a reversal" (findEntry (eid 3) ledger)
+                    map lineTags (journalLines reversal) `shouldBe` [moved, moved]
+                    -- 転記の記録は変えない
+                    fmap (map lineTags . journalLines) (findEntry (eid 1) ledger) `shouldBe` Just [tagsA, tagsA]
+                    pure [(k, n) | (k, n, _) <- dvRows view, k /= UnassignedKey]
+            reversed <- departmentsAfter (Reverse (eid 1) (eid 3) (day 2027 2 20) why)
+            reversed `shouldBe` [(DepartmentKey deptLeaf2, 0)]
+            replaced <- departmentsAfter (Correct [eid 3] (eid 4) corrected)
+            replaced `shouldBe` [(DepartmentKey deptLeaf2, 0)]
 
         it "MG4 下書き・存在しない明細の再分類は拒否する" $ do
             decide (ctxM postedTagged) (ReassignLineTags (eid 99) 1 tagsA why) baseState

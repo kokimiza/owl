@@ -38,6 +38,7 @@ import Domain.Ledger.JournalEntry
     , Origin (..)
     , createDraftEntry
     , findEntry
+    , lineTags
     , reverseEntry
     )
 import Domain.Management.Tags (emptyLineTags)
@@ -225,7 +226,8 @@ spec = do
             let
                 posted = foldl' applyEvent withSub [JournalEvent (JournalDrafted entry), JournalEvent paidIn]
             standing <- expectJust "posted entry" (findEntry (mkId 731101) (bookLedger posted))
-            reversal <- expectRight "reversal" (reverseEntry (mkId 731102) (day 2027 2 10) why standing)
+            reversal <-
+                expectRight "reversal" (reverseEntry lineTags (mkId 731102) (day 2027 2 10) why standing)
             let
                 state =
                     foldl'

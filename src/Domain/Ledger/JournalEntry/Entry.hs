@@ -49,6 +49,7 @@ import Data.Map.Strict qualified as Map
 import Domain.Book.Account (AccountId, Side (..), SubaccountId, opposite)
 import Domain.Ledger.JournalEntry.Error
 import Domain.Ledger.JournalEntry.Line
+import Domain.Management.Tags (LineTags)
 import Domain.Master.Counterparty (CounterpartyId)
 import Domain.Shared.Id
 import Domain.Shared.Money
@@ -293,9 +294,16 @@ netEffect entries =
 {- | この仕訳を取り消す反対仕訳を作る（FR-COR-001, J8, J9）。
 日付が元仕訳より前でないことは、2 つの仕訳の関係なので転記時に PostingService が確かめる。
 明細番号・科目・補助科目・金額・取引先・期日・メモを保ったまま貸借だけを反転する。
+@tagsOf@ は、元の明細の今の割当。転記の後に付け替えられていることがある（J9、MG4）。
 -}
-reverseEntry :: EntryId -> Day -> Reason -> JournalEntry -> Either [JournalError] JournalEntry
-reverseEntry new day r e
+reverseEntry
+    :: (JournalLine -> LineTags)
+    -> EntryId
+    -> Day
+    -> Reason
+    -> JournalEntry
+    -> Either [JournalError] JournalEntry
+reverseEntry tagsOf new day r e
     | entryStatus e /= Posted = Left [NotPosted (entryId e)]
     | entryKind e == Reversal = Left [CannotReverseReversal (entryId e)]
     | Just x <- reversedBy e = Left [AlreadyReversed (entryId e) x]
@@ -313,8 +321,8 @@ reverseEntry new day r e
                 , reversalPlan = Nothing
                 }
     where
-        reverseLine (LineView n account subaccount side amount counterparty due memo resource tags) =
-            JournalLine n account subaccount (opposite side) amount counterparty due memo resource tags
+        reverseLine l@(LineView n account subaccount side amount counterparty due memo resource _) =
+            JournalLine n account subaccount (opposite side) amount counterparty due memo resource (tagsOf l)
 
 
 -- | 元の仕訳の明細をそのまま写す仕訳か。後から変えた科目の設定を、写した明細に求めない。

@@ -64,12 +64,7 @@ receiveScheduledReversal
     -> Either [ManagementError] JournalEvent
 receiveScheduledReversal ctx takedown original state = do
     (entry, plan) <- findPlan ctx original
-    let
-        recordedTags = Map.fromList [(lineNo line, lineTags line) | line <- journalLines takedown]
-        tagsOf line = case Map.lookup (lineNo line) recordedTags of
-            Just tags | tags `elem` everAssigned state entry line -> tags
-            _ -> effectiveTags state entry line
-    draftTakedown ctx (entryId takedown) entry plan tagsOf
+    draftTakedown ctx (entryId takedown) entry plan (inheritedTags state entry takedown)
 
 
 -- | 元の仕訳の全明細の貸借を反転した、予定の日の下書き。

@@ -1,6 +1,7 @@
 -- | 届いた仕訳の記録の、やり直し（eyrie の設計書 8.4「同じ取引の二重の記帳」）。
 module Domain.Book.Step.Entry
     ( redecideEntry
+    , isSameReversal
     )
 where
 
@@ -10,6 +11,7 @@ import Domain.Book.Step.Cell
 import Domain.Book.Step.Management
 import Domain.Event
 import Domain.Ledger.Journal
+import Domain.Management (inheritedTags)
 
 
 {- | 記録したときの判断をやり直す。まだ対応していない由来なら 'Nothing'。@knew@ は、その範囲の今の値を知っていたか。
@@ -42,3 +44,21 @@ redecideEntry knew event following ledger = case event of
             not (null [() | JournalEvent (JournalDrafted e) <- following, CorrectionOf {} <- [origin e]])
         -- 転記キーは、何の・いつの分かが決まる仕訳だけが持つ。手入力の仕訳がほかの仕訳の鍵をふさがないようにする
         entered entry = CreateDraft (entryId entry) (draftInputOf entry) {diPostingKey = Nothing}
+
+
+{- | やり直した取消と、記録された取消が、元の明細から引き継いだ割当のほかは同じか（J9）。
+
+割当は、元の明細が一度でも持ったものならよい。並行した付け替えを知らない人の取消を断らないためである。
+-}
+isSameReversal :: BookState -> DomainEvent -> DomainEvent -> Bool
+isSameReversal book (JournalEvent (JournalDrafted again)) (JournalEvent (JournalDrafted recorded))
+    | ReversalOf target reason <- origin again
+    , Just original <- findEntry target (bookLedger book) =
+        reverseEntry
+            (inheritedTags (bookManagement book) original recorded)
+            (entryId again)
+            (accountingDate again)
+            reason
+            original
+            == Right recorded
+isSameReversal _ _ _ = False

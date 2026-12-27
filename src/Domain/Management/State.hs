@@ -19,7 +19,7 @@ module Domain.Management.State
     , isLeafDepartment
     , revisedParents
     , effectiveTags
-    , everAssigned
+    , inheritedTags
     , tagHistory
     , isReversalWithdrawn
     , withdrawnReversals
@@ -38,7 +38,15 @@ import GHC.Generics (Generic)
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.Map.Strict qualified as Map
 
-import Domain.Ledger.JournalEntry (EntryId, JournalEntry, JournalLine, entryId, lineNo, lineTags)
+import Domain.Ledger.JournalEntry
+    ( EntryId
+    , JournalEntry
+    , JournalLine
+    , entryId
+    , findLine
+    , lineNo
+    , lineTags
+    )
 import Domain.Management.AllocationRule
 import Domain.Management.Budget
 import Domain.Management.Department
@@ -205,6 +213,16 @@ everAssigned state entry line =
             []
             (map tagAfter . toList)
             (Map.lookup (LineId (entryId entry) (lineNo line)) (reassignments state))
+
+
+{- | 元の仕訳の貸借を反転した、届いた仕訳が引き継いだ割当。書いた人が付け替えを知らないことがあるので、元の明細が
+一度でも持った割当なら記録のとおりに、そうでなければ今の割当にする。
+-}
+inheritedTags :: ManagementState -> JournalEntry -> JournalEntry -> JournalLine -> LineTags
+inheritedTags state original received line =
+    case lineTags <$> findLine (lineNo line) received of
+        Just tags | tags `elem` everAssigned state original line -> tags
+        _ -> effectiveTags state original line
 
 
 -- | 割当の変更。明細ごとに、古い順。

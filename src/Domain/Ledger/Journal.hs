@@ -28,6 +28,7 @@ import Data.Map.Strict qualified as Map
 import Domain.Ledger.DuplicationService
 import Domain.Ledger.JournalEntry
 import Domain.Ledger.PostingService
+import Domain.Management (effectiveTags)
 import Domain.Shared.Reason
 
 
@@ -77,7 +78,7 @@ decide ctx cmd ledger = case cmd of
         found <- traverse findExisting entries
         distinguishEntries ledger found why
     Reverse t new d r -> do
-        rev <- findExisting t >>= reverseEntry new d r
+        rev <- findExisting t >>= reverseNow new d r
         validateUnusedId new
         [JournalDrafted rev, postedBy ctx rev]
             <$ validateNone
@@ -105,7 +106,7 @@ decide ctx cmd ledger = case cmd of
         traverse_ validateUnusedId (new : reversalIds)
         validateDistinct (new : reversalIds)
         members <- traverse findExisting group
-        reversals <- sequence [reverseEntry i (diDate di) r m | (i, m) <- zip reversalIds members]
+        reversals <- sequence [reverseNow i (diDate di) r m | (i, m) <- zip reversalIds members]
         entry <- createAmendment new di
         let
             reversalEvents = concat [[JournalDrafted x, postedBy ctx x] | x <- reversals]
@@ -120,6 +121,8 @@ decide ctx cmd ledger = case cmd of
                 )
     where
         findExisting i = maybe (Left [EntryNotFound i]) Right (findEntry i ledger)
+        -- 転記の後に付け替えた割当も引き継ぐ。転記時の割当を写すと、軸ごとの合計が 0 に戻らない（J9、MG4）
+        reverseNow new day reason entry = reverseEntry (effectiveTags (management ctx) entry) new day reason entry
         validateUnusedId i = maybe (Right ()) (const (Left [DuplicateEntryId i])) (findEntry i ledger)
         editDraft i f = pure . JournalDraftEdited <$> (findExisting i >>= f)
         validateNone errs = if null errs then Right () else Left errs

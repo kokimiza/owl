@@ -91,6 +91,7 @@ module Domain.Management
     , revisedParents
     , departmentAncestors
     , effectiveTags
+    , inheritedTags
     , tagHistory
     , TagReassignment (..)
     , isReversalWithdrawn

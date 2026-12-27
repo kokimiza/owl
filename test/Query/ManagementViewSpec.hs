@@ -14,7 +14,7 @@ import Domain.Book
     )
 import Domain.Book.Account (AccountId, AccountType (..), Side (..))
 import Domain.Event (DomainEvent (..))
-import Domain.Ledger.Journal (JournalEvent (..), findEntry, reverseEntry)
+import Domain.Ledger.Journal (JournalEvent (..), findEntry, lineTags, reverseEntry)
 import Domain.Management
     ( AllocationPresentation (..)
     , AllocationVersion (..)
@@ -383,7 +383,8 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
         original <- expectJust "the sale" (findEntry (mkId 723001) (bookLedger richForecastFixture))
         let
             reversedOn day = do
-                reversal <- expectRight "reversal" (reverseEntry (mkId 723101) day (reason "二重登録") original)
+                reversal <-
+                    expectRight "reversal" (reverseEntry lineTags (mkId 723101) day (reason "二重登録") original)
                 pure
                     ( forecastKept
                         (fromGregorian 2026 2 15)

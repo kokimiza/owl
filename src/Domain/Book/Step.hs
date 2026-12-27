@@ -119,7 +119,7 @@ judge at event following judged = case event of
                     decideAgain <-
                         maybe (Left (NotJudged event)) Right (redecided known event following book)
                     again <- first NotAllowed (decideAgain book)
-                    unless (again `isStartOf` recorded) (Left (DecidedOtherwise event again))
+                    unless (isStartOf book again recorded) (Left (DecidedOtherwise event again))
                     checkOthers
                     let
                         (mine, remaining) = splitAt (length again) (zip recorded (drop 1 (tails recorded)))
@@ -153,10 +153,11 @@ judge at event following judged = case event of
 
 
 -- | やり直した判断のイベントが、記録の先頭に並んでいるか。何も決まらなければ、記録と違うとみなす。
-isStartOf :: [DomainEvent] -> [DomainEvent] -> Bool
-isStartOf again recorded = not (null again) && length matching == length again && and matching
+isStartOf :: BookState -> [DomainEvent] -> [DomainEvent] -> Bool
+isStartOf book again recorded = not (null again) && length matching == length again && and matching
     where
-        matching = zipWith isSameEvent again recorded
+        matching = zipWith isSame again recorded
+        isSame mine theirs = isSameEvent mine theirs || isSameReversal book mine theirs
 
 
 -- | 判断を終えたイベントを状態に反映し、書いた者を控える。
