@@ -96,6 +96,8 @@ findActiveLocationsIn i =
 data StorageContext = StorageContext {
     -- 証憑の原本とそのハッシュ
     artifactOf :: Id 'KEvidence -> Maybe (Id 'KArtifact, ContentHash)
+    , isOriginalRedacted :: Id 'KArtifact -> Bool
+    -- ^ 原本の抹消を宣言したか。実体が残っていても、開ける所在として登録し直さない（9.15）
     , mayRemoveLocation :: Day -> Id 'KEvidence -> Bool
     -- ^ その日に保存義務を評価し直して、所在を削除してよいか（6.20.6 canRelease。ST3）
     }
@@ -131,6 +133,7 @@ data StorageError
     | LocationAlreadyRemoved LocationId
     | EvidenceNotFound (Id 'KEvidence)
     | ArtifactMismatch (Id 'KEvidence) (Id 'KArtifact)
+    | OriginalAlreadyRedacted (Id 'KEvidence)
     | BlankCustodian
     | DuplicateVerificationId VerificationId
     | -- | 保存先が対応しない操作の結果を成功・失敗として記録しようとした（ST2）
@@ -172,6 +175,7 @@ decide context command state = case command of
                             *> check
                                 (artifact == locationArtifact input)
                                 (ArtifactMismatch (locationEvidence input) (locationArtifact input))
+                            *> check (not (isOriginalRedacted context artifact)) (OriginalAlreadyRedacted (locationEvidence input))
                             *> check (isStorageKnown (locationStorage input)) (StorageNotFound (locationStorage input))
                             *> check (not (isBlank (locationCustodian input))) BlankCustodian
                             *> traverse_ (check False . DuplicateLocation . locationId) (sameLocation input)

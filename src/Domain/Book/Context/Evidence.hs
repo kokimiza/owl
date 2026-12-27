@@ -69,6 +69,7 @@ storageContext state =
         Storage.artifactOf = \e -> do
             artifact <- Evidence.originalArtifact <$> Evidence.findEvidence e (bookEvidence state)
             pure (Evidence.artifactId artifact, Evidence.artifactHash artifact)
+        , Storage.isOriginalRedacted = (`Redaction.isRedacted` bookRedactions state)
         , Storage.mayRemoveLocation = \d e ->
             null (Preservation.releaseBlockers (preservationContext state) d e (bookPreservation state))
         }

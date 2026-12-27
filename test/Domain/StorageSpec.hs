@@ -53,6 +53,7 @@ ctx :: Bool -> StorageContext
 ctx removable =
     StorageContext {
         artifactOf = \e -> if e == evidence then Just (artifact, original) else Nothing
+        , isOriginalRedacted = const False
         , mayRemoveLocation = \_ _ -> removable
         }
 
