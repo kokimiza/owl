@@ -12,13 +12,8 @@ module Domain.Storage.OriginalCheck
     )
 where
 
-import Data.List (sortOn)
-import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe
-    ( listToMaybe
-    , mapMaybe
-    )
-import Data.Ord (Down (..))
+import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
+import Data.Maybe (mapMaybe)
 import Data.Time.Clock (UTCTime)
 
 import Domain.Shared.Actor (Actor)
@@ -110,11 +105,14 @@ deriveOriginalStanding locations =
     where
         standingAt location
             | (observedAvailability <$> currentObservation location) == Just Missing = Just OriginalMissing
-            | otherwise = listToMaybe (mapMaybe (concluded . verificationResult) (latestChecks location))
-        latestChecks =
-            sortOn (Down . verifiedAt)
-                . filter ((== ContentHashVerified) . verificationKind)
-                . locationVerifications
+            | otherwise = snd . maximum <$> nonEmpty (conclusions location)
+        -- 同じ時刻に食い違えば、重い方を採る
+        conclusions location =
+            [ (verifiedAt v, standing)
+            | v <- locationVerifications location
+            , verificationKind v == ContentHashVerified
+            , Just standing <- [concluded (verificationResult v)]
+            ]
         -- 読めなかった照合は、内容について何も言わない
         concluded = \case
             Passed -> Just OriginalVerified

@@ -1,6 +1,8 @@
 -- | 証憑の保存先と所在（設計書 6.21, FR-STG-001〜006, ST1〜ST6, AC-074）。
 module Domain.StorageSpec (spec) where
 
+import Data.Foldable (for_)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
@@ -209,6 +211,16 @@ spec = do
             map observedAt . locationObservations <$> findLocation (mkId 20) state
                 `shouldBe` Just [later 2, later 1, t0]
             currentAvailability state `shouldBe` Just Online
+        it "takes the worse of two states seen at the same moment, in either order of recording" $ do
+            commands <- registered [ReadObject, VerifyObject]
+            let
+                offline = RecordAvailability (mkId 20) Offline (later 1)
+                good = RecordVerification (verification 30 ContentHashVerified Passed (Just original) (later 1))
+            for_ [[offline, good], [good, offline]] \more -> do
+                state <- either (fail . show) pure (run (ctx True) (commands <> more))
+                currentAvailability state `shouldBe` Just Offline
+                -- 確認できた時刻は残る
+                lastVerifiedAt <$> findLocation (mkId 20) state `shouldBe` Just (Just (later 1))
 
     describe "ST2 FR-STG-004 対応しない操作を成功として記録しない" $ do
         it "rejects a hash verification on a storage that cannot read objects, but accepts not-performed" $ do
@@ -275,7 +287,7 @@ spec = do
                     (fail . show)
                     pure
                     (run (ctx True) (commands <> [RemoveLocation (mkId 20) (reason "期限後") (day 2034 4 1)]))
-            locationStatus <$> findLocation (mkId 20) state `shouldBe` Just (Removed (reason "期限後"))
+            locationStatus <$> findLocation (mkId 20) state `shouldBe` Just (Removed (reason "期限後" :| []))
             findActiveLocationsOf evidence state `shouldBe` []
             length (findLocationsOf evidence state) `shouldBe` 1
             decide (ctx True) (RecordAvailability (mkId 20) Online (later 1)) state

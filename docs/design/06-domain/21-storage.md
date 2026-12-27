@@ -27,7 +27,7 @@ data StorageLocation = StorageLocation       -- 集約ルート（原本 × 保�
   , availability :: Availability, availabilityAt :: UTCTime
   , lastVerified :: Maybe (Id 'KVerification)
   , priority :: Int
-  , status :: ActiveLocation | Removed Reason }
+  , status :: ActiveLocation | Removed (NonEmpty Reason) }   -- 並行して外した理由はすべて残す
 
 data Availability = Claimed | Verified | Online | Offline | Unreachable | Missing | Corrupted | Unknown
 
@@ -43,6 +43,7 @@ data EvidenceVerification = EvidenceVerification   -- 検証の記録（追記�
 
 - 一つの原本に複数の所在を持てる。所在が増えても証憑の同一性は変わらない（FR-STG-002）。
 - 所在の状態は、確認した時刻と組で持つ。照会は「最終確認からの経過」を必ず示し、過去の `Verified` を現在の `Online` として見せない（FR-STG-003）。
+- 観測と検証は、記録した順ではなく、観測した時刻で並べる。同じ時刻に違う状態を観測したら、重い方（`Claimed`・`Online`・`Verified`・`Unknown`・`Offline`・`Unreachable`・`Missing`・`Corrupted` の順に重い）を今の状態とする。届いた順で状態が変わらず、良い方の結果で悪い方を隠さない。
 - 端末の保有の申告（`Claimed`）と、実在の確認（`Verified`）を区別する。端末が `Offline` であることを証憑が存在しないことと同一視しない。
 
 ## 6.21.2. 不変条件

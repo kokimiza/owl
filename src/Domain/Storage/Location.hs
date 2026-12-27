@@ -35,12 +35,17 @@ module Domain.Storage.Location
 where
 
 import Data.Data (Data)
-import Data.List (sortOn)
-import Data.Maybe (listToMaybe)
-import Data.Ord (Down (..))
+import Data.List (maximumBy, sortOn)
+import Data.List.NonEmpty (NonEmpty, nonEmpty)
+import Data.Map.Strict (Map)
+import Data.Ord (Down (..), comparing)
+import Data.Set (Set)
 import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
 import GHC.Generics (Generic)
+
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 
 import Domain.Shared.Actor (Actor)
 import Domain.Shared.Digest (ContentHash)
@@ -74,9 +79,12 @@ data LocationInput = LocationInput {
     deriving stock (Data, Eq, Generic, Show)
 
 
--- | 所在の状態（FR-STG-003）。申告（'Claimed'）と確認（'Verified'）、未接続（'Offline'）と不在（'Missing'）を区別する。
-data Availability = Claimed | Verified | Online | Offline | Unreachable | Missing | Corrupted | Unknown
-    deriving stock (Bounded, Data, Enum, Eq, Generic, Show)
+{- | 所在の状態（FR-STG-003）。申告（'Claimed'）と確認（'Verified'）、未接続（'Offline'）と不在（'Missing'）を区別する。
+
+後の構成子ほど重い。同じ時刻に違う状態を観測したら、重い方を今の状態とする。
+-}
+data Availability = Claimed | Online | Verified | Unknown | Offline | Unreachable | Missing | Corrupted
+    deriving stock (Bounded, Data, Enum, Eq, Generic, Ord, Show)
 
 
 data ObservationSource = Registration | DirectObservation | FromVerification VerificationId
@@ -152,18 +160,21 @@ data Verification = Verification {
     deriving stock (Data, Eq, Generic, Show)
 
 
-data LocationStatus = ActiveLocation | Removed Reason
+data LocationStatus
+    = ActiveLocation
+    | -- | 外した理由。並行して別の理由で外したら、どちらも残す
+      Removed (NonEmpty Reason)
     deriving stock (Data, Eq, Generic, Show)
 
 
+-- | 記録した順は持たない。状態は、観測した時刻で決まる。
 data StorageLocation = StorageLocation {
     storedLocationId :: LocationId
     , storedLocationInput :: LocationInput
-    , storedObservations :: [Observation]
-    -- ^ 記録した順の逆（新しく記録したものが先頭）。状態は観測の時刻で決める
-    , storedVerifications :: [Verification]
-    -- ^ 新しく記録したものが先頭
-    , storedLocationStatus :: LocationStatus
+    , storedRegisteredAt :: UTCTime
+    , storedDirectObservations :: Set (UTCTime, Availability)
+    , storedVerifications :: Map VerificationId Verification
+    , storedRemovals :: Set Reason
     }
     deriving stock (Data, Eq, Generic, Show)
 
@@ -177,32 +188,49 @@ locationInput = storedLocationInput
 
 
 locationStatus :: StorageLocation -> LocationStatus
-locationStatus = storedLocationStatus
+locationStatus = maybe ActiveLocation Removed . nonEmpty . Set.toAscList . storedRemovals
 
 
+-- | 観測した時刻の新しい順。
 locationObservations :: StorageLocation -> [Observation]
-locationObservations = storedObservations
+locationObservations = sortOn (Down . recency) . observationsOf
 
 
+-- | 登録・直接の観測・検証から導く観測。順は決めない。
+observationsOf :: StorageLocation -> [Observation]
+observationsOf l =
+    Observation Claimed (storedRegisteredAt l) Registration
+        : [Observation a at DirectObservation | (at, a) <- Set.toList (storedDirectObservations l)]
+            <> [ Observation a (verifiedAt v) (FromVerification (verificationId v))
+               | v <- Map.elems (storedVerifications l)
+               , Just a <- [availabilityOf v]
+               ]
+
+
+recency :: Observation -> (UTCTime, Availability)
+recency o = (observedAt o, observedAvailability o)
+
+
+-- | 確かめた時刻の新しい順。
 locationVerifications :: StorageLocation -> [Verification]
-locationVerifications = storedVerifications
+locationVerifications = sortOn (Down . \v -> (verifiedAt v, verificationId v)) . Map.elems . storedVerifications
 
 
 isActiveLocation :: StorageLocation -> Bool
-isActiveLocation = (== ActiveLocation) . locationStatus
+isActiveLocation = Set.null . storedRemovals
 
 
-{- | 現在の状態：観測の時刻が最も新しいもの（ST4）。同じ時刻なら後に記録したもの。
+{- | 現在の状態：観測の時刻が最も新しいもの（ST4）。同じ時刻なら重いもの。
 古い成功を後から記録しても、より新しい失敗は上書きされない。
 -}
 currentObservation :: StorageLocation -> Maybe Observation
-currentObservation = listToMaybe . sortOn (Down . observedAt) . storedObservations
+currentObservation = fmap (maximumBy (comparing recency)) . nonEmpty . observationsOf
 
 
 -- | 内容のハッシュの一致を最後に確認した時刻（確認していなければ 'Nothing'）。
 lastVerifiedAt :: StorageLocation -> Maybe UTCTime
 lastVerifiedAt l = case [ verifiedAt v
-                        | v <- storedVerifications l
+                        | v <- Map.elems (storedVerifications l)
                         , verificationKind v == ContentHashVerified
                         , verificationResult v == Passed
                         ] of
@@ -212,26 +240,21 @@ lastVerifiedAt l = case [ verifiedAt v
 
 -- | 登録した時点の状態は申告（'Claimed'）。
 registerLocation :: LocationId -> LocationInput -> UTCTime -> StorageLocation
-registerLocation i input at = StorageLocation i input [Observation Claimed at Registration] [] ActiveLocation
+registerLocation i input at = StorageLocation i input at Set.empty Map.empty Set.empty
 
 
--- | 検証を記録し、結果から導く状態を観測として足す。
+-- | 検証を記録する。所在の状態は、検証の結果からも導く。
 addVerification :: Verification -> StorageLocation -> StorageLocation
 addVerification v l =
-    l {
-        storedVerifications = v : storedVerifications l
-        , storedObservations =
-            [Observation a (verifiedAt v) (FromVerification (verificationId v)) | Just a <- [availabilityOf v]]
-                <> storedObservations l
-        }
+    l {storedVerifications = Map.insert (verificationId v) v (storedVerifications l)}
 
 
 addObservation :: Availability -> UTCTime -> StorageLocation -> StorageLocation
-addObservation a at l = l {storedObservations = Observation a at DirectObservation : storedObservations l}
+addObservation a at l = l {storedDirectObservations = Set.insert (at, a) (storedDirectObservations l)}
 
 
 removeLocation :: Reason -> StorageLocation -> StorageLocation
-removeLocation r l = l {storedLocationStatus = Removed r}
+removeLocation r l = l {storedRemovals = Set.insert r (storedRemovals l)}
 
 
 isPerformed :: Verification -> Bool
