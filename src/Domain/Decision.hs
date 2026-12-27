@@ -38,6 +38,7 @@ module Domain.Decision
     , StaleReason (..)
     , staleDecisions
     , staleFact
+    , isPolicyReplaced
     , DecisionContext (..)
     , DecisionCommand (..)
     , DecisionEvent (..)

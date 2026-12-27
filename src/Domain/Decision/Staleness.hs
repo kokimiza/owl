@@ -7,6 +7,7 @@ module Domain.Decision.Staleness
     ( StaleReason (..)
     , staleFact
     , staleDecisions
+    , isPolicyReplaced
     )
 where
 
@@ -22,6 +23,7 @@ import Domain.Shared.Change (ChangeCategory (..))
 import Domain.Shared.Id
 
 import Domain.Fact qualified as Fact
+import Domain.Policy qualified as Policy
 
 
 data StaleReason
@@ -65,3 +67,13 @@ staleDecisions facts isConfirmedError (DecisionState decisions) =
                         in
                             [FactRevisionChanged fact version current | version /= current]
            ]
+
+
+{- | 確定した判断の適用日に、判断が従ったものと違う方針の版が適用されるようになったか（設計書 6.6）。
+判断を取り消したり直したりはしない。見直すかどうかは利用者が決める。
+-}
+isPolicyReplaced :: Policy.PolicyState -> AccountingDecision -> Bool
+isPolicyReplaced policies decision =
+    decisionStatus decision == Confirmed
+        && decisionPolicy decision
+            /= (Policy.versionRef <$> Policy.applicablePolicy (inputEffectiveOn (decisionInput decision)) policies)

@@ -65,7 +65,7 @@
 | FR-EVT-007 | 6.5.3 F1/F2 |
 | FR-EVT-008 | 6.5.3 F3, 6.7.4 `staleDecisions`, 10.2 |
 | FR-EVT-009 | 6.5.3, 6.7.1 `NoPosting` |
-| FR-POL-001〜005 | 6.6, 付録B |
+| FR-POL-001〜005 | 6.6, CHK-POL-02, 付録B |
 | FR-POL-006 | 6.6, 6.7.2 D5, CHK-POL-01 |
 | FR-POL-007 | 6.6 `rules`, 6.7.5（P1） |
 | FR-DEC-001〜006 | 6.7.1 |

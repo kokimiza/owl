@@ -82,6 +82,16 @@ workflowChecks range state =
         Info
         (not (null decisions))
         [RefDecision (Decision.decisionId d) | d <- decisions, Decision.decisionIsManual d]
+    , checkRefs
+        "CHK-POL-02"
+        Warning
+        (not (null allDecisions))
+        ( nubOrd
+            [ RefDecision (Decision.decisionId d)
+            | d <- postedDecisions
+            , Decision.isPolicyReplaced (readinessPolicies state) d
+            ]
+        )
     ]
     where
         facts = filter (containsDay range . Fact.factDate) (Fact.allFacts (readinessFacts state))
@@ -96,12 +106,17 @@ workflowChecks range state =
                 (Ingestion.allObservations (readinessIngestion state))
         outstanding = filter ((== Ingestion.Unresolved) . Ingestion.observationResolution) observations
         superseded =
-            [ RefDecision i
+            [ RefDecision (Decision.decisionId decision)
+            | decision <- postedDecisions
+            , Decision.Superseded {} <- [Decision.decisionStatus decision]
+            ]
+        -- 期間の末日までの、有効な転記の由来になった判断
+        postedDecisions =
+            [ decision
             | entry <- Journal.findActiveEntries (readinessLedger state)
             , Journal.accountingDate entry <= rangeEnd range
             , i <- Journal.originDecisions (Journal.origin entry)
             , Just decision <- [Decision.findDecision i (readinessDecisions state)]
-            , Decision.Superseded {} <- [Decision.decisionStatus decision]
             ]
 
 
