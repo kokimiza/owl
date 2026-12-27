@@ -124,6 +124,10 @@ spec = describe "OWL の判断を eyrie の規則にする" $ case newBook of
                                 $ cover 30 (hasOccurrence made) "some occurrence is drafted"
                                 $ cover 10 (hasTakedown made) "some reversal is drafted"
                                 $ cover 10 (hasReassignment made) "some line is reassigned"
+                                $ cover
+                                    2
+                                    (hasReassignment made && hasReversal made)
+                                    "an entry is reversed and a line of it reassigned"
                                 $ [(firstOne d, secondOne d) | d <- found, bothPass d] === []
     where
         -- パッケージのフォルダからも、リポジトリの根からも動かす

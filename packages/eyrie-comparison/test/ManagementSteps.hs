@@ -5,6 +5,7 @@ module ManagementSteps
     , hasOccurrence
     , hasTakedown
     , hasReassignment
+    , hasReversal
     )
 where
 
@@ -275,7 +276,7 @@ managementCommands name state =
                 ]
 
 
-hasOccurrence, hasTakedown, hasReassignment :: Map CommitId Written -> Bool
+hasOccurrence, hasTakedown, hasReassignment, hasReversal :: Map CommitId Written -> Bool
 hasOccurrence = wroteAny \case
     JournalEvent (Journal.JournalDrafted e) | FromRecurrence _ <- Journal.origin e -> True
     _ -> False
@@ -283,3 +284,6 @@ hasTakedown = wroteAny \case
     JournalEvent (Journal.JournalDrafted e) | ScheduledReversalOf _ <- Journal.origin e -> True
     _ -> False
 hasReassignment = wroteAny \case ManagementEvent (LineTagsReassigned _) -> True; _ -> False
+hasReversal = wroteAny \case
+    JournalEvent (Journal.JournalDrafted e) | ReversalOf _ _ <- Journal.origin e -> True
+    _ -> False
