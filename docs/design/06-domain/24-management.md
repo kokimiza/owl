@@ -149,6 +149,7 @@ data BudgetEdition = BudgetEdition
   , cells :: Map (Id 'KAccount, PeriodKey, LineTagsKey) Money }   -- 勘定科目 × 期間 × 分析軸（任意）
 ```
 
+- 今の版と同じ内容の版は、記録しても足さない。
 - 予算の金額は `Money`（正・零・負を許す）。元帳・試算表・`StatementView` に入らない（MG5 と同じ）。
 - `BudgetVarianceView` は、実績（指定した時点の確定仕訳）と予算の差額と比率を返す。比率は `Rational` で計算し、表示のときに一度だけ丸める。未確定の仕訳を含める場合は、その旨を根拠に含める（J12）。
 

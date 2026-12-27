@@ -19,6 +19,8 @@ import Data.Map.Strict (Map)
 import Data.Text (Text)
 import GHC.Generics (Generic)
 
+import Data.List.NonEmpty qualified as NonEmpty
+
 import Domain.Book.Account (AccountId)
 import Domain.Management.Error
 import Domain.Management.Tags
@@ -71,5 +73,10 @@ validateBudgetYear fiscalYear budget =
         (BudgetFiscalYearMismatch (budgetId budget) (budgetFiscalYear budget) fiscalYear)
 
 
+{- | 版を加える。今の版と同じ内容は足さない。並行した同じ版の片方だけを知る人がもう一度記録すると、
+版の数が当てる順で変わるためである。
+-}
 withEdition :: BudgetEdition -> Budget -> Budget
-withEdition edition budget = budget {budgetEditions = budgetEditions budget <> (edition :| [])}
+withEdition edition budget
+    | edition == NonEmpty.last (budgetEditions budget) = budget
+    | otherwise = budget {budgetEditions = budgetEditions budget <> (edition :| [])}
