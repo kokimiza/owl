@@ -185,7 +185,8 @@ crashes = describe "障害" do
                 _ -> pure ()
     where
         base = putFile (at here) "first" emptyDisk
-        at path = let (folder, name) = pathWithin path in "book" </> folderName folder </> name
+        -- ディスクの名前の区切りは、どの OS でも /
+        at path = let (folder, name) = pathWithin path in "book/" <> folderName folder <> "/" <> name
 
 
 everyMishap

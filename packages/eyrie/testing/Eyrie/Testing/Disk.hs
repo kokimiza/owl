@@ -107,7 +107,7 @@ apply = \case
 
 -- | 媒体の故障：一つのファイルの中身を変える。
 damageFile :: FilePath -> (ByteString -> ByteString) -> Disk -> Disk
-damageFile path spoil disk = maybe disk (\bytes -> putFile path (spoil bytes) disk) (Map.lookup path (filesOf disk))
+damageFile path spoil disk = maybe disk (\bytes -> putFile path (spoil bytes) disk) (Map.lookup (named path) (filesOf disk))
 
 
 -- | どの OS の区切りで渡されても、同じ名前で持つ。
@@ -134,13 +134,14 @@ namedFiles files =
 
 -- | よそから、ファイルを置く。
 putFile :: FilePath -> ByteString -> Disk -> Disk
-putFile path bytes disk =
+putFile path' bytes disk =
     disk {
         contents = IntMap.insert new (Content bytes (Just bytes)) (contents disk)
         , names = placed (names disk)
         , keptNames = placed (keptNames disk)
         }
     where
+        path = named path'
         placed =
             Map.insert path (FileNode new)
                 . Map.union (Map.fromList [(folder, FolderNode) | folder <- above path])
@@ -150,7 +151,11 @@ putFile path bytes disk =
 
 -- | よそから、ファイルを消す。
 dropFile :: FilePath -> Disk -> Disk
-dropFile path disk = disk {names = Map.delete path (names disk), keptNames = Map.delete path (keptNames disk)}
+dropFile path disk =
+    disk {
+        names = Map.delete (named path) (names disk)
+        , keptNames = Map.delete (named path) (keptNames disk)
+        }
 
 
 fresh :: Disk -> Int
