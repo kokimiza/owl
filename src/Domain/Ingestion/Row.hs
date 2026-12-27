@@ -15,6 +15,7 @@ module Domain.Ingestion.Row
     )
 where
 
+import Control.Monad (guard)
 import Data.Bifunctor (first)
 import Data.Data (Data)
 import Data.Either (isRight)
@@ -156,7 +157,14 @@ normalizeRow profile headers n raw =
         optionalText col = optional col ok
         format = case snd (profileDate profile) of YmdSlash -> "%Y/%m/%d"; YmdHyphen -> "%Y-%m-%d"
         parseDate value =
-            maybe (failure [InvalidDate value]) ok (parseTimeM True defaultTimeLocale format (T.unpack value))
+            maybe
+                (failure [InvalidDate value])
+                ok
+                ( guard (T.length (T.takeWhile isAsciiDigit value) == 4)
+                    *> parseTimeM True defaultTimeLocale format (T.unpack value)
+                )
+        -- 年を 2 桁で書いた明細を、西暦 27 年のような大昔の日付として読まない
+        isAsciiDigit c = '0' <= c && c <= '9'
         parseMoney value =
             maybe
                 (failure [InvalidAmount value])

@@ -1,5 +1,6 @@
 module Domain.IngestionSpec (spec) where
 
+import Data.Foldable (for_)
 import Data.Text (Text)
 import Data.Time.Clock (UTCTime (..))
 import Test.Hspec hiding (context)
@@ -162,6 +163,14 @@ spec = do
                 invalid = ["", "2027/02/29", "", "1,00"]
             normalizeRow profile header 8 invalid
                 `shouldBe` Left (RowError 8 invalid [InvalidDate "2027/02/29", InvalidAmount "1,00"])
+        it
+            "FR-IMP-007 does not read a year without four digits, such as a shortened one, as an ancient year"
+            $ do
+                let
+                    dated text = normalizeRow profile header 8 ["", text, "", "1"]
+                for_ ["27/02/10", "027/02/10", "02027/02/10", "12027/02/10", "-2027/02/10", "-027/02/10"] \text ->
+                    dated text `shouldBe` Left (RowError 8 ["", text, "", "1"] [InvalidDate text])
+                fmap rowDate (dated " 2027/02/10 ") `shouldBe` Right (day 2027 2 10)
         it "counts failed rows and retains read cells and profile version in one import event" $
             withImport profile $ \context state hash _ ->
                 withEvents

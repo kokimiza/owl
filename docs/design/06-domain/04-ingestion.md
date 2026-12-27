@@ -53,7 +53,7 @@ normalizeRow :: ImportProfile -> [Text] -> Either RowError NormalizedRow   -- �
 ```
 
 - 列は列名または列番号で指定できる（FR-IMP-004：列の順序・名称）。
-- バイト列から文字列への変換（文字コード）とセル分割は Infrastructure が行い、日付・金額の解釈はドメインの `normalizeRow` が行う。日付・数値の解釈は OS の地域設定を使わない（NFR-PRT-003）。
+- バイト列から文字列への変換（文字コード）とセル分割は Infrastructure が行い、日付・金額の解釈はドメインの `normalizeRow` が行う。日付・数値の解釈は OS の地域設定を使わない（NFR-PRT-003）。年は 4 桁だけを読む。`27/02/10` のような 2 桁の年は、西暦 27 年とも 2027 年とも決めず、読めない日付（`InvalidDate`）として示す。
 - プロファイルはイベント（`ImportProfileDefined`）として帳簿に記録し、変更は新しい版になる。取込バッチは使用した版を参照する。
 
 ## 6.4.4. 重複の判定
