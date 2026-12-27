@@ -8,8 +8,11 @@ module Domain.Ledger.Journal
     ( module Domain.Ledger.JournalEntry
     , module Domain.Ledger.PostingService
     , findPossibleDuplicates
+    , validateDistinction
     , JournalCommand (..)
     , decide
+    , editsBetween
+    , draftInputOf
     )
 where
 
@@ -121,3 +124,48 @@ decide ctx cmd ledger = case cmd of
         validateDistinct ids = case [i | (n, i) <- zip [0 :: Int ..] ids, i `elem` take n ids] of
             [] -> Right ()
             i : _ -> Left [DuplicateEntryId i]
+
+
+{- | 下書きを編集する前と後から求めた、編集の操作。一つの記録は一つの操作なので、違う所が二つ以上あれば、
+どの操作とも一致しない。
+-}
+editsBetween :: JournalEntry -> JournalEntry -> JournalCommand
+editsBetween before after = case (removed, changed) of
+    (n : _, _) -> RemoveLine i n
+    (_, (n, line) : _)
+        | n `elem` map lineNo (journalLines before) -> EditLine i n line
+        | otherwise -> AddLine i line
+    _ -> EditHeader i (accountingDate after) (description after)
+    where
+        i = entryId before
+        removed = [n | n <- map lineNo (journalLines before), n `notElem` map lineNo (journalLines after)]
+        changed = [(lineNo l, lineInputOf l) | l <- journalLines after, l `notElem` journalLines before]
+
+
+-- | 下書きを作った入力。
+draftInputOf :: JournalEntry -> DraftInput
+draftInputOf e =
+    DraftInput {
+        diKind = entryKind e
+        , diDate = accountingDate e
+        , diDescription = description e
+        , diLines = map lineInputOf (journalLines e)
+        , diOrigin = origin e
+        , diPostingKey = postingKey e
+        , diReversal = reversalPlan e
+        }
+
+
+lineInputOf :: JournalLine -> LineInput
+lineInputOf l =
+    LineInput {
+        liAccount = lineAccount l
+        , liSubaccount = lineSubaccount l
+        , liSide = lineSide l
+        , liAmount = lineAmount l
+        , liCounterparty = lineCounterparty l
+        , liDueDate = lineDueDate l
+        , liMemo = lineMemo l
+        , liResource = lineResource l
+        , liTags = lineTags l
+        }

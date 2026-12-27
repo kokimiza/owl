@@ -6,6 +6,7 @@
 module Domain.Ledger.DuplicationService
     ( findPossibleDuplicates
     , distinguishEntries
+    , validateDistinction
     )
 where
 
@@ -35,6 +36,19 @@ findPossibleDuplicates ledger entries =
             entryId a /= entryId b
                 && (isEntered a || isEntered b)
                 && not (isDistinguished ledger (entryId a) (entryId b))
+
+
+-- | 受け取った「別の取引だ」という確認の検証。片方が並行して取り消されていても、確かめた事実は残す。
+validateDistinction :: LedgerState -> EntryId -> EntryId -> [JournalError]
+validateDistinction ledger a b = case (findEntry a ledger, findEntry b ledger) of
+    (Nothing, _) -> [EntryNotFound a]
+    (_, Nothing) -> [EntryNotFound b]
+    (Just x, Just y)
+        | a == b || not (all isRecorded [x, y]) || not (hasSameEffect x y) -> [NotPossibleDuplicates [a, b]]
+        | isDistinguished ledger a b -> [AlreadyDistinguished [a, b]]
+        | otherwise -> []
+    where
+        isRecorded e = entryStatus e == Posted && entryKind e /= Reversal
 
 
 -- | 重なって見える仕訳を、別の取引だと確かめる。すでに確かめた組は記録し直さない。
