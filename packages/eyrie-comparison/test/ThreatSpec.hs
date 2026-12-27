@@ -126,6 +126,12 @@ entry :: Int -> Int -> Principal -> PeerId -> Commit'
 entry i parent who device = written i parent who [] [(who, Set.fromList [DeviceOf device, Write])] []
 
 
+-- | 復旧コードを使って、後継（0）と一緒に行う。
+withCode :: Int -> Int -> [Control Permission] -> Commit'
+withCode i parent more =
+    written i parent (at Code) [] [(at Code, permissionsOf RecoveryKey)] (successor : more)
+
+
 -- | 復旧コードでの復旧。後継（0）と、新しい端末（1）を登録する。
 recovering :: Int -> Int -> Principal -> PeerId -> [Control Permission] -> Commit'
 recovering i parent code device more =
@@ -214,14 +220,14 @@ spec = describe "8.11 盗難・漏洩・なりすまし" do
                 Map.empty
                 optional
                 [ revoked 0
-                , from Laptop [Allowance] 2 0 [enrolling Nothing (Device theirs Owner)]
+                , from Laptop [Alice, AliceKey] 2 0 [enrolling Nothing (Device theirs Owner)]
                 , entry 3 2 (Principal (sampleId 2) 0) theirs
                 ]
                 `shouldReturn` [(1, In), (2, Beyond), (3, Beyond)]
 
         it "失効させた者が見ていた登録は残るので、一緒に失効させる" do
             let
-                enrolled' = from Laptop [Allowance] 2 0 [enrolling Nothing (Device theirs Owner)]
+                enrolled' = from Laptop [Alice, AliceKey] 2 0 [enrolling Nothing (Device theirs Owner)]
                 writes parent = entry 3 parent (Principal (sampleId 2) 0) theirs
             judging Map.empty optional [enrolled', revoked 2, writes 1]
                 `shouldReturn` [(1, In), (2, In), (3, In)]
@@ -322,10 +328,23 @@ spec = describe "8.11 盗難・漏洩・なりすまし" do
                 for_ [approved 1 0 controls, from Phone [Allowance] 1 0 controls] \c ->
                     judging Map.empty optional [c] `shouldReturn` [(1, Refused)]
 
-        -- 承認が任意の間は、Owner の端末の鍵だけで登録できる。設計書 8.11 に、直す案と一緒に書いた
-        xit "承認が任意でも、復旧コードかパスキーなしには、端末も利用者も登録できない" $
+        it "承認が任意でも、復旧コードかパスキーなしには、端末も利用者も登録できない" $
             for_ newcomers \s ->
                 judging Map.empty optional [enrols (from Phone [Allowance]) s] `shouldReturn` [(1, Refused)]
+
+        it "承認が任意なら、復旧コードで、端末も利用者も登録できる。ふつうの記帳には何も要らない" do
+            for_ [Device theirs Owner, Device theirs Viewer, Person (type' 13) Person.Owner] \s ->
+                judging Map.empty optional [withCode 1 0 [enrolling Nothing s]] `shouldReturn` [(1, In)]
+            judging Map.empty optional [entry 1 0 (at Laptop) laptop] `shouldReturn` [(1, In)]
+
+        it "パスキーのない二台が、復旧コードで並行して登録したら、二度の使用として人が選ぶ" do
+            let
+                both =
+                    [ withCode 1 0 [enrolling Nothing (Device (type' 21) Bookkeeper)]
+                    , withCode 2 0 [enrolling Nothing (Device (type' 22) Bookkeeper)]
+                    ]
+            contested (arriving Map.empty optional both)
+                `shouldBe` Map.singleton (at Code) (Set.fromList (map sampleId [1, 2]))
 
     describe "利用者と端末" do
         let

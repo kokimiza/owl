@@ -109,6 +109,8 @@ data Reason
       RecoveredBeside
     | -- | 承認が任意の間に、Owner でない端末が、承認なしに利用者の登録簿を変える。並行して役割を下げられた端末も同じ。OWL は端末の役割を見ず、eyrie は見る
       ManagesPeopleFromALowerDevice
+    | -- | 承認が任意の間に、復旧コードで、Owner でない利用者の一つ目のパスキーを足す。登録には復旧コードかパスキーが要る代わりに、復旧コードで足せる。OWL の復旧で作り直せるのは Owner のパスキーだけ
+      TheCodeEnrolsAFirstKey
     deriving stock (Bounded, Enum, Eq, Ord, Show)
 
 
@@ -240,6 +242,8 @@ reasons c d = case Map.lookup n (verdictOf c) of
                 ]
             Just (Left (AuthorRefused _)) -> asOfItsAncestors
             Just (Left (ActorRefused (ActorRejected es))) | all isRepeated es -> [(RevokesWhatIsRevoked, True)]
+            Just (Left (ActorRefused (ActorRejected [RecoveryNotAuthorized])))
+                | Recover _ (Just _) <- act d -> (TheCodeEnrolsAFirstKey, True) : asOfItsAncestors
             Just (Left (ActorRefused InvalidSession)) | endsAnEndedSession -> [(RevokesWhatIsRevoked, True)]
             Just (Left (ActorRefused _)) -> asOfItsAncestors
             _ -> []

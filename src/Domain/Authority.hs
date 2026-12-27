@@ -51,7 +51,7 @@ data Permission
       SessionOf ActorId PeerId
     | -- | 復旧コードで開く鍵である
       Recovery
-    | -- | 利用者の承認なしに管理してよい、という許しである
+    | -- | 利用者の承認なしに、止めたり下げたりしてよい、という許しである。登録には使えない
       Unattended
     deriving stock (Eq, Ord, Show)
 
@@ -183,9 +183,13 @@ mayChange standing uses change =
                 , Approve `Set.member` permissions
                 , PersonOf p <- Set.toList permissions
                 ]
-        -- 許しは、承認の代わりにはなっても、端末の役割の代わりにはならない
+        -- 止めることと下げることは、許しでもできる。ただし、許しは端末の役割の代わりにはならない
         administers = ownerApproved || uses' Unattended && uses' Manage
         managesDevices = uses' Recovery || uses' Manage && administers
+        -- 新しい権限を与えるには、許しでは足りず、Owner の承認か復旧の鍵が要る
+        introducesDevices = uses' Recovery || uses' Manage && ownerApproved
+        -- 承認が必須なら、復旧の鍵で利用者は増やせない。Owner のパスキーを作り直してから、承認する
+        introducesPeople = ownerApproved || uses' Recovery && holdsName Unattended (active standing)
 
         mayEnrol before signs subject =
             signs == holdsKey subject && case before of
@@ -193,21 +197,21 @@ mayChange standing uses change =
                 Just old -> any (`maySucceed` subject) (Map.lookup old (enrolled standing) >>= subjectOf)
         -- パスキーなどの引き継ぎを許すと、本人の承認なしに、本人のパスキーを足せてしまう
         maySucceed old new = case (old, new) of
-            (Device d _, Device d' _) -> d == d' && managesDevices
-            (Person p _, Person p' _) -> p == p' && administers
+            (Device d _, Device d' _) -> d == d' && introducesDevices
+            (Person p _, Person p' _) -> p == p' && introducesPeople
             _ -> False
         mayIntroduce = \case
-            Device _ _ -> managesDevices
-            Person p _ -> administers && not (holdsName (PersonOf p) (enrolled standing))
+            Device _ _ -> introducesDevices
+            Person p _ -> introducesPeople && not (holdsName (PersonOf p) (enrolled standing))
             Passkey p ->
                 holdsName (PersonOf p) (active standing)
                     && ( ownerApproved
                             || approvedBy p
-                            || administers && not (holdsName (PasskeyOf p) (active standing))
+                            || introducesPeople && not (holdsName (PasskeyOf p) (active standing))
                             || uses' Recovery && any (== permissionsOf (Person p Person.Owner)) (active standing)
                        )
             Session p d -> approvedBy p && uses' (DeviceOf d)
-            Waiver -> administers
+            Waiver -> ownerApproved
             RecoveryKey -> False
 
         -- 取り上げた残りが、同じ主体の下の役割になるときだけ

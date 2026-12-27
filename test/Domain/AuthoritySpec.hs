@@ -107,11 +107,11 @@ spec = describe "Domain.Authority" do
             isEachAuthenticated (Map.fromList [(3 :: Int, Set.singleton Approve)]) `shouldBe` False
 
         it "ほかの権限が足りていても、本人と確かめていない利用者の権限を使っていれば、何も変えられない" do
-            allows withWaiver (owner <> waived) (enrolling (Device thief Viewer)) `shouldBe` True
+            allows withWaiver (owner <> waived) (Revoking 2) `shouldBe` True
             allows
                 withWaiver
                 (owner <> waived <> [(4, Person bob Person.Member)])
-                (enrolling (Device thief Viewer))
+                (Revoking 2)
                 `shouldBe` False
 
     describe "MB2 AU5 登録" do
@@ -121,22 +121,34 @@ spec = describe "Domain.Authority" do
             for_ [owner, bookkeeper <> waived, bookkeeper <> aliceApproves, waived, aliceApproves] \with ->
                 (with, allows withWaiver with HandingKey) `shouldBe` (with, False)
 
-        it "端末は、Owner の端末が、承認か許しを添えて登録する" do
-            allows withWaiver (owner <> waived) (enrolling (Device thief Viewer)) `shouldBe` True
+        it "端末は、Owner の端末が、承認を添えて登録する。許しでは代えられない" do
             allows approving (owner <> aliceApproves) (enrolling (Device thief Viewer)) `shouldBe` True
-            for_ [owner, bookkeeper <> waived, bookkeeper <> aliceApproves, owner <> bobApproves] \with ->
+            for_ [owner, owner <> waived, bookkeeper <> aliceApproves, owner <> bobApproves] \with ->
                 allows withWaiver with (enrolling (Device thief Viewer)) `shouldBe` False
 
-        it "許しだけでは、Owner でない端末は、利用者もパスキーも方針も変えられない" $
-            for_ changesOfPeople \change -> do
+        it "登録と役割の引き上げは、許しだけでは、どの端末からもできない。Owner の承認か、復旧の鍵が要る" $
+            for_ registrations \change -> do
+                for_ [owner <> waived, bookkeeper <> waived, waived] \with ->
+                    (change, allows withWaiver with change) `shouldBe` (change, False)
+                for_ [owner <> aliceApproves, recovering] \with ->
+                    (change, allows withWaiver with change) `shouldBe` (change, True)
+
+        it "許しを足せるのは、Owner の承認だけ" do
+            allows approving (owner <> aliceApproves) (enrolling Waiver) `shouldBe` True
+            for_ [owner <> waived, recovering] \with ->
+                allows withWaiver with (enrolling Waiver) `shouldBe` False
+
+        it "許しだけでは、Owner でない端末は、利用者もパスキーも方針も止められない" $
+            for_ stopsOfPeople \change -> do
                 (change, allows withWaiver (bookkeeper <> waived) change) `shouldBe` (change, False)
                 (change, allows withWaiver (owner <> waived) change) `shouldBe` (change, True)
 
-        it "AU13 許しだけでは、パスキーのある利用者に、もう一つ足せない。引き継ぎと偽っても同じ" do
+        it "AU13 許しや復旧の鍵では、Owner でない利用者の二つ目のパスキーを足せない。引き継ぎと偽っても同じ" do
             let
                 another old = Enrolling (permissionsOf (Passkey alice)) old True
             allows withWaiver (owner <> waived) (another Nothing) `shouldBe` False
             allows withWaiver (owner <> waived) (another (Just 5)) `shouldBe` False
+            allows withWaiver recovering (enrolling (Passkey bob)) `shouldBe` False
             allows withWaiver (owner <> aliceApproves) (another Nothing) `shouldBe` True
             allows approving (owner <> bobApproves) (enrolling (Passkey bob)) `shouldBe` True
             allows approving (owner <> bobApproves) (another Nothing) `shouldBe` False
@@ -183,7 +195,7 @@ spec = describe "Domain.Authority" do
                 \change ->
                     (change, allows approving recovering change) `shouldBe` (change, True)
 
-        it "Owner でない利用者のパスキーは足せず、利用者も増やせない" $
+        it "AU5 承認が必須なら、Owner でない利用者のパスキーは足せず、利用者も増やせない" $
             for_ [enrolling (Passkey bob), enrolling (Person (mkId 13) Person.Owner)] \change ->
                 allows approving recovering change `shouldBe` False
 
@@ -196,6 +208,12 @@ spec = describe "Domain.Authority" do
             allows withWaiver recovering (EnrollingSuccessor (Set.fromList [Recovery, Write])) `shouldBe` False
             for_ [Revoking 7, Withdrawing 7 (Set.singleton Recovery), enrolling RecoveryKey] \change ->
                 allows withWaiver (strong <> recovering) change `shouldBe` False
+
+        it "承認が任意なら、利用者の一つ目のパスキーを足せる" do
+            let
+                noKeyYet = standing (filter ((/= 6) . fst) (zip [1 ..] everyone))
+            allows noKeyYet recovering (enrolling (Passkey bob)) `shouldBe` True
+            allows noKeyYet (owner <> waived) (enrolling (Passkey bob)) `shouldBe` False
 
     describe "失効と縮小" do
         it "縮小は、同じ主体の、下の役割にだけ" do
@@ -231,12 +249,17 @@ spec = describe "Domain.Authority" do
     where
         allows :: Standing Int -> [(Int, Subject)] -> Change Int -> Bool
         allows at with = mayChange at (using with)
-        changesOfPeople =
-            [ enrolling (Person (mkId 13) Person.Owner)
-            , Revoking 4
+        registrations =
+            [ enrolling (Device thief Owner)
+            , enrolling (Device thief Viewer)
+            , enrolling (Person (mkId 13) Person.Owner)
+            , enrolling (Person (mkId 13) Person.Member)
+            , Enrolling (permissionsOf (Device laptop Owner)) (Just 2) True
+            , Enrolling (permissionsOf (Person bob Person.Owner)) (Just 4) False
+            ]
+        stopsOfPeople =
+            [ Revoking 4
             , Revoking 6
             , Withdrawing 3 (Set.singleton Approve)
-            , Enrolling (permissionsOf (Person bob Person.Owner)) (Just 4) False
-            , enrolling Waiver
             , Revoking 8
             ]

@@ -117,9 +117,27 @@ rules :: Rules Right' (Footprint Right') () ()
 rules = Rules permits Map.empty (Rule () (\_ _ () -> Right ()))
 
 
--- | 誰が誰を登録・失効・縮小してよいかは、OWL の規則が決める。
+{- | 誰が誰を登録・失効・縮小してよいかは、OWL の規則が決める。
+
+今の OWL は、承認が任意なら、許しだけで登録できる。載せ替えでは、復旧コードかパスキーが要る。比べる履歴では、許しでの登録を、
+復旧コードを添えたものとみなす。そうしないと、端末が一台も増えず、比べるものがなくなる。違いそのものは "ThreatSpec" で確かめる。
+-}
 permits :: MayControl Right'
-permits = ruledBy inOwl
+permits authority signed control = ruledBy inOwl authority signed {relies = vouched (relies signed)} control
+    where
+        vouched uses = case control of
+            Enrol e | any (Set.member Manage) uses, not (addsAnotherKey (grants e)) -> Set.map withCode <$> uses
+            _ -> uses
+        -- 復旧コードなら、Owner のパスキーを作り直せる。許しでは、二つ目は足せなかった
+        addsAnotherKey granted =
+            or
+                [ Set.member (KeyOf p) held
+                | KeyOf p <- Set.toList granted
+                , held <- Map.elems (activePrincipals authority)
+                ]
+        withCode = \case
+            Unattended -> Restore
+            other -> other
 
 
 inOwl :: Set Right' -> Set Owl.Permission
