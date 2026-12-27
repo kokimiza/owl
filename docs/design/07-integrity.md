@@ -65,7 +65,7 @@ statusView  :: Maybe DateRange -> Day -> BookState -> StatusView        -- owl s
 | CHK-AST-03 | 資産科目上の、資源に結び付かない金額 | Info | FR-AST-014 |
 | CHK-COR-01 | 締め済み期間に影響する訂正（前期間の訂正）の存在 | Info | FR-COR-008, FR-COR-009 |
 | CHK-POL-01 | 手動判断（方針外の処理）の存在 | Info | FR-POL-006 |
-| CHK-POL-02 | 有効な転記の由来になった確定済みの判断が、その適用日に今適用される方針の版と違う版で行われている（6.6） | Warning | FR-POL-004 |
+| CHK-POL-02 | 確定済みの判断・評価が、その日に今適用される方針の版と違う版で行われている（転記の有無によらない。6.6） | Warning | FR-POL-004 |
 | CHK-OPN-01 | 正常な未決済債権債務、期日超過 | Info | FR-CLS-004, FR-OPN-005 |
 | CHK-CHG-01 | 重要と判断した過年度誤謬に、修正再表示の報告版がない | Warning | FR-CHG-004 |
 | CHK-CHG-02 | 過年度誤謬の評価に重要性の判断がない | Warning | FR-CHG-004 |

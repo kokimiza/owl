@@ -147,6 +147,7 @@ library
         Domain.Book.State.Record
         Domain.Book.Settings
         Domain.Book.PlannedCash
+        Domain.Book.PolicyReview
         Domain.Book.Transaction
         Domain.Period.FiscalYear
         Domain.Ledger.JournalEntry
@@ -1814,7 +1815,6 @@ test-suite owl-test
         Domain.PolicySpec
         Domain.Decision.ChangeSpec
         Domain.Decision.ConfirmationSpec
-        Domain.Decision.PolicyReviewSpec
         Domain.Decision.Fixture
         Domain.IngestionSpec
         Domain.ReconciliationSpec
@@ -1828,6 +1828,7 @@ test-suite owl-test
         Domain.Book.EntryEvidenceSpec
         Domain.Book.ObservationMatchSpec
         Domain.Book.PlannedCashSpec
+        Domain.Book.PolicyReviewSpec
         Domain.Book.IndependenceSpec
         Domain.Book.Merge.ConflictSpec
         Domain.Book.Merge.DeterminismSpec

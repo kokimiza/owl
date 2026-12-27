@@ -10,6 +10,7 @@ import Data.Containers.ListUtils (nubOrd)
 
 import Data.Map.Strict qualified as Map
 
+import Domain.Book.PolicyReview (judgementsUnderReplacedPolicy)
 import Domain.Book.Readiness.Input
 import Domain.Shared.Check
 import Domain.Shared.DateRange
@@ -85,12 +86,13 @@ workflowChecks range state =
     , checkRefs
         "CHK-POL-02"
         Warning
-        (not (null allDecisions))
-        ( nubOrd
-            [ RefDecision (Decision.decisionId d)
-            | d <- postedDecisions
-            , Decision.isPolicyReplaced (readinessPolicies state) d
-            ]
+        (not (null allDecisions && null (Assessment.allAssessments (readinessAssessments state))))
+        ( judgementsUnderReplacedPolicy
+            (rangeEnd range)
+            (readinessPolicies state)
+            (readinessLedger state)
+            (readinessDecisions state)
+            (readinessAssessments state)
         )
     ]
     where
@@ -106,17 +108,12 @@ workflowChecks range state =
                 (Ingestion.allObservations (readinessIngestion state))
         outstanding = filter ((== Ingestion.Unresolved) . Ingestion.observationResolution) observations
         superseded =
-            [ RefDecision (Decision.decisionId decision)
-            | decision <- postedDecisions
-            , Decision.Superseded {} <- [Decision.decisionStatus decision]
-            ]
-        -- 期間の末日までの、有効な転記の由来になった判断
-        postedDecisions =
-            [ decision
+            [ RefDecision i
             | entry <- Journal.findActiveEntries (readinessLedger state)
             , Journal.accountingDate entry <= rangeEnd range
             , i <- Journal.originDecisions (Journal.origin entry)
             , Just decision <- [Decision.findDecision i (readinessDecisions state)]
+            , Decision.Superseded {} <- [Decision.decisionStatus decision]
             ]
 
 
