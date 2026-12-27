@@ -2,7 +2,7 @@
 module Sharing (Interruption (..), wrongAnswers) where
 
 import Control.Concurrent
-import Control.Exception (evaluate)
+import Control.Exception (SomeException, evaluate, throwIO, try)
 import Control.Monad (replicateM_, void, when)
 import Data.Traversable (for)
 import GHC.Conc (par)
@@ -21,9 +21,9 @@ wrongAnswers :: Eq a => Interruption -> Int -> a -> (Int -> a) -> IO Int
 wrongAnswers interruption rounds expected compute = do
     counts <- for [1 .. 4 :: Int] \_ -> do
         done <- newEmptyMVar
-        _ <- forkIO (counting 0 1 >>= putMVar done)
+        _ <- forkIO (try (counting 0 1) >>= putMVar done)
         pure done
-    sum <$> traverse takeMVar counts
+    sum <$> traverse (\done -> takeMVar done >>= either (throwIO @SomeException) pure) counts
     where
         counting :: Int -> Int -> IO Int
         counting !wrong n

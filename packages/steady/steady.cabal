@@ -1,7 +1,7 @@
 cabal-version: 3.8
 name:          steady
 version:       0.1.0.0
-synopsis:      crypton whose pure results are computed by one thread at a time.
+synopsis:      crypton and UTF-8 decoding whose pure results are computed by one thread at a time.
 license:       Apache-2.0
 author:        ukihot
 build-type:    Simple
@@ -17,7 +17,8 @@ common shared
         base ^>=4.22.0.0,
         bytestring,
         crypton >=2.3 && <2.4,
-        ram >=0.22 && <0.23
+        ram >=0.22 && <0.23,
+        text
 
 library
     import:             shared
@@ -30,6 +31,7 @@ library
         Steady.HKDF
         Steady.HMAC
         Steady.Hash
+        Steady.Utf8
         Steady.X25519
 
 test-suite steady-test

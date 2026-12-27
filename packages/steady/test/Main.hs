@@ -3,7 +3,7 @@ module Main (main) where
 import Crypto.Error (CryptoFailable, maybeCryptoError)
 import Data.ByteArray (ByteArrayAccess)
 import Data.ByteString (ByteString)
-import Data.Foldable (fold)
+import Data.Foldable (fold, for_)
 import System.IO (hSetEncoding, stderr, stdout, utf8)
 import Test.Hspec
 
@@ -11,6 +11,8 @@ import Crypto.Hash qualified as Raw
 import Crypto.PubKey.Curve25519 qualified as RawX25519
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
 
 import Sharing (Interruption (..), wrongAnswers)
 
@@ -20,6 +22,7 @@ import Steady.Ed25519 qualified as Ed
 import Steady.HKDF qualified as HKDF
 import Steady.HMAC qualified as HMAC
 import Steady.Hash qualified as Hash
+import Steady.Utf8 qualified as Utf8
 import Steady.X25519 qualified as X25519
 
 
@@ -67,6 +70,10 @@ spec = do
                     )
             )
 
+        steady "UTF-8 の復号" 1000 (either (const Nothing) (Just . T.length) . Utf8.decodeUtf8' . long)
+        steady "UTF-8 でないものの復号" 1000 (either (const Nothing) (Just . T.length) . Utf8.decodeUtf8' . broken)
+        steady "UTF-8 でないものの、置き換えて読む復号" 1000 (T.any (== '\xfffd') . Utf8.decodeUtf8Lenient . broken)
+
     describe "この試験の状況は、crypton をそのまま使うと誤った値を返させる" do
         it "SHA-256 か X25519 で、誤った値が出る" do
             let
@@ -80,6 +87,19 @@ spec = do
             if hashes + exchanges > 0
                 then hashes + exchanges `shouldSatisfy` (> 0)
                 else pendingWith "この環境では再現しない（上の試験が通っても、直ったことの証拠にならない）"
+
+        it "UTF-8 でないものを、UTF-8 と判定する" do
+            passing <- wrongAnswers Interrupted 1000 False (BS.isValidUtf8 . broken)
+            if passing > 0
+                then passing `shouldSatisfy` (> 0)
+                else pendingWith "この環境では再現しない（上の試験が通っても、直ったことの証拠にならない）"
+
+    describe "text と同じ値を返す" do
+        it "短いもの・長いもの・UTF-8 でないもの" do
+            for_ ["", "a", BS.take 9 (long 0), long 0, BS.take 3 (long 0) <> "\xff", broken 0, "\xed\xa0\x80"] \input -> do
+                Utf8.decodeUtf8' input `shouldBe` TE.decodeUtf8' input
+                Utf8.decodeUtf8Lenient input `shouldBe` TE.decodeUtf8Lenient input
+            Utf8.decodeUtf8 (long 0) `shouldBe` TE.decodeUtf8 (long 0)
 
     describe "crypton と同じ値を返す" do
         it "SHA-256・分けて渡した SHA-256" do
@@ -161,6 +181,22 @@ spec = do
 message, short :: Int -> ByteString
 message n = BS.replicate (4208 + min 0 n) 0x78
 short n = BS.replicate (32 + min 0 n) 0x79
+
+
+{- | 百万バイトを超える入力。その長さから、UTF-8 の検査は @safe@ の C 呼び出しになる。
+
+写さずに切り出すので、何度作っても遅くならない。@broken@ は、UTF-8 に現れないバイトを途中に持つ。
+-}
+long, broken :: Int -> ByteString
+long n = BS.take (BS.length wholeText + min 0 n) wholeText
+broken n = BS.take (BS.length brokenText + min 0 n) brokenText
+
+
+wholeText, brokenText :: ByteString
+wholeText = fold (replicate 200_000 "\xe4\xbb\x95\xe8\xa8\xb3")
+brokenText = BS.take 600_000 wholeText <> "\xff" <> BS.drop 600_000 wholeText
+{-# NOINLINE wholeText #-}
+{-# NOINLINE brokenText #-}
 
 
 seed :: ByteString
