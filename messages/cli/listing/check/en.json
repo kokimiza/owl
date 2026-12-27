@@ -92,6 +92,9 @@
   "cellCheckMst06": {
     "text": "Counterparties that may be registered twice"
   },
+  "cellCheckCtr01": {
+    "text": "Contracts that may be registered twice"
+  },
   "cellCheckRcr01": {
     "text": "Recurring transactions posted for dates after they stopped"
   },

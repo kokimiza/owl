@@ -53,6 +53,9 @@
   "kindOffice": {
     "text": "office"
   },
+  "kindContract": {
+    "text": "contract"
+  },
   "kindCounterparty": {
     "text": "counterparty"
   },

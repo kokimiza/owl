@@ -40,6 +40,7 @@ module Domain.Contract
     , emptyContracts
     , findContract
     , findAllContracts
+    , findLookAlikeContracts
     , ContractContext (..)
     , BasisInput (..)
     , effectiveSettlements

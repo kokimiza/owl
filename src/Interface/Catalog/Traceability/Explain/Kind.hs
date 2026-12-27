@@ -20,6 +20,7 @@ module Interface.Catalog.Traceability.Explain.Kind
     , kindFigureText
     , kindOfficeText
     , kindCounterpartyText
+    , kindContractText
     , kindTemplateText
     , kindSubaccountText
     , statusActiveText
@@ -120,6 +121,10 @@ kindOfficeText lang = kindOffice (localeOf lang)
 
 kindCounterpartyText :: Language -> Text
 kindCounterpartyText lang = kindCounterparty (localeOf lang)
+
+
+kindContractText :: Language -> Text
+kindContractText lang = kindContract (localeOf lang)
 
 
 kindTemplateText :: Language -> Text

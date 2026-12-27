@@ -89,6 +89,7 @@ statusView  :: Maybe DateRange -> Day -> BookState -> StatusView        -- owl s
 | CHK-TAX-01 | 今の課税期間の属性・計算方式で計算し直すと、結果が変わる税務の判定（6.16.4） | Warning | FR-TAX-014 |
 | CHK-SCH-01 | 今の返済の条件で計算し直すと、額が違う利息の見越し・繰延べ（6.34.4） | Warning | FR-SCH-005 |
 | CHK-RCR-01 | 定期取引を止めた日以後の回から確定した仕訳。日割りや解約月の分として正しいこともあるので、取り消すかは利用者が決める。取り消せば外れる（6.24.3） | Warning | MG10, FR-MGT-003 |
+| CHK-CTR-01 | 同じ契約の二重の登録かもしれない、解約していない契約（相手・種類・開始日が同じ）。二重だと支払いの予定を二度数える。別々の契約のことがあるので、まとめるかは利用者が決める。片方を開始日で解約すれば外れる（6.26） | Info | FR-CTR-001 |
 | CHK-RUL-01 | 判定に使った規則が `Draft`、または規則の欠落・重複（`RuleGap`） | Not Checked | FR-RUL-003 |
 | CHK-SYN-01 | Quarantine に検証で失敗したデータがある（Equivocation を含む） | Warning | FR-SYN-005, FR-DST-010 |
 | CHK-SYN-02 | 端末が使う鍵の版が、失効の後に更新されていない | Error | FR-MEM-004 |

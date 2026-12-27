@@ -33,6 +33,7 @@ data EntityRef
     | RefOffice (Id 'KOffice)
     | RefCounterparty (Id 'KCounterparty)
     | RefSubaccount (Id 'KSubaccount)
+    | RefContract (Id 'KContract)
     deriving stock (Data, Eq, Generic, Ord, Show)
 
 
@@ -56,3 +57,4 @@ displayRef = \case
     RefOffice i -> displayId i
     RefCounterparty i -> displayId i
     RefSubaccount i -> displayId i
+    RefContract i -> displayId i

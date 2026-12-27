@@ -109,6 +109,7 @@ kindWord lang = \case
     FigureNodeKind -> kindFigureText lang
     OfficeNode -> kindOfficeText lang
     CounterpartyNode -> kindCounterpartyText lang
+    ContractNode -> kindContractText lang
     SubaccountNode -> kindSubaccountText lang
     TemplateNode -> kindTemplateText lang
 

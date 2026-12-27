@@ -1,7 +1,8 @@
--- | 取引先・拠点・部門の点検。
+-- | 取引先・拠点・部門・契約の点検。
 module Domain.Book.Readiness.Master
     ( closedAssignmentCheck
     , lookAlikeCheck
+    , lookAlikeContractCheck
     )
 where
 
@@ -11,6 +12,7 @@ import Domain.Shared.DateRange
 import Domain.Shared.Id (LineId (..))
 import Domain.Shared.Ref
 
+import Domain.Contract qualified as Contract
 import Domain.Ledger.Journal qualified as Journal
 import Domain.Management qualified as Management
 import Domain.Master.Counterparty qualified as Counterparty
@@ -45,3 +47,16 @@ lookAlikeCheck state
             (map (Finding . map RefCounterparty) (Counterparty.findLookAlikeCounterparties parties))
     where
         parties = readinessCounterparties state
+
+
+-- | 同じ契約の二重の登録かもしれない契約（CHK-CTR-01）。二重だと、支払いの予定を二度数える。別の契約なら残ってよい。
+lookAlikeContractCheck :: ReadinessState -> CheckResult
+lookAlikeContractCheck state
+    | null (Contract.findAllContracts contracts) = notApplicable "CHK-CTR-01"
+    | otherwise =
+        mkCheckResult
+            "CHK-CTR-01"
+            Info
+            (map (Finding . map RefContract) (Contract.findLookAlikeContracts contracts))
+    where
+        contracts = readinessContracts state

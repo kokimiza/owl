@@ -39,6 +39,7 @@ nodeRefId = \case
         RefOffice i -> idText i
         RefCounterparty i -> idText i
         RefSubaccount i -> idText i
+        RefContract i -> idText i
 
 
 nodeRefDisplay :: NodeRef -> Text
@@ -68,5 +69,6 @@ nodeKindCode = \case
     FigureNodeKind -> "figure"
     OfficeNode -> "office"
     CounterpartyNode -> "counterparty"
+    ContractNode -> "contract"
     SubaccountNode -> "subaccount"
     TemplateNode -> "template"

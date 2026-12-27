@@ -12,6 +12,7 @@ import Application.Port.Resolve.Reference
     ( displayAssessmentIn
     , displayClearingIn
     , displayCloseIn
+    , displayContractIn
     , displayCounterpartyIn
     , displayDecisionIn
     , displayEntryIn
@@ -32,6 +33,7 @@ import Domain.Book
     , bookAssets
     , bookClearing
     , bookClosings
+    , bookContracts
     , bookCounterparties
     , bookDecisions
     , bookEvidence
@@ -76,6 +78,7 @@ displayNode state = display
                 RefOffice i -> office i
                 RefCounterparty i -> counterparty i
                 RefSubaccount i -> displayId i
+                RefContract i -> displayContractIn (bookContracts state) i
         report = displayReportIn (bookReports state)
         evidence = displayEvidenceIn (bookEvidence state)
         observation = displayObservationIn (bookIngestion state)

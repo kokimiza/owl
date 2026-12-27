@@ -53,6 +53,9 @@
   "kindOffice": {
     "text": "拠点"
   },
+  "kindContract": {
+    "text": "契約"
+  },
   "kindCounterparty": {
     "text": "取引先"
   },

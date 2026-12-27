@@ -43,6 +43,7 @@ evaluate inputs range state =
            , missingAssignmentCheck range state
            , closedAssignmentCheck range state
            , lookAlikeCheck state
+           , lookAlikeContractCheck state
            , accruedInterestCheck range state
            , stoppedRecurringCheck range state
            ]

@@ -359,6 +359,7 @@ EntityRef.RefAccount Id 'KAccount
 EntityRef.RefAssessment Id 'KAssessment
 EntityRef.RefClearing Id 'KClearing
 EntityRef.RefClose Id 'KClose
+EntityRef.RefContract Id 'KContract
 EntityRef.RefCounterparty Id 'KCounterparty
 EntityRef.RefDecision Id 'KDecision
 EntityRef.RefEvidence Id 'KEvidence

@@ -92,6 +92,9 @@
   "cellCheckMst06": {
     "text": "二重の登録かもしれない取引先"
   },
+  "cellCheckCtr01": {
+    "text": "二重の登録かもしれない契約"
+  },
   "cellCheckRcr01": {
     "text": "定期取引を止めた日以後の回から確定した仕訳"
   },

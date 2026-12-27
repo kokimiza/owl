@@ -4,6 +4,7 @@ module Domain.Contract.State
     , emptyContracts
     , findContract
     , findAllContracts
+    , findLookAlikeContracts
     , ContractEvent (..)
     , settlementsBy
     , applyEvent
@@ -12,6 +13,7 @@ where
 
 import Data.Data (Data)
 import Data.Map.Strict (Map)
+import Data.Maybe (isNothing)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
@@ -44,6 +46,24 @@ findContract i (ContractState m) = Map.lookup i m
 
 findAllContracts :: ContractState -> [Contract]
 findAllContracts (ContractState m) = Map.elems m
+
+
+{- | 同じ契約を二度登録したかもしれない、解約していない契約（CHK-CTR-01）。相手・種類・開始日が同じものを、それぞれまとめる。
+同じ相手と同じ日に別々の契約を結ぶこともあるので、機械ではまとめない。相手を登録していない契約は、見分けられないので挙げない。
+-}
+findLookAlikeContracts :: ContractState -> [[ContractId]]
+findLookAlikeContracts state = filter ((> 1) . length) (Map.elems alike)
+    where
+        alike =
+            Map.fromListWith
+                (flip (<>))
+                [ ((party, contractKind content, contractStartsOn content), [contractId c])
+                | c <- findAllContracts state
+                , isNothing (terminatedOn c)
+                , let
+                    content = contractContent c
+                , Just party <- [contractCounterparty content]
+                ]
 
 
 data ContractEvent

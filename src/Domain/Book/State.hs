@@ -147,6 +147,7 @@ entityExists ref state = case ref of
     RefAccount i -> isJust (Account.findAccount i (bookChart state))
     RefClose i -> isJust (Closing.findClose i (bookClosings state))
     RefReport i -> isJust (Report.findReport i (bookReports state))
+    RefContract i -> isJust (Contract.findContract i (bookContracts state))
 
 
 applyEvent :: BookState -> DomainEvent -> BookState

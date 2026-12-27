@@ -1857,6 +1857,7 @@ test-suite owl-test
         Domain.Book.TransactionServiceSpec
         Domain.Book.OutdatedInterestSpec
         Domain.Book.ClosedAssignmentSpec
+        Domain.Book.LookAlikeContractSpec
         Domain.Book.LookAlikeCounterpartySpec
         Domain.Book.OverlappingStatementSpec
         Domain.Book.StoppedRecurringSpec

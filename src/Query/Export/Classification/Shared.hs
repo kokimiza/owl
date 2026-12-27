@@ -48,6 +48,7 @@ sharedFields =
         , "RefAssessment"
         , "RefClearing"
         , "RefClose"
+        , "RefContract"
         , "RefCounterparty"
         , "RefDecision"
         , "RefEvidence"

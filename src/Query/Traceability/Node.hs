@@ -57,6 +57,7 @@ data NodeKind
     | FigureNodeKind
     | OfficeNode
     | CounterpartyNode
+    | ContractNode
     | SubaccountNode
     | TemplateNode
     deriving stock (Bounded, Enum, Eq, Ord, Show)
@@ -82,6 +83,7 @@ entityNodeKind = \case
     RefOffice _ -> OfficeNode
     RefCounterparty _ -> CounterpartyNode
     RefSubaccount _ -> SubaccountNode
+    RefContract _ -> ContractNode
 
 
 nodeKindOf :: NodeRef -> NodeKind
