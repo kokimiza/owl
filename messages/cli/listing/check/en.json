@@ -68,6 +68,12 @@
   "cellCheckChg02": {
     "text": "Prior-period errors have a materiality decision"
   },
+  "cellCheckRpt01": {
+    "text": "Approved reports against the current books"
+  },
+  "cellCheckRpt02": {
+    "text": "Finalized reports against the current books"
+  },
   "cellCheckMst01": {
     "text": "Offices are consistent"
   },

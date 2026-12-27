@@ -68,6 +68,8 @@ module Domain.Reporting
     , ReportError (..)
     , Reproduction (..)
     , verifyReport
+    , comparableReports
+    , driftedReports
     , reproduceBreakdown
     , finalize
     , applyEvent
@@ -78,6 +80,7 @@ import Domain.Reporting.AmendService
 import Domain.Reporting.Amendment
 import Domain.Reporting.Breakdown
 import Domain.Reporting.Digest
+import Domain.Reporting.DriftService
 import Domain.Reporting.Edition
 import Domain.Reporting.Error
 import Domain.Reporting.Figure

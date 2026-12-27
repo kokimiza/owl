@@ -31,8 +31,10 @@ import Domain.Ingestion qualified as Ingestion
 import Domain.Ledger.Journal qualified as Journal
 import Domain.Master.Counterparty qualified as Counterparty
 import Domain.Master.Office qualified as Office
+import Domain.Period.FiscalYear qualified as FiscalYear
 import Domain.Policy qualified as Policy
 import Domain.Reconciliation qualified as Reconciliation
+import Domain.Reporting qualified as Report
 
 
 data CheckInputs = CheckInputs {
@@ -64,6 +66,8 @@ data ReadinessState = ReadinessState {
     -- ^ 修正再表示の版がある過年度誤謬の評価。
     , readinessOffices :: Office.OfficeState
     , readinessCounterparties :: Counterparty.CounterpartyState
+    , readinessReports :: Report.ReportState
+    , readinessYears :: FiscalYear.FiscalYearState
     }
 
 

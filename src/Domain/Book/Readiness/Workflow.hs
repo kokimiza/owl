@@ -3,10 +3,13 @@ module Domain.Book.Readiness.Workflow
     ( workflowChecks
     , reconciliationChecks
     , changeChecks
+    , reportChecks
     )
 where
 
 import Data.Containers.ListUtils (nubOrd)
+import Data.List (partition)
+import Data.Maybe (isJust)
 
 import Data.Map.Strict qualified as Map
 
@@ -24,6 +27,7 @@ import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
 import Domain.Ledger.Journal qualified as Journal
 import Domain.Reconciliation qualified as Reconciliation
+import Domain.Reporting qualified as Report
 
 
 workflowChecks :: DateRange -> ReadinessState -> [CheckResult]
@@ -212,3 +216,19 @@ changeChecks state =
     where
         assessments = readinessAssessments state
         applicable = not (null (Assessment.allAssessments assessments))
+
+
+{- | 確定した後に、同じ範囲の帳簿の金額が変わった報告書（設計書 6.12.6）。承認・交付した数字は、人に渡したか、渡すと
+決めたものなので警告にする。確定しただけのものは参考に示し、締めの承認を求めない。
+-}
+reportChecks :: DateRange -> ReadinessState -> [CheckResult]
+reportChecks range state =
+    [ reportCheck "CHK-RPT-01" Warning approved
+    , reportCheck "CHK-RPT-02" Info unapproved
+    ]
+    where
+        reportCheck key severity reports =
+            checkRefs key severity (not (null reports)) (map (RefReport . Report.finalizedId) (drifted reports))
+        drifted = Report.driftedReports (readinessChart state) (readinessLedger state) (readinessYears state)
+        (approved, unapproved) =
+            partition (isJust . Report.approvedOn) (Report.comparableReports range (readinessReports state))

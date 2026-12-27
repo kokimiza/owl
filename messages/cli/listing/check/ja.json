@@ -68,6 +68,12 @@
   "cellCheckChg02": {
     "text": "過年度誤謬の重要性の判断"
   },
+  "cellCheckRpt01": {
+    "text": "承認した報告書と今の帳簿の金額"
+  },
+  "cellCheckRpt02": {
+    "text": "確定した報告書と今の帳簿の金額"
+  },
   "cellCheckMst01": {
     "text": "拠点の整合"
   },

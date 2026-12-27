@@ -308,6 +308,7 @@ library
         Domain.Reporting.Figure
         Domain.Reporting.Digest
         Domain.Reporting.State
+        Domain.Reporting.DriftService
         Domain.Reporting.FinalizeService
         Domain.Reporting.IssueService
         Domain.Reporting.AmendService
@@ -1841,6 +1842,7 @@ test-suite owl-test
         Domain.Book.TransactionSpec
         Domain.ClosingSpec
         Domain.Reporting.ContributionsSpec
+        Domain.Reporting.DriftServiceSpec
         Domain.ReportingSpec
         Query.HistorySpec
         Query.ReferenceSpec

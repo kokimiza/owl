@@ -30,5 +30,6 @@ evaluate inputs range state =
         <> reconciliationChecks range state
         <> assetChecks range state
         <> changeChecks state
+        <> reportChecks range state
         <> openItemChecks range state
         <> [officeCheck state, masterReferenceCheck state, subaccountCodeCheck state]

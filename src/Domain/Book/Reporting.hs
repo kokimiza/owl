@@ -144,6 +144,8 @@ readiness inputs range state =
             , Readiness.readinessPeriodOf = findBookPeriod state
             , Readiness.readinessReferenceExists = flip entityExists state
             , Readiness.readinessRestatedErrors = restatedErrors state
+            , Readiness.readinessReports = bookReports state
+            , Readiness.readinessYears = bookYears state
             }
 
 
