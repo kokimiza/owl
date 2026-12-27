@@ -153,14 +153,19 @@ spec = parallel $ describe "FR-MEM-003 FR-MEM-004 9.8.5 端末の盗難と復旧
             membership <- bookMembership . openedState <$> open replacement
             [isJust (currentMember (Id (devicePeer d)) membership) | d <- [replacement, theirs]]
                 `shouldBe` [True, False]
-    -- 承認が任意の間は、利用者の登録に端末の役割を見ないので、まだ防げない（docs/known-issues.md）
-    xit "MB2 AU5 a stolen bookkeeper's device does not register an owner among the users" $
-        withThree \_ owner second _ -> do
-            stolen <- open second
-            _ <- runUseCase stolen (\env st -> registerActor env st "stranger" Actor.Owner)
-            deliver id second owner
-            registry <- bookActors . openedState <$> open owner
-            map actorName (foldMap findAllActors registry) `shouldBe` []
+    -- 承認が任意の間は、利用者の登録に端末の役割も、復旧コードかパスキーも求めないので、まだ防げない（docs/known-issues.md）
+    for_ [("bookkeeper", \_ second -> second), ("owner", const)] \(role, pick) ->
+        xit
+            ( "MB2 AU5 a stolen "
+                <> role
+                <> "'s device does not register an owner among the users without a passkey or the recovery code"
+            )
+            $ withThree \_ owner second third -> do
+                stolen <- open (pick owner second)
+                _ <- runUseCase stolen (\env st -> registerActor env st "stranger" Actor.Owner)
+                deliver id (pick owner second) third
+                registry <- bookActors . openedState <$> open third
+                map actorName (foldMap findAllActors registry) `shouldBe` []
     it "9.8.5 FR-MEM-003 opens a book with the recovery code when other devices have written in it" $
         withThree \code owner second third -> do
             deliver id owner second
