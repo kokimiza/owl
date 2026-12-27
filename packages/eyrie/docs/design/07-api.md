@@ -9,16 +9,16 @@ data Application permission event state violation = Application
     { ruling         :: Rules permission (Entry event) state violation         -- 3章。step、mayControl、選択
     , decodeEvent    :: Typed ValueRef -> Maybe event                          -- 知らない型・版なら Nothing
     , controlOf      :: event -> Maybe (Control permission)
-    , reliesOn       :: Entry event -> Map Principal (Set permission)          -- 頼る主体（著者を含む）と、要る権限
+    , reliesOn       :: Entry event -> Map Principal (Set permission)          -- 頼る主体（著者を含む）と、要る権限。使うなら連名も要る（3.4節）
     , erases         :: event -> Set ValueRef                                  -- 抹消の宣言
     , digests        :: Digests                                                -- 読めるダイジェストの方式と、書くときの方式
-    , checkSignature :: event -> SignedMessage -> Signature -> Checked         -- 登録したイベントの公開鍵で確かめる
+    , checkSignature :: event -> SignedMessage -> Signature -> Checked         -- 著者と連名を、登録したイベントの公開鍵で確かめる
     }
 ```
 
 すべて純粋な関数で、どの入力にも値を返すこと（FR-EYR-065）。`step`には、3.7節の並べ替えの性質も求める。例外を投げたら、開くときは`CallbackThrew`、書くときは`CallbackRaised`を返し、何も書かない。ただし、状態の奥に遅延した例外までは捕まえられない。状態の欄は正格にする。
 
-`decodeEvent`は、抹消できる値を参照で受け取る。中身を渡さない理由は4.5節にある。イベントを書くときは、型の名前と版を付けた文書（`Draft`）を渡す。eyrieがそれを`decodeEvent`で読み直してから採否を決めるので、書いたものと読めるものが食い違わない。
+`decodeEvent`は、抹消できる値を参照で受け取る。中身を渡さない理由は4.5節にある。イベントを書くときは、型の名前と版を付けた文書（`Draft`）を渡す。eyrieがそれを`decodeEvent`で読み直してから採否を決めるので、書いたものと読めるものが食い違わない。連名で署名する主体と、その`Signer`は、`Draft`の`besides`と`Choice`の`agreeing`に渡す。パスキーのように人の操作が要るものは、同じコミットのダイジェストに、著者に続けて署名する。
 
 `digests`には`standardDigests`を渡す。中身は公開しないので、利用側が弱い方式を足すことはできない。試験だけが、二つ目の方式を足す。
 
