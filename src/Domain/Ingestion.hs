@@ -29,6 +29,7 @@ module Domain.Ingestion
     , observationFingerprint
     , observationResolution
     , observationDuplicateCandidate
+    , findDoubleIdentifications
     , Coverage (..)
     , ImportResult (..)
     , ImportBatch

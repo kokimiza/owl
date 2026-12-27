@@ -53,6 +53,13 @@ workflowChecks range state =
         | row <- outstanding
         , Just _ <- [Ingestion.observationDuplicateCandidate row]
         ]
+    , if null observations
+        then notApplicable "CHK-OBS-03"
+        else
+            mkCheckResult
+                "CHK-OBS-03"
+                Warning
+                (map (Finding . map RefObservation) (Ingestion.findDoubleIdentifications observations))
     , checkRefs
         "CHK-EVT-01"
         Warning

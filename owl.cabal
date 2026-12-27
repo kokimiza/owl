@@ -1851,6 +1851,7 @@ test-suite owl-test
         Domain.Book.RevocationSpec
         Domain.Book.WithdrawalSpec
         Domain.Book.TransactionServiceSpec
+        Domain.Book.OverlappingStatementSpec
         Domain.Book.UnassignedLineSpec
         Domain.Ledger.DuplicationSpec
         Domain.Book.TransactionSpec

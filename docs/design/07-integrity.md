@@ -53,6 +53,7 @@ statusView  :: Maybe DateRange -> Day -> BookState -> StatusView        -- owl s
 | CHK-EVD-05 | 抽出したままで確認していない記載事項（6.3.2） | Warning | FR-EVD-010 |
 | CHK-OBS-01 | 未解決の観測情報 | Warning | FR-MAT-006, FR-CLS-002 |
 | CHK-OBS-02 | 確認待ちの重複候補 | Warning | FR-MAT-003 |
+| CHK-OBS-03 | 残高まで一致する同じ入出金で、別々の事実に対応付けた明細（6.4.4） | Warning | FR-IMP-005 |
 | CHK-EVT-01 | 下書きの経済的事実 | Warning | FR-CLS-002 |
 | CHK-DEC-01 | 判断のない確定事実、提案のまま未確定の判断 | Warning | FR-CLS-002 |
 | CHK-DEC-02 | 要再判断（事実の改訂・取消、判断の改訂が仕訳に未反映） | Warning | FR-EVT-008, FR-DEC-010 |
