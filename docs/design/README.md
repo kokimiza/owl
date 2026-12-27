@@ -79,6 +79,7 @@
 - [13. テスト設計](13-testing.md)
 - [14. 実装順序](14-implementation-order.md)
 - [15. 要件トレーサビリティ](15-traceability.md)
+- [16. 表と系譜の閲覧（visual）](16-visual.md)
 - [付録A 標準勘定科目 `jp-sole-proprietor`](appendix-a-chart.md)
 - [付録B 既定会計方針 `owl-jp-ifrs-oriented@1`](appendix-b-policy.md)
 - [付録C ドメインイベント一覧](appendix-c-events.md)
