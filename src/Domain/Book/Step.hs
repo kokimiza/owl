@@ -12,6 +12,7 @@ module Domain.Book.Step
     , nothingJudged
     , Refusal (..)
     , step
+    , recordersOf
     )
 where
 
@@ -21,6 +22,7 @@ import Data.Foldable (toList, traverse_)
 import Data.List (tails)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (isJust, isNothing)
+import Data.Set (Set)
 
 import Data.Set qualified as Set
 
@@ -79,6 +81,11 @@ nothingJudged :: Judged c
 nothingJudged = Judged emptyBookState noWriters noClearings
 
 
+-- | その記録を作ったもののすべて。二つ以上なら、画面に示していない文や登録が履歴にある。
+recordersOf :: Cell -> Judged c -> Set c
+recordersOf cell = creatorsOf cell . judgedWriters
+
+
 data Refusal
     = NotAllowed [BookError]
     | -- | 判断し直すと、記録と違うイベントになる
@@ -124,6 +131,7 @@ judge at event following judged = case event of
     _ -> case claim at following event (judgedWriters judged) of
         Clashes cell -> Left (OverwritesUnknown cell)
         Repeats kept -> (\state -> (Judged state kept (judgedClearings judged), following)) <$> repeated
+        Outrun kept -> Right (judged {judgedWriters = kept}, following)
         Writes _
             | isAlreadyThere event book -> Right (judged, following)
             | otherwise -> case event of
@@ -161,6 +169,9 @@ judge at event following judged = case event of
                 traverse_ (Left . OverwritesUnknown) (findExceeding (knewCell known) i settlement book)
             _ -> Right ()
         checkOthers = case event of
+            -- 転記した人が見ていない直しを、転記したことにしない
+            JournalEvent (Journal.JournalPosted i _) ->
+                unless (knewCell known (EntryCell i)) (Left (OverwritesUnknown (EntryCell i)))
             ClearingEvent (Clearing.ClearingCancelled i _)
                 | Just c <- Clearing.findClearing i (bookClearing book) ->
                     unless (isKnownThroughout at c (judgedClearings judged)) (Left (OverwritesUnknown (ClearingCell i)))
@@ -192,6 +203,7 @@ reflect at judged (event, following) = case claim at following event (judgedWrit
     Clashes cell -> Left (OverwritesUnknown cell)
     Repeats kept ->
         Right judged {judgedBook = adoptWording event (judgedBook judged), judgedWriters = kept}
+    Outrun kept -> Right judged {judgedWriters = kept}
     Writes kept -> Right judged {judgedBook = applyEvent (judgedBook judged) event, judgedWriters = kept}
 
 
@@ -200,6 +212,7 @@ judgeDistinction
 judgeDistinction at judged distinction = case claim at [] event (judgedWriters judged) of
     Clashes cell -> Left (OverwritesUnknown cell)
     Repeats kept -> Right judged {judgedWriters = kept}
+    Outrun kept -> Right judged {judgedWriters = kept}
     Writes _ -> do
         case distinction of
             Journal.EntriesDistinguished a (b :| _) _

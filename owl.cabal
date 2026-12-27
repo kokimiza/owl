@@ -158,6 +158,7 @@ library
         Domain.Book.PlannedCash
         Domain.Book.PolicyReview
         Domain.Book.Step
+        Domain.Book.Step.Value
         Domain.Book.Step.Wording
         Domain.Book.Step.Writers
         Domain.Book.Step.Report

@@ -10,6 +10,8 @@ module Domain.Evidence.Record
     , Evidence (..)
     , evidenceId
     , originalArtifact
+    , registrationOf
+    , registeredLike
     , contentHash
     , evidenceKind
     , evidenceNote
@@ -106,6 +108,29 @@ evidenceId = storedEvidenceId
 
 originalArtifact :: Evidence -> OriginalArtifact
 originalArtifact = storedArtifact
+
+
+{- | いつ・誰が・何という名前のファイルを登録したか。同じファイルを二台で登録すると、ここだけが違う。
+
+並べて小さい方が、早い登録になる。早い方は、その時点で手元にあったことを示す。
+-}
+registrationOf :: Evidence -> (UTCTime, Actor, Text)
+registrationOf e = (acquiredAt acquisition, acquiredBy acquisition, artifactOriginalName artifact)
+    where
+        artifact = originalArtifact e
+        acquisition = artifactAcquisition artifact
+
+
+-- | @e@ の内容のまま、登録の時刻・人・ファイル名だけを @model@ とそろえた証憑。
+registeredLike :: Evidence -> Evidence -> Evidence
+registeredLike model e =
+    e {
+        storedArtifact =
+            (originalArtifact e) {storedArtifactOriginalName = name, storedArtifactAcquisition = acquisition}
+        }
+    where
+        (at, by, name) = registrationOf model
+        acquisition = (artifactAcquisition (originalArtifact e)) {acquiredAt = at, acquiredBy = by}
 
 
 contentHash :: Evidence -> ContentHash

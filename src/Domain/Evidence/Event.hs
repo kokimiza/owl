@@ -4,7 +4,7 @@
 module Domain.Evidence.Event
     ( EvidenceEvent (..)
     , applyEvent
-    , adoptOriginalName
+    , adoptRegistration
     )
 where
 
@@ -13,7 +13,6 @@ import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
 
-import Domain.Evidence.Artifact
 import Domain.Evidence.Document
 import Domain.Evidence.Link
 import Domain.Evidence.Record
@@ -60,12 +59,7 @@ applyEvent state = \case
         onEvidence i f = state {evidences = Map.adjust f i (evidences state)}
 
 
--- | 同じファイルを並行して登録した、もう一方のファイル名を示す。両方の記録は履歴に残る。
-adoptOriginalName :: Evidence -> EvidenceState -> EvidenceState
-adoptOriginalName other state = state {evidences = Map.adjust renamed (evidenceId other) (evidences state)}
-    where
-        renamed e =
-            e {
-                storedArtifact =
-                    (storedArtifact e) {storedArtifactOriginalName = artifactOriginalName (originalArtifact other)}
-                }
+-- | 同じファイルを並行して登録した、もう一方の登録を示す。両方の記録は履歴に残る。
+adoptRegistration :: Evidence -> EvidenceState -> EvidenceState
+adoptRegistration other state =
+    state {evidences = Map.adjust (registeredLike other) (evidenceId other) (evidences state)}

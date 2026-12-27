@@ -40,6 +40,8 @@ module Domain.Evidence
     , Evidence
     , evidenceId
     , originalArtifact
+    , registrationOf
+    , registeredLike
     , contentHash
     , evidenceKind
     , documentKindCode
@@ -93,7 +95,7 @@ module Domain.Evidence
     , decide
     , commandOf
     , applyEvent
-    , adoptOriginalName
+    , adoptRegistration
     )
 where
 

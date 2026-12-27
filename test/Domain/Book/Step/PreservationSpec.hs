@@ -12,8 +12,13 @@ import Domain.Book
 import Domain.Book.Step
 import Domain.Book.Step.Writers (Cell (..))
 import Domain.Event
-import Domain.Evidence (AcquisitionMethod (..), EvidenceCommand (..))
-import Domain.Evidence.Fixture (evd, input)
+import Domain.Evidence
+    ( Acquisition (..)
+    , AcquisitionMethod (..)
+    , EvidenceCommand (..)
+    , EvidenceInput (..)
+    )
+import Domain.Evidence.Fixture (acquired, evd, input)
 import Domain.LegalRule
     ( LegalRule (..)
     , LegalRuleCommand (..)
@@ -202,6 +207,26 @@ spec = describe "step for the preservation of evidence" $ do
             length events `shouldBe` 1
 
     describe "the assessment of a document" $ do
+        it "takes an assessment that knew one of two registrations of the file, in either order" $ do
+            let
+                registered at =
+                    on
+                        start
+                        [ WriteEvidence
+                            ( AcquireEvidence
+                                (evd 5)
+                                (input 'e') {eiAcquisition = acquired {acquisitionSource = Nothing, acquiredAt = UTCTime at 0}}
+                            )
+                        ]
+                late = fromGregorian 2027 1 12
+                -- 属性を記録した課税期間の外なので、評価の前提が変わる
+                early = fromGregorian 2026 12 31
+            one <- expectRight "a registration" (put start (1, [], registered late))
+            let
+                assessed = (3, [1], on one (write [classified 5, assessOf 5 30 0 Nothing]))
+                again = (2, [], registered early)
+            results <- traverse (expectRight "an order") (ordersOf one [[assessed, again], [again, assessed]])
+            [a == b | (a, b) <- zip results (drop 1 results)] `shouldBe` [True]
         it "is taken beside every record that changes what it was worked out from" $
             for_
                 [ byUser 1 NonStatutoryReference "控え"

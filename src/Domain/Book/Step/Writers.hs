@@ -11,6 +11,7 @@ module Domain.Book.Step.Writers
     , noWriters
     , Claim (..)
     , claim
+    , creatorsOf
     , hasWritten
     , Premise (..)
     , Knowledge (..)
@@ -19,9 +20,7 @@ module Domain.Book.Step.Writers
     )
 where
 
-import Data.Data (Data)
 import Data.Map.Strict (Map)
-import Data.Maybe (listToMaybe)
 import Data.Set (Set)
 
 import Data.Map.Strict qualified as Map
@@ -30,20 +29,10 @@ import Data.Set qualified as Set
 import Domain.AgentActor (AgentEvent (..), AgentId)
 import Domain.Book.Context (Milestone (..))
 import Domain.Book.Step.Cell
-import Domain.Book.Step.CellOf
-import Domain.Book.Step.Wording (Author (..), authorOf)
-import Domain.Clearing
-    ( ClearingContent
-    , ClearingEvent (..)
-    , clearingContent
-    , contentHasMemo
-    , replaces
-    )
+import Domain.Book.Step.Value
 import Domain.Closing (ClosingEvent (..), closeId)
-import Domain.Decision (DecisionEvent (..), DecisionId)
 import Domain.Event (DomainEvent (..))
-import Domain.Evidence (EvidenceId)
-import Domain.Ledger.Journal (JournalEntry, JournalEvent (..), origin, originDecisions)
+import Domain.Evidence (EvidenceEvent (EvidenceAcquired), EvidenceId, evidenceId)
 import Domain.Master.Counterparty (CounterpartyId)
 import Domain.Preservation
     ( ObligationId
@@ -52,9 +41,7 @@ import Domain.Preservation
     , obligationEvidence
     , obligationId
     )
-import Domain.Reconciliation (ReconciliationEvent (..), isSamePair, unitePairs)
 import Domain.Redaction (RedactionEvent (..))
-import Domain.Redaction.Concealment (isSameButForWording, wordingOf)
 import Domain.Storage (LocationId, StorageEvent (..), Verification (..))
 import Domain.Tax (TaxEvent (..))
 import Domain.Tax.Registration (RegistrationCheck (..))
@@ -76,23 +63,11 @@ isKnown :: Eq c => Standpoint c -> c -> Bool
 isKnown at c = c == self at || knows at c
 
 
--- | 書き換えた値と、その文を書いたもの。
-data Value = Value DomainEvent (Maybe Companion) Author
-    deriving stock (Eq, Show)
-
-
--- | 同じ記録の中で続き、合わせて一つの値になるもの。
-data Companion
-    = -- | 消込の訂正の、新しい内容
-      ReplacedBy ClearingContent
-    | -- | 判断の確定で作った仕訳
-      Drafting JournalEntry
-    deriving stock (Data, Eq, Show)
-
-
 -- | 範囲ごとの、最後の書き換えと、それを書いた者。
 data Writers c = Writers {
     cells :: !(Map Cell (Written c))
+    , creations :: !(Map Cell (Written c))
+    -- ^ 記録の作成と、それを書いた者。後で直されても残す
     , milestones :: !(Map Milestone (Set c))
     -- ^ 締めと報告の段階と、それを記録した者
     , premises :: !(Map Premise (Set c))
@@ -110,7 +85,7 @@ data Written c = Written {
 
 
 noWriters :: Writers c
-noWriters = Writers Map.empty Map.empty Map.empty
+noWriters = Writers Map.empty Map.empty Map.empty Map.empty
 
 
 data Claim c
@@ -118,65 +93,60 @@ data Claim c
       Writes (Writers c)
     | -- | 知らずに書いた、まったく同じ書き換え。状態は変えない
       Repeats (Writers c)
+    | -- | 知らずに書いた、同じ記録の作成。先の作成を知る者が、もう直している。直した内容を残す
+      Outrun (Writers c)
     | -- | 知らずに書いた、違う書き換え
       Clashes Cell
 
 
--- | 一つのイベントの書き換え。@following@ は、同じ記録の中でそれに続くイベント。
+{- | 一つのイベントの書き換え。@following@ は、同じ記録の中でそれに続くイベント。
+
+記録の作成は、後の直しと分けて控える。並行した同じ作成は、直しの前に届いても後に届いても、直した内容を変えない。
+直した者は、同じ作成のどれか一つを知っていればよい。
+-}
 claim :: Ord c => Standpoint c -> [DomainEvent] -> DomainEvent -> Writers c -> Claim c
 claim at following event kept = case overwritten following event of
     Nothing -> Writes noted
-    Just (cell, value) -> case Map.lookup cell (cells kept) of
-        Just written
+    Just (cell, value) -> case (Map.lookup cell (creations kept), Map.lookup cell (cells kept)) of
+        (Just creation, Just current)
+            | isCreation value -> case joining creation of
+                _ | any (isKnown at) (writers creation) -> Writes (put cell (alone value) noted)
+                Just joined
+                    | isCreation (writtenAs current) -> Repeats (putCreation cell joined (put cell joined noted))
+                    | isEdit (writtenAs current) -> Outrun (putCreation cell joined noted)
+                _ -> Clashes cell
+            | isCreation (writtenAs current) && isEdit value ->
+                if any (isKnown at) (writers creation) then Writes (put cell (alone value) noted) else Clashes cell
+            | not (isEdit value || all (isKnown at) (writers creation)) -> Clashes cell
+        (_, Just written)
             | not (all (isKnown at) (writers written)) ->
-                if writtenAs written `isSameAs` value
-                    then
-                        Repeats
-                            ( put
-                                cell
-                                written {
-                                    writtenAs = unite (writtenAs written) value
-                                    , writers = Set.insert (self at) (Set.filter (not . isKnown at) (writers written))
-                                    }
-                            )
-                    else Clashes cell
-        _ -> Writes (put cell (Written value (Set.singleton (self at))))
+                maybe (Clashes cell) (\joined -> Repeats (put cell joined noted)) (joining written)
+        _
+            | isCreation value -> Writes (putCreation cell (alone value) (put cell (alone value) noted))
+            | otherwise -> Writes (put cell (alone value) noted)
+        where
+            alone v = Written v (Set.singleton (self at))
+            joining written
+                | writtenAs written `isSameAs` value =
+                    Just
+                        written {
+                            writtenAs = unite (writtenAs written) value
+                            , writers = Set.insert (self at) (Set.filter (not . isKnown at) (writers written))
+                            }
+                | otherwise = Nothing
     where
         noted =
             kept {
                 milestones = noteWriter at (milestoneOf event) (milestones kept)
                 , premises = noteWriter at (premisesIn event) (premises kept)
                 }
-        put cell written = noted {cells = Map.insert cell written (cells kept)}
+        put cell written state = state {cells = Map.insert cell written (cells state)}
+        putCreation cell written state = state {creations = Map.insert cell written (creations state)}
 
 
-{- | 同じ書き換えか（eyrie の設計書 8.4）。
-
-- 照合の組は、根拠が違っても同じ相手なら同じとする。
-- OWL が文を作る記録は、文の違いを見ない。人が文を書く記録は、文があれば、いつも違うものとする。
--}
-isSameAs :: Value -> Value -> Bool
-isSameAs (Value (ReconciliationEvent (ItemsPaired i a)) _ _) (Value (ReconciliationEvent (ItemsPaired j b)) _ _) =
-    i == j && isSamePair a b
-isSameAs (Value a with Owl) (Value b with' Owl) = isSameButForWording a b && isSameButForWording with with'
-isSameAs a b = a == b && not (isWorded a)
-
-
-isWorded :: Value -> Bool
-isWorded (Value event companion _) =
-    not (null (wordingOf event)) || case companion of
-        Just (ReplacedBy content) -> contentHasMemo content
-        Just (Drafting e) -> not (null (wordingOf e))
-        Nothing -> False
-
-
--- | 一つにまとめた値。文は、当てた順によらないよう、並べて小さい方を残す（"Domain.Book.Step.Wording"）。
-unite :: Value -> Value -> Value
-unite (Value (ReconciliationEvent (ItemsPaired i a)) companion author) (Value (ReconciliationEvent (ItemsPaired _ b)) _ _) =
-    Value (ReconciliationEvent (ItemsPaired i (unitePairs a b))) companion author
-unite a@(Value event with _) b@(Value event' with' _)
-    | wordingOf (event', with') < wordingOf (event, with) = b
-    | otherwise = a
+-- | その範囲の記録を作った者のすべて。並行した同じ作成は一つにまとめているので、二つ以上になりうる。
+creatorsOf :: Cell -> Writers c -> Set c
+creatorsOf cell = maybe Set.empty writers . Map.lookup cell . creations
 
 
 noteWriter :: (Foldable t, Ord c, Ord k) => Standpoint c -> t k -> Map k (Set c) -> Map k (Set c)
@@ -244,6 +214,8 @@ data Premise
 
 premisesIn :: DomainEvent -> [Premise]
 premisesIn = \case
+    -- 取得の時刻は評価の前提になる。並行した登録があれば、早い方に変わりうる
+    EvidenceEvent (EvidenceAcquired e) -> [OfEvidence (evidenceId e)]
     PreservationEvent event -> case event of
         EvidenceClassified e _ -> [OfEvidence e]
         ObligationEstablished o -> [OfEvidence (obligationEvidence o), OfObligation (obligationId o)]
@@ -283,29 +255,3 @@ milestoneOf = \case
         Report.ReportApproved i _ -> ReportApproved i
         Report.ReportIssued i _ -> ReportIssued i
     _ -> Nothing
-
-
--- | 前の値を消す書き換えなら、その範囲と値。加えるだけの記録にはない。
-overwritten :: [DomainEvent] -> DomainEvent -> Maybe (Cell, Value)
-overwritten following event = case event of
-    ClearingEvent (ClearingCancelled i _) -> Just (ClearingCell i, Value event (replacementOf i) Person)
-    DecisionEvent (DecisionConfirmed i) ->
-        let
-            entry = entryFrom i following
-            author = maybe Person (authorOf following . JournalEvent . JournalDrafted) entry
-        in
-            Just (DecisionCell i, Value event (Drafting <$> entry) author)
-    _ -> (,Value event Nothing (authorOf following event)) <$> cellOf event
-    where
-        replacementOf i =
-            listToMaybe
-                [ ReplacedBy (clearingContent c)
-                | ClearingEvent (ClearingRecorded c) <- take 1 following
-                , replaces c == Just i
-                ]
-
-
--- | その判断から作った、最初の仕訳。
-entryFrom :: DecisionId -> [DomainEvent] -> Maybe JournalEntry
-entryFrom i following =
-    listToMaybe [e | JournalEvent (JournalDrafted e) <- following, i `elem` originDecisions (origin e)]

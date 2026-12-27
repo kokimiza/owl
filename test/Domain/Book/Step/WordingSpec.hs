@@ -1,14 +1,17 @@
 -- | 二台で書いた、文のある同じ内容の記録（eyrie の設計書 8.4「抹消できる値と`step`」）。
 module Domain.Book.Step.WordingSpec (spec) where
 
-import Control.Monad (foldM)
+import Control.Monad (foldM, void)
 import Data.Foldable (for_)
 import Data.List.NonEmpty (NonEmpty (..))
 import Test.Hspec
 
+import Data.Set qualified as Set
+
 import Domain.Book
 import Domain.Book.Step
 import Domain.Book.Step.Wording (Author (..), authorOf)
+import Domain.Book.Step.Writers (Cell (..))
 import Domain.Event
 import Domain.Management hiding (applyEvent)
 import Domain.Management.Tags (Occurrence (..))
@@ -71,6 +74,7 @@ spec = describe "step for one content worded on two devices" do
                 [ DraftRecurrence (mkId n) (Occurrence rent (day 2027 3 31)) []
                 , WriteJournal (Journal.Post (mkId n) [])
                 ]
+        occurrence' n = on [DraftRecurrence (mkId n) (Occurrence rent (day 2027 3 31)) []]
         undo n = on [WriteJournal (Journal.Reverse (mkId 71) (mkId n) (day 2027 1 25) why)]
         file n note source =
             WriteEvidence
@@ -130,6 +134,71 @@ spec = describe "step for one content worded on two devices" do
         reached <- expectRight "both" (foldM put base [(3, [1, 2], two), (4, [1, 2], one)])
         Journal.entryStatus <$> Journal.findEntry (mkId 80) (bookLedger (judgedBook reached))
             `shouldBe` Just Journal.Posted
+    describe "a draft that was edited while another device drafted the same" $ do
+        one <- runIO (worded "甲" (occurrence' 80))
+        two <- runIO (worded "乙" (occurrence' 80))
+        drafted <- runIO (expectRight "a draft" (put base (3, [1, 2], one)))
+        let
+            edit text = decided drafted [WriteJournal (Journal.EditHeader (mkId 80) (day 2027 3 31) text)]
+            wordsIn reached = Journal.description <$> Journal.findEntry (mkId 80) (bookLedger (judgedBook reached))
+        it "FR-EYR-118 shows the edit, whatever arrives first" $ do
+            results <-
+                traverse
+                    (expectRight "an order")
+                    (ordersOf base (arrivals [(3, [1, 2], one), (4, [1, 2], two), (5, [1, 2, 3], edit "直した摘要")]))
+            map wordsIn results `shouldBe` replicate 3 (Just "直した摘要")
+            [a == b | (a, b) <- zip results (drop 1 results)] `shouldBe` [True, True]
+        it "tells which records drafted it, also after the edit" $ do
+            reached <-
+                expectRight
+                    "all"
+                    (foldM put base [(3, [1, 2], one), (5, [1, 2, 3], edit "直した摘要"), (4, [1, 2], two)])
+            recordersOf (EntryCell (mkId 80)) reached `shouldBe` Set.fromList [3, 4]
+            recordersOf (EntryCell (mkId 80)) drafted `shouldBe` Set.fromList [3]
+        it "asks when the other device drafted something else, or edited its own draft" $ do
+            edited <- expectRight "an edit" (put drafted (5, [1, 2, 3], edit "直した摘要"))
+            let
+                other = on [DraftRecurrence (mkId 80) (Occurrence rent (day 2027 2 28)) []]
+            void (put edited (4, [1, 2], other)) `shouldBe` Left (OverwritesUnknown (EntryCell (mkId 80)))
+            void (put edited (4, [1, 2], two <> edit "別の摘要"))
+                `shouldBe` Left (OverwritesUnknown (EntryCell (mkId 80)))
+        it "does not take an edit by one that knew none of the drafts" $
+            void (put drafted (5, [1, 2], edit "直した摘要"))
+                `shouldBe` Left (OverwritesUnknown (EntryCell (mkId 80)))
+        it "asks when the draft was discarded, which the other device did not know" $ do
+            let
+                discard = decided drafted [WriteJournal (Journal.DiscardDraft (mkId 80))]
+            for_
+                ( ordersOf
+                    drafted
+                    [[(4, [1, 2], two), (5, [1, 2, 3], discard)], [(5, [1, 2, 3], discard), (4, [1, 2], two)]]
+                )
+                $ (`shouldBe` Left (OverwritesUnknown (EntryCell (mkId 80)))) . void
+        it "asks when the edited draft was discarded, whichever of the two arrives first" $ do
+            edited <- expectRight "an edit" (put drafted (5, [1, 2, 3], edit "直した摘要"))
+            let
+                discard = decided edited [WriteJournal (Journal.DiscardDraft (mkId 80))]
+            for_ (arrivals [(4, [1, 2], two), (6, [1, 2, 3, 5], discard)]) \order ->
+                void (foldM put edited order) `shouldBe` Left (OverwritesUnknown (EntryCell (mkId 80)))
+        it "asks when the other device also posted it, without knowing the edit" $
+            for_ (arrivals [(4, [1, 2], occurrence 80), (5, [1, 2, 3], edit "直した摘要")]) \order ->
+                void (foldM put drafted order) `shouldSatisfy` either (const True) (const False)
+        it "takes a posting that knew only one of two equal drafts, but not one that did not know the edit" $ do
+            let
+                posting = decided drafted [WriteJournal (Journal.Post (mkId 80) [])]
+            edited <- expectRight "an edit" (put drafted (5, [1, 2, 3], edit "直した摘要"))
+            void (put edited (6, [1, 2, 3], posting)) `shouldBe` Left (OverwritesUnknown (EntryCell (mkId 80)))
+            void (put edited (6, [1, 2, 3, 5], posting)) `shouldBe` Right ()
+            results <-
+                traverse
+                    (expectRight "an order")
+                    (ordersOf drafted (arrivals [(4, [1, 2], two), (6, [1, 2, 3], posting)]))
+            [a == b | (a, b) <- zip results (drop 1 results)] `shouldBe` [True]
+        it "takes a draft made again by one that knew only one of the two as a mistake" $
+            for_ (arrivals [(3, [1, 2], one), (4, [1, 2], two)]) \order -> do
+                reached <- expectRight "both" (foldM put base order)
+                void (put reached (6, [1, 2, 3], one)) `shouldSatisfy` either (const True) (const False)
+
     it "still asks when the contents differ" $ do
         one <- worded "甲" (occurrence 80)
         beside one (on [DraftRecurrence (mkId 80) (Occurrence rent (day 2027 2 28)) []])

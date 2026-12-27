@@ -15,7 +15,7 @@ import Domain.Ledger.Journal qualified as Journal
 
 {- | まとめた記録の、二つの文のうち示す方を選ぶ。
 
-届いた順によらないよう、文を並べて小さい方にする。両方の記録は履歴に残る。
+届いた順によらないよう、文を並べて小さい方にする。証憑の登録は、早い方にする。両方の記録は履歴に残る。
 -}
 adoptWording :: DomainEvent -> BookState -> BookState
 adoptWording event book = case event of
@@ -26,8 +26,10 @@ adoptWording event book = case event of
         | any (fields `precedes`) (Evidence.extractedFields =<< Evidence.findEvidence i evidence) ->
             book {evidenceState = Evidence.applyEvent evidence acquired}
     EvidenceEvent (Evidence.EvidenceAcquired e)
-        | any (nameOf e <) (nameOf <$> Evidence.findEvidence (Evidence.evidenceId e) evidence) ->
-            book {evidenceState = Evidence.adoptOriginalName e evidence}
+        | any
+            ((Evidence.registrationOf e <) . Evidence.registrationOf)
+            (Evidence.findEvidence (Evidence.evidenceId e) evidence) ->
+            book {evidenceState = Evidence.adoptRegistration e evidence}
     IngestionEvent (Ingestion.StatementImported batch rows)
         | any
             ((batch, rows) `precedes`)
@@ -38,7 +40,6 @@ adoptWording event book = case event of
         ledger = bookLedger book
         evidence = bookEvidence book
         ingestion = bookIngestion book
-        nameOf = Evidence.artifactOriginalName . Evidence.originalArtifact
         present = mapMaybe ((`Ingestion.findObservation` ingestion) . Ingestion.observationId)
         precedes :: Data a => a -> a -> Bool
         precedes a b = wordingOf a < wordingOf b

@@ -3,7 +3,10 @@ module Domain.Book.Step.EvidenceSpec (spec) where
 
 import Data.Foldable (for_)
 import Data.List (isPrefixOf)
+import Data.Time.Clock (UTCTime (..))
 import Test.Hspec
+
+import Data.Set qualified as Set
 
 import Domain.Book
 import Domain.Book.Step
@@ -11,6 +14,7 @@ import Domain.Book.Step.Writers (Cell (..))
 import Domain.Event
 import Domain.Evidence
 import Domain.Evidence.Fixture hiding (run, supplier)
+import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Ref (EntityRef (..))
 import Support.AppFixtures (bookCreated)
 import Support.Fixtures
@@ -96,6 +100,55 @@ spec = describe "step for evidence" $ do
             )
             \reached ->
                 fmap amountOf reached `shouldBe` Right (Just (ConfirmedValue (yen 100)))
+    it "FR-EYR-118 takes one file registered on two devices once, and shows the earlier registration" $ do
+        let
+            registering at who name =
+                on
+                    linked
+                    ( write
+                        [ AcquireEvidence
+                            (evd 4)
+                            (input 'd') {
+                                eiAcquisition =
+                                    acquired {acquisitionSource = Nothing, acquiredAt = at, acquiredBy = declaredUser who}
+                                , eiOriginalName = name
+                                }
+                        ]
+                    )
+            earlier = UTCTime (day 2027 1 10) 60
+            later = UTCTime (day 2027 1 12) 0
+            shown reached =
+                [ (acquiredAt a, acquiredBy a, artifactOriginalName (originalArtifact e))
+                | Just e <- [findEvidence (evd 4) (bookEvidence (judgedBook reached))]
+                , let
+                    a = artifactAcquisition (originalArtifact e)
+                ]
+            records =
+                [ (4, [1, 2], registering later "owner" "a.pdf")
+                , (5, [1, 2], registering earlier "keeper" "z.pdf")
+                , (6, [1, 2], registering earlier "owner" "b.pdf")
+                ]
+        results <- traverse (expectRight "an order") (ordersOf linked (arrivals records))
+        map shown results `shouldBe` replicate 6 [(earlier, declaredUser "keeper", "z.pdf")]
+        [a == b | (a, b) <- zip results (drop 1 results)] `shouldBe` replicate 5 True
+        map (recordersOf (AcquisitionCell (evd 4))) results `shouldBe` replicate 6 (Set.fromList [4, 5, 6])
+    it "asks when the two registrations of one file differ in anything else" $ do
+        let
+            plain = (input 'd') {eiAcquisition = acquired {acquisitionSource = Nothing}}
+            late = plain {eiAcquisition = (eiAcquisition plain) {acquiredAt = UTCTime (day 2027 1 12) 0}}
+            register i = [AcquireEvidence (evd 4) i]
+        beside (register plain) (register late) `shouldBe` Right Together
+        for_
+            [ late {eiKind = Receipt}
+            , late {eiCounterparty = Just supplier}
+            , late {eiMediaType = "image/png"}
+            , late {eiSize = 1}
+            , late {eiHash = hashOf 'e'}
+            , late {eiAcquisition = (eiAcquisition late) {acquisitionMethod = EmailAttachment}}
+            , late {eiNote = Just "控え"}
+            , late {eiAcquisition = (eiAcquisition late) {acquisitionSource = Just "取引先のサイト"}}
+            ]
+            \changed -> beside (register plain) (register changed) `shouldBe` Right Chosen
     it "asks when one document is confirmed with two contents, and takes the same amounts once" $ do
         beside [ConfirmDocumentFields (evd 1) (fields 100)] [ConfirmDocumentFields (evd 1) (fields 200)]
             `shouldBe` Right Chosen
