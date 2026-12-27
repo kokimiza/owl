@@ -152,6 +152,8 @@ library
         Domain.Book.Settings
         Domain.Book.PlannedCash
         Domain.Book.PolicyReview
+        Domain.Book.Step
+        Domain.Book.Step.Writers
         Domain.Book.Transaction
         Domain.Period.FiscalYear
         Domain.Ledger.JournalEntry
@@ -1865,6 +1867,7 @@ test-suite owl-test
         Domain.Book.LookAlikeContractSpec
         Domain.Book.LookAlikeCounterpartySpec
         Domain.Book.OverlappingStatementSpec
+        Domain.Book.StepSpec
         Domain.Book.StoppedRecurringSpec
         Domain.Book.UnassignedLineSpec
         Domain.Ledger.DuplicationSpec
