@@ -5,15 +5,19 @@ module Domain.Asset.Depreciation
     ( ScheduledCharge (..)
     , calculateStraightLine
     , validateEstimate
+    , ChargeBasis (..)
     , plannedCharges
-    , schedule
+    , scheduleWith
     )
 where
 
 import Data.Data (Data)
+import Data.Map.Strict (Map)
 import Data.Ratio ((%))
 import Data.Time.Calendar (Day, addGregorianMonthsClip)
 import GHC.Generics (Generic)
+
+import Data.Map.Strict qualified as Map
 
 import Domain.Asset.Resource
 import Domain.Asset.State
@@ -29,7 +33,8 @@ data ScheduledCharge = ScheduledCharge {
     , chargeAmount :: Money
     , carryingAfter :: Money
     -- ^ この月までを予定どおりに償却したときの帳簿価額。見積りを改めた月からは、改めたときの帳簿価額から続く
-    , chargeCalculation :: Decision.Calculation
+    , chargeCalculation :: Maybe Decision.Calculation
+    -- ^ 転記済みの月は 'Nothing'（計算過程は、転記したときの判断に残っている）
     }
     deriving stock (Data, Eq, Generic, Show)
 
@@ -37,7 +42,7 @@ data ScheduledCharge = ScheduledCharge {
 calculateStraightLine
     :: RoundingMethod -> Day -> Money -> Money -> Int -> Either [AssetError] [ScheduledCharge]
 calculateStraightLine rounding start base residual life =
-    plannedCharges rounding start base residual life
+    plannedCharges (ChargeBasis (const rounding) Map.empty) start base residual life
         <$ toEither (validateEstimate base (EstimateInput life residual))
 
 
@@ -50,33 +55,53 @@ validateEstimate base (EstimateInput life residual) =
             InvalidResidual
 
 
-plannedCharges :: RoundingMethod -> Day -> Money -> Money -> Int -> [ScheduledCharge]
-plannedCharges rounding start base residual life = go (monthStart start) (minor base - minor residual) life
+{- | 見積り（耐用年数と残存価額）の外から与える、償却額の前提。月は月初の日で表す。
+@roundingIn@ はその月の償却に適用される方針の端数処理、@postedIn@ は転記済みの償却額。
+転記済みの額は、方針が後から変わっても計算し直さない。
+-}
+data ChargeBasis = ChargeBasis {
+    roundingIn :: Day -> RoundingMethod
+    , postedIn :: Map Day Integer
+    }
+
+
+{- | 各月に、残りの償却対象額を残りの月数で割って丸める。転記済みの月は転記した額をそのまま使うので、
+途中で端数処理が変わっても、合計は償却対象額と一致する。
+-}
+plannedCharges :: ChargeBasis -> Day -> Money -> Money -> Int -> [ScheduledCharge]
+plannedCharges basis start base residual life = go (monthStart start) (minor base - minor residual) life
     where
-        go date remaining months
+        go month remaining months
             | months <= 0 = []
             | otherwise =
                 let
-                    (roundedValue, trace) = calculateRounding rounding (remaining % fromIntegral months)
-                    value = base {minor = roundedValue}
-                    calculation =
-                        Decision.Calculation
-                            "Straight-line monthly depreciation"
-                            [ ("carrying base", fromInteger (minor base))
-                            , ("residual value", fromInteger (minor residual))
-                            , ("remaining depreciable amount", fromInteger remaining)
-                            , ("remaining months", fromIntegral months)
-                            ]
-                            ["Divide the remaining depreciable amount by the remaining months and round once."]
-                            value
-                            (Just trace)
+                    (amount, calculation) = case Map.lookup month basis.postedIn of
+                        Just posted -> (posted, Nothing)
+                        Nothing -> Just <$> calculated month remaining months
+                    left = remaining - amount
                 in
-                    ScheduledCharge date value (base {minor = minor residual + remaining - roundedValue}) calculation
-                        : go (addGregorianMonthsClip 1 date) (remaining - roundedValue) (months - 1)
+                    ScheduledCharge month (base {minor = amount}) (base {minor = minor residual + left}) calculation
+                        : go (addGregorianMonthsClip 1 month) left (months - 1)
+        calculated month remaining months =
+            let
+                (amount, trace) = calculateRounding (basis.roundingIn month) (remaining % fromIntegral months)
+            in
+                ( amount
+                , Decision.Calculation
+                    "Straight-line monthly depreciation"
+                    [ ("carrying base", fromInteger (minor base))
+                    , ("residual value", fromInteger (minor residual))
+                    , ("remaining depreciable amount", fromInteger remaining)
+                    , ("remaining months", fromIntegral months)
+                    ]
+                    ["Divide the remaining depreciable amount by the remaining months and round once."]
+                    (base {minor = amount})
+                    (Just trace)
+                )
 
 
-schedule :: EconomicResource -> AssetValuation -> [ScheduledCharge]
-schedule resource value =
+scheduleWith :: ChargeBasis -> EconomicResource -> AssetValuation -> [ScheduledCharge]
+scheduleWith basis resource value =
     case (resourceInput resource).availableOn of
         Nothing -> []
         Just date -> takeWhile inService (versions date (reverse (valuationEstimates value)))
@@ -93,7 +118,7 @@ schedule resource value =
                 EstimateInput life residual = version.estimateTerms
                 charges =
                     plannedCharges
-                        version.roundingMethod
+                        basis
                         (max available version.effectiveFrom)
                         version.carryingBase
                         residual

@@ -51,7 +51,8 @@ establishValuation context i recognition estimate accounts cost assumptions reas
                 *> validateRecognition context resource recognition accounts cost
                 *> validateEstimate cost assumptions
             )
-    version <- makeEstimate context cost estimate (acquiredOn input) assumptions
+    let
+        version = EstimateVersion cost estimate (acquiredOn input) assumptions
     events <- recordEstimate context state i version Nothing reason
     let
         valuation =
@@ -100,7 +101,8 @@ reviseEstimate context i estimate date assumptions reason state = do
                     (InvalidEstimateDate date)
                 *> validateEstimate postedBase assumptions
             )
-    version <- makeEstimate context postedBase estimate date assumptions
+    let
+        version = EstimateVersion postedBase estimate date assumptions
     events <- recordEstimate context state i version (Just (estimateDecision latest)) reason
     pure (events <> assetChanged (AssetEstimateRevised i version))
     where

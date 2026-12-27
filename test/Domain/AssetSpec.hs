@@ -199,7 +199,8 @@ spec = do
                     length charges `shouldBe` 60
                     take 1 (map (\c -> (chargeMonth c, chargeAmount c)) charges) `shouldBe` [(day 2027 2 1, yen 16666)]
                     sum (map (minor . chargeAmount) charges) `shouldBe` 1000000
-                    map (D.calculationResult . chargeCalculation) charges `shouldBe` map chargeAmount charges
+                    map (fmap D.calculationResult . chargeCalculation) charges
+                        `shouldBe` map (Just . chargeAmount) charges
         it "validates zero life, negative base and residual above the base" $ do
             calculateStraightLine Down available (yen 100) (yen 0) 0 `shouldRejectWith` InvalidUsefulLife
             calculateStraightLine Down available (yen (-1)) (yen 0) 12 `shouldRejectWith` NegativeAssetBase
@@ -315,11 +316,15 @@ spec = do
                         (EstimateInput 10 (yen 0))
                         (reason "耐用年数の見直し")
                     )
-                    $ \_ updated -> do
+                    $ \revised updated -> do
                         valued <- expectJust "a valuation" (findValuation resource updated)
                         owned <- expectJust "a resource" (findResource resource updated)
                         let
-                            planned = [(chargeMonth c, carryingAfter c) | c <- schedule owned valued]
+                            decisions = assetDecisionContext revised
+                            planned =
+                                [ (chargeMonth c, carryingAfter c)
+                                | c <- schedule (D.decisionPolicies decisions) (D.decisionLedger decisions) owned valued
+                                ]
                         -- 2 月分は記帳していないので、改めた見積りは 1,000,000 円から始まる
                         take 2 planned `shouldBe` [(day 2027 2 1, yen 983334), (day 2027 3 1, yen 900000)]
                         fmap snd (lastOf "the plan" planned) `shouldReturn` yen 0

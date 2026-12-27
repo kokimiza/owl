@@ -49,7 +49,13 @@ disposeAsset context i fact decision entry date proceeds accounts reason post st
                 *> check (date >= acquiredOn (resourceInput resource)) (InvalidDisposalDate date)
                 *> check (minor proceeds >= 0) NegativeProceeds
                 *> validateOpen posting date
-                *> validateDepreciationThrough posting ledger resource valuation date
+                *> validateDepreciationThrough
+                    posting
+                    (Decision.decisionPolicies (assetDecisionContext context))
+                    ledger
+                    resource
+                    valuation
+                    date
             )
     let
         (cost, accumulated) = assetBalances valuation ledger date

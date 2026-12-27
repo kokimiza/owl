@@ -77,12 +77,11 @@ data DisposalAccounts = DisposalAccounts AccountId AccountId AccountId
 data EstimateInput = EstimateInput Int Money deriving stock (Data, Eq, Generic, Show)
 
 
+-- | 見積りの版。決めるのは耐用年数と残存価額だけで、端数処理は償却する日の方針に従う（設計書 6.15.2）。
 data EstimateVersion = EstimateVersion {
     carryingBase :: Money
     , estimateKey :: Decision.DecisionId
     , effectiveFrom :: Day
-    , policyRef :: PolicyRef
-    , roundingMethod :: RoundingMethod
     , estimateTerms :: EstimateInput
     }
     deriving stock (Data, Eq, Generic, Show)

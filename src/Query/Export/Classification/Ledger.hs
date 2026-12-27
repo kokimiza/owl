@@ -29,8 +29,6 @@ ledgerFields =
         , "effectiveFrom"
         , "estimateKey"
         , "estimateTerms"
-        , "policyRef"
-        , "roundingMethod"
         ]
     , shown
         "Domain.Asset.Resource.ResourceInput"

@@ -387,7 +387,7 @@ EstimateBasis.EstimateBasis {estimateName : Text, estimateValue : Ratio Integer,
 EstimateInput.EstimateInput Int, Money
 EstimateMethod.ExpectedValue
 EstimateMethod.MostLikelyAmount
-EstimateVersion.EstimateVersion {carryingBase : Money, estimateKey : Id 'KDecision, effectiveFrom : Day, policyRef : PolicyRef, roundingMethod : RoundingMethod, estimateTerms : EstimateInput}
+EstimateVersion.EstimateVersion {carryingBase : Money, estimateKey : Id 'KDecision, effectiveFrom : Day, estimateTerms : EstimateInput}
 EvaluatorVersion.EvaluatorVersion Int
 Evidence.Evidence {storedEvidenceId : Id 'KEvidence, storedKind : DocumentKind, storedNote : Maybe Text, storedCounterparty : Maybe (Id 'KCounterparty), storedArtifact : OriginalArtifact, storedExtracted : Maybe DocumentFields, storedConfirmations : [DocumentFields], storedEvidenceStatus : EvidenceStatus}
 EvidenceEvent.DocumentFieldsConfirmed Id 'KEvidence, DocumentFields

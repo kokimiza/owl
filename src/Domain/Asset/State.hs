@@ -125,7 +125,6 @@ data AssetError
     | InvalidRecognition Decision.DecisionId
     | RecognitionCostMismatch
     | InvalidAssetAccounts
-    | AssetPolicyUnavailable Day
     | AssetPeriodNotOpen Day
     | WrongDepreciationPeriod PeriodId Day
     | InvalidEstimateDate Day

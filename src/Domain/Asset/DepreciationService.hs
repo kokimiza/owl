@@ -3,6 +3,7 @@
 -- | 償却仕訳の作成。科目表・会計期間・転記済みの償却を読む。
 module Domain.Asset.DepreciationService
     ( runDepreciation
+    , schedule
     , depreciationKey
     , missingDepreciation
     , hasPostedDepreciation
@@ -33,7 +34,7 @@ import Domain.Period.FiscalYear (PeriodId (..), PeriodLookupResult (..), PeriodS
 import Domain.Shared.DateRange (DateRange, rangeEnd, rangeStart)
 import Domain.Shared.Id
 import Domain.Shared.Money
-import Domain.Shared.Month (monthStart)
+import Domain.Shared.Month (monthEnd, monthStart)
 import Domain.Shared.Ref (EntityRef (..))
 import Domain.Shared.Validation
 
@@ -61,26 +62,35 @@ runDepreciation context state period date ids post = do
     snd <$> foldM plan (context, []) due
     where
         posting = Decision.decisionPostingContext (assetDecisionContext context)
+        month = monthStart date
+        policies = Decision.decisionPolicies (assetDecisionContext context)
+        -- 今回の月だけは、月末ではなく実際に償却する日の方針に従う（判断に記録する版と一致させる）
+        basisFor i =
+            let
+                basis = chargeBasis policies (Decision.decisionLedger (assetDecisionContext context)) i
+            in
+                basis {roundingIn = \m -> if m == month then roundingOn policies date else roundingIn basis m}
         due =
-            [ (i, accounts, charge)
+            [ (i, accounts, chargeAmount charge, calculation)
             | valuation <- assetValuations state
             , let
                 i = valuation.valuedResource
             , let
                 accounts = valuation.assetAccounts
             , Just resource <- [findResource i state]
-            , Just charge <- [find ((== monthStart date) . chargeMonth) (schedule resource valuation)]
+            , Just charge <- [find ((== month) . chargeMonth) (scheduleWith (basisFor i) resource valuation)]
             , minor (chargeAmount charge) > 0
+            , Just calculation <- [chargeCalculation charge]
             ]
-        plan current@(working, events) (i, AssetAccounts _ accumulated expense, charge)
+        plan current@(working, events) (i, AssetAccounts _ accumulated expense, amount, calculation)
             | any
                 ((== Just key) . Journal.postingKey)
                 (Journal.findDraftEntries ledger <> Journal.findActiveEntries ledger) =
                 Right current
             | otherwise = do
                 (decision, entry) <- maybe (Left [MissingDepreciationIds i]) Right (Map.lookup i ids)
-                debit <- assetLine expense Debit i (minor (chargeAmount charge))
-                credit <- assetLine accumulated Credit i (minor (chargeAmount charge))
+                debit <- assetLine expense Debit i (minor amount)
+                credit <- assetLine accumulated Credit i (minor amount)
                 let
                     input =
                         ( systemDecision
@@ -91,7 +101,7 @@ runDepreciation context state period date ids post = do
                             Nothing
                             date
                         ) {
-                            Decision.inputCalculation = Just (chargeCalculation charge)
+                            Decision.inputCalculation = Just calculation
                             }
                 extra <-
                     assetDecide
@@ -108,14 +118,44 @@ runDepreciation context state period date ids post = do
                 key = depreciationKey i period
 
 
+-- | 償却の予定。転記済みの月は転記した額、残りの月は月末の日に適用される方針の端数処理で計算する。
+schedule
+    :: Policy.PolicyState -> Journal.LedgerState -> EconomicResource -> AssetValuation -> [ScheduledCharge]
+schedule policies ledger resource = scheduleWith (chargeBasis policies ledger (resourceId resource)) resource
+
+
+chargeBasis :: Policy.PolicyState -> Journal.LedgerState -> ResourceId -> ChargeBasis
+chargeBasis policies ledger i =
+    ChargeBasis {
+        roundingIn = roundingOn policies . monthEnd
+        , postedIn =
+            Map.fromListWith
+                (+)
+                [ (monthStart (Journal.accountingDate entry), minor (toMoney (Journal.lineAmount line)))
+                | entry <- postedDepreciations i ledger
+                , line <- Journal.journalLines entry
+                , Journal.lineSide line == Credit
+                ]
+        }
+
+
+roundingOn :: Policy.PolicyState -> Day -> RoundingMethod
+roundingOn policies day = Policy.policyRounding (Policy.contentInForce day policies)
+
+
 depreciationKey :: ResourceId -> PeriodId -> Journal.PostingKey
 depreciationKey (Id uuid) (PeriodId period) =
     Journal.PostingKey ("adj:dep:" <> UUID.toText uuid <> ":" <> period)
 
 
 missingDepreciation
-    :: (Day -> PeriodLookupResult) -> DateRange -> Journal.LedgerState -> AssetState -> [ResourceId]
-missingDepreciation periodOf range ledger state =
+    :: (Day -> PeriodLookupResult)
+    -> DateRange
+    -> Policy.PolicyState
+    -> Journal.LedgerState
+    -> AssetState
+    -> [ResourceId]
+missingDepreciation periodOf range policies ledger state =
     [ i
     | valuation <- assetValuations state
     , let
@@ -123,7 +163,7 @@ missingDepreciation periodOf range ledger state =
     , Just resource <- [findResource i state]
     , let
         posted = Set.fromList (map Journal.postingKey (postedDepreciations i ledger))
-    , any (unposted posted i) (schedule resource valuation)
+    , any (unposted posted i) (schedule policies ledger resource valuation)
     ]
     where
         unposted posted i charge =
@@ -152,16 +192,17 @@ postedDepreciations (Id uuid) ledger =
 
 validateDepreciationThrough
     :: Journal.PostingContext
+    -> Policy.PolicyState
     -> Journal.LedgerState
     -> EconomicResource
     -> AssetValuation
     -> Day
     -> Validation [AssetError] ()
-validateDepreciationThrough posting ledger resource valuation date =
+validateDepreciationThrough posting policies ledger resource valuation date =
     traverse_
         assertPosted
         [ chargeMonth charge
-        | charge <- schedule resource valuation
+        | charge <- schedule policies ledger resource valuation
         , chargeMonth charge <= monthStart date
         , minor (chargeAmount charge) > 0
         ]

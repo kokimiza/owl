@@ -5,7 +5,6 @@ module Domain.Asset.Recognition
     ( validateAssetAccounts
     , validateRecognition
     , validateOpen
-    , makeEstimate
     , recordEstimate
     , systemDecision
     , assetDecide
@@ -27,7 +26,6 @@ import Domain.Book.Account (Side (..))
 import Domain.Period.FiscalYear (PeriodLookupResult (..), PeriodStatus (..))
 import Domain.Shared.Actor (Actor (System))
 import Domain.Shared.Change (ChangeCategory (EstimateChange))
-import Domain.Shared.Id
 import Domain.Shared.Money
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Ref (EntityRef (..))
@@ -97,27 +95,6 @@ validateOpen posting date = case Journal.findPeriodOf posting date of
     _ -> failure [AssetPeriodNotOpen date]
 
 
-makeEstimate
-    :: AssetContext
-    -> Money
-    -> Decision.DecisionId
-    -> Day
-    -> EstimateInput
-    -> Either [AssetError] EstimateVersion
-makeEstimate context baseAmount i date inputs = case Policy.applicablePolicy date context.assetDecisionContext.decisionPolicies of
-    Nothing -> Left [AssetPolicyUnavailable date]
-    Just policy ->
-        Right
-            ( EstimateVersion
-                baseAmount
-                i
-                date
-                (Policy.versionRef policy)
-                (Policy.policyRounding (Policy.versionContent policy))
-                inputs
-            )
-
-
 recordEstimate
     :: AssetContext
     -> AssetState
@@ -142,8 +119,7 @@ recordEstimate context state i version old reason =
                 (Just reason)
                 date
             ) {
-                Decision.inputBasisFacts = [("policy", displayPolicyRef version.policyRef)]
-                , Decision.inputChange = EstimateChange <$ old
+                Decision.inputChange = EstimateChange <$ old
                 , Decision.inputEstimates =
                     [ Decision.EstimateBasis "Useful life" (fromIntegral life) "months" ["Straight-line"] date
                     , Decision.EstimateBasis "Residual value" (fromInteger (minor residual)) "JPY" [] date

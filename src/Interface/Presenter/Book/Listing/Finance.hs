@@ -43,7 +43,7 @@ presentSchedule lang state resource valuation =
           , yen (Asset.carryingAfter c)
           , yesNo lang (hasPosted (Asset.chargeMonth c))
           ]
-        | c <- Asset.schedule resource valuation
+        | c <- Asset.schedule (bookPolicies state) (bookLedger state) resource valuation
         ]
     where
         hasPosted month = case findBookPeriod state month of

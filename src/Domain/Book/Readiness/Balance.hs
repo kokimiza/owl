@@ -37,7 +37,13 @@ assetChecks range state =
         (not (null (Asset.assetValuations assets)))
         ( map
             RefResource
-            (Asset.missingDepreciation (readinessPeriodOf state) range (readinessLedger state) assets)
+            ( Asset.missingDepreciation
+                (readinessPeriodOf state)
+                range
+                (readinessPolicies state)
+                (readinessLedger state)
+                assets
+            )
         )
     ]
     where
