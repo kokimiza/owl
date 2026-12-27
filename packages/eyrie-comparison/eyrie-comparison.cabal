@@ -28,6 +28,7 @@ test-suite eyrie-comparison-test
         StepSpec
         JudgementSteps
         LedgerSteps
+        ManagementSteps
         Steps
         Story
         Telling

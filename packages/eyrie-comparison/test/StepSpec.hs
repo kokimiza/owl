@@ -13,6 +13,7 @@ import AssetSteps
 import EvidenceSteps
 import JudgementSteps
 import LedgerSteps
+import ManagementSteps
 import StatementSteps
 import Steps
 
@@ -110,6 +111,20 @@ spec = describe "OWL の判断を eyrie の規則にする" $ case newBook of
                                         $ cover 5 (hasRevision made) "some estimate is revised"
                                         $ cover 5 (hasDisposal made) "some asset is disposed of"
                                         $ [(firstOne d, secondOne d) | d <- found, bothPass d] === []
+        case managementBook of
+            Left why -> it "makes a book with masters and recurring transactions" (expectationFailure why)
+            Right book ->
+                modifyMaxSuccess (const 10_000)
+                    $ it
+                        "FR-EYR-118 reaches the same state for masters and management accounting, whenever both orders pass"
+                    $ checkCoverage
+                    $ forAll (histories managementCommands book) \made ->
+                        forAllBlind (swapDefects (==) (ruleOf book) (withParents made)) \found ->
+                            cover 10 (not (null (snd (refusals book made)))) "some record is refused for one written beside it"
+                                $ cover 30 (hasOccurrence made) "some occurrence is drafted"
+                                $ cover 10 (hasTakedown made) "some reversal is drafted"
+                                $ cover 10 (hasReassignment made) "some line is reassigned"
+                                $ [(firstOne d, secondOne d) | d <- found, bothPass d] === []
     where
         -- パッケージのフォルダからも、リポジトリの根からも動かす
         bundled = do
