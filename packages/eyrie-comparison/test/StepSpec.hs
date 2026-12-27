@@ -1,12 +1,15 @@
 module StepSpec (spec) where
 
 import Eyrie.Testing.Order
+import Infrastructure.RuleData (loadRuleSet)
+import System.Directory (doesDirectoryExist)
 import Test.Hspec
 import Test.Hspec.QuickCheck (modifyMaxSuccess)
 import Test.QuickCheck
 
 import Data.Map.Strict qualified as Map
 
+import EvidenceSteps
 import JudgementSteps
 import LedgerSteps
 import Steps
@@ -62,5 +65,25 @@ spec = describe "OWL の判断を eyrie の規則にする" $ case newBook of
                                 $ cover 30 (hasPolicy made) "some policy is adopted"
                                 $ cover 30 (hasAssessment made) "something is assessed"
                                 $ [(firstOne d, secondOne d) | d <- found, bothPass d] === []
+        rules <- runIO bundled
+        case evidenceBook rules of
+            Left why -> it "makes a book with facts and evidence" (expectationFailure why)
+            Right book ->
+                modifyMaxSuccess (const 10_000)
+                    $ it
+                        "FR-EYR-118 reaches the same state for facts, evidence and its preservation, whenever both orders pass"
+                    $ checkCoverage
+                    $ forAll (histories evidenceCommands book) \made ->
+                        forAllBlind (swapDefects (==) (ruleOf book) (withParents made)) \found ->
+                            cover 10 (not (null (snd (refusals book made)))) "some record is refused for one written beside it"
+                                $ cover 30 (hasFact made) "some fact is written"
+                                $ cover 30 (hasEvidence made) "some evidence is written"
+                                $ cover 20 (hasAssessed made) "some preservation is assessed"
+                                $ [(firstOne d, secondOne d) | d <- found, bothPass d] === []
     where
+        -- パッケージのフォルダからも、リポジトリの根からも動かす
+        bundled = do
+            here <- doesDirectoryExist "rules/jp"
+            loadRuleSet (if here then "rules/jp" else "../../rules/jp")
+                >>= either (fail . ("bundled rules: " <>) . show) pure
         one name state = pure <$> commands name state

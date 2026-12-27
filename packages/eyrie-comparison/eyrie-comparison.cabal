@@ -21,6 +21,7 @@ test-suite eyrie-comparison-test
     other-modules:
         Books
         Differences
+        EvidenceSteps
         Lineages
         StepSpec
         JudgementSteps
@@ -33,6 +34,7 @@ test-suite eyrie-comparison-test
         bytestring,
         containers,
         crypton,
+        directory,
         eyrie,
         eyrie:testing,
         hspec >=2.11 && <2.12,

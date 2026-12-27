@@ -16,6 +16,7 @@ module Steps
     , bothPass
     , hasConcurrent
     , refusals
+    , wroteAny
     )
 where
 
@@ -248,3 +249,7 @@ hasConcurrent made =
         ]
     where
         above n = foldMap (ancestry made . parents) (Map.lookup n made)
+
+
+wroteAny :: (DomainEvent -> Bool) -> Map CommitId Written -> Bool
+wroteAny p = any (any p . wrote) . toList

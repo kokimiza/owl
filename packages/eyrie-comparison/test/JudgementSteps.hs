@@ -9,13 +9,12 @@ module JudgementSteps
 where
 
 import Data.Bifunctor (first)
-import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
 import Data.Maybe (mapMaybe)
 import Data.Time.Calendar (fromGregorian)
 import Domain.Book
-import Domain.Book.Step hiding (Standpoint (..))
+import Domain.Book.Step (Judged (..))
 import Domain.Event (DomainEvent (..))
 import Domain.Management.Tags (emptyLineTags)
 import Domain.Shared.Actor (declaredUser)
@@ -24,10 +23,12 @@ import Domain.Shared.Money (Currency (..), Money (..), mkPositive)
 import Domain.Shared.Reason (mkReason)
 import Domain.Shared.Ref (EntityRef (..))
 import Eyrie (CommitId)
+import Eyrie.Testing.Scenario (sampleId)
 import Test.QuickCheck hiding (Positive)
 
 import Domain.Assessment qualified as Assessment
 import Domain.Book.Account qualified as Account
+import Domain.Book.Step qualified as Owl
 import Domain.Decision qualified as Decision
 import Domain.Fact qualified as Fact
 import Domain.Ledger.Journal qualified as Journal
@@ -42,8 +43,7 @@ judgementBook :: Either String (Judged CommitId)
 judgementBook = do
     base <- ledgerBook
     reason <- first show (mkReason "理由一")
-    -- 事実の登録はまだ判断できないので、検証せずに反映する
-    recorded <-
+    events <-
         first
             show
             ( decide
@@ -66,7 +66,7 @@ judgementBook = do
                 )
                 (judgedBook base)
             )
-    pure base {judgedBook = foldl' applyEvent (judgedBook base) recorded}
+    first show (Owl.step (Owl.Standpoint (sampleId 0) (const True)) events base)
 
 
 -- | 同じ対象に当たりやすいよう、日付・金額・理由の選択肢を少なくする。仕訳と締めも混ぜる。
@@ -184,7 +184,3 @@ hasConfirmed, hasPolicy, hasAssessment :: Map CommitId Written -> Bool
 hasConfirmed = wroteAny \case DecisionEvent (Decision.DecisionConfirmed _) -> True; _ -> False
 hasPolicy = wroteAny \case PolicyEvent _ -> True; _ -> False
 hasAssessment = wroteAny \case AssessmentEvent _ -> True; _ -> False
-
-
-wroteAny :: (DomainEvent -> Bool) -> Map CommitId Written -> Bool
-wroteAny p = any (any p . wrote) . toList
