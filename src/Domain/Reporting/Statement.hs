@@ -12,6 +12,7 @@ module Domain.Reporting.Statement
     , currentSpecificationVersion
     , report
     , breakdown
+    , reportLines
     , elementSide
     )
 where
@@ -187,22 +188,14 @@ placedPostings context spec
         Left (UnsupportedReportVersion (specificationVersion spec))
     | not (null unknown) = Left (ReportUnknownAccounts unknown)
     | otherwise = do
-        derivedLines <- case (reportKind spec, reportRange spec) of
-            (TrialBalance, _) -> Right (const [])
-            (IncomeStatement, During _) -> Right (const [NetProfit])
-            (BalanceSheet, AsOfDay end) -> case Year.findFiscalYearOn end (reportYears context) of
-                Nothing -> Left InvalidReportRange
-                Just year -> Right \date -> [if date < Year.yearStart year then RetainedEarnings else CurrentProfit]
-            _ -> Left InvalidReportRange
+        linesOf <- reportLines (reportKind spec) (reportRange spec) (reportYears context)
         pure $
             Map.fromListWith
                 (<>)
                 [ (line, [posting])
                 | (account, posting@(Posting _ _ _ date)) <- postings
-                , Just kind <- [Account.accountType <$> Account.findAccount account chart]
-                , line <-
-                    [AccountLine account | kind `elem` shownTypes (reportKind spec)]
-                        <> [DerivedLine (derivedKey d) | Account.isProfitAndLoss kind, d <- derivedLines date]
+                , Just found <- [Account.findAccount account chart]
+                , line <- linesOf found date
                 ]
     where
         chart = reportChart context
@@ -229,6 +222,26 @@ placedPostings context spec
             | i <- Set.toList (Set.fromList (map fst postings))
             , Account.findAccount i chart == Nothing
             ]
+
+
+-- | その日の、その科目の明細が、直接寄与する行。
+reportLines
+    :: ReportKind -> ReportRange -> FiscalYearState -> Either ReportError (Account -> Day -> [ReportLine])
+reportLines kind range years = placedOn <$> derivedLines
+    where
+        placedOn derivedOn account date =
+            [AccountLine (Account.accountId account) | Account.accountType account `elem` shownTypes kind]
+                <> [ DerivedLine (derivedKey line)
+                   | Account.isProfitAndLoss (Account.accountType account)
+                   , line <- derivedOn date
+                   ]
+        derivedLines = case (kind, range) of
+            (TrialBalance, _) -> Right (const [])
+            (IncomeStatement, During _) -> Right (const [NetProfit])
+            (BalanceSheet, AsOfDay end) -> case Year.findFiscalYearOn end years of
+                Nothing -> Left InvalidReportRange
+                Just year -> Right \date -> [if date < Year.yearStart year then RetainedEarnings else CurrentProfit]
+            _ -> Left InvalidReportRange
 
 
 -- | 報告書が科目の行として示す科目の種類。
