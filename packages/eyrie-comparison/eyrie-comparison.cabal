@@ -32,6 +32,8 @@ test-suite eyrie-comparison-test
         ManagementSteps
         Steps
         TaxSteps
+        Veiling
+        VeilingSpec
         Story
         Telling
     build-depends:

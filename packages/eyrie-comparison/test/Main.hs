@@ -14,6 +14,7 @@ import Story
 import Telling
 
 import StepSpec qualified
+import VeilingSpec qualified
 
 
 -- Windows のコンソール既定の文字コードに依存せず、日本語のテスト名を出力する
@@ -23,6 +24,7 @@ main = do
     hSetEncoding stderr utf8
     hspec . parallel . modifyMaxSuccess (const 2000) $ do
         StepSpec.spec
+        VeilingSpec.spec
         comparison
 
 

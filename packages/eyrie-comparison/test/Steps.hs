@@ -7,6 +7,7 @@ module Steps
     , newBook
     , histories
     , refusedAlone
+    , firstAllowed
     , commands
     , fresh
     , numbered
