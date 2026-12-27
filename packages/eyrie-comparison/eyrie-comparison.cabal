@@ -42,6 +42,7 @@ test-suite eyrie-comparison-test
         eyrie:testing,
         hspec >=2.11 && <2.12,
         ram,
+        steady,
         owl,
         QuickCheck,
         text,

@@ -12,19 +12,18 @@ module Eyrie.Digest
     )
 where
 
-import Crypto.Hash (SHA256)
 import Data.ByteArray (ByteArrayAccess)
 import Data.ByteArray.Encoding (Base (..), convertFromBase, convertToBase)
 import Data.ByteString (ByteString)
 import Data.Map.Strict (Map)
 import Data.Text (Text)
 
-import Crypto.Hash qualified as Hash
-import Crypto.MAC.HMAC qualified as HMAC
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Text.Encoding qualified as TE
+import Steady.HMAC qualified as HMAC
+import Steady.Hash qualified as Hash
 
 import Eyrie.Commit (DigestName)
 
@@ -59,7 +58,7 @@ standardDigests = Digests standardMethods sha256Commit
 -- | 用途の名前に NUL を続けてから、中身をつなぐ。用途の違うハッシュは、同じ中身でも一致しない。
 hashFor :: ByteString -> [ByteString] -> ByteString
 hashFor purpose parts =
-    BA.convert (Hash.hashFinalize (Hash.hashUpdates (Hash.hashInit @SHA256) (purpose : "\0" : parts)))
+    BA.convert (Hash.hashParts Hash.SHA256 (purpose : "\0" : parts))
 
 
 -- | 鍵を持つ者だけが計算できる、16 バイトの名前（設計書 2.4、2.7）。
@@ -67,7 +66,7 @@ keyedNameFor :: ByteArrayAccess key => key -> ByteString -> [ByteString] -> Byte
 keyedNameFor key purpose parts =
     BS.take
         16
-        (BA.convert (HMAC.finalize (HMAC.updates (HMAC.initialize @_ @SHA256 key) (purpose : "\0" : parts))))
+        (BA.convert (HMAC.hmacParts key (purpose : "\0" : parts)))
 
 
 toHex :: ByteString -> Text

@@ -16,17 +16,15 @@ module Eyrie.Format.Envelope
     )
 where
 
-import Control.Monad (unless, when)
-import Crypto.Cipher.ChaChaPoly1305 (State)
+import Control.Monad (join, unless, when)
 import Crypto.Error (maybeCryptoError)
-import Crypto.Hash (SHA256)
 import Data.ByteArray (ScrubbedBytes)
 import Data.ByteString (ByteString)
 
-import Crypto.Cipher.ChaChaPoly1305 qualified as Cipher
-import Crypto.KDF.HKDF qualified as HKDF
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
+import Steady.ChaChaPoly1305 qualified as Cipher
+import Steady.HKDF qualified as HKDF
 
 import Eyrie.Commit (KeyName, keyName, keyNameBytes)
 import Eyrie.Failure
@@ -94,7 +92,7 @@ deviceKey bytes
 
 derived :: BA.ByteArray out => ByteString -> RecordName -> RecordKey -> Int -> out
 derived info record key =
-    HKDF.expand (HKDF.extract (recordNameBytes record) (material key) :: HKDF.PRK SHA256) info
+    HKDF.derive (recordNameBytes record) (material key) info
 
 
 -- | 鍵の中身から計算する名前（FR-EYR-023）。
@@ -117,9 +115,8 @@ magic :: ByteString
 magic = "eyrie"
 
 
-headerSize, tagSize :: Int
+headerSize :: Int
 headerSize = 80
-tagSize = 16
 
 
 -- | 版、暗号の方式、詰め物の方式。
@@ -159,13 +156,6 @@ readHeader envelope = do
             <*> mkNonce (part 56 24)
 
 
-cipher :: Purpose -> RecordName -> RecordKey -> Nonce -> ByteString -> Maybe State
-cipher purpose record key nonce header = maybeCryptoError do
-    secret <- Cipher.key (secretFor purpose record key)
-    start <- Cipher.nonce24 (nonceBytes nonce)
-    pure (Cipher.finalizeAAD (Cipher.appendAAD header (Cipher.initializeX secret start)))
-
-
 secretFor :: Purpose -> RecordName -> RecordKey -> ScrubbedBytes
 secretFor purpose record key = case ready key of
     Just known | purpose == ForCommit && readyFor known == record -> readyCommits known
@@ -188,10 +178,9 @@ sealEnvelope purpose key record name nonce content = do
     named <- nameOfKey record key
     let
         header = renderHeader (Header record name named nonce)
-    start <- cipher purpose record key nonce header
-    let
-        (encrypted, end) = Cipher.encrypt (pad content) start
-    pure (header <> encrypted <> BA.convert (Cipher.finalize end))
+    (header <>)
+        <$> maybeCryptoError
+            (Cipher.seal (secretFor purpose record key) (nonceBytes nonce) header (pad content))
 
 
 -- | 確かめる順は、記録、鍵、認証、詰め物。認証に通るまで、中身を使わない。
@@ -203,12 +192,8 @@ openEnvelope purpose key record envelope = do
     unless (nameOfKey record key == Just (headerKey header)) (Left (WrongKey (headerKey header)))
     let
         (authenticated, sealed) = BS.splitAt headerSize envelope
-        (encrypted, tag) = BS.splitAt (BS.length sealed - tagSize) sealed
-    start <-
-        maybe (Left NotAuthentic) Right (cipher purpose record key (headerNonce header) authenticated)
-    let
-        (padded, end) = Cipher.decrypt encrypted start
-    unless (BA.constEq tag (Cipher.finalize end)) (Left NotAuthentic)
+        opened = Cipher.open (secretFor purpose record key) (nonceBytes (headerNonce header)) authenticated sealed
+    padded <- maybe (Left NotAuthentic) Right (join (maybeCryptoError opened))
     maybe (Left (Broken BadPadding)) (Right . (headerName header,)) (unpad padded)
 
 

@@ -61,7 +61,6 @@ import Domain.Shared.Id (Id (..), Kind (KTx))
 import Domain.Shared.Money (Currency (JPY))
 import Domain.Shared.Reason (Reason, mkReason)
 
-import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
@@ -70,6 +69,7 @@ import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 import Domain.Actor qualified as Actor
 import Domain.Shared.Actor qualified as Shared
+import Steady.Ed25519 qualified as Ed
 
 import Story
 
