@@ -1,0 +1,242 @@
+-- | 誰が誰を登録・失効・縮小してよいか（eyrie の設計書 8.11）。主体の名前は番号で表す。
+module Domain.AuthoritySpec (spec) where
+
+import Data.Foldable (for_)
+import Test.Hspec
+
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+
+import Domain.Actor.Registry (ActorId)
+import Domain.Authority
+import Domain.Membership (MemberRole (..), PeerId)
+import Support.Fixtures (mkId)
+
+import Domain.Actor.Registry qualified as Person
+
+
+phone, laptop, thief :: PeerId
+phone = mkId 1
+laptop = mkId 2
+thief = mkId 9
+
+
+alice, bob :: ActorId
+alice = mkId 11
+bob = mkId 12
+
+
+-- | 1 が Owner の端末、2 が記帳係の端末、3・4 が alice（Owner）と bob、5・6 がそのパスキー、7 が復旧の鍵、8 が許し。
+withWaiver, approving :: Standing Int
+withWaiver = standing (zip [1 ..] everyone)
+approving = standing (zip [1 ..] (filter (/= Waiver) everyone))
+
+
+everyone :: [Subject]
+everyone =
+    [ Device phone Owner
+    , Device laptop Bookkeeper
+    , Person alice Person.Owner
+    , Person bob Person.Member
+    , Passkey alice
+    , Passkey bob
+    , RecoveryKey
+    , Waiver
+    ]
+
+
+standing :: [(Int, Subject)] -> Standing Int
+standing subjects = Standing all' all'
+    where
+        all' = Map.fromList (map (fmap permissionsOf) subjects)
+
+
+-- | 主体を挙げて、その権限をすべて使う。
+using :: [(Int, Subject)] -> Uses Int
+using = Map.fromList . map (fmap permissionsOf)
+
+
+owner, bookkeeper, aliceApproves, bobApproves, waived, recovering :: [(Int, Subject)]
+owner = [(1, Device phone Owner)]
+bookkeeper = [(2, Device laptop Bookkeeper)]
+aliceApproves = [(3, Person alice Person.Owner), (5, Passkey alice)]
+bobApproves = [(4, Person bob Person.Member), (6, Passkey bob)]
+waived = [(8, Waiver)]
+recovering = [(7, RecoveryKey)]
+
+
+enrolling :: Subject -> Change Int
+enrolling s = Enrolling (permissionsOf s) Nothing (holdsKey s)
+
+
+spec :: Spec
+spec = describe "Domain.Authority" do
+    describe "主体と権限" do
+        it "主体から権限を、権限からちょうどその主体を求められる" $
+            for_ (Session alice phone : Device phone Viewer : Person bob Person.Owner : everyone) \s ->
+                subjectOf (permissionsOf s) `shouldBe` Just s
+
+        it "決まった組でない権限の集まりは、どの主体でもない" $
+            for_
+                [ []
+                , [Write, Manage]
+                , [DeviceOf phone, Manage]
+                , [DeviceOf phone, Write, Approve]
+                , [DeviceOf phone, DeviceOf laptop, Write]
+                , [PasskeyOf alice, Approve]
+                , [Recovery, Unattended]
+                , [Unattended, Manage]
+                ]
+                \permissions -> subjectOf (Set.fromList permissions) `shouldBe` Nothing
+
+    describe "本人の確認" do
+        it "名乗っただけの利用者と、別の利用者のパスキーでは、利用者の権限を使えない" do
+            isEachAuthenticated (using (owner <> [(3, Person alice Person.Owner)])) `shouldBe` False
+            isEachAuthenticated (using (owner <> [(3, Person alice Person.Owner), (6, Passkey bob)]))
+                `shouldBe` False
+            isEachAuthenticated (using (owner <> aliceApproves)) `shouldBe` True
+
+        it "サインインは、始めた端末でだけ使える" do
+            let
+                signedIn = [(4, Person bob Person.Member), (9, Session bob phone)]
+            isEachAuthenticated (using (owner <> signedIn)) `shouldBe` True
+            isEachAuthenticated (using (bookkeeper <> signedIn)) `shouldBe` False
+            authenticatedIn (using (owner <> signedIn)) `shouldBe` Set.singleton bob
+
+        it "承認の権限は、誰のものかを示さずには使えない" $
+            isEachAuthenticated (Map.fromList [(3 :: Int, Set.singleton Approve)]) `shouldBe` False
+
+        it "ほかの権限が足りていても、本人と確かめていない利用者の権限を使っていれば、何も変えられない" do
+            allows withWaiver (owner <> waived) (enrolling (Device thief Viewer)) `shouldBe` True
+            allows
+                withWaiver
+                (owner <> waived <> [(4, Person bob Person.Member)])
+                (enrolling (Device thief Viewer))
+                `shouldBe` False
+
+    describe "MB2 AU5 登録" do
+        it "FR-MEM-004 鍵は、端末を管理できる者だけが渡せる" do
+            for_ [owner <> waived, owner <> aliceApproves, recovering] \with ->
+                (with, allows withWaiver with HandingKey) `shouldBe` (with, True)
+            for_ [owner, bookkeeper <> waived, bookkeeper <> aliceApproves, waived, aliceApproves] \with ->
+                (with, allows withWaiver with HandingKey) `shouldBe` (with, False)
+
+        it "端末は、Owner の端末が、承認か許しを添えて登録する" do
+            allows withWaiver (owner <> waived) (enrolling (Device thief Viewer)) `shouldBe` True
+            allows approving (owner <> aliceApproves) (enrolling (Device thief Viewer)) `shouldBe` True
+            for_ [owner, bookkeeper <> waived, bookkeeper <> aliceApproves, owner <> bobApproves] \with ->
+                allows withWaiver with (enrolling (Device thief Viewer)) `shouldBe` False
+
+        it "許しだけでは、Owner でない端末は、利用者もパスキーも方針も変えられない" $
+            for_ changesOfPeople \change -> do
+                (change, allows withWaiver (bookkeeper <> waived) change) `shouldBe` (change, False)
+                (change, allows withWaiver (owner <> waived) change) `shouldBe` (change, True)
+
+        it "AU13 許しだけでは、パスキーのある利用者に、もう一つ足せない。引き継ぎと偽っても同じ" do
+            let
+                another old = Enrolling (permissionsOf (Passkey alice)) old True
+            allows withWaiver (owner <> waived) (another Nothing) `shouldBe` False
+            allows withWaiver (owner <> waived) (another (Just 5)) `shouldBe` False
+            allows withWaiver (owner <> aliceApproves) (another Nothing) `shouldBe` True
+            allows approving (owner <> bobApproves) (enrolling (Passkey bob)) `shouldBe` True
+            allows approving (owner <> bobApproves) (another Nothing) `shouldBe` False
+
+        it "鍵を持つ主体を、署名の要らない主体として登録できない。逆も同じ" $
+            for_ [Device thief Viewer, Person (mkId 13) Person.Member, Waiver] \s ->
+                allows
+                    withWaiver
+                    (owner <> aliceApproves <> waived)
+                    (Enrolling (permissionsOf s) Nothing (not (holdsKey s)))
+                    `shouldBe` False
+
+        it "決まった組でない権限は、誰も与えられない" $
+            allows
+                withWaiver
+                (owner <> aliceApproves <> waived)
+                (Enrolling (Set.fromList [DeviceOf thief, Write, Approve]) Nothing True)
+                `shouldBe` False
+
+        it "同じ利用者を、別の役割でもう一度登録できない" $
+            allows approving (owner <> aliceApproves) (enrolling (Person bob Person.Owner)) `shouldBe` False
+
+        it "引き継げるのは、同じ端末か、同じ利用者だけ" do
+            let
+                heir old s = Enrolling (permissionsOf s) (Just old) (holdsKey s)
+                with = owner <> aliceApproves
+            allows approving with (heir 2 (Device laptop Owner)) `shouldBe` True
+            allows approving with (heir 4 (Person bob Person.Owner)) `shouldBe` True
+            allows approving with (heir 2 (Device thief Owner)) `shouldBe` False
+            allows approving with (heir 4 (Person alice Person.Owner)) `shouldBe` False
+
+        it "AU12 サインインは、本人のパスキーと、書いた端末がそろわなければ始められない" do
+            let
+                bobOn = enrolling . Session bob
+            allows approving (owner <> bobApproves) (bobOn phone) `shouldBe` True
+            allows approving (owner <> bobApproves) (bobOn laptop) `shouldBe` False
+            allows approving (owner <> aliceApproves) (bobOn phone) `shouldBe` False
+            allows approving (owner <> [(4, Person bob Person.Member)]) (bobOn phone) `shouldBe` False
+
+    describe "復旧の鍵" do
+        it "FR-MEM-003 端末を登録し、失効させ、Owner のパスキーを作り直せる" $
+            for_
+                [enrolling (Device thief Owner), Revoking 1, Revoking 5, enrolling (Passkey alice), HandingKey]
+                \change ->
+                    (change, allows approving recovering change) `shouldBe` (change, True)
+
+        it "Owner でない利用者のパスキーは足せず、利用者も増やせない" $
+            for_ [enrolling (Passkey bob), enrolling (Person (mkId 13) Person.Owner)] \change ->
+                allows approving recovering change `shouldBe` False
+
+        it "後継は、復旧の鍵だけが、決まった権限で登録できる。止めることは誰にもできない" do
+            let
+                successor = EnrollingSuccessor (permissionsOf RecoveryKey)
+                strong = owner <> aliceApproves <> waived
+            allows withWaiver recovering successor `shouldBe` True
+            allows withWaiver strong successor `shouldBe` False
+            allows withWaiver recovering (EnrollingSuccessor (Set.fromList [Recovery, Write])) `shouldBe` False
+            for_ [Revoking 7, Withdrawing 7 (Set.singleton Recovery), enrolling RecoveryKey] \change ->
+                allows withWaiver (strong <> recovering) change `shouldBe` False
+
+    describe "失効と縮小" do
+        it "縮小は、同じ主体の、下の役割にだけ" do
+            let
+                taking p = Withdrawing p . Set.fromList
+                with = owner <> aliceApproves
+            allows approving with (taking 1 [Manage]) `shouldBe` True
+            allows approving with (taking 1 [Write, Manage]) `shouldBe` True
+            for_
+                [ taking 1 [Write]
+                , taking 1 [DeviceOf phone]
+                , taking 1 []
+                , taking 2 [Manage]
+                , taking 5 [PasskeyOf alice]
+                ]
+                \change ->
+                    (change, allows approving with change) `shouldBe` (change, False)
+
+        it "AU2 承認が必須の間は、パスキーを持つ最後の Owner を、止めることも、パスキーを取り上げることもできない" do
+            let
+                with = owner <> aliceApproves
+            for_ [Revoking 3, Revoking 5, Withdrawing 3 (Set.singleton Approve)] \change -> do
+                allows approving with change `shouldBe` False
+                allows withWaiver (with <> waived) change `shouldBe` True
+
+        it "許しは、パスキーを持つ Owner がいるときだけ外せる" do
+            allows withWaiver (owner <> aliceApproves) (Revoking 8) `shouldBe` True
+            allows
+                (standing [(1, Device phone Owner), (3, Person alice Person.Owner), (8, Waiver)])
+                (owner <> waived)
+                (Revoking 8)
+                `shouldBe` False
+    where
+        allows :: Standing Int -> [(Int, Subject)] -> Change Int -> Bool
+        allows at with = mayChange at (using with)
+        changesOfPeople =
+            [ enrolling (Person (mkId 13) Person.Owner)
+            , Revoking 4
+            , Revoking 6
+            , Withdrawing 3 (Set.singleton Approve)
+            , Enrolling (permissionsOf (Person bob Person.Owner)) (Just 4) False
+            , enrolling Waiver
+            , Revoking 8
+            ]

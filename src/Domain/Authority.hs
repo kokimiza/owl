@@ -1,0 +1,239 @@
+{- | 誰が、誰を登録・失効・縮小してよいか（eyrie の設計書 8.7・8.11）。
+
+端末・利用者・パスキーなどを、権限の集まりを持つ主体として扱う。主体を指す名前 @p@ は、記録の中の登録の位置で、ここでは中身を見ない。
+渡された「使った権限」は、記録の側（eyrie）が、書いた時点で有効で、本人がその権限を持ち、鍵を持つ主体なら署名もあることを確かめて
+から渡す。ここでは、その権限で足りるかだけを決める。
+-}
+module Domain.Authority
+    ( Permission (..)
+    , Subject (..)
+    , permissionsOf
+    , subjectOf
+    , holdsKey
+    , Uses
+    , authenticatedIn
+    , isEachAuthenticated
+    , Standing (..)
+    , Change (..)
+    , mayChange
+    )
+where
+
+import Control.Monad (guard)
+import Data.Foldable (find)
+import Data.List (partition)
+import Data.Map.Strict (Map)
+import Data.Set (Set)
+
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+
+import Domain.Actor.Registry (ActorId, ActorRole)
+import Domain.Membership (MemberRole, PeerId)
+
+import Domain.Actor.Registry qualified as Person
+import Domain.Membership qualified as Device
+
+
+data Permission
+    = -- | この端末である
+      DeviceOf PeerId
+    | Write
+    | -- | 端末と利用者を管理する
+      Manage
+    | -- | この利用者である
+      PersonOf ActorId
+    | -- | 管理を承認する
+      Approve
+    | -- | この利用者のパスキーである
+      PasskeyOf ActorId
+    | -- | この利用者の、この端末でのサインインである
+      SessionOf ActorId PeerId
+    | -- | 復旧コードで開く鍵である
+      Recovery
+    | -- | 利用者の承認なしに管理してよい、という許しである
+      Unattended
+    deriving stock (Eq, Ord, Show)
+
+
+data Subject
+    = Device PeerId MemberRole
+    | Person ActorId ActorRole
+    | Passkey ActorId
+    | Session ActorId PeerId
+    | RecoveryKey
+    | Waiver
+    deriving stock (Eq, Ord, Show)
+
+
+permissionsOf :: Subject -> Set Permission
+permissionsOf = \case
+    Device d role -> Set.insert (DeviceOf d) case role of
+        Device.Owner -> Set.fromList [Write, Manage]
+        Device.Bookkeeper -> Set.singleton Write
+        Device.Viewer -> Set.empty
+    Person p role -> Set.insert (PersonOf p) case role of
+        Person.Owner -> Set.singleton Approve
+        Person.Member -> Set.empty
+    Passkey p -> Set.singleton (PasskeyOf p)
+    Session p d -> Set.singleton (SessionOf p d)
+    RecoveryKey -> Set.singleton Recovery
+    Waiver -> Set.singleton Unattended
+
+
+-- | 権限の集まりが、ちょうど一つの種類の主体を表すなら、その主体。余分や不足があれば、どの主体でもない。
+subjectOf :: Set Permission -> Maybe Subject
+subjectOf permissions = do
+    candidates <- case partition isName (Set.toList permissions) of
+        ([name], _) -> Just (named name)
+        _ -> Nothing
+    find ((== permissions) . permissionsOf) candidates
+    where
+        isName = \case
+            Write -> False
+            Manage -> False
+            Approve -> False
+            _ -> True
+        named = \case
+            DeviceOf d -> map (Device d) [minBound ..]
+            PersonOf p -> map (Person p) [minBound ..]
+            PasskeyOf p -> [Passkey p]
+            SessionOf p d -> [Session p d]
+            Recovery -> [RecoveryKey]
+            Unattended -> [Waiver]
+            Write -> []
+            Manage -> []
+            Approve -> []
+
+
+-- | 署名で本人と確かめる主体か。利用者・サインイン・許しは鍵を持たない。
+holdsKey :: Subject -> Bool
+holdsKey = \case
+    Device _ _ -> True
+    Passkey _ -> True
+    RecoveryKey -> True
+    Person _ _ -> False
+    Session _ _ -> False
+    Waiver -> False
+
+
+-- | 記録が使った、主体ごとの権限。
+type Uses p = Map p (Set Permission)
+
+
+-- | 本人だと確かめられた利用者。パスキーが署名したか、書いた端末自身でのサインインが続いている。
+authenticatedIn :: Uses p -> Set ActorId
+authenticatedIn uses = Set.fromList (foldMap known used)
+    where
+        used = Set.toList (usedIn uses)
+        known = \case
+            PasskeyOf p -> [p]
+            SessionOf p d | DeviceOf d `elem` used -> [p]
+            _ -> []
+
+
+-- | 利用者の権限を使うなら、その本人だと確かめられているか。名乗っただけの利用者の権限や、別の利用者のパスキーでは使えない。
+isEachAuthenticated :: Uses p -> Bool
+isEachAuthenticated uses =
+    and [p `Set.member` authenticatedIn uses | PersonOf p <- Set.toList (usedIn uses)]
+        && all isNamed uses
+    where
+        -- 承認の権限は、誰のものかと一緒に使う
+        isNamed permissions = Set.notMember Approve permissions || not (null [p | PersonOf p <- Set.toList permissions])
+
+
+usedIn :: Uses p -> Set Permission
+usedIn = foldMap id
+
+
+-- | 書いた時点の、主体の様子。有効な主体がいま持っている権限と、これまでのすべての登録が、登録したときに与えた権限。
+data Standing p = Standing {
+    active :: Map p (Set Permission)
+    , enrolled :: Map p (Set Permission)
+    }
+
+
+data Change p
+    = -- | 登録。引き継ぐ前の登録と、署名で確かめる主体とするか
+      Enrolling (Set Permission) (Maybe p) Bool
+    | -- | 一度だけ使える主体の、後継の登録
+      EnrollingSuccessor (Set Permission)
+    | Revoking p
+    | Withdrawing p (Set Permission)
+    | -- | 記録の鍵を渡す
+      HandingKey
+    deriving stock (Eq, Show)
+
+
+mayChange :: Ord p => Standing p -> Uses p -> Change p -> Bool
+mayChange standing uses change =
+    isEachAuthenticated uses && case change of
+        Enrolling permissions before signs -> any (mayEnrol before signs) (subjectOf permissions)
+        EnrollingSuccessor permissions -> uses' Recovery && permissions == permissionsOf RecoveryKey
+        Revoking p -> any (mayStop p) (Map.lookup p (enrolled standing) >>= subjectOf)
+        Withdrawing p taken -> any (mayStop p) (lowered p taken)
+        HandingKey -> managesDevices
+    where
+        uses' = (`Set.member` usedIn uses)
+        approvedBy p = uses' (PersonOf p) && uses' (PasskeyOf p)
+        ownerApproved =
+            or
+                [ approvedBy p
+                | permissions <- Map.elems uses
+                , Approve `Set.member` permissions
+                , PersonOf p <- Set.toList permissions
+                ]
+        -- 許しは、承認の代わりにはなっても、端末の役割の代わりにはならない
+        administers = ownerApproved || uses' Unattended && uses' Manage
+        managesDevices = uses' Recovery || uses' Manage && administers
+
+        mayEnrol before signs subject =
+            signs == holdsKey subject && case before of
+                Nothing -> mayIntroduce subject
+                Just old -> any (`maySucceed` subject) (Map.lookup old (enrolled standing) >>= subjectOf)
+        -- パスキーなどの引き継ぎを許すと、本人の承認なしに、本人のパスキーを足せてしまう
+        maySucceed old new = case (old, new) of
+            (Device d _, Device d' _) -> d == d' && managesDevices
+            (Person p _, Person p' _) -> p == p' && administers
+            _ -> False
+        mayIntroduce = \case
+            Device _ _ -> managesDevices
+            Person p _ -> administers && not (holdsName (PersonOf p) (enrolled standing))
+            Passkey p ->
+                holdsName (PersonOf p) (active standing)
+                    && ( ownerApproved
+                            || approvedBy p
+                            || administers && not (holdsName (PasskeyOf p) (active standing))
+                            || uses' Recovery && any (== permissionsOf (Person p Person.Owner)) (active standing)
+                       )
+            Session p d -> approvedBy p && uses' (DeviceOf d)
+            Waiver -> administers
+            RecoveryKey -> False
+
+        -- 取り上げた残りが、同じ主体の下の役割になるときだけ
+        lowered p taken = do
+            held <- Map.lookup p (active standing)
+            before <- subjectOf held
+            after <- subjectOf (Set.difference held taken)
+            guard (before /= after && taken `Set.isSubsetOf` held)
+            pure before
+        mayStop p = \case
+            Device _ _ -> managesDevices
+            Person _ _ -> administers && ownerRemainsWithout p
+            Passkey _ -> uses' Recovery || administers && ownerRemainsWithout p
+            Session _ d -> uses' (DeviceOf d)
+            -- 許しは並行して二つ登録されうる。ほかの許しが残ることは、外してよい理由にならない
+            Waiver -> administers && hasOwnerWithPasskey (Map.delete p (active standing))
+            -- 使うほかに終わらせる方法がない
+            RecoveryKey -> False
+        -- 承認が必須の間は、パスキーを持つ利用者の Owner が一人は残る
+        ownerRemainsWithout p = holdsName Unattended others || hasOwnerWithPasskey others
+            where
+                others = Map.delete p (active standing)
+        hasOwnerWithPasskey among =
+            or
+                [ holdsName (PasskeyOf p) among
+                | permissions <- Map.elems among
+                , Just (Person p Person.Owner) <- [subjectOf permissions]
+                ]
+        holdsName name = any (Set.member name)
