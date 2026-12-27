@@ -83,9 +83,8 @@ managementFields =
         , "departments"
         , "dimensions"
         , "hierarchy"
+        , "reassignments"
         , "recurring"
-        , "tagHistoryRev"
-        , "tagOverrides"
         , "withdrawn"
         ]
     , shown

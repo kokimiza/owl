@@ -19,6 +19,7 @@ module Domain.Management.State
     , isLeafDepartment
     , revisedParents
     , effectiveTags
+    , everAssigned
     , tagHistory
     , isReversalWithdrawn
     , withdrawnReversals
@@ -27,12 +28,14 @@ where
 
 import Control.Monad (join)
 import Data.Data (Data)
+import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
+import Data.List.NonEmpty qualified as NonEmpty
 import Data.Map.Strict qualified as Map
 
 import Domain.Ledger.JournalEntry (EntryId, JournalEntry, JournalLine, entryId, lineNo, lineTags)
@@ -53,8 +56,8 @@ data ManagementState = ManagementState {
     , departments :: !(Map DepartmentId Department)
     , hierarchy :: !(Map Day HierarchyVersion)
     , recurring :: !(Map RecurringId RecurringTransaction)
-    , tagOverrides :: !(Map LineId LineTags)
-    , tagHistoryRev :: ![TagReassignment]
+    , reassignments :: !(Map LineId (NonEmpty TagReassignment))
+    -- ^ 明細ごとの割当の変更（新しい順）。別々の明細の変更に、順はない
     , withdrawn :: !(Map EntryId Reason)
     , budgets :: !(Map BudgetId Budget)
     , allocations :: !(Map AllocationId AllocationRule)
@@ -64,7 +67,7 @@ data ManagementState = ManagementState {
 
 emptyManagement :: ManagementState
 emptyManagement =
-    ManagementState Map.empty Map.empty Map.empty Map.empty Map.empty [] Map.empty Map.empty Map.empty
+    ManagementState Map.empty Map.empty Map.empty Map.empty Map.empty Map.empty Map.empty Map.empty
 
 
 applyEvent :: ManagementState -> ManagementEvent -> ManagementState
@@ -83,12 +86,12 @@ applyEvent state = \case
     RecurringStopped i on reason -> onRecurring i (stopped on reason)
     LineTagsReassigned reassignment ->
         state {
-            tagOverrides =
-                Map.insert
+            reassignments =
+                Map.insertWith
+                    (<>)
                     (LineId (tagEntry reassignment) (tagLine reassignment))
-                    (tagAfter reassignment)
-                    (tagOverrides state)
-            , tagHistoryRev = reassignment : tagHistoryRev state
+                    (reassignment :| [])
+                    (reassignments state)
             }
     ReversalWithdrawn i reason -> state {withdrawn = Map.insert i reason (withdrawn state)}
     BudgetEditionRecorded i fiscalYear edition ->
@@ -188,14 +191,25 @@ revisedParents day changes state =
 -- | 明細の現在の割当：再分類があればそれ、なければ転記時の割当（MG4）。
 effectiveTags :: ManagementState -> JournalEntry -> JournalLine -> LineTags
 effectiveTags state entry line =
-    Map.findWithDefault
+    maybe
         (lineTags line)
-        (LineId (entryId entry) (lineNo line))
-        (tagOverrides state)
+        (tagAfter . NonEmpty.head)
+        (Map.lookup (LineId (entryId entry) (lineNo line)) (reassignments state))
 
 
+-- | 明細が転記の後に一度でも持った割当（今の割当を含む）。
+everAssigned :: ManagementState -> JournalEntry -> JournalLine -> [LineTags]
+everAssigned state entry line =
+    lineTags line
+        : maybe
+            []
+            (map tagAfter . toList)
+            (Map.lookup (LineId (entryId entry) (lineNo line)) (reassignments state))
+
+
+-- | 割当の変更。明細ごとに、古い順。
 tagHistory :: ManagementState -> [TagReassignment]
-tagHistory = reverse . tagHistoryRev
+tagHistory = concatMap (reverse . toList) . Map.elems . reassignments
 
 
 isReversalWithdrawn :: EntryId -> ManagementState -> Bool
