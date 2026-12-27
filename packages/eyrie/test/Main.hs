@@ -18,6 +18,7 @@ import FleetSpec qualified
 import ForeignSpec qualified
 import HistorySpec qualified
 import ImportSpec qualified
+import ImpostorSpec qualified
 import JoinSpec qualified
 import JudgeSpec qualified
 import KeySpec qualified
@@ -70,6 +71,7 @@ main = do
                 *> ForeignSpec.spec
                 *> StrangeSpec.spec
                 *> ImportSpec.spec
+                *> ImpostorSpec.spec
                 *> ArrivalSpec.spec
                 *> JoinSpec.spec
                 *> AdoptSpec.spec
