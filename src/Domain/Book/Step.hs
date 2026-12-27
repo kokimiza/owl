@@ -27,6 +27,7 @@ import Data.Set qualified as Set
 import Domain.Book (BookCommand (..), BookError (..), decideReceived)
 import Domain.Book.Effect (closingEvent)
 import Domain.Book.State
+import Domain.Book.Step.Asset
 import Domain.Book.Step.ClosingReview
 import Domain.Book.Step.EqualClearings
 import Domain.Book.Step.Judgement
@@ -267,6 +268,7 @@ redecided known event following book = case event of
     PreservationEvent preservation -> Just (redecidePreservation (knewAll known) preservation following)
     IngestionEvent ingestion -> Just (redecideIngestion (knewCell known) ingestion)
     ReconciliationEvent reconciliation -> Just (redecideReconciliation (knewCell known) reconciliation)
+    AssetEvent asset -> Just (redecideAsset (wroteInSame known) asset)
     _ -> Nothing
     where
         command = Just . decideReceived

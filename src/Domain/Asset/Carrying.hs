@@ -6,11 +6,13 @@ module Domain.Asset.Carrying
     , carryingAmount
     , assetLine
     , disposalLines
+    , disposalAccountsIn
     )
 where
 
 import Data.Bifunctor (first)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Time.Calendar (Day)
 
 import Domain.Asset.Resource
@@ -85,3 +87,18 @@ disposalLines i (AssetAccounts asset accumulated _) (DisposalAccounts cash gain 
             , amount > 0
             ]
     pure (remove :| other)
+
+
+{- | 記録した処分の明細が使った科目。'disposalLines' の並びから読む。
+
+明細に現れない科目は、金額がなく使わなかったものなので、資産の科目で埋める。
+-}
+disposalAccountsIn
+    :: AssetAccounts -> Integer -> Integer -> NonEmpty Journal.LineInput -> DisposalAccounts
+disposalAccountsIn (AssetAccounts asset _ _) proceeds depreciation (_ :| other) =
+    DisposalAccounts cash difference difference
+    where
+        used = map Journal.liAccount (if depreciation > 0 then drop 1 other else other)
+        (received, remaining) = splitAt (if proceeds > 0 then 1 else 0) used
+        cash = fromMaybe asset (listToMaybe received)
+        difference = fromMaybe asset (listToMaybe remaining)

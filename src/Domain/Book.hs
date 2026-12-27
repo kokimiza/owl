@@ -168,7 +168,7 @@ decideInBook occasion book command state = case command of
     WriteAsset asset ->
         events BookAssetError assetEvent $
             Asset.decide
-                (Asset.AssetContext (decisionContext occasion state) (bookDecisions state))
+                (assetContext occasion state)
                 asset
                 (bookAssets state)
     WriteAccount account ->

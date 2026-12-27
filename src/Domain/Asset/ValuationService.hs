@@ -4,6 +4,8 @@
 module Domain.Asset.ValuationService
     ( establishValuation
     , reviseEstimate
+    , openingValuation
+    , revisedEstimate
     )
 where
 
@@ -41,30 +43,43 @@ establishValuation
     -> AssetState
     -> Either [AssetError] [AssetEffect]
 establishValuation context i recognition estimate accounts cost assumptions reason state = do
+    (version, valuation) <-
+        openingValuation context i recognition estimate accounts cost assumptions state
+    events <- recordEstimate context state i version Nothing reason
+    pure (events <> assetChanged (AssetValuationEstablished valuation))
+
+
+-- | 最初の見積りの版と、それで始まる評価。
+openingValuation
+    :: AssetContext
+    -> ResourceId
+    -> Decision.DecisionId
+    -> Decision.DecisionId
+    -> AssetAccounts
+    -> Money
+    -> EstimateInput
+    -> AssetState
+    -> Either [AssetError] (EstimateVersion, AssetValuation)
+openingValuation context i recognition estimate accounts cost assumptions state = do
     resource <- requireResource i state
     let
-        input = resourceInput resource
-    _ <-
-        toEither
+        version = EstimateVersion cost estimate (acquiredOn (resourceInput resource)) assumptions
+    ( version
+        , AssetValuation {
+            valuedResource = i
+            , capitalization = recognition
+            , assetAccounts = accounts
+            , acquisitionCost = cost
+            , estimates = version :| []
+            , disposal = Nothing
+            }
+        )
+        <$ toEither
             ( check (not (isJust (findValuation i state))) (ValuationAlreadyExists i)
-                *> validateAssetAccounts posting accounts
+                *> validateAssetAccounts (assetOccasion context) posting accounts
                 *> validateRecognition context resource recognition accounts cost
                 *> validateEstimate cost assumptions
             )
-    let
-        version = EstimateVersion cost estimate (acquiredOn input) assumptions
-    events <- recordEstimate context state i version Nothing reason
-    let
-        valuation =
-            AssetValuation {
-                valuedResource = i
-                , capitalization = recognition
-                , assetAccounts = accounts
-                , acquisitionCost = cost
-                , estimates = version :| []
-                , disposal = Nothing
-                }
-    pure (events <> assetChanged (AssetValuationEstablished valuation))
     where
         posting = Decision.decisionPostingContext (assetDecisionContext context)
 
@@ -83,14 +98,29 @@ reviseEstimate
     -> AssetState
     -> Either [AssetError] [AssetEffect]
 reviseEstimate context i estimate date assumptions reason state = do
+    (version, previous) <- revisedEstimate context i estimate date assumptions state
+    events <- recordEstimate context state i version (Just previous) reason
+    pure (events <> assetChanged (AssetEstimateRevised i version))
+
+
+-- | 改めた見積りの版と、改める前の見積りの判断。
+revisedEstimate
+    :: AssetContext
+    -> ResourceId
+    -> Decision.DecisionId
+    -> Day
+    -> EstimateInput
+    -> AssetState
+    -> Either [AssetError] (EstimateVersion, Decision.DecisionId)
+revisedEstimate context i estimate date assumptions state = do
     resource <- requireResource i state
     valuation <- requireActiveValuation i state
     let
         latest = NE.head valuation.estimates
     let
         postedBase = carryingAmount valuation ledger date
-    _ <-
-        toEither
+    (EstimateVersion postedBase estimate date assumptions, estimateDecision latest)
+        <$ toEither
             ( check
                 ( monthStart date > monthStart (estimateEffectiveFrom latest)
                     && date >= fromMaybe (acquiredOn (resourceInput resource)) (availableOn (resourceInput resource))
@@ -111,10 +141,6 @@ reviseEstimate context i estimate date assumptions reason state = do
                     (addDays (-1) (monthStart date))
                 *> validateEstimate postedBase assumptions
             )
-    let
-        version = EstimateVersion postedBase estimate date assumptions
-    events <- recordEstimate context state i version (Just (estimateDecision latest)) reason
-    pure (events <> assetChanged (AssetEstimateRevised i version))
     where
         posting = Decision.decisionPostingContext (assetDecisionContext context)
         ledger = Decision.decisionLedger (assetDecisionContext context)

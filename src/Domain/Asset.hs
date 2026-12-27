@@ -25,6 +25,9 @@ module Domain.Asset
     , calculateStraightLine
     , schedule
     , AssetContext (..)
+    , receive
+    , receiveDepreciation
+    , isDepreciationKey
     , AssetState
     , emptyAssets
     , findResource
@@ -47,6 +50,7 @@ import Domain.Asset.Carrying
 import Domain.Asset.Depreciation
 import Domain.Asset.DepreciationService
 import Domain.Asset.DisposalService
+import Domain.Asset.Receipt
 import Domain.Asset.Registration
 import Domain.Asset.Resource
 import Domain.Asset.State

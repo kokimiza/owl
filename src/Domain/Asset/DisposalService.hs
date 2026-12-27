@@ -3,6 +3,8 @@
 -- | 資産の処分の判断と、その仕訳。
 module Domain.Asset.DisposalService
     ( disposeAsset
+    , disposalDecisionInput
+    , disposalPostings
     )
 where
 
@@ -41,6 +43,47 @@ disposeAsset
     -> AssetState
     -> Either [AssetError] [AssetEffect]
 disposeAsset context i fact decision entry date proceeds accounts reason post state = do
+    lines' <- disposalPostings context i fact date proceeds accounts state
+    events <-
+        assetDecide
+            context
+            state
+            ( Decision.RecordDecision
+                decision
+                (disposalDecisionInput i fact date lines' (Just reason))
+                (Just (Decision.JournalTarget entry Journal.ClosingAdjustment "固定資産の処分" post Nothing [] Nothing))
+            )
+    pure (events <> assetChanged (AssetDisposed i (Disposal date fact decision entry proceeds reason)))
+
+
+disposalDecisionInput
+    :: ResourceId
+    -> FactId
+    -> Day
+    -> NonEmpty Journal.LineInput
+    -> Maybe Reason
+    -> Decision.DecisionInput
+disposalDecisionInput i fact date lines' reason =
+    systemDecision
+        (RefFact fact :| [RefResource i])
+        Decision.Recognition
+        Policy.Dispose
+        (Decision.Postings lines' Nothing)
+        reason
+        date
+
+
+-- | 処分の日の帳簿価額を落とす明細。償却が処分の月まで済んでいなければ断る。
+disposalPostings
+    :: AssetContext
+    -> ResourceId
+    -> FactId
+    -> Day
+    -> Money
+    -> DisposalAccounts
+    -> AssetState
+    -> Either [AssetError] (NonEmpty Journal.LineInput)
+disposalPostings context i fact date proceeds accounts state = do
     resource <- requireResource i state
     valuation <- requireActiveValuation i state
     _ <-
@@ -59,26 +102,7 @@ disposeAsset context i fact decision entry date proceeds accounts reason post st
             )
     let
         (cost, accumulated) = assetBalances valuation ledger date
-    lines' <- disposalLines i valuation.assetAccounts accounts (minor proceeds) cost accumulated
-    let
-        input =
-            systemDecision
-                (RefFact fact :| [RefResource i])
-                Decision.Recognition
-                Policy.Dispose
-                (Decision.Postings lines' Nothing)
-                (Just reason)
-                date
-    events <-
-        assetDecide
-            context
-            state
-            ( Decision.RecordDecision
-                decision
-                input
-                (Just (Decision.JournalTarget entry Journal.ClosingAdjustment "固定資産の処分" post Nothing [] Nothing))
-            )
-    pure (events <> assetChanged (AssetDisposed i (Disposal date fact decision entry proceeds reason)))
+    disposalLines i valuation.assetAccounts accounts (minor proceeds) cost accumulated
     where
         posting = Decision.decisionPostingContext (assetDecisionContext context)
         ledger = Decision.decisionLedger (assetDecisionContext context)

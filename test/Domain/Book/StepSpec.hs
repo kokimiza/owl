@@ -214,4 +214,5 @@ spec = describe "step" $ do
             PreservationEvent _ -> True
             IngestionEvent _ -> True
             ReconciliationEvent _ -> True
+            AssetEvent _ -> True
             _ -> False

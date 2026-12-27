@@ -6,6 +6,7 @@ module Domain.Asset.Recognition
     , validateRecognition
     , validateOpen
     , recordEstimate
+    , estimateDecisionInput
     , systemDecision
     , assetDecide
     , applyEffect
@@ -27,6 +28,7 @@ import Domain.Period.FiscalYear (PeriodLookupResult (..), PeriodStatus (..))
 import Domain.Shared.Actor (Actor (System))
 import Domain.Shared.Change (ChangeCategory (EstimateChange))
 import Domain.Shared.Money
+import Domain.Shared.Occasion (Occasion (..))
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Ref (EntityRef (..))
 import Domain.Shared.Validation
@@ -37,8 +39,10 @@ import Domain.Ledger.Journal qualified as Journal
 import Domain.Policy qualified as Policy
 
 
-validateAssetAccounts :: Journal.PostingContext -> AssetAccounts -> Validation [AssetError] ()
-validateAssetAccounts context (AssetAccounts asset accumulated expense) =
+-- | 受け取るときは、並行して停止した科目を断る理由にしない。
+validateAssetAccounts
+    :: Occasion -> Journal.PostingContext -> AssetAccounts -> Validation [AssetError] ()
+validateAssetAccounts occasion context (AssetAccounts asset accumulated expense) =
     check
         ( Set.size (Set.fromList [asset, accumulated, expense]) == 3
             && typed asset Account.Asset Debit
@@ -50,10 +54,14 @@ validateAssetAccounts context (AssetAccounts asset accumulated expense) =
         chart = Journal.chart context
         typed i kind side = case Account.findAccount i chart of
             Just account ->
-                Account.derivePostability i chart == Account.Postable
+                isUsable (Account.derivePostability i chart)
                     && Account.accountType account == kind
                     && Account.deriveNormalSide account == side
             Nothing -> False
+        isUsable = \case
+            Account.Postable -> True
+            Account.IsInactive -> occasion == Receiving
+            _ -> False
 
 
 validateRecognition
@@ -108,24 +116,31 @@ recordEstimate context state i version old reason =
         Nothing -> Decision.RecordDecision version.estimateKey input Nothing
         Just previous -> Decision.SupersedeDecision previous version.estimateKey input reason Nothing
     where
+        input = estimateDecisionInput i version (isJust old) (Just reason)
+
+
+-- | 見積りの判断の内容。@isRevision@ は、前の見積りを改めるものか。
+estimateDecisionInput
+    :: ResourceId -> EstimateVersion -> Bool -> Maybe Reason -> Decision.DecisionInput
+estimateDecisionInput i version isRevision reason =
+    ( systemDecision
+        (RefResource i :| [])
+        Decision.Estimate
+        Policy.Depreciate
+        (Decision.NoPosting Nothing)
+        reason
+        date
+    ) {
+        Decision.inputChange = if isRevision then Just EstimateChange else Nothing
+        , Decision.inputEstimates =
+            [ Decision.EstimateBasis "Useful life" (fromIntegral life) "months" ["Straight-line"] date
+            , Decision.EstimateBasis "Residual value" (fromInteger (minor residual)) "JPY" [] date
+            , Decision.EstimateBasis "Carrying value" (fromInteger version.carryingBase.minor) "JPY" [] date
+            ]
+        }
+    where
         date = version.effectiveFrom
         EstimateInput life residual = version.estimateTerms
-        input =
-            ( systemDecision
-                (RefResource i :| [])
-                Decision.Estimate
-                Policy.Depreciate
-                (Decision.NoPosting Nothing)
-                (Just reason)
-                date
-            ) {
-                Decision.inputChange = EstimateChange <$ old
-                , Decision.inputEstimates =
-                    [ Decision.EstimateBasis "Useful life" (fromIntegral life) "months" ["Straight-line"] date
-                    , Decision.EstimateBasis "Residual value" (fromInteger (minor residual)) "JPY" [] date
-                    , Decision.EstimateBasis "Carrying value" (fromInteger version.carryingBase.minor) "JPY" [] date
-                    ]
-                }
 
 
 systemDecision

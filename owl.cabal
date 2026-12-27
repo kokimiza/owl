@@ -159,6 +159,7 @@ library
         Domain.Book.Step.Statement
         Domain.Book.Context.Ingestion
         Domain.Ingestion.Overlap
+        Domain.Book.Step.Asset
         Domain.Book.Step.Cell
         Domain.Book.Step.ClosingReview
         Domain.Book.Step.EqualClearings
@@ -312,6 +313,7 @@ library
         Domain.Asset.DepreciationService
         Domain.Asset.Carrying
         Domain.Asset.DisposalService
+        Domain.Asset.Receipt
         Domain.Asset.Registration
         Domain.Asset.ValuationService
         Domain.Closing
@@ -1879,6 +1881,7 @@ test-suite owl-test
         Domain.Book.LookAlikeCounterpartySpec
         Domain.Book.OverlappingStatementSpec
         Domain.Book.Step.AssessmentSpec
+        Domain.Book.Step.AssetSpec
         Domain.Book.Step.ClearingSpec
         Domain.Book.Step.ClosingSpec
         Domain.Book.Step.EvidenceSpec

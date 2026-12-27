@@ -4,6 +4,10 @@
 module Domain.Asset.DepreciationService
     ( runDepreciation
     , schedule
+    , chargeOn
+    , roundingOn
+    , depreciationInput
+    , isDepreciationKey
     , depreciationKey
     , missingDepreciation
     , hasPostedDepreciation
@@ -62,47 +66,25 @@ runDepreciation context state period date ids post = do
     snd <$> foldM plan (context, []) due
     where
         posting = Decision.decisionPostingContext (assetDecisionContext context)
-        month = monthStart date
         policies = Decision.decisionPolicies (assetDecisionContext context)
-        -- 今回の月だけは、月末ではなく実際に償却する日の方針に従う（判断に記録する版と一致させる）
-        basisFor i =
-            let
-                basis = chargeBasis policies (Decision.decisionLedger (assetDecisionContext context)) i
-            in
-                basis {roundingIn = \m -> if m == month then roundingOn policies date else roundingIn basis m}
         due =
-            [ (i, accounts, chargeAmount charge, calculation)
+            [ (i, accounts, amount, calculation)
             | valuation <- assetValuations state
             , let
                 i = valuation.valuedResource
             , let
                 accounts = valuation.assetAccounts
             , Just resource <- [findResource i state]
-            , Just charge <- [find ((== month) . chargeMonth) (scheduleWith (basisFor i) resource valuation)]
-            , minor (chargeAmount charge) > 0
-            , Just calculation <- [chargeCalculation charge]
+            , Just (amount, calculation) <- [chargeOn context (roundingOn policies date) date resource valuation]
             ]
-        plan current@(working, events) (i, AssetAccounts _ accumulated expense, amount, calculation)
+        plan current@(working, events) (i, accounts, amount, calculation)
             | any
                 ((== Just key) . Journal.postingKey)
                 (Journal.findDraftEntries ledger <> Journal.findActiveEntries ledger) =
                 Right current
             | otherwise = do
                 (decision, entry) <- maybe (Left [MissingDepreciationIds i]) Right (Map.lookup i ids)
-                debit <- assetLine expense Debit i (minor amount)
-                credit <- assetLine accumulated Credit i (minor amount)
-                let
-                    input =
-                        ( systemDecision
-                            (RefResource i :| [])
-                            Decision.Measurement
-                            Policy.Depreciate
-                            (Decision.Postings (debit :| [credit]) Nothing)
-                            Nothing
-                            date
-                        ) {
-                            Decision.inputCalculation = Just calculation
-                            }
+                input <- depreciationInput i accounts date amount calculation
                 extra <-
                     assetDecide
                         working
@@ -116,6 +98,54 @@ runDepreciation context state period date ids post = do
             where
                 ledger = Decision.decisionLedger (assetDecisionContext working)
                 key = depreciationKey i period
+
+
+{- | その日の月の償却額と、計算の過程。転記済みの月と、償却のない月は 'Nothing'。
+
+今回の月だけは、月末ではなく実際に償却する日の方針の端数処理（@rounding@）に従う。判断に記録する版と一致させる。
+-}
+chargeOn
+    :: AssetContext
+    -> RoundingMethod
+    -> Day
+    -> EconomicResource
+    -> AssetValuation
+    -> Maybe (Money, Decision.Calculation)
+chargeOn context rounding date resource valuation = do
+    charge <- find ((== month) . chargeMonth) (scheduleWith basisOnDate resource valuation)
+    calculation <- chargeCalculation charge
+    if minor (chargeAmount charge) > 0 then Just (chargeAmount charge, calculation) else Nothing
+    where
+        month = monthStart date
+        basis =
+            chargeBasis
+                (Decision.decisionPolicies (assetDecisionContext context))
+                (Decision.decisionLedger (assetDecisionContext context))
+                (resourceId resource)
+        basisOnDate = basis {roundingIn = \m -> if m == month then rounding else roundingIn basis m}
+
+
+depreciationInput
+    :: ResourceId
+    -> AssetAccounts
+    -> Day
+    -> Money
+    -> Decision.Calculation
+    -> Either [AssetError] Decision.DecisionInput
+depreciationInput i (AssetAccounts _ accumulated expense) date amount calculation = do
+    debit <- assetLine expense Debit i (minor amount)
+    credit <- assetLine accumulated Credit i (minor amount)
+    pure
+        ( systemDecision
+            (RefResource i :| [])
+            Decision.Measurement
+            Policy.Depreciate
+            (Decision.Postings (debit :| [credit]) Nothing)
+            Nothing
+            date
+        ) {
+            Decision.inputCalculation = Just calculation
+            }
 
 
 -- | 償却の予定。転記済みの月は転記した額、残りの月は月末の日に適用される方針の端数処理で計算する。
@@ -146,6 +176,11 @@ roundingOn policies day = Policy.policyRounding (Policy.contentInForce day polic
 depreciationKey :: ResourceId -> PeriodId -> Journal.PostingKey
 depreciationKey (Id uuid) (PeriodId period) =
     Journal.PostingKey ("adj:dep:" <> UUID.toText uuid <> ":" <> period)
+
+
+-- | 償却の転記キーか。どの資産の、いつの分かは問わない。
+isDepreciationKey :: Journal.PostingKey -> Bool
+isDepreciationKey (Journal.PostingKey key) = "adj:dep:" `T.isPrefixOf` key
 
 
 missingDepreciation

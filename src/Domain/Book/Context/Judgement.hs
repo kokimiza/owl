@@ -2,6 +2,7 @@
 module Domain.Book.Context.Judgement
     ( correctionContext
     , decisionContext
+    , assetContext
     )
 where
 
@@ -11,6 +12,7 @@ import Domain.Book.Context.Period
 import Domain.Book.State
 
 import Domain.Assessment qualified as Assessment
+import Domain.Asset qualified as Asset
 import Domain.Correction qualified as Correction
 import Domain.Decision qualified as Decision
 import Domain.Ledger.Journal qualified as Journal
@@ -37,6 +39,10 @@ correctionContext occasion state =
         , Correction.correctionManagement = bookManagement state
         , Correction.correctionOffices = bookOffices state
         }
+
+
+assetContext :: Journal.Occasion -> BookState -> Asset.AssetContext
+assetContext occasion state = Asset.AssetContext (decisionContext occasion state) (bookDecisions state) occasion
 
 
 decisionContext :: Journal.Occasion -> BookState -> Decision.DecisionContext

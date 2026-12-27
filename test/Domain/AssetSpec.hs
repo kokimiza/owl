@@ -101,7 +101,11 @@ withContext verify =
                 Left errors -> expectationFailure ("recognition rejected: " <> show errors)
                 Right effects ->
                     verify
-                        (foldl' advance (AssetContext context D.emptyDecisionState) (map AssetDecisionEffect effects))
+                        ( foldl'
+                            advance
+                            (AssetContext context D.emptyDecisionState J.Recording)
+                            (map AssetDecisionEffect effects)
+                        )
 
 
 advance :: AssetContext -> AssetEffect -> AssetContext

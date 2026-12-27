@@ -34,6 +34,7 @@ import Domain.Asset.Resource
 import Domain.Fact (FactId)
 import Domain.Period.FiscalYear (PeriodId (..))
 import Domain.Shared.Money
+import Domain.Shared.Occasion (Occasion (..))
 import Domain.Shared.Reason (Reason)
 
 import Domain.Decision qualified as Decision
@@ -44,6 +45,7 @@ import Domain.Ledger.Journal qualified as Journal
 data AssetContext = AssetContext {
     assetDecisionContext :: Decision.DecisionContext
     , assetDecisions :: Decision.DecisionState
+    , assetOccasion :: Occasion
     }
 
 
@@ -136,6 +138,8 @@ data AssetError
     | DepreciationNotPosted ResourceId PeriodId
     | AssetDecisionError Decision.DecisionError
     | InvalidAssetJournalAmount
+    | -- | 受け取った資産の記録と、一緒に記録した判断の内容が合わない
+      AssetDecisionMismatch Decision.DecisionId
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -172,13 +176,15 @@ requireActiveValuation i state = case findValuation i state of
         | otherwise -> Right value
 
 
--- | 確定した事実で、求める種類のもの。
+-- | 確定した事実で、求める種類のもの。受け取るときは、並行した訂正・取消を断る理由にせず、いずれかの版の種類で確かめる。
 factKindMatches :: AssetContext -> FactId -> [Fact.FactKind] -> Bool
 factKindMatches context i kinds = case Fact.findFact i (Decision.decisionFacts (assetDecisionContext context)) of
-    Just fact ->
-        Fact.factStatus fact == Fact.Confirmed
-            && Fact.kind (Fact.revisionContent (Fact.currentRevision fact)) `elem` kinds
+    Just fact -> case assetOccasion context of
+        Recording -> Fact.factStatus fact == Fact.Confirmed && isKindOf (Fact.currentRevision fact)
+        Receiving -> Fact.factStatus fact /= Fact.Draft && any isKindOf (Fact.factRevisions fact)
     Nothing -> False
+    where
+        isKindOf revision = Fact.kind (Fact.revisionContent revision) `elem` kinds
 
 
 assetChanged :: AssetEvent -> [AssetEffect]

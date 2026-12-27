@@ -12,11 +12,13 @@ import Data.Maybe (listToMaybe)
 import Domain.Book (BookCommand (..), BookError (..), decideReceived)
 import Domain.Book.Context
 import Domain.Book.State
+import Domain.Book.Step.Asset
 import Domain.Book.Step.Writers
 import Domain.Event
 import Domain.Shared.Id (PolicyRef (..))
 
 import Domain.Assessment qualified as Assessment
+import Domain.Asset qualified as Asset
 import Domain.Decision qualified as Decision
 import Domain.Ledger.Journal qualified as Journal
 import Domain.Policy qualified as Policy
@@ -28,7 +30,7 @@ type Redecide = BookState -> Either [BookError] [DomainEvent]
 {- | 判断の記録。確定は、続く仕訳から転記の指定を組み立て直して、仕訳まで含めてやり直す。
 
 @wroteInSame@ は、その範囲を同じ記録の中で書いたか。差し替えと新しい判断の確定は、一つの記録で行う。
-転記キーを自分で決める仕訳（償却など）は、何の・いつの分かを固定資産の規則で確かめる。まだ対応していないので 'Nothing'。
+転記キーを自分で決める仕訳のうち、償却は何の・いつの分かを固定資産の規則で確かめる。ほかはまだ対応していないので 'Nothing'。
 -}
 redecideDecision
     :: (Cell -> Bool) -> Decision.DecisionEvent -> [DomainEvent] -> Maybe Redecide
@@ -39,7 +41,11 @@ redecideDecision wroteInSame event following = case event of
             (pure . DecisionEvent)
             (Decision.receiveProposal (decisionContext Journal.Receiving state) (bookDecisions state) recorded)
     Decision.DecisionConfirmed i -> case entryFrom i following of
-        Just entry | Journal.postingKey entry /= Just (Journal.decisionPostingKey i) -> Nothing
+        Just entry
+            | Just key <- Journal.postingKey entry
+            , Asset.isDepreciationKey key ->
+                Just (redecideDepreciation i ((targetFrom following entry) {Decision.targetPostingKey = Just key}))
+            | Journal.postingKey entry /= Just (Journal.decisionPostingKey i) -> Nothing
         drafted ->
             Just
                 (decideReceived (WriteDecision (Decision.ConfirmDecision i (targetFrom following <$> drafted))))

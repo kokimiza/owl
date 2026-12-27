@@ -11,6 +11,7 @@ module Domain.Book.Context
     , affectedPeriods
     , correctionContext
     , decisionContext
+    , assetContext
     , findBookPeriod
     , bookPoliciesDuring
     , reconciliationContext

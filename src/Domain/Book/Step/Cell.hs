@@ -11,6 +11,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import GHC.Generics (Generic)
 
 import Domain.Assessment (AssessmentEvent (..), AssessmentId)
+import Domain.Asset (AssetEvent (..), ResourceId)
 import Domain.Book.Account (AccountEvent (..), AccountId, SubaccountId)
 import Domain.Book.Settings (BookEvent (..), BookSetting (..))
 import Domain.Clearing (ClearingId)
@@ -93,6 +94,8 @@ data Cell
       JustificationCell ReconciliationId (Either ObservationId LineId)
     | -- | 照合の確定
       ReconciliationCell ReconciliationId
+    | -- | 資産を使い始めた日
+      AvailabilityCell ResourceId
     deriving stock (Data, Eq, Generic, Ord, Show)
 
 
@@ -181,6 +184,13 @@ cellOf = \case
         ItemsUnpaired i obs _ -> Just (PairCell i obs)
         DifferenceJustified i difference -> Just (JustificationCell i (justificationTarget difference))
         ReconciliationConfirmed i _ _ -> Just (ReconciliationCell i)
+    AssetEvent event -> case event of
+        ResourceMadeAvailable i _ _ -> Just (AvailabilityCell i)
+        -- 評価・見積り・処分は、一緒に記録する判断の範囲で確かめる
+        ResourceRegistered _ -> Nothing
+        AssetValuationEstablished _ -> Nothing
+        AssetEstimateRevised _ _ -> Nothing
+        AssetDisposed _ _ -> Nothing
     _ -> Nothing
 
 
