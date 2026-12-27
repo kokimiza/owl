@@ -1,4 +1,4 @@
--- | 抹消できる値を、中身の代わりに、記録と番号を示す目印へ替える（FR-EYR-030）。eyrie が規則に渡すのは、この形だけである。
+-- | イベントを eyrie の文書に替え、規則に渡す形で読み直す。抹消できる値は、中身の代わりに、記録と番号を示す目印になる（FR-EYR-030）。eyrie が規則に渡すのは、この形だけである。
 module Veiling
     ( veil
     , veiledAlone
@@ -7,24 +7,27 @@ module Veiling
 where
 
 import Control.Monad (foldM)
+import Control.Monad.State.Strict (evalState, state)
 import Data.Data (Data, gmapQ, showConstr, toConstr)
 import Domain.Book
 import Domain.Book.Step (Judged (..), Refusal (..))
 import Domain.Event (DomainEvent)
-import Eyrie (CommitId)
+import Eyrie (CommitId, ValueRef (..))
 import Eyrie.Testing.Scenario (sampleId)
-import Infrastructure.Codec (parseStored, toStored)
-import Infrastructure.Codec.Redactable (replaceSlots)
+import Infrastructure.Codec.Document (fromDocument, markOf, toDocument)
 import Test.QuickCheck
 
-import Data.Text qualified as T
 import Domain.Book.Step qualified as Owl
 
 import Steps
 
 
 veil :: CommitId -> [DomainEvent] -> Either String [DomainEvent]
-veil name = traverse parseStored . replaceSlots (\n _ -> T.show name <> "/" <> T.show n) . map toStored
+veil name events = do
+    documents <- traverse toDocument events
+    traverse (fromDocument (Right . markOf)) (evalState (traverse (traverse (const next)) documents) 0)
+    where
+        next = state \n -> (ValueRef name n, n + 1)
 
 
 {- | 一台で順に書く。書く者は中身の見える状態で操作し、規則には目印だけを渡す。

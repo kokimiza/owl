@@ -7,7 +7,7 @@ author:        ukihot
 build-type:    Simple
 tested-with:   GHC == 9.14.1
 
--- eyrie は会計を知らず、OWL はまだ eyrie を使わない。両方に依存するものは、どちらにも置かずにここへ分ける
+-- eyrie は会計を知らず、OWL の保存はまだ eyrie に替わっていない。二つの答えを比べるものは、どちらにも置かずにここへ分ける
 test-suite eyrie-comparison-test
     type:               exitcode-stdio-1.0
     default-language:   GHC2024
@@ -44,6 +44,7 @@ test-suite eyrie-comparison-test
         directory,
         eyrie,
         eyrie:testing,
+        mtl,
         hspec >=2.11 && <2.12,
         ram,
         steady,

@@ -845,6 +845,7 @@ library
         Infrastructure.Codec.Digest
         Infrastructure.Codec.Stored
         Infrastructure.Codec.Redactable
+        Infrastructure.Codec.Document
         Infrastructure.Crypto
         Infrastructure.Crypto.KeyStore
         Infrastructure.Crypto.Envelope
@@ -1512,6 +1513,7 @@ library
         crypton ==2.3.0,
         ram,
         steady,
+        eyrie,
         directory,
         entropy,
         filepath,
@@ -1991,6 +1993,7 @@ test-suite owl-test
         Query.EvidenceSearchSpec
         Query.ReportBreakdownsSpec
         Infrastructure.Codec.RedactableSpec
+        Infrastructure.Codec.DocumentSpec
         Infrastructure.Storage.ProviderConfigSpec
         Infrastructure.Sync.ControlSpec
         Infrastructure.Sync.ServeSpec
@@ -2112,6 +2115,7 @@ test-suite owl-test
         bytestring,
         crypton,
         ram,
+        eyrie,
         steady,
         directory,
         filepath,

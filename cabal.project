@@ -1,9 +1,9 @@
 packages:
   .
   packages/steady
--- eyrie は、このリポジトリの中で作っているパッケージ。ソースを持ち込まないコンテナのビルドでは、なくてよい
-optional-packages:
   packages/eyrie
+-- 比較の試験は、ソースを持ち込まないコンテナのビルドでは、なくてよい
+optional-packages:
   packages/eyrie-comparison
 
 -- ツールチェーン固定（ghcup: ghc 9.14.1 / cabal 3.18.2.0 / hls 2.15.0.0）

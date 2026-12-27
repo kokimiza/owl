@@ -5,8 +5,10 @@ module Eyrie
     , Plain
     , Int53
     , int53
+    , fromInt53
     , FieldName
     , fieldName
+    , fieldNameText
 
       -- * コミット
     , DigestName (..)

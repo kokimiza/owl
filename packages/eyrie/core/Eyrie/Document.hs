@@ -4,8 +4,10 @@ module Eyrie.Document
     , Plain
     , Int53 (..)
     , int53
+    , fromInt53
     , FieldName (..)
     , fieldName
+    , fieldNameText
     )
 where
 
@@ -45,11 +47,19 @@ int53 n
     | otherwise = Nothing
 
 
+fromInt53 :: Int53 -> Integer
+fromInt53 (Int53 n) = toInteger n
+
+
 {- | 英数字と @_@ と @-@ だけからなる。@$@ で始まる名前は eyrie が使うので、ここでは作れない。
 文字列のリテラルからも作れない。'fieldName' を通らない道になるためである。
 -}
 newtype FieldName = FieldName Text
     deriving newtype (Eq, Ord, Show)
+
+
+fieldNameText :: FieldName -> Text
+fieldNameText (FieldName text) = text
 
 
 fieldName :: Text -> Maybe FieldName
