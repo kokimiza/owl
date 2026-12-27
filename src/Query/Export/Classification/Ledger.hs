@@ -59,7 +59,7 @@ ledgerFields =
         , "memo"
         , "replaces"
         ]
-    , shown "Domain.Clearing.Clearing.ClearingState" ["ClearingState"]
+    , shown "Domain.Clearing.Clearing.ClearingState" ["clearings", "unitedInto"]
     , shown "Domain.Clearing.Clearing.ClearingStatus" ["Active", "Cancelled"]
     , shown "Domain.Closing.Entity.Ack" ["Ack"]
     , shown "Domain.Closing.Entity.CloseStatus" ["Active", "Reopened"]

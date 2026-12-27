@@ -44,6 +44,7 @@ module Domain.Book.State
     , hasAnyTransaction
     , entityExists
     , applyEvent
+    , uniteClearings
     )
 where
 
@@ -148,6 +149,11 @@ entityExists ref state = case ref of
     RefClose i -> isJust (Closing.findClose i (bookClosings state))
     RefReport i -> isJust (Report.findReport i (bookReports state))
     RefContract i -> isJust (Contract.findContract i (bookContracts state))
+
+
+-- | 並行して記録された、まったく同じ消込を一つにまとめる。
+uniteClearings :: Clearing.ClearingId -> Clearing.Clearing -> BookState -> BookState
+uniteClearings i c state = state {clearingState = Clearing.uniteClearing i c (bookClearing state)}
 
 
 applyEvent :: BookState -> DomainEvent -> BookState

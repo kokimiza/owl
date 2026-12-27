@@ -9,6 +9,7 @@ module Domain.Clearing
     , module Domain.Clearing.Outstanding
     , ClearingCommand (..)
     , decide
+    , commandOf
     )
 where
 
@@ -56,3 +57,23 @@ decide ctx cmd state = case cmd of
         findExisting i = maybe (Left [ClearingNotFound i]) Right (findClearing i state)
         validateUnusedId i = maybe (Right ()) (const (Left [DuplicateClearingId i])) (findClearing i state)
         validateNone errs = if null errs then Right () else Left errs
+
+
+{- | イベントを記録した操作。記録を受け取ったときに、同じ判断をやり直すために使う。訂正の新しい消込は、取消の後に
+記録した消込として判断する。
+-}
+commandOf :: ClearingEvent -> ClearingCommand
+commandOf = \case
+    ClearingRecorded c ->
+        RecordClearing
+            (clearingId c)
+            ClearingInput {
+                ciAccount = clearingAccount c
+                , ciAppliedOn = appliedOn c
+                , ciAllocations =
+                    [ AllocationInput (origination a) (resolution a) (allocatedAmount a)
+                    | a <- allocationList c
+                    ]
+                , ciMemo = memo c
+                }
+    ClearingCancelled i r -> CancelClearing i r

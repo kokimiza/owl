@@ -45,12 +45,17 @@ module Domain.Clearing.Clearing
     , findActiveClearingsOn
     , ClearingEvent (..)
     , applyEvent
+    , ClearingContent
+    , clearingContent
+    , uniteClearing
+    , withoutReplaced
+    , namingRepresentatives
     )
 where
 
 import Data.Containers.ListUtils (nubOrd)
 import Data.Data (Data)
-import Data.List (sortOn)
+import Data.List (sort, sortOn)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Map.Strict (Map)
 import Data.Text (Text)
@@ -135,7 +140,11 @@ data Clearing = Clearing {
     deriving stock (Data, Eq, Generic, Show)
 
 
-newtype ClearingState = ClearingState (Map ClearingId Clearing)
+data ClearingState = ClearingState {
+    clearings :: !(Map ClearingId Clearing)
+    , unitedInto :: !(Map ClearingId ClearingId)
+    -- ^ 並行して記録された、まったく同じ消込の識別子と、代表の識別子。数えるのは代表だけ
+    }
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -206,30 +215,85 @@ calculateAllocatedOn l c
 
 
 emptyClearingState :: ClearingState
-emptyClearingState = ClearingState Map.empty
+emptyClearingState = ClearingState Map.empty Map.empty
 
 
 findAllClearings :: ClearingState -> [Clearing]
-findAllClearings (ClearingState m) = Map.elems m
+findAllClearings = Map.elems . clearings
 
 
 -- | 消込の識別子（消込の中身をたどらない）。
 findAllClearingIds :: ClearingState -> [ClearingId]
-findAllClearingIds (ClearingState m) = Map.keys m
+findAllClearingIds = Map.keys . clearings
 
 
 findClearing :: ClearingId -> ClearingState -> Maybe Clearing
-findClearing i (ClearingState m) = Map.lookup i m
+findClearing i state = Map.lookup (Map.findWithDefault i i (unitedInto state)) (clearings state)
 
 
 -- | 明細に充当している有効な消込（適用日順）。
 findActiveClearingsOn :: LineId -> ClearingState -> [Clearing]
-findActiveClearingsOn l (ClearingState m) =
-    sortOn (\c -> (appliedOn c, clearingId c)) [c | c <- Map.elems m, calculateAllocatedOn l c > 0]
+findActiveClearingsOn l state =
+    sortOn
+        (\c -> (appliedOn c, clearingId c))
+        [c | c <- findAllClearings state, calculateAllocatedOn l c > 0]
 
 
 -- | 検証済みのイベントを反映する。検証はしない（設計書 4.3 規則1）。
 applyEvent :: ClearingState -> ClearingEvent -> ClearingState
-applyEvent (ClearingState m) ev = ClearingState $ case ev of
-    ClearingRecorded c -> Map.insert (clearingId c) c m
-    ClearingCancelled i r -> Map.adjust (\c -> c {clearingStatus = Cancelled r}) i m
+applyEvent state = \case
+    ClearingRecorded c -> state {clearings = Map.insert (clearingId c) c (clearings state)}
+    ClearingCancelled i r ->
+        state {
+            clearings =
+                Map.adjust
+                    (\c -> c {clearingStatus = Cancelled r})
+                    (Map.findWithDefault i i (unitedInto state))
+                    (clearings state)
+            }
+
+
+-- | 訂正した元の消込を外した内容。取消の後の、新しい消込としての判断に使う。
+withoutReplaced :: Clearing -> Clearing
+withoutReplaced c = c {replaces = Nothing}
+
+
+-- | 取消・訂正が指す消込を、まとめた組の代表に読み替える。同じ組を、別の識別子で指した二つの取消を見落とさない。
+namingRepresentatives :: ClearingState -> ClearingEvent -> ClearingEvent
+namingRepresentatives state = \case
+    ClearingRecorded c -> ClearingRecorded c {replaces = representative <$> replaces c}
+    ClearingCancelled i r -> ClearingCancelled (representative i) r
+    where
+        representative i = Map.findWithDefault i i (unitedInto state)
+
+
+-- | 消込の内容：科目・適用日・充当（順によらない）・メモ・訂正した元の消込。
+type ClearingContent = (AccountId, Day, [(LineId, LineId, Integer)], Maybe Text, Maybe ClearingId)
+
+
+clearingContent :: Clearing -> ClearingContent
+clearingContent c =
+    ( clearingAccount c
+    , appliedOn c
+    , sort [(origination a, resolution a, minor (toMoney (allocatedAmount a))) | a <- allocationList c]
+    , memo c
+    , replaces c
+    )
+
+
+{- | 並行して記録された、同じ内容の消込を一つにまとめる。どの順で届いても同じになるよう、識別子の小さい方を代表にする。
+まとめた識別子でも引ける。
+-}
+uniteClearing :: ClearingId -> Clearing -> ClearingState -> ClearingState
+uniteClearing i c state = case findClearing i state of
+    Nothing -> state
+    Just present
+        | clearingId present < clearingId c ->
+            state {unitedInto = Map.insert (clearingId c) (clearingId present) united}
+        | otherwise ->
+            ClearingState
+                (Map.insert (clearingId c) c (Map.delete (clearingId present) (clearings state)))
+                (Map.insert (clearingId present) (clearingId c) (Map.map (renamed (clearingId present)) united))
+    where
+        united = unitedInto state
+        renamed old other = if other == old then clearingId c else other
