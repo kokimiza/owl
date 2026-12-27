@@ -123,9 +123,9 @@ ledgerFields =
         ]
     , shown
         "Domain.EntityLifecycle.LifecycleState"
-        [ "closuresOf"
-        , "fiscalYearChangesOf"
-        , "goingConcernAssessmentsOf"
+        [ "closures"
+        , "fiscalYearChanges"
+        , "goingConcernAssessments"
         ]
     , shown
         "Domain.Ledger.JournalEntry.Line.LineInput"

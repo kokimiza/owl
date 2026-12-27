@@ -123,3 +123,26 @@ spec = describe "Domain.EntityLifecycle（6.29）" $ do
             [RecordGoingConcernAssessment (mkId 1) assessment]
             (RecordGoingConcernAssessment (mkId 1) assessment)
             `shouldRejectWith` LifecycleRecordAlreadyExists (mkId 1)
+
+    it "最新の結論は、記録した順ではなく評価した日で決まる" $ do
+        let
+            newer =
+                assessment {
+                    assessmentOn = day 2028 12 31
+                    , assessmentPeriodLabel = "2028年"
+                    , assessmentConclusion = NoMaterialUncertainty
+                    }
+            record n = RecordGoingConcernAssessment (mkId n)
+            latest = fmap latestGoingConcernConclusion . stateFrom
+        latest [record 1 newer, record 2 assessment] `shouldBe` Right (Just NoMaterialUncertainty)
+        latest [record 1 assessment, record 2 newer] `shouldBe` Right (Just NoMaterialUncertainty)
+
+    it "同じ期間を同じ日に評価し直したら、後の結論が残る" $
+        fmap
+            latestGoingConcernConclusion
+            ( stateFrom
+                [ RecordGoingConcernAssessment (mkId 1) assessment
+                , RecordGoingConcernAssessment (mkId 2) assessment {assessmentConclusion = NoMaterialUncertainty}
+                ]
+            )
+            `shouldBe` Right (Just NoMaterialUncertainty)

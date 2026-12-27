@@ -26,8 +26,10 @@ module Domain.EntityLifecycle
     , closuresOf
     , goingConcernAssessmentsOf
     , latestGoingConcernConclusion
+    , findContradicting
     , LifecycleCommand (..)
     , LifecycleEvent (..)
+    , commandOf
     , LifecycleError (..)
     , decide
     , applyEvent
@@ -35,10 +37,15 @@ module Domain.EntityLifecycle
 where
 
 import Data.Data (Data)
-import Data.List (unsnoc)
+import Data.List (maximumBy)
+import Data.List.NonEmpty (nonEmpty)
+import Data.Map.Strict (Map)
+import Data.Ord (comparing)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
+
+import Data.Map.Strict qualified as Map
 
 import Domain.Period.FiscalYear (FiscalYearId)
 import Domain.Shared.Id
@@ -124,22 +131,53 @@ data GoingConcernAssessment = GoingConcernAssessment {
     deriving stock (Data, Eq, Generic, Show)
 
 
+{- | 対象（会計年度・廃業などの種類・評価の対象期間）ごとの記録。対象どうしは、記録した順に依らない。
+評価は、対象期間の中では記録した順に残す。
+-}
 data LifecycleState = LifecycleState {
-    fiscalYearChangesOf :: ![FiscalYearChange]
-    , closuresOf :: ![Closure]
-    , goingConcernAssessmentsOf :: ![GoingConcernAssessment]
+    fiscalYearChanges :: !(Map FiscalYearId FiscalYearChange)
+    , closures :: !(Map ClosureKind Closure)
+    , goingConcernAssessments :: !(Map Text [GoingConcernAssessment])
     }
     deriving stock (Data, Eq, Generic, Show)
 
 
 emptyLifecycle :: LifecycleState
-emptyLifecycle = LifecycleState [] [] []
+emptyLifecycle = LifecycleState Map.empty Map.empty Map.empty
 
 
+fiscalYearChangesOf :: LifecycleState -> [FiscalYearChange]
+fiscalYearChangesOf = Map.elems . fiscalYearChanges
+
+
+closuresOf :: LifecycleState -> [Closure]
+closuresOf = Map.elems . closures
+
+
+goingConcernAssessmentsOf :: LifecycleState -> [GoingConcernAssessment]
+goingConcernAssessmentsOf = concat . Map.elems . goingConcernAssessments
+
+
+-- | 評価した日の最も新しい結論。同じ日なら対象期間の順、同じ期間の中では後に記録したもの。
 latestGoingConcernConclusion :: LifecycleState -> Maybe GoingConcernConclusion
 latestGoingConcernConclusion state =
-    assessmentConclusion . goingConcernAssessmentInputOf . snd
-        <$> unsnoc (goingConcernAssessmentsOf state)
+    assessmentConclusion . maximumBy (comparing recency)
+        <$> nonEmpty (map goingConcernAssessmentInputOf (goingConcernAssessmentsOf state))
+    where
+        recency input = (assessmentOn input, assessmentPeriodLabel input)
+
+
+-- | 同じ日に、違う結論を出した、ほかの対象期間。どちらを最新とするかを、日付では決められない。
+findContradicting :: GoingConcernAssessmentInput -> LifecycleState -> [Text]
+findContradicting input =
+    filter (/= assessmentPeriodLabel input)
+        . Map.keys
+        . Map.filter (any (contradicts . goingConcernAssessmentInputOf))
+        . goingConcernAssessments
+    where
+        contradicts other =
+            assessmentOn other == assessmentOn input
+                && assessmentConclusion other /= assessmentConclusion input
 
 
 data LifecycleCommand
@@ -154,6 +192,14 @@ data LifecycleEvent
     | ClosureRecorded ClosureId ClosureInput
     | GoingConcernAssessmentRecorded GoingConcernAssessmentId GoingConcernAssessmentInput
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | そのイベントを生む操作。
+commandOf :: LifecycleEvent -> LifecycleCommand
+commandOf = \case
+    FiscalYearChangeRecorded i input -> RecordFiscalYearChange i input
+    ClosureRecorded i input -> RecordClosure i input
+    GoingConcernAssessmentRecorded i input -> RecordGoingConcernAssessment i input
 
 
 data LifecycleError
@@ -190,10 +236,7 @@ decide knownYears command state = case command of
                             (changeFiscalYear input `elem` knownYears)
                             (UnknownChangeFiscalYear (changeFiscalYear input))
                         *> check
-                            ( all
-                                ((/= changeFiscalYear input) . changeFiscalYear . fiscalYearChangeInputOf)
-                                (fiscalYearChangesOf state)
-                            )
+                            (Map.notMember (changeFiscalYear input) (fiscalYearChanges state))
                             (FiscalYearChangeAlreadyRecorded (changeFiscalYear input))
                         *> check (not (isBlank (changeReason input))) BlankLifecycleReason
                    )
@@ -204,7 +247,7 @@ decide knownYears command state = case command of
                         (all ((/= i) . closureIdOf) (closuresOf state))
                         (ClosureRecordAlreadyExists i)
                         *> check
-                            (all ((/= closureKind input) . closureKind . closureInputOf) (closuresOf state))
+                            (Map.notMember (closureKind input) (closures state))
                             (ClosureAlreadyRecorded (closureKind input))
                         *> check (not (isBlank (closureReason input))) BlankLifecycleReason
                         *> liquidationChecks input
@@ -232,9 +275,9 @@ decide knownYears command state = case command of
         liquidationChecks input
             | closureKind input /= LiquidationCompleted = check True LiquidationWithoutDissolution
             | otherwise =
-                case filter ((== Dissolution) . closureKind . closureInputOf) (closuresOf state) of
-                    [] -> check False LiquidationWithoutDissolution
-                    dissolution : _ ->
+                case Map.lookup Dissolution (closures state) of
+                    Nothing -> check False LiquidationWithoutDissolution
+                    Just dissolution ->
                         check
                             ( closureEffectiveOn (closureInputOf dissolution)
                                 <= closureEffectiveOn input
@@ -245,11 +288,18 @@ decide knownYears command state = case command of
 applyEvent :: LifecycleState -> LifecycleEvent -> LifecycleState
 applyEvent state = \case
     FiscalYearChangeRecorded i input ->
-        state {fiscalYearChangesOf = fiscalYearChangesOf state <> [FiscalYearChange i input]}
+        state {
+            fiscalYearChanges =
+                Map.insert (changeFiscalYear input) (FiscalYearChange i input) (fiscalYearChanges state)
+            }
     ClosureRecorded i input ->
-        state {closuresOf = closuresOf state <> [Closure i input]}
+        state {closures = Map.insert (closureKind input) (Closure i input) (closures state)}
     GoingConcernAssessmentRecorded i input ->
         state {
-            goingConcernAssessmentsOf =
-                goingConcernAssessmentsOf state <> [GoingConcernAssessment i input]
+            goingConcernAssessments =
+                Map.insertWith
+                    (flip (<>))
+                    (assessmentPeriodLabel input)
+                    [GoingConcernAssessment i input]
+                    (goingConcernAssessments state)
             }
