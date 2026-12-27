@@ -175,13 +175,13 @@ closingSteps r paid = do
                 )
     _ <- commit r "establish valuation" \e s ->
         establishValuation e s (valuationRequest resource capitalization)
+    _ <- commit r "depreciate february" \e s ->
+        runDepreciation e s (RunDepreciationRequest "2027-02" (fromGregorian 2027 2 28) True)
     _ <- commit r "revise estimate" \e s ->
         reviseEstimate
             e
             s
             (ReviseEstimateRequest resource (fromGregorian 2027 3 1) (EstimateRequest 48 0) "使用見込みの短縮")
-    _ <- commit r "depreciate february" \e s ->
-        runDepreciation e s (RunDepreciationRequest "2027-02" (fromGregorian 2027 2 28) True)
     _ <- commit r "depreciate march" \e s ->
         runDepreciation e s (RunDepreciationRequest "2027-03" (fromGregorian 2027 3 31) True)
     disposal <-

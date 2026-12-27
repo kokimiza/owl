@@ -10,6 +10,7 @@ import Data.Word (Word64)
 import Test.Hspec
 
 import Application.Command.Asset.ReviseEstimate (reviseEstimate)
+import Application.Command.Asset.RunDepreciation (runDepreciation)
 import Application.Command.Decision.ConfirmDecision (confirmDecision)
 import Application.Command.Decision.RecordDecision (recordDecision)
 import Application.Command.Decision.SupersedeDecision (supersedeDecision)
@@ -20,6 +21,7 @@ import Application.Command.Journal.ReverseJournal (reverseJournal)
 import Application.Command.Policy.AdoptPolicyVersion (adoptPolicyVersion)
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Application.Port.Asset.ReviseEstimate (ReviseEstimateRequest (..))
+import Application.Port.Asset.RunDepreciation (RunDepreciationRequest (..))
 import Application.Port.Decision.ConfirmDecision (ConfirmDecisionRequest (..))
 import Application.Port.Decision.RecordDecision
 import Application.Port.Decision.SupersedeDecision (SupersedeDecisionRequest (..))
@@ -165,11 +167,21 @@ spec = describe "CHK-POL-02 FR-POL-004 前の方針で行った、確定済み�
         changed <- adopted 6 (fromGregorian 2027 2 10) (asState a)
         first <- estimateOf a changed
         fmap (elem (Finding [RefDecision first]) . snd) (review changed) `shouldBe` [True]
+        february <-
+            expectCommitted
+                (runDepreciation (envOn 7) changed (RunDepreciationRequest "2027-02" (fromGregorian 2027 2 28) True))
+        march <-
+            expectCommitted
+                ( runDepreciation
+                    (envOn 8)
+                    (committedState february)
+                    (RunDepreciationRequest "2027-03" (fromGregorian 2027 3 31) True)
+                )
         c <-
             expectCommitted
                 ( reviseEstimate
-                    (envOn 7)
-                    changed
+                    (envOn 9)
+                    (committedState march)
                     ( ReviseEstimateRequest
                         (displayResourceIn (bookAssets changed) (asResource a))
                         (fromGregorian 2027 4 1)
