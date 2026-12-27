@@ -1554,6 +1554,7 @@ test-suite owl-test
         Support.TaxpayerFixtures
         Infrastructure.RuleDataSpec
         Domain.TaxpayerSpec
+        Domain.Preservation.ReassessmentSpec
         Domain.Preservation.RetentionSpec
         Domain.Preservation.ScannerSpec
         Domain.PreservationSpec

@@ -7,6 +7,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day, fromGregorian)
+import Data.Time.Clock (UTCTime (..))
 import Test.Hspec
 
 import Data.UUID.Types qualified as UUID
@@ -17,6 +18,11 @@ import Domain.Shared.Money
 import Domain.Shared.Reason
 
 import Domain.Master.Counterparty qualified as Counterparty
+
+
+-- | 帳簿を検査する時刻。検証のデータの記録（2027-03-01）と同じ日の昼。
+checkedNow :: UTCTime
+checkedNow = UTCTime (fromGregorian 2027 3 1) 43200
 
 
 mkId :: Int -> Id k

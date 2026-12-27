@@ -7,6 +7,7 @@ module Interface.Controller.Book.Listing.Taxpayer
 where
 
 import Data.Text (Text)
+import Data.Time.LocalTime (zonedTimeToUTC)
 
 import Application.Port.Resolve.Reference
 import Domain.Book
@@ -48,7 +49,12 @@ taxAssessmentOf inquiry wanted = do
 closingCheck :: Inquiry -> Either Text Text -> Either [Text] [Text]
 closingCheck inquiry wanted = do
     range <- periodNamed inquiry (either id id wanted)
-    Right (presentClosingCheck lang state (readiness emptyCheckInputs range state))
+    Right
+        ( presentClosingCheck
+            lang
+            state
+            (readiness emptyCheckInputs {checkedAt = Just (zonedTimeToUTC (inquiryNow inquiry))} range state)
+        )
     where
         lang = inquiryLanguage inquiry
         state = inquiryState inquiry

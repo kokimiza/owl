@@ -11,6 +11,7 @@ where
 import Data.Data (Data)
 import Data.Map.Strict (Map)
 import Data.Time.Calendar (Day)
+import Data.Time.Clock (UTCTime)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
@@ -33,6 +34,7 @@ import Domain.Master.Counterparty qualified as Counterparty
 import Domain.Master.Office qualified as Office
 import Domain.Period.FiscalYear qualified as FiscalYear
 import Domain.Policy qualified as Policy
+import Domain.Preservation qualified as Preservation
 import Domain.Reconciliation qualified as Reconciliation
 import Domain.Reporting qualified as Report
 
@@ -40,12 +42,14 @@ import Domain.Reporting qualified as Report
 data CheckInputs = CheckInputs {
     evidenceFiles :: Map Evidence.EvidenceId Evidence.FileStatus
     , externalChecks :: [CheckResult]
+    , checkedAt :: Maybe UTCTime
+    -- ^ 検証する時刻。日がたつと成り立たなくなる評価に使う。なければ、その検証は未実施になる
     }
     deriving stock (Data, Eq, Generic, Show)
 
 
 emptyCheckInputs :: CheckInputs
-emptyCheckInputs = CheckInputs Map.empty []
+emptyCheckInputs = CheckInputs Map.empty [] Nothing
 
 
 data ReadinessState = ReadinessState {
@@ -67,6 +71,8 @@ data ReadinessState = ReadinessState {
     , readinessOffices :: Office.OfficeState
     , readinessCounterparties :: Counterparty.CounterpartyState
     , readinessReports :: Report.ReportState
+    , readinessPreservation :: Preservation.PreservationState
+    , readinessPreservationContext :: Preservation.PreservationContext
     , readinessYears :: FiscalYear.FiscalYearState
     }
 

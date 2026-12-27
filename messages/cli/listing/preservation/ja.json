@@ -44,6 +44,12 @@
   "cellRetentionNote": {
     "text": "期限を過ぎても自動では削除しません。削除の前に保存義務を評価し直してください。"
   },
+  "cellNoLongerHolds": {
+    "text": "{result}（今は成り立たない）"
+  },
+  "cellLapsedHeading": {
+    "text": "今の前提で計算し直した結果：{result}"
+  },
   "cellRequirementsHeading": {
     "text": "要件"
   },

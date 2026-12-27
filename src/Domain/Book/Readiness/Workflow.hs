@@ -4,12 +4,14 @@ module Domain.Book.Readiness.Workflow
     , reconciliationChecks
     , changeChecks
     , reportChecks
+    , preservationCheck
     )
 where
 
 import Data.Containers.ListUtils (nubOrd)
 import Data.List (partition)
 import Data.Maybe (isJust)
+import Data.Time.Clock (UTCTime)
 
 import Data.Map.Strict qualified as Map
 
@@ -26,6 +28,8 @@ import Domain.Decision qualified as Decision
 import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
 import Domain.Ledger.Journal qualified as Journal
+import Domain.Preservation qualified as Preservation
+import Domain.Preservation.Reassessment qualified as Preservation
 import Domain.Reconciliation qualified as Reconciliation
 import Domain.Reporting qualified as Report
 
@@ -232,3 +236,23 @@ reportChecks range state =
         drifted = Report.driftedReports (readinessChart state) (readinessLedger state) (readinessYears state)
         (approved, unapproved) =
             partition (isJust . Report.approvedOn) (Report.comparableReports range (readinessReports state))
+
+
+{- | 成り立たなくなった保存の評価（設計書 6.20.4）。期間ではなく帳簿全体の証憑を対象とする。
+時刻がなければ、照合からの日数を判断できないので、未実施とする。
+-}
+preservationCheck :: Maybe UTCTime -> ReadinessState -> CheckResult
+preservationCheck checked state
+    | null (Preservation.allComplianceAssessments preservation) = notApplicable key
+    | otherwise = case checked of
+        Nothing -> notChecked key
+        Just at ->
+            checkRefs key Warning True . map RefEvidence $
+                Preservation.lapsedAssessments
+                    (readinessPreservationContext state)
+                    at
+                    (readinessEvidence state)
+                    preservation
+    where
+        key = "CHK-PRS-05"
+        preservation = readinessPreservation state

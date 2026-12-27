@@ -12,6 +12,7 @@ import Application.Port.Resolve.Reference (displayEvidenceIn)
 import Domain.Book (bookEvidence)
 import Query.PreservationView
 import Support.AppFixtures
+import Support.Fixtures (checkedNow)
 import Support.History
 
 import Domain.Preservation qualified as P
@@ -25,7 +26,7 @@ spec = describe "法定保存の一覧" $ do
         let
             state = committedState c
             evidence = freshId 1 (envOn 4)
-        row <- firstOf (preservationRows state)
+        row <- firstOf (preservationRows checkedNow state)
         (rowEvidence row, rowLatest row, isSettled row) `shouldBe` (evidence, Nothing, False)
         withdrawn <-
             expectCommitted
@@ -34,7 +35,7 @@ spec = describe "法定保存の一覧" $ do
                     state
                     (WithdrawEvidenceRequest (displayEvidenceIn (bookEvidence state) evidence) "誤登録")
                 )
-        preservationRows (committedState withdrawn) `shouldBe` []
+        preservationRows checkedNow (committedState withdrawn) `shouldBe` []
     it "FR-RET-001 keeps an obligation in the list after its period, judged on the given day" $ do
         (state, _) <- withObligation
         let

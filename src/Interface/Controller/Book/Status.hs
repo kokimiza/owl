@@ -9,7 +9,7 @@ where
 
 import Data.Maybe (isNothing)
 import Data.Text (Text)
-import Data.Time.LocalTime (getZonedTime, localDay, zonedTimeToLocalTime)
+import Data.Time.LocalTime (getZonedTime, localDay, zonedTimeToLocalTime, zonedTimeToUTC)
 import Data.UUID.Types (UUID)
 
 import Data.Text qualified as T
@@ -43,9 +43,10 @@ runStatus lang keys peer root wanted =
             | isNothing (openedRepository book) ->
                 pure (Outcome (Notice Failed [statusText lang NoBook]) 4)
             | otherwise -> framed lang book do
-                today <- localDay . zonedTimeToLocalTime <$> getZonedTime
+                now <- getZonedTime
                 sync <- syncReport root
                 let
+                    today = localDay (zonedTimeToLocalTime now)
                     state = openedState book
                     connected = case (reportServing sync, reportStatus sync) of
                         (True, SavedStatus v) -> Just (length (syncPeers v))
@@ -66,7 +67,12 @@ runStatus lang keys peer root wanted =
                             (length others)
                             connected
                     shown range =
-                        Outcome (Notice Succeeded (presentStatus lang accountText store (statusView range today state))) 0
+                        Outcome
+                            ( Notice
+                                Succeeded
+                                (presentStatus lang accountText store (statusView range today (zonedTimeToUTC now) state))
+                            )
+                            0
                 pure case wanted of
                     Nothing -> shown Nothing
                     -- 会計期間（月）だけを受け付ける

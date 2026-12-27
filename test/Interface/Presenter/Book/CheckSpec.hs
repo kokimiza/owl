@@ -13,7 +13,7 @@ import Interface.Presenter.Book.Check (presentCheck)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Support.AppFixtures
-import Support.Fixtures (expectRight)
+import Support.Fixtures (checkedNow, expectRight)
 import Support.History
 import Support.Store
 import Support.TempDir (withTempDir)
@@ -69,10 +69,11 @@ spec = describe "21.3 owl check" do
         withTempDir \root -> do
             h <- closingHistory
             saveHistory root h
-            checked <- expectRight "the check of the stored book" =<< checkBook testKeys testPeer root
+            checked <-
+                expectRight "the check of the stored book" =<< checkBook testKeys testPeer checkedNow root
             let
                 statusOf key = [checkStatus c | c <- checkedReviews checked, checkId c == key]
-                own = Domain.checkBook Domain.emptyCheckInputs (historyState h)
+                own = Domain.checkBook Domain.emptyCheckInputs {Domain.checkedAt = Just checkedNow} (historyState h)
             statusOf "CHK-INT-04" `shouldBe` [Passed]
             filter ((/= "CHK-INT-04") . checkId) (checkedReviews checked)
                 `shouldMatchList` filter ((/= "CHK-INT-04") . checkId) own

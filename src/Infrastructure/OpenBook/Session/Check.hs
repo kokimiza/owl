@@ -6,6 +6,7 @@ module Infrastructure.OpenBook.Session.Check
     )
 where
 
+import Data.Time.Clock (UTCTime)
 import Data.UUID.Types (UUID)
 import System.FilePath ((</>))
 
@@ -43,8 +44,8 @@ data BookCheck = BookCheck {
 
 
 -- | 正本をすべて読み込み、照合・線形化・再生する（9.6）。読めなければ 'StoreError'。
-checkBook :: KeyStore -> UUID -> FilePath -> IO (Either StoreError BookCheck)
-checkBook keys peer root =
+checkBook :: KeyStore -> UUID -> UTCTime -> FilePath -> IO (Either StoreError BookCheck)
+checkBook keys peer now root =
     loadBookFull keys root peer >>= \case
         Left err -> pure (Left err)
         Right b -> do
@@ -65,6 +66,7 @@ checkBook keys peer root =
         inputsFrom report =
             emptyCheckInputs {
                 externalChecks = [mkCheckResult "CHK-INT-04" Error [Finding [] | _ <- reportProblems report]]
+                , checkedAt = Just now
                 }
 
 

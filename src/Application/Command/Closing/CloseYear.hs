@@ -14,7 +14,7 @@ import Application.Command.Run
 import Application.Port.Closing.CloseYear
 import Application.Port.Resolve.Input (resolveAck)
 import Application.Port.Resolve.Reference (displayCloseIn, displayReportIn)
-import Domain.Book (BookCommand (..), BookState, bookClosings, bookReports)
+import Domain.Book (BookCommand (..), BookState, CheckInputs (..), bookClosings, bookReports)
 import Domain.Closing (CloseReportIds (..), ClosingCommand (..), closeReports, findClose)
 import Domain.Period.FiscalYear (FiscalYearId (..))
 
@@ -28,7 +28,7 @@ closeYear env state request = do
             env
             state
             ( WriteClosing
-                (cyInputs request)
+                (cyInputs request) {checkedAt = Just (envRecordedAt env)}
                 (CloseYear close (FiscalYearId (T.strip (cyYear request))) reports acks)
                 :| []
             )

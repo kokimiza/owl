@@ -29,6 +29,7 @@ import Infrastructure.OpenBook
 import Infrastructure.Store.Object (objectFiles)
 import Infrastructure.Store.Tx (StoredBook (..), loadBook)
 import Support.AppFixtures (createRequest, purchase)
+import Support.Fixtures (checkedNow)
 import Support.History (History (..), closingHistory)
 import Support.Store (memoryKeyStore, otherPeer, testPeer)
 import Support.TempDir (withTempDir)
@@ -78,7 +79,7 @@ spec = describe "鍵の更新・復旧と移行" do
             versions <- objectVersions root
             versions `shouldContain` [2]
             versions `shouldContain` [1]
-            checkBook keys testPeer root >>= (`shouldSatisfy` isRight')
+            checkBook keys testPeer checkedNow root >>= (`shouldSatisfy` isRight')
     it "9.8.5 recovers every key version on a new device from the recovery code alone" $
         withTempDir \root -> do
             keys <- memoryKeyStore

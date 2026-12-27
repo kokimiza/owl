@@ -158,7 +158,7 @@ runMaintenance exe subject keys peer invocation = do
         RecoverBook book reset -> Just <$> runRecovery lang keys peer book reset
         RotateKeysBook book -> Just <$> runRotation lang subject keys peer book
         Originals book disk action -> Just <$> runOriginals lang subject exe keys peer book disk action
-        CheckBook book -> Just . presentCheck lang <$> checkBook keys peer book
+        CheckBook book -> Just . presentCheck lang <$> checkBook keys peer now book
         UnlockBook book -> Just . presentUnlock lang <$> unlockBook book
         BackupBook book dest originals -> Just . presentBackup lang <$> backupBook keys book peer originals dest now
         VerifyBackup path -> Just . presentVerify lang <$> verifyBackup path

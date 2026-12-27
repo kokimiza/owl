@@ -146,6 +146,8 @@ readiness inputs range state =
             , Readiness.readinessRestatedErrors = restatedErrors state
             , Readiness.readinessReports = bookReports state
             , Readiness.readinessYears = bookYears state
+            , Readiness.readinessPreservation = bookPreservation state
+            , Readiness.readinessPreservationContext = preservationContext state
             }
 
 

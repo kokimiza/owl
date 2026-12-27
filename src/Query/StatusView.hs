@@ -13,6 +13,7 @@ where
 import Data.Containers.ListUtils (nubOrd)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
+import Data.Time.Clock (UTCTime)
 
 import Data.Map.Strict qualified as Map
 
@@ -94,7 +95,7 @@ data StatusView = StatusView {
     , statusElectronic :: Int
     -- ^ 電子取引データとして保存する証憑
     , statusPreservationOpen :: Int
-    -- ^ そのうち、最新の評価が適合・対象外でないもの（未評価・要確認を含む）
+    -- ^ そのうち、最新の評価が適合・対象外でないか、その評価が成り立たなくなったもの（未評価・要確認を含む）
     , statusDraftRules :: Int
     -- ^ 採用した規則のうち、一次資料での確認がまだのもの
     , statusPayables :: Integer
@@ -111,11 +112,12 @@ data StatusView = StatusView {
 
 
 {- | 会計期間を指定すればその期間、省けば @today@ を含む期間の状態。
+@now@ は、原本の照合からの日数を数える時刻。
 期間を指定すると、明細・下書き・証憑のない仕訳は期間内のものだけを数え、未消込と照合は期間の末日
 （期間の途中なら @today@）の時点で示す。省けば、帳簿全体の今の件数を数える。
 -}
-statusView :: Maybe DateRange -> Day -> BookState -> StatusView
-statusView chosen today state =
+statusView :: Maybe DateRange -> Day -> UTCTime -> BookState -> StatusView
+statusView chosen today now state =
     StatusView {
         statusBookName = bookName . bookContents <$> bookIdentity state
         , statusPeriod = period
@@ -195,13 +197,13 @@ statusView chosen today state =
             _ ->
                 ( \r ->
                     let
-                        checks = readiness emptyCheckInputs r state
+                        checks = readiness emptyCheckInputs {checkedAt = Just now} r state
                     in
                         (countOf isBlocking checks, countOf requiresAcknowledgement checks)
                 )
                     <$> range
         countOf test checks = length (filter (test . checkStatus) checks)
-        electronic = filter (within . rowTransactionDay) (electronicRows state)
+        electronic = filter (within . rowTransactionDay) (electronicRows now state)
         preservationOpen = length (filter (not . isSettled) electronic)
         draftRules =
             length

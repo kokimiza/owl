@@ -14,12 +14,13 @@ module Query.PreservationView
 where
 
 import Data.List (sortOn)
-import Data.Maybe (listToMaybe)
+import Data.Maybe (isNothing)
 import Data.Time.Calendar (Day)
-import Data.Time.Clock (utctDay)
+import Data.Time.Clock (UTCTime, utctDay)
 
-import Domain.Book (BookState, bookEvidence, bookPreservation)
+import Domain.Book (BookState, bookEvidence, bookPreservation, preservationContext)
 import Domain.Preservation
+import Domain.Preservation.Reassessment (isSettledResult, lapsedAssessment, latestAssessment)
 
 import Domain.Evidence qualified as E
 
@@ -31,20 +32,23 @@ data PreservationRow = PreservationRow {
     , rowTransactionDay :: Day
     -- ^ 規則を選ぶ日（原本を取得した日。評価と同じ）
     , rowLatest :: Maybe ComplianceAssessment
+    , rowLapsed :: Maybe Evaluation
+    -- ^ 適合か対象外と評価したのに、今の前提では成り立たないなら、今の計算の結果
     }
     deriving stock (Eq, Show)
 
 
--- | 現在の（取り下げ・差し替えのない）証憑の状況を、取引の日の順に並べる。
-preservationRows :: BookState -> [PreservationRow]
-preservationRows state =
+-- | @now@ の時点の、有効な（取り下げ・差し替えのない）証憑の状況を、取引の日の順に並べる。
+preservationRows :: UTCTime -> BookState -> [PreservationRow]
+preservationRows now state =
     sortOn
         (\r -> (rowTransactionDay r, rowEvidence r))
         [ PreservationRow
             i
             profile
             (utctDay (E.acquiredAt acquisition))
-            (listToMaybe (findAssessmentsOf i preservation))
+            (latestAssessment i preservation)
+            (lapsedAssessment (preservationContext state) now preservation i)
         | e <- E.findAllEvidence (bookEvidence state)
         , E.evidenceStatus e == E.Current
         , let
@@ -60,13 +64,13 @@ preservationRows state =
         preservation = bookPreservation state
 
 
-electronicRows :: BookState -> [PreservationRow]
-electronicRows = filter ((== ElectronicTransactionPreservation) . rowProfile) . preservationRows
+electronicRows :: UTCTime -> BookState -> [PreservationRow]
+electronicRows = (filter ((== ElectronicTransactionPreservation) . rowProfile) .) . preservationRows
 
 
--- | 最新の評価が適合か対象外（未評価・要確認・不適合は対応が要る）。
+-- | 最新の評価が適合か対象外で、今も成り立つ（未評価・要確認・不適合と、成り立たなくなった評価は対応が要る）。
 isSettled :: PreservationRow -> Bool
-isSettled row = (complianceResult <$> rowLatest row) `elem` [Just Compliant, Just NotApplicable]
+isSettled row = maybe False (isSettledResult . complianceResult) (rowLatest row) && isNothing (rowLapsed row)
 
 
 data RetentionRow = RetentionRow {

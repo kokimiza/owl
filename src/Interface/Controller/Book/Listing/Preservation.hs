@@ -9,6 +9,7 @@ module Interface.Controller.Book.Listing.Preservation
 where
 
 import Data.Text (Text)
+import Data.Time.LocalTime (zonedTimeToUTC)
 import Data.Traversable (for)
 
 import Data.Text.Encoding qualified as TE
@@ -36,13 +37,14 @@ preservationStatus inquiry wanted name = do
         Just i ->
             concatMap
                 (presentPreservationDetail lang state)
-                [r | r <- preservationRows state, rowEvidence r == i]
+                [r | r <- preservationRows now state, rowEvidence r == i]
         Nothing ->
             presentPreservation
                 lang
                 state
-                [r | r <- electronicRows state, maybe True (`containsDay` rowTransactionDay r) range]
+                [r | r <- electronicRows now state, maybe True (`containsDay` rowTransactionDay r) range]
     where
+        now = zonedTimeToUTC (inquiryNow inquiry)
         lang = inquiryLanguage inquiry
         state = inquiryState inquiry
 

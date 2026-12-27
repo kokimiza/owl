@@ -93,7 +93,14 @@ queryBenchmarks Material {..} =
             )
         , bench
             "status (300 transactions)"
-            (whnf (length . show . statusView Nothing (fromGregorian 2027 12 31) . historyState) many)
+            ( whnf
+                ( length
+                    . show
+                    . statusView Nothing (fromGregorian 2027 12 31) (UTCTime (fromGregorian 2027 12 31) 0)
+                    . historyState
+                )
+                many
+            )
         , bench "open items (300 transactions)" (whnf (openItems (ledgerOf many)) (txsOf many))
         , bench
             "subaccount balances (300 transactions)"

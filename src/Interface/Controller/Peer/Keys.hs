@@ -10,6 +10,7 @@ where
 import Control.Exception (bracket)
 import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
+import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
 import System.IO (hGetEcho, hIsTerminalDevice, hSetEcho, stderr, stdin)
 
@@ -50,7 +51,7 @@ runRecovery lang keys peer root wanted = fmap (either id id) . runExceptT $ do
     checked <-
         withExceptT
             (\e -> Outcome (presentFailure lang plainLabels (NotSaved e)) 1)
-            (ExceptT (checkBook keys peer root))
+            (ExceptT (getCurrentTime >>= \now -> checkBook keys peer now root))
     let
         done = recoveredVerifiedText lang (checkedTxs checked) : maybe [] (const [passkeyResetText lang]) reset
     pure case recoveredKeysPending recovered of

@@ -18,7 +18,13 @@ import Application.Command.Error
 import Application.Command.Run
 import Application.Port.Compliance.ReassessCompliance
 import Application.Port.Resolve.Reference (displayEvidenceIn, resolveEvidence)
-import Domain.Book (BookCommand (..), BookState, bookEvidence, bookPreservation)
+import Domain.Book
+    ( BookCommand (..)
+    , BookState
+    , bookEvidence
+    , bookPreservation
+    , preservationContext
+    )
 
 import Domain.Preservation qualified as P
 import Domain.Preservation.Reassessment qualified as P
@@ -35,7 +41,18 @@ reassessCompliance env state (ReassessComplianceRequest wanted) = do
         maybe
             (Left NothingToRecord)
             Right
-            (nonEmpty (maybe (P.evidenceToReassess (bookEvidence state) (bookPreservation state)) pure one))
+            ( nonEmpty
+                ( maybe
+                    ( P.evidenceToReassess
+                        (preservationContext state)
+                        (envRecordedAt env)
+                        (bookEvidence state)
+                        (bookPreservation state)
+                    )
+                    pure
+                    one
+                )
+            )
     committed <- commitCommands env state (NE.zipWith assess (NE.iterate (+ 1) 1) targets)
     pure $
         respond committed $ \after ->

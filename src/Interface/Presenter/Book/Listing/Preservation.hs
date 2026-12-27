@@ -7,6 +7,7 @@ module Interface.Presenter.Book.Listing.Preservation
     )
 where
 
+import Data.Maybe (isJust)
 import Data.Text (Text)
 
 import Data.Text qualified as T
@@ -37,13 +38,15 @@ presentPreservation lang state rows =
           , profileText lang (rowProfile r)
           , maybe
                 (preservationText lang NotEvaluatedYet)
-                (complianceText lang . P.complianceResult)
+                (recorded r . complianceText lang . P.complianceResult)
                 (rowLatest r)
           , orNone lang (T.show . P.complianceEvaluatedAt) (rowLatest r)
           ]
         | r <- rows
         ]
         <> basisLines lang state (concat [P.complianceRules a | Just a <- map rowLatest rows])
+    where
+        recorded r text = if isJust (rowLapsed r) then preservationText lang (NoLongerHolds text) else text
 
 
 -- | 一つの証憑の状況と、要件ごとの所見。
@@ -53,6 +56,11 @@ presentPreservationDetail lang state row =
         <> case rowLatest row of
             Nothing -> []
             Just a -> preservationText lang RequirementsHeading : map finding (P.complianceFindings a)
+        <> case rowLapsed row of
+            Nothing -> []
+            Just current ->
+                preservationText lang (LapsedHeading (complianceText lang (P.evaluatedResult current)))
+                    : map finding (P.evaluatedFindings current)
     where
         finding = \case
             P.Satisfied r -> say lang (Pair (requirement r) (preservationText lang SatisfiedFinding))

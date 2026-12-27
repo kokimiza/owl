@@ -31,5 +31,6 @@ evaluate inputs range state =
         <> assetChecks range state
         <> changeChecks state
         <> reportChecks range state
+        <> [preservationCheck (checkedAt inputs) state]
         <> openItemChecks range state
         <> [officeCheck state, masterReferenceCheck state, subaccountCodeCheck state]

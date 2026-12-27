@@ -42,6 +42,10 @@ data PreservationText
     | RetentionExpired Text
     | RetentionNote
     | RequirementsHeading
+    | -- | 記録した評価の結果
+      NoLongerHolds Text
+    | -- | 今の前提で計算した結果
+      LapsedHeading Text
     | SatisfiedFinding
     | UnsatisfiedFinding
     | UndeterminedFinding
@@ -103,6 +107,8 @@ preservationText lang = \case
     RetentionExpired until' -> cellRetentionExpired locale until'
     RetentionNote -> cellRetentionNote locale
     RequirementsHeading -> cellRequirementsHeading locale
+    NoLongerHolds a -> cellNoLongerHolds locale a
+    LapsedHeading a -> cellLapsedHeading locale a
     SatisfiedFinding -> cellSatisfiedFinding locale
     UnsatisfiedFinding -> cellUnsatisfiedFinding locale
     UndeterminedFinding -> cellUndeterminedFinding locale

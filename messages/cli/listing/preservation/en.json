@@ -44,6 +44,18 @@
   "cellRetentionNote": {
     "text": "Records are not deleted automatically after the date; review the obligation before deleting."
   },
+  "cellNoLongerHolds": {
+    "text": "{result} (no longer holds)",
+    "$params": {
+      "result": "Text"
+    }
+  },
+  "cellLapsedHeading": {
+    "text": "Result under the current conditions: {result}",
+    "$params": {
+      "result": "Text"
+    }
+  },
   "cellRequirementsHeading": {
     "text": "Requirements"
   },
