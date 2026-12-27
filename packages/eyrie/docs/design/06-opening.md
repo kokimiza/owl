@@ -50,7 +50,7 @@ OWLの10万件（報告書3通）で、次が分かっている。設計はこ�
 
 写しを読む・書く・消すときの失敗は、開けない理由にしない。書けなければ`CopiesUnwritten`、端末の鍵の置き場を読めなければ`CopiesUnused`で知らせる。
 
-**深さ（FR-EYR-063）。** `openRecordTo`に渡す。`openedAt`で、実際の深さが分かる。
+**深さ（FR-EYR-063）。** `withRecord`に渡す。`openedAt`で、実際の深さが分かる。
 
 | 深さ | 3での違い |
 |---|---|
@@ -75,7 +75,7 @@ OWLの10万件（報告書3通）で、次が分かっている。設計はこ�
 `foldCommits`は、範囲を受け取り、コミットを正準順に一つずつ渡す。渡した後は持たない。
 
 ```haskell
-foldCommits :: Record … -> Range permission -> (a -> Judged … -> a) -> a -> IO (Either Misread a)
+foldCommits :: Record s … -> Range s permission -> (a -> Judged … -> a) -> a -> IO (Either Misread a)
 ```
 
 範囲は、どこまで（`upTo`）、どの祖先を除くか（`notIn`）、足跡で選ぶ条件（`picking`）で表す。選ばなかったコミットの本文は読まない。

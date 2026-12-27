@@ -19,7 +19,11 @@
 ## 1.2 モジュール
 
 ```
-Eyrie                    公開API
+api/
+  Eyrie                  公開API。下のうち、利用側に見せるものを選ぶ
+
+src/                     公開しない（副ライブラリ engine）
+Eyrie.Scope              記録を開いて使う範囲を囲む（7.2節）
 Eyrie.Application        利用側が渡すもの（7章）
 Eyrie.Interpret          本文を、利用側のイベントと足跡に読む
 Eyrie.Survey             すべてのファイルを読む

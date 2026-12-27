@@ -53,17 +53,21 @@ data Signer = Signer
 ## 7.2 開いた記録
 
 ```haskell
-openRecord   :: Application … -> Custody -> Store -> IO (Either OpenFailure (Done (Record …)))
-openRecordTo :: Depth -> Application … -> Custody -> Store -> IO (Either OpenFailure (Done (Record …)))
-createRecord :: Application … -> Custody -> Store -> RecordName -> Int -> Signer -> Draft
-             -> IO (Either (AppendFailure …) (Done (Record …)))
+withRecord        :: Depth -> Application … -> Custody -> Store
+                  -> (forall s. Done (Record s …) -> IO a) -> IO (Either OpenFailure a)
+withNewRecord     :: Application … -> Custody -> Store -> RecordName -> Int -> Signer -> Draft
+                  -> (forall s. Done (Record s …) -> IO a) -> IO (Either (AppendFailure …) a)
+withAdoptedRecord :: Application … -> Custody -> Store -> RecordName -> CommitId -> [ByteString]
+                  -> (forall s. Done (Imported s …) -> IO a) -> IO (Either AdoptFailure a)
 
 data Done a = Done { result :: a, warnings :: [Warning] }
 
-position   :: Record … -> Set CommitId                    -- 採用された先端
+position   :: Record s … -> Set (CommitRef s)             -- 採用された先端
+locate     :: Record s … -> CommitId -> Maybe (CommitRef s) -- この記録にあれば、参照にする
+refersTo   :: CommitRef s -> CommitId
 calculated :: Record … -> Evaluation …                    -- reading、judgements、adoptedHeads、safeKeys などで読む
 openedAt   :: Record … -> Depth                           -- 実際に確かめた深さ
-readEntry  :: Record … -> CommitId -> IO (Either Misread (Maybe (Entry event)))
+readEntry  :: Record s … -> CommitRef s -> IO (Either Misread (Maybe (Entry event)))
 troubles   :: Record … -> [Trouble]                       -- 使えないものと、その理由
 erasures   :: Record … -> Set ValueRef                    -- 効いている抹消の宣言
 notArrived :: Record … -> Set ValueRef                    -- 宣言がないのに、中身がない
@@ -72,7 +76,12 @@ readValue  :: Record … -> ValueRef -> IO (Either ReadFailure Found)   -- Prese
 
 `readValue`は、宣言があれば、ファイルにまだ値が残っていても`Erased`を返す。
 
-記録ごとに型を分け、別の記録の参照を渡せないようにすること（`withRecord`、FR-EYR-094）は、まだ作っていない（E7）。下の型の`s`は、その記録ごとの型である。
+**記録の取り違えは、型が断る（FR-EYR-094）。** `s`は、開くたびに違う型になる目印である。追記の根拠、裏書きの相手、解決で外すもの、読むコミット、範囲の端は`CommitRef s`で受け取るので、別の記録のものを渡すと型検査で止まる。`forall s`のため、記録も参照も、渡した関数の外へ持ち出せない。外へ返すのは、識別子や計算した結果にする。同じ記録を二度開いたときも、目印は別になる。
+
+- 識別子（`CommitId`）は、どの記録のものかを型に持たない。イベントの中に書き、ほかの端末とやり取りするためである。参照にするには、`locate`でこの記録にあることを確かめる。
+- 主体（`Principal`）と値の参照（`ValueRef`）には、目印を付けていない。どちらもイベントの中に現れる値だからである。別の記録のものを渡すと、型では止まらず、実行したときに`UnknownAuthor`や`NoSuchValue`などで断る。
+- 参照は、足した後の新しい値でも使える。先端でなくなっていれば、`append`は`NotAHead`を返す。
+- 目印のない開き方（`openRecord`など）は、パッケージの中だけにある。試験は、ディスクを差し替えて何度も開くので、それを使う。
 
 ```haskell
 data Reading s state violation
@@ -96,20 +105,19 @@ data Judgement s violation
 ## 7.3 変える操作
 
 ```haskell
-append        :: Record … -> CommitId -> Principal -> Signer -> Draft
+append        :: Record s … -> CommitRef s -> Principal -> Signer -> Draft
               -> IO (Either (AppendFailure …) (Done (Record …)))
 isPackDue     :: Record … -> Bool
 pack          :: Record … -> IO (Either StoreFailure (Done (Record …)))
 mergeHeads    :: Record … -> Principal -> IO (Either (AppendFailure …) (Done (Record …)))
-resolve       :: Record … -> Principal -> Signer -> Choice -> IO (Either (AppendFailure …) (Done (Record …)))
-endorse       :: Record … -> CommitId -> Principal -> Signer -> Draft -> IO (Either (AppendFailure …) (Done (Record …)))
+resolve       :: Record s … -> Principal -> Signer -> Choice s -> IO (Either (AppendFailure …) (Done (Record …)))
+endorse       :: Record s … -> CommitRef s -> Principal -> Signer -> Draft -> IO (Either (AppendFailure …) (Done (Record …)))
 importCommits :: Record … -> [ByteString] -> IO (Either ImportFailure (Done (Imported …)))
 greet         :: Record … -> Principal -> IO (Either ShareFailure Greeted)
 respond       :: Record … -> Int -> ByteString -> (ByteString -> IO ()) -> IO (Either ShareFailure ())
 receiveParcel :: Record … -> Principal -> (Attachment -> Bool) -> ByteString -> IO (Either ShareFailure (Done (Received …)))
 attest        :: Record … -> Principal -> Signer -> [ByteString] -> IO (Either AttestFailure ByteString)
 shed          :: Record … -> Principal -> Int -> IO (Either ShedFailure (Done (Record …)))
-adoptRecord   :: Application … -> Custody -> Store -> RecordName -> CommitId -> [ByteString] -> IO (Either AdoptFailure (Done (Imported …)))
 finishErasure :: Record … -> IO (Done (Record …))
 ```
 
@@ -134,16 +142,11 @@ finishErasure :: Record … -> IO (Done (Record …))
 
 ## 7.4 使う側から見た例
 
-E7までを作った後の形である。
-
 ```haskell
-withRecord ledger custody store Compared \record ->
-    case reading record of
-        Conflicted conflict -> showChoices conflict
-        Agreed at balance
-            | [head] <- positionHeads at ->
-                append record head now (Withdrawn 60 :| []) >>= either explain done
-            | otherwise -> mergeHeads record >>= …
+withRecord Compared ledger custody store \(Done record warnings) ->
+    case Set.toList (position record) of
+        [head] -> append record head now signer withdrawal >>= either explain done
+        _      -> mergeHeads record now >>= …
 ```
 
 試験用の応用は、口座の入出金だけの小さなものにする。登録・失効・消し込み・締めを持ち、OWLに頼らずに3章のすべてを試せるようにする。公開の条件である「OWL以外の、小さな応用」（要件定義書10.4節）を兼ねる。
