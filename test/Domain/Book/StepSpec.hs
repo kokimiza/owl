@@ -20,6 +20,7 @@ import Domain.Book.Step.Writers
 import Domain.Event
 import Domain.Management.Tags (Axis (..), AxisRequirement (..))
 import Domain.Redaction (RedactionEvent (..))
+import Domain.Shared.Actor (claimedActor)
 import Support.AppFixtures (bookCreated)
 import Support.Fixtures
 import Support.History
@@ -68,7 +69,10 @@ spec = describe "step" $ do
     let
         record ((skipped, judged), seen) (header, events) =
             (\(more, next) -> ((skipped <> more, next), Set.insert (txId header) seen))
-                <$> replay (Standpoint (txId header) (`Set.member` seen)) (toList events) judged
+                <$> replay
+                    (Standpoint (txId header) (`Set.member` seen) (claimedActor (txActor header)))
+                    (toList events)
+                    judged
 
     describe "the book OWL has today" $
         for_ [("every kind but closes", richHistory), ("closes", closingHistory)] \(what, history) ->

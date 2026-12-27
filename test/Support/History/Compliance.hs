@@ -4,6 +4,7 @@ module Support.History.Compliance
     )
 where
 
+import Control.Monad (void)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
@@ -14,10 +15,13 @@ import Data.Set qualified as Set
 
 import Application.Command.Actor.Manage (registerActor)
 import Application.Command.Compliance.RecordInspectionExport (recordInspectionExport)
+import Application.Command.Env (CommandEnv (..))
 import Application.Command.Error (AppError (..), requested)
+import Application.Command.Run (commitCommands)
 import Application.Port.Compliance.RecordInspectionExport (InspectionRequest (..))
 import Application.Port.Resolve.Error (resolved)
 import Application.Port.Resolve.Reference (resolveContract, resolveCounterparty, resolveEvidence)
+import Domain.Actor.Approval (ActorClaim (Registered))
 import Domain.Actor.Registry (ActorRole (Owner))
 import Domain.Book
     ( BookCommand
@@ -39,7 +43,7 @@ import Domain.Book
     )
 import Domain.LegalRule (LegalRule (..), LegalRuleCommand (..))
 import Domain.Period.FiscalYear (FiscalYearId (..))
-import Domain.Shared.Actor (declaredUser)
+import Domain.Shared.Actor (Actor (User), declaredUser)
 import Domain.Shared.DateRange (mkDateRange)
 import Domain.Shared.Money (Currency (JPY), Money (..))
 import Domain.Shared.Ref (EntityRef (..))
@@ -123,6 +127,11 @@ complianceSteps r supplier lease reissued = do
             )
     agentReason <- reasonOf "運用の見直し"
     human <- commit r "register actor" \e st -> registerActor e st "山田太郎" Owner
+    let
+        -- 承認・却下した人は、記録の主体と同じでなければならない
+        decidedByHuman label command =
+            void $ commit r label \e s ->
+                commitCommands e {envActor = User (Registered human)} s (WriteAgent command :| [])
     inBook r "register agent" \_ ->
         pure
             ( WriteAgent
@@ -144,9 +153,9 @@ complianceSteps r supplier lease reissued = do
                 )
                 :| []
             )
-    inBook r "approve agent draft" \_ ->
-        pure
-            (WriteAgent (AgentActor.ApproveAgentDraft (mkId 9102) human (fromGregorian 2027 3 2)) :| [])
+    decidedByHuman
+        "approve agent draft"
+        (AgentActor.ApproveAgentDraft (mkId 9102) human (fromGregorian 2027 3 2))
     inBook r "agent drafts again" \_ ->
         pure
             ( WriteAgent
@@ -159,8 +168,7 @@ complianceSteps r supplier lease reissued = do
                 )
                 :| []
             )
-    inBook r "reject agent draft" \_ ->
-        pure (WriteAgent (AgentActor.RejectAgentDraft (mkId 9103) human agentReason) :| [])
+    decidedByHuman "reject agent draft" (AgentActor.RejectAgentDraft (mkId 9103) human agentReason)
     inBook r "suspend agent" \_ ->
         pure (WriteAgent (AgentActor.SuspendAgent (mkId 9101) agentReason) :| [])
     inBook r "revoke agent" \_ ->

@@ -66,7 +66,7 @@ judgementBook = do
                 )
                 (judgedBook base)
             )
-    first show (Owl.step (Owl.Standpoint (sampleId 0) (const True)) events base)
+    first show (Owl.step (Owl.Standpoint (sampleId 0) (const True) Nothing) events base)
 
 
 -- | 同じ対象に当たりやすいよう、日付・金額・理由の選択肢を少なくする。仕訳と締めも混ぜる。

@@ -26,6 +26,7 @@ import Data.Set (Set)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
+import Domain.Actor.Registry (ActorId)
 import Domain.AgentActor (AgentEvent (..), AgentId)
 import Domain.Book.Context (Milestone (..))
 import Domain.Book.Step.Cell
@@ -55,6 +56,8 @@ data Standpoint c = Standpoint {
     self :: c
     , knows :: c -> Bool
     -- ^ その記録を、書いたときに知っていたか（祖先に持つか）
+    , speaker :: Maybe ActorId
+    -- ^ 記録の主体が、登録した利用者なら、その利用者
     }
 
 

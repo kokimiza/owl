@@ -26,6 +26,7 @@ import Data.Set (Set)
 
 import Data.Set qualified as Set
 
+import Domain.Actor.Registry (ActorId)
 import Domain.Book (BookCommand (..), BookError (..), decideReceived)
 import Domain.Book.Effect (closingEvent)
 import Domain.Book.State
@@ -46,6 +47,7 @@ import Domain.Book.Step.Writers
 import Domain.Event
 import Domain.Shared.Check (CheckResult)
 
+import Domain.AgentActor qualified as Agent
 import Domain.Book.Account qualified as Account
 import Domain.Book.Settings qualified as Settings
 import Domain.Clearing qualified as Clearing
@@ -94,6 +96,8 @@ data Refusal
       OverwritesUnknown Cell
     | -- | 締めた範囲に、締めた人が見ていない、承認の要る該当事項がある
       MissedByClosing [CheckResult]
+    | -- | 記録の主体でない利用者が決めた、と書いてある
+      DecidedByAnother ActorId
     | NotJudged DomainEvent
     deriving stock (Eq, Show)
 
@@ -168,6 +172,8 @@ judge at event following judged = case event of
             ContractEvent (Contract.SettlementAssigned i settlement) ->
                 traverse_ (Left . OverwritesUnknown) (findExceeding (knewCell known) i settlement book)
             _ -> Right ()
+        -- 書いた者が、ほかの人の名前で決めたことにしない
+        checkSpeaker human = unless (speaker at == Just human) (Left (DecidedByAnother human))
         checkOthers = case event of
             -- 転記した人が見ていない直しを、転記したことにしない
             JournalEvent (Journal.JournalPosted i _) ->
@@ -175,6 +181,8 @@ judge at event following judged = case event of
             ClearingEvent (Clearing.ClearingCancelled i _)
                 | Just c <- Clearing.findClearing i (bookClearing book) ->
                     unless (isKnownThroughout at c (judgedClearings judged)) (Left (OverwritesUnknown (ClearingCell i)))
+            AgentEvent (Agent.AgentDraftApproved _ human _) -> checkSpeaker human
+            AgentEvent (Agent.AgentDraftRejected _ human _) -> checkSpeaker human
             ClosingEvent closing | Just close <- closeIn closing -> case findUnseen book close of
                 [] -> Right ()
                 unseen -> Left (MissedByClosing unseen)

@@ -48,6 +48,15 @@ spec = describe "step for agents" $ do
             beside [stop] [draft 11] `shouldBe` Right Together
             fmap (length . findAllDrafts . bookAgents . judgedBook) (both [stop] [draft 11]) `shouldBe` Right 2
 
+    it "AG1 AG3 記録の主体でない利用者が決めたと書いた、承認・却下を断る" $
+        for_ [approve bob 2, reject bob why] \by -> do
+            b <- either (fail . show) pure base
+            let
+                record = (101, [1], decided b [by])
+            fmap (const ()) (putAs (Just alice) b record) `shouldBe` Left (DecidedByAnother bob)
+            fmap (const ()) (putAs Nothing b record) `shouldBe` Left (DecidedByAnother bob)
+            fmap (const ()) (putAs (Just bob) b record) `shouldBe` Right ()
+
     it "停止・失効と、並行した承認・却下は統合する" $
         for_ [suspend why, revoke why] \stop -> do
             beside [stop] [approve alice 2] `shouldBe` Right Together

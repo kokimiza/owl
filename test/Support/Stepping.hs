@@ -2,6 +2,7 @@
 module Support.Stepping
     ( Record
     , put
+    , putAs
     , Outcome (..)
     , outcomeIn
     , ordersOf
@@ -30,9 +31,11 @@ where
 import Control.Monad (foldM)
 import Data.Bifunctor (first)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (listToMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
+import Domain.Actor.Registry (ActorId)
 import Domain.Book
 import Domain.Book.Account (AccountId, Side (..), accountId, findAccount, findAccountByCode, parent)
 import Domain.Book.Step
@@ -46,6 +49,7 @@ import Infrastructure.Codec (parseStored, toStored)
 import Infrastructure.Codec.Redactable (replaceSlots)
 import Support.Fixtures
 
+import Domain.AgentActor qualified as Agent
 import Domain.Closing qualified as Closing
 import Domain.Decision qualified as Decision
 import Domain.Fact qualified as Fact
@@ -58,8 +62,18 @@ import Domain.Policy qualified as Policy
 type Record = (Int, [Int], [DomainEvent])
 
 
+-- | 決めた人の名前がある記録は、その人が書いたものとする。
 put :: Judged Int -> Record -> Either Refusal (Judged Int)
-put judged (n, known, events) = step (Standpoint n (`elem` known)) events judged
+put judged record@(_, _, events) = putAs (listToMaybe (foldMap humanIn events)) judged record
+    where
+        humanIn = \case
+            AgentEvent (Agent.AgentDraftApproved _ human _) -> [human]
+            AgentEvent (Agent.AgentDraftRejected _ human _) -> [human]
+            _ -> []
+
+
+putAs :: Maybe ActorId -> Judged Int -> Record -> Either Refusal (Judged Int)
+putAs who judged (n, known, events) = step (Standpoint n (`elem` known) who) events judged
 
 
 data Outcome = Together | Chosen | DependsOnOrder

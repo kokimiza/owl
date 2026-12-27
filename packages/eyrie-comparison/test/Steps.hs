@@ -96,11 +96,11 @@ newBook = do
             , under 3 6 "1102" True
             , under 2 7 "5001" True
             ]
-        put judged events = first show (Owl.step (Owl.Standpoint (sampleId 0) (const True)) events judged)
+        put judged events = first show (Owl.step (Owl.Standpoint (sampleId 0) (const True) Nothing) events judged)
 
 
 ruleOf :: Judged CommitId -> Rule Written (Judged CommitId) Refusal
-ruleOf start' = Rule start' \at written -> Owl.step (Owl.Standpoint (self at) (knows at)) (wrote written)
+ruleOf start' = Rule start' \at written -> Owl.step (Owl.Standpoint (self at) (knows at) Nothing) (wrote written)
 
 
 -- | 書き換えの控えを持たない規則。並べ替えの試験が、控えのない誤りを見つけることを確かめるために使う。
@@ -109,7 +109,11 @@ withoutWriters base = Rule (judgedBook base) \_ written state ->
     either
         (\case NotAllowed errors -> Left errors; _ -> Right state)
         (Right . judgedBook)
-        (Owl.step (Owl.Standpoint (sampleId 0) (const True)) (wrote written) base {judgedBook = state})
+        ( Owl.step
+            (Owl.Standpoint (sampleId 0) (const True) Nothing)
+            (wrote written)
+            base {judgedBook = state}
+        )
 
 
 {- | 根から枝分かれして広がる履歴。書く者は、親から見える状態で OWL が許す操作だけを書く。
@@ -156,7 +160,7 @@ refusedAlone commandsOf base = do
             bimap
                 (events,)
                 (,before' <> events)
-                (Owl.step (Owl.Standpoint name (const True)) events judged)
+                (Owl.step (Owl.Standpoint name (const True) Nothing) events judged)
 
 
 -- | 状態が許す最初の操作のイベント。
@@ -177,7 +181,7 @@ refusals base made = foldl' put (base, []) (Map.toAscList made)
             either
                 (const (state, name : refused))
                 (,refused)
-                (Owl.step (Owl.Standpoint name (`Set.member` ancestry made (parents w))) (wrote w) state)
+                (Owl.step (Owl.Standpoint name (`Set.member` ancestry made (parents w)) Nothing) (wrote w) state)
 
 
 ancestry :: Map CommitId Written -> Set CommitId -> Set CommitId
