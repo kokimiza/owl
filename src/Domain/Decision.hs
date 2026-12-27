@@ -33,6 +33,7 @@ module Domain.Decision
     , emptyDecisionState
     , findDecision
     , confirmedDecisionsForFact
+    , withoutSupersessions
     , allDecisions
     , allDecisionIds
     , StaleReason (..)

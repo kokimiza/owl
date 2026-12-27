@@ -37,6 +37,7 @@ module Domain.Policy
     , applicablePolicy
     , contentInForce
     , policyVersionsDuring
+    , policyHistory
     , PolicyCommand (..)
     , PolicyEvent (..)
     , PolicyError (..)

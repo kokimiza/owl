@@ -10,6 +10,7 @@ module Domain.Decision.State
     , allDecisions
     , allDecisionIds
     , confirmedDecisionsForFact
+    , withoutSupersessions
     , DecisionEvent (..)
     , applyEvent
     )
@@ -57,6 +58,18 @@ confirmedDecisionsForFact fact = Set.fromList . map decisionId . filter recogniz
                 && case decision.recordedStatus of
                     (Confirmed; Superseded {}) -> True
                     _ -> False
+
+
+{- | その判断が差し替えられていないものとして見た状態。
+
+並行した差し替えを知らない人が見た判断を、求め直すのに使う。
+-}
+withoutSupersessions :: (DecisionId -> Bool) -> DecisionState -> DecisionState
+withoutSupersessions unknown (DecisionState decisions) = DecisionState (Map.mapWithKey seen decisions)
+    where
+        seen i decision = case decision.recordedStatus of
+            Superseded _ _ | unknown i -> decision {recordedStatus = Confirmed}
+            _ -> decision
 
 
 data DecisionEvent

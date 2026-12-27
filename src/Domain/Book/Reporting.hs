@@ -2,7 +2,9 @@
 module Domain.Book.Reporting
     ( bookReportContext
     , finalizeBookReport
+    , finalizeReportOn
     , amendBookReport
+    , amendReportOn
     , readiness
     , checkBook
     )
@@ -25,6 +27,7 @@ import Domain.Shared.Validation (check, failure, ok, toEither)
 import Domain.Assessment qualified as A
 import Domain.Book.Readiness qualified as Readiness
 import Domain.Decision qualified as Decision
+import Domain.Ledger.Journal qualified as Journal
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Policy qualified as Policy
 import Domain.Reporting qualified as Report
@@ -44,17 +47,32 @@ finalizeBookReport
     -> BookState
     -> Either [BookError] Report.Finalization
 finalizeBookReport i specification edition state = do
-    snapshot <- bookReportContext policies state
+    base <- maybe (Left [MissingReportBase]) Right (bookHead state)
+    finalizeReportOn (bookLedger state) (bookPolicies state) base i specification edition state
+
+
+-- | 渡した仕訳帳・方針・基準の記録での、報告の確定。届いた記録を、書いた人が見た状態で計算し直すのにも使う。
+finalizeReportOn
+    :: Journal.LedgerState
+    -> Policy.PolicyState
+    -> Id 'KTx
+    -> Report.ReportId
+    -> Report.ReportSpec
+    -> Report.ReportEdition
+    -> BookState
+    -> Either [BookError] Report.Finalization
+finalizeReportOn ledger policies base i specification edition state =
     first
         (pure . BookReportError)
         (Report.finalizeEdition snapshot i specification edition (bookReports state))
     where
+        snapshot = Report.ReportContext (bookChart state) ledger (bookYears state) base (maybe [] during range)
         range = case Report.reportRange specification of
             Report.During covered -> Just covered
             Report.AsOfDay date -> do
                 start <- Period.findFirstDay (bookYears state)
                 mkDateRange start date
-        policies = maybe [] (\covered -> bookPoliciesDuring covered state) range
+        during covered = map Policy.versionRef (Policy.policyVersionsDuring covered policies)
 
 
 {- | 交付済みの報告版を修正した版の確定（6.17.8）。系譜が指す判断の前提を帳簿の状態で確かめ、判断の期間別影響額を渡す。
@@ -63,7 +81,18 @@ finalizeBookReport i specification edition state = do
 -}
 amendBookReport
     :: Report.ReportId -> Report.ReportEdition -> BookState -> Either [BookError] Report.Finalization
-amendBookReport i edition state = do
+amendBookReport i edition state = amendReportOn (bookDecisions state) (bookAssessments state) i edition state
+
+
+-- | 渡した判断と評価での、修正した版の確定。
+amendReportOn
+    :: Decision.DecisionState
+    -> A.AssessmentState
+    -> Report.ReportId
+    -> Report.ReportEdition
+    -> BookState
+    -> Either [BookError] Report.Finalization
+amendReportOn decisions judgements i edition state = do
     toEither prerequisites
     first (pure . BookReportError) (Report.amendReport context i edition (bookReports state))
     where
@@ -75,10 +104,10 @@ amendBookReport i edition state = do
         found =
             [ (d, decision)
             | d <- referenced
-            , Just decision <- [Decision.findDecision d (bookDecisions state)]
+            , Just decision <- [Decision.findDecision d decisions]
             , Decision.decisionStatus decision == Decision.Confirmed
             ]
-        judged = A.judgedPriorPeriodErrors (bookAssessments state)
+        judged = A.judgedPriorPeriodErrors judgements
         prerequisites =
             traverse_ (\d -> check (d `elem` map fst found) (AmendmentDecisionUnavailable d)) referenced
                 *> case lineage of

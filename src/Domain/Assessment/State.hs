@@ -5,6 +5,7 @@ module Domain.Assessment.State
     , findAssessment
     , allAssessments
     , AssessmentEvent (..)
+    , withoutSupersessions
     , isConfirmedError
     , staleMateriality
     , priorPeriodErrorsWithoutMateriality
@@ -42,6 +43,18 @@ findAssessment i (AssessmentState m) = Map.lookup i m
 
 allAssessments :: AssessmentState -> [Assessment]
 allAssessments (AssessmentState m) = Map.elems m
+
+
+{- | その評価が差し替えられていないものとして見た状態。
+
+並行した差し替えを知らない人が見た評価を、求め直すのに使う。
+-}
+withoutSupersessions :: (AssessmentId -> Bool) -> AssessmentState -> AssessmentState
+withoutSupersessions unknown (AssessmentState m) = AssessmentState (Map.mapWithKey seen m)
+    where
+        seen i a = case assessmentStatus a of
+            Superseded _ _ | unknown i -> withStatus Confirmed a
+            _ -> a
 
 
 data AssessmentEvent
@@ -117,4 +130,8 @@ applyEvent (AssessmentState m) event = AssessmentState $ case event of
     AssessmentWithdrawn i why -> status i (Withdrawn why)
     AssessmentSuperseded i replacement why -> status i (Superseded replacement why)
     where
-        status i s = Map.adjust (\(Assessment key c r refs a d p _) -> Assessment key c r refs a d p s) i m
+        status i s = Map.adjust (withStatus s) i m
+
+
+withStatus :: AssessmentStatus -> Assessment -> Assessment
+withStatus s (Assessment key c r refs a d p _) = Assessment key c r refs a d p s

@@ -12,6 +12,7 @@ module Domain.Policy.State
     , applicablePolicy
     , contentInForce
     , policyVersionsDuring
+    , policyHistory
     , PolicyEvent (..)
     , applyEvent
     )
@@ -19,6 +20,7 @@ where
 
 import Data.Data (Data)
 import Data.Foldable (find)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
@@ -83,6 +85,15 @@ policyVersionsDuring range (PolicyState versions) =
         <> [version | (date, version) <- Map.toList versions, date > start, containsDay range date]
     where
         start = rangeStart range
+
+
+{- | 今の状態と、版を採用する前の、それぞれの状態（新しい順）。版は適用開始日の順にしか採用できない。
+
+並行した採用を知らない人が見た方針を、求め直すのに使う。
+-}
+policyHistory :: PolicyState -> NonEmpty PolicyState
+policyHistory state@(PolicyState versions) =
+    state :| [PolicyState (fst (Map.split date versions)) | (date, _) <- Map.toDescList versions]
 
 
 newtype PolicyEvent = PolicyVersionAdopted PolicyVersion

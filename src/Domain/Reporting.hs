@@ -44,6 +44,7 @@ module Domain.Reporting
     , AmendContext (..)
     , amendReport
     , originalEdition
+    , amendedTarget
     , finalizedEdition
     , finalizeEdition
     , hasSameAmounts

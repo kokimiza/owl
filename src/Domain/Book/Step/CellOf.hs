@@ -38,6 +38,7 @@ import Domain.Policy (PolicyEvent (..))
 import Domain.Preservation (PreservationEvent (..))
 import Domain.ProductionProject (ProductionProjectEvent (..))
 import Domain.Reconciliation (ReconciliationEvent (..), justificationTarget, pairObservation)
+import Domain.Reporting (ReportEvent (..))
 import Domain.Royalty (RoyaltyEvent (..), estimatePeriod, reportPeriod)
 import Domain.Shared.Id (LineId (..))
 import Domain.Tax (TaxEvent (..))
@@ -198,6 +199,11 @@ cellOf = \case
         Just case returnAmends input of
             Just original -> ReturnAmendmentCell original
             Nothing -> InitialReturnCell (returnKindLabel input) (returnPeriod input)
+    ReportEvent event -> case event of
+        -- 交付は加えるだけで、書き換えない
+        ReportFinalized _ -> Nothing
+        ReportApproved i _ -> Just (ReportApprovalCell i)
+        ReportIssued _ _ -> Nothing
     ProductionProjectEvent event -> case event of
         ProductionProjectRegistered _ _ -> Nothing
         ProductionCostRecorded _ _ -> Nothing

@@ -203,9 +203,9 @@ spec = describe "step" $ do
     it "refuses a kind it cannot judge yet, instead of taking it unchecked" $ do
         recorded <- historyTxs <$> richHistory
         let
-            reports = [event | (_, events) <- recorded, event@(ReportEvent _) <- toList events]
-        for_ reports \event -> fmap judgedBook (put base (1, [], [event])) `shouldBe` Left (NotJudged event)
-        null reports `shouldBe` False
+            labels = [event | (_, events) <- recorded, event@(LabelEvent _) <- toList events]
+        for_ labels \event -> fmap judgedBook (put base (1, [], [event])) `shouldBe` Left (NotJudged event)
+        null labels `shouldBe` False
     where
         isCovered = \case
             ClearingEvent _ -> True
@@ -228,6 +228,7 @@ spec = describe "step" $ do
             LifecycleEvent _ -> True
             AgentEvent _ -> True
             StorageEvent _ -> True
+            ReportEvent _ -> True
             RedactionEvent (OriginalRedacted {}) -> True
             TaxEvent _ -> True
             LegalRuleEvent _ -> True

@@ -40,6 +40,7 @@ import Domain.Period.FiscalYear (FiscalYearId)
 import Domain.Preservation (ObligationId)
 import Domain.ProductionProject (ProductionProjectId)
 import Domain.Reconciliation (ReconciliationId)
+import Domain.Reporting (ReportId)
 import Domain.Royalty (RoyaltyPeriod)
 import Domain.Shared.Id (Id, Kind (..), LineId (..))
 import Domain.Tax (TaxAssessmentId)
@@ -158,6 +159,8 @@ data Cell
       InitialReturnCell Text TaxPeriodId
     | -- | 申告の修正・更正
       ReturnAmendmentCell TaxReturnId
+    | -- | 報告の承認
+      ReportApprovalCell ReportId
     | -- | 制作の完成・公開・中止。制作費は加えるだけで、書き換えない
       ProductionOutcomeCell ProductionProjectId
     | -- | 同じ契約・同じ期間の、最新の見積り

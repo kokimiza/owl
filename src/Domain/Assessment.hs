@@ -32,6 +32,7 @@ module Domain.Assessment
     , assessmentActor
     , assessmentDay
     , assessmentStandards
+    , withoutSupersessions
     , isConfirmedError
     , staleMateriality
     , priorPeriodErrorsWithoutMateriality

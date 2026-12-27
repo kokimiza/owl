@@ -36,6 +36,7 @@ import Domain.Book.Step.EqualClearings
 import Domain.Book.Step.Judgement
 import Domain.Book.Step.Management
 import Domain.Book.Step.Preservation
+import Domain.Book.Step.Report
 import Domain.Book.Step.Statement
 import Domain.Book.Step.Storage
 import Domain.Book.Step.Tax
@@ -318,6 +319,7 @@ redecided known event following book = case event of
     RoyaltyEvent royalty -> command (WriteRoyalty (Royalty.commandOf royalty))
     LifecycleEvent lifecycle -> command (WriteLifecycle (Lifecycle.commandOf lifecycle))
     AgentEvent agent -> Just (redecideAgent (knewAny known) agent)
+    ReportEvent report -> Just (redecideReport (knewCell known) report)
     StorageEvent storage -> Just (redecideStorage (knewAny known) storage)
     RedactionEvent (Redaction.OriginalRedacted evidence _ reason today _) ->
         Just (redecideOriginalRedaction (knewAny known) evidence reason today)
