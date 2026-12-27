@@ -23,6 +23,7 @@ test-suite eyrie-comparison-test
         Differences
         Lineages
         StepSpec
+        JudgementSteps
         LedgerSteps
         Steps
         Story

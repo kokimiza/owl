@@ -7,6 +7,7 @@ import Test.QuickCheck
 
 import Data.Map.Strict qualified as Map
 
+import JudgementSteps
 import LedgerSteps
 import Steps
 
@@ -46,6 +47,20 @@ spec = describe "OWL の判断を eyrie の規則にする" $ case newBook of
                                     "some record is refused for one written beside it"
                                 $ cover 5 (hasClose made) "some month is closed"
                                 $ cover 10 (hasClearing made) "something is cleared"
+                                $ [(firstOne d, secondOne d) | d <- found, bothPass d] === []
+        case judgementBook of
+            Left why -> it "makes a book with a fact" (expectationFailure why)
+            Right book ->
+                modifyMaxSuccess (const 10_000)
+                    $ it
+                        "FR-EYR-118 reaches the same state for decisions, assessments and policies, whenever both orders pass"
+                    $ checkCoverage
+                    $ forAll (histories judgementCommands book) \made ->
+                        forAllBlind (swapDefects (==) (ruleOf book) (withParents made)) \found ->
+                            cover 10 (not (null (snd (refusals book made)))) "some record is refused for one written beside it"
+                                $ cover 30 (hasConfirmed made) "some decision is confirmed"
+                                $ cover 30 (hasPolicy made) "some policy is adopted"
+                                $ cover 30 (hasAssessment made) "something is assessed"
                                 $ [(firstOne d, secondOne d) | d <- found, bothPass d] === []
     where
         one name state = pure <$> commands name state
