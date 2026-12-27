@@ -25,7 +25,7 @@ data EstimateVersion = EstimateVersion
 
 data DepreciationConditions = DepreciationConditions   -- FR-AST-007
   { cost :: Money, depreciable :: Money, usefulLifeMonths :: Int, residual :: Money
-  , method :: StraightLine, startOn :: Day, policy :: PolicyRef }
+  , method :: StraightLine, startOn :: Day }
 ```
 
 仕訳明細は任意で `resource :: Maybe (Id 'KResource)` を持ち、資産科目・累計額科目への明細と資源を結び付ける（6.8.1）。
@@ -33,12 +33,15 @@ data DepreciationConditions = DepreciationConditions   -- FR-AST-007
 ## 6.15.2. 計算
 
 ```haskell
-schedule :: RoundingMode -> AssetValuation -> [ScheduledCharge]   -- 償却予定。保存しない
-data ScheduledCharge = ScheduledCharge { period :: PeriodId, amount :: Money, calc :: Calculation }
+schedule :: PolicyState -> LedgerState -> EconomicResource -> AssetValuation -> [ScheduledCharge]   -- 償却予定。保存しない
+data ScheduledCharge = ScheduledCharge { month :: Day, amount :: Money, after :: Money, calc :: Maybe Calculation }
 carryingAmount :: Id 'KResource -> AsOf -> BookState -> CarryingAmount   -- 取得・償却累計・その他の内訳
 ```
 
-- 定額法：使用可能日の属する月から月割で計上する。各月の額は「（償却対象額 − 計上済み額）/ 残存月数」を方針の端数処理で丸め、最終月で丸め差を吸収する。各月の計算過程を `Calculation` として残す（FR-AST-008, FR-TRC-014）。
+- 定額法：使用可能日の属する月から月割で計上する。各月の額は「（償却対象額 − 計上済み額）/ 残存月数」を、**償却する日に適用される方針**の端数処理で丸め、最終月で丸め差を吸収する。各月の計算過程を `Calculation` として残す（FR-AST-008, FR-TRC-014）。
+- **見積りが決めるのは耐用年数と残存価額だけ**で、端数処理は見積りの仮定ではない。見積りの版は、方針の版も端数処理も持たない。各月の償却はその日に行う判断なので、判断に記録する方針の版と、計算に使う端数処理は必ず一致する。方針を変えれば、見積りを改めなくても、適用開始日以後の償却から新しい端数処理になる。
+- 転記済みの償却は、さかのぼる方針を採用しても変えない。予定は、転記済みの月には転記した額を使い（計算過程は転記の判断にあるので示さない）、残りの月だけを計算し直す。端数処理が途中で変わっても、合計は償却対象額と一致する（AS4）。まだ償却していない月の予定は、月末の日に適用される方針で計算する。
+- 契約で決めた端数処理は、これと分ける。返済の予定と期間配分（6.34）の端数処理は相手との約束であり、契約の条件として持ち、方針の変更では変わらない。変えるのは、契約の条件の変更だけである。
 - 償却予定（`schedule` の結果）と確定償却（転記済み仕訳）を区別して表示する（FR-AST-009）。
 - 帳簿価額の内訳は、資源に結び付いた確定明細から導出する（FR-AST-010）。
 
@@ -76,3 +79,4 @@ carryingAmount :: Id 'KResource -> AsOf -> BookState -> CarryingAmount   -- 取�
 - 同じ期間の `RunDepreciation` の再実行で仕訳が増えない（AS3, AC-061）。
 - 見積り変更後、過去の償却仕訳が不変で、以後の予定だけが変わる（AS5）。
 - 処分後の償却が行われない（AS6）。
+- 方針の適用開始日の当日・翌日の償却が、それぞれ新しい端数処理・前の端数処理になり、記録した方針の版と一致する。さかのぼる方針を採用しても、転記済みの額と合計が変わらない（FR-AST-008, FR-POL-004）。
