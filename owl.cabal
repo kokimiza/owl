@@ -1462,6 +1462,7 @@ library
         Domain.Book.Readiness.Input
         Domain.Book.Readiness.Integrity
         Domain.Book.Readiness.Master
+        Domain.Book.Readiness.Recurring
         Domain.Book.Readiness.Workflow
         Domain.Book.Readiness.Balance
         Paths_owl
@@ -1858,6 +1859,7 @@ test-suite owl-test
         Domain.Book.ClosedAssignmentSpec
         Domain.Book.LookAlikeCounterpartySpec
         Domain.Book.OverlappingStatementSpec
+        Domain.Book.StoppedRecurringSpec
         Domain.Book.UnassignedLineSpec
         Domain.Ledger.DuplicationSpec
         Domain.Book.TransactionSpec

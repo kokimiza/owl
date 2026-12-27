@@ -41,6 +41,7 @@ module Domain.Management
     , plannedAmountOn
     , occurrenceEntries
     , unprocessedOccurrences
+    , isAfterStop
     , DueDrafts (..)
     , dueOccurrences
     , dueReversals

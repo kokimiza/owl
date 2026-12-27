@@ -3,6 +3,7 @@ module Domain.Management.RecurrenceService
     ( draftRecurrence
     , occurrenceEntries
     , unprocessedOccurrences
+    , isAfterStop
     , recurrencePostingKey
     )
 where
@@ -86,6 +87,17 @@ unprocessedOccurrences today state ledger =
         ]
     where
         entries = occurrenceEntries ledger
+
+
+{- | 定期取引を止めた日か、その後の回か（MG10）。
+
+記帳した後に止めても、並行して止めても、確定した仕訳は変えない。日割りや解約月の分として正しいこともあるので、
+取り消すかどうかは人が決める。
+-}
+isAfterStop :: ManagementState -> Occurrence -> Bool
+isAfterStop state occurrence = case recurringStatus <$> findRecurring (occurrenceRecurring occurrence) state of
+    Just (RecurringInactive from _) -> from <= occurrenceDay occurrence
+    _ -> False
 
 
 -- | 発生回の転記キー（J7：同じ発生回の確定は高々一つ）。
