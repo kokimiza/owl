@@ -1,5 +1,8 @@
 module StepSpec (spec) where
 
+import Data.Foldable (for_)
+import Domain.Book (applyEvent)
+import Domain.Book.Step (Judged (..))
 import Eyrie.Testing.Order
 import Infrastructure.RuleData (loadRuleSet)
 import System.Directory (doesDirectoryExist)
@@ -9,6 +12,7 @@ import Test.QuickCheck
 
 import Data.Map.Strict qualified as Map
 
+import AgreementSteps
 import AssetSteps
 import EvidenceSteps
 import JudgementSteps
@@ -16,6 +20,7 @@ import LedgerSteps
 import ManagementSteps
 import StatementSteps
 import Steps
+import TaxSteps
 
 
 spec :: Spec
@@ -129,6 +134,44 @@ spec = describe "OWL の判断を eyrie の規則にする" $ case newBook of
                                     (hasReassignment made && hasReversal made)
                                     "an entry is reversed and a line of it reassigned"
                                 $ [(firstOne d, secondOne d) | d <- found, bothPass d] === []
+        jp <- runIO bundled
+        case agreementBook jp of
+            Left why -> it "makes a book with contracts and taxes" (expectationFailure why)
+            Right (book, agreementCommands) ->
+                modifyMaxSuccess (const 10_000)
+                    $ it
+                        "FR-EYR-118 reaches the same state for contracts, repayments and taxes, whenever both orders pass"
+                    $ checkCoverage
+                    $ forAll (histories agreementCommands book) \made ->
+                        forAllBlind (swapDefects (==) (ruleOf book) (withParents made)) \found ->
+                            cover 10 (not (null (snd (refusals book made)))) "some record is refused for one written beside it"
+                                $ cover 20 (hasPayment made) "some payment is matched"
+                                $ cover 10 (hasTermsChange made) "the terms of a loan are changed"
+                                $ cover 5 (hasPayment made && hasTermsChange made) "a payment and a change of the terms"
+                                $ cover 5 (hasAccrual made) "some interest is accrued"
+                                $ cover 20 (hasTaxAssessment made) "some tax is assessed"
+                                $ cover 20 (hasProfileChange made) "the attributes of the taxpayer are changed"
+                                $ [(firstOne d, secondOne d) | d <- found, bothPass d] === []
+        describe "a device that knows every record is never refused what OWL lets it write" $
+            for_
+                ( [("settings", Right (base, one)), ("ledger", (,ledgerCommands) <$> ledgerBook)]
+                    <> [ ("decisions", (,judgementCommands) <$> judgementBook)
+                       , ("evidence", (,evidenceCommands) <$> evidenceBook jp)
+                       , ("statements", (,statementCommands) <$> statementBook)
+                       , ("assets", (,assetCommands) <$> assetBook)
+                       , ("management", (,managementCommands) <$> managementBook)
+                       , ("contracts and taxes", agreementBook jp)
+                       ]
+                )
+                \(what, made) -> case made of
+                    Left why -> it ("makes the book of " <> what) (expectationFailure why)
+                    Right (book, commandsOf) ->
+                        modifyMaxSuccess (const 2_000) $
+                            it what $
+                                forAll (refusedAlone commandsOf book) \case
+                                    Left refused -> counterexample (show refused) False
+                                    Right (reached, events) ->
+                                        judgedBook reached === foldl' applyEvent (judgedBook book) events
     where
         -- パッケージのフォルダからも、リポジトリの根からも動かす
         bundled = do

@@ -21,6 +21,7 @@ test-suite eyrie-comparison-test
     other-modules:
         Books
         Differences
+        AgreementSteps
         AssetSteps
         EvidenceSteps
         StatementSteps
@@ -30,6 +31,7 @@ test-suite eyrie-comparison-test
         LedgerSteps
         ManagementSteps
         Steps
+        TaxSteps
         Story
         Telling
     build-depends:

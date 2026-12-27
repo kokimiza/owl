@@ -6,6 +6,7 @@ module Steps
     ( Written (..)
     , newBook
     , histories
+    , refusedAlone
     , commands
     , fresh
     , numbered
@@ -21,7 +22,7 @@ module Steps
 where
 
 import Control.Monad (foldM)
-import Data.Bifunctor (first)
+import Data.Bifunctor (bimap, first)
 import Data.Either (rights)
 import Data.Foldable (toList)
 import Data.Map.Strict (Map)
@@ -129,15 +130,42 @@ histories commandsOf base = do
                 Nothing -> pure (Set.take 1 above, fromMaybe base (stateAbove made (Set.take 1 above)))
             written <- firstAllowed (judgedBook state) (commandsOf name (judgedBook state))
             pure (maybe made (\events -> Map.insert name (Written parents' events) made) written)
-        firstAllowed state gen =
-            listToMaybe . filter (not . null) . rights . map (decideAll state) <$> vectorOf 20 gen
-        decideAll state = fmap snd . foldM next (state, [])
-        next (state, events) command = do
-            more <- decide command state
-            pure (foldl' applyEvent state more, events <> more)
         stateAbove made above = case refusals base (Map.restrictKeys made (ancestry made above)) of
             (state, []) -> Just state
             _ -> Nothing
+
+
+{- | 一台で順に書いた記録と、当て終えた状態。断られたら、その記録と理由。
+
+書いた者がすべてを知っているので、OWL が許した操作を断ってはならない。
+-}
+refusedAlone
+    :: (CommitId -> BookState -> Gen [BookCommand])
+    -> Judged CommitId
+    -> Gen (Either ([DomainEvent], Refusal) (Judged CommitId, [DomainEvent]))
+refusedAlone commandsOf base = do
+    count <- chooseInt (3, 8)
+    foldM grow (Right (base, [])) (map sampleId [1 .. count])
+    where
+        grow (Left refused) _ = pure (Left refused)
+        grow (Right (judged, before')) name =
+            maybe (Right (judged, before')) (apply judged before' name)
+                <$> firstAllowed (judgedBook judged) (commandsOf name (judgedBook judged))
+        apply judged before' name events =
+            bimap
+                (events,)
+                (,before' <> events)
+                (Owl.step (Owl.Standpoint name (const True)) events judged)
+
+
+-- | 状態が許す最初の操作のイベント。
+firstAllowed :: BookState -> Gen [BookCommand] -> Gen (Maybe [DomainEvent])
+firstAllowed state gen = listToMaybe . filter (not . null) . rights . map (decideAll state) <$> vectorOf 20 gen
+    where
+        decideAll from = fmap snd . foldM next (from, [])
+        next (reached, events) command = do
+            more <- decide command reached
+            pure (foldl' applyEvent reached more, events <> more)
 
 
 -- | 番号の順に当てた状態と、断られた記録。
