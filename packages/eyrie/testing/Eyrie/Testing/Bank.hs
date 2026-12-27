@@ -89,7 +89,7 @@ bank = Rules {mayControl = permitted, chosen = Map.empty, rule = bankRule}
                 Entrust _ _ -> True
 
 
-bankRule :: Rule [Event] Balances Problem
+bankRule :: Rule Permission [Event] Balances Problem
 bankRule =
     Rule
         (Balances Map.empty Map.empty Map.empty Set.empty Map.empty)

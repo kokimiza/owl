@@ -27,6 +27,7 @@ import Data.IntSet qualified as IntSet
 
 import Eyrie.Commit
 import Eyrie.History
+import Eyrie.Judge.Authority
 import Eyrie.Judge.Join
 import Eyrie.Judge.Judgement
 
@@ -45,11 +46,12 @@ noVerdicts = Verdicts IntMap.empty IntMap.empty
 
 -- | 規則と、イベントの読み方。
 data Source permission commit state violation m = Source {
-    sourceRule :: Rule commit state violation
+    sourceRule :: Rule permission commit state violation
     , fetch :: CommitId -> m commit
     , source :: History permission
     , contests :: Map Principal IntSet
     -- ^ 一度だけ使える主体の、二つ以上ある使用
+    , standings :: Standing permission
     }
 
 
@@ -62,7 +64,7 @@ type Reached state = StateT (IntMap state)
 合わせた状態は、この計算の間だけ覚える。覚えないと、交差して重なった統合では、手間が段数に対して倍々に増える。
 -}
 stateAt
-    :: Monad m
+    :: (Monad m, Ord permission)
     => Source permission commit state violation m
     -> Verdicts permission violation
     -> Number
@@ -87,7 +89,7 @@ stateAt from known n = gets (IntMap.lookup n) >>= maybe computed (pure . Just)
 
 -- | 採用されたコミットのイベントだけを当てる。
 stepOver
-    :: Monad m
+    :: (Monad m, Ord permission)
     => Source permission commit state violation m
     -> Verdicts permission violation
     -> state
@@ -96,7 +98,7 @@ stepOver
 stepOver from known s n = case (IntMap.lookup n (verdicts known), idOf (source from) n) of
     (Just Adopted, Just i) | any hasEvents (lineageAt (source from) n) -> do
         commit <- lift (fetch from i)
-        pure (step (sourceRule from) (standpointOf (source from) n i) commit s)
+        pure (step (sourceRule from) (standpointOf from n i) commit s)
     _ -> pure (Right s)
     where
         hasEvents = \case
@@ -106,12 +108,21 @@ stepOver from known s n = case (IntMap.lookup n (verdicts known), idOf (source f
             Resolution {} -> False
 
 
-standpointOf :: History permission -> Number -> CommitId -> Standpoint
-standpointOf history n i = Standpoint i (\other -> any (\o -> o /= n && isWithin history o n) (numberOf history other))
+standpointOf
+    :: Ord permission
+    => Source permission commit state violation m -> Number -> CommitId -> Standpoint permission
+standpointOf from n i =
+    Standpoint {
+        self = i
+        , knows = \other -> any (\o -> o /= n && isWithin h o n) (numberOf h other)
+        , authority = foldMap (authorityAt (standings from)) (parentNumbers h n)
+        }
+    where
+        h = source from
 
 
 joinedAt
-    :: Monad m
+    :: (Monad m, Ord permission)
     => Source permission commit state violation m
     -> Verdicts permission violation
     -> IntSet

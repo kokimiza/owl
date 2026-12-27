@@ -1,6 +1,8 @@
 module JudgeSpec (spec) where
 
+import Data.Functor.Identity (runIdentity)
 import Data.List (sort)
+import Data.Maybe (fromMaybe)
 import Test.Hspec
 import Test.QuickCheck
 
@@ -57,6 +59,26 @@ spec = describe "EI-3 採否と状態" do
                             -- 競合の材料も、並びまで同じでなければならない
                             (judgements other, adoptedHeads other, reading other)
                                 === (judgements one, adoptedHeads one, reading one)
+    it
+        "FR-EYR-113 gives the rule the authority at the parents, even of a branch that a resolution dropped"
+        $ checkCoverage
+        $ withNumTests 1000
+        $ forAllShrink histories smaller \s ->
+            let
+                noting = Rule Map.empty \at _ seen -> Right (Map.insert (self at) (authority at) seen)
+                rules = bank {rule = noting} :: Rules Permission [Event] (Map.Map CommitId (Authority Permission)) ()
+                fetch = reads' (bodiesOf (root s : later s))
+                started = either (error . show) id (runIdentity (evaluate rules fetch (footprint (root s))))
+                e = evaluation (runIdentity (advance rules fetch (map footprint (later s)) started))
+                parentsIn = Map.fromList [(identity f, parentsOf (lineage f)) | f <- map footprint (root s : later s)]
+                expected i = foldMap (foldMap (fromMaybe mempty . authorityOf e)) (Map.lookup i parentsIn)
+                noted = case reading e of
+                    Agreed _ seen -> seen
+                    Conflicted c -> Map.unions (branches c)
+            in
+                cover 5 (not (Set.null (setAside e))) "dropped by a resolution"
+                    $ cover 60 (Map.size noted > 2) "several commits"
+                    $ noted === Map.mapWithKey (\i _ -> expected i) noted
     it "FR-EYR-055 reports exactly the judgements that a batch changed" $
         checkCoverage $
             forAllShrink histories smaller \s ->

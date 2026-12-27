@@ -32,7 +32,7 @@ spec = describe "OWL の判断を eyrie の規則にする" $ case newBook of
             it "FR-EYR-118 reaches the same state in either order, whenever both orders pass" $
                 checkCoverage $
                     forAll (histories one base) \made ->
-                        forAllBlind (swapDefects (==) (ruleOf base) (withParents made)) \found ->
+                        forAllBlind (swapDefects (==) mempty (ruleOf base) (withParents made)) \found ->
                             cover 50 (hasConcurrent made) "some records do not know each other"
                                 $ cover 20 (not (null (snd (refusals base made)))) "some record is refused for one written beside it"
                                 $ tabulate "records" [show (Map.size made)]
@@ -40,7 +40,7 @@ spec = describe "OWL の判断を eyrie の規則にする" $ case newBook of
         it "FR-EYR-118 finds the changes that would be lost if the writers were not kept" $
             expectFailure $
                 forAll (histories one base) \made ->
-                    forAllBlind (swapDefects (==) (withoutWriters base) (withParents made)) \found ->
+                    forAllBlind (swapDefects (==) mempty (withoutWriters base) (withParents made)) \found ->
                         [(firstOne d, secondOne d) | d <- found, bothPass d] === []
         case ledgerBook of
             Left why -> it "makes a book with a debt and its payment" (expectationFailure why)
@@ -50,7 +50,7 @@ spec = describe "OWL の判断を eyrie の規則にする" $ case newBook of
                         "FR-EYR-118 reaches the same state for entries, clearings and closings, whenever both orders pass"
                     $ checkCoverage
                     $ forAll (histories ledgerCommands ledger) \made ->
-                        forAllBlind (swapDefects (==) (ruleOf ledger) (withParents made)) \found ->
+                        forAllBlind (swapDefects (==) mempty (ruleOf ledger) (withParents made)) \found ->
                             cover 50 (hasConcurrent made) "some records do not know each other"
                                 $ cover
                                     10
@@ -67,7 +67,7 @@ spec = describe "OWL の判断を eyrie の規則にする" $ case newBook of
                         "FR-EYR-118 reaches the same state for decisions, assessments and policies, whenever both orders pass"
                     $ checkCoverage
                     $ forAll (histories judgementCommands book) \made ->
-                        forAllBlind (swapDefects (==) (ruleOf book) (withParents made)) \found ->
+                        forAllBlind (swapDefects (==) mempty (ruleOf book) (withParents made)) \found ->
                             cover 10 (not (null (snd (refusals book made)))) "some record is refused for one written beside it"
                                 $ cover 30 (hasConfirmed made) "some decision is confirmed"
                                 $ cover 30 (hasPolicy made) "some policy is adopted"
@@ -82,7 +82,7 @@ spec = describe "OWL の判断を eyrie の規則にする" $ case newBook of
                         "FR-EYR-118 reaches the same state for facts, evidence and its preservation, whenever both orders pass"
                     $ checkCoverage
                     $ forAll (histories evidenceCommands book) \made ->
-                        forAllBlind (swapDefects (==) (ruleOf book) (withParents made)) \found ->
+                        forAllBlind (swapDefects (==) mempty (ruleOf book) (withParents made)) \found ->
                             cover 10 (not (null (snd (refusals book made)))) "some record is refused for one written beside it"
                                 $ cover 30 (hasFact made) "some fact is written"
                                 $ cover 30 (hasEvidence made) "some evidence is written"
@@ -96,7 +96,7 @@ spec = describe "OWL の判断を eyrie の規則にする" $ case newBook of
                         "FR-EYR-118 reaches the same state for statements and reconciliations, whenever both orders pass"
                     $ checkCoverage
                     $ forAll (histories statementCommands book) \made ->
-                        forAllBlind (swapDefects (==) (ruleOf book) (withParents made)) \found ->
+                        forAllBlind (swapDefects (==) mempty (ruleOf book) (withParents made)) \found ->
                             cover 10 (not (null (snd (refusals book made)))) "some record is refused for one written beside it"
                                 $ cover 30 (hasImport made) "some statement is imported"
                                 $ cover 5 (hasOverlap made) "one movement is imported twice, unknown to each other"
@@ -110,7 +110,7 @@ spec = describe "OWL の判断を eyrie の規則にする" $ case newBook of
                     it "FR-EYR-118 reaches the same state for fixed assets, whenever both orders pass" $
                         checkCoverage $
                             forAll (histories assetCommands book) \made ->
-                                forAllBlind (swapDefects (==) (ruleOf book) (withParents made)) \found ->
+                                forAllBlind (swapDefects (==) mempty (ruleOf book) (withParents made)) \found ->
                                     cover 10 (not (null (snd (refusals book made)))) "some record is refused for one written beside it"
                                         $ cover 40 (hasDepreciation made) "some month is depreciated"
                                         $ cover 5 (hasRevision made) "some estimate is revised"
@@ -124,7 +124,7 @@ spec = describe "OWL の判断を eyrie の規則にする" $ case newBook of
                         "FR-EYR-118 reaches the same state for masters and management accounting, whenever both orders pass"
                     $ checkCoverage
                     $ forAll (histories managementCommands book) \made ->
-                        forAllBlind (swapDefects (==) (ruleOf book) (withParents made)) \found ->
+                        forAllBlind (swapDefects (==) mempty (ruleOf book) (withParents made)) \found ->
                             cover 10 (not (null (snd (refusals book made)))) "some record is refused for one written beside it"
                                 $ cover 30 (hasOccurrence made) "some occurrence is drafted"
                                 $ cover 10 (hasTakedown made) "some reversal is drafted"
@@ -143,7 +143,7 @@ spec = describe "OWL の判断を eyrie の規則にする" $ case newBook of
                         "FR-EYR-118 reaches the same state for contracts, repayments and taxes, whenever both orders pass"
                     $ checkCoverage
                     $ forAll (histories agreementCommands book) \made ->
-                        forAllBlind (swapDefects (==) (ruleOf book) (withParents made)) \found ->
+                        forAllBlind (swapDefects (==) mempty (ruleOf book) (withParents made)) \found ->
                             cover 10 (not (null (snd (refusals book made)))) "some record is refused for one written beside it"
                                 $ cover 20 (hasPayment made) "some payment is matched"
                                 $ cover 10 (hasTermsChange made) "the terms of a loan are changed"

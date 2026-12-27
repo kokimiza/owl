@@ -27,14 +27,17 @@ data Swapped state violation = Swapped {
 
 {- | 親子関係を守ったランダムな並べ方を一つ作って順に当て、その途中のすべての状態で、並行する二つを入れ替えて比べる。
 
+規則が権限の状態を見るなら、コミットごとの、書いた時点のものを渡す。
+
 比べるのは、その状態に対してどちらも単独で正しい組だけである。両方の順で落ちるか、両方の順で通って同じ状態になればよい。
 -}
 swapDefects
     :: (state -> state -> Bool)
-    -> Rule commit state violation
+    -> (CommitId -> Authority permission)
+    -> Rule permission commit state violation
     -> Map CommitId (Set CommitId, commit)
     -> Gen [Swapped state violation]
-swapDefects same (Rule initial apply) commits = do
+swapDefects same authorityOf' (Rule initial apply) commits = do
     priorities <- vectorOf (Map.size commits) (chooseInt (0, 1_000_000))
     let
         rank = Map.fromList (zip (Map.keys commits) priorities)
@@ -48,7 +51,7 @@ swapDefects same (Rule initial apply) commits = do
         at key state =
             maybe
                 (Right state)
-                (\(_, commit) -> apply (Standpoint key (`Set.member` above key)) commit state)
+                (\(_, commit) -> apply (Standpoint key (`Set.member` above key) (authorityOf' key)) commit state)
                 (Map.lookup key commits)
         ancestry = Map.map (\(ps, _) -> Set.union ps (foldMap above ps)) commits
         above key = Map.findWithDefault Set.empty key ancestry

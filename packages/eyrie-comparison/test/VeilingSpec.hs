@@ -45,7 +45,7 @@ spec = describe "抹消できる値の中身を見ない規則" do
                             forAllBlind (histories commandsOf book) \plain ->
                                 case Map.traverseWithKey veiled plain of
                                     Left why -> counterexample why False
-                                    Right hidden -> forAllBlind (swapDefects (==) (ruleOf book) (withParents hidden)) \found ->
+                                    Right hidden -> forAllBlind (swapDefects (==) mempty (ruleOf book) (withParents hidden)) \found ->
                                         cover 50 (hasConcurrent hidden) "some records do not know each other" $
                                             [(firstOne d, secondOne d) | d <- found, bothPass d] === []
                 modifyMaxSuccess (const 2_000) $

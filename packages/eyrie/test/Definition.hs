@@ -275,7 +275,7 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
                     either
                         (\v -> (Wrong v, Just st))
                         (\st' -> (In, Just st'))
-                        (step bankRule (Standpoint i (`Set.member` before i)) (eventsOf i) st)
+                        (step bankRule (Standpoint i (`Set.member` before i) mempty) (eventsOf i) st)
         eventsOf i = foldMap events (Map.lookup i commits)
         wellPlaced i drops =
             Set.isSubsetOf drops (before i)
@@ -317,7 +317,7 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
                             either
                                 (const (Left ()))
                                 Right
-                                (step bankRule (Standpoint i (`Set.member` before i)) (eventsOf i) st)
+                                (step bankRule (Standpoint i (`Set.member` before i) mempty) (eventsOf i) st)
                         else Right st
         isBusiness i = case line i of
             Root _ _ -> True

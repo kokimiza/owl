@@ -16,7 +16,7 @@ import Data.Set (Set)
 
 import Eyrie.Commit
 import Eyrie.History (Divergence)
-import Eyrie.Judge.Authority (Refusal)
+import Eyrie.Judge.Authority (Authority, Refusal)
 
 
 {- | 第 3 層で使う、利用側の規則。純粋で、すべての入力に値を返すこと（FR-EYR-065）。
@@ -27,17 +27,21 @@ import Eyrie.Judge.Authority (Refusal)
 @step@ には、コミットを書いた者の立場も渡す。値を書き換える操作は、入れ替えるとどちらの順でも通り、後の値が残る。書き換えた
 コミットを状態に控え、それを知らずに書いたコミットを断れば、並行する書き換えは競合になる。
 -}
-data Rule commit state violation = Rule {
+data Rule permission commit state violation = Rule {
     start :: state
-    , step :: Standpoint -> commit -> state -> Either violation state
+    , step :: Standpoint permission -> commit -> state -> Either violation state
     }
 
 
 -- | コミットを書いた者の立場。
-data Standpoint = Standpoint {
+data Standpoint permission = Standpoint {
     self :: CommitId
     , knows :: CommitId -> Bool
     -- ^ そのコミットを祖先に持つか。祖先だけで決まるので、どの端末でも、いつ計算しても同じになる
+    , authority :: Authority permission
+    {- ^ 書いた時点の、権限の状態。自分の支配イベントと、使い切りは含まない。これも祖先だけで決まる。状態に積み上げた登録とは
+    違うことがある。解決で外した分岐の登録と失効も、ここでは効いている（FR-EYR-115）
+    -}
     }
 
 

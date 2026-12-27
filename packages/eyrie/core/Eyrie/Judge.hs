@@ -60,7 +60,7 @@ data Rules permission commit state violation = Rules {
     {- ^ 一度だけ使える主体の使用のうち、人が選んだもの。ほかの使用は、届いた順によらず断る（FR-EYR-132）。
     履歴の中には書けない。盗んだ者にも書けるからである。変えたら、'evaluate' からやり直す
     -}
-    , rule :: Rule commit state violation
+    , rule :: Rule permission commit state violation
     }
 
 
@@ -228,7 +228,7 @@ judgeFrom rules fetching (h, old) = do
         , changedBetween h stale (verdicts (known old)) (verdicts now)
         )
     where
-        from = Source (rule rules) fetching h (rivalUses standing')
+        from = Source (rule rules) fetching h (rivalUses standing') standing'
         standing' = extendStanding (mayControl rules) (chosen rules) h (standing old)
         judged = nextAfter (verdicts (known old))
         (limits', moved) = extendLimits h standing' judged (limits old)
@@ -272,7 +272,7 @@ staleSince h judged moved = foldl' spread IntSet.empty [first .. size h - 1]
 ないので、除外されれば、その先の計算は途切れる。
 -}
 judgeCommit
-    :: Monad m
+    :: (Monad m, Ord permission)
     => Source permission commit state violation m
     -> Standing permission
     -> Boundary
@@ -308,7 +308,7 @@ judgeCommit from standing' boundary' now n = case (,) <$> idOf h n <*> lineageAt
                 ( either
                     (\v -> (Violates v, Just s))
                     (\s' -> (Adopted, Just s'))
-                    (step (sourceRule from) (standpointOf h n self) commit s)
+                    (step (sourceRule from) (standpointOf from n self) commit s)
                 )
         joined self extra
             | bad : _ <-
@@ -361,7 +361,7 @@ worthKeeping h = IntSet.fromList (filter (>= 0) (map (size h -) [1, 2, 17, 257, 
 
 
 readHeads
-    :: Monad m
+    :: (Monad m, Ord permission)
     => Source permission commit state violation m
     -> Verdicts permission violation
     -> IntSet

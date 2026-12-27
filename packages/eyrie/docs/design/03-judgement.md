@@ -124,12 +124,18 @@ authority(c) = 親の authority の和 ∪ c の有効な支配イベント
 第2層を通ったコミットを、祖先の状態に当てる。
 
 ```haskell
-step :: Standpoint -> Commit event -> state -> Either violation state
+step :: Standpoint permission -> Commit event -> state -> Either violation state
 
-data Standpoint = Standpoint { self :: CommitId, knows :: CommitId -> Bool }
+data Standpoint permission = Standpoint
+    { self      :: CommitId
+    , knows     :: CommitId -> Bool
+    , authority :: Authority permission
+    }
 ```
 
 `knows`は、あるコミットを祖先に持つかを答える。祖先だけで決まるので、採否が祖先だけで決まることは変わらない。使い道は3.7節の「値の書き換え」にある。
+
+`authority`は、書いた時点の、第1層の権限の状態である。親の状態を合わせたもので、自分の支配イベントは含まない。これも祖先だけで決まる。規則は、イベントに書いた操作と、付いている支配イベントが合うことを、これで確かめる。規則の状態に積み上げた登録は、代わりにならない。解決で外した分岐の登録と失効は、規則の状態には入らないが、第1層では効き続ける（FR-EYR-115）。
 
 ```
 state(根)         = step 根 初期状態

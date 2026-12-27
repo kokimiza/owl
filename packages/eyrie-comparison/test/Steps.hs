@@ -99,12 +99,12 @@ newBook = do
         put judged events = first show (Owl.step (Owl.Standpoint (sampleId 0) (const True) Nothing) events judged)
 
 
-ruleOf :: Judged CommitId -> Rule Written (Judged CommitId) Refusal
+ruleOf :: Judged CommitId -> Rule () Written (Judged CommitId) Refusal
 ruleOf start' = Rule start' \at written -> Owl.step (Owl.Standpoint (self at) (knows at) Nothing) (wrote written)
 
 
 -- | 書き換えの控えを持たない規則。並べ替えの試験が、控えのない誤りを見つけることを確かめるために使う。
-withoutWriters :: Judged CommitId -> Rule Written BookState [BookError]
+withoutWriters :: Judged CommitId -> Rule () Written BookState [BookError]
 withoutWriters base = Rule (judgedBook base) \_ written state ->
     either
         (\case NotAllowed errors -> Left errors; _ -> Right state)
