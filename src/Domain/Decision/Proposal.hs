@@ -6,6 +6,7 @@
 module Domain.Decision.Proposal
     ( validateSubjects
     , proposeDecision
+    , receiveProposal
     )
 where
 
@@ -38,7 +39,14 @@ validateSubjects context = fmap (Map.unions . toList) . traverse validate
                     | Fact.factStatus fact == Fact.Confirmed ->
                         ok (Map.singleton i (Fact.revisionNumber (Fact.currentRevision fact)))
                 _ -> failure [DecisionSubjectUnavailable ref]
-            _ -> Map.empty <$ check (otherSubjectExists context ref) (DecisionSubjectUnavailable ref)
+            _ -> validateOther context ref
+
+
+-- | 事実のほかの対象は、版を持たない。あることだけを確かめる。
+validateOther
+    :: DecisionContext -> EntityRef -> Validation [DecisionError] (Map Fact.FactId Integer)
+validateOther context ref =
+    Map.empty <$ check (otherSubjectExists context ref) (DecisionSubjectUnavailable ref)
 
 
 proposeDecision
@@ -47,7 +55,52 @@ proposeDecision
     -> DecisionId
     -> DecisionInput
     -> Either [DecisionError] AccountingDecision
-proposeDecision context (DecisionState decisions) i input =
+proposeDecision context state i input =
+    proposeUnder
+        context
+        state
+        i
+        input
+        (policyFor context input)
+        (validateSubjects context (inputSubjects input))
+
+
+{- | 受け取った提案を、書いた人が見た方針と事実の版で確かめ直す。
+
+並行した方針の採用や事実の訂正・取消は、提案を断る理由にしない。方針の版は、確定するときに今の版と比べる。
+-}
+receiveProposal
+    :: DecisionContext -> DecisionState -> AccountingDecision -> Either [DecisionError] DecisionEvent
+receiveProposal context state recorded = do
+    policy <- case decisionPolicy recorded of
+        Nothing -> Right Nothing
+        Just ref -> case Policy.findPolicyVersion ref (decisionPolicies context) of
+            Just version | Policy.versionEffectiveFrom version <= inputEffectiveOn input -> Right (Just version)
+            _ -> Left [DecisionBasisChanged]
+    DecisionProposed <$> proposeUnder context state (decisionId recorded) input policy subjects
+    where
+        input = decisionInput recorded
+        subjects = Map.unions . toList <$> traverse subject (inputSubjects input)
+        subject ref = case ref of
+            RefFact i
+                | Just n <- Map.lookup i (decisionBasedOn recorded)
+                , Just fact <- Fact.findFact i (decisionFacts context)
+                , Fact.factStatus fact /= Fact.Draft
+                , Just _ <- Fact.findRevision i n (decisionFacts context) ->
+                    ok (Map.singleton i n)
+                | otherwise -> failure [DecisionSubjectUnavailable ref]
+            _ -> validateOther context ref
+
+
+proposeUnder
+    :: DecisionContext
+    -> DecisionState
+    -> DecisionId
+    -> DecisionInput
+    -> Maybe Policy.PolicyVersion
+    -> Validation [DecisionError] (Map Fact.FactId Integer)
+    -> Either [DecisionError] AccountingDecision
+proposeUnder context (DecisionState decisions) i input policy subjects =
     toEither $
         (\basedOn -> AccountingDecision i input ref basedOn Proposed)
             <$> ( check (Map.notMember i decisions) (DuplicateDecisionId i)
@@ -56,10 +109,9 @@ proposeDecision context (DecisionState decisions) i input =
                     *> check (isJust (inputReason input) || routine) DecisionReasonRequired
                     *> validateChange context input ref
                     *> validatePeriodEffects context input
-                    *> validateSubjects context (inputSubjects input)
+                    *> subjects
                 )
     where
-        policy = policyFor context input
         ref = Policy.versionRef <$> policy
         treatment = inputTreatment input
         policySupports = do

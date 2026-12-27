@@ -25,10 +25,12 @@ import Data.Maybe (isJust, isNothing)
 import Data.Set qualified as Set
 
 import Domain.Book (BookCommand (..), BookError (..), decideReceived)
+import Domain.Book.Context (Milestone)
 import Domain.Book.Effect (closingEvent)
 import Domain.Book.State
 import Domain.Book.Step.ClosingReview
 import Domain.Book.Step.EqualClearings
+import Domain.Book.Step.Judgement
 import Domain.Book.Step.Writers
 import Domain.Event
 import Domain.Shared.Check (CheckResult)
@@ -104,7 +106,8 @@ judge at event following judged = case event of
             | otherwise -> case event of
                 ClearingEvent (Clearing.ClearingRecorded c) -> (,following) <$> judgeClearing at c judged
                 _ -> do
-                    decideAgain <- maybe (Left (NotJudged event)) Right (redecided event following book)
+                    decideAgain <-
+                        maybe (Left (NotJudged event)) Right (redecided wroteInSame knew event following book)
                     again <- first NotAllowed (decideAgain book)
                     unless (again `isStartOf` recorded) (Left (DecidedOtherwise event again))
                     checkOthers
@@ -115,6 +118,8 @@ judge at event following judged = case event of
     where
         book = judgedBook judged
         recorded = event : following
+        wroteInSame cell = hasWritten at cell (judgedWriters judged)
+        knew = knewOf at (judgedWriters judged)
         checkOthers = case event of
             ClearingEvent (Clearing.ClearingCancelled i _)
                 | Just c <- Clearing.findClearing i (bookClearing book) ->
@@ -215,8 +220,13 @@ closeIn = \case
 
 -- | 記録したときの判断をやり直す。まだ対応していない種類なら 'Nothing'。
 redecided
-    :: DomainEvent -> [DomainEvent] -> BookState -> Maybe (BookState -> Either [BookError] [DomainEvent])
-redecided event following book = case event of
+    :: (Cell -> Bool)
+    -> (Milestone -> Bool)
+    -> DomainEvent
+    -> [DomainEvent]
+    -> BookState
+    -> Maybe (BookState -> Either [BookError] [DomainEvent])
+redecided wroteInSame knew event following book = case event of
     BookEvent (Settings.BookCreated created) -> Just \state ->
         if isJust (bookIdentity state)
             then Left [BookAlreadyCreated]
@@ -234,6 +244,9 @@ redecided event following book = case event of
         Closing.PeriodReopened i reason -> reopen i reason
         Closing.FiscalYearReopened i reason -> reopen i reason
         _ -> (\close state -> redecideClosing state close following) <$> closeIn closing
+    PolicyEvent policy -> Just (redecidePolicy policy)
+    DecisionEvent decision -> redecideDecision wroteInSame decision following
+    AssessmentEvent assessment -> Just (redecideAssessment wroteInSame knew assessment)
     _ -> Nothing
     where
         command = Just . decideReceived
@@ -244,7 +257,7 @@ redecided event following book = case event of
             Journal.JournalDrafted entry -> case Journal.origin entry of
                 Journal.Manual _ -> Just (entered entry)
                 Journal.OpeningBalance _ -> Just (entered entry)
-                -- 訂正は、取消と正しい仕訳を一つの判断で決める。判断を比べるので、まだ対応していない
+                -- 訂正の取消は、判断の確定と一緒に決める。ここに残るのは、判断のない訂正だけ
                 Journal.ReversalOf target reason
                     | not isCorrection ->
                         Just (Journal.Reverse target (Journal.entryId entry) (Journal.accountingDate entry) reason)
@@ -252,10 +265,7 @@ redecided event following book = case event of
             Journal.JournalDraftEdited entry ->
                 (`Journal.editsBetween` entry) <$> Journal.findEntry (Journal.entryId entry) (bookLedger book)
             Journal.JournalDraftDiscarded i -> Just (Journal.DiscardDraft i)
-            -- 判断から作った仕訳の確定は、方針の版を比べてから当てる。まだ対応していない
-            Journal.JournalPosted i _ -> case Journal.originDecisions . Journal.origin <$> Journal.findEntry i (bookLedger book) of
-                Just (_ : _) -> Nothing
-                _ -> Just (Journal.Post i [])
+            Journal.JournalPosted i _ -> Just (Journal.Post i [])
             Journal.EntriesDistinguished {} -> Nothing
         isCorrection =
             not

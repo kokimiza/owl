@@ -15,6 +15,12 @@ module Support.Stepping
     , posted
     , confirming
     , closeMonth
+    , recordFact
+    , factOf
+    , adoptFrom
+    , taken
+    , notAllowed
+    , refusedOtherwise
     )
 where
 
@@ -34,8 +40,10 @@ import Support.Fixtures
 
 import Domain.Closing qualified as Closing
 import Domain.Decision qualified as Decision
+import Domain.Fact qualified as Fact
 import Domain.Ledger.Journal qualified as Journal
 import Domain.Period.FiscalYear qualified as Period
+import Domain.Policy qualified as Policy
 
 
 -- | 番号・知っている番号・イベント。
@@ -152,3 +160,40 @@ closeMonth inputs n month state =
             , found <- readiness inputs range state
             , requiresAcknowledgement (checkStatus found)
             ]
+
+
+-- | 確定した事実を記録する操作。
+recordFact :: Int -> BookCommand
+recordFact n =
+    WriteFact
+        ( Fact.RecordFact
+            (Fact.KnowledgeInput (day 2027 2 10) Nothing)
+            (mkId n)
+            Fact.AsConfirmed
+            (Fact.Manual why)
+            (factOf 100)
+        )
+
+
+factOf :: Integer -> Fact.FactContent
+factOf amount =
+    Fact.FactContent
+        Fact.Purchase
+        (Fact.FactDates (day 2027 2 10) Nothing Nothing Nothing Nothing)
+        "購入"
+        Nothing
+        (yen amount)
+        []
+        Nothing
+
+
+-- | 標準の方針の次の版を、その日から採用する操作。
+adoptFrom :: Day -> BookCommand
+adoptFrom date =
+    AdoptPolicy (Policy.AdoptPolicyVersion Policy.defaultPolicyId Policy.defaultPolicyContent date why)
+
+
+taken, notAllowed, refusedOtherwise :: Either Refusal a -> Bool
+taken = either (const False) (const True)
+notAllowed = \case Left (NotAllowed _) -> True; _ -> False
+refusedOtherwise = \case Left (DecidedOtherwise _ _) -> True; _ -> False

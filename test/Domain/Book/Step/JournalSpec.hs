@@ -18,7 +18,7 @@ import Domain.Ledger.Journal
     , PostingKey (..)
     )
 import Domain.Management.Tags (Axis (..), AxisRequirement (..))
-import Support.AppFixtures (bookCreated, proposed)
+import Support.AppFixtures (bookCreated)
 import Support.Fixtures
 import Support.Stepping
 
@@ -128,22 +128,6 @@ spec = describe "step for journals" $ do
                     ]
             length record `shouldBe` 1
             fmap judgedBook (put base (1, [], record)) `shouldSatisfy` \case Left (NotJudged _) -> True; _ -> False
-
-        it "does not judge yet the posting of an entry that comes from a decision" $ do
-            (withDecision, _, decision) <- proposed
-            let
-                proposal = nothingJudged {judgedBook = withDecision}
-                confirmed =
-                    unjudged
-                        ( decided
-                            proposal
-                            [ confirming decision (mkId 70)
-                            ]
-                        )
-                        proposal
-                record = decided confirmed [journal (Journal.Post (mkId 70) [])]
-            length record `shouldBe` 1
-            put confirmed (1, [], record) `shouldSatisfy` \case Left (NotJudged _) -> True; _ -> False
 
     describe "期首残高" $ do
         let

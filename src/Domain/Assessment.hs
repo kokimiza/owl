@@ -38,6 +38,8 @@ module Domain.Assessment
     , materialPriorPeriodErrors
     , judgedPriorPeriodErrors
     , decide
+    , receive
+    , validateSupersession
     , applyEvent
     )
 where

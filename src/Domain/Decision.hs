@@ -44,12 +44,15 @@ module Domain.Decision
     , DecisionEffect (..)
     , DecisionError (..)
     , decide
+    , receiveProposal
+    , validateSupersession
     , applyEvent
     )
 where
 
+import Control.Monad (unless)
 import Data.Data (Data)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isJust)
 import GHC.Generics (Generic)
 
 import Domain.Decision.Change
@@ -86,18 +89,41 @@ decide context command state = case command of
         [DecisionChanged (DecisionProposalWithdrawn i reason)]
             <$ findWithStatus Proposed DecisionNotProposed i
     SupersedeDecision old new input reason target -> do
-        previous <- findWithStatus Confirmed DecisionNotConfirmed old
-        toEither (validateRevision (inputKind (decisionInput previous)) (inputChange input))
+        validateReplaced old input state
         effects <-
             recordDecision new (input {inputReason = Just (fromMaybe reason input.inputReason)}) target
         pure (effects <> [DecisionChanged (DecisionSuperseded old new reason)])
     where
-        findWithStatus expected wrongStatus i = case findDecision i state of
-            Nothing -> Left [DecisionNotFound i]
-            Just existing
-                | decisionStatus existing == expected -> Right existing
-                | otherwise -> Left [wrongStatus i]
+        findWithStatus expected wrongStatus i = requireStatus expected wrongStatus i state
         recordDecision i input target = do
             proposal <- proposeDecision context state i input
             confirmed <- confirmDecision context proposal target
             pure (DecisionChanged (DecisionProposed proposal) : confirmed)
+
+
+requireStatus
+    :: DecisionStatus
+    -> (DecisionId -> DecisionError)
+    -> DecisionId
+    -> DecisionState
+    -> Either [DecisionError] AccountingDecision
+requireStatus expected wrongStatus i state = case findDecision i state of
+    Nothing -> Left [DecisionNotFound i]
+    Just existing
+        | decisionStatus existing == expected -> Right existing
+        | otherwise -> Left [wrongStatus i]
+
+
+-- | 確定した判断を、その内容の新しい判断に差し替えられるか。
+validateReplaced :: DecisionId -> DecisionInput -> DecisionState -> Either [DecisionError] ()
+validateReplaced old input state = do
+    previous <- requireStatus Confirmed DecisionNotConfirmed old state
+    toEither (validateRevision (inputKind (decisionInput previous)) (inputChange input))
+
+
+-- | 確定した二つの判断の一方を、もう一方で差し替えられるか。差し替える判断には理由が要る。
+validateSupersession :: DecisionId -> DecisionId -> DecisionState -> Either [DecisionError] ()
+validateSupersession old new state = do
+    replacement <- decisionInput <$> requireStatus Confirmed DecisionNotConfirmed new state
+    validateReplaced old replacement state
+    unless (isJust (inputReason replacement)) (Left [DecisionReasonRequired])

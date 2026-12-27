@@ -2,6 +2,8 @@
 module Domain.Assessment.AssessmentService
     ( AssessmentContext (..)
     , propose
+    , receive
+    , validateSupersession
     , validateConclusion
     , confirm
     , supersede
@@ -10,7 +12,7 @@ module Domain.Assessment.AssessmentService
     )
 where
 
-import Control.Monad (unless)
+import Control.Monad (unless, void, when)
 import Data.Bifunctor (first)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (toList)
@@ -51,6 +53,39 @@ propose ctx i (AssessmentInput input why standards actor date) state = do
             validateTargets (toList targets <> others) state
             pure (MaterialityContent targets others amounts factors conclusion)
     pure (Assessment i content why standards actor date (policyOn ctx date) Proposed)
+
+
+{- | 受け取った提案を、書いた人が見た期間と方針の版で確かめ直す。
+
+@seenPeriods@ は、対象ごとの、書いた人が見たはずの期間（事実は訂正の前の日付のものも含む）。
+@isApplicable@ は、その版が採用済みで、その日までに適用が始まっているか。
+並行した締め・報告・方針の採用は、提案を断る理由にしない。方針の版は、確定するときに今の版と比べる。
+-}
+receive
+    :: (EntityRef -> [AffectedPeriod])
+    -> (PolicyRef -> Day -> Bool)
+    -> Assessment
+    -> AssessmentState
+    -> Either [AssessmentError] AssessmentEvent
+receive seenPeriods isApplicable recorded state = do
+    unless (isNothing (findAssessment i state)) (Left [DuplicateAssessment i])
+    unless (assessmentStatus recorded == Proposed) (Left [WrongAssessmentStatus i])
+    unless
+        (maybe True (`isApplicable` assessmentDay recorded) (assessmentPolicy recorded))
+        (Left [UnknownPolicy i])
+    case assessmentContent recorded of
+        ErrorContent refs _ existed _ _ conclusion periods -> do
+            let
+                seen = map (\ref -> (ref, seenPeriods ref)) (toList refs)
+                unmatched = [ref | (ref, candidates) <- seen, not (any (`elem` periods) candidates)]
+                invented = any (`notElem` concatMap snd seen) periods
+            unless (null unmatched) (Left (map InvalidSubject unmatched))
+            when (invented || nubOrd periods /= periods) (Left [PeriodsDisagree i])
+            validateConclusion existed conclusion periods
+        MaterialityContent targets others _ _ _ -> validateTargets (toList targets <> others) state
+    pure (AssessmentProposed recorded)
+    where
+        i = assessmentId recorded
 
 
 {- | 結論が事実と合うか。当時なかった情報は誤謬にならず、過年度の誤謬は承認された報告を含むときだけ、
@@ -95,6 +130,12 @@ supersede ctx old new input why state = do
 
 confirmed :: AssessmentContext -> Assessment -> AssessmentEvent
 confirmed ctx assessment = AssessmentConfirmed (assessmentId assessment) (policyOn ctx (assessmentDay assessment))
+
+
+-- | 確定した二つの評価の一方を、もう一方で置き換えられるか。
+validateSupersession
+    :: AssessmentId -> AssessmentId -> AssessmentState -> Either [AssessmentError] ()
+validateSupersession old new state = requireStatus old Confirmed state *> void (requireStatus new Confirmed state)
 
 
 requireStatus

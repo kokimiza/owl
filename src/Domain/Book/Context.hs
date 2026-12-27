@@ -6,6 +6,8 @@ module Domain.Book.Context
     , storageContext
     , redactionContext
     , assessmentContext
+    , Milestone (..)
+    , affectedPeriods
     , correctionContext
     , decisionContext
     , findBookPeriod

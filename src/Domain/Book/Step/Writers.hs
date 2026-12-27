@@ -13,6 +13,8 @@ module Domain.Book.Step.Writers
     , Claim (..)
     , claim
     , hasWritten
+    , knewOf
+    , entryFrom
     )
 where
 
@@ -26,13 +28,26 @@ import GHC.Generics (Generic)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
+import Domain.Assessment (AssessmentEvent (..), AssessmentId)
 import Domain.Book.Account (AccountEvent (..), AccountId, SubaccountId)
+import Domain.Book.Context (Milestone (..))
 import Domain.Book.Settings (BookEvent (..), BookSetting (..))
 import Domain.Clearing (ClearingContent, ClearingEvent (..), ClearingId, clearingContent, replaces)
-import Domain.Closing (CloseId, ClosingEvent (..))
+import Domain.Closing (CloseId, ClosingEvent (..), closeId)
+import Domain.Decision (DecisionEvent (..), DecisionId)
 import Domain.Event (DomainEvent (..))
-import Domain.Ledger.Journal (EntryId, JournalEvent (..), entryId)
+import Domain.Ledger.Journal
+    ( EntryId
+    , JournalEntry
+    , JournalEvent (..)
+    , entryId
+    , origin
+    , originDecisions
+    )
 import Domain.Management (ManagementEvent (..))
+import Domain.Policy (PolicyEvent (..))
+
+import Domain.Reporting qualified as Report
 
 
 -- | 記録を書いた者の立場。@c@ は記録の名前。
@@ -70,16 +85,35 @@ data Cell
       ClearingCell ClearingId
     | -- | 締めの再開
       CloseCell CloseId
+    | -- | 方針の採用。版の番号と適用開始日の順は、方針の全体で決まる
+      PolicyCell
+    | -- | 判断の確定・取下げ・差し替え
+      DecisionCell DecisionId
+    | -- | 評価の確定・取下げ・置き換え
+      AssessmentCell AssessmentId
     deriving stock (Data, Eq, Generic, Ord, Show)
 
 
--- | 書き換えた値。消込の訂正は、取消と新しい内容を合わせて一つの値とする。
-data Value = Value DomainEvent (Maybe ClearingContent)
+-- | 書き換えた値。
+data Value = Value DomainEvent (Maybe Companion)
+    deriving stock (Eq, Show)
+
+
+-- | 同じ記録の中で続き、合わせて一つの値になるもの。
+data Companion
+    = -- | 消込の訂正の、新しい内容
+      ReplacedBy ClearingContent
+    | -- | 判断の確定で作った仕訳
+      Drafting JournalEntry
     deriving stock (Eq, Show)
 
 
 -- | 範囲ごとの、最後の書き換えと、それを書いた者。
-newtype Writers c = Writers (Map Cell (Written c))
+data Writers c = Writers {
+    cells :: !(Map Cell (Written c))
+    , milestones :: !(Map Milestone (Set c))
+    -- ^ 締めと報告の段階と、それを記録した者
+    }
     deriving stock (Eq, Show)
 
 
@@ -92,7 +126,7 @@ data Written c = Written {
 
 
 noWriters :: Writers c
-noWriters = Writers Map.empty
+noWriters = Writers Map.empty Map.empty
 
 
 data Claim c
@@ -106,9 +140,9 @@ data Claim c
 
 -- | 一つのイベントの書き換え。@following@ は、同じ記録の中でそれに続くイベント。
 claim :: Ord c => Standpoint c -> [DomainEvent] -> DomainEvent -> Writers c -> Claim c
-claim at following event kept@(Writers cells) = case overwritten following event of
-    Nothing -> Writes kept
-    Just (cell, value) -> case Map.lookup cell cells of
+claim at following event kept = case overwritten following event of
+    Nothing -> Writes noted
+    Just (cell, value) -> case Map.lookup cell (cells kept) of
         Just written
             | not (all (isKnown at) (writers written)) ->
                 if writtenAs written == value
@@ -118,23 +152,50 @@ claim at following event kept@(Writers cells) = case overwritten following event
                     else Clashes cell
         _ -> Writes (put cell (Written value (Set.singleton (self at))))
     where
-        put cell written = Writers (Map.insert cell written cells)
+        noted = case milestoneOf event of
+            Nothing -> kept
+            Just milestone ->
+                kept {milestones = Map.insertWith Set.union milestone (Set.singleton (self at)) (milestones kept)}
+        put cell written = noted {cells = Map.insert cell written (cells kept)}
 
 
 -- | その範囲の今の値を、自分が書いたか。
 hasWritten :: Ord c => Standpoint c -> Cell -> Writers c -> Bool
-hasWritten at cell (Writers cells) = maybe False (Set.member (self at) . writers) (Map.lookup cell cells)
+hasWritten at cell = maybe False (Set.member (self at) . writers) . Map.lookup cell . cells
+
+
+-- | その段階を、書いた者が知っていたか。控えのない段階は、知っていたとみなす。
+knewOf :: Eq c => Standpoint c -> Writers c -> Milestone -> Bool
+knewOf at kept milestone = maybe True (any (isKnown at)) (Map.lookup milestone (milestones kept))
+
+
+milestoneOf :: DomainEvent -> Maybe Milestone
+milestoneOf = \case
+    ClosingEvent event -> case event of
+        PeriodClosed close -> Just (Closed (closeId close))
+        FiscalYearClosed close -> Just (Closed (closeId close))
+        PeriodReopened i _ -> Just (Reopened i)
+        FiscalYearReopened i _ -> Just (Reopened i)
+    ReportEvent event -> Just $ case event of
+        Report.ReportFinalized report -> ReportFinalized (Report.finalizedId report)
+        Report.ReportApproved i _ -> ReportApproved i
+        Report.ReportIssued i _ -> ReportIssued i
+    _ -> Nothing
 
 
 -- | 前の値を消す書き換えなら、その範囲と値。加えるだけの記録にはない。
 overwritten :: [DomainEvent] -> DomainEvent -> Maybe (Cell, Value)
 overwritten following event = case event of
     ClearingEvent (ClearingCancelled i _) -> Just (ClearingCell i, Value event (replacementOf i))
+    DecisionEvent (DecisionConfirmed i) -> Just (DecisionCell i, Value event (Drafting <$> entryFrom i following))
     _ -> (,Value event Nothing) <$> cellOf event
     where
         replacementOf i =
             listToMaybe
-                [clearingContent c | ClearingEvent (ClearingRecorded c) <- take 1 following, replaces c == Just i]
+                [ ReplacedBy (clearingContent c)
+                | ClearingEvent (ClearingRecorded c) <- take 1 following
+                , replaces c == Just i
+                ]
 
 
 cellOf :: DomainEvent -> Maybe Cell
@@ -167,7 +228,24 @@ cellOf = \case
         FiscalYearClosed _ -> Nothing
         PeriodReopened i _ -> Just (CloseCell i)
         FiscalYearReopened i _ -> Just (CloseCell i)
+    PolicyEvent (PolicyVersionAdopted _) -> Just PolicyCell
+    DecisionEvent event -> case event of
+        DecisionProposed _ -> Nothing
+        DecisionConfirmed i -> Just (DecisionCell i)
+        DecisionProposalWithdrawn i _ -> Just (DecisionCell i)
+        DecisionSuperseded i _ _ -> Just (DecisionCell i)
+    AssessmentEvent event -> case event of
+        AssessmentProposed _ -> Nothing
+        AssessmentConfirmed i _ -> Just (AssessmentCell i)
+        AssessmentWithdrawn i _ -> Just (AssessmentCell i)
+        AssessmentSuperseded i _ _ -> Just (AssessmentCell i)
     _ -> Nothing
+
+
+-- | その判断から作った、最初の仕訳。
+entryFrom :: DecisionId -> [DomainEvent] -> Maybe JournalEntry
+entryFrom i following =
+    listToMaybe [e | JournalEvent (JournalDrafted e) <- following, i `elem` originDecisions (origin e)]
 
 
 kindOf :: BookSetting -> SettingKind

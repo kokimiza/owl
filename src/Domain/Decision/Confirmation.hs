@@ -10,6 +10,7 @@ module Domain.Decision.Confirmation
     )
 where
 
+import Control.Monad (unless)
 import Data.Bifunctor (first)
 import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty (..))
@@ -31,10 +32,11 @@ confirmDecision
     -> Maybe JournalTarget
     -> Either [DecisionError] [DecisionEffect]
 confirmDecision context decision target = do
-    current <- toEither (validateSubjects context (inputSubjects input))
-    _ <-
-        toEither
-            (check (current == decisionBasedOn decision && ref == decisionPolicy decision) DecisionBasisChanged)
+    _ <- toEither (check (ref == decisionPolicy decision) DecisionBasisChanged)
+    -- 受け取った判断の後に、もとの事実が訂正・取消されていてもよい。警告で知らせる（CHK-DEC-02）
+    unless received $ do
+        current <- toEither (validateSubjects context (inputSubjects input))
+        toEither (check (current == decisionBasedOn decision) DecisionBasisChanged)
     journals <- case (decisionOutcome decision, target) of
         (NoPosting _, Nothing) -> Right []
         (NoPosting _, Just _) -> Left [UnexpectedJournalTarget]
@@ -46,6 +48,7 @@ confirmDecision context decision target = do
     where
         input = decisionInput decision
         ref = Policy.versionRef <$> policyFor context input
+        received = Journal.occasion (decisionPostingContext context) == Journal.Receiving
 
 
 planJournal
