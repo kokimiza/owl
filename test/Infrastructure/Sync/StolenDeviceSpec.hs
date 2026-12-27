@@ -11,12 +11,14 @@ import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 
+import Application.Command.Actor.Manage (registerActor)
 import Application.Command.Fact.RecordFact (recordFact)
 import Application.Command.Membership.RecordDataKeyRotation (recordDataKeyRotation)
 import Application.Command.Membership.RevokePeer (revokePeer)
 import Application.Port.Membership.RecordDataKeyRotation (RecordDataKeyRotationRequest (..))
 import Application.Port.Membership.RevokePeer (RevokePeerRequest (..))
-import Domain.Book (bookMembership)
+import Domain.Actor.Registry (actorName, findAllActors)
+import Domain.Book (bookActors, bookMembership)
 import Domain.Membership (MemberRole (..), currentMember)
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
@@ -29,6 +31,9 @@ import Infrastructure.Sync.Store
 import Support.ApprovalBook (accepted)
 import Support.Devices
 import Support.Fixtures (expectJust)
+import Support.TempDir (copyDirectory)
+
+import Domain.Actor.Registry qualified as Actor
 
 
 spec :: Spec
@@ -54,9 +59,9 @@ spec = parallel $ describe "FR-MEM-003 FR-MEM-004 9.8.5 端末の盗難と復旧
                 isJust (currentMember (Id (devicePeer third)) membership) `shouldBe` False
                 -- 新しい鍵も届いていて、書ける
                 record second
-    -- 今の鍵は番号で見分けるので、まだ防げない（docs/known-issues.md）
-    for_ [("before", id), ("after", reverse)] \(name, order) ->
-        xit
+    -- 今の鍵は番号で見分けるので、失効より先に届くと、まだ防げない（docs/known-issues.md）
+    for_ [("before", id, xit), ("after", reverse, it)] \(name, order, example') ->
+        example'
             ( "CR4 FR-MEM-004 writes nothing with a key a stolen owner handed out "
                 <> name
                 <> " its revocation arrived"
@@ -132,6 +137,30 @@ spec = parallel $ describe "FR-MEM-003 FR-MEM-004 9.8.5 端末の盗難と復旧
                 membership <- bookMembership . openedState <$> open replacement
                 [isJust (currentMember (Id (devicePeer d)) membership) | d <- [replacement, owner, second, third]]
                     `shouldBe` [True, False, False, False]
+    -- 復旧しても Organization Root 鍵と復旧コードが変わらないので、まだ防げない（docs/known-issues.md）
+    xit
+        "FR-MEM-003 a stolen owner does not take the book back with the recovery code that was already used"
+        $ withThree \code stolen _ _ -> do
+            (replacement, keysPending) <- recoveredFrom code stolen
+            keysPending `shouldBe` Nothing
+            deliver id replacement stolen
+            -- 盗まれた端末の写しから、使用済みの復旧コードで、新しい端末として登録し直す
+            let
+                copied = stolen {deviceRoot = deviceRoot stolen <> "-copied"}
+            copyDirectory (deviceRoot stolen) (deviceRoot copied)
+            (theirs, _) <- recoveredFrom code copied
+            deliver id theirs replacement
+            membership <- bookMembership . openedState <$> open replacement
+            [isJust (currentMember (Id (devicePeer d)) membership) | d <- [replacement, theirs]]
+                `shouldBe` [True, False]
+    -- 承認が任意の間は、利用者の登録に端末の役割を見ないので、まだ防げない（docs/known-issues.md）
+    xit "MB2 AU5 a stolen bookkeeper's device does not register an owner among the users" $
+        withThree \_ owner second _ -> do
+            stolen <- open second
+            _ <- runUseCase stolen (\env st -> registerActor env st "stranger" Actor.Owner)
+            deliver id second owner
+            registry <- bookActors . openedState <$> open owner
+            map actorName (foldMap findAllActors registry) `shouldBe` []
     it "9.8.5 FR-MEM-003 opens a book with the recovery code when other devices have written in it" $
         withThree \code owner second third -> do
             deliver id owner second
