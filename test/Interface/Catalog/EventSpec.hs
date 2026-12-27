@@ -20,7 +20,7 @@ import Support.Fixtures (mkId)
 everyEventName :: [Text]
 everyEventName = map (T.pack . showConstr) (concatMap kindsOf contexts)
     where
-        contexts = dataTypeConstrs (dataTypeOf (JournalEvent (JournalPosted (mkId 1))))
+        contexts = dataTypeConstrs (dataTypeOf (JournalEvent (JournalPosted (mkId 1) mempty)))
         kindsOf :: Constr -> [Constr]
         kindsOf wrapper = concat (gmapQ (dataTypeConstrs . dataTypeOf) (fromConstr wrapper :: DomainEvent))
 

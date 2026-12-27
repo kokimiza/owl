@@ -51,7 +51,7 @@ import Domain.Master.Counterparty
     )
 import Domain.Master.Office (OfficeState, findOffice)
 import Domain.Period.FiscalYear (PeriodLookupResult (..), PeriodStatus (..))
-import Domain.Shared.Id (Id, Kind (..))
+import Domain.Shared.Id (Id, Kind (..), PolicyRef)
 
 
 {- | 判断する場面。
@@ -72,6 +72,8 @@ data PostingContext = PostingContext {
     , occasion :: Occasion
     , findActiveClearingsOnEntry :: EntryId -> [Id 'KClearing]
     -- ^ 仕訳の明細に充当している有効な消込（J10）。Ledger は Clearing に依存しないため関数として受け取る
+    , policyOfDecision :: Id 'KDecision -> Maybe PolicyRef
+    -- ^ 判断の適用日に、今適用される方針の版
     , counterparties :: CounterpartyState
     -- ^ 明細の取引先の参照先（MS4・J13）
     , management :: ManagementState

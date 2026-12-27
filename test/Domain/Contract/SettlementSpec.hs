@@ -484,7 +484,9 @@ spec = do
             fmap journalStanding (settlingJournalIn drafted first) `shouldBe` Just StandsAsDraft
             fmap journalAmounts (settlingJournalIn drafted first)
                 `shouldBe` Just (Map.fromList [(1, (Debit, pos 5)), (2, (Credit, pos 5))])
-            fmap journalStanding (settlingJournalIn (Journal.applyEvent drafted (JournalPosted first)) first)
+            fmap
+                journalStanding
+                (settlingJournalIn (Journal.applyEvent drafted (JournalPosted first mempty)) first)
                 `shouldBe` Just StandsPosted
             settlingJournalIn drafted second `shouldBe` Nothing
     where

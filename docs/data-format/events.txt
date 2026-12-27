@@ -91,7 +91,7 @@ ApprovalPolicy.ApprovalRequired
 Assessment.Assessment Id 'KAssessment, AssessmentContent, Reason, [StandardRef], Actor, Day, Maybe PolicyRef, AssessmentStatus
 AssessmentContent.ErrorContent NonEmpty EntityRef, KnownOn, Answer, Answer, Answer, ErrorConclusion, [AffectedPeriod]
 AssessmentContent.MaterialityContent NonEmpty (Id 'KAssessment), [Id 'KAssessment], [Measure], [QualitativeFactor], Materiality
-AssessmentEvent.AssessmentConfirmed Id 'KAssessment
+AssessmentEvent.AssessmentConfirmed Id 'KAssessment, Maybe PolicyRef
 AssessmentEvent.AssessmentProposed Assessment
 AssessmentEvent.AssessmentSuperseded Id 'KAssessment, Id 'KAssessment, Reason
 AssessmentEvent.AssessmentWithdrawn Id 'KAssessment, Reason
@@ -571,7 +571,7 @@ JournalEvent.EntriesDistinguished Id 'KJournal, NonEmpty (Id 'KJournal), Reason
 JournalEvent.JournalDraftDiscarded Id 'KJournal
 JournalEvent.JournalDraftEdited JournalEntry
 JournalEvent.JournalDrafted JournalEntry
-JournalEvent.JournalPosted Id 'KJournal
+JournalEvent.JournalPosted Id 'KJournal, Map (Id 'KDecision) (Maybe PolicyRef)
 JournalLine.JournalLine {jlNo : Int, jlAccount : Id 'KAccount, jlSubaccount : Maybe (Id 'KSubaccount), jlSide : Side, jlAmount : Positive, jlCounterparty : Maybe (Id 'KCounterparty), jlDueDate : Maybe Day, jlMemo : Maybe Text, jlResource : Maybe (Id 'KResource), jlTags : LineTags}
 JournalTemplateEvent.JournalTemplateChanged Id 'KJournalTemplate, JournalTemplateInput, Reason
 JournalTemplateEvent.JournalTemplateDeactivated Id 'KJournalTemplate, Reason

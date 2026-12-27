@@ -253,7 +253,7 @@ redecided event following book = case event of
                 (`Journal.editsBetween` entry) <$> Journal.findEntry (Journal.entryId entry) (bookLedger book)
             Journal.JournalDraftDiscarded i -> Just (Journal.DiscardDraft i)
             -- 判断から作った仕訳の確定は、方針の版を比べてから当てる。まだ対応していない
-            Journal.JournalPosted i -> case Journal.originDecisions . Journal.origin <$> Journal.findEntry i (bookLedger book) of
+            Journal.JournalPosted i _ -> case Journal.originDecisions . Journal.origin <$> Journal.findEntry i (bookLedger book) of
                 Just (_ : _) -> Nothing
                 _ -> Just (Journal.Post i [])
             Journal.EntriesDistinguished {} -> Nothing

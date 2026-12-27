@@ -391,7 +391,7 @@ forecastSpec = describe "forecastReport（資金繰り予測の組み立て）" 
                         ( foldl'
                             applyEvent
                             richForecastFixture
-                            [JournalEvent (JournalDrafted reversal), JournalEvent (JournalPosted (mkId 723101))]
+                            [JournalEvent (JournalDrafted reversal), JournalEvent (JournalPosted (mkId 723101) mempty)]
                         )
                     )
         reversed <- reversedOn (fromGregorian 2026 2 10)

@@ -154,5 +154,5 @@ spec = do
             JournalDrafted e -> entryId e
             JournalDraftEdited e -> entryId e
             JournalDraftDiscarded i -> i
-            JournalPosted i -> i
+            JournalPosted i _ -> i
             EntriesDistinguished i _ _ -> i

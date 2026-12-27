@@ -113,7 +113,7 @@ withPosted entries state = foldl' applyEvent state . concat <$> traverse posted 
             draft <-
                 expectRight
                     (createDraftEntry entry (DraftInput Regular date title inputs (Manual why) Nothing Nothing))
-            pure [JournalEvent (JournalDrafted draft), JournalEvent (JournalPosted entry)]
+            pure [JournalEvent (JournalDrafted draft), JournalEvent (JournalPosted entry mempty)]
         toLine (accountCode, side, amount, memo) = do
             account <-
                 expectJust ("account " <> T.unpack accountCode) (findAccountByCode accountCode (bookChart state))

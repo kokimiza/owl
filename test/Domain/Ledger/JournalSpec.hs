@@ -147,7 +147,7 @@ spec = do
     describe "Post 正常系" $ do
         it "emits JournalPosted and the entry becomes Posted" $ do
             whenRun (given [CreateDraft (eid 1) purchase]) (Post (eid 1) [])
-                `shouldBe` Right [JournalPosted (eid 1)]
+                `shouldBe` Right [JournalPosted (eid 1) mempty]
             (entryStatus <$> findEntry (eid 1) (given (posted (eid 1) purchase))) `shouldBe` Just (Posted)
         it "accepts a compound entry (FR-JNL-002)"
             $ shouldAccept
@@ -171,7 +171,7 @@ spec = do
                         , diOrigin = OpeningBalance why
                         }
             decide ctxOpen (Post (eid 1) []) (givenWith ctxOpen [CreateDraft (eid 1) o])
-                `shouldBe` Right [JournalPosted (eid 1)]
+                `shouldBe` Right [JournalPosted (eid 1) mempty]
 
     describe "Post 異常系（J1〜J5, J7, J11）" $ do
         let
@@ -288,7 +288,7 @@ spec = do
             l = given (posted (eid 1) purchase)
         it "posts a mirrored reversal entry linked to the original" $
             case whenRun l (Reverse (eid 1) (eid 2) (day 2027 2 20) why) of
-                Right [JournalDrafted r, JournalPosted i] -> do
+                Right [JournalDrafted r, JournalPosted i _] -> do
                     i `shouldBe` eid 2
                     entryKind r `shouldBe` Reversal
                     origin r `shouldBe` ReversalOf (eid 1) why
@@ -394,7 +394,7 @@ spec = do
                     l = givenWith (ctxWith (chartWith [])) (posted (eid 1) (entry s))
                 decide (ctxWith (chartWith extra)) (Reverse (eid 1) (eid 2) (day 2027 2 20) why) l
         it "A9 明細の勘定科目に属する補助科目を受理し、明細に保持する" $ do
-            postIn (chartWith []) (entry (Just sub)) `shouldBe` Right [JournalPosted (eid 1)]
+            postIn (chartWith []) (entry (Just sub)) `shouldBe` Right [JournalPosted (eid 1) mempty]
             let
                 l = givenWith (ctxWith (chartWith [])) (posted (eid 1) (entry (Just sub)))
             fmap (map lineSubaccount . journalLines) (findEntry (eid 1) l) `shouldBe` Just [Just sub, Nothing]
@@ -414,7 +414,7 @@ spec = do
             shouldAccept (postIn (chartWith [SetSubaccountRequirement bank Required why]) (entry (Just sub)))
         it "J9 取消は元の明細の補助科目を引き継ぐ" $
             case reverseAfter [] (Just sub) of
-                Right [JournalDrafted r, JournalPosted _] ->
+                Right [JournalDrafted r, JournalPosted _ _] ->
                     map lineSubaccount (journalLines r) `shouldBe` [Just sub, Nothing]
                 other -> expectationFailure (show other)
         it "J13 取消は、後で無効化した補助科目をそのまま引き継いで受理する" $
@@ -438,7 +438,7 @@ spec = do
                     l
                     (either (const []) id (decide (ctxWith (chartWith [])) (CreateDraft (eid 2) (entry Nothing)) l))
                 )
-                `shouldBe` Right [JournalPosted (eid 2)]
+                `shouldBe` Right [JournalPosted (eid 2) mempty]
 
     describe "J13 FR-MST-004 明細の取引先" $ do
         let
@@ -456,7 +456,7 @@ spec = do
                     l = givenWith (withParties registered) (posted (eid 1) (entry c))
                 decide (withParties cs) (Reverse (eid 1) (eid 2) (day 2027 2 20) why) l
         it "J13 有効な取引先を受理し、明細に ID を保持する" $ do
-            postIn registered (entry (Just supplier)) `shouldBe` Right [JournalPosted (eid 1)]
+            postIn registered (entry (Just supplier)) `shouldBe` Right [JournalPosted (eid 1) mempty]
             let
                 l = givenWith (withParties registered) (posted (eid 1) (entry (Just supplier)))
             fmap (map lineCounterparty . journalLines) (findEntry (eid 1) l)
@@ -468,10 +468,10 @@ spec = do
             postIn deactivated (entry (Just supplier))
                 `shouldRejectWith` CounterpartyUnavailableOnLine 2 supplier InactiveCounterparty
         it "取引先のない明細は取引先の状態に関係なく受理する" $
-            postIn deactivated (entry Nothing) `shouldBe` Right [JournalPosted (eid 1)]
+            postIn deactivated (entry Nothing) `shouldBe` Right [JournalPosted (eid 1) mempty]
         it "J9 取消は元の明細の取引先を引き継ぐ" $
             case reverseAfter registered (Just supplier) of
-                Right [JournalDrafted r, JournalPosted _] ->
+                Right [JournalDrafted r, JournalPosted _ _] ->
                     map lineCounterparty (journalLines r) `shouldBe` [Nothing, Just supplier]
                 other -> expectationFailure (show other)
         it "J13 取消は、後で無効化した取引先をそのまま引き継いで受理する" $
@@ -484,7 +484,7 @@ spec = do
                 ctx'
                 (Post (eid 2) [])
                 (foldl' applyEvent l (either (const []) id (decide ctx' (CreateDraft (eid 2) (entry Nothing)) l)))
-                `shouldBe` Right [JournalPosted (eid 2)]
+                `shouldBe` Right [JournalPosted (eid 2) mempty]
 
     describe "deriveNetByAccount（確定仕訳だけを集計。下書きは含めない：J12）" $ do
         it "sums posted lines as debit minus credit" $

@@ -89,9 +89,9 @@ spec = describe "FR-RPT-017 FR-TRC-021 6.12.5 報告書の寄与明細の計算�
     where
         effectsOf f = sum [minor amount | g <- figureWithDescendants f, (_, amount) <- figureEffects g]
         posts wanted = \case
-            JournalEvent (Journal.JournalPosted i) -> Just i == wanted
+            JournalEvent (Journal.JournalPosted i _) -> Just i == wanted
             _ -> False
-        postedBy txs = Set.fromList [i | (_, events) <- txs, JournalEvent (Journal.JournalPosted i) <- events]
+        postedBy txs = Set.fromList [i | (_, events) <- txs, JournalEvent (Journal.JournalPosted i _) <- events]
         entriesIn history events = case [r | ReportEvent (ReportFinalized r) <- events] of
             [r] -> do
                 found <- expectJust "the breakdown" (findBreakdown (reportBreakdowns history) (finalizedId r))

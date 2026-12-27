@@ -102,14 +102,14 @@ spec = describe "step for journals" $ do
                 lopsided = sale {diLines = [l | l <- diLines sale, liAccount l == cash]}
                 record =
                     write [journal (Journal.CreateDraft (mkId 1) lopsided)]
-                        <> [JournalEvent (Journal.JournalPosted (mkId 1))]
+                        <> [JournalEvent (Journal.JournalPosted (mkId 1) mempty)]
             put base (1, [], record) `shouldSatisfy` refusedWith NoCreditLine
         it "J5 refuses an entry outside the fiscal years" $ do
             let
                 late = sale {diDate = day 2030 1 1}
                 record =
                     write [journal (Journal.CreateDraft (mkId 1) late)]
-                        <> [JournalEvent (Journal.JournalPosted (mkId 1))]
+                        <> [JournalEvent (Journal.JournalPosted (mkId 1) mempty)]
             put base (1, [], record) `shouldSatisfy` refusedWith (OutsideFiscalYears (day 2030 1 1))
         it "refuses an entered entry that takes the posting key of something else" $
             put
@@ -159,7 +159,7 @@ spec = describe "step for journals" $ do
             let
                 record =
                     write [journal (Journal.CreateDraft (mkId 1) opening {diDate = january})]
-                        <> [JournalEvent (Journal.JournalPosted (mkId 1))]
+                        <> [JournalEvent (Journal.JournalPosted (mkId 1) mempty)]
             put base (1, [], record) `shouldSatisfy` refusedWith (OpeningNotOnFirstDay january)
 
     describe "下書き" $ do

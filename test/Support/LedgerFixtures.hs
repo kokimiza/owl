@@ -48,6 +48,7 @@ ctxClosing c closed =
         , openingDays = toList (P.findFirstDay fy2027)
         , occasion = Recording
         , findActiveClearingsOnEntry = const []
+        , policyOfDecision = const Nothing
         , counterparties = emptyCounterparties
         , management = emptyManagement
         , offices = emptyOffices

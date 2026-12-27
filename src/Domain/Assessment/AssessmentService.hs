@@ -68,13 +68,14 @@ validateConclusion existed conclusion periods = unless (null errors) (Left error
 
 
 -- | 評価を確定する。重要性の判断は、対象の誤謬の評価が確定したままであることを確かめ直す。
-confirm :: AssessmentId -> AssessmentState -> Either [AssessmentError] [AssessmentEvent]
-confirm i state = do
+confirm
+    :: AssessmentContext -> AssessmentId -> AssessmentState -> Either [AssessmentError] [AssessmentEvent]
+confirm ctx i state = do
     assessment <- requireStatus i Proposed state
     case assessmentContent assessment of
         MaterialityContent targets others _ _ _ -> validateTargets (toList targets <> others) state
         ErrorContent {} -> pure ()
-    pure [AssessmentConfirmed i]
+    pure [confirmed ctx assessment]
 
 
 -- | 確定した評価を、新しい評価に置き換える。元の評価は理由とともに残る。
@@ -89,7 +90,11 @@ supersede
 supersede ctx old new input why state = do
     _ <- requireStatus old Confirmed state
     fresh <- propose ctx new input state
-    pure [AssessmentProposed fresh, AssessmentConfirmed new, AssessmentSuperseded old new why]
+    pure [AssessmentProposed fresh, confirmed ctx fresh, AssessmentSuperseded old new why]
+
+
+confirmed :: AssessmentContext -> Assessment -> AssessmentEvent
+confirmed ctx assessment = AssessmentConfirmed (assessmentId assessment) (policyOn ctx (assessmentDay assessment))
 
 
 requireStatus

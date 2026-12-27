@@ -193,7 +193,7 @@ entryEventsWithOrigin
     -> [DomainEvent]
 entryEventsWithOrigin n day description origin post specs =
     JournalEvent (JournalDrafted entry)
-        : [JournalEvent (JournalPosted entryId') | post]
+        : [JournalEvent (JournalPosted entryId' mempty) | post]
     where
         entryId' :: EntryId
         entryId' = mkId n
@@ -235,7 +235,7 @@ postedEntryEventsDetailed
     -> [(AccountId, Side, Integer, LineTags, Maybe CounterpartyId, Maybe Day)]
     -> [DomainEvent]
 postedEntryEventsDetailed n day description specs =
-    [JournalEvent (JournalDrafted entry), JournalEvent (JournalPosted entryId')]
+    [JournalEvent (JournalDrafted entry), JournalEvent (JournalPosted entryId' mempty)]
     where
         entryId' :: EntryId
         entryId' = mkId n

@@ -67,6 +67,6 @@ decide
     -> Either [AssessmentError] [AssessmentEvent]
 decide ctx command state = case command of
     ProposeAssessment i input -> pure . AssessmentProposed <$> propose ctx i input state
-    ConfirmAssessment i -> confirm i state
+    ConfirmAssessment i -> confirm ctx i state
     WithdrawAssessment i why -> [AssessmentWithdrawn i why] <$ requireStatus i Proposed state
     SupersedeAssessment old new input why -> supersede ctx old new input why state

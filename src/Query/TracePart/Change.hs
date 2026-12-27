@@ -59,7 +59,7 @@ changesOf after events =
             Journal.JournalDrafted e -> [Journal.entryId e]
             Journal.JournalDraftEdited e -> [Journal.entryId e]
             Journal.JournalDraftDiscarded i -> [i]
-            Journal.JournalPosted i -> i : original i
+            Journal.JournalPosted i _ -> i : original i
             Journal.EntriesDistinguished i others _ -> i : toList others
         original i = case Journal.origin <$> Journal.findEntry i (bookLedger after) of
             Just (Journal.ReversalOf target _) -> [target]

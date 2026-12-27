@@ -122,6 +122,7 @@ library
         Domain.Book.Context.Tax
         Domain.Book.Context.Evidence
         Domain.Book.Context.Assessment
+        Domain.Book.Context.Judgement
         Domain.Book.Context.Reconciliation
         Domain.Book.Context.Agreement
         Domain.Book.Erasure

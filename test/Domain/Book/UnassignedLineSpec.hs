@@ -114,7 +114,10 @@ spec = describe "CHK-MST-04 J13 MG2 必須にした科目に残る、指定の�
                 )
         let
             after' =
-                foldl' applyEvent state (map E.JournalEvent [J.JournalDrafted takingBack, J.JournalPosted (eid 2)])
+                foldl'
+                    applyEvent
+                    state
+                    (map E.JournalEvent [J.JournalDrafted takingBack, J.JournalPosted (eid 2) mempty])
         listed after' `shouldBe` [(Info, [bankLineOf 1 state])]
     describe "期間の境界" $
         traverse_

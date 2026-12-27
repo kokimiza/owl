@@ -90,7 +90,11 @@ spec = describe "CHK-MST-05 MG3 MG7 開いていない拠点・部門に割り�
                         }
                 )
         listed
-            (foldl' applyEvent state (map E.JournalEvent [J.JournalDrafted takingBack, J.JournalPosted (eid 2)]))
+            ( foldl'
+                applyEvent
+                state
+                (map E.JournalEvent [J.JournalDrafted takingBack, J.JournalPosted (eid 2) mempty])
+            )
             `shouldBe` [(Passed, [])]
     it "disappears once the line is reassigned, or the entry is reversed" do
         moved <-

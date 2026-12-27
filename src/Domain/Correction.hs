@@ -55,7 +55,7 @@ import Domain.Management (ManagementState)
 import Domain.Master.Counterparty (CounterpartyState)
 import Domain.Master.Office (OfficeState)
 import Domain.Period.FiscalYear (PeriodLookupResult)
-import Domain.Shared.Id (LineId)
+import Domain.Shared.Id (Id, Kind (..), LineId, PolicyRef)
 import Domain.Shared.Money (minor, toMoney)
 import Domain.Shared.Reason
 
@@ -69,6 +69,7 @@ data CorrectionContext = CorrectionContext {
     , correctionPeriodOf :: Day -> PeriodLookupResult
     , correctionOpeningDays :: [Day]
     , correctionOccasion :: Occasion
+    , correctionPolicyOf :: Id 'KDecision -> Maybe PolicyRef
     , correctionCounterparties :: CounterpartyState
     , correctionManagement :: ManagementState
     , correctionOffices :: OfficeState
@@ -159,6 +160,7 @@ postingContextFor ctx ledger clearings =
         , openingDays = correctionOpeningDays ctx
         , occasion = correctionOccasion ctx
         , findActiveClearingsOnEntry = map clearingId . findActiveClearingsForEntry ledger clearings
+        , policyOfDecision = correctionPolicyOf ctx
         , counterparties = correctionCounterparties ctx
         , management = correctionManagement ctx
         , offices = correctionOffices ctx

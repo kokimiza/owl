@@ -109,7 +109,8 @@ data JournalEvent
     = JournalDrafted JournalEntry
     | JournalDraftEdited JournalEntry
     | JournalDraftDiscarded EntryId
-    | JournalPosted EntryId
+    | -- | 確定した仕訳と、由来の判断ごとの、確定する人がその適用日に適用されると見た方針の版
+      JournalPosted EntryId (Map (Id 'KDecision) (Maybe PolicyRef))
     | -- | 同じ日付・明細だが、別の取引だと確かめた仕訳（FR-JNL-013）
       EntriesDistinguished EntryId (NonEmpty EntryId) Reason
     deriving stock (Data, Eq, Generic, Show)
@@ -121,7 +122,7 @@ applyEvent ledger@LedgerState {entriesById = m} = \case
     JournalDrafted e -> ledger {entriesById = Map.insert (entryId e) e m}
     JournalDraftEdited e -> ledger {entriesById = Map.insert (entryId e) e m}
     JournalDraftDiscarded i -> ledger {entriesById = Map.delete i m}
-    JournalPosted i -> case Map.lookup i m of
+    JournalPosted i _ -> case Map.lookup i m of
         Nothing -> ledger
         Just e ->
             let

@@ -109,7 +109,11 @@ spec = describe "CHK-RCR-01 MG10 FR-MGT-003 止めた定期取引の、止めた
                         }
                 )
         listedIn
-            (foldl' applyEvent state (map E.JournalEvent [J.JournalDrafted corrected, J.JournalPosted (eid 3)]))
+            ( foldl'
+                applyEvent
+                state
+                (map E.JournalEvent [J.JournalDrafted corrected, J.JournalPosted (eid 3) mempty])
+            )
             `shouldBe` [(Warning, entries [3])]
     it "looks only at the entries of the period being closed" do
         state <- recorded (\accountOf -> registering accountOf : posting 1 july <> [stopping july])

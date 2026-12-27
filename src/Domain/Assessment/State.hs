@@ -24,6 +24,7 @@ import GHC.Generics (Generic)
 import Data.Map.Strict qualified as Map
 
 import Domain.Assessment.Entity
+import Domain.Shared.Id (PolicyRef)
 import Domain.Shared.Reason (Reason)
 
 
@@ -45,7 +46,8 @@ allAssessments (AssessmentState m) = Map.elems m
 
 data AssessmentEvent
     = AssessmentProposed Assessment
-    | AssessmentConfirmed AssessmentId
+    | -- | 確定した評価と、確定する人が評価した日に適用されると見た方針の版
+      AssessmentConfirmed AssessmentId (Maybe PolicyRef)
     | AssessmentWithdrawn AssessmentId Reason
     | AssessmentSuperseded AssessmentId AssessmentId Reason
     deriving stock (Data, Eq, Generic, Show)
@@ -111,7 +113,7 @@ materialityJudgements state =
 applyEvent :: AssessmentState -> AssessmentEvent -> AssessmentState
 applyEvent (AssessmentState m) event = AssessmentState $ case event of
     AssessmentProposed a -> Map.insert (assessmentId a) a m
-    AssessmentConfirmed i -> status i Confirmed
+    AssessmentConfirmed i _ -> status i Confirmed
     AssessmentWithdrawn i why -> status i (Withdrawn why)
     AssessmentSuperseded i replacement why -> status i (Superseded replacement why)
     where

@@ -290,7 +290,7 @@ spec = do
                             ( foldl'
                                 applyEvent
                                 state
-                                [JournalEvent (J.JournalDrafted entry), JournalEvent (J.JournalPosted (eid 1))]
+                                [JournalEvent (J.JournalDrafted entry), JournalEvent (J.JournalPosted (eid 1) mempty)]
                             )
                     dangling book =
                         [ Check.checkFindings c

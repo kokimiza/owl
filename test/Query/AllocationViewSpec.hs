@@ -266,7 +266,7 @@ reversedOn day state =
     foldl'
         applyEvent
         state
-        [JournalEvent (JournalDrafted reversal), JournalEvent (JournalPosted (mkId 721402))]
+        [JournalEvent (JournalDrafted reversal), JournalEvent (JournalPosted (mkId 721402) mempty)]
     where
         reversal =
             assured $

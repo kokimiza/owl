@@ -191,7 +191,7 @@ spec = do
                 bank = mkId 731001
                 savings = mkId 731009
                 equity = mkId 731002
-                paidIn = JournalPosted (mkId 731101)
+                paidIn = JournalPosted (mkId 731101) mempty
                 opened =
                     stateOf $
                         accountEvents 731001 "1012" "普通預金" Asset False
@@ -231,7 +231,7 @@ spec = do
                     foldl'
                         applyEvent
                         posted
-                        [JournalEvent (JournalDrafted reversal), JournalEvent (JournalPosted (mkId 731102))]
+                        [JournalEvent (JournalDrafted reversal), JournalEvent (JournalPosted (mkId 731102) mempty)]
                 balancesOn date =
                     [ (chartCode row, chartBalance row)
                     | section <- chartViewWithBalances date state

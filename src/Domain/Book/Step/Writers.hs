@@ -158,7 +158,7 @@ cellOf = \case
         JournalDrafted e -> Just (EntryCell (entryId e))
         JournalDraftEdited e -> Just (EntryCell (entryId e))
         JournalDraftDiscarded i -> Just (EntryCell i)
-        JournalPosted i -> Just (PostingCell i)
+        JournalPosted i _ -> Just (PostingCell i)
         EntriesDistinguished a (b :| []) _ -> Just (DistinctionCell (min a b) (max a b))
         EntriesDistinguished {} -> Nothing
     ManagementEvent (ReversalWithdrawn i _) -> Just (ReversalPlanCell i)

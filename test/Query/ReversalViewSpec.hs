@@ -42,7 +42,7 @@ entry n on reverseDay source side post =
                 }
         ]
     ]
-        <> [JournalEvent (JournalPosted (eid n)) | post]
+        <> [JournalEvent (JournalPosted (eid n) mempty) | post]
     where
         lineOf account s = LineInput account Nothing s (pos 30000) Nothing Nothing Nothing Nothing emptyLineTags
 

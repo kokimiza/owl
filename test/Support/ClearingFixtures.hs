@@ -207,6 +207,7 @@ correctionCtxClosing closed =
         , correctionPeriodOf = \d -> P.findPeriod (Set.fromList closed) d fy2027
         , correctionOpeningDays = toList (P.findFirstDay fy2027)
         , correctionOccasion = Recording
+        , correctionPolicyOf = const Nothing
         , correctionCounterparties = emptyCounterparties
         , correctionManagement = emptyManagement
         , correctionOffices = emptyOffices

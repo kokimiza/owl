@@ -23,6 +23,8 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
+import Data.Map.Strict qualified as Map
+
 import Domain.Ledger.DuplicationService
 import Domain.Ledger.JournalEntry
 import Domain.Ledger.PostingService
@@ -63,7 +65,7 @@ decide ctx cmd ledger = case cmd of
         e <- findExisting i >>= validateDraft
         validateNone (validatePosting ctx ledger e (map fst acks))
         pure
-            ( JournalPosted i
+            ( postedBy ctx e
                 : [ EntriesDistinguished i (other :| []) why
                   | (other, why) <- acks
                   , Just x <- [findEntry other ledger]
@@ -77,7 +79,7 @@ decide ctx cmd ledger = case cmd of
     Reverse t new d r -> do
         rev <- findExisting t >>= reverseEntry new d r
         validateUnusedId new
-        [JournalDrafted rev, JournalPosted new]
+        [JournalDrafted rev, postedBy ctx rev]
             <$ validateNone
                 ( validateNoActiveAdjustments ledger t
                     <> validateNoScheduledReversal ledger t
@@ -91,7 +93,7 @@ decide ctx cmd ledger = case cmd of
         _ <- findExisting root >>= validateAmendable
         validateUnusedId new
         entry <- createAmendment new di
-        [JournalDrafted entry, JournalPosted new] <$ validateNone (validatePosting ctx ledger entry [])
+        [JournalDrafted entry, postedBy ctx entry] <$ validateNone (validatePosting ctx ledger entry [])
     Correct reversalIds new di -> do
         (root, r) <- case diOrigin di of
             CorrectionOf t r _ -> Right (t, r)
@@ -106,9 +108,9 @@ decide ctx cmd ledger = case cmd of
         reversals <- sequence [reverseEntry i (diDate di) r m | (i, m) <- zip reversalIds members]
         entry <- createAmendment new di
         let
-            reversalEvents = concat [[JournalDrafted x, JournalPosted (entryId x)] | x <- reversals]
+            reversalEvents = concat [[JournalDrafted x, postedBy ctx x] | x <- reversals]
             staged = foldl' applyEvent ledger reversalEvents
-        (reversalEvents <> [JournalDrafted entry, JournalPosted new])
+        (reversalEvents <> [JournalDrafted entry, postedBy ctx entry])
             <$ validateNone
                 ( concatMap (validateNoActiveClearings ctx) group
                     <> concatMap (validateNoScheduledReversal ledger) group
@@ -140,6 +142,13 @@ editsBetween before after = case (removed, changed) of
         i = entryId before
         removed = [n | n <- map lineNo (journalLines before), n `notElem` map lineNo (journalLines after)]
         changed = [(lineNo l, lineInputOf l) | l <- journalLines after, l `notElem` journalLines before]
+
+
+postedBy :: PostingContext -> JournalEntry -> JournalEvent
+postedBy ctx e =
+    JournalPosted
+        (entryId e)
+        (Map.fromList [(i, policyOfDecision ctx i) | i <- originDecisions (origin e)])
 
 
 -- | 下書きを作った入力。

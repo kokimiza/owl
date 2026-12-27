@@ -70,7 +70,7 @@ planJournal context decision target lines' (Just amends) = case amends of
                 )
     where
         posted command = first (map DecisionPostingError) (Journal.decide posting command ledger)
-        posting = decisionPostingContext context
+        posting = postingFor context decision
         ledger = decisionLedger context
         i = targetEntry target
         sources = decisionId decision :| []
@@ -87,10 +87,16 @@ planJournal context decision target lines' Nothing = first (map DecisionPostingE
                     else Right drafts
             violations -> Left violations
     where
-        posting = decisionPostingContext context
+        posting = postingFor context decision
         ledger = decisionLedger context
         i = targetEntry target
         draft = draftFrom decision target lines' (Journal.FromDecisions (decisionId decision :| []))
+
+
+-- | 判断とその仕訳を一度に決めるので、判断に留めた版が、確定する人の見た版である。
+postingFor :: DecisionContext -> AccountingDecision -> Journal.PostingContext
+postingFor context decision =
+    (decisionPostingContext context) {Journal.policyOfDecision = const (decisionPolicy decision)}
 
 
 draftFrom

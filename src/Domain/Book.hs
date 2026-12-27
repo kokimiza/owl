@@ -24,7 +24,6 @@ module Domain.Book
 where
 
 import Data.Bifunctor (bimap, first)
-import Data.Foldable (toList)
 import Data.Maybe (isJust)
 
 import Domain.Book.Command
@@ -156,7 +155,7 @@ decideInBook occasion book command state = case command of
         events BookLegalRuleError LegalRuleEvent (LegalRule.decide adoption (bookLegalRules state))
     WriteDecision decision ->
         events BookDecisionError decisionEvent $
-            Decision.decide decisionContext decision (bookDecisions state)
+            Decision.decide (decisionContext occasion state) decision (bookDecisions state)
     WriteIngestion ingestion ->
         events BookIngestionError ingestionEvent $
             Ingestion.decide ingestionContext ingestion (bookIngestion state)
@@ -165,7 +164,10 @@ decideInBook occasion book command state = case command of
             Reconciliation.decide (reconciliationContext state) reconciliation (bookReconciliation state)
     WriteAsset asset ->
         events BookAssetError assetEvent $
-            Asset.decide (Asset.AssetContext decisionContext (bookDecisions state)) asset (bookAssets state)
+            Asset.decide
+                (Asset.AssetContext (decisionContext occasion state) (bookDecisions state))
+                asset
+                (bookAssets state)
     WriteAccount account ->
         single BookAccountError AccountEvent (Account.decide (accountUsage state) account chart)
     WriteOffice office ->
@@ -306,18 +308,7 @@ decideInBook occasion book command state = case command of
         adoptedRuleRef i v = LegalRule.ruleRef <$> LegalRule.findAdoptedRule i v (bookLegalRules state)
         chart = bookChart state
         ledger = bookLedger state
-        context =
-            Correction.CorrectionContext
-                chart
-                (findBookPeriod state)
-                ( case occasion of
-                    Journal.Recording -> toList (Period.findFirstDay (bookYears state))
-                    Journal.Receiving -> map Period.yearStart (Period.fiscalYears (bookYears state))
-                )
-                occasion
-                (bookCounterparties state)
-                (bookManagement state)
-                (bookOffices state)
+        context = correctionContext occasion state
         posting = Correction.postingContextFor context ledger (bookClearing state)
         templateContext =
             JournalTemplate.JournalTemplateContext chart (bookCounterparties state)
@@ -342,14 +333,5 @@ decideInBook occasion book command state = case command of
                         BookJournalError
                         JournalEvent
                         (Journal.decide posting (Journal.CreateDraft entry draft) ledger)
-        decisionContext =
-            Decision.DecisionContext
-                (bookFacts state)
-                (bookPolicies state)
-                exists
-                posting
-                ledger
-                (A.isConfirmedError (bookAssessments state))
-                (bookYears state)
         ingestionContext = Ingestion.IngestionContext (bookEvidence state) (exists . RefAccount) availableFact
         availableFact i = (Fact.factStatus <$> Fact.findFact i (bookFacts state)) == Just Fact.Confirmed
