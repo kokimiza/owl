@@ -4,6 +4,7 @@ module Interface.Cli.Operation.Type.Journal (JournalOperation (..)) where
 import Application.Port.Journal.AddJournalLine (AddJournalLineRequest (..))
 import Application.Port.Journal.CreateDraftJournal (CreateDraftJournalRequest (..))
 import Application.Port.Journal.DiscardDraftJournal (DiscardDraftJournalRequest (..))
+import Application.Port.Journal.DistinguishEntries (DistinguishEntriesRequest (..))
 import Application.Port.Journal.EditJournalHeader (EditJournalHeaderRequest (..))
 import Application.Port.Journal.EditJournalLine (EditJournalLineRequest (..))
 import Application.Port.Journal.PostJournal (PostJournalRequest (..))
@@ -20,6 +21,7 @@ data JournalOperation
     | RemoveJournalLineOp RemoveJournalLineRequest
     | DiscardDraftJournalOp DiscardDraftJournalRequest
     | PostJournalOp PostJournalRequest
+    | DistinguishEntriesOp DistinguishEntriesRequest
     | PostValidDraftsOp PostValidDraftsRequest
     | ReverseJournalOp ReverseJournalRequest
     deriving stock (Eq, Show)

@@ -23,7 +23,7 @@ spec = describe "postJournal" $ do
         let
             st = committedState recorded
             entry = responseEntry (committedResponse recorded)
-        posted <- expectCommitted (postJournal (envOn 3) st (PostJournalRequest entry []))
+        posted <- expectCommitted (postJournal (envOn 3) st (PostJournalRequest entry [] Nothing))
         entryRef <- expectResolved (resolveEntry (bookLedger (committedState posted)) entry)
         entryStatus <$> findEntry entryRef (bookLedger (committedState posted)) `shouldBe` Just Posted
     it "rejects posting twice through the domain (J6)" $ do
@@ -32,9 +32,9 @@ spec = describe "postJournal" $ do
         postJournal
             (envOn 3)
             (committedState c)
-            (PostJournalRequest (responseEntry (committedResponse c)) [])
+            (PostJournalRequest (responseEntry (committedResponse c)) [] Nothing)
             `shouldSatisfy` isRejected
     it "rejects an unknown entry before reaching the domain" $ do
         s <- bookCreated
-        requestErrors (postJournal (envOn 3) s (PostJournalRequest "JE-00000000" []))
+        requestErrors (postJournal (envOn 3) s (PostJournalRequest "JE-00000000" [] Nothing))
             `shouldBe` [UnknownReference "JE-00000000"]

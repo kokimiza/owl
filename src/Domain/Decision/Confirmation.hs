@@ -13,14 +13,12 @@ where
 import Data.Bifunctor (first)
 import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty (..))
-
-import Data.UUID.Types qualified as UUID
+import Data.Maybe (fromMaybe)
 
 import Domain.Decision.Context
 import Domain.Decision.Proposal
 import Domain.Decision.Record
 import Domain.Decision.State
-import Domain.Shared.Id
 import Domain.Shared.Validation
 
 import Domain.Ledger.Journal qualified as Journal
@@ -109,8 +107,6 @@ draftFrom decision target lines' source =
         , Journal.diLines = toList lines'
         , Journal.diOrigin = source
         , Journal.diPostingKey =
-            Just (maybe (Journal.PostingKey ("dec:" <> UUID.toText uuid <> ":1")) id (targetPostingKey target))
+            Just (fromMaybe (Journal.decisionPostingKey (decisionId decision)) (targetPostingKey target))
         , Journal.diReversal = targetReversalPlan target
         }
-    where
-        Id uuid = decisionId decision

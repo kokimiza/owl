@@ -119,7 +119,8 @@ spec = describe "CHK-POL-02 FR-POL-004 前の方針で行った、確定済み�
         changed <- adopted 3 (fromGregorian 2027 2 1) s
         changed `asksToReview` responseDecision response
         c <-
-            expectCommitted (postJournal (envOn 4) changed (PostJournalRequest (responseEntry response) []))
+            expectCommitted
+                (postJournal (envOn 4) changed (PostJournalRequest (responseEntry response) [] Nothing))
         committedState c `asksToReview` responseDecision response
     it "仕訳の下書きを破棄した判断は挙げない" $ do
         (s, response) <- purchased False

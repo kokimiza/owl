@@ -287,6 +287,9 @@
   "itemsUnpaired": {
     "text": "照合の明細の対応の解除"
   },
+  "entriesDistinguished": {
+    "text": "重なって見える仕訳を別の取引と確認"
+  },
   "journalDraftDiscarded": {
     "text": "仕訳の下書きの破棄"
   },

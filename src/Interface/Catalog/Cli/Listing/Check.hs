@@ -53,6 +53,7 @@ data CheckText
     | CheckPrs05
     | CheckTxp02
     | CheckTax01
+    | CheckJnl02
     | CheckMst01
     | CheckMst02
     | CheckMst03
@@ -95,6 +96,7 @@ checkText lang = \case
     CheckPrs05 -> cellCheckPrs05 locale
     CheckTxp02 -> cellCheckTxp02 locale
     CheckTax01 -> cellCheckTax01 locale
+    CheckJnl02 -> cellCheckJnl02 locale
     CheckMst01 -> cellCheckMst01 locale
     CheckMst02 -> cellCheckMst02 locale
     CheckMst03 -> cellCheckMst03 locale
@@ -141,6 +143,7 @@ checkName = (`lookup` names)
             , ("CHK-PRS-05", CheckPrs05)
             , ("CHK-TXP-02", CheckTxp02)
             , ("CHK-TAX-01", CheckTax01)
+            , ("CHK-JNL-02", CheckJnl02)
             , ("CHK-MST-01", CheckMst01)
             , ("CHK-MST-02", CheckMst02)
             , ("CHK-MST-03", CheckMst03)

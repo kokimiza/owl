@@ -82,6 +82,7 @@ data Done
     | LineEdited
     | LineRemoved
     | DraftDiscarded
+    | Distinguished
     | Posted
     | Reversed
     | DecisionConfirmed
@@ -206,6 +207,7 @@ doneText lang done shown = message (localeOf lang) ids
             LineEdited -> lineEdited
             LineRemoved -> lineRemoved
             DraftDiscarded -> draftDiscarded
+            Distinguished -> entriesDistinguished
             Posted -> posted
             Reversed -> reversed
             DecisionConfirmed -> decisionConfirmed

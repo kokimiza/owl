@@ -565,6 +565,7 @@ IssueChannel.Delivery
 IssueChannel.Publication
 IssueChannel.Submission
 JournalEntry.JournalEntry {entryId : Id 'KJournal, entryKind : EntryKind, accountingDate : Day, description : Text, lines_ : Map Int JournalLine, nextLineNo : Int, origin : Origin, postingKey : Maybe PostingKey, entryStatus : EntryStatus, reversedBy : Maybe (Id 'KJournal), reversalPlan : Maybe ReversalPlan}
+JournalEvent.EntriesDistinguished Id 'KJournal, NonEmpty (Id 'KJournal), Reason
 JournalEvent.JournalDraftDiscarded Id 'KJournal
 JournalEvent.JournalDraftEdited JournalEntry
 JournalEvent.JournalDrafted JournalEntry

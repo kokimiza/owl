@@ -7,6 +7,7 @@ module Domain.Ledger.JournalEntry.Line
     , EntryKind (..)
     , EntryStatus (..)
     , PostingKey (..)
+    , decisionPostingKey
     , Origin (..)
     , enteredOrigin
     , originDecisions
@@ -40,6 +41,8 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
+import Data.UUID.Types qualified as UUID
+
 import Domain.Book.Account (AccountId, Side (..), SubaccountId)
 import Domain.Contract.Schedule (ScheduleItem)
 import Domain.Management.Tags (AllocationId, LineTags, Occurrence, PeriodKey)
@@ -62,6 +65,11 @@ data EntryStatus = Draft | Posted
 
 newtype PostingKey = PostingKey Text
     deriving stock (Data, Eq, Generic, Ord, Show)
+
+
+-- | 何の・いつの分かを決めない判断から作る仕訳の転記キー。判断ごとに違う。
+decisionPostingKey :: Id 'KDecision -> PostingKey
+decisionPostingKey (Id uuid) = PostingKey ("dec:" <> UUID.toText uuid <> ":1")
 
 
 data Origin

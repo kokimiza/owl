@@ -77,6 +77,9 @@
   "cellCheckPrs05": {
     "text": "Preservation assessments that no longer hold"
   },
+  "cellCheckJnl02": {
+    "text": "Entries that may be recorded twice"
+  },
   "cellCheckTxp02": {
     "text": "Tax method evaluations against the current profile"
   },

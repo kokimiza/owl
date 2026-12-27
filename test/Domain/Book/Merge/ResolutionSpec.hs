@@ -171,7 +171,7 @@ spec = do
             let
                 accrual = draftRequest {cjDate = fromGregorian 2027 1 31, cjReverseOn = Just ReverseNextPeriod}
                 post seed entry state =
-                    fork seed (\e s -> postJournal e s (PostJournalRequest entry [])) state
+                    fork seed (\e s -> postJournal e s (PostJournalRequest entry [] Nothing)) state
             drafted <- fork 300 (\e s -> createDraftJournal e s accrual) (historyState h)
             let
                 original = responseDraftEntry (committedResponse drafted)
@@ -224,7 +224,8 @@ spec = do
             posted <-
                 fork
                     301
-                    (\e s -> postJournal e s (PostJournalRequest (responseDraftEntry (committedResponse drafted)) []))
+                    ( \e s -> postJournal e s (PostJournalRequest (responseDraftEntry (committedResponse drafted)) [] Nothing)
+                    )
                     (committedState drafted)
             other <- fork 302 (recordOther "B") (historyState h)
             let

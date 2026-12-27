@@ -32,6 +32,7 @@ evaluate inputs range state =
         <> changeChecks state
         <> reportChecks range state
         <> [preservationCheck (checkedAt inputs) state]
+        <> [duplicateCheck range state]
         <> taxChecks state
         <> openItemChecks range state
         <> [ officeCheck state

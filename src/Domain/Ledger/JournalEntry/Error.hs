@@ -43,6 +43,9 @@ data JournalError
     | PeriodClosed PeriodId
     | DuplicatePostingKey PostingKey EntryId
     | PossibleDuplicate [EntryId]
+    | -- | 日付と明細が同じ、有効な仕訳の組でない（FR-JNL-013）
+      NotPossibleDuplicates [EntryId]
+    | AlreadyDistinguished [EntryId]
     | OpeningNotOnFirstDay Day
     | OpeningExists EntryId
     | NotPosted EntryId

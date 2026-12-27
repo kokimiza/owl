@@ -22,6 +22,7 @@ module Domain.Ledger.JournalEntry
     , originEntry
     , ReversalPlan (..)
     , PostingKey (..)
+    , decisionPostingKey
     , LineInput (..)
     , DraftInput (..)
     , JournalError (..)
@@ -67,7 +68,9 @@ module Domain.Ledger.JournalEntry
     , isBalanced
     , isCorrective
     , isActive
+    , entryEffect
     , hasSameEffect
+    , isEntered
     , netEffect
     , reverseEntry
     , createAmendment
@@ -95,6 +98,7 @@ module Domain.Ledger.JournalEntry
     , takesBack
     , JournalEvent (..)
     , applyEvent
+    , isDistinguished
     )
 where
 

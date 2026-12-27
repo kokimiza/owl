@@ -156,6 +156,8 @@ ruleCodes =
         , ("HasScheduledReversal", ("E-JNL-030", "MG13"))
         , ("ScheduledReversalObsolete", ("E-JNL-031", "MG13"))
         , ("ScheduledReversalDiffers", ("E-JNL-032", "MG12"))
+        , ("NotPossibleDuplicates", ("E-JNL-033", "6.8.3"))
+        , ("AlreadyDistinguished", ("E-JNL-034", "6.8.3"))
         , ("OverClearing", ("E-CLR-001", "C2"))
         , ("AccountOrRoleMismatch", ("E-CLR-002", "C1"))
         , ("AppliedBeforeOrigin", ("E-CLR-003", "C3"))

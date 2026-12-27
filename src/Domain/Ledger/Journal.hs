@@ -7,6 +7,7 @@
 module Domain.Ledger.Journal
     ( module Domain.Ledger.JournalEntry
     , module Domain.Ledger.PostingService
+    , findPossibleDuplicates
     , JournalCommand (..)
     , decide
     )
@@ -14,10 +15,12 @@ where
 
 import Data.Data (Data)
 import Data.Foldable (traverse_)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
+import Domain.Ledger.DuplicationService
 import Domain.Ledger.JournalEntry
 import Domain.Ledger.PostingService
 import Domain.Shared.Reason
@@ -30,7 +33,10 @@ data JournalCommand
     | RemoveLine EntryId Int
     | EditHeader EntryId Day Text
     | DiscardDraft EntryId
-    | Post EntryId [EntryId]
+    | -- | 重なって見える仕訳を挙げるときは、別の取引だと言える理由を付ける
+      Post EntryId [(EntryId, Reason)]
+    | -- | 日付と明細が同じ仕訳どうしを、別の取引だと確かめる（FR-JNL-013）
+      Distinguish [EntryId] Reason
     | Reverse EntryId EntryId Day Reason
     | -- | 差額修正を作って転記する。由来は 'AdjustmentOf'（K5）
       Adjust EntryId DraftInput
@@ -52,7 +58,19 @@ decide ctx cmd ledger = case cmd of
     DiscardDraft i -> [JournalDraftDiscarded i] <$ (findExisting i >>= validateDraft)
     Post i acks -> do
         e <- findExisting i >>= validateDraft
-        [JournalPosted i] <$ validateNone (validatePosting ctx ledger e acks)
+        validateNone (validatePosting ctx ledger e (map fst acks))
+        pure
+            ( JournalPosted i
+                : [ EntriesDistinguished i (other :| []) why
+                  | (other, why) <- acks
+                  , Just x <- [findEntry other ledger]
+                  , isActive x
+                  , hasSameEffect x e
+                  ]
+            )
+    Distinguish entries why -> do
+        found <- traverse findExisting entries
+        distinguishEntries ledger found why
     Reverse t new d r -> do
         rev <- findExisting t >>= reverseEntry new d r
         validateUnusedId new

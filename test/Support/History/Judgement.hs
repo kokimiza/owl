@@ -223,10 +223,18 @@ judgementSteps r = do
     _ <- commit r "remove journal line" \e s -> removeJournalLine e s (RemoveJournalLineRequest added)
     _ <- commit r "edit journal header" \e s ->
         editJournalHeader e s (EditJournalHeaderRequest manual (fromGregorian 2027 2 16) "消耗品の購入（訂正）")
-    _ <- commit r "post journal" \e s -> postJournal e s (PostJournalRequest manual [])
+    _ <- commit r "post journal" \e s -> postJournal e s (PostJournalRequest manual [] Nothing)
     abandoned <-
         responseDraftEntry <$> commit r "create draft to discard" \e s -> createDraftJournal e s draftRequest
     _ <- commit r "discard draft journal" \e s -> discardDraftJournal e s (DiscardDraftJournalRequest abandoned)
+    twin <-
+        responseDraftEntry <$> commit r "create look-alike draft" \e s ->
+            createDraftJournal
+                e
+                s
+                draftRequest {cjDate = fromGregorian 2027 2 16, cjDescription = "消耗品の購入（別の店）"}
+    _ <- commit r "post look-alike journal" \e s ->
+        postJournal e s (PostJournalRequest twin [manual] (Just "別の店での購入"))
     _ <- commit r "reverse journal" \e s ->
         reverseJournal e s (ReverseJournalRequest manual (fromGregorian 2027 2 20) "二重計上" False)
     pure ()

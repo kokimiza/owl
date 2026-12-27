@@ -287,6 +287,12 @@
     },
     "text": "明細を削除しました：{ids}"
   },
+  "entriesDistinguished": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "別の取引だと記録しました：{ids}"
+  },
   "draftDiscarded": {
     "$params": {
       "ids": "Text"

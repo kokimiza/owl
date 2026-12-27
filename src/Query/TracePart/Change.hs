@@ -5,6 +5,7 @@ module Query.TracePart.Change
     )
 where
 
+import Data.Foldable (toList)
 import Data.Set (Set)
 
 import Data.Set qualified as Set
@@ -59,6 +60,7 @@ changesOf after events =
             Journal.JournalDraftEdited e -> [Journal.entryId e]
             Journal.JournalDraftDiscarded i -> [i]
             Journal.JournalPosted i -> i : original i
+            Journal.EntriesDistinguished i others _ -> i : toList others
         original i = case Journal.origin <$> Journal.findEntry i (bookLedger after) of
             Just (Journal.ReversalOf target _) -> [target]
             Just (Journal.ScheduledReversalOf target) -> [target]

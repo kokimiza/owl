@@ -24,7 +24,10 @@ module Domain.Ledger.JournalEntry.Entry
     , isBalanced
     , isCorrective
     , isActive
+    , EntryEffect
+    , entryEffect
     , hasSameEffect
+    , isEntered
     , takesBack
     , validateAmendable
     , netEffect
@@ -219,15 +222,30 @@ isActive e = entryStatus e == Posted && reversedBy e == Nothing && entryKind e /
 
 -- | 会計日と明細（科目・補助科目・取引先・貸借・金額）の組が同じか。手動仕訳の重複検出に使う（FR-JNL-013）。
 hasSameEffect :: JournalEntry -> JournalEntry -> Bool
-hasSameEffect a b = signature a == signature b
-    where
-        signature x =
-            ( accountingDate x
-            , sort
-                [ (lineAccount l, lineSubaccount l, lineCounterparty l, lineSide l, lineAmount l)
-                | l <- journalLines x
-                ]
-            )
+hasSameEffect a b = entryEffect a == entryEffect b
+
+
+-- | 会計日と、明細の科目・補助科目・取引先・貸借・金額（順によらない）。
+type EntryEffect = (Day, [(AccountId, Maybe SubaccountId, Maybe CounterpartyId, Side, Positive)])
+
+
+entryEffect :: JournalEntry -> EntryEffect
+entryEffect e =
+    ( accountingDate e
+    , sort
+        [ (lineAccount l, lineSubaccount l, lineCounterparty l, lineSide l, lineAmount l)
+        | l <- journalLines e
+        ]
+    )
+
+
+{- | 利用者が一件ずつ入力した仕訳か（6.8.3）。償却や定期取引のように、何の・いつの分かが転記キーで決まる仕訳は
+含めない。判断から作った仕訳は、その判断だけの転記キーしか持たないものを含む。
+-}
+isEntered :: JournalEntry -> Bool
+isEntered e = case origin e of
+    Manual _ -> True
+    source -> any (\decision -> postingKey e == Just (decisionPostingKey decision)) (originDecisions source)
 
 
 -- | 元の仕訳の期首の取崩しとして、予定の日に、全明細の貸借を反転しているか（MG12）。摘要・メモ・分類は問わない。

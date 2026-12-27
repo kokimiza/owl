@@ -87,7 +87,7 @@ spec = describe "P-04 INV-008 同じ操作の再実行" $ do
                     ( postJournal
                         (envOn 3)
                         (committedState c)
-                        (PostJournalRequest (responseEntry (committedResponse c)) [])
+                        (PostJournalRequest (responseEntry (committedResponse c)) [] Nothing)
                     )
                 )
     it "P-04 AS3 FR-AST-005 depreciating the same month twice leaves the state of one run" $

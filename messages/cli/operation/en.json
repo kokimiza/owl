@@ -287,6 +287,12 @@
     },
     "text": "Removed the line: {ids}"
   },
+  "entriesDistinguished": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Marked as separate transactions: {ids}"
+  },
   "draftDiscarded": {
     "$params": {
       "ids": "Text"

@@ -19,6 +19,7 @@ import Data.Text qualified as T
 import Application.Port.Journal.AddJournalLine (AddJournalLineRequest (..))
 import Application.Port.Journal.CreateDraftJournal (CreateDraftJournalRequest (..))
 import Application.Port.Journal.DiscardDraftJournal (DiscardDraftJournalRequest (..))
+import Application.Port.Journal.DistinguishEntries (DistinguishEntriesRequest (..))
 import Application.Port.Journal.EditJournalHeader (EditJournalHeaderRequest (..))
 import Application.Port.Journal.EditJournalLine (EditJournalLineRequest (..))
 import Application.Port.Journal.PostJournal (PostJournalRequest (..))
@@ -43,7 +44,7 @@ import Interface.Controller.Transaction.RecordTransaction (TransactionField (..)
 
 
 {- | @owl journal new --date --desc --line … --reason | edit JE --date --desc | add-line JE --line |
-edit-line JE/n --line | remove-line JE/n | discard JE@（FR-JNL-007）
+edit-line JE/n --line | remove-line JE/n | discard JE | distinct JE JE… --reason@（FR-JNL-007）
 -}
 journalOperation :: [String] -> Maybe (FilePath, Operation)
 journalOperation args = do
@@ -72,6 +73,9 @@ journalOperation args = do
         ["edit-line", line] -> OnJournal . EditJournalLineOp . EditJournalLineRequest (T.pack line) <$> one
         ["remove-line", line] -> Just (OnJournal (RemoveJournalLineOp (RemoveJournalLineRequest (T.pack line))))
         ["discard", entry] -> Just (OnJournal (DiscardDraftJournalOp (DiscardDraftJournalRequest (T.pack entry))))
+        "distinct" : entries@(_ : _ : _) ->
+            OnJournal . DistinguishEntriesOp . DistinguishEntriesRequest (map T.pack entries)
+                <$> required "--reason" a
         _ -> Nothing
 
 
@@ -93,12 +97,15 @@ openingOperation args = do
         )
 
 
--- | @owl post <JE> [--ack-duplicate <JE>]… | --all-valid [--period YYYY-MM]@（FR-JNL-*）
+-- | @owl post <JE> [--ack-duplicate <JE>… --reason] | --all-valid [--period YYYY-MM]@（FR-JNL-*）
 postOperation :: [String] -> Maybe (FilePath, Operation)
 postOperation args = do
-    (book, a) <- parsed ["--all-valid"] ["--ack-duplicate"] ["--period"] args
+    (book, a) <- parsed ["--all-valid"] ["--ack-duplicate"] ["--period", "--reason"] args
     fmap (book,) $ case (positional a, flag "--all-valid" a, many "--ack-duplicate" a) of
-        ([entry], False, acknowledged) -> Just (OnJournal (PostJournalOp (PostJournalRequest (T.pack entry) acknowledged)))
+        ([entry], False, []) -> Just (OnJournal (PostJournalOp (PostJournalRequest (T.pack entry) [] Nothing)))
+        ([entry], False, acknowledged) ->
+            OnJournal . PostJournalOp . PostJournalRequest (T.pack entry) acknowledged . Just
+                <$> required "--reason" a
         ([], True, []) -> Just (OnJournal (PostValidDraftsOp (PostValidDraftsRequest (text "--period" a))))
         _ -> Nothing
 

@@ -157,6 +157,7 @@ library
         Domain.Ledger.JournalEntry.Error
         Domain.Ledger.JournalEntry.Entry
         Domain.Ledger.JournalEntry.State
+        Domain.Ledger.DuplicationService
         Domain.Ledger.PostingService
         Domain.Ledger.Journal
         Domain.Clearing.Clearing
@@ -712,6 +713,8 @@ library
         Application.Command.Journal.EditJournalHeader
         Application.Port.Journal.EditJournalHeader
         Application.Command.Journal.DiscardDraftJournal
+        Application.Command.Journal.DistinguishEntries
+        Application.Port.Journal.DistinguishEntries
         Application.Port.Journal.DiscardDraftJournal
         Application.Command.Evidence.SupersedeEvidence
         Application.Port.Evidence.SupersedeEvidence
@@ -1617,6 +1620,7 @@ test-suite owl-test
         Application.Command.Journal.RemoveJournalLineSpec
         Application.Command.Journal.EditJournalHeaderSpec
         Application.Command.Journal.DiscardDraftJournalSpec
+        Application.Command.Journal.DistinguishEntriesSpec
         Application.Command.Evidence.SupersedeEvidenceSpec
         Application.Command.Evidence.ConfirmDocumentFieldsSpec
         Application.Command.Evidence.ChangeEvidenceCounterpartySpec
@@ -1848,6 +1852,7 @@ test-suite owl-test
         Domain.Book.WithdrawalSpec
         Domain.Book.TransactionServiceSpec
         Domain.Book.UnassignedLineSpec
+        Domain.Ledger.DuplicationSpec
         Domain.Book.TransactionSpec
         Domain.ClosingSpec
         Domain.Reporting.ContributionsSpec

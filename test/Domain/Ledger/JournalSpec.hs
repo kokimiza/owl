@@ -240,7 +240,10 @@ spec = do
                 `shouldRejectWith` PossibleDuplicate [eid 1]
         it "FR-JNL-013 accepts it when the duplicate is acknowledged" $
             shouldAccept
-                (whenRun (given (posted (eid 1) purchase <> [CreateDraft (eid 2) purchase])) (Post (eid 2) [eid 1]))
+                ( whenRun
+                    (given (posted (eid 1) purchase <> [CreateDraft (eid 2) purchase]))
+                    (Post (eid 2) [(eid 1, why)])
+                )
         it "a reversed entry is not a duplicate candidate" $
             shouldAccept
                 ( whenRun
@@ -278,7 +281,7 @@ spec = do
                         , diOrigin = OpeningBalance why
                         }
                 l = givenWith ctxOpen (posted (eid 1) o <> [CreateDraft (eid 2) o])
-            decide ctxOpen (Post (eid 2) [eid 1]) l `shouldRejectWith` OpeningExists (eid 1)
+            decide ctxOpen (Post (eid 2) [(eid 1, why)]) l `shouldRejectWith` OpeningExists (eid 1)
 
     describe "Reverse 正常系（FR-COR-001, J9）" $ do
         let

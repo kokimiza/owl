@@ -287,6 +287,9 @@
   "itemsUnpaired": {
     "text": "Items unpaired"
   },
+  "entriesDistinguished": {
+    "text": "Look-alike entries marked as separate"
+  },
   "journalDraftDiscarded": {
     "text": "Journal draft discarded"
   },

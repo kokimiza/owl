@@ -283,12 +283,13 @@ commandForms = \case
         , "owl journal edit-line JE/N --line LINE [--book DIR]"
         , "owl journal remove-line JE/N [--book DIR]"
         , "owl journal discard JE [--book DIR]"
+        , "owl journal distinct JE JE... --reason REASON [--book DIR]"
         ]
     Opening ->
         [ "owl opening --date DATE --line LINE... --reason REASON [--desc TEXT] [--book DIR]"
         ]
     Post ->
-        [ "owl post JE [--ack-duplicate JE]... [--book DIR]"
+        [ "owl post JE [--ack-duplicate JE... --reason REASON] [--book DIR]"
         , "owl post --all-valid [--period YYYY-MM] [--book DIR]"
         ]
     Reverse ->

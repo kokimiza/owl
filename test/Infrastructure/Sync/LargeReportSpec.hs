@@ -125,7 +125,7 @@ spec = describe "9.11 確定報告書の同期" do
                             "手入力"
                             Nothing
                         )
-                commit r "post" \e s -> postJournal e s (PostJournalRequest (responseDraftEntry draft) [])
+                commit r "post" \e s -> postJournal e s (PostJournalRequest (responseDraftEntry draft) [] Nothing)
 
 
 -- | 二つの帳簿を hushway でつなぎ、@wanted@ 件の Tx が受け取る側にそろうか、時間が尽きるまで待つ。そろった件数を返す。

@@ -6,6 +6,7 @@ module Domain.Book.Readiness.Workflow
     , reportChecks
     , preservationCheck
     , taxChecks
+    , duplicateCheck
     )
 where
 
@@ -282,3 +283,16 @@ taxChecks state =
         context = readinessTaxContext state
         assessments = readinessTax state
         taxpayer = Taxpayer.findTaxpayer (readinessTaxpayer state)
+
+
+{- | 二重の記帳の疑いがある仕訳（6.8.3）。同じ内容ごとに一件とする。1 台で記録しても、並行した記録を統合しても示す。
+片方を取り消すか、別の取引だと確かめれば外れる。
+-}
+duplicateCheck :: DateRange -> ReadinessState -> CheckResult
+duplicateCheck range state =
+    checkFound (Journal.findPossibleDuplicates (readinessLedger state) entries)
+    where
+        entries = inScopeEntries range Journal.findActiveEntries state
+        checkFound found
+            | null entries = notApplicable "CHK-JNL-02"
+            | otherwise = mkCheckResult "CHK-JNL-02" Warning (map (Finding . map RefJournal) found)

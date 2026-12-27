@@ -155,6 +155,16 @@
     "why": { "text": "Entries with the same date, accounts and amount are likely duplicates." },
     "fix": { "text": "Check those entries; confirm explicitly if this one is different." }
   },
+  "notPossibleDuplicates": {
+    "what": { "$params": { "entries": "Text" }, "text": "These are not entries that look alike: {entries}." },
+    "why": { "text": "Only active entries with the same date, accounts, counterparties and amounts can be marked as separate transactions." },
+    "fix": { "text": "Name two or more entries that owl check lists together." }
+  },
+  "alreadyDistinguished": {
+    "what": { "$params": { "entries": "Text" }, "text": "These entries are already marked as separate transactions: {entries}." },
+    "why": { "text": "The reason is already recorded." },
+    "fix": { "text": "Nothing more is needed." }
+  },
   "openingNotOnFirstDay": {
     "what": {
       "$params": { "date": "Text" },

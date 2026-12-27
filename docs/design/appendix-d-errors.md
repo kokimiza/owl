@@ -157,6 +157,8 @@
 | E-JNL-030 | HasScheduledReversal | MG13 |
 | E-JNL-031 | ScheduledReversalObsolete | MG13 |
 | E-JNL-032 | ScheduledReversalDiffers | MG12 |
+| E-JNL-033 | NotPossibleDuplicates | 6.8.3 |
+| E-JNL-034 | AlreadyDistinguished | 6.8.3 |
 | E-CLR-001 | OverClearing | C2 |
 | E-CLR-002 | AccountOrRoleMismatch | C1 |
 | E-CLR-003 | AppliedBeforeOrigin | C3 |

@@ -154,6 +154,16 @@ textOf lang FailureLabels {accountLabel = account, subaccountLabel = subaccount,
         , possibleDuplicateWhy locale
         , possibleDuplicateFix locale
         )
+    NotPossibleDuplicates es ->
+        ( notPossibleDuplicatesWhat locale (entries entry es)
+        , notPossibleDuplicatesWhy locale
+        , notPossibleDuplicatesFix locale
+        )
+    AlreadyDistinguished es ->
+        ( alreadyDistinguishedWhat locale (entries entry es)
+        , alreadyDistinguishedWhy locale
+        , alreadyDistinguishedFix locale
+        )
     OpeningNotOnFirstDay d ->
         ( openingNotOnFirstDayWhat locale (T.show d)
         , openingNotOnFirstDayWhy locale

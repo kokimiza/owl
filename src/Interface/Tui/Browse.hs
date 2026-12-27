@@ -136,7 +136,7 @@ confirming t ref back key = case key of
     Vty.KEsc -> put t {mode = back, notice = Nothing}
     Vty.KEnter -> transit t RecordingTransaction do
         result <-
-            runUseCase (openedBook t) (\env s -> postJournal env s (PostJournalRequest ref []))
+            runUseCase (openedBook t) (\env s -> postJournal env s (PostJournalRequest ref [] Nothing))
         pure \current -> case result of
             Right (next, _) ->
                 current {

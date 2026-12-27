@@ -150,6 +150,7 @@ namesIn lang =
         , ("JournalDraftEdited", journalDraftEdited locale)
         , ("JournalDrafted", journalDrafted locale)
         , ("JournalPosted", journalPosted locale)
+        , ("EntriesDistinguished", entriesDistinguished locale)
         , ("JournalTemplateChanged", journalTemplateChanged locale)
         , ("JournalTemplateDeactivated", journalTemplateDeactivated locale)
         , ("JournalTemplateReactivated", journalTemplateReactivated locale)

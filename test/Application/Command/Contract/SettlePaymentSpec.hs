@@ -94,7 +94,7 @@ spec = describe "settlePayment" $ do
                 _ -> False
         refusal (settlePayment (envOn 5) (committedState made) (inFull shown)) `shouldSatisfy` isAlreadyMade
         posted <-
-            expectCommitted (postJournal (envOn 5) (committedState made) (PostJournalRequest entry []))
+            expectCommitted (postJournal (envOn 5) (committedState made) (PostJournalRequest entry [] Nothing))
         refusal (settlePayment (envOn 6) (committedState posted) (inFull shown))
             `shouldSatisfy` isAlreadyMade
         cancelled <-

@@ -59,7 +59,7 @@ spec = describe "createDraftJournal" $ do
                 ( postJournal
                     (envOn 3)
                     (committedState c)
-                    (PostJournalRequest (responseDraftEntry (committedResponse c)) [])
+                    (PostJournalRequest (responseDraftEntry (committedResponse c)) [] Nothing)
                 )
         let
             entries = Journal.findPostedEntries (bookLedger (committedState posted))

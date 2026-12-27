@@ -12,7 +12,7 @@
 | Policy | PolicyVersionAdopted（判断規則を含む） |
 | Decision | DecisionProposed, DecisionConfirmed, DecisionProposalWithdrawn, DecisionSuperseded（変更区分・期間別影響額を含む） |
 | Change | AssessmentProposed, AssessmentConfirmed, AssessmentSuperseded, AssessmentWithdrawn（誤謬の評価・重要性の判断、6.17.4） |
-| Ledger | JournalDrafted, JournalDraftEdited, JournalDraftDiscarded, JournalPosted |
+| Ledger | JournalDrafted, JournalDraftEdited, JournalDraftDiscarded, JournalPosted, EntriesDistinguished |
 | Clearing | ClearingRecorded, ClearingCancelled |
 | Reconciliation | ReconciliationStarted, ItemsPaired, ItemsUnpaired, DifferenceJustified, ReconciliationConfirmed |
 | Closing | PeriodClosed, PeriodReopened, FiscalYearClosed, FiscalYearReopened |

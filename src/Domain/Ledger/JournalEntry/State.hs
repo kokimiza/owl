@@ -16,6 +16,7 @@ module Domain.Ledger.JournalEntry.State
     , deriveNetByAccount
     , JournalEvent (..)
     , applyEvent
+    , isDistinguished
     , activeAdjustments
     , correctionGroup
     , standingEntries
@@ -25,6 +26,7 @@ module Domain.Ledger.JournalEntry.State
 where
 
 import Data.Data (Data)
+import Data.List.NonEmpty (NonEmpty)
 import Data.Map.Strict (Map)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
@@ -35,20 +37,25 @@ import Domain.Book.Account (AccountId)
 import Domain.Ledger.JournalEntry.Entry
 import Domain.Ledger.JournalEntry.Line
 import Domain.Shared.Id
+import Domain.Shared.Reason (Reason)
 
 
 -- 台帳 ----------------------------------------------------------------------
 
-newtype LedgerState = LedgerState (Map EntryId JournalEntry)
+data LedgerState = LedgerState {
+    entriesById :: !(Map EntryId JournalEntry)
+    , distinctions :: !(Map (EntryId, EntryId) Reason)
+    -- ^ 重なって見えるが別の取引だと確かめた仕訳の組と、その理由（6.8.3）。組は識別子の順
+    }
     deriving stock (Data, Eq, Generic, Show)
 
 
 emptyLedger :: LedgerState
-emptyLedger = LedgerState Map.empty
+emptyLedger = LedgerState Map.empty Map.empty
 
 
 findEntry :: EntryId -> LedgerState -> Maybe JournalEntry
-findEntry i (LedgerState m) = Map.lookup i m
+findEntry i = Map.lookup i . entriesById
 
 
 findLineById :: LineId -> LedgerState -> Maybe (JournalEntry, JournalLine)
@@ -59,7 +66,7 @@ findLineById (LineId i n) l = do
 
 
 findActiveEntries :: LedgerState -> [JournalEntry]
-findActiveEntries (LedgerState m) = filter isActive (Map.elems m)
+findActiveEntries LedgerState {entriesById = m} = filter isActive (Map.elems m)
 
 
 {- | @day@ の時点で会計上の効果を持っていた仕訳か（FR-HIS-012）。後日取り消された仕訳も、
@@ -79,20 +86,20 @@ findEntriesActiveOn day ledger = filter (isActiveOn ledger day) (findPostedEntri
 
 -- | 下書きと確定仕訳の識別子（仕訳の中身をたどらない）。
 findAllEntryIds :: LedgerState -> [EntryId]
-findAllEntryIds (LedgerState m) = Map.keys m
+findAllEntryIds LedgerState {entriesById = m} = Map.keys m
 
 
 findPostedEntries :: LedgerState -> [JournalEntry]
-findPostedEntries (LedgerState m) = filter ((== Posted) . entryStatus) (Map.elems m)
+findPostedEntries LedgerState {entriesById = m} = filter ((== Posted) . entryStatus) (Map.elems m)
 
 
 findDraftEntries :: LedgerState -> [JournalEntry]
-findDraftEntries (LedgerState m) = filter ((== Draft) . entryStatus) (Map.elems m)
+findDraftEntries LedgerState {entriesById = m} = filter ((== Draft) . entryStatus) (Map.elems m)
 
 
 -- | 確定仕訳の科目別純増減（借方を正）。下書きは含めない（J12）。
 deriveNetByAccount :: LedgerState -> Map AccountId Integer
-deriveNetByAccount (LedgerState m) =
+deriveNetByAccount LedgerState {entriesById = m} =
     Map.fromListWith
         (+)
         [(lineAccount l, signedAmount l) | e <- Map.elems m, entryStatus e == Posted, l <- journalLines e]
@@ -103,29 +110,47 @@ data JournalEvent
     | JournalDraftEdited JournalEntry
     | JournalDraftDiscarded EntryId
     | JournalPosted EntryId
+    | -- | 同じ日付・明細だが、別の取引だと確かめた仕訳（FR-JNL-013）
+      EntriesDistinguished EntryId (NonEmpty EntryId) Reason
     deriving stock (Data, Eq, Generic, Show)
 
 
 -- | 検証済みのイベントを反映する。検証はしない（設計書 4.3 規則1）。
 applyEvent :: LedgerState -> JournalEvent -> LedgerState
-applyEvent (LedgerState m) ev = LedgerState $ case ev of
-    JournalDrafted e -> Map.insert (entryId e) e m
-    JournalDraftEdited e -> Map.insert (entryId e) e m
-    JournalDraftDiscarded i -> Map.delete i m
+applyEvent ledger@LedgerState {entriesById = m} = \case
+    JournalDrafted e -> ledger {entriesById = Map.insert (entryId e) e m}
+    JournalDraftEdited e -> ledger {entriesById = Map.insert (entryId e) e m}
+    JournalDraftDiscarded i -> ledger {entriesById = Map.delete i m}
     JournalPosted i -> case Map.lookup i m of
-        Nothing -> m
+        Nothing -> ledger
         Just e ->
             let
                 m' = Map.insert i e {entryStatus = Posted} m
             in
-                case origin e of
-                    ReversalOf t _ -> Map.adjust (\x -> x {reversedBy = Just i}) t m'
-                    _ -> m'
+                ledger {
+                    entriesById = case origin e of
+                        ReversalOf t _ -> Map.adjust (\x -> x {reversedBy = Just i}) t m'
+                        _ -> m'
+                    }
+    EntriesDistinguished i others reason ->
+        ledger {
+            distinctions =
+                foldl' (\ds other -> Map.insert (pairOf i other) reason ds) (distinctions ledger) others
+            }
+
+
+pairOf :: EntryId -> EntryId -> (EntryId, EntryId)
+pairOf a b = (min a b, max a b)
+
+
+-- | 別の取引だと確かめた組か。
+isDistinguished :: LedgerState -> EntryId -> EntryId -> Bool
+isDistinguished ledger a b = Map.member (pairOf a b) (distinctions ledger)
 
 
 -- | 根に対する有効な差額修正（確定済み・未取消。識別子順）。
 activeAdjustments :: EntryId -> LedgerState -> [EntryId]
-activeAdjustments root (LedgerState m) =
+activeAdjustments root LedgerState {entriesById = m} =
     [ entryId e
     | e <- Map.elems m
     , isActive e
@@ -145,7 +170,7 @@ correctionGroup root ledger = root : activeAdjustments root ledger
 同じ鍵に下書きと確定した仕訳があれば、確定した方を示す。
 -}
 standingEntries :: Ord k => (Origin -> Maybe k) -> LedgerState -> Map k JournalEntry
-standingEntries keyOf ledger@(LedgerState m) =
+standingEntries keyOf ledger@LedgerState {entriesById = m} =
     Map.fromListWith
         preferPosted
         [ (key, standing)
@@ -169,7 +194,7 @@ scheduledReversals = standingEntries \case
 
 -- | 根を訂正した仕訳 N（導出。K3）。
 correctedBy :: EntryId -> LedgerState -> Maybe EntryId
-correctedBy root (LedgerState m) =
+correctedBy root LedgerState {entriesById = m} =
     case [ entryId e
          | e <- Map.elems m
          , entryStatus e == Posted

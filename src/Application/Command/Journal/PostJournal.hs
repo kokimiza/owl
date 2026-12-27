@@ -5,6 +5,7 @@ module Application.Command.Journal.PostJournal
 where
 
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (fromMaybe)
 
 import Application.Command.Env
 import Application.Command.Error
@@ -12,6 +13,7 @@ import Application.Command.Run
 import Application.Port.Journal.PostJournal
 import Application.Port.Resolve.Error (resolved)
 import Application.Port.Resolve.Reference (displayEntryIn, resolveEntry)
+import Application.Port.Resolve.Value (resolveReason)
 import Domain.Book (BookCommand (..), BookState, bookLedger)
 
 import Domain.Ledger.Journal qualified as Journal
@@ -24,7 +26,12 @@ postJournal env state request = do
         requested
             ( (,)
                 <$> resolved (resolveEntry (bookLedger state) (pjEntry request))
-                <*> traverse (resolved . resolveEntry (bookLedger state)) (pjAcknowledgedDuplicates request)
+                <*> case pjAcknowledgedDuplicates request of
+                    [] -> pure []
+                    others ->
+                        (\found why -> map (,why) found)
+                            <$> traverse (resolved . resolveEntry (bookLedger state)) others
+                            <*> resolved (resolveReason "理由" (fromMaybe "" (pjDistinctReason request)))
             )
     committed <- commitCommands env state (WriteJournal (Journal.Post entry acknowledged) :| [])
     pure (respond committed (\after -> PostJournalResponse (displayEntryIn (bookLedger after) entry)))

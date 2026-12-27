@@ -102,7 +102,17 @@
   "possibleDuplicate": {
     "what": { "text": "よく似た仕訳が既にあります：{entries}。" },
     "why": { "text": "日付・科目・金額が同じ仕訳は、二重の記録の可能性があります。" },
-    "fix": { "text": "その仕訳を確かめ、別の取引なら明示的に確認して記録してください。" }
+    "fix": { "text": "その仕訳を確かめ、別の取引なら --ack-duplicate と --reason を付けて記録してください。" }
+  },
+  "notPossibleDuplicates": {
+    "what": { "text": "よく似た仕訳の組ではありません：{entries}。" },
+    "why": { "text": "別の取引だと確かめられるのは、日付・科目・取引先・金額が同じ、有効な仕訳どうしだけです。" },
+    "fix": { "text": "owl check が一緒に挙げた仕訳を、二つ以上指定してください。" }
+  },
+  "alreadyDistinguished": {
+    "what": { "text": "別の取引だと、すでに確かめてあります：{entries}。" },
+    "why": { "text": "理由も記録済みです。" },
+    "fix": { "text": "これ以上の操作は要りません。" }
   },
   "openingNotOnFirstDay": {
     "what": { "text": "開始仕訳の日付が {date} です。" },

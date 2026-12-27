@@ -57,6 +57,7 @@ statusView  :: Maybe DateRange -> Day -> BookState -> StatusView        -- owl s
 | CHK-DEC-01 | 判断のない確定事実、提案のまま未確定の判断 | Warning | FR-CLS-002 |
 | CHK-DEC-02 | 要再判断（事実の改訂・取消、判断の改訂が仕訳に未反映） | Warning | FR-EVT-008, FR-DEC-010 |
 | CHK-JNL-01 | 期間内の下書き仕訳（未転記） | Error | FR-CLS-002 |
+| CHK-JNL-02 | 日付・科目・補助科目・取引先・金額が同じで、別の取引だと確かめていない仕訳（6.8.3） | Warning | FR-JNL-013 |
 | CHK-REC-01 | 照合対象科目で、期間を対象とする確定照合がない | Not Checked | FR-REC-010 |
 | CHK-REC-02 | 説明されない照合差異、未照合明細 | Warning | FR-REC-004, FR-REC-005 |
 | CHK-REC-03 | 陳腐化した照合 | Warning | FR-REC-008 |
