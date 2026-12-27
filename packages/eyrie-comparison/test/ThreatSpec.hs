@@ -284,6 +284,18 @@ spec = describe "8.11 盗難・漏洩・なりすまし" do
                         toList reasons `shouldBe` [NotChosen (at Code) (sampleId kept)]
                     unexpected -> expectationFailure (show unexpected)
 
+        it "盗まれた Owner の端末が、ほかの端末をすべて失効させて締め出しても、復旧コードで取り戻せる" do
+            let
+                lockedOut = from Laptop [Allowance] 1 0 [Revoke (at Phone)]
+                back parent = recovering 2 parent (at Code) (type' 21) [Revoke (at Laptop)]
+                mineAgain = entry 3 2 (Principal (sampleId 2) 1) (type' 21)
+                theirsLater = [entry 4 1 (at Laptop) laptop, entry 5 2 (at Laptop) laptop]
+            judging Map.empty optional ([lockedOut, back 1, mineAgain] <> theirsLater)
+                `shouldReturn` [(1, In), (2, In), (3, In), (4, Beyond), (5, Refused)]
+            -- 締め出されたことを知らずに復旧しても、取り戻せる
+            judging Map.empty optional [lockedOut, back 0, mineAgain]
+                `shouldReturn` [(1, Beyond), (2, In), (3, In)]
+
     describe "盗んだ端末からの登録" do
         let
             newcomers =
