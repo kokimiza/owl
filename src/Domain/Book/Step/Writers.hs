@@ -26,6 +26,7 @@ import Data.Set (Set)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
+import Domain.AgentActor (AgentEvent (..), AgentId)
 import Domain.Book.Context (Milestone (..))
 import Domain.Book.Step.Cell
 import Domain.Book.Step.CellOf
@@ -84,7 +85,7 @@ data Writers c = Writers {
     , milestones :: !(Map Milestone (Set c))
     -- ^ 締めと報告の段階と、それを記録した者
     , premises :: !(Map Premise (Set c))
-    -- ^ 保存の評価の前提と、それを変えた者
+    -- ^ 記録の前提と、それを変えた者
     }
     deriving stock (Eq, Show)
 
@@ -161,6 +162,9 @@ data Knowledge = Knowledge {
     , knewCell :: Cell -> Bool
     , knewMilestone :: Milestone -> Bool
     , knewAll :: Premise -> Bool
+    -- ^ その前提を変えた記録を、すべて知っていたか
+    , knewAny :: Premise -> Bool
+    -- ^ その前提を変えた記録を、一つでも知っていたか
     }
 
 
@@ -170,8 +174,11 @@ knowledgeOf at kept =
         wroteInSame = \cell -> hasWritten at cell kept
         , knewCell = knewCellOf at kept
         , knewMilestone = knewOf at kept
-        , knewAll = knewAllOf at kept
+        , knewAll = \premise -> all (isKnown at) (changing premise)
+        , knewAny = \premise -> any (isKnown at) (changing premise)
         }
+    where
+        changing premise = Map.findWithDefault Set.empty premise (premises kept)
 
 
 -- | その範囲の今の値を、自分が書いたか。
@@ -189,7 +196,7 @@ knewOf :: Eq c => Standpoint c -> Writers c -> Milestone -> Bool
 knewOf at kept milestone = maybe True (any (isKnown at)) (Map.lookup milestone (milestones kept))
 
 
-{- | 保存の評価が見る記録のまとまり。
+{- | 後の記録の判断が見る記録のまとまり。エージェントのほかは、保存の評価が見る。
 
 原本の所在の記録を判断できるようにするときは、ここに加える。加えないと、並行して変わった評価を断る。
 -}
@@ -199,12 +206,10 @@ data Premise
     | OfPeriod TaxPeriodId
     | -- | 仕入先の登録の確認
       OfRegistration CounterpartyId
+    | -- | エージェントの停止と失効
+      OfAgentStop AgentId
+    | OfAgentRevocation AgentId
     deriving stock (Eq, Ord, Show)
-
-
--- | その前提を変えた記録を、すべて知っていたか。
-knewAllOf :: Eq c => Standpoint c -> Writers c -> Premise -> Bool
-knewAllOf at kept premise = maybe True (all (isKnown at)) (Map.lookup premise (premises kept))
 
 
 premisesIn :: DomainEvent -> [Premise]
@@ -224,6 +229,8 @@ premisesIn = \case
         TaxpayerRegistered _ _ -> []
         ConsumptionTaxMethodSelected _ -> []
     TaxEvent (RegistrationChecked c) -> [OfRegistration (checkCounterparty c)]
+    AgentEvent (AgentSuspendedEvent i _) -> [OfAgentStop i]
+    AgentEvent (AgentRevokedEvent i _) -> [OfAgentStop i, OfAgentRevocation i]
     _ -> []
 
 

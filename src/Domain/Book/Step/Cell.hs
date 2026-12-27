@@ -10,6 +10,7 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
+import Domain.AgentActor (AgentDraftId)
 import Domain.Assessment (AssessmentId)
 import Domain.Asset (ResourceId)
 import Domain.Book.Account (AccountId, SubaccountId)
@@ -19,6 +20,7 @@ import Domain.Contract (ContractId)
 import Domain.Contract.Schedule (LineKey)
 import Domain.Deadline (DeadlineKey)
 import Domain.Decision (DecisionId)
+import Domain.EntityLifecycle (ClosureKind)
 import Domain.Evidence (EvidenceId, LinkId)
 import Domain.Fact (FactId)
 import Domain.Ingestion (ImportId, ObservationId, ProfileRef)
@@ -34,8 +36,11 @@ import Domain.Management.Tags
 import Domain.Master.Counterparty (CounterpartyId)
 import Domain.Master.JournalTemplate (JournalTemplateId)
 import Domain.Master.Office (OfficeId)
+import Domain.Period.FiscalYear (FiscalYearId)
 import Domain.Preservation (ObligationId)
+import Domain.ProductionProject (ProductionProjectId)
 import Domain.Reconciliation (ReconciliationId)
+import Domain.Royalty (RoyaltyPeriod)
 import Domain.Shared.Id (Id, Kind (..), LineId (..))
 import Domain.Tax (TaxAssessmentId)
 import Domain.TaxReturn (TaxReturnId)
@@ -153,4 +158,18 @@ data Cell
       InitialReturnCell Text TaxPeriodId
     | -- | 申告の修正・更正
       ReturnAmendmentCell TaxReturnId
+    | -- | 制作の完成・公開・中止。制作費は加えるだけで、書き換えない
+      ProductionOutcomeCell ProductionProjectId
+    | -- | 同じ契約・同じ期間の、最新の見積り
+      RoyaltyEstimateCell RoyaltyPeriod
+    | -- | 同じ契約・同じ期間の、最新の報告
+      RoyaltyReportCell RoyaltyPeriod
+    | -- | 会計年度ごとの、決算期の変更
+      FiscalYearChangeCell FiscalYearId
+    | -- | 種類ごとの、廃業・解散・清算結了
+      ClosureCell ClosureKind
+    | -- | 対象期間ごとの、継続企業の最新の評価
+      GoingConcernCell Text
+    | -- | エージェントの下書きの、承認と却下
+      AgentDraftCell AgentDraftId
     deriving stock (Data, Eq, Generic, Ord, Show)

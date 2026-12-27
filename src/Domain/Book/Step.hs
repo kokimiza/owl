@@ -27,6 +27,7 @@ import Data.Set qualified as Set
 import Domain.Book (BookCommand (..), BookError (..), decideReceived)
 import Domain.Book.Effect (closingEvent)
 import Domain.Book.State
+import Domain.Book.Step.Agent
 import Domain.Book.Step.Asset
 import Domain.Book.Step.ClosingReview
 import Domain.Book.Step.Contract
@@ -46,6 +47,7 @@ import Domain.Book.Settings qualified as Settings
 import Domain.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
 import Domain.Contract qualified as Contract
+import Domain.EntityLifecycle qualified as Lifecycle
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
 import Domain.Ledger.Journal qualified as Journal
@@ -54,7 +56,9 @@ import Domain.Master.Counterparty qualified as Counterparty
 import Domain.Master.JournalTemplate qualified as JournalTemplate
 import Domain.Master.Office qualified as Office
 import Domain.Period.FiscalYear qualified as Period
+import Domain.ProductionProject qualified as ProductionProject
 import Domain.Reconciliation qualified as Reconciliation
+import Domain.Royalty qualified as Royalty
 import Domain.TaxReturn qualified as TaxReturn
 
 
@@ -159,6 +163,13 @@ judge at event following judged = case event of
             ClosingEvent closing | Just close <- closeIn closing -> case findUnseen book close of
                 [] -> Right ()
                 unseen -> Left (MissedByClosing unseen)
+            LifecycleEvent (Lifecycle.GoingConcernAssessmentRecorded _ input) ->
+                traverse_
+                    (Left . OverwritesUnknown)
+                    ( filter
+                        (not . knewCell known)
+                        (map GoingConcernCell (Lifecycle.findContradicting input (bookLifecycle book)))
+                    )
             _ -> Right ()
 
 
@@ -297,6 +308,10 @@ redecided known event following book = case event of
     TaxEvent tax -> Just (redecideTax known tax)
     LegalRuleEvent adoption -> command (WriteLegalRules (LegalRule.commandOf adoption))
     TaxReturnEvent taxReturn -> command (WriteTaxReturn (TaxReturn.commandOf taxReturn))
+    ProductionProjectEvent production -> command (WriteProductionProject (ProductionProject.commandOf production))
+    RoyaltyEvent royalty -> command (WriteRoyalty (Royalty.commandOf royalty))
+    LifecycleEvent lifecycle -> command (WriteLifecycle (Lifecycle.commandOf lifecycle))
+    AgentEvent agent -> Just (redecideAgent (knewAny known) agent)
     _ -> Nothing
     where
         command = Just . decideReceived

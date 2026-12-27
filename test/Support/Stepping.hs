@@ -5,6 +5,7 @@ module Support.Stepping
     , Outcome (..)
     , outcomeIn
     , ordersOf
+    , arrivals
     , decided
     , unjudged
     , replay
@@ -80,6 +81,17 @@ outcomeIn known base x y = do
 -- | 記録の列を順に当てる。
 ordersOf :: Judged Int -> [[Record]] -> [Either Refusal (Judged Int)]
 ordersOf base = map (foldM put base)
+
+
+-- | 届きうる順のすべて。知っている記録は、必ず先に届く。
+arrivals :: [Record] -> [[Record]]
+arrivals [] = [[]]
+arrivals records =
+    [ record : rest
+    | record@(n, known, _) <- records
+    , not (any (\(other, _, _) -> other `elem` known) records)
+    , rest <- arrivals [other | other@(m, _, _) <- records, m /= n]
+    ]
 
 
 -- | 一台で順に操作したときの記録。

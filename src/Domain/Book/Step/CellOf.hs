@@ -3,6 +3,7 @@ module Domain.Book.Step.CellOf (cellOf) where
 
 import Data.List.NonEmpty (NonEmpty (..))
 
+import Domain.AgentActor (AgentEvent (..))
 import Domain.Assessment (AssessmentEvent (..))
 import Domain.Asset (AssetEvent (..))
 import Domain.Book.Account (AccountEvent (..))
@@ -13,6 +14,12 @@ import Domain.Contract (ContractEvent (..))
 import Domain.Contract.Settlement (Settlement (..))
 import Domain.Deadline (DeadlineEvent (..))
 import Domain.Decision (DecisionEvent (..))
+import Domain.EntityLifecycle
+    ( ClosureInput (..)
+    , FiscalYearChangeInput (..)
+    , GoingConcernAssessmentInput (..)
+    , LifecycleEvent (..)
+    )
 import Domain.Event (DomainEvent (..))
 import Domain.Evidence (EvidenceEvent (..), evidenceId)
 import Domain.Fact (FactEvent (..))
@@ -29,7 +36,9 @@ import Domain.Master.JournalTemplate (JournalTemplateEvent (..))
 import Domain.Master.Office (OfficeEvent (..))
 import Domain.Policy (PolicyEvent (..))
 import Domain.Preservation (PreservationEvent (..))
+import Domain.ProductionProject (ProductionProjectEvent (..))
 import Domain.Reconciliation (ReconciliationEvent (..), justificationTarget, pairObservation)
+import Domain.Royalty (RoyaltyEvent (..), estimatePeriod, reportPeriod)
 import Domain.Shared.Id (LineId (..))
 import Domain.Tax (TaxEvent (..))
 import Domain.TaxReturn (TaxReturnEvent (..), TaxReturnInput (..))
@@ -189,6 +198,27 @@ cellOf = \case
         Just case returnAmends input of
             Just original -> ReturnAmendmentCell original
             Nothing -> InitialReturnCell (returnKindLabel input) (returnPeriod input)
+    ProductionProjectEvent event -> case event of
+        ProductionProjectRegistered _ _ -> Nothing
+        ProductionCostRecorded _ _ -> Nothing
+        ProductionProjectCompleted i _ -> Just (ProductionOutcomeCell i)
+        ProductionProjectReleased i _ -> Just (ProductionOutcomeCell i)
+        ProductionProjectAbandoned i _ _ -> Just (ProductionOutcomeCell i)
+    RoyaltyEvent event -> Just case event of
+        RoyaltyEstimateRecorded _ input -> RoyaltyEstimateCell (estimatePeriod input)
+        RoyaltyReportRecorded _ input -> RoyaltyReportCell (reportPeriod input)
+    LifecycleEvent event -> Just case event of
+        FiscalYearChangeRecorded _ input -> FiscalYearChangeCell (changeFiscalYear input)
+        ClosureRecorded _ input -> ClosureCell (closureKind input)
+        GoingConcernAssessmentRecorded _ input -> GoingConcernCell (assessmentPeriodLabel input)
+    AgentEvent event -> case event of
+        AgentRegistered _ _ -> Nothing
+        -- 停止と失効は、理由が違っても両方を残し、厳しい方の効き目にする
+        AgentSuspendedEvent _ _ -> Nothing
+        AgentRevokedEvent _ _ -> Nothing
+        AgentDrafted {} -> Nothing
+        AgentDraftApproved i _ _ -> Just (AgentDraftCell i)
+        AgentDraftRejected i _ _ -> Just (AgentDraftCell i)
     _ -> Nothing
 
 
