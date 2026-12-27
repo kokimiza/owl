@@ -28,13 +28,14 @@ import Data.Set qualified as Set
 
 import Domain.Book.Context (Milestone (..))
 import Domain.Book.Step.Cell
-import Domain.Book.Step.CellOf (cellOf)
+import Domain.Book.Step.CellOf
 import Domain.Clearing (ClearingContent, ClearingEvent (..), clearingContent, replaces)
 import Domain.Closing (ClosingEvent (..), closeId)
 import Domain.Decision (DecisionEvent (..), DecisionId)
 import Domain.Event (DomainEvent (..))
 import Domain.Evidence (EvidenceId)
 import Domain.Ledger.Journal (JournalEntry, JournalEvent (..), origin, originDecisions)
+import Domain.Master.Counterparty (CounterpartyId)
 import Domain.Preservation
     ( ObligationId
     , PreservationEvent (..)
@@ -43,7 +44,9 @@ import Domain.Preservation
     , obligationId
     )
 import Domain.Reconciliation (ReconciliationEvent (..), isSamePair, unitePairs)
-import Domain.Taxpayer (TaxPeriodId)
+import Domain.Tax (TaxEvent (..))
+import Domain.Tax.Registration (RegistrationCheck (..))
+import Domain.Taxpayer (PeriodProfile (..), TaxPeriodId, TaxpayerEvent (..))
 
 import Domain.Reporting qualified as Report
 
@@ -188,12 +191,14 @@ knewOf at kept milestone = maybe True (any (isKnown at)) (Map.lookup milestone (
 
 {- | 保存の評価が見る記録のまとまり。
 
-原本の所在と納税者の属性の記録を判断できるようにするときは、ここに加える。加えないと、並行して変わった評価を断る。
+原本の所在の記録を判断できるようにするときは、ここに加える。加えないと、並行して変わった評価を断る。
 -}
 data Premise
     = OfEvidence EvidenceId
     | OfObligation ObligationId
     | OfPeriod TaxPeriodId
+    | -- | 仕入先の登録の確認
+      OfRegistration CounterpartyId
     deriving stock (Eq, Ord, Show)
 
 
@@ -213,6 +218,12 @@ premisesIn = \case
         PracticeDeclared period _ -> [OfPeriod period]
         InspectionExported {} -> []
         ComplianceAssessed _ -> []
+    TaxpayerEvent event -> case event of
+        PeriodProfileRecorded p -> [OfPeriod (profilePeriod p)]
+        PeriodProfileCorrected p _ -> [OfPeriod (profilePeriod p)]
+        TaxpayerRegistered _ _ -> []
+        ConsumptionTaxMethodSelected _ -> []
+    TaxEvent (RegistrationChecked c) -> [OfRegistration (checkCounterparty c)]
     _ -> []
 
 

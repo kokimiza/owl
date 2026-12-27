@@ -5,7 +5,7 @@ module Domain.Book.Step.Preservation
 where
 
 import Data.Bifunctor (bimap)
-import Data.Foldable (find)
+import Data.Foldable (find, toList)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe, isJust)
 
@@ -16,9 +16,16 @@ import Domain.Book.Step.Writers
 import Domain.Event
 import Domain.LegalRule (LegalRuleRef (..), findAdoptedRule, ruleRef)
 import Domain.Preservation
+import Domain.Shared.DateRange (containsDay)
 import Domain.Shared.Reason (Reason)
 import Domain.Storage (VerificationResult (Passed))
-import Domain.Taxpayer (PeriodProfile (..))
+import Domain.Taxpayer
+    ( PeriodProfile (..)
+    , ProfileRecord (..)
+    , currentProfiles
+    , findTaxpayer
+    , profileHistory
+    )
 
 import Domain.Evidence qualified as Evidence
 
@@ -88,9 +95,13 @@ premisesFor :: Evidence.EvidenceId -> BookState -> [Premise]
 premisesFor e state =
     OfEvidence e
         : map (OfObligation . obligationId) (findObligationsOf e (bookPreservation state))
-            <> [ OfPeriod (profilePeriod profile)
+            <> [ OfPeriod period
                | Just facts <- [evidenceFacts context e]
-               , Just profile <- [profileOn context (factAcquiredOn facts)]
+               , taxpayer <- toList (findTaxpayer (bookTaxpayer state))
+               , period <- map profilePeriod (currentProfiles taxpayer)
+               , -- 今は含まなくても、訂正の前に含んでいた課税期間は、書いた人の前提でありうる
+               any (coversDay (factAcquiredOn facts) . recordedProfile) (profileHistory period taxpayer)
                ]
     where
         context = preservationContext state
+        coversDay day profile = containsDay (profileRange profile) day

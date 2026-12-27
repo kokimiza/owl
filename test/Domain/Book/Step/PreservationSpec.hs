@@ -33,8 +33,9 @@ import Support.AppFixtures (bookCreated)
 import Support.Fixtures
 import Support.Rules (bundledRules)
 import Support.Stepping
-import Support.TaxpayerFixtures (individualProfile)
+import Support.TaxpayerFixtures (individualProfile, rangeOf)
 
+import Domain.LegalRule qualified as LegalRule
 import Domain.Taxpayer qualified as Taxpayer
 
 
@@ -210,6 +211,18 @@ spec = describe "step for the preservation of evidence" $ do
                 , ReleaseObligation (mkId 10) why (fromGregorian 2060 1 1)
                 ]
                 \change -> beside [assess 30 0 Nothing] [change] `shouldBe` Right Together
+        it "is taken beside a correction of the taxpayer's attributes, but not from a writer who knew it" $ do
+            autumn <- rangeOf (fromGregorian 2027 10 1) (fromGregorian 2027 12 31)
+            let
+                correction p' = on base [WriteTaxpayer (Taxpayer.CorrectPeriodProfile p' why)]
+                assessed = on base (write [assess 30 0 Nothing])
+                -- 訂正の後は、証憑を受け取った日を含む課税期間がない
+                moved = correction profile {profileRange = autumn, profileTaxpayerType = LegalRule.Corporation}
+                known = unwrap (put base (2, [1], moved))
+            for_ [correction corrected, moved] \change ->
+                outcomeIn [1] base assessed change `shouldBe` Right Together
+            put known (3, [1], assessed) `shouldSatisfy` taken
+            put known (3, [1, 2], assessed) `shouldSatisfy` refusedOtherwise
         it "is kept beside another, and both devices name the same latest one" $ do
             beside [assess 30 0 Nothing] [assess 31 60 Nothing] `shouldBe` Right Together
             once <- expectRight "an assessment" (put base (2, [1], on base (write [assess 30 0 Nothing])))

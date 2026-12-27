@@ -6,6 +6,7 @@ module Domain.Book.Step.Cell
 where
 
 import Data.Data (Data)
+import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
@@ -16,6 +17,7 @@ import Domain.Clearing (ClearingId)
 import Domain.Closing (CloseId)
 import Domain.Contract (ContractId)
 import Domain.Contract.Schedule (LineKey)
+import Domain.Deadline (DeadlineKey)
 import Domain.Decision (DecisionId)
 import Domain.Evidence (EvidenceId, LinkId)
 import Domain.Fact (FactId)
@@ -35,6 +37,8 @@ import Domain.Master.Office (OfficeId)
 import Domain.Preservation (ObligationId)
 import Domain.Reconciliation (ReconciliationId)
 import Domain.Shared.Id (Id, Kind (..), LineId (..))
+import Domain.Tax (TaxAssessmentId)
+import Domain.TaxReturn (TaxReturnId)
 import Domain.Taxpayer (TaxPeriodId)
 
 
@@ -137,4 +141,16 @@ data Cell
       SettlementCell ContractId LineKey EntryId
     | -- | 期間配分。番号ごとの内容・途中終了・取消
       ApportionmentCell ContractId Int
+    | -- | 期限の完了と、完了の取消
+      DeadlineCell DeadlineKey
+    | -- | 課税期間の属性
+      TaxProfileCell TaxPeriodId
+    | -- | 課税期間の消費税の計算方式
+      TaxMethodCell TaxPeriodId
+    | -- | 税務の判定の置き換え
+      TaxAssessmentCell TaxAssessmentId
+    | -- | 税目と課税期間ごとの、最初の申告
+      InitialReturnCell Text TaxPeriodId
+    | -- | 申告の修正・更正
+      ReturnAmendmentCell TaxReturnId
     deriving stock (Data, Eq, Generic, Ord, Show)

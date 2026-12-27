@@ -11,6 +11,7 @@ import Domain.Book.Step.Cell
 import Domain.Closing (ClosingEvent (..))
 import Domain.Contract (ContractEvent (..))
 import Domain.Contract.Settlement (Settlement (..))
+import Domain.Deadline (DeadlineEvent (..))
 import Domain.Decision (DecisionEvent (..))
 import Domain.Event (DomainEvent (..))
 import Domain.Evidence (EvidenceEvent (..), evidenceId)
@@ -30,6 +31,9 @@ import Domain.Policy (PolicyEvent (..))
 import Domain.Preservation (PreservationEvent (..))
 import Domain.Reconciliation (ReconciliationEvent (..), justificationTarget, pairObservation)
 import Domain.Shared.Id (LineId (..))
+import Domain.Tax (TaxEvent (..))
+import Domain.TaxReturn (TaxReturnEvent (..), TaxReturnInput (..))
+import Domain.Taxpayer (PeriodProfile (..), TaxPeriodMethod (..), TaxpayerEvent (..))
 
 
 -- | 前の値を消す書き換えなら、その範囲。加えるだけの記録にはない。
@@ -169,6 +173,22 @@ cellOf = \case
         AmountApportioned i n _ -> Just (ApportionmentCell i n)
         ApportionmentEnded i n _ _ _ -> Just (ApportionmentCell i n)
         ApportionmentCancelled i n _ -> Just (ApportionmentCell i n)
+    DeadlineEvent event -> case event of
+        DeadlineCompleted key _ _ -> Just (DeadlineCell key)
+        DeadlineReopened key _ -> Just (DeadlineCell key)
+    TaxpayerEvent event -> case event of
+        TaxpayerRegistered _ _ -> Nothing
+        PeriodProfileRecorded p -> Just (TaxProfileCell (profilePeriod p))
+        PeriodProfileCorrected p _ -> Just (TaxProfileCell (profilePeriod p))
+        ConsumptionTaxMethodSelected m -> Just (TaxMethodCell (methodPeriod m))
+    TaxEvent event -> case event of
+        TaxAssessed _ -> Nothing
+        TaxReassessed _ previous _ -> Just (TaxAssessmentCell previous)
+        RegistrationChecked _ -> Nothing
+    TaxReturnEvent (TaxReturnRecorded _ input) ->
+        Just case returnAmends input of
+            Just original -> ReturnAmendmentCell original
+            Nothing -> InitialReturnCell (returnKindLabel input) (returnPeriod input)
     _ -> Nothing
 
 

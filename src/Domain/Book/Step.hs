@@ -36,6 +36,7 @@ import Domain.Book.Step.Judgement
 import Domain.Book.Step.Management
 import Domain.Book.Step.Preservation
 import Domain.Book.Step.Statement
+import Domain.Book.Step.Tax
 import Domain.Book.Step.Writers
 import Domain.Event
 import Domain.Shared.Check (CheckResult)
@@ -54,6 +55,7 @@ import Domain.Master.JournalTemplate qualified as JournalTemplate
 import Domain.Master.Office qualified as Office
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Reconciliation qualified as Reconciliation
+import Domain.TaxReturn qualified as TaxReturn
 
 
 -- | 当て終えた状態。
@@ -290,7 +292,11 @@ redecided known event following book = case event of
     JournalTemplateEvent template -> command (WriteJournalTemplate (JournalTemplate.commandOf template))
     ManagementEvent management -> Just (redecideManagement (knewCell known) management)
     ContractEvent contract -> Just (redecideContract (knewCell known) contract)
+    DeadlineEvent deadline -> Just (redecideDeadline (knewCell known) deadline)
+    TaxpayerEvent taxpayer -> Just (redecideTaxpayer (knewCell known) taxpayer)
+    TaxEvent tax -> Just (redecideTax known tax)
     LegalRuleEvent adoption -> command (WriteLegalRules (LegalRule.commandOf adoption))
+    TaxReturnEvent taxReturn -> command (WriteTaxReturn (TaxReturn.commandOf taxReturn))
     _ -> Nothing
     where
         command = Just . decideReceived

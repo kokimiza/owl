@@ -220,5 +220,9 @@ spec = describe "step" $ do
             JournalTemplateEvent _ -> True
             ManagementEvent _ -> True
             ContractEvent _ -> True
+            DeadlineEvent _ -> True
+            TaxpayerEvent _ -> True
+            TaxEvent _ -> True
             LegalRuleEvent _ -> True
+            TaxReturnEvent _ -> True
             _ -> False
