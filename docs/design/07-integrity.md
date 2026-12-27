@@ -69,6 +69,8 @@ statusView  :: Maybe DateRange -> Day -> BookState -> StatusView        -- owl s
 | CHK-OPN-01 | 正常な未決済債権債務、期日超過 | Info | FR-CLS-004, FR-OPN-005 |
 | CHK-CHG-01 | 重要と判断した過年度誤謬に、修正再表示の報告版がない | Warning | FR-CHG-004 |
 | CHK-CHG-02 | 過年度誤謬の評価に重要性の判断がない | Warning | FR-CHG-004 |
+| CHK-RPT-01 | 承認・交付した報告と、同じ範囲の今の帳簿の金額が違う（6.12.6） | Warning | FR-RPT-018 |
+| CHK-RPT-02 | 確定しただけの報告と、同じ範囲の今の帳簿の金額が違う（6.12.6） | Info | FR-RPT-018 |
 | CHK-PRS-01 | 保存区分が未分類（`PendingClassification`）の証憑 | Warning | FR-PRS-001 |
 | CHK-PRS-02 | 法定保存の評価が `NonCompliant` | Warning | FR-PRS-005 |
 | CHK-PRS-03 | 法定保存の評価が `NeedsReview`・`NotEvaluated`、または規則の版の更新で再評価していない | Not Checked | FR-PRS-005, FR-RUL-004 |
