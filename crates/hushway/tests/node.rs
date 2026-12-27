@@ -32,6 +32,8 @@ const BOB: PeerId = PeerId([0xb0; 16]);
 const MALLORY: PeerId = PeerId([0x3a; 16]);
 const CAROL: PeerId = PeerId([0xc0; 16]);
 const LIMIT: Duration = Duration::from_secs(10);
+/// 十数 MiB を送る試験の待ち時間。最適化なしのビルドを混んだ実行機で動かすと、正しく進んでいても 10 秒を超える。
+const BULK_LIMIT: Duration = Duration::from_secs(60);
 
 /// 偽の owl の振る舞い。
 #[derive(Clone)]
@@ -777,7 +779,7 @@ async fn fr_syn_004_objects_beyond_the_rate_limit_wait_instead_of_being_dropped(
         .send(Command::Announce { seq: 1, hash: manifest(1) })
         .await?;
     let mut arrived = HashMap::new();
-    timeout(LIMIT, async {
+    timeout(BULK_LIMIT, async {
         while arrived.len() < sizes.len() {
             tokio::select! {
                 Some(event) = alice.events.recv() => {
