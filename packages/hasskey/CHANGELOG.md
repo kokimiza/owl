@@ -2,14 +2,14 @@
 
 ## 1.1.0.2 — 2026-12-27
 
-- Worked around wrong results from crypton. With crypton 2.3.0 on GHC
-  9.14.1, a pure function such as `hashWith` can return a wrong value when
-  several cores evaluate it at once, or when an interrupted evaluation is
-  resumed. hasskey now runs each of its own such computations on one
+- Worked around wrong results from crypton's pure functions, caused, as far
+  as we can tell, by two GHC bugs (#27970 and #28077). A function such as
+  `hashWith` can return a wrong value when several cores evaluate it at
+  once, or when an interrupted evaluation is resumed. hasskey now runs each of its own such computations on one
   thread, without interruption. Calls inside dependencies (such as `tls`)
   are not covered. No API changes.
-- Added `docs/crypton-shared-evaluation.md`: measurements, reproduction and
-  what is still unexplained.
+- Added `docs/crypton-shared-evaluation.md`: measurements, cause and
+  reproduction.
 
 ## 1.1.0.1 — 2026-12-14
 

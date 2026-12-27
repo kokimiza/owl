@@ -1,12 +1,12 @@
-# Wrong results from crypton's pure functions
+# Wrong results from pure functions that call C, seen in crypton
 
 A record of an experiment, kept so that the workaround in `Hasskey.Exclusive` can be judged, repeated and one day removed.
 
-**Date:** 2026-12-27. **Status:** worked around in hasskey 1.1.0.2; cause not identified; whether the fault lies in crypton, ram or GHC is open.
+**Date:** 2026-12-27. **Status:** worked around in hasskey 1.1.0.2; the cause appears to be two open GHC bugs (§5).
 
 ## 1. Summary
 
-With crypton 2.3.0 on GHC 9.14.1, a pure function such as `hashWith SHA256` can return a wrong value for a correct input. We saw it in two situations:
+A GHC bug can make a pure function that calls C return a wrong value. With crypton 2.3.0 on GHC 9.14.1, a function such as `hashWith SHA256` can return a wrong value for a correct input. We saw it in two situations:
 
 1. **Shared evaluation.** Several cores evaluate the same unevaluated value at the same time.
 2. **Interrupted evaluation.** A thread evaluating the value receives an asynchronous exception (`killThread`, `timeout`), and the value is demanded again later.
@@ -28,7 +28,7 @@ Forcing the input first does not help. `unsafePerformIO` around the call does no
 | "Interrupted" | Additionally, one thread starts each value first and is killed after 0 to 6 `yield`s |
 | Counting | A value counts once if any of the six computations sees a wrong result |
 
-Rates vary between runs and with the load on the machine; read them as orders of magnitude. No other GHC or crypton version, CPU architecture or operating system was measured. A test failure with the same symptom was seen on Linux and Windows CI machines, but it was not traced to this cause there.
+Rates vary between runs and with the load on the machine; read them as orders of magnitude. The tables in §3 and §4 are for these versions only; §5 has a shorter check of crypton 2.3.6 and GHC 9.10.3. No other CPU architecture or operating system was measured. A test failure with the same symptom was seen on Linux and Windows CI machines, but it was not traced to this cause there.
 
 ## 3. Results without a workaround
 
@@ -68,7 +68,7 @@ Optimization does not remove it. At `-O1` on 6 cores: SHA-256 not interrupted, 4
 | 2 | 20,000 | 19,991 | 19,989 |
 | 4 | 20,000 | 19,983 | 19,981 |
 
-The key, signature and message were unchanged afterwards, and verifying again from scratch succeeded. At `-O1` on one core the result was the same: 19,990 of 20,000 rejected. With one reader and the same interruptions, signing, X25519 and SHA-256 gave no wrong value, so this may be a second defect rather than the same one.
+The key, signature and message were unchanged afterwards, and verifying again from scratch succeeded. At `-O1` on one core the result was the same: 19,990 of 20,000 rejected. With one reader and the same interruptions, signing, X25519 and SHA-256 gave no wrong value. The two situations turned out to be two separate GHC bugs (§5).
 
 In the other direction, a signature over a different message was never accepted: 0 of 240,000 interrupted, 0 of 240,000 not interrupted. That is an observation, not a guarantee.
 
@@ -106,15 +106,34 @@ The cost, measured for SHA-256 on one thread at `-O1`, was about 30 ns per call.
 
 ## 5. Cause
 
-**Not identified.** What the evidence says:
+**The fault appears to be in GHC, not in crypton.** Two open GHC issues describe it:
 
-- crypton runs these functions through `unsafeDupablePerformIO`, with the working state in a temporary buffer. That is sound only if running the computation twice, or resuming it, never lets two executions touch one buffer.
-- **Consistent with a shared buffer:** we simulated two executions of SHA-256 on one context, step by step. "Initialize between the other's update and its padding" yields the empty digest, and "initialize just before the other's output" yields the initial hash value. No interleaving of two executions yielded `69269e48…`.
-- **Not supported:**
-  - *Unevaluated input:* forcing it changes nothing.
-  - *Already computed values being overwritten:* the inputs were intact after 160,000 rounds.
-  - *A C return value lost on resumption:* a base-only program calling `memcmp` through an unsafe foreign import, interrupted the same way, gave no wrong result in 120,000 values. Far fewer of them were actually interrupted (11,855 in total), so this is weak evidence.
-- The base-only controls never failed, but they may simply lack the ingredient that matters.
+| Issue | What happens | Matches |
+|---|---|---|
+| [#27970](https://gitlab.haskell.org/ghc/ghc/-/work_items/27970) | An exception is queued during a `safe` foreign call under a thunk. When the thunk is resumed, the call's return value is read from a register that no longer holds it. | Interrupted evaluation, including the Ed25519 verification |
+| [#28077](https://gitlab.haskell.org/ghc/ghc/-/work_items/28077) | Two threads race on nested thunks. The suspended computation of one is picked up by the other while its foreign call is still running. | Shared evaluation |
+
+We match them by symptom and by the tests below; we have not traced crypton's calls inside the RTS.
+
+**Without crypton.** A program using only base and libc fails in the same way, but only with `safe` imports:
+
+| Test (GHC 9.14.1, `-O0`) | `safe` wrong | `unsafe` wrong |
+|---|---:|---:|
+| `usleep` returning 0, interrupted once, 1 core | 300 of 300 | 0 of 300 |
+| `memcmp` of 64 KiB, interrupted and shared, 6 cores | 725 of 40,000 | 0 of 40,000 |
+| `memcmp` of 64 KiB, shared, 6 cores | 728 of 120,000 | 0 of 120,000 |
+| `memset` and `memcpy` in an `alloca` buffer, interrupted and shared, 6 cores | 178 of 40,000 | 0 of 40,000 |
+| `memset` and `memcpy` in an `alloca` buffer, shared, 6 cores | 121 of 120,000 | 0 of 120,000 |
+
+GHC 9.10.3 gave the same picture. With `mask_` inside `unsafePerformIO`, or with the form in §4, the `usleep` test gave no wrong value.
+
+This explains the rest:
+
+- **The controls in §3 never failed** because they make no `safe` foreign call. An earlier `memcmp` test of ours also passed, for the same reason: it used an `unsafe` import. We first read that as evidence against a lost return value, and it was not.
+- **Buffers get mixed** because the resumed computation goes on with a buffer that the first thread's foreign call is still using. We simulated two executions of SHA-256 on one context: "initialize between the other's update and its padding" yields the empty digest, and "initialize just before the other's output" yields the initial hash value. We did not find an order that yields `69269e48…`.
+- **Any Haskell library is exposed** if it makes `safe` foreign calls under `unsafePerformIO` or `unsafeDupablePerformIO`. Replacing crypton with another binding would not remove the problem by itself.
+
+crypton 2.3.6, the latest version on this date, is affected as well, with GHC 9.14.1 and 9.10.3. We reported it to crypton as [#431](https://github.com/kazu-yamamoto/crypton/issues/431).
 
 ## 6. What it means for hasskey
 
@@ -189,10 +208,48 @@ main = do
     putStrLn ("rejected: " <> show (length (filter id rejected)))
 ```
 
+Without crypton. Needs only base; run it as `./Min dupable safe`. It prints each result and how often it occurred; every result should be 0.
+
+```haskell
+module Main (main) where
+
+import Control.Concurrent
+import Control.Exception (evaluate, finally, mask_)
+import Control.Monad
+import Data.List (group, sort)
+import Foreign.C.Types
+import GHC.IO (noDuplicate, unsafeDupablePerformIO, unsafePerformIO)
+import System.Environment
+
+foreign import ccall safe "usleep" sleepSafe :: CUInt -> IO CInt
+foreign import ccall unsafe "usleep" sleepUnsafe :: CUInt -> IO CInt
+
+main :: IO ()
+main = do
+    [how, imp] <- getArgs
+    let call = if imp == "safe" then sleepSafe else sleepUnsafe
+        run = case how of
+            "dupable" -> unsafeDupablePerformIO
+            "perform" -> unsafePerformIO
+            "perform-mask" -> unsafePerformIO . mask_
+            _ -> \io -> unsafeDupablePerformIO (mask_ (noDuplicate >> io))
+    results <- forM [1 .. 300 :: Int] $ \n -> do
+        let value = run (call (fromIntegral (200 + min 0 n)))   -- usleep returns 0
+        started <- newEmptyMVar
+        stopped <- newEmptyMVar
+        t <- forkIO ((putMVar started () >> void (evaluate value)) `finally` putMVar stopped ())
+        takeMVar started
+        yield
+        killThread t
+        takeMVar stopped
+        evaluate value
+    putStrLn (unwords [how, imp, show [(v, length vs) | vs@(v : _) <- group (sort results)]])
+```
+
 `cabal test` runs the shared-evaluation test (`Test.SharedEvaluation`). With `exclusively` replaced by `id`, it failed in 5 of 5 runs; with it in place, it passed in 5 of 5.
 
 A caution for anyone writing such a test: our first version woke its readers through an `MVar`. They started too late to overlap, and it passed with the workaround removed. Always check that the test fails without the fix.
 
 ## 8. When to remove the workaround
 
-Repeat §7 with the new crypton or GHC version. Zero wrong values is not enough by itself, since the rates are low and vary; look for a release note or a fix that explains the cause.
+Once hasskey requires a GHC version in which both #27970 and #28077 are fixed. Repeat §7 with it as well, but do not rely on zero wrong values alone: the rates of the shared case are low and vary.

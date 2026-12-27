@@ -1,9 +1,9 @@
 {- | Compute a cryptographic result on one thread, from start to end.
 
-crypton exposes computations that write to a scratch buffer as pure
-functions, on the assumption that running one twice, or resuming one that was
-interrupted, is harmless. With crypton 2.3.0 on GHC 9.14.1 it is not: such a
-value can come out wrong. See @docs/crypton-shared-evaluation.md@.
+crypton's pure functions make @safe@ foreign calls under
+'unsafeDupablePerformIO'. When such a value is evaluated by several threads at
+once, or interrupted and then resumed, GHC can return a wrong result (GHC
+#27970 and #28077). See @docs/crypton-shared-evaluation.md@.
 -}
 module Hasskey.Exclusive (exclusively) where
 

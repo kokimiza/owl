@@ -78,6 +78,6 @@ Synced passkeys (iCloud Keychain, Google Password Manager) report a counter of 0
 - PXP is a Working Draft; its version is pinned and re-checked against each revision.
 - Attestation is not verified and low-s is not enforced (see §1 and §3).
 - Only the `Hasskey` facade is public; the CTAP, PXP, WebAuthn and realm modules behind it are internal, so there is no supported way to skip the verified path. (Since 1.1.0.0.)
-- crypton can return wrong results when an evaluation is shared or interrupted. hasskey works around it for its own calls, not for those inside dependencies such as `tls`; see [crypton-shared-evaluation.md](./crypton-shared-evaluation.md).
+- Because of GHC bugs, crypton can return wrong results when an evaluation is shared or interrupted. hasskey works around it for its own calls, not for those inside dependencies such as `tls`; see [crypton-shared-evaluation.md](./crypton-shared-evaluation.md).
 - Realm file symlink/permission checks, and bounding OS scanner creation/destruction, are not implemented.
 - `TunnelIOFailed` exception text is truncated and defanged, not classified into secret-free categories.
