@@ -1,7 +1,8 @@
 -- | 保存オブジェクトを Pack にまとめる（設計書 9.5.4）：形式の往復と拒否、まとめても帳簿が変わらないこと、中断と破損。
 module Infrastructure.Store.PackSpec (spec) where
 
-import Control.Concurrent (forkIO, newEmptyMVar, putMVar, takeMVar)
+import Control.Concurrent (forkFinally, newEmptyMVar, putMVar, readMVar)
+import Control.Exception (finally, throwIO)
 import Control.Monad (replicateM, replicateM_)
 import Data.ByteString (ByteString)
 import Data.Either (isLeft)
@@ -30,7 +31,7 @@ import Domain.Fact (InitialFactStatus (..))
 import Domain.Shared.Epoch (Epoch (..))
 import Infrastructure.Codec (encodeTxBody)
 import Infrastructure.Codec.Redactable (newSaltSeed)
-import Infrastructure.Store.Layout (readStrict)
+import Infrastructure.Store.Layout (readStrict, withLock)
 import Infrastructure.Store.Object (maxObjectBytes, objectFiles, objectPath)
 import Infrastructure.Store.Pack
 import Infrastructure.Store.Tx
@@ -146,9 +147,12 @@ spec = describe "Infrastructure.Store.Pack" $ do
         it "reads the book while another process packs it" \root -> do
             h <- savedHistory root
             finished <- newEmptyMVar
-            _ <- forkIO (packLoose 1 root >>= putMVar finished)
-            replicateM_ 5 (sameBook h root)
-            takeMVar finished `shouldReturn` True
+            -- 書く処理と同じく、ロックの中でまとめる。読む側は、読み直してもそろわなければロックを待って読む
+            _ <- forkFinally (withLock root testPeer (Right <$> packLoose 1 root)) (putMVar finished)
+            -- 読むほうが先に失敗しても、まとめ終わるのを待ってからフォルダを消す
+            replicateM_ 5 (sameBook h root) `finally` readMVar finished
+            packed <- either throwIO pure =<< readMVar finished
+            expectRight "packed" packed `shouldReturn` True
             sameBook h root
 
     describe "9.5.4 NFR-PRF-006 大きいオブジェクトは、たまるのを待たずに 1 件で Pack にする" $ around withTempDir $ do
