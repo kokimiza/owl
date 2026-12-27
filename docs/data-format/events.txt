@@ -658,7 +658,7 @@ NewCredential.NewCredential {newCredentialId : CredentialId, newCredentialKey : 
 NormalizedRow.NormalizedRow {rowDate : Day, rowAmount : Money, rowDescription : Text, rowCounterparty : Maybe Text, rowReference : Maybe Text, rowBalance : Maybe Money}
 ObligationInput.ObligationInput {obligationCategory : DocumentCategory, obligationBaseDay : Maybe Day, obligationDeductionClaimed : Maybe Bool, obligationLossYear : Maybe Bool}
 ObligationStatus.ActiveObligation
-ObligationStatus.Released Reason, [LegalRuleRef]
+ObligationStatus.Released Reason, Day, [LegalRuleRef]
 Observation.Observation {observedId : Id 'KObservation, sourceBatch : Id 'KImport, sourceRow : Int, rawCells : [Text], normalizedRow : NormalizedRow, rowFingerprint : Digest 'ObservationPurpose, resolution : Resolution, duplicateCandidate : Maybe (Id 'KObservation), rejectedFacts : Set (Id 'KFact)}
 Occurrence.Occurrence {occurrenceRecurring : Id 'KRecurring, occurrenceDay : Day}
 OfficeAddress.OfficeAddress {postalCode : Maybe Text, addressLines : NonEmpty Text}
@@ -717,7 +717,7 @@ PreservationEvent.ComplianceAssessed ComplianceAssessment
 PreservationEvent.EvidenceClassified Id 'KEvidence, Classification
 PreservationEvent.InspectionExported DateRange, Id 'KEvidence, VerificationResult
 PreservationEvent.ObligationEstablished PreservationObligation
-PreservationEvent.ObligationReleased Id 'KObligation, Reason, [LegalRuleRef]
+PreservationEvent.ObligationReleased Id 'KObligation, Reason, Day, [LegalRuleRef]
 PreservationEvent.PracticeDeclared TaxPeriodId, PracticeDeclaration
 PreservationEvent.PreservationRecorded PreservationRecord
 PreservationEvent.RetentionRecalculated Id 'KObligation, RetentionRecord

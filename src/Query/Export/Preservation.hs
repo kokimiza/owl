@@ -103,10 +103,11 @@ obligationValue obligation =
             ( "status"
             , case obligationStatus obligation of
                 ActiveObligation -> statusObject "active" []
-                Released reason refs ->
+                Released reason day refs ->
                     statusObject
                         "released"
                         [ ("reason", text (reasonToText reason))
+                        , ("assessed_on", maybeDay (Just day))
                         , ("rules", ValueList (map legalRuleRefValue refs))
                         ]
             )

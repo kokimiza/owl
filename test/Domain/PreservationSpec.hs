@@ -420,7 +420,7 @@ spec = do
                         <$> decide ctx (ReleaseObligation (mkId 10) (reason "期限後") (dayAfter until')) state
                     )
             obligationStatus <$> findObligation (mkId 10) released `shouldSatisfy` \case
-                Just (Released _ refs) -> not (null refs)
+                Just (Released _ checked refs) -> checked == dayAfter until' && not (null refs)
                 _ -> False
             decide ctx (ReleaseObligation (mkId 10) (reason "二度目") (dayAfter until')) released
                 `shouldBe` Left [ObligationAlreadyReleased (mkId 10)]

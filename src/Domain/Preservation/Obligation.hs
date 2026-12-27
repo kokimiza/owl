@@ -64,7 +64,7 @@ data RetentionRecord = RetentionRecord {
     deriving stock (Data, Eq, Generic, Show)
 
 
-data ObligationStatus = ActiveObligation | Released Reason [LegalRuleRef]
+data ObligationStatus = ActiveObligation | Released Reason Day [LegalRuleRef]
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -150,5 +150,6 @@ addRetention :: RetentionRecord -> PreservationObligation -> PreservationObligat
 addRetention record o = o {storedRetention = NonEmpty.cons record (storedRetention o)}
 
 
-releaseObligation :: Reason -> [LegalRuleRef] -> PreservationObligation -> PreservationObligation
-releaseObligation r refs o = o {storedStatus = Released r refs}
+releaseObligation
+    :: Reason -> Day -> [LegalRuleRef] -> PreservationObligation -> PreservationObligation
+releaseObligation r day refs o = o {storedStatus = Released r day refs}

@@ -25,6 +25,7 @@ import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
 import Data.Set (Set)
+import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
 import Data.List.NonEmpty qualified as NonEmpty
@@ -133,7 +134,8 @@ data PreservationEvent
     = EvidenceClassified (Id 'KEvidence) Classification
     | ObligationEstablished PreservationObligation
     | RetentionRecalculated ObligationId RetentionRecord
-    | ObligationReleased ObligationId Reason [LegalRuleRef]
+    | -- | 保存期間が過ぎたことを確かめた日を持つ
+      ObligationReleased ObligationId Reason Day [LegalRuleRef]
     | InspectionExported DateRange (Id 'KEvidence) VerificationResult
     | PreservationRecorded PreservationRecord
     | PracticeDeclared TaxPeriodId PracticeDeclaration
@@ -155,7 +157,7 @@ applyEvent s = \case
                     (obligationsByEvidence s)
             }
     RetentionRecalculated i record -> onObligation i (addRetention record)
-    ObligationReleased i r refs -> onObligation i (releaseObligation r refs)
+    ObligationReleased i r day refs -> onObligation i (releaseObligation r day refs)
     InspectionExported {} -> s
     PreservationRecorded r ->
         s {

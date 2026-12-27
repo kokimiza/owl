@@ -165,7 +165,7 @@ retentionStatus :: Day -> RetentionResult -> RetentionStatus
 
 - 期限を過ぎても自動で削除しない。`Expired` は「削除できるかもしれない」ことを示すだけである（FR-RET-004）。
 - 削除の判定（`releaseBlockers`）と、実際の削除（例外的な削除、9.15）を分ける。`releaseBlockers` は、評価する日に、すべての保存義務を現在の規則で評価し直し、どれも続いていない場合だけ空を返す。
-- 保存義務の解除（`Released`）は理由と規則の参照を持つ。
+- 保存義務の解除（`Released`）は理由・期限が過ぎたことを確かめた日・規則の参照を持つ。
 
 ## 6.20.7. 訂正と保存義務
 

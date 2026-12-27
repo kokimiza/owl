@@ -103,7 +103,7 @@ releaseExpired context i r today state = do
     o <- requireActiveObligation i state
     record <- recalculate context o
     case retentionStatus today (recordedResult record) of
-        Expired _ -> Right [ObligationReleased i r (retentionRefs (recordedResult record))]
+        Expired _ -> Right [ObligationReleased i r today (retentionRefs (recordedResult record))]
         status -> Left [ObligationActive i status]
 
 
@@ -169,5 +169,5 @@ requireActiveObligation
 requireActiveObligation i state = case findObligation i state of
     Nothing -> Left [ObligationNotFound i]
     Just o -> case obligationStatus o of
-        Released _ _ -> Left [ObligationAlreadyReleased i]
+        Released {} -> Left [ObligationAlreadyReleased i]
         ActiveObligation -> Right o
