@@ -29,6 +29,7 @@ module Domain.Closing
     , ClosingEffect (..)
     , ClosingError (..)
     , decide
+    , reopenClose
     , applyEvent
     )
 where

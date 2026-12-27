@@ -46,6 +46,7 @@ module Domain.Reporting
     , originalEdition
     , finalizedEdition
     , finalizeEdition
+    , hasSameAmounts
     , FinalizedReport
     , finalizedId
     , finalizedKind

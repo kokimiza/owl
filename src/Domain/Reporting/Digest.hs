@@ -2,6 +2,7 @@
 module Domain.Reporting.Digest
     ( ReportSeal (..)
     , sealReport
+    , digestFigures
     , sealAmended
     , matchesSeal
     )

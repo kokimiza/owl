@@ -8,6 +8,7 @@ module Domain.Reporting.FinalizeService
     , reproduceBreakdown
     , finalize
     , finalizeEdition
+    , hasSameAmounts
     )
 where
 
@@ -21,8 +22,10 @@ import Domain.Reporting.Breakdown (Breakdown)
 import Domain.Reporting.Digest
 import Domain.Reporting.Edition
 import Domain.Reporting.Error
+import Domain.Reporting.Figure (Figure (..))
 import Domain.Reporting.State
 import Domain.Reporting.Statement
+import Domain.Shared.Money (Money (..))
 import Domain.Shared.Text (isBlank)
 
 
@@ -114,3 +117,28 @@ finalizeEdition context i spec edition state@(ReportState reports)
                 (sealReport edition (statementFigures statement) contributed)
                 Nothing
                 []
+
+
+{- | 締めた端末と、同じ報告を確定したことになるか。明細ごとの寄与・科目ごとの金額・報告の条件を比べる。
+
+科目の名称・番号・階層は比べない。並行して変えられ、金額を変えない。表示行が確定したときの要約と合うことも確かめる。
+-}
+hasSameAmounts :: FinalizedReport -> FinalizedReport -> Bool
+hasSameAmounts a b = all isSealed [a, b] && conditions a == conditions b && amounts a == amounts b
+    where
+        figures = statementFigures . finalizedStatement
+        isSealed r = digestFigures (finalizedEdition r) (figures r) == sealedFigures (finalizedSeal r)
+        conditions r =
+            ( (finalizedId r, finalizedSpec r, finalizedEdition r, approvedOn r, issuances r)
+            , sealedContributions (finalizedSeal r)
+            , (finalizedStatement r) {statementFigures = []}
+            )
+        amounts = Map.filter (any (/= 0)) . Map.fromListWith (zipWith (+)) . concatMap own . figures
+        -- 内訳のある行は、内訳の合計との差だけを数える。階層が変わっても同じになる
+        own figure =
+            ( maybe (Left (figureKey figure)) Right (figureAccount figure)
+            , [ownOf figureDebit figure, ownOf figureCredit figure]
+                <> [minor (figureAmount figure) | null (figureChildren figure)]
+            )
+                : concatMap own (figureChildren figure)
+        ownOf side figure = minor (side figure) - sum (map (minor . side) (figureChildren figure))
