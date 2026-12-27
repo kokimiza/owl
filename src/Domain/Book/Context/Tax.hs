@@ -2,13 +2,17 @@
 module Domain.Book.Context.Tax
     ( deadlineRuleSets
     , deadlineContext
+    , receivedDeadlineContext
     , taxpayerContext
     , taxContext
+    , KnownPremises (..)
+    , taxContextsOf
     )
 where
 
 import Data.Foldable (toList)
-import Data.Maybe (listToMaybe)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (isJust, listToMaybe)
 
 import Domain.Book.State
 import Domain.Shared.DateRange (rangeEnd, rangeStart)
@@ -33,19 +37,22 @@ deadlineRuleSets
 deadlineRuleSets state =
     [ maybe
         (Left version)
-        (Right . (profile,) . rulesFor profile)
+        (Right . (profile,) . deadlineRulesFor profile)
         (LegalRule.findRuleSet version (bookLegalRules state))
     | profile <- maybe [] Taxpayer.currentProfiles (Taxpayer.findTaxpayer (bookTaxpayer state))
     , let
         version = Taxpayer.profileRules profile
     ]
-    where
-        rulesFor profile set =
-            [ rule
-            | legal <- LegalRule.ruleSetRules set
-            , LegalRule.isEffectiveOn (rangeEnd (Taxpayer.profileRange profile)) legal
-            , Just rule <- [Deadline.deadlineRuleFromLegalRule legal]
-            ]
+
+
+-- | 課税期間の末日に効力のある、期限の規則。
+deadlineRulesFor :: Taxpayer.PeriodProfile -> LegalRule.RuleSet -> [Deadline.DeadlineRule]
+deadlineRulesFor profile set =
+    [ rule
+    | legal <- LegalRule.ruleSetRules set
+    , LegalRule.isEffectiveOn (rangeEnd (Taxpayer.profileRange profile)) legal
+    , Just rule <- [Deadline.deadlineRuleFromLegalRule legal]
+    ]
 
 
 {- | 期限の判断に必要な事実：帳簿から導出できる期限か。
@@ -69,6 +76,34 @@ deadlineContext state = Deadline.DeadlineContext \case
                     due
                     (toList (Contract.findContract contract (bookContracts state)))
                 )
+
+
+{- | 届いた期限の完了を確かめる事実。@knew@ は、期限のもとになった属性や契約の今の値を、書いた人が知っていたか。
+
+知らなければ、税務の期限は、その課税期間の属性として記録されたもののどれかから導ければよく、契約の期限は、契約があればよい。
+-}
+receivedDeadlineContext :: (Deadline.DeadlineKey -> Bool) -> BookState -> Deadline.DeadlineContext
+receivedDeadlineContext knew state = Deadline.DeadlineContext \case
+    key | knew key -> Deadline.isDerivableDeadline (deadlineContext state) key
+    key@(Deadline.TaxDeadlineKey _ period) ->
+        any
+            (\profile -> key `elem` map Deadline.deadlineKey (Deadline.taxDeadlines (rulesOf profile) [profile]))
+            (profilesOf period state)
+    Deadline.ContractDeadlineKey contract _ _ -> isJust (Contract.findContract contract (bookContracts state))
+    where
+        rulesOf profile =
+            maybe
+                []
+                (deadlineRulesFor profile)
+                (LegalRule.findRuleSet (Taxpayer.profileRules profile) (bookLegalRules state))
+
+
+-- | 課税期間の属性として記録されたもの（新しい順）。
+profilesOf :: Taxpayer.TaxPeriodId -> BookState -> [Taxpayer.PeriodProfile]
+profilesOf period state =
+    map
+        Taxpayer.recordedProfile
+        (foldMap (Taxpayer.profileHistory period) (Taxpayer.findTaxpayer (bookTaxpayer state)))
 
 
 -- | 納税者の判断に必要な、会計年度・規則の組・証憑の事実。
@@ -96,9 +131,50 @@ taxContext state =
         ( \p ->
             maybe
                 Money.Down
-                (Policy.policyRounding . Policy.versionContent)
-                ( do
-                    profile <- Taxpayer.findTaxpayer (bookTaxpayer state) >>= Taxpayer.findProfile p
-                    Policy.applicablePolicy (rangeStart (Taxpayer.profileRange profile)) (bookPolicies state)
-                )
+                (roundingUnder state)
+                (Taxpayer.findTaxpayer (bookTaxpayer state) >>= Taxpayer.findProfile p)
         )
+
+
+-- | 課税期間の初日に効力のある方針の、端数処理。
+roundingUnder :: BookState -> Taxpayer.PeriodProfile -> Money.RoundingMethod
+roundingUnder state profile =
+    maybe
+        Money.Down
+        (Policy.policyRounding . Policy.versionContent)
+        (Policy.applicablePolicy (rangeStart (Taxpayer.profileRange profile)) (bookPolicies state))
+
+
+-- | 税務の判定の前提のうち、書いた人が今の値を知っていたもの。
+data KnownPremises = KnownPremises {
+    knewProfile :: Bool
+    , knewMethod :: Bool
+    , knewPolicy :: Bool
+    }
+
+
+{- | その課税期間の判定を、書いた人が見ていたかもしれない前提の組（今の前提が先頭）。
+
+知っていた前提は今の値だけとし、知らないものは、属性・計算方式の履歴と、方針の版ごとの端数処理を組み合わせる。
+-}
+taxContextsOf :: KnownPremises -> Taxpayer.TaxPeriodId -> BookState -> NonEmpty Tax.TaxContext
+taxContextsOf known period state =
+    now
+        :| [ now {
+                Tax.profileOf = \p -> if p == period then Just profile else Tax.profileOf now p
+                , Tax.methodOf = \p -> if p == period then method else Tax.methodOf now p
+                , Tax.roundingFor = const rounding
+                }
+           | profile <- if knewProfile known then toList (Tax.profileOf now period) else profilesOf period state
+           , method <- if knewMethod known then [Tax.methodOf now period] else Nothing : map Just methods
+           , rounding <- if knewPolicy known then [roundingUnder state profile] else roundings
+           ]
+    where
+        now = taxContext state
+        methods =
+            map
+                (Taxpayer.selectedMethod . Taxpayer.methodSelection)
+                (foldMap (Taxpayer.methodHistory period) (Taxpayer.findTaxpayer (bookTaxpayer state)))
+        used =
+            map (Policy.policyRounding . Policy.versionContent) (Policy.allPolicyVersions (bookPolicies state))
+        roundings = [r | r <- [minBound ..], r == Money.Down || r `elem` used]

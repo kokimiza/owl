@@ -42,6 +42,7 @@ module Domain.Deadline
     , DeadlineCommand (..)
     , DeadlineEvent (..)
     , DeadlineError (..)
+    , commandOf
     , decide
     , applyEvent
     )

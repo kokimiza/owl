@@ -26,6 +26,7 @@ module Domain.TaxReturn
     , TaxReturnCommand (..)
     , TaxReturnEvent (..)
     , TaxReturnError (..)
+    , commandOf
     , decide
     , applyEvent
     )
@@ -153,6 +154,11 @@ data TaxReturnError
     | AmendmentPeriodMismatch TaxReturnId
     | AmendmentReasonRequired TaxReturnId
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 記録されたイベントから、記録した操作を組み立て直す。
+commandOf :: TaxReturnEvent -> TaxReturnCommand
+commandOf (TaxReturnRecorded i input) = RecordTaxReturn i input
 
 
 decide :: TaxReturnCommand -> TaxReturnState -> Either [TaxReturnError] [TaxReturnEvent]

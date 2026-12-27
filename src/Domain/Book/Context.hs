@@ -2,6 +2,8 @@
 module Domain.Book.Context
     ( taxpayerContext
     , taxContext
+    , KnownPremises (..)
+    , taxContextsOf
     , preservationContext
     , contextsOfPeriod
     , storageContext
@@ -21,6 +23,7 @@ module Domain.Book.Context
     , ruleProposalFor
     , deadlineRuleSets
     , deadlineContext
+    , receivedDeadlineContext
     , contractContext
     , managementContext
     )

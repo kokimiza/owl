@@ -44,6 +44,7 @@ module Domain.LegalRule
     , findAdoptedRule
     , LegalRuleCommand (..)
     , LegalRuleEvent (..)
+    , commandOf
     , AdoptionError (..)
     , decide
     , applyEvent
@@ -74,6 +75,11 @@ data AdoptionError
     | -- | 採用済みの版と内容の違う同じ版（改正は新しい版にする。FR-RUL-004）
       RuleVersionChanged RuleId RuleVersion
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 記録されたイベントから、記録した操作を組み立て直す。
+commandOf :: LegalRuleEvent -> LegalRuleCommand
+commandOf (RuleSetAdopted set) = AdoptRuleSet set
 
 
 decide :: LegalRuleCommand -> LegalRuleState -> Either [AdoptionError] [LegalRuleEvent]

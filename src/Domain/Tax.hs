@@ -44,16 +44,23 @@ module Domain.Tax
     , TaxCommand (..)
     , TaxEvent (..)
     , TaxError (..)
+    , commandOf
     , decide
+    , receive
+    , supplierIn
     , applyEvent
     , outdatedAssessments
     )
 where
 
 import Data.Data (Data)
+import Data.Foldable (find, toList)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (fromMaybe, isJust)
 import Data.Time.Clock (UTCTime)
 import GHC.Generics (Generic)
 
+import Domain.Master.Counterparty (CounterpartyId)
 import Domain.Shared.Reason (Reason)
 import Domain.Tax.Assessment
 import Domain.Tax.AssessmentService
@@ -73,6 +80,22 @@ data TaxCommand
     deriving stock (Data, Eq, Generic, Show)
 
 
+-- | 記録されたイベントから、記録した操作を組み立て直す。仕入先の登録の状況を持つ判定は、仕入税額控除の判定である。
+commandOf :: TaxEvent -> TaxCommand
+commandOf = \case
+    TaxAssessed a
+        | isJust (taxAssessmentRegistration a) -> given AssessInputCredit a
+        | otherwise -> given AssessTax a
+    TaxReassessed a previous r
+        | isJust (taxAssessmentRegistration a) -> replacing ReassessInputCredit a previous r
+        | otherwise -> replacing ReassessTax a previous r
+    RegistrationChecked c -> CheckRegistration c
+    where
+        given build a = build (taxAssessmentId a) (taxAssessmentInput a) (taxAssessmentEvaluatedAt a)
+        replacing build a previous =
+            build (taxAssessmentId a) previous (taxAssessmentInput a) (taxAssessmentEvaluatedAt a)
+
+
 decide :: TaxContext -> TaxCommand -> TaxState -> Either [TaxError] [TaxEvent]
 decide context command state = fmap pure case command of
     AssessTax i input at -> TaxAssessed <$> assessTreatment context i input at state
@@ -81,3 +104,28 @@ decide context command state = fmap pure case command of
     AssessInputCredit i input at -> TaxAssessed <$> assessInputCredit context i input at state
     ReassessInputCredit i previous input at r ->
         supersede previous input r state (assessInputCredit context i input at state)
+
+
+{- | 届いた記録を判断し直す。
+
+判定は、その時点の前提での計算の写しである。属性・計算方式・端数処理・登録の確認が並行して変わっても断らないよう、
+見ていたかもしれない前提（@contexts@ と、登録のそれぞれの確認）のどれかで同じ記録になることを求める。
+@knewChecks@ は、仕入先の登録の確認をすべて知っていたか。知っていれば、今の最新の確認で確かめる。
+-}
+receive
+    :: Bool -> NonEmpty TaxContext -> TaxEvent -> TaxState -> Either [TaxError] [TaxEvent]
+receive knewChecks contexts@(now :| _) event state =
+    fromMaybe
+        (again now state)
+        (find (== Right [event]) [again context seen | context <- toList contexts, seen <- states])
+    where
+        again context = decide context (commandOf event)
+        states = state : if knewChecks then [] else maybe [] (`withEachCheckOf` state) (supplierIn event)
+
+
+-- | 仕入税額控除の判定なら、登録の状況を見た仕入先。
+supplierIn :: TaxEvent -> Maybe CounterpartyId
+supplierIn = \case
+    TaxAssessed a -> taxCounterparty (taxAssessmentInput a)
+    TaxReassessed a _ _ -> taxCounterparty (taxAssessmentInput a)
+    RegistrationChecked _ -> Nothing

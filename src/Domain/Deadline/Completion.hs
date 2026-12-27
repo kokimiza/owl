@@ -8,6 +8,7 @@ module Domain.Deadline.Completion
     , DeadlineEvent (..)
     , DeadlineError (..)
     , DeadlineContext (..)
+    , commandOf
     , decide
     , applyEvent
     )
@@ -74,6 +75,13 @@ data DeadlineError
 完了を記録できるのは導出できる期限だけ。
 -}
 newtype DeadlineContext = DeadlineContext {isDerivableDeadline :: DeadlineKey -> Bool}
+
+
+-- | 記録されたイベントから、記録した操作を組み立て直す。
+commandOf :: DeadlineEvent -> DeadlineCommand
+commandOf = \case
+    DeadlineCompleted key on note -> CompleteDeadline key on note
+    DeadlineReopened key reason -> ReopenDeadline key reason
 
 
 decide
