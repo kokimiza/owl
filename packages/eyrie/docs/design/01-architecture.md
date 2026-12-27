@@ -7,7 +7,7 @@
 | ライブラリ | 中身 | 依存 |
 |---|---|---|
 | `eyrie` | 公開APIと、開く・書く手順 | `eyrie:core`、`eyrie:store` |
-| `eyrie:core`（非公開） | 形式、採否、不足分の計算。純粋な関数だけ | `base`、`bytestring`、`containers`、`transformers`、`text`、`crypton`、`ram` |
+| `eyrie:core`（非公開） | 形式、採否、不足分の計算。純粋な関数だけ | `base`、`bytestring`、`containers`、`transformers`、`text`、`steady`、`crypton`、`ram` |
 | `eyrie:store`（非公開） | 保存先の操作と、ローカルの実装。暗号文を置くだけで、中身は知らない | `eyrie:core`、`directory`、`filepath`、OSごとの`unix`か`Win32` |
 | `eyrie:testing`（公開） | 障害を起こせる模擬のディスク、履歴の生成器、性質を試す部品 | `eyrie`、`QuickCheck` |
 

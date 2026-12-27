@@ -178,7 +178,7 @@ NFR-MNT-006 に従い、以下に限定する。Haskell 側はネットワーク
 | base, array, containers, text, time, bytestring | 基本型 | 全層 |
 | uuid-types | UUID の表現と解析 | 全層 |
 | aeson | 正規化 JSON の符号化（9.2.3） | Infrastructure |
-| crypton, ram | ハッシュ・AEAD・Ed25519・X25519・HKDF・Argon2（9.8.1）、消去できる鍵の領域（`ScrubbedBytes`） | Infrastructure |
+| steady（`packages/steady`）, crypton, ram | ハッシュ・AEAD・Ed25519・X25519・HKDF・Argon2（9.8.1）、消去できる鍵の領域（`ScrubbedBytes`）。crypton の純粋な計算は steady だけが呼ぶ | Infrastructure。ハッシュと公開鍵の検査だけは Domain も使う |
 | hasskey | パスキー（WebAuthn）による利用者の確認 | Infrastructure |
 | entropy | UUIDv7 の乱数部・nonce | Infrastructure |
 | directory, filepath, process | ファイル操作、プロセス（hushway・shittaka の起動） | Infrastructure |
