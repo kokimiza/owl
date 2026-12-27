@@ -35,6 +35,8 @@ module Domain.Preservation
     , allPreservationRecords
     , allDeclarations
     , allComplianceAssessments
+    , Evaluation (..)
+    , evaluateCompliance
     , EvidenceFacts (..)
     , PreservationContext (..)
     , PreservationCommand (..)
