@@ -15,10 +15,8 @@ import Domain.Book.Step.Writers (Cell (..))
 import Domain.Event
 import Domain.Ledger.Journal (LineInput (..))
 import Domain.Management.Tags (emptyLineTags)
-import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Change (ChangeCategory (..))
 import Domain.Shared.Id (PolicyRef (..))
-import Domain.Shared.Ref (EntityRef (..))
 import Support.AppFixtures (bookCreated)
 import Support.Fixtures
 import Support.Stepping
@@ -294,24 +292,3 @@ spec = describe "step for judgements" $ do
                 (on posted' [correct 61 71 300])
                 (on posted' [WriteJournal (Journal.Reverse (mkId 90) (mkId 95) (day 2027 2 20) why)])
                 `shouldBe` Right Chosen
-
-
-decisionInput :: Decision.Outcome -> Decision.DecisionInput
-decisionInput outcome =
-    Decision.DecisionInput {
-        Decision.inputSubjects = RefFact (mkId 50) :| []
-        , Decision.inputKind = Decision.Recognition
-        , Decision.inputTreatment = Policy.Expense
-        , Decision.inputOutcome = outcome
-        , Decision.inputReason = Just why
-        , Decision.inputBasisFacts = []
-        , Decision.inputEstimates = []
-        , Decision.inputCalculation = Nothing
-        , Decision.inputActor = declaredUser "owner"
-        , Decision.inputDecidedOn = day 2027 2 20
-        , Decision.inputEffectiveOn = day 2027 2 10
-        , Decision.inputManual = False
-        , Decision.inputChange = Nothing
-        , Decision.inputPeriodEffects = []
-        , Decision.inputImpracticable = Nothing
-        }

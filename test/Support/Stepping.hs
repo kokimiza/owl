@@ -14,6 +14,7 @@ module Support.Stepping
     , entryOf
     , posted
     , confirming
+    , decisionInput
     , closeMonth
     , recordFact
     , factOf
@@ -26,6 +27,7 @@ where
 
 import Control.Monad (foldM)
 import Data.Bifunctor (first)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
@@ -35,7 +37,9 @@ import Domain.Book.Step
 import Domain.Event
 import Domain.Ledger.Journal (DraftInput (..), EntryId, EntryKind (..), LineInput (..), Origin (..))
 import Domain.Management.Tags (emptyLineTags)
+import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Check (checkId, checkStatus, requiresAcknowledgement)
+import Domain.Shared.Ref (EntityRef (..))
 import Support.Fixtures
 
 import Domain.Closing qualified as Closing
@@ -136,6 +140,28 @@ entryOf date debit credit amount =
 -- | 下書きを作って確定する操作。
 posted :: EntryId -> DraftInput -> [BookCommand]
 posted i input = [WriteJournal (Journal.CreateDraft i input), WriteJournal (Journal.Post i [])]
+
+
+-- | 事実 50 を費用にする判断の内容。
+decisionInput :: Decision.Outcome -> Decision.DecisionInput
+decisionInput outcome =
+    Decision.DecisionInput {
+        Decision.inputSubjects = RefFact (mkId 50) :| []
+        , Decision.inputKind = Decision.Recognition
+        , Decision.inputTreatment = Policy.Expense
+        , Decision.inputOutcome = outcome
+        , Decision.inputReason = Just why
+        , Decision.inputBasisFacts = []
+        , Decision.inputEstimates = []
+        , Decision.inputCalculation = Nothing
+        , Decision.inputActor = declaredUser "owner"
+        , Decision.inputDecidedOn = day 2027 2 20
+        , Decision.inputEffectiveOn = day 2027 2 10
+        , Decision.inputManual = False
+        , Decision.inputChange = Nothing
+        , Decision.inputPeriodEffects = []
+        , Decision.inputImpracticable = Nothing
+        }
 
 
 -- | 判断を確定し、仕訳の下書きを作る操作。
