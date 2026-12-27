@@ -21,7 +21,9 @@ test-suite eyrie-comparison-test
     other-modules:
         Books
         Differences
+        AssetSteps
         EvidenceSteps
+        StatementSteps
         Lineages
         StepSpec
         JudgementSteps

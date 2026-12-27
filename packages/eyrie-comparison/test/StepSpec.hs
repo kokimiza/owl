@@ -9,9 +9,11 @@ import Test.QuickCheck
 
 import Data.Map.Strict qualified as Map
 
+import AssetSteps
 import EvidenceSteps
 import JudgementSteps
 import LedgerSteps
+import StatementSteps
 import Steps
 
 
@@ -80,6 +82,34 @@ spec = describe "OWL の判断を eyrie の規則にする" $ case newBook of
                                 $ cover 30 (hasEvidence made) "some evidence is written"
                                 $ cover 20 (hasAssessed made) "some preservation is assessed"
                                 $ [(firstOne d, secondOne d) | d <- found, bothPass d] === []
+        case statementBook of
+            Left why -> it "makes a book with a statement" (expectationFailure why)
+            Right book ->
+                modifyMaxSuccess (const 10_000)
+                    $ it
+                        "FR-EYR-118 reaches the same state for statements and reconciliations, whenever both orders pass"
+                    $ checkCoverage
+                    $ forAll (histories statementCommands book) \made ->
+                        forAllBlind (swapDefects (==) (ruleOf book) (withParents made)) \found ->
+                            cover 10 (not (null (snd (refusals book made)))) "some record is refused for one written beside it"
+                                $ cover 30 (hasImport made) "some statement is imported"
+                                $ cover 5 (hasOverlap made) "one movement is imported twice, unknown to each other"
+                                $ cover 20 (hasHandled made) "some row is handled"
+                                $ cover 10 (hasConfirmedReconciliation made) "some reconciliation is confirmed"
+                                $ [(firstOne d, secondOne d) | d <- found, bothPass d] === []
+        case assetBook of
+            Left why -> it "makes a book with an asset" (expectationFailure why)
+            Right book ->
+                modifyMaxSuccess (const 10_000) $
+                    it "FR-EYR-118 reaches the same state for fixed assets, whenever both orders pass" $
+                        checkCoverage $
+                            forAll (histories assetCommands book) \made ->
+                                forAllBlind (swapDefects (==) (ruleOf book) (withParents made)) \found ->
+                                    cover 10 (not (null (snd (refusals book made)))) "some record is refused for one written beside it"
+                                        $ cover 40 (hasDepreciation made) "some month is depreciated"
+                                        $ cover 5 (hasRevision made) "some estimate is revised"
+                                        $ cover 5 (hasDisposal made) "some asset is disposed of"
+                                        $ [(firstOne d, secondOne d) | d <- found, bothPass d] === []
     where
         -- パッケージのフォルダからも、リポジトリの根からも動かす
         bundled = do

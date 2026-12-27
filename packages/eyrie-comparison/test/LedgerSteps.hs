@@ -4,6 +4,9 @@ module LedgerSteps
     , ledgerCommands
     , hasClose
     , hasClearing
+    , posted
+    , entry
+    , positive
     )
 where
 

@@ -34,7 +34,7 @@ import Domain.Fact qualified as Fact
 import Domain.Ledger.Journal qualified as Journal
 import Domain.Policy qualified as Policy
 
-import LedgerSteps
+import LedgerSteps (ledgerBook, ledgerCommands)
 import Steps
 
 

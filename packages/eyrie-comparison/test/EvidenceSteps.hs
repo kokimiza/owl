@@ -40,7 +40,7 @@ import Domain.Master.Counterparty qualified as Counterparty
 import Domain.Preservation qualified as Preservation
 import Domain.Taxpayer qualified as Taxpayer
 
-import LedgerSteps
+import LedgerSteps (ledgerBook)
 import Steps
 
 
