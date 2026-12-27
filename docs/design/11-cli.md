@@ -86,6 +86,7 @@
 | `owl cache` | `rebuild` | DR-054 | P0 |
 | `owl redact <ID>` | Tx、または記録に触れるすべての Tx の、抹消できる値を番号とともに示す（9.15.3） | DEC-031, FR-RET-004 | P0 |
 | `owl redact <TX> --value <番号>[,<番号>…]` | `--reason [--yes]`。`--yes` がなければ対象と影響だけを示す（9.15.3） | DEC-031, FR-RET-004 | P0 |
+| `owl redact --pending` | 宣言したが、実体をまだ消していない抹消と、待っている端末・理由を示す（9.15.4） | FR-RET-004 | P0 |
 | `owl redact <EVD>` | `--original --reason [--yes] [--disk <dir>]`。`--yes` がなければ影響だけを示す（9.15.2） | DEC-022, DEC-031 | P0 |
 | `owl unlock --force` | 残留ロックの解除 | 9.5 | P0 |
 

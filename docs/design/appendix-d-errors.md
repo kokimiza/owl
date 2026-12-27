@@ -269,6 +269,7 @@
 | E-PRS-007 | RuleSetNotAdopted | FR-RUL-003 |
 | E-PRS-008 | RegulationEvidenceNotFound | FR-ETX-002 |
 | E-STG-001 | DuplicateStorageIdentity | ST6 |
+| — | OriginalAlreadyRedacted（抹消を宣言した原本の所在の登録） | FR-RET-004, 9.15.4 |
 | E-STG-002 | CredentialInIdentity | ST1, FR-STG-007 |
 | E-MEM-001 | LastOwner | MB1 |
 | E-MEM-002 | NotPermitted（ManageMembership がない） | MB2 |
