@@ -1,6 +1,8 @@
 -- | 期日と仕訳の対応付けの判断。
 module Domain.Contract.Matching
     ( BasisInput (..)
+    , basisInputOf
+    , exceedingBeside
     , effectiveSettlements
     , assignSettlement
     , withdrawSettlement
@@ -10,8 +12,10 @@ where
 import Control.Monad (when)
 import Data.Bifunctor (first)
 import Data.Data (Data)
+import Data.Either (rights)
 import Data.Foldable (find)
 import Data.List.NonEmpty (NonEmpty)
+import Data.Maybe (listToMaybe, mapMaybe)
 import GHC.Generics (Generic)
 
 import Domain.Contract.Agreement
@@ -23,6 +27,7 @@ import Domain.Contract.Schedule
 import Domain.Contract.Settlement
 import Domain.Contract.State
 import Domain.Shared.Id
+import Domain.Shared.Money (Money (..))
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Validation (check, toEither)
 
@@ -30,6 +35,13 @@ import Domain.Shared.Validation (check, toEither)
 -- | 充てた順序や内訳の根拠の、利用者の選び方。法令の規則は、支払いの日から決まる。
 data BasisInput = ByContract | ByAgreement Reason | ByLaw
     deriving stock (Data, Eq, Generic, Show)
+
+
+basisInputOf :: AllocationBasis -> BasisInput
+basisInputOf = \case
+    AgreedInContract -> ByContract
+    AgreedByParties reason -> ByAgreement reason
+    StatutoryOrder _ -> ByLaw
 
 
 {- | その回に充てた対応付けのうち、今も有効なもの。
@@ -68,8 +80,7 @@ assignSettlement context i key entry parts basis state = do
     (c, agreed) <- requireTerms i state
     journal <-
         rejecting (maybe (Left (SettlingJournalNotFound entry)) Right (settlingJournal context entry))
-    schedule <- first (map TermsRejected) (agreedSchedule (businessCalendar context) Nothing agreed)
-    planned <- rejecting (maybe (Left (NoSuchPayment key)) Right (find ((== key) . lineKey) schedule))
+    planned <- plannedLineSeen context i key agreed
     let
         lending = side (agreedTerms agreed)
         earlier = effectiveSettlements context agreed key c
@@ -86,8 +97,9 @@ assignSettlement context i key entry parts basis state = do
             ByLaw -> maybe (Left (NoStatutoryOrder (journalOn journal))) (Right . StatutoryOrder . fst) order
         Right (Settlement key entry chosen grounds)
     case validateSettlement
+        (contractOccasion context)
         lending
-        (snd <$> order)
+        (if hasSeenTerms context i then FollowsOrder (snd <$> order) else OrderNotKnown)
         journal
         (settlementsBy entry state)
         planned
@@ -97,6 +109,51 @@ assignSettlement context i key entry parts basis state = do
         problems -> Left (map SettlementRejected problems)
     where
         rejecting = first (pure . SettlementRejected)
+
+
+{- | 予定の回。条件が並行して変わっていれば、書いた人の見た条件での回を探す。
+
+繰上返済で回がなくなっていても、払った額は事実なので、対応付けを断らない（eyrie の設計書 8.4「返済の条件と記帳」）。
+-}
+plannedLineSeen
+    :: ContractContext -> ContractId -> LineKey -> AgreedTerms -> Either [ContractError] PlannedLine
+plannedLineSeen context i key agreed = do
+    now <- planOf agreed
+    let
+        earlier = if hasSeenTerms context i then [] else rights (map planOf (earlierTerms agreed))
+    maybe
+        (Left [SettlementRejected (NoSuchPayment key)])
+        Right
+        (listToMaybe (mapMaybe (find ((== key) . lineKey)) (now : earlier)))
+    where
+        planOf = first (map TermsRejected) . agreedSchedule (businessCalendar context) Nothing
+
+
+-- | 書いた人が知らなかった対応付け。
+unseenSettlements :: ContractContext -> ContractId -> LineKey -> [Settlement] -> [Settlement]
+unseenSettlements context i key = filter (not . hasSeenSettlement context i key . settledBy)
+
+
+{- | 合わせると予定の額を超える、書いた人の知らない対応付け。二台で一つの回を二重に対応付けた疑いなので、人が選ぶ。
+
+一台で予定より多く充てることは、当事者の合意があればできるので、知っていた対応付けは数えない。
+-}
+exceedingBeside :: ContractContext -> ContractId -> Settlement -> ContractState -> [Settlement]
+exceedingBeside context i added state = case requireTerms i state of
+    Right (c, agreed)
+        | Right planned <- plannedLineSeen context i key agreed ->
+            let
+                others = filter ((/= settledBy added) . settledBy) (effectiveSettlements context agreed key c)
+                exceeds purpose limit =
+                    sum (map (settledFor purpose) (added : others)) > minor limit
+            in
+                [ other
+                | exceeds Interest (interestAmount planned) || exceeds Principal (principal planned)
+                , other <- unseenSettlements context i key others
+                ]
+    _ -> []
+    where
+        key = settledLine added
 
 
 withdrawSettlement

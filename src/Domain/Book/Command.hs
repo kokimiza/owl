@@ -25,6 +25,7 @@ import Domain.Book.Account qualified as Account
 import Domain.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
 import Domain.Contract qualified as Contract
+import Domain.Contract.AccrualService qualified as AccrualService
 import Domain.Contract.SettlementService qualified as SettlementService
 import Domain.Correction qualified as Correction
 import Domain.Deadline qualified as Deadline
@@ -119,7 +120,7 @@ data BookCommand
     | -- | 返済の予定の回の下書きと対応付け（PS5・PS6）。確定はしない
       DraftSchedulePayment Journal.EntryId SettlementService.PaymentCandidate
     | -- | 利息の見越し・繰延べの下書き（設計書 6.34.4）。確定はしない
-      DraftScheduleInterest Journal.EntryId SettlementService.InterestCandidate
+      DraftScheduleInterest Journal.EntryId AccrualService.InterestCandidate
     | -- | 期首の取崩しの下書き（MG11）。新しい仕訳 ID、元の仕訳、今日。確定はしない
       DraftScheduledReversal Journal.EntryId Journal.EntryId Day
     deriving stock (Eq, Show)

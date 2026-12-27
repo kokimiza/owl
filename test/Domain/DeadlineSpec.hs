@@ -9,6 +9,7 @@ import Domain.LegalRule (TaxpayerType (..))
 import Domain.Period.FiscalYear (FiscalYearId (..))
 import Domain.Shared.DateRange (mkDateRange)
 import Domain.Taxpayer.Profile
+import Support.ContractContext (openContext)
 import Support.Fixtures
 import Support.TaxpayerFixtures (bundledVersion, periodId, rangeOf)
 
@@ -86,7 +87,7 @@ rentContractFixture =
         (const Nothing)
         (\events -> findContract (mkId 1) (foldl' applyEvent emptyContracts events))
         ( decide
-            (ContractContext (const True) (const True) (const (Just True)) (const Nothing) (const Nothing))
+            openContext
             (RegisterContract (mkId 1) input)
             emptyContracts
         )
@@ -200,7 +201,7 @@ spec = do
                         (const Nothing)
                         (\events -> findContract (mkId 1) (foldl' applyEvent state events))
                         ( decide
-                            (ContractContext (const True) (const True) (const (Just True)) (const Nothing) (const Nothing))
+                            openContext
                             (TerminateContract (mkId 1) (day 2027 6 1) why)
                             state
                         )
@@ -209,7 +210,7 @@ spec = do
                         (const emptyContracts)
                         (foldl' applyEvent emptyContracts)
                         ( decide
-                            (ContractContext (const True) (const True) (const (Just True)) (const Nothing) (const Nothing))
+                            openContext
                             (RegisterContract (mkId 1) (contractContent rentContract))
                             emptyContracts
                         )

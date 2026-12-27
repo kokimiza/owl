@@ -28,6 +28,7 @@ import Domain.LegalRule.Ref (LegalRuleRef)
 import Domain.Master.Counterparty (CounterpartyId)
 import Domain.Shared.Id
 import Domain.Shared.Money (Money (..))
+import Domain.Shared.Occasion (Occasion)
 import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (Validation, check, ok)
 
@@ -40,6 +41,12 @@ data ContractContext = ContractContext {
     , settlingJournal :: Id 'KJournal -> Maybe SettlingJournal
     , statutoryOrder :: Day -> Maybe (LegalRuleRef, NonEmpty SettlementPurpose)
     -- ^ その日の支払いに使う、法令の充当の順序（帳簿が採用した規則）
+    , contractOccasion :: Occasion
+    , hasSeenContent :: ContractId -> Bool
+    -- ^ 契約の今の内容を、書いた人が知っていたか。記録するときは、いつも知っている
+    , hasSeenTerms :: ContractId -> Bool
+    -- ^ 返済の今の条件と相手方の予定表を、書いた人が知っていたか
+    , hasSeenSettlement :: ContractId -> LineKey -> Id 'KJournal -> Bool
     }
 
 

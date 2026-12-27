@@ -41,8 +41,8 @@ ruleProposalFor state factId sourceAccount =
 
 
 -- | 契約の判断に必要な、契約の外の事実。
-contractContext :: BookState -> Contract.ContractContext
-contractContext state =
+contractContext :: Occasion -> BookState -> Contract.ContractContext
+contractContext occasion state =
     Contract.ContractContext {
         Contract.counterpartyExists = \cp -> isJust (Counterparty.findCounterparty cp (bookCounterparties state))
         , Contract.evidenceExists = \evidence -> isJust (Evidence.findEvidence evidence (bookEvidence state))
@@ -53,6 +53,10 @@ contractContext state =
             case LegalRule.value rule of
                 LegalRule.AllocationOrder order -> Just (LegalRule.ruleRef rule, order)
                 _ -> Nothing
+        , Contract.contractOccasion = occasion
+        , Contract.hasSeenContent = const True
+        , Contract.hasSeenTerms = const True
+        , Contract.hasSeenSettlement = \_ _ _ -> True
         }
     where
         allocationOrderRule = LegalRule.constantRuleId "civil-code.payment-allocation"

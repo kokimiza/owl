@@ -11,6 +11,7 @@ import Domain.Contract.CounterpartySchedule
 import Domain.Contract.Schedule
 import Domain.Evidence (EvidenceId)
 import Domain.Shared.Money
+import Support.ContractContext (openContext)
 import Support.Fixtures
 
 
@@ -38,13 +39,7 @@ missing = mkId 22
 
 context :: ContractContext
 context =
-    ContractContext {
-        counterpartyExists = const True
-        , evidenceExists = (== document)
-        , businessCalendar = const (Just True)
-        , settlingJournal = const Nothing
-        , statutoryOrder = const Nothing
-        }
+    openContext {evidenceExists = (== document)}
 
 
 after :: [ContractCommand] -> Either [ContractError] ContractState

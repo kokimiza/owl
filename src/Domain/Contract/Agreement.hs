@@ -3,6 +3,7 @@ module Domain.Contract.Agreement
     ( AgreedTerms (..)
     , RecordedAmendment (..)
     , agreedSchedule
+    , earlierTerms
     , paymentsAwaitingSchedule
     , changesBy
     , schedulesBy
@@ -49,6 +50,20 @@ agreedSchedule calendar asOf agreed =
         <$> deriveSchedule calendar (agreedTerms agreed) (map snd changes)
     where
         changes = changesBy asOf agreed
+
+
+{- | 変更を記録する前の、それぞれの時点の条件（新しい順）。
+
+並行して条件が変わっても、書いた人は、このどれかを見ている。
+-}
+earlierTerms :: AgreedTerms -> [AgreedTerms]
+earlierTerms agreed =
+    [ agreed {
+        agreedAmendments = take n (agreedAmendments agreed)
+        , counterpartySchedules = [s | s <- counterpartySchedules agreed, amendmentsBefore s <= n]
+        }
+    | n <- reverse [0 .. length (agreedAmendments agreed) - 1]
+    ]
 
 
 -- | 条件が変わったために相手方の予定表を使わなくなり、新しいものを受け取っていない回。

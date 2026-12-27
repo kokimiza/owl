@@ -18,6 +18,7 @@ import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 
 import Domain.Contract.Agreement
 import Domain.Contract.Apportionment
@@ -94,33 +95,21 @@ settlementsBy entry state =
 -- | 検証済みのイベントを反映する。検証はしない（設計書 4.3 規則1）。
 applyEvent :: ContractState -> ContractEvent -> ContractState
 applyEvent (ContractState m) = \case
-    ContractRegistered i input -> ContractState (Map.insert i (Contract i input [] Nothing Nothing [] []) m)
+    ContractRegistered i input -> ContractState (Map.insert i (Contract i input Set.empty Nothing Nothing Map.empty []) m)
     ContractChanged i input _ -> ContractState (Map.adjust (\c -> c {contractContent = input}) i m)
     ContractTerminated i day _ -> ContractState (Map.adjust (\c -> c {terminatedOn = Just day}) i m)
     ContractEvidenceLinked i evidence _ ->
-        ContractState (Map.adjust (\c -> c {contractEvidence = contractEvidence c <> [evidence]}) i m)
+        ContractState (Map.adjust (\c -> c {linkedEvidence = Set.insert evidence (linkedEvidence c)}) i m)
     ContractEvidenceUnlinked i evidence _ ->
         ContractState
-            (Map.adjust (\c -> c {contractEvidence = filter (/= evidence) (contractEvidence c)}) i m)
+            (Map.adjust (\c -> c {linkedEvidence = Set.delete evidence (linkedEvidence c)}) i m)
     ContractTermsAgreed i terms ->
         ContractState (Map.adjust (\c -> c {contractTerms = Just (AgreedTerms terms [] [])}) i m)
     ContractTermsAmended i day changed r -> amendedWith i (RecordedAmendment (TermsAmended day changed) r)
     PrepaymentAgreed i day prepayment r -> amendedWith i (RecordedAmendment (PrincipalPrepaid day prepayment) r)
     SettlementAssigned i settlement ->
-        ContractState
-            (Map.adjust (\c -> c {contractSettlements = contractSettlements c <> [settlement]}) i m)
-    SettlementWithdrawn i key entry _ ->
-        ContractState
-            ( Map.adjust
-                ( \c ->
-                    c {
-                        contractSettlements =
-                            filter (\s -> (settledLine s, settledBy s) /= (key, entry)) (contractSettlements c)
-                        }
-                )
-                i
-                m
-            )
+        settling i (Map.insert (settledLine settlement, settledBy settlement) settlement)
+    SettlementWithdrawn i key entry _ -> settling i (Map.delete (key, entry))
     CounterpartyScheduleStated i n schedule ->
         onTerms i \agreed ->
             agreed {
@@ -146,6 +135,8 @@ applyEvent (ContractState m) = \case
     ApportionmentEnded i n on refund r -> standing i n (EndedEarly on refund r)
     ApportionmentCancelled i n r -> standing i n (ApportionmentRetracted r)
     where
+        settling i change =
+            ContractState (Map.adjust (\c -> c {settlementsByPayment = change (settlementsByPayment c)}) i m)
         standing i n status =
             ContractState
                 ( Map.adjust

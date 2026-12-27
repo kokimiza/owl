@@ -131,10 +131,10 @@ contractFields =
         "Domain.Contract.Record.Contract"
         [ "contractApportionments"
         , "contractContent"
-        , "contractEvidence"
         , "contractId"
-        , "contractSettlements"
         , "contractTerms"
+        , "linkedEvidence"
+        , "settlementsByPayment"
         , "terminatedOn"
         ]
     , shown

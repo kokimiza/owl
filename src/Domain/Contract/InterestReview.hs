@@ -10,8 +10,8 @@ import Data.Time.Calendar (Day)
 import Data.Map.Strict qualified as Map
 
 import Domain.Contract
+import Domain.Contract.AccrualService (interestThroughDay)
 import Domain.Contract.Schedule (InterestPosition (..))
-import Domain.Contract.SettlementService (interestThroughDay)
 import Domain.Ledger.JournalEntry hiding (applyEvent)
 import Domain.Shared.Money (Money (..))
 

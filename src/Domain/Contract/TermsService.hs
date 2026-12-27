@@ -21,6 +21,7 @@ import Domain.Contract.CounterpartySchedule
 import Domain.Contract.Record
 import Domain.Contract.Schedule
 import Domain.Contract.State
+import Domain.Shared.Occasion (Occasion (..))
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Validation (check, toEither)
 
@@ -37,7 +38,9 @@ agreeTerms context i terms state = do
         <$ toEither
             ( check (isNothing (contractTerms c)) (TermsAlreadyAgreed i)
                 *> check (isNothing (contractPayment (contractContent c))) (PaymentStatedTwice i)
-                *> check (isNothing (terminatedOn c)) (ContractAlreadyTerminated i)
+                *> check
+                    (contractOccasion context == Receiving || isNothing (terminatedOn c))
+                    (ContractAlreadyTerminated i)
                 *> validateDerivable context terms []
             )
 
@@ -51,7 +54,8 @@ amendTerms
     -> ContractState
     -> Either [ContractError] ContractEvent
 amendTerms context i day changed r state =
-    ContractTermsAmended i day changed r <$ amendable context i (TermsAmended day changed) state
+    ContractTermsAmended i day changed r
+        <$ amendable context i (RecordedAmendment (TermsAmended day changed) r) state
 
 
 recordPrepayment
@@ -63,15 +67,21 @@ recordPrepayment
     -> ContractState
     -> Either [ContractError] ContractEvent
 recordPrepayment context i day prepayment r state =
-    PrepaymentAgreed i day prepayment r <$ amendable context i (PrincipalPrepaid day prepayment) state
+    PrepaymentAgreed i day prepayment r
+        <$ amendable context i (RecordedAmendment (PrincipalPrepaid day prepayment) r) state
 
 
 -- | この変更を足しても、予定表を最後まで計算できる。
 amendable
-    :: ContractContext -> ContractId -> Amendment -> ContractState -> Either [ContractError] ()
-amendable context i amendment state = do
+    :: ContractContext -> ContractId -> RecordedAmendment -> ContractState -> Either [ContractError] ()
+amendable context i added state = do
     (_, agreed) <- requireTerms i state
-    toEither (validateDerivable context (agreedTerms agreed) (amendmentsOf agreed <> [amendment]))
+    toEither
+        ( validateDerivable
+            context
+            (agreedTerms agreed)
+            (amendmentsOf agreed <> [recordedAmendment added])
+        )
 
 
 -- | 相手方の予定表に置き換える。比べる相手は、置き換える前の計算した予定。

@@ -8,6 +8,7 @@ import Domain.Contract hiding (decide)
 import Domain.Deadline
 import Domain.Event (DomainEvent (..))
 import Query.DeadlineView
+import Support.ContractContext (openContext)
 import Support.Fixtures
 
 import Domain.Book.State qualified as BookState
@@ -41,7 +42,7 @@ spec = do
                 events =
                     either (const []) id $
                         Contract.decide
-                            (ContractContext (const True) (const True) (const (Just True)) (const Nothing) (const Nothing))
+                            openContext
                             (RegisterContract (mkId 1) input)
                             emptyContracts
                 state = foldl' BookState.applyEvent emptyBookState (map ContractEvent events)

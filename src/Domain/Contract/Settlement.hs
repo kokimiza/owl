@@ -14,6 +14,7 @@ module Domain.Contract.Settlement
     , settlingSide
     , isSupportedBy
     , SettlementError (..)
+    , StatutoryCheck (..)
     , validateSettlement
     , Owed (..)
     , owedFor
@@ -37,6 +38,7 @@ import Domain.Contract.Schedule
 import Domain.LegalRule.Ref (LegalRuleRef)
 import Domain.Shared.Id (Id, Kind (KJournal))
 import Domain.Shared.Money (Money (..), Positive, toMoney)
+import Domain.Shared.Occasion (Occasion (..))
 import Domain.Shared.Reason (Reason)
 
 
@@ -181,21 +183,35 @@ owedFor line settlements =
         left purpose planned = max 0 (minor planned - sum (map (settledFor purpose) settlements))
 
 
+-- | 法令の順序で充てたことを、確かめられるか。
+data StatutoryCheck
+    = -- | 採用した規則の順序（なければ 'Nothing'）で確かめる
+      FollowsOrder (Maybe (NonEmpty SettlementPurpose))
+    | -- | 書いた人の知らない条件の変更があり、そのときの残りの額が違う
+      OrderNotKnown
+    deriving stock (Eq, Show)
+
+
 {- | 対応付けが成り立つか。
 
+仕訳の取消は後からいつでもできるので、受け取った対応付けでは断る理由にしない。取り消した仕訳は、実績に数えない。
 @others@ は同じ仕訳を使うほかの対応付け（契約を問わない）、@earlier@ は同じ回に充てた有効な対応付け。
 -}
 validateSettlement
-    :: FinancingSide
-    -> Maybe (NonEmpty SettlementPurpose)
+    :: Occasion
+    -> FinancingSide
+    -> StatutoryCheck
     -> SettlingJournal
     -> [Settlement]
     -> PlannedLine
     -> [Settlement]
     -> Settlement
     -> [SettlementError]
-validateSettlement side' statutory journal others planned earlier settlement =
-    [SettlingJournalCancelled entry | journalStanding journal == StandsCancelled]
+validateSettlement occasion side' statutory journal others planned earlier settlement =
+    [ SettlingJournalCancelled entry
+    | occasion == Recording
+    , journalStanding journal == StandsCancelled
+    ]
         <> foldMap lineErrors (Map.toList (usedLines [settlement]))
         <> orderErrors
     where
@@ -211,8 +227,8 @@ validateSettlement side' statutory journal others planned earlier settlement =
                     available = minor (toMoney amount) - Map.findWithDefault 0 n taken
         -- 後のものに充てたなら、先のものが残っていてはならない
         orderErrors = case (settlementBasis settlement, statutory) of
-            (StatutoryOrder _, Nothing) -> [NoStatutoryOrder (journalOn journal)]
-            (StatutoryOrder _, Just order) ->
+            (StatutoryOrder _, FollowsOrder Nothing) -> [NoStatutoryOrder (journalOn journal)]
+            (StatutoryOrder _, FollowsOrder (Just order)) ->
                 take
                     1
                     [ OrderNotFollowed first later

@@ -7,16 +7,13 @@ module Domain.Contract.SettlementService
     , SplitInput (..)
     , PaymentCandidate (..)
     , draftPayment
-    , InterestCandidate (..)
-    , draftInterest
-    , interestThroughDay
-    , schedulePostingKey
-    , CandidateError (..)
+    , receivePayment
     )
 where
 
-import Data.Bifunctor (bimap, first)
+import Data.Bifunctor (first)
 import Data.Data (Data)
+import Data.Foldable (find)
 import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Map.Strict (Map)
 import Data.Maybe (isJust)
@@ -26,18 +23,16 @@ import GHC.Generics (Generic)
 
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
-import Data.Text qualified as T
-import Data.UUID.Types qualified as UUID
 
-import Domain.Book.Account (AccountId, Side (..), opposite)
+import Domain.Book.Account (AccountId, opposite)
 import Domain.Contract
+import Domain.Contract.Candidate
+import Domain.Contract.Matching (basisInputOf)
 import Domain.Contract.Schedule
 import Domain.Contract.Settlement
 import Domain.Ledger.JournalEntry hiding (applyEvent)
-import Domain.Management.Tags (emptyLineTags)
 import Domain.Master.Counterparty (CounterpartyId)
-import Domain.Shared.Id (Id (..))
-import Domain.Shared.Money (Money (..), Positive, functionalMoney, mkPositive, toMoney)
+import Domain.Shared.Money (Money (..), Positive, toMoney)
 
 import Domain.Ledger.JournalEntry qualified as Journal
 
@@ -82,36 +77,6 @@ data PaymentCandidate = PaymentCandidate {
     deriving stock (Data, Eq, Generic, Show)
 
 
-data InterestCandidate = InterestCandidate {
-    interestContract :: ContractId
-    , interestThrough :: Day
-    , interestAccount :: AccountId
-    -- ^ 受取利息・支払利息
-    , interestBalanceAccount :: AccountId
-    -- ^ 未収利息・未払利息・前受利息・前払利息
-    , interestReverseOn :: Maybe Day
-    , interestDescription :: Text
-    }
-    deriving stock (Data, Eq, Generic, Show)
-
-
-data CandidateError
-    = CandidateContractError ContractError
-    | CandidateJournalError JournalError
-    deriving stock (Data, Eq, Generic, Show)
-
-
-schedulePostingKey :: ContractId -> ScheduleItem -> PostingKey
-schedulePostingKey (Id contract) item =
-    PostingKey (T.intercalate "/" ["schedule", UUID.toText contract, named])
-    where
-        named = case item of
-            PlannedPayment OpeningInterest -> "opening"
-            PlannedPayment (Installment n) -> T.show n
-            PlannedPayment (PrepaymentLine n) -> "prepayment-" <> T.show n
-            InterestThrough day -> "interest-" <> T.show day
-
-
 {- | 予定の回の、元本と利息を分けた下書きと、その対応付け。
 
 対応付けの検証は、新しい下書きがあるものとした文脈で、単独の対応付けと同じ判断を使う。
@@ -123,18 +88,75 @@ draftPayment
     -> PaymentCandidate
     -> ContractState
     -> Either [CandidateError] (JournalEvent, [ContractEvent])
-draftPayment context ledger entry candidate state = do
+draftPayment = draftPaymentWith (contractCounterparty . contractContent)
+
+
+{- | 届いた、予定の回の下書きを判断し直す。
+
+科目・摘要・内訳は書いた人が選ぶものなので、記録から取る。明細の向き・金額・由来・転記キーと、対応付けが内訳と合うことを
+求める。契約の内容が並行して変わっていれば、書いた人の見た相手を受け入れる。
+-}
+receivePayment
+    :: ContractContext
+    -> LedgerState
+    -> JournalEntry
+    -> LineKey
+    -> Settlement
+    -> ContractId
+    -> ContractState
+    -> Either [CandidateError] (JournalEvent, [ContractEvent])
+receivePayment context ledger entry key settlement i state = do
+    money <-
+        maybe (rejected (NothingOwed key)) Right (accountAt (length (settlementParts settlement) + 1))
+    draftPaymentWith
+        (counterpartySeen context entry)
+        context
+        ledger
+        (entryId entry)
+        PaymentCandidate {
+            paymentContract = i
+            , paymentLine = key
+            , paymentOn = accountingDate entry
+            , paymentMoney = money
+            , paymentAccounts =
+                Map.fromList
+                    [ (partPurpose part, account)
+                    | part <- NE.toList (settlementParts settlement)
+                    , Just account <- [accountAt (partLine part)]
+                    ]
+            , paymentSplit =
+                Stated
+                    (NE.map (\part -> (partPurpose part, partAmount part)) (settlementParts settlement))
+                    (basisInputOf (settlementBasis settlement))
+            , paymentDescription = description entry
+            }
+        state
+    where
+        accountAt n = lineAccount <$> findLine n entry
+
+
+draftPaymentWith
+    :: (Contract -> Maybe CounterpartyId)
+    -> ContractContext
+    -> LedgerState
+    -> EntryId
+    -> PaymentCandidate
+    -> ContractState
+    -> Either [CandidateError] (JournalEvent, [ContractEvent])
+draftPaymentWith partyOf context ledger entry candidate state = do
     (contract, agreed) <- contractWithTerms i state
-    planned <- first (map (CandidateContractError . TermsRejected)) (scheduleOf context agreed)
-    line <- maybe (rejected (NoSuchPayment key)) Right (firstOf ((== key) . lineKey) planned)
     onlyOnce ledger i item
-    let
-        owed = owedFor line (effectiveSettlements context agreed key contract)
-        order = statutoryOrder context (paymentOn candidate)
     (split, basis) <- case paymentSplit candidate of
-        InFull -> Right (owedParts owed, ByContract)
+        InFull -> do
+            owed <- owedNow contract agreed
+            Right (owedParts owed, ByContract)
         InStatutoryOrder received -> do
-            (_, purposes) <- maybe (rejected (NoStatutoryOrder (paymentOn candidate))) Right order
+            owed <- owedNow contract agreed
+            (_, purposes) <-
+                maybe
+                    (rejected (NoStatutoryOrder (paymentOn candidate)))
+                    Right
+                    (statutoryOrder context (paymentOn candidate))
             parts <- first (pure . refused) (splitInOrder purposes owed (minor (toMoney received)))
             Right (parts, ByLaw)
         Stated parts basis -> Right (NE.toList (NE.map (fmap (minor . toMoney)) parts), basis)
@@ -145,7 +167,7 @@ draftPayment context ledger entry candidate state = do
         maybe (rejected (NothingOwed key)) Right (positive (sum (NE.map (minor . toMoney . snd) amounts)))
     let
         repaid = settlingSide (side (agreedTerms agreed))
-        counterparty = contractCounterparty (contractContent contract)
+        counterparty = partyOf contract
         drafted =
             DraftInput {
                 diKind = Regular
@@ -173,119 +195,15 @@ draftPayment context ledger entry candidate state = do
         i = paymentContract candidate
         key = paymentLine candidate
         item = PlannedPayment key
+        owedNow contract agreed = do
+            planned <- first (map (CandidateContractError . TermsRejected)) (scheduleOf context agreed)
+            line <- maybe (rejected (NoSuchPayment key)) Right (find ((== key) . lineKey) planned)
+            Right (owedFor line (effectiveSettlements context agreed key contract))
         accountOf purpose =
             maybe (rejected (NoAccountFor purpose)) Right (Map.lookup purpose (paymentAccounts candidate))
         owedParts owed = filter ((> 0) . snd) [(Interest, owedInterest owed), (Principal, owedPrincipal owed)]
 
 
--- | 指定した日までの利息の見越し（後払い）・繰延べ（先払い）の下書き。
-draftInterest
-    :: ContractContext
-    -> LedgerState
-    -> EntryId
-    -> InterestCandidate
-    -> ContractState
-    -> Either [CandidateError] JournalEvent
-draftInterest context ledger entry candidate state = do
-    (contract, agreed) <- contractWithTerms i state
-    onlyOnce ledger i item
-    position <-
-        first
-            (map (CandidateContractError . TermsRejected))
-            (interestThroughDay context agreed day)
-    (kind, amount) <-
-        maybe (rejected (NoInterestToAccrue day)) Right do
-            found <- position
-            (,) (positionKind found) <$> positive (minor (positionAmount found))
-    let
-        counterparty = contractCounterparty (contractContent contract)
-        lent = side (agreedTerms agreed) == Lent
-        -- 見越しの貸付と繰延べの借入は、残高の科目が借方（未収利息・前払利息）に立つ
-        balanceSide = case kind of
-            Accrued -> if lent then Debit else Credit
-            Unexpired _ -> if lent then Credit else Debit
-        balanceLine = lineOf (interestBalanceAccount candidate) balanceSide amount counterparty
-        interestLine = lineOf (interestAccount candidate) (opposite balanceSide) amount counterparty
-        drafted =
-            DraftInput {
-                diKind = ClosingAdjustment
-                , diDate = day
-                , diDescription = interestDescription candidate
-                , diLines = if balanceSide == Debit then [balanceLine, interestLine] else [interestLine, balanceLine]
-                , diOrigin = FromSchedule i item
-                , diPostingKey = Just (schedulePostingKey i item)
-                , diReversal = ReversalPlan <$> interestReverseOn candidate
-                }
-    bimap (map CandidateJournalError) JournalDrafted (createDraftEntry entry drafted)
-    where
-        i = interestContract candidate
-        day = interestThrough candidate
-        item = InterestThrough day
-
-
--- | 今の条件による、指定した日の終わりの利息の見越し・繰延べ。
-interestThroughDay
-    :: ContractContext -> AgreedTerms -> Day -> Either [ScheduleError] (Maybe InterestPosition)
-interestThroughDay context agreed =
-    interestPosition
-        (businessCalendar context)
-        (agreedTerms agreed)
-        (map recordedAmendment (agreedAmendments agreed))
-
-
-contractWithTerms :: ContractId -> ContractState -> Either [CandidateError] (Contract, AgreedTerms)
-contractWithTerms i state = do
-    contract <- maybe (failed (ContractNotFound i)) Right (findContract i state)
-    agreed <- maybe (failed (TermsNotAgreed i)) Right (contractTerms contract)
-    Right (contract, agreed)
-    where
-        failed = Left . pure . CandidateContractError
-
-
--- | 同じ回の仕訳がないこと。取り消したものは数えないので、取り消した後には作り直せる。
-onlyOnce :: LedgerState -> ContractId -> ScheduleItem -> Either [CandidateError] ()
-onlyOnce ledger i item =
-    case [ e
-         | e <- findDraftEntries ledger <> findActiveEntries ledger
-         , postingKey e == Just (schedulePostingKey i item)
-         ] of
-        [] -> Right ()
-        existing : _ -> rejected (CandidateAlreadyMade item (entryId existing))
-
-
 scheduleOf :: ContractContext -> AgreedTerms -> Either [ScheduleError] [PlannedLine]
 scheduleOf context agreed =
     agreedSchedule (businessCalendar context) Nothing agreed
-
-
-lineOf :: AccountId -> Side -> Positive -> Maybe CounterpartyId -> LineInput
-lineOf account on amount counterparty =
-    LineInput {
-        liAccount = account
-        , liSubaccount = Nothing
-        , liSide = on
-        , liAmount = amount
-        , liCounterparty = counterparty
-        , liDueDate = Nothing
-        , liMemo = Nothing
-        , liResource = Nothing
-        , liTags = emptyLineTags
-        }
-
-
-refused :: SettlementError -> CandidateError
-refused = CandidateContractError . SettlementRejected
-
-
-rejected :: SettlementError -> Either [CandidateError] a
-rejected = Left . pure . refused
-
-
-positive :: Integer -> Maybe Positive
-positive = either (const Nothing) Just . mkPositive . functionalMoney
-
-
-firstOf :: (a -> Bool) -> [a] -> Maybe a
-firstOf wanted xs = case filter wanted xs of
-    x : _ -> Just x
-    [] -> Nothing

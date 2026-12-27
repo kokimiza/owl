@@ -16,7 +16,7 @@ import Application.Port.Resolve.Reference (displayContractIn, displayEntryIn, re
 import Application.Port.Resolve.Value (resolveAccount)
 import Domain.Book (BookCommand (..), BookState, bookChart, bookContracts, bookLedger)
 import Domain.Contract (contractContent, contractTitle, findContract)
-import Domain.Contract.SettlementService (InterestCandidate (..))
+import Domain.Contract.AccrualService (InterestCandidate (..))
 
 
 accrueInterest

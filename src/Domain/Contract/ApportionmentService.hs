@@ -17,19 +17,26 @@ import Domain.Contract.Record
 import Domain.Contract.State
 import Domain.Shared.DateRange (rangeStart)
 import Domain.Shared.Money (Money (..))
+import Domain.Shared.Occasion (Occasion (..))
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Validation (check, toEither)
 
 
 -- | 終わった契約の後の期間には按分しない。
 apportionAmount
-    :: ContractId -> ApportionmentTerms -> ContractState -> Either [ContractError] ContractEvent
-apportionAmount i terms state = do
+    :: ContractContext
+    -> ContractId
+    -> ApportionmentTerms
+    -> ContractState
+    -> Either [ContractError] ContractEvent
+apportionAmount context i terms state = do
     c <- requireContract i state
     AmountApportioned i (nextApportionmentNumber c) terms
         <$ toEither
             ( check
-                (maybe True (rangeStart (servicePeriod terms) <) (terminatedOn c))
+                ( contractOccasion context == Receiving
+                    || maybe True (rangeStart (servicePeriod terms) <) (terminatedOn c)
+                )
                 (ContractAlreadyTerminated i)
                 *> traverse_ (check False . ApportionmentRejected) (validateApportionment terms)
             )

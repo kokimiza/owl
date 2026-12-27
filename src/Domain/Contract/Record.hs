@@ -1,6 +1,8 @@
 -- | 契約（集約の子）。期日・解約の通知の期限・予定表を自分の状態から導く。
 module Domain.Contract.Record
     ( Contract (..)
+    , contractEvidence
+    , contractSettlements
     , nextApportionmentNumber
     , isActiveOn
     , noticeDeadline
@@ -10,8 +12,13 @@ module Domain.Contract.Record
 where
 
 import Data.Data (Data)
+import Data.Map.Strict (Map)
+import Data.Set (Set)
 import Data.Time.Calendar (Day, addDays, addGregorianMonthsClip)
 import GHC.Generics (Generic)
+
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 
 import Domain.Contract.Agreement
 import Domain.Contract.Apportionment
@@ -19,21 +26,32 @@ import Domain.Contract.Content
 import Domain.Contract.Schedule
 import Domain.Contract.Settlement
 import Domain.Evidence (EvidenceId)
+import Domain.Shared.Id
 
 
 data Contract = Contract {
     contractId :: !ContractId
     , contractContent :: !ContractInput
-    , contractEvidence :: ![EvidenceId]
-    -- ^ 契約書などの証憑（紐付けた順）。証憑の原本は証憑の集約が持つ。
+    , linkedEvidence :: !(Set EvidenceId)
+    -- ^ 契約書などの証憑。証憑の原本は証憑の集約が持つ。
     , terminatedOn :: !(Maybe Day)
     , contractTerms :: !(Maybe AgreedTerms)
-    , contractSettlements :: ![Settlement]
-    -- ^ 予定の回と仕訳の対応付け（記録した順。取り消したものは含まない）
+    , settlementsByPayment :: !(Map (LineKey, Id 'KJournal) Settlement)
+    -- ^ 予定の回と仕訳の対応付け（取り消したものは含まない）
     , contractApportionments :: ![Apportionment]
     -- ^ 前払・前受の期間配分（番号の順。終えたもの・取り消したものも残る）
     }
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 契約書などの証憑（識別子の順）。
+contractEvidence :: Contract -> [EvidenceId]
+contractEvidence = Set.toAscList . linkedEvidence
+
+
+-- | 予定の回と仕訳の対応付け（回の順。同じ回の中は仕訳の識別子の順）。
+contractSettlements :: Contract -> [Settlement]
+contractSettlements = Map.elems . settlementsByPayment
 
 
 -- | 次に記録する期間配分の番号。

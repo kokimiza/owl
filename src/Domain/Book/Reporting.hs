@@ -19,6 +19,7 @@ import Domain.Shared.Change (ChangeCategory (..))
 import Domain.Shared.Check (CheckResult)
 import Domain.Shared.DateRange (DateRange, mkDateRange)
 import Domain.Shared.Id
+import Domain.Shared.Occasion (Occasion (..))
 import Domain.Shared.Validation (check, failure, ok, toEither)
 
 import Domain.Assessment qualified as A
@@ -151,7 +152,7 @@ readiness inputs range state =
             , Readiness.readinessTaxContext = taxContext state
             , Readiness.readinessManagement = bookManagement state
             , Readiness.readinessContracts = bookContracts state
-            , Readiness.readinessContractContext = contractContext state
+            , Readiness.readinessContractContext = contractContext Recording state
             , Readiness.readinessPreservation = bookPreservation state
             , Readiness.readinessPreservationContext = preservationContext state
             }

@@ -6,6 +6,7 @@ import Test.Hspec hiding (after)
 import Domain.Contract
 import Domain.Contract.Schedule
 import Domain.Shared.Money (RoundingMethod (..))
+import Support.ContractContext (openContext)
 import Support.Fixtures
 
 
@@ -14,15 +15,15 @@ cid = mkId
 
 
 ctx :: ContractContext
-ctx = ContractContext (const True) (const True) (const (Just True)) (const Nothing) (const Nothing)
+ctx = openContext
 
 
 noCounterpartyCtx :: ContractContext
-noCounterpartyCtx = ContractContext (const False) (const True) (const (Just True)) (const Nothing) (const Nothing)
+noCounterpartyCtx = openContext {counterpartyExists = const False}
 
 
 noEvidenceCtx :: ContractContext
-noEvidenceCtx = ContractContext (const True) (const False) (const (Just True)) (const Nothing) (const Nothing)
+noEvidenceCtx = openContext {evidenceExists = const False}
 
 
 rent :: ContractInput

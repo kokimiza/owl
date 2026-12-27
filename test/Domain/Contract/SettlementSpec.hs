@@ -11,6 +11,8 @@ import Data.Map.Strict qualified as Map
 
 import Domain.Book.Account (Side (..))
 import Domain.Contract
+import Domain.Contract.AccrualService
+import Domain.Contract.Candidate
 import Domain.Contract.Schedule
 import Domain.Contract.Settlement
 import Domain.Contract.SettlementService
@@ -37,6 +39,7 @@ import Domain.Ledger.JournalEntry
 import Domain.LegalRule.Ref
 import Domain.Management.Tags (emptyLineTags)
 import Domain.Shared.Money
+import Support.ContractContext (openContext)
 import Support.Fixtures
 
 import Domain.Ledger.JournalEntry qualified as Journal
@@ -70,11 +73,8 @@ orderRule =
 -- | 帳簿にある仕訳と、2020-04-01 から効く充当の順序。
 contextWith :: [(EntryId, SettlingJournal)] -> ContractContext
 contextWith journals =
-    ContractContext {
-        counterpartyExists = const True
-        , evidenceExists = const True
-        , businessCalendar = const (Just True)
-        , settlingJournal = (`Map.lookup` Map.fromList journals)
+    openContext {
+        settlingJournal = (`Map.lookup` Map.fromList journals)
         , statutoryOrder = \on ->
             if on >= day 2020 4 1 then Just (orderRule, Fees :| [Interest, Principal]) else Nothing
         }

@@ -49,7 +49,9 @@ library
         Domain.Contract.ApportionmentService
         Domain.Contract.TermsService
         Domain.Contract.Lifecycle
+        Domain.Contract.Candidate
         Domain.Contract.Content
+        Domain.Contract.AccrualService
         Domain.Contract.Agreement
         Domain.Contract.Record
         Domain.Contract.State
@@ -1550,6 +1552,7 @@ test-suite owl-test
         Application.SpecHook
         Query.SpecHook
         Support.AppFixtures
+        Support.ContractContext
         Support.AppFixtures.Asset
         Support.AppFixtures.Book
         Support.AppFixtures.Decision

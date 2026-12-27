@@ -13,15 +13,15 @@ import Domain.Event
 
 import Domain.Asset qualified as Asset
 import Domain.Closing qualified as Closing
-import Domain.Contract.SettlementService qualified as SettlementService
+import Domain.Contract.Candidate qualified as Candidate
 import Domain.Decision qualified as Decision
 import Domain.Ingestion qualified as Ingestion
 
 
-candidateError :: SettlementService.CandidateError -> BookError
+candidateError :: Candidate.CandidateError -> BookError
 candidateError = \case
-    SettlementService.CandidateContractError e -> BookContractError e
-    SettlementService.CandidateJournalError e -> BookJournalError e
+    Candidate.CandidateContractError e -> BookContractError e
+    Candidate.CandidateJournalError e -> BookJournalError e
 
 
 decisionEvent :: Decision.DecisionEffect -> DomainEvent

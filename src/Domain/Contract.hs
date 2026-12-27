@@ -44,9 +44,11 @@ module Domain.Contract
     , ContractContext (..)
     , BasisInput (..)
     , effectiveSettlements
+    , exceedingBeside
     , ContractCommand (..)
     , ContractEvent (..)
     , ContractError (..)
+    , commandOf
     , decide
     , applyEvent
     )
@@ -97,6 +99,32 @@ data ContractCommand
     deriving stock (Data, Eq, Generic, Show)
 
 
+-- | 記録されたイベントから、記録した操作を組み立て直す。
+commandOf :: ContractEvent -> ContractCommand
+commandOf = \case
+    ContractRegistered i input -> RegisterContract i input
+    ContractChanged i input r -> ChangeContract i input r
+    ContractTerminated i day r -> TerminateContract i day r
+    ContractEvidenceLinked i evidence r -> LinkContractEvidence i evidence r
+    ContractEvidenceUnlinked i evidence r -> UnlinkContractEvidence i evidence r
+    ContractTermsAgreed i terms -> AgreeTerms i terms
+    ContractTermsAmended i day changed r -> AmendTerms i day changed r
+    PrepaymentAgreed i day prepayment r -> RecordPrepayment i day prepayment r
+    SettlementAssigned i s ->
+        AssignSettlement
+            i
+            (settledLine s)
+            (settledBy s)
+            (Just (settlementParts s))
+            (basisInputOf (settlementBasis s))
+    SettlementWithdrawn i key entry r -> WithdrawSettlement i key entry r
+    CounterpartyScheduleStated i _ schedule -> StateCounterpartySchedule i schedule
+    CounterpartyScheduleWithdrawn i n r -> WithdrawCounterpartySchedule i n r
+    AmountApportioned i _ terms -> ApportionAmount i terms
+    ApportionmentEnded i n on refund r -> EndApportionment i n on refund r
+    ApportionmentCancelled i n r -> RetractApportionment i n r
+
+
 decide
     :: ContractContext -> ContractCommand -> ContractState -> Either [ContractError] [ContractEvent]
 decide context command state = fmap pure case command of
@@ -112,6 +140,6 @@ decide context command state = fmap pure case command of
     WithdrawSettlement i key entry r -> withdrawSettlement i key entry r state
     StateCounterpartySchedule i schedule -> stateCounterpartySchedule context i schedule state
     WithdrawCounterpartySchedule i n r -> withdrawCounterpartySchedule i n r state
-    ApportionAmount i terms -> apportionAmount i terms state
+    ApportionAmount i terms -> apportionAmount context i terms state
     EndApportionment i n on refund r -> endContractApportionment i n on refund r state
     RetractApportionment i n r -> cancelApportionment i n r state

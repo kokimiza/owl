@@ -50,6 +50,7 @@ import Domain.Book.State qualified as State
 import Domain.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
 import Domain.Contract qualified as Contract
+import Domain.Contract.AccrualService qualified as AccrualService
 import Domain.Contract.SettlementService qualified as SettlementService
 import Domain.Correction qualified as Correction
 import Domain.Deadline qualified as Deadline
@@ -190,7 +191,7 @@ decideInBook occasion book command state = case command of
     WriteContract contract ->
         events BookContractError ContractEvent $
             Contract.decide
-                (contractContext state)
+                (contractContext occasion state)
                 contract
                 (bookContracts state)
     WriteDeadline deadline ->
@@ -255,12 +256,24 @@ decideInBook occasion book command state = case command of
         bimap
             (map candidateError)
             (\(drafted, assigned) -> JournalEvent drafted : map ContractEvent assigned)
-            (SettlementService.draftPayment (contractContext state) ledger entry candidate (bookContracts state))
+            ( SettlementService.draftPayment
+                (contractContext occasion state)
+                ledger
+                entry
+                candidate
+                (bookContracts state)
+            )
     DraftScheduleInterest entry candidate ->
         bimap
             (map candidateError)
             (pure . JournalEvent)
-            (SettlementService.draftInterest (contractContext state) ledger entry candidate (bookContracts state))
+            ( AccrualService.draftInterest
+                (contractContext occasion state)
+                ledger
+                entry
+                candidate
+                (bookContracts state)
+            )
     DraftRecurrence entry occurrence amounts ->
         bimap
             (map BookManagementError)
