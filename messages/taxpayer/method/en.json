@@ -13,5 +13,12 @@
   },
   "note": {
     "text": "This assessment applies the registered rules; it is not a determination by the tax authority."
+  },
+  "foodSales": {
+    "$params": {
+      "from": "Text",
+      "last": "Text"
+    },
+    "text": "Food sales: for sales of food under the temporary rate cut from {from} to {last}, the input tax equals the output tax on those sales (the deemed purchase rate and the 20%/30% special rates do not apply). Calculate them separately in the return."
   }
 }

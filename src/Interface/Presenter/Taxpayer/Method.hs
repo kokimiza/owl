@@ -5,17 +5,32 @@
 -}
 module Interface.Presenter.Taxpayer.Method
     ( presentEligibility
+    , presentFoodSalesMeasure
     )
 where
 
 import Data.Text (Text)
 
 import Domain.Book (BookState, bookLegalRules)
-import Domain.LegalRule (LegalRuleRef (..), findAdoptedRule)
+import Domain.LegalRule (LegalRule, LegalRuleRef (..), findAdoptedRule)
 import Domain.Taxpayer (MethodEligibility (..))
+import Domain.Taxpayer.FoodSales (FoodSalesMeasure (..))
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Taxpayer.Method
 import Interface.Presenter.LegalRule.Review (RuleBasisRow (..), presentRuleBasis)
+
+
+-- | 飲食料品の売上げの特例：対象の日と、規則・出典・一次資料の確認日。当てはまらなければ何も示さない。
+presentFoodSalesMeasure :: Language -> Maybe FoodSalesMeasure -> [Text]
+presentFoodSalesMeasure lang = foldMap \measure ->
+    foodSalesText lang (measureFrom measure) (measureUntil measure)
+        : ruleBasis lang (measureRule measure)
+
+
+ruleBasis :: Language -> LegalRule -> [Text]
+ruleBasis lang rule = [basisRule row, basisSource row, basisCheck row]
+    where
+        row = presentRuleBasis lang rule
 
 
 presentEligibility :: Language -> BookState -> Maybe MethodEligibility -> [Text]
@@ -32,5 +47,5 @@ presentEligibility lang state = \case
     where
         basis (LegalRuleRef i version _) =
             foldMap
-                (\rule -> let row = presentRuleBasis lang rule in [basisRule row, basisSource row, basisCheck row])
+                (ruleBasis lang)
                 (findAdoptedRule i version (bookLegalRules state))

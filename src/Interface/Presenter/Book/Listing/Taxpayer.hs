@@ -16,10 +16,11 @@ import Domain.Book
 import Domain.LegalRule
 import Domain.Master.Counterparty (registrationNumberText)
 import Domain.Shared.DateRange (rangeEnd, rangeStart)
+import Domain.Taxpayer.FoodSales (findFoodSalesMeasure)
 import Interface.Catalog.Cli.Listing
 import Interface.Catalog.Language (Language)
 import Interface.Presenter.Book.Listing.Common
-import Interface.Presenter.Taxpayer.Method (presentEligibility)
+import Interface.Presenter.Taxpayer.Method (presentEligibility, presentFoodSalesMeasure)
 
 import Domain.LegalRule qualified as Rule
 import Domain.Taxpayer qualified as Tax
@@ -40,6 +41,9 @@ presentTaxpayer lang state = case Tax.findTaxpayer (bookTaxpayer state) of
             <> concat
                 [ say lang (Pair (Tax.taxPeriodText (Tax.profilePeriod p)) (methodText lang (Just m)))
                     : presentEligibility lang state (Just (Tax.methodEligibility m))
+                        <> presentFoodSalesMeasure
+                            lang
+                            (findFoodSalesMeasure (bookLegalRules state) p (Tax.selectedMethod (Tax.methodSelection m)))
                 | p <- Tax.currentProfiles taxpayer
                 , Just m <- [method p taxpayer]
                 ]

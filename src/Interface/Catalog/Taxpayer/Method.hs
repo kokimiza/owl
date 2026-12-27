@@ -7,11 +7,15 @@ module Interface.Catalog.Taxpayer.Method
     ( Verdict (..)
     , verdictText
     , notAuthorityText
+    , foodSalesText
     )
 where
 
 import Data.Text (Text)
+import Data.Time.Calendar (Day)
 import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, settingsDirectory)
+
+import Data.Text qualified as T
 
 import Interface.Catalog.Language (Language, localeOf)
 
@@ -39,3 +43,8 @@ verdictText lang = \case
 
 notAuthorityText :: Language -> Text
 notAuthorityText lang = note (localeOf lang)
+
+
+-- | 飲食料品の売上げの特例の説明（対象の最初の日・最後の日）。
+foodSalesText :: Language -> Day -> Day -> Text
+foodSalesText lang from until' = foodSales (localeOf lang) (T.show from) (T.show until')

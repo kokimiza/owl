@@ -188,6 +188,7 @@ library
         Domain.LegalRule.State
         Domain.LegalRule.Ref
         Domain.Taxpayer
+        Domain.Taxpayer.FoodSales
         Domain.Taxpayer.Method
         Domain.Taxpayer.Profile
         Domain.Actor
@@ -1565,6 +1566,7 @@ test-suite owl-test
         Support.Rules
         Support.TaxpayerFixtures
         Infrastructure.RuleDataSpec
+        Domain.Taxpayer.FoodSalesSpec
         Domain.TaxpayerSpec
         Domain.Preservation.ReassessmentSpec
         Domain.Preservation.RetentionSpec
@@ -1950,6 +1952,7 @@ test-suite owl-test
         Interface.Presenter.FailureSpec
         Interface.Presenter.Book.CheckSpec
         Interface.Presenter.Book.CreateBookSpec
+        Interface.Presenter.Taxpayer.MethodSpec
         Interface.Presenter.Transaction.RecordTransactionSpec
         Interface.Presenter.Journal.ReverseJournalSpec
         Interface.Presenter.Journal.JournalListSpec

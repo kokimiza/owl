@@ -10,8 +10,8 @@ import Data.List (sortOn)
 
 import Data.Text qualified as T
 
-import Domain.Book (BookState, bookTaxpayer)
-import Domain.LegalRule (ruleSetVersionText)
+import Domain.Book (BookState, bookLegalRules, bookTaxpayer)
+import Domain.LegalRule (LegalRuleState, ruleSetVersionText)
 import Domain.Master.Counterparty (registrationNumberText)
 import Domain.Shared.DateRange (rangeEnd, rangeStart)
 import Domain.Shared.Reason (reasonToText)
@@ -31,7 +31,9 @@ import Domain.Taxpayer
     , taxpayerContent
     , taxpayerId
     )
+import Domain.Taxpayer.FoodSales (FoodSalesMeasure (..), findFoodSalesMeasure)
 import Query.Export.Document
+import Query.Export.LegalRule (legalRuleValue)
 import Query.Export.Value
 
 
@@ -46,15 +48,15 @@ taxpayerValue state = case findTaxpayer (bookTaxpayer state) of
             ,
                 ( "profiles"
                 , ValueList
-                    [ profileHistoryValue taxpayer profile
+                    [ profileHistoryValue (bookLegalRules state) taxpayer profile
                     | profile <- sortOn profilePeriod (currentProfiles taxpayer)
                     ]
                 )
             ]
 
 
-profileHistoryValue :: Taxpayer -> PeriodProfile -> ExportValue
-profileHistoryValue taxpayer profile =
+profileHistoryValue :: LegalRuleState -> Taxpayer -> PeriodProfile -> ExportValue
+profileHistoryValue rules taxpayer profile =
     ValueObject
         [ ("tax_period", text (taxPeriodText (profilePeriod profile)))
         ,
@@ -74,10 +76,28 @@ profileHistoryValue taxpayer profile =
                     [ ("method", text (T.pack (show (selectedMethod (methodSelection method)))))
                     , ("eligibility", text (T.pack (show (methodEligibility method))))
                     , ("rule_set_version", text (ruleSetVersionText (methodRules method)))
+                    ,
+                        ( "food_sales_measure"
+                        , maybe
+                            ValueNull
+                            foodSalesValue
+                            (findFoodSalesMeasure rules profile (selectedMethod (methodSelection method)))
+                        )
                     ]
                 | method <- methodHistory (profilePeriod profile) taxpayer
                 ]
             )
+        ]
+
+
+-- | 簡易課税・2 割特例・3 割特例の、飲食料品の売上げの特例。規則と出典を添える。
+foodSalesValue :: FoodSalesMeasure -> ExportValue
+foodSalesValue measure =
+    ValueObject
+        [ ("from", text (dayText (measureFrom measure)))
+        , ("to", text (dayText (measureUntil measure)))
+        , ("description", text "税率の引下げの対象の飲食料品の売上税額と同じ額を、仕入税額とする")
+        , ("rule", legalRuleValue (measureRule measure))
         ]
 
 
