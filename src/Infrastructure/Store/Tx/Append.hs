@@ -262,6 +262,7 @@ appendUnder keys seed origin root peer current expected header events proofs
                             objectId
                             (sealedCount sealedBody)
                             Set.empty
+                            Set.empty
                             (challengeOf txBody body)
                     txs = Map.insert (txId header) stored (storedTxs current)
                     seen = Map.insert peer next (storedSeen current)

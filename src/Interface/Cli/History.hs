@@ -67,12 +67,18 @@ diffCommand args = do
 data RedactionAction
     = -- | Tx か記録の識別子（記録なら、それに関わる Tx のすべての値）
       ListValuesAction Text
+    | -- | 宣言したが、実体をまだ消していない抹消（9.15.4）
+      ListPendingAction
     | -- | Tx・値の番号・理由・確認したか
       RedactValuesAction Text (NonEmpty Int) Text Bool
     deriving stock (Eq, Show)
 
 
 redactionCommand :: [String] -> Maybe (FilePath, RedactionAction)
+redactionCommand args
+    | "--pending" `elem` args = do
+        (book, a) <- parsed ["--pending"] [] [] args
+        (book, ListPendingAction) <$ guard (null (positional a))
 redactionCommand args = do
     (book, a) <- parsed ["--yes"] [] ["--value", "--reason"] args
     target <- case positional a of

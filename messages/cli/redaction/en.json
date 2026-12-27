@@ -58,6 +58,46 @@
   "pending": {
     "text": "The declaration is saved, but the values are still on this device. They will be erased the next time the book is opened."
   },
+  "waitingDevices": {
+    "$params": {
+      "devices": "Text"
+    },
+    "text": "Waiting for these devices to receive the redaction: {devices}. Syncing moves it on. If a device is no longer used, revoke it with owl peer revoke."
+  },
+  "waitingBranches": {
+    "text": "Waiting for the diverged records to be merged (see owl sync conflicts)."
+  },
+  "waitingKept": {
+    "text": "The current records require this to be kept, so it is not deleted. Check the obligations and the taxpayer profile and rules (owl compliance status)."
+  },
+  "waitingFile": {
+    "text": "The redaction is recorded. The data no longer appears on screen, in searches or in exports. It has not been deleted from the files yet."
+  },
+  "waitingReady": {
+    "text": "Ready to be deleted. It is deleted the next time the book is opened."
+  },
+  "waitingValues": {
+    "$params": {
+      "values": "Text"
+    },
+    "text": "Values waiting to be deleted: {values}"
+  },
+  "waitingOriginal": {
+    "$params": {
+      "evidence": "Text"
+    },
+    "text": "Original waiting to be deleted: {evidence}"
+  },
+  "valuePlace": {
+    "$params": {
+      "tx": "Text",
+      "number": "Int"
+    },
+    "text": "{tx} [{number}]"
+  },
+  "noneWaiting": {
+    "text": "No redaction is waiting to be deleted."
+  },
   "retainedUntil": {
     "$params": {
       "number": "Int",

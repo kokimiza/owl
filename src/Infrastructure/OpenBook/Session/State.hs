@@ -32,7 +32,7 @@ import Infrastructure.Store.Tx
     , StoredTx (..)
     , eraseDeclared
     , loadBook
-    , pendingErasures
+    , readyErasures
     , storedHistory
     , storedTips
     )
@@ -104,13 +104,13 @@ openBookWith
     :: TimingSink -> KeyStore -> UUID -> Actor -> FilePath -> IO (Either StoreError OpenBook)
 openBookWith sink keys peer actor root = do
     loaded <- measure sink Reading (loadBook keys root peer)
-    -- 抹消を宣言した値がこの端末に残っていれば（宣言の直後・同期で宣言を受け取った・中断・バックアップからの復元）、
-    -- 消してから開き直す（9.15.3）
-    current <- case loaded of
-        Right b
-            | _ : _ <- pendingErasures b ->
-                eraseDeclared keys root peer >>= either (pure . Left) (const (loadBook keys root peer))
-        _ -> pure loaded
+    -- 抹消を宣言した値のうち、消してよいものがこの端末に残っていれば（宣言の直後・同期で宣言や受け取りの証拠を受け取った・
+    -- 中断・バックアップからの復元）、消してから開き直す（9.15.3、9.15.4）
+    ready <- either (const (pure [])) (readyErasures keys root peer) loaded
+    current <-
+        if null ready
+            then pure loaded
+            else eraseDeclared keys root peer >>= either (pure . Left) (const (loadBook keys root peer))
     pure (opened <$> current)
     where
         opened b =

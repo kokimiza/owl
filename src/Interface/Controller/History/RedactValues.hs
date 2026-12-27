@@ -42,6 +42,7 @@ runRedaction lang subject keys peer root action =
 
 run :: Language -> OpenBook -> RedactionAction -> IO Outcome
 run lang book = \case
+    ListPendingAction -> presentPending lang (openedState book) <$> pendingRedactions book
     ListValuesAction target ->
         pure case transactionLog (openedAuthors book) (Just target) (openedTxHistory book) of
             Left e -> Outcome (Notice Failed [presentLogError lang known e]) 1
@@ -63,6 +64,6 @@ run lang book = \case
             redactRecordedValues book confirmed selected reason >>= \case
                 Left e -> pure (refused e)
                 Right ValuesPlanned -> pure (presentPlan lang known selected (sameTexts book selected))
-                Right (ValuesErased _) -> pure (presentErased lang (NE.length selected))
+                Right (ValuesErased after holds) -> pure (presentErased lang (openedState after) (NE.length selected) holds)
                 Right (ErasurePending e) ->
                     pure (presentErasurePending lang (noticeLines (presentFailure lang plainLabels (NotSaved e))))

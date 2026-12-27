@@ -41,6 +41,15 @@ data RedactionText
     | LimitsText
     | DeclaredText Int
     | PendingText
+    | WaitingDevicesText Text
+    | WaitingBranchesText
+    | WaitingKeptText
+    | WaitingFileText
+    | WaitingReadyText
+    | WaitingValuesText Text
+    | WaitingOriginalText Text
+    | ValuePlaceText Text Int
+    | NoneWaitingText
     | RetainedUntilText Int Text Text
     | RetentionUnknownText Int Text
     deriving stock (Eq, Show)
@@ -63,6 +72,15 @@ redactionText lang = \case
     LimitsText -> limits locale
     DeclaredText count -> declared locale count
     PendingText -> pending locale
+    WaitingDevicesText devices -> waitingDevices locale devices
+    WaitingBranchesText -> waitingBranches locale
+    WaitingKeptText -> waitingKept locale
+    WaitingFileText -> waitingFile locale
+    WaitingReadyText -> waitingReady locale
+    WaitingValuesText values -> waitingValues locale values
+    WaitingOriginalText evidence -> waitingOriginal locale evidence
+    ValuePlaceText tx number -> valuePlace locale number tx
+    NoneWaitingText -> noneWaiting locale
     RetainedUntilText number day until' -> retainedUntil locale day number until'
     RetentionUnknownText number day -> retentionUnknown locale day number
     where

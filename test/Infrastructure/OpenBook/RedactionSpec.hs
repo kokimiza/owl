@@ -165,7 +165,7 @@ spec = describe "Infrastructure.OpenBook.Redaction" $ do
                 shown (storedState original) `shouldSatisfy` T.isInfixOf secretShown
                 book <-
                     redactRecordedValues (fixtureBook f) True memos "本人の求め" >>= \case
-                        Right (ValuesErased b) -> pure b
+                        Right (ValuesErased b _) -> pure b
                         _ -> fail "not erased"
                 shown (openedState book) `shouldSatisfy` (not . T.isInfixOf secretShown)
                 shown (openedState book) `shouldSatisfy` T.isInfixOf "REDACTED"
@@ -213,7 +213,7 @@ spec = describe "Infrastructure.OpenBook.Redaction" $ do
             (_, first' :| rest) <- memosOf (fixtureBook f)
             sameTexts (fixtureBook f) (first' :| []) `shouldBe` rest
             redactRecordedValues (fixtureBook f) True (first' :| []) "本人の求め" >>= \case
-                Right (ValuesErased b) -> do
+                Right (ValuesErased b _) -> do
                     values <- recordedValues b <$> pure (recordedIn first')
                     map recordedText [v | v <- values, recordedField v == "jlMemo"] `shouldBe` [Nothing, Just secret]
                 _ -> expectationFailure "not erased"
@@ -424,7 +424,7 @@ spec = describe "Infrastructure.OpenBook.Redaction" $ do
             actual `shouldBe` openedState source
         redactAll f memos =
             redactRecordedValues (fixtureBook f) True memos "本人の求め" >>= \case
-                Right (ValuesErased b) -> lastOf "the tip" (openedTips b)
+                Right (ValuesErased b _) -> lastOf "the tip" (openedTips b)
                 _ -> fail "not erased"
         -- 正本の Tx のファイルを、別の端末の帳簿に受信として渡す
         deliver f txs = do

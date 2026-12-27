@@ -8,8 +8,10 @@ module Infrastructure.Store.Tx.Stored
     , storedManifestBytes
     , LoadReport (..)
     , storedTips
+    , stxId
     , storedHistory
     , unreadableHistory
+    , concealDeclared
     , pendingErasures
     , challengeValue
     , ancestors
@@ -17,6 +19,7 @@ module Infrastructure.Store.Tx.Stored
     )
 where
 
+import Control.Monad (foldM)
 import Data.Aeson (Value)
 import Data.ByteString (ByteString)
 import Data.Foldable (toList)
@@ -38,7 +41,8 @@ import Domain.Book.TxHistory (HistoryError (..))
 import Domain.Event (DomainEvent (..))
 import Domain.Shared.Digest (ManifestHash, TxDigest)
 import Domain.Shared.Id (Id (..), Kind (KTx))
-import Infrastructure.Codec (TxBody (..))
+import Infrastructure.Codec (Stored (..), TxBody (..), parseStored)
+import Infrastructure.Codec.Redactable (concealSlots)
 import Infrastructure.Store.KeyEnvelope (KeyEnvelope)
 import Infrastructure.Store.Layout
 import Infrastructure.Store.Manifest
@@ -57,6 +61,8 @@ data StoredTx = StoredTx {
     -- ^ 抹消できる値の数（消えているものを含む。9.15.3）
     , stxErased :: !(Set Int)
     -- ^ 消えている値の番号
+    , stxConcealed :: !(Set Int)
+    -- ^ 抹消を宣言したので伏せた値の番号。ファイルにはまだ残っている（9.15.4）
     , stxChallenge :: !(Maybe Value)
     -- ^ 署名した body（承認・所有の証明がある Tx だけ。証拠のダイジェストの対象、6.25.2）
     }
@@ -116,6 +122,10 @@ data LoadReport = LoadReport {
     deriving stock (Eq, Show)
 
 
+stxId :: StoredTx -> Id 'KTx
+stxId = txId . bodyHeader . stxBody
+
+
 storedTips :: StoredBook -> [Id 'KTx]
 storedTips = maybe [] (sort . toList . lineageTips) . storedLineage
 
@@ -135,15 +145,30 @@ storedHistory b =
     ]
 
 
+{- | 抹消を宣言した値を伏せた Tx。宣言が効いた時点で、画面・検索・書き出しのどこにも出さない（9.15.4）。
+ファイルから消すのは、すべての端末が宣言を受け取ってからになる。
+-}
+concealDeclared :: Set (Id 'KTx) -> Map (Id 'KTx) StoredTx -> Either String (Map (Id 'KTx) StoredTx)
+concealDeclared excluded table = foldM conceal table (Map.toList declared)
+    where
+        declared = declaredValues (bodyEvents . stxBody <$> Map.withoutKeys table excluded)
+        conceal done (t, slots) = case Map.lookup t done of
+            Just stored
+                | hidden <- Set.filter (\n -> n >= 0 && n < stxSlots stored) slots `Set.difference` stxErased stored
+                , not (Set.null hidden) -> do
+                    let
+                        body = stxBody stored
+                    events <- traverse parseStored (concealSlots hidden (map toStored (toList (bodyEvents body))))
+                    pure (Map.insert t stored {stxBody = body {bodyEvents = events}, stxConcealed = hidden} done)
+            _ -> Right done
+
+
 -- | 抹消を宣言したのに、この端末のファイルにまだ残っている値。
 pendingErasures :: StoredBook -> [(StoredTx, Set Int)]
 pendingErasures b =
-    [ (stored, rest)
-    | (t, slots) <- Map.toList (declaredValues (bodyEvents . stxBody <$> storedTxs b))
-    , Just stored <- [Map.lookup t (storedTxs b)]
-    , let
-        rest = Set.filter (\n -> n >= 0 && n < stxSlots stored) slots `Set.difference` stxErased stored
-    , not (Set.null rest)
+    [ (stored, stxConcealed stored)
+    | stored <- Map.elems (storedTxs b)
+    , not (Set.null (stxConcealed stored))
     ]
 
 

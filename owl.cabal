@@ -1289,6 +1289,7 @@ library
         Interface.Presenter.Book.Doctor
         Interface.Presenter.History.Log
         Interface.Presenter.History.Label
+        Interface.Presenter.History.PendingRedaction
         Interface.Presenter.History.RedactValues
         Interface.Presenter.History.Diff
         Interface.Catalog.Cli.History
@@ -1716,6 +1717,7 @@ test-suite owl-test
         Interface.Controller.Sandbox.ManageSpec
         Interface.Cli.SandboxSpec
         Query.Export.SandboxSpec
+        Interface.Presenter.History.PendingRedactionSpec
         Interface.Presenter.Sandbox.BannerSpec
         Interface.Controller.Actor.SetupSpec
         Interface.Controller.SubjectSpec
@@ -1900,6 +1902,7 @@ test-suite owl-test
         Infrastructure.Storage.NasSpec
         Infrastructure.Storage.ProviderIntegrationSpec
         Infrastructure.OpenBook.PeersSpec
+        Infrastructure.ErasureSpec
         Infrastructure.OpenBook.RedactionSpec
         Infrastructure.Codec.CompactSpec
         Infrastructure.Codec.CompactSpec.Reordered

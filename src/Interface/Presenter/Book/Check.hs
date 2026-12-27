@@ -12,6 +12,7 @@ import Interface.Catalog.Language (Language)
 import Interface.Presenter.Book.Listing.Closing (checkTable)
 import Interface.Presenter.Book.Maintenance (Outcome (..), integrityWarnings, storeFailure)
 import Interface.Presenter.Failure (errorName)
+import Interface.Presenter.History.PendingRedaction (pendingLines)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 
 
@@ -45,7 +46,12 @@ presentCheck lang = \case
             Outcome
                 ( Notice
                     (if failed then Failed else Succeeded)
-                    (map say (summary : errors <> warnings <> info) <> orphanWarnings <> reviewed <> [say CheckLimits])
+                    ( map say (summary : errors <> warnings <> info)
+                        <> orphanWarnings
+                        <> pendingLines lang (checkedState c) (checkedPending c)
+                        <> reviewed
+                        <> [say CheckLimits]
+                    )
                 )
                 exit
     where

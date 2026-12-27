@@ -9,7 +9,7 @@
     "text": "控え"
   },
   "erased": {
-    "text": "（抹消済み）"
+    "text": "（抹消を宣言済み）"
   },
   "valueLine": {
     "$params": {
@@ -57,6 +57,46 @@
   },
   "pending": {
     "text": "宣言は保存しましたが、この端末にまだ値が残っています。次に帳簿を開いたときに消します。"
+  },
+  "waitingDevices": {
+    "$params": {
+      "devices": "Text"
+    },
+    "text": "次の端末が宣言を受け取るのを待っています：{devices}。同期すると進みます。もう使わない端末なら、owl peer revoke で失効させると進みます。"
+  },
+  "waitingBranches": {
+    "text": "分岐した記録がまとまるのを待っています（owl sync conflicts で確かめられます）。"
+  },
+  "waitingKept": {
+    "text": "今の記録では保存が必要なので、消しません。保存義務と、納税者の属性・規則を確かめてください（owl compliance status）。"
+  },
+  "waitingFile": {
+    "text": "宣言は記録しました。画面・検索・書き出しには、もう出ません。ファイルからはまだ消していません。"
+  },
+  "waitingReady": {
+    "text": "消してよい状態です。次に帳簿を開いたときに消します。"
+  },
+  "waitingValues": {
+    "$params": {
+      "values": "Text"
+    },
+    "text": "抹消待ちの値：{values}"
+  },
+  "waitingOriginal": {
+    "$params": {
+      "evidence": "Text"
+    },
+    "text": "削除待ちの原本：{evidence}"
+  },
+  "valuePlace": {
+    "$params": {
+      "tx": "Text",
+      "number": "Int"
+    },
+    "text": "{tx} [{number}]"
+  },
+  "noneWaiting": {
+    "text": "削除を待っている抹消はありません。"
   },
   "retainedUntil": {
     "$params": {

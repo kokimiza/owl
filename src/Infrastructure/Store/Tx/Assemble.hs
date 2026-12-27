@@ -84,6 +84,7 @@ attestedTx book named v = do
             objectId
             (verifiedSlots v)
             (verifiedErased v)
+            Set.empty
             (challengeOf tx (verifiedSigned v))
 
 
@@ -167,9 +168,11 @@ assemble book table own seen rollback left = do
             lineage <- first StoreLineage (linearize headers)
             let
                 excluded = excludedTxs (lineageOrder lineage)
+            shown <- first (Unreadable "") (concealDeclared excluded canonical)
+            let
                 replay state h
                     | txId h `Set.member` excluded = recordExcluded state h
-                    | otherwise = case Map.lookup (txId h) canonical of
+                    | otherwise = case Map.lookup (txId h) shown of
                         Nothing -> replayTransaction h [] state
                         Just stored -> do
                             ancestor <- ancestorState state h
@@ -184,7 +187,7 @@ assemble book table own seen rollback left = do
                         events = eventsOf h
                     unless (null [() | MembershipEvent _ <- events]) do
                         ancestor <- replayedAncestors h
-                        for_ (Map.lookup (txId h) canonical) \stored ->
+                        for_ (Map.lookup (txId h) shown) \stored ->
                             unless
                                 (isMembershipAuthorized (bookMembership ancestor) (authoredTx (stxBody stored)))
                                 (Left MembershipTxRejected)
@@ -212,9 +215,9 @@ assemble book table own seen rollback left = do
                                     go
                                         (Set.insert t visited)
                                         (txParents (txLink (bodyHeader (stxBody stored))) <> rest)
-                eventsOf h = maybe [] (bodyEvents . stxBody) (Map.lookup (txId h) canonical)
+                eventsOf h = maybe [] (bodyEvents . stxBody) (Map.lookup (txId h) shown)
             state <- first StoreReplay (foldM replay emptyBookState (lineageOrder lineage))
-            pure (StoredBook (Just book) canonical (Just lineage) state own seen report [] Unobserved)
+            pure (StoredBook (Just book) shown (Just lineage) state own seen report [] Unobserved)
 
 
 {- | 本人確認を祖先の登録簿で確かめる（6.25.4）。

@@ -4,6 +4,7 @@ module Interface.Presenter.History.RedactValues
     , presentUnknownNumber
     , presentPlan
     , presentErased
+    , presentPending
     , presentErasurePending
     , retentionLines
     )
@@ -17,15 +18,16 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import Application.Command.Error (AppError (..))
-import Domain.Book (BookError (BookRedactionError))
+import Domain.Book (BookError (BookRedactionError), BookState)
 import Domain.Preservation (BooksRetention (..))
 import Domain.Redaction (RedactionError (BooksStillRetained), ValueNature (..), redactableFields)
 import Domain.Shared.Id (Id, Kind (KTx))
 import Domain.Shared.IdResolution (displayIdAmong)
-import Infrastructure.OpenBook (Failure (..), RecordedValue (..))
+import Infrastructure.OpenBook (ErasureHold, Failure (..), PendingRedaction, RecordedValue (..))
 import Interface.Catalog.Cli.Redaction
 import Interface.Catalog.Language (Language)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
+import Interface.Presenter.History.PendingRedaction
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 
 
@@ -81,9 +83,21 @@ presentPlan lang known selected others =
         isNote v = Map.lookup (recordedField v) redactableFields == Just SideNote
 
 
-presentErased :: Language -> Int -> Outcome
-presentErased lang n =
-    Outcome (Notice Succeeded [redactionText lang (DeclaredText n), redactionText lang LimitsText]) 0
+presentErased :: Language -> BookState -> Int -> [ErasureHold] -> Outcome
+presentErased lang state n holds = Outcome (Notice Succeeded (outcome <> [redactionText lang LimitsText])) 0
+    where
+        outcome = case holds of
+            [] -> [redactionText lang (DeclaredText n)]
+            _ -> redactionText lang WaitingFileText : holdLines lang state holds
+
+
+-- | 実体をまだ消していない抹消の一覧（@owl redact --pending@）。
+presentPending :: Language -> BookState -> [(PendingRedaction, [ErasureHold])] -> Outcome
+presentPending lang state waiting = Outcome (Notice Succeeded shown) 0
+    where
+        shown
+            | null waiting = [redactionText lang NoneWaitingText]
+            | otherwise = pendingLines lang state waiting
 
 
 presentErasurePending :: Language -> [Text] -> Outcome

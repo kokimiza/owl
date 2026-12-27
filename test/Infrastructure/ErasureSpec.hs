@@ -1,0 +1,298 @@
+{- | 抹消の宣言と、実体の削除（設計書 9.15.4、FR-RET-004）：宣言した時点でどこにも出さず、有効な端末のすべてが
+宣言を受け取ったと確かめてから消すことを、三台の端末で確かめる。
+-}
+module Infrastructure.ErasureSpec (spec) where
+
+import Control.Monad (void)
+import Data.Either (isLeft, isRight)
+import Data.Foldable (for_, toList, traverse_)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.Text (Text)
+import Data.Time.Calendar (addGregorianYearsClip, toGregorian)
+import Data.Time.Clock (getCurrentTime, utctDay)
+import System.Directory (createDirectoryIfMissing, doesFileExist, listDirectory)
+import System.FilePath ((</>))
+import Test.Hspec
+
+import Data.ByteString qualified as BS
+import Data.Set qualified as Set
+import Data.Text qualified as T
+
+import Application.Command.Chart.AddAccount (addAccount)
+import Application.Command.Journal.CreateDraftJournal (createDraftJournal)
+import Application.Command.Run (commitCommands)
+import Application.Port.Chart.AddAccount (AddAccountRequest (..))
+import Application.Port.Evidence.RedactOriginal (RedactOriginalRequest (..))
+import Application.Port.Journal.CreateDraftJournal (CreateDraftJournalRequest (..))
+import Application.Port.Resolve.Reference (displayEvidenceIn)
+import Domain.Book hiding (createBook)
+import Domain.LegalRule (LegalRuleCommand (AdoptRuleSet))
+import Domain.Period.FiscalYear (FiscalYearId (..))
+import Domain.Redaction (RedactableValue (..), RedactionCommand (..))
+import Domain.Shared.Actor (declaredUser)
+import Domain.Shared.Id (Id (..))
+import Domain.Storage (findActiveLocationsOf, locationInput, locationStorage)
+import Domain.Taxpayer (PeriodProfile (..))
+import Infrastructure.OpenBook
+import Infrastructure.Store.Tx (loadBook, pendingErasures)
+import Support.AppFixtures (draftRequest)
+import Support.ApprovalBook (accepted)
+import Support.Devices
+import Support.Fixtures (expectJust, lastOf, mkId, reason)
+import Support.Rules (bundledRules)
+import Support.TaxpayerFixtures (individualProfile)
+
+import Domain.Evidence qualified as E
+import Domain.Preservation qualified as P
+import Domain.Taxpayer qualified as Taxpayer
+
+
+secret :: Text
+secret = "山田花子から買った消耗品"
+
+
+shownIn :: OpenBook -> Bool
+shownIn book = needle `T.isInfixOf` T.show (openedState book)
+    where
+        -- 'show' は日本語を数値で書く
+        needle = T.dropAround (== '"') (T.show secret)
+
+
+-- | この端末のファイルに、宣言した値が残っているか。
+inFiles :: Device -> IO Bool
+inFiles d =
+    not . null . pendingErasures
+        <$> (loadBook (deviceKeys d) (deviceRoot d) (devicePeer d) >>= accepted)
+
+
+holdsOf :: Device -> IO [[ErasureHold]]
+holdsOf d = map snd <$> (open d >>= pendingRedactions)
+
+
+awaiting :: [Device] -> [ErasureHold]
+awaiting = \case
+    d : ds -> [AwaitsDevices (Id . devicePeer <$> fromSorted (d :| ds))]
+    [] -> []
+    where
+        fromSorted (x :| xs) = foldr insertDevice (x :| []) xs
+        insertDevice y (z :| zs)
+            | devicePeer y < devicePeer z = y :| z : zs
+            | otherwise = z :| toList' y zs
+        toList' y zs =
+            takeWhile ((< devicePeer y) . devicePeer) zs <> [y] <> dropWhile ((< devicePeer y) . devicePeer) zs
+
+
+-- | @from@ の記録と、続けて最新の目録を @to@ に届ける。
+synchronise :: Device -> Device -> IO ()
+synchronise from to = do
+    deliver id from to
+    void (exchangeManifests from to >>= accepted)
+
+
+{- | 帳簿の保存期間を計算できる帳簿に、摘要に私的な内容を書いた下書きを記録し、三台に届けたところ。
+渡すのは、摘要を抹消する操作（保存期間が十分に過ぎた日で評価する）。
+-}
+withDescribed
+    :: (RecoveryCode -> Device -> Device -> Device -> (Device -> IO OpenBook) -> IO ()) -> IO ()
+withDescribed run = withThree \code owner second third -> do
+    today <- utctDay <$> getCurrentTime
+    rules <- bundledRules
+    let
+        (year, _, _) = toGregorian today
+    -- 記録した日と、下書きの会計日（2027 年）のどちらの保存期間も計算できるようにする
+    profiles <-
+        traverse
+            (fmap (\p -> p {profileFiscalYear = FiscalYearId "FY2027"}) . individualProfile)
+            (Set.toList (Set.fromList [2027, year, year + 1]))
+    session <- open owner
+    (ready, _) <-
+        runUseCase
+            session
+            ( \env st ->
+                commitCommands env st $
+                    WriteLegalRules (AdoptRuleSet rules)
+                        :| WriteTaxpayer
+                            (Taxpayer.RegisterTaxpayer (mkId 901) (Taxpayer.TaxpayerInput "山田太郎" Nothing Taxpayer.JP))
+                        : map (WriteTaxpayer . Taxpayer.RecordPeriodProfile) profiles
+            )
+            >>= accepted
+    (drafted, _) <-
+        runUseCase
+            ready
+            (\env st -> createDraftJournal env st draftRequest {cjDescription = secret})
+            >>= accepted
+    tx <- lastOf "the tip" (openedTips drafted)
+    value <-
+        expectJust "the description" $
+            lookup "description" [(recordedField v, v) | v <- recordedValues drafted tx]
+    for_ [second, third] (synchronise owner)
+    let
+        redactable =
+            RedactableValue tx (recordedNumber value) (recordedEvent value) (recordedField value) today []
+        redacting d = do
+            opened <- open d
+            (saved, _) <-
+                runUseCase
+                    opened
+                    ( \env st ->
+                        commitCommands
+                            env
+                            st
+                            (Redact (RedactValues (redactable :| []) (reason "本人の求め") (addGregorianYearsClip 30 today)) :| [])
+                    )
+                    >>= accepted
+            reopenBook saved >>= accepted
+    run code owner second third redacting
+
+
+spec :: Spec
+spec = describe "9.15.4 FR-RET-004 宣言した抹消の実体は、すべての端末が宣言を受け取ってから消す" $ do
+    it
+        "hides a book entry everywhere at once, and keeps it in the file while a device has not received it"
+        $ withDescribed \_ owner second third redacting -> do
+            shownIn <$> open owner `shouldReturn` True
+            hidden <- redacting owner
+            shownIn hidden `shouldBe` False
+            reopened <- open owner
+            shownIn reopened `shouldBe` False
+            reportProblems (openedReport reopened) `shouldBe` []
+            inFiles owner `shouldReturn` True
+            holdsOf owner `shouldReturn` [awaiting [second, third]]
+            -- 受け取った端末でも、すぐに出なくなる
+            deliver id owner second
+            shownIn <$> open second `shouldReturn` False
+            inFiles second `shouldReturn` True
+    it "erases it as soon as the last device shows that it received the declaration" $
+        withDescribed \_ owner second third redacting -> do
+            _ <- redacting owner
+            for_ [second, third] (synchronise owner)
+            exchangeManifests second owner >>= accepted >>= (`shouldBe` True)
+            holdsOf owner `shouldReturn` [awaiting [third]]
+            inFiles owner `shouldReturn` True
+            exchangeManifests third owner >>= accepted >>= (`shouldBe` True)
+            inFiles owner `shouldReturn` False
+            holdsOf owner `shouldReturn` []
+            shownIn <$> open owner `shouldReturn` False
+            -- ほかの端末も、それぞれ残りの端末の受け取りを確かめてから消す
+            holdsOf second `shouldReturn` [awaiting [third]]
+            exchangeManifests third second >>= accepted >>= (`shouldBe` True)
+            inFiles second `shouldReturn` False
+    it "stops waiting for a device once it is revoked" $
+        withDescribed \code owner second third redacting -> do
+            _ <- redacting owner
+            synchronise owner second
+            exchangeManifests second owner >>= accepted >>= (`shouldBe` True)
+            inFiles owner `shouldReturn` True
+            session <- open owner
+            _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+            holdsOf owner `shouldReturn` []
+            inFiles owner `shouldReturn` False
+    it "keeps waiting while a device refers to records that have not arrived here" $
+        withDescribed \_ owner second third redacting -> do
+            _ <- redacting owner
+            for_ [second, third] (synchronise owner)
+            record second
+            exchangeManifests third owner >>= accepted >>= (`shouldBe` True)
+            exchangeManifests second owner >>= accepted >>= (`shouldBe` True)
+            holdsOf owner `shouldReturn` [awaiting [second]]
+            inFiles owner `shouldReturn` True
+            deliver id second owner
+            holdsOf owner `shouldReturn` []
+            inFiles owner `shouldReturn` False
+    it
+        "does not count a manifest signed before the declaration, and waits until parallel records are merged"
+        $ withDescribed \_ owner second third redacting -> do
+            for_ [second, third] \d -> exchangeManifests d owner >>= accepted
+            record second
+            _ <- redacting owner
+            holdsOf owner `shouldReturn` [awaiting [second, third]]
+            deliver id second owner
+            _ <- exchangeManifests second owner >>= accepted
+            holdsOf owner `shouldReturn` [awaiting [second, third] <> [BranchesRemain]]
+            settle owner
+            for_ [second, third] (synchronise owner)
+            traverse_ (\d -> exchangeManifests d owner >>= accepted) [second, third]
+            holdsOf owner `shouldReturn` []
+            inFiles owner `shouldReturn` False
+            listQuarantine (deviceRoot owner) `shouldReturn` []
+    it "leaves the original in place, unreadable, until the other devices received the declaration" $
+        withThree \_ owner second third -> do
+            session <- open owner
+            let
+                file = deviceRoot owner <> "-input.pdf"
+                disk = deviceRoot owner <> "-disk"
+            createDirectoryIfMissing True disk
+            BS.writeFile file "PDF bytes"
+            (imported, key) <- importOriginal session disk file E.Invoice E.noDocumentFields >>= accepted
+            (classified, _) <-
+                runUseCase
+                    imported
+                    ( \env st ->
+                        commitCommands
+                            env
+                            st
+                            (WritePreservation (P.ClassifyEvidence key (Just (P.NonStatutoryReference, reason "控え"))) :| [])
+                    )
+                    >>= accepted
+            for_ [second, third] (synchronise owner)
+            evidence <- expectJust "the evidence" (E.findEvidence key (bookEvidence (openedState classified)))
+            storage <-
+                lastOf
+                    "the storage"
+                    [ locationStorage (locationInput l)
+                    | l <- findActiveLocationsOf key (bookStorage (openedState classified))
+                    ]
+            let
+                request = RedactOriginalRequest (displayEvidenceIn (bookEvidence (openedState classified)) key) "本人の求め"
+                redactIn book = redactOriginalFile book disk True evidence request >>= accepted
+                files = Set.fromList <$> listDirectory disk
+            before' <- files
+            Set.size before' `shouldBe` 1
+            redactIn classified >>= \case
+                RedactionWaiting saved holds -> do
+                    toList holds `shouldBe` awaiting [second, third]
+                    findActiveLocationsOf key (bookStorage (openedState saved)) `shouldBe` []
+                _ -> expectationFailure "not waiting"
+            files `shouldReturn` before'
+            locked <- open owner
+            readLocalOriginal locked disk key `shouldReturn` Nothing
+            -- 残っているファイルを見つけても、所在として登録し直せない
+            recordDiscoveredLocation locked key storage "anywhere" (E.contentHash evidence)
+                >>= (`shouldBe` True) . isLeft
+            for_ [second, third] (synchronise owner)
+            traverse_ (\d -> exchangeManifests d owner >>= accepted) [second, third]
+            files `shouldReturn` before'
+            received <- open owner
+            redactIn received >>= \case
+                RedactionDone _ results -> map (isRight . snd) results `shouldBe` [True]
+                _ -> expectationFailure "not deleted"
+            files `shouldReturn` Set.empty
+            doesFileExist (disk </> "missing") `shouldReturn` False
+    it "gives the value back when the branch without the declaration is kept" $
+        withDescribed \_ owner second third redacting -> do
+            _ <- redacting owner
+            other <- open second
+            (added, _) <-
+                runUseCase
+                    other
+                    (\env st -> addAccount env st (AddAccountRequest "5195" "相手の科目" "51" True False False False))
+                    >>= accepted
+            theirs <- lastOf "the tip" (openedTips added)
+            deliver id second owner
+            shownIn <$> open owner `shouldReturn` False
+            _ <-
+                resolveConflict
+                    (deviceKeys owner)
+                    (deviceRoot owner)
+                    (devicePeer owner)
+                    (declaredUser "owner")
+                    Nothing
+                    theirs
+                    "続ける"
+                    >>= accepted
+            shownIn <$> open owner `shouldReturn` True
+            inFiles owner `shouldReturn` False
+            -- すべての端末がそろっても、外した宣言で消さない
+            for_ [second, third] (synchronise owner)
+            traverse_ (\d -> exchangeManifests d owner >>= accepted) [second, third]
+            shownIn <$> open owner `shouldReturn` True

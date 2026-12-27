@@ -59,6 +59,7 @@ commandForms = \case
     Redact ->
         [ "owl redact ID [--book DIR]"
         , "owl redact TX --value N[,N] --reason REASON [--yes] [--book DIR]"
+        , "owl redact --pending [--book DIR]"
         , "owl redact EVD --original --reason REASON [--yes] [--disk DIR] [--book DIR]"
         ]
     Serve ->

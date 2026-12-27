@@ -46,7 +46,12 @@ module Infrastructure.Store.Tx
     , isCanonicalTx
     , challengeValue
     , pendingErasures
+    , heldErasures
+    , readyErasures
+    , PendingRedaction (..)
+    , pendingRedactionsOf
     , eraseDeclared
+    , eraseReadyLocked
     , eraseDeclaredLocked
     , unlock
     , loadLock

@@ -13,15 +13,18 @@ import System.FilePath ((</>))
 import Data.Map.Strict qualified as Map
 
 import Domain.Book (BookState, CheckInputs (..), bookEvidence, emptyCheckInputs)
+import Domain.Book.Erasure (ErasureHold)
 import Domain.Shared.Check (CheckResult, CheckStatus (..), Finding (..), mkCheckResult)
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Storage.Local (StorageError (..), orphans, storageIO)
 import Infrastructure.Store.Tx
     ( LoadReport (..)
     , LockOwner (..)
+    , PendingRedaction (..)
     , StoreError (..)
     , StoredBook (..)
     , loadBookFull
+    , pendingRedactionsOf
     , storedTips
     , unlock
     )
@@ -38,6 +41,8 @@ data BookCheck = BookCheck {
     , checkedState :: BookState
     , checkedReviews :: [CheckResult]
     -- ^ 帳簿の内容の検証（7 章）。目録の照合（@CHK-INT-04@）は、読込の結果から決める
+    , checkedPending :: [(PendingRedaction, [ErasureHold])]
+    -- ^ 抹消を宣言したが、実体をまだ消していないもの（9.15.4）
     , checkedOrphans :: Either StorageError [(E.EvidenceId, E.ArtifactId)]
     }
     deriving stock (Eq, Show)
@@ -52,6 +57,7 @@ checkBook keys peer now root =
             let
                 state = storedState b
             files <- storageIO (orphans (root </> "originals") (bookEvidence state))
+            waiting <- pendingRedactionsOf keys root peer b
             pure . Right $
                 BookCheck {
                     checkedTxs = Map.size (storedTxs b)
@@ -59,6 +65,7 @@ checkBook keys peer now root =
                     , checkedReport = storedReport b
                     , checkedState = state
                     , checkedReviews = Book.checkBook (inputsFrom (storedReport b)) state
+                    , checkedPending = waiting
                     , checkedOrphans = files
                     }
     where

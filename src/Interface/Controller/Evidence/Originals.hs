@@ -25,6 +25,7 @@ import Domain.Shared.IdResolution (ResolutionResult (..), displayIdAmong, resolv
 import Domain.Shared.Money (functionalMoney)
 import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Originals
+import Interface.Catalog.Cli.Redaction (RedactionText (WaitingFileText), redactionText)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (yesNoTokens)
 import Interface.Cli (OriginalAction (..), Subject)
@@ -32,6 +33,7 @@ import Interface.Controller.Subject (openBookAs)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Evidence.Search (presentOriginal)
 import Interface.Presenter.Failure (plainLabels, presentFailure)
+import Interface.Presenter.History.PendingRedaction (holdLines)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Query.EvidenceSearch (searchEvidence)
 
@@ -201,6 +203,14 @@ runOriginals lang subject exe keys peer root directory action =
                                 )
                             )
                             5
+                    RedactionWaiting saved holds ->
+                        done
+                            ( [ redactDeclaredText lang (displayEvidenceIn (bookEvidence (openedState saved)) key)
+                              , redactionText lang WaitingFileText
+                              ]
+                                <> holdLines lang (openedState saved) (toList holds)
+                                <> [redactLimitsText lang]
+                            )
                     RedactionDone saved results ->
                         Outcome
                             ( Notice

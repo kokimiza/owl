@@ -30,6 +30,7 @@ soundWith state reviews =
         , checkedReport = LoadReport [] [] [] Nothing [] False False
         , checkedState = state
         , checkedReviews = reviews
+        , checkedPending = []
         , checkedOrphans = Right []
         }
 

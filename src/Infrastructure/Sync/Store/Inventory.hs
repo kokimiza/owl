@@ -50,7 +50,7 @@ import Infrastructure.Store.Manifest
     )
 import Infrastructure.Store.Object (maxObjectBytes, objectFiles, objectPath)
 import Infrastructure.Store.Pack (packedBytes, packedIds, packedSizes)
-import Infrastructure.Store.Tx (StoredBook (..), loadBook, storedManifestBytes)
+import Infrastructure.Store.Tx (StoredBook (..), eraseReadyLocked, loadBook, storedManifestBytes)
 import Infrastructure.Sync.Store.Quarantine
 
 
@@ -143,6 +143,8 @@ receiveManifest keys root peer from bytes = guarded $ withLock root peer do
                             || manifestSeq manifest == known && all (== bytes) previous -> do
                             writeDurably root True (manifestPath root from) (LBS.fromStrict bytes)
                             saveSeen root (Map.insert from (manifestSeq manifest) seen)
+                            -- 相手が抹消の宣言を受け取った証拠なら、待っていた値を消せる（9.15.4）。消せなければ、次に開いたときに消す
+                            void (try @IOException (eraseReadyLocked keys root peer stored))
                             pure (Right True)
                     _ -> pure (Right False)
 

@@ -97,7 +97,7 @@ data StorageContext = StorageContext {
     -- 証憑の原本とそのハッシュ
     artifactOf :: Id 'KEvidence -> Maybe (Id 'KArtifact, ContentHash)
     , isOriginalRedacted :: Id 'KArtifact -> Bool
-    -- ^ 原本の抹消を宣言したか。実体が残っていても、開ける所在として登録し直さない（9.15）
+    -- ^ 原本の抹消を宣言したか。実体が残っていても、開ける所在として登録し直さない（9.15.4）
     , mayRemoveLocation :: Day -> Id 'KEvidence -> Bool
     -- ^ その日に保存義務を評価し直して、所在を削除してよいか（6.20.6 canRelease。ST3）
     }
