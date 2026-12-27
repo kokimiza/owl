@@ -1,0 +1,21 @@
+# 定期購読契約に基づく、週2回以上発行される新聞の税率：8%。飲食料品の税率の引下げの対象外（国税庁Ｑ＆Ａ問1-1の注）。
+id = "consumption-tax.rate.reduced-newspaper"
+version = 1
+review = "primary-source-checked"
+evaluator = 1
+
+[effective]
+enacted-on = 2019-10-01
+applies-from = 2019-10-01
+
+[value]
+kind = "percentage"
+rate = "0.08"
+
+[source]
+authority = "国税庁"
+title = "No.6303 消費税および地方消費税の税率"
+url = "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6303.htm"
+published-on = 2026-04-01
+provision = "消費税法第2条第1項第9号の2・第29条"
+verified-on = 2026-12-27

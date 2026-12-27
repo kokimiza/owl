@@ -1,0 +1,21 @@
+# 引下げの終了後の飲食料品の税率：8%。終了のときの経過的な取扱いはない（問1-8）。
+id = "consumption-tax.rate.reduced-food"
+version = 3
+review = "primary-source-checked"
+evaluator = 1
+
+[effective]
+enacted-on = 2019-10-01
+applies-from = 2029-04-01
+
+[value]
+kind = "percentage"
+rate = "0.08"
+
+[source]
+authority = "国税庁"
+title = "飲食料品に係る２年間の消費税率引下げに関するＱ＆Ａ"
+url = "https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/pdf/0026008-127_qa.pdf"
+published-on = 2026-12-01
+provision = "消費税法第2条第1項第9号の2・第29条"
+verified-on = 2026-12-27

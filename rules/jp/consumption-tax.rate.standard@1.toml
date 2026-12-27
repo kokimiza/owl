@@ -1,0 +1,23 @@
+# 消費税と地方消費税を合わせた標準税率：8%（国6.3%・地方1.7%）。令和元年10月1日以後も、経過措置の対象の取引にはこの税率が適用される。
+# 最終日は、国税庁「消費税率等に関する経過措置について」（pamph/shohi/kaisei/pdf/01.pdf）で確認。
+id = "consumption-tax.rate.standard"
+version = 1
+review = "primary-source-checked"
+evaluator = 1
+
+[effective]
+enacted-on = 2014-04-01
+applies-from = 2014-04-01
+applies-until = 2019-09-30
+
+[value]
+kind = "percentage"
+rate = "0.08"
+
+[source]
+authority = "国税庁"
+title = "消費税法改正のお知らせ（平成25年3月）"
+url = "https://www.nta.go.jp/publication/pamph/shohi/201303.pdf"
+published-on = 2013-03-01
+provision = "社会保障の安定財源の確保等を図る税制の抜本的な改革を行うための消費税法の一部を改正する等の法律（平成24年法律第68号）"
+verified-on = 2026-12-27

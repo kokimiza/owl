@@ -1,0 +1,22 @@
+# 飲食料品の税率の臨時の引下げ：1%（国0.78%・地方0.22%）。対象の範囲は、それまで8%だった飲食料品と同じ（問1-1・問1-2）。
+id = "consumption-tax.rate.reduced-food"
+version = 2
+review = "primary-source-checked"
+evaluator = 1
+
+[effective]
+enacted-on = 2027-04-01
+applies-from = 2027-04-01
+applies-until = 2029-03-31
+
+[value]
+kind = "percentage"
+rate = "0.01"
+
+[source]
+authority = "国税庁"
+title = "飲食料品に係る２年間の消費税率引下げに関するＱ＆Ａ"
+url = "https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/pdf/0026008-127_qa.pdf"
+published-on = 2026-12-01
+provision = "租税及び社会保険料による負担の軽減のための飲食料品に係る消費税率の臨時的な引下げ及び就業者負担軽減支援金の支給に関する法律（令和8年法律第102号）第2条第1項"
+verified-on = 2026-12-27

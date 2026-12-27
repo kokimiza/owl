@@ -1,0 +1,21 @@
+# 消費税と地方消費税を合わせた標準税率：10%（国7.8%・地方2.2%）。
+id = "consumption-tax.rate.standard"
+version = 2
+review = "primary-source-checked"
+evaluator = 1
+
+[effective]
+enacted-on = 2019-10-01
+applies-from = 2019-10-01
+
+[value]
+kind = "percentage"
+rate = "0.1"
+
+[source]
+authority = "国税庁"
+title = "No.6303 消費税および地方消費税の税率"
+url = "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6303.htm"
+published-on = 2026-04-01
+provision = "消費税法第29条"
+verified-on = 2026-12-27

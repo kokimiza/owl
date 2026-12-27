@@ -1,0 +1,22 @@
+# 2割特例・3割特例の計算の特例：税率の引下げの対象の飲食料品の売上税額と同じ額を、仕入税額とする（問3-6の注）。
+id = "consumption-tax.special.reduced-food"
+version = 1
+review = "primary-source-checked"
+evaluator = 1
+
+[effective]
+enacted-on = 2027-04-01
+applies-from = 2027-04-01
+applies-until = 2029-03-31
+
+[value]
+kind = "percentage"
+rate = "1"
+
+[source]
+authority = "国税庁"
+title = "飲食料品に係る２年間の消費税率引下げに関するＱ＆Ａ"
+url = "https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/pdf/0026008-127_qa.pdf"
+published-on = 2026-12-01
+provision = "租税及び社会保険料による負担の軽減のための飲食料品に係る消費税率の臨時的な引下げ及び就業者負担軽減支援金の支給に関する法律（令和8年法律第102号）第7条"
+verified-on = 2026-12-27

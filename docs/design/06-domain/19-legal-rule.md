@@ -94,6 +94,11 @@ verified-on = 2026-12-09
 | `consumption-tax.special-three-tenths` | 70%（個人事業者、2027〜2028 年。前提：申告書への付記） | 国税庁「3割特例」の案内（令和 8 年度改正） |
 | `scanner.preservation.important` / `.general` | 重要書類／一般書類のスキャナ保存要件（前提つき） | 電子帳簿保存法施行規則第2条第6項・第7項（e-Gov、2026-12-19 確認） |
 | `scanner.minimum-resolution` / `.minimum-gradation` | 200dpi 以上／256階調以上 | 同第2条第6項第2号イ |
+| `consumption-tax.rate.standard` | 標準税率 8%（2014-04-01〜2019-09-30）→10%（取引日で版を選ぶ） | 消費税法第29条（国税庁タックスアンサー 6303、2026-12-27 確認） |
+| `consumption-tax.rate.reduced-food` | 飲食料品の税率 8%（2019-10-01〜）→1%（2027-04-01〜2029-03-31）→8% | 令和8年法律第102号第2条第1項（国税庁「飲食料品に係る２年間の消費税率引下げに関するＱ＆Ａ」令和8年12月改訂、2026-12-27 確認） |
+| `consumption-tax.rate.reduced-newspaper` | 定期購読の新聞の税率 8%（引下げの対象外） | 消費税法第29条（同上） |
+| `consumption-tax.simplified.reduced-food` | 簡易課税で、税率の引下げの対象の飲食料品の売上税額の 100% を仕入税額とする（2027-04-01〜2029-03-31） | 令和8年法律第102号第4条（同Ｑ＆Ａ問3-6） |
+| `consumption-tax.special.reduced-food` | 2割特例・3割特例の同じ扱い（同期間） | 同法第7条（同Ｑ＆Ａ問3-6の注） |
 | `consumption-tax.input-credit.qualified` | 適格請求書等保存方式の控除（前提：適格請求書等の保存・帳簿記載） | 消費税法第30条第7項（国税庁 Q&A 問113、2026-12-19 確認） |
 | `consumption-tax.input-credit.transitional` | 経過措置 80・70・50・30%（取引日で版を選ぶ） | 平成28年改正法附則第52条・第53条（同上） |
 | `consumption-tax.input-credit.transitional-cap` | 相手別上限 10億円→1億円（課税期間の開始日で版を選ぶ） | 同上 |
