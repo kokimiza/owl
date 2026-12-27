@@ -3,9 +3,10 @@
 -- | 証憑・電子取引・保存期間・保存先のベンチ。
 module Bench.Evidence (evidenceBenchmarks) where
 
+import Data.Maybe (mapMaybe)
 import Data.Time.Calendar (Day, fromGregorian)
 import Data.Time.Clock (UTCTime (..))
-import Data.UUID.Types (fromWords)
+import Data.UUID.Types (UUID, fromWords)
 import Test.Tasty.Bench
 
 import Data.ByteArray qualified as BA
@@ -14,8 +15,23 @@ import Data.ByteString.Char8 qualified as BC
 import Data.Text qualified as T
 
 import Bench.Material
-import Domain.Evidence (hashContent)
-import Domain.LegalRule
+import Domain.Evidence (AcquisitionMethod (EmailAttachment), hashContent)
+import Domain.LegalRule hiding (applyEvent, decide)
+import Domain.Preservation
+    ( ComplianceAssessment (..)
+    , ComplianceResult (Compliant)
+    , EvidenceFacts (..)
+    , LocationFact (..)
+    , ObligationInput (..)
+    , PreservationCommand (EstablishObligation)
+    , PreservationContext (..)
+    , PreservationEvent (ComplianceAssessed)
+    , PreservationState
+    , applyEvent
+    , decide
+    , emptyPreservation
+    )
+import Domain.Preservation.Reassessment (lapsedAssessment)
 import Domain.Preservation.Retention
     ( DocumentCategory (..)
     , RetentionInput (..)
@@ -24,7 +40,8 @@ import Domain.Preservation.Retention
     )
 import Domain.Shared.DateRange (DateRange)
 import Domain.Shared.Id (Id (..), Kind (..))
-import Domain.Taxpayer (Filing (..))
+import Domain.Storage (Availability (Verified))
+import Domain.Taxpayer (Filing (..), PeriodProfile (..))
 import Infrastructure.Storage.S3
     ( S3Config
     , S3Credentials (..)
@@ -35,6 +52,7 @@ import Infrastructure.Storage.S3
     , signRequest
     )
 import Infrastructure.Storage.Sealed (openOriginal, sealOriginal)
+import Support.TaxpayerFixtures (individualProfile)
 
 import Domain.Storage.Discovery qualified as Discovery
 import Query.EvidenceSearch qualified as Search
@@ -57,6 +75,18 @@ evidenceBenchmarks Material {..} =
     , bgroup
         "evidence"
         [bench ("acquire " <> show n) (whnf (deepForce . acquired) n) | n <- evidenceSizes]
+    , bgroup
+        "lapsed assessments"
+        [ bench
+            ("evaluate " <> show n <> " assessed originals again")
+            ( whnf
+                (length . mapMaybe (\e -> lapsedAssessment (assessedContext bundled) benchNow s (Id e)) . uuids)
+                n
+            )
+        | n <- [300, 3000]
+        , let
+            s = assessedOriginals bundled n
+        ]
     , bgroup
         "retention"
         [ bench
@@ -123,6 +153,48 @@ evidenceBenchmarks Material {..} =
             )
         ]
     ]
+
+
+uuids :: Int -> [UUID]
+uuids n = [fromWords 1 0 0 (fromIntegral i) | i <- [1 .. n]]
+
+
+assessedContext :: RuleSet -> PreservationContext
+assessedContext set =
+    PreservationContext {
+        evidenceFacts =
+            const (Just (EvidenceFacts EmailAttachment (fromGregorian 2027 1 10) Nothing Nothing))
+        , profileOf = const benchProfile
+        , profileOn = const benchProfile
+        , ruleSetOf = const (Just set)
+        , businessYearOf = Just . profileRange
+        , locationFacts = \(Id e) -> [LocationFact (Id e) Verified benchNow (Just benchNow)]
+        , locationOf = const Nothing
+        }
+
+
+benchProfile :: Maybe PeriodProfile
+benchProfile = individualProfile 2027
+
+
+-- | 保存義務と、適合の評価がある証憑（件数との関係を測る）。
+assessedOriginals :: RuleSet -> Int -> PreservationState
+assessedOriginals set n = foldl' applyEvent emptyPreservation (concatMap events (uuids n))
+    where
+        events u = either (error . show) (<> [assessed u]) (obligation u)
+        obligation u =
+            decide
+                (assessedContext set)
+                ( EstablishObligation
+                    (Id u)
+                    (Id u)
+                    (maybe (error "profile") profilePeriod benchProfile)
+                    (ObligationInput OtherDocuments (Just (fromGregorian 2027 1 10)) (Just True) Nothing)
+                )
+                emptyPreservation
+        assessed u =
+            ComplianceAssessed
+                (ComplianceAssessment (Id u) (Id u) Compliant [] Nothing [] [] benchNow Nothing)
 
 
 retentionOn :: DateRange -> DocumentCategory -> Day -> RetentionInput
