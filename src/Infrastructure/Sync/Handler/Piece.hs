@@ -13,12 +13,12 @@ import Data.ByteArray (ScrubbedBytes)
 import Data.ByteString (ByteString)
 import Data.Word (Word64)
 
-import Crypto.Hash qualified as Hash
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
+import Steady.Hash qualified as Hash
 
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore (KeySlot (..), KeyStore, readKey)

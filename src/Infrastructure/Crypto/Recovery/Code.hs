@@ -21,7 +21,6 @@ import Data.Text (Text)
 import Data.UUID.Types (UUID)
 import System.IO (Handle, hPutBuf)
 
-import Crypto.Hash qualified as Hash
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BC
@@ -30,6 +29,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
+import Steady.Hash qualified as Hash
 
 import Infrastructure.DataFile (findDataFile)
 

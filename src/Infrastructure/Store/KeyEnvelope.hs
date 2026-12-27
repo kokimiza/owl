@@ -20,11 +20,11 @@ import Data.Text (Text)
 import Data.UUID.Types (UUID)
 import Data.Word (Word32)
 
-import Crypto.PubKey.Curve25519 qualified as X25519
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Aeson.Types qualified as Aeson
 import Data.ByteArray qualified as BA
 import Data.Text.Encoding qualified as TE
+import Steady.X25519 qualified as X25519
 
 import Domain.Membership (OrganizationId, PeerId)
 import Domain.Shared.Epoch (Epoch)

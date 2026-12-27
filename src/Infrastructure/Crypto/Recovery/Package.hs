@@ -14,11 +14,11 @@ import Data.ByteString (ByteString)
 import Data.UUID.Types (UUID)
 import Data.Word (Word32)
 
-import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.UUID.Types qualified as UUID
+import Steady.Ed25519 qualified as Ed
 
 import Infrastructure.Crypto
 import Infrastructure.Crypto.Recovery.Code

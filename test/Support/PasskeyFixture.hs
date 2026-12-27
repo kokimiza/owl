@@ -25,11 +25,11 @@ import Crypto.PubKey.ECC.Types
 import Data.ByteArray.Encoding (Base (Base64URLUnpadded), convertToBase)
 import Hasskey (rpIdText)
 
-import Crypto.Hash qualified as Hash
 import Crypto.PubKey.ECC.ECDSA qualified as ECDSA
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.Text.Encoding qualified as TE
+import Steady.Hash qualified as Hash
 
 import Domain.Actor.Registry
     ( CredentialId

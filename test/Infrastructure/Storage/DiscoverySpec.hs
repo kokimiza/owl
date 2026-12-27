@@ -15,10 +15,10 @@ import System.Directory (createDirectoryIfMissing)
 import System.FilePath ((</>))
 import Test.Hspec
 
-import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BSC
+import Steady.Ed25519 qualified as Ed
 
 import Domain.Membership
     ( MemberExchangeKey

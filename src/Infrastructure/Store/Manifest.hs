@@ -45,11 +45,11 @@ import Data.Word (Word64)
 import System.Directory (doesFileExist)
 import System.FilePath ((</>))
 
-import Crypto.Hash qualified as Hash
 import Data.ByteArray qualified as BA
 import Data.ByteString.Lazy qualified as LBS
 import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
+import Steady.Hash qualified as Hash
 
 import Domain.Book (BookId)
 import Domain.Shared.Digest (ManifestHash)

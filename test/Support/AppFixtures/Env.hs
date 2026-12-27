@@ -20,11 +20,11 @@ import Data.Time.Clock (UTCTime (..))
 import Data.Time.LocalTime (minutesToTimeZone)
 import Data.Word (Word64)
 
-import Crypto.PubKey.Curve25519 qualified as X25519
-import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.UUID.Types qualified as UUID
+import Steady.Ed25519 qualified as Ed
+import Steady.X25519 qualified as X25519
 
 import Application.Command.Env
 import Application.Command.Error (AppError (..))

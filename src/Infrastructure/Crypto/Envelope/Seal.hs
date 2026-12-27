@@ -16,12 +16,12 @@ import Data.Maybe (isJust)
 import Data.Text (Text)
 import Data.UUID.Types (UUID)
 
-import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.Aeson qualified as A
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.Text.Encoding qualified as TE
+import Steady.Ed25519 qualified as Ed
 
 import Infrastructure.Crypto (open, seal, signBody)
 import Infrastructure.Crypto.Envelope.Header

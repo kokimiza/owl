@@ -21,15 +21,15 @@ import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime, utcTimeToPOSIXSeconds)
 
-import Crypto.Hash qualified as Hash
-import Crypto.MAC.HMAC qualified as HMAC
-import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
+import Steady.Ed25519 qualified as Ed
+import Steady.HMAC qualified as HMAC
+import Steady.Hash qualified as Hash
 
 import Domain.Book (BookId)
 import Domain.Membership
@@ -127,7 +127,6 @@ pairingHmac secret exporter invite signing exchange =
         ( HMAC.hmac
             (invitationSecretBytes secret)
             (pairingMessage "owl/pair/1" exporter invite signing exchange)
-            :: HMAC.HMAC Hash.SHA256
         )
 
 

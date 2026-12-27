@@ -21,10 +21,10 @@ import Data.ByteString (ByteString)
 import Data.Maybe (isJust, isNothing)
 import Data.UUID.Types (UUID)
 
-import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.Aeson qualified as Aeson
 import Data.Map.Strict qualified as Map
 import Data.UUID.Types qualified as UUID
+import Steady.Ed25519 qualified as Ed
 
 import Domain.Book
 import Domain.Book.AuthoredTx (AuthorRefusal (..), judgeAuthor)

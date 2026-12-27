@@ -11,11 +11,11 @@ import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..), secondsToDiffTime)
 import Data.Word (Word8)
 
-import Crypto.PubKey.Curve25519 qualified as X25519
-import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.UUID.Types qualified as UUID
+import Steady.Ed25519 qualified as Ed
+import Steady.X25519 qualified as X25519
 
 import Application.Command.History.AttachLabel (attachLabel)
 import Application.Command.Membership.AddPeer (addPeer)

@@ -22,9 +22,9 @@ import Data.Foldable (for_, traverse_)
 import Data.UUID.Types (UUID)
 import Data.Word (Word32)
 
-import Crypto.PubKey.Curve25519 qualified as X
-import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.ByteArray qualified as BA
+import Steady.Ed25519 qualified as Ed
+import Steady.X25519 qualified as X
 
 import Infrastructure.Crypto.KeyStore
 import Infrastructure.Crypto.Recovery.Code

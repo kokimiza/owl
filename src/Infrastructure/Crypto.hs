@@ -27,18 +27,17 @@ import Data.Text (Text)
 import Data.UUID.Types (UUID)
 import Data.Word (Word32)
 
-import Crypto.Cipher.ChaChaPoly1305 qualified as Cipher
-import Crypto.Hash qualified as Hash
-import Crypto.KDF.Argon2 qualified as Argon2
-import Crypto.KDF.HKDF qualified as HKDF
-import Crypto.PubKey.Curve25519 qualified as X25519
-import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.ByteString.Builder qualified as Builder
 import Data.ByteString.Lazy qualified as LBS
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
+import Steady.Argon2 qualified as Argon2
+import Steady.ChaChaPoly1305 qualified as Cipher
+import Steady.Ed25519 qualified as Ed
+import Steady.HKDF qualified as HKDF
+import Steady.X25519 qualified as X25519
 
 
 checked :: CryptoFailable a -> Either String a
@@ -55,11 +54,7 @@ sealBytes
     :: BA.ByteArray a => ScrubbedBytes -> ByteString -> a -> IO (Either String (ByteString, ByteString))
 sealBytes secret aad plaintext = do
     nonce <- getRandomBytes 24
-    pure do
-        state <- initial secret nonce aad
-        let
-            (ciphertext, end) = Cipher.encrypt plaintext state
-        pure (nonce, BA.convert ciphertext <> BA.convert (Cipher.finalize end))
+    pure ((nonce,) <$> checked (Cipher.seal secret nonce aad plaintext))
 
 
 open :: ScrubbedBytes -> ByteString -> ByteString -> ByteString -> Either String ByteString
@@ -68,21 +63,8 @@ open = openBytes
 
 openBytes
     :: BA.ByteArray a => ScrubbedBytes -> ByteString -> ByteString -> ByteString -> Either String a
-openBytes secret nonce aad sealed = do
-    state <- initial secret nonce aad
-    let
-        (ciphertext, tag) = BS.splitAt (BS.length sealed - 16) sealed
-        (plaintext, end) = Cipher.decrypt (BA.convert ciphertext) state
-    if BA.constEq tag (Cipher.finalize end)
-        then Right plaintext
-        else Left "暗号文の認証に失敗"
-
-
-initial :: ScrubbedBytes -> ByteString -> ByteString -> Either String Cipher.State
-initial secret nonce aad = do
-    key <- checked (Cipher.key secret)
-    iv <- checked (Cipher.nonce24 nonce)
-    pure (Cipher.finalizeAAD (Cipher.appendAAD aad (Cipher.initializeX key iv)))
+openBytes secret nonce aad sealed =
+    checked (Cipher.open secret nonce aad sealed) >>= maybe (Left "暗号文の認証に失敗") Right
 
 
 signBody :: Ed.SecretKey -> Text -> Value -> Either String ByteString
@@ -134,7 +116,7 @@ wrappingKey public private info =
     in
         if BA.constEq shared (BS.replicate 32 0)
             then Left "鍵交換の公開鍵が不正"
-            else Right (HKDF.expand (HKDF.extract BS.empty shared :: HKDF.PRK Hash.SHA256) info 32)
+            else Right (HKDF.derive BS.empty shared info 32)
 
 
 -- | 受取人ごとに使い捨ての鍵交換鍵を作る。包装する平文は ScrubbedBytes に保つ。
@@ -165,7 +147,7 @@ unwrapKey private target (WrappedKey ephemeral nonce ciphertext)
 -}
 deriveDeviceKey :: ScrubbedBytes -> ByteString -> ScrubbedBytes
 deriveDeviceKey seed info =
-    HKDF.expand (HKDF.extract ("owl/device-key/1" :: ByteString) seed :: HKDF.PRK Hash.SHA256) info 32
+    HKDF.derive "owl/device-key/1" seed info 32
 
 
 -- | argon2id/1 の固定パラメータ。復旧パッケージごとに 16 バイトの salt を生成する。

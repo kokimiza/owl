@@ -30,11 +30,11 @@ import Data.UUID.Types (UUID)
 import System.Directory (doesFileExist)
 import System.IO.Unsafe (unsafePerformIO)
 
-import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.ByteArray qualified as BA
 import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Data.UUID.Types qualified as UUID
+import Steady.Ed25519 qualified as Ed
 
 import Domain.Book (BookId, TxHeader (..))
 import Domain.Event (DomainEvent (..))

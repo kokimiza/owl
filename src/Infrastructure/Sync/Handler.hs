@@ -17,11 +17,11 @@ where
 import Control.Monad (void, when)
 import Data.ByteString (ByteString)
 
-import Crypto.Hash qualified as Hash
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
+import Steady.Hash qualified as Hash
 
 import Domain.Book (TxHeader (..), bookMembership)
 import Domain.Event (DomainEvent (..))

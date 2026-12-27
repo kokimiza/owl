@@ -21,12 +21,12 @@ import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
 import Data.Time.Format (defaultTimeLocale, formatTime)
 
-import Crypto.Hash qualified as Hash
-import Crypto.MAC.HMAC qualified as HMAC
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
+import Steady.HMAC qualified as HMAC
+import Steady.Hash qualified as Hash
 
 import Infrastructure.Storage.Local (StorageError (..))
 import Infrastructure.Storage.S3.Config
@@ -112,10 +112,7 @@ signRequest config credentials now request =
                 <> ", SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature="
                 <> signature
         hmac key message =
-            BA.convert
-                ( HMAC.hmac key (TE.encodeUtf8 message)
-                    :: HMAC.HMAC Hash.SHA256
-                )
+            BA.convert (HMAC.hmac key (TE.encodeUtf8 message))
 
 
 hostHeader :: S3Config -> Text

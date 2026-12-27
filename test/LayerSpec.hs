@@ -176,7 +176,13 @@ spec = describe "layers" $ do
                     files
             let
                 using prefix = [(file, m) | (file, m) <- concat imports, prefix `isPrefixOf` m]
-                cipherUsers = map fst (using "Crypto.Cipher." <> using "Crypto.KDF.")
+                cipherUsers =
+                    map
+                        fst
+                        ( foldMap
+                            using
+                            ["Crypto.Cipher.", "Crypto.KDF.", "Steady.ChaChaPoly1305", "Steady.HKDF", "Steady.Argon2"]
+                        )
             cipherUsers `shouldSatisfy` (not . null)
             filter (/= normalise ("src" </> "Infrastructure" </> "Crypto.hs")) cipherUsers `shouldBe` []
             -- 種から作る乱数（Crypto.Random の外の生成器・System.Random）は、同じ nonce や鍵を作りうる

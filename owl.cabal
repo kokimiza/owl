@@ -1500,6 +1500,7 @@ library
         cassava ==0.5.4.1,
         crypton ==2.3.0,
         ram,
+        steady,
         directory,
         entropy,
         filepath,
@@ -2088,6 +2089,7 @@ test-suite owl-test
         bytestring,
         crypton,
         ram,
+        steady,
         directory,
         filepath,
         ghc-heap,
@@ -2159,6 +2161,7 @@ benchmark owl-bench
         hspec,
         tasty-bench,
         ram,
+        steady,
         text,
         time,
         uuid-types
@@ -2206,6 +2209,7 @@ benchmark owl-scale
         filepath,
         hspec,
         ram,
+        steady,
         text,
         time,
         uuid-types

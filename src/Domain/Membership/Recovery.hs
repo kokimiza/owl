@@ -9,10 +9,10 @@ where
 import Crypto.Error (CryptoFailable (..))
 import Data.ByteString (ByteString)
 
-import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.UUID.Types qualified as UUID
+import Steady.Ed25519 qualified as Ed
 
 import Domain.Membership.Key
 import Domain.Membership.State

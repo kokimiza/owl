@@ -36,7 +36,6 @@ import Data.Word (Word64)
 import System.Directory (doesFileExist)
 import System.FilePath ((</>))
 
-import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteArray qualified as BA
@@ -45,6 +44,7 @@ import Data.ByteString.Lazy qualified as LBS
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
+import Steady.Ed25519 qualified as Ed
 
 import Domain.Membership
     ( MembershipState

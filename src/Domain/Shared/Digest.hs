@@ -29,9 +29,9 @@ import Data.Data (Data, Proxy (..))
 import Data.Text (Text)
 import GHC.Generics (Generic)
 
-import Crypto.Hash qualified as Hash
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as Text
+import Steady.Hash qualified as Hash
 
 
 data HashPurpose

@@ -33,13 +33,13 @@ import Data.UUID.Types (UUID)
 import System.Directory (removeFile)
 import System.FilePath ((</>))
 
-import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Types qualified as Aeson
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.Text.Encoding qualified as TE
+import Steady.Ed25519 qualified as Ed
 
 import Domain.Book (BookId)
 import Domain.Membership

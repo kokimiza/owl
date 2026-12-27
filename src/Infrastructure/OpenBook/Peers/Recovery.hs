@@ -13,8 +13,8 @@ import Crypto.Error (maybeCryptoError)
 import Data.ByteString (ByteString)
 import Data.UUID.Types (UUID)
 
-import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.ByteArray qualified as BA
+import Steady.Ed25519 qualified as Ed
 
 import Application.Command.Membership.RecoverOwner (recoverOwner)
 import Application.Port.Membership.RecoverOwner (RecoverOwnerRequest (..))

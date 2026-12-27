@@ -8,11 +8,11 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (listToMaybe)
 import Test.Hspec
 
-import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
+import Steady.Ed25519 qualified as Ed
 
 import Domain.Actor.RecordedEvents (ActorRefusal (..))
 import Domain.Book hiding (createBook)

@@ -40,8 +40,6 @@ import System.Directory (doesFileExist)
 import System.Environment (lookupEnv)
 import Test.Hspec
 
-import Crypto.PubKey.Curve25519 qualified as X25519
-import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteArray qualified as BA
@@ -52,6 +50,8 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
+import Steady.Ed25519 qualified as Ed
+import Steady.X25519 qualified as X25519
 
 import Domain.Book (TxHeader (..), TxLink (..))
 import Domain.Event (DomainEvent)

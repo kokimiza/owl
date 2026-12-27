@@ -9,11 +9,11 @@ import Data.Foldable (for_)
 import System.Directory (doesFileExist)
 import Test.Hspec
 
-import Crypto.PubKey.Curve25519 qualified as X25519
-import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.ByteString.Lazy qualified as LBS
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
+import Steady.Ed25519 qualified as Ed
+import Steady.X25519 qualified as X25519
 
 import Domain.Book (TxHeader (..))
 import Domain.Shared.Digest (TxDigest, digestHex, sha256)

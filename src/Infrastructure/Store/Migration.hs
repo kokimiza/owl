@@ -20,10 +20,10 @@ import System.Directory
     )
 import System.FilePath (takeDirectory, takeExtension, takeFileName, (</>))
 
-import Crypto.PubKey.Ed25519 qualified as Ed
 import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Data.UUID.Types qualified as UUID
+import Steady.Ed25519 qualified as Ed
 
 import Domain.Shared.Check (checkStatus, isBlocking)
 import Domain.Shared.Digest (sha256)
