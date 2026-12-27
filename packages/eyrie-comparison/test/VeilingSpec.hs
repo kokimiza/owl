@@ -1,14 +1,14 @@
 module VeilingSpec (spec) where
 
 import Data.Foldable (for_)
-import Domain.Book.Step (Refusal (..))
-import Domain.Event (DomainEvent (..))
-import Domain.Ingestion (IngestionEvent (..))
+import Eyrie.Testing.Order
 import Infrastructure.RuleData (loadRuleSet)
 import System.Directory (doesDirectoryExist)
 import Test.Hspec
 import Test.Hspec.QuickCheck (modifyMaxSuccess)
 import Test.QuickCheck
+
+import Data.Map.Strict qualified as Map
 
 import AgreementSteps
 import AssetSteps
@@ -38,12 +38,20 @@ spec = describe "抹消できる値の中身を見ない規則" do
         ]
         \(what, made) -> case made of
             Left why -> it ("makes the book of " <> what) (expectationFailure why)
-            Right (book, commandsOf) ->
+            Right (book, commandsOf) -> do
+                modifyMaxSuccess (const 1_000) $
+                    it ("FR-EYR-118 reaches one state in either order, whenever both orders pass: " <> what) $
+                        checkCoverage $
+                            forAllBlind (histories commandsOf book) \plain ->
+                                case Map.traverseWithKey veiled plain of
+                                    Left why -> counterexample why False
+                                    Right hidden -> forAllBlind (swapDefects (==) (ruleOf book) (withParents hidden)) \found ->
+                                        cover 50 (hasConcurrent hidden) "some records do not know each other" $
+                                            [(firstOne d, secondOne d) | d <- found, bothPass d] === []
                 modifyMaxSuccess (const 2_000) $
                     it ("FR-EYR-030 refuses nothing that OWL lets a lone device write: " <> what) $
                         forAllBlind (veiledAlone commandsOf book) \case
-                            -- 取込は、行の原文から日付と金額を読み直して確かめているので、原文を見ない確かめ方がまだない
-                            Left (_, DecidedOtherwise event@(IngestionEvent (StatementImported _ _)) _) ->
-                                label ("not yet judged: " <> kindOf event) True
                             Left (events, refused) -> counterexample (unlines [show (map kindOf events), show refused]) False
                             Right _ -> property True
+    where
+        veiled name written = (\events -> written {wrote = events}) <$> veil name (wrote written)
