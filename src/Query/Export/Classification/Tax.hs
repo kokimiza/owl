@@ -161,7 +161,7 @@ taxFields =
         , "profileTaxpayerType"
         ]
     , shown "Domain.Taxpayer.Profile.ProfileRecord" ["recordedCorrection", "recordedProfile"]
-    , shown "Domain.Taxpayer.Profile.TaxPeriodId" ["TaxPeriodId"]
+    , shown "Domain.Shared.TaxPeriod.TaxPeriodId" ["TaxPeriodId"]
     , shown
         "Domain.Taxpayer.Taxpayer"
         [ "storedContent"

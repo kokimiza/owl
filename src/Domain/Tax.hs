@@ -46,6 +46,7 @@ module Domain.Tax
     , TaxError (..)
     , decide
     , applyEvent
+    , outdatedAssessments
     )
 where
 

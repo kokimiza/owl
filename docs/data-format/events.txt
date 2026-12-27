@@ -473,6 +473,8 @@ FinancingSide.Lent
 FinancingTerms.FinancingTerms {side : FinancingSide, opening : OpeningPrincipal, rates : NonEmpty (Day,(Ratio Integer)), repayment : RepaymentMethod, dueDates : DueDateRule, interest : InterestConvention}
 Finding.Finding [EntityRef]
 Finding.Satisfied Requirement
+Finding.TaxAssessmentFinding Id 'KTaxAssessment
+Finding.TaxPeriodFinding TaxPeriodId
 Finding.Undetermined Requirement, Problem
 Finding.Unsatisfied Requirement, Problem
 FirstMonth.CountFirstMonth

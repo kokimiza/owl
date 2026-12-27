@@ -19,7 +19,9 @@ import Data.Data (Data)
 import Data.Text (Text)
 import GHC.Generics (Generic)
 
+import Domain.Shared.Id (Id, Kind (KTaxAssessment))
 import Domain.Shared.Ref (EntityRef)
+import Domain.Shared.TaxPeriod (TaxPeriodId)
 
 
 data CheckStatus = Passed | Info | Warning | Error | NotChecked | NotApplicable
@@ -30,7 +32,12 @@ type CheckId = Text
 
 
 -- | 該当事項。対象の記録を指す。文言は持たない（設計書 5.7）。
-newtype Finding = Finding [EntityRef]
+data Finding
+    = Finding [EntityRef]
+    | -- | 税務の判定
+      TaxAssessmentFinding (Id 'KTaxAssessment)
+    | -- | 課税期間の属性・計算方式
+      TaxPeriodFinding TaxPeriodId
     deriving stock (Data, Eq, Generic, Show)
 
 

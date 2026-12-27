@@ -60,6 +60,7 @@ data MethodEligibility
 | `SpecialThreeTenths` | `consumption-tax.special-three-tenths`（個人事業者のみ。申告書への付記）・登録・同上 |
 
 - 規則は課税期間と重なる適用期間の版を選ぶ。確認済みの規則があるのに選べないなら、適用期間外か対象外として `NotEligible` とし、規則が一つもなければ `MethodNeedsReview` とする。
+- 評価は、方式を選んだ時点の属性での計算の写しである。属性を訂正しても書き換えない。今の属性で評価が変わる方式は、`owl check` と締めの検査に警告として並べる（`CHK-TXP-02`）。方式を選び直せば外れる。
 - 満たさない条件が一つでもあれば `NotEligible`、そうでなく判断できない条件があれば `MethodNeedsReview`。
 - 境界の日（2割特例の終了日・3割特例の開始日など）は規則のデータから読み、コードに書かない。
 

@@ -28,7 +28,7 @@ sharedFields =
         , "Passed"
         , "Warning"
         ]
-    , shown "Domain.Shared.Check.Finding" ["Finding"]
+    , shown "Domain.Shared.Check.Finding" ["Finding", "TaxAssessmentFinding", "TaxPeriodFinding"]
     , shown "Domain.Shared.DateRange.DateRange" ["DateRange"]
     , shown "Domain.Shared.Digest.Algorithm" ["Sha256"]
     , shown "Domain.Shared.Digest.Digest" ["digestAlg", "digestHex"]

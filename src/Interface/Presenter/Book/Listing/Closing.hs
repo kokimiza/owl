@@ -15,6 +15,7 @@ import Application.Port.Resolve.Reference
 import Domain.Book
 import Domain.Shared.Check
 import Domain.Shared.Reason (reasonToText)
+import Domain.Shared.TaxPeriod (taxPeriodText)
 import Interface.Catalog.Cli.Listing
 import Interface.Catalog.Language (Language)
 import Interface.Presenter.Book.Listing.Common
@@ -68,7 +69,12 @@ checkTable lang state checks =
                 NotChecked -> UncheckedCheck
                 NotApplicable -> NotApplicableCheck
           , maybe mempty (checkText lang) (checkName (checkId c))
-          , joinedText [displayNode state (EntityNode ref) | Finding refs <- checkFindings c, ref <- refs]
+          , joinedText (foldMap found (checkFindings c))
           ]
         | c <- checks
         ]
+    where
+        found = \case
+            Finding refs -> map (displayNode state . EntityNode) refs
+            TaxAssessmentFinding i -> [displayTaxAssessmentIn (bookTax state) i]
+            TaxPeriodFinding period -> [taxPeriodText period]

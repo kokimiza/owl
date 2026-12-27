@@ -15,11 +15,8 @@ module Domain.Taxpayer.Profile
 where
 
 import Data.Data (Data)
-import Data.Text (Text)
 import Data.Time.Calendar (Day, fromGregorian, toGregorian)
 import GHC.Generics (Generic)
-
-import Data.Text qualified as T
 
 import Domain.LegalRule (ConsumptionTaxStatus (..), RuleSetVersion, TaxpayerType (..))
 import Domain.Master.Counterparty (InvoiceRegistrationNumber)
@@ -27,22 +24,7 @@ import Domain.Period.FiscalYear (FiscalYearId)
 import Domain.Shared.DateRange (DateRange, rangeEnd, rangeStart)
 import Domain.Shared.Money (Currency (..), Money (..))
 import Domain.Shared.Reason (Reason)
-import Domain.Shared.Text (isBlank)
-
-
--- | 課税期間の識別子（例：@TP2027@）。空でない文字列。
-newtype TaxPeriodId = TaxPeriodId Text
-    deriving stock (Data, Eq, Generic, Ord, Show)
-
-
-mkTaxPeriodId :: Text -> Maybe TaxPeriodId
-mkTaxPeriodId t
-    | isBlank t = Nothing
-    | otherwise = Just (TaxPeriodId (T.strip t))
-
-
-taxPeriodText :: TaxPeriodId -> Text
-taxPeriodText (TaxPeriodId t) = t
+import Domain.Shared.TaxPeriod
 
 
 data Filing = BlueReturn | WhiteReturn

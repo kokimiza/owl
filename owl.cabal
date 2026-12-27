@@ -106,6 +106,7 @@ library
         Domain.Management.ReversalService
         Domain.Management.Schedule
         Domain.Management.State
+        Domain.Shared.TaxPeriod
         Domain.Shared.Text
         Domain.Management
         Domain.Sandbox
@@ -1573,6 +1574,7 @@ test-suite owl-test
         Domain.Actor.BoundarySpec
         Domain.Tax.InputCreditSpec
         Domain.Tax.MeasuresSpec
+        Domain.Tax.ReassessmentSpec
         Domain.TaxSpec
         Domain.AgentActorSpec
         Domain.EntityLifecycleSpec

@@ -77,6 +77,12 @@
   "cellCheckPrs05": {
     "text": "成り立たなくなった保存の評価"
   },
+  "cellCheckTxp02": {
+    "text": "今の属性と合わない計算方式の評価"
+  },
+  "cellCheckTax01": {
+    "text": "今の属性・計算方式と合わない税務の判定"
+  },
   "cellCheckMst01": {
     "text": "拠点の整合"
   },

@@ -77,6 +77,12 @@
   "cellCheckPrs05": {
     "text": "Preservation assessments that no longer hold"
   },
+  "cellCheckTxp02": {
+    "text": "Tax method evaluations against the current profile"
+  },
+  "cellCheckTax01": {
+    "text": "Tax assessments against the current profile and method"
+  },
   "cellCheckMst01": {
     "text": "Offices are consistent"
   },

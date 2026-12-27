@@ -21,9 +21,10 @@ import Data.UUID.Types qualified as UUID
 
 import Application.Command.Error (AppError (TransactionRejected))
 import Domain.Shared.Check (Finding (..), checkFindings, checkId)
-import Domain.Shared.Id (Id (..), Kind (KPeer, KTx))
+import Domain.Shared.Id (Id (..), Kind (KPeer, KTx), displayId)
 import Domain.Shared.IdResolution (displayIdAmong)
 import Domain.Shared.Ref (displayRef)
+import Domain.Shared.TaxPeriod (taxPeriodText)
 import Infrastructure.OpenBook
     ( ConflictKind (..)
     , ConflictReport (..)
@@ -107,11 +108,16 @@ conflictKindText lang displayTx = \case
             ( T.unwords
                 [ T.unwords
                     ( checkId check
-                        : [displayRef ref | Finding refs <- checkFindings check, ref <- refs]
+                        : foldMap found (checkFindings check)
                     )
                 | check <- checks
                 ]
             )
+    where
+        found = \case
+            Finding refs -> map displayRef refs
+            TaxAssessmentFinding i -> [displayId i]
+            TaxPeriodFinding period -> [taxPeriodText period]
 
 
 presentResolved :: Language -> Text -> Outcome

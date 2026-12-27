@@ -93,7 +93,7 @@ spec = describe "supersedeDecision" $ do
                 response = committedResponse p
                 fact = responseFact response
                 stale =
-                    concatMap (foldMap (\(Finding refs) -> refs) . checkFindings)
+                    concatMap (\c -> [ref | Finding refs <- checkFindings c, ref <- refs])
                         . filter ((== "CHK-DEC-02") . checkId)
                         . checkBook emptyCheckInputs
             original <- pure (responseEntry response)

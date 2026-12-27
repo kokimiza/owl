@@ -37,6 +37,8 @@ import Domain.Policy qualified as Policy
 import Domain.Preservation qualified as Preservation
 import Domain.Reconciliation qualified as Reconciliation
 import Domain.Reporting qualified as Report
+import Domain.Tax qualified as Tax
+import Domain.Taxpayer qualified as Taxpayer
 
 
 data CheckInputs = CheckInputs {
@@ -74,6 +76,9 @@ data ReadinessState = ReadinessState {
     , readinessPreservation :: Preservation.PreservationState
     , readinessPreservationContext :: Preservation.PreservationContext
     , readinessYears :: FiscalYear.FiscalYearState
+    , readinessTaxpayer :: Taxpayer.TaxpayerState
+    , readinessTax :: Tax.TaxState
+    , readinessTaxContext :: Tax.TaxContext
     }
 
 

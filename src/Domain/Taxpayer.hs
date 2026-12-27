@@ -21,6 +21,8 @@ module Domain.Taxpayer
     , currentProfiles
     , profileHistory
     , methodHistory
+    , currentMethods
+    , outdatedMethods
     , TaxpayerState
     , emptyTaxpayers
     , findTaxpayer
@@ -124,6 +126,31 @@ methodHistory :: TaxPeriodId -> Taxpayer -> [TaxPeriodMethod]
 methodHistory i = maybe [] toList . Map.lookup i . storedMethods
 
 
+-- | 各課税期間で、いま採用している計算方式。
+currentMethods :: Taxpayer -> [TaxPeriodMethod]
+currentMethods = map NonEmpty.head . Map.elems . storedMethods
+
+
+{- | 今の属性で評価し直すと、適用可否が変わる計算方式の課税期間（設計書 6.18.2）。
+
+評価は、選んだ時点の属性での計算を写したもので、属性を訂正しても書き換えない。選び直せば、今の属性での評価になる。
+-}
+outdatedMethods :: (RuleSetVersion -> Maybe RuleSet) -> Taxpayer -> [TaxPeriodId]
+outdatedMethods ruleSetOf taxpayer =
+    [ methodPeriod method
+    | method <- currentMethods taxpayer
+    , Just profile <- [findProfile (methodPeriod method) taxpayer]
+    , Just set <- [ruleSetOf (profileRules profile)]
+    , evaluateSelection set profile (methodSelection method) /= methodEligibility method
+    ]
+
+
+-- | 選んだ方式と前提への回答を、課税期間の属性で評価する。
+evaluateSelection :: RuleSet -> PeriodProfile -> MethodSelection -> MethodEligibility
+evaluateSelection set profile selection =
+    assessMethod set profile (selectionAnswers selection) (selectedMethod selection)
+
+
 newtype TaxpayerState = TaxpayerState (Maybe Taxpayer)
     deriving stock (Data, Eq, Generic, Show)
 
@@ -222,7 +249,7 @@ decide context command (TaxpayerState current) = case command of
                         ( TaxPeriodMethod
                             i
                             selection
-                            (assessMethod set p (selectionAnswers selection) (selectedMethod selection))
+                            (evaluateSelection set p selection)
                             (profileRules p)
                         )
                     ]

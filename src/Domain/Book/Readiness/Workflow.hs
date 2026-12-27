@@ -5,6 +5,7 @@ module Domain.Book.Readiness.Workflow
     , changeChecks
     , reportChecks
     , preservationCheck
+    , taxChecks
     )
 where
 
@@ -32,6 +33,8 @@ import Domain.Preservation qualified as Preservation
 import Domain.Preservation.Reassessment qualified as Preservation
 import Domain.Reconciliation qualified as Reconciliation
 import Domain.Reporting qualified as Report
+import Domain.Tax qualified as Tax
+import Domain.Taxpayer qualified as Taxpayer
 
 
 workflowChecks :: DateRange -> ReadinessState -> [CheckResult]
@@ -256,3 +259,26 @@ preservationCheck checked state
     where
         key = "CHK-PRS-05"
         preservation = readinessPreservation state
+
+
+{- | 属性の訂正や計算方式の変更で、結果が変わる方式の評価（設計書 6.18.2）と税務の判定（6.16.4）。
+帳簿全体の課税期間を対象とする。
+-}
+taxChecks :: ReadinessState -> [CheckResult]
+taxChecks state =
+    [ check
+        "CHK-TXP-02"
+        (all (null . Taxpayer.currentMethods) taxpayer)
+        (map TaxPeriodFinding (foldMap (Taxpayer.outdatedMethods (Tax.ruleSetOf context)) taxpayer))
+    , check
+        "CHK-TAX-01"
+        (null (Tax.allTaxAssessments assessments))
+        (map TaxAssessmentFinding (Tax.outdatedAssessments context assessments))
+    ]
+    where
+        check key nothing findings
+            | nothing = notApplicable key
+            | otherwise = mkCheckResult key Warning findings
+        context = readinessTaxContext state
+        assessments = readinessTax state
+        taxpayer = Taxpayer.findTaxpayer (readinessTaxpayer state)
