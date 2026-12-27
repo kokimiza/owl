@@ -49,7 +49,9 @@ evidenceFields =
     , shown "Domain.Ingestion.Profile.Encoding" ["Cp932", "Utf8"]
     , shown "Domain.Ingestion.Batch.ImportBatch" ["ImportBatch"]
     , shown "Domain.Ingestion.Batch.ImportResult" ["ImportResult"]
-    , shown "Domain.Ingestion.State.IngestionState" ["IngestionState"]
+    , shown
+        "Domain.Ingestion.State.IngestionState"
+        ["batches", "observations", "profiles", "recordedRows", "reopenedRows", "sameMovements"]
     , shown "Domain.Ingestion.Profile.NegativeFormat" ["Minus", "Parentheses", "Triangle"]
     , shown
         "Domain.Ingestion.Row.NormalizedRow"

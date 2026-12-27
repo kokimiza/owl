@@ -12,11 +12,15 @@ module Domain.Ingestion.Batch
     , batchAccount
     , batchCoverage
     , batchResult
+    , batchHeaders
+    , batchHash
+    , importErrors
     , inferredCoverage
     )
 where
 
 import Data.Data (Data)
+import Data.Text (Text)
 import GHC.Generics (Generic)
 
 import Domain.Book.Account (AccountId)
@@ -38,7 +42,8 @@ data ImportResult = ImportResult Int Int Int Int Int [RowError]
 
 
 data ImportBatch
-    = ImportBatch
+    = -- | 最後は、ファイルの見出し。行の読み取りを、記録だけからやり直せるようにする
+      ImportBatch
         ImportId
         Evidence.EvidenceId
         ContentHash
@@ -47,31 +52,45 @@ data ImportBatch
         AccountId
         (Maybe Coverage)
         ImportResult
+        [Text]
     deriving stock (Data, Eq, Generic, Show)
 
 
 importId :: ImportBatch -> ImportId
-importId (ImportBatch i _ _ _ _ _ _ _) = i
+importId (ImportBatch i _ _ _ _ _ _ _ _) = i
 
 
 batchSource :: ImportBatch -> Evidence.EvidenceId
-batchSource (ImportBatch _ e _ _ _ _ _ _) = e
+batchSource (ImportBatch _ e _ _ _ _ _ _ _) = e
 
 
 batchProfile :: ImportBatch -> ProfileRef
-batchProfile (ImportBatch _ _ _ ref _ _ _ _) = ref
+batchProfile (ImportBatch _ _ _ ref _ _ _ _ _) = ref
 
 
 batchAccount :: ImportBatch -> AccountId
-batchAccount (ImportBatch _ _ _ _ _ account _ _) = account
+batchAccount (ImportBatch _ _ _ _ _ account _ _ _) = account
 
 
 batchCoverage :: ImportBatch -> Maybe Coverage
-batchCoverage (ImportBatch _ _ _ _ _ _ coverage _) = coverage
+batchCoverage (ImportBatch _ _ _ _ _ _ coverage _ _) = coverage
 
 
 batchResult :: ImportBatch -> ImportResult
-batchResult (ImportBatch _ _ _ _ _ _ _ result) = result
+batchResult (ImportBatch _ _ _ _ _ _ _ result _) = result
+
+
+batchHash :: ImportBatch -> ContentHash
+batchHash (ImportBatch _ _ hash _ _ _ _ _ _) = hash
+
+
+importErrors :: ImportResult -> [RowError]
+importErrors (ImportResult _ _ _ _ _ errors) = errors
+
+
+-- | ファイルの見出しのうち、取込プロファイルが列の名前で指すもの。ほかの欄は空。
+batchHeaders :: ImportBatch -> [Text]
+batchHeaders (ImportBatch _ _ _ _ _ _ _ _ headers) = headers
 
 
 inferredCoverage :: [Observation] -> Maybe Coverage

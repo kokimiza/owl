@@ -25,13 +25,13 @@ import Data.Maybe (isJust, isNothing)
 import Data.Set qualified as Set
 
 import Domain.Book (BookCommand (..), BookError (..), decideReceived)
-import Domain.Book.Context (Milestone)
 import Domain.Book.Effect (closingEvent)
 import Domain.Book.State
 import Domain.Book.Step.ClosingReview
 import Domain.Book.Step.EqualClearings
 import Domain.Book.Step.Judgement
 import Domain.Book.Step.Preservation
+import Domain.Book.Step.Statement
 import Domain.Book.Step.Writers
 import Domain.Event
 import Domain.Shared.Check (CheckResult)
@@ -44,6 +44,7 @@ import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
 import Domain.Ledger.Journal qualified as Journal
 import Domain.Period.FiscalYear qualified as Period
+import Domain.Reconciliation qualified as Reconciliation
 
 
 -- | 当て終えた状態。
@@ -103,14 +104,14 @@ judge at event following judged = case event of
         pure (next, following)
     _ -> case claim at following event (judgedWriters judged) of
         Clashes cell -> Left (OverwritesUnknown cell)
-        Repeats kept -> Right (judged {judgedWriters = kept}, following)
+        Repeats kept -> (\state -> (Judged state kept (judgedClearings judged), following)) <$> repeated
         Writes _
             | isAlreadyThere event book -> Right (judged, following)
             | otherwise -> case event of
                 ClearingEvent (Clearing.ClearingRecorded c) -> (,following) <$> judgeClearing at c judged
                 _ -> do
                     decideAgain <-
-                        maybe (Left (NotJudged event)) Right (redecided wroteInSame knew knewAll event following book)
+                        maybe (Left (NotJudged event)) Right (redecided known event following book)
                     again <- first NotAllowed (decideAgain book)
                     unless (again `isStartOf` recorded) (Left (DecidedOtherwise event again))
                     checkOthers
@@ -121,9 +122,20 @@ judge at event following judged = case event of
     where
         book = judgedBook judged
         recorded = event : following
-        wroteInSame cell = hasWritten at cell (judgedWriters judged)
-        knew = knewOf at (judgedWriters judged)
-        knewAll = knewAllOf at (judgedWriters judged)
+        known = knowledgeOf at (judgedWriters judged)
+        -- 同じ相手への対応付けは、根拠が違っても一つにまとめる。まとめる前に、その根拠を確かめる
+        repeated = case event of
+            ReconciliationEvent (Reconciliation.ItemsPaired i pair)
+                | pair `notElem` pairsOf i -> do
+                    again <- first NotAllowed (redecideSamePair (knewCell known) i pair book)
+                    unless (again == [event]) (Left (DecidedOtherwise event again))
+                    pure (applyEvent book event)
+            _ -> Right book
+        pairsOf i =
+            maybe
+                []
+                Reconciliation.reconciliationPairs
+                (Reconciliation.findReconciliation i (bookReconciliation book))
         checkOthers = case event of
             ClearingEvent (Clearing.ClearingCancelled i _)
                 | Just c <- Clearing.findClearing i (bookClearing book) ->
@@ -224,14 +236,12 @@ closeIn = \case
 
 -- | 記録したときの判断をやり直す。まだ対応していない種類なら 'Nothing'。
 redecided
-    :: (Cell -> Bool)
-    -> (Milestone -> Bool)
-    -> (Premise -> Bool)
+    :: Knowledge
     -> DomainEvent
     -> [DomainEvent]
     -> BookState
     -> Maybe (BookState -> Either [BookError] [DomainEvent])
-redecided wroteInSame knew knewAll event following book = case event of
+redecided known event following book = case event of
     BookEvent (Settings.BookCreated created) -> Just \state ->
         if isJust (bookIdentity state)
             then Left [BookAlreadyCreated]
@@ -250,11 +260,13 @@ redecided wroteInSame knew knewAll event following book = case event of
         Closing.FiscalYearReopened i reason -> reopen i reason
         _ -> (\close state -> redecideClosing state close following) <$> closeIn closing
     PolicyEvent policy -> Just (redecidePolicy policy)
-    DecisionEvent decision -> redecideDecision wroteInSame decision following
-    AssessmentEvent assessment -> Just (redecideAssessment wroteInSame knew assessment)
+    DecisionEvent decision -> redecideDecision (wroteInSame known) decision following
+    AssessmentEvent assessment -> Just (redecideAssessment (wroteInSame known) (knewMilestone known) assessment)
     FactEvent fact -> Just (maybe (const (Right [])) (decideReceived . WriteFact) (Fact.commandOf fact))
     EvidenceEvent evidence -> command (WriteEvidence (Evidence.commandOf evidence))
-    PreservationEvent preservation -> Just (redecidePreservation knewAll preservation following)
+    PreservationEvent preservation -> Just (redecidePreservation (knewAll known) preservation following)
+    IngestionEvent ingestion -> Just (redecideIngestion (knewCell known) ingestion)
+    ReconciliationEvent reconciliation -> Just (redecideReconciliation (knewCell known) reconciliation)
     _ -> Nothing
     where
         command = Just . decideReceived

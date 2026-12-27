@@ -8,12 +8,14 @@ module Domain.Ingestion.Row
     , RowIssue (..)
     , RowError (..)
     , normalizeRow
+    , usedHeaders
     , parseAmount
     )
 where
 
 import Data.Bifunctor (first)
 import Data.Data (Data)
+import Data.Maybe (catMaybes)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.Time.Format (defaultTimeLocale, parseTimeM)
@@ -58,6 +60,23 @@ data RowError = RowError {
     , rowErrorIssues :: [RowIssue]
     }
     deriving stock (Data, Eq, Generic, Show)
+
+
+{- | 見出しのうち、取込プロファイルが列の名前で指すもの。ほかの欄は空にする。
+
+見出しの行には、口座の名義や番号が入っていることがある。読み直すのに要らない文は、記録に残さない。
+-}
+usedHeaders :: ProfileInput -> [Text] -> [Text]
+usedHeaders profile = map \header -> if Named header `elem` columns then header else ""
+    where
+        columns =
+            fst (profileDate profile)
+                : profileDescription profile
+                    <> amounts
+                    <> catMaybes [profileCounterparty profile, profileReference profile, profileBalance profile]
+        amounts = case profileAmount profile of
+            Signed column -> [column]
+            InOut credit debit -> [credit, debit]
 
 
 normalizeRow :: ProfileInput -> [Text] -> Int -> [Text] -> Either RowError NormalizedRow

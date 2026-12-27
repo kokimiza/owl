@@ -14,6 +14,8 @@ module Domain.Book.Context
     , findBookPeriod
     , bookPoliciesDuring
     , reconciliationContext
+    , reconciliationContextSeen
+    , ingestionContext
     , accountUsage
     , ruleProposalFor
     , deadlineRuleSets
@@ -26,6 +28,7 @@ where
 import Domain.Book.Context.Agreement
 import Domain.Book.Context.Assessment
 import Domain.Book.Context.Evidence
+import Domain.Book.Context.Ingestion
 import Domain.Book.Context.Judgement
 import Domain.Book.Context.Period
 import Domain.Book.Context.Reconciliation

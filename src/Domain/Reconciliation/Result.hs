@@ -34,8 +34,8 @@ calculateResult context rec =
     where
         known = observationsFor context rec
         linesInPeriod = linesFor (reconciliationLedger context) rec
-        openObservations = Map.withoutKeys known (Set.fromList (map pairObservation (recPairs rec)))
-        openLines = Map.withoutKeys linesInPeriod (Set.fromList (map pairLine (recPairs rec)))
+        openObservations = Map.withoutKeys known (Set.fromList (map pairObservation (reconciliationPairs rec)))
+        openLines = Map.withoutKeys linesInPeriod (Set.fromList (map pairLine (reconciliationPairs rec)))
         unpairedObs = Map.keys openObservations
         unpairedLines = Map.keys openLines
         autoBalance = case Set.toList
@@ -62,7 +62,7 @@ calculateResult context rec =
                     ]
                 )
         delta = (\external -> external {minor = minor external - minor balance}) <$> statement
-        explained = sum (mapMaybe justificationEffect (recJustifications rec))
+        explained = sum (mapMaybe justificationEffect (reconciliationJustifications rec))
         justificationEffect justification = case justificationTarget justification of
             Left i
                 | Just (StatementObservation _ date amount _ _) <- Map.lookup i openObservations

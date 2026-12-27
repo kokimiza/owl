@@ -13,7 +13,8 @@ data ImportBatch = ImportBatch
   , profile :: ProfileRef             -- プロファイル名＋版（取込条件の再現。FR-IMP-003）
   , targetAccount :: Id 'KAccount     -- 明細の対象口座（例：普通預金）
   , coverage :: Coverage              -- 明細が対象とする期間（宣言値 or 明細日付の最小〜最大で推定）
-  , result :: ImportResult }
+  , result :: ImportResult
+  , headers :: [Text] }               -- 見出しのうち、プロファイルが列の名前で指すもの（ほかの欄は空。名義や口座番号を残さない）。受け取った取込を、記録だけから読み直して確かめる
 
 data ImportResult = ImportResult
   { read, accepted, duplicates, needsReview, failed :: Int

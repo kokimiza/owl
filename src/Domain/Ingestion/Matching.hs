@@ -52,7 +52,7 @@ matchCandidates
     -> [(FactId, Fact.FactContent)]
     -> IngestionState
     -> [MatchCandidate]
-matchCandidates counterpartyName i facts state@(IngestionState _ batches observations)
+matchCandidates counterpartyName i facts state
     | Just observation <- findObservation i state
     , observation.resolution == Unresolved =
         sortOn rank $
@@ -64,11 +64,11 @@ matchCandidates counterpartyName i facts state@(IngestionState _ batches observa
             , worthConsidering reasons
             ]
                 <> [ MatchCandidate (RefObservation (observationId other)) reasons
-                   | other <- Map.elems observations
+                   | other <- allObservations state
                    , other.sourceBatch /= observation.sourceBatch
                    , other.resolution == Unresolved
-                   , fmap batchAccount (Map.lookup other.sourceBatch batches)
-                        == fmap batchAccount (Map.lookup observation.sourceBatch batches)
+                   , fmap batchAccount (Map.lookup other.sourceBatch (batches state))
+                        == fmap batchAccount (Map.lookup observation.sourceBatch (batches state))
                    , let
                         reasons = matchRows observation.normalizedRow other.normalizedRow
                    , worthConsidering reasons

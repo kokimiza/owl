@@ -12,9 +12,9 @@ module Domain.Book.Step.Writers
     , Claim (..)
     , claim
     , hasWritten
-    , knewOf
     , Premise (..)
-    , knewAllOf
+    , Knowledge (..)
+    , knowledgeOf
     , entryFrom
     )
 where
@@ -41,6 +41,7 @@ import Domain.Preservation
     , obligationEvidence
     , obligationId
     )
+import Domain.Reconciliation (ReconciliationEvent (..), isSamePair, unitePairs)
 import Domain.Taxpayer (TaxPeriodId)
 
 import Domain.Reporting qualified as Report
@@ -112,10 +113,16 @@ claim at following event kept = case overwritten following event of
     Just (cell, value) -> case Map.lookup cell (cells kept) of
         Just written
             | not (all (isKnown at) (writers written)) ->
-                if writtenAs written == value
+                if writtenAs written `isSameAs` value
                     then
                         Repeats
-                            (put cell written {writers = Set.insert (self at) (Set.filter (not . isKnown at) (writers written))})
+                            ( put
+                                cell
+                                written {
+                                    writtenAs = unite (writtenAs written) value
+                                    , writers = Set.insert (self at) (Set.filter (not . isKnown at) (writers written))
+                                    }
+                            )
                     else Clashes cell
         _ -> Writes (put cell (Written value (Set.singleton (self at))))
     where
@@ -127,13 +134,50 @@ claim at following event kept = case overwritten following event of
         put cell written = noted {cells = Map.insert cell written (cells kept)}
 
 
+-- | 同じ書き換えか。照合の組は、根拠が違っても同じ相手なら同じとする（eyrie の設計書 8.4「消込と照合」）。
+isSameAs :: Value -> Value -> Bool
+isSameAs (Value (ReconciliationEvent (ItemsPaired i a)) _) (Value (ReconciliationEvent (ItemsPaired j b)) _) =
+    i == j && isSamePair a b
+isSameAs a b = a == b
+
+
+unite :: Value -> Value -> Value
+unite (Value (ReconciliationEvent (ItemsPaired i a)) companion) (Value (ReconciliationEvent (ItemsPaired _ b)) _) =
+    Value (ReconciliationEvent (ItemsPaired i (unitePairs a b))) companion
+unite kept _ = kept
+
+
 noteWriter :: (Foldable t, Ord c, Ord k) => Standpoint c -> t k -> Map k (Set c) -> Map k (Set c)
 noteWriter at keys kept = foldl' (\known key -> Map.insertWith Set.union key (Set.singleton (self at)) known) kept keys
+
+
+-- | 書いた者が、ほかの記録を知っていたか。@wroteInSame@ は、その範囲を同じ記録の中で書いたか。
+data Knowledge = Knowledge {
+    wroteInSame :: Cell -> Bool
+    , knewCell :: Cell -> Bool
+    , knewMilestone :: Milestone -> Bool
+    , knewAll :: Premise -> Bool
+    }
+
+
+knowledgeOf :: Ord c => Standpoint c -> Writers c -> Knowledge
+knowledgeOf at kept =
+    Knowledge {
+        wroteInSame = \cell -> hasWritten at cell kept
+        , knewCell = knewCellOf at kept
+        , knewMilestone = knewOf at kept
+        , knewAll = knewAllOf at kept
+        }
 
 
 -- | その範囲の今の値を、自分が書いたか。
 hasWritten :: Ord c => Standpoint c -> Cell -> Writers c -> Bool
 hasWritten at cell = maybe False (Set.member (self at) . writers) . Map.lookup cell . cells
+
+
+-- | その範囲の今の値を書いた者を、知っていたか。控えのない範囲は、知っていたとみなす。
+knewCellOf :: Eq c => Standpoint c -> Writers c -> Cell -> Bool
+knewCellOf at kept cell = maybe True (any (isKnown at) . writers) (Map.lookup cell (cells kept))
 
 
 -- | その段階を、書いた者が知っていたか。控えのない段階は、知っていたとみなす。

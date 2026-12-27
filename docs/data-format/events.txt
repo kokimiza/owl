@@ -544,7 +544,7 @@ Id.Id UUID
 Id.Id UUID
 Id.Id UUID
 Id.Id UUID
-ImportBatch.ImportBatch Id 'KImport, Id 'KEvidence, Digest 'EvidencePurpose, ProfileRef, ProfileInput, Id 'KAccount, Maybe Coverage, ImportResult
+ImportBatch.ImportBatch Id 'KImport, Id 'KEvidence, Digest 'EvidencePurpose, ProfileRef, ProfileInput, Id 'KAccount, Maybe Coverage, ImportResult, [Text]
 ImportResult.ImportResult Int, Int, Int, Int, Int, [RowError]
 IngestionEvent.ImportProfileDefined ProfileRef, ProfileInput
 IngestionEvent.MatchCandidateRejected Id 'KObservation, Id 'KFact, Reason
@@ -774,7 +774,7 @@ RateBasis.RateStated
 Ratio.:% Integer, Integer
 Reason.Reason Text
 RecResult.RecResult {ledgerBalance : Money, statementBalance : Maybe Money, difference : Maybe Money, unmatchedObservations : [Id 'KObservation], unmatchedLines : [LineId], unexplained : Maybe Money, coverageGaps : [DateRange]}
-Reconciliation.Reconciliation {recId : Id 'KReconciliation, recAccount : Id 'KAccount, recSide : Side, recSources : [Id 'KImport], recCoverage : DateRange, recManualBalance : Maybe ManualBalance, recReplaces : Maybe (Id 'KReconciliation), recPairs : [Pair], recJustifications : [Justification], recStatus : ReconciliationStatus}
+Reconciliation.Reconciliation {recId : Id 'KReconciliation, recAccount : Id 'KAccount, recSide : Side, recSources : [Id 'KImport], recCoverage : DateRange, recManualBalance : Maybe ManualBalance, recReplaces : Maybe (Id 'KReconciliation), recPairs : Map (Id 'KObservation) Pair, recJustifications : Map (Either (Id 'KObservation) LineId) Justification, recStatus : ReconciliationStatus}
 ReconciliationEvent.DifferenceJustified Id 'KReconciliation, Justification
 ReconciliationEvent.ItemsPaired Id 'KReconciliation, Pair
 ReconciliationEvent.ItemsUnpaired Id 'KReconciliation, Id 'KObservation, Reason

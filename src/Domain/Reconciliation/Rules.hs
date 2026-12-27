@@ -37,7 +37,18 @@ startReconciliation
 startReconciliation context state i account sources coverage balance replaces =
     ( \side ->
         ReconciliationStarted
-            (Reconciliation i account side uniqueSources coverage balance replaces [] [] ReconciliationDraft)
+            ( Reconciliation
+                i
+                account
+                side
+                uniqueSources
+                coverage
+                balance
+                replaces
+                Map.empty
+                Map.empty
+                ReconciliationDraft
+            )
     )
         <$> ( maybe (failure [AccountNotReconcilable account]) ok (reconciliationAccountSide context account)
                 <* check (not (isJust (findReconciliation i state))) (DuplicateReconciliationId i)

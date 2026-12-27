@@ -158,10 +158,13 @@ decideInBook occasion book command state = case command of
             Decision.decide (decisionContext occasion state) decision (bookDecisions state)
     WriteIngestion ingestion ->
         events BookIngestionError ingestionEvent $
-            Ingestion.decide ingestionContext ingestion (bookIngestion state)
+            Ingestion.decide (ingestionContext occasion state) ingestion (bookIngestion state)
     WriteReconciliation reconciliation ->
         events BookReconciliationError ReconciliationEvent $
-            Reconciliation.decide (reconciliationContext state) reconciliation (bookReconciliation state)
+            Reconciliation.decide
+                (reconciliationContext occasion state)
+                reconciliation
+                (bookReconciliation state)
     WriteAsset asset ->
         events BookAssetError assetEvent $
             Asset.decide
@@ -333,5 +336,3 @@ decideInBook occasion book command state = case command of
                         BookJournalError
                         JournalEvent
                         (Journal.decide posting (Journal.CreateDraft entry draft) ledger)
-        ingestionContext = Ingestion.IngestionContext (bookEvidence state) (exists . RefAccount) availableFact
-        availableFact i = (Fact.factStatus <$> Fact.findFact i (bookFacts state)) == Just Fact.Confirmed

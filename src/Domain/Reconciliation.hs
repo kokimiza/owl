@@ -10,6 +10,8 @@ module Domain.Reconciliation
     , pairObservation
     , pairLine
     , pairBasis
+    , isSamePair
+    , unitePairs
     , TraceCandidate (..)
     , DifferenceKind (..)
     , Justification
@@ -34,11 +36,13 @@ module Domain.Reconciliation
     , staleReconciliations
     , activeConfirmations
     , uncovered
+    , withoutPair
     , ReconciliationContext (..)
     , ReconciliationCommand (..)
     , ReconciliationEvent (..)
     , ReconciliationError (..)
     , decide
+    , commandOf
     , applyEvent
     )
 where
@@ -100,7 +104,7 @@ decide context command state = fmap (: []) $ case command of
     UnpairItems i obs reason -> withDraft i $ \rec ->
         toEither
             ( ItemsUnpaired i obs reason
-                <$ check (any ((== obs) . pairObservation) (recPairs rec)) (ObservationNotPaired obs)
+                <$ check (Map.member obs (recPairs rec)) (ObservationNotPaired obs)
             )
     JustifyDifference i target kind reason -> withDraft i $ \rec ->
         toEither
@@ -108,7 +112,7 @@ decide context command state = fmap (: []) $ case command of
                 <$ ( validateDifference rec target
                         *> check (not (any (pairHas target) (recPairs rec))) (DifferenceAlreadyPaired target)
                         *> check
-                            (not (any ((== target) . justificationTarget) (recJustifications rec)))
+                            (Map.notMember target (recJustifications rec))
                             (DifferenceAlreadyJustified target)
                    )
             )
@@ -132,3 +136,27 @@ decide context command state = fmap (: []) $ case command of
                         (Map.member line (linesFor (reconciliationLedger context) rec))
                         (LineOutsideReconciliation line)
                 )
+
+
+-- | 記録からもとの操作を組み立てる。
+commandOf :: ReconciliationEvent -> ReconciliationCommand
+commandOf = \case
+    ReconciliationStarted rec ->
+        StartReconciliation
+            (recId rec)
+            (recAccount rec)
+            (recSources rec)
+            (recCoverage rec)
+            (recManualBalance rec)
+            (recReplaces rec)
+    ItemsPaired i pair -> PairItems i (pairObservation pair) (pairLine pair) case pairBasis pair of
+        ViaTrace _ _ -> UseTrace
+        ManuallyPaired reason -> ManualPair reason
+    ItemsUnpaired i obs reason -> UnpairItems i obs reason
+    DifferenceJustified i difference ->
+        JustifyDifference
+            i
+            (justificationTarget difference)
+            (justificationKind difference)
+            (justificationReason difference)
+    ReconciliationConfirmed i actor _ -> ConfirmReconciliation i actor

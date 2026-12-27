@@ -13,6 +13,7 @@ module Domain.Ledger.JournalEntry.State
     , findPostedEntries
     , findAllEntryIds
     , findDraftEntries
+    , withoutPostings
     , deriveNetByAccount
     , JournalEvent (..)
     , applyEvent
@@ -95,6 +96,19 @@ findPostedEntries LedgerState {entriesById = m} = filter ((== Posted) . entrySta
 
 findDraftEntries :: LedgerState -> [JournalEntry]
 findDraftEntries LedgerState {entriesById = m} = filter ((== Draft) . entryStatus) (Map.elems m)
+
+
+{- | その仕訳が確定していないものとして見た仕訳帳。取り除いた仕訳による取消も、なかったものとする。
+
+並行した転記を知らない人が見た残高を、求め直すのに使う。
+-}
+withoutPostings :: (EntryId -> Bool) -> LedgerState -> LedgerState
+withoutPostings unknown ledger = ledger {entriesById = Map.mapMaybe seen (entriesById ledger)}
+    where
+        seen e
+            | unknown (entryId e) = Nothing
+            | Just reversal <- reversedBy e, unknown reversal = Just e {reversedBy = Nothing}
+            | otherwise = Just e
 
 
 -- | 確定仕訳の科目別純増減（借方を正）。下書きは含めない（J12）。

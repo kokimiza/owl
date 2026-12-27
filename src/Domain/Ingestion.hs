@@ -39,6 +39,7 @@ module Domain.Ingestion
     , batchAccount
     , batchCoverage
     , batchResult
+    , batchHeaders
     , IngestionState
     , emptyIngestion
     , findImport
@@ -49,6 +50,7 @@ module Domain.Ingestion
     , allObservations
     , findUnresolvedObservations
     , findBatchObservations
+    , observationsKnowing
     , findProfile
     , MatchCandidate (..)
     , MatchReason (..)
@@ -59,6 +61,8 @@ module Domain.Ingestion
     , IngestionEffect (..)
     , IngestionError (..)
     , decide
+    , commandOf
+    , receiveImport
     , applyEvent
     )
 where
@@ -111,8 +115,20 @@ decide context command state = case command of
         importStatement context state i evidence input profile account coverage headers rows
     IdentifyObservation i fact actor reason -> changed (identifyObservation context i fact actor reason state)
     RejectCandidate i fact reason -> changed (rejectCandidate context i fact reason state)
-    MarkDuplicate i original reason -> changed (markDuplicate i original reason state)
-    IgnoreObservation i reason -> changed (ignoreObservation i reason state)
-    UnresolveObservation i reason -> changed (unresolveObservation i reason state)
+    MarkDuplicate i original reason -> changed (markDuplicate context i original reason state)
+    IgnoreObservation i reason -> changed (ignoreObservation context i reason state)
+    UnresolveObservation i reason -> changed (unresolveObservation context i reason state)
     where
         changed = fmap (pure . IngestionChanged)
+
+
+-- | 記録からもとの操作を組み立てる。取込は、記録された行から読み直すので、ここでは作らない（'receiveImport'）。
+commandOf :: IngestionEvent -> Maybe IngestionCommand
+commandOf = \case
+    ImportProfileDefined (ProfileRef name _) contents -> Just (DefineImportProfile name contents)
+    StatementImported _ _ -> Nothing
+    ObservationIdentified i fact actor reason -> Just (IdentifyObservation i fact actor reason)
+    MatchCandidateRejected i fact reason -> Just (RejectCandidate i fact reason)
+    ObservationMarkedDuplicate i original reason -> Just (MarkDuplicate i original reason)
+    ObservationIgnored i reason -> Just (IgnoreObservation i reason)
+    ObservationUnresolved i reason -> Just (UnresolveObservation i reason)

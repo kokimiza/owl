@@ -22,6 +22,7 @@ import Domain.Ingestion
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Digest (parseSha256)
 import Domain.Shared.Id (Id, Kind (..))
+import Domain.Shared.Occasion (Occasion (..))
 import Domain.Shared.Ref (EntityRef (..))
 import Support.Fixtures
 
@@ -92,7 +93,7 @@ withImport contents verify =
         (Right effects, Right a, Right b) -> verify context (ingestionState emptyIngestion effects) a b
         result -> expectationFailure ("fixture rejected: " <> show result)
     where
-        context = IngestionContext E.emptyEvidenceState (== bank) (== recordedFact)
+        context = IngestionContext E.emptyEvidenceState (== bank) (== recordedFact) Recording
 
 
 ingestionState :: IngestionState -> [IngestionEffect] -> IngestionState

@@ -8,6 +8,7 @@ module Domain.Reconciliation.State
     , staleReconciliations
     , ReconciliationEvent (..)
     , reservedPairs
+    , withoutPair
     , applyEvent
     )
 where
@@ -56,7 +57,7 @@ staleReconciliations ledger (ReconciliationState reconciliations) =
     | rec <- Map.elems reconciliations
     , ReconciliationConfirmedStatus _ result <- [recStatus rec]
     , Map.keysSet (linesFor ledger rec)
-        /= Set.fromList (map pairLine (recPairs rec) <> unmatchedLines result)
+        /= Set.fromList (map pairLine (reconciliationPairs rec) <> unmatchedLines result)
     ]
 
 
@@ -69,22 +70,44 @@ data ReconciliationEvent
     deriving stock (Data, Eq, Generic, Show)
 
 
+-- | その組が付いていない状態。
+withoutPair :: ReconciliationId -> Pair -> ReconciliationState -> ReconciliationState
+withoutPair i pair (ReconciliationState reconciliations) =
+    ReconciliationState
+        ( Map.adjust
+            (\rec -> rec {recPairs = Map.delete (pairObservation pair) (recPairs rec)})
+            i
+            reconciliations
+        )
+
+
 reservedPairs :: Reconciliation -> ReconciliationState -> [Pair]
 reservedPairs rec (ReconciliationState reconciliations) =
     [ pair
     | other <- Map.elems reconciliations
     , Just (recId other) /= recReplaces rec
     , case recStatus other of ReconciliationSupersededStatus {} -> False; _ -> True
-    , pair <- recPairs other
+    , pair <- reconciliationPairs other
     ]
 
 
 applyEvent :: ReconciliationState -> ReconciliationEvent -> ReconciliationState
 applyEvent (ReconciliationState reconciliations) event = ReconciliationState $ case event of
     ReconciliationStarted rec -> Map.insert (recId rec) rec reconciliations
-    ItemsPaired i pair -> change i (\rec -> rec {recPairs = recPairs rec <> [pair]})
-    ItemsUnpaired i obs _ -> change i (\rec -> rec {recPairs = filter ((/= obs) . pairObservation) (recPairs rec)})
-    DifferenceJustified i justification -> change i (\rec -> rec {recJustifications = recJustifications rec <> [justification]})
+    ItemsPaired i pair ->
+        change
+            i
+            (\rec -> rec {recPairs = Map.insertWith unitePairs (pairObservation pair) pair (recPairs rec)})
+    ItemsUnpaired i obs _ -> change i (\rec -> rec {recPairs = Map.delete obs (recPairs rec)})
+    DifferenceJustified i justification ->
+        change
+            i
+            ( \rec ->
+                rec {
+                    recJustifications =
+                        Map.insert (justificationTarget justification) justification (recJustifications rec)
+                    }
+            )
     ReconciliationConfirmed i actor result ->
         let
             finalized = change i (\rec -> rec {recStatus = ReconciliationConfirmedStatus actor result})

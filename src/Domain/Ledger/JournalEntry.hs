@@ -90,6 +90,7 @@ module Domain.Ledger.JournalEntry
     , amountOn
     , signedAmount
     , findDraftEntries
+    , withoutPostings
     , deriveNetByAccount
     , activeAdjustments
     , correctionGroup

@@ -13,6 +13,8 @@ module Domain.Reconciliation.Pair
     , justificationKind
     , justificationReason
     , pairHas
+    , unitePairs
+    , isSamePair
     )
 where
 
@@ -29,8 +31,9 @@ import Domain.Shared.Reason (Reason)
 data PairChoice = UseTrace | ManualPair Reason deriving stock (Data, Eq, Generic, Show)
 
 
+-- | 組の根拠。同じ組が並行して違う根拠で付けば、順の小さい方を残す。たどれる根拠を、手で付けた理由より先に置く。
 data PairBasis = ViaTrace FactId DecisionId | ManuallyPaired Reason
-    deriving stock (Data, Eq, Generic, Show)
+    deriving stock (Data, Eq, Generic, Ord, Show)
 
 
 data Pair = Pair ObservationId LineId PairBasis deriving stock (Data, Eq, Generic, Show)
@@ -38,6 +41,16 @@ data Pair = Pair ObservationId LineId PairBasis deriving stock (Data, Eq, Generi
 
 data TraceCandidate = TraceCandidate ObservationId LineId FactId DecisionId
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | 並行して付いた、同じ組を一つにまとめる。
+unitePairs :: Pair -> Pair -> Pair
+unitePairs (Pair observation line a) (Pair _ _ b) = Pair observation line (min a b)
+
+
+-- | 根拠を問わず、同じ組か。
+isSamePair :: Pair -> Pair -> Bool
+isSamePair a b = pairObservation a == pairObservation b && pairLine a == pairLine b
 
 
 data DifferenceKind = TimingDifference | ExternalError | OtherDifference

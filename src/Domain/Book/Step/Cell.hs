@@ -19,11 +19,18 @@ import Domain.Decision (DecisionEvent (..), DecisionId)
 import Domain.Event (DomainEvent (..))
 import Domain.Evidence (EvidenceEvent (..), EvidenceId, LinkId, evidenceId)
 import Domain.Fact (FactEvent (..), FactId)
+import Domain.Ingestion (ImportId, IngestionEvent (..), ObservationId, ProfileRef, importId)
 import Domain.Ledger.Journal (EntryId, JournalEvent (..), entryId)
 import Domain.Management (ManagementEvent (..))
 import Domain.Policy (PolicyEvent (..))
 import Domain.Preservation (ObligationId, PreservationEvent (..))
-import Domain.Shared.Id (Id, Kind (..))
+import Domain.Reconciliation
+    ( ReconciliationEvent (..)
+    , ReconciliationId
+    , justificationTarget
+    , pairObservation
+    )
+import Domain.Shared.Id (Id, Kind (..), LineId)
 import Domain.Taxpayer (TaxPeriodId)
 
 
@@ -72,6 +79,20 @@ data Cell
     | -- | 保存義務の再計算・解除
       ObligationCell ObligationId
     | PracticeCell TaxPeriodId
+    | -- | 取込プロファイルの版。同じ番号で、違う読み方を定めない
+      ProfileCell ProfileRef
+    | -- | 明細の取込。同じ識別子で、違う内容を取り込まない
+      ImportCell ImportId
+    | -- | 明細の行の扱い。どの事実か・重複か・対象外か・未処理か
+      ObservationCell ObservationId
+    | -- | 行の候補ではないとした事実
+      RejectionCell ObservationId FactId
+    | -- | 照合での、行の対応付けと解除
+      PairCell ReconciliationId ObservationId
+    | -- | 照合で説明した差異
+      JustificationCell ReconciliationId (Either ObservationId LineId)
+    | -- | 照合の確定
+      ReconciliationCell ReconciliationId
     deriving stock (Data, Eq, Generic, Ord, Show)
 
 
@@ -146,6 +167,20 @@ cellOf = \case
         InspectionExported {} -> Nothing
         PreservationRecorded _ -> Nothing
         ComplianceAssessed _ -> Nothing
+    IngestionEvent event -> case event of
+        ImportProfileDefined ref _ -> Just (ProfileCell ref)
+        StatementImported batch _ -> Just (ImportCell (importId batch))
+        ObservationIdentified i _ _ _ -> Just (ObservationCell i)
+        MatchCandidateRejected i fact _ -> Just (RejectionCell i fact)
+        ObservationMarkedDuplicate i _ _ -> Just (ObservationCell i)
+        ObservationIgnored i _ -> Just (ObservationCell i)
+        ObservationUnresolved i _ -> Just (ObservationCell i)
+    ReconciliationEvent event -> case event of
+        ReconciliationStarted _ -> Nothing
+        ItemsPaired i pair -> Just (PairCell i (pairObservation pair))
+        ItemsUnpaired i obs _ -> Just (PairCell i obs)
+        DifferenceJustified i difference -> Just (JustificationCell i (justificationTarget difference))
+        ReconciliationConfirmed i _ _ -> Just (ReconciliationCell i)
     _ -> Nothing
 
 

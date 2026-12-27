@@ -73,6 +73,7 @@ keptTexts =
         , "DimensionRegistered"
         , "Entity"
         , "FiscalYearId"
+        , "ImportBatch"
         , "InvoiceRegistrationNumber"
         , "LabelName"
         , "Measure"

@@ -17,8 +17,11 @@ module Domain.Reconciliation.Record
 where
 
 import Data.Data (Data)
+import Data.Map.Strict (Map)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
+
+import Data.Map.Strict qualified as Map
 
 import Domain.Book.Account (AccountId, Side)
 import Domain.Evidence (EvidenceId)
@@ -66,8 +69,8 @@ data Reconciliation = Reconciliation {
     , recCoverage :: !DateRange
     , recManualBalance :: !(Maybe ManualBalance)
     , recReplaces :: !(Maybe ReconciliationId)
-    , recPairs :: ![Pair]
-    , recJustifications :: ![Justification]
+    , recPairs :: !(Map ObservationId Pair)
+    , recJustifications :: !(Map (Either ObservationId LineId) Justification)
     , recStatus :: !ReconciliationStatus
     }
     deriving stock (Data, Eq, Generic, Show)
@@ -90,7 +93,7 @@ reconciliationStatus = recStatus
 
 
 reconciliationPairs :: Reconciliation -> [Pair]
-reconciliationPairs = recPairs
+reconciliationPairs = Map.elems . recPairs
 
 
 -- | 照合の対象にした取込（説明系の読み取りモデルが由来として使う）。
@@ -99,7 +102,7 @@ reconciliationSources = recSources
 
 
 reconciliationJustifications :: Reconciliation -> [Justification]
-reconciliationJustifications = recJustifications
+reconciliationJustifications = Map.elems . recJustifications
 
 
 signedLine :: Reconciliation -> Journal.JournalLine -> Money
