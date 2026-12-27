@@ -6,6 +6,7 @@ module Domain.Book.StepSpec (spec) where
 
 import Control.Monad (foldM)
 import Data.Foldable (for_, toList)
+import Data.Functor ((<&>))
 import Data.Maybe (fromMaybe)
 import Data.Time.Calendar (fromGregorian)
 import Test.Hspec
@@ -21,20 +22,9 @@ import Domain.Management.Tags (Axis (..), AxisRequirement (..))
 import Support.AppFixtures (bookCreated)
 import Support.Fixtures
 import Support.History
+import Support.Stepping hiding (decided)
 
 import Domain.Period.FiscalYear qualified as Period
-
-
-type Record = (Int, [Int], [DomainEvent])
-
-
--- | 番号・知っている番号・イベントの記録を当てる。
-put :: Judged Int -> Record -> Either Refusal (Judged Int)
-put judged (n, known, events) = step (Standpoint n (`elem` known)) events judged
-
-
-data Outcome = Together | Chosen | DependsOnOrder
-    deriving stock (Eq, Show)
 
 
 -- | 同じ状態で書いた二つの記録を、両方の順で当てた結果。単独で当たらなければ、理由を返す。
@@ -57,7 +47,7 @@ spec :: Spec
 spec = describe "step" $ do
     created <- runIO bookCreated
     let
-        base = Judged created noWriters
+        base = nothingJudged {judgedBook = created}
         decided command state = either (error . show) id (decide command (judgedBook state))
         write command = decided command base
         account text = maybe (error (show text)) accountId (findAccountByCode text (bookChart created))
@@ -74,23 +64,22 @@ spec = describe "step" $ do
                 (AddAccount (mkId n) (NewAccount text ("科目" <> text) (Just under) Nothing False False False False))
         above i = fromMaybe (error "parent") (parent =<< findAccount i (bookChart created))
 
+    let
+        record ((skipped, judged), seen) (header, events) =
+            (\(more, next) -> ((skipped <> more, next), Set.insert (txId header) seen))
+                <$> replay (Standpoint (txId header) (`Set.member` seen)) (toList events) judged
+
     describe "the book OWL has today" $
         for_ [("every kind but closes", richHistory), ("closes", closingHistory)] \(what, history) ->
             it ("accepts every covered record of the history of " <> what <> ", and reaches the same state") $ do
                 recorded <- historyTxs <$> history
-                let
-                    covered = [event | (_, events) <- recorded, event <- toList events, isCovered event]
-                    replayed = foldM record (nothingJudged, Set.empty) recorded
-                    record (judged, seen) (header, events) =
-                        (,Set.insert (txId header) seen)
-                            <$> foldM (one (Standpoint (txId header) (`Set.member` seen))) judged (toList events)
-                    -- まだ対応していない種類は、今の OWL と同じく、検証せずに反映する
-                    one at judged event
-                        | isCovered event = step at [event] judged
-                        | otherwise = Right judged {judgedBook = applyEvent (judgedBook judged) event}
-                length covered `shouldSatisfy` (> 60)
-                fmap (judgedBook . fst) replayed
-                    `shouldBe` Right (foldl' applyEvent emptyBookState (concatMap (toList . snd) recorded))
+                (skipped, reached) <-
+                    expectRight "every record" (foldM record (([], nothingJudged), Set.empty) recorded) <&> fst
+                judgedBook reached `shouldBe` foldl' applyEvent emptyBookState (concatMap (toList . snd) recorded)
+                -- 判断から作った仕訳のほかは、仕訳・消込・締めのすべてを判断している
+                [event | event@(ClearingEvent _) <- skipped] <> [event | event@(ClosingEvent _) <- skipped]
+                    `shouldBe` []
+                length (concatMap (toList . snd) recorded) - length skipped `shouldSatisfy` (> 60)
 
     describe "帳簿の設定" $ do
         let
@@ -214,7 +203,6 @@ spec = describe "step" $ do
     it "refuses a kind it cannot judge yet, instead of taking it unchecked" $ do
         recorded <- historyTxs <$> richHistory
         let
-            uncovered = [event | (_, events) <- recorded, event <- toList events, not (isCovered event)]
-        for_ (take 1 uncovered) \event ->
-            fmap judgedBook (put base (1, [], [event])) `shouldBe` Left (NotJudged event)
-        null uncovered `shouldBe` False
+            facts = [event | (_, events) <- recorded, event@(FactEvent _) <- toList events]
+        for_ facts \event -> fmap judgedBook (put base (1, [], [event])) `shouldBe` Left (NotJudged event)
+        null facts `shouldBe` False

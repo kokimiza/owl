@@ -154,6 +154,8 @@ library
         Domain.Book.PolicyReview
         Domain.Book.Step
         Domain.Book.Step.Writers
+        Domain.Book.Step.ClosingReview
+        Domain.Book.Step.EqualClearings
         Domain.Book.Transaction
         Domain.Period.FiscalYear
         Domain.Ledger.JournalEntry
@@ -1564,6 +1566,7 @@ test-suite owl-test
         Support.TempDirSpec
         Support.Admission
         Support.Devices
+        Support.Stepping
         Support.Store
         Support.Rules
         Support.TaxpayerFixtures
@@ -1867,6 +1870,9 @@ test-suite owl-test
         Domain.Book.LookAlikeContractSpec
         Domain.Book.LookAlikeCounterpartySpec
         Domain.Book.OverlappingStatementSpec
+        Domain.Book.Step.ClearingSpec
+        Domain.Book.Step.ClosingSpec
+        Domain.Book.Step.JournalSpec
         Domain.Book.StepSpec
         Domain.Book.StoppedRecurringSpec
         Domain.Book.UnassignedLineSpec

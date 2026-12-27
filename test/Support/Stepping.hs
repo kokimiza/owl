@@ -1,0 +1,136 @@
+-- | 記録を当てる試験の道具（eyrie の設計書 3.7）。並行する二つは、両方の順で当てて比べる。
+module Support.Stepping
+    ( Record
+    , put
+    , Outcome (..)
+    , outcomeIn
+    , ordersOf
+    , decided
+    , unjudged
+    , replay
+    , accountOf
+    , parentOf
+    , unwrap
+    , entryOf
+    , posted
+    , confirming
+    )
+where
+
+import Control.Monad (foldM)
+import Data.Bifunctor (first)
+import Data.Text (Text)
+import Data.Time.Calendar (Day)
+
+import Domain.Book
+import Domain.Book.Account (AccountId, Side (..), accountId, findAccount, findAccountByCode, parent)
+import Domain.Book.Step
+import Domain.Event
+import Domain.Ledger.Journal (DraftInput (..), EntryId, EntryKind (..), LineInput (..), Origin (..))
+import Domain.Management.Tags (emptyLineTags)
+import Support.Fixtures
+
+import Domain.Decision qualified as Decision
+import Domain.Ledger.Journal qualified as Journal
+
+
+-- | 番号・知っている番号・イベント。
+type Record = (Int, [Int], [DomainEvent])
+
+
+put :: Judged Int -> Record -> Either Refusal (Judged Int)
+put judged (n, known, events) = step (Standpoint n (`elem` known)) events judged
+
+
+data Outcome = Together | Chosen | DependsOnOrder
+    deriving stock (Eq, Show)
+
+
+{- | 同じ状態で、互いに知らずに書いた二つの記録を、両方の順で当てた結果。どちらかが単独で当たらなければ、理由を返す。
+@known@ は、どちらも知っている記録の番号。
+-}
+outcomeIn :: [Int] -> Judged Int -> [DomainEvent] -> [DomainEvent] -> Either Refusal Outcome
+outcomeIn known base x y = do
+    afterX <- put base one
+    afterY <- put base two
+    pure case (put afterX two, put afterY one) of
+        (Right a, Right b) -> if a == b then Together else DependsOnOrder
+        _ -> Chosen
+    where
+        one = (101, known, x)
+        two = (102, known, y)
+
+
+-- | 記録の列を順に当てる。
+ordersOf :: Judged Int -> [[Record]] -> [Either Refusal (Judged Int)]
+ordersOf base = map (foldM put base)
+
+
+-- | 一台で順に操作したときの記録。
+decided :: Judged c -> [BookCommand] -> [DomainEvent]
+decided judged = snd . foldl' next (judgedBook judged, [])
+    where
+        next (state, events) command = case decide command state of
+            Right more -> (foldl' applyEvent state more, events <> more)
+            Left errors -> error ("fixture: " <> show errors)
+
+
+-- | まだ判断できない種類の記録を、検証せずに反映した状態。
+unjudged :: [DomainEvent] -> Judged c -> Judged c
+unjudged events judged = judged {judgedBook = foldl' applyEvent (judgedBook judged) events}
+
+
+-- | 記録のイベントを当てる。まだ判断できない種類だけは、検証せずに反映し、そのイベントも返す。
+replay
+    :: Ord c => Standpoint c -> [DomainEvent] -> Judged c -> Either Refusal ([DomainEvent], Judged c)
+replay at events judged = case step at events judged of
+    Left (NotJudged event) -> do
+        let
+            (before', rest) = break (== event) events
+        reached <- step at before' judged
+        first (event :) <$> replay at (drop 1 rest) (unjudged [event] reached)
+    other -> ([],) <$> other
+
+
+accountOf :: BookState -> Text -> AccountId
+accountOf state text = maybe (error (show text)) accountId (findAccountByCode text (bookChart state))
+
+
+parentOf :: BookState -> AccountId -> AccountId
+parentOf state i = maybe (error "fixture: no parent") id (parent =<< findAccount i (bookChart state))
+
+
+-- | 試験の出発点になる状態。当たらなければ、理由を示して止める。
+unwrap :: Either Refusal a -> a
+unwrap = either (error . ("fixture: " <>) . show) id
+
+
+-- | 借方の科目・貸方の科目・金額の、手入力の仕訳。
+entryOf :: Day -> AccountId -> AccountId -> Integer -> DraftInput
+entryOf date debit credit amount =
+    DraftInput {
+        diKind = Regular
+        , diDate = date
+        , diDescription = "取引"
+        , diLines = [line Debit debit, line Credit credit]
+        , diOrigin = Manual why
+        , diPostingKey = Nothing
+        , diReversal = Nothing
+        }
+    where
+        line side account = LineInput account Nothing side (pos amount) Nothing Nothing Nothing Nothing emptyLineTags
+
+
+-- | 下書きを作って確定する操作。
+posted :: EntryId -> DraftInput -> [BookCommand]
+posted i input = [WriteJournal (Journal.CreateDraft i input), WriteJournal (Journal.Post i [])]
+
+
+-- | 判断を確定し、仕訳の下書きを作る操作。
+confirming :: Decision.DecisionId -> EntryId -> BookCommand
+confirming decision entry =
+    WriteDecision
+        ( Decision.ConfirmDecision
+            decision
+            (Just (Decision.JournalTarget entry Regular "判断の仕訳" False Nothing [] Nothing))
+        )

@@ -1,6 +1,6 @@
 {- | 届いた記録を、それを書いた時点の状態に当てる（eyrie の設計書 3.6・8.4）。
 
-記録されたイベントから元の操作を組み立て直し、記録するときと同じ判断（"Domain.Book" の 'decide'）をやり直して、
+記録されたイベントから元の操作を組み立て直し、記録するときと同じ判断（"Domain.Book" の 'decideReceived'）をやり直して、
 同じイベントになることを求める。検証を二重に書かないので、記録できたものを断らず、記録できないものを受け入れない。
 並行した記録の扱いで、記録するときの判断と違えるところだけを、ここに書く。
 
@@ -11,22 +11,33 @@ module Domain.Book.Step
     , Judged (..)
     , nothingJudged
     , Refusal (..)
-    , isCovered
     , step
     )
 where
 
-import Control.Monad (foldM, unless)
+import Control.Monad (foldM, unless, when)
 import Data.Bifunctor (bimap, first)
-import Data.Maybe (isJust)
+import Data.Foldable (toList)
+import Data.List (tails)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (isJust, isNothing)
 
-import Domain.Book (BookCommand (..), BookError (..), decide)
+import Data.Set qualified as Set
+
+import Domain.Book (BookCommand (..), BookError (..), decideReceived)
+import Domain.Book.Effect (closingEvent)
 import Domain.Book.State
+import Domain.Book.Step.ClosingReview
+import Domain.Book.Step.EqualClearings
 import Domain.Book.Step.Writers
 import Domain.Event
+import Domain.Shared.Check (CheckResult)
 
 import Domain.Book.Account qualified as Account
 import Domain.Book.Settings qualified as Settings
+import Domain.Clearing qualified as Clearing
+import Domain.Closing qualified as Closing
+import Domain.Ledger.Journal qualified as Journal
 import Domain.Period.FiscalYear qualified as Period
 
 
@@ -34,12 +45,13 @@ import Domain.Period.FiscalYear qualified as Period
 data Judged c = Judged {
     judgedBook :: BookState
     , judgedWriters :: Writers c
+    , judgedClearings :: EqualClearings c
     }
     deriving stock (Eq, Show)
 
 
 nothingJudged :: Judged c
-nothingJudged = Judged emptyBookState noWriters
+nothingJudged = Judged emptyBookState noWriters noClearings
 
 
 data Refusal
@@ -48,26 +60,140 @@ data Refusal
       DecidedOtherwise DomainEvent [DomainEvent]
     | -- | 知らずに書いた、同じ範囲への違う書き換え
       OverwritesUnknown Cell
+    | -- | 締めた範囲に、締めた人が見ていない、承認の要る該当事項がある
+      MissedByClosing [CheckResult]
     | NotJudged DomainEvent
     deriving stock (Eq, Show)
 
 
 -- | 一つの記録のイベントを順に当てる。一つでも断れば、記録の全体を当てない。
 step :: Ord c => Standpoint c -> [DomainEvent] -> Judged c -> Either Refusal (Judged c)
-step at events judged = foldM (judge at) judged events
+step at events judged = judgeAll (map named events) judged
+    where
+        judgeAll [] state = Right state
+        judgeAll (event : following) state = do
+            (next, remaining) <- judge at event following state
+            judgeAll remaining next
+        named = \case
+            ClearingEvent clearing ->
+                ClearingEvent (Clearing.namingRepresentatives (bookClearing (judgedBook judged)) clearing)
+            event -> event
 
 
-judge :: Ord c => Standpoint c -> Judged c -> DomainEvent -> Either Refusal (Judged c)
-judge at judged@(Judged book writers) event = do
-    decideAgain <- maybe (Left (NotJudged event)) Right (redecided event)
-    case claim at event writers of
+-- | 先頭のイベントから始まる一つの操作を当て、残りのイベントを返す。
+judge
+    :: Ord c
+    => Standpoint c
+    -> DomainEvent
+    -> [DomainEvent]
+    -> Judged c
+    -> Either Refusal (Judged c, [DomainEvent])
+judge at event following judged = case event of
+    JournalEvent (Journal.EntriesDistinguished i others reason) -> do
+        next <-
+            foldM
+                (judgeDistinction at)
+                judged
+                [Journal.EntriesDistinguished i (other :| []) reason | other <- toList others]
+        pure (next, following)
+    _ -> case claim at following event (judgedWriters judged) of
         Clashes cell -> Left (OverwritesUnknown cell)
-        Repeats kept -> Right judged {judgedWriters = kept}
-        Writes _ | isAlreadyThere event book -> Right judged
-        Writes kept -> do
-            again <- first NotAllowed (decideAgain book)
-            unless (again == [event]) (Left (DecidedOtherwise event again))
-            Right (Judged (applyEvent book event) kept)
+        Repeats kept -> Right (judged {judgedWriters = kept}, following)
+        Writes _
+            | isAlreadyThere event book -> Right (judged, following)
+            | otherwise -> case event of
+                ClearingEvent (Clearing.ClearingRecorded c) -> (,following) <$> judgeClearing at c judged
+                _ -> do
+                    decideAgain <- maybe (Left (NotJudged event)) Right (redecided event following book)
+                    again <- first NotAllowed (decideAgain book)
+                    unless (again `isStartOf` recorded) (Left (DecidedOtherwise event again))
+                    checkOthers
+                    let
+                        (mine, remaining) = splitAt (length again) (zip recorded (drop 1 (tails recorded)))
+                    next <- foldM (reflect at) judged mine
+                    pure (next, map fst remaining)
+    where
+        book = judgedBook judged
+        recorded = event : following
+        checkOthers = case event of
+            ClearingEvent (Clearing.ClearingCancelled i _)
+                | Just c <- Clearing.findClearing i (bookClearing book) ->
+                    unless (isKnownThroughout at c (judgedClearings judged)) (Left (OverwritesUnknown (ClearingCell i)))
+            ClosingEvent closing | Just close <- closeIn closing -> case findUnseen book close of
+                [] -> Right ()
+                unseen -> Left (MissedByClosing unseen)
+            _ -> Right ()
+
+
+-- | やり直した判断のイベントが、記録の先頭に並んでいるか。何も決まらなければ、記録と違うとみなす。
+isStartOf :: [DomainEvent] -> [DomainEvent] -> Bool
+isStartOf again recorded = not (null again) && length matching == length again && and matching
+    where
+        matching = zipWith isSameEvent again recorded
+
+
+-- | 判断を終えたイベントを状態に反映し、書いた者を控える。
+reflect
+    :: Ord c => Standpoint c -> Judged c -> (DomainEvent, [DomainEvent]) -> Either Refusal (Judged c)
+reflect at judged (event, following) = case claim at following event (judgedWriters judged) of
+    Clashes cell -> Left (OverwritesUnknown cell)
+    Repeats kept -> Right judged {judgedWriters = kept}
+    Writes kept -> Right judged {judgedBook = applyEvent (judgedBook judged) event, judgedWriters = kept}
+
+
+judgeDistinction
+    :: Ord c => Standpoint c -> Judged c -> Journal.JournalEvent -> Either Refusal (Judged c)
+judgeDistinction at judged distinction = case claim at [] event (judgedWriters judged) of
+    Clashes cell -> Left (OverwritesUnknown cell)
+    Repeats kept -> Right judged {judgedWriters = kept}
+    Writes _ -> do
+        case distinction of
+            Journal.EntriesDistinguished a (b :| _) _
+                | problems@(_ : _) <- Journal.validateDistinction (bookLedger (judgedBook judged)) a b ->
+                    Left (NotAllowed (map BookJournalError problems))
+            _ -> Right ()
+        reflect at judged (event, [])
+    where
+        event = JournalEvent distinction
+
+
+{- | 並行して記録された同じ消込は、残高の上限を確かめる前に一つにまとめる。全額の消込を二台で記録しても、超過にしない。
+
+取り消した組には加えない。取り消した人はその記録を知らず、書いた人は取消を知らないので、人が選ぶ。
+-}
+judgeClearing
+    :: Ord c => Standpoint c -> Clearing.Clearing -> Judged c -> Either Refusal (Judged c)
+judgeClearing at c judged = case Set.lookupMin (membersAt place groups) of
+    Just (present, _) -> do
+        unless (isNothing (Clearing.findClearing i clearings)) duplicate
+        when
+            (maybe True Clearing.isCancelled (Clearing.findClearing present clearings))
+            (Left (OverwritesUnknown (ClearingCell present)))
+        validateReplaced
+        pure joined {judgedBook = uniteClearings present c book}
+    Nothing -> do
+        again <-
+            first
+                NotAllowed
+                (decideReceived (WriteClearing (Clearing.commandOf (Clearing.ClearingRecorded c))) book)
+        unless
+            (again == [ClearingEvent (Clearing.ClearingRecorded (Clearing.withoutReplaced c))])
+            (Left (DecidedOtherwise event again))
+        validateReplaced
+        pure joined {judgedBook = applyEvent book event}
+    where
+        i = Clearing.clearingId c
+        event = ClearingEvent (Clearing.ClearingRecorded c)
+        book = judgedBook judged
+        clearings = bookClearing book
+        groups = judgedClearings judged
+        place = placeOf at c groups
+        joined = judged {judgedClearings = join at c place groups}
+        duplicate = Left (NotAllowed [BookClearingError (Clearing.DuplicateClearingId i)])
+        -- 訂正の新しい消込は、元の消込の取消と同じ記録の中にある
+        validateReplaced = case Clearing.replaces c of
+            Just old | not (hasWritten at (ClearingCell old) (judgedWriters judged)) -> Left (DecidedOtherwise event [])
+            _ -> Right ()
 
 
 {- | 書いた者が知らなくても、同じ記録なら一つにまとめるもの。追記しかできず、書き換えの控えを持たない。
@@ -80,25 +206,66 @@ isAlreadyThere event book = case event of
     _ -> False
 
 
--- | 'step' が判断できる種類の記録か。
-isCovered :: DomainEvent -> Bool
-isCovered event = isJust (redecided event)
+closeIn :: Closing.ClosingEvent -> Maybe Closing.PeriodClose
+closeIn = \case
+    Closing.PeriodClosed close -> Just close
+    Closing.FiscalYearClosed close -> Just close
+    _ -> Nothing
 
 
--- | 記録したときの判断をやり直す。対応していない種類なら 'Nothing'。
-redecided :: DomainEvent -> Maybe (BookState -> Either [BookError] [DomainEvent])
-redecided = \case
-    BookEvent (Settings.BookCreated book) -> Just \state ->
+-- | 記録したときの判断をやり直す。まだ対応していない種類なら 'Nothing'。
+redecided
+    :: DomainEvent -> [DomainEvent] -> BookState -> Maybe (BookState -> Either [BookError] [DomainEvent])
+redecided event following book = case event of
+    BookEvent (Settings.BookCreated created) -> Just \state ->
         if isJust (bookIdentity state)
             then Left [BookAlreadyCreated]
             else
                 bimap
                     (map BookSettingError)
                     (pure . BookEvent)
-                    (Settings.createBook (Settings.bookId book) (Settings.bookContents book))
+                    (Settings.createBook (Settings.bookId created) (Settings.bookContents created))
     BookEvent (Settings.BookSettingChanged _ new reason) -> command (ChangeBookSetting new reason)
-    AccountEvent event -> command (WriteAccount (Account.commandOf event))
-    PeriodEvent event -> command (WritePeriod (Period.commandOf event))
+    AccountEvent account -> command (WriteAccount (Account.commandOf account))
+    PeriodEvent period -> command (WritePeriod (Period.commandOf period))
+    JournalEvent journal -> WriteJournal <$> journalCommand journal >>= command
+    ClearingEvent clearing -> command (WriteClearing (Clearing.commandOf clearing))
+    ClosingEvent closing -> case closing of
+        Closing.PeriodReopened i reason -> reopen i reason
+        Closing.FiscalYearReopened i reason -> reopen i reason
+        _ -> (\close state -> redecideClosing state close following) <$> closeIn closing
     _ -> Nothing
     where
-        command = Just . decide
+        command = Just . decideReceived
+        reopen i reason = Just \state ->
+            bimap (map BookClosingError) (map closingEvent) (Closing.reopenClose i reason (bookClosings state))
+        journalCommand = \case
+            -- 転記キーは、何の・いつの分かが決まる仕訳だけが持つ。手入力の仕訳がほかの仕訳の鍵をふさがないようにする
+            Journal.JournalDrafted entry -> case Journal.origin entry of
+                Journal.Manual _ -> Just (entered entry)
+                Journal.OpeningBalance _ -> Just (entered entry)
+                -- 訂正は、取消と正しい仕訳を一つの判断で決める。判断を比べるので、まだ対応していない
+                Journal.ReversalOf target reason
+                    | not isCorrection ->
+                        Just (Journal.Reverse target (Journal.entryId entry) (Journal.accountingDate entry) reason)
+                _ -> Nothing
+            Journal.JournalDraftEdited entry ->
+                (`Journal.editsBetween` entry) <$> Journal.findEntry (Journal.entryId entry) (bookLedger book)
+            Journal.JournalDraftDiscarded i -> Just (Journal.DiscardDraft i)
+            -- 判断から作った仕訳の確定は、方針の版を比べてから当てる。まだ対応していない
+            Journal.JournalPosted i -> case Journal.originDecisions . Journal.origin <$> Journal.findEntry i (bookLedger book) of
+                Just (_ : _) -> Nothing
+                _ -> Just (Journal.Post i [])
+            Journal.EntriesDistinguished {} -> Nothing
+        isCorrection =
+            not
+                ( null
+                    [ ()
+                    | JournalEvent (Journal.JournalDrafted e) <- following
+                    , Journal.CorrectionOf {} <- [Journal.origin e]
+                    ]
+                )
+        entered entry =
+            Journal.CreateDraft
+                (Journal.entryId entry)
+                (Journal.draftInputOf entry) {Journal.diPostingKey = Nothing}
