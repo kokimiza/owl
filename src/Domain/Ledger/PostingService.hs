@@ -5,6 +5,7 @@
 -}
 module Domain.Ledger.PostingService
     ( PostingContext (..)
+    , Occasion (..)
     , validatePosting
     , validatePostingLines
     , findUnassignedLines
@@ -14,6 +15,7 @@ module Domain.Ledger.PostingService
     )
 where
 
+import Data.Maybe (isJust)
 import Data.Time.Calendar (Day)
 
 import Data.Map.Strict qualified as Map
@@ -32,19 +34,42 @@ import Domain.Book.Account
     , subaccountStatus
     )
 import Domain.Ledger.JournalEntry
-import Domain.Management (ManagementState, TagProblem (..), isReversalWithdrawn, validateLineTags)
+import Domain.Management
+    ( ManagementState
+    , TagProblem (..)
+    , dimensionValues
+    , findDepartment
+    , findDimension
+    , isReversalWithdrawn
+    , validateLineTags
+    )
 import Domain.Management.Tags (Axis (..), AxisRequirement (..), hasAxisValue, tagCustom)
-import Domain.Master.Counterparty (CounterpartyState, findCounterpartyProblem)
-import Domain.Master.Office (OfficeState)
+import Domain.Master.Counterparty
+    ( CounterpartyProblem (..)
+    , CounterpartyState
+    , findCounterpartyProblem
+    )
+import Domain.Master.Office (OfficeState, findOffice)
 import Domain.Period.FiscalYear (PeriodLookupResult (..), PeriodStatus (..))
 import Domain.Shared.Id (Id, Kind (..))
+
+
+{- | 判断する場面。
+
+並行した記録は、書いた人が知らないうちに科目の設定やマスタが変わっていることがある。1 台でも記録の後なら変えられる
+設定は、受け取った記録を断る理由にしない。断ると、当てる順によって競合になる。
+-}
+data Occasion = Recording | Receiving
+    deriving stock (Eq, Show)
 
 
 -- | 転記の検証に必要な他コンテキストの読み取り専用の情報（設計書 4.3 規則3）。
 data PostingContext = PostingContext {
     chart :: ChartState
     , findPeriodOf :: Day -> PeriodLookupResult
-    , bookStart :: Maybe Day
+    , openingDays :: [Day]
+    -- ^ 期首残高を記録できる日（J11）
+    , occasion :: Occasion
     , findActiveClearingsOnEntry :: EntryId -> [Id 'KClearing]
     -- ^ 仕訳の明細に充当している有効な消込（J10）。Ledger は Clearing に依存しないため関数として受け取る
     , counterparties :: CounterpartyState
@@ -89,14 +114,15 @@ validateNoScheduledReversal ledger e =
 
 validatePosting :: PostingContext -> LedgerState -> JournalEntry -> [EntryId] -> [JournalError]
 validatePosting ctx ledger e acks =
-    validatePostingLines ctx e
-        <> reversalDateViolation
-        <> amendmentDateViolation
-        <> scheduledReversalViolation
-        <> periodViolation
-        <> openingViolation
-        <> keyViolation
-        <> duplicateViolation
+    filter (not . isTolerated ctx) $
+        validatePostingLines ctx e
+            <> reversalDateViolation
+            <> amendmentDateViolation
+            <> scheduledReversalViolation
+            <> periodViolation
+            <> openingViolation
+            <> keyViolation
+            <> duplicateViolation
     where
         others = [x | x <- findActiveEntries ledger, entryId x /= entryId e]
 
@@ -137,7 +163,7 @@ validatePosting ctx ledger e acks =
         openingViolation
             | entryKind e /= Opening = []
             | otherwise =
-                [OpeningNotOnFirstDay (accountingDate e) | Just (accountingDate e) /= bookStart ctx]
+                [OpeningNotOnFirstDay (accountingDate e) | accountingDate e `notElem` openingDays ctx]
                     <> take 1 [OpeningExists (entryId x) | x <- others, entryKind x == Opening]
 
         keyViolation = case postingKey e of
@@ -151,6 +177,25 @@ validatePosting ctx ledger e acks =
                 in
                     [PossibleDuplicate dups | not (null dups)]
             _ -> []
+
+
+{- | 受け取った記録では断らない違反（eyrie の設計書 8.4）。必須化・使用の停止・閉鎖は過去の転記にさかのぼらず、
+二重の記帳の疑いは統合した後に示す。登録のない参照は、並行しても生じないので断る。
+-}
+isTolerated :: PostingContext -> JournalError -> Bool
+isTolerated ctx problem =
+    occasion ctx == Receiving && case problem of
+        PossibleDuplicate _ -> True
+        RequiredSubaccountMissing _ _ -> True
+        RequiredAxisMissing _ _ -> True
+        AxisNotUsedOnLine _ _ -> True
+        InactiveSubaccountOnLine _ _ -> True
+        CounterpartyUnavailableOnLine _ _ InactiveCounterparty -> True
+        OfficeUnavailableOnLine _ office -> isJust (findOffice office (offices ctx))
+        DepartmentUnavailableOnLine _ department -> isJust (findDepartment department (management ctx))
+        DimensionValueUnavailable _ dimension value ->
+            maybe False (Map.member value . dimensionValues) (findDimension dimension (management ctx))
+        _ -> False
 
 
 {- | 明細の科目と補助科目（J4, A3, A9, J13）。

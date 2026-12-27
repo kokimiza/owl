@@ -46,6 +46,7 @@ import Domain.Ledger.Journal
     , JournalError
     , JournalEvent
     , LedgerState
+    , Occasion
     , PostingContext (..)
     , findEntry
     , lineIds
@@ -66,7 +67,8 @@ import Domain.Ledger.Journal qualified as J
 data CorrectionContext = CorrectionContext {
     correctionChart :: ChartState
     , correctionPeriodOf :: Day -> PeriodLookupResult
-    , correctionBookStart :: Maybe Day
+    , correctionOpeningDays :: [Day]
+    , correctionOccasion :: Occasion
     , correctionCounterparties :: CounterpartyState
     , correctionManagement :: ManagementState
     , correctionOffices :: OfficeState
@@ -154,7 +156,8 @@ postingContextFor ctx ledger clearings =
     PostingContext {
         chart = correctionChart ctx
         , findPeriodOf = correctionPeriodOf ctx
-        , bookStart = correctionBookStart ctx
+        , openingDays = correctionOpeningDays ctx
+        , occasion = correctionOccasion ctx
         , findActiveClearingsOnEntry = map clearingId . findActiveClearingsForEntry ledger clearings
         , counterparties = correctionCounterparties ctx
         , management = correctionManagement ctx

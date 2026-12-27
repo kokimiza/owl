@@ -3,6 +3,7 @@
 -}
 module Support.ClearingFixtures where
 
+import Data.Foldable (toList)
 import Data.Time.Calendar (Day)
 
 import Data.Set qualified as Set
@@ -204,7 +205,8 @@ correctionCtxClosing closed =
     CorrectionContext {
         correctionChart = clearingChart
         , correctionPeriodOf = \d -> P.findPeriod (Set.fromList closed) d fy2027
-        , correctionBookStart = P.findFirstDay fy2027
+        , correctionOpeningDays = toList (P.findFirstDay fy2027)
+        , correctionOccasion = Recording
         , correctionCounterparties = emptyCounterparties
         , correctionManagement = emptyManagement
         , correctionOffices = emptyOffices

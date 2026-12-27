@@ -1,6 +1,7 @@
 -- | 仕訳集約のテスト用の文脈と操作。
 module Support.LedgerFixtures where
 
+import Data.Foldable (toList)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
@@ -44,7 +45,8 @@ ctxClosing c closed =
     PostingContext {
         chart = c
         , findPeriodOf = \d -> P.findPeriod (Set.fromList closed) d fy2027
-        , bookStart = P.findFirstDay fy2027
+        , openingDays = toList (P.findFirstDay fy2027)
+        , occasion = Recording
         , findActiveClearingsOnEntry = const []
         , counterparties = emptyCounterparties
         , management = emptyManagement

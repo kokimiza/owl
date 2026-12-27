@@ -19,10 +19,12 @@ module Domain.Book
     , linearize
     , excludedTxs
     , decide
+    , decideReceived
     )
 where
 
 import Data.Bifunctor (bimap, first)
+import Data.Foldable (toList)
 import Data.Maybe (isJust)
 
 import Domain.Book.Command
@@ -80,7 +82,16 @@ import Domain.Taxpayer qualified as Taxpayer
 
 
 decide :: BookCommand -> BookState -> Either [BookError] [DomainEvent]
-decide command state = case command of
+decide = decideOn Journal.Recording
+
+
+-- | 受け取った記録の判断。並行した設定の変更を、断る理由にしない（"Domain.Ledger.PostingService"）。
+decideReceived :: BookCommand -> BookState -> Either [BookError] [DomainEvent]
+decideReceived = decideOn Journal.Receiving
+
+
+decideOn :: Journal.Occasion -> BookCommand -> BookState -> Either [BookError] [DomainEvent]
+decideOn occasion command state = case command of
     CreateBook i settings officeId office yearStart yearEnd ids org founder
         | isJust (bookIdentity state) -> Left [BookAlreadyCreated]
         | otherwise ->
@@ -88,7 +99,7 @@ decide command state = case command of
     _ -> case bookIdentity state of
         Nothing -> Left [BookNotCreated]
         Just book -> do
-            decided <- decideInBook book command state
+            decided <- decideInBook occasion book command state
             validatePlannedResources state decided
             pure (decided <> withdrawnPlans decided)
     where
@@ -103,8 +114,9 @@ decide command state = case command of
                 )
 
 
-decideInBook :: Book -> BookCommand -> BookState -> Either [BookError] [DomainEvent]
-decideInBook book command state = case command of
+decideInBook
+    :: Journal.Occasion -> Book -> BookCommand -> BookState -> Either [BookError] [DomainEvent]
+decideInBook occasion book command state = case command of
     CreateBook {} -> Left [BookAlreadyCreated]
     WriteMembership membershipContext membership ->
         events BookMembershipError MembershipEvent $
@@ -298,7 +310,11 @@ decideInBook book command state = case command of
             Correction.CorrectionContext
                 chart
                 (findBookPeriod state)
-                (Period.findFirstDay (bookYears state))
+                ( case occasion of
+                    Journal.Recording -> toList (Period.findFirstDay (bookYears state))
+                    Journal.Receiving -> map Period.yearStart (Period.fiscalYears (bookYears state))
+                )
+                occasion
                 (bookCounterparties state)
                 (bookManagement state)
                 (bookOffices state)
