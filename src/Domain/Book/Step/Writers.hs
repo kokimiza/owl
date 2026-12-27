@@ -45,6 +45,8 @@ import Domain.Preservation
     , obligationId
     )
 import Domain.Reconciliation (ReconciliationEvent (..), isSamePair, unitePairs)
+import Domain.Redaction (RedactionEvent (..))
+import Domain.Storage (LocationId, StorageEvent (..), Verification (..))
 import Domain.Tax (TaxEvent (..))
 import Domain.Tax.Registration (RegistrationCheck (..))
 import Domain.Taxpayer (PeriodProfile (..), TaxPeriodId, TaxpayerEvent (..))
@@ -196,10 +198,7 @@ knewOf :: Eq c => Standpoint c -> Writers c -> Milestone -> Bool
 knewOf at kept milestone = maybe True (any (isKnown at)) (Map.lookup milestone (milestones kept))
 
 
-{- | 後の記録の判断が見る記録のまとまり。エージェントのほかは、保存の評価が見る。
-
-原本の所在の記録を判断できるようにするときは、ここに加える。加えないと、並行して変わった評価を断る。
--}
+-- | 後の記録の判断が見る記録のまとまり。
 data Premise
     = OfEvidence EvidenceId
     | OfObligation ObligationId
@@ -209,6 +208,12 @@ data Premise
     | -- | エージェントの停止と失効
       OfAgentStop AgentId
     | OfAgentRevocation AgentId
+    | -- | 所在の登録・照合・観測・削除
+      OfLocation LocationId
+    | -- | 所在を外したこと
+      OfLocationRemoval LocationId
+    | -- | 原本の抹消の宣言
+      OfRedaction EvidenceId
     deriving stock (Eq, Ord, Show)
 
 
@@ -229,6 +234,13 @@ premisesIn = \case
         TaxpayerRegistered _ _ -> []
         ConsumptionTaxMethodSelected _ -> []
     TaxEvent (RegistrationChecked c) -> [OfRegistration (checkCounterparty c)]
+    StorageEvent event -> case event of
+        StorageRegistered _ _ -> []
+        LocationRegistered i _ _ -> [OfLocation i]
+        EvidenceVerified v -> [OfLocation (verifiedLocation v)]
+        AvailabilityObserved i _ _ -> [OfLocation i]
+        LocationRemoved i _ _ -> [OfLocation i, OfLocationRemoval i]
+    RedactionEvent (OriginalRedacted e _ _ _ _) -> [OfRedaction e]
     AgentEvent (AgentSuspendedEvent i _) -> [OfAgentStop i]
     AgentEvent (AgentRevokedEvent i _) -> [OfAgentStop i, OfAgentRevocation i]
     _ -> []

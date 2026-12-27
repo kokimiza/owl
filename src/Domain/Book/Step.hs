@@ -37,6 +37,7 @@ import Domain.Book.Step.Judgement
 import Domain.Book.Step.Management
 import Domain.Book.Step.Preservation
 import Domain.Book.Step.Statement
+import Domain.Book.Step.Storage
 import Domain.Book.Step.Tax
 import Domain.Book.Step.Writers
 import Domain.Event
@@ -58,7 +59,9 @@ import Domain.Master.Office qualified as Office
 import Domain.Period.FiscalYear qualified as Period
 import Domain.ProductionProject qualified as ProductionProject
 import Domain.Reconciliation qualified as Reconciliation
+import Domain.Redaction qualified as Redaction
 import Domain.Royalty qualified as Royalty
+import Domain.Storage qualified as Storage
 import Domain.TaxReturn qualified as TaxReturn
 
 
@@ -248,12 +251,15 @@ judgeClearing at c judged = case Set.lookupMin (membersAt place groups) of
 {- | 書いた者が知らなくても、同じ記録なら一つにまとめるもの。追記しかできず、書き換えの控えを持たない。
 
 年度は、手で追加した端末と、締めで自動で作った端末が、並行して同じものを作る。法令の規則は、それぞれの端末が同じ版を採用する。
+保存先は、同じものを使う端末がそれぞれ登録する。
 -}
 isAlreadyThere :: DomainEvent -> BookState -> Bool
 isAlreadyThere event book = case event of
     PeriodEvent (Period.FiscalYearAdded year) -> year `elem` Period.fiscalYears (bookYears book)
     LegalRuleEvent (LegalRule.RuleSetAdopted set) ->
         LegalRule.findRuleSet (LegalRule.ruleSetVersion set) (bookLegalRules book) == Just set
+    StorageEvent (Storage.StorageRegistered i input) ->
+        (Storage.storageInput <$> Storage.findStorage i (bookStorage book)) == Just input
     _ -> False
 
 
@@ -312,6 +318,9 @@ redecided known event following book = case event of
     RoyaltyEvent royalty -> command (WriteRoyalty (Royalty.commandOf royalty))
     LifecycleEvent lifecycle -> command (WriteLifecycle (Lifecycle.commandOf lifecycle))
     AgentEvent agent -> Just (redecideAgent (knewAny known) agent)
+    StorageEvent storage -> Just (redecideStorage (knewAny known) storage)
+    RedactionEvent (Redaction.OriginalRedacted evidence _ reason today _) ->
+        Just (redecideOriginalRedaction (knewAny known) evidence reason today)
     _ -> Nothing
     where
         command = Just . decideReceived

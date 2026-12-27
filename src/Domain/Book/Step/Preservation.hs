@@ -18,7 +18,7 @@ import Domain.LegalRule (LegalRuleRef (..), findAdoptedRule, ruleRef)
 import Domain.Preservation
 import Domain.Shared.DateRange (containsDay)
 import Domain.Shared.Reason (Reason)
-import Domain.Storage (VerificationResult (Passed))
+import Domain.Storage (VerificationResult (Passed), findLocationsOf, locationId)
 import Domain.Taxpayer
     ( PeriodProfile (..)
     , ProfileRecord (..)
@@ -94,7 +94,9 @@ requestOf c = case classificationBasis c of
 premisesFor :: Evidence.EvidenceId -> BookState -> [Premise]
 premisesFor e state =
     OfEvidence e
-        : map (OfObligation . obligationId) (findObligationsOf e (bookPreservation state))
+        : OfRedaction e
+        : map (OfLocation . locationId) (findLocationsOf e (bookStorage state))
+            <> map (OfObligation . obligationId) (findObligationsOf e (bookPreservation state))
             <> [ OfPeriod period
                | Just facts <- [evidenceFacts context e]
                , taxpayer <- toList (findTaxpayer (bookTaxpayer state))

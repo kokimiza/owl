@@ -159,6 +159,7 @@ library
         Domain.Book.Step
         Domain.Book.Step.Writers
         Domain.Book.Step.Statement
+        Domain.Book.Step.Storage
         Domain.Book.Step.Tax
         Domain.Book.Context.Ingestion
         Domain.Ingestion.Overlap
@@ -1907,6 +1908,7 @@ test-suite owl-test
         Domain.Book.Step.LifecycleSpec
         Domain.Book.Step.PreservationSpec
         Domain.Book.Step.StatementSpec
+        Domain.Book.Step.StorageSpec
         Domain.Book.Step.TaxSpec
         Domain.Book.Step.ReconciliationSpec
         Domain.Ingestion.OverlapSpec

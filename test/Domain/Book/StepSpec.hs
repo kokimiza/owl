@@ -19,6 +19,7 @@ import Domain.Book.Step
 import Domain.Book.Step.Writers
 import Domain.Event
 import Domain.Management.Tags (Axis (..), AxisRequirement (..))
+import Domain.Redaction (RedactionEvent (..))
 import Support.AppFixtures (bookCreated)
 import Support.Fixtures
 import Support.History
@@ -202,9 +203,9 @@ spec = describe "step" $ do
     it "refuses a kind it cannot judge yet, instead of taking it unchecked" $ do
         recorded <- historyTxs <$> richHistory
         let
-            storages = [event | (_, events) <- recorded, event@(StorageEvent _) <- toList events]
-        for_ storages \event -> fmap judgedBook (put base (1, [], [event])) `shouldBe` Left (NotJudged event)
-        null storages `shouldBe` False
+            reports = [event | (_, events) <- recorded, event@(ReportEvent _) <- toList events]
+        for_ reports \event -> fmap judgedBook (put base (1, [], [event])) `shouldBe` Left (NotJudged event)
+        null reports `shouldBe` False
     where
         isCovered = \case
             ClearingEvent _ -> True
@@ -226,6 +227,8 @@ spec = describe "step" $ do
             RoyaltyEvent _ -> True
             LifecycleEvent _ -> True
             AgentEvent _ -> True
+            StorageEvent _ -> True
+            RedactionEvent (OriginalRedacted {}) -> True
             TaxEvent _ -> True
             LegalRuleEvent _ -> True
             TaxReturnEvent _ -> True
