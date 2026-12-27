@@ -17,7 +17,7 @@ where
 
 import Control.Monad (foldM, unless, when)
 import Data.Bifunctor (bimap, first)
-import Data.Foldable (toList)
+import Data.Foldable (toList, traverse_)
 import Data.List (tails)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (isJust, isNothing)
@@ -29,6 +29,7 @@ import Domain.Book.Effect (closingEvent)
 import Domain.Book.State
 import Domain.Book.Step.Asset
 import Domain.Book.Step.ClosingReview
+import Domain.Book.Step.Contract
 import Domain.Book.Step.Entry
 import Domain.Book.Step.EqualClearings
 import Domain.Book.Step.Judgement
@@ -43,9 +44,11 @@ import Domain.Book.Account qualified as Account
 import Domain.Book.Settings qualified as Settings
 import Domain.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
+import Domain.Contract qualified as Contract
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
 import Domain.Ledger.Journal qualified as Journal
+import Domain.LegalRule qualified as LegalRule
 import Domain.Master.Counterparty qualified as Counterparty
 import Domain.Master.JournalTemplate qualified as JournalTemplate
 import Domain.Master.Office qualified as Office
@@ -123,6 +126,7 @@ judge at event following judged = case event of
                     checkOthers
                     let
                         (mine, remaining) = splitAt (length again) (zip recorded (drop 1 (tails recorded)))
+                    traverse_ (checkSettled . fst) mine
                     next <- foldM (reflect at) judged mine
                     pure (next, map fst remaining)
     where
@@ -142,6 +146,10 @@ judge at event following judged = case event of
                 []
                 Reconciliation.reconciliationPairs
                 (Reconciliation.findReconciliation i (bookReconciliation book))
+        checkSettled = \case
+            ContractEvent (Contract.SettlementAssigned i settlement) ->
+                traverse_ (Left . OverwritesUnknown) (findExceeding (knewCell known) i settlement book)
+            _ -> Right ()
         checkOthers = case event of
             ClearingEvent (Clearing.ClearingCancelled i _)
                 | Just c <- Clearing.findClearing i (bookClearing book) ->
@@ -226,11 +234,13 @@ judgeClearing at c judged = case Set.lookupMin (membersAt place groups) of
 
 {- | 書いた者が知らなくても、同じ記録なら一つにまとめるもの。追記しかできず、書き換えの控えを持たない。
 
-年度は、手で追加した端末と、締めで自動で作った端末が、並行して同じものを作る。
+年度は、手で追加した端末と、締めで自動で作った端末が、並行して同じものを作る。法令の規則は、それぞれの端末が同じ版を採用する。
 -}
 isAlreadyThere :: DomainEvent -> BookState -> Bool
 isAlreadyThere event book = case event of
     PeriodEvent (Period.FiscalYearAdded year) -> year `elem` Period.fiscalYears (bookYears book)
+    LegalRuleEvent (LegalRule.RuleSetAdopted set) ->
+        LegalRule.findRuleSet (LegalRule.ruleSetVersion set) (bookLegalRules book) == Just set
     _ -> False
 
 
@@ -279,6 +289,8 @@ redecided known event following book = case event of
     OfficeEvent office -> command (WriteOffice (Office.commandOf office))
     JournalTemplateEvent template -> command (WriteJournalTemplate (JournalTemplate.commandOf template))
     ManagementEvent management -> Just (redecideManagement (knewCell known) management)
+    ContractEvent contract -> Just (redecideContract (knewCell known) contract)
+    LegalRuleEvent adoption -> command (WriteLegalRules (LegalRule.commandOf adoption))
     _ -> Nothing
     where
         command = Just . decideReceived

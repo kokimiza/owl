@@ -14,6 +14,8 @@ import Domain.Asset (ResourceId)
 import Domain.Book.Account (AccountId, SubaccountId)
 import Domain.Clearing (ClearingId)
 import Domain.Closing (CloseId)
+import Domain.Contract (ContractId)
+import Domain.Contract.Schedule (LineKey)
 import Domain.Decision (DecisionId)
 import Domain.Evidence (EvidenceId, LinkId)
 import Domain.Fact (FactId)
@@ -121,4 +123,18 @@ data Cell
       BudgetCell BudgetId
     | -- | 配賦の規則の、適用開始日ごとの版
       AllocationCell AllocationId Day
+    | -- | 契約の内容
+      ContractCell ContractId
+    | -- | 契約の解約
+      ContractEndCell ContractId
+    | -- | 契約と証憑の紐付けと、その解除
+      ContractEvidenceCell ContractId EvidenceId
+    | {- | 返済の条件・その変更・相手方の予定表。変更は記録した順の番号で指され、予定表は前後の変更で効き方が変わるので、
+      まとめて一つの範囲にする
+      -}
+      ContractTermsCell ContractId
+    | -- | 予定の回と仕訳の対応付けと、その解除
+      SettlementCell ContractId LineKey EntryId
+    | -- | 期間配分。番号ごとの内容・途中終了・取消
+      ApportionmentCell ContractId Int
     deriving stock (Data, Eq, Generic, Ord, Show)

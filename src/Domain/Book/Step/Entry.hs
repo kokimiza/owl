@@ -8,6 +8,7 @@ where
 import Domain.Book (BookCommand (..), BookError, decideReceived)
 import Domain.Book.State
 import Domain.Book.Step.Cell
+import Domain.Book.Step.Contract
 import Domain.Book.Step.Management
 import Domain.Event
 import Domain.Ledger.Journal
@@ -30,6 +31,7 @@ redecideEntry knew event following ledger = case event of
         OpeningBalance _ -> write (entered entry)
         FromRecurrence occurrence -> Just (redecideRecurrence knew entry occurrence)
         ScheduledReversalOf original -> Just (redecideScheduledReversal knew entry original)
+        FromSchedule i item -> Just (redecideScheduled knew entry i item following)
         -- 訂正の取消は、判断の確定と一緒に決める。ここに残るのは、判断のない訂正だけ
         ReversalOf target reason
             | not isCorrection -> write (Reverse target (entryId entry) (accountingDate entry) reason)

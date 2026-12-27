@@ -9,6 +9,8 @@ import Domain.Book.Account (AccountEvent (..))
 import Domain.Book.Settings (BookEvent (..), BookSetting (..))
 import Domain.Book.Step.Cell
 import Domain.Closing (ClosingEvent (..))
+import Domain.Contract (ContractEvent (..))
+import Domain.Contract.Settlement (Settlement (..))
 import Domain.Decision (DecisionEvent (..))
 import Domain.Event (DomainEvent (..))
 import Domain.Evidence (EvidenceEvent (..), evidenceId)
@@ -151,6 +153,22 @@ cellOf = \case
         AssetValuationEstablished _ -> Nothing
         AssetEstimateRevised _ _ -> Nothing
         AssetDisposed _ _ -> Nothing
+    ContractEvent event -> case event of
+        ContractRegistered _ _ -> Nothing
+        ContractChanged i _ _ -> Just (ContractCell i)
+        ContractTerminated i _ _ -> Just (ContractEndCell i)
+        ContractEvidenceLinked i evidence _ -> Just (ContractEvidenceCell i evidence)
+        ContractEvidenceUnlinked i evidence _ -> Just (ContractEvidenceCell i evidence)
+        ContractTermsAgreed i _ -> Just (ContractTermsCell i)
+        ContractTermsAmended i _ _ _ -> Just (ContractTermsCell i)
+        PrepaymentAgreed i _ _ _ -> Just (ContractTermsCell i)
+        CounterpartyScheduleStated i _ _ -> Just (ContractTermsCell i)
+        CounterpartyScheduleWithdrawn i _ _ -> Just (ContractTermsCell i)
+        SettlementAssigned i s -> Just (SettlementCell i (settledLine s) (settledBy s))
+        SettlementWithdrawn i key entry _ -> Just (SettlementCell i key entry)
+        AmountApportioned i n _ -> Just (ApportionmentCell i n)
+        ApportionmentEnded i n _ _ _ -> Just (ApportionmentCell i n)
+        ApportionmentCancelled i n _ -> Just (ApportionmentCell i n)
     _ -> Nothing
 
 

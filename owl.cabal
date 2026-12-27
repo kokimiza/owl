@@ -166,6 +166,7 @@ library
         Domain.Book.Step.CellOf
         Domain.Book.Step.ClosingReview
         Domain.Book.Step.Entry
+        Domain.Book.Step.Contract
         Domain.Book.Step.EqualClearings
         Domain.Book.Step.Judgement
         Domain.Book.Step.Management
@@ -1892,6 +1893,7 @@ test-suite owl-test
         Domain.Book.Step.AssetSpec
         Domain.Book.Step.ClearingSpec
         Domain.Book.Step.ClosingSpec
+        Domain.Book.Step.ContractSpec
         Domain.Book.Step.EvidenceSpec
         Domain.Book.Step.FactSpec
         Domain.Book.Step.JournalSpec
