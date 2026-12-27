@@ -52,6 +52,7 @@ module Domain.Book.Account
     , AccountEvent (..)
     , AccountError (..)
     , decide
+    , commandOf
     , applyEvent
     )
 where
@@ -106,3 +107,31 @@ decide usage command chart = case command of
         onSubaccount i s k =
             onAccount i \a -> maybe (failure [SubaccountNotFound i s]) (k a) (Map.lookup s (subaccountsOf a))
         withAccount i k = maybe (failure [AccountNotFound i]) k (findAccount i chart)
+
+
+-- | イベントを記録した操作。記録を受け取ったときに、同じ判断をやり直すために使う。
+commandOf :: AccountEvent -> AccountCommand
+commandOf = \case
+    AccountAdded a ->
+        AddAccount
+            (accountId a)
+            NewAccount {
+                naCode = code a
+                , naName = name a
+                , naParent = parent a
+                , naAccountType = maybe (Just (accountType a)) (const Nothing) (parent a)
+                , naPostable = postable a
+                , naContra = contra a
+                , naOpenItem = openItem a
+                , naReconcilable = reconcilable a
+                }
+    AccountRenamed i c n r -> RenameAccount i c n r
+    AccountMoved i p r -> MoveAccount i p r
+    AccountDeactivated i r -> DeactivateAccount i r
+    AccountReactivated i r -> ReactivateAccount i r
+    SubaccountAdded i s -> AddSubaccount i (subaccountId s) (subaccountCode s) (subaccountName s)
+    SubaccountChanged i s c n r -> ChangeSubaccount i s c n r
+    SubaccountDeactivated i s r -> DeactivateSubaccount i s r
+    SubaccountReactivated i s r -> ReactivateSubaccount i s r
+    SubaccountRequirementChanged i requirement r -> SetSubaccountRequirement i requirement r
+    AxisRequirementSet i axis requirement r -> SetAxisRequirement i axis requirement r

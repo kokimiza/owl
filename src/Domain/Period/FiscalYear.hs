@@ -20,6 +20,7 @@ module Domain.Period.FiscalYear
     , PeriodStatus (..)
     , PeriodLookupResult (..)
     , decide
+    , commandOf
     , applyEvent
     , findPeriod
     , findNamedRange
@@ -151,6 +152,11 @@ build s e =
         month d = let (_, m, _) = toGregorian d in m
         yyyy d = let (y, _, _) = toGregorian d in T.show y
         mm d = T.justifyRight 2 '0' (T.show (month d))
+
+
+-- | イベントを記録した操作。記録を受け取ったときに、同じ判断をやり直すために使う。
+commandOf :: PeriodEvent -> PeriodCommand
+commandOf (FiscalYearAdded y) = AddFiscalYear (yearStart y) (yearEnd y)
 
 
 applyEvent :: FiscalYearState -> PeriodEvent -> FiscalYearState
