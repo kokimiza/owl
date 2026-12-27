@@ -25,6 +25,8 @@ module Domain.Book.Context
     , deadlineContext
     , receivedDeadlineContext
     , contractContext
+    , isContractInBook
+    , isRegisteredActor
     , managementContext
     )
 where

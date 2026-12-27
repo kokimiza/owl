@@ -1,7 +1,9 @@
--- | 契約と管理会計の判断に渡す、契約の外の事実と、判断規則の提案（設計書 6.24・6.26・6.7.5）。
+-- | 契約・管理会計・利用者を参照する判断に渡す、その外の事実と、判断規則の提案（設計書 6.24・6.26・6.7.5）。
 module Domain.Book.Context.Agreement
     ( ruleProposalFor
     , contractContext
+    , isContractInBook
+    , isRegisteredActor
     , managementContext
     )
 where
@@ -12,6 +14,7 @@ import Domain.Book.Context.Period
 import Domain.Book.State
 import Domain.Shared.Occasion (Occasion)
 
+import Domain.Actor.Registry qualified as ActorRegistry
 import Domain.Book.Account qualified as Account
 import Domain.Contract qualified as Contract
 import Domain.Contract.SettlementService qualified as SettlementService
@@ -38,6 +41,15 @@ ruleProposalFor state factId sourceAccount =
                 case Policy.applicablePolicy (Fact.occurredOn (Fact.dates content)) (bookPolicies state) of
                     Nothing -> Policy.NoRuleMatched
                     Just version -> Policy.applyRules version (Policy.RuleInput content sourceAccount)
+
+
+isContractInBook :: BookState -> Contract.ContractId -> Bool
+isContractInBook state i = isJust (Contract.findContract i (bookContracts state))
+
+
+-- | 登録した利用者か。停止した利用者も含む。
+isRegisteredActor :: BookState -> ActorRegistry.ActorId -> Bool
+isRegisteredActor state i = isJust (ActorRegistry.findActor i =<< bookActors state)
 
 
 -- | 契約の判断に必要な、契約の外の事実。

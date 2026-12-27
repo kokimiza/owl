@@ -2,6 +2,7 @@ module Domain.RoyaltySpec (spec) where
 
 import Test.Hspec hiding (after)
 
+import Domain.Contract (ContractId)
 import Domain.Royalty
 import Support.Fixtures
 
@@ -33,15 +34,20 @@ report =
         }
 
 
+-- | 帳簿にある契約は一つだけ。
+isKnown :: ContractId -> Bool
+isKnown = (== mkId 10)
+
+
 stateFrom :: [RoyaltyCommand] -> Either [RoyaltyError] RoyaltyState
 stateFrom = go emptyRoyalties
     where
         go state [] = Right state
-        go state (c : cs) = decide c state >>= \events -> go (foldl' applyEvent state events) cs
+        go state (c : cs) = decide isKnown c state >>= \events -> go (foldl' applyEvent state events) cs
 
 
 after :: [RoyaltyCommand] -> RoyaltyCommand -> Either [RoyaltyError] [RoyaltyEvent]
-after setup command = stateFrom setup >>= decide command
+after setup command = stateFrom setup >>= decide isKnown command
 
 
 spec :: Spec
@@ -85,18 +91,21 @@ spec = describe "Domain.Royalty（6.28）" $ do
 
     it "制約後の金額が見積額を超える場合は拒否する" $
         decide
+            isKnown
             (RecordRoyaltyEstimate (mkId 1) estimate {estimateConstrainedAmount = Just (yen 100001)})
             emptyRoyalties
             `shouldRejectWith` ConstrainedAmountExceedsEstimate (mkId 1)
 
     it "制約には根拠が必須" $
         decide
+            isKnown
             (RecordRoyaltyEstimate (mkId 1) estimate {estimateConstraintReason = Just " "})
             emptyRoyalties
             `shouldRejectWith` ConstraintReasonRequired (mkId 1)
 
     it "負の見積額・報告額は拒否する" $ do
         decide
+            isKnown
             ( RecordRoyaltyEstimate
                 (mkId 1)
                 estimate {
@@ -108,19 +117,28 @@ spec = describe "Domain.Royalty（6.28）" $ do
             emptyRoyalties
             `shouldRejectWith` InvalidRoyaltyAmount (mkId 1)
         decide
+            isKnown
             (RecordRoyaltyReport (mkId 2) report {reportAmount = yen (-1)})
             emptyRoyalties
             `shouldRejectWith` InvalidReportAmount (mkId 2)
 
     it "期間の逆転と根拠の欠落は拒否する" $ do
         decide
+            isKnown
             (RecordRoyaltyEstimate (mkId 1) estimate {estimatePeriodEnd = day 2027 3 31})
             emptyRoyalties
             `shouldRejectWith` RoyaltyPeriodOutOfOrder (mkId 1)
         decide
+            isKnown
             (RecordRoyaltyEstimate (mkId 1) estimate {estimateBasis = ""})
             emptyRoyalties
             `shouldRejectWith` BlankEstimateBasis (mkId 1)
+
+    it "帳簿にない契約への見積りと報告は拒否する" $ do
+        after [] (RecordRoyaltyEstimate (mkId 1) estimate {estimateContract = mkId 11})
+            `shouldRejectWith` RoyaltyContractNotFound (mkId 11)
+        after [] (RecordRoyaltyReport (mkId 2) report {reportContract = mkId 11})
+            `shouldRejectWith` RoyaltyContractNotFound (mkId 11)
 
     it "同じIDの二重記録は拒否する" $
         after

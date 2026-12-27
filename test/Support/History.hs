@@ -59,7 +59,7 @@ richHistory = recording \r -> do
     judgementSteps r
     (paid, reissued) <- evidenceSteps r supplier lease loan
     closingSteps r paid
-    complianceSteps r supplier reissued
+    complianceSteps r supplier lease reissued
     managementSteps r
     membershipSteps r
 

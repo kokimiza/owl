@@ -233,7 +233,10 @@ decideInBook occasion book command state = case command of
             Management.decide (managementContext occasion state) managementCommand (bookManagement state)
     WriteAgent agentCommand ->
         events BookAgentError AgentEvent $
-            AgentActor.decide agentCommand (bookAgents state)
+            AgentActor.decide
+                (AgentActor.recordingContext (isRegisteredActor state))
+                agentCommand
+                (bookAgents state)
     WriteTaxReturn taxReturnCommand ->
         events BookTaxReturnError TaxReturnEvent $
             TaxReturn.decide taxReturnCommand (bookTaxReturns state)
@@ -242,7 +245,10 @@ decideInBook occasion book command state = case command of
             ProductionProject.decide projectCommand (bookProductionProjects state)
     WriteRoyalty royaltyCommand ->
         events BookRoyaltyError RoyaltyEvent $
-            Royalty.decide royaltyCommand (bookRoyalties state)
+            Royalty.decide
+                (isContractInBook state)
+                royaltyCommand
+                (bookRoyalties state)
     WriteLabel labelCommand ->
         events BookLabelError LabelEvent $
             Label.decide (`State.hasTransaction` state) labelCommand (bookLabels state)

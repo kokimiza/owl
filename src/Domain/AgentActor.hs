@@ -32,6 +32,9 @@ module Domain.AgentActor
     , findAllDrafts
     , AgentCommand (..)
     , AgentEvent (..)
+    , commandOf
+    , AgentContext (..)
+    , recordingContext
     , AgentError (..)
     , decide
     , applyEvent
@@ -178,8 +181,35 @@ data AgentEvent
     deriving stock (Data, Eq, Generic, Show)
 
 
+-- | そのイベントを生む操作。
+commandOf :: AgentEvent -> AgentCommand
+commandOf = \case
+    AgentRegistered i input -> RegisterAgent i input
+    AgentSuspendedEvent i reason -> SuspendAgent i reason
+    AgentRevokedEvent i reason -> RevokeAgent i reason
+    AgentDrafted d i permission day summary -> DraftByAgent d i permission day summary
+    AgentDraftApproved d human day -> ApproveAgentDraft d human day
+    AgentDraftRejected d human reason -> RejectAgentDraft d human reason
+
+
+-- | 利用者には、停止した利用者も含む。停止の効き目は、記録を受け入れるかで決まる。
+data AgentContext = AgentContext {
+    isRegisteredActor :: ActorId -> Bool
+    , hasSeenStop :: AgentId -> Bool
+    -- ^ その停止か失効を、一つでも知っているか
+    , hasSeenRevocation :: AgentId -> Bool
+    }
+
+
+-- | 記録するとき。帳簿にある停止と失効は、すべて知っている。
+recordingContext :: (ActorId -> Bool) -> AgentContext
+recordingContext registered = AgentContext registered (const True) (const True)
+
+
 data AgentError
-    = AgentAlreadyRegistered AgentId
+    = -- | 帳簿にいない利用者
+      AgentHumanNotFound ActorId
+    | AgentAlreadyRegistered AgentId
     | AgentNotFound AgentId
     | BlankAgentName
     | EmptyAgentScope
@@ -194,28 +224,31 @@ data AgentError
     deriving stock (Data, Eq, Generic, Show)
 
 
-decide :: AgentCommand -> AgentState -> Either [AgentError] [AgentEvent]
-decide command state = case command of
+decide :: AgentContext -> AgentCommand -> AgentState -> Either [AgentError] [AgentEvent]
+decide context command state = case command of
     RegisterAgent i input ->
         toEither $
             [AgentRegistered i input]
                 <$ ( check (isNothing (findAgent i state)) (AgentAlreadyRegistered i)
                         *> check (not (isBlank (agentName input))) BlankAgentName
                         *> check (not (null (agentScope input))) EmptyAgentScope
+                        *> registered (agentResponsible input)
                    )
     SuspendAgent i r -> withAgent i \a ->
         toEither $
             [AgentSuspendedEvent i r]
-                <$ check (agentActorStateKind a /= AgentRevoked) (AgentAlreadyRevoked i)
+                <$ revocable i a
     RevokeAgent i r -> withAgent i \a ->
         toEither $
             [AgentRevokedEvent i r]
-                <$ check (agentActorStateKind a /= AgentRevoked) (AgentAlreadyRevoked i)
+                <$ revocable i a
     DraftByAgent d i permission day summary -> withAgent i \a ->
         toEither $
             [AgentDrafted d i permission day summary]
                 <$ ( check (isNothing (findDraft d state)) (DraftAlreadyExists d)
-                        *> check (agentActorStateKind a == AgentActive) (AgentNotActive i)
+                        *> check
+                            (agentActorStateKind a == AgentActive || not (hasSeenStop context i))
+                            (AgentNotActive i)
                         *> check
                             (maybe True (day <=) (agentValidTo (agentActorInput a)))
                             (AgentExpired i)
@@ -226,11 +259,16 @@ decide command state = case command of
                    )
     ApproveAgentDraft d human day ->
         withPendingDraft d $
-            Right [AgentDraftApproved d human day]
+            toEither ([AgentDraftApproved d human day] <$ registered human)
     RejectAgentDraft d human r ->
         withPendingDraft d $
-            Right [AgentDraftRejected d human r]
+            toEither ([AgentDraftRejected d human r] <$ registered human)
     where
+        registered human = check (isRegisteredActor context human) (AgentHumanNotFound human)
+        revocable i a =
+            check
+                (agentActorStateKind a /= AgentRevoked || not (hasSeenRevocation context i))
+                (AgentAlreadyRevoked i)
         withAgent i k = maybe (Left [AgentNotFound i]) k (findAgent i state)
         withPendingDraft d k = case findDraft d state of
             Nothing -> Left [DraftNotFound d]
@@ -243,8 +281,8 @@ applyEvent :: AgentState -> AgentEvent -> AgentState
 applyEvent state = \case
     AgentRegistered i input ->
         state {agents = Map.insert i (AgentActor i input AgentActive) (agents state)}
-    AgentSuspendedEvent i _ -> adjustAgent i (\a -> a {agentActorStateKind = AgentSuspended})
-    AgentRevokedEvent i _ -> adjustAgent i (\a -> a {agentActorStateKind = AgentRevoked})
+    AgentSuspendedEvent i _ -> adjustAgent i (stop AgentSuspended)
+    AgentRevokedEvent i _ -> adjustAgent i (stop AgentRevoked)
     AgentDrafted d i permission day summary ->
         state {
             drafts =
@@ -255,5 +293,7 @@ applyEvent state = \case
     AgentDraftRejected d human r ->
         adjustDraft d (\draft -> draft {draftStatus = DraftRejected human r})
     where
+        -- 停止と失効が並行したら、厳しい方が残る
+        stop kind a = a {agentActorStateKind = max kind (agentActorStateKind a)}
         adjustAgent i f = state {agents = Map.adjust f i (agents state)}
         adjustDraft d f = state {drafts = Map.adjust f d (drafts state)}

@@ -188,6 +188,7 @@ managementFields =
         , "estimatePeriodStart"
         , "estimateRecordedOn"
         ]
+    , shown "Domain.Royalty.RoyaltyPeriod" ["royaltyContract", "royaltyFrom", "royaltyTo"]
     , shown "Domain.Royalty.RoyaltyReport" ["royaltyReportIdOf", "royaltyReportInputOf"]
     , shown
         "Domain.Royalty.RoyaltyReportInput"

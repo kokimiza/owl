@@ -12,11 +12,13 @@ import Data.Time.Clock (UTCTime (..), nominalDay, secondsToDiffTime)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
+import Application.Command.Actor.Manage (registerActor)
 import Application.Command.Compliance.RecordInspectionExport (recordInspectionExport)
 import Application.Command.Error (AppError (..), requested)
 import Application.Port.Compliance.RecordInspectionExport (InspectionRequest (..))
 import Application.Port.Resolve.Error (resolved)
-import Application.Port.Resolve.Reference (resolveCounterparty, resolveEvidence)
+import Application.Port.Resolve.Reference (resolveContract, resolveCounterparty, resolveEvidence)
+import Domain.Actor.Registry (ActorRole (Owner))
 import Domain.Book
     ( BookCommand
         ( Redact
@@ -31,6 +33,7 @@ import Domain.Book
         , WriteTaxReturn
         , WriteTaxpayer
         )
+    , bookContracts
     , bookCounterparties
     , bookEvidence
     )
@@ -59,8 +62,8 @@ import Domain.TaxReturn qualified as TaxReturn
 import Domain.Taxpayer qualified as Taxpayer
 
 
-complianceSteps :: Recorder -> Text -> Text -> IO ()
-complianceSteps r supplier reissued = do
+complianceSteps :: Recorder -> Text -> Text -> Text -> IO ()
+complianceSteps r supplier lease reissued = do
     -- 納税者・法定保存・保存先・税務・例外的な削除（ユースケースはまだないので、ドメインのコマンドを直接使う）
     jp <- bundledRules
     profile <- individualProfile 2027
@@ -83,6 +86,9 @@ complianceSteps r supplier reissued = do
                     (Right . Evidence.originalArtifact)
                     (Evidence.findEvidence i (bookEvidence s))
             pure (k i artifact :| [])
+        withContract k s = do
+            i <- requested (resolved (resolveContract (bookContracts s) lease))
+            pure (k i :| [])
         taxInput i =
             Tax.TaxAssessmentInput
                 (RefEvidence i)
@@ -116,12 +122,13 @@ complianceSteps r supplier reissued = do
                 :| []
             )
     agentReason <- reasonOf "運用の見直し"
+    human <- commit r "register actor" \e st -> registerActor e st "山田太郎" Owner
     inBook r "register agent" \_ ->
         pure
             ( WriteAgent
                 ( AgentActor.RegisterAgent
                     (mkId 9101)
-                    (AgentActor.AgentInput "モロ" (mkId 9100) [AgentActor.DraftJournal] Nothing)
+                    (AgentActor.AgentInput "モロ" human [AgentActor.DraftJournal] Nothing)
                 )
                 :| []
             )
@@ -139,7 +146,7 @@ complianceSteps r supplier reissued = do
             )
     inBook r "approve agent draft" \_ ->
         pure
-            (WriteAgent (AgentActor.ApproveAgentDraft (mkId 9102) (mkId 9100) (fromGregorian 2027 3 2)) :| [])
+            (WriteAgent (AgentActor.ApproveAgentDraft (mkId 9102) human (fromGregorian 2027 3 2)) :| [])
     inBook r "agent drafts again" \_ ->
         pure
             ( WriteAgent
@@ -153,7 +160,7 @@ complianceSteps r supplier reissued = do
                 :| []
             )
     inBook r "reject agent draft" \_ ->
-        pure (WriteAgent (AgentActor.RejectAgentDraft (mkId 9103) (mkId 9100) agentReason) :| [])
+        pure (WriteAgent (AgentActor.RejectAgentDraft (mkId 9103) human agentReason) :| [])
     inBook r "suspend agent" \_ ->
         pure (WriteAgent (AgentActor.SuspendAgent (mkId 9101) agentReason) :| [])
     inBook r "revoke agent" \_ ->
@@ -231,41 +238,37 @@ complianceSteps r supplier reissued = do
                 )
                 :| []
             )
-    inBook r "record royalty estimate" \_ ->
-        pure
-            ( WriteRoyalty
-                ( Royalty.RecordRoyaltyEstimate
-                    (mkId 9401)
-                    ( Royalty.RoyaltyEstimateInput
-                        (mkId 9400)
-                        (fromGregorian 2027 4 1)
-                        (fromGregorian 2027 6 30)
-                        Royalty.ExpectedValue
-                        (Money JPY 100000)
-                        (Just (Money JPY 60000))
-                        (Just "戻入の可能性を排除できない")
-                        "契約の料率と販売見込み"
-                        (fromGregorian 2027 4 15)
-                    )
+    inBook r "record royalty estimate" $ withContract \contract ->
+        ( WriteRoyalty
+            ( Royalty.RecordRoyaltyEstimate
+                (mkId 9401)
+                ( Royalty.RoyaltyEstimateInput
+                    contract
+                    (fromGregorian 2027 4 1)
+                    (fromGregorian 2027 6 30)
+                    Royalty.ExpectedValue
+                    (Money JPY 100000)
+                    (Just (Money JPY 60000))
+                    (Just "戻入の可能性を排除できない")
+                    "契約の料率と販売見込み"
+                    (fromGregorian 2027 4 15)
                 )
-                :| []
             )
-    inBook r "record royalty report" \_ ->
-        pure
-            ( WriteRoyalty
-                ( Royalty.RecordRoyaltyReport
-                    (mkId 9402)
-                    ( Royalty.RoyaltyReportInput
-                        (mkId 9400)
-                        (fromGregorian 2027 4 1)
-                        (fromGregorian 2027 6 30)
-                        (Money JPY 75000)
-                        (fromGregorian 2027 7 20)
-                        "ライセンシーの四半期報告"
-                    )
+        )
+    inBook r "record royalty report" $ withContract \contract ->
+        ( WriteRoyalty
+            ( Royalty.RecordRoyaltyReport
+                (mkId 9402)
+                ( Royalty.RoyaltyReportInput
+                    contract
+                    (fromGregorian 2027 4 1)
+                    (fromGregorian 2027 6 30)
+                    (Money JPY 75000)
+                    (fromGregorian 2027 7 20)
+                    "ライセンシーの四半期報告"
                 )
-                :| []
             )
+        )
     inBook r "record fiscal year change" \_ ->
         pure
             ( WriteLifecycle

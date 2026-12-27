@@ -1484,6 +1484,9 @@ instance Stored Royalty.RoyaltyEstimate
 instance Stored Royalty.RoyaltyReport
 
 
+instance Stored Royalty.RoyaltyPeriod
+
+
 instance Stored Royalty.RoyaltyState
 
 

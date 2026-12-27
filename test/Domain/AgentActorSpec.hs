@@ -24,15 +24,20 @@ moro =
         }
 
 
+-- | 帳簿にいる利用者は一人だけ。
+known :: AgentContext
+known = recordingContext (== mkId 900)
+
+
 stateFrom :: [AgentCommand] -> Either [AgentError] AgentState
 stateFrom = go emptyAgents
     where
         go state [] = Right state
-        go state (c : cs) = decide c state >>= \events -> go (foldl' applyEvent state events) cs
+        go state (c : cs) = decide known c state >>= \events -> go (foldl' applyEvent state events) cs
 
 
 after :: [AgentCommand] -> AgentCommand -> Either [AgentError] [AgentEvent]
-after setup command = stateFrom setup >>= decide command
+after setup command = stateFrom setup >>= decide known command
 
 
 spec :: Spec
@@ -126,3 +131,16 @@ spec = describe "Domain.AgentActor（6.31）" $ do
     it "失効済みを再度失効できない" $
         after [RegisterAgent (agid 1) moro, RevokeAgent (agid 1) why] (RevokeAgent (agid 1) why)
             `shouldRejectWith` AgentAlreadyRevoked (agid 1)
+
+    it "AG1 帳簿にいない利用者は、運用者にも承認者にもなれない" $ do
+        let
+            drafted =
+                [ RegisterAgent (agid 1) moro
+                , DraftByAgent (did 10) (agid 1) DraftJournal (day 2026 12 20) "仕訳の下書き"
+                ]
+        after [] (RegisterAgent (agid 1) moro {agentResponsible = mkId 901})
+            `shouldRejectWith` AgentHumanNotFound (mkId 901)
+        after drafted (ApproveAgentDraft (did 10) (mkId 901) (day 2026 12 21))
+            `shouldRejectWith` AgentHumanNotFound (mkId 901)
+        after drafted (RejectAgentDraft (did 10) (mkId 901) why)
+            `shouldRejectWith` AgentHumanNotFound (mkId 901)

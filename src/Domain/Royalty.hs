@@ -14,6 +14,9 @@ module Domain.Royalty
     , RoyaltyEstimate (..)
     , RoyaltyReport (..)
     , effectiveEstimateAmount
+    , RoyaltyPeriod (..)
+    , estimatePeriod
+    , reportPeriod
     , RoyaltyState
     , emptyRoyalties
     , estimatesForContract
@@ -22,6 +25,7 @@ module Domain.Royalty
     , reportVariance
     , RoyaltyCommand (..)
     , RoyaltyEvent (..)
+    , commandOf
     , RoyaltyError (..)
     , decide
     , applyEvent
@@ -30,10 +34,13 @@ where
 
 import Data.Data (Data)
 import Data.List (unsnoc)
+import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
+
+import Data.Map.Strict qualified as Map
 
 import Domain.Contract (ContractId)
 import Domain.Shared.Id
@@ -107,36 +114,51 @@ effectiveEstimateAmount estimate =
         input = royaltyEstimateInputOf estimate
 
 
+-- | 見積り・報告の対象：契約と期間。
+data RoyaltyPeriod = RoyaltyPeriod {
+    royaltyContract :: ContractId
+    , royaltyFrom :: Day
+    , royaltyTo :: Day
+    }
+    deriving stock (Data, Eq, Generic, Ord, Show)
+
+
+estimatePeriod :: RoyaltyEstimateInput -> RoyaltyPeriod
+estimatePeriod input = RoyaltyPeriod (estimateContract input) (estimatePeriodStart input) (estimatePeriodEnd input)
+
+
+reportPeriod :: RoyaltyReportInput -> RoyaltyPeriod
+reportPeriod input = RoyaltyPeriod (reportContract input) (reportPeriodStart input) (reportPeriodEnd input)
+
+
+-- | 対象ごとの見積りと報告。一つの対象の中は記録した順で、対象どうしは記録した順に依らない。
 data RoyaltyState = RoyaltyState {
-    royaltyEstimates :: ![RoyaltyEstimate]
-    , royaltyReports :: ![RoyaltyReport]
+    royaltyEstimates :: !(Map RoyaltyPeriod [RoyaltyEstimate])
+    , royaltyReports :: !(Map RoyaltyPeriod [RoyaltyReport])
     }
     deriving stock (Data, Eq, Generic, Show)
 
 
 emptyRoyalties :: RoyaltyState
-emptyRoyalties = RoyaltyState [] []
+emptyRoyalties = RoyaltyState Map.empty Map.empty
 
 
 estimatesForContract :: ContractId -> RoyaltyState -> [RoyaltyEstimate]
-estimatesForContract contract state =
-    filter ((== contract) . estimateContract . royaltyEstimateInputOf) (royaltyEstimates state)
+estimatesForContract contract = ofContract contract . royaltyEstimates
 
 
 reportsForContract :: ContractId -> RoyaltyState -> [RoyaltyReport]
-reportsForContract contract state =
-    filter ((== contract) . reportContract . royaltyReportInputOf) (royaltyReports state)
+reportsForContract contract = ofContract contract . royaltyReports
+
+
+ofContract :: ContractId -> Map RoyaltyPeriod [a] -> [a]
+ofContract contract = concat . Map.elems . Map.filterWithKey (\period _ -> royaltyContract period == contract)
 
 
 -- | 同じ契約・同じ対象期間の最新の見積り（記録順で最後のもの）。
 latestEstimateFor :: ContractId -> Day -> Day -> RoyaltyState -> Maybe RoyaltyEstimate
 latestEstimateFor contract start end state =
-    snd <$> unsnoc (filter matches (estimatesForContract contract state))
-    where
-        matches estimate =
-            estimatePeriodStart input == start && estimatePeriodEnd input == end
-            where
-                input = royaltyEstimateInputOf estimate
+    snd <$> (unsnoc =<< Map.lookup (RoyaltyPeriod contract start end) (royaltyEstimates state))
 
 
 -- | 報告額から制約後の見積額を引いた差異。見積りがなければ分からない。
@@ -163,8 +185,17 @@ data RoyaltyEvent
     deriving stock (Data, Eq, Generic, Show)
 
 
+-- | そのイベントを生む操作。
+commandOf :: RoyaltyEvent -> RoyaltyCommand
+commandOf = \case
+    RoyaltyEstimateRecorded i input -> RecordRoyaltyEstimate i input
+    RoyaltyReportRecorded i input -> RecordRoyaltyReport i input
+
+
 data RoyaltyError
-    = RoyaltyRecordAlreadyExists (Id 'KRoyaltyEstimate)
+    = -- | 帳簿にない契約
+      RoyaltyContractNotFound ContractId
+    | RoyaltyRecordAlreadyExists (Id 'KRoyaltyEstimate)
     | RoyaltyReportAlreadyExists (Id 'KRoyaltyReport)
     | RoyaltyPeriodOutOfOrder (Id 'KRoyaltyEstimate)
     | ReportPeriodOutOfOrder (Id 'KRoyaltyReport)
@@ -176,14 +207,17 @@ data RoyaltyError
     deriving stock (Data, Eq, Generic, Show)
 
 
-decide :: RoyaltyCommand -> RoyaltyState -> Either [RoyaltyError] [RoyaltyEvent]
-decide command state = case command of
+-- | @isContract@ は、帳簿にある契約か。
+decide
+    :: (ContractId -> Bool) -> RoyaltyCommand -> RoyaltyState -> Either [RoyaltyError] [RoyaltyEvent]
+decide isContract command state = case command of
     RecordRoyaltyEstimate i input ->
         toEither $
             [RoyaltyEstimateRecorded i input]
                 <$ ( check
-                        (all ((/= i) . royaltyEstimateIdOf) (royaltyEstimates state))
+                        (all (all ((/= i) . royaltyEstimateIdOf)) (royaltyEstimates state))
                         (RoyaltyRecordAlreadyExists i)
+                        *> known (estimateContract input)
                         *> check
                             (estimatePeriodStart input <= estimatePeriodEnd input)
                             (RoyaltyPeriodOutOfOrder i)
@@ -213,8 +247,9 @@ decide command state = case command of
         toEither $
             [RoyaltyReportRecorded i input]
                 <$ ( check
-                        (all ((/= i) . royaltyReportIdOf) (royaltyReports state))
+                        (all (all ((/= i) . royaltyReportIdOf)) (royaltyReports state))
                         (RoyaltyReportAlreadyExists i)
+                        *> known (reportContract input)
                         *> check
                             (reportPeriodStart input <= reportPeriodEnd input)
                             (ReportPeriodOutOfOrder i)
@@ -223,12 +258,17 @@ decide command state = case command of
                             (InvalidReportAmount i)
                    )
     where
+        known contract = check (isContract contract) (RoyaltyContractNotFound contract)
         validAmount amount = currency amount == JPY && minor amount >= 0
 
 
 applyEvent :: RoyaltyState -> RoyaltyEvent -> RoyaltyState
 applyEvent state = \case
     RoyaltyEstimateRecorded i input ->
-        state {royaltyEstimates = royaltyEstimates state <> [RoyaltyEstimate i input]}
+        state {
+            royaltyEstimates = add (estimatePeriod input) (RoyaltyEstimate i input) (royaltyEstimates state)
+            }
     RoyaltyReportRecorded i input ->
-        state {royaltyReports = royaltyReports state <> [RoyaltyReport i input]}
+        state {royaltyReports = add (reportPeriod input) (RoyaltyReport i input) (royaltyReports state)}
+    where
+        add period recorded = Map.insertWith (flip (<>)) period [recorded]
