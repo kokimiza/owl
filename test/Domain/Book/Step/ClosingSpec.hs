@@ -2,7 +2,6 @@
 module Domain.Book.Step.ClosingSpec (spec) where
 
 import Data.Foldable (for_, toList)
-import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Test.Hspec
 
@@ -10,7 +9,6 @@ import Domain.Book
 import Domain.Book.Account (AccountCommand (..), NewAccount (..))
 import Domain.Book.Step
 import Domain.Event
-import Domain.Shared.Check
 import Support.AppFixtures (bookCreated, proposed)
 import Support.Fixtures
 import Support.History
@@ -56,7 +54,7 @@ spec = describe "step for closings" $ do
                 (decided start [fact 50 january])
                 (unwrap (put start (1, [], decided start (entry 1 january))))
         both = outcomeIn [1] base
-        closing n month judged = decided judged [closeMonth n month (judgedBook judged)]
+        closing n month judged = decided judged [closeMonth emptyCheckInputs n month (judgedBook judged)]
         close n = closing n "2027-01" base
 
     it "takes a closing with everything it found acknowledged" $
@@ -144,7 +142,7 @@ spec = describe "step for closings" $ do
         effective `shouldSatisfy` maybe False (> day 2027 1 31)
         put revised (2, [], closing 11 "2027-01" judged) `shouldSatisfy` either (const False) (const True)
     it "refuses a closing whose reports are not those of the entries it knew" $
-        put base (2, [1], decided start [closeMonth 11 "2027-01" created])
+        put base (2, [1], decided start [closeMonth emptyCheckInputs 11 "2027-01" created])
             `shouldSatisfy` \case Left (DecidedOtherwise _ _) -> True; _ -> False
 
     it "refuses a closing whose body leaves out a check, or whose report was changed" $ do
@@ -228,20 +226,6 @@ spec = describe "step for closings" $ do
                     outcomeIn [] state (toList events) next `shouldBe` Right Together
                     outcomeIn [] state (toList events) short `shouldBe` Right Chosen
                 [] -> expectationFailure "no year was closed"
-
-
--- | 見つかったものをすべて承認して、月を締める。
-closeMonth :: Int -> Text -> BookState -> BookCommand
-closeMonth n month state =
-    WriteClosing emptyCheckInputs (Closing.ClosePeriod (mkId n) (Period.PeriodId month) reports acks)
-    where
-        reports = Closing.CloseReportIds (mkId (n + 100)) (mkId (n + 200)) (mkId (n + 300))
-        acks =
-            [ Closing.Ack (checkId found) why
-            | Just range <- [Period.findNamedRange month (bookYears state)]
-            , found <- readiness emptyCheckInputs range state
-            , requiresAcknowledgement (checkStatus found)
-            ]
 
 
 factOn :: Day -> Fact.FactContent

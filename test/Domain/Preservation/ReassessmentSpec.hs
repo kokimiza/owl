@@ -5,6 +5,7 @@
 -}
 module Domain.Preservation.ReassessmentSpec (spec) where
 
+import Data.Foldable (for_)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
@@ -28,7 +29,9 @@ import Application.Port.Compliance.ReassessCompliance
 import Application.Port.Evidence.WithdrawEvidence (WithdrawEvidenceRequest (..))
 import Application.Port.Resolve.Reference (displayEvidenceIn)
 import Domain.Book
+import Domain.Book.Step (Judged (..), Refusal (..), nothingJudged)
 import Domain.Closing (ClosingError (..))
+import Domain.Event
 import Domain.LegalRule (LegalRule (..), LegalRuleCommand (..), RuleSet, ruleSetRules)
 import Domain.Preservation hiding (NotApplicable)
 import Domain.Preservation.Reassessment (latestAssessment, verificationFreshness)
@@ -43,8 +46,11 @@ import Query.StatusView (NextAction (..), StatusView (..), statusView)
 import Support.AppFixtures
 import Support.Fixtures (checkedNow, mkId, reason)
 import Support.Rules (bundledRules)
+import Support.Stepping (closeMonth, decided, put)
 import Support.TaxpayerFixtures (individualProfile)
 
+import Domain.Closing qualified as Closing
+import Domain.Closing.Entity qualified as Entity
 import Domain.Evidence qualified as Evidence
 import Domain.Storage qualified as Storage
 import Domain.Taxpayer qualified as Taxpayer
@@ -343,6 +349,35 @@ spec = describe "assessments that no longer hold" do
                 Left (Rejected [BookClosingError (Unacknowledged checks)]) -> filter (== "CHK-PRS-05") (map checkId checks)
                 _ -> ["not asked"]
         map asked [assessedBook a, damaged] `shouldBe` [[], ["CHK-PRS-05"]]
+    it
+        "FR-CLS-003 takes a received close beside what makes an assessment lapse, but not one that leaves out the check"
+        do
+            a <- compliant
+            damaged <- damage 11 (assessedBook a)
+            let
+                seenBy = nothingJudged {judgedBook = assessedBook a} :: Judged Int
+                received =
+                    decided
+                        seenBy
+                        [closeMonth emptyCheckInputs {checkedAt = Just checkedNow} 80 "2027-01" (assessedBook a)]
+                bodies = [c | ClosingEvent (Closing.PeriodClosed c) <- received]
+                without key =
+                    [ case event of
+                        ClosingEvent (Closing.PeriodClosed c) ->
+                            ClosingEvent
+                                ( Closing.PeriodClosed
+                                    c {Entity.completedChecks = filter ((/= key) . checkId) (Entity.completedChecks c)}
+                                )
+                        _ -> event
+                    | event <- received
+                    ]
+                isMissed key = \case Left (MissedByClosing found) -> key `elem` map checkId found; _ -> False
+            [checkStatus c | body <- bodies, c <- Closing.closeChecks body, checkId c == "CHK-PRS-05"]
+                `shouldBe` [Passed]
+            for_ [seenBy, seenBy {judgedBook = damaged}] \state ->
+                put state (1, [], received) `shouldSatisfy` either (const False) (const True)
+            [key | key <- ["CHK-PRS-05", "CHK-INT-04"], not (isMissed key (put seenBy (1, [], without key)))]
+                `shouldBe` []
     it "FR-PRS-006 explains both the recorded result and the result under the current conditions" do
         a <- compliant
         damaged <- damage 11 (assessedBook a)

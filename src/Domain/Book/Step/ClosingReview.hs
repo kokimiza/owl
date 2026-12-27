@@ -12,10 +12,7 @@ where
 
 import Data.List (find)
 import Data.Maybe (listToMaybe)
-import Data.Set (Set)
 import Data.Time.Calendar (Day)
-
-import Data.Set qualified as Set
 
 import Domain.Book.Command (BookError (..))
 import Domain.Book.Context (bookPoliciesDuring)
@@ -87,12 +84,14 @@ isSameEvent a b = a == b
 {- | 今の状態で検査し直したときの、締めを妨げる結果と、締めた人が見ていない、承認の要る該当事項。
 
 比べるのは検査の番号ではなく該当事項で、指す記録の日付が締めた範囲の末日以前のものだけである。
+証憑と保存要件の評価は月で区切らないので、どちらが後から変わっても、締めを断る理由にはならない。
+
+原本のファイルの状態と検証の時刻は渡さない。それによる検査は未実施になるが、本文にその検査があることは確かめる。
 -}
 findUnseen :: BookState -> Closing.PeriodClose -> [CheckResult]
 findUnseen state close =
     [ result
     | result <- readiness emptyCheckInputs coverage state
-    , checkId result `Set.notMember` seenOnlyThere
     , isBlocking (checkStatus result)
         || (requiresAcknowledgement (checkStatus result) && isMissed result)
     ]
@@ -106,11 +105,6 @@ findUnseen state close =
             Finding refs -> any (maybe False (<= rangeEnd coverage) . findDay state) refs
             TaxAssessmentFinding _ -> False
             TaxPeriodFinding _ -> False
-
-
--- | 締めた端末のファイルや時刻によるので、ほかの端末でやり直せない検査。
-seenOnlyThere :: Set CheckId
-seenOnlyThere = Set.fromList ["CHK-EVD-01", "CHK-EVD-02", "CHK-INT-04", "CHK-PRS-05"]
 
 
 -- | 記録がいつのものか。日付で期間に結び付かない記録（証憑・科目など）にはない。

@@ -14,6 +14,7 @@ module Support.Stepping
     , entryOf
     , posted
     , confirming
+    , closeMonth
     )
 where
 
@@ -28,10 +29,13 @@ import Domain.Book.Step
 import Domain.Event
 import Domain.Ledger.Journal (DraftInput (..), EntryId, EntryKind (..), LineInput (..), Origin (..))
 import Domain.Management.Tags (emptyLineTags)
+import Domain.Shared.Check (checkId, checkStatus, requiresAcknowledgement)
 import Support.Fixtures
 
+import Domain.Closing qualified as Closing
 import Domain.Decision qualified as Decision
 import Domain.Ledger.Journal qualified as Journal
+import Domain.Period.FiscalYear qualified as Period
 
 
 -- | 番号・知っている番号・イベント。
@@ -134,3 +138,17 @@ confirming decision entry =
             decision
             (Just (Decision.JournalTarget entry Regular "判断の仕訳" False Nothing [] Nothing))
         )
+
+
+-- | 見つかったものをすべて承認して、月を締める。
+closeMonth :: CheckInputs -> Int -> Text -> BookState -> BookCommand
+closeMonth inputs n month state =
+    WriteClosing inputs (Closing.ClosePeriod (mkId n) (Period.PeriodId month) reports acks)
+    where
+        reports = Closing.CloseReportIds (mkId (n + 100)) (mkId (n + 200)) (mkId (n + 300))
+        acks =
+            [ Closing.Ack (checkId found) why
+            | Just range <- [Period.findNamedRange month (bookYears state)]
+            , found <- readiness inputs range state
+            , requiresAcknowledgement (checkStatus found)
+            ]
