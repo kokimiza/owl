@@ -161,6 +161,7 @@ library
         Domain.Ingestion.Overlap
         Domain.Book.Step.Asset
         Domain.Book.Step.Cell
+        Domain.Book.Step.CellOf
         Domain.Book.Step.ClosingReview
         Domain.Book.Step.Entry
         Domain.Book.Step.EqualClearings

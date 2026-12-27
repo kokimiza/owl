@@ -28,6 +28,7 @@ import Data.Set qualified as Set
 
 import Domain.Book.Context (Milestone (..))
 import Domain.Book.Step.Cell
+import Domain.Book.Step.CellOf (cellOf)
 import Domain.Clearing (ClearingContent, ClearingEvent (..), clearingContent, replaces)
 import Domain.Closing (ClosingEvent (..), closeId)
 import Domain.Decision (DecisionEvent (..), DecisionId)
