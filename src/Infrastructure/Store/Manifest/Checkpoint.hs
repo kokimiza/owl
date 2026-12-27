@@ -25,6 +25,7 @@ import Data.ByteString qualified as BS
 import Data.ByteString.Builder qualified as Builder
 import Data.ByteString.Lazy qualified as LBS
 import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 
 import Domain.Book (BookId)
 import Domain.Shared.Digest (ManifestHash, digestHex, parseSha256, sha256)
@@ -75,7 +76,7 @@ encodeCheckpoint (Checkpoint n hash) = do
 decodeCheckpoint :: ByteString -> Either String Checkpoint
 decodeCheckpoint bytes =
     Checkpoint (BS.foldl' (\n b -> n * 256 + fromIntegral b) 0 number)
-        <$> maybe (Left "控えのハッシュが不正") Right (parseSha256 (TE.decodeUtf8 (convertToBase Base16 hash)))
+        <$> maybe (Left "控えのハッシュが不正") Right (parseSha256 (Utf8.decodeUtf8 (convertToBase Base16 hash)))
     where
         (number, hash) = BS.splitAt 8 bytes
 

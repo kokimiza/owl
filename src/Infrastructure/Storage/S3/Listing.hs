@@ -12,13 +12,13 @@ import Data.Char (isDigit)
 import Data.Text (Text)
 
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 
 
 parseList :: ByteString -> [(Text, Integer)]
 parseList body =
     [ (key, size)
-    | chunk <- drop 1 (T.splitOn "<Contents>" (TE.decodeUtf8Lenient body))
+    | chunk <- drop 1 (T.splitOn "<Contents>" (Utf8.decodeUtf8Lenient body))
     , Just key <- [xmlTextIn "Key" chunk]
     , Just sizeText <- [xmlTextIn "Size" chunk]
     , not (T.null sizeText)
@@ -29,7 +29,7 @@ parseList body =
 
 
 xmlText :: Text -> ByteString -> Maybe Text
-xmlText name body = xmlTextIn name (TE.decodeUtf8Lenient body)
+xmlText name body = xmlTextIn name (Utf8.decodeUtf8Lenient body)
 
 
 xmlTextIn :: Text -> Text -> Maybe Text

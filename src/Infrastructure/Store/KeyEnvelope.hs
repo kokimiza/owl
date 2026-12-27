@@ -24,6 +24,7 @@ import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Aeson.Types qualified as Aeson
 import Data.ByteArray qualified as BA
 import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 import Steady.X25519 qualified as X25519
 
 import Domain.Membership (OrganizationId, PeerId)
@@ -67,7 +68,7 @@ envelopeBody e =
         ]
     where
         hex :: ByteString -> Text
-        hex = TE.decodeUtf8 . convertToBase Base16
+        hex = Utf8.decodeUtf8 . convertToBase Base16
         purposeLabel = \case DEK -> "DEK" :: Text; EEK -> "EEK"
         ephemeralBytes (WrappedKey public _ _) = BA.convert public
         nonceOf (WrappedKey _ nonce _) = nonce
@@ -80,7 +81,7 @@ encodeKeyEnvelope e = case envelopeBody e of
         Object
             ( KeyMap.insert
                 "signature"
-                (String (TE.decodeUtf8 (convertToBase Base16 (envelopeSignature e))))
+                (String (Utf8.decodeUtf8 (convertToBase Base16 (envelopeSignature e))))
                 fields
             )
     other -> other

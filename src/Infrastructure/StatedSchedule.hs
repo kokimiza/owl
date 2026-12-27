@@ -21,6 +21,7 @@ import Data.ByteString.Lazy qualified as BL
 import Data.Csv qualified as Csv
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 
 import Application.Port.Contract.StateCounterpartySchedule (StatedPaymentInput (..))
 import Domain.Shared.Text (isBlank)
@@ -45,7 +46,7 @@ loadStatedSchedule file = either unreadable parseStatedSchedule <$> try (BS.read
 
 parseStatedSchedule :: BS.ByteString -> Either StatedScheduleError (NonEmpty StatedPaymentInput)
 parseStatedSchedule bytes = do
-    contents <- either (const (Left StatedScheduleUnreadable)) Right (TE.decodeUtf8' bytes)
+    contents <- either (const (Left StatedScheduleUnreadable)) Right (Utf8.decodeUtf8' bytes)
     rows <-
         either (const (Left StatedScheduleUnreadable)) (Right . toList) $
             Csv.decode Csv.NoHeader (BL.fromStrict (TE.encodeUtf8 (T.dropWhile (== '\xFEFF') contents)))

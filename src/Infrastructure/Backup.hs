@@ -43,7 +43,7 @@ import System.FilePath (dropTrailingPathSeparator, takeFileName, (</>))
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
-import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 
 import Domain.Book (bookEvidence, bookMembership)
 import Infrastructure.Backup.Catalog
@@ -115,7 +115,9 @@ backupBook keys book peer withOriginals dest now
                             ( LBS.toStrict
                                 ( canonicalJson
                                     ( object
-                                        ["catalog" .= publicCatalog, "sealed" .= TE.decodeUtf8 (convertToBase Base16 (LBS.toStrict sealed))]
+                                        [ "catalog" .= publicCatalog
+                                        , "sealed" .= Utf8.decodeUtf8 (convertToBase Base16 (LBS.toStrict sealed))
+                                        ]
                                     )
                                 )
                             )

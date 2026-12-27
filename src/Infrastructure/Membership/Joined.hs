@@ -40,6 +40,7 @@ import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.Text.Encoding qualified as TE
 import Steady.Ed25519 qualified as Ed
+import Steady.Utf8 qualified as Utf8
 
 import Domain.Book (BookId)
 import Domain.Membership
@@ -119,7 +120,7 @@ joinedKind = "JoinedMembership"
 encodeJoinedMembership :: JoinedMembership -> Value
 encodeJoinedMembership j =
     object
-        ["body" .= joinedBody j, "signature" .= TE.decodeUtf8 (convertToBase Base16 (joinedSignature j))]
+        ["body" .= joinedBody j, "signature" .= Utf8.decodeUtf8 (convertToBase Base16 (joinedSignature j))]
 
 
 -- | 形だけを読む（署名は 'loadJoinedMembership' と参加の手続きが確かめる）。

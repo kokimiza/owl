@@ -28,6 +28,7 @@ import Data.ByteString qualified as BS
 import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 
 import Eyrie.Commit (CommitId, Principal)
 import Eyrie.Digest
@@ -120,7 +121,7 @@ renderAttachment one = framed "eyrieatt" [TE.encodeUtf8 (kind one), payload one]
 readAttachment :: ByteString -> Either Unreadable Attachment
 readAttachment bytes =
     unframed "eyrieatt" bytes >>= \case
-        [named, content] | Right text <- TE.decodeUtf8' named, not (T.null text) -> Right (Attachment text content)
+        [named, content] | Right text <- Utf8.decodeUtf8' named, not (T.null text) -> Right (Attachment text content)
         _ -> misshapen
 
 

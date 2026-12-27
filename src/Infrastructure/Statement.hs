@@ -27,6 +27,7 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import GHC.Foreign qualified as Foreign
 import GHC.IO.Encoding qualified as Encoding
+import Steady.Utf8 qualified as Utf8
 
 import Application.Command.Ingestion.ImportStatement (importStatement)
 import Application.Port.Ingestion.ImportStatement
@@ -106,7 +107,7 @@ decodeAs :: Encoding -> ByteString -> IO (Either IOException Text)
 decodeAs encoding bytes = case encoding of
     Utf8 ->
         pure
-            (either (const (Left decodeFailure)) (Right . T.dropWhile (== '\xFEFF')) (TE.decodeUtf8' bytes))
+            (either (const (Left decodeFailure)) (Right . T.dropWhile (== '\xFEFF')) (Utf8.decodeUtf8' bytes))
     Cp932 -> try do
         cp932 <- Encoding.mkTextEncoding "CP932"
         T.pack <$> BS.useAsCStringLen bytes (Foreign.peekCStringLen cp932)

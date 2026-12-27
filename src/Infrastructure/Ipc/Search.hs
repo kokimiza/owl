@@ -22,6 +22,7 @@ import GHC.Float (castWord32ToFloat)
 import Data.ByteString qualified as BS
 import Data.ByteString.Builder qualified as B
 import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 
 import Infrastructure.Ipc.Message (tokenLength)
 import Infrastructure.Ipc.Wire
@@ -93,7 +94,7 @@ decodeFromSearch input = do
         candidate = \case
             Bytes b -> do
                 fields <- decodeFields b
-                key <- bytesAt 1 fields >>= either (const Nothing) Just . TE.decodeUtf8'
+                key <- bytesAt 1 fields >>= either (const Nothing) Just . Utf8.decodeUtf8'
                 score <- case lastOf [2] fields of
                     Nothing -> Just 0
                     Just (_, Fixed f) | BS.length f == 4 -> Just (castWord32ToFloat (littleEndian f))

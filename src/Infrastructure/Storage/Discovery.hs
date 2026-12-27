@@ -45,6 +45,7 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 import Steady.Ed25519 qualified as Ed
+import Steady.Utf8 qualified as Utf8
 
 import Domain.Membership
     ( MembershipState
@@ -101,7 +102,7 @@ signLeaseAnnouncement seed lease = case Ed.secretKey seed of
                         , "generation" .= leaseGeneration lease
                         , "issued" .= iso8601Show (leaseIssuedAt lease)
                         , "expires" .= iso8601Show (leaseExpiresAt lease)
-                        , "signature" .= TE.decodeUtf8 (hexEncode signature)
+                        , "signature" .= Utf8.decodeUtf8 (hexEncode signature)
                         ]
         in
             if LBS.length announcement <= fromIntegral maxLeaseAnnouncement
@@ -243,7 +244,7 @@ recordLeaseAnnouncement root now announcement = do
         True
         (leaseStorePath root)
         ( encode
-            (map (TE.decodeUtf8 . hexEncode) kept)
+            (map (Utf8.decodeUtf8 . hexEncode) kept)
         )
     pure kept
 

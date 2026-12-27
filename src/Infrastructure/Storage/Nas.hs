@@ -27,6 +27,7 @@ import System.IO (hClose, openBinaryTempFile)
 import Data.ByteString qualified as BS
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 
 import Domain.Shared.Digest (ObjectHash, digestHex, frameFields, sha256Text)
 import Infrastructure.Storage.Local (StorageError (..), mountedCapabilities, storageIO)
@@ -130,4 +131,4 @@ readMarker dir = do
                 Left _ -> Nothing
                 Right bytes
                     | BS.length bytes > 256 -> Nothing
-                    | otherwise -> Just (T.strip (TE.decodeUtf8Lenient bytes))
+                    | otherwise -> Just (T.strip (Utf8.decodeUtf8Lenient bytes))

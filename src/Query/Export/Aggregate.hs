@@ -34,8 +34,8 @@ import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
+import Steady.Utf8 qualified as Utf8
 
 import Domain.Book (BookState)
 import Domain.Storage (SealedLocator (..))
@@ -152,7 +152,7 @@ recordValue x
     | Just b <- cast x =
         shown
             ( ValueText
-                (TE.decodeUtf8 (LBS.toStrict (Builder.toLazyByteString (Builder.byteStringHex (b :: ByteString)))))
+                (Utf8.decodeUtf8 (LBS.toStrict (Builder.toLazyByteString (Builder.byteStringHex (b :: ByteString)))))
             )
     -- 代数的でない型（浮動小数点など）は構成子の表示だけを示す（欄も構成子の一覧もない）
     | not (isAlgType (dataTypeOf x)) = shown (ValueText (T.pack (showConstr (toConstr x))))

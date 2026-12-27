@@ -21,7 +21,7 @@ import System.Timeout (timeout)
 
 import Data.ByteArray.Encoding qualified as BAE
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 
 import Domain.Book (bookEvidence, bookStorage)
 import Domain.Shared.Digest (parseSha256)
@@ -257,10 +257,10 @@ toCandidate candidate =
         , candidateSize = Just (fromIntegral (scanSize candidate))
         , candidateMediaType = Nothing
         , candidatePartialHash =
-            Just (TE.decodeUtf8 (BAE.convertToBase BAE.Base16 (scanPartialHash candidate)))
+            Just (Utf8.decodeUtf8 (BAE.convertToBase BAE.Base16 (scanPartialHash candidate)))
         , candidateFullHash =
             scanFullHash candidate
-                >>= parseSha256 . TE.decodeUtf8 . BAE.convertToBase BAE.Base16
+                >>= parseSha256 . Utf8.decodeUtf8 . BAE.convertToBase BAE.Base16
         , candidateRegistered = False
         , candidateIndexed = False
         }

@@ -17,6 +17,7 @@ import Data.Time.Clock.POSIX (posixSecondsToUTCTime, utcTimeToPOSIXSeconds)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
+import Steady.Utf8 qualified as Utf8
 
 import Domain.Actor
     ( BookId
@@ -57,7 +58,7 @@ encodeActorInviteCode code =
         , UUID.toText (unId (actorCodeOrganization code))
         , UUID.toText (unId (actorCodeBook code))
         , UUID.toText (unId (actorCodeInvitation code))
-        , TE.decodeUtf8 (convertToBase Base16 (invitationSecretBytes (actorCodeSecret code)))
+        , Utf8.decodeUtf8 (convertToBase Base16 (invitationSecretBytes (actorCodeSecret code)))
         , T.show (floor (utcTimeToPOSIXSeconds (actorCodeExpiresAt code)) :: Integer)
         ]
     where

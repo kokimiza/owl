@@ -26,6 +26,7 @@ import Data.Char qualified as Char
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 
 import Eyrie.Digest
 import Eyrie.Document
@@ -200,7 +201,7 @@ quoted = literal "\"" *> (T.concat <$> pieces)
 pieces :: Reader [Text]
 pieces = do
     ordinary <- state (BS.span (\w -> w >= 0x20 && w /= 0x22 && w /= 0x5c))
-    text <- either (const (refuse NotCanonical)) pure (TE.decodeUtf8' ordinary)
+    text <- either (const (refuse NotCanonical)) pure (Utf8.decodeUtf8' ordinary)
     mark <- state (BS.splitAt 1)
     case mark of
         "\"" -> pure [text]

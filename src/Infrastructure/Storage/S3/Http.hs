@@ -17,6 +17,7 @@ import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BC
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 
 
 #if !defined(mingw32_HOST_OS)
@@ -108,8 +109,8 @@ parseHttpResponse bytes = do
                 | not (BS.null name)
                 , Just (':', value) <- BC.uncons rest ->
                     Right
-                        ( T.toLower (TE.decodeUtf8Lenient (BC.strip name))
-                        , TE.decodeUtf8Lenient (BC.strip value)
+                        ( T.toLower (Utf8.decodeUtf8Lenient (BC.strip name))
+                        , Utf8.decodeUtf8Lenient (BC.strip value)
                         )
             _ -> Left ProviderFailure
 

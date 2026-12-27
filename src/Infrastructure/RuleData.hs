@@ -24,7 +24,7 @@ import Toml.Schema (FromValue (..))
 
 import Data.ByteString qualified as BS
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 import Toml qualified
 
 import Domain.LegalRule
@@ -82,7 +82,7 @@ loadRuleSet dir = do
             bytes <- try (BS.readFile path)
             pure case bytes of
                 Left e -> Left (RuleDataUnreadable path (T.show (e :: IOException)))
-                Right b -> case TE.decodeUtf8' b of
+                Right b -> case Utf8.decodeUtf8' b of
                     Left e -> Left (RuleDataUnreadable path (T.show e))
                     Right t -> either (Left . RuleFileInvalid path) Right (decoder t)
 

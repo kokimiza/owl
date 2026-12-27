@@ -22,6 +22,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
+import Steady.Utf8 qualified as Utf8
 import Toml qualified
 
 import Infrastructure.Store.Layout (readStrict, stateDir, writeDurably)
@@ -46,7 +47,7 @@ loadSeen root = do
 
 -- | 記録のファイルの中身を読む。読めなければ 'Nothing'。
 decodeSeen :: ByteString -> Maybe (Map UUID Word64)
-decodeSeen bytes = case TE.decodeUtf8' bytes of
+decodeSeen bytes = case Utf8.decodeUtf8' bytes of
     Right t
         | Toml.Success _ table <- Toml.decode t
         , Just seen <- traverse (\(k, n) -> (,n) <$> UUID.fromText k) (Map.toList (table :: Map Text Word64)) ->

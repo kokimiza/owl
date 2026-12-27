@@ -16,6 +16,7 @@ import Text.Read (readMaybe)
 import Data.ByteString qualified as BS
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 
 import Domain.Shared.Id (Id (..))
 import Domain.Storage (SealedLocator (..))
@@ -48,7 +49,7 @@ sealLocator (v, key) name =
         Left _ -> pure Nothing
         Right (nonce, cipher) ->
             pure
-                (Just (SealedLocator (T.show v <> "." <> TE.decodeUtf8 (convertToBase Base16 (nonce <> cipher)))))
+                (Just (SealedLocator (T.show v <> "." <> Utf8.decodeUtf8 (convertToBase Base16 (nonce <> cipher)))))
 
 
 {- | 所在を復号する。走査で見つけた原本は正規名でない場所にあるため、

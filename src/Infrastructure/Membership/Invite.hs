@@ -30,6 +30,7 @@ import Data.UUID.Types qualified as UUID
 import Steady.Ed25519 qualified as Ed
 import Steady.HMAC qualified as HMAC
 import Steady.Hash qualified as Hash
+import Steady.Utf8 qualified as Utf8
 
 import Domain.Book (BookId)
 import Domain.Membership
@@ -62,7 +63,7 @@ encodeInviteCode code =
         ]
     where
         unId (Id u) = u
-        hex = TE.decodeUtf8 . convertToBase Base16
+        hex = Utf8.decodeUtf8 . convertToBase Base16
 
 
 decodeInviteCode :: Text -> Maybe InviteCode
@@ -100,7 +101,7 @@ keyFingerprint signing exchange =
         [T.take 4 (T.drop (4 * i) digest) | i <- [0 .. 3]]
     where
         digest =
-            TE.decodeUtf8
+            Utf8.decodeUtf8
                 ( convertToBase
                     Base16
                     ( BA.convert

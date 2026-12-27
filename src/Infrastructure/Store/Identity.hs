@@ -20,10 +20,10 @@ import System.FilePath ((</>))
 import Toml.Schema
 
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
 import Data.Text.Lazy qualified as TL
 import Data.Text.Lazy.Encoding qualified as TLE
 import Data.UUID.Types qualified as UUID
+import Steady.Utf8 qualified as Utf8
 import Toml qualified
 
 import Domain.Book (BookId)
@@ -50,7 +50,7 @@ loadBookFormat root = do
         then pure (Right Nothing)
         else do
             bytes <- readStrict file
-            pure case TE.decodeUtf8' bytes of
+            pure case Utf8.decodeUtf8' bytes of
                 Left _ -> Left (Unreadable file "UTF-8 でない")
                 Right t -> case Toml.decode t of
                     Toml.Success _ (FormatOnly format) -> Right (Just format)
@@ -73,7 +73,7 @@ loadIdentityFile root = do
     if not exists
         then pure (Right Nothing)
         else do
-            text <- TE.decodeUtf8' <$> readStrict file
+            text <- Utf8.decodeUtf8' <$> readStrict file
             pure case text of
                 Left _ -> Left (Unreadable file "UTF-8 でない")
                 Right t -> Just <$> decodeIdentity t

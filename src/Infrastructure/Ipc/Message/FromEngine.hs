@@ -20,7 +20,7 @@ import Data.Word (Word32, Word64)
 
 import Data.ByteString qualified as BS
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 
 import Infrastructure.Ipc.Message.Address
 import Infrastructure.Ipc.Message.Wire
@@ -163,7 +163,7 @@ decodeFromEngine input = do
         scanCandidate body = do
             inner <- decodeFields body
             locatorBytes <- bytesAt 1 inner
-            locator <- either (const Nothing) Just (TE.decodeUtf8' locatorBytes)
+            locator <- either (const Nothing) Just (Utf8.decodeUtf8' locatorBytes)
             guard (validLocator locator)
             size <- varintAt 2 inner
             partial <- bytesAt 3 inner >>= \b -> b <$ guard (BS.length b == 32)

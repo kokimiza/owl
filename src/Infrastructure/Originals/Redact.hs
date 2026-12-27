@@ -13,7 +13,7 @@ import Data.List.NonEmpty (NonEmpty, nonEmpty)
 import System.Directory (removeFile)
 
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 
 import Application.Command.Evidence.RedactOriginal (redactOriginal)
 import Application.Port.Evidence.RedactOriginal (RedactOriginalRequest (..))
@@ -108,7 +108,7 @@ eraseLocation b disk local evidence location =
                 _ ->
                     openLocator b (S.locationLocator input) >>= \case
                         Just sealed
-                            | Right locator <- TE.decodeUtf8' sealed ->
+                            | Right locator <- Utf8.decodeUtf8' sealed ->
                                 storageIO (removeFile (locatedPath disk locator))
                         _ -> pure (Left ProviderFailure)
     where

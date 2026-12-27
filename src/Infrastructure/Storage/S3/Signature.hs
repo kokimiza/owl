@@ -27,6 +27,7 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Steady.HMAC qualified as HMAC
 import Steady.Hash qualified as Hash
+import Steady.Utf8 qualified as Utf8
 
 import Infrastructure.Storage.Local (StorageError (..))
 import Infrastructure.Storage.S3.Config
@@ -102,7 +103,7 @@ signRequest config credentials now request =
                 hmac
                 (BA.convert (TE.encodeUtf8 ("AWS4" <> secretText)) :: ByteString)
                 [dateStamp, s3Region config, "s3", "aws4_request"]
-        secretText = TE.decodeUtf8 (BA.convert (secretAccessKey credentials))
+        secretText = Utf8.decodeUtf8 (BA.convert (secretAccessKey credentials))
         signature = hexBytes (hmac signingKey stringToSign)
         authorization =
             "AWS4-HMAC-SHA256 Credential="
@@ -124,7 +125,7 @@ hexDigest = hexBytes . BA.convert . Hash.hashWith Hash.SHA256
 
 
 hexBytes :: ByteString -> Text
-hexBytes = TE.decodeUtf8 . convertToBase Base16
+hexBytes = Utf8.decodeUtf8 . convertToBase Base16
 
 
 canonicalUri :: Text -> Text

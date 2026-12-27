@@ -24,6 +24,7 @@ import Data.ByteString.Lazy qualified as LBS
 import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 
 import Domain.Shared.Digest (ObjectHash, digestHex, frameFields, sha256Text)
 
@@ -172,7 +173,7 @@ encodeCredentials credentials =
         ( encode
             ( object
                 [ "accessKeyId" .= accessKeyId credentials
-                , "secretAccessKey" .= TE.decodeUtf8 (BA.convert (secretAccessKey credentials))
+                , "secretAccessKey" .= Utf8.decodeUtf8 (BA.convert (secretAccessKey credentials))
                 ]
             )
         )

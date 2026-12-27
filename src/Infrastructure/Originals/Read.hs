@@ -19,7 +19,7 @@ import System.FilePath (pathSeparator)
 
 import Data.ByteString qualified as BS
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 
 import Domain.Book (bookEvidence, bookStorage)
 import Infrastructure.OpenBook.Session
@@ -65,7 +65,7 @@ readLocation b disk local location = case S.findStorage (S.locationStorage input
         a = S.locationArtifact input
         readChecked = do
             opened <- openLocator b (S.locationLocator input)
-            case opened >>= either (const Nothing) Just . TE.decodeUtf8' of
+            case opened >>= either (const Nothing) Just . Utf8.decodeUtf8' of
                 Just locator
                     | locator == T.pack (objectName e a) -> readOriginal disk e a
                     | safeRelativeLocator locator -> readDiscovered disk locator

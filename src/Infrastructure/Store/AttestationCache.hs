@@ -33,6 +33,7 @@ import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Data.Text.Encoding qualified as T
 import Data.UUID.Types qualified as UUID
+import Steady.Utf8 qualified as Utf8
 
 import Domain.Book (BookId)
 import Domain.Shared.Digest (digestHex, parseSha256)
@@ -114,4 +115,4 @@ decodeAttestations plain = do
                 (objectId, file) = BS.splitAt idLength bytes
             (,)
                 <$> UUID.fromByteString (LBS.fromStrict objectId)
-                <*> (Attestation <$> (either (const Nothing) Just (T.decodeUtf8' file) >>= parseSha256))
+                <*> (Attestation <$> (either (const Nothing) Just (Utf8.decodeUtf8' file) >>= parseSha256))

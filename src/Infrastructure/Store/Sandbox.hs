@@ -44,8 +44,8 @@ import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
+import Steady.Utf8 qualified as Utf8
 
 import Domain.Book (BookId, TxHeader (..), TxLink (..))
 import Domain.Event (DomainEvent)
@@ -296,7 +296,7 @@ loadSelection root = guarded do
                 ( maybe
                     (Left (Unreadable (selectionFile root) "not a sandbox ID"))
                     (Right . Just . Id)
-                    (either (const Nothing) (UUID.fromText . T.strip) (TE.decodeUtf8' bytes))
+                    (either (const Nothing) (UUID.fromText . T.strip) (Utf8.decodeUtf8' bytes))
                 )
 
 

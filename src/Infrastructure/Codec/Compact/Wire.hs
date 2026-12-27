@@ -42,6 +42,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
+import Steady.Utf8 qualified as Utf8
 
 
 -- * 書く・読む
@@ -155,7 +156,7 @@ readSized = count >>= rawBytes
 
 -- | 写しのバイト列をつかまないように、文字列は写し取る。
 textBytes :: Reading Text
-textBytes = readSized >>= either (const unreadable) (pure . T.copy) . TE.decodeUtf8'
+textBytes = readSized >>= either (const unreadable) (pure . T.copy) . Utf8.decodeUtf8'
 
 
 uuidBytes :: Reading UUID

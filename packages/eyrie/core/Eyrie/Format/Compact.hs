@@ -40,6 +40,7 @@ import Data.ByteString qualified as BS
 import Data.ByteString.Builder qualified as Builder
 import Data.Map.Strict qualified as Map
 import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 
 import Eyrie.Commit
 import Eyrie.Document
@@ -127,7 +128,7 @@ packText = packBytes . TE.encodeUtf8
 unpackText :: Unpacking Text
 unpackText = do
     bytes <- unpackSlice
-    either (const unfit) (\text -> pure $! text) (TE.decodeUtf8' bytes)
+    either (const unfit) (\text -> pure $! text) (Utf8.decodeUtf8' bytes)
 
 
 packMany :: Foldable t => (a -> Packed) -> t a -> Packed

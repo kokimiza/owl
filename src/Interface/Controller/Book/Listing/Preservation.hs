@@ -12,7 +12,7 @@ import Data.Text (Text)
 import Data.Time.LocalTime (zonedTimeToUTC)
 import Data.Traversable (for)
 
-import Data.Text.Encoding qualified as TE
+import Steady.Utf8 qualified as Utf8
 
 import Application.Port.Resolve.Reference
 import Domain.Book
@@ -103,7 +103,8 @@ evidenceLocations :: Inquiry -> Text -> IO (Either [Text] [Text])
 evidenceLocations inquiry wanted = for (named inquiry (resolveEvidence (bookEvidence state) wanted)) \i -> do
     rows <-
         traverse
-            (\l -> (l,) . fmap TE.decodeUtf8Lenient <$> openLocator book (S.locationLocator (S.locationInput l)))
+            ( \l -> (l,) . fmap Utf8.decodeUtf8Lenient <$> openLocator book (S.locationLocator (S.locationInput l))
+            )
             (S.findActiveLocationsOf i (bookStorage state))
     pure (presentLocations lang state rows)
     where

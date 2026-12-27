@@ -20,8 +20,8 @@ import Data.Aeson qualified as A
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
-import Data.Text.Encoding qualified as TE
 import Steady.Ed25519 qualified as Ed
+import Steady.Utf8 qualified as Utf8
 
 import Infrastructure.Crypto (open, seal, signBody)
 import Infrastructure.Crypto.Envelope.Header
@@ -61,7 +61,7 @@ encryptObject h dek secret kind body values = case signed of
                                 [ "alg" .= ("ed25519/1" :: Text)
                                 , "peer" .= peer
                                 , "epoch" .= epoch
-                                , "value" .= TE.decodeUtf8 (convertToBase Base16 sig)
+                                , "value" .= Utf8.decodeUtf8 (convertToBase Base16 sig)
                                 ]
                             )
             pure

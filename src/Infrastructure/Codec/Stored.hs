@@ -52,6 +52,7 @@ import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
+import Steady.Utf8 qualified as Utf8
 
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Event (DomainEvent)
@@ -687,7 +688,7 @@ instance Stored Decision.Outcome
 
 -- | バイト列は16進文字列で保存する（公開鍵・署名）。
 instance Stored ByteString where
-    toStored = String . TE.decodeUtf8 . convertToBase Base16
+    toStored = String . Utf8.decodeUtf8 . convertToBase Base16
     fromStored = Aeson.withText "ByteString" \t ->
         either fail pure (convertFromBase Base16 (TE.encodeUtf8 t))
 
