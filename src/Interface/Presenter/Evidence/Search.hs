@@ -8,6 +8,7 @@ import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
 import Domain.Book (BookState, bookEvidence, bookLegalRules, bookStorage)
+import Domain.Book.Context (findUsableLocations)
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.IdResolution (displayIdAmong)
 import Interface.Catalog.Cli.Originals
@@ -47,7 +48,7 @@ presentOriginal lang now state key@(Id uuid) = case E.findEvidence key (bookEvid
                         , T.show (S.observedAt o)
                         , elapsedText lang (max 0 (floor (diffUTCTime now (S.observedAt o))))
                         ]
-                   | l <- S.findActiveLocationsOf key (bookStorage state)
+                   | l <- findUsableLocations key state
                    , Just o <- [S.currentObservation l]
                    ]
     where

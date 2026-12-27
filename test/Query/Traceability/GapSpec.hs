@@ -67,7 +67,7 @@ spec = do
                     foldl'
                         applyEvent
                         state
-                        [ StorageEvent (Storage.LocationRemoved (Storage.locationId l) Fixtures.why)
+                        [ StorageEvent (Storage.LocationRemoved (Storage.locationId l) Fixtures.why (Fixtures.day 2040 1 1))
                         | l <- Storage.findActiveLocationsOf (Evidence.evidenceId evidence) (bookStorage state)
                         ]
                 placed = applyEvent unplaced (StorageEvent (Storage.LocationRegistered place input at))

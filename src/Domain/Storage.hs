@@ -22,6 +22,7 @@ module Domain.Storage
     , StorageContext (..)
     , StorageCommand (..)
     , StorageEvent (..)
+    , commandOf
     , StorageError (..)
     , decide
     , applyEvent
@@ -96,10 +97,12 @@ findActiveLocationsIn i =
 data StorageContext = StorageContext {
     -- 証憑の原本とそのハッシュ
     artifactOf :: Id 'KEvidence -> Maybe (Id 'KArtifact, ContentHash)
-    , isOriginalRedacted :: Id 'KArtifact -> Bool
+    , isOriginalRedacted :: Id 'KEvidence -> Bool
     -- ^ 原本の抹消を宣言したか。実体が残っていても、開ける所在として登録し直さない（9.15.4）
     , mayRemoveLocation :: Day -> Id 'KEvidence -> Bool
     -- ^ その日に保存義務を評価し直して、所在を削除してよいか（6.20.6 canRelease。ST3）
+    , hasSeenRemoval :: LocationId -> Bool
+    -- ^ その所在を外した記録を、一つでも知っているか
     }
 
 
@@ -118,8 +121,19 @@ data StorageEvent
     | LocationRegistered LocationId LocationInput UTCTime
     | EvidenceVerified Verification
     | AvailabilityObserved LocationId Availability UTCTime
-    | LocationRemoved LocationId Reason
+    | -- | 外した所在・理由・保存義務を確かめた日
+      LocationRemoved LocationId Reason Day
     deriving stock (Data, Eq, Generic, Show)
+
+
+-- | そのイベントを生む操作。
+commandOf :: StorageEvent -> StorageCommand
+commandOf = \case
+    StorageRegistered i input -> RegisterStorage i input
+    LocationRegistered i input at -> RegisterLocation i input at
+    EvidenceVerified v -> RecordVerification v
+    AvailabilityObserved i availability at -> RecordAvailability i availability at
+    LocationRemoved i reason day -> RemoveLocation i reason day
 
 
 data StorageError
@@ -175,7 +189,9 @@ decide context command state = case command of
                             *> check
                                 (artifact == locationArtifact input)
                                 (ArtifactMismatch (locationEvidence input) (locationArtifact input))
-                            *> check (not (isOriginalRedacted context artifact)) (OriginalAlreadyRedacted (locationEvidence input))
+                            *> check
+                                (not (isOriginalRedacted context (locationEvidence input)))
+                                (OriginalAlreadyRedacted (locationEvidence input))
                             *> check (isStorageKnown (locationStorage input)) (StorageNotFound (locationStorage input))
                             *> check (not (isBlank (locationCustodian input))) BlankCustodian
                             *> traverse_ (check False . DuplicateLocation . locationId) (sameLocation input)
@@ -209,15 +225,15 @@ decide context command state = case command of
             else Right [AvailabilityObserved i availability at]
     RemoveLocation i r today -> withActive i \l ->
         if mayRemoveLocation context today (locationEvidence (locationInput l))
-            then Right [LocationRemoved i r]
+            then Right [LocationRemoved i r today]
             else Left [ObligationActive (locationEvidence (locationInput l))]
     where
         isStorageKnown s = isJust (findStorage s state)
         withActive i k = case findLocation i state of
             Nothing -> Left [LocationNotFound i]
-            Just l -> case locationStatus l of
-                Removed _ -> Left [LocationAlreadyRemoved i]
-                ActiveLocation -> k l
+            Just l
+                | isActiveLocation l || not (hasSeenRemoval context i) -> k l
+                | otherwise -> Left [LocationAlreadyRemoved i]
         sameLocation input =
             find
                 ( \l ->
@@ -245,6 +261,6 @@ applyEvent s = \case
             verificationIds = Set.insert (verificationId v) (verificationIds s)
             }
     AvailabilityObserved i a at -> on i (addObservation a at)
-    LocationRemoved i r -> on i (removeLocation r)
+    LocationRemoved i r _ -> on i (removeLocation r)
     where
         on i f = s {locations = Map.adjust f i (locations s)}

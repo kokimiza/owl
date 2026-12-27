@@ -16,6 +16,7 @@ ctx :: [ReleaseBlocker] -> RedactionContext
 ctx blockers =
     RedactionContext {
         artifactOf = \e -> if e == mkId 1 then Just (mkId 50) else Nothing
+        , hasSeenRedaction = const True
         , blockersOn = \_ _ -> blockers
         , activeLocationsOf = const [mkId 20, mkId 21]
         , booksRetentionOn = retention
@@ -40,7 +41,10 @@ spec = do
             decideRedaction (ctx []) (RedactOriginal (mkId 1) (reason "期限後") (day 2040 1 1)) emptyRedactions
                 `shouldBe` Right
                     ( [OriginalRedacted (mkId 1) (mkId 50) (reason "期限後") (day 2040 1 1) [mkId 20, mkId 21]]
-                    , [LocationRemoved (mkId 20) (reason "期限後"), LocationRemoved (mkId 21) (reason "期限後")]
+                    ,
+                        [ LocationRemoved (mkId 20) (reason "期限後") (day 2040 1 1)
+                        , LocationRemoved (mkId 21) (reason "期限後") (day 2040 1 1)
+                        ]
                     )
         it "rejects an unknown evidence and a second redaction" $ do
             decideRedaction (ctx []) (RedactOriginal (mkId 2) (reason "x") (day 2040 1 1)) emptyRedactions

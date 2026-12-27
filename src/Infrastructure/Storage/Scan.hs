@@ -23,7 +23,8 @@ import Data.ByteArray.Encoding qualified as BAE
 import Data.Text qualified as T
 import Steady.Utf8 qualified as Utf8
 
-import Domain.Book (bookEvidence, bookStorage)
+import Domain.Book (bookEvidence)
+import Domain.Book.Context (findUsableLocations)
 import Domain.Shared.Digest (parseSha256)
 import Domain.Storage.Discovery
     ( Candidate (..)
@@ -245,7 +246,7 @@ recordIdentified book storage candidates = do
                                 )
         activeLocations session evidence storageId =
             [ l
-            | l <- S.findActiveLocationsOf (E.evidenceId evidence) (bookStorage (openedState session))
+            | l <- findUsableLocations (E.evidenceId evidence) (openedState session)
             , S.locationStorage (S.locationInput l) == storageId
             ]
 

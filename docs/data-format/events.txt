@@ -932,7 +932,7 @@ Statement.Statement {statementStatus : ReportStatus, statementFigures : [Figure]
 StorageEvent.AvailabilityObserved Id 'KLocation, Availability, UTCTime
 StorageEvent.EvidenceVerified Verification
 StorageEvent.LocationRegistered Id 'KLocation, LocationInput, UTCTime
-StorageEvent.LocationRemoved Id 'KLocation, Reason
+StorageEvent.LocationRemoved Id 'KLocation, Reason, Day
 StorageEvent.StorageRegistered Id 'KStorage, StorageInput
 StorageIdentity.StorageIdentity Text
 StorageInput.StorageInput {providerType : ProviderType, identity : StorageIdentity, capabilities : Set StorageOperation, retentionFeatures : [RetentionFeature]}

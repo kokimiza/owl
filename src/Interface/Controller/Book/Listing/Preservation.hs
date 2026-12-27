@@ -16,6 +16,7 @@ import Steady.Utf8 qualified as Utf8
 
 import Application.Port.Resolve.Reference
 import Domain.Book
+import Domain.Book.Context (findUsableLocations)
 import Domain.LegalRule (LegalRule (..), adoptedRuleSets, ruleIdText, ruleSetRules)
 import Domain.Shared.DateRange (containsDay)
 import Infrastructure.OpenBook
@@ -105,7 +106,7 @@ evidenceLocations inquiry wanted = for (named inquiry (resolveEvidence (bookEvid
         traverse
             ( \l -> (l,) . fmap Utf8.decodeUtf8Lenient <$> openLocator book (S.locationLocator (S.locationInput l))
             )
-            (S.findActiveLocationsOf i (bookStorage state))
+            (findUsableLocations i state)
     pure (presentLocations lang state rows)
     where
         lang = inquiryLanguage inquiry

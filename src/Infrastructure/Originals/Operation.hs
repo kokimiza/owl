@@ -17,7 +17,7 @@ import System.FilePath ((</>))
 
 import Data.Text qualified as T
 
-import Domain.Book (bookStorage)
+import Domain.Book.Context (findUsableLocations)
 import Infrastructure.OpenBook.Session
 import Infrastructure.Storage.Local
 
@@ -54,7 +54,7 @@ commit = withExceptT CommitFailed . ExceptT
 
 
 locationsOf :: OpenBook -> E.Evidence -> [S.StorageLocation]
-locationsOf b e = S.findActiveLocationsOf (E.evidenceId e) (bookStorage (openedState b))
+locationsOf b e = findUsableLocations (E.evidenceId e) (openedState b)
 
 
 {- | 走査で見つけた所在として読んでよい相対パスか。絶対パス・上位への移動・

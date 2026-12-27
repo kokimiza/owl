@@ -10,7 +10,8 @@ where
 import Data.Foldable (toList)
 import Data.Maybe (isJust)
 
-import Domain.Book (BookState, bookEvidence, bookStorage)
+import Domain.Book (BookState, bookEvidence)
+import Domain.Book.Context (findUsableLocations)
 import Domain.Shared.Ref (EntityRef (..))
 import Query.Traceability.Gap
 import Query.Traceability.Node
@@ -81,7 +82,7 @@ evidenceGaps = \case
 -}
 evidenceFileGaps :: BookState -> Evidence.EvidenceId -> [Gap]
 evidenceFileGaps state evidence =
-    case Storage.deriveOriginalStanding (Storage.findActiveLocationsOf evidence (bookStorage state)) of
+    case Storage.deriveOriginalStanding (findUsableLocations evidence state) of
         Storage.OriginalVerified -> []
         Storage.OriginalUnchecked -> [EvidenceNotChecked]
         Storage.OriginalMissing -> [EvidenceFileMissing]

@@ -57,6 +57,7 @@ ctx removable =
         artifactOf = \e -> if e == evidence then Just (artifact, original) else Nothing
         , isOriginalRedacted = const False
         , mayRemoveLocation = \_ _ -> removable
+        , hasSeenRemoval = const True
         }
 
 

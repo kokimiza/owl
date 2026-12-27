@@ -8,6 +8,8 @@ module Domain.Book.Context
     , contextsOfPeriod
     , storageContext
     , redactionContext
+    , findUsableLocations
+    , isOriginalRedacted
     , assessmentContext
     , Milestone (..)
     , affectedPeriods

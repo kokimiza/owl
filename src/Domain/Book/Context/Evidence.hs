@@ -4,6 +4,8 @@ module Domain.Book.Context.Evidence
     , contextsOfPeriod
     , storageContext
     , redactionContext
+    , findUsableLocations
+    , isOriginalRedacted
     )
 where
 
@@ -55,7 +57,7 @@ preservationContext state =
                 (Storage.observedAvailability observation)
                 (Storage.observedAt observation)
                 (Storage.lastVerifiedAt l)
-            | l <- Storage.findActiveLocationsOf e (bookStorage state)
+            | l <- findUsableLocations e state
             , Just observation <- [Storage.currentObservation l]
             ]
         , Preservation.locationOf = \l ->
@@ -78,15 +80,33 @@ contextsOfPeriod period state = now :| map given (drop 1 history)
                 }
 
 
+{- | 原本を開いてよい所在。抹消を宣言した原本にはない。
+
+宣言を知らずに登録した所在は、宣言の後も帳簿に残る。実体を消すときに数え、開くときには数えない（9.15.4）。
+-}
+findUsableLocations :: Evidence.EvidenceId -> BookState -> [Storage.StorageLocation]
+findUsableLocations e state
+    | isOriginalRedacted e state = []
+    | otherwise = Storage.findActiveLocationsOf e (bookStorage state)
+
+
+isOriginalRedacted :: Evidence.EvidenceId -> BookState -> Bool
+isOriginalRedacted e state =
+    any
+        ((`Redaction.isRedacted` bookRedactions state) . Evidence.artifactId . Evidence.originalArtifact)
+        (Evidence.findEvidence e (bookEvidence state))
+
+
 storageContext :: BookState -> Storage.StorageContext
 storageContext state =
     Storage.StorageContext {
         Storage.artifactOf = \e -> do
             artifact <- Evidence.originalArtifact <$> Evidence.findEvidence e (bookEvidence state)
             pure (Evidence.artifactId artifact, Evidence.artifactHash artifact)
-        , Storage.isOriginalRedacted = (`Redaction.isRedacted` bookRedactions state)
+        , Storage.isOriginalRedacted = (`isOriginalRedacted` state)
         , Storage.mayRemoveLocation = \d e ->
             null (Preservation.releaseBlockers (preservationContext state) d e (bookPreservation state))
+        , Storage.hasSeenRemoval = const True
         }
 
 
@@ -95,6 +115,7 @@ redactionContext state =
     Redaction.RedactionContext {
         Redaction.artifactOf = \e ->
             Evidence.artifactId . Evidence.originalArtifact <$> Evidence.findEvidence e (bookEvidence state)
+        , Redaction.hasSeenRedaction = const True
         , Redaction.blockersOn = \d e -> Preservation.releaseBlockers (preservationContext state) d e (bookPreservation state)
         , Redaction.activeLocationsOf =
             map Storage.locationId . (`Storage.findActiveLocationsOf` bookStorage state)

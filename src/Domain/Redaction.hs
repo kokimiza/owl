@@ -199,6 +199,8 @@ isValueRedacted tx slot = Set.member (tx, slot) . valuesRedacted
 
 data RedactionContext = RedactionContext {
     artifactOf :: Id 'KEvidence -> Maybe (Id 'KArtifact)
+    , hasSeenRedaction :: Id 'KEvidence -> Bool
+    -- ^ その原本の抹消の宣言を、一つでも知っているか
     , blockersOn :: Day -> Id 'KEvidence -> [ReleaseBlocker]
     , activeLocationsOf :: Id 'KEvidence -> [LocationId]
     , booksRetentionOn :: Day -> Day -> BooksRetention
@@ -227,7 +229,7 @@ decideRedaction context (RedactValues values r today) state =
 decideRedaction context (RedactOriginal e r today) state = case artifactOf context e of
     Nothing -> Left [EvidenceNotFound e]
     Just artifact
-        | isRedacted artifact state -> Left [AlreadyRedacted e]
+        | isRedacted artifact state && hasSeenRedaction context e -> Left [AlreadyRedacted e]
         | problems@(_ : _) <- keptOriginal context today e -> Left problems
         | otherwise ->
             let
@@ -235,7 +237,7 @@ decideRedaction context (RedactOriginal e r today) state = case artifactOf conte
             in
                 Right
                     ( [OriginalRedacted e artifact r today locations]
-                    , [LocationRemoved l r | l <- locations]
+                    , [LocationRemoved l r today | l <- locations]
                     )
 
 
