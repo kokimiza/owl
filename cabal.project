@@ -1,4 +1,6 @@
-packages: .
+packages:
+  .
+  packages/steady
 -- eyrie は、このリポジトリの中で作っているパッケージ。ソースを持ち込まないコンテナのビルドでは、なくてよい
 optional-packages:
   packages/eyrie
@@ -18,6 +20,9 @@ benchmarks: True
 -- 警告ゼロを保つ（CLAUDE.md 2）：owl の警告はすべてエラーにする。-fkeep-going は、
 -- 一つのモジュールが失敗しても他のモジュールのコンパイルを続け、警告をまとめて示すため。
 package owl
+  ghc-options: -Werror -fkeep-going
+
+package steady
   ghc-options: -Werror -fkeep-going
 
 package eyrie

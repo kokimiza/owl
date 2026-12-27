@@ -27,6 +27,7 @@ RUN --mount=type=cache,target=/root/.cargo/registry \
 
 # Haskell：依存を先に作る（テストとベンチも作り、Linux の分岐の警告をここで捕まえる）
 COPY cabal.project cabal.project.freeze owl.cabal ./
+COPY packages/steady packages/steady
 RUN --mount=type=cache,target=/root/.cache/cabal \
     --mount=type=cache,target=/root/.local/state/cabal \
     cabal update && cabal build --only-dependencies lib:owl

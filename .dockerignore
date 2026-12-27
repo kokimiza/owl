@@ -8,6 +8,7 @@ tx
 .owl
 owl.toml
 originals
-packages
+packages/*
+!packages/steady
 bench/*.csv
 **/__pycache__
