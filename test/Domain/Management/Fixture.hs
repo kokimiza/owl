@@ -80,6 +80,8 @@ ctxM ledger =
         , managementLedger = ledger
         , managementTemplates = emptyJournalTemplates
         , managementPeriodOf = findPeriodOf ctx
+        , managementOccasion = Recording
+        , hasSeenTemplate = const True
         }
 
 

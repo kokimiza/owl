@@ -10,6 +10,7 @@ import Data.Maybe (isJust)
 
 import Domain.Book.Context.Period
 import Domain.Book.State
+import Domain.Shared.Occasion (Occasion)
 
 import Domain.Book.Account qualified as Account
 import Domain.Contract qualified as Contract
@@ -57,10 +58,13 @@ contractContext state =
         allocationOrderRule = LegalRule.constantRuleId "civil-code.payment-allocation"
 
 
-managementContext :: BookState -> Management.ManagementContext
-managementContext state =
-    Management.ManagementContext
-        (bookOffices state)
-        (bookLedger state)
-        (bookJournalTemplates state)
-        (findBookPeriod state)
+managementContext :: Occasion -> BookState -> Management.ManagementContext
+managementContext occasion state =
+    Management.ManagementContext {
+        Management.managementOffices = bookOffices state
+        , Management.managementLedger = bookLedger state
+        , Management.managementTemplates = bookJournalTemplates state
+        , Management.managementPeriodOf = findBookPeriod state
+        , Management.managementOccasion = occasion
+        , Management.hasSeenTemplate = const True
+        }

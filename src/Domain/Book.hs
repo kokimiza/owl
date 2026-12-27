@@ -229,7 +229,7 @@ decideInBook occasion book command state = case command of
             )
     WriteManagement managementCommand ->
         events BookManagementError ManagementEvent $
-            Management.decide (managementContext state) managementCommand (bookManagement state)
+            Management.decide (managementContext occasion state) managementCommand (bookManagement state)
     WriteAgent agentCommand ->
         events BookAgentError AgentEvent $
             AgentActor.decide agentCommand (bookAgents state)
@@ -265,13 +265,19 @@ decideInBook occasion book command state = case command of
         bimap
             (map BookManagementError)
             (pure . JournalEvent)
-            (Management.draftRecurrence (managementContext state) entry occurrence amounts (bookManagement state))
+            ( Management.draftRecurrence
+                (managementContext occasion state)
+                entry
+                occurrence
+                amounts
+                (bookManagement state)
+            )
     DraftScheduledReversal entry original today ->
         bimap
             (map BookManagementError)
             (pure . JournalEvent)
             ( Management.draftScheduledReversal
-                (managementContext state)
+                (managementContext occasion state)
                 entry
                 original
                 today

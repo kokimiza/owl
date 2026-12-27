@@ -9,6 +9,7 @@ import Data.Time.Calendar (Day)
 
 import Domain.Book (BookState, bookEvidence, bookLedger, bookManagement)
 import Domain.Book.Context (managementContext)
+import Domain.Shared.Occasion (Occasion (..))
 import Query.RecurringView (RecurringOccurrenceView, attentionOccurrences, recurringView)
 import Query.ReversalView (ReversalPlanView, attentionReversals, reversalView)
 
@@ -17,7 +18,7 @@ import Query.ReversalView (ReversalPlanView, attentionReversals, reversalView)
 managementOccurrences :: Day -> BookState -> [RecurringOccurrenceView]
 managementOccurrences today state =
     attentionOccurrences
-        (recurringView today (managementContext state) (bookManagement state) (bookEvidence state))
+        (recurringView today (managementContext Recording state) (bookManagement state) (bookEvidence state))
 
 
 -- | 期首の取崩しのタブに並べる予定。

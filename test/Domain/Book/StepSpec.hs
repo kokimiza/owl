@@ -218,4 +218,5 @@ spec = describe "step" $ do
             CounterpartyEvent _ -> True
             OfficeEvent _ -> True
             JournalTemplateEvent _ -> True
+            ManagementEvent _ -> True
             _ -> False

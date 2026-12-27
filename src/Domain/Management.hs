@@ -103,12 +103,16 @@ module Domain.Management
     , ManagementEvent (..)
     , ManagementError (..)
     , decide
+    , commandOf
     , applyEvent
     , validateLineTags
+    , validateLineTagsOn
     , findClosedAssignments
     , TagProblem (..)
     , draftRecurrence
+    , receiveRecurrence
     , draftScheduledReversal
+    , receiveScheduledReversal
     , reversalWithdrawalsFor
     , withdrawReversedPlans
     , recurrencePostingKey
@@ -208,13 +212,13 @@ decide ctx command state = case command of
     RegisterRecurring i input ->
         accept (RecurringRegistered i input) $
             unregistered (findRecurring i state) (DuplicateRecurringId i)
-                *> validateRecurring templates (createRecurring i input)
+                *> validateRecurring ctx (createRecurring i input)
     ChangeRecurringAmount i from amounts reason ->
         accept (RecurringAmountChanged i from amounts reason) $
             onExisting
                 (RecurringNotFound i)
                 (findRecurring i state)
-                (validateAmountChange templates from amounts)
+                (validateAmountChange ctx from amounts)
     StopRecurring i on reason ->
         accept (RecurringStopped i on reason) $
             onExisting (RecurringNotFound i) (findRecurring i state) validateStopping
@@ -227,8 +231,29 @@ decide ctx command state = case command of
     AdoptAllocationVersion i version ->
         accept (AllocationVersionAdopted i version) $
             validateVersion version *> for_ (findAllocation i state) (validateNewVersion version)
-    where
-        templates = managementTemplates ctx
+
+
+-- | そのイベントを生じる操作。届いた記録を判断し直すために使う。
+commandOf :: ManagementEvent -> ManagementCommand
+commandOf = \case
+    DimensionRegistered i name -> RegisterDimension i name
+    DimensionValueAdded i value -> AddDimensionValue i value
+    DimensionValueChanged i value reason -> ChangeDimensionValue i value reason
+    DimensionDeactivated i reason -> DeactivateDimension i reason
+    DepartmentRegistered i input -> RegisterDepartment i input
+    DepartmentClosed i day reason -> CloseDepartment i day reason
+    HierarchyVersionAdopted version ->
+        AdoptHierarchyVersion
+            (hierarchyEffectiveFrom version)
+            (Map.toList (hierarchyParents version))
+            (hierarchyReason version)
+    RecurringRegistered i input -> RegisterRecurring i input
+    RecurringAmountChanged i from amounts reason -> ChangeRecurringAmount i from amounts reason
+    RecurringStopped i on reason -> StopRecurring i on reason
+    ReversalWithdrawn i reason -> WithdrawReversal i reason
+    LineTagsReassigned (TagReassignment entry line _ after reason) -> ReassignLineTags entry line after reason
+    BudgetEditionRecorded i fiscalYear edition -> RecordBudgetEdition i fiscalYear edition
+    AllocationVersionAdopted i version -> AdoptAllocationVersion i version
 
 
 accept

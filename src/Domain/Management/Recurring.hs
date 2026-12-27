@@ -18,6 +18,8 @@ module Domain.Management.Recurring
     , occurrenceLines
     , plannedAmountOn
     , linesFor
+    , hasSeenLines
+    , validateOccurrenceBalance
     )
 where
 
@@ -36,12 +38,14 @@ import Data.Map.Strict qualified as Map
 
 import Domain.Contract.Content (ContractId)
 import Domain.Ledger.JournalEntry (LineInput (..), inputTotal)
+import Domain.Management.Context
 import Domain.Management.Error
 import Domain.Management.Schedule
 import Domain.Management.Tags
 import Domain.Master.JournalTemplate
 import Domain.Shared.DateRange (DateRange, rangeEnd, rangeStart)
 import Domain.Shared.Money (Positive)
+import Domain.Shared.Occasion (Occasion (..))
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (Validation, check, failure, toEither)
@@ -95,15 +99,17 @@ stopped :: Day -> Reason -> RecurringTransaction -> RecurringTransaction
 stopped on reason rec = rec {recurringStatus = RecurringInactive on reason}
 
 
-validateRecurring :: JournalTemplateState -> RecurringTransaction -> Validation [ManagementError] ()
-validateRecurring templates rec =
+validateRecurring :: ManagementContext -> RecurringTransaction -> Validation [ManagementError] ()
+validateRecurring ctx rec =
     check (not (isBlank (riDescription input))) BlankRecurringDescription
         *> check (all (riStartsOn input <=) (riEndsOn input)) InvalidRecurringDates
         *> check (isValidSchedule (riSchedule input)) InvalidSchedule
-        *> validateAmounts templates input
+        *> validateAmounts ctx input
         *> case riTemplate input of
             Left template ->
-                check (not (null (findJournalTemplate template templates))) (TemplateUnavailable template)
+                check
+                    (not (null (findJournalTemplate template (managementTemplates ctx))))
+                    (TemplateUnavailable template)
             Right lines' ->
                 check (all (`elem` fmap tlSide lines') [Account.Debit, Account.Credit]) RecurringOneSided
     where
@@ -111,13 +117,13 @@ validateRecurring templates rec =
 
 
 validateAmountChange
-    :: JournalTemplateState
+    :: ManagementContext
     -> Day
     -> [(Int, Positive)]
     -> RecurringTransaction
     -> Validation [ManagementError] ()
-validateAmountChange templates from amounts =
-    validateAmounts templates . recurringContent . withAmounts from amounts
+validateAmountChange ctx from amounts =
+    validateAmounts ctx . recurringContent . withAmounts from amounts
 
 
 validateStopping :: RecurringTransaction -> Validation [ManagementError] ()
@@ -125,38 +131,60 @@ validateStopping rec =
     check (recurringStatus rec == RecurringActive) (RecurringAlreadyStopped (recurringId rec))
 
 
--- | 金額が決まっていない明細があれば、貸借は下書きのときに確かめる。
-validateAmounts :: JournalTemplateState -> RecurringInput -> Validation [ManagementError] ()
-validateAmounts templates input =
-    validateLineNumbers templates input (map snd (riAmounts input))
-        *> traverse_
-            (failure . pure . RecurringAmountsUnbalanced)
-            [ from
-            | from <- nubOrd (riStartsOn input : map fst (riAmounts input))
-            , Right lines' <- [linesOn templates input from Map.empty]
-            , not (isBalanced lines')
-            ]
+{- | 金額が決まっていない明細があれば、貸借は下書きのときに確かめる。書いた人の知らないうちに仕訳辞書が変わっていれば、
+明細と突き合わせずに、番号の重なりだけを確かめる。
+-}
+validateAmounts :: ManagementContext -> RecurringInput -> Validation [ManagementError] ()
+validateAmounts ctx input
+    | not (hasSeenLines ctx input) = validateDistinctNumbers amounts
+    | otherwise = validateLineNumbers templates input amounts *> validateBalances
+    where
+        templates = managementTemplates ctx
+        amounts = map snd (riAmounts input)
+        validateBalances =
+            traverse_
+                (failure . pure . RecurringAmountsUnbalanced)
+                [ from
+                | from <- nubOrd (riStartsOn input : map fst (riAmounts input))
+                , Right lines' <- [linesOn templates input from Map.empty]
+                , not (isBalanced lines')
+                ]
+
+
+-- | 書いた人が、今の型の明細を知っていたか。自分で明細を持つ定期取引の型は変わらない。
+hasSeenLines :: ManagementContext -> RecurringInput -> Bool
+hasSeenLines ctx = either (hasSeenTemplate ctx) (const True) . riTemplate
 
 
 -- | 金額を渡した明細の番号が、型の明細にあり、一度の指定で重ならないこと。
 validateLineNumbers
     :: JournalTemplateState -> RecurringInput -> [[(Int, Positive)]] -> Validation [ManagementError] ()
 validateLineNumbers templates input amounts =
-    rejectAll RecurringLineUnknown [n | (n, _) <- concat amounts, n < 1 || n > count]
-        *> rejectAll RecurringLineDuplicated (concatMap (repeated . map fst) amounts)
+    traverse_
+        (failure . pure . RecurringLineUnknown)
+        (nubOrd [n | (n, _) <- concat amounts, n < 1 || n > count])
+        *> validateDistinctNumbers amounts
     where
-        rejectAll toError = traverse_ (failure . pure . toError) . nubOrd
-        repeated numbers = Map.keys (Map.filter (> 1) (Map.fromListWith (+) [(n, 1 :: Int) | n <- numbers]))
         count = either (const 0) length (templateLinesOf templates input)
 
 
--- | その日が、止める前の発生回か。
-validateOccurrence :: Occurrence -> RecurringTransaction -> Either [ManagementError] ()
-validateOccurrence occurrence rec = do
+-- | 一度の指定で、同じ番号の明細に二つの金額を渡していないこと。
+validateDistinctNumbers :: [[(Int, Positive)]] -> Validation [ManagementError] ()
+validateDistinctNumbers amounts =
+    traverse_
+        (failure . pure . RecurringLineDuplicated)
+        (nubOrd (concatMap (repeated . map fst) amounts))
+    where
+        repeated numbers = Map.keys (Map.filter (> 1) (Map.fromListWith (+) [(n, 1 :: Int) | n <- numbers]))
+
+
+-- | その日が、止める前の発生回か。並行して止めても、受け取った回は断らない（止めた後の回は CHK-RCR-01 が示す）。
+validateOccurrence :: Occasion -> Occurrence -> RecurringTransaction -> Either [ManagementError] ()
+validateOccurrence occasion occurrence rec = do
     case recurringStatus rec of
-        RecurringInactive from _ | from <= day -> Left [OccurrenceAfterStop occurrence from]
+        RecurringInactive from _ | occasion == Recording, from <= day -> Left [OccurrenceAfterStop occurrence from]
         _ -> Right ()
-    toEither (check (isOccurrenceDay rec day) (NotOccurrenceDay occurrence))
+    toEither (check (isScheduledDay rec day) (NotOccurrenceDay occurrence))
     where
         day = occurrenceDay occurrence
 
@@ -172,17 +200,25 @@ occurrences rec range =
 
 -- | その日が発生回か（開始・終了・止めた日の範囲内）。
 isOccurrenceDay :: RecurringTransaction -> Day -> Bool
-isOccurrenceDay rec day = day `elem` daysWithin (riSchedule (recurringContent rec)) day day && isInForce rec day
+isOccurrenceDay rec day = isScheduledDay rec day && isInForce rec day
+
+
+-- | 止めなければ発生する日か。
+isScheduledDay :: RecurringTransaction -> Day -> Bool
+isScheduledDay rec day = day `elem` daysWithin (riSchedule (recurringContent rec)) day day && isWithinTerm rec day
 
 
 -- | 開始日・終了日・止めた日の範囲の中か。
 isInForce :: RecurringTransaction -> Day -> Bool
 isInForce rec day =
-    riStartsOn input <= day
-        && all (day <=) (riEndsOn input)
-        && case recurringStatus rec of
-            RecurringActive -> True
-            RecurringInactive from _ -> day < from
+    isWithinTerm rec day && case recurringStatus rec of
+        RecurringActive -> True
+        RecurringInactive from _ -> day < from
+
+
+-- | 開始日から終了日までの間か。
+isWithinTerm :: RecurringTransaction -> Day -> Bool
+isWithinTerm rec day = riStartsOn input <= day && all (day <=) (riEndsOn input)
     where
         input = recurringContent rec
 
@@ -202,9 +238,7 @@ linesFor
     -> Either [ManagementError] [LineInput]
 linesFor templates rec day given = do
     toEither (validateLineNumbers templates input [given])
-    lines' <- linesOn templates input day (Map.fromList given)
-    toEither (check (isBalanced lines') (RecurringAmountsUnbalanced day))
-    pure lines'
+    linesOn templates input day (Map.fromList given) >>= validateOccurrenceBalance day
     where
         input = recurringContent rec
 
@@ -213,6 +247,13 @@ linesFor templates rec day given = do
 plannedAmountOn :: JournalTemplateState -> RecurringTransaction -> Day -> Maybe Integer
 plannedAmountOn templates rec =
     either (const Nothing) (Just . inputTotal Account.Debit) . occurrenceLines templates rec
+
+
+-- | その日の回の明細の、借方と貸方が合うか。
+validateOccurrenceBalance :: Day -> [LineInput] -> Either [ManagementError] [LineInput]
+validateOccurrenceBalance day lines'
+    | isBalanced lines' = Right lines'
+    | otherwise = Left [RecurringAmountsUnbalanced day]
 
 
 isBalanced :: [LineInput] -> Bool

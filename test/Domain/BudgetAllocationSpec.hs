@@ -17,6 +17,7 @@ import Domain.Master.JournalTemplate (emptyJournalTemplates)
 import Domain.Master.Office (emptyOffices)
 import Domain.Period.FiscalYear (FiscalYearId (..))
 import Domain.Shared.Money (Currency (..), Money (..))
+import Domain.Shared.Occasion (Occasion (..))
 import Query.BudgetVarianceView
 import Support.Fixtures (assured, expectRight, mkId, reason)
 
@@ -74,6 +75,8 @@ ctx =
         , managementLedger = emptyLedger
         , managementTemplates = emptyJournalTemplates
         , managementPeriodOf = const (error "unused")
+        , managementOccasion = Recording
+        , hasSeenTemplate = const True
         }
 
 

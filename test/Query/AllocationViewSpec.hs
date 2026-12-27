@@ -37,6 +37,7 @@ import Domain.Management.Tags
     , TaxTreatment (..)
     , emptyLineTags
     )
+import Domain.Shared.Occasion (Occasion (..))
 import Query.AllocationView
 import Support.Fixtures (assured, expectRight, mkId, reason)
 import Support.ManagementFixtures
@@ -235,7 +236,7 @@ ruleIn = assured . findAllocation alloc1 . bookManagement
 draftIn :: BookState -> Either [ManagementError] (JournalEvent, AllocationResult)
 draftIn state =
     draftAllocation
-        (managementContext state)
+        (managementContext Recording state)
         (mkId 721499)
         alloc1
         (period 2026 1)

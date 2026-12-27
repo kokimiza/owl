@@ -10,6 +10,7 @@ import Bench.Material (Material (..))
 import Domain.Book (BookState, bookEvidence, bookManagement)
 import Domain.Book.Context.Agreement (managementContext)
 import Domain.Shared.Money (Currency (JPY), Money (..))
+import Domain.Shared.Occasion (Occasion (..))
 import Query.RecurringView (recurringView)
 import Support.Fixtures (mkId)
 import Support.History (historyState)
@@ -92,7 +93,7 @@ managementBenchmarks Material {rich, many} =
                     . \state ->
                         recurringView
                             (fromGregorian 2027 12 31)
-                            (managementContext (historyState many))
+                            (managementContext Recording (historyState many))
                             state
                             (bookEvidence (historyState many))
                 )

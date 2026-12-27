@@ -15,7 +15,6 @@ module Domain.Ledger.PostingService
     )
 where
 
-import Data.Maybe (isJust)
 import Data.Time.Calendar (Day)
 
 import Data.Map.Strict qualified as Map
@@ -37,11 +36,8 @@ import Domain.Ledger.JournalEntry
 import Domain.Management
     ( ManagementState
     , TagProblem (..)
-    , dimensionValues
-    , findDepartment
-    , findDimension
     , isReversalWithdrawn
-    , validateLineTags
+    , validateLineTagsOn
     )
 import Domain.Management.Tags (Axis (..), AxisRequirement (..), hasAxisValue, tagCustom)
 import Domain.Master.Counterparty
@@ -49,7 +45,7 @@ import Domain.Master.Counterparty
     , CounterpartyState
     , findCounterpartyProblem
     )
-import Domain.Master.Office (OfficeState, findOffice)
+import Domain.Master.Office (OfficeState)
 import Domain.Period.FiscalYear (PeriodLookupResult (..), PeriodStatus (..))
 import Domain.Shared.Id (Id, Kind (..), PolicyRef)
 import Domain.Shared.Occasion
@@ -185,10 +181,6 @@ isTolerated ctx problem =
         AxisNotUsedOnLine _ _ -> True
         InactiveSubaccountOnLine _ _ -> True
         CounterpartyUnavailableOnLine _ _ InactiveCounterparty -> True
-        OfficeUnavailableOnLine _ office -> isJust (findOffice office (offices ctx))
-        DepartmentUnavailableOnLine _ department -> isJust (findDepartment department (management ctx))
-        DimensionValueUnavailable _ dimension value ->
-            maybe False (Map.member value . dimensionValues) (findDimension dimension (management ctx))
         _ -> False
 
 
@@ -245,7 +237,8 @@ validatePostingLines ctx entry =
                         DepartmentProblem i -> DepartmentUnavailableOnLine (lineNo l) i
                         DimensionValueProblem d v -> DimensionValueUnavailable (lineNo l) d v
                     | problem <-
-                        validateLineTags
+                        validateLineTagsOn
+                            (occasion ctx)
                             (management ctx)
                             (offices ctx)
                             (accountingDate entry)

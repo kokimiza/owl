@@ -39,6 +39,7 @@ module Domain.Ledger.JournalEntry
     , lineMemo
     , lineResource
     , lineTags
+    , lineInputOf
 
       -- * 集約ルート
     , JournalEntry

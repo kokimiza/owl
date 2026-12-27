@@ -15,6 +15,7 @@ import Application.Port.Resolve.Reference (displayEntryIn)
 import Domain.Book (BookCommand (..), BookError (..), BookState, bookLedger, bookManagement)
 import Domain.Book.Context (managementContext)
 import Domain.Management (DueDrafts (..), dueReversals)
+import Domain.Shared.Occasion (Occasion (..))
 
 
 draftDueReversals
@@ -33,4 +34,9 @@ draftDueReversals env state = do
             }
     where
         today = envToday env
-        due = dueReversals (managementContext state) (map (`freshId` env) [1 ..]) today (bookManagement state)
+        due =
+            dueReversals
+                (managementContext Recording state)
+                (map (`freshId` env) [1 ..])
+                today
+                (bookManagement state)

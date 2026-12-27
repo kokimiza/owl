@@ -8,6 +8,7 @@ where
 
 import Data.Data (Data)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
 import Domain.Assessment (AssessmentEvent (..), AssessmentId)
@@ -22,7 +23,20 @@ import Domain.Evidence (EvidenceEvent (..), EvidenceId, LinkId, evidenceId)
 import Domain.Fact (FactEvent (..), FactId)
 import Domain.Ingestion (ImportId, IngestionEvent (..), ObservationId, ProfileRef, importId)
 import Domain.Ledger.Journal (EntryId, JournalEvent (..), entryId)
-import Domain.Management (ManagementEvent (..))
+import Domain.Management
+    ( AllocationVersion (..)
+    , DimensionValue (..)
+    , ManagementEvent (..)
+    , TagReassignment (..)
+    )
+import Domain.Management.Tags
+    ( AllocationId
+    , BudgetId
+    , DepartmentId
+    , DimensionId
+    , DimensionValueId
+    , RecurringId
+    )
 import Domain.Master.Counterparty (CounterpartyEvent (..), CounterpartyId)
 import Domain.Master.JournalTemplate (JournalTemplateEvent (..), JournalTemplateId)
 import Domain.Master.Office (OfficeEvent (..), OfficeId)
@@ -34,7 +48,7 @@ import Domain.Reconciliation
     , justificationTarget
     , pairObservation
     )
-import Domain.Shared.Id (Id, Kind (..), LineId)
+import Domain.Shared.Id (Id, Kind (..), LineId (..))
 import Domain.Taxpayer (TaxPeriodId)
 
 
@@ -107,6 +121,22 @@ data Cell
       PrimaryOfficeCell
     | -- | 仕訳辞書の内容と使用の状態
       JournalTemplateCell JournalTemplateId
+    | -- | 分析軸の使用の停止
+      DimensionCell DimensionId
+    | DimensionValueCell DimensionId DimensionValueId
+    | -- | 部門の閉鎖
+      DepartmentCell DepartmentId
+    | -- | 部門の親子関係。一つの版が全部門の親を持つので、適用開始日が違っても、後の版が並行した変更を消す
+      HierarchyCell
+    | -- | 定期取引の、適用開始日ごとの金額
+      RecurringAmountCell RecurringId Day
+    | RecurringStopCell RecurringId
+    | -- | 明細の、転記後の割当
+      LineTagCell LineId
+    | -- | 予算の版。後の版が前の版に代わる
+      BudgetCell BudgetId
+    | -- | 配賦の規則の、適用開始日ごとの版
+      AllocationCell AllocationId Day
     deriving stock (Data, Eq, Generic, Ord, Show)
 
 
@@ -150,7 +180,21 @@ cellOf = \case
         JournalTemplateChanged i _ _ -> Just (JournalTemplateCell i)
         JournalTemplateDeactivated i _ -> Just (JournalTemplateCell i)
         JournalTemplateReactivated i _ -> Just (JournalTemplateCell i)
-    ManagementEvent (ReversalWithdrawn i _) -> Just (ReversalPlanCell i)
+    ManagementEvent event -> case event of
+        DimensionRegistered _ _ -> Nothing
+        DimensionValueAdded _ _ -> Nothing
+        DimensionValueChanged i value _ -> Just (DimensionValueCell i (valueId value))
+        DimensionDeactivated i _ -> Just (DimensionCell i)
+        DepartmentRegistered _ _ -> Nothing
+        DepartmentClosed i _ _ -> Just (DepartmentCell i)
+        HierarchyVersionAdopted _ -> Just HierarchyCell
+        RecurringRegistered _ _ -> Nothing
+        RecurringAmountChanged i from _ _ -> Just (RecurringAmountCell i from)
+        RecurringStopped i _ _ -> Just (RecurringStopCell i)
+        LineTagsReassigned change -> Just (LineTagCell (LineId (tagEntry change) (tagLine change)))
+        ReversalWithdrawn i _ -> Just (ReversalPlanCell i)
+        BudgetEditionRecorded i _ _ -> Just (BudgetCell i)
+        AllocationVersionAdopted i version -> Just (AllocationCell i (avEffectiveFrom version))
     ClosingEvent event -> case event of
         PeriodClosed _ -> Nothing
         FiscalYearClosed _ -> Nothing

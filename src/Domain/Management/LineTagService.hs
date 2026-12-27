@@ -1,6 +1,7 @@
 -- | 明細の割当の検証と、転記後の再分類（設計書 6.24.1、MG3・MG4・MG7）。
 module Domain.Management.LineTagService
     ( validateLineTags
+    , validateLineTagsOn
     , reassignLineTags
     , findClosedAssignments
     )
@@ -15,12 +16,13 @@ import Data.Map.Strict qualified as Map
 import Domain.Ledger.JournalEntry
 import Domain.Management.Context
 import Domain.Management.Department (isOpenOn)
-import Domain.Management.Dimension (isValueUsableOn)
+import Domain.Management.Dimension (dimensionValues, isValueUsableOn)
 import Domain.Management.Error
 import Domain.Management.Event
 import Domain.Management.State
 import Domain.Management.Tags
 import Domain.Master.Office (OfficeId, OfficeState, findOffice, isOfficeOpenOn)
+import Domain.Shared.Occasion (Occasion (..))
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Validation (check, toEither)
 
@@ -43,6 +45,22 @@ validateLineTags state offices day tags =
            | (dimension, value) <- Map.toList (tagCustom tags)
            , not (any (isValueUsableOn day value) (findDimension dimension state))
            ]
+
+
+{- | 'validateLineTags' を場面に合わせる。拠点・部門の閉鎖、階層の変更、軸の値の停止は後からいつでもできるので、
+受け取った記録では、登録のない値への割当だけを断る。
+-}
+validateLineTagsOn
+    :: Occasion -> ManagementState -> OfficeState -> Day -> LineTags -> [TagProblem]
+validateLineTagsOn = \case
+    Recording -> validateLineTags
+    Receiving -> \state offices day -> filter (not . isRegistered state offices) . validateLineTags state offices day
+    where
+        isRegistered state offices = \case
+            OfficeProblem i -> isJust (findOffice i offices)
+            DepartmentProblem i -> isJust (findDepartment i state)
+            DimensionValueProblem dimension value ->
+                any (Map.member value . dimensionValues) (findDimension dimension state)
 
 
 {- | 会計日に開いていない拠点・部門に割り当てた明細（拠点なら、その拠点とともに。CHK-MST-05）。
@@ -83,7 +101,13 @@ reassignLineTags ctx i number tags reason state = do
     line <- orElse (ReassignLineNotFound i number) (findLine number entry)
     let
         current = effectiveTags state entry line
-        problems = validateLineTags state (managementOffices ctx) (accountingDate entry) tags
+        problems =
+            validateLineTagsOn
+                (managementOccasion ctx)
+                state
+                (managementOffices ctx)
+                (accountingDate entry)
+                tags
     toEither $
         TagReassignment i number current tags reason
             <$ ( check (current /= tags) (ReassignTagsUnchanged i number)

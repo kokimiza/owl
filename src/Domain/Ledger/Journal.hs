@@ -163,18 +163,3 @@ draftInputOf e =
         , diPostingKey = postingKey e
         , diReversal = reversalPlan e
         }
-
-
-lineInputOf :: JournalLine -> LineInput
-lineInputOf l =
-    LineInput {
-        liAccount = lineAccount l
-        , liSubaccount = lineSubaccount l
-        , liSide = lineSide l
-        , liAmount = lineAmount l
-        , liCounterparty = lineCounterparty l
-        , liDueDate = lineDueDate l
-        , liMemo = lineMemo l
-        , liResource = lineResource l
-        , liTags = lineTags l
-        }

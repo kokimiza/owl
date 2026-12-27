@@ -29,8 +29,10 @@ import Domain.Book.Effect (closingEvent)
 import Domain.Book.State
 import Domain.Book.Step.Asset
 import Domain.Book.Step.ClosingReview
+import Domain.Book.Step.Entry
 import Domain.Book.Step.EqualClearings
 import Domain.Book.Step.Judgement
+import Domain.Book.Step.Management
 import Domain.Book.Step.Preservation
 import Domain.Book.Step.Statement
 import Domain.Book.Step.Writers
@@ -257,7 +259,7 @@ redecided known event following book = case event of
     BookEvent (Settings.BookSettingChanged _ new reason) -> command (ChangeBookSetting new reason)
     AccountEvent account -> command (WriteAccount (Account.commandOf account))
     PeriodEvent period -> command (WritePeriod (Period.commandOf period))
-    JournalEvent journal -> WriteJournal <$> journalCommand journal >>= command
+    JournalEvent journal -> redecideEntry (knewCell known) journal following (bookLedger book)
     ClearingEvent clearing -> command (WriteClearing (Clearing.commandOf clearing))
     ClosingEvent closing -> case closing of
         Closing.PeriodReopened i reason -> reopen i reason
@@ -275,35 +277,9 @@ redecided known event following book = case event of
     CounterpartyEvent counterparty -> command (WriteCounterparty (Counterparty.commandOf counterparty))
     OfficeEvent office -> command (WriteOffice (Office.commandOf office))
     JournalTemplateEvent template -> command (WriteJournalTemplate (JournalTemplate.commandOf template))
+    ManagementEvent management -> Just (redecideManagement (knewCell known) management)
     _ -> Nothing
     where
         command = Just . decideReceived
         reopen i reason = Just \state ->
             bimap (map BookClosingError) (map closingEvent) (Closing.reopenClose i reason (bookClosings state))
-        journalCommand = \case
-            -- 転記キーは、何の・いつの分かが決まる仕訳だけが持つ。手入力の仕訳がほかの仕訳の鍵をふさがないようにする
-            Journal.JournalDrafted entry -> case Journal.origin entry of
-                Journal.Manual _ -> Just (entered entry)
-                Journal.OpeningBalance _ -> Just (entered entry)
-                -- 訂正の取消は、判断の確定と一緒に決める。ここに残るのは、判断のない訂正だけ
-                Journal.ReversalOf target reason
-                    | not isCorrection ->
-                        Just (Journal.Reverse target (Journal.entryId entry) (Journal.accountingDate entry) reason)
-                _ -> Nothing
-            Journal.JournalDraftEdited entry ->
-                (`Journal.editsBetween` entry) <$> Journal.findEntry (Journal.entryId entry) (bookLedger book)
-            Journal.JournalDraftDiscarded i -> Just (Journal.DiscardDraft i)
-            Journal.JournalPosted i _ -> Just (Journal.Post i [])
-            Journal.EntriesDistinguished {} -> Nothing
-        isCorrection =
-            not
-                ( null
-                    [ ()
-                    | JournalEvent (Journal.JournalDrafted e) <- following
-                    , Journal.CorrectionOf {} <- [Journal.origin e]
-                    ]
-                )
-        entered entry =
-            Journal.CreateDraft
-                (Journal.entryId entry)
-                (Journal.draftInputOf entry) {Journal.diPostingKey = Nothing}

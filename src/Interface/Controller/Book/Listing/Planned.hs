@@ -20,6 +20,7 @@ import Application.Port.Resolve.Reference
 import Domain.Book
 import Domain.Book.Context (managementContext)
 import Domain.Management (findRecurring, recurringId)
+import Domain.Shared.Occasion (Occasion (..))
 import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Listing
 import Interface.Catalog.Management.Budget (ManagementText (ForecastFutureOrigin), managementText)
@@ -52,7 +53,7 @@ recurringList inquiry asOf =
         lang = inquiryLanguage inquiry
         state = inquiryState inquiry
 
-        recurringAt day = recurringView day (managementContext state) (bookManagement state) (bookEvidence state)
+        recurringAt day = recurringView day (managementContext Recording state) (bookManagement state) (bookEvidence state)
 
 
 -- | 一つの定期取引の条件と回ごとの仕訳。
@@ -78,7 +79,7 @@ recurringOf inquiry wanted asOf = do
         book = inquiryBook inquiry
         state = inquiryState inquiry
 
-        recurringAt day = recurringView day (managementContext state) (bookManagement state) (bookEvidence state)
+        recurringAt day = recurringView day (managementContext Recording state) (bookManagement state) (bookEvidence state)
 
 
 -- | 期首の取崩しの予定。

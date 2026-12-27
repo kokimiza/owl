@@ -18,6 +18,7 @@ import Domain.Book (BookCommand (..), BookError (..), BookState, bookLedger, boo
 import Domain.Book.Context (managementContext)
 import Domain.Management (DueDrafts (..), dueOccurrences)
 import Domain.Management.Tags (Occurrence (..))
+import Domain.Shared.Occasion (Occasion (..))
 
 
 draftDueOccurrences
@@ -42,7 +43,7 @@ draftDueOccurrences env state request = do
     where
         due =
             dueOccurrences
-                (managementContext state)
+                (managementContext Recording state)
                 (map (`freshId` env) [1 ..])
                 (fromMaybe (envToday env) (ddThrough request))
                 (bookManagement state)

@@ -27,6 +27,7 @@ module Domain.Ledger.JournalEntry.Line
     , lineSide
     , lineSubaccount
     , lineTags
+    , lineInputOf
     , toLine
     , amountOn
     , inputTotal
@@ -253,3 +254,19 @@ amountOn side l = if lineSide l == side then amount else negate amount
 -- | 借方を正とした、符号付きの金額。
 signedAmount :: JournalLine -> Integer
 signedAmount = amountOn Debit
+
+
+-- | 明細を作った入力。
+lineInputOf :: JournalLine -> LineInput
+lineInputOf l =
+    LineInput {
+        liAccount = lineAccount l
+        , liSubaccount = lineSubaccount l
+        , liSide = lineSide l
+        , liAmount = lineAmount l
+        , liCounterparty = lineCounterparty l
+        , liDueDate = lineDueDate l
+        , liMemo = lineMemo l
+        , liResource = lineResource l
+        , liTags = lineTags l
+        }

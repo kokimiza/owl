@@ -1,6 +1,7 @@
 -- | 定期取引の発生回から下書きを作る（設計書 6.24.3、MG8・MG9）。確定はしない。
 module Domain.Management.RecurrenceService
     ( draftRecurrence
+    , receiveRecurrence
     , occurrenceEntries
     , unprocessedOccurrences
     , isAfterStop
@@ -42,15 +43,52 @@ draftRecurrence
     -> [(Int, Positive)]
     -> ManagementState
     -> Either [ManagementError] JournalEvent
-draftRecurrence ctx newEntry occurrence given state = do
+draftRecurrence ctx newEntry occurrence given =
+    draftOccurrence ctx newEntry occurrence \rec ->
+        linesFor (managementTemplates ctx) rec (occurrenceDay occurrence) given
+
+
+{- | 届いた、発生回の下書きを判断し直す。
+
+金額は、この回だけの金額として渡せるので、並行した金額の変更で断らない。明細は型と同じであることを求める。
+書いた人の知らないうちに仕訳辞書が変わっていれば、記録した明細の貸借だけを確かめる。
+-}
+receiveRecurrence
+    :: ManagementContext
+    -> JournalEntry
+    -> Occurrence
+    -> ManagementState
+    -> Either [ManagementError] JournalEvent
+receiveRecurrence ctx entry occurrence =
+    draftOccurrence ctx (entryId entry) occurrence \rec ->
+        if hasSeenLines ctx (recurringContent rec)
+            then
+                linesFor
+                    (managementTemplates ctx)
+                    rec
+                    day
+                    [(lineNo line, lineAmount line) | line <- journalLines entry]
+            else validateOccurrenceBalance day (map lineInputOf (journalLines entry))
+    where
+        day = occurrenceDay occurrence
+
+
+draftOccurrence
+    :: ManagementContext
+    -> EntryId
+    -> Occurrence
+    -> (RecurringTransaction -> Either [ManagementError] [LineInput])
+    -> ManagementState
+    -> Either [ManagementError] JournalEvent
+draftOccurrence ctx newEntry occurrence linesOf state = do
     rec <-
         maybe (Left [RecurringNotFound (occurrenceRecurring occurrence)]) Right $
             findRecurring (occurrenceRecurring occurrence) state
-    validateOccurrence occurrence rec
+    validateOccurrence (managementOccasion ctx) occurrence rec
     case Map.lookup occurrence (occurrenceEntries (managementLedger ctx)) of
         Just existing -> Left [OccurrenceAlreadyDrafted occurrence (entryId existing)]
         Nothing -> Right ()
-    lines' <- linesFor (managementTemplates ctx) rec day given
+    lines' <- linesOf rec
     bimap (pure . DraftRejected) JournalDrafted $
         createDraftEntry
             newEntry

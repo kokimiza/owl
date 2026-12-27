@@ -30,7 +30,7 @@ type Redecide = BookState -> Either [BookError] [DomainEvent]
 {- | 判断の記録。確定は、続く仕訳から転記の指定を組み立て直して、仕訳まで含めてやり直す。
 
 @wroteInSame@ は、その範囲を同じ記録の中で書いたか。差し替えと新しい判断の確定は、一つの記録で行う。
-転記キーを自分で決める仕訳のうち、償却は何の・いつの分かを固定資産の規則で確かめる。ほかはまだ対応していないので 'Nothing'。
+転記キーを自分で決める判断は償却だけで、何の・いつの分かを固定資産の規則で確かめる。ほかの鍵を持つものは 'Nothing'。
 -}
 redecideDecision
     :: (Cell -> Bool) -> Decision.DecisionEvent -> [DomainEvent] -> Maybe Redecide
