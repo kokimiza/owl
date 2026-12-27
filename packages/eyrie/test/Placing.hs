@@ -6,6 +6,7 @@ module Placing
     , sealing
     , sealingAs
     , recast
+    , sealingWith
     , placing
     , pathOf
     , nameFor
@@ -52,7 +53,7 @@ following disk enrolling parent who act =
         (nameOf 66)
         sha256Commit
         ( EventsBody
-            ((enrolling, nameFor disk enrolling), who)
+            (Byline ((enrolling, nameFor disk enrolling), who) Map.empty)
             (parent, nameFor disk parent)
             (fmap (saltOf 1,) act :| [])
             Null
@@ -88,17 +89,24 @@ sealing = sealingAs "sample/1"
 
 -- | 署名の方式の名前を変えられる。
 sealingAs :: Text -> ByteString -> Body (Salt, Plain) -> IO (CommitId, ByteString)
-sealingAs scheme by body = do
+sealingAs scheme = sealingWith scheme . pure
+
+
+-- | 本文に書いた主体の順に、これらの鍵で署名する。
+sealingWith :: Text -> [ByteString] -> Body (Salt, Plain) -> IO (CommitId, ByteString)
+sealingWith scheme keys body = do
     unsigned <- either (fail . show) pure (prepare standardMethods body)
-    signature <- case bodyContent body of
-        MergeBody _ -> pure Nothing
-        _ -> do
-            signed <- sign (signerFor by) (messageOf scheme (preparedIdentity unsigned))
-            either (fail . show) (pure . Just . Signature scheme) signed
-    commit <- maybe (fail "署名の有無が合わない") pure (close signature unsigned)
+    signatures <- case bodyContent body of
+        MergeBody _ -> pure []
+        _ -> traverse (`signing` unsigned) keys
+    commit <- maybe (fail "署名の数が合わない") pure (close signatures unsigned)
     bytes <-
         either (fail . show) pure (sealCommit (expected "鍵" (sampleRecordKey 1)) (nonceOf 1) commit)
     pure (preparedIdentity unsigned, bytes)
+    where
+        signing key unsigned =
+            sign (signerFor key) (messageOf scheme (preparedIdentity unsigned))
+                >>= either (fail . show) (pure . Signature scheme)
 
 
 -- | 同じコミットを、変えてから封をし直す。

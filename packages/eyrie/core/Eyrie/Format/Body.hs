@@ -7,6 +7,9 @@ module Eyrie.Format.Body
     , several
     , severalToMap
     , mergeOf
+    , Byline (..)
+    , writer
+    , signersIn
     , bodyDocument
     , readBody
     )
@@ -21,7 +24,7 @@ import Data.Text (Text)
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.Map.Strict qualified as Map
 
-import Eyrie.Commit (CommitId, DigestName (..))
+import Eyrie.Commit (CommitId, DigestName (..), Principal (..))
 import Eyrie.Digest
 import Eyrie.Document hiding (Fields)
 import Eyrie.Failure
@@ -60,15 +63,43 @@ data Body r = Body {
     deriving stock (Eq, Foldable, Functor, Show, Traversable)
 
 
+-- | 著者と、連名で署名する主体。連名は、登録の位置の順に並び、重複も、著者もない。
+data Byline = Byline {
+    writtenAs :: Signatory
+    , jointly :: Map Principal Name
+    -- ^ 登録したコミットの名前を添える
+    }
+    deriving stock (Eq, Show)
+
+
+writer :: Byline -> Principal
+writer = principalOf . writtenAs
+
+
+principalOf :: Signatory -> Principal
+principalOf ((enrolling, _), at) = Principal enrolling at
+
+
+-- | 署名する主体。著者、連名の順。統合にはない。封の署名も、この順に並ぶ（設計書 2.2）。
+signersIn :: CommitId -> Body r -> [Principal]
+signersIn here body = case bodyContent body of
+    RootBody _ self _ _ -> [Principal here self]
+    EventsBody by _ _ _ -> signing by
+    MergeBody _ -> []
+    ResolutionBody by _ _ _ _ -> signing by
+    where
+        signing by = writer by : Map.keys (jointly by)
+
+
 -- | 抹消できる値を持つ欄は、本文に現れる順に並べる。番号は、この順に付く（設計書 2.6）。
 data Content r
     = -- | 著者は、自分の中の登録イベントの番号で指す
       RootBody RootSecret Int (NonEmpty (Typed r)) (Document r)
-    | -- | 著者、一つの親、イベント、付随情報
-      EventsBody (Reference, Int) Reference (NonEmpty (Typed r)) (Document r)
+    | -- | 署名する主体、一つの親、イベント、付随情報
+      EventsBody Byline Reference (NonEmpty (Typed r)) (Document r)
     | MergeBody Several
-    | -- | 著者、親、外すコミット、付随情報、理由
-      ResolutionBody (Reference, Int) Several (Map CommitId Name) (Document r) (Document r)
+    | -- | 署名する主体、親、外すコミット、付随情報、理由
+      ResolutionBody Byline Several (Map CommitId Name) (Document r) (Document r)
     deriving stock (Eq, Foldable, Functor, Show, Traversable)
 
 
@@ -107,7 +138,11 @@ bodyDocument (Body inRecord name (DigestName method) content) =
                 ]
             EventsBody by parent events meta ->
                 [ ("kind", Written "events")
-                , ("author", author by)
+                , ("author", signatory (writtenAs by))
+                ,
+                    ( "cosigners"
+                    , List [signatory ((commit, held), at) | (Principal commit at, held) <- Map.toAscList (jointly by)]
+                    )
                 , ("events", eventList events)
                 , ("meta", meta)
                 , ("parents", List [reference parent])
@@ -119,7 +154,11 @@ bodyDocument (Body inRecord name (DigestName method) content) =
                 ]
             ResolutionBody by parents drops meta reason ->
                 [ ("kind", Written "resolution")
-                , ("author", author by)
+                , ("author", signatory (writtenAs by))
+                ,
+                    ( "cosigners"
+                    , List [signatory ((commit, held), at) | (Principal commit at, held) <- Map.toAscList (jointly by)]
+                    )
                 , ("drops", references drops)
                 , ("meta", meta)
                 , ("parents", references (severalToMap parents))
@@ -148,7 +187,7 @@ readBody methods = record do
                     <*> field "meta" theDocument
             "events" ->
                 EventsBody
-                    <$> field "author" (anAuthor methods)
+                    <$> byline
                     <*> field "parents" onlyOne
                     <*> field "events" eventList
                     <*> field "meta" theDocument
@@ -159,12 +198,21 @@ readBody methods = record do
                 MergeBody <$> field "parents" atLeastTwo
             "resolution" ->
                 ResolutionBody
-                    <$> field "author" (anAuthor methods)
+                    <$> byline
                     <*> field "parents" atLeastTwo
                     <*> field "drops" (ascending methods)
                     <*> field "meta" theDocument
                     <*> field "reason" theDocument
             _ -> lift misshapen
+        byline = do
+            by <- field "author" (aSignatory methods)
+            others <- field "cosigners" (aList (aSignatory methods))
+            let
+                ids = principalOf <$> others
+            unless
+                (and (zipWith (<) ids (drop 1 ids)) && principalOf by `notElem` ids)
+                (lift misshapen)
+            pure (Byline by (Map.fromDistinctAscList [(principalOf other, snd (fst other)) | other <- others]))
         onlyOne value =
             ascending methods value >>= \commits -> case Map.toList commits of
                 [parent] -> Right parent

@@ -68,7 +68,7 @@ data AppendFailure permission violation
       KeysMissing (Set KeyName)
     | KeysUnread KeyFailure
     | NotSigned KeyFailure
-    | -- | 登録した鍵の署名ではない
+    | -- | 著者か連名の署名が、登録した鍵のものではない
       WrongSigner Rejection
     | NotStored StoreFailure
     | {- | 書いたものは見えているが、電源断で消えるかもしれない。同じ内容をもう一度書くと二重になりうるので、開き直して
@@ -108,7 +108,8 @@ type Judging permission event state violation =
 
 
 data Signing
-    = SignedBy Signer
+    = -- | 著者と、連名で署名する主体
+      SignedBy Signer (Map Principal Signer)
     | -- | 統合は署名を持たない（FR-EYR-029）。鍵だけは、書く主体が使ってよいものから選ぶ
       UnsignedFrom Principal
 
@@ -165,23 +166,25 @@ composed setting signing bodyFor judge = do
         Just Adopted -> pure ()
         Just judgement -> throwE (NotAdopted judgement)
         Nothing -> throwE Impossible
-    writer <- case signing of
+    leading <- case signing of
         UnsignedFrom who -> pure who
-        SignedBy _ -> maybe (throwE Impossible) (pure . author) (signedBy (lineage (footprint understood)))
-    key <- keyFrom (Judge.safeKeys writer here (Judge.evaluation progress))
-    signature <- case signing of
-        UnsignedFrom _ -> pure Nothing
-        SignedBy signer ->
-            Just . Signature (scheme signer)
-                <$> ExceptT (first NotSigned <$> sign signer (messageOf (scheme signer) here))
-    closed <- maybe (throwE Impossible) pure (close signature unsigned)
+        SignedBy _ _ -> maybe (throwE Impossible) (pure . author) (signedBy (lineage (footprint understood)))
+    key <- keyFrom (Judge.safeKeys leading here (Judge.evaluation progress))
+    signatures <- case signing of
+        UnsignedFrom _ -> pure []
+        -- 本文の順に並べる
+        SignedBy signer others -> traverse (signed here) (signer : Map.elems others)
+    closed <- maybe (throwE Impossible) pure (close signatures unsigned)
     let
-        checking message = maybe (const Forged) (\e -> checkSignature (app setting) e message) (Map.lookup writer enrolled')
+        checking who message = maybe (const Forged) (\e -> checkSignature (app setting) e message) (Map.lookup who enrolled')
     checked <- raised (first WrongSigner (verify (rootKey setting) checking closed))
     nonce <- lift (fresh 24 mkNonce)
     bytes <- except (first Unwritten (sealCommit key nonce checked))
     pure (Ready bytes mine here (enrolments (app setting) understood) progress)
     where
+        signed here signer =
+            Signature (scheme signer)
+                <$> ExceptT (first NotSigned <$> sign signer (messageOf (scheme signer) here))
         salted value = (,value) <$> fresh 32 mkSalt
         raised :: Either (AppendFailure permission violation) a -> Writing permission violation a
         raised = ExceptT . fmap (either (\CallbackFailed -> Left CallbackRaised) id) . guarding . pure

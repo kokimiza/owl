@@ -6,7 +6,7 @@ module Eyrie.Format.Commit
     , bodyOf
     , identityOf
     , bodyBytes
-    , signatureOf
+    , signaturesOf
     , Prepared
     , prepare
     , preparedIdentity
@@ -31,7 +31,7 @@ import Control.Monad.Trans.State.Strict (StateT (..), runState, state)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.ByteString.Short (ShortByteString)
-import Data.Foldable (toList, traverse_)
+import Data.Foldable (for_, toList, traverse_)
 import Data.Set (Set)
 import Data.Text (Text)
 
@@ -40,7 +40,7 @@ import Data.ByteString.Short qualified as SBS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
-import Eyrie.Commit (CommitId, commitId, commitIdBytes, digestName)
+import Eyrie.Commit (CommitId, Principal, commitId, commitIdBytes, digestName)
 import Eyrie.Digest
 import Eyrie.Document hiding (Fields)
 import Eyrie.Document.Canonical
@@ -75,7 +75,8 @@ data Commit (standing :: Standing) = Commit {
     , bodyBytes :: ByteString
     -- ^ ダイジェストの対象。読んだまま持ち、書き直さない
     , bodyOf :: Body Value
-    , signatureOf :: Maybe Signature
+    , signaturesOf :: [Signature]
+    -- ^ 'signersIn' と同じ順で、同じ数
     }
     deriving stock (Eq, Show)
 
@@ -92,7 +93,7 @@ prepare methods body = first WouldNotRead do
         bytes = renderCommitted (bodyDocument (commitment <$> valued))
     (identity, _) <- readIdentified methods bytes
     traverse_ (readPlain . renderPlain . snd) body
-    pure (Prepared (Commit identity bytes valued Nothing))
+    pure (Prepared (Commit identity bytes valued []))
 
 
 readIdentified :: Methods -> ByteString -> Either Unreadable (CommitId, Body Commitment)
@@ -119,17 +120,16 @@ messageOf scheme identity =
     messageFor "eyrie/commit-signature/1" scheme (digestName identity) (commitIdBytes identity)
 
 
--- | 署名を付ける。統合だけは、署名を持たない（FR-EYR-029）。
-close :: Maybe Signature -> Prepared -> Maybe (Commit Unverified)
-close signature (Prepared commit)
-    | isSignable (bodyOf commit) == (signature /= Nothing) = Just commit {signatureOf = signature}
+-- | 本文に書いた全員の署名を、'signersIn' の順に付ける。統合だけは、署名を持たない（FR-EYR-029、134）。
+close :: [Signature] -> Prepared -> Maybe (Commit Unverified)
+close signatures (Prepared commit)
+    | isSignedBy (identityOf commit) signatures (bodyOf commit) =
+        Just commit {signaturesOf = signatures}
     | otherwise = Nothing
 
 
-isSignable :: Body r -> Bool
-isSignable body = case bodyContent body of
-    MergeBody _ -> False
-    _ -> True
+isSignedBy :: CommitId -> [Signature] -> Body r -> Bool
+isSignedBy identity signatures body = length signatures == length (signersIn identity body)
 
 
 -- | 運び手の上限（16 MiB）から、包む分を引いた大きさ。
@@ -143,7 +143,7 @@ sealCommit key nonce commit = do
         body = bodyOf commit
         closing =
             object
-                [ ("signature", maybe Null signatureDocument (signatureOf commit))
+                [ ("signatures", List (signatureDocument <$> signaturesOf commit))
                 , ("values", List (maybe Null kept . contents <$> toList body))
                 ]
         kept (salt, value) = List [Written (toHex (saltBytes salt)), value]
@@ -163,12 +163,12 @@ openCommit methods key inRecord envelope = do
     (bytes, closing) <- readContent content
     (identity, body) <- readIdentified methods bytes
     unless (bodyName body == name && bodyRecord body == inRecord) (Left (Broken NameDiffers))
-    (signature, values) <-
+    (signatures, values) <-
         readPlain closing
-            >>= record ((,) <$> field "signature" (orNull aSignature) <*> field "values" (aList (orNull aValue)))
-    unless (isSignable body == (signature /= Nothing)) misshapen
+            >>= record ((,) <$> field "signatures" (aList aSignature) <*> field "values" (aList (orNull aValue)))
+    unless (isSignedBy identity signatures body) misshapen
     valued <- match values body
-    pure (Commit identity bytes valued signature)
+    pure (Commit identity bytes valued signatures)
     where
         aValue = \case
             List [salt, value] -> (,value) <$> bytesOf mkSalt salt
@@ -201,11 +201,11 @@ data Rejection
 -- | 署名を、または統合なら親から決まる名前を、確かめる。
 verify
     :: RootSecret
-    -> (SignedMessage -> Signature -> Checked)
+    -> (Principal -> SignedMessage -> Signature -> Checked)
     -> Commit Unverified
     -> Either Rejection (Commit Verified)
 verify secret check commit =
-    Commit (identityOf commit) (bodyBytes commit) (bodyOf commit) (signatureOf commit)
+    Commit (identityOf commit) (bodyBytes commit) (bodyOf commit) (signaturesOf commit)
         <$ checkClaim secret check (claimOf commit)
 
 
@@ -215,29 +215,38 @@ verify secret check commit =
 -}
 data Claim
     = MergeClaim !RecordName !Name !Several
-    | SignedClaim !CommitId !Text !ShortByteString
-    | Unsigned
+    | SignedClaim !CommitId ![Signing]
+
+
+data Signing = Signing !Principal !Text !ShortByteString
 
 
 claimOf :: Commit standing -> Claim
-claimOf commit = case (bodyContent body, signatureOf commit) of
-    (MergeBody parents, _) -> MergeClaim (bodyRecord body) (bodyName body) parents
-    (_, Just signature) ->
-        SignedClaim (identityOf commit) (signatureScheme signature) (SBS.toShort (signatureBytes signature))
-    (_, Nothing) -> Unsigned
+claimOf commit = case bodyContent body of
+    MergeBody parents -> MergeClaim (bodyRecord body) (bodyName body) parents
+    _ -> SignedClaim here (held (zipWith signing (signersIn here body) (signaturesOf commit)))
     where
+        here = identityOf commit
         body = bodyOf commit
+        signing who signature = Signing who (signatureScheme signature) (SBS.toShort (signatureBytes signature))
+        -- 先送りした要素が、封をつかまないようにする
+        held signings = foldr seq signings signings
 
 
-checkClaim :: RootSecret -> (SignedMessage -> Signature -> Checked) -> Claim -> Either Rejection ()
+-- | 一つでも偽りなら断る。偽りがなく、方式を知らないものがあれば、待つ。
+checkClaim
+    :: RootSecret -> (Principal -> SignedMessage -> Signature -> Checked) -> Claim -> Either Rejection ()
 checkClaim secret check = \case
     MergeClaim inRecord name parents ->
         unless (bodyName (mergeOf secret inRecord parents) == name) (Left NotThatMerge)
-    Unsigned -> Left BadSignature
-    SignedClaim identity scheme bytes -> case check (messageOf scheme identity) (Signature scheme (SBS.fromShort bytes)) of
-        Genuine -> Right ()
-        Forged -> Left BadSignature
-        UnknownScheme -> Left (CannotCheck scheme)
+    SignedClaim identity signings -> do
+        let
+            results =
+                [ (scheme, check who (messageOf scheme identity) (Signature scheme (SBS.fromShort bytes)))
+                | Signing who scheme bytes <- signings
+                ]
+        unless (notElem Forged (snd <$> results) && not (null results)) (Left BadSignature)
+        for_ results \(scheme, result) -> unless (result == Genuine) (Left (CannotCheck scheme))
 
 
 -- | 番号で指した値を、ソルトごと除く。本文は変えないので、ダイジェストも署名も変わらない（FR-EYR-031）。

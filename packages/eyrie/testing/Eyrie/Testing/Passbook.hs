@@ -10,6 +10,7 @@ module Eyrie.Testing.Passbook
     , governing
     , noting
     , erasing
+    , approving
     , draftOf
     , signerFor
     , sampleRecordKey
@@ -45,6 +46,8 @@ data Act
     | -- | メモ。中身は状態に入らない
       Noting ValueRef
     | Erasing ValueRef
+    | -- | ほかの主体に頼る。承認を得た、という記録
+      Approving Principal
     deriving stock (Eq, Show)
 
 
@@ -60,7 +63,10 @@ passbook =
         , controlOf = \case
             Governing c _ -> Just c
             _ -> Nothing
-        , reliesOn = \entry -> Map.singleton (spokenBy entry) (foldMap needed (spoken entry))
+        , reliesOn = \entry ->
+            Map.fromListWith Set.union $
+                (spokenBy entry, foldMap needed (spoken entry))
+                    : [(who, Set.singleton Approve) | Approving who <- spoken entry]
         , erases = \case
             Erasing ref -> Set.singleton ref
             _ -> Set.empty
@@ -77,6 +83,7 @@ passbook =
             Banking e -> step bankRule at [e] s
             Governing _ _ -> Right s
             Noting _ -> Right s
+            Approving _ -> Right s
             Erasing ref
                 | knows at (valueIn ref) -> Right s
                 | otherwise -> Left (UnknownValue (valueIn ref))
@@ -117,7 +124,7 @@ custodyOf name keys =
 
 
 draftOf :: NonEmpty (Typed Plain) -> Draft
-draftOf acts = Draft acts Null
+draftOf acts = Draft acts Null Map.empty
 
 
 typed :: Text -> Document r -> Typed r
@@ -160,11 +167,17 @@ erasing :: ValueRef -> Typed Plain
 erasing = typed "erase" . valueRefDocument
 
 
+approving :: Principal -> Typed Plain
+approving (Principal commit n) = typed "approve" (valueRefDocument (ValueRef commit n))
+
+
 governing :: Control Permission -> ByteString -> Typed Plain
 governing c key = typed "govern" (List [controlled, Written (toHex key)])
     where
         controlled = case c of
-            Enrol e -> List [number 0, granted (grants e), maybe Null principal (succeeds e)]
+            Enrol e ->
+                List
+                    [number 0, granted (grants e), maybe Null principal (succeeds e), Flag (proof e == ItsSignature)]
             EnrolForOneUse ps -> List [number 1, granted ps]
             Revoke who -> List [number 2, principal who]
             Withdraw who ps -> List [number 3, principal who, granted ps]
@@ -187,6 +200,7 @@ decoded event =
         ("bank", List items) ->
             traverse whole items >>= fmap Banking . bankingFrom
         ("note", Redactable ref) -> Just (Noting ref)
+        ("approve", ref) -> (\(ValueRef commit n) -> Approving (Principal commit n)) <$> readValueRef ref
         ("erase", ref) -> Erasing <$> readValueRef ref
         ("govern", List [c, Written key]) -> Governing <$> controlled c <*> fromHex key
         _ -> Nothing
@@ -197,8 +211,8 @@ decoded event =
         lookupWhole n = Map.lookup n wholes
         controlled = \case
             List (Small kind : more) -> case (Map.lookup kind wholes, more) of
-                (Just 0, [ps, Null]) -> Enrol . (`Enrolment` Nothing) <$> granted ps
-                (Just 0, [ps, who]) -> Enrol <$> (Enrolment <$> granted ps <*> (Just <$> principal who))
+                (Just 0, [ps, who, Flag signs]) ->
+                    Enrol <$> (Enrolment <$> granted ps <*> heir who <*> pure (if signs then ItsSignature else NoProof))
                 (Just 1, [ps]) -> EnrolForOneUse <$> granted ps
                 (Just 2, [who]) -> Revoke <$> principal who
                 (Just 3, [who, ps]) -> Withdraw <$> principal who <*> granted ps
@@ -210,6 +224,9 @@ decoded event =
         granted = \case
             List ps -> Set.fromList <$> traverse (\p -> whole p >>= (`Map.lookup` permissions)) ps
             _ -> Nothing
+        heir = \case
+            Null -> Just Nothing
+            who -> Just <$> principal who
         principal ref = (\(ValueRef commit n) -> Principal commit n) <$> readValueRef ref
         recipient = \case
             n@(Small _) -> EnrolledHere <$> whole n
@@ -229,7 +246,7 @@ wholes = Map.fromDistinctAscList [(small' n, n) | n <- [0 .. 100_000]]
 fastActs :: FastCodec Permission Act
 fastActs =
     FastCodec {
-        codecVersion = "passbook/1"
+        codecVersion = "passbook/2"
         , packEvent = packAct
         , unpackEvent = unpacked unpackAct
         , packPermission = fromEnum
@@ -243,12 +260,17 @@ packAct = \case
     Governing c key -> packWhole 1 <> control c <> packBytes key
     Noting ref -> packWhole 2 <> reference ref
     Erasing ref -> packWhole 3 <> reference ref
+    Approving who -> packWhole 4 <> principal who
     where
         reference (ValueRef i n) = packId i <> packWhole n
         principal (Principal i n) = packId i <> packWhole n
         granted = packMany (packWhole . fromEnum)
         control = \case
-            Enrol e -> packWhole 0 <> granted (grants e) <> packMaybe principal (succeeds e)
+            Enrol e ->
+                packWhole 0
+                    <> granted (grants e)
+                    <> packMaybe principal (succeeds e)
+                    <> packWhole (if proof e == ItsSignature then 0 else 1)
             EnrolForOneUse ps -> packWhole 1 <> granted ps
             Revoke who -> packWhole 2 <> principal who
             Withdraw who ps -> packWhole 3 <> principal who <> granted ps
@@ -265,6 +287,7 @@ unpackAct =
         1 -> Governing <$> control <*> unpackBytes
         2 -> Noting <$> reference
         3 -> Erasing <$> reference
+        4 -> Approving <$> principal
         _ -> unfit
     where
         reference = ValueRef <$> unpackId <*> unpackWhole
@@ -272,12 +295,13 @@ unpackAct =
         granted = Set.fromList <$> unpackMany (unpackWhole >>= orUnfit . (`Map.lookup` permissions))
         control =
             unpackWhole >>= \case
-                0 -> Enrol <$> (Enrolment <$> granted <*> unpackMaybe principal)
+                0 -> Enrol <$> (Enrolment <$> granted <*> unpackMaybe principal <*> proof')
                 1 -> EnrolForOneUse <$> granted
                 2 -> Revoke <$> principal
                 3 -> Withdraw <$> principal <*> granted
                 4 -> Entrust <$> (unpackBytes >>= orUnfit . keyName) <*> (Set.fromList <$> unpackMany recipient)
                 _ -> unfit
+        proof' = (\n -> if n == 0 then ItsSignature else NoProof) <$> unpackWhole
         recipient =
             unpackWhole >>= \case
                 0 -> Enrolled <$> principal

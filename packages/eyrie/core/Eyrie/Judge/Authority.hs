@@ -117,6 +117,8 @@ type MayControl permission = Authority permission -> Signed permission -> Contro
 data Refusal permission
     = NotActive Principal
     | Lacks Principal (Set permission)
+    | -- | 署名の要る主体の権限を、その署名なしに使っている（FR-EYR-142）
+      Unproven Principal
     | -- | イベントの番号
       ControlRefused Int
     | -- | 一度だけ使える主体と一緒に、ほかの主体に頼っている
@@ -204,6 +206,11 @@ extendStanding mayControl chosen history standing =
             commit -> foldMap (refused i before commit) (toList (signedBy commit))
         refused i before commit signed =
             foldMap (uncurry (lacking before)) (Map.toList (reliance signed))
+                <> [ Unproven p
+                   | (p, needed) <- Map.toList (Map.withoutKeys (reliance signed) (signersOf signed))
+                   , not (Set.null needed)
+                   , any ((== ItsSignature) . proof) (enrolmentOf p before)
+                   ]
                 <> foldMap (misused i commit signed) (Set.toList (usedBy before commit))
                 <> [ ControlRefused at
                    | (at, control) <- Map.toList (controlsOf commit)
@@ -221,7 +228,8 @@ extendStanding mayControl chosen history standing =
             where
                 missing = Set.filter (\permission -> not (holds p permission before)) needed
         known i before commit signed = \case
-            Enrol enrolment -> all isOrdinary (succeeds enrolment)
+            Enrol enrolment ->
+                all (\p -> isOrdinary p && all (`asStrongAs` enrolment) (enrolmentOf p before)) (succeeds enrolment)
             EnrolForOneUse _ -> isForOneUse (author signed) before
             Revoke p -> isOrdinary p
             Withdraw p _ -> isOrdinary p
@@ -233,6 +241,8 @@ extendStanding mayControl chosen history standing =
             where
                 -- 一度だけ使える主体は、使うほかに終わらせる方法がない。盗まれた端末に止められると、復旧できなくなる
                 isOrdinary p = Map.member p (enrolled before) && not (isForOneUse p before)
+                -- 引き継いで、署名の要らない主体に変えることはできない
+                asStrongAs old new = proof old == NoProof || proof new == ItsSignature
                 enrolling (at, c) = case c of
                     Enrol _ -> effectOf i Nothing at c
                     EnrolForOneUse _ -> effectOf i Nothing at c
@@ -245,7 +255,7 @@ effectOf i giver at = \case
     Enrol enrolment -> mempty {enrolled = Map.singleton self enrolment}
     EnrolForOneUse permissions ->
         mempty {
-            enrolled = Map.singleton self (Enrolment permissions Nothing)
+            enrolled = Map.singleton self (Enrolment permissions Nothing ItsSignature)
             , forOneUse = Set.singleton self
             }
     Revoke p -> mempty {revoked = Set.singleton p}

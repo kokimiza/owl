@@ -67,6 +67,14 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
                     , x <- Nothing : map Just (Set.toList xs)
                     ]
                     && and
+                        [ p == author signed || Set.member p (cosigners signed)
+                        | Just signed <- [signedBy commit]
+                        , (p, xs) <- Map.toList (relied signed)
+                        , not (Set.null xs)
+                        , Just e <- [enrolment (before i) p]
+                        , proof e == ItsSignature
+                        ]
+                    && and
                         [ allowed (before i) (author signed) (Just Manage) && grantable i (author signed) c
                         | Just signed <- [signedBy commit]
                         , c <- Map.elems (controlsOf commit)
@@ -83,7 +91,12 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
                 granting seen = case c of
                     Enrol e ->
                         all (\x -> x == Approve || allowed seen who (Just x)) (grants e)
-                            && all (\p -> isJust (enrolment seen p) && not (once seen p)) (succeeds e)
+                            && all
+                                ( \p ->
+                                    any (\old -> proof old == NoProof || proof e == ItsSignature) (enrolment seen p)
+                                        && not (once seen p)
+                                )
+                                (succeeds e)
                     EnrolForOneUse _ -> once seen who
                     Revoke p -> isJust (enrolment seen p) && not (once seen p)
                     Withdraw p _ -> isJust (enrolment seen p) && not (once seen p)
@@ -122,7 +135,7 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
                 (Map.fromList [(Principal i at, e) | (i, at, c) <- effectsIn seen, Just e <- [enrolling c]])
         enrolling = \case
             Enrol e -> Just e
-            EnrolForOneUse ps -> Just (Enrolment ps Nothing)
+            EnrolForOneUse ps -> Just (Enrolment ps Nothing ItsSignature)
             _ -> Nothing
         usesIn seen p =
             [ i

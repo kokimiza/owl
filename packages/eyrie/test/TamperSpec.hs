@@ -68,13 +68,27 @@ spec = describe "壊れたコミット" do
                 [ (replaced "\"kind\"" "\"events\":[],\"kind\"", id, Broken Misshapen)
                 , (replaced "\"name\"" "\"meta\":null,\"name\"", id, Broken Misshapen)
                 , (replaced "eyrie/merge/1" "eyrie/merge/2", id, Newer (MergeRule "eyrie/merge/2"))
-                , (id, replaced "null" "{\"scheme\":\"x\",\"value\":\"00\"}", Broken Misshapen)
+                ,
+                    ( id
+                    , replaced "\"signatures\":[]" "\"signatures\":[{\"scheme\":\"x\",\"value\":\"00\"}]"
+                    , Broken Misshapen
+                    )
                 , (swapped, id, Broken Misshapen)
                 , (oneParent, id, Broken Misshapen)
                 ]
                 \(inBody, inClosing, reason) -> do
                     result <- withMerge inBody inClosing
                     result `isLeftWith` reason
+        it "連名は、位置の順に並び、重複も著者もないものだけを読む（FR-EYR-142）" do
+            let
+                signed n = cutBetween "\"signatures\":[" "],\"values\"" (BS.intercalate "," (replicate n one))
+                one = "{\"scheme\":\"x\",\"value\":\"00\"}"
+                listing who = replaced "\"cosigners\":[]" ("\"cosigners\":[" <> BS.intercalate "," (map cosigner who) <> "]")
+            kept <- forged (listing ["0", "1"]) (signed 3)
+            either (Left . show) (const (Right ())) kept `shouldBe` Right ()
+            for_ [["1", "0"], ["1", "1"]] \who -> do
+                result <- forged (listing who) (signed 3)
+                result `isLeftWith` Broken Misshapen
         it "本文の著者が自分自身を指せるのは、根だけ" do
             result <-
                 forged (cutBetween "\"author\":" ",\"digest\":\"sha256/commit/1\",\"events\"" "{\"self\":0}") id
@@ -87,11 +101,22 @@ spec = describe "壊れたコミット" do
             pure
                 ( contentOf
                     (bodyBytes commit)
-                    "{\"signature\":{\"scheme\":\"x\",\"value\":\"00\"},\"values\":[null,null]}"
+                    "{\"signatures\":[{\"scheme\":\"x\",\"value\":\"00\"}],\"values\":[null,null]}"
                 )
         reopened content =
             opened
                 <$> maybe (fail "封をできない") pure (sealEnvelope ForCommit theKey theRecord (nameOf 9) (nonceOf 0) content)
+
+
+cosigner :: ByteString -> ByteString
+cosigner at =
+    "{\"commit\":{\"digest\":{\"alg\":\"sha256/commit/1\",\"value\":\""
+        <> BS.replicate 64 0x31
+        <> "\"},\"name\":\""
+        <> BS.replicate 32 0x31
+        <> "\"},\"event\":"
+        <> at
+        <> "}"
 
 
 bodies :: [(String, ByteString, ByteString, Unreadable)]
@@ -127,6 +152,8 @@ bodies =
         , "\"digest\":\"sha256/commit/2\",\"events\""
         , Newer (DigestMethod "sha256/commit/2")
         )
+    , ("連名の欄がない", "\"cosigners\":[],", "", Broken Misshapen)
+    , ("署名の数より多い連名", "\"cosigners\":[]", "\"cosigners\":[" <> cosigner "0" <> "]", Broken Misshapen)
     , ("文字列の版", "\"version\":1", "\"version\":\"1\"", Broken Misshapen)
     , ("負の番号の著者", "\"event\":0", "\"event\":-1", Broken Misshapen)
     ,

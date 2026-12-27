@@ -44,7 +44,7 @@ spec = describe "よそから置かれたファイル" do
         (r, disk) <- began
         (opened, _) <-
             placing "founder" (following disk (rootOf r) (rootOf r) 3 (banking (Deposit 0 0 5))) disk
-        [defect | Misplaced _ defect <- troubles opened] `shouldBe` [UnknownAuthor]
+        [defect | Misplaced _ defect <- troubles opened] `shouldBe` [UnknownSigner]
         answers opened `shouldBe` answers r
 
     it "FR-EYR-046 親から作り直せる統合だけを受け入れる" do

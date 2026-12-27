@@ -105,7 +105,7 @@ refusing = do
     it "登録されていない者の名では、書けない" do
         untouched \r -> do
             h <- sole r
-            saysAs "founder" (Principal (rootOf r) 3) r h (deposit 1) >>= (`refusedWith` Unplaced UnknownAuthor)
+            saysAs "founder" (Principal (rootOf r) 3) r h (deposit 1) >>= (`refusedWith` Unplaced UnknownSigner)
 
     it "FR-EYR-131 使える鍵がなければ、書かない。新しい鍵を渡せば書ける" do
         ((), disk) <- onDisk emptyDisk \store -> do

@@ -91,14 +91,14 @@ founding i =
         ( Footprint
             i
             ( Root
-                (Signed (founder i) (Map.singleton (founder i) Set.empty))
+                (Signed (founder i) Set.empty (Map.singleton (founder i) Set.empty))
                 (Map.fromList (zip [0 ..] enrolments))
             )
         )
         ([Administer | _ <- enrolments] <> [Deposit 0 0 100, Bill 0 100])
     where
         enrolments =
-            [ Enrol (Enrolment (Set.fromList ps) Nothing)
+            [ Enrol (Enrolment (Set.fromList ps) Nothing ItsSignature)
             | ps <- [[Write, Manage], [Write, Manage], [Write], [Approve]]
             ]
                 <> [EnrolForOneUse (Set.fromList [Write, Manage])]
@@ -223,10 +223,14 @@ signer :: Sketch -> [CommitId] -> Set Permission -> Gen (Signed Permission)
 signer sketch parents needed = do
     who <- frequency ([(9, elements suited) | not (null suited)] <> [(1, elements (Map.keys everyone))])
     user <- frequency ([(3, pure Nothing)] <> [(1, Just <$> elements users) | not (null users)])
+    -- 署名の要る主体に、署名なしで頼るものも混ぜる
+    asked <- frequency [(5, pure (Set.singleton Approve)), (1, pure Set.empty)]
+    signs <- frequency [(5, pure True), (1, pure False)]
     pure
         ( Signed
             who
-            (Map.fromList ([(who, needed)] <> [(u, Set.singleton Approve) | Just u <- [user], u /= who]))
+            (Set.fromList [u | signs, Just u <- [user], u /= who])
+            (Map.fromList ([(who, needed)] <> [(u, asked) | Just u <- [user], u /= who]))
         )
     where
         everyone = Map.unions [ps | p <- parents, Just ps <- [Map.lookup p (principals sketch)]]
@@ -279,13 +283,14 @@ administer :: Sketch -> CommitId -> CommitId -> Gen Recorded
 administer sketch i parent = do
     signed <- signer sketch [parent] (Set.singleton Manage)
     target <- elements (Map.keys everyone)
+    how <- frequency [(4, pure ItsSignature), (1, pure NoProof)]
     ps <- Set.fromList <$> sublistOf [Write, Manage]
     control <-
         frequency
             [ (3, pure (Revoke target))
             , (2, pure (Withdraw target (if Set.null ps then Set.singleton Write else ps)))
-            , (2, pure (Enrol (Enrolment (Set.insert Write ps) Nothing)))
-            , (3, pure (Enrol (Enrolment (Set.insert Write ps) (Just target))))
+            , (2, pure (Enrol (Enrolment (Set.insert Write ps) Nothing how)))
+            , (3, pure (Enrol (Enrolment (Set.insert Write ps) (Just target) how)))
             , (1, pure (EnrolForOneUse ps))
             , (3, Entrust . sampleKey <$> chooseInt (0, 4) <*> recipients)
             ]
@@ -318,14 +323,14 @@ recover' sketch i parent = do
         rights = Set.fromList [Write, Manage]
         controls =
             [EnrolForOneUse rights | faithful]
-                <> [ Enrol (Enrolment rights Nothing)
+                <> [ Enrol (Enrolment rights Nothing ItsSignature)
                    , Revoke target
                    , Entrust key (Set.fromList (map EnrolledHere [0, 1]))
                    ]
         relied = Map.fromList ((who, Set.singleton Manage) : [(target, Set.empty) | not alone])
     pure
         ( Recorded
-            (Footprint i (Events parent (Signed who relied) (Map.fromList (zip [0 ..] controls))))
+            (Footprint i (Events parent (Signed who Set.empty relied) (Map.fromList (zip [0 ..] controls))))
             [Administer | _ <- controls]
         )
     where
@@ -388,7 +393,7 @@ renamed f s = Scenario (one (root s)) (map one (later s))
             Merge parents -> Merge (Set.map f parents)
             Resolution parents drops signed -> Resolution (Set.map f parents) (Set.map f drops) (sign signed)
         principal (Principal i at) = Principal (f i) at
-        sign (Signed who relied) = Signed (principal who) (Map.mapKeys principal relied)
+        sign (Signed who with relied) = Signed (principal who) (Set.map principal with) (Map.mapKeys principal relied)
         control = \case
             Enrol e -> Enrol e {succeeds = principal <$> succeeds e}
             Revoke p -> Revoke (principal p)

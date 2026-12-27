@@ -123,7 +123,8 @@ spec = describe "ダイジェストの方式が混ざった履歴" do
             r <- using store
             apart <- deposit "founder" theFounder r (rootOf r) 2 >>= fmap recordNow . (`taking` other)
             solved <-
-                resolve apart (theFounder r) (signerFor "founder") (Choice Set.empty Null Null) >>= outcome
+                resolve apart (theFounder r) (signerFor "founder") (Choice Set.empty Null Null Map.empty)
+                    >>= outcome
             at <- sole solved
             r1 <- saysAs "founder" (theFounder r) solved at (dismissing solved) >>= outcome
             one <- attest r1 (theFounder r) (signerFor "founder") [] >>= either (fail . show) pure

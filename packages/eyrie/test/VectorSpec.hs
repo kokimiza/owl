@@ -45,12 +45,13 @@ spec = beforeAll sampleFile $ describe "形式の見本" do
         pure ()
 
     it "見本を読み、署名を確かめられる" \file -> do
+        root' <- at file "root.identity" >>= identified
         pack <- at file "pack"
         let
             (envelopes, trouble) = readPack pack
         trouble `shouldBe` Nothing
         commits <- traverse (either (fail . show) pure . openCommit standardMethods key record) envelopes
-        fmap (either (Left . show) (Right . identityOf) . verify secret (checkedBy "author")) commits
+        fmap (either (Left . show) (Right . identityOf) . verify secret (checking root')) commits
             `shouldBe` fmap (Right . identityOf) commits
         identities <-
             traverse (at file . (<> ".identity")) ["root", "events", "other", "merge", "resolution"]
@@ -68,6 +69,7 @@ spec = beforeAll sampleFile $ describe "形式の見本" do
         checkedBy "author" (witnessMessage "sample/1" witness) signature `shouldBe` Genuine
         sealWitness standardMethods secret key (nonceOf 6) witness signature `shouldBe` Right envelope
     where
+        checking root' who = checkedBy (if who == Principal root' 1 then "cosigner" else "author")
         identified = maybe (fail "識別子の長さが違う") pure . commitId sha256Commit
 
 
@@ -94,10 +96,11 @@ written file title nonce erased body = do
     prepared <- either (fail . show) pure (prepare standardMethods body)
     let
         identity = preparedIdentity prepared
-        signature = case bodyContent body of
-            MergeBody _ -> Nothing
-            _ -> Just (signatureBy "author" (messageOf "sample/1" identity))
-    commit <- maybe (fail "封をできない") pure (close signature prepared)
+        signatures =
+            [ signatureBy who (messageOf "sample/1" identity)
+            | (who, _) <- zip ["author", "cosigner"] (signersIn identity body)
+            ]
+    commit <- maybe (fail "封をできない") pure (close signatures prepared)
     at file (title <> ".body") >>= shouldBe (bodyBytes commit)
     at file (title <> ".identity") >>= shouldBe (commitIdBytes identity)
     at file (title <> ".envelope")
@@ -155,7 +158,7 @@ leftBody, rightBody :: CommitId -> Body (Salt, Plain)
 leftBody root =
     bodyWith 2 $
         EventsBody
-            ((root, nameOf 1), 0)
+            (Byline ((root, nameOf 1), 0) (Map.singleton (Principal root 1) (nameOf 1)))
             (root, nameOf 1)
             ( event "Named" 2 (Redactable (saltOf 1, customer))
                 :| [event "Noted" 1 (List [Redactable (saltOf 2, Written "消した値")])]
@@ -166,7 +169,7 @@ leftBody root =
 rightBody root =
     bodyWith 3 $
         EventsBody
-            ((root, nameOf 1), 0)
+            (Byline ((root, nameOf 1), 0) Map.empty)
             (root, nameOf 1)
             (event "Noted" 1 (Written (T.replicate 300 "x")) :| [])
             Null
@@ -176,7 +179,7 @@ resolutionBody :: CommitId -> Several -> CommitId -> Body (Salt, Plain)
 resolutionBody root parents dropped =
     bodyWith 5 $
         ResolutionBody
-            ((root, nameOf 1), 0)
+            (Byline ((root, nameOf 1), 0) Map.empty)
             parents
             (Map.singleton dropped (nameOf 3))
             Null

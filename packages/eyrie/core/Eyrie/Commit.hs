@@ -13,6 +13,7 @@ module Eyrie.Commit
     , keyName
     , keyNameBytes
     , Enrolment (..)
+    , Proof (..)
     , Recipient (..)
     , Control (..)
     , Signed (..)
@@ -20,6 +21,7 @@ module Eyrie.Commit
     , Footprint (..)
     , parentsOf
     , signedBy
+    , signersOf
     , controlsOf
     , reliance
     )
@@ -101,7 +103,22 @@ data Enrolment permission = Enrolment {
     grants :: !(Set permission)
     , succeeds :: !(Maybe Principal)
     -- ^ 引き継ぐ元の登録。元が失効すれば、これも信頼を失う
+    , proof :: !Proof
     }
+    deriving stock (Eq, Ord, Show)
+
+
+{- | この主体の権限を使ったことを、何で確かめるか（FR-EYR-142）。
+
+権限を求めずに頼るなら、有効であることだけが条件になる。使える力は増えないので、どちらでも署名は要らない。
+-}
+data Proof
+    = -- | その主体の署名。著者でないなら、連名の署名が要る
+      ItsSignature
+    | {- | 確かめるものがない。鍵を持たない主体（利用者、許しなど）に使う。頼ったことは何の証明にもならないので、
+      ほかに何を求めるかは、利用側が決める
+      -}
+      NoProof
     deriving stock (Eq, Ord, Show)
 
 
@@ -126,6 +143,8 @@ data Control permission
 
 data Signed permission = Signed {
     author :: !Principal
+    , cosigners :: !(Set Principal)
+    -- ^ 著者のほかに署名した主体。本文に書いてあり、履歴に入れる前に、全員の署名を確かめる
     , relies :: !(Map Principal (Set permission))
     -- ^ 著者を含む、頼る主体と、それぞれに要る権限
     }
@@ -163,6 +182,11 @@ signedBy = \case
     Events _ signed _ -> Just signed
     Merge _ -> Nothing
     Resolution _ _ signed -> Just signed
+
+
+-- | 署名した主体のすべて。
+signersOf :: Signed permission -> Set Principal
+signersOf signed = Set.insert (author signed) (cosigners signed)
 
 
 controlsOf :: Lineage permission -> Map Int (Control permission)

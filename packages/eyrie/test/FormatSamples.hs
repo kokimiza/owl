@@ -37,7 +37,7 @@ import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
-import Eyrie.Commit (CommitId, commitId)
+import Eyrie.Commit (CommitId, Principal (..), commitId)
 import Eyrie.Digest
 import Eyrie.Document
 import Eyrie.Failure
@@ -110,10 +110,15 @@ sealed :: Body (Salt, Plain) -> Either Unwritable (Commit Unverified)
 sealed body = do
     prepared <- prepare standardMethods body
     let
-        signature = case bodyContent body of
-            MergeBody _ -> Nothing
-            _ -> Just (signatureBy "author" (messageOf "sample/1" (preparedIdentity prepared)))
-    maybe (Left (WouldNotRead (Broken Misshapen))) Right (close signature prepared)
+        identity = preparedIdentity prepared
+        signatures =
+            [ signatureBy (keyFor n) (messageOf "sample/1" identity)
+            | (n, _) <- zip [0 ..] (signersIn identity body)
+            ]
+    maybe (Left (WouldNotRead (Broken Misshapen))) Right (close signatures prepared)
+    where
+        keyFor :: Int -> ByteString
+        keyFor n = if n == 0 then "author" else "cosigner"
 
 
 sealedBytes :: Body (Salt, Plain) -> Either Unwritable ByteString
@@ -136,7 +141,11 @@ isLeftWith result reason = either Just (const Nothing) result `shouldBe` Just re
 
 eventsBody :: NonEmpty (Typed (Salt, Plain)) -> Body (Salt, Plain)
 eventsBody events =
-    Body theRecord (nameOf 9) sha256Commit (EventsBody (referenceOf 1, 0) (referenceOf 2) events Null)
+    Body
+        theRecord
+        (nameOf 9)
+        sha256Commit
+        (EventsBody (Byline (referenceOf 1, 0) Map.empty) (referenceOf 2) events Null)
 
 
 anyText :: Gen Text
@@ -206,12 +215,16 @@ anyBody = settled <$> (Body theRecord . nameOf <$> choose (0, 255) <*> pure sha2
         content =
             oneof
                 [ RootBody theSecret <$> index <*> events <*> redactableValue
-                , EventsBody <$> writer <*> (referenceOf <$> choose (0, 255)) <*> events <*> redactableValue
+                , EventsBody <$> byline <*> (referenceOf <$> choose (0, 255)) <*> events <*> redactableValue
                 , MergeBody <$> parents
-                , ResolutionBody <$> writer <*> parents <*> commits <*> redactableValue <*> redactableValue
+                , ResolutionBody <$> byline <*> parents <*> commits <*> redactableValue <*> redactableValue
                 ]
         index = choose (0, 5)
-        writer = (,) . referenceOf <$> choose (0, 255) <*> index
+        byline = do
+            by <- (,) . referenceOf <$> choose (0, 255) <*> index
+            others <- choose (0, 2) >>= \n -> vectorOf n ((,) . referenceOf <$> choose (0, 255) <*> index)
+            pure
+                (Byline by (Map.fromList [(Principal i at, held) | ((i, held), at) <- others, ((i, held), at) /= by]))
         events = (\e es -> e :| take 3 es) <$> event <*> listOf event
         event = Typed <$> anyText <*> anyInt53 <*> redactableValue
         commits =

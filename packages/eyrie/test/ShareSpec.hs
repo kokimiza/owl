@@ -94,7 +94,7 @@ spec = describe "端末の間で渡す" do
                 let
                     withSpare =
                         draftOf
-                            ( governing (Enrol (Enrolment (Set.fromList [Write, Manage]) Nothing)) "founder"
+                            ( governing (Enrol (Enrolment (Set.fromList [Write, Manage]) Nothing ItsSignature)) "founder"
                                 :| governing successor "spare"
                                 : [ governing (Entrust k (Set.singleton (EnrolledHere 0))) ""
                                   | Just k <- [sampleRecordKey 1 >>= nameOfKey bookName]
@@ -110,7 +110,7 @@ spec = describe "端末の間で渡す" do
                         saysAs "spare" spare r at (replaced r n) >>= outcome
                 every = custodyOf bookName (foldMap (toList . sampleRecordKey) [1 .. 5])
                 replaced r n =
-                    governing (Enrol (Enrolment (Set.fromList [Write]) Nothing)) (BS.pack [fromIntegral n])
+                    governing (Enrol (Enrolment (Set.fromList [Write]) Nothing ItsSignature)) (BS.pack [fromIntegral n])
                         :| governing successor (BS.pack [100, fromIntegral n])
                         : [ governing (Entrust k (Set.fromList [Enrolled (theFounder r), EnrolledHere 0])) ""
                           | Just k <- [sampleRecordKey n >>= nameOfKey bookName]

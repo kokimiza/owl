@@ -153,7 +153,7 @@ spec = describe "分かれた先端を合わせる" do
         clashIn r = case reading (calculated r) of
             Agreed _ _ -> False
             Conflicted _ -> True
-        dropping cs = Choice (Set.fromList (map CommitRef cs)) (Written "二重に払っていた") Null
+        dropping cs = Choice (Set.fromList (map CommitRef cs)) (Written "二重に払っていた") Null Map.empty
 
         -- 二台が並行して書いた後の、両方を持つ二つのディスク
         parted mine theirs = do

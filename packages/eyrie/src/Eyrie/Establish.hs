@@ -24,6 +24,7 @@ import Eyrie.Envelopes
 import Eyrie.Format.Body
 import Eyrie.Format.Commit
 import Eyrie.Format.Discards
+import Eyrie.History (Defect (..))
 import Eyrie.Import
 import Eyrie.Interpret
 import Eyrie.Name
@@ -55,11 +56,13 @@ createRecord
             (Done (Record s permission event state violation))
         )
 createRecord given from at inRecord self signer draft = runExceptT do
+    -- 根より前に登録された主体はないので、連名はありえない
+    unless (Map.null (besides draft)) (throwE (Unplaced UnknownSigner))
     rootKey' <- lift (fresh 32 rootSecret)
     ready <-
         composed
             (Setting given from rootKey' Map.empty)
-            (SignedBy signer)
+            (SignedBy signer Map.empty)
             ( \name -> Body inRecord name (forNew (digests given)) (RootBody rootKey' self (said draft) (aside draft))
             )
             ( \body inHand -> do

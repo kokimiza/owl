@@ -23,7 +23,7 @@ r = reserve origin
 
 
 rights :: Control Permission
-rights = Enrol (Enrolment (Set.fromList [Write, Manage]) Nothing)
+rights = Enrol (Enrolment (Set.fromList [Write, Manage]) Nothing ItsSignature)
 
 
 successor :: Control Permission
@@ -88,7 +88,7 @@ spec = describe "FR-EYR-132 一度だけ使える主体" do
         do
             [ control 1 origin b (Revoke r)
                 , control 2 origin b (Withdraw r (Set.singleton Manage))
-                , control 3 origin b (Enrol (Enrolment (Set.singleton Write) (Just r)))
+                , control 3 origin b (Enrol (Enrolment (Set.singleton Write) (Just r) ItsSignature))
                 , control 4 origin b successor
                 , recovery 5 (sampleId 1) r (sampleKey 1) []
                 ]

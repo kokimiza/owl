@@ -13,7 +13,7 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
 
-import Eyrie.Commit (DigestName, commitId, digestName)
+import Eyrie.Commit (DigestName, Principal (..), commitId, digestName)
 import Eyrie.Digest
 import Eyrie.Document
 import Eyrie.Failure
@@ -45,9 +45,10 @@ spec = describe "コミットの形式" do
     describe "署名（FR-EYR-027〜029）" do
         it "正しい署名を通し、違う鍵と違う本文の署名を断り、知らない方式は保留にする" do
             commit <- openedCommit twoEvents
-            fmap identityOf (verify theSecret (checkedBy "author") commit) `shouldBe` Right (identityOf commit)
-            void (verify theSecret (checkedBy "someone") commit) `shouldBe` Left BadSignature
-            void (verify theSecret (\_ _ -> UnknownScheme) commit) `shouldBe` Left (CannotCheck "sample/1")
+            fmap identityOf (verify theSecret (const (checkedBy "author")) commit)
+                `shouldBe` Right (identityOf commit)
+            void (verify theSecret (const (checkedBy "someone")) commit) `shouldBe` Left BadSignature
+            void (verify theSecret (\_ _ _ -> UnknownScheme) commit) `shouldBe` Left (CannotCheck "sample/1")
         it "署名の対象は、用途・署名の方式・ダイジェストの方式で変わる" do
             let
                 messages =
@@ -60,16 +61,51 @@ spec = describe "コミットの形式" do
         it "統合に署名は付けられず、統合のほかは署名なしでは封をできない" do
             merge <- prepared (mergeOf theSecret theRecord (severalOf [1, 2]))
             entry <- prepared twoEvents
-            isJust (close Nothing merge) `shouldBe` True
-            isJust (close (Just (Signature "sample/1" "x")) merge) `shouldBe` False
-            isJust (close Nothing entry) `shouldBe` False
+            isJust (close [] merge) `shouldBe` True
+            isJust (close [Signature "sample/1" "x"] merge) `shouldBe` False
+            isJust (close [] entry) `shouldBe` False
+        describe "連名（FR-EYR-142）" do
+            let
+                together others = (twoEvents) {bodyContent = shared others}
+                shared others =
+                    EventsBody (Byline (referenceOf 1, 0) (Map.fromList others)) (referenceOf 2) (event Null :| []) Null
+                at n i = (Principal (fst (referenceOf n)) i, nameOf n)
+                pair = together [at 1 1, at 3 0]
+                -- 著者と一人目は正しく、二人目だけを変える
+                last' answer who message signature
+                    | who == fst (at 3 0) = answer
+                    | who == fst (at 1 1) = checkedBy "cosigner" message signature
+                    | otherwise = checkedBy "author" message signature
+            it "本文に書いた全員の署名を、それぞれの主体について確かめる" do
+                commit <- openedCommit pair
+                signersIn (identityOf commit) (bodyOf commit)
+                    `shouldBe` [Principal (fst (referenceOf 1)) 0, fst (at 1 1), fst (at 3 0)]
+                void (verify theSecret (last' Genuine) commit) `shouldBe` Right ()
+                void (verify theSecret (last' Forged) commit) `shouldBe` Left BadSignature
+                void (verify theSecret (last' UnknownScheme) commit) `shouldBe` Left (CannotCheck "sample/1")
+            it "知らない方式があっても、一つでも偽りなら断る" do
+                commit <- openedCommit pair
+                let
+                    answers who = if who == fst (at 1 1) then UnknownScheme else if who == fst (at 3 0) then Forged else Genuine
+                void (verify theSecret (\who _ _ -> answers who) commit) `shouldBe` Left BadSignature
+            it "人数の合わない署名では、封をできない" do
+                made <- prepared pair
+                let
+                    one = Signature "sample/1" "x"
+                [n | n <- [0 .. 5], isJust (close (replicate n one) made)] `shouldBe` [3]
+            it "連名を外した本文は、別のコミットになる" do
+                with <- openedCommit pair
+                without <- openedCommit (together [at 1 1])
+                identityOf with `shouldNotBe` identityOf without
+            it "著者を連名にも書いたものを断る" $
+                sealed (together [at 1 0]) `isLeftWith` WouldNotRead (Broken Misshapen)
         it "統合は、親から作り直した名前と一致しなければ断る（FR-EYR-046）" do
             let
                 merge = mergeOf theSecret theRecord (severalOf [1, 2])
             honest <- openedCommit merge
-            void (verify theSecret (\_ _ -> Forged) honest) `shouldBe` Right ()
+            void (verify theSecret (\_ _ _ -> Forged) honest) `shouldBe` Right ()
             renamed <- openedCommit merge {bodyName = nameOf 3}
-            void (verify theSecret (\_ _ -> Genuine) renamed) `shouldBe` Left NotThatMerge
+            void (verify theSecret (\_ _ _ -> Genuine) renamed) `shouldBe` Left NotThatMerge
         it "統合の名前は、親の集合と根の秘密だけで決まる" do
             let
                 name secret = bodyName . mergeOf @Plain secret theRecord . severalOf
@@ -91,9 +127,9 @@ spec = describe "コミットの形式" do
                     (sealCommit theKey (nonceOf 1) erased >>= either (Left . WouldNotRead) Right . opened)
             fmap contents (toList (bodyOf resealed))
                 `shouldBe` [Just (saltOf 0, Written "A"), Nothing, Just (saltOf 2, Written "C")]
-            (identityOf resealed, bodyBytes resealed, signatureOf resealed)
-                `shouldBe` (identityOf commit, bodyBytes commit, signatureOf commit)
-            fmap identityOf (verify theSecret (checkedBy "author") resealed)
+            (identityOf resealed, bodyBytes resealed, signaturesOf resealed)
+                `shouldBe` (identityOf commit, bodyBytes commit, signaturesOf commit)
+            fmap identityOf (verify theSecret (const (checkedBy "author")) resealed)
                 `shouldBe` Right (identityOf commit)
         it "値の平文は、本文に現れない" do
             commit <- openedCommit (withValue (Redactable (saltOf 0, Written "秘密の値")))
@@ -103,7 +139,12 @@ spec = describe "コミットの形式" do
                 marked text = Redactable (saltOf 0, Written text)
                 body =
                     Body theRecord (nameOf 9) sha256Commit $
-                        ResolutionBody (referenceOf 1, 0) (severalOf [1, 2]) Map.empty (marked "付随") (marked "理由")
+                        ResolutionBody
+                            (Byline (referenceOf 1, 0) Map.empty)
+                            (severalOf [1, 2])
+                            Map.empty
+                            (marked "付随")
+                            (marked "理由")
             commit <- openedCommit body
             fmap (fmap snd . contents) (toList (bodyOf commit))
                 `shouldBe` [Just (Written "付随"), Just (Written "理由")]
@@ -111,7 +152,11 @@ spec = describe "コミットの形式" do
                 openedCommit
                     ( twoEvents {
                         bodyContent =
-                            EventsBody (referenceOf 1, 0) (referenceOf 2) (event (marked "出来事") :| []) (marked "付随")
+                            EventsBody
+                                (Byline (referenceOf 1, 0) Map.empty)
+                                (referenceOf 2)
+                                (event (marked "出来事") :| [])
+                                (marked "付随")
                         }
                     )
             fmap (fmap snd . contents) (toList (bodyOf entry))
@@ -132,7 +177,10 @@ spec = describe "コミットの形式" do
                 other -> expectationFailure (either show (const "書けてしまった") other)
         it "負の番号の著者を断る" $
             sealed
-                twoEvents {bodyContent = EventsBody (referenceOf 1, -1) (referenceOf 2) (event Null :| []) Null}
+                twoEvents {
+                    bodyContent =
+                        EventsBody (Byline (referenceOf 1, -1) Map.empty) (referenceOf 2) (event Null :| []) Null
+                    }
                 `isLeftWith` WouldNotRead (Broken Misshapen)
 
     describe "ダイジェストの方式（FR-EYR-107、108）" do
@@ -141,14 +189,17 @@ spec = describe "コミットの形式" do
                 body = twoEvents {bodyMethod = second}
             made <- either (fail . show) pure (prepare both body)
             digestName (preparedIdentity made) `shouldBe` second
-            commit <- maybe (fail "封をできない") pure (close (Just (Signature "sample/1" "x")) made)
+            commit <- maybe (fail "封をできない") pure (close [Signature "sample/1" "x"] made)
             bytes <- either (fail . show) pure (sealCommit theKey (nonceOf 0) commit)
             fmap identityOf (openCommit both theKey theRecord bytes) `shouldBe` Right (preparedIdentity made)
             opened bytes `isLeftWith` Newer (DigestMethod second)
         it "知らない方式の親を指すコミットも「新しい」" do
             let
                 parent = (expected "識別子" (commitId second (BS.replicate 32 1)), nameOf 1)
-                body = twoEvents {bodyContent = EventsBody (referenceOf 1, 0) parent (event Null :| []) Null}
+                body =
+                    twoEvents {
+                        bodyContent = EventsBody (Byline (referenceOf 1, 0) Map.empty) parent (event Null :| []) Null
+                        }
             sealed body `isLeftWith` WouldNotRead (Newer (DigestMethod second))
         it "統合の方式は、規則の版が決める" $
             either

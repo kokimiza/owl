@@ -60,7 +60,7 @@ append
 append r parent who signer draft = runExceptT do
     sound r
     unless (Set.member parent (position r)) (throwE NotAHead)
-    saying r (refersTo parent) who draft >>= \body -> adding r (SignedBy signer) body (alone r)
+    saying r (refersTo parent) who draft >>= \body -> adding r (SignedBy signer (besides draft)) body (alone r)
 
 
 {- | 除外されたコミットの上に書き、それと祖先を受け入れる（裏書き、FR-EYR-116）。間違って裏書きしないよう、'append' とは
@@ -80,7 +80,7 @@ endorse r parent who signer draft = runExceptT do
         Just judgement | not (isAdopted judgement) -> pure ()
         _ -> throwE NotExcluded
     body <- saying r (refersTo parent) who draft
-    adding r (SignedBy signer) body \added inHand -> do
+    adding r (SignedBy signer (besides draft)) body \added inHand -> do
         fetching <- reading r inHand
         appraised <- reappraise (application r) fetching (kept r) (calculated r) [added]
         pure case leftOut appraised of
@@ -109,6 +109,8 @@ data Choice s = Choice {
     , reason :: Document Plain
     , remark :: Document Plain
     -- ^ 付随情報
+    , agreeing :: Map Principal Signer
+    -- ^ 著者のほかに署名する主体（FR-EYR-142）
     }
 
 
@@ -123,17 +125,17 @@ resolve
 resolve r who signer choice = runExceptT do
     sound r
     parents <- joined r
-    (by, at) <- (,enrolledAt who) <$> referenceTo r (enrolledIn who)
+    by <- bylineOf r who (agreeing choice)
     dropped <- Map.fromList <$> traverse (referenceTo r . refersTo) (Set.toList (drops choice))
     adding
         r
-        (SignedBy signer)
+        (SignedBy signer (agreeing choice))
         ( \name ->
             Body
                 (label r)
                 name
                 (forNew (digests (application r)))
-                (ResolutionBody (by, at) parents dropped (remark choice) (reason choice))
+                (ResolutionBody by parents dropped (remark choice) (reason choice))
         )
         (alone r)
 
@@ -144,7 +146,18 @@ sound r = unless (null (troubles r)) (throwE Unsound)
 
 referenceTo
     :: Record s permission event state violation -> CommitId -> Writing permission violation Reference
-referenceTo r i = maybe (throwE (Unplaced UnknownAuthor)) (pure . (i,) . named) (Map.lookup i (kept r))
+referenceTo r i = maybe (throwE (Unplaced UnknownSigner)) (pure . (i,) . named) (Map.lookup i (kept r))
+
+
+bylineOf
+    :: Record s permission event state violation
+    -> Principal
+    -> Map Principal signer
+    -> Writing permission violation Byline
+bylineOf r who others = do
+    by <- referenceTo r (enrolledIn who)
+    Byline (by, enrolledAt who)
+        <$> Map.traverseWithKey (\p _ -> snd <$> referenceTo r (enrolledIn p)) others
 
 
 -- | 採用された先端のすべて。二つ以上あるときだけ。
@@ -161,14 +174,14 @@ saying
     -> Draft
     -> Writing permission violation (Name -> Body Plain)
 saying r parent who draft = do
-    by <- referenceTo r (enrolledIn who)
+    by <- bylineOf r who (besides draft)
     from <- referenceTo r parent
     pure \name ->
         Body
             (label r)
             name
             (forNew (digests (application r)))
-            (EventsBody (by, enrolledAt who) from (said draft) (aside draft))
+            (EventsBody by from (said draft) (aside draft))
 
 
 -- | 一つだけ加えた後の採否。

@@ -87,7 +87,7 @@ spec = describe "写し" do
         (whole, disk) <- copied
         let
             other = custodian {findDeviceKey = pure (Right (sampleDeviceKey 201))}
-            newer = passbook {copying = (\c -> c {codecVersion = "passbook/2"}) <$> copying passbook}
+            newer = passbook {copying = (\c -> c {codecVersion = "passbook/3"}) <$> copying passbook}
         for_ [(passbook, other), (newer, custodian)] \(app, keys) -> do
             (result', _) <- onDisk disk (openRecord app keys {findKey = findKey keyless})
             either (const True) (const False) result' `shouldBe` True

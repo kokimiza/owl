@@ -40,7 +40,7 @@ origin = sampleId 0
 
 
 signedAs :: Principal -> [(Principal, [Permission])] -> Signed Permission
-signedAs who = Signed who . Map.fromList . map (fmap Set.fromList)
+signedAs who = Signed who Set.empty . Map.fromList . map (fmap Set.fromList)
 
 
 entry :: Int -> CommitId -> Principal -> [Event] -> Recorded
@@ -67,7 +67,7 @@ recovery :: Int -> CommitId -> Principal -> KeyName -> [Control Permission] -> R
 recovery i parent who key more =
     controls i parent who $
         [ EnrolForOneUse rights
-        , Enrol (Enrolment rights Nothing)
+        , Enrol (Enrolment rights Nothing ItsSignature)
         , Entrust key (Set.fromList [EnrolledHere 0, EnrolledHere 1])
         ]
             <> more

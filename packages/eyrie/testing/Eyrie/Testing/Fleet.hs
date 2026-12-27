@@ -303,7 +303,7 @@ sail c seed = do
                 modifyIORef' (keysHeld dev) (Set.insert 3)
                 writeIORef (me dev) (Principal (rootOf r0) (devices c), "spare")
                 done <- saying d \_ _ ->
-                    governing (Enrol (Enrolment (Set.fromList [Write, Manage]) Nothing)) "renewed"
+                    governing (Enrol (Enrolment (Set.fromList [Write, Manage]) Nothing ItsSignature)) "renewed"
                         :| [ governing (EnrolForOneUse (Set.fromList [Write, Manage])) "next spare"
                            , governing (Revoke lost) ""
                            , handing 3 (Set.insert (EnrolledHere 0) staying)
@@ -385,7 +385,7 @@ launch n = do
     first' <- vessel
     let
         rights = Set.fromList [Write, Manage]
-        crew = [governing (Enrol (Enrolment rights Nothing)) (named' d) | d <- [0 .. n - 1]]
+        crew = [governing (Enrol (Enrolment rights Nothing ItsSignature)) (named' d) | d <- [0 .. n - 1]]
         opening' = draftOf case crew of
             [] -> banking (Deposit 0 0 0) :| []
             one : more ->

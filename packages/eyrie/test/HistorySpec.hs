@@ -32,9 +32,10 @@ spec = describe "EI-1 EI-2 履歴" do
     it "FR-EYR-028 refuses an author whose enrolment is not among the ancestors" do
         let
             stranger = Principal (sampleId 9) 0
-            unknown = Recorded (Footprint (sampleId 1) (Events origin (Signed stranger Map.empty) Map.empty)) []
+            unknown =
+                Recorded (Footprint (sampleId 1) (Events origin (Signed stranger Set.empty Map.empty) Map.empty)) []
         progress <- receive [unknown] (founding origin)
-        refusedEntry progress `shouldBe` Map.singleton (sampleId 1) UnknownAuthor
+        refusedEntry progress `shouldBe` Map.singleton (sampleId 1) UnknownSigner
     it "FR-EYR-046 merges two or more commits, none of which is an ancestor of another" do
         let
             (a, b, m) = (sampleId 1, sampleId 2, sampleId 3)

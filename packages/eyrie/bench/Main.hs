@@ -82,7 +82,7 @@ run at n size = bracket (folder <$ createDirectory folder) removeDirectoryRecurs
                     | otherwise = timed (act r i) >>= \(r', t) -> go (i + 1) r' (t : ts)
         founding' name =
             draftOf
-                ( governing (Enrol (Enrolment (Set.fromList [Write, Manage]) Nothing)) "founder"
+                ( governing (Enrol (Enrolment (Set.fromList [Write, Manage]) Nothing ItsSignature)) "founder"
                     :| [ governing (Entrust key (Set.singleton (EnrolledHere 0))) ""
                        | Just key <- [sampleRecordKey 1 >>= nameOfKey name]
                        ]

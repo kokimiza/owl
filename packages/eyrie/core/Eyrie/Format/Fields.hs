@@ -16,8 +16,9 @@ module Eyrie.Format.Fields
     , reference
     , aReference
     , ascending
-    , author
-    , anAuthor
+    , Signatory
+    , signatory
+    , aSignatory
     , aCommitId
     , commitIdDocument
     , principalDocument
@@ -147,13 +148,16 @@ ascending methods value = do
         pure (Map.fromDistinctAscList references)
 
 
--- | 登録したイベントの位置で、著者を指す。
-author :: (Reference, Int) -> Document r
-author (commit, event) = object [("commit", reference commit), ("event", Small (Int53 (fromIntegral event)))]
+-- | 署名した主体を、登録したイベントの位置で指す。
+type Signatory = (Reference, Int)
 
 
-anAuthor :: Methods -> Document r -> Either Unreadable (Reference, Int)
-anAuthor methods = record ((,) <$> field "commit" (aReference methods) <*> field "event" aCount)
+signatory :: Signatory -> Document r
+signatory (commit, event) = object [("commit", reference commit), ("event", Small (Int53 (fromIntegral event)))]
+
+
+aSignatory :: Methods -> Document r -> Either Unreadable Signatory
+aSignatory methods = record ((,) <$> field "commit" (aReference methods) <*> field "event" aCount)
 
 
 -- | 名前を付けずに指す主体。端末の間の伝文と、手元の一覧で使う。

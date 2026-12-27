@@ -5,7 +5,6 @@ module Eyrie.Interpret
     , interpret
     , understand
     , Understanding (..)
-    , authorIn
     , enrolments
     , valuesHeld
     , parentsIn
@@ -51,23 +50,26 @@ interpret
 interpret app here body = case bodyContent (referring here body) of
     RootBody _ self said' meta -> do
         entry' <- entryBy (Principal here self) said' meta
-        pure (Understood (Footprint here (Root (signed entry') (controls entry'))) (Just entry'))
+        pure (Understood (Footprint here (Root (signed Set.empty entry') (controls entry'))) (Just entry'))
     EventsBody by (parent, _) said' meta -> do
-        entry' <- entryBy (writtenBy by) said' meta
-        pure (Understood (Footprint here (Events parent (signed entry') (controls entry'))) (Just entry'))
+        entry' <- entryBy (writer by) said' meta
+        pure
+            ( Understood
+                (Footprint here (Events parent (signed (others by) entry') (controls entry')))
+                (Just entry')
+            )
     MergeBody parents -> Right (Understood (Footprint here (Merge (ids parents))) Nothing)
     ResolutionBody by parents drops meta _ -> do
         let
-            entry' = Entry (writtenBy by) [] meta
+            entry' = Entry (writer by) [] meta
         pure
             ( Understood
-                (Footprint here (Resolution (ids parents) (Map.keysSet drops) (signed entry')))
+                (Footprint here (Resolution (ids parents) (Map.keysSet drops) (signed (others by) entry')))
                 (Just entry')
             )
     where
-        writtenBy ((enrolling, _), event) = Principal enrolling event
         ids = Map.keysSet . severalToMap
-        signed spoke = Signed (spokenBy spoke) (reliesOn app spoke)
+        signed with spoke = Signed (spokenBy spoke) with (reliesOn app spoke)
         controls spoke = Map.fromList [(n, c) | (n, e) <- zip [0 ..] (spoken spoke), Just c <- [controlOf app e]]
         entryBy who said' meta = (\read' -> Entry who read' meta) <$> decoded said'
         decoded =
@@ -80,13 +82,13 @@ interpret app here body = case bodyContent (referring here body) of
 -}
 outline :: CommitId -> Body r -> Maybe (Understood permission event)
 outline here body = case bodyContent body of
-    EventsBody ((enrolling, _), event) (parent, _) _ _ ->
+    EventsBody by (parent, _) _ _ ->
         let
-            who = Principal enrolling event
+            who = writer by
         in
             Just
                 ( Understood
-                    (Footprint here (Events parent (Signed who (Map.singleton who Set.empty)) Map.empty))
+                    (Footprint here (Events parent (Signed who (others by) (Map.singleton who Set.empty)) Map.empty))
                     (Just (Entry who [] Null))
                 )
     _ -> Nothing
@@ -106,15 +108,8 @@ understand app here body = case interpret app here body of
     Left unknown -> Understanding (outline here body) (Just unknown)
 
 
--- | 本文に書かれた著者。署名を確かめるまでは、名乗っているだけである。
-authorIn :: CommitId -> Body r -> Maybe Principal
-authorIn here body = case bodyContent body of
-    RootBody _ self _ _ -> Just (Principal here self)
-    EventsBody by _ _ _ -> Just (principal by)
-    MergeBody _ -> Nothing
-    ResolutionBody by _ _ _ _ -> Just (principal by)
-    where
-        principal ((enrolling, _), event) = Principal enrolling event
+others :: Byline -> Set Principal
+others = Map.keysSet . jointly
 
 
 -- | 抹消できる値を、本文に現れる順の番号で指す。

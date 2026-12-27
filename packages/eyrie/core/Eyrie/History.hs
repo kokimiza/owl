@@ -75,8 +75,8 @@ data Defect
       TooFewParents
     | -- | 親どうしに親子関係がある
       RelatedParents
-    | -- | 著者の登録が祖先にない
-      UnknownAuthor
+    | -- | 署名した主体の登録が祖先にない
+      UnknownSigner
     deriving stock (Eq, Show)
 
 
@@ -112,8 +112,8 @@ place
     :: Footprint permission -> [Number] -> History permission -> Either Defect (History permission)
 place footprint parents (History es ns ends forks)
     | Just signed <- signedBy (lineage footprint)
-    , Set.notMember (author signed) announced =
-        Left UnknownAuthor
+    , not (Set.isSubsetOf (signersOf signed) announced) =
+        Left UnknownSigner
     | otherwise =
         Right
             History {

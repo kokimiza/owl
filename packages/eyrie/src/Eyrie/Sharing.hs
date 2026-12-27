@@ -40,14 +40,14 @@ sharing seen drawn = runState act seen
             outlined' <- traverse footprint' (outlined drawn)
             declares' <- each reference (declares (keeping drawn))
             enrolling' <- keyed principal (enrolling drawn)
-            writtenBy' <- traverse principal (writtenBy drawn)
+            signers' <- traverse principal (signers drawn)
             restsOn' <- each one (restsOn drawn)
             pure
                 drawn {
                     keeping = (keeping drawn) {declares = declares'}
                     , outlined = outlined'
                     , enrolling = enrolling'
-                    , writtenBy = writtenBy'
+                    , signers = signers'
                     , restsOn = restsOn'
                     }
 
@@ -85,7 +85,7 @@ lineage' = \case
     Merge parents -> Merge <$> each one parents
     Resolution parents drops signed -> Resolution <$> each one parents <*> each one drops <*> signing signed
     where
-        signing (Signed by needed) = Signed <$> principal by <*> keyed principal needed
+        signing (Signed by with needed) = Signed <$> principal by <*> each principal with <*> keyed principal needed
         control = \case
             Enrol e -> (\old -> Enrol e {succeeds = old}) <$> traverse principal (succeeds e)
             EnrolForOneUse granted -> pure (EnrolForOneUse granted)

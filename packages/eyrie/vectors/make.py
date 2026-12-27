@@ -118,17 +118,17 @@ def redactable(salt, value):
     return {"$hash": {"alg": "sha256/redactable/1", "value": hashed.hex()}}
 
 
-def sign(purpose, method, raw):
+def sign(purpose, method, raw, key=b"author"):
     """見本の署名。方式の名前は sample/1 で、中身は決まった計算にすぎない。"""
     message = b"\0".join([purpose, b"sample/1", method, raw])
-    return {"scheme": "sample/1", "value": sha256(b"sample-signature", b"author", message).hex()}
+    return {"scheme": "sample/1", "value": sha256(b"sample-signature", key, message).hex()}
 
 
-def commit(title, name, fields, values, nonce, signed=True):
+def commit(title, name, fields, values, nonce, signers=(b"author",)):
     body = canonical({"digest": "sha256/commit/1", "name": name.hex(), "record": RECORD.hex(), **fields})
     raw = sha256(b"eyrie/commit/1", body)
-    signature = sign(b"eyrie/commit-signature/1", b"sha256/commit/1", raw) if signed else None
-    closing = canonical({"signature": signature, "values": values})
+    signatures = [sign(b"eyrie/commit-signature/1", b"sha256/commit/1", raw, key) for key in signers]
+    closing = canonical({"signatures": signatures, "values": values})
     sealed = envelope(b"eyrie/commit/1", name, measured(body) + measured(closing), nonce)
     show(title + ".body", body.hex())
     show(title + ".identity", raw.hex())
@@ -191,6 +191,7 @@ def main():
         {
             "kind": "events",
             "author": author,
+            "cosigners": [{"commit": reference(root, name(1)), "event": 1}],
             "events": [
                 event("Named", 2, redactable(salt(1), customer)),
                 event("Noted", 1, [redactable(salt(2), "消した値")]),
@@ -200,6 +201,7 @@ def main():
         },
         [[salt(1).hex(), customer], None, [salt(3).hex(), None]],
         nonce(2),
+        signers=(b"author", b"cosigner"),
     )
     right, third = commit(
         "other",
@@ -207,6 +209,7 @@ def main():
         {
             "kind": "events",
             "author": author,
+            "cosigners": [],
             "events": [event("Noted", 1, "x" * 300)],
             "meta": None,
             "parents": [reference(root, name(1))],
@@ -220,7 +223,7 @@ def main():
     merged = hmac.new(SECRET, b"eyrie/merge/1\0" + joined, hashlib.sha256).digest()[:16]
     show("merge.name", merged.hex())
     _, fourth = commit(
-        "merge", merged, {"kind": "merge", "parents": parents, "rule": "eyrie/merge/1"}, [], nonce(4), signed=False
+        "merge", merged, {"kind": "merge", "parents": parents, "rule": "eyrie/merge/1"}, [], nonce(4), signers=()
     )
     _, fifth = commit(
         "resolution",
@@ -228,6 +231,7 @@ def main():
         {
             "kind": "resolution",
             "author": author,
+            "cosigners": [],
             "drops": [reference(right, name(3))],
             "meta": None,
             "parents": parents,

@@ -79,13 +79,13 @@ spec = do
                 `shouldJudge` [(1, Beyond), (2, Beyond), (3, Beyond), (4, In)]
         it "does not let a revoked device enrol another one to vouch for it" $
             [ entry 1 origin b (bill 1)
-            , control 2 (sampleId 1) b (Enrol (Enrolment (Set.singleton Write) Nothing))
+            , control 2 (sampleId 1) b (Enrol (Enrolment (Set.singleton Write) Nothing ItsSignature))
             , entry 3 (sampleId 2) (Principal (sampleId 2) 0) (bill 3)
             , control 4 origin a (Revoke b)
             ]
                 `shouldJudge` [(1, Beyond), (2, Beyond), (3, Beyond), (4, In)]
         it "keeps a device enrolled before the enroller was revoked" $
-            [ control 1 origin b (Enrol (Enrolment (Set.singleton Write) Nothing))
+            [ control 1 origin b (Enrol (Enrolment (Set.singleton Write) Nothing ItsSignature))
             , control 2 (sampleId 1) a (Revoke b)
             , entry 3 (sampleId 1) (Principal (sampleId 1) 0) (bill 3)
             ]
@@ -105,20 +105,20 @@ spec = do
         it "lets a device record its own revocation" $
             [control 1 origin b (Revoke b), entry 2 origin b (bill 2)] `shouldJudge` [(1, In), (2, Beyond)]
         it "FR-EYR-114 carries a revocation over to the enrolment that succeeds the revoked one" $
-            [ control 1 origin a (Enrol (Enrolment (Set.fromList [Write, Manage]) (Just c)))
+            [ control 1 origin a (Enrol (Enrolment (Set.fromList [Write, Manage]) (Just c) ItsSignature))
             , entry 2 (sampleId 1) (Principal (sampleId 1) 0) (bill 2)
             , control 3 origin b (Revoke c)
             ]
                 `shouldJudge` [(1, In), (2, Beyond), (3, In)]
         it "FR-EYR-114 lets a revoked device write again once it is enrolled anew by one that knew" $
             [ control 1 origin a (Revoke c)
-            , control 2 (sampleId 1) a (Enrol (Enrolment (Set.singleton Write) (Just c)))
+            , control 2 (sampleId 1) a (Enrol (Enrolment (Set.singleton Write) (Just c) ItsSignature))
             , entry 3 (sampleId 2) (Principal (sampleId 2) 0) (bill 3)
             ]
                 `shouldJudge` [(1, In), (2, In), (3, In)]
         it "FR-EYR-114 still bounds the device enrolled anew by a revocation its enroller did not know of" $
             [ control 1 origin a (Revoke c)
-            , control 2 (sampleId 1) a (Enrol (Enrolment (Set.singleton Write) (Just c)))
+            , control 2 (sampleId 1) a (Enrol (Enrolment (Set.singleton Write) (Just c) ItsSignature))
             , entry 3 (sampleId 2) (Principal (sampleId 2) 0) (bill 3)
             , control 4 origin b (Revoke c)
             ]
@@ -126,7 +126,7 @@ spec = do
         it "FR-EYR-116 does not let the device enrolled anew vouch for what it wrote beside its revocation" $
             [ entry 1 origin c (bill 1)
             , control 2 origin a (Revoke c)
-            , control 3 (sampleId 2) a (Enrol (Enrolment (Set.singleton Write) (Just c)))
+            , control 3 (sampleId 2) a (Enrol (Enrolment (Set.singleton Write) (Just c) ItsSignature))
             , mergeOf 4 [1, 3]
             , entry 5 (sampleId 4) (Principal (sampleId 3) 0) (bill 5)
             ]
@@ -136,15 +136,15 @@ spec = do
         it "FR-EYR-116 drops that word once a revocation that had not seen it arrives" $
             (witnessed <> [control 5 origin a (Revoke b)]) `shouldJudge` [(1, Beyond), (2, Beyond), (4, Beyond)]
         it "leaves a device alone when a revoked one claims to succeed it" $
-            [ control 1 origin b (Enrol (Enrolment (Set.singleton Write) (Just c)))
+            [ control 1 origin b (Enrol (Enrolment (Set.singleton Write) (Just c) ItsSignature))
             , entry 2 origin c (bill 2)
             , control 3 origin a (Revoke b)
             ]
                 `shouldJudge` [(1, Beyond), (2, In), (3, In)]
         it "does not take the same device enrolled again for another author" $
             [ entry 1 origin c (bill 1)
-            , control 2 (sampleId 1) c (Enrol (Enrolment (Set.singleton Write) (Just c)))
-            , control 3 origin a (Enrol (Enrolment (Set.singleton Write) (Just c)))
+            , control 2 (sampleId 1) c (Enrol (Enrolment (Set.singleton Write) (Just c) ItsSignature))
+            , control 3 origin a (Enrol (Enrolment (Set.singleton Write) (Just c) ItsSignature))
             , control 4 origin a (Withdraw c (Set.singleton Write))
             ]
                 `shouldJudge` [(1, Beyond), (2, Refused), (3, In), (4, In)]
@@ -157,13 +157,13 @@ spec = do
                 `shouldJudge` [(1, In), (2, Beyond), (3, In)]
         it "applies to an enrolment that succeeded without knowing of the withdrawal" $
             [ control 1 origin a (Withdraw b (Set.singleton Manage))
-            , control 2 origin a (Enrol (Enrolment (Set.fromList [Write, Manage]) (Just b)))
+            , control 2 origin a (Enrol (Enrolment (Set.fromList [Write, Manage]) (Just b) ItsSignature))
             , control 3 (sampleId 2) (Principal (sampleId 2) 0) (Revoke c)
             ]
                 `shouldJudge` [(1, In), (2, In), (3, Beyond)]
         it "does not apply to an enrolment granted after the withdrawal" $
             [ control 1 origin a (Withdraw b (Set.singleton Manage))
-            , control 2 (sampleId 1) a (Enrol (Enrolment (Set.fromList [Write, Manage]) (Just b)))
+            , control 2 (sampleId 1) a (Enrol (Enrolment (Set.fromList [Write, Manage]) (Just b) ItsSignature))
             , control 3 (sampleId 2) (Principal (sampleId 2) 0) (Revoke c)
             ]
                 `shouldJudge` [(1, In), (2, In), (3, In)]
@@ -171,7 +171,10 @@ spec = do
             let
                 approved =
                     Recorded
-                        (Footprint (sampleId 1) (Events origin (signedAs c [(c, [Write]), (u, [Approve])]) Map.empty))
+                        ( Footprint
+                            (sampleId 1)
+                            (Events origin (signedAs c [(c, [Write]), (u, [Approve])]) {cosigners = Set.singleton u} Map.empty)
+                        )
                         (bill 1)
                 stop = control 3 origin a (Revoke u)
             [approved, entry 2 (sampleId 1) c (bill 2), stop] `shouldJudge` [(1, Beyond), (2, In)]
@@ -182,7 +185,14 @@ spec = do
                 let
                     using i parent device relied =
                         Recorded
-                            (Footprint (sampleId i) (Events parent (signedAs device ((device, [Write]) : relied)) Map.empty))
+                            ( Footprint
+                                (sampleId i)
+                                ( Events
+                                    parent
+                                    (signedAs device ((device, [Write]) : relied)) {cosigners = Set.fromList (map fst relied)}
+                                    Map.empty
+                                )
+                            )
                             (bill i)
                     approved = using 1 origin c [(u, [Approve])]
                     lowered = control 3 origin a (Withdraw u (Set.singleton Approve))
@@ -190,7 +200,7 @@ spec = do
                     `shouldJudge` [(1, Beyond), (2, Beyond), (3, In)]
                 [approved, using 2 (sampleId 1) b [], lowered] `shouldJudge` [(1, In), (2, In), (3, In)]
         it "refuses a control that the author may not make, with everything it carries" $
-            [ control 1 origin c (Enrol (Enrolment (Set.singleton Write) Nothing))
+            [ control 1 origin c (Enrol (Enrolment (Set.singleton Write) Nothing ItsSignature))
             , entry 2 (sampleId 1) (Principal (sampleId 1) 0) (bill 2)
             , entry 3 (sampleId 1) b (bill 3)
             ]

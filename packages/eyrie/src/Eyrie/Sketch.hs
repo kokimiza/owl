@@ -33,7 +33,7 @@ data Sketch permission event = Sketch {
     , outlined :: !(Maybe (Footprint permission))
     -- ^ 知らない型を含むなら、分かる所だけ。それも分からなければ、ない
     , enrolling :: !(Map Principal event)
-    , writtenBy :: !(Maybe Principal)
+    , signers :: ![Principal]
     -- ^ 確かめるまでは、名乗っているだけである
     , restsOn :: !(Set CommitId)
     , rootly :: !(Maybe RootSecret)
@@ -60,7 +60,7 @@ sketch app at commit =
         , outlined = footprint <$!> understood read'
         , enrolling =
             foldMap (enrolments app) (if unknownPart read' == Nothing then understood read' else Nothing)
-        , writtenBy = id <$!> authorIn here body
+        , signers = let who = signersIn here body in foldr seq who who
         , restsOn = parentsIn body
         , rootly = case bodyContent body of
             RootBody secret' _ _ _ -> Just $! secret'

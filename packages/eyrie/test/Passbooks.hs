@@ -79,8 +79,8 @@ theDeputy r = Principal (rootOf r) 1
 foundingFor :: RecordName -> Draft
 foundingFor name =
     draftOf
-        ( governing (Enrol (Enrolment rights Nothing)) "founder"
-            :| [ governing (Enrol (Enrolment rights Nothing)) "deputy"
+        ( governing (Enrol (Enrolment rights Nothing ItsSignature)) "founder"
+            :| [ governing (Enrol (Enrolment rights Nothing ItsSignature)) "deputy"
                , governing
                     (Entrust (expected "鍵の名前" (nameOfKey name (key 1))) (Set.fromList (map EnrolledHere [0, 1])))
                     ""

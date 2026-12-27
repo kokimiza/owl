@@ -56,7 +56,7 @@ make at n size = do
                         h
                         (Principal (rootOf tidied) 0)
                         (signerFor "founder")
-                        (Draft (banking (Deposit (i `mod` 50) 0 1) :| []) (Written (remark i)))
+                        (Draft (banking (Deposit (i `mod` 50) 0 1) :| []) (Written (remark i)) Map.empty)
                         >>= done "append"
                 _ -> fail "not one head"
         remark i = T.take size (T.replicate size (T.pack (show i <> "、")))
@@ -107,7 +107,7 @@ done what = either (fail . ((what <> ": ") <>) . show) (pure . result)
 founding' :: RecordName -> Draft
 founding' name =
     draftOf
-        ( governing (Enrol (Enrolment (Set.fromList [Write, Manage]) Nothing)) "founder"
+        ( governing (Enrol (Enrolment (Set.fromList [Write, Manage]) Nothing ItsSignature)) "founder"
             :| [ governing (Entrust key (Set.singleton (EnrolledHere 0))) ""
                | Just key <- [sampleRecordKey 1 >>= nameOfKey name]
                ]

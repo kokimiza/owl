@@ -64,7 +64,7 @@ witnessMessage scheme witness = messageFor "eyrie/witness-signature/1" scheme (D
 witnessDocument :: Witness -> Plain
 witnessDocument witness =
     object
-        [ ("author", author (witnessAuthor witness))
+        [ ("author", signatory (witnessAuthor witness))
         , ("count", count (witnessCount witness))
         , ("digest", Written witnessMethod)
         , ("heads", List (reference <$> Map.toAscList (witnessHeads witness)))
@@ -82,7 +82,7 @@ readWitness methods = record do
     when (method /= witnessMethod) (lift (Left (Newer (DigestMethod (DigestName method)))))
     Witness
         <$> field "record" (bytesOf recordName)
-        <*> field "author" (anAuthor methods)
+        <*> field "author" (aSignatory methods)
         <*> field "number" aCount
         <*> field "previous" (orNull (bytesOf digest))
         <*> field "heads" heads

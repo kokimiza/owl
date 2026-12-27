@@ -8,6 +8,7 @@ import ArrivalSpec qualified
 import CanonicalSpec qualified
 import CommitFormatSpec qualified
 import CopySpec qualified
+import CosignerSpec qualified
 import DevicesSpec qualified
 import EnvelopeSpec qualified
 import ErasureSpec qualified
@@ -49,6 +50,7 @@ main = do
             ( HistorySpec.spec
                 *> ExampleSpec.spec
                 *> OneUseSpec.spec
+                *> CosignerSpec.spec
                 *> KeySpec.spec
                 *> JudgeSpec.spec
                 *> OrderSpec.spec

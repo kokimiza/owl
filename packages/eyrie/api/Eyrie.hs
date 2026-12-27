@@ -21,6 +21,7 @@ module Eyrie
     , keyName
     , keyNameBytes
     , Enrolment (..)
+    , Proof (..)
     , Recipient (..)
     , Control (..)
     , Signed (..)
@@ -28,6 +29,7 @@ module Eyrie
     , Footprint (..)
     , parentsOf
     , signedBy
+    , signersOf
     , controlsOf
 
       -- * 履歴

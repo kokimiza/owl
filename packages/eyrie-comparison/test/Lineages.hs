@@ -97,6 +97,17 @@ personRights = \case
     Actor.Member -> Set.empty
 
 
+-- | 端末・パスキー・復旧の鍵は、鍵を持つ。利用者・サインイン・許しは、持たない。
+proofOf :: Subject -> Proof
+proofOf = \case
+    DeviceNo _ -> ItsSignature
+    KeyNo _ -> ItsSignature
+    RootKey -> ItsSignature
+    PersonNo _ -> NoProof
+    SessionNo _ -> NoProof
+    Waiver -> NoProof
+
+
 rules :: Rules Right' (Footprint Right') () ()
 rules = Rules permits Map.empty (Rule () (\_ _ () -> Right ()))
 
@@ -208,11 +219,15 @@ footprintOf united d so = (Footprint own shape, [(s, at) | (at, (Just s, _)) <- 
                 p : _ -> Events (commitOf p) signed numbered
         numbered = Map.fromList (zip [0 ..] (map snd controls))
         signed = case act d of
-            Found -> Signed (Principal own 0) (Map.singleton (Principal own 0) Set.empty)
-            Recover _ _ -> Signed (named RootKey) (Map.singleton (named RootKey) (Set.singleton Restore))
+            Found -> Signed (Principal own 0) Set.empty (Map.singleton (Principal own 0) Set.empty)
+            Recover _ _ -> Signed (named RootKey) Set.empty (Map.singleton (named RootKey) (Set.singleton Restore))
             _ ->
                 Signed
                     (named (DeviceNo (by d)))
+                    -- 承認にもサインインにも、使ったパスキーの署名が要る
+                    ( Set.fromList
+                        (map (named . KeyNo) ([k | ApprovedWith _ k <- [claim d]] <> [k | SignIn _ k _ <- [act d]]))
+                    )
                     ( Map.unionsWith
                         Set.union
                         ( Map.singleton
@@ -305,7 +320,7 @@ footprintOf united d so = (Footprint own shape, [(s, at) | (at, (Just s, _)) <- 
             SignOut s -> stop (SessionNo s)
             Unite -> []
             Keep _ -> []
-        enrol s rights old = (Just s, Enrol (Enrolment rights old))
+        enrol s rights old = (Just s, Enrol (Enrolment rights old (proofOf s)))
         device n role = enrol (DeviceNo n) (Set.insert (IsDevice n) (deviceRights role))
         stop s = case activeAs s of
             [] -> [(Nothing, Revoke (named s))]

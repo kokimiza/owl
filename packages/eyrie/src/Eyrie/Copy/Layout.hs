@@ -61,7 +61,7 @@ data Index permission event = Index {
 'codecVersion' で刻む。どちらかが違えば、使わない。
 -}
 layout :: Text
-layout = "eyrie/copy/1"
+layout = "eyrie/copy/2"
 
 
 stamped :: FastCodec permission event -> Packed -> ByteString
@@ -183,7 +183,7 @@ unpackIndex codec known = unstamped codec do
                     keeping = Kept name Nothing declared' count at
                     , outlined = Footprint i <$!> line
                     , enrolling = enrolling'
-                    , writtenBy = author <$!> (line >>= signedBy)
+                    , signers = foldMap (\signed -> author signed : Set.toAscList (cosigners signed)) (line >>= signedBy)
                     , restsOn = foldMap (Set.fromList . parentsOf) line
                     , rootly = rootly'
                     , claim = Nothing
@@ -246,13 +246,19 @@ packLineage codec = \case
         signing signed =
             joined
                 [ principal (author signed)
+                , many' principal (Set.toAscList (cosigners signed))
                 , many'
                     (\(p, needed) -> (<> permissions codec needed) <$> principal p)
                     (Map.toAscList (relies signed))
                 ]
         controlling = many' (\(at, c) -> (packWhole at <>) <$> control c) . Map.toAscList
         control = \case
-            Enrol e -> joined [pure (packWhole 0 <> permissions codec (grants e)), optional principal (succeeds e)]
+            Enrol e ->
+                joined
+                    [ pure (packWhole 0 <> permissions codec (grants e))
+                    , optional principal (succeeds e)
+                    , pure (packWhole (case proof e of ItsSignature -> 0; NoProof -> 1))
+                    ]
             EnrolForOneUse granted -> pure (packWhole 1 <> permissions codec granted)
             Revoke p -> joined [pure (packWhole 2), principal p]
             Withdraw p taken -> joined [pure (packWhole 3), principal p, pure (permissions codec taken)]
@@ -277,11 +283,15 @@ unpackLineage codec look =
         ids = Set.fromDistinctAscList <$> unpackMany (unpackWhole >>= look)
         who = unpackPrincipal look
         granted = unpackPermissions codec
-        signing = Signed <$> who <*> (Map.fromDistinctAscList <$> unpackMany ((,) <$> who <*> granted))
+        signing =
+            Signed
+                <$> who
+                <*> (Set.fromDistinctAscList <$> unpackMany who)
+                <*> (Map.fromDistinctAscList <$> unpackMany ((,) <$> who <*> granted))
         controlling = Map.fromDistinctAscList <$> unpackMany ((,) <$> unpackWhole <*> control)
         control =
             unpackWhole >>= \case
-                0 -> Enrol <$!> (Enrolment <$> granted <*> unpackMaybe who)
+                0 -> Enrol <$!> (Enrolment <$> granted <*> unpackMaybe who <*> proof')
                 1 -> EnrolForOneUse <$> granted
                 2 -> Revoke <$> who
                 3 -> Withdraw <$> who <*> granted
@@ -289,6 +299,11 @@ unpackLineage codec look =
                     Entrust
                         <$> (unpackBytes >>= orUnfit . keyName)
                         <*> (Set.fromDistinctAscList <$> unpackMany recipient)
+                _ -> unfit
+        proof' =
+            unpackWhole >>= \case
+                0 -> pure ItsSignature
+                1 -> pure NoProof
                 _ -> unfit
         recipient =
             unpackWhole >>= \case
