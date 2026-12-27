@@ -333,6 +333,20 @@
       "text": "Use a date on or after the latest change. owl schedule show lists the changes."
     }
   },
+  "amendmentRepeated": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "The change on {day} is the same as the change recorded just before it, including its reason."
+    },
+    "why": {
+      "text": "It cannot be told apart from recording the same change twice by mistake."
+    },
+    "fix": {
+      "text": "If the change was made twice, give each one its own reason. Otherwise nothing needs to be recorded."
+    }
+  },
   "newDueBeforeAmendment": {
     "what": {
       "$params": {

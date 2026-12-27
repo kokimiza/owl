@@ -11,7 +11,7 @@ where
 
 import Data.Bifunctor (first)
 import Data.Foldable (find, traverse_)
-import Data.Maybe (isNothing)
+import Data.Maybe (isNothing, listToMaybe)
 import Data.Time.Calendar (Day)
 
 import Domain.Contract.Agreement
@@ -71,16 +71,22 @@ recordPrepayment context i day prepayment r state =
         <$ amendable context i (RecordedAmendment (PrincipalPrepaid day prepayment) r) state
 
 
--- | この変更を足しても、予定表を最後まで計算できる。
+{- | この変更を足しても、予定表を最後まで計算できる。
+
+すぐ前と同じ変更は断る。同じ記録が二度届いたのか、二度行ったのかを、内容から見分けられないためである。
+-}
 amendable
     :: ContractContext -> ContractId -> RecordedAmendment -> ContractState -> Either [ContractError] ()
 amendable context i added state = do
     (_, agreed) <- requireTerms i state
     toEither
-        ( validateDerivable
-            context
-            (agreedTerms agreed)
-            (amendmentsOf agreed <> [recordedAmendment added])
+        ( check
+            (listToMaybe (reverse (agreedAmendments agreed)) /= Just added)
+            (TermsRejected (AmendmentRepeated (effectiveOn (recordedAmendment added))))
+            *> validateDerivable
+                context
+                (agreedTerms agreed)
+                (amendmentsOf agreed <> [recordedAmendment added])
         )
 
 

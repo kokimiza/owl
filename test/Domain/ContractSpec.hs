@@ -323,6 +323,10 @@ spec = do
                 lent
                 (RecordPrepayment (cid 1) (day 2027 2 28) (Prepayment (pos 750001) KeepPayment PayOnNextDue) why)
                 `shouldRejectWith` TermsRejected (PrepaymentExceedsPrincipal (day 2027 2 28) (yen 750000))
+            after
+                (lent <> [AmendTerms (cid 1) (day 2027 3 1) bothEnds why])
+                (AmendTerms (cid 1) (day 2027 3 1) bothEnds why)
+                `shouldRejectWith` TermsRejected (AmendmentRepeated (day 2027 3 1))
             after (take 1 lent) (AmendTerms (cid 1) (day 2027 3 1) bothEnds why)
                 `shouldRejectWith` TermsNotAgreed (cid 1)
         it "FR-SCH-005 変更と繰上返済を、適用開始日と理由とともに順に残し、過去の回を変えない" $ do

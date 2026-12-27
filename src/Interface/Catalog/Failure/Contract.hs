@@ -145,6 +145,11 @@ scheduleText lang = \case
         , amendmentOutOfOrderWhy locale
         , amendmentOutOfOrderFix locale
         )
+    AmendmentRepeated day ->
+        ( amendmentRepeatedWhat locale (T.show day)
+        , amendmentRepeatedWhy locale
+        , amendmentRepeatedFix locale
+        )
     NewDueBeforeAmendment day ->
         ( newDueBeforeAmendmentWhat locale (T.show day)
         , newDueBeforeAmendmentWhy locale

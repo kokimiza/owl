@@ -202,6 +202,7 @@
 | E-SCH-014 | NoPaymentToReduce | FR-SCH-005 |
 | E-SCH-015 | NothingLeftToAmend | PS1 |
 | E-SCH-016 | PrincipalNotReduced | PS4 |
+| E-SCH-017 | AmendmentRepeated | PS3 |
 | E-STL-001 | NoSuchPayment | FR-SCH-006 |
 | E-STL-002 | SettlingJournalNotFound | FR-SCH-006 |
 | E-STL-003 | SettlingJournalCancelled | FR-SCH-006 |

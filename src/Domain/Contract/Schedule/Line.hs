@@ -139,6 +139,8 @@ data ScheduleError
       LevelPaymentInAdvance
     | AmendmentBeforeOpening Day
     | AmendmentOutOfOrder Day
+    | -- | すぐ前と同じ変更（理由も同じ）
+      AmendmentRepeated Day
     | NewDueBeforeAmendment Day
     | -- | 先払いの利息を払った期間の途中の変更は、戻し利息の約束が要る
       AdvanceInterestAlreadyPaid Day

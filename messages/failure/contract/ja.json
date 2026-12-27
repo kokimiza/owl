@@ -333,6 +333,20 @@
       "text": "最後の変更以後の日付にしてください。変更は owl schedule show で見られます。"
     }
   },
+  "amendmentRepeated": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "{day} の変更は、すぐ前に記録した変更と、理由まで同じです。"
+    },
+    "why": {
+      "text": "同じ変更を誤って二度記録したのか、同じ内容の変更を二度行ったのかを、見分けられません。"
+    },
+    "fix": {
+      "text": "二度行ったのなら、理由を分けて書いてください。誤りなら、記録は要りません。"
+    }
+  },
   "newDueBeforeAmendment": {
     "what": {
       "$params": {

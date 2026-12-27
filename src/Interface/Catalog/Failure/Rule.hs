@@ -193,6 +193,7 @@ ruleCodes =
         , ("LevelPaymentInAdvance", ("E-SCH-008", "6.34.4"))
         , ("AmendmentBeforeOpening", ("E-SCH-009", "PS3"))
         , ("AmendmentOutOfOrder", ("E-SCH-010", "PS3"))
+        , ("AmendmentRepeated", ("E-SCH-017", "PS3"))
         , ("NewDueBeforeAmendment", ("E-SCH-011", "PS3"))
         , ("AdvanceInterestAlreadyPaid", ("E-SCH-012", "6.34.4"))
         , ("PrepaymentExceedsPrincipal", ("E-SCH-013", "PS1"))
