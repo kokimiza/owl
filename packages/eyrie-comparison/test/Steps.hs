@@ -6,6 +6,10 @@ module Steps
     ( Written (..)
     , newBook
     , histories
+    , commands
+    , fresh
+    , numbered
+    , i'
     , ruleOf
     , withoutWriters
     , withParents
@@ -25,7 +29,7 @@ import Data.Set (Set)
 import Data.Text (Text)
 import Data.Time.Calendar (Day, fromGregorian)
 import Data.Word (Word64)
-import Domain.Book hiding (applyEvent)
+import Domain.Book
 import Domain.Book.Account
     ( AccountCommand (..)
     , AccountType (..)
@@ -78,9 +82,8 @@ newBook = do
             <> [WritePeriod (AddFiscalYear (fromGregorian 2027 1 1) (fromGregorian 2027 12 31))]
         )
     where
-        i n = Id (UUID.fromWords64 0x0198000000007000 (0x8000000000000000 + n))
-        root n code kind = AddAccount (i n) (NewAccount code code Nothing (Just kind) False False False False)
-        under p n code leaf = AddAccount (i n) (NewAccount code code (Just (i p)) Nothing leaf False False False)
+        root n code kind = AddAccount (i' n) (NewAccount code code Nothing (Just kind) False False False False)
+        under p n code leaf = AddAccount (i' n) (NewAccount code code (Just (i' p)) Nothing leaf False False False)
         accounts =
             [ root 1 "1" Asset
             , root 2 "5" Expense
@@ -109,8 +112,9 @@ withoutWriters base = Rule (judgedBook base) \_ written state ->
 {- | 根から枝分かれして広がる履歴。書く者は、親から見える状態で OWL が許す操作だけを書く。
 親どうしが競合しているときは、一つの親だけを継ぐ。
 -}
-histories :: Judged CommitId -> Gen (Map CommitId Written)
-histories base = do
+histories
+    :: (CommitId -> BookState -> Gen [BookCommand]) -> Judged CommitId -> Gen (Map CommitId Written)
+histories commandsOf base = do
     count <- chooseInt (3, 8)
     foldM grow Map.empty (map sampleId [1 .. count])
     where
@@ -122,10 +126,14 @@ histories base = do
             (parents', state) <- case stateAbove made above of
                 Just state -> pure (above, state)
                 Nothing -> pure (Set.take 1 above, fromMaybe base (stateAbove made (Set.take 1 above)))
-            written <- firstAllowed (judgedBook state) (commands name (judgedBook state))
+            written <- firstAllowed (judgedBook state) (commandsOf name (judgedBook state))
             pure (maybe made (\events -> Map.insert name (Written parents' events) made) written)
         firstAllowed state gen =
-            listToMaybe . filter (not . null) . rights . map (`decide` state) <$> vectorOf 20 gen
+            listToMaybe . filter (not . null) . rights . map (decideAll state) <$> vectorOf 20 gen
+        decideAll state = fmap snd . foldM next (state, [])
+        next (state, events) command = do
+            more <- decide command state
+            pure (foldl' applyEvent state more, events <> more)
         stateAbove made above = case refusals base (Map.restrictKeys made (ancestry made above)) of
             (state, []) -> Just state
             _ -> Nothing
@@ -196,9 +204,19 @@ years =
 
 -- | 記録ごとに違う識別子。
 fresh :: CommitId -> Id k
-fresh name = Id (UUID.fromWords64 madeHere (0x8000000000000000 + number))
+fresh = numbered 0
+
+
+-- | 一つの記録が使う、いくつかの識別子。
+numbered :: Word64 -> CommitId -> Id k
+numbered k name = Id (UUID.fromWords64 madeHere (0x8000000000000000 + 16 * number + k))
     where
-        number = sum [n | n <- [1 .. 7], sampleId (fromIntegral n) == name]
+        number = sum [n | n <- [1 .. 8], sampleId (fromIntegral n) == name]
+
+
+-- | 'newBook' が使う識別子。
+i' :: Word64 -> Id k
+i' n = Id (UUID.fromWords64 0x0198000000007000 (0x8000000000000000 + n))
 
 
 isMade :: Id k -> Bool

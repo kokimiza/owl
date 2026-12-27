@@ -7,6 +7,7 @@ import Test.QuickCheck
 
 import Data.Map.Strict qualified as Map
 
+import LedgerSteps
 import Steps
 
 
@@ -18,7 +19,7 @@ spec = describe "OWL の判断を eyrie の規則にする" $ case newBook of
         modifyMaxSuccess (const 20_000) $
             it "FR-EYR-118 reaches the same state in either order, whenever both orders pass" $
                 checkCoverage $
-                    forAll (histories base) \made ->
+                    forAll (histories one base) \made ->
                         forAllBlind (swapDefects (==) (ruleOf base) (withParents made)) \found ->
                             cover 50 (hasConcurrent made) "some records do not know each other"
                                 $ cover 20 (not (null (snd (refusals base made)))) "some record is refused for one written beside it"
@@ -26,6 +27,25 @@ spec = describe "OWL の判断を eyrie の規則にする" $ case newBook of
                                 $ [(firstOne d, secondOne d) | d <- found, bothPass d] === []
         it "FR-EYR-118 finds the changes that would be lost if the writers were not kept" $
             expectFailure $
-                forAll (histories base) \made ->
+                forAll (histories one base) \made ->
                     forAllBlind (swapDefects (==) (withoutWriters base) (withParents made)) \found ->
                         [(firstOne d, secondOne d) | d <- found, bothPass d] === []
+        case ledgerBook of
+            Left why -> it "makes a book with a debt and its payment" (expectationFailure why)
+            Right ledger ->
+                modifyMaxSuccess (const 10_000)
+                    $ it
+                        "FR-EYR-118 reaches the same state for entries, clearings and closings, whenever both orders pass"
+                    $ checkCoverage
+                    $ forAll (histories ledgerCommands ledger) \made ->
+                        forAllBlind (swapDefects (==) (ruleOf ledger) (withParents made)) \found ->
+                            cover 50 (hasConcurrent made) "some records do not know each other"
+                                $ cover
+                                    10
+                                    (not (null (snd (refusals ledger made))))
+                                    "some record is refused for one written beside it"
+                                $ cover 5 (hasClose made) "some month is closed"
+                                $ cover 10 (hasClearing made) "something is cleared"
+                                $ [(firstOne d, secondOne d) | d <- found, bothPass d] === []
+    where
+        one name state = pure <$> commands name state
