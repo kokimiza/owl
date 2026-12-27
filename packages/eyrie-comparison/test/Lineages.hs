@@ -7,6 +7,7 @@ module Lineages
     ( Right' (..)
     , Lineages (..)
     , noLineages
+    , changesPeople
     , commitDeed
     , liveBefore
     , labelOf
@@ -23,14 +24,18 @@ import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Set (Set)
 import Domain.Actor.Registry (ActorRole, ApprovalPolicy (..))
 import Domain.Membership (MemberRole)
+import Domain.Shared.Id (Id (..))
 import Eyrie
 
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
+import Data.UUID.Types qualified as UUID
 import Domain.Actor.Registry qualified as Actor
+import Domain.Authority qualified as Owl
 import Domain.Membership qualified as Peer
 
+import Ruling
 import Story
 
 
@@ -112,62 +117,26 @@ rules :: Rules Right' (Footprint Right') () ()
 rules = Rules permits Map.empty (Rule () (\_ _ () -> Right ()))
 
 
--- | 誰が誰を登録・失効・縮小してよいか。
+-- | 誰が誰を登録・失効・縮小してよいかは、OWL の規則が決める。
 permits :: MayControl Right'
-permits authority signed = \case
-    Enrol e -> case succeeds e of
-        Nothing -> mayEnrol (labelOf (grants e))
-        -- 引き継ぐ登録は、前の登録を変えてよい者だけができる
-        Just old -> sameLabel e old && any (mayStop unheld . labelOf . grants) (enrolmentOf old authority)
-    Revoke p -> any (mayStop p . labelOf . grants) (enrolmentOf p authority)
-    Withdraw p _ -> any (mayStop p . labelOf . grants) (enrolmentOf p authority)
-    -- 今の OWL には、一度だけ使える主体も、鍵を渡した記録もない
-    EnrolForOneUse _ -> False
-    Entrust _ _ -> False
-    where
-        live = activePrincipals authority
-        unheld = Principal (commitOf 0) (-1)
-        relied = Map.elems (relies signed)
-        uses right = any (Set.member right) relied
-        -- 承認は、利用者とその利用者のパスキーの両方に頼る
-        approvedBy p = uses (IsPerson p) && uses (KeyOf p)
-        ownerApproved = or [approvedBy p | rights <- relied, Set.member Approve rights, IsPerson p <- Set.toList rights]
-        allowed = ownerApproved || uses Unattended
-        mayManage = uses Restore || uses Manage && allowed
-        sameLabel e old = any ((== labelOf (grants e)) . labelOf . grants) (enrolmentOf old authority)
-        mayEnrol = \case
-            Just (IsDevice _) -> mayManage
-            Just (IsPerson p) -> allowed && not (any (Set.member (IsPerson p) . grants) (everyEnrolment authority))
-            Just (KeyOf p) ->
-                any (Set.member (IsPerson p)) live
-                    && ( ownerApproved
-                            || approvedBy p
-                            || uses Unattended && not (any (Set.member (KeyOf p)) live)
-                            || uses Restore && any (Set.isSubsetOf (Set.fromList [IsPerson p, Approve])) live
-                       )
-            Just (SessionOf p _) -> approvedBy p
-            Just Unattended -> allowed
-            _ -> False
-        mayStop target = \case
-            Just (IsDevice _) -> mayManage
-            Just (IsPerson _) -> allowed && ownerRemains target
-            Just (KeyOf _) -> uses Restore || allowed && ownerRemains target
-            Just (SessionOf _ d) -> uses (IsDevice d)
-            -- 許しは並行して二つ登録されうる。ほかの許しが残ることは、外してよい理由にならない
-            Just Unattended -> allowed && ownerWithKey (Map.delete target live)
-            _ -> False
-        -- 承認が必須の間は、パスキーを持つ利用者の Owner が一人は残る
-        ownerRemains target =
-            any (Set.member Unattended) others || ownerWithKey others
-            where
-                others = Map.delete target live
-        ownerWithKey others =
-            or
-                [ any (Set.member (KeyOf p)) others
-                | rights <- Map.elems others
-                , Set.member Approve rights
-                , IsPerson p <- Set.toList rights
-                ]
+permits = ruledBy inOwl
+
+
+inOwl :: Set Right' -> Set Owl.Permission
+inOwl = Set.map \case
+    IsDevice d -> Owl.DeviceOf (mkId (100 + d))
+    Write -> Owl.Write
+    Manage -> Owl.Manage
+    IsPerson p -> Owl.PersonOf (mkId (200 + p))
+    Approve -> Owl.Approve
+    KeyOf p -> Owl.PasskeyOf (mkId (200 + p))
+    SessionOf p d -> Owl.SessionOf (mkId (200 + p)) (mkId (100 + d))
+    Restore -> Owl.Recovery
+    Unattended -> Owl.Unattended
+
+
+mkId :: Int -> Id k
+mkId n = Id (UUID.fromWords 0 0 0 (fromIntegral n))
 
 
 -- | 権限の集まりの中の、主体の種類を示すもの。
@@ -232,7 +201,7 @@ footprintOf united d so = (Footprint own shape, [(s, at) | (at, (Just s, _)) <- 
                         Set.union
                         ( Map.singleton
                             (named (DeviceNo (by d)))
-                            (Set.fromList [IsDevice (by d), if isMembership then Manage else Write])
+                            (Set.fromList (IsDevice (by d) : if isMembership then [Manage] else Write : [Manage | managesPeople]))
                             : subject
                             : signIn
                             : [waiver | needsWaiver]
@@ -244,9 +213,12 @@ footprintOf united d so = (Footprint own shape, [(s, at) | (at, (Just s, _)) <- 
             ChangeRole _ _ -> True
             RevokeDevice _ -> True
             _ -> False
+        -- 利用者の登録簿の変更には、端末の側にも管理の権限が要る。なければ、使ったと書かずに断られる
+        managesPeople = changesPeople (act d) && Set.member Manage (rightsOf (named (DeviceNo (by d))))
         subject = case claim d of
             Nameless -> Map.empty
-            Named p -> Map.singleton (named (PersonNo p)) (Set.singleton (IsPerson p))
+            -- 名乗っただけの利用者の権限は使えない。まだ有効かどうかだけを頼る
+            Named p -> Map.singleton (named (PersonNo p)) Set.empty
             InSession p s ->
                 Map.fromList
                     ( [ (named (PersonNo p), Set.singleton (IsPerson p))
@@ -288,7 +260,7 @@ footprintOf united d so = (Footprint own shape, [(s, at) | (at, (Just s, _)) <- 
         controls = case act d of
             Found ->
                 [ enrol (DeviceNo 0) (Set.insert (IsDevice 0) (deviceRights Peer.Owner)) Nothing
-                , enrol RootKey (Set.singleton Restore) Nothing
+                , (Just RootKey, EnrolForOneUse (Set.singleton Restore))
                 , enrol Waiver (Set.singleton Unattended) Nothing
                 ]
             Enter -> []
@@ -296,18 +268,19 @@ footprintOf united d so = (Footprint own shape, [(s, at) | (at, (Just s, _)) <- 
             ChangeRole n role -> changed (DeviceNo n) (Set.insert (IsDevice n) (deviceRights role))
             RevokeDevice n -> stop (DeviceNo n)
             Recover n reset ->
-                [ (Nothing, Revoke p)
-                | (p, rights) <- Map.toList live
-                , Just (IsDevice other) <- [labelOf rights]
-                , other /= n
-                ]
-                    <> [device n Peer.Owner (listToMaybe (enrolledAs (DeviceNo n)))]
-                    <> foldMap
-                        ( \(p, k) ->
-                            [(Nothing, Revoke old) | (old, rights) <- Map.toList live, Set.member (KeyOf p) rights]
-                                <> [enrol (KeyNo k) (Set.singleton (KeyOf p)) Nothing]
-                        )
-                        reset
+                (Just RootKey, EnrolForOneUse (Set.singleton Restore))
+                    : [ (Nothing, Revoke p)
+                      | (p, rights) <- Map.toList live
+                      , Just (IsDevice other) <- [labelOf rights]
+                      , other /= n
+                      ]
+                        <> [device n Peer.Owner (listToMaybe (enrolledAs (DeviceNo n)))]
+                        <> foldMap
+                            ( \(p, k) ->
+                                [(Nothing, Revoke old) | (old, rights) <- Map.toList live, Set.member (KeyOf p) rights]
+                                    <> [enrol (KeyNo k) (Set.singleton (KeyOf p)) Nothing]
+                            )
+                            reset
             Register p role -> [enrol (PersonNo p) (Set.insert (IsPerson p) (personRights role)) Nothing]
             ChangePersonRole p role -> changed (PersonNo p) (Set.insert (IsPerson p) (personRights role))
             Retire p -> stop (PersonNo p)
@@ -337,6 +310,18 @@ footprintOf united d so = (Footprint own shape, [(s, at) | (at, (Just s, _)) <- 
             | otherwise = [enrol s wanted (Just (named s))]
             where
                 held = rightsOf (named s)
+
+
+-- | 利用者・パスキー・承認の方針を変える操作か。
+changesPeople :: Act -> Bool
+changesPeople = \case
+    Register _ _ -> True
+    ChangePersonRole _ _ -> True
+    Retire _ -> True
+    AddKey _ _ -> True
+    RevokeKey _ _ -> True
+    SetPolicy _ -> True
+    _ -> False
 
 
 commitDeed :: Bool -> Deed -> Lineages -> Lineages

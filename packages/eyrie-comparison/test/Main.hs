@@ -14,6 +14,7 @@ import Story
 import Telling
 
 import StepSpec qualified
+import ThreatSpec qualified
 import VeilingSpec qualified
 
 
@@ -25,6 +26,7 @@ main = do
     hspec . parallel . modifyMaxSuccess (const 2000) $ do
         StepSpec.spec
         VeilingSpec.spec
+        ThreatSpec.spec
         comparison
 
 

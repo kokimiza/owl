@@ -26,6 +26,8 @@ test-suite eyrie-comparison-test
         EvidenceSteps
         StatementSteps
         Lineages
+        Ruling
+        ThreatSpec
         StepSpec
         JudgementSteps
         LedgerSteps

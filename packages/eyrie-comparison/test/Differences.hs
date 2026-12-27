@@ -107,6 +107,8 @@ data Reason
       UsesASessionThatEnded
     | -- | 並行する復旧。OWL は互いに失効させ、eyrie は祖先にある端末だけを失効させる
       RecoveredBeside
+    | -- | 承認が任意の間に、Owner でない端末が、承認なしに利用者の登録簿を変える。並行して役割を下げられた端末も同じ。OWL は端末の役割を見ず、eyrie は見る
+      ManagesPeopleFromALowerDevice
     deriving stock (Bounded, Enum, Eq, Ord, Show)
 
 
@@ -151,11 +153,18 @@ reasons c d = case Map.lookup n (verdictOf c) of
             , (SignsInWithAStoppedKey, isJust causes && isSignIn (act d))
             , (ManagesWithoutTheNewApproval, any (any (does (== SetPolicy ApprovalRequired))) causes)
             , (ApprovedByOneWhoWasLowered, any (any (does lowersAPerson)) causes)
+            ,
+                ( ManagesPeopleFromALowerDevice
+                , changesPeople (act d) && (isRefusedControl judgement || isJust causes) || aWitnessIsLower
+                )
             , (EnrolledTwice, isJust causes && enrolledTwice)
             , (ADroppedControlStands, aDroppedControlStands)
             ]
             where
                 causes = boundaryOf judgement
+        isRefusedControl = \case
+            Just (Unauthorised reasons') -> or [True | ControlRefused _ <- toList reasons']
+            _ -> False
         boundaryOf = \case
             Just (BeyondBoundary xs) -> Just (map numberOf (toList xs))
             _ -> Nothing
@@ -187,6 +196,14 @@ reasons c d = case Map.lookup n (verdictOf c) of
                 | e <- following
                 , by e /= by d
                 , Just cs <- [boundaryOf . byEyrie =<< Map.lookup (number e) (verdictOf c)]
+                ]
+        -- 裏書きになるはずの記録が、端末の役割が足りずに断られている
+        aWitnessIsLower =
+            or
+                [ isRefusedControl (byEyrie =<< Map.lookup (number e) (verdictOf c))
+                | e <- following
+                , by e /= by d
+                , changesPeople (act e)
                 ]
         isLater m = fromMaybe False ((>) <$> Map.lookup m rounds <*> Map.lookup n rounds)
         rounds = admittedInRound (books (told c))
