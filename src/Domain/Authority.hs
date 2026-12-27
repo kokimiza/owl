@@ -28,7 +28,7 @@ import Data.Set (Set)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
-import Domain.Actor.Registry (ActorId, ActorRole)
+import Domain.Actor.Registry (ActorId, ActorRole, CredentialId, InvitationId, SessionId)
 import Domain.Membership (MemberRole, PeerId)
 
 import Domain.Actor.Registry qualified as Person
@@ -46,11 +46,11 @@ data Permission
     | -- | 管理を承認する
       Approve
     | -- | この利用者のパスキーである
-      PasskeyOf ActorId
+      PasskeyOf ActorId CredentialId
     | -- | この利用者の、この端末でのサインインである
-      SessionOf ActorId PeerId
+      SessionOf ActorId PeerId SessionId
     | -- | この利用者への、一度だけ使える招待である
-      InvitedAs ActorId
+      InvitedAs ActorId InvitationId
     | -- | 復旧コードで開く鍵である
       Recovery
     | -- | 利用者の承認なしに、止めたり下げたりしてよい、という許しである。登録には使えない
@@ -61,9 +61,9 @@ data Permission
 data Subject
     = Device PeerId MemberRole
     | Person ActorId ActorRole
-    | Passkey ActorId
-    | Session ActorId PeerId
-    | Invitation ActorId
+    | Passkey ActorId CredentialId
+    | Session ActorId PeerId SessionId
+    | Invitation ActorId InvitationId
     | RecoveryKey
     | Waiver
     deriving stock (Eq, Ord, Show)
@@ -78,9 +78,9 @@ permissionsOf = \case
     Person p role -> Set.insert (PersonOf p) case role of
         Person.Owner -> Set.singleton Approve
         Person.Member -> Set.empty
-    Passkey p -> Set.singleton (PasskeyOf p)
-    Session p d -> Set.singleton (SessionOf p d)
-    Invitation p -> Set.singleton (InvitedAs p)
+    Passkey p c -> Set.singleton (PasskeyOf p c)
+    Session p d s -> Set.singleton (SessionOf p d s)
+    Invitation p i -> Set.singleton (InvitedAs p i)
     RecoveryKey -> Set.singleton Recovery
     Waiver -> Set.singleton Unattended
 
@@ -101,9 +101,9 @@ subjectOf permissions = do
         named = \case
             DeviceOf d -> map (Device d) [minBound ..]
             PersonOf p -> map (Person p) [minBound ..]
-            PasskeyOf p -> [Passkey p]
-            SessionOf p d -> [Session p d]
-            InvitedAs p -> [Invitation p]
+            PasskeyOf p c -> [Passkey p c]
+            SessionOf p d s -> [Session p d s]
+            InvitedAs p i -> [Invitation p i]
             Recovery -> [RecoveryKey]
             Unattended -> [Waiver]
             Write -> []
@@ -115,12 +115,12 @@ subjectOf permissions = do
 holdsKey :: Subject -> Bool
 holdsKey = \case
     Device _ _ -> True
-    Passkey _ -> True
+    Passkey _ _ -> True
     -- 招待の秘密そのものが鍵になる
-    Invitation _ -> True
+    Invitation _ _ -> True
     RecoveryKey -> True
     Person _ _ -> False
-    Session _ _ -> False
+    Session {} -> False
     Waiver -> False
 
 
@@ -134,8 +134,8 @@ authenticatedIn uses = Set.fromList (foldMap known used)
     where
         used = Set.toList (usedIn uses)
         known = \case
-            PasskeyOf p -> [p]
-            SessionOf p d | DeviceOf d `elem` used -> [p]
+            PasskeyOf p _ -> [p]
+            SessionOf p d _ | DeviceOf d `elem` used -> [p]
             _ -> []
 
 
@@ -182,7 +182,9 @@ mayChange standing uses change =
         HandingKey -> managesDevices
     where
         uses' = (`Set.member` usedIn uses)
-        approvedBy p = uses' (PersonOf p) && uses' (PasskeyOf p)
+        approvedBy p = uses' (PersonOf p) && any (isKeyOf p) (usedIn uses)
+        isKeyOf p = \case PasskeyOf p' _ -> p == p'; _ -> False
+        isInvitationTo p = \case InvitedAs p' _ -> p == p'; _ -> False
         ownerApproved =
             or
                 [ approvedBy p
@@ -210,12 +212,15 @@ mayChange standing uses change =
         mayIntroduce = \case
             Device _ _ -> introducesDevices
             Person p _ -> introducesPeople && not (holdsName (PersonOf p) (enrolled standing))
-            Passkey p ->
-                mayGiveKeyTo p
-                    || uses' (InvitedAs p) && holdsName (PersonOf p) (active standing)
-                    || uses' Recovery && any (== permissionsOf (Person p Person.Owner)) (active standing)
-            Session p d -> approvedBy p && uses' (DeviceOf d)
-            Invitation p -> mayGiveKeyTo p
+            -- 誰かが一度でも登録したパスキーは、ほかの人にも、同じ人にも登録し直せない
+            Passkey p c ->
+                not (any (any (isPasskey c)) (enrolled standing))
+                    && ( mayGiveKeyTo p
+                            || any (isInvitationTo p) (usedIn uses) && holdsName (PersonOf p) (active standing)
+                            || uses' Recovery && any (== permissionsOf (Person p Person.Owner)) (active standing)
+                       )
+            Session p d _ -> approvedBy p && uses' (DeviceOf d)
+            Invitation p _ -> mayGiveKeyTo p
             Waiver -> ownerApproved
             RecoveryKey -> False
 
@@ -224,7 +229,7 @@ mayChange standing uses change =
             (holdsName (PersonOf p) (active standing) || not (holdsName (PersonOf p) (enrolled standing)))
                 && ( ownerApproved
                         || approvedBy p
-                        || introducesPeople && not (holdsName (PasskeyOf p) (active standing))
+                        || introducesPeople && not (hasPasskey p (active standing))
                    )
 
         -- 取り上げた残りが、同じ主体の下の役割になるときだけ
@@ -237,9 +242,9 @@ mayChange standing uses change =
         mayStop p = \case
             Device _ _ -> managesDevices
             Person _ _ -> administers && ownerRemainsWithout p
-            Passkey _ -> uses' Recovery || administers && ownerRemainsWithout p
-            Session _ d -> uses' (DeviceOf d)
-            Invitation invited -> uses' (InvitedAs invited) || administers
+            Passkey _ _ -> uses' Recovery || administers && ownerRemainsWithout p
+            Session _ d _ -> uses' (DeviceOf d)
+            Invitation invited i -> uses' (InvitedAs invited i) || administers
             -- 許しは並行して二つ登録されうる。ほかの許しが残ることは、外してよい理由にならない
             Waiver -> administers && hasOwnerWithPasskey (Map.delete p (active standing))
             -- 使うほかに終わらせる方法がない
@@ -250,8 +255,10 @@ mayChange standing uses change =
                 others = Map.delete p (active standing)
         hasOwnerWithPasskey among =
             or
-                [ holdsName (PasskeyOf p) among
+                [ hasPasskey p among
                 | permissions <- Map.elems among
                 , Just (Person p Person.Owner) <- [subjectOf permissions]
                 ]
         holdsName name = any (Set.member name)
+        hasPasskey p = any (any (isKeyOf p))
+        isPasskey c = \case PasskeyOf _ c' -> c == c'; _ -> False

@@ -4,6 +4,7 @@
 -}
 module ThreatSpec (spec) where
 
+import Data.ByteString (ByteString)
 import Data.Foldable (for_, toList)
 import Data.Functor.Identity (runIdentity)
 import Data.List (permutations)
@@ -42,6 +43,10 @@ laptop = type' 2
 theirs = type' 9
 
 
+keyNamed :: ByteString -> Person.CredentialId
+keyNamed = fromMaybe (error "credential id") . Person.mkCredentialId
+
+
 alice, bob :: ActorId
 alice = type' 11
 bob = type' 12
@@ -58,8 +63,8 @@ subject = \case
     Laptop -> Device laptop Owner
     Alice -> Person alice Person.Owner
     Bob -> Person bob Person.Member
-    AliceKey -> Passkey alice
-    BobKey -> Passkey bob
+    AliceKey -> Passkey alice (keyNamed "alice")
+    BobKey -> Passkey bob (keyNamed "bob")
     Code -> RecoveryKey
     Allowance -> Waiver
 
@@ -302,7 +307,7 @@ spec = describe "8.11 盗難・漏洩・なりすまし" do
                 [ Device theirs Owner
                 , Device theirs Viewer
                 , Person (type' 13) Person.Owner
-                , Passkey alice
+                , Passkey alice (keyNamed "theirs")
                 , RecoveryKey
                 , Waiver
                 ]
@@ -382,8 +387,8 @@ spec = describe "8.11 盗難・漏洩・なりすまし" do
 
         it "AU12 サインインは、始めた端末でだけ使える" do
             let
-                signedIn = from Laptop [Bob, BobKey] 1 0 [enrolling Nothing (Session bob laptop)]
-                session = (Principal (sampleId 1) 0, permissionsOf (Session bob laptop))
+                signedIn = from Laptop [Bob, BobKey] 1 0 [enrolling Nothing (Session bob laptop (type' 70))]
+                session = (Principal (sampleId 1) 0, permissionsOf (Session bob laptop (type' 70)))
                 using k =
                     written
                         2

@@ -1,16 +1,17 @@
 -- | 誰が誰を登録・失効・縮小してよいか（eyrie の設計書 8.11）。主体の名前は番号で表す。
 module Domain.AuthoritySpec (spec) where
 
+import Data.ByteString (ByteString)
 import Data.Foldable (for_)
 import Test.Hspec
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
-import Domain.Actor.Registry (ActorId)
+import Domain.Actor.Registry (ActorId, CredentialId)
 import Domain.Authority
 import Domain.Membership (MemberRole (..), PeerId)
-import Support.Fixtures (mkId)
+import Support.Fixtures (assured, mkId)
 
 import Domain.Actor.Registry qualified as Person
 
@@ -26,6 +27,17 @@ alice = mkId 11
 bob = mkId 12
 
 
+aliceKey, bobKey, newKey, otherKey :: CredentialId
+aliceKey = keyNamed "alice"
+bobKey = keyNamed "bob"
+newKey = keyNamed "new"
+otherKey = keyNamed "other"
+
+
+keyNamed :: ByteString -> CredentialId
+keyNamed = assured . Person.mkCredentialId
+
+
 -- | 1 が Owner の端末、2 が記帳係の端末、3・4 が alice（Owner）と bob、5・6 がそのパスキー、7 が復旧の鍵、8 が許し。
 withWaiver, approving :: Standing Int
 withWaiver = standing (zip [1 ..] everyone)
@@ -38,8 +50,8 @@ everyone =
     , Device laptop Bookkeeper
     , Person alice Person.Owner
     , Person bob Person.Member
-    , Passkey alice
-    , Passkey bob
+    , Passkey alice aliceKey
+    , Passkey bob bobKey
     , RecoveryKey
     , Waiver
     ]
@@ -59,8 +71,8 @@ using = Map.fromList . map (fmap permissionsOf)
 owner, bookkeeper, aliceApproves, bobApproves, waived, recovering :: [(Int, Subject)]
 owner = [(1, Device phone Owner)]
 bookkeeper = [(2, Device laptop Bookkeeper)]
-aliceApproves = [(3, Person alice Person.Owner), (5, Passkey alice)]
-bobApproves = [(4, Person bob Person.Member), (6, Passkey bob)]
+aliceApproves = [(3, Person alice Person.Owner), (5, Passkey alice aliceKey)]
+bobApproves = [(4, Person bob Person.Member), (6, Passkey bob bobKey)]
 waived = [(8, Waiver)]
 recovering = [(7, RecoveryKey)]
 
@@ -74,7 +86,12 @@ spec = describe "Domain.Authority" do
     describe "主体と権限" do
         it "主体から権限を、権限からちょうどその主体を求められる" $
             for_
-                (Invitation bob : Session alice phone : Device phone Viewer : Person bob Person.Owner : everyone)
+                ( Invitation bob (mkId 60)
+                    : Session alice phone (mkId 70)
+                    : Device phone Viewer
+                    : Person bob Person.Owner
+                    : everyone
+                )
                 \s ->
                     subjectOf (permissionsOf s) `shouldBe` Just s
 
@@ -85,7 +102,7 @@ spec = describe "Domain.Authority" do
                 , [DeviceOf phone, Manage]
                 , [DeviceOf phone, Write, Approve]
                 , [DeviceOf phone, DeviceOf laptop, Write]
-                , [PasskeyOf alice, Approve]
+                , [PasskeyOf alice aliceKey, Approve]
                 , [Recovery, Unattended]
                 , [Unattended, Manage]
                 ]
@@ -94,13 +111,13 @@ spec = describe "Domain.Authority" do
     describe "本人の確認" do
         it "名乗っただけの利用者と、別の利用者のパスキーでは、利用者の権限を使えない" do
             isEachAuthenticated (using (owner <> [(3, Person alice Person.Owner)])) `shouldBe` False
-            isEachAuthenticated (using (owner <> [(3, Person alice Person.Owner), (6, Passkey bob)]))
+            isEachAuthenticated (using (owner <> [(3, Person alice Person.Owner), (6, Passkey bob bobKey)]))
                 `shouldBe` False
             isEachAuthenticated (using (owner <> aliceApproves)) `shouldBe` True
 
         it "サインインは、始めた端末でだけ使える" do
             let
-                signedIn = [(4, Person bob Person.Member), (9, Session bob phone)]
+                signedIn = [(4, Person bob Person.Member), (9, Session bob phone (mkId 70))]
             isEachAuthenticated (using (owner <> signedIn)) `shouldBe` True
             isEachAuthenticated (using (bookkeeper <> signedIn)) `shouldBe` False
             authenticatedIn (using (owner <> signedIn)) `shouldBe` Set.singleton bob
@@ -147,12 +164,12 @@ spec = describe "Domain.Authority" do
 
         it "AU13 許しや復旧の鍵では、Owner でない利用者の二つ目のパスキーを足せない。引き継ぎと偽っても同じ" do
             let
-                another old = Enrolling (permissionsOf (Passkey alice)) old True
+                another old = Enrolling (permissionsOf (Passkey alice newKey)) old True
             allows withWaiver (owner <> waived) (another Nothing) `shouldBe` False
             allows withWaiver (owner <> waived) (another (Just 5)) `shouldBe` False
-            allows withWaiver recovering (enrolling (Passkey bob)) `shouldBe` False
+            allows withWaiver recovering (enrolling (Passkey bob newKey)) `shouldBe` False
             allows withWaiver (owner <> aliceApproves) (another Nothing) `shouldBe` True
-            allows approving (owner <> bobApproves) (enrolling (Passkey bob)) `shouldBe` True
+            allows approving (owner <> bobApproves) (enrolling (Passkey bob newKey)) `shouldBe` True
             allows approving (owner <> bobApproves) (another Nothing) `shouldBe` False
 
         it "鍵を持つ主体を、署名の要らない主体として登録できない。逆も同じ" $
@@ -184,42 +201,62 @@ spec = describe "Domain.Authority" do
 
         it "AU12 サインインは、本人のパスキーと、書いた端末がそろわなければ始められない" do
             let
-                bobOn = enrolling . Session bob
+                bobOn d = enrolling (Session bob d (mkId 70))
             allows approving (owner <> bobApproves) (bobOn phone) `shouldBe` True
             allows approving (owner <> bobApproves) (bobOn laptop) `shouldBe` False
             allows approving (owner <> aliceApproves) (bobOn phone) `shouldBe` False
             allows approving (owner <> [(4, Person bob Person.Member)]) (bobOn phone) `shouldBe` False
 
+        it "AU12 誰かが一度でも登録したパスキーは、停止した後でも、ほかの人にも同じ人にも登録できない" do
+            let
+                stopped = approving {active = Map.delete 6 (active approving)}
+            for_ [alice, bob] \who -> do
+                allows approving (owner <> aliceApproves) (enrolling (Passkey who bobKey)) `shouldBe` False
+                allows stopped (owner <> aliceApproves) (enrolling (Passkey who bobKey)) `shouldBe` False
+                allows stopped (owner <> aliceApproves) (enrolling (Passkey who otherKey)) `shouldBe` True
+
+        it "AU9 AU10 別の番号の招待や、別の端末のサインインでは、止められない" do
+            let
+                with i s now =
+                    now {
+                        active = Map.insert i (permissionsOf s) (active now)
+                        , enrolled = Map.insert i (permissionsOf s) (enrolled now)
+                        }
+                both = with 9 (Invitation bob (mkId 60)) (with 10 (Session bob laptop (mkId 70)) approving)
+            allows both (bookkeeper <> [(11, Invitation bob (mkId 61))]) (Revoking 9) `shouldBe` False
+            allows both owner (Revoking 10) `shouldBe` False
+            allows both bookkeeper (Revoking 10) `shouldBe` True
+
     describe "AU9 招待" do
         let
             invited =
                 Standing
-                    (Map.insert 9 (permissionsOf (Invitation bob)) noKey)
-                    (Map.insert 9 (permissionsOf (Invitation bob)) noKey)
+                    (Map.insert 9 (permissionsOf (Invitation bob (mkId 60))) noKey)
+                    (Map.insert 9 (permissionsOf (Invitation bob (mkId 60))) noKey)
             noKey = Map.delete 6 (active withWaiver)
-            joining = [(9, Invitation bob)]
+            joining = [(9, Invitation bob (mkId 60))]
         it "招待は、Owner の承認か本人の承認で出す。復旧コードで出せるのは、承認が任意で、パスキーのない利用者にだけ" do
-            allows withWaiver (owner <> aliceApproves) (enrolling (Invitation bob)) `shouldBe` True
-            allows withWaiver (owner <> bobApproves) (enrolling (Invitation bob)) `shouldBe` True
-            allows withWaiver (owner <> bobApproves) (enrolling (Invitation alice)) `shouldBe` False
-            allows withWaiver recovering (enrolling (Invitation bob)) `shouldBe` False
+            allows withWaiver (owner <> aliceApproves) (enrolling (Invitation bob (mkId 60))) `shouldBe` True
+            allows withWaiver (owner <> bobApproves) (enrolling (Invitation bob (mkId 60))) `shouldBe` True
+            allows withWaiver (owner <> bobApproves) (enrolling (Invitation alice (mkId 60))) `shouldBe` False
+            allows withWaiver recovering (enrolling (Invitation bob (mkId 60))) `shouldBe` False
             allows
                 (standing (filter ((/= 6) . fst) (zip [1 ..] everyone)))
                 recovering
-                (enrolling (Invitation bob))
+                (enrolling (Invitation bob (mkId 60)))
                 `shouldBe` True
-            allows withWaiver (owner <> waived) (enrolling (Invitation bob)) `shouldBe` False
+            allows withWaiver (owner <> waived) (enrolling (Invitation bob (mkId 60))) `shouldBe` False
 
         it "招待でできるのは、招かれた利用者のパスキーを足すことと、その招待を終わらせることだけ" do
-            allows invited (bookkeeper <> joining) (enrolling (Passkey bob)) `shouldBe` True
+            allows invited (bookkeeper <> joining) (enrolling (Passkey bob newKey)) `shouldBe` True
             allows invited (bookkeeper <> joining) (Revoking 9) `shouldBe` True
             for_
-                [ enrolling (Passkey alice)
+                [ enrolling (Passkey alice newKey)
                 , enrolling (Person (mkId 13) Person.Member)
                 , enrolling (Person bob Person.Owner)
                 , Enrolling (permissionsOf (Person bob Person.Owner)) (Just 4) False
                 , enrolling (Device thief Viewer)
-                , enrolling (Invitation bob)
+                , enrolling (Invitation bob (mkId 60))
                 , Revoking 4
                 , HandingKey
                 ]
@@ -236,27 +273,32 @@ spec = describe "Domain.Authority" do
             allows
                 invited {active = Map.delete 4 (active invited)}
                 (bookkeeper <> joining)
-                (enrolling (Passkey bob))
+                (enrolling (Passkey bob newKey))
                 `shouldBe` False
 
     describe "復旧の鍵" do
         it "利用者の登録と一つ目のパスキーを、一つの記録でまとめて行える。外した利用者には足せない" do
-            allows withWaiver recovering (enrolling (Passkey (mkId 13))) `shouldBe` True
-            allows withWaiver (owner <> aliceApproves) (enrolling (Passkey (mkId 13))) `shouldBe` True
+            allows withWaiver recovering (enrolling (Passkey (mkId 13) otherKey)) `shouldBe` True
+            allows withWaiver (owner <> aliceApproves) (enrolling (Passkey (mkId 13) otherKey)) `shouldBe` True
             allows
                 (withWaiver {active = Map.delete 4 (Map.delete 6 (active withWaiver))})
                 recovering
-                (enrolling (Passkey bob))
+                (enrolling (Passkey bob newKey))
                 `shouldBe` False
 
         it "FR-MEM-003 端末を登録し、失効させ、Owner のパスキーを作り直せる" $
             for_
-                [enrolling (Device thief Owner), Revoking 1, Revoking 5, enrolling (Passkey alice), HandingKey]
+                [ enrolling (Device thief Owner)
+                , Revoking 1
+                , Revoking 5
+                , enrolling (Passkey alice newKey)
+                , HandingKey
+                ]
                 \change ->
                     (change, allows approving recovering change) `shouldBe` (change, True)
 
         it "AU5 承認が必須なら、Owner でない利用者のパスキーは足せず、利用者も増やせない" $
-            for_ [enrolling (Passkey bob), enrolling (Person (mkId 13) Person.Owner)] \change ->
+            for_ [enrolling (Passkey bob newKey), enrolling (Person (mkId 13) Person.Owner)] \change ->
                 allows approving recovering change `shouldBe` False
 
         it "後継は、復旧の鍵だけが、決まった権限で登録できる。止めることは誰にもできない" do
@@ -272,8 +314,8 @@ spec = describe "Domain.Authority" do
         it "承認が任意なら、利用者の一つ目のパスキーを足せる" do
             let
                 noKeyYet = standing (filter ((/= 6) . fst) (zip [1 ..] everyone))
-            allows noKeyYet recovering (enrolling (Passkey bob)) `shouldBe` True
-            allows noKeyYet (owner <> waived) (enrolling (Passkey bob)) `shouldBe` False
+            allows noKeyYet recovering (enrolling (Passkey bob newKey)) `shouldBe` True
+            allows noKeyYet (owner <> waived) (enrolling (Passkey bob newKey)) `shouldBe` False
 
     describe "失効と縮小" do
         it "縮小は、同じ主体の、下の役割にだけ" do
@@ -287,7 +329,7 @@ spec = describe "Domain.Authority" do
                 , taking 1 [DeviceOf phone]
                 , taking 1 []
                 , taking 2 [Manage]
-                , taking 5 [PasskeyOf alice]
+                , taking 5 [PasskeyOf alice aliceKey]
                 ]
                 \change ->
                     (change, allows approving with change) `shouldBe` (change, False)

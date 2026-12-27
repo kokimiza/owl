@@ -3,7 +3,8 @@ module Domain.Authority.RecordedSpec (spec) where
 
 import Control.Monad (guard)
 import Data.Foldable (for_)
-import Data.Map.Strict (Map)
+import Data.Function (on)
+import Data.List (groupBy, sortOn)
 import Data.Maybe (isNothing)
 import Data.Set (Set)
 import Test.Hspec
@@ -43,30 +44,25 @@ import Domain.Actor.Registry qualified as Person
 import Domain.Membership qualified as Membership
 
 
-type Held = (Roster Int, Int)
+type Held = (Standing Int, Int)
 
 
 -- | 求めた操作を、そのまま当てる。
-applied :: Held -> Required Int -> Held
-applied = foldl' \(Roster names held, n) (name, change) -> case change of
-    Enrolling permissions _ _ ->
-        ( Roster
-            (maybe id (\x -> Map.insertWith Set.union x (Set.singleton n)) name names)
-            (Map.insert n permissions held)
-        , n + 1
-        )
-    EnrollingSuccessor permissions -> (Roster names (Map.insert n permissions held), n + 1)
-    Revoking p -> (Roster names (Map.delete p held), n)
-    Withdrawing p taken -> (Roster names (Map.adjust (`Set.difference` taken) p held), n)
-    HandingKey -> (Roster names held, n)
+applied :: Held -> [Change Int] -> Held
+applied = foldl' \(now, n) change -> case change of
+    Enrolling permissions _ _ -> (enrol n permissions now, n + 1)
+    EnrollingSuccessor permissions -> (enrol n permissions now, n + 1)
+    Revoking p -> (now {active = Map.delete p (active now)}, n)
+    Withdrawing p taken -> (now {active = Map.adjust (`Set.difference` taken) p (active now)}, n)
+    HandingKey -> (now, n)
+    where
+        enrol n permissions (Standing valid every) = Standing (Map.insert n permissions valid) (Map.insert n permissions every)
 
 
 data Book = Book {
     members :: MembershipState
     , registry :: ActorRegistry
     , roster :: Held
-    , ever :: Map Int (Set Permission)
-    -- ^ これまでのすべての登録が、登録したときに与えた権限
     }
 
 
@@ -87,7 +83,7 @@ founded :: Book
 founded =
     foldl'
         (\b e -> either (error . show) id (recorded b e))
-        (Book emptyMembership (Person.emptyRegistry (mkId 90)) (Roster Map.empty Map.empty, 0) Map.empty)
+        (Book emptyMembership (Person.emptyRegistry (mkId 90)) (Standing Map.empty Map.empty, 0))
         [ MembershipEvent
             ( OrganizationCreated
                 (mkId 90)
@@ -122,8 +118,7 @@ recorded b event = do
     required <- requiredBy (fst (roster b)) event
     let
         epoch = membershipEpoch (members b)
-        grownRoster = applied (roster b) required
-        next = b {roster = grownRoster, ever = Map.union (ever b) (holding (fst grownRoster))}
+        next = b {roster = applied (roster b) required}
     pure case event of
         MembershipEvent e -> next {members = Membership.applyEvent (members b) e}
         ActorEvent e ->
@@ -199,16 +194,18 @@ policyOf b = Person.policyAt (membershipEpoch (members b)) (registry b)
 
 -- | 有効な主体の一覧。同じ名前の登録がいくつあっても、広い方で数える。
 subjectsIn :: Held -> Set (Set Permission)
-subjectsIn (Roster names held, _) =
+subjectsIn (now, _) =
     Set.fromList
-        [ Set.unions standing
-        | (name, ps) <- Map.toList names
-        , notASession name
-        , let
-            standing = [permissions | p <- Set.toList ps, Just permissions <- [Map.lookup p held]]
-        , not (null standing)
+        [ Set.unions (map snd valid)
+        | valid <- groupBy ((==) `on` fst) (sortOn fst named)
+        , any (notASession . fst) valid
         ]
     where
+        named =
+            [ (name, permissions)
+            | permissions <- Map.elems (active now)
+            , Just name <- [subjectOf permissions >>= nameOf]
+            ]
         notASession = \case
             SessionName _ -> False
             _ -> True
@@ -220,7 +217,7 @@ expected b =
         $ map permissionsOf
         $ [Device d (memberRole m) | d <- devices, Just m <- [currentMember d (members b)]]
             <> [Person p role | p <- people, Just role <- [personRole b p]]
-            <> [Passkey p | p <- people, _ <- keysOf b p]
+            <> [Passkey p c | p <- people, c <- keysOf b p]
             <> [Waiver | policyOf b == ApprovalOptional]
 
 
@@ -251,24 +248,23 @@ spec = describe "Domain.Authority.Recorded" do
             Left problem -> counterexample problem False
             Right steps ->
                 conjoin
-                    [ counterexample (show (event, change)) (mayChange (Standing (holding r) (ever b)) uses change)
+                    [ counterexample (show (event, change)) (mayChange r uses change)
                     | (b, event, _) <- steps
                     , let
                         (r, _) = roster b
                     , Right required <- [requiredBy r event]
-                    , (_, change) <- required
+                    , change <- required
                     ]
 
     it "並行して二度登録された端末を失効させると、どちらの登録も止める" do
         let
             twice =
-                Roster
-                    (Map.singleton (DeviceName (mkId 2)) (Set.fromList [1 :: Int, 2]))
-                    (Map.fromList [(1, device Bookkeeper), (2, device Owner)])
+                Standing registered registered
+            registered = Map.fromList [(1 :: Int, device Bookkeeper), (2, device Owner)]
             device = permissionsOf . Device (mkId 2)
-        map snd <$> requiredBy twice (MembershipEvent (PeerRevoked (mkId 2) why))
+        requiredBy twice (MembershipEvent (PeerRevoked (mkId 2) why))
             `shouldBe` Right [Revoking 2, Revoking 1]
-        map snd <$> requiredBy twice (MembershipEvent (PeerRoleChanged (mkId 2) Viewer))
+        requiredBy twice (MembershipEvent (PeerRoleChanged (mkId 2) Viewer))
             `shouldBe` Right [Withdrawing 2 (Set.fromList [Write, Manage]), Withdrawing 1 (Set.singleton Write)]
 
     it "もう有効でない主体を止める記録や変える記録は、操作に直せない" do
@@ -295,7 +291,7 @@ spec = describe "Domain.Authority.Recorded" do
                             (MembershipEvent (PeerAdded (mkId 80) (mkId 2) signing exchange Owner))
                         )
                     )
-        map snd <$> requiredBy r (MembershipEvent (OwnerRecovered (mkId 3) signing exchange "signature"))
+        requiredBy r (MembershipEvent (OwnerRecovered (mkId 3) signing exchange "signature"))
             `shouldSatisfy` \case
                 Right [Revoking 0, Revoking 5, Enrolling permissions Nothing True] ->
                     permissions == permissionsOf (Device (mkId 3) Owner)
@@ -323,14 +319,15 @@ spec = describe "Domain.Authority.Recorded" do
             code = Map.singleton 1 (permissionsOf RecoveryKey)
             next = EnrollingSuccessor (permissionsOf RecoveryKey)
             bob = mkId 12
+            bobKey = assured (Person.mkCredentialId "bob")
             registering =
                 [ ActorEvent (ActorRegistered bob "bob" Person.Member)
                 , ActorEvent
-                    (CredentialAdded bob (NewCredential (assured (Person.mkCredentialId "bob")) testPublicKey "phone"))
+                    (CredentialAdded bob (NewCredential bobKey testPublicKey "phone"))
                 ]
             enrolments =
                 [ Enrolling (permissionsOf (Person bob Person.Member)) Nothing False
-                , Enrolling (permissionsOf (Passkey bob)) Nothing True
+                , Enrolling (permissionsOf (Passkey bob bobKey)) Nothing True
                 ]
         for_ [0, 1, 2] \times ->
             carriesExactly r code registering (replicate times next <> enrolments) `shouldBe` Right (times == 1)
@@ -346,12 +343,13 @@ spec = describe "Domain.Authority.Recorded" do
             terms = Person.SessionTerms (mkId 70) alice (mkId 91) (mkId 1) checkedNow checkedNow genesisEpoch
             evidence = Person.PasskeyEvidence aliceKey "" "" ""
             aliceKey = assured (Person.mkCredentialId "alice")
-            changes held event = map snd <$> requiredBy (fst held) event
+            changes held event = requiredBy (fst held) event
             invited = after' (roster founded) inviting
             signedIn = after' (roster founded) (ActorEvent (ActorSignedIn (Person.SessionStart terms evidence)))
-        Map.lookup 5 (holding (fst invited)) `shouldBe` Just (permissionsOf (Invitation alice))
+        Map.lookup 5 (active (fst invited)) `shouldBe` Just (permissionsOf (Invitation alice (mkId 60)))
         changes invited (ActorEvent (ActorJoined (mkId 60) secret)) `shouldBe` Right [Revoking 5]
-        Map.lookup 5 (holding (fst signedIn)) `shouldBe` Just (permissionsOf (Session alice (mkId 1)))
+        Map.lookup 5 (active (fst signedIn))
+            `shouldBe` Just (permissionsOf (Session alice (mkId 1) (mkId 70)))
         changes signedIn (ActorEvent (ActorSignedOut (mkId 70))) `shouldBe` Right [Revoking 5]
         changes (roster founded) (ActorEvent (ActorCredentialsReset alice [aliceKey]))
             `shouldBe` Right [Revoking 4]
@@ -369,13 +367,13 @@ spec = describe "Domain.Authority.Recorded" do
                     )
         void' (requiredBy r (inviting (NewActor "carol" Person.Member)))
             `shouldBe` Left (InvitesNobody (mkId 60))
-        map snd <$> requiredBy r (inviting (ExistingActor (mkId 11)))
-            `shouldBe` Right [Enrolling (permissionsOf (Invitation (mkId 11))) Nothing True]
+        requiredBy r (inviting (ExistingActor (mkId 11)))
+            `shouldBe` Right [Enrolling (permissionsOf (Invitation (mkId 11) (mkId 60))) Nothing True]
     where
         void' = fmap (const ())
         uses =
             Map.fromList
                 [ (0, permissionsOf (Device (mkId 1) Owner))
                 , (3, permissionsOf (Person (mkId 11) Person.Owner))
-                , (4, permissionsOf (Passkey (mkId 11)))
+                , (4, permissionsOf (Passkey (mkId 11) (assured (Person.mkCredentialId "alice"))))
                 ]

@@ -47,8 +47,8 @@ data Right'
     | IsPerson Person
     | -- | 利用者の Owner：承認して管理できる
       Approve
-    | KeyOf Person
-    | SessionOf Person Device
+    | KeyOf Person Key
+    | SessionOf Person Device Session
     | -- | 組織の復旧の鍵
       Restore
     | -- | 承認なしの管理
@@ -131,10 +131,11 @@ permits authority signed control = ruledBy inOwl authority signed {relies = vouc
         -- 復旧コードなら、Owner のパスキーを作り直せる。許しでは、二つ目は足せなかった
         addsAnotherKey granted =
             or
-                [ Set.member (KeyOf p) held
-                | KeyOf p <- Set.toList granted
+                [ any (isKeyOf p) held
+                | KeyOf p _ <- Set.toList granted
                 , held <- Map.elems (activePrincipals authority)
                 ]
+        isKeyOf p = \case KeyOf p' _ -> p == p'; _ -> False
         withCode = \case
             Unattended -> Restore
             other -> other
@@ -147,10 +148,14 @@ inOwl = Set.map \case
     Manage -> Owl.Manage
     IsPerson p -> Owl.PersonOf (mkId (200 + p))
     Approve -> Owl.Approve
-    KeyOf p -> Owl.PasskeyOf (mkId (200 + p))
-    SessionOf p d -> Owl.SessionOf (mkId (200 + p)) (mkId (100 + d))
+    KeyOf p k -> Owl.PasskeyOf (mkId (200 + p)) (keyIn k)
+    SessionOf p d s -> Owl.SessionOf (mkId (200 + p)) (mkId (100 + d)) (mkId (300 + s))
     Restore -> Owl.Recovery
     Unattended -> Owl.Unattended
+
+
+keyIn :: Key -> Actor.CredentialId
+keyIn k = fromMaybe (error "credential id") (Actor.mkCredentialId (BS.pack [1, fromIntegral k]))
 
 
 mkId :: Int -> Id k
@@ -240,7 +245,7 @@ footprintOf united d so = (Footprint own shape, [(s, at) | (at, (Just s, _)) <- 
             InSession p s ->
                 Map.fromList
                     ( [ (named (PersonNo p), Set.singleton (IsPerson p))
-                      , (named (SessionNo s), Set.singleton (SessionOf p (by d)))
+                      , (named (SessionNo s), Set.singleton (SessionOf p (by d) s))
                       ]
                         <> [(k, Set.empty) | Just k <- [Map.lookup (named (SessionNo s)) (openedWith so)]]
                     )
@@ -251,12 +256,12 @@ footprintOf united d so = (Footprint own shape, [(s, at) | (at, (Just s, _)) <- 
                         , Set.fromList
                             (IsPerson p : [Approve | needsOwner, Set.member Approve (rightsOf (named (PersonNo p)))])
                         )
-                    , (named (KeyNo k), Set.singleton (KeyOf p))
+                    , (named (KeyNo k), Set.singleton (KeyOf p k))
                     ]
         signIn = case act d of
             SignIn p k _ ->
                 Map.fromList
-                    [(named (PersonNo p), Set.singleton (IsPerson p)), (named (KeyNo k), Set.singleton (KeyOf p))]
+                    [(named (PersonNo p), Set.singleton (IsPerson p)), (named (KeyNo k), Set.singleton (KeyOf p k))]
             _ -> Map.empty
         isOwner = \case
             ApprovedWith p _ -> Set.member Approve (rightsOf (named (PersonNo p)))
@@ -295,19 +300,22 @@ footprintOf united d so = (Footprint own shape, [(s, at) | (at, (Just s, _)) <- 
                         <> [device n Peer.Owner (listToMaybe (enrolledAs (DeviceNo n)))]
                         <> foldMap
                             ( \(p, k) ->
-                                [(Nothing, Revoke old) | (old, rights) <- Map.toList live, Set.member (KeyOf p) rights]
-                                    <> [enrol (KeyNo k) (Set.singleton (KeyOf p)) Nothing]
+                                [ (Nothing, Revoke old)
+                                | (old, rights) <- Map.toList live
+                                , or [p' == p | KeyOf p' _ <- Set.toList rights]
+                                ]
+                                    <> [enrol (KeyNo k) (Set.singleton (KeyOf p k)) Nothing]
                             )
                             reset
             Register p role -> [enrol (PersonNo p) (Set.insert (IsPerson p) (personRights role)) Nothing]
             ChangePersonRole p role -> changed (PersonNo p) (Set.insert (IsPerson p) (personRights role))
             Retire p -> stop (PersonNo p)
-            AddKey p k -> [enrol (KeyNo k) (Set.singleton (KeyOf p)) Nothing]
+            AddKey p k -> [enrol (KeyNo k) (Set.singleton (KeyOf p k)) Nothing]
             RevokeKey _ k -> stop (KeyNo k)
             SetPolicy ApprovalRequired -> [(Nothing, Revoke p) | p <- activeAs Waiver]
             SetPolicy ApprovalOptional | not (null (activeAs Waiver)) -> []
             SetPolicy ApprovalOptional -> [enrol Waiver (Set.singleton Unattended) Nothing]
-            SignIn p _ s -> [enrol (SessionNo s) (Set.singleton (SessionOf p (by d))) Nothing]
+            SignIn p _ s -> [enrol (SessionNo s) (Set.singleton (SessionOf p (by d) s)) Nothing]
             SignOut s -> stop (SessionNo s)
             Unite -> []
             Keep _ -> []
