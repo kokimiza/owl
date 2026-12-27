@@ -5,8 +5,8 @@
 -}
 module Interface.Presenter.Book.Maintenance
     ( Outcome (..)
-    , presentCheck
     , integrityWarnings
+    , storeFailure
     , presentUnlock
     , presentBackup
     , presentVerify
@@ -21,11 +21,9 @@ import Data.UUID.Types qualified as UUID
 
 import Infrastructure.OpenBook
 import Interface.Catalog.Book.Maintenance
-import Interface.Catalog.Cli.Originals (checkDiskText, orphanLabelText)
-import Interface.Catalog.Failure (listSeparator)
 import Interface.Catalog.Failure.Reason (storeReasonText)
 import Interface.Catalog.Language (Language)
-import Interface.Presenter.Failure (errorName, plainLabels, presentFailure)
+import Interface.Presenter.Failure (plainLabels, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 
 
@@ -35,39 +33,6 @@ data Outcome = Outcome {
     , outcomeExit :: Int
     }
     deriving stock (Eq, Show)
-
-
-presentCheck :: Language -> Either StoreError BookCheck -> Outcome
-presentCheck lang = \case
-    Left e -> storeFailure lang e
-    Right c ->
-        let
-            report = checkedReport c
-            errors =
-                [ line
-                | problems@(_ : _) <- [reportProblems report]
-                , line <- [IntegrityErrors (T.intercalate listSeparator (map errorName problems)), ViewOnly]
-                ]
-            warnings = concat (integrityWarnings report)
-            info = [PendingTxs (length (reportPending report)) | not (null (reportPending report))]
-            orphanWarnings = case checkedOrphans c of
-                Right items -> [T.unwords [orphanLabelText lang, T.show (length items)] | not (null items)]
-                Left ObjectMissing -> []
-                Left _ -> [checkDiskText lang]
-            summary = if checkedTxs c == 0 then NoBookYet else BookChecked (checkedTxs c) (checkedTips c)
-            exit
-                | not (null errors) = 1
-                | not (null warnings && null orphanWarnings) = 3
-                | otherwise = 0
-        in
-            Outcome
-                ( Notice
-                    (if null errors then Succeeded else Failed)
-                    (map say (summary : errors <> warnings <> info <> [CheckLimits]) <> orphanWarnings)
-                )
-                exit
-    where
-        say = maintenanceText lang
 
 
 {- | 読込で分かった警告（9.4.3・9.5.3）を、一件ずつ、内容と確かめ方の文にする。

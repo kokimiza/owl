@@ -1154,6 +1154,7 @@ library
         Interface.Controller.Journal.ReverseJournal
         Interface.Presenter.Notice
         Interface.Presenter.Failure
+        Interface.Presenter.Book.Check
         Interface.Presenter.Book.CreateBook
         Interface.Presenter.Transaction.RecordTransaction
         Interface.Presenter.Journal.ReverseJournal
@@ -1920,6 +1921,7 @@ test-suite owl-test
         Interface.Controller.Transaction.RecordTransactionSpec
         Interface.Controller.Journal.ReverseJournalSpec
         Interface.Presenter.FailureSpec
+        Interface.Presenter.Book.CheckSpec
         Interface.Presenter.Book.CreateBookSpec
         Interface.Presenter.Transaction.RecordTransactionSpec
         Interface.Presenter.Journal.ReverseJournalSpec

@@ -11,7 +11,8 @@ import System.FilePath ((</>))
 
 import Data.Map.Strict qualified as Map
 
-import Domain.Book (bookEvidence)
+import Domain.Book (BookState, CheckInputs (..), bookEvidence, emptyCheckInputs)
+import Domain.Shared.Check (CheckResult, CheckStatus (..), Finding (..), mkCheckResult)
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Storage.Local (StorageError (..), orphans, storageIO)
 import Infrastructure.Store.Tx
@@ -24,6 +25,7 @@ import Infrastructure.Store.Tx
     , unlock
     )
 
+import Domain.Book qualified as Book
 import Domain.Evidence qualified as E
 
 
@@ -32,6 +34,9 @@ data BookCheck = BookCheck {
     checkedTxs :: Int
     , checkedTips :: Int
     , checkedReport :: LoadReport
+    , checkedState :: BookState
+    , checkedReviews :: [CheckResult]
+    -- ^ 帳簿の内容の検証（7 章）。目録の照合（@CHK-INT-04@）は、読込の結果から決める
     , checkedOrphans :: Either StorageError [(E.EvidenceId, E.ArtifactId)]
     }
     deriving stock (Eq, Show)
@@ -43,8 +48,24 @@ checkBook keys peer root =
     loadBookFull keys root peer >>= \case
         Left err -> pure (Left err)
         Right b -> do
-            files <- storageIO (orphans (root </> "originals") (bookEvidence (storedState b)))
-            pure (Right (BookCheck (Map.size (storedTxs b)) (length (storedTips b)) (storedReport b) files))
+            let
+                state = storedState b
+            files <- storageIO (orphans (root </> "originals") (bookEvidence state))
+            pure . Right $
+                BookCheck {
+                    checkedTxs = Map.size (storedTxs b)
+                    , checkedTips = length (storedTips b)
+                    , checkedReport = storedReport b
+                    , checkedState = state
+                    , checkedReviews = Book.checkBook (inputsFrom (storedReport b)) state
+                    , checkedOrphans = files
+                    }
+    where
+        -- 原本のファイルは読まないので、その状態は渡さない（未検証として示す）
+        inputsFrom report =
+            emptyCheckInputs {
+                externalChecks = [mkCheckResult "CHK-INT-04" Error [Finding [] | _ <- reportProblems report]]
+                }
 
 
 -- | 中断で残ったロックを解除する（@owl unlock --force@）。解除したロックの保持者を返す。

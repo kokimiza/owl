@@ -73,6 +73,7 @@ import Interface.Controller.Sync.Service
     )
 import Interface.Controller.Traceability.Explain (runExplain)
 import Interface.Preferences (loadLanguage)
+import Interface.Presenter.Book.Check (presentCheck)
 import Interface.Presenter.Book.Doctor (Component (..))
 import Interface.Presenter.Book.Maintenance
 import Interface.Presenter.Failure (plainLabels, presentFailure)

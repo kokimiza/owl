@@ -2,6 +2,7 @@
 module Interface.Presenter.Book.Listing.Closing
     ( presentKnownFacts
     , presentClosingCheck
+    , checkTable
     )
 where
 
@@ -48,6 +49,14 @@ presentKnownFacts lang state day known =
 -- | 締めの検証の結果。状態は語で示す（UX-009）。
 presentClosingCheck :: Language -> BookState -> [CheckResult] -> [Text]
 presentClosingCheck lang state checks =
+    checkTable lang state checks
+        <> [say lang (if any (isBlocking . checkStatus) checks then ClosingBlocked else ClosingReady)]
+        <> [say lang ClosingAcknowledge | any (requiresAcknowledgement . checkStatus) checks]
+
+
+-- | 検証ごとの状態と該当事項。該当のない検証も、未検証・対象外と区別するために示す（21.3）。
+checkTable :: Language -> BookState -> [CheckResult] -> [Text]
+checkTable lang state checks =
     renderTable
         (map (say lang) [CheckIdColumn, StatusColumn, LabelColumn, FindingsColumn])
         [ [ checkId c
@@ -63,5 +72,3 @@ presentClosingCheck lang state checks =
           ]
         | c <- checks
         ]
-        <> [say lang (if any (isBlocking . checkStatus) checks then ClosingBlocked else ClosingReady)]
-        <> [say lang ClosingAcknowledge | any (requiresAcknowledgement . checkStatus) checks]
