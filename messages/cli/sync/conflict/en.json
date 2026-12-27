@@ -35,6 +35,12 @@
     },
     "text": "Same records touched by both branches: {records}"
   },
+  "conflictErasure": {
+    "$params": {
+      "txs": "Text"
+    },
+    "text": "A redaction runs in parallel with a record that requires the data to be kept: {txs}. Keeping the redaction drops the parallel records. Keeping the other branch drops the redaction, and the values and originals can be used again. No file has been deleted yet."
+  },
   "conflictBookWide": {
     "$params": {
       "txs": "Text"

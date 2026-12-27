@@ -121,6 +121,7 @@ library
         Domain.Book.Context.Assessment
         Domain.Book.Context.Reconciliation
         Domain.Book.Context.Agreement
+        Domain.Book.Erasure
         Domain.Book.Merge
         Domain.Book.Merge.Conflict
         Domain.Book.Merge.Identity
@@ -1834,6 +1835,7 @@ test-suite owl-test
         Domain.Book.PlannedCashSpec
         Domain.Book.PolicyReviewSpec
         Domain.Book.IndependenceSpec
+        Domain.Book.ErasureSpec
         Domain.Book.Merge.ConflictSpec
         Domain.Book.Merge.DeterminismSpec
         Domain.Book.Merge.Fixture

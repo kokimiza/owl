@@ -1,6 +1,7 @@
 -- | 抹消したい値が、どの記録にいつまで使われているか（設計書 9.15.3）。保存義務の評価の材料にする。
 module Domain.Book.RedactionScope
     ( lastUsedOn
+    , latestConcurrentDay
     , describedEvidence
     , declaredValues
     )
@@ -11,14 +12,14 @@ import Data.List.NonEmpty (nonEmpty)
 import Data.Map.Strict (Map)
 import Data.Set (Set)
 import Data.Time.Calendar (Day)
-import Data.Time.LocalTime (TimeZone, localDay, utcToLocalTime)
+import Data.Time.LocalTime (TimeZone, hoursToTimeZone, localDay, utcToLocalTime)
 import Data.Typeable (Proxy (..), typeRep)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
-import Domain.Book.Transaction (TxHeader (..))
-import Domain.Book.TxHistory (TxHistory)
+import Domain.Book.Transaction (TxHeader (..), excludedTxs, txParents)
+import Domain.Book.TxHistory (TxHistory, ancestorsOf)
 import Domain.Event (DomainEvent (..), latestDay, touchedRecordKinds, touchedRecords)
 import Domain.Redaction (RedactedValue (..), RedactionEvent (..))
 import Domain.Shared.Id (Id (..), Kind (KEvidence, KTx))
@@ -38,6 +39,35 @@ lastUsedOn zone today history tx event =
         ]
     where
         touched = touchedRecords event
+
+
+{- | 宣言（@declaration@）と並行する Tx のうち、同じ記録に触れたものの最も遅い日。宣言の祖先と子孫は数えない。
+祖先は宣言のときに数えてあり、子孫は値が使えなくなった後の記録である。
+
+記録した時刻の日は、世界で最も日付の早い地域の日とする。端末の時間帯で答えが変わらず、期限を短く見ることもない。
+-}
+latestConcurrentDay :: TxHistory -> Id 'KTx -> DomainEvent -> Maybe Day
+latestConcurrentDay history declaration event =
+    fmap maximum . nonEmpty $
+        [ day
+        | (header, events) <- history
+        , txId header `Set.notMember` related
+        , txId header `Set.notMember` excluded
+        , other <- events
+        , not (Set.disjoint touched (touchedRecords other))
+        , day <-
+            localDay (utcToLocalTime (hoursToTimeZone 14) (txRecordedAt header))
+                : foldMap pure (latestDay other)
+        ]
+    where
+        touched = touchedRecords event
+        excluded = excludedTxs (map fst history)
+        related = ancestorsOf history declaration <> later
+        -- 履歴は親が先に並ぶ
+        later = foldl' follow (Set.singleton declaration) (map fst history)
+        follow found header
+            | any (`Set.member` found) (txParents (txLink header)) = Set.insert (txId header) found
+            | otherwise = found
 
 
 -- | 証憑の記録なら、その証憑。証憑の保存義務も評価するために使う。

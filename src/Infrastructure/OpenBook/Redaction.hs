@@ -35,6 +35,8 @@ data RecordedValue = RecordedValue {
     recordedIn :: Id 'KTx
     , recordedNumber :: Int
     , recordedField :: Text
+    , recordedEvent :: Int
+    -- ^ 値を持つイベントの、Tx の中の番号
     , recordedText :: Maybe Text
     -- ^ 抹消済みなら 'Nothing'
     , recordedBy :: DomainEvent
@@ -53,6 +55,7 @@ valuesIn t stored =
         t
         (slotNumber slot)
         (slotField slot)
+        (slotEvent slot)
         (if slotNumber slot `Set.member` stxErased stored then Nothing else Just (slotText slot))
         event
     | slot <- slotsOf (map toStored events)
@@ -99,4 +102,5 @@ redactRecordedValues b confirmed values reason
     | otherwise = fmap (const ValuesPlanned) <$> planUseCase b useCase
     where
         useCase env state = redactValues (openedTxHistory b) env state (RedactValuesRequest (selected <$> values) reason)
-        selected v = SelectedValue (recordedIn v) (recordedNumber v) (recordedField v) (recordedBy v)
+        selected v =
+            SelectedValue (recordedIn v) (recordedNumber v) (recordedField v) (recordedEvent v) (recordedBy v)

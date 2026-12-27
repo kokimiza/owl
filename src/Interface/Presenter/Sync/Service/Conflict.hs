@@ -99,6 +99,8 @@ conflictKindText lang displayTx = \case
             (T.unwords (map UUID.toText (toList records)))
     ConflictBookWide txs ->
         conflictBookWideText lang (T.unwords (map displayTx (toList txs)))
+    ConflictErasure txs ->
+        conflictErasureText lang (T.unwords (map displayTx (toList txs)))
     ConflictInvalid checks ->
         conflictInvalidText
             lang
@@ -141,6 +143,7 @@ presentMergeError lang = \case
     UnknownLocalTip tip -> presentResolveBadTip lang (displayIdAmong [tip] tip)
     SameRecords records -> conflicted (ConflictSameRecords records)
     BookWideChange txs -> conflicted (ConflictBookWide txs)
+    ErasureRefused txs -> conflicted (ConflictErasure txs)
     MergedBookInvalid checks -> conflicted (ConflictInvalid checks)
     MergeLineage es -> unresolved (NotSaved (StoreLineage es))
     MergeReplayFailed e -> unresolved (Refused (TransactionRejected e))

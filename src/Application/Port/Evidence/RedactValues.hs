@@ -13,11 +13,12 @@ import Domain.Event (DomainEvent)
 import Domain.Shared.Id (Id, Kind (KTx))
 
 
--- | 選んだ値：記録した Tx・Tx の中の値の番号・欄の名前・値を持つイベント。
+-- | 選んだ値：記録した Tx・Tx の中の値の番号・欄の名前・値を持つイベントと、その Tx の中の番号。
 data SelectedValue = SelectedValue {
     selectedTx :: Id 'KTx
     , selectedSlot :: Int
     , selectedField :: Text
+    , selectedEventNumber :: Int
     , selectedEvent :: DomainEvent
     }
     deriving stock (Eq, Show)

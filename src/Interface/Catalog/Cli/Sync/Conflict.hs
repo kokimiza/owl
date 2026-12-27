@@ -9,6 +9,7 @@ module Interface.Catalog.Cli.Sync.Conflict
     , branchTxText
     , conflictSameRecordsText
     , conflictBookWideText
+    , conflictErasureText
     , conflictInvalidText
     , conflictTrialBalanceDiffText
     , conflictTrialBalanceBalanceText
@@ -63,6 +64,10 @@ branchTxText lang tx peer = branchTx (localeOf lang) peer tx
 
 conflictSameRecordsText :: Language -> Text -> Text
 conflictSameRecordsText lang = conflictSameRecords (localeOf lang)
+
+
+conflictErasureText :: Language -> Text -> Text
+conflictErasureText lang = conflictErasure (localeOf lang)
 
 
 conflictBookWideText :: Language -> Text -> Text

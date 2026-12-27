@@ -52,7 +52,7 @@ spec = do
                 `shouldBe` Left [AlreadyRedacted (mkId 1)]
     describe "9.15.3 DEC-031 値の抹消は、帳簿の記載事項なら保存期間が過ぎてから" $ do
         let
-            value field lastDay = RedactableValue (mkId 7) 3 field lastDay []
+            value field lastDay = RedactableValue (mkId 7) 3 0 field lastDay []
             decide today values = decideRedaction (ctx []) (RedactValues values (reason "本人の求め") today) emptyRedactions
             entry = value "description"
         it "erases a side note without waiting, and records that it is not a book entry" $
@@ -60,7 +60,7 @@ spec = do
                 `shouldBe` Right
                     (
                         [ ValuesRedacted
-                            (RedactedValue (mkId 7) 3 "liMemo" NotBookEntry :| [])
+                            (RedactedValue (mkId 7) 3 0 "liMemo" (day 2025 1 1) NotBookEntry :| [])
                             (reason "本人の求め")
                             (day 2026 1 1)
                         ]
@@ -78,7 +78,7 @@ spec = do
                 `shouldBe` Right
                     (
                         [ ValuesRedacted
-                            (RedactedValue (mkId 7) 3 "description" (BooksRetentionExpired []) :| [])
+                            (RedactedValue (mkId 7) 3 0 "description" (day 2019 5 1) (BooksRetentionExpired []) :| [])
                             (reason "本人の求め")
                             (day 2030 1 1)
                         ]
@@ -96,7 +96,7 @@ spec = do
             decideRedaction
                 (ctx [NoObligationEstablished])
                 ( RedactValues
-                    (RedactableValue (mkId 7) 3 "dfIssuer" (day 2019 1 1) [mkId 1] :| [])
+                    (RedactableValue (mkId 7) 3 0 "dfIssuer" (day 2019 1 1) [mkId 1] :| [])
                     (reason "x")
                     (day 2040 1 1)
                 )
@@ -107,12 +107,16 @@ spec = do
                 redacted =
                     applyEvent
                         emptyRedactions
-                        (ValuesRedacted (RedactedValue (mkId 7) 3 "liMemo" NotBookEntry :| []) (reason "x") (day 2026 1 1))
+                        ( ValuesRedacted
+                            (RedactedValue (mkId 7) 3 0 "liMemo" (day 2025 1 1) NotBookEntry :| [])
+                            (reason "x")
+                            (day 2026 1 1)
+                        )
                 again slot =
                     decideRedaction
                         (ctx [])
                         ( RedactValues
-                            (RedactableValue (mkId 7) slot "liMemo" (day 2025 1 1) [] :| [])
+                            (RedactableValue (mkId 7) slot 0 "liMemo" (day 2025 1 1) [] :| [])
                             (reason "x")
                             (day 2026 1 1)
                         )

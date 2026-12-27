@@ -76,5 +76,5 @@ draftOn day field = do
     pure
         ( [(committedTx c, toList (committedEvents c))]
         , committedState c
-        , SelectedValue (txId (committedTx c)) 0 field event
+        , SelectedValue (txId (committedTx c)) 0 field (length (committedEvents c) - 1) event
         )

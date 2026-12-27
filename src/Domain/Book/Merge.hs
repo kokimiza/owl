@@ -37,6 +37,7 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.UUID.Types qualified as UUID
 
+import Domain.Book.Erasure (refusedErasures)
 import Domain.Book.Merge.Conflict
 import Domain.Book.Merge.Identity
 import Domain.Book.Merge.TrialBalance
@@ -64,6 +65,8 @@ data MergeError
       BookWideChange (NonEmpty (Id 'KTx))
     | -- | MG3：統合した帳簿で新しく生じた Error
       MergedBookInvalid [CheckResult]
+    | -- | MG3：並行した記録と合わせると、成り立たなくなる抹消の宣言（9.15.4）
+      ErasureRefused (NonEmpty (Id 'KTx))
     | MergeReplayFailed TransactionError
     | EmptyResolveReason
     | -- | 承認必須の方針で、承認なしに解決しようとした（6.25.5）
@@ -83,6 +86,7 @@ data ConflictKind
     = ConflictSameRecords (NonEmpty UUID)
     | ConflictBookWide (NonEmpty (Id 'KTx))
     | ConflictInvalid [CheckResult]
+    | ConflictErasure (NonEmpty (Id 'KTx))
     deriving stock (Eq, Show)
 
 
@@ -119,6 +123,7 @@ mergeBranches local digests txs = do
     traverse_ (Left . BookWideChange) (nonEmpty (Set.toAscList (bookWideTxs txs lineage branches)))
     book <- bookOf txs base
     let
+        ordered = inOrder lineage txs
         order = sortByParents txs (unionOfAncestors txs parents `Set.difference` ancestorsOf txs base)
         digestOf p@(Id u) = Map.findWithDefault (sha256Text (UUID.toText u)) p digests
         header =
@@ -131,6 +136,9 @@ mergeBranches local digests txs = do
                 }
     merged <- appended header txs
     branchStates <- first unreadable (traverse (replayUpTo txs) (toList tips))
+    traverse_
+        (Left . ErasureRefused)
+        (nonEmpty (refusedErasures (branchBooks ordered tips branchStates) ordered merged))
     case newErrors branchStates merged of
         [] -> Right (Merged header merged)
         errors -> Left (MergedBookInvalid errors)
@@ -146,9 +154,10 @@ conflictReport txs = do
         branches = divergedBranches txs tips
         -- 系列を再生できないときは、試算表の差も統合後の検証も出さない
         states = either (const []) id (traverse (\tip -> (tip,) <$> replayUpTo txs tip) (toList tips))
-        invalid = case replay txs of
-            Right merged | not (null states) -> newErrors (map snd states) merged
-            _ -> []
+        ordered = inOrder lineage txs
+        whole = [merged | Right merged <- [replay txs], not (null states)]
+        invalid = foldMap (newErrors (map snd states)) whole
+        refused = foldMap (refusedErasures (branchBooks ordered tips (map snd states)) ordered) whole
     pure
         ConflictReport {
             conflictTips = tips
@@ -156,6 +165,7 @@ conflictReport txs = do
                 foldMap (pure . ConflictSameRecords) (nonEmpty (Set.toAscList (sharedRecords txs branches)))
                     <> foldMap (pure . ConflictBookWide) (nonEmpty (Set.toAscList (bookWideTxs txs lineage branches)))
                     <> [ConflictInvalid invalid | not (null invalid)]
+                    <> foldMap (pure . ConflictErasure) (nonEmpty refused)
             , conflictBranches = [(branchTip b, Set.toAscList (branchTxs b)) | b <- branches]
             , conflictTrialBalance = trialBalanceDifferences states
             }
@@ -182,6 +192,18 @@ resolveBranches stamp keep given txs = do
                 , txRecordedAt = resolvedAt stamp
                 }
     Merged header <$> appended header txs
+
+
+-- | 親が先に並ぶ履歴。
+inOrder :: Lineage -> TxHistory -> TxHistory
+inOrder lineage txs = [(h, events) | h <- lineageOrder lineage, Just events <- [Map.lookup (txId h) byId]]
+    where
+        byId = Map.fromList [(txId h, events) | (h, events) <- txs]
+
+
+-- | 系列ごとの、末端までの履歴と帳簿。
+branchBooks :: TxHistory -> NonEmpty (Id 'KTx) -> [BookState] -> [(TxHistory, BookState)]
+branchBooks txs tips = zip [filter ((`Set.member` ancestorsOf txs tip) . txId . fst) txs | tip <- toList tips]
 
 
 diverged :: Id 'KTx -> TxHistory -> Either MergeError (Lineage, NonEmpty (Id 'KTx))

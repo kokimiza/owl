@@ -17,6 +17,12 @@
   "conflictSameRecords": {
     "text": "両方の系列が触れた同じ記録：{records}"
   },
+  "conflictErasure": {
+    "$params": {
+      "txs": "Text"
+    },
+    "text": "抹消の宣言と、保存が必要になる記録が並行しています：{txs}。宣言を残すと、並行した記録は外れます。相手の記録を残すと、宣言は外れて値と原本が元どおり使えます。ファイルはまだ消していません。"
+  },
   "conflictBookWide": {
     "text": "一方の系列にある帳簿全体への変更：{txs}"
   },

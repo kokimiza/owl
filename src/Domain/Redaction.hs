@@ -24,6 +24,8 @@ module Domain.Redaction
     , isValueRedacted
     , RedactionContext (..)
     , decideRedaction
+    , keptOriginal
+    , keptValue
     , applyEvent
     )
 where
@@ -43,7 +45,7 @@ import Domain.LegalRule.Ref (LegalRuleRef)
 import Domain.Preservation (BooksRetention (..), ReleaseBlocker)
 import Domain.Shared.Id
 import Domain.Shared.Reason (Reason)
-import Domain.Shared.Validation (check, failure, toEither)
+import Domain.Shared.Validation (Validation, check, failure, toEither)
 import Domain.Storage (LocationId, StorageEvent (..))
 
 
@@ -115,6 +117,8 @@ redactableFields =
 data RedactableValue = RedactableValue {
     valueTx :: Id 'KTx
     , valueSlot :: Int
+    , valueEvent :: Int
+    -- ^ 値を持つイベントの、Tx の中の番号
     , valueField :: Text
     , valueLastDay :: Day
     , valueEvidence :: [Id 'KEvidence]
@@ -134,7 +138,10 @@ data RedactionBasis
 data RedactedValue = RedactedValue {
     redactedTx :: Id 'KTx
     , redactedSlot :: Int
+    , redactedEvent :: Int
     , redactedField :: Text
+    , redactedLastDay :: Day
+    -- ^ 宣言したときの、値の記録に関わる最も遅い日。消す前に確かめ直すときのもとにする
     , redactedBasis :: RedactionBasis
     }
     deriving stock (Data, Eq, Generic, Show)
@@ -214,21 +221,14 @@ decideRedaction context (RedactValues values r today) state =
             check
                 (not (isValueRedacted (valueTx v) (valueSlot v) state))
                 (ValueAlreadyRedacted (valueTx v) (valueSlot v))
-                *> (RedactedValue (valueTx v) (valueSlot v) (valueField v) <$> basisOf v)
-        basisOf v = case Map.lookup (valueField v) redactableFields of
-            Nothing -> failure [NotRedactable (valueField v)]
-            Just SideNote -> pure NotBookEntry
-            Just BookEntry
-                | blockers@(_ : _) <- concatMap (blockersOn context today) (valueEvidence v) ->
-                    failure [ObligationActive blockers]
-                | otherwise -> case booksRetentionOn context today (valueLastDay v) of
-                    BooksReleased refs -> pure (BooksRetentionExpired refs)
-                    retained -> failure [BooksStillRetained (valueSlot v) (valueLastDay v) retained]
+                *> ( RedactedValue (valueTx v) (valueSlot v) (valueEvent v) (valueField v) (valueLastDay v)
+                        <$> basisOf context today v
+                   )
 decideRedaction context (RedactOriginal e r today) state = case artifactOf context e of
     Nothing -> Left [EvidenceNotFound e]
     Just artifact
         | isRedacted artifact state -> Left [AlreadyRedacted e]
-        | blockers@(_ : _) <- blockersOn context today e -> Left [ObligationActive blockers]
+        | problems@(_ : _) <- keptOriginal context today e -> Left problems
         | otherwise ->
             let
                 locations = activeLocationsOf context e
@@ -237,6 +237,29 @@ decideRedaction context (RedactOriginal e r today) state = case artifactOf conte
                     ( [OriginalRedacted e artifact r today locations]
                     , [LocationRemoved l r | l <- locations]
                     )
+
+
+-- | 原本を消せない理由。なければ消せる。
+keptOriginal :: RedactionContext -> Day -> Id 'KEvidence -> [RedactionError]
+keptOriginal context today e = [ObligationActive blockers | blockers@(_ : _) <- [blockersOn context today e]]
+
+
+-- | 値を消せない理由。なければ消せる。
+keptValue :: RedactionContext -> Day -> RedactableValue -> [RedactionError]
+keptValue context today = either id (const []) . toEither . basisOf context today
+
+
+-- | 値の抹消を許す根拠。
+basisOf :: RedactionContext -> Day -> RedactableValue -> Validation [RedactionError] RedactionBasis
+basisOf context today v = case Map.lookup (valueField v) redactableFields of
+    Nothing -> failure [NotRedactable (valueField v)]
+    Just SideNote -> pure NotBookEntry
+    Just BookEntry
+        | blockers@(_ : _) <- concatMap (blockersOn context today) (valueEvidence v) ->
+            failure [ObligationActive blockers]
+        | otherwise -> case booksRetentionOn context today (valueLastDay v) of
+            BooksReleased refs -> pure (BooksRetentionExpired refs)
+            retained -> failure [BooksStillRetained (valueSlot v) (valueLastDay v) retained]
 
 
 applyEvent :: RedactionState -> RedactionEvent -> RedactionState

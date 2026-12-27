@@ -447,7 +447,7 @@ complianceSteps r supplier reissued = do
         pure
             ( Redact
                 ( Redaction.RedactValues
-                    (Redaction.RedactableValue (mkId 1) 0 "liMemo" (fromGregorian 2027 1 1) [] :| [])
+                    (Redaction.RedactableValue (mkId 1) 0 0 "liMemo" (fromGregorian 2027 1 1) [] :| [])
                     expired
                     (fromGregorian 2040 1 1)
                 )

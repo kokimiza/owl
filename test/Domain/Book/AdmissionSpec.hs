@@ -176,7 +176,11 @@ spec = describe "FR-DST-004 9.11.6 受け取った Tx の受け入れ" $ do
                 received
                     ( header
                     , RedactionEvent
-                        (ValuesRedacted (RedactedValue (idOf (second b)) slot "memo" NotBookEntry :| []) why (day 2027 4 1))
+                        ( ValuesRedacted
+                            (RedactedValue (idOf (second b)) slot 0 "memo" (day 2027 4 1) NotBookEntry :| [])
+                            why
+                            (day 2027 4 1)
+                        )
                         : events
                     )
         map snd (admitted [created b] [emptied]) `shouldBe` [Left ErasureNotDeclared]
