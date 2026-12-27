@@ -52,6 +52,9 @@ spec = describe "FR-VER-001 6.14.1 ラベル" do
             let
                 merged = foldl' applyEvent emptyLabels [LabelAttached name (mkId 1), LabelAttached name (mkId 2)]
             findLabel name merged `shouldBe` [mkId 1, mkId 2]
+            foldl' applyEvent emptyLabels [LabelAttached name (mkId 2), LabelAttached name (mkId 1)]
+                `shouldBe` merged
+            applyEvent merged (LabelAttached name (mkId 1)) `shouldBe` merged
             allLabels merged `shouldBe` [(name, [mkId 1, mkId 2])]
         it "finds nothing for a name never attached" $ do
             name <- expectRight "a label name" (mkLabelName "filed-2027")

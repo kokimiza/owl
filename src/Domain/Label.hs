@@ -22,10 +22,12 @@ where
 import Data.Char (isAlphaNum)
 import Data.Data (Data)
 import Data.Map.Strict (Map)
+import Data.Set (Set)
 import Data.Text (Text)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Domain.Shared.Id (Id, Kind (KTx))
@@ -55,8 +57,8 @@ labelNameText :: LabelName -> Text
 labelNameText (LabelName t) = t
 
 
--- | 名前ごとの、付けた Tx（付けた順）。
-newtype LabelState = LabelState (Map LabelName [Id 'KTx])
+-- | 名前ごとの、付けた Tx。付けた順は持たない（届いた順で状態を変えない）。
+newtype LabelState = LabelState (Map LabelName (Set (Id 'KTx)))
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -66,11 +68,11 @@ emptyLabels = LabelState Map.empty
 
 -- | 名前が指す Tx。別の系列で同じ名前が付いていれば複数になる。
 findLabel :: LabelName -> LabelState -> [Id 'KTx]
-findLabel name (LabelState m) = Map.findWithDefault [] name m
+findLabel name (LabelState m) = maybe [] Set.toAscList (Map.lookup name m)
 
 
 allLabels :: LabelState -> [(LabelName, [Id 'KTx])]
-allLabels (LabelState m) = Map.toList m
+allLabels (LabelState m) = Map.toList (Set.toAscList <$> m)
 
 
 data LabelCommand = AttachLabel LabelName (Id 'KTx)
@@ -104,4 +106,4 @@ decide known (AttachLabel name tx) state =
 
 
 applyEvent :: LabelState -> LabelEvent -> LabelState
-applyEvent (LabelState m) (LabelAttached name tx) = LabelState (Map.insertWith (flip (<>)) name [tx] m)
+applyEvent (LabelState m) (LabelAttached name tx) = LabelState (Map.insertWith Set.union name (Set.singleton tx) m)
