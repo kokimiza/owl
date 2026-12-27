@@ -25,6 +25,7 @@ module Domain.Master.Office
     , PrimaryProblem (..)
     , OfficeIssue (..)
     , decide
+    , commandOf
     , applyEvent
     , validateOffices
     )
@@ -211,6 +212,18 @@ decide command state = case command of
         toEither ((switch <> [OfficeClosed i day r]) <$ validateClosing day o)
     where
         withOffice i k = maybe (Left [OfficeNotFound i]) k (findOffice i state)
+
+
+{- | そのイベントを生じる操作。届いた記録を判断し直すために使う。
+
+主たる拠点の閉鎖は、主たる拠点の変更と、そうでなくなった拠点の閉鎖に分けても、同じイベントになる。
+-}
+commandOf :: OfficeEvent -> OfficeCommand
+commandOf = \case
+    OfficeRegistered i content _ -> RegisterOffice i content
+    OfficeChanged i content r -> ChangeOffice i content r
+    PrimaryOfficeChanged _ new r -> SetPrimaryOffice new r
+    OfficeClosed i day r -> CloseOffice i day Nothing r
 
 
 -- | 検証済みのイベントを反映する。検証はしない（設計書 4.3 規則1）。

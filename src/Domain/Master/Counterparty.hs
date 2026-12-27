@@ -31,6 +31,7 @@ module Domain.Master.Counterparty
     , CounterpartyEvent (..)
     , CounterpartyError (..)
     , decide
+    , commandOf
     , applyEvent
     )
 where
@@ -238,6 +239,15 @@ decide command state = case command of
         if isActive c then Left [CounterpartyAlreadyActive i] else Right [CounterpartyReactivated i r]
     where
         withCounterparty i k = maybe (Left [CounterpartyNotFound i]) k (findCounterparty i state)
+
+
+-- | そのイベントを生じる操作。届いた記録を判断し直すために使う。
+commandOf :: CounterpartyEvent -> CounterpartyCommand
+commandOf = \case
+    CounterpartyRegistered i content -> RegisterCounterparty i content
+    CounterpartyChanged i content r -> ChangeCounterparty i content r
+    CounterpartyDeactivated i r -> DeactivateCounterparty i r
+    CounterpartyReactivated i r -> ReactivateCounterparty i r
 
 
 -- | 検証済みのイベントを反映する。検証はしない（設計書 4.3 規則1）。

@@ -44,6 +44,9 @@ import Domain.Closing qualified as Closing
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
 import Domain.Ledger.Journal qualified as Journal
+import Domain.Master.Counterparty qualified as Counterparty
+import Domain.Master.JournalTemplate qualified as JournalTemplate
+import Domain.Master.Office qualified as Office
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Reconciliation qualified as Reconciliation
 
@@ -269,6 +272,9 @@ redecided known event following book = case event of
     IngestionEvent ingestion -> Just (redecideIngestion (knewCell known) ingestion)
     ReconciliationEvent reconciliation -> Just (redecideReconciliation (knewCell known) reconciliation)
     AssetEvent asset -> Just (redecideAsset (wroteInSame known) asset)
+    CounterpartyEvent counterparty -> command (WriteCounterparty (Counterparty.commandOf counterparty))
+    OfficeEvent office -> command (WriteOffice (Office.commandOf office))
+    JournalTemplateEvent template -> command (WriteJournalTemplate (JournalTemplate.commandOf template))
     _ -> Nothing
     where
         command = Just . decideReceived

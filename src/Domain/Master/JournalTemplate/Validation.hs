@@ -17,6 +17,7 @@ import Domain.Master.Counterparty (CounterpartyState)
 import Domain.Master.JournalTemplate.Error
 import Domain.Master.JournalTemplate.State
 import Domain.Shared.Money (Money (..), functionalMoney, minor, toMoney)
+import Domain.Shared.Occasion (Occasion (..))
 import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (Validation, check, failure)
 
@@ -24,10 +25,11 @@ import Domain.Book.Account qualified as Account
 import Domain.Master.Counterparty qualified as Counterparty
 
 
--- | 明細の参照を検証するための、科目表と取引先の状態。
+-- | 明細の参照を検証するための、科目表・取引先の状態と、判断する場面。
 data JournalTemplateContext = JournalTemplateContext {
     templateChart :: ChartState
     , templateCounterparties :: CounterpartyState
+    , templateOccasion :: Occasion
     }
     deriving stock (Eq, Show)
 
@@ -56,20 +58,25 @@ validateInput input =
             Map.keys (Map.filter (> (1 :: Int)) (Map.fromListWith (+) [(term, 1) | term <- normalized]))
 
 
--- | 明細の参照が今使えるか（MS4）。明細ごとに誤りを集める。
+{- | 明細の参照が今使えるか（MS4）。明細ごとに誤りを集める。
+
+科目・補助科目・取引先の停止と補助科目の必須化は、登録した後ならいつでもできるので、受け取った記録を断る理由にしない。
+使えるかどうかは、辞書から下書きを作るときに確かめる。
+-}
 validateReferences
     :: JournalTemplateContext -> JournalTemplateInput -> Validation [JournalTemplateError] ()
 validateReferences context input =
     traverse_ validateLine (zip [1 ..] (toList (jtLines input)))
     where
         chart = templateChart context
+        isRecording = templateOccasion context == Recording
         validateLine (n, line) = accountProblems *> subaccountProblems *> counterpartyProblems
             where
                 account = Account.findAccount (tlAccount line) chart
                 accountProblems = case account of
                     Nothing -> failure [UnknownAccountOnTemplateLine n (tlAccount line)]
                     Just found
-                        | Account.status found /= Account.Active ->
+                        | isRecording && Account.status found /= Account.Active ->
                             failure [InactiveAccountOnTemplateLine n (tlAccount line)]
                         | not (Account.postable found) ->
                             failure [AggregateAccountOnTemplateLine n (tlAccount line)]
@@ -78,12 +85,12 @@ validateReferences context input =
                     Just sub -> case Account.findSubaccount (tlAccount line) sub chart of
                         Nothing -> failure [SubaccountMismatchOnTemplateLine n sub (tlAccount line)]
                         Just found
-                            | Account.subaccountStatus found /= Account.Active ->
+                            | isRecording && Account.subaccountStatus found /= Account.Active ->
                                 failure [InactiveSubaccountOnTemplateLine n sub]
                             | otherwise -> pure ()
                     Nothing -> case account of
                         Just found
-                            | Account.subaccountRequirement found == Required ->
+                            | isRecording && Account.subaccountRequirement found == Required ->
                                 failure [RequiredSubaccountMissingOnTemplateLine n (tlAccount line)]
                         _ -> pure ()
                 counterpartyProblems = case tlCounterparty line of
@@ -91,7 +98,11 @@ validateReferences context input =
                     Just party ->
                         traverse_
                             (failure . pure . CounterpartyUnavailableOnTemplateLine n party)
-                            (Counterparty.findCounterpartyProblem party (templateCounterparties context))
+                            ( Counterparty.findCounterpartyProblemOn
+                                (templateOccasion context)
+                                party
+                                (templateCounterparties context)
+                            )
 
 
 validateContent

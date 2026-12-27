@@ -29,6 +29,7 @@ import Domain.LegalRule
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.Money (Currency (JPY), Money (..), Positive, RoundingMethod (Down), mkPositive)
+import Domain.Shared.Occasion (Occasion (..))
 import Domain.Shared.Reason (mkReason)
 import Domain.Taxpayer (PeriodProfile)
 import Interface.View.Notice (wrapLine)
@@ -82,6 +83,7 @@ masterBenchmarks Material {..} =
                                 ( JournalTemplate.JournalTemplateContext
                                     (bookChart (historyState rich))
                                     (bookCounterparties (historyState rich))
+                                    Recording
                                 )
                                 (fromGregorian 2027 4 5)
                                 Nothing

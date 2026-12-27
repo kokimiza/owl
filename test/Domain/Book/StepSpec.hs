@@ -215,4 +215,7 @@ spec = describe "step" $ do
             IngestionEvent _ -> True
             ReconciliationEvent _ -> True
             AssetEvent _ -> True
+            CounterpartyEvent _ -> True
+            OfficeEvent _ -> True
+            JournalTemplateEvent _ -> True
             _ -> False

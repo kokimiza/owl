@@ -314,7 +314,7 @@ decideInBook occasion book command state = case command of
         context = correctionContext occasion state
         posting = Correction.postingContextFor context ledger (bookClearing state)
         templateContext =
-            JournalTemplate.JournalTemplateContext chart (bookCounterparties state)
+            JournalTemplate.JournalTemplateContext chart (bookCounterparties state) occasion
         -- 展開は下書きの記録だけ（MS8）。辞書 ID は下書きに残さない
         expandJournalTemplate entry templateId date description amounts reason =
             case JournalTemplate.findJournalTemplate templateId (bookJournalTemplates state) of

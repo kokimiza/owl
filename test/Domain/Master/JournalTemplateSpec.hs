@@ -14,6 +14,7 @@ import Domain.Master.Counterparty
     )
 import Domain.Master.JournalTemplate
 import Domain.Shared.Money (Currency (..), Money (..))
+import Domain.Shared.Occasion (Occasion (..))
 import Support.Fixtures
 
 import Domain.Book.Account qualified as Account
@@ -45,6 +46,7 @@ ctx =
     JournalTemplateContext
         chart
         (counterpartiesFrom [RegisterCounterparty supplier supplierInput])
+        Recording
 
 
 -- | 消耗品費（借方・金額は記帳時）／普通預金（貸方・補助科目と取引先つき）。
@@ -192,6 +194,7 @@ spec = do
                             (standardChart <> [AddSubaccount bank bankSub "01" "みずほ銀行", DeactivateAccount supplies why])
                         )
                         (templateCounterparties ctx)
+                        Recording
             decide stopped (RegisterJournalTemplate (tid 1) input) emptyJournalTemplates
                 `shouldRejectWith` InactiveAccountOnTemplateLine 1 supplies
         it "他の科目の補助科目を拒否する" $
@@ -228,6 +231,7 @@ spec = do
                             )
                         )
                         (templateCounterparties ctx)
+                        Recording
             decide stopped (RegisterJournalTemplate (tid 1) input) emptyJournalTemplates
                 `shouldRejectWith` InactiveSubaccountOnTemplateLine 2 bankSub
         it "補助科目が必須の科目で補助科目のない明細を拒否する" $ do
@@ -242,6 +246,7 @@ spec = do
                             )
                         )
                         (templateCounterparties ctx)
+                        Recording
                 noSub =
                     input {
                         jtLines =
@@ -273,6 +278,7 @@ spec = do
                             , Counterparty.DeactivateCounterparty supplier why
                             ]
                         )
+                        Recording
             decide stopped (RegisterJournalTemplate (tid 1) input) emptyJournalTemplates
                 `shouldRejectWith` CounterpartyUnavailableOnTemplateLine
                     1
@@ -349,6 +355,7 @@ spec = do
                             (standardChart <> [AddSubaccount bank bankSub "01" "みずほ銀行", DeactivateAccount supplies why])
                         )
                         (templateCounterparties ctx)
+                        Recording
             decide stopped (ReactivateJournalTemplate (tid 1) why) state
                 `shouldRejectWith` InactiveAccountOnTemplateLine 1 supplies
 
@@ -418,6 +425,7 @@ spec = do
                             (standardChart <> [AddSubaccount bank bankSub "01" "みずほ銀行", DeactivateAccount supplies why])
                         )
                         (templateCounterparties ctx)
+                        Recording
             expandTemplate stopped (day 2027 4 5) Nothing [(1, pos 1), (2, pos 1)] why found
                 `shouldBe` Left [InactiveAccountOnTemplateLine 1 supplies]
         it "展開しても辞書の状態は変わらない" $ do

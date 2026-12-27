@@ -33,6 +33,7 @@ module Domain.Master.JournalTemplate
     , JournalTemplateEvent (..)
     , JournalTemplateError (..)
     , decide
+    , commandOf
     , applyEvent
     , expandTemplate
     )
@@ -72,3 +73,12 @@ decide context command state = case command of
     where
         withTemplate i k =
             toEither (maybe (failure [JournalTemplateNotFound i]) k (findJournalTemplate i state))
+
+
+-- | そのイベントを生じる操作。届いた記録を判断し直すために使う。
+commandOf :: JournalTemplateEvent -> JournalTemplateCommand
+commandOf = \case
+    JournalTemplateRegistered i content -> RegisterJournalTemplate i content
+    JournalTemplateChanged i content r -> ChangeJournalTemplate i content r
+    JournalTemplateDeactivated i r -> DeactivateJournalTemplate i r
+    JournalTemplateReactivated i r -> ReactivateJournalTemplate i r

@@ -23,6 +23,9 @@ import Domain.Fact (FactEvent (..), FactId)
 import Domain.Ingestion (ImportId, IngestionEvent (..), ObservationId, ProfileRef, importId)
 import Domain.Ledger.Journal (EntryId, JournalEvent (..), entryId)
 import Domain.Management (ManagementEvent (..))
+import Domain.Master.Counterparty (CounterpartyEvent (..), CounterpartyId)
+import Domain.Master.JournalTemplate (JournalTemplateEvent (..), JournalTemplateId)
+import Domain.Master.Office (OfficeEvent (..), OfficeId)
 import Domain.Policy (PolicyEvent (..))
 import Domain.Preservation (ObligationId, PreservationEvent (..))
 import Domain.Reconciliation
@@ -96,6 +99,14 @@ data Cell
       ReconciliationCell ReconciliationId
     | -- | 資産を使い始めた日
       AvailabilityCell ResourceId
+    | -- | 取引先の内容と使用の状態
+      CounterpartyCell CounterpartyId
+    | -- | 拠点の内容と閉鎖
+      OfficeCell OfficeId
+    | -- | どの拠点を主たる拠点とするか
+      PrimaryOfficeCell
+    | -- | 仕訳辞書の内容と使用の状態
+      JournalTemplateCell JournalTemplateId
     deriving stock (Data, Eq, Generic, Ord, Show)
 
 
@@ -124,6 +135,21 @@ cellOf = \case
         JournalPosted i _ -> Just (PostingCell i)
         EntriesDistinguished a (b :| []) _ -> Just (DistinctionCell (min a b) (max a b))
         EntriesDistinguished {} -> Nothing
+    CounterpartyEvent event -> case event of
+        CounterpartyRegistered _ _ -> Nothing
+        CounterpartyChanged i _ _ -> Just (CounterpartyCell i)
+        CounterpartyDeactivated i _ -> Just (CounterpartyCell i)
+        CounterpartyReactivated i _ -> Just (CounterpartyCell i)
+    OfficeEvent event -> case event of
+        OfficeRegistered {} -> Nothing
+        OfficeChanged i _ _ -> Just (OfficeCell i)
+        PrimaryOfficeChanged {} -> Just PrimaryOfficeCell
+        OfficeClosed i _ _ -> Just (OfficeCell i)
+    JournalTemplateEvent event -> case event of
+        JournalTemplateRegistered _ _ -> Nothing
+        JournalTemplateChanged i _ _ -> Just (JournalTemplateCell i)
+        JournalTemplateDeactivated i _ -> Just (JournalTemplateCell i)
+        JournalTemplateReactivated i _ -> Just (JournalTemplateCell i)
     ManagementEvent (ReversalWithdrawn i _) -> Just (ReversalPlanCell i)
     ClosingEvent event -> case event of
         PeriodClosed _ -> Nothing

@@ -1888,6 +1888,7 @@ test-suite owl-test
         Domain.Book.Step.FactSpec
         Domain.Book.Step.JournalSpec
         Domain.Book.Step.JudgementSpec
+        Domain.Book.Step.MasterSpec
         Domain.Book.Step.PreservationSpec
         Domain.Book.Step.StatementSpec
         Domain.Book.Step.ReconciliationSpec
