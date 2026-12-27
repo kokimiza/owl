@@ -2,11 +2,13 @@
 module Infrastructure.CodecSpec (spec) where
 
 import Data.Aeson (Value (..), decode, eitherDecode, encode, object, toJSON, (.=))
-import Data.Foldable (sequenceA_, toList)
+import Data.Either (isLeft)
+import Data.Foldable (for_, sequenceA_, toList)
 import Data.Int (Int64)
 import Data.Kind (Type)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Proxy (Proxy (..))
+import Data.Ratio ((%))
 import Data.Text (Text)
 import GHC.Generics
 import Test.Hspec
@@ -273,6 +275,23 @@ spec = do
             length bytesOf `shouldSatisfy` (> 0)
             sequenceA_ [reencoded bytes `shouldBe` Right bytes | bytes <- bytesOf]
             sequenceA_ [canonicalJson <$> decode @Value bytes `shouldBe` Just bytes | bytes <- bytesOf]
+        it
+            "9.2.3 writes integers without a bound, such as a tax or a value before rounding, as decimal texts"
+            $ do
+                let
+                    huge = 3 * 10 ^ (30 :: Int) + 1 :: Integer
+                toStored huge `shouldBe` String (T.show huge)
+                toStored (negate huge % 7)
+                    `shouldBe` object ["numerator" .= T.show (negate huge), "denominator" .= ("7" :: Text)]
+                parseStored (toStored (negate huge % 7)) `shouldBe` Right (negate huge % 7)
+        it "9.2.3 reads one spelling of an integer only" $ do
+            parseStored (String "-12") `shouldBe` Right (-12 :: Integer)
+            for_
+                ( map String ["", "-", "012", "+12", "-0", " 12", "12 ", "1e3", "0x1f", "1_000", "(12)", "１２"]
+                    <> [toJSON (12 :: Int)]
+                )
+                \text ->
+                    (parseStored text :: Either String Integer) `shouldSatisfy` isLeft
         it "P-07 any amount, including those beyond Int64, round-trips exactly"
             $ checkCoverage
             $ forAll

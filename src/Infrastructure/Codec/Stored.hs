@@ -51,6 +51,7 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
+import Data.Text.Read qualified as T
 import Data.UUID.Types qualified as UUID
 import Steady.Utf8 qualified as Utf8
 
@@ -349,9 +350,14 @@ instance Stored Int where
     fromStored = Aeson.parseJSON
 
 
+{- | 桁数に上限のない整数（金額・丸める前の値・版）は、10 進の文字列にする。JSON の数は、2 の 53 乗を超えると、
+読む実装によって値が変わる（設計書 9.2.3）。
+-}
 instance Stored Integer where
-    toStored = Aeson.toJSON
-    fromStored = Aeson.parseJSON
+    toStored = String . T.show
+    fromStored = Aeson.withText "整数" \text -> case T.signed T.decimal text of
+        Right (n, "") | T.show n == text -> pure n
+        _ -> fail "整数の 10 進表記が不正"
 
 
 instance Stored Bool where
@@ -378,11 +384,11 @@ instance Stored UUID where
 
 
 instance Stored Rational where
-    toStored r = object ["numerator" .= numerator r, "denominator" .= denominator r]
+    toStored r = object ["numerator" .= toStored (numerator r), "denominator" .= toStored (denominator r)]
     fromStored = exactRecord "Rational" ["numerator", "denominator"] \o -> do
-        d <- o .: "denominator"
+        d <- o .: "denominator" >>= fromStored
         when (d <= 0) (fail "分母は正")
-        (% d) <$> o .: "numerator"
+        (% d) <$> (o .: "numerator" >>= fromStored)
 
 
 instance Stored a => Stored (Maybe a) where
@@ -1012,15 +1018,11 @@ instance Stored Journal.PostingKey
 instance Stored Money where
     toStored (Money.Money currency minor) =
         object
-            ["tag" .= String "Money", "currency" .= toStored currency, "minor" .= T.show minor]
+            ["tag" .= String "Money", "currency" .= toStored currency, "minor" .= toStored minor]
     fromStored = exactRecord "Money" ["tag", "currency", "minor"] \o -> do
         tag <- o .: "tag"
         unless (tag == ("Money" :: Text)) (fail "Money のタグが不正")
-        currency <- o .: "currency" >>= fromStored
-        text <- o .: "minor"
-        case reads (T.unpack text) of
-            [(minor, "")] | T.show minor == text -> pure (Money.Money currency minor)
-            _ -> fail "金額の 10 進表記が不正"
+        Money.Money <$> (o .: "currency" >>= fromStored) <*> (o .: "minor" >>= fromStored)
 
 
 instance Stored Money.Currency
