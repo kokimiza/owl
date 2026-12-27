@@ -44,6 +44,12 @@ data RequestError
     | -- | 一つの明細で同じ軸に二つ以上の割当。指定した値を示す
       RepeatedAxis Text
     | InvalidTaxAmount Integer
+    | -- | 非課税・不課税・輸出免税の明細に税率を指定した
+      TaxRateOnUntaxed Rational
+    | -- | 採用した規則に、取引日の税率がない
+      TaxRateUndecided Day
+    | -- | 指定した税率が、その区分の規則にない。規則にある税率を示す
+      TaxRateNotInRules Rational [Rational]
     | InvalidClearingLine Int
     | ClearingRequiresPosted
     | -- | 同じ前提への二つ以上の回答

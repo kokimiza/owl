@@ -168,8 +168,9 @@ masterText lang = \case
     TemplateLineCount n -> valueTemplateLineCount (localeOf lang) n
     SideName Debit -> valueSideDebit (localeOf lang)
     SideName Credit -> valueSideCredit (localeOf lang)
-    TaxName Taxable10 -> valueTaxTaxable10 (localeOf lang)
-    TaxName Taxable8 -> valueTaxTaxable8 (localeOf lang)
+    TaxName StandardRated -> valueTaxStandardRated (localeOf lang)
+    TaxName ReducedFood -> valueTaxReducedFood (localeOf lang)
+    TaxName ReducedNewspaper -> valueTaxReducedNewspaper (localeOf lang)
     TaxName NonTaxable -> valueTaxNonTaxable (localeOf lang)
     TaxName NotSubjectToTax -> valueTaxNotSubjectToTax (localeOf lang)
     TaxName ExportExempt -> valueTaxExportExempt (localeOf lang)

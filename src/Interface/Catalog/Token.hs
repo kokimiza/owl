@@ -143,11 +143,12 @@ sideTokens :: [(Text, Side)]
 sideTokens = [("借方", Debit), ("貸方", Credit)]
 
 
--- | 明細の消費税区分。
+-- | 明細の消費税区分。後ろに税率を付けられる（例：@軽減（飲食料品）8%@）。省けば取引日の規則から選ぶ。
 taxTreatmentTokens :: [(Text, TaxTreatment)]
 taxTreatmentTokens =
-    [ ("課税10%", Taxable10)
-    , ("課税8%", Taxable8)
+    [ ("標準税率", StandardRated)
+    , ("軽減（飲食料品）", ReducedFood)
+    , ("軽減（新聞）", ReducedNewspaper)
     , ("非課税", NonTaxable)
     , ("不課税", NotSubjectToTax)
     , ("輸出免税", ExportExempt)

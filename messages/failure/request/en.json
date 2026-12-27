@@ -235,6 +235,49 @@
       "text": "Correct the tax amount."
     }
   },
+  "taxRateOnUntaxed": {
+    "what": {
+      "$params": {
+        "rate": "Text"
+      },
+      "text": "A tax rate ({rate}) is given for a line that carries no tax."
+    },
+    "why": {
+      "text": "Non-taxable, out-of-scope and export-exempt lines have no rate."
+    },
+    "fix": {
+      "text": "Leave out the rate, or correct the tax category."
+    }
+  },
+  "taxRateUndecided": {
+    "what": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "The consumption tax rate on {day} cannot be decided."
+    },
+    "why": {
+      "text": "The rate comes from the legal rules adopted in this book, and none covers that day."
+    },
+    "fix": {
+      "text": "Adopt the bundled rules with owl deadlines adopt-rules, or write the rate after the category (for example 標準税率10%)."
+    }
+  },
+  "taxRateNotInRules": {
+    "what": {
+      "$params": {
+        "rate": "Text",
+        "known": "Text"
+      },
+      "text": "The tax rate {rate} does not exist for this category (known rates: {known})."
+    },
+    "why": {
+      "text": "Only a rate that the legal rules hold for some period can be recorded."
+    },
+    "fix": {
+      "text": "Check the rate on the invoice and the tax category."
+    }
+  },
   "invalidClearingLine": {
     "what": {
       "$params": {

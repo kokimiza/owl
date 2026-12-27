@@ -38,11 +38,10 @@ module Query.FinancialView
     , AuditRow (..)
     , auditRows
     , TaxTreatment (..)
-    , taxRateOf
     )
 where
 
-import Domain.Management.Tags (TaxTreatment (..), taxRateOf)
+import Domain.Management.Tags (TaxTreatment (..))
 import Query.FinancialView.AccountBalance
 import Query.FinancialView.Audit
 import Query.FinancialView.Clearing

@@ -22,10 +22,18 @@ import Data.Text qualified as T
 
 import Domain.Book.Account (Side (..))
 import Domain.Ledger.Journal (EntryStatus (..))
-import Domain.Management.Tags (LineTax (..), TaxTreatment (..))
+import Domain.Management.Tags
+    ( AppliedRate (..)
+    , LineTax (..)
+    , RateBasis (..)
+    , TaxTreatment (..)
+    , isTaxable
+    , taxRateOf
+    )
 import Domain.Shared.Money (Currency (..), Money (..))
 import Interface.Catalog.Language (Language, localeOf)
 import Interface.Catalog.Token (digitSeparator)
+import Query.Export.Value (percentText)
 
 
 $( haraglideDispatcher
@@ -118,24 +126,22 @@ taxText lang = \case
     Just lineTax ->
         treatment <> taxInclusiveMark
         where
+            rate = foldMap percentText (taxRateOf lineTax)
+            statedMark = case rateBasis <$> lineTaxRate lineTax of
+                Just RateStated -> taxStated locale
+                _ -> mempty
             treatment = case lineTaxTreatment lineTax of
-                Taxable10 -> taxTaxable10 locale
-                Taxable8 -> taxTaxable8 locale
+                StandardRated -> taxStandard locale rate <> statedMark
+                ReducedFood -> taxReducedFood locale rate <> statedMark
+                ReducedNewspaper -> taxReducedNewspaper locale rate <> statedMark
                 NonTaxable -> taxNonTaxable locale
                 NotSubjectToTax -> taxNotSubject locale
                 ExportExempt -> taxExportExempt locale
             -- 税込・税抜は課税取引だけの区別。非課税・対象外・免税には付けない
-            taxInclusiveMark = case lineTaxTreatment lineTax of
-                Taxable10 -> mark
-                Taxable8 -> mark
-                NonTaxable -> mempty
-                NotSubjectToTax -> mempty
-                ExportExempt -> mempty
-                where
-                    mark =
-                        if lineTaxInclusive lineTax
-                            then taxInclusive locale
-                            else taxExclusive locale
+            taxInclusiveMark
+                | not (isTaxable (lineTaxTreatment lineTax)) = mempty
+                | lineTaxInclusive lineTax = taxInclusive locale
+                | otherwise = taxExclusive locale
     where
         locale = localeOf lang
 

@@ -84,12 +84,12 @@ aggregates =
     , ("Domain.Ingestion", [])
     , ("Domain.Ledger.JournalEntry", [])
     , ("Domain.LegalRule", ["Domain.LegalRule.Ref"])
-    , ("Domain.Management", ["Domain.Management.Tags"])
+    , ("Domain.Management", ["Domain.Management.Tags", "Domain.Management.LineTax"])
     , ("Domain.Master.JournalTemplate", [])
     , ("Domain.Membership", [])
     , ("Domain.Policy", [])
     , ("Domain.Reconciliation", [])
-    , ("Domain.Tax", ["Domain.Tax.Registration", "Domain.Tax.Measures"])
+    , ("Domain.Tax", ["Domain.Tax.Registration", "Domain.Tax.Measures", "Domain.Tax.LineRateService"])
     ]
 
 

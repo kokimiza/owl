@@ -3,17 +3,20 @@ module Interface.Controller.Transaction.RecordTransactionSpec (spec) where
 
 import Data.Containers.ListUtils (nubOrd)
 import Data.Either (isLeft)
-import Data.Foldable (toList)
+import Data.Foldable (for_, toList)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Time.Calendar (Day, fromGregorian)
 import Test.Hspec
+
+import Data.List.NonEmpty qualified as NE
 
 import Application.Port.Resolve.Input (AxisRequest (..), TagRequest (..))
 import Application.Port.Transaction.RecordTransaction
 import Domain.Book.Account (Side (..))
 import Domain.Fact (FactKind (..))
-import Domain.Management.Tags (LineTax (..), TaxTreatment (..))
+import Domain.Management.Tags (TaxTreatment (..))
 import Domain.Policy (Treatment (..))
+import Domain.Tax.LineRateService (LineTaxInput (..))
 import Interface.Catalog.Token (factKindTokens, treatmentTokens)
 import Interface.Controller.Form (FieldError (..), FieldProblem (..))
 import Interface.Controller.Transaction.RecordTransaction
@@ -46,7 +49,7 @@ spec = describe "transactionRequest" $ do
                     ( purchaseTyped
                         <> [
                                ( LinesField
-                               , "借方|5110|11,000|01|D1|課税10%|税込||2027-03-31|文具店|消耗品; 貸方|2012|11,000"
+                               , "借方|5110|11,000|01|D1|標準税率|税込||2027-03-31|文具店|消耗品; 貸方|2012|11,000"
                                )
                            ]
                     )
@@ -59,12 +62,27 @@ spec = describe "transactionRequest" $ do
                     11000
                     (Just "文具店")
                     (Just "D1")
-                    (Just (LineTax Taxable10 True Nothing))
+                    (Just (LineTaxInput StandardRated Nothing True Nothing))
                     (Just (fromGregorian 2027 3 31))
                     (Just "消耗品")
                     []
                     :| [simpleLine Credit "2012" 11000]
                 )
+    it "FR-TAX-002 reads a rate written after the category, and refuses one that is not a percentage" $ do
+        let
+            taxOf treatment =
+                either (const Nothing) (fmap (\t -> (inputTreatment t, inputRate t)) . tlTax . NE.head . rtLines) $
+                    transactionRequest
+                        ( filled
+                            (transactionFields today)
+                            (purchaseTyped <> [(LinesField, "借方|5110|10,800|||" <> treatment <> "; 貸方|2012|10,800")])
+                        )
+        taxOf "軽減（飲食料品）" `shouldBe` Just (ReducedFood, Nothing)
+        taxOf "軽減（飲食料品）8%" `shouldBe` Just (ReducedFood, Just (8 / 100))
+        taxOf "軽減（新聞） 8%" `shouldBe` Just (ReducedNewspaper, Just (8 / 100))
+        taxOf "標準税率7.8%" `shouldBe` Just (StandardRated, Just (78 / 1000))
+        for_ ["標準税率8", "標準税率%", "標準税率-8%", "標準税率8.%", "標準税率1.2.3%", "課税10%", "軽減", "8%"] \bad ->
+            taxOf bad `shouldBe` Nothing
     it
         "FR-MGT-001 reads the assignments of a line from its last column, and refuses one without a value"
         $ do

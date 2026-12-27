@@ -35,7 +35,7 @@ import Domain.Ledger.Journal
     , lineSide
     )
 import Domain.Management (effectiveTags)
-import Domain.Management.Tags (LineTags (..), LineTax (..))
+import Domain.Management.Tags (LineTags (..))
 import Domain.Master.Counterparty (CounterpartyInput (..), counterpartyContent, findCounterparty)
 import Domain.Reporting.Profit (deriveProfit)
 import Domain.Shared.Money (Money (..), minor, toMoney)
@@ -137,7 +137,7 @@ statementTables scope state = do
                                             , ("normal_side_label", text (sideLabel normal))
                                             ,
                                                 ( "tax_treatment_label"
-                                                , maybeText (taxTreatmentLabel . lineTaxTreatment <$> tagTax tags)
+                                                , maybeText (taxTreatmentLabel <$> tagTax tags)
                                                 )
                                             , ("evidence_file_names", text "")
                                             ,

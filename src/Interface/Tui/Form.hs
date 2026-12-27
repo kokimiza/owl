@@ -152,7 +152,7 @@ fillForm t kind back ring fields picking key mods = case (context, picking) of
                                         back
                                         ring
                                         fields
-                                        (presentTransactionConfirmation (language t) request)
+                                        (presentTransactionConfirmation (language t) (openedState (openedBook t)) request)
                                 , notice = Nothing
                                 }
                     Left errors ->

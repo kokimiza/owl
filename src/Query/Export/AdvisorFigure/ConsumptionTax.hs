@@ -101,7 +101,7 @@ consumptionFigures scope state =
                     (<>)
                     [ (
                           ( taxCategoryCode (taxCategory input)
-                          , maybe "rate-unknown" rationalText (taxRate input)
+                          , maybe "rate-unknown" percentText (taxRate input)
                           )
                       , [assessment]
                       )
@@ -119,7 +119,5 @@ consumptionFigures scope state =
             "export-exempt" -> "輸出免税"
             other -> other
         rateLabel rate
-            | rate == "1/10" = "税率10%"
-            | rate == "2/25" = "税率8%"
             | rate == "rate-unknown" = "税率未記録"
             | otherwise = "税率" <> rate

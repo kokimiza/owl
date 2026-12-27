@@ -29,9 +29,11 @@ import Domain.Management
     )
 import Domain.Management.Tags
     ( AllocationId
+    , AppliedRate (..)
     , DepartmentId
     , LineTags (..)
     , LineTax (..)
+    , RateBasis (..)
     , TaxTreatment (..)
     , emptyLineTags
     )
@@ -207,7 +209,10 @@ spec = describe "allocationView（費用配賦の説明）" do
         arSourceAmount result `shouldBe` 100001
     it "FR-MGT-006 税区分の付いた配賦元も、画面と下書きで同じ金額になる" do
         let
-            taxed = emptyLineTags {tagTax = Just (LineTax Taxable10 True Nothing)}
+            taxed =
+                emptyLineTags {
+                    tagTax = Just (LineTax StandardRated (Just (AppliedRate (1 / 10) RateStated)) True Nothing)
+                    }
             state =
                 foldl'
                     applyEvent

@@ -13,7 +13,7 @@
       "text": "Counterparty"
     },
     "lines": {
-      "text": "Journal lines (side|account|amount|sub-account|department|tax|included/excluded|tax amount|due date|counterparty|memo|assignments such as dept=NAME,office=OFF,AXIS=VALUE; lines separated by ;)"
+      "text": "Journal lines (side|account|amount|sub-account|department|tax category (標準税率, 軽減（飲食料品）, 軽減（新聞）, 非課税, 不課税, 輸出免税; add a rate such as 8% only when the invoice uses another)|included/excluded|tax amount|due date|counterparty|memo|assignments such as dept=NAME,office=OFF,AXIS=VALUE; lines separated by ;)"
     },
     "evidence": {
       "text": "Evidence (IDs, comma-separated, optional)"
@@ -85,6 +85,9 @@
       "amount": "Integer"
     },
     "text": "Tax total: {amount} yen"
+  },
+  "confirmRateUndecided": {
+    "text": "rate undecided"
   },
   "confirmEvidence": {
     "$params": {

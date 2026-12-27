@@ -35,6 +35,7 @@ module Domain.LegalRule
     , RuleGap (..)
     , selectRule
     , latestAdoptedRule
+    , checkedVersions
     , selectRuleOverlapping
     , LegalRuleState
     , emptyLegalRuleState

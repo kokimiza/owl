@@ -12,7 +12,7 @@ where
 
 import Data.Char (isDigit)
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.Time.Format.ISO8601 (iso8601ParseM)
@@ -23,16 +23,19 @@ import Data.Text qualified as T
 import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Application.Port.Transaction.RecordTransaction
 import Domain.Book.Account (Side (..))
-import Domain.Management.Tags (LineTax (..))
+import Domain.Management.Tags (TaxTreatment)
 import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (toEither)
+import Domain.Tax.LineRateService (LineTaxInput (..))
 import Interface.Catalog.Token
-    ( defaultFactKind
+    ( decimalPoint
+    , defaultFactKind
     , defaultPost
     , defaultTreatment
     , digitSeparator
     , factKindTokens
     , listSeparator
+    , percentSign
     , sideTokens
     , taxInclusiveTokens
     , taxTreatmentTokens
@@ -140,8 +143,8 @@ parseLine raw = case map T.strip (T.split (== transactionFieldSeparator) raw) of
         taxOf rest = case present (at 2 rest) of
             Nothing -> Just Nothing
             Just treatment ->
-                (\t inclusive taxAmount -> Just (LineTax t inclusive taxAmount))
-                    <$> lookup treatment taxTreatmentTokens
+                (\(kind, rate) inclusive taxAmount -> Just (LineTaxInput kind rate inclusive taxAmount))
+                    <$> readTreatment treatment
                     <*> inclusiveOf rest
                     <*> taxAmountOf rest
         inclusiveOf rest = case present (at 3 rest) of
@@ -155,6 +158,32 @@ parseLine raw = case map T.strip (T.split (== transactionFieldSeparator) raw) of
             Just value -> Just <$> iso8601ParseM (T.unpack value)
 
 
+-- | 区分と、その後ろに書いた税率（例：@軽減（飲食料品）8%@）。
+readTreatment :: Text -> Maybe (TaxTreatment, Maybe Rational)
+readTreatment raw =
+    listToMaybe
+        [ (kind, rate)
+        | (token, kind) <- taxTreatmentTokens
+        , Just rest <- [T.stripPrefix token raw]
+        , Just rate <- [rateOf (T.strip rest)]
+        ]
+    where
+        rateOf rest
+            | T.null rest = Just Nothing
+            | otherwise = Just <$> (readPercent =<< T.stripSuffix percentSign rest)
+
+
+-- | 百分率（小数も可）を、二進小数を経ずに割合にする。
+readPercent :: Text -> Maybe Rational
+readPercent raw = case T.splitOn decimalPoint raw of
+    [whole] -> (/ 100) . fromInteger <$> readDigits whole
+    [whole, part] ->
+        (\w p -> (fromInteger w + fromInteger p / 10 ^ T.length part) / 100)
+            <$> readDigits whole
+            <*> readDigits part
+    _ -> Nothing
+
+
 parseClearings :: Text -> Maybe [ClearingTargetRequest]
 parseClearings raw
     | isBlank raw = Just []
@@ -166,20 +195,20 @@ parseClearings raw
                 | not (T.null account)
                 , not (T.null origination) ->
                     ClearingTargetRequest account origination
-                        <$> readNumber line
+                        <$> readDigits line
                         <*> readAmount amountText
             _ -> Nothing
-        readNumber value
-            | not (T.null value) && T.all isDigit value = readMaybe (T.unpack value)
-            | otherwise = Nothing
 
 
 readAmount :: Text -> Maybe Integer
-readAmount value
-    | not (T.null digits) && T.all isDigit digits = readMaybe (T.unpack digits)
+readAmount = readDigits . T.filter (/= digitSeparator)
+
+
+-- | 数字だけの並び（空・符号・空白は受け付けない）。
+readDigits :: Read a => Text -> Maybe a
+readDigits value
+    | not (T.null value) && T.all isDigit value = readMaybe (T.unpack value)
     | otherwise = Nothing
-    where
-        digits = T.filter (/= digitSeparator) value
 
 
 transactionUseCase

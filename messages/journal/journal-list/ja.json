@@ -81,11 +81,17 @@
     "text": "明細"
   },
   "tax": {
-    "taxable10": {
-      "text": "課税10%"
+    "standard": {
+      "text": "課税{rate}"
     },
-    "taxable8": {
-      "text": "課税8%（軽減）"
+    "reducedFood": {
+      "text": "課税{rate}（軽減・飲食料品）"
+    },
+    "reducedNewspaper": {
+      "text": "課税{rate}（軽減・新聞）"
+    },
+    "stated": {
+      "text": "（税率は指定）"
     },
     "nonTaxable": {
       "text": "非課税"

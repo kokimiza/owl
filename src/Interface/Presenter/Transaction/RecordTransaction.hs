@@ -5,6 +5,7 @@ module Interface.Presenter.Transaction.RecordTransaction
     )
 where
 
+import Data.Bifunctor (first)
 import Data.Foldable (toList)
 import Data.Maybe (catMaybes)
 import Data.Text (Text)
@@ -12,8 +13,11 @@ import Data.Text (Text)
 import Data.Text qualified as T
 
 import Application.Port.Transaction.RecordTransaction
+import Domain.Book (BookState, bookLegalRules)
 import Domain.Book.Account (Side (..))
-import Domain.Management.Tags (LineTax (..), taxAmountOf)
+import Domain.Management.Tags (LineTax (..), taxAmountOf, taxRateOf)
+import Domain.Tax.LineRateService (LineTaxInput (..), decideLineTax)
+import Interface.Catalog.Contract.Schedule.Number (percentText)
 import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token
@@ -36,8 +40,10 @@ presentRecorded lang r =
 
 
 -- | 記録前の確認：明細・貸借合計・差額・税額・証憑・消込対象・下書きか確定か。
-presentTransactionConfirmation :: Language -> RecordTransactionRequest -> [Text]
-presentTransactionConfirmation lang request =
+
+-- | 記録する前の確認。税率は記録するときと同じ規則で選んで示す。決められなければそう示し、記録するときに理由を示して断る。
+presentTransactionConfirmation :: Language -> BookState -> RecordTransactionRequest -> [Text]
+presentTransactionConfirmation lang state request =
     [confirmTitleText lang]
         <> map (confirmLineText lang . lineText) lines'
         <> [ confirmDebitTotalText lang debitTotal
@@ -58,7 +64,7 @@ presentTransactionConfirmation lang request =
             sum
                 [ taxAmountOf tax (tlAmount line)
                 | line <- lines'
-                , Just tax <- [tlTax line]
+                , Just (Right tax) <- [taxOf line]
                 ]
         listed values
             | null values = mempty
@@ -74,14 +80,19 @@ presentTransactionConfirmation lang request =
                     <> catMaybes
                         [ tlSubaccount line
                         , tlDepartment line
-                        , taxText line <$> tlTax line
+                        , taxText line <$> taxOf line
                         , T.show <$> tlDueDate line
                         , tlCounterparty line
                         , tlMemo line
                         ]
-        taxText line tax =
-            T.unwords
-                [ tokenOf taxTreatmentTokens (lineTaxTreatment tax)
-                , tokenOf taxInclusiveTokens (lineTaxInclusive tax)
-                , groupDigits (taxAmountOf tax (tlAmount line))
-                ]
+        taxOf line = decided line <$> tlTax line
+        decided line tax =
+            first (const tax) (decideLineTax (bookLegalRules state) (rtDate request) (tlAmount line) tax)
+        taxText line = \case
+            Left tax -> T.unwords [tokenOf taxTreatmentTokens (inputTreatment tax), confirmRateUndecidedText lang]
+            Right tax ->
+                T.unwords
+                    [ tokenOf taxTreatmentTokens (lineTaxTreatment tax) <> foldMap percentText (taxRateOf tax)
+                    , tokenOf taxInclusiveTokens (lineTaxInclusive tax)
+                    , groupDigits (taxAmountOf tax (tlAmount line))
+                    ]

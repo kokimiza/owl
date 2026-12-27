@@ -171,10 +171,8 @@ spec = describe "financialView" $ do
         "FR-TAX-001 stands for an entry with every taxable treatment once, or with one treatment that has no rate"
         $ do
             let
-                tax treatment = LineTax treatment True Nothing
-            representativeTaxes (map tax [NotSubjectToTax, Taxable10, Taxable8, Taxable10])
-                `shouldBe` map tax [Taxable10, Taxable8]
+                tax treatment = LineTax treatment Nothing True Nothing
+            representativeTaxes (map tax [NotSubjectToTax, StandardRated, ReducedFood, StandardRated])
+                `shouldBe` map tax [StandardRated, ReducedFood]
             representativeTaxes (map tax [NonTaxable, NotSubjectToTax]) `shouldBe` [tax NonTaxable]
             representativeTaxes [] `shouldBe` []
-    it "税区分は明細の属性として保持できる" $
-        taxRateOf Taxable10 `shouldBe` Just (1 / 10)

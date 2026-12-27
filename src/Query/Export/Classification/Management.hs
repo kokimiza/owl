@@ -114,21 +114,25 @@ managementFields =
         , "tagLine"
         , "tagReason"
         ]
+    , shown "Domain.Management.LineTax.AppliedRate" ["appliedRate", "rateBasis"]
+    , shown "Domain.Management.LineTax.RateBasis" ["RateByRule", "RateStated"]
     , shown "Domain.Management.Tags.LineTags" ["tagCustom", "tagDepartment", "tagOffice", "tagTax"]
     , shown
-        "Domain.Management.Tags.LineTax"
+        "Domain.Management.LineTax.LineTax"
         [ "lineTaxAmount"
         , "lineTaxInclusive"
+        , "lineTaxRate"
         , "lineTaxTreatment"
         ]
     , shown "Domain.Management.Tags.PeriodKey" ["PeriodKey"]
     , shown
-        "Domain.Management.Tags.TaxTreatment"
+        "Domain.Management.LineTax.TaxTreatment"
         [ "ExportExempt"
         , "NonTaxable"
         , "NotSubjectToTax"
-        , "Taxable10"
-        , "Taxable8"
+        , "ReducedFood"
+        , "ReducedNewspaper"
+        , "StandardRated"
         ]
     , shown "Domain.Master.Counterparty.InvoiceRegistrationNumber" ["InvoiceRegistrationNumber"]
     , shown

@@ -81,11 +81,13 @@ import Domain.Management
     , findDimension
     )
 import Domain.Management.Tags
-    ( DimensionId
+    ( AppliedRate (..)
+    , DimensionId
     , DimensionValueId
     , LineTags (..)
     , LineTax (..)
     , taxAmountOf
+    , taxRateOf
     )
 import Domain.Master.Counterparty (CounterpartyInput (..), counterpartyContent, findCounterparty)
 import Domain.Master.Office (findOffice, officeContent, officeName)
@@ -223,8 +225,10 @@ journalRows scope state =
                     , ("tax_treatment", maybeText (taxTreatmentCode . lineTaxTreatment <$> tax))
                     ,
                         ( "tax_treatment_label"
-                        , maybeText (taxTreatmentLabel . lineTaxTreatment <$> tax)
+                        , maybeText (taxTreatmentLabel <$> tax)
                         )
+                    , ("tax_rate", maybeText (percentText <$> (tax >>= taxRateOf)))
+                    , ("tax_rate_basis", maybeText (rateBasisLabel . rateBasis <$> (tax >>= lineTaxRate)))
                     ,
                         ( "tax_inclusive_label"
                         , maybeText

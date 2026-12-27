@@ -79,6 +79,7 @@ Answer.No Reason
 Answer.Undetermined Reason
 Answer.Yes Reason
 Applicability.Applicability {forTaxpayers : [TaxpayerType], forDocuments : [DocumentKind], forAcquisitions : [AcquisitionMethod], forConsumptionTax : Maybe ConsumptionTaxStatus}
+AppliedRate.AppliedRate {appliedRate : Ratio Integer, rateBasis : RateBasis}
 ApportionmentBasis.ByCalendarMonth
 ApportionmentBasis.ByContractMonth FirstMonth
 ApportionmentBasis.ByDay
@@ -595,7 +596,7 @@ LineKey.Installment Int
 LineKey.OpeningInterest
 LineKey.PrepaymentLine Int
 LineTags.LineTags {tagOffice : Maybe (Id 'KOffice), tagDepartment : Maybe (Id 'KDepartment), tagCustom : Map (Id 'KDimension) (Id 'KDimensionValue), tagTax : Maybe LineTax}
-LineTax.LineTax {lineTaxTreatment : TaxTreatment, lineTaxInclusive : Bool, lineTaxAmount : Maybe Integer}
+LineTax.LineTax {lineTaxTreatment : TaxTreatment, lineTaxRate : Maybe AppliedRate, lineTaxInclusive : Bool, lineTaxAmount : Maybe Integer}
 LinkStatus.Linked
 LinkStatus.Unlinked Reason
 LocationFact.LocationFact {factLocation : Id 'KLocation, factAvailability : Availability, factObservedAt : UTCTime, factVerifiedAt : Maybe UTCTime}
@@ -768,6 +769,8 @@ ProviderType.NetworkFilesystem
 ProviderType.ObjectStorage
 ProviderType.PeerHosted
 QualitativeFactor.QualitativeFactor FactorKind, Bool, Text
+RateBasis.RateByRule LegalRuleRef
+RateBasis.RateStated
 Ratio.:% Integer, Integer
 Reason.Reason Text
 RecResult.RecResult {ledgerBalance : Money, statementBalance : Maybe Money, difference : Maybe Money, unmatchedObservations : [Id 'KObservation], unmatchedLines : [LineId], unexplained : Maybe Money, coverageGaps : [DateRange]}
@@ -974,8 +977,9 @@ TaxReturnInput.TaxReturnInput {returnKind : FilingKind, returnKindLabel : Text, 
 TaxTreatment.ExportExempt
 TaxTreatment.NonTaxable
 TaxTreatment.NotSubjectToTax
-TaxTreatment.Taxable10
-TaxTreatment.Taxable8
+TaxTreatment.ReducedFood
+TaxTreatment.ReducedNewspaper
+TaxTreatment.StandardRated
 TaxpayerEvent.ConsumptionTaxMethodSelected TaxPeriodMethod
 TaxpayerEvent.PeriodProfileCorrected PeriodProfile, Reason
 TaxpayerEvent.PeriodProfileRecorded PeriodProfile

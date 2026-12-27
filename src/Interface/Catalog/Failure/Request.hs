@@ -19,6 +19,7 @@ import Application.Port.Resolve.Error (RequestError (..))
 import Interface.Catalog.Failure (Explanation (..), listSeparator)
 import Interface.Catalog.Failure.Rule (codeOfRule)
 import Interface.Catalog.Language (Language, localeOf)
+import Query.Export.Value (percentText)
 
 
 $( haraglideDispatcher
@@ -128,6 +129,24 @@ textOf lang = \case
         ( invalidTaxAmountWhat locale amount
         , invalidTaxAmountWhy locale
         , invalidTaxAmountFix locale
+        )
+    TaxRateOnUntaxed rate ->
+        ( taxRateOnUntaxedWhat locale (percentText rate)
+        , taxRateOnUntaxedWhy locale
+        , taxRateOnUntaxedFix locale
+        )
+    TaxRateUndecided day ->
+        ( taxRateUndecidedWhat locale (T.show day)
+        , taxRateUndecidedWhy locale
+        , taxRateUndecidedFix locale
+        )
+    TaxRateNotInRules rate known ->
+        ( taxRateNotInRulesWhat
+            locale
+            (T.intercalate listSeparator (map percentText known))
+            (percentText rate)
+        , taxRateNotInRulesWhy locale
+        , taxRateNotInRulesFix locale
         )
     InvalidClearingLine line ->
         ( invalidClearingLineWhat locale line

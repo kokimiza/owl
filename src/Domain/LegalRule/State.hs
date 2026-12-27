@@ -8,6 +8,7 @@ module Domain.LegalRule.State
     , LegalRuleEvent (..)
     , applyEvent
     , latestAdoptedRule
+    , checkedVersions
     )
 where
 
@@ -74,3 +75,9 @@ latestAdoptedRule i day state =
                 (\(j, _) rule -> j == i && review rule /= Draft && isEffectiveOn day rule)
                 (adoptedRules state)
             )
+
+
+-- | 採用した規則のうち、一次資料で確認済みの版（適用期間は問わない。版の順）。
+checkedVersions :: RuleId -> LegalRuleState -> [LegalRule]
+checkedVersions i state =
+    [rule | ((j, _), rule) <- Map.toAscList (adoptedRules state), j == i, review rule /= Draft]

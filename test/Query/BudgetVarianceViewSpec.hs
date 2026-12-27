@@ -13,10 +13,12 @@ import Domain.Book (BookState)
 import Domain.Book.Account (AccountId, AccountType (..), Side (..))
 import Domain.Management (BudgetCellKey (..))
 import Domain.Management.Tags
-    ( BudgetId
+    ( AppliedRate (..)
+    , BudgetId
     , DepartmentId
     , LineTags (..)
     , LineTax (..)
+    , RateBasis (..)
     , TaxTreatment (..)
     , emptyLineTags
     )
@@ -79,7 +81,9 @@ fixture =
                     ( sales
                     , Credit
                     , 1200000
-                    , tagsSales {tagTax = Just (LineTax Taxable10 True Nothing)}
+                    , tagsSales {
+                        tagTax = Just (LineTax StandardRated (Just (AppliedRate (1 / 10) RateStated)) True Nothing)
+                        }
                     )
                 ]
             -- 2026-01 家賃 330,000（予算超過）

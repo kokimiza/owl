@@ -18,6 +18,7 @@ module Query.Export.Value
     , refusePartialScope
     , statusObject
     , rationalText
+    , percentText
     )
 where
 
@@ -159,3 +160,16 @@ statusObject code' fields = ValueObject (("code", text code') : fields)
 rationalText :: Rational -> Text
 rationalText value =
     T.show (numerator value) <> "/" <> T.show (denominator value)
+
+
+-- | 税率の表示（例：@8%@・@0.5%@）。割り切れない値は分数のまま示し、丸めたように見せない。
+percentText :: Rational -> Text
+percentText value
+    | denominator percent == 1 = T.show (numerator percent) <> "%"
+    | denominator thousandths == 1 =
+        T.show whole <> "." <> T.dropWhileEnd (== '0') (T.justifyRight 3 '0' (T.show part)) <> "%"
+    | otherwise = rationalText value
+    where
+        percent = value * 100
+        thousandths = percent * 1000
+        (whole, part) = numerator thousandths `divMod` 1000

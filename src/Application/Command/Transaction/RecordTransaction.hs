@@ -38,12 +38,14 @@ import Domain.Book
     , bookEvidence
     , bookFacts
     , bookLedger
+    , bookLegalRules
     )
 import Domain.Book.TransactionService
-import Domain.Management.Tags (LineTags (..), withTaxAmount)
+import Domain.Management.Tags (LineTags (..))
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (failure, toEither)
+import Domain.Tax.LineRateService (LineTaxError (..), decideLineTax)
 
 import Domain.Ledger.Journal qualified as Journal
 import Domain.Master.Counterparty qualified as Counterparty
@@ -159,7 +161,7 @@ recordTransaction env state request = do
                 <*> resolveLineTags
                     state
                     ([TagRequest DepartmentAxisRequest d | Just d <- [present (tlDepartment line)]] <> tlTags line)
-                <*> traverse (resolved . first (pure . InvalidTaxAmount) . withTaxAmount (tlAmount line)) (tlTax line)
+                <*> traverse (resolved . first (pure . taxProblem) . taxOf (tlAmount line)) (tlTax line)
             where
                 chart = bookChart state
                 accountOf = do
@@ -174,6 +176,12 @@ recordTransaction env state request = do
         settledLinesAllowed =
             resolved . first (map settledProblem) . toEither $
                 validateSettledLines (rtPost request) (length (rtLines request)) (map ctLine (rtClearings request))
+        taxOf = decideLineTax (bookLegalRules state) (rtDate request)
+        taxProblem = \case
+            NegativeTaxAmount amount -> InvalidTaxAmount amount
+            RateOnUntaxed rate -> TaxRateOnUntaxed rate
+            RateUndecided day -> TaxRateUndecided day
+            RateNotInRules rate known -> TaxRateNotInRules rate known
         settledProblem = \case
             SettlementRequiresPosting -> ClearingRequiresPosted
             SettledByUnknownLine line -> InvalidClearingLine line

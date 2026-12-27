@@ -90,6 +90,7 @@ library
         Domain.Label
         Domain.Deadline.Types
         Domain.Master.Office
+        Domain.Management.LineTax
         Domain.Management.Tags
         Domain.Management.AllocationRule
         Domain.Management.AllocationService
@@ -242,6 +243,7 @@ library
         Domain.Tax.State
         Domain.Tax.Context
         Domain.Tax.InputCredit
+        Domain.Tax.LineRateService
         Domain.Tax.Measures
         Domain.Tax.Registration
         Domain.Redaction
@@ -1580,6 +1582,7 @@ test-suite owl-test
         Domain.Actor.SignInSpec
         Domain.Actor.BoundarySpec
         Domain.Tax.InputCreditSpec
+        Domain.Tax.LineRateSpec
         Domain.Tax.MeasuresSpec
         Domain.Tax.ReassessmentSpec
         Domain.TaxSpec

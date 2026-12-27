@@ -13,7 +13,7 @@ where
 
 import Data.Containers.ListUtils (nubOrd)
 import Data.List (sortOn)
-import Data.Maybe (fromMaybe, isJust, mapMaybe)
+import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
@@ -54,11 +54,11 @@ import Domain.Management
     )
 import Domain.Management.Tags
     ( LineTax (..)
+    , isTaxable
     , tagDepartment
     , tagOffice
     , tagTax
     , taxAmountOf
-    , taxRateOf
     )
 import Domain.Master.Office (findOffice, officeContent, officeName)
 import Domain.Reporting (ReportBasis (..))
@@ -178,7 +178,7 @@ journalBook state = map rowOf (allEntries state)
 現金・売掛金などの対象外の明細を先に拾って、課税の取引を対象外と見せない。
 -}
 representativeTaxes :: [LineTax] -> [LineTax]
-representativeTaxes taxes = case filter (isJust . taxRateOf . lineTaxTreatment) taxes of
+representativeTaxes taxes = case filter (isTaxable . lineTaxTreatment) taxes of
     [] -> take 1 taxes
     taxable -> nubOrd taxable
 

@@ -93,11 +93,26 @@
     "text": "Lines"
   },
   "tax": {
-    "taxable10": {
-      "text": "Taxable 10%"
+    "standard": {
+      "$params": {
+        "rate": "Text"
+      },
+      "text": "Taxable {rate}"
     },
-    "taxable8": {
-      "text": "Taxable 8% (reduced)"
+    "reducedFood": {
+      "$params": {
+        "rate": "Text"
+      },
+      "text": "Taxable {rate} (reduced, food)"
+    },
+    "reducedNewspaper": {
+      "$params": {
+        "rate": "Text"
+      },
+      "text": "Taxable {rate} (reduced, newspaper)"
+    },
+    "stated": {
+      "text": " (rate given)"
     },
     "nonTaxable": {
       "text": "Non-taxable"

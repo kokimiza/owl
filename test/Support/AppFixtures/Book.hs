@@ -5,6 +5,7 @@ module Support.AppFixtures.Book
     , withBankSubaccount
     , withBranchOffice
     , bookCreated
+    , rulesAdopted
     , ruleSet
     , supplierRequest
     , withSupplier
@@ -21,11 +22,13 @@ import Data.Time.Calendar (fromGregorian)
 import Application.Command.Book.CreateBook (createBook)
 import Application.Command.Chart.AddSubaccount (addSubaccount)
 import Application.Command.Env
+import Application.Command.LegalRule.AdoptRuleSet (adoptRuleSet)
 import Application.Command.Master.RegisterCounterparty (registerCounterparty)
 import Application.Command.Master.RegisterJournalTemplate (registerJournalTemplate)
 import Application.Command.Master.RegisterOffice (registerOffice)
 import Application.Port.Book.CreateBook
 import Application.Port.Chart.AddSubaccount (AddSubaccountRequest (..))
+import Application.Port.LegalRule.AdoptRuleSet (AdoptRuleSetRequest (..))
 import Application.Port.Master.RegisterCounterparty
 import Application.Port.Master.RegisterJournalTemplate
 import Application.Port.Master.RegisterOffice
@@ -53,6 +56,7 @@ import Domain.LegalRule
     )
 import Domain.Master.Office (findPrimaryOffice, officeId)
 import Support.AppFixtures.Env
+import Support.Rules (bundledRules)
 
 import Domain.Master.Counterparty qualified as Counterparty
 
@@ -175,3 +179,11 @@ withTemplate = do
         expectCommitted
             (registerJournalTemplate (envOn 2) s (RegisterJournalTemplateRequest templateRequest))
     pure (committedState c, responseJournalTemplate (committedResponse c))
+
+
+-- | 帳簿を作り、同梱する法令の規則を採用した状態。
+rulesAdopted :: IO BookState
+rulesAdopted = do
+    s <- bookCreated
+    set <- bundledRules
+    committedState <$> expectCommitted (adoptRuleSet (envOn 90) s (AdoptRuleSetRequest set))

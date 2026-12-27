@@ -99,10 +99,3 @@ spec = describe "UX-018 取引の一括記録" $ do
         problems False [] `shouldBe` []
         problems True [0, 1, 3] `shouldBe` [SettledByUnknownLine 0, SettledByUnknownLine 3]
         problems False [3] `shouldBe` [SettlementRequiresPosting, SettledByUnknownLine 3]
-    it "FR-TAX-002 fills in a missing tax amount, keeps a stated one and refuses a negative one" $ do
-        let
-            tax = LineTax Taxable10 True
-        withTaxAmount 11000 (tax Nothing) `shouldBe` Right (tax (Just 1000))
-        withTaxAmount 11000 (tax (Just 999)) `shouldBe` Right (tax (Just 999))
-        withTaxAmount 11000 (tax (Just 0)) `shouldBe` Right (tax (Just 0))
-        withTaxAmount 11000 (tax (Just (-1))) `shouldBe` Left (-1)

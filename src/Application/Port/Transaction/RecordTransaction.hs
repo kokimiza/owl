@@ -14,8 +14,8 @@ import Data.Time.Calendar (Day)
 import Application.Port.Resolve.Input (TagRequest)
 import Domain.Book.Account (Side)
 import Domain.Fact (FactKind)
-import Domain.Management.Tags (LineTax)
 import Domain.Policy (Treatment)
+import Domain.Tax.LineRateService (LineTaxInput)
 
 
 -- | 仕訳明細表の 1 行。科目・補助科目はコード、部門はコードまたは名称、取引先は名称で指定する。
@@ -27,7 +27,8 @@ data TransactionLineRequest = TransactionLineRequest {
     , tlCounterparty :: Maybe Text
     -- ^ 空なら取引情報の取引先を使う
     , tlDepartment :: Maybe Text
-    , tlTax :: Maybe LineTax
+    , tlTax :: Maybe LineTaxInput
+    -- ^ 税率を省けば、取引日の規則から選ぶ
     , tlDueDate :: Maybe Day
     , tlMemo :: Maybe Text
     , tlTags :: [TagRequest]

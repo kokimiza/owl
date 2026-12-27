@@ -26,6 +26,8 @@ journalColumns =
     , ("amount_minor", "金額（円）")
     , ("currency", "通貨")
     , ("tax_treatment_label", "消費税区分")
+    , ("tax_rate", "消費税率")
+    , ("tax_rate_basis", "消費税率の根拠")
     , ("tax_inclusive_label", "税込・税抜")
     , ("tax_amount_yen", "消費税額（円）")
     , ("description", "摘要")
