@@ -73,8 +73,10 @@ spec :: Spec
 spec = describe "Domain.Authority" do
     describe "主体と権限" do
         it "主体から権限を、権限からちょうどその主体を求められる" $
-            for_ (Session alice phone : Device phone Viewer : Person bob Person.Owner : everyone) \s ->
-                subjectOf (permissionsOf s) `shouldBe` Just s
+            for_
+                (Invitation bob : Session alice phone : Device phone Viewer : Person bob Person.Owner : everyone)
+                \s ->
+                    subjectOf (permissionsOf s) `shouldBe` Just s
 
         it "決まった組でない権限の集まりは、どの主体でもない" $
             for_
@@ -188,7 +190,65 @@ spec = describe "Domain.Authority" do
             allows approving (owner <> aliceApproves) (bobOn phone) `shouldBe` False
             allows approving (owner <> [(4, Person bob Person.Member)]) (bobOn phone) `shouldBe` False
 
+    describe "AU9 招待" do
+        let
+            invited =
+                Standing
+                    (Map.insert 9 (permissionsOf (Invitation bob)) noKey)
+                    (Map.insert 9 (permissionsOf (Invitation bob)) noKey)
+            noKey = Map.delete 6 (active withWaiver)
+            joining = [(9, Invitation bob)]
+        it "招待は、Owner の承認か本人の承認で出す。復旧コードで出せるのは、承認が任意で、パスキーのない利用者にだけ" do
+            allows withWaiver (owner <> aliceApproves) (enrolling (Invitation bob)) `shouldBe` True
+            allows withWaiver (owner <> bobApproves) (enrolling (Invitation bob)) `shouldBe` True
+            allows withWaiver (owner <> bobApproves) (enrolling (Invitation alice)) `shouldBe` False
+            allows withWaiver recovering (enrolling (Invitation bob)) `shouldBe` False
+            allows
+                (standing (filter ((/= 6) . fst) (zip [1 ..] everyone)))
+                recovering
+                (enrolling (Invitation bob))
+                `shouldBe` True
+            allows withWaiver (owner <> waived) (enrolling (Invitation bob)) `shouldBe` False
+
+        it "招待でできるのは、招かれた利用者のパスキーを足すことと、その招待を終わらせることだけ" do
+            allows invited (bookkeeper <> joining) (enrolling (Passkey bob)) `shouldBe` True
+            allows invited (bookkeeper <> joining) (Revoking 9) `shouldBe` True
+            for_
+                [ enrolling (Passkey alice)
+                , enrolling (Person (mkId 13) Person.Member)
+                , enrolling (Person bob Person.Owner)
+                , Enrolling (permissionsOf (Person bob Person.Owner)) (Just 4) False
+                , enrolling (Device thief Viewer)
+                , enrolling (Invitation bob)
+                , Revoking 4
+                , HandingKey
+                ]
+                \change ->
+                    (change, allows invited (bookkeeper <> joining) change) `shouldBe` (change, False)
+
+        it "招待を取り消せるのは、管理できる者と、招待そのものだけ" do
+            for_ [owner <> waived, owner <> aliceApproves] \with ->
+                allows invited with (Revoking 9) `shouldBe` True
+            for_ [bookkeeper, bookkeeper <> waived, owner] \with ->
+                allows invited with (Revoking 9) `shouldBe` False
+
+        it "招いた利用者を外していれば、招待は使えない" $
+            allows
+                invited {active = Map.delete 4 (active invited)}
+                (bookkeeper <> joining)
+                (enrolling (Passkey bob))
+                `shouldBe` False
+
     describe "復旧の鍵" do
+        it "利用者の登録と一つ目のパスキーを、一つの記録でまとめて行える。外した利用者には足せない" do
+            allows withWaiver recovering (enrolling (Passkey (mkId 13))) `shouldBe` True
+            allows withWaiver (owner <> aliceApproves) (enrolling (Passkey (mkId 13))) `shouldBe` True
+            allows
+                (withWaiver {active = Map.delete 4 (Map.delete 6 (active withWaiver))})
+                recovering
+                (enrolling (Passkey bob))
+                `shouldBe` False
+
         it "FR-MEM-003 端末を登録し、失効させ、Owner のパスキーを作り直せる" $
             for_
                 [enrolling (Device thief Owner), Revoking 1, Revoking 5, enrolling (Passkey alice), HandingKey]

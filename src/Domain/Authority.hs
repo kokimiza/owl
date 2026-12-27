@@ -49,6 +49,8 @@ data Permission
       PasskeyOf ActorId
     | -- | この利用者の、この端末でのサインインである
       SessionOf ActorId PeerId
+    | -- | この利用者への、一度だけ使える招待である
+      InvitedAs ActorId
     | -- | 復旧コードで開く鍵である
       Recovery
     | -- | 利用者の承認なしに、止めたり下げたりしてよい、という許しである。登録には使えない
@@ -61,6 +63,7 @@ data Subject
     | Person ActorId ActorRole
     | Passkey ActorId
     | Session ActorId PeerId
+    | Invitation ActorId
     | RecoveryKey
     | Waiver
     deriving stock (Eq, Ord, Show)
@@ -77,6 +80,7 @@ permissionsOf = \case
         Person.Member -> Set.empty
     Passkey p -> Set.singleton (PasskeyOf p)
     Session p d -> Set.singleton (SessionOf p d)
+    Invitation p -> Set.singleton (InvitedAs p)
     RecoveryKey -> Set.singleton Recovery
     Waiver -> Set.singleton Unattended
 
@@ -99,6 +103,7 @@ subjectOf permissions = do
             PersonOf p -> map (Person p) [minBound ..]
             PasskeyOf p -> [Passkey p]
             SessionOf p d -> [Session p d]
+            InvitedAs p -> [Invitation p]
             Recovery -> [RecoveryKey]
             Unattended -> [Waiver]
             Write -> []
@@ -111,6 +116,8 @@ holdsKey :: Subject -> Bool
 holdsKey = \case
     Device _ _ -> True
     Passkey _ -> True
+    -- 招待の秘密そのものが鍵になる
+    Invitation _ -> True
     RecoveryKey -> True
     Person _ _ -> False
     Session _ _ -> False
@@ -204,15 +211,21 @@ mayChange standing uses change =
             Device _ _ -> introducesDevices
             Person p _ -> introducesPeople && not (holdsName (PersonOf p) (enrolled standing))
             Passkey p ->
-                holdsName (PersonOf p) (active standing)
-                    && ( ownerApproved
-                            || approvedBy p
-                            || introducesPeople && not (holdsName (PasskeyOf p) (active standing))
-                            || uses' Recovery && any (== permissionsOf (Person p Person.Owner)) (active standing)
-                       )
+                mayGiveKeyTo p
+                    || uses' (InvitedAs p) && holdsName (PersonOf p) (active standing)
+                    || uses' Recovery && any (== permissionsOf (Person p Person.Owner)) (active standing)
             Session p d -> approvedBy p && uses' (DeviceOf d)
+            Invitation p -> mayGiveKeyTo p
             Waiver -> ownerApproved
             RecoveryKey -> False
+
+        -- まだ登録されていない利用者は、同じ記録で登録する。外した利用者には足せない
+        mayGiveKeyTo p =
+            (holdsName (PersonOf p) (active standing) || not (holdsName (PersonOf p) (enrolled standing)))
+                && ( ownerApproved
+                        || approvedBy p
+                        || introducesPeople && not (holdsName (PasskeyOf p) (active standing))
+                   )
 
         -- 取り上げた残りが、同じ主体の下の役割になるときだけ
         lowered p taken = do
@@ -226,6 +239,7 @@ mayChange standing uses change =
             Person _ _ -> administers && ownerRemainsWithout p
             Passkey _ -> uses' Recovery || administers && ownerRemainsWithout p
             Session _ d -> uses' (DeviceOf d)
+            Invitation invited -> uses' (InvitedAs invited) || administers
             -- 許しは並行して二つ登録されうる。ほかの許しが残ることは、外してよい理由にならない
             Waiver -> administers && hasOwnerWithPasskey (Map.delete p (active standing))
             -- 使うほかに終わらせる方法がない
