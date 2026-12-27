@@ -39,6 +39,7 @@ The library is a WebAuthn relying party and a CTAP client platform in one proces
 | `Hasskey.Realm` | `RPId`, `LocalRealm`, `<application>.<uuid>.hasskey.invalid`, `loadOrCreateRealm` (exclusive, atomic, crash-safe creation), `hasskeyTestRPId`, explicit `thirdPartyRPId`. |
 | `Hasskey.WebAuthn` | Client data JSON and hash, `verifyRegistration`, `verifyAssertion`, strict DER signature parsing, `StoredCredential`, opaque `VerifiedAssertion`. |
 | `Hasskey.CTAP` | Canonical CBOR for authenticatorMakeCredential and authenticatorGetAssertion; response decoding (status byte, authData, attested credential, COSE ES256 key). |
+| `Hasskey.Exclusive` | Runs one crypton computation on one thread, without interruption; the reason is in [crypton-shared-evaluation.md](./crypton-shared-evaluation.md). |
 | `Hasskey.PXP.QR` | QR session: P-256 identity key, 16-byte secret, CBOR map, `FIDO:/` digit encoding, channel declaration. |
 | `Hasskey.PXP.QR.Terminal` | Theme-independent terminal rendering of the QR symbol. |
 | `Hasskey.PXP.BLE` | Advertisement key derivation, authentication and decryption. |

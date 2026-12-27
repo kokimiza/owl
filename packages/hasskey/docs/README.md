@@ -8,6 +8,7 @@
 | [relying-party-ids.md](./relying-party-ids.md) | RP IDs that need no domain: the local realm, its persistence, and authenticator acceptance |
 | [security.md](./security.md) | Threat model, trust boundaries, secret handling, fail-closed rules |
 | [testing.md](./testing.md) | Test vectors, negative tests, mutation testing, device test matrix |
+| [crypton-shared-evaluation.md](./crypton-shared-evaluation.md) | Experiment record: crypton's pure functions returning wrong values, and the workaround |
 
 Specification versions referenced throughout:
 
