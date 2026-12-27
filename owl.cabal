@@ -321,6 +321,7 @@ library
         Domain.Assessment.Error
         Domain.Assessment.AssessmentService
         Domain.Authority
+        Domain.Authority.Recorded
         Domain.Asset
         Domain.Asset.Resource
         Domain.Asset.Depreciation
@@ -1878,6 +1879,7 @@ test-suite owl-test
         Domain.ReconciliationSpec
         Domain.AssessmentSpec
         Domain.Asset.DepreciationPolicySpec
+        Domain.Authority.RecordedSpec
         Domain.AuthoritySpec
         Domain.AssetSpec
         Domain.BookSpec
