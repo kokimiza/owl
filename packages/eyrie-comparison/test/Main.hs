@@ -13,13 +13,22 @@ import Differences
 import Story
 import Telling
 
+import StepSpec qualified
+
 
 -- Windows のコンソール既定の文字コードに依存せず、日本語のテスト名を出力する
 main :: IO ()
 main = do
     hSetEncoding stdout utf8
     hSetEncoding stderr utf8
-    hspec . parallel . modifyMaxSuccess (const 2000) $ describe "OWL と eyrie の採否の比較" do
+    hspec . parallel . modifyMaxSuccess (const 2000) $ do
+        StepSpec.spec
+        comparison
+
+
+comparison :: Spec
+comparison =
+    describe "OWL と eyrie の採否の比較" do
         it "FR-EYR-114 FR-EYR-116 every difference has a known reason" $
             checkCoverage $ forAllShrinkShow stories fewer shown \ds ->
                 let
