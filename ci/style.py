@@ -14,7 +14,11 @@ import sys
 from pathlib import Path
 
 EYRIE = [f"packages/eyrie/{sub}" for sub in ("core", "store", "src", "api", "testing", "test")] + ["packages/eyrie-comparison/test"]
-ROOTS = ["src", "test", "bench", "app", *EYRIE]
+ROOTS = ["src", "test", "bench", "app", "packages/steady", *EYRIE]
+# テストは、パスキーの署名を作るために楕円曲線の整数の計算だけを使う
+SHIPPED = ["src", "app", *(d for d in EYRIE if not d.endswith("test"))]
+CHECKS = ["test", "bench", *(d for d in EYRIE if d.endswith("test"))]
+STEADY = "Steady.* を使う（crypton の純粋な計算は、複数のコアが同時に求めると誤った値を返すことがある。設計書 9.8.1）"
 
 SYMBOL = r"!#$%&*+./<=>?@\\^|~:-"
 
@@ -48,6 +52,8 @@ RULES = [
         "deriving stock・newtype・anyclass を明示する",
         None,
     ),
+    ("crypton", r"^import\s+Crypto\.(?!(Random|Error)\b)", STEADY, SHIPPED),
+    ("crypton", r"^import\s+Crypto\.(?!(Random|Error|PubKey\.ECC\.(Prim|Types|ECDSA))\b)", STEADY, CHECKS),
     ("error", r"\berror\b", "Either で失敗を返す（業務判断の層で error を使わない）", ["src/Domain", "src/Application", "src/Query"]),
 ]
 
