@@ -7,7 +7,7 @@
 | バージョン | 1.0 |
 | 策定日 | 2026年12月4日 |
 | 製品形態 | オープンソース会計システム |
-| インターフェース | CLI（Command Line Interface） |
+| インターフェース | CLI（Command Line Interface）。将来の拡張（P2）として、同じ端末のブラウザで読む読み取り専用の表と系譜の閲覧（8.36） |
 | 開発言語 | Haskell（会計・税務・法定保存の中核）、Rust（通信・ファイル探索・探索検索の内部コンポーネント） |
 | 設計方針 | Domain-Driven Design / Clean Architecture |
 | 運用方式 | ローカルファースト・中央サーバーなしの P2P |
@@ -59,6 +59,7 @@
   - [8.33. 制作台帳（リソース管理）](08-functional/33-production-ledger.md)
   - [8.34. 契約条件の予定表](08-functional/34-contract-schedules.md)
   - [8.35. 借手のリース](08-functional/35-lessee-leases.md)
+  - [8.36. 表と系譜の閲覧（visual）](08-functional/36-visual.md)
 - [9. 追跡可能性に関する要件](09-traceability.md)
 - [10. 訂正および取消に関する要件](10-correction.md)
 - [11. 会計期間および締め管理](11-closing.md)
