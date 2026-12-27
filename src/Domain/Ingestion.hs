@@ -18,6 +18,8 @@ module Domain.Ingestion
     , RowIssue (..)
     , RowError (..)
     , normalizeRow
+    , parseAmount
+    , parseDay
     , DuplicateBasis (..)
     , Resolution (..)
     , Observation

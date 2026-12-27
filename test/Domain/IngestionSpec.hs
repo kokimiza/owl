@@ -1,8 +1,11 @@
 module Domain.IngestionSpec (spec) where
 
 import Data.Foldable (for_)
+import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
+import Data.Time.Calendar (addDays)
 import Data.Time.Clock (UTCTime (..))
+import Data.Time.Format (defaultTimeLocale, parseTimeM)
 import Test.Hspec hiding (context)
 import Test.QuickCheck
     ( arbitrary
@@ -14,8 +17,10 @@ import Test.QuickCheck
     , frequency
     , vectorOf
     , within
+    , (===)
     )
 import Test.QuickCheck.Gen (Gen)
+import Text.Read (readMaybe)
 
 import Data.Text qualified as T
 
@@ -140,6 +145,22 @@ rowCells = do
     pure (take n (columns <> extra))
 
 
+-- | 正しい日付と、一か所を書き換えた日付。
+dateText :: Char -> Gen Text
+dateText mark = do
+    written <-
+        (\d -> T.map (\c -> if c == '-' then mark else c) (T.show d))
+            <$> (addDays <$> choose (0, 40_000) <*> pure (day 1990 1 1))
+    at <- choose (0, T.length written)
+    c <- elements ("0123456789/-+ x０" :: String)
+    frequency
+        [ (2, pure written)
+        , (1, pure (T.take at written <> T.singleton c <> T.drop (at + 1) written))
+        , (1, pure (T.take at written <> T.singleton c <> T.drop at written))
+        , (1, pure (T.take at written <> T.drop (at + 1) written))
+        ]
+
+
 spec :: Spec
 spec = do
     describe "P-13 FR-IMP-007 NFR-SEC-003 normalizeRow は任意の入力で例外を投げない" $ do
@@ -171,6 +192,27 @@ spec = do
                 for_ ["27/02/10", "027/02/10", "02027/02/10", "12027/02/10", "-2027/02/10", "-027/02/10"] \text ->
                     dated text `shouldBe` Left (RowError 8 ["", text, "", "1"] [InvalidDate text])
                 fmap rowDate (dated " 2027/02/10 ") `shouldBe` Right (day 2027 2 10)
+        it "reads the same dates as the reader of the time library, given a year of four digits" $
+            checkCoverage $
+                forAll (elements [(YmdSlash, '/', "%Y/%m/%d"), (YmdHyphen, '-', "%Y-%m-%d")]) $ \(format, mark, pattern') ->
+                    forAll (dateText mark) $ \text ->
+                        let
+                            fourDigits = T.length (T.takeWhile (`elem` ['0' .. '9']) text) == 4
+                            expected
+                                | fourDigits = parseTimeM False defaultTimeLocale pattern' (T.unpack text)
+                                | otherwise = Nothing
+                        in
+                            cover 20 (isJust expected) "a date"
+                                $ cover 20 (isNothing expected) "not a date"
+                                $ parseDay format text === expected
+        it "reads the same amounts as the reader of integers, up to and beyond the size of a machine word" $
+            checkCoverage $
+                forAll (choose (1, 40)) $ \len ->
+                    forAll (T.pack <$> vectorOf len (elements ['0' .. '9'])) $ \text ->
+                        cover 20 (len > 18) "beyond a machine word"
+                            $ cover 20 (len <= 18) "within a machine word"
+                            $ (parseAmount (AmountFormat True Minus) text, parseAmount (AmountFormat True Minus) ("-" <> text))
+                                === (readMaybe (T.unpack text), negate <$> readMaybe (T.unpack text))
         it "counts failed rows and retains read cells and profile version in one import event" $
             withImport profile $ \context state hash _ ->
                 withEvents

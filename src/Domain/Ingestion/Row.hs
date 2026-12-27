@@ -12,18 +12,18 @@ module Domain.Ingestion.Row
     , isReadingOf
     , isFailureOf
     , parseAmount
+    , parseDay
     )
 where
 
-import Control.Monad (guard)
 import Data.Bifunctor (first)
+import Data.Char (ord)
 import Data.Data (Data)
 import Data.Either (isRight)
 import Data.Foldable (toList)
 import Data.Maybe (catMaybes, isJust)
 import Data.Text (Text)
-import Data.Time.Calendar (Day)
-import Data.Time.Format (defaultTimeLocale, parseTimeM)
+import Data.Time.Calendar (Day, fromGregorianValid)
 import GHC.Generics (Generic)
 import Text.Read (readMaybe)
 
@@ -155,16 +155,7 @@ normalizeRow profile headers n raw =
             Nothing -> ok Nothing
             Just column -> fromColumn column (\value -> if T.null value then ok Nothing else Just <$> parse value)
         optionalText col = optional col ok
-        format = case snd (profileDate profile) of YmdSlash -> "%Y/%m/%d"; YmdHyphen -> "%Y-%m-%d"
-        parseDate value =
-            maybe
-                (failure [InvalidDate value])
-                ok
-                ( guard (T.length (T.takeWhile isAsciiDigit value) == 4)
-                    *> parseTimeM True defaultTimeLocale format (T.unpack value)
-                )
-        -- 年を 2 桁で書いた明細を、西暦 27 年のような大昔の日付として読まない
-        isAsciiDigit c = '0' <= c && c <= '9'
+        parseDate value = maybe (failure [InvalidDate value]) ok (parseDay (snd (profileDate profile)) value)
         parseMoney value =
             maybe
                 (failure [InvalidAmount value])
@@ -181,18 +172,50 @@ normalizeRow profile headers n raw =
         amountOrZero col = fromColumn col (\value -> if T.null value then ok 0 else minor <$> parseMoney value)
 
 
+{- | 日付。年は 4 桁、月と日は 2 桁だけを読む。年を 2 桁で書いた明細を、西暦 27 年のような大昔の日付として読まない。
+
+点検のたびに全行を読み直すので、文字をリストにほどく汎用の構文解析（'Data.Time.Format.parseTimeM'）を使わない。
+-}
+parseDay :: DateFormat -> Text -> Maybe Day
+parseDay format value = case T.splitOn separator value of
+    [y, m, d] -> do
+        year <- digits 4 y
+        month <- digits 2 m
+        dayOfMonth <- digits 2 d
+        fromGregorianValid (toInteger year) month dayOfMonth
+    _ -> Nothing
+    where
+        separator = case format of YmdSlash -> "/"; YmdHyphen -> "-"
+        digits width part
+            | T.length part == width && T.all isAsciiDigit part = Just (smallNumber part)
+            | otherwise = Nothing
+
+
+isAsciiDigit :: Char -> Bool
+isAsciiDigit c = '0' <= c && c <= '9'
+
+
+-- | 数字だけの、'Int' に収まる長さの文字列の値。
+smallNumber :: Text -> Int
+smallNumber = T.foldl' (\n c -> n * 10 + ord c - ord '0') 0
+
+
 parseAmount :: AmountFormat -> Text -> Maybe Integer
 parseAmount (AmountFormat grouped format) raw
-    | validGroups = (sign *) <$> readMaybe @Integer (T.unpack (T.concat groups))
+    | validGroups = (sign *) <$> number (T.concat groups)
     | otherwise = Nothing
     where
         (sign, digits) = case format of
-            Minus | Just number <- T.stripPrefix "-" raw -> (-1, number)
-            Triangle | Just number <- T.stripPrefix "△" raw -> (-1, number)
-            Parentheses | Just number <- T.stripPrefix "(" raw >>= T.stripSuffix ")" -> (-1, number)
+            Minus | Just rest <- T.stripPrefix "-" raw -> (-1, rest)
+            Triangle | Just rest <- T.stripPrefix "△" raw -> (-1, rest)
+            Parentheses | Just rest <- T.stripPrefix "(" raw >>= T.stripSuffix ")" -> (-1, rest)
             _ -> (1, raw)
         groups = T.splitOn "," digits
-        validDigits text = not (T.null text) && T.all (\c -> '0' <= c && c <= '9') text
+        validDigits text = not (T.null text) && T.all isAsciiDigit text
+        -- 'Int' に収まらない長さだけ、桁数に上限のない読み方をする
+        number text
+            | T.length text <= 18 = Just (toInteger (smallNumber text))
+            | otherwise = readMaybe (T.unpack text)
         validGroups = case groups of
             [part] -> validDigits part
             firstGroup : rest ->
