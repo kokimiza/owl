@@ -100,7 +100,7 @@ taxFields =
         , "returnReason"
         ]
     , shown "Domain.TaxReturn.TaxReturnState" ["TaxReturnState"]
-    , shown "Domain.Taxpayer.Jurisdiction" ["JP"]
+    , shown "Domain.Taxpayer.State.Jurisdiction" ["JP"]
     , shown
         "Domain.Taxpayer.Method.ConsumptionTaxMethod"
         [ "GeneralTaxation"
@@ -163,12 +163,12 @@ taxFields =
     , shown "Domain.Taxpayer.Profile.ProfileRecord" ["recordedCorrection", "recordedProfile"]
     , shown "Domain.Shared.TaxPeriod.TaxPeriodId" ["TaxPeriodId"]
     , shown
-        "Domain.Taxpayer.Taxpayer"
+        "Domain.Taxpayer.State.Taxpayer"
         [ "storedContent"
         , "storedMethods"
         , "storedProfiles"
         , "storedTaxpayerId"
         ]
-    , shown "Domain.Taxpayer.TaxpayerInput" ["businessName", "jurisdiction", "legalName"]
-    , shown "Domain.Taxpayer.TaxpayerState" ["TaxpayerState"]
+    , shown "Domain.Taxpayer.State.TaxpayerInput" ["businessName", "jurisdiction", "legalName"]
+    , shown "Domain.Taxpayer.State.TaxpayerState" ["TaxpayerState"]
     ]

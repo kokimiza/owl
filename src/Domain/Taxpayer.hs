@@ -30,22 +30,17 @@ module Domain.Taxpayer
     , TaxpayerCommand (..)
     , TaxpayerEvent (..)
     , TaxpayerError (..)
+    , commandOf
     , decide
+    , receive
     , applyEvent
     )
 where
 
 import Data.Data (Data)
-import Data.Foldable (find, toList, traverse_)
-import Data.List.NonEmpty (NonEmpty (..))
-import Data.Map.Strict (Map)
-import Data.Maybe (isJust, isNothing)
-import Data.Text (Text)
-import Data.Time.Calendar (Day)
+import Data.Foldable (find, traverse_)
+import Data.Maybe (fromMaybe, isJust, isNothing)
 import GHC.Generics (Generic)
-
-import Data.List.NonEmpty qualified as NonEmpty
-import Data.Map.Strict qualified as Map
 
 import Domain.LegalRule
     ( Condition
@@ -56,111 +51,13 @@ import Domain.LegalRule
     , unknownConditions
     )
 import Domain.Period.FiscalYear (FiscalYearId)
-import Domain.Shared.DateRange (containsDay)
 import Domain.Shared.Id
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (Validation, check, failure, ok, toEither)
 import Domain.Taxpayer.Method
 import Domain.Taxpayer.Profile
-
-
-type TaxpayerId = Id 'KTaxpayer
-
-
--- | 税法の管轄。初期は日本だけ。
-data Jurisdiction = JP
-    deriving stock (Bounded, Data, Enum, Eq, Generic, Show)
-
-
-data TaxpayerInput = TaxpayerInput {
-    legalName :: Text
-    , businessName :: Maybe Text
-    , jurisdiction :: Jurisdiction
-    }
-    deriving stock (Data, Eq, Generic, Show)
-
-
-data Taxpayer = Taxpayer {
-    storedTaxpayerId :: TaxpayerId
-    , storedContent :: TaxpayerInput
-    , storedProfiles :: Map TaxPeriodId (NonEmpty ProfileRecord)
-    -- ^ 新しい記録が先頭
-    , storedMethods :: Map TaxPeriodId (NonEmpty TaxPeriodMethod)
-    -- ^ 新しい記録が先頭
-    }
-    deriving stock (Data, Eq, Generic, Show)
-
-
-taxpayerId :: Taxpayer -> TaxpayerId
-taxpayerId = storedTaxpayerId
-
-
-taxpayerContent :: Taxpayer -> TaxpayerInput
-taxpayerContent = storedContent
-
-
--- | 課税期間の現在の属性（訂正後のもの）。
-findProfile :: TaxPeriodId -> Taxpayer -> Maybe PeriodProfile
-findProfile i = fmap (recordedProfile . NonEmpty.head) . Map.lookup i . storedProfiles
-
-
--- | 日付を含む課税期間の現在の属性。
-findProfileOn :: Day -> Taxpayer -> Maybe PeriodProfile
-findProfileOn d t =
-    find (\p -> containsDay (profileRange p) d) (currentProfiles t)
-
-
--- | 各課税期間の現在の属性。
-currentProfiles :: Taxpayer -> [PeriodProfile]
-currentProfiles = map (recordedProfile . NonEmpty.head) . Map.elems . storedProfiles
-
-
--- | 課税期間の属性の履歴（新しい記録が先頭）。
-profileHistory :: TaxPeriodId -> Taxpayer -> [ProfileRecord]
-profileHistory i = maybe [] toList . Map.lookup i . storedProfiles
-
-
--- | 課税期間の計算方式の履歴（新しい記録が先頭）。
-methodHistory :: TaxPeriodId -> Taxpayer -> [TaxPeriodMethod]
-methodHistory i = maybe [] toList . Map.lookup i . storedMethods
-
-
--- | 各課税期間で、いま採用している計算方式。
-currentMethods :: Taxpayer -> [TaxPeriodMethod]
-currentMethods = map NonEmpty.head . Map.elems . storedMethods
-
-
-{- | 今の属性で評価し直すと、適用可否が変わる計算方式の課税期間（設計書 6.18.2）。
-
-評価は、選んだ時点の属性での計算を写したもので、属性を訂正しても書き換えない。選び直せば、今の属性での評価になる。
--}
-outdatedMethods :: (RuleSetVersion -> Maybe RuleSet) -> Taxpayer -> [TaxPeriodId]
-outdatedMethods ruleSetOf taxpayer =
-    [ methodPeriod method
-    | method <- currentMethods taxpayer
-    , Just profile <- [findProfile (methodPeriod method) taxpayer]
-    , Just set <- [ruleSetOf (profileRules profile)]
-    , evaluateSelection set profile (methodSelection method) /= methodEligibility method
-    ]
-
-
--- | 選んだ方式と前提への回答を、課税期間の属性で評価する。
-evaluateSelection :: RuleSet -> PeriodProfile -> MethodSelection -> MethodEligibility
-evaluateSelection set profile selection =
-    assessMethod set profile (selectionAnswers selection) (selectedMethod selection)
-
-
-newtype TaxpayerState = TaxpayerState (Maybe Taxpayer)
-    deriving stock (Data, Eq, Generic, Show)
-
-
-emptyTaxpayers :: TaxpayerState
-emptyTaxpayers = TaxpayerState Nothing
-
-
-findTaxpayer :: TaxpayerState -> Maybe Taxpayer
-findTaxpayer (TaxpayerState t) = t
+import Domain.Taxpayer.State
 
 
 -- * コマンド
@@ -182,12 +79,13 @@ data TaxpayerCommand
     deriving stock (Data, Eq, Generic, Show)
 
 
-data TaxpayerEvent
-    = TaxpayerRegistered TaxpayerId TaxpayerInput
-    | PeriodProfileRecorded PeriodProfile
-    | PeriodProfileCorrected PeriodProfile Reason
-    | ConsumptionTaxMethodSelected TaxPeriodMethod
-    deriving stock (Data, Eq, Generic, Show)
+-- | 記録されたイベントから、記録した操作を組み立て直す。
+commandOf :: TaxpayerEvent -> TaxpayerCommand
+commandOf = \case
+    TaxpayerRegistered i input -> RegisterTaxpayer i input
+    PeriodProfileRecorded p -> RecordPeriodProfile p
+    PeriodProfileCorrected p r -> CorrectPeriodProfile p r
+    ConsumptionTaxMethodSelected m -> SelectConsumptionTaxMethod (methodPeriod m) (methodSelection m)
 
 
 data TaxpayerError
@@ -241,27 +139,53 @@ decide context command (TaxpayerState current) = case command of
                        )
     SelectConsumptionTaxMethod i selection -> withTaxpayer \t -> case findProfile i t of
         Nothing -> Left [TaxPeriodNotFound i]
-        Just p -> case adoptedRuleSet context (profileRules p) of
-            Nothing -> Left [RuleSetNotAdopted (profileRules p)]
-            Just set ->
-                toEither $
-                    [ ConsumptionTaxMethodSelected
-                        ( TaxPeriodMethod
-                            i
-                            selection
-                            (evaluateSelection set p selection)
-                            (profileRules p)
-                        )
-                    ]
-                        <$ ( traverse_
-                                (\e -> check (evidenceExists context e) (ElectionEvidenceNotFound e))
-                                (selectionElection selection)
-                                *> traverse_
-                                    (check False . UnknownCondition)
-                                    (unknownConditions (ruleSetRules set) (selectionAnswers selection))
-                           )
+        Just p -> selectMethodUnder context p selection
     where
         withTaxpayer k = maybe (Left [TaxpayerNotRegistered]) k current
+
+
+-- | 課税期間の属性で評価した、計算方式の選択。
+selectMethodUnder
+    :: TaxpayerContext -> PeriodProfile -> MethodSelection -> Either [TaxpayerError] [TaxpayerEvent]
+selectMethodUnder context p selection = do
+    set <-
+        maybe (Left [RuleSetNotAdopted (profileRules p)]) Right (adoptedRuleSet context (profileRules p))
+    toEither $
+        [ ConsumptionTaxMethodSelected
+            (TaxPeriodMethod (profilePeriod p) selection (evaluateSelection set p selection) (profileRules p))
+        ]
+            <$ ( traverse_
+                    (\e -> check (evidenceExists context e) (ElectionEvidenceNotFound e))
+                    (selectionElection selection)
+                    *> traverse_
+                        (check False . UnknownCondition)
+                        (unknownConditions (ruleSetRules set) (selectionAnswers selection))
+               )
+
+
+{- | 届いた記録を判断し直す。
+
+計算方式の評価は、選んだ人が見た属性での計算の写しである。属性の今の値を知らなかったなら（@knewProfile@）、記録された
+属性のどれかで同じ記録になればよい。
+-}
+receive
+    :: Bool
+    -> TaxpayerContext
+    -> TaxpayerEvent
+    -> TaxpayerState
+    -> Either [TaxpayerError] [TaxpayerEvent]
+receive knewProfile context event state = case (event, findTaxpayer state) of
+    (ConsumptionTaxMethodSelected m, Just t)
+        | not knewProfile ->
+            fromMaybe
+                (decide context (commandOf event) state)
+                ( find
+                    (== Right [event])
+                    [ selectMethodUnder context (recordedProfile r) (methodSelection m)
+                    | r <- profileHistory (methodPeriod m) t
+                    ]
+                )
+    _ -> decide context (commandOf event) state
 
 
 -- | 属性の自己検証と、他の課税期間・会計年度・規則の組との整合（TP1）。
@@ -285,24 +209,3 @@ validateProfile context t p =
         overlapping other
             | overlapsProfile other p = failure [OverlappingTaxPeriod (profilePeriod other)]
             | otherwise = ok ()
-
-
-applyEvent :: TaxpayerState -> TaxpayerEvent -> TaxpayerState
-applyEvent (TaxpayerState current) = \case
-    TaxpayerRegistered i input -> TaxpayerState (Just (Taxpayer i input Map.empty Map.empty))
-    PeriodProfileRecorded p -> on \t ->
-        t {storedProfiles = Map.insert (profilePeriod p) (ProfileRecord p Nothing :| []) (storedProfiles t)}
-    PeriodProfileCorrected p r ->
-        on \t ->
-            t {
-                storedProfiles =
-                    Map.adjust (NonEmpty.cons (ProfileRecord p (Just r))) (profilePeriod p) (storedProfiles t)
-                }
-    ConsumptionTaxMethodSelected m ->
-        on \t ->
-            t {
-                storedMethods =
-                    Map.insertWith (<>) (methodPeriod m) (m :| []) (storedMethods t)
-                }
-    where
-        on f = TaxpayerState (fmap f current)

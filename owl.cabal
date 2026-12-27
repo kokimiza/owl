@@ -207,6 +207,7 @@ library
         Domain.Taxpayer.FoodSales
         Domain.Taxpayer.Method
         Domain.Taxpayer.Profile
+        Domain.Taxpayer.State
         Domain.Actor
         Domain.Actor.Approval
         Domain.Actor.Assertion
