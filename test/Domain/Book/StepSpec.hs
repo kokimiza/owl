@@ -211,4 +211,5 @@ spec = describe "step" $ do
             ClosingEvent _ -> True
             FactEvent _ -> True
             EvidenceEvent _ -> True
+            PreservationEvent _ -> True
             _ -> False

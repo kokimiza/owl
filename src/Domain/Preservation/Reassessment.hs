@@ -10,15 +10,11 @@ module Domain.Preservation.Reassessment
 where
 
 import Data.Maybe (isJust, listToMaybe)
-import Data.Time.Clock (NominalDiffTime, UTCTime, nominalDay)
+import Data.Time.Clock (UTCTime)
 
 import Domain.Evidence
 import Domain.Preservation
-
-
--- | 原本の照合を新しいとみなす長さ。過ぎたものは、照合し直すまで要確認になる（FR-STG-003）。
-verificationFreshness :: NominalDiffTime
-verificationFreshness = 365 * nominalDay
+import Domain.Preservation.AssessmentService (verificationFreshness)
 
 
 latestAssessment :: EvidenceId -> PreservationState -> Maybe ComplianceAssessment

@@ -31,6 +31,7 @@ import Domain.Book.State
 import Domain.Book.Step.ClosingReview
 import Domain.Book.Step.EqualClearings
 import Domain.Book.Step.Judgement
+import Domain.Book.Step.Preservation
 import Domain.Book.Step.Writers
 import Domain.Event
 import Domain.Shared.Check (CheckResult)
@@ -109,7 +110,7 @@ judge at event following judged = case event of
                 ClearingEvent (Clearing.ClearingRecorded c) -> (,following) <$> judgeClearing at c judged
                 _ -> do
                     decideAgain <-
-                        maybe (Left (NotJudged event)) Right (redecided wroteInSame knew event following book)
+                        maybe (Left (NotJudged event)) Right (redecided wroteInSame knew knewAll event following book)
                     again <- first NotAllowed (decideAgain book)
                     unless (again `isStartOf` recorded) (Left (DecidedOtherwise event again))
                     checkOthers
@@ -122,6 +123,7 @@ judge at event following judged = case event of
         recorded = event : following
         wroteInSame cell = hasWritten at cell (judgedWriters judged)
         knew = knewOf at (judgedWriters judged)
+        knewAll = knewAllOf at (judgedWriters judged)
         checkOthers = case event of
             ClearingEvent (Clearing.ClearingCancelled i _)
                 | Just c <- Clearing.findClearing i (bookClearing book) ->
@@ -224,11 +226,12 @@ closeIn = \case
 redecided
     :: (Cell -> Bool)
     -> (Milestone -> Bool)
+    -> (Premise -> Bool)
     -> DomainEvent
     -> [DomainEvent]
     -> BookState
     -> Maybe (BookState -> Either [BookError] [DomainEvent])
-redecided wroteInSame knew event following book = case event of
+redecided wroteInSame knew knewAll event following book = case event of
     BookEvent (Settings.BookCreated created) -> Just \state ->
         if isJust (bookIdentity state)
             then Left [BookAlreadyCreated]
@@ -251,6 +254,7 @@ redecided wroteInSame knew event following book = case event of
     AssessmentEvent assessment -> Just (redecideAssessment wroteInSame knew assessment)
     FactEvent fact -> Just (maybe (const (Right [])) (decideReceived . WriteFact) (Fact.commandOf fact))
     EvidenceEvent evidence -> command (WriteEvidence (Evidence.commandOf evidence))
+    PreservationEvent preservation -> Just (redecidePreservation knewAll preservation following)
     _ -> Nothing
     where
         command = Just . decideReceived

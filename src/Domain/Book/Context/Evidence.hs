@@ -1,12 +1,14 @@
 -- | 法定保存・保存先・秘匿の判断に渡す、証憑と所在の事実（設計書 6.20・6.21）。
 module Domain.Book.Context.Evidence
     ( preservationContext
+    , contextsOfPeriod
     , storageContext
     , redactionContext
     )
 where
 
 import Data.Foldable (find)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Time.Clock (utctDay)
 
 import Domain.Book.State
@@ -61,6 +63,19 @@ preservationContext state =
         }
     where
         taxpayer = Taxpayer.findTaxpayer (bookTaxpayer state)
+
+
+-- | 課税期間に記録された属性のそれぞれを、今の属性とした場合の事実（今の属性が先頭）。
+contextsOfPeriod :: Taxpayer.TaxPeriodId -> BookState -> NonEmpty Preservation.PreservationContext
+contextsOfPeriod period state = now :| map given (drop 1 history)
+    where
+        now = preservationContext state
+        history = maybe [] (Taxpayer.profileHistory period) (Taxpayer.findTaxpayer (bookTaxpayer state))
+        given record =
+            now {
+                Preservation.profileOf = \p ->
+                    if p == period then Just (Taxpayer.recordedProfile record) else Preservation.profileOf now p
+                }
 
 
 storageContext :: BookState -> Storage.StorageContext

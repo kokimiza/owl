@@ -37,6 +37,8 @@ module Domain.Preservation
     , allComplianceAssessments
     , Evaluation (..)
     , evaluateCompliance
+    , Premises (..)
+    , receiveAssessment
     , EvidenceFacts (..)
     , PreservationContext (..)
     , PreservationCommand (..)

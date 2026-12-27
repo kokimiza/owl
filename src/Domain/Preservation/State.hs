@@ -22,8 +22,11 @@ where
 
 import Data.Data (Data)
 import Data.Foldable (toList)
+import Data.List (sortOn)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
+import Data.Maybe (mapMaybe)
+import Data.Ord (Down (..))
 import Data.Set (Set)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
@@ -50,11 +53,10 @@ data PreservationState = PreservationState {
     , obligations :: !(Map ObligationId PreservationObligation)
     , obligationsByEvidence :: !(Map (Id 'KEvidence) (Set ObligationId))
     , records :: !(Map RecordId PreservationRecord)
-    , recordsByEvidence :: !(Map (Id 'KEvidence) [RecordId])
+    , recordsByEvidence :: !(Map (Id 'KEvidence) (Set RecordId))
     , declarations :: !(Map TaxPeriodId (NonEmpty PracticeDeclaration))
     , assessments :: !(Map ComplianceId ComplianceAssessment)
-    , assessmentsByEvidence :: !(Map (Id 'KEvidence) [ComplianceId])
-    -- ^ 新しい評価が先頭
+    , assessmentsByEvidence :: !(Map (Id 'KEvidence) (Set ComplianceId))
     }
     deriving stock (Data, Eq, Generic, Show)
 
@@ -84,7 +86,11 @@ findObligationsOf e s =
 
 
 findRecordsOf :: Id 'KEvidence -> PreservationState -> [PreservationRecord]
-findRecordsOf e s = [r | i <- Map.findWithDefault [] e (recordsByEvidence s), Just r <- [Map.lookup i (records s)]]
+findRecordsOf e s =
+    [ r
+    | i <- Set.toList (Map.findWithDefault Set.empty e (recordsByEvidence s))
+    , Just r <- [Map.lookup i (records s)]
+    ]
 
 
 -- | 課税期間の最新の申告。
@@ -121,13 +127,20 @@ allComplianceAssessments :: PreservationState -> [ComplianceAssessment]
 allComplianceAssessments = Map.elems . assessments
 
 
--- | 証憑の評価（新しい評価が先頭）。
+{- | 証憑の評価（新しい評価が先頭）。
+
+置き換えられていないものを先に、その中を評価した時刻の新しい順に並べる。届いた順では決めないので、どの端末でも同じ順になる。
+-}
 findAssessmentsOf :: Id 'KEvidence -> PreservationState -> [ComplianceAssessment]
-findAssessmentsOf e s =
-    [ a
-    | i <- Map.findWithDefault [] e (assessmentsByEvidence s)
-    , Just a <- [Map.lookup i (assessments s)]
-    ]
+findAssessmentsOf e s = sortOn (\a -> (isReplaced a, Down (complianceEvaluatedAt a, complianceId a))) found
+    where
+        found =
+            [ a
+            | i <- Set.toList (Map.findWithDefault Set.empty e (assessmentsByEvidence s))
+            , Just a <- [Map.lookup i (assessments s)]
+            ]
+        replaced = Set.fromList (mapMaybe complianceSupersedes found)
+        isReplaced a = Set.member (complianceId a) replaced
 
 
 data PreservationEvent
@@ -162,14 +175,22 @@ applyEvent s = \case
     PreservationRecorded r ->
         s {
             records = Map.insert (recordId r) r (records s)
-            , recordsByEvidence = Map.insertWith (<>) (recordEvidence r) [recordId r] (recordsByEvidence s)
+            , recordsByEvidence =
+                Map.insertWith Set.union (recordEvidence r) (Set.singleton (recordId r)) (recordsByEvidence s)
             }
-    PracticeDeclared p d -> s {declarations = Map.insertWith (<>) p (d :| []) (declarations s)}
+    -- 今の申告と同じ申告は、履歴に足さない。並行した同じ申告が、当てる順によって一つにも二つにもならないようにする
+    PracticeDeclared p d
+        | findDeclaration p s == Just d -> s
+        | otherwise -> s {declarations = Map.insertWith (<>) p (d :| []) (declarations s)}
     ComplianceAssessed a ->
         s {
             assessments = Map.insert (complianceId a) a (assessments s)
             , assessmentsByEvidence =
-                Map.insertWith (<>) (complianceEvidence a) [complianceId a] (assessmentsByEvidence s)
+                Map.insertWith
+                    Set.union
+                    (complianceEvidence a)
+                    (Set.singleton (complianceId a))
+                    (assessmentsByEvidence s)
             }
     where
         onObligation i f = s {obligations = Map.adjust f i (obligations s)}

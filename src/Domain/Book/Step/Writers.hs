@@ -13,6 +13,8 @@ module Domain.Book.Step.Writers
     , claim
     , hasWritten
     , knewOf
+    , Premise (..)
+    , knewAllOf
     , entryFrom
     )
 where
@@ -30,7 +32,16 @@ import Domain.Clearing (ClearingContent, ClearingEvent (..), clearingContent, re
 import Domain.Closing (ClosingEvent (..), closeId)
 import Domain.Decision (DecisionEvent (..), DecisionId)
 import Domain.Event (DomainEvent (..))
+import Domain.Evidence (EvidenceId)
 import Domain.Ledger.Journal (JournalEntry, JournalEvent (..), origin, originDecisions)
+import Domain.Preservation
+    ( ObligationId
+    , PreservationEvent (..)
+    , PreservationRecord (..)
+    , obligationEvidence
+    , obligationId
+    )
+import Domain.Taxpayer (TaxPeriodId)
 
 import Domain.Reporting qualified as Report
 
@@ -67,6 +78,8 @@ data Writers c = Writers {
     cells :: !(Map Cell (Written c))
     , milestones :: !(Map Milestone (Set c))
     -- ^ 締めと報告の段階と、それを記録した者
+    , premises :: !(Map Premise (Set c))
+    -- ^ 保存の評価の前提と、それを変えた者
     }
     deriving stock (Eq, Show)
 
@@ -80,7 +93,7 @@ data Written c = Written {
 
 
 noWriters :: Writers c
-noWriters = Writers Map.empty Map.empty
+noWriters = Writers Map.empty Map.empty Map.empty
 
 
 data Claim c
@@ -109,6 +122,7 @@ claim at following event kept = case overwritten following event of
         noted =
             kept {
                 milestones = noteWriter at (milestoneOf event) (milestones kept)
+                , premises = noteWriter at (premisesIn event) (premises kept)
                 }
         put cell written = noted {cells = Map.insert cell written (cells kept)}
 
@@ -125,6 +139,36 @@ hasWritten at cell = maybe False (Set.member (self at) . writers) . Map.lookup c
 -- | その段階を、書いた者が知っていたか。控えのない段階は、知っていたとみなす。
 knewOf :: Eq c => Standpoint c -> Writers c -> Milestone -> Bool
 knewOf at kept milestone = maybe True (any (isKnown at)) (Map.lookup milestone (milestones kept))
+
+
+{- | 保存の評価が見る記録のまとまり。
+
+原本の所在と納税者の属性の記録を判断できるようにするときは、ここに加える。加えないと、並行して変わった評価を断る。
+-}
+data Premise
+    = OfEvidence EvidenceId
+    | OfObligation ObligationId
+    | OfPeriod TaxPeriodId
+    deriving stock (Eq, Ord, Show)
+
+
+-- | その前提を変えた記録を、すべて知っていたか。
+knewAllOf :: Eq c => Standpoint c -> Writers c -> Premise -> Bool
+knewAllOf at kept premise = maybe True (all (isKnown at)) (Map.lookup premise (premises kept))
+
+
+premisesIn :: DomainEvent -> [Premise]
+premisesIn = \case
+    PreservationEvent event -> case event of
+        EvidenceClassified e _ -> [OfEvidence e]
+        ObligationEstablished o -> [OfEvidence (obligationEvidence o), OfObligation (obligationId o)]
+        RetentionRecalculated i _ -> [OfObligation i]
+        ObligationReleased i _ _ _ -> [OfObligation i]
+        PreservationRecorded r -> [OfEvidence (recordEvidence r)]
+        PracticeDeclared period _ -> [OfPeriod period]
+        InspectionExported {} -> []
+        ComplianceAssessed _ -> []
+    _ -> []
 
 
 milestoneOf :: DomainEvent -> Maybe Milestone

@@ -22,7 +22,9 @@ import Domain.Fact (FactEvent (..), FactId)
 import Domain.Ledger.Journal (EntryId, JournalEvent (..), entryId)
 import Domain.Management (ManagementEvent (..))
 import Domain.Policy (PolicyEvent (..))
+import Domain.Preservation (ObligationId, PreservationEvent (..))
 import Domain.Shared.Id (Id, Kind (..))
+import Domain.Taxpayer (TaxPeriodId)
 
 
 data SettingKind = NameSetting | EntitySetting | CurrencySetting | TimeZoneSetting
@@ -66,6 +68,10 @@ data Cell
       EvidenceStatusCell EvidenceId
     | -- | 証憑の関連付けの解除、証憑がないことの宣言の撤回
       EvidenceLinkCell LinkId
+    | ClassificationCell EvidenceId
+    | -- | 保存義務の再計算・解除
+      ObligationCell ObligationId
+    | PracticeCell TaxPeriodId
     deriving stock (Data, Eq, Generic, Ord, Show)
 
 
@@ -131,6 +137,15 @@ cellOf = \case
         EvidenceWaived _ -> Nothing
         EvidenceWaiverRevoked i _ -> Just (EvidenceLinkCell i)
         EvidenceCounterpartyChanged i _ _ -> Just (EvidenceCounterpartyCell i)
+    PreservationEvent event -> case event of
+        EvidenceClassified e _ -> Just (ClassificationCell e)
+        ObligationEstablished _ -> Nothing
+        RetentionRecalculated i _ -> Just (ObligationCell i)
+        ObligationReleased i _ _ _ -> Just (ObligationCell i)
+        PracticeDeclared period _ -> Just (PracticeCell period)
+        InspectionExported {} -> Nothing
+        PreservationRecorded _ -> Nothing
+        ComplianceAssessed _ -> Nothing
     _ -> Nothing
 
 

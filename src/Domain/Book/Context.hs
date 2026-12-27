@@ -3,6 +3,7 @@ module Domain.Book.Context
     ( taxpayerContext
     , taxContext
     , preservationContext
+    , contextsOfPeriod
     , storageContext
     , redactionContext
     , assessmentContext
