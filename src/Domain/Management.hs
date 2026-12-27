@@ -104,6 +104,7 @@ module Domain.Management
     , decide
     , applyEvent
     , validateLineTags
+    , findClosedAssignments
     , TagProblem (..)
     , draftRecurrence
     , draftScheduledReversal

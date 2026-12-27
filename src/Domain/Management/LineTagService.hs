@@ -2,9 +2,12 @@
 module Domain.Management.LineTagService
     ( validateLineTags
     , reassignLineTags
+    , findClosedAssignments
     )
 where
 
+import Control.Monad (mfilter)
+import Data.Maybe (isJust)
 import Data.Time.Calendar (Day)
 
 import Data.Map.Strict qualified as Map
@@ -17,7 +20,7 @@ import Domain.Management.Error
 import Domain.Management.Event
 import Domain.Management.State
 import Domain.Management.Tags
-import Domain.Master.Office (OfficeState, closedOn, findOffice, officeContent, openedOn)
+import Domain.Master.Office (OfficeId, OfficeState, findOffice, isOfficeOpenOn)
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Validation (check, toEither)
 
@@ -30,7 +33,8 @@ import Domain.Shared.Validation (check, toEither)
 -}
 validateLineTags :: ManagementState -> OfficeState -> Day -> LineTags -> [TagProblem]
 validateLineTags state offices day tags =
-    [OfficeProblem i | Just i <- [tagOffice tags], not (any isOfficeOpen (findOffice i offices))]
+    [ OfficeProblem i | Just i <- [tagOffice tags], not (any (isOfficeOpenOn day) (findOffice i offices))
+    ]
         <> [ DepartmentProblem i
            | Just i <- [tagDepartment tags]
            , not (any (isOpenOn day) (findDepartment i state) && isLeafDepartment day i state)
@@ -39,8 +43,30 @@ validateLineTags state offices day tags =
            | (dimension, value) <- Map.toList (tagCustom tags)
            , not (any (isValueUsableOn day value) (findDimension dimension state))
            ]
+
+
+{- | 会計日に開いていない拠点・部門に割り当てた明細（拠点なら、その拠点とともに。CHK-MST-05）。
+
+記帳した後に閉じても、並行して閉じても、金額は変わらないので断らない。割り当てを直すかどうかは人が決める。
+ほかの仕訳を写した仕訳は、写した元の方で示す。
+-}
+findClosedAssignments
+    :: ManagementState -> OfficeState -> JournalEntry -> [(JournalLine, Maybe OfficeId)]
+findClosedAssignments state offices entry
+    | reproducesOriginal entry = []
+    | otherwise =
+        [ (line, closedOffice)
+        | line <- journalLines entry
+        , let
+            tags = effectiveTags state entry line
+        , let
+            closedOffice = mfilter isOfficeClosed (tagOffice tags)
+        , isJust closedOffice || any isDepartmentClosed (tagDepartment tags)
+        ]
     where
-        isOfficeOpen office = openedOn (officeContent office) <= day && all (day <=) (closedOn office)
+        day = accountingDate entry
+        isOfficeClosed = any (not . isOfficeOpenOn day) . (`findOffice` offices)
+        isDepartmentClosed = any (not . isOpenOn day) . (`findDepartment` state)
 
 
 reassignLineTags

@@ -25,6 +25,7 @@ module Domain.Master.Counterparty
     , CounterpartyProblem (..)
     , findCounterpartyProblem
     , findUsableCounterpartiesNamed
+    , findLookAlikeCounterparties
     , CounterpartyCommand (..)
     , CounterpartyEvent (..)
     , CounterpartyError (..)
@@ -169,6 +170,21 @@ findUsableCounterpartiesNamed raw state =
     , isActive c
     , T.strip (counterpartyName (counterpartyContent c)) == T.strip raw
     ]
+
+
+{- | 同じ相手を二度登録したかもしれない、有効な取引先（CHK-MST-06）。登録番号が同じものと、名称が同じで登録番号が
+食い違わないものを、それぞれまとめる。名称が同じでも別の相手のことがあるので、機械ではまとめない。
+-}
+findLookAlikeCounterparties :: CounterpartyState -> [[CounterpartyId]]
+findLookAlikeCounterparties state = map (map counterpartyId) (sameNumber <> sameName)
+    where
+        usable = filter isActive (findAllCounterparties state)
+        numberOf = counterpartyRegistration . counterpartyContent
+        nameOf = T.strip . counterpartyName . counterpartyContent
+        alike key = filter ((> 1) . length) (Map.elems (Map.fromListWith (flip (<>)) key))
+        sameNumber = alike [(number, [c]) | c <- usable, Just number <- [registrationNumberText <$> numberOf c]]
+        -- 全員に登録番号があれば、同じ番号の組として挙がるか、別の相手である
+        sameName = filter (any (isNothing . numberOf)) (alike [(nameOf c, [c]) | c <- usable])
 
 
 -- | 新しい記録から参照してよいか（MS4・J13）。取消・訂正が元の参照を引き継ぐときは使わない。

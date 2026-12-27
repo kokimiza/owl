@@ -225,14 +225,6 @@ validatePostingLines ctx entry =
             IsInactive -> [InactiveAccountOnLine (lineNo l) (lineAccount l)]
 
 
--- | 元の仕訳の明細をそのまま写す仕訳か。後から変えた科目の設定を、写した明細に求めない。
-reproducesOriginal :: JournalEntry -> Bool
-reproducesOriginal entry = case origin entry of
-    ReversalOf _ _ -> True
-    ScheduledReversalOf _ -> True
-    _ -> False
-
-
 {- | 今の科目の設定なら求める補助科目・分析軸の、指定のない明細（J13、MG2）。必須化は過去の明細にさかのぼらない
 ので誤りではない。ほかの仕訳を写した仕訳は、写した元の方で示す。
 -}

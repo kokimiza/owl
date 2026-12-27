@@ -11,6 +11,7 @@ module Domain.Master.Office
     , officeId
     , officeContent
     , closedOn
+    , isOfficeOpenOn
     , isPrimary
     , isOpen
     , OfficeState
@@ -123,6 +124,11 @@ data OfficeIssue
 
 isOpen :: Office -> Bool
 isOpen = null . closedOn
+
+
+-- | 開設日から閉鎖日まで（両端を含む）。
+isOfficeOpenOn :: Day -> Office -> Bool
+isOfficeOpenOn day office = openedOn (officeContent office) <= day && all (day <=) (closedOn office)
 
 
 emptyOffices :: OfficeState

@@ -1461,6 +1461,7 @@ library
         Domain.Book.Readiness
         Domain.Book.Readiness.Input
         Domain.Book.Readiness.Integrity
+        Domain.Book.Readiness.Master
         Domain.Book.Readiness.Workflow
         Domain.Book.Readiness.Balance
         Paths_owl
@@ -1547,6 +1548,7 @@ test-suite owl-test
         Support.History.Recorder
         Support.LoanView
         Support.Loan
+        Support.RecordedBook
         Support.SourceFiles
         Support.Platform
         Support.TypeWalk
@@ -1853,6 +1855,8 @@ test-suite owl-test
         Domain.Book.WithdrawalSpec
         Domain.Book.TransactionServiceSpec
         Domain.Book.OutdatedInterestSpec
+        Domain.Book.ClosedAssignmentSpec
+        Domain.Book.LookAlikeCounterpartySpec
         Domain.Book.OverlappingStatementSpec
         Domain.Book.UnassignedLineSpec
         Domain.Ledger.DuplicationSpec

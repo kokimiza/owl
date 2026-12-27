@@ -10,6 +10,7 @@ where
 import Domain.Book.Readiness.Balance
 import Domain.Book.Readiness.Input
 import Domain.Book.Readiness.Integrity
+import Domain.Book.Readiness.Master
 import Domain.Book.Readiness.Workflow
 import Domain.Shared.Check
 import Domain.Shared.DateRange
@@ -39,5 +40,7 @@ evaluate inputs range state =
            , masterReferenceCheck state
            , subaccountCodeCheck state
            , missingAssignmentCheck range state
+           , closedAssignmentCheck range state
+           , lookAlikeCheck state
            , accruedInterestCheck range state
            ]

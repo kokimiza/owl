@@ -28,6 +28,7 @@ module Domain.Ledger.JournalEntry.Entry
     , entryEffect
     , hasSameEffect
     , isEntered
+    , reproducesOriginal
     , takesBack
     , validateAmendable
     , netEffect
@@ -314,3 +315,11 @@ reverseEntry new day r e
     where
         reverseLine (LineView n account subaccount side amount counterparty due memo resource tags) =
             JournalLine n account subaccount (opposite side) amount counterparty due memo resource tags
+
+
+-- | 元の仕訳の明細をそのまま写す仕訳か。後から変えた科目の設定を、写した明細に求めない。
+reproducesOriginal :: JournalEntry -> Bool
+reproducesOriginal entry = case origin entry of
+    ReversalOf _ _ -> True
+    ScheduledReversalOf _ -> True
+    _ -> False

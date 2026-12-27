@@ -71,6 +71,7 @@ module Domain.Ledger.JournalEntry
     , entryEffect
     , hasSameEffect
     , isEntered
+    , reproducesOriginal
     , netEffect
     , reverseEntry
     , createAmendment

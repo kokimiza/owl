@@ -31,6 +31,7 @@ import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
 import Domain.Ingestion qualified as Ingestion
 import Domain.Ledger.Journal qualified as Journal
+import Domain.Management qualified as Management
 import Domain.Master.Counterparty qualified as Counterparty
 import Domain.Master.Office qualified as Office
 import Domain.Period.FiscalYear qualified as FiscalYear
@@ -80,6 +81,7 @@ data ReadinessState = ReadinessState {
     , readinessTaxpayer :: Taxpayer.TaxpayerState
     , readinessTax :: Tax.TaxState
     , readinessTaxContext :: Tax.TaxContext
+    , readinessManagement :: Management.ManagementState
     , readinessContracts :: Contract.ContractState
     , readinessContractContext :: Contract.ContractContext
     }

@@ -86,6 +86,12 @@
   "cellCheckTxp02": {
     "text": "今の属性と合わない計算方式の評価"
   },
+  "cellCheckMst05": {
+    "text": "会計日に開いていない拠点・部門に割り当てた明細"
+  },
+  "cellCheckMst06": {
+    "text": "二重の登録かもしれない取引先"
+  },
   "cellCheckSch01": {
     "text": "今の条件による額と違う利息の見越し・繰延べ"
   },

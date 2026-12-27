@@ -86,6 +86,12 @@
   "cellCheckTxp02": {
     "text": "Tax method evaluations against the current profile"
   },
+  "cellCheckMst05": {
+    "text": "Lines assigned to an office or department not open on their date"
+  },
+  "cellCheckMst06": {
+    "text": "Counterparties that may be registered twice"
+  },
   "cellCheckSch01": {
     "text": "Accrued or deferred interest that no longer matches the terms"
   },
