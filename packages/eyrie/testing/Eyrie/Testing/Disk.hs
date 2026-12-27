@@ -27,7 +27,7 @@ import Data.IntMap.Strict (IntMap)
 import Data.Map.Strict (Map)
 import Data.Maybe (isJust)
 import GHC.IO.Exception (IOErrorType (ResourceExhausted), IOException (..))
-import System.FilePath (takeDirectory, takeFileName)
+import System.FilePath (isPathSeparator, takeDirectory, takeFileName)
 import Test.QuickCheck
 
 import Data.ByteString qualified as BS
@@ -69,7 +69,7 @@ emptyDisk = Disk IntMap.empty root root []
         root = Map.singleton "." FolderNode
 
 
--- | いま見えるファイルと中身。
+-- | いま見えるファイルと中身。名前の区切りは、どの OS でも @/@。
 filesOf :: Disk -> Map FilePath ByteString
 filesOf disk = Map.mapMaybe look (names disk)
     where
@@ -108,6 +108,28 @@ apply = \case
 -- | 媒体の故障：一つのファイルの中身を変える。
 damageFile :: FilePath -> (ByteString -> ByteString) -> Disk -> Disk
 damageFile path spoil disk = maybe disk (\bytes -> putFile path (spoil bytes) disk) (Map.lookup path (filesOf disk))
+
+
+-- | どの OS の区切りで渡されても、同じ名前で持つ。
+named :: FilePath -> FilePath
+named = map (\c -> if isPathSeparator c then '/' else c)
+
+
+-- | どの操作にも、区切りをそろえた名前を渡す。
+namedFiles :: Files -> Files
+namedFiles files =
+    Files {
+        readWhole = readWhole files . named
+        , namesIn = namesIn files . named
+        , writeFresh = writeFresh files . named
+        , syncFile = syncFile files . named
+        , giveName = \from to -> giveName files (named from) (named to)
+        , takeOver = \from to -> takeOver files (named from) (named to)
+        , unlink = unlink files . named
+        , makeFolder = makeFolder files . named
+        , syncFolder = syncFolder files . named
+        , locked = locked files . named
+        }
 
 
 -- | よそから、ファイルを置く。
@@ -175,7 +197,7 @@ data World = World {
 withDisk :: Mishap -> Disk -> (Store -> IO a) -> IO (Ran a)
 withDisk mishap start act = do
     world <- newIORef (World start 0 False False)
-    answer <- try (act (storeOn (simulated mishap world) "book"))
+    answer <- try (act (storeOn (namedFiles (simulated mishap world)) "book"))
     end <- readIORef world
     pure (Ran answer (disk end) (count end))
 
