@@ -19,6 +19,7 @@ module Infrastructure.Codec.Redactable
     , Slot (..)
     , slotsOf
     , concealSlots
+    , replaceSlots
     , erasedText
     )
 where
@@ -172,9 +173,16 @@ slotsOf events = zipWith (\n (event, field, text) -> Slot n event field text) [0
 
 -- | 指定した番号の値を 'erasedText' に置き換えたイベント（'toStored' の形。Tx の中の順）。番号は 'slotsOf' と同じ。
 concealSlots :: Set Int -> [Value] -> [Value]
-concealSlots targets events = evalState (traverse (overValue conceal) events) 0
+concealSlots targets = replaceSlots \n text -> if n `Set.member` targets then erasedText else text
+
+
+-- | 抹消できる値の文字列を、番号に応じて置き換えたイベント。番号は 'slotsOf' と同じ。
+replaceSlots :: (Int -> Text -> Text) -> [Value] -> [Value]
+replaceSlots replacing events = evalState (traverse (overValue replaced) events) 0
     where
-        conceal _ value = state \n -> (if n `Set.member` targets then String erasedText else value, n + 1 :: Int)
+        replaced _ = \case
+            String text -> state \n -> (String (replacing n text), n + 1)
+            other -> state \n -> (other, n + 1)
 
 
 -- | body の @events@ の中の、抹消できる値をすべてたどる。
