@@ -24,6 +24,7 @@ module Domain.Master.Counterparty
     , findAllCounterparties
     , CounterpartyProblem (..)
     , findCounterpartyProblem
+    , findCounterpartyProblemOn
     , findUsableCounterpartiesNamed
     , findLookAlikeCounterparties
     , CounterpartyCommand (..)
@@ -48,6 +49,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import Domain.Shared.Id
+import Domain.Shared.Occasion
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (Validation, check, failure, toEither)
@@ -194,6 +196,14 @@ findCounterpartyProblem i state = case findCounterparty i state of
     Just c
         | isActive c -> Nothing
         | otherwise -> Just InactiveCounterparty
+
+
+-- | 'findCounterpartyProblem' を場面に合わせる。受け取った記録は、停止した取引先を理由に断らない。
+findCounterpartyProblemOn
+    :: Occasion -> CounterpartyId -> CounterpartyState -> Maybe CounterpartyProblem
+findCounterpartyProblemOn occasion i state = case (occasion, findCounterpartyProblem i state) of
+    (Receiving, Just InactiveCounterparty) -> Nothing
+    (_, problem) -> problem
 
 
 -- | 入力の自己検証：名称・フリガナは空でなく、区分は重複しない。

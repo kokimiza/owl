@@ -52,15 +52,7 @@ import Domain.Master.Counterparty
 import Domain.Master.Office (OfficeState, findOffice)
 import Domain.Period.FiscalYear (PeriodLookupResult (..), PeriodStatus (..))
 import Domain.Shared.Id (Id, Kind (..), PolicyRef)
-
-
-{- | 判断する場面。
-
-並行した記録は、書いた人が知らないうちに科目の設定やマスタが変わっていることがある。1 台でも記録の後なら変えられる
-設定は、受け取った記録を断る理由にしない。断ると、当てる順によって競合になる。
--}
-data Occasion = Recording | Receiving
-    deriving stock (Eq, Show)
+import Domain.Shared.Occasion
 
 
 -- | 転記の検証に必要な他コンテキストの読み取り専用の情報（設計書 4.3 規則3）。

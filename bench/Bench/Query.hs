@@ -17,6 +17,7 @@ import Domain.Ledger.JournalEntry (LedgerState, entryId, findPostedEntries, line
 import Domain.Master.Counterparty (emptyCounterparties)
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
+import Domain.Shared.Occasion (Occasion (..))
 import Domain.Shared.Ref (EntityRef (RefFact, RefJournal))
 import Query.Explanation (explainBalance)
 import Query.FinancialView (journalBook, openItemRows, trialBalance)
@@ -194,7 +195,7 @@ linkedEvidence =
         linkEvents i e =
             either (const []) id $
                 Evidence.decide
-                    (Evidence.EvidenceContext (const True) (\_ _ -> Nothing) emptyCounterparties)
+                    (Evidence.EvidenceContext (const True) (\_ _ -> Nothing) emptyCounterparties Recording)
                     ( Evidence.LinkEvidence
                         (Id (uuidOf (i + 10000)))
                         (RefFact (Id (uuidOf (i + 20000))))

@@ -51,6 +51,7 @@ module Domain.Fact
     , FactEvent (..)
     , FactError (..)
     , decide
+    , commandOf
     , applyEvent
     )
 where
@@ -100,7 +101,46 @@ decide ctx command state = fmap (: []) . toEither $ case command of
             <*> knownOn input
     RetractFact input i reason ->
         FactRetracted i reason <$ validateFactStatus state Confirmed FactNotConfirmed i <*> knownOn input
-    LinkFacts i from to relation value -> linkFacts state i from to relation value
+    LinkFacts i from to relation value -> linkFacts (factOccasion ctx) state i from to relation value
     RevokeFactLink i reason -> revokeFactLink state i reason
     where
         newCounterparty = validateNewCounterparty ctx state
+
+
+{- | イベントを記録した操作。記録を受け取ったときに、同じ判断をやり直すために使う。
+
+知った日が記録した日より後でないことは、記録した日を持たないので確かめない。理由のない訂正は、どの操作からも生じない。
+-}
+commandOf :: FactEvent -> Maybe FactCommand
+commandOf = \case
+    FactRecorded fact ->
+        Just
+            ( RecordFact
+                (knowledgeOf (revisionKnownOn (currentRevision fact)))
+                (factId fact)
+                (if factStatus fact == Draft then AsDraft else AsConfirmed)
+                (factOrigin fact)
+                (revisionContent (currentRevision fact))
+            )
+    DraftFactEdited i content -> Just (EditDraftFact i content)
+    DraftFactDiscarded i -> Just (DiscardDraftFact i)
+    FactConfirmed i -> Just (ConfirmFact i)
+    FactRevised i revision ->
+        (\change -> ReviseFact (knowledgeOf (revisionKnownOn revision)) i change (revisionContent revision))
+            <$> revisionKind revision
+            <*> revisionReason revision
+    FactRetracted i reason known -> Just (RetractFact (knowledgeOf known) i reason)
+    FactsLinked link ->
+        Just
+            ( LinkFacts
+                (factLinkId link)
+                (factLinkFrom link)
+                (factLinkTo link)
+                (factLinkKind link)
+                (factLinkAmount link)
+            )
+    FactLinkRevoked i reason -> Just (RevokeFactLink i reason)
+    where
+        knowledgeOf = \case
+            Declared date -> KnowledgeInput date (Just date)
+            DefaultedToRecordedDay date -> KnowledgeInput date Nothing

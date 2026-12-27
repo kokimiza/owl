@@ -27,6 +27,7 @@ import Domain.Ingestion.Row
 import Domain.Ingestion.State
 import Domain.Master.Counterparty (emptyCounterparties)
 import Domain.Shared.DateRange (DateRange)
+import Domain.Shared.Occasion (Occasion (..))
 import Domain.Shared.Validation
 
 import Domain.Evidence qualified as Evidence
@@ -60,7 +61,7 @@ importStatement context state@(IngestionState _ batches observations) i proposed
             registered <-
                 first (map ImportEvidenceError) $
                     Evidence.decide
-                        (Evidence.EvidenceContext (const False) (\_ _ -> Nothing) emptyCounterparties)
+                        (Evidence.EvidenceContext (const False) (\_ _ -> Nothing) emptyCounterparties Recording)
                         (Evidence.AcquireEvidence proposedEvidence input)
                         (importEvidence context)
             pure (proposedEvidence, map IngestionEvidence registered)

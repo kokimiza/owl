@@ -22,8 +22,9 @@ import Domain.Fact.Content
 import Domain.Fact.Entity
 import Domain.Fact.Error
 import Domain.Fact.State
-import Domain.Master.Counterparty (CounterpartyState, findCounterpartyProblem)
+import Domain.Master.Counterparty (CounterpartyState, findCounterpartyProblemOn)
 import Domain.Shared.Id
+import Domain.Shared.Occasion
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Validation
 
@@ -38,6 +39,7 @@ data FactContext = FactContext {
     observationExists :: Id 'KObservation -> Bool
     , factCounterparties :: CounterpartyState
     -- ^ 事実の取引先の参照先（MS4）
+    , factOccasion :: Occasion
     }
 
 
@@ -49,7 +51,7 @@ validateNewCounterparty
 validateNewCounterparty ctx state i content = case counterparty content of
     Just c
         | Just c /= previous
-        , Just problem <- findCounterpartyProblem c (factCounterparties ctx) ->
+        , Just problem <- findCounterpartyProblemOn (factOccasion ctx) c (factCounterparties ctx) ->
             failure [FactCounterpartyUnavailable c problem]
     _ -> ok ()
     where

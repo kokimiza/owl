@@ -25,6 +25,7 @@ import Domain.Evidence.Record
 import Domain.Evidence.Registration
 import Domain.Evidence.State
 import Domain.LegalRule.Ref (LegalRuleRef (..), ReviewStatus (..))
+import Domain.Shared.Occasion
 import Domain.Shared.Reason
 import Domain.Shared.Ref
 import Domain.Shared.Validation
@@ -63,10 +64,14 @@ linkEvidence ctx state i subject e note =
     EvidenceLinked (EvidenceLink i subject e Linked note)
         <$ ( validateLinkId state i
                 *> validateSubject ctx subject
-                *> validateCurrent state e
+                *> validateLinkable
                 *> traverse_ (failure . pure . AlreadyLinked . linkId) existing
            )
     where
+        -- 書いた人の知らないうちに取り下げられた証憑でも、受け取った関連付けは断らない
+        validateLinkable = case evidenceOccasion ctx of
+            Recording -> validateCurrent state e
+            Receiving -> check (Map.member e (evidences state)) (EvidenceNotFound e)
         existing = find ((== e) . linkedEvidence) (findLinksOf subject state)
 
 
@@ -93,9 +98,11 @@ waiveEvidence ctx state i subject kind reason =
                 *> validateWaiverKind ctx kind
            )
     where
-        noEvidence = case deriveSubjectEvidenceStatus subject state of
-            Evidenced _ -> False
-            _ -> True
+        -- 並行して付いた証憑があっても、受け取った宣言は断らない。有効な証憑があれば、そちらを使う
+        noEvidence =
+            evidenceOccasion ctx == Receiving || case deriveSubjectEvidenceStatus subject state of
+                Evidenced _ -> False
+                _ -> True
 
 
 -- | 法令上の例外は、帳簿が採用した確認済みの規則の版だけを根拠にできる（FR-RUL-003, FR-RUL-005）。

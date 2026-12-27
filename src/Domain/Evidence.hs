@@ -91,6 +91,7 @@ module Domain.Evidence
     , EvidenceEvent (..)
     , EvidenceError (..)
     , decide
+    , commandOf
     , applyEvent
     )
 where
@@ -157,3 +158,36 @@ decide ctx command state = fmap (: []) . toEither $ case command of
             EvidenceCounterpartyChanged i c r <$ (validateChanged *> validateCounterparty ctx c)
             where
                 validateChanged = check (evidenceCounterparty e /= c) (EvidenceCounterpartyUnchanged i)
+
+
+-- | イベントを記録した操作。記録を受け取ったときに、同じ判断をやり直すために使う。
+commandOf :: EvidenceEvent -> EvidenceCommand
+commandOf = \case
+    EvidenceAcquired e ->
+        AcquireEvidence
+            (evidenceId e)
+            EvidenceInput {
+                eiArtifact = artifactId (originalArtifact e)
+                , eiHash = contentHash e
+                , eiSize = artifactSize (originalArtifact e)
+                , eiMediaType = artifactMediaType (originalArtifact e)
+                , eiOriginalName = artifactOriginalName (originalArtifact e)
+                , eiAcquisition = artifactAcquisition (originalArtifact e)
+                , eiKind = evidenceKind e
+                , eiCounterparty = evidenceCounterparty e
+                , eiNote = evidenceNote e
+                }
+    DocumentFieldsExtracted i fields -> RecordDocumentFields i fields
+    DocumentFieldsConfirmed i fields -> ConfirmDocumentFields i fields
+    EvidenceSuperseded old new reason -> SupersedeEvidence old new reason
+    EvidenceWithdrawn i reason -> WithdrawEvidence i reason
+    EvidenceLinked link ->
+        maybe
+            (LinkEvidence (linkId link) (linkSubject link) (linkedEvidence link))
+            (LinkEvidenceWithNote (linkId link) (linkSubject link) (linkedEvidence link))
+            (linkNote link)
+    EvidenceUnlinked i reason -> UnlinkEvidence i reason
+    EvidenceWaived waiver ->
+        WaiveEvidence (waiverId waiver) (waiverSubject waiver) (waiverKind waiver) (waiverReason waiver)
+    EvidenceWaiverRevoked i reason -> RevokeWaiver i reason
+    EvidenceCounterpartyChanged i counterparty reason -> ChangeEvidenceCounterparty i counterparty reason

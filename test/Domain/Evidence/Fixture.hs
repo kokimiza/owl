@@ -38,6 +38,7 @@ import Domain.LegalRule.Ref
     )
 import Domain.Master.Counterparty (CounterpartyCommand (..), CounterpartyId)
 import Domain.Shared.Actor (declaredUser)
+import Domain.Shared.Occasion (Occasion (..))
 import Domain.Shared.Ref
 import Support.Fixtures
 
@@ -110,6 +111,7 @@ ctx =
                 , RegisterCounterparty retired supplierInput
                 , DeactivateCounterparty retired why
                 ]
+        , evidenceOccasion = Recording
         }
     where
         adopted i v = lookup (i, v) [((ruleIdOf r, versionOf r), r) | r <- [exceptionRule, draftExceptionRule]]

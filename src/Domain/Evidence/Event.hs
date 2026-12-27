@@ -38,7 +38,11 @@ applyEvent :: EvidenceState -> EvidenceEvent -> EvidenceState
 applyEvent state = \case
     EvidenceAcquired e -> state {evidences = Map.insert (evidenceId e) e (evidences state)}
     DocumentFieldsExtracted i fields -> onEvidence i \e -> e {storedExtracted = Just fields}
-    DocumentFieldsConfirmed i fields -> onEvidence i \e -> e {storedConfirmations = fields : storedConfirmations e}
+    -- 今の内容と同じ確認は、履歴に足さない。並行した同じ確認が、当てる順によって一つにも二つにもならないようにする
+    DocumentFieldsConfirmed i fields -> onEvidence i \e ->
+        if take 1 (storedConfirmations e) == [fields]
+            then e
+            else e {storedConfirmations = fields : storedConfirmations e}
     EvidenceSuperseded old new reason -> setEvidenceStatus old (Superseded new reason)
     EvidenceWithdrawn i reason -> setEvidenceStatus i (Withdrawn reason)
     EvidenceLinked link -> state {links = Map.insert (linkId link) link (links state)}

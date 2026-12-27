@@ -6,8 +6,7 @@
 module Domain.Book.Step.Writers
     ( Standpoint (..)
     , isKnown
-    , Cell (..)
-    , SettingKind (..)
+    , module Domain.Book.Step.Cell
     , Writers
     , noWriters
     , Claim (..)
@@ -18,34 +17,20 @@ module Domain.Book.Step.Writers
     )
 where
 
-import Data.Data (Data)
-import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
 import Data.Maybe (listToMaybe)
 import Data.Set (Set)
-import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
-import Domain.Assessment (AssessmentEvent (..), AssessmentId)
-import Domain.Book.Account (AccountEvent (..), AccountId, SubaccountId)
 import Domain.Book.Context (Milestone (..))
-import Domain.Book.Settings (BookEvent (..), BookSetting (..))
-import Domain.Clearing (ClearingContent, ClearingEvent (..), ClearingId, clearingContent, replaces)
-import Domain.Closing (CloseId, ClosingEvent (..), closeId)
+import Domain.Book.Step.Cell
+import Domain.Clearing (ClearingContent, ClearingEvent (..), clearingContent, replaces)
+import Domain.Closing (ClosingEvent (..), closeId)
 import Domain.Decision (DecisionEvent (..), DecisionId)
 import Domain.Event (DomainEvent (..))
-import Domain.Ledger.Journal
-    ( EntryId
-    , JournalEntry
-    , JournalEvent (..)
-    , entryId
-    , origin
-    , originDecisions
-    )
-import Domain.Management (ManagementEvent (..))
-import Domain.Policy (PolicyEvent (..))
+import Domain.Ledger.Journal (JournalEntry, JournalEvent (..), origin, originDecisions)
 
 import Domain.Reporting qualified as Report
 
@@ -61,37 +46,6 @@ data Standpoint c = Standpoint {
 -- | 自分の記録か、知っていた記録か。
 isKnown :: Eq c => Standpoint c -> c -> Bool
 isKnown at c = c == self at || knows at c
-
-
-data SettingKind = NameSetting | EntitySetting | CurrencySetting | TimeZoneSetting
-    deriving stock (Bounded, Data, Enum, Eq, Generic, Ord, Show)
-
-
--- | 並行して書き換えられない範囲。
-data Cell
-    = SettingCell SettingKind
-    | -- | 科目の名称・親・使用の状態・指定の要否。別々の項目でも、同じ科目への二つの変更は人が選ぶ
-      AccountCell AccountId
-    | SubaccountCell AccountId SubaccountId
-    | -- | 仕訳の内容。下書きの作成・編集・破棄
-      EntryCell EntryId
-    | -- | 仕訳の確定。内容とは分ける。同じ下書きを二台が作った後に、片方だけが確定することがある
-      PostingCell EntryId
-    | -- | 重なって見える二つの仕訳を、別の取引だと確かめたこと
-      DistinctionCell EntryId EntryId
-    | -- | 期首の取崩しの予定の取りやめ
-      ReversalPlanCell EntryId
-    | -- | 消込の取消・訂正
-      ClearingCell ClearingId
-    | -- | 締めの再開
-      CloseCell CloseId
-    | -- | 方針の採用。版の番号と適用開始日の順は、方針の全体で決まる
-      PolicyCell
-    | -- | 判断の確定・取下げ・差し替え
-      DecisionCell DecisionId
-    | -- | 評価の確定・取下げ・置き換え
-      AssessmentCell AssessmentId
-    deriving stock (Data, Eq, Generic, Ord, Show)
 
 
 -- | 書き換えた値。
@@ -152,11 +106,15 @@ claim at following event kept = case overwritten following event of
                     else Clashes cell
         _ -> Writes (put cell (Written value (Set.singleton (self at))))
     where
-        noted = case milestoneOf event of
-            Nothing -> kept
-            Just milestone ->
-                kept {milestones = Map.insertWith Set.union milestone (Set.singleton (self at)) (milestones kept)}
+        noted =
+            kept {
+                milestones = noteWriter at (milestoneOf event) (milestones kept)
+                }
         put cell written = noted {cells = Map.insert cell written (cells kept)}
+
+
+noteWriter :: (Foldable t, Ord c, Ord k) => Standpoint c -> t k -> Map k (Set c) -> Map k (Set c)
+noteWriter at keys kept = foldl' (\known key -> Map.insertWith Set.union key (Set.singleton (self at)) known) kept keys
 
 
 -- | その範囲の今の値を、自分が書いたか。
@@ -198,59 +156,7 @@ overwritten following event = case event of
                 ]
 
 
-cellOf :: DomainEvent -> Maybe Cell
-cellOf = \case
-    BookEvent event -> case event of
-        BookCreated _ -> Nothing
-        BookSettingChanged _ new _ -> Just (SettingCell (kindOf new))
-    AccountEvent event -> case event of
-        AccountAdded _ -> Nothing
-        SubaccountAdded _ _ -> Nothing
-        AccountRenamed i _ _ _ -> Just (AccountCell i)
-        AccountMoved i _ _ -> Just (AccountCell i)
-        AccountDeactivated i _ -> Just (AccountCell i)
-        AccountReactivated i _ -> Just (AccountCell i)
-        SubaccountRequirementChanged i _ _ -> Just (AccountCell i)
-        AxisRequirementSet i _ _ _ -> Just (AccountCell i)
-        SubaccountChanged i s _ _ _ -> Just (SubaccountCell i s)
-        SubaccountDeactivated i s _ -> Just (SubaccountCell i s)
-        SubaccountReactivated i s _ -> Just (SubaccountCell i s)
-    JournalEvent event -> case event of
-        JournalDrafted e -> Just (EntryCell (entryId e))
-        JournalDraftEdited e -> Just (EntryCell (entryId e))
-        JournalDraftDiscarded i -> Just (EntryCell i)
-        JournalPosted i _ -> Just (PostingCell i)
-        EntriesDistinguished a (b :| []) _ -> Just (DistinctionCell (min a b) (max a b))
-        EntriesDistinguished {} -> Nothing
-    ManagementEvent (ReversalWithdrawn i _) -> Just (ReversalPlanCell i)
-    ClosingEvent event -> case event of
-        PeriodClosed _ -> Nothing
-        FiscalYearClosed _ -> Nothing
-        PeriodReopened i _ -> Just (CloseCell i)
-        FiscalYearReopened i _ -> Just (CloseCell i)
-    PolicyEvent (PolicyVersionAdopted _) -> Just PolicyCell
-    DecisionEvent event -> case event of
-        DecisionProposed _ -> Nothing
-        DecisionConfirmed i -> Just (DecisionCell i)
-        DecisionProposalWithdrawn i _ -> Just (DecisionCell i)
-        DecisionSuperseded i _ _ -> Just (DecisionCell i)
-    AssessmentEvent event -> case event of
-        AssessmentProposed _ -> Nothing
-        AssessmentConfirmed i _ -> Just (AssessmentCell i)
-        AssessmentWithdrawn i _ -> Just (AssessmentCell i)
-        AssessmentSuperseded i _ _ -> Just (AssessmentCell i)
-    _ -> Nothing
-
-
 -- | その判断から作った、最初の仕訳。
 entryFrom :: DecisionId -> [DomainEvent] -> Maybe JournalEntry
 entryFrom i following =
     listToMaybe [e | JournalEvent (JournalDrafted e) <- following, i `elem` originDecisions (origin e)]
-
-
-kindOf :: BookSetting -> SettingKind
-kindOf = \case
-    RenameBook _ -> NameSetting
-    ChangeEntity _ -> EntitySetting
-    ChangeCurrency _ -> CurrencySetting
-    ChangeTimeZone _ -> TimeZoneSetting

@@ -39,6 +39,8 @@ import Domain.Book.Account qualified as Account
 import Domain.Book.Settings qualified as Settings
 import Domain.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
+import Domain.Evidence qualified as Evidence
+import Domain.Fact qualified as Fact
 import Domain.Ledger.Journal qualified as Journal
 import Domain.Period.FiscalYear qualified as Period
 
@@ -247,6 +249,8 @@ redecided wroteInSame knew event following book = case event of
     PolicyEvent policy -> Just (redecidePolicy policy)
     DecisionEvent decision -> redecideDecision wroteInSame decision following
     AssessmentEvent assessment -> Just (redecideAssessment wroteInSame knew assessment)
+    FactEvent fact -> Just (maybe (const (Right [])) (decideReceived . WriteFact) (Fact.commandOf fact))
+    EvidenceEvent evidence -> command (WriteEvidence (Evidence.commandOf evidence))
     _ -> Nothing
     where
         command = Just . decideReceived

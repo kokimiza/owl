@@ -13,6 +13,7 @@ import Domain.Decision.Fixture
 import Domain.Master.Counterparty (emptyCounterparties)
 import Domain.Shared.Change (ChangeCategory (..))
 import Domain.Shared.Id (PolicyRef (..))
+import Domain.Shared.Occasion (Occasion (..))
 import Domain.Shared.Ref (EntityRef (..))
 import Support.Fixtures
 import Support.LedgerFixtures (decisionId, eid, line)
@@ -192,7 +193,7 @@ spec = do
                     let
                         changed command =
                             foldl' F.applyEvent facts
-                                <$> F.decide (F.FactContext (const True) emptyCounterparties) command facts
+                                <$> F.decide (F.FactContext (const True) emptyCounterparties Recording) command facts
                     case ( changed
                             (F.ReviseFact (F.KnowledgeInput (day 2027 4 12) Nothing) fact F.CorrectsRecord factContent why)
                          , changed (F.RetractFact (F.KnowledgeInput (day 2027 4 12) Nothing) fact why)

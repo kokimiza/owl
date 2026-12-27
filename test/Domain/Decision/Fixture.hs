@@ -25,6 +25,7 @@ import Domain.Decision hiding (decisionId)
 import Domain.Master.Counterparty (emptyCounterparties)
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Change (ChangeCategory (..))
+import Domain.Shared.Occasion (Occasion (..))
 import Domain.Shared.Ref (EntityRef (..))
 import Support.Fixtures
 import Support.LedgerFixtures (ctx, eid, line)
@@ -70,7 +71,7 @@ withContext verify = case (initialFact, initialPolicy) of
     where
         initialFact =
             F.decide
-                (F.FactContext (const False) emptyCounterparties)
+                (F.FactContext (const False) emptyCounterparties Recording)
                 ( F.RecordFact
                     (F.KnowledgeInput (day 2027 4 12) Nothing)
                     fact

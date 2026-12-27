@@ -131,7 +131,7 @@ decideInBook occasion book command state = case command of
     WriteFact fact ->
         events BookFactError FactEvent $
             Fact.decide
-                (Fact.FactContext (exists . RefObservation) (bookCounterparties state))
+                (Fact.FactContext (exists . RefObservation) (bookCounterparties state) occasion)
                 fact
                 (bookFacts state)
     WriteJournal journal -> do
@@ -140,7 +140,7 @@ decideInBook occasion book command state = case command of
     WriteEvidence evidence ->
         events BookEvidenceError EvidenceEvent $
             Evidence.decide
-                (Evidence.EvidenceContext exists adoptedRuleRef (bookCounterparties state))
+                (Evidence.EvidenceContext exists adoptedRuleRef (bookCounterparties state) occasion)
                 evidence
                 (bookEvidence state)
     AdoptPolicy policy ->

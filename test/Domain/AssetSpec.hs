@@ -19,6 +19,7 @@ import Domain.Master.Counterparty (emptyCounterparties)
 import Domain.Period.FiscalYear (PeriodId (..))
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Money (RoundingMethod (..), minor, toMoney)
+import Domain.Shared.Occasion (Occasion (..))
 import Domain.Shared.Ref (EntityRef (..))
 import Support.Fixtures
 import Support.LedgerFixtures (ctxOpen, decisionId, eid, fy2027, line)
@@ -393,7 +394,7 @@ spec = do
                             []
                             Nothing
                 case F.decide
-                    (F.FactContext (const False) emptyCounterparties)
+                    (F.FactContext (const False) emptyCounterparties Recording)
                     ( F.RecordFact
                         (F.KnowledgeInput (day 2027 4 12) Nothing)
                         disposalFact

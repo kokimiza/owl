@@ -47,6 +47,7 @@ import Domain.Shared.DateRange (DateRange)
 import Domain.Shared.Digest (sha256Text)
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..))
+import Domain.Shared.Occasion (Occasion (..))
 import Infrastructure.Codec (canonicalJson, encodeTxBody)
 import Infrastructure.Codec.Redactable (SaltSeed, newSaltSeed)
 import Infrastructure.Crypto (seal)
@@ -162,7 +163,7 @@ acquisitions n = concat <$> mapAccumL step Evidence.emptyEvidenceState [1 .. n]
                 (const (s, []))
                 (\es -> (foldl' Evidence.applyEvent s es, toList es))
                 (Evidence.decide ctx (command i) s)
-        ctx = Evidence.EvidenceContext (const False) (\_ _ -> Nothing) emptyCounterparties
+        ctx = Evidence.EvidenceContext (const False) (\_ _ -> Nothing) emptyCounterparties Recording
         command i =
             Evidence.AcquireEvidence
                 (Id (uuidOf i))

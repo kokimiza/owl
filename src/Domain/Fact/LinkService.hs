@@ -20,24 +20,26 @@ import Domain.Fact.Link
 import Domain.Fact.State
 import Domain.Shared.Id
 import Domain.Shared.Money (Money)
+import Domain.Shared.Occasion
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Validation
 
 
 linkFacts
-    :: FactState
+    :: Occasion
+    -> FactState
     -> Id 'KLink
     -> FactId
     -> FactId
     -> FactRelationKind
     -> Maybe Money
     -> Validation [FactError] FactEvent
-linkFacts state i from to relation value =
+linkFacts occasion state i from to relation value =
     FactsLinked (FactLink i from to relation value FactLinkActive)
         <$ ( check (Map.notMember i (factLinks state)) (DuplicateFactLinkId i)
                 *> check (from /= to) (SelfFactLink from)
-                *> validateFactStatus state Confirmed FactNotConfirmed from
-                *> validateFactStatus state Confirmed FactNotConfirmed to
+                *> linkable from
+                *> linkable to
                 *> maybe (ok ()) (failure . (: []) . DuplicateFactRelation . factLinkId) (find sameRelation active)
                 *> case relation of
                     Settles -> rejectCycle CyclicSettlement
@@ -46,6 +48,10 @@ linkFacts state i from to relation value =
            )
     where
         rejectCycle err = check (from == to || not (reaches relation to from active)) (err from to)
+        -- 書いた人の知らないうちに取り消された事実でも、受け取った関係は断らない
+        linkable fact
+            | occasion == Receiving, Just True <- isRetracted <$> findFact fact state = ok ()
+            | otherwise = () <$ validateFactStatus state Confirmed FactNotConfirmed fact
         active = activeFactLinks state
         sameRelation link =
             factLinkKind link == relation

@@ -76,9 +76,8 @@ spec = describe "step" $ do
                 (skipped, reached) <-
                     expectRight "every record" (foldM record (([], nothingJudged), Set.empty) recorded) <&> fst
                 judgedBook reached `shouldBe` foldl' applyEvent emptyBookState (concatMap (toList . snd) recorded)
-                -- 判断から作った仕訳のほかは、仕訳・消込・締めのすべてを判断している
-                [event | event@(ClearingEvent _) <- skipped] <> [event | event@(ClosingEvent _) <- skipped]
-                    `shouldBe` []
+                -- 種類ごと対応したものは、一つも読み飛ばしていない
+                filter isCovered skipped `shouldBe` []
                 length (concatMap (toList . snd) recorded) - length skipped `shouldSatisfy` (> 60)
 
     describe "帳簿の設定" $ do
@@ -203,6 +202,13 @@ spec = describe "step" $ do
     it "refuses a kind it cannot judge yet, instead of taking it unchecked" $ do
         recorded <- historyTxs <$> richHistory
         let
-            facts = [event | (_, events) <- recorded, event@(FactEvent _) <- toList events]
-        for_ facts \event -> fmap judgedBook (put base (1, [], [event])) `shouldBe` Left (NotJudged event)
-        null facts `shouldBe` False
+            contracts = [event | (_, events) <- recorded, event@(ContractEvent _) <- toList events]
+        for_ contracts \event -> fmap judgedBook (put base (1, [], [event])) `shouldBe` Left (NotJudged event)
+        null contracts `shouldBe` False
+    where
+        isCovered = \case
+            ClearingEvent _ -> True
+            ClosingEvent _ -> True
+            FactEvent _ -> True
+            EvidenceEvent _ -> True
+            _ -> False

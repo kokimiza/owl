@@ -22,7 +22,8 @@ import Domain.Evidence.Event
 import Domain.Evidence.Record
 import Domain.Evidence.State
 import Domain.LegalRule.Ref (LegalRuleRef (..), RuleId, RuleVersion)
-import Domain.Master.Counterparty (CounterpartyId, CounterpartyState, findCounterpartyProblem)
+import Domain.Master.Counterparty (CounterpartyId, CounterpartyState, findCounterpartyProblemOn)
+import Domain.Shared.Occasion
 import Domain.Shared.Ref
 import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation
@@ -34,6 +35,7 @@ data EvidenceContext = EvidenceContext {
     -- ^ 帳簿が採用した規則の版（6.19.1）
     , evidenceCounterparties :: CounterpartyState
     -- ^ 証憑の取引先の参照先（MS4）
+    , evidenceOccasion :: Occasion
     }
 
 
@@ -41,7 +43,7 @@ data EvidenceContext = EvidenceContext {
 validateCounterparty :: EvidenceContext -> Maybe CounterpartyId -> Validation [EvidenceError] ()
 validateCounterparty ctx = \case
     Just x
-        | Just p <- findCounterpartyProblem x (evidenceCounterparties ctx) ->
+        | Just p <- findCounterpartyProblemOn (evidenceOccasion ctx) x (evidenceCounterparties ctx) ->
             failure [EvidenceCounterpartyUnavailable x p]
     _ -> ok ()
 

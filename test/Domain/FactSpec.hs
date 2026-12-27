@@ -13,6 +13,7 @@ import Domain.Master.Counterparty
     , CounterpartyProblem (..)
     )
 import Domain.Shared.Id
+import Domain.Shared.Occasion (Occasion (..))
 import Support.Fixtures
 
 
@@ -54,6 +55,7 @@ context =
             , DeactivateCounterparty retired why
             ]
         )
+        Recording
 
 
 -- | 取引先だけを変えた内容。
@@ -245,7 +247,11 @@ spec = do
                     `shouldRejectWith` FactCounterpartyUnavailable (mkId 9) UnknownCounterparty
         it "J13 訂正は、後で無効化した取引先の参照をそのまま引き継げる" $ do
             let
-                earlier = FactContext (== observation) (counterpartiesFrom [RegisterCounterparty retired supplierInput])
+                earlier =
+                    FactContext
+                        (== observation)
+                        (counterpartiesFrom [RegisterCounterparty retired supplierInput])
+                        Recording
                 recorded =
                     foldl' applyEvent emptyFactState
                         <$> decide

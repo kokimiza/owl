@@ -32,6 +32,7 @@ library
         Domain.Shared.Actor
         Domain.Shared.Check
         Domain.Shared.Reads
+        Domain.Shared.Occasion
         Domain.Shared.Ref
         Domain.Shared.DateRange
         Domain.Shared.Month
@@ -155,6 +156,7 @@ library
         Domain.Book.PolicyReview
         Domain.Book.Step
         Domain.Book.Step.Writers
+        Domain.Book.Step.Cell
         Domain.Book.Step.ClosingReview
         Domain.Book.Step.EqualClearings
         Domain.Book.Step.Judgement
@@ -1875,6 +1877,8 @@ test-suite owl-test
         Domain.Book.Step.AssessmentSpec
         Domain.Book.Step.ClearingSpec
         Domain.Book.Step.ClosingSpec
+        Domain.Book.Step.EvidenceSpec
+        Domain.Book.Step.FactSpec
         Domain.Book.Step.JournalSpec
         Domain.Book.Step.JudgementSpec
         Domain.Book.StepSpec

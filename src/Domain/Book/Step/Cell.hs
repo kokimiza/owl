@@ -1,0 +1,142 @@
+-- | 並行して書き換えられない範囲と、イベントが書き換える範囲（eyrie の設計書 3.7・8.4）。
+module Domain.Book.Step.Cell
+    ( Cell (..)
+    , SettingKind (..)
+    , cellOf
+    )
+where
+
+import Data.Data (Data)
+import Data.List.NonEmpty (NonEmpty (..))
+import GHC.Generics (Generic)
+
+import Domain.Assessment (AssessmentEvent (..), AssessmentId)
+import Domain.Book.Account (AccountEvent (..), AccountId, SubaccountId)
+import Domain.Book.Settings (BookEvent (..), BookSetting (..))
+import Domain.Clearing (ClearingId)
+import Domain.Closing (CloseId, ClosingEvent (..))
+import Domain.Decision (DecisionEvent (..), DecisionId)
+import Domain.Event (DomainEvent (..))
+import Domain.Evidence (EvidenceEvent (..), EvidenceId, LinkId, evidenceId)
+import Domain.Fact (FactEvent (..), FactId)
+import Domain.Ledger.Journal (EntryId, JournalEvent (..), entryId)
+import Domain.Management (ManagementEvent (..))
+import Domain.Policy (PolicyEvent (..))
+import Domain.Shared.Id (Id, Kind (..))
+
+
+data SettingKind = NameSetting | EntitySetting | CurrencySetting | TimeZoneSetting
+    deriving stock (Bounded, Data, Enum, Eq, Generic, Ord, Show)
+
+
+-- | 並行して書き換えられない範囲。
+data Cell
+    = SettingCell SettingKind
+    | -- | 科目の名称・親・使用の状態・指定の要否。別々の項目でも、同じ科目への二つの変更は人が選ぶ
+      AccountCell AccountId
+    | SubaccountCell AccountId SubaccountId
+    | -- | 仕訳の内容。下書きの作成・編集・破棄
+      EntryCell EntryId
+    | -- | 仕訳の確定。内容とは分ける。同じ下書きを二台が作った後に、片方だけが確定することがある
+      PostingCell EntryId
+    | -- | 重なって見える二つの仕訳を、別の取引だと確かめたこと
+      DistinctionCell EntryId EntryId
+    | -- | 期首の取崩しの予定の取りやめ
+      ReversalPlanCell EntryId
+    | -- | 消込の取消・訂正
+      ClearingCell ClearingId
+    | -- | 締めの再開
+      CloseCell CloseId
+    | -- | 方針の採用。版の番号と適用開始日の順は、方針の全体で決まる
+      PolicyCell
+    | -- | 判断の確定・取下げ・差し替え
+      DecisionCell DecisionId
+    | -- | 評価の確定・取下げ・置き換え
+      AssessmentCell AssessmentId
+    | -- | 事実の内容・確定・取消。下書きの編集・確定・破棄を含む
+      FactCell FactId
+    | FactLinkCell (Id 'KLink)
+    | -- | 証憑の登録。同じ識別子で、違う内容を登録しない
+      AcquisitionCell EvidenceId
+    | -- | 自動で読み取った記載事項。人が確認した内容とは分ける
+      ExtractedFieldsCell EvidenceId
+    | ConfirmedFieldsCell EvidenceId
+    | EvidenceCounterpartyCell EvidenceId
+    | -- | 証憑の取下げ・差し替え
+      EvidenceStatusCell EvidenceId
+    | -- | 証憑の関連付けの解除、証憑がないことの宣言の撤回
+      EvidenceLinkCell LinkId
+    deriving stock (Data, Eq, Generic, Ord, Show)
+
+
+-- | 前の値を消す書き換えなら、その範囲。加えるだけの記録にはない。
+cellOf :: DomainEvent -> Maybe Cell
+cellOf = \case
+    BookEvent event -> case event of
+        BookCreated _ -> Nothing
+        BookSettingChanged _ new _ -> Just (SettingCell (kindOf new))
+    AccountEvent event -> case event of
+        AccountAdded _ -> Nothing
+        SubaccountAdded _ _ -> Nothing
+        AccountRenamed i _ _ _ -> Just (AccountCell i)
+        AccountMoved i _ _ -> Just (AccountCell i)
+        AccountDeactivated i _ -> Just (AccountCell i)
+        AccountReactivated i _ -> Just (AccountCell i)
+        SubaccountRequirementChanged i _ _ -> Just (AccountCell i)
+        AxisRequirementSet i _ _ _ -> Just (AccountCell i)
+        SubaccountChanged i s _ _ _ -> Just (SubaccountCell i s)
+        SubaccountDeactivated i s _ -> Just (SubaccountCell i s)
+        SubaccountReactivated i s _ -> Just (SubaccountCell i s)
+    JournalEvent event -> case event of
+        JournalDrafted e -> Just (EntryCell (entryId e))
+        JournalDraftEdited e -> Just (EntryCell (entryId e))
+        JournalDraftDiscarded i -> Just (EntryCell i)
+        JournalPosted i _ -> Just (PostingCell i)
+        EntriesDistinguished a (b :| []) _ -> Just (DistinctionCell (min a b) (max a b))
+        EntriesDistinguished {} -> Nothing
+    ManagementEvent (ReversalWithdrawn i _) -> Just (ReversalPlanCell i)
+    ClosingEvent event -> case event of
+        PeriodClosed _ -> Nothing
+        FiscalYearClosed _ -> Nothing
+        PeriodReopened i _ -> Just (CloseCell i)
+        FiscalYearReopened i _ -> Just (CloseCell i)
+    PolicyEvent (PolicyVersionAdopted _) -> Just PolicyCell
+    DecisionEvent event -> case event of
+        DecisionProposed _ -> Nothing
+        DecisionConfirmed i -> Just (DecisionCell i)
+        DecisionProposalWithdrawn i _ -> Just (DecisionCell i)
+        DecisionSuperseded i _ _ -> Just (DecisionCell i)
+    AssessmentEvent event -> case event of
+        AssessmentProposed _ -> Nothing
+        AssessmentConfirmed i _ -> Just (AssessmentCell i)
+        AssessmentWithdrawn i _ -> Just (AssessmentCell i)
+        AssessmentSuperseded i _ _ -> Just (AssessmentCell i)
+    FactEvent event -> case event of
+        FactRecorded _ -> Nothing
+        DraftFactEdited i _ -> Just (FactCell i)
+        DraftFactDiscarded i -> Just (FactCell i)
+        FactConfirmed i -> Just (FactCell i)
+        FactRevised i _ -> Just (FactCell i)
+        FactRetracted i _ _ -> Just (FactCell i)
+        FactsLinked _ -> Nothing
+        FactLinkRevoked i _ -> Just (FactLinkCell i)
+    EvidenceEvent event -> case event of
+        EvidenceAcquired e -> Just (AcquisitionCell (evidenceId e))
+        DocumentFieldsExtracted i _ -> Just (ExtractedFieldsCell i)
+        DocumentFieldsConfirmed i _ -> Just (ConfirmedFieldsCell i)
+        EvidenceSuperseded i _ _ -> Just (EvidenceStatusCell i)
+        EvidenceWithdrawn i _ -> Just (EvidenceStatusCell i)
+        EvidenceLinked _ -> Nothing
+        EvidenceUnlinked i _ -> Just (EvidenceLinkCell i)
+        EvidenceWaived _ -> Nothing
+        EvidenceWaiverRevoked i _ -> Just (EvidenceLinkCell i)
+        EvidenceCounterpartyChanged i _ _ -> Just (EvidenceCounterpartyCell i)
+    _ -> Nothing
+
+
+kindOf :: BookSetting -> SettingKind
+kindOf = \case
+    RenameBook _ -> NameSetting
+    ChangeEntity _ -> EntitySetting
+    ChangeCurrency _ -> CurrencySetting
+    ChangeTimeZone _ -> TimeZoneSetting
