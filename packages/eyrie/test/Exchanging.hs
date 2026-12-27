@@ -43,7 +43,7 @@ collectedWithin limit r hello = do
 
 
 receivingWith
-    :: (Received Permission Act Balances Problem -> IO ())
+    :: (Received () Permission Act Balances Problem -> IO ())
     -> Passbook
     -> (Passbook -> Principal)
     -> [ByteString]

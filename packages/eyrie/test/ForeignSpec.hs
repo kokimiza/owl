@@ -11,7 +11,9 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Eyrie
+import Eyrie.Establish (createRecord)
 import Eyrie.Format.Body
+import Eyrie.Record (heads)
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -49,12 +51,12 @@ spec = describe "よそから置かれたファイル" do
         (_, disk') <-
             placing "founder" (following disk (rootOf r) (rootOf r) 0 (banking (Deposit 0 0 5))) disk
         (two, _) <- onDisk disk' opening
-        Set.size (position two) `shouldBe` 2
+        Set.size (heads two) `shouldBe` 2
         let
-            joined = joining disk' (position two)
+            joined = joining disk' (heads two)
         (merged, _) <- placing "" joined disk'
         troubles merged `shouldBe` []
-        Set.size (position merged) `shouldBe` 1
+        Set.size (heads merged) `shouldBe` 1
         (other, _) <- placing "" joined {bodyName = nameOf 77} disk'
         [reason | Rejected _ reason <- troubles other] `shouldBe` [NotThatMerge]
 

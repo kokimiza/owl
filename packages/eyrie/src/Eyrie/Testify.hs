@@ -76,7 +76,7 @@ type Testifying = ExceptT WitnessFailure IO
 
 -- | 開けて、署名が正しいものだけ。著者の登録がまだ届いていなければ、使わない。もう一度受け取れる。
 checked
-    :: Record permission event state violation -> KeyRing -> ByteString -> Testifying (Maybe Heard)
+    :: Record s permission event state violation -> KeyRing -> ByteString -> Testifying (Maybe Heard)
 checked r ring bytes = case readHeader bytes of
     Left _ -> pure Nothing
     Right header -> do
@@ -94,7 +94,7 @@ checked r ring bytes = case readHeader bytes of
                 _ -> Nothing
 
 
-readStored :: Record permission event state violation -> KeyRing -> Testifying [Heard]
+readStored :: Record s permission event state violation -> KeyRing -> Testifying [Heard]
 readStored r ring = do
     paths <- found <$> withExceptT WitnessUnread (ExceptT (list (store r) Witnesses))
     files' <- traverse (withExceptT WitnessUnread . ExceptT . fetch (store r)) (Set.toList paths)
@@ -108,7 +108,7 @@ latest = foldl' (\m h -> Map.insertWith newer (saidBy h) h m) Map.empty
 
 
 -- | 手元にある、著者ごとの証言。矛盾の証拠も含む。ほかの端末に渡す。
-heardSoFar :: Record permission event state violation -> IO (Either WitnessFailure [ByteString])
+heardSoFar :: Record s permission event state violation -> IO (Either WitnessFailure [ByteString])
 heardSoFar r = runExceptT do
     ring <- lift (ringOf r)
     map asSealed <$> readStored r ring
@@ -118,7 +118,7 @@ heardSoFar r = runExceptT do
 そろって、巻き戻ったことに気付けない。
 -}
 hear
-    :: Record permission event state violation
+    :: Record s permission event state violation
     -> Principal
     -> Set CommitId
     -> [ByteString]
@@ -188,7 +188,7 @@ data AttestFailure
 -}
 attest
     :: Ord permission
-    => Record permission event state violation
+    => Record s permission event state violation
     -> Principal
     -> Signer
     -> [ByteString]
@@ -247,7 +247,7 @@ attest r who signer outside = runExceptT do
             pure bytes
 
 
-tipsOf :: Record permission event state violation -> Set CommitId
+tipsOf :: Record s permission event state violation -> Set CommitId
 tipsOf r = Set.fromList (foldMap (toList . idOf whole) (IntSet.toList (tips whole)))
     where
         whole = wholeHistory r
@@ -265,7 +265,7 @@ data Progressed
 
 
 compareWith
-    :: Record permission event state violation
+    :: Record s permission event state violation
     -> Principal
     -> Maybe ByteString
     -> IO (Either WitnessFailure Progressed)
@@ -287,13 +287,13 @@ compareWith r who control = runExceptT do
 -}
 sharedKey
     :: Ord permission
-    => Record permission event state violation
+    => Record s permission event state violation
     -> KeyRing
     -> Principal
     -> ExceptT KeyFailure IO (Maybe RecordKey)
 sharedKey r ring who = go (Set.toList everywhere <> Set.toList (Set.difference somewhere everywhere))
     where
-        each = [Judge.safeKeys who h (calculated r) | h <- Set.toList (position r)]
+        each = [Judge.safeKeys who h (calculated r) | h <- Set.toList (heads r)]
         somewhere = Set.unions each
         everywhere = Set.filter (\k -> all (Set.member k) each) somewhere
         go = \case

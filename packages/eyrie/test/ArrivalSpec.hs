@@ -14,6 +14,8 @@ import Data.Text.Encoding qualified as TE
 
 import Eyrie
 import Eyrie.Format.Commit hiding (Commit)
+import Eyrie.Open (openRecord)
+import Eyrie.Record (heads)
 import Eyrie.Store (Store (..), Writer (..))
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
@@ -141,7 +143,7 @@ spec = describe "届き方" do
 
     it "構造のおかしい統合は偽りとして外に置き、その上に積んだものは待たせる" do
         (r, disk) <- onDisk emptyDisk \store -> founded store >>= deposits 1
-        (wrong, bytes) <- sealing "" (joining disk (Set.insert (rootOf r) (position r)))
+        (wrong, bytes) <- sealing "" (joining disk (Set.insert (rootOf r) (heads r)))
         (_, child) <-
             sealing
                 "founder"

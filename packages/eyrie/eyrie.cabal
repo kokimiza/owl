@@ -20,9 +20,19 @@ common shared
 
 library
     import:             shared
-    hs-source-dirs:     src
+    hs-source-dirs:     api
     exposed-modules:    Eyrie
-    other-modules:
+    build-depends:
+        eyrie:core,
+        eyrie:engine,
+        eyrie:store
+
+-- 記録を開く、書く、やり取りする。公開するのは、上の Eyrie が選んだものだけ
+library engine
+    import:             shared
+    visibility:         private
+    hs-source-dirs:     src
+    exposed-modules:
         Eyrie.Append
         Eyrie.Application
         Eyrie.Appraise
@@ -30,6 +40,7 @@ library
         Eyrie.Attach
         Eyrie.Import
         Eyrie.Repair
+        Eyrie.Scope
         Eyrie.Settle
         Eyrie.Share
         Eyrie.Shed
@@ -144,6 +155,7 @@ library testing
         containers,
         eyrie,
         eyrie:core,
+        eyrie:engine,
         eyrie:store,
         filepath,
         ram,
@@ -190,6 +202,7 @@ test-suite eyrie-test
         RangeSpec
         RecordSpec
         RecoverySpec
+        ScopeSpec
         ShareSpec
         ShedSpec
         StoreSpec
@@ -203,6 +216,7 @@ test-suite eyrie-test
         directory,
         eyrie,
         eyrie:core,
+        eyrie:engine,
         eyrie:store,
         eyrie:testing,
         filepath,
@@ -222,6 +236,7 @@ benchmark eyrie-cost
         containers,
         directory,
         eyrie,
+        eyrie:engine,
         eyrie:testing,
         filepath,
         text
@@ -247,5 +262,6 @@ benchmark eyrie-opening
         bytestring,
         containers,
         eyrie,
+        eyrie:engine,
         eyrie:testing,
         text

@@ -35,16 +35,16 @@ import Eyrie.Judge qualified as Judge
 
 
 -- | 採否を決められないものも含む。自分が読めなくても、読める相手に渡せる（FR-EYR-020）。
-wholeHistory :: Record permission event state violation -> History permission
+wholeHistory :: Record s permission event state violation -> History permission
 wholeHistory r = fst (fitting (map fst (unread r)) (Judge.history (calculated r)))
 
 
-summary :: Record permission event state violation -> Set CommitId
+summary :: Record s permission event state violation -> Set CommitId
 summary = landmarks . wholeHistory
 
 
 -- | 相手の要約から、相手に渡すもの。親が先。
-lackedBy :: Record permission event state violation -> Set CommitId -> [CommitId]
+lackedBy :: Record s permission event state violation -> Set CommitId -> [CommitId]
 lackedBy = missing . wholeHistory
 
 
@@ -68,7 +68,7 @@ data OfferFailure
 抹消の宣言があるのに、まだ消し終えていない値は、除いてから渡す。
 -}
 envelopesFor
-    :: Record permission event state violation -> Int -> [CommitId] -> IO (Either OfferFailure Batch)
+    :: Record s permission event state violation -> Int -> [CommitId] -> IO (Either OfferFailure Batch)
 envelopesFor r limit wanted = do
     ring <- ringOf r
     runExceptT (go ring Nothing 0 [] wanted)

@@ -29,7 +29,7 @@ import Eyrie.Store
 
 
 -- | 中身が壊れたファイル。新しい版のものと、別の記録のものは、壊れていないので含まない。
-spoiled :: Record permission event state violation -> Set Path
+spoiled :: Record s permission event state violation -> Set Path
 spoiled r = Set.fromList [path | Unreadable path reason <- unusable r, isSpoiled reason]
 
 
@@ -44,7 +44,7 @@ isSpoiled = \case
 失ったかが分からないので、欠けた跡を残す。
 -}
 withoutSpoiled
-    :: Record permission event state violation
+    :: Record s permission event state violation
     -> Writer
     -> Set Name
     -> Set Path
@@ -77,7 +77,7 @@ withoutSpoiled r w sound = traverse_ mend
 
 -- | 手元で中身のない値を、届いた同じコミットから補う。変わったファイルの大きさと、補ったものを返す。
 fillIn
-    :: Record permission event state violation
+    :: Record s permission event state violation
     -> Writer
     -> Map CommitId (Commit Unverified, IntSet)
     -> ExceptT StoreFailure IO (Map Path Int, Map CommitId IntSet)

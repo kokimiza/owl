@@ -95,9 +95,8 @@ module Eyrie
 
       -- * 記録を開く、書く
     , Record
-    , createRecord
-    , openRecord
-    , openRecordTo
+    , withRecord
+    , withNewRecord
     , Depth (..)
     , openedAt
     , OpenFailure (..)
@@ -113,6 +112,9 @@ module Eyrie
     , rootOf
     , calculated
     , position
+    , CommitRef
+    , refersTo
+    , locate
     , readEntry
     , foldCommits
     , Range (..)
@@ -159,7 +161,7 @@ module Eyrie
     , Batch (..)
     , OfferFailure (..)
     , importCommits
-    , adoptRecord
+    , withAdoptedRecord
     , AdoptFailure (..)
     , Imported (..)
     , ImportFailure (..)
@@ -196,7 +198,7 @@ import Eyrie.Digest (Digests, standardDigests)
 import Eyrie.Document
 import Eyrie.Envelopes
 import Eyrie.Erase
-import Eyrie.Establish
+import Eyrie.Establish (AdoptFailure (..))
 import Eyrie.Failure
 import Eyrie.Format.Body
 import Eyrie.Format.Commit hiding (Commit)
@@ -211,10 +213,11 @@ import Eyrie.Judge.Authority
 import Eyrie.Judge.Judgement
 import Eyrie.Name
 import Eyrie.Offer
-import Eyrie.Open
+import Eyrie.Open (OpenFailure (..))
 import Eyrie.Pack
 import Eyrie.Range
 import Eyrie.Record
+import Eyrie.Scope
 import Eyrie.Settle
 import Eyrie.Share
 import Eyrie.Shed

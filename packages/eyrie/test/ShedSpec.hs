@@ -14,6 +14,7 @@ import Eyrie
 import Eyrie.Format.Body
 import Eyrie.Format.Commit (bodyOf, identityOf)
 import Eyrie.Format.Pack (renderPack)
+import Eyrie.Record (CommitRef (..), heads)
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -75,7 +76,12 @@ spec = describe "容量の上限" do
         (whole, endorsed) <- onDisk disk \store -> do
             r <- opening store
             newest <- lastOf (deputies r disk)
-            endorse r newest (theFounder r) (signerFor "founder") (draftOf (banking (Deposit 0 0 5) :| []))
+            endorse
+                r
+                (CommitRef newest)
+                (theFounder r)
+                (signerFor "founder")
+                (draftOf (banking (Deposit 0 0 5) :| []))
                 >>= outcome
         hello <- greeting small
         -- 伝文が細かく分かれても、同じ結果になる
@@ -181,7 +187,7 @@ spec = describe "容量の上限" do
         shedding allowance r = shed r (theFounder r) allowance >>= outcome
         excludedIn r = Map.keysSet (Map.filter (not . isAdopted) (judgements (calculated r)))
         outcomeOf r =
-            (position r, reading (calculated r), Map.filter isAdopted (judgements (calculated r)))
+            (heads r, reading (calculated r), Map.filter isAdopted (judgements (calculated r)))
         looseBytes r disk =
             sum [BS.length e | (i, e) <- sealedIn disk, Set.member i (excludedIn r)]
         lastOf = foldr (const . pure) (fail "一つもない") . reverse

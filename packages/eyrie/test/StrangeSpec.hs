@@ -8,6 +8,8 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Eyrie
+import Eyrie.Open (openRecord)
+import Eyrie.Record (heads)
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -41,7 +43,7 @@ spec = describe "知らない型のコミット" do
         (one, _) <- placing "deputy" (numbered 71 (following disk (rootOf r) (rootOf r) 1 unheard)) disk
         troubles one `shouldBe` []
         [() | BeyondBoundary _ <- Map.elems (judgements (calculated one))] `shouldBe` [()]
-        (position one, reading (calculated one)) `shouldBe` (position r, reading (calculated r))
+        (heads one, reading (calculated one)) `shouldBe` (heads r, reading (calculated r))
         unheard' <- traverse (entryIn one) (Map.keys (judgements (calculated one)))
         length (filter (== Nothing) unheard') `shouldBe` 1
 

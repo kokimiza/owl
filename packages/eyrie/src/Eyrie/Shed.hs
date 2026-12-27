@@ -64,10 +64,10 @@ data ShedFailure
 -}
 shed
     :: (Eq violation, Ord permission)
-    => Record permission event state violation
+    => Record s permission event state violation
     -> Principal
     -> Int
-    -> IO (Either ShedFailure (Done (Record permission event state violation)))
+    -> IO (Either ShedFailure (Done (Record s permission event state violation)))
 shed r me allowance
     | not (null (unusable r)) = pure (Left ShedUnsound)
     | Map.null (absent r) && upperBound <= allowance = pure (Right (Done r []))
@@ -139,7 +139,7 @@ mostListed :: Int
 mostListed = 10_000
 
 
-whereabouts :: Record permission event state violation -> Set CommitId -> Map Path (Set CommitId)
+whereabouts :: Record s permission event state violation -> Set CommitId -> Map Path (Set CommitId)
 whereabouts r ids =
     Map.fromListWith
         Set.union
@@ -150,7 +150,7 @@ whereabouts r ids =
 
 
 -- | 採否をまだ決められないものの祖先。捨てると、その子孫が親を失う。
-relied :: Record permission event state violation -> Set CommitId
+relied :: Record s permission event state violation -> Set CommitId
 relied r
     | null (unread r) = Set.empty
     | otherwise =
@@ -165,7 +165,7 @@ relied r
 
 
 -- | 捨てたもののうち、いま持っていないもの。
-absent :: Record permission event state violation -> Map CommitId Discard
+absent :: Record s permission event state violation -> Map CommitId Discard
 absent r = Map.withoutKeys (listed (discards r)) (Map.keysSet (everyKept r))
 
 
@@ -177,7 +177,7 @@ data Tally = Tally {
     deriving stock (Eq, Show)
 
 
-discarded :: Record permission event state violation -> Tally
+discarded :: Record s permission event state violation -> Tally
 discarded r =
     Tally
         (Map.fromListWith plus [(wroteIt d, (1, bodySize d)) | d <- Map.elems (absent r)])
@@ -187,13 +187,13 @@ discarded r =
 
 
 -- | もう受け取らない著者。相手に知らせる。
-closedTo :: Record permission event state violation -> Set Principal
+closedTo :: Record s permission event state violation -> Set Principal
 closedTo = Map.keysSet . letGoBy . discarded
 
 
 -- | 相手がもう受け取らない著者の分。自分の判定で捨ててよいものに限るので、裏書きされたものは、相手がまだ知らなくても送る。
 unwantedBy
-    :: Ord permission => Record permission event state violation -> Set Principal -> Set CommitId
+    :: Ord permission => Record s permission event state violation -> Set Principal -> Set CommitId
 unwantedBy r authors
     | Set.null authors = Set.empty
     | otherwise = Set.difference (Judge.sparedFrom authors (calculated r)) (relied r)

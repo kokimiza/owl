@@ -8,6 +8,7 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Eyrie
+import Eyrie.Record (CommitRef (..))
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -58,7 +59,7 @@ spec = describe "本文を読み直す" do
         r <- forked
         whole <- telling r (wholeRange r)
         let
-            merges = Set.fromList [identity f | f <- map judgedFootprint whole, Merge _ <- [lineage f]]
+            merges = Set.fromList [CommitRef (identity f) | f <- map judgedFootprint whole, Merge _ <- [lineage f]]
         length merges `shouldBe` 1
         later <- telling r (wholeRange r) {notIn = merges}
         deposited later `shouldBe` Set.fromList [3]
@@ -72,11 +73,15 @@ spec = describe "本文を読み直す" do
         r <- forked
         other <- fst <$> onDisk emptyDisk founded
         result' <-
-            foldCommits r (wholeRange r) {upTo = Set.singleton (rootOf other)} (\n _ -> n + 1) (0 :: Int)
+            foldCommits
+                r
+                (wholeRange r) {upTo = Set.singleton (CommitRef (rootOf other))}
+                (\n _ -> n + 1)
+                (0 :: Int)
         result' `shouldBe` Left (Gone (rootOf other))
 
 
-telling :: Passbook -> Range Permission -> IO [Judged Permission Act Problem]
+telling :: Passbook -> Range () Permission -> IO [Judged Permission Act Problem]
 telling r range = foldCommits r range (flip (:)) [] >>= either (fail . show) (pure . reverse)
 
 

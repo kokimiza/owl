@@ -29,6 +29,7 @@ import PackSpec qualified
 import RangeSpec qualified
 import RecordSpec qualified
 import RecoverySpec qualified
+import ScopeSpec qualified
 import ShareSpec qualified
 import ShedSpec qualified
 import StoreSpec qualified
@@ -63,6 +64,7 @@ main = do
                 *> RangeSpec.spec
                 *> CopySpec.spec
                 *> MixedSpec.spec
+                *> ScopeSpec.spec
                 *> ForeignSpec.spec
                 *> StrangeSpec.spec
                 *> ImportSpec.spec

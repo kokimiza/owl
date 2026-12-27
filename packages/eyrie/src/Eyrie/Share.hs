@@ -72,7 +72,7 @@ data Asking
 -- | 自分の持つものを知らせる。封ができる鍵がなければ、付帯物の名前だけを知らせる。
 greet
     :: Ord permission
-    => Record permission event state violation -> Principal -> IO (Either ShareFailure Greeted)
+    => Record s permission event state violation -> Principal -> IO (Either ShareFailure Greeted)
 greet r me = runExceptT do
     unless (Map.member me (enrolled r)) (throwE NotOneOfUs)
     ring <- lift (ringOf r)
@@ -95,7 +95,7 @@ greet r me = runExceptT do
 -}
 respond
     :: Ord permission
-    => Record permission event state violation
+    => Record s permission event state violation
     -> Int
     -> ByteString
     -> (ByteString -> IO ())
@@ -153,8 +153,8 @@ batches most sizeOf = go [] 0
                     size = sizeOf one + 5
 
 
-data Received permission event state violation = Received {
-    imported :: Imported permission event state violation
+data Received s permission event state violation = Received {
+    imported :: Imported s permission event state violation
     , findings :: [Finding]
     , unwelcome :: Int
     -- ^ 利用側が受け取らなかった付帯物の数
@@ -166,11 +166,11 @@ data Received permission event state violation = Received {
 -}
 receiveParcel
     :: (Eq violation, Ord permission)
-    => Record permission event state violation
+    => Record s permission event state violation
     -> Principal
     -> (Attachment -> Bool)
     -> ByteString
-    -> IO (Either ShareFailure (Done (Received permission event state violation)))
+    -> IO (Either ShareFailure (Done (Received s permission event state violation)))
 receiveParcel r me welcome bytes = runExceptT do
     parcel <- except (first NotUnderstandable (readParcel bytes))
     let

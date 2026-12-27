@@ -45,12 +45,12 @@ fullest = 16 * 1024 * 1024
 
 
 -- | まとめる目安に達したか。いつまとめるかは、利用側が決める。
-isPackDue :: Record permission event state violation -> Bool
+isPackDue :: Record s permission event state violation -> Bool
 isPackDue r = Map.size (small r) >= 256
 
 
 -- | まだまとめていない、小さなファイル。
-small :: Record permission event state violation -> Map Path Int
+small :: Record s permission event state violation -> Map Path Int
 small r = Map.filterWithKey (\path size -> isLoose path && size < large) (files r)
 
 
@@ -72,8 +72,8 @@ data Moved = Moved {
 元を消す。
 -}
 pack
-    :: Record permission event state violation
-    -> IO (Either StoreFailure (Done (Record permission event state violation)))
+    :: Record s permission event state violation
+    -> IO (Either StoreFailure (Done (Record s permission event state violation)))
 pack r = do
     ring <- ringOf r
     fmap join . exclusively (store r) $ \w -> runExceptT do
@@ -140,7 +140,7 @@ grouped = go [] 0
 
 
 arrive
-    :: Moved -> Record permission event state violation -> Record permission event state violation
+    :: Moved -> Record s permission event state violation -> Record s permission event state violation
 arrive into r =
     r {
         files = Map.insert (destination into) (size' into) (files r)
@@ -154,7 +154,7 @@ arrive into r =
 
 
 without
-    :: Set Path -> Record permission event state violation -> Record permission event state violation
+    :: Set Path -> Record s permission event state violation -> Record s permission event state violation
 without gone r =
     r {
         files = Map.withoutKeys (files r) gone
@@ -164,7 +164,7 @@ without gone r =
 
 -- | まとめたファイルにもあるコミットの、元のファイルを消す。まとめた方に値が足りなければ、消さない。
 tidy
-    :: Record permission event state violation -> IO (Done (Record permission event state violation))
+    :: Record s permission event state violation -> IO (Done (Record s permission event state violation))
 tidy r
     | Set.null left = pure (Done r [])
     | otherwise = do

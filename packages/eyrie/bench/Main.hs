@@ -20,6 +20,8 @@ import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Eyrie
+import Eyrie.Establish (createRecord)
+import Eyrie.Open (openRecord)
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Passbook
 

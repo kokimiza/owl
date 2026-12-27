@@ -28,9 +28,9 @@ import Eyrie.Store
 
 -- | 前に止まった作業の続き。できなければ、警告にとどめる。
 sweep
-    :: Record permission event state violation
+    :: Record s permission event state violation
     -> Map Path (Set CommitId)
-    -> IO (Done (Record permission event state violation))
+    -> IO (Done (Record s permission event state violation))
 sweep r unwanted
     | Map.null unwanted = pure (Done r [])
     | otherwise = do
@@ -43,7 +43,7 @@ sweep r unwanted
 
 -- | ファイルごとの、残した大きさ。なくしたものは、ない。
 sweepWith
-    :: Record permission event state violation
+    :: Record s permission event state violation
     -> KeyRing
     -> Writer
     -> Map Path (Set CommitId)

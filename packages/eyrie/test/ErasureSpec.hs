@@ -12,6 +12,7 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Eyrie
+import Eyrie.Record (heads)
 import Eyrie.Store (Folder (..), Listing (..), Store (..), Writer (..))
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
@@ -179,7 +180,7 @@ spec = describe "抹消" do
         ((r, seen), disk) <- onDisk (Map.foldrWithKey putFile left' (Map.difference (filesOf right') (filesOf left'))) \store -> do
             both <- opening store
             erasures both `shouldBe` Set.singleton target
-            tops <- traverse (\h -> (h,) . fmap spoken <$> entryIn both h) (Set.toList (position both))
+            tops <- traverse (\h -> (h,) . fmap spoken <$> entryIn both h) (Set.toList (heads both))
             mine <- case [h | (h, Just [Banking (Deposit 0 0 1)]) <- tops] of
                 [h] -> pure h
                 _ -> fail "先端がない"

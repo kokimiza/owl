@@ -45,8 +45,8 @@ import Eyrie.Store
 import Eyrie.Weigh
 
 
-data Imported permission event state violation = Imported {
-    recordNow :: Record permission event state violation
+data Imported s permission event state violation = Imported {
+    recordNow :: Record s permission event state violation
     , added :: Set CommitId
     , changed :: Map CommitId (Change permission violation)
     -- ^ 前からあったもののうち、採否が変わったもの（FR-EYR-055）
@@ -85,9 +85,9 @@ type Importing = ExceptT ImportFailure IO
 -}
 importCommits
     :: (Eq violation, Ord permission)
-    => Record permission event state violation
+    => Record s permission event state violation
     -> [ByteString]
-    -> IO (Either ImportFailure (Done (Imported permission event state violation)))
+    -> IO (Either ImportFailure (Done (Imported s permission event state violation)))
 importCommits r envelopes = runExceptT do
     ring <- lift (ringOf r)
     outside <- traverse (opening ring) envelopes
@@ -144,7 +144,7 @@ importCommits r envelopes = runExceptT do
 -- | 前に保留したもののうち、もう一度試すもの。足りない親がそろったか、鍵が手に入ったもの。
 ripe
     :: KeyRing
-    -> Record permission event state violation
+    -> Record s permission event state violation
     -> Set CommitId
     -> Importing (Map Path ByteString)
 ripe ring r arriving = do
@@ -239,8 +239,8 @@ located
     -> Map CommitId IntSet
     -> (Map Path Int, Map CommitId IntSet)
     -> Map Path Held
-    -> Record permission event state violation
-    -> Record permission event state violation
+    -> Record s permission event state violation
+    -> Record s permission event state violation
 located placed values (sizes, filled) held' r =
     r {
         kept = Map.mapWithKey here (kept r)

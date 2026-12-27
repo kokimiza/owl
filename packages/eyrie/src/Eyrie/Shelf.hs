@@ -70,7 +70,7 @@ newShelf app keys at name onDesk = do
     Shelf ring' at name onDesk <$> newIORef [] <*> newIORef Set.empty
 
 
-shelfOf :: Record permission event state violation -> IO Shelf
+shelfOf :: Record s permission event state violation -> IO Shelf
 shelfOf r = newShelf (application r) (custody r) (store r) (label r) (desk r)
 
 

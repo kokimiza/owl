@@ -16,7 +16,6 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Eyrie.Application
-import Eyrie.Commit
 import Eyrie.Document
 import Eyrie.Format.Commit
 import Eyrie.Interpret
@@ -41,7 +40,7 @@ data ReadFailure
     deriving stock (Eq, Show)
 
 
-readValue :: Record permission event state violation -> ValueRef -> IO (Either ReadFailure Found)
+readValue :: Record s permission event state violation -> ValueRef -> IO (Either ReadFailure Found)
 readValue r ref
     | Set.member ref (erasures r) = pure (Right Erased)
     | otherwise = runExceptT do
@@ -58,8 +57,10 @@ readValue r ref
 読むなら 'Eyrie.Range.foldCommits' を使う。一つずつ読むと、同じファイルを何度も読む。
 -}
 readEntry
-    :: Record permission event state violation -> CommitId -> IO (Either Misread (Maybe (Entry event)))
-readEntry r i = case Map.lookup i (kept r) of
+    :: Record s permission event state violation
+    -> CommitRef s
+    -> IO (Either Misread (Maybe (Entry event)))
+readEntry r (CommitRef i) = case Map.lookup i (kept r) of
     Just k | strange k == Nothing -> runExceptT do
         shelf <- lift (shelfOf r)
         -- 統合は、読めても中身がない。読めなければ失敗にする

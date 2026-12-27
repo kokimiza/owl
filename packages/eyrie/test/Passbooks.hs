@@ -47,8 +47,11 @@ import Data.Set qualified as Set
 
 import Eyrie
 import Eyrie.Digest
+import Eyrie.Establish (createRecord)
 import Eyrie.Format.Commit (Commit, Standing (..), Value (..), bodyOf, identityOf, openCommit)
 import Eyrie.Format.Pack
+import Eyrie.Open (openRecord)
+import Eyrie.Record (CommitRef (..), heads)
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -135,11 +138,11 @@ younger = passbook {digests = twoDigests {forNew = secondMethod}}
 
 
 entryIn :: Passbook -> CommitId -> IO (Maybe (Entry Act))
-entryIn r i = readEntry r i >>= either (fail . show) pure
+entryIn r i = readEntry r (CommitRef i) >>= either (fail . show) pure
 
 
 sole :: Passbook -> IO CommitId
-sole r = case Set.toList (position r) of
+sole r = case Set.toList (heads r) of
     [one] -> pure one
     several -> fail ("先端が一つではない：" <> show several)
 
@@ -156,7 +159,7 @@ saysAs
     -> CommitId
     -> NonEmpty (Typed Plain)
     -> IO (Either (AppendFailure Permission Problem) (Done Passbook))
-saysAs who principal r parent acts = append r parent principal (signerFor who) (draftOf acts)
+saysAs who principal r parent acts = append r (CommitRef parent) principal (signerFor who) (draftOf acts)
 
 
 deposits :: Int -> Passbook -> IO Passbook
@@ -193,7 +196,7 @@ type Answers = (Set CommitId, Map CommitId (Judgement Permission Problem), Readi
 
 
 answers :: Passbook -> Answers
-answers r = (position r, judgements (calculated r), reading (calculated r))
+answers r = (heads r, judgements (calculated r), reading (calculated r))
 
 
 onDisk :: Disk -> (Store -> IO a) -> IO (a, Disk)

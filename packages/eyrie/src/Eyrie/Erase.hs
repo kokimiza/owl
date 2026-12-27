@@ -31,7 +31,7 @@ import Eyrie.Store
 
 -- | できなければ警告にとどめる。宣言は、すでに確定している。
 finishErasure
-    :: Record permission event state violation -> IO (Done (Record permission event state violation))
+    :: Record s permission event state violation -> IO (Done (Record s permission event state violation))
 finishErasure r
     | Map.null wanted = pure (Done r [])
     | otherwise = do
@@ -73,7 +73,7 @@ finishErasure r
 新しく見えるものはない。欠けたファイルは書き直さない。欠けた跡を消すと、破損に気付けなくなる。
 -}
 eraseIn
-    :: Record permission event state violation
+    :: Record s permission event state violation
     -> KeyRing
     -> Writer
     -> Map CommitId IntSet

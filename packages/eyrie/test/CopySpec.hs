@@ -22,6 +22,7 @@ import Eyrie.Digest
 import Eyrie.Format.Envelope
 import Eyrie.Format.Pack
 import Eyrie.Name
+import Eyrie.Open (openRecord, openRecordTo)
 import Eyrie.Store (Folder (..), Listing (..), Store (..), Writer (..))
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk

@@ -30,7 +30,7 @@ import Passbooks
 import Placing
 
 
-taking :: Passbook -> [ByteString] -> IO (Imported Permission Act Balances Problem)
+taking :: Passbook -> [ByteString] -> IO (Imported () Permission Act Balances Problem)
 taking r envelopes = importCommits r envelopes >>= outcome
 
 

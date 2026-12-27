@@ -68,7 +68,7 @@ keyRing app from = do
                     key <$ modifyIORef' asked (Map.insert (inRecord, name) key)
 
 
-ringOf :: Record permission event state violation -> IO KeyRing
+ringOf :: Record s permission event state violation -> IO KeyRing
 ringOf r = keyRing (application r) (custody r)
 
 

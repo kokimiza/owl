@@ -11,6 +11,8 @@ import Data.Set qualified as Set
 import Data.Text qualified as T
 
 import Eyrie
+import Eyrie.Open (openRecord)
+import Eyrie.Record (CommitRef (..), heads)
 import Eyrie.Store (Folder (..), Listing (..), Store (..), Writer (..))
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
@@ -46,7 +48,7 @@ appending = do
             (r,) <$> deposits 3 r
         (again', _) <- onDisk disk opening
         answers again' `shouldBe` answers written
-        Set.size (position again') `shouldBe` 1
+        Set.size (heads again') `shouldBe` 1
         Map.size (judgements (calculated again')) `shouldBe` 4
         answers again' `shouldNotBe` answers made
         rootOf again' `shouldBe` rootOf made
@@ -61,7 +63,7 @@ appending = do
             answers old `shouldBe` seen
             (`refusedWith` HeadsMoved) =<< says old (deposit 20)
         Map.size (filesOf later) `shouldBe` Map.size (filesOf disk) + 1
-        rootOf r `shouldSatisfy` (`Set.member` position r)
+        rootOf r `shouldSatisfy` (`Set.member` heads r)
 
     it "FR-EYR-051 分岐した先端の、どれにも追記できる" do
         (_, base) <- onDisk emptyDisk founded
@@ -71,11 +73,11 @@ appending = do
             both = foldl' (\d (path, bytes) -> putFile path bytes d) left (Map.toList (filesOf right))
         (r, after') <- onDisk both \store -> do
             opened <- opening store
-            Set.size (position opened) `shouldBe` 2
-            case Set.toList (position opened) of
+            Set.size (heads opened) `shouldBe` 2
+            case Set.toList (heads opened) of
                 h : _ -> saysAs "deputy" (theDeputy opened) opened h (deposit 30) >>= outcome
                 [] -> fail "先端がない"
-        Set.size (position r) `shouldBe` 2
+        Set.size (heads r) `shouldBe` 2
         (reopened, _) <- onDisk after' opening
         answers reopened `shouldBe` answers r
         case reading (calculated reopened) of
@@ -110,7 +112,7 @@ refusing = do
             r <- founded store
             revoked <- says r (handing 2 r <> (governing (Revoke (theDeputy r)) "" :| [])) >>= outcome
             r' <- says revoked (deposit 1) >>= outcome
-            Set.size (position r') `shouldBe` 1
+            Set.size (heads r') `shouldBe` 1
         -- 新しい鍵だけを持たない者は、古い鍵で書かず、足りない鍵の名前を知る
         ((), _) <- onDisk disk \store -> do
             Done r _ <- openingWith (custodyOf bookName [theKey 1]) store >>= either (fail . show) pure
@@ -130,7 +132,12 @@ refusing = do
     it "署名を断られたら、何も書かない" do
         untouched \r -> do
             h <- sole r
-            append r h (theFounder r) (Signer "sample/1" (const (pure (Left Declined)))) (draftOf (deposit 1))
+            append
+                r
+                (CommitRef h)
+                (theFounder r)
+                (Signer "sample/1" (const (pure (Left Declined))))
+                (draftOf (deposit 1))
                 >>= (`refusedWith` NotSigned Declined)
 
     it "FR-EYR-019 自分で読めない型のイベントは、書かない" do

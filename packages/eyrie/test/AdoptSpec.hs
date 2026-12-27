@@ -7,6 +7,7 @@ import Test.Hspec
 import Data.Map.Strict qualified as Map
 
 import Eyrie
+import Eyrie.Establish (adoptRecord)
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
 import Passbooks

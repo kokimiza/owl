@@ -52,7 +52,7 @@ createRecord
     -> IO
         ( Either
             (AppendFailure permission violation)
-            (Done (Record permission event state violation))
+            (Done (Record s permission event state violation))
         )
 createRecord given from at inRecord self signer draft = runExceptT do
     rootKey' <- lift (fresh 32 rootSecret)
@@ -147,7 +147,7 @@ adoptRecord
     -> RecordName
     -> CommitId
     -> [ByteString]
-    -> IO (Either AdoptFailure (Done (Imported permission event state violation)))
+    -> IO (Either AdoptFailure (Done (Imported s permission event state violation)))
 adoptRecord given from at inRecord rootId envelopes = runExceptT do
     ring <- lift (keyRing given from)
     opened <-

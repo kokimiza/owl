@@ -82,7 +82,7 @@ settle w broken = go [] 0 (0 :: Int)
 
 -- | 開いた後に、ほかの書き手が足したファイルと、なくなったファイル。
 differences
-    :: Record permission event state violation -> ExceptT StoreFailure IO (Set Path, Set Path)
+    :: Record s permission event state violation -> ExceptT StoreFailure IO (Set Path, Set Path)
 differences r = do
     present <- Set.unions <$> traverse (fmap found . ExceptT . list (store r)) [Commits, Packs]
     let
@@ -91,7 +91,7 @@ differences r = do
 
 
 -- | 同じ名前で中身の違うコミット。どちらかを選ばず、両方を示す（FR-EYR-015）。
-equivocal :: Record permission event state violation -> Map Name (Set CommitId)
+equivocal :: Record s permission event state violation -> Map Name (Set CommitId)
 equivocal r =
     Map.filter
         ((> 1) . Set.size)

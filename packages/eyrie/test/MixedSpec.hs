@@ -12,8 +12,10 @@ import Data.Set qualified as Set
 
 import Exchanging
 import Eyrie
+import Eyrie.Establish (createRecord)
 import Eyrie.Format.Body
 import Eyrie.Format.Commit (bodyOf)
+import Eyrie.Open (openRecord, openRecordTo)
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook

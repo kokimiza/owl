@@ -55,7 +55,7 @@ sorting e i = \case
 失敗しても、履歴はもう確定している。どれも、もう一度受け取れる。
 -}
 setAside
-    :: Record permission event state violation
+    :: Record s permission event state violation
     -> Writer
     -> Set Path
     -> Aside

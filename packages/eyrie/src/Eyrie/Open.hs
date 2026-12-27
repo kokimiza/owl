@@ -41,7 +41,7 @@ openRecord
     => Application permission event state violation
     -> Custody
     -> Store
-    -> IO (Either OpenFailure (Done (Record permission event state violation)))
+    -> IO (Either OpenFailure (Done (Record s permission event state violation)))
 openRecord = openRecordTo Compared
 
 
@@ -52,7 +52,7 @@ openRecordTo
     -> Application permission event state violation
     -> Custody
     -> Store
-    -> IO (Either OpenFailure (Done (Record permission event state violation)))
+    -> IO (Either OpenFailure (Done (Record s permission event state violation)))
 openRecordTo depth app keys at = runExceptT do
     ring <- lift (keyRing app keys)
     onDevice <- if depth == Whole then pure (Right Nothing) else lift (findDeviceKey keys)
@@ -65,8 +65,8 @@ openRecordTo depth app keys at = runExceptT do
 -- | 途中で止まった作業の続き。できなくても、開いた結果は返す。
 finish
     :: Survey permission event
-    -> Record permission event state violation
-    -> IO (Done (Record permission event state violation))
+    -> Record s permission event state violation
+    -> IO (Done (Record s permission event state violation))
 finish read' opened = do
     settling <-
         if interrupted read'
@@ -113,7 +113,7 @@ assembled
     -> Survey permission event
     -> Map CommitId (Entry event)
     -- ^ まだファイルに置いていないもの
-    -> IO (Either OpenFailure (Done (Record permission event state violation)))
+    -> IO (Either OpenFailure (Done (Record s permission event state violation)))
 assembled app keys at depth read' inHand =
     either (\CallbackFailed -> Left CallbackThrew) id <$> guarding do
         made <- runExceptT (assemble app keys at depth read' inHand)
@@ -128,7 +128,7 @@ assemble
     -> Depth
     -> Survey permission event
     -> Map CommitId (Entry event)
-    -> Opening (Done (Record permission event state violation))
+    -> Opening (Done (Record s permission event state violation))
 assemble app keys at depth read' inHand = do
     (rootId, rootKey) <- case nonEmpty roots of
         Nothing -> throwE (RootMissing (closed read'))

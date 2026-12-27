@@ -48,7 +48,7 @@ data Act
     deriving stock (Eq, Show)
 
 
-type Passbook = Record Permission Act Balances Problem
+type Passbook = Record () Permission Act Balances Problem
 
 
 passbook :: Application Permission Act Balances Problem

@@ -14,6 +14,7 @@ import Data.Text qualified as T
 
 import Eyrie
 import Eyrie.Format.Pack
+import Eyrie.Record (heads)
 import Eyrie.Store (Folder (..), Listing (..), Store (..), Writer (..))
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
@@ -133,7 +134,7 @@ spec = describe "まとめる" do
         (r, disk) <- onDisk emptyDisk founded
         (_, later) <- onDisk disk \store -> opening store >>= packing
         filesOf later `shouldBe` filesOf disk
-        Set.size (position r) `shouldBe` 1
+        Set.size (heads r) `shouldBe` 1
 
     it "FR-EYR-043 途中で止まって二か所にあるコミットは、次に開いたときに一つになる" do
         (r, disk) <- onDisk emptyDisk \store -> founded store >>= deposits 2

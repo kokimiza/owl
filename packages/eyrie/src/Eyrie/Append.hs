@@ -40,8 +40,8 @@ import Eyrie.Store
 import Eyrie.Judge qualified as Judge
 
 
-type Written permission event state violation =
-    Either (AppendFailure permission violation) (Done (Record permission event state violation))
+type Written s permission event state violation =
+    Either (AppendFailure permission violation) (Done (Record s permission event state violation))
 
 
 {- | 採用された先端の一つに、一つのコミットを加える。
@@ -51,16 +51,16 @@ type Written permission event state violation =
 -}
 append
     :: (Eq violation, Ord permission)
-    => Record permission event state violation
-    -> CommitId
+    => Record s permission event state violation
+    -> CommitRef s
     -> Principal
     -> Signer
     -> Draft
-    -> IO (Written permission event state violation)
+    -> IO (Written s permission event state violation)
 append r parent who signer draft = runExceptT do
     sound r
     unless (Set.member parent (position r)) (throwE NotAHead)
-    saying r parent who draft >>= \body -> adding r (SignedBy signer) body (alone r)
+    saying r (refersTo parent) who draft >>= \body -> adding r (SignedBy signer) body (alone r)
 
 
 {- | 除外されたコミットの上に書き、それと祖先を受け入れる（裏書き、FR-EYR-116）。間違って裏書きしないよう、'append' とは
@@ -68,18 +68,18 @@ append r parent who signer draft = runExceptT do
 -}
 endorse
     :: (Eq violation, Ord permission)
-    => Record permission event state violation
-    -> CommitId
+    => Record s permission event state violation
+    -> CommitRef s
     -> Principal
     -> Signer
     -> Draft
-    -> IO (Written permission event state violation)
+    -> IO (Written s permission event state violation)
 endorse r parent who signer draft = runExceptT do
     sound r
-    case Judge.judgementOf (calculated r) parent of
+    case Judge.judgementOf (calculated r) (refersTo parent) of
         Just judgement | not (isAdopted judgement) -> pure ()
         _ -> throwE NotExcluded
-    body <- saying r parent who draft
+    body <- saying r (refersTo parent) who draft
     adding r (SignedBy signer) body \added inHand -> do
         fetching <- reading r inHand
         appraised <- reappraise (application r) fetching (kept r) (calculated r) [added]
@@ -94,9 +94,9 @@ endorse r parent who signer draft = runExceptT do
 -}
 mergeHeads
     :: (Eq violation, Ord permission)
-    => Record permission event state violation
+    => Record s permission event state violation
     -> Principal
-    -> IO (Written permission event state violation)
+    -> IO (Written s permission event state violation)
 mergeHeads r who = runExceptT do
     sound r
     parents <- joined r
@@ -104,8 +104,8 @@ mergeHeads r who = runExceptT do
 
 
 -- | 人が選んだ、競合の解き方。
-data Choice = Choice {
-    drops :: Set CommitId
+data Choice s = Choice {
+    drops :: Set (CommitRef s)
     , reason :: Document Plain
     , remark :: Document Plain
     -- ^ 付随情報
@@ -115,16 +115,16 @@ data Choice = Choice {
 -- | 合わない先端を、一部のコミットを外して合わせる（FR-EYR-053）。
 resolve
     :: (Eq violation, Ord permission)
-    => Record permission event state violation
+    => Record s permission event state violation
     -> Principal
     -> Signer
-    -> Choice
-    -> IO (Written permission event state violation)
+    -> Choice s
+    -> IO (Written s permission event state violation)
 resolve r who signer choice = runExceptT do
     sound r
     parents <- joined r
     (by, at) <- (,enrolledAt who) <$> referenceTo r (enrolledIn who)
-    dropped <- Map.fromList <$> traverse (referenceTo r) (Set.toList (drops choice))
+    dropped <- Map.fromList <$> traverse (referenceTo r . refersTo) (Set.toList (drops choice))
     adding
         r
         (SignedBy signer)
@@ -138,24 +138,24 @@ resolve r who signer choice = runExceptT do
         (alone r)
 
 
-sound :: Record permission event state violation -> Writing permission violation ()
+sound :: Record s permission event state violation -> Writing permission violation ()
 sound r = unless (null (troubles r)) (throwE Unsound)
 
 
 referenceTo
-    :: Record permission event state violation -> CommitId -> Writing permission violation Reference
+    :: Record s permission event state violation -> CommitId -> Writing permission violation Reference
 referenceTo r i = maybe (throwE (Unplaced UnknownAuthor)) (pure . (i,) . named) (Map.lookup i (kept r))
 
 
 -- | 採用された先端のすべて。二つ以上あるときだけ。
-joined :: Record permission event state violation -> Writing permission violation Several
+joined :: Record s permission event state violation -> Writing permission violation Several
 joined r = do
-    parents <- traverse (referenceTo r) (Set.toList (position r))
+    parents <- traverse (referenceTo r) (Set.toList (heads r))
     maybe (throwE NothingToJoin) pure (several (Map.fromList parents))
 
 
 saying
-    :: Record permission event state violation
+    :: Record s permission event state violation
     -> CommitId
     -> Principal
     -> Draft
@@ -174,7 +174,7 @@ saying r parent who draft = do
 -- | 一つだけ加えた後の採否。
 alone
     :: (Eq violation, Ord permission)
-    => Record permission event state violation
+    => Record s permission event state violation
     -> Judging permission event state violation
 alone r added inHand = do
     fetching <- reading r inHand
@@ -182,7 +182,7 @@ alone r added inHand = do
 
 
 reading
-    :: Record permission event state violation
+    :: Record s permission event state violation
     -> Map CommitId (Entry event)
     -> ExceptT Misread IO (Fetching event)
 reading r inHand = do
@@ -192,11 +192,11 @@ reading r inHand = do
 
 adding
     :: Ord permission
-    => Record permission event state violation
+    => Record s permission event state violation
     -> Signing
     -> (Name -> Body Plain)
     -> Judging permission event state violation
-    -> Writing permission violation (Done (Record permission event state violation))
+    -> Writing permission violation (Done (Record s permission event state violation))
 adding r signing body judge = do
     ready <-
         composed (Setting (application r) (custody r) (secret r) (enrolled r)) signing body judge

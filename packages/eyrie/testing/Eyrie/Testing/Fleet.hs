@@ -27,8 +27,10 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Eyrie
+import Eyrie.Establish (adoptRecord, createRecord)
 import Eyrie.History (idOf, lineageAt, size)
 import Eyrie.Judge (history)
+import Eyrie.Record (heads)
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Memory
 import Eyrie.Testing.Passbook
@@ -91,7 +93,7 @@ data Outcome = Outcome {
     deriving stock (Eq, Show)
 
 
-type Book = Record Permission Act Balances Problem
+type Book = Record () Permission Act Balances Problem
 
 
 data Device = Device {
@@ -178,7 +180,7 @@ sail c seed = do
             (who, _) <- readIORef (me (device d))
             storm <- readIORef joined
             when (storm >= 10 * notes c) (writeIORef agenda Map.empty)
-            when (Set.size (position r) > 1) do
+            when (Set.size (heads r) > 1) do
                 mergeHeads r who >>= \case
                     Right (Done r' _) -> modifyIORef' joined (+ 1) *> changes d r'
                     Left failure | expectable failure -> pure ()
@@ -350,14 +352,14 @@ sail c seed = do
     gone <- readIORef outsiders
     books <- traverse (readIORef . book . device) (filter (`Set.notMember` gone) everyone)
     let
-        answers r = (position r, judgements (calculated r), reading (calculated r))
+        answers r = (heads r, judgements (calculated r), reading (calculated r))
         ones = Set.unions (map mergesIn books)
     Outcome
         <$> readIORef count
         <*> pure (Set.size ones)
         <*> pure (and (zipWith (\a b -> answers a == answers b) books (drop 1 books)))
         <*> pure (maximum (0 : map (Map.size . Map.filter (not . isAdopted) . judgements . calculated) books))
-        <*> pure (maximum (0 : map (Set.size . position) books))
+        <*> pure (maximum (0 : map (Set.size . heads) books))
         <*> ((-) <$> readIORef lastChange <*> readIORef lastWrite)
         <*> readIORef parcels
         <*> readIORef troubled

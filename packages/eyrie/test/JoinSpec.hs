@@ -8,6 +8,7 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Eyrie
+import Eyrie.Record (CommitRef (..), heads)
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -27,9 +28,9 @@ spec = describe "分かれた先端を合わせる" do
         (one, oneDisk) <- onDisk third \store -> opening store >>= \r -> mergeHeads r (theFounder r) >>= outcome
         (two, twoDisk) <- onDisk there \store -> do
             r <- recordNow <$> (opening store >>= (`taking` toThere))
-            Set.size (position r) `shouldBe` 3
+            Set.size (heads r) `shouldBe` 3
             mergeHeads r (theDeputy r) >>= outcome
-        Set.size (position one) `shouldBe` 1
+        Set.size (heads one) `shouldBe` 1
         answers one `shouldBe` answers two
         balanceOf one `shouldBe` Just 121
         -- 互いの統合を受け取っても、増えない
@@ -62,9 +63,9 @@ spec = describe "分かれた先端を合わせる" do
         (solved, hereAfter) <- onDisk here \store -> do
             r <- opening store
             let
-                dropped = take 1 (Set.toList (position r))
+                dropped = take 1 (Set.toList (heads r))
             r' <- resolve r (theFounder r) (signerFor "founder") (dropping dropped) >>= outcome
-            Set.size (position r') `shouldBe` 1
+            Set.size (heads r') `shouldBe` 1
             setAside (calculated r') `shouldBe` Set.fromList dropped
             Map.keysSet (judgements (calculated r))
                 `shouldSatisfy` (`Set.isSubsetOf` Map.keysSet (judgements (calculated r')))
@@ -82,14 +83,14 @@ spec = describe "分かれた先端を合わせる" do
         let
             choosing pick store = do
                 r <- opening store
-                resolve r (theFounder r) (signerFor "founder") (dropping (pick (Set.toList (position r))))
+                resolve r (theFounder r) (signerFor "founder") (dropping (pick (Set.toList (heads r))))
                     >>= outcome
         (_, one) <- onDisk here (choosing (take 1))
         (_, two) <- onDisk there (choosing (drop 1))
         sent <- everythingIn two
         _ <- onDisk one \store -> do
             r <- recordNow <$> (opening store >>= (`taking` sent))
-            Set.size (position r) `shouldBe` 2
+            Set.size (heads r) `shouldBe` 2
             clashIn r `shouldBe` True
             fmap (const ()) <$> mergeHeads r (theFounder r)
                 >>= (`shouldSatisfy` either (const True) (const False))
@@ -102,10 +103,15 @@ spec = describe "分かれた先端を合わせる" do
             saysAs "founder" (theFounder r) two excluded (banking (Deposit 0 0 1) :| [])
                 >>= (`refused'` NotAHead)
             backed <-
-                endorse two excluded (theFounder r) (signerFor "founder") (draftOf (banking (Deposit 0 0 1) :| []))
+                endorse
+                    two
+                    (CommitRef excluded)
+                    (theFounder r)
+                    (signerFor "founder")
+                    (draftOf (banking (Deposit 0 0 1) :| []))
                     >>= outcome
             fmap isAdopted (judgementOf (calculated backed) excluded) `shouldBe` Just True
-            Set.size (position backed) `shouldBe` 2
+            Set.size (heads backed) `shouldBe` 2
             answers <$> opening store >>= (`shouldBe` answers backed)
             whole <- mergeHeads backed (theFounder r) >>= outcome
             balanceOf whole `shouldBe` Just 131
@@ -115,7 +121,12 @@ spec = describe "分かれた先端を合わせる" do
         (_, disk) <- onDisk emptyDisk founded
         (_, later) <- onDisk disk \store -> do
             r <- opening store
-            endorse r (rootOf r) (theFounder r) (signerFor "founder") (draftOf (banking (Deposit 0 0 1) :| []))
+            endorse
+                r
+                (CommitRef (rootOf r))
+                (theFounder r)
+                (signerFor "founder")
+                (draftOf (banking (Deposit 0 0 1) :| []))
                 >>= (`refused'` NotExcluded)
         filesOf later `shouldBe` filesOf disk
 
@@ -123,9 +134,15 @@ spec = describe "分かれた先端を合わせる" do
         (r, disk, excluded) <- withExcluded unheard
         (_, later) <- onDisk disk \store -> do
             two <- opening store
-            endorse two excluded (theFounder r) (signerFor "founder") (draftOf (banking (Deposit 0 0 1) :| [])) >>= \case
-                Left (Unread (Unknown "tomorrow" _)) -> pure ()
-                other -> expectationFailure (show (fmap (const ()) other))
+            endorse
+                two
+                (CommitRef excluded)
+                (theFounder r)
+                (signerFor "founder")
+                (draftOf (banking (Deposit 0 0 1) :| []))
+                >>= \case
+                    Left (Unread (Unknown "tomorrow" _)) -> pure ()
+                    other -> expectationFailure (show (fmap (const ()) other))
         filesOf later `shouldBe` filesOf disk
     where
         foldingIn store n = opening store >>= (`says` (banking (Deposit 0 0 n) :| [])) >>= outcome
@@ -136,7 +153,7 @@ spec = describe "分かれた先端を合わせる" do
         clashIn r = case reading (calculated r) of
             Agreed _ _ -> False
             Conflicted _ -> True
-        dropping cs = Choice (Set.fromList cs) (Written "二重に払っていた") Null
+        dropping cs = Choice (Set.fromList (map CommitRef cs)) (Written "二重に払っていた") Null
 
         -- 二台が並行して書いた後の、両方を持つ二つのディスク
         parted mine theirs = do

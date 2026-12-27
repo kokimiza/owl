@@ -29,8 +29,8 @@ import Eyrie.Judge qualified as Judge
 
 
 -- | 'after' は加えた後の記録で、新しいコミットの置き場所は、まだ決まっていない。
-data Weighed permission event state violation = Weighed {
-    after :: Record permission event state violation
+data Weighed s permission event state violation = Weighed {
+    after :: Record s permission event state violation
     , passed :: [CommitId]
     -- ^ 履歴に入れるもの。親が先
     , shifts :: Map CommitId (Judge.Change permission violation)
@@ -55,9 +55,9 @@ data TurnedAway
 -- | 渡すのは、まだ持っていないものだけ。
 weigh
     :: (Eq violation, Ord permission)
-    => Record permission event state violation
+    => Record s permission event state violation
     -> Map CommitId (Commit Unverified)
-    -> ExceptT Misread IO (Weighed permission event state violation)
+    -> ExceptT Misread IO (Weighed s permission event state violation)
 weigh r new = do
     shelf <- lift (shelfOf r)
     weighed

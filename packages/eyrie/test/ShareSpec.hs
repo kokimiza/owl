@@ -12,7 +12,9 @@ import Data.Set qualified as Set
 
 import Exchanging
 import Eyrie
+import Eyrie.Establish (createRecord)
 import Eyrie.Format.Message (Parcel (..), readParcel, renderParcel)
+import Eyrie.Record (heads)
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -29,7 +31,7 @@ spec = describe "端末の間で渡す" do
             a <- fst <$> onDisk one' opening
             b <- fst <$> onDisk two' opening
             answers a `shouldBe` answers b
-            Set.size (position a) `shouldBe` 2
+            Set.size (heads a) `shouldBe` 2
             hello <- greeting theFounder one'
             sent <- replies hello two'
             sum (map (length . commitsOf) sent) `shouldBe` 0
@@ -118,7 +120,7 @@ spec = describe "端末の間で渡す" do
                 (fromOne, _) <- onDisk one (\store -> openingWith every store >>= outcome >>= everything)
                 _ <- onDisk two \store -> do
                     r <- recordNow <$> (openingWith every store >>= outcome >>= (`taking` fromOne))
-                    Set.size (position r) `shouldBe` 2
+                    Set.size (heads r) `shouldBe` 2
                     hello <- greet r (theFounder r) >>= either (fail . show) (pure . toSend)
                     sealedBy hello `shouldBe` (sampleRecordKey 1 >>= nameOfKey bookName)
                 pure ()
@@ -295,14 +297,14 @@ spec = describe "端末の間で渡す" do
             twos <- branch 2
             (_, later) <- onDisk base \store -> do
                 r <- opening store
-                hear r (theDeputy r) (position r) (ones <> twos)
+                hear r (theDeputy r) (heads r) (ones <> twos)
                     >>= (`shouldBe` Right [Contradicts (theFounder r) 1, Contradicts (theFounder r) 2])
-                hear r (theDeputy r) (position r) (ones <> twos)
+                hear r (theDeputy r) (heads r) (ones <> twos)
                     >>= (`shouldBe` Right [Contradicts (theFounder r) 2])
             length (filesIn "book/witnesses/" later) `shouldBe` 3
             (_, more) <- onDisk base \store -> do
                 r <- opening store
-                hear r (theDeputy r) (position r) (take 1 ones <> take 1 twos <> drop 1 ones <> drop 1 twos)
+                hear r (theDeputy r) (heads r) (take 1 ones <> take 1 twos <> drop 1 ones <> drop 1 twos)
                     >>= (`shouldBe` Right [Contradicts (theFounder r) 1, Contradicts (theFounder r) 2])
             length (filesIn "book/witnesses/" more) `shouldBe` 3
 
@@ -313,7 +315,7 @@ spec = describe "端末の間で渡す" do
                 deposits 1 r >>= attesting >>= \_ -> pure old
             _ <- onDisk disk \store -> do
                 r <- opening store
-                hear r (theDeputy r) (position r) [oldOne] >>= (`shouldBe` Right [Outdated (theFounder r) 1])
+                hear r (theDeputy r) (heads r) [oldOne] >>= (`shouldBe` Right [Outdated (theFounder r) 1])
             pure ()
     where
         successor = EnrolForOneUse (Set.fromList [Write, Manage])

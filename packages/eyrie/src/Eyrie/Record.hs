@@ -17,6 +17,9 @@ module Eyrie.Record
     , worked
     , finished
     , position
+    , heads
+    , CommitRef (..)
+    , locate
     , verdictsOf
     , troubles
     , declared
@@ -60,7 +63,10 @@ import Eyrie.Store
 import Eyrie.Judge qualified as Judge
 
 
-data Record permission event state violation = Record {
+{- | 開いた記録。@s@ は、開くたびに違う型になる目印で、別の記録の 'CommitRef' を渡せないようにする（FR-EYR-094）。
+追記や取り込みで得た新しい値には、同じ目印が付く。
+-}
+data Record s permission event state violation = Record {
     application :: !(Application permission event state violation)
     , custody :: !Custody
     , store :: !Store
@@ -235,7 +241,7 @@ worked progress = case reading (Judge.evaluation progress) of
 {- | 記録の値を、利用側の関数がもう呼ばれない所まで計算しておく。開いた後や取り込んだ後に、値を見ただけで例外が現れない
 ようにする。イベントと状態の中まで済むかは、利用側の型による
 -}
-finished :: Record permission event state violation -> Record permission event state violation
+finished :: Record s permission event state violation -> Record s permission event state violation
 finished r =
     foldr seq () (kept r)
         `seq` foldr (seq . snd) () (unread r)
@@ -246,16 +252,40 @@ finished r =
 
 
 -- | 採用された先端。追記の親になる。
-position :: Record permission event state violation -> Set CommitId
-position = adoptedHeads . calculated
+position :: Record s permission event state violation -> Set (CommitRef s)
+position = Set.map CommitRef . heads
+
+
+heads :: Record s permission event state violation -> Set CommitId
+heads = adoptedHeads . calculated
+
+
+{- | この記録にあるコミット。'position' か 'locate' からだけ得られる。
+
+識別子そのものは、どの記録のものかを型に持たない。イベントの中や、ほかの端末から受け取ったものは、'locate' で確かめてから使う。
+-}
+newtype CommitRef s = CommitRef {refersTo :: CommitId}
+    deriving stock (Eq, Ord, Show)
+
+
+-- 目印を 'Data.Coerce.coerce' で付け替えられないようにする
+type role CommitRef nominal
+
+
+type role Record nominal nominal nominal nominal nominal
+
+
+-- | この記録の履歴にあれば、参照にする。除外されたものも含む。
+locate :: Record s permission event state violation -> CommitId -> Maybe (CommitRef s)
+locate r i = CommitRef i <$ Map.lookup i (kept r)
 
 
 verdictsOf
-    :: Record permission event state violation -> Map CommitId (Judgement permission violation)
+    :: Record s permission event state violation -> Map CommitId (Judgement permission violation)
 verdictsOf = judgements . calculated
 
 
-troubles :: Record permission event state violation -> [Trouble]
+troubles :: Record s permission event state violation -> [Trouble]
 troubles r =
     unusable r
         <> [ maybe (Orphaned i missing) (NotUnderstood i) (strange k)
@@ -269,7 +299,7 @@ troubles r =
 
 
 -- | 採否を決められないものも含む、履歴のすべて。
-everyKept :: Record permission event state violation -> Map CommitId Kept
+everyKept :: Record s permission event state violation -> Map CommitId Kept
 everyKept r = Map.union (kept r) (Map.fromList [(identity f, k) | (f, k) <- unread r])
 
 
@@ -287,14 +317,14 @@ erasedNumbers refs =
 
 
 -- | 宣言があるのに、まだファイルに残っている値。
-owed :: Record permission event state violation -> Map CommitId IntSet
+owed :: Record s permission event state violation -> Map CommitId IntSet
 owed r = Map.filter (not . IntSet.null) (Map.intersectionWith still (kept r) (erasedNumbers (erasures r)))
     where
         still k numbers = IntSet.intersection numbers (IntSet.unions (Map.elems (copies k)))
 
 
 -- | 宣言がないのに、中身のない値。抹消とは呼ばない（設計書 2.6）。
-notArrived :: Record permission event state violation -> Set ValueRef
+notArrived :: Record s permission event state violation -> Set ValueRef
 notArrived r =
     Set.difference
         ( Set.fromList

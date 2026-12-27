@@ -12,6 +12,8 @@ import Data.Set qualified as Set
 import Eyrie
 import Eyrie.Format.Body
 import Eyrie.Format.Commit hiding (Commit)
+import Eyrie.Open (openRecord)
+import Eyrie.Record (heads)
 import Eyrie.Store (Store (..))
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
@@ -32,7 +34,7 @@ spec = describe "取り込み" do
             sent <- sentTo two oneDisk
             got <- taking two sent
             Set.size (added got) `shouldBe` 3
-            Set.size (position (recordNow got)) `shouldBe` 2
+            Set.size (heads (recordNow got)) `shouldBe` 2
             again <- taking (recordNow got) sent
             added again `shouldBe` Set.empty
             answers (recordNow again) `shouldBe` answers (recordNow got)
@@ -100,8 +102,8 @@ spec = describe "取り込み" do
             Set.size (added got) `shouldBe` 1
             turnedAway got `shouldBe` []
             [() | BeyondBoundary _ <- Map.elems (judgements (calculated (recordNow got)))] `shouldBe` [()]
-            (position (recordNow got), reading (calculated (recordNow got)))
-                `shouldBe` (position two, reading (calculated two))
+            (heads (recordNow got), reading (calculated (recordNow got)))
+                `shouldBe` (heads two, reading (calculated two))
         pure ()
 
     it "FR-EYR-055 失効が後から届くと、前からあったものの採否が変わったと知らせる" do
@@ -112,7 +114,7 @@ spec = describe "取り込み" do
             mine <- saysAs "deputy" (theDeputy r) r (rootOf r) (banking (Deposit 0 0 50) :| []) >>= outcome
             sent <- sentTo mine chiefDisk
             got <- taking mine sent
-            Map.keysSet (changed got) `shouldBe` position mine
+            Map.keysSet (changed got) `shouldBe` heads mine
             [() | BeyondBoundary _ <- became <$> toList (changed got)] `shouldBe` [()]
         pure ()
 
@@ -121,7 +123,7 @@ spec = describe "取り込み" do
         ((), later) <- onDisk base \store -> do
             r <- opening store >>= deposits 1
             got <- taking r envelopes
-            Set.size (position (recordNow got)) `shouldBe` 2
+            Set.size (heads (recordNow got)) `shouldBe` 2
         [() | c <- stored later, MergeBody _ <- [bodyContent (bodyOf c)]] `shouldBe` []
 
     it "EI-7 抹消の宣言がある値は、届いても置かない" do
@@ -167,7 +169,7 @@ spec = describe "取り込み" do
                 path =
                     if packed
                         then foldr const "" (filesIn "book/packs/" whole)
-                        else pathOf (nameFor whole (foldr const (rootOf r) (position r)))
+                        else pathOf (nameFor whole (foldr const (rootOf r) (heads r)))
                 broken = damageFile path spoil whole
             ((), _) <- onDisk broken \store -> do
                 two <- openingWith custodian store >>= either (fail . show) (pure . result)
@@ -184,14 +186,14 @@ spec = describe "取り込み" do
         let
             sameName =
                 (following base (rootOf r) (rootOf r) 0 (banking (Deposit 0 0 7))) {
-                    bodyName = nameFor base (foldr const (rootOf r) (position r))
+                    bodyName = nameFor base (foldr const (rootOf r) (heads r))
                     }
         (twin, bytes) <- sealing "founder" sameName
         ((), _) <- onDisk base \store -> do
             two <- opening store
             got <- taking two [bytes]
             added got `shouldBe` Set.singleton twin
-            toList (equivocal (recordNow got)) `shouldBe` [Set.insert twin (position r)]
+            toList (equivocal (recordNow got)) `shouldBe` [Set.insert twin (heads r)]
             later <- opening store
             equivocal later `shouldBe` equivocal (recordNow got)
             answers later `shouldBe` answers (recordNow got)

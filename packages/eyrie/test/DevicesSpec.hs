@@ -18,6 +18,7 @@ import Data.Text qualified as T
 
 import Eyrie
 import Eyrie.Digest
+import Eyrie.Record (heads)
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -115,7 +116,7 @@ mixing mine yours = do
                     Map.traverseWithKey (\ref _ -> readValue r ref) (Map.withoutKeys (jotted end) gone)
             fmap Right (Present <$> Map.withoutKeys (jotted end) gone) `shouldBe` read'
             pure
-                ( cover 40 (Set.size (position one) > 1) "分岐がある"
+                ( cover 40 (Set.size (heads one) > 1) "分岐がある"
                     . cover 1 (isConflicted one) "競合がある"
                     . cover 10 (not (Set.null gone)) "抹消がある"
                     . cover 6 (any isBeyond (judgements (calculated one))) "境界の外の記録がある"
@@ -232,7 +233,7 @@ saying :: Int -> World -> Int -> Said -> Store -> IO (Map ValueRef Plain)
 saying at w n said' store = do
     r <- openingAs (ours w) store
     let
-        choices = Set.toList (position r)
+        choices = Set.toList (heads r)
         parent = foldr const (rootOf r) (drop (n `mod` max 1 (length choices)) choices)
         remembered = Map.keys (jotted w)
         one = case said' of
@@ -256,6 +257,6 @@ saying at w n said' store = do
         Right done -> do
             let
                 r' = result done
-                new = Set.toList (Set.difference (position r') (position r))
+                new = Set.toList (Set.difference (heads r') (heads r))
             agreed (ours w) r' store
             pure (Map.fromList [(ValueRef h 0, text) | h <- new, Typed "note" _ (Redactable text) <- [one]])

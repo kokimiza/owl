@@ -29,17 +29,20 @@ import Eyrie.Judge qualified as Judge
 {- | 'upTo' のものとその祖先から、'notIn' のものとその祖先を除いたうち、足跡が 'picking' に当てはまるもの。当てはまらない
 ものの本文は、読まない。
 -}
-data Range permission = Range {
-    upTo :: Set CommitId
-    , notIn :: Set CommitId
+data Range s permission = Range {
+    upTo :: Set (CommitRef s)
+    , notIn :: Set (CommitRef s)
     , picking :: Footprint permission -> Bool
     }
 
 
 -- | 除外されたものも含む、すべて。
-wholeRange :: Record permission event state violation -> Range permission
+wholeRange :: Record s permission event state violation -> Range s permission
 wholeRange r =
-    Range (Set.fromList [i | n <- IntSet.toList (tips h), Just i <- [idOf h n]]) Set.empty (const True)
+    Range
+        (Set.fromList [CommitRef i | n <- IntSet.toList (tips h), Just i <- [idOf h n]])
+        Set.empty
+        (const True)
     where
         h = Judge.history (calculated r)
 
@@ -56,8 +59,8 @@ data Judged permission event violation = Judged {
 計算する。
 -}
 foldCommits
-    :: Record permission event state violation
-    -> Range permission
+    :: Record s permission event state violation
+    -> Range s permission
     -> (a -> Judged permission event violation -> a)
     -> a
     -> IO (Either Misread a)
@@ -76,7 +79,7 @@ foldCommits r range f start' = runExceptT do
     where
         h = Judge.history (calculated r)
         judged n = idOf h n >>= Judge.judgementOf (calculated r)
-        number i = maybe (throwE (Gone i)) pure (numberOf h i)
+        number (CommitRef i) = maybe (throwE (Gone i)) pure (numberOf h i)
         hasEntry = \case
             Merge _ -> False
             _ -> True
