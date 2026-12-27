@@ -1845,6 +1845,7 @@ test-suite owl-test
         Domain.Book.RevocationSpec
         Domain.Book.WithdrawalSpec
         Domain.Book.TransactionServiceSpec
+        Domain.Book.UnassignedLineSpec
         Domain.Book.TransactionSpec
         Domain.ClosingSpec
         Domain.Reporting.ContributionsSpec

@@ -7,6 +7,7 @@ module Domain.Ledger.PostingService
     ( PostingContext (..)
     , validatePosting
     , validatePostingLines
+    , findUnassignedLines
     , validateNoActiveClearings
     , validateNoActiveAdjustments
     , validateNoScheduledReversal
@@ -176,10 +177,7 @@ validatePostingLines ctx entry =
             , Just c <- [lineCounterparty l]
             , Just problem <- [findCounterpartyProblem c (counterparties ctx)]
             ]
-        reproduces = case origin entry of
-            ReversalOf _ _ -> True
-            ScheduledReversalOf _ -> True
-            _ -> False
+        reproduces = reproducesOriginal entry
         -- MG2・MG3・MG7：必須の軸の欠落、使わない軸への割当、会計日に使えない値。
         -- 取消・取崩しは元の明細を再現するので、後から止めた値・必須化を遡及しない。
         tagViolation l
@@ -195,12 +193,7 @@ validatePostingLines ctx entry =
                             (Map.keys . axisRequirements)
                             (findAccount (lineAccount l) chartState)
                 requirementViolation =
-                    [ RequiredAxisMissing (lineNo l) axis
-                    | axis <- dedup axes
-                    , Just account <- [findAccount (lineAccount l) chartState]
-                    , requirementFor axis account == AxisRequired
-                    , not (hasAxisValue axis tags)
-                    ]
+                    missingAxes chartState l
                         <> [ AxisNotUsedOnLine (lineNo l) axis
                            | axis <- dedup axes
                            , Just account <- [findAccount (lineAccount l) chartState]
@@ -224,13 +217,45 @@ validatePostingLines ctx entry =
             Just s -> case findSubaccount (lineAccount l) s chartState of
                 Nothing -> [SubaccountAccountMismatch (lineNo l) s (lineAccount l)]
                 Just sub -> [InactiveSubaccountOnLine (lineNo l) s | not reproduces, subaccountStatus sub /= Active]
-            Nothing ->
-                [ RequiredSubaccountMissing (lineNo l) (lineAccount l)
-                | not reproduces
-                , fmap subaccountRequirement (findAccount (lineAccount l) chartState) == Just Required
-                ]
+            Nothing -> [missing | not reproduces, missing <- missingSubaccount chartState l]
         accountViolation l = case derivePostability (lineAccount l) chartState of
             Postable -> []
             UnknownAccount -> [UnknownAccountOnLine (lineNo l) (lineAccount l)]
             IsAggregate -> [AggregateAccountOnLine (lineNo l) (lineAccount l)]
             IsInactive -> [InactiveAccountOnLine (lineNo l) (lineAccount l)]
+
+
+-- | 元の仕訳の明細をそのまま写す仕訳か。後から変えた科目の設定を、写した明細に求めない。
+reproducesOriginal :: JournalEntry -> Bool
+reproducesOriginal entry = case origin entry of
+    ReversalOf _ _ -> True
+    ScheduledReversalOf _ -> True
+    _ -> False
+
+
+{- | 今の科目の設定なら求める補助科目・分析軸の、指定のない明細（J13、MG2）。必須化は過去の明細にさかのぼらない
+ので誤りではない。ほかの仕訳を写した仕訳は、写した元の方で示す。
+-}
+findUnassignedLines :: ChartState -> JournalEntry -> [JournalLine]
+findUnassignedLines chartState entry
+    | reproducesOriginal entry = []
+    | otherwise =
+        filter (not . null . (missingSubaccount chartState <> missingAxes chartState)) (journalLines entry)
+
+
+missingSubaccount :: ChartState -> JournalLine -> [JournalError]
+missingSubaccount chartState l =
+    [ RequiredSubaccountMissing (lineNo l) (lineAccount l)
+    | null (lineSubaccount l)
+    , fmap subaccountRequirement (findAccount (lineAccount l) chartState) == Just Required
+    ]
+
+
+missingAxes :: ChartState -> JournalLine -> [JournalError]
+missingAxes chartState l =
+    [ RequiredAxisMissing (lineNo l) axis
+    | Just account <- [findAccount (lineAccount l) chartState]
+    , axis <- Map.keys (axisRequirements account)
+    , requirementFor axis account == AxisRequired
+    , not (hasAxisValue axis (lineTags l))
+    ]

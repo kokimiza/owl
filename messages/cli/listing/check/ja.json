@@ -86,6 +86,9 @@
   "cellCheckMst03": {
     "text": "補助科目コードの重複がないこと"
   },
+  "cellCheckMst04": {
+    "text": "必須にした補助科目・分析軸の指定がない明細"
+  },
   "cellCheckEvd01": {
     "text": "原本のハッシュの一致"
   },

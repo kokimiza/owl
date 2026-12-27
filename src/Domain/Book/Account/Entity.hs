@@ -13,6 +13,7 @@ module Domain.Book.Account.Entity
     , SubaccountRequirement (..)
     , deriveNormalSide
     , requirementFor
+    , requiresAssignment
     , deriveNormalBalance
     , isActive
     , hasActiveSubaccount
@@ -108,6 +109,12 @@ deriveNormalSide a
 -- | その軸の割当の要否（MG2）。設定がなければ任意。
 requirementFor :: Axis -> Account -> AxisRequirement
 requirementFor axis account = Map.findWithDefault AxisOptional axis (axisRequirements account)
+
+
+-- | 明細に補助科目か分析軸の指定を求める科目か（A9、MG2）。
+requiresAssignment :: Account -> Bool
+requiresAssignment account =
+    subaccountRequirement account == Required || AxisRequired `elem` axisRequirements account
 
 
 -- | 借方・貸方の合計から、通常残高側を正とした残高を求める。

@@ -86,6 +86,9 @@
   "cellCheckMst03": {
     "text": "Subaccount codes are unique"
   },
+  "cellCheckMst04": {
+    "text": "Lines without a subaccount or tag that is now required"
+  },
   "cellCheckEvd01": {
     "text": "Originals are intact"
   },

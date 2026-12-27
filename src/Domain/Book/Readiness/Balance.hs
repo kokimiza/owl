@@ -5,6 +5,7 @@ module Domain.Book.Readiness.Balance
     , officeCheck
     , masterReferenceCheck
     , subaccountCodeCheck
+    , missingAssignmentCheck
     )
 where
 
@@ -148,3 +149,24 @@ subaccountCodeCheck state =
                 )
         , length ids > 1
         ]
+
+
+{- | 補助科目・分析軸を必須にした科目に残る、指定のない明細（CHK-MST-04、J13・MG2）。必須化は過去の転記に
+さかのぼらず、並行した転記とも統合するので誤りではない。後から訂正できるよう、参考として示す。
+-}
+missingAssignmentCheck :: DateRange -> ReadinessState -> CheckResult
+missingAssignmentCheck range state
+    | any Account.requiresAssignment (Account.findAllAccounts chart) =
+        mkCheckResult
+            "CHK-MST-04"
+            Info
+            [ Finding
+                [ RefLine (LineId (Journal.entryId entry) (Journal.lineNo line))
+                , RefAccount (Journal.lineAccount line)
+                ]
+            | entry <- inScopeEntries range Journal.findActiveEntries state
+            , line <- Journal.findUnassignedLines chart entry
+            ]
+    | otherwise = notApplicable "CHK-MST-04"
+    where
+        chart = readinessChart state

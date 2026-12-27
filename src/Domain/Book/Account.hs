@@ -27,6 +27,7 @@ module Domain.Book.Account
     , subaccountRequirement
     , axisRequirements
     , requirementFor
+    , requiresAssignment
     , SubaccountId
     , Subaccount
     , subaccountId
