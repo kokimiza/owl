@@ -45,6 +45,8 @@ import Crypto.KDF.HKDF qualified as HKDF
 import Crypto.PubKey.ECC.P256 qualified as P256
 import Data.ByteString qualified as BS
 
+import Hasskey.Exclusive (exclusively)
+
 
 -- | Handshake and message-cipher failures. All of them end the session.
 data NoiseError
@@ -109,10 +111,10 @@ initiateHandshake identity psk ephemeral
         let
             initial = protocolName <> BS.replicate (32 - BS.length protocolName) 0
             h0 = mixHash initial (BS.singleton 1)
-            h1 = mixHash h0 (uncompressedPoint (P256.toPoint identity))
+            h1 = mixHash h0 (uncompressedPoint (exclusively (P256.toPoint identity)))
             -- The PSK key is replaced by MixKey(e) before any encryption.
             (ck1, h2, _) = mixKeyAndHash initial h1 psk
-            ephemeralPoint = uncompressedPoint (P256.toPoint ephemeral)
+            ephemeralPoint = uncompressedPoint (exclusively (P256.toPoint ephemeral))
             h3 = mixHash h2 ephemeralPoint
             (ck2, k2) = mixKey ck1 ephemeralPoint
         ciphertext <- seal k2 (handshakeNonce 0) h3 BS.empty
@@ -149,8 +151,8 @@ completeHandshake
             let
                 h1 = mixHash initiatorHash peerBytes
                 (ck1, _) = mixKey initiatorChainingKey peerBytes
-                (ck2, _) = mixKey ck1 (P256.pointDh initiatorEphemeral peer)
-                (ck3, k3) = mixKey ck2 (P256.pointDh initiatorIdentity peer)
+                (ck2, _) = mixKey ck1 (exclusively (P256.pointDh initiatorEphemeral peer))
+                (ck3, k3) = mixKey ck2 (exclusively (P256.pointDh initiatorIdentity peer))
             plaintext <-
                 maybe (Left HandshakeAuthenticationFailed) Right
                     =<< open k3 (handshakeNonce 0) h1 ciphertext
@@ -224,19 +226,19 @@ nextSequence sequenceNumber
 
 -- | X9.62 uncompressed encoding: 0x04 || X || Y.
 uncompressedPoint :: P256.Point -> ByteString
-uncompressedPoint point = BS.cons 4 (P256.pointToBinary point)
+uncompressedPoint point = BS.cons 4 (exclusively (P256.pointToBinary point))
 
 
 parsePoint :: ByteString -> Either NoiseError P256.Point
 parsePoint bytes = case BS.uncons bytes of
-    Just (4, coordinates) -> case P256.pointFromBinary coordinates of
-        CryptoPassed point -> Right point
+    Just (4, coordinates) -> exclusively $ case P256.pointFromBinary coordinates of
+        CryptoPassed point -> Right $! point
         CryptoFailed _ -> Left InvalidPeerPoint
     _ -> Left InvalidPeerPoint
 
 
 mixHash :: ByteString -> ByteString -> ByteString
-mixHash h input = convert (hashWith SHA256 (h <> input))
+mixHash h input = exclusively (convert (hashWith SHA256 (h <> input)))
 
 
 mixKey :: ByteString -> ByteString -> (ByteString, ByteString)
@@ -259,7 +261,8 @@ hkdf2 chainingKey input = BS.splitAt 32 (hkdf chainingKey input 64)
 
 
 hkdf :: ByteString -> ByteString -> Int -> ByteString
-hkdf salt input = HKDF.expand (HKDF.extract salt input :: HKDF.PRK SHA256) BS.empty
+hkdf salt input size =
+    exclusively (HKDF.expand (HKDF.extract salt input :: HKDF.PRK SHA256) BS.empty size)
 
 
 -- | Handshake nonce (Chromium noise.cc): big-endian counter, then 8 zeros.
@@ -278,11 +281,13 @@ bigEndian32 value =
 
 
 seal :: ByteString -> ByteString -> ByteString -> ByteString -> Either NoiseError ByteString
-seal key nonce additional plaintext = do
-    aead <- aeadFor key nonce
-    let
-        (AuthTag tag, ciphertext) = aeadSimpleEncrypt aead additional plaintext 16
-    pure (ciphertext <> convert tag)
+seal key nonce additional plaintext = exclusively $ case aeadFor key nonce of
+    Left failure -> Left failure
+    Right aead ->
+        let
+            (AuthTag tag, ciphertext) = aeadSimpleEncrypt aead additional plaintext 16
+        in
+            Right $! ciphertext <> convert tag
 
 
 open
@@ -293,12 +298,16 @@ open
     -> Either NoiseError (Maybe ByteString)
 open key nonce additional sealed
     | BS.length sealed < 16 = Right Nothing
-    | otherwise = do
-        aead <- aeadFor key nonce
-        let
-            (ciphertext, tag) = BS.splitAt (BS.length sealed - 16) sealed
-        -- AuthTag's Eq is constant-time.
-        pure (aeadSimpleDecrypt aead additional ciphertext (AuthTag (convert tag)))
+    | otherwise = exclusively $ case aeadFor key nonce of
+        Left failure -> Left failure
+        Right aead ->
+            let
+                (ciphertext, tag) = BS.splitAt (BS.length sealed - 16) sealed
+            in
+                -- AuthTag's Eq is constant-time.
+                case aeadSimpleDecrypt aead additional ciphertext (AuthTag (convert tag)) of
+                    Just plaintext -> plaintext `seq` Right (Just plaintext)
+                    Nothing -> Right Nothing
 
 
 aeadFor :: ByteString -> ByteString -> Either NoiseError (AEAD AES256)

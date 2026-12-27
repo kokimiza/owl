@@ -36,6 +36,7 @@ import Control.Exception
     , SomeException
     , bracket
     , displayException
+    , evaluate
     , fromException
     , throwIO
     , try
@@ -64,6 +65,7 @@ import Network.Connection qualified as TLS
 import Network.WebSockets qualified as WS
 import Network.WebSockets.Stream qualified as Stream
 
+import Hasskey.Exclusive (exclusively)
 import Hasskey.PXP.BLE.Internal
     ( BLEAdvertisement (..)
     , KeyPurpose (..)
@@ -132,13 +134,12 @@ tunnelServerDomain encoded
     | otherwise =
         let
             digest =
-                convert
-                    ( hashWith
+                exclusively . convert $
+                    hashWith
                         SHA256
                         ( "caBLEv2 tunnel server domain"
                             <> BS.pack [fromIntegral encoded, fromIntegral (encoded `shiftR` 8), 0]
                         )
-                    )
                     :: ByteString
             value = BS.foldr' (\byte acc -> (acc `shiftL` 8) .|. fromIntegral byte) 0 (BS.take 8 digest) :: Word64
             tld = case value .&. 3 of
@@ -183,7 +184,7 @@ withTunnel session advertisement action =
         (Nothing, _) -> pure (Left (UnknownTunnelServerDomain (tunnelServerDomainId advertisement)))
         (_, Nothing) -> pure (Left InvalidIdentityKey)
         (Just domain, Just identity) -> do
-            ephemeral <- P256.scalarGenerate
+            ephemeral <- P256.scalarGenerate >>= evaluate
             case initiateHandshake identity psk ephemeral of
                 Left noiseError -> pure (Left (TunnelHandshakeFailed noiseError))
                 Right (initialMessage, initiator) -> do
@@ -204,8 +205,8 @@ withTunnel session advertisement action =
                                     Left failure -> pure (Left failure)
                                     Right tunnel -> Right <$> action tunnel
     where
-        identityScalar = case P256.scalarFromInteger (ECDSA.private_d (qrSessionPrivateKey session)) of
-            CryptoPassed scalar -> Just scalar
+        identityScalar = exclusively $ case P256.scalarFromInteger (ECDSA.private_d (qrSessionPrivateKey session)) of
+            CryptoPassed scalar -> Just $! scalar
             CryptoFailed _ -> Nothing
         secret = qrSessionSecret session
         psk = derivePXPKey PSKPurpose secret (advertisementPlaintext advertisement) 32

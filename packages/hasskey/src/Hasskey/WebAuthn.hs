@@ -53,6 +53,7 @@ import Hasskey.CTAP
     , flagUserVerified
     , parseAuthenticatorData
     )
+import Hasskey.Exclusive (exclusively)
 import Hasskey.Realm (RPId, rpIdText)
 
 
@@ -231,7 +232,7 @@ verifyAssertion stored expectedClientDataHash assertion = do
     let
         publicKey = ECDSA.PublicKey (getCurveByName SEC_p256r1) (es256KeyPoint (storedKey stored))
         signed = authDataBytes authData <> expectedClientDataHash
-    if ECDSA.verify SHA256 publicKey signature signed
+    if exclusively (ECDSA.verify SHA256 publicKey signature signed)
         then Right (VerifiedAssertion stored (authSignCount authData) (assertionUserId assertion))
         else Left SignatureInvalid
 
@@ -328,4 +329,4 @@ parseDERSignature bytes = do
 
 
 sha256 :: ByteString -> ByteString
-sha256 = convert . hashWith SHA256
+sha256 bytes = exclusively (convert (hashWith SHA256 bytes))

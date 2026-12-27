@@ -64,6 +64,7 @@ import Hasskey.PXP.QR
 import Hasskey.PXP.QR.Internal (QRSession (..), QRTransportPolicy (..))
 import Hasskey.PXP.QR.Terminal (QRRenderError (..), renderQRSession)
 import Test.CBORReference (CBORValue (..), decodeCBOR)
+import Test.SharedEvaluation (wrongAnswers)
 
 import Hasskey qualified as Hasskey
 import Hasskey.CTAP qualified as CTAP
@@ -86,6 +87,7 @@ main = do
     webAuthnTests
     evidenceTests
     securityTests
+    sharedEvaluationTests
 
 
 qrTests :: IO ()
@@ -1610,6 +1612,32 @@ expectedQRMap flow channels =
         , (CBORUInt 5, CBORText flow)
         , (CBORUInt 6, CBORArray (CBORUInt <$> channels))
         ]
+
+
+{- | crypton can return a wrong value when several cores evaluate one result, or
+when an interrupted evaluation is resumed (docs/crypton-shared-evaluation.md).
+-}
+sharedEvaluationTests :: IO ()
+sharedEvaluationTests = do
+    let
+        fresh vector n = BS.take (BS.length vector + min 0 n) vector
+        steady :: Eq a => String -> Int -> (Int -> a) -> IO ()
+        steady label rounds compute = do
+            wrong <- wrongAnswers rounds (compute 0) compute
+            run ("shared evaluation: " <> label <> ", wrong " <> show wrong <> " times") (wrong == 0)
+    steady "key derivation" 60000 $ \n ->
+        BLEInternal.derivePXPKey BLEInternal.PSKPurpose (fresh pskVector n) advertVector 32
+    steady "BLE advertisement" 60000 $
+        BLEInternal.decryptAdvertisementWithSecret (BS.pack [0 .. 15]) . fresh advertVector
+    steady "tunnel domain" 60000 $ \n -> Tunnel.tunnelServerDomain (fromIntegral (300 + min 0 n))
+    case (scalarOf 0x11, scalarOf 0x22) of
+        (Just identity, Just ephemeral) -> do
+            steady "Noise initial message" 10000 $ \n ->
+                fst <$> Noise.initiateHandshake identity (fresh pskVector n) ephemeral
+            steady "Noise handshake" 10000 $ \n -> do
+                (_, initiator) <- Noise.initiateHandshake identity (fresh pskVector n) ephemeral
+                snd <$> Noise.completeHandshake initiator responseVector
+        _ -> run "test setup: fixed P-256 scalars" False
 
 
 generatedPayloadIsValid :: T.Text -> BS.ByteString -> Bool

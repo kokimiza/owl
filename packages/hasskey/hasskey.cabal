@@ -1,6 +1,6 @@
 cabal-version: 3.8
 name:          hasskey
-version:       1.1.0.1
+version:       1.1.0.2
 synopsis:      Phone passkeys for native Haskell programs, without a browser or a domain
 description:
     Register and authenticate passkeys on a phone from a native program:
@@ -48,6 +48,7 @@ library
         Hasskey
     other-modules:
         Hasskey.CTAP
+        Hasskey.Exclusive
         Hasskey.PXP.BLE
         Hasskey.PXP.BLE.Internal
         Hasskey.PXP.BLE.Scanner
@@ -92,6 +93,7 @@ test-suite hasskey-test
     other-modules:
         Hasskey
         Hasskey.CTAP
+        Hasskey.Exclusive
         Hasskey.PXP.BLE
         Hasskey.PXP.BLE.Internal
         Hasskey.PXP.BLE.Scanner
@@ -103,6 +105,7 @@ test-suite hasskey-test
         Hasskey.Realm
         Hasskey.WebAuthn
         Test.CBORReference
+        Test.SharedEvaluation
     build-depends:
         QuickCheck >=2.19 && <2.20,
         binary >=0.8 && <0.9,

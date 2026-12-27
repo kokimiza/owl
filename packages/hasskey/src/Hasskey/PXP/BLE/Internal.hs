@@ -24,6 +24,8 @@ import Data.Word (Word16, Word8)
 import Crypto.KDF.HKDF qualified as HKDF
 import Data.ByteString qualified as BS
 
+import Hasskey.Exclusive (exclusively)
+
 
 {- | Decrypted fields from the first 20 bytes of PXP BLE service data, plus
 the bytes after them (PXP 1.0 WD §5.4.1 advertisement suffix, a CBOR map
@@ -62,8 +64,8 @@ data KeyPurpose
 
 -- | HKDF-SHA256 (RFC 5869) with the purpose as info. Empty salt means none.
 derivePXPKey :: KeyPurpose -> ByteString -> ByteString -> Int -> ByteString
-derivePXPKey purpose secret salt =
-    HKDF.expand (HKDF.extract salt secret :: HKDF.PRK SHA256) info
+derivePXPKey purpose secret salt size =
+    exclusively (HKDF.expand (HKDF.extract salt secret :: HKDF.PRK SHA256) info size)
     where
         info = BS.pack [purposeValue, 0, 0, 0]
         purposeValue = case purpose of
@@ -95,8 +97,8 @@ decryptAdvertisementWithSecret qrSecret serviceData
             expectedTag =
                 BS.take
                     4
-                    ( convert
-                        (hmacGetDigest (hmac macKey encryptedPayload :: HMAC SHA256))
+                    ( exclusively
+                        (convert (hmacGetDigest (hmac macKey encryptedPayload :: HMAC SHA256)))
                     )
         if constEq expectedTag receivedTag
             then decryptPayload aesKey encryptedPayload (BS.drop 20 serviceData)
@@ -109,11 +111,10 @@ decryptPayload
     -> ByteString
     -> Either BLEAdvertisementError BLEAdvertisement
 decryptPayload aesKey encryptedPayload suffix =
-    case cipherInit aesKey :: CryptoFailable AES256 of
-        CryptoFailed cryptoError -> Left (AESInitializationFailed cryptoError)
-        CryptoPassed cipher ->
+    case decrypted of
+        Left cryptoError -> Left (AESInitializationFailed cryptoError)
+        Right plaintext ->
             let
-                plaintext = ecbDecrypt cipher encryptedPayload :: ByteString
                 (flags, restAfterFlags) = BS.splitAt 1 plaintext
                 (nonce, restAfterNonce) = BS.splitAt 10 restAfterFlags
                 (advertRoutingId, encodedDomain) = BS.splitAt 3 restAfterNonce
@@ -131,6 +132,10 @@ decryptPayload aesKey encryptedPayload suffix =
                                 }
                     Just (flag, _) -> Left (ReservedFlagsNonzero flag)
                     Nothing -> Left (AdvertisementTooShort (BS.length plaintext))
+    where
+        decrypted = exclusively $ case cipherInit aesKey :: CryptoFailable AES256 of
+            CryptoFailed cryptoError -> Left cryptoError
+            CryptoPassed cipher -> Right $! ecbDecrypt cipher encryptedPayload
 
 
 decodeLittleEndian16 :: ByteString -> Either BLEAdvertisementError Word16
