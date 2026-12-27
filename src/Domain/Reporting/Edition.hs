@@ -25,7 +25,7 @@ import Domain.Shared.Reason (Reason)
 
 
 data IssueChannel = Publication | Submission | Delivery
-    deriving stock (Data, Eq, Generic, Show)
+    deriving stock (Data, Eq, Generic, Ord, Show)
 
 
 data Issuance = Issuance {
@@ -35,7 +35,7 @@ data Issuance = Issuance {
     , externalRef :: Maybe Text
     , issueNote :: Maybe Text
     }
-    deriving stock (Data, Eq, Generic, Show)
+    deriving stock (Data, Eq, Generic, Ord, Show)
 
 
 data ReportLineage

@@ -9,6 +9,7 @@ where
 import Data.Foldable (find)
 
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 
 import Domain.Reporting.Amendment
 import Domain.Reporting.Digest
@@ -51,7 +52,7 @@ amendReport context i edition state@(ReportState reports) = do
                             edition
                             (sealAmended (finalizedSeal target) edition figures)
                             Nothing
-                            []
+                            Set.empty
                         )
                     )
                 )

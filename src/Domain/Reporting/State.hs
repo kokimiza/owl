@@ -23,10 +23,12 @@ where
 
 import Data.Data (Data)
 import Data.Map.Strict (Map)
+import Data.Set (Set)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 
 import Domain.Reporting.Digest (ReportSeal)
 import Domain.Reporting.Edition
@@ -45,7 +47,7 @@ data FinalizedReport = FinalizedReport {
     , savedEdition :: !ReportEdition
     , savedSeal :: !ReportSeal
     , approvalDate :: !(Maybe Day)
-    , deliveries :: ![Issuance]
+    , deliveries :: !(Set Issuance)
     }
     deriving stock (Data, Eq, Generic, Show)
 
@@ -74,8 +76,9 @@ approvedOn :: FinalizedReport -> Maybe Day
 approvedOn = approvalDate
 
 
+-- | 交付した日の順。
 issuances :: FinalizedReport -> [Issuance]
-issuances = deliveries
+issuances = Set.toAscList . deliveries
 
 
 newtype ReportState = ReportState (Map ReportId FinalizedReport)
@@ -105,7 +108,7 @@ applyEvent :: ReportState -> ReportEvent -> ReportState
 applyEvent (ReportState reports) event = ReportState $ case event of
     ReportFinalized saved -> Map.insert (finalizedId saved) saved reports
     ReportApproved i date -> Map.adjust (\saved -> saved {approvalDate = Just date}) i reports
-    ReportIssued i delivery -> Map.adjust (\saved -> saved {deliveries = deliveries saved <> [delivery]}) i reports
+    ReportIssued i delivery -> Map.adjust (\saved -> saved {deliveries = Set.insert delivery (deliveries saved)}) i reports
 
 
 replaced :: ReportId -> ReportState -> Bool

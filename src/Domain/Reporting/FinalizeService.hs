@@ -17,6 +17,7 @@ import Data.Foldable (find)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 
 import Domain.Reporting.Breakdown (Breakdown)
 import Domain.Reporting.Digest
@@ -116,7 +117,7 @@ finalizeEdition context i spec edition state@(ReportState reports)
                 edition
                 (sealReport edition (statementFigures statement) contributed)
                 Nothing
-                []
+                Set.empty
 
 
 {- | 締めた端末と、同じ報告を確定したことになるか。明細ごとの寄与・科目ごとの金額・報告の条件を比べる。
