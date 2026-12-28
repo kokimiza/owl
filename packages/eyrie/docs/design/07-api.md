@@ -30,7 +30,11 @@ data Application permission event state violation = Application
 enrolmentOf      :: Principal -> Authority permission -> Maybe (Enrolment permission)
 everyEnrolment   :: Authority permission -> Map Principal (Enrolment permission)   -- 失効したものも含む
 activePrincipals :: Authority permission -> Map Principal (Set permission)         -- いま持つ権限
+lingeringPrincipals :: Authority permission -> Map Principal (Set permission)      -- 登録が採用されていないのに、止められていないもの
+isFounded        :: Principal -> Authority permission -> Bool                      -- その登録が採用されているか
 ```
+
+`step`に渡すものと、`authorityOf`が返すものでは、採用されていないコミットが登録した主体は`activePrincipals`に入らず、`lingeringPrincipals`に入る（FR-EYR-144）。有効な端末やパスキーの一覧は、`activePrincipals`から作る。`mayControl`は採否が決まる前に呼ばれるので、まだ区別がなく、`lingeringPrincipals`は空である。
 
 入出力を伴うものは、別に渡す。
 
@@ -126,7 +130,7 @@ finishErasure :: Record … -> IO (Done (Record …))
 - 返すのは新しい記録の値と、警告の一覧である。古い値も読める。古い値で追記すれば`HeadsMoved`になる（FR-EYR-095）。
 - 抹消は、宣言のイベントを`append`すれば続けて行う。`finishErasure`は、警告`ErasureUnfinished`が付いたときに、やり直すためのものである。
 - 統合、解決、裏書き、取り込みは、5章のとおりである。`mergeHeads`は署名を取らない。だれが作っても同じになるためである。引数の主体は、鍵を選ぶのに使う。
-- `endorse`は`append`と別の名前にする。間違って裏書きしないためである（FR-EYR-103）。
+- `endorse`は`append`と別の名前にする。間違って裏書きしないためである（FR-EYR-103）。裏書きしても採用されないもの（規則や権限で断られたもの）には、何も書かずに`NotRestorable`を返す（FR-EYR-145）。
 
 `AppendFailure`の主なものは次のとおりである。
 
