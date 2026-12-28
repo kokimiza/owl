@@ -6,6 +6,7 @@
 module Domain.Decision.Change
     ( validateRevision
     , validateChange
+    , validateErrorAssessments
     , validatePeriodEffects
     )
 where
@@ -45,16 +46,23 @@ validateChange
     :: DecisionContext -> DecisionInput -> Maybe PolicyRef -> Validation [DecisionError] ()
 validateChange context input applied = case inputChange input of
     Nothing -> check (not amending) ChangeCategoryRequired
-    Just (ErrorCorrection assessments) ->
-        traverse_
-            (\i -> check (isConfirmedErrorAssessment context i) (ErrorAssessmentUnavailable i))
-            assessments
+    Just (ErrorCorrection _) -> validateErrorAssessments context input
     Just (PolicyChange version) -> check (Just version == applied) (PolicyChangeMismatch version applied)
     Just _ -> ok ()
     where
         amending = case inputOutcome input of
             Postings _ (Just _) -> True
             _ -> False
+
+
+-- | 誤謬の訂正が参照する評価は、確定した誤謬の評価である（C3）。
+validateErrorAssessments :: DecisionContext -> DecisionInput -> Validation [DecisionError] ()
+validateErrorAssessments context input = case inputChange input of
+    Just (ErrorCorrection assessments) ->
+        traverse_
+            (\i -> check (isConfirmedErrorAssessment context i) (ErrorAssessmentUnavailable i))
+            assessments
+    _ -> ok ()
 
 
 {- | 期間別影響額（6.17.8）。誤謬の訂正か方針の変更にだけ付け、判断の年度より前の既知の年度に帰属させる。

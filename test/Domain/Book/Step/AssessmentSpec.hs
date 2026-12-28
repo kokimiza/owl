@@ -13,6 +13,7 @@ import Domain.Book.Step.Writers (Cell (..))
 import Domain.Event
 import Domain.Period.FiscalYear (PeriodId (..))
 import Domain.Shared.Actor (declaredUser)
+import Domain.Shared.Change (ChangeCategory (..))
 import Domain.Shared.Id (PolicyRef (..))
 import Domain.Shared.Ref (EntityRef (..))
 import Support.AppFixtures (bookCreated)
@@ -22,6 +23,7 @@ import Support.Stepping
 import Domain.Assessment qualified as Assessment
 import Domain.Assessment.Entity qualified as Entity
 import Domain.Closing qualified as Closing
+import Domain.Decision qualified as Decision
 import Domain.Fact qualified as Fact
 import Domain.Policy qualified as Policy
 import Domain.Reporting qualified as Report
@@ -191,6 +193,34 @@ spec = describe "step for assessments" $ do
                 put approved (5, [1, 2, 4], concludingWith Assessment.PriorPeriodError) `shouldSatisfy` taken
                 put approved (5, [1, 2, 4], concludingWith Assessment.CurrentPeriodError) `shouldSatisfy` notAllowed
             [] -> expectationFailure "no report"
+    it "C3 asks when a correction is confirmed beside the replacement of the error it corrects" $ do
+        settled <-
+            expectRight "confirmed" (put assessed (4, [1, 2, 3], on assessed [settle 40, assess 45, settle 45]))
+        let
+            correction =
+                (decisionInput (Decision.NoPosting (Just "軽微"))) {
+                    Decision.inputKind = Decision.NonRecognition
+                    , Decision.inputTreatment = Policy.NoEntry
+                    , Decision.inputChange = Just (ErrorCorrection (mkId 40 :| []))
+                    }
+            replace old =
+                WriteAssessment (Assessment.SupersedeAssessment (mkId old) (mkId 41) assessmentInput why)
+        proposed <-
+            expectRight
+                "a proposal"
+                ( put
+                    settled
+                    (5, [1, 2, 3, 4], on settled [WriteDecision (Decision.ProposeDecision (mkId 60) correction)])
+                )
+        let
+            confirmation = on proposed [WriteDecision (Decision.ConfirmDecision (mkId 60) Nothing)]
+            meeting old = outcomeIn [1, 2, 3, 4, 5] proposed confirmation (on proposed [replace old])
+        meeting 40 `shouldBe` Right Chosen
+        meeting 45 `shouldBe` Right Together
+        -- 事実は、訂正されても確定を受け入れる。評価だけを確かめる
+        replaced <-
+            expectRight "a replacement" (put proposed (6, [1, 2, 3, 4, 5], on proposed [replace 40]))
+        put replaced (7, [1, 2, 3, 4, 5], confirmation) `shouldSatisfy` notAllowed
     it "asks when an assessment is replaced twice, and refuses a replacement that was not made with it" $ do
         settled <- expectRight "confirmed" (put assessed (4, [1, 2, 3], on assessed [settle 40]))
         let

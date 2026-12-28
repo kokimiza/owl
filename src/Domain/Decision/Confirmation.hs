@@ -16,6 +16,7 @@ import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe)
 
+import Domain.Decision.Change (validateErrorAssessments)
 import Domain.Decision.Context
 import Domain.Decision.Proposal
 import Domain.Decision.Record
@@ -33,6 +34,8 @@ confirmDecision
     -> Either [DecisionError] [DecisionEffect]
 confirmDecision context decision target = do
     _ <- toEither (check (ref == decisionPolicy decision) DecisionBasisChanged)
+    -- 提案の後に評価が置き換えられていれば、受け取った確定でも断る。誤謬でないものの訂正を残さない
+    _ <- toEither (validateErrorAssessments context input)
     -- 受け取った判断の後に、もとの事実が訂正・取消されていてもよい。警告で知らせる（CHK-DEC-02）
     unless received $ do
         current <- toEither (validateSubjects context (inputSubjects input))
