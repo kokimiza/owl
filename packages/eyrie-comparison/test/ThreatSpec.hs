@@ -389,6 +389,77 @@ spec = describe "8.11 盗難・漏洩・なりすまし" do
             contested (arriving Map.empty optional both)
                 `shouldBe` Map.singleton (at Code) (Set.fromList (map sampleId [1, 2]))
 
+    describe "招待" do
+        let
+            inviting = approved 1 0 [enrolling Nothing (Invitation bob (type' 60))]
+            invited = Principal (sampleId 1) 0
+            joiningAs who i parent name =
+                written
+                    i
+                    parent
+                    (at Laptop)
+                    [invited]
+                    [(at Laptop, permissionsOf (subject Laptop)), (invited, permissionsOf (Invitation bob (type' 60)))]
+                    [Revoke invited, enrolling Nothing (Passkey who (keyNamed name))]
+            joining = joiningAs bob
+            withdrawing i parent = approved i parent [Revoke invited]
+        it "AU9 招待された利用者にだけ、招待の鍵の署名があるときだけ、パスキーを足せる" do
+            judging Map.empty required' [inviting, joining 2 1 "new"] `shouldReturn` [(1, In), (2, In)]
+            judging Map.empty required' [inviting, joiningAs alice 2 1 "new"]
+                `shouldReturn` [(1, In), (2, Refused)]
+            let
+                Footprint i shape = joining 2 1 "new"
+                unsigned = case shape of
+                    Events parent signed controls ->
+                        Events parent signed {cosigners = Set.delete invited (cosigners signed)} controls
+                    _ -> shape
+            judging Map.empty required' [inviting, Footprint i unsigned] `shouldReturn` [(1, In), (2, Refused)]
+
+        it "AU9 取り消した招待は使えない。取り消しを知らないふりをしても、誰も受け取っていなければ除外する" do
+            judging Map.empty required' [inviting, withdrawing 2 1, joining 3 2 "new"]
+                `shouldReturn` [(1, In), (2, In), (3, Refused)]
+            judging Map.empty required' [inviting, withdrawing 2 1, joining 3 1 "new"]
+                `shouldReturn` [(1, In), (2, In), (3, Beyond)]
+
+        it "AU9 招待を取り消せるのは、承認した管理する者と、招待そのものだけ" do
+            let
+                alone at' who = from at' who 2 1 [Revoke invited]
+            judging Map.empty required' [inviting, alone Phone [Alice, AliceKey]]
+                `shouldReturn` [(1, In), (2, In)]
+            judging Map.empty required' [inviting, alone Phone []] `shouldReturn` [(1, In), (2, Refused)]
+            judging Map.empty required' [inviting, alone Laptop []] `shouldReturn` [(1, In), (2, Refused)]
+
+        it "AU9 漏れた招待で足されたパスキーは、招待を取り消せば、承認にも使えない" do
+            let
+                stolen = Principal (sampleId 3) 1
+                approving =
+                    written
+                        4
+                        3
+                        (at Laptop)
+                        [stolen]
+                        [ (at Laptop, permissionsOf (subject Laptop))
+                        , (at Bob, permissionsOf (subject Bob))
+                        , (stolen, permissionsOf (Passkey bob (keyNamed "new")))
+                        ]
+                        []
+            judging Map.empty required' [inviting, joining 3 1 "new", approving]
+                `shouldReturn` [(1, In), (3, In), (4, In)]
+            judging Map.empty required' [inviting, withdrawing 2 1, joining 3 1 "new", approving]
+                `shouldReturn` [(1, In), (2, In), (3, Beyond), (4, Beyond)]
+
+        it "一つの招待が並行して二度使われたら、ほかの端末が裏書きした方だけが入る" do
+            let
+                first = joining 2 1 "a"
+                second = joining 3 1 "b"
+                onto i parent = approved i parent []
+            judging Map.empty required' [inviting, first, second]
+                `shouldReturn` [(1, In), (2, Beyond), (3, Beyond)]
+            judging Map.empty required' [inviting, first, second, onto 4 2]
+                `shouldReturn` [(1, In), (2, In), (3, Beyond), (4, In)]
+            judging Map.empty required' [inviting, first, second, onto 4 2, onto 5 3]
+                `shouldReturn` [(1, In), (2, In), (3, In), (4, In), (5, In)]
+
     describe "利用者と端末" do
         let
             retired = approved 1 0 [Revoke (at Bob), Revoke (at BobKey)]
