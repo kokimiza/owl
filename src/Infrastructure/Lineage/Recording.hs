@@ -5,6 +5,8 @@
 module Infrastructure.Lineage.Recording
     ( OpenLineage (..)
     , Trouble (..)
+    , lackedKeys
+    , lackedToOpen
     , Founding (..)
     , foundLineage
     , openLineage

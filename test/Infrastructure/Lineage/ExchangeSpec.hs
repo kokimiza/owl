@@ -275,13 +275,20 @@ spec = describe "Infrastructure.Lineage.Exchange" do
         withDevices [(laptop, Owner)] \_ phone' devices -> do
             second <- lastOf "二台目" devices
             here <- says phone' (rotation 2 :| [])
-            parcels <- parcelsFor here second
-            length parcels `shouldSatisfy` (> 1)
-            -- 付帯物は先に来るので、逆の順にすると、封筒が最後になる
-            waited <- receives second (take (length parcels - 1) (reverse parcels))
+            let
+                new = Set.difference (keyNames here) (keyNames phone')
+                shelf = place here </> "attached"
+            -- 書いた端末は、新しい鍵の封筒を作る前に止まった
+            listDirectory shelf >>= traverse_ \name -> do
+                sealed <- BS.readFile (shelf </> name)
+                when (any ((`BS.isInfixOf` sealed) . keyNameBytes) new) (removeFile (shelf </> name))
+            waited <- gives here second
             headsOf (book waited) `shouldBe` headsOf (book second)
-            late <- receives waited (take 1 parcels)
+            lackedKeys (book waited) `shouldBe` new
+            again <- settles here
+            late <- gives again waited
             headsOf (book late) `shouldBe` headsOf (book here)
+            lackedKeys (book late) `shouldBe` Set.empty
 
     it "FR-MEM-005 ほかの端末あての封筒が足りなければ、鍵を持つ端末が、受け取った後に作る" $
         withDevices [(laptop, Owner), (tablet, Bookkeeper)] \_ phone' devices -> do

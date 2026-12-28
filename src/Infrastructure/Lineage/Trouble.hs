@@ -1,8 +1,13 @@
 -- | 開いた帳簿と、扱えなかった理由。
-module Infrastructure.Lineage.Trouble (BookRecord, OpenLineage (..), Trouble (..)) where
+module Infrastructure.Lineage.Trouble (BookRecord, OpenLineage (..), Trouble (..), lackedKeys, lackedToOpen) where
 
 import Data.List.NonEmpty (NonEmpty)
+import Data.Set (Set)
 import Eyrie hiding (Judged, Refusal, Signed (..), Standpoint (..), Trouble)
+
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+import Eyrie qualified
 
 import Domain.Book.Step (Judged)
 import Domain.Event (DomainEvent)
@@ -40,3 +45,25 @@ data Trouble
     | -- | 分かれた記録が合わないので、続きを一つに決められない
       InConflict
     deriving stock Show
+
+
+{- | 開けてはいるが、鍵がなくて読めない記録の、鍵の名前。封筒が届けば読める。
+
+壊れているのでも、差し替えられたのでもない。ほかの端末から受け取るか、復旧コードで取り戻す。
+-}
+lackedKeys :: OpenLineage -> Set KeyName
+lackedKeys (OpenLineage r) =
+    Set.union
+        (keysIn (troubles r))
+        (Set.fromList [key | Held {need = Key key} <- Map.elems (waiting r)])
+
+
+-- | 帳簿を開けなかった理由が、鍵がないことなら、その名前。
+lackedToOpen :: Trouble -> Set KeyName
+lackedToOpen = \case
+    NotOpened (RootMissing reasons) -> keysIn reasons
+    _ -> Set.empty
+
+
+keysIn :: [Eyrie.Trouble] -> Set KeyName
+keysIn reasons = Set.fromList [key | Eyrie.NoKey _ key <- reasons]

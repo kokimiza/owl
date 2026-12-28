@@ -5,10 +5,10 @@
 module Infrastructure.Lineage.RecordingSpec (spec) where
 
 import Control.Monad (foldM, when)
-import Data.Foldable (for_, toList)
+import Data.Foldable (for_, toList, traverse_)
 import Data.List (isInfixOf)
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (isNothing)
+import Data.Maybe (isNothing, mapMaybe)
 import Eyrie hiding (Judged, Refusal, Standpoint (..), Trouble)
 import System.Directory (listDirectory, removeFile)
 import System.FilePath ((</>))
@@ -110,6 +110,21 @@ spec = describe "Infrastructure.Lineage.Recording" do
             openLineage (organization made) (desk made) {deskStore = emptied} (localStore (folder made))
                 >>= expectRight "開く"
         (==) <$> stateIn again <*> stateIn (held made) `shouldReturn` True
+
+    it "FR-MEM-005 鍵も封筒もなくて開けなければ、壊れたと言わず、足りない鍵の名前を示す" $ making \made -> do
+        emptied <- memoryKeyStore
+        listDirectory (folder made </> "attached")
+            >>= traverse_ (removeFile . ((folder made </> "attached") </>))
+        refused <-
+            openLineage (organization made) (desk made) {deskStore = emptied} (localStore (folder made))
+        let
+            using = case held made of
+                OpenLineage r ->
+                    foldMap
+                        (Map.keysSet . keyHolders)
+                        (mapMaybe (authorityOf (calculated r)) (toList (adoptedHeads (calculated r))))
+        Set.size using `shouldBe` 1
+        either lackedToOpen (const Set.empty) refused `shouldBe` using
 
     it "復旧の鍵を復旧コードで開け、封筒から記録の鍵を取り戻せる" $ making \made -> do
         there <- attachments made
