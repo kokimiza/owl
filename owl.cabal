@@ -855,6 +855,7 @@ library
         Infrastructure.Codec.Stored
         Infrastructure.Codec.Redactable
         Infrastructure.Codec.Document
+        Infrastructure.Codec.Remark
         Infrastructure.Crypto
         Infrastructure.Crypto.KeyStore
         Infrastructure.Crypto.Envelope
@@ -2009,6 +2010,7 @@ test-suite owl-test
         Query.ReportBreakdownsSpec
         Infrastructure.Codec.RedactableSpec
         Infrastructure.Codec.DocumentSpec
+        Infrastructure.Codec.RemarkSpec
         Infrastructure.Storage.ProviderConfigSpec
         Infrastructure.Sync.ControlSpec
         Infrastructure.Sync.ServeSpec
