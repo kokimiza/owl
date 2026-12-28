@@ -174,6 +174,7 @@ library
         Domain.Book.Step.Entitlement
         Domain.Book.Step.Personnel
         Domain.Book.Step.Refusal
+        Domain.Book.Step.Restoration
         Domain.Book.Step.Standpoint
         Domain.Book.Step.Asset
         Domain.Book.Step.Cell
@@ -1943,6 +1944,7 @@ test-suite owl-test
         Domain.Book.Step.JoiningSpec
         Domain.Book.Step.EntitlementSpec
         Domain.Book.Step.PersonnelSpec
+        Domain.Book.Step.RestorationSpec
         Domain.Book.Step.ProductionSpec
         Domain.Book.Step.LifecycleSpec
         Domain.Book.Step.PreservationSpec

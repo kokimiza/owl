@@ -142,6 +142,39 @@ spec = describe "8.11 盗難・漏洩・なりすまし" do
                         toList reasons `shouldBe` [NotChosen (at Code) (sampleId kept)]
                     unexpected -> expectationFailure (show unexpected)
 
+        it "FR-ACT-007 Owner が互いを知らずにいなくなったら、一人を戻せる。いなくなったと知らずには、戻せない" do
+            let
+                carol = type' 13
+                carolKey = Passkey carol (keyNamed "carol")
+                second = approved 1 0 [enrolling Nothing (Person carol Person.Owner), enrolling Nothing carolKey]
+                byCarol =
+                    written
+                        3
+                        1
+                        (at Phone)
+                        [Principal (sampleId 1) 1]
+                        [ (at Phone, permissionsOf (subject Phone))
+                        , (Principal (sampleId 1) 0, permissionsOf (Person carol Person.Owner))
+                        , (Principal (sampleId 1) 1, permissionsOf carolKey)
+                        ]
+                        [Revoke (at AliceKey)]
+                demoted = approved 2 1 [Withdraw (Principal (sampleId 1) 0) (Set.singleton Approve)]
+                united = Footprint (sampleId 4) (Merge (Set.fromList (map sampleId [2, 3])))
+                restored parent =
+                    withCode
+                        5
+                        parent
+                        [ enrolling (Just (at Bob)) (Person bob Person.Owner)
+                        , enrolling Nothing (Passkey bob (keyNamed "new"))
+                        ]
+                gone = [second, demoted, byCarol, united]
+            -- 互いの権限を止めた二つの記録は、それだけでは境界の外にある。その上に書いた復旧が、裏書きになる
+            judging Map.empty required' (gone <> [restored 4])
+                `shouldReturn` [(1, In), (2, In), (3, In), (4, In), (5, In)]
+            for_ [0, 1, 2, 3] \parent ->
+                judging Map.empty required' (gone <> [restored parent])
+                    `shouldReturn` [(1, In), (2, Beyond), (3, Beyond), (4, Beyond), (5, Refused)]
+
         it "盗まれた Owner の端末が、ほかの端末をすべて失効させて締め出しても、復旧コードで取り戻せる" do
             let
                 lockedOut = from Laptop [Allowance] 1 0 [Revoke (at Phone)]

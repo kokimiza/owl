@@ -46,5 +46,7 @@ data Refusal
       InvitationNotSpent InvitationId
     | -- | 端末を失効させるのに、記録の鍵を新しくしていない。失効した端末が、続きを読める
       KeepsOldKey
+    | -- | 承認できる Owner がいるのに、復旧コードで別の人を Owner にしようとしている
+      OwnerRemains
     | NotJudged DomainEvent
     deriving stock (Eq, Show)

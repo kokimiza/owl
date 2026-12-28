@@ -22,6 +22,7 @@ module Domain.Authority
     , Change (..)
     , Recipient (..)
     , readsRecords
+    , hasUsableOwner
     , mayChange
     , mayStopLingering
     )
@@ -232,6 +233,20 @@ readsRecords permissions = case subjectOf permissions of
     _ -> False
 
 
+-- | パスキーを持つ利用者の Owner がいるか。渡すのは、有効な主体の権限。
+hasUsableOwner :: Map p (Set Permission) -> Bool
+hasUsableOwner among =
+    or
+        [ any (any (isKeyOf p)) among
+        | permissions <- Map.elems among
+        , Just (Person p Person.Owner) <- [subjectOf permissions]
+        ]
+
+
+isKeyOf :: ActorId -> Permission -> Bool
+isKeyOf p = \case PasskeyOf p' _ -> p == p'; _ -> False
+
+
 {- | 断られた記録で登録された主体を、止めてよいか。求める権限は、採用された登録を止めるときと同じである。止める相手としてだけ
 数えるので、有効な主体やこれまでの登録とは別に受け取る。
 -}
@@ -253,7 +268,6 @@ mayChange standing uses change =
     where
         uses' = (`Set.member` usedIn uses)
         approvedBy p = p `Set.member` approversIn uses
-        isKeyOf p = \case PasskeyOf p' _ -> p == p'; _ -> False
         isInvitationTo p = \case InvitedAs p' _ -> p == p'; _ -> False
         ownerApproved = not (Set.null (ownersApprovingIn uses))
         -- 止めることと下げることは、許しでもできる。ただし、許しは端末の役割の代わりにはならない
@@ -263,6 +277,11 @@ mayChange standing uses change =
         introducesDevices = uses' Recovery || uses' Manage && ownerApproved
         -- 承認が必須なら、復旧の鍵で利用者は増やせない。Owner のパスキーを作り直してから、承認する
         introducesPeople = ownerApproved || uses' Recovery && holdsName Unattended (active standing)
+        -- パスキーを持つ Owner がいなければ、作り直す相手もいない。一人だけであることと、並行して別の Owner が現れて
+        -- いないことは、"Domain.Book.Step.Restoration" で確かめる
+        restoresOwner =
+            uses' Recovery && not (holdsName Unattended (active standing) || hasUsableOwner (active standing))
+        introducesPerson role = introducesPeople || restoresOwner && role == Person.Owner
 
         mayEnrol before proof subject =
             proof == proofOf subject && case before of
@@ -271,15 +290,16 @@ mayChange standing uses change =
         -- パスキーなどの引き継ぎを許すと、本人の承認なしに、本人のパスキーを足せてしまう
         maySucceed old new = case (old, new) of
             (Device d _, Device d' _) -> d == d' && introducesDevices
-            (Person p _, Person p' _) -> p == p' && introducesPeople
+            (Person p _, Person p' role) -> p == p' && introducesPerson role
             _ -> False
         mayIntroduce = \case
             Device _ _ -> introducesDevices
-            Person p _ -> introducesPeople && not (holdsName (PersonOf p) (enrolled standing))
+            Person p role -> introducesPerson role && not (holdsName (PersonOf p) (enrolled standing))
             -- 誰かが一度でも登録したパスキーは、ほかの人にも、同じ人にも登録し直せない
             Passkey p c ->
                 not (any (any (isPasskey c)) (enrolled standing))
                     && ( mayGiveKeyTo p
+                            || restoresOwner && isPresentOrNew p
                             || any (isInvitationTo p) (usedIn uses) && holdsName (PersonOf p) (active standing)
                             || uses' Recovery && any (== permissionsOf (Person p Person.Owner)) (active standing)
                        )
@@ -290,11 +310,13 @@ mayChange standing uses change =
 
         -- まだ登録されていない利用者は、同じ記録で登録する。外した利用者には足せない
         mayGiveKeyTo p =
-            (holdsName (PersonOf p) (active standing) || not (holdsName (PersonOf p) (enrolled standing)))
+            isPresentOrNew p
                 && ( ownerApproved
                         || approvedBy p
                         || introducesPeople && not (hasPasskey p (active standing))
                    )
+
+        isPresentOrNew p = holdsName (PersonOf p) (active standing) || not (holdsName (PersonOf p) (enrolled standing))
 
         -- 取り上げた残りが、同じ主体の下の役割になるときだけ
         lowered p taken = do
@@ -310,19 +332,13 @@ mayChange standing uses change =
             Session _ d _ -> uses' (DeviceOf d)
             Invitation invited i -> uses' (InvitedAs invited i) || administers
             -- 許しは並行して二つ登録されうる。ほかの許しが残ることは、外してよい理由にならない
-            Waiver -> administers && hasOwnerWithPasskey (Map.delete p (active standing))
+            Waiver -> administers && hasUsableOwner (Map.delete p (active standing))
             -- 使うほかに終わらせる方法がない
             RecoveryKey -> False
         -- 承認が必須の間は、パスキーを持つ利用者の Owner が一人は残る
-        ownerRemainsWithout p = holdsName Unattended others || hasOwnerWithPasskey others
+        ownerRemainsWithout p = holdsName Unattended others || hasUsableOwner others
             where
                 others = Map.delete p (active standing)
-        hasOwnerWithPasskey among =
-            or
-                [ hasPasskey p among
-                | permissions <- Map.elems among
-                , Just (Person p Person.Owner) <- [subjectOf permissions]
-                ]
         holdsName name = any (Set.member name)
         hasPasskey p = any (any (isKeyOf p))
         isPasskey c = \case PasskeyOf _ c' -> c == c'; _ -> False

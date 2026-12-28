@@ -46,6 +46,7 @@ import Domain.Book.Step.Personnel
 import Domain.Book.Step.Preservation
 import Domain.Book.Step.Refusal
 import Domain.Book.Step.Report
+import Domain.Book.Step.Restoration
 import Domain.Book.Step.Statement
 import Domain.Book.Step.Storage
 import Domain.Book.Step.Tax
@@ -80,12 +81,13 @@ data Judged c = Judged {
     , judgedWriters :: Writers c
     , judgedClearings :: EqualClearings c
     , judgedDirectory :: Directory c
+    , judgedRoster :: Roster c
     }
     deriving stock (Eq, Show)
 
 
 nothingJudged :: Judged c
-nothingJudged = Judged emptyBookState noWriters noClearings noDirectory
+nothingJudged = Judged emptyBookState noWriters noClearings noDirectory noRoster
 
 
 -- | その記録を作ったもののすべて。二つ以上なら、画面に示していない文や登録が履歴にある。
@@ -98,8 +100,10 @@ step :: Ord c => Standpoint c -> [DomainEvent] -> Judged c -> Either Refusal (Ju
 step at events judged =
     checkEntitlement at events (judgedDirectory judged)
         *> checkAttribution at events
-        *> judgeAll (map named events) judged
+        *> checkRestoration at events (judgedRoster judged)
+        *> (entered <$> judgeAll (map named events) judged)
     where
+        entered after = after {judgedRoster = enterChanges (self at) (carried (backing at)) (judgedRoster after)}
         judgeAll [] state = Right state
         judgeAll (event : following) state = do
             (next, remaining) <- judge at event following state

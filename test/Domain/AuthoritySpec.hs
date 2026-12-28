@@ -316,6 +316,24 @@ spec = describe "Domain.Authority" do
             for_ [enrolling (Passkey bob newKey), enrolling (Person (mkId 13) Person.Owner)] \change ->
                 allows approving recovering change `shouldBe` False
 
+        it "FR-ACT-007 承認が必須で、使える Owner がいないときだけ、復旧の鍵で、一人を Owner にしてパスキーを足せる" do
+            let
+                carol = Person (mkId 13) Person.Owner
+                promoting = Enrolling (permissionsOf (Person bob Person.Owner)) (Just 4) Keyless
+                restoring =
+                    [enrolling carol, enrolling (Passkey (mkId 13) otherKey), promoting, enrolling (Passkey bob newKey)]
+                without ps = approving {active = Map.withoutKeys (active approving) (Set.fromList ps)}
+                asMember = approving {active = Map.insert 3 (permissionsOf (Person alice Person.Member)) (active approving)}
+            for_ restoring \change -> do
+                (change, allows approving recovering change) `shouldBe` (change, False)
+                for_ [without [3], without [5], asMember] \ownerless -> do
+                    (change, allows ownerless recovering change) `shouldBe` (change, True)
+                    (change, allows ownerless owner change) `shouldBe` (change, False)
+            for_
+                [enrolling (Person (mkId 13) Person.Member), enrolling (Invitation bob (mkId 60)), enrolling Waiver]
+                \change ->
+                    (change, allows (without [3]) recovering change) `shouldBe` (change, False)
+
         it "後継は、復旧の鍵だけが、決まった権限で登録できる。止めることは誰にもできない" do
             let
                 successor = EnrollingSuccessor (permissionsOf RecoveryKey)
