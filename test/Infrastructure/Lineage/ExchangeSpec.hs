@@ -75,7 +75,7 @@ parcelsFor from to = do
         (own from)
         (book from)
         (deskPeer (own to))
-        parcelLimit
+        smallestLimit
         hello
         (\one -> modifyIORef' sent (one :))
         >>= expectRight "返事"

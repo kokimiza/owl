@@ -3,7 +3,10 @@ module Infrastructure.Lineage.Trouble
     ( BookRecord
     , OpenLineage (..)
     , openedBook
+    , Notice (..)
+    , noticesOf
     , warningsOf
+    , noticed
     , Trouble (..)
     , lackedKeys
     , lackedToOpen
@@ -30,15 +33,36 @@ type BookRecord s = Record s Grant Spoken (Judged CommitId) Objection
 
 
 -- | 開いた帳簿。どの記録かの目印は、外へ出さない。開く・書く・受け取るたびの注意を、画面へ渡すために抱える。
-data OpenLineage = forall s. OpenLineage (BookRecord s) [Warning]
+data OpenLineage = forall s. OpenLineage (BookRecord s) [Notice]
+
+
+-- | 画面に示す注意。保存の注意と、巻き戻し・証言の注意を一つの並びで渡す。
+data Notice
+    = StorageNotice Warning
+    | -- | 控えより手元の履歴が古い。巻き戻されているかもしれない
+      BehindControl
+    | -- | 控えがないか読めないので、巻き戻しを確かめられない
+      ControlUnconfirmed
+    | -- | 証言に使う鍵がなく、証言を飛ばした
+      AttestationSkipped
+    deriving stock (Eq, Show)
 
 
 openedBook :: Done (BookRecord s) -> OpenLineage
-openedBook done = OpenLineage (result done) (warnings done)
+openedBook done = OpenLineage (result done) (map StorageNotice (warnings done))
+
+
+noticesOf :: OpenLineage -> [Notice]
+noticesOf (OpenLineage _ warned) = warned
 
 
 warningsOf :: OpenLineage -> [Warning]
-warningsOf (OpenLineage _ warned) = warned
+warningsOf lineage = [w | StorageNotice w <- noticesOf lineage]
+
+
+-- | 注意を足す。包み直しても、前の注意を消さない。
+noticed :: [Notice] -> OpenLineage -> OpenLineage
+noticed more (OpenLineage r warned) = OpenLineage r (warned <> more)
 
 
 data Trouble

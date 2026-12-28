@@ -65,6 +65,13 @@ envelopesIn made = do
 
 spec :: Spec
 spec = describe "Infrastructure.Lineage.Recording" do
+    it "FR-EYR-036 記録すると証言の控えができ、控えがなければ開くときに注意が付く" $ making \made -> do
+        copy <- witnessCopy (desk made) >>= expectRight "控え"
+        copy `shouldSatisfy` maybe False (const True)
+        again <- openLineage (organization made) (desk made) (localStore (folder made)) >>= expectRight "開く"
+        noticesOf again `shouldNotContain` [BehindControl]
+        noticesOf again `shouldNotContain` [ControlUnconfirmed]
+
     it "UC-001 INV-016 作った帳簿は、開き直しても同じ状態になる" $ making \made -> do
         first' <- stateIn (held made)
         again <- openLineage (organization made) (desk made) (localStore (folder made)) >>= expectRight "開く"

@@ -6,6 +6,9 @@ module Infrastructure.Lineage.Recording
     ( OpenLineage (..)
     , openedBook
     , warningsOf
+    , Notice (..)
+    , noticesOf
+    , noticed
     , Trouble (..)
     , lackedKeys
     , lackedToOpen
@@ -21,14 +24,17 @@ module Infrastructure.Lineage.Recording
     , wordingOf
     , readBook
     , readOn
+    , attestNow
+    , registered
     )
 where
 
 import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Data.Bifunctor (first)
+import Data.ByteArray (convert)
 import Data.ByteString (ByteString)
-import Data.Foldable (for_, toList)
+import Data.Foldable (find, for_, toList)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Map.Strict (Map)
 import Data.Maybe (listToMaybe, mapMaybe)
@@ -42,13 +48,13 @@ import Eyrie qualified
 
 import Domain.Actor.Registry (CredentialId, OrganizationId)
 import Domain.Authority.Key
-import Domain.Authority.Recorded (Unmatched)
+import Domain.Authority.Recorded (Name (DeviceName), Unmatched, standingAs)
 import Domain.Authority.Speaker (Speaker, speakerOf)
 import Domain.Book.Step (Judged (..), Refusal (..))
 import Domain.Book.Step.Claiming (Claim (..), claimAs)
 import Domain.Book.Step.Directory (exchangeKeys)
 import Domain.Event (DomainEvent)
-import Domain.Membership (memberExchangeKeyBytes, memberSigningKeyBytes)
+import Domain.Membership (PeerId, memberExchangeKeyBytes, memberSigningKeyBytes)
 import Domain.Shared.Actor (Actor)
 import Infrastructure.Crypto.Recovery.Code (RecoveryCode)
 import Infrastructure.Lineage.Application
@@ -111,7 +117,12 @@ foundLineage org desk at founding = runExceptT do
                 signer
                 draft
                 (pure . openedBook)
-    held <$ deliver desk at held
+    deliver desk at held
+    liftIO (attestNow desk held) >>= \case
+        Right () -> pure held
+        Left (NotAttested NoKeyToShare) -> pure (noticed [AttestationSkipped] held)
+        Left (NotAttested NotEnrolled) -> pure (noticed [AttestationSkipped] held)
+        Left trouble -> throwError trouble
 
 
 {- | 開く。先に、手元の封筒から足りない鍵を取り込む。
@@ -130,7 +141,8 @@ openLineage org desk at = runExceptT do
                 (custodyOf desk)
                 at
                 (pure . openedBook)
-    held <$ liftIO (runExceptT (deliver desk at held))
+    _ <- liftIO (runExceptT (deliver desk at held))
+    compared desk held
 
 
 -- | 誰の鍵で書くか。
@@ -158,7 +170,7 @@ data Statement = Statement {
 （'Infrastructure.Lineage.Line.lineFor'）。
 -}
 recordIn :: Desk -> Store -> OpenLineage -> Statement -> IO (Either Trouble OpenLineage)
-recordIn desk at (OpenLineage before' _) statement = runExceptT do
+recordIn desk at lineage@(OpenLineage before' _) statement = runExceptT do
     signer <- case through statement of
         ThisDevice -> signerAt desk
         Recovering key _ _ -> pure (keySigner (recoverySecret key))
@@ -188,9 +200,14 @@ recordIn desk at (OpenLineage before' _) statement = runExceptT do
         withExceptT NotAttached (ExceptT (attach at [sealed]))
     after <- written (append r parent (principalOf (author claim)) signer draft)
     let
-        now' = openedBook after
+        now' = noticed (noticesOf lineage) (openedBook after)
     deliver desk at now'
-    liftIO (tidied now')
+    settled <- liftIO (tidied now')
+    liftIO (attestNow desk settled) >>= \case
+        Right () -> pure settled
+        Left (NotAttested NoKeyToShare) -> pure (noticed [AttestationSkipped] settled)
+        Left (NotAttested NotEnrolled) -> pure (noticed [AttestationSkipped] settled)
+        Left trouble -> throwError trouble
     where
         succeeding = case through statement of
             ThisDevice -> Nothing
@@ -207,7 +224,7 @@ recordIn desk at (OpenLineage before' _) statement = runExceptT do
 -}
 tidied :: OpenLineage -> IO OpenLineage
 tidied lineage@(OpenLineage r _)
-    | isPackDue r = either (const lineage) openedBook <$> pack r
+    | isPackDue r = either (const lineage) (noticed (noticesOf lineage) . openedBook) <$> pack r
     | otherwise = pure lineage
 
 
@@ -318,3 +335,57 @@ readBook desk (OpenLineage r _) = runExceptT do
 readOn :: Desk -> Chronicle -> OpenLineage -> IO (Either Trouble Chronicle)
 readOn desk earlier lineage@(OpenLineage r _) =
     followed (deskBook desk) earlier r >>= maybe (readBook desk lineage) (pure . first NotRead)
+
+
+{- | ここまで進んだと証言し、控えをOSの資格情報の保管場所に置く（11-owl-interplay.md 11.10）。
+
+記録・やり取り・捨てた後のどれでも呼ぶ。忘れると、帳簿のフォルダごと巻き戻されても気付けない。
+-}
+attestNow :: Desk -> OpenLineage -> IO (Either Trouble ())
+attestNow desk (OpenLineage r _) = runExceptT do
+    me <- registered r (deskPeer desk)
+    signer <- signerAt' desk
+    outside <- withExceptT KeysUnavailable (ExceptT (witnessCopy desk))
+    bytes <- withExceptT NotAttested (ExceptT (attest r me signer (foldMap (pure . convert) outside)))
+    withExceptT KeysUnavailable (ExceptT (keepWitnessCopy desk (convert bytes)))
+    where
+        signerAt' d =
+            liftIO (deviceSigner d) >>= \case
+                Right (Just signer) -> pure signer
+                Right Nothing -> throwError NoDeviceKey
+                Left e -> throwError (KeysUnavailable e)
+
+
+-- | その端末の登録。いま記録を渡す相手であるものを選ぶ。
+registered :: Record s Grant event state violation -> PeerId -> ExceptT Trouble IO Principal
+registered r peer = maybe (throwError (NotShared NotServed)) pure (find (serves r) candidates)
+    where
+        candidates =
+            foldMap
+                (\now -> standingAs (standingFrom permitted now) (DeviceName peer))
+                (mapMaybe (authorityOf (calculated r)) (Set.toList (adoptedHeads (calculated r))))
+
+
+{- | 開いたときに、控えと比べる（11-owl-interplay.md 11.10）。
+
+控えより古ければ巻き戻しの注意を、控えがなければ確かめられない注意を付ける。
+一致したことにはしない。
+-}
+compared :: Desk -> OpenLineage -> ExceptT Trouble IO OpenLineage
+compared desk lineage@(OpenLineage r _) =
+    liftIO (runExceptT (registered r (deskPeer desk))) >>= \case
+        Left _ -> pure (noticed [ControlUnconfirmed] lineage)
+        Right me -> comparedWith desk lineage me
+
+
+comparedWith :: Desk -> OpenLineage -> Principal -> ExceptT Trouble IO OpenLineage
+comparedWith desk lineage@(OpenLineage r _) me = do
+    outside <- withExceptT KeysUnavailable (ExceptT (witnessCopy desk))
+    progress <-
+        liftIO (compareWith r me (convert <$> outside)) >>= \case
+            Right progress -> pure progress
+            Left _ -> pure Unconfirmed
+    pure $ case progress of
+        BeforeControl -> noticed [BehindControl] lineage
+        Unconfirmed -> noticed [ControlUnconfirmed] lineage
+        _ -> lineage

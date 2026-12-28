@@ -175,9 +175,10 @@ openOnce made = do
             ( openLineage (organization made) (desk made) (localStore (folder made))
                 >>= either (fail . show) pure
             )
-    (readingTime, reading) <-
-        timed (readBook (desk made) opened >>= either (fail . show) pure)
-    _ <- evaluate (sum (map (length . snd) (transcript reading)))
+    (readingTime, _) <-
+        timed do
+            reading <- readBook (desk made) opened >>= either (fail . show) pure
+            evaluate (sum (map (length . snd) (transcript reading)))
     pure (opening, readingTime)
 
 
