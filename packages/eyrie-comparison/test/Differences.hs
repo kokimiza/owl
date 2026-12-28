@@ -237,6 +237,7 @@ reasons c d = case Map.lookup n (verdictOf c) of
                     , any (\m -> not (isLawful c m) || all enrols (controlsIn m)) lowering
                     )
                 , (RecoveredBeside, any besideARecovery (n : descendants))
+                , (TheCodeEnrolsAFirstKey, any (enrolsAFirstKeyByCode . number) following)
                 , (EnrolledTwice, enrolledTwice)
                 , (ADroppedControlStands, aDroppedControlStands)
                 ]
@@ -247,6 +248,10 @@ reasons c d = case Map.lookup n (verdictOf c) of
             Just (Left (ActorRefused InvalidSession)) | endsAnEndedSession -> [(RevokesWhatIsRevoked, True)]
             Just (Left (ActorRefused _)) -> asOfItsAncestors
             _ -> []
+        -- 裏書きになるはずの復旧が、祖先だけで判断しても、足すパスキーを理由に断られる。裏書きを失った記録の側に、違いが出る
+        enrolsAFirstKeyByCode m =
+            Map.lookup m (verdictsWithin (books (told c)) m)
+                == Just (Left (ActorRefused (ActorRejected [RecoveryNotAuthorized])))
         asOfItsAncestors =
             [ (ADroppedControlStands, aDroppedControlStands)
             , (RolesChangedBeside, rolesChangedBeside)

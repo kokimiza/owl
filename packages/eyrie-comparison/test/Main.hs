@@ -63,6 +63,30 @@ comparison =
                 , map (maybe False eyrieTakes . (`Map.lookup` verdictOf c) . number) (story (told c))
                 )
                     `shouldBe` ([], replicate 7 True)
+        it
+            "FR-EYR-116 OWL alone loses the word of a recovery, and only when it refuses the key the recovery enrols"
+            $ do
+                let
+                    -- 端末 0 が自分を失効させたことを知らない枝で、復旧コードを使った記録が、端末 0 の記録の上に載る
+                    differing role reset =
+                        [ (number d, reasons c d)
+                        | d <- roots c
+                        , number d == 5
+                        ]
+                        where
+                            c =
+                                compared
+                                    [ Deed 0 [] 0 Nameless Found
+                                    , Deed 1 [0] 0 Nameless Enter
+                                    , Deed 2 [1] 0 Nameless (AddDevice 2 Device.Owner)
+                                    , Deed 3 [2] 0 Nameless (RevokeDevice 0)
+                                    , Deed 5 [0] 0 Nameless (Register 2 role)
+                                    , Deed 7 [5] 3 Nameless (Recover 3 reset)
+                                    ]
+                differing Actor.Member (Just (2, 7)) `shouldBe` [(5, [TheCodeEnrolsAFirstKey])]
+                differing Actor.Member Nothing `shouldBe` []
+                differing Actor.Owner (Just (2, 7)) `shouldBe` []
+
         it "FR-EYR-116 takes nothing from a revoked device that nobody else has built on" $
             checkCoverage $ forAllShrinkShow stories fewer shown \ds ->
                 let
