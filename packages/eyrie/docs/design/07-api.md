@@ -34,7 +34,7 @@ lingeringPrincipals :: Authority permission -> Map Principal (Set permission)   
 isFounded        :: Principal -> Authority permission -> Bool                      -- その登録が採用されているか
 ```
 
-`step`に渡すものと、`authorityOf`が返すものでは、採用されていないコミットが登録した主体は`activePrincipals`に入らず、`lingeringPrincipals`に入る（FR-EYR-144）。有効な端末やパスキーの一覧は、`activePrincipals`から作る。`mayControl`は採否が決まる前に呼ばれるので、まだ区別がなく、`lingeringPrincipals`は空である。
+`step`に渡すものと、`authorityOf`が返すものでは、採用されていないコミットが登録した主体は`activePrincipals`に入らず、`lingeringPrincipals`に入る（FR-EYR-144）。有効な端末やパスキーの一覧は、`activePrincipals`から作る。`mayControl`に渡すものでも、書かれた時点の採否で断られた登録は、同じように分けてある（FR-EYR-146）。境界の外のものを除いて初めて断られた登録だけは、まだ分からないので、有効なものに入る。
 
 入出力を伴うものは、別に渡す。
 
