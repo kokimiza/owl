@@ -293,6 +293,7 @@ verifyApproval
 | 一台を失った（他のパスキーが残っている） | 残ったパスキーでサインインし、`owl actor passkey revoke` で失ったものを停止する（`ApprovalRequired` なら Owner の承認） |
 | 利用者がすべてのパスキーを失った | 別の Owner が `owl actor invite --passkey-for <Actor>` で招待し直し、失ったものを停止する |
 | 最後の Owner がすべてのパスキーを失った | 復旧コードによる復旧（`owl peer recover`）と同じ Tx で、その Owner のパスキーを初期化し（`ActorCredentialsReset`、AU7）、新しいパスキーを足す。権限は Organization Root 鍵の署名、新しいパスキーは所有の証明を持つ |
+| 承認が必須で、パスキーを持つ Owner が一人もいない（Owner の降格と停止が並行したとき） | 復旧コードで一人を Owner に戻し、同じ記録で新しいパスキーを足す（eyrie 設計書 11.2。保存の載せ替えで加える） |
 
 ### 利用者が離れる
 
