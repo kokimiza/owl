@@ -12,6 +12,8 @@ module Eyrie.Testify
     , compareWith
     , Progressed (..)
     , sharedKey
+    , everKept
+    , testifiedBy
     )
 where
 
@@ -35,6 +37,7 @@ import Eyrie.Commit
 import Eyrie.Digest
 import Eyrie.Envelopes
 import Eyrie.Failure
+import Eyrie.Format.Discards
 import Eyrie.Format.Envelope
 import Eyrie.Format.Signature
 import Eyrie.Format.Witness
@@ -114,7 +117,7 @@ heardSoFar r = runExceptT do
     map asSealed <$> readStored r ring
 
 
-{- | 届いた証言を、確かめて受け入れる。自分の証言は、取り込む前の履歴 @known@ と比べる。取り込んだ後では、足りないものが
+{- | 届いた証言を、確かめて受け入れる。自分の証言は、取り込む前に知っていたもの @before@ と比べる。取り込んだ後では、足りないものが
 そろって、巻き戻ったことに気付けない。
 -}
 hear
@@ -123,7 +126,7 @@ hear
     -> Set CommitId
     -> [ByteString]
     -> IO (Either WitnessFailure [Finding])
-hear r me known arriving
+hear r me before arriving
     | null arriving = pure (Right [])
     | otherwise = runExceptT do
         ring <- lift (ringOf r)
@@ -139,7 +142,7 @@ hear r me known arriving
                 same = [o | o <- there, saidBy o == saidBy h, witnessNumber (witness o) == number]
                 newest = witnessNumber . witness <$> Map.lookup (saidBy h) (latest there)
                 contradicted = Contradicts (saidBy h) number
-                behind = [RolledBack number | saidBy h == me, not (isPast known (witness h))]
+                behind = [RolledBack number | saidBy h == me, not (isPast before (witness h))]
             (new, kept') <- case same of
                 _ | any ((== witnessDigest (witness h)) . witnessDigest . witness) same -> pure ([], there)
                 [other] | not (proven h there) -> do
@@ -167,7 +170,18 @@ putLatest w bytes =
 
 
 isPast :: Set CommitId -> Witness -> Bool
-isPast known one = Map.keysSet (witnessHeads one) `Set.isSubsetOf` known
+isPast seen one = Map.keysSet (witnessHeads one) `Set.isSubsetOf` seen
+
+
+-- | 持っているものと、持っていたが上限を超えて捨てたもの。これにないものを自分が証言していれば、巻き戻っている。
+everKept :: Record s permission event state violation -> Set CommitId
+everKept r = Set.unions [Map.keysSet (everyKept r), Map.keysSet (listed (discards r)), testified (discards r)]
+
+
+-- | その主体の、手元にある最新の証言が指す先端。
+testifiedBy
+    :: Record s permission event state violation -> KeyRing -> Principal -> Testifying (Set CommitId)
+testifiedBy r ring who = foldMap (Map.keysSet . witnessHeads . witness) . Map.lookup who . latest <$> readStored r ring
 
 
 data AttestFailure
@@ -207,7 +221,7 @@ attest r who signer outside = runExceptT do
         now = Map.map named (Map.restrictKeys (everyKept r) (tipsOf r))
     case previous of
         Just h
-            | not (isPast (Map.keysSet (everyKept r)) (witness h)) ->
+            | not (isPast (everKept r) (witness h)) ->
                 throwE (Behind (witnessNumber (witness h)))
             | witnessHeads (witness h) == now -> pure (asSealed h)
         _ -> do
@@ -277,7 +291,7 @@ compareWith r who control = runExceptT do
         _ -> Unconfirmed
     where
         progressed one
-            | not (isPast (Map.keysSet (everyKept r)) one) = BeforeControl
+            | not (isPast (everKept r) one) = BeforeControl
             | Map.keysSet (witnessHeads one) == tipsOf r = SameAsControl
             | otherwise = PastControl
 

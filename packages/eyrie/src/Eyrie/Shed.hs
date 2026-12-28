@@ -74,14 +74,15 @@ shed r me allowance
     | otherwise = runExceptT do
         ring <- lift (ringOf r)
         sizes <- measured ring
+        mine <- withExceptT unheard (testifiedBy r ring me)
         let
             sizeOf i = Map.findWithDefault 0 i sizes
             going = Set.difference (Judge.overflow sizeOf allowance (calculated r)) (relied r)
             used = sum (sizeOf <$> Set.toList loose)
             fits = used + sum (bodySize <$> absent r) <= allowance
             next
-                | not (Set.null going) = Just (remembering sizeOf going)
-                | not (Map.null (absent r)) && fits = Just noDiscards
+                | not (Set.null going) = Just (remembering sizeOf (Set.intersection mine going) going)
+                | not (Map.null (absent r)) && fits = Just noDiscards {testified = testifiedAway}
                 | otherwise = Nothing
         case next of
             Nothing -> pure (Done r [])
@@ -115,7 +116,12 @@ shed r me allowance
             withExceptT ShedLocked (ExceptT (openOne ring (label r) e)) >>= \case
                 Opened _ commit | Set.member (identityOf commit) ids -> pure [(identityOf commit, BS.length e)]
                 _ -> pure []
-        remembering sizeOf going =
+        -- 受け取り直したものは、もう残さなくてよい
+        testifiedAway = Set.difference (testified (discards r)) (Map.keysSet (everyKept r))
+        unheard = \case
+            WitnessUnread failure -> ShedFailed failure
+            WitnessLocked failure -> ShedLocked failure
+        remembering sizeOf mine going =
             let
                 came =
                     Map.fromList
@@ -126,7 +132,7 @@ shed r me allowance
                         ]
                 (names, over) = Map.splitAt mostListed (Map.union (absent r) came)
             in
-                Discards names (unlisted (discards r) + Map.size over)
+                Discards names (unlisted (discards r) + Map.size over) (Set.union testifiedAway mine)
 
 
 -- | 推奨する上限。64 MiB（設計書 5.8）。

@@ -8,10 +8,12 @@ module Sharing
     , chain
     , onlyRoot
     , spoil
+    , flooded
     )
 where
 
 import Data.ByteString (ByteString)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Set (Set)
 
 import Data.ByteString qualified as BS
@@ -72,3 +74,22 @@ onlyRoot disk = foldr dropFile disk [pathOf (bodyName (bodyOf c)) | c <- stored 
 -- | 最後のバイトを変える。
 spoil :: ByteString -> ByteString
 spoil bytes = BS.dropEnd 1 bytes <> BS.map (+ 1) (BS.takeEnd 1 bytes)
+
+
+-- | 失効した端末が、根の上に n 件を書いた記録。
+flooded :: Int -> IO (Passbook, Disk)
+flooded n = do
+    (_, base) <- onDisk emptyDisk founded
+    flood <-
+        fst <$> onDisk base \store -> do
+            r <- opening store
+            let
+                writing earlier i = do
+                    now <- earlier
+                    at <- sole now
+                    saysAs "deputy" (theDeputy r) now at (banking (Deposit 0 0 i) :| []) >>= outcome
+            foldl' writing (pure r) [1 .. n] >>= (`sending` r)
+    onDisk base \store -> do
+        r <- opening store
+        r' <- says r (dismissing r) >>= outcome
+        recordNow <$> taking r' flood

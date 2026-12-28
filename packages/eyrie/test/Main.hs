@@ -36,6 +36,7 @@ import RecoverySpec qualified
 import ScopeSpec qualified
 import ShareSpec qualified
 import ShedSpec qualified
+import ShedWitnessSpec qualified
 import StoreSpec qualified
 import StrangeSpec qualified
 import TamperSpec qualified
@@ -84,6 +85,7 @@ main = do
                 *> FleetSpec.spec
                 *> ShareSpec.spec
                 *> ShedSpec.spec
+                *> ShedWitnessSpec.spec
                 *> PackSpec.spec
                 *> ErasureSpec.spec
                 *> RecoverySpec.spec

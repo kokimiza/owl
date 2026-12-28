@@ -180,5 +180,5 @@ receiveParcel r me welcome bytes = runExceptT do
     noticed <-
         withExceptT
             WitnessesFailed
-            (ExceptT (hear (recordNow got) me (Map.keysSet (everyKept r)) (witnesses parcel)))
+            (ExceptT (hear (recordNow got) me (everKept r) (witnesses parcel)))
     pure (Done (Received got noticed (length bad)) warned)

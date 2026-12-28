@@ -210,22 +210,3 @@ spec = describe "容量の上限" do
                     disk
                     (\store -> opening store >>= \r -> greet r (theFounder r) >>= either (fail . show) (pure . toSend))
         replies hello disk = fst <$> onDisk disk (\store -> opening store >>= (`collected` hello))
-
-
--- | 失効した端末が、根の上に n 件を書いた記録。
-flooded :: Int -> IO (Passbook, Disk)
-flooded n = do
-    (_, base) <- onDisk emptyDisk founded
-    flood <-
-        fst <$> onDisk base \store -> do
-            r <- opening store
-            let
-                writing earlier i = do
-                    now <- earlier
-                    at <- sole now
-                    saysAs "deputy" (theDeputy r) now at (banking (Deposit 0 0 i) :| []) >>= outcome
-            foldl' writing (pure r) [1 .. n] >>= (`sending` r)
-    onDisk base \store -> do
-        r <- opening store
-        r' <- says r (dismissing r) >>= outcome
-        recordNow <$> taking r' flood
