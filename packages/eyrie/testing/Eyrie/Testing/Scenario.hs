@@ -283,7 +283,8 @@ administer :: Sketch -> CommitId -> CommitId -> Gen Recorded
 administer sketch i parent = do
     signed <- signer sketch [parent] (Set.singleton Manage)
     target <- elements (Map.keys everyone)
-    how <- frequency [(4, pure ItsSignature), (1, pure NoProof)]
+    how <- frequency [(4, pure ItsSignature), (1, pure NoProof), (2, pure ItsSignatureThroughout)]
+    shown <- frequency [(4, pure True), (1, pure False)]
     ps <- Set.fromList <$> sublistOf [Write, Manage]
     control <-
         frequency
@@ -294,7 +295,11 @@ administer sketch i parent = do
             , (1, pure (EnrolForOneUse ps))
             , (3, Entrust . sampleKey <$> chooseInt (0, 4) <*> recipients)
             ]
-    pure (Recorded (Footprint i (Events parent signed (Map.singleton 0 control))) [Administer])
+    let
+        -- 登録した本人の署名があるものと、ないもの
+        newcomer = Set.fromList [Principal i 0 | shown, Enrol e <- [control], proof e == ItsSignatureThroughout]
+        together = signed {cosigners = cosigners signed <> newcomer}
+    pure (Recorded (Footprint i (Events parent together (Map.singleton 0 control))) [Administer])
     where
         everyone = foldMap id (Map.lookup parent (principals sketch))
         recipients = Set.fromList . map Enrolled <$> sublistOf (Map.keys everyone)

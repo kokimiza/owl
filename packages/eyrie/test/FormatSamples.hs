@@ -34,6 +34,7 @@ import Test.QuickCheck hiding (Small)
 
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
+import Data.IntSet qualified as IntSet
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
@@ -145,7 +146,7 @@ eventsBody events =
         theRecord
         (nameOf 9)
         sha256Commit
-        (EventsBody (Byline (referenceOf 1, 0) Map.empty) (referenceOf 2) events Null)
+        (EventsBody (Byline (referenceOf 1, 0) Map.empty) IntSet.empty (referenceOf 2) events Null)
 
 
 anyText :: Gen Text
@@ -215,11 +216,17 @@ anyBody = settled <$> (Body theRecord . nameOf <$> choose (0, 255) <*> pure sha2
         content =
             oneof
                 [ RootBody theSecret <$> index <*> events <*> redactableValue
-                , EventsBody <$> byline <*> (referenceOf <$> choose (0, 255)) <*> events <*> redactableValue
+                , EventsBody
+                    <$> byline
+                    <*> newcomers
+                    <*> (referenceOf <$> choose (0, 255))
+                    <*> events
+                    <*> redactableValue
                 , MergeBody <$> parents
                 , ResolutionBody <$> byline <*> parents <*> commits <*> redactableValue <*> redactableValue
                 ]
         index = choose (0, 5)
+        newcomers = IntSet.fromList <$> (choose (0, 2) >>= \n -> vectorOf n index)
         byline = do
             by <- (,) . referenceOf <$> choose (0, 255) <*> index
             others <- choose (0, 2) >>= \n -> vectorOf n ((,) . referenceOf <$> choose (0, 255) <*> index)

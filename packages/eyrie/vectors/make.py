@@ -191,7 +191,7 @@ def main():
         {
             "kind": "events",
             "author": author,
-            "cosigners": [{"commit": reference(root, name(1)), "event": 1}],
+            "cosigners": [{"commit": reference(root, name(1)), "event": 1}, {"self": 1}],
             "events": [
                 event("Named", 2, redactable(salt(1), customer)),
                 event("Noted", 1, [redactable(salt(2), "消した値")]),
@@ -201,7 +201,7 @@ def main():
         },
         [[salt(1).hex(), customer], None, [salt(3).hex(), None]],
         nonce(2),
-        signers=(b"author", b"cosigner"),
+        signers=(b"author", b"cosigner", b"newcomer"),
     )
     right, third = commit(
         "other",

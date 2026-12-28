@@ -2,19 +2,18 @@
 module CosignerSpec (spec) where
 
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Map.Strict (Map)
-import Data.Set (Set)
 import Test.Hspec
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
+import Cosigning
 import Eyrie
 import Eyrie.Establish (createRecord)
 import Eyrie.Format.Body
-import Eyrie.Format.Commit (bodyOf)
+import Eyrie.Format.Commit
 import Eyrie.Record (CommitRef (..))
-import Eyrie.Testing.Bank
+import Eyrie.Testing.Bank hiding (Close)
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
 import Eyrie.Testing.Scenario
@@ -27,39 +26,6 @@ spec :: Spec
 spec = describe "FR-EYR-142 連名の署名" do
     describe "採否" judging
     describe "記録" recording
-
-
--- | 端末 @a@ が、利用者の鍵 @u@ の権限を使ったと書く。
-a, u :: Principal
-a = founder origin
-u = approver origin
-
-
-using :: Set Principal -> [Permission] -> Int -> CommitId -> [Control Permission] -> Recorded
-using with asked i parent cs =
-    Recorded
-        ( Footprint
-            (sampleId i)
-            ( Events
-                parent
-                (Signed a with (Map.fromList [(a, Set.fromList [Write, Manage]), (u, Set.fromList asked)]))
-                (Map.fromList (zip [0 ..] cs))
-            )
-        )
-        [Administer]
-
-
-judged :: [Recorded] -> IO (Map CommitId (Judgement Permission Problem), Authority Permission)
-judged ws = do
-    e <- evaluation <$> receive ws (founding origin)
-    -- 除外されたコミットの支配イベントが効いていないことも見るので、すべてのコミットの後を合わせる
-    pure (judgements e, foldMap (foldMap id . authorityOf e) (Map.keys (judgements e)))
-
-
-refusedFor :: [Refusal Permission] -> Judgement Permission Problem -> Bool
-refusedFor reasons = \case
-    Unauthorised found -> foldMap pure found == reasons
-    _ -> False
 
 
 judging :: Spec
@@ -132,7 +98,7 @@ recording = do
         answers again `shouldBe` answers written
         [ b
           | c <- stored after'
-          , EventsBody b _ _ _ <- [bodyContent (bodyOf c)]
+          , EventsBody b _ _ _ _ <- [bodyContent (bodyOf c)]
           , Map.keys (jointly b) == [seal]
           ]
             `shouldSatisfy` ((== 1) . length)
@@ -154,8 +120,10 @@ recording = do
             enrolling = (enrolledIn seal, nameFor disk (enrolledIn seal))
             together act = joined (following disk (rootOf r) h 0 act)
             joined body = case bodyContent body of
-                EventsBody by parent acts meta ->
-                    body {bodyContent = EventsBody by {jointly = Map.singleton seal (snd enrolling)} parent acts meta}
+                EventsBody by new parent acts meta ->
+                    body {
+                        bodyContent = EventsBody by {jointly = Map.singleton seal (snd enrolling)} new parent acts meta
+                        }
                 _ -> body
         (forged, one) <-
             sealingWith "sample/1" ["founder", "founder"] (numbered 71 (together (approving seal)))
@@ -172,7 +140,10 @@ recording = do
     it "根では、連名できない" do
         ((), disk) <- onDisk emptyDisk \store -> do
             let
-                draft = (foundingFor bookName) {besides = Map.singleton (Principal (sampleId 1) 0) (signerFor "founder")}
+                draft =
+                    (foundingFor bookName) {
+                        besides = Map.singleton (Enrolled (Principal (sampleId 1) 0)) (signerFor "founder")
+                        }
             createRecord passbook custodian store bookName 0 (signerFor "founder") draft
                 >>= shouldFailWith (Unplaced UnknownSigner)
         filesOf disk `shouldBe` Map.empty
@@ -183,20 +154,7 @@ recording = do
                 (CommitRef h)
                 (theFounder r)
                 (signerFor "founder")
-                (draftOf (approving seal :| [approving seal {enrolledAt = 1}])) {besides = others}
+                (draftOf (approving seal :| [approving seal {enrolledAt = 1}])) {
+                    besides = Map.mapKeys Enrolled others
+                    }
         shouldFailWith reason = either (`shouldBe` reason) (const (expectationFailure "書けてしまった"))
-
-
--- | 承認だけができる鍵と、鍵を持たない許しを登録した記録。
-sealed :: IO (Disk, Passbook, Principal)
-sealed = do
-    (r, disk) <- onDisk emptyDisk \store -> do
-        r <- founded store
-        says
-            r
-            ( governing (Enrol (Enrolment (Set.singleton Approve) Nothing ItsSignature)) "seal"
-                :| [governing (Enrol (Enrolment (Set.singleton Approve) Nothing NoProof)) ""]
-            )
-            >>= outcome
-    h <- sole r
-    pure (disk, r, Principal h 0)

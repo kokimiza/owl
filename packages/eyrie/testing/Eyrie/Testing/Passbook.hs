@@ -177,7 +177,7 @@ governing c key = typed "govern" (List [controlled, Written (toHex key)])
         controlled = case c of
             Enrol e ->
                 List
-                    [number 0, granted (grants e), maybe Null principal (succeeds e), Flag (proof e == ItsSignature)]
+                    [number 0, granted (grants e), maybe Null principal (succeeds e), number (fromEnum (proof e))]
             EnrolForOneUse ps -> List [number 1, granted ps]
             Revoke who -> List [number 2, principal who]
             Withdraw who ps -> List [number 3, principal who, granted ps]
@@ -211,8 +211,8 @@ decoded event =
         lookupWhole n = Map.lookup n wholes
         controlled = \case
             List (Small kind : more) -> case (Map.lookup kind wholes, more) of
-                (Just 0, [ps, who, Flag signs]) ->
-                    Enrol <$> (Enrolment <$> granted ps <*> heir who <*> pure (if signs then ItsSignature else NoProof))
+                (Just 0, [ps, who, Small how]) ->
+                    Enrol <$> (Enrolment <$> granted ps <*> heir who <*> Map.lookup how proofs)
                 (Just 1, [ps]) -> EnrolForOneUse <$> granted ps
                 (Just 2, [who]) -> Revoke <$> principal who
                 (Just 3, [who, ps]) -> Withdraw <$> principal who <*> granted ps
@@ -233,6 +233,10 @@ decoded event =
             who -> Enrolled <$> principal who
 
 
+proofs :: Map Int53 Proof
+proofs = Map.fromList [(small' (fromEnum p), p) | p <- [minBound ..]]
+
+
 permissions :: Map Int Permission
 permissions = Map.fromList [(fromEnum p, p) | p <- [minBound .. maxBound]]
 
@@ -246,7 +250,7 @@ wholes = Map.fromDistinctAscList [(small' n, n) | n <- [0 .. 100_000]]
 fastActs :: FastCodec Permission Act
 fastActs =
     FastCodec {
-        codecVersion = "passbook/3"
+        codecVersion = "passbook/4"
         , packEvent = packAct
         , unpackEvent = unpacked unpackAct
         , packPermission = packWhole . fromEnum
@@ -270,7 +274,7 @@ packAct = \case
                 packWhole 0
                     <> granted (grants e)
                     <> packMaybe principal (succeeds e)
-                    <> packWhole (if proof e == ItsSignature then 0 else 1)
+                    <> packWhole (fromEnum (proof e))
             EnrolForOneUse ps -> packWhole 1 <> granted ps
             Revoke who -> packWhole 2 <> principal who
             Withdraw who ps -> packWhole 3 <> principal who <> granted ps
@@ -301,7 +305,7 @@ unpackAct =
                 3 -> Withdraw <$> principal <*> granted
                 4 -> Entrust <$> (unpackBytes >>= orUnfit . keyName) <*> (Set.fromList <$> unpackMany recipient)
                 _ -> unfit
-        proof' = (\n -> if n == 0 then ItsSignature else NoProof) <$> unpackWhole
+        proof' = unpackWhole >>= orUnfit . (`lookup` [(fromEnum p, p) | p <- [minBound ..]])
         recipient =
             unpackWhole >>= \case
                 0 -> Enrolled <$> principal

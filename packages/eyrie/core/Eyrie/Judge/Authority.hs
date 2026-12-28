@@ -119,6 +119,8 @@ data Refusal permission
     | Lacks Principal (Set permission)
     | -- | 署名の要る主体の権限を、その署名なしに使っている（FR-EYR-142）
       Unproven Principal
+    | -- | 登録するコミットにも署名の要る主体が、署名していない（FR-EYR-143）。イベントの番号
+      Unshown Int
     | -- | イベントの番号
       ControlRefused Int
     | -- | 一度だけ使える主体と一緒に、ほかの主体に頼っている
@@ -209,9 +211,14 @@ extendStanding mayControl chosen history standing =
                 <> [ Unproven p
                    | (p, needed) <- Map.toList (Map.withoutKeys (reliance signed) (signersOf signed))
                    , not (Set.null needed)
-                   , any ((== ItsSignature) . proof) (enrolmentOf p before)
+                   , any ((/= NoProof) . proof) (enrolmentOf p before)
                    ]
                 <> foldMap (misused i commit signed) (Set.toList (usedBy before commit))
+                <> [ Unshown at
+                   | (at, Enrol enrolment) <- Map.toList (controlsOf commit)
+                   , proof enrolment == ItsSignatureThroughout
+                   , Set.notMember (Principal i at) (cosigners signed)
+                   ]
                 <> [ ControlRefused at
                    | (at, control) <- Map.toList (controlsOf commit)
                    , not (known i before commit signed control && mayControl before signed control)
@@ -241,8 +248,8 @@ extendStanding mayControl chosen history standing =
             where
                 -- 一度だけ使える主体は、使うほかに終わらせる方法がない。盗まれた端末に止められると、復旧できなくなる
                 isOrdinary p = Map.member p (enrolled before) && not (isForOneUse p before)
-                -- 引き継いで、署名の要らない主体に変えることはできない
-                asStrongAs old new = proof old == NoProof || proof new == ItsSignature
+                -- 引き継いで、確かめ方を弱くすることはできない
+                asStrongAs old new = proof old <= proof new
                 enrolling (at, c) = case c of
                     Enrol _ -> effectOf i Nothing at c
                     EnrolForOneUse _ -> effectOf i Nothing at c
@@ -270,7 +277,7 @@ effectOf i giver at = \case
 
 
 -- | 渡した相手を、登録の位置に直す。
-recipientIn :: CommitId -> Recipient -> Principal
+recipientIn :: CommitId -> Enrollee -> Principal
 recipientIn i = \case
     Enrolled p -> p
     EnrolledHere at -> Principal i at

@@ -78,7 +78,7 @@ spec = describe "ダイジェストの方式が混ざった履歴" do
     it "FR-EYR-108 鍵を持つ者が、同じ名前で中身を差し替えても、子から切り離される" do
         (disk, r) <- unpacked'
         let
-            pointed = Set.fromList [i | c <- stored disk, EventsBody _ (i, _) _ _ <- [bodyContent (bodyOf c)]]
+            pointed = Set.fromList [i | c <- stored disk, EventsBody _ _ (i, _) _ _ <- [bodyContent (bodyOf c)]]
             replaceable = Set.toList (Set.delete (rootOf r) pointed)
         Set.map digestName (Set.fromList replaceable) `shouldSatisfy` ((== 2) . Set.size)
         for_ replaceable \i -> do

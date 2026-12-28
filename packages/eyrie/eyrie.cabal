@@ -175,6 +175,7 @@ test-suite eyrie-test
         CommitFormatSpec
         CopySpec
         CosignerSpec
+        Cosigning
         Definition
         DevicesSpec
         EnvelopeSpec
@@ -196,6 +197,7 @@ test-suite eyrie-test
         LayoutSpec
         LongSpec
         MixedSpec
+        NewcomerSpec
         OneUseSpec
         OrderSpec
         PackSpec

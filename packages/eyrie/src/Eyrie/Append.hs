@@ -17,6 +17,7 @@ import Data.Map.Strict (Map)
 import Data.Set (Set)
 
 import Data.ByteString qualified as BS
+import Data.IntSet qualified as IntSet
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
@@ -60,7 +61,7 @@ append
 append r parent who signer draft = runExceptT do
     sound r
     unless (Set.member parent (position r)) (throwE NotAHead)
-    saying r (refersTo parent) who draft >>= \body -> adding r (SignedBy signer (besides draft)) body (alone r)
+    saying r (refersTo parent) who draft >>= \body -> adding r (SignedBy signer (Map.elems (besides draft))) body (alone r)
 
 
 {- | 除外されたコミットの上に書き、それと祖先を受け入れる（裏書き、FR-EYR-116）。間違って裏書きしないよう、'append' とは
@@ -80,7 +81,7 @@ endorse r parent who signer draft = runExceptT do
         Just judgement | not (isAdopted judgement) -> pure ()
         _ -> throwE NotExcluded
     body <- saying r (refersTo parent) who draft
-    adding r (SignedBy signer (besides draft)) body \added inHand -> do
+    adding r (SignedBy signer (Map.elems (besides draft))) body \added inHand -> do
         fetching <- reading r inHand
         appraised <- reappraise (application r) fetching (kept r) (calculated r) [added]
         pure case leftOut appraised of
@@ -129,7 +130,7 @@ resolve r who signer choice = runExceptT do
     dropped <- Map.fromList <$> traverse (referenceTo r . refersTo) (Set.toList (drops choice))
     adding
         r
-        (SignedBy signer (agreeing choice))
+        (SignedBy signer (Map.elems (agreeing choice)))
         ( \name ->
             Body
                 (label r)
@@ -174,14 +175,18 @@ saying
     -> Draft
     -> Writing permission violation (Name -> Body Plain)
 saying r parent who draft = do
-    by <- bylineOf r who (besides draft)
+    by <- bylineOf r who (Map.fromList [(p, signer) | (Enrolled p, signer) <- cosigning])
     from <- referenceTo r parent
     pure \name ->
         Body
             (label r)
             name
             (forNew (digests (application r)))
-            (EventsBody by from (said draft) (aside draft))
+            (EventsBody by newcomers from (said draft) (aside draft))
+    where
+        -- 封の署名は、前からの主体、このコミットで登録した主体の順。'Enrollee' の順と同じ
+        cosigning = Map.toList (besides draft)
+        newcomers = IntSet.fromList [n | (EnrolledHere n, _) <- cosigning]
 
 
 -- | 一つだけ加えた後の採否。

@@ -61,7 +61,7 @@ data Index permission event = Index {
 'codecVersion' で刻む。どちらかが違えば、使わない。
 -}
 layout :: Text
-layout = "eyrie/copy/3"
+layout = "eyrie/copy/4"
 
 
 stamped :: FastCodec permission event -> Packed -> ByteString
@@ -282,7 +282,7 @@ packLineage = \case
                     [ pure (packWhole 0)
                     , permissions (grants e)
                     , optional principal (succeeds e)
-                    , pure (packWhole (case proof e of ItsSignature -> 0; NoProof -> 1))
+                    , pure (packWhole (fromEnum (proof e)))
                     ]
             EnrolForOneUse granted -> (packWhole 1 <>) <$> permissions granted
             Revoke p -> joined [pure (packWhole 2), principal p]
@@ -326,8 +326,9 @@ unpackLineage look numberedGrant =
                 _ -> unfit
         proof' =
             unpackWhole >>= \case
-                0 -> pure ItsSignature
-                1 -> pure NoProof
+                0 -> pure NoProof
+                1 -> pure ItsSignature
+                2 -> pure ItsSignatureThroughout
                 _ -> unfit
         recipient =
             unpackWhole >>= \case

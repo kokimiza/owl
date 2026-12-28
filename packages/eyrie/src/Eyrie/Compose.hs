@@ -108,8 +108,8 @@ type Judging permission event state violation =
 
 
 data Signing
-    = -- | 著者と、連名で署名する主体
-      SignedBy Signer (Map Principal Signer)
+    = -- | 著者と、連名で署名する主体。本文の順に並べる
+      SignedBy Signer [Signer]
     | -- | 統合は署名を持たない（FR-EYR-029）。鍵だけは、書く主体が使ってよいものから選ぶ
       UnsignedFrom Principal
 
@@ -172,8 +172,7 @@ composed setting signing bodyFor judge = do
     key <- keyFrom (Judge.safeKeys leading here (Judge.evaluation progress))
     signatures <- case signing of
         UnsignedFrom _ -> pure []
-        -- 本文の順に並べる
-        SignedBy signer others -> traverse (signed here) (signer : Map.elems others)
+        SignedBy signer others -> traverse (signed here) (signer : others)
     closed <- maybe (throwE Impossible) pure (close signatures unsigned)
     let
         checking who message = maybe (const Forged) (\e -> checkSignature (app setting) e message) (Map.lookup who enrolled')

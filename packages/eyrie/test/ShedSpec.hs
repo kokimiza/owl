@@ -201,7 +201,7 @@ spec = describe "容量の上限" do
                         [ (p, [identityOf c])
                         | c <- stored disk
                         , Set.member (identityOf c) (excludedIn r)
-                        , EventsBody _ (p, _) _ _ <- [bodyContent (bodyOf c)]
+                        , EventsBody _ _ (p, _) _ _ <- [bodyContent (bodyOf c)]
                         ]
                 go i = foldMap (\c -> c : go c) (Map.findWithDefault [] i children)
         greeting disk =

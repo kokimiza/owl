@@ -26,6 +26,7 @@ import LadderSpec qualified
 import LayoutSpec qualified
 import LongSpec qualified
 import MixedSpec qualified
+import NewcomerSpec qualified
 import OneUseSpec qualified
 import OrderSpec qualified
 import PackSpec qualified
@@ -53,6 +54,7 @@ main = do
                 *> ExampleSpec.spec
                 *> OneUseSpec.spec
                 *> CosignerSpec.spec
+                *> NewcomerSpec.spec
                 *> KeySpec.spec
                 *> JudgeSpec.spec
                 *> OrderSpec.spec

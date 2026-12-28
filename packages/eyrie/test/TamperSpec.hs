@@ -89,6 +89,26 @@ spec = describe "壊れたコミット" do
             for_ [["1", "0"], ["1", "1"]] \who -> do
                 result <- forged (listing who) (signed 3)
                 result `isLeftWith` Broken Misshapen
+        it "FR-EYR-143 このコミットで登録した連名は、前からの主体の後に、番号の順で、重複なく並ぶ" do
+            let
+                signed n = cutBetween "\"signatures\":[" "],\"values\"" (BS.intercalate "," (replicate n one))
+                one = "{\"scheme\":\"x\",\"value\":\"00\"}"
+                listing who = replaced "\"cosigners\":[]" ("\"cosigners\":[" <> BS.intercalate "," who <> "]")
+                here n = "{\"self\":" <> n <> "}"
+            kept <- forged (listing [cosigner "0", here "0", here "1"]) (signed 4)
+            either (Left . show) (const (Right ())) kept `shouldBe` Right ()
+            for_
+                [ [here "0", cosigner "0", here "1"]
+                , [cosigner "0", here "1", here "0"]
+                , [cosigner "0", here "1", here "1"]
+                , [cosigner "0", here "0", here "-1"]
+                ]
+                \who -> do
+                    result <- forged (listing who) (signed 4)
+                    result `isLeftWith` Broken Misshapen
+            -- 署名の数が合っていても、後に置いた前からの主体を、黙って落とさない
+            dropped <- forged (listing [here "0", cosigner "0", here "1"]) (signed 3)
+            dropped `isLeftWith` Broken Misshapen
         it "本文の著者が自分自身を指せるのは、根だけ" do
             result <-
                 forged (cutBetween "\"author\":" ",\"digest\":\"sha256/commit/1\",\"events\"" "{\"self\":0}") id

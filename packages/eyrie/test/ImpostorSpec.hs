@@ -51,8 +51,8 @@ spec = describe "登録された端末を名乗る者" do
         let
             told n time = case numbered n (following whole h h 1 (banking (Deposit 0 0 5))) of
                 body
-                    | EventsBody by parent acts _ <- bodyContent body ->
-                        body {bodyContent = EventsBody by parent acts (Written time)}
+                    | EventsBody by new parent acts _ <- bodyContent body ->
+                        body {bodyContent = EventsBody by new parent acts (Written time)}
                 body -> body
         backdated <-
             traverse

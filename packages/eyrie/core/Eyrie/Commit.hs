@@ -14,7 +14,7 @@ module Eyrie.Commit
     , keyNameBytes
     , Enrolment (..)
     , Proof (..)
-    , Recipient (..)
+    , Enrollee (..)
     , Control (..)
     , Signed (..)
     , Lineage (..)
@@ -110,20 +110,24 @@ data Enrolment permission = Enrolment {
 
 {- | この主体の権限を使ったことを、何で確かめるか（FR-EYR-142）。
 
-権限を求めずに頼るなら、有効であることだけが条件になる。使える力は増えないので、どちらでも署名は要らない。
+権限を求めずに頼るなら、有効であることだけが条件になる。使える力は増えないので、どれでも署名は要らない。弱い順に並べる。
 -}
 data Proof
-    = -- | その主体の署名。著者でないなら、連名の署名が要る
-      ItsSignature
-    | {- | 確かめるものがない。鍵を持たない主体（利用者、許しなど）に使う。頼ったことは何の証明にもならないので、
+    = {- | 確かめるものがない。鍵を持たない主体（利用者、許しなど）に使う。頼ったことは何の証明にもならないので、
       ほかに何を求めるかは、利用側が決める
       -}
       NoProof
-    deriving stock (Eq, Ord, Show)
+    | -- | その主体の署名。著者でないなら、連名の署名が要る
+      ItsSignature
+    | {- | 上と同じで、登録するコミットにも、その主体の署名が要る（FR-EYR-143）。鍵を持つ本人が、登録に同意したことを示す。
+      権限には数えない。そのコミットの時点では、まだ登録がないからである
+      -}
+      ItsSignatureThroughout
+    deriving stock (Bounded, Enum, Eq, Ord, Show)
 
 
--- | 鍵を渡した相手。コミットは自分の識別子を本文に書けないので、同じコミットで登録したものはイベントの番号で指す。
-data Recipient
+-- | コミットの中から指す、登録した主体。コミットは自分の識別子を本文に書けないので、同じコミットで登録したものはイベントの番号で指す。
+data Enrollee
     = Enrolled !Principal
     | EnrolledHere !Int
     deriving stock (Eq, Ord, Show)
@@ -137,14 +141,16 @@ data Control permission
     | Revoke !Principal
     | Withdraw !Principal !(Set permission)
     | -- | 記録の鍵を渡した（FR-EYR-130）
-      Entrust !KeyName !(Set Recipient)
+      Entrust !KeyName !(Set Enrollee)
     deriving stock (Eq, Ord, Show)
 
 
 data Signed permission = Signed {
     author :: !Principal
     , cosigners :: !(Set Principal)
-    -- ^ 著者のほかに署名した主体。本文に書いてあり、履歴に入れる前に、全員の署名を確かめる
+    {- ^ 著者のほかに署名した主体。本文に書いてあり、履歴に入れる前に、全員の署名を確かめる。同じコミットで登録した
+    主体も入る
+    -}
     , relies :: !(Map Principal (Set permission))
     -- ^ 著者を含む、頼る主体と、それぞれに要る権限
     }

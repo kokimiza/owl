@@ -76,7 +76,10 @@ spec = describe "写しの並べ方" do
                 origin'
                 (Signed founder' mempty (Map.fromList [(founder', device 2), (Principal origin' 1, Set.empty)]))
                 ( Map.fromList
-                    [(0, Withdraw founder' (device 3)), (1, Enrol (Enrolment (device 1) (Just founder') NoProof))]
+                    [ (0, Withdraw founder' (device 3))
+                    , (1, Enrol (Enrolment (device 1) (Just founder') NoProof))
+                    , (2, Enrol (Enrolment (device 1) Nothing ItsSignatureThroughout))
+                    ]
                 )
             , Resolution
                 (Set.fromList [origin'])

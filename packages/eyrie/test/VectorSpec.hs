@@ -10,6 +10,7 @@ import Test.Hspec
 
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
+import Data.IntSet qualified as IntSet
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
@@ -69,7 +70,12 @@ spec = beforeAll sampleFile $ describe "形式の見本" do
         checkedBy "author" (witnessMessage "sample/1" witness) signature `shouldBe` Genuine
         sealWitness standardMethods secret key (nonceOf 6) witness signature `shouldBe` Right envelope
     where
-        checking root' who = checkedBy (if who == Principal root' 1 then "cosigner" else "author")
+        checking root' who =
+            checkedBy
+                ( if who == Principal root' 1
+                    then "cosigner"
+                    else if enrolledIn who == root' then "author" else "newcomer"
+                )
         identified = maybe (fail "識別子の長さが違う") pure . commitId sha256Commit
 
 
@@ -98,7 +104,7 @@ written file title nonce erased body = do
         identity = preparedIdentity prepared
         signatures =
             [ signatureBy who (messageOf "sample/1" identity)
-            | (who, _) <- zip ["author", "cosigner"] (signersIn identity body)
+            | (who, _) <- zip ["author", "cosigner", "newcomer"] (signersIn identity body)
             ]
     commit <- maybe (fail "封をできない") pure (close signatures prepared)
     at file (title <> ".body") >>= shouldBe (bodyBytes commit)
@@ -159,6 +165,7 @@ leftBody root =
     bodyWith 2 $
         EventsBody
             (Byline ((root, nameOf 1), 0) (Map.singleton (Principal root 1) (nameOf 1)))
+            (IntSet.singleton 1)
             (root, nameOf 1)
             ( event "Named" 2 (Redactable (saltOf 1, customer))
                 :| [event "Noted" 1 (List [Redactable (saltOf 2, Written "消した値")])]
@@ -170,6 +177,7 @@ rightBody root =
     bodyWith 3 $
         EventsBody
             (Byline ((root, nameOf 1), 0) Map.empty)
+            IntSet.empty
             (root, nameOf 1)
             (event "Noted" 1 (Written (T.replicate 300 "x")) :| [])
             Null

@@ -72,7 +72,13 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
                         , (p, xs) <- Map.toList (relied signed)
                         , not (Set.null xs)
                         , Just e <- [enrolment (before i) p]
-                        , proof e == ItsSignature
+                        , proof e /= NoProof
+                        ]
+                    && and
+                        [ Set.member (Principal i at) (cosigners signed)
+                        | Just signed <- [signedBy commit]
+                        , (at, Enrol e) <- Map.toList (controlsOf commit)
+                        , proof e == ItsSignatureThroughout
                         ]
                     && and
                         [ allowed (before i) (author signed) (Just Manage) && grantable i (author signed) c
@@ -86,6 +92,10 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
                         , p <- Map.keys (relied signed)
                         , once (before i) p
                         ]
+        strength = \case
+            NoProof -> 0 :: Int
+            ItsSignature -> 1
+            ItsSignatureThroughout -> 2
         grantable i who c = granting (before i)
             where
                 granting seen = case c of
@@ -93,7 +103,7 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
                         all (\x -> x == Approve || allowed seen who (Just x)) (grants e)
                             && all
                                 ( \p ->
-                                    any (\old -> proof old == NoProof || proof e == ItsSignature) (enrolment seen p)
+                                    any (\old -> strength (proof old) <= strength (proof e)) (enrolment seen p)
                                         && not (once seen p)
                                 )
                                 (succeeds e)

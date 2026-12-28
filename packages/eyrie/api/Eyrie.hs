@@ -22,7 +22,7 @@ module Eyrie
     , keyNameBytes
     , Enrolment (..)
     , Proof (..)
-    , Recipient (..)
+    , Enrollee (..)
     , Control (..)
     , Signed (..)
     , Lineage (..)

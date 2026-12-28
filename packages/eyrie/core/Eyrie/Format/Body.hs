@@ -17,10 +17,13 @@ where
 
 import Control.Monad (guard, unless)
 import Control.Monad.Trans.Class (lift)
+import Data.Either (isLeft, isRight, lefts, rights)
+import Data.IntSet (IntSet)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
 import Data.Text (Text)
 
+import Data.IntSet qualified as IntSet
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.Map.Strict qualified as Map
 
@@ -84,7 +87,7 @@ principalOf ((enrolling, _), at) = Principal enrolling at
 signersIn :: CommitId -> Body r -> [Principal]
 signersIn here body = case bodyContent body of
     RootBody _ self _ _ -> [Principal here self]
-    EventsBody by _ _ _ -> signing by
+    EventsBody by newcomers _ _ _ -> signing by <> map (Principal here) (IntSet.toAscList newcomers)
     MergeBody _ -> []
     ResolutionBody by _ _ _ _ -> signing by
     where
@@ -95,8 +98,8 @@ signersIn here body = case bodyContent body of
 data Content r
     = -- | 著者は、自分の中の登録イベントの番号で指す
       RootBody RootSecret Int (NonEmpty (Typed r)) (Document r)
-    | -- | 署名する主体、一つの親、イベント、付随情報
-      EventsBody Byline Reference (NonEmpty (Typed r)) (Document r)
+    | -- | 署名する主体、このコミットで登録して連名もする主体（イベントの番号）、一つの親、イベント、付随情報
+      EventsBody Byline IntSet Reference (NonEmpty (Typed r)) (Document r)
     | MergeBody Several
     | -- | 署名する主体、親、外すコミット、付随情報、理由
       ResolutionBody Byline Several (Map CommitId Name) (Document r) (Document r)
@@ -136,12 +139,15 @@ bodyDocument (Body inRecord name (DigestName method) content) =
                 , ("meta", meta)
                 , ("secret", Written (toHex (rootSecretBytes secret)))
                 ]
-            EventsBody by parent events meta ->
+            EventsBody by newcomers parent events meta ->
                 [ ("kind", Written "events")
                 , ("author", signatory (writtenAs by))
                 ,
                     ( "cosigners"
-                    , List [signatory ((commit, held), at) | (Principal commit at, held) <- Map.toAscList (jointly by)]
+                    , List
+                        ( jointList by
+                            <> [object [("self", Small (Int53 (fromIntegral n)))] | n <- IntSet.toAscList newcomers]
+                        )
                     )
                 , ("events", eventList events)
                 , ("meta", meta)
@@ -157,13 +163,14 @@ bodyDocument (Body inRecord name (DigestName method) content) =
                 , ("author", signatory (writtenAs by))
                 ,
                     ( "cosigners"
-                    , List [signatory ((commit, held), at) | (Principal commit at, held) <- Map.toAscList (jointly by)]
+                    , List (jointList by)
                     )
                 , ("drops", references drops)
                 , ("meta", meta)
                 , ("parents", references (severalToMap parents))
                 , ("reason", reason)
                 ]
+        jointList by = [signatory ((commit, held), at) | (Principal commit at, held) <- Map.toAscList (jointly by)]
         references = List . fmap reference . Map.toAscList
         eventList = List . fmap event . NonEmpty.toList
         event (Typed kind version value) =
@@ -185,10 +192,10 @@ readBody methods = record do
                     <*> field "author" (record (field "self" aCount))
                     <*> field "events" eventList
                     <*> field "meta" theDocument
-            "events" ->
-                EventsBody
-                    <$> byline
-                    <*> field "parents" onlyOne
+            "events" -> do
+                (by, newcomers) <- bylineWith
+                EventsBody by newcomers
+                    <$> field "parents" onlyOne
                     <*> field "events" eventList
                     <*> field "meta" theDocument
             "merge" -> do
@@ -204,15 +211,29 @@ readBody methods = record do
                     <*> field "meta" theDocument
                     <*> field "reason" theDocument
             _ -> lift misshapen
-        byline = do
+        -- 解決は、主体を登録できない
+        byline = bylineWith >>= \(by, newcomers) -> by <$ unless (IntSet.null newcomers) (lift misshapen)
+        bylineWith = do
             by <- field "author" (aSignatory methods)
-            others <- field "cosigners" (aList (aSignatory methods))
+            cosigning <- field "cosigners" (aList cosigner)
             let
+                (earlier, later) = span isLeft cosigning
+                others = lefts earlier
+                newcomers = rights later
                 ids = principalOf <$> others
+            unless (all isRight later && and (zipWith (<) newcomers (drop 1 newcomers))) (lift misshapen)
             unless
                 (and (zipWith (<) ids (drop 1 ids)) && principalOf by `notElem` ids)
                 (lift misshapen)
-            pure (Byline by (Map.fromDistinctAscList [(principalOf other, snd (fst other)) | other <- others]))
+            pure
+                ( Byline by (Map.fromDistinctAscList [(principalOf other, snd (fst other)) | other <- others])
+                , IntSet.fromDistinctAscList newcomers
+                )
+        cosigner value =
+            either
+                (const (Left <$> aSignatory methods value))
+                (Right . Right)
+                (record (field "self" aCount) value)
         onlyOne value =
             ascending methods value >>= \commits -> case Map.toList commits of
                 [parent] -> Right parent

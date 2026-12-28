@@ -62,7 +62,7 @@ createRecord given from at inRecord self signer draft = runExceptT do
     ready <-
         composed
             (Setting given from rootKey' Map.empty)
-            (SignedBy signer Map.empty)
+            (SignedBy signer [])
             ( \name -> Body inRecord name (forNew (digests given)) (RootBody rootKey' self (said draft) (aside draft))
             )
             ( \body inHand -> do

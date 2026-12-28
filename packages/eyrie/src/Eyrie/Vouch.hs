@@ -13,7 +13,7 @@ where
 import Data.Bifunctor (first)
 import Data.Foldable (traverse_)
 import Data.Map.Strict (Map)
-import Data.Maybe (isJust)
+import Data.Maybe (isJust, isNothing)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -91,8 +91,20 @@ vouch app rootKey before' all' =
         accept here done drawn = do
             let
                 registered' = Map.union (enrolling drawn) (registered done)
-                checking who message signature = maybe Forged (\e -> checkSignature app e message signature) (Map.lookup who registered')
-            traverse_ (Left . unknownSigner here done) (filter (`Map.notMember` registered') (signers drawn))
+                checking who message signature
+                    | isUnread who = Genuine
+                    | otherwise =
+                        maybe Forged (\e -> checkSignature app e message signature) (Map.lookup who registered')
+                -- 知らない型を含むなら、このコミットの登録も読めない。効かせないので、その連名は確かめずに進む。読める版で
+                -- 開けば、すべてを確かめ直す
+                isUnread who =
+                    enrolledIn who == here
+                        && Map.notMember who registered'
+                        && isJust (strange (keeping drawn))
+                        && isNothing (rootly drawn)
+            traverse_
+                (Left . unknownSigner here done)
+                (filter (\who -> Map.notMember who registered' && not (isUnread who)) (signers drawn))
             traverse_ (first (Rejected here) . checkClaim rootKey checking) (claim drawn)
             print' <- case (outlined drawn, strange (keeping drawn)) of
                 (Just print', _) -> Right print'

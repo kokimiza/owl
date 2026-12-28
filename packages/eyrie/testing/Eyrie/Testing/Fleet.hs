@@ -372,7 +372,7 @@ mergesIn r =
         h = history (calculated r)
 
 
-handing :: Int -> Set Recipient -> Typed Plain
+handing :: Int -> Set Enrollee -> Typed Plain
 handing n to =
     governing
         (Entrust (maybe (errorWithoutStackTrace "鍵の名前") id (sampleRecordKey n >>= nameOfKey theBook)) to)

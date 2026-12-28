@@ -77,13 +77,23 @@ data Defect
       RelatedParents
     | -- | 署名した主体の登録が祖先にない
       UnknownSigner
+    | -- | 根が、登録するときにも署名の要る主体を登録している（FR-EYR-143）。根に署名できるのは著者だけである。イベントの番号
+      UnshownInRoot Int
     deriving stock (Eq, Show)
 
 
 -- | 根から始める。根の著者は、根の中で登録する。
 begin :: Footprint permission -> Either Defect (History permission)
 begin footprint = case lineage footprint of
-    Root _ _ -> place footprint [] (History IntMap.empty Map.empty IntSet.empty IntSet.empty)
+    Root signed controls
+        | at : _ <-
+            [ at
+            | (at, Enrol e) <- Map.toList controls
+            , proof e == ItsSignatureThroughout
+            , at /= enrolledAt (author signed)
+            ] ->
+            Left (UnshownInRoot at)
+        | otherwise -> place footprint [] (History IntMap.empty Map.empty IntSet.empty IntSet.empty)
     _ -> Left MisplacedRoot
 
 

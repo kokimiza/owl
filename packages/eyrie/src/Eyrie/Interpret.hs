@@ -51,11 +51,18 @@ interpret app here body = case bodyContent (referring here body) of
     RootBody _ self said' meta -> do
         entry' <- entryBy (Principal here self) said' meta
         pure (Understood (Footprint here (Root (signed Set.empty entry') (controls entry'))) (Just entry'))
-    EventsBody by (parent, _) said' meta -> do
+    EventsBody by newcomers (parent, _) said' meta -> do
         entry' <- entryBy (writer by) said' meta
         pure
             ( Understood
-                (Footprint here (Events parent (signed (others by) entry') (controls entry')))
+                ( Footprint
+                    here
+                    ( Events
+                        parent
+                        (signed (others by <> Set.fromList (map (Principal here) (IntSet.toAscList newcomers))) entry')
+                        (controls entry')
+                    )
+                )
                 (Just entry')
             )
     MergeBody parents -> Right (Understood (Footprint here (Merge (ids parents))) Nothing)
@@ -78,11 +85,11 @@ interpret app here body = case bodyContent (referring here body) of
 
 
 {- | 知らない型のイベントを含むコミットの、分かる所だけ。だれが、どこに書いたかだけを使う。イベントのないものとして採否を計算し、
-境界の外なら、中身を知らなくても除外できる。
+境界の外なら、中身を知らなくても除外できる。このコミットで登録した連名は、登録を読めないので数えない。
 -}
 outline :: CommitId -> Body r -> Maybe (Understood permission event)
 outline here body = case bodyContent body of
-    EventsBody by (parent, _) _ _ ->
+    EventsBody by _ (parent, _) _ _ ->
         let
             who = writer by
         in
@@ -121,7 +128,7 @@ referring here body = evalState (traverse (const (state \n -> (ValueRef here n, 
 parentsIn :: Body r -> Set CommitId
 parentsIn body = case bodyContent body of
     RootBody {} -> Set.empty
-    EventsBody _ (parent, _) _ _ -> Set.singleton parent
+    EventsBody _ _ (parent, _) _ _ -> Set.singleton parent
     MergeBody parents -> Map.keysSet (severalToMap parents)
     ResolutionBody _ parents _ _ _ -> Map.keysSet (severalToMap parents)
 

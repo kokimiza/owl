@@ -19,6 +19,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.Set (Set)
 import Data.Text (Text)
 
+import Data.IntSet qualified as IntSet
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
@@ -54,6 +55,7 @@ following disk enrolling parent who act =
         sha256Commit
         ( EventsBody
             (Byline ((enrolling, nameFor disk enrolling), who) Map.empty)
+            IntSet.empty
             (parent, nameFor disk parent)
             (fmap (saltOf 1,) act :| [])
             Null

@@ -106,8 +106,8 @@ readValueRef =
 data Draft = Draft {
     said :: NonEmpty (Typed Plain)
     , aside :: Document Plain
-    , besides :: Map Principal Signer
-    -- ^ 著者のほかに署名する主体（FR-EYR-142）。同じコミットのダイジェストに署名する
+    , besides :: Map Enrollee Signer
+    -- ^ 著者のほかに署名する主体（FR-EYR-142、143）。同じコミットのダイジェストに署名する
     }
 
 

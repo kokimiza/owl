@@ -9,6 +9,7 @@ import Test.Hspec
 import Test.QuickCheck
 
 import Data.ByteString qualified as BS
+import Data.IntSet qualified as IntSet
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
@@ -68,7 +69,12 @@ spec = describe "コミットの形式" do
             let
                 together others = (twoEvents) {bodyContent = shared others}
                 shared others =
-                    EventsBody (Byline (referenceOf 1, 0) (Map.fromList others)) (referenceOf 2) (event Null :| []) Null
+                    EventsBody
+                        (Byline (referenceOf 1, 0) (Map.fromList others))
+                        IntSet.empty
+                        (referenceOf 2)
+                        (event Null :| [])
+                        Null
                 at n i = (Principal (fst (referenceOf n)) i, nameOf n)
                 pair = together [at 1 1, at 3 0]
                 -- 著者と一人目は正しく、二人目だけを変える
@@ -93,6 +99,25 @@ spec = describe "コミットの形式" do
                 let
                     one = Signature "sample/1" "x"
                 [n | n <- [0 .. 5], isJust (close (replicate n one) made)] `shouldBe` [3]
+            it "FR-EYR-143 このコミットで登録した主体の署名は、前からの主体の後に、イベントの順で並ぶ" do
+                let
+                    joining =
+                        (twoEvents) {
+                            bodyContent =
+                                EventsBody
+                                    (Byline (referenceOf 1, 0) (Map.fromList [at 3 0]))
+                                    (IntSet.fromList [2, 0])
+                                    (referenceOf 2)
+                                    (event Null :| [])
+                                    Null
+                            }
+                commit <- openedCommit joining
+                signersIn (identityOf commit) (bodyOf commit)
+                    `shouldBe` [ Principal (fst (referenceOf 1)) 0
+                               , fst (at 3 0)
+                               , Principal (identityOf commit) 0
+                               , Principal (identityOf commit) 2
+                               ]
             it "連名を外した本文は、別のコミットになる" do
                 with <- openedCommit pair
                 without <- openedCommit (together [at 1 1])
@@ -154,6 +179,7 @@ spec = describe "コミットの形式" do
                         bodyContent =
                             EventsBody
                                 (Byline (referenceOf 1, 0) Map.empty)
+                                IntSet.empty
                                 (referenceOf 2)
                                 (event (marked "出来事") :| [])
                                 (marked "付随")
@@ -179,7 +205,12 @@ spec = describe "コミットの形式" do
             sealed
                 twoEvents {
                     bodyContent =
-                        EventsBody (Byline (referenceOf 1, -1) Map.empty) (referenceOf 2) (event Null :| []) Null
+                        EventsBody
+                            (Byline (referenceOf 1, -1) Map.empty)
+                            IntSet.empty
+                            (referenceOf 2)
+                            (event Null :| [])
+                            Null
                     }
                 `isLeftWith` WouldNotRead (Broken Misshapen)
 
@@ -198,7 +229,8 @@ spec = describe "コミットの形式" do
                 parent = (expected "識別子" (commitId second (BS.replicate 32 1)), nameOf 1)
                 body =
                     twoEvents {
-                        bodyContent = EventsBody (Byline (referenceOf 1, 0) Map.empty) parent (event Null :| []) Null
+                        bodyContent =
+                            EventsBody (Byline (referenceOf 1, 0) Map.empty) IntSet.empty parent (event Null :| []) Null
                         }
             sealed body `isLeftWith` WouldNotRead (Newer (DigestMethod second))
         it "統合の方式は、規則の版が決める" $
