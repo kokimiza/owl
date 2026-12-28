@@ -64,8 +64,8 @@ data Writers c = Writers {
 
 
 data Written c = Written {
-    writtenAs :: Value
-    , writers :: Set c
+    writtenAs :: !Value
+    , writers :: !(Set c)
     -- ^ 互いに知らない書き手だけ。知っている書き手を残すと、当てた順で控えが変わる
     }
     deriving stock (Eq, Show)

@@ -4,14 +4,18 @@
 -}
 module Infrastructure.Lineage.RecordingSpec (spec) where
 
-import Control.Monad (when)
+import Control.Monad (foldM, when)
 import Data.Foldable (for_, toList)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (isNothing)
 import Eyrie hiding (Judged, Refusal, Standpoint (..), Trouble)
 import System.Directory (listDirectory, removeFile)
 import System.FilePath ((</>))
+import System.Mem (performMajorGC)
+import System.Mem.Weak (deRefWeak, mkWeakPtr)
 import Test.Hspec
 
+import Control.Exception qualified as Strictly
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -131,6 +135,24 @@ spec = describe "Infrastructure.Lineage.Recording" do
         length loose `shouldSatisfy` (< 20)
         again <- openLineage (organization made) (desk made) (localStore (folder made)) >>= expectRight "開く"
         (==) <$> stateIn again <*> stateIn written `shouldReturn` True
+
+    it "NFR-EYR-001 書き続けても、書く前の帳簿をメモリに残さない" $ making \made -> do
+        (_, OpenLineage early) <- purchasing made 3
+        watched <- Strictly.evaluate early >>= \r -> mkWeakPtr r Nothing
+        let
+            renewing book version =
+                recordIn
+                    (desk made)
+                    (localStore (folder made))
+                    book
+                    (saying (MembershipEvent (DataKeyRotated version) :| []))
+                    >>= expectRight "鍵の更新"
+        later <- foldM renewing (OpenLineage early) [2, 3]
+        _ <- stateIn later
+        performMajorGC
+        isNothing <$> deRefWeak watched `shouldReturn` True
+        -- 後の帳簿は、まだ使える
+        fmap bookId . bookIdentity <$> stateIn later `shouldReturn` Just (deskBook (desk made))
 
     it "FR-ACT-004 FR-EYR-143 パスキーを足す記録は、そのパスキー自身の署名がなければ書けない" $ making \made -> do
         let
