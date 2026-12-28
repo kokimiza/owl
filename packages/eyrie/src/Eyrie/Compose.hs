@@ -51,6 +51,8 @@ data AppendFailure permission violation
       NothingToJoin
     | -- | 除外されたコミットではない。追記するなら 'Eyrie.Append.append' を使う
       NotExcluded
+    | -- | 裏書きしても採用されない。境界の外ではなく、規則か権限で断られている（FR-EYR-145）
+      NotRestorable
     | -- | 使えないコミットがある（FR-EYR-101）
       Unsound
     | -- | 開いた後に、ファイルがなくなった

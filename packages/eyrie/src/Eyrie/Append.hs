@@ -85,7 +85,10 @@ endorse r parent who signer draft = runExceptT do
         fetching <- reading r inHand
         appraised <- reappraise (application r) fetching (kept r) (calculated r) [added]
         pure case leftOut appraised of
-            [] -> Right (progress appraised)
+            []
+                | any isAdopted (Judge.judgementOf (Judge.evaluation (progress appraised)) (refersTo parent)) ->
+                    Right (progress appraised)
+                | otherwise -> Left NotRestorable
             -- 裏書きすると、もう無視できない
             left -> Left (maybe Impossible Unread (asum [Map.lookup (identity f) (kept r) >>= strange | f <- left]))
 

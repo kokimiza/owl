@@ -130,6 +130,27 @@ spec = describe "分かれた先端を合わせる" do
                 >>= (`refused'` NotExcluded)
         filesOf later `shouldBe` filesOf disk
 
+    it "FR-EYR-145 裏書きしても採用されないものには、裏書きさせない" do
+        (r, disk) <- onDisk emptyDisk founded
+        (one, bad) <-
+            placing
+                "founder"
+                (numbered 71 (following disk (rootOf r) (rootOf r) 0 (banking (Withdrawal 0 0 100000))))
+                disk
+        broken <- case [i | (i, Violates _) <- Map.toList (judgements (calculated one))] of
+            [i] -> pure i
+            other -> fail (show other)
+        (_, later) <- onDisk bad \store -> do
+            two <- opening store
+            endorse
+                two
+                (CommitRef broken)
+                (theFounder r)
+                (signerFor "founder")
+                (draftOf (banking (Deposit 0 0 1) :| []))
+                >>= (`refused'` NotRestorable)
+        filesOf later `shouldBe` filesOf bad
+
     it "FR-EYR-020 知らない型を含むものは、裏書きしない" do
         (r, disk, excluded) <- withExcluded unheard
         (_, later) <- onDisk disk \store -> do

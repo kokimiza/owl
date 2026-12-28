@@ -36,6 +36,13 @@ next i = Principal (sampleId i) 0
 device i = Principal (sampleId i) 1
 
 
+-- | 復旧の形は正しいが、規則が断るもの。
+refusedUse :: Int -> CommitId -> Principal -> KeyName -> Recorded
+refusedUse i parent who key = Recorded f [Deposit 1 1 (-1)]
+    where
+        Recorded f _ = recovery i parent who key []
+
+
 judging :: Map Principal CommitId -> [Recorded] -> [Int] -> IO [(Int, Maybe Verdict)]
 judging choice ws is = do
     e <- evaluation <$> receiveChoosing choice ws (founding origin)
@@ -133,6 +140,30 @@ spec = describe "FR-EYR-132 一度だけ使える主体" do
                 retaken = [recovery 5 (sampleId 4) (next 2) (sampleKey 3) [Revoke b]]
             judging (Map.singleton r (sampleId 1)) (both <> retaken) [3, 5]
                 `shouldReturn` [(3, Just In), (5, Just Refused)]
+    describe "FR-EYR-145 when the rule refused the commit that used it" do
+        let
+            broken = refusedUse 1 origin r (sampleKey 1)
+            anew parent = recovery 3 parent r (sampleKey 3) []
+            choice = Map.singleton r (sampleId 3)
+        it "leaves the old one usable from the adopted heads, and the new device can go on" do
+            let
+                ws = [broken, anew origin, entry 4 (sampleId 3) (device 3) [Bill 4 10]]
+            judging Map.empty ws [1, 3, 4]
+                `shouldReturn` [(1, Just (Wrong NotPositive)), (3, Just In), (4, Just In)]
+            e <- evaluation <$> receive ws (founding origin)
+            adoptedHeads e `shouldBe` Set.singleton (sampleId 4)
+            isConflicted (reading e) `shouldBe` False
+            Set.member (sampleKey 3) (safeKeys (device 3) (sampleId 4) e) `shouldBe` True
+            -- 二度使われたことは、知らせ続ける
+            contested e `shouldBe` Map.singleton r (Set.fromList (map sampleId [1, 3]))
+        it "does not let its successor be used" $
+            judging Map.empty [broken, recovery 2 (sampleId 1) (next 1) (sampleKey 2) []] [2]
+                `shouldReturn` [(2, Just Rootless)]
+        it "makes the old one usable even above it, once a person chooses the new use" do
+            let
+                ws = [broken, entry 2 (sampleId 1) a [Bill 2 10], anew (sampleId 2)]
+            judging Map.empty ws [2, 3] `shouldReturn` [(2, Just In), (3, Just Refused)]
+            judging choice ws [1, 2, 3] `shouldReturn` [(1, Just Refused), (2, Just In), (3, Just In)]
     it "agrees with the definition written out plainly, before and after a choice" $
         withNumTests 1500 $
             checkCoverage $
