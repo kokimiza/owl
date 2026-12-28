@@ -135,10 +135,10 @@ textOf lang = \case
         , taxRateOnUntaxedWhy locale
         , taxRateOnUntaxedFix locale
         )
-    TaxRateUndecided day ->
-        ( taxRateUndecidedWhat locale (T.show day)
-        , taxRateUndecidedWhy locale
-        , taxRateUndecidedFix locale
+    RegistrationCheckedInFuture day ->
+        ( checkedInFutureWhat locale (T.show day)
+        , checkedInFutureWhy locale
+        , checkedInFutureFix locale
         )
     TaxRateNotInRules rate known ->
         ( taxRateNotInRulesWhat

@@ -105,11 +105,40 @@
     "unset": {
       "text": "未設定"
     },
+    "unconfirmedTreatment": {
+      "text": "税区分は未確認"
+    },
+    "unconfirmedRate": {
+      "text": "（税率は未確認）"
+    },
+    "unconfirmedInclusive": {
+      "text": "（税込か税抜かは未確認）"
+    },
+    "unconfirmedAmount": {
+      "text": "未確認"
+    },
+    "amountYen": {
+      "text": "{amount} 円"
+    },
     "inclusive": {
       "text": "（税込）"
     },
     "exclusive": {
       "text": "（税抜）"
+    }
+  },
+  "registration": {
+    "unconfirmed": {
+      "text": "登録番号は未確認"
+    },
+    "written": {
+      "text": "登録番号 {number}（未確認）"
+    },
+    "confirmed": {
+      "text": "登録番号 {number}（{day} に確認）"
+    },
+    "absent": {
+      "text": "登録なし（{day} に確認）"
     }
   },
   "evidenceNone": {
@@ -142,7 +171,7 @@
       "due": "Text",
       "memo": "Text"
     },
-    "text": "{side}　{account}　{amount} 円　{tax}　税額 {taxAmount} 円　{department}　{counterparty}　支払期日 {due}　{memo}"
+    "text": "{side}　{account}　{amount} 円　{tax}　税額 {taxAmount}　{department}　{counterparty}　支払期日 {due}　{memo}"
   },
   "side": {
     "debit": {

@@ -262,8 +262,9 @@
 | E-TAX-003 | AssessmentAlreadySuperseded（置き換え済みの判定の再評価） | FR-TAX-014 |
 | E-TAX-004 | ContradictsCategory（区分と税率・税額の矛盾） | FR-TAX-002 |
 | E-TAX-005 | TaxRateOnUntaxed（税額を伴わない明細に税率を指定した） | FR-TAX-002 |
-| E-TAX-006 | TaxRateUndecided（採用した規則に取引日の税率がない） | FR-RUL-001 |
+| E-TAX-006 | RegistrationCheckedInFuture（相手方の登録を確かめた日が、記録する日より後にある） | FR-JNL-015 |
 | E-TAX-007 | TaxRateNotInRules（その区分の規則のどの版にもない税率） | FR-TAX-002 |
+| E-TAX-008 | InconsistentLineTax（明細の消費税の記録が、それ自身と矛盾する） | FR-JNL-015 |
 | E-RUL-001 | RuleGap（規則なし・重複・下書きのみ。判定は NeedsReview） | FR-RUL-003 |
 | E-RUL-002 | MissingVerification（確認日のない PrimarySourceChecked） | FR-RUL-003 |
 | E-RUL-003 | UnknownCondition（規則にない前提への回答） | FR-RUL-003 |

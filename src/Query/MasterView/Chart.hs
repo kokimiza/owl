@@ -19,7 +19,7 @@ import Data.Time.Calendar (Day)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
-import Domain.Book (BookState, bookChart, bookLedger)
+import Domain.Book (BookState, bookChart, bookLedger, bookManagement)
 import Domain.Book.Account
     ( Account
     , AccountCode
@@ -41,9 +41,9 @@ import Domain.Ledger.JournalEntry
     , journalLines
     , lineAccount
     , lineSubaccount
-    , lineTags
     )
-import Domain.Management.Tags (TaxTreatment, lineTaxTreatment, tagTax)
+import Domain.Management (effectiveTags)
+import Domain.Management.Tags (TaxTreatment (..), lineTaxTreatment, tagTax)
 import Query.FinancialView (AccountBalanceRow (..), allAccountBalances)
 
 import Domain.Book.Account qualified as Account
@@ -100,35 +100,27 @@ chartViewWithBalances asOf state =
                 ]
         ledger = bookLedger state
         -- 基準日より後に取り消した仕訳も、基準日にはまだ効果を持つ（FR-HIS-012）
-        standing =
-            [ (accountingDate entry, line)
-            | entry <- findPostedEntries ledger
-            , isActiveOn ledger asOf entry
+        standingEntries = filter (isActiveOn ledger asOf) (findPostedEntries ledger)
+        -- 後から確かめた税区分を使い、未確認の区分は、次に使う区分の手がかりにしない
+        taxed =
+            [ (lineAccount line, lineSubaccount line, lineTaxTreatment tax)
+            | (_, entry) <- sortOn fst [(accountingDate e, e) | e <- standingEntries]
             , line <- journalLines entry
+            , Just tax <- [tagTax (effectiveTags (bookManagement state) entry line)]
+            , lineTaxTreatment tax /= TreatmentUnconfirmed
             ]
         -- 日付順に上書きし、直近の税区分を残す
         taxByAccount =
             Map.fromList
-                [ (lineAccount line, treatment)
-                | (_, line) <- sortOn fst standing
-                , Just tax <- [tagTax (lineTags line)]
-                , let
-                    treatment = lineTaxTreatment tax
-                ]
+                [(account, treatment) | (account, _, treatment) <- taxed]
         taxBySubaccount =
             Map.fromList
-                [ (subaccount, treatment)
-                | (_, line) <- sortOn fst standing
-                , Just subaccount <- [lineSubaccount line]
-                , Just tax <- [tagTax (lineTags line)]
-                , let
-                    treatment = lineTaxTreatment tax
-                ]
+                [(subaccount, treatment) | (_, Just subaccount, treatment) <- taxed]
         subBalances =
             Map.fromListWith
                 (+)
                 [ (subaccount, signedAmount line)
-                | (_, line) <- standing
+                | line <- concatMap journalLines standingEntries
                 , Just subaccount <- [lineSubaccount line]
                 ]
 

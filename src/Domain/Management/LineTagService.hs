@@ -30,7 +30,7 @@ import Domain.Shared.Validation (check, toEither)
 {- | 明細の割当が会計日に使えるか（MG3・MG7）。
 
 拠点は開設日から閉鎖日まで、部門は開設中でその日の階層の末端、
-分析軸の値は有効期間内で軸が使用停止していないこと。
+分析軸の値は有効期間内で軸が使用停止していないこと。消費税の記録は、それ自身と矛盾しないこと。
 過去の割当の解決（集計）には使わない。停止後も集計では解決できる。
 -}
 validateLineTags :: ManagementState -> OfficeState -> Day -> LineTags -> [TagProblem]
@@ -45,10 +45,11 @@ validateLineTags state offices day tags =
            | (dimension, value) <- Map.toList (tagCustom tags)
            , not (any (isValueUsableOn day value) (findDimension dimension state))
            ]
+        <> [TaxProblem | Just tax <- [tagTax tags], not (isConsistentTax tax)]
 
 
 {- | 'validateLineTags' を場面に合わせる。拠点・部門の閉鎖、階層の変更、軸の値の停止は後からいつでもできるので、
-受け取った記録では、登録のない値への割当だけを断る。
+受け取った記録では、登録のない値への割当と、矛盾した消費税の記録だけを断る。
 -}
 validateLineTagsOn
     :: Occasion -> ManagementState -> OfficeState -> Day -> LineTags -> [TagProblem]
@@ -61,6 +62,7 @@ validateLineTagsOn = \case
             DepartmentProblem i -> isJust (findDepartment i state)
             DimensionValueProblem dimension value ->
                 any (Map.member value . dimensionValues) (findDimension dimension state)
+            TaxProblem -> False
 
 
 {- | 会計日に開いていない拠点・部門に割り当てた明細（拠点なら、その拠点とともに。CHK-MST-05）。

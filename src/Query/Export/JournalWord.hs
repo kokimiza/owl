@@ -9,6 +9,8 @@ module Query.Export.JournalWord
     , taxTreatmentCode
     , taxTreatmentLabel
     , rateBasisLabel
+    , taxItemLabel
+    , registrationLabel
     , originKindCode
     , accountTypeLabel
     )
@@ -76,6 +78,7 @@ taxTreatmentCode = \case
     Tags.NonTaxable -> "non-taxable"
     Tags.NotSubjectToTax -> "not-subject-to-tax"
     Tags.ExportExempt -> "export-exempt"
+    Tags.TreatmentUnconfirmed -> "unconfirmed"
 
 
 -- | 区分と使った税率（例：@課税1%（軽減・飲食料品）@）。
@@ -87,8 +90,28 @@ taxTreatmentLabel tax = case lineTaxTreatment tax of
     Tags.NonTaxable -> "非課税"
     Tags.NotSubjectToTax -> "不課税"
     Tags.ExportExempt -> "輸出免税"
+    Tags.TreatmentUnconfirmed -> "税区分は未確認"
     where
-        rate = foldMap percentText (taxRateOf tax)
+        rate = maybe "（税率は未確認）" percentText (taxRateOf tax)
+
+
+-- | 確かめていない項目の名前。
+taxItemLabel :: Tags.TaxItem -> Text
+taxItemLabel = \case
+    Tags.TreatmentItem -> "税区分"
+    Tags.RateItem -> "税率"
+    Tags.InclusiveItem -> "税込・税抜"
+    Tags.AmountItem -> "税額"
+    Tags.RegistrationItem -> "相手方の登録番号"
+
+
+-- | 相手方の登録の状態。未確認を、確認済みや登録なしと示さない。
+registrationLabel :: Tags.PartyRegistration -> Text
+registrationLabel = \case
+    Tags.RegistrationUnconfirmed -> "未確認"
+    Tags.RegistrationWritten _ -> "番号の記載のみ（未確認）"
+    Tags.RegistrationConfirmed _ _ -> "確認済み"
+    Tags.RegistrationAbsent _ -> "登録なし（確認済み）"
 
 
 -- | 税率の根拠：取引日の規則（識別子と版）か、利用者の指定か。

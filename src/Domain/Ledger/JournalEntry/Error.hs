@@ -73,6 +73,8 @@ data JournalError
       AxisNotUsedOnLine Int Axis
     | -- | 会計日に有効でない・使用停止した分析軸の値（MG3）
       DimensionValueUnavailable Int DimensionId DimensionValueId
+    | -- | 消費税の記録が、それ自身と矛盾する（税額を伴わない区分の税率、負の税額など）
+      InconsistentLineTax Int
     | -- | 会計日に使えない拠点（未登録・開設前・閉鎖後。MG3）
       OfficeUnavailableOnLine Int (Id 'KOffice)
     | -- | 会計日に有効な版で末端でない・開設中でない部門（MG7）

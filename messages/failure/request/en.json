@@ -249,18 +249,18 @@
       "text": "Leave out the rate, or correct the tax category."
     }
   },
-  "taxRateUndecided": {
+  "checkedInFuture": {
     "what": {
       "$params": {
         "day": "Text"
       },
-      "text": "The consumption tax rate on {day} cannot be decided."
+      "text": "The day the registration was checked, {day}, has not come yet."
     },
     "why": {
-      "text": "The rate comes from the legal rules adopted in this book, and none covers that day."
+      "text": "The registration number of the other party is recorded with the day it was actually checked."
     },
     "fix": {
-      "text": "Adopt the bundled rules with owl deadlines adopt-rules, or write the rate after the category (for example 標準税率10%)."
+      "text": "Correct the day, or leave it out if the registration has not been checked."
     }
   },
   "taxRateNotInRules": {

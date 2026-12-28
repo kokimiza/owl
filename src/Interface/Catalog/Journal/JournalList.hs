@@ -8,6 +8,8 @@ module Interface.Catalog.Journal.JournalList
     , journalText
     , journalHeader
     , taxText
+    , taxAmountText
+    , registrationText
     , appTitle
     , bookTitle
     , groupDigits
@@ -15,6 +17,7 @@ module Interface.Catalog.Journal.JournalList
     )
 where
 
+import Data.Maybe (isNothing)
 import Data.Text (Text)
 import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, settingsDirectory)
 
@@ -25,11 +28,14 @@ import Domain.Ledger.Journal (EntryStatus (..))
 import Domain.Management.Tags
     ( AppliedRate (..)
     , LineTax (..)
+    , PartyRegistration (..)
     , RateBasis (..)
     , TaxTreatment (..)
     , isTaxable
+    , mayCarryTax
     , taxRateOf
     )
+import Domain.Master.Counterparty (registrationNumberText)
 import Domain.Shared.Money (Currency (..), Money (..))
 import Interface.Catalog.Language (Language, localeOf)
 import Interface.Catalog.Token (digitSeparator)
@@ -126,7 +132,7 @@ taxText lang = \case
     Just lineTax ->
         treatment <> taxInclusiveMark
         where
-            rate = foldMap percentText (taxRateOf lineTax)
+            rate = maybe (taxUnconfirmedRate locale) percentText (taxRateOf lineTax)
             statedMark = case rateBasis <$> lineTaxRate lineTax of
                 Just RateStated -> taxStated locale
                 _ -> mempty
@@ -137,11 +143,38 @@ taxText lang = \case
                 NonTaxable -> taxNonTaxable locale
                 NotSubjectToTax -> taxNotSubject locale
                 ExportExempt -> taxExportExempt locale
+                TreatmentUnconfirmed -> taxUnconfirmedTreatment locale
             -- 税込・税抜は課税取引だけの区別。非課税・対象外・免税には付けない
             taxInclusiveMark
                 | not (isTaxable (lineTaxTreatment lineTax)) = mempty
-                | lineTaxInclusive lineTax = taxInclusive locale
-                | otherwise = taxExclusive locale
+                | otherwise = case lineTaxInclusive lineTax of
+                    Just True -> taxInclusive locale
+                    Just False -> taxExclusive locale
+                    Nothing -> taxUnconfirmedInclusive locale
+    where
+        locale = localeOf lang
+
+
+-- | 明細の税額。消費税の記録がなければ未設定、確かめていなければ未確認と示し、0 円と示さない。
+taxAmountText :: Language -> Maybe LineTax -> Maybe Integer -> Text
+taxAmountText lang tax = \case
+    Just amount -> taxAmountYen locale (groupDigits amount)
+    Nothing
+        | isNothing tax -> taxUnset locale
+        | otherwise -> taxUnconfirmedAmount locale
+    where
+        locale = localeOf lang
+
+
+-- | 相手方の登録番号と、その確認。税額を伴わない区分には示さない。
+registrationText :: Language -> LineTax -> Maybe Text
+registrationText lang tax
+    | not (mayCarryTax (lineTaxTreatment tax)) = Nothing
+    | otherwise = Just case lineTaxRegistration tax of
+        RegistrationUnconfirmed -> registrationUnconfirmed locale
+        RegistrationWritten number -> registrationWritten locale (registrationNumberText number)
+        RegistrationConfirmed number on -> registrationConfirmed locale (T.show on) (registrationNumberText number)
+        RegistrationAbsent on -> registrationAbsent locale (T.show on)
     where
         locale = localeOf lang
 

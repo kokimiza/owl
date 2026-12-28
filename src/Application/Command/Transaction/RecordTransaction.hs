@@ -24,7 +24,7 @@ import Data.Text qualified as T
 import Application.Command.Env
 import Application.Command.Error
 import Application.Command.Run
-import Application.Port.Resolve.Error (RequestError (..), Resolving, resolved)
+import Application.Port.Resolve.Error (RequestError (..), Resolving, lineTaxProblem, resolved)
 import Application.Port.Resolve.Input (AxisRequest (..), TagRequest (..), resolveLineTags)
 import Application.Port.Resolve.Reference
 import Application.Port.Resolve.Value
@@ -41,11 +41,16 @@ import Domain.Book
     , bookLegalRules
     )
 import Domain.Book.TransactionService
-import Domain.Management.Tags (LineTags (..))
+import Domain.Management.Tags
+    ( LineTags (..)
+    , LineTax (..)
+    , PartyRegistration (RegistrationUnconfirmed)
+    , registrationOnFile
+    )
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Text (isBlank)
 import Domain.Shared.Validation (failure, toEither)
-import Domain.Tax.LineRateService (LineTaxError (..), decideLineTax)
+import Domain.Tax.LineRateService (decideLineTax)
 
 import Domain.Ledger.Journal qualified as Journal
 import Domain.Master.Counterparty qualified as Counterparty
@@ -85,6 +90,20 @@ recordTransaction env state request = do
         newParties = zip unknownNames [freshId (partyBase + i) env | i <- [0 ..]]
         partyOf = Map.fromList ([(name, existing) | (name, Just existing) <- known] <> newParties)
         partyFor name = name >>= flip Map.lookup partyOf
+        -- 取引先のマスタにある登録番号と、その確認日を写す
+        withParty party line =
+            line {
+                Journal.liCounterparty = party
+                , Journal.liTags = (Journal.liTags line) {tagTax = onFile party <$> tagTax (Journal.liTags line)}
+                }
+        onFile party tax =
+            tax {
+                lineTaxRegistration =
+                    maybe
+                        RegistrationUnconfirmed
+                        (registrationOnFile . Counterparty.counterpartyContent)
+                        (party >>= (`Counterparty.findCounterparty` bookCounterparties state))
+                }
         registration =
             [ WriteCounterparty (Counterparty.RegisterCounterparty newId (Counterparty.namedCounterparty name))
             | (name, newId) <- newParties
@@ -104,7 +123,7 @@ recordTransaction env state request = do
                 , transactionDescription = rtDescription request
                 , transactionCounterparty = partyFor (rtCounterparty request)
                 , transactionLines =
-                    (\line -> (lineBeforeParty line) {Journal.liCounterparty = partyFor (counterpartyText line)})
+                    (\line -> withParty (partyFor (counterpartyText line)) (lineBeforeParty line))
                         <$> inputs
                 , transactionTreatment = rtTreatment request
                 , transactionDecisionReason = decisionReason
@@ -161,7 +180,7 @@ recordTransaction env state request = do
                 <*> resolveLineTags
                     state
                     ([TagRequest DepartmentAxisRequest d | Just d <- [present (tlDepartment line)]] <> tlTags line)
-                <*> traverse (resolved . first (pure . taxProblem) . taxOf (tlAmount line)) (tlTax line)
+                <*> traverse (resolved . first (pure . lineTaxProblem) . taxOf (tlAmount line)) (tlTax line)
             where
                 chart = bookChart state
                 accountOf = do
@@ -177,11 +196,6 @@ recordTransaction env state request = do
             resolved . first (map settledProblem) . toEither $
                 validateSettledLines (rtPost request) (length (rtLines request)) (map ctLine (rtClearings request))
         taxOf = decideLineTax (bookLegalRules state) (rtDate request)
-        taxProblem = \case
-            NegativeTaxAmount amount -> InvalidTaxAmount amount
-            RateOnUntaxed rate -> TaxRateOnUntaxed rate
-            RateUndecided day -> TaxRateUndecided day
-            RateNotInRules rate known -> TaxRateNotInRules rate known
         settledProblem = \case
             SettlementRequiresPosting -> ClearingRequiresPosted
             SettledByUnknownLine line -> InvalidClearingLine line

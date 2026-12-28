@@ -152,12 +152,13 @@ taxTreatmentTokens =
     , ("非課税", NonTaxable)
     , ("不課税", NotSubjectToTax)
     , ("輸出免税", ExportExempt)
+    , ("未確認", TreatmentUnconfirmed)
     ]
 
 
 -- | 明細金額が税込か税抜か。
-taxInclusiveTokens :: [(Text, Bool)]
-taxInclusiveTokens = [("税込", True), ("税抜", False)]
+taxInclusiveTokens :: [(Text, Maybe Bool)]
+taxInclusiveTokens = [("税込", Just True), ("税抜", Just False), ("未確認", Nothing)]
 
 
 -- | 取引の仕訳明細表で明細を分ける区切り。

@@ -42,7 +42,7 @@ confirmationSpec = describe "presentTransactionConfirmation" $ do
             purchase {
                 rtDate = date
                 , rtLines =
-                    (simpleLine Debit "5110" 10800) {tlTax = Just (LineTaxInput ReducedFood rate True Nothing)}
+                    (simpleLine Debit "5110" 10800) {tlTax = Just (LineTaxInput ReducedFood rate (Just True) Nothing)}
                         :| [simpleLine Credit "2012" 10800]
                 }
         shown state request = T.unlines (presentTransactionConfirmation Japanese state request)
@@ -52,6 +52,8 @@ confirmationSpec = describe "presentTransactionConfirmation" $ do
         shown state (food Nothing (pred cutStarts)) `shouldSatisfy` T.isInfixOf "軽減（飲食料品）8% 税込 800"
         shown state (food Nothing cutStarts) `shouldSatisfy` T.isInfixOf "軽減（飲食料品）1% 税込 107"
         shown state (food (Just (8 / 100)) cutStarts) `shouldSatisfy` T.isInfixOf "軽減（飲食料品）8% 税込 800"
-    it "FR-RUL-001 says the rate is undecided instead of showing a tax, while no rules are adopted" $ do
-        state <- bookCreated
-        shown state (food Nothing cutStarts) `shouldSatisfy` T.isInfixOf "軽減（飲食料品） 税率未定"
+    it
+        "FR-RUL-001 FR-JNL-015 says the rate and the tax are unconfirmed instead of showing them, while no rules are adopted"
+        $ do
+            state <- bookCreated
+            shown state (food Nothing cutStarts) `shouldSatisfy` T.isInfixOf "軽減（飲食料品）（税率は未確認） 税込 税額は未確認"

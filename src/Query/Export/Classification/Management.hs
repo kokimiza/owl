@@ -115,12 +115,20 @@ managementFields =
         ]
     , shown "Domain.Management.LineTax.AppliedRate" ["appliedRate", "rateBasis"]
     , shown "Domain.Management.LineTax.RateBasis" ["RateByRule", "RateStated"]
+    , shown
+        "Domain.Management.LineTax.PartyRegistration"
+        [ "RegistrationAbsent"
+        , "RegistrationConfirmed"
+        , "RegistrationUnconfirmed"
+        , "RegistrationWritten"
+        ]
     , shown "Domain.Management.Tags.LineTags" ["tagCustom", "tagDepartment", "tagOffice", "tagTax"]
     , shown
         "Domain.Management.LineTax.LineTax"
         [ "lineTaxAmount"
         , "lineTaxInclusive"
         , "lineTaxRate"
+        , "lineTaxRegistration"
         , "lineTaxTreatment"
         ]
     , shown "Domain.Management.Tags.PeriodKey" ["PeriodKey"]
@@ -132,6 +140,7 @@ managementFields =
         , "ReducedFood"
         , "ReducedNewspaper"
         , "StandardRated"
+        , "TreatmentUnconfirmed"
         ]
     , shown "Domain.Master.Counterparty.InvoiceRegistrationNumber" ["InvoiceRegistrationNumber"]
     , shown

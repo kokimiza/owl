@@ -174,6 +174,7 @@ masterText lang = \case
     TaxName NonTaxable -> valueTaxNonTaxable (localeOf lang)
     TaxName NotSubjectToTax -> valueTaxNotSubjectToTax (localeOf lang)
     TaxName ExportExempt -> valueTaxExportExempt (localeOf lang)
+    TaxName TreatmentUnconfirmed -> valueTaxUnconfirmed (localeOf lang)
     InvoiceUnchecked -> valueInvoiceUnchecked (localeOf lang)
 
 

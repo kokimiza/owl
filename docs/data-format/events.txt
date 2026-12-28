@@ -599,7 +599,7 @@ LineKey.Installment Int
 LineKey.OpeningInterest
 LineKey.PrepaymentLine Int
 LineTags.LineTags {tagOffice : Maybe (Id 'KOffice), tagDepartment : Maybe (Id 'KDepartment), tagCustom : Map (Id 'KDimension) (Id 'KDimensionValue), tagTax : Maybe LineTax}
-LineTax.LineTax {lineTaxTreatment : TaxTreatment, lineTaxRate : Maybe AppliedRate, lineTaxInclusive : Bool, lineTaxAmount : Maybe Integer}
+LineTax.LineTax {lineTaxTreatment : TaxTreatment, lineTaxRate : Maybe AppliedRate, lineTaxInclusive : Maybe Bool, lineTaxAmount : Maybe Integer, lineTaxRegistration : PartyRegistration}
 LinkStatus.Linked
 LinkStatus.Unlinked Reason
 LocationFact.LocationFact {factLocation : Id 'KLocation, factAvailability : Availability, factObservedAt : UTCTime, factVerifiedAt : Maybe UTCTime}
@@ -688,6 +688,10 @@ Outcome.Postings NonEmpty LineInput, Maybe Amends
 Pair.Pair Id 'KObservation, LineId, PairBasis
 PairBasis.ManuallyPaired Reason
 PairBasis.ViaTrace Id 'KFact, Id 'KDecision
+PartyRegistration.RegistrationAbsent Day
+PartyRegistration.RegistrationConfirmed InvoiceRegistrationNumber, Day
+PartyRegistration.RegistrationUnconfirmed
+PartyRegistration.RegistrationWritten InvoiceRegistrationNumber
 PasskeyEvidence.PasskeyEvidence {evidenceCredential : CredentialId, evidenceAuthenticatorData : ByteString, evidenceClientData : ByteString, evidenceSignature : ByteString}
 PasskeyPublicKey.PasskeyPublicKey ByteString
 PaymentTerms.PaymentTerms {paymentAmount : Money, paymentCycle : BillingCycle, firstPaymentOn : Day}
@@ -988,6 +992,7 @@ TaxTreatment.NotSubjectToTax
 TaxTreatment.ReducedFood
 TaxTreatment.ReducedNewspaper
 TaxTreatment.StandardRated
+TaxTreatment.TreatmentUnconfirmed
 TaxpayerEvent.ConsumptionTaxMethodSelected TaxPeriodMethod
 TaxpayerEvent.PeriodProfileCorrected PeriodProfile, Reason
 TaxpayerEvent.PeriodProfileRecorded PeriodProfile

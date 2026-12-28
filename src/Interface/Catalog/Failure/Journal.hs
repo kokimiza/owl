@@ -264,6 +264,11 @@ textOf lang FailureLabels {accountLabel = account, subaccountLabel = subaccount,
         , dimensionValueUnavailableWhy locale
         , dimensionValueUnavailableFix locale
         )
+    InconsistentLineTax n ->
+        ( inconsistentLineTaxWhat locale n
+        , inconsistentLineTaxWhy locale
+        , inconsistentLineTaxFix locale
+        )
     OfficeUnavailableOnLine n _ ->
         ( officeUnavailableOnLineWhat locale n
         , officeUnavailableOnLineWhy locale

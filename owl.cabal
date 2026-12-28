@@ -1640,6 +1640,7 @@ test-suite owl-test
         Domain.Actor.BoundarySpec
         Domain.Tax.InputCreditSpec
         Domain.Tax.LineRateSpec
+        Domain.Management.LineTaxSpec
         Domain.Tax.MeasuresSpec
         Domain.Tax.ReassessmentSpec
         Domain.TaxSpec

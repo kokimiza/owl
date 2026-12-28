@@ -87,7 +87,13 @@
     "text": "Tax total: {amount} yen"
   },
   "confirmRateUndecided": {
-    "text": "rate undecided"
+    "text": " (rate unconfirmed)"
+  },
+  "confirmInclusiveUnconfirmed": {
+    "text": "tax incl. or excl. unconfirmed"
+  },
+  "confirmTaxUnconfirmed": {
+    "text": "tax unconfirmed"
   },
   "confirmEvidence": {
     "$params": {

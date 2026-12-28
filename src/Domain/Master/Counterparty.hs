@@ -61,7 +61,7 @@ type CounterpartyId = Id 'KCounterparty
 
 -- | 適格請求書発行事業者の登録番号の形式（MS7）。実在性・有効期間は表さない。
 newtype InvoiceRegistrationNumber = InvoiceRegistrationNumber Text
-    deriving stock (Data, Eq, Generic, Show)
+    deriving stock (Data, Eq, Generic, Ord, Show)
 
 
 mkInvoiceRegistrationNumber :: Text -> Maybe InvoiceRegistrationNumber

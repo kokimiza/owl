@@ -148,7 +148,7 @@ parseLine raw = case map T.strip (T.split (== transactionFieldSeparator) raw) of
                     <*> inclusiveOf rest
                     <*> taxAmountOf rest
         inclusiveOf rest = case present (at 3 rest) of
-            Nothing -> Just True
+            Nothing -> Just (Just True)
             Just value -> lookup value taxInclusiveTokens
         taxAmountOf rest = case present (at 4 rest) of
             Nothing -> Just Nothing

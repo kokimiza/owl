@@ -15,7 +15,7 @@ import Data.Text qualified as T
 import Application.Port.Transaction.RecordTransaction
 import Domain.Book (BookState, bookLegalRules)
 import Domain.Book.Account (Side (..))
-import Domain.Management.Tags (LineTax (..), taxAmountOf, taxRateOf)
+import Domain.Management.Tags (LineTax (..), isTaxable, taxAmountOf, taxRateOf)
 import Domain.Tax.LineRateService (LineTaxInput (..), decideLineTax)
 import Interface.Catalog.Contract.Schedule.Number (percentText)
 import Interface.Catalog.Journal.JournalList (groupDigits)
@@ -41,7 +41,7 @@ presentRecorded lang r =
 
 -- | 記録前の確認：明細・貸借合計・差額・税額・証憑・消込対象・下書きか確定か。
 
--- | 記録する前の確認。税率は記録するときと同じ規則で選んで示す。決められなければそう示し、記録するときに理由を示して断る。
+-- | 記録する前の確認。税率は記録するときと同じ規則で選んで示す。決められない項目は、未確認のまま記録することを示す。
 presentTransactionConfirmation :: Language -> BookState -> RecordTransactionRequest -> [Text]
 presentTransactionConfirmation lang state request =
     [confirmTitleText lang]
@@ -62,9 +62,10 @@ presentTransactionConfirmation lang state request =
         creditTotal = total Credit
         taxTotal =
             sum
-                [ taxAmountOf tax (tlAmount line)
+                [ taxAmount
                 | line <- lines'
                 , Just (Right tax) <- [taxOf line]
+                , Just taxAmount <- [taxAmountOf tax (tlAmount line)]
                 ]
         listed values
             | null values = mempty
@@ -89,10 +90,17 @@ presentTransactionConfirmation lang state request =
         decided line tax =
             first (const tax) (decideLineTax (bookLegalRules state) (rtDate request) (tlAmount line) tax)
         taxText line = \case
-            Left tax -> T.unwords [tokenOf taxTreatmentTokens (inputTreatment tax), confirmRateUndecidedText lang]
+            Left tax -> tokenOf taxTreatmentTokens (inputTreatment tax)
             Right tax ->
                 T.unwords
-                    [ tokenOf taxTreatmentTokens (lineTaxTreatment tax) <> foldMap percentText (taxRateOf tax)
-                    , tokenOf taxInclusiveTokens (lineTaxInclusive tax)
-                    , groupDigits (taxAmountOf tax (tlAmount line))
+                    [ tokenOf taxTreatmentTokens (lineTaxTreatment tax) <> rateText tax
+                    , maybe
+                        (confirmInclusiveUnconfirmedText lang)
+                        (tokenOf taxInclusiveTokens . Just)
+                        (lineTaxInclusive tax)
+                    , maybe (confirmTaxUnconfirmedText lang) groupDigits (taxAmountOf tax (tlAmount line))
                     ]
+        rateText tax
+            | isTaxable (lineTaxTreatment tax) =
+                maybe (confirmRateUndecidedText lang) percentText (taxRateOf tax)
+            | otherwise = mempty

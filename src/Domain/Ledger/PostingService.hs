@@ -236,6 +236,7 @@ validatePostingLines ctx entry =
                         OfficeProblem i -> OfficeUnavailableOnLine (lineNo l) i
                         DepartmentProblem i -> DepartmentUnavailableOnLine (lineNo l) i
                         DimensionValueProblem d v -> DimensionValueUnavailable (lineNo l) d v
+                        TaxProblem -> InconsistentLineTax (lineNo l)
                     | problem <-
                         validateLineTagsOn
                             (occasion ctx)

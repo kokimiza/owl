@@ -62,7 +62,7 @@ spec = describe "transactionRequest" $ do
                     11000
                     (Just "文具店")
                     (Just "D1")
-                    (Just (LineTaxInput StandardRated Nothing True Nothing))
+                    (Just (LineTaxInput StandardRated Nothing (Just True) Nothing))
                     (Just (fromGregorian 2027 3 31))
                     (Just "消耗品")
                     []

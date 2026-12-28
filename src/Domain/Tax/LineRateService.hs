@@ -8,11 +8,15 @@ module Domain.Tax.LineRateService
     , LineTaxError (..)
     , rateRule
     , decideLineTax
+    , LineTaxRevision (..)
+    , reviseLineTax
     )
 where
 
+import Control.Applicative ((<|>))
 import Data.Data (Data)
-import Data.Maybe (mapMaybe)
+import Data.Foldable (traverse_)
+import Data.Maybe (fromMaybe, isJust, isNothing, mapMaybe)
 import Data.Set (Set)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
@@ -37,7 +41,8 @@ data LineTaxInput = LineTaxInput {
     inputTreatment :: TaxTreatment
     , inputRate :: Maybe Rational
     -- ^ 指定した税率。なければ取引日の規則から選ぶ
-    , inputInclusive :: Bool
+    , inputInclusive :: Maybe Bool
+    -- ^ なければ未確認
     , inputTaxAmount :: Maybe Integer
     }
     deriving stock (Data, Eq, Generic, Show)
@@ -47,8 +52,8 @@ data LineTaxError
     = NegativeTaxAmount Integer
     | -- | 税額を伴わない区分に税率を指定した
       RateOnUntaxed Rational
-    | -- | 採用した規則に、その区分の取引日の税率がない
-      RateUndecided Day
+    | -- | 登録を確かめた日が、記録する日より後にある
+      CheckedInFuture Day
     | -- | 指定した税率が、その区分の規則のどの版にもない。ある税率を示す
       RateNotInRules Rational [Rational]
     deriving stock (Data, Eq, Generic, Show)
@@ -63,25 +68,90 @@ rateRule = \case
     NonTaxable -> Nothing
     NotSubjectToTax -> Nothing
     ExportExempt -> Nothing
+    TreatmentUnconfirmed -> Nothing
 
 
--- | 取引日 @day@・明細金額 @amount@ の明細の消費税。税率と、省略した税額を補う。
+{- | 取引日 @day@・明細金額 @amount@ の明細の消費税。税率と、省略した税額を補う。
+
+採用した規則に取引日の税率がなければ、推測せずに未確認とする。相手方の登録も未確認とし、呼び手が取引先から補う。
+-}
 decideLineTax :: LegalRuleState -> Day -> Integer -> LineTaxInput -> Either LineTaxError LineTax
 decideLineTax rules day amount input = do
-    rate <- decideRate rules day input
+    rate <- decideRate rules day (inputTreatment input) (inputRate input)
+    withTaxAmount amount $
+        LineTax
+            (inputTreatment input)
+            rate
+            (inputInclusive input)
+            (inputTaxAmount input)
+            RegistrationUnconfirmed
+
+
+-- | 税額を補う。記録した税額も、導出した税額も、負にはならない。
+withTaxAmount :: Integer -> LineTax -> Either LineTaxError LineTax
+withTaxAmount amount tax = case taxAmountOf tax amount of
+    Just taxAmount | taxAmount < 0 -> Left (NegativeTaxAmount taxAmount)
+    taxAmount -> Right tax {lineTaxAmount = taxAmount}
+
+
+-- | 後から確かめた項目。'Nothing' は変えない。
+data LineTaxRevision = LineTaxRevision {
+    revisedTreatment :: Maybe TaxTreatment
+    , revisedRate :: Maybe Rational
+    , revisedInclusive :: Maybe (Maybe Bool)
+    -- ^ 内側の 'Nothing' は、未確認に戻す
+    , revisedTaxAmount :: Maybe Integer
+    , revisedRegistration :: Maybe PartyRegistration
+    }
+    deriving stock (Eq, Show)
+
+
+{- | 後から確かめた項目を、記録にある消費税 @current@ に重ねる。@today@ は記録する日。
+
+区分か税率を変えたときと、税率が未確認のときは、税率を選び直す。それ以外で、記録した税率は変わらない。
+税額は導出し直す。ただし、導出した額と違う税額が書いてあれば、それを残す。
+-}
+reviseLineTax
+    :: LegalRuleState
+    -> Day
+    -> Day
+    -> Integer
+    -> Maybe LineTax
+    -> LineTaxRevision
+    -> Either LineTaxError LineTax
+reviseLineTax rules day today amount current revision = do
+    rate <-
+        if keepsRate
+            then Right (lineTaxRate before)
+            else decideRate rules day treatment (revisedRate revision)
+    traverse_ checkedBy (registrationCheckedOn registration)
     let
-        tax = LineTax (inputTreatment input) rate (inputInclusive input) (inputTaxAmount input)
-        taxAmount = taxAmountOf tax amount
-    if taxAmount < 0
-        then Left (NegativeTaxAmount taxAmount)
-        else Right tax {lineTaxAmount = Just taxAmount}
+        revised = LineTax treatment rate inclusive Nothing registration
+    withTaxAmount amount revised {lineTaxAmount = revisedTaxAmount revision <|> writtenAmount}
+    where
+        before = fromMaybe unconfirmedTax current
+        treatment = fromMaybe (lineTaxTreatment before) (revisedTreatment revision)
+        inclusive = fromMaybe (lineTaxInclusive before) (revisedInclusive revision)
+        registration = fromMaybe (lineTaxRegistration before) (revisedRegistration revision)
+        keepsRate =
+            treatment == lineTaxTreatment before
+                && isNothing (revisedRate revision)
+                && isJust (lineTaxRate before)
+        -- 導出した額と違う税額は、請求書などから書いたもの。税額を伴わない区分になったら残さない
+        writtenAmount
+            | mayCarryTax treatment
+            , lineTaxAmount before /= calculateTaxAmount before amount =
+                lineTaxAmount before
+            | otherwise = Nothing
+        checkedBy on = if on > today then Left (CheckedInFuture on) else Right ()
 
 
-decideRate :: LegalRuleState -> Day -> LineTaxInput -> Either LineTaxError (Maybe AppliedRate)
-decideRate rules day input = case (rateRule (inputTreatment input), inputRate input) of
+decideRate
+    :: LegalRuleState -> Day -> TaxTreatment -> Maybe Rational -> Either LineTaxError (Maybe AppliedRate)
+decideRate rules day treatment given = case (rateRule treatment, given) of
     (Nothing, Nothing) -> Right Nothing
     (Nothing, Just rate) -> Left (RateOnUntaxed rate)
-    (Just rule, Nothing) -> maybe (Left (RateUndecided day)) (Right . Just) (rateOfDay rules rule day)
+    (Just rule, Nothing) -> Right (rateOfDay rules rule day)
     (Just rule, Just rate)
         | Just ruled <- rateOfDay rules rule day
         , appliedRate ruled == rate ->

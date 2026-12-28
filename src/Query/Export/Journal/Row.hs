@@ -86,10 +86,18 @@ import Domain.Management.Tags
     , DimensionValueId
     , LineTags (..)
     , LineTax (..)
+    , registrationCheckedOn
+    , registrationNumber
     , taxAmountOf
     , taxRateOf
+    , unconfirmedItems
     )
-import Domain.Master.Counterparty (CounterpartyInput (..), counterpartyContent, findCounterparty)
+import Domain.Master.Counterparty
+    ( CounterpartyInput (..)
+    , counterpartyContent
+    , findCounterparty
+    , registrationNumberText
+    )
 import Domain.Master.Office (findOffice, officeContent, officeName)
 import Domain.Shared.Money (Money (..), minor, toMoney)
 import Query.Export.Decision
@@ -232,16 +240,23 @@ journalRows scope state =
                     ,
                         ( "tax_inclusive_label"
                         , maybeText
-                            ((\inclusive -> if inclusive then "税込" else "税抜") . lineTaxInclusive <$> tax)
+                            (maybe "未確認" (\inclusive -> if inclusive then "税込" else "税抜") . lineTaxInclusive <$> tax)
                         )
                     ,
                         ( "tax_amount_yen"
                         , maybeText
-                            ( T.show
-                                . (`taxAmountOf` minor amount)
-                                <$> tax
-                            )
+                            (T.show <$> (tax >>= (`taxAmountOf` minor amount)))
                         )
+                    ,
+                        ( "tax_unconfirmed_label"
+                        , maybeText (T.intercalate "、" . map taxItemLabel . (`unconfirmedItems` minor amount) <$> tax)
+                        )
+                    ,
+                        ( "party_registration_number"
+                        , maybeText (registrationNumberText <$> (tax >>= registrationNumber . lineTaxRegistration))
+                        )
+                    , ("party_registration_label", maybeText (registrationLabel . lineTaxRegistration <$> tax))
+                    , ("party_registration_checked_on", maybeDay (tax >>= registrationCheckedOn . lineTaxRegistration))
                     , ("department_id", maybeText (idText <$> tagDepartment tags))
                     , ("department_name", maybeText departmentLabel)
                     , ("office_id", maybeText (idText <$> tagOffice tags))

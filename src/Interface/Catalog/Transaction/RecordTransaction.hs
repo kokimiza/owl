@@ -19,6 +19,8 @@ module Interface.Catalog.Transaction.RecordTransaction
     , confirmDraftText
     , confirmHintText
     , confirmRateUndecidedText
+    , confirmInclusiveUnconfirmedText
+    , confirmTaxUnconfirmedText
     )
 where
 
@@ -77,6 +79,14 @@ confirmHintText lang = confirmHint (localeOf lang)
 
 confirmRateUndecidedText :: Language -> Text
 confirmRateUndecidedText lang = confirmRateUndecided (localeOf lang)
+
+
+confirmInclusiveUnconfirmedText :: Language -> Text
+confirmInclusiveUnconfirmedText = confirmInclusiveUnconfirmed . localeOf
+
+
+confirmTaxUnconfirmedText :: Language -> Text
+confirmTaxUnconfirmedText = confirmTaxUnconfirmed . localeOf
 
 
 confirmLineText :: Language -> Text -> Text

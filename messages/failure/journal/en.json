@@ -278,6 +278,11 @@
     "why": { "text": "Values can only be assigned within their validity period while the axis is active (MG3)." },
     "fix": { "text": "Choose a value valid on the accounting date." }
   },
+  "inconsistentLineTax": {
+    "what": { "$params": { "line": "Int" }, "text": "The consumption tax recorded on line {line} contradicts itself." },
+    "why": { "text": "A category without tax has no rate, a rate is between 0 and 100%, and a tax amount is not negative." },
+    "fix": { "text": "Correct the category, the rate or the tax amount." }
+  },
   "officeUnavailableOnLine": {
     "what": { "$params": { "line": "Int" }, "text": "Line {line} uses an office that is not open on the accounting date." },
     "why": { "text": "An office can only be assigned while it is open (MG3)." },

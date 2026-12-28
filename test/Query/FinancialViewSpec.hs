@@ -22,7 +22,7 @@ import Application.Port.Transaction.RecordTransaction
     )
 import Domain.Book (bookChart)
 import Domain.Book.Account (Side (..))
-import Domain.Management.Tags (LineTax (..))
+import Domain.Management.Tags (LineTax (..), PartyRegistration (RegistrationUnconfirmed))
 import Domain.Reporting (ReportBasis (..))
 import Domain.Shared.DateRange (mkDateRange)
 import Query.FinancialView
@@ -171,7 +171,7 @@ spec = describe "financialView" $ do
         "FR-TAX-001 stands for an entry with every taxable treatment once, or with one treatment that has no rate"
         $ do
             let
-                tax treatment = LineTax treatment Nothing True Nothing
+                tax treatment = LineTax treatment Nothing (Just True) Nothing RegistrationUnconfirmed
             representativeTaxes (map tax [NotSubjectToTax, StandardRated, ReducedFood, StandardRated])
                 `shouldBe` map tax [StandardRated, ReducedFood]
             representativeTaxes (map tax [NonTaxable, NotSubjectToTax]) `shouldBe` [tax NonTaxable]

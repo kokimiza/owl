@@ -1240,6 +1240,9 @@ instance Stored Tags.RateBasis
 instance Stored Tags.AppliedRate
 
 
+instance Stored Tags.PartyRegistration
+
+
 instance Stored Tags.LineTax
 
 

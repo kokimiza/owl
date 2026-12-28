@@ -18,6 +18,7 @@ import Domain.Management.Tags
     , DepartmentId
     , LineTags (..)
     , LineTax (..)
+    , PartyRegistration (..)
     , RateBasis (..)
     , TaxTreatment (..)
     , emptyLineTags
@@ -82,7 +83,15 @@ fixture =
                     , Credit
                     , 1200000
                     , tagsSales {
-                        tagTax = Just (LineTax StandardRated (Just (AppliedRate (1 / 10) RateStated)) True Nothing)
+                        tagTax =
+                            Just
+                                ( LineTax
+                                    StandardRated
+                                    (Just (AppliedRate (1 / 10) RateStated))
+                                    (Just True)
+                                    Nothing
+                                    RegistrationUnconfirmed
+                                )
                         }
                     )
                 ]

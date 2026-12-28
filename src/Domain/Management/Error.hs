@@ -92,4 +92,6 @@ data TagProblem
     = OfficeProblem OfficeId
     | DepartmentProblem DepartmentId
     | DimensionValueProblem DimensionId DimensionValueId
+    | -- | 消費税の記録が、それ自身と矛盾する
+      TaxProblem
     deriving stock (Data, Eq, Generic, Ord, Show)

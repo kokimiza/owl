@@ -126,11 +126,53 @@
     "unset": {
       "text": "Not set"
     },
+    "unconfirmedTreatment": {
+      "text": "Tax category unconfirmed"
+    },
+    "unconfirmedRate": {
+      "text": "(rate unconfirmed)"
+    },
+    "unconfirmedInclusive": {
+      "text": " (incl. or excl. unconfirmed)"
+    },
+    "unconfirmedAmount": {
+      "text": "unconfirmed"
+    },
+    "amountYen": {
+      "$params": {
+        "amount": "Text"
+      },
+      "text": "{amount} yen"
+    },
     "inclusive": {
       "text": " (tax incl.)"
     },
     "exclusive": {
       "text": " (tax excl.)"
+    }
+  },
+  "registration": {
+    "unconfirmed": {
+      "text": "registration number unconfirmed"
+    },
+    "written": {
+      "$params": {
+        "number": "Text"
+      },
+      "text": "registration number {number} (unconfirmed)"
+    },
+    "confirmed": {
+      "$params": {
+        "day": "Text",
+        "number": "Text"
+      },
+      "text": "registration number {number} (checked {day})"
+    },
+    "absent": {
+      "$params": {
+        "day": "Text"
+      },
+      "text": "not registered (checked {day})"
     }
   },
   "evidenceNone": {
@@ -163,7 +205,7 @@
       "due": "Text",
       "memo": "Text"
     },
-    "text": "{side}  {account}  {amount} yen  {tax}  tax {taxAmount} yen  {department}  {counterparty}  due {due}  {memo}"
+    "text": "{side}  {account}  {amount} yen  {tax}  tax {taxAmount}  {department}  {counterparty}  due {due}  {memo}"
   },
   "side": {
     "debit": {

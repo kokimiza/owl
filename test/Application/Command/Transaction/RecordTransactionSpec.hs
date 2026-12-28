@@ -11,8 +11,11 @@ import Test.Hspec
 import Data.UUID.Types qualified as UUID
 
 import Application.Command.Env
+import Application.Command.Master.RegisterCounterparty (registerCounterparty)
 import Application.Command.Transaction.RecordTransaction
+import Application.Port.Master.RegisterCounterparty (RegisterCounterpartyRequest (..))
 import Application.Port.Resolve.Error (RequestError (..))
+import Application.Port.Resolve.Input (CounterpartyRequest (..))
 import Application.Port.Resolve.Reference
 import Application.Port.Transaction.RecordTransaction
 import Domain.Book
@@ -31,15 +34,18 @@ import Domain.LegalRule (ruleRef)
 import Domain.Management.Tags
     ( AppliedRate (..)
     , LineTax (..)
+    , PartyRegistration (..)
     , RateBasis (..)
     , TaxTreatment (..)
     , tagTax
     )
 import Domain.Master.Counterparty
     ( CounterpartyInput (..)
+    , CounterpartyRole (..)
     , counterpartyContent
     , counterpartyId
     , findAllCounterparties
+    , mkInvoiceRegistrationNumber
     )
 import Domain.Policy (Treatment (..))
 import Domain.Shared.Id (Id (..))
@@ -124,7 +130,7 @@ spec = describe "recordTransaction" $ do
                 purchase {
                     rtLines =
                         (simpleLine Debit "5110" 11000) {
-                            tlTax = Just (LineTaxInput StandardRated Nothing True Nothing)
+                            tlTax = Just (LineTaxInput StandardRated Nothing (Just True) Nothing)
                             , tlMemo = Just "消耗品"
                             }
                             :| [ (simpleLine Credit "2012" 11000) {
@@ -143,7 +149,13 @@ spec = describe "recordTransaction" $ do
         fmap (map (tagTax . lineTags) . take 1 . journalLines) entry
             `shouldBe` Just
                 [ Just
-                    (LineTax StandardRated (Just (AppliedRate (1 / 10) (RateByRule (ruleRef rule)))) True (Just 1000))
+                    ( LineTax
+                        StandardRated
+                        (Just (AppliedRate (1 / 10) (RateByRule (ruleRef rule))))
+                        (Just True)
+                        (Just 1000)
+                        RegistrationUnconfirmed
+                    )
                 ]
     it "FR-RUL-001 takes the rate of the transaction date and leaves lines already recorded as they are" $ do
         s <- rulesAdopted
@@ -152,7 +164,9 @@ spec = describe "recordTransaction" $ do
                 purchase {
                     rtDate = date
                     , rtLines =
-                        (simpleLine Debit "5110" 10800) {tlTax = Just (LineTaxInput ReducedFood Nothing True Nothing)}
+                        (simpleLine Debit "5110" 10800) {
+                            tlTax = Just (LineTaxInput ReducedFood Nothing (Just True) Nothing)
+                            }
                             :| [simpleLine Credit "2012" 10800]
                     , rtTreatment = Expense
                     }
@@ -167,19 +181,67 @@ spec = describe "recordTransaction" $ do
             expectCommitted
                 (recordTransaction (envOn 4) (committedState atEight) (food (fromGregorian 2027 4 1)))
         ratesOf (committedState atOne) `shouldMatchList` [8 / 100, 1 / 100]
-    it "FR-RUL-001 refuses a taxed line without a rate while no rules are adopted, and says so" $ do
-        s <- bookCreated
-        let
-            taxed input =
-                purchase {
-                    rtLines = (simpleLine Debit "5110" 11000) {tlTax = Just input} :| [simpleLine Credit "2012" 11000]
-                    }
-        requestErrors
-            (recordTransaction (envOn 2) s (taxed (LineTaxInput StandardRated Nothing True Nothing)))
-            `shouldBe` [TaxRateUndecided (rtDate purchase)]
-        requestErrors
-            (recordTransaction (envOn 2) s (taxed (LineTaxInput NonTaxable (Just (1 / 10)) True Nothing)))
-            `shouldBe` [TaxRateOnUntaxed (1 / 10)]
+    it
+        "FR-JNL-015 AC-122 records a taxed line while no rules are adopted, with the rate and the tax unconfirmed"
+        $ do
+            s <- bookCreated
+            let
+                taxed input =
+                    purchase {
+                        rtLines = (simpleLine Debit "5110" 11000) {tlTax = Just input} :| [simpleLine Credit "2012" 11000]
+                        }
+            unruled <-
+                expectCommitted
+                    (recordTransaction (envOn 2) s (taxed (LineTaxInput StandardRated Nothing (Just True) Nothing)))
+            map
+                (tagTax . lineTags)
+                (concatMap journalLines (findPostedEntries (bookLedger (committedState unruled))))
+                `shouldBe` [Just (LineTax StandardRated Nothing (Just True) Nothing RegistrationUnconfirmed), Nothing]
+            requestErrors
+                (recordTransaction (envOn 2) s (taxed (LineTaxInput NonTaxable (Just (1 / 10)) (Just True) Nothing)))
+                `shouldBe` [TaxRateOnUntaxed (1 / 10)]
+    it
+        "FR-JNL-015 AC-122 copies the registration of the other party, and a new party has none on record"
+        $ do
+            s <- rulesAdopted
+            known <-
+                committedState
+                    <$> expectCommitted
+                        ( registerCounterparty
+                            (envOn 2)
+                            s
+                            ( RegisterCounterpartyRequest
+                                ( CounterpartyRequest
+                                    "機材商事"
+                                    Nothing
+                                    (Just "T1234567890123")
+                                    Nothing
+                                    (Just (fromGregorian 2027 2 1))
+                                    (Supplier :| [])
+                                )
+                            )
+                        )
+            number <- expectJust "a registration number" (mkInvoiceRegistrationNumber "T1234567890123")
+            let
+                bought party =
+                    purchase {
+                        rtCounterparty = Just party
+                        , rtLines =
+                            (simpleLine Debit "5110" 11000) {
+                                tlTax = Just (LineTaxInput StandardRated Nothing (Just True) Nothing)
+                                }
+                                :| [simpleLine Credit "2012" 11000]
+                        }
+                registrations state =
+                    [ lineTaxRegistration tax
+                    | e <- findPostedEntries (bookLedger state)
+                    , Just tax <- map (tagTax . lineTags) (journalLines e)
+                    ]
+            fromMaster <- expectCommitted (recordTransaction (envOn 3) known (bought "機材商事"))
+            registrations (committedState fromMaster)
+                `shouldBe` [RegistrationConfirmed number (fromGregorian 2027 2 1)]
+            fromNew <- expectCommitted (recordTransaction (envOn 3) known (bought "初めての店"))
+            registrations (committedState fromNew) `shouldBe` [RegistrationUnconfirmed]
     it "does not require a manual reason for a draft without evidence" $ do
         s <- bookCreated
         c <-

@@ -54,7 +54,7 @@ import Domain.Management
     )
 import Domain.Management.Tags
     ( LineTax (..)
-    , isTaxable
+    , mayCarryTax
     , tagDepartment
     , tagOffice
     , tagTax
@@ -81,7 +81,8 @@ data BookLine = BookLine {
     , bookLineDepartment :: Maybe Text
     , bookLineOffice :: Maybe Text
     , bookLineTax :: Maybe LineTax
-    , bookLineTaxAmount :: Integer
+    , bookLineTaxAmount :: Maybe Integer
+    -- ^ 消費税の記録がないか、税額が未確認なら 'Nothing'
     , bookLineDueDate :: Maybe Day
     , bookLineMemo :: Maybe Text
     }
@@ -126,7 +127,7 @@ bookLineOf state entry line =
         )
         (officeName . officeContent <$> (tagOffice tags >>= flip findOffice (bookOffices state)))
         (tagTax tags)
-        (maybe 0 (`taxAmountOf` amount) (tagTax tags))
+        (tagTax tags >>= (`taxAmountOf` amount))
         (lineDueDate line)
         (lineMemo line)
     where
@@ -178,7 +179,7 @@ journalBook state = map rowOf (allEntries state)
 現金・売掛金などの対象外の明細を先に拾って、課税の取引を対象外と見せない。
 -}
 representativeTaxes :: [LineTax] -> [LineTax]
-representativeTaxes taxes = case filter (isTaxable . lineTaxTreatment) taxes of
+representativeTaxes taxes = case filter (mayCarryTax . lineTaxTreatment) taxes of
     [] -> take 1 taxes
     taxable -> nubOrd taxable
 

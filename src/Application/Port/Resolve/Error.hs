@@ -7,6 +7,7 @@ module Application.Port.Resolve.Error
     ( RequestError (..)
     , Resolving
     , resolved
+    , lineTaxProblem
     )
 where
 
@@ -15,6 +16,7 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
 import Domain.Shared.Validation (Validation, failure, ok)
+import Domain.Tax.LineRateService (LineTaxError (..))
 
 
 data RequestError
@@ -46,8 +48,8 @@ data RequestError
     | InvalidTaxAmount Integer
     | -- | 非課税・不課税・輸出免税の明細に税率を指定した
       TaxRateOnUntaxed Rational
-    | -- | 採用した規則に、取引日の税率がない
-      TaxRateUndecided Day
+    | -- | 登録を確かめた日が、記録する日より後にある
+      RegistrationCheckedInFuture Day
     | -- | 指定した税率が、その区分の規則にない。規則にある税率を示す
       TaxRateNotInRules Rational [Rational]
     | InvalidClearingLine Int
@@ -63,3 +65,12 @@ type Resolving = Validation [RequestError]
 
 resolved :: Either [RequestError] a -> Resolving a
 resolved = either failure ok
+
+
+-- | 明細の消費税を決められない理由。記帳と、後からの確認で共有する。
+lineTaxProblem :: LineTaxError -> RequestError
+lineTaxProblem = \case
+    NegativeTaxAmount amount -> InvalidTaxAmount amount
+    RateOnUntaxed rate -> TaxRateOnUntaxed rate
+    CheckedInFuture day -> RegistrationCheckedInFuture day
+    RateNotInRules rate known -> TaxRateNotInRules rate known

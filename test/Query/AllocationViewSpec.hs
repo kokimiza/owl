@@ -39,6 +39,7 @@ import Domain.Management.Tags
     , DepartmentId
     , LineTags (..)
     , LineTax (..)
+    , PartyRegistration (..)
     , RateBasis (..)
     , TaxTreatment (..)
     , emptyLineTags
@@ -218,7 +219,15 @@ spec = describe "allocationView（費用配賦の説明）" do
         let
             taxed =
                 emptyLineTags {
-                    tagTax = Just (LineTax StandardRated (Just (AppliedRate (1 / 10) RateStated)) True Nothing)
+                    tagTax =
+                        Just
+                            ( LineTax
+                                StandardRated
+                                (Just (AppliedRate (1 / 10) RateStated))
+                                (Just True)
+                                Nothing
+                                RegistrationUnconfirmed
+                            )
                     }
             state =
                 foldl'

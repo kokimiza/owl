@@ -62,7 +62,13 @@
     "text": "税額合計：{amount} 円"
   },
   "confirmRateUndecided": {
-    "text": "税率未定"
+    "text": "（税率は未確認）"
+  },
+  "confirmInclusiveUnconfirmed": {
+    "text": "税込か税抜かは未確認"
+  },
+  "confirmTaxUnconfirmed": {
+    "text": "税額は未確認"
   },
   "confirmEvidence": {
     "text": "証憑：{evidence}"

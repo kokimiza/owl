@@ -20,15 +20,18 @@ import Domain.Management.Tags
     ( AppliedRate (..)
     , LineTags (..)
     , LineTax (..)
+    , PartyRegistration (..)
     , RateBasis (..)
     , TaxTreatment (..)
     , emptyLineTags
+    , unconfirmedTax
     )
-import Interface.Catalog.Journal.JournalList (taxText)
+import Domain.Master.Counterparty (mkInvoiceRegistrationNumber)
+import Interface.Catalog.Journal.JournalList (registrationText, taxAmountText, taxText)
 import Interface.Catalog.Language (Language (..))
 import Interface.Presenter.Journal.JournalList
 import Support.AppFixtures
-import Support.Fixtures (mkId)
+import Support.Fixtures (expectJust, mkId)
 import Support.ManagementFixtures (accountEvents, postedEntryEvents, stateOf)
 import Support.Rules (bundledRule)
 
@@ -60,19 +63,26 @@ spec = describe "journalRows" $ do
                     `shouldSatisfy` any
                         ( \line ->
                             T.isInfixOf "100,000 円" line
-                                && T.isInfixOf "税額 0 円" line
+                                && T.isInfixOf "税額 未設定" line
                                 && T.isInfixOf "機材商事" line
                         )
             rows -> expectationFailure ("expected one row, got " <> show rows)
     it "税区分は課税明細を代表にし、対象外の明細に税込・税抜を付けない" $ do
-        taxText Japanese (Just (LineTax NotSubjectToTax Nothing True Nothing)) `shouldBe` "対象外"
-        taxText Japanese (Just (LineTax NonTaxable Nothing False Nothing)) `shouldBe` "非課税"
+        taxText Japanese (Just (LineTax NotSubjectToTax Nothing Nothing Nothing RegistrationUnconfirmed))
+            `shouldBe` "対象外"
+        taxText Japanese (Just (LineTax NonTaxable Nothing (Just False) Nothing RegistrationUnconfirmed))
+            `shouldBe` "非課税"
     it
         "FR-TAX-002 names the rate used and says when it was given for the line, not taken from the rule of the day"
         $ do
             rule <- bundledRule "consumption-tax.rate.reduced-food" 2
             let
-                food rate basis = taxText Japanese (Just (LineTax ReducedFood (Just (AppliedRate rate basis)) True Nothing))
+                food rate basis =
+                    taxText
+                        Japanese
+                        ( Just
+                            (LineTax ReducedFood (Just (AppliedRate rate basis)) (Just True) Nothing RegistrationUnconfirmed)
+                        )
             food (1 / 100) (RateByRule (ruleRef rule)) `shouldBe` "課税1%（軽減・飲食料品）（税込）"
             food (8 / 100) RateStated `shouldBe` "課税8%（軽減・飲食料品）（税率は指定）（税込）"
             let
@@ -90,14 +100,24 @@ spec = describe "journalRows" $ do
                                     ( cash
                                     , Debit
                                     , 20000
-                                    , emptyLineTags {tagTax = Just (LineTax NotSubjectToTax Nothing True Nothing)}
+                                    , emptyLineTags {
+                                        tagTax = Just (LineTax NotSubjectToTax Nothing Nothing Nothing RegistrationUnconfirmed)
+                                        }
                                     )
                                 ,
                                     ( sales
                                     , Credit
                                     , 20000
                                     , emptyLineTags {
-                                        tagTax = Just (LineTax StandardRated (Just (AppliedRate (1 / 10) RateStated)) True Nothing)
+                                        tagTax =
+                                            Just
+                                                ( LineTax
+                                                    StandardRated
+                                                    (Just (AppliedRate (1 / 10) RateStated))
+                                                    (Just True)
+                                                    Nothing
+                                                    RegistrationUnconfirmed
+                                                )
                                         }
                                     )
                                 ]
@@ -107,6 +127,24 @@ spec = describe "journalRows" $ do
                     rowDetail row `shouldSatisfy` any (T.isInfixOf "現金　20,000 円　対象外　税額 0 円")
                     rowDetail row `shouldSatisfy` any (T.isInfixOf "売上高　20,000 円　課税10%（税率は指定）（税込）　税額 1,818 円")
                 rows -> expectationFailure ("expected one row, got " <> show rows)
+    it "FR-JNL-015 確かめていない項目を、未確認と示す" $ do
+        let
+            unruled = LineTax StandardRated Nothing Nothing Nothing RegistrationUnconfirmed
+        taxText Japanese (Just unconfirmedTax) `shouldBe` "税区分は未確認"
+        taxText Japanese (Just unruled) `shouldBe` "課税（税率は未確認）（税込か税抜かは未確認）"
+        taxAmountText Japanese (Just unruled) Nothing `shouldBe` "未確認"
+        taxAmountText Japanese Nothing Nothing `shouldBe` "未設定"
+        taxAmountText Japanese (Just unruled) (Just 0) `shouldBe` "0 円"
+    it "FR-JNL-015 番号の記載だけでは確認済みと示さず、登録がないことも確かめた日とともに示す" $ do
+        number <- expectJust "a registration number" (mkInvoiceRegistrationNumber "T1234567890123")
+        let
+            shown registration = registrationText Japanese unconfirmedTax {lineTaxRegistration = registration}
+            day = fromGregorian 2027 2 1
+        shown RegistrationUnconfirmed `shouldBe` Just "登録番号は未確認"
+        shown (RegistrationWritten number) `shouldBe` Just "登録番号 T1234567890123（未確認）"
+        shown (RegistrationConfirmed number day) `shouldBe` Just "登録番号 T1234567890123（2027-02-01 に確認）"
+        shown (RegistrationAbsent day) `shouldBe` Just "登録なし（2027-02-01 に確認）"
+        registrationText Japanese unconfirmedTax {lineTaxTreatment = NonTaxable} `shouldBe` Nothing
     it "絞り込みと件数・合計・単位を示す" $ do
         c <- expectCommitted . (\s -> recordTransaction (envOn 2) s purchase) =<< bookCreated
         let

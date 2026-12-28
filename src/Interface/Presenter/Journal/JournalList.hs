@@ -12,6 +12,7 @@ module Interface.Presenter.Journal.JournalList
     )
 where
 
+import Data.Containers.ListUtils (nubOrd)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 
@@ -112,7 +113,7 @@ toView lang state row =
             | otherwise = T.intercalate (say JoinedSeparator) values
         taxLabel = case bookRepresentativeTaxes row of
             [] -> taxText lang Nothing
-            taxes -> T.intercalate (say JoinedSeparator) (map (taxText lang . Just) taxes)
+            taxes -> T.intercalate (say JoinedSeparator) (nubOrd (map (taxText lang . Just) taxes))
         evidenceLabel
             | bookEvidenceCount row > 0 = say (EvidenceCount (bookEvidenceCount row))
             | bookWaived row = say EvidenceWaived
@@ -128,12 +129,13 @@ toView lang state row =
                     )
                     (groupDigits (bookLineAmount line))
                     (taxText lang (bookLineTax line))
-                    (groupDigits (bookLineTaxAmount line))
+                    (taxAmountText lang (bookLineTax line) (bookLineTaxAmount line))
                     (fromMaybe (say NoValue) (bookLineDepartment line))
                     (fromMaybe (say NoValue) (bookLineCounterparty line))
                     (maybe (say NoValue) T.show (bookLineDueDate line))
                     (fromMaybe mempty (bookLineMemo line))
                 )
+                <> foldMap (say JoinedSeparator <>) (bookLineTax line >>= registrationText lang)
         relation = case (bookReversedBy row, bookOrigin row) of
             (Just r, _) -> [say (ReversedBy (display r))]
             (Nothing, ReversalOf e _) -> [say (Reverses (display e))]
