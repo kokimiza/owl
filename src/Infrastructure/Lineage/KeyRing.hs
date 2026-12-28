@@ -10,6 +10,7 @@ module Infrastructure.Lineage.KeyRing
     , keepRecordKey
     , newRecordKey
     , heldKey
+    , originalKey
     , takeDelivered
     , takeAddressedTo
     , wrapMissing
@@ -37,7 +38,7 @@ import Steady.X25519 qualified as X25519
 import Domain.Book (BookId)
 import Domain.Membership (PeerId)
 import Domain.Shared.Id (Id (..))
-import Infrastructure.Crypto (deriveDeviceKey)
+import Infrastructure.Crypto (deriveDeviceKey, deriveFromRecordKey)
 import Infrastructure.Crypto.KeyStore
 import Infrastructure.Lineage.Envelope
 import Infrastructure.Lineage.Signing
@@ -77,6 +78,14 @@ deviceSigner desk = fmap (>>= fmap keySigner . maybeCryptoError . Ed.secretKey) 
 
 heldKey :: Desk -> KeyName -> IO (Either KeyStoreError (Maybe ScrubbedBytes))
 heldKey desk = readSlot desk . RecordKeyNamed . keyNameBytes
+
+
+{- | 原本を封じる鍵。記録の鍵から導くので、記録の鍵を持つ端末はどれも同じ鍵を作れる。
+
+鍵が替わった後に封じた原本は、新しい鍵でしか開けない。古い原本は、古い記録の鍵が残っている間だけ開ける。
+-}
+originalKey :: Desk -> KeyName -> IO (Either KeyStoreError (Maybe ScrubbedBytes))
+originalKey desk name = fmap (fmap (`deriveFromRecordKey` "owl/original/1")) <$> heldKey desk name
 
 
 -- | 置き場に入れてから、名前を返す。入れられなければ、その鍵で書いてはならない。

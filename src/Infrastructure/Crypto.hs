@@ -16,6 +16,7 @@ module Infrastructure.Crypto
     , deriveRecoveryKey
     , deriveDeviceKey
     , deriveFromRecoverySeed
+    , deriveFromRecordKey
     )
 where
 
@@ -161,6 +162,11 @@ deriveDeviceKey seed info =
 -- | 復旧の鍵の種から、用途ごとの鍵を導く。署名と鍵交換に、同じ値を使わないためである。
 deriveFromRecoverySeed :: ScrubbedBytes -> ByteString -> ScrubbedBytes
 deriveFromRecoverySeed seed use = HKDF.derive "owl/recovery-key/1" seed use 32
+
+
+-- | 記録の鍵から、用途ごとの鍵を導く。原本の鍵はこれで作る。記録の鍵が替われば、原本の鍵も替わる。
+deriveFromRecordKey :: ScrubbedBytes -> ByteString -> ScrubbedBytes
+deriveFromRecordKey key use = HKDF.derive "owl/record-key/1" key use 32
 
 
 -- | argon2id/1 の固定パラメータ。復旧パッケージごとに 16 バイトの salt を生成する。

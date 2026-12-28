@@ -53,6 +53,20 @@ spec = describe "Infrastructure.Lineage.KeyRing" do
                     BS.pack (zipWith (\i b -> if i == at then b `xor` 1 else b) [0 ..] (BS.unpack (payload one)))
                 }
 
+    it "FR-EYR-023 原本の鍵は記録の鍵から導き、鍵が替われば替わる" do
+        (desk, _) <- deskOf 1
+        (other, _) <- deskOf 2
+        name <- kept desk 7
+        same <- kept other 7
+        name `shouldBe` same
+        one <- originalKey desk name >>= expectRight "原本の鍵"
+        two <- originalKey other same >>= expectRight "別の端末の原本の鍵"
+        one `shouldBe` two
+        one `shouldNotBe` Just (raw 7)
+        rotated <- kept desk 8
+        rotatedKey <- originalKey desk rotated >>= expectRight "替わった後の原本の鍵"
+        rotatedKey `shouldNotBe` one
+
     it "FR-EYR-023 並行して作った二つの鍵は、違う名前で両方残る" do
         (desk, _) <- deskOf 1
         a <- newRecordKey desk >>= expectRight "一つ目"
