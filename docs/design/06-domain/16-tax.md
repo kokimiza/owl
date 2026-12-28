@@ -76,10 +76,11 @@ data RegistrationCheck = RegistrationCheck
 ## 6.16.7. 仕訳明細の消費税
 
 ```haskell
-data TaxTreatment = StandardRated | ReducedFood | ReducedNewspaper | NonTaxable | NotSubjectToTax | ExportExempt
+data TaxTreatment = StandardRated | ReducedFood | ReducedNewspaper | NonTaxable | NotSubjectToTax | ExportExempt | TreatmentUnconfirmed
 data RateBasis    = RateByRule LegalRuleRef | RateStated
 data AppliedRate  = AppliedRate { appliedRate :: Rational, rateBasis :: RateBasis }
-data LineTax      = LineTax { lineTaxTreatment, lineTaxRate :: Maybe AppliedRate, lineTaxInclusive, lineTaxAmount }
+data LineTax      = LineTax { lineTaxTreatment, lineTaxRate :: Maybe AppliedRate, lineTaxInclusive :: Maybe Bool, lineTaxAmount :: Maybe Integer, lineTaxRegistration :: PartyRegistration }
+data PartyRegistration = RegistrationUnconfirmed | RegistrationWritten 番号 | RegistrationConfirmed 番号 確認日 | RegistrationAbsent 確認日
 ```
 
 - 明細には、区分と、**実際に使った税率とその根拠**を記録する。区分は税率を表さない。同じ飲食料品でも、取引日と経過措置で税率が変わるためである。
@@ -87,9 +88,18 @@ data LineTax      = LineTax { lineTaxTreatment, lineTaxRate :: Maybe AppliedRate
 - 売り手の請求書の税率が違うとき（経過措置の定期供給契約・通信販売など）は、区分の後ろに税率を書いて明細ごとに指定できる（例：`軽減（飲食料品）8%`）。買い手は、売り手が適用した税率に合わせる（国税庁Ｑ＆Ａ問1-4）。
   - 指定できるのは、その区分の規則のどれかの版にある税率だけとする（書き間違いを断る。`E-TAX-007`）。
   - 取引日の規則と同じ税率なら規則を根拠とし、違えば `RateStated` として、一覧と出力に「指定した税率」と示す。
-- 規則を採用していない帳簿では税率を推測せず、規則の採用か税率の指定を求める（`E-TAX-006`）。税率を指定すれば記録できる。税額を伴わない区分に税率は付けない（`E-TAX-005`）。
+- **分からない項目は未確認と記録し、記帳を止めない**（FR-JNL-015）。区分・税率・税込か税抜か・税額・相手方の登録番号のそれぞれを、別々に未確認にできる。
+  - 規則を採用していない帳簿や、取引日の税率を持つ規則がないときは、税率を推測せず、未確認と記録する。
+  - 税率か、税込か税抜かが未確認なら、税額も導出できないので未確認とする。0 円と示さない。
+  - 消費税の記録がない明細（未設定）、未確認の明細、税額を伴わないと分かっている明細（対象外など）は、別のものとして示す。税額を伴わないと分かっている明細に、税率・税込か税抜か・登録番号は求めない。
+- 相手方の登録番号は、記録するときに取引先のマスタから写す。確かめた日もあれば「確認済み」、番号だけなら「記載のみ（未確認）」とする。番号がないことは、登録がないことの確認ではないので、未確認とする。写した後にマスタを変えても、記録した明細は変わらない。取引の日に登録があったかの判定は、税務の集約（6.16.2）が担う。
+- 後から確かめた値は `owl tax confirm <JE>/<n> … --reason` で記録する。転記した明細は変えず、割当の変更（6.24、`LineTagsReassigned`）として、前の値・新しい値・理由を残す。指定しなかった項目は変えない。
+  - 区分か税率を指定したときと、税率が未確認だったときだけ、取引日の規則から税率を選ぶ。それ以外で、記録した税率は変わらない。
+  - 税額は導出し直す。導出した額と違う税額（請求書から書いた額）は残す。税額を伴わない区分に変えたら残さない。
+  - 登録を確かめた日が、記録する日（帳簿の時間帯）より後なら断る（`E-TAX-006`）。
+- 税額を伴わない区分に税率は付けない（`E-TAX-005`）。矛盾した記録（区分が未確認か税額を伴わないのに税率がある、税額を伴わないのに税額がある、税率が 0 以下か 1 以上、負の税額）は、転記でも割当の変更でも断る（`E-TAX-008`・`E-MGT-037`）。受け取った記録も同じ条件で確かめる。
 - 記録した明細の税率と税額は、規則を採用し直しても変わらない。取消は元の明細をそのまま写す。税率が切り替わった後の返品・値引きを新しい取引として記録するときは、元の取引の税率を指定する（問1-5）。
-- 確認画面は、記録するときと同じ判断で税率と税額を示す。
+- 確認画面は、記録するときと同じ判断で税率と税額を示し、未確認になる項目を示す。
 
 ## 6.16.4. コマンドとイベント
 
