@@ -17,13 +17,17 @@ import Data.Time.Calendar (Day)
 
 import Application.Port.Resolve.Error
 import Application.Port.Resolve.Reference (resolveCounterparty)
-import Application.Port.Resolve.Value (resolveAccount, resolveAmount, resolveSubaccount)
+import Application.Port.Resolve.Value
+    ( resolveAccount
+    , resolveAmount
+    , resolveRegistrationNumber
+    , resolveSubaccount
+    )
 import Domain.Book (BookState, bookChart, bookCounterparties)
 import Domain.Book.Account (Side)
 import Domain.Master.Counterparty
     ( CounterpartyInput (..)
     , CounterpartyRole
-    , mkInvoiceRegistrationNumber
     )
 import Domain.Master.JournalTemplate (JournalTemplateInput (..), TemplateLine (..))
 import Domain.Master.Office (OfficeAddress (..), OfficeInput (..))
@@ -66,10 +70,7 @@ resolveCounterpartyInput request =
             (cpInvoiceCheckedOn request)
             (cpRoles request)
     )
-        <$> traverse registration (cpRegistrationNumber request)
-    where
-        registration raw =
-            resolved (maybe (Left [InvalidRegistrationNumber raw]) Right (mkInvoiceRegistrationNumber raw))
+        <$> traverse resolveRegistrationNumber (cpRegistrationNumber request)
 
 
 {- | 仕訳辞書の明細。科目はコード、補助科目は科目の中のコード、取引先は短縮 ID（@CP-@）で指定する。

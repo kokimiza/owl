@@ -14,11 +14,10 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
 import Application.Port.Resolve.Error
-import Application.Port.Resolve.Value (resolveDateRange, resolveReason)
+import Application.Port.Resolve.Value (resolveDateRange, resolveReason, resolveRegistrationNumber)
 import Domain.Asset (EstimateInput (..))
 import Domain.Closing (Ack (..))
 import Domain.LegalRule (ConsumptionTaxStatus, TaxpayerType, mkRuleSetVersion)
-import Domain.Master.Counterparty (mkInvoiceRegistrationNumber)
 import Domain.Period.FiscalYear (FiscalYearId (..))
 import Domain.Shared.Money (functionalMoney)
 import Domain.Taxpayer (Filing, InvoiceRegistration (..), PeriodProfile (..), mkTaxPeriodId)
@@ -98,4 +97,4 @@ resolveProfile request =
         named make raw = resolved (maybe (Left [MalformedReference raw]) Right (make raw))
         registration (raw, on) =
             (`Registered` on)
-                <$> resolved (maybe (Left [InvalidRegistrationNumber raw]) Right (mkInvoiceRegistrationNumber raw))
+                <$> resolveRegistrationNumber raw

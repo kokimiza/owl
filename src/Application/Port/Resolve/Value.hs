@@ -4,6 +4,7 @@ module Application.Port.Resolve.Value
     , resolveSubaccount
     , resolveSubaccountCode
     , resolveReason
+    , resolveRegistrationNumber
     , resolveAnswers
     , resolveAmount
     , resolveCurrency
@@ -47,6 +48,7 @@ import Domain.Management
     , findDepartmentsKnownAs
     )
 import Domain.Management.Tags (DepartmentId)
+import Domain.Master.Counterparty (InvoiceRegistrationNumber, mkInvoiceRegistrationNumber)
 import Domain.Shared.DateRange (DateRange, mkDateRange)
 import Domain.Shared.Id (HasPrefix (..), Kind (..))
 import Domain.Shared.Money (Currency (..), Positive, functionalMoney, mkPositive, parseCurrency)
@@ -116,3 +118,9 @@ resolveDepartment state raw = case findDepartmentsKnownAs raw state of
         | otherwise -> Left [UnknownDepartment (T.strip raw)]
     [one] -> Right (departmentId one)
     many -> Left [AmbiguousDepartment (T.strip raw) (map (departmentCode . departmentContent) many)]
+
+
+-- | 適格請求書発行事業者の登録番号（MS7）。
+resolveRegistrationNumber :: Text -> Resolving InvoiceRegistrationNumber
+resolveRegistrationNumber raw =
+    resolved (maybe (Left [InvalidRegistrationNumber raw]) Right (mkInvoiceRegistrationNumber raw))
