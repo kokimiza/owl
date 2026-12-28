@@ -7,6 +7,7 @@ module Infrastructure.Lineage.Trouble
     , noticesOf
     , warningsOf
     , noticed
+    , settledOf
     , Trouble (..)
     , lackedKeys
     , lackedToOpen
@@ -43,12 +44,12 @@ data Notice
       BehindControl
     | -- | 控えがないか読めないので、巻き戻しを確かめられない
       ControlUnconfirmed
-    | -- | 証言に使う鍵がなく、証言を飛ばした
+    | -- | 証言に使える鍵か、この端末の登録がなく、証言を飛ばした
       AttestationSkipped
-    | -- | 記録は保存できたが、証言か控えに失敗した。巻き戻しに気付けなくなる
+    | -- | 証言か、その控えを書けなかった。次に書いたときにもう一度試す
       AttestationFailed
-    | -- | 記録は保存できたが、鍵の封筒を置けなかった
-      DeliveryFailed
+    | -- | 記録の鍵の封筒を置けなかった。相手は新しい記録を読めない。次に開いたときに作る
+      EnvelopesUndelivered
     deriving stock (Eq, Show)
 
 
@@ -64,9 +65,18 @@ warningsOf :: OpenLineage -> [Warning]
 warningsOf lineage = [w | StorageNotice w <- noticesOf lineage]
 
 
--- | 注意を足す。包み直しても、前の注意を消さない。
+-- | 注意を足す。前の注意は消さず、同じ注意は重ねない。
 noticed :: [Notice] -> OpenLineage -> OpenLineage
-noticed more (OpenLineage r warned) = OpenLineage r (warned <> more)
+noticed more (OpenLineage r warned) = OpenLineage r (foldl' adding warned more)
+    where
+        adding there one
+            | one `elem` there = there
+            | otherwise = there <> [one]
+
+
+-- | 済んだ注意を外す。
+settledOf :: [Notice] -> OpenLineage -> OpenLineage
+settledOf done (OpenLineage r warned) = OpenLineage r (filter (`notElem` done) warned)
 
 
 data Trouble

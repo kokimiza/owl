@@ -7,10 +7,10 @@ module Infrastructure.Lineage.RecordingSpec (spec) where
 import Control.Monad (foldM, when)
 import Data.Foldable (for_, toList, traverse_)
 import Data.List (isInfixOf)
-import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (isNothing, mapMaybe)
 import Eyrie hiding (Judged, Refusal, Standpoint (..), Trouble)
-import System.Directory (listDirectory, removeDirectoryRecursive, removeFile)
+import System.Directory (listDirectory, removeFile)
 import System.FilePath ((</>))
 import System.Mem (performMajorGC)
 import System.Mem.Weak (deRefWeak, mkWeakPtr)
@@ -21,8 +21,7 @@ import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
-import Application.Command.Env (CommandEnv (..), Committed (..))
-import Application.Command.Transaction.RecordTransaction (recordTransaction)
+import Application.Command.Env (CommandEnv (..))
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Actor.Registry (ActorEvent (..), NewCredential (..))
 import Domain.Authority.Key (VerifyingKey (..))
@@ -36,20 +35,19 @@ import Domain.Shared.Actor (Actor (User))
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore
 import Infrastructure.Crypto.Recovery (newRecoveryCode)
-import Infrastructure.Lineage.Chronicle (transcript)
 import Infrastructure.Lineage.Envelope
 import Infrastructure.Lineage.KeyRing
 import Infrastructure.Lineage.Recording
 import Infrastructure.Lineage.RecoveryKey
 import Infrastructure.Lineage.Signing (passkeySigner)
 import Infrastructure.Membership (ensurePeerKeys)
-import Support.AppFixtures
+import Support.AppFixtures (envOn)
 import Support.Fixtures
 import Support.Lineage
 import Support.PasskeyFixture
 import Support.Personnel (alice, bob)
 import Support.Store (memoryKeyStore)
-import Support.TempDir (copyDirectory, withTempDir)
+import Support.TempDir (withTempDir)
 
 import Domain.Actor.Registry qualified as Person
 
@@ -67,60 +65,6 @@ envelopesIn made = do
 
 spec :: Spec
 spec = describe "Infrastructure.Lineage.Recording" do
-    it "FR-EYR-036 記録すると証言の控えが新しくなる" $ making \made -> do
-        copyBefore <- witnessCopy (desk made) >>= expectRight "控え" >>= expectJust "控えがある"
-        _ <- purchasing made 1
-        copyAfter <- witnessCopy (desk made) >>= expectRight "控え" >>= expectJust "控えがある"
-        copyAfter `shouldNotBe` copyBefore
-
-    it "FR-EYR-036 フォルダを巻き戻すと開くときに注意が付く" $ making \made -> do
-        let
-            previous = folder made <> "-previous"
-        copyDirectory (folder made) previous
-        _ <- purchasing made 1
-        removeDirectoryRecursive (folder made)
-        copyDirectory previous (folder made)
-        again <- openLineage (organization made) (desk made) (localStore (folder made)) >>= expectRight "開く"
-        noticesOf again `shouldContain` [BehindControl]
-
-    it "FR-EYR-036 控えが読めないと開くときに確かめられない注意が付く" $ making \made -> do
-        let
-            keys = deskStore (desk made)
-            blind =
-                (desk made) {
-                    deskStore =
-                        keys {
-                            fetchSecret = \name ->
-                                if "witness" `isInfixOf` name
-                                    then pure (Right Nothing)
-                                    else fetchSecret keys name
-                            }
-                    }
-        again <- openLineage (organization made) blind (localStore (folder made)) >>= expectRight "開く"
-        noticesOf again `shouldContain` [ControlUnconfirmed]
-
-    it "FR-EYR-036 控えを書けなくても記録は成功し、注意が付く" $ making \made -> do
-        let
-            keys = deskStore (desk made)
-            failing =
-                (desk made) {
-                    deskStore =
-                        keys {
-                            storeSecret = \name bytes ->
-                                if "witness" `isInfixOf` name
-                                    then pure (Left KeyStoreUnavailable)
-                                    else storeSecret keys name bytes
-                            }
-                    }
-        committed <- expectCommitted (recordTransaction (envOn 2) (created made) purchase)
-        events <- expectJust "イベント" (nonEmpty (toList (committedEvents committed)))
-        recorded <-
-            recordIn failing (localStore (folder made)) (held made) (saying events) >>= expectRight "記録"
-        noticesOf recorded `shouldContain` [AttestationFailed]
-        again <- openLineage (organization made) (desk made) (localStore (folder made)) >>= expectRight "開く"
-        reading <- readBook (desk made) again >>= expectRight "読む"
-        length (transcript reading) `shouldBe` 2
-
     it "UC-001 INV-016 作った帳簿は、開き直しても同じ状態になる" $ making \made -> do
         first' <- stateIn (held made)
         again <- openLineage (organization made) (desk made) (localStore (folder made)) >>= expectRight "開く"

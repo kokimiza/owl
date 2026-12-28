@@ -9,7 +9,6 @@ module Infrastructure.Lineage.Exchange
     , receiving
     , settling
     , settlingWithin
-    , attestNow
     )
 where
 
@@ -25,10 +24,12 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Domain.Membership (PeerId)
+import Infrastructure.Lineage.Attesting
 import Infrastructure.Lineage.Envelope
 import Infrastructure.Lineage.KeyRing
 import Infrastructure.Lineage.Recording
 import Infrastructure.Lineage.RecoveryKey
+import Infrastructure.Lineage.Trouble (settledOf)
 
 
 {- | 伝文の上限（11-owl-interplay.md 11.10）。
@@ -104,11 +105,7 @@ settlingWithin allowance desk at lineage@(OpenLineage r _) = runExceptT do
     deliver desk at lineage
     me <- registered r (deskPeer desk)
     shed' <- withExceptT NotShed (ExceptT (shed r me allowance))
-    settled <- liftIO (tidied (noticed (noticesOf lineage) (openedBook shed')))
-    -- 並行した失効と鍵の更新で、証言に使う鍵が残っていないことがある。そのときは証言だけを飛ばし、
-    -- やり取り自体は終える。次の記録で新しい鍵が渡れば、証言も再開する
-    liftIO (attestNow desk settled) >>= \case
-        Right () -> pure settled
-        Left (NotAttested NoKeyToShare) -> pure (noticed [AttestationSkipped] settled)
-        Left (NotAttested NotEnrolled) -> pure (noticed [AttestationSkipped] settled)
-        Left _ -> pure (noticed [AttestationFailed] settled)
+    liftIO
+        ( tidied (settledOf [EnvelopesUndelivered] (noticed (noticesOf lineage) (openedBook shed')))
+            >>= attested desk
+        )

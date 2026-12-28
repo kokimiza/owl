@@ -2,6 +2,7 @@
 module Support.Lineage
     ( Made (..)
     , making
+    , makingAt
     , stateIn
     , saying
     , purchasing
@@ -56,7 +57,12 @@ data Made = Made {
 
 -- | 実際の画面と同じように、端末の鍵を作り、ユースケースの答えを記録する。
 making :: (Made -> IO a) -> IO a
-making act = withTempDir \parent -> do
+making = makingAt id
+
+
+-- | 鍵の置き場などを変えた机で作る。
+makingAt :: (Desk -> Desk) -> (Made -> IO a) -> IO a
+makingAt changing act = withTempDir \parent -> do
     let
         place = parent </> "record"
         env = envOn 1
@@ -78,7 +84,7 @@ making act = withTempDir \parent -> do
                 createRequest
             )
     let
-        here = Desk book dummyPeer keys
+        here = changing (Desk book dummyPeer keys)
     fmap bookId (bookIdentity (committedState founding)) `shouldBe` Just book
     org <- expectJust "組織" (membershipOrganization (bookMembership (committedState founding)))
     founded <-
