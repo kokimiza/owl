@@ -129,6 +129,7 @@ module Eyrie
     , readEntry
     , foldCommits
     , foldWithValues
+    , precedes
     , Range (..)
     , wholeRange
     , Judged (..)

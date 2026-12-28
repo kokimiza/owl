@@ -1,6 +1,7 @@
 -- | 本文を読み直す（設計書 6.5）。
 module RangeSpec (spec) where
 
+import Data.Foldable (for_)
 import Data.List.NonEmpty (NonEmpty (..))
 import Test.Hspec
 
@@ -68,6 +69,17 @@ spec = describe "本文を読み直す" do
         byDeputy <-
             telling r (wholeRange r) {picking = \f -> fmap author (signedBy (lineage f)) == Just (theDeputy r)}
         deposited byDeputy `shouldBe` Set.fromList [2]
+
+    it "その先端から知っているコミットだけを、祖先とみなす" do
+        r <- forked
+        whole <- telling r (wholeRange r)
+        let
+            everything = map (identity . judgedFootprint) whole
+        for_ everything \top -> do
+            below <- telling r (wholeRange r) {upTo = Set.singleton (CommitRef top)}
+            filter (precedes r (CommitRef top)) everything `shouldBe` map (identity . judgedFootprint) below
+        other <- fst <$> onDisk emptyDisk founded
+        filter (precedes r (CommitRef (rootOf r))) [rootOf other] `shouldBe` []
 
     it "この記録にないコミットまでは、読めない" do
         r <- forked

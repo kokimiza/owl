@@ -4,6 +4,7 @@ module Eyrie.Range
     , foldWithValues
     , Range (..)
     , wholeRange
+    , precedes
     , Judged (..)
     )
 where
@@ -49,6 +50,17 @@ wholeRange r =
         (const True)
     where
         h = Judge.history (calculated r)
+
+
+{- | そのコミットと祖先に、含まれるか。先端を決めて部分適用すれば、祖先をたどるのは一度で済む。
+
+先端が分かれている間に一つの先端の上へ書くとき、書いた者が知っていたことを、受け取った側と同じに見るのに使う。
+-}
+precedes :: Record s permission event state violation -> CommitRef s -> CommitId -> Bool
+precedes r (CommitRef top) = \i -> maybe False (`IntSet.member` below) (numberOf h i)
+    where
+        h = Judge.history (calculated r)
+        below = maybe IntSet.empty (ancestors h . pure) (numberOf h top)
 
 
 -- | 中身は、統合にはない。
