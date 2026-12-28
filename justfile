@@ -32,6 +32,7 @@ lint:
     {{python}} ci/acceptance.py
     {{python}} ci/style.py
     {{python}} ci/tracker.py
+    {{python}} ci/search_index.py
     fourmolu --mode check src test app bench packages
 
 # 実行時間と割り当て量の計測（CLAUDE.md 8 の REFACTOR）。各ベンチは 30 秒で打ち切る。

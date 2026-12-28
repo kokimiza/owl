@@ -178,6 +178,7 @@ OWL は実行時に外部ツールを使わない。バックアップと復元�
 - GHC が警告しない書き方（`ci/style.py`）：古い書き方（`mapM_`・`forM_`・`sequence_`・`return`・`foldl`・`import qualified M`）、部分関数（`head`・`tail`・`init`・`last`・`!!`・`fromJust`・`undefined`）、`nub`、戦略を書かない `deriving`、業務判断の層（Domain・Application・Query）の `error`。あわせて、作業計画の用語（Phase の番号・課題 ID）をソース・テスト名・ファイル名に書いていないか。作業計画の番号は計画の都合で変わるので、ソースは要件 ID と設計書の節で参照する。
 - 層の依存の向き（`test/LayerSpec.hs`）：Domain は外側の層と IO を、Application・Query は Interface・Infrastructure と IO を import しない。書き込み側（`Application.Command`）は読み取りモデル（`Query`）を import しない。Interface が使う Infrastructure は `Infrastructure.OpenBook` だけ。Infrastructure は Interface を import しない。
 - 課題管理表（`ci/tracker.py`）：「全体の状況」の課題数と状態、各 Phase の見出しの状態が、その Phase の行と一致する。
+- 索引の記述（`ci/search_index.py`）：法定検索は索引を持たない（9.13.2）ので、文書の「索引」は探索検索（shittaka）のものか、理由を挙げた別の意味のものだけにする。
 - テストの部分パターン：テストも `-Werror` の対象で、`let Just x = …` は書けない。検証の対象は `Support.Fixtures` の `expectJust`・`expectRight`・`lastOf` で取り出し、得られなければ何が得られなかったかを示してテストを落とす。固定のテストデータの組み立てで必ず得られる値だけ `assured`（呼んだ場所を示して止める）を使う。
 
 ## 13.17. テスト実行の速さ

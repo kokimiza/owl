@@ -22,7 +22,7 @@
 
 - Haskell：GHC 9.14.1 / cabal 3.18.2.0 / HLS 2.15.0.0（ghcup）。`cabal.project` の `with-compiler` と `index-state`、`cabal.project.freeze` で固定している。勝手に変えない。
 - `default-language: GHC2024`、`OverloadedStrings`、`-Wall` ほか警告ゼロを保つ。`cabal.project` で owl に `-Werror` を付けており、警告はビルドの失敗になる（src・test・bench・app のすべて。OS ごとの分岐の中の警告は、その OS の CI で捕まえる）。GHC は警告のフラグが変わっても、変わっていないモジュールを作り直さず、その警告も出さない。警告のフラグを変えたときや「警告ゼロ」を確かめるときは、`dist-newstyle` の owl の成果物を消して全体を作り直す（CI は毎回まっさらな状態から作る。Linux の分岐は `just e2e-image` のコンテナのビルドでも手元で確かめられる）。
-- `just lint` は、GHC が警告しない書き方（古い書き方・部分関数・`nub`・戦略のない `deriving`・業務判断の層の `error`・作業計画の用語）を `ci/style.py` で、課題管理表の集計と行の一致を `ci/tracker.py` で確かめる。課題管理表の「全体の状況」は行から数え直して直す。
+- `just lint` は、GHC が警告しない書き方（古い書き方・部分関数・`nub`・戦略のない `deriving`・業務判断の層の `error`・作業計画の用語）を `ci/style.py` で、課題管理表の集計と行の一致を `ci/tracker.py` で、文書の「索引」が探索検索のものか理由を挙げたものだけかを `ci/search_index.py` で確かめる。課題管理表の「全体の状況」は行から数え直して直す。
 - テストは `cabal test`。テストの main（`test/Main.hs`）で標準出力を UTF-8 に固定している（Windows コンソールで日本語のテスト名が落ちるため）。
 - Rust：`crates/` に Cargo workspace を置く（Peer の通信路 `crates/hushway`、探索・類似検索 `crates/shittaka`。どちらも非公開の内部クレートで `publish = false`）。Rust 1.100.1（`rust-toolchain.toml`）・edition 2024・`Cargo.lock` で固定し、勝手に変えない。lint は `crates/Cargo.toml` の `[workspace.lints]`（`unsafe_code` は forbid、clippy の all・pedantic・nursery・cargo を deny）。`cargo fmt --check` と `cargo clippy --all-targets -- -D warnings` を通す。テストは cargo-nextest で実行する（`crates/` で `cargo nextest run --locked`）。nextest は doctest を実行しないので、doctest を書いたら `cargo test --doc` も通す。hushway 単体は Haskell の Phase 3〜6 と並行して進め、IPC と `owl serve` の結合は Phase 7 で行う。
 - quiche は **0.29.3 以上が必須**（CVE-2026-11941・12707・12523。0.29.2 以下は不可）。下限を Cargo.toml と CI で検査し、CI で `cargo audit` を実行して、既知の脆弱性があればリリースを止める。例外にするなら責任者・理由・期限・代替策を記録する。
