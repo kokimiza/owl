@@ -102,7 +102,7 @@ presentPreservationDetail lang state row =
                 P.ConditionUnanswered -> ProbUnanswered
                 P.BaseSalesUnknown -> ProbBaseSales
                 P.BaseSalesExceed actual limit -> ProbSalesExceed (yen actual) (yen limit)
-                P.NoSearchCapability -> ProbNoSearch
+                P.SearchItemsUnconfirmed _ -> ProbNoSearch
                 P.NotEvaluatedByOwl -> ProbNotByOwl
                 P.DocumentClassUnknown -> ProbDocumentClass
                 P.ScanInfoMissing -> ProbScanMissing

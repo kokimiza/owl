@@ -72,6 +72,7 @@ evaluateCompliance context at freshness e state = do
                     , ciFreshness = freshness
                     , ciScan = factScan facts
                     , ciDocumentKind = factDocumentKind facts
+                    , ciUnsearchable = factUnsearchable facts
                     }
     pure (Evaluation result refs (profileRules <$> taxProfile) findings locations)
 

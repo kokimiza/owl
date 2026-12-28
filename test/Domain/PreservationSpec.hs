@@ -21,7 +21,7 @@ import Test.QuickCheck
 
 import Data.Map.Strict qualified as Map
 
-import Domain.Evidence (AcquisitionMethod (..))
+import Domain.Evidence (AcquisitionMethod (..), SearchItem (..))
 import Domain.LegalRule hiding (applyEvent, decide)
 import Domain.Preservation
 import Domain.Shared.Actor (declaredUser)
@@ -117,6 +117,7 @@ compliant set profile obligation =
         , ciFreshness = 30 * nominalDay
         , ciScan = Nothing
         , ciDocumentKind = Nothing
+        , ciUnsearchable = []
         }
 
 
@@ -133,8 +134,9 @@ prsContext set profile facts =
     PreservationContext {
         evidenceFacts = \e ->
             if e == evidence
-                then Just (EvidenceFacts EmailAttachment txDay Nothing Nothing)
-                else if e == regulation then Just (EvidenceFacts PaperOriginal txDay Nothing Nothing) else Nothing
+                then Just (EvidenceFacts EmailAttachment txDay Nothing Nothing [])
+                else
+                    if e == regulation then Just (EvidenceFacts PaperOriginal txDay Nothing Nothing []) else Nothing
         , profileOf = \p -> if p == profilePeriod profile then Just profile else Nothing
         , profileOn = \d -> if containsDay (profileRange profile) d then Just profile else Nothing
         , ruleSetOf = \v -> if v == ruleSetVersion set then Just set else Nothing
@@ -268,22 +270,14 @@ spec = do
                     Undetermined SearchRequirement (RuleProblem (DraftOnly _)) -> True
                     _ -> False
                 resultOf (Just set) ok {ciTransactionDay = earlier} `shouldBe` NeedsReview
-        it "uses a search function only when the index is built" $ do
+        it "FR-ETX-003 meets the search requirement by the search itself, with no measure recorded for it" $ do
             let
-                withIndex =
-                    PreservationRecord
-                        (mkId 22)
-                        evidence
-                        Nothing
-                        SearchIndexBuilt
-                        now
-                        (declaredUser "owner")
-                        "索引を作成"
-                        Nothing
-                searching = Just (declaredYes set SearchFunction)
-            resultOf (Just set) ok {ciDeclaration = searching} `shouldNotBe` Compliant
-            resultOf (Just set) ok {ciDeclaration = searching, ciRecords = withIndex : ciRecords ok}
-                `shouldBe` Compliant
+                searching = ok {ciDeclaration = Just (declaredYes set SearchFunction)}
+            resultOf (Just set) searching `shouldBe` Compliant
+            -- 検索条件にする項目のどれかに確認済みの値がなければ、その条件では見つけられない
+            resultOf (Just set) searching {ciUnsearchable = [CounterpartySearch]} `shouldBe` NeedsReview
+            findingsOf (Just set) searching {ciUnsearchable = [CounterpartySearch]}
+                `shouldContain` [Undetermined SearchRequirement (SearchItemsUnconfirmed [CounterpartySearch])]
         it "under the grace measure, does not require a tamper-prevention measure" $
             resultOf (Just set) ok {ciDeclaration = Just (declaredYes set GraceMeasure), ciRecords = []}
                 `shouldBe` Compliant

@@ -12,7 +12,7 @@ import Data.Text qualified as T
 import Application.Command.Env (Committed (..), freshId)
 import Application.Command.Evidence.RegisterEvidence (registerEvidence)
 import Application.Port.Resolve.Input (EvidenceFileRequest (..))
-import Domain.Book (BookState, applyEvent)
+import Domain.Book (BookState, applyEvent, bookEvidence)
 import Domain.Event (DomainEvent (..))
 import Domain.Shared.Money (Currency (JPY), Money (..))
 import Query.EvidenceSearch
@@ -43,7 +43,32 @@ spec = beforeAll registeredEvidence $ describe "FR-ETX-003 AC-078 電子取引�
         length found `shouldBe` 16
         searchEvidence everything extracted `shouldBe` found
         searchEvidence everything {party = Just "example"} extracted `shouldBe` []
-    it "leaves out evidence that is not an electronic transaction" \(state, found) -> do
+    it "FR-ETX-004 finds evidence by all three items exactly when none of them is left unconfirmed" \(state, found) ->
+        checkCoverage $
+            forAll (elements found) \e ->
+                forAll confirmedFields \row@(date, price, name) ->
+                    let
+                        confirmed = confirm state (e, row)
+                        missing = E.unsearchableItems <$> E.findEvidence e (bookEvidence confirmed)
+                        found' = case (date, price, name) of
+                            (Just d, Just p, Just n)
+                                | not (T.null n) ->
+                                    e `elem` searchEvidence (Search (Just d) (Just d) (Just p) (Just p) (Just n)) confirmed
+                            _ -> False
+                    in
+                        cover 20 found' "found"
+                            $ cover 20 (not found') "not found"
+                            $ (missing == Just []) === found'
+    it "FR-SCN-001 looks through scanned documents as well" \(state, found) -> do
+        scanned <-
+            expectCommitted
+                ( registerEvidence
+                    (envOn 41)
+                    state
+                    (evidenceRequest '0') {efHash = T.replicate 32 "0b", efMethod = E.ScannedPaper}
+                )
+        searchEvidence everything (committedState scanned) `shouldMatchList` freshId 1 (envOn 41) : found
+    it "leaves out evidence that the law does not ask to search" \(state, found) -> do
         paper <-
             expectCommitted
                 ( registerEvidence

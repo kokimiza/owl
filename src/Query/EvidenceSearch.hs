@@ -4,6 +4,7 @@ module Query.EvidenceSearch
     , EvidenceSearchView (..)
     , projectEvidence
     , projectAll
+    , profileOf
     , searchEvidence
     , searchBasis
     )
@@ -45,7 +46,7 @@ data EvidenceSearchView = EvidenceSearchView {
 
 projectEvidence :: BookState -> E.Evidence -> Maybe EvidenceSearchView
 projectEvidence state e
-    | profile == P.ElectronicTransactionPreservation =
+    | P.requiresSearch profile =
         Just
             ( EvidenceSearchView
                 e
@@ -55,22 +56,27 @@ projectEvidence state e
             )
     | otherwise = Nothing
     where
-        profile =
-            maybe
-                (P.classify (E.acquisitionMethod (E.artifactAcquisition (E.originalArtifact e))))
-                P.classifiedProfile
-                (P.findClassification (E.evidenceId e) (bookPreservation state))
+        profile = profileOf state e
         confirmed :: (E.DocumentFields -> Maybe a) -> Maybe a
         confirmed field = case E.readField field e of
             E.ConfirmedValue value -> Just value
             _ -> Nothing
 
 
+-- | 保存区分。分類の記録がなければ、取得の方法から求める。
+profileOf :: BookState -> E.Evidence -> P.PreservationProfile
+profileOf state e =
+    maybe
+        (P.classify (E.acquisitionMethod (E.artifactAcquisition (E.originalArtifact e))))
+        P.classifiedProfile
+        (P.findClassification (E.evidenceId e) (bookPreservation state))
+
+
 projectAll :: BookState -> [EvidenceSearchView]
 projectAll state = mapMaybe (projectEvidence state) (E.findAllEvidence (bookEvidence state))
 
 
-{- | 条件に合う電子取引データ。帳簿の状態のすべてを調べる（証憑 1 万件で 0.004 秒以内。設計書 12.4）。索引を持たないので、
+{- | 条件に合う、検索が要る保存区分の証憑（電子取引データとスキャナ保存）。帳簿の状態のすべてを調べる（証憑 1 万件で 0.004 秒以内。設計書 12.4）。索引を持たないので、
 古い索引で漏らすことがない。
 -}
 searchEvidence :: Search -> BookState -> [E.EvidenceId]

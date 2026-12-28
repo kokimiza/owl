@@ -11,7 +11,7 @@ import Data.Time.Calendar (Day)
 import Data.Time.Clock (NominalDiffTime, UTCTime)
 import GHC.Generics (Generic)
 
-import Domain.Evidence (DocumentKind (..), ScanInfo (..))
+import Domain.Evidence (DocumentKind (..), ScanInfo (..), SearchItem)
 import Domain.LegalRule (LegalRuleRef, RuleSetVersion)
 import Domain.Preservation.Classification (PreservationProfile (..))
 import Domain.Preservation.Compliance.Finding
@@ -42,6 +42,8 @@ data ComplianceInput = ComplianceInput {
     -- ^ スキャンした原本の読み取りの事実（スキャナ保存の評価に使う）
     , ciDocumentKind :: Maybe DocumentKind
     -- ^ 書類の業務上の種類（重要書類・一般書類の判定に使う）
+    , ciUnsearchable :: [SearchItem]
+    -- ^ 確認済みの値がなく、検索で見つけられない項目
     }
 
 

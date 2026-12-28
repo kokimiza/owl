@@ -52,7 +52,6 @@ data MeasureKind
     | StorageRetentionConfigured
     | AccessTested
     | BackupVerified
-    | SearchIndexBuilt
     | CorrectionRecorded
     | DeletionPrevented
     | ExportedForInspection

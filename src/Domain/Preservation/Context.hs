@@ -10,7 +10,7 @@ where
 
 import Data.Time.Calendar (Day)
 
-import Domain.Evidence (AcquisitionMethod, DocumentKind, ScanInfo)
+import Domain.Evidence (AcquisitionMethod, DocumentKind, ScanInfo, SearchItem)
 import Domain.LegalRule (RuleSet, RuleSetVersion)
 import Domain.Preservation.Compliance
 import Domain.Preservation.Error
@@ -29,6 +29,8 @@ data EvidenceFacts = EvidenceFacts {
     -- ^ スキャンした原本の読み取りの事実（スキャナ保存の評価に使う）
     , factDocumentKind :: Maybe DocumentKind
     -- ^ 書類の業務上の種類（重要書類・一般書類の判定に使う）
+    , factUnsearchable :: [SearchItem]
+    -- ^ 確認済みの値がなく、検索で見つけられない項目
     }
 
 

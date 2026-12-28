@@ -12,10 +12,9 @@ import Test.Hspec
 
 import Data.Map.Strict qualified as Map
 
-import Domain.Evidence (DocumentKind (..), ScanColor (..), ScanInfo (..))
+import Domain.Evidence (DocumentKind (..), ScanColor (..), ScanInfo (..), SearchItem (..))
 import Domain.LegalRule hiding (applyEvent, decide)
 import Domain.Preservation
-import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id)
 import Domain.Storage (Availability (..))
 import Domain.Taxpayer (PeriodProfile (..))
@@ -43,19 +42,6 @@ declaredYes set =
         (Map.fromList [(c, True) | r <- ruleSetRules set, c <- preconditions r])
 
 
-indexRecord :: PreservationRecord
-indexRecord =
-    PreservationRecord
-        (mkId 22)
-        evidence
-        Nothing
-        SearchIndexBuilt
-        now
-        (declaredUser "owner")
-        "索引を作成"
-        Nothing
-
-
 goodScan :: ScanInfo
 goodScan =
     ScanInfo {
@@ -72,7 +58,7 @@ scannerInput set profile obligation =
     ComplianceInput {
         ciClassification = Just ScannerPreservation
         , ciObligations = [obligation]
-        , ciRecords = [indexRecord]
+        , ciRecords = []
         , ciTaxProfile = Just profile
         , ciDeclaration = Just (declaredYes set)
         , ciLocations = [LocationFact (mkId 3) Verified now (Just now)]
@@ -81,6 +67,7 @@ scannerInput set profile obligation =
         , ciFreshness = 30 * nominalDay
         , ciScan = Just goodScan
         , ciDocumentKind = Just Invoice
+        , ciUnsearchable = []
         }
 
 
@@ -188,8 +175,10 @@ spec = do
             important <- bundledRule "scanner.preservation.important" 1
             resultOf (Just set) ok {ciTransactionDay = dayBefore (firstDay important)}
                 `shouldBe` NeedsReview
-        it "is not compliant without a search index or with a missing original" $ do
-            resultOf (Just set) ok {ciRecords = []} `shouldNotBe` Compliant
+        it "is not compliant when it cannot be found by an item or its original is missing" $ do
+            findingsOf (Just set) ok {ciUnsearchable = [AmountSearch]}
+                `shouldContain` [Undetermined SearchRequirement (SearchItemsUnconfirmed [AmountSearch])]
+            resultOf (Just set) ok {ciUnsearchable = [AmountSearch]} `shouldBe` NeedsReview
             resultOf (Just set) ok {ciLocations = [LocationFact (mkId 3) Missing now Nothing]}
                 `shouldBe` NonCompliant
             resultOf

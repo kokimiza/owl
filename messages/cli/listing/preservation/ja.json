@@ -135,7 +135,7 @@
     "text": "基準期間の売上高が分からない"
   },
   "cellProbNoSearch": {
-    "text": "検索機能がない"
+    "text": "検索に使う取引年月日・金額・取引先に、確認していない項目がある"
   },
   "cellProbNotByOwl": {
     "text": "OWL は評価しない"

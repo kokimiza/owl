@@ -814,6 +814,9 @@ instance Stored Evidence.AcquisitionMethod
 instance Stored Evidence.ScanColor
 
 
+instance Stored Evidence.SearchItem
+
+
 instance Stored Evidence.ScanInfo
 
 

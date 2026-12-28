@@ -163,7 +163,7 @@ assessedContext :: RuleSet -> PreservationContext
 assessedContext set =
     PreservationContext {
         evidenceFacts =
-            const (Just (EvidenceFacts EmailAttachment (fromGregorian 2027 1 10) Nothing Nothing))
+            const (Just (EvidenceFacts EmailAttachment (fromGregorian 2027 1 10) Nothing Nothing []))
         , profileOf = const benchProfile
         , profileOn = const benchProfile
         , ruleSetOf = const (Just set)

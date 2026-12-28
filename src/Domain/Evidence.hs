@@ -55,6 +55,8 @@ module Domain.Evidence
     , readField
     , isUnconfirmed
     , awaitsConfirmation
+    , SearchItem (..)
+    , unsearchableItems
     , LinkStatus (..)
     , EvidenceLink
     , linkId

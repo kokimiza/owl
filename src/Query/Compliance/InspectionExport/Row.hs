@@ -29,9 +29,10 @@ import Domain.Evidence
     , isUnconfirmed
     , readField
     )
+import Domain.Preservation (PreservationProfile (ElectronicTransactionPreservation))
 import Domain.Shared.DateRange (DateRange, containsDay)
 import Domain.Shared.Id (Id (..))
-import Query.EvidenceSearch (EvidenceSearchView (..), projectAll)
+import Query.EvidenceSearch (EvidenceSearchView (..), profileOf, projectAll)
 
 import Domain.Storage qualified as S
 
@@ -40,7 +41,11 @@ inspectionRows :: DateRange -> BookState -> [EvidenceSearchView]
 inspectionRows period state =
     sortOn
         (\row -> (transactionDay row, counterparty row, evidenceId (original row)))
-        (filter (all (containsDay period) . transactionDay) (projectAll state))
+        (filter inPeriod (projectAll state))
+    where
+        inPeriod row =
+            profileOf state (original row) == ElectronicTransactionPreservation
+                && all (containsDay period) (transactionDay row)
 
 
 data InspectionRow = InspectionRow EvidenceSearchView [S.StorageId] Text S.VerificationResult

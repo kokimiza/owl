@@ -47,10 +47,7 @@ tamperFinding records
 searchFindingsOf :: Maybe RuleSet -> ComplianceInput -> ([LegalRuleRef], [Finding], Bool)
 searchFindingsOf set input = case declaredArrangement <$> ciDeclaration input of
     Nothing -> ([], [Undetermined SearchRequirement NoDeclaration], False)
-    Just SearchFunction
-        | hasSearchIndex input ->
-            ([], [Satisfied SearchRequirement], False)
-        | otherwise -> ([], [Unsatisfied SearchRequirement NoSearchCapability], False)
+    Just SearchFunction -> ([], [searchFinding input], False)
     Just SalesThresholdExemption -> case selectFor Nothing set input salesLimitRule of
         Left problem -> ([], [Undetermined SearchRequirement problem], False)
         Right rule -> ([ruleRef rule], salesFinding rule : conditionsOf (const False) input rule, False)

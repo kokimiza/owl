@@ -39,6 +39,7 @@ preservationContext state =
                     (utctDay (Evidence.acquiredAt acquisition))
                     (Evidence.acquisitionScan acquisition)
                     (Just (Evidence.evidenceKind evidence))
+                    (Evidence.unsearchableItems evidence)
                 )
         , Preservation.profileOf = \p -> taxpayer >>= Taxpayer.findProfile p
         , Preservation.profileOn = \d -> taxpayer >>= Taxpayer.findProfileOn d

@@ -15,6 +15,7 @@ import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
 import GHC.Generics (Generic)
 
+import Domain.Evidence (SearchItem)
 import Domain.LegalRule (Condition (..), RuleGap, RuleId)
 import Domain.Preservation.Classification (PreservationProfile (..))
 import Domain.Preservation.Retention (RetentionGap)
@@ -72,7 +73,8 @@ data Problem
     | ConditionUnanswered
     | BaseSalesUnknown
     | BaseSalesExceed Money Money
-    | NoSearchCapability
+    | -- | 確認済みの値がなく、その条件の検索で見つけられない項目
+      SearchItemsUnconfirmed [SearchItem]
     | NotEvaluatedByOwl
     | -- | 重要書類か一般書類かを決められない
       DocumentClassUnknown

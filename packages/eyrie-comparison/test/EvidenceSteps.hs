@@ -264,7 +264,7 @@ evidenceCommands name state =
             e <- evidence
             kind <-
                 elements
-                    [ Preservation.SearchIndexBuilt
+                    [ Preservation.BackupVerified
                     , Preservation.TamperPrevention Preservation.TimestampReceived
                     , Preservation.ExportedForInspection
                     ]

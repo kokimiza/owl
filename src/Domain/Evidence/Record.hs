@@ -21,10 +21,13 @@ module Domain.Evidence.Record
     , readField
     , isUnconfirmed
     , awaitsConfirmation
+    , SearchItem (..)
+    , unsearchableItems
     , evidenceStatus
     )
 where
 
+import Control.Monad (mfilter)
 import Data.Data (Data)
 import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
@@ -38,6 +41,7 @@ import Domain.Shared.Actor (Actor)
 import Domain.Shared.Digest (ContentHash)
 import Domain.Shared.Id
 import Domain.Shared.Reason
+import Domain.Shared.Text (isBlank)
 
 
 type EvidenceId = Id 'KEvidence
@@ -170,6 +174,27 @@ isUnconfirmed = \case
     UnconfirmedValue _ -> True
     ConfirmedValue _ -> False
     NotRecorded -> False
+
+
+-- | 電子取引データの検索で条件にする記載事項（FR-ETX-003）。
+data SearchItem = TransactionDateSearch | AmountSearch | CounterpartySearch
+    deriving stock (Bounded, Data, Enum, Eq, Generic, Show)
+
+
+{- | 確認済みの値がなく、条件にしても見つけられない項目。検索は確認済みの値だけを見るので、
+抽出しただけの値や、空のまま確認した項目は見つけられない。
+-}
+unsearchableItems :: Evidence -> [SearchItem]
+unsearchableItems e =
+    [TransactionDateSearch | not (isConfirmed (readField dfTransactionDate e))]
+        <> [AmountSearch | not (isConfirmed (readField dfAmount e))]
+        <> [ CounterpartySearch | not (isConfirmed (readField (mfilter (not . isBlank) . dfCounterpartyName) e))
+           ]
+    where
+        isConfirmed = \case
+            ConfirmedValue _ -> True
+            UnconfirmedValue _ -> False
+            NotRecorded -> False
 
 
 {- | 集計と検索に使う記載事項（取引年月日・金額・取引先）に、利用者が確認していない抽出値が残っているか。

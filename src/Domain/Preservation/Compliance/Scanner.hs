@@ -71,7 +71,7 @@ scanner set input =
             <> classFindings
             <> [resolutionFinding]
             <> [gradationFinding]
-            <> [searchFinding]
+            <> [searchFinding input]
     )
     where
         documentClass = ciDocumentKind input >>= scannerDocumentClass
@@ -112,9 +112,6 @@ scanner set input =
                     Nothing -> ([ruleRef rule], Undetermined requirement ScanInfoMissing)
                     Just scan -> ([ruleRef rule], check required scan)
                 _ -> ([ruleRef rule], Undetermined requirement (UnexpectedRuleValue i))
-        searchFinding
-            | hasSearchIndex input = Satisfied SearchRequirement
-            | otherwise = Unsatisfied SearchRequirement NoSearchCapability
 
 
 -- | 保存措置の記録で裏付けられる前提。申告がなくても満たす。

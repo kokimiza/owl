@@ -8,7 +8,7 @@ module Domain.Preservation.Compliance.Shared
     , conditionsOf
     , originalFinding
     , tamperMeasures
-    , hasSearchIndex
+    , searchFinding
     )
 where
 
@@ -117,6 +117,10 @@ tamperMeasures :: [PreservationRecord] -> [TamperMeasure]
 tamperMeasures records = [m | r <- records, TamperPrevention m <- [recordMeasure r]]
 
 
--- | 検索用の索引を作った記録があるか。
-hasSearchIndex :: ComplianceInput -> Bool
-hasSearchIndex = any ((== SearchIndexBuilt) . recordMeasure) . ciRecords
+{- | 検索機能による検索要件。検索（"Query.EvidenceSearch"）は帳簿の証憑をすべて調べるので、準備の記録は求めない。
+検索できるのは確認済みの値だけなので、取引年月日・金額・取引先のどれかが未確認なら、満たしたと決めない。
+-}
+searchFinding :: ComplianceInput -> Finding
+searchFinding input = case ciUnsearchable input of
+    [] -> Satisfied SearchRequirement
+    items -> Undetermined SearchRequirement (SearchItemsUnconfirmed items)

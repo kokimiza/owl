@@ -141,7 +141,7 @@
     "text": "base-period sales unknown"
   },
   "cellProbNoSearch": {
-    "text": "no search capability"
+    "text": "the date, amount or counterparty to search by is not confirmed"
   },
   "cellProbNotByOwl": {
     "text": "OWL does not evaluate this"

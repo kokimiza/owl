@@ -627,7 +627,6 @@ MeasureKind.ExportedForInspection
 MeasureKind.IntegrityVerified
 MeasureKind.OriginalCaptured
 MeasureKind.OriginalStored
-MeasureKind.SearchIndexBuilt
 MeasureKind.StorageRetentionConfigured
 MeasureKind.TamperPrevention TamperMeasure
 MeasurementBasis.HistoricalCost
@@ -739,7 +738,6 @@ Problem.GradationTooLow Int, Int
 Problem.NoDeclaration
 Problem.NoObligation
 Problem.NoOriginalLocation
-Problem.NoSearchCapability
 Problem.NoTamperMeasure
 Problem.NotEvaluatedByOwl
 Problem.ObligationStillRunning
@@ -750,6 +748,7 @@ Problem.RetentionProblem [RetentionGap]
 Problem.RuleProblem RuleGap
 Problem.ScanInfoMissing
 Problem.ScanValueUnknown Text
+Problem.SearchItemsUnconfirmed [SearchItem]
 Problem.TaxPeriodUnknown
 Problem.Unclassified
 Problem.UnexpectedRuleValue RuleId
@@ -911,6 +910,9 @@ SearchArrangement.OrganizedPaperOutput
 SearchArrangement.OtherException Text
 SearchArrangement.SalesThresholdExemption
 SearchArrangement.SearchFunction
+SearchItem.AmountSearch
+SearchItem.CounterpartySearch
+SearchItem.TransactionDateSearch
 SessionStart.SessionStart {sessionTerms : SessionTerms, sessionEvidence : PasskeyEvidence}
 SessionTerms.SessionTerms {termsSession : Id 'KSession, termsActor : Id 'KActor, termsBook : Id 'KBook, termsPeer : Id 'KPeer, termsStartedAt : UTCTime, termsExpiresAt : UTCTime, termsEpoch : Epoch}
 Settlement.Settlement {settledLine : LineKey, settledBy : Id 'KJournal, settlementParts : NonEmpty SettlementPart, settlementBasis : AllocationBasis}

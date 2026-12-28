@@ -36,6 +36,9 @@ evidenceFields =
         , "PurchaseOrder"
         , "Receipt"
         ]
+    , shown
+        "Domain.Evidence.Record.SearchItem"
+        ["AmountSearch", "CounterpartySearch", "TransactionDateSearch"]
     , shown "Domain.Ingestion.Profile.AmountColumns" ["InOut", "Signed"]
     , shown "Domain.Ingestion.Profile.AmountFormat" ["AmountFormat"]
     , shown "Domain.Ingestion.Profile.Column" ["Named", "Numbered"]

@@ -2,6 +2,7 @@
 module Domain.Preservation.Classification
     ( PreservationProfile (..)
     , classify
+    , requiresSearch
     , ClassificationBasis (..)
     , Classification (..)
     , deriveClassification
@@ -24,6 +25,17 @@ data PreservationProfile
     | NonStatutoryReference
     | PendingClassification
     deriving stock (Bounded, Data, Enum, Eq, Generic, Show)
+
+
+-- | 法令が、取引年月日・金額・取引先での検索を求める保存区分。検索はこの区分の証憑をすべて調べる。
+requiresSearch :: PreservationProfile -> Bool
+requiresSearch = \case
+    ElectronicTransactionPreservation -> True
+    ScannerPreservation -> True
+    ElectronicBookPreservation -> False
+    TaxDocumentPreservation -> False
+    NonStatutoryReference -> False
+    PendingClassification -> False
 
 
 {- | 取得経路からの判定。拡張子やメディアタイプからは決めない。

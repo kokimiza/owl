@@ -157,7 +157,6 @@ complianceFields =
         , "NoDeclaration"
         , "NoObligation"
         , "NoOriginalLocation"
-        , "NoSearchCapability"
         , "NoTamperMeasure"
         , "ObligationStillRunning"
         , "NotEvaluatedByOwl"
@@ -168,6 +167,7 @@ complianceFields =
         , "RuleProblem"
         , "ScanInfoMissing"
         , "ScanValueUnknown"
+        , "SearchItemsUnconfirmed"
         , "TaxPeriodUnknown"
         , "Unclassified"
         , "UnexpectedRuleValue"
@@ -199,7 +199,6 @@ complianceFields =
         , "IntegrityVerified"
         , "OriginalCaptured"
         , "OriginalStored"
-        , "SearchIndexBuilt"
         , "StorageRetentionConfigured"
         , "TamperPrevention"
         ]
