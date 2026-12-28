@@ -42,7 +42,7 @@ def descriptions(path):
 
 
 def later():
-    """P0 でない要件：見出しに P1〜P3 とあるもの、前文が P0 に触れず P1〜P3 とする節のもの、前文が除くもの。"""
+    """P0 でない要件：見出しに P1〜P3 とあるもの、前文が P0 に触れず P1〜P3 とする節のもの（見出しに P0 とあるものを除く）、前文が除くもの。"""
     ids = set()
     for path in (ROOT / "docs" / "requirements").rglob("*.md"):
         text = read(path)
@@ -50,7 +50,7 @@ def later():
         # 節ごとに優先度を前文で述べるのは、機能要件（08-functional）だけ
         preface = text.split(headings[0], 1)[0] if headings and path.parent.name == "08-functional" else ""
         whole = "P0" not in preface and re.search(r"P[1-3]", preface)
-        ids |= mentioned("\n".join(h for h in headings if whole or re.search(r"P[1-3]", h)))
+        ids |= mentioned("\n".join(h for h in headings if (whole and "P0" not in h) or re.search(r"P[1-3]", h)))
         ids |= mentioned("\n".join(re.findall(r"(FR-[A-Z]+-\d{3})を除き", preface)))
     return ids
 
