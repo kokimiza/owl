@@ -91,7 +91,7 @@ data PasskeyEvidence = PasskeyEvidence {
 
 -- | 招待の公開鍵（Ed25519、32 バイト）。対になる秘密は、招待コードにだけある。
 newtype InvitationKey = InvitationKey ByteString
-    deriving stock (Data, Eq, Generic, Show)
+    deriving stock (Data, Eq, Generic, Ord, Show)
 
 
 mkInvitationKey :: ByteString -> Maybe InvitationKey

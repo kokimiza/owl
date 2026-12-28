@@ -6,6 +6,7 @@
 module Domain.Authority.Recorded
     ( Name (..)
     , nameOf
+    , standingAs
     , Unmatched (..)
     , requiredBy
     , requiredOf

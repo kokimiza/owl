@@ -2,7 +2,7 @@
 
 誰を登録・失効してよいかは "Domain.Authority" が決める。ここでは、イベントの中身を見ないと決まらないことを確かめる。
 -}
-module Domain.Book.Step.Entitlement (checkEntitlement) where
+module Domain.Book.Step.Entitlement (checkEntitlement, checkAuthority) where
 
 import Control.Monad (unless, when)
 import Data.Bifunctor (first)
@@ -42,9 +42,7 @@ checkEntitlement at events directory = do
     exact <- first NotInForce (carriesExactly (basis (backing at)) events (carried (backing at)))
     unless exact (Left CarriesOtherChanges)
     -- 権限の層は、失効した端末の記録を除いて初めて断られた登録を、まだ数えていることがある。残っているときだけ、採用された登録だけで確かめ直す
-    unless
-        (Map.null (lingering (basis (backing at))) || all isWithinAuthority (carried (backing at)))
-        (Left ChangesBeyondAuthority)
+    unless (Map.null (lingering (basis (backing at)))) (checkAuthority at)
     unless (isFounding || all isPersonnel events || uses at Write) (Left (LacksPermission Write))
     for_ (Set.toList (usedIn (usedBy at))) \case
         InvitedAs _ i ->
@@ -60,11 +58,6 @@ checkEntitlement at events directory = do
         isFounding =
             Map.null (enrolled (standingOf at))
                 && or [True | MembershipEvent (OrganizationCreated {}) <- events]
-        isWithinAuthority one = case change one of
-            Revoking p
-                | Map.member p refused -> mayStopLingering refused (standingOf at) (usedBy at) p
-            asked -> mayChange (standingOf at) (usedBy at) asked
-        refused = lingering (basis (backing at))
         holdsAny permission = any (Set.member permission) (active (standingOf at))
         isApproved operation
             | Person.Member `elem` requiredRoles operation = not (Set.null (approversIn (usedBy at)))
@@ -85,6 +78,17 @@ checkEntitlement at events directory = do
                         (holdsAny (PasskeyOf p begunWith))
                         (Left (NotAllowed [BookActorError (RevokedCredential begunWith)]))
         refuse flaw = Left (NotAllowed [BookActorError (SessionInvalid flaw)])
+
+
+-- | 記録に付いている操作が、採用された登録だけで許されるか。
+checkAuthority :: Ord c => Standpoint c -> Either Refusal ()
+checkAuthority at = unless (all isWithinAuthority (carried (backing at))) (Left ChangesBeyondAuthority)
+    where
+        isWithinAuthority one = case change one of
+            Revoking p
+                | Map.member p refused -> mayStopLingering refused (standingOf at) (usedBy at) p
+            asked -> mayChange (standingOf at) (usedBy at) asked
+        refused = lingering (basis (backing at))
 
 
 isPersonnel :: DomainEvent -> Bool

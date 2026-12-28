@@ -3,10 +3,12 @@ module Domain.Authority.Key
     ( VerifyingKey (..)
     , RecordKeyName
     , mkRecordKeyName
+    , recordKeyNameBytes
     )
 where
 
 import Data.ByteString (ByteString)
+import GHC.Generics (Generic)
 
 import Data.ByteString qualified as BS
 
@@ -20,12 +22,16 @@ data VerifyingKey
     | PasskeyVerifier PasskeyPublicKey
     | InvitationVerifier InvitationKey
     | RecoveryVerifier OrganizationRootKey
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Generic, Ord, Show)
 
 
 -- | 記録の鍵の名前。鍵の中身から決まるので、違う鍵が同じ名前になることはない。
 newtype RecordKeyName = RecordKeyName ByteString
-    deriving stock (Eq, Ord, Show)
+    deriving stock (Eq, Generic, Ord, Show)
+
+
+recordKeyNameBytes :: RecordKeyName -> ByteString
+recordKeyNameBytes (RecordKeyName raw) = raw
 
 
 -- | 長さが 16 バイトでなければ作らない。

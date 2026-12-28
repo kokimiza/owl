@@ -131,7 +131,7 @@ data Proof
       SignsWhenUsed
     | -- | 登録されるときにも署名する。鍵を持つ本人の同意を示すだけで、権限には数えない（AU12）
       SignsFromEnrolment
-    deriving stock (Bounded, Enum, Eq, Show)
+    deriving stock (Bounded, Enum, Eq, Generic, Show)
 
 
 proofOf :: Subject -> Proof
@@ -215,14 +215,14 @@ data Change p
     | Withdrawing p (Set Permission)
     | -- | 記録の鍵を渡す
       HandingKey RecordKeyName (Set (Recipient p))
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Generic, Show)
 
 
 -- | 記録の鍵を渡す相手。同じ記録で登録する主体は、まだ名前がないので、付いている操作の何番目かで指す。
 data Recipient p
     = Already p
     | EnrolledAlong Int
-    deriving stock (Eq, Ord, Show)
+    deriving stock (Eq, Generic, Ord, Show)
 
 
 -- | 記録の鍵を渡される主体か。利用者やパスキーは、端末を通して読むので、鍵を持たない。

@@ -15,6 +15,7 @@ where
 
 import Data.Map.Strict (Map)
 import Data.Set (Set)
+import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -48,7 +49,7 @@ data Carried p = Carried {
     change :: Change p
     , verifiedBy :: Maybe VerifyingKey
     }
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Generic, Show)
 
 
 -- | イベントから求めた、付いていなければならない操作。

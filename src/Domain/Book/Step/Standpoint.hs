@@ -13,6 +13,7 @@ module Domain.Book.Step.Standpoint
 where
 
 import Data.Time.Clock (UTCTime)
+import GHC.Generics (Generic)
 
 import Data.Set qualified as Set
 
@@ -41,7 +42,7 @@ data Enrolled c = Enrolled {
     enrolledIn :: c
     , enrolledAt :: Int
     }
-    deriving stock (Eq, Ord, Show)
+    deriving stock (Eq, Generic, Ord, Show)
 
 
 {- | 記録の後ろ盾になる権限。
