@@ -7,18 +7,20 @@ module Eyrie.Interpret
     , Understanding (..)
     , enrolments
     , valuesHeld
+    , plainsIn
     , parentsIn
     )
 where
 
 import Control.Monad.Trans.State.Strict (evalState, state)
 import Data.Foldable (toList)
+import Data.IntMap.Strict (IntMap)
 import Data.IntSet (IntSet)
 import Data.Map.Strict (Map)
-import Data.Maybe (isJust)
 import Data.Set (Set)
 import Data.Text (Text)
 
+import Data.IntMap.Strict qualified as IntMap
 import Data.IntSet qualified as IntSet
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -151,4 +153,11 @@ enrolments app understood =
 
 -- | 中身のある、抹消できる値の番号。
 valuesHeld :: Body Value -> IntSet
-valuesHeld body = IntSet.fromAscList [n | (n, value) <- zip [0 ..] (toList body), isJust (contents value)]
+valuesHeld = IntMap.keysSet . plainsIn
+
+
+-- | 値の番号と中身。消されたものと、届いていないものは、入らない。
+plainsIn :: Body Value -> IntMap Plain
+plainsIn body =
+    IntMap.fromDistinctAscList
+        [(n, plain) | (n, Just (_, plain)) <- zip [0 ..] (map contents (toList body))]

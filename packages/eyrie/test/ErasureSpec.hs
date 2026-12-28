@@ -1,7 +1,7 @@
 -- | 値の抹消（FR-EYR-030〜034、設計書 4.5、EI-7）。
 module ErasureSpec (spec) where
 
-import Data.Foldable (for_, traverse_)
+import Data.Foldable (for_, toList, traverse_)
 import Data.IORef
 import Data.List.NonEmpty (NonEmpty (..))
 import Test.Hspec
@@ -222,6 +222,19 @@ spec = describe "抹消" do
             (r, ref) <- founded store >>= note "一つ"
             for_ [1, -1] \n -> readValue r ref {valueNumber = n} `shouldReturn` Left NoSuchValue
         pure ()
+
+    it "FR-EYR-040 宣言した値は、中身がまだファイルに残っていても、見せない" do
+        for_ [pure, \r -> pack r >>= outcome] \arranged -> do
+            (shown, disk) <- onDisk emptyDisk \store -> do
+                (r, target) <- founded store >>= note "消す"
+                (kept', _) <- note "残す" r
+                _ <- arranged kept'
+                _ <- opening store
+                between <- betweenDeclaringAndErasing store target
+                foldWithValues between (wholeRange between) (\seen _ held -> seen <> toList held) []
+                    >>= either (fail . show) pure
+            shown `shouldBe` [Written "残す"]
+            withValues disk `shouldContain` [Written "消す"]
     where
         stateOf r = case reading (calculated r) of
             Agreed _ s -> Just s

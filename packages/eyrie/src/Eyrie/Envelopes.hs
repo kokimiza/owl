@@ -37,6 +37,7 @@ envelopesIn = \case
     DiscardsFile -> const ([], Nothing)
     IndexFile _ -> const ([], Nothing)
     BodiesFile _ -> const ([], Nothing)
+    ValuesFile _ -> const ([], Nothing)
     PackFile _ -> readPack
     _ -> \bytes -> ([bytes], Nothing)
 

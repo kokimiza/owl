@@ -8,10 +8,12 @@ import Data.IORef
 import Data.List (isSuffixOf)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
+import Data.Void (Void)
 import Test.Hspec
 import Test.QuickCheck
 
 import Data.ByteString qualified as BS
+import Data.IntMap.Strict qualified as IntMap
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
@@ -152,19 +154,72 @@ spec = describe "写し" do
                 (exact, _) <- onDisk left \store -> openRecordTo Whole passbook custodian store >>= outcome
                 answers r `shouldBe` answers exact
                 erasures r `shouldBe` erasures exact
+                shown <- everyValue r
+                everyValue exact `shouldReturn` shown
+                lookup target shown
+                    `shouldSatisfy` if Set.member target (erasures r) then (== Nothing) else (/= Nothing)
+                -- 開き終えて抹消が済めば、どの写しにも残らない
+                (_, settled) <- onDisk left opening
+                [ ()
+                  | Set.member target (erasures r)
+                  , place <- localFiles settled
+                  , content <- contentsOfCopy settled place
+                  , TE.encodeUtf8 "消す" `BS.isInfixOf` content
+                  ]
+                    `shouldBe` []
                 (found', _) <- onDisk left \_ -> readValue r target
                 (found'', _) <- onDisk left \_ -> readValue exact target
                 found' `shouldBe` found''
 
-    it "FR-EYR-129 写しに、抹消できる値の中身は入らない" do
+    it "FR-EYR-129 規則が読む写しに、抹消できる値の中身は入らない。値の写しは、まとめたファイルの分だけにある" do
         ((), disk) <- onDisk emptyDisk \store -> do
             (r, _) <- founded store >>= note secretText
-            _ <- pack r >>= outcome
+            packed <- pack r >>= outcome
+            _ <- deposits 40 packed >>= note secretText
             () <$ opening store
         let
-            inside = concatMap (contentsOfCopy disk) (localFiles disk)
-        length inside `shouldBe` 2
-        [() | content <- inside, TE.encodeUtf8 secretText `BS.isInfixOf` content] `shouldBe` []
+            holding place =
+                [ fileName place
+                | content <- contentsOfCopy disk place
+                , TE.encodeUtf8 secretText `BS.isInfixOf` content
+                ]
+        length (localFiles disk) `shouldBe` 5
+        length (concatMap (contentsOfCopy disk) (localFiles disk)) `shouldBe` 5
+        concatMap holding (localFiles disk) `shouldSatisfy` ((== [True]) . map (".values" `isSuffixOf`))
+
+    it "FR-EYR-129 写しの有無や傷によらず、値の中身も同じに読める。写しがそろえば、復号しない" do
+        disk <-
+            snd <$> onDisk emptyDisk \store -> do
+                (r, _) <- founded store >>= note "まとめた"
+                packed <- pack r >>= outcome
+                (r', _) <- note "まとめていない" packed
+                () <$ opening store <* pure r'
+        (exact, _) <- onDisk (without (const True) disk) \store -> openRecordTo Whole passbook custodian store >>= outcome
+        told <- everyValue exact
+        map snd told `shouldBe` [Written "まとめた", Written "まとめていない"]
+        for_ harms \(_, harm) -> do
+            let
+                values = filter ((".values" `isSuffixOf`) . fileName) (localFiles disk)
+            length values `shouldBe` 1
+            (r, _) <- onDisk (foldr harm disk values) opening
+            everyValue r `shouldReturn` told
+        (_, onlyPacked) <- onDisk disk \store -> opening store >>= deposits 1 >>= pack >>= outcome >> opening store
+        (locked, _) <- onDisk onlyPacked \store -> openingWith keyless store >>= outcome
+        everyValue locked `shouldReturn` told
+
+    it "FR-EYR-129 同じコミットの、値のないファイルが先にあっても、残っている方から値を読む" do
+        (target, full) <- onDisk emptyDisk \store -> do
+            (r, target) <- founded store >>= note "残っている"
+            target <$ (pack r >>= outcome)
+        (_, erased) <- onDisk full \store -> opening store >>= (`says` (erasing target :| [])) >>= outcome
+        stripped <- case [bytes | place <- filesIn Packs erased, Just bytes <- [Map.lookup place (filesOf erased)]] of
+            [bytes] -> pure bytes
+            other -> fail (show (length other) <> " 個")
+        -- 消した後のファイルだけが届き、消した宣言はまだ届いていない
+        (_, copiedBoth) <- onDisk (putFile (placeIn Packs (replicate 32 '0')) stripped full) opening
+        length (filter ((".values" `isSuffixOf`) . fileName) (localFiles copiedBoth)) `shouldBe` 2
+        (r, _) <- onDisk copiedBoth opening
+        everyValue r `shouldReturn` [(target, Written "残っている")]
 
     it "NFR-EYR-012 写しを書けなくても、開いた結果は返す" do
         (whole, disk) <- copied
@@ -260,6 +315,18 @@ everySaid r =
         >>= either (fail . show) pure
 
 
+everyValue :: Passbook -> IO [(ValueRef, Document Void)]
+everyValue r =
+    foldWithValues
+        r
+        (wholeRange r)
+        ( \seen j held ->
+            seen <> [(ValueRef (identity (judgedFootprint j)) n, value) | (n, value) <- IntMap.toList held]
+        )
+        []
+        >>= either (fail . show) pure
+
+
 localFiles :: Disk -> [Place]
 localFiles = filesIn Local
 
@@ -286,7 +353,7 @@ contentsOfCopy disk path =
     | Just bytes <- [Map.lookup path (filesOf disk)]
     , Just deskKey <- [sampleDeviceKey 200]
     , Just name <- [fromHex (T.takeWhile (/= '.') (T.pack (fileName path))) >>= mkName]
-    , purpose <- [ForCopyIndex, ForCopyBodies]
+    , purpose <- [ForCopyIndex, ForCopyBodies, ForCopyValues]
     , Just content <- [openCopy purpose deskKey bookName name bytes]
     ]
 

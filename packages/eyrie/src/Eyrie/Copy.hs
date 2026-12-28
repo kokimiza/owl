@@ -22,11 +22,12 @@ import Control.Monad (guard, unless)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (..), runExceptT, throwE)
 import Data.ByteString (ByteString)
-import Data.Foldable (find)
+import Data.Foldable (find, sequenceA_)
 import Data.Map.Strict (Map)
 import Data.Maybe (catMaybes)
 import Data.Set (Set)
 
+import Data.IntMap.Strict qualified as IntMap
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
@@ -37,6 +38,7 @@ import Eyrie.Digest
 import Eyrie.Envelopes
 import Eyrie.Format.Commit
 import Eyrie.Format.Envelope
+import Eyrie.Interpret (plainsIn)
 import Eyrie.Name
 import Eyrie.Record
 import Eyrie.Sketch
@@ -74,7 +76,7 @@ data Candidate permission event = Candidate {
 data Shelved permission event = Shelved {
     candidates :: Map Path [Candidate permission event]
     , unreadable :: Set Path
-    -- ^ 読めなかったもの、本文と索引の片方しかないもの、古い版のもの
+    -- ^ 読めなかったもの、ファイルがそろっていないもの、古い版のもの
     }
 
 
@@ -96,6 +98,7 @@ readCopies c = runExceptT do
                 lift . fmap (either (\CallbackFailed -> Nothing) id) . guarding . pure $ do
                     content <- bytes >>= openCopy ForCopyIndex (deskKey c) (ofRecord c) name
                     index <- unpackIndex (codec c) (known c) content
+                    guard (ValuesFile name `Set.member` there || PackFile name `Map.notMember` covers index)
                     pure $! split name index
             _ -> pure Nothing
         split name index =
@@ -156,12 +159,16 @@ writeCopies app c ring wanting = go Map.empty (groups (coveredSize . readAs <$> 
                 [PackFile name] -> pure name
                 _ -> lift (fresh 16 mkName)
             let
-                entries = Map.unions (map snd taken)
+                entries = Map.unions [Map.map fst read' | (_, read') <- taken]
+                values = Map.filter (not . IntMap.null) (Map.unions [Map.map snd read' | (_, read') <- taken])
                 chosen = Map.restrictKeys wanting (Set.fromList (map fst taken))
                 index = packIndex (codec c) (readAs <$> chosen) (Map.unionsWith together (holds <$> Map.elems chosen))
             unless (null taken) do
                 put w ForCopyBodies name (BodiesFile name) (packBodies (codec c) entries)
-                -- 索引を後に書く。索引があれば、本文もある
+                -- まとめたファイルの値だけを置く。置き換える前に、保存先が必ず消すからである
+                sequenceA_
+                    [put w ForCopyValues name (ValuesFile name) (packValues values) | [PackFile _] <- [group]]
+                -- 索引を後に書く。索引があれば、ほかもある
                 put w ForCopyIndex name (IndexFile name) index
             -- 並べたものを、次の組へ進む前に手放す
             pure $! Map.fromList [(path, name) | (path, _) <- taken]
@@ -180,8 +187,9 @@ writeCopies app c ring wanting = go Map.empty (groups (coveredSize . readAs <$> 
                 Right (Opened _ commit) -> do
                     let
                         i = identityOf commit
+                        held = plainsIn (bodyOf commit)
                     entry' <- guarding (traverse (evaluate . packEntry (codec c)) (entryOf app i commit))
-                    pure ((i,) <$> either (\CallbackFailed -> Nothing) Just entry')
+                    pure ((i,) . (,held) <$> either (\CallbackFailed -> Nothing) Just entry')
                 _ -> pure Nothing
 
         again path =
@@ -192,7 +200,10 @@ writeCopies app c ring wanting = go Map.empty (groups (coveredSize . readAs <$> 
                         read' <- lift (traverse composed (fst (envelopesIn path bytes)))
                         let
                             entries = Map.fromList (catMaybes read')
-                        pure ((path, Map.mapMaybe id entries) <$ guard (Map.keysSet (holds one) == Map.keysSet entries))
+                        pure
+                            ( (path, Map.mapMaybe (\(e, held) -> (,held) <$> e) entries)
+                                <$ guard (Map.keysSet (holds one) == Map.keysSet entries)
+                            )
                 _ -> pure Nothing
 
 
@@ -225,7 +236,7 @@ heavy = 1024 * 1024
 
 -- | 一つの写しが置くファイル。
 filesOfCopy :: Name -> Set Path
-filesOfCopy name = Set.fromList [IndexFile name, BodiesFile name]
+filesOfCopy name = Set.fromList [IndexFile name, BodiesFile name, ValuesFile name]
 
 
 -- | 使わなくなった写しを消す。

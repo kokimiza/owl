@@ -11,24 +11,30 @@ module Eyrie.Shelf
     , Fetching
     , commitFrom
     , entriesFrom
+    , valuesFrom
     )
 where
 
+import Control.Monad (guard)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (..), throwE)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.IORef
+import Data.IntMap.Strict (IntMap)
 import Data.Map.Strict (Map)
 import Data.Set (Set)
 
 import Data.ByteString qualified as BS
+import Data.IntMap.Strict qualified as IntMap
+import Data.IntSet qualified as IntSet
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Eyrie.Application
 import Eyrie.Commit
 import Eyrie.Copy.Layout
+import Eyrie.Document (Plain)
 import Eyrie.Envelopes
 import Eyrie.Format.Commit
 import Eyrie.Format.Envelope
@@ -59,6 +65,7 @@ data Volume = Volume {
 data Inside
     = Sealed (Map Name [ByteString])
     | Copied Bodies
+    | Revealed (Map CommitId (IntMap Plain))
     | -- | ないか、読めない
       Nothing'
 
@@ -203,3 +210,32 @@ entriesFrom app shelf familiar known inHand i = case Map.lookup i inHand of
         reread k =
             commitFrom shelf familiar i k (\commit -> understood (understand app i (bodyOf commit)) >>= entry)
                 >>= maybe (throwE (Gone i)) pure
+
+
+{- | 抹消できる値の中身。写しにあれば、復号せずに読む。写しは、置き換わったファイルの分だけが消えるので、写しがなければ、元の
+ファイルから読む。
+-}
+valuesFrom :: Shelf -> Set Path -> CommitId -> Kept -> ExceptT Misread IO (IntMap Plain)
+valuesFrom shelf familiar i k
+    | IntSet.null expected = pure IntMap.empty
+    | otherwise = copy >>= maybe reread pure
+    where
+        expected = IntSet.unions (Map.elems (copies k))
+        whole values = values <$ guard (expected `IntSet.isSubsetOf` IntMap.keysSet values)
+        reread = commitFrom shelf familiar i k (whole . plainsIn . bodyOf) >>= maybe scattered pure
+        -- 同じコミットが二つのファイルにあり、別々の値が残っていることがある
+        scattered =
+            IntMap.mapMaybe id . IntMap.fromList <$> traverse one (IntSet.toAscList expected)
+        one n = (n,) <$> commitFrom shelf familiar i k (IntMap.lookup n . plainsIn . bodyOf)
+        copy = case (deskKeyOf (desk' shelf), names) of
+            (Just key, name : _) ->
+                volume shelf (ValuesFile name) (maybe Nothing' Revealed . opened key name) >>= \case
+                    Revealed values -> pure (Map.lookup i values >>= whole)
+                    _ -> pure Nothing
+            _ -> pure Nothing
+        names =
+            [ name
+            | path@(PackFile _) <- Map.keys (copies k)
+            , Just name <- [Map.lookup path (copied (desk' shelf))]
+            ]
+        opened key name bytes = openCopy ForCopyValues key (inRecord shelf) name bytes >>= unpackValues

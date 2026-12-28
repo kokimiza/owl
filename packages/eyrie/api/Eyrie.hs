@@ -97,6 +97,7 @@ module Eyrie
     , nameOfKey
     , RecordName
     , recordName
+    , recordNameBytes
     , newRecordName
     , Signer (..)
     , SignedMessage (..)
@@ -127,6 +128,7 @@ module Eyrie
     , locate
     , readEntry
     , foldCommits
+    , foldWithValues
     , Range (..)
     , wholeRange
     , Judged (..)

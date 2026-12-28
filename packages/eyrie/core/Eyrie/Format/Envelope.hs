@@ -43,6 +43,7 @@ data Purpose
     | -- | 写しの索引と本文。端末の鍵だけを使う
       ForCopyIndex
     | ForCopyBodies
+    | ForCopyValues
     deriving stock (Bounded, Enum, Eq, Show)
 
 
@@ -170,6 +171,7 @@ purposeName = \case
     ForDiscards -> "eyrie/discards/1"
     ForCopyIndex -> "eyrie/copy-index/1"
     ForCopyBodies -> "eyrie/copy-bodies/1"
+    ForCopyValues -> "eyrie/copy-values/1"
 
 
 sealEnvelope

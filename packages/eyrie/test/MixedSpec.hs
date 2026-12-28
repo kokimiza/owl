@@ -41,7 +41,7 @@ spec = describe "ダイジェストの方式が混ざった履歴" do
         disk <- mixed
         let
             local = filesIn Local disk
-        length local `shouldBe` 4
+        length local `shouldBe` 6
         (exact, _) <- onDisk disk \store -> openRecordTo Whole elder custodian store >>= outcome
         methodsIn exact `shouldBe` 2
         (copied, _) <- onDisk disk \store -> openRecord elder keyless store >>= outcome

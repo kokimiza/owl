@@ -1,6 +1,7 @@
 -- | 履歴の本文を、正準順に読んでは手放す（設計書 6.5、NFR-EYR-001）。
 module Eyrie.Range
     ( foldCommits
+    , foldWithValues
     , Range (..)
     , wholeRange
     , Judged (..)
@@ -9,15 +10,18 @@ where
 
 import Control.Monad (foldM)
 import Control.Monad.Trans.Class (lift)
-import Control.Monad.Trans.Except (runExceptT, throwE)
+import Control.Monad.Trans.Except (ExceptT, runExceptT, throwE)
+import Data.IntMap.Strict (IntMap)
 import Data.Set (Set)
 
+import Data.IntMap.Strict qualified as IntMap
 import Data.IntSet qualified as IntSet
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Eyrie.Application
 import Eyrie.Commit
+import Eyrie.Document (Plain)
 import Eyrie.History
 import Eyrie.Judge.Judgement
 import Eyrie.Record
@@ -64,7 +68,35 @@ foldCommits
     -> (a -> Judged permission event violation -> a)
     -> a
     -> IO (Either Misread a)
-foldCommits r range f start' = runExceptT do
+foldCommits r range f = folding (\_ _ -> pure ()) r range (\done j () -> f done j)
+
+
+{- | 'foldCommits' と同じ順で、抹消できる値の中身も渡す。中身は、値の番号で引く。抹消の宣言があるものと、届いていないものは、
+入れない。画面に見せるためのもので、規則には渡さない。
+-}
+foldWithValues
+    :: Record s permission event state violation
+    -> Range s permission
+    -> (a -> Judged permission event violation -> IntMap Plain -> a)
+    -> a
+    -> IO (Either Misread a)
+foldWithValues r = folding unerased r
+    where
+        unerased shelf i = case Map.lookup i (kept r) of
+            Nothing -> throwE (Gone i)
+            Just k ->
+                IntMap.filterWithKey (\n _ -> Set.notMember (ValueRef i n) (erasures r))
+                    <$> valuesFrom shelf (Map.keysSet (files r)) i k
+
+
+folding
+    :: (Shelf -> CommitId -> ExceptT Misread IO b)
+    -> Record s permission event state violation
+    -> Range s permission
+    -> (a -> Judged permission event violation -> b -> a)
+    -> a
+    -> IO (Either Misread a)
+folding alongside r range f start' = runExceptT do
     tops <- traverse number (Set.toList (upTo range))
     bases <- traverse number (Set.toList (notIn range))
     shelf <- lift (shelfOf r)
@@ -73,7 +105,8 @@ foldCommits r range f start' = runExceptT do
         next !done n = case (,) <$> (Footprint <$> idOf h n <*> lineageAt h n) <*> judged n of
             Just (print', verdict) | picking range print' -> do
                 content <- if hasEntry (lineage print') then Just <$> reading' (identity print') else pure Nothing
-                pure $! f done (Judged print' verdict content)
+                more <- alongside shelf (identity print')
+                pure $! f done (Judged print' verdict content) more
             _ -> pure done
     foldM next start' (inOrder h (beyond h bases tops))
     where

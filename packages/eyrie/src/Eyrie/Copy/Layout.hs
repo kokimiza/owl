@@ -2,6 +2,8 @@
 
 索引には、確かめ終えたコミットの、本文を除いた分を置く。本文の写しには、規則に渡す中身を置く。同じ識別子と、
 同じ権限の組は、一度だけ書き、番号で指す。読んだときに、同じ値を共有するためでもある。
+
+抹消できる値の中身は、三つ目のファイルに分ける。採否の計算では読まない。
 -}
 module Eyrie.Copy.Layout
     ( Index (..)
@@ -14,6 +16,8 @@ module Eyrie.Copy.Layout
     , packBodies
     , unpackBodies
     , unpackEntry
+    , packValues
+    , unpackValues
     )
 where
 
@@ -25,6 +29,7 @@ import Data.List (sortOn)
 import Data.Map.Strict (Map)
 import Data.Set (Set)
 import Data.Text (Text)
+import Data.Void (absurd)
 
 import Data.ByteString.Builder qualified as Builder
 import Data.ByteString.Lazy qualified as LBS
@@ -36,6 +41,7 @@ import Data.Set qualified as Set
 import Eyrie.Application
 import Eyrie.Commit
 import Eyrie.Digest
+import Eyrie.Document (Plain)
 import Eyrie.Format.Compact
 import Eyrie.Name
 import Eyrie.Record
@@ -61,7 +67,7 @@ data Index permission event = Index {
 'codecVersion' で刻む。どちらかが違えば、使わない。
 -}
 layout :: Text
-layout = "eyrie/copy/5"
+layout = "eyrie/copy/6"
 
 
 stamped :: FastCodec permission event -> Packed -> ByteString
@@ -392,3 +398,23 @@ unpackEntry codec bodies i =
         let
             own = unpackDocument (ValueRef i <$!> unpackWhole)
         Entry who said' <$> own <*> own
+
+
+-- | コミットごとの、値の番号と中身。値のないコミットは入れない。
+packValues :: Map CommitId (IntMap Plain) -> ByteString
+packValues values =
+    built (packText layout <> withTable (many' one (Map.toAscList values)))
+    where
+        one (i, held) = (<> packBytes (built (packMany value (IntMap.toAscList held)))) <$> numbering i
+        value (n, plain) = packWhole n <> packDocument absurd plain
+
+
+unpackValues :: ByteString -> Maybe (Map CommitId (IntMap Plain))
+unpackValues = unpacked do
+    ours <- unpackText
+    orUnfit (guard (ours == layout))
+    look <- unpackTable
+    Map.fromList
+        <$> unpackMany ((,) <$> (unpackWhole >>= look) <*> (unpackSlice >>= orUnfit . unpacked values))
+    where
+        values = IntMap.fromDistinctAscList <$> unpackMany ((,) <$> unpackWhole <*> unpackDocument unfit)

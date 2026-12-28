@@ -143,6 +143,8 @@ data Path
       IndexFile Name
     | -- | 写し：速く読める本文
       BodiesFile Name
+    | -- | 写し：抹消できる値の中身。まとめたファイルの分だけを置く
+      ValuesFile Name
     deriving stock (Eq, Ord, Show)
 
 
@@ -171,6 +173,7 @@ pathWithin = \case
     RefusedFile name -> (Refused, hex name)
     IndexFile name -> (Local, hex name <> indexEnding)
     BodiesFile name -> (Local, hex name <> bodiesEnding)
+    ValuesFile name -> (Local, hex name <> valuesEnding)
     where
         hex = T.unpack . toHex . nameBytes
 
@@ -190,21 +193,23 @@ pathNamed folder text = case folder of
     Local
         | Just stem <- T.stripSuffix (T.pack indexEnding) (T.pack text) -> IndexFile <$> named stem
         | Just stem <- T.stripSuffix (T.pack bodiesEnding) (T.pack text) -> BodiesFile <$> named stem
+        | Just stem <- T.stripSuffix (T.pack valuesEnding) (T.pack text) -> ValuesFile <$> named stem
         | otherwise -> Nothing
     where
         name = named (T.pack text)
         named stem = fromHex stem >>= mkName
 
 
-indexEnding, bodiesEnding :: String
+indexEnding, bodiesEnding, valuesEnding :: String
 indexEnding = ".index"
 bodiesEnding = ".bodies"
+valuesEnding = ".values"
 
 
 {- | そのファイルの写しでありうるもの。まとめたファイルの写しは、同じ名前で置く。まとめていないファイルの写しは、いくつかを
-合わせて別の名前で置き、元のハッシュを確かめずには使わないので、ここには入らない。
+合わせて別の名前で置き、元のハッシュを確かめずには使わないので、ここには入らない。値の中身も、そちらには置かない。
 -}
 copiesOf :: Path -> [Path]
 copiesOf = \case
-    PackFile name -> [IndexFile name, BodiesFile name]
+    PackFile name -> [ValuesFile name, IndexFile name, BodiesFile name]
     _ -> []
