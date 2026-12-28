@@ -21,6 +21,7 @@ import Domain.Actor.Registry hiding (Actor)
 import Domain.Book.Transaction (TxLink (..))
 import Domain.Event (DomainEvent (..))
 import Domain.Membership (MembershipEvent (..))
+import Domain.Reporting (ReportEvent (..))
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Epoch (Epoch)
 
@@ -46,6 +47,11 @@ operationsOf = \case
         _ -> []
     ClosingEvent _ -> [PeriodClosing]
     PolicyEvent _ -> [AccountingPolicyChange]
+    ReportEvent event -> case event of
+        ReportFinalized _ -> []
+        ReportApproved _ _ -> [ReportDelivery]
+        ReportIssued _ _ -> [ReportDelivery]
+    TaxpayerEvent _ -> [TaxpayerProfiling]
     RedactionEvent _ -> [Redaction]
     _ -> []
 

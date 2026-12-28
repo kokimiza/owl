@@ -266,6 +266,10 @@ data Operation
       PeriodClosing
     | -- | 会計方針の変更
       AccountingPolicyChange
+    | -- | ApproveReport・IssueReport
+      ReportDelivery
+    | -- | 納税者の属性の記録・訂正
+      TaxpayerProfiling
     | -- | Redact
       Redaction
     | -- | ResolveBranches
@@ -281,6 +285,8 @@ requiredRoles = \case
     DataKeyRotation -> [Owner]
     PeriodClosing -> [Owner, Member]
     AccountingPolicyChange -> [Owner, Member]
+    ReportDelivery -> [Owner, Member]
+    TaxpayerProfiling -> [Owner, Member]
     Redaction -> [Owner]
     BranchResolution -> [Owner, Member]
     ActorAdministration -> [Owner]
