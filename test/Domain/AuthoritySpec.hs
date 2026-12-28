@@ -78,7 +78,7 @@ recovering = [(7, RecoveryKey)]
 
 
 enrolling :: Subject -> Change Int
-enrolling s = Enrolling (permissionsOf s) Nothing (holdsKey s)
+enrolling s = Enrolling (permissionsOf s) Nothing (proofOf s)
 
 
 spec :: Spec
@@ -164,7 +164,7 @@ spec = describe "Domain.Authority" do
 
         it "AU13 許しや復旧の鍵では、Owner でない利用者の二つ目のパスキーを足せない。引き継ぎと偽っても同じ" do
             let
-                another old = Enrolling (permissionsOf (Passkey alice newKey)) old True
+                another old = Enrolling (permissionsOf (Passkey alice newKey)) old SignsFromEnrolment
             allows withWaiver (owner <> waived) (another Nothing) `shouldBe` False
             allows withWaiver (owner <> waived) (another (Just 5)) `shouldBe` False
             allows withWaiver recovering (enrolling (Passkey bob newKey)) `shouldBe` False
@@ -172,19 +172,20 @@ spec = describe "Domain.Authority" do
             allows approving (owner <> bobApproves) (enrolling (Passkey bob newKey)) `shouldBe` True
             allows approving (owner <> bobApproves) (another Nothing) `shouldBe` False
 
-        it "鍵を持つ主体を、署名の要らない主体として登録できない。逆も同じ" $
-            for_ [Device thief Viewer, Person (mkId 13) Person.Member, Waiver] \s ->
-                allows
-                    withWaiver
-                    (owner <> aliceApproves <> waived)
-                    (Enrolling (permissionsOf s) Nothing (not (holdsKey s)))
-                    `shouldBe` False
+        it "AU12 主体の種類ごとに決まった確かめ方でしか、登録できない。パスキーは、登録されるときにも署名する" $
+            for_ [Device thief Viewer, Person (mkId 13) Person.Member, Waiver, Passkey alice newKey] \s ->
+                for_ [minBound ..] \proof ->
+                    ( s
+                    , proof
+                    , allows withWaiver (owner <> aliceApproves <> waived) (Enrolling (permissionsOf s) Nothing proof)
+                    )
+                        `shouldBe` (s, proof, proof == proofOf s)
 
         it "決まった組でない権限は、誰も与えられない" $
             allows
                 withWaiver
                 (owner <> aliceApproves <> waived)
-                (Enrolling (Set.fromList [DeviceOf thief, Write, Approve]) Nothing True)
+                (Enrolling (Set.fromList [DeviceOf thief, Write, Approve]) Nothing SignsWhenUsed)
                 `shouldBe` False
 
         it "同じ利用者を、別の役割でもう一度登録できない" $
@@ -192,7 +193,7 @@ spec = describe "Domain.Authority" do
 
         it "引き継げるのは、同じ端末か、同じ利用者だけ" do
             let
-                heir old s = Enrolling (permissionsOf s) (Just old) (holdsKey s)
+                heir old s = Enrolling (permissionsOf s) (Just old) (proofOf s)
                 with = owner <> aliceApproves
             allows approving with (heir 2 (Device laptop Owner)) `shouldBe` True
             allows approving with (heir 4 (Person bob Person.Owner)) `shouldBe` True
@@ -254,7 +255,7 @@ spec = describe "Domain.Authority" do
                 [ enrolling (Passkey alice newKey)
                 , enrolling (Person (mkId 13) Person.Member)
                 , enrolling (Person bob Person.Owner)
-                , Enrolling (permissionsOf (Person bob Person.Owner)) (Just 4) False
+                , Enrolling (permissionsOf (Person bob Person.Owner)) (Just 4) Keyless
                 , enrolling (Device thief Viewer)
                 , enrolling (Invitation bob (mkId 60))
                 , Revoking 4
@@ -356,8 +357,8 @@ spec = describe "Domain.Authority" do
             , enrolling (Device thief Viewer)
             , enrolling (Person (mkId 13) Person.Owner)
             , enrolling (Person (mkId 13) Person.Member)
-            , Enrolling (permissionsOf (Device laptop Owner)) (Just 2) True
-            , Enrolling (permissionsOf (Person bob Person.Owner)) (Just 4) False
+            , Enrolling (permissionsOf (Device laptop Owner)) (Just 2) SignsWhenUsed
+            , Enrolling (permissionsOf (Person bob Person.Owner)) (Just 4) Keyless
             ]
         stopsOfPeople =
             [ Revoking 4

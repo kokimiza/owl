@@ -74,7 +74,12 @@ at = Principal (sampleId 0) . fromEnum
 
 
 enrolling :: Maybe Principal -> Subject -> Control Permission
-enrolling old s = Enrol (Enrolment (permissionsOf s) old (if holdsKey s then ItsSignature else NoProof))
+enrolling old s = Enrol (Enrolment (permissionsOf s) old asked)
+    where
+        asked = case proofOf s of
+            Keyless -> NoProof
+            SignsWhenUsed -> ItsSignature
+            SignsFromEnrolment -> ItsSignatureThroughout
 
 
 successor :: Control Permission
@@ -90,13 +95,17 @@ founded required =
     where
         controls =
             Map.fromList
-                [ (fromEnum k, if k == Code then successor else enrolling Nothing (subject k))
+                [ (fromEnum k, if k == Code then successor else already (enrolling Nothing (subject k)))
                 | k <- [minBound ..]
                 , k /= Allowance || not required
                 ]
+        -- 本物の根は、パスキーを登録しない。試験を短くするために、登録し終えたものとして置く
+        already = \case
+            Enrol e | proof e == ItsSignatureThroughout -> Enrol e {proof = ItsSignature}
+            control -> control
 
 
--- | 番号、親、書いた者、連名、頼る主体と使う権限、支配イベント。
+-- | 番号、親、書いた者、連名、頼る主体と使う権限、支配イベント。足すパスキーは、自分の登録に署名する。
 written
     :: Int
     -> Int
@@ -110,9 +119,12 @@ written i parent who with uses controls =
         (sampleId i)
         ( Events
             (sampleId parent)
-            (Signed who (Set.fromList with) (Map.fromList uses))
+            (Signed who (Set.fromList (with <> newcomers)) (Map.fromList uses))
             (Map.fromList (zip [0 ..] controls))
         )
+    where
+        newcomers =
+            [Principal (sampleId i) n | (n, Enrol e) <- zip [0 ..] controls, proof e == ItsSignatureThroughout]
 
 
 -- | その端末が、すべての権限を使って書く。
@@ -325,6 +337,20 @@ spec = describe "8.11 盗難・漏洩・なりすまし" do
                         Events parent signed controls -> Events parent signed {cosigners = Set.empty} controls
                         _ -> shape
                 judging Map.empty required' [Footprint i unsigned] `shouldReturn` [(1, Refused)]
+
+        it "FR-EYR-143 AU12 足すパスキーの署名がなければ、Owner が承認しても、登録できない" do
+            let
+                adding = approved 1 0 [enrolling Nothing (Passkey bob (keyNamed "new"))]
+                keeping with (Footprint i shape) = Footprint i case shape of
+                    Events parent signed controls -> Events parent signed {cosigners = Set.filter with (cosigners signed)} controls
+                    _ -> shape
+                isNew = (== sampleId 1) . enrolledIn
+            judging Map.empty required' [adding] `shouldReturn` [(1, In)]
+            judging Map.empty required' [keeping (not . isNew) adding] `shouldReturn` [(1, Refused)]
+            -- 足すパスキーの署名だけでは、承認の代わりにならない
+            judging Map.empty required' [keeping isNew adding] `shouldReturn` [(1, Refused)]
+            judging Map.empty required' [from Phone [] 1 0 [enrolling Nothing (Passkey bob (keyNamed "new"))]]
+                `shouldReturn` [(1, Refused)]
 
         it "Owner でない端末は、承認が任意でも、登録できない" do
             let

@@ -293,7 +293,7 @@ spec = describe "Domain.Authority.Recorded" do
                     )
         requiredBy r (MembershipEvent (OwnerRecovered (mkId 3) signing exchange "signature"))
             `shouldSatisfy` \case
-                Right [Revoking 0, Revoking 5, Enrolling permissions Nothing True] ->
+                Right [Revoking 0, Revoking 5, Enrolling permissions Nothing SignsWhenUsed] ->
                     permissions == permissionsOf (Device (mkId 3) Owner)
                 _ -> False
 
@@ -302,12 +302,12 @@ spec = describe "Domain.Authority.Recorded" do
             (r, _) = roster founded
             owner = Map.singleton 0 (permissionsOf (Device (mkId 1) Owner))
             adding = MembershipEvent (PeerAdded (mkId 80) (mkId 2) signing exchange Bookkeeper)
-            smuggled role = Enrolling (permissionsOf (Device (mkId 3) role)) Nothing True
-            right = Enrolling (permissionsOf (Device (mkId 2) Bookkeeper)) Nothing True
+            smuggled role = Enrolling (permissionsOf (Device (mkId 3) role)) Nothing SignsWhenUsed
+            right = Enrolling (permissionsOf (Device (mkId 2) Bookkeeper)) Nothing SignsWhenUsed
             carries = carriesExactly r owner
         carries [adding] [right] `shouldBe` Right True
         carries [adding] [right, smuggled Owner] `shouldBe` Right False
-        carries [adding] [Enrolling (permissionsOf (Device (mkId 2) Owner)) Nothing True]
+        carries [adding] [Enrolling (permissionsOf (Device (mkId 2) Owner)) Nothing SignsWhenUsed]
             `shouldBe` Right False
         carries [adding] [] `shouldBe` Right False
         carries [] [smuggled Viewer] `shouldBe` Right False
@@ -326,8 +326,8 @@ spec = describe "Domain.Authority.Recorded" do
                     (CredentialAdded bob (NewCredential bobKey testPublicKey "phone"))
                 ]
             enrolments =
-                [ Enrolling (permissionsOf (Person bob Person.Member)) Nothing False
-                , Enrolling (permissionsOf (Passkey bob bobKey)) Nothing True
+                [ Enrolling (permissionsOf (Person bob Person.Member)) Nothing Keyless
+                , Enrolling (permissionsOf (Passkey bob bobKey)) Nothing SignsFromEnrolment
                 ]
         for_ [0, 1, 2] \times ->
             carriesExactly r code registering (replicate times next <> enrolments) `shouldBe` Right (times == 1)
@@ -368,7 +368,7 @@ spec = describe "Domain.Authority.Recorded" do
         void' (requiredBy r (inviting (NewActor "carol" Person.Member)))
             `shouldBe` Left (InvitesNobody (mkId 60))
         requiredBy r (inviting (ExistingActor (mkId 11)))
-            `shouldBe` Right [Enrolling (permissionsOf (Invitation (mkId 11) (mkId 60))) Nothing True]
+            `shouldBe` Right [Enrolling (permissionsOf (Invitation (mkId 11) (mkId 60))) Nothing SignsWhenUsed]
     where
         void' = fmap (const ())
         uses =

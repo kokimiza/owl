@@ -9,6 +9,8 @@ module Domain.Authority
     , Subject (..)
     , permissionsOf
     , subjectOf
+    , Proof (..)
+    , proofOf
     , holdsKey
     , Uses
     , usedIn
@@ -116,17 +118,32 @@ subjectOf permissions = do
             Approve -> []
 
 
--- | 署名で本人と確かめる主体か。利用者・サインイン・許しは鍵を持たない。
-holdsKey :: Subject -> Bool
-holdsKey = \case
-    Device _ _ -> True
-    Passkey _ _ -> True
+-- | 主体が本人だと、何で確かめるか。
+data Proof
+    = -- | 鍵を持たないので、確かめるものがない
+      Keyless
+    | -- | 権限を使うときに署名する
+      SignsWhenUsed
+    | -- | 登録されるときにも署名する。鍵を持つ本人の同意を示すだけで、権限には数えない（AU12）
+      SignsFromEnrolment
+    deriving stock (Bounded, Enum, Eq, Show)
+
+
+proofOf :: Subject -> Proof
+proofOf = \case
+    Device _ _ -> SignsWhenUsed
+    -- 持っていない鍵を登録すると、本人が使えないまま、一つ目のパスキーの枠を塞ぐ
+    Passkey _ _ -> SignsFromEnrolment
     -- 招待の秘密そのものが鍵になる
-    Invitation _ _ -> True
-    RecoveryKey -> True
-    Person _ _ -> False
-    Session {} -> False
-    Waiver -> False
+    Invitation _ _ -> SignsWhenUsed
+    RecoveryKey -> SignsWhenUsed
+    Person _ _ -> Keyless
+    Session {} -> Keyless
+    Waiver -> Keyless
+
+
+holdsKey :: Subject -> Bool
+holdsKey = (/= Keyless) . proofOf
 
 
 -- | 記録が使った、主体ごとの権限。
@@ -185,8 +202,8 @@ data Standing p = Standing {
 
 
 data Change p
-    = -- | 登録。引き継ぐ前の登録と、署名で確かめる主体とするか
-      Enrolling (Set Permission) (Maybe p) Bool
+    = -- | 登録。引き継ぐ前の登録と、本人だと何で確かめるか
+      Enrolling (Set Permission) (Maybe p) Proof
     | -- | 一度だけ使える主体の、後継の登録
       EnrollingSuccessor (Set Permission)
     | Revoking p
@@ -199,7 +216,7 @@ data Change p
 mayChange :: Ord p => Standing p -> Uses p -> Change p -> Bool
 mayChange standing uses change =
     isEachAuthenticated uses && case change of
-        Enrolling permissions before signs -> any (mayEnrol before signs) (subjectOf permissions)
+        Enrolling permissions before proof -> any (mayEnrol before proof) (subjectOf permissions)
         EnrollingSuccessor permissions -> uses' Recovery && permissions == permissionsOf RecoveryKey
         Revoking p -> any (mayStop p) (Map.lookup p (enrolled standing) >>= subjectOf)
         Withdrawing p taken -> any (mayStop p) (lowered p taken)
@@ -218,8 +235,8 @@ mayChange standing uses change =
         -- 承認が必須なら、復旧の鍵で利用者は増やせない。Owner のパスキーを作り直してから、承認する
         introducesPeople = ownerApproved || uses' Recovery && holdsName Unattended (active standing)
 
-        mayEnrol before signs subject =
-            signs == holdsKey subject && case before of
+        mayEnrol before proof subject =
+            proof == proofOf subject && case before of
                 Nothing -> mayIntroduce subject
                 Just old -> any (`maySucceed` subject) (Map.lookup old (enrolled standing) >>= subjectOf)
         -- パスキーなどの引き継ぎを許すと、本人の承認なしに、本人のパスキーを足せてしまう

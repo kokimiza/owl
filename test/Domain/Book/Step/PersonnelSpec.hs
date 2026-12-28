@@ -101,10 +101,18 @@ spec = describe "step for devices and people" do
 
         it "付いている操作が、イベントに要るものと違えば断る" do
             let
-                smuggled = Enrolling (permissionsOf (Device (mkId 9) Owner)) Nothing True
+                smuggled = Enrolling (permissionsOf (Device (mkId 9) Owner)) Nothing SignsWhenUsed
                 r = onward approved renaming
                 revoking = onward approved [MembershipEvent (PeerRevoked laptop why), rotated]
             try r {carries = [smuggled]} `shouldReturn` Left CarriesOtherChanges
+            -- AU12 登録されるパスキーの署名を求めない形に、付け替えられない
+            let
+                adding' = onward approved [addKey bob "二つ目"]
+                unproven = \case
+                    Enrolling permissions old SignsFromEnrolment -> Enrolling permissions old SignsWhenUsed
+                    change -> change
+            try adding' `shouldReturn` Right ()
+            try adding' {carries = map unproven (carries adding')} `shouldReturn` Left CarriesOtherChanges
             try revoking `shouldReturn` Right ()
             try revoking {carries = []} `shouldReturn` Left CarriesOtherChanges
 

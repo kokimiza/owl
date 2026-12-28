@@ -22,8 +22,13 @@ ruledBy translated authority signed control =
             }
         (translated <$> relies signed)
         case control of
-            Enrol e -> Owl.Enrolling (translated (grants e)) (succeeds e) (proof e == ItsSignature)
+            Enrol e -> Owl.Enrolling (translated (grants e)) (succeeds e) (asked (proof e))
             EnrolForOneUse granted -> Owl.EnrollingSuccessor (translated granted)
             Revoke p -> Owl.Revoking p
             Withdraw p taken -> Owl.Withdrawing p (translated taken)
             Entrust _ _ -> Owl.HandingKey
+    where
+        asked = \case
+            NoProof -> Owl.Keyless
+            ItsSignature -> Owl.SignsWhenUsed
+            ItsSignatureThroughout -> Owl.SignsFromEnrolment

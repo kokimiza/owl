@@ -106,7 +106,7 @@ personRights = \case
 proofOf :: Subject -> Proof
 proofOf = \case
     DeviceNo _ -> ItsSignature
-    KeyNo _ -> ItsSignature
+    KeyNo _ -> ItsSignatureThroughout
     RootKey -> ItsSignature
     PersonNo _ -> NoProof
     SessionNo _ -> NoProof
@@ -210,7 +210,12 @@ footprintOf united d so = (Footprint own shape, [(s, at) | (at, (Just s, _)) <- 
                 [] -> Root signed numbered
                 p : _ -> Events (commitOf p) signed numbered
         numbered = Map.fromList (zip [0 ..] (map snd controls))
-        signed = case act d of
+        -- 足すパスキーも、自分の登録に署名する
+        signed = asSigned {cosigners = cosigners asSigned <> newcomers}
+        newcomers =
+            Set.fromList
+                [Principal own at | (at, (_, Enrol e)) <- zip [0 ..] controls, proof e == ItsSignatureThroughout]
+        asSigned = case act d of
             Found -> Signed (Principal own 0) Set.empty (Map.singleton (Principal own 0) Set.empty)
             Recover _ _ -> Signed (named RootKey) Set.empty (Map.singleton (named RootKey) (Set.singleton Restore))
             _ ->

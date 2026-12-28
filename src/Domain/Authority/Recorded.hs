@@ -138,7 +138,7 @@ byRegistry now = \case
 
 
 enrolling :: Maybe p -> Subject -> Change p
-enrolling before subject = Enrolling (permissionsOf subject) before (holdsKey subject)
+enrolling before subject = Enrolling (permissionsOf subject) before (proofOf subject)
 
 
 -- | 有効な登録をすべて止める。一つでも残すと、止めたはずの主体が書き続ける。
