@@ -742,6 +742,7 @@ Problem.NoOriginalLocation
 Problem.NoSearchCapability
 Problem.NoTamperMeasure
 Problem.NotEvaluatedByOwl
+Problem.ObligationStillRunning
 Problem.OriginalNotVerified
 Problem.OriginalState Availability
 Problem.ResolutionTooLow Int, Int

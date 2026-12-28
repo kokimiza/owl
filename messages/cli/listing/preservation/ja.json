@@ -98,6 +98,9 @@
   "cellProbNoObligation": {
     "text": "保存義務の記録がない"
   },
+  "cellProbObligationRuns": {
+    "text": "法定保存の対象外に分類したが、保存義務の期限が過ぎていない"
+  },
   "cellProbRetention": {
     "text": "期間を計算できない"
   },

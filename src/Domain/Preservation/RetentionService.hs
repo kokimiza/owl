@@ -3,6 +3,7 @@ module Domain.Preservation.RetentionService
     ( BooksRetention (..)
     , ReleaseBlocker (..)
     , releaseBlockers
+    , runningObligations
     , booksRetention
     , recalculate
     , computeRetention
@@ -44,32 +45,45 @@ data ReleaseBlocker
     deriving stock (Data, Eq, Generic, Show)
 
 
-{- | 削除できるかを評価し直す（6.20.6）。保存区分が未分類、法定の区分なのに保存義務がない、
-現在の属性と規則で計算し直して期限内・要確認の保存義務がある、のいずれかなら削除できない。
+{- | 削除できるかを評価し直す（6.20.6）。現在の属性と規則で計算し直して期限内・要確認の保存義務がある、
+保存区分が未分類、法定の区分なのに保存義務がない、のいずれかなら削除できない。
+
+保存区分によらず保存義務を見る。義務を設けた後に、法定保存の対象外へ分類し直しても、義務は終わらない。
 -}
 releaseBlockers
     :: PreservationContext -> Day -> Id 'KEvidence -> PreservationState -> [ReleaseBlocker]
 releaseBlockers context today e state = case classifiedProfile <$> findClassification e state of
-    Nothing -> [NotClassified]
-    Just PendingClassification -> [NotClassified]
-    Just NonStatutoryReference -> []
-    Just _ -> case findObligationsOf e state of
-        [] -> [NoObligationEstablished]
-        os ->
-            [ ObligationStillActive (obligationId o) status
-            | o <- os
-            , isActiveObligation o
-            , let
-                status = currentStatus o
-            , not (isExpired status)
-            ]
+    Nothing -> NotClassified : running
+    Just PendingClassification -> NotClassified : running
+    Just NonStatutoryReference -> running
+    Just _
+        | null (findObligationsOf e state) -> [NoObligationEstablished]
+        | otherwise -> running
+    where
+        running = map (uncurry ObligationStillActive) (runningObligations context today e state)
+
+
+{- | @today@ に、現在の属性と規則で計算し直して、期限を過ぎたと言えない保存義務。計算できないものは要確認として含める。
+
+解除した義務も計算し直す。解除は、そのときの属性で期限を過ぎていたという記録で、後の訂正で期限が延びることがある。
+-}
+runningObligations
+    :: PreservationContext
+    -> Day
+    -> Id 'KEvidence
+    -> PreservationState
+    -> [(ObligationId, RetentionStatus)]
+runningObligations context today e state =
+    [ (obligationId o, status)
+    | o <- findObligationsOf e state
+    , let
+        status = currentStatus o
+    , not (isExpired status)
+    ]
     where
         currentStatus o = case recalculate context o of
             Right record -> retentionStatus today (recordedResult record)
             Left _ -> RetentionNeedsReview []
-        isExpired = \case
-            Expired _ -> True
-            _ -> False
 
 
 {- | 帳簿の記載事項を消せるかを評価する：@today@ に、@content@ の日の属する課税期間の帳簿（仕訳帳など）の保存期間が

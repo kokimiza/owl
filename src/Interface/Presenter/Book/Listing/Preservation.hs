@@ -86,6 +86,7 @@ presentPreservationDetail lang state row =
             preservationText lang . \case
                 P.Unclassified -> ProbUnclassified
                 P.NoObligation -> ProbNoObligation
+                P.ObligationStillRunning -> ProbObligationRuns
                 P.RetentionProblem _ -> ProbRetention
                 P.RuleProblem _ -> ProbRule
                 P.UnexpectedRuleValue _ -> ProbRule

@@ -159,6 +159,7 @@ complianceFields =
         , "NoOriginalLocation"
         , "NoSearchCapability"
         , "NoTamperMeasure"
+        , "ObligationStillRunning"
         , "NotEvaluatedByOwl"
         , "OriginalNotVerified"
         , "OriginalState"

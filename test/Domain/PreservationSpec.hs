@@ -8,7 +8,16 @@ import Data.Foldable (toList)
 import Data.Time.Calendar (Day, addDays, fromGregorian)
 import Data.Time.Clock (UTCTime (..), addUTCTime, nominalDay, secondsToDiffTime)
 import Test.Hspec
-import Test.QuickCheck (Gen, checkCoverage, choose, cover, forAll, (===))
+import Test.QuickCheck
+    ( Gen
+    , checkCoverage
+    , choose
+    , counterexample
+    , cover
+    , elements
+    , forAll
+    , (===)
+    )
 
 import Data.Map.Strict qualified as Map
 
@@ -21,7 +30,7 @@ import Domain.Shared.Id (Id)
 import Domain.Shared.Money (Money (..))
 import Domain.Storage (Availability (..))
 import Domain.Taxpayer (PeriodProfile (..))
-import Support.Fixtures (day, mkId, reason)
+import Support.Fixtures (day, expectJust, expectRight, mkId, reason)
 import Support.Rules
 import Support.TaxpayerFixtures
 
@@ -279,7 +288,14 @@ spec = do
             resultOf (Just set) ok {ciDeclaration = Just (declaredYes set GraceMeasure), ciRecords = []}
                 `shouldBe` Compliant
         it "is not applicable to a non-statutory reference and needs review for an unclassified one" $ do
-            resultOf (Just set) ok {ciClassification = Just NonStatutoryReference} `shouldBe` NotApplicable
+            resultOf (Just set) ok {ciClassification = Just NonStatutoryReference, ciObligations = []}
+                `shouldBe` NotApplicable
+            -- 期限を過ぎていない保存義務があれば、分類と食い違うので要確認。過ぎれば対象外
+            resultOf (Just set) ok {ciClassification = Just NonStatutoryReference} `shouldBe` NeedsReview
+            resultOf
+                (Just set)
+                ok {ciClassification = Just NonStatutoryReference, ciNow = at (fromGregorian 2060 1 1)}
+                `shouldBe` NotApplicable
             resultOf (Just set) ok {ciClassification = Nothing} `shouldBe` NeedsReview
             resultOf (Just set) ok {ciClassification = Just PendingClassification} `shouldBe` NeedsReview
         it "needs review for scanner preservation without scan facts (FR-SCN-001)" $
@@ -443,6 +459,78 @@ spec = do
                 releaseBlockers ctx (day 2026 6 1) evidence emptyPreservation `shouldBe` [NotClassified]
                 unobliged <- either (fail . show) pure (run ctx [ClassifyEvidence evidence Nothing])
                 releaseBlockers ctx (day 2026 6 1) evidence unobliged `shouldBe` [NoObligationEstablished]
+        it
+            "FR-RET-004 keeps the original of evidence reclassified as non-statutory while its obligation runs"
+            $ do
+                state <-
+                    expectRight
+                        "a book"
+                        ( run
+                            ctx
+                            [ ClassifyEvidence evidence Nothing
+                            , EstablishObligation (mkId 10) evidence (profilePeriod profile) (obligationInputFor txDay)
+                            , ClassifyEvidence evidence (Just (NonStatutoryReference, reason "控え"))
+                            ]
+                        )
+                releaseBlockers ctx (day 2026 6 1) evidence state `shouldSatisfy` \case
+                    [ObligationStillActive _ (Retaining _)] -> True
+                    _ -> False
+                -- 期限を過ぎたら消せる
+                releaseBlockers ctx (day 2060 1 1) evidence state `shouldBe` []
+        it "FR-RET-004 keeps the original when a correction extends the retention of a released obligation" $ do
+            let
+                exempt = prsContext set profile {profileConsumptionTax = ExemptBusiness} [verifiedAt now]
+            established <-
+                expectRight
+                    "a book"
+                    ( run
+                        exempt
+                        [ ClassifyEvidence evidence Nothing
+                        , EstablishObligation (mkId 10) evidence (profilePeriod profile) (obligationInputFor txDay)
+                        ]
+                    )
+            duty <- expectJust "obligation" (findObligation (mkId 10) established)
+            until' <-
+                expectJust
+                    "retention"
+                    (componentUntil <$> longestRetention (recordedResult (latestRetention duty)))
+            let
+                expired = dayAfter until'
+            released <-
+                expectRight
+                    "a book"
+                    ( foldl' applyEvent established
+                        <$> decide exempt (ReleaseObligation (mkId 10) (reason "期限後") expired) established
+                    )
+            releaseBlockers exempt expired evidence released `shouldBe` []
+            -- 課税事業者だったと訂正すると、期限が延びる
+            releaseBlockers ctx expired evidence released `shouldSatisfy` \case
+                [ObligationStillActive _ (Retaining _)] -> True
+                _ -> False
+        it "FR-RET-004 blocks for a running obligation whatever the classification" $
+            checkCoverage $
+                forAll ((,) <$> elements [minBound .. maxBound] <*> choose (0, 20)) \(chosen, years) ->
+                    let
+                        today = fromGregorian (2026 + years) 6 1
+                        classified = case chosen of
+                            PendingClassification -> []
+                            ElectronicTransactionPreservation -> [ClassifyEvidence evidence Nothing]
+                            other -> [ClassifyEvidence evidence (Just (other, reason "区分"))]
+                        establish =
+                            EstablishObligation (mkId 10) evidence (profilePeriod profile) (obligationInputFor txDay)
+                        running = \case
+                            ObligationStillActive _ _ -> True
+                            _ -> False
+                    in
+                        case run ctx (establish : classified) of
+                            Left problems -> counterexample (show problems) False
+                            Right state ->
+                                let
+                                    inForce = any running (releaseBlockers ctx today evidence state)
+                                in
+                                    cover 20 inForce "running"
+                                        $ cover 20 (not inForce) "expired"
+                                        $ inForce === (today <= fromGregorian 2034 3 15)
         it
             "rejects a blank record, a record for another evidence's obligation or location, and an unknown regulation"
             $ do

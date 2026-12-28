@@ -303,22 +303,25 @@ spec = describe "assessments that no longer hold" do
     it
         "FR-PRS-001 shows evidence that was out of scope and is now classified as an electronic transaction"
         do
-            a <- prepared
+            book <- bookCreated
+            received <-
+                committedState <$> expectCommitted (registerEvidence (envOn 2) book (evidenceRequest 'b'))
+            evidence <- Evidence.evidenceId <$> firstOf (Evidence.findAllEvidence (bookEvidence received))
             let
-                classified profile = WritePreservation (ClassifyEvidence (assessedEvidence a) (Just (profile, reason "分類の見直し")))
-            reference <- damage 6 =<< ran 7 (assessedBook a) (classified NonStatutoryReference :| [])
+                classified profile = WritePreservation (ClassifyEvidence evidence (Just (profile, reason "分類の見直し")))
             state <-
                 ran
                     8
-                    reference
-                    ( WritePreservation
-                        (AssessCompliance (mkId 907) (assessedEvidence a) verifiedOn verificationFreshness Nothing)
-                        :| []
+                    received
+                    ( classified NonStatutoryReference
+                        :| [ WritePreservation
+                                (AssessCompliance (mkId 907) evidence verifiedOn verificationFreshness Nothing)
+                           ]
                     )
             listed state `shouldBe` [(Passed, [])]
             back <- ran 9 state (classified ElectronicTransactionPreservation :| [])
-            listed back `shouldBe` warned a
-            settled a back `shouldBe` [False]
+            listed back `shouldBe` [(Warning, [RefEvidence evidence])]
+            [isSettled r | r <- preservationRows checkedNow back, rowEvidence r == evidence] `shouldBe` [False]
     it "FR-RET-005 leaves out evidence whose obligation was released after its period" do
         a <- compliant
         damaged <- damage 9 (assessedBook a)
@@ -328,7 +331,41 @@ spec = describe "assessments that no longer hold" do
                 damaged
                 (WritePreservation (ReleaseObligation (mkId 900) (reason "保存期間の経過") (fromGregorian 2060 1 1)) :| [])
         listed damaged `shouldBe` warned a
-        listed released `shouldBe` [(Passed, [])]
+        checkAt (Just (UTCTime (fromGregorian 2060 1 1) 0)) released `shouldBe` [(Passed, [])]
+    it "FR-RET-004 shows evidence that was called non-statutory while its obligation still runs" do
+        a <- compliant
+        reference <-
+            ran
+                11
+                (assessedBook a)
+                ( WritePreservation
+                    (ClassifyEvidence (assessedEvidence a) (Just (NonStatutoryReference, reason "控え")))
+                    :| []
+                )
+        listed reference `shouldBe` warned a
+        settled a reference `shouldBe` [False]
+    it
+        "FR-RET-004 shows evidence again when a correction extends the retention of a released obligation"
+        do
+            a <- compliant
+            let
+                exempt = (assessedProfile a) {profileConsumptionTax = Taxpayer.ExemptBusiness}
+                afterExempt = fromGregorian 2034 1 1
+                checkOn = checkAt (Just (UTCTime afterExempt 0))
+            shortened <-
+                ran 11 (assessedBook a) (WriteTaxpayer (Taxpayer.CorrectPeriodProfile exempt (reason "免税")) :| [])
+            released <-
+                ran
+                    12
+                    shortened
+                    (WritePreservation (ReleaseObligation (mkId 900) (reason "保存期間の経過") afterExempt) :| [])
+            checkOn released `shouldBe` [(Passed, [])]
+            extended <-
+                ran
+                    13
+                    released
+                    (WriteTaxpayer (Taxpayer.CorrectPeriodProfile (assessedProfile a) (reason "課税")) :| [])
+            checkOn extended `shouldBe` warned a
     it "FR-EVD-008 leaves out withdrawn evidence" do
         a <- compliant
         damaged <- damage 11 (assessedBook a)

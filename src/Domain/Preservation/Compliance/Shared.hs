@@ -3,6 +3,7 @@ module Domain.Preservation.Compliance.Shared
     ( activeResults
     , obligationRefs
     , obligationFindings
+    , nonStatutory
     , selectFor
     , conditionsOf
     , originalFinding
@@ -12,7 +13,7 @@ module Domain.Preservation.Compliance.Shared
 where
 
 import Data.Maybe (mapMaybe)
-import Data.Time.Clock (diffUTCTime)
+import Data.Time.Clock (UTCTime (..), diffUTCTime)
 
 import Data.Map.Strict qualified as Map
 
@@ -31,7 +32,7 @@ import Domain.Preservation.Compliance.Finding
 import Domain.Preservation.Measure (MeasureKind (..), PreservationRecord (..), TamperMeasure (..))
 import Domain.Preservation.Obligation
 import Domain.Preservation.Practice
-import Domain.Preservation.Retention (retentionGaps, retentionRefs)
+import Domain.Preservation.Retention (isExpired, retentionGaps, retentionRefs, retentionStatus)
 import Domain.Storage (Availability (..))
 import Domain.Taxpayer (PeriodProfile (..))
 
@@ -52,6 +53,16 @@ obligationFindings input = case activeResults input of
             : case concatMap (retentionGaps . recordedResult) results of
                 [] -> [Satisfied RetentionRequirement]
                 gaps -> [Undetermined RetentionRequirement (RetentionProblem gaps)]
+
+
+-- | 法定保存の対象外。期限を過ぎていない保存義務が残っていれば、分類と義務が食い違うので、対象外とせず要確認とする。
+nonStatutory :: ComplianceInput -> ([LegalRuleRef], [Finding])
+nonStatutory input
+    | all (isExpired . retentionStatus today . recordedResult) (activeResults input) =
+        ([], [Satisfied ClassifiedRequirement])
+    | otherwise = (obligationRefs input, [Undetermined ClassifiedRequirement ObligationStillRunning])
+    where
+        today = utctDay (ciNow input)
 
 
 -- | 取引の日の規則。取得経路で対象を限る規則には、経路を渡す。

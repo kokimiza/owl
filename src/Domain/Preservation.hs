@@ -20,6 +20,7 @@ module Domain.Preservation
     , BooksRetention (..)
     , booksRetention
     , releaseBlockers
+    , runningObligations
     , PreservationState
     , emptyPreservation
     , findClassification

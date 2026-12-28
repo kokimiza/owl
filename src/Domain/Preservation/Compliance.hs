@@ -43,7 +43,7 @@ assessCompliance set input = (resultOf (ciClassification input) findings, refs, 
         (refs, findings) = case ciClassification input of
             Nothing -> ([], [Undetermined ClassifiedRequirement Unclassified])
             Just PendingClassification -> ([], [Undetermined ClassifiedRequirement Unclassified])
-            Just NonStatutoryReference -> ([], [Satisfied ClassifiedRequirement])
+            Just NonStatutoryReference -> nonStatutory input
             Just ElectronicTransactionPreservation -> electronic set input
             Just ScannerPreservation -> scanner set input
             Just other ->

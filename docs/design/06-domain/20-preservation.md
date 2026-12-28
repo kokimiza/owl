@@ -115,7 +115,7 @@ data Requirement = ClassifiedRequirement | ObligationRequirement | RetentionRequ
 | --- | --- |
 | 規則が下書き・見つからない、前提の値が欠ける、利用者の申告が必要な条件が未回答 | `NeedsReview` |
 | 保存区分が未分類 | `NeedsReview` |
-| 法令上の保存義務がない区分（`NonStatutoryReference`） | `NotApplicable` |
+| 法令上の保存義務がない区分（`NonStatutoryReference`） | `NotApplicable`。ただし、解除していない保存義務の期限が過ぎていなければ、分類と義務が食い違うので `NeedsReview` |
 | OWL がまだ要件を評価しない区分（スキャナ保存・電子帳簿は P1） | `NotEvaluated` |
 | 必要な要件の一部だけを満たした | `PartiallyCompliant` |
 | 原本の所在が `Missing`・`Corrupted`、または必要な措置・申告がない | `NonCompliant` |
@@ -129,7 +129,7 @@ data Requirement = ClassifiedRequirement | ObligationRequirement | RetentionRequ
   - `owl check` と締めの検査に警告として並べる（`CHK-PRS-05`）。期間では区切らず、帳簿全体の有効な証憑を対象とする。
   - 最新の評価ではなく、これまでの評価を見る。評価し直しただけでは消えず、要件を満たすまで残る。
   - `owl status` と証憑の一覧では対応済みに数えず、`owl compliance reassess` の対象に戻す。`owl compliance status` では、記録した結果に「今は成り立たない」と添え、今の計算の結果と根拠を並べる。
-  - 保存義務をすべて解除した証憑と、取り下げ・差し替えた証憑は除く。
+  - 保存義務をすべて解除した証憑と、取り下げ・差し替えた証憑は除く。解除した後の訂正で期限が延び、計算し直すと続いている義務があるものは、除かずに示す。
   - 照合からの日数を数えるので、検査する時刻が要る。時刻を渡さない検査では未実施とする。
 - 表示では、満たした要件と満たしていない要件を具体的に示し、利用者の設定・運用・保存先の構成に依存する要件を明示する。評価は税務当局の認定ではないことを表示する（FR-PRS-006）。
 
@@ -165,6 +165,9 @@ retentionStatus :: Day -> RetentionResult -> RetentionStatus
 
 - 期限を過ぎても自動で削除しない。`Expired` は「削除できるかもしれない」ことを示すだけである（FR-RET-004）。
 - 削除の判定（`releaseBlockers`）と、実際の削除（例外的な削除、9.15）を分ける。`releaseBlockers` は、評価する日に、すべての保存義務を現在の規則で評価し直し、どれも続いていない場合だけ空を返す。
+  - **保存区分によらず保存義務を見る。** 義務を設けた後に、法定保存の対象外（`NonStatutoryReference`）へ分類し直しても、義務は終わらず、原本は消せない。
+  - **解除した義務も計算し直す。** 解除は、そのときの属性で期限を過ぎていたという記録である。後から課税期間の属性を訂正して期限が延びれば、原本は消せない。計算できない義務は要確認として、消せないほうに倒す。
+  - 義務を誤って設けたときも、期限までは消せない。誤った分類で消してしまうより、残しすぎるほうを選ぶ。
 - 保存義務の解除（`Released`）は理由・期限が過ぎたことを確かめた日・規則の参照を持つ。
 
 ## 6.20.7. 訂正と保存義務

@@ -104,6 +104,9 @@
   "cellProbNoObligation": {
     "text": "no obligation recorded"
   },
+  "cellProbObligationRuns": {
+    "text": "classified as non-statutory, but its obligation still runs"
+  },
   "cellProbRetention": {
     "text": "the period cannot be calculated"
   },

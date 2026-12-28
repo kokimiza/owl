@@ -11,6 +11,7 @@ module Domain.Preservation.Retention
     , RetentionGap (..)
     , RetentionResult (..)
     , RetentionStatus (..)
+    , isExpired
     , retentionRuleFor
     , lossYearRule
     , consumptionTaxRule
@@ -129,6 +130,12 @@ data RetentionStatus
     | Expired Day
     | RetentionNeedsReview [RetentionGap]
     deriving stock (Data, Eq, Generic, Show)
+
+
+isExpired :: RetentionStatus -> Bool
+isExpired = \case
+    Expired _ -> True
+    _ -> False
 
 
 -- | 所得税・法人税の保存義務の規則（納税者の種類・申告の種類・書類の区分で決まる）。

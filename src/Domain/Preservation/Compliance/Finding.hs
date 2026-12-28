@@ -55,6 +55,8 @@ data Requirement
 data Problem
     = Unclassified
     | NoObligation
+    | -- | 法定保存の対象外に分類したが、期限を過ぎていない保存義務がある
+      ObligationStillRunning
     | RetentionProblem [RetentionGap]
     | RuleProblem RuleGap
     | UnexpectedRuleValue RuleId
@@ -118,7 +120,7 @@ isUnresolvedResult = \case
 -- | 所見から結果を決める（6.20.4 の表）。
 resultOf :: Maybe PreservationProfile -> [Finding] -> ComplianceResult
 resultOf profile findings
-    | profile == Just NonStatutoryReference = NotApplicable
+    | profile == Just NonStatutoryReference && not (any open findings) = NotApplicable
     | any brokenOriginal findings = NonCompliant
     | any undetermined findings = NeedsReview
     | not (any unsatisfied findings) = Compliant
@@ -128,6 +130,7 @@ resultOf profile findings
         brokenOriginal = \case
             Unsatisfied OriginalRequirement (OriginalState _) -> True
             _ -> False
+        open finding = undetermined finding || unsatisfied finding
         undetermined = \case Undetermined _ _ -> True; _ -> False
         unsatisfied = \case Unsatisfied _ _ -> True; _ -> False
         measureSatisfied = \case

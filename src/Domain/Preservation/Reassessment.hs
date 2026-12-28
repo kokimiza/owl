@@ -10,7 +10,7 @@ module Domain.Preservation.Reassessment
 where
 
 import Data.Maybe (isJust, listToMaybe)
-import Data.Time.Clock (UTCTime)
+import Data.Time.Clock (UTCTime (..))
 
 import Domain.Evidence
 import Domain.Preservation
@@ -29,18 +29,20 @@ isSettledResult = not . isUnresolvedResult
 {- | 適合か対象外と評価したことがあるのに、今の前提で計算すると、どちらでもない証憑の、今の評価。
 
 評価は、その時点の前提での計算を写したもので、後から書き換えない。最新の評価ではなく、これまでの評価を見る。評価し直しても、
-要件を満たすまで残る。保存義務をすべて解除した証憑は、保存を終えたものなので除く。
+要件を満たすまで残る。保存義務をすべて解除した証憑は、保存を終えたものなので除く。ただし、解除した後の訂正で期限が延び、
+計算し直すと続いている義務があれば、まだ終わっていない。
 -}
 lapsedAssessment
     :: PreservationContext -> UTCTime -> PreservationState -> EvidenceId -> Maybe Evaluation
 lapsedAssessment context at state e
     | not (any (isSettledResult . complianceResult) (findAssessmentsOf e state)) = Nothing
-    | not (null obligations) && not (any isActiveObligation obligations) = Nothing
+    | not (null obligations) && not (any isActiveObligation obligations) && null running = Nothing
     | otherwise = case evaluateCompliance context at verificationFreshness e state of
         Right current | not (isSettledResult (evaluatedResult current)) -> Just current
         _ -> Nothing
     where
         obligations = findObligationsOf e state
+        running = runningObligations context (utctDay at) e state
 
 
 -- | 有効な証憑のうち、評価が成り立たなくなったもの。
