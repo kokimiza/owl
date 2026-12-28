@@ -135,7 +135,8 @@ data Wanting permission event = Wanting {
 途中で失敗したら、そこでやめる。
 -}
 writeCopies
-    :: Application permission event state violation
+    :: Ord permission
+    => Application permission event state violation
     -> Copyist permission event
     -> KeyRing
     -> Map Path (Wanting permission event)

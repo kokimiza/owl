@@ -53,14 +53,14 @@ data Application permission event state violation = Application {
 'decodeEvent'・'controlOf'・'reliesOn'・'erases'・'checkSignature' のどれかの答えを変えたときにも変える。変え忘れると、古い
 答えのまま開く。規則（'ruling'）は、開くたびに計算し直すので、含まない。
 
-'unpackEvent' は、渡されたバイト列をつかまず、計算し終えた値を返すこと。
+'unpackEvent' と 'unpackPermission' は、渡されたバイト列をつかまず、計算し終えた値を返すこと。
 -}
 data FastCodec permission event = FastCodec {
     codecVersion :: Text
     , packEvent :: event -> Builder
     , unpackEvent :: ByteString -> Maybe event
-    , packPermission :: permission -> Int
-    , unpackPermission :: Int -> Maybe permission
+    , packPermission :: permission -> Builder
+    , unpackPermission :: ByteString -> Maybe permission
     }
 
 

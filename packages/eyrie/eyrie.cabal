@@ -193,6 +193,7 @@ test-suite eyrie-test
         JudgeSpec
         KeySpec
         LadderSpec
+        LayoutSpec
         LongSpec
         MixedSpec
         OneUseSpec

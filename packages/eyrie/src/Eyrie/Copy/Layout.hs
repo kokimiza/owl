@@ -1,7 +1,7 @@
 {- | 写しの中身の並べ方（設計書 6.2）。
 
-索引には、確かめ終えたコミットの、本文を除いた分を置く。本文の写しには、規則に渡す中身を置く。同じ識別子は一度だけ書き、
-番号で指す。読んだときに、同じ値を共有するためでもある。
+索引には、確かめ終えたコミットの、本文を除いた分を置く。本文の写しには、規則に渡す中身を置く。同じ識別子と、
+同じ権限の組は、一度だけ書き、番号で指す。読んだときに、同じ値を共有するためでもある。
 -}
 module Eyrie.Copy.Layout
     ( Index (..)
@@ -61,7 +61,7 @@ data Index permission event = Index {
 'codecVersion' で刻む。どちらかが違えば、使わない。
 -}
 layout :: Text
-layout = "eyrie/copy/2"
+layout = "eyrie/copy/3"
 
 
 stamped :: FastCodec permission event -> Packed -> ByteString
@@ -78,26 +78,49 @@ unstamped codec act = unpacked do
     act
 
 
--- | 識別子に、出てきた順の番号を付ける。
-type Numbering = State (Map CommitId Int)
+-- | 識別子と権限の組に、出てきた順の番号を付ける。
+type Numbering permission = State (Seen permission)
 
 
-numbering :: CommitId -> Numbering Packed
-numbering i = state \seen -> case Map.lookup i seen of
+data Seen permission = Seen {
+    seenIds :: !(Map CommitId Int)
+    , seenGrants :: !(Map (Set permission) Int)
+    }
+
+
+numbering :: CommitId -> Numbering permission Packed
+numbering i = state \seen -> (\ids -> seen {seenIds = ids}) <$> numberIn (seenIds seen) i
+
+
+-- | 権限の組。種類は端末や利用者の数ほどしかないが、すべての記録が持つ。
+permissions :: Ord permission => Set permission -> Numbering permission Packed
+permissions granted = state \seen -> (\grants' -> seen {seenGrants = grants'}) <$> numberIn (seenGrants seen) granted
+
+
+numberIn :: Ord k => Map k Int -> k -> (Packed, Map k Int)
+numberIn seen k = case Map.lookup k seen of
     Just n -> (packWhole n, seen)
-    Nothing -> (packWhole (Map.size seen), Map.insert i (Map.size seen) seen)
+    Nothing -> (packWhole (Map.size seen), Map.insert k (Map.size seen) seen)
 
 
-withTable :: Numbering Packed -> Packed
-withTable act = packMany packId (map fst (sortOn snd (Map.toList seen))) <> content
+withTable :: Numbering permission Packed -> Packed
+withTable act = packMany packId (inOrder (seenIds seen)) <> content
     where
-        (content, seen) = runState act Map.empty
+        (content, seen) = numbered act
 
 
-type Look = Int -> Unpacking CommitId
+numbered :: Numbering permission a -> (a, Seen permission)
+numbered act = runState act (Seen Map.empty Map.empty)
 
 
-unpackTable :: Unpacking Look
+inOrder :: Map k Int -> [k]
+inOrder = map fst . sortOn snd . Map.toList
+
+
+type Look a = Int -> Unpacking a
+
+
+unpackTable :: Unpacking (Look CommitId)
 unpackTable = lookingIn <$> unpackMany unpackId
 
 
@@ -106,37 +129,43 @@ unpackTable = lookingIn <$> unpackMany unpackId
 写しがなければ、そのコミットは履歴に入らず、待つ。写しから入れると、写しの有無で答えが変わる（FR-EYR-108、129）。
 本文は、索引を読めたときだけ使うので、索引で確かめれば足りる。
 -}
-unpackKnownTable :: Methods -> Unpacking Look
+unpackKnownTable :: Methods -> Unpacking (Look CommitId)
 unpackKnownTable known = do
     ids <- unpackMany unpackId
     orUnfit (guard (all ((`Map.member` known) . digestName) ids))
     pure (lookingIn ids)
 
 
-lookingIn :: [CommitId] -> Look
-lookingIn ids = orUnfit . (`IntMap.lookup` table)
+lookingIn :: [a] -> Look a
+lookingIn items = orUnfit . (`IntMap.lookup` table)
     where
-        !table = IntMap.fromDistinctAscList (zip [0 ..] ids)
+        !table = IntMap.fromDistinctAscList (zip [0 ..] items)
 
 
-many' :: (a -> Numbering Packed) -> [a] -> Numbering Packed
+many' :: (a -> Numbering permission Packed) -> [a] -> Numbering permission Packed
 many' one items = (packWhole (length items) <>) . mconcat <$> traverse one items
 
 
 packIndex
-    :: FastCodec permission event -> Map Path Cover -> Map CommitId (Sketch permission event) -> ByteString
+    :: Ord permission
+    => FastCodec permission event -> Map Path Cover -> Map CommitId (Sketch permission event) -> ByteString
 packIndex codec covering sketches =
     stamped
         codec
-        (packMany source (Map.toAscList covering) <> withTable (many' one (Map.toAscList sketches)))
+        ( packMany source (Map.toAscList covering)
+            <> packMany packId (inOrder (seenIds seen))
+            <> packMany (packMany (packBytes . built . packPermission codec)) (inOrder (seenGrants seen))
+            <> content
+        )
     where
+        (content, seen) = numbered (many' one (Map.toAscList sketches))
         source (path, cover) = packSource path <> packWhole (coveredSize cover) <> packBytes (coveredHash cover)
         places = Map.fromList (zip (Map.keys covering) [0 ..])
         one (i, s) = do
             let
                 k = keeping s
             here <- numbering i
-            print' <- packMaybe id <$> traverse (packLineage codec . lineage) (outlined s)
+            print' <- packMaybe id <$> traverse (packLineage . lineage) (outlined s)
             declared' <- many' reference (Set.toAscList (declares k))
             pure
                 ( here
@@ -160,12 +189,15 @@ unpackIndex
 unpackIndex codec known = unstamped codec do
     sources <- unpackMany ((,) <$> unpackSource <*> (Cover <$> unpackWhole <*> unpackBytes))
     look <- unpackKnownTable known
+    granted <-
+        lookingIn
+            <$> unpackMany (Set.fromList <$> unpackMany (unpackSlice >>= orUnfit . unpackPermission codec))
     let
         paths = IntMap.fromList (zip [0 ..] (map fst sources))
         one = do
             i <- unpackWhole >>= look
             name <- unpackBytes >>= orUnfit . mkName
-            line <- unpackMaybe (unpackLineage codec look)
+            line <- unpackMaybe (unpackLineage look granted)
             declared' <- Set.fromDistinctAscList <$> unpackMany (unpackReference look)
             count <- unpackWhole
             at <-
@@ -210,32 +242,24 @@ unpackSource =
         name = unpackBytes >>= orUnfit . mkName
 
 
-reference :: ValueRef -> Numbering Packed
+reference :: ValueRef -> Numbering permission Packed
 reference (ValueRef i n) = (<> packWhole n) <$> numbering i
 
 
-unpackReference :: Look -> Unpacking ValueRef
+unpackReference :: Look CommitId -> Unpacking ValueRef
 unpackReference look = ValueRef <$> (unpackWhole >>= look) <*> unpackWhole
 
 
-principal :: Principal -> Numbering Packed
+principal :: Principal -> Numbering permission Packed
 principal (Principal i n) = (<> packWhole n) <$> numbering i
 
 
-unpackPrincipal :: Look -> Unpacking Principal
+unpackPrincipal :: Look CommitId -> Unpacking Principal
 unpackPrincipal look = Principal <$> (unpackWhole >>= look) <*> unpackWhole
 
 
-permissions :: FastCodec permission event -> Set permission -> Packed
-permissions codec = packMany (packWhole . packPermission codec)
-
-
-unpackPermissions :: Ord permission => FastCodec permission event -> Unpacking (Set permission)
-unpackPermissions codec = Set.fromList <$> unpackMany (unpackWhole >>= orUnfit . unpackPermission codec)
-
-
-packLineage :: FastCodec permission event -> Lineage permission -> Numbering Packed
-packLineage codec = \case
+packLineage :: Ord permission => Lineage permission -> Numbering permission Packed
+packLineage = \case
     Root signed controls -> joined [pure (packWhole 0), signing signed, controlling controls]
     Events parent signed controls -> joined [pure (packWhole 1), numbering parent, signing signed, controlling controls]
     Merge parents -> joined [pure (packWhole 2), ids parents]
@@ -248,20 +272,21 @@ packLineage codec = \case
                 [ principal (author signed)
                 , many' principal (Set.toAscList (cosigners signed))
                 , many'
-                    (\(p, needed) -> (<> permissions codec needed) <$> principal p)
+                    (\(p, needed) -> (<>) <$> principal p <*> permissions needed)
                     (Map.toAscList (relies signed))
                 ]
         controlling = many' (\(at, c) -> (packWhole at <>) <$> control c) . Map.toAscList
         control = \case
             Enrol e ->
                 joined
-                    [ pure (packWhole 0 <> permissions codec (grants e))
+                    [ pure (packWhole 0)
+                    , permissions (grants e)
                     , optional principal (succeeds e)
                     , pure (packWhole (case proof e of ItsSignature -> 0; NoProof -> 1))
                     ]
-            EnrolForOneUse granted -> pure (packWhole 1 <> permissions codec granted)
+            EnrolForOneUse granted -> (packWhole 1 <>) <$> permissions granted
             Revoke p -> joined [pure (packWhole 2), principal p]
-            Withdraw p taken -> joined [pure (packWhole 3), principal p, pure (permissions codec taken)]
+            Withdraw p taken -> joined [pure (packWhole 3), principal p, permissions taken]
             Entrust key to ->
                 joined [pure (packWhole 4 <> packBytes (keyNameBytes key)), many' recipient (Set.toAscList to)]
         recipient = \case
@@ -270,9 +295,8 @@ packLineage codec = \case
         optional one = fmap (packMaybe id) . traverse one
 
 
-unpackLineage
-    :: Ord permission => FastCodec permission event -> Look -> Unpacking (Lineage permission)
-unpackLineage codec look =
+unpackLineage :: Look CommitId -> Look (Set permission) -> Unpacking (Lineage permission)
+unpackLineage look numberedGrant =
     unpackWhole >>= \case
         0 -> Root <$> signing <*> controlling
         1 -> Events <$> (unpackWhole >>= look) <*> signing <*> controlling
@@ -282,7 +306,7 @@ unpackLineage codec look =
     where
         ids = Set.fromDistinctAscList <$> unpackMany (unpackWhole >>= look)
         who = unpackPrincipal look
-        granted = unpackPermissions codec
+        granted = unpackWhole >>= numberedGrant
         signing =
             Signed
                 <$> who

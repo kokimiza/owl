@@ -246,11 +246,11 @@ wholes = Map.fromDistinctAscList [(small' n, n) | n <- [0 .. 100_000]]
 fastActs :: FastCodec Permission Act
 fastActs =
     FastCodec {
-        codecVersion = "passbook/2"
+        codecVersion = "passbook/3"
         , packEvent = packAct
         , unpackEvent = unpacked unpackAct
-        , packPermission = fromEnum
-        , unpackPermission = (`Map.lookup` permissions)
+        , packPermission = packWhole . fromEnum
+        , unpackPermission = unpacked (unpackWhole >>= orUnfit . (`Map.lookup` permissions))
         }
 
 

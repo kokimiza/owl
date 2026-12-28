@@ -23,6 +23,7 @@ import JoinSpec qualified
 import JudgeSpec qualified
 import KeySpec qualified
 import LadderSpec qualified
+import LayoutSpec qualified
 import LongSpec qualified
 import MixedSpec qualified
 import OneUseSpec qualified
@@ -76,6 +77,7 @@ main = do
                 *> JoinSpec.spec
                 *> AdoptSpec.spec
                 *> LadderSpec.spec
+                *> LayoutSpec.spec
                 *> LongSpec.spec
                 *> FleetSpec.spec
                 *> ShareSpec.spec
