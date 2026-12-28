@@ -14,6 +14,8 @@ module Eyrie.Judge.Authority
     , lingeringPrincipals
     , isFounded
     , foundedOn
+    , introducers
+    , keyHolders
     , recipientIn
     , MayControl
     , Powers (..)
@@ -53,12 +55,14 @@ import Eyrie.History
 -- | 有効な支配イベントの集合。合わせるのは集合の和なので、順にも重なりにもよらない。
 data Authority permission = Authority {
     enrolled :: !(Map Principal (Enrolment permission))
+    , introducers :: !(Map Principal Principal)
+    -- ^ 登録ごとの、それを書いた著者。失効した登録も含む（FR-EYR-147）
     , revoked :: !(Set Principal)
     , withdrawn :: !(Map Principal (Set permission))
     , forOneUse :: !(Set Principal)
     -- ^ 登録のうち、一度だけ使えるもの
     , spent :: !(Set Principal)
-    , holders :: !(Map KeyName (Set Principal))
+    , keyHolders :: !(Map KeyName (Set Principal))
     -- ^ 鍵を渡した者と、渡された者
     , baseless :: !(Set Principal)
     -- ^ 登録したコミットが採用されていない主体。第 1 層では、まだ分からないので空である
@@ -70,16 +74,17 @@ instance Ord permission => Semigroup (Authority permission) where
     a <> b =
         Authority
             (Map.union (enrolled a) (enrolled b))
+            (Map.union (introducers a) (introducers b))
             (Set.union (revoked a) (revoked b))
             (Map.unionWith Set.union (withdrawn a) (withdrawn b))
             (Set.union (forOneUse a) (forOneUse b))
             (Set.union (spent a) (spent b))
-            (Map.unionWith Set.union (holders a) (holders b))
+            (Map.unionWith Set.union (keyHolders a) (keyHolders b))
             (Set.union (baseless a) (baseless b))
 
 
 instance Ord permission => Monoid (Authority permission) where
-    mempty = Authority Map.empty Set.empty Map.empty Set.empty Set.empty Map.empty Set.empty
+    mempty = Authority Map.empty Map.empty Set.empty Map.empty Set.empty Set.empty Map.empty Set.empty
 
 
 enrolmentOf :: Principal -> Authority permission -> Maybe (Enrolment permission)
@@ -346,7 +351,7 @@ extendStanding powers chosen history = admit
                 all
                     (`Map.member` enrolled (before <> foldMap enrolling (Map.toList (controlsOf commit))))
                     (recipientIn i `Set.map` recipients)
-                    && all (Set.member (author signed)) (Map.lookup key (holders before))
+                    && all (Set.member (author signed)) (Map.lookup key (keyHolders before))
             where
                 -- 一度だけ使える主体は、使うほかに終わらせる方法がない。盗まれた端末に止められると、復旧できなくなる
                 isOrdinary p = Map.member p (enrolled before) && not (isForOneUse p before)
@@ -361,21 +366,23 @@ extendStanding powers chosen history = admit
 effectOf
     :: Ord permission => CommitId -> Maybe Principal -> Int -> Control permission -> Authority permission
 effectOf i giver at = \case
-    Enrol enrolment -> mempty {enrolled = Map.singleton self enrolment}
+    Enrol enrolment -> introduced enrolment
     EnrolForOneUse permissions ->
-        mempty {
-            enrolled = Map.singleton self (Enrolment permissions Nothing ItsSignature)
-            , forOneUse = Set.singleton self
-            }
+        (introduced (Enrolment permissions Nothing ItsSignature)) {forOneUse = Set.singleton self}
     Revoke p -> mempty {revoked = Set.singleton p}
     Withdraw p permissions -> mempty {withdrawn = Map.singleton p permissions}
     Entrust key recipients ->
         mempty {
-            holders =
+            keyHolders =
                 Map.singleton key (Set.union (foldMap Set.singleton giver) (Set.map (recipientIn i) recipients))
             }
     where
         self = Principal i at
+        introduced enrolment =
+            mempty {
+                enrolled = Map.singleton self enrolment
+                , introducers = foldMap (Map.singleton self) giver
+                }
 
 
 -- | 渡した相手を、登録の位置に直す。

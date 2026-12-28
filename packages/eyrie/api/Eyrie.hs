@@ -52,6 +52,8 @@ module Eyrie
     , everyEnrolment
     , lingeringPrincipals
     , isFounded
+    , introducers
+    , keyHolders
     , activePrincipals
 
       -- * 採否と状態

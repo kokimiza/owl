@@ -47,7 +47,36 @@ judged ws is = do
 
 
 spec :: Spec
-spec = describe "FR-EYR-131 書くのに使う鍵" do
+spec = do
+    traceable
+    usableKeys
+
+
+-- | 利用側の規則が、失効した者の登録したものと、鍵の渡し先を、祖先だけから確かめるのに使う。
+traceable :: Spec
+traceable = describe "FR-EYR-147 登録した者と、鍵を持つ者" do
+    it "names the author of every enrolment, the root and revoked ones included" do
+        authority <-
+            authorityAfter 2 [control 1 origin b (enrolling Nothing), control 2 (sampleId 1) a (Revoke b)]
+        Map.restrictKeys (introducers authority) (Set.fromList [a, b, Principal (sampleId 1) 0])
+            `shouldBe` Map.fromList [(a, a), (b, a), (Principal (sampleId 1) 0, b)]
+    it "says nothing of what the commit could not have known" do
+        authority <-
+            authorityAfter 2 [control 1 origin b (enrolling Nothing), control 2 origin a (Revoke b)]
+        Map.lookup (Principal (sampleId 1) 0) (introducers authority) `shouldBe` Nothing
+    it "lists the giver and the receivers of a key, joined over several handings" do
+        authority <-
+            authorityAfter 2 [control 1 origin a (handing 1 [b]), control 2 (sampleId 1) b (handing 1 [c])]
+        keyHolders authority `shouldBe` Map.singleton (sampleKey 1) (Set.fromList [a, b, c])
+    where
+        enrolling old = Enrol (Enrolment (Set.singleton Write) old ItsSignature)
+        authorityAfter n ws = do
+            e <- evaluation <$> receive ws (founding origin)
+            maybe (fail "no authority") pure (authorityOf e (sampleId n))
+
+
+usableKeys :: Spec
+usableKeys = describe "FR-EYR-131 書くのに使う鍵" do
     it "is one that was handed to the writer, by the record" $
         usable [control 1 origin a (handing 1 [a, c])] [(a, 1), (c, 1), (b, 1)]
             `shouldReturn` [[1], [1], []]

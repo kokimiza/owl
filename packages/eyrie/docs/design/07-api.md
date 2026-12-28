@@ -32,6 +32,8 @@ everyEnrolment   :: Authority permission -> Map Principal (Enrolment permission)
 activePrincipals :: Authority permission -> Map Principal (Set permission)         -- いま持つ権限
 lingeringPrincipals :: Authority permission -> Map Principal (Set permission)      -- 登録が採用されていないのに、止められていないもの
 isFounded        :: Principal -> Authority permission -> Bool                      -- その登録が採用されているか
+introducers      :: Authority permission -> Map Principal Principal                -- 登録ごとの、それを書いた著者
+keyHolders       :: Authority permission -> Map KeyName (Set Principal)            -- 鍵を渡した者と、渡された者
 ```
 
 `step`に渡すものと、`authorityOf`が返すものでは、採用されていないコミットが登録した主体は`activePrincipals`に入らず、`lingeringPrincipals`に入る（FR-EYR-144）。有効な端末やパスキーの一覧は、`activePrincipals`から作る。`mayControl`に渡すものでも、書かれた時点の採否で断られた登録は、同じように分けてある（FR-EYR-146）。境界の外のものを除いて初めて断られた登録だけは、まだ分からないので、有効なものに入る。
