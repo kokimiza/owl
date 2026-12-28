@@ -8,12 +8,14 @@ module Infrastructure.Lineage.Exchange
     , parcelLimit
     , receiving
     , settling
+    , attestNow
     )
 where
 
 import Control.Monad (void)
 import Control.Monad.Except (ExceptT (..), runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
+import Data.ByteArray (convert)
 import Data.ByteString (ByteString)
 import Data.Foldable (find, toList)
 import Data.Maybe (isJust, mapMaybe)
@@ -96,7 +98,33 @@ settling desk at lineage@(OpenLineage r _) = runExceptT do
     deliver desk at lineage
     me <- registered r (deskPeer desk)
     shed' <- withExceptT NotShed (ExceptT (shed r me (64 * 1024 * 1024)))
-    liftIO (tidied (openedBook shed'))
+    settled <- liftIO (tidied (openedBook shed'))
+    -- 並行した失効と鍵の更新で、証言に使う鍵が残っていないことがある。そのときは証言だけを飛ばし、
+    -- やり取り自体は終える。次の記録で新しい鍵が渡れば、証言も再開する
+    liftIO (attestNow desk settled) >>= \case
+        Right () -> pure settled
+        Left (NotAttested NoKeyToShare) -> pure settled
+        Left (NotAttested NotEnrolled) -> pure settled
+        Left trouble -> throwError trouble
+
+
+{- | ここまで進んだと証言し、控えをOSの資格情報の保管場所に置く（11-owl-interplay.md 11.10）。
+
+記録・やり取り・捨てた後のどれでも呼ぶ。忘れると、帳簿のフォルダごと巻き戻されても気付けない。
+-}
+attestNow :: Desk -> OpenLineage -> IO (Either Trouble ())
+attestNow desk (OpenLineage r _) = runExceptT do
+    me <- registered r (deskPeer desk)
+    signer <- signerAt' desk
+    outside <- withExceptT KeysUnavailable (ExceptT (witnessCopy desk))
+    bytes <- withExceptT NotAttested (ExceptT (attest r me signer (foldMap (pure . convert) outside)))
+    withExceptT KeysUnavailable (ExceptT (keepWitnessCopy desk (convert bytes)))
+    where
+        signerAt' d =
+            liftIO (deviceSigner d) >>= \case
+                Right (Just signer) -> pure signer
+                Right Nothing -> throwError NoDeviceKey
+                Left e -> throwError (KeysUnavailable e)
 
 
 -- | その端末の登録。いま記録を渡す相手であるものを選ぶ。

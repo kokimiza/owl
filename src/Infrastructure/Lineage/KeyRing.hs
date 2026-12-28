@@ -11,6 +11,8 @@ module Infrastructure.Lineage.KeyRing
     , newRecordKey
     , heldKey
     , originalKey
+    , witnessCopy
+    , keepWitnessCopy
     , takeDelivered
     , takeAddressedTo
     , wrapMissing
@@ -136,6 +138,17 @@ wrapMissing desk attached wanted = runExceptT (catMaybes <$> traverse one (toLis
             ExceptT (heldKey desk (keyInside to)) >>= \case
                 Just raw | Just record <- deskRecord desk -> ExceptT (Right <$> wrapped record to raw)
                 _ -> pure Nothing
+
+
+{- | 証言の外への控え（11-owl-interplay.md 11.10）。帳簿のフォルダと一緒に巻き戻らないよう、
+OSの資格情報の保管場所に置く。
+-}
+witnessCopy :: Desk -> IO (Either KeyStoreError (Maybe ScrubbedBytes))
+witnessCopy desk = readCredential (deskStore desk) (bookOf desk) (peerOf desk) "witness"
+
+
+keepWitnessCopy :: Desk -> ScrubbedBytes -> IO (Either KeyStoreError ())
+keepWitnessCopy desk = writeCredential (deskStore desk) (bookOf desk) (peerOf desk) "witness"
 
 
 keepNamed :: Desk -> (KeyName, ScrubbedBytes) -> IO (Either KeyStoreError ())

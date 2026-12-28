@@ -57,6 +57,8 @@ data Trouble
       NotShared ShareFailure
     | -- | 上限を超えた分を捨てられなかった
       NotShed ShedFailure
+    | -- | 証言できなかった。巻き戻しに気付けなくなる
+      NotAttested AttestFailure
     | -- | 並行した失効で、使える鍵が残っていない。この記録を先に書けば、合わせられる
       NeedsNewKey (NonEmpty DomainEvent)
     | -- | 使おうとした復旧の鍵が、もう有効でない。使い終えたか、この帳簿のものではない
