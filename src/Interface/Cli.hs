@@ -3,7 +3,7 @@
 * @owl [--offline | --network-demo] [--listen ADDR] [--dial ADDR]… [帳簿のフォルダ]@：画面を開く
 * @owl check [--book DIR]@：正本を読み込み、照合の結果を示す（9.4.2・9.6）
 * @owl unlock --force [--book DIR]@：中断で残った書込のロックを解除する（9.5.3）
-* @owl backup DEST [--book DIR] [--with-originals]@：バックアップ（9.14）
+* @owl backup DEST [--book DIR]@：バックアップ（9.14）
 * @owl backup verify PATH@：バックアップの照合（鍵は要らない）
 * @owl restore BACKUP DIR@：空のフォルダへの復元と検証
 
@@ -243,9 +243,9 @@ parseArguments = \case
         UnlockBook book <$ guard (null (positional a) && Args.flag "--force" a)
     ["backup", "verify", path] -> Right (VerifyBackup path)
     "backup" : rest -> usage Backup do
-        (book, a) <- parsed ["--with-originals"] [] [] rest
+        (book, a) <- parsed [] [] [] rest
         case positional a of
-            [to] -> Just (BackupBook book to (Args.flag "--with-originals" a))
+            [to] -> Just (BackupBook book to)
             _ -> Nothing
     ["restore", from, to] -> Right (RestoreBook from to)
     "restore" : _ -> Left (CommandUsage Restore)

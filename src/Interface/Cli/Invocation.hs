@@ -56,7 +56,7 @@ data Invocation
     | CheckBook FilePath
     | UnlockBook FilePath
     | -- | 帳簿・書き先（この下に @.owlbak@ を作る）・原本を含めるか
-      BackupBook FilePath FilePath Bool
+      BackupBook FilePath FilePath
     | VerifyBackup FilePath
     | -- | バックアップ・復元先
       RestoreBook FilePath FilePath

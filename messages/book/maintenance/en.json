@@ -60,14 +60,23 @@
   },
   "OriginalsLeft": {
     "$params": { "count": "Int" },
-    "plural": { "param": "count", "forms": { "one": "Not included: {count} evidence original. It stays where it is stored; back it up separately.", "other": "Not included: {count} evidence originals. They stay where they are stored; back them up separately." } }
+    "plural": { "param": "count", "forms": { "one": "Not included: {count} evidence original. Back up this storage separately:", "other": "Not included: {count} evidence originals. Back up this storage separately:" } }
   },
-  "OriginalsNotSupported": { "text": "--with-originals needs a storage provider, which this OWL does not have yet. Nothing was written." },
+  "OriginalsStoredAt": {
+    "$params": { "count": "Int", "kind": "Text", "store": "Text" },
+    "text": "  storage {store} ({kind}): originals {count}"
+  },
+  "OriginalsWithoutPlace": {
+    "$params": { "count": "Int" },
+    "text": "  originals with no recorded storage: {count}"
+  },
+  "NoOriginals": { "text": "There are no evidence originals yet." },
+  "OriginalsNeverIncluded": { "text": "Evidence originals are not in the backup. Back up the storage that holds them separately." },
   "PendingTxs": {
     "$params": { "count": "Int" },
     "plural": { "param": "count", "forms": { "one": "Info: {count} transaction was saved before the manifest was updated; the next save includes it.", "other": "Info: {count} transactions were saved before the manifest was updated; the next save includes them." } }
   },
-  "RegisterBeforeSync": { "text": "Register this device again before syncing the restored book." },
+  "RegisterBeforeSync": { "text": "Before syncing, register this device again with an invitation from a device that still works (owl peer invite). Only when no device is left, use the recovery code (owl peer recover; every other device is revoked)." },
   "RestoredAwaitingKeys": {
     "$params": { "folder": "Text", "objects": "Int" },
     "text": "Placed a copy of the book in {folder} after checking {objects} objects against the backup catalog. This device has no key for the book yet, so its contents are checked when it joins (owl peer join)."
@@ -78,8 +87,15 @@
     "plural": { "param": "transactions", "forms": { "one": "Restored {transactions} transaction to {folder} and replayed it.", "other": "Restored {transactions} transactions to {folder} and replayed them." } }
   },
   "RestoredBookUnreadable": { "text": "The restored book cannot be read:" },
-  "RestoredDiffers": { "text": "Error: the restored book does not match the book at the time of the backup." },
-  "RestoredMatches": { "text": "The restored book matches the book at the time of the backup." },
+  "RestoredNotTheSame": {
+    "$params": { "got": "Int", "wanted": "Int" },
+    "text": "Not restored: the book does not match the book at the time of the backup (transactions read: {got}, at the backup: {wanted}). Use another backup."
+  },
+  "TakenAt": {
+    "$params": { "at": "Text" },
+    "text": "The backup was made at {at} (UTC). Later records are not in it."
+  },
+  "RestoredMatches": { "text": "The records match the book at the time of the backup." },
   "RolledBack": {
     "$params": { "current": "Int", "seen": "Int" },
     "text": "Warning: this device's manifest is number {current}, older than number {seen} seen before. The book folder may have been replaced by an older copy."

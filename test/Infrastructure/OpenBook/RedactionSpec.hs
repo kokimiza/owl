@@ -95,7 +95,7 @@ withBook use = withTempDir \dir -> do
         expectRight "a book" =<< runUseCase initial (\env st -> createBook env st createRequest)
     backup <-
         expectRight "a backup"
-            =<< backupBook keys root testPeer False (dir </> "backup") (UTCTime (fromGregorian 2027 1 1) 0)
+            =<< backupBook keys root testPeer (dir </> "backup") (UTCTime (fromGregorian 2027 1 1) 0)
     _ <- expectRight "a restored copy" =<< restoreBook keys (backupPath backup) copy testPeer
     (book, _) <-
         expectRight "a draft" =<< runUseCase created (\env st -> createDraftJournal env st noted)
@@ -200,7 +200,6 @@ spec = describe "Infrastructure.OpenBook.Redaction" $ do
                         (fixtureKeys f)
                         (fixtureRoot f)
                         testPeer
-                        False
                         (dir </> "backup")
                         (UTCTime (fromGregorian 2027 6 1) 0)
             _ <-

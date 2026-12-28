@@ -49,8 +49,6 @@ data BackupError
       BackupStore StoreError
     | -- | 帳簿のフォルダでない（@owl.toml@ がない）
       NotABook FilePath
-    | -- | 原本を含むバックアップ形式には未対応
-      OriginalsUnsupported
     | -- | 書き先が既にある（既存のバックアップ・帳簿を上書きしない。NFR-BKP-005）
       TargetExists FilePath
     | -- | バックアップの目録を読めない
@@ -59,6 +57,8 @@ data BackupError
       BackupDamaged [BackupDamage]
     | -- | 復元した帳簿が検証に通らない
       RestoredUnreadable StoreError
+    | -- | 復元した帳簿が、バックアップした時点の帳簿と違う（復元した Tx の数・バックアップした時の Tx の数）
+      RestoredDiffers Int Int
     | -- | ファイル操作の失敗（権限・容量など）
       BackupFailed StoreReason
     deriving stock (Eq, Show)
@@ -88,6 +88,7 @@ backupManifestFile dir = dir </> "backup-manifest.json"
 -- | 目録。
 data Catalog = Catalog {
     catalogRepository :: BookId
+    , catalogCreatedAt :: UTCTime
     , catalogObjects :: Map UUID (ObjectHash, Int)
     , catalogManifests :: Map UUID (ObjectHash, Int)
     , catalogRecovery :: Maybe (ObjectHash, Int)
@@ -107,12 +108,12 @@ tipsOf stored =
         ]
 
 
-encodeCatalog :: UUID -> UTCTime -> Catalog -> Value
-encodeCatalog peer now c =
+encodeCatalog :: UUID -> Catalog -> Value
+encodeCatalog peer c =
     object $
         [ "format" .= backupFormat
         , "repository" .= toStored (catalogRepository c)
-        , "createdAt" .= toStored now
+        , "createdAt" .= toStored (catalogCreatedAt c)
         , "createdBy" .= toStored peer
         , "objects" .= [entry ["id" .= toStored o] h | (o, h) <- Map.toAscList (catalogObjects c)]
         , "manifests" .= [entry ["peer" .= toStored p] h | (p, h) <- Map.toAscList (catalogManifests c)]
@@ -128,6 +129,7 @@ decodeCatalog = Aeson.withObject "backup-manifest" \o -> do
     version "バックアップの形式" backupFormat =<< o .: "format"
     Catalog
         <$> field o "repository"
+        <*> field o "createdAt"
         <*> (Map.fromList <$> (o .: "objects" >>= traverse (entry "id")))
         <*> (Map.fromList <$> (o .: "manifests" >>= traverse (entry "peer")))
         <*> (o .:? "recovery" >>= traverse (Aeson.withObject "recovery" payload))

@@ -29,6 +29,7 @@ import Infrastructure.Sync.Store (syncInventory, syncObjectBytes)
 import Interface.Catalog.Language (Language (Japanese))
 import Interface.Presenter.Evidence.Search (presentOriginal)
 import Query.EvidenceSearch (searchEvidence)
+import Query.OriginalPlacesView (OriginalPlacesView (..), originalPlaces)
 import Support.AppFixtures (createRequest)
 import Support.Store (storedTxCount, testKeys, testPeer)
 import Support.TempDir (withTempDir)
@@ -132,6 +133,16 @@ spec = around withOriginal $ describe "electronic originals" do
                 BS.take 7 bytes `shouldBe` "OWLOBJ\n"
                 BS.isInfixOf "PDF bytes" bytes `shouldBe` False
                 BS.isInfixOf "Example, Inc." bytes `shouldBe` False
+    describe "NFR-BKP-002 原本のある保存先" do
+        let
+            places b = (originalCount p, map snd (originalsAt p), originalsWithoutPlace p)
+                where
+                    p = originalPlaces b.openedState
+        it "NFR-BKP-002 counts one original once, and names every storage that holds it" \f -> do
+            places f.book `shouldBe` (1, [1], 0)
+            saved <-
+                expectRight (recordFetchedOriginalFile f.book (f.root </> "second") f.evidence "me" "PDF bytes")
+            places saved `shouldBe` (1, [1, 1], 0)
     describe "recordFetchedOriginalFile" do
         it "FR-EVD-011 registers the new folder with the fetched original" \f -> do
             let

@@ -14,17 +14,23 @@ module Interface.Presenter.Book.Maintenance
     )
 where
 
+import Data.Text (Text)
+import Data.Time.Clock (UTCTime)
 import Data.Time.Format.ISO8601 (iso8601Show)
 
 import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
+import Domain.Shared.IdResolution (displayIdAmong)
+import Domain.Storage (providerType, storageId, storageInput)
 import Infrastructure.OpenBook
 import Interface.Catalog.Book.Maintenance
+import Interface.Catalog.Cli.Originals (providerText)
 import Interface.Catalog.Failure.Reason (storeReasonText)
 import Interface.Catalog.Language (Language)
 import Interface.Presenter.Failure (plainLabels, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
+import Query.OriginalPlacesView (OriginalPlacesView (..))
 
 
 -- | 示す知らせと、終了コード。
@@ -61,7 +67,7 @@ presentUnlock lang = \case
             [ LockReleased
                 (T.show (ownerProcess o))
                 (UUID.toText (ownerPeer o))
-                (T.pack (iso8601Show (ownerSince o)))
+                (shownTime (ownerSince o))
             ]
 
 
@@ -71,10 +77,10 @@ presentBackup lang = \case
     Right r ->
         done
             lang
-            [ BackupWritten (T.pack (backupPath r)) (backupObjects r) (backupTxCount r)
-            , OriginalsLeft (backupOriginalsLeft r)
-            , BackupHandling
-            ]
+            ( BackupWritten (T.pack (backupPath r)) (backupObjects r) (backupTxCount r)
+                : originalsLeft lang (backupOriginals r)
+                    <> [BackupHandling]
+            )
 
 
 presentVerify :: Language -> Either BackupError Int -> Outcome
@@ -86,22 +92,48 @@ presentVerify lang = \case
 presentRestore :: Language -> Either BackupError Restored -> Outcome
 presentRestore lang = \case
     Left e -> backupFailure lang e
-    Right (RestoredAwaitingKeys dir objects) -> done lang [RestoredAwaitingKeysMessage (T.pack dir) objects]
-    Right (RestoredVerified r)
-        | restoredMatches r ->
-            done
-                lang
-                [Restored (T.pack (restoredPath r)) (restoredTxCount r), RestoredMatches, RegisterBeforeSync]
-        | otherwise ->
-            Outcome
-                ( Notice
-                    Failed
-                    (map (maintenanceText lang) [Restored (T.pack (restoredPath r)) (restoredTxCount r), RestoredDiffers])
-                )
-                1
+    Right (RestoredAwaitingKeys dir objects at) ->
+        done
+            lang
+            [RestoredAwaitingKeysMessage (T.pack dir) objects, TakenAt (shownTime at), OriginalsNeverIncluded]
+    Right (RestoredVerified r) ->
+        done
+            lang
+            ( [ Restored (T.pack (restoredPath r)) (restoredTxCount r)
+              , TakenAt (shownTime (restoredBackupAt r))
+              , RestoredMatches
+              ]
+                <> originalsLeft lang (restoredOriginals r)
+                <> [RegisterBeforeSync]
+            )
 
 
 -- * 内部
+
+
+-- | 含めていない原本の数と、保全すべき保存先（NFR-BKP-002）。
+originalsLeft :: Language -> OriginalPlacesView -> [MaintenanceMessage]
+originalsLeft lang places
+    | originalCount places == 0 = [NoOriginals]
+    | otherwise =
+        OriginalsLeft (originalCount places)
+            : [ OriginalsStoredAt
+                    (displayIdAmong stores (storageId provider))
+                    (providerText lang (providerType (storageInput provider)))
+                    held
+              | (provider, held) <- originalsAt places
+              ]
+                <> [ OriginalsWithoutPlace lost
+                   | let
+                        lost = originalsWithoutPlace places
+                   , lost > 0
+                   ]
+    where
+        stores = map (storageId . fst) (originalsAt places)
+
+
+shownTime :: UTCTime -> Text
+shownTime = T.pack . iso8601Show
 
 
 done :: Language -> [MaintenanceMessage] -> Outcome
@@ -119,11 +151,11 @@ backupFailure lang e = Outcome (Notice Failed (lines' e)) 4
         lines' = \case
             BackupStore s -> say BookUnreadable : noticeLines (presentFailure lang plainLabels (NotSaved s))
             NotABook path -> [say (NotABookFolder (T.pack path))]
-            OriginalsUnsupported -> [say OriginalsNotSupported]
             TargetExists path -> [say (AlreadyThere (T.pack path))]
             NotABackup path reason -> [say (NotABackupFolder (T.pack path) (storeReasonText lang reason))]
             BackupDamaged damage -> say BackupMismatch : map (say . damaged) damage
             RestoredUnreadable s -> say RestoredBookUnreadable : noticeLines (presentFailure lang plainLabels (NotSaved s))
+            RestoredDiffers got wanted -> [say (RestoredNotTheSame got wanted)]
             BackupFailed reason -> [say (MaintenanceFailed (storeReasonText lang reason))]
         damaged = \case
             MissingFile path -> MissingItem (T.pack path)

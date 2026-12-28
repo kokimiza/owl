@@ -30,7 +30,6 @@ import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Backup
     ( BackupReport (..)
-    , RestoreReport (..)
     , Restored (..)
     , backupBook
     , restoreBook
@@ -159,7 +158,7 @@ pairing = describe "FR-MEM-001 AC-084 ペアリング（9.10.3）" $ sequential 
     it "BK5 a new device joins from a backup restored before it held any key" $
         pairsWith \inviting joining -> withTempDir \backups -> do
             now <- getCurrentTime
-            report <- backupBook testKeys inviting testPeer False backups now >>= either (fail . show) pure
+            report <- backupBook testKeys inviting testPeer backups now >>= either (fail . show) pure
             fresh <- memoryKeyStore
             restoreBook fresh (backupPath report) joining otherPeer >>= either (fail . show) (const (pure ()))
     it "9.10.3 a declined fingerprint is logged on the inviting device by its reason, and nothing joins" $
@@ -242,9 +241,9 @@ pairsWith copyBook =
         -- 参加した端末のバックアップを、その端末の鍵で中身まで確かめて復元できる（9.14.2）
         withTempDir \backups -> do
             now <- getCurrentTime
-            report <- backupBook fresh joining otherPeer False backups now >>= either (fail . show) pure
+            report <- backupBook fresh joining otherPeer backups now >>= either (fail . show) pure
             restoreBook fresh (backupPath report) (backups </> "restored") otherPeer >>= \case
-                Right (RestoredVerified r) -> restoredMatches r `shouldBe` True
+                Right (RestoredVerified _) -> pure ()
                 other -> expectationFailure ("expected a verified restore, got " <> show other)
         -- 複製がまだ組織・自分の登録より前でも、同期の認証で互いを認証できる（9.10.2。でなければ追いつけない）
         heard <- newChan

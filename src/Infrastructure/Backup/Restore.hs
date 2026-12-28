@@ -9,13 +9,14 @@ module Infrastructure.Backup.Restore
 where
 
 import Control.Exception (IOException, mask_, onException, try)
-import Control.Monad (void, when)
+import Control.Monad (unless, void, when)
 import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Data.Aeson (Value)
 import Data.Bifunctor (first)
 import Data.Foldable (for_)
 import Data.Maybe (isJust)
+import Data.Time.Clock (UTCTime)
 import Data.UUID.Types (UUID)
 import System.Directory
     ( createDirectory
@@ -49,25 +50,28 @@ import Infrastructure.Store.Layout
     )
 import Infrastructure.Store.Object (decodeObject)
 import Infrastructure.Store.Tx (LoadReport, StoredBook (..), loadBook)
+import Query.OriginalPlacesView (OriginalPlacesView, originalPlaces)
 
 
 data RestoreReport = RestoreReport {
     restoredPath :: FilePath
     , restoredTxCount :: Int
-    , restoredMatches :: Bool
-    -- ^ 末端の 'TxDigest' と件数が、バックアップ時の正本と一致した
+    , restoredBackupAt :: UTCTime
+    -- ^ バックアップを作った日時
+    , restoredOriginals :: OriginalPlacesView
+    -- ^ バックアップに含まれない原本と、その保存先
     , restoredReport :: LoadReport
     }
     deriving stock (Eq, Show)
 
 
-{- | 復元の結果。鍵を持つ端末（構成員）は中身まで検証し、鍵をまだ持たない新しい端末は、
+{- | 復元の結果。鍵を持つ端末（構成員）は中身まで検証し（バックアップした時点の帳簿と違えば確定しない）、鍵をまだ持たない新しい端末は、
 目録とハッシュの照合だけで複製を置く。中身は参加のときに受け取った鍵で確かめる（9.10.3）。
 -}
 data Restored
     = RestoredVerified RestoreReport
-    | -- | 置いた場所と、照合したオブジェクトの数
-      RestoredAwaitingKeys FilePath Int
+    | -- | 置いた場所・照合したオブジェクトの数・目録にある作成の日時（鍵がないので、署名はまだ確かめていない）
+      RestoredAwaitingKeys FilePath Int UTCTime
     deriving stock (Eq, Show)
 
 
@@ -90,7 +94,7 @@ restoreBook keys backup dir peer = guardedIO $ runExceptT do
             if holds
                 then RestoredVerified <$> verifyWithKeys catalogBody catalog sealed
                 -- 参加する前の新しい端末：中身は参加のときに受け取った鍵で確かめる
-                else pure (RestoredAwaitingKeys dir objects)
+                else pure (RestoredAwaitingKeys dir objects (catalogCreatedAt catalog))
         liftIO (commit existed disown)
         pure restored
     where
@@ -122,11 +126,14 @@ restoreBook keys backup dir peer = guardedIO $ runExceptT do
                 liftEither (first notABackup (first describeFailure summary >>= validateSummary catalogBody))
             let
                 txCount = Map.size (storedTxs stored)
+            -- 末端の TxDigest と件数が違う帳簿は、開いて使えてしまわないよう確定しない（NFR-BKP-004）
+            unless (tipsOf stored == tips && txCount == count) (throwError (RestoredDiffers txCount count))
             pure
                 RestoreReport {
                     restoredPath = dir
                     , restoredTxCount = txCount
-                    , restoredMatches = tipsOf stored == tips && txCount == count
+                    , restoredBackupAt = catalogCreatedAt catalog
+                    , restoredOriginals = originalPlaces (storedState stored)
                     , restoredReport = storedReport stored
                     }
 

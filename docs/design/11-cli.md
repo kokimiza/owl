@@ -81,7 +81,7 @@
 | `owl signin` / `owl signout` / `owl whoami` | この端末でのサインイン（`signin [<Actor>]`）・サインアウト・今の主体と種類とセッションの期限 | FR-ACT-010 | P1 |
 | `owl serve` | `[--book <dir>] [--listen <アドレス>] [--dial <アドレス>]…`。同期のプロセスを前面で動かし、状態が変わるたびに示す。Ctrl+C か `owl sync stop` で終わる（9.9.1） | FR-SYN-009, FR-DST-002 | P0 |
 | `owl sync` | `start / stop / status / conflicts / resolve --keep <系列> --reason / quarantine [--discard <id>]` | FR-SYN-*, FR-DST-* | P0 |
-| `owl backup` | `<dest> [--with-originals] / verify <path>` | NFR-BKP-*, 9.14 | P0 |
+| `owl backup` | `<dest> / verify <path>` | NFR-BKP-*, 9.14 | P0 |
 | `owl restore` | `<backup> <dir>` | NFR-BKP-003〜005 | P0 |
 | `owl migrate` | `--to 2 [--dry-run]` | DR-042 | P0 |
 | `owl cache` | `rebuild` | DR-054 | P0 |

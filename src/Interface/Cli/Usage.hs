@@ -393,7 +393,7 @@ commandForms = \case
         [ "owl unlock --force [--book DIR]"
         ]
     Backup ->
-        [ "owl backup DEST [--with-originals] [--book DIR]"
+        [ "owl backup DEST [--book DIR]"
         , "owl backup verify PATH"
         ]
     Restore ->

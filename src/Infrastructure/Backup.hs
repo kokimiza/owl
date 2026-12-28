@@ -13,7 +13,7 @@
 * 復元の照合は、目録に記録した正本の末端（Tx ID と 'TxDigest'）と件数を、復元した帳簿のものと比べる。
   末端の 'TxDigest' は親の 'TxDigest' の連鎖ですべての Tx を覆い、帳簿の状態は Tx から決定論的に再生されるので、
   一致すれば試算表・確定報告を含む会計の状態も一致する（NFR-BKP-004）。
-* 原本（証憑）は含めない。保存先（Storage Provider）に置くもので、@--with-originals@ は原本を含むバックアップ形式に対応するまで 'OriginalsUnsupported' で断る（未対応の操作を成功として扱わない）。
+* 原本（証憑）は含めない。保存先（Storage Provider）に置くものなので、どの保存先に何件あるかを示して、別に保全してもらう。
 * 端末ローカル領域（@.owl/@）・派生データ・秘密鍵は含めない。
 
 目録そのものは平文だが、そのハッシュと末端を署名・暗号化した要約（@sealed@）を併記し、復元時に照合する。
@@ -45,7 +45,7 @@ import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Steady.Utf8 qualified as Utf8
 
-import Domain.Book (bookEvidence, bookMembership)
+import Domain.Book (bookMembership)
 import Infrastructure.Backup.Catalog
 import Infrastructure.Backup.File
 import Infrastructure.Backup.Restore
@@ -58,16 +58,15 @@ import Infrastructure.Membership (signingEpoch)
 import Infrastructure.Store.Layout (renameDirectoryDurably, syncTree)
 import Infrastructure.Store.Object (sealVerified)
 import Infrastructure.Store.Tx (StoredBook (..), withConsistentBook)
-
-import Domain.Evidence qualified as Evidence
+import Query.OriginalPlacesView (OriginalPlacesView, originalPlaces)
 
 
 data BackupReport = BackupReport {
     backupPath :: FilePath
     , backupObjects :: Int
     , backupTxCount :: Int
-    , backupOriginalsLeft :: Int
-    -- ^ 含めなかった原本（証憑）の数。保存先から別に保全する（NFR-BKP-002）
+    , backupOriginals :: OriginalPlacesView
+    -- ^ 含めなかった原本と、その保存先。別に保全する（NFR-BKP-002）
     }
     deriving stock (Eq, Show)
 
@@ -76,63 +75,61 @@ data BackupReport = BackupReport {
 目録を照合し、すべてのファイルとフォルダをディスクへ同期してから名前を変える。
 -}
 backupBook
-    :: KeyStore -> FilePath -> UUID -> Bool -> FilePath -> UTCTime -> IO (Either BackupError BackupReport)
-backupBook keys book peer withOriginals dest now
-    | withOriginals = pure (Left OriginalsUnsupported)
-    | otherwise = guardedIO do
-        folder <- takeFileName . dropTrailingPathSeparator <$> makeAbsolute book
-        let
-            name = folder <> "-" <> formatTime defaultTimeLocale "%Y%m%dT%H%M%SZ" now <> ".owlbak"
-            final = dest </> name
-            temporary = dest </> ("." <> name <> ".tmp")
-        taken <- (||) <$> doesDirectoryExist final <*> doesFileExist final
-        -- 中断で残った作業用のフォルダも、利用者のものかもしれないので消さずに断る
-        staging <- (||) <$> doesDirectoryExist temporary <*> doesFileExist temporary
-        if
-            | taken -> pure (Left (TargetExists final))
-            | staging -> pure (Left (TargetExists temporary))
-            | otherwise -> do
-                -- 検証した読込と、その様子の時点のファイルの複製を一組にする（複製の間に正本が書かれたら複製し直す）
-                copiedBook <-
-                    withConsistentBook keys book peer \stored -> case storedBookId stored of
-                        Nothing -> pure Nothing
-                        Just repository -> Just . (repository,stored,) <$> copyBook book temporary repository stored
-                case copiedBook of
-                    Left e -> pure (Left (BackupStore e))
-                    Right Nothing -> pure (Left (NotABook book))
-                    Right (Just (repository, stored, catalog)) -> do
-                        objectId <- ($ 0) <$> newIdSupply
-                        epoch <- signingEpoch keys book peer repository (bookMembership (storedState stored))
-                        let
-                            publicCatalog = encodeCatalog peer now catalog
-                            signedSummary = encodeSummary peer epoch publicCatalog catalog
-                        sealed <-
-                            -- この端末が読み戻せない要約を書くと、復元するときまで気付けない
-                            sealVerified keys peer objectId repository "BackupSummary" (plainBody signedSummary)
-                                >>= either fail pure
-                        BS.writeFile
-                            (backupManifestFile temporary)
-                            ( LBS.toStrict
-                                ( canonicalJson
-                                    ( object
-                                        [ "catalog" .= publicCatalog
-                                        , "sealed" .= Utf8.decodeUtf8 (convertToBase Base16 (LBS.toStrict sealed))
-                                        ]
-                                    )
+    :: KeyStore -> FilePath -> UUID -> FilePath -> UTCTime -> IO (Either BackupError BackupReport)
+backupBook keys book peer dest now = guardedIO do
+    folder <- takeFileName . dropTrailingPathSeparator <$> makeAbsolute book
+    let
+        name = folder <> "-" <> formatTime defaultTimeLocale "%Y%m%dT%H%M%SZ" now <> ".owlbak"
+        final = dest </> name
+        temporary = dest </> ("." <> name <> ".tmp")
+    taken <- (||) <$> doesDirectoryExist final <*> doesFileExist final
+    -- 中断で残った作業用のフォルダも、利用者のものかもしれないので消さずに断る
+    staging <- (||) <$> doesDirectoryExist temporary <*> doesFileExist temporary
+    if
+        | taken -> pure (Left (TargetExists final))
+        | staging -> pure (Left (TargetExists temporary))
+        | otherwise -> do
+            -- 検証した読込と、その様子の時点のファイルの複製を一組にする（複製の間に正本が書かれたら複製し直す）
+            copiedBook <-
+                withConsistentBook keys book peer \stored -> case storedBookId stored of
+                    Nothing -> pure Nothing
+                    Just repository -> Just . (repository,stored,) <$> copyBook book temporary repository now stored
+            case copiedBook of
+                Left e -> pure (Left (BackupStore e))
+                Right Nothing -> pure (Left (NotABook book))
+                Right (Just (repository, stored, catalog)) -> do
+                    objectId <- ($ 0) <$> newIdSupply
+                    epoch <- signingEpoch keys book peer repository (bookMembership (storedState stored))
+                    let
+                        publicCatalog = encodeCatalog peer catalog
+                        signedSummary = encodeSummary peer epoch publicCatalog catalog
+                    sealed <-
+                        -- この端末が読み戻せない要約を書くと、復元するときまで気付けない
+                        sealVerified keys peer objectId repository "BackupSummary" (plainBody signedSummary)
+                            >>= either fail pure
+                    BS.writeFile
+                        (backupManifestFile temporary)
+                        ( LBS.toStrict
+                            ( canonicalJson
+                                ( object
+                                    [ "catalog" .= publicCatalog
+                                    , "sealed" .= Utf8.decodeUtf8 (convertToBase Base16 (LBS.toStrict sealed))
+                                    ]
                                 )
                             )
-                        checked <- verifyBackup temporary
-                        case checked of
-                            Left e -> pure (Left e)
-                            Right _ -> do
-                                syncTree temporary
-                                renameDirectoryDurably temporary final
-                                pure
-                                    ( Right
-                                        BackupReport {
-                                            backupPath = final
-                                            , backupObjects = Map.size (catalogObjects catalog)
-                                            , backupTxCount = catalogTxCount catalog
-                                            , backupOriginalsLeft = length (Evidence.findAllEvidence (bookEvidence (storedState stored)))
-                                            }
-                                    )
+                        )
+                    checked <- verifyBackup temporary
+                    case checked of
+                        Left e -> pure (Left e)
+                        Right _ -> do
+                            syncTree temporary
+                            renameDirectoryDurably temporary final
+                            pure
+                                ( Right
+                                    BackupReport {
+                                        backupPath = final
+                                        , backupObjects = Map.size (catalogObjects catalog)
+                                        , backupTxCount = catalogTxCount catalog
+                                        , backupOriginals = originalPlaces (storedState stored)
+                                        }
+                                )

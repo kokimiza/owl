@@ -20,6 +20,7 @@ import Control.Monad.Except (ExceptT (..), runExceptT)
 import Data.Bifunctor (first)
 import Data.Either (isLeft)
 import Data.IORef (newIORef, readIORef, writeIORef)
+import Data.Time.Clock (UTCTime)
 import Data.UUID.Types (UUID)
 import System.Directory
     ( copyFile
@@ -95,8 +96,8 @@ claimDirectory path = do
 
 
 -- | @owl.toml@ と @store/@ を複製し、目録を作る。
-copyBook :: FilePath -> FilePath -> BookId -> StoredBook -> IO Catalog
-copyBook book target repository stored = do
+copyBook :: FilePath -> FilePath -> BookId -> UTCTime -> StoredBook -> IO Catalog
+copyBook book target repository now stored = do
     createDirectoryIfMissing True target
     copyWritable (identityFile book) (identityFile target)
     -- 検証した読込が読んだファイルだけを複製する（読んだ後に増えたものや、読めないものを持ち込まない）
@@ -118,6 +119,7 @@ copyBook book target repository stored = do
     pure
         Catalog {
             catalogRepository = repository
+            , catalogCreatedAt = now
             , -- ばらのファイルは一覧の先頭にあり、同じ ID の Pack の中のものより優先する
               catalogObjects =
                 Map.fromListWith (\_ first' -> first') [(o, measured bytes) | (o, bytes) <- concat copiedObjects]

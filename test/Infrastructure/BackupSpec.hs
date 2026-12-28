@@ -2,6 +2,7 @@
 module Infrastructure.BackupSpec (spec) where
 
 import Control.Exception (IOException, try)
+import Data.ByteArray.Encoding (Base (Base16), convertToBase)
 import Data.Foldable (for_)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Time.Calendar (fromGregorian)
@@ -26,18 +27,22 @@ import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
+import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 
-import Domain.Book (bookEvidence)
-import Domain.Evidence (findAllEvidence)
+import Domain.Book (bookMembership)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Backup
-import Infrastructure.Crypto.KeyStore (KeySlot (DataKey), writeKey)
+import Infrastructure.Backup.Catalog (Catalog (..), encodeSummary, parseBackup, tipsOf)
+import Infrastructure.Codec.Redactable (plainBody)
+import Infrastructure.Crypto.KeyStore (KeySlot (DataKey), KeyStore, writeKey)
+import Infrastructure.Membership (signingEpoch)
 import Infrastructure.Store.Identity (identityFile, loadIdentity)
 import Infrastructure.Store.Layout (StoreReason (..))
-import Infrastructure.Store.Object (objectFiles)
+import Infrastructure.Store.Object (objectFiles, sealVerified)
 import Infrastructure.Store.Pack (encodePack, packFiles, packLoose, packPath)
 import Infrastructure.Store.Tx (LoadReport (..), StoredBook (..), loadBook)
+import Query.OriginalPlacesView (OriginalPlacesView (..), originalPlaces)
 import Support.Fixtures (expectRight)
 import Support.History
 import Support.Store (memoryKeyStore, otherPeer, saveHistory, testKeys, testPeer)
@@ -59,7 +64,7 @@ buildOnce :: ActionWith Built -> IO ()
 buildOnce run = withTempDir \book -> withTempDir \dest -> do
     h <- richHistory
     saveHistory book h
-    report <- backupBook testKeys book testPeer False dest now >>= either (fail . show) pure
+    report <- backupBook testKeys book testPeer dest now >>= either (fail . show) pure
     run (Built h report)
 
 
@@ -75,6 +80,32 @@ withBackup body built = withTempDir \copies -> withTempDir \parent -> do
     body (builtHistory built) backup parent
 
 
+-- | 目録とオブジェクトはそのままに、暗号化した要約（末端と件数）だけを変えて封じ直す。
+summarise :: KeyStore -> FilePath -> History -> (Catalog -> Catalog) -> IO ()
+summarise keys backup h alter = do
+    (body, catalog, _) <-
+        expectRight "the catalog" . parseBackup =<< BS.readFile (backupManifestFile backup)
+    stored <- expectRight "the book" =<< loadBook keys backup testPeer
+    let
+        repository = catalogRepository catalog
+        summary = alter catalog {catalogTips = tipsOf stored, catalogTxCount = length (historyTxs h)}
+    epoch <- signingEpoch keys backup testPeer repository (bookMembership (historyState h))
+    sealed <-
+        expectRight "the summary"
+            =<< sealVerified
+                keys
+                testPeer
+                otherPeer
+                repository
+                "BackupSummary"
+                (plainBody (encodeSummary testPeer epoch body summary))
+    BS.writeFile (backupManifestFile backup) . LBS.toStrict . Aeson.encode $
+        Aeson.object
+            [ "catalog" Aeson..= body
+            , "sealed" Aeson..= TE.decodeLatin1 (convertToBase Base16 (LBS.toStrict sealed))
+            ]
+
+
 returnsSatisfying :: Show a => IO a -> (a -> Bool) -> Expectation
 returnsSatisfying action p = action >>= (`shouldSatisfy` p)
 
@@ -88,7 +119,8 @@ spec = aroundAll buildOnce $ do
                 result <- restoreBook testKeys backup (parent </> "restored") otherPeer
                 case result of
                     Right (RestoredVerified r) -> do
-                        restoredMatches r `shouldBe` True
+                        restoredBackupAt r `shouldBe` now
+                        restoredOriginals r `shouldBe` originalPlaces (historyState h)
                         restoredTxCount r `shouldBe` length (historyTxs h)
                         -- 新しい端末にはまだ自分の Manifest がない：Tx は次の書込で Manifest に含める
                         length (reportPending (restoredReport r)) `shouldBe` length (historyTxs h)
@@ -106,26 +138,38 @@ spec = aroundAll buildOnce $ do
                 let
                     h = builtHistory built
                     report = builtReport built
-                backupOriginalsLeft report `shouldBe` length (findAllEvidence (bookEvidence (historyState h)))
-                backupOriginalsLeft report `shouldSatisfy` (> 0)
+                backupOriginals report `shouldBe` originalPlaces (historyState h)
+                originalCount (backupOriginals report) `shouldSatisfy` (> 0)
                 catalog <- Aeson.decodeStrict <$> BS.readFile (backupManifestFile (backupPath report))
                 case catalog of
                     Just (Aeson.Object o) ->
                         KeyMap.keys o
                             `shouldMatchList` ["catalog", "sealed"]
                     _ -> expectationFailure "no catalog"
-        it "refuses --with-originals for the metadata-only backup format, writing nothing" $
-            \_ -> withTempDir \book -> withTempDir \dest -> do
-                saveHistory book =<< closingHistory
-                backupBook testKeys book testPeer True dest now `shouldReturn` Left OriginalsUnsupported
-                listDirectory dest `shouldReturn` []
+        for_
+            [ ("the number of transactions", \c -> c {catalogTxCount = catalogTxCount c + 1})
+            , ("the tips", \c -> c {catalogTips = mempty})
+            ]
+            \(what, alter) ->
+                it ("BK1 NFR-BKP-004 does not place a book when only " <> what <> " differ") $
+                    withBackup \h backup parent -> do
+                        summarise testKeys backup h alter
+                        restoreBook testKeys backup (parent </> "restored") otherPeer `returnsSatisfying` \case
+                            Left (RestoredDiffers _ _) -> True
+                            _ -> False
+                        listDirectory parent `shouldReturn` []
+        it "BK1 NFR-BKP-004 places the book when the rewritten summary still agrees" $
+            withBackup \h backup parent -> do
+                summarise testKeys backup h id
+                restoreBook testKeys backup (parent </> "restored") otherPeer
+                    `returnsSatisfying` either (const False) (const True)
 
     describe "BK5 9.14.2・9.10.3 参加する前の新しい端末への復元（鍵はまだない）" $ do
         it "places the copy after checking the catalog and hashes, leaving the content check to joining" $
             withBackup \h backup parent -> do
                 fresh <- memoryKeyStore
                 result <- restoreBook fresh backup (parent </> "copy") otherPeer
-                result `shouldBe` Right (RestoredAwaitingKeys (parent </> "copy") (length (historyTxs h)))
+                result `shouldBe` Right (RestoredAwaitingKeys (parent </> "copy") (length (historyTxs h)) now)
                 loadIdentity (parent </> "copy") `returnsSatisfying` either (const False) (/= Nothing)
                 (length <$> objectFiles (parent </> "copy")) `shouldReturn` length (historyTxs h)
         it "still refuses an altered backup when the device holds no key" $
@@ -142,7 +186,7 @@ spec = aroundAll buildOnce $ do
         it "reads the content when the device holds the key (a member restoring its own book)" $
             withBackup \_ backup parent ->
                 restoreBook testKeys backup (parent </> "restored") otherPeer `returnsSatisfying` \case
-                    Right (RestoredVerified r) -> restoredMatches r
+                    Right (RestoredVerified _) -> True
                     _ -> False
 
     describe "BK2 NFR-BKP-005 既存のものを上書きしない" $ do
@@ -157,7 +201,7 @@ spec = aroundAll buildOnce $ do
             withBackup \_ backup parent -> do
                 createDirectory (parent </> "empty")
                 restoreBook testKeys backup (parent </> "empty") otherPeer `returnsSatisfying` \case
-                    Right (RestoredVerified r) -> restoredMatches r
+                    Right (RestoredVerified _) -> True
                     _ -> False
         it "restores files that can be written from a read-only backup" $
             withBackup \h backup parent -> do
@@ -175,8 +219,8 @@ spec = aroundAll buildOnce $ do
         it "refuses to write a second backup with the same name" $
             \_ -> withTempDir \book -> withTempDir \dest -> do
                 saveHistory book =<< closingHistory
-                _ <- backupBook testKeys book testPeer False dest now >>= either (fail . show) pure
-                backupBook testKeys book testPeer False dest now `returnsSatisfying` \case
+                _ <- backupBook testKeys book testPeer dest now >>= either (fail . show) pure
+                backupBook testKeys book testPeer dest now `returnsSatisfying` \case
                     Left (TargetExists _) -> True
                     _ -> False
 
@@ -265,7 +309,7 @@ spec = aroundAll buildOnce $ do
                 saveHistory book h
                 -- 一部はばらのまま、残りは Pack の中
                 _ <- packLoose 2 book
-                report <- expectRight "a backup" =<< backupBook testKeys book testPeer False dest now
+                report <- expectRight "a backup" =<< backupBook testKeys book testPeer dest now
                 body h (backupPath report) dest
             packOf backup =
                 packFiles backup >>= \case
@@ -280,7 +324,6 @@ spec = aroundAll buildOnce $ do
         it "AC-050 AC-051 restores a packed book and confirms that it matches" $ withPacked \h backup dest -> do
             restoreBook testKeys backup (dest </> "restored") otherPeer >>= \case
                 Right (RestoredVerified r) -> do
-                    restoredMatches r `shouldBe` True
                     restoredTxCount r `shouldBe` length (historyTxs h)
                 other -> expectationFailure (show other)
             packFiles (dest </> "restored") >>= (`shouldSatisfy` (not . null))
@@ -307,11 +350,11 @@ spec = aroundAll buildOnce $ do
     describe "BK4 検証に通らない帳簿はバックアップしない" $ do
         it "refuses a folder that is not a book and a book that cannot be read" $
             \_ -> withTempDir \book -> withTempDir \dest -> do
-                backupBook testKeys book testPeer False dest now `shouldReturn` Left (NotABook book)
+                backupBook testKeys book testPeer dest now `shouldReturn` Left (NotABook book)
                 saveHistory book =<< closingHistory
                 files <- map snd <$> objectFiles book
                 for_ (take 1 files) \f -> BS.writeFile f "broken"
-                backupBook testKeys book testPeer False dest now `returnsSatisfying` \case
+                backupBook testKeys book testPeer dest now `returnsSatisfying` \case
                     Left (BackupStore _) -> True
                     _ -> False
                 listDirectory dest `shouldReturn` []

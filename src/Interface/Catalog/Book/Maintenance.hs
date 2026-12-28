@@ -55,18 +55,26 @@ data MaintenanceMessage
       BackupWritten Text Int Int
     | -- | 含めなかった原本の数
       OriginalsLeft Int
+    | -- | 原本を置いてある保存先（ID・種類）と、そこにある原本の数
+      OriginalsStoredAt Text Text Int
+    | -- | どの保存先にあるか記録のない原本の数
+      OriginalsWithoutPlace Int
+    | NoOriginals
+    | OriginalsNeverIncluded
     | BackupHandling
     | -- | 照合したオブジェクトの数
       BackupIntact Int
     | -- | 復元：フォルダ・Tx の数
       Restored Text Int
     | RestoredMatches
-    | RestoredDiffers
+    | -- | バックアップを作った日時
+      TakenAt Text
+    | -- | 復元した Tx の数と、バックアップした時の Tx の数
+      RestoredNotTheSame Int Int
     | RegisterBeforeSync
     | RestoredAwaitingKeysMessage Text Int
     | BookUnreadable
     | NotABookFolder Text
-    | OriginalsNotSupported
     | AlreadyThere Text
     | NotABackupFolder Text Text
     | BackupMismatch
@@ -100,16 +108,20 @@ maintenanceText lang = \case
     LockReleased pid peer since -> lockReleased loc peer pid since
     BackupWritten path objects txs -> backupWritten loc path objects txs
     OriginalsLeft n -> originalsLeft loc n
+    OriginalsStoredAt store kind n -> originalsStoredAt loc n kind store
+    OriginalsWithoutPlace n -> originalsWithoutPlace loc n
+    NoOriginals -> noOriginals loc
+    OriginalsNeverIncluded -> originalsNeverIncluded loc
     BackupHandling -> backupHandling loc
     BackupIntact n -> backupIntact loc n
     Restored dir txs -> restored loc dir txs
     RestoredMatches -> restoredMatches loc
-    RestoredDiffers -> restoredDiffers loc
+    TakenAt at -> takenAt loc at
+    RestoredNotTheSame got wanted -> restoredNotTheSame loc got wanted
     RegisterBeforeSync -> registerBeforeSync loc
     RestoredAwaitingKeysMessage dir objects -> restoredAwaitingKeys loc dir objects
     BookUnreadable -> bookUnreadable loc
     NotABookFolder path -> notABookFolder loc path
-    OriginalsNotSupported -> originalsNotSupported loc
     AlreadyThere path -> alreadyThere loc path
     NotABackupFolder path reason -> notABackupFolder loc path reason
     BackupMismatch -> backupMismatch loc
