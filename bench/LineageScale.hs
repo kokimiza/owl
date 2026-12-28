@@ -20,6 +20,7 @@ import Eyrie (localStore)
 import GHC.Clock (getMonotonicTime)
 import GHC.Stats (getRTSStats, getRTSStatsEnabled, max_mem_in_use_bytes)
 import System.Environment (getArgs)
+import System.IO (BufferMode (LineBuffering), hSetBuffering, stdout)
 import System.Mem (performMajorGC)
 import Text.Printf (printf)
 import Text.Read (readMaybe)
@@ -37,11 +38,12 @@ import Domain.Reporting (ReportBasis (..), ReportKind (..))
 import Infrastructure.Lineage.Chronicle (transcript)
 import Infrastructure.Lineage.Recording (OpenLineage, openLineage, readBook, recordIn)
 import Support.AppFixtures (envOn, expectCommitted, purchase)
-import Support.Lineage (Made (..), making, purchasing, saying)
+import Support.Lineage (Made (..), making, saying)
 
 
 main :: IO ()
 main = do
+    hSetBuffering stdout LineBuffering
     args <- getArgs
     let
         count = fromMaybe 10000 (readMaybe =<< safeHead args)
@@ -54,7 +56,7 @@ main = do
 
 measureIn :: Int -> IO ()
 measureIn count = making \made -> do
-    (generated, (state, held)) <- timed (purchasing made count)
+    (generated, (state, held)) <- timed (generating made count)
     printf "generated %d purchases in %.1f s\n" count generated
     (reported, (state', held')) <- timed (foldM (report made) (state, held) (zip [900001 ..] kinds))
     printf "finalized 3 reports in %.1f s\n" reported
@@ -76,6 +78,17 @@ measureIn count = making \made -> do
         printf "max memory in use: %d MiB\n" (max_mem_in_use_bytes stats `div` (1024 * 1024))
     where
         kinds = [TrialBalance, BalanceSheet, IncomeStatement]
+
+
+-- | 仕入を件数分記録する。進み具合を 1 万件ごとに示す。
+generating :: Made -> Int -> IO (BookState, OpenLineage)
+generating made count = foldM one (created made, held made) [2 .. fromIntegral count + 1]
+    where
+        one current seed = do
+            committed <- expectCommitted (recordTransaction (envOn seed) (fst current) purchase)
+            next <- recordEvents made (snd current) committed
+            when (seed `mod` 10000 == 0) (printf "generated %d purchases so far\n" (seed - 1))
+            pure next
 
 
 report :: Made -> (BookState, OpenLineage) -> (Integer, ReportKind) -> IO (BookState, OpenLineage)
