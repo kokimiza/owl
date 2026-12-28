@@ -624,7 +624,10 @@ async fn fr_mem_001_gossip_from_an_unauthenticated_peer_never_reaches_owl() -> T
     let entry = hushway::gossip::GossipEntry { origin: ALICE, seq: 9, hash: manifest(9) };
     let framed = hushway::frame::encode(&entry.encode(), 128)?;
     // 名乗りだけして証明はしない端末が、告知を先に送る
-    let hello = hushway::frame::encode(&hushway::auth::AuthFrame::Hello(ALICE).encode(), 128)?;
+    let hello = hushway::frame::encode(
+        &hushway::auth::AuthFrame::Hello(ALICE, hushway::auth::RunId([7; 16])).encode(),
+        128,
+    )?;
     let closed = raw_client(addr, &[(0, &hello), (2, &framed)], Duration::from_millis(800)).await?;
     let _stopped = stop.send(true);
     let bob = timeout(LIMIT, served).await??;

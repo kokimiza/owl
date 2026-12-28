@@ -122,7 +122,7 @@ impl Driver {
             quic,
             role,
             remote,
-            auth: AuthHandshake::new(role, self.local),
+            auth: AuthHandshake::new(role, self.local, self.run),
             reader: FrameReader::new(AUTH_FRAME_MAX),
             started: false,
             peer: None,

@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use hushway::auth::{PeerId, Role};
+use hushway::auth::{PeerId, Role, RunId};
 use hushway::mesh::{Existing, MeshAction, MeshPlanner};
 
 fn addr(last: u8) -> SocketAddr {
@@ -77,6 +77,7 @@ fn t12_01_existing_connection_suppresses_a_second_dial() {
         addr: addr(2),
         role: Role::Client,
         peer: None,
+        run: None,
         authenticated: false,
     }];
     let actions = planner.plan(addr(1), peer(1), &existing, 64, secs(0));
@@ -95,6 +96,7 @@ fn t12_01_capacity_is_respected_in_address_order() {
         addr: addr(9),
         role: Role::Server,
         peer: Some(peer(9)),
+        run: None,
         authenticated: true,
     }];
     let actions = planner.plan(addr(1), peer(1), &existing, 3, secs(0));
@@ -143,6 +145,7 @@ fn t12_01_duplicate_authenticated_peer_keeps_the_deterministic_side() {
             addr: addr(2),
             role: Role::Client,
             peer: Some(peer(2)),
+            run: None,
             authenticated: true,
         },
         Existing {
@@ -150,6 +153,7 @@ fn t12_01_duplicate_authenticated_peer_keeps_the_deterministic_side() {
             addr: SocketAddr::from(([10, 0, 0, 2], 51000)),
             role: Role::Server,
             peer: Some(peer(2)),
+            run: None,
             authenticated: true,
         },
     ];
@@ -163,6 +167,7 @@ fn t12_01_duplicate_authenticated_peer_keeps_the_deterministic_side() {
             addr: addr(1),
             role: Role::Client,
             peer: Some(peer(1)),
+            run: None,
             authenticated: true,
         },
         Existing {
@@ -170,6 +175,7 @@ fn t12_01_duplicate_authenticated_peer_keeps_the_deterministic_side() {
             addr: SocketAddr::from(([10, 0, 0, 1], 51000)),
             role: Role::Server,
             peer: Some(peer(1)),
+            run: None,
             authenticated: true,
         },
     ];
@@ -185,6 +191,7 @@ fn t12_01_a_connection_to_oneself_is_closed() {
         addr: addr(1),
         role: Role::Client,
         peer: Some(peer(1)),
+        run: None,
         authenticated: true,
     }];
     let actions = planner.plan(addr(1), peer(1), &existing, 64, secs(0));
@@ -200,6 +207,7 @@ fn t12_01_duplicate_unauthenticated_dials_to_one_address_are_pruned() {
             addr: addr(2),
             role: Role::Client,
             peer: None,
+            run: None,
             authenticated: false,
         },
         Existing {
@@ -207,6 +215,7 @@ fn t12_01_duplicate_unauthenticated_dials_to_one_address_are_pruned() {
             addr: addr(2),
             role: Role::Client,
             peer: None,
+            run: None,
             authenticated: false,
         },
     ];
@@ -242,6 +251,7 @@ fn t12_01_ten_peers_form_a_full_mesh_of_45_connections() {
                 addr: addr(other),
                 role: Role::Client,
                 peer: Some(peer(other)),
+                run: None,
                 authenticated: true,
             });
             conn += 1;
@@ -250,6 +260,7 @@ fn t12_01_ten_peers_form_a_full_mesh_of_45_connections() {
                 addr: SocketAddr::from(([10, 0, 0, other], 51000)),
                 role: Role::Server,
                 peer: Some(peer(other)),
+                run: None,
                 authenticated: true,
             });
         }
@@ -288,6 +299,7 @@ fn t12_01_plan_never_dials_self_existing_or_beyond_capacity() {
                 addr: addr(last),
                 role: Role::Client,
                 peer: None,
+                run: None,
                 authenticated: false,
             });
         }
@@ -324,4 +336,24 @@ fn fr_syn_003_new_records_shorten_a_grown_wait_but_keep_the_shortest_one() {
     planner.retry_sooner();
     assert_eq!(dials(&planner.plan(addr(1), peer(1), &[], 64, secs(139))).len(), 0);
     assert_eq!(dials(&planner.plan(addr(1), peer(1), &[], 64, secs(145))), vec![addr(2)]);
+}
+
+#[test]
+fn fr_evd_011_another_run_of_the_same_peer_is_not_a_duplicate() {
+    // 同期している owl と、原本を取得する owl は、同じ端末の別の起動。どちらの接続も残す。
+    let mut planner = MeshPlanner::new();
+    let conn = |conn: u64, run: u8| Existing {
+        conn,
+        addr: SocketAddr::from(([10, 0, 0, 2], 51000 + u16::from(run))),
+        role: Role::Server,
+        peer: Some(peer(2)),
+        run: Some(RunId([run; 16])),
+        authenticated: true,
+    };
+    let actions = planner.plan(addr(1), peer(1), &[conn(1, 1), conn(2, 2)], 64, secs(0));
+    assert_eq!(closes(&actions), Vec::<u64>::new());
+    // 同じ起動への二本目は閉じる
+    let actions =
+        planner.plan(addr(1), peer(1), &[conn(1, 1), conn(2, 2), conn(3, 2)], 64, secs(0));
+    assert_eq!(closes(&actions), vec![3]);
 }

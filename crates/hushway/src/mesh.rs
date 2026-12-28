@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use crate::auth::{PeerId, Role};
+use crate::auth::{PeerId, Role, RunId};
 
 /// 発見したアドレスを覚えておく長さ。広告の TTL（120 秒）より少し長く取る。
 pub const DISCOVERY_TTL: Duration = Duration::from_secs(150);
@@ -35,6 +35,8 @@ pub struct Existing {
     pub role: Role,
     /// 相手が名乗った Peer ID（認証前は名乗りだけ）
     pub peer: Option<PeerId>,
+    /// 相手が名乗った起動の番号
+    pub run: Option<RunId>,
     /// 認証が済んでいるか
     pub authenticated: bool,
 }
@@ -118,7 +120,7 @@ impl MeshPlanner {
     /// - 発見した相手のうち、既存の接続がなく、失敗の待ちが明けているものへ接続する。
     /// - 自分自身・未指定アドレス（0.0.0.0 等）・ポート 0 へは接続しない
     ///   （未指定アドレスへの接続は意図しない相手につながりうる）。
-    /// - 認証済みの同じ相手への重複と、自分自身への接続は閉じる。
+    /// - 認証済みの同じ相手の同じ起動への重複と、自分自身への接続は閉じる。
     /// - 容量を超えては張らない。張る順序はアドレス順で決定的。
     pub fn plan(
         &mut self,
@@ -197,14 +199,17 @@ fn backoff_elapsed(known: &Known, now: Duration) -> bool {
 /// 閉じるべき重複の接続番号（決定的）。
 fn duplicates_to_close(local_peer: PeerId, existing: &[Existing]) -> BTreeSet<u64> {
     let mut closing = BTreeSet::new();
-    // 認証済みの同じ相手への接続は一つだけ残す。自分自身への接続はすべて閉じる。
-    let mut by_peer: HashMap<PeerId, Vec<&Existing>> = HashMap::new();
+    // 認証済みの同じ相手の、同じ起動への接続は一つだけ残す。別の起動（同期中と原本の取得、再起動の前後）は残す。自分自身への接続はすべて閉じる。
+    let mut by_peer: HashMap<(PeerId, Option<RunId>), Vec<&Existing>> = HashMap::new();
     for conn in existing.iter().filter(|conn| conn.authenticated) {
         if let Some(peer) = conn.peer {
-            by_peer.entry(peer).or_default().push(conn);
+            by_peer
+                .entry((peer, conn.run))
+                .or_default()
+                .push(conn);
         }
     }
-    for (peer, conns) in by_peer {
+    for ((peer, _), conns) in by_peer {
         if peer == local_peer {
             closing.extend(conns.iter().map(|conn| conn.conn));
             continue;

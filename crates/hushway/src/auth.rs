@@ -1,8 +1,8 @@
 //! Peer の認証の手順（設計書 9.10.2）。認証用のストリームで交わすフレームと、その順序を守らせる状態機械。
 //!
 //! ```text
-//! client → server : Hello(自分の Peer ID)
-//! server → client : Hello(自分の Peer ID)
+//! client → server : Hello(自分の Peer ID・起動の番号)
+//! server → client : Hello(自分の Peer ID・起動の番号)
 //! 各端末          : owl に AuthChallenge（Exporter の値・役割・相手が名乗る Peer ID）を渡し、署名を受け取る
 //! 双方            : Proof(署名) を送る → 届いた Proof を owl に渡して判定を受け取る
 //! 双方            : Verdict(受入・拒否) を送る → 双方が受け入れたときだけ認証済み
@@ -22,6 +22,11 @@ pub const MAX_PAIR_PAYLOAD: usize = 256 * 1024;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PeerId(pub [u8; 16]);
 
+/// 起動ごとの乱数の番号。同じ端末の別の起動（同期中と原本の取得、再起動の前後）を見分け、重複した接続だけを閉じる。
+/// 認証の根拠にはしない。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RunId(pub [u8; 16]);
+
 /// 接続上の役割。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
@@ -34,8 +39,8 @@ pub enum Role {
 /// 認証用のストリームのフレーム。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuthFrame {
-    /// 名乗り
-    Hello(PeerId),
+    /// 名乗り（端末と、その起動の番号）
+    Hello(PeerId, RunId),
     /// owl が作った証明
     Proof(Vec<u8>),
     /// 相手の証明に対する owl の判定
@@ -71,7 +76,7 @@ impl AuthFrame {
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         match self {
-            Self::Hello(PeerId(id)) => [&[TAG_HELLO][..], id].concat(),
+            Self::Hello(PeerId(id), RunId(run)) => [&[TAG_HELLO][..], id, run].concat(),
             Self::Proof(proof) => [&[TAG_PROOF][..], proof].concat(),
             Self::Verdict(accepted) => vec![TAG_VERDICT, u8::from(*accepted)],
             Self::Pair(payload) => [&[TAG_PAIR][..], payload].concat(),
@@ -85,9 +90,12 @@ impl AuthFrame {
     /// 種類・長さ・値が仕様に合わないとき。
     pub fn decode(bytes: &[u8]) -> Result<Self, AuthError> {
         match bytes.split_first() {
-            Some((&TAG_HELLO, id)) => <[u8; 16]>::try_from(id)
-                .map(|id| Self::Hello(PeerId(id)))
-                .map_err(|_| AuthError::Malformed),
+            Some((&TAG_HELLO, body)) => match body.split_first_chunk::<16>() {
+                Some((id, run)) => <[u8; 16]>::try_from(run)
+                    .map(|run| Self::Hello(PeerId(*id), RunId(run)))
+                    .map_err(|_| AuthError::Malformed),
+                None => Err(AuthError::Malformed),
+            },
             Some((&TAG_PROOF, proof)) if proof.len() <= MAX_PROOF => {
                 Ok(Self::Proof(proof.to_vec()))
             },
@@ -152,9 +160,11 @@ pub enum Action {
 pub struct AuthHandshake {
     role: Role,
     local: PeerId,
+    run: RunId,
     status: AuthStatus,
     sent_hello: bool,
     peer: Option<PeerId>,
+    peer_run: Option<RunId>,
     sent_proof: bool,
     peer_proof: bool,
     judged: Option<bool>,
@@ -162,20 +172,28 @@ pub struct AuthHandshake {
 }
 
 impl AuthHandshake {
-    /// 役割と自分の Peer ID を決めて作る。
+    /// 役割と、自分の Peer ID・起動の番号を決めて作る。
     #[must_use]
-    pub const fn new(role: Role, local: PeerId) -> Self {
+    pub const fn new(role: Role, local: PeerId, run: RunId) -> Self {
         Self {
             role,
             local,
+            run,
             status: AuthStatus::Pending,
             sent_hello: false,
             peer: None,
+            peer_run: None,
             sent_proof: false,
             peer_proof: false,
             judged: None,
             peer_verdict: None,
         }
+    }
+
+    /// 相手が名乗った起動の番号。
+    #[must_use]
+    pub const fn peer_run(&self) -> Option<RunId> {
+        self.peer_run
     }
 
     /// 接続の確立後に一度だけ呼ぶ。接続した側が先に名乗る。
@@ -188,7 +206,7 @@ impl AuthHandshake {
             Role::Client if self.sent_hello => self.reject(RejectReason::LocalOutOfOrder),
             Role::Client => {
                 self.sent_hello = true;
-                vec![Action::Send(AuthFrame::Hello(self.local))]
+                vec![Action::Send(AuthFrame::Hello(self.local, self.run))]
             },
         }
     }
@@ -205,7 +223,7 @@ impl AuthHandshake {
             return Vec::new();
         }
         match frame {
-            AuthFrame::Hello(claimed) => self.on_hello(claimed),
+            AuthFrame::Hello(claimed, run) => self.on_hello(claimed, run),
             AuthFrame::Proof(proof) => {
                 if self.peer.is_none() || self.peer_proof {
                     return self.reject(RejectReason::ProtocolViolation);
@@ -227,7 +245,7 @@ impl AuthHandshake {
         }
     }
 
-    fn on_hello(&mut self, claimed: PeerId) -> Vec<Action> {
+    fn on_hello(&mut self, claimed: PeerId, run: RunId) -> Vec<Action> {
         let out_of_turn = match self.role {
             Role::Client => !self.sent_hello,
             Role::Server => false,
@@ -236,10 +254,11 @@ impl AuthHandshake {
             return self.reject(RejectReason::ProtocolViolation);
         }
         self.peer = Some(claimed);
+        self.peer_run = Some(run);
         let mut actions = Vec::new();
         if !self.sent_hello {
             self.sent_hello = true;
-            actions.push(Action::Send(AuthFrame::Hello(self.local)));
+            actions.push(Action::Send(AuthFrame::Hello(self.local, self.run)));
         }
         actions.push(Action::Challenge { claimed });
         actions

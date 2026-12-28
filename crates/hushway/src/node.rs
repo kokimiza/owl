@@ -25,7 +25,7 @@ use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep_until};
 
-use crate::auth::{MAX_PAIR_PAYLOAD, PeerId, Role};
+use crate::auth::{MAX_PAIR_PAYLOAD, PeerId, Role, RunId};
 use crate::gossip::{ManifestHash, Rumors};
 use crate::mesh::MeshPlanner;
 use crate::retry::RetryKey;
@@ -106,12 +106,16 @@ pub async fn start_with_discovery(
     let addr = socket.local_addr()?;
     let identity = EphemeralIdentity::generate()?;
     let retry_key = RetryKey::generate().map_err(TlsError::from)?;
+    let mut run = [0_u8; 16];
+    boring::rand::rand_bytes(&mut run).map_err(TlsError::from)?;
+    let run = RunId(run);
     let (commands, inbox) = mpsc::channel(CHANNEL);
     let (outbox, events) = mpsc::channel(CHANNEL);
     let driver = Driver {
         socket,
         addr,
         local,
+        run,
         server: tls::server_config(&identity)?,
         client: tls::client_config()?,
         conns: Vec::new(),
@@ -149,6 +153,7 @@ struct Driver {
     socket: UdpSocket,
     addr: SocketAddr,
     local: PeerId,
+    run: RunId,
     server: quiche::Config,
     client: quiche::Config,
     // ponytail: 接続の検索は線形。LAN の端末の数（MAX_CONNECTIONS）なら十分速い

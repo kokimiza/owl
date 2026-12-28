@@ -55,6 +55,7 @@ impl Driver {
                 addr: c.remote,
                 role: c.role,
                 peer: c.peer,
+                run: c.auth.peer_run(),
                 authenticated: c.is_authenticated(),
             })
             .collect();

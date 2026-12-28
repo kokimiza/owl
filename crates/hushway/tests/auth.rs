@@ -13,11 +13,13 @@ use std::collections::VecDeque;
 
 use hushway::auth::{
     Action, AuthError, AuthFrame, AuthHandshake, AuthStatus, MAX_PROOF, PeerId, RejectReason, Role,
+    RunId,
 };
 use proptest::prelude::*;
 
 const CLIENT: PeerId = PeerId([1; 16]);
 const SERVER: PeerId = PeerId([2; 16]);
+const RUN: RunId = RunId([3; 16]);
 
 /// 片側の端末：状態機械と、owl の役（証明を作り、相手の証明を判定する）。
 struct Side {
@@ -35,7 +37,7 @@ struct Side {
 impl Side {
     const fn new(role: Role, me: PeerId, accepts: bool) -> Self {
         Self {
-            machine: AuthHandshake::new(role, me),
+            machine: AuthHandshake::new(role, me, RUN),
             challenged_by: None,
             pending_proof: false,
             pending_verdict: None,
@@ -163,7 +165,8 @@ proptest! {
 
 fn any_frame() -> impl Strategy<Value = AuthFrame> {
     prop_oneof![
-        any::<[u8; 16]>().prop_map(|id| AuthFrame::Hello(PeerId(id))),
+        any::<([u8; 16], [u8; 16])>()
+            .prop_map(|(id, run)| AuthFrame::Hello(PeerId(id), RunId(run))),
         prop::collection::vec(any::<u8>(), 0..=MAX_PROOF).prop_map(AuthFrame::Proof),
         any::<bool>().prop_map(AuthFrame::Verdict),
         prop::collection::vec(any::<u8>(), 0..=1024).prop_map(AuthFrame::Pair),
@@ -172,12 +175,15 @@ fn any_frame() -> impl Strategy<Value = AuthFrame> {
 
 /// 名乗りを交わし、owl に証明を求められた状態の待受側。
 fn server_challenged() -> AuthHandshake {
-    let mut server = AuthHandshake::new(Role::Server, SERVER);
+    let mut server = AuthHandshake::new(Role::Server, SERVER, RUN);
     assert_eq!(server.start(), []);
-    let actions = server.on_frame(AuthFrame::Hello(CLIENT));
+    let actions = server.on_frame(AuthFrame::Hello(CLIENT, RUN));
     assert_eq!(
         actions,
-        [Action::Send(AuthFrame::Hello(SERVER)), Action::Challenge { claimed: CLIENT }]
+        [
+            Action::Send(AuthFrame::Hello(SERVER, RUN)),
+            Action::Challenge { claimed: CLIENT }
+        ]
     );
     server
 }
@@ -188,14 +194,14 @@ fn violated(machine: &AuthHandshake) -> bool {
 
 #[test]
 fn the_client_names_itself_first() {
-    let mut client = AuthHandshake::new(Role::Client, CLIENT);
-    assert_eq!(client.start(), [Action::Send(AuthFrame::Hello(CLIENT))]);
+    let mut client = AuthHandshake::new(Role::Client, CLIENT, RUN);
+    assert_eq!(client.start(), [Action::Send(AuthFrame::Hello(CLIENT, RUN))]);
     assert_eq!(client.status(), AuthStatus::Pending);
 }
 
 #[test]
 fn a_proof_before_the_peer_names_itself_is_a_violation() {
-    let mut server = AuthHandshake::new(Role::Server, SERVER);
+    let mut server = AuthHandshake::new(Role::Server, SERVER, RUN);
     let actions = server.on_frame(AuthFrame::Proof(vec![1]));
     assert_eq!(actions, [Action::Reject(RejectReason::ProtocolViolation)]);
     assert!(violated(&server));
@@ -204,14 +210,14 @@ fn a_proof_before_the_peer_names_itself_is_a_violation() {
 #[test]
 fn a_second_hello_is_a_violation() {
     let mut server = server_challenged();
-    let _ignored = server.on_frame(AuthFrame::Hello(CLIENT));
+    let _ignored = server.on_frame(AuthFrame::Hello(CLIENT, RUN));
     assert!(violated(&server));
 }
 
 #[test]
 fn a_peer_cannot_claim_our_own_identity() {
-    let mut server = AuthHandshake::new(Role::Server, SERVER);
-    let _ignored = server.on_frame(AuthFrame::Hello(SERVER));
+    let mut server = AuthHandshake::new(Role::Server, SERVER, RUN);
+    let _ignored = server.on_frame(AuthFrame::Hello(SERVER, RUN));
     assert!(violated(&server));
 }
 
@@ -232,14 +238,14 @@ fn a_second_proof_is_a_violation() {
 
 #[test]
 fn a_server_that_speaks_before_the_client_is_a_violation() {
-    let mut client = AuthHandshake::new(Role::Client, CLIENT);
-    let _ignored = client.on_frame(AuthFrame::Hello(SERVER));
+    let mut client = AuthHandshake::new(Role::Client, CLIENT, RUN);
+    let _ignored = client.on_frame(AuthFrame::Hello(SERVER, RUN));
     assert!(violated(&client), "the client has not named itself yet");
 }
 
 #[test]
 fn owl_answering_out_of_order_rejects_the_connection() {
-    let mut server = AuthHandshake::new(Role::Server, SERVER);
+    let mut server = AuthHandshake::new(Role::Server, SERVER, RUN);
     assert_eq!(server.on_local_proof(vec![1]), [Action::Reject(RejectReason::LocalOutOfOrder)]);
     let mut server = server_challenged();
     assert_eq!(
@@ -296,10 +302,10 @@ fn authentication_waits_for_both_verdicts() {
 
 #[test]
 fn nothing_happens_after_a_rejection() {
-    let mut server = AuthHandshake::new(Role::Server, SERVER);
+    let mut server = AuthHandshake::new(Role::Server, SERVER, RUN);
     let _ignored = server.on_frame(AuthFrame::Verdict(true));
     assert!(violated(&server));
-    assert_eq!(server.on_frame(AuthFrame::Hello(CLIENT)), []);
+    assert_eq!(server.on_frame(AuthFrame::Hello(CLIENT, RUN)), []);
     assert_eq!(server.on_local_proof(vec![1]), []);
     assert_eq!(server.on_local_verdict(true), []);
     assert!(violated(&server));
@@ -326,8 +332,8 @@ fn nfr_sec_014_malformed_frames_are_refused() {
 
 #[test]
 fn fr_syn_003_owl_may_decline_a_challenge_it_cannot_prove() {
-    let mut server = AuthHandshake::new(Role::Server, SERVER);
-    let actions = server.on_frame(AuthFrame::Hello(CLIENT));
+    let mut server = AuthHandshake::new(Role::Server, SERVER, RUN);
+    let actions = server.on_frame(AuthFrame::Hello(CLIENT, RUN));
     assert!(actions.contains(&Action::Challenge { claimed: CLIENT }));
     let declined = server.on_local_decline();
     assert_eq!(declined, vec![Action::Reject(RejectReason::LocalDeclined)]);
@@ -337,10 +343,10 @@ fn fr_syn_003_owl_may_decline_a_challenge_it_cannot_prove() {
 
 #[test]
 fn a_decline_before_the_challenge_or_after_proving_is_out_of_order() {
-    let mut early = AuthHandshake::new(Role::Server, SERVER);
+    let mut early = AuthHandshake::new(Role::Server, SERVER, RUN);
     assert_eq!(early.on_local_decline(), vec![Action::Reject(RejectReason::LocalOutOfOrder)]);
-    let mut late = AuthHandshake::new(Role::Server, SERVER);
-    let _challenged = late.on_frame(AuthFrame::Hello(CLIENT));
+    let mut late = AuthHandshake::new(Role::Server, SERVER, RUN);
+    let _challenged = late.on_frame(AuthFrame::Hello(CLIENT, RUN));
     let _proved = late.on_local_proof(vec![1]);
     assert_eq!(late.on_local_decline(), vec![Action::Reject(RejectReason::LocalOutOfOrder)]);
 }
