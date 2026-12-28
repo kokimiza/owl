@@ -155,14 +155,25 @@ spec = describe "Domain.Authority.Carried" do
                 r = onward [nextCode] [MembershipEvent (PeerRevoked laptop why), rotated]
                 everyone = Set.insert (EnrolledAlong 0) (principals [thePhone])
             -- 後継は過去の記録も開けなければならないので、これまでの鍵も渡し直す
-            handedIn r `shouldBe` [(recordKey 0, everyone), (recordKey 10, everyone)]
+            handedIn r `shouldBe` [(recordKey n, everyone) | n <- [0, person, 10]]
             try r `shouldReturn` Right ()
+
+        it "FR-EYR-131 復旧の鍵を使う記録は、何を行う記録でも、新しい鍵を一つ渡す。使い終えた鍵が持つ鍵では、続きを書けない" do
+            let
+                r = onward [nextCode] registering
+                isNew c = case change c of HandingKey name _ -> name == recordKey 10; _ -> False
+                without = r {carries = filter (not . isNew) (carries r)}
+            map fst (handedIn r) `shouldBe` [recordKey 0, recordKey person, recordKey 10]
+            try r `shouldReturn` Right ()
+            try without `shouldReturn` refused
+            try r {carries = carries r <> filter isNew (carries r)} `shouldReturn` refused
 
         it "端末を足す・役割を引き上げると、これまでの鍵を、足した端末にも渡す" do
             let
                 everyone = Set.insert (EnrolledAlong 0) (principals [thePhone, theLaptop, nextCode])
-            handedIn (onward approved [adding 51 (mkId 3) 3 Viewer]) `shouldBe` [(recordKey 0, everyone)]
-            handedIn promoting `shouldBe` [(recordKey 0, everyone)]
+            handedIn (onward approved [adding 51 (mkId 3) 3 Viewer])
+                `shouldBe` [(recordKey n, everyone) | n <- [0, person]]
+            handedIn promoting `shouldBe` [(recordKey n, everyone) | n <- [0, person]]
 
         it "同じ端末の有効な登録が二つあれば、主体ごとに数える" do
             let
@@ -225,7 +236,7 @@ spec = describe "Domain.Authority.Carried" do
             attempt above (handingTo (Set.insert rogue) rotating) `shouldReturn` refused
         it "FR-MEM-004 これまでの鍵を渡し直すときも、渡し先に数えない" $
             handedIn (next approved [adding 50 (mkId 4) 4 Viewer])
-                `shouldBe` [(recordKey 0, Set.insert (EnrolledAlong 0) everyone)]
+                `shouldBe` [(recordKey n, Set.insert (EnrolledAlong 0) everyone) | n <- [0, person]]
         it "同じ端末名の正しい登録を足すとき、引き継ぐ元にしない" do
             let
                 r = written above 11 (10 : [0 .. 3]) approved [adding 51 (mkId 3) 4 Viewer]
@@ -270,7 +281,8 @@ spec = describe "Domain.Authority.Carried" do
             let
                 after' = basisAfter (above <> [rotating]) (11 : 10 : [0 .. 3]) approved
             exposed (basisAfter history [0 .. 3] approved) `shouldBe` Map.empty
-            exposed after' `shouldBe` Map.singleton (Enrolled 10 0) (Set.singleton (recordKey 0))
+            exposed after'
+                `shouldBe` Map.singleton (Enrolled 10 0) (Set.fromList [recordKey 0, recordKey person])
 
     describe "断られた記録で登録された許し" do
         let
@@ -311,8 +323,9 @@ spec = describe "Domain.Authority.Carried" do
             names b =
                 [ name | Right demands <- [requiredOf b (said r)], Exactly (Carried (HandingKey name _) _) <- demands
                 ]
-        names basis' `shouldBe` [recordKey 0]
-        names basis' {holders = Map.union foreign' (holders basis')} `shouldBe` [recordKey 0]
+        names basis' `shouldBe` [recordKey 0, recordKey person]
+        names basis' {holders = Map.union foreign' (holders basis')}
+            `shouldBe` [recordKey 0, recordKey person]
 
 
 changing :: (Change p -> Change p) -> Carried p -> Carried p

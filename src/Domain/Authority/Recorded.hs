@@ -74,6 +74,9 @@ requiredBy basis = \case
 
 鍵の受け渡しは最後に置く。端末か復旧の鍵を登録したら、書いた者が持つ鍵のすべてを渡し直す。渡さないと、足した端末と、次に
 復旧した端末が、過去の記録を読めない。渡す相手は、どの鍵でも同じである（'audience'）。
+
+復旧の鍵を使う記録は、鍵の更新を書いていなくても、新しい鍵を渡す。使い終えた復旧の鍵の秘密は、誰が持っているか分からない。それに
+渡した記録の鍵では、もう書けない（FR-EYR-131）ので、新しい鍵がなければ、その記録も続きも書けない。
 -}
 requiredOf :: Ord p => Basis p -> [DomainEvent] -> Either Unmatched [Demand p]
 requiredOf basis events = do
@@ -85,10 +88,11 @@ requiredOf basis events = do
     pure
         ( changes
             <> [Exactly (Carried (HandingKey name everyone) Nothing) | arrives, name <- held]
-            <> [NewKeyTo everyone | event <- events, startsKey event]
+            <> [NewKeyTo everyone | recovering || any startsKey events]
         )
     where
-        renewal = [NewSuccessor | any (Set.member Recovery) (used basis)]
+        recovering = any (Set.member Recovery) (used basis)
+        renewal = [NewSuccessor | recovering]
         startsKey = \case
             MembershipEvent (DataKeyRotated _) -> True
             MembershipEvent (OrganizationCreated {}) -> True
