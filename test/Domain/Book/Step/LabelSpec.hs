@@ -32,12 +32,19 @@ spec = describe "step for labels" $ do
         put start (3, [1, 2], attach (mkId 99))
             `shouldBe` Left (NotAllowed [BookLabelError (UnknownLabelTarget (mkId 99))])
 
-    it "FR-VER-001 refuses a label on a record the writer did not know, in either order" $ do
-        put start (3, [1], attach (mkId 2))
-            `shouldBe` Left (NotAllowed [BookLabelError (UnknownLabelTarget (mkId 2))])
-        early <- expectRight "only the first" (put empty' (1, [], []))
-        put early (3, [1], attach (mkId 2))
-            `shouldBe` Left (NotAllowed [BookLabelError (UnknownLabelTarget (mkId 2))])
+    it "FR-VER-001 refuses a label on a record the writer did not know, whichever comes first" $ do
+        let
+            target judged = put judged (3, [1], [])
+            label judged = put judged (4, [1], attach (mkId 3))
+            unknown = Left (NotAllowed [BookLabelError (UnknownLabelTarget (mkId 3))])
+        (target start >>= label) `shouldBe` unknown
+        label start `shouldBe` unknown
+
+    it "FR-VER-001 refuses it also when the same label is already attached" $ do
+        attached <-
+            expectRight "attaching" (put start (3, [1], []) >>= \j -> put j (4, [1, 3], attach (mkId 3)))
+        put attached (5, [1], attach (mkId 3))
+            `shouldBe` Left (NotAllowed [BookLabelError (UnknownLabelTarget (mkId 3))])
 
     it "FR-VER-001 keeps both when the same name is attached in parallel to different records" $ do
         oneWay <-

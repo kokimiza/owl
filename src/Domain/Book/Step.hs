@@ -87,7 +87,7 @@ data Judged c = Judged {
     , judgedDirectory :: Directory c
     , judgedRoster :: Roster c
     , judgedTransactions :: Map (Id 'KTx) c
-    -- ^ 当て終えた記録の識別子と、その記録。付け先が、書いた人が知っていた記録かを確かめるのに使う。当て終えたかどうかで採否が変わらないよう、知らなかった記録への参照は、当てる順によらず断る
+    -- ^ 当て終えた記録の、帳簿の中での識別子と名前。記録を指すラベルの付け先を、これで引く
     }
     deriving stock (Eq, Show)
 
@@ -155,14 +155,7 @@ judge at event following judged = case event of
                         maybe
                             (Left (NotJudged event))
                             Right
-                            ( redecided
-                                at
-                                known
-                                (\tx -> maybe False (\c -> c == self at || knows at c) (Map.lookup tx (judgedTransactions judged)))
-                                event
-                                following
-                                book
-                            )
+                            (redecided at known knewTransaction event following book)
                     again <- first NotAllowed (decideAgain book)
                     unless (isStartOf book again recorded) (Left (DecidedOtherwise event again))
                     checkOthers
@@ -179,6 +172,8 @@ judge at event following judged = case event of
             pure (judged {judgedDirectory = writeDown at event (judgedDirectory judged)}, following)
         recorded = event : following
         known = knowledgeOf at (judgedWriters judged)
+        -- 帳簿にあるかではなく、書いた者が知っていたかを見る。前者は、当てた順で答えが変わる
+        knewTransaction tx = maybe False (knows at) (Map.lookup tx (judgedTransactions judged))
         -- 同じ相手への対応付けは、根拠が違っても一つにまとめる。まとめる前に、その根拠を確かめる
         repeated = case event of
             ReconciliationEvent (Reconciliation.ItemsPaired i pair)
@@ -307,7 +302,6 @@ isAlreadyThere event book = case event of
         LegalRule.findRuleSet (LegalRule.ruleSetVersion set) (bookLegalRules book) == Just set
     StorageEvent (Storage.StorageRegistered i input) ->
         (Storage.storageInput <$> Storage.findStorage i (bookStorage book)) == Just input
-    LabelEvent (Label.LabelAttached name tx) -> Label.findLabel name (bookLabels book) == [tx]
     _ -> False
 
 
@@ -327,7 +321,7 @@ redecided
     -> [DomainEvent]
     -> BookState
     -> Maybe (BookState -> Either [BookError] [DomainEvent])
-redecided at known knownTx event following book = case event of
+redecided at known knewTransaction event following book = case event of
     BookEvent (Settings.BookCreated created) -> Just \state ->
         if isJust (bookIdentity state)
             then Left [BookAlreadyCreated]
@@ -381,7 +375,7 @@ redecided at known knownTx event following book = case event of
         let
             attached = Label.findLabel name (bookLabels state)
         in
-            if not (knownTx tx || hasTransaction tx state)
+            if not (knewTransaction tx)
                 then Left [BookLabelError (Label.UnknownLabelTarget tx)]
                 else
                     if not (null attached) && knewAny known (OfLabel name)
