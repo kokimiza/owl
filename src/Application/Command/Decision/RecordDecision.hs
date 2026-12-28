@@ -5,7 +5,6 @@ module Application.Command.Decision.RecordDecision
 where
 
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Time.Clock (UTCTime (..))
 
 import Application.Command.Env
 import Application.Command.Error
@@ -25,7 +24,7 @@ recordDecision
 recordDecision env state request = do
     input <-
         requested
-            (resolveDecisionInput state (recordedBy env) (utctDay (envRecordedAt env)) (rdDecision request))
+            (resolveDecisionInput state (recordedBy env) (envToday env) (rdDecision request))
     target <-
         requested
             ( traverse

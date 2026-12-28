@@ -5,7 +5,6 @@ module Application.Command.Decision.ProposeDecision
 where
 
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Time.Clock (UTCTime (..))
 
 import Application.Command.Env
 import Application.Command.Error
@@ -25,7 +24,7 @@ proposeDecision
 proposeDecision env state request = do
     input <-
         requested
-            (resolveDecisionInput state (recordedBy env) (utctDay (envRecordedAt env)) (pdDecision request))
+            (resolveDecisionInput state (recordedBy env) (envToday env) (pdDecision request))
     committed <- commitCommands env state (WriteDecision (ProposeDecision decision input) :| [])
     pure (respond committed (ProposeDecisionResponse . flip displayDecisionIn decision . bookDecisions))
     where

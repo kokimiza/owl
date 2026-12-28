@@ -5,7 +5,6 @@ module Application.Command.Assessment.SupersedeAssessment
 where
 
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Time.Clock (UTCTime (..))
 
 import Application.Command.Env
 import Application.Command.Error
@@ -32,7 +31,7 @@ supersedeAssessment env state request = do
                 <*> resolveAssessmentInput
                     state
                     (recordedBy env)
-                    (utctDay (envRecordedAt env))
+                    (envToday env)
                     (factKnowledge env)
                     (saAssessment request)
                 <*> resolved (resolveReason "reason" (saReason request))

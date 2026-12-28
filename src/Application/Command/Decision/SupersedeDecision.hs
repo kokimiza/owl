@@ -7,7 +7,6 @@ module Application.Command.Decision.SupersedeDecision
 where
 
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Time.Clock (UTCTime (..))
 
 import Application.Command.Env
 import Application.Command.Error
@@ -31,7 +30,7 @@ supersedeDecision env state request = do
         requested
             ( (,,)
                 <$> resolved (resolveDecision (bookDecisions state) (sdOld request))
-                <*> resolveDecisionInput state (recordedBy env) (utctDay (envRecordedAt env)) (sdDecision request)
+                <*> resolveDecisionInput state (recordedBy env) (envToday env) (sdDecision request)
                 <*> resolved (resolveReason "reason" (sdReason request))
             )
     target <-

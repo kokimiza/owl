@@ -15,7 +15,6 @@ import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (toList)
 import Data.Maybe (catMaybes)
 import Data.Text (Text)
-import Data.Time.Clock (UTCTime (..))
 
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
@@ -138,7 +137,7 @@ recordTransaction env state request = do
                 ids
                 (factKnowledge env Nothing)
                 (recordedBy env)
-                (utctDay (envRecordedAt env))
+                (envToday env)
                 input
     pure $
         respond committed $ \after ->

@@ -4,6 +4,7 @@ module Application.Command.Decision.RecordDecisionSpec (spec) where
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
+import Data.Time.Clock (UTCTime (..))
 import Test.Hspec
 
 import Data.Map.Strict qualified as Map
@@ -75,6 +76,27 @@ spec = describe "recordDecision" $ do
         (Decision.decisionStatus <$> Decision.findDecision d (bookDecisions later))
             `shouldBe` Just Decision.Confirmed
         (Journal.entryStatus <$> Journal.findEntry e (bookLedger later)) `shouldBe` Just Journal.Draft
+    it "FR-DEC-001 dates the decision by the book time zone, not by UTC" $ do
+        (s, fact) <- recordedFact 2 AsConfirmed =<< bookCreated
+        let
+            morning = (envOn 3) {envRecordedAt = UTCTime (fromGregorian 2027 3 31) (23 * 3600)}
+        c <-
+            expectCommitted
+                ( recordDecision
+                    morning
+                    s
+                    (RecordDecisionRequest (notRecognized (displayFactIn (bookFacts s) fact)) Nothing)
+                )
+        d <-
+            expectResolved
+                ( resolveDecision
+                    (bookDecisions (committedState c))
+                    (responseRecordedDecision (committedResponse c))
+                )
+        ( Decision.inputDecidedOn . Decision.decisionInput
+                <$> Decision.findDecision d (bookDecisions (committedState c))
+            )
+            `shouldBe` Just (fromGregorian 2027 4 1)
     it "FR-DEC-002 records a non-recognition decision without a journal entry" $ do
         (s, fact) <- recordedFact 2 AsConfirmed =<< bookCreated
         c <-

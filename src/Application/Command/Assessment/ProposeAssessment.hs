@@ -5,7 +5,6 @@ module Application.Command.Assessment.ProposeAssessment
 where
 
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Time.Clock (UTCTime (..))
 
 import Application.Command.Env
 import Application.Command.Error
@@ -28,7 +27,7 @@ proposeAssessment env state request = do
             ( resolveAssessmentInput
                 state
                 (recordedBy env)
-                (utctDay (envRecordedAt env))
+                (envToday env)
                 (factKnowledge env)
                 (paAssessment request)
             )
