@@ -160,7 +160,7 @@ decide で検証する。いずれも矛盾を拒否する規則であり、分�
 | --- | --- | --- |
 | C1 | `SupersedeDecision` には `change` が必須 | FR-CHG-001 |
 | C2 | 訂正・差額修正（`amends`）を伴う判断には `change` が必須 | FR-CHG-001, FR-COR-011 |
-| C3 | `ErrorCorrection` が参照する評価は、存在し、確定済みで、誤謬の評価であり、結論が `NotAnError` でないこと | FR-CHG-001 |
+| C3 | `ErrorCorrection` が参照する評価は、存在し、確定済みで、誤謬の評価であり、結論が `NotAnError` でないこと。提案するときと確定するときに確かめ、届いた確定でも省かない | FR-CHG-001 |
 | C4 | `PolicyChange v` の v は、新しい判断に適用される方針の版と一致すること | FR-CHG-001 |
 | C5 | `EstimateChange` で改訂する旧判断は、種類が Estimate または Measurement であること | FR-CHG-001 |
 | C6 | 事実の改訂の種類（①）から ② を推定しない。改訂で要再判断になった判断の改訂でも、② は利用者が選ぶ | FR-CHG-001 |
@@ -168,7 +168,7 @@ decide で検証する。いずれも矛盾を拒否する規則であり、分�
 | E2 | `PriorPeriodError` には、影響期間の少なくとも一つが Approved 以上の報告版の対象であることを要する | FR-CHG-002 |
 | E3 | `CurrentPeriodError` は、影響期間に Approved 以上の報告版がない場合に限る | FR-CHG-002 |
 | E4 | 3 つの問いへの回答は必須。`Undetermined` は説明付きで許す | FR-CHG-002 |
-| M1 | 重要性判断の対象と集約対象は、確定した誤謬の評価で、結論が `NotAnError` でないこと | FR-CHG-003 |
+| M1 | 重要性判断の対象と集約対象は、確定した誤謬の評価で、結論が `NotAnError` でないこと。提案するときと確定するときに確かめ、届いた確定でも省かない | FR-CHG-003 |
 | M2 | 重要性の結論は入力必須。比率は参考値としてだけ計算する | FR-CHG-003 |
 
 E2・E3 の「報告済み」の境目は Approved とする。IAS 8 は「公表の承認」を基準にしているためである。
