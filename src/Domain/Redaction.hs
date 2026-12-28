@@ -174,8 +174,6 @@ data RedactionError
       NotRedactable Text
     | -- | 抹消済みの値（E-RED-002）
       ValueAlreadyRedacted (Id 'KTx) Int
-    | -- | 消す先の記録が帳簿にない
-      ValueTargetUnknown (Id 'KTx)
     deriving stock (Data, Eq, Generic, Show)
 
 
