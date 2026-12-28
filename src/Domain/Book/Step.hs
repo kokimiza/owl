@@ -23,9 +23,11 @@ import Data.Bifunctor (bimap, first)
 import Data.Foldable (toList, traverse_)
 import Data.List (tails)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Map.Strict (Map)
 import Data.Maybe (isJust, isNothing)
 import Data.Set (Set)
 
+import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Domain.Book (BookCommand (..), BookError (..), decideReceived)
@@ -84,14 +86,14 @@ data Judged c = Judged {
     , judgedClearings :: EqualClearings c
     , judgedDirectory :: Directory c
     , judgedRoster :: Roster c
-    , judgedTransactions :: Set (Id 'KTx)
-    -- ^ 当て終えた記録の識別子。ラベルと値の抹消の付け先・消し先が帳簿にあるかを、これで確かめる
+    , judgedTransactions :: Map (Id 'KTx) c
+    -- ^ 当て終えた記録の識別子と、その記録。付け先が、書いた人が知っていた記録かを確かめるのに使う。当て終えたかどうかで採否が変わらないよう、知らなかった記録への参照は、当てる順によらず断る
     }
     deriving stock (Eq, Show)
 
 
 nothingJudged :: Judged c
-nothingJudged = Judged emptyBookState noWriters noClearings noDirectory noRoster Set.empty
+nothingJudged = Judged emptyBookState noWriters noClearings noDirectory noRoster Map.empty
 
 
 -- | その記録を作ったもののすべて。二つ以上なら、画面に示していない文や登録が履歴にある。
@@ -110,7 +112,7 @@ step at events judged =
         entered after =
             after {
                 judgedRoster = enterChanges (self at) (carried (backing at)) (judgedRoster after)
-                , judgedTransactions = Set.insert (selfTx at) (judgedTransactions after)
+                , judgedTransactions = Map.insert (selfTx at) (self at) (judgedTransactions after)
                 }
         judgeAll [] state = Right state
         judgeAll (event : following) state = do
@@ -153,7 +155,14 @@ judge at event following judged = case event of
                         maybe
                             (Left (NotJudged event))
                             Right
-                            (redecided at known (`Set.member` judgedTransactions judged) event following book)
+                            ( redecided
+                                at
+                                known
+                                (\tx -> maybe False (\c -> c == self at || knows at c) (Map.lookup tx (judgedTransactions judged)))
+                                event
+                                following
+                                book
+                            )
                     again <- first NotAllowed (decideAgain book)
                     unless (isStartOf book again recorded) (Left (DecidedOtherwise event again))
                     checkOthers
