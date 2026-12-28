@@ -6,6 +6,7 @@ module Infrastructure.Lineage.RecordingSpec (spec) where
 
 import Control.Monad (foldM, when)
 import Data.Foldable (for_, toList)
+import Data.List (isInfixOf)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (isNothing)
 import Eyrie hiding (Judged, Refusal, Standpoint (..), Trouble)
@@ -20,9 +21,11 @@ import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
+import Application.Command.Env (CommandEnv (..))
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Actor.Registry (ActorEvent (..), NewCredential (..))
 import Domain.Authority.Key (VerifyingKey (..))
+import Domain.Authority.Speaker (Speaker (..))
 import Domain.Book (bookIdentity)
 import Domain.Book.Settings (bookId)
 import Domain.Book.Step (Judged (..))
@@ -37,11 +40,14 @@ import Infrastructure.Lineage.KeyRing
 import Infrastructure.Lineage.Recording
 import Infrastructure.Lineage.RecoveryKey
 import Infrastructure.Lineage.Signing (passkeySigner)
+import Infrastructure.Membership (ensurePeerKeys)
+import Support.AppFixtures (envOn)
 import Support.Fixtures
 import Support.Lineage
 import Support.PasskeyFixture
 import Support.Personnel (alice, bob)
 import Support.Store (memoryKeyStore)
+import Support.TempDir (withTempDir)
 
 import Domain.Actor.Registry qualified as Person
 
@@ -64,6 +70,26 @@ spec = describe "Infrastructure.Lineage.Recording" do
         again <- openLineage (organization made) (desk made) (localStore (folder made)) >>= expectRight "開く"
         stateIn again `shouldReturn` first'
         fmap bookId (bookIdentity first') `shouldBe` Just (deskBook (desk made))
+
+    it "INV-016 ほかの帳簿の作成を、この帳簿の最初の記録にはできない" $ making \made -> withTempDir \elsewhere -> do
+        let
+            other = (desk made) {deskBook = mkId 77}
+            Id bookRaw = deskBook other
+            Id peerRaw = deskPeer other
+        _ <- ensurePeerKeys (deskStore other) bookRaw peerRaw >>= expectRight "端末の鍵"
+        refused <-
+            foundLineage
+                (organization made)
+                other
+                (localStore elsewhere)
+                ( Founding
+                    (SaidToBe "owner")
+                    (envRecordedAt (envOn 1))
+                    (createdEvents made)
+                    (code made)
+                    (recovery made)
+                )
+        either show (const "作れた") refused `shouldSatisfy` ("FromElsewhere" `isInfixOf`)
 
     it "FR-MEM-005 記録の鍵の封筒を、端末と復旧の鍵の二つに作る。開き直しても増えない" $ making \made -> do
         before' <- attachments made

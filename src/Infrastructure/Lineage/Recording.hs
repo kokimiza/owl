@@ -98,7 +98,7 @@ foundLineage org desk at founding = runExceptT do
     held <-
         withExceptT NotRecorded . ExceptT $
             withNewRecord
-                (bookApplication org Map.empty)
+                (bookApplication (deskBook desk) org Map.empty)
                 (custodyOf desk)
                 at
                 record
@@ -121,7 +121,7 @@ openLineage org desk at = runExceptT do
         withExceptT NotOpened . ExceptT $
             withRecord
                 Compared
-                (bookApplication org Map.empty)
+                (bookApplication (deskBook desk) org Map.empty)
                 (custodyOf desk)
                 at
                 (pure . OpenLineage . result)

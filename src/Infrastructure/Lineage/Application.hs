@@ -33,6 +33,7 @@ import Domain.Actor.Registry (OrganizationId)
 import Domain.Authority (Standing (..))
 import Domain.Authority.Carried (Basis (..), Carried)
 import Domain.Authority.Key (mkRecordKeyName)
+import Domain.Book.Settings (BookEvent (BookCreated), BookId, bookId)
 import Domain.Book.Step
 import Domain.Event (DomainEvent (..))
 import Domain.Membership (MembershipEvent (OrganizationCreated))
@@ -54,7 +55,7 @@ data Objection
       OutOfOrder
     | -- | 抹消の宣言と、消す値が合わない
       ErasesOtherValues
-    | -- | ほかの組織の記録
+    | -- | ほかの帳簿か、ほかの組織の記録
       FromElsewhere
     | Refused Refusal
     deriving stock (Eq, Show)
@@ -65,10 +66,10 @@ type BookApplication = Application Grant Spoken (Judged CommitId) Objection
 
 {- | 組織と、二度使われた復旧の鍵のうち利用者が選んだ使用から作る。
 
-組織は、パスキーの応答がこの帳簿あてだったかを確かめるのに要る。
+組織は、パスキーの応答がこの帳簿あてだったかを確かめるのに要る。ほかの帳簿や組織の記録は、署名が正しくても断る（INV-016）。
 -}
-bookApplication :: OrganizationId -> Map Principal CommitId -> BookApplication
-bookApplication org chosen' =
+bookApplication :: BookId -> OrganizationId -> Map Principal CommitId -> BookApplication
+bookApplication book org chosen' =
     Application {
         ruling =
             Rules {
@@ -96,6 +97,7 @@ bookApplication org chosen' =
             first Refused (step (standpointOf at (spokenBy entry) remark carried) events state)
         within = \case
             MembershipEvent (OrganizationCreated i _ _ _ _) | i /= org -> Left FromElsewhere
+            BookEvent (BookCreated created) | bookId created /= book -> Left FromElsewhere
             _ -> Right ()
 
 
