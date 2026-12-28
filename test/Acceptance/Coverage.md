@@ -1,6 +1,6 @@
 # 受入条件とテストの対応（13.7）
 
-受入条件（要件定義書 25 章）と、その ID を含むテストの対応。`python ci/acceptance.py --save` がテストの説明文（Haskell は文字列、Rust はテスト関数名、結合テストの Python は先頭の説明文）から作り、`just lint` が表とテストの一致と、完了した Phase（基本設計書 14 章の表で受入条件を受け持つ Phase）の受入条件がすべてテストに現れることを確かめる。「あり」は ID を含むテストがあることだけを示し、受入条件をすべて満たしたことは示さない。範囲の表記（例：AC-008〜AC-010）は範囲のすべての ID を数える。AC-100〜AC-106 は P1（利用者の本人確認、Phase 13）の受入条件で、初回リリースの受入（AC-001〜AC-099）の対象外である。Phase 13 を完了にするときは、これらのテストがなければ検査が失敗する。
+受入条件（要件定義書 25 章）と、その ID を含むテストの対応。`python ci/acceptance.py --save` がテストの説明文（Haskell は文字列、Rust はテスト関数名、結合テストの Python は先頭の説明文）から作り、`just lint` が表とテストの一致と、完了した Phase（基本設計書 14 章の表で受入条件を受け持つ Phase）の受入条件がすべてテストに現れることを確かめる。「一部」は、まだ満たさないので保留にしたテストがあることを示す。「あり」は ID を含むテストがあることだけを示し、受入条件をすべて満たしたことは示さない。範囲の表記（例：AC-008〜AC-010）は範囲のすべての ID を数える。AC-100〜AC-106 は P1（利用者の本人確認、Phase 13）の受入条件で、初回リリースの受入（AC-001〜AC-099）の対象外である。Phase 13 を完了にするときは、これらのテストがなければ検査が失敗する。
 
 | 受入条件 | テスト | 状態 |
 | --- | --- | --- |
@@ -90,7 +90,7 @@
 | AC-084 | `test/Infrastructure/MembershipSpec.hs`<br>`test/Infrastructure/OpenBook/PeersSpec.hs`<br>`test/e2e/two_peers.py` | あり |
 | AC-085 | `test/Domain/Book/Merge/DeterminismSpec.hs`<br>`test/Infrastructure/Sync/Store/MergeSpec.hs` | あり |
 | AC-086 | `test/Domain/Book/Merge/ResolutionSpec.hs`<br>`test/Infrastructure/Sync/Store/MergeSpec.hs` | あり |
-| AC-087 | `test/Infrastructure/Sync/Store/QuarantineSpec.hs` | あり |
+| AC-087 | `test/Infrastructure/Sync/Store/QuarantineSpec.hs` | 一部 |
 | AC-088 | `test/Infrastructure/Sync/Store/OrderSpec.hs`<br>`test/e2e/two_peers.py` | あり |
 | AC-089 | `test/Infrastructure/OriginalsSpec.hs` | あり |
 | AC-090 | `test/Acceptance/ScenarioSpec.hs`<br>`test/Interface/Presenter/Network/PulseSpec.hs` | あり |

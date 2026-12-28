@@ -4,6 +4,7 @@ module Infrastructure.Sync.Store.QuarantineSpec (spec) where
 import Data.Bits (xor)
 import Data.Foldable (for_)
 import Data.List (uncons)
+import Data.Time.Calendar (fromGregorian)
 import System.Directory (createDirectoryIfMissing)
 import System.FilePath (takeDirectory, (</>))
 import Test.Hspec
@@ -15,6 +16,8 @@ import Data.UUID.Types qualified as UUID
 
 import Application.Command.Env (Committed (..))
 import Domain.Book hiding (createBook)
+import Domain.Book.Account (Side (..), accountId, findAllAccounts)
+import Domain.Management.Tags (emptyLineTags)
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..), Kind (KTx))
 import Infrastructure.Codec (encodeTxBody)
@@ -27,6 +30,7 @@ import Infrastructure.Sync.Store.Fixture
 import Infrastructure.Sync.Store.Quarantine (storeQuarantined)
 import Support.Fixtures (expectJust, lastOf, mkId)
 import Support.History (History (..), closingHistory)
+import Support.ManagementFixtures (postedEntryEvents)
 import Support.Store (otherPeer, sealObject, testKeys, testPeer)
 import Support.TempDir (copyDirectory, withTempDir)
 
@@ -152,3 +156,36 @@ spec = parallel $ around withTempDir do
                             other -> fail ("manifest: " <> show other)
                     manifestSeq manifest `shouldBe` 2
                 _ -> expectationFailure "history too short"
+
+    describe "FR-SYN-005 会計上の整合性の検証" do
+        -- 分岐していない記録は、再生できることしか確かめないので、まだ防げない（docs/known-issues.md、9.11.6）
+        for_
+            [ ("AC-087 FR-SYN-005 accepts a balanced entry on one line", it, smallHistory, 100, [])
+            , ("AC-087 FR-SYN-005 holds an unbalanced entry", xit, smallHistory, 90, [DomainViolation])
+            , ("AC-087 FR-SYN-005 holds an entry in a closed month", xit, closingHistory, 100, [DomainViolation])
+            ]
+            \(what, example', history, credit, held) ->
+                example' what \root -> withTempDir \source -> do
+                    h <- history
+                    saveAll root (recordedTxs h)
+                    copyDirectory root source
+                    tip <- lastOf "the saved Txs" (recordedTxs h)
+                    fact <- forkFact 404 "細工した仕訳" (historyState h)
+                    (debit, others) <-
+                        expectJust "an account" (uncons (map accountId (findAllAccounts (bookChart (historyState h)))))
+                    (other, _) <- expectJust "another account" (uncons others)
+                    let
+                        header = committedTx fact
+                        entry =
+                            postedEntryEvents
+                                9100
+                                (fromGregorian 2027 1 15)
+                                "細工した仕訳"
+                                [(debit, Debit, 100, emptyLineTags), (other, Credit, credit, emptyLineTags)]
+                    append source [txId (fst tip)] (header, entry)
+                    sent <- Map.lookup (txId header) . storedTxs <$> loaded source >>= expectJust "their Tx"
+                    bytes <- syncObjectBytes source (stxObject sent) >>= expectJust "their object"
+                    receiveObject testKeys root testPeer otherPeer (stxObject sent) bytes
+                        >>= either (fail . show) (const (pure ()))
+                    map quarantinedReason <$> listQuarantine root `shouldReturn` map Just held
+                    Map.member (txId header) . storedTxs <$> loaded root `shouldReturn` null held

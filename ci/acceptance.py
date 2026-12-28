@@ -3,6 +3,7 @@
 使い方：python ci/acceptance.py          表が今のテストと違うか、完了した Phase の受入条件がテストに現れなければ失敗する
         python ci/acceptance.py --save   表を今のテストから書き直す（受入条件の欠落は --save でも失敗する）
 
+「一部」は ID を説明文に含むテストの中に、まだ満たさないので保留にしたもの（xit と同じ行に ID を書いたもの）があることを示す。
 「あり」は ID を説明文に含むテストがあることだけを示し、受入条件をすべて満たしたことは示さない。
 受入条件の Phase は基本設計書 14 章の表の行（その行に現れる AC の ID）から、Phase の状態は課題管理表の「全体の状況」から読む。
 テストに現れなくてよいのは、受け持つ Phase がどれも「完了」でない受入条件だけである（どの Phase にも属さない受入条件は欠落として扱う）。
@@ -66,13 +67,16 @@ def main():
         key=lambda path: path.relative_to(ROOT).as_posix(),
     )
     files = {}
+    held = set()
     for path in tests:
         for n in mentioned(descriptions(path)):
             files.setdefault(n, []).append(path.relative_to(ROOT).as_posix())
+        if path.suffix == ".hs":
+            held |= mentioned("\n".join(line for line in read(path).splitlines() if re.search(r"\bxit\b", line)))
     if not defined:
         sys.exit("受入条件を一つも読めない")
     rows = [
-        f"| AC-{n:03} | {'<br>'.join(f'`{f}`' for f in files[n]) if n in files else '—'} | {'あり' if n in files else 'なし'} |"
+        f"| AC-{n:03} | {'<br>'.join(f'`{f}`' for f in files[n]) if n in files else '—'} | {'一部' if n in held else 'あり' if n in files else 'なし'} |"
         for n in defined
     ]
     header = read(TABLE).split("| 受入条件 |", 1)[0]
