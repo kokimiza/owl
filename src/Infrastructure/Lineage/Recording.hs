@@ -208,7 +208,8 @@ recordIn desk at (OpenLineage before') statement = runExceptT do
         sealed <- withExceptT CodeNotSealed (ExceptT (sealedRecovery record code next))
         withExceptT NotAttached (ExceptT (attach at [sealed]))
     after <- written (append r parent (principalOf (author claim)) signer draft)
-    OpenLineage after <$ deliver desk at (OpenLineage after)
+    deliver desk at (OpenLineage after)
+    OpenLineage <$> liftIO (tidied after)
     where
         succeeding = case through statement of
             ThisDevice -> Nothing
@@ -217,6 +218,16 @@ recordIn desk at (OpenLineage before') statement = runExceptT do
             ThisDevice ->
                 unmatched (claimAs (whoseStanding now) (deskPeer desk) (actingAs statement) (begunWith statement))
             Recovering key _ _ -> maybe (throwError RecoverySpent) pure (claimOf key now)
+
+
+{- | 増えた記録を、一つのファイルにまとめる（11-owl-interplay.md 11.10）。
+
+まとめられなくても、書いた記録は残っている。目安に達したままなので、次に書いたときにもう一度まとめる。
+-}
+tidied :: BookRecord s -> IO (BookRecord s)
+tidied r
+    | isPackDue r = either (const r) result <$> pack r
+    | otherwise = pure r
 
 
 -- | 復旧の鍵だけで書く。端末の権限を混ぜると、端末の失効で、復旧まで外れてしまう。

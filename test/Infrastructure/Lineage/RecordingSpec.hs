@@ -125,6 +125,13 @@ spec = describe "Infrastructure.Lineage.Recording" do
         Set.size (Set.fromList [n | Just (n, _) <- map (unwrapped record (recoveryExchange key)) there])
             `shouldBe` 2
 
+    it "FR-EYR-129 記録が増えると、書いた後に一つのファイルへまとめる。まとめても同じ状態で開く" $ making \made -> do
+        (_, written) <- purchasing made 260
+        loose <- listDirectory (folder made </> "commits")
+        length loose `shouldSatisfy` (< 20)
+        again <- openLineage (organization made) (desk made) (localStore (folder made)) >>= expectRight "開く"
+        (==) <$> stateIn again <*> stateIn written `shouldReturn` True
+
     it "FR-ACT-004 FR-EYR-143 パスキーを足す記録は、そのパスキー自身の署名がなければ書けない" $ making \made -> do
         let
             enrolling =

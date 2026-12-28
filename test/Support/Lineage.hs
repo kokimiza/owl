@@ -4,10 +4,13 @@ module Support.Lineage
     , making
     , stateIn
     , saying
+    , purchasing
     )
 where
 
-import Data.List.NonEmpty (NonEmpty)
+import Control.Monad (foldM)
+import Data.Foldable (toList)
+import Data.List.NonEmpty (NonEmpty, nonEmpty)
 import Eyrie (localStore)
 import System.Directory (createDirectory)
 import System.FilePath ((</>))
@@ -15,6 +18,7 @@ import Test.Hspec
 
 import Application.Command.Book.CreateBook (createBook)
 import Application.Command.Env
+import Application.Command.Transaction.RecordTransaction (recordTransaction)
 import Domain.Actor.Registry (OrganizationId)
 import Domain.Authority.Speaker (Speaker (..))
 import Domain.Book (BookId, BookState, bookIdentity, bookMembership, emptyBookState)
@@ -104,3 +108,15 @@ saying events =
         , erasingValues = []
         , signerFor = const Nothing
         }
+
+
+-- | 仕入を続けて @count@ 件書く。最後の状態と、書き終えた帳簿を返す。
+purchasing :: Made -> Int -> IO (BookState, OpenLineage)
+purchasing made count = foldM one (created made, held made) [2 .. fromIntegral count + 1]
+    where
+        one (state, book) seed = do
+            committed <- expectCommitted (recordTransaction (envOn seed) state purchase)
+            events <- expectJust "イベント" (nonEmpty (toList (committedEvents committed)))
+            after' <-
+                recordIn (desk made) (localStore (folder made)) book (saying events) >>= expectRight "記録"
+            pure (committedState committed, after')
