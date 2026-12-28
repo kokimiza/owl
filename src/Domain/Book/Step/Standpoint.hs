@@ -16,6 +16,7 @@ import Data.Set qualified as Set
 
 import Domain.Actor.Registry (ActorId)
 import Domain.Authority
+import Domain.Authority.Speaker (Speaker)
 import Domain.Membership (PeerId)
 
 
@@ -24,8 +25,8 @@ data Standpoint c = Standpoint {
     self :: c
     , knows :: c -> Bool
     -- ^ その記録を、書いたときに知っていたか（祖先に持つか）
-    , speaker :: Maybe ActorId
-    -- ^ 記録の主体が、登録した利用者なら、その利用者
+    , speaker :: Speaker
+    -- ^ 誰として書いたか。書いた者の申告で、段は含まない
     , writtenAt :: UTCTime
     -- ^ 記録に書いてある時刻。書いた者の申告で、偽れる
     , backing :: Backing c

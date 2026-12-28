@@ -11,6 +11,7 @@ import Domain.Authority.Recorded (Unmatched)
 import Domain.Book (BookError)
 import Domain.Book.Step.Cell (Cell)
 import Domain.Event (DomainEvent)
+import Domain.Shared.Actor (Actor)
 import Domain.Shared.Check (CheckResult)
 
 
@@ -24,6 +25,10 @@ data Refusal
       MissedByClosing [CheckResult]
     | -- | 記録の主体でない利用者が決めた、と書いてある
       DecidedByAnother ActorId
+    | -- | 使った権限の持ち主と、違う名前で書いてある
+      SpeaksForAnother ActorId
+    | -- | 本文に、記録した本人でない人か、確かめられない段が書いてある
+      SignedAsAnother Actor
     | -- | 利用者の権限を使っているのに、その本人だと確かめられない
       Impersonates
     | LacksPermission Permission

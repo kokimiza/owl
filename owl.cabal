@@ -168,6 +168,7 @@ library
         Domain.Book.Context.Ingestion
         Domain.Ingestion.Overlap
         Domain.Book.Step.Agent
+        Domain.Book.Step.Attribution
         Domain.Book.Step.Directory
         Domain.Book.Step.Entitlement
         Domain.Book.Step.Personnel
@@ -327,6 +328,7 @@ library
         Domain.Assessment.AssessmentService
         Domain.Authority
         Domain.Authority.Recorded
+        Domain.Authority.Speaker
         Domain.Asset
         Domain.Asset.Resource
         Domain.Asset.Depreciation
@@ -1886,6 +1888,7 @@ test-suite owl-test
         Domain.AssessmentSpec
         Domain.Asset.DepreciationPolicySpec
         Domain.Authority.RecordedSpec
+        Domain.Authority.SpeakerSpec
         Domain.AuthoritySpec
         Domain.AssetSpec
         Domain.BookSpec
@@ -1924,6 +1927,7 @@ test-suite owl-test
         Domain.Book.Step.ManagementSpec
         Domain.Book.Step.MasterSpec
         Domain.Book.Step.AgentSpec
+        Domain.Book.Step.AttributionSpec
         Domain.Book.Step.PersonnelSpec
         Domain.Book.Step.ProductionSpec
         Domain.Book.Step.LifecycleSpec

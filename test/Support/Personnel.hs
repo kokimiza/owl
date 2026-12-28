@@ -39,6 +39,7 @@ module Support.Personnel
 where
 
 import Data.ByteString (ByteString)
+import Data.Maybe (listToMaybe)
 import Data.Time.Clock (UTCTime, addUTCTime)
 
 import Data.ByteString qualified as BS
@@ -54,6 +55,7 @@ import Domain.Actor.Registry
     )
 import Domain.Authority
 import Domain.Authority.Recorded
+import Domain.Authority.Speaker (Speaker (..))
 import Domain.Book.Step
 import Domain.Event
 import Domain.Membership (MemberRole (..), MembershipEvent (..), PeerId)
@@ -64,12 +66,13 @@ import Domain.Actor.Registry qualified as Person
 import Domain.Membership qualified as Membership
 
 
--- | 番号・知っている記録・使う主体・時刻・イベント・付ける操作。
+-- | 番号・知っている記録・使う主体・時刻・誰として書くか・イベント・付ける操作。
 data Record = Record {
     number :: Int
     , knowing :: [Int]
     , by :: [(Enrolled Int, Subject)]
     , time :: UTCTime
+    , saidBy :: Speaker
     , said :: [DomainEvent]
     , carries :: [Change (Enrolled Int)]
     }
@@ -105,8 +108,13 @@ written = writtenAt' checkedNow
 writtenAt'
     :: UTCTime -> [Record] -> Int -> [Int] -> [(Enrolled Int, Subject)] -> [DomainEvent] -> Record
 writtenAt' now history n known who events =
-    Record n known who now events $
+    Record n known who now (speaking who) events $
         either (error . show) id (requiredOf (standingAfter history known) (using who) events)
+
+
+-- | 使った利用者として書く。利用者の権限を使わなければ、名乗るだけ。
+speaking :: [(Enrolled Int, Subject)] -> Speaker
+speaking who = maybe (SaidToBe "owner") RegisteredAs (listToMaybe [p | (_, Person p _) <- who])
 
 
 using :: [(Enrolled Int, Subject)] -> Uses (Enrolled Int)
@@ -119,7 +127,7 @@ put history judged r =
         Standpoint {
             self = number r
             , knows = (`elem` knowing r)
-            , speaker = Nothing
+            , speaker = saidBy r
             , writtenAt = time r
             , backing = Backing (standingAfter history (knowing r)) (using (by r)) (carries r)
             }

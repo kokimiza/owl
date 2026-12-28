@@ -33,14 +33,15 @@ import Control.Monad (foldM)
 import Data.Bifunctor (first)
 import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (listToMaybe)
+import Data.Maybe (fromMaybe, listToMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
 import Data.Map.Strict qualified as Map
 
-import Domain.Actor.Registry (ActorId, ActorRole (..), actorId, findAllActors)
+import Domain.Actor.Registry (ActorRole (..), actorId, findAllActors)
 import Domain.Authority (Standing (..), Subject (Device, Person, Waiver), permissionsOf)
+import Domain.Authority.Speaker (Speaker (..), speakerOf)
 import Domain.Book
 import Domain.Book.Account (AccountId, Side (..), accountId, findAccount, findAccountByCode, parent)
 import Domain.Book.Step
@@ -68,17 +69,17 @@ import Domain.Policy qualified as Policy
 type Record = (Int, [Int], [DomainEvent])
 
 
--- | 決めた人の名前がある記録は、その人が書いたものとする。
+-- | 本文に人の名前がある記録は、その人が書いたものとする。
 put :: Judged Int -> Record -> Either Refusal (Judged Int)
-put judged record@(_, _, events) = putAs (listToMaybe (foldMap humanIn events)) judged record
+put judged record@(_, _, events) = putAs (fromMaybe (SaidToBe "owner") (listToMaybe (foldMap named events))) judged record
     where
-        humanIn = \case
-            AgentEvent (Agent.AgentDraftApproved _ human _) -> [human]
-            AgentEvent (Agent.AgentDraftRejected _ human _) -> [human]
-            _ -> []
+        named event = case event of
+            AgentEvent (Agent.AgentDraftApproved _ human _) -> [RegisteredAs human]
+            AgentEvent (Agent.AgentDraftRejected _ human _) -> [RegisteredAs human]
+            _ -> mapMaybe speakerOf (actorsIn event)
 
 
-putAs :: Maybe ActorId -> Judged Int -> Record -> Either Refusal (Judged Int)
+putAs :: Speaker -> Judged Int -> Record -> Either Refusal (Judged Int)
 putAs who judged (n, known, events) = step (Standpoint n (`elem` known) who checkedNow (bookkeeping n judged)) events judged
 
 

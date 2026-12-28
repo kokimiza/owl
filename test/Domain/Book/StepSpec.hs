@@ -13,6 +13,7 @@ import Test.Hspec
 
 import Data.Set qualified as Set
 
+import Domain.Authority.Speaker (Speaker (..), speakerOf)
 import Domain.Book
 import Domain.Book.Account hiding (applyEvent, commandOf, decide)
 import Domain.Book.Step
@@ -20,7 +21,6 @@ import Domain.Book.Step.Writers
 import Domain.Event
 import Domain.Management.Tags (Axis (..), AxisRequirement (..))
 import Domain.Redaction (RedactionEvent (..))
-import Domain.Shared.Actor (claimedActor)
 import Support.AppFixtures (bookCreated)
 import Support.Fixtures
 import Support.History
@@ -73,7 +73,7 @@ spec = describe "step" $ do
                     ( Standpoint
                         (txId header)
                         (`Set.member` seen)
-                        (claimedActor (txActor header))
+                        (fromMaybe (SaidToBe "system") (speakerOf (txActor header)))
                         checkedNow
                         (bookkeeping (txId header) judged)
                     )

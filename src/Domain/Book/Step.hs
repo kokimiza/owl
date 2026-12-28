@@ -33,6 +33,7 @@ import Domain.Book.Effect (closingEvent)
 import Domain.Book.State
 import Domain.Book.Step.Agent
 import Domain.Book.Step.Asset
+import Domain.Book.Step.Attribution
 import Domain.Book.Step.ClosingReview
 import Domain.Book.Step.Contract
 import Domain.Book.Step.Directory
@@ -51,7 +52,6 @@ import Domain.Book.Step.Tax
 import Domain.Book.Step.Writers
 import Domain.Event
 
-import Domain.AgentActor qualified as Agent
 import Domain.Book.Account qualified as Account
 import Domain.Book.Settings qualified as Settings
 import Domain.Clearing qualified as Clearing
@@ -96,7 +96,9 @@ recordersOf cell = creatorsOf cell . judgedWriters
 -- | 一つの記録のイベントを順に当てる。一つでも断れば、記録の全体を当てない。先に、書いた者の権限で足りるかを確かめる。
 step :: Ord c => Standpoint c -> [DomainEvent] -> Judged c -> Either Refusal (Judged c)
 step at events judged =
-    checkEntitlement at events (judgedDirectory judged) *> judgeAll (map named events) judged
+    checkEntitlement at events (judgedDirectory judged)
+        *> checkAttribution at events
+        *> judgeAll (map named events) judged
     where
         judgeAll [] state = Right state
         judgeAll (event : following) state = do
@@ -170,8 +172,6 @@ judge at event following judged = case event of
             ContractEvent (Contract.SettlementAssigned i settlement) ->
                 traverse_ (Left . OverwritesUnknown) (findExceeding (knewCell known) i settlement book)
             _ -> Right ()
-        -- 書いた者が、ほかの人の名前で決めたことにしない
-        checkSpeaker human = unless (speaker at == Just human) (Left (DecidedByAnother human))
         checkOthers = case event of
             -- 転記した人が見ていない直しを、転記したことにしない
             JournalEvent (Journal.JournalPosted i _) ->
@@ -179,8 +179,6 @@ judge at event following judged = case event of
             ClearingEvent (Clearing.ClearingCancelled i _)
                 | Just c <- Clearing.findClearing i (bookClearing book) ->
                     unless (isKnownThroughout at c (judgedClearings judged)) (Left (OverwritesUnknown (ClearingCell i)))
-            AgentEvent (Agent.AgentDraftApproved _ human _) -> checkSpeaker human
-            AgentEvent (Agent.AgentDraftRejected _ human _) -> checkSpeaker human
             ClosingEvent closing | Just close <- closeIn closing -> case findUnseen book close of
                 [] -> Right ()
                 unseen -> Left (MissedByClosing unseen)

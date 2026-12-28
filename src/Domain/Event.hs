@@ -7,6 +7,7 @@ module Domain.Event
     , touchedRecordKinds
     , latestDay
     , isBookWide
+    , actorsIn
     )
 where
 
@@ -52,6 +53,7 @@ import Domain.Reconciliation (ReconciliationEvent)
 import Domain.Redaction (RedactionEvent)
 import Domain.Reporting (ReportEvent)
 import Domain.Royalty (RoyaltyEvent)
+import Domain.Shared.Actor (Actor)
 import Domain.Shared.Id (Id, Kind (KAccount, KFact))
 import Domain.Storage (StorageEvent)
 import Domain.Tax (TaxEvent)
@@ -152,3 +154,14 @@ isBookWide = \case
     ActorEvent (ActorSignedOut _) -> False
     ActorEvent _ -> True
     _ -> False
+
+
+-- | 本文に書いてある主体（判断した人・確かめた人・取得した人など）を、欄によらずすべて。
+actorsIn :: DomainEvent -> [Actor]
+actorsIn = go
+    where
+        go :: Data a => a -> [Actor]
+        go x
+            | Just actor <- cast x = [actor]
+            | typeOf x == typeRep (Proxy :: Proxy Text) = []
+            | otherwise = concat (gmapQ go x)

@@ -34,6 +34,7 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day, fromGregorian)
 import Data.Time.Clock (UTCTime (..))
 import Data.Word (Word64)
+import Domain.Authority.Speaker (Speaker (SaidToBe))
 import Domain.Book
 import Domain.Book.Account
     ( AccountCommand (..)
@@ -109,7 +110,7 @@ bookkeeping name known =
     Owl.Standpoint {
         Owl.self = name
         , Owl.knows = known
-        , Owl.speaker = Nothing
+        , Owl.speaker = SaidToBe "試験"
         , Owl.writtenAt = UTCTime (fromGregorian 2027 3 1) 0
         , Owl.backing =
             Owl.Backing (Owl.Standing everyone everyone) (Map.singleton (Owl.Enrolled name 0) writer) []

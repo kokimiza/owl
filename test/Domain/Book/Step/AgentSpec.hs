@@ -7,6 +7,7 @@ import Test.Hspec
 
 import Domain.Actor.Registry (ActorEvent (ActorRegistered), ActorRole (..))
 import Domain.AgentActor
+import Domain.Authority.Speaker (Speaker (..))
 import Domain.Book
 import Domain.Book.Step
 import Domain.Event
@@ -53,9 +54,9 @@ spec = describe "step for agents" $ do
             b <- either (fail . show) pure base
             let
                 record = (101, [1], decided b [by])
-            fmap (const ()) (putAs (Just alice) b record) `shouldBe` Left (DecidedByAnother bob)
-            fmap (const ()) (putAs Nothing b record) `shouldBe` Left (DecidedByAnother bob)
-            fmap (const ()) (putAs (Just bob) b record) `shouldBe` Right ()
+            fmap (const ()) (putAs (RegisteredAs alice) b record) `shouldBe` Left (DecidedByAnother bob)
+            fmap (const ()) (putAs (SaidToBe "bob") b record) `shouldBe` Left (DecidedByAnother bob)
+            fmap (const ()) (putAs (RegisteredAs bob) b record) `shouldBe` Right ()
 
     it "停止・失効と、並行した承認・却下は統合する" $
         for_ [suspend why, revoke why] \stop -> do
