@@ -1,6 +1,9 @@
 -- | 端末の一覧と失敗の表示（設計書 6.22・11.6）。失効済みを現役として見せない。
 module Interface.Presenter.Peer.MembershipSpec (spec) where
 
+import Data.Foldable (for_)
+import Data.Time.Calendar (fromGregorian)
+import Data.Time.Clock (UTCTime (..))
 import Data.UUID.Types (UUID)
 import Test.Hspec
 
@@ -10,7 +13,7 @@ import Data.UUID.Types qualified as UUID
 
 import Domain.Membership
 import Domain.Shared.Epoch (Epoch (..))
-import Domain.Shared.Id (Id (..))
+import Domain.Shared.Id (Id (..), displayId)
 import Infrastructure.OpenBook (PeerError (..))
 import Interface.Catalog.Language (Language (..))
 import Interface.Presenter.Book.Maintenance (Outcome (..))
@@ -43,6 +46,18 @@ spec = do
                     T.unpack selfLine `shouldContain` "owner"
                     T.unpack revokedLine `shouldContain` "revoked"
                 unexpected -> expectationFailure ("unexpected lines: " <> show unexpected)
+    describe "復旧の前に示すこと（9.8.5）" do
+        let
+            shown revoked newest = T.unpack (T.unlines (recoveryPlan Japanese own revoked newest))
+        it "FR-MEM-003 失効する端末・届いていない記録の扱い・最後の記録の日時・招待が先であることを示す" do
+            let
+                plan = shown members (Just (UTCTime (fromGregorian 2027 3 1) 0))
+            for_ members \m -> plan `shouldContain` T.unpack (displayId (memberPeer m))
+            plan `shouldContain` "2027-03-01"
+            plan `shouldContain` "owl peer invite"
+            plan `shouldContain` "受け入れられなくなります"
+        it "失効する端末がなければ、ないと示す" do
+            shown [] Nothing `shouldContain` "失効する端末はありません"
     describe "失敗" do
         it "失敗ごとに違う文面と終了コードを返す" do
             let

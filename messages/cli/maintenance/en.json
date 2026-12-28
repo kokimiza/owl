@@ -68,5 +68,11 @@
   },
   "recoveryMismatch": {
     "text": "The words do not match the recovery code. The code will be shown again. Check what you wrote down.\nPress Enter to see it."
+  },
+  "recoveryProceed": {
+    "text": "Recover? [y/N] "
+  },
+  "recoveryCancelled": {
+    "text": "Not recovered. Nothing was recorded in the book."
   }
 }

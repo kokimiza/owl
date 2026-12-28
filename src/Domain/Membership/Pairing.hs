@@ -8,6 +8,7 @@ module Domain.Membership.Pairing
     , findVouchingInviter
     , nextDataKeyVersion
     , keyRecipients
+    , revokedByRecovery
     , findKeyWrapper
     , findTrustedWrapper
     )
@@ -115,7 +116,16 @@ nextDataKeyVersion membership = membershipDataKeyVersion membership + 1
 
 -- | 鍵を包んで渡す相手：配る端末自身を除く、失効していない構成員。
 keyRecipients :: PeerId -> MembershipState -> [Member]
-keyRecipients self membership =
+keyRecipients = otherActiveMembers
+
+
+-- | 復旧で失効する端末：新しい Owner になる端末を除く、失効していないすべての構成員（6.22.1）。
+revokedByRecovery :: PeerId -> MembershipState -> [Member]
+revokedByRecovery = otherActiveMembers
+
+
+otherActiveMembers :: PeerId -> MembershipState -> [Member]
+otherActiveMembers self membership =
     [ member
     | member <- findAllMembers membership
     , isNothing (memberRevokedAt member)

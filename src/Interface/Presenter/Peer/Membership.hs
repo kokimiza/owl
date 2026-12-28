@@ -4,6 +4,7 @@
 module Interface.Presenter.Peer.Membership
     ( presentMembers
     , presentPeerError
+    , recoveryPlan
     , presentJoined
     , presentInviteJoined
     , presentRoleChanged
@@ -13,7 +14,11 @@ module Interface.Presenter.Peer.Membership
 where
 
 import Data.Text (Text)
+import Data.Time.Clock (UTCTime)
+import Data.Time.Format.ISO8601 (iso8601Show)
 import Data.UUID.Types (UUID)
+
+import Data.Text qualified as T
 
 import Domain.Membership
     ( Member
@@ -56,6 +61,21 @@ memberLine lang own member =
             Nothing
                 | memberPeer member == Id own -> memberSelfText lang
                 | otherwise -> memberActiveText lang
+
+
+{- | 復旧（@owl peer recover@）を始める前に示すこと：どんなときの操作か・失効する端末・受け入れられなくなる記録・
+この帳簿の最後の記録（古いバックアップから復元していないかを確かめられるように）。
+-}
+recoveryPlan :: Language -> UUID -> [Member] -> Maybe UTCTime -> [Text]
+recoveryPlan lang own revoked newest =
+    recoveryPurposeText lang
+        : [recoveryNewestText lang (T.pack (iso8601Show at)) | Just at <- [newest]]
+            <> ( if null revoked
+                    then [recoveryRevokesNoneText lang]
+                    else
+                        recoveryRevokesText lang (length revoked)
+                            : map (memberLine lang own) revoked <> [recoveryRefusesText lang]
+               )
 
 
 roleText :: Language -> MemberRole -> Text

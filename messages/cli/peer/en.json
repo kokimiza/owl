@@ -137,5 +137,22 @@
   },
   "badReason": {
     "text": "Give a reason for revocation with --reason."
+  },
+  "recoveryPurpose": {
+    "text": "Recovery is for when no device is left. If a device still works, stop here and invite this one from it (owl peer invite)."
+  },
+  "recoveryNewest": {
+    "$params": { "at": "Text" },
+    "text": "The newest record in this book: {at} (UTC). If you have a newer backup, restore that one first."
+  },
+  "recoveryRevokes": {
+    "$params": { "count": "Int" },
+    "text": "Devices that will all be revoked if you go on: {count}. This cannot be undone; to be used again, a device must be registered again."
+  },
+  "recoveryRevokesNone": {
+    "text": "No device will be revoked."
+  },
+  "recoveryRefuses": {
+    "text": "Records that only those devices have, and that have not reached this book, will be refused even if they sync later."
   }
 }

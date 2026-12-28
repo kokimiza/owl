@@ -421,6 +421,8 @@ spec = describe "Membership (6.22)" do
             map memberPeer (keyRecipients owner joined) `shouldBe` [second]
             map memberPeer (keyRecipients second joined) `shouldBe` [owner]
             map memberPeer (keyRecipients owner revoked) `shouldBe` []
+            map memberPeer (revokedByRecovery second joined) `shouldBe` [owner]
+            map memberPeer (revokedByRecovery owner revoked) `shouldBe` []
             nextDataKeyVersion joined `shouldBe` 2
             nextDataKeyVersion revoked `shouldBe` 3
         it "9.8.3 takes keys only from a device that manages membership, up to the recorded version" do

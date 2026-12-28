@@ -36,6 +36,11 @@ module Interface.Catalog.Cli.Peer
     , terminalRequiredText
     , recoveryPromptText
     , badReasonText
+    , recoveryPurposeText
+    , recoveryNewestText
+    , recoveryRevokesText
+    , recoveryRevokesNoneText
+    , recoveryRefusesText
     )
 where
 
@@ -180,3 +185,23 @@ recoveryPromptText lang = recoveryPrompt (localeOf lang)
 
 badReasonText :: Language -> Text
 badReasonText lang = badReason (localeOf lang)
+
+
+recoveryPurposeText :: Language -> Text
+recoveryPurposeText lang = recoveryPurpose (localeOf lang)
+
+
+recoveryNewestText :: Language -> Text -> Text
+recoveryNewestText lang = recoveryNewest (localeOf lang)
+
+
+recoveryRevokesText :: Language -> Int -> Text
+recoveryRevokesText lang = recoveryRevokes (localeOf lang)
+
+
+recoveryRevokesNoneText :: Language -> Text
+recoveryRevokesNoneText lang = recoveryRevokesNone (localeOf lang)
+
+
+recoveryRefusesText :: Language -> Text
+recoveryRefusesText lang = recoveryRefuses (localeOf lang)

@@ -52,5 +52,11 @@
   },
   "recoveryMismatch": {
     "text": "復旧コードの語と一致しません。もう一度コードを示すので、書き留めたものを確かめてください。\nEnter を押すと示します。"
+  },
+  "recoveryProceed": {
+    "text": "復旧しますか？ [y/N] "
+  },
+  "recoveryCancelled": {
+    "text": "復旧していません。帳簿には何も記録していません。"
   }
 }

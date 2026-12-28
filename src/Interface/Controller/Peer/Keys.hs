@@ -8,22 +8,27 @@ module Interface.Controller.Peer.Keys
 where
 
 import Control.Exception (bracket)
+import Control.Monad (unless)
 import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
+import Data.Foldable (traverse_)
 import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
-import System.IO (hGetEcho, hIsTerminalDevice, hSetEcho, stderr, stdin)
+import System.IO (hFlush, hGetEcho, hIsEOF, hIsTerminalDevice, hSetEcho, stderr, stdin)
 
 import Data.ByteString.Char8 qualified as BS
+import Data.List.NonEmpty qualified as NE
 import Data.Text.IO qualified as TIO
 
 import Domain.Actor (actorNameIn)
-import Domain.Book (bookActors, bookMembership)
-import Domain.Membership (membershipOrganization)
+import Domain.Book (TxHeader (..), bookActors, bookMembership)
+import Domain.Membership (membershipOrganization, revokedByRecovery)
 import Domain.Shared.Actor (declaredUser)
+import Domain.Shared.Id (Id (..))
 import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Maintenance
 import Interface.Catalog.Language (Language)
+import Interface.Catalog.Token (isApproval)
 import Interface.Cli (PasskeyResetInput (..), Subject)
 import Interface.Controller.Actor.Enroll (enrollPasskey)
 import Interface.Controller.Subject (declaredName, openBookAs, resolveActor, withPhone)
@@ -31,7 +36,7 @@ import Interface.Presenter.Actor.Manage (failed, presentPasskeyFailure, succeede
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Failure (plainLabels, presentFailure)
 import Interface.Presenter.Notice (Notice (..))
-import Interface.Presenter.Peer.Membership (presentPeerError)
+import Interface.Presenter.Peer.Membership (presentPeerError, recoveryPlan)
 
 
 {- | 復旧コードで、この端末を新しい Owner として登録し直す。
@@ -44,6 +49,8 @@ runRecovery lang keys peer root wanted = fmap (either id id) . runExceptT $ do
     code <- ExceptT (askRecoveryCode lang)
     name <- liftIO declaredName
     opened <- peerStep (openForRecovery keys peer (declaredUser name) root code)
+    confirmed <- liftIO (askRecovery opened)
+    unless confirmed (throwError (failed (recoveryCancelledText lang) 1))
     reset <- traverse (enroll opened) wanted
     let
         approver = (\(PasskeyReset actor _ _) -> actor) <$> reset
@@ -64,6 +71,16 @@ runRecovery lang keys peer root wanted = fmap (either id id) . runExceptT $ do
     where
         peerStep :: IO (Either PeerError a) -> ExceptT Outcome IO a
         peerStep = withExceptT (presentPeerError lang) . ExceptT
+        -- 失効する端末と、受け入れられなくなる記録を示してから尋ねる。答えがなければ復旧しない
+        askRecovery opened = do
+            let
+                revoked = revokedByRecovery (Id peer) (bookMembership (openedState opened))
+                newest = maximum <$> NE.nonEmpty (map (txRecordedAt . fst) (openedTxHistory opened))
+            traverse_ (TIO.hPutStrLn stderr) (recoveryPlan lang peer revoked newest)
+            TIO.hPutStr stderr (recoveryProceedText lang)
+            hFlush stderr
+            ended <- hIsEOF stdin
+            if ended then pure False else isApproval <$> TIO.getLine
         enroll opened (PasskeyResetInput target label) = do
             actor <- liftEither (resolveActor lang opened target)
             organization <-

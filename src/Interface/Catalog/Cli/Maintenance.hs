@@ -15,6 +15,8 @@ module Interface.Catalog.Cli.Maintenance
     , recoveryRetryText
     , recoveryConfirmPromptText
     , recoveryInputPromptText
+    , recoveryProceedText
+    , recoveryCancelledText
     , recoveryCodeUnreadableText
     , migrationCheckedText
     , migrationDoneText
@@ -84,6 +86,14 @@ recoveryConfirmPromptText lang check =
 
 recoveryInputPromptText :: Language -> Text
 recoveryInputPromptText lang = recoveryInputPrompt (localeOf lang)
+
+
+recoveryProceedText :: Language -> Text
+recoveryProceedText lang = recoveryProceed (localeOf lang)
+
+
+recoveryCancelledText :: Language -> Text
+recoveryCancelledText lang = recoveryCancelled (localeOf lang)
 
 
 recoveryCodeUnreadableText :: Language -> Text

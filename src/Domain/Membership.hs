@@ -79,6 +79,7 @@ module Domain.Membership
     , findVouchingInviter
     , nextDataKeyVersion
     , keyRecipients
+    , revokedByRecovery
     , findKeyWrapper
     , findTrustedWrapper
     )
