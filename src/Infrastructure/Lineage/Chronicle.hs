@@ -45,6 +45,8 @@ data Chronicle = Chronicle {
     -- ^ 採用された記録。親が子より先に並ぶ。解決で外したものも含む
     , writtenBy :: Map (Id 'KTx) PeerId
     -- ^ 記録した端末。復旧の鍵で書いた記録と、統合にはない
+    , beyond :: [Id 'KTx]
+    -- ^ 合わないので入れていない、ほかの系列の先端。なければ、採用された記録のすべてが入っている
     }
     deriving stock (Eq, Show)
 
@@ -57,14 +59,16 @@ data Told = Told {
     }
 
 
--- | 合わせた状態 @judged@ と、履歴の全体から作る。
+-- | 状態 @judged@ と、それを作った範囲の履歴から作る。
 chronicleOf
     :: BookId
+    -> Range s Grant
     -> Judged CommitId
     -> Record s Grant Spoken (Judged CommitId) Objection
     -> IO (Either Misread Chronicle)
-chronicleOf book judged r = fmap finished <$> foldWithValues r (wholeRange r) gather (Map.empty, [])
+chronicleOf book range judged r = fmap finished <$> foldWithValues r range gather (Map.empty, [])
     where
+        included = Set.map refersTo (upTo range)
         gather (found, told) entry values
             | isAdopted (Eyrie.judgedAs entry) =
                 (keepValues (identity (Eyrie.judgedFootprint entry)) values found, tell book entry : told)
@@ -78,6 +82,7 @@ chronicleOf book judged r = fmap finished <$> foldWithValues r (wholeRange r) ga
                     chronicled = foldl' noteTransaction (unveil wording (judgedBook judged)) records
                     , transcript = records
                     , writtenBy = Map.fromList [(txId (toldHeader one), peer) | one <- told, Just peer <- [toldBy one]]
+                    , beyond = map txOf (Set.toList (Set.difference (adoptedHeads (calculated r)) included))
                     }
 
 

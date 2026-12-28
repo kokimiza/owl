@@ -9,7 +9,9 @@ import Data.ByteString (ByteString)
 import Data.Foldable (for_, toList, traverse_)
 import Data.IORef
 import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
+import Data.Text (Text)
 import Data.Time.Clock (addUTCTime)
+import Data.Word (Word64)
 import Eyrie hiding (Choice (..), Judged, Refusal, Standpoint (..), Trouble)
 import System.Directory (listDirectory, removeFile)
 import System.FilePath ((</>))
@@ -28,6 +30,8 @@ import Domain.Event (DomainEvent (..))
 import Domain.Membership
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.Recovery (newRecoveryCode)
+import Infrastructure.Lineage.Application (txOf)
+import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Lineage.Envelope
 import Infrastructure.Lineage.Exchange
 import Infrastructure.Lineage.KeyRing
@@ -102,6 +106,14 @@ swapping a b = foldM once (a, b) [1 :: Int .. 3]
             y' <- gives x y
             x' <- gives y' x
             pure (x', y')
+
+
+-- | 同じ番号の補助科目。名前が違えば、並行した二つは合わない。
+subaccount :: Made -> Word64 -> Text -> IO (NonEmpty DomainEvent)
+subaccount made seed name = do
+    done <-
+        expectCommitted (addSubaccount (envOn seed) (created made) (AddSubaccountRequest "1012" "01" name))
+    expectJust "イベント" (nonEmpty (toList (committedEvents done)))
 
 
 headsOf :: OpenLineage -> Set.Set CommitId
@@ -301,13 +313,8 @@ spec = describe "Infrastructure.Lineage.Exchange" do
     it "FR-DST-009 合わない間も、自分の系列の先に書ける。相手の系列には書かない" $
         withDevices [(laptop, Owner)] \made phone' devices -> do
             second <- lastOf "二台目" devices
-            let
-                coding seed name = do
-                    done <-
-                        expectCommitted (addSubaccount (envOn seed) (created made) (AddSubaccountRequest "1012" "01" name))
-                    expectJust "イベント" (nonEmpty (toList (committedEvents done)))
-            here <- says phone' =<< coding 31 "みずほ銀行"
-            there <- says second =<< coding 32 "三井住友銀行"
+            here <- says phone' =<< subaccount made 31 "みずほ銀行"
+            there <- says second =<< subaccount made 32 "三井住友銀行"
             (a, b) <- swapping here there
             fmap judgedDirectory (agreedOn (book a)) `shouldBe` Nothing
             for_ [(a, here, there, 33), (b, there, here, 34)] \(d, ownLine, otherLine, seed) -> do
@@ -317,6 +324,20 @@ spec = describe "Infrastructure.Lineage.Exchange" do
                 Set.size (headsOf (book wrote)) `shouldBe` 2
                 Set.isSubsetOf (headsOf (book otherLine)) (headsOf (book wrote)) `shouldBe` True
                 Set.disjoint (headsOf (book ownLine)) (headsOf (book wrote)) `shouldBe` True
+
+    it "FR-DST-009 合わない間は、自分の系列だけを読み、ほかの系列があることを示す" $
+        withDevices [(laptop, Owner)] \made phone' devices -> do
+            second <- lastOf "二台目" devices
+            here <- says phone' =<< subaccount made 31 "みずほ銀行"
+            there <- says second =<< subaccount made 32 "三井住友銀行"
+            (a, b) <- swapping here there
+            for_ [(a, here, there), (b, there, here)] \(d, alone, other) -> do
+                before' <- readBook (own alone) (book alone) >>= expectRight "渡す前"
+                shown <- readBook (own d) (book d) >>= expectRight "合わない間"
+                beyond before' `shouldBe` []
+                (chronicled shown, transcript shown, writtenBy shown)
+                    `shouldBe` (chronicled before', transcript before', writtenBy before')
+                beyond shown `shouldBe` map txOf (Set.toList (headsOf (book other)))
 
     it "FR-MEM-003 失効した端末には、何も渡さない" $
         withDevices [(laptop, Owner)] \_ phone' devices -> do

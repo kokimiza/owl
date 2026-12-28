@@ -3,7 +3,7 @@
 先端が一つなら、その上に書く。二つ以上でも合うなら、先に合わせる。合わないときや、合わせるための鍵がないときは、この端末の
 系列の先に書く。
 -}
-module Infrastructure.Lineage.Line (Line (..), lineFor) where
+module Infrastructure.Lineage.Line (Line (..), lineFor, ownLine) where
 
 import Control.Monad.Except (ExceptT (..), throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
@@ -24,6 +24,7 @@ import Domain.Book.Step.Directory (Directory)
 import Domain.Book.Step.Renewal (renewalFor)
 import Domain.Event (DomainEvent)
 import Domain.Membership (PeerId)
+import Infrastructure.Lineage.Application (Objection)
 import Infrastructure.Lineage.Spoken
 import Infrastructure.Lineage.Trouble
 
@@ -62,10 +63,21 @@ lineFor peer events claiming r = case (reading (calculated r), Set.toList (posit
                 Nothing -> throwError (NotRecorded NoSafeKey)
             Left failure -> throwError (NotRecorded failure)
     (Conflicted conflict, _) -> do
-        tops <- ownFirst peer r
-        case [(top, state) | top <- tops, Just state <- [Map.lookup (refersTo top) (branches conflict)]] of
-            (top, state) : _ -> lineOn r (judgedDirectory state) top
-            [] -> throwError InConflict
+        (top, state) <- ownLine peer r conflict
+        lineOn r (judgedDirectory state) top
+
+
+-- | 合わない先端のうち、この端末の系列の先と、そこまでの状態。
+ownLine
+    :: PeerId
+    -> BookRecord s
+    -> Conflict (Judged CommitId) Objection
+    -> ExceptT Trouble IO (CommitRef s, Judged CommitId)
+ownLine peer r conflict = do
+    tops <- ownFirst peer r
+    maybe (throwError InConflict) pure $
+        listToMaybe
+            [(top, state) | top <- tops, Just state <- [Map.lookup (refersTo top) (branches conflict)]]
 
 
 lineOn :: BookRecord s -> Directory CommitId -> CommitRef s -> ExceptT Trouble IO (Line s)

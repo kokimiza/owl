@@ -295,8 +295,15 @@ wordingOf :: OpenLineage -> IO (Either Trouble Wording)
 wordingOf (OpenLineage r) = first NotRead <$> wordingIn r
 
 
--- | 画面と問い合わせが読む形にする。
+{- | 画面と問い合わせが読む形にする。
+
+合わない間は、この端末の系列だけを読む。合わない二つを一つの帳簿に見せかけない。ほかの系列の先端は 'beyond' に入る。
+-}
 readBook :: Desk -> OpenLineage -> IO (Either Trouble Chronicle)
-readBook desk (OpenLineage r) = case reading (calculated r) of
-    Agreed _ judged -> first NotRead <$> chronicleOf (deskBook desk) judged r
-    Conflicted _ -> pure (Left InConflict)
+readBook desk (OpenLineage r) = runExceptT do
+    (range, judged) <- case reading (calculated r) of
+        Agreed _ state -> pure (wholeRange r, state)
+        Conflicted conflict -> do
+            (top, state) <- ownLine (deskPeer desk) r conflict
+            pure ((wholeRange r) {upTo = Set.singleton top}, state)
+    withExceptT NotRead (ExceptT (chronicleOf (deskBook desk) range judged r))
