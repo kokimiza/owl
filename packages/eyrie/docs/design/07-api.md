@@ -96,6 +96,7 @@ data Judgement s violation
     | DoesNotJoin (Clash s violation)          -- 合わない先端を合わせている
     | MisplacedDrops (Set (CommitRef s))       -- 解決の外す指定が誤っている
     | Groundless (CommitRef s)                 -- 土台になる状態がない
+    | Unfounded (NonEmpty Principal)           -- 採用されていないコミットが登録した主体に頼る
 ```
 
 解決で外したコミットは、採用のままである。外すのは採否ではなく、いまの先端の選択だからで、`setAside`で別に尋ねる。
