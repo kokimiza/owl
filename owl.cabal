@@ -867,6 +867,7 @@ library
         Infrastructure.Lineage.Ruling
         Infrastructure.Lineage.Spoken
         Infrastructure.Lineage.Unveil
+        Infrastructure.Lineage.Chronicle
         Infrastructure.Lineage.Signing
         Infrastructure.Lineage.Application
         Infrastructure.Lineage.Envelope
@@ -1973,6 +1974,7 @@ test-suite owl-test
         Domain.Book.Step.ClaimingSpec
         Infrastructure.Lineage.SpokenSpec
         Infrastructure.Lineage.UnveilSpec
+        Infrastructure.Lineage.ChronicleSpec
         Infrastructure.Lineage.SigningSpec
         Infrastructure.Lineage.KeyRingSpec
         Infrastructure.Lineage.RecordingSpec

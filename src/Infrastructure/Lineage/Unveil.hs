@@ -7,6 +7,7 @@ module Infrastructure.Lineage.Unveil
     ( Wording
     , wordingFrom
     , wordingIn
+    , keepValues
     , unveil
     , erasedText
     , missingText
@@ -14,6 +15,7 @@ module Infrastructure.Lineage.Unveil
 where
 
 import Data.Data (Data, cast, gfoldl)
+import Data.IntMap.Strict (IntMap)
 import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe)
 import Data.Set (Set)
@@ -55,8 +57,14 @@ wordingIn :: Record s permission event state violation -> IO (Either Misread Wor
 wordingIn r =
     fmap (wordingFrom (erasures r) (notArrived r)) <$> foldWithValues r (wholeRange r) gather Map.empty
     where
-        gather found judged values = IntMap.foldlWithKey' (keep (identity (judgedFootprint judged))) found values
-        keep i found n value = either (const found) (\text -> Map.insert (ValueRef i n) text found) (writtenText value)
+        gather found judged values = keepValues (identity (judgedFootprint judged)) values found
+
+
+-- | 一つの記録の値を加える。
+keepValues :: CommitId -> IntMap Plain -> Map ValueRef Text -> Map ValueRef Text
+keepValues i values found = IntMap.foldlWithKey' keep found values
+    where
+        keep kept n = either (const kept) (\text -> Map.insert (ValueRef i n) text kept) . writtenText
 
 
 {- | 目印を文に替える。表にない文字列は、そのまま残す。

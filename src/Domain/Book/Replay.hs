@@ -5,6 +5,7 @@ module Domain.Book.Replay
     , replayTransaction
     , replayHistory
     , recordExcludedTransaction
+    , noteTransaction
     )
 where
 
@@ -114,3 +115,16 @@ replayHistory txs = foldM step emptyBookState txs
 -}
 recordExcludedTransaction :: TxHeader -> [DomainEvent] -> BookState -> BookState
 recordExcludedTransaction header events state = recordTransaction header (retainWithdrawals state events)
+
+
+{- | 中身の判断を終えた状態に、記録の並びと、端末・利用者の変更だけを入れる。
+
+端末と利用者の変更は、解決で外した記録のものも入れる。権限の状態でも効いている（eyrie の設計書 8.7）。
+-}
+noteTransaction :: BookState -> (TxHeader, [DomainEvent]) -> BookState
+noteTransaction state (header, events) = recordTransaction header (foldl' applyEvent state (filter isPersonnel events))
+    where
+        isPersonnel = \case
+            MembershipEvent _ -> True
+            ActorEvent _ -> True
+            _ -> False

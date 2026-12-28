@@ -45,6 +45,7 @@ data Made = Made {
     , recovery :: RecoveryKey
     , created :: BookState
     -- ^ 作成のユースケースが返した状態
+    , createdEvents :: NonEmpty DomainEvent
     , held :: OpenLineage
     }
 
@@ -83,7 +84,8 @@ making act = withTempDir \parent -> do
             (localStore place)
             (Founding (SaidToBe "owner") (envRecordedAt env) (committedEvents founding) recovering firstKey)
             >>= expectRight "作成"
-    act (Made place here org recovering firstKey (committedState founding) founded)
+    act
+        (Made place here org recovering firstKey (committedState founding) (committedEvents founding) founded)
 
 
 stateIn :: OpenLineage -> IO BookState

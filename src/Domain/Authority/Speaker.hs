@@ -6,6 +6,7 @@ module Domain.Authority.Speaker
     ( Speaker (..)
     , speakerOf
     , strengthOf
+    , claimOf
     , spokenFor
     , maySign
     )
@@ -17,7 +18,7 @@ import Data.Text (Text)
 import Data.Set qualified as Set
 
 import Domain.Actor.Approval (ActorClaim (..), ClaimStrength (..))
-import Domain.Actor.Registry (ActorId)
+import Domain.Actor.Registry (ActorId, PasskeyEvidence (..))
 import Domain.Authority
 import Domain.Shared.Actor (Actor (..), claimedActor)
 
@@ -46,6 +47,21 @@ strengthOf uses = \case
         | otherwise -> RegisteredClaim
     where
         sessionsOf p = [s | SessionOf q d s <- used, p == q, DeviceOf d `elem` used]
+        used = Set.toList (usedIn uses)
+
+
+{- | 使った権限が示す主体。段は 'strengthOf' と同じ。
+
+承認は、署名そのものを持たない。署名は記録に付いていて、読み込んだときに確かめ終えている。
+-}
+claimOf :: Uses p -> Speaker -> ActorClaim
+claimOf uses speaker = case speaker of
+    SaidToBe name -> Declared name
+    RegisteredAs p -> case strengthOf uses speaker of
+        ApprovedClaim | c : _ <- [c | PasskeyOf q c <- used, p == q] -> Approved p (PasskeyEvidence c "" "" "")
+        SignedInClaim | s : _ <- [s | SessionOf q d s <- used, p == q, DeviceOf d `elem` used] -> SignedIn p s
+        _ -> Registered p
+    where
         used = Set.toList (usedIn uses)
 
 

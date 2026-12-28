@@ -7,7 +7,7 @@ import Test.Hspec
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
-import Domain.Actor.Approval (ActorClaim (..), ClaimStrength (..))
+import Domain.Actor.Approval (ActorClaim (..), ClaimStrength (..), claimStrength)
 import Domain.Actor.Registry (PasskeyEvidence (..))
 import Domain.Authority
 import Domain.Authority.Speaker
@@ -42,6 +42,7 @@ spec = describe "誰として書いたか" do
         for_ levels \(what, subjects, expected) ->
             it what do
                 strengthOf (holding subjects) (RegisteredAs bob) `shouldBe` expected
+                claimStrength (claimOf (holding subjects) (RegisteredAs bob)) `shouldBe` expected
                 -- 登録していない名前は、何を使っても名乗りのまま
                 strengthOf (holding subjects) (SaidToBe "bob") `shouldBe` DeclaredClaim
 

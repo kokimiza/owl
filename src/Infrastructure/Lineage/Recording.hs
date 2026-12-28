@@ -14,6 +14,7 @@ module Infrastructure.Lineage.Recording
     , deliver
     , agreedOn
     , wordingOf
+    , readBook
     )
 where
 
@@ -46,6 +47,7 @@ import Domain.Shared.Actor (Actor)
 import Infrastructure.Crypto.KeyStore (KeyStoreError)
 import Infrastructure.Crypto.Recovery.Code (RecoveryCode)
 import Infrastructure.Lineage.Application
+import Infrastructure.Lineage.Chronicle (Chronicle, chronicleOf)
 import Infrastructure.Lineage.Envelope
 import Infrastructure.Lineage.KeyRing
 import Infrastructure.Lineage.Planning
@@ -326,3 +328,10 @@ whoseStanding now = Owl.Standing (whose (Owl.active known)) (whose (Owl.enrolled
 -- | 目印から文を引く表。
 wordingOf :: OpenLineage -> IO (Either Trouble Wording)
 wordingOf (OpenLineage r) = first NotRead <$> wordingIn r
+
+
+-- | 画面と問い合わせが読む形にする。
+readBook :: Desk -> OpenLineage -> IO (Either Trouble Chronicle)
+readBook desk (OpenLineage r) = case reading (calculated r) of
+    Agreed _ judged -> first NotRead <$> chronicleOf (deskBook desk) judged r
+    Conflicted _ -> pure (Left InConflict)
