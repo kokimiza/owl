@@ -106,4 +106,4 @@ settling desk at lineage@(OpenLineage r _) = runExceptT do
         Right () -> pure settled
         Left (NotAttested NoKeyToShare) -> pure (noticed [AttestationSkipped] settled)
         Left (NotAttested NotEnrolled) -> pure (noticed [AttestationSkipped] settled)
-        Left trouble -> throwError trouble
+        Left _ -> pure (noticed [AttestationFailed] settled)

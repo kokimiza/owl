@@ -117,12 +117,14 @@ foundLineage org desk at founding = runExceptT do
                 signer
                 draft
                 (pure . openedBook)
-    deliver desk at held
-    liftIO (attestNow desk held) >>= \case
-        Right () -> pure held
-        Left (NotAttested NoKeyToShare) -> pure (noticed [AttestationSkipped] held)
-        Left (NotAttested NotEnrolled) -> pure (noticed [AttestationSkipped] held)
-        Left trouble -> throwError trouble
+    delivered <- liftIO (runExceptT (deliver desk at held))
+    let
+        held' = either (const (noticed [DeliveryFailed] held)) (const held) delivered
+    liftIO (attestNow desk held') >>= \case
+        Right () -> pure held'
+        Left (NotAttested NoKeyToShare) -> pure (noticed [AttestationSkipped] held')
+        Left (NotAttested NotEnrolled) -> pure (noticed [AttestationSkipped] held')
+        Left _ -> pure (noticed [AttestationFailed] held')
 
 
 {- | 開く。先に、手元の封筒から足りない鍵を取り込む。
@@ -201,13 +203,13 @@ recordIn desk at lineage@(OpenLineage before' _) statement = runExceptT do
     after <- written (append r parent (principalOf (author claim)) signer draft)
     let
         now' = noticed (noticesOf lineage) (openedBook after)
-    deliver desk at now'
-    settled <- liftIO (tidied now')
+    delivered <- liftIO (runExceptT (deliver desk at now'))
+    settled <- liftIO (tidied (either (const (noticed [DeliveryFailed] now')) (const now') delivered))
     liftIO (attestNow desk settled) >>= \case
         Right () -> pure settled
         Left (NotAttested NoKeyToShare) -> pure (noticed [AttestationSkipped] settled)
         Left (NotAttested NotEnrolled) -> pure (noticed [AttestationSkipped] settled)
-        Left trouble -> throwError trouble
+        Left _ -> pure (noticed [AttestationFailed] settled)
     where
         succeeding = case through statement of
             ThisDevice -> Nothing

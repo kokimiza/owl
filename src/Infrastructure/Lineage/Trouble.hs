@@ -45,6 +45,10 @@ data Notice
       ControlUnconfirmed
     | -- | 証言に使う鍵がなく、証言を飛ばした
       AttestationSkipped
+    | -- | 記録は保存できたが、証言か控えに失敗した。巻き戻しに気付けなくなる
+      AttestationFailed
+    | -- | 記録は保存できたが、鍵の封筒を置けなかった
+      DeliveryFailed
     deriving stock (Eq, Show)
 
 

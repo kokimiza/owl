@@ -198,6 +198,12 @@ oldPhone = mkId 704
 
 spec :: Spec
 spec = describe "Infrastructure.Lineage.Exchange" do
+    it "FR-EYR-036 始末の後も注意が残る" $ making \made -> do
+        settled <-
+            settling (desk made) (localStore (folder made)) (noticed [ControlUnconfirmed] (held made))
+                >>= expectRight "始末"
+        noticesOf settled `shouldContain` [ControlUnconfirmed]
+
     it "FR-MEM-005 分かれた二台が、それぞれ失効と鍵の更新をしても、渡し合えばどちらも両方を読める" $
         withDevices [(laptop, Owner), (tablet, Bookkeeper), (oldPhone, Bookkeeper)] \_ phone' devices -> do
             second <- lastOf "二台目" (take 1 devices)
