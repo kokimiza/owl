@@ -1399,8 +1399,10 @@ library
         Interface.Presenter.Reporting.Lineage
         Interface.Presenter.Reporting.Subsequent
         Application.Command.Tax.AssessTax
+        Application.Command.Tax.ConfirmLineTax
         Application.Command.Tax.ReassessTax
         Application.Port.Tax.AssessTax
+        Application.Port.Tax.ConfirmLineTax
         Application.Port.Tax.ReassessTax
         Interface.Catalog.Tax.Assessment
         Interface.Presenter.Tax.Assessment
@@ -1657,6 +1659,7 @@ test-suite owl-test
         Application.Command.Closing.ReopenCloseSpec
         Application.Command.Reporting.AmendReportSpec
         Application.Command.Tax.AssessTaxSpec
+        Application.Command.Tax.ConfirmLineTaxSpec
         Application.Command.Tax.ReassessTaxSpec
         Application.Command.Reporting.ApproveReportSpec
         Application.Command.Reporting.IssueReportSpec

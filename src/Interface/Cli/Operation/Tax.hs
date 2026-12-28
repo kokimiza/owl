@@ -5,13 +5,15 @@ module Interface.Cli.Operation.Tax
     )
 where
 
-import Data.Maybe (isNothing)
+import Control.Monad (guard)
+import Data.Maybe (isJust, isNothing)
 import Text.Read (readMaybe)
 
 import Data.Text qualified as T
 
 import Application.Port.Resolve.Input (ProfileRequest (..))
 import Application.Port.Tax.AssessTax (AssessTaxRequest (..), TaxContentRequest (..))
+import Application.Port.Tax.ConfirmLineTax (ConfirmLineTaxRequest (..), RegistrationRequest (..))
 import Application.Port.Tax.ReassessTax (ReassessTaxRequest (..))
 import Application.Port.Taxpayer.CorrectPeriodProfile (CorrectPeriodProfileRequest (..))
 import Application.Port.Taxpayer.RecordPeriodProfile (RecordPeriodProfileRequest (..))
@@ -23,6 +25,8 @@ import Domain.Taxpayer (ConsumptionTaxMethod (..), Filing (..))
 import Interface.Cli.Args
 import Interface.Cli.Operation.Type
 import Interface.Cli.Operation.Word
+
+import Domain.Management.Tags qualified as Line
 
 
 {- | @owl taxpayer register --legal-name 名前 [--business-name 屋号]@ /
@@ -119,7 +123,13 @@ taxpayerOperation args = do
 内容は @--category --rule [--rate --amount --tax] [--evidence …] [--answer 前提=yes|no …]@。
 -}
 taxOperation :: [String] -> Maybe (FilePath, Operation)
-taxOperation args = do
+taxOperation = \case
+    "confirm" : args -> confirmOperation args
+    args -> judgementOperation args
+
+
+judgementOperation :: [String] -> Maybe (FilePath, Operation)
+judgementOperation args = do
     (book, a) <-
         parsed
             []
@@ -151,3 +161,44 @@ taxOperation args = do
             | isNothing (text "--period" a) ->
                 OnTax . ReassessTaxOp . ReassessTaxRequest (T.pack previous) content <$> required "--reason" a
         _ -> Nothing
+
+
+-- | @owl tax confirm JE/n … --reason@：明細の消費税の、後から確かめた項目（FR-JNL-015）。
+confirmOperation :: [String] -> Maybe (FilePath, Operation)
+confirmOperation args = do
+    (book, a) <-
+        parsed
+            ["--not-registered"]
+            []
+            ["--treatment", "--rate", "--price", "--tax", "--registration", "--checked-on", "--reason"]
+            args
+    [line] <- Just (positional a)
+    treatment <- traverse (`lookup` treatmentWords) (text "--treatment" a)
+    rate <- traverse percentage (lookup "--rate" (valued a))
+    inclusive <- traverse (`lookup` priceWords) (text "--price" a)
+    taxAmount <- traverse readMaybe (lookup "--tax" (valued a))
+    checkedOn <- optionalDay "--checked-on" a
+    registration <- case (text "--registration" a, flag "--not-registered" a, checkedOn) of
+        (Nothing, False, Nothing) -> Just Nothing
+        (Just written, False, on) -> Just (Just (NumberRequest written on))
+        (Nothing, True, Just on) -> Just (Just (NotRegisteredRequest on))
+        _ -> Nothing
+    guard
+        (isJust treatment || isJust rate || isJust inclusive || isJust taxAmount || isJust registration)
+    reason <- required "--reason" a
+    pure
+        ( book
+        , OnTax . ConfirmLineTaxOp $
+            ConfirmLineTaxRequest (T.pack line) treatment rate inclusive taxAmount registration reason
+        )
+    where
+        treatmentWords =
+            [ ("standard-rated", Line.StandardRated)
+            , ("reduced-food", Line.ReducedFood)
+            , ("reduced-newspaper", Line.ReducedNewspaper)
+            , ("non-taxable", Line.NonTaxable)
+            , ("not-subject", Line.NotSubjectToTax)
+            , ("export-exempt", Line.ExportExempt)
+            , ("unconfirmed", Line.TreatmentUnconfirmed)
+            ]
+        priceWords = [("with-tax", Just True), ("without-tax", Just False), ("unconfirmed", Nothing)]

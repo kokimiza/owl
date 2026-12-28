@@ -20,6 +20,7 @@ import Application.Port.Resolve.Input
     , LineRequest (..)
     , PeriodEffectRequest (..)
     )
+import Application.Port.Tax.ConfirmLineTax (ConfirmLineTaxRequest (..), RegistrationRequest (..))
 import Domain.Book (emptyCheckInputs)
 import Domain.Book.Account (Side (..))
 import Domain.Ingestion
@@ -32,6 +33,7 @@ import Domain.Ingestion
     , ProfileInput (..)
     )
 import Domain.Ledger.JournalEntry (EntryKind (..))
+import Domain.Management.Tags (TaxTreatment (StandardRated))
 import Domain.Shared.DateRange (mkDateRange)
 import Interface.Catalog.Language (Language (..))
 import Interface.Catalog.Launch (usageText)
@@ -56,6 +58,27 @@ spec = describe "parseLaunch" $ do
                 parseInvocation
                 [["close", "2027-01", "--ack", "CHK-EVD-04"], ["close"], ["close", "2027-01", "2027-02"]]
                 `shouldBe` replicate 3 (Left (CommandUsage Close))
+        it "FR-JNL-015 reads the items of a line's tax confirmed later, and refuses a check without its day" $ do
+            let
+                confirm words' = parseInvocation (["tax", "confirm", "JE-1/1"] <> words' <> ["--reason", "r"])
+                request = ConfirmLineTaxRequest "JE-1/1"
+                confirmed r = Right (Operate "." (OnTax (ConfirmLineTaxOp r)))
+                day = read "2027-03-01"
+            confirm ["--treatment", "standard-rated", "--rate", "10", "--price", "unconfirmed", "--tax", "100"]
+                `shouldBe` confirmed (request (Just StandardRated) (Just (1 / 10)) (Just Nothing) (Just 100) Nothing "r")
+            confirm ["--registration", "T1", "--checked-on", "2027-03-01"]
+                `shouldBe` confirmed (request Nothing Nothing Nothing Nothing (Just (NumberRequest "T1" (Just day))) "r")
+            confirm ["--not-registered", "--checked-on", "2027-03-01"]
+                `shouldBe` confirmed (request Nothing Nothing Nothing Nothing (Just (NotRegisteredRequest day)) "r")
+            map
+                confirm
+                [ []
+                , ["--not-registered"]
+                , ["--checked-on", "2027-03-01"]
+                , ["--registration", "T1", "--not-registered", "--checked-on", "2027-03-01"]
+                , ["--treatment", "taxable"]
+                ]
+                `shouldBe` replicate 5 (Left (CommandUsage TaxCommand))
         it "FR-JNL-007 reads lines with and without a sub-account, a counterparty and a due date" $
             parseInvocation
                 [ "journal"

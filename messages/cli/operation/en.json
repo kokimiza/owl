@@ -705,6 +705,12 @@
     },
     "text": "Changed the assignment; the entry is unchanged: {ids}"
   },
+  "lineTaxConfirmed": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recorded the consumption tax items of the line. The entry is unchanged, and the earlier values stay with the reason: {ids}"
+  },
   "departmentAdded": {
     "$params": {
       "ids": "Text"

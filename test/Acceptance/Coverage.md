@@ -125,7 +125,7 @@
 | AC-119 | — | なし |
 | AC-120 | — | なし |
 | AC-121 | — | なし |
-| AC-122 | `test/Application/Command/Transaction/RecordTransactionSpec.hs` | あり |
+| AC-122 | `test/Application/Command/Tax/ConfirmLineTaxSpec.hs`<br>`test/Application/Command/Transaction/RecordTransactionSpec.hs` | あり |
 | AC-123 | `test/Domain/Preservation/ReassessmentSpec.hs`<br>`test/Domain/Taxpayer/NonBusinessSpec.hs` | あり |
 | AC-124 | — | なし |
 | AC-125 | — | なし |

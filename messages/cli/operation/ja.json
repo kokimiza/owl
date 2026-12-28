@@ -687,6 +687,9 @@
   "lineRetagged": {
     "text": "割当を変えました。仕訳は変わりません：{ids}"
   },
+  "lineTaxConfirmed": {
+    "text": "明細の消費税の項目を記録しました。仕訳は変わらず、前の値と理由も残ります：{ids}"
+  },
   "departmentAdded": {
     "text": "部門を登録しました：{ids}"
   },

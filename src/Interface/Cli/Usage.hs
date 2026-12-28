@@ -244,6 +244,8 @@ commandForms = \case
         [ "owl tax list [--book DIR]"
         , "owl tax show TAX [--book DIR]"
         , "owl tax assess SUBJECT --period PERIOD --category taxable|non-taxable|not-subject|export-exempt --rule RULE [--rate PERCENT] [--amount JPY] [--tax JPY] [--evidence EVD]... [--answer CONDITION=yes|no]... [--book DIR]"
+        , "owl tax confirm JE/N --treatment standard-rated|reduced-food|reduced-newspaper|non-taxable|not-subject|export-exempt|unconfirmed [--rate PERCENT] [--price with-tax|without-tax|unconfirmed] [--tax JPY] [--registration NUMBER [--checked-on DATE] | --not-registered --checked-on DATE] --reason REASON [--book DIR]"
+        , "owl tax confirm JE/N (--rate PERCENT | --price with-tax|without-tax|unconfirmed | --tax JPY | --registration NUMBER [--checked-on DATE] | --not-registered --checked-on DATE) --reason REASON [--book DIR]"
         , "owl tax reassess TAX --category taxable|non-taxable|not-subject|export-exempt --rule RULE [--rate PERCENT] [--amount JPY] [--tax JPY] [--evidence EVD]... [--answer CONDITION=yes|no]... --reason REASON [--book DIR]"
         ]
     TaxpayerCommand ->

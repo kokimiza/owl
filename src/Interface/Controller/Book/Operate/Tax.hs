@@ -2,6 +2,7 @@
 module Interface.Controller.Book.Operate.Tax (taxWrite) where
 
 import Application.Command.Tax.AssessTax (assessTax)
+import Application.Command.Tax.ConfirmLineTax (confirmLineTax)
 import Application.Command.Tax.ReassessTax (reassessTax)
 import Application.Command.Taxpayer.CorrectPeriodProfile (correctPeriodProfile)
 import Application.Command.Taxpayer.RecordPeriodProfile (recordPeriodProfile)
@@ -9,6 +10,7 @@ import Application.Command.Taxpayer.RegisterTaxpayer (registerTaxpayer)
 import Application.Command.Taxpayer.SelectConsumptionTaxMethod (selectConsumptionTaxMethod)
 import Application.Port.Resolve.Input (PeriodProfileResponse (..))
 import Application.Port.Tax.AssessTax (AssessTaxResponse (..))
+import Application.Port.Tax.ConfirmLineTax (ConfirmLineTaxResponse (..))
 import Application.Port.Tax.ReassessTax (ReassessTaxResponse (..))
 import Application.Port.Taxpayer.RegisterTaxpayer (RegisterTaxpayerResponse (..))
 import Application.Port.Taxpayer.SelectConsumptionTaxMethod
@@ -33,6 +35,7 @@ taxWrite lang = \case
             MethodSelected
             (pure . responseMethodPeriod)
             (\state response -> presentEligibility lang state (responseEligibility response))
+    ConfirmLineTaxOp r -> Write (with confirmLineTax r) LineTaxConfirmed (pure . responseTaxLine) none
     AssessTaxOp r ->
         Write
             (with assessTax r)

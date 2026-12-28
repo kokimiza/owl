@@ -2,6 +2,7 @@
 module Interface.Cli.Operation.Type.Tax (TaxOperation (..)) where
 
 import Application.Port.Tax.AssessTax (AssessTaxRequest (..))
+import Application.Port.Tax.ConfirmLineTax (ConfirmLineTaxRequest (..))
 import Application.Port.Tax.ReassessTax (ReassessTaxRequest (..))
 import Application.Port.Taxpayer.CorrectPeriodProfile (CorrectPeriodProfileRequest (..))
 import Application.Port.Taxpayer.RecordPeriodProfile (RecordPeriodProfileRequest (..))
@@ -16,4 +17,5 @@ data TaxOperation
     | SelectConsumptionTaxMethodOp SelectConsumptionTaxMethodRequest
     | AssessTaxOp AssessTaxRequest
     | ReassessTaxOp ReassessTaxRequest
+    | ConfirmLineTaxOp ConfirmLineTaxRequest
     deriving stock (Eq, Show)
