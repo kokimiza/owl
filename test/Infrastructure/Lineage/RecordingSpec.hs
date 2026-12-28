@@ -8,7 +8,7 @@ import Control.Monad (when)
 import Data.Foldable (for_, toList)
 import Data.List.NonEmpty (NonEmpty (..))
 import Eyrie hiding (Judged, Refusal, Standpoint (..), Trouble)
-import System.Directory (createDirectory, listDirectory, removeFile)
+import System.Directory (listDirectory, removeFile)
 import System.FilePath ((</>))
 import Test.Hspec
 
@@ -16,88 +16,30 @@ import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
-import Application.Command.Book.CreateBook (createBook)
-import Application.Command.Env
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Actor.Registry (ActorEvent (..), NewCredential (..))
 import Domain.Authority.Key (VerifyingKey (..))
-import Domain.Authority.Speaker (Speaker (..))
-import Domain.Book (BookId, BookState, bookIdentity, bookMembership, emptyBookState)
+import Domain.Book (bookIdentity)
 import Domain.Book.Settings (bookId)
 import Domain.Book.Step (Judged (..))
 import Domain.Event (DomainEvent (..))
 import Domain.Membership
-import Domain.Shared.Actor (Actor (User), declaredUser)
+import Domain.Shared.Actor (Actor (User))
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore
 import Infrastructure.Crypto.Recovery (newRecoveryCode)
-import Infrastructure.Crypto.Recovery.Code (RecoveryCode)
 import Infrastructure.Lineage.Envelope
 import Infrastructure.Lineage.KeyRing
 import Infrastructure.Lineage.Recording
 import Infrastructure.Lineage.RecoveryKey
 import Infrastructure.Lineage.Signing (passkeySigner)
-import Infrastructure.Membership (ensurePeerKeys)
-import Support.AppFixtures
 import Support.Fixtures
+import Support.Lineage
 import Support.PasskeyFixture
 import Support.Personnel (alice, bob)
 import Support.Store (memoryKeyStore)
-import Support.TempDir (withTempDir)
 
 import Domain.Actor.Registry qualified as Person
-
-
--- | 作り終えた帳簿と、その置き場と、復旧に要るもの。
-data Made = Made {
-    folder :: FilePath
-    , desk :: Desk
-    , organization :: OrganizationId
-    , code :: RecoveryCode
-    , recovery :: RecoveryKey
-    , held :: OpenLineage
-    }
-
-
--- | 実際の画面と同じように、端末の鍵を作り、ユースケースの答えを記録する。
-making :: (Made -> IO a) -> IO a
-making act = withTempDir \parent -> do
-    let
-        place = parent </> "record"
-        env = envOn 1
-    createDirectory place
-    keys <- memoryKeyStore
-    firstKey <- newRecoveryKey
-    recovering <- newRecoveryCode
-    let
-        book = freshId 1 env :: BookId
-        Id bookRaw = book
-        Id peerRaw = dummyPeer
-    (signing, exchange) <- ensurePeerKeys keys bookRaw peerRaw >>= expectRight "端末の鍵"
-    verifier <- expectJust "復旧の公開鍵" (recoveryVerifier firstKey)
-    created <-
-        expectCommitted
-            ( createBook
-                env {envFounder = Just (OrganizationFounder dummyPeer verifier signing exchange)}
-                emptyBookState
-                createRequest
-            )
-    let
-        here = Desk book dummyPeer keys
-    fmap bookId (bookIdentity (committedState created)) `shouldBe` Just book
-    org <- expectJust "組織" (membershipOrganization (bookMembership (committedState created)))
-    founded <-
-        foundLineage
-            org
-            here
-            (localStore place)
-            (Founding (SaidToBe "owner") (envRecordedAt env) (committedEvents created) recovering firstKey)
-            >>= expectRight "作成"
-    act (Made place here org recovering firstKey founded)
-
-
-stateIn :: OpenLineage -> IO BookState
-stateIn = fmap judgedBook . expectJust "合わせた状態" . agreedOn
 
 
 attachments :: Made -> IO [Attachment]
@@ -222,14 +164,3 @@ spec = describe "Infrastructure.Lineage.Recording" do
         again <- openLineage (organization made) (desk made) (localStore (folder made)) >>= expectRight "開く"
         (==) <$> stateIn again <*> stateIn approvedOnce `shouldReturn` True
         fmap judgedDirectory (agreedOn again) `shouldBe` fmap judgedDirectory (agreedOn approvedOnce)
-    where
-        saying events =
-            Statement {
-                through = ThisDevice
-                , actingAs = declaredUser "owner"
-                , begunWith = Nothing
-                , statedAt = envRecordedAt (envOn 2)
-                , stating = events
-                , erasingValues = []
-                , signerFor = const Nothing
-                }

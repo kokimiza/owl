@@ -866,6 +866,7 @@ library
         Infrastructure.Codec.Remark
         Infrastructure.Lineage.Ruling
         Infrastructure.Lineage.Spoken
+        Infrastructure.Lineage.Unveil
         Infrastructure.Lineage.Signing
         Infrastructure.Lineage.Application
         Infrastructure.Lineage.Envelope
@@ -1623,6 +1624,7 @@ test-suite owl-test
         Support.History.Membership
         Support.History.Recorder
         Support.LoanView
+        Support.Lineage
         Support.Loan
         Support.RecordedBook
         Support.SourceFiles
@@ -1970,6 +1972,7 @@ test-suite owl-test
         Domain.Book.Step.EntitlementSpec
         Domain.Book.Step.ClaimingSpec
         Infrastructure.Lineage.SpokenSpec
+        Infrastructure.Lineage.UnveilSpec
         Infrastructure.Lineage.SigningSpec
         Infrastructure.Lineage.KeyRingSpec
         Infrastructure.Lineage.RecordingSpec

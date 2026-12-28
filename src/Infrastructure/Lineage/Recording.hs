@@ -13,6 +13,7 @@ module Infrastructure.Lineage.Recording
     , recordIn
     , deliver
     , agreedOn
+    , wordingOf
     )
 where
 
@@ -52,6 +53,7 @@ import Infrastructure.Lineage.RecoveryKey
 import Infrastructure.Lineage.Ruling (standingFrom)
 import Infrastructure.Lineage.Signing (keySigner)
 import Infrastructure.Lineage.Spoken
+import Infrastructure.Lineage.Unveil (Wording, wordingIn)
 
 import Domain.Authority qualified as Owl
 
@@ -71,6 +73,8 @@ data Trouble
       CodeNotSealed String
     | NotAttached StoreFailure
     | NotOpened OpenFailure
+    | -- | 値を読めない
+      NotRead Misread
     | NotPlanned Unplanned
     | NotRecorded (AppendFailure Grant Objection)
     | -- | 使おうとした復旧の鍵が、もう有効でない。使い終えたか、この帳簿のものではない
@@ -317,3 +321,8 @@ whoseStanding now = Owl.Standing (whose (Owl.active known)) (whose (Owl.enrolled
     where
         known = standingFrom permitted now
         whose = Map.mapKeysMonotonic whoIs
+
+
+-- | 目印から文を引く表。
+wordingOf :: OpenLineage -> IO (Either Trouble Wording)
+wordingOf (OpenLineage r) = first NotRead <$> wordingIn r
