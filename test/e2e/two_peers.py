@@ -8,8 +8,9 @@
   1. ペアリング（9.10.3）：A が帳簿を作り、バックアップを B に復元し、B が招待コードで参加する。
      指紋は両側で同じ値が示される（AC-084）。
   2. 発見と同期（9.11、AC-083、AC-088）：中央のサーバーを置かず、アドレスを指定せず mDNS で互いを見つけ、A の記録が B に、B の記録が A に届く。
-  3. 切断と再接続（AC-088）：B をネットワークから外した間に両側で記録し、つなぎ直すと両方の記録が両側に揃う。
-  4. 失効（6.22、AC-084）：A が B を失効させた後に B が作った記録は、A の正本に入らない。
+  3. 原本の取得（9.11.8、FR-EVD-011）：区切り（64 KiB）より大きい 1 MiB の原本を、B が A から取り寄せ、内容が一致する。
+  4. 切断と再接続（AC-088）：B をネットワークから外した間に両側で記録し、つなぎ直すと両方の記録が両側に揃う。
+  5. 失効（6.22、AC-084）：A が B を失効させた後に B が作った記録は、A の正本に入らない。
 
 テストは英語の表示（OWL_LANG=en）の文言で結果を読む。文言の正本は messages/cli/*/en.json。
 """
@@ -255,6 +256,32 @@ def discover_and_sync(a, b):
     eventually("B の記録が A に届かない", has_contracts(a, "from-a", "from-b"))
 
 
+def fetch_original(a, b):
+    """B が A の保存先にある 1 MiB の原本を取り寄せる。区切りを何度も受け取り、内容が元と一致する（9.11.8）。"""
+    a.shell("mkdir -p /root/originals && head -c 1048576 /dev/urandom > /root/invoice.pdf")
+    a.owl("storage", "add", "local", "/root/originals", "--book", BOOK)
+    a.owl("evidence", "add", "/root/invoice.pdf", "--electronic", "--date", "2027-02-01",
+          "--amount", "1100", "--counterparty", "Example", "--book", BOOK)
+    storage = a.owl("storage", "list", "--book", BOOK)
+    listed = a.owl("evidence", "search", "--amount", "1100", "--book", BOOK)
+    found = re.search(r"^([0-9a-f-]{36})", listed, re.M)
+    if not found:
+        raise Failed(f"A の証憑が見つからない\n{listed}\n{storage}")
+    evidence = found.group(1)
+
+    def arrived():
+        seen = b.owl("evidence", "search", "--amount", "1100", "--book", BOOK)
+        return evidence in seen, seen
+
+    eventually("証憑の記録が B に届かない", arrived)
+    b.shell("mkdir -p /root/originals")
+    out = b.owl("evidence", "fetch", evidence, "--dial", a.endpoint, "--disk", "/root/originals", "--book", BOOK)
+    want = a.output("sha256sum", "/root/invoice.pdf").split()[0]
+    got = b.output("sh", "-c", "find /root/originals -type f -exec sha256sum {} +")
+    if want not in got:
+        raise Failed(f"B に届いた原本が元と一致しない（元 {want}）\n{got}\n{out}\n{storage}")
+
+
 def partition_and_heal(a, b):
     network = "owl-e2e_lan"
     subprocess.run(["docker", "network", "disconnect", network, b.container], check=True)
@@ -309,6 +336,7 @@ def main():
     steps = [
         ("ペアリング", lambda: pair(a, b)),
         ("mDNS での発見と双方向の同期", lambda: discover_and_sync(a, b)),
+        ("1 MiB の原本の取得", lambda: fetch_original(a, b)),
         ("切断と再接続", lambda: partition_and_heal(a, b)),
     ]
     try:
