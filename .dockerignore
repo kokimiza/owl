@@ -10,5 +10,6 @@ owl.toml
 originals
 packages/*
 !packages/steady
+!packages/eyrie
 bench/*.csv
 **/__pycache__
