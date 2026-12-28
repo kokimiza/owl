@@ -84,6 +84,8 @@ module Domain.Ledger.JournalEntry
     , findEntry
     , findLineById
     , findActiveEntries
+    , findActiveEntriesOn
+    , findActiveEntriesByKey
     , isActiveOn
     , findEntriesActiveOn
     , findPostedEntries

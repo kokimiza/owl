@@ -3,11 +3,13 @@
 
 -- | 仕訳帳の状態・イベントと、その中の検索。
 module Domain.Ledger.JournalEntry.State
-    ( LedgerState (..)
+    ( LedgerState
     , emptyLedger
     , findEntry
     , findLineById
     , findActiveEntries
+    , findActiveEntriesOn
+    , findActiveEntriesByKey
     , isActiveOn
     , findEntriesActiveOn
     , findPostedEntries
@@ -30,10 +32,13 @@ where
 import Data.Data (Data)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Map.Strict (Map)
+import Data.Maybe (mapMaybe)
+import Data.Set (Set)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 
 import Domain.Book.Account (AccountId)
 import Domain.Ledger.JournalEntry.Entry
@@ -48,12 +53,45 @@ data LedgerState = LedgerState {
     entriesById :: !(Map EntryId JournalEntry)
     , distinctions :: !(Map (EntryId, EntryId) Reason)
     -- ^ 重なって見えるが別の取引だと確かめた仕訳の組と、その理由（6.8.3）。組は識別子の順
+    , activeByDay :: !(Map Day (Set EntryId))
+    -- ^ 会計上の効果を持つ仕訳を、会計日から引く。'entriesById' から決まる
+    , activeByKey :: !(Map PostingKey (Set EntryId))
+    -- ^ 同じく、転記キーから引く
     }
     deriving stock (Data, Eq, Generic, Show)
 
 
 emptyLedger :: LedgerState
-emptyLedger = LedgerState Map.empty Map.empty
+emptyLedger = LedgerState Map.empty Map.empty Map.empty Map.empty
+
+
+-- | 仕訳を加える・替える・除く唯一の入口。会計日と転記キーの索引を、いつも一緒に替える。
+alterEntry :: (Maybe JournalEntry -> Maybe JournalEntry) -> EntryId -> LedgerState -> LedgerState
+alterEntry change i ledger =
+    ledger {
+        entriesById = Map.alter (const new) i (entriesById ledger)
+        , activeByDay = moved (pure . accountingDate) (activeByDay ledger)
+        , activeByKey = moved postingKey (activeByKey ledger)
+        }
+    where
+        old = Map.lookup i (entriesById ledger)
+        new = change old
+        moved :: Ord k => (JournalEntry -> Maybe k) -> Map k (Set EntryId) -> Map k (Set EntryId)
+        moved keyOf index
+            | from == to = index
+            | otherwise = maybe id enter to (maybe index (`leave` index) from)
+            where
+                from = place old
+                to = place new
+                place entry = entry >>= \e -> if isActive e then keyOf e else Nothing
+        enter :: Ord k => k -> Map k (Set EntryId) -> Map k (Set EntryId)
+        enter k = Map.insertWith Set.union k (Set.singleton i)
+        leave :: Ord k => k -> Map k (Set EntryId) -> Map k (Set EntryId)
+        leave = Map.update \ids -> let rest = Set.delete i ids in if Set.null rest then Nothing else Just rest
+
+
+putEntry :: JournalEntry -> LedgerState -> LedgerState
+putEntry e = alterEntry (const (Just e)) (entryId e)
 
 
 findEntry :: EntryId -> LedgerState -> Maybe JournalEntry
@@ -69,6 +107,20 @@ findLineById (LineId i n) l = do
 
 findActiveEntries :: LedgerState -> [JournalEntry]
 findActiveEntries LedgerState {entriesById = m} = filter isActive (Map.elems m)
+
+
+-- | その会計日の、会計上の効果を持つ仕訳（識別子順）。
+findActiveEntriesOn :: Day -> LedgerState -> [JournalEntry]
+findActiveEntriesOn day ledger = indexed (Map.lookup day (activeByDay ledger)) ledger
+
+
+-- | その転記キーの、会計上の効果を持つ仕訳（識別子順）。
+findActiveEntriesByKey :: PostingKey -> LedgerState -> [JournalEntry]
+findActiveEntriesByKey key ledger = indexed (Map.lookup key (activeByKey ledger)) ledger
+
+
+indexed :: Maybe (Set EntryId) -> LedgerState -> [JournalEntry]
+indexed ids ledger = mapMaybe (`findEntry` ledger) (foldMap Set.toAscList ids)
 
 
 {- | @day@ の時点で会計上の効果を持っていた仕訳か（FR-HIS-012）。後日取り消された仕訳も、
@@ -104,7 +156,11 @@ findDraftEntries LedgerState {entriesById = m} = filter ((== Draft) . entryStatu
 並行した転記を知らない人が見た残高を、求め直すのに使う。
 -}
 withoutPostings :: (EntryId -> Bool) -> LedgerState -> LedgerState
-withoutPostings unknown ledger = ledger {entriesById = Map.mapMaybe seen (entriesById ledger)}
+withoutPostings unknown ledger =
+    foldl'
+        (flip putEntry)
+        emptyLedger {distinctions = distinctions ledger}
+        (Map.mapMaybe seen (entriesById ledger))
     where
         seen e
             | unknown (entryId e) = Nothing
@@ -134,20 +190,18 @@ data JournalEvent
 -- | 検証済みのイベントを反映する。検証はしない（設計書 4.3 規則1）。
 applyEvent :: LedgerState -> JournalEvent -> LedgerState
 applyEvent ledger@LedgerState {entriesById = m} = \case
-    JournalDrafted e -> ledger {entriesById = Map.insert (entryId e) e m}
-    JournalDraftEdited e -> ledger {entriesById = Map.insert (entryId e) e m}
-    JournalDraftDiscarded i -> ledger {entriesById = Map.delete i m}
+    JournalDrafted e -> putEntry e ledger
+    JournalDraftEdited e -> putEntry e ledger
+    JournalDraftDiscarded i -> alterEntry (const Nothing) i ledger
     JournalPosted i _ -> case Map.lookup i m of
         Nothing -> ledger
         Just e ->
             let
-                m' = Map.insert i e {entryStatus = Posted} m
+                recorded = putEntry e {entryStatus = Posted} ledger
             in
-                ledger {
-                    entriesById = case origin e of
-                        ReversalOf t _ -> Map.adjust (\x -> x {reversedBy = Just i}) t m'
-                        _ -> m'
-                    }
+                case origin e of
+                    ReversalOf t _ -> alterEntry (fmap (\x -> x {reversedBy = Just i})) t recorded
+                    _ -> recorded
     EntriesDistinguished i others reason ->
         ledger {
             distinctions =
@@ -160,7 +214,7 @@ applyEvent ledger@LedgerState {entriesById = m} = \case
 両方の記録は履歴に残る。どちらの文を示すかは、届いた順によらずに、呼び出し側が決める。
 -}
 adoptWording :: JournalEntry -> LedgerState -> LedgerState
-adoptWording other ledger = ledger {entriesById = Map.adjust reworded (entryId other) (entriesById ledger)}
+adoptWording other = alterEntry (fmap reworded) (entryId other)
     where
         reworded e =
             e {

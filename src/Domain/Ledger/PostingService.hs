@@ -114,7 +114,8 @@ validatePosting ctx ledger e acks =
             <> keyViolation
             <> duplicateViolation
     where
-        others = [x | x <- findActiveEntries ledger, entryId x /= entryId e]
+        -- 転記のたびに全件を調べないよう、比べる相手は会計日か転記キーから引く
+        others = filter ((/= entryId e) . entryId)
 
         -- 反対仕訳は元仕訳より前の日付にできない（2 つの仕訳の関係）。
         reversalDateViolation = case origin e of
@@ -154,16 +155,21 @@ validatePosting ctx ledger e acks =
             | entryKind e /= Opening = []
             | otherwise =
                 [OpeningNotOnFirstDay (accountingDate e) | accountingDate e `notElem` openingDays ctx]
-                    <> take 1 [OpeningExists (entryId x) | x <- others, entryKind x == Opening]
+                    <> take 1 [OpeningExists (entryId x) | x <- others (findActiveEntries ledger), entryKind x == Opening]
 
         keyViolation = case postingKey e of
             Nothing -> []
-            Just k -> take 1 [DuplicatePostingKey k (entryId x) | x <- others, postingKey x == Just k]
+            Just k -> take 1 [DuplicatePostingKey k (entryId x) | x <- others (findActiveEntriesByKey k ledger)]
 
         duplicateViolation = case origin e of
             Manual _ ->
                 let
-                    dups = [entryId x | x <- others, hasSameEffect x e, entryId x `notElem` acks]
+                    dups =
+                        [ entryId x
+                        | x <- others (findActiveEntriesOn (accountingDate e) ledger)
+                        , hasSameEffect x e
+                        , entryId x `notElem` acks
+                        ]
                 in
                     [PossibleDuplicate dups | not (null dups)]
             _ -> []

@@ -3,6 +3,7 @@ module Domain.Ledger.JournalPropertySpec (spec) where
 
 import Data.Containers.ListUtils (nubOrd)
 import Data.List (sort)
+import Data.Time.Calendar (Day)
 import Test.Hspec
 import Test.QuickCheck hiding (Positive, getPositive)
 
@@ -67,8 +68,55 @@ sides e = (sumSide Debit, sumSide Credit)
         sumSide s = sum [minor (toMoney (lineAmount x)) | x <- journalLines e, lineSide x == s]
 
 
+days :: [Day]
+days = [day 2027 2 d | d <- [1 .. 3]]
+
+
+-- | 通らない操作も混ざる。
+anyStep :: Gen JournalCommand
+anyStep =
+    frequency
+        [ (4, CreateDraft <$> some' <*> written)
+        , (1, (\i d -> EditHeader i d "q") <$> some' <*> elements days)
+        , (1, DiscardDraft <$> some')
+        , (5, (`Post` [(eid i, why) | i <- [1 .. 9]]) <$> some')
+        , (3, (\from to d -> Reverse from to d why) <$> some' <*> some' <*> elements days)
+        ]
+    where
+        some' = eid <$> chooseInt (1, 9)
+        written = do
+            d <- elements days
+            keyed <- elements [id, fromDecision 1 "a", fromDecision 2 "b"]
+            pure (keyed (draft d "p" [line supplies Debit 100, line bank Credit 100]))
+
+
+attempted :: LedgerState -> JournalCommand -> LedgerState
+attempted ledger command = either (const ledger) (foldl' applyEvent ledger) (decide ctx command ledger)
+
+
 spec :: Spec
 spec = do
+    describe "FR-JNL-013 会計日と転記キーから引いた有効な仕訳" $
+        it "下書き・編集・破棄・転記・取消をどう並べても、全件から選んだものと同じになる" $
+            checkCoverage $
+                forAll (listOf anyStep) \steps ->
+                    let
+                        ledger = foldl' attempted emptyLedger steps
+                        entries = findActiveEntries ledger
+                        hidden = withoutPostings (`elem` map eid [2, 5]) ledger
+                        agrees l =
+                            [findActiveEntriesOn d l | d <- days]
+                                === [[e | e <- findActiveEntries l, accountingDate e == d] | d <- days]
+                                .&&. [findActiveEntriesByKey k l | k <- keys]
+                                    === [[e | e <- findActiveEntries l, postingKey e == Just k] | k <- keys]
+                        keys =
+                            nubOrd [k | i <- findAllEntryIds ledger, Just e <- [findEntry i ledger], Just k <- [postingKey e]]
+                    in
+                        cover 20 (length entries > 1) "several are active"
+                            $ cover 10 (length entries < length (findPostedEntries ledger)) "some are reversed"
+                            $ cover 10 (any (/= Nothing) (map postingKey entries)) "some have a key"
+                            $ agrees ledger .&&. agrees hidden
+
     describe "P-01 INV-001 確定できた仕訳は常に貸借一致する（安全性）" $
         it "AC-002 property: every successfully posted entry is balanced" $
             checkCoverage $
