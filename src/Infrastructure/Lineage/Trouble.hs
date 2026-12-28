@@ -2,7 +2,7 @@
 module Infrastructure.Lineage.Trouble
     ( BookRecord
     , OpenLineage (..)
-    , opened
+    , openedBook
     , warningsOf
     , Trouble (..)
     , lackedKeys
@@ -33,8 +33,8 @@ type BookRecord s = Record s Grant Spoken (Judged CommitId) Objection
 data OpenLineage = forall s. OpenLineage (BookRecord s) [Warning]
 
 
-opened :: Done (BookRecord s) -> OpenLineage
-opened done = OpenLineage (result done) (warnings done)
+openedBook :: Done (BookRecord s) -> OpenLineage
+openedBook done = OpenLineage (result done) (warnings done)
 
 
 warningsOf :: OpenLineage -> [Warning]
@@ -55,6 +55,8 @@ data Trouble
     | NotRecorded (AppendFailure Grant Objection)
     | -- | ほかの端末とやり取りできない
       NotShared ShareFailure
+    | -- | 上限を超えた分を捨てられなかった
+      NotShed ShedFailure
     | -- | 並行した失効で、使える鍵が残っていない。この記録を先に書けば、合わせられる
       NeedsNewKey (NonEmpty DomainEvent)
     | -- | 使おうとした復旧の鍵が、もう有効でない。使い終えたか、この帳簿のものではない

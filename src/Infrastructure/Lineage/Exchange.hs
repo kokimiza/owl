@@ -5,6 +5,7 @@
 module Infrastructure.Lineage.Exchange
     ( greeting
     , answering
+    , parcelLimit
     , receiving
     , settling
     )
@@ -29,6 +30,14 @@ import Infrastructure.Lineage.Recording
 import Infrastructure.Lineage.RecoveryKey
 import Infrastructure.Lineage.Ruling (standingFrom)
 import Infrastructure.Lineage.Spoken (Grant, permitted)
+
+
+{- | 伝文の上限（11-owl-interplay.md 11.10）。hushway が運べる 16MiB から、包む分を引く。
+
+計算はここ一か所だけにする。最大の記録が入らない値にはならない。
+-}
+parcelLimit :: ParcelLimit
+parcelLimit = maybe smallestLimit id (mkParcelLimit (16 * 1024 * 1024 - 1024))
 
 
 -- | 自分の持つものを知らせる挨拶。
@@ -77,11 +86,17 @@ receiving desk at (OpenLineage r _) bytes = runExceptT do
         isOurs record one = isJust (addressed one) || not (Map.null (recoveryRecipients record [one]))
 
 
--- | やり取りが終わった後の始末。渡すと決まっている鍵の封筒を作り、増えた記録をまとめる。
+{- | やり取りが終わった後の始末（11-owl-interplay.md 11.10）。
+
+渡すと決まっている鍵の封筒を作り、上限を超えた失効した著者の記録を捨て、増えた記録をまとめる。
+捨てるのはやり取りの後だけにする。途中では、まだ要るものまで捨てかねない。
+-}
 settling :: Desk -> Store -> OpenLineage -> IO (Either Trouble OpenLineage)
-settling desk at lineage = runExceptT do
+settling desk at lineage@(OpenLineage r _) = runExceptT do
     deliver desk at lineage
-    liftIO (tidied lineage)
+    me <- registered r (deskPeer desk)
+    shed' <- withExceptT NotShed (ExceptT (shed r me (64 * 1024 * 1024)))
+    liftIO (tidied (openedBook shed'))
 
 
 -- | その端末の登録。いま記録を渡す相手であるものを選ぶ。

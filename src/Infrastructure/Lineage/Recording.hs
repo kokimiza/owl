@@ -4,6 +4,7 @@
 -}
 module Infrastructure.Lineage.Recording
     ( OpenLineage (..)
+    , openedBook
     , warningsOf
     , Trouble (..)
     , lackedKeys
@@ -109,7 +110,7 @@ foundLineage org desk at founding = runExceptT do
                 0
                 signer
                 draft
-                (pure . opened)
+                (pure . openedBook)
     held <$ deliver desk at held
 
 
@@ -128,7 +129,7 @@ openLineage org desk at = runExceptT do
                 (bookApplication (deskBook desk) org Map.empty)
                 (custodyOf desk)
                 at
-                (pure . opened)
+                (pure . openedBook)
     held <$ liftIO (runExceptT (deliver desk at held))
 
 
@@ -187,7 +188,7 @@ recordIn desk at (OpenLineage before' _) statement = runExceptT do
         withExceptT NotAttached (ExceptT (attach at [sealed]))
     after <- written (append r parent (principalOf (author claim)) signer draft)
     let
-        now' = opened after
+        now' = openedBook after
     deliver desk at now'
     liftIO (tidied now')
     where
@@ -206,7 +207,7 @@ recordIn desk at (OpenLineage before' _) statement = runExceptT do
 -}
 tidied :: OpenLineage -> IO OpenLineage
 tidied lineage@(OpenLineage r _)
-    | isPackDue r = either (const lineage) opened <$> pack r
+    | isPackDue r = either (const lineage) openedBook <$> pack r
     | otherwise = pure lineage
 
 
