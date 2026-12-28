@@ -13,7 +13,7 @@ import Control.Exception (evaluate)
 import Control.Monad (foldM, when)
 import Data.Foldable (toList)
 import Data.List (sort)
-import Data.List.NonEmpty (nonEmpty)
+import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Maybe (fromMaybe)
 import Data.Time.Calendar (addDays, fromGregorian)
 import Eyrie (localStore)
@@ -34,10 +34,12 @@ import Application.Port.Reporting.FinalizeReport
     )
 import Application.Port.Transaction.RecordTransaction (RecordTransactionRequest (..))
 import Domain.Book (BookState)
+import Domain.Book.Account (Side (..))
 import Domain.Reporting (ReportBasis (..), ReportKind (..))
 import Infrastructure.Lineage.Chronicle (transcript)
 import Infrastructure.Lineage.Recording (OpenLineage, openLineage, readBook, recordIn)
 import Support.AppFixtures (envOn, expectCommitted, purchase)
+import Support.AppFixtures.Transaction (simpleLine)
 import Support.Lineage (Made (..), making, saying)
 
 
@@ -70,7 +72,10 @@ measureIn count = making \made -> do
             [1 .. 5 :: Int]
     printf "append one purchase: median %.3f s\n" (median appends)
     opens <- traverse (const (openOnce made)) [1 .. 5 :: Int]
-    printf "open and read the book: median %.2f s\n" (median opens)
+    printf
+        "open: median %.2f s, read: median %.2f s\n"
+        (median (map fst opens))
+        (median (map snd opens))
     performMajorGC
     enabled <- getRTSStatsEnabled
     when enabled do
@@ -80,15 +85,39 @@ measureIn count = making \made -> do
         kinds = [TrialBalance, BalanceSheet, IncomeStatement]
 
 
--- | 仕入を件数分記録する。進み具合を 1 万件ごとに示す。
+{- | 仕入を件数分記録する。進み具合を 1 万件ごとに、判断と記録の累計と一緒に示す。
+
+会計日は 1 年に散らし、金額も変える。全部同じ日・同じ金額の帳簿は、実際の帳簿より偏る。
+-}
 generating :: Made -> Int -> IO (BookState, OpenLineage)
-generating made count = foldM one (created made, held made) [2 .. fromIntegral count + 1]
+generating made count = do
+    (state, held, _, _) <- foldM one (created made, held made, 0, 0) [2 .. fromIntegral count + 1]
+    pure (state, held)
     where
-        one current seed = do
-            committed <- expectCommitted (recordTransaction (envOn seed) (fst current) purchase)
-            next <- recordEvents made (snd current) committed
-            when (seed `mod` 10000 == 0) (printf "generated %d purchases so far\n" (seed - 1))
-            pure next
+        one (state, held, deciding, recording) seed = do
+            (decided, committed) <-
+                timed (expectCommitted (recordTransaction (envOn seed) state (varied seed)))
+            (recorded, next) <- timed (recordEvents made held committed)
+            let
+                deciding' = deciding + decided
+                recording' = recording + recorded
+            when
+                (seed `mod` 10000 == 0)
+                ( printf
+                    "generated %d purchases so far (deciding %.1f s, recording %.1f s)\n"
+                    (seed - 1)
+                    deciding'
+                    recording'
+                )
+            pure (fst next, snd next, deciding', recording')
+        varied seed =
+            purchase {
+                rtDate = addDays (fromIntegral (seed `mod` 365)) (fromGregorian 2027 1 1)
+                , rtLines =
+                    simpleLine Debit "1111" amount :| [simpleLine Credit "2012" amount]
+                }
+            where
+                amount = 100000 + fromIntegral (seed `mod` 1000)
 
 
 report :: Made -> (BookState, OpenLineage) -> (Integer, ReportKind) -> IO (BookState, OpenLineage)
@@ -139,16 +168,17 @@ recordEvents made held committed = do
     pure (committedState committed, after')
 
 
-openOnce :: Made -> IO Double
+openOnce :: Made -> IO (Double, Double)
 openOnce made = do
-    (elapsed, ()) <- timed do
-        opened <-
-            openLineage (organization made) (desk made) (localStore (folder made))
+    (opening, opened) <-
+        timed
+            ( openLineage (organization made) (desk made) (localStore (folder made))
                 >>= either (fail . show) pure
-        reading <- readBook (desk made) opened >>= either (fail . show) pure
-        _ <- evaluate (sum (map (length . snd) (transcript reading)))
-        pure ()
-    pure elapsed
+            )
+    (readingTime, reading) <-
+        timed (readBook (desk made) opened >>= either (fail . show) pure)
+    _ <- evaluate (sum (map (length . snd) (transcript reading)))
+    pure (opening, readingTime)
 
 
 timed :: IO a -> IO (Double, a)
