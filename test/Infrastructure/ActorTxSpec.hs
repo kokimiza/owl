@@ -86,6 +86,7 @@ actorEventSamples =
             (UTCTime (fromGregorian 2026 6 2) (secondsToDiffTime 36000))
         , ActorInvitationWithdrawn (mkId 60) reason
         , ActorJoined (mkId 60) (signJoining secret (mkId 90) (mkId 60) alice credential)
+        , ActorJoiningConfirmed (mkId 60) (assured (mkCredentialId "cred-1")) reason
         , ActorSignedIn (SessionStart terms evidence)
         , ActorSignedOut session
         ]

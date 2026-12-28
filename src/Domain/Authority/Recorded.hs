@@ -165,6 +165,7 @@ byRegistry basis = \case
     Person.ActorInvitationWithdrawn i _ -> stopping now (InvitationName i)
     -- 使った招待は、使った記録が終わらせる
     Person.ActorJoined i _ -> stopping now (InvitationName i)
+    Person.ActorJoiningConfirmed {} -> Right []
     Person.ActorSignedIn start ->
         let
             terms = Person.sessionTerms start

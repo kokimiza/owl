@@ -52,6 +52,7 @@ namesIn lang =
         , ("ActorInvitationWithdrawn", actorInvitationWithdrawn locale)
         , ("ActorInvited", actorInvited locale)
         , ("ActorJoined", actorJoined locale)
+        , ("ActorJoiningConfirmed", actorJoiningConfirmed locale)
         , ("ActorRegistered", actorRegistered locale)
         , ("ActorRetired", actorRetired locale)
         , ("ActorRoleChanged", actorRoleChanged locale)

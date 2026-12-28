@@ -11,11 +11,13 @@ module Domain.Book.Step.Directory
     , writeDown
     , knownOn
     , knownDeviceEvents
+    , joinings
     )
 where
 
 import Data.Foldable (toList)
 import Data.Map.Strict (Map)
+import Data.Maybe (listToMaybe)
 
 import Data.Map.Strict qualified as Map
 
@@ -84,6 +86,7 @@ pagesOf = \case
         ActorInvited i _ _ _ -> [InvitationPage i]
         ActorInvitationWithdrawn i _ -> [InvitationPage i]
         ActorJoined i _ -> [InvitationPage i]
+        ActorJoiningConfirmed i _ _ -> [InvitationPage i]
         ActorSignedIn start -> [SessionPage (termsSession (sessionTerms start))]
         ActorSignedOut s -> [SessionPage s]
     _ -> []
@@ -98,6 +101,25 @@ knownOn at page (Directory pages) = maybe [] (knownIn at) (Map.lookup page pages
 knownDeviceEvents :: Eq c => Standpoint c -> Directory c -> [DomainEvent]
 knownDeviceEvents at (Directory pages) =
     [event | (DevicePage _, noted) <- Map.toList pages, event <- knownIn at noted]
+
+
+-- | 招待ごとの、使った記録と、招いた利用者に足したパスキー。一つの記録が一つの招待で足せるパスキーは、一つだけである。
+joinings :: Ord c => Directory c -> Map InvitationId (Map c (ActorId, NewCredential))
+joinings (Directory pages) =
+    Map.fromList
+        [ ( i
+          , Map.mapMaybe
+                (listToMaybe . addedTo invited)
+                (Map.restrictKeys adding (Map.keysSet (Map.filter joins noted)))
+          )
+        | (InvitationPage i, noted) <- Map.toList pages
+        , let
+            invited = [a | events <- toList noted, ActorEvent (ActorInvited _ a _ _) <- events]
+        ]
+    where
+        adding = Map.unionsWith (<>) [noted | (PasskeyPage _, noted) <- Map.toList pages]
+        joins events = or [True | ActorEvent (ActorJoined _ _) <- events]
+        addedTo invited events = [(a, new) | ActorEvent (CredentialAdded a new) <- events, a `elem` invited]
 
 
 knownIn :: Eq c => Standpoint c -> Map c [DomainEvent] -> [DomainEvent]

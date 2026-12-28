@@ -170,6 +170,7 @@ library
         Domain.Book.Step.Agent
         Domain.Book.Step.Attribution
         Domain.Book.Step.Directory
+        Domain.Book.Step.Joining
         Domain.Book.Step.Entitlement
         Domain.Book.Step.Personnel
         Domain.Book.Step.Refusal
@@ -1936,6 +1937,7 @@ test-suite owl-test
         Domain.Book.Step.MasterSpec
         Domain.Book.Step.AgentSpec
         Domain.Book.Step.AttributionSpec
+        Domain.Book.Step.JoiningSpec
         Domain.Book.Step.PersonnelSpec
         Domain.Book.Step.ProductionSpec
         Domain.Book.Step.LifecycleSpec

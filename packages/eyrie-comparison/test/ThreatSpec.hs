@@ -460,6 +460,34 @@ spec = describe "8.11 盗難・漏洩・なりすまし" do
             judging Map.empty required' [inviting, first, second, onto 4 2, onto 5 3]
                 `shouldReturn` [(1, In), (2, In), (3, In), (4, In), (5, In)]
 
+        it "どちらにも裏書きがなければ、Owner の端末が、本人の分岐の先端に書いて救う" do
+            let
+                mine = joining 2 1 "a"
+                stranger = joining 3 1 "b"
+                followingWith i parent joined name =
+                    written
+                        i
+                        parent
+                        (at Laptop)
+                        [Principal (sampleId joined) 1]
+                        [ (at Laptop, permissionsOf (subject Laptop))
+                        , (at Bob, permissionsOf (subject Bob))
+                        , (Principal (sampleId joined) 1, permissionsOf (Passkey bob (keyNamed name)))
+                        ]
+                        []
+                after' = followingWith 4 2 2 "a"
+                both = [inviting, mine, stranger, after']
+                merged = Footprint (sampleId 5) (Merge (Set.fromList (map sampleId [3, 4])))
+                outside = [(1, In), (2, Beyond), (3, Beyond), (4, Beyond)]
+            judging Map.empty required' both `shouldReturn` outside
+            -- 続きの記録まで戻り、もう一方は、続きを書いても外れたまま
+            judging Map.empty required' (both <> [approved 5 4 [], followingWith 6 3 3 "b"])
+                `shouldReturn` [(1, In), (2, In), (3, Beyond), (4, In), (5, In), (6, Beyond)]
+            -- 自動の統合も、使った端末自身の承認付きの記録も、裏書きにならない。後者は、それ自身が入るだけである
+            judging Map.empty required' (both <> [merged]) `shouldReturn` (outside <> [(5, Beyond)])
+            judging Map.empty required' (both <> [from Laptop [Alice, AliceKey] 5 4 []])
+                `shouldReturn` (outside <> [(5, In)])
+
     describe "利用者と端末" do
         let
             retired = approved 1 0 [Revoke (at Bob), Revoke (at BobKey)]

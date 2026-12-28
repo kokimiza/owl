@@ -13,6 +13,7 @@
 {"contents":{"contents":["01950000-0000-7000-8000-00000000003c","理由"],"tag":"ActorInvitationWithdrawn"},"tag":"ActorEvent","v":3}
 {"contents":{"contents":["01950000-0000-7000-8000-00000000003c","01950000-0000-7000-8000-00000000000a","fd1724385aa0c75b64fb78cd602fa1d991fdebf76b13c58ed702eac835e9f618","2026-06-02T10:00:00Z"],"tag":"ActorInvited"},"tag":"ActorEvent","v":3}
 {"contents":{"contents":["01950000-0000-7000-8000-00000000003c","ffe17fb16e471e676f3265d0725386af832d6f7726ef0a23e4bb03828efa8fa41d7376619ed31a1e6046722656e99600ecb9780c773f993651005ffb866cc602"],"tag":"ActorJoined"},"tag":"ActorEvent","v":3}
+{"contents":{"contents":["01950000-0000-7000-8000-00000000003c","637265642d31","理由"],"tag":"ActorJoiningConfirmed"},"tag":"ActorEvent","v":3}
 {"contents":{"contents":["01970000-0000-708a-8000-0000008a0001","山田太郎","Owner"],"tag":"ActorRegistered"},"tag":"ActorEvent","v":3}
 {"contents":{"contents":["01950000-0000-7000-8000-00000000000a","理由"],"tag":"ActorRetired"},"tag":"ActorEvent","v":3}
 {"contents":{"contents":["01950000-0000-7000-8000-00000000000a","Member"],"tag":"ActorRoleChanged"},"tag":"ActorEvent","v":3}

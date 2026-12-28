@@ -41,6 +41,7 @@ ActorEvent.ActorCredentialsReset Id 'KActor, [CredentialId]
 ActorEvent.ActorInvitationWithdrawn Id 'KInvitation, Reason
 ActorEvent.ActorInvited Id 'KInvitation, Id 'KActor, InvitationKey, UTCTime
 ActorEvent.ActorJoined Id 'KInvitation, JoiningSignature
+ActorEvent.ActorJoiningConfirmed Id 'KInvitation, CredentialId, Reason
 ActorEvent.ActorRegistered Id 'KActor, Text, ActorRole
 ActorEvent.ActorRetired Id 'KActor, Reason
 ActorEvent.ActorRoleChanged Id 'KActor, ActorRole

@@ -113,6 +113,8 @@ data ActorEvent
     | ActorInvited InvitationId ActorId InvitationKey UTCTime
     | ActorInvitationWithdrawn InvitationId Reason
     | ActorJoined InvitationId JoiningSignature
+    | -- | 招待で足されたパスキーが本人のものだと、Owner が確かめた。同じ招待が並行して二度使われ、どちらも除外されたときに書く
+      ActorJoiningConfirmed InvitationId CredentialId Reason
     | ActorSignedIn SessionStart
     | ActorSignedOut SessionId
     deriving stock (Data, Eq, Generic, Show)
@@ -123,6 +125,7 @@ changesConfiguration :: ActorEvent -> Bool
 changesConfiguration = \case
     ActorSignedIn _ -> False
     ActorSignedOut _ -> False
+    ActorJoiningConfirmed {} -> False
     _ -> True
 
 
@@ -165,6 +168,7 @@ applyEvent txEpoch event reg = case event of
             }
     ActorInvitationWithdrawn i why -> ending i (InvitationWithdrawnFor why)
     ActorJoined i _ -> ending i InvitationUsed
+    ActorJoiningConfirmed {} -> reg
     ActorSignedIn start ->
         reg {
             sessions = Map.insert (termsSession (sessionTerms start)) (ActorSession start False) (sessions reg)

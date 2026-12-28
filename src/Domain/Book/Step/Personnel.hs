@@ -147,6 +147,19 @@ checkPerson at book event following directory = case event of
         case invitedAs i of
             a : _ -> (length (keysAddedTo a) == 1) `orPerson` InvitationInvalid TargetMismatch
             [] -> refusePerson (InvitationInvalid InvitationUnknown)
+    -- 登録と同じ重さなので、承認が任意の帳簿でも、Owner の端末と Owner のパスキーを求める
+    ActorJoiningConfirmed i c _ -> do
+        unless (uses at Manage) (Left (LacksPermission Manage))
+        when (Set.null (ownersApprovingIn (usedBy at))) (Left (LacksPermission Approve))
+        let
+            confirmed =
+                [ a
+                | (from, (a, new)) <- Map.toList (Map.findWithDefault Map.empty i (joinings directory))
+                , isKnown at from
+                , newCredentialId new == c
+                ]
+        not (null confirmed) `orPerson` InvitationInvalid InvitationUnknown
+        any (holdsNow at . (`PasskeyOf` c)) confirmed `orPerson` UnknownCredential c
     ActorSignedIn (SessionStart terms evidence) -> do
         null (on (SessionPage (termsSession terms))) `orPerson` SessionAlreadyStarted (termsSession terms)
         ( Just (termsBook terms) == book

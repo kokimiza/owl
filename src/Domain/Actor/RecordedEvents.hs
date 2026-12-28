@@ -86,6 +86,8 @@ commandOf = \case
     ActorSignedOut session -> Just (SignOut session)
     ActorCredentialsReset _ _ -> Nothing
     ActorJoined _ _ -> Nothing
+    -- 今の保存では、二度目の使用は除外せずに断るので、書く場面がない
+    ActorJoiningConfirmed {} -> Nothing
     ActorSignedIn _ -> Nothing
 
 

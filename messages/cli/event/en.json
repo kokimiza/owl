@@ -26,6 +26,9 @@
   "actorJoined": {
     "text": "Actor joined"
   },
+  "actorJoiningConfirmed": {
+    "text": "Invited passkey confirmed"
+  },
   "actorRegistered": {
     "text": "Actor registered"
   },

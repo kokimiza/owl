@@ -26,6 +26,9 @@
   "actorJoined": {
     "text": "利用者の参加"
   },
+  "actorJoiningConfirmed": {
+    "text": "招待で足したパスキーの本人確認"
+  },
   "actorRegistered": {
     "text": "利用者の登録"
   },
