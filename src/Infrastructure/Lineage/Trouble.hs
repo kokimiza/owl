@@ -1,5 +1,14 @@
 -- | 開いた帳簿と、扱えなかった理由。
-module Infrastructure.Lineage.Trouble (BookRecord, OpenLineage (..), Trouble (..), lackedKeys, lackedToOpen) where
+module Infrastructure.Lineage.Trouble
+    ( BookRecord
+    , OpenLineage (..)
+    , opened
+    , warningsOf
+    , Trouble (..)
+    , lackedKeys
+    , lackedToOpen
+    )
+where
 
 import Data.List.NonEmpty (NonEmpty)
 import Data.Set (Set)
@@ -20,8 +29,16 @@ import Infrastructure.Lineage.Spoken
 type BookRecord s = Record s Grant Spoken (Judged CommitId) Objection
 
 
--- | 開いた帳簿。どの記録かの目印は、外へ出さない。
-data OpenLineage = forall s. OpenLineage (BookRecord s)
+-- | 開いた帳簿。どの記録かの目印は、外へ出さない。開く・書く・受け取るたびの注意を、画面へ渡すために抱える。
+data OpenLineage = forall s. OpenLineage (BookRecord s) [Warning]
+
+
+opened :: Done (BookRecord s) -> OpenLineage
+opened done = OpenLineage (result done) (warnings done)
+
+
+warningsOf :: OpenLineage -> [Warning]
+warningsOf (OpenLineage _ warned) = warned
 
 
 data Trouble
@@ -52,7 +69,7 @@ data Trouble
 壊れているのでも、差し替えられたのでもない。ほかの端末から受け取るか、復旧コードで取り戻す。
 -}
 lackedKeys :: OpenLineage -> Set KeyName
-lackedKeys (OpenLineage r) =
+lackedKeys (OpenLineage r _) =
     Set.union
         (keysIn (troubles r))
         (Set.fromList [key | Held {need = Key key} <- Map.elems (waiting r)])

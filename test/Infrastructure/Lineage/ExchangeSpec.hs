@@ -117,13 +117,13 @@ subaccount made seed name = do
 
 
 headsOf :: OpenLineage -> Set.Set CommitId
-headsOf (OpenLineage r) = adoptedHeads (calculated r)
+headsOf (OpenLineage r _) = adoptedHeads (calculated r)
 
 
 keyNames :: Device -> Set.Set KeyName
 keyNames = foldMap (Map.keysSet . keyHolders) . authorities . book
     where
-        authorities (OpenLineage r) =
+        authorities (OpenLineage r _) =
             [now | Just now <- map (authorityOf (calculated r)) (Set.toList (adoptedHeads (calculated r)))]
 
 

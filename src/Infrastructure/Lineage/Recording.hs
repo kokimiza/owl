@@ -4,6 +4,7 @@
 -}
 module Infrastructure.Lineage.Recording
     ( OpenLineage (..)
+    , warningsOf
     , Trouble (..)
     , lackedKeys
     , lackedToOpen
@@ -108,7 +109,7 @@ foundLineage org desk at founding = runExceptT do
                 0
                 signer
                 draft
-                (pure . OpenLineage . result)
+                (pure . opened)
     held <$ deliver desk at held
 
 
@@ -127,7 +128,7 @@ openLineage org desk at = runExceptT do
                 (bookApplication (deskBook desk) org Map.empty)
                 (custodyOf desk)
                 at
-                (pure . OpenLineage . result)
+                (pure . opened)
     held <$ liftIO (runExceptT (deliver desk at held))
 
 
@@ -156,7 +157,7 @@ data Statement = Statement {
 （'Infrastructure.Lineage.Line.lineFor'）。
 -}
 recordIn :: Desk -> Store -> OpenLineage -> Statement -> IO (Either Trouble OpenLineage)
-recordIn desk at (OpenLineage before') statement = runExceptT do
+recordIn desk at (OpenLineage before' _) statement = runExceptT do
     signer <- case through statement of
         ThisDevice -> signerAt desk
         Recovering key _ _ -> pure (keySigner (recoverySecret key))
@@ -186,7 +187,7 @@ recordIn desk at (OpenLineage before') statement = runExceptT do
         withExceptT NotAttached (ExceptT (attach at [sealed]))
     after <- written (append r parent (principalOf (author claim)) signer draft)
     let
-        now' = OpenLineage after
+        now' = opened after
     deliver desk at now'
     liftIO (tidied now')
     where
@@ -204,8 +205,8 @@ recordIn desk at (OpenLineage before') statement = runExceptT do
 まとめられなくても、書いた記録は残っている。目安に達したままなので、次に書いたときにもう一度まとめる。
 -}
 tidied :: OpenLineage -> IO OpenLineage
-tidied lineage@(OpenLineage r)
-    | isPackDue r = either (const lineage) (OpenLineage . result) <$> pack r
+tidied lineage@(OpenLineage r _)
+    | isPackDue r = either (const lineage) opened <$> pack r
     | otherwise = pure lineage
 
 
@@ -222,7 +223,7 @@ claimOf key now =
 
 -- | 合わせた状態。合わなければ、ない。
 agreedOn :: OpenLineage -> Maybe (Judged CommitId)
-agreedOn (OpenLineage r) = case reading (calculated r) of
+agreedOn (OpenLineage r _) = case reading (calculated r) of
     Agreed _ state -> Just state
     Conflicted _ -> Nothing
 
@@ -233,7 +234,7 @@ agreedOn (OpenLineage r) = case reading (calculated r) of
 相手の公開鍵は、名簿か、復旧の鍵が署名した付帯物から引く。
 -}
 deliver :: Desk -> Store -> OpenLineage -> ExceptT Trouble IO ()
-deliver desk at (OpenLineage r) = do
+deliver desk at (OpenLineage r _) = do
     record <- maybe (throwError NoDeviceKey) pure (deskRecord desk)
     attached <- toList . attachedOnes <$> withExceptT NotAttached (ExceptT (attachedTo at))
     let
@@ -282,8 +283,8 @@ unmatched :: Either Unmatched a -> ExceptT Trouble IO a
 unmatched = liftEither . first (NotPlanned . NotEntitled . NotInForce)
 
 
-written :: IO (Either (AppendFailure Grant Objection) (Done a)) -> ExceptT Trouble IO a
-written = fmap result . withExceptT NotRecorded . ExceptT
+written :: IO (Either (AppendFailure Grant Objection) (Done a)) -> ExceptT Trouble IO (Done a)
+written = withExceptT NotRecorded . ExceptT
 
 
 whoseStanding :: Authority Grant -> Owl.Standing Who
@@ -295,7 +296,7 @@ whoseStanding now = Owl.Standing (whose (Owl.active known)) (whose (Owl.enrolled
 
 -- | 目印から文を引く表。
 wordingOf :: OpenLineage -> IO (Either Trouble Wording)
-wordingOf (OpenLineage r) = first NotRead <$> wordingIn r
+wordingOf (OpenLineage r _) = first NotRead <$> wordingIn r
 
 
 {- | 画面と問い合わせが読む形にする。
@@ -303,7 +304,7 @@ wordingOf (OpenLineage r) = first NotRead <$> wordingIn r
 合わない間は、この端末の系列だけを読む。合わない二つを一つの帳簿に見せかけない。ほかの系列の先端は 'beyond' に入る。
 -}
 readBook :: Desk -> OpenLineage -> IO (Either Trouble Chronicle)
-readBook desk (OpenLineage r) = runExceptT do
+readBook desk (OpenLineage r _) = runExceptT do
     (range, judged) <- case reading (calculated r) of
         Agreed _ state -> pure (wholeRange r, state)
         Conflicted conflict -> do
@@ -314,5 +315,5 @@ readBook desk (OpenLineage r) = runExceptT do
 
 -- | この端末が書いた後に、書く前に読んだものへ続きを足す。足せなければ、読み直す（'followed'）。
 readOn :: Desk -> Chronicle -> OpenLineage -> IO (Either Trouble Chronicle)
-readOn desk earlier lineage@(OpenLineage r) =
+readOn desk earlier lineage@(OpenLineage r _) =
     followed (deskBook desk) earlier r >>= maybe (readBook desk lineage) (pure . first NotRead)

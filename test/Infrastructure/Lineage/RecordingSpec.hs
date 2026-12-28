@@ -119,7 +119,7 @@ spec = describe "Infrastructure.Lineage.Recording" do
             openLineage (organization made) (desk made) {deskStore = emptied} (localStore (folder made))
         let
             using = case held made of
-                OpenLineage r ->
+                OpenLineage r _ ->
                     foldMap
                         (Map.keysSet . keyHolders)
                         (mapMaybe (authorityOf (calculated r)) (toList (adoptedHeads (calculated r))))
@@ -178,7 +178,7 @@ spec = describe "Infrastructure.Lineage.Recording" do
         (==) <$> stateIn again <*> stateIn written `shouldReturn` True
 
     it "NFR-EYR-001 書き続けても、書く前の帳簿をメモリに残さない" $ making \made -> do
-        (_, OpenLineage early) <- purchasing made 3
+        (_, OpenLineage early _) <- purchasing made 3
         watched <- Strictly.evaluate early >>= \r -> mkWeakPtr r Nothing
         let
             renewing book version =
@@ -188,7 +188,7 @@ spec = describe "Infrastructure.Lineage.Recording" do
                     book
                     (saying (MembershipEvent (DataKeyRotated version) :| []))
                     >>= expectRight "鍵の更新"
-        later <- foldM renewing (OpenLineage early) [2, 3]
+        later <- foldM renewing (OpenLineage early []) [2, 3]
         _ <- stateIn later
         performMajorGC
         isNothing <$> deRefWeak watched `shouldReturn` True

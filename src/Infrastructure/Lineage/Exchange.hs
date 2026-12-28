@@ -33,7 +33,7 @@ import Infrastructure.Lineage.Spoken (Grant, permitted)
 
 -- | 自分の持つものを知らせる挨拶。
 greeting :: Desk -> OpenLineage -> IO (Either Trouble ByteString)
-greeting desk (OpenLineage r) = runExceptT do
+greeting desk (OpenLineage r _) = runExceptT do
     me <- registered r (deskPeer desk)
     toSend <$> withExceptT NotShared (ExceptT (greet r me))
 
@@ -49,7 +49,7 @@ answering
     -> ByteString
     -> (ByteString -> IO ())
     -> IO (Either Trouble ())
-answering desk (OpenLineage r) peer limit hello send = runExceptT do
+answering desk (OpenLineage r _) peer limit hello send = runExceptT do
     me <- registered r (deskPeer desk)
     them <- registered r peer
     void (withExceptT NotShared (ExceptT (respond r me them limit hello send)))
@@ -60,7 +60,7 @@ answering desk (OpenLineage r) peer limit hello send = runExceptT do
 届いた封筒は、置いただけでは使えない。鍵を取り込んでから、その鍵がなくて待たせていた記録を、もう一度取り込む。
 -}
 receiving :: Desk -> Store -> OpenLineage -> ByteString -> IO (Either Trouble OpenLineage)
-receiving desk at (OpenLineage r) bytes = runExceptT do
+receiving desk at (OpenLineage r _) bytes = runExceptT do
     record <- maybe (throwError NoDeviceKey) pure (deskRecord desk)
     me <- registered r (deskPeer desk)
     got <- withExceptT NotShared (ExceptT (receiveParcel r me (isOurs record) bytes))
@@ -69,9 +69,9 @@ receiving desk at (OpenLineage r) bytes = runExceptT do
     let
         now = recordNow (imported (result got))
     if Set.null taken
-        then pure (OpenLineage now)
+        then pure (OpenLineage now (warnings got))
         else
-            OpenLineage . recordNow . result
+            (\done -> OpenLineage (recordNow (result done)) (warnings got <> warnings done))
                 <$> withExceptT (NotShared . NotTaken) (ExceptT (importCommits now []))
     where
         isOurs record one = isJust (addressed one) || not (Map.null (recoveryRecipients record [one]))
