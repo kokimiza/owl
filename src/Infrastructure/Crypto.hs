@@ -11,8 +11,11 @@ module Infrastructure.Crypto
     , WrapTarget (..)
     , wrapKey
     , unwrapKey
+    , wrapFor
+    , unwrapFrom
     , deriveRecoveryKey
     , deriveDeviceKey
+    , deriveFromRecoverySeed
     )
 where
 
@@ -121,23 +124,28 @@ wrappingKey public private info =
 
 -- | 受取人ごとに使い捨ての鍵交換鍵を作る。包装する平文は ScrubbedBytes に保つ。
 wrapKey :: X25519.PublicKey -> WrapTarget -> ScrubbedBytes -> IO (Either String WrappedKey)
-wrapKey recipient target raw
+wrapKey recipient = wrapFor recipient . wrapInfo
+
+
+-- | @info@ には、用途・帳簿・鍵・受取人を必ず入れる。違う用途の包みを、取り違えて開かないためである。
+wrapFor :: X25519.PublicKey -> ByteString -> ScrubbedBytes -> IO (Either String WrappedKey)
+wrapFor recipient info raw
     | BA.length raw /= 32 = pure (Left "包装する鍵の長さが不正")
     | otherwise = do
         ephemeral <- X25519.generateSecretKey
-        let
-            info = wrapInfo target
         case wrappingKey recipient ephemeral info of
             Left e -> pure (Left e)
             Right key -> fmap (uncurry (WrappedKey (X25519.toPublic ephemeral))) <$> sealBytes key info raw
 
 
 unwrapKey :: X25519.SecretKey -> WrapTarget -> WrappedKey -> Either String ScrubbedBytes
-unwrapKey private target (WrappedKey ephemeral nonce ciphertext)
+unwrapKey private = unwrapFrom private . wrapInfo
+
+
+unwrapFrom :: X25519.SecretKey -> ByteString -> WrappedKey -> Either String ScrubbedBytes
+unwrapFrom private info (WrappedKey ephemeral nonce ciphertext)
     | BS.length ciphertext /= 48 = Left "包装された鍵の長さが不正"
     | otherwise = do
-        let
-            info = wrapInfo target
         key <- wrappingKey ephemeral private info
         openBytes key nonce info ciphertext
 
@@ -148,6 +156,11 @@ unwrapKey private target (WrappedKey ephemeral nonce ciphertext)
 deriveDeviceKey :: ScrubbedBytes -> ByteString -> ScrubbedBytes
 deriveDeviceKey seed info =
     HKDF.derive "owl/device-key/1" seed info 32
+
+
+-- | 復旧の鍵の種から、用途ごとの鍵を導く。署名と鍵交換に、同じ値を使わないためである。
+deriveFromRecoverySeed :: ScrubbedBytes -> ByteString -> ScrubbedBytes
+deriveFromRecoverySeed seed use = HKDF.derive "owl/recovery-key/1" seed use 32
 
 
 -- | argon2id/1 の固定パラメータ。復旧パッケージごとに 16 バイトの salt を生成する。

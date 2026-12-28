@@ -25,6 +25,8 @@ where
 import Control.Concurrent.MVar (newMVar, withMVar)
 import Control.Monad.Except (ExceptT (..), runExceptT)
 import Data.ByteArray (ScrubbedBytes)
+import Data.ByteArray.Encoding (Base (Base16), convertToBase)
+import Data.ByteString (ByteString)
 import Data.Foldable (traverse_)
 import Data.IORef (atomicModifyIORef', modifyIORef', newIORef, readIORef)
 import Data.List (isInfixOf)
@@ -37,6 +39,7 @@ import Foreign.Ptr (Ptr)
 import Foreign.Storable (peek)
 
 import Data.ByteArray qualified as BA
+import Data.ByteString.Char8 qualified as BC
 import Data.Map.Strict qualified as Map
 import Data.UUID.Types qualified as UUID
 
@@ -48,6 +51,8 @@ data KeySlot
     | DataKey Word32
     | EvidenceKey Word32
     | TrustedSigner UUID Word32
+    | -- | 記録の鍵。番号ではなく、鍵の中身から計算した名前で引く
+      RecordKeyNamed ByteString
     deriving stock (Eq, Show)
 
 
@@ -68,6 +73,7 @@ target repository peer slot =
         DataKey n -> "dek/" <> show n
         EvidenceKey n -> "eek/" <> show n
         TrustedSigner author epoch -> "trusted/" <> UUID.toString author <> "/" <> show epoch
+        RecordKeyNamed name -> "record/" <> BC.unpack (convertToBase Base16 name)
 
 
 foreign import ccall safe "owl_secret_read"
