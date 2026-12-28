@@ -18,6 +18,7 @@ module Infrastructure.Lineage.Recording
     , agreedOn
     , wordingOf
     , readBook
+    , readOn
     )
 where
 
@@ -49,7 +50,7 @@ import Domain.Membership (memberExchangeKeyBytes, memberSigningKeyBytes)
 import Domain.Shared.Actor (Actor)
 import Infrastructure.Crypto.Recovery.Code (RecoveryCode)
 import Infrastructure.Lineage.Application
-import Infrastructure.Lineage.Chronicle (Chronicle, chronicleOf)
+import Infrastructure.Lineage.Chronicle (Chronicle, chronicleOf, followed)
 import Infrastructure.Lineage.Envelope
 import Infrastructure.Lineage.KeyRing
 import Infrastructure.Lineage.Line
@@ -309,3 +310,9 @@ readBook desk (OpenLineage r) = runExceptT do
             (top, state) <- ownLine (deskPeer desk) r conflict
             pure ((wholeRange r) {upTo = Set.singleton top}, state)
     withExceptT NotRead (ExceptT (chronicleOf (deskBook desk) range judged r))
+
+
+-- | この端末が書いた後に、書く前に読んだものへ続きを足す。足せなければ、読み直す（'followed'）。
+readOn :: Desk -> Chronicle -> OpenLineage -> IO (Either Trouble Chronicle)
+readOn desk earlier lineage@(OpenLineage r) =
+    followed (deskBook desk) earlier r >>= maybe (readBook desk lineage) (pure . first NotRead)

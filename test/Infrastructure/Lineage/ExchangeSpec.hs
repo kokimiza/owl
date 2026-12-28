@@ -346,6 +346,20 @@ spec = describe "Infrastructure.Lineage.Exchange" do
                     `shouldBe` (chronicled before', transcript before', writtenBy before')
                 beyond shown `shouldBe` map txOf (Set.toList (headsOf (book other)))
 
+    it "FR-DST-009 相手の端末を失効させて一つに戻れば、続きだけを足さずに読み直す" $
+        withDevices [(laptop, Owner)] \made phone' devices -> do
+            second <- lastOf "二台目" devices
+            here <- says phone' =<< subaccount made 31 "みずほ銀行"
+            there <- says second =<< subaccount made 32 "三井住友銀行"
+            (a, _) <- swapping here there
+            parted <- readBook (own a) (book a) >>= expectRight "合わない間"
+            length (beyond parted) `shouldBe` 1
+            alone <- says a (revoking laptop)
+            shown <- readOn (own alone) parted (book alone) >>= expectRight "続き"
+            beyond shown `shouldBe` []
+            again <- readBook (own alone) (book alone) >>= expectRight "読み直し"
+            shown `shouldBe` again
+
     it "FR-MEM-003 失効した端末には、何も渡さない" $
         withDevices [(laptop, Owner)] \_ phone' devices -> do
             second <- lastOf "二台目" devices

@@ -6,6 +6,7 @@
 module Infrastructure.Lineage.Chronicle
     ( Chronicle (..)
     , chronicleOf
+    , followed
     , reasonGiven
     )
 where
@@ -13,6 +14,7 @@ where
 import Data.Foldable (fold)
 import Data.Map.Strict (Map)
 import Data.Maybe (listToMaybe)
+import Data.Set (Set)
 import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..))
@@ -25,7 +27,7 @@ import Eyrie qualified (Judged (..))
 
 import Domain.Authority (Permission (DeviceOf))
 import Domain.Authority.Speaker (claimOf)
-import Domain.Book (BookId, BookState, TxHeader (..), TxLink (..), noteTransaction)
+import Domain.Book (BookId, BookState, TxHeader (..), TxLink (..), applyEvent, noteTransaction)
 import Domain.Book.Merge (mergeRule)
 import Domain.Book.Step (Judged (..))
 import Domain.Event (DomainEvent (..))
@@ -47,6 +49,10 @@ data Chronicle = Chronicle {
     -- ^ 記録した端末。復旧の鍵で書いた記録と、統合にはない
     , beyond :: [Id 'KTx]
     -- ^ 合わないので入れていない、ほかの系列の先端。なければ、採用された記録のすべてが入っている
+    , readUpTo :: Set CommitId
+    -- ^ どの先端まで読んだか
+    , readWithout :: Set ValueRef
+    -- ^ 読んだときの、抹消の宣言
     }
     deriving stock (Eq, Show)
 
@@ -66,13 +72,9 @@ chronicleOf
     -> Judged CommitId
     -> Record s Grant Spoken (Judged CommitId) Objection
     -> IO (Either Misread Chronicle)
-chronicleOf book range judged r = fmap finished <$> foldWithValues r range gather (Map.empty, [])
+chronicleOf book range judged r = fmap finished <$> toldIn book range r
     where
         included = Set.map refersTo (upTo range)
-        gather (found, told) entry values
-            | isAdopted (Eyrie.judgedAs entry) =
-                (keepValues (identity (Eyrie.judgedFootprint entry)) values found, tell book entry : told)
-            | otherwise = (found, told)
         finished (found, told) =
             let
                 wording = wordingFrom (erasures r) (notArrived r) found
@@ -83,7 +85,60 @@ chronicleOf book range judged r = fmap finished <$> foldWithValues r range gathe
                     , transcript = records
                     , writtenBy = Map.fromList [(txId (toldHeader one), peer) | one <- told, Just peer <- [toldBy one]]
                     , beyond = map txOf (Set.toList (Set.difference (adoptedHeads (calculated r)) included))
+                    , readUpTo = included
+                    , readWithout = erasures r
                     }
+
+
+{- | この端末が書いた後の帳簿を、書く前に読んだものから作る。続けて一件書いただけなら、その一件だけを読む。
+
+ほかの端末から受け取った後には使わない。記録が同じでも、届いていなかった値が届いていることがある。
+-}
+followed
+    :: BookId
+    -> Chronicle
+    -> Record s Grant Spoken (Judged CommitId) Objection
+    -> IO (Maybe (Either Misread Chronicle))
+followed book earlier r
+    | [top] <- Set.toList (position r)
+    , null (beyond earlier)
+    , [before'] <- Set.toList (readUpTo earlier)
+    , Just from <- locate r before'
+    , erasures r == readWithout earlier =
+        fmap (one top before')
+            <$> toldIn book ((wholeRange r) {upTo = Set.singleton top, notIn = Set.singleton from}) r
+            >>= pure . either (Just . Left) (fmap Right)
+    | otherwise = pure Nothing
+    where
+        one top before' (found, told) = case told of
+            [single]
+                | Follows parent <- txLink header
+                , parent == txOf before' ->
+                    Just
+                        earlier {
+                            chronicled = noteTransaction (foldl' applyEvent (chronicled earlier) events) (header, [])
+                            , transcript = transcript earlier <> [(header, events)]
+                            , writtenBy = maybe id (Map.insert (txId header)) (toldBy single) (writtenBy earlier)
+                            , readUpTo = Set.singleton (refersTo top)
+                            }
+                where
+                    header = toldHeader single
+                    events = unveil (wordingFrom Set.empty Set.empty found) (toldEvents single)
+            _ -> Nothing
+
+
+-- | 範囲の中の、採用された記録と、その値。新しいものが先。
+toldIn
+    :: BookId
+    -> Range s Grant
+    -> Record s Grant Spoken (Judged CommitId) Objection
+    -> IO (Either Misread (Map ValueRef Text, [Told]))
+toldIn book range r = foldWithValues r range gather (Map.empty, [])
+    where
+        gather (found, told) entry values
+            | isAdopted (Eyrie.judgedAs entry) =
+                (keepValues (identity (Eyrie.judgedFootprint entry)) values found, tell book entry : told)
+            | otherwise = (found, told)
 
 
 tell :: BookId -> Eyrie.Judged Grant Spoken violation -> Told

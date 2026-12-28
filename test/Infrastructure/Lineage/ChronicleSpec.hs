@@ -15,6 +15,7 @@ import Domain.Actor.Registry (ActorEvent (..), NewCredential (..))
 import Domain.Authority.Key (VerifyingKey (..))
 import Domain.Book
 import Domain.Event (DomainEvent (..))
+import Domain.Membership (MembershipEvent (..))
 import Domain.Shared.Actor (Actor (..), claimedActor, declaredUser)
 import Infrastructure.Crypto.Recovery (newRecoveryCode)
 import Infrastructure.Lineage.Chronicle
@@ -52,6 +53,36 @@ spec = describe "Infrastructure.Lineage.Chronicle" do
         [txLink h | h <- headers] `shouldBe` (Genesis : [Follows (txId h) | h <- take 1 headers])
         toList (writtenBy second) `shouldBe` [dummyPeer, dummyPeer]
         Map.keys (writtenBy second) `shouldMatchList` map txId headers
+
+    it "UC-003 書いた一件だけを足しても、初めから読み直したものと同じになる" $ making \made -> do
+        first' <- readBook (desk made) (held made) >>= expectRight "読む"
+        let
+            writing (earlier, book) events = do
+                next <- recordIn (desk made) (localStore (folder made)) book (saying events) >>= expectRight "記録"
+                shown <- readOn (desk made) earlier next >>= expectRight "続き"
+                again <- readBook (desk made) next >>= expectRight "読み直し"
+                shown `shouldBe` again
+                length (transcript shown) `shouldBe` length (transcript earlier) + 1
+                pure (shown, next)
+            bought seed (earlier, book) = do
+                done <- expectCommitted (recordTransaction (envOn seed) (chronicled earlier) purchase)
+                expectJust "イベント" (nonEmpty (toList (committedEvents done))) >>= writing (earlier, book)
+        _ <-
+            bought 2 (first', held made)
+                >>= bought 3
+                -- 端末と利用者の記録も、同じように足せる
+                >>= \so ->
+                    writing so (MembershipEvent (DataKeyRotated 2) :| [])
+                        >>= bought 4
+        pure ()
+
+    it "UC-003 二件以上進んでいれば、足さずに読み直す" $ making \made -> do
+        first' <- readBook (desk made) (held made) >>= expectRight "読む"
+        (_, further) <- purchasing made 2
+        shown <- readOn (desk made) first' further >>= expectRight "続き"
+        again <- readBook (desk made) further >>= expectRight "読み直し"
+        length (transcript shown) `shouldBe` 3
+        shown `shouldBe` again
 
     it "FR-ACT-005 本人確認の段と、記録した端末を、使った権限から示す" $ making \made -> do
         nextCode <- newRecoveryCode
