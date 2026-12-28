@@ -8,6 +8,7 @@ module Infrastructure.Lineage.Exchange
     , parcelLimit
     , receiving
     , settling
+    , settlingWithin
     , attestNow
     )
 where
@@ -47,20 +48,19 @@ greeting desk (OpenLineage r _) = runExceptT do
 
 
 {- | 相手の挨拶に、相手にないものを、伝文に分けて順に渡す。@peer@ は、接続で確かめた相手とする。失効した相手には、何も
-渡さない。
+渡さない。伝文の大きさは、いつも 'parcelLimit' にする。
 -}
 answering
     :: Desk
     -> OpenLineage
     -> PeerId
-    -> ParcelLimit
     -> ByteString
     -> (ByteString -> IO ())
     -> IO (Either Trouble ())
-answering desk (OpenLineage r _) peer limit hello send = runExceptT do
+answering desk (OpenLineage r _) peer hello send = runExceptT do
     me <- registered r (deskPeer desk)
     them <- registered r peer
-    void (withExceptT NotShared (ExceptT (respond r me them limit hello send)))
+    void (withExceptT NotShared (ExceptT (respond r me them parcelLimit hello send)))
 
 
 {- | 届いた伝文を一つ受け取る。
@@ -95,10 +95,15 @@ receiving desk at lineage@(OpenLineage r _) bytes = runExceptT do
 捨てるのはやり取りの後だけにする。途中では、まだ要るものまで捨てかねない。
 -}
 settling :: Desk -> Store -> OpenLineage -> IO (Either Trouble OpenLineage)
-settling desk at lineage@(OpenLineage r _) = runExceptT do
+settling = settlingWithin (64 * 1024 * 1024)
+
+
+-- | 失効した著者の記録を置いてよい量（バイト）を決めて始末する。
+settlingWithin :: Int -> Desk -> Store -> OpenLineage -> IO (Either Trouble OpenLineage)
+settlingWithin allowance desk at lineage@(OpenLineage r _) = runExceptT do
     deliver desk at lineage
     me <- registered r (deskPeer desk)
-    shed' <- withExceptT NotShed (ExceptT (shed r me (64 * 1024 * 1024)))
+    shed' <- withExceptT NotShed (ExceptT (shed r me allowance))
     settled <- liftIO (tidied (noticed (noticesOf lineage) (openedBook shed')))
     -- 並行した失効と鍵の更新で、証言に使う鍵が残っていないことがある。そのときは証言だけを飛ばし、
     -- やり取り自体は終える。次の記録で新しい鍵が渡れば、証言も再開する

@@ -75,7 +75,6 @@ parcelsFor from to = do
         (own from)
         (book from)
         (deskPeer (own to))
-        smallestLimit
         hello
         (\one -> modifyIORef' sent (one :))
         >>= expectRight "返事"
@@ -118,6 +117,11 @@ subaccount made seed name = do
 
 headsOf :: OpenLineage -> Set.Set CommitId
 headsOf (OpenLineage r _) = adoptedHeads (calculated r)
+
+
+-- | 上限を超えて捨てた記録の数。
+droppedIn :: OpenLineage -> Int
+droppedIn (OpenLineage r _) = sum (fst <$> letGoBy (discarded r))
 
 
 keyNames :: Device -> Set.Set KeyName
@@ -366,6 +370,22 @@ spec = describe "Infrastructure.Lineage.Exchange" do
             again <- readBook (own alone) (book alone) >>= expectRight "読み直し"
             shown `shouldBe` again
 
+    it "FR-EYR-123 失効した端末の記録は、上限を超えた分だけを始末のときに捨て、巻き戻しとは言わない" $
+        withDevices [(laptop, Owner)] \made phone' devices -> do
+            second <- lastOf "二台目" devices
+            here <- says phone' (revoking laptop)
+            there <- says second =<< subaccount made 31 "みずほ銀行"
+            -- 失効の後の挨拶は、新しい鍵で封をするので、失効した端末には読めない。その前の挨拶に答えた分が、後から届く
+            got <- parcelsFor there phone' >>= receives here
+            within <- settles got
+            droppedIn (book within) `shouldBe` 0
+            cut <- settlingWithin 0 (own got) (localStore (place got)) (book got) >>= expectRight "始末"
+            droppedIn cut `shouldBe` 1
+            headsOf cut `shouldBe` headsOf (book here)
+            again <- openLineage (organization made) (own got) (localStore (place got)) >>= expectRight "開く"
+            droppedIn again `shouldBe` 1
+            noticesOf again `shouldBe` []
+
     it "FR-MEM-003 失効した端末には、何も渡さない" $
         withDevices [(laptop, Owner)] \_ phone' devices -> do
             second <- lastOf "二台目" devices
@@ -373,6 +393,6 @@ spec = describe "Infrastructure.Lineage.Exchange" do
             here <- says phone' (revoking laptop)
             sent <- newIORef (0 :: Int)
             refused <-
-                answering (own here) (book here) laptop smallestLimit hello (\_ -> modifyIORef' sent (+ 1))
+                answering (own here) (book here) laptop hello (\_ -> modifyIORef' sent (+ 1))
             either show (const "渡した") refused `shouldBe` "NotShared NotServed"
             readIORef sent `shouldReturn` 0
