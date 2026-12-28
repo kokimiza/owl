@@ -11,6 +11,12 @@
   "cellCorporationType": {
     "text": "法人"
   },
+  "cellNonBusinessType": {
+    "text": "事業をしていない個人"
+  },
+  "cellNotJudged": {
+    "text": "事業の規則では判定しない"
+  },
   "cellTaxableStatus": {
     "text": "課税"
   },

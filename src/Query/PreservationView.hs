@@ -68,9 +68,11 @@ electronicRows :: UTCTime -> BookState -> [PreservationRow]
 electronicRows = (filter ((== ElectronicTransactionPreservation) . rowProfile) .) . preservationRows
 
 
--- | 最新の評価が適合か対象外で、今も成り立つ（未評価・要確認・不適合と、成り立たなくなった評価は対応が要る）。
+-- | 最新の評価が適合か対象外か、事業の規則では判定しないもので、今も成り立つ（未評価・要確認・不適合と、成り立たなくなった評価は対応が要る）。
 isSettled :: PreservationRow -> Bool
-isSettled row = maybe False (isSettledResult . complianceResult) (rowLatest row) && isNothing (rowLapsed row)
+isSettled row = maybe False (hasNothingLeft . complianceResult) (rowLatest row) && isNothing (rowLapsed row)
+    where
+        hasNothingLeft result = isSettledResult result || result == NotJudged
 
 
 data RetentionRow = RetentionRow {

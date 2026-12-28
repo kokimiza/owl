@@ -35,12 +35,19 @@ isSettledResult = not . isUnresolvedResult
 lapsedAssessment
     :: PreservationContext -> UTCTime -> PreservationState -> EvidenceId -> Maybe Evaluation
 lapsedAssessment context at state e
-    | not (any (isSettledResult . complianceResult) (findAssessmentsOf e state)) = Nothing
+    | not
+        (latest == Just NotJudged || any (isSettledResult . complianceResult) (findAssessmentsOf e state)) =
+        Nothing
     | not (null obligations) && not (any isActiveObligation obligations) && null running = Nothing
     | otherwise = case evaluateCompliance context at verificationFreshness e state of
-        Right current | not (isSettledResult (evaluatedResult current)) -> Just current
+        Right current | noLongerHolds (evaluatedResult current) -> Just current
         _ -> Nothing
     where
+        latest = complianceResult <$> latestAssessment e state
+        -- 事業の規則では判定しないと記録したものは、判定するようになったときに評価し直す
+        noLongerHolds result
+            | latest == Just NotJudged = result /= NotJudged
+            | otherwise = not (isSettledResult result)
         obligations = findObligationsOf e state
         running = runningObligations context (utctDay at) e state
 
@@ -56,7 +63,10 @@ lapsedAssessments context at evidence state =
     ]
 
 
--- | 電子取引データとして保存する有効な証憑のうち、「要件を満たす」と評価できていないか、その評価が成り立たなくなったもの。
+{- | 電子取引データとして保存する有効な証憑のうち、「要件を満たす」と評価できていないか、その評価が成り立たなくなったもの。
+
+事業の規則では判定しないと記録したものは、評価し直しても変わらないので含めない。
+-}
 evidenceToReassess
     :: PreservationContext -> UTCTime -> EvidenceState -> PreservationState -> [EvidenceId]
 evidenceToReassess context at evidence state =
@@ -64,7 +74,8 @@ evidenceToReassess context at evidence state =
     | e <- findAllEvidence evidence
     , evidenceStatus e == Current
     , profileOf e == ElectronicTransactionPreservation
-    , fmap complianceResult (latestAssessment (evidenceId e) state) /= Just Compliant
+    , (complianceResult <$> latestAssessment (evidenceId e) state)
+        `notElem` [Just Compliant, Just NotJudged]
         || isJust (lapsedAssessment context at state (evidenceId e))
     ]
     where

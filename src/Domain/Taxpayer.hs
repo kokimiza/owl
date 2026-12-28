@@ -109,6 +109,8 @@ data TaxpayerError
       UnknownCondition Condition
     | -- | 納税者の形態は納税者そのものの属性で、課税期間で切り替えない（6.29.1）。法人化は新しい納税者・帳簿で扱う
       TaxpayerTypeChanged TaxPeriodId
+    | -- | 事業をしていない個人の課税期間に、事業者だけの属性がある。または、その逆（FR-TXP-006）
+      InconsistentBusinessStatus TaxPeriodId
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -193,8 +195,9 @@ validateProfile :: TaxpayerContext -> Taxpayer -> PeriodProfile -> Validation [T
 validateProfile context t p =
     traverse_ overlapping others
         *> check
-            (all ((== profileTaxpayerType p) . profileTaxpayerType) others)
+            (all (sameForm p) others)
             (TaxpayerTypeChanged i)
+        *> check (hasConsistentBusinessStatus p) (InconsistentBusinessStatus i)
         *> check (isCalendarYearPeriod p) (IndividualPeriodNotCalendarYear i)
         *> check (profileFilingExtension p >= 0) (NegativeExtension i)
         *> check
@@ -205,6 +208,9 @@ validateProfile context t p =
         *> check (isJust (adoptedRuleSet context (profileRules p))) (RuleSetNotAdopted (profileRules p))
     where
         i = profilePeriod p
+        -- 個人が事業を始める・やめることは課税期間で切り替えられる。法人とは切り替えられない
+        sameForm a b = isCorporate a == isCorporate b
+        isCorporate = (== Corporation) . profileTaxpayerType
         others = [other | other <- currentProfiles t, profilePeriod other /= i]
         overlapping other
             | overlapsProfile other p = failure [OverlappingTaxPeriod (profilePeriod other)]

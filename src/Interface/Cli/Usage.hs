@@ -250,8 +250,8 @@ commandForms = \case
         [ "owl taxpayer show [--book DIR]"
         , "owl taxpayer history [--book DIR]"
         , "owl taxpayer register --legal-name NAME [--business-name NAME] [--book DIR]"
-        , "owl taxpayer profile add PERIOD --from DATE --to DATE --type individual|corporation --filing blue|white --consumption-tax taxable|exempt [--invoice NUMBER --invoice-on DATE] --fiscal-year FY --rules VERSION [--base-taxable-sales JPY] [--base-sales JPY] [--extension MONTHS] [--book DIR]"
-        , "owl taxpayer profile correct PERIOD --from DATE --to DATE --type individual|corporation --filing blue|white --consumption-tax taxable|exempt [--invoice NUMBER --invoice-on DATE] --fiscal-year FY --rules VERSION [--base-taxable-sales JPY] [--base-sales JPY] [--extension MONTHS] --reason REASON [--book DIR]"
+        , "owl taxpayer profile add PERIOD --from DATE --to DATE --type individual|corporation|non-business --filing blue|white|none --consumption-tax taxable|exempt|not-in-business [--invoice NUMBER --invoice-on DATE] --fiscal-year FY --rules VERSION [--base-taxable-sales JPY] [--base-sales JPY] [--extension MONTHS] [--book DIR]"
+        , "owl taxpayer profile correct PERIOD --from DATE --to DATE --type individual|corporation|non-business --filing blue|white|none --consumption-tax taxable|exempt|not-in-business [--invoice NUMBER --invoice-on DATE] --fiscal-year FY --rules VERSION [--base-taxable-sales JPY] [--base-sales JPY] [--extension MONTHS] --reason REASON [--book DIR]"
         , "owl taxpayer method select PERIOD general|simplified|two-tenths|three-tenths [--answer CONDITION=yes|no]... [--applied-on DATE] [--election EVD] [--book DIR]"
         ]
     Event ->

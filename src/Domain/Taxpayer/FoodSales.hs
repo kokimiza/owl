@@ -38,7 +38,7 @@ data FoodSalesMeasure = FoodSalesMeasure {
 findFoodSalesMeasure
     :: LegalRuleState -> PeriodProfile -> ConsumptionTaxMethod -> Maybe FoodSalesMeasure
 findFoodSalesMeasure rules profile method
-    | profileConsumptionTax profile == ExemptBusiness = Nothing
+    | profileConsumptionTax profile /= TaxableBusiness = Nothing
     | otherwise = do
         rule <- measureRuleId method
         listToMaybe (reverse [m | law <- checkedVersions rule rules, m <- overlap law])

@@ -141,10 +141,11 @@ taxFields =
         "Domain.Taxpayer.Method.Unresolved"
         [ "BaseTaxableSalesUnknown"
         , "ConditionUnanswered"
+        , "NotJudgedOutsideBusiness"
         , "RuleUnavailable"
         , "UnexpectedRuleValue"
         ]
-    , shown "Domain.Taxpayer.Profile.Filing" ["BlueReturn", "WhiteReturn"]
+    , shown "Domain.Taxpayer.Profile.Filing" ["BlueReturn", "NoBusinessFiling", "WhiteReturn"]
     , shown "Domain.Taxpayer.Profile.InvoiceRegistration" ["NotRegistered", "Registered"]
     , shown
         "Domain.Taxpayer.Profile.PeriodProfile"

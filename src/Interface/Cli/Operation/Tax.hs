@@ -55,9 +55,19 @@ taxpayerOperation args = do
             args
     let
         profile period = do
-            kind <- choice "--type" [("individual", IndividualBusiness), ("corporation", Corporation)]
-            filing <- choice "--filing" [("blue", BlueReturn), ("white", WhiteReturn)]
-            tax <- choice "--consumption-tax" [("taxable", TaxableBusiness), ("exempt", ExemptBusiness)]
+            kind <-
+                choice
+                    "--type"
+                    [ ("individual", IndividualBusiness)
+                    , ("corporation", Corporation)
+                    , ("non-business", NonBusinessIndividual)
+                    ]
+            filing <-
+                choice "--filing" [("blue", BlueReturn), ("white", WhiteReturn), ("none", NoBusinessFiling)]
+            tax <-
+                choice
+                    "--consumption-tax"
+                    [("taxable", TaxableBusiness), ("exempt", ExemptBusiness), ("not-in-business", NotInBusiness)]
             invoice <- case (text "--invoice" a, day "--invoice-on" a) of
                 (Nothing, Nothing) -> Just Nothing
                 (Just registration, Just on) -> Just (Just (registration, on))

@@ -95,6 +95,9 @@
   "cellProbUnclassified": {
     "text": "分類していない"
   },
+  "cellProbNotBusiness": {
+    "text": "事業をしていない個人の課税期間なので、事業の規則では判定しない。所得税の申告のための保存など、別の義務があるかもしれない"
+  },
   "cellProbNoObligation": {
     "text": "保存義務の記録がない"
   },

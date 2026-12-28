@@ -53,6 +53,7 @@ import Domain.Management
     , findDepartment
     )
 import Domain.Shared.Money (minor)
+import Domain.Taxpayer (taxPeriodText)
 import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Keys (hintParts, masterKeys)
 import Interface.Catalog.Language (Language)
@@ -346,6 +347,9 @@ presentMaster lang today tab book =
                     | version <- viewMissingRuleSets deadlines
                     ]
                         <> [DeadlineText.noTaxpayerText lang | not (viewHasTaxpayer deadlines)]
+                        <> [ DeadlineText.notInBusinessText lang (taxPeriodText period)
+                           | period <- viewUnjudgedPeriods deadlines
+                           ]
         deadlines =
             deadlineOutlook today book
         dueCells = \case

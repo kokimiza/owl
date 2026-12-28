@@ -80,7 +80,12 @@ newtype TaxpayerName = TaxpayerName {unTaxpayer :: TaxpayerType}
 instance FromValue TaxpayerName where
     fromValue =
         fmap TaxpayerName
-            . enum "taxpayer" [("individual", IndividualBusiness), ("corporation", Corporation)]
+            . enum
+                "taxpayer"
+                [ ("individual", IndividualBusiness)
+                , ("corporation", Corporation)
+                , ("non-business", NonBusinessIndividual)
+                ]
 
 
 newtype EffectiveTable = EffectiveTable {unEffective :: EffectivePeriod}

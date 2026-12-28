@@ -86,6 +86,9 @@
   "complianceReview": {
     "text": "needs review"
   },
+  "complianceNotJudged": {
+    "text": "not judged by business rules"
+  },
   "complianceNotEvaluated": {
     "text": "not evaluated"
   },

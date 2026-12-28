@@ -96,16 +96,21 @@ profileTable lang rows =
           , taxpayerText lang case Tax.profileTaxpayerType p of
                 Rule.IndividualBusiness -> IndividualType
                 Rule.Corporation -> CorporationType
+                Rule.NonBusinessIndividual -> NonBusinessType
           , taxpayerText lang case Tax.profileFiling p of
                 Tax.BlueReturn -> BlueFiling
                 Tax.WhiteReturn -> WhiteFiling
+                Tax.NoBusinessFiling -> NotJudgedByBusinessRules
           , taxpayerText lang case Tax.profileConsumptionTax p of
                 TaxableBusiness -> TaxableStatus
                 ExemptBusiness -> ExemptStatus
+                NotInBusiness -> NotJudgedByBusinessRules
           , case Tax.profileInvoice p of
                 Tax.Registered number on -> joinedText [registrationNumberText number, T.show on]
                 Tax.NotRegistered -> taxpayerText lang NotRegisteredInvoice
-          , methodText lang method
+          , if Tax.profileTaxpayerType p == Rule.NonBusinessIndividual
+                then taxpayerText lang NotJudgedByBusinessRules
+                else methodText lang method
           , orNone lang yen (Tax.profileBaseTaxableSales p)
           , orNone lang yen (Tax.profileBaseSales p)
           , ruleSetVersionText (Tax.profileRules p)

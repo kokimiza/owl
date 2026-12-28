@@ -46,6 +46,7 @@ preservationContext state =
         , Preservation.ruleSetOf = (`LegalRule.findRuleSet` bookLegalRules state)
         , Preservation.businessYearOf = \profile -> case Taxpayer.profileTaxpayerType profile of
             LegalRule.IndividualBusiness -> Just (Taxpayer.profileRange profile)
+            LegalRule.NonBusinessIndividual -> Just (Taxpayer.profileRange profile)
             LegalRule.Corporation -> do
                 year <-
                     find

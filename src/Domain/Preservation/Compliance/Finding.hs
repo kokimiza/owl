@@ -76,6 +76,8 @@ data Problem
     | -- | 確認済みの値がなく、その条件の検索で見つけられない項目
       SearchItemsUnconfirmed [SearchItem]
     | NotEvaluatedByOwl
+    | -- | 事業をしていない個人の課税期間は、事業の規則では判定しない。ほかの義務があるかもしれない（FR-TXP-006）
+      OutsideBusinessRules
     | -- | 重要書類か一般書類かを決められない
       DocumentClassUnknown
     | -- | スキャンの読み取りの事実が記録されていない
@@ -105,6 +107,8 @@ data ComplianceResult
     | NotApplicable
     | NeedsReview
     | NotEvaluated
+    | -- | 事業の規則では判定しない。義務の対象外とは違う（FR-TXP-006）
+      NotJudged
     deriving stock (Bounded, Data, Enum, Eq, Generic, Show)
 
 
@@ -117,6 +121,7 @@ isUnresolvedResult = \case
     NonCompliant -> True
     NeedsReview -> True
     NotEvaluated -> True
+    NotJudged -> True
 
 
 -- | 所見から結果を決める（6.20.4 の表）。

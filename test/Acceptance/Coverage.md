@@ -126,6 +126,6 @@
 | AC-120 | — | なし |
 | AC-121 | — | なし |
 | AC-122 | — | なし |
-| AC-123 | — | なし |
+| AC-123 | `test/Domain/Preservation/ReassessmentSpec.hs`<br>`test/Domain/Taxpayer/NonBusinessSpec.hs` | あり |
 | AC-124 | — | なし |
 | AC-125 | — | なし |

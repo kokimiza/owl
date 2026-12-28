@@ -47,11 +47,12 @@ import Support.AppFixtures
 import Support.Fixtures (checkedNow, mkId, reason)
 import Support.Rules (bundledRules)
 import Support.Stepping (closeMonth, decided, put)
-import Support.TaxpayerFixtures (individualProfile)
+import Support.TaxpayerFixtures (individualProfile, privateProfile)
 
 import Domain.Closing qualified as Closing
 import Domain.Closing.Entity qualified as Entity
 import Domain.Evidence qualified as Evidence
+import Domain.Preservation qualified as Preservation
 import Domain.Storage qualified as Storage
 import Domain.Taxpayer qualified as Taxpayer
 
@@ -281,6 +282,20 @@ spec = describe "assessments that no longer hold" do
         a <- compliant
         changed <- ran 11 (assessedBook a) (declared (assessedRules a) (assessedProfile a) False :| [])
         listed changed `shouldBe` warned a
+    it "FR-TXP-006 AC-123 judges nothing more once the period turns out not to be one of a business" do
+        a <- compliant
+        private <- privateProfile 2027
+        corrected <-
+            ran 11 (assessedBook a) $
+                WriteTaxpayer (Taxpayer.CorrectPeriodProfile private (reason "事業をしていなかった")) :| []
+        listed corrected `shouldBe` warned a
+        judged <- reassessed 12 corrected
+        map complianceResult (findAssessmentsOf (assessedEvidence a) (bookPreservation judged))
+            `shouldBe` [Preservation.NotJudged, Compliant]
+        -- 判定しないと記録したものは、評価し直しても変わらないので、対応の残りに数えない
+        judged `shouldSatisfy` nothingToAssess
+        listed judged `shouldBe` [(Passed, [])]
+        statusPreservationOpen (statusView Nothing (fromGregorian 2027 3 1) checkedNow judged) `shouldBe` 0
     it "FR-STG-003 holds for as long as a verification counts as recent, and not a second longer" do
         a <- compliant
         let

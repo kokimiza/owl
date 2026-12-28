@@ -28,6 +28,8 @@ data TaxpayerText
     | WhiteFiling
     | IndividualType
     | CorporationType
+    | NonBusinessType
+    | NotJudgedByBusinessRules
     | TaxableStatus
     | ExemptStatus
     | NotRegisteredInvoice
@@ -45,6 +47,8 @@ taxpayerText lang = \case
     WhiteFiling -> cellWhiteFiling locale
     IndividualType -> cellIndividualType locale
     CorporationType -> cellCorporationType locale
+    NonBusinessType -> cellNonBusinessType locale
+    NotJudgedByBusinessRules -> cellNotJudged locale
     TaxableStatus -> cellTaxableStatus locale
     ExemptStatus -> cellExemptStatus locale
     NotRegisteredInvoice -> cellNotRegisteredInvoice locale

@@ -86,6 +86,9 @@
   "complianceReview": {
     "text": "要確認"
   },
+  "complianceNotJudged": {
+    "text": "事業の規則では判定しない"
+  },
   "complianceNotEvaluated": {
     "text": "未評価"
   },

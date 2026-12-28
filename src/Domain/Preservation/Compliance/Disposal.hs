@@ -34,3 +34,4 @@ assessPaperDisposal = \case
     NotApplicable -> PaperDisposalNotAssessed
     NeedsReview -> PaperDisposalNeedsReview
     NotEvaluated -> PaperDisposalNeedsReview
+    NotJudged -> PaperDisposalNeedsReview

@@ -206,3 +206,4 @@ complianceResultCode = \case
     NotApplicable -> "not-applicable"
     NeedsReview -> "needs-review"
     NotEvaluated -> "not-evaluated"
+    NotJudged -> "not-judged"

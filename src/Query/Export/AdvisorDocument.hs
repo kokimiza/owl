@@ -116,4 +116,5 @@ defaultAdvisorDocument scope state =
         documentOf profile = case (profileTaxpayerType profile, profileFiling profile) of
             (Corporation, _) -> AdvisorCorporateStatements
             (IndividualBusiness, BlueReturn) -> AdvisorBlueReturn
-            (IndividualBusiness, WhiteReturn) -> AdvisorIncomeExpense
+            -- 白色申告。事業をしていない個人も、収入と費用を並べる最も簡単な形で出す
+            _ -> AdvisorIncomeExpense

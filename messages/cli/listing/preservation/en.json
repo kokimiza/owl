@@ -101,6 +101,9 @@
   "cellProbUnclassified": {
     "text": "not classified"
   },
+  "cellProbNotBusiness": {
+    "text": "the taxpayer is not in business in this period, so business rules do not judge it; other duties, such as keeping records for an income tax return, may apply"
+  },
   "cellProbNoObligation": {
     "text": "no obligation recorded"
   },

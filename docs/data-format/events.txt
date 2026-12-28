@@ -184,6 +184,7 @@ ComplianceResult.NeedsReview
 ComplianceResult.NonCompliant
 ComplianceResult.NotApplicable
 ComplianceResult.NotEvaluated
+ComplianceResult.NotJudged
 ComplianceResult.PartiallyCompliant
 Condition.Condition Text
 ConsumptionTaxMethod.GeneralTaxation
@@ -191,6 +192,7 @@ ConsumptionTaxMethod.SimplifiedTaxation
 ConsumptionTaxMethod.SpecialThreeTenths
 ConsumptionTaxMethod.SpecialTwoTenths
 ConsumptionTaxStatus.ExemptBusiness
+ConsumptionTaxStatus.NotInBusiness
 ConsumptionTaxStatus.TaxableBusiness
 ContractEvent.AmountApportioned Id 'KContract, Int, ApportionmentTerms
 ContractEvent.ApportionmentCancelled Id 'KContract, Int, Reason
@@ -465,6 +467,7 @@ FeatureCheck.ConfirmedAt UTCTime
 FeatureCheck.Unconfirmed
 Figure.Figure {figureKey : Text, figureLabel : Text, figureAmount : Money, figureDebit : Money, figureCredit : Money, figureChildren : [Figure], figureAccount : Maybe (Id 'KAccount), figureEffects : [((Id 'KDecision),Money)]}
 Filing.BlueReturn
+Filing.NoBusinessFiling
 Filing.WhiteReturn
 FilingDifference.FilingDifference {differenceLabel : Text, differenceBookAmount : Money, differenceFiledAmount : Money, differenceNote : Maybe Text}
 FilingKind.AmendedReturn
@@ -743,6 +746,7 @@ Problem.NotEvaluatedByOwl
 Problem.ObligationStillRunning
 Problem.OriginalNotVerified
 Problem.OriginalState Availability
+Problem.OutsideBusinessRules
 Problem.ResolutionTooLow Int, Int
 Problem.RetentionProblem [RetentionGap]
 Problem.RuleProblem RuleGap
@@ -852,6 +856,7 @@ RetentionGap.BaseDayOutsidePeriod
 RetentionGap.BaseDayUnknown
 RetentionGap.DeductionUnknown
 RetentionGap.LossYearUnknown
+RetentionGap.NoBusinessRetention
 RetentionGap.RetentionRuleUnavailable RuleGap
 RetentionGap.UnexpectedRetentionValue RuleId
 RetentionInput.RetentionInput {retentionTaxpayer : TaxpayerType, retentionFiling : Filing, retentionCategory : DocumentCategory, retentionBaseDay : Maybe Day, retentionBusinessYear : DateRange, retentionConsumptionTaxPeriod : Maybe DateRange, retentionDeductionClaimed : Maybe Bool, retentionLossYear : Maybe Bool, retentionFilingExtension : Int}
@@ -990,6 +995,7 @@ TaxpayerEvent.TaxpayerRegistered Id 'KTaxpayer, TaxpayerInput
 TaxpayerInput.TaxpayerInput {legalName : Text, businessName : Maybe Text, jurisdiction : Jurisdiction}
 TaxpayerType.Corporation
 TaxpayerType.IndividualBusiness
+TaxpayerType.NonBusinessIndividual
 TemplateLine.TemplateLine {tlAccount : Id 'KAccount, tlSubaccount : Maybe (Id 'KSubaccount), tlCounterparty : Maybe (Id 'KCounterparty), tlSide : Side, tlAmount : Maybe Positive}
 TermsChange.ChangeDueDates DueDateRule
 TermsChange.ChangeInterest DayCount, RoundingMethod
@@ -1017,6 +1023,7 @@ Unmet.NotForTaxpayerType RuleId
 Unmet.OutsideApplicablePeriod RuleId
 Unresolved.BaseTaxableSalesUnknown
 Unresolved.ConditionUnanswered Condition
+Unresolved.NotJudgedOutsideBusiness
 Unresolved.RuleUnavailable RuleGap
 Unresolved.UnexpectedRuleValue RuleId
 Verification.Verification {verificationId : Id 'KVerification, verifiedLocation : Id 'KLocation, verificationKind : VerificationKind, verifiedAt : UTCTime, verifiedBy : Actor, verificationMethod : Text, expectedHash : Maybe (Digest 'EvidencePurpose), observedHash : Maybe (Digest 'EvidencePurpose), verificationResult : VerificationResult}

@@ -74,6 +74,12 @@
   "noTaxpayer": {
     "text": "No taxpayer is registered, so tax deadlines cannot be derived. Contract deadlines are shown."
   },
+  "notInBusiness": {
+    "$params": {
+      "period": "Text"
+    },
+    "text": "The taxpayer is not in business in {period}, so business rules do not judge it and no tax deadline is shown. This does not mean that there is no deadline to file."
+  },
   "note": {
     "$params": {
       "note": "Text"

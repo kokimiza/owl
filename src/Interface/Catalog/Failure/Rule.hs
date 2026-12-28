@@ -252,6 +252,8 @@ ruleCodes =
         , ("AlreadyIssued", ("E-RPT-003", "RV4"))
         , ("OverlappingTaxPeriod", ("E-TXP-001", "TP1"))
         , ("ProfileMissing", ("E-TXP-002", "TP3"))
+        , ("InconsistentBusinessStatus", ("E-TXP-003", "FR-TXP-006"))
+        , ("TaxpayerTypeChanged", ("E-TXP-004", "6.29.1"))
         , ("TaxPeriodNotFound", ("E-TXP-002", "TP3"))
         , ("InvalidTaxAmount", ("E-TAX-001", "FR-TAX-002"))
         , ("TaxRateOnUntaxed", ("E-TAX-005", "FR-TAX-002"))

@@ -61,6 +61,7 @@ data PreservationText
     | ReqProfile
     | ProbUnclassified
     | ProbNoObligation
+    | ProbNotBusiness
     | ProbObligationRuns
     | ProbRetention
     | ProbRule
@@ -125,6 +126,7 @@ preservationText lang = \case
     ReqProfile -> cellReqProfile locale
     ProbUnclassified -> cellProbUnclassified locale
     ProbNoObligation -> cellProbNoObligation locale
+    ProbNotBusiness -> cellProbNotBusiness locale
     ProbObligationRuns -> cellProbObligationRuns locale
     ProbRetention -> cellProbRetention locale
     ProbRule -> cellProbRule locale

@@ -33,6 +33,7 @@ import Domain.LegalRule
     , RuleValue (..)
     , Source (..)
     , TaxpayerType
+    , appliesToTaxpayer
     , ruleIdText
     )
 import Domain.Shared.DateRange (rangeEnd, rangeStart)
@@ -97,7 +98,7 @@ dueOn rule profile = case ruleOffset rule of
 
 ruleAppliesTo :: DeadlineRule -> PeriodProfile -> Bool
 ruleAppliesTo rule profile =
-    (null (ruleTaxpayers rule) || profileTaxpayerType profile `elem` ruleTaxpayers rule)
+    appliesToTaxpayer (ruleTaxpayers rule) (Just (profileTaxpayerType profile))
         && maybe True (== profileConsumptionTax profile) (ruleConsumptionTax rule)
 
 

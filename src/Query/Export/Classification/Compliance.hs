@@ -41,7 +41,9 @@ complianceFields =
         , "forTaxpayers"
         ]
     , shown "Domain.LegalRule.Rule.Condition" ["Condition"]
-    , shown "Domain.LegalRule.Applicability.ConsumptionTaxStatus" ["ExemptBusiness", "TaxableBusiness"]
+    , shown
+        "Domain.LegalRule.Applicability.ConsumptionTaxStatus"
+        ["ExemptBusiness", "NotInBusiness", "TaxableBusiness"]
     , shown
         "Domain.LegalRule.Rule.DeadlineValue"
         [ "deadlineValueCategory"
@@ -96,7 +98,9 @@ complianceFields =
         , "verifiedOn"
         ]
     , shown "Domain.LegalRule.Rule.StartRule" ["DayAfterInNextYear", "MonthsAfterPeriodEnd"]
-    , shown "Domain.LegalRule.Applicability.TaxpayerType" ["Corporation", "IndividualBusiness"]
+    , shown
+        "Domain.LegalRule.Applicability.TaxpayerType"
+        ["Corporation", "IndividualBusiness", "NonBusinessIndividual"]
     , shown
         "Domain.Preservation.Classification.Classification"
         [ "classificationBasis"
@@ -135,6 +139,7 @@ complianceFields =
         , "NonCompliant"
         , "NotApplicable"
         , "NotEvaluated"
+        , "NotJudged"
         , "PartiallyCompliant"
         ]
     , shown "Domain.Preservation.Compliance.Finding.Finding" ["Satisfied", "Undetermined", "Unsatisfied"]
@@ -162,6 +167,7 @@ complianceFields =
         , "NotEvaluatedByOwl"
         , "OriginalNotVerified"
         , "OriginalState"
+        , "OutsideBusinessRules"
         , "ResolutionTooLow"
         , "RetentionProblem"
         , "RuleProblem"
@@ -291,6 +297,7 @@ complianceFields =
         , "BaseDayUnknown"
         , "DeductionUnknown"
         , "LossYearUnknown"
+        , "NoBusinessRetention"
         , "RetentionRuleUnavailable"
         , "UnexpectedRetentionValue"
         ]

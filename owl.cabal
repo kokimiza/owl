@@ -1621,6 +1621,7 @@ test-suite owl-test
         Support.TaxpayerFixtures
         Infrastructure.RuleDataSpec
         Domain.Taxpayer.FoodSalesSpec
+        Domain.Taxpayer.NonBusinessSpec
         Domain.TaxpayerSpec
         Domain.Preservation.ReassessmentSpec
         Domain.Preservation.RetentionSpec

@@ -128,6 +128,7 @@ complianceText lang = \case
     NotApplicable -> complianceNA loc
     NeedsReview -> complianceReview loc
     NotEvaluated -> complianceNotEvaluated loc
+    NotJudged -> complianceNotJudged loc
     where
         loc = localeOf lang
 

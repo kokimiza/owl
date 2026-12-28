@@ -5,6 +5,7 @@ module Support.TaxpayerFixtures
     , registration
     , individualProfile
     , corporateProfile
+    , privateProfile
     , bundledVersion
     , periodId
     )
@@ -15,7 +16,11 @@ import Data.Time.Calendar (Day, fromGregorian)
 
 import Data.Text qualified as T
 
-import Domain.LegalRule (RuleSetVersion, TaxpayerType (..), mkRuleSetVersion)
+import Domain.LegalRule
+    ( RuleSetVersion
+    , TaxpayerType (..)
+    , mkRuleSetVersion
+    )
 import Domain.Master.Counterparty (mkInvoiceRegistrationNumber)
 import Domain.Period.FiscalYear (FiscalYearId (..))
 import Domain.Shared.DateRange (DateRange, mkDateRange)
@@ -68,6 +73,21 @@ individualProfile y = do
             , profileBaseTaxableSales = Just (Money JPY 8000000)
             , profileBaseSales = Just (Money JPY 8000000)
             , profileFilingExtension = 0
+            }
+
+
+-- | 事業をしていない個人の暦年の課税期間。
+privateProfile :: MonadFail m => Integer -> m PeriodProfile
+privateProfile y = do
+    p <- individualProfile y
+    pure
+        p {
+            profileTaxpayerType = NonBusinessIndividual
+            , profileFiling = NoBusinessFiling
+            , profileConsumptionTax = NotInBusiness
+            , profileInvoice = NotRegistered
+            , profileBaseTaxableSales = Nothing
+            , profileBaseSales = Nothing
             }
 
 

@@ -82,6 +82,8 @@ data Unresolved
     | BaseTaxableSalesUnknown
     | ConditionUnanswered Condition
     | UnexpectedRuleValue RuleId
+    | -- | 事業をしていない個人なので、事業の規則では判定しない（FR-TXP-006）
+      NotJudgedOutsideBusiness
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -154,6 +156,7 @@ data Outcome
 assessMethod
     :: RuleSet -> PeriodProfile -> MethodAnswers -> ConsumptionTaxMethod -> MethodEligibility
 assessMethod set p answers method
+    | not (isBusinessPeriod p) = MethodNeedsReview [] [NotJudgedOutsideBusiness]
     | profileConsumptionTax p == ExemptBusiness = NotEligible [] [ExemptForPeriod]
     | otherwise = combine $ case method of
         GeneralTaxation -> []

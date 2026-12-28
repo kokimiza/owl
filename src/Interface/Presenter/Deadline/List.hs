@@ -29,6 +29,7 @@ import Domain.Deadline
     )
 import Domain.LegalRule (ReviewStatus (..), ruleSetVersionText)
 import Domain.Shared.Money (minor)
+import Domain.Taxpayer (taxPeriodText)
 import Interface.Catalog.Deadline.List
 import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Language (Language)
@@ -44,6 +45,7 @@ presentDeadlines lang today from end state view =
         warnings =
             [missingRulesText lang (ruleSetVersionText version) | version <- viewMissingRuleSets view]
                 <> [noTaxpayerText lang | not (viewHasTaxpayer view)]
+                <> [notInBusinessText lang (taxPeriodText period) | period <- viewUnjudgedPeriods view]
         listing = case viewDueItems view of
             [] -> [emptyText lang]
             deadlines ->

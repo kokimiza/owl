@@ -48,7 +48,7 @@ import Domain.LegalRule
     )
 import Domain.Shared.DateRange (rangeEnd, rangeStart)
 import Domain.Shared.Money (Money)
-import Domain.Taxpayer (Filing (..), PeriodProfile (..))
+import Domain.Taxpayer (Filing (..), PeriodProfile (..), isBusinessPeriod)
 
 
 data MeasureResult
@@ -180,6 +180,8 @@ assessUnderstatementReduction set profile answers =
 assessBlueReturnDeduction
     :: RuleSet -> PeriodProfile -> Map Condition Bool -> MeasureAssessment
 assessBlueReturnDeduction set profile answers
+    | not (isBusinessPeriod profile) =
+        assessment MeasureNeedsReview [] ["事業をしていない個人の課税期間なので、事業の規則では判定しない"]
     | profileTaxpayerType profile /= IndividualBusiness =
         assessment MeasureNotApplicable [] ["青色申告特別控除は個人事業者の所得税の制度"]
     | profileFiling profile /= BlueReturn =

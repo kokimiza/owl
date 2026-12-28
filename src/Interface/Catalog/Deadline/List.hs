@@ -19,6 +19,7 @@ module Interface.Catalog.Deadline.List
     , lineText
     , missingRulesText
     , noTaxpayerText
+    , notInBusinessText
     , noteText
     , originalText
     , reviewCheckedText
@@ -106,6 +107,10 @@ missingRulesText lang p0 = missingRules (localeOf lang) p0
 
 noTaxpayerText :: Language -> Text
 noTaxpayerText lang = noTaxpayer (localeOf lang)
+
+
+notInBusinessText :: Language -> Text -> Text
+notInBusinessText lang period = notInBusiness (localeOf lang) period
 
 
 noteText :: Language -> Text -> Text

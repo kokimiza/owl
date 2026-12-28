@@ -32,7 +32,12 @@ import Domain.Shared.Money (Money (..), RoundingResult, calculateRounding, funct
 import Domain.Tax.Assessment
 import Domain.Tax.Context
 import Domain.Tax.Registration (RegistrationStanding (..))
-import Domain.Taxpayer (ConsumptionTaxMethod (..), ConsumptionTaxStatus (..), PeriodProfile (..))
+import Domain.Taxpayer
+    ( ConsumptionTaxMethod (..)
+    , ConsumptionTaxStatus (..)
+    , PeriodProfile (..)
+    , isBusinessPeriod
+    )
 
 
 -- | 適格請求書等保存方式の控除の規則（消費税法第30条第7項）。
@@ -60,6 +65,7 @@ evaluateCredit
     -> RegistrationStanding
     -> (DeductionEligibility, [LegalRuleRef], TaxBasis, Maybe RoundingResult)
 evaluateCredit context set profile input day standing
+    | not (isBusinessPeriod profile) = review ["事業をしていない個人の課税期間なので、事業の規則では判定しない"]
     | profileConsumptionTax profile == ExemptBusiness = notApplicable
     | otherwise = case methodOf context (taxPeriod input) of
         Nothing -> review ["課税期間の計算方式が記録されていない"]

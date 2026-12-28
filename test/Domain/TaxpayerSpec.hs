@@ -71,7 +71,7 @@ corporateStartingOn d =
 
 spec :: Spec
 spec = do
-    describe "6.18.5 FR-TXP-004 2割特例の適用期間の境界（規則のデータから読む）" $ do
+    describe "6.18.6 FR-TXP-004 2割特例の適用期間の境界（規則のデータから読む）" $ do
         it "is eligible for a corporate period ending on the last day of the 2割特例" $ do
             set <- bundledRules
             lastD <- lastDay =<< bundledRule "consumption-tax.special-two-tenths" 1
@@ -92,7 +92,7 @@ spec = do
             assessMethod set onFirst (allYes set) SpecialTwoTenths `shouldSatisfy` isEligible
             assessMethod set previous (allYes set) SpecialTwoTenths `shouldSatisfy` isNotEligible
 
-    describe "6.18.5 FR-TXP-004 3割特例（個人事業者だけ）" $ do
+    describe "6.18.6 FR-TXP-004 3割特例（個人事業者だけ）" $ do
         it "is eligible for the individual year starting on its first day, and not for the year before" $ do
             set <- bundledRules
             three <- bundledRule "consumption-tax.special-three-tenths" 1

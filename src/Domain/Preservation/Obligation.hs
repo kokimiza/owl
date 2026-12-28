@@ -135,6 +135,7 @@ retentionInputFor profile year input =
         , retentionConsumptionTaxPeriod = case profileConsumptionTax profile of
             TaxableBusiness -> Just (profileRange profile)
             ExemptBusiness -> Nothing
+            NotInBusiness -> Nothing
         , retentionDeductionClaimed = obligationDeductionClaimed input
         , retentionLossYear = obligationLossYear input
         , retentionFilingExtension = profileFilingExtension profile

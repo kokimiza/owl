@@ -8,6 +8,7 @@ module Domain.LegalRule
     , unknownConditions
     , TaxpayerType (..)
     , ConsumptionTaxStatus (..)
+    , appliesToTaxpayer
     , Applicability (..)
     , anyone
     , Subject (..)

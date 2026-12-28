@@ -114,6 +114,8 @@ data RetentionGap
     | DeductionUnknown
     | LossYearUnknown
     | UnexpectedRetentionValue RuleId
+    | -- | 事業をしていない個人なので、事業の規則では計算しない（FR-TXP-006）
+      NoBusinessRetention
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -149,9 +151,9 @@ retentionRuleFor taxpayer filing category = constantRuleId $ case (taxpayer, fil
     (IndividualBusiness, BlueReturn, FinancialStatements) -> "retention.individual.blue.financial-statements"
     (IndividualBusiness, BlueReturn, CashTransactionDocuments) -> "retention.individual.blue.cash-documents"
     (IndividualBusiness, BlueReturn, OtherDocuments) -> "retention.individual.blue.other-documents"
-    (IndividualBusiness, WhiteReturn, StatutoryBooks) -> "retention.individual.white.statutory-books"
-    (IndividualBusiness, WhiteReturn, OtherBooks) -> "retention.individual.white.other-books"
-    (IndividualBusiness, WhiteReturn, _) -> "retention.individual.white.documents"
+    (_, _, StatutoryBooks) -> "retention.individual.white.statutory-books"
+    (_, _, OtherBooks) -> "retention.individual.white.other-books"
+    (_, _, _) -> "retention.individual.white.documents"
 
 
 -- | 欠損金額が生じた事業年度の帳簿書類（法人）。
@@ -166,6 +168,7 @@ consumptionTaxRule = constantRuleId "retention.consumption-tax.input-credit"
 
 calculateRetention :: RuleSet -> RetentionInput -> RetentionResult
 calculateRetention set input = case retentionBaseDay input of
+    _ | retentionTaxpayer input == NonBusinessIndividual -> RetentionResult [] [NoBusinessRetention]
     Nothing -> RetentionResult [] [BaseDayUnknown]
     Just base
         | not (containsDay (retentionBusinessYear input) base) -> RetentionResult [] [BaseDayOutsidePeriod]

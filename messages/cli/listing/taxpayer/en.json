@@ -11,6 +11,12 @@
   "cellCorporationType": {
     "text": "Corporation"
   },
+  "cellNonBusinessType": {
+    "text": "individual, not in business"
+  },
+  "cellNotJudged": {
+    "text": "not judged by business rules"
+  },
   "cellTaxableStatus": {
     "text": "Taxable"
   },

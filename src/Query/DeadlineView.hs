@@ -42,7 +42,14 @@ import Domain.Deadline
     , findCompletion
     )
 import Domain.LegalRule (RuleSetVersion)
-import Domain.Taxpayer (findTaxpayer)
+import Domain.Shared.DateRange (rangeEnd, rangeStart)
+import Domain.Taxpayer
+    ( PeriodProfile (..)
+    , TaxPeriodId
+    , currentProfiles
+    , findTaxpayer
+    , isBusinessPeriod
+    )
 import Query.ScheduleView (PaymentStatus (Paid), ScheduleView (..), paymentStatus, scheduleViews)
 
 
@@ -72,6 +79,8 @@ data DeadlineView = DeadlineView {
     , viewMissingRuleSets :: [RuleSetVersion]
     -- ^ 属性が指すが帳簿に採用されていない規則の組の版。
     , viewHasTaxpayer :: Bool
+    , viewUnjudgedPeriods :: [TaxPeriodId]
+    -- ^ 事業をしていないので、税務の期限を示さない課税期間（FR-TXP-006）。期限がないという意味ではない
     }
     deriving stock (Eq, Show)
 
@@ -86,6 +95,14 @@ deadlineView today from end state =
         viewDueItems = sortOn dueItemOn (map DueDeadline (taxDeadlines <> contractDeadlines) <> payments)
         , viewMissingRuleSets = missing
         , viewHasTaxpayer = isJust taxpayer
+        , viewUnjudgedPeriods =
+            [ profilePeriod p
+            | p <- foldMap currentProfiles taxpayer
+            , not (isBusinessPeriod p)
+            , -- 申告や納付の期限は、課税期間が終わった後の 1 年の間に来る
+            rangeStart (profileRange p) <= end
+            , addGregorianYearsClip 1 (rangeEnd (profileRange p)) >= from
+            ]
         }
     where
         -- 記録した Tx はここでは示さないので、履歴を渡さない

@@ -10,6 +10,8 @@ module Domain.Taxpayer.Profile
     , ProfileRecord (..)
     , overlapsProfile
     , isCalendarYearPeriod
+    , isBusinessPeriod
+    , hasConsistentBusinessStatus
     , hasValidBaseAmounts
     )
 where
@@ -27,7 +29,11 @@ import Domain.Shared.Reason (Reason)
 import Domain.Shared.TaxPeriod
 
 
-data Filing = BlueReturn | WhiteReturn
+data Filing
+    = BlueReturn
+    | WhiteReturn
+    | -- | 事業をしていないので、青色申告・白色申告のどちらでもない（FR-TXP-006）
+      NoBusinessFiling
     deriving stock (Bounded, Data, Enum, Eq, Generic, Show)
 
 
@@ -72,16 +78,30 @@ overlapsProfile a b =
         && rangeStart (profileRange b) <= rangeEnd (profileRange a)
 
 
--- | 個人事業者の課税期間は暦年。法人は事業年度なので常に真。
+-- | 事業者としての課税期間か。事業をしていない個人の課税期間は、事業の規則では判定しない（FR-TXP-006）。
+isBusinessPeriod :: PeriodProfile -> Bool
+isBusinessPeriod p = profileTaxpayerType p /= NonBusinessIndividual
+
+
+-- | 納税者の種類と、事業者だけが持つ属性（申告の種類・消費税の課税状態・インボイスの登録）が食い違わないか。
+hasConsistentBusinessStatus :: PeriodProfile -> Bool
+hasConsistentBusinessStatus p
+    | isBusinessPeriod p =
+        profileFiling p /= NoBusinessFiling && profileConsumptionTax p /= NotInBusiness
+    | otherwise =
+        profileFiling p == NoBusinessFiling
+            && profileConsumptionTax p == NotInBusiness
+            && profileInvoice p == NotRegistered
+
+
+-- | 個人の課税期間は暦年。法人は事業年度なので常に真。
 isCalendarYearPeriod :: PeriodProfile -> Bool
-isCalendarYearPeriod p = case profileTaxpayerType p of
-    IndividualBusiness ->
-        let
-            (y, _, _) = toGregorian (rangeStart (profileRange p))
-        in
+isCalendarYearPeriod p = profileTaxpayerType p == Corporation || isCalendarYear
+    where
+        (y, _, _) = toGregorian (rangeStart (profileRange p))
+        isCalendarYear =
             rangeStart (profileRange p) == fromGregorian y 1 1
                 && rangeEnd (profileRange p) == fromGregorian y 12 31
-    Corporation -> True
 
 
 -- | 基準期間の値は円で、負でない。

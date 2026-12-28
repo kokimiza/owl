@@ -30,15 +30,20 @@ import Domain.Preservation.Compliance.Electronic
 import Domain.Preservation.Compliance.Finding
 import Domain.Preservation.Compliance.Scanner
 import Domain.Preservation.Compliance.Shared
+import Domain.Taxpayer (isBusinessPeriod)
 
 
 {- | 評価。結果・使った規則・要件ごとの所見を返す。
 
+事業をしていない個人の課税期間は、保存区分によらず、事業の規則では判定しない（FR-TXP-006）。
 規則の組がなければ規則に依存する要件はすべて要確認。電子取引以外の法定の保存区分は、OWL が要件を評価しないので要確認。
 -}
 assessCompliance
     :: Maybe RuleSet -> ComplianceInput -> (ComplianceResult, [LegalRuleRef], [Finding])
-assessCompliance set input = (resultOf (ciClassification input) findings, refs, findings)
+assessCompliance set input
+    | any (not . isBusinessPeriod) (ciTaxProfile input) =
+        (NotJudged, [], [Undetermined ClassifiedRequirement OutsideBusinessRules])
+    | otherwise = (resultOf (ciClassification input) findings, refs, findings)
     where
         (refs, findings) = case ciClassification input of
             Nothing -> ([], [Undetermined ClassifiedRequirement Unclassified])
