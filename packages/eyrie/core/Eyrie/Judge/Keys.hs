@@ -1,8 +1,9 @@
 -- | 書くのに使ってよい鍵（設計書 3.5、FR-EYR-131）。
-module Eyrie.Judge.Keys (safeKeysAt) where
+module Eyrie.Judge.Keys (safeKeysAt, newestOf) where
 
 import Data.Foldable (toList)
 import Data.IntSet (IntSet)
+import Data.Map.Strict (Map)
 import Data.Set (Set)
 
 import Data.IntMap.Strict qualified as IntMap
@@ -17,12 +18,13 @@ import Eyrie.Judge.Authority
 import Eyrie.Judge.Boundary
 
 
--- | 鍵を持つ者。渡した者と、渡された者。三つ目は、どちらかのうち、採用された記録に書いてあるもの。
-data Holders = Holders (Set Principal) (Set Principal) (Set Principal)
+-- | 鍵を持つ者。渡した者と、渡された者。三つ目は、どちらかのうち、採用された記録に書いてあるもの。四つ目は、渡した記録の番号。
+data Holders = Holders (Set Principal) (Set Principal) (Set Principal) IntSet
 
 
 instance Semigroup Holders where
-    Holders g r s <> Holders g' r' s' = Holders (Set.union g g') (Set.union r r') (Set.union s s')
+    Holders g r s n <> Holders g' r' s' n' =
+        Holders (Set.union g g') (Set.union r r') (Set.union s s') (IntSet.union n n')
 
 
 {- | 書く者に渡してあり、持つ者のうちだれも信頼を失っていない鍵。
@@ -32,6 +34,8 @@ instance Semigroup Holders where
 
 境界の外の記録は数えない。失効した端末が、後から偽の記録を足して、よい鍵まで使えなくすることを防ぐ。その鍵を別の端末が
 渡し直していれば、裏書きになるので、元の記録は境界の内側に残る。
+
+鍵ごとに、渡した記録の番号を添えて返す。
 -}
 safeKeysAt
     :: Ord permission
@@ -42,13 +46,14 @@ safeKeysAt
     -> (Principal -> Bool)
     -> Principal
     -> Number
-    -> Set KeyName
-safeKeysAt history standing limits isAdopted isSound writer here = Map.keysSet (Map.filter isSafe handed)
+    -> Map KeyName IntSet
+safeKeysAt history standing limits isAdopted isSound writer here =
+    Map.map (\(Holders _ _ _ at) -> at) (Map.filter isSafe handed)
     where
         handed =
             Map.fromListWith
                 (<>)
-                [ (key, Holders gave got (if isAdopted i then Set.union gave got else Set.empty))
+                [ (key, Holders gave got (if isAdopted i then Set.union gave got else Set.empty) (IntSet.singleton n))
                 | (n, controls) <-
                     IntMap.toList (IntMap.withoutKeys (effectiveControls standing) (IntMap.keysSet (boundary limits)))
                 , Just i <- [idOf history n]
@@ -58,7 +63,7 @@ safeKeysAt history standing limits isAdopted isSound writer here = Map.keysSet (
                     gave = Set.singleton (author signed)
                     got = Set.map (recipientIn i) recipients
                 ]
-        isSafe (Holders gave got soundly) =
+        isSafe (Holders gave got soundly _) =
             Set.member writer soundly
                 && all (`Map.notMember` distrusted limits) everyone
                 -- 断られた登録に付けて渡された鍵は、その主体が知っている（FR-EYR-144）
@@ -92,3 +97,12 @@ safeKeysAt history standing limits isAdopted isSound writer here = Map.keysSet (
             Enrol _ -> True
             EnrolForOneUse _ -> True
             _ -> False
+
+
+{- | 渡した記録の番号を添えた鍵のうち、新しい鍵に置き換わっていないもの。ある鍵を渡したどの記録も、別の鍵を渡した記録を祖先に
+持てば、その別の鍵は置き換わっている。並行して作られた鍵は、どちらも残る。一つでも鍵があれば、一つは残る。
+-}
+newestOf :: History permission -> Map KeyName IntSet -> Set KeyName
+newestOf history keys = Map.keysSet (Map.filter (\old -> not (any (`replaces` old) keys)) keys)
+    where
+        new `replaces` old = all (\n -> any (\m -> m /= n && isWithin history m n) (IntSet.toList old)) (IntSet.toList new)

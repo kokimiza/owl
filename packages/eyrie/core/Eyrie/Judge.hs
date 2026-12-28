@@ -19,6 +19,7 @@ module Eyrie.Judge
     , authorityOf
     , contested
     , safeKeys
+    , currentKeys
     , isServed
     , spare
     , overflow
@@ -176,7 +177,21 @@ contested e = idsOf (history e) <$> rivalUses (standing e)
 -}
 safeKeys
     :: Ord permission => Principal -> CommitId -> Evaluation permission state violation -> Set KeyName
-safeKeys writer i e =
+safeKeys writer i e = Map.keysSet (safeHandings writer i e)
+
+
+{- | 'safeKeys' のうち、新しい鍵に置き換わっていないもの。書くときは、この中から選ぶ。鍵を替えるのは、古い鍵が漏れたかもしれない
+ときでもある。失効した者がいなくても、替えた後に古い鍵では書かない。
+-}
+currentKeys
+    :: Ord permission => Principal -> CommitId -> Evaluation permission state violation -> Set KeyName
+currentKeys writer i e = newestOf (history e) (safeHandings writer i e)
+
+
+safeHandings
+    :: Ord permission
+    => Principal -> CommitId -> Evaluation permission state violation -> Map KeyName IntSet
+safeHandings writer i e =
     foldMap
         ( safeKeysAt
             (history e)

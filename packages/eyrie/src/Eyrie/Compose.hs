@@ -171,7 +171,7 @@ composed setting signing bodyFor judge = do
     leading <- case signing of
         UnsignedFrom who -> pure who
         SignedBy _ _ -> maybe (throwE Impossible) (pure . author) (signedBy (lineage (footprint understood)))
-    key <- keyFrom (Judge.safeKeys leading here (Judge.evaluation progress))
+    key <- keyFrom (Judge.currentKeys leading here (Judge.evaluation progress))
     signatures <- case signing of
         UnsignedFrom _ -> pure []
         SignedBy signer others -> traverse (signed here) (signer : others)

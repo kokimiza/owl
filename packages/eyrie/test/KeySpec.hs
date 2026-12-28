@@ -33,6 +33,14 @@ usable :: [Recorded] -> [(Principal, Int)] -> IO [[Int]]
 usable = usableChoosing Map.empty
 
 
+-- | そのうち、書くときに選ぶ鍵の番号。
+writing :: [Recorded] -> [(Principal, Int)] -> IO [[Int]]
+writing ws asked = do
+    e <- evaluation <$> receive ws (founding origin)
+    pure
+        [[k | k <- [0 .. 9], Set.member (sampleKey k) (currentKeys who (sampleId i) e)] | (who, i) <- asked]
+
+
 usableChoosing :: Map Principal CommitId -> [Recorded] -> [(Principal, Int)] -> IO [[Int]]
 usableChoosing choice ws asked = do
     e <- evaluation <$> receiveChoosing choice ws (founding origin)
@@ -168,6 +176,41 @@ usableKeys = describe "FR-EYR-131 書くのに使う鍵" do
         usable [mine, theirs, bait, given] [(a, 4), (a, 3), (a, 0)] `shouldReturn` [[1], [2], []]
         usableChoosing (Map.singleton r (sampleId 1)) [mine, theirs, bait, given] [(a, 4)]
             `shouldReturn` [[1]]
+    it "is not one that a newer key has replaced, though nobody was revoked" do
+        let
+            first' = control 1 origin a (handing 1 [a, c])
+            rotated old new = [control 1 origin a (handing old [a, c]), control 2 (sampleId 1) a (handing new [a, c])]
+        -- 名前の大小によらない
+        writing (rotated 1 2) [(a, 2), (c, 2)] `shouldReturn` [[2], [2]]
+        writing (rotated 2 1) [(a, 2), (c, 2)] `shouldReturn` [[1], [1]]
+        -- 古い鍵を後から渡し直しても、新しくはならない。同じ記録で一緒に渡しても同じである
+        writing (rotated 1 2 <> [control 3 (sampleId 2) a (handing 1 [b])]) [(a, 3)] `shouldReturn` [[2]]
+        writing [first', controls 2 (sampleId 1) a [handing 1 [b], handing 2 [a, b, c]]] [(a, 2), (b, 2)]
+            `shouldReturn` [[2], [2]]
+        -- 並行して作った鍵は、どちらも使える
+        writing (rotated 1 2 <> [control 3 (sampleId 1) a (handing 3 [a, c])]) [(c, 2)]
+            `shouldReturn` [[2, 3]]
+        -- 新しい鍵を持つ者が失効すれば、古い鍵に戻る。渡されていない者は、持っている鍵で書く
+        writing
+            [first', control 2 (sampleId 1) a (handing 2 [a, b, c]), control 3 (sampleId 2) a (Revoke b)]
+            [(c, 3)]
+            `shouldReturn` [[1]]
+        writing [first', control 2 (sampleId 1) a (handing 2 [a])] [(a, 2), (c, 2)]
+            `shouldReturn` [[2], [1]]
+    it "is left whenever a safe one is" $
+        withNumTests 4000 $
+            checkCoverage $
+                forAllShrink (scenario Everything) smaller \s ->
+                    let
+                        e = settled s
+                        both = [(safeKeys p i e, currentKeys p i e) | i <- Map.keys (judgements e), p <- everyoneIn s]
+                    in
+                        cover 15 (any (not . Set.null . fst) both) "usable"
+                            $ cover 0.3 (any (\(safe, now) -> safe /= now) both) "replaced"
+                            $ conjoin
+                                [ counterexample (show pair) (now `Set.isSubsetOf` safe && Set.null now == Set.null safe)
+                                | pair@(safe, now) <- both
+                                ]
     it "agrees with the definition written out plainly" $
         withNumTests 1500 $
             checkCoverage $

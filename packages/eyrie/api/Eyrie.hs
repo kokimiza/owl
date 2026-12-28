@@ -76,6 +76,7 @@ module Eyrie
     , authorityOf
     , contested
     , safeKeys
+    , currentKeys
 
       -- * 利用側が渡すもの
     , Application (..)
