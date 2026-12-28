@@ -12,6 +12,7 @@ module Domain.Book.Step.Directory
     , knownOn
     , knownDeviceEvents
     , hostsOf
+    , exchangeKeys
     , joinings
     )
 where
@@ -37,7 +38,13 @@ import Domain.Actor.Registry
 import Domain.Authority (Permission (DeviceOf))
 import Domain.Book.Step.Standpoint
 import Domain.Event (DomainEvent (..))
-import Domain.Membership (InviteId, MembershipEvent (..), PeerId)
+import Domain.Membership
+    ( InviteId
+    , MemberExchangeKey
+    , MemberSigningKey
+    , MembershipEvent (..)
+    , PeerId
+    )
 
 
 -- | 名簿の、一つの見出し。
@@ -129,6 +136,25 @@ hostsOf :: Ord c => Standpoint c -> InviteId -> Directory c -> Set (Enrolled c)
 hostsOf at i directory =
     fold
         (Map.filterWithKey (\from _ -> isKnown at from) (Map.findWithDefault Map.empty i (hosts directory)))
+
+
+{- | 端末の署名の鍵ごとの、記録の鍵を渡すための公開鍵。登録した主体の公開鍵で引く。
+
+端末の名前では引かない。同じ名前の端末の、別の登録の鍵で包むと、渡す相手が違ってしまう。
+-}
+exchangeKeys :: Directory c -> Map MemberSigningKey (Set MemberExchangeKey)
+exchangeKeys directory =
+    Map.fromListWith
+        Set.union
+        [ (signing, Set.singleton exchange)
+        | (DevicePage _, noted) <- Map.toList (pages directory)
+        , MembershipEvent event <- concat (toList noted)
+        , (signing, exchange) <- case event of
+            OrganizationCreated _ _ _ signing exchange -> [(signing, exchange)]
+            PeerAdded _ _ signing exchange _ -> [(signing, exchange)]
+            OwnerRecovered _ signing exchange _ -> [(signing, exchange)]
+            _ -> []
+        ]
 
 
 -- | 招待ごとの、使った記録と、招いた利用者に足したパスキー。一つの記録が一つの招待で足せるパスキーは、一つだけである。

@@ -871,6 +871,8 @@ library
         Infrastructure.Lineage.Envelope
         Infrastructure.Lineage.RecoveryKey
         Infrastructure.Lineage.KeyRing
+        Infrastructure.Lineage.Planning
+        Infrastructure.Lineage.Recording
         Infrastructure.Crypto
         Infrastructure.Crypto.KeyStore
         Infrastructure.Crypto.Envelope
@@ -1970,6 +1972,7 @@ test-suite owl-test
         Infrastructure.Lineage.SpokenSpec
         Infrastructure.Lineage.SigningSpec
         Infrastructure.Lineage.KeyRingSpec
+        Infrastructure.Lineage.RecordingSpec
         Domain.Book.Step.CancelledInvitationSpec
         Domain.Book.Step.PersonnelSpec
         Domain.Book.Step.RestorationSpec
