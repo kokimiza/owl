@@ -38,15 +38,14 @@ data ActorCredential = ActorCredential       -- 子の子
 
 data ActorInvitation = ActorInvitation       -- 子。一回限り
   { invitationId :: InvitationId
-  , target :: NewActor Text ActorRole        -- 新しい利用者として参加する
-            | ExistingActor ActorId          -- 既存の利用者がパスキーを足す（新しいスマートフォン等）
-  , secretHash :: Digest                     -- 招待の秘密のハッシュ（sha256/actor-invitation/1）。秘密そのものは記録しない
+  , for :: ActorId                           -- 招待された利用者。新しい利用者は、招待と同じ Tx で先に登録する
+  , key :: InvitationKey                     -- 招待の秘密（Ed25519 の秘密鍵）に対応する公開鍵。秘密は記録しない
   , expiresAt :: UTCTime                     -- 発行した端末の時計による。既定 24 時間
-  , consumedBy :: Maybe TxRef }
+  , status :: InvitationOpen | InvitationUsed | InvitationWithdrawnFor Reason }
 ```
 
 - 構成子は公開しない。Actor と ActorCredential は ActorRegistry のメソッド経由でだけ作成・変更する（§4）。
-- 状態の変更は Membership と同じ Epoch を進める（Tx の `epoch` で、その時点の利用者とパスキーを判定するため）。利用者の登録・役割・引退・パスキーの追加と停止・方針・招待・参加・復旧は、含む Tx で Epoch を一度だけ進める（Membership の変更と同じ Tx なら合わせて一度）。サインイン・サインアウトは権限の構成を変えないので Epoch を進めない。
+- 状態の変更は Membership と同じ Epoch を進める（Tx の `epoch` で、その時点の利用者とパスキーを判定するため）。利用者の登録・役割・引退・パスキーの追加と停止・方針・招待・招待の取り消し・参加・復旧は、含む Tx で Epoch を一度だけ進める（Membership の変更と同じ Tx なら合わせて一度）。サインイン・サインアウトは権限の構成を変えないので Epoch を進めない。
 - パスキーの秘密鍵・生体情報・PIN は扱わない。帳簿に残るのは公開鍵・credential ID・表示用のラベルだけである。
 
 ### RP ID
@@ -189,7 +188,7 @@ verifyApproval
 | `InvitePeer`・`AddPeer`・`ChangePeerRole`・`RevokePeer`（6.22） | Owner の承認 |
 | `RegisterActor`・`ChangeActorRole`・`RetireActor`・`RevokeCredential`・`ChangeApprovalPolicy`・`InviteActor` | Owner の承認 |
 | `AddCredential`（招待によらないパスキーの追加） | Owner の承認、または対象の利用者自身の既存のパスキーによる承認。加えて、足すパスキーの所有の証明 |
-| `JoinActor`（招待による参加） | 招待（祖先にある未使用・期限内の `ActorInvited` と、その秘密）。加えて、足すパスキーの所有の証明 |
+| `JoinActor`（招待による参加） | 招待（祖先にある未使用・期限内で、取り消されていない `ActorInvited` と、その鍵による署名）。加えて、足すパスキーの所有の証明 |
 | `RecoverOwner` に付随する `ActorCredentialsReset`・`CredentialAdded` | Organization Root 鍵の署名（9.8.5）。加えて、足すパスキーの所有の証明 |
 | `RotateDataKey`（9.8.4） | Owner |
 | `ClosePeriod`・`ReopenPeriod`（6.11） | Owner, Member |
@@ -217,7 +216,7 @@ verifyApproval
 | AU6 | 主体の種類を区別して表示し、下の段を上の段として表示しない（`Declared` < `Registered` < `SignedIn` < `Approved`） | FR-ACT-003 |
 | AU7 | パスキーの登録の初期化（`ActorCredentialsReset`）は、Organization Root 鍵の署名による復旧（`RecoverOwner`、9.8.5）と同じ Tx でだけ行える | FR-ACT-007 |
 | AU8 | 停止（利用者・パスキー）は取り消せない。同じパスキーを戻す場合は新しく登録する | FR-ACT-002 |
-| AU9 | 招待は一回限りで期限を持つ。秘密のハッシュが一致し、未使用で期限内の招待でだけ参加できる。招待の対象と役割は招待した Owner が決め、参加する側は変えられない | FR-ACT-009 |
+| AU9 | 招待は一回限りで期限を持ち、期限の前でも理由を付けて取り消せる。招待の鍵の署名があり、未使用で期限内で、取り消されていない招待でだけ参加できる。招待が許すのは、決まった利用者にパスキーを一つ足すことだけとする。利用者と役割は招待した Owner が決め、参加する側は変えられない | FR-ACT-009 |
 | AU10 | `SignedIn` は、同じ端末で始まり、祖先にあり、終わっておらず、期限内で、始めたパスキーが Tx の Epoch で停止されていないセッションでだけ受け付ける。セッションの証拠はその開始の Epoch で有効な利用者とパスキーで検証できる | FR-ACT-010 |
 | AU11 | サインインは承認の代わりにならない。6.25.5 の操作は `SignedIn` では確定しない | FR-ACT-005, FR-ACT-010 |
 | AU12 | パスキーを足す Tx は、足すパスキーごとに所有の証明を持ち、それを同じ Tx の公開鍵で検証する。所有の証明は権限に数えず、パスキーは自分を登録する Tx を認可できない。権限は Tx の Epoch で有効な承認・招待・Organization Root 鍵の署名で示す | FR-ACT-002, FR-ACT-004 |
@@ -234,8 +233,9 @@ verifyApproval
 | `RevokeCredential` | `CredentialRevoked`（理由） |
 | `ChangeApprovalPolicy` | `ApprovalPolicyChanged` |
 | `RecoverOwner`（6.22.5）に付随 | `ActorCredentialsReset`（対象の利用者。停止したパスキーの一覧） |
-| `InviteActor` | `ActorInvited`（招待 ID・対象・秘密のハッシュ・期限。秘密そのものは含めない） |
-| `JoinActor` | `ActorJoined`（招待 ID・招待の秘密）。同じ Tx に `ActorRegistered`（新しい利用者なら）と `CredentialAdded` |
+| `InviteActor` | `ActorInvited`（招待 ID・利用者・公開鍵・期限。秘密は含めない）。新しい利用者なら、同じ Tx に `ActorRegistered` |
+| `WithdrawInvitation` | `ActorInvitationWithdrawn`（招待 ID・理由） |
+| `JoinActor` | `ActorJoined`（招待 ID・招待の鍵による署名）。同じ Tx に `CredentialAdded` |
 | `SignIn` | `ActorSignedIn`（セッション ID・Actor・端末・開始・期限・証拠） |
 | `SignOut` | `ActorSignedOut`（セッション ID） |
 
@@ -270,11 +270,17 @@ verifyApproval
 
 家族や従業員が同じ端末を使う場合も、別の端末を使う場合も、既存の利用者が新しいスマートフォンを足す場合も、同じ招待の手順にする。
 
-1. Owner が `owl actor invite <表示名> [--role member]`（新しい利用者）または `owl actor invite --passkey-for <Actor>`（既存の利用者のパスキーの追加）を実行する。`ActorInvited`（招待 ID・対象・秘密のハッシュ・期限）を記録する。`ApprovalRequired` なら、この Tx は Owner の承認を求める。
+1. Owner が `owl actor invite <表示名> [--role member]`（新しい利用者）または `owl actor invite --passkey-for <Actor>`（既存の利用者のパスキーの追加）を実行する。新しい利用者なら `ActorRegistered` と `ActorInvited`（招待 ID・利用者・公開鍵・期限）を一つの Tx に記録する。`ApprovalRequired` なら、この Tx は Owner の承認を求める。
 2. 一回限りの招待コード（組織 ID・招待 ID・招待の秘密・期限）を表示する。端末のペアリングの招待コード（6.22.4）と同じ形式・同じ扱いとし、ログ・設定ファイルに書かない。
 3. 参加する人は、使う端末（同じ端末でも、ペアリング済みの別の端末でも）で `owl actor join <コード>` を実行し、自分のスマートフォンでパスキーの登録（上記）を行う。
-4. `ActorJoined` を記録する：招待 ID・招待の秘密（ハッシュの照合に使う。使用済みになるので公開されてよい）・`ActorRegistered`（新しい利用者なら）・`CredentialAdded`・新しいパスキーの所有の証明。主体は参加した利用者の `Registered`（Tx の Epoch ではまだパスキーがないので、承認ではない）。権限は招待が示す。
-5. 受信側は、招待が祖先にあり、秘密のハッシュが一致し、未使用で期限内であること（発行した端末と参加した端末の時計による申告）、招待の対象・役割と `ActorRegistered`・`CredentialAdded` が一致すること、所有の証明が同じ Tx の公開鍵で検証できることを確かめる。同じ招待を二つの系列で使った場合は、招待という同じ記録に触れるので統合の競合（MG1）になり、自動では統合しない。
+4. `ActorJoined`（招待 ID・署名）・`CredentialAdded`・新しいパスキーの所有の証明を記録する。署名は、招待の秘密で、組織・招待 ID・利用者・足すパスキーの公開鍵と credential ID に対して作る（`owl/actor-joining/1`）。ほかの招待・利用者・パスキーへ写しても通らない。秘密は記録に残らない。主体は参加した利用者の `Registered`（Tx の Epoch ではまだパスキーがないので、承認ではない）。権限は招待が示す。
+5. 受信側は、招待が祖先にあり、署名が招待の公開鍵で検証でき、未使用で期限内で、取り消されていないこと（期限は、発行した端末と参加した端末の時計による申告）、招待の利用者と `CredentialAdded` が一致すること、所有の証明が同じ Tx の公開鍵で検証できることを確かめる。同じ招待を二つの系列で使った場合は、招待という同じ記録に触れるので統合の競合（MG1）になり、自動では統合しない。
+
+参加する前に招待を終わらせるときは、次のとおりとする。
+
+- コードが漏れた・要らなくなったときは、`owl actor withdraw <招待> --reason` で取り消す。期限は時計の申告で確かめるので、偽った時計には効かない。漏れたときは、期限を待たずに取り消す。
+- 招待は `owl actor invitations` で一覧できる（利用者・状態・期限）。コードは表示しない。
+- 取り消しても期限が切れても、利用者の登録は残る。コードを出し直すときは `owl actor invite --passkey-for <Actor>` を使う（同じ名前でもう一度招くと、別の利用者ができる）。参加しないなら `owl actor retire` で引退させる。
 
 別の端末で参加する場合、先に端末のペアリング（`owl peer invite`・`owl peer join`、6.22.4）を済ませる。端末の招待と利用者の招待は別のもので、一方で他方を兼ねない（端末と利用者は別の概念）。
 
@@ -293,7 +299,7 @@ Owner が `owl actor retire <Actor> --reason` を記録する（`ApprovalRequire
 
 ## 6.25.9. 照会
 
-- `ActorView`：利用者・役割・パスキー（ラベル・登録した Epoch と Tx・停止）・方針・未使用の招待（期限）。
+- `ActorView`：利用者・役割・パスキー（ラベル・登録した Epoch と Tx・停止）・方針。`InvitationView`：招待・利用者・期限と、状態（未使用・期限切れ・使用済み・取り消しとその理由）。
 - `SessionView`：端末ごとのサインインの履歴（誰が・どの端末で・いつからいつまで）。`owl whoami` は、この端末の今の主体と種類・セッションの期限を示す。
 - `ApprovalExplanation`：Tx ごとの主体の種類、承認した利用者とパスキー、検証の結果と検証した時刻、承認を求めた規則（6.25.5 の行）。`owl log` と説明系の照会（6.13）に主体の種類を必ず表示する。
 - 過去の時点の利用者・パスキーは、その時点の Epoch で示す。現在停止しているパスキーによる過去の正当な承認を、無効だったかのように見せない。
@@ -327,7 +333,7 @@ hasskey の API（承認のために使うもの）：
 - AU1・AU2・AU7・AU8 の拒否。
 - 主体の種類が区別して表示され、下の段が上の段として表示されない（AU6）。
 - サインイン：別の端末の Tx・祖先にないセッション・サインアウト後・期限外・停止後のパスキーによるセッションを拒否する（AU10）。サインインだけで重要な操作が確定しない（AU11）。サインインできないときに `Registered` で記帳が続く。
-- 招待：使用済み・期限切れ・秘密の不一致・二つの系列での二重使用（統合の競合になる）・参加する側による対象や役割の変更を拒否する（AU9）。
+- 招待：使用済み・期限切れ・取り消し済み・署名の不一致（ほかの招待・利用者・パスキー・組織への署名の写しを含む）・二つの系列での二重使用（統合の競合になる）・参加する側による対象や役割の変更を拒否する（AU9）。
 - 所有の証明（AU12）：同じ Tx の公開鍵で検証できない証明・別の Tx の証明・承認やサインインの証拠を所有の証明として出したもの（とその逆）・証明のないパスキーの追加を拒否する。新しいパスキーによる自分の登録 Tx の「承認」を、権限として受け付けない。足したパスキーで、適用後の Epoch の Tx を承認できる。
 - AU13：`ApprovalOptional` で、すでにパスキーを持つ利用者に、権限なしでパスキーを足す Tx を拒否する。最初のパスキーは端末の署名で足せる。
 - ベクタ：hasskey のテストと同じく、独立した実装（Node の OpenSSL）で作った assertion を使う。実機のスマートフォンを要するテストを `cabal test` に含めない。

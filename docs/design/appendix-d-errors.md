@@ -290,7 +290,7 @@
 | E-ACT-007 | LastOwnerCredential（最後の Owner・最後のパスキー、パスキーを持つ Owner のいない方針の変更） | AU1, AU2 |
 | E-ACT-008 | AlreadyRetired / AlreadyRevoked | AU8 |
 | E-ACT-009 | SessionInvalid（別の端末・祖先にない・サインアウト後・期限外のセッション） | AU10 |
-| E-ACT-010 | InvitationInvalid（使用済み・期限切れ・秘密の不一致・対象の変更） | AU9 |
+| E-ACT-010 | InvitationInvalid（使用済み・期限切れ・取り消し済み・招待の鍵の署名の不一致・対象の変更） | AU9 |
 | E-ACT-011 | CredentialProofInvalid（足すパスキーの所有の証明がない・同じ Tx の公開鍵で検証できない・別の用途の署名） | AU12 |
 | E-ACT-012 | CredentialAdditionNotAuthorized（すでにパスキーを持つ利用者への、権限のない追加） | AU13 |
 | E-RED-001 | NotRedactable（抹消できない欄） | 9.15 |
