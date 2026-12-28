@@ -104,6 +104,10 @@ basisAfter history known who =
                 | r <- seen
                 , HandingKey name to <- map change (carries r)
                 ]
+        , issuers =
+            Map.fromList
+                [ (p, author) | r <- seen, (author, _) <- take 1 (by r), p <- Map.keys every, enrolledIn p == number r
+                ]
         }
     where
         seen = [r | r <- history, number r `elem` known]

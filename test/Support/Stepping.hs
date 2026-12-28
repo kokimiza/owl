@@ -95,6 +95,7 @@ bookkeeping name judged =
             Nothing
             Map.empty
             Map.empty
+            Map.empty
         )
         []
     where

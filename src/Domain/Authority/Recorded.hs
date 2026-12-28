@@ -130,7 +130,14 @@ byMembership basis = \case
     PeerInvitationFailed _ -> Right []
     PeerAdded _ d signing _ role -> Right [again d role signing]
     PeerRoleChanged d role -> changing basis (DeviceName d) (Device d role)
-    PeerRevoked d _ -> stopping basis (DeviceName d)
+    PeerRevoked d _ -> do
+        devices <- stopping basis (DeviceName d)
+        let
+            gone = [p | Exactly (Carried (Revoking p) _) <- devices]
+        pure
+            ( devices
+                <> [plainly (Revoking i) | i <- openInvitations, any (`elem` gone) (Map.lookup i (issuers basis))]
+            )
     DataKeyRotated _ -> Right []
     OwnerRecovered d signing _ _ ->
         Right $
@@ -144,8 +151,15 @@ byMembership basis = \case
                    , Just (Device _ _) <- [subjectOf permissions]
                    ]
                 <> [again d Device.Owner signing]
+                <> map (plainly . Revoking) openInvitations
     where
         now = standing basis
+        -- 端末の招待は主体ではない。出した端末の登録が有効かを、"Domain.Book.Step.Personnel" で確かめる
+        openInvitations =
+            [ p
+            | (p, permissions) <- Map.toList (active now) <> Map.toList (lingering basis)
+            , Just (Invitation _ _) <- [subjectOf permissions]
+            ]
         again d role signing =
             enrolling
                 (listToMaybe (foremost now (DeviceName d)))

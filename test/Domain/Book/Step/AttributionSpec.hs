@@ -61,6 +61,7 @@ spec = describe "step for who wrote a record" do
                                 Nothing
                                 Map.empty
                                 Map.empty
+                                Map.empty
                             )
                             []
                         )

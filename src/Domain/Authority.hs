@@ -330,7 +330,7 @@ mayChange standing uses change =
             Person _ _ -> administers && ownerRemainsWithout p
             Passkey _ _ -> uses' Recovery || administers && ownerRemainsWithout p
             Session _ d _ -> uses' (DeviceOf d)
-            Invitation invited i -> uses' (InvitedAs invited i) || administers
+            Invitation invited i -> uses' (InvitedAs invited i) || uses' Recovery || administers
             -- 許しは並行して二つ登録されうる。ほかの許しが残ることは、外してよい理由にならない
             Waiver -> administers && hasUsableOwner (Map.delete p (active standing))
             -- 使うほかに終わらせる方法がない

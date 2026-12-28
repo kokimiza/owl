@@ -122,6 +122,7 @@ bookkeeping name known =
                     Nothing
                     Map.empty
                     Map.empty
+                    Map.empty
                 )
                 []
         }

@@ -38,6 +38,8 @@ data Basis p = Basis {
     -- ^ これまでに登録した主体の公開鍵。登録の操作に付いていたもの
     , holders :: Map RecordKeyName (Set p)
     -- ^ 記録の鍵ごとの、渡した者と渡された者
+    , issuers :: Map p p
+    -- ^ 登録ごとの、それを書いた著者。失効した端末が出した招待を、一緒に止めるのに使う
     }
 
 

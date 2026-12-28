@@ -11,15 +11,18 @@ module Domain.Book.Step.Directory
     , writeDown
     , knownOn
     , knownDeviceEvents
+    , hostsOf
     , joinings
     )
 where
 
-import Data.Foldable (toList)
+import Data.Foldable (fold, toList)
 import Data.Map.Strict (Map)
 import Data.Maybe (listToMaybe)
+import Data.Set (Set)
 
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 
 import Domain.Actor.Registry
     ( ActorEvent (..)
@@ -31,6 +34,7 @@ import Domain.Actor.Registry
     , SessionStart (..)
     , SessionTerms (..)
     )
+import Domain.Authority (Permission (DeviceOf))
 import Domain.Book.Step.Standpoint
 import Domain.Event (DomainEvent (..))
 import Domain.Membership (InviteId, MembershipEvent (..), PeerId)
@@ -50,17 +54,34 @@ data Page
     deriving stock (Eq, Ord, Show)
 
 
-newtype Directory c = Directory (Map Page (Map c [DomainEvent]))
+data Directory c = Directory {
+    pages :: Map Page (Map c [DomainEvent])
+    , hosts :: Map InviteId (Map c (Set (Enrolled c)))
+    -- ^ 端末の招待ごとの、出した端末の登録。端末の名前は、失効の後に登録し直せるので、名前では見分けられない
+    }
     deriving stock (Eq, Show)
 
 
 noDirectory :: Directory c
-noDirectory = Directory Map.empty
+noDirectory = Directory Map.empty Map.empty
 
 
-writeDown :: Ord c => c -> DomainEvent -> Directory c -> Directory c
-writeDown from event (Directory pages) = Directory (foldl' note pages (pagesOf event))
+writeDown :: Ord c => Standpoint c -> DomainEvent -> Directory c -> Directory c
+writeDown at event directory =
+    Directory {
+        pages = foldl' note (pages directory) (pagesOf event)
+        , hosts = case event of
+            MembershipEvent (PeerInvited i inviter _ _) ->
+                Map.insertWith
+                    (Map.unionWith Set.union)
+                    i
+                    (Map.singleton from (enrolledAs inviter))
+                    (hosts directory)
+            _ -> hosts directory
+        }
     where
+        from = self at
+        enrolledAs d = Map.keysSet (Map.filter (Set.member (DeviceOf d)) (usedBy at))
         note kept page = Map.insertWith (Map.unionWith (flip (<>))) page (Map.singleton from [event]) kept
 
 
@@ -94,30 +115,37 @@ pagesOf = \case
 
 -- | 書いた者が知っていた、その見出しのイベント。同じ記録の中で先に書いたものを含む。
 knownOn :: Eq c => Standpoint c -> Page -> Directory c -> [DomainEvent]
-knownOn at page (Directory pages) = maybe [] (knownIn at) (Map.lookup page pages)
+knownOn at page directory = maybe [] (knownIn at) (Map.lookup page (pages directory))
 
 
 -- | 書いた者が知っていた、すべての端末のイベント。
 knownDeviceEvents :: Eq c => Standpoint c -> Directory c -> [DomainEvent]
-knownDeviceEvents at (Directory pages) =
-    [event | (DevicePage _, noted) <- Map.toList pages, event <- knownIn at noted]
+knownDeviceEvents at directory =
+    [event | (DevicePage _, noted) <- Map.toList (pages directory), event <- knownIn at noted]
+
+
+-- | 書いた者が知っていた、その端末の招待を出した端末の登録。
+hostsOf :: Ord c => Standpoint c -> InviteId -> Directory c -> Set (Enrolled c)
+hostsOf at i directory =
+    fold
+        (Map.filterWithKey (\from _ -> isKnown at from) (Map.findWithDefault Map.empty i (hosts directory)))
 
 
 -- | 招待ごとの、使った記録と、招いた利用者に足したパスキー。一つの記録が一つの招待で足せるパスキーは、一つだけである。
 joinings :: Ord c => Directory c -> Map InvitationId (Map c (ActorId, NewCredential))
-joinings (Directory pages) =
+joinings directory =
     Map.fromList
         [ ( i
           , Map.mapMaybe
                 (listToMaybe . addedTo invited)
                 (Map.restrictKeys adding (Map.keysSet (Map.filter joins noted)))
           )
-        | (InvitationPage i, noted) <- Map.toList pages
+        | (InvitationPage i, noted) <- Map.toList (pages directory)
         , let
             invited = [a | events <- toList noted, ActorEvent (ActorInvited _ a _ _) <- events]
         ]
     where
-        adding = Map.unionsWith (<>) [noted | (PasskeyPage _, noted) <- Map.toList pages]
+        adding = Map.unionsWith (<>) [noted | (PasskeyPage _, noted) <- Map.toList (pages directory)]
         joins events = or [True | ActorEvent (ActorJoined _ _) <- events]
         addedTo invited events = [(a, new) | ActorEvent (CredentialAdded a new) <- events, a `elem` invited]
 

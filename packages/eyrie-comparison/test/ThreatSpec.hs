@@ -95,6 +95,27 @@ spec = describe "8.11 盗難・漏洩・なりすまし" do
             judging Map.empty optional [relying, approved 1 2 [Revoke (at Allowance)]]
                 `shouldReturn` [(1, In), (2, In)]
 
+        it "FR-MEM-004 失効した端末が出した招待は、失効を知らない端末で使っても、裏書きがあるまで受け入れない" do
+            let
+                invitation = Invitation bob (type' 60)
+                inviting = from Laptop [Alice, AliceKey] 1 0 [enrolling Nothing invitation]
+                revoking' more = approved 2 1 (Revoke (at Laptop) : more)
+                using =
+                    written
+                        3
+                        1
+                        (at Phone)
+                        [Principal (sampleId 1) 0]
+                        [ (at Phone, permissionsOf (subject Phone))
+                        , (Principal (sampleId 1) 0, permissionsOf invitation)
+                        ]
+                        [Revoke (Principal (sampleId 1) 0), enrolling Nothing (Passkey bob (keyNamed "x"))]
+            -- 招待も一緒に止めなければ、そのまま通る
+            judging Map.empty required' [inviting, revoking' [], using]
+                `shouldReturn` [(1, In), (2, In), (3, In)]
+            judging Map.empty required' [inviting, revoking' [Revoke (Principal (sampleId 1) 0)], using]
+                `shouldReturn` [(1, In), (2, In), (3, Beyond)]
+
         it "FR-EYR-131 盗まれた端末が先に配った鍵では、書かない" do
             let
                 handing n = Entrust (sampleKey n) (Set.singleton (Enrolled (at Phone)))

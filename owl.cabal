@@ -1943,6 +1943,7 @@ test-suite owl-test
         Domain.Book.Step.AttributionSpec
         Domain.Book.Step.JoiningSpec
         Domain.Book.Step.EntitlementSpec
+        Domain.Book.Step.CancelledInvitationSpec
         Domain.Book.Step.PersonnelSpec
         Domain.Book.Step.RestorationSpec
         Domain.Book.Step.ProductionSpec

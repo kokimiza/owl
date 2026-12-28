@@ -50,7 +50,7 @@ type Held = (Basis Int, Int)
 
 
 blank :: Basis Int
-blank = Basis (Standing Map.empty Map.empty) Map.empty Map.empty Nothing Map.empty Map.empty
+blank = Basis (Standing Map.empty Map.empty) Map.empty Map.empty Nothing Map.empty Map.empty Map.empty
 
 
 -- | 求めた操作を、そのまま当てる。

@@ -98,6 +98,9 @@ checkDevice at event following directory = case event of
                 | or [True | MembershipEvent (PeerAdded {}) <- noted] -> refuseDevice (InviteAlreadyUsed i)
                 | length [() | MembershipEvent (PeerInvitationFailed _) <- noted] >= maxInvitationFailures ->
                     refuseDevice (InviteInvalidatedError i)
+                -- 出した端末が失効したら、招待も使えない。復旧は、それまでの端末をすべて失効させる
+                | Set.disjoint (hostsOf at i directory) (Map.keysSet (active (standingOf at))) ->
+                    refuseDevice (InviteInvalidatedError i)
                 | otherwise -> Right (foldl' min expires others)
             where
                 noted = on (DeviceInvitePage i)

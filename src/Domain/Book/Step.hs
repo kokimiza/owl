@@ -100,7 +100,7 @@ step :: Ord c => Standpoint c -> [DomainEvent] -> Judged c -> Either Refusal (Ju
 step at events judged =
     checkEntitlement at events (judgedDirectory judged)
         *> checkAttribution at events
-        *> checkRestoration at events (judgedRoster judged)
+        *> checkRecovery at events (judgedRoster judged)
         *> (entered <$> judgeAll (map named events) judged)
     where
         entered after = after {judgedRoster = enterChanges (self at) (carried (backing at)) (judgedRoster after)}
@@ -156,7 +156,7 @@ judge at event following judged = case event of
         -- 端末と利用者は、帳簿の状態ではなく、名簿と権限の状態から引く
         personnel = do
             checkPersonnel at (Settings.bookId <$> bookIdentity book) event following (judgedDirectory judged)
-            pure (judged {judgedDirectory = writeDown (self at) event (judgedDirectory judged)}, following)
+            pure (judged {judgedDirectory = writeDown at event (judgedDirectory judged)}, following)
         recorded = event : following
         known = knowledgeOf at (judgedWriters judged)
         -- 同じ相手への対応付けは、根拠が違っても一つにまとめる。まとめる前に、その根拠を確かめる

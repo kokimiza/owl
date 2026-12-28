@@ -23,7 +23,15 @@ import Threats
 
 -- | そのコミットの後の様子を、規則に渡す形にしたもの。
 basisIn :: Evaluated -> Int -> Basis Principal
-basisIn e n = Basis (standingFrom id at') (lingeringPrincipals at') Map.empty Nothing Map.empty Map.empty
+basisIn e n =
+    Basis
+        (standingFrom id at')
+        (lingeringPrincipals at')
+        Map.empty
+        Nothing
+        Map.empty
+        Map.empty
+        Map.empty
     where
         at' = foldMap id (authorityOf e (sampleId n))
 

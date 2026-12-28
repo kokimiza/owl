@@ -1,4 +1,4 @@
-{- | 承認できる Owner がいなくなった帳簿の、復旧コードでの立て直し（eyrie の設計書 11.2）。
+{- | 復旧コードでのパスキーの追加（eyrie の設計書 11.9）と、承認できる Owner がいなくなった帳簿の立て直し（11.2）。
 
 権限の層は、書いた者が知っていたことだけから、Owner がいないと判断する。並行して別の Owner が現れていることがあるので、当て終えた
 記録のすべてで、もう一度確かめる。いれば断る。逆の順では通るので、必ず競合になり、人が選ぶ。
@@ -7,7 +7,7 @@ module Domain.Book.Step.Restoration
     ( Roster
     , noRoster
     , enterChanges
-    , checkRestoration
+    , checkRecovery
     )
 where
 
@@ -25,6 +25,7 @@ import Domain.Book (BookError (..))
 import Domain.Book.Step.Refusal
 import Domain.Book.Step.Standpoint
 import Domain.Event (DomainEvent (..))
+import Domain.Membership (MembershipEvent (OwnerRecovered))
 
 
 -- | 当て終えた記録による、登録と失効と縮小。どの順で当てても同じになる。
@@ -65,28 +66,58 @@ inForce known roster =
         )
 
 
+{- | 復旧コードを使ってパスキーを足す記録が、許された形か。
+
+すでにパスキーを持つ利用者には、前のものをすべて止めるか、復旧そのものと同じ記録でだけ足せる。残したまま足せると、復旧コードを
+持つ者が、本人に気付かれにくい形でパスキーを増やせる。
+-}
+checkRecovery :: Ord c => Standpoint c -> [DomainEvent] -> Roster c -> Either Refusal ()
+checkRecovery at events roster = do
+    when
+        (isByCode && not recovers && any keepsOld (givenIn events))
+        (Left (NotAllowed [BookActorError RecoveryNotAuthorized]))
+    when (isByCode && not (hasWaiver at)) (checkRestoration at events roster)
+    where
+        isByCode = uses at Recovery && Set.null (ownersApprovingIn (usedBy at))
+        recovers = or [True | MembershipEvent (OwnerRecovered {}) <- events]
+        keepsOld a = hasPasskey at a && a `notElem` resetIn events && Set.notMember a (approversIn (usedBy at))
+
+
 {- | 復旧コードで、一人を Owner に戻す記録か。承認が任意なら、復旧コードで利用者を登録できるので、確かめない。
 
 前のパスキーは、同じ記録ですべて止める。残すと、復旧コードを持つ者が確かめていないパスキーまで、管理を承認できるようになる。
 -}
 checkRestoration :: Ord c => Standpoint c -> [DomainEvent] -> Roster c -> Either Refusal ()
 checkRestoration at events roster =
-    when (isByCode && not (null raised && all isOwner given)) do
+    unless (null raised && all isOwner given) do
         unless
-            (length raised == 1 && given == raised && all (\a -> not (hasPasskey a) || a `elem` reset) raised)
+            ( length raised == 1
+                && given == raised
+                && all (\a -> not (hasPasskey at a) || a `elem` resetIn events) raised
+            )
             (Left (NotAllowed [BookActorError RecoveryNotAuthorized]))
         when (hasUsableOwner (inForce known roster)) (Left OwnerRemains)
     where
         known = standingOf at
-        isByCode =
-            uses at Recovery
-                && Set.null (ownersApprovingIn (usedBy at))
-                && not (any (Set.member Unattended) (active known))
         raised =
             [a | ActorEvent (ActorRegistered a _ _) <- events]
                 <> [a | ActorEvent (ActorRoleChanged a _) <- events, not (isOwner a)]
-        given = [a | ActorEvent (CredentialAdded a _) <- events]
-        reset = [a | ActorEvent (ActorCredentialsReset a _) <- events]
+        given = givenIn events
         isOwner :: ActorId -> Bool
         isOwner a = permissionsOf (Person a Owner) `elem` active known
-        hasPasskey a = or [a == b | permissions <- Map.elems (active known), PasskeyOf b _ <- Set.toList permissions]
+
+
+givenIn, resetIn :: [DomainEvent] -> [ActorId]
+givenIn events = [a | ActorEvent (CredentialAdded a _) <- events]
+resetIn events = [a | ActorEvent (ActorCredentialsReset a _) <- events]
+
+
+hasPasskey :: Standpoint c -> ActorId -> Bool
+hasPasskey at a =
+    or
+        [ a == b | permissions <- Map.elems (active (standingOf at)), PasskeyOf b _ <- Set.toList permissions
+        ]
+
+
+hasWaiver :: Standpoint c -> Bool
+hasWaiver = any (Set.member Unattended) . active . standingOf

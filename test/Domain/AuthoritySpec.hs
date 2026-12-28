@@ -334,6 +334,16 @@ spec = describe "Domain.Authority" do
                 \change ->
                     (change, allows (without [3]) recovering change) `shouldBe` (change, False)
 
+        it "FR-MEM-003 招待も止められる" do
+            let
+                invited =
+                    approving {
+                        active = Map.insert 20 (permissionsOf (Invitation bob (mkId 60))) (active approving)
+                        , enrolled = Map.insert 20 (permissionsOf (Invitation bob (mkId 60))) (enrolled approving)
+                        }
+            allows invited recovering (Revoking 20) `shouldBe` True
+            allows invited bookkeeper (Revoking 20) `shouldBe` False
+
         it "後継は、復旧の鍵だけが、決まった権限で登録できる。止めることは誰にもできない" do
             let
                 successor = EnrollingSuccessor (permissionsOf RecoveryKey)
