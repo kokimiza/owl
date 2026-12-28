@@ -144,7 +144,7 @@ exchange mine theirs wanted = do
                 any0
                 dial
                 (testAuth self)
-                BS.empty
+                NoDiscovery
                 (bookSyncHandler keys root self (declaredUser "owner"))
         heard = \case
             Listening at -> writeChan addresses at

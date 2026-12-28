@@ -72,6 +72,15 @@ const CHANNEL: usize = 256;
 /// 認証の失敗で接続を閉じるときのアプリケーションのエラーコード。
 const CLOSE_AUTH: u64 = 1;
 
+/// 発見（mDNS）のしかた。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Discovery {
+    /// 不透明な組織の値（空なら発見しない）
+    pub value: Vec<u8>,
+    /// 自分を広告するか。すぐに止まる起動は、相手を見つけるだけにする
+    pub advertise: bool,
+}
+
 /// 走っている駆動部。`commands` をすべて手放すと止まる。
 #[derive(Debug)]
 pub struct Node {
@@ -89,7 +98,7 @@ pub struct Node {
 ///
 /// ソケットを開けないとき、TLS の身元・設定を作れないとき。
 pub async fn start(local: PeerId, bind: SocketAddr) -> Result<Node, NodeError> {
-    start_with_discovery(local, bind, Vec::new()).await
+    start_with_discovery(local, bind, Discovery::default()).await
 }
 
 /// mDNS の不透明な組織の値つきで始める。空なら発見しない。
@@ -100,7 +109,7 @@ pub async fn start(local: PeerId, bind: SocketAddr) -> Result<Node, NodeError> {
 pub async fn start_with_discovery(
     local: PeerId,
     bind: SocketAddr,
-    discovery: Vec<u8>,
+    discovery: Discovery,
 ) -> Result<Node, NodeError> {
     let socket = UdpSocket::bind(bind).await?;
     let addr = socket.local_addr()?;
@@ -178,7 +187,7 @@ struct Driver {
     pending_objects: HashMap<u64, (ConnId, ObjectId)>,
     pending_manifests: HashMap<u64, ConnId>,
     pending_evidence: HashMap<u64, (ConnId, ObjectId)>,
-    discovery: Vec<u8>,
+    discovery: Discovery,
     /// Full Mesh の接続計画
     mesh: MeshPlanner,
     mdns_socket: Option<UdpSocket>,

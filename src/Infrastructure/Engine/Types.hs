@@ -113,8 +113,7 @@ data EngineConfig = EngineConfig {
     , engineListen :: Address
     , engineDial :: [Address]
     , engineAuthenticator :: Authenticator
-    , engineDiscovery :: ByteString
-    -- ^ mDNS に載せる不透明な組織の値（32 バイト）。空なら発見しない
+    , engineDiscovery :: Discovery
     , engineSync :: SyncHandler
     }
 

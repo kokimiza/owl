@@ -47,7 +47,7 @@ import Domain.Shared.Actor (Actor)
 import Domain.Shared.Id (Id (..), Kind (KPeer))
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Engine (EngineConfig (..), EngineEvents (..), SyncHandler (..), withEngine)
-import Infrastructure.Ipc.Message (Address, anyIpv4, parseAddress, unspecifiedFor)
+import Infrastructure.Ipc.Message (Address, Discovery (..), anyIpv4, parseAddress, unspecifiedFor)
 import Infrastructure.Membership (membershipAuthenticator)
 import Infrastructure.OpenBook.Session (OpenBook (..), openBook)
 import Infrastructure.Originals
@@ -155,7 +155,7 @@ fetchFromPeers exe keys peer actor presence root disk session evidenceId wanted 
                     , engineListen = listenAddress
                     , engineDial = dials
                     , engineAuthenticator = membershipAuthenticator keys root peer
-                    , engineDiscovery = discovery
+                    , engineDiscovery = maybe NoDiscovery BrowseOnly discovery
                     , engineSync = handler
                     }
             engineEvents =

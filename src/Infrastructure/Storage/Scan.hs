@@ -43,7 +43,8 @@ import Infrastructure.Engine
     , withEngine
     )
 import Infrastructure.Ipc.Message
-    ( ScanCandidate (..)
+    ( Discovery (..)
+    , ScanCandidate (..)
     , ScanFailure (..)
     , parseAddress
     )
@@ -156,7 +157,7 @@ runScan exe keys peer book dir = do
                 , engineListen = listenAddress
                 , engineDial = []
                 , engineAuthenticator = membershipAuthenticator keys (openedRoot book) peer
-                , engineDiscovery = discovery
+                , engineDiscovery = maybe NoDiscovery BrowseOnly discovery
                 , engineSync = bookSyncHandler keys (openedRoot book) peer actor
                 }
         events =

@@ -24,7 +24,6 @@ import Data.UUID.Types (UUID)
 import System.Timeout (timeout)
 
 import Data.ByteArray qualified as BA
-import Data.ByteString qualified as BS
 
 import Application.Command.Env (Committed (..))
 import Application.Command.Membership.AddPeer (addPeer)
@@ -46,7 +45,7 @@ import Infrastructure.Engine
     , noSync
     , withEngine
     )
-import Infrastructure.Ipc.Message (Address, exporterBytes)
+import Infrastructure.Ipc.Message (Address, Discovery (..), exporterBytes)
 import Infrastructure.Membership
 import Infrastructure.OpenBook.Peers.Common
 import Infrastructure.OpenBook.Peers.Response
@@ -139,7 +138,7 @@ waitForJoin exe session terms expires listen approve = do
                         void (tryPutMVar done committed)
                     pure Nothing
                 }
-        config = EngineConfig exe peer listen [] authenticator BS.empty noSync
+        config = EngineConfig exe peer listen [] authenticator NoDiscovery noSync
         events =
             EngineEvents
                 ( \case

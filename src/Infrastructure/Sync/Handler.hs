@@ -18,7 +18,6 @@ import Control.Monad (void, when)
 import Data.ByteString (ByteString)
 
 import Data.ByteArray qualified as BA
-import Data.ByteString qualified as BS
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 import Steady.Hash qualified as Hash
@@ -47,14 +46,14 @@ import Infrastructure.Sync.Store qualified as SyncStore
 
 
 -- | mDNS に載せる不透明な組織の値。組織 ID そのものは載せない（9.10.1）。
-discoveryValue :: KeyStore -> FilePath -> UUID.UUID -> Actor -> IO ByteString
+discoveryValue :: KeyStore -> FilePath -> UUID.UUID -> Actor -> IO (Maybe ByteString)
 discoveryValue keys root peer actor = do
     opened <- openBook keys peer actor root
     pure case opened of
         Right b
             | Just (Id org) <- membershipOrganization (bookMembership (openedState b)) ->
-                BA.convert (Hash.hashWith Hash.SHA256 (TE.encodeUtf8 ("owl/discovery/1" <> UUID.toText org)))
-        _ -> BS.empty
+                Just (BA.convert (Hash.hashWith Hash.SHA256 (TE.encodeUtf8 ("owl/discovery/1" <> UUID.toText org))))
+        _ -> Nothing
 
 
 bookSyncHandler :: KeyStore -> FilePath -> UUID.UUID -> Actor -> SyncHandler

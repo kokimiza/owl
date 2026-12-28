@@ -20,6 +20,7 @@ module Infrastructure.Ipc.Message
     , anyIpv4
     , Exporter
     , exporterBytes
+    , Discovery (..)
     , ToEngine (..)
     , FromEngine (..)
     , ScanCandidate (..)

@@ -96,16 +96,24 @@ spec = do
     describe "the shared vectors" $ do
         it "covers every vector in the file" $ do
             vs <- loadVectors
-            Map.size vs `shouldBe` 44
+            Map.size vs `shouldBe` 45
         it "encodes every owl-to-engine message exactly as Rust reads it" $ do
             vs <- loadVectors
             let
                 v6 = mkAddress (BS.pack ([0xfe, 0x80] <> replicate 13 0 <> [1])) 4433
                 expected =
-                    [ ("start", (\p a -> Start p a BS.empty) <$> uuidOf [1 .. 16] <*> ipv4 [0, 0, 0, 0] 4433)
+                    [ ("start", (\p a -> Start p a NoDiscovery) <$> uuidOf [1 .. 16] <*> ipv4 [0, 0, 0, 0] 4433)
                     ,
                         ( "start-discovery"
-                        , (\p a -> Start p a (BS.replicate 32 0xd0)) <$> uuidOf [1 .. 16] <*> ipv4 [0, 0, 0, 0] 4433
+                        , (\p a -> Start p a (Advertised (BS.replicate 32 0xd0)))
+                            <$> uuidOf [1 .. 16]
+                            <*> ipv4 [0, 0, 0, 0] 4433
+                        )
+                    ,
+                        ( "start-browse-only"
+                        , (\p a -> Start p a (BrowseOnly (BS.replicate 32 0xd0)))
+                            <$> uuidOf [1 .. 16]
+                            <*> ipv4 [0, 0, 0, 0] 4433
                         )
                     , ("connect", Connect <$> v6)
                     , ("auth-proof", Just (AuthProof 7 (BS.pack [1, 2, 3])))
@@ -128,7 +136,7 @@ spec = do
                     , ("lease-announce", Just (LeaseAnnounce (BS.pack [1, 2, 3])))
                     , ("scan-storage", Just (ScanStorage 9 "/mnt/nas" 100 4 1024 True))
                     ]
-            length expected `shouldBe` 19
+            length expected `shouldBe` 20
             traverse_
                 (\(name, msg) -> (name, encodeToEngine <$> msg) `shouldBe` (name, vector vs "owl-to-engine" name))
                 expected

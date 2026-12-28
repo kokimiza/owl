@@ -79,7 +79,7 @@ impl Driver {
     }
 
     pub(super) async fn mdns(&mut self, now: Instant) {
-        if self.discovery.is_empty() {
+        if self.discovery.value.is_empty() {
             return;
         }
         if self.mdns_socket.is_none() {
@@ -107,18 +107,23 @@ impl Driver {
             .is_none_or(|last| now.duration_since(last) >= MDNS_INTERVAL);
         if due {
             self.last_mdns = Some(now);
+            // 短い起動は、相手を見つけるだけで自分を広告しない（つながれても、すぐに止まる）
+            let advertisement = self.discovery.advertise.then(|| {
+                let instance = hex_bytes(self.discovery.value.get(..8).unwrap_or_default());
+                mdns::advertisement(&instance, &self.discovery.value, self.addr)
+            });
             if let Some(socket) = &self.mdns_socket {
-                let instance = hex_bytes(self.discovery.get(..8).unwrap_or_default());
-                let packet = mdns::advertisement(&instance, &self.discovery, self.addr);
-                let _ignored = socket.send_to(&packet, mdns::MULTICAST).await;
+                if let Some(packet) = &advertisement {
+                    let _ignored = socket.send_to(packet, mdns::MULTICAST).await;
+                }
                 let _ignored = socket
                     .send_to(&mdns::query(), mdns::MULTICAST)
                     .await;
             }
             if let Some(socket) = &self.mdns_socket_v6 {
-                let instance = hex_bytes(self.discovery.get(..8).unwrap_or_default());
-                let packet = mdns::advertisement(&instance, &self.discovery, self.addr);
-                let _ignored = socket.send_to(&packet, mdns::MULTICAST_V6).await;
+                if let Some(packet) = &advertisement {
+                    let _ignored = socket.send_to(packet, mdns::MULTICAST_V6).await;
+                }
                 let _ignored = socket
                     .send_to(&mdns::query(), mdns::MULTICAST_V6)
                     .await;
@@ -134,7 +139,7 @@ impl Driver {
                     .unwrap_or_else(|_| Err(io::Error::from(io::ErrorKind::WouldBlock)))
             {
                 if let Some(found) = mdns::parse_advertisement(buf.get(..len).unwrap_or_default()) {
-                    let ours = hex_bytes(&self.discovery);
+                    let ours = hex_bytes(&self.discovery.value);
                     let reachable = mdns::reachable_at(&found, from);
                     if found.org == ours && reachable != self.addr {
                         found_addrs.push(reachable);
@@ -149,7 +154,7 @@ impl Driver {
                     .unwrap_or_else(|_| Err(io::Error::from(io::ErrorKind::WouldBlock)))
             {
                 if let Some(found) = mdns::parse_advertisement(buf.get(..len).unwrap_or_default()) {
-                    let ours = hex_bytes(&self.discovery);
+                    let ours = hex_bytes(&self.discovery.value);
                     let reachable = mdns::reachable_at(&found, from);
                     if found.org == ours && reachable != self.addr {
                         found_addrs.push(reachable);

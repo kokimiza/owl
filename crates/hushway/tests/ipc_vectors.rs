@@ -20,7 +20,7 @@ use hushway::ipc::{
     NodeCommand, Request, SessionToken, decode_request, encode_event, encode_hello,
     encode_scan_results, encode_start_failed,
 };
-use hushway::node::{ConnId, Event, Telemetry};
+use hushway::node::{ConnId, Discovery, Event, Telemetry};
 use prost::Message;
 
 const VECTORS: &str = include_str!("../../../proto/owl/ipc/v1/vectors.txt");
@@ -68,7 +68,7 @@ fn owl_to_engine_vectors_read_into_the_expected_requests() {
             Request::Start {
                 peer: PeerId(core::array::from_fn(|i| u8::try_from(i + 1).expect("small"))),
                 listen: "0.0.0.0:4433".parse().expect("an address"),
-                discovery: Vec::new(),
+                discovery: Discovery::default(),
             },
         ),
         (
@@ -76,7 +76,15 @@ fn owl_to_engine_vectors_read_into_the_expected_requests() {
             Request::Start {
                 peer: PeerId(core::array::from_fn(|i| u8::try_from(i + 1).expect("small"))),
                 listen: "0.0.0.0:4433".parse().expect("an address"),
-                discovery: vec![0xd0; 32],
+                discovery: Discovery { value: vec![0xd0; 32], advertise: true },
+            },
+        ),
+        (
+            "start-browse-only",
+            Request::Start {
+                peer: PeerId(core::array::from_fn(|i| u8::try_from(i + 1).expect("small"))),
+                listen: "0.0.0.0:4433".parse().expect("an address"),
+                discovery: Discovery { value: vec![0xd0; 32], advertise: false },
             },
         ),
         (
@@ -372,5 +380,5 @@ fn the_auth_challenge_vector_has_the_defined_fields() {
 
 #[test]
 fn every_vector_is_checked() {
-    assert_eq!(vectors().len(), 44, "add a check when a vector is added");
+    assert_eq!(vectors().len(), 45, "add a check when a vector is added");
 }

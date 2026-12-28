@@ -25,7 +25,7 @@ import Infrastructure.Engine
     , watchBook
     , withEngine
     )
-import Infrastructure.Ipc.Message (Address, parseAddress)
+import Infrastructure.Ipc.Message (Address, Discovery (..), parseAddress)
 import Infrastructure.Membership (membershipAuthenticator)
 import Infrastructure.NetworkDemo (runNetworkDemo)
 import Infrastructure.Shittaka (exploreOnce, withSearch)
@@ -150,7 +150,7 @@ engineConfig peer book listen dial = do
             listenAt
             dialAt
             (membershipAuthenticator osKeyStore book peer)
-            discovery
+            (maybe NoDiscovery Advertised discovery)
             (bookSyncHandler osKeyStore book peer (declaredUser "owner"))
         )
 

@@ -5,7 +5,7 @@ use std::net::{IpAddr, SocketAddr};
 use crate::auth::{MAX_PAIR_PAYLOAD, MAX_PROOF, PeerId};
 use crate::discovery::{HashMode, ScanLimits};
 use crate::gossip::{MAX_LEASE_ANNOUNCEMENT, ManifestHash};
-use crate::node::{Command, ConnId};
+use crate::node::{Command, ConnId, Discovery};
 use crate::sync::ObjectId;
 
 use super::{IpcError, wire};
@@ -19,8 +19,8 @@ pub enum Request {
         peer: PeerId,
         /// 待ち受けるアドレス
         listen: SocketAddr,
-        /// mDNS の不透明な組織の値（空なら発見しない）
-        discovery: Vec<u8>,
+        /// 発見のしかた
+        discovery: Discovery,
     },
     /// 駆動部への指示
     Command(NodeCommand),
@@ -238,7 +238,10 @@ pub fn decode_request(bytes: &[u8]) -> Result<Request, IpcError> {
             return Ok(Request::Start {
                 peer: peer_id(&start.peer_id)?,
                 listen: socket_addr(start.listen.as_ref())?,
-                discovery: start.discovery,
+                discovery: Discovery {
+                    advertise: !start.discovery.is_empty() && !start.browse_only,
+                    value: start.discovery,
+                },
             });
         },
         Body::Connect(connect) => NodeCommand::Connect(socket_addr(connect.to.as_ref())?),

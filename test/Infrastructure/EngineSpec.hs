@@ -115,7 +115,7 @@ listeningOn = \case
 
 
 config :: FilePath -> UUID -> Address -> [Address] -> Authenticator -> EngineConfig
-config exe peer listen dial auth = EngineConfig exe peer listen dial auth BS.empty noSync
+config exe peer listen dial auth = EngineConfig exe peer listen dial auth NoDiscovery noSync
 
 
 spec :: Spec

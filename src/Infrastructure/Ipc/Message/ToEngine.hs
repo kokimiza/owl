@@ -1,6 +1,7 @@
 -- | エンジンへの指示。
 module Infrastructure.Ipc.Message.ToEngine
-    ( ToEngine (..)
+    ( Discovery (..)
+    , ToEngine (..)
     , encodeToEngine
     )
 where
@@ -10,7 +11,6 @@ import Data.Text (Text)
 import Data.UUID.Types (UUID)
 import Data.Word (Word64)
 
-import Data.ByteString qualified as BS
 import Data.Text.Encoding qualified as TE
 
 import Infrastructure.Ipc.Message.Address
@@ -18,10 +18,20 @@ import Infrastructure.Ipc.Message.Wire
 import Infrastructure.Ipc.Wire
 
 
+-- | mDNS による発見のしかた。値は不透明な組織の値（32 バイト）。
+data Discovery
+    = NoDiscovery
+    | -- | 相手を見つけ、自分も広告する
+      Advertised ByteString
+    | -- | 相手を見つけるだけで、自分を広告しない。すぐに止まる起動に使う
+      BrowseOnly ByteString
+    deriving stock (Eq, Show)
+
+
 -- | owl → hushway。
 data ToEngine
-    = -- | 自端末・待ち受けるアドレス・mDNS の不透明な組織の値（32 バイト、なければ空）
-      Start UUID Address ByteString
+    = -- | 自端末・待ち受けるアドレス・発見のしかた
+      Start UUID Address Discovery
     | Connect Address
     | AuthProof Word64 ByteString
     | AuthDecline Word64
@@ -57,7 +67,10 @@ encodeToEngine =
                 1
                 ( bytes 1 (uuidBytes peer)
                     <> message 2 (address listen)
-                    <> if BS.null discovery then mempty else bytes 3 discovery
+                    <> case discovery of
+                        NoDiscovery -> mempty
+                        Advertised value -> bytes 3 value
+                        BrowseOnly value -> bytes 3 value <> varint 4 1
                 )
         Connect to -> message 2 (message 1 (address to))
         AuthProof conn proof -> message 3 (varint 1 conn <> bytes 2 proof)

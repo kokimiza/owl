@@ -37,6 +37,7 @@ import Infrastructure.Backup
     )
 import Infrastructure.Crypto.KeyStore (KeyStore (..))
 import Infrastructure.Engine (EngineConfig (..), EngineEvents (..), noSync, withEngine)
+import Infrastructure.Ipc.Message (Discovery (..))
 import Infrastructure.Membership
     ( ensurePeerKeys
     , membershipAuthenticator
@@ -249,7 +250,7 @@ pairsWith copyBook =
         heard <- newChan
         let
             engine keys peer root listenAt dial =
-                EngineConfig exe peer listenAt dial (membershipAuthenticator keys root peer) BS.empty noSync
+                EngineConfig exe peer listenAt dial (membershipAuthenticator keys root peer) NoDiscovery noSync
             watch = EngineEvents (writeChan heard) (\_ -> pure ())
         inviterAt <- expectJust "the inviter's sync address" (parsePeerAddress "127.0.0.1:47432")
         joinerAt <- expectJust "the joiner's sync address" (parsePeerAddress "127.0.0.1:0")

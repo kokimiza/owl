@@ -55,6 +55,7 @@ message Start {
   bytes peer_id = 1;          // 自端末の Peer ID（16 バイト）
   SocketAddress listen = 2;   // 待ち受けるアドレス
   bytes discovery = 3;        // mDNS の不透明な組織の値（32 バイト、空なら発見しない）
+  bool browse_only = 4;       // 相手を見つけるだけで、自分を広告しない（すぐに止まる起動）
 }
 
 message Connect {

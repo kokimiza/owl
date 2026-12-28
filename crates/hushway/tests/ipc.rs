@@ -19,7 +19,7 @@ use hushway::ipc::{
     self, IpcError, MAX_MESSAGE, NodeCommand, Request, SessionToken, VERSION, decode_request,
     encode_event, read_frame, write_frame,
 };
-use hushway::node::{ConnId, Event, Node, Telemetry};
+use hushway::node::{ConnId, Discovery, Event, Node, Telemetry};
 use prost::Message;
 use tokio::io::{AsyncWriteExt, DuplexStream, ReadHalf, WriteHalf, duplex, split};
 use tokio::sync::mpsc;
@@ -52,6 +52,7 @@ fn start(peer: PeerId, listen: SocketAddr) -> Vec<u8> {
     request(to_engine::Body::Start(wire::Start {
         peer_id: peer.0.to_vec(),
         discovery: Vec::new(),
+        browse_only: false,
         listen: Some(address(listen)),
     }))
 }
@@ -96,7 +97,7 @@ fn every_request_is_read_into_its_typed_value() -> TestResult {
         decode_request(&start(ALICE, "0.0.0.0:4433".parse()?))?,
         Request::Start {
             peer: ALICE,
-            discovery: Vec::new(),
+            discovery: Discovery::default(),
             listen: "0.0.0.0:4433".parse()?
         }
     );
@@ -147,17 +148,20 @@ fn nfr_sec_014_requests_with_wrong_lengths_or_missing_parts_are_refused() {
         request(to_engine::Body::Start(wire::Start {
             peer_id: vec![1; 15],
             discovery: Vec::new(),
+            browse_only: false,
             listen: Some(address(local())),
         })),
         // 待ち受けるアドレスがない・壊れている
         request(to_engine::Body::Start(wire::Start {
             peer_id: vec![1; 16],
             discovery: Vec::new(),
+            browse_only: false,
             listen: None,
         })),
         request(to_engine::Body::Start(wire::Start {
             peer_id: vec![1; 16],
             discovery: Vec::new(),
+            browse_only: false,
             listen: Some(wire::SocketAddress { ip: vec![127, 0, 0], port: 1 }),
         })),
         request(to_engine::Body::Connect(wire::Connect {

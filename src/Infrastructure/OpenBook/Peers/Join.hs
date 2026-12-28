@@ -19,8 +19,6 @@ import Data.Time.Clock (diffUTCTime, getCurrentTime)
 import Data.UUID.Types (UUID)
 import System.Timeout (timeout)
 
-import Data.ByteString qualified as BS
-
 import Domain.Book (BookId, bookMembership)
 import Domain.Membership
 import Domain.Shared.Epoch (Epoch (..))
@@ -33,7 +31,13 @@ import Infrastructure.Engine
     , noSync
     , withEngine
     )
-import Infrastructure.Ipc.Message (Address, exporterBytes, parseAddress, unspecifiedFor)
+import Infrastructure.Ipc.Message
+    ( Address
+    , Discovery (..)
+    , exporterBytes
+    , parseAddress
+    , unspecifiedFor
+    )
 import Infrastructure.Membership
 import Infrastructure.OpenBook.Peers.Common
 import Infrastructure.OpenBook.Peers.Response
@@ -106,7 +110,7 @@ dialJoin exe keys peer root book address signing exchange code = do
                 }
         -- 招待した端末と同じ種類（IPv4・IPv6）のアドレスで待ち受ける
         listen = unspecifiedFor address
-        config = EngineConfig exe peer listen [address] authenticator BS.empty noSync
+        config = EngineConfig exe peer listen [address] authenticator NoDiscovery noSync
         events =
             EngineEvents
                 ( \case

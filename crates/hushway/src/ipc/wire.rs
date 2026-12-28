@@ -85,6 +85,8 @@ pub struct Start {
     pub listen: Option<SocketAddress>,
     #[prost(bytes = "vec", tag = "3")]
     pub discovery: Vec<u8>,
+    #[prost(bool, tag = "4")]
+    pub browse_only: bool,
 }
 
 #[derive(Clone, PartialEq, Eq, prost::Message)]
