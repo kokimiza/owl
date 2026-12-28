@@ -23,10 +23,12 @@ module Domain.Authority
 where
 
 import Control.Monad (guard)
+import Data.Data (Data)
 import Data.Foldable (find)
 import Data.List (partition)
 import Data.Map.Strict (Map)
 import Data.Set (Set)
+import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -58,7 +60,7 @@ data Permission
       Recovery
     | -- | 利用者の承認なしに、止めたり下げたりしてよい、という許しである。登録には使えない
       Unattended
-    deriving stock (Eq, Ord, Show)
+    deriving stock (Data, Eq, Generic, Ord, Show)
 
 
 data Subject

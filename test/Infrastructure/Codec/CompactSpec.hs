@@ -19,6 +19,7 @@ import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.UUID.Types qualified as UUID
 
+import Domain.Authority (Permission)
 import Domain.Event (DomainEvent)
 import Domain.Shared.Money (Currency (JPY), Money (..))
 import Infrastructure.Codec.Compact
@@ -44,6 +45,11 @@ spec = describe "Infrastructure.Codec.Compact" $ do
                 events = variants 4 :: [DomainEvent]
             length events `shouldSatisfy` (> 200)
             for_ events \event -> decodeCompact (encodeCompact event) `shouldBe` Just event
+        it "returns every permission, with the devices, people and passkeys it names" $ do
+            let
+                permissions = variants 4 :: [Permission]
+            Set.size (Set.fromList permissions) `shouldSatisfy` (>= 10)
+            for_ permissions \permission -> decodeCompact (encodeCompact permission) `shouldBe` Just permission
         it "FR-MNY-001 returns amounts beyond 64 bits, and the boundaries where the encoding changes" $ do
             let
                 bits = [0, 1, 6, 7, 8, 55, 56, 57, 62, 63, 64, 65, 200] :: [Int]
