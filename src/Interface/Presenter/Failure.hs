@@ -30,6 +30,7 @@ import Domain.Book (BookError (..), BookState, bookChart, bookLedger, bookManage
 import Domain.Management (departmentCode, departmentContent, departmentName, findDepartment)
 import Domain.Sandbox (SandboxError (..))
 import Domain.Shared.Id (displayId)
+import Domain.TaxReturn (taxReturnInputOf)
 import Infrastructure.OpenBook
     ( ApprovalFailure (..)
     , Failure (..)
@@ -54,7 +55,8 @@ import Interface.Catalog.Failure.Reason (storeReasonText)
 import Interface.Catalog.Failure.Request (requestExplanation)
 import Interface.Catalog.Failure.Rule (codeOfRule)
 import Interface.Catalog.Failure.Tax
-    ( returnExplanation
+    ( filedPeriodExplanation
+    , returnExplanation
     , taxExplanation
     , unknownConditionExplanation
     )
@@ -143,6 +145,8 @@ presentFailure lang labels =
             BookAccountError e -> requirementExplanation lang labels (ruleName e) e
             BookTaxError e -> taxExplanation lang (ruleName e) e
             BookTaxReturnError e -> returnExplanation lang displayId (ruleName e) e
+            e@(ReopensFiledPeriod returns) ->
+                filedPeriodExplanation lang (ruleName e) (map taxReturnInputOf (NE.toList returns))
             BookTaxpayerError e@(Taxpayer.UnknownCondition c) -> unknownConditionExplanation lang (ruleName e) c
             BookPreservationError e@(Preservation.UnknownCondition c) -> unknownConditionExplanation lang (ruleName e) c
             other -> masterExplanation lang labels (ruleName other) other

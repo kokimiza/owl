@@ -157,7 +157,7 @@ commandForms = \case
     Period ->
         [ "owl period list [--book DIR]"
         , "owl period add-year --from DATE --to DATE [--book DIR]"
-        , "owl period reopen CLOSE --reason REASON [--book DIR]"
+        , "owl period reopen CLOSE --reason REASON [--already-filed] [--book DIR]"
         ]
     AssetCommand ->
         [ "owl asset list [--book DIR]"

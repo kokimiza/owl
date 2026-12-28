@@ -11,6 +11,8 @@ import Data.Text (Text)
 data ReopenCloseRequest = ReopenCloseRequest {
     roClose :: Text
     , roReason :: Text
+    , roKnowsFiled :: Bool
+    -- ^ 申告済みの期間であることを知って再開する
     }
     deriving stock (Eq, Show)
 

@@ -81,7 +81,7 @@ spec = describe "correctionTiming" $ do
                 ( reopenClose
                     (envOn 13)
                     later
-                    (ReopenCloseRequest (displayCloseIn (bookClosings later) close) "支払の誤り")
+                    (ReopenCloseRequest (displayCloseIn (bookClosings later) close) "支払の誤り" False)
                 )
         (afterReopen, inFebruary) <- reversed 21 (committedState reopened) paymentEntry 228
         correctionTiming afterReopen inFebruary `shouldBe` Just (ReopenedCorrection close (reason "支払の誤り"))

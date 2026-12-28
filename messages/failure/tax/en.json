@@ -116,5 +116,19 @@
       },
       "text": "Withdraw {later} first."
     }
+  },
+  "filedPeriod": {
+    "what": {
+      "$params": {
+        "returns": "Text"
+      },
+      "text": "The period of this close has been filed: {returns}"
+    },
+    "why": {
+      "text": "Changing records after reopening can make the books differ from the figures you filed. Reopening is not prevented."
+    },
+    "fix": {
+      "text": "To reopen anyway, add --already-filed. If the figures change, check whether an amended return is needed and record it with owl tax return."
+    }
   }
 }

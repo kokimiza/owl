@@ -6,6 +6,7 @@ module Domain.Book.Command
 where
 
 import Data.Data (Data)
+import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import GHC.Generics (Generic)
@@ -160,6 +161,8 @@ data BookError
     | BookCorrectionError Correction.CorrectionError
     | MissingReportBase
     | BookClosingError Closing.ClosingError
+    | -- | 申告済みの期間の締めを、そのことを知ったと答えずに再開しようとした
+      ReopensFiledPeriod (NonEmpty TaxReturn.TaxReturn)
     | BookReportError Report.ReportError
     | AmendmentDecisionUnavailable Decision.DecisionId
     | RestatementNeedsErrorCorrection Decision.DecisionId

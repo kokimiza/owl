@@ -1520,6 +1520,7 @@ library
     other-modules:
         Domain.Book.StandardChart
         Domain.Book.Readiness
+        Domain.Book.Reopening
         Domain.Book.Readiness.Input
         Domain.Book.Readiness.Integrity
         Domain.Book.Readiness.Master

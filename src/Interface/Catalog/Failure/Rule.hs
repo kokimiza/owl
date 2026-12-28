@@ -275,6 +275,7 @@ ruleCodes =
         , ("ReturnPeriodNotRecorded", ("E-TAX-010", "FR-AMD-004"))
         , ("ReturnAlreadyWithdrawn", ("E-TAX-011", "FR-AMD-004"))
         , ("ReturnHasAmendment", ("E-TAX-012", "WH3"))
+        , ("ReopensFiledPeriod", ("E-CLS-006", "FR-AMD-004"))
         , ("DepartmentUnavailableOnLine", ("E-MGT-003", "MG7"))
         , ("OutsideFiscalYears", ("E-PRD-002", "PR3"))
         , ("AxisNotUsedOnLine", ("E-MGT-011", "MG2"))

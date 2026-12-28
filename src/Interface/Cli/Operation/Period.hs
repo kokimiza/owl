@@ -41,13 +41,17 @@ closeOperation args = do
         _ -> Nothing
 
 
--- | @owl period add-year --from <日> --to <日>@ / @reopen <締め> --reason@
+-- | @owl period add-year --from <日> --to <日>@ / @reopen <締め> --reason [--already-filed]@
 periodOperation :: [String] -> Maybe (FilePath, Operation)
 periodOperation args = do
-    (book, a) <- parsed [] [] ["--from", "--to", "--reason"] args
+    (book, a) <- parsed ["--already-filed"] [] ["--from", "--to", "--reason"] args
     fmap (book,) $ case positional a of
         ["add-year"] -> OnPeriod . AddFiscalYearOp <$> (AddFiscalYearRequest <$> day "--from" a <*> day "--to" a)
-        ["reopen", close] -> OnPeriod . ReopenCloseOp . ReopenCloseRequest (T.pack close) <$> required "--reason" a
+        ["reopen", close] ->
+            OnPeriod
+                . ReopenCloseOp
+                . (\reason -> ReopenCloseRequest (T.pack close) reason (flag "--already-filed" a))
+                <$> required "--reason" a
         _ -> Nothing
 
 

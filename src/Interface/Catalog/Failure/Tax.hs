@@ -7,6 +7,7 @@ module Interface.Catalog.Failure.Tax
     ( taxExplanation
     , unknownConditionExplanation
     , returnExplanation
+    , filedPeriodExplanation
     )
 where
 
@@ -17,11 +18,12 @@ import Data.Text qualified as T
 
 import Domain.LegalRule (Condition (..))
 import Domain.Tax (TaxCategory (..), TaxError (..))
-import Domain.TaxReturn (TaxReturnError (..), TaxReturnId)
+import Domain.TaxReturn (TaxReturnError (..), TaxReturnId, TaxReturnInput (..))
 import Domain.Taxpayer (taxPeriodText)
 import Interface.Catalog.Failure (Explanation (..))
 import Interface.Catalog.Failure.Rule (findRuleCode)
 import Interface.Catalog.Language (Language, localeOf)
+import Interface.Catalog.Tax.Return (filedTaxText)
 
 
 $( haraglideDispatcher
@@ -91,6 +93,22 @@ returnExplanation lang shown name = \case
     _ -> Nothing
     where
         locale = localeOf lang
+
+
+-- | 申告済みの期間の締めの再開。@returns@ は、その期間の申告。
+filedPeriodExplanation :: Language -> Text -> [TaxReturnInput] -> Maybe Explanation
+filedPeriodExplanation lang name returns =
+    explained
+        name
+        ( filedPeriodWhat locale (T.intercalate listSeparator (map described returns))
+        , filedPeriodWhy locale
+        , filedPeriodFix locale
+        )
+    where
+        locale = localeOf lang
+        described r =
+            T.unwords
+                [filedTaxText lang (returnTax r), taxPeriodText (returnPeriod r), T.show (returnFiledOn r)]
 
 
 explained :: Text -> (Text, Text, Text) -> Maybe Explanation

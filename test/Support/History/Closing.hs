@@ -227,5 +227,5 @@ closingSteps r paid = do
     january <-
         responseClose <$> commitWithAcks r "close january" \acks e s ->
             closePeriod e s (ClosePeriodRequest "2027-01" acks emptyCheckInputs)
-    _ <- commit r "reopen january" \e s -> reopenClose e s (ReopenCloseRequest january "訂正のため再開")
+    _ <- commit r "reopen january" \e s -> reopenClose e s (ReopenCloseRequest january "訂正のため再開" False)
     pure ()

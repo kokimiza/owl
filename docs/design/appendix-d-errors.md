@@ -237,6 +237,7 @@
 | E-CLS-003 | AlreadyClosed | FR-CLS-015 |
 | E-CLS-004 | PreviousPeriodOpen | 6.11.2 |
 | E-CLS-005 | ReopenOrder | CL2 |
+| E-CLS-006 | ReopensFiledPeriod（申告済みの期間の締めを、--already-filed を付けずに再開しようとした） | FR-AMD-004 |
 | E-CHG-001 | ChangeCategoryRequired（確定判断の改訂に変更区分がない） | FR-CHG-001, C1 |
 | E-CHG-002 | AssessmentConclusionRequired | FR-CHG-002, FR-CHG-003 |
 | E-CHG-003 | ErrorAssessmentUnavailable | FR-CHG-001, C3 |

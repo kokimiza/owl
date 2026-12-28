@@ -76,7 +76,7 @@ closingHistory = recording \r -> do
     year <-
         responseYearClose <$> commitWithAcks r "close year" \acks e s ->
             closeYear e s (CloseYearRequest "FY2027" acks emptyCheckInputs)
-    _ <- commit r "reopen year" \e s -> reopenClose e s (ReopenCloseRequest year "決算の修正")
+    _ <- commit r "reopen year" \e s -> reopenClose e s (ReopenCloseRequest year "決算の修正" False)
     pure ()
 
 
