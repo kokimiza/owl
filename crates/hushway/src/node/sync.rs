@@ -164,8 +164,6 @@ impl Driver {
                     ciphertext,
                     hash,
                 } => {
-                    let plain_len =
-                        u64::try_from(ciphertext.len().saturating_sub(16)).unwrap_or(u64::MAX);
                     self.pending.push(Event::EvidenceChunk {
                         conn: conn_id,
                         from: peer,
@@ -177,15 +175,6 @@ impl Driver {
                         ciphertext,
                         hash,
                     });
-                    let next = offset + plain_len;
-                    if next < total
-                        && let Some(conn) = self.conns.iter_mut().find(|c| c.id == conn_id)
-                    {
-                        conn.send_sync(
-                            &SyncFrame::EvidenceQuery { evidence, offset: next },
-                            &mut self.pending,
-                        );
-                    }
                 },
                 SyncFrame::EvidenceRefused { evidence, reason } => {
                     self.pending

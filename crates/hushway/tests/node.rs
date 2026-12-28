@@ -724,24 +724,22 @@ async fn connected() -> TestResult<(Node, Node)> {
     Ok((alice?.1, bob?.1))
 }
 
-/// 帯域の上限（1 秒分）を超える原本も、区切りを落とさずに最後まで届く。
+/// 帯域の上限（1 秒分）を超える原本も、区切りを落とさずに最後まで届く。続きは受け手の owl だけが求めるので、
+/// 同じ位置の要求が重ならない。
 #[tokio::test]
 async fn fr_syn_008_an_original_larger_than_the_rate_limit_arrives_completely() -> TestResult {
     const CHUNK: usize = 64 * 1024;
     const TOTAL: u64 = 24 * 64 * 1024;
     let (mut alice, mut bob) = connected().await?;
-    bob.commands
-        .send(Command::FetchEvidence {
-            peer: ALICE,
-            evidence: [9; 16],
-            offset: 0,
-        })
-        .await?;
+    let fetch = |offset| Command::FetchEvidence { peer: ALICE, evidence: [9; 16], offset };
+    bob.commands.send(fetch(0)).await?;
+    let mut asked = Vec::new();
     let mut arrived = Vec::new();
     timeout(LIMIT, async {
         while arrived.len() < 24 {
             tokio::select! {
                 Some(event) = alice.events.recv() => if let Event::EvidenceRequest { request, offset, .. } = event {
+                    asked.push(offset);
                     alice.commands.send(Command::EvidenceData {
                         request,
                         offset,
@@ -755,6 +753,10 @@ async fn fr_syn_008_an_original_larger_than_the_rate_limit_arrives_completely() 
                 },
                 Some(event) = bob.events.recv() => if let Event::EvidenceChunk { offset, .. } = event {
                     arrived.push(offset);
+                    let next = offset + 64 * 1024;
+                    if next < TOTAL {
+                        bob.commands.send(fetch(next)).await.expect("bob is running");
+                    }
                 },
             }
         }
@@ -762,6 +764,7 @@ async fn fr_syn_008_an_original_larger_than_the_rate_limit_arrives_completely() 
     .await
     .map_err(|_| "the original stopped arriving")?;
     let expected: Vec<u64> = (0..24).map(|n| n * 64 * 1024).collect();
+    assert_eq!(asked, expected);
     assert_eq!(arrived, expected);
     Ok(())
 }
