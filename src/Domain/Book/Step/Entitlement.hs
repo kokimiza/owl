@@ -41,7 +41,7 @@ checkEntitlement at events directory = do
     unless (isEachAuthenticated (usedBy at)) (Left Impersonates)
     exact <- first NotInForce (carriesExactly (basis (backing at)) events (carried (backing at)))
     unless exact (Left CarriesOtherChanges)
-    -- 権限の層は、断られた記録で登録された許しや Owner も数えて通している。残っているときだけ、採用された登録だけで確かめ直す
+    -- 権限の層は、失効した端末の記録を除いて初めて断られた登録を、まだ数えていることがある。残っているときだけ、採用された登録だけで確かめ直す
     unless
         (Map.null (lingering (basis (backing at))) || all isWithinAuthority (carried (backing at)))
         (Left ChangesBeyondAuthority)
@@ -60,8 +60,10 @@ checkEntitlement at events directory = do
             Map.null (enrolled (standingOf at))
                 && or [True | MembershipEvent (OrganizationCreated {}) <- events]
         isWithinAuthority one = case change one of
-            Revoking p | Map.member p (lingering (basis (backing at))) -> True
+            Revoking p
+                | Map.member p refused -> mayStopLingering refused (standingOf at) (usedBy at) p
             asked -> mayChange (standingOf at) (usedBy at) asked
+        refused = lingering (basis (backing at))
         holdsAny permission = any (Set.member permission) (active (standingOf at))
         isApproved operation
             | Person.Member `elem` requiredRoles operation = not (Set.null (approversIn (usedBy at)))

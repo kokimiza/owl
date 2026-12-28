@@ -260,6 +260,17 @@ spec = describe "Domain.Authority.Carried" do
                 with p = (next approved renaming) {carries = [Carried (Revoking p) Nothing]}
             attempt above (with (Enrolled 10 0)) `shouldReturn` Right ()
             attempt above (with (Enrolled 3 0)) `shouldReturn` refused
+        it "FR-MEM-004 止められるのは、端末を管理できる者だけ" do
+            let
+                stoppedBy who = (next who renaming) {carries = [Carried (Revoking (Enrolled 10 0)) Nothing]}
+            attempt above (next [theLaptop] renaming) `shouldReturn` Right ()
+            attempt above (stoppedBy [theLaptop]) `shouldReturn` Left ChangesBeyondAuthority
+            attempt above (stoppedBy approved) `shouldReturn` Right ()
+        it "渡ってしまった鍵を挙げる。新しい鍵は含まない" do
+            let
+                after' = basisAfter (above <> [rotating]) (11 : 10 : [0 .. 3]) approved
+            exposed (basisAfter history [0 .. 3] approved) `shouldBe` Map.empty
+            exposed after' `shouldBe` Map.singleton (Enrolled 10 0) (Set.singleton (recordKey 0))
 
     describe "断られた記録で登録された許し" do
         let

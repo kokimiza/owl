@@ -9,6 +9,7 @@ module Domain.Authority.Carried
     , Demand (..)
     , satisfies
     , audience
+    , exposed
     )
 where
 
@@ -68,6 +69,21 @@ satisfies basis carried = \case
     NewKeyTo recipients -> case carried of
         Carried (HandingKey name to) Nothing -> to == recipients && Map.notMember name (holders basis)
         _ -> False
+
+
+{- | 断られた記録で登録された主体に、渡ってしまった記録の鍵。
+
+封筒が届いた時点で読めるので、採否でも失効でも取り戻せない。その鍵で書いたものは、過去の分も含めて読まれたとみなす。
+防げるのは、新しい鍵に替えた後の記録だけである。
+-}
+exposed :: Ord p => Basis p -> Map p (Set RecordKeyName)
+exposed basis =
+    Map.fromListWith
+        Set.union
+        [ (p, Set.singleton name)
+        | (name, among) <- Map.toList (holders basis)
+        , p <- Set.toList (Set.intersection among (Map.keysSet (lingering basis)))
+        ]
 
 
 {- | 記録の鍵を渡す相手：その記録の変更をすべて当てた後に有効な、端末と復旧の鍵の、主体のすべて。

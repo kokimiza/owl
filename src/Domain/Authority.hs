@@ -23,6 +23,7 @@ module Domain.Authority
     , Recipient (..)
     , readsRecords
     , mayChange
+    , mayStopLingering
     )
 where
 
@@ -229,6 +230,13 @@ readsRecords permissions = case subjectOf permissions of
     Just (Device _ _) -> True
     Just RecoveryKey -> True
     _ -> False
+
+
+{- | 断られた記録で登録された主体を、止めてよいか。求める権限は、採用された登録を止めるときと同じである。止める相手としてだけ
+数えるので、有効な主体やこれまでの登録とは別に受け取る。
+-}
+mayStopLingering :: Ord p => Map p (Set Permission) -> Standing p -> Uses p -> p -> Bool
+mayStopLingering lingering standing uses = mayChange standing {enrolled = lingering} uses . Revoking
 
 
 mayChange :: Ord p => Standing p -> Uses p -> Change p -> Bool
