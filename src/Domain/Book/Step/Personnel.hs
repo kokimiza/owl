@@ -31,6 +31,7 @@ import Domain.Authority hiding (Session)
 import Domain.Book (BookError (..))
 import Domain.Book.Step.Directory
 import Domain.Book.Step.Refusal
+import Domain.Book.Step.Renewal (nextDataKey)
 import Domain.Book.Step.Standpoint
 import Domain.Event (DomainEvent (..))
 import Domain.Membership
@@ -65,14 +66,11 @@ checkDevice
 checkDevice at event following directory = case event of
     OrganizationCreated {} -> null (on OrganizationPage) `orDevice` OrganizationAlreadyCreated
     PeerInvited i inviter expires _ -> do
-        unless (uses at Manage) (Left (LacksPermission Manage))
         unless (usesDevice at inviter) (Left (LacksPermission (DeviceOf inviter)))
         null (on (DeviceInvitePage i)) `orDevice` DuplicateInviteId i
         (writtenAt at < expires && expires <= addUTCTime (24 * 3600) (writtenAt at))
             `orDevice` InviteExpiryInvalid i
-    PeerInvitationFailed i -> do
-        unless (uses at Manage) (Left (LacksPermission Manage))
-        () <$ pending i
+    PeerInvitationFailed i -> () <$ pending i
     PeerAdded i d signing exchange _ -> do
         expires <- pending i
         (writtenAt at < expires) `orDevice` InviteExpired i
@@ -80,7 +78,7 @@ checkDevice at event following directory = case event of
     PeerRoleChanged _ _ -> Right ()
     PeerRevoked _ _ -> checkNewKey
     DataKeyRotated version ->
-        (version == maximum (1 : [v | MembershipEvent (DataKeyRotated v) <- on DataKeyPage]) + 1)
+        (version == nextDataKey (isKnown at) directory)
             `orDevice` DataKeyVersionInvalid version
     OwnerRecovered d signing exchange _ -> do
         -- 復旧と書けるのは、復旧の鍵を使った記録だけ
@@ -150,10 +148,8 @@ checkPerson at book event following directory = case event of
         case invitedAs i of
             a : _ -> (length (keysAddedTo a) == 1) `orPerson` InvitationInvalid TargetMismatch
             [] -> refusePerson (InvitationInvalid InvitationUnknown)
-    -- 登録と同じ重さなので、承認が任意の帳簿でも、Owner の端末と Owner のパスキーを求める
+    -- 使う権限は、"Domain.Book.Step.Entitlement" で確かめる
     ActorJoiningConfirmed i c _ -> do
-        unless (uses at Manage) (Left (LacksPermission Manage))
-        when (Set.null (ownersApprovingIn (usedBy at))) (Left (LacksPermission Approve))
         let
             confirmed =
                 [ a

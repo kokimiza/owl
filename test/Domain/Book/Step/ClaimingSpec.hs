@@ -94,6 +94,20 @@ spec = describe "使うと書く権限" do
                     ]
                 )
 
+    it "FR-MEM-002 端末の招待には、端末の管理を使う。承認が任意の帳簿では、許しも使う" $
+        whenOptional phone named [invite 70]
+            `shouldBe` Right (only [(onPhone, [DeviceOf phone, Manage]), (fst theWaiver, [Unattended])])
+
+    it "FR-ACT-004 並行した登録の確認には、端末の管理と Owner の承認を使う" $
+        whenRequired phone byPasskey [ActorEvent (ActorJoiningConfirmed (mkId 60) bobKey (reason "確認"))]
+            `shouldBe` Right
+                ( only
+                    [ (onPhone, [DeviceOf phone, Manage])
+                    , (fst asAlice, [PersonOf alice, Approve])
+                    , (fst aliceSigns, [PasskeyOf alice aliceKey])
+                    ]
+                )
+
     it "AU5 承認が必須なら、許しで代えず、承認がないことを理由に断る" $
         whenRequired phone named [closing] `shouldBe` Left (NeedsApproval PeriodClosing)
 

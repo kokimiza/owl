@@ -44,6 +44,7 @@ checkEntitlement at events directory = do
     -- 権限の層は、失効した端末の記録を除いて初めて断られた登録を、まだ数えていることがある。残っているときだけ、採用された登録だけで確かめ直す
     unless (Map.null (lingering (basis (backing at)))) (checkAuthority at)
     unless (isFounding || all isPersonnel events || uses at Write) (Left (LacksPermission Write))
+    for_ events checkManaging
     for_ (Set.toList (usedIn (usedBy at))) \case
         InvitedAs _ i ->
             unless (or [i == spent | ActorEvent (ActorJoined spent _) <- events]) (Left (InvitationNotSpent i))
@@ -58,6 +59,16 @@ checkEntitlement at events directory = do
         isFounding =
             Map.null (enrolled (standingOf at))
                 && or [True | MembershipEvent (OrganizationCreated {}) <- events]
+        -- 登録や失効を伴わないので、"Domain.Authority" には現れない。使う権限を選ぶときも、ここを見る
+        checkManaging = \case
+            MembershipEvent (PeerInvited {}) -> managing
+            MembershipEvent (PeerInvitationFailed _) -> managing
+            -- 登録と同じ重さなので、承認が任意の帳簿でも、Owner の端末と Owner のパスキーを求める
+            ActorEvent (ActorJoiningConfirmed {}) -> do
+                managing
+                when (Set.null (ownersApprovingIn (usedBy at))) (Left (LacksPermission Approve))
+            _ -> Right ()
+        managing = unless (uses at Manage) (Left (LacksPermission Manage))
         holdsAny permission = any (Set.member permission) (active (standingOf at))
         isApproved operation
             | Person.Member `elem` requiredRoles operation = not (Set.null (approversIn (usedBy at)))

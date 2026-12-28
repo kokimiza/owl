@@ -175,6 +175,7 @@ library
         Domain.Book.Step.Claiming
         Domain.Book.Step.Personnel
         Domain.Book.Step.Refusal
+        Domain.Book.Step.Renewal
         Domain.Book.Step.Restoration
         Domain.Book.Step.Standpoint
         Domain.Book.Step.Asset

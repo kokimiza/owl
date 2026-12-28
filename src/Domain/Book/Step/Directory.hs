@@ -10,6 +10,8 @@ module Domain.Book.Step.Directory
     , Page (..)
     , writeDown
     , knownOn
+    , notedOn
+    , deviceEvents
     , knownDeviceEvents
     , hostsOf
     , exchangeKeys
@@ -122,13 +124,22 @@ pagesOf = \case
 
 -- | 書いた者が知っていた、その見出しのイベント。同じ記録の中で先に書いたものを含む。
 knownOn :: Eq c => Standpoint c -> Page -> Directory c -> [DomainEvent]
-knownOn at page directory = maybe [] (knownIn at) (Map.lookup page (pages directory))
+knownOn at = notedOn (isKnown at)
+
+
+-- | 当てはまる記録が書いた、その見出しのイベント。
+notedOn :: (c -> Bool) -> Page -> Directory c -> [DomainEvent]
+notedOn isIncluded page directory = maybe [] (notedIn isIncluded) (Map.lookup page (pages directory))
 
 
 -- | 書いた者が知っていた、すべての端末のイベント。
 knownDeviceEvents :: Eq c => Standpoint c -> Directory c -> [DomainEvent]
-knownDeviceEvents at directory =
-    [event | (DevicePage _, noted) <- Map.toList (pages directory), event <- knownIn at noted]
+knownDeviceEvents at = deviceEvents (isKnown at)
+
+
+deviceEvents :: (c -> Bool) -> Directory c -> [DomainEvent]
+deviceEvents isIncluded directory =
+    [event | (DevicePage _, noted) <- Map.toList (pages directory), event <- notedIn isIncluded noted]
 
 
 -- | 書いた者が知っていた、その端末の招待を出した端末の登録。
@@ -176,5 +187,5 @@ joinings directory =
         addedTo invited events = [(a, new) | ActorEvent (CredentialAdded a new) <- events, a `elem` invited]
 
 
-knownIn :: Eq c => Standpoint c -> Map c [DomainEvent] -> [DomainEvent]
-knownIn at = concat . toList . Map.filterWithKey (\from _ -> isKnown at from)
+notedIn :: (c -> Bool) -> Map c [DomainEvent] -> [DomainEvent]
+notedIn isIncluded = concat . toList . Map.filterWithKey (\from _ -> isIncluded from)
