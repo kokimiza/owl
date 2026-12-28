@@ -178,6 +178,7 @@ test-suite eyrie-test
         Cosigning
         Definition
         DevicesSpec
+        EndorsingSpec
         EnvelopeSpec
         ErasureSpec
         ExampleSpec

@@ -114,7 +114,7 @@ proofOf = \case
 
 
 rules :: Rules Right' (Footprint Right') () ()
-rules = Rules permits Map.empty (Rule () (\_ _ () -> Right ()))
+rules = Rules (endorsedBy inOwl permits) Map.empty (Rule () (\_ _ () -> Right ()))
 
 
 {- | 誰が誰を登録・失効・縮小してよいかは、OWL の規則が決める。
@@ -229,7 +229,9 @@ footprintOf united d so = (Footprint own shape, [(s, at) | (at, (Just s, _)) <- 
                         Set.union
                         ( Map.singleton
                             (named (DeviceNo (by d)))
-                            (Set.fromList (IsDevice (by d) : if isMembership then [Manage] else Write : [Manage | managesPeople]))
+                            ( Set.fromList
+                                (IsDevice (by d) : if isMembership then [Manage] else Write : [Manage | managesPeople || resolves])
+                            )
                             : subject
                             : signIn
                             : [waiver | needsWaiver]
@@ -243,6 +245,10 @@ footprintOf united d so = (Footprint own shape, [(s, at) | (at, (Just s, _)) <- 
             _ -> False
         -- 利用者の登録簿の変更には、端末の側にも管理の権限が要る。なければ、使ったと書かずに断られる
         managesPeople = changesPeople (act d) && Set.member Manage (rightsOf (named (DeviceNo (by d))))
+        -- 承認のない解決には、管理の権限が要る
+        resolves = case act d of
+            Keep _ -> needsWaiver && Set.member Manage (rightsOf (named (DeviceNo (by d))))
+            _ -> False
         subject = case claim d of
             Nameless -> Map.empty
             -- 名乗っただけの利用者の権限は使えない。まだ有効かどうかだけを頼る

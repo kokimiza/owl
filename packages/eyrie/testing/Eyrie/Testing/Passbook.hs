@@ -58,7 +58,7 @@ passbook :: Application Permission Act Balances Problem
 passbook =
     Application {
         ruling =
-            Rules {mayControl = mayControl bank, chosen = Map.empty, rule = Rule (start bankRule) stepped}
+            Rules {powers = powers bank, chosen = Map.empty, rule = Rule (start bankRule) stepped}
         , decodeEvent = decoded
         , controlOf = \case
             Governing c _ -> Just c

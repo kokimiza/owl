@@ -177,16 +177,26 @@ judgeBoundary history standing
         -- 失効が知っているコミットは境界の内側なので、その主体が後で止められても、裏書きに数え続ける
         trusted n = all (all (IntSet.null . outside n) . (`Map.lookup` distrusted)) . Map.keys
         relianceAt n = foldMap reliance (signedBy =<< lineageAt history n)
-        endorsements = endorsementsOf history standing origin trusted
+        -- 取り上げられた権限を、取り上げた者の知らないところで使った記録も、裏書きに数えない
+        entitled n relied =
+            trusted n relied && all (IntSet.null . uncurry (withdrawnOutside n)) (Map.toList relied)
+        withdrawnOutside n p permissions =
+            outside
+                n
+                (IntSet.unions [c | x <- Set.toList permissions, Just c <- [Map.lookup (p, x) withdrawnFrom]])
+        records = wordsOf ForRecords
+        enrolments = wordsOf ForEnrolments
+        wordsOf weight = Words (endorsementsOf history standing weight origin entitled) (withoutPrincipal weight)
         -- 権限を減らされた主体は信頼を失わないので、その主体に頼るコミットを裏書きから除いて数え直す
-        withoutPrincipal =
+        withoutPrincipal weight =
             Map.fromSet
                 ( \o ->
                     endorsementsOf
                         history
                         standing
+                        weight
                         origin
-                        (\n relied -> trusted n relied && all ((/= o) . origin) (Map.keys relied))
+                        (\n relied -> entitled n relied && all ((/= o) . origin) (Map.keys relied))
                 )
                 (Set.map (origin . fst) (Map.keysSet withdrawnFrom))
 
@@ -206,22 +216,20 @@ judgeBoundary history standing
         causesOf n signed = Set.unions (revokedCauses : withdrawnCauses)
             where
                 self = origin (author signed)
+                heard = if IntSet.member n (weighty standing) then enrolments else records
                 ids = idsIn history
                 endorsedIn = any (byAnother self) . IntMap.lookup n
                 revokedCauses
-                    | endorsedIn endorsements = Set.empty
+                    | endorsedIn (anyone heard) = Set.empty
                     | otherwise =
                         foldMap (\p -> ids (foldMap (outside n) (Map.lookup p distrusted))) (Map.keys (relianceAt n))
                 withdrawnCauses =
                     [ ids missing
                     | (p, permissions) <- Map.toList (relianceAt n)
                     , let
-                        missing =
-                            outside
-                                n
-                                (IntSet.unions [c | x <- Set.toList permissions, Just c <- [Map.lookup (p, x) withdrawnFrom]])
+                        missing = withdrawnOutside n p permissions
                     , not (IntSet.null missing)
-                    , not (any endorsedIn (Map.lookup (origin p) withoutPrincipal))
+                    , not (any endorsedIn (Map.lookup (origin p) (others heard)))
                     ]
 
 
@@ -305,6 +313,14 @@ originOf admissions = go
 data Endorsers = One Principal | Several
 
 
+-- | コミットごとの、数えてよい重さの裏書きをした著者。
+data Words = Words {
+    anyone :: IntMap Endorsers
+    , others :: Map Principal (IntMap Endorsers)
+    -- ^ その主体に頼る記録を除いたもの
+    }
+
+
 byAnother :: Principal -> Endorsers -> Bool
 byAnother self = \case
     One p -> p /= self
@@ -320,10 +336,11 @@ endorsementsOf
     :: Ord permission
     => History permission
     -> Standing permission
+    -> Endorsing
     -> (Principal -> Principal)
     -> (Number -> Map Principal (Set permission) -> Bool)
     -> IntMap Endorsers
-endorsementsOf history standing origin trusted = foldl' pass IntMap.empty [size history - 1, size history - 2 .. 0]
+endorsementsOf history standing weight origin counts = foldl' pass IntMap.empty [size history - 1, size history - 2 .. 0]
     where
         pass seen n = case own n <> toList (IntMap.lookup n seen) of
             [] -> seen
@@ -334,7 +351,7 @@ endorsementsOf history standing origin trusted = foldl' pass IntMap.empty [size 
                     foldl' (\m p -> IntMap.insertWith together p all' m) seen (parentNumbers history n)
         own n =
             [ One (origin (author signed))
-            | IntMap.notMember n (refusals standing)
+            | any (>= weight) (IntMap.lookup n (given standing))
             , Just signed <- [signedBy =<< lineageAt history n]
-            , trusted n (reliance signed)
+            , counts n (reliance signed)
             ]

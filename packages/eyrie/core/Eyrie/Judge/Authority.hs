@@ -16,6 +16,8 @@ module Eyrie.Judge.Authority
     , foundedOn
     , recipientIn
     , MayControl
+    , Powers (..)
+    , Endorsing (..)
     , Refusal (..)
     , Standing
     , noStanding
@@ -25,6 +27,8 @@ module Eyrie.Judge.Authority
     , effectiveControls
     , uses
     , muted
+    , given
+    , weighty
     , mute
     , rivalUses
     )
@@ -145,6 +149,27 @@ foundedOn isSound authority = authority {baseless = Set.filter (not . isSound) (
 type MayControl permission = Authority permission -> Signed permission -> Control permission -> Bool
 
 
+-- | 利用側が決める、権限の使い方。どれも、状態を見ずに決める（FR-EYR-113）。
+data Powers permission = Powers {
+    mayControl :: MayControl permission
+    , mayResolve :: Authority permission -> Signed permission -> Bool
+    -- ^ 分岐を解決してよいか。解決にはイベントがないので、規則では確かめられない
+    , endorsing :: Authority permission -> Signed permission -> Endorsing
+    -- ^ このコミットは、祖先の何を裏書きするか
+    , isWeighty :: Control permission -> Bool
+    -- ^ この支配イベントを含むコミットには、@ForEnrolments@ の裏書きだけを数えるか
+    }
+
+
+-- | 裏書きの重さ。後のものほど重い。
+data Endorsing
+    = NoWord
+    | ForRecords
+    | -- | 登録を含むコミットも裏書きする。記録を積んだだけで、気付かずに登録を認めることを防ぐ（FR-EYR-116）
+      ForEnrolments
+    deriving stock (Bounded, Enum, Eq, Ord, Show)
+
+
 -- | 書いた時点で、書いてよくなかった理由。
 data Refusal permission
     = NotActive Principal
@@ -157,6 +182,8 @@ data Refusal permission
       Unshown Int
     | -- | イベントの番号
       ControlRefused Int
+    | -- | 解決する権限がない
+      ResolutionRefused
     | -- | 一度だけ使える主体と一緒に、ほかの主体に頼っている
       NotAlone Principal
     | -- | 一度だけ使える主体の後継を、ちょうど一つ登録していない
@@ -175,11 +202,15 @@ data Standing permission = Standing {
     -- ^ 一度だけ使える主体を、使ったコミット
     , muted :: !(Set Principal)
     -- ^ 規則が断ったコミットが登録した主体。何もできない
+    , given :: !(IntMap Endorsing)
+    -- ^ コミットごとの、裏書きの重さ。裏書きにならないものは、ない
+    , weighty :: !IntSet
+    -- ^ 重い裏書きの要るコミット
     }
 
 
 noStanding :: Standing permission
-noStanding = Standing IntMap.empty IntMap.empty IntMap.empty Map.empty Set.empty
+noStanding = Standing IntMap.empty IntMap.empty IntMap.empty Map.empty Set.empty IntMap.empty IntSet.empty
 
 
 {- | そのコミットの登録を、無いものにする。子を加える前に呼ぶこと。失効・縮小と、鍵を渡した記録と、使い切りは残す。
@@ -222,13 +253,13 @@ authorityAt standing n = IntMap.findWithDefault mempty n (authorities standing)
 -- | コミットを一つ加える。番号の順に、一つずつ加えること。
 extendStanding
     :: Ord permission
-    => MayControl permission
+    => Powers permission
     -> Map Principal CommitId
     -> History permission
     -> Standing permission
     -> Number
     -> Standing permission
-extendStanding mayControl chosen history = admit
+extendStanding powers chosen history = admit
     where
         admit s n = case (,) <$> idOf history n <*> lineageAt history n of
             Nothing -> s
@@ -254,21 +285,28 @@ extendStanding mayControl chosen history = admit
                                 , refusals = IntMap.insert n reasons (refusals s)
                                 }
                         Nothing
-                            | Map.null controls -> s {authorities = IntMap.insert n before (authorities s)}
+                            | Map.null controls -> spoken {authorities = IntMap.insert n before (authorities s)}
                             | otherwise ->
-                                s {
+                                spoken {
                                     authorities = IntMap.insert n after (authorities s)
                                     , effectiveControls = IntMap.insert n controls (effectiveControls s)
                                     , uses =
                                         Map.unionWith IntSet.union (uses s) (Map.fromSet (const (IntSet.singleton n)) spending)
+                                    , weighty = if any (isWeighty powers) controls then IntSet.insert n (weighty s) else weighty s
                                     }
+                            where
+                                spoken = case endorsing powers before <$> signedBy commit of
+                                    Just word | word /= NoWord -> s {given = IntMap.insert n word (given s)}
+                                    _ -> s
         -- 違いがなければ元の値を使い回す
         merged a b = if a == b then a else a <> b
         usedBy before commit =
             Set.filter (`isForOneUse` before) (foldMap (Map.keysSet . reliance) (signedBy commit))
         refusalsOf i before = \case
             Root _ _ -> []
-            commit -> foldMap (refused i before commit) (toList (signedBy commit))
+            commit ->
+                foldMap (refused i before commit) (toList (signedBy commit))
+                    <> [ResolutionRefused | Resolution _ _ signed <- [commit], not (mayResolve powers before signed)]
         refused i before commit signed =
             foldMap (uncurry (lacking before)) (Map.toList (reliance signed))
                 <> [ Unproven p
@@ -284,7 +322,7 @@ extendStanding mayControl chosen history = admit
                    ]
                 <> [ ControlRefused at
                    | (at, control) <- Map.toList (controlsOf commit)
-                   , not (known i before commit signed control && mayControl before signed control)
+                   , not (known i before commit signed control && mayControl powers before signed control)
                    ]
         -- 頼る相手を一つに限るのは、一緒に頼った主体の失効が、後継まで及ばないようにするため
         misused i commit signed p =

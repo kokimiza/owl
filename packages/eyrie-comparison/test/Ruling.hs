@@ -1,18 +1,49 @@
 -- | OWL の権限の規則（"Domain.Authority"）を、eyrie に渡せる形にする。載せ替えでは、基盤層がこの形でつなぐ。
-module Ruling (ruled, ruledBy, standingFrom) where
+module Ruling (ruled, ruledBy, endorsedBy, standingFrom) where
 
 import Data.Set (Set)
 import Domain.Authority (Permission)
+import Domain.Authority.Endorsement (mayEndorse, mayEndorseEnrolment, needsOwnerToEndorse)
 import Domain.Authority.Key (mkRecordKeyName)
 import Eyrie
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Domain.Authority qualified as Owl
+import Domain.Authority.Endorsement qualified as Owl (mayResolve)
 
 
-ruled :: MayControl Permission
-ruled = ruledBy id
+ruled :: Powers Permission
+ruled = endorsedBy id (ruledBy id)
+
+
+-- | 解決と裏書きの権限を合わせる。
+endorsedBy :: (Set permission -> Set Permission) -> MayControl permission -> Powers permission
+endorsedBy translated controlling =
+    Powers {
+        mayControl = controlling
+        , mayResolve = \_ -> Owl.mayResolve . usesOf
+        , endorsing = \_ signed ->
+            let
+                uses = usesOf signed
+            in
+                if mayEndorseEnrolment uses then ForEnrolments else if mayEndorse uses then ForRecords else NoWord
+        , isWeighty = \case
+            Enrol e -> needsOwnerToEndorse (enrollingIn translated e)
+            EnrolForOneUse granted -> needsOwnerToEndorse (Owl.EnrollingSuccessor (translated granted) :: Owl.Change Principal)
+            _ -> False
+        }
+    where
+        usesOf signed = translated <$> relies signed
+
+
+enrollingIn :: (Set permission -> Set Permission) -> Enrolment permission -> Owl.Change Principal
+enrollingIn translated e = Owl.Enrolling (translated (grants e)) (succeeds e) (proving (proof e))
+    where
+        proving = \case
+            NoProof -> Owl.Keyless
+            ItsSignature -> Owl.SignsWhenUsed
+            ItsSignatureThroughout -> Owl.SignsFromEnrolment
 
 
 -- | 別の言葉で書いた権限を、OWL の権限に直してから判断する。
@@ -26,7 +57,7 @@ ruledBy translated authority signed = any allowed . asked
         refused = translated <$> lingeringPrincipals authority
         standing = standingFrom translated authority
         asked = \case
-            Enrol e -> Just (Owl.Enrolling (translated (grants e)) (succeeds e) (proving (proof e)))
+            Enrol e -> Just (enrollingIn translated e)
             EnrolForOneUse granted -> Just (Owl.EnrollingSuccessor (translated granted))
             Revoke p -> Just (Owl.Revoking p)
             Withdraw p taken -> Just (Owl.Withdrawing p (translated taken))
@@ -34,10 +65,6 @@ ruledBy translated authority signed = any allowed . asked
         recipient = \case
             Enrolled p -> Owl.Already p
             EnrolledHere at -> Owl.EnrolledAlong at
-        proving = \case
-            NoProof -> Owl.Keyless
-            ItsSignature -> Owl.SignsWhenUsed
-            ItsSignatureThroughout -> Owl.SignsFromEnrolment
 
 
 {- | 採用されていない登録の主体は、有効なものにも、これまでの登録にも入れない。'lingeringPrincipals' で別に渡す。eyrie は

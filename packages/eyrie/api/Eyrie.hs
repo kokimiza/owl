@@ -42,6 +42,8 @@ module Eyrie
     , Rule (..)
     , Standpoint (..)
     , MayControl
+    , Powers (..)
+    , Endorsing (..)
     , Authority
     , isActive
     , isForOneUse

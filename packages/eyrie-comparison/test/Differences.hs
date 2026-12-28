@@ -111,6 +111,12 @@ data Reason
       ManagesPeopleFromALowerDevice
     | -- | 承認が任意の間に、復旧コードで、Owner でない利用者の一つ目のパスキーを足す。登録には復旧コードかパスキーが要る代わりに、復旧コードで足せる。OWL の復旧で作り直せるのは Owner のパスキーだけ
       TheCodeEnrolsAFirstKey
+    | -- | 承認も許しもないか、並行して役割を下げられた端末の解決。裏書きになるはずの記録が、その解決だったときも同じ。OWL は管理の権限を見ず、eyrie は見る
+      ResolvesWithoutAuthority
+    | -- | 失効の外の登録を、Owner の承認も復旧の鍵もない記録が裏書きしている。OWL は数え、eyrie は数えない
+      EnrolmentNeedsAnOwner
+    | -- | 裏書きする記録を書いた端末が、それを知らずに役割を下げられている。OWL は数え、eyrie は数えない
+      TheWitnessWasLowered
     deriving stock (Bounded, Enum, Eq, Ord, Show)
 
 
@@ -159,6 +165,12 @@ reasons c d = case Map.lookup n (verdictOf c) of
                 ( ManagesPeopleFromALowerDevice
                 , changesPeople (act d) && (isRefusedControl judgement || isJust causes) || aWitnessIsLower
                 )
+            ,
+                ( ResolvesWithoutAuthority
+                , any lacksResolving (d : witnesses)
+                )
+            , (EnrolmentNeedsAnOwner, isJust causes && any addsSomeone (controlsIn n) && not (null witnesses))
+            , (TheWitnessWasLowered, isJust causes && any (\m -> any (isLoweredIn m) witnesses) (story (told c)))
             , (EnrolledTwice, isJust causes && enrolledTwice)
             , (ADroppedControlStands, aDroppedControlStands)
             ]
@@ -166,6 +178,28 @@ reasons c d = case Map.lookup n (verdictOf c) of
                 causes = boundaryOf judgement
         isRefusedControl = \case
             Just (Unauthorised reasons') -> or [True | ControlRefused _ <- toList reasons']
+            _ -> False
+        isRefusedResolution = \case
+            Just (Unauthorised reasons') -> ResolutionRefused `elem` reasons'
+            _ -> False
+        -- 解決の権限が足りないか、並行して役割を下げられている
+        lacksResolving e = isRefusedResolution (judgedAs e) || isKeep && any (any lowersIt) (boundaryOf (judgedAs e))
+            where
+                isKeep = case act e of
+                    Keep _ -> True
+                    _ -> False
+                lowersIt = does \case
+                    ChangeRole who _ -> who == by e
+                    _ -> False
+        judgedAs e = byEyrie =<< Map.lookup (number e) (verdictOf c)
+        witnesses = [e | e <- following, by e /= by d]
+        -- サインインのほかの登録
+        addsSomeone = \case
+            Enrol e -> null [() | SessionOf {} <- Set.toList (grants e)]
+            EnrolForOneUse _ -> True
+            _ -> False
+        isLoweredIn m e = case act m of
+            ChangeRole who _ -> who == by e && Set.notMember (number e) (ancestorsOf (number m))
             _ -> False
         boundaryOf = \case
             Just (BeyondBoundary xs) -> Just (map numberOf (toList xs))

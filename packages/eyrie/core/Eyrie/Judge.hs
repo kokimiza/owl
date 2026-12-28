@@ -55,7 +55,7 @@ import Eyrie.Judge.States
 
 -- | 利用側が渡す判断。支配イベントの可否は、状態を見ずに決める（FR-EYR-113）。
 data Rules permission commit state violation = Rules {
-    mayControl :: MayControl permission
+    powers :: Powers permission
     , chosen :: Map Principal CommitId
     {- ^ 一度だけ使える主体の使用のうち、人が選んだもの。ほかの使用は、届いた順によらず断る（FR-EYR-132）。
     履歴の中には書けない。盗んだ者にも書けるからである。変えたら、'evaluate' からやり直す
@@ -286,7 +286,7 @@ judgeFrom rules fetching (h, old) = do
 
         admit (standing', now) n = do
             let
-                larger = extendStanding (mayControl rules) (chosen rules) h standing' n
+                larger = extendStanding (powers rules) (chosen rules) h standing' n
             next <- settle (sourceWith larger) IntMap.empty youngestFresh now n
             pure (if any isTurnedDown (IntMap.lookup n (verdicts next)) then mute h n larger else larger, next)
         isTurnedDown = \case

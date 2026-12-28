@@ -56,6 +56,31 @@ spec = describe "8.11 盗難・漏洩・なりすまし" do
                 [enrolled', approved 1 2 [Revoke (at Laptop), Revoke (Principal (sampleId 2) 0)], writes 2]
                 `shouldReturn` [(1, In), (2, In), (3, Beyond)]
 
+        it "FR-MEM-003 失効の外の登録は、記帳係が記録を積んでも残らず、Owner が承認した記録だけが残す" do
+            let
+                stopping = approved 1 0 [Revoke (at Laptop)]
+                adding = from Laptop [Alice, AliceKey] 2 0 [enrolling Nothing (Device theirs Bookkeeper)]
+                verdictsWith more = lookup 2 <$> judging Map.empty required' [stopping, adding, more]
+            verdictsWith (entry 3 2 (at Phone) phone) `shouldReturn` Just Beyond
+            verdictsWith (approved 3 2 []) `shouldReturn` Just In
+            verdictsWith (withCode 3 2 []) `shouldReturn` Just In
+
+        it "FR-ACT-005 承認なしの解決は、許しがあるときだけ受け入れる" do
+            let
+                apart = [entry 1 0 (at Phone) phone, entry 2 0 (at Laptop) laptop]
+                solving who =
+                    case from Laptop who 3 1 [] of
+                        Footprint i shape ->
+                            Footprint i case shape of
+                                Events _ signed _ ->
+                                    Resolution (Set.fromList (map sampleId [1, 2])) (Set.singleton (sampleId 2)) signed
+                                _ -> shape
+                solved required who = lookup 3 <$> judging Map.empty required (apart <> [solving who])
+            solved required' [Bob, BobKey] `shouldReturn` Just In
+            solved required' [] `shouldReturn` Just Refused
+            solved optional [] `shouldReturn` Just Refused
+            solved optional [Allowance] `shouldReturn` Just In
+
         it "FR-EYR-131 盗まれた端末が先に配った鍵では、書かない" do
             let
                 handing n = Entrust (sampleKey n) (Set.singleton (Enrolled (at Phone)))
@@ -261,6 +286,15 @@ spec = describe "8.11 盗難・漏洩・なりすまし" do
                 `shouldReturn` [(1, In), (2, In), (3, Beyond), (4, In)]
             judging Map.empty required' [inviting, first, second, onto 4 2, onto 5 3]
                 `shouldReturn` [(1, In), (2, In), (3, In), (4, In), (5, In)]
+
+        it "FR-MEM-003 二度使われた招待は、記帳を積んだだけでは、どちらも裏書きされない" do
+            let
+                both = [inviting, joining 2 1 "a", joining 3 1 "b"]
+                outside = [(1, In), (2, Beyond), (3, Beyond)]
+            for_ [entry 4 2 (at Phone) phone, from Phone [] 4 2 [], from Phone [Bob, BobKey] 4 2 []] \onto ->
+                judging Map.empty required' (both <> [onto]) `shouldReturn` (outside <> [(4, In)])
+            judging Map.empty required' (both <> [approved 4 2 []])
+                `shouldReturn` [(1, In), (2, In), (3, Beyond), (4, In)]
 
         it "どちらにも裏書きがなければ、Owner の端末が、本人の分岐の先端に書いて救う" do
             let

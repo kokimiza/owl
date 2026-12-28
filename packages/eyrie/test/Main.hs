@@ -10,6 +10,7 @@ import CommitFormatSpec qualified
 import CopySpec qualified
 import CosignerSpec qualified
 import DevicesSpec qualified
+import EndorsingSpec qualified
 import EnvelopeSpec qualified
 import ErasureSpec qualified
 import ExampleSpec qualified
@@ -58,6 +59,7 @@ main = do
                 *> NewcomerSpec.spec
                 *> KeySpec.spec
                 *> JudgeSpec.spec
+                *> EndorsingSpec.spec
                 *> OrderSpec.spec
                 *> CanonicalSpec.spec
                 *> EnvelopeSpec.spec

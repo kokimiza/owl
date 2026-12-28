@@ -76,10 +76,19 @@ data Problem
     deriving stock (Eq, Show)
 
 
--- | @Manage@ を持つ著者だけが、自分の持つ権限の範囲で登録できる。
+-- | @Manage@ を持つ著者だけが、自分の持つ権限の範囲で登録できる。登録の裏書きになるのは、著者が @Manage@ を使ったコミットだけ。
 bank :: Rules Permission [Event] Balances Problem
-bank = Rules {mayControl = permitted, chosen = Map.empty, rule = bankRule}
+bank = Rules {powers = Powers permitted resolves word enrols, chosen = Map.empty, rule = bankRule}
     where
+        resolves authority signed = holds (author signed) Write authority
+        word authority signed
+            | any (Set.member Manage) (Map.lookup (author signed) (relies signed)) = ForEnrolments
+            | holds (author signed) Write authority = ForRecords
+            | otherwise = NoWord
+        enrols = \case
+            Enrol _ -> True
+            EnrolForOneUse _ -> True
+            _ -> False
         permitted authority signed control =
             holds (author signed) Manage authority && case control of
                 Enrol enrolment -> all (\p -> p == Approve || holds (author signed) p authority) (grants enrolment)

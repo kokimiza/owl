@@ -247,7 +247,12 @@ defineWithout bounded muted' choice s =
                 , source (author signed) /= source who
                 , all (all (Set.null . outside v) . (`Map.lookup` banned)) (Map.keys (relied signed))
                 , all (\p -> all ((/= source p) . source) without) (Map.keys (relied signed))
+                , and [Set.null (outside v (cutFrom p xs)) | (p, xs) <- Map.toList (relied signed)]
+                , any (Set.member Manage) (Map.lookup (author signed) (relied signed))
+                    || not (enrolsSomeone i) && allowed (before v) (author signed) (Just Write)
                 ]
+        cutFrom p xs = Set.unions [c | x <- Set.toList xs, Just c <- [Map.lookup (p, x) narrowed]]
+        enrolsSomeone i = or [True | (i', _, _) <- enrolments, i' == i]
         within i =
             not bounded || case signedBy (line i) of
                 Nothing -> all within (parents i)
@@ -260,7 +265,7 @@ defineWithout bounded muted' choice s =
                             [ Set.null (outside i cut) || vouched (author signed) (Just p) i
                             | (p, xs) <- Map.toList (relied signed)
                             , let
-                                cut = Set.unions [c | x <- Set.toList xs, Just c <- [Map.lookup (p, x) narrowed]]
+                                cut = cutFrom p xs
                             ]
 
         -- 書くのに使ってよい鍵
