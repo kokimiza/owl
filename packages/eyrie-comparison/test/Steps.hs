@@ -57,6 +57,7 @@ import Domain.Shared.Reason (Reason, mkReason)
 import Eyrie (CommitId, Rule (..), Standpoint (..))
 import Eyrie.Testing.Order
 import Eyrie.Testing.Scenario (sampleId)
+import Infrastructure.Lineage.Application (txOf)
 import Test.QuickCheck
 
 import Data.Map.Strict qualified as Map
@@ -113,6 +114,7 @@ bookkeeping name known =
         , Owl.knows = known
         , Owl.speaker = SaidToBe "試験"
         , Owl.writtenAt = UTCTime (fromGregorian 2027 3 1) 0
+        , Owl.selfTx = txOf name
         , Owl.backing =
             Owl.Backing
                 ( Owl.Basis

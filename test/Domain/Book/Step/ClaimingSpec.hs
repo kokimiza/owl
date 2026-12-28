@@ -57,6 +57,7 @@ spec = describe "使うと書く権限" do
                     (basisAfter now known []) {used = uses'}
                     (either (const []) (map (fulfilling 20)) (requiredOf (basisAfter now known []) {used = uses'} events))
                 )
+                (mkId 20)
         whenOptional = chosen history [0 .. 3]
         whenRequired = chosen strict ([0 .. 3] <> [10])
         named = declaredUser "owner"

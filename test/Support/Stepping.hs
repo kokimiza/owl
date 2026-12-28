@@ -81,7 +81,8 @@ put judged record@(_, _, events) = putAs (fromMaybe (SaidToBe "owner") (listToMa
 
 
 putAs :: Speaker -> Judged Int -> Record -> Either Refusal (Judged Int)
-putAs who judged (n, known, events) = step (Standpoint n (`elem` known) who checkedNow (bookkeeping n judged)) events judged
+putAs who judged (n, known, events) =
+    step (Standpoint n (`elem` known) who checkedNow (bookkeeping n judged) (mkId n)) events judged
 
 
 -- | 記帳だけをする端末の権限。承認は任意で、許しをいつも使う。帳簿に登録されている利用者がいる。

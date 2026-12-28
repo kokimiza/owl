@@ -33,6 +33,7 @@ import Domain.Book.Step.Value
 import Domain.Closing (ClosingEvent (..), closeId)
 import Domain.Event (DomainEvent (..))
 import Domain.Evidence (EvidenceEvent (EvidenceAcquired), EvidenceId, evidenceId)
+import Domain.Label (LabelEvent (..), LabelName)
 import Domain.Master.Counterparty (CounterpartyId)
 import Domain.Preservation
     ( ObligationId
@@ -196,6 +197,8 @@ data Premise
       OfLocationRemoval LocationId
     | -- | 原本の抹消の宣言
       OfRedaction EvidenceId
+    | -- | その名前のラベルを付けたこと
+      OfLabel LabelName
     deriving stock (Eq, Ord, Show)
 
 
@@ -225,6 +228,7 @@ premisesIn = \case
         AvailabilityObserved i _ _ -> [OfLocation i]
         LocationRemoved i _ _ -> [OfLocation i, OfLocationRemoval i]
     RedactionEvent (OriginalRedacted e _ _ _ _) -> [OfRedaction e]
+    LabelEvent (LabelAttached name _) -> [OfLabel name]
     AgentEvent (AgentSuspendedEvent i _) -> [OfAgentStop i]
     AgentEvent (AgentRevokedEvent i _) -> [OfAgentStop i, OfAgentRevocation i]
     _ -> []

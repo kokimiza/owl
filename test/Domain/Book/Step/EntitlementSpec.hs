@@ -40,7 +40,14 @@ spec = describe "承認が要る操作" do
                 <> [written history 10 [0 .. 3] approved [ActorEvent (ApprovalPolicyChanged ApprovalRequired)]]
         checked now known who event =
             checkEntitlement
-                (Standpoint 20 (`elem` known) (SaidToBe "owner") checkedNow (Backing (basisAfter now known who) []))
+                ( Standpoint
+                    20
+                    (`elem` known)
+                    (SaidToBe "owner")
+                    checkedNow
+                    (Backing (basisAfter now known who) [])
+                    (mkId 20)
+                )
                 [event]
                 noDirectory
         whenOptional = checked history [0 .. 3]

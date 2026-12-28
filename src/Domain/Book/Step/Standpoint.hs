@@ -22,6 +22,7 @@ import Domain.Authority
 import Domain.Authority.Carried
 import Domain.Authority.Speaker (Speaker)
 import Domain.Membership (PeerId)
+import Domain.Shared.Id (Id, Kind (KTx))
 
 
 -- | 記録を書いた者の立場。@c@ は記録の名前。
@@ -34,6 +35,8 @@ data Standpoint c = Standpoint {
     , writtenAt :: UTCTime
     -- ^ 記録に書いてある時刻。書いた者の申告で、偽れる
     , backing :: Backing c
+    , selfTx :: Id 'KTx
+    -- ^ この記録を帳簿の中で指す識別子。ラベルと値の抹消が、付け先・消し先をこれで指す
     }
 
 

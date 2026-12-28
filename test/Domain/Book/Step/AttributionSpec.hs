@@ -65,6 +65,7 @@ spec = describe "step for who wrote a record" do
                             )
                             []
                         )
+                        (mkId 1)
                     )
                     events
                     nothingJudged

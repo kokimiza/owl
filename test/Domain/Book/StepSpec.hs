@@ -19,6 +19,7 @@ import Domain.Book.Account hiding (applyEvent, commandOf, decide)
 import Domain.Book.Step
 import Domain.Book.Step.Writers
 import Domain.Event
+import Domain.Label (LabelError (..), LabelEvent (..))
 import Domain.Management.Tags (Axis (..), AxisRequirement (..))
 import Domain.Redaction (RedactionEvent (..))
 import Support.AppFixtures (bookCreated)
@@ -76,6 +77,7 @@ spec = describe "step" $ do
                         (fromMaybe (SaidToBe "system") (speakerOf (txActor header)))
                         checkedNow
                         (bookkeeping (txId header) judged)
+                        (txId header)
                     )
                     (toList events)
                     judged
@@ -210,11 +212,13 @@ spec = describe "step" $ do
         it "takes the year before and the year after together" $
             outcome (year (2026, 1) (2026, 12, 31)) (year (2028, 1) (2028, 12, 31)) `shouldBe` Right Together
 
-    it "refuses a kind it cannot judge yet, instead of taking it unchecked" $ do
+    it "refuses a label whose target record is not in the book, instead of taking it unchecked" $ do
         recorded <- historyTxs <$> richHistory
         let
-            labels = [event | (_, events) <- recorded, event@(LabelEvent _) <- toList events]
-        for_ labels \event -> fmap judgedBook (put base (1, [], [event])) `shouldBe` Left (NotJudged event)
+            labels = [(name, tx) | (_, events) <- recorded, LabelEvent (LabelAttached name tx) <- toList events]
+        for_ labels \(name, tx) ->
+            put base (1, [], [LabelEvent (LabelAttached name tx)])
+                `shouldBe` Left (NotAllowed [BookLabelError (UnknownLabelTarget tx)])
         null labels `shouldBe` False
     where
         isCovered = \case

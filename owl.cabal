@@ -1987,6 +1987,7 @@ test-suite owl-test
         Domain.Book.Step.PersonnelSpec
         Domain.Book.Step.RestorationSpec
         Domain.Book.Step.ProductionSpec
+        Domain.Book.Step.LabelSpec
         Domain.Book.Step.LifecycleSpec
         Domain.Book.Step.PreservationSpec
         Domain.Book.Step.StatementSpec

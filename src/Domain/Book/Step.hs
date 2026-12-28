@@ -52,6 +52,7 @@ import Domain.Book.Step.Storage
 import Domain.Book.Step.Tax
 import Domain.Book.Step.Writers
 import Domain.Event
+import Domain.Shared.Id (Id, Kind (KTx))
 
 import Domain.Book.Account qualified as Account
 import Domain.Book.Settings qualified as Settings
@@ -61,6 +62,7 @@ import Domain.Contract qualified as Contract
 import Domain.EntityLifecycle qualified as Lifecycle
 import Domain.Evidence qualified as Evidence
 import Domain.Fact qualified as Fact
+import Domain.Label qualified as Label
 import Domain.Ledger.Journal qualified as Journal
 import Domain.LegalRule qualified as LegalRule
 import Domain.Master.Counterparty qualified as Counterparty
@@ -82,12 +84,14 @@ data Judged c = Judged {
     , judgedClearings :: EqualClearings c
     , judgedDirectory :: Directory c
     , judgedRoster :: Roster c
+    , judgedTransactions :: Set (Id 'KTx)
+    -- ^ 当て終えた記録の識別子。ラベルと値の抹消の付け先・消し先が帳簿にあるかを、これで確かめる
     }
     deriving stock (Eq, Show)
 
 
 nothingJudged :: Judged c
-nothingJudged = Judged emptyBookState noWriters noClearings noDirectory noRoster
+nothingJudged = Judged emptyBookState noWriters noClearings noDirectory noRoster Set.empty
 
 
 -- | その記録を作ったもののすべて。二つ以上なら、画面に示していない文や登録が履歴にある。
@@ -103,7 +107,11 @@ step at events judged =
         *> checkRecovery at events (judgedRoster judged)
         *> (entered <$> judgeAll (map named events) judged)
     where
-        entered after = after {judgedRoster = enterChanges (self at) (carried (backing at)) (judgedRoster after)}
+        entered after =
+            after {
+                judgedRoster = enterChanges (self at) (carried (backing at)) (judgedRoster after)
+                , judgedTransactions = Set.insert (selfTx at) (judgedTransactions after)
+                }
         judgeAll [] state = Right state
         judgeAll (event : following) state = do
             (next, remaining) <- judge at event following state
@@ -142,7 +150,10 @@ judge at event following judged = case event of
                 ClearingEvent (Clearing.ClearingRecorded c) -> (,following) <$> judgeClearing at c judged
                 _ -> do
                     decideAgain <-
-                        maybe (Left (NotJudged event)) Right (redecided at known event following book)
+                        maybe
+                            (Left (NotJudged event))
+                            Right
+                            (redecided at known (`Set.member` judgedTransactions judged) event following book)
                     again <- first NotAllowed (decideAgain book)
                     unless (isStartOf book again recorded) (Left (DecidedOtherwise event again))
                     checkOthers
@@ -287,6 +298,7 @@ isAlreadyThere event book = case event of
         LegalRule.findRuleSet (LegalRule.ruleSetVersion set) (bookLegalRules book) == Just set
     StorageEvent (Storage.StorageRegistered i input) ->
         (Storage.storageInput <$> Storage.findStorage i (bookStorage book)) == Just input
+    LabelEvent (Label.LabelAttached name tx) -> Label.findLabel name (bookLabels book) == [tx]
     _ -> False
 
 
@@ -301,11 +313,12 @@ closeIn = \case
 redecided
     :: Standpoint c
     -> Knowledge
+    -> (Id 'KTx -> Bool)
     -> DomainEvent
     -> [DomainEvent]
     -> BookState
     -> Maybe (BookState -> Either [BookError] [DomainEvent])
-redecided at known event following book = case event of
+redecided at known knownTx event following book = case event of
     BookEvent (Settings.BookCreated created) -> Just \state ->
         if isJust (bookIdentity state)
             then Left [BookAlreadyCreated]
@@ -350,6 +363,17 @@ redecided at known event following book = case event of
     StorageEvent storage -> Just (redecideStorage (knewAny known) storage)
     RedactionEvent (Redaction.OriginalRedacted evidence _ reason today _) ->
         Just (redecideOriginalRedaction (knewAny known) evidence reason today)
+    LabelEvent (Label.LabelAttached name tx) -> Just \state ->
+        -- 同じ名前が並行して別の記録に付いたら、どちらも残す。知っていた名前の付け替えは断る
+        let
+            attached = Label.findLabel name (bookLabels state)
+        in
+            if not (knownTx tx || hasTransaction tx state)
+                then Left [BookLabelError (Label.UnknownLabelTarget tx)]
+                else
+                    if not (null attached) && knewAny known (OfLabel name)
+                        then Left [BookLabelError (Label.LabelTaken name attached)]
+                        else Right [event]
     _ -> Nothing
     where
         command = Just . decideReceived

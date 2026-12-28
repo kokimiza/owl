@@ -156,6 +156,7 @@ standpointOf at who remark carried =
         , knows = Eyrie.knows at
         , speaker = saidAs remark
         , writtenAt = saidAt remark
+        , selfTx = txOf (Eyrie.self at)
         , backing =
             Backing
                 Basis {

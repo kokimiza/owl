@@ -184,6 +184,7 @@ put history judged r =
             , knows = (`elem` knowing r)
             , speaker = saidBy r
             , writtenAt = time r
+            , selfTx = mkId (number r)
             , backing = Backing (basisAfter history (knowing r) (by r)) (carries r)
             }
         (said r)
