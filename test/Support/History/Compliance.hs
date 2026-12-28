@@ -6,6 +6,7 @@ where
 
 import Control.Monad (void)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (listToMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..), nominalDay, secondsToDiffTime)
@@ -40,6 +41,7 @@ import Domain.Book
     , bookContracts
     , bookCounterparties
     , bookEvidence
+    , bookTransactionIds
     )
 import Domain.LegalRule (LegalRule (..), LegalRuleCommand (..))
 import Domain.Period.FiscalYear (FiscalYearId (..))
@@ -475,11 +477,19 @@ complianceSteps r supplier lease reissued = do
     inBook r "release obligation" \_ ->
         pure
             (WritePreservation (Preservation.ReleaseObligation obligation expired (fromGregorian 2040 1 1)) :| [])
-    inBook r "redact values" \_ ->
+    inBook r "redact values" \state ->
         pure
             ( Redact
                 ( Redaction.RedactValues
-                    (Redaction.RedactableValue (mkId 1) 0 0 "liMemo" (fromGregorian 2027 1 1) [] :| [])
+                    ( Redaction.RedactableValue
+                        (maybe (mkId 1) id (listToMaybe (bookTransactionIds state)))
+                        0
+                        0
+                        "liMemo"
+                        (fromGregorian 2027 1 1)
+                        []
+                        :| []
+                    )
                     expired
                     (fromGregorian 2040 1 1)
                 )

@@ -42,7 +42,8 @@ import Domain.Preservation
     , obligationEvidence
     , obligationId
     )
-import Domain.Redaction (RedactionEvent (..))
+import Domain.Redaction (RedactedValue (..), RedactionEvent (..))
+import Domain.Shared.Id (Id, Kind (KTx))
 import Domain.Storage (LocationId, StorageEvent (..), Verification (..))
 import Domain.Tax (TaxEvent (..))
 import Domain.Tax.Registration (RegistrationCheck (..))
@@ -199,6 +200,8 @@ data Premise
       OfRedaction EvidenceId
     | -- | その名前のラベルを付けたこと
       OfLabel LabelName
+    | -- | その値を抹消したこと
+      OfValueRedacted (Id 'KTx) Int
     deriving stock (Eq, Ord, Show)
 
 
@@ -228,6 +231,8 @@ premisesIn = \case
         AvailabilityObserved i _ _ -> [OfLocation i]
         LocationRemoved i _ _ -> [OfLocation i, OfLocationRemoval i]
     RedactionEvent (OriginalRedacted e _ _ _ _) -> [OfRedaction e]
+    RedactionEvent (ValuesRedacted values _ _) ->
+        [OfValueRedacted (redactedTx v) (redactedSlot v) | v <- foldr (:) [] values]
     LabelEvent (LabelAttached name _) -> [OfLabel name]
     AgentEvent (AgentSuspendedEvent i _) -> [OfAgentStop i]
     AgentEvent (AgentRevokedEvent i _) -> [OfAgentStop i, OfAgentRevocation i]

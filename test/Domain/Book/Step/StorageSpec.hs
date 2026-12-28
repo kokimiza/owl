@@ -2,6 +2,7 @@
 module Domain.Book.Step.StorageSpec (spec) where
 
 import Data.Foldable (for_)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.Time.Clock (UTCTime (..))
@@ -27,7 +28,15 @@ import Domain.Preservation
     , PreservationProfile (..)
     )
 import Domain.Preservation.Reassessment (verificationFreshness)
-import Domain.Redaction (RedactionCommand (..), RedactionEvent (..), isRedacted)
+import Domain.Redaction
+    ( RedactedValue (..)
+    , RedactionBasis (..)
+    , RedactionCommand (..)
+    , RedactionError (..)
+    , RedactionEvent (..)
+    , isRedacted
+    , isValueRedacted
+    )
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Reason (Reason, mkReason)
 import Domain.Storage
@@ -236,6 +245,37 @@ spec = describe "step for storage and the redaction of originals" $ do
         it "その記録を知っていたのに、数えずに出した評価は断る" $
             for_ changes \change ->
                 after' [change] [1, 2, 3] [assess] `shouldSatisfy` refusedOtherwise
+    describe "値の抹消の宣言" $ do
+        let
+            recorded = unwrap (put empty' (1, [], []) >>= \j -> put j (2, [1], []))
+            note tx slot =
+                RedactedValue tx slot 0 "memo" (day 2027 2 10) NotBookEntry
+            declare values = [RedactionEvent (ValuesRedacted values why today)]
+            erased judged tx slot =
+                isValueRedacted tx slot (bookRedactions (judgedBook judged))
+        it "FR-VER-001 accepts erasing a side note on a record in the book" $ do
+            done <- expectRight "declaring" (put recorded (3, [1, 2], declare (note (mkId 1) 0 :| [])))
+            erased done (mkId 1) 0 `shouldBe` True
+        it "FR-VER-001 refuses erasing a value on a record that is not in the book" $
+            put recorded (3, [1, 2], declare (note (mkId 99) 0 :| []))
+                `shouldBe` Left (NotAllowed [BookRedactionError (ValueTargetUnknown (mkId 99))])
+        it "FR-VER-001 refuses a field that cannot be erased" $
+            put
+                recorded
+                (3, [1, 2], declare ((note (mkId 1) 0) {redactedField = "amount"} :| []))
+                `shouldBe` Left (NotAllowed [BookRedactionError (NotRedactable "amount")])
+        it "FR-VER-001 merges the same value erased in parallel" $ do
+            done <-
+                expectRight
+                    "both"
+                    ( put recorded (3, [1], declare (note (mkId 1) 0 :| []))
+                        >>= \j -> put j (4, [1], declare (note (mkId 1) 0 :| []))
+                    )
+            erased done (mkId 1) 0 `shouldBe` True
+        it "FR-VER-001 refuses erasing again a value the writer had seen erased" $ do
+            done <- expectRight "first" (put recorded (3, [1, 2], declare (note (mkId 1) 0 :| [])))
+            put done (4, [1, 2, 3], declare (note (mkId 1) 0 :| []))
+                `shouldBe` Left (NotAllowed [BookRedactionError (ValueAlreadyRedacted (mkId 1) 0)])
     where
         today :: Day
         today = day 2027 6 1

@@ -363,6 +363,15 @@ redecided at known knownTx event following book = case event of
     StorageEvent storage -> Just (redecideStorage (knewAny known) storage)
     RedactionEvent (Redaction.OriginalRedacted evidence _ reason today _) ->
         Just (redecideOriginalRedaction (knewAny known) evidence reason today)
+    RedactionEvent (Redaction.ValuesRedacted values reason today) ->
+        Just
+            ( redecideValuesRedaction
+                (\tx -> knownTx tx || hasTransaction tx book)
+                (knewAny known)
+                values
+                reason
+                today
+            )
     LabelEvent (Label.LabelAttached name tx) -> Just \state ->
         -- 同じ名前が並行して別の記録に付いたら、どちらも残す。知っていた名前の付け替えは断る
         let
