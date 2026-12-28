@@ -1448,6 +1448,12 @@ instance Stored AgentActor.AgentEvent
 instance Stored TaxReturn.FilingKind
 
 
+instance Stored TaxReturn.FiledTax
+
+
+instance Stored TaxReturn.TaxReturnStatus
+
+
 instance Stored TaxReturn.FilingDifference
 
 

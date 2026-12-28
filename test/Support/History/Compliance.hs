@@ -180,9 +180,10 @@ complianceSteps r supplier lease reissued = do
                     (mkId 9201)
                     ( TaxReturn.TaxReturnInput
                         TaxReturn.InitialReturn
-                        "所得税の確定申告"
+                        TaxReturn.IncomeTax
                         period
                         (fromGregorian 2028 3 10)
+                        Nothing
                         Nothing
                         Nothing
                         [ TaxReturn.FilingDifference
@@ -195,6 +196,26 @@ complianceSteps r supplier lease reissued = do
                 )
                 :| []
             )
+    inBook r "record a wrong tax return" \_ ->
+        pure
+            ( WriteTaxReturn
+                ( TaxReturn.RecordTaxReturn
+                    (mkId 9202)
+                    ( TaxReturn.TaxReturnInput
+                        TaxReturn.InitialReturn
+                        TaxReturn.ConsumptionTax
+                        period
+                        (fromGregorian 2028 3 1)
+                        Nothing
+                        Nothing
+                        Nothing
+                        []
+                    )
+                )
+                :| []
+            )
+    inBook r "withdraw the wrong tax return" \_ ->
+        pure (WriteTaxReturn (TaxReturn.WithdrawTaxReturn (mkId 9202) agentReason) :| [])
     inBook r "register production project" \_ ->
         pure
             ( WriteProductionProject

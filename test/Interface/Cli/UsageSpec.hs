@@ -225,6 +225,7 @@ samples =
     , ("REPORT", "RPT-0123abcd")
     , ("RES", "AST-0123abcd")
     , ("RPT", "RPT-0123abcd")
+    , ("RTN", "RTN-0123abcd")
     , ("RULE", "rule")
     , ("RULE@VERSION", "rule@1")
     , ("STO", "STO-0123abcd")

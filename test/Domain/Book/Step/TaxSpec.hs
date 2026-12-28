@@ -2,7 +2,6 @@
 module Domain.Book.Step.TaxSpec (spec) where
 
 import Data.Foldable (for_)
-import Data.Text (Text)
 import Data.Time.Clock (UTCTime (..))
 import Test.Hspec
 
@@ -37,7 +36,7 @@ import Domain.Tax
     )
 import Domain.Tax.Assessment (TaxAssessmentInput (..), TaxCategory (..))
 import Domain.Tax.Registration
-import Domain.TaxReturn (FilingKind (..), TaxReturnCommand (..), TaxReturnInput (..))
+import Domain.TaxReturn (FiledTax (..), FilingKind (..), TaxReturnCommand (..), TaxReturnInput (..))
 import Domain.Taxpayer
     ( ConsumptionTaxMethod (..)
     , Jurisdiction (..)
@@ -254,25 +253,32 @@ spec = describe "step for the taxpayer and taxes" $ do
 
     describe "申告" $ do
         let
-            filed label amends =
+            filed tax amends =
                 TaxReturnInput {
                     returnKind = maybe InitialReturn (const AmendedReturn) amends
-                    , returnKindLabel = label
+                    , returnTax = tax
                     , returnPeriod = period
                     , returnFiledOn = day 2028 3 1
+                    , returnReport = Nothing
                     , returnAmends = amends
                     , returnReason = "計算の誤り" <$ amends
                     , returnDifferences = []
                     }
-            record n label amends = WriteTaxReturn (RecordTaxReturn (mkId n) (filed (label :: Text) amends))
-            known = unwrap (put base (2, [1], by base [record 95 "所得税" Nothing]))
+            record n tax amends = WriteTaxReturn (RecordTaxReturn (mkId n) (filed tax amends))
+            known = unwrap (put base (2, [1], by base [record 95 IncomeTax Nothing]))
             next x y = outcomeIn [1, 2] known (by known [x]) (by known [y])
         it "asks when one return is filed twice, and takes other kinds together" $ do
-            beside [record 95 "所得税" Nothing] [record 96 "所得税" Nothing] `shouldBe` Right Chosen
-            beside [record 95 "所得税" Nothing] [record 95 "所得税" Nothing] `shouldBe` Right Together
-            beside [record 95 "所得税" Nothing] [record 96 "消費税" Nothing] `shouldBe` Right Together
+            beside [record 95 IncomeTax Nothing] [record 96 IncomeTax Nothing] `shouldBe` Right Chosen
+            beside [record 95 IncomeTax Nothing] [record 95 IncomeTax Nothing] `shouldBe` Right Together
+            beside [record 95 IncomeTax Nothing] [record 96 ConsumptionTax Nothing] `shouldBe` Right Together
         it "asks when one return is amended twice" $
-            next (record 96 "所得税" (Just (mkId 95))) (record 97 "所得税" (Just (mkId 95))) `shouldBe` Right Chosen
+            next (record 96 IncomeTax (Just (mkId 95))) (record 97 IncomeTax (Just (mkId 95)))
+                `shouldBe` Right Chosen
+        it "asks when one return is amended and withdrawn, and takes the same withdrawal once" $ do
+            let
+                withdrawn = WriteTaxReturn (WithdrawTaxReturn (mkId 95) why)
+            next (record 96 IncomeTax (Just (mkId 95))) withdrawn `shouldBe` Right Chosen
+            next withdrawn withdrawn `shouldBe` Right Together
 
     describe "期限の完了" $ do
         let

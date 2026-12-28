@@ -4,6 +4,7 @@ module Domain.Book.Context.Tax
     , deadlineContext
     , receivedDeadlineContext
     , taxpayerContext
+    , taxReturnContext
     , taxContext
     , KnownPremises (..)
     , taxContextsOf
@@ -23,8 +24,10 @@ import Domain.Deadline qualified as Deadline
 import Domain.LegalRule qualified as LegalRule
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Policy qualified as Policy
+import Domain.Reporting qualified as Report
 import Domain.Shared.Money qualified as Money
 import Domain.Tax qualified as Tax
+import Domain.TaxReturn qualified as TaxReturn
 import Domain.Taxpayer qualified as Taxpayer
 
 
@@ -113,6 +116,14 @@ taxpayerContext state =
         (\i -> any ((== i) . Period.fiscalYearId) (Period.fiscalYears (bookYears state)))
         (`LegalRule.findRuleSet` bookLegalRules state)
         (flip entityExists state . RefEvidence)
+
+
+-- | 申告の記録の判断に必要な、課税期間と確定した報告の事実。
+taxReturnContext :: BookState -> TaxReturn.TaxReturnContext
+taxReturnContext state =
+    TaxReturn.TaxReturnContext
+        (\period -> not (null (profilesOf period state)))
+        (\report -> isJust (Report.findReport report (bookReports state)))
 
 
 -- | 税務の判断に必要な、対象・証憑・課税期間の属性・規則の組。

@@ -690,6 +690,12 @@
   "lineTaxConfirmed": {
     "text": "明細の消費税の項目を記録しました。仕訳は変わらず、前の値と理由も残ります：{ids}"
   },
+  "returnRecorded": {
+    "text": "申告を記録しました：{ids}"
+  },
+  "returnRecordWithdrawn": {
+    "text": "申告の記録を取り下げました。記録と理由は残ります：{ids}"
+  },
   "departmentAdded": {
     "text": "部門を登録しました：{ids}"
   },

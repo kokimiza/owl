@@ -21,6 +21,8 @@ import Application.Port.Resolve.Input
     , PeriodEffectRequest (..)
     )
 import Application.Port.Tax.ConfirmLineTax (ConfirmLineTaxRequest (..), RegistrationRequest (..))
+import Application.Port.Tax.RecordTaxReturn (AmendsRequest (..), RecordTaxReturnRequest (..))
+import Application.Port.Tax.WithdrawTaxReturn (WithdrawTaxReturnRequest (..))
 import Domain.Book (emptyCheckInputs)
 import Domain.Book.Account (Side (..))
 import Domain.Ingestion
@@ -35,6 +37,7 @@ import Domain.Ingestion
 import Domain.Ledger.JournalEntry (EntryKind (..))
 import Domain.Management.Tags (TaxTreatment (StandardRated))
 import Domain.Shared.DateRange (mkDateRange)
+import Domain.TaxReturn (FiledTax (IncomeTax))
 import Interface.Catalog.Language (Language (..))
 import Interface.Catalog.Launch (usageText)
 import Interface.Cli
@@ -58,6 +61,28 @@ spec = describe "parseLaunch" $ do
                 parseInvocation
                 [["close", "2027-01", "--ack", "CHK-EVD-04"], ["close"], ["close", "2027-01", "2027-02"]]
                 `shouldBe` replicate 3 (Left (CommandUsage Close))
+        it "FR-AMD-004 reads a filed return, an amendment and a withdrawal, and refuses half an amendment" $ do
+            let
+                filing words' = parseInvocation (["tax", "return"] <> words')
+                first' = ["TP2027", "--of", "income", "--on", "2028-03-10"]
+                request = RecordTaxReturnRequest "TP2027" IncomeTax (read "2028-03-10")
+                record r = Right (Operate "." (OnTax (RecordTaxReturnOp r)))
+            filing (first' <> ["--report", "RPT-1"]) `shouldBe` record (request (Just "RPT-1") Nothing)
+            filing (first' <> ["--amends", "RTN-1", "--by-authority", "--reason", "r"])
+                `shouldBe` record (request Nothing (Just (AmendsRequest "RTN-1" True "r")))
+            filing ["withdraw", "RTN-1", "--reason", "r"]
+                `shouldBe` Right (Operate "." (OnTax (WithdrawTaxReturnOp (WithdrawTaxReturnRequest "RTN-1" "r"))))
+            map
+                filing
+                [ first' <> ["--amends", "RTN-1"]
+                , first' <> ["--reason", "r"]
+                , first' <> ["--by-authority"]
+                , ["TP2027", "--of", "所得税", "--on", "2028-03-10"]
+                , ["TP2027", "--of", "income"]
+                , ["withdraw", "RTN-1"]
+                , ["withdraw", "RTN-1", "--reason", "r", "--of", "income"]
+                ]
+                `shouldBe` replicate 7 (Left (CommandUsage TaxCommand))
         it "FR-JNL-015 reads the items of a line's tax confirmed later, and refuses a check without its day" $ do
             let
                 confirm words' = parseInvocation (["tax", "confirm", "JE-1/1"] <> words' <> ["--reason", "r"])

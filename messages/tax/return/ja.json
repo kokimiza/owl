@@ -1,0 +1,35 @@
+{
+  "none": { "text": "申告の記録はありません。" },
+  "column": {
+    "id": { "text": "ID" },
+    "tax": { "text": "税目" },
+    "period": { "text": "課税期間" },
+    "kind": { "text": "種類" },
+    "filedOn": { "text": "提出日" },
+    "report": { "text": "基礎にした報告" },
+    "recorded": { "text": "記録した Tx" },
+    "status": { "text": "状態" }
+  },
+  "tax": {
+    "income": { "text": "所得税" },
+    "consumption": { "text": "消費税" },
+    "corporate": { "text": "法人税" },
+    "resident": { "text": "住民税" },
+    "business": { "text": "事業税" },
+    "depreciableAsset": { "text": "償却資産税" }
+  },
+  "kind": {
+    "initial": { "text": "最初の申告" },
+    "amended": { "$params": { "original": "Text" }, "text": "{original} の訂正" },
+    "corrected": { "$params": { "original": "Text" }, "text": "{original} の、税務当局による更正・決定" }
+  },
+  "status": {
+    "standing": { "text": "有効" },
+    "amendedBy": { "$params": { "later": "Text" }, "text": "{later} で訂正" },
+    "withdrawn": { "$params": { "reason": "Text" }, "text": "取り下げた記録（{reason}）" }
+  },
+  "noReport": { "text": "記録なし" },
+  "noTx": { "text": "—" },
+  "listSeparator": { "text": "、" },
+  "note": { "text": "提出したことの記録です。OWL は申告書を作らず、提出もしません。" }
+}

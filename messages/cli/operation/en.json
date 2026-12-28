@@ -711,6 +711,18 @@
     },
     "text": "Recorded the consumption tax items of the line. The entry is unchanged, and the earlier values stay with the reason: {ids}"
   },
+  "returnRecorded": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Recorded the tax return: {ids}"
+  },
+  "returnRecordWithdrawn": {
+    "$params": {
+      "ids": "Text"
+    },
+    "text": "Withdrew the record of the tax return. The record and the reason stay: {ids}"
+  },
   "departmentAdded": {
     "$params": {
       "ids": "Text"

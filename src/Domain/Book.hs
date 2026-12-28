@@ -239,7 +239,7 @@ decideInBook occasion book command state = case command of
                 (bookAgents state)
     WriteTaxReturn taxReturnCommand ->
         events BookTaxReturnError TaxReturnEvent $
-            TaxReturn.decide taxReturnCommand (bookTaxReturns state)
+            TaxReturn.decide (taxReturnContext state) taxReturnCommand (bookTaxReturns state)
     WriteProductionProject projectCommand ->
         events BookProductionProjectError ProductionProjectEvent $
             ProductionProject.decide projectCommand (bookProductionProjects state)

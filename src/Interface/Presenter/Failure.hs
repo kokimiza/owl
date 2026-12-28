@@ -53,7 +53,11 @@ import Interface.Catalog.Failure.Master (masterExplanation)
 import Interface.Catalog.Failure.Reason (storeReasonText)
 import Interface.Catalog.Failure.Request (requestExplanation)
 import Interface.Catalog.Failure.Rule (codeOfRule)
-import Interface.Catalog.Failure.Tax (taxExplanation, unknownConditionExplanation)
+import Interface.Catalog.Failure.Tax
+    ( returnExplanation
+    , taxExplanation
+    , unknownConditionExplanation
+    )
 import Interface.Catalog.Form (fieldErrorText)
 import Interface.Catalog.Language (Language)
 import Interface.Controller.Form (FieldError (..))
@@ -138,6 +142,7 @@ presentFailure lang labels =
                     <|> classificationExplanation lang labels (ruleName e) e
             BookAccountError e -> requirementExplanation lang labels (ruleName e) e
             BookTaxError e -> taxExplanation lang (ruleName e) e
+            BookTaxReturnError e -> returnExplanation lang displayId (ruleName e) e
             BookTaxpayerError e@(Taxpayer.UnknownCondition c) -> unknownConditionExplanation lang (ruleName e) c
             BookPreservationError e@(Preservation.UnknownCondition c) -> unknownConditionExplanation lang (ruleName e) c
             other -> masterExplanation lang labels (ruleName other) other

@@ -1,5 +1,6 @@
 module Domain.TaxReturnSpec (spec) where
 
+import Data.Either (isRight)
 import Data.Text (pack)
 import Test.Hspec hiding (after)
 
@@ -22,9 +23,10 @@ period2026 :: TaxReturnInput
 period2026 =
     TaxReturnInput {
         returnKind = InitialReturn
-        , returnKindLabel = "所得税の確定申告"
+        , returnTax = IncomeTax
         , returnPeriod = periodOf "TP2026"
         , returnFiledOn = day 2027 3 10
+        , returnReport = Nothing
         , returnAmends = Nothing
         , returnReason = Nothing
         , returnDifferences =
@@ -33,15 +35,20 @@ period2026 =
         }
 
 
+-- | 2026 年と 2027 年の課税期間が記録され、番号 1 の報告だけが確定している。
+known :: TaxReturnContext
+known = TaxReturnContext (`elem` map periodOf ["TP2026", "TP2027"]) (== mkId 1)
+
+
 stateFrom :: [TaxReturnCommand] -> Either [TaxReturnError] TaxReturnState
 stateFrom = go emptyTaxReturns
     where
         go state [] = Right state
-        go state (c : cs) = decide c state >>= \events -> go (foldl' applyEvent state events) cs
+        go state (c : cs) = decide known c state >>= \events -> go (foldl' applyEvent state events) cs
 
 
 after :: [TaxReturnCommand] -> TaxReturnCommand -> Either [TaxReturnError] [TaxReturnEvent]
-after setup command = stateFrom setup >>= decide command
+after setup command = stateFrom setup >>= decide known command
 
 
 spec :: Spec
@@ -123,9 +130,14 @@ spec = describe "Domain.TaxReturn（6.30）" $ do
         after [RecordTaxReturn (rid 1) period2026] (RecordTaxReturn (rid 1) period2026)
             `shouldRejectWith` TaxReturnAlreadyRecorded (rid 1)
 
-    it "申告の種類が空の記録は拒否する" $
-        after [] (RecordTaxReturn (rid 1) period2026 {returnKindLabel = " "})
-            `shouldRejectWith` BlankReturnKindLabel
+    it "FR-AMD-004 基礎にした報告は、確定した報告だけを受け入れる" $ do
+        after [] (RecordTaxReturn (rid 1) period2026 {returnReport = Just (mkId 1)}) `shouldSatisfy` isRight
+        after [] (RecordTaxReturn (rid 1) period2026 {returnReport = Just (mkId 2)})
+            `shouldRejectWith` ReturnReportNotFound (mkId 2)
+
+    it "FR-AMD-004 記録していない課税期間の申告は拒否する" $
+        after [] (RecordTaxReturn (rid 1) period2026 {returnPeriod = periodOf "TP2030"})
+            `shouldRejectWith` ReturnPeriodNotRecorded (periodOf "TP2030")
 
     it "差異の項目名が空の記録は拒否する" $
         after

@@ -218,6 +218,7 @@ namesIn lang =
         , ("TaxAssessed", taxAssessed locale)
         , ("TaxReassessed", taxReassessed locale)
         , ("TaxReturnRecorded", taxReturnRecorded locale)
+        , ("TaxReturnWithdrawn", taxReturnWithdrawn locale)
         , ("TaxpayerRegistered", taxpayerRegistered locale)
         , ("ValuesRedacted", valuesRedacted locale)
         ]

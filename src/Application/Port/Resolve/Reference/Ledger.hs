@@ -6,6 +6,7 @@ module Application.Port.Resolve.Reference.Ledger
     , resolveReport
     , resolveAssessment
     , resolveTaxAssessment
+    , resolveTaxReturn
     , resolveClose
     , resolveLine
     , displayCloseIn
@@ -13,6 +14,7 @@ module Application.Port.Resolve.Reference.Ledger
     , displayEntryIn
     , displayAssessmentIn
     , displayTaxAssessmentIn
+    , displayTaxReturnIn
     , displayDecisionIn
     , displayClearingIn
     , displayLineIn
@@ -45,6 +47,7 @@ import Domain.Reporting (ReportId, ReportState, allReports, finalizedId)
 import Domain.Shared.Id (LineId (..))
 import Domain.Shared.IdResolution (displayIdAmong)
 import Domain.Tax (TaxAssessmentId, TaxState, allTaxAssessments, taxAssessmentId)
+import Domain.TaxReturn (TaxReturnId, TaxReturnState, findAllTaxReturns, taxReturnIdOf)
 
 import Domain.Assessment qualified as A
 
@@ -71,6 +74,10 @@ resolveAssessment = resolveAmong . map A.assessmentId . A.allAssessments
 
 resolveTaxAssessment :: TaxState -> Text -> Either [RequestError] TaxAssessmentId
 resolveTaxAssessment = resolveAmong . map taxAssessmentId . allTaxAssessments
+
+
+resolveTaxReturn :: TaxReturnState -> Text -> Either [RequestError] TaxReturnId
+resolveTaxReturn = resolveAmong . map taxReturnIdOf . findAllTaxReturns
 
 
 resolveClose :: ClosingState -> Text -> Either [RequestError] CloseId
@@ -110,6 +117,10 @@ displayAssessmentIn = displayIdAmong . map A.assessmentId . A.allAssessments
 
 displayTaxAssessmentIn :: TaxState -> TaxAssessmentId -> Text
 displayTaxAssessmentIn = displayIdAmong . map taxAssessmentId . allTaxAssessments
+
+
+displayTaxReturnIn :: TaxReturnState -> TaxReturnId -> Text
+displayTaxReturnIn = displayIdAmong . map taxReturnIdOf . findAllTaxReturns
 
 
 displayDecisionIn :: DecisionState -> DecisionId -> Text

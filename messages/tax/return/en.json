@@ -1,0 +1,35 @@
+{
+  "none": { "text": "No tax returns are recorded." },
+  "column": {
+    "id": { "text": "ID" },
+    "tax": { "text": "Tax" },
+    "period": { "text": "Tax period" },
+    "kind": { "text": "Kind" },
+    "filedOn": { "text": "Filed on" },
+    "report": { "text": "Based on report" },
+    "recorded": { "text": "Recorded in Tx" },
+    "status": { "text": "Status" }
+  },
+  "tax": {
+    "income": { "text": "Income tax" },
+    "consumption": { "text": "Consumption tax" },
+    "corporate": { "text": "Corporate tax" },
+    "resident": { "text": "Resident tax" },
+    "business": { "text": "Business tax" },
+    "depreciableAsset": { "text": "Depreciable asset tax" }
+  },
+  "kind": {
+    "initial": { "text": "First return" },
+    "amended": { "$params": { "original": "Text" }, "text": "Amends {original}" },
+    "corrected": { "$params": { "original": "Text" }, "text": "Correction of {original} by the tax authority" }
+  },
+  "status": {
+    "standing": { "text": "In effect" },
+    "amendedBy": { "$params": { "later": "Text" }, "text": "Amended by {later}" },
+    "withdrawn": { "$params": { "reason": "Text" }, "text": "Record withdrawn ({reason})" }
+  },
+  "noReport": { "text": "not recorded" },
+  "noTx": { "text": "-" },
+  "listSeparator": { "text": ", " },
+  "note": { "text": "These are records of filing. OWL neither prepares nor submits tax returns." }
+}

@@ -54,5 +54,67 @@
     "fix": {
       "text": "Give the rate, or use non-taxable, not-subject or export-exempt."
     }
+  },
+  "initialReturnExists": {
+    "what": {
+      "$params": {
+        "original": "Text"
+      },
+      "text": "The first return for this tax and period is already recorded ({original})."
+    },
+    "why": {
+      "text": "There is one first return for each tax and tax period."
+    },
+    "fix": {
+      "$params": {
+        "original": "Text"
+      },
+      "text": "For an amended return, add --amends {original}. If the earlier record is wrong, withdraw it with owl tax return withdraw {original} first."
+    }
+  },
+  "periodNotRecorded": {
+    "what": {
+      "$params": {
+        "period": "Text"
+      },
+      "text": "The tax period {period} is not recorded yet."
+    },
+    "why": {
+      "text": "A return is filed for a tax period recorded for the taxpayer."
+    },
+    "fix": {
+      "text": "Check the periods with owl taxpayer show, or record one with owl taxpayer profile add."
+    }
+  },
+  "returnWithdrawn": {
+    "what": {
+      "$params": {
+        "original": "Text"
+      },
+      "text": "{original} is a withdrawn record."
+    },
+    "why": {
+      "text": "A withdrawn record can be neither amended nor withdrawn again."
+    },
+    "fix": {
+      "text": "Check which returns are in effect with owl tax returns."
+    }
+  },
+  "returnAmended": {
+    "what": {
+      "$params": {
+        "later": "Text"
+      },
+      "text": "An amending return ({later}) refers to this return."
+    },
+    "why": {
+      "text": "Withdrawing the original would leave the amendment without one."
+    },
+    "fix": {
+      "$params": {
+        "later": "Text"
+      },
+      "text": "Withdraw {later} first."
+    }
   }
 }

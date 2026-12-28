@@ -44,7 +44,7 @@ import Domain.Reporting (ReportId)
 import Domain.Royalty (RoyaltyPeriod)
 import Domain.Shared.Id (Id, Kind (..), LineId (..))
 import Domain.Tax (TaxAssessmentId)
-import Domain.TaxReturn (TaxReturnId)
+import Domain.TaxReturn (FiledTax, TaxReturnId)
 import Domain.Taxpayer (TaxPeriodId)
 
 
@@ -156,8 +156,8 @@ data Cell
     | -- | 税務の判定の置き換え
       TaxAssessmentCell TaxAssessmentId
     | -- | 税目と課税期間ごとの、最初の申告
-      InitialReturnCell Text TaxPeriodId
-    | -- | 申告の修正・更正
+      InitialReturnCell FiledTax TaxPeriodId
+    | -- | 申告の修正・更正と、取下げ
       ReturnAmendmentCell TaxReturnId
     | -- | 報告の承認
       ReportApprovalCell ReportId

@@ -503,6 +503,9 @@
   "taxReturnRecorded": {
     "text": "申告の記録"
   },
+  "taxReturnWithdrawn": {
+    "text": "申告の記録の取下げ"
+  },
   "taxpayerRegistered": {
     "text": "納税者の登録"
   },

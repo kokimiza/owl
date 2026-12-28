@@ -15,6 +15,8 @@ import Application.Port.Resolve.Input (ProfileRequest (..))
 import Application.Port.Tax.AssessTax (AssessTaxRequest (..), TaxContentRequest (..))
 import Application.Port.Tax.ConfirmLineTax (ConfirmLineTaxRequest (..), RegistrationRequest (..))
 import Application.Port.Tax.ReassessTax (ReassessTaxRequest (..))
+import Application.Port.Tax.RecordTaxReturn (AmendsRequest (..), RecordTaxReturnRequest (..))
+import Application.Port.Tax.WithdrawTaxReturn (WithdrawTaxReturnRequest (..))
 import Application.Port.Taxpayer.CorrectPeriodProfile (CorrectPeriodProfileRequest (..))
 import Application.Port.Taxpayer.RecordPeriodProfile (RecordPeriodProfileRequest (..))
 import Application.Port.Taxpayer.RegisterTaxpayer (RegisterTaxpayerRequest (..))
@@ -27,6 +29,7 @@ import Interface.Cli.Operation.Type
 import Interface.Cli.Operation.Word
 
 import Domain.Management.Tags qualified as Line
+import Domain.TaxReturn qualified as Filed
 
 
 {- | @owl taxpayer register --legal-name 名前 [--business-name 屋号]@ /
@@ -125,6 +128,7 @@ taxpayerOperation args = do
 taxOperation :: [String] -> Maybe (FilePath, Operation)
 taxOperation = \case
     "confirm" : args -> confirmOperation args
+    "return" : args -> returnOperation args
     args -> judgementOperation args
 
 
@@ -202,3 +206,34 @@ confirmOperation args = do
             , ("unconfirmed", Line.TreatmentUnconfirmed)
             ]
         priceWords = [("with-tax", Just True), ("without-tax", Just False), ("unconfirmed", Nothing)]
+
+
+-- | @owl tax return <課税期間> --of 税目 --on 提出日 … | withdraw RTN --reason@：提出した申告の記録（FR-AMD-004）。
+returnOperation :: [String] -> Maybe (FilePath, Operation)
+returnOperation args = do
+    (book, a) <- parsed ["--by-authority"] [] ["--of", "--on", "--report", "--amends", "--reason"] args
+    fmap ((book,) . OnTax) $ case positional a of
+        ["withdraw", i] -> do
+            guard (null (flags a) && all (isNothing . (`text` a)) ["--of", "--on", "--report", "--amends"])
+            WithdrawTaxReturnOp . WithdrawTaxReturnRequest (T.pack i) <$> required "--reason" a
+        [period] -> do
+            amends <- case text "--amends" a of
+                Just original ->
+                    Just . AmendsRequest original (flag "--by-authority" a) <$> required "--reason" a
+                Nothing -> Nothing <$ guard (null (flags a) && isNothing (text "--reason" a))
+            fmap RecordTaxReturnOp $
+                RecordTaxReturnRequest (T.pack period)
+                    <$> (text "--of" a >>= (`lookup` taxWords))
+                    <*> day "--on" a
+                    <*> pure (text "--report" a)
+                    <*> pure amends
+        _ -> Nothing
+    where
+        taxWords =
+            [ ("income", Filed.IncomeTax)
+            , ("consumption", Filed.ConsumptionTax)
+            , ("corporate", Filed.CorporateTax)
+            , ("resident", Filed.ResidentTax)
+            , ("business", Filed.BusinessTax)
+            , ("depreciable-asset", Filed.DepreciableAssetTax)
+            ]

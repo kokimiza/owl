@@ -195,10 +195,12 @@ cellOf = \case
         TaxAssessed _ -> Nothing
         TaxReassessed _ previous _ -> Just (TaxAssessmentCell previous)
         RegistrationChecked _ -> Nothing
-    TaxReturnEvent (TaxReturnRecorded _ input) ->
-        Just case returnAmends input of
-            Just original -> ReturnAmendmentCell original
-            Nothing -> InitialReturnCell (returnKindLabel input) (returnPeriod input)
+    TaxReturnEvent event -> Just case event of
+        TaxReturnRecorded _ input
+            | Just original <- returnAmends input -> ReturnAmendmentCell original
+            | otherwise -> InitialReturnCell (returnTax input) (returnPeriod input)
+        -- 訂正と取下げが並ぶと、訂正の元がなくなる
+        TaxReturnWithdrawn i _ -> ReturnAmendmentCell i
     ReportEvent event -> case event of
         -- 交付は加えるだけで、書き換えない
         ReportFinalized _ -> Nothing

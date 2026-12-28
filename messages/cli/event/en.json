@@ -503,6 +503,9 @@
   "taxReturnRecorded": {
     "text": "Tax return recorded"
   },
+  "taxReturnWithdrawn": {
+    "text": "Tax return record withdrawn"
+  },
   "taxpayerRegistered": {
     "text": "Taxpayer registered"
   },

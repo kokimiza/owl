@@ -71,6 +71,8 @@ data Listing
       ClosingCheck (Either Text Text)
     | -- | 税務判定の一覧
       TaxAssessments
+    | -- | 申告の記録の一覧
+      TaxReturns
     | -- | 一つの税務判定と根拠
       TaxAssessmentOf Text
     | TaxpayerNow

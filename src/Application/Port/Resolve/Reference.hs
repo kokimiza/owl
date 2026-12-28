@@ -36,6 +36,7 @@ module Application.Port.Resolve.Reference
     , resolveReport
     , resolveAssessment
     , resolveTaxAssessment
+    , resolveTaxReturn
     , resolveClose
     , resolveLine
     , resolveSubject
@@ -48,6 +49,7 @@ module Application.Port.Resolve.Reference
     , displayDecisionIn
     , displayAssessmentIn
     , displayTaxAssessmentIn
+    , displayTaxReturnIn
     , displayEvidenceIn
     , displayClearingIn
     , displayFactLinkIn

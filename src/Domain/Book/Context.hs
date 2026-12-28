@@ -1,6 +1,7 @@
 -- | 各集約の判断に渡す、他の集約の事実（帳簿の状態から組み立てる）。
 module Domain.Book.Context
     ( taxpayerContext
+    , taxReturnContext
     , taxContext
     , KnownPremises (..)
     , taxContextsOf

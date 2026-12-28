@@ -132,6 +132,8 @@ data Done
     | AxisRequirementRecorded
     | LineRetagged
     | LineTaxConfirmed
+    | ReturnRecorded
+    | ReturnRecordWithdrawn
     | DepartmentAdded
     | DepartmentShut
     | HierarchyAdopted
@@ -258,6 +260,8 @@ doneText lang done shown = message (localeOf lang) ids
             AxisRequirementRecorded -> axisRequirementRecorded
             LineRetagged -> lineRetagged
             LineTaxConfirmed -> lineTaxConfirmed
+            ReturnRecorded -> returnRecorded
+            ReturnRecordWithdrawn -> returnRecordWithdrawn
             DepartmentAdded -> departmentAdded
             DepartmentShut -> departmentShut
             HierarchyAdopted -> hierarchyAdopted

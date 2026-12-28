@@ -466,6 +466,12 @@ FailureReason.StorageUnreachable
 FeatureCheck.ConfirmedAt UTCTime
 FeatureCheck.Unconfirmed
 Figure.Figure {figureKey : Text, figureLabel : Text, figureAmount : Money, figureDebit : Money, figureCredit : Money, figureChildren : [Figure], figureAccount : Maybe (Id 'KAccount), figureEffects : [((Id 'KDecision),Money)]}
+FiledTax.BusinessTax
+FiledTax.ConsumptionTax
+FiledTax.CorporateTax
+FiledTax.DepreciableAssetTax
+FiledTax.IncomeTax
+FiledTax.ResidentTax
 Filing.BlueReturn
 Filing.NoBusinessFiling
 Filing.WhiteReturn
@@ -985,7 +991,8 @@ TaxPeriodId.TaxPeriodId Text
 TaxPeriodMethod.TaxPeriodMethod {methodPeriod : TaxPeriodId, methodSelection : MethodSelection, methodEligibility : MethodEligibility, methodRules : RuleSetVersion}
 TaxRateAmount.TaxRateAmount {traRate : Ratio Integer, traTaxableAmount : Money, traTaxAmount : Money}
 TaxReturnEvent.TaxReturnRecorded Id 'KTaxReturn, TaxReturnInput
-TaxReturnInput.TaxReturnInput {returnKind : FilingKind, returnKindLabel : Text, returnPeriod : TaxPeriodId, returnFiledOn : Day, returnAmends : Maybe (Id 'KTaxReturn), returnReason : Maybe Text, returnDifferences : [FilingDifference]}
+TaxReturnEvent.TaxReturnWithdrawn Id 'KTaxReturn, Reason
+TaxReturnInput.TaxReturnInput {returnKind : FilingKind, returnTax : FiledTax, returnPeriod : TaxPeriodId, returnFiledOn : Day, returnReport : Maybe (Id 'KReport), returnAmends : Maybe (Id 'KTaxReturn), returnReason : Maybe Text, returnDifferences : [FilingDifference]}
 TaxTreatment.ExportExempt
 TaxTreatment.NonTaxable
 TaxTreatment.NotSubjectToTax

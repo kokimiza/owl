@@ -54,5 +54,67 @@
     "fix": {
       "text": "税率を直すか、非課税・不課税・輸出免税のいずれかを選んでください。"
     }
+  },
+  "initialReturnExists": {
+    "what": {
+      "$params": {
+        "original": "Text"
+      },
+      "text": "この税目・課税期間の最初の申告は、もう記録されています（{original}）。"
+    },
+    "why": {
+      "text": "最初の申告は、税目と課税期間ごとに一つだけです。"
+    },
+    "fix": {
+      "$params": {
+        "original": "Text"
+      },
+      "text": "訂正申告なら --amends {original} を付けてください。前の記録が誤りなら、owl tax return withdraw {original} で取り下げてから記録してください。"
+    }
+  },
+  "periodNotRecorded": {
+    "what": {
+      "$params": {
+        "period": "Text"
+      },
+      "text": "課税期間 {period} は、まだ記録されていません。"
+    },
+    "why": {
+      "text": "申告した期間は、納税者の課税期間として記録した期間から選びます。"
+    },
+    "fix": {
+      "text": "owl taxpayer show で課税期間を確かめるか、owl taxpayer profile add で記録してください。"
+    }
+  },
+  "returnWithdrawn": {
+    "what": {
+      "$params": {
+        "original": "Text"
+      },
+      "text": "{original} は、取り下げた記録です。"
+    },
+    "why": {
+      "text": "取り下げた記録は、訂正の元にも、もう一度の取下げの対象にもできません。"
+    },
+    "fix": {
+      "text": "owl tax returns で、有効な申告を確かめてください。"
+    }
+  },
+  "returnAmended": {
+    "what": {
+      "$params": {
+        "later": "Text"
+      },
+      "text": "この申告には、訂正した申告の記録（{later}）があります。"
+    },
+    "why": {
+      "text": "元の申告を取り下げると、訂正の元がなくなります。"
+    },
+    "fix": {
+      "$params": {
+        "later": "Text"
+      },
+      "text": "先に {later} を取り下げてください。"
+    }
   }
 }

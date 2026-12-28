@@ -1401,12 +1401,19 @@ library
         Application.Command.Tax.AssessTax
         Application.Command.Tax.ConfirmLineTax
         Application.Command.Tax.ReassessTax
+        Application.Command.Tax.RecordTaxReturn
+        Application.Command.Tax.WithdrawTaxReturn
         Application.Port.Tax.AssessTax
         Application.Port.Tax.ConfirmLineTax
         Application.Port.Tax.ReassessTax
+        Application.Port.Tax.RecordTaxReturn
+        Application.Port.Tax.WithdrawTaxReturn
         Interface.Catalog.Tax.Assessment
+        Interface.Catalog.Tax.Return
         Interface.Presenter.Tax.Assessment
+        Interface.Presenter.Tax.Return
         Query.TaxAssessmentView
+        Query.TaxReturnView
         Interface.Catalog.Taxpayer.Method
         Interface.Presenter.Taxpayer.Method
         Interface.Catalog.Deadline.List
@@ -1661,6 +1668,8 @@ test-suite owl-test
         Application.Command.Tax.AssessTaxSpec
         Application.Command.Tax.ConfirmLineTaxSpec
         Application.Command.Tax.ReassessTaxSpec
+        Application.Command.Tax.RecordTaxReturnSpec
+        Application.Command.Tax.WithdrawTaxReturnSpec
         Application.Command.Reporting.ApproveReportSpec
         Application.Command.Reporting.IssueReportSpec
         Application.Command.Reporting.FinalizeReportSpec

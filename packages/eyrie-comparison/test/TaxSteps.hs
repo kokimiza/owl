@@ -13,7 +13,6 @@ where
 import Data.Bifunctor (first)
 import Data.Map.Strict (Map)
 import Data.Maybe (mapMaybe)
-import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..))
 import Domain.Book
@@ -36,7 +35,7 @@ import Domain.Shared.Ref (EntityRef (..))
 import Domain.Tax (TaxCommand (..), TaxEvent (..), allTaxAssessments, taxAssessmentId)
 import Domain.Tax.Assessment (TaxAssessmentInput (..), TaxCategory (..))
 import Domain.Tax.Registration
-import Domain.TaxReturn (FilingKind (..), TaxReturnCommand (..), TaxReturnInput (..))
+import Domain.TaxReturn (FiledTax (..), FilingKind (..), TaxReturnCommand (..), TaxReturnInput (..))
 import Domain.Taxpayer
     ( ConsumptionTaxMethod (..)
     , ConsumptionTaxStatus (..)
@@ -115,7 +114,7 @@ taxRecords made =
     [ WriteTaxpayer (RegisterTaxpayer (i' 90) (TaxpayerInput "山田" Nothing JP))
     , WriteTaxpayer (RecordPeriodProfile (profile made))
     , WriteTax (AssessInputCredit (i' 91) (creditOf made) (at 1))
-    , WriteTaxReturn (RecordTaxReturn (i' 92) (filing (mainPeriod made) "所得税"))
+    , WriteTaxReturn (RecordTaxReturn (i' 92) (filing (mainPeriod made) IncomeTax))
     ]
 
 
@@ -142,13 +141,14 @@ creditOf made =
         }
 
 
-filing :: TaxPeriodId -> Text -> TaxReturnInput
-filing period taxName =
+filing :: TaxPeriodId -> FiledTax -> TaxReturnInput
+filing period tax =
     TaxReturnInput {
         returnKind = InitialReturn
-        , returnKindLabel = taxName
+        , returnTax = tax
         , returnPeriod = period
         , returnFiledOn = fromGregorian 2028 3 1
+        , returnReport = Nothing
         , returnAmends = Nothing
         , returnReason = Nothing
         , returnDifferences = []
@@ -213,12 +213,12 @@ taxCommands made name state =
                 ]
         returns =
             oneof
-                [ (\taxName -> RecordTaxReturn (fresh name) (filing (mainPeriod made) taxName))
-                    <$> elements ["消費税", "住民税"]
+                [ (RecordTaxReturn (fresh name) . filing (mainPeriod made))
+                    <$> elements [ConsumptionTax, ResidentTax]
                 , pure
                     ( RecordTaxReturn
                         (fresh name)
-                        (filing (mainPeriod made) "所得税") {
+                        (filing (mainPeriod made) IncomeTax) {
                             returnKind = AmendedReturn
                             , returnAmends = Just (i' 92)
                             , returnReason = Just "計算の誤り"

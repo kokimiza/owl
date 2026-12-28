@@ -88,16 +88,21 @@ taxFields =
         , "differenceNote"
         ]
     , shown "Domain.TaxReturn.FilingKind" ["AmendedReturn", "CorrectionByAuthority", "InitialReturn"]
-    , shown "Domain.TaxReturn.TaxReturn" ["taxReturnIdOf", "taxReturnInputOf"]
+    , shown "Domain.TaxReturn.TaxReturn" ["returnStatusOf", "taxReturnIdOf", "taxReturnInputOf"]
+    , shown "Domain.TaxReturn.TaxReturnStatus" ["StandingReturn", "WithdrawnReturn"]
+    , shown
+        "Domain.TaxReturn.FiledTax"
+        ["BusinessTax", "ConsumptionTax", "CorporateTax", "DepreciableAssetTax", "IncomeTax", "ResidentTax"]
     , shown
         "Domain.TaxReturn.TaxReturnInput"
         [ "returnAmends"
         , "returnDifferences"
         , "returnFiledOn"
         , "returnKind"
-        , "returnKindLabel"
         , "returnPeriod"
         , "returnReason"
+        , "returnReport"
+        , "returnTax"
         ]
     , shown "Domain.TaxReturn.TaxReturnState" ["TaxReturnState"]
     , shown "Domain.Taxpayer.State.Jurisdiction" ["JP"]

@@ -7,6 +7,7 @@ module Support.AppFixtures.Book
     , bookCreated
     , rulesAdopted
     , ruleSet
+    , taxpayerRecorded
     , supplierRequest
     , withSupplier
     , templateRequest
@@ -26,6 +27,7 @@ import Application.Command.LegalRule.AdoptRuleSet (adoptRuleSet)
 import Application.Command.Master.RegisterCounterparty (registerCounterparty)
 import Application.Command.Master.RegisterJournalTemplate (registerJournalTemplate)
 import Application.Command.Master.RegisterOffice (registerOffice)
+import Application.Command.Run (commitCommands)
 import Application.Port.Book.CreateBook
 import Application.Port.Chart.AddSubaccount (AddSubaccountRequest (..))
 import Application.Port.LegalRule.AdoptRuleSet (AdoptRuleSetRequest (..))
@@ -37,7 +39,7 @@ import Application.Port.Master.RegisterOffice
     )
 import Application.Port.Resolve.Input
 import Application.Port.Resolve.Reference
-import Domain.Book (BookState, bookOffices, emptyBookState)
+import Domain.Book (BookCommand (WriteTaxpayer), BookState, bookOffices, emptyBookState)
 import Domain.Book.Account (Side (..))
 import Domain.Book.Settings (EntityKind (..))
 import Domain.LegalRule
@@ -56,9 +58,12 @@ import Domain.LegalRule
     )
 import Domain.Master.Office (findPrimaryOffice, officeId)
 import Support.AppFixtures.Env
+import Support.Fixtures (mkId)
 import Support.Rules (bundledRules)
+import Support.TaxpayerFixtures (individualProfile)
 
 import Domain.Master.Counterparty qualified as Counterparty
+import Domain.Taxpayer qualified as Taxpayer
 
 
 createRequest :: CreateBookRequest
@@ -187,3 +192,20 @@ rulesAdopted = do
     s <- bookCreated
     set <- bundledRules
     committedState <$> expectCommitted (adoptRuleSet (envOn 90) s (AdoptRuleSetRequest set))
+
+
+-- | 規則を採用し、納税者と、2027 年の課税期間（@TP2027@。青色申告の個人事業者）を記録した帳簿。
+taxpayerRecorded :: IO BookState
+taxpayerRecorded = do
+    s <- rulesAdopted
+    profile <- individualProfile 2027
+    committedState
+        <$> expectCommitted
+            ( commitCommands
+                (envOn 91)
+                s
+                ( WriteTaxpayer
+                    (Taxpayer.RegisterTaxpayer (mkId 901) (Taxpayer.TaxpayerInput "架空 太郎" Nothing Taxpayer.JP))
+                    :| [WriteTaxpayer (Taxpayer.RecordPeriodProfile profile)]
+                )
+            )

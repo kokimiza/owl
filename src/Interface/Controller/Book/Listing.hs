@@ -77,6 +77,7 @@ answer inquiry book root = \case
     FiscalPeriods -> showing (presentPeriods lang state)
     ClosingCheck wanted -> pureAnswer (closingCheck inquiry wanted)
     TaxAssessments -> showing (taxAssessmentList inquiry)
+    TaxReturns -> showing (taxReturnList inquiry)
     TaxAssessmentOf wanted -> pureAnswer (taxAssessmentOf inquiry wanted)
     TaxpayerNow -> showing (presentTaxpayer lang state)
     TaxpayerHistory -> showing (presentTaxpayerHistory lang state)

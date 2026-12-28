@@ -6,6 +6,7 @@
 module Interface.Catalog.Failure.Tax
     ( taxExplanation
     , unknownConditionExplanation
+    , returnExplanation
     )
 where
 
@@ -16,6 +17,8 @@ import Data.Text qualified as T
 
 import Domain.LegalRule (Condition (..))
 import Domain.Tax (TaxCategory (..), TaxError (..))
+import Domain.TaxReturn (TaxReturnError (..), TaxReturnId)
+import Domain.Taxpayer (taxPeriodText)
 import Interface.Catalog.Failure (Explanation (..))
 import Interface.Catalog.Failure.Rule (findRuleCode)
 import Interface.Catalog.Language (Language, localeOf)
@@ -55,6 +58,37 @@ taxExplanation lang name = \case
 unknownConditionExplanation :: Language -> Text -> Condition -> Maybe Explanation
 unknownConditionExplanation lang name (Condition c) =
     explained name (unknownAnywhereWhat locale c, unknownAnywhereWhy locale, unknownAnywhereFix locale)
+    where
+        locale = localeOf lang
+
+
+-- | 申告の記録の拒否。@shown@ は申告の識別子の表示。
+returnExplanation
+    :: Language -> (TaxReturnId -> Text) -> Text -> TaxReturnError -> Maybe Explanation
+returnExplanation lang shown name = \case
+    InitialReturnExists i ->
+        explained
+            name
+            ( initialReturnExistsWhat locale (shown i)
+            , initialReturnExistsWhy locale
+            , initialReturnExistsFix locale (shown i)
+            )
+    ReturnPeriodNotRecorded period ->
+        explained
+            name
+            ( periodNotRecordedWhat locale (taxPeriodText period)
+            , periodNotRecordedWhy locale
+            , periodNotRecordedFix locale
+            )
+    ReturnAlreadyWithdrawn i ->
+        explained
+            name
+            (returnWithdrawnWhat locale (shown i), returnWithdrawnWhy locale, returnWithdrawnFix locale)
+    ReturnHasAmendment i ->
+        explained
+            name
+            (returnAmendedWhat locale (shown i), returnAmendedWhy locale, returnAmendedFix locale (shown i))
+    _ -> Nothing
     where
         locale = localeOf lang
 

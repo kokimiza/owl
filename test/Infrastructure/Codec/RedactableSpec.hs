@@ -157,7 +157,6 @@ keptTexts =
         , "redactedField"
         , "reportNotes"
         , "reportTitle"
-        , "returnKindLabel"
         , "returnReason"
         , "riDescription"
         , "ruleName"

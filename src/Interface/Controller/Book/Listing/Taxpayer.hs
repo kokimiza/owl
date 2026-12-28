@@ -2,6 +2,7 @@
 module Interface.Controller.Book.Listing.Taxpayer
     ( taxAssessmentList
     , taxAssessmentOf
+    , taxReturnList
     , closingCheck
     )
 where
@@ -16,7 +17,9 @@ import Infrastructure.OpenBook
 import Interface.Controller.Book.Listing.Common
 import Interface.Presenter.Book.Listing
 import Interface.Presenter.Tax.Assessment (presentTaxAssessment, presentTaxAssessments)
+import Interface.Presenter.Tax.Return (presentTaxReturns)
 import Query.TaxAssessmentView (TaxAssessmentView (viewAssessment), taxAssessmentViews)
+import Query.TaxReturnView (taxReturnViews)
 
 
 -- | 税務判定の一覧。
@@ -26,6 +29,17 @@ taxAssessmentList inquiry =
     where
         lang = inquiryLanguage inquiry
         book = inquiryBook inquiry
+        state = inquiryState inquiry
+
+
+-- | 申告の記録の一覧。
+taxReturnList :: Inquiry -> [Text]
+taxReturnList inquiry =
+    presentTaxReturns
+        (inquiryLanguage inquiry)
+        state
+        (taxReturnViews (openedTxHistory (inquiryBook inquiry)) state)
+    where
         state = inquiryState inquiry
 
 

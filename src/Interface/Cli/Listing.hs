@@ -52,6 +52,7 @@ listing = \case
     "master" : "template" : rest -> master TemplateTable TemplateNode rest
     "period" : "list" : rest -> Just (bare FiscalPeriods rest)
     "tax" : "list" : rest -> Just (bare TaxAssessments rest)
+    "tax" : "returns" : rest -> Just (bare TaxReturns rest)
     "tax" : "show" : rest -> Just (single TaxAssessmentOf rest)
     "taxpayer" : "show" : rest -> Just (bare TaxpayerNow rest)
     "taxpayer" : "history" : rest -> Just (bare TaxpayerHistory rest)

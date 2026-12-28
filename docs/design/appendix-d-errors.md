@@ -265,6 +265,10 @@
 | E-TAX-006 | RegistrationCheckedInFuture（相手方の登録を確かめた日が、記録する日より後にある） | FR-JNL-015 |
 | E-TAX-007 | TaxRateNotInRules（その区分の規則のどの版にもない税率） | FR-TAX-002 |
 | E-TAX-008 | InconsistentLineTax（明細の消費税の記録が、それ自身と矛盾する） | FR-JNL-015 |
+| E-TAX-009 | InitialReturnExists（同じ税目・同じ期間の最初の申告が、すでにある） | WH5 |
+| E-TAX-010 | ReturnPeriodNotRecorded（申告の期間が、課税期間として記録されていない） | FR-AMD-004 |
+| E-TAX-011 | ReturnAlreadyWithdrawn（取り下げた申告への訂正と、二度目の取下げ） | FR-AMD-004 |
+| E-TAX-012 | ReturnHasAmendment（訂正した申告が残っている申告の取下げ） | WH3 |
 | E-RUL-001 | RuleGap（規則なし・重複・下書きのみ。判定は NeedsReview） | FR-RUL-003 |
 | E-RUL-002 | MissingVerification（確認日のない PrimarySourceChecked） | FR-RUL-003 |
 | E-RUL-003 | UnknownCondition（規則にない前提への回答） | FR-RUL-003 |
