@@ -26,6 +26,7 @@ import Domain.Actor.Registry (ActorRole, ApprovalPolicy (..))
 import Domain.Membership (MemberRole)
 import Domain.Shared.Id (Id (..))
 import Eyrie
+import Infrastructure.Lineage.Ruling
 
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
@@ -35,7 +36,6 @@ import Domain.Actor.Registry qualified as Actor
 import Domain.Authority qualified as Owl
 import Domain.Membership qualified as Peer
 
-import Ruling
 import Story
 
 

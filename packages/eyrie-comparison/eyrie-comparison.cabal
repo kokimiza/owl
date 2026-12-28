@@ -27,7 +27,6 @@ test-suite eyrie-comparison-test
         StatementSteps
         Lineages
         RefusedSpec
-        Ruling
         ThreatSpec
         Threats
         StepSpec

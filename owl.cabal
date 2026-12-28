@@ -864,6 +864,10 @@ library
         Infrastructure.Codec.Redactable
         Infrastructure.Codec.Document
         Infrastructure.Codec.Remark
+        Infrastructure.Lineage.Ruling
+        Infrastructure.Lineage.Spoken
+        Infrastructure.Lineage.Signing
+        Infrastructure.Lineage.Application
         Infrastructure.Crypto
         Infrastructure.Crypto.KeyStore
         Infrastructure.Crypto.Envelope
@@ -1960,6 +1964,8 @@ test-suite owl-test
         Domain.Book.Step.JoiningSpec
         Domain.Book.Step.EntitlementSpec
         Domain.Book.Step.ClaimingSpec
+        Infrastructure.Lineage.SpokenSpec
+        Infrastructure.Lineage.SigningSpec
         Domain.Book.Step.CancelledInvitationSpec
         Domain.Book.Step.PersonnelSpec
         Domain.Book.Step.RestorationSpec

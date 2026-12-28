@@ -42,6 +42,7 @@ import Data.Time.Calendar (Day)
 import Data.Time.Clock (UTCTime (..))
 import Data.UUID.Types (UUID)
 import Data.Word (Word32)
+import Eyrie (CommitId, DigestName (..), commitId, commitIdBytes, digestName)
 import GHC.Generics
 
 import Data.Aeson qualified as Aeson
@@ -69,8 +70,12 @@ import Domain.Actor.Registry qualified as ActorRegistry
 import Domain.AgentActor qualified as AgentActor
 import Domain.Assessment qualified as Assessment
 import Domain.Asset qualified as Asset
+import Domain.Authority qualified as Authority
+import Domain.Authority.Carried qualified as Authority
+import Domain.Authority.Key qualified as Authority
 import Domain.Book.Account qualified as Account
 import Domain.Book.Settings qualified as Settings
+import Domain.Book.Step.Standpoint qualified as Standpoint
 import Domain.Clearing.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
 import Domain.Contract qualified as Contract
@@ -739,6 +744,45 @@ instance Stored Membership.OrganizationRootKey where
 
 
 instance Stored Membership.MembershipEvent
+
+
+-- * 権限の操作（"Domain.Authority"）
+
+
+instance Stored CommitId where
+    toStored i = object ["method" .= method, "value" .= toStored (commitIdBytes i)]
+        where
+            DigestName method = digestName i
+    fromStored = exactRecord "CommitId" ["method", "value"] \o -> do
+        method <- o .: "method"
+        value <- o .: "value" >>= fromStored
+        maybe (fail "記録の識別子が不正") pure (commitId (DigestName method) value)
+
+
+instance Stored c => Stored (Standpoint.Enrolled c)
+
+
+instance Stored Authority.Permission
+
+
+instance Stored Authority.Proof
+
+
+instance (Ord p, Stored p) => Stored (Authority.Recipient p)
+
+
+instance (Ord p, Stored p) => Stored (Authority.Change p)
+
+
+instance (Ord p, Stored p) => Stored (Authority.Carried p)
+
+
+instance Stored Authority.VerifyingKey
+
+
+instance Stored Authority.RecordKeyName where
+    toStored = toStored . Authority.recordKeyNameBytes
+    fromStored v = fromStored v >>= maybe (fail "記録の鍵の名前が不正") pure . Authority.mkRecordKeyName
 
 
 instance Stored ActorRegistry.CredentialId where

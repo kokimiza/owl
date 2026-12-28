@@ -32,6 +32,7 @@ import Data.Time.Clock (UTCTime (..), diffTimeToPicoseconds, picosecondsToDiffTi
 import Data.Typeable (Proxy (..), TypeRep, Typeable, typeRep)
 import Data.UUID.Types (UUID)
 import Data.Word (Word32)
+import Eyrie (CommitId, DigestName (..), ValueRef (..), commitId, commitIdBytes, digestName)
 import GHC.Generics
 import Numeric.Natural (Natural)
 
@@ -165,6 +166,20 @@ instance Compact Rational where
 instance Compact ByteString where
     write = plain . sized
     readCompact = BS.copy <$> readSized
+
+
+instance Compact CommitId where
+    write i = write method <> write (commitIdBytes i)
+        where
+            DigestName method = digestName i
+    readCompact = do
+        method <- DigestName <$> readCompact
+        readCompact >>= fromMaybeRead . commitId method
+
+
+instance Compact ValueRef where
+    write (ValueRef i n) = write i <> write n
+    readCompact = ValueRef <$> readCompact <*> readCompact
 
 
 -- | 証拠のダイジェストの対象だけが持つ、body の JSON。

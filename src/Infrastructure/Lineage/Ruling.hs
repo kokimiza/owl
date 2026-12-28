@@ -1,14 +1,16 @@
--- | OWL の権限の規則（"Domain.Authority"）を、eyrie に渡せる形にする。載せ替えでは、基盤層がこの形でつなぐ。
-module Ruling (ruled, ruledBy, endorsedBy, standingFrom) where
+-- | OWL の権限の規則（"Domain.Authority"）を、eyrie に渡せる形にする。
+module Infrastructure.Lineage.Ruling (ruled, ruledBy, endorsedBy, standingFrom) where
 
 import Data.Set (Set)
-import Domain.Authority (Permission)
-import Domain.Authority.Endorsement (mayEndorse, mayEndorseEnrolment, needsOwnerToEndorse)
-import Domain.Authority.Key (mkRecordKeyName)
 import Eyrie
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
+
+import Domain.Authority (Permission)
+import Domain.Authority.Endorsement (mayEndorse, mayEndorseEnrolment, needsOwnerToEndorse)
+import Domain.Authority.Key (mkRecordKeyName)
+
 import Domain.Authority qualified as Owl
 import Domain.Authority.Endorsement qualified as Owl (mayResolve)
 

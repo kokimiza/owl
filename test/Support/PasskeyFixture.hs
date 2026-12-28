@@ -12,6 +12,7 @@ module Support.PasskeyFixture
     , testCredentialId
     , makeEvidence
     , makeEvidenceFor
+    , answerTo
     )
 where
 
@@ -93,10 +94,19 @@ makeEvidence = makeEvidenceFor testScalar testCredentialId
 
 makeEvidenceFor
     :: Integer -> CredentialId -> OrganizationId -> Digest p -> Bool -> IO PasskeyEvidence
-makeEvidenceFor scalar credential org digest userVerified = do
+makeEvidenceFor scalar credential org digest = answering scalar credential org (digestChallenge digest)
+
+
+-- | チャレンジへの、本人確認済みの応答。
+answerTo :: OrganizationId -> Integer -> BS.ByteString -> IO PasskeyEvidence
+answerTo org scalar challenge = answering scalar testCredentialId org challenge True
+
+
+answering
+    :: Integer -> CredentialId -> OrganizationId -> BS.ByteString -> Bool -> IO PasskeyEvidence
+answering scalar credential org challenge userVerified = do
     rpId <- either (fail . show) pure (organizationRPId (uuidOf org))
     let
-        challenge = digestChallenge digest
         clientData =
             "{\"type\":\"webauthn.get\",\"challenge\":\""
                 <> convertToBase Base64URLUnpadded challenge

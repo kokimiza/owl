@@ -1,11 +1,14 @@
 -- | 記録に付いた承認と所有の証明の検証（設計書 6.25.4）。
 module Infrastructure.Passkey.Verify
-    ( verifyEvidenceAssertion
+    ( isAnswered
+    , verifyEvidenceAssertion
     , verifyApprovalEvidence
     , verifyProofAssertions
     )
 where
 
+import Data.ByteString (ByteString)
+import Data.Maybe (fromMaybe)
 import Hasskey
     ( AssertionEvidence (..)
     , StoredCredential (..)
@@ -57,8 +60,22 @@ verifyEvidenceAssertion
     -> PasskeyEvidence
     -> Maybe (PasskeyAssertion p)
 verifyEvidenceAssertion org digest actor credential key evidence
-    | evidenceCredential evidence /= credential = Nothing
-    | otherwise = do
+    | isAnswered org (digestChallenge digest) actor credential key evidence =
+        Just (PasskeyAssertion org key digest True evidence)
+    | otherwise = Nothing
+
+
+-- | そのパスキーが、この組織の RP ID で、チャレンジに答えたか。
+isAnswered
+    :: OrganizationId
+    -> ByteString
+    -> ActorId
+    -> CredentialId
+    -> PasskeyPublicKey
+    -> PasskeyEvidence
+    -> Bool
+isAnswered org challenge actor credential key evidence =
+    evidenceCredential evidence == credential && fromMaybe False do
         rpId <- either (const Nothing) Just (organizationRPId (uuidOf org))
         es256 <- es256KeyFromBytes (BS.drop 1 (passkeyPublicKeyBytes key))
         let
@@ -80,18 +97,8 @@ verifyEvidenceAssertion org digest actor credential key evidence
             either
                 (const Nothing)
                 Just
-                (verifyEvidence stored (digestChallenge digest) kept)
-        if storedCredentialId (verifiedCredential verified) == credentialIdBytes credential
-            then
-                Just
-                    ( PasskeyAssertion
-                        org
-                        key
-                        digest
-                        True
-                        evidence
-                    )
-            else Nothing
+                (verifyEvidence stored challenge kept)
+        pure (storedCredentialId (verifiedCredential verified) == credentialIdBytes credential)
     where
         uuidOf (Id uuid) = uuid
         uuidBytes (Id uuid) = LBS.toStrict (UUID.toByteString uuid)

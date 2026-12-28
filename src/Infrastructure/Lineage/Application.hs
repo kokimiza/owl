@@ -1,0 +1,206 @@
+{- | OWL の帳簿を、eyrie の記録として扱うための組み合わせ（packages/eyrie/docs/design/08-owl.md 8.11）。
+
+判断は、権限を "Domain.Authority"、記録の中身を "Domain.Book.Step" が行う。ここでは、eyrie が確かめた事実を、その二つが読む形に
+直すだけとする。
+-}
+module Infrastructure.Lineage.Application
+    ( bookApplication
+    , BookApplication
+    , Objection (..)
+    , standpointOf
+    , txOf
+    )
+where
+
+import Data.Bifunctor (first)
+import Data.Bits ((.&.), (.|.))
+import Data.Foldable (traverse_)
+import Data.Map.Strict (Map)
+import Data.Maybe (fromMaybe)
+import Data.Set (Set)
+import Data.Word (Word8)
+import Eyrie hiding (Judged, Refusal, Rule (..), Standpoint (..))
+
+import Data.ByteString qualified as BS
+import Data.ByteString.Builder qualified as Builder
+import Data.ByteString.Lazy qualified as LBS
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+import Data.UUID.Types qualified as UUID
+import Eyrie qualified
+
+import Domain.Actor.Registry (OrganizationId)
+import Domain.Authority (Standing (..))
+import Domain.Authority.Carried (Basis (..), Carried)
+import Domain.Authority.Key (mkRecordKeyName)
+import Domain.Book.Step
+import Domain.Event (DomainEvent (..))
+import Domain.Membership (MembershipEvent (OrganizationCreated))
+import Domain.Redaction (RedactedValue (..), RedactionEvent (ValuesRedacted))
+import Domain.Shared.Digest (digestHex)
+import Domain.Shared.Id (Id (..), Kind (..))
+import Infrastructure.Codec.Compact
+import Infrastructure.Codec.Remark
+import Infrastructure.Lineage.Ruling
+import Infrastructure.Lineage.Signing
+import Infrastructure.Lineage.Spoken
+
+
+-- | 記録を断った理由。
+data Objection
+    = -- | 付随情報を読めない
+      RemarkUnreadable String
+    | -- | 操作、イベント、抹消の宣言の順に並んでいない
+      OutOfOrder
+    | -- | 抹消の宣言と、消す値が合わない
+      ErasesOtherValues
+    | -- | ほかの組織の記録
+      FromElsewhere
+    | Refused Refusal
+    deriving stock (Eq, Show)
+
+
+type BookApplication = Application Grant Spoken (Judged CommitId) Objection
+
+
+{- | 組織と、二度使われた復旧の鍵のうち利用者が選んだ使用から作る。
+
+組織は、パスキーの応答がこの帳簿あてだったかを確かめるのに要る。
+-}
+bookApplication :: OrganizationId -> Map Principal CommitId -> BookApplication
+bookApplication org chosen' =
+    Application {
+        ruling =
+            Rules {
+                powers = endorsedBy permitted (ruledBy permitted)
+                , chosen = chosen'
+                , rule = Eyrie.Rule nothingJudged judged
+                }
+        , decodeEvent = either (const Nothing) Just . fromSpoken
+        , controlOf = controlIn
+        , reliesOn = relied
+        , erases = erasedBy
+        , checkSignature = \case
+            Carrying carried -> checkedAgainst org carried
+            -- 登録していない主体の署名は、確かめようがない
+            _ -> \_ _ -> Forged
+        , digests = standardDigests
+        , copying = Just fastSpoken
+        }
+    where
+        judged at entry state = do
+            remark <- first RemarkUnreadable (fromRemark (about entry))
+            Parts carried events erased <- arranged (spoken entry)
+            traverse_ within events
+            checkErased events erased
+            first Refused (step (standpointOf at (spokenBy entry) remark carried) events state)
+        within = \case
+            MembershipEvent (OrganizationCreated i _ _ _ _) | i /= org -> Left FromElsewhere
+            _ -> Right ()
+
+
+{- | 使った権限。著者は、権限を使わなくても必ず入れる。
+
+付随情報を読めなければ、著者だけに頼るものとして渡す。記録そのものは、規則が断る。
+-}
+relied :: Entry Spoken -> Map Principal (Set Grant)
+relied entry = Map.insertWith Set.union (spokenBy entry) Set.empty declared
+    where
+        declared =
+            either
+                (const Map.empty)
+                (fmap (Set.mapMonotonic May) . byPrincipal . using)
+                (fromRemark (about entry))
+        byPrincipal = Map.mapKeys principalOf
+
+
+data Parts = Parts [Carried Who] [DomainEvent] (Set ValueRef)
+
+
+arranged :: [Spoken] -> Either Objection Parts
+arranged said'
+    | all isErasing erasing && length erasing <= 1 =
+        Right (Parts [c | Carrying c <- carrying] [e | Stated e <- stating] (foldMap erasedBy erasing))
+    | otherwise = Left OutOfOrder
+    where
+        (carrying, more) = span isCarrying said'
+        (stating, erasing) = span isStated more
+        isCarrying = \case Carrying _ -> True; _ -> False
+        isStated = \case Stated _ -> True; _ -> False
+        isErasing = \case Erasing _ -> True; _ -> False
+
+
+-- | 帳簿のイベントが挙げた値と、実際に消す値が、ちょうど同じか。
+checkErased :: [DomainEvent] -> Set ValueRef -> Either Objection ()
+checkErased events erased
+    | named == Set.map (\(ValueRef i n) -> (txOf i, n)) erased && Set.size named == Set.size erased =
+        Right ()
+    | otherwise = Left ErasesOtherValues
+    where
+        named =
+            Set.fromList
+                [ (redactedTx value, redactedSlot value)
+                | RedactionEvent (ValuesRedacted values _ _) <- events
+                , value <- foldMap pure values
+                ]
+
+
+-- | 書いた者の立場。どれも、eyrie が祖先だけから決めたもの。
+standpointOf
+    :: Eyrie.Standpoint Grant -> Principal -> Remark -> [Carried Who] -> Standpoint CommitId
+standpointOf at who remark carried =
+    Standpoint {
+        self = Eyrie.self at
+        , knows = Eyrie.knows at
+        , speaker = saidAs remark
+        , writtenAt = saidAt remark
+        , backing =
+            Backing
+                Basis {
+                    standing = Standing (known (active now)) (known (enrolled now))
+                    , lingering = known (permitted <$> lingeringPrincipals state)
+                    , used = using remark
+                    , writer = if isFirst then Nothing else Just (whoIs who)
+                    , verifiers = known (Map.mapMaybe (keyIn . grants) (everyEnrolment state))
+                    , holders =
+                        Map.fromList
+                            [ (name, Set.map whoIs among)
+                            | (key, among) <- Map.toList (keyHolders state)
+                            , Just name <- [mkRecordKeyName (keyNameBytes key)]
+                            ]
+                    , issuers = whoIs <$> known (introducers state)
+                    }
+                carried
+        }
+    where
+        state = Eyrie.authority at
+        now = standingFrom permitted state
+        isFirst = Map.null (everyEnrolment state)
+        known :: Map Principal a -> Map Who a
+        known = Map.mapKeysMonotonic whoIs
+
+
+{- | 帳簿の中で記録を指す識別子。記録のハッシュの先頭から作る（UUID の版 8）。
+
+短くするので、違う記録が同じ識別子になる恐れが、わずかにある。引き直して候補が二つあれば、呼び出し側が断る。
+-}
+txOf :: CommitId -> Id 'KTx
+txOf i = Id (fromMaybe UUID.nil (UUID.fromByteString (LBS.fromStrict (BS.pack marked))))
+    where
+        marked = zipWith mark [0 ..] (BS.unpack (BS.take 16 (commitIdBytes i)))
+        mark :: Int -> Word8 -> Word8
+        mark 6 byte = byte .&. 0x0F .|. 0x80
+        mark 8 byte = byte .&. 0x3F .|. 0x80
+        mark _ byte = byte
+
+
+-- | 'relied'・'checkedAgainst'・'fromSpoken' の答えを変えたら、先頭の番号も変える。
+fastSpoken :: FastCodec Grant Spoken
+fastSpoken =
+    FastCodec {
+        codecVersion = "owl/1/" <> digestHex (compactFingerprint @(Spoken, Grant))
+        , packEvent = Builder.byteString . encodeCompact
+        , unpackEvent = decodeCompact
+        , packPermission = Builder.byteString . encodeCompact
+        , unpackPermission = decodeCompact
+        }

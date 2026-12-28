@@ -14,14 +14,13 @@ import Domain.Membership (MemberRole (..), PeerId)
 import Domain.Shared.Id (Id (..))
 import Eyrie
 import Eyrie.Testing.Scenario (sampleId)
+import Infrastructure.Lineage.Ruling
 import Test.Hspec
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.UUID.Types qualified as UUID
 import Domain.Actor.Registry qualified as Person
-
-import Ruling
 
 
 type Commit' = Footprint Permission

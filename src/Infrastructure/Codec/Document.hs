@@ -8,6 +8,10 @@ module Infrastructure.Codec.Document
     , fromDocument
     , writtenText
     , markOf
+    , storedDocument
+    , fromStoredDocument
+    , typedAs
+    , isCurrent
     )
 where
 
@@ -43,13 +47,31 @@ import Domain.Redaction (redactableFields)
 import Infrastructure.Codec
 
 
+-- | イベントのほかの値の文書。抹消できる値は持たせない。
+storedDocument :: Stored a => a -> Either String (Document r)
+storedDocument value = written (toStored value) >>= traverse (const (Left "抹消できない所に、抹消できる値がある"))
+
+
+fromStoredDocument :: Stored a => Document r -> Either String a
+fromStoredDocument document = plainly document >>= parseStored
+
+
 -- | 文書で書けない値（53 ビットに収まらない整数など）があれば、書かずに理由を返す。
 toDocument :: DomainEvent -> Either String (Typed Plain)
 toDocument event = case toStored event of
     Object o
         | [("contents", contents), ("tag", String name)] <- KeyMap.toAscList o ->
-            Typed name <$> whole (toInteger eventVersion) <*> written contents
+            written contents >>= typedAs name
     _ -> Left "種類の名前と中身に分けられない"
+
+
+-- | イベントの形式の版を付ける。
+typedAs :: Text -> Document r -> Either String (Typed r)
+typedAs name contents = (\current -> Typed name current contents) <$> whole (toInteger eventVersion)
+
+
+isCurrent :: Typed r -> Bool
+isCurrent = (== toInteger eventVersion) . fromInt53 . typeVersion
 
 
 written :: Value -> Either String (Document Plain)
@@ -91,8 +113,17 @@ isErasable name = Map.member name redactableFields
 fromDocument :: (r -> Either String Text) -> Typed r -> Either String DomainEvent
 fromDocument reading (Typed name typed contents) = do
     parseEither (version "イベントの版" eventVersion) (fromInteger (fromInt53 typed))
-    value <- stored contents
+    value <- valueFrom (Just reading) contents
     parseStored (Aeson.object ["tag" .= name, "contents" .= value])
+
+
+plainly :: Document r -> Either String Value
+plainly = valueFrom Nothing
+
+
+-- | 抹消できる値を読む関数がなければ、どこにも置かせない。
+valueFrom :: Maybe (r -> Either String Text) -> Document r -> Either String Value
+valueFrom reading = stored
     where
         stored = \case
             Null -> Right Aeson.Null
@@ -110,7 +141,7 @@ fromDocument reading (Typed name typed contents) = do
             Null -> Right Aeson.Null
             Written "" -> Right (String "")
             List items -> Aeson.toJSON <$> traverse (joined key) items
-            Redactable r -> String <$> reading r
+            Redactable r | Just read' <- reading -> String <$> read' r
             _ -> Left ("抹消できる値になっていない：" <> T.unpack key)
 
 

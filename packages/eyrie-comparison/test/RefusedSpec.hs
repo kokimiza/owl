@@ -10,6 +10,7 @@ import Domain.Authority.Carried
 import Domain.Membership (MemberRole (..))
 import Eyrie
 import Eyrie.Testing.Scenario (sampleId, sampleKey)
+import Infrastructure.Lineage.Ruling
 import Test.Hspec
 
 import Data.Map.Strict qualified as Map
@@ -17,7 +18,6 @@ import Data.Set qualified as Set
 import Domain.Actor.Registry qualified as Person
 import Domain.Authority qualified as Owl
 
-import Ruling
 import Threats
 
 
