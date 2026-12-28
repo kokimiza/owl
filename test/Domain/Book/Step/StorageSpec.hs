@@ -32,10 +32,8 @@ import Domain.Redaction
     ( RedactedValue (..)
     , RedactionBasis (..)
     , RedactionCommand (..)
-    , RedactionError (..)
     , RedactionEvent (..)
     , isRedacted
-    , isValueRedacted
     )
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Reason (Reason, mkReason)
@@ -251,31 +249,10 @@ spec = describe "step for storage and the redaction of originals" $ do
             note tx slot =
                 RedactedValue tx slot 0 "memo" (day 2027 2 10) NotBookEntry
             declare values = [RedactionEvent (ValuesRedacted values why today)]
-            erased judged tx slot =
-                isValueRedacted tx slot (bookRedactions (judgedBook judged))
-        it "FR-VER-001 accepts erasing a side note on a record in the book" $ do
-            done <- expectRight "declaring" (put recorded (3, [1, 2], declare (note (mkId 1) 0 :| [])))
-            erased done (mkId 1) 0 `shouldBe` True
-        it "FR-VER-001 refuses erasing a value on a record that is not in the book" $
-            put recorded (3, [1, 2], declare (note (mkId 99) 0 :| []))
-                `shouldBe` Left (NotAllowed [BookRedactionError (ValueTargetUnknown (mkId 99))])
-        it "FR-VER-001 refuses a field that cannot be erased" $
-            put
-                recorded
-                (3, [1, 2], declare ((note (mkId 1) 0) {redactedField = "amount"} :| []))
-                `shouldBe` Left (NotAllowed [BookRedactionError (NotRedactable "amount")])
-        it "FR-VER-001 merges the same value erased in parallel" $ do
-            done <-
-                expectRight
-                    "both"
-                    ( put recorded (3, [1], declare (note (mkId 1) 0 :| []))
-                        >>= \j -> put j (4, [1], declare (note (mkId 1) 0 :| []))
-                    )
-            erased done (mkId 1) 0 `shouldBe` True
-        it "FR-VER-001 refuses erasing again a value the writer had seen erased" $ do
-            done <- expectRight "first" (put recorded (3, [1, 2], declare (note (mkId 1) 0 :| [])))
-            put done (4, [1, 2, 3], declare (note (mkId 1) 0 :| []))
-                `shouldBe` Left (NotAllowed [BookRedactionError (ValueAlreadyRedacted (mkId 1) 0)])
+        -- 欄の名前が自己申告の間は、保存期間中の帳簿の値を控えと名乗って消せてしまうので、宣言自体を断る
+        it "FR-VER-001 refuses a value erasure declaration while the field is self-declared" $
+            put recorded (3, [1, 2], declare (note (mkId 1) 0 :| []))
+                `shouldBe` Left (NotJudged (RedactionEvent (ValuesRedacted (note (mkId 1) 0 :| []) why today)))
     where
         today :: Day
         today = day 2027 6 1

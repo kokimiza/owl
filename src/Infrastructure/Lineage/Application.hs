@@ -34,10 +34,11 @@ import Domain.Authority (Standing (..))
 import Domain.Authority.Carried (Basis (..), Carried)
 import Domain.Authority.Key (mkRecordKeyName)
 import Domain.Book.Settings (BookEvent (BookCreated), BookId, bookId)
+import Domain.Book.State (bookRedactions)
 import Domain.Book.Step
 import Domain.Event (DomainEvent (..))
 import Domain.Membership (MembershipEvent (OrganizationCreated))
-import Domain.Redaction (RedactedValue (..), RedactionEvent (ValuesRedacted))
+import Domain.Redaction (RedactionEvent (ValuesRedacted), isValueRedacted)
 import Domain.Shared.Digest (digestHex)
 import Domain.Shared.Id (Id (..), Kind (..))
 import Infrastructure.Codec.Compact
@@ -93,7 +94,7 @@ bookApplication book org chosen' =
             remark <- first RemarkUnreadable (fromRemark (about entry))
             Parts carried events erased <- arranged (spoken entry)
             traverse_ within events
-            checkErased events erased
+            checkErased state events erased
             first Refused (step (standpointOf at (spokenBy entry) remark carried) events state)
         within = \case
             MembershipEvent (OrganizationCreated i _ _ _ _) | i /= org -> Left FromElsewhere
@@ -132,19 +133,19 @@ arranged said'
         isErasing = \case Erasing _ -> True; _ -> False
 
 
--- | 帳簿のイベントが挙げた値と、実際に消す値が、ちょうど同じか。
-checkErased :: [DomainEvent] -> Set ValueRef -> Either Objection ()
-checkErased events erased
-    | named == Set.map (\(ValueRef i n) -> (txOf i, n)) erased && Set.size named == Set.size erased =
-        Right ()
+{- | 実際に消す値は、前の記録で宣言済みのものだけか（設計書 8.4）。
+
+宣言と実体の削除は別の記録にする。全端末が宣言を受け取るまで待つためで、同じ記録で消すと、
+まだ宣言を受け取っていない端末の値まで戻らなくなる。
+-}
+checkErased :: Judged CommitId -> [DomainEvent] -> Set ValueRef -> Either Objection ()
+checkErased state events erased
+    | declares && not (Set.null erased) = Left ErasesOtherValues
+    | all declared erased = Right ()
     | otherwise = Left ErasesOtherValues
     where
-        named =
-            Set.fromList
-                [ (redactedTx value, redactedSlot value)
-                | RedactionEvent (ValuesRedacted values _ _) <- events
-                , value <- foldMap pure values
-                ]
+        declares = or [True | RedactionEvent (ValuesRedacted {}) <- events]
+        declared (ValueRef i n) = isValueRedacted (txOf i) n (bookRedactions (judgedBook state))
 
 
 -- | 書いた者の立場。どれも、eyrie が祖先だけから決めたもの。
