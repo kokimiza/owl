@@ -13,6 +13,7 @@ import Differences
 import Story
 import Telling
 
+import RefusedSpec qualified
 import StepSpec qualified
 import ThreatSpec qualified
 import VeilingSpec qualified
@@ -27,6 +28,7 @@ main = do
         StepSpec.spec
         VeilingSpec.spec
         ThreatSpec.spec
+        RefusedSpec.spec
         comparison
 
 
