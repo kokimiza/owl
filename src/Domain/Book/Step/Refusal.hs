@@ -38,6 +38,10 @@ data Refusal
       NotInForce Unmatched
     | -- | 付いている権限の操作が、イベントに要るものと違う
       CarriesOtherChanges
+    | {- | 付いている権限の操作が、採用された登録だけでは許されない。断られた記録で登録された許しや Owner を数えて、通ろうと
+      している
+      -}
+      ChangesBeyondAuthority
     | -- | 招待を使ったのに、その招待を終わらせていない。残すと、もう一度使える
       InvitationNotSpent InvitationId
     | -- | 端末を失効させるのに、記録の鍵を新しくしていない。失効した端末が、続きを読める

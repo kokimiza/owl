@@ -22,9 +22,14 @@ import Domain.Authority
 import Domain.Authority.Key
 
 
--- | 書いた時点の様子。自分の記録に付いている操作は、まだ入っていない。解決で外した分岐の登録と失効は、効いている。
+{- | 書いた時点の様子。自分の記録に付いている操作は、まだ入っていない。解決で外した分岐の登録と失効は、効いている。
+
+@standing@ には、登録した記録が採用された主体だけを入れる。断られた記録で登録された主体は、失効させるまで @lingering@ に残る。
+数えてよいのは、止める相手としてだけである。鍵の渡し先や、残っている Owner や、許しに数えてはならない。
+-}
 data Basis p = Basis {
     standing :: Standing p
+    , lingering :: Map p (Set Permission)
     , used :: Uses p
     , writer :: Maybe p
     -- ^ 著者。最初の記録では、まだ登録がないので、ない

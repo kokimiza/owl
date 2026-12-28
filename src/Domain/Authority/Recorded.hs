@@ -99,13 +99,19 @@ requiredOf basis events = do
             NewKeyTo _ -> successor
 
 
--- | 記録に付いている操作が、イベントに要るものと、過不足なく同じ順で並んでいるか。
+{- | 記録に付いている操作が、イベントに要るものと、過不足なく同じ順で並んでいるか。
+
+断られた記録で登録された主体の失効だけは、後ろに添えてよい。その主体はどのイベントにも現れないので、ほかに止める方法がない。
+-}
 carriesExactly
     :: Ord p => Basis p -> [DomainEvent] -> [Carried p] -> Either Unmatched Bool
 carriesExactly basis events carried = matches carried <$> requiredOf basis events
     where
         matches (c : cs) (d : ds) = satisfies basis c d && matches cs ds
-        matches cs ds = null cs && null ds
+        matches cs ds = null ds && all stopsLingering cs
+        stopsLingering = \case
+            Carried (Revoking p) Nothing -> Map.member p (lingering basis)
+            _ -> False
 
 
 successor :: Change p
@@ -124,7 +130,7 @@ byMembership basis = \case
     PeerInvitationFailed _ -> Right []
     PeerAdded _ d signing _ role -> Right [again d role signing]
     PeerRoleChanged d role -> changing basis (DeviceName d) (Device d role)
-    PeerRevoked d _ -> stopping now (DeviceName d)
+    PeerRevoked d _ -> stopping basis (DeviceName d)
     DataKeyRotated _ -> Right []
     OwnerRecovered d signing _ _ ->
         Right $
@@ -133,6 +139,10 @@ byMembership basis = \case
             , Just (Device other _) <- [subjectOf permissions]
             , other /= d
             ]
+                <> [ plainly (Revoking p)
+                   | (p, permissions) <- Map.toList (lingering basis)
+                   , Just (Device _ _) <- [subjectOf permissions]
+                   ]
                 <> [again d Device.Owner signing]
     where
         now = standing basis
@@ -147,7 +157,7 @@ byRegistry :: Ord p => Basis p -> Person.ActorEvent -> Either Unmatched [Demand 
 byRegistry basis = \case
     Person.ActorRegistered a _ role -> Right [enrolling Nothing (Person a role) Nothing]
     Person.ActorRoleChanged a role -> changing basis (PersonName a) (Person a role)
-    Person.ActorRetired a _ -> stopping now (PersonName a)
+    Person.ActorRetired a _ -> stopping basis (PersonName a)
     Person.CredentialAdded a new ->
         Right
             [ enrolling
@@ -155,16 +165,16 @@ byRegistry basis = \case
                 (Passkey a (Person.newCredentialId new))
                 (Just (PasskeyVerifier (Person.newCredentialKey new)))
             ]
-    Person.CredentialRevoked _ c _ -> stopping now (PasskeyName c)
-    Person.ActorCredentialsReset _ cs -> concat <$> traverse (stopping now . PasskeyName) cs
-    Person.ApprovalPolicyChanged Person.ApprovalRequired -> stopping now WaiverName
+    Person.CredentialRevoked _ c _ -> stopping basis (PasskeyName c)
+    Person.ActorCredentialsReset _ cs -> concat <$> traverse (stopping basis . PasskeyName) cs
+    Person.ApprovalPolicyChanged Person.ApprovalRequired -> stopping basis WaiverName
     Person.ApprovalPolicyChanged Person.ApprovalOptional
         | null (standingAs now WaiverName) -> Right [enrolling Nothing Waiver Nothing]
         | otherwise -> Right []
     Person.ActorInvited i a key _ -> Right [enrolling Nothing (Invitation a i) (Just (InvitationVerifier key))]
-    Person.ActorInvitationWithdrawn i _ -> stopping now (InvitationName i)
+    Person.ActorInvitationWithdrawn i _ -> stopping basis (InvitationName i)
     -- 使った招待は、使った記録が終わらせる
-    Person.ActorJoined i _ -> stopping now (InvitationName i)
+    Person.ActorJoined i _ -> stopping basis (InvitationName i)
     Person.ActorJoiningConfirmed {} -> Right []
     Person.ActorSignedIn start ->
         let
@@ -176,7 +186,7 @@ byRegistry basis = \case
                     (Session (Person.termsActor terms) (Person.termsPeer terms) (Person.termsSession terms))
                     Nothing
                 ]
-    Person.ActorSignedOut s -> stopping now (SessionName s)
+    Person.ActorSignedOut s -> stopping basis (SessionName s)
     where
         now = standing basis
 
@@ -189,9 +199,9 @@ plainly :: Change p -> Demand p
 plainly one = Exactly (Carried one Nothing)
 
 
--- | 有効な登録をすべて止める。一つでも残すと、止めたはずの主体が書き続ける。
-stopping :: Ord p => Standing p -> Name -> Either Unmatched [Demand p]
-stopping now name = case standingAs now name of
+-- | 有効な登録をすべて止める。一つでも残すと、止めたはずの主体が書き続ける。断られた記録で登録された主体も、一緒に止める。
+stopping :: Ord p => Basis p -> Name -> Either Unmatched [Demand p]
+stopping basis name = case standingAs (standing basis) name <> lingeringAs basis name of
     [] -> Left (NotStanding name)
     valid -> Right [plainly (Revoking p) | p <- valid]
 
@@ -223,6 +233,14 @@ changing basis name subject = case standingAs now name of
 
 standingAs :: Ord p => Standing p -> Name -> [p]
 standingAs now = filter (`Map.member` active now) . foremost now
+
+
+lingeringAs :: Basis p -> Name -> [p]
+lingeringAs basis name =
+    [ p
+    | (p, permissions) <- Map.toList (lingering basis)
+    , (subjectOf permissions >>= nameOf) == Just name
+    ]
 
 
 -- | 有効で権限の多いものを先に。同じなら、名前の小さいものを先に。

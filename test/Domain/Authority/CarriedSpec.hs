@@ -8,8 +8,9 @@ import Test.Hspec
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
+import Domain.Actor.Approval (Operation (..))
 import Domain.Actor.Invitation (invitationKeyOf, mkInvitationSecret)
-import Domain.Actor.Registry (ActorEvent (..))
+import Domain.Actor.Registry (ActorEvent (..), ApprovalPolicy (..))
 import Domain.Authority
 import Domain.Authority.Carried
 import Domain.Authority.Key
@@ -44,6 +45,7 @@ spec = describe "Domain.Authority.Carried" do
         promoting = onward approved [MembershipEvent (PeerRoleChanged laptop Owner)]
         nextCode = (Enrolled person 0, RecoveryKey)
         principals = Set.fromList . map (Already . fst)
+        handedIn r = [(name, to) | Carried (HandingKey name to) _ <- carries r]
 
     describe "余分な操作と、足りない操作" do
         it "登録を紛れ込ませた記録も、付け忘れた記録も断る" do
@@ -143,8 +145,6 @@ spec = describe "Domain.Authority.Carried" do
                 `shouldReturn` refused
 
     describe "FR-MEM-004 記録の鍵の渡し先" do
-        let
-            handedIn r = [(name, to) | Carried (HandingKey name to) _ <- carries r]
         it "失効では、残る端末と、今の復旧の鍵に、新しい鍵を渡す" do
             handedIn revokingLaptop `shouldBe` [(recordKey 10, principals [thePhone, nextCode])]
             handedIn (onward approved [rotated])
@@ -201,6 +201,96 @@ spec = describe "Domain.Authority.Carried" do
         it "失効の理由などが違っても、渡し先は変わらない" $
             handedIn (onward approved [MembershipEvent (PeerRevoked laptop (reason "紛失")), rotated])
                 `shouldBe` handedIn revokingLaptop
+
+    describe "断られた記録で登録された主体" do
+        let
+            swapped =
+                let
+                    r = onward approved [adding 51 (mkId 3) 3 Viewer]
+                in
+                    r {
+                        carries = replacing 0 (\c -> c {verifiedBy = Just (DeviceVerifier (signing 77))}) (carries r)
+                        , isTaken = False
+                        }
+            rogue = Already (Enrolled 10 0)
+            above = history <> [swapped]
+            next = written above 11 (10 : [0 .. 3])
+            everyone = principals [thePhone, theLaptop, nextCode]
+            rotating = next approved [rotated]
+        it "本文と違う鍵の登録は、断られる" $
+            attempt history swapped {isTaken = True} `shouldReturn` refused
+        it "FR-MEM-004 その後の鍵の更新で、渡し先に数えない。渡せば断る" do
+            handedIn rotating `shouldBe` [(recordKey 11, everyone)]
+            attempt above rotating `shouldReturn` Right ()
+            attempt above (handingTo (Set.insert rogue) rotating) `shouldReturn` refused
+        it "FR-MEM-004 これまでの鍵を渡し直すときも、渡し先に数えない" $
+            handedIn (next approved [adding 50 (mkId 4) 4 Viewer])
+                `shouldBe` [(recordKey 0, Set.insert (EnrolledAlong 0) everyone)]
+        it "同じ端末名の正しい登録を足すとき、引き継ぐ元にしない" do
+            let
+                r = written above 11 (10 : [0 .. 3]) approved [adding 51 (mkId 3) 4 Viewer]
+            [former | Carried (Enrolling _ former _) _ <- carries r] `shouldBe` [Nothing]
+            attempt above r `shouldReturn` Right ()
+        it "同じ名前の端末を失効させる記録は、その主体も止める" do
+            let
+                twin =
+                    let
+                        r = onward approved [adding 51 laptop 3 Owner]
+                    in
+                        r {isTaken = False}
+                both = history <> [twin]
+                gone = written both 11 (10 : [0 .. 3]) approved [MembershipEvent (PeerRevoked laptop why), rotated]
+                raising = written both 11 (10 : [0 .. 3]) approved [MembershipEvent (PeerRoleChanged laptop Owner)]
+            Set.fromList [p | Carried (Revoking p) _ <- carries gone]
+                `shouldBe` Set.fromList [Enrolled 3 0, Enrolled 10 0]
+            attempt both gone `shouldReturn` Right ()
+            -- 役割の引き上げで、断られた登録の鍵にすり替わらない
+            [(former, key) | Carried (Enrolling _ former _) key <- carries raising]
+                `shouldBe` [(Just (Enrolled 3 0), Just (DeviceVerifier (signing 2)))]
+        it "FR-MEM-003 復旧は、断られた登録の端末も止める" do
+            let
+                r =
+                    next
+                        [nextCode]
+                        [MembershipEvent (OwnerRecovered (mkId 3) (signing 5) (exchange 5) ""), rotated]
+            [p | Carried (Revoking p) _ <- carries r] `shouldContain` [Enrolled 10 0]
+            attempt above r `shouldReturn` Right ()
+        it "ほかの記録に添えて止められる。採用されている主体の失効は、添えられない" do
+            let
+                with p = (next approved renaming) {carries = [Carried (Revoking p) Nothing]}
+            attempt above (with (Enrolled 10 0)) `shouldReturn` Right ()
+            attempt above (with (Enrolled 3 0)) `shouldReturn` refused
+
+    describe "断られた記録で登録された許し" do
+        let
+            required = onward approved [ActorEvent (ApprovalPolicyChanged ApprovalRequired)]
+            -- 承認が任意に戻る記録に、余分な登録が紛れていて断られた
+            waiving =
+                ( written
+                    (history <> [required])
+                    11
+                    (10 : [0 .. 3])
+                    approved
+                    [ActorEvent (ApprovalPolicyChanged ApprovalOptional)]
+                ) {
+                    isTaken = False
+                    }
+            above = history <> [required, waiving]
+            seen = 11 : 10 : [0 .. 3]
+        it "承認が任意に戻ったことにはならない" do
+            attempt above (written above 12 seen [thePhone] [invite 60])
+                `shouldReturn` Left (NeedsApproval PeerAdministration)
+            attempt above (written above 12 seen approved [invite 60]) `shouldReturn` Right ()
+        it "許しの有無で変わる、復旧の鍵での利用者の登録もできない" do
+            let
+                r = written above 12 seen [nextCode] registering
+            attempt above r `shouldReturn` Left ChangesBeyondAuthority
+        it "採用された記録で任意に戻し直せる" do
+            let
+                renewed = written above 12 seen approved [ActorEvent (ApprovalPolicyChanged ApprovalOptional)]
+            [() | Carried (Enrolling permissions _ _) _ <- carries renewed, permissions == permissionsOf Waiver]
+                `shouldBe` [()]
+            attempt above renewed `shouldReturn` Right ()
 
     it "書いた者が持たない鍵は、渡し直しを求めない" do
         let

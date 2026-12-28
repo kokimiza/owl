@@ -54,7 +54,14 @@ spec = describe "step for who wrote a record" do
                         who
                         checkedNow
                         ( Backing
-                            (Basis (Standing people everyone) (using (laptopToo : subjects)) Nothing Map.empty Map.empty)
+                            ( Basis
+                                (Standing people everyone)
+                                Map.empty
+                                (using (laptopToo : subjects))
+                                Nothing
+                                Map.empty
+                                Map.empty
+                            )
                             []
                         )
                     )

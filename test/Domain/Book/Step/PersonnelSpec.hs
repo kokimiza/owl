@@ -297,6 +297,7 @@ spec = describe "step for devices and people" do
                                 (Enrolling (permissionsOf (Passkey bob (keyNamed "a"))) Nothing SignsFromEnrolment)
                                 (Just (PasskeyVerifier testPublicKey))
                             ]
+                        , isTaken = True
                         }
                 settled who = either (Left . show) Right (begun >>= \j -> putAll (open <> who) j (inviting : who))
             (() <$ settled [withdrawn]) `shouldBe` Right ()

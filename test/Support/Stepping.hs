@@ -90,6 +90,7 @@ bookkeeping name judged =
     Backing
         ( Basis
             (Standing everyone everyone)
+            Map.empty
             (Map.singleton (Enrolled name 0) (permissionsOf device))
             Nothing
             Map.empty

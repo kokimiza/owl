@@ -23,6 +23,7 @@ import Domain.Actor.Registry
     , SessionTerms (..)
     )
 import Domain.Authority
+import Domain.Authority.Carried (Basis (..), Carried (..))
 import Domain.Authority.Recorded (carriesExactly)
 import Domain.Book (BookError (..))
 import Domain.Book.Authorization (operationsOf)
@@ -40,6 +41,10 @@ checkEntitlement at events directory = do
     unless (isEachAuthenticated (usedBy at)) (Left Impersonates)
     exact <- first NotInForce (carriesExactly (basis (backing at)) events (carried (backing at)))
     unless exact (Left CarriesOtherChanges)
+    -- 権限の層は、断られた記録で登録された許しや Owner も数えて通している。残っているときだけ、採用された登録だけで確かめ直す
+    unless
+        (Map.null (lingering (basis (backing at))) || all isWithinAuthority (carried (backing at)))
+        (Left ChangesBeyondAuthority)
     unless (isFounding || all isPersonnel events || uses at Write) (Left (LacksPermission Write))
     for_ (Set.toList (usedIn (usedBy at))) \case
         InvitedAs _ i ->
@@ -54,6 +59,9 @@ checkEntitlement at events directory = do
         isFounding =
             Map.null (enrolled (standingOf at))
                 && or [True | MembershipEvent (OrganizationCreated {}) <- events]
+        isWithinAuthority one = case change one of
+            Revoking p | Map.member p (lingering (basis (backing at))) -> True
+            asked -> mayChange (standingOf at) (usedBy at) asked
         holdsAny permission = any (Set.member permission) (active (standingOf at))
         isApproved operation
             | Person.Member `elem` requiredRoles operation = not (Set.null (approversIn (usedBy at)))

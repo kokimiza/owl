@@ -82,6 +82,8 @@ data Record = Record {
     , saidBy :: Speaker
     , said :: [DomainEvent]
     , carries :: [Carried (Enrolled Int)]
+    , isTaken :: Bool
+    -- ^ 採用されたか。断られた記録の操作も、失効と登録は効いている
     }
 
 
@@ -89,8 +91,8 @@ data Record = Record {
 basisAfter :: [Record] -> [Int] -> [(Enrolled Int, Subject)] -> Basis (Enrolled Int)
 basisAfter history known who =
     Basis {
-        standing =
-            Standing (foldl' stop (Map.withoutKeys every spent) (map change (foldMap carries seen))) every
+        standing = Standing (founded unstopped) (founded every)
+        , lingering = Map.difference unstopped (founded unstopped)
         , used = using who
         , writer = fst <$> listToMaybe who
         , verifiers = Map.mapMaybe verifiedBy enrolments
@@ -104,6 +106,8 @@ basisAfter history known who =
         }
     where
         seen = [r | r <- history, number r `elem` known]
+        unstopped = foldl' stop (Map.withoutKeys every spent) (map change (foldMap carries seen))
+        founded = Map.filterWithKey \p _ -> enrolledIn p `notElem` [number r | r <- seen, not (isTaken r)]
         -- 復旧の鍵は一度しか使えない。使った記録の後では、有効な主体に入らない
         spent = Set.fromList [p | r <- seen, (p, RecoveryKey) <- by r]
         enrolments = Map.fromList [(Enrolled (number r) at, c) | r <- seen, (at, c) <- zip [0 ..] (carries r)]
@@ -145,8 +149,17 @@ written = writtenAt' checkedNow
 writtenAt'
     :: UTCTime -> [Record] -> Int -> [Int] -> [(Enrolled Int, Subject)] -> [DomainEvent] -> Record
 writtenAt' now history n known who events =
-    Record n known who now (speaking who) events $
-        either (error . show) (map (fulfilling n)) (requiredOf (basisAfter history known who) events)
+    Record {
+        number = n
+        , knowing = known
+        , by = who
+        , time = now
+        , saidBy = speaking who
+        , said = events
+        , carries =
+            either (error . show) (map (fulfilling n)) (requiredOf (basisAfter history known who) events)
+        , isTaken = True
+        }
 
 
 -- | 使った利用者として書く。利用者の権限を使わなければ、名乗るだけ。
@@ -173,7 +186,7 @@ put history judged r =
 
 
 putAll :: [Record] -> Judged Int -> [Record] -> Either Refusal (Judged Int)
-putAll history = foldl' (\judged r -> judged >>= \j -> put history j r) . Right
+putAll history = foldl' (\judged r -> judged >>= \j -> if isTaken r then put history j r else Right j) . Right
 
 
 -- | 0 根、1 端末の招待、2 復旧コードで alice と bob、3 記帳係の端末の追加。
