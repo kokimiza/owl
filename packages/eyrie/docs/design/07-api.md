@@ -120,7 +120,7 @@ endorse       :: Record s … -> CommitRef s -> Principal -> Signer -> Draft -> 
 importCommits :: Record … -> [ByteString] -> IO (Either ImportFailure (Done (Imported …)))
 greet         :: Record … -> Principal -> IO (Either ShareFailure Greeted)
 serves        :: Record … -> Principal -> Bool
-respond       :: Record … -> Principal -> Principal -> Int -> ByteString -> (ByteString -> IO ()) -> IO (Either ShareFailure (Done ()))
+respond       :: Record … -> Principal -> Principal -> ParcelLimit -> ByteString -> (ByteString -> IO ()) -> IO (Either ShareFailure (Done ()))
 receiveParcel :: Record … -> Principal -> (Attachment -> Bool) -> ByteString -> IO (Either ShareFailure (Done (Received …)))
 attest        :: Record … -> Principal -> Signer -> [ByteString] -> IO (Either AttestFailure ByteString)
 shed          :: Record … -> Principal -> Int -> IO (Either ShedFailure (Done (Record …)))
@@ -131,6 +131,7 @@ finishErasure :: Record … -> IO (Done (Record …))
 - 返すのは新しい記録の値と、警告の一覧である。古い値も読める。古い値で追記すれば`HeadsMoved`になる（FR-EYR-095）。
 - 抹消は、宣言のイベントを`append`すれば続けて行う。`finishErasure`は、警告`ErasureUnfinished`が付いたときに、やり直すためのものである。
 - `respond`は、抹消した値を除けない記録と、その子孫だけを渡さず、`ErasureWithheld`で知らせる。
+- `respond`に渡す上限（`ParcelLimit`）は、運び手が包む前の、伝文の大きさである。最大のコミットが一つも入らない値は、`mkParcelLimit`が断る。
 - 統合、解決、裏書き、取り込みは、5章のとおりである。`mergeHeads`は署名を取らない。だれが作っても同じになるためである。引数の主体は、鍵を選ぶのに使う。
 - `endorse`は`append`と別の名前にする。間違って裏書きしないためである（FR-EYR-103）。裏書きしても採用されないもの（規則や権限で断られたもの）には、何も書かずに`NotRestorable`を返す（FR-EYR-145）。
 

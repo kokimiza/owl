@@ -26,6 +26,7 @@ import Eyrie.Envelopes
 import Eyrie.Exchange
 import Eyrie.Format.Commit
 import Eyrie.Format.Envelope
+import Eyrie.Format.Message (itemOverhead)
 import Eyrie.History
 import Eyrie.Name
 import Eyrie.Record
@@ -89,7 +90,7 @@ envelopesFor r limit wanted = do
                         | total' > limit && not (null taken) -> pure (Batch (reverse taken) (reverse barred) whole)
                         | otherwise -> go ring (Just (path, inside)) total' (envelope : taken) barred rest
                         where
-                            total' = total + BS.length envelope + 5
+                            total' = total + BS.length envelope + itemOverhead
         -- 親を渡さないなら、子を渡しても相手は待たせるだけになる
         isAfter i j = or (isWithin whole' <$> numberOf whole' i <*> numberOf whole' j)
 

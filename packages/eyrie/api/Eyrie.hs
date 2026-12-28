@@ -142,6 +142,10 @@ module Eyrie
     , Greeted (..)
     , Asking (..)
     , respond
+    , ParcelLimit
+    , mkParcelLimit
+    , smallestLimit
+    , limitBytes
     , serves
     , receiveParcel
     , Received (..)

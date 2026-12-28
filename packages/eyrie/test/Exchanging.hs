@@ -22,7 +22,7 @@ import Data.Set qualified as Set
 
 import Eyrie
 import Eyrie.Format.Envelope (headerKey, readHeader)
-import Eyrie.Format.Message (Greeting (..), Parcel (..), readGreeting, readParcel)
+import Eyrie.Format.Message (Greeting (..), Parcel (..), ParcelLimit (..), readGreeting, readParcel)
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Disk
 import Eyrie.Testing.Passbook
@@ -55,7 +55,7 @@ collectedBy
     -> IO [ByteString]
 collectedBy me peer limit r hello = do
     sent <- newIORef []
-    respond r (me r) (peer r) limit hello (\parcel -> modifyIORef' sent (parcel :))
+    respond r (me r) (peer r) (ParcelLimit limit) hello (\parcel -> modifyIORef' sent (parcel :))
         >>= outcome
     reverse <$> readIORef sent
 

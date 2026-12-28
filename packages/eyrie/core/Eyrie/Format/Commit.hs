@@ -14,6 +14,7 @@ module Eyrie.Format.Commit
     , messageOf
     , close
     , sealCommit
+    , largest
     , openCommit
     , Rejection (..)
     , verify
@@ -132,7 +133,7 @@ isSignedBy :: CommitId -> [Signature] -> Body r -> Bool
 isSignedBy identity signatures body = length signatures == length (signersIn identity body)
 
 
--- | 運び手の上限（16 MiB）から、包む分を引いた大きさ。
+-- | 封をしたコミットの、大きさの上限。運び手の上限（16 MiB）から、包む分を引いた大きさ。
 largest :: Int
 largest = 16 * 1024 * 1024 - 1024
 

@@ -105,7 +105,7 @@ respond
     => Record s permission event state violation
     -> Principal
     -> Principal
-    -> Int
+    -> ParcelLimit
     -> ByteString
     -> (ByteString -> IO ())
     -> IO (Either ShareFailure (Done ()))
@@ -132,7 +132,7 @@ respond r me peer limit greeting send = runExceptT do
             served <$> if enrolledIn me `elem` unseen then commitsOf unseen else pure []
     where
         served kept' = Done () [ErasureWithheld kept' | not (null kept')]
-        most = limit - frameSize
+        most = limitBytes limit - frameSize
         giving = lift . send . renderParcel
         commitsOf = \case
             [] -> pure []
@@ -158,11 +158,6 @@ serves :: Ord permission => Record s permission event state violation -> Princip
 serves r = isServed (calculated r)
 
 
--- | 伝文の初めの、印と版と数の大きさ。
-frameSize :: Int
-frameSize = 13
-
-
 batches :: Int -> (a -> Int) -> [a] -> [[a]]
 batches most sizeOf = go [] 0
     where
@@ -172,7 +167,7 @@ batches most sizeOf = go [] 0
                 | null run || total + size <= most -> go (one : run) (total + size) rest
                 | otherwise -> reverse run : go [one] size rest
                 where
-                    size = sizeOf one + 5
+                    size = sizeOf one + itemOverhead
 
 
 data Received s permission event state violation = Received {

@@ -10,6 +10,12 @@ module Eyrie.Format.Message
     , Parcel (..)
     , renderParcel
     , readParcel
+    , ParcelLimit (..)
+    , limitBytes
+    , mkParcelLimit
+    , smallestLimit
+    , frameSize
+    , itemOverhead
     , Attachment (..)
     , renderAttachment
     , readAttachment
@@ -20,6 +26,7 @@ module Eyrie.Format.Message
     )
 where
 
+import Control.Monad (guard)
 import Data.ByteString (ByteString)
 import Data.Set (Set)
 import Data.Text (Text)
@@ -35,6 +42,7 @@ import Eyrie.Digest
 import Eyrie.Document hiding (Fields)
 import Eyrie.Document.Canonical
 import Eyrie.Failure
+import Eyrie.Format.Commit (largest)
 import Eyrie.Format.Envelope
 import Eyrie.Format.Fields
 import Eyrie.Format.Pack
@@ -97,6 +105,37 @@ readParcel bytes = unframed "eyriesnd" bytes >>= fmap (foldr joined (Parcel [] [
             Just (2, rest) -> Right (Parcel [] [rest] [])
             Just (3, rest) -> Right (Parcel [] [] [rest])
             _ -> misshapen
+
+
+{- | 一つの伝文の大きさの上限。運び手が、さらに包む分は含まない。
+
+最大のコミットが一つも入らない上限では、そのコミットを渡せず、同期がそこで止まる。だから 'mkParcelLimit' で作れない。
+-}
+newtype ParcelLimit = ParcelLimit Int
+    deriving stock (Eq, Ord, Show)
+
+
+-- | 欄にすると、公開した先で書き換えられる。
+limitBytes :: ParcelLimit -> Int
+limitBytes (ParcelLimit n) = n
+
+
+mkParcelLimit :: Int -> Maybe ParcelLimit
+mkParcelLimit n = ParcelLimit n <$ guard (ParcelLimit n >= smallestLimit)
+
+
+smallestLimit :: ParcelLimit
+smallestLimit = ParcelLimit (frameSize + itemOverhead + largest)
+
+
+-- | 伝文の初めの、印と版と数の大きさ。
+frameSize :: Int
+frameSize = 13
+
+
+-- | 一件ごとの、長さと種類の大きさ。
+itemOverhead :: Int
+itemOverhead = 5
 
 
 -- | 途中で切れていれば、読めた所までも使わない。もう一度受け取れる。

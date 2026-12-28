@@ -101,7 +101,7 @@ spec = describe "抹消の漏れ" do
             (foldMap carried parts, foldMap withheld parts) `shouldBe` (carried one, [valueIn target])
             sent <- newIORef []
             Done () warned <-
-                respond r (theFounder r) (theDeputy r) wide hello (\parcel -> modifyIORef' sent (parcel :))
+                respond r (theFounder r) (theDeputy r) smallestLimit hello (\parcel -> modifyIORef' sent (parcel :))
                     >>= either (fail . show) pure
             warned `shouldBe` [ErasureWithheld [valueIn target]]
             foldMap commitsOf <$> readIORef sent >>= (`shouldBe` carried one)

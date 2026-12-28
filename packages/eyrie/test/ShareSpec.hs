@@ -13,6 +13,7 @@ import Data.Set qualified as Set
 import Exchanging
 import Eyrie
 import Eyrie.Establish (createRecord)
+import Eyrie.Format.Commit (largest)
 import Eyrie.Format.Message (Parcel (..), readParcel, renderParcel)
 import Eyrie.Record (heads)
 import Eyrie.Store
@@ -126,6 +127,16 @@ spec = describe "端末の間で渡す" do
                     sealedBy hello `shouldBe` (sampleRecordKey 1 >>= nameOfKey bookName)
                 pure ()
 
+        it "最大のコミットが一つも入らない上限は、作れない" do
+            let
+                fits = BS.length (renderParcel (Parcel [] [] [BS.replicate largest 0]))
+            limitBytes smallestLimit `shouldBe` fits
+            mkParcelLimit fits `shouldBe` Just smallestLimit
+            limitBytes <$> mkParcelLimit (fits + 1) `shouldBe` Just (fits + 1)
+            for_ [fits - 1, 0, -1, minBound] \n -> mkParcelLimit n `shouldBe` Nothing
+            -- 運び手の上限までに、包む分の余裕がある
+            fits `shouldSatisfy` (< 16 * 1024 * 1024)
+
         it "登録していない主体では、挨拶を作らない" do
             _ <- onDisk emptyDisk \store -> do
                 r <- founded store
@@ -142,7 +153,7 @@ spec = describe "端末の間で渡す" do
                 r <- opening store
                 collectedFor theDeputy wide r hello >>= (`shouldSatisfy` ((> 2) . length))
                 r' <- says r (dismissing r) >>= outcome
-                respond r' (theFounder r') (theDeputy r') wide hello (const (expectationFailure "何も送らない"))
+                respond r' (theFounder r') (theDeputy r') smallestLimit hello (const (expectationFailure "何も送らない"))
                     >>= (`shouldBe` Left NotServed) . fmap warnings
                 -- 同じ挨拶でも、別の端末の接続なら渡す
                 collectedFor theFounder wide r' hello >>= (`shouldSatisfy` ((> 2) . length))
@@ -171,7 +182,7 @@ spec = describe "端末の間で渡す" do
             helloBack <- greeting (const laptop) newer
             _ <- onDisk chief \store -> do
                 r <- opening store
-                respond r (theFounder r) laptop wide helloBack (const (expectationFailure "まだ渡さない"))
+                respond r (theFounder r) laptop smallestLimit helloBack (const (expectationFailure "まだ渡さない"))
                     >>= (`shouldBe` Left NotOneOfUs) . fmap warnings
                 r' <- receiving r theFounder introduction
                 serves r' laptop `shouldBe` True
@@ -188,7 +199,13 @@ spec = describe "端末の間で渡す" do
             hello <- greeting theFounder base
             _ <- onDisk base \store -> do
                 r <- opening store
-                respond r (theFounder r) (Principal (rootOf r) 99) wide hello (const (expectationFailure "何も送らない"))
+                respond
+                    r
+                    (theFounder r)
+                    (Principal (rootOf r) 99)
+                    smallestLimit
+                    hello
+                    (const (expectationFailure "何も送らない"))
                     >>= (`shouldBe` Left NotOneOfUs) . fmap warnings
             pure ()
 
@@ -229,7 +246,7 @@ spec = describe "端末の間で渡す" do
                             receiveParcel r (theFounder r) (const True) bad >>= \case
                                 Left (NotUnderstandable _) -> pure ()
                                 unexpected -> expectationFailure (show (fmap (const ()) unexpected))
-                respond r (theDeputy r) (theFounder r) wide "junk" (const (expectationFailure "何も送らない")) >>= \case
+                respond r (theDeputy r) (theFounder r) smallestLimit "junk" (const (expectationFailure "何も送らない")) >>= \case
                     Left (NotUnderstandable _) -> pure ()
                     unexpected -> expectationFailure (show (fmap warnings unexpected))
             filesOf later `shouldBe` filesOf one

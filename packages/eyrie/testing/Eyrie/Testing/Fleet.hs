@@ -260,7 +260,7 @@ sail c seed = do
                 (peer, _) <- readIORef (me (device from))
                 gone <- readIORef outsiders
                 (who, _) <- readIORef (me (device d))
-                respond r who peer (16 * 1024 * 1024) bytes (\parcel -> transmits d (Delivery from parcel)) >>= \case
+                respond r who peer smallestLimit bytes (\parcel -> transmits d (Delivery from parcel)) >>= \case
                     Left NotServed | Set.member from gone -> pure ()
                     -- 登録がまだ届いていない。届けば、次の挨拶に応える
                     Left NotOneOfUs -> pure ()
