@@ -1,6 +1,6 @@
 module Application.Command.Storage.RecordFetchedOriginal (recordFetchedOriginal) where
 
-import Data.List.NonEmpty (NonEmpty (..))
+import Data.List.NonEmpty (NonEmpty (..), prependList)
 
 import Application.Command.Env
 import Application.Command.Error (AppError)
@@ -22,10 +22,11 @@ recordFetchedOriginal env state request =
         commitCommands
             env
             state
-            ( WriteStorage (S.RegisterLocation location details now)
-                :| ( map WriteStorage connecting
-                        <> [WriteStorage (S.RecordVerification verification)]
-                   )
+            -- 所在は、保存先が登録されてからでないと記録できない
+            ( map WriteStorage connecting
+                `prependList` ( WriteStorage (S.RegisterLocation location details now)
+                                    :| [WriteStorage (S.RecordVerification verification)]
+                              )
             )
     where
         evidence = fetchedEvidence request

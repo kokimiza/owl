@@ -132,6 +132,17 @@ spec = around withOriginal $ describe "electronic originals" do
                 BS.take 7 bytes `shouldBe` "OWLOBJ\n"
                 BS.isInfixOf "PDF bytes" bytes `shouldBe` False
                 BS.isInfixOf "Example, Inc." bytes `shouldBe` False
+    describe "recordFetchedOriginalFile" do
+        it "FR-EVD-011 registers the new folder with the fetched original" \f -> do
+            let
+                fetched = f.root </> "fetched"
+            recorded <- storedTxCount f.root
+            saved <- expectRight (recordFetchedOriginalFile f.book fetched f.evidence "me" "PDF bytes")
+            readLocalOriginal saved fetched f.evidence `shouldReturn` Just "PDF bytes"
+            storedTxCount f.root `shouldReturn` recorded + 1
+            again <- reopen f.root
+            length (S.findAllStorage (bookStorage again.openedState)) `shouldBe` 2
+            length (S.findActiveLocationsOf f.evidence (bookStorage again.openedState)) `shouldBe` 2
     describe "importOriginal" do
         it "FR-EVD-001 画像で届いた電子取引データも、種類の分かる原本として記録する" \f -> do
             let
