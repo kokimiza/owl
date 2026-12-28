@@ -83,17 +83,17 @@ data Clash violation
 
 
 data Conflict state violation = Conflict {
-    clash :: Clash violation
-    , clashing :: [(CommitId, CommitId, Clash violation)]
+    clash :: !(Clash violation)
+    , clashing :: ![(CommitId, CommitId, Clash violation)]
     -- ^ 合わない組。三つ以上を合わせて初めて落ちるときは、空になる
-    , branches :: Map CommitId state
-    , parted :: Divergence
+    , branches :: !(Map CommitId state)
+    , parted :: !Divergence
     }
     deriving stock (Eq, Show)
 
 
 -- | 採用された先端を合わせた結果。合わなければ、一つの状態に見せかけない（FR-EYR-052）。
 data Reading state violation
-    = Agreed (Set CommitId) state
-    | Conflicted (Conflict state violation)
+    = Agreed !(Set CommitId) !state
+    | Conflicted !(Conflict state violation)
     deriving stock (Eq, Show)

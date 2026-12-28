@@ -111,7 +111,9 @@ stepOver
 stepOver from known s n = case (IntMap.lookup n (verdicts known), idOf (source from) n) of
     (Just Adopted, Just i) | any hasEvents (lineageAt (source from) n) -> do
         commit <- lift (fetch from i)
-        pure (step (sourceRule from) (standpointOf from known n i) commit s)
+        let
+            !at = standpointOf from known n i
+        pure (step (sourceRule from) at commit s)
     _ -> pure (Right s)
     where
         hasEvents = \case
@@ -121,6 +123,11 @@ stepOver from known s n = case (IntMap.lookup n (verdicts known), idOf (source f
             Resolution {} -> False
 
 
+{- | 規則に渡す、書いた時点の様子。
+
+利用側の状態に、計算しないまま残ることがある。履歴と権限だけを取り出し、本文の読み手（'fetch'）は抱えない。抱えると、それを
+通じて、加える前の記録の全体が残る。
+-}
 standpointOf
     :: Ord permission
     => Source permission commit state violation m
@@ -128,17 +135,15 @@ standpointOf
     -> Number
     -> CommitId
     -> Standpoint permission
-standpointOf from known n i =
+standpointOf Source {source = !h, standings = !standing} !known !n !i =
     Standpoint {
         self = i
         , knows = \other -> any (\o -> o /= n && isWithin h o n) (numberOf h other)
         , authority =
             foundedOn
-                (isSoundIn h (standings from) known)
-                (foldMap (authorityAt (standings from)) (parentNumbers h n))
+                (isSoundIn h standing known)
+                (foldMap (authorityAt standing) (parentNumbers h n))
         }
-    where
-        h = source from
 
 
 joinedAt

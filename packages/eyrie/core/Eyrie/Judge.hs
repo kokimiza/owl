@@ -387,11 +387,13 @@ judgeCommit from standing' boundary' now n = case (,) <$> idOf h n <*> lineageAt
                         _ -> []
         stepped self s = do
             commit <- lift (fetch from self)
+            let
+                !at = standpointOf from now n self
             pure
                 ( either
                     (\v -> (Violates v, Just s))
                     (\s' -> (Adopted, Just s'))
-                    (step (sourceRule from) (standpointOf from now n self) commit s)
+                    (step (sourceRule from) at commit s)
                 )
         joined self extra
             | bad : _ <-

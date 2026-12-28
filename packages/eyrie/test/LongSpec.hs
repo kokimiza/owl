@@ -6,7 +6,10 @@ module LongSpec (spec) where
 
 import Control.Monad (foldM)
 import Data.Foldable (for_)
-import System.Mem (getAllocationCounter)
+import Data.IORef (mkWeakIORef, newIORef, readIORef)
+import Data.Maybe (isJust)
+import System.Mem (getAllocationCounter, performMajorGC)
+import System.Mem.Weak (deRefWeak)
 import Test.Hspec
 
 import Control.Exception qualified as Strictly
@@ -25,6 +28,33 @@ spec = describe "長い履歴" do
             short <- costAfter before' 500
             long <- costAfter before' 8_000
             long `shouldSatisfy` (< 2 * short)
+
+    -- 残すと、加えるたびに、それまでの記録の全体がメモリに積み上がる
+    it "NFR-EYR-001 利用側の状態が、書いた時点の様子を計算せずに抱えても、本文の読み手は残らない" do
+        first <-
+            evaluate hoarding (reads' bodies) (footprint (founding origin)) >>= either (fail . show) pure
+        (end, readers) <- foldM reading' (first, []) (take 3 chain)
+        performMajorGC
+        left <- traverse (fmap isJust . deRefWeak) readers
+        judgementOf end (sampleId 1_003) `shouldBe` Just Adopted
+        left `shouldBe` [False, False, False]
+        case reading end of
+            Agreed _ seen -> [knows at origin | at <- seen] `shouldBe` [True, True, True, False]
+            Conflicted _ -> expectationFailure "合わない"
+    where
+        chain =
+            [ entry (1_000 + k) (if k == 1 then origin else sampleId (999 + k)) (founder origin) [] | k <- [1 ..]
+            ]
+        bodies = bodiesOf [founding origin]
+        hoarding :: Rules Permission [Event] [Standpoint Permission] Problem
+        hoarding = Rules (powers bank) (chosen bank) (Rule [] (\at _ seen -> Right (at : seen)))
+        reading' (e, readers) w = do
+            cell <- newIORef bodies
+            watched <- mkWeakIORef cell (pure ())
+            progress <-
+                advance hoarding (\i -> readIORef cell >>= \known -> reads' known i) [footprint w] e
+            next <- Strictly.evaluate (evaluation progress)
+            pure (next, watched : readers)
 
 
 -- | 一直線の履歴に、さらに 20 件を一つずつ加えるときの、一件あたりの割り当て。
