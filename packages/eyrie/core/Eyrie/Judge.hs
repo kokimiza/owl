@@ -19,6 +19,7 @@ module Eyrie.Judge
     , authorityOf
     , contested
     , safeKeys
+    , isServed
     , spare
     , overflow
     , sparedFrom
@@ -186,6 +187,17 @@ safeKeys writer i e =
             writer
         )
         (numberOf (history e) i)
+
+
+{- | いま、この主体に記録を渡してよいか。どの分岐の失効も効く。登録が採用されていないものと、使い切ったものと、信頼を失った
+主体が登録したものにも渡さない。
+-}
+isServed :: Ord permission => Evaluation permission state violation -> Principal -> Bool
+isServed e p =
+    any (Map.member p . everyEnrolment . authorityAt (standing e)) (numberOf (history e) (enrolledIn p))
+        && isSoundIn (history e) (standing e) (known e) p
+        && Map.notMember p (distrusted (limits e))
+        && Map.notMember p (uses (standing e))
 
 
 -- | 捨てても、残りの答えが変わらないコミット。失効した端末が書き続けたものなど（FR-EYR-123）。

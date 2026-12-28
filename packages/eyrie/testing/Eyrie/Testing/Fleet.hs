@@ -257,8 +257,14 @@ sail c seed = do
             Hears d from -> whenUp d (greets d from)
             Hello d from bytes -> whenUp d do
                 r <- readIORef (book (device d))
-                respond r (16 * 1024 * 1024) bytes (\parcel -> transmits d (Delivery from parcel))
-                    >>= either (note d . ("respond " <>) . show) pure
+                (peer, _) <- readIORef (me (device from))
+                gone <- readIORef outsiders
+                (who, _) <- readIORef (me (device d))
+                respond r who peer (16 * 1024 * 1024) bytes (\parcel -> transmits d (Delivery from parcel)) >>= \case
+                    Left NotServed | Set.member from gone -> pure ()
+                    -- 登録がまだ届いていない。届けば、次の挨拶に応える
+                    Left NotOneOfUs -> pure ()
+                    answer -> either (note d . ("respond " <>) . show) pure answer
             Delivery d bytes -> whenUp d do
                 modifyIORef' parcels (+ 1)
                 r <- readIORef (book (device d))

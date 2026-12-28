@@ -7,13 +7,14 @@ module Eyrie.Share
     , Greeted (..)
     , Asking (..)
     , respond
+    , serves
     , receiveParcel
     , Received (..)
     , ShareFailure (..)
     )
 where
 
-import Control.Monad (unless)
+import Control.Monad (unless, when)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (..), except, runExceptT, throwE, withExceptT)
 import Data.Bifunctor (first)
@@ -33,6 +34,7 @@ import Eyrie.Failure
 import Eyrie.Format.Envelope
 import Eyrie.Format.Message
 import Eyrie.Import
+import Eyrie.Judge (isServed)
 import Eyrie.Name
 import Eyrie.Offer
 import Eyrie.Record
@@ -48,6 +50,8 @@ data ShareFailure
       NotUnderstandable Unreadable
     | -- | 登録されていない主体。利用側の取り違えか、登録がまだ届いていない
       NotOneOfUs
+    | -- | 失効しているか、登録が採用されていないので、渡さない相手。接続を切る
+      NotServed
     | NotOffered OfferFailure
     | WitnessesFailed WitnessFailure
     | NotTaken ImportFailure
@@ -91,16 +95,23 @@ greet r me = runExceptT do
 
 {- | 相手の挨拶に、相手にないものを、運び手の上限までの伝文に分けて、順に渡す。それより大きなものは、一つだけを入れる。証言と付帯物を先に渡す。
 
-相手の要約を読む鍵がなければ、付帯物だけを渡す。相手から新しい鍵の封筒を受け取った後の、次のやり取りで続ける。
+相手の要約を読む鍵がなければ、付帯物だけを渡す。相手から新しい鍵の封筒を受け取った後の、次のやり取りで続ける。ただし、相手が自分の
+登録をまだ知らないはずなら、相手の最後の証言より後のコミットも渡す。登録を知られるまで、相手は何も渡してくれないためである。
+
+相手の主体は、接続で確かめたものを渡す。挨拶には書かれていない。失効した相手などには、付帯物も渡さない。
 -}
 respond
     :: Ord permission
     => Record s permission event state violation
+    -> Principal
+    -> Principal
     -> Int
     -> ByteString
     -> (ByteString -> IO ())
     -> IO (Either ShareFailure ())
-respond r limit greeting send = runExceptT do
+respond r me peer limit greeting send = runExceptT do
+    unless (Map.member peer (enrolled r)) (throwE NotOneOfUs)
+    unless (serves r peer) (throwE NotServed)
     hello <- except (first NotUnderstandable (readGreeting greeting))
     ring <- lift (ringOf r)
     here <- attachedOnes <$> withExceptT ShareUnread (ExceptT (attachedTo (store r)))
@@ -113,7 +124,12 @@ respond r limit greeting send = runExceptT do
         Just (Just known) -> do
             traverse_ (\ws -> giving (Parcel [] ws [])) (batches most BS.length said)
             commitsOf (filter (`Set.notMember` unwantedBy r (full known)) (lackedBy r (held known)))
-        _ -> pure ()
+        _ -> do
+            testimony <- withExceptT WitnessesFailed (testifiedBy r ring peer)
+            let
+                unseen = lackedBy r (Set.insert (rootOf r) testimony)
+            -- 相手が鍵を替えた後に登録された端末は、要約を読めず、登録を知られていないので、鍵ももらえない
+            when (enrolledIn me `elem` unseen) (commitsOf unseen)
     where
         most = limit - frameSize
         giving = lift . send . renderParcel
@@ -134,6 +150,11 @@ respond r limit greeting send = runExceptT do
                             (throwE . NotUnderstandable)
                             (pure . Just)
                             (openSummary (computable ring) key (label r) sealed')
+
+
+-- | いま、この主体に記録を渡すか。取り込むたびに尋ね、渡さなくなった相手との接続を切る。
+serves :: Ord permission => Record s permission event state violation -> Principal -> Bool
+serves r = isServed (calculated r)
 
 
 -- | 伝文の初めの、印と版と数の大きさ。

@@ -3,6 +3,8 @@ module Exchanging
     ( wide
     , collected
     , collectedWithin
+    , collectedFor
+    , collectedBy
     , receivingWith
     , receiving
     , exchanged
@@ -36,9 +38,25 @@ collected = collectedWithin wide
 
 
 collectedWithin :: Int -> Passbook -> ByteString -> IO [ByteString]
-collectedWithin limit r hello = do
+collectedWithin = collectedFor theFounder
+
+
+-- | 相手を決めて、返事を集める。
+collectedFor :: (Passbook -> Principal) -> Int -> Passbook -> ByteString -> IO [ByteString]
+collectedFor = collectedBy theFounder
+
+
+collectedBy
+    :: (Passbook -> Principal)
+    -> (Passbook -> Principal)
+    -> Int
+    -> Passbook
+    -> ByteString
+    -> IO [ByteString]
+collectedBy me peer limit r hello = do
     sent <- newIORef []
-    respond r limit hello (\parcel -> modifyIORef' sent (parcel :)) >>= either (fail . show) pure
+    respond r (me r) (peer r) limit hello (\parcel -> modifyIORef' sent (parcel :))
+        >>= either (fail . show) pure
     reverse <$> readIORef sent
 
 
@@ -69,8 +87,10 @@ exchanged
 exchanged (one, signOne, whoOne) (two, signTwo, whoTwo) = do
     (helloOne, one') <- onDisk one (saluting signOne whoOne)
     (helloTwo, two') <- onDisk two (saluting signTwo whoTwo)
-    fromTwo <- fst <$> onDisk two' (\store -> opening store >>= (`collected` helloOne))
-    fromOne <- fst <$> onDisk one' (\store -> opening store >>= (`collected` helloTwo))
+    fromTwo <-
+        fst <$> onDisk two' (\store -> opening store >>= \r -> collectedBy whoTwo whoOne wide r helloOne)
+    fromOne <-
+        fst <$> onDisk one' (\store -> opening store >>= \r -> collectedBy whoOne whoTwo wide r helloTwo)
     (,)
         <$> (snd <$> onDisk one' (\store -> opening store >>= \r -> receiving r whoOne fromTwo))
         <*> (snd <$> onDisk two' (\store -> opening store >>= \r -> receiving r whoTwo fromOne))

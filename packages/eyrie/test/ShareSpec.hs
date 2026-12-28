@@ -132,6 +132,66 @@ spec = describe "端末の間で渡す" do
                 greet r (Principal (rootOf r) 99) >>= (`shouldBe` Left NotOneOfUs)
             pure ()
 
+        it "FR-MEM-003 接続したまま失効させた相手には、コミットも、付帯物も、証言も渡さない" do
+            (_, base) <- onDisk emptyDisk founded
+            (_, chief) <- onDisk base \store -> do
+                attach store [Attachment "k" "v"] >>= (`shouldBe` Right ())
+                opening store >>= deposits 2 >>= attesting
+            hello <- greeting theDeputy base
+            _ <- onDisk chief \store -> do
+                r <- opening store
+                collectedFor theDeputy wide r hello >>= (`shouldSatisfy` ((> 2) . length))
+                r' <- says r (dismissing r) >>= outcome
+                respond r' (theFounder r') (theDeputy r') wide hello (const (expectationFailure "何も送らない"))
+                    >>= (`shouldBe` Left NotServed)
+                -- 同じ挨拶でも、別の端末の接続なら渡す
+                collectedFor theFounder wide r' hello >>= (`shouldSatisfy` ((> 2) . length))
+            pure ()
+
+        it "相手が鍵を替えた後でも、相手がまだ知らない自分の登録を渡せて、その後は互いに渡せる" do
+            (_, base) <- onDisk emptyDisk founded
+            let
+                firstKey = custodyOf bookName (toList (sampleRecordKey 1))
+                device = Enrol (Enrolment (Set.fromList [Write]) Nothing ItsSignature)
+            (_, chief) <- onDisk base \store -> opening store >>= \r -> says r (dismissing r) >>= outcome
+            (laptop, newer) <- onDisk base \store -> do
+                r <- opening store
+                let
+                    handing =
+                        [ governing (Entrust k (Set.singleton (EnrolledHere 0))) ""
+                        | Just k <- [sampleRecordKey 1 >>= nameOfKey bookName]
+                        ]
+                r' <- says r (governing device "laptop" :| handing) >>= outcome
+                (`Principal` 0) <$> sole r'
+            hello <- greeting theFounder chief
+            introduction <-
+                fst <$> onDisk newer \store -> do
+                    r <- openingWith firstKey store >>= outcome
+                    collectedBy (const laptop) theFounder wide r hello
+            helloBack <- greeting (const laptop) newer
+            _ <- onDisk chief \store -> do
+                r <- opening store
+                respond r (theFounder r) laptop wide helloBack (const (expectationFailure "まだ渡さない"))
+                    >>= (`shouldBe` Left NotOneOfUs)
+                r' <- receiving r theFounder introduction
+                serves r' laptop `shouldBe` True
+                sum . map (length . commitsOf) <$> collectedFor (const laptop) wide r' helloBack >>= (`shouldBe` 1)
+            -- 相手が自分の登録を知っていれば、要約を読めない間は、コミットを渡さない
+            silent <-
+                fst <$> onDisk newer \store -> do
+                    r <- openingWith firstKey store >>= outcome
+                    collectedBy theDeputy theFounder wide r hello
+            concatMap commitsOf silent `shouldBe` []
+
+        it "登録を知らない相手には、何も渡さない" do
+            (_, base) <- onDisk emptyDisk founded
+            hello <- greeting theFounder base
+            _ <- onDisk base \store -> do
+                r <- opening store
+                respond r (theFounder r) (Principal (rootOf r) 99) wide hello (const (expectationFailure "何も送らない"))
+                    >>= (`shouldBe` Left NotOneOfUs)
+            pure ()
+
         it "封をする鍵がなければ、コミットを受け取れないことを知らせる" do
             (_, base) <- onDisk emptyDisk founded
             holding <- newIORef custodian
@@ -169,7 +229,7 @@ spec = describe "端末の間で渡す" do
                             receiveParcel r (theFounder r) (const True) bad >>= \case
                                 Left (NotUnderstandable _) -> pure ()
                                 unexpected -> expectationFailure (show (fmap (const ()) unexpected))
-                respond r wide "junk" (const (expectationFailure "何も送らない")) >>= \case
+                respond r (theDeputy r) (theFounder r) wide "junk" (const (expectationFailure "何も送らない")) >>= \case
                     Left (NotUnderstandable _) -> pure ()
                     unexpected -> expectationFailure (show unexpected)
             filesOf later `shouldBe` filesOf one

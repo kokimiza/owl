@@ -142,6 +142,7 @@ module Eyrie
     , Greeted (..)
     , Asking (..)
     , respond
+    , serves
     , receiveParcel
     , Received (..)
     , ShareFailure (..)

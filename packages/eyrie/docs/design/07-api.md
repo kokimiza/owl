@@ -119,7 +119,8 @@ resolve       :: Record s … -> Principal -> Signer -> Choice s -> IO (Either (
 endorse       :: Record s … -> CommitRef s -> Principal -> Signer -> Draft -> IO (Either (AppendFailure …) (Done (Record …)))
 importCommits :: Record … -> [ByteString] -> IO (Either ImportFailure (Done (Imported …)))
 greet         :: Record … -> Principal -> IO (Either ShareFailure Greeted)
-respond       :: Record … -> Int -> ByteString -> (ByteString -> IO ()) -> IO (Either ShareFailure ())
+serves        :: Record … -> Principal -> Bool
+respond       :: Record … -> Principal -> Principal -> Int -> ByteString -> (ByteString -> IO ()) -> IO (Either ShareFailure ())
 receiveParcel :: Record … -> Principal -> (Attachment -> Bool) -> ByteString -> IO (Either ShareFailure (Done (Received …)))
 attest        :: Record … -> Principal -> Signer -> [ByteString] -> IO (Either AttestFailure ByteString)
 shed          :: Record … -> Principal -> Int -> IO (Either ShedFailure (Done (Record …)))

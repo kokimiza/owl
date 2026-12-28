@@ -8,6 +8,7 @@ import Data.Set qualified as Set
 
 import Definition
 import Eyrie
+import Eyrie.Judge (isServed)
 import Eyrie.Testing.Bank
 import Eyrie.Testing.Scenario
 import Support
@@ -72,6 +73,27 @@ spec = describe "裏書きに数えるもの" do
     it "FR-EYR-116 失効させた者が知っていた登録は、裏書きがなくても残る" $
         verdicts [control 1 origin b device, control 2 (sampleId 1) a (Revoke b)]
             `shouldReturn` [(1, In), (2, In)]
+
+    describe "FR-MEM-003 記録を渡してよい相手" do
+        let
+            servedAfter p ws = (`isServed` p) . evaluation <$> receive ws (founding origin)
+            newcomer = Principal (sampleId 2) 0
+        it "有効な主体には渡し、どの分岐でも失効していれば、渡さない" do
+            servedAfter b [written] `shouldReturn` True
+            servedAfter b [stopping, written] `shouldReturn` False
+            servedAfter b [stopping, control 3 origin b (Revoke a)] `shouldReturn` False
+            servedAfter a [stopping, control 3 origin b (Revoke a)] `shouldReturn` False
+        it "登録が採用されていない主体と、信頼を失った主体が登録した主体には、渡さない" do
+            servedAfter newcomer [enrolling] `shouldReturn` True
+            servedAfter newcomer [refusedByRule (sampleId 2) [(0, device)]] `shouldReturn` False
+            servedAfter newcomer [stopping, enrolling] `shouldReturn` False
+            servedAfter newcomer [stopping, enrolling, managing 3 2 a] `shouldReturn` False
+            servedAfter newcomer [enrolling, control 3 (sampleId 2) a (Revoke b)] `shouldReturn` True
+        it "一度だけ使える主体には、使い切った後は渡さない" do
+            servedAfter (reserve origin) [written] `shouldReturn` True
+            servedAfter (reserve origin) [recovery 3 origin (reserve origin) (sampleKey 2) []]
+                `shouldReturn` False
+        it "知らない主体には渡さない" $ servedAfter (Principal (sampleId 7) 0) [written] `shouldReturn` False
 
     it "FR-EYR-053 解決する権限がなければ、解決を受け入れない" do
         let
