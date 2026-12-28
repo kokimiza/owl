@@ -71,6 +71,8 @@ data Entry event = Entry {
     -- ^ 解決のコミットでは空
     , about :: Document ValueRef
     -- ^ 付随情報
+    , because :: Document ValueRef
+    -- ^ 競合を解いた理由。解決のほかは 'Null'
     }
     deriving stock (Eq, Show)
 

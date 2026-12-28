@@ -22,6 +22,8 @@ data Application permission event state violation = Application
 
 `digests`には`standardDigests`を渡す。中身は公開しないので、利用側が弱い方式を足すことはできない。試験だけが、二つ目の方式を足す。
 
+`Entry`は、著者（`spokenBy`）、イベント（`spoken`）、付随情報（`about`）、競合を解いた理由（`because`。解決のほかは`Null`）を持つ。
+
 写しを速く読む形は、`copying :: Maybe (FastCodec permission event)`で渡す。なければ、写しを作らない（6.2節）。
 
 `Rules`の`powers`に、`mayControl`・`mayResolve`・`endorsing`・`isWeighty`を渡す（3.5・3.8節）。`mayControl`は、次の関数で権限の状態を読む。値の中身は公開しない。

@@ -66,9 +66,9 @@ interpret app here body = case bodyContent (referring here body) of
                 (Just entry')
             )
     MergeBody parents -> Right (Understood (Footprint here (Merge (ids parents))) Nothing)
-    ResolutionBody by parents drops meta _ -> do
+    ResolutionBody by parents drops meta reason -> do
         let
-            entry' = Entry (writer by) [] meta
+            entry' = Entry (writer by) [] meta reason
         pure
             ( Understood
                 (Footprint here (Resolution (ids parents) (Map.keysSet drops) (signed (others by) entry')))
@@ -78,7 +78,7 @@ interpret app here body = case bodyContent (referring here body) of
         ids = Map.keysSet . severalToMap
         signed with spoke = Signed (spokenBy spoke) with (reliesOn app spoke)
         controls spoke = Map.fromList [(n, c) | (n, e) <- zip [0 ..] (spoken spoke), Just c <- [controlOf app e]]
-        entryBy who said' meta = (\read' -> Entry who read' meta) <$> decoded said'
+        entryBy who said' meta = (\read' -> Entry who read' meta Null) <$> decoded said'
         decoded =
             traverse (\t -> maybe (Left (Unknown (typeName t) (typeVersion t))) Right (decodeEvent app t))
                 . toList
@@ -96,7 +96,7 @@ outline here body = case bodyContent body of
             Just
                 ( Understood
                     (Footprint here (Events parent (Signed who (others by) (Map.singleton who Set.empty)) Map.empty))
-                    (Just (Entry who [] Null))
+                    (Just (Entry who [] Null Null))
                 )
     _ -> Nothing
 

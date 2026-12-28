@@ -1,6 +1,7 @@
 -- | 分かれた先端を合わせる操作：統合・解決・裏書き（設計書 5.5）。
 module JoinSpec (spec) where
 
+import Data.Foldable (for_)
 import Data.List.NonEmpty (NonEmpty (..))
 import Test.Hspec
 
@@ -69,7 +70,12 @@ spec = describe "分かれた先端を合わせる" do
             setAside (calculated r') `shouldBe` Set.fromList dropped
             Map.keysSet (judgements (calculated r))
                 `shouldSatisfy` (`Set.isSubsetOf` Map.keysSet (judgements (calculated r')))
-            answers <$> opening store >>= (`shouldBe` answers r')
+            again' <- opening store
+            answers again' `shouldBe` answers r'
+            -- 理由は、解決のほかにはない。書いた直後も、写しから開いた後も同じ
+            for_ [r', again'] \now -> do
+                (sole now >>= entryIn now) >>= (`shouldBe` Just (Written "二重に払っていた")) . fmap because
+                entryIn now (rootOf now) >>= (`shouldBe` Just Null) . fmap because
             pure r'
         balanceOf solved `shouldSatisfy` (`elem` [Just 40, Just 30])
         sent <- everythingIn hereAfter

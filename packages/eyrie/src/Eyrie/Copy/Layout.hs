@@ -61,7 +61,7 @@ data Index permission event = Index {
 'codecVersion' で刻む。どちらかが違えば、使わない。
 -}
 layout :: Text
-layout = "eyrie/copy/4"
+layout = "eyrie/copy/5"
 
 
 stamped :: FastCodec permission event -> Packed -> ByteString
@@ -356,6 +356,7 @@ packEntry codec e =
         ( built
             ( packMany (packBytes . built . packEvent codec) (spoken e)
                 <> packDocument (packWhole . valueNumber) (about e)
+                <> packDocument (packWhole . valueNumber) (because e)
             )
         )
 
@@ -387,5 +388,7 @@ unpackEntry codec bodies i =
     Map.lookup i (contentOf bodies) >>= unpacked do
         who <- unpackWhole >>= orUnfit . (`IntMap.lookup` speakers bodies)
         said' <- unpackMany (unpackSlice >>= orUnfit . unpackEvent codec)
-        -- 付随情報の中の値は、必ず自分のものを指す
-        Entry who said' <$> unpackDocument (ValueRef i <$!> unpackWhole)
+        -- 付随情報と理由の中の値は、必ず自分のものを指す
+        let
+            own = unpackDocument (ValueRef i <$!> unpackWhole)
+        Entry who said' <$> own <*> own
