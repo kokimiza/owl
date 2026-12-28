@@ -53,6 +53,7 @@ library engine
         Eyrie.Envelopes
         Eyrie.Establish
         Eyrie.Erase
+        Eyrie.Lingering
         Eyrie.Interpret
         Eyrie.Offer
         Eyrie.Open
@@ -181,6 +182,7 @@ test-suite eyrie-test
         EndorsingSpec
         EnvelopeSpec
         ErasureSpec
+        LingeringSpec
         ExampleSpec
         ExchangeSpec
         Exchanging

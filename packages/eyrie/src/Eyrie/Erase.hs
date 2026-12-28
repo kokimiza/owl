@@ -4,6 +4,7 @@
 -}
 module Eyrie.Erase
     ( finishErasure
+    , finishErasureSince
     )
 where
 
@@ -24,6 +25,7 @@ import Eyrie.Commit
 import Eyrie.Envelopes
 import Eyrie.Format.Commit
 import Eyrie.Interpret
+import Eyrie.Lingering
 import Eyrie.Name
 import Eyrie.Record
 import Eyrie.Store
@@ -32,7 +34,30 @@ import Eyrie.Store
 -- | できなければ警告にとどめる。宣言は、すでに確定している。
 finishErasure
     :: Record s permission event state violation -> IO (Done (Record s permission event state violation))
-finishErasure r
+finishErasure r = do
+    Done erased unfinished <- eraseKept r
+    Done cleared lingering <- clearLingering erased
+    pure (Done cleared (unfinished <> filter (`notElem` unfinished) lingering))
+
+
+{- | 前の記録から進んだ分だけを確かめる。宣言も、待機しているものも変わっていなければ、待機と隔離は読まない。記録のたびに、
+置いてあるものをすべて読み直さないためである。
+-}
+finishErasureSince
+    :: Record s permission event state violation
+    -> Record s permission event state violation
+    -> IO (Done (Record s permission event state violation))
+finishErasureSince earlier r
+    | erasures earlier == erasures r
+    , Map.keysSet (waiting r) `Set.isSubsetOf` Map.keysSet (waiting earlier) =
+        eraseKept r
+    | otherwise = finishErasure r
+
+
+-- | 履歴にある記録から消す。
+eraseKept
+    :: Record s permission event state violation -> IO (Done (Record s permission event state violation))
+eraseKept r
     | Map.null wanted = pure (Done r [])
     | otherwise = do
         ring <- ringOf r

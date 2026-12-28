@@ -183,6 +183,13 @@ data Warning
       保存先の失敗でなければ、値のあるコミットを開けなかった（鍵がない、壊れている）
       -}
       ErasureUnfinished (Maybe StoreFailure)
+    | {- | 待機・隔離の中に、抹消した値を持つかもしれない、開けない写しがある。その数
+
+      鍵が届いた後に開き直すと、調べ直す
+      -}
+      ErasureUnchecked Int
+    | -- | 抹消した値を除けないので、渡さなかった記録。その子孫も渡していない
+      ErasureWithheld [CommitId]
     | PackingUnfinished StoreFailure
     | -- | 保留か隔離に置けなかった、または片付けられなかった。履歴には関わらない
       AsideUnwritten StoreFailure

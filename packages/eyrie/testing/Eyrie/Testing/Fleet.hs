@@ -264,7 +264,7 @@ sail c seed = do
                     Left NotServed | Set.member from gone -> pure ()
                     -- 登録がまだ届いていない。届けば、次の挨拶に応える
                     Left NotOneOfUs -> pure ()
-                    answer -> either (note d . ("respond " <>) . show) pure answer
+                    answer -> either (note d . ("respond " <>) . show) (\done -> for_ (warnings done) (note d . show)) answer
             Delivery d bytes -> whenUp d do
                 modifyIORef' parcels (+ 1)
                 r <- readIORef (book (device d))

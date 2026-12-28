@@ -14,7 +14,7 @@ module Eyrie.Share
     )
 where
 
-import Control.Monad (unless, when)
+import Control.Monad (unless)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (..), except, runExceptT, throwE, withExceptT)
 import Data.Bifunctor (first)
@@ -108,7 +108,7 @@ respond
     -> Int
     -> ByteString
     -> (ByteString -> IO ())
-    -> IO (Either ShareFailure ())
+    -> IO (Either ShareFailure (Done ()))
 respond r me peer limit greeting send = runExceptT do
     unless (Map.member peer (enrolled r)) (throwE NotOneOfUs)
     unless (serves r peer) (throwE NotServed)
@@ -123,22 +123,23 @@ respond r me peer limit greeting send = runExceptT do
     case theirs of
         Just (Just known) -> do
             traverse_ (\ws -> giving (Parcel [] ws [])) (batches most BS.length said)
-            commitsOf (filter (`Set.notMember` unwantedBy r (full known)) (lackedBy r (held known)))
+            served <$> commitsOf (filter (`Set.notMember` unwantedBy r (full known)) (lackedBy r (held known)))
         _ -> do
             testimony <- withExceptT WitnessesFailed (testifiedBy r ring peer)
             let
                 unseen = lackedBy r (Set.insert (rootOf r) testimony)
             -- 相手が鍵を替えた後に登録された端末は、要約を読めず、登録を知られていないので、鍵ももらえない
-            when (enrolledIn me `elem` unseen) (commitsOf unseen)
+            served <$> if enrolledIn me `elem` unseen then commitsOf unseen else pure []
     where
+        served kept' = Done () [ErasureWithheld kept' | not (null kept')]
         most = limit - frameSize
         giving = lift . send . renderParcel
         commitsOf = \case
-            [] -> pure ()
+            [] -> pure []
             ids -> do
                 batch <- withExceptT NotOffered (ExceptT (envelopesFor r most ids))
-                giving (Parcel [] [] (carried batch))
-                commitsOf (remaining batch)
+                unless (null (carried batch)) (giving (Parcel [] [] (carried batch)))
+                (withheld batch <>) <$> commitsOf (remaining batch)
         opening ring sealed' = case readHeader sealed' of
             Left (Newer _) -> pure Nothing
             Left reason -> throwE (NotUnderstandable reason)

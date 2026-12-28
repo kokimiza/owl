@@ -50,6 +50,8 @@ lackedBy = missing . wholeHistory
 
 data Batch = Batch {
     carried :: [ByteString]
+    , withheld :: [CommitId]
+    -- ^ 抹消の宣言がある値を除けないので、渡さないもの。その子孫も、入れない
     , remaining :: [CommitId]
     -- ^ 上限に収まらなかった残り
     }
@@ -65,27 +67,31 @@ data OfferFailure
 
 {- | 先頭から、上限までの封筒を取り出す。一件ごとに、長さと種類の 5 バイトも数える。少なくとも一つは入れる。まとめたファイルは、続けて使う間は読み直さない。
 
-抹消の宣言があるのに、まだ消し終えていない値は、除いてから渡す。
+抹消の宣言があるのに、まだ消し終えていない値は、除いてから渡す。開けないなどで除けなければ、その記録と子孫だけを渡さない。
 -}
 envelopesFor
     :: Record s permission event state violation -> Int -> [CommitId] -> IO (Either OfferFailure Batch)
 envelopesFor r limit wanted = do
     ring <- ringOf r
-    runExceptT (go ring Nothing 0 [] wanted)
+    runExceptT (go ring Nothing 0 [] [] wanted)
     where
         known = everyKept r
+        whole' = wholeHistory r
         left = owed r
-        go ring open total taken = \case
-            [] -> pure (Batch (reverse taken) [])
+        go ring open total taken barred = \case
+            [] -> pure (Batch (reverse taken) (reverse barred) [])
             whole@(i : rest) -> do
                 k <- maybe (throwE OfferMoved) pure (Map.lookup i known)
                 (path, inside) <- contentsOf open k
-                envelope <- pick ring i (Map.findWithDefault [] (named k) inside) >>= cleaned ring i
-                let
-                    total' = total + BS.length envelope + 5
-                if total' > limit && not (null taken)
-                    then pure (Batch (reverse taken) whole)
-                    else go ring (Just (path, inside)) total' (envelope : taken) rest
+                pick ring i (Map.findWithDefault [] (named k) inside) >>= cleaned ring i >>= \case
+                    Nothing -> go ring (Just (path, inside)) total taken (i : barred) (filter (not . isAfter i) rest)
+                    Just envelope
+                        | total' > limit && not (null taken) -> pure (Batch (reverse taken) (reverse barred) whole)
+                        | otherwise -> go ring (Just (path, inside)) total' (envelope : taken) barred rest
+                        where
+                            total' = total + BS.length envelope + 5
+        -- 親を渡さないなら、子を渡しても相手は待たせるだけになる
+        isAfter i j = or (isWithin whole' <$> numberOf whole' i <*> numberOf whole' j)
 
         contentsOf open k = case open of
             Just (path, inside) | Map.member path (copies k) -> pure (path, inside)
@@ -107,9 +113,9 @@ envelopesFor r limit wanted = do
                     Opened _ commit | identityOf commit == i -> pure e
                     _ -> pick ring i others
         cleaned ring i e = case Map.lookup i left of
-            Nothing -> pure e
+            Nothing -> pure (Just e)
             Just numbers ->
-                snd
+                (\(opened, bytes) -> bytes <$ opened)
                     <$> lift
                         ( resealed
                             ring

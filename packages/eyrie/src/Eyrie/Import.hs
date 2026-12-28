@@ -122,7 +122,7 @@ importCommits r envelopes = runExceptT do
         report record' = Imported record' (Set.fromList (passed weighed)) (shifts weighed) (reasons aside) notKept
     if null (unusable r)
         then do
-            Done clean erasing <- lift (finishErasure final)
+            Done clean erasing <- lift (finishErasureSince r final)
             pure (Done (report clean) (warned <> erasing))
         else do
             Done mended also <-

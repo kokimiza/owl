@@ -25,6 +25,7 @@ import JudgeSpec qualified
 import KeySpec qualified
 import LadderSpec qualified
 import LayoutSpec qualified
+import LingeringSpec qualified
 import LongSpec qualified
 import MixedSpec qualified
 import NewcomerSpec qualified
@@ -90,6 +91,7 @@ main = do
                 *> ShedWitnessSpec.spec
                 *> PackSpec.spec
                 *> ErasureSpec.spec
+                *> LingeringSpec.spec
                 *> RecoverySpec.spec
                 *> DevicesSpec.spec
             )

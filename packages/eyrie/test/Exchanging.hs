@@ -56,7 +56,7 @@ collectedBy
 collectedBy me peer limit r hello = do
     sent <- newIORef []
     respond r (me r) (peer r) limit hello (\parcel -> modifyIORef' sent (parcel :))
-        >>= either (fail . show) pure
+        >>= outcome
     reverse <$> readIORef sent
 
 

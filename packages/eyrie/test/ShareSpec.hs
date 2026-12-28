@@ -143,7 +143,7 @@ spec = describe "端末の間で渡す" do
                 collectedFor theDeputy wide r hello >>= (`shouldSatisfy` ((> 2) . length))
                 r' <- says r (dismissing r) >>= outcome
                 respond r' (theFounder r') (theDeputy r') wide hello (const (expectationFailure "何も送らない"))
-                    >>= (`shouldBe` Left NotServed)
+                    >>= (`shouldBe` Left NotServed) . fmap warnings
                 -- 同じ挨拶でも、別の端末の接続なら渡す
                 collectedFor theFounder wide r' hello >>= (`shouldSatisfy` ((> 2) . length))
             pure ()
@@ -172,7 +172,7 @@ spec = describe "端末の間で渡す" do
             _ <- onDisk chief \store -> do
                 r <- opening store
                 respond r (theFounder r) laptop wide helloBack (const (expectationFailure "まだ渡さない"))
-                    >>= (`shouldBe` Left NotOneOfUs)
+                    >>= (`shouldBe` Left NotOneOfUs) . fmap warnings
                 r' <- receiving r theFounder introduction
                 serves r' laptop `shouldBe` True
                 sum . map (length . commitsOf) <$> collectedFor (const laptop) wide r' helloBack >>= (`shouldBe` 1)
@@ -189,7 +189,7 @@ spec = describe "端末の間で渡す" do
             _ <- onDisk base \store -> do
                 r <- opening store
                 respond r (theFounder r) (Principal (rootOf r) 99) wide hello (const (expectationFailure "何も送らない"))
-                    >>= (`shouldBe` Left NotOneOfUs)
+                    >>= (`shouldBe` Left NotOneOfUs) . fmap warnings
             pure ()
 
         it "封をする鍵がなければ、コミットを受け取れないことを知らせる" do
@@ -231,7 +231,7 @@ spec = describe "端末の間で渡す" do
                                 unexpected -> expectationFailure (show (fmap (const ()) unexpected))
                 respond r (theDeputy r) (theFounder r) wide "junk" (const (expectationFailure "何も送らない")) >>= \case
                     Left (NotUnderstandable _) -> pure ()
-                    unexpected -> expectationFailure (show unexpected)
+                    unexpected -> expectationFailure (show (fmap warnings unexpected))
             filesOf later `shouldBe` filesOf one
 
     describe "付帯物" do

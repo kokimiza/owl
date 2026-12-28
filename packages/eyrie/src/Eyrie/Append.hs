@@ -230,7 +230,7 @@ adding r signing body judge = do
             unless (Set.null lost) (throwE (FilesLost lost))
             stored (createNew w path (envelope ready))
     settledBy creation
-    lift (finishErasure (extended path ready))
+    lift (finishErasureSince r (extended path ready))
     where
         extended path ready =
             r {
