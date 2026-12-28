@@ -25,9 +25,19 @@ spec :: Spec
 spec = describe "長い履歴" do
     for_ [("何も起きていない", []), ("失効があり、除外されたコミットがある", troubled)] \(name, before') ->
         it ("NFR-EYR-002 " <> name <> "履歴で、加える手間が長さによらない") do
-            short <- costAfter before' 500
-            long <- costAfter before' 8_000
+            short <- costAfter bank before' 500
+            long <- costAfter bank before' 8_000
             long `shouldSatisfy` (< 2 * short)
+
+    it "NFR-EYR-002 規則が初めの頃の記録を知っていたかを尋ねても、加える手間が長さによらない" do
+        let
+            asking =
+                bank {
+                    rule = Rule (start (rule bank)) \at said s -> if self at == origin || knows at origin then step (rule bank) at said s else Left NotPositive
+                    }
+        short <- costAfter asking [] 500
+        long <- costAfter asking [] 8_000
+        long `shouldSatisfy` (< 2 * short)
 
     -- 残すと、加えるたびに、それまでの記録の全体がメモリに積み上がる
     it "NFR-EYR-001 利用側の状態が、書いた時点の様子を計算せずに抱えても、本文の読み手は残らない" do
@@ -58,15 +68,16 @@ spec = describe "長い履歴" do
 
 
 -- | 一直線の履歴に、さらに 20 件を一つずつ加えるときの、一件あたりの割り当て。
-costAfter :: [Recorded] -> Int -> IO Double
-costAfter before' n = do
-    first <- evaluate bank fetch (footprint (founding origin)) >>= either (fail . show) pure
-    grown <- evaluation <$> advance bank fetch (map footprint (before' <> line)) first
+costAfter :: Rules Permission [Event] Balances Problem -> [Recorded] -> Int -> IO Double
+costAfter rules before' n = do
+    first <- evaluate rules fetch (footprint (founding origin)) >>= either (fail . show) pure
+    grown <- evaluation <$> advance rules fetch (map footprint (before' <> line)) first
     _ <- Strictly.evaluate (looked grown)
     from <- getAllocationCounter
     end <-
         foldM
-            ( \e w -> evaluation <$> advance bank fetch [footprint w] e >>= \e' -> e' <$ Strictly.evaluate (looked e')
+            ( \e w ->
+                evaluation <$> advance rules fetch [footprint w] e >>= \e' -> e' <$ Strictly.evaluate (looked e')
             )
             grown
             more

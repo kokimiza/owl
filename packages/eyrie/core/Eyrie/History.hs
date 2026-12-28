@@ -34,6 +34,7 @@ import Data.IntMap.Strict (IntMap)
 import Data.IntSet (IntSet)
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
 import Data.Map.Strict (Map)
+import Data.Maybe (fromMaybe)
 import Data.Set (Set)
 
 import Data.IntMap.Strict qualified as IntMap
@@ -63,6 +64,8 @@ data History permission = History {
     -- ^ 子を持たないもの。採否によらない
     , branched :: !IntSet
     -- ^ 子を二つ以上持つもの
+    , unchained :: !IntSet
+    -- ^ 一つ前の番号だけを親に持つ、とは言えないもの。その間は一本道なので、祖先かどうかを、たどらずに答えられる
     }
 
 
@@ -93,7 +96,8 @@ begin footprint = case lineage footprint of
             , at /= enrolledAt (author signed)
             ] ->
             Left (UnshownInRoot at)
-        | otherwise -> place footprint [] (History IntMap.empty Map.empty IntSet.empty IntSet.empty)
+        | otherwise ->
+            place footprint [] (History IntMap.empty Map.empty IntSet.empty IntSet.empty IntSet.empty)
     _ -> Left MisplacedRoot
 
 
@@ -120,7 +124,7 @@ insert footprint history
 
 place
     :: Footprint permission -> [Number] -> History permission -> Either Defect (History permission)
-place footprint parents (History es ns ends forks)
+place footprint parents (History es ns ends forks breaks)
     | Just signed <- signedBy (lineage footprint)
     , not (Set.isSubsetOf (signersOf signed) announced) =
         Left UnknownSigner
@@ -131,6 +135,7 @@ place footprint parents (History es ns ends forks)
                 , numbers = Map.insert (identity footprint) number ns
                 , tips = IntSet.insert number (IntSet.difference ends above)
                 , branched = IntSet.union forks (IntSet.difference above ends)
+                , unchained = if parents == [number - 1] then breaks else IntSet.insert number breaks
                 }
     where
         number = nextAfter es
@@ -202,9 +207,22 @@ ancestors :: History permission -> [Number] -> IntSet
 ancestors history = reachable history 0
 
 
--- | 一つ目が、二つ目と同じか、その祖先か。
+{- | 一つ目が、二つ目と同じか、その祖先か。
+
+番号の大きい方から、一本道を一度に飛ばしてたどる。手間は、間にある分岐と統合の数に見合い、離れている長さによらない
+（NFR-EYR-002）。
+-}
 isWithin :: History permission -> Number -> Number -> Bool
-isWithin history old new = IntSet.member old (reachable history old [new])
+isWithin history old = go . IntSet.singleton
+    where
+        go frontier = case IntSet.maxView frontier of
+            Just (n, rest)
+                | n >= old ->
+                    let
+                        start = fromMaybe 0 (IntSet.lookupLE n (unchained history))
+                    in
+                        start <= old || go (foldl' (flip IntSet.insert) rest (parentNumbers history start))
+            _ -> False
 
 
 -- | @within@ のうち、@origins@ のどれかと、その子孫。

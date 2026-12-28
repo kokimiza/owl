@@ -1,5 +1,7 @@
 module HistorySpec (spec) where
 
+import Data.Foldable (toList)
+import Data.Functor.Identity (runIdentity)
 import Test.Hspec
 import Test.QuickCheck
 
@@ -7,6 +9,7 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Eyrie
+import Eyrie.Testing.Bank
 import Eyrie.Testing.Scenario
 import Support
 
@@ -55,3 +58,47 @@ spec = describe "EI-1 EI-2 履歴" do
             in
                 (judgements (evaluation repeated), changes repeated, refusedEntry repeated)
                     === (judgements onlyOne, Map.empty, Map.empty)
+    it "FR-EYR-046 規則に渡す「知っていたか」は、親をすべてたどった答えと同じになる" $
+        checkCoverage $
+            forAll (scenario Everything) \s ->
+                let
+                    known = strictAncestors (root s : later s)
+                    asked = foldMap (Set.fromList . Map.keys) [seen | Agreed _ seen <- [reading (asking s known)]]
+                    sideways =
+                        or
+                            [ a `Set.notMember` above b && b `Set.notMember` above a
+                            | a <- toList asked
+                            , b <- toList asked
+                            , a /= b
+                            ]
+                    above i = Map.findWithDefault Set.empty i known
+                in
+                    cover 20 sideways "分かれた記録がある"
+                        . cover 60 (Set.size asked > 3) "いくつか採用された"
+                        $ case reading (asking s known) of
+                            Agreed _ seen -> seen === Map.restrictKeys known (Map.keysSet seen)
+                            Conflicted _ -> property True
+    where
+        -- 状態に、記録ごとの、知っていた記録を並べる
+        asking s known = runIdentity do
+            let
+                fetch = reads' (bodiesOf (root s : later s))
+                rules = Rules (powers bank) (chosen bank) (Rule Map.empty noting)
+                noting at _ seen =
+                    Right (Map.insert (self at) (Set.filter (knows at) (Map.keysSet known)) seen)
+                        :: Either Problem (Map.Map CommitId (Set.Set CommitId))
+            evaluate rules fetch (footprint (root s)) >>= \case
+                Left defect -> error (show defect)
+                Right first -> evaluation <$> advance rules fetch (map footprint (later s)) first
+
+
+-- | 記録ごとの、自分を除く祖先。渡すものは、親が先。
+strictAncestors :: [Recorded] -> Map.Map CommitId (Set.Set CommitId)
+strictAncestors = foldl' add Map.empty
+    where
+        add found w =
+            Map.insert
+                (identity (footprint w))
+                (foldMap (withItself found) (parentsOf (lineage (footprint w))))
+                found
+        withItself found p = Set.insert p (Map.findWithDefault Set.empty p found)
