@@ -22,6 +22,8 @@ import Data.Set qualified as Set
 
 import Domain.Actor.Registry (ActorId, CredentialId, InvitationId, SessionId)
 import Domain.Authority
+import Domain.Authority.Carried
+import Domain.Authority.Key
 import Domain.Event (DomainEvent (..))
 import Domain.Membership (MembershipEvent (..), PeerId)
 
@@ -54,72 +56,112 @@ nameOf = \case
 data Unmatched
     = -- | 有効な登録がない
       NotStanding Name
+    | -- | 引き継ぐ登録の、公開鍵が分からない
+      KeyUnknown Name
     deriving stock (Eq, Show)
 
 
-requiredBy :: Ord p => Standing p -> DomainEvent -> Either Unmatched [Change p]
-requiredBy now = \case
-    MembershipEvent event -> byMembership now event
-    ActorEvent event -> byRegistry now event
+-- | 鍵の受け渡しのほかの、一つのイベントに要る操作。
+requiredBy :: Ord p => Basis p -> DomainEvent -> Either Unmatched [Demand p]
+requiredBy basis = \case
+    MembershipEvent event -> byMembership basis event
+    ActorEvent event -> byRegistry basis event
     _ -> Right []
 
 
--- | 一つの記録に要る操作のすべて。復旧の鍵を使う記録は、イベントの種類によらず、次の復旧の鍵を一つだけ登録する。
-requiredOf :: Ord p => Standing p -> Uses p -> [DomainEvent] -> Either Unmatched [Change p]
-requiredOf now uses events = (renewal <>) . concat <$> traverse (requiredBy now) events
+{- | 一つの記録に要る操作のすべて。復旧の鍵を使う記録は、イベントの種類によらず、次の復旧の鍵を一つだけ登録する。
+
+鍵の受け渡しは最後に置く。端末か復旧の鍵を登録したら、書いた者が持つ鍵のすべてを渡し直す。渡さないと、足した端末と、次に
+復旧した端末が、過去の記録を読めない。渡す相手は、どの鍵でも同じである（'audience'）。
+-}
+requiredOf :: Ord p => Basis p -> [DomainEvent] -> Either Unmatched [Demand p]
+requiredOf basis events = do
+    changes <- (renewal <>) . concat <$> traverse (requiredBy basis) events
+    let
+        everyone = audience basis (map changeIn changes)
+        arrives = or [True | EnrolledAlong _ <- Set.toList everyone]
+        held = [name | (name, among) <- Map.toAscList (holders basis), any (`Set.member` among) (writer basis)]
+    pure
+        ( changes
+            <> [Exactly (Carried (HandingKey name everyone) Nothing) | arrives, name <- held]
+            <> [NewKeyTo everyone | event <- events, startsKey event]
+        )
     where
-        renewal = [successor | any (Set.member Recovery) uses]
+        renewal = [NewSuccessor | any (Set.member Recovery) (used basis)]
+        startsKey = \case
+            MembershipEvent (DataKeyRotated _) -> True
+            MembershipEvent (OrganizationCreated {}) -> True
+            _ -> False
+        -- どの鍵を渡すかは、相手を決めるのに要らない
+        changeIn = \case
+            Exactly carried -> change carried
+            NewSuccessor -> successor
+            NewKeyTo _ -> successor
 
 
 -- | 記録に付いている操作が、イベントに要るものと、過不足なく同じ順で並んでいるか。
 carriesExactly
-    :: Ord p => Standing p -> Uses p -> [DomainEvent] -> [Change p] -> Either Unmatched Bool
-carriesExactly now uses events carried = (== carried) <$> requiredOf now uses events
+    :: Ord p => Basis p -> [DomainEvent] -> [Carried p] -> Either Unmatched Bool
+carriesExactly basis events carried = matches carried <$> requiredOf basis events
+    where
+        matches (c : cs) (d : ds) = satisfies basis c d && matches cs ds
+        matches cs ds = null cs && null ds
 
 
 successor :: Change p
 successor = EnrollingSuccessor (permissionsOf RecoveryKey)
 
 
-byMembership :: Ord p => Standing p -> MembershipEvent -> Either Unmatched [Change p]
-byMembership now = \case
-    OrganizationCreated _ _ d _ _ ->
+byMembership :: Ord p => Basis p -> MembershipEvent -> Either Unmatched [Demand p]
+byMembership basis = \case
+    OrganizationCreated _ root d signing _ ->
         Right
-            [ enrolling Nothing (Device d Device.Owner)
-            , successor
-            , enrolling Nothing Waiver
+            [ again d Device.Owner signing
+            , Exactly (Carried successor (Just (RecoveryVerifier root)))
+            , enrolling Nothing Waiver Nothing
             ]
     PeerInvited {} -> Right []
     PeerInvitationFailed _ -> Right []
-    PeerAdded _ d _ _ role -> Right [again d role]
-    PeerRoleChanged d role -> changing now (DeviceName d) (Device d role)
+    PeerAdded _ d signing _ role -> Right [again d role signing]
+    PeerRoleChanged d role -> changing basis (DeviceName d) (Device d role)
     PeerRevoked d _ -> stopping now (DeviceName d)
-    DataKeyRotated _ -> Right [HandingKey]
-    OwnerRecovered d _ _ _ ->
+    DataKeyRotated _ -> Right []
+    OwnerRecovered d signing _ _ ->
         Right $
-            [ Revoking p
+            [ plainly (Revoking p)
             | (p, permissions) <- Map.toList (active now)
             , Just (Device other _) <- [subjectOf permissions]
             , other /= d
             ]
-                <> [again d Device.Owner]
+                <> [again d Device.Owner signing]
     where
-        again d role = enrolling (listToMaybe (foremost now (DeviceName d))) (Device d role)
+        now = standing basis
+        again d role signing =
+            enrolling
+                (listToMaybe (foremost now (DeviceName d)))
+                (Device d role)
+                (Just (DeviceVerifier signing))
 
 
-byRegistry :: Ord p => Standing p -> Person.ActorEvent -> Either Unmatched [Change p]
-byRegistry now = \case
-    Person.ActorRegistered a _ role -> Right [enrolling Nothing (Person a role)]
-    Person.ActorRoleChanged a role -> changing now (PersonName a) (Person a role)
+byRegistry :: Ord p => Basis p -> Person.ActorEvent -> Either Unmatched [Demand p]
+byRegistry basis = \case
+    Person.ActorRegistered a _ role -> Right [enrolling Nothing (Person a role) Nothing]
+    Person.ActorRoleChanged a role -> changing basis (PersonName a) (Person a role)
     Person.ActorRetired a _ -> stopping now (PersonName a)
-    Person.CredentialAdded a new -> Right [enrolling Nothing (Passkey a (Person.newCredentialId new))]
+    Person.CredentialAdded a new ->
+        Right
+            [ enrolling
+                Nothing
+                (Passkey a (Person.newCredentialId new))
+                (Just (PasskeyVerifier (Person.newCredentialKey new)))
+            ]
     Person.CredentialRevoked _ c _ -> stopping now (PasskeyName c)
     Person.ActorCredentialsReset _ cs -> concat <$> traverse (stopping now . PasskeyName) cs
     Person.ApprovalPolicyChanged Person.ApprovalRequired -> stopping now WaiverName
     Person.ApprovalPolicyChanged Person.ApprovalOptional
-        | null (standingAs now WaiverName) -> Right [enrolling Nothing Waiver]
+        | null (standingAs now WaiverName) -> Right [enrolling Nothing Waiver Nothing]
         | otherwise -> Right []
-    Person.ActorInvited i a _ _ -> Right [enrolling Nothing (Invitation a i)]
+    Person.ActorInvited i a key _ -> Right [enrolling Nothing (Invitation a i) (Just (InvitationVerifier key))]
     Person.ActorInvitationWithdrawn i _ -> stopping now (InvitationName i)
     -- 使った招待は、使った記録が終わらせる
     Person.ActorJoined i _ -> stopping now (InvitationName i)
@@ -131,36 +173,49 @@ byRegistry now = \case
                 [ enrolling
                     Nothing
                     (Session (Person.termsActor terms) (Person.termsPeer terms) (Person.termsSession terms))
+                    Nothing
                 ]
     Person.ActorSignedOut s -> stopping now (SessionName s)
+    where
+        now = standing basis
 
 
-enrolling :: Maybe p -> Subject -> Change p
-enrolling before subject = Enrolling (permissionsOf subject) before (proofOf subject)
+enrolling :: Maybe p -> Subject -> Maybe VerifyingKey -> Demand p
+enrolling before subject = Exactly . Carried (Enrolling (permissionsOf subject) before (proofOf subject))
+
+
+plainly :: Change p -> Demand p
+plainly one = Exactly (Carried one Nothing)
 
 
 -- | 有効な登録をすべて止める。一つでも残すと、止めたはずの主体が書き続ける。
-stopping :: Ord p => Standing p -> Name -> Either Unmatched [Change p]
+stopping :: Ord p => Standing p -> Name -> Either Unmatched [Demand p]
 stopping now name = case standingAs now name of
     [] -> Left (NotStanding name)
-    valid -> Right [Revoking p | p <- valid]
+    valid -> Right [plainly (Revoking p) | p <- valid]
 
 
--- | 権限が増えるなら引き継ぐ登録、増えないなら、有効な登録のすべてから余りを取り上げる。
-changing :: Ord p => Standing p -> Name -> Subject -> Either Unmatched [Change p]
-changing now name subject = case standingAs now name of
+{- | 権限が増えるなら引き継ぐ登録、増えないなら、有効な登録のすべてから余りを取り上げる。引き継ぐ登録の公開鍵は、元と同じで
+なければならない。違えてよいと、役割を変えたと書いて、別の者の端末にすり替えられる。
+-}
+changing :: Ord p => Basis p -> Name -> Subject -> Either Unmatched [Demand p]
+changing basis name subject = case standingAs now name of
     [] -> Left (NotStanding name)
     valid@(best : _)
         | wanted `Set.isSubsetOf` held best ->
             Right
-                [ Withdrawing p surplus
+                [ plainly (Withdrawing p surplus)
                 | p <- valid
                 , let
                     surplus = Set.difference (held p) wanted
                 , not (Set.null surplus)
                 ]
-        | otherwise -> Right [enrolling (Just best) subject]
+        | proofOf subject == Keyless -> Right [enrolling (Just best) subject Nothing]
+        | otherwise -> case Map.lookup best (verifiers basis) of
+            Nothing -> Left (KeyUnknown name)
+            key -> Right [enrolling (Just best) subject key]
     where
+        now = standing basis
         wanted = permissionsOf subject
         held p = Map.findWithDefault Set.empty p (active now)
 

@@ -5,6 +5,8 @@ import Data.Foldable (for_)
 import Data.Time.Clock (addUTCTime)
 import Test.Hspec
 
+import Data.Set qualified as Set
+
 import Domain.Actor.Approval (Operation (..))
 import Domain.Actor.Registry
     ( ActorError (..)
@@ -17,6 +19,8 @@ import Domain.Actor.Registry
     , SessionTerms (..)
     )
 import Domain.Authority
+import Domain.Authority.Carried
+import Domain.Authority.Key
 import Domain.Book
 import Domain.Book.Step
 import Domain.Event
@@ -24,6 +28,7 @@ import Domain.Membership (MemberRole (..), MembershipError (..), MembershipEvent
 import Domain.Shared.Epoch (genesisEpoch)
 import Support.AppFixtures (bookCreated)
 import Support.Fixtures
+import Support.PasskeyFixture (testPublicKey)
 import Support.Personnel
 import Support.Stepping hiding (Record, put)
 
@@ -35,34 +40,8 @@ spec :: Spec
 spec = describe "step for devices and people" do
     created <- runIO bookCreated
     let
-        genesis = maybe [] (pure . BookEvent . BookCreated) (bookIdentity created)
-        first' =
-            written
-                []
-                0
-                []
-                []
-                (genesis <> [MembershipEvent (OrganizationCreated (mkId 90) rootKey phone (signing 1) (exchange 1))])
         rootKey = assured (Membership.mkOrganizationRootKey (bytes 9))
-        next above n = written above n [0 .. n - 1]
-        -- 0 根、1 端末の招待、2 復旧コードで alice と bob、3 端末の追加
-        history =
-            foldl'
-                (\above (n, who, events) -> above <> [next above n who events])
-                [first']
-                [ (device, [thePhone], [invite 50, invite 51])
-                ,
-                    ( person
-                    , [code]
-                    ,
-                        [ ActorEvent (ActorRegistered alice "alice" Person.Owner)
-                        , addKey alice "alice"
-                        , ActorEvent (ActorRegistered bob "bob" Person.Member)
-                        , addKey bob "bob"
-                        ]
-                    )
-                , (3, approved, [adding 50 laptop 2 Bookkeeper])
-                ]
+        history = settledBook created
         begun = putAll history nothingJudged history
         known = [0 .. 3]
         after' = written history
@@ -98,23 +77,6 @@ spec = describe "step for devices and people" do
             try (onward [theLaptop] renaming) `shouldReturn` Right ()
             try (onward viewing renaming) `shouldReturn` Left (LacksPermission Write)
             try (onward [] renaming) `shouldReturn` Left (LacksPermission Write)
-
-        it "付いている操作が、イベントに要るものと違えば断る" do
-            let
-                smuggled = Enrolling (permissionsOf (Device (mkId 9) Owner)) Nothing SignsWhenUsed
-                r = onward approved renaming
-                revoking = onward approved [MembershipEvent (PeerRevoked laptop why), rotated]
-            try r {carries = [smuggled]} `shouldReturn` Left CarriesOtherChanges
-            -- AU12 登録されるパスキーの署名を求めない形に、付け替えられない
-            let
-                adding' = onward approved [addKey bob "二つ目"]
-                unproven = \case
-                    Enrolling permissions old SignsFromEnrolment -> Enrolling permissions old SignsWhenUsed
-                    change -> change
-            try adding' `shouldReturn` Right ()
-            try adding' {carries = map unproven (carries adding')} `shouldReturn` Left CarriesOtherChanges
-            try revoking `shouldReturn` Right ()
-            try revoking {carries = []} `shouldReturn` Left CarriesOtherChanges
 
         it "本人だと確かめられない利用者の権限を使えば断る" $
             try (onward [thePhone, asAlice] renaming) `shouldReturn` Left Impersonates
@@ -234,9 +196,13 @@ spec = describe "step for devices and people" do
             let
                 dropped = after' 9 known approved [adding 51 (mkId 3) 3 Owner]
                 both = history <> [dropped]
+                next' = (Enrolled person 0, RecoveryKey)
                 revoking = written both 10 (9 : known) approved [MembershipEvent (PeerRevoked (mkId 3) why), rotated]
             judged <- either (fail . show) pure begun
-            carries revoking `shouldBe` [Revoking (Enrolled 9 0), HandingKey]
+            map change (carries revoking)
+                `shouldBe` [ Revoking (Enrolled 9 0)
+                           , HandingKey (recordKey 10) (Set.map Already (Set.fromList (map fst [thePhone, theLaptop, next'])))
+                           ]
             fmap (const ()) (put both judged revoking) `shouldBe` Right ()
 
     describe "利用者" do
@@ -326,8 +292,10 @@ spec = describe "step for devices and people" do
                         , saidBy = saidBy withdrawn
                         , said = joining 70 bob "a"
                         , carries =
-                            [ Revoking (Enrolled 10 0)
-                            , Enrolling (permissionsOf (Passkey bob (keyNamed "a"))) Nothing SignsFromEnrolment
+                            [ Carried (Revoking (Enrolled 10 0)) Nothing
+                            , Carried
+                                (Enrolling (permissionsOf (Passkey bob (keyNamed "a"))) Nothing SignsFromEnrolment)
+                                (Just (PasskeyVerifier testPublicKey))
                             ]
                         }
                 settled who = either (Left . show) Right (begun >>= \j -> putAll (open <> who) j (inviting : who))

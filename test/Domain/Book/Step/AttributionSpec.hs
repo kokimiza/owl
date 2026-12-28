@@ -11,6 +11,7 @@ import Data.Map.Strict qualified as Map
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Actor.Registry (ActorError (..), PasskeyEvidence (..))
 import Domain.Authority
+import Domain.Authority.Carried
 import Domain.Authority.Speaker
 import Domain.Book
 import Domain.Book.Step
@@ -52,7 +53,10 @@ spec = describe "step for who wrote a record" do
                         (const True)
                         who
                         checkedNow
-                        (Backing (Standing people everyone) (using (laptopToo : subjects)) [])
+                        ( Backing
+                            (Basis (Standing people everyone) (using (laptopToo : subjects)) Nothing Map.empty Map.empty)
+                            []
+                        )
                     )
                     events
                     nothingJudged

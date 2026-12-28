@@ -63,6 +63,7 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.UUID.Types qualified as UUID
 import Domain.Authority qualified as Owl
+import Domain.Authority.Carried qualified as Owl
 import Domain.Book.Step qualified as Owl
 
 
@@ -113,7 +114,15 @@ bookkeeping name known =
         , Owl.speaker = SaidToBe "試験"
         , Owl.writtenAt = UTCTime (fromGregorian 2027 3 1) 0
         , Owl.backing =
-            Owl.Backing (Owl.Standing everyone everyone) (Map.singleton (Owl.Enrolled name 0) writer) []
+            Owl.Backing
+                ( Owl.Basis
+                    (Owl.Standing everyone everyone)
+                    (Map.singleton (Owl.Enrolled name 0) writer)
+                    Nothing
+                    Map.empty
+                    Map.empty
+                )
+                []
         }
     where
         writer = Owl.permissionsOf (Owl.Device (i' 900) Bookkeeper)

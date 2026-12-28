@@ -27,7 +27,7 @@ checkAttribution at events = do
         SaidToBe name -> when (isBlank name) (refuse EmptyActorName)
         RegisteredAs p
             | isRegistered at p -> Right ()
-            | any (Set.member (PersonOf p)) (Map.elems (enrolled (standing (backing at)))) ->
+            | any (Set.member (PersonOf p)) (Map.elems (enrolled (standingOf at))) ->
                 refuse (RetiredActor p)
             | otherwise -> refuse (UnknownActor p)
     -- 二人の権限を使った記録は、一人の名前しか出せない。もう一人が隠れるので、断る
@@ -39,7 +39,7 @@ checkAttribution at events = do
         for_ (decidingHuman event) \human ->
             unless (speaker at == RegisteredAs human) (Left (DecidedByAnother human))
     where
-        uses' = used (backing at)
+        uses' = usedBy at
         refuse problem = Left (NotAllowed [BookActorError problem])
         decidingHuman = \case
             AgentEvent (AgentDraftApproved _ human _) -> Just human

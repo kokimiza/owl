@@ -5,11 +5,13 @@ import Data.ByteString (ByteString)
 import Data.Foldable (for_)
 import Test.Hspec
 
+import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Domain.Actor.Registry (ActorId, CredentialId)
 import Domain.Authority
+import Domain.Authority.Key (mkRecordKeyName)
 import Domain.Membership (MemberRole (..), PeerId)
 import Support.Fixtures (assured, mkId)
 
@@ -81,6 +83,10 @@ enrolling :: Subject -> Change Int
 enrolling s = Enrolling (permissionsOf s) Nothing (proofOf s)
 
 
+handing :: [Int] -> Change Int
+handing = HandingKey (assured (mkRecordKeyName (BS.replicate 16 1))) . Set.fromList . map Already
+
+
 spec :: Spec
 spec = describe "Domain.Authority" do
     describe "主体と権限" do
@@ -136,9 +142,17 @@ spec = describe "Domain.Authority" do
     describe "MB2 AU5 登録" do
         it "FR-MEM-004 鍵は、端末を管理できる者だけが渡せる" do
             for_ [owner <> waived, owner <> aliceApproves, recovering] \with ->
-                (with, allows withWaiver with HandingKey) `shouldBe` (with, True)
+                (with, allows withWaiver with (handing [1, 2, 7])) `shouldBe` (with, True)
             for_ [owner, bookkeeper <> waived, bookkeeper <> aliceApproves, waived, aliceApproves] \with ->
-                (with, allows withWaiver with HandingKey) `shouldBe` (with, False)
+                (with, allows withWaiver with (handing [1, 2, 7])) `shouldBe` (with, False)
+
+        it "FR-MEM-004 鍵は、有効な端末と復旧の鍵にだけ渡せる" do
+            let
+                gone = withWaiver {active = Map.delete 2 (active withWaiver)}
+            for_ [[2], [1, 2, 7], [99]] \to ->
+                (to, allows gone (owner <> aliceApproves) (handing to)) `shouldBe` (to, False)
+            for_ [3, 5, 8] \p ->
+                (p, allows withWaiver (owner <> aliceApproves) (handing [1, 7, p])) `shouldBe` (p, False)
 
         it "端末は、Owner の端末が、承認を添えて登録する。許しでは代えられない" do
             allows approving (owner <> aliceApproves) (enrolling (Device thief Viewer)) `shouldBe` True
@@ -259,7 +273,7 @@ spec = describe "Domain.Authority" do
                 , enrolling (Device thief Viewer)
                 , enrolling (Invitation bob (mkId 60))
                 , Revoking 4
-                , HandingKey
+                , handing [1, 7]
                 ]
                 \change ->
                     (change, allows invited (bookkeeper <> joining) change) `shouldBe` (change, False)
@@ -293,7 +307,7 @@ spec = describe "Domain.Authority" do
                 , Revoking 1
                 , Revoking 5
                 , enrolling (Passkey alice newKey)
-                , HandingKey
+                , handing [1, 7]
                 ]
                 \change ->
                     (change, allows approving recovering change) `shouldBe` (change, True)

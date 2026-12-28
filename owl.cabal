@@ -328,6 +328,8 @@ library
         Domain.Assessment.Error
         Domain.Assessment.AssessmentService
         Domain.Authority
+        Domain.Authority.Carried
+        Domain.Authority.Key
         Domain.Authority.Recorded
         Domain.Authority.Speaker
         Domain.Asset
@@ -1892,6 +1894,7 @@ test-suite owl-test
         Domain.ReconciliationSpec
         Domain.AssessmentSpec
         Domain.Asset.DepreciationPolicySpec
+        Domain.Authority.CarriedSpec
         Domain.Authority.RecordedSpec
         Domain.Authority.SpeakerSpec
         Domain.AuthoritySpec

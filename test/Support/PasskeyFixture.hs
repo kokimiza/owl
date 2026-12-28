@@ -8,6 +8,7 @@ module Support.PasskeyFixture
     , otherScalar
     , publicKeyFor
     , testPublicKey
+    , otherPublicKey
     , testCredentialId
     , makeEvidence
     , makeEvidenceFor
@@ -75,6 +76,11 @@ publicKeyFor scalar =
 
 testPublicKey :: PasskeyPublicKey
 testPublicKey = publicKeyFor testScalar
+
+
+-- | 'testPublicKey' と違う、使える公開鍵。
+otherPublicKey :: PasskeyPublicKey
+otherPublicKey = publicKeyFor (testScalar + 1)
 
 
 testCredentialId :: CredentialId

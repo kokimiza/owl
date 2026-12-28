@@ -41,6 +41,7 @@ import Data.Map.Strict qualified as Map
 
 import Domain.Actor.Registry (ActorRole (..), actorId, findAllActors)
 import Domain.Authority (Standing (..), Subject (Device, Person, Waiver), permissionsOf)
+import Domain.Authority.Carried (Basis (..))
 import Domain.Authority.Speaker (Speaker (..), speakerOf)
 import Domain.Book
 import Domain.Book.Account (AccountId, Side (..), accountId, findAccount, findAccountByCode, parent)
@@ -85,10 +86,19 @@ putAs who judged (n, known, events) = step (Standpoint n (`elem` known) who chec
 
 -- | 記帳だけをする端末の権限。承認は任意で、帳簿に登録されている利用者がいる。
 bookkeeping :: Ord c => c -> Judged c -> Backing c
-bookkeeping name judged = Backing (Standing everyone everyone) (Map.singleton (Enrolled name 0) (permissionsOf writer)) []
+bookkeeping name judged =
+    Backing
+        ( Basis
+            (Standing everyone everyone)
+            (Map.singleton (Enrolled name 0) (permissionsOf device))
+            Nothing
+            Map.empty
+            Map.empty
+        )
+        []
     where
-        writer = Device (mkId 900) Bookkeeper
-        everyone = Map.fromList (zip (map (Enrolled name) [0 ..]) (map permissionsOf (writer : Waiver : people)))
+        device = Device (mkId 900) Bookkeeper
+        everyone = Map.fromList (zip (map (Enrolled name) [0 ..]) (map permissionsOf (device : Waiver : people)))
         people =
             [ Person (actorId a) Owner
             | registry <- toList (bookActors (judgedBook judged))

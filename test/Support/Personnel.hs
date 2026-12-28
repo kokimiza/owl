@@ -1,10 +1,14 @@
 -- | 端末と利用者の記録を作って当てる、試験の道具（eyrie の設計書 8.11）。
 module Support.Personnel
     ( Record (..)
-    , standingAfter
+    , basisAfter
+    , fulfilling
+    , recoveryKey
+    , recordKey
     , written
     , writtenAt'
     , using
+    , settledBook
     , put
     , putAll
     , phone
@@ -54,8 +58,11 @@ import Domain.Actor.Registry
     , NewCredential (..)
     )
 import Domain.Authority
+import Domain.Authority.Carried
+import Domain.Authority.Key
 import Domain.Authority.Recorded
 import Domain.Authority.Speaker (Speaker (..))
+import Domain.Book
 import Domain.Book.Step
 import Domain.Event
 import Domain.Membership (MemberRole (..), MembershipEvent (..), PeerId)
@@ -74,22 +81,36 @@ data Record = Record {
     , time :: UTCTime
     , saidBy :: Speaker
     , said :: [DomainEvent]
-    , carries :: [Change (Enrolled Int)]
+    , carries :: [Carried (Enrolled Int)]
     }
 
 
--- | 知っている記録に付いた操作から求めた、主体の様子。並行した記録の操作は入らない。
-standingAfter :: [Record] -> [Int] -> Standing (Enrolled Int)
-standingAfter history known = Standing (foldl' stop every changes) every
-    where
-        changes = [change | r <- history, number r `elem` known, change <- carries r]
-        every =
-            Map.fromList
-                [ (Enrolled (number r) at, permissions)
-                | r <- history
-                , number r `elem` known
-                , (at, Just permissions) <- zip [0 ..] (map granted (carries r))
+-- | 知っている記録に付いた操作から求めた、書く時点の様子。並行した記録の操作は入らない。
+basisAfter :: [Record] -> [Int] -> [(Enrolled Int, Subject)] -> Basis (Enrolled Int)
+basisAfter history known who =
+    Basis {
+        standing =
+            Standing (foldl' stop (Map.withoutKeys every spent) (map change (foldMap carries seen))) every
+        , used = using who
+        , writer = fst <$> listToMaybe who
+        , verifiers = Map.mapMaybe verifiedBy enrolments
+        , holders =
+            Map.fromListWith
+                Set.union
+                [ (name, Set.fromList (map (recipientIn (number r)) (Set.toList to) <> map fst (take 1 (by r))))
+                | r <- seen
+                , HandingKey name to <- map change (carries r)
                 ]
+        }
+    where
+        seen = [r | r <- history, number r `elem` known]
+        -- 復旧の鍵は一度しか使えない。使った記録の後では、有効な主体に入らない
+        spent = Set.fromList [p | r <- seen, (p, RecoveryKey) <- by r]
+        enrolments = Map.fromList [(Enrolled (number r) at, c) | r <- seen, (at, c) <- zip [0 ..] (carries r)]
+        every = Map.mapMaybe (granted . change) enrolments
+        recipientIn n = \case
+            Already p -> p
+            EnrolledAlong at -> Enrolled n at
         granted = \case
             Enrolling permissions _ _ -> Just permissions
             EnrollingSuccessor permissions -> Just permissions
@@ -98,6 +119,22 @@ standingAfter history known = Standing (foldl' stop every changes) every
             Revoking p -> Map.delete p valid
             Withdrawing p surplus -> Map.adjust (`Set.difference` surplus) p valid
             _ -> valid
+
+
+-- | 求められた操作を、正直に満たす。新しい鍵は、記録の番号から作る。
+fulfilling :: Int -> Demand p -> Carried p
+fulfilling n = \case
+    Exactly carried -> carried
+    NewSuccessor -> Carried (EnrollingSuccessor (permissionsOf RecoveryKey)) (Just (recoveryKey (100 + n)))
+    NewKeyTo everyone -> Carried (HandingKey (recordKey n) everyone) Nothing
+
+
+recoveryKey :: Int -> VerifyingKey
+recoveryKey = RecoveryVerifier . assured . Membership.mkOrganizationRootKey . bytes
+
+
+recordKey :: Int -> RecordKeyName
+recordKey = assured . mkRecordKeyName . BS.replicate 16 . fromIntegral
 
 
 written :: [Record] -> Int -> [Int] -> [(Enrolled Int, Subject)] -> [DomainEvent] -> Record
@@ -109,7 +146,7 @@ writtenAt'
     :: UTCTime -> [Record] -> Int -> [Int] -> [(Enrolled Int, Subject)] -> [DomainEvent] -> Record
 writtenAt' now history n known who events =
     Record n known who now (speaking who) events $
-        either (error . show) id (requiredOf (standingAfter history known) (using who) events)
+        either (error . show) (map (fulfilling n)) (requiredOf (basisAfter history known who) events)
 
 
 -- | 使った利用者として書く。利用者の権限を使わなければ、名乗るだけ。
@@ -129,7 +166,7 @@ put history judged r =
             , knows = (`elem` knowing r)
             , speaker = saidBy r
             , writtenAt = time r
-            , backing = Backing (standingAfter history (knowing r)) (using (by r)) (carries r)
+            , backing = Backing (basisAfter history (knowing r) (by r)) (carries r)
             }
         (said r)
         judged
@@ -137,6 +174,35 @@ put history judged r =
 
 putAll :: [Record] -> Judged Int -> [Record] -> Either Refusal (Judged Int)
 putAll history = foldl' (\judged r -> judged >>= \j -> put history j r) . Right
+
+
+-- | 0 根、1 端末の招待、2 復旧コードで alice と bob、3 記帳係の端末の追加。
+settledBook :: BookState -> [Record]
+settledBook created =
+    foldl'
+        (\above (n, who, events) -> above <> [written above n [0 .. n - 1] who events])
+        []
+        [
+            ( 0
+            , []
+            , genesis <> [MembershipEvent (OrganizationCreated (mkId 90) rootKey phone (signing 1) (exchange 1))]
+            )
+        , (device, [thePhone], [invite 50, invite 51])
+        ,
+            ( person
+            , [code]
+            ,
+                [ ActorEvent (ActorRegistered alice "alice" Person.Owner)
+                , addKey alice "alice"
+                , ActorEvent (ActorRegistered bob "bob" Person.Member)
+                , addKey bob "bob"
+                ]
+            )
+        , (3, approved, [adding 50 laptop 2 Bookkeeper])
+        ]
+    where
+        genesis = maybe [] (pure . BookEvent . BookCreated) (bookIdentity created)
+        rootKey = assured (Membership.mkOrganizationRootKey (bytes 9))
 
 
 phone, laptop :: PeerId

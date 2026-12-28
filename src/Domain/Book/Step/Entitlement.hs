@@ -37,11 +37,11 @@ import Domain.Actor.Registry qualified as Person
 
 checkEntitlement :: Ord c => Standpoint c -> [DomainEvent] -> Directory c -> Either Refusal ()
 checkEntitlement at events directory = do
-    unless (isEachAuthenticated (used behind)) (Left Impersonates)
-    exact <- first NotInForce (carriesExactly (standing behind) (used behind) events (carried behind))
+    unless (isEachAuthenticated (usedBy at)) (Left Impersonates)
+    exact <- first NotInForce (carriesExactly (basis (backing at)) events (carried (backing at)))
     unless exact (Left CarriesOtherChanges)
     unless (isFounding || all isPersonnel events || uses at Write) (Left (LacksPermission Write))
-    for_ (Set.toList (usedIn (used behind))) \case
+    for_ (Set.toList (usedIn (usedBy at))) \case
         InvitedAs _ i ->
             unless (or [i == spent | ActorEvent (ActorJoined spent _) <- events]) (Left (InvitationNotSpent i))
         SessionOf p _ s -> checkSession p s
@@ -50,15 +50,14 @@ checkEntitlement at events directory = do
         for_ (foldMap needingApproval events) \operation ->
             unless (isApproved operation) (Left (NeedsApproval operation))
     where
-        behind = backing at
         -- 最初の記録には、まだ誰も登録されていない。登録も、同じ記録で行う
         isFounding =
-            Map.null (enrolled (standing behind))
+            Map.null (enrolled (standingOf at))
                 && or [True | MembershipEvent (OrganizationCreated {}) <- events]
-        holdsAny permission = any (Set.member permission) (active (standing behind))
+        holdsAny permission = any (Set.member permission) (active (standingOf at))
         isApproved operation
-            | Person.Member `elem` requiredRoles operation = not (Set.null (approversIn (used behind)))
-            | otherwise = not (Set.null (ownersApprovingIn (used behind)))
+            | Person.Member `elem` requiredRoles operation = not (Set.null (approversIn (usedBy at)))
+            | otherwise = not (Set.null (ownersApprovingIn (usedBy at)))
         -- サインインの期限と、始めたパスキーの停止は、権限の状態だけからは分からない
         checkSession :: ActorId -> SessionId -> Either Refusal ()
         checkSession p s =

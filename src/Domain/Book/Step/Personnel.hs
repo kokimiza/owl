@@ -170,14 +170,14 @@ checkPerson at book event following directory = case event of
         keysAddedTo a = [new | ActorEvent (CredentialAdded b new) <- following, a == b]
         keysOf a = sort [c | permissions <- validNow at, PasskeyOf b c <- Set.toList permissions, a == b]
         invitedAs :: InvitationId -> [ActorId]
-        invitedAs i = [a | InvitedAs a j <- Set.toList (usedIn (used (backing at))), i == j]
+        invitedAs i = [a | InvitedAs a j <- Set.toList (usedIn (usedBy at)), i == j]
         maximumOf = \case
             [] -> refusePerson (InvitationInvalid InvitationUnknown)
             e : es -> Right (foldl' min e es)
 
 
 validNow :: Standpoint c -> [Set.Set Permission]
-validNow = Map.elems . active . standing . backing
+validNow = Map.elems . active . standingOf
 
 
 -- | 書いた時点で、その権限を持つ有効な主体がいるか。

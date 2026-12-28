@@ -20,6 +20,8 @@ module Domain.Authority
     , isEachAuthenticated
     , Standing (..)
     , Change (..)
+    , Recipient (..)
+    , readsRecords
     , mayChange
     )
 where
@@ -36,6 +38,7 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Domain.Actor.Registry (ActorId, ActorRole, CredentialId, InvitationId, SessionId)
+import Domain.Authority.Key (RecordKeyName)
 import Domain.Membership (MemberRole, PeerId)
 
 import Domain.Actor.Registry qualified as Person
@@ -209,8 +212,23 @@ data Change p
     | Revoking p
     | Withdrawing p (Set Permission)
     | -- | 記録の鍵を渡す
-      HandingKey
+      HandingKey RecordKeyName (Set (Recipient p))
     deriving stock (Eq, Show)
+
+
+-- | 記録の鍵を渡す相手。同じ記録で登録する主体は、まだ名前がないので、付いている操作の何番目かで指す。
+data Recipient p
+    = Already p
+    | EnrolledAlong Int
+    deriving stock (Eq, Ord, Show)
+
+
+-- | 記録の鍵を渡される主体か。利用者やパスキーは、端末を通して読むので、鍵を持たない。
+readsRecords :: Set Permission -> Bool
+readsRecords permissions = case subjectOf permissions of
+    Just (Device _ _) -> True
+    Just RecoveryKey -> True
+    _ -> False
 
 
 mayChange :: Ord p => Standing p -> Uses p -> Change p -> Bool
@@ -220,7 +238,10 @@ mayChange standing uses change =
         EnrollingSuccessor permissions -> uses' Recovery && permissions == permissionsOf RecoveryKey
         Revoking p -> any (mayStop p) (Map.lookup p (enrolled standing) >>= subjectOf)
         Withdrawing p taken -> any (mayStop p) (lowered p taken)
-        HandingKey -> managesDevices
+        -- 同じ記録のほかの変更は、ここからは見えない。過不足がないことは、"Domain.Authority.Carried" で確かめる
+        HandingKey _ recipients ->
+            managesDevices
+                && and [any readsRecords (Map.lookup p (active standing)) | Already p <- Set.toList recipients]
     where
         uses' = (`Set.member` usedIn uses)
         approvedBy p = p `Set.member` approversIn uses

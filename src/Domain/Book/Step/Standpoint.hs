@@ -4,6 +4,8 @@ module Domain.Book.Step.Standpoint
     , isKnown
     , Enrolled (..)
     , Backing (..)
+    , standingOf
+    , usedBy
     , uses
     , usesDevice
     , isRegistered
@@ -16,6 +18,7 @@ import Data.Set qualified as Set
 
 import Domain.Actor.Registry (ActorId)
 import Domain.Authority
+import Domain.Authority.Carried
 import Domain.Authority.Speaker (Speaker)
 import Domain.Membership (PeerId)
 
@@ -45,12 +48,12 @@ data Enrolled c = Enrolled {
 
 使った権限は、eyrie が、書いた時点で有効で、本人がその権限を持ち、鍵を持つ主体なら署名もあることを確かめてから渡す。
 
-@standing@ は書いた時点の主体の様子で、解決で外した分岐の登録と失効も効いている。@carried@ は、記録に付いている操作。
+@basis@ は書いた時点の様子で、解決で外した分岐の登録と失効も効いている。@carried@ は、記録に付いている操作。使った主体を
+登録した記録が、採用されていることも、eyrie が確かめてある（FR-EYR-144）。
 -}
 data Backing c = Backing {
-    standing :: Standing (Enrolled c)
-    , used :: Uses (Enrolled c)
-    , carried :: [Change (Enrolled c)]
+    basis :: Basis (Enrolled c)
+    , carried :: [Carried (Enrolled c)]
     }
 
 
@@ -59,8 +62,16 @@ isKnown :: Eq c => Standpoint c -> c -> Bool
 isKnown at c = c == self at || knows at c
 
 
+standingOf :: Standpoint c -> Standing (Enrolled c)
+standingOf = standing . basis . backing
+
+
+usedBy :: Standpoint c -> Uses (Enrolled c)
+usedBy = used . basis . backing
+
+
 uses :: Standpoint c -> Permission -> Bool
-uses at permission = permission `Set.member` usedIn (used (backing at))
+uses at permission = permission `Set.member` usedIn (usedBy at)
 
 
 usesDevice :: Standpoint c -> PeerId -> Bool
@@ -69,4 +80,4 @@ usesDevice at = uses at . DeviceOf
 
 -- | 書いた時点で、その利用者が登録されていて、外されていないか。
 isRegistered :: Standpoint c -> ActorId -> Bool
-isRegistered at p = any (Set.member (PersonOf p)) (active (standing (backing at)))
+isRegistered at p = any (Set.member (PersonOf p)) (active (standingOf at))
