@@ -50,9 +50,9 @@ data Control permission
     | EnrolForOneUse (Set permission)         -- 一度だけ使える主体を加える
     | Revoke Principal                        -- 主体を失効させる
     | Withdraw Principal (Set permission)     -- 主体から権限を取り上げる
-    | Entrust KeyName (Set Recipient)         -- 記録の鍵を、主体に渡した
+    | Entrust KeyName (Set Enrollee)         -- 記録の鍵を、主体に渡した
 
-data Recipient = Enrolled Principal | EnrolledHere Int
+data Enrollee = Enrolled Principal | EnrolledHere Int
 ```
 
 コミットは、自分のダイジェストを本文に書けない。同じコミットで登録した主体に鍵を渡すときは、イベントの番号で指す（`EnrolledHere`）。
@@ -74,6 +74,10 @@ data Recipient = Enrolled Principal | EnrolledHere Int
 
 - 連名は本文に書いてあるので、断るかどうかは、どの端末でも同じになる。署名そのものが正しいかは、履歴に入れる前に確かめ終えている。二つを分けないと、同じコミットの、署名の欠けた写しを受け取った端末だけ、答えが変わる。
 - 求める権限が空なら、連名は要らない。サインインを始めたパスキーがまだ有効か、のような条件を足すのに使う。`mayControl`は、頼る主体があるかではなく、使った権限で判断すること。
+- **登録するときにも署名の要る主体**（`ItsSignatureThroughout`）を登録するコミットは、その主体が連名していなければ`Unshown`として断る（FR-EYR-143）。鍵を持つ本人が、登録に同意したことを示す。
+  - この署名は、権限には数えない。権限は祖先の時点で求めるので、このコミットで登録した主体は、まだ何も持っていない。自分の権限を使ったと書けば、`NotActive`になる。
+  - 根に署名できるのは著者だけである。根が、著者のほかにこの主体を登録していたら、構造の誤りとして、記録を始めない。
+  - 引き継ぎで弱くできない順は、`NoProof`、`ItsSignature`、`ItsSignatureThroughout`である。
 - 確かめるものがない主体（`NoProof`）に頼ったことは、何の証明にもならない。ほかに何を求めるかは、`mayControl`と`step`が決める。
 
 ```
