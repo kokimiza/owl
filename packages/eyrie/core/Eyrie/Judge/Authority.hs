@@ -10,6 +10,9 @@ module Eyrie.Judge.Authority
     , enrolmentOf
     , everyEnrolment
     , activePrincipals
+    , lingeringPrincipals
+    , isFounded
+    , foundedOn
     , recipientIn
     , MayControl
     , Refusal (..)
@@ -50,6 +53,8 @@ data Authority permission = Authority {
     , spent :: !(Set Principal)
     , holders :: !(Map KeyName (Set Principal))
     -- ^ 鍵を渡した者と、渡された者
+    , baseless :: !(Set Principal)
+    -- ^ 登録したコミットが採用されていない主体。第 1 層では、まだ分からないので空である
     }
     deriving stock (Eq, Show)
 
@@ -63,22 +68,24 @@ instance Ord permission => Semigroup (Authority permission) where
             (Set.union (forOneUse a) (forOneUse b))
             (Set.union (spent a) (spent b))
             (Map.unionWith Set.union (holders a) (holders b))
+            (Set.union (baseless a) (baseless b))
 
 
 instance Ord permission => Monoid (Authority permission) where
-    mempty = Authority Map.empty Set.empty Map.empty Set.empty Set.empty Map.empty
+    mempty = Authority Map.empty Set.empty Map.empty Set.empty Set.empty Map.empty Set.empty
 
 
 enrolmentOf :: Principal -> Authority permission -> Maybe (Enrolment permission)
 enrolmentOf p = Map.lookup p . enrolled
 
 
--- | 登録があり、失効も、使い切りもしていない。
+-- | 登録があり、失効も、使い切りもしていない。採否の後に渡すものでは、登録したコミットが採用されてもいる（FR-EYR-144）。
 isActive :: Principal -> Authority permission -> Bool
 isActive p authority =
     Map.member p (enrolled authority)
         && Set.notMember p (revoked authority)
         && Set.notMember p (spent authority)
+        && isFounded p authority
 
 
 -- | 一度だけ使える主体か。使い切ったものも含む。
@@ -102,11 +109,34 @@ everyEnrolment = enrolled
 -- | 有効な主体と、いま持っている権限。取り上げられたものは除く。
 activePrincipals :: Ord permission => Authority permission -> Map Principal (Set permission)
 activePrincipals authority =
+    Map.withoutKeys (standingPrincipals authority) (baseless authority)
+
+
+{- | 登録したコミットが採用されていないのに、止められていない主体と、その権限。書くことも鍵を受け取ることもできないが、
+その失効だけは効くので、見つけて止められるように分けて返す。
+-}
+lingeringPrincipals :: Ord permission => Authority permission -> Map Principal (Set permission)
+lingeringPrincipals authority = Map.restrictKeys (standingPrincipals authority) (baseless authority)
+
+
+standingPrincipals :: Ord permission => Authority permission -> Map Principal (Set permission)
+standingPrincipals authority =
     Map.mapWithKey
         remaining
         (Map.withoutKeys (enrolled authority) (Set.union (revoked authority) (spent authority)))
     where
         remaining p e = Set.difference (grants e) (Map.findWithDefault Set.empty p (withdrawn authority))
+
+
+-- | 登録したコミットが採用されていないと分かっている主体では、ない。
+isFounded :: Principal -> Authority permission -> Bool
+isFounded p = Set.notMember p . baseless
+
+
+-- | 採否が決まった後の権限の状態にする。採用されたコミットを見分ける関数を渡す。
+foundedOn :: (CommitId -> Bool) -> Authority permission -> Authority permission
+foundedOn isAdopted authority =
+    authority {baseless = Set.filter (not . isAdopted . enrolledIn) (Map.keysSet (enrolled authority))}
 
 
 -- | 誰が誰を登録・失効・縮小してよいか。渡すのは、祖先の権限の状態と、コミットの署名の欄だけ。

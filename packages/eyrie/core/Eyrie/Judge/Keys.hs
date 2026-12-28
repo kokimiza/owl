@@ -38,7 +38,7 @@ safeKeysAt
     => History permission
     -> Standing permission
     -> Limits permission
-    -> (Number -> Bool)
+    -> (CommitId -> Bool)
     -> Principal
     -> Number
     -> Set KeyName
@@ -47,7 +47,7 @@ safeKeysAt history standing limits isAdopted writer here = Map.keysSet (Map.filt
         handed =
             Map.fromListWith
                 (<>)
-                [ (key, Holders gave got (if isAdopted n then Set.union gave got else Set.empty))
+                [ (key, Holders gave got (if isAdopted i then Set.union gave got else Set.empty))
                 | (n, controls) <-
                     IntMap.toList (IntMap.withoutKeys (effectiveControls standing) (IntMap.keysSet (boundary limits)))
                 , Just i <- [idOf history n]
@@ -60,6 +60,8 @@ safeKeysAt history standing limits isAdopted writer here = Map.keysSet (Map.filt
         isSafe (Holders gave got soundly) =
             Set.member writer soundly
                 && all (`Map.notMember` distrusted limits) everyone
+                -- 断られた登録に付けて渡された鍵は、その主体が知っている（FR-EYR-144）
+                && all (isAdopted . enrolledIn) everyone
                 -- 使い切った主体の秘密は、だれが持っているか分からない。渡した側として使ったときは、鍵を受け取っていない
                 && all (`Map.notMember` uses standing) got
                 && all (all (\n -> isWithin history n here) . IntSet.toList . disputedOrigins) everyone

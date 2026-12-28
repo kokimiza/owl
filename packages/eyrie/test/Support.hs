@@ -16,6 +16,7 @@ module Support
     , recovery
     , controls
     , refusedByRule
+    , refusedByRule'
     , settled
     , settledChoosing
     , continued
@@ -54,11 +55,15 @@ control i parent who c = controls i parent who [c]
 
 -- | 権限は足りるが、規則が断るコミット。支配イベントを紛れ込ませている。
 refusedByRule :: CommitId -> [(Int, Control Permission)] -> Recorded
-refusedByRule i cs =
+refusedByRule i = refusedByRule' i origin
+
+
+refusedByRule' :: CommitId -> CommitId -> [(Int, Control Permission)] -> Recorded
+refusedByRule' i parent cs =
     Recorded
         ( Footprint
             i
-            (Events origin (signedAs who [(who, [Write, Manage])]) (Map.fromList cs))
+            (Events parent (signedAs who [(who, [Write, Manage])]) (Map.fromList cs))
         )
         [Deposit 1 1 (-1)]
     where

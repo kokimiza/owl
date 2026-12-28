@@ -87,6 +87,38 @@ spec = describe "EI-3 採否と状態" do
         -- 断られた記録の上でも、前からいる者は書ける
         verdictsOf [hidden, entry 2 (sampleId 1) (founder origin) [Deposit 1 1 5]]
             `shouldReturn` [Wrong NotPositive, In]
+    it "FR-EYR-144 shows a principal enrolled by a refused commit as lingering, not as active" do
+        let
+            smuggled = Principal (sampleId 1) 0
+            hidden =
+                refusedByRule
+                    (sampleId 1)
+                    [(0, Enrol (Enrolment (Set.fromList [Write, Manage]) Nothing ItsSignature))]
+            shown i ws = do
+                now <- evaluation <$> receive ws (founding origin)
+                pure
+                    [ ( Map.member smuggled (activePrincipals at)
+                      , Map.member smuggled (lingeringPrincipals at)
+                      , isActive smuggled at
+                      )
+                    | Just at <- [authorityOf now (sampleId i)]
+                    ]
+        shown 1 [hidden] `shouldReturn` [(False, True, False)]
+        -- 失効させれば、どちらからも消える。失効は、採用されていない登録も対象にできる
+        shown 2 [hidden, control 2 (sampleId 1) (founder origin) (Revoke smuggled)]
+            `shouldReturn` [(False, False, False)]
+    it "FR-EYR-144 does not let a refused enrolment be succeeded" do
+        let
+            device = Enrolment (Set.fromList [Write]) Nothing ItsSignature
+            hidden = refusedByRule (sampleId 1) [(0, Enrol device)]
+        e <-
+            evaluation
+                <$> receive
+                    [ hidden
+                    , control 2 (sampleId 1) (founder origin) (Enrol device {succeeds = Just (Principal (sampleId 1) 0)})
+                    ]
+                    (founding origin)
+        (verdictOf <$> judgementOf e (sampleId 2)) `shouldBe` Just Rootless
     it
         "FR-EYR-113 gives the rule the authority at the parents, even of a branch that a resolution dropped"
         $ checkCoverage

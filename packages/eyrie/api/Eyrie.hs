@@ -48,6 +48,8 @@ module Eyrie
     , holds
     , enrolmentOf
     , everyEnrolment
+    , lingeringPrincipals
+    , isFounded
     , activePrincipals
 
       -- * 採否と状態

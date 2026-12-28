@@ -84,6 +84,24 @@ spec = describe "FR-EYR-131 書くのに使う鍵" do
             twice = [only, control 2 (sampleId 1) a (handing 1 [a, c]), control 3 (sampleId 2) a (Revoke b)]
         usable twice [(a, 3), (c, 3)] `shouldReturn` [[1], [1]]
         usable (bad 1 1 [a, b, c] : drop 1 twice) [(a, 3), (c, 3)] `shouldReturn` [[], []]
+    it "FR-EYR-144 is not one that was handed to a principal enrolled only by a refused commit" do
+        let
+            device = Enrol (Enrolment (Set.fromList [Write, Manage]) Nothing ItsSignature)
+            given = control 1 origin a (handing 1 [a, c])
+            -- 断られた登録に、これまでの鍵を渡す操作が付いている
+            leaking =
+                refusedByRule'
+                    (sampleId 2)
+                    (sampleId 1)
+                    [(0, device), (1, Entrust (sampleKey 1) (Set.singleton (EnrolledHere 0)))]
+            smuggled = Principal (sampleId 2) 0
+        judged [given, leaking] [2] `shouldReturn` [Just (Wrong NotPositive)]
+        usable [given, leaking] [(a, 1), (c, 1)] `shouldReturn` [[], []]
+        -- 新しい鍵を渡せば書ける。その渡し先に、断られた登録の主体は入れられない
+        usable [given, leaking, control 3 (sampleId 2) a (handing 2 [a, c])] [(a, 3), (c, 3)]
+            `shouldReturn` [[2], [2]]
+        judged [given, leaking, control 3 (sampleId 2) a (handing 2 [a, c, smuggled])] [3]
+            `shouldReturn` [Just Rootless]
     it "is not spoilt by what a revoked device says of it afterwards" do
         let
             ws = [controls 1 origin a [Revoke b, handing 1 [a, c]], control 2 origin b (handing 1 [b])]

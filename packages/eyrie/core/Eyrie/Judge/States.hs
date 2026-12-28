@@ -5,6 +5,7 @@
 module Eyrie.Judge.States
     ( Verdicts (..)
     , noVerdicts
+    , isAdoptedIn
     , Source (..)
     , Reached
     , stateAt
@@ -42,6 +43,10 @@ data Verdicts permission violation = Verdicts {
 
 noVerdicts :: Verdicts permission violation
 noVerdicts = Verdicts IntMap.empty IntMap.empty
+
+
+isAdoptedIn :: History permission -> Verdicts permission violation -> CommitId -> Bool
+isAdoptedIn h known i = any isAdopted (numberOf h i >>= \n -> IntMap.lookup n (verdicts known))
 
 
 -- | 規則と、イベントの読み方。
@@ -98,7 +103,7 @@ stepOver
 stepOver from known s n = case (IntMap.lookup n (verdicts known), idOf (source from) n) of
     (Just Adopted, Just i) | any hasEvents (lineageAt (source from) n) -> do
         commit <- lift (fetch from i)
-        pure (step (sourceRule from) (standpointOf from n i) commit s)
+        pure (step (sourceRule from) (standpointOf from known n i) commit s)
     _ -> pure (Right s)
     where
         hasEvents = \case
@@ -110,12 +115,17 @@ stepOver from known s n = case (IntMap.lookup n (verdicts known), idOf (source f
 
 standpointOf
     :: Ord permission
-    => Source permission commit state violation m -> Number -> CommitId -> Standpoint permission
-standpointOf from n i =
+    => Source permission commit state violation m
+    -> Verdicts permission violation
+    -> Number
+    -> CommitId
+    -> Standpoint permission
+standpointOf from known n i =
     Standpoint {
         self = i
         , knows = \other -> any (\o -> o /= n && isWithin h o n) (numberOf h other)
-        , authority = foldMap (authorityAt (standings from)) (parentNumbers h n)
+        , authority =
+            foundedOn (isAdoptedIn h known) (foldMap (authorityAt (standings from)) (parentNumbers h n))
         }
     where
         h = source from

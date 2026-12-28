@@ -238,6 +238,7 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
                     or [adopted i && writer `elem` map fst some | (i, some) <- handings k]
                         && and
                             [ not (Map.member p banned)
+                                && adopted (enrolledIn p)
                                 && (isGiver || null (usesIn everything p))
                                 && all (`Set.member` ancestorsOf here) (disputed p)
                             | (p, isGiver) <- people k
@@ -291,7 +292,18 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
                         (\st' -> (In, Just st'))
                         (step bankRule (Standpoint i (`Set.member` before i) mempty) (eventsOf i) st)
         -- 頼る主体のすべてが、採用されたコミットで登録されている
-        founded i = and [adopted (enrolledIn p) | Just signed <- [signedBy (line i)], p <- Map.keys (relied signed)]
+        founded i =
+            and
+                [ adopted (enrolledIn p)
+                | Just signed <- [signedBy (line i)]
+                , p <- Map.keys (relied signed) <> empowered
+                ]
+            where
+                empowered =
+                    Map.elems (controlsOf (line i)) >>= \case
+                        Enrol e -> maybe [] pure (succeeds e)
+                        Entrust _ to -> [p | Enrolled p <- Set.toList to]
+                        _ -> []
         eventsOf i = foldMap events (Map.lookup i commits)
         wellPlaced i drops =
             Set.isSubsetOf drops (before i)

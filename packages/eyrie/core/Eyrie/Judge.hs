@@ -152,9 +152,12 @@ setAside e = idsOf (history e) (snd (droppedBy (history e) IntSet.empty resoluti
             IntSet.unions [r | n <- IntSet.toList (heads e), Just r <- [IntMap.lookup n (resolved (known e))]]
 
 
+-- | そのコミットの後の、権限の状態。採用されていないコミットが登録した主体は、有効とは答えない（FR-EYR-144）。
 authorityOf
     :: Ord permission => Evaluation permission state violation -> CommitId -> Maybe (Authority permission)
-authorityOf e = fmap (authorityAt (standing e)) . numberOf (history e)
+authorityOf e =
+    fmap (foundedOn (isAdoptedIn (history e) (known e)) . authorityAt (standing e))
+        . numberOf (history e)
 
 
 -- | 一度だけ使える主体のうち、並行して二度以上使われたものと、その使用。どれを残すかは人が決め、'chosen' に渡す。
@@ -168,9 +171,9 @@ contested e = idsOf (history e) <$> rivalUses (standing e)
 safeKeys
     :: Ord permission => Principal -> CommitId -> Evaluation permission state violation -> Set KeyName
 safeKeys writer i e =
-    foldMap (safeKeysAt (history e) (standing e) (limits e) isAdoptedAt writer) (numberOf (history e) i)
-    where
-        isAdoptedAt n = any isAdopted (IntMap.lookup n (verdicts (known e)))
+    foldMap
+        (safeKeysAt (history e) (standing e) (limits e) (isAdoptedIn (history e) (known e)) writer)
+        (numberOf (history e) i)
 
 
 -- | 捨てても、残りの答えが変わらないコミット。失効した端末が書き続けたものなど（FR-EYR-123）。
@@ -311,17 +314,23 @@ judgeCommit from standing' boundary' now n = case (,) <$> idOf h n <*> lineageAt
             Unfounded
                 <$> nonEmpty
                     [ p
-                    | signed <- toList (signedBy commit)
-                    , p <- Map.keys (reliance signed)
-                    , not (any isAdopted (numberOf h (enrolledIn p) >>= \q -> IntMap.lookup q (verdicts now)))
+                    | p <- (Map.keys . reliance =<< toList (signedBy commit)) <> empowered
+                    , not (isAdoptedIn h now (enrolledIn p))
                     ]
+            where
+                -- 引き継ぎと、鍵の渡し先。失効と縮小は、採用されていない登録も対象にできる
+                empowered =
+                    Map.elems (controlsOf commit) >>= \case
+                        Enrol enrolment -> toList (succeeds enrolment)
+                        Entrust _ recipients -> [p | Enrolled p <- Set.toList recipients]
+                        _ -> []
         stepped self s = do
             commit <- lift (fetch from self)
             pure
                 ( either
                     (\v -> (Violates v, Just s))
                     (\s' -> (Adopted, Just s'))
-                    (step (sourceRule from) (standpointOf from n self) commit s)
+                    (step (sourceRule from) (standpointOf from now n self) commit s)
                 )
         joined self extra
             | bad : _ <-
