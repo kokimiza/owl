@@ -146,15 +146,15 @@ spec = describe "step for devices and people" do
             tryAll cases = for_ cases \(who, events, expected) -> try (onward who events) `shouldReturn` expected
         it "招待は、管理する端末が、24時間までの期限で出す" $
             tryAll
-                [ ([theLaptop], [invite 60], Left (LacksPermission Manage))
-                , ([thePhone], [invite 50], Left (device' (DuplicateInviteId (mkId 50))))
-                , ([thePhone], [inviteUntil 60 checkedNow], Left (device' (InviteExpiryInvalid (mkId 60))))
+                [ ([theLaptop, theWaiver], [invite 60], Left (LacksPermission Manage))
+                , ([thePhone, theWaiver], [invite 50], Left (device' (DuplicateInviteId (mkId 50))))
+                , ([thePhone, theWaiver], [inviteUntil 60 checkedNow], Left (device' (InviteExpiryInvalid (mkId 60))))
                 ,
-                    ( [thePhone]
+                    ( [thePhone, theWaiver]
                     , [inviteUntil 60 (addUTCTime 86401 checkedNow)]
                     , Left (device' (InviteExpiryInvalid (mkId 60)))
                     )
-                , ([thePhone], [inviteUntil 60 (addUTCTime 86400 checkedNow)], Right ())
+                , ([thePhone, theWaiver], [inviteUntil 60 (addUTCTime 86400 checkedNow)], Right ())
                 ]
         it "MB3 端末の追加には、使える招待と、新しい鍵が要る" $
             tryAll

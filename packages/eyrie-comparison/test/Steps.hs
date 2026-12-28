@@ -118,7 +118,7 @@ bookkeeping name known =
                 ( Owl.Basis
                     (Owl.Standing everyone everyone)
                     Map.empty
-                    (Map.singleton (Owl.Enrolled name 0) writer)
+                    everyone
                     Nothing
                     Map.empty
                     Map.empty

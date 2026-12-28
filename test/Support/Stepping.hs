@@ -84,14 +84,14 @@ putAs :: Speaker -> Judged Int -> Record -> Either Refusal (Judged Int)
 putAs who judged (n, known, events) = step (Standpoint n (`elem` known) who checkedNow (bookkeeping n judged)) events judged
 
 
--- | 記帳だけをする端末の権限。承認は任意で、帳簿に登録されている利用者がいる。
+-- | 記帳だけをする端末の権限。承認は任意で、許しをいつも使う。帳簿に登録されている利用者がいる。
 bookkeeping :: Ord c => c -> Judged c -> Backing c
 bookkeeping name judged =
     Backing
         ( Basis
             (Standing everyone everyone)
             Map.empty
-            (Map.singleton (Enrolled name 0) (permissionsOf device))
+            (Map.fromList [(Enrolled name 0, permissionsOf device), (Enrolled name 1, permissionsOf Waiver)])
             Nothing
             Map.empty
             Map.empty

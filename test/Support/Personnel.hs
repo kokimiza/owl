@@ -25,6 +25,7 @@ module Support.Personnel
     , thePhone
     , code
     , theLaptop
+    , theWaiver
     , asAlice
     , aliceSigns
     , asBob
@@ -200,7 +201,7 @@ settledBook created =
             , []
             , genesis <> [MembershipEvent (OrganizationCreated (mkId 90) rootKey phone (signing 1) (exchange 1))]
             )
-        , (device, [thePhone], [invite 50, invite 51])
+        , (device, [thePhone, theWaiver], [invite 50, invite 51])
         ,
             ( person
             , [code]
@@ -258,9 +259,18 @@ device = 1
 person = 2
 
 
-thePhone, code, theLaptop, asAlice, aliceSigns, asBob, bobSigns :: (Enrolled Int, Subject)
+thePhone
+    , code
+    , theWaiver
+    , theLaptop
+    , asAlice
+    , aliceSigns
+    , asBob
+    , bobSigns
+        :: (Enrolled Int, Subject)
 thePhone = (Enrolled 0 0, Device phone Owner)
 code = (Enrolled 0 1, RecoveryKey)
+theWaiver = (Enrolled 0 2, Waiver)
 theLaptop = (Enrolled 3 0, Device laptop Bookkeeper)
 asAlice = (Enrolled person 1, Person alice Person.Owner)
 aliceSigns = (Enrolled person 2, Passkey alice aliceKey)

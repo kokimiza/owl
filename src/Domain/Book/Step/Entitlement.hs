@@ -51,7 +51,8 @@ checkEntitlement at events directory = do
             unless (or [i == spent | ActorEvent (ActorJoined spent _) <- events]) (Left (InvitationNotSpent i))
         SessionOf p _ s -> checkSession p s
         _ -> pure ()
-    unless (isFounding || holdsAny Unattended) $
+    -- 許しを使ったと記録に残させる。承認を必須にすると許しは失効するので、並行して承認を省いた記録は、権限の層が境界の外に置く
+    unless (isFounding || uses at Unattended) $
         for_ (foldMap needingApproval events) \operation ->
             unless (isApproved operation) (Left (NeedsApproval operation))
     where

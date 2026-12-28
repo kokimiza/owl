@@ -81,6 +81,20 @@ spec = describe "8.11 盗難・漏洩・なりすまし" do
             solved optional [] `shouldReturn` Just Refused
             solved optional [Allowance] `shouldReturn` Just In
 
+        it "FR-ACT-005 承認を必須にする切替と並行して、許しに頼った記録は、裏書きか承認があるまで受け入れない" do
+            let
+                switching = approved 1 0 [Revoke (at Allowance)]
+                relying = from Laptop [Allowance] 2 0 []
+                verdictsOf more = lookup 2 <$> judging Map.empty optional (switching : more)
+            verdictsOf [relying] `shouldReturn` Just Beyond
+            -- 普通の記帳と、承認を付けた記録は、そのまま統合する
+            verdictsOf [entry 2 0 (at Laptop) laptop] `shouldReturn` Just In
+            verdictsOf [from Laptop [Bob, BobKey] 2 0 []] `shouldReturn` Just In
+            verdictsOf [relying, entry 3 2 (at Phone) phone] `shouldReturn` Just In
+            -- 切り替えた者が知っていた記録は残る
+            judging Map.empty optional [relying, approved 1 2 [Revoke (at Allowance)]]
+                `shouldReturn` [(1, In), (2, In)]
+
         it "FR-EYR-131 盗まれた端末が先に配った鍵では、書かない" do
             let
                 handing n = Entrust (sampleKey n) (Set.singleton (Enrolled (at Phone)))
