@@ -39,10 +39,11 @@ safeKeysAt
     -> Standing permission
     -> Limits permission
     -> (CommitId -> Bool)
+    -> (Principal -> Bool)
     -> Principal
     -> Number
     -> Set KeyName
-safeKeysAt history standing limits isAdopted writer here = Map.keysSet (Map.filter isSafe handed)
+safeKeysAt history standing limits isAdopted isSound writer here = Map.keysSet (Map.filter isSafe handed)
     where
         handed =
             Map.fromListWith
@@ -61,7 +62,7 @@ safeKeysAt history standing limits isAdopted writer here = Map.keysSet (Map.filt
             Set.member writer soundly
                 && all (`Map.notMember` distrusted limits) everyone
                 -- 断られた登録に付けて渡された鍵は、その主体が知っている（FR-EYR-144）
-                && all (isAdopted . enrolledIn) everyone
+                && all isSound everyone
                 -- 使い切った主体の秘密は、だれが持っているか分からない。渡した側として使ったときは、鍵を受け取っていない
                 && all (`Map.notMember` uses standing) got
                 && all (all (\n -> isWithin history n here) . IntSet.toList . disputedOrigins) everyone

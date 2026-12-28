@@ -37,7 +37,7 @@ withRecord depth app keys at act = openRecordTo depth app keys at >>= traverse a
 
 -- | 空の場所に記録を作り、続けて使う。著者は、根の中のイベントの番号で指す。
 withNewRecord
-    :: (Eq violation, Ord permission)
+    :: Ord permission
     => Application permission event state violation
     -> Custody
     -> Store

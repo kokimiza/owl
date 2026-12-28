@@ -19,7 +19,11 @@ ruled = ruledBy id
 ruledBy :: Ord permission => (Set permission -> Set Permission) -> MayControl permission
 ruledBy translated authority signed = any allowed . asked
     where
-        allowed = Owl.mayChange standing (translated <$> relies signed)
+        allowed = \case
+            Owl.Revoking p | Map.member p refused -> Owl.mayStopLingering refused standing uses p
+            change -> Owl.mayChange standing uses change
+        uses = translated <$> relies signed
+        refused = translated <$> lingeringPrincipals authority
         standing = standingFrom translated authority
         asked = \case
             Enrol e -> Just (Owl.Enrolling (translated (grants e)) (succeeds e) (proving (proof e)))
@@ -36,8 +40,8 @@ ruledBy translated authority signed = any allowed . asked
             ItsSignatureThroughout -> Owl.SignsFromEnrolment
 
 
-{- | 採用されていない登録の主体は、有効なものにも、これまでの登録にも入れない。'lingeringPrincipals' で別に渡す。採否が
-決まる前に呼ばれる 'mayControl' では、まだ分からないので、すべて入る。
+{- | 採用されていない登録の主体は、有効なものにも、これまでの登録にも入れない。'lingeringPrincipals' で別に渡す。eyrie は
+採否を求めた後にやり直すので、'mayControl' が最後に見る様子でも、同じように除いてある（FR-EYR-146）。
 -}
 standingFrom
     :: Ord permission

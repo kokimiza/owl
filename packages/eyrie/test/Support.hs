@@ -20,9 +20,11 @@ module Support
     , settled
     , settledChoosing
     , continued
+    , oneByOne
     )
 where
 
+import Control.Monad (foldM)
 import Data.Functor.Identity (runIdentity)
 import Data.Map.Strict (Map)
 
@@ -165,3 +167,12 @@ settledChoosing choice s = case runIdentity (evaluate rules fetch (footprint (ro
 -- | 続きを加えた結果。すでにあるコミットの本文も読めるよう、全体を渡す。
 continued :: Scenario -> [Recorded] -> Evaluated -> Progress Permission Balances Problem
 continued s ws = runIdentity . advance bank (reads' (bodiesOf (root s : later s))) (map footprint ws)
+
+
+-- | 一つずつ届いたときの計算。
+oneByOne :: [Recorded] -> Recorded -> IO Evaluated
+oneByOne ws first = do
+    begin' <- either (fail . show) pure =<< evaluate bank fetch (footprint first)
+    foldM (\e w -> evaluation <$> advance bank fetch [footprint w] e) begin' ws
+    where
+        fetch = reads' (bodiesOf (first : ws))

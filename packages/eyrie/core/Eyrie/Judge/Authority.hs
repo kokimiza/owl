@@ -1,6 +1,7 @@
 {- | 第 1 層：権限（設計書 3.4）。
 
-コミットごとに、その祖先だけから権限の状態を作る。祖先は後から増えないので、一度決まった結果は変わらない。
+コミットごとに、その祖先だけから権限の状態を作る。祖先は後から増えないので、一度決まった結果は変わらない。規則が断ったコミットの
+登録は、断ったと分かったところで 'mute' で無いものにする（FR-EYR-146）。
 -}
 module Eyrie.Judge.Authority
     ( Authority
@@ -23,6 +24,8 @@ module Eyrie.Judge.Authority
     , authorityAt
     , effectiveControls
     , uses
+    , muted
+    , mute
     , rivalUses
     )
 where
@@ -133,10 +136,9 @@ isFounded :: Principal -> Authority permission -> Bool
 isFounded p = Set.notMember p . baseless
 
 
--- | 採否が決まった後の権限の状態にする。採用されたコミットを見分ける関数を渡す。
-foundedOn :: (CommitId -> Bool) -> Authority permission -> Authority permission
-foundedOn isAdopted authority =
-    authority {baseless = Set.filter (not . isAdopted . enrolledIn) (Map.keysSet (enrolled authority))}
+-- | 採否が決まった後の権限の状態にする。登録が採用された主体を見分ける関数を渡す。
+foundedOn :: (Principal -> Bool) -> Authority permission -> Authority permission
+foundedOn isSound authority = authority {baseless = Set.filter (not . isSound) (Map.keysSet (enrolled authority))}
 
 
 -- | 誰が誰を登録・失効・縮小してよいか。渡すのは、祖先の権限の状態と、コミットの署名の欄だけ。
@@ -147,6 +149,8 @@ type MayControl permission = Authority permission -> Signed permission -> Contro
 data Refusal permission
     = NotActive Principal
     | Lacks Principal (Set permission)
+    | -- | 規則が断ったコミットが登録した主体に頼っている（FR-EYR-146）
+      EnrolledByRefused Principal
     | -- | 署名の要る主体の権限を、その署名なしに使っている（FR-EYR-142）
       Unproven Principal
     | -- | 登録するコミットにも署名の要る主体が、署名していない（FR-EYR-143）。イベントの番号
@@ -169,11 +173,40 @@ data Standing permission = Standing {
     -- ^ 有効な支配イベント。境界の外になっても効き続ける
     , uses :: !(Map Principal IntSet)
     -- ^ 一度だけ使える主体を、使ったコミット
+    , muted :: !(Set Principal)
+    -- ^ 規則が断ったコミットが登録した主体。何もできない
     }
 
 
 noStanding :: Standing permission
-noStanding = Standing IntMap.empty IntMap.empty IntMap.empty Map.empty
+noStanding = Standing IntMap.empty IntMap.empty IntMap.empty Map.empty Set.empty
+
+
+{- | そのコミットの登録を、無いものにする。子を加える前に呼ぶこと。失効・縮小と、鍵を渡した記録と、使い切りは残す。
+
+登録した主体は、何かに頼られても、失効や裏書きの力を持たない。有無を数える判断にも入らない。
+-}
+mute :: History permission -> Number -> Standing permission -> Standing permission
+mute history n standing
+    | Set.null newcomers = standing
+    | otherwise =
+        standing {
+            authorities =
+                IntMap.adjust (\a -> a {baseless = Set.union newcomers (baseless a)}) n (authorities standing)
+            , muted = Set.union newcomers (muted standing)
+            }
+    where
+        newcomers =
+            Set.fromList
+                [ Principal i at
+                | Just i <- [idOf history n]
+                , (at, control) <- foldMap Map.toList (IntMap.lookup n (effectiveControls standing))
+                , enrols control
+                ]
+        enrols = \case
+            Enrol _ -> True
+            EnrolForOneUse _ -> True
+            _ -> False
 
 
 -- | 二度以上使われた主体と、その使用。使ったことを知る者は使えないので、どの二つも並行している。
@@ -186,16 +219,16 @@ authorityAt :: Ord permission => Standing permission -> Number -> Authority perm
 authorityAt standing n = IntMap.findWithDefault mempty n (authorities standing)
 
 
--- | まだ見ていないコミットの分だけ進める。
+-- | コミットを一つ加える。番号の順に、一つずつ加えること。
 extendStanding
     :: Ord permission
     => MayControl permission
     -> Map Principal CommitId
     -> History permission
     -> Standing permission
+    -> Number
     -> Standing permission
-extendStanding mayControl chosen history standing =
-    foldl' admit standing [nextAfter (authorities standing) .. size history - 1]
+extendStanding mayControl chosen history = admit
     where
         admit s n = case (,) <$> idOf history n <*> lineageAt history n of
             Nothing -> s
@@ -259,6 +292,7 @@ extendStanding mayControl chosen history standing =
                 <> [NeedsSuccessor p | length [() | EnrolForOneUse _ <- Map.elems (controlsOf commit)] /= 1]
                 <> [NotChosen p other | Just other <- [Map.lookup p chosen], other /= i]
         lacking before p needed
+            | not (isFounded p before) = [EnrolledByRefused p]
             | not (isActive p before) = [NotActive p]
             | Set.null missing = []
             | otherwise = [Lacks p missing]

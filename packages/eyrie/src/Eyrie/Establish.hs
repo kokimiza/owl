@@ -42,7 +42,7 @@ import Eyrie.Judge qualified as Judge
 （書くのに使ってよい鍵の決まりは、根にも同じように当てはまる）。
 -}
 createRecord
-    :: (Eq violation, Ord permission)
+    :: Ord permission
     => Application permission event state violation
     -> Custody
     -> Store

@@ -43,9 +43,39 @@ verdictOf = \case
     Unfounded _ -> Rootless
 
 
+{- | 規則が断ったコミットの登録は、無いものとする。断ったかは、失効の境界を見ずに、祖先だけから決める。祖先の登録が決まれば
+子孫も決まるので、変わらなくなるまで求め直せば、一つに決まる。
+-}
 define :: Map Principal CommitId -> Scenario -> Outcome
-define choice s = Outcome judged heads (either (const Nothing) Just (joined heads Set.empty)) fit
+define choice s = fst (defineWithout True (settling Set.empty) choice s)
     where
+        settling muted'
+            | down == muted' = muted'
+            | otherwise = settling down
+            where
+                down = snd (defineWithout False muted' choice s)
+
+
+-- | 初めの引数は、境界を見るか。二つ目の答えは、規則が断ったコミットが登録した主体。
+defineWithout
+    :: Bool -> Set Principal -> Map Principal CommitId -> Scenario -> (Outcome, Set Principal)
+defineWithout bounded muted' choice s =
+    ( Outcome judged heads (either (const Nothing) Just (joined heads Set.empty)) fit
+    , Set.fromList [p | (i, p, _) <- enrolments, isDown (fst (result i))]
+    )
+    where
+        isDown = \case
+            Wrong _ -> True
+            Rootless -> True
+            NoGround -> True
+            _ -> False
+        leansOnNothing i =
+            or
+                [ Set.member p muted' && isJust (enrolment (before i) p)
+                | Just signed <- [signedBy (line i)]
+                , p <- Map.keys (relied signed)
+                ]
+        sound p = adopted (enrolledIn p) && Set.notMember p muted'
         origin' = identity (footprint (root s))
         commits = Map.fromList [(identity (footprint w), w) | w <- root s : later s]
         everything = Map.keysSet commits
@@ -60,6 +90,7 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
         isLawful i = case line i of
             Root _ _ -> True
             Merge _ -> True
+            _ | leansOnNothing i -> False
             commit ->
                 and
                     [ allowed (before i) p x && Map.lookup p choice `elem` [Nothing, Just i]
@@ -217,19 +248,20 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
                 , all (all (Set.null . outside v) . (`Map.lookup` banned)) (Map.keys (relied signed))
                 , all (\p -> all ((/= source p) . source) without) (Map.keys (relied signed))
                 ]
-        within i = case signedBy (line i) of
-            Nothing -> all within (parents i)
-            Just signed ->
-                and
-                    [ all (Set.null . outside i) (Map.lookup p banned) || vouched (author signed) Nothing i
-                    | p <- Map.keys (relied signed)
-                    ]
-                    && and
-                        [ Set.null (outside i cut) || vouched (author signed) (Just p) i
-                        | (p, xs) <- Map.toList (relied signed)
-                        , let
-                            cut = Set.unions [c | x <- Set.toList xs, Just c <- [Map.lookup (p, x) narrowed]]
+        within i =
+            not bounded || case signedBy (line i) of
+                Nothing -> all within (parents i)
+                Just signed ->
+                    and
+                        [ all (Set.null . outside i) (Map.lookup p banned) || vouched (author signed) Nothing i
+                        | p <- Map.keys (relied signed)
                         ]
+                        && and
+                            [ Set.null (outside i cut) || vouched (author signed) (Just p) i
+                            | (p, xs) <- Map.toList (relied signed)
+                            , let
+                                cut = Set.unions [c | x <- Set.toList xs, Just c <- [Map.lookup (p, x) narrowed]]
+                            ]
 
         -- 書くのに使ってよい鍵
         fit writer here = Set.filter isFit (Set.fromList [k | (_, _, Entrust k _) <- effects])
@@ -238,7 +270,7 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
                     or [adopted i && writer `elem` map fst some | (i, some) <- handings k]
                         && and
                             [ not (Map.member p banned)
-                                && adopted (enrolledIn p)
+                                && sound p
                                 && (isGiver || null (usesIn everything p))
                                 && all (`Set.member` ancestorsOf here) (disputed p)
                             | (p, isGiver) <- people k
@@ -269,6 +301,7 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
         judge i = case line i of
             Root _ _ -> apply (start bankRule)
             Events p _ _
+                | leansOnNothing i -> (Rootless, snd (result p))
                 | Map.lookup i lawful /= Just True -> (Refused, snd (result p))
                 | not (within i) -> (Beyond, snd (result p))
                 | null (snd (result p)) -> (NoGround, Nothing)
@@ -279,6 +312,7 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
                 | not (all adopted ps) -> (NoGround, Nothing)
                 | otherwise -> either (const (Unjoined, Nothing)) (\st -> (In, Just st)) (joined ps Set.empty)
             Resolution ps drops _
+                | leansOnNothing i -> (Rootless, Nothing)
                 | Map.lookup i lawful /= Just True -> (Refused, Nothing)
                 | not (within i) -> (Beyond, Nothing)
                 | not (founded i) -> (Rootless, Nothing)
@@ -294,7 +328,7 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
         -- 頼る主体のすべてが、採用されたコミットで登録されている
         founded i =
             and
-                [ adopted (enrolledIn p)
+                [ sound p
                 | Just signed <- [signedBy (line i)]
                 , p <- Map.keys (relied signed) <> empowered
                 ]

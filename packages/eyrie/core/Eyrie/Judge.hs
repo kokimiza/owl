@@ -73,6 +73,9 @@ data Evaluation permission state violation = Evaluation {
     , heads :: !IntSet
     , reading :: !(Reading state violation)
     -- ^ 採用された先端を合わせた結果
+    , apart :: !(Verdicts permission violation)
+    -- ^ 境界を見ずに、祖先だけから決めた採否。一度決まれば変わらない
+    , apartStates :: !(IntMap state)
     }
 
 
@@ -94,16 +97,16 @@ data Progress permission state violation = Progress {
 
 -- | 根だけの記録から始める。イベントは、渡された関数で一つずつ読む。
 evaluate
-    :: (Eq violation, Monad m, Ord permission)
+    :: (Monad m, Ord permission)
     => Rules permission commit state violation
     -> (CommitId -> m commit)
     -> Footprint permission
     -> m (Either Defect (Evaluation permission state violation))
-evaluate rules fetching root = traverse (fmap fst . judgeFrom rules fetching . blank) (begin root)
+evaluate rules fetching root = traverse from (begin root)
     where
+        from h = fst <$> judgeFrom rules fetching (h, blank h)
         blank h =
-            ( h
-            , Evaluation
+            Evaluation
                 h
                 noStanding
                 noLimits
@@ -111,7 +114,8 @@ evaluate rules fetching root = traverse (fmap fst . judgeFrom rules fetching . b
                 IntMap.empty
                 IntSet.empty
                 (Agreed Set.empty (start (rule rules)))
-            )
+                noVerdicts
+                IntMap.empty
 
 
 -- | まとめて加え、採否を一度だけ計算し直す（FR-EYR-113）。親は子より先に並べる。
@@ -123,8 +127,9 @@ advance
     -> Evaluation permission state violation
     -> m (Progress permission state violation)
 advance rules fetching footprints old = do
-    (new, changed) <- judgeFrom rules fetching (larger, old)
-    pure (Progress new refused changed)
+    (new, stale) <- judgeFrom rules fetching (larger, old)
+    pure
+        (Progress new refused (changedBetween larger stale (verdicts (known old)) (verdicts (known new))))
     where
         (larger, refused) = fitting footprints (history old)
 
@@ -156,7 +161,7 @@ setAside e = idsOf (history e) (snd (droppedBy (history e) IntSet.empty resoluti
 authorityOf
     :: Ord permission => Evaluation permission state violation -> CommitId -> Maybe (Authority permission)
 authorityOf e =
-    fmap (foundedOn (isAdoptedIn (history e) (known e)) . authorityAt (standing e))
+    fmap (foundedOn (isSoundIn (history e) (standing e) (known e)) . authorityAt (standing e))
         . numberOf (history e)
 
 
@@ -172,7 +177,14 @@ safeKeys
     :: Ord permission => Principal -> CommitId -> Evaluation permission state violation -> Set KeyName
 safeKeys writer i e =
     foldMap
-        (safeKeysAt (history e) (standing e) (limits e) (isAdoptedIn (history e) (known e)) writer)
+        ( safeKeysAt
+            (history e)
+            (standing e)
+            (limits e)
+            (isAdoptedIn (history e) (known e))
+            (isSoundIn (history e) (standing e) (known e))
+            writer
+        )
         (numberOf (history e) i)
 
 
@@ -209,16 +221,42 @@ idsOf :: History permission -> IntSet -> Set CommitId
 idsOf h = Set.fromList . foldMap (toList . idOf h) . IntSet.toList
 
 
--- | 前の結果から、大きくなった履歴の採否を計算する。
+{- | 前の結果から、大きくなった履歴の採否を計算する。計算し直したコミットも返す。
+
+初めに、境界を見ずに、祖先だけから新しいコミットの採否を決める（@apart@）。ここで断られたコミットの登録は、第 1 層で無いものに
+する。祖先だけで決まるので、後から届いた失効や縮小では変わらない。変わると、失効を受ける者が、失効させた者の登録を断らせて、
+失効を消せる（FR-EYR-146）。
+
+次に、境界の外のコミットを除いて決め直す。計算し直すものが境界の外にも、その先にもなければ、初めの採否がそのまま答えになる。
+-}
 judgeFrom
-    :: (Eq violation, Monad m, Ord permission)
+    :: (Monad m, Ord permission)
     => Rules permission commit state violation
     -> (CommitId -> m commit)
     -> (History permission, Evaluation permission state violation)
-    -> m (Evaluation permission state violation, Map CommitId (Change permission violation))
+    -> m (Evaluation permission state violation, IntSet)
 judgeFrom rules fetching (h, old) = do
+    ((standing', apart'), apartReached) <-
+        runStateT
+            (foldM admit (standing old, apart old) fresh)
+            (IntMap.union (apartStates old) (IntMap.withoutKeys (states old) (downstream (limits old))))
+    let
+        (limits', moved) = extendLimits h standing' judged (limits old)
+        stale = staleSince h judged moved
+        from = sourceWith standing'
+        remembered = without stale (known old)
+        rejudge =
+            foldM
+                (settle from (boundary limits') (youngestOf (IntSet.toAscList stale)))
+                remembered
+                (IntSet.toAscList stale)
+        kept' = IntMap.withoutKeys (states old) stale
     (now, reached) <-
-        runStateT (foldM settle remembered (IntSet.toAscList stale)) (IntMap.withoutKeys (states old) stale)
+        if IntSet.disjoint stale (downstream limits')
+            then
+                pure
+                    (remembered `with` only stale apart', IntMap.union kept' (IntMap.restrictKeys apartReached stale))
+            else runStateT rejudge kept'
     let
         tops = topmost h judged stale (heads old) (verdicts now)
     (answer, final) <- runStateT (readHeads from now tops) reached
@@ -231,24 +269,34 @@ judgeFrom rules fetching (h, old) = do
             (IntMap.restrictKeys final (IntSet.union tops kept))
             tops
             answer
-        , changedBetween h stale (verdicts (known old)) (verdicts now)
+            apart'
+            (IntMap.restrictKeys apartReached kept)
+        , stale
         )
     where
-        from = Source (rule rules) fetching h (rivalUses standing') standing'
-        standing' = extendStanding (mayControl rules) (chosen rules) h (standing old)
         judged = nextAfter (verdicts (known old))
-        (limits', moved) = extendLimits h standing' judged (limits old)
-        boundary' = boundary limits'
-        stale = staleSince h judged moved
+        fresh = [judged .. size h - 1]
         kept = worthKeeping h
-        remembered =
-            Verdicts
-                (IntMap.withoutKeys (verdicts (known old)) stale)
-                (IntMap.withoutKeys (resolved (known old)) stale)
-        youngest = IntMap.fromList [(p, n) | n <- IntSet.toAscList stale, p <- parentNumbers h n]
+        sourceWith standing' = Source (rule rules) fetching h (rivalUses standing') standing'
+        youngestOf ns = IntMap.fromList [(p, n) | n <- ns, p <- parentNumbers h n]
+        youngestFresh = youngestOf fresh
+        without gone (Verdicts v r) = Verdicts (IntMap.withoutKeys v gone) (IntMap.withoutKeys r gone)
+        only some (Verdicts v r) = Verdicts (IntMap.restrictKeys v some) (IntMap.restrictKeys r some)
+        with (Verdicts v r) (Verdicts v' r') = Verdicts (IntMap.union v v') (IntMap.union r r')
 
-        settle now n = do
-            (verdict, state) <- judgeCommit from standing' boundary' now n
+        admit (standing', now) n = do
+            let
+                larger = extendStanding (mayControl rules) (chosen rules) h standing' n
+            next <- settle (sourceWith larger) IntMap.empty youngestFresh now n
+            pure (if any isTurnedDown (IntMap.lookup n (verdicts next)) then mute h n larger else larger, next)
+        isTurnedDown = \case
+            Adopted -> False
+            -- 支配イベントは、もともと一つも効かない
+            Unauthorised _ -> False
+            _ -> True
+
+        settle from boundary' youngest now n = do
+            (verdict, state) <- judgeCommit from (standings from) boundary' now n
             for_ state (modify' . IntMap.insert n)
             -- 子をすべて見終えた親の状態は手放す
             for_ (parentNumbers h n) \p ->
@@ -306,7 +354,8 @@ judgeCommit from standing' boundary' now n = case (,) <$> idOf h n <*> lineageAt
         parents = parentNumbers h n
         parentOr self = maybe self (\p -> maybe self id (idOf h p)) (listToMaybe parents)
         excluded = case (IntMap.lookup n (refusals standing'), IntMap.lookup n boundary') of
-            (Just reasons, _) -> Just (Unauthorised reasons)
+            (Just reasons, _) ->
+                Just (maybe (Unauthorised reasons) Unfounded (nonEmpty [p | EnrolledByRefused p <- toList reasons]))
             (Nothing, Just causes) -> Just (BeyondBoundary causes)
             (Nothing, Nothing) -> Nothing
         -- 規則が断った記録でも、登録は第1層で効いている。登録した記録は祖先なので、採否はもう決まっている
@@ -315,7 +364,7 @@ judgeCommit from standing' boundary' now n = case (,) <$> idOf h n <*> lineageAt
                 <$> nonEmpty
                     [ p
                     | p <- (Map.keys . reliance =<< toList (signedBy commit)) <> empowered
-                    , not (isAdoptedIn h now (enrolledIn p))
+                    , not (isSoundIn h standing' now p)
                     ]
             where
                 -- 引き継ぎと、鍵の渡し先。失効と縮小は、採用されていない登録も対象にできる
@@ -399,13 +448,13 @@ readHeads from now tops = case nonEmpty (IntSet.toList tops) of
                 -- 番号は端末ごとに違うので、識別子の順に並べる
                 let
                     named = Map.toAscList (Map.fromList [(i, n) | n <- toList ns, Just i <- [idOf h n]])
-                apart <- traverse clashOf [(a, b) | a <- named, b <- named, fst a < fst b]
+                pairs <- traverse clashOf [(a, b) | a <- named, b <- named, fst a < fst b]
                 own <- traverse (\(i, n) -> (i,) <$> stateAt from now n) named
                 pure
                     ( Conflicted
                         Conflict {
                             clash = c
-                            , clashing = concat apart
+                            , clashing = concat pairs
                             , branches = Map.fromList [(i, s) | (i, Just s) <- own]
                             , parted = divergence h (toList ns)
                             }

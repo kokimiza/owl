@@ -6,6 +6,7 @@ module Eyrie.Judge.States
     ( Verdicts (..)
     , noVerdicts
     , isAdoptedIn
+    , isSoundIn
     , Source (..)
     , Reached
     , stateAt
@@ -25,6 +26,7 @@ import Data.Maybe (fromMaybe)
 
 import Data.IntMap.Strict qualified as IntMap
 import Data.IntSet qualified as IntSet
+import Data.Set qualified as Set
 
 import Eyrie.Commit
 import Eyrie.History
@@ -47,6 +49,12 @@ noVerdicts = Verdicts IntMap.empty IntMap.empty
 
 isAdoptedIn :: History permission -> Verdicts permission violation -> CommitId -> Bool
 isAdoptedIn h known i = any isAdopted (numberOf h i >>= \n -> IntMap.lookup n (verdicts known))
+
+
+-- | 登録したコミットが採用されていて、無いものとして扱われてもいない（FR-EYR-144・146）。
+isSoundIn
+    :: History permission -> Standing permission -> Verdicts permission violation -> Principal -> Bool
+isSoundIn h standing known p = Set.notMember p (muted standing) && isAdoptedIn h known (enrolledIn p)
 
 
 -- | 規則と、イベントの読み方。
@@ -125,7 +133,9 @@ standpointOf from known n i =
         self = i
         , knows = \other -> any (\o -> o /= n && isWithin h o n) (numberOf h other)
         , authority =
-            foundedOn (isAdoptedIn h known) (foldMap (authorityAt (standings from)) (parentNumbers h n))
+            foundedOn
+                (isSoundIn h (standings from) known)
+                (foldMap (authorityAt (standings from)) (parentNumbers h n))
         }
     where
         h = source from
