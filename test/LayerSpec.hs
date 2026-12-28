@@ -10,12 +10,14 @@
 -}
 module LayerSpec (spec) where
 
+import Data.Char (isAlphaNum)
 import Data.Foldable (for_)
 import Data.List (isPrefixOf, sort)
 import System.FilePath (normalise, (</>))
 import Test.Hspec
 
 import Data.ByteString qualified as BS
+import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
@@ -93,6 +95,21 @@ aggregates =
     ]
 
 
+{- | 純粋な層に書かない語。時計や入出力は、前置きに入っている関数や、純粋な型と同じモジュール（@Data.Time.Clock@ など）
+からも持ち込めるので、import だけでなく語でも確かめる。最上位の関数には必ず型を書く（@-Wall@）ので、
+入出力をする関数には @IO@ か、その型クラスの名前が現れる。
+-}
+effectfulWords :: Set.Set String
+effectfulWords = Set.fromList ["IO", "MonadIO", "liftIO", "ioError", "unsafePerformIO", "getCurrentTime"]
+
+
+-- | 本文に現れる名前（注釈の中も含む）のうち、純粋な層に書かないもの。
+effectfulIn :: String -> [String]
+effectfulIn = filter (`Set.member` effectfulWords) . words . map (\c -> if isName c then c else ' ')
+    where
+        isName c = isAlphaNum c || c == '_' || c == '\''
+
+
 -- | import しているモジュールの名前。
 importsOf :: String -> [String]
 importsOf source =
@@ -149,6 +166,25 @@ spec = describe "layers" $ do
                             source <- T.unpack . TE.decodeUtf8Lenient <$> BS.readFile file
                             pure [(file, m) | m <- importsOf source, forbidden m]
                         )
+                        files
+                concat found `shouldBe` []
+    it "finds a clock or input that comes with an allowed import, and leaves other names" $
+        map
+            effectfulIn
+            [ "now = getCurrentTime"
+            , "read' :: FilePath -> IO String"
+            , "import Data.Time.Clock (UTCTime, getCurrentTime)"
+            , "ratIO aIO IOUnit io"
+            ]
+            `shouldBe` [["getCurrentTime"], ["IO"], ["getCurrentTime"], []]
+    describe "no IO in the pure layers (CLAUDE.md 3)" $
+        for_ ["src/Domain", "src/Application", "src/Query"] \dir ->
+            it (dir <> " names no IO and no clock") $ do
+                files <- haskellFiles dir
+                files `shouldSatisfy` (not . null)
+                found <-
+                    traverse
+                        (\file -> map (file,) . effectfulIn . T.unpack . TE.decodeUtf8Lenient <$> BS.readFile file)
                         files
                 concat found `shouldBe` []
     describe "aggregate boundaries (design 3.4)" $
