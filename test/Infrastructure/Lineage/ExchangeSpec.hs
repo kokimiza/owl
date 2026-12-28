@@ -1,0 +1,330 @@
+{- | 二台の端末で帳簿をやり取りする（packages/eyrie/docs/design/11-owl-interplay.md 11.1）。
+
+端末ごとに、フォルダと鍵の置き場を分ける。鍵は、封筒でしか渡らない。
+-}
+module Infrastructure.Lineage.ExchangeSpec (spec) where
+
+import Control.Monad (foldM, when)
+import Data.ByteString (ByteString)
+import Data.Foldable (for_, toList, traverse_)
+import Data.IORef
+import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
+import Data.Time.Clock (addUTCTime)
+import Eyrie hiding (Choice (..), Judged, Refusal, Standpoint (..), Trouble)
+import System.Directory (listDirectory, removeFile)
+import System.FilePath ((</>))
+import Test.Hspec
+
+import Data.ByteString qualified as BS
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+
+import Application.Command.Chart.AddSubaccount (addSubaccount)
+import Application.Command.Env (Committed (..))
+import Application.Command.Transaction.RecordTransaction (recordTransaction)
+import Application.Port.Chart.AddSubaccount (AddSubaccountRequest (..))
+import Domain.Book.Step (Judged (..))
+import Domain.Event (DomainEvent (..))
+import Domain.Membership
+import Domain.Shared.Id (Id (..))
+import Infrastructure.Crypto.Recovery (newRecoveryCode)
+import Infrastructure.Lineage.Envelope
+import Infrastructure.Lineage.Exchange
+import Infrastructure.Lineage.KeyRing
+import Infrastructure.Lineage.Recording
+import Infrastructure.Lineage.RecoveryKey
+import Infrastructure.Membership (ensurePeerKeys)
+import Support.AppFixtures
+import Support.Fixtures
+import Support.Lineage
+import Support.Personnel (bytes)
+import Support.Store (memoryKeyStore)
+import Support.TempDir (copyDirectory, withTempDir)
+
+
+-- | 一台の端末。
+data Device = Device {
+    place :: FilePath
+    , own :: Desk
+    , book :: OpenLineage
+    }
+
+
+-- | 書く。
+says :: Device -> NonEmpty DomainEvent -> IO Device
+says d events = do
+    after' <- recordIn (own d) (localStore (place d)) (book d) (saying events) >>= expectRight "記録"
+    pure d {book = after'}
+
+
+-- | @from@ の持つものを @to@ に渡す。
+gives :: Device -> Device -> IO Device
+gives from to = parcelsFor from to >>= receives to >>= settles
+
+
+-- | @to@ の挨拶に @from@ が返す伝文。
+parcelsFor :: Device -> Device -> IO [ByteString]
+parcelsFor from to = do
+    hello <- greeting (own to) (book to) >>= expectRight "挨拶"
+    sent <- newIORef []
+    answering
+        (own from)
+        (book from)
+        (deskPeer (own to))
+        smallestLimit
+        hello
+        (\one -> modifyIORef' sent (one :))
+        >>= expectRight "返事"
+    reverse <$> readIORef sent
+
+
+receives :: Device -> [ByteString] -> IO Device
+receives to parcels = do
+    got <-
+        foldM
+            (\b one -> receiving (own to) (localStore (place to)) b one >>= expectRight "受け取り")
+            (book to)
+            parcels
+    pure to {book = got}
+
+
+settles :: Device -> IO Device
+settles d = do
+    settled <- settling (own d) (localStore (place d)) (book d) >>= expectRight "始末"
+    pure d {book = settled}
+
+
+-- | 互いに渡し合い、変わらなくなるまで続ける。封筒が後から届くので、一往復では足りないことがある。
+swapping :: Device -> Device -> IO (Device, Device)
+swapping a b = foldM once (a, b) [1 :: Int .. 3]
+    where
+        once (x, y) _ = do
+            y' <- gives x y
+            x' <- gives y' x
+            pure (x', y')
+
+
+headsOf :: OpenLineage -> Set.Set CommitId
+headsOf (OpenLineage r) = adoptedHeads (calculated r)
+
+
+keyNames :: Device -> Set.Set KeyName
+keyNames = foldMap (Map.keysSet . keyHolders) . authorities . book
+    where
+        authorities (OpenLineage r) =
+            [now | Just now <- map (authorityOf (calculated r)) (Set.toList (adoptedHeads (calculated r)))]
+
+
+{- | 帳簿を作った端末に、ほかの端末を足す。足した端末は、フォルダの写しと自分の鍵だけを持つ。
+
+端末の登録には、所有者のパスキーか復旧の鍵が要る。ここでは復旧の鍵を使う。
+-}
+withDevices :: [(PeerId, MemberRole)] -> (Made -> Device -> [Device] -> IO a) -> IO a
+withDevices others act = making \made -> withTempDir \parent -> do
+    let
+        first' = Device (folder made) (desk made) (held made)
+        expiry = addUTCTime 3600 (statedAt (saying (rotation 2 :| [])))
+        Id bookRaw = deskBook (desk made)
+        invites =
+            [ MembershipEvent
+                ( PeerInvited
+                    (mkId n)
+                    (deskPeer (desk made))
+                    expiry
+                    (hashInvitationSecret (assured (mkInvitationSecret (bytes n))))
+                )
+            | (n, _) <- zip [500 ..] others
+            ]
+    desks <-
+        traverse
+            ( \(peer@(Id raw), role) -> do
+                keys <- memoryKeyStore
+                public <- ensurePeerKeys keys bookRaw raw >>= expectRight "端末の鍵"
+                pure (Desk (deskBook (desk made)) peer keys, role, public)
+            )
+            others
+    invited <- maybe (pure first') (says first') (nonEmpty invites)
+    nextCode <- newRecoveryCode
+    nextKey <- newRecoveryKey
+    let
+        additions =
+            [ MembershipEvent (PeerAdded (mkId n) (deskPeer d) signing exchange role)
+            | (n, (d, role, (signing, exchange))) <- zip [500 ..] desks
+            ]
+    added <- case nonEmpty additions of
+        Nothing -> pure (book invited)
+        Just events ->
+            recordIn
+                (desk made)
+                (localStore (folder made))
+                (book invited)
+                (saying events) {through = Recovering (recovery made) nextCode nextKey}
+                >>= expectRight "端末の登録"
+    let
+        opening n (d, _, _) = do
+            let
+                there = parent </> show n
+            copyDirectory (folder made) there
+            Device there d <$> (openLineage (organization made) d (localStore there) >>= expectRight "開く")
+    devices <- traverse (uncurry opening) (zip [1 :: Int ..] desks)
+    act made {code = nextCode, recovery = nextKey} first' {book = added} devices
+
+
+rotation :: Int -> DomainEvent
+rotation = MembershipEvent . DataKeyRotated . fromIntegral
+
+
+revoking :: PeerId -> NonEmpty DomainEvent
+revoking peer = MembershipEvent (PeerRevoked peer (reason "紛失")) :| [rotation 2]
+
+
+laptop, tablet, oldPhone :: PeerId
+laptop = mkId 702
+tablet = mkId 703
+oldPhone = mkId 704
+
+
+spec :: Spec
+spec = describe "Infrastructure.Lineage.Exchange" do
+    it "FR-MEM-005 分かれた二台が、それぞれ失効と鍵の更新をしても、渡し合えばどちらも両方を読める" $
+        withDevices [(laptop, Owner), (tablet, Bookkeeper), (oldPhone, Bookkeeper)] \_ phone' devices -> do
+            second <- lastOf "二台目" (take 1 devices)
+            here <- says phone' (revoking tablet)
+            there <- says second (revoking oldPhone)
+            Set.size (Set.difference (keyNames here) (keyNames phone')) `shouldBe` 1
+            Set.disjoint
+                (Set.difference (keyNames here) (keyNames phone'))
+                (Set.difference (keyNames there) (keyNames second))
+                `shouldBe` True
+            (a, b) <- swapping here there
+            stateA <- expectJust "合わせた状態" (agreedOn (book a))
+            stateB <- expectJust "合わせた状態" (agreedOn (book b))
+            judgedDirectory stateA `shouldBe` judgedDirectory stateB
+            -- どちらの新しい鍵も、もう一方が失効させた端末に渡っている。鍵を作り直すまで、書かない
+            refused <- recordIn (own a) (localStore (place a)) (book a) (saying (rotation 3 :| []))
+            needed <- case refused of
+                Left (NeedsNewKey events) -> pure events
+                other -> fail (either show (const "使えない鍵で書けた") other)
+            toList needed
+                `shouldBe` [MembershipEvent (PeerRevoked oldPhone (reason "紛失")), rotation 3]
+            renewed <- says a needed
+            -- 続きを書くときに、二つの先端を合わせる
+            wrote <- says renewed (rotation 4 :| [])
+            Set.size (headsOf (book wrote)) `shouldBe` 1
+            read' <- gives wrote b
+            (==) <$> stateIn (book read') <*> stateIn (book wrote) `shouldReturn` True
+
+    it "FR-MEM-005 ほかの端末の更新を受け取った端末のフォルダから、新しい端末で復旧し、新しい鍵の記録も読める" $
+        withDevices [(laptop, Owner)] \made phone' devices -> withTempDir \parent -> do
+            second <- lastOf "二台目" devices
+            here <- says phone' (rotation 2 :| [])
+            synced <- gives here second
+            let
+                restored = parent </> "restored"
+                Id bookRaw = deskBook (desk made)
+                Id newRaw = tablet
+            copyDirectory (place synced) restored
+            keys <- memoryKeyStore
+            (signing, exchange) <- ensurePeerKeys keys bookRaw newRaw >>= expectRight "端末の鍵"
+            let
+                fresh = Desk (deskBook (desk made)) tablet keys
+            record <- expectJust "記録の名前" (deskRecord fresh)
+            there <- toList . attachedOnes <$> (attachedTo (localStore restored) >>= expectRight "付帯物")
+            opened <- lastOf "復旧の鍵" (openedRecovery record (code made) there)
+            _ <- takeAddressedTo fresh there (recoveryExchange opened) >>= expectRight "鍵の取り込み"
+            again <- openLineage (organization made) fresh (localStore restored) >>= expectRight "開く"
+            (==) <$> stateIn again <*> stateIn (book here) `shouldReturn` True
+            nextCode <- newRecoveryCode
+            nextKey <- newRecoveryKey
+            recovered <-
+                recordIn
+                    fresh
+                    (localStore restored)
+                    again
+                    (saying (MembershipEvent (OwnerRecovered tablet signing exchange "") :| [rotation 3])) {
+                        through = Recovering opened nextCode nextKey
+                        }
+                    >>= expectRight "復旧"
+            -- 復旧した端末だけで、続きを書ける
+            _ <- says (Device restored fresh recovered) (rotation 4 :| [])
+            pure ()
+
+    it "鍵の更新の後のフォルダを、その鍵をまだ持たない端末へ写しても、開ける" $
+        withDevices [(laptop, Owner)] \made phone' devices -> withTempDir \parent -> do
+            second <- lastOf "二台目" devices
+            here <- says phone' (rotation 2 :| [])
+            let
+                copied = parent </> "copied"
+            copyDirectory (place here) copied
+            again <- openLineage (organization made) (own second) (localStore copied) >>= expectRight "開く"
+            (==) <$> stateIn again <*> stateIn (book here) `shouldReturn` True
+
+    it "FR-MEM-005 鍵の封筒が記録より後に届いても、待たせていた記録を取り込む" $
+        withDevices [(laptop, Owner)] \_ phone' devices -> do
+            second <- lastOf "二台目" devices
+            here <- says phone' (rotation 2 :| [])
+            parcels <- parcelsFor here second
+            length parcels `shouldSatisfy` (> 1)
+            -- 付帯物は先に来るので、逆の順にすると、封筒が最後になる
+            waited <- receives second (take (length parcels - 1) (reverse parcels))
+            headsOf (book waited) `shouldBe` headsOf (book second)
+            late <- receives waited (take 1 parcels)
+            headsOf (book late) `shouldBe` headsOf (book here)
+
+    it "FR-MEM-005 ほかの端末あての封筒が足りなければ、鍵を持つ端末が、受け取った後に作る" $
+        withDevices [(laptop, Owner), (tablet, Bookkeeper)] \_ phone' devices -> do
+            second <- lastOf "二台目" (take 1 devices)
+            here <- says phone' (rotation 2 :| [])
+            let
+                Id bookRaw = deskBook (own second)
+                Id peerRaw = laptop
+                isNew to = Set.member (keyInside to) (Set.difference (keyNames here) (keyNames phone'))
+                newOnes d = do
+                    there <- attachedOnes <$> (attachedTo (localStore (place d)) >>= expectRight "付帯物")
+                    pure (Set.fromList [to | Just to <- map addressed (toList there), isNew to])
+                shelf = place here </> "attached"
+            (_, exchange) <-
+                ensurePeerKeys (deskStore (own second)) bookRaw peerRaw >>= expectRight "端末の鍵"
+            whole <- newOnes here
+            -- 書いた端末は、二台目あてのほかの封筒を作る前に止まった
+            listDirectory shelf >>= traverse_ \name -> do
+                sealed <- BS.readFile (shelf </> name)
+                let
+                    isFor to = (keyNameBytes (keyInside to) <> recipient to) `BS.isInfixOf` sealed
+                when (or [isFor to | to <- toList whole, recipient to /= memberExchangeKeyBytes exchange]) $
+                    removeFile (shelf </> name)
+            got <- parcelsFor here second >>= receives second
+            Set.size <$> newOnes got `shouldReturn` 1
+            settled <- settles got
+            newOnes settled `shouldReturn` whole
+
+    it "FR-DST-009 合わない間も、自分の系列の先に書ける。相手の系列には書かない" $
+        withDevices [(laptop, Owner)] \made phone' devices -> do
+            second <- lastOf "二台目" devices
+            let
+                coding seed name = do
+                    done <-
+                        expectCommitted (addSubaccount (envOn seed) (created made) (AddSubaccountRequest "1012" "01" name))
+                    expectJust "イベント" (nonEmpty (toList (committedEvents done)))
+            here <- says phone' =<< coding 31 "みずほ銀行"
+            there <- says second =<< coding 32 "三井住友銀行"
+            (a, b) <- swapping here there
+            fmap judgedDirectory (agreedOn (book a)) `shouldBe` Nothing
+            for_ [(a, here, there, 33), (b, there, here, 34)] \(d, ownLine, otherLine, seed) -> do
+                done <- expectCommitted (recordTransaction (envOn seed) (created made) purchase)
+                events <- expectJust "イベント" (nonEmpty (toList (committedEvents done)))
+                wrote <- says d events
+                Set.size (headsOf (book wrote)) `shouldBe` 2
+                Set.isSubsetOf (headsOf (book otherLine)) (headsOf (book wrote)) `shouldBe` True
+                Set.disjoint (headsOf (book ownLine)) (headsOf (book wrote)) `shouldBe` True
+
+    it "FR-MEM-003 失効した端末には、何も渡さない" $
+        withDevices [(laptop, Owner)] \_ phone' devices -> do
+            second <- lastOf "二台目" devices
+            hello <- greeting (own second) (book second) >>= expectRight "挨拶"
+            here <- says phone' (revoking laptop)
+            sent <- newIORef (0 :: Int)
+            refused <-
+                answering (own here) (book here) laptop smallestLimit hello (\_ -> modifyIORef' sent (+ 1))
+            either show (const "渡した") refused `shouldBe` "NotShared NotServed"
+            readIORef sent `shouldReturn` 0

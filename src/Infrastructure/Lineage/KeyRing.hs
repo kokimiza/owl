@@ -11,6 +11,7 @@ module Infrastructure.Lineage.KeyRing
     , newRecordKey
     , heldKey
     , takeDelivered
+    , takeAddressedTo
     , wrapMissing
     )
 where
@@ -96,17 +97,17 @@ newRecordKey desk = getRandomBytes 32 >>= keepRecordKey desk
 takeDelivered :: Desk -> [Attachment] -> IO (Either KeyStoreError (Set KeyName))
 takeDelivered desk attached = runExceptT do
     mine <- (>>= maybeCryptoError . X25519.secretKey) <$> ExceptT (readSlot desk ExchangeKey)
-    taken <- traverse taking (Map.toList (offered mine))
-    pure (Set.fromList (catMaybes taken))
+    maybe (pure Set.empty) (ExceptT . takeAddressedTo desk attached) mine
+
+
+-- | その秘密鍵あての封筒から取り込む。新しい端末で復旧するときは、復旧の鍵を渡す。
+takeAddressedTo
+    :: Desk -> [Attachment] -> X25519.SecretKey -> IO (Either KeyStoreError (Set KeyName))
+takeAddressedTo desk attached private = runExceptT (Set.fromList . catMaybes <$> traverse taking (Map.toList offered))
     where
-        offered mine =
+        offered =
             Map.fromList
-                ( concat
-                    [ mapMaybe (unwrapped record private) attached
-                    | Just record <- [deskRecord desk]
-                    , Just private <- [mine]
-                    ]
-                )
+                (concat [mapMaybe (unwrapped record private) attached | Just record <- [deskRecord desk]])
         taking (name, raw) =
             ExceptT (heldKey desk name) >>= \case
                 Just _ -> pure Nothing
