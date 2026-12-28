@@ -176,7 +176,7 @@ recordIn desk at lineage@(OpenLineage before' _) statement = runExceptT do
     signer <- case through statement of
         ThisDevice -> signerAt desk
         Recovering key _ _ -> pure (keySigner (recoverySecret key))
-    Line r parent directory now <- lineFor (deskPeer desk) (stating statement) claiming before'
+    Line r parent directory now merging <- lineFor (deskPeer desk) (stating statement) claiming before'
     speaker <-
         maybe (throwError (NotPlanned (Unspeakable "人でない主体は書けない"))) pure (speakerOf (actingAs statement))
     claim <- claiming now
@@ -202,9 +202,9 @@ recordIn desk at lineage@(OpenLineage before' _) statement = runExceptT do
         withExceptT NotAttached (ExceptT (attach at [sealed]))
     after <- written (append r parent (principalOf (author claim)) signer draft)
     let
-        now' = noticed (noticesOf lineage) (openedBook after)
-    delivered <- liftIO (runExceptT (deliver desk at now'))
-    settled <- liftIO (tidied (either (const (noticed [DeliveryFailed] now')) (const now') delivered))
+        now' = noticed (noticesOf lineage <> map StorageNotice merging) (openedBook after)
+    deliver desk at now'
+    settled <- liftIO (tidied now')
     liftIO (attestNow desk settled) >>= \case
         Right () -> pure settled
         Left (NotAttested NoKeyToShare) -> pure (noticed [AttestationSkipped] settled)

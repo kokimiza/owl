@@ -35,6 +35,8 @@ data Line s = Line {
     , onto :: CommitRef s
     , listing :: Directory CommitId
     , holding :: Authority Grant
+    , merging :: [Warning]
+    -- ^ 先端を合わせたときの、保存の注意
     }
 
 
@@ -55,7 +57,9 @@ lineFor peer events claiming r = case (reading (calculated r), Set.toList (posit
         first' <- maybe (throwError InConflict) pure (listToMaybe lines')
         self <- claiming (holding first')
         liftIO (mergeHeads r (principalOf (author self))) >>= \case
-            Right merged -> lineFor peer events claiming (result merged)
+            Right merged -> do
+                line <- lineFor peer events claiming (result merged)
+                pure line {merging = warnings merged <> merging line}
             Left NoSafeKey -> case listToMaybe (mapMaybe (renewing lines') lines') of
                 Just (line, needed)
                     | needed == events -> pure line
@@ -84,7 +88,7 @@ lineOn :: BookRecord s -> Directory CommitId -> CommitRef s -> ExceptT Trouble I
 lineOn r directory top =
     maybe
         (throwError InConflict)
-        (pure . Line r top directory)
+        (\now -> pure (Line r top directory now []))
         (authorityOf (calculated r) (refersTo top))
 
 
