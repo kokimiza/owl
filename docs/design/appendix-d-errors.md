@@ -255,6 +255,8 @@
 | E-RPT-003 | AlreadyIssued（交付済みの版の差し替え） | RV4 |
 | E-TXP-001 | OverlappingTaxPeriod | TP1 |
 | E-TXP-002 | ProfileMissing / TaxPeriodNotFound（課税期間の属性がない） | TP3 |
+| E-TXP-003 | InconsistentBusinessStatus（事業をしていない個人の課税期間に、事業者だけの属性がある。または、その逆） | FR-TXP-006 |
+| E-TXP-004 | TaxpayerTypeChanged（個人と法人を課税期間で切り替えた） | 6.29.1 |
 | E-TAX-001 | InvalidTaxAmount（税額が負） | FR-TAX-002 |
 | E-TAX-002 | InvalidTaxRate（税率が 0% から 100% の間でない） | FR-TAX-002 |
 | E-TAX-003 | AssessmentAlreadySuperseded（置き換え済みの判定の再評価） | FR-TAX-014 |

@@ -15,9 +15,9 @@ data Taxpayer = Taxpayer                      -- 集約ルート。構成子は�
 data PeriodProfile = PeriodProfile            -- 子
   { taxPeriod :: TaxPeriodId                  -- 例：TP2027（個人事業者は暦年）
   , range :: DateRange
-  , taxpayerType :: IndividualBusiness | Corporation
-  , filing :: BlueReturn | WhiteReturn
-  , consumptionTax :: TaxableBusiness | ExemptBusiness
+  , taxpayerType :: IndividualBusiness | Corporation | NonBusinessIndividual   -- 6.18.4
+  , filing :: BlueReturn | WhiteReturn | NoBusinessFiling
+  , consumptionTax :: TaxableBusiness | ExemptBusiness | NotInBusiness
   , invoiceRegistration :: Registered Text Day | NotRegistered   -- 登録番号と登録日
   , fiscalPeriod :: FiscalYearId
   , rules :: RuleSetVersion                   -- 適用した規則の版（6.19）
@@ -78,7 +78,26 @@ data MethodEligibility
 | TP4 | 計算方式の記録には、採用した方式と適用可否の評価の両方を持つ | FR-TXP-003 |
 | TP5 | 過去の課税期間の評価を、その評価で用いた規則の版で再現できる | FR-TXP-005 |
 
-## 6.18.4. コマンドとイベント
+## 6.18.4. 事業をしていない個人
+
+納税者の種類 `NonBusinessIndividual` は、事業をしていない個人の課税期間を表す（FR-TXP-006）。事業者に課される規則では判定せず、判定しないことを「対象外」とは示さない。所得税の申告のための保存など、別の義務があるかもしれないためである。
+
+- 申告の種類は `NoBusinessFiling`、消費税の課税状態は `NotInBusiness`、インボイスの登録はなしに限る。事業者の課税期間には、どれも使えない（`InconsistentBusinessStatus`）。
+- 個人が事業を始めたとき・やめたときは、その課税期間から種類を変えて記録する。前の課税期間には当てはめない（TP3）。法人とは切り替えられない（6.29.1）。
+- **納税者の種類を限定しない規則は、事業者の規則とみなす。** 事業をしていない個人には、`taxpayers` で名指しした規則だけが当てはまる（`appliesToTaxpayer`）。規則を足したときに、対象の書き忘れで当てはめてしまわないためである。
+
+| 判定 | 事業をしていない個人の課税期間での結果 |
+| --- | --- |
+| 法定保存の評価（6.20.4） | 保存区分によらず `NotJudged`。利用者が「法定保存の対象外」に分類した証憑も同じ |
+| 保存期間の計算（6.20.5） | 計算せず、`NoBusinessRetention` で要確認。期限を過ぎたとは示さない |
+| 帳簿の記載事項の抹消（6.20.6） | 保存期間を計算できないので、消せない |
+| 消費税の計算方式（6.18.2） | `MethodNeedsReview`（`NotJudgedOutsideBusiness`） |
+| 仕入税額控除・税務の措置（6.16） | 要確認。理由に、事業の規則では判定しないことを示す |
+| 税務の期限（6.27） | 出さない。一覧に、その課税期間の期限を示していないことと、期限がないという意味ではないことを添える |
+
+- 事業者として評価した後に属性を直すと、前の評価は成り立たなくなったものとして示し、評価し直すと `NotJudged` を記録する。`NotJudged` は評価し直しても変わらないので、対応の残りには数えない。再び事業者に直すと、評価し直すものとして示す。
+
+## 6.18.5. コマンドとイベント
 
 | コマンド | イベント |
 | --- | --- |
@@ -86,7 +105,7 @@ data MethodEligibility
 | `RecordPeriodProfile` / `CorrectPeriodProfile` | `PeriodProfileRecorded` / `PeriodProfileCorrected` |
 | `SelectConsumptionTaxMethod` | `ConsumptionTaxMethodSelected`（評価の結果を含む） |
 
-## 6.18.5. テスト観点
+## 6.18.6. テスト観点
 
 - 2割特例・3割特例の適用期間の境界（各年の前日・当日）で、評価が切り替わる。
 - 個人事業者以外・基準期間の課税売上高が条件を超える場合に `NotEligible`、値がない場合に `NeedsReview`。

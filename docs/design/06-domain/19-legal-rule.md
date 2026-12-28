@@ -51,7 +51,7 @@ evaluator = 1
 preconditions = []                          # 利用者の回答を求める条件（省略すると空）
 
 [applies-to]
-taxpayers = ["corporation"]                 # "individual"・"corporation"。空なら限定なし
+taxpayers = ["corporation"]                 # "individual"・"corporation"・"non-business"。空なら事業者に限定なし（6.18.4）
 # documents = ["invoice", "receipt"]       # 書類の種類（6.3。自由記述の種類は対象にできない）。省略・空なら限定なし
 # acquisitions = ["e-invoice"]             # 取得経路（6.3）。省略・空なら限定なし
 

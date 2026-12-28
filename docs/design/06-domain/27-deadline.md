@@ -22,7 +22,7 @@ data DueOffset = MonthsAfterPeriodEnd Int      -- 期間末日の n か月後の
 
 data DeadlineRule = DeadlineRule
   { ruleKey :: Text, ruleTitle :: Text, ruleCategory :: DeadlineCategory
-  , ruleTaxpayers :: [TaxpayerType]                    -- 空なら限定しない
+  , ruleTaxpayers :: [TaxpayerType]                    -- 空なら限定しない（事業をしていない個人を除く。6.18.4）
   , ruleConsumptionTax :: Maybe ConsumptionTaxStatus
   , ruleOffset :: DueOffset
   , ruleUseFilingExtension :: Bool                     -- 申告期限の延長を加えるか

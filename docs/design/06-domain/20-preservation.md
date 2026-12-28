@@ -46,7 +46,7 @@ data ComplianceAssessment = ComplianceAssessment   -- 評価の記録（追記�
   , complianceEvaluatedAt :: UTCTime
   , complianceSupersedes :: Maybe ComplianceId }
 
-data ComplianceResult = Compliant | PartiallyCompliant | NonCompliant | NotApplicable | NeedsReview | NotEvaluated
+data ComplianceResult = Compliant | PartiallyCompliant | NonCompliant | NotApplicable | NeedsReview | NotEvaluated | NotJudged
 ```
 
 一つの証憑に複数の保存義務を関連付けられる。保存期間は義務ごとに持ち、証憑には最も長いものを導出して示す（FR-RET-003）。モジュールは `Domain.Preservation` に集約と `decide` を置き、値と子を `Preservation.{Classification,Retention,Obligation,Measure,Practice,Compliance}` に分ける。
@@ -117,6 +117,7 @@ data Requirement = ClassifiedRequirement | ObligationRequirement | RetentionRequ
 | --- | --- |
 | 規則が下書き・見つからない、前提の値が欠ける、利用者の申告が必要な条件が未回答 | `NeedsReview` |
 | 保存区分が未分類 | `NeedsReview` |
+| 事業をしていない個人の課税期間 | `NotJudged`。ほかの条件より先に決まる（6.18.4） |
 | 法令上の保存義務がない区分（`NonStatutoryReference`） | `NotApplicable`。ただし、解除していない保存義務の期限が過ぎていなければ、分類と義務が食い違うので `NeedsReview` |
 | OWL がまだ要件を評価しない区分（スキャナ保存・電子帳簿は P1） | `NotEvaluated` |
 | 必要な要件の一部だけを満たした | `PartiallyCompliant` |
