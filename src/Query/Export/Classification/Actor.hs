@@ -28,14 +28,9 @@ actorFields =
         ]
         [ "credentialKey"
         ]
-    , partly
+    , shown
         "Domain.Actor.Registry.Entity.ActorInvitation"
-        [ "invitationExpiresAt"
-        , "invitationTarget"
-        , "isInvitationConsumed"
-        ]
-        [ "invitationSecretHash"
-        ]
+        ["invitationExpiresAt", "invitationFor", "invitationKey", "invitationStatus"]
     , shown
         "Domain.Actor.Registry.State.ActorRegistry"
         [ "actors"
@@ -49,7 +44,9 @@ actorFields =
     , shown "Domain.Actor.Registry.Entity.ActorSession" ["isSessionEnded", "sessionStart"]
     , shown "Domain.Actor.Registry.Entity.ApprovalPolicy" ["ApprovalOptional", "ApprovalRequired"]
     , shown "Domain.Actor.Registry.Key.CredentialId" ["CredentialId"]
-    , shown "Domain.Actor.Registry.Entity.InvitationTarget" ["ExistingActor", "NewActor"]
+    , shown
+        "Domain.Actor.Registry.Entity.InvitationStatus"
+        ["InvitationOpen", "InvitationUsed", "InvitationWithdrawnFor"]
     , partly
         "Domain.Actor.Registry.Key.PasskeyEvidence"
         [
@@ -59,6 +56,7 @@ actorFields =
         , "evidenceCredential"
         , "evidenceSignature"
         ]
+    , shown "Domain.Actor.Registry.Key.InvitationKey" ["InvitationKey"]
     , shown "Domain.Actor.Registry.Key.PasskeyPublicKey" ["PasskeyPublicKey"]
     , shown "Domain.Actor.Registry.Entity.Revocation" ["ResetByRecovery", "RevokedFor"]
     , partly "Domain.Actor.Registry.Entity.SessionStart" ["sessionTerms"] ["sessionEvidence"]

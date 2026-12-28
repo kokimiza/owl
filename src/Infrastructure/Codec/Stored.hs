@@ -755,20 +755,24 @@ instance Stored ActorRegistry.PasskeyPublicKey where
             >>= maybe (fail "パスキーの公開鍵が不正") pure . ActorRegistry.mkPasskeyPublicKey
 
 
-instance Stored ActorRegistry.InvitationSecret where
-    toStored = toStored . ActorRegistry.invitationSecretBytes
+instance Stored ActorRegistry.InvitationKey where
+    toStored = toStored . ActorRegistry.invitationKeyBytes
     fromStored v =
         fromStored v
-            >>= maybe (fail "招待の秘密が不正") pure . ActorRegistry.mkInvitationSecret
+            >>= maybe (fail "招待の公開鍵が不正") pure . ActorRegistry.mkInvitationKey
+
+
+instance Stored ActorRegistry.JoiningSignature where
+    toStored = toStored . ActorRegistry.joiningSignatureBytes
+    fromStored v =
+        fromStored v
+            >>= maybe (fail "参加の署名が不正") pure . ActorRegistry.mkJoiningSignature
 
 
 instance Stored ActorRegistry.ActorRole
 
 
 instance Stored ActorRegistry.ApprovalPolicy
-
-
-instance Stored ActorRegistry.InvitationTarget
 
 
 instance Stored ActorRegistry.NewCredential

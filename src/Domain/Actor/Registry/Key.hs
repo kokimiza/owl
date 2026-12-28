@@ -1,4 +1,4 @@
--- | 利用者・パスキー・招待の識別と秘密（長さを確かめた値オブジェクト。設計書 6.25）。
+-- | 利用者・パスキー・招待の識別と鍵（長さを確かめた値オブジェクト。設計書 6.25）。
 module Domain.Actor.Registry.Key
     ( OrganizationId
     , PeerId
@@ -13,10 +13,12 @@ module Domain.Actor.Registry.Key
     , mkPasskeyPublicKey
     , passkeyPublicKeyBytes
     , PasskeyEvidence (..)
-    , InvitationSecret (..)
-    , mkInvitationSecret
-    , invitationSecretBytes
-    , hashInvitationSecret
+    , InvitationKey (..)
+    , mkInvitationKey
+    , invitationKeyBytes
+    , JoiningSignature (..)
+    , mkJoiningSignature
+    , joiningSignatureBytes
     )
 where
 
@@ -26,7 +28,6 @@ import GHC.Generics (Generic)
 
 import Data.ByteString qualified as BS
 
-import Domain.Shared.Digest (Digest, HashPurpose (..), sha256)
 import Domain.Shared.Id (Id, Kind (..))
 
 
@@ -88,21 +89,31 @@ data PasskeyEvidence = PasskeyEvidence {
     deriving stock (Data, Eq, Generic, Ord, Show)
 
 
--- | 招待の秘密（16 バイト以上）。記録するのはハッシュだけで、参加の Tx で初めて秘密を明かす。
-newtype InvitationSecret = InvitationSecret ByteString
+-- | 招待の公開鍵（Ed25519、32 バイト）。対になる秘密は、招待コードにだけある。
+newtype InvitationKey = InvitationKey ByteString
     deriving stock (Data, Eq, Generic, Show)
 
 
-mkInvitationSecret :: ByteString -> Maybe InvitationSecret
-mkInvitationSecret raw
-    | BS.length raw >= 16 = Just (InvitationSecret raw)
+mkInvitationKey :: ByteString -> Maybe InvitationKey
+mkInvitationKey raw
+    | BS.length raw == 32 = Just (InvitationKey raw)
     | otherwise = Nothing
 
 
-invitationSecretBytes :: InvitationSecret -> ByteString
-invitationSecretBytes (InvitationSecret b) = b
+invitationKeyBytes :: InvitationKey -> ByteString
+invitationKeyBytes (InvitationKey b) = b
 
 
--- | 招待の秘密のハッシュ。前置きで他の用途のハッシュと分ける。
-hashInvitationSecret :: InvitationSecret -> Digest 'InvitationPurpose
-hashInvitationSecret (InvitationSecret b) = sha256 ("owl/actor-invitation/1" <> b)
+-- | 招待の鍵による、参加の署名（Ed25519、64 バイト）。
+newtype JoiningSignature = JoiningSignature ByteString
+    deriving stock (Data, Eq, Generic, Show)
+
+
+mkJoiningSignature :: ByteString -> Maybe JoiningSignature
+mkJoiningSignature raw
+    | BS.length raw == 64 = Just (JoiningSignature raw)
+    | otherwise = Nothing
+
+
+joiningSignatureBytes :: JoiningSignature -> ByteString
+joiningSignatureBytes (JoiningSignature b) = b

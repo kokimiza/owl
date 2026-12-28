@@ -170,9 +170,8 @@ spec = describe "step for devices and people" do
                 inviting = after' 10 known approved [welcoming 70 bob]
                 open = history <> [inviting]
                 invited = (Enrolled 10 0, Invitation bob (mkId 70))
-                joining n name =
-                    written open n (10 : known) [invited] [ActorEvent (ActorJoined (mkId 70) secret), addKey bob name]
-                orders = [[joining 11 "a", joining 12 "b"], [joining 12 "b", joining 11 "a"]]
+                uses n name = written open n (10 : known) [invited] (joining 70 bob name)
+                orders = [[uses 11 "a", uses 12 "b"], [uses 12 "b", uses 11 "a"]]
                 reached = [begun >>= \j -> putAll open j (inviting : o) | o <- orders]
             [either (Left . show) (const (Right ())) r | r <- reached] `shouldBe` [Right (), Right ()]
             case reached of
@@ -283,26 +282,58 @@ spec = describe "step for devices and people" do
                 inviting = after' 10 known approved [welcoming 70 bob]
                 open = history <> [inviting]
                 invited = [(Enrolled 10 0, Invitation bob (mkId 70))]
-                join' = ActorEvent (ActorJoined (mkId 70) secret)
                 attempt now who events = do
                     judged <- either (fail . show) pure (begun >>= \j -> put open j inviting)
                     pure (() <$ put open judged (writtenAt' now open 11 (10 : known) who events))
                 mismatch = Left (person' (InvitationInvalid TargetMismatch))
-            attempt checkedNow invited [join', addKey bob "a"] `shouldReturn` Right ()
-            attempt checkedNow invited [join', addKey bob "a", addKey bob "b"] `shouldReturn` mismatch
-            attempt checkedNow invited [join', addKey alice "a"] `shouldReturn` mismatch
+            attempt checkedNow invited (joining 70 bob "a") `shouldReturn` Right ()
+            attempt checkedNow invited (joining 70 bob "a" <> [addKey bob "b"]) `shouldReturn` mismatch
+            attempt checkedNow invited (joining 70 alice "a") `shouldReturn` mismatch
             attempt checkedNow invited [addKey bob "a"] `shouldReturn` Left (InvitationNotSpent (mkId 70))
             -- 二つの招待を使って、片方だけを終わらせる
             let
                 both = after' 10 known approved [welcoming 70 bob, welcoming 71 bob]
                 two = written (history <> [both]) 11 (10 : known) ((Enrolled 10 1, Invitation bob (mkId 71)) : invited)
             judged <- either (fail . show) pure (begun >>= \j -> put (history <> [both]) j both)
-            (() <$ put (history <> [both]) judged (two [join', addKey bob "a"]))
+            (() <$ put (history <> [both]) judged (two (joining 70 bob "a")))
                 `shouldBe` Left (InvitationNotSpent (mkId 71))
-            attempt checkedNow approved [join', addKey bob "a"]
+            attempt checkedNow approved (joining 70 bob "a")
                 `shouldReturn` Left (person' (InvitationInvalid InvitationUnknown))
-            attempt (addUTCTime 3600 checkedNow) invited [join', addKey bob "a"]
+            attempt (addUTCTime 3600 checkedNow) invited (joining 70 bob "a")
                 `shouldReturn` Left (person' (InvitationInvalid InvitationExpired))
+
+        it "AU9 新しい利用者は、招待と同じ記録で登録して招く。登録のない利用者は招けない" do
+            let
+                carol = mkId 13
+                registering = ActorEvent (ActorRegistered carol "carol" Person.Member)
+            try (onward approved [registering, welcoming 70 carol]) `shouldReturn` Right ()
+            try (onward approved [welcoming 70 carol]) `shouldReturn` Left (person' (UnknownActor carol))
+            try (onward approved [welcoming 70 carol, registering])
+                `shouldReturn` Left (person' (UnknownActor carol))
+        it "AU9 並行した使用と取り消しは、順によらずに当てられる" do
+            let
+                inviting = after' 10 known approved [welcoming 70 bob]
+                open = history <> [inviting]
+                invited = [(Enrolled 10 0, Invitation bob (mkId 70))]
+                withdrawing = [ActorEvent (ActorInvitationWithdrawn (mkId 70) why)]
+                withdrawn = written open 11 (10 : known) approved withdrawing
+                besides =
+                    Record {
+                        number = 12
+                        , knowing = 10 : known
+                        , by = invited
+                        , time = checkedNow
+                        , saidBy = saidBy withdrawn
+                        , said = joining 70 bob "a"
+                        , carries =
+                            [ Revoking (Enrolled 10 0)
+                            , Enrolling (permissionsOf (Passkey bob (keyNamed "a"))) Nothing SignsFromEnrolment
+                            ]
+                        }
+                settled who = either (Left . show) Right (begun >>= \j -> putAll (open <> who) j (inviting : who))
+            (() <$ settled [withdrawn]) `shouldBe` Right ()
+            (() <$ settled [withdrawn, besides]) `shouldBe` Right ()
+            settled [withdrawn, besides] `shouldBe` settled [besides, withdrawn]
 
     describe "AU10 サインイン" do
         let

@@ -2,7 +2,7 @@
 module Domain.Actor.Registry.Entity
     ( ActorRole (..)
     , ApprovalPolicy (..)
-    , InvitationTarget (..)
+    , InvitationStatus (..)
     , NewCredential (..)
     , Revocation (..)
     , SessionTerms (..)
@@ -28,7 +28,6 @@ import GHC.Generics (Generic)
 import Data.Map.Strict qualified as Map
 
 import Domain.Actor.Registry.Key
-import Domain.Shared.Digest (Digest, HashPurpose (..))
 import Domain.Shared.Epoch (Epoch)
 import Domain.Shared.Reason (Reason)
 
@@ -41,11 +40,11 @@ data ApprovalPolicy = ApprovalOptional | ApprovalRequired
     deriving stock (Bounded, Data, Enum, Eq, Generic, Ord, Show)
 
 
-data InvitationTarget
-    = -- | 新しい利用者として参加する（表示名と役割は招待した Owner が決める）
-      NewActor Text ActorRole
-    | -- | 既存の利用者がパスキーを足す
-      ExistingActor ActorId
+-- | 招待が終わっているか。期限は時刻によるので、ここには含めない。
+data InvitationStatus
+    = InvitationOpen
+    | InvitationUsed
+    | InvitationWithdrawnFor Reason
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -108,11 +107,12 @@ data ActorCredential = ActorCredential {
     deriving stock (Data, Eq, Generic, Show)
 
 
+-- | 決まった利用者にパスキーを一つ足すことだけを許す。新しい利用者は、招待と同じ記録で登録する。
 data ActorInvitation = ActorInvitation {
-    invitationTarget :: InvitationTarget
-    , invitationSecretHash :: Digest 'InvitationPurpose
+    invitationFor :: ActorId
+    , invitationKey :: InvitationKey
     , invitationExpiresAt :: UTCTime
-    , isInvitationConsumed :: Bool
+    , invitationStatus :: InvitationStatus
     }
     deriving stock (Data, Eq, Generic, Show)
 

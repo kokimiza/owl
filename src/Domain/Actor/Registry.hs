@@ -20,13 +20,14 @@ module Domain.Actor.Registry
     , mkPasskeyPublicKey
     , passkeyPublicKeyBytes
     , PasskeyEvidence (..)
-    , InvitationSecret
-    , mkInvitationSecret
-    , invitationSecretBytes
-    , hashInvitationSecret
+    , InvitationKey
+    , mkInvitationKey
+    , invitationKeyBytes
+    , JoiningSignature
+    , mkJoiningSignature
+    , joiningSignatureBytes
     , ActorRole (..)
     , ApprovalPolicy (..)
-    , InvitationTarget (..)
     , NewCredential (..)
     , Revocation (..)
     , SessionTerms (..)
@@ -55,10 +56,11 @@ module Domain.Actor.Registry
     , credentialAddedAt
     , credentialRevocation
     , ActorInvitation
-    , invitationTarget
-    , invitationSecretHash
+    , InvitationStatus (..)
+    , invitationFor
+    , invitationKey
     , invitationExpiresAt
-    , isInvitationConsumed
+    , invitationStatus
     , ActorSession
     , sessionStart
     , isSessionEnded
@@ -69,6 +71,7 @@ module Domain.Actor.Registry
     , findCredentials
     , findCredentialOwner
     , findInvitation
+    , findAllInvitations
     , findSession
     , policyAt
     , roleAt

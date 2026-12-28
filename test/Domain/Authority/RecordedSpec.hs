@@ -14,13 +14,13 @@ import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
+import Domain.Actor.Invitation
 import Domain.Actor.Registry
     ( ActorEvent (..)
     , ActorId
     , ActorRegistry
     , ApprovalPolicy (..)
     , CredentialId
-    , InvitationTarget (..)
     , NewCredential (..)
     )
 import Domain.Authority
@@ -276,7 +276,7 @@ spec = describe "Domain.Authority.Recorded" do
             , (ActorEvent (ActorRetired (mkId 12) why), PersonName (mkId 12))
             , (ActorEvent (ActorSignedOut (mkId 70)), SessionName (mkId 70))
             ]
-            \(event, name) -> void' (requiredBy r event) `shouldBe` Left (NotStanding name)
+            \(event, name) -> (() <$ requiredBy r event) `shouldBe` Left (NotStanding name)
 
     it "復旧は、ほかの端末をすべて失効させ、新しい端末を Owner にする" do
         let
@@ -336,10 +336,11 @@ spec = describe "Domain.Authority.Recorded" do
         let
             alice = mkId 11
             after' held event = applied held (either (error . show) id (requiredBy (fst held) event))
-            secret = assured (Person.mkInvitationSecret key32)
+            secret = assured (mkInvitationSecret key32)
+            signature = signJoining secret (mkId 90) (mkId 60) alice (NewCredential aliceKey testPublicKey "phone")
             inviting =
                 ActorEvent
-                    (ActorInvited (mkId 60) (ExistingActor alice) (Person.hashInvitationSecret secret) checkedNow)
+                    (ActorInvited (mkId 60) alice (invitationKeyOf secret) checkedNow)
             terms = Person.SessionTerms (mkId 70) alice (mkId 91) (mkId 1) checkedNow checkedNow genesisEpoch
             evidence = Person.PasskeyEvidence aliceKey "" "" ""
             aliceKey = assured (Person.mkCredentialId "alice")
@@ -347,30 +348,16 @@ spec = describe "Domain.Authority.Recorded" do
             invited = after' (roster founded) inviting
             signedIn = after' (roster founded) (ActorEvent (ActorSignedIn (Person.SessionStart terms evidence)))
         Map.lookup 5 (active (fst invited)) `shouldBe` Just (permissionsOf (Invitation alice (mkId 60)))
-        changes invited (ActorEvent (ActorJoined (mkId 60) secret)) `shouldBe` Right [Revoking 5]
+        changes invited (ActorEvent (ActorJoined (mkId 60) signature)) `shouldBe` Right [Revoking 5]
+        changes invited (ActorEvent (ActorInvitationWithdrawn (mkId 60) why)) `shouldBe` Right [Revoking 5]
+        for_ [ActorJoined (mkId 61) signature, ActorInvitationWithdrawn (mkId 61) why] \event ->
+            changes invited (ActorEvent event) `shouldBe` Left (NotStanding (InvitationName (mkId 61)))
         Map.lookup 5 (active (fst signedIn))
             `shouldBe` Just (permissionsOf (Session alice (mkId 1) (mkId 70)))
         changes signedIn (ActorEvent (ActorSignedOut (mkId 70))) `shouldBe` Right [Revoking 5]
         changes (roster founded) (ActorEvent (ActorCredentialsReset alice [aliceKey]))
             `shouldBe` Right [Revoking 4]
-
-    it "AU9 招く利用者を、招待する側が登録していなければ、招待を操作に直せない" do
-        let
-            (r, _) = roster founded
-            inviting target =
-                ActorEvent
-                    ( ActorInvited
-                        (mkId 60)
-                        target
-                        (Person.hashInvitationSecret (assured (Person.mkInvitationSecret key32)))
-                        checkedNow
-                    )
-        void' (requiredBy r (inviting (NewActor "carol" Person.Member)))
-            `shouldBe` Left (InvitesNobody (mkId 60))
-        requiredBy r (inviting (ExistingActor (mkId 11)))
-            `shouldBe` Right [Enrolling (permissionsOf (Invitation (mkId 11) (mkId 60))) Nothing SignsWhenUsed]
     where
-        void' = fmap (const ())
         uses =
             Map.fromList
                 [ (0, permissionsOf (Device (mkId 1) Owner))

@@ -416,6 +416,8 @@ commandForms = \case
         , "owl actor invite NAME [--role owner|member] [--book DIR]"
         , "owl actor invite --passkey-for ACTOR [--book DIR]"
         , "owl actor join CODE [--label LABEL] [--book DIR]"
+        , "owl actor invitations [--book DIR]"
+        , "owl actor withdraw INVITATION --reason REASON [--book DIR]"
         , "owl actor list [--book DIR]"
         , "owl actor show [ACTOR] [--book DIR]"
         , "owl actor role ACTOR owner|member [--book DIR]"

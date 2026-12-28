@@ -54,8 +54,6 @@ nameOf = \case
 data Unmatched
     = -- | 有効な登録がない
       NotStanding Name
-    | -- | 招待した時点で、招く利用者がまだ登録されていない。招待する側が、同じ記録で登録する
-      InvitesNobody InvitationId
     deriving stock (Eq, Show)
 
 
@@ -121,8 +119,8 @@ byRegistry now = \case
     Person.ApprovalPolicyChanged Person.ApprovalOptional
         | null (standingAs now WaiverName) -> Right [enrolling Nothing Waiver]
         | otherwise -> Right []
-    Person.ActorInvited i (Person.ExistingActor a) _ _ -> Right [enrolling Nothing (Invitation a i)]
-    Person.ActorInvited i (Person.NewActor _ _) _ _ -> Left (InvitesNobody i)
+    Person.ActorInvited i a _ _ -> Right [enrolling Nothing (Invitation a i)]
+    Person.ActorInvitationWithdrawn i _ -> stopping now (InvitationName i)
     -- 使った招待は、使った記録が終わらせる
     Person.ActorJoined i _ -> stopping now (InvitationName i)
     Person.ActorSignedIn start ->

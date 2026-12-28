@@ -24,6 +24,9 @@ data ActorAction
     | -- | 既存の利用者へのパスキー追加の招待
       InvitePasskeyAction Text
     | JoinActorAction SecretText (Maybe Text)
+    | ListInvitationsAction
+    | -- | 招待・取り消しの理由
+      WithdrawInvitationAction Text Text
     | ListActorsAction
     | ShowActorAction (Maybe Text)
     | ChangeActorRoleAction Text ActorRole
@@ -52,6 +55,9 @@ actorCommand args = do
             only ["--role"] a *> (InviteActorAction name <$> maybe (Just Member) roleOf (text "--role" a))
         ["invite"] -> only ["--passkey-for"] a *> (InvitePasskeyAction <$> text "--passkey-for" a)
         ["join", code] -> JoinActorAction (SecretText code) (text "--label" a) <$ only ["--label"] a
+        ["invitations"] -> ListInvitationsAction <$ only [] a
+        ["withdraw", invitation] ->
+            only ["--reason"] a *> (WithdrawInvitationAction invitation <$> required "--reason" a)
         ["list"] -> ListActorsAction <$ only [] a
         ["show"] -> ShowActorAction Nothing <$ only [] a
         ["show", actor] -> ShowActorAction (Just actor) <$ only [] a

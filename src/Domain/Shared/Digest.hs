@@ -55,8 +55,6 @@ data HashPurpose
       SessionPurpose
     | -- | 足すパスキーの所有の証明のチャレンジ（6.25.2）
       CredentialProofPurpose
-    | -- | 利用者の招待の秘密（6.25.8）
-      InvitationPurpose
     | -- | 端末のペアリングの招待の秘密（6.22.4）
       PeerInvitationPurpose
     | -- | 抹消できる値（ソルトと値。設計書 9.15.3）
@@ -95,9 +93,6 @@ instance KnownPurpose 'SessionPurpose where purposeLabel _ = "actor-session"
 
 
 instance KnownPurpose 'CredentialProofPurpose where purposeLabel _ = "credential-proof"
-
-
-instance KnownPurpose 'InvitationPurpose where purposeLabel _ = "actor-invitation"
 
 
 instance KnownPurpose 'PeerInvitationPurpose where purposeLabel _ = "peer-invitation"

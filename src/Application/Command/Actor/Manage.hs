@@ -7,7 +7,9 @@
 module Application.Command.Actor.Manage
     ( actorContext
     , registerActor
+    , inviteNewActor
     , inviteActor
+    , withdrawInvitation
     , joinActor
     , addCredential
     , revokeCredential
@@ -29,27 +31,33 @@ import Application.Command.Run
 import Domain.Actor
     ( ActorCommand (..)
     , ActorContext (..)
+    , ActorError (InvitationInvalid)
     , ActorId
     , ActorRole
     , ApprovalPolicy
     , CredentialId
+    , InvitationFlaw (InvitationUnknown)
     , InvitationId
+    , InvitationKey
     , InvitationSecret
-    , InvitationTarget
     , NewCredential
     , PasskeyAssertion
     , SessionId
     , SessionTerms
+    , registryOrganization
+    , signJoining
     )
 import Domain.Book
     ( BookCommand (..)
+    , BookError (BookActorError)
     , BookState
+    , bookActors
     , bookIdentity
     , bookMembership
     )
 import Domain.Book.Settings (bookId)
 import Domain.Membership (membershipEpoch)
-import Domain.Shared.Digest (Digest, HashPurpose (..))
+import Domain.Shared.Digest (HashPurpose (..))
 import Domain.Shared.Reason (Reason)
 
 
@@ -83,18 +91,47 @@ registerActor env state name role =
         (actor <$) <$> runActor env state (RegisterActor actor name role)
 
 
+-- | 新しい利用者を登録し、同じ記録で、その利用者を招く。
+inviteNewActor
+    :: CommandEnv
+    -> BookState
+    -> Text
+    -> ActorRole
+    -> UTCTime
+    -> InvitationKey
+    -> Either AppError (Committed InvitationId)
+inviteNewActor env state name role expires key =
+    (invitation <$)
+        <$> commitCommands
+            env
+            state
+            ( WriteActor context (RegisterActor actor name role)
+                :| [WriteActor context (InviteActor invitation actor key expires)]
+            )
+    where
+        context = actorContext env state
+        invitation = freshId 1 env
+        actor = freshId 2 env
+
+
+-- | 登録してある利用者を、パスキーを足すように招く。
 inviteActor
     :: CommandEnv
     -> BookState
-    -> InvitationTarget
+    -> ActorId
     -> UTCTime
-    -> Digest 'InvitationPurpose
+    -> InvitationKey
     -> Either AppError (Committed InvitationId)
-inviteActor env state target expires secretHash =
-    let
+inviteActor env state actor expires key =
+    (invitation <$) <$> runActor env state (InviteActor invitation actor key expires)
+    where
         invitation = freshId 1 env
-    in
-        (invitation <$) <$> runActor env state (InviteActor invitation target secretHash expires)
+
+
+withdrawInvitation
+    :: CommandEnv -> BookState -> InvitationId -> Reason -> Either AppError (Committed ())
+withdrawInvitation env state invitation reason =
+    runActor env state (WithdrawInvitation invitation reason)
 
 
 joinActor
@@ -105,8 +142,15 @@ joinActor
     -> ActorId
     -> NewCredential
     -> Either AppError (Committed ())
-joinActor env state invitation secret actor credential =
-    runActor env state (JoinActor invitation secret actor credential)
+joinActor env state invitation secret actor credential = case bookActors state of
+    Nothing -> Left (Rejected [BookActorError (InvitationInvalid InvitationUnknown)])
+    Just registry ->
+        runActor env state $
+            JoinActor
+                invitation
+                (signJoining secret (registryOrganization registry) invitation actor credential)
+                actor
+                credential
 
 
 addCredential

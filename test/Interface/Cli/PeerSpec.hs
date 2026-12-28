@@ -219,6 +219,10 @@ spec = describe "parseLaunch" $ do
             parseInvocation ["actor", "join", "owl-actor-invite/1.secret"]
                 `shouldBe` Right
                     (Actors "." (JoinActorAction (SecretText "owl-actor-invite/1.secret") Nothing))
+            parseInvocation ["actor", "invitations"]
+                `shouldBe` Right (Actors "." ListInvitationsAction)
+            parseInvocation ["actor", "withdraw", "INV-12345678", "--reason", "誤送信"]
+                `shouldBe` Right (Actors "." (WithdrawInvitationAction "INV-12345678" "誤送信"))
             parseInvocation ["actor", "list"] `shouldBe` Right (Actors "." ListActorsAction)
             parseInvocation ["actor", "show", "Alice"]
                 `shouldBe` Right (Actors "." (ShowActorAction (Just "Alice")))
@@ -246,8 +250,9 @@ spec = describe "parseLaunch" $ do
                 , ["actor", "setup"]
                 , ["actor", "invite", "Bob", "--role", "admin"]
                 , ["actor", "retire", "Alice"]
+                , ["actor", "withdraw", "INV-12345678"]
                 , ["actor", "passkey", "revoke", "Alice", "phone"]
                 , ["actor", "policy", "sometimes"]
                 , ["actor", "list", "--passkey"]
                 ]
-                `shouldBe` replicate 8 (Left (CommandUsage Actor))
+                `shouldBe` replicate 9 (Left (CommandUsage Actor))

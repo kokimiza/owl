@@ -7,6 +7,7 @@ Organization Root 鍵の署名は 'ctxRootSigned' で渡す。ドメインはパ
 module Domain.Actor
     ( module Domain.Actor.Registry
     , module Domain.Actor.Approval
+    , module Domain.Actor.Invitation
     , module Domain.Actor.Subject
     , ActorContext (..)
     , ActorCommand (..)
@@ -24,6 +25,7 @@ import Data.Time.Clock (NominalDiffTime, UTCTime, diffUTCTime)
 import Data.Text qualified as T
 
 import Domain.Actor.Approval
+import Domain.Actor.Invitation
 import Domain.Actor.Registry hiding (Actor)
 import Domain.Actor.Subject
 import Domain.Shared.Actor (Actor (..), actorNameText)
@@ -32,7 +34,7 @@ import Domain.Shared.Epoch (Epoch, nextEpoch)
 import Domain.Shared.Id (displayId)
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Text (isBlank)
-import Domain.Shared.Validation (check, ok, toEither)
+import Domain.Shared.Validation (check, toEither)
 
 
 -- | 判断する Tx の条件と、基盤が検証した事実。
@@ -62,9 +64,12 @@ data ActorCommand
     | AddCredential ActorId NewCredential
     | RevokeCredential ActorId CredentialId Reason
     | ChangeApprovalPolicy ApprovalPolicy
-    | InviteActor InvitationId InvitationTarget (Digest 'InvitationPurpose) UTCTime
-    | -- | 招待による参加。対象と役割は招待が決め、参加する側は Actor ID とパスキーだけを出す
-      JoinActor InvitationId InvitationSecret ActorId NewCredential
+    | -- | 登録してある利用者を招く。新しい利用者は、先に 'RegisterActor' で登録する
+      InviteActor InvitationId ActorId InvitationKey UTCTime
+    | -- | 漏れた・要らなくなった招待を、期限を待たずに終わらせる
+      WithdrawInvitation InvitationId Reason
+    | -- | 招待による参加。利用者と役割は招待した側が決めている
+      JoinActor InvitationId JoiningSignature ActorId NewCredential
     | -- | 復旧（6.22.5）に付随する、Owner のパスキーの初期化と追加
       RecoverOwner ActorId NewCredential
     | SignIn SessionTerms (PasskeyAssertion 'SessionPurpose)
@@ -122,33 +127,28 @@ decideCommand ctx cmd reg = case cmd of
     ChangeApprovalPolicy p -> do
         administer
         Right [ApprovalPolicyChanged p]
-    InviteActor i target digest expires -> do
+    InviteActor i a key expires -> do
         administer
-        targetOk <- case target of
-            NewActor name _ -> Right (check (not (isBlank name)) EmptyActorName)
-            ExistingActor a -> current a >> Right (ok ())
+        _ <- current a
         toEither $
-            (\() () () -> [ActorInvited i target digest expires])
+            (\() () -> [ActorInvited i a key expires])
                 <$> check (isNothing (findInvitation i reg)) (InvitationAlreadyIssued i)
                 <*> check (within maxInvitationLength expires) (InvitationInvalid InvitationPeriodInvalid)
-                <*> targetOk
-    JoinActor i secret a new -> do
-        invitation <- maybe (Left [InvitationInvalid InvitationUnknown]) Right (findInvitation i reg)
+    WithdrawInvitation i why -> do
+        administer
+        _ <- openInvitation i
+        Right [ActorInvitationWithdrawn i why]
+    JoinActor i signature a new -> do
+        invitation <- openInvitation i
         toEither $
             (\() () () -> ())
-                <$> check (not (isInvitationConsumed invitation)) (InvitationInvalid InvitationConsumed)
-                <*> check (ctxRecordedAt ctx < invitationExpiresAt invitation) (InvitationInvalid InvitationExpired)
+                <$> check (ctxRecordedAt ctx < invitationExpiresAt invitation) (InvitationInvalid InvitationExpired)
+                <*> check (a == invitationFor invitation) (InvitationInvalid TargetMismatch)
                 <*> check
-                    (hashInvitationSecret secret == invitationSecretHash invitation)
+                    (verifyJoining (invitationKey invitation) (registryOrganization reg) i a new signature)
                     (InvitationInvalid SecretMismatch)
-        registered <- case invitationTarget invitation of
-            NewActor name role
-                | isJust (findActor a reg) -> Left [ActorAlreadyRegistered a]
-                | otherwise -> Right [ActorRegistered a name role]
-            ExistingActor b
-                | a /= b -> Left [InvitationInvalid TargetMismatch]
-                | otherwise -> [] <$ current b
-        (\() -> ActorJoined i secret : registered <> [CredentialAdded a new]) <$> newCredential new
+        _ <- current a
+        (\() -> [ActorJoined i signature, CredentialAdded a new]) <$> newCredential new
     RecoverOwner a new -> do
         actor <- current a
         toEither $
@@ -201,6 +201,12 @@ decideCommand ctx cmd reg = case cmd of
         current a = do
             actor <- known a
             if isJust (actorRetirement actor) then Left [RetiredActor a] else Right actor
+        openInvitation i = do
+            invitation <- maybe (Left [InvitationInvalid InvitationUnknown]) Right (findInvitation i reg)
+            case invitationStatus invitation of
+                InvitationOpen -> Right invitation
+                InvitationUsed -> Left [InvitationInvalid InvitationConsumed]
+                InvitationWithdrawnFor _ -> Left [InvitationInvalid InvitationWithdrawn]
         within limit expires =
             ctxRecordedAt ctx < expires && diffUTCTime expires (ctxRecordedAt ctx) <= limit
 

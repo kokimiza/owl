@@ -82,6 +82,7 @@ pagesOf = \case
         ActorCredentialsReset _ cs -> map PasskeyPage cs
         ApprovalPolicyChanged _ -> [PolicyPage]
         ActorInvited i _ _ _ -> [InvitationPage i]
+        ActorInvitationWithdrawn i _ -> [InvitationPage i]
         ActorJoined i _ -> [InvitationPage i]
         ActorSignedIn start -> [SessionPage (termsSession (sessionTerms start))]
         ActorSignedOut s -> [SessionPage s]

@@ -17,6 +17,9 @@
   "actorCredentialsReset": {
     "text": "パスキーの再設定"
   },
+  "actorInvitationWithdrawn": {
+    "text": "利用者の招待の取り消し"
+  },
   "actorInvited": {
     "text": "利用者の招待"
   },

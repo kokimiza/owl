@@ -226,6 +226,7 @@ library
         Domain.Taxpayer.State
         Domain.Actor
         Domain.Actor.Approval
+        Domain.Actor.Invitation
         Domain.Actor.Assertion
         Domain.Actor.RecordedEvents
         Domain.Actor.Subject
@@ -1444,6 +1445,8 @@ library
         Interface.Catalog.Search.Explore
         Interface.Controller.Search.Explore
         Interface.Controller.Actor.Enroll
+        Interface.Controller.Actor.Administration
+        Interface.Controller.Actor.Invitation
         Interface.Controller.Actor.Manage
         Interface.Controller.Actor.Setup
         Interface.Controller.Peer.Keys
@@ -1774,6 +1777,7 @@ test-suite owl-test
         Infrastructure.OpenBook.ApprovalSpec
         Infrastructure.OpenBook.DivergedSpec
         Infrastructure.OpenBook.RecoverySpec
+        Infrastructure.OpenBook.InvitationSpec
         Infrastructure.OpenBook.SignInSpec
         Infrastructure.OpenBook.SandboxSpec
         Interface.Controller.Sandbox.ManageSpec

@@ -20,13 +20,13 @@ import Domain.Actor
     ( ActorEvent (..)
     , ActorRole (..)
     , ApprovalPolicy (..)
-    , InvitationTarget (..)
     , NewCredential (..)
     , SessionStart (..)
     , SessionTerms (..)
-    , hashInvitationSecret
+    , invitationKeyOf
     , mkInvitationSecret
     , mkPasskeyPublicKey
+    , signJoining
     )
 import Domain.Actor.Approval (ActorClaim (..))
 import Domain.Actor.Registry (PasskeyEvidence (..), mkCredentialId)
@@ -81,10 +81,11 @@ actorEventSamples =
         , ActorCredentialsReset alice [assured (mkCredentialId "cred-1")]
         , ActorInvited
             (mkId 60)
-            (NewActor "Bob" Member)
-            (hashInvitationSecret secret)
+            alice
+            (invitationKeyOf secret)
             (UTCTime (fromGregorian 2026 6 2) (secondsToDiffTime 36000))
-        , ActorJoined (mkId 60) secret
+        , ActorInvitationWithdrawn (mkId 60) reason
+        , ActorJoined (mkId 60) (signJoining secret (mkId 90) (mkId 60) alice credential)
         , ActorSignedIn (SessionStart terms evidence)
         , ActorSignedOut session
         ]

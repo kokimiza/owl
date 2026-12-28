@@ -21,7 +21,6 @@ import Domain.Actor.Registry
     , BookId
     , InvitationFlaw (..)
     , InvitationId
-    , InvitationTarget (..)
     , NewCredential (..)
     , PasskeyEvidence (..)
     , SessionFlaw (..)
@@ -136,13 +135,12 @@ checkPerson at book event following directory = case event of
             (Left (DecidedOtherwise (ActorEvent event) [ActorEvent (ActorCredentialsReset a (keysOf a))]))
         (length (keysAddedTo a) == 1) `orPerson` RecoveryNotAuthorized
     ApprovalPolicyChanged _ -> Right ()
-    ActorInvited i target _ expires -> do
+    ActorInvited i a _ expires -> do
         null (on (InvitationPage i)) `orPerson` InvitationAlreadyIssued i
         (writtenAt at < expires && diffUTCTime expires (writtenAt at) <= maxInvitationLength)
             `orPerson` InvitationInvalid InvitationPeriodInvalid
-        case target of
-            ExistingActor a -> checkRegistered a
-            NewActor _ _ -> refusePerson (InvitationInvalid TargetMismatch)
+        checkRegistered a
+    ActorInvitationWithdrawn _ _ -> Right ()
     ActorJoined i _ -> do
         expires <- maximumOf [e | ActorEvent (ActorInvited _ _ _ e) <- on (InvitationPage i)]
         (writtenAt at < expires) `orPerson` InvitationInvalid InvitationExpired

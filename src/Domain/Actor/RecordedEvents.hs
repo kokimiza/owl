@@ -64,10 +64,8 @@ data RecordedStep
 recordedSteps :: [ActorEvent] -> Maybe [RecordedStep]
 recordedSteps = \case
     [] -> Just []
-    ActorJoined invitation secret : ActorRegistered actor _ _ : CredentialAdded owner new : rest
-        | actor == owner -> (Commanded (JoinActor invitation secret actor new) :) <$> recordedSteps rest
-    ActorJoined invitation secret : CredentialAdded owner new : rest ->
-        (Commanded (JoinActor invitation secret owner new) :) <$> recordedSteps rest
+    ActorJoined invitation signature : CredentialAdded owner new : rest ->
+        (Commanded (JoinActor invitation signature owner new) :) <$> recordedSteps rest
     ActorCredentialsReset actor _ : CredentialAdded owner new : rest
         | actor == owner -> (Commanded (RecoverOwner actor new) :) <$> recordedSteps rest
     ActorSignedIn start : rest -> (StartedSession start :) <$> recordedSteps rest
@@ -83,7 +81,8 @@ commandOf = \case
     CredentialAdded actor new -> Just (AddCredential actor new)
     CredentialRevoked actor credential reason -> Just (RevokeCredential actor credential reason)
     ApprovalPolicyChanged policy -> Just (ChangeApprovalPolicy policy)
-    ActorInvited invitation target digest expires -> Just (InviteActor invitation target digest expires)
+    ActorInvited invitation actor key expires -> Just (InviteActor invitation actor key expires)
+    ActorInvitationWithdrawn invitation reason -> Just (WithdrawInvitation invitation reason)
     ActorSignedOut session -> Just (SignOut session)
     ActorCredentialsReset _ _ -> Nothing
     ActorJoined _ _ -> Nothing

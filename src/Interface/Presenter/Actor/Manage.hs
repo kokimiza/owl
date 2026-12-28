@@ -5,6 +5,7 @@
 -}
 module Interface.Presenter.Actor.Manage
     ( presentActors
+    , presentInvitations
     , presentActorFailure
     , presentPasskeyFailure
     , presentApprovalRequest
@@ -16,11 +17,16 @@ module Interface.Presenter.Actor.Manage
 where
 
 import Data.Text (Text)
+import Data.Time.Format.ISO8601 (iso8601Show)
+
+import Data.Text qualified as T
 
 import Domain.Actor (ActorRole (..), ApprovalPolicy (..))
 import Domain.Event (DomainEvent)
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (displayId)
+import Domain.Shared.IdResolution (displayIdAmong)
+import Domain.Shared.Reason (reasonToText)
 import Infrastructure.OpenBook (ApprovalFailure (..), Failure (..), PasskeyFailure)
 import Interface.Catalog.Cli.Actor
 import Interface.Catalog.Event (eventNameText)
@@ -29,7 +35,12 @@ import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Failure (plainLabels, presentFailure)
 import Interface.Presenter.History.Log (joinTexts)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
-import Query.ActorView (ActorView (..), CredentialView (..))
+import Query.ActorView
+    ( ActorView (..)
+    , CredentialView (..)
+    , InvitationProgress (..)
+    , InvitationView (..)
+    )
 import Query.Log (eventNames)
 
 
@@ -82,6 +93,25 @@ presentActors lang (Epoch epoch) policy actors
                     then credentialActiveText lang
                     else credentialRevokedText lang
                 )
+
+
+presentInvitations :: Language -> [InvitationView] -> Outcome
+presentInvitations lang = \case
+    [] -> succeeded [noInvitationsText lang]
+    views -> succeeded (map (line (map invitationViewId views)) views)
+    where
+        line known view =
+            invitationLineText
+                lang
+                (T.pack (iso8601Show (invitationViewExpiresAt view)))
+                (displayIdAmong known (invitationViewId view))
+                (invitationViewActor view)
+                (progress view)
+        progress view = case invitationViewProgress view of
+            AwaitingUse -> invitationOpenText lang
+            Lapsed -> invitationLapsedText lang
+            Used -> invitationUsedText lang
+            WithdrawnFor why -> invitationWithdrawnForText lang (reasonToText why)
 
 
 presentActorFailure :: Language -> Failure -> Outcome

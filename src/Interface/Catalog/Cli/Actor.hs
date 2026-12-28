@@ -23,6 +23,15 @@ module Interface.Catalog.Cli.Actor
     , credentialRevokedText
     , credentialRevokedDoneText
     , defaultSavedText
+    , invitationAmbiguousText
+    , invitationLapsedText
+    , invitationLineText
+    , invitationNotFoundText
+    , invitationOpenText
+    , invitationUsedText
+    , invitationWithdrawnText
+    , invitationWithdrawnForText
+    , noInvitationsText
     , inviteBookMismatchText
     , inviteCodeText
     , joinDoneText
@@ -276,3 +285,39 @@ setupLaterText lang = setupLater (localeOf lang)
 
 setupSpareText :: Language -> Text
 setupSpareText lang = setupSpare (localeOf lang)
+
+
+invitationAmbiguousText :: Language -> Text -> Text
+invitationAmbiguousText lang p0 = invitationAmbiguous (localeOf lang) p0
+
+
+invitationLapsedText :: Language -> Text
+invitationLapsedText lang = invitationLapsed (localeOf lang)
+
+
+invitationLineText :: Language -> Text -> Text -> Text -> Text -> Text
+invitationLineText lang p0 p1 p2 p3 = invitationLine (localeOf lang) p0 p1 p2 p3
+
+
+invitationNotFoundText :: Language -> Text -> Text
+invitationNotFoundText lang p0 = invitationNotFound (localeOf lang) p0
+
+
+invitationOpenText :: Language -> Text
+invitationOpenText lang = invitationOpen (localeOf lang)
+
+
+invitationUsedText :: Language -> Text
+invitationUsedText lang = invitationUsed (localeOf lang)
+
+
+invitationWithdrawnText :: Language -> Text
+invitationWithdrawnText lang = invitationWithdrawn (localeOf lang)
+
+
+invitationWithdrawnForText :: Language -> Text -> Text
+invitationWithdrawnForText lang p0 = invitationWithdrawnFor (localeOf lang) p0
+
+
+noInvitationsText :: Language -> Text
+noInvitationsText lang = noInvitations (localeOf lang)

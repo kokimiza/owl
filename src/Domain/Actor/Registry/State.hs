@@ -7,6 +7,7 @@ module Domain.Actor.Registry.State
     , findAllActors
     , findCredentialOwner
     , findInvitation
+    , findAllInvitations
     , findSession
     , policyAt
     , hasCredentialedOwnerAt
@@ -27,7 +28,6 @@ import Data.Map.Strict qualified as Map
 
 import Domain.Actor.Registry.Entity
 import Domain.Actor.Registry.Key
-import Domain.Shared.Digest (Digest, HashPurpose (..))
 import Domain.Shared.Epoch (Epoch, genesisEpoch, nextEpoch)
 import Domain.Shared.Reason (Reason)
 
@@ -80,6 +80,10 @@ findInvitation :: InvitationId -> ActorRegistry -> Maybe ActorInvitation
 findInvitation i = Map.lookup i . invitations
 
 
+findAllInvitations :: ActorRegistry -> [(InvitationId, ActorInvitation)]
+findAllInvitations = Map.toList . invitations
+
+
 findSession :: SessionId -> ActorRegistry -> Maybe ActorSession
 findSession s = Map.lookup s . sessions
 
@@ -106,8 +110,9 @@ data ActorEvent
     | CredentialRevoked ActorId CredentialId Reason
     | ApprovalPolicyChanged ApprovalPolicy
     | ActorCredentialsReset ActorId [CredentialId]
-    | ActorInvited InvitationId InvitationTarget (Digest 'InvitationPurpose) UTCTime
-    | ActorJoined InvitationId InvitationSecret
+    | ActorInvited InvitationId ActorId InvitationKey UTCTime
+    | ActorInvitationWithdrawn InvitationId Reason
+    | ActorJoined InvitationId JoiningSignature
     | ActorSignedIn SessionStart
     | ActorSignedOut SessionId
     deriving stock (Data, Eq, Generic, Show)
@@ -154,10 +159,12 @@ applyEvent txEpoch event reg = case event of
         reg {policies = Map.insert effective p (policies reg)}
     ActorCredentialsReset a cs ->
         onActor a (revoke ResetByRecovery cs)
-    ActorInvited i target digest expires ->
-        reg {invitations = Map.insert i (ActorInvitation target digest expires False) (invitations reg)}
-    ActorJoined i _ ->
-        reg {invitations = Map.adjust (\x -> x {isInvitationConsumed = True}) i (invitations reg)}
+    ActorInvited i invited key expires ->
+        reg {
+            invitations = Map.insert i (ActorInvitation invited key expires InvitationOpen) (invitations reg)
+            }
+    ActorInvitationWithdrawn i why -> ending i (InvitationWithdrawnFor why)
+    ActorJoined i _ -> ending i InvitationUsed
     ActorSignedIn start ->
         reg {
             sessions = Map.insert (termsSession (sessionTerms start)) (ActorSession start False) (sessions reg)
@@ -167,6 +174,7 @@ applyEvent txEpoch event reg = case event of
     where
         effective = nextEpoch txEpoch
         onActor a f = reg {actors = Map.adjust f a (actors reg)}
+        ending i status = reg {invitations = Map.adjust (\x -> x {invitationStatus = status}) i (invitations reg)}
         revoke how cs x = x {credentials = foldr (Map.adjust (stop how)) (credentials x) cs}
         stop how c
             | isNothing (credentialRevocation c) = c {credentialRevocation = Just (effective, how)}

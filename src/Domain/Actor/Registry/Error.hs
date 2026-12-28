@@ -49,9 +49,11 @@ data SessionFlaw
 data InvitationFlaw
     = InvitationUnknown
     | InvitationConsumed
+    | InvitationWithdrawn
     | InvitationExpired
-    | SecretMismatch
-    | -- | 参加する側が招待の対象・役割を変えた
+    | -- | 招待の鍵で署名していない
+      SecretMismatch
+    | -- | 参加する側が、招待された利用者を変えた
       TargetMismatch
     | -- | 期限が発行の前か、発行から 24 時間を超える
       InvitationPeriodInvalid

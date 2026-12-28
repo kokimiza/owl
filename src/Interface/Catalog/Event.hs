@@ -49,6 +49,7 @@ namesIn lang =
         , ("AccountReactivated", accountReactivated locale)
         , ("AccountRenamed", accountRenamed locale)
         , ("ActorCredentialsReset", actorCredentialsReset locale)
+        , ("ActorInvitationWithdrawn", actorInvitationWithdrawn locale)
         , ("ActorInvited", actorInvited locale)
         , ("ActorJoined", actorJoined locale)
         , ("ActorRegistered", actorRegistered locale)

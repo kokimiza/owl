@@ -6,7 +6,10 @@
 module Query.ActorView
     ( ActorView (..)
     , CredentialView (..)
+    , InvitationView (..)
+    , InvitationProgress (..)
     , actorViews
+    , invitationViews
     , findActiveCredential
     , currentPolicy
     , SubjectView (..)
@@ -15,14 +18,18 @@ module Query.ActorView
 where
 
 import Data.Text (Text)
+import Data.Time.Clock (UTCTime)
 
 import Domain.Actor
     ( ActorId
     , ActorRole
     , ApprovalPolicy
     , CredentialId
+    , InvitationId
+    , InvitationStatus (..)
     , actorId
     , actorName
+    , actorNameIn
     , actorRegisteredAt
     , actorRetirement
     , credentialAddedAt
@@ -30,7 +37,11 @@ import Domain.Actor
     , credentialLabel
     , credentialRevocation
     , findAllActors
+    , findAllInvitations
     , findCredentials
+    , invitationExpiresAt
+    , invitationFor
+    , invitationStatus
     , isActorActiveAt
     , isCredentialActiveAt
     , policyAt
@@ -42,6 +53,7 @@ import Domain.Book.State (BookState, bookActors, bookMembership)
 import Domain.Membership (membershipEpoch)
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Epoch (Epoch)
+import Domain.Shared.Reason (Reason)
 
 
 data CredentialView = CredentialView {
@@ -91,6 +103,44 @@ actorViews state = case bookActors state of
         ]
     where
         epoch = membershipEpoch (bookMembership state)
+
+
+data InvitationProgress
+    = AwaitingUse
+    | -- | 使われないまま期限を過ぎた
+      Lapsed
+    | Used
+    | WithdrawnFor Reason
+    deriving stock (Eq, Show)
+
+
+data InvitationView = InvitationView {
+    invitationViewId :: InvitationId
+    , invitationViewActor :: Text
+    , invitationViewExpiresAt :: UTCTime
+    , invitationViewProgress :: InvitationProgress
+    }
+    deriving stock (Eq, Show)
+
+
+-- | 利用者の招待の一覧（FR-ACT-009）。期限は、引数の時刻で見る。
+invitationViews :: UTCTime -> BookState -> [InvitationView]
+invitationViews now state =
+    [ InvitationView
+        i
+        (actorNameIn registry (invitationFor invitation))
+        (invitationExpiresAt invitation)
+        ( case invitationStatus invitation of
+            InvitationUsed -> Used
+            InvitationWithdrawnFor why -> WithdrawnFor why
+            InvitationOpen
+                | now < invitationExpiresAt invitation -> AwaitingUse
+                | otherwise -> Lapsed
+        )
+    | (i, invitation) <- foldMap findAllInvitations registry
+    ]
+    where
+        registry = bookActors state
 
 
 -- | 利用者の有効なパスキーを、付けた名前で探す。同じ名前が複数あれば、取り違えないよう選ばない。

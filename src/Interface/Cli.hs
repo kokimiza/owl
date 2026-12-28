@@ -141,6 +141,7 @@ recordsUnderSubject = \case
     Actors _ action -> case action of
         SetupActorAction {} -> False
         JoinActorAction _ _ -> False
+        ListInvitationsAction -> False
         ListActorsAction -> False
         ShowActorAction _ -> False
         _ -> True

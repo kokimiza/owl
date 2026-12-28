@@ -93,7 +93,7 @@ decodeActorInviteCode text = case T.splitOn "." text of
             _ -> Nothing
 
 
--- | 招待の秘密を新しく作る（32 バイト）。記録するのはハッシュだけ。
+-- | 招待の秘密を新しく作る。記録するのは公開鍵だけ。
 newInvitationSecret :: IO InvitationSecret
 newInvitationSecret = do
     bytes <- getRandomBytes 32

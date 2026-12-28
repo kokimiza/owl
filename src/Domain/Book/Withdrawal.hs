@@ -37,6 +37,7 @@ isWithdrawal state = \case
         ActorRetired _ _ -> True
         CredentialRevoked {} -> True
         ActorCredentialsReset _ _ -> True
+        ActorInvitationWithdrawn _ _ -> True
         ActorSignedOut _ -> True
         ActorRoleChanged _ role -> role == Registry.Member
         ApprovalPolicyChanged policy -> policy == ApprovalRequired

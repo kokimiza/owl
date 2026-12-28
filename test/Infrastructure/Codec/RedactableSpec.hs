@@ -78,7 +78,6 @@ keptTexts =
         , "LabelName"
         , "Measure"
         , "Named"
-        , "NewActor"
         , "NoPosting"
         , "NotPerformed"
         , "OtherAcquisition"

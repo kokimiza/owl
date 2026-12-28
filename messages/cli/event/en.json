@@ -17,6 +17,9 @@
   "actorCredentialsReset": {
     "text": "Actor credentials reset"
   },
+  "actorInvitationWithdrawn": {
+    "text": "Actor invitation withdrawn"
+  },
   "actorInvited": {
     "text": "Actor invited"
   },

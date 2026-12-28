@@ -30,7 +30,7 @@ module Support.Personnel
     , inviteUntil
     , adding
     , welcoming
-    , secret
+    , joining
     , addKey
     , rotated
     , device
@@ -46,11 +46,11 @@ import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
+import Domain.Actor.Invitation
 import Domain.Actor.Registry
     ( ActorEvent (..)
     , ActorId
     , CredentialId
-    , InvitationTarget (..)
     , NewCredential (..)
     )
 import Domain.Authority
@@ -217,14 +217,21 @@ welcoming n who =
     ActorEvent
         ( ActorInvited
             (mkId n)
-            (ExistingActor who)
-            (Person.hashInvitationSecret secret)
+            who
+            (invitationKeyOf secret)
             (addUTCTime 3600 checkedNow)
         )
 
 
-secret :: Person.InvitationSecret
-secret = assured (Person.mkInvitationSecret (bytes 1))
+secret :: InvitationSecret
+secret = assured (mkInvitationSecret (bytes 1))
+
+
+-- | 招待を使って、その利用者にパスキーを足す。
+joining :: Int -> ActorId -> ByteString -> [DomainEvent]
+joining n who name = [ActorEvent (ActorJoined (mkId n) signature), addKey who name]
+    where
+        signature = signJoining secret (mkId 90) (mkId n) who (passkey (keyNamed name))
 
 
 addKey :: ActorId -> ByteString -> DomainEvent

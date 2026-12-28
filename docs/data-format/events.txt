@@ -38,8 +38,9 @@ ActorClaim.Declared Text
 ActorClaim.Registered Id 'KActor
 ActorClaim.SignedIn Id 'KActor, Id 'KSession
 ActorEvent.ActorCredentialsReset Id 'KActor, [CredentialId]
-ActorEvent.ActorInvited Id 'KInvitation, InvitationTarget, Digest 'InvitationPurpose, UTCTime
-ActorEvent.ActorJoined Id 'KInvitation, InvitationSecret
+ActorEvent.ActorInvitationWithdrawn Id 'KInvitation, Reason
+ActorEvent.ActorInvited Id 'KInvitation, Id 'KActor, InvitationKey, UTCTime
+ActorEvent.ActorJoined Id 'KInvitation, JoiningSignature
 ActorEvent.ActorRegistered Id 'KActor, Text, ActorRole
 ActorEvent.ActorRetired Id 'KActor, Reason
 ActorEvent.ActorRoleChanged Id 'KActor, ActorRole
@@ -274,7 +275,6 @@ DepreciationStart.FromAvailableMonth
 DifferenceKind.ExternalError
 DifferenceKind.OtherDifference
 DifferenceKind.TimingDifference
-Digest.Digest {digestAlg : Algorithm, digestHex : Text}
 Digest.Digest {digestAlg : Algorithm, digestHex : Text}
 Digest.Digest {digestAlg : Algorithm, digestHex : Text}
 Digest.Digest {digestAlg : Algorithm, digestHex : Text}
@@ -556,9 +556,7 @@ IngestionEvent.StatementImported ImportBatch, [Observation]
 InterestConvention.InterestConvention {dayCount : DayCount, timing : InterestTiming, rounding : RoundingMethod}
 InterestTiming.InAdvance
 InterestTiming.InArrears
-InvitationSecret.InvitationSecret ByteString
-InvitationTarget.ExistingActor Id 'KActor
-InvitationTarget.NewActor Text, ActorRole
+InvitationKey.InvitationKey ByteString
 InvoiceRegistration.NotRegistered
 InvoiceRegistration.Registered InvoiceRegistrationNumber, Day
 InvoiceRegistrationNumber.InvoiceRegistrationNumber Text
@@ -566,6 +564,7 @@ Issuance.Issuance {issuedOn : Day, channel : IssueChannel, recipient : Text, ext
 IssueChannel.Delivery
 IssueChannel.Publication
 IssueChannel.Submission
+JoiningSignature.JoiningSignature ByteString
 JournalEntry.JournalEntry {entryId : Id 'KJournal, entryKind : EntryKind, accountingDate : Day, description : Text, lines_ : Map Int JournalLine, nextLineNo : Int, origin : Origin, postingKey : Maybe PostingKey, entryStatus : EntryStatus, reversedBy : Maybe (Id 'KJournal), reversalPlan : Maybe ReversalPlan}
 JournalEvent.EntriesDistinguished Id 'KJournal, NonEmpty (Id 'KJournal), Reason
 JournalEvent.JournalDraftDiscarded Id 'KJournal

@@ -11,11 +11,8 @@ module Interface.Controller.Actor.Manage
     )
 where
 
-import Data.Bifunctor (first)
-import Data.Functor ((<&>))
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
-import Data.Time.Clock (addUTCTime, getCurrentTime)
 import Data.Time.Format.ISO8601 (iso8601Show)
 import Data.UUID.Types (UUID)
 
@@ -24,25 +21,16 @@ import Data.Text qualified as T
 import Application.Command.Actor.Manage
     ( changeActorRole
     , changeApprovalPolicy
-    , inviteActor
-    , joinActor
     , retireActor
     , revokeCredential
     )
 import Domain.Actor
     ( ActorId
     , ApprovalPolicy (..)
-    , InvitationTarget (..)
-    , actorNameIn
-    , findInvitation
-    , hashInvitationSecret
-    , invitationTarget
-    , maxInvitationLength
     )
 import Domain.Actor.Approval (ActorClaim (..))
-import Domain.Book (bookActors, bookIdentity, bookMembership)
-import Domain.Book.Settings (bookId)
-import Domain.Membership (membershipEpoch, membershipOrganization)
+import Domain.Book (bookMembership)
+import Domain.Membership (membershipEpoch)
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Id (displayId, parseId)
 import Domain.Shared.Reason (mkReason)
@@ -51,8 +39,9 @@ import Interface.Catalog.Cli.Actor
 import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (defaultActorName)
 import Interface.Cli (ActorAction (..), SecretText (..), Subject, usualSubject)
-import Interface.Controller.Actor.Enroll (enrollPasskey)
-import Interface.Controller.Actor.Setup (Setup (..), rememberActor, setupActor, signIn)
+import Interface.Controller.Actor.Administration (actorNameOf, administer)
+import Interface.Controller.Actor.Invitation
+import Interface.Controller.Actor.Setup (Setup (..), setupActor, signIn)
 import Interface.Controller.Subject (openAs, openBookAs, resolveActor)
 import Interface.Preferences (loadDefaultActor)
 import Interface.Presenter.Actor.Manage
@@ -67,11 +56,13 @@ runActors lang subject keys peer book action = withSession \session ->
         SetupActorAction name withPasskey label requireApproval ->
             setupActor lang session (Setup name withPasskey label requireApproval False)
         InviteActorAction name role ->
-            invite lang session (NewActor name role)
+            inviteNew lang session name role
         InvitePasskeyAction target -> case resolveActor lang session target of
             Left outcome -> pure outcome
-            Right actor -> invite lang session (ExistingActor actor)
+            Right actor -> inviteExisting lang session actor
         JoinActorAction (SecretText code) label -> join lang session code label
+        ListInvitationsAction -> listInvitations lang session
+        WithdrawInvitationAction wanted reason -> withdraw lang session wanted reason
         ListActorsAction -> pure (listOutcome lang session Nothing)
         ShowActorAction wanted -> pure $ case wanted of
             Nothing -> listOutcome lang session Nothing
@@ -134,96 +125,6 @@ runActors lang subject keys peer book action = withSession \session ->
                         >>= either
                             (pure . const (failed (noOrganizationText lang) 1))
                             act
-
-
-invite :: Language -> OpenBook -> InvitationTarget -> IO Outcome
-invite lang session target = do
-    now <- getCurrentTime
-    secret <- newInvitationSecret
-    let
-        expires = addUTCTime maxInvitationLength now
-    result <-
-        administer
-            lang
-            session
-            ( \env state ->
-                inviteActor env state target expires (hashInvitationSecret secret)
-            )
-    pure $ case result of
-        Left outcome -> outcome
-        Right (_, invitation) ->
-            case ( membershipOrganization (bookMembership (openedState session))
-                 , bookIdentity (openedState session)
-                 ) of
-                (Just org, Just identity) ->
-                    succeeded
-                        [ inviteCodeText
-                            lang
-                            ( encodeActorInviteCode
-                                ( ActorInviteCode
-                                    org
-                                    (bookId identity)
-                                    invitation
-                                    secret
-                                    expires
-                                )
-                            )
-                        ]
-                _ -> failed (noOrganizationText lang) 1
-
-
-join :: Language -> OpenBook -> Text -> Maybe Text -> IO Outcome
-join lang session code label = case decodeActorInviteCode code of
-    Nothing -> pure (failed (badInviteCodeText lang) 2)
-    Just inviteCode
-        | Just (actorCodeOrganization inviteCode)
-            /= membershipOrganization (bookMembership (openedState session))
-            || Just (actorCodeBook inviteCode)
-                /= (bookId <$> bookIdentity (openedState session)) ->
-            pure (failed (inviteBookMismatchText lang) 1)
-        | otherwise -> do
-            let
-                registry = bookActors (openedState session)
-                target =
-                    registry
-                        >>= findInvitation (actorCodeInvitation inviteCode)
-                        <&> invitationTarget
-            case target of
-                Nothing -> pure (failed (badInviteCodeText lang) 1)
-                Just (NewActor name _) -> joinAs name Nothing
-                Just (ExistingActor actor) ->
-                    joinAs (actorNameOf session actor) (Just actor)
-        where
-            joinAs name existing = do
-                actor <- maybe newActorId pure existing
-                enrolled <-
-                    enrollPasskey lang (actorCodeOrganization inviteCode) actor name (fromMaybe name label)
-                case enrolled of
-                    Left failure -> pure (presentPasskeyFailure lang failure)
-                    Right (new, prove) ->
-                        runProofUseCase
-                            session {openedActor = User (Registered actor)}
-                            prove
-                            ( \env state ->
-                                joinActor
-                                    env
-                                    state
-                                    (actorCodeInvitation inviteCode)
-                                    (actorCodeSecret inviteCode)
-                                    actor
-                                    new
-                            )
-                            >>= \case
-                                Left failure -> pure (presentActorFailure lang failure)
-                                Right _ -> do
-                                    remembered <- rememberActor lang name actor
-                                    pure (succeeded (joinDoneText lang name : remembered))
-
-
--- | 管理の操作を実行する。方針が承認を求めれば 'runUseCase' がパスキーの承認を通し、失敗したら変更しない。
-administer :: Language -> OpenBook -> UseCase r -> IO (Either Outcome (OpenBook, r))
-administer lang session useCase =
-    first (presentActorFailure lang) <$> runUseCase session useCase
 
 
 runSignIn :: Language -> KeyStore -> UUID -> FilePath -> Maybe Text -> IO Outcome
@@ -296,7 +197,3 @@ listOutcome lang session wanted =
             (\actor -> maybe True (== actorViewId actor) wanted)
             (actorViews (openedState session))
         )
-
-
-actorNameOf :: OpenBook -> ActorId -> Text
-actorNameOf = actorNameIn . bookActors . openedState
