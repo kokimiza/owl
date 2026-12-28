@@ -875,6 +875,8 @@ library
         Infrastructure.Lineage.RecoveryKey
         Infrastructure.Lineage.KeyRing
         Infrastructure.Lineage.Planning
+        Infrastructure.Lineage.Trouble
+        Infrastructure.Lineage.Line
         Infrastructure.Lineage.Recording
         Infrastructure.Crypto
         Infrastructure.Crypto.KeyStore

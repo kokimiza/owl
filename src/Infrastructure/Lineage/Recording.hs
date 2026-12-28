@@ -12,6 +12,7 @@ module Infrastructure.Lineage.Recording
     , Through (..)
     , recordIn
     , deliver
+    , tidied
     , agreedOn
     , wordingOf
     , readBook
@@ -44,46 +45,21 @@ import Domain.Book.Step.Directory (exchangeKeys)
 import Domain.Event (DomainEvent)
 import Domain.Membership (memberExchangeKeyBytes, memberSigningKeyBytes)
 import Domain.Shared.Actor (Actor)
-import Infrastructure.Crypto.KeyStore (KeyStoreError)
 import Infrastructure.Crypto.Recovery.Code (RecoveryCode)
 import Infrastructure.Lineage.Application
 import Infrastructure.Lineage.Chronicle (Chronicle, chronicleOf)
 import Infrastructure.Lineage.Envelope
 import Infrastructure.Lineage.KeyRing
+import Infrastructure.Lineage.Line
 import Infrastructure.Lineage.Planning
 import Infrastructure.Lineage.RecoveryKey
 import Infrastructure.Lineage.Ruling (standingFrom)
 import Infrastructure.Lineage.Signing (keySigner)
 import Infrastructure.Lineage.Spoken
+import Infrastructure.Lineage.Trouble
 import Infrastructure.Lineage.Unveil (Wording, wordingIn)
 
 import Domain.Authority qualified as Owl
-
-
-type BookRecord s = Record s Grant Spoken (Judged CommitId) Objection
-
-
--- | 開いた帳簿。どの記録かの目印は、外へ出さない。
-data OpenLineage = forall s. OpenLineage (BookRecord s)
-
-
-data Trouble
-    = KeysUnavailable KeyStoreError
-    | -- | この端末の鍵がない
-      NoDeviceKey
-    | -- | 復旧の鍵に封をできない
-      CodeNotSealed String
-    | NotAttached StoreFailure
-    | NotOpened OpenFailure
-    | -- | 値を読めない
-      NotRead Misread
-    | NotPlanned Unplanned
-    | NotRecorded (AppendFailure Grant Objection)
-    | -- | 使おうとした復旧の鍵が、もう有効でない。使い終えたか、この帳簿のものではない
-      RecoverySpent
-    | -- | 分かれた記録が合わないので、続きを一つに決められない
-      InConflict
-    deriving stock Show
 
 
 -- | 帳簿を作るのに要るもの。
@@ -173,25 +149,23 @@ data Statement = Statement {
     }
 
 
--- | 続けて書く。合わせられる先端が二つ以上あれば、先に合わせる。
+{- | 続けて書く。合わせられる先端が二つ以上あれば、先に合わせる。合わなければ、この端末の系列の先に書く
+（'Infrastructure.Lineage.Line.lineFor'）。
+-}
 recordIn :: Desk -> Store -> OpenLineage -> Statement -> IO (Either Trouble OpenLineage)
 recordIn desk at (OpenLineage before') statement = runExceptT do
     signer <- case through statement of
         ThisDevice -> signerAt desk
         Recovering key _ _ -> pure (keySigner (recoverySecret key))
-    r <- joined claiming before'
-    (parent, judged) <- soleHead r
+    Line r parent directory now <- lineFor (deskPeer desk) (stating statement) claiming before'
     speaker <-
         maybe (throwError (NotPlanned (Unspeakable "人でない主体は書けない"))) pure (speakerOf (actingAs statement))
-    now <- maybe (throwError InConflict) pure (authorityOf (calculated r) (refersTo parent))
     claim <- claiming now
     let
-        -- 先端は一つなので、採用された記録は、どれもその祖先である
-        knows' i = any isAdopted (judgementOf (calculated r) i)
         planWith key =
             planned
-                (Eyrie.Standpoint (refersTo parent) knows' now)
-                (judgedDirectory judged)
+                (Eyrie.Standpoint (refersTo parent) (precedes r parent) now)
+                directory
                 (Fresh key (succeeding >>= recoveryVerifier . snd))
                 speaker
                 (statedAt statement)
@@ -208,8 +182,10 @@ recordIn desk at (OpenLineage before') statement = runExceptT do
         sealed <- withExceptT CodeNotSealed (ExceptT (sealedRecovery record code next))
         withExceptT NotAttached (ExceptT (attach at [sealed]))
     after <- written (append r parent (principalOf (author claim)) signer draft)
-    deliver desk at (OpenLineage after)
-    OpenLineage <$> liftIO (tidied after)
+    let
+        now' = OpenLineage after
+    deliver desk at now'
+    liftIO (tidied now')
     where
         succeeding = case through statement of
             ThisDevice -> Nothing
@@ -224,10 +200,10 @@ recordIn desk at (OpenLineage before') statement = runExceptT do
 
 まとめられなくても、書いた記録は残っている。目安に達したままなので、次に書いたときにもう一度まとめる。
 -}
-tidied :: BookRecord s -> IO (BookRecord s)
-tidied r
-    | isPackDue r = either (const r) result <$> pack r
-    | otherwise = pure r
+tidied :: OpenLineage -> IO OpenLineage
+tidied lineage@(OpenLineage r)
+    | isPackDue r = either (const lineage) (OpenLineage . result) <$> pack r
+    | otherwise = pure lineage
 
 
 -- | 復旧の鍵だけで書く。端末の権限を混ぜると、端末の失効で、復旧まで外れてしまう。
@@ -239,28 +215,6 @@ claimOf key now =
         , Just key' <- [RecoveryVerifier <$> recoveryVerifier key]
         , keyIn granted == Just key'
         ]
-
-
--- | 合わせられる先端が二つ以上あれば、一つに合わせる。
-joined
-    :: (Authority Grant -> ExceptT Trouble IO (Claim Who))
-    -> BookRecord s
-    -> ExceptT Trouble IO (BookRecord s)
-joined claiming r = case reading (calculated r) of
-    Conflicted _ -> throwError InConflict
-    Agreed heads _
-        | Set.size heads < 2 -> pure r
-        | otherwise -> do
-            now <-
-                maybe (throwError InConflict) pure (Set.lookupMin heads >>= authorityOf (calculated r))
-            self <- claiming now
-            written (mergeHeads r (principalOf (author self)))
-
-
-soleHead :: BookRecord s -> ExceptT Trouble IO (CommitRef s, Judged CommitId)
-soleHead r = case (reading (calculated r), Set.toList (position r)) of
-    (Agreed _ state, [parent]) -> pure (parent, state)
-    _ -> throwError InConflict
 
 
 -- | 合わせた状態。合わなければ、ない。
