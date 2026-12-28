@@ -59,6 +59,8 @@ data Judgement permission violation
       MisplacedDrops (Set CommitId)
     | -- | 親が採用されていない統合・解決か、合わせた状態のない親を持つコミット
       Groundless CommitId
+    | -- | 頼る主体の中に、採用されていないコミットが登録したものがある（FR-EYR-144）
+      Unfounded (NonEmpty Principal)
     deriving stock (Eq, Show)
 
 

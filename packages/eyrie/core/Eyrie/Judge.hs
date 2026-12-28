@@ -167,7 +167,10 @@ contested e = idsOf (history e) <$> rivalUses (standing e)
 -}
 safeKeys
     :: Ord permission => Principal -> CommitId -> Evaluation permission state violation -> Set KeyName
-safeKeys writer i e = foldMap (safeKeysAt (history e) (standing e) (limits e) writer) (numberOf (history e) i)
+safeKeys writer i e =
+    foldMap (safeKeysAt (history e) (standing e) (limits e) isAdoptedAt writer) (numberOf (history e) i)
+    where
+        isAdoptedAt n = any isAdopted (IntMap.lookup n (verdicts (known e)))
 
 
 -- | 捨てても、残りの答えが変わらないコミット。失効した端末が書き続けたものなど（FR-EYR-123）。
@@ -288,10 +291,11 @@ judgeCommit from standing' boundary' now n = case (,) <$> idOf h n <*> lineageAt
             case (excluded, before) of
                 (Just verdict, _) -> pure (verdict, before)
                 (Nothing, Nothing) -> pure (Groundless (parentOr self), Nothing)
-                (Nothing, Just s) -> stepped self s
+                (Nothing, Just s) -> maybe (stepped self s) (\verdict -> pure (verdict, Just s)) (unfounded commit)
         Merge _ -> maybe (joined self IntSet.empty) (\verdict -> pure (verdict, Nothing)) excluded
         Resolution _ drops _
             | Just verdict <- excluded -> pure (verdict, Nothing)
+            | Just verdict <- unfounded commit -> pure (verdict, Nothing)
             | wrong <- misplacedDrops h n drops, not (Set.null wrong) -> pure (MisplacedDrops wrong, Nothing)
             | otherwise -> joined self (dropsAt h n)
     where
@@ -302,6 +306,15 @@ judgeCommit from standing' boundary' now n = case (,) <$> idOf h n <*> lineageAt
             (Just reasons, _) -> Just (Unauthorised reasons)
             (Nothing, Just causes) -> Just (BeyondBoundary causes)
             (Nothing, Nothing) -> Nothing
+        -- 規則が断った記録でも、登録は第1層で効いている。登録した記録は祖先なので、採否はもう決まっている
+        unfounded commit =
+            Unfounded
+                <$> nonEmpty
+                    [ p
+                    | signed <- toList (signedBy commit)
+                    , p <- Map.keys (reliance signed)
+                    , not (any isAdopted (numberOf h (enrolledIn p) >>= \q -> IntMap.lookup q (verdicts now)))
+                    ]
         stepped self s = do
             commit <- lift (fetch from self)
             pure

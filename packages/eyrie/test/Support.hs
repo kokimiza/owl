@@ -15,6 +15,7 @@ module Support
     , receiveChoosing
     , recovery
     , controls
+    , refusedByRule
     , settled
     , settledChoosing
     , continued
@@ -49,6 +50,19 @@ entry i parent who = Recorded (Footprint (sampleId i) (Events parent (signedAs w
 
 control :: Int -> CommitId -> Principal -> Control Permission -> Recorded
 control i parent who c = controls i parent who [c]
+
+
+-- | 権限は足りるが、規則が断るコミット。支配イベントを紛れ込ませている。
+refusedByRule :: CommitId -> [(Int, Control Permission)] -> Recorded
+refusedByRule i cs =
+    Recorded
+        ( Footprint
+            i
+            (Events origin (signedAs who [(who, [Write, Manage])]) (Map.fromList cs))
+        )
+        [Deposit 1 1 (-1)]
+    where
+        who = Principal origin 0
 
 
 -- | 支配イベントだけのコミット。

@@ -17,36 +17,48 @@ import Eyrie.Judge.Authority
 import Eyrie.Judge.Boundary
 
 
--- | 鍵を持つ者。渡した者と、渡された者。
-data Holders = Holders (Set Principal) (Set Principal)
+-- | 鍵を持つ者。渡した者と、渡された者。三つ目は、どちらかのうち、採用された記録に書いてあるもの。
+data Holders = Holders (Set Principal) (Set Principal) (Set Principal)
 
 
 instance Semigroup Holders where
-    Holders g r <> Holders g' r' = Holders (Set.union g g') (Set.union r r')
+    Holders g r s <> Holders g' r' s' = Holders (Set.union g g') (Set.union r r') (Set.union s s')
 
 
 {- | 書く者に渡してあり、持つ者のうちだれも信頼を失っていない鍵。
+
+書く者に渡した記録のうち、少なくとも一つは採用されていなければならない。断られた記録だけが渡した鍵で書くと、鍵を渡されて
+いない端末が読めない（FR-EYR-144）。断られた記録が渡した相手も、持つ者には数える。
 
 境界の外の記録は数えない。失効した端末が、後から偽の記録を足して、よい鍵まで使えなくすることを防ぐ。その鍵を別の端末が
 渡し直していれば、裏書きになるので、元の記録は境界の内側に残る。
 -}
 safeKeysAt
     :: Ord permission
-    => History permission -> Standing permission -> Limits permission -> Principal -> Number -> Set KeyName
-safeKeysAt history standing limits writer here = Map.keysSet (Map.filter isSafe handed)
+    => History permission
+    -> Standing permission
+    -> Limits permission
+    -> (Number -> Bool)
+    -> Principal
+    -> Number
+    -> Set KeyName
+safeKeysAt history standing limits isAdopted writer here = Map.keysSet (Map.filter isSafe handed)
     where
         handed =
             Map.fromListWith
                 (<>)
-                [ (key, Holders (Set.singleton (author signed)) (Set.map (recipientIn i) recipients))
+                [ (key, Holders gave got (if isAdopted n then Set.union gave got else Set.empty))
                 | (n, controls) <-
                     IntMap.toList (IntMap.withoutKeys (effectiveControls standing) (IntMap.keysSet (boundary limits)))
                 , Just i <- [idOf history n]
                 , Just signed <- [signedBy =<< lineageAt history n]
                 , Entrust key recipients <- Map.elems controls
+                , let
+                    gave = Set.singleton (author signed)
+                    got = Set.map (recipientIn i) recipients
                 ]
-        isSafe (Holders gave got) =
-            Set.member writer everyone
+        isSafe (Holders gave got soundly) =
+            Set.member writer soundly
                 && all (`Map.notMember` distrusted limits) everyone
                 -- 使い切った主体の秘密は、だれが持っているか分からない。渡した側として使ったときは、鍵を受け取っていない
                 && all (`Map.notMember` uses standing) got

@@ -73,6 +73,17 @@ spec = describe "FR-EYR-131 書くのに使う鍵" do
             ws = [control 1 origin b (handing 7 [a]), control 2 (sampleId 1) a (handing 7 [c])]
         usable ws [(c, 2)] `shouldReturn` [[7]]
         usable (ws <> [control 3 origin a (Revoke b)]) [(a, 2), (c, 2)] `shouldReturn` [[], []]
+    it "FR-EYR-144 is not one that only a commit refused by the rule handed out" do
+        let
+            bad i k to = refusedByRule (sampleId i) [(0, handing k to)]
+            only = bad 1 1 [a, c]
+        judged [only] [1] `shouldReturn` [Just (Wrong NotPositive)]
+        usable [only, entry 2 (sampleId 1) c [Deposit 1 1 5]] [(a, 2), (c, 2)] `shouldReturn` [[], []]
+        -- 採用された記録がもう一つあれば使える。断られた記録が余計に渡した相手も、持つ者に数え続ける
+        let
+            twice = [only, control 2 (sampleId 1) a (handing 1 [a, c]), control 3 (sampleId 2) a (Revoke b)]
+        usable twice [(a, 3), (c, 3)] `shouldReturn` [[1], [1]]
+        usable (bad 1 1 [a, b, c] : drop 1 twice) [(a, 3), (c, 3)] `shouldReturn` [[], []]
     it "is not spoilt by what a revoked device says of it afterwards" do
         let
             ws = [controls 1 origin a [Revoke b, handing 1 [a, c]], control 2 origin b (handing 1 [b])]

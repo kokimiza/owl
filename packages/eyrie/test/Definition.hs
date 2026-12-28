@@ -17,7 +17,7 @@ import Eyrie.Testing.Bank
 import Eyrie.Testing.Scenario
 
 
-data Verdict = In | Refused | Beyond | Wrong Problem | Unjoined | BadDrops | NoGround
+data Verdict = In | Refused | Beyond | Wrong Problem | Unjoined | BadDrops | NoGround | Rootless
     deriving stock (Eq, Show)
 
 
@@ -40,6 +40,7 @@ verdictOf = \case
     DoesNotJoin _ -> Unjoined
     MisplacedDrops _ -> BadDrops
     Groundless _ -> NoGround
+    Unfounded _ -> Rootless
 
 
 define :: Map Principal CommitId -> Scenario -> Outcome
@@ -234,20 +235,20 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
         fit writer here = Set.filter isFit (Set.fromList [k | (_, _, Entrust k _) <- effects])
             where
                 isFit k =
-                    Set.member writer (Set.fromList (map fst (people k)))
+                    or [adopted i && writer `elem` map fst some | (i, some) <- handings k]
                         && and
                             [ not (Map.member p banned)
                                 && (isGiver || null (usesIn everything p))
                                 && all (`Set.member` ancestorsOf here) (disputed p)
                             | (p, isGiver) <- people k
                             ]
-                people k =
-                    concat
-                        [ [(p, True) | p <- giverOf i] <> [(recipient i p, False) | p <- Set.toList to]
-                        | (i, _, Entrust k' to) <- effects
-                        , k' == k
-                        , within i
-                        ]
+                people = concatMap snd . handings
+                handings k =
+                    [ (i, [(p, True) | p <- giverOf i] <> [(recipient i p, False) | p <- Set.toList to])
+                    | (i, _, Entrust k' to) <- effects
+                    , k' == k
+                    , within i
+                    ]
         -- 登録をさかのぼって当たる、競合している使用
         disputed p =
             concat
@@ -269,6 +270,8 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
             Events p _ _
                 | Map.lookup i lawful /= Just True -> (Refused, snd (result p))
                 | not (within i) -> (Beyond, snd (result p))
+                | null (snd (result p)) -> (NoGround, Nothing)
+                | not (founded i) -> (Rootless, snd (result p))
                 | otherwise -> maybe (NoGround, Nothing) apply (snd (result p))
             Merge ps
                 | not (within i) -> (Beyond, Nothing)
@@ -277,6 +280,7 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
             Resolution ps drops _
                 | Map.lookup i lawful /= Just True -> (Refused, Nothing)
                 | not (within i) -> (Beyond, Nothing)
+                | not (founded i) -> (Rootless, Nothing)
                 | not (wellPlaced i drops) -> (BadDrops, Nothing)
                 | not (all adopted ps) -> (NoGround, Nothing)
                 | otherwise -> either (const (Unjoined, Nothing)) (\st -> (In, Just st)) (joined ps drops)
@@ -286,6 +290,8 @@ define choice s = Outcome judged heads (either (const Nothing) Just (joined head
                         (\v -> (Wrong v, Just st))
                         (\st' -> (In, Just st'))
                         (step bankRule (Standpoint i (`Set.member` before i) mempty) (eventsOf i) st)
+        -- 頼る主体のすべてが、採用されたコミットで登録されている
+        founded i = and [adopted (enrolledIn p) | Just signed <- [signedBy (line i)], p <- Map.keys (relied signed)]
         eventsOf i = foldMap events (Map.lookup i commits)
         wellPlaced i drops =
             Set.isSubsetOf drops (before i)

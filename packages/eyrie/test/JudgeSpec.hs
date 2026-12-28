@@ -32,6 +32,7 @@ spec = describe "EI-3 採否と状態" do
                         $ cover 3 (seen Unjoined) "joins heads that do not agree"
                         $ cover 2 (seen BadDrops) "drops the wrong commits"
                         $ cover 5 (seen NoGround) "without ground"
+                        $ cover 1 (seen Rootless) "enrolled by a refused commit"
                         $ cover 5 (not (Set.null (setAside e))) "dropped by a resolution"
                         $ cover 15 (conflicted e) "in conflict"
                         $ cover 30 (not (conflicted e)) "agreed"
@@ -59,6 +60,33 @@ spec = describe "EI-3 採否と状態" do
                             -- 競合の材料も、並びまで同じでなければならない
                             (judgements other, adoptedHeads other, reading other)
                                 === (judgements one, adoptedHeads one, reading one)
+    it "FR-EYR-144 refuses whoever was enrolled only by a commit that the rule refused" do
+        let
+            smuggled = Principal (sampleId 1) 0
+            device = Enrol (Enrolment (Set.fromList [Write, Manage]) Nothing ItsSignature)
+            hidden = refusedByRule (sampleId 1) [(0, device), (1, Revoke (clerk origin))]
+            e who ws = evaluation <$> receive ws who
+            verdictsOf ws = do
+                now <- e (founding origin) ws
+                pure (map verdictOf (Map.elems (Map.delete origin (judgements now))))
+            writes i parent = entry i parent smuggled [Deposit 1 1 5]
+        verdictsOf [hidden, writes 2 (sampleId 1)] `shouldReturn` [Wrong NotPositive, Rootless]
+        -- 孫も、その主体が登録した主体も、解決も同じ
+        verdictsOf
+            [ hidden
+            , control 2 (sampleId 1) smuggled device
+            , entry 3 (sampleId 2) (Principal (sampleId 2) 0) [Deposit 1 1 5]
+            , entry 4 (sampleId 1) (founder origin) [Deposit 1 1 5]
+            , entry 5 (sampleId 1) (deputy origin) [Deposit 1 1 5]
+            , resolutionOf 6 [4, 5] [] smuggled
+            ]
+            `shouldReturn` [Wrong NotPositive, Rootless, Rootless, In, In, Rootless]
+        -- 登録と違い、失効は効き続ける。断られたことを、取り消しの道具にさせない
+        verdictsOf [hidden, entry 2 (sampleId 1) (clerk origin) [Deposit 1 1 5]]
+            `shouldReturn` [Wrong NotPositive, Refused]
+        -- 断られた記録の上でも、前からいる者は書ける
+        verdictsOf [hidden, entry 2 (sampleId 1) (founder origin) [Deposit 1 1 5]]
+            `shouldReturn` [Wrong NotPositive, In]
     it
         "FR-EYR-113 gives the rule the authority at the parents, even of a branch that a resolution dropped"
         $ checkCoverage

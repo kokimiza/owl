@@ -299,10 +299,17 @@ administer sketch i parent = do
         -- 登録した本人の署名があるものと、ないもの
         newcomer = Set.fromList [Principal i 0 | shown, Enrol e <- [control], proof e == ItsSignatureThroughout]
         together = signed {cosigners = cosigners signed <> newcomer}
-    pure (Recorded (Footprint i (Events parent together (Map.singleton 0 control))) [Administer])
+    disguise <- disguised
+    pure
+        (Recorded (Footprint i (Events parent together (Map.singleton 0 control))) (Administer : disguise))
     where
         everyone = foldMap id (Map.lookup parent (principals sketch))
         recipients = Set.fromList . map Enrolled <$> sublistOf (Map.keys everyone)
+
+
+-- | 権限は足りるのに、規則が断る記録にする。登録や鍵の受け渡しを、断られる記録に紛れ込ませる。
+disguised :: Gen [Event]
+disguised = frequency [(12, pure []), (1, pure [Deposit 0 0 0])]
 
 
 -- | 一度だけ使える主体。
@@ -333,10 +340,11 @@ recover' sketch i parent = do
                    , Entrust key (Set.fromList (map EnrolledHere [0, 1]))
                    ]
         relied = Map.fromList ((who, Set.singleton Manage) : [(target, Set.empty) | not alone])
+    disguise <- disguised
     pure
         ( Recorded
             (Footprint i (Events parent (Signed who Set.empty relied) (Map.fromList (zip [0 ..] controls))))
-            [Administer | _ <- controls]
+            ([Administer | _ <- controls] <> disguise)
         )
     where
         everyone = foldMap id (Map.lookup parent (principals sketch))
