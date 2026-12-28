@@ -3,6 +3,7 @@ module Support.Stepping
     ( Record
     , put
     , putAs
+    , bookkeeping
     , Outcome (..)
     , outcomeIn
     , ordersOf
@@ -30,18 +31,23 @@ where
 
 import Control.Monad (foldM)
 import Data.Bifunctor (first)
+import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (listToMaybe)
 import Data.Text (Text)
 import Data.Time.Calendar (Day)
 
-import Domain.Actor.Registry (ActorId)
+import Data.Map.Strict qualified as Map
+
+import Domain.Actor.Registry (ActorId, ActorRole (..), actorId, findAllActors)
+import Domain.Authority (Standing (..), Subject (Device, Person, Waiver), permissionsOf)
 import Domain.Book
 import Domain.Book.Account (AccountId, Side (..), accountId, findAccount, findAccountByCode, parent)
 import Domain.Book.Step
 import Domain.Event
 import Domain.Ledger.Journal (DraftInput (..), EntryId, EntryKind (..), LineInput (..), Origin (..))
 import Domain.Management.Tags (emptyLineTags)
+import Domain.Membership (MemberRole (Bookkeeper))
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Check (checkId, checkStatus, requiresAcknowledgement)
 import Domain.Shared.Ref (EntityRef (..))
@@ -73,7 +79,20 @@ put judged record@(_, _, events) = putAs (listToMaybe (foldMap humanIn events)) 
 
 
 putAs :: Maybe ActorId -> Judged Int -> Record -> Either Refusal (Judged Int)
-putAs who judged (n, known, events) = step (Standpoint n (`elem` known) who) events judged
+putAs who judged (n, known, events) = step (Standpoint n (`elem` known) who checkedNow (bookkeeping n judged)) events judged
+
+
+-- | 記帳だけをする端末の権限。承認は任意で、帳簿に登録されている利用者がいる。
+bookkeeping :: Ord c => c -> Judged c -> Backing c
+bookkeeping name judged = Backing (Standing everyone everyone) (Map.singleton (Enrolled name 0) (permissionsOf writer)) []
+    where
+        writer = Device (mkId 900) Bookkeeper
+        everyone = Map.fromList (zip (map (Enrolled name) [0 ..]) (map permissionsOf (writer : Waiver : people)))
+        people =
+            [ Person (actorId a) Owner
+            | registry <- toList (bookActors (judgedBook judged))
+            , a <- findAllActors registry
+            ]
 
 
 data Outcome = Together | Chosen | DependsOnOrder
@@ -125,16 +144,24 @@ unjudged :: [DomainEvent] -> Judged c -> Judged c
 unjudged events judged = judged {judgedBook = foldl' applyEvent (judgedBook judged) events}
 
 
--- | 記録のイベントを当てる。まだ判断できない種類だけは、検証せずに反映し、そのイベントも返す。
+-- | 記録のイベントを当てる。まだ判断できない種類と、前の形の端末・利用者の記録は、検証せずに反映し、そのイベントも返す。
 replay
     :: Ord c => Standpoint c -> [DomainEvent] -> Judged c -> Either Refusal ([DomainEvent], Judged c)
-replay at events judged = case step at events judged of
-    Left (NotJudged event) -> do
-        let
-            (before', rest) = break (== event) events
-        reached <- step at before' judged
-        first (event :) <$> replay at (drop 1 rest) (unjudged [event] reached)
-    other -> ([],) <$> other
+replay at events judged
+    | event : _ <- filter isPersonnel events = skipping event
+    | otherwise = case step at events judged of
+        Left (NotJudged event) -> skipping event
+        other -> ([],) <$> other
+    where
+        skipping event = do
+            let
+                (before', rest) = break (== event) events
+            (skipped, reached) <- replay at before' judged
+            first ((skipped <>) . (event :)) <$> replay at (drop 1 rest) (unjudged [event] reached)
+        isPersonnel = \case
+            MembershipEvent _ -> True
+            ActorEvent _ -> True
+            _ -> False
 
 
 accountOf :: BookState -> Text -> AccountId

@@ -70,7 +70,13 @@ spec = describe "step" $ do
         record ((skipped, judged), seen) (header, events) =
             (\(more, next) -> ((skipped <> more, next), Set.insert (txId header) seen))
                 <$> replay
-                    (Standpoint (txId header) (`Set.member` seen) (claimedActor (txActor header)))
+                    ( Standpoint
+                        (txId header)
+                        (`Set.member` seen)
+                        (claimedActor (txActor header))
+                        checkedNow
+                        (bookkeeping (txId header) judged)
+                    )
                     (toList events)
                     judged
 

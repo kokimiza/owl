@@ -8,6 +8,8 @@
 -}
 module Domain.Book.Step
     ( Standpoint (..)
+    , Enrolled (..)
+    , Backing (..)
     , Judged (..)
     , nothingJudged
     , Refusal (..)
@@ -26,7 +28,6 @@ import Data.Set (Set)
 
 import Data.Set qualified as Set
 
-import Domain.Actor.Registry (ActorId)
 import Domain.Book (BookCommand (..), BookError (..), decideReceived)
 import Domain.Book.Effect (closingEvent)
 import Domain.Book.State
@@ -34,18 +35,21 @@ import Domain.Book.Step.Agent
 import Domain.Book.Step.Asset
 import Domain.Book.Step.ClosingReview
 import Domain.Book.Step.Contract
+import Domain.Book.Step.Directory
+import Domain.Book.Step.Entitlement
 import Domain.Book.Step.Entry
 import Domain.Book.Step.EqualClearings
 import Domain.Book.Step.Judgement
 import Domain.Book.Step.Management
+import Domain.Book.Step.Personnel
 import Domain.Book.Step.Preservation
+import Domain.Book.Step.Refusal
 import Domain.Book.Step.Report
 import Domain.Book.Step.Statement
 import Domain.Book.Step.Storage
 import Domain.Book.Step.Tax
 import Domain.Book.Step.Writers
 import Domain.Event
-import Domain.Shared.Check (CheckResult)
 
 import Domain.AgentActor qualified as Agent
 import Domain.Book.Account qualified as Account
@@ -75,12 +79,13 @@ data Judged c = Judged {
     judgedBook :: BookState
     , judgedWriters :: Writers c
     , judgedClearings :: EqualClearings c
+    , judgedDirectory :: Directory c
     }
     deriving stock (Eq, Show)
 
 
 nothingJudged :: Judged c
-nothingJudged = Judged emptyBookState noWriters noClearings
+nothingJudged = Judged emptyBookState noWriters noClearings noDirectory
 
 
 -- | その記録を作ったもののすべて。二つ以上なら、画面に示していない文や登録が履歴にある。
@@ -88,23 +93,10 @@ recordersOf :: Cell -> Judged c -> Set c
 recordersOf cell = creatorsOf cell . judgedWriters
 
 
-data Refusal
-    = NotAllowed [BookError]
-    | -- | 判断し直すと、記録と違うイベントになる
-      DecidedOtherwise DomainEvent [DomainEvent]
-    | -- | 知らずに書いた、同じ範囲への違う書き換え
-      OverwritesUnknown Cell
-    | -- | 締めた範囲に、締めた人が見ていない、承認の要る該当事項がある
-      MissedByClosing [CheckResult]
-    | -- | 記録の主体でない利用者が決めた、と書いてある
-      DecidedByAnother ActorId
-    | NotJudged DomainEvent
-    deriving stock (Eq, Show)
-
-
--- | 一つの記録のイベントを順に当てる。一つでも断れば、記録の全体を当てない。
+-- | 一つの記録のイベントを順に当てる。一つでも断れば、記録の全体を当てない。先に、書いた者の権限で足りるかを確かめる。
 step :: Ord c => Standpoint c -> [DomainEvent] -> Judged c -> Either Refusal (Judged c)
-step at events judged = judgeAll (map named events) judged
+step at events judged =
+    checkEntitlement at events (judgedDirectory judged) *> judgeAll (map named events) judged
     where
         judgeAll [] state = Right state
         judgeAll (event : following) state = do
@@ -132,9 +124,11 @@ judge at event following judged = case event of
                 judged
                 [Journal.EntriesDistinguished i (other :| []) reason | other <- toList others]
         pure (next, following)
+    MembershipEvent _ -> personnel
+    ActorEvent _ -> personnel
     _ -> case claim at following event (judgedWriters judged) of
         Clashes cell -> Left (OverwritesUnknown cell)
-        Repeats kept -> (\state -> (Judged state kept (judgedClearings judged), following)) <$> repeated
+        Repeats kept -> (\state -> (judged {judgedBook = state, judgedWriters = kept}, following)) <$> repeated
         Outrun kept -> Right (judged {judgedWriters = kept}, following)
         Writes _
             | isAlreadyThere event book -> Right (judged, following)
@@ -142,7 +136,7 @@ judge at event following judged = case event of
                 ClearingEvent (Clearing.ClearingRecorded c) -> (,following) <$> judgeClearing at c judged
                 _ -> do
                     decideAgain <-
-                        maybe (Left (NotJudged event)) Right (redecided known event following book)
+                        maybe (Left (NotJudged event)) Right (redecided at known event following book)
                     again <- first NotAllowed (decideAgain book)
                     unless (isStartOf book again recorded) (Left (DecidedOtherwise event again))
                     checkOthers
@@ -153,6 +147,10 @@ judge at event following judged = case event of
                     pure (next, map fst remaining)
     where
         book = judgedBook judged
+        -- 端末と利用者は、帳簿の状態ではなく、名簿と権限の状態から引く
+        personnel = do
+            checkPersonnel at (Settings.bookId <$> bookIdentity book) event following (judgedDirectory judged)
+            pure (judged {judgedDirectory = writeDown (self at) event (judgedDirectory judged)}, following)
         recorded = event : following
         known = knowledgeOf at (judgedWriters judged)
         -- 同じ相手への対応付けは、根拠が違っても一つにまとめる。まとめる前に、その根拠を確かめる
@@ -299,12 +297,13 @@ closeIn = \case
 
 -- | 記録したときの判断をやり直す。まだ対応していない種類なら 'Nothing'。
 redecided
-    :: Knowledge
+    :: Standpoint c
+    -> Knowledge
     -> DomainEvent
     -> [DomainEvent]
     -> BookState
     -> Maybe (BookState -> Either [BookError] [DomainEvent])
-redecided known event following book = case event of
+redecided at known event following book = case event of
     BookEvent (Settings.BookCreated created) -> Just \state ->
         if isJust (bookIdentity state)
             then Left [BookAlreadyCreated]
@@ -344,7 +343,7 @@ redecided known event following book = case event of
     ProductionProjectEvent production -> command (WriteProductionProject (ProductionProject.commandOf production))
     RoyaltyEvent royalty -> command (WriteRoyalty (Royalty.commandOf royalty))
     LifecycleEvent lifecycle -> command (WriteLifecycle (Lifecycle.commandOf lifecycle))
-    AgentEvent agent -> Just (redecideAgent (knewAny known) agent)
+    AgentEvent agent -> Just (redecideAgent (isRegistered at) (knewAny known) agent)
     ReportEvent report -> Just (redecideReport (knewCell known) report)
     StorageEvent storage -> Just (redecideStorage (knewAny known) storage)
     RedactionEvent (Redaction.OriginalRedacted evidence _ reason today _) ->

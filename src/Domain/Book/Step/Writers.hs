@@ -4,8 +4,7 @@
 まったく同じ書き換え（理由も同じ）は一つにまとめ、書いた者をすべて控える。
 -}
 module Domain.Book.Step.Writers
-    ( Standpoint (..)
-    , isKnown
+    ( module Domain.Book.Step.Standpoint
     , module Domain.Book.Step.Cell
     , Writers
     , noWriters
@@ -26,10 +25,10 @@ import Data.Set (Set)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
-import Domain.Actor.Registry (ActorId)
 import Domain.AgentActor (AgentEvent (..), AgentId)
 import Domain.Book.Context (Milestone (..))
 import Domain.Book.Step.Cell
+import Domain.Book.Step.Standpoint
 import Domain.Book.Step.Value
 import Domain.Closing (ClosingEvent (..), closeId)
 import Domain.Event (DomainEvent (..))
@@ -49,21 +48,6 @@ import Domain.Tax.Registration (RegistrationCheck (..))
 import Domain.Taxpayer (PeriodProfile (..), TaxPeriodId, TaxpayerEvent (..))
 
 import Domain.Reporting qualified as Report
-
-
--- | 記録を書いた者の立場。@c@ は記録の名前。
-data Standpoint c = Standpoint {
-    self :: c
-    , knows :: c -> Bool
-    -- ^ その記録を、書いたときに知っていたか（祖先に持つか）
-    , speaker :: Maybe ActorId
-    -- ^ 記録の主体が、登録した利用者なら、その利用者
-    }
-
-
--- | 自分の記録か、知っていた記録か。
-isKnown :: Eq c => Standpoint c -> c -> Bool
-isKnown at c = c == self at || knows at c
 
 
 -- | 範囲ごとの、最後の書き換えと、それを書いた者。

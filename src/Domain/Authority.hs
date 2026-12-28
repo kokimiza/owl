@@ -11,7 +11,10 @@ module Domain.Authority
     , subjectOf
     , holdsKey
     , Uses
+    , usedIn
     , authenticatedIn
+    , approversIn
+    , ownersApprovingIn
     , isEachAuthenticated
     , Standing (..)
     , Change (..)
@@ -149,6 +152,25 @@ isEachAuthenticated uses =
         isNamed permissions = Set.notMember Approve permissions || not (null [p | PersonOf p <- Set.toList permissions])
 
 
+-- | この記録そのものに、パスキーで署名した利用者。サインインでは代えられない。
+approversIn :: Uses p -> Set ActorId
+approversIn uses = Set.fromList [p | PasskeyOf p _ <- Set.toList permissions, PersonOf p `Set.member` permissions]
+    where
+        permissions = usedIn uses
+
+
+-- | そのうち、管理を承認できる Owner として署名した利用者。
+ownersApprovingIn :: Uses p -> Set ActorId
+ownersApprovingIn uses =
+    Set.fromList
+        [ p
+        | permissions <- Map.elems uses
+        , Approve `Set.member` permissions
+        , PersonOf p <- Set.toList permissions
+        , p `Set.member` approversIn uses
+        ]
+
+
 usedIn :: Uses p -> Set Permission
 usedIn = foldMap id
 
@@ -182,16 +204,10 @@ mayChange standing uses change =
         HandingKey -> managesDevices
     where
         uses' = (`Set.member` usedIn uses)
-        approvedBy p = uses' (PersonOf p) && any (isKeyOf p) (usedIn uses)
+        approvedBy p = p `Set.member` approversIn uses
         isKeyOf p = \case PasskeyOf p' _ -> p == p'; _ -> False
         isInvitationTo p = \case InvitedAs p' _ -> p == p'; _ -> False
-        ownerApproved =
-            or
-                [ approvedBy p
-                | permissions <- Map.elems uses
-                , Approve `Set.member` permissions
-                , PersonOf p <- Set.toList permissions
-                ]
+        ownerApproved = not (Set.null (ownersApprovingIn uses))
         -- 止めることと下げることは、許しでもできる。ただし、許しは端末の役割の代わりにはならない
         administers = ownerApproved || uses' Unattended && uses' Manage
         managesDevices = uses' Recovery || uses' Manage && administers

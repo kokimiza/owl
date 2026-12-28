@@ -49,7 +49,7 @@ veiledAlone commandsOf base = do
             either
                 (Left . (events,))
                 (Right . (foldl' applyEvent seen events,))
-                (Owl.step (Owl.Standpoint name (const True) Nothing) veiled judged)
+                (Owl.step (bookkeeping name (const True)) veiled judged)
 
 
 -- | イベントの種類の名前。

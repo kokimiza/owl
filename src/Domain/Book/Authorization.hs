@@ -5,6 +5,7 @@
 -}
 module Domain.Book.Authorization
     ( operationsIn
+    , operationsOf
     , authorizeRecord
     , authorizeOwnRecord
     , isApprovalRequired
@@ -26,15 +27,16 @@ import Domain.Shared.Epoch (Epoch)
 
 -- | 記録に含まれる、承認を求める操作。
 operationsIn :: Foldable f => TxLink -> f DomainEvent -> [Operation]
-operationsIn link events = nubOrd (resolution <> foldMap operationOf events)
+operationsIn link events = nubOrd (resolution <> foldMap operationsOf events)
     where
         resolution = case link of
             Resolves {} -> [BranchResolution]
             _ -> []
 
 
-operationOf :: DomainEvent -> [Operation]
-operationOf = \case
+-- | 一つのイベントに要る、承認を求める操作。
+operationsOf :: DomainEvent -> [Operation]
+operationsOf = \case
     MembershipEvent event -> case event of
         PeerInvited {} -> [PeerAdministration]
         PeerAdded {} -> [PeerAdministration]

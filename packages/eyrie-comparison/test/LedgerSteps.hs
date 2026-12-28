@@ -83,7 +83,7 @@ ledgerBook = do
         put judged commands' = foldM one judged commands'
         one judged command = do
             events <- first show (decide command (judgedBook judged))
-            first show (Owl.step (Owl.Standpoint (sampleId 0) (const True) Nothing) events judged)
+            first show (Owl.step (bookkeeping (sampleId 0) (const True)) events judged)
 
 
 -- | 報告は基準の記録を指すので、最初の記録があることにする。

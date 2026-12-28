@@ -13,6 +13,7 @@ module Steps
     , numbered
     , i'
     , ruleOf
+    , bookkeeping
     , withoutWriters
     , withParents
     , bothPass
@@ -31,6 +32,7 @@ import Data.Maybe (fromMaybe, isJust, listToMaybe, mapMaybe)
 import Data.Set (Set)
 import Data.Text (Text)
 import Data.Time.Calendar (Day, fromGregorian)
+import Data.Time.Clock (UTCTime (..))
 import Data.Word (Word64)
 import Domain.Book
 import Domain.Book.Account
@@ -43,9 +45,10 @@ import Domain.Book.Account
     , parent
     , subaccountsOf
     )
-import Domain.Book.Step hiding (Standpoint (..), step)
+import Domain.Book.Step (Judged (..), Refusal (..), nothingJudged)
 import Domain.Event (DomainEvent (..))
 import Domain.Management.Tags (Axis (..), AxisRequirement (..))
+import Domain.Membership (MemberRole (Bookkeeper))
 import Domain.Period.FiscalYear (PeriodCommand (..))
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.Money (Currency (..))
@@ -58,6 +61,7 @@ import Test.QuickCheck
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.UUID.Types qualified as UUID
+import Domain.Authority qualified as Owl
 import Domain.Book.Step qualified as Owl
 
 
@@ -96,11 +100,27 @@ newBook = do
             , under 3 6 "1102" True
             , under 2 7 "5001" True
             ]
-        put judged events = first show (Owl.step (Owl.Standpoint (sampleId 0) (const True) Nothing) events judged)
+        put judged events = first show (Owl.step (bookkeeping (sampleId 0) (const True)) events judged)
+
+
+-- | 記帳だけをする端末の立場。権限の状態は、別の試験（"ThreatSpec"）で確かめる。
+bookkeeping :: CommitId -> (CommitId -> Bool) -> Owl.Standpoint CommitId
+bookkeeping name known =
+    Owl.Standpoint {
+        Owl.self = name
+        , Owl.knows = known
+        , Owl.speaker = Nothing
+        , Owl.writtenAt = UTCTime (fromGregorian 2027 3 1) 0
+        , Owl.backing =
+            Owl.Backing (Owl.Standing everyone everyone) (Map.singleton (Owl.Enrolled name 0) writer) []
+        }
+    where
+        writer = Owl.permissionsOf (Owl.Device (i' 900) Bookkeeper)
+        everyone = Map.fromList [(Owl.Enrolled name 0, writer), (Owl.Enrolled name 1, Owl.permissionsOf Owl.Waiver)]
 
 
 ruleOf :: Judged CommitId -> Rule () Written (Judged CommitId) Refusal
-ruleOf start' = Rule start' \at written -> Owl.step (Owl.Standpoint (self at) (knows at) Nothing) (wrote written)
+ruleOf start' = Rule start' \at written -> Owl.step (bookkeeping (self at) (knows at)) (wrote written)
 
 
 -- | 書き換えの控えを持たない規則。並べ替えの試験が、控えのない誤りを見つけることを確かめるために使う。
@@ -110,7 +130,7 @@ withoutWriters base = Rule (judgedBook base) \_ written state ->
         (\case NotAllowed errors -> Left errors; _ -> Right state)
         (Right . judgedBook)
         ( Owl.step
-            (Owl.Standpoint (sampleId 0) (const True) Nothing)
+            (bookkeeping (sampleId 0) (const True))
             (wrote written)
             base {judgedBook = state}
         )
@@ -160,7 +180,7 @@ refusedAlone commandsOf base = do
             bimap
                 (events,)
                 (,before' <> events)
-                (Owl.step (Owl.Standpoint name (const True) Nothing) events judged)
+                (Owl.step (bookkeeping name (const True)) events judged)
 
 
 -- | 状態が許す最初の操作のイベント。
@@ -181,7 +201,7 @@ refusals base made = foldl' put (base, []) (Map.toAscList made)
             either
                 (const (state, name : refused))
                 (,refused)
-                (Owl.step (Owl.Standpoint name (`Set.member` ancestry made (parents w)) Nothing) (wrote w) state)
+                (Owl.step (bookkeeping name (`Set.member` ancestry made (parents w))) (wrote w) state)
 
 
 ancestry :: Map CommitId Written -> Set CommitId -> Set CommitId

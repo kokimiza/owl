@@ -1,0 +1,227 @@
+-- | 端末と利用者の記録を作って当てる、試験の道具（eyrie の設計書 8.11）。
+module Support.Personnel
+    ( Record (..)
+    , standingAfter
+    , written
+    , writtenAt'
+    , using
+    , put
+    , putAll
+    , phone
+    , laptop
+    , alice
+    , bob
+    , aliceKey
+    , bobKey
+    , keyNamed
+    , bytes
+    , signing
+    , exchange
+    , passkey
+    , thePhone
+    , code
+    , theLaptop
+    , asAlice
+    , aliceSigns
+    , asBob
+    , bobSigns
+    , approved
+    , invite
+    , inviteUntil
+    , adding
+    , welcoming
+    , secret
+    , addKey
+    , rotated
+    , device
+    , person
+    )
+where
+
+import Data.ByteString (ByteString)
+import Data.Time.Clock (UTCTime, addUTCTime)
+
+import Data.ByteString qualified as BS
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+
+import Domain.Actor.Registry
+    ( ActorEvent (..)
+    , ActorId
+    , CredentialId
+    , InvitationTarget (..)
+    , NewCredential (..)
+    )
+import Domain.Authority
+import Domain.Authority.Recorded
+import Domain.Book.Step
+import Domain.Event
+import Domain.Membership (MemberRole (..), MembershipEvent (..), PeerId)
+import Support.Fixtures
+import Support.PasskeyFixture (testPublicKey)
+
+import Domain.Actor.Registry qualified as Person
+import Domain.Membership qualified as Membership
+
+
+-- | 番号・知っている記録・使う主体・時刻・イベント・付ける操作。
+data Record = Record {
+    number :: Int
+    , knowing :: [Int]
+    , by :: [(Enrolled Int, Subject)]
+    , time :: UTCTime
+    , said :: [DomainEvent]
+    , carries :: [Change (Enrolled Int)]
+    }
+
+
+-- | 知っている記録に付いた操作から求めた、主体の様子。並行した記録の操作は入らない。
+standingAfter :: [Record] -> [Int] -> Standing (Enrolled Int)
+standingAfter history known = Standing (foldl' stop every changes) every
+    where
+        changes = [change | r <- history, number r `elem` known, change <- carries r]
+        every =
+            Map.fromList
+                [ (Enrolled (number r) at, permissions)
+                | r <- history
+                , number r `elem` known
+                , (at, Just permissions) <- zip [0 ..] (map granted (carries r))
+                ]
+        granted = \case
+            Enrolling permissions _ _ -> Just permissions
+            EnrollingSuccessor permissions -> Just permissions
+            _ -> Nothing
+        stop valid = \case
+            Revoking p -> Map.delete p valid
+            Withdrawing p surplus -> Map.adjust (`Set.difference` surplus) p valid
+            _ -> valid
+
+
+written :: [Record] -> Int -> [Int] -> [(Enrolled Int, Subject)] -> [DomainEvent] -> Record
+written = writtenAt' checkedNow
+
+
+-- | イベントに要る操作を付けた記録。
+writtenAt'
+    :: UTCTime -> [Record] -> Int -> [Int] -> [(Enrolled Int, Subject)] -> [DomainEvent] -> Record
+writtenAt' now history n known who events =
+    Record n known who now events $
+        either (error . show) id (requiredOf (standingAfter history known) (using who) events)
+
+
+using :: [(Enrolled Int, Subject)] -> Uses (Enrolled Int)
+using = Map.fromList . map (fmap permissionsOf)
+
+
+put :: [Record] -> Judged Int -> Record -> Either Refusal (Judged Int)
+put history judged r =
+    step
+        Standpoint {
+            self = number r
+            , knows = (`elem` knowing r)
+            , speaker = Nothing
+            , writtenAt = time r
+            , backing = Backing (standingAfter history (knowing r)) (using (by r)) (carries r)
+            }
+        (said r)
+        judged
+
+
+putAll :: [Record] -> Judged Int -> [Record] -> Either Refusal (Judged Int)
+putAll history = foldl' (\judged r -> judged >>= \j -> put history j r) . Right
+
+
+phone, laptop :: PeerId
+phone = mkId 1
+laptop = mkId 2
+
+
+alice, bob :: ActorId
+alice = mkId 11
+bob = mkId 12
+
+
+aliceKey, bobKey :: CredentialId
+aliceKey = keyNamed "alice"
+bobKey = keyNamed "bob"
+
+
+keyNamed :: ByteString -> CredentialId
+keyNamed = assured . Person.mkCredentialId
+
+
+bytes :: Int -> ByteString
+bytes n = BS.replicate 32 (fromIntegral n)
+
+
+signing :: Int -> Membership.MemberSigningKey
+signing = assured . Membership.mkMemberSigningKey . bytes
+
+
+exchange :: Int -> Membership.MemberExchangeKey
+exchange = assured . Membership.mkMemberExchangeKey . bytes
+
+
+passkey :: CredentialId -> NewCredential
+passkey c = NewCredential c testPublicKey "鍵"
+
+
+device, person :: Int
+device = 1
+person = 2
+
+
+thePhone, code, theLaptop, asAlice, aliceSigns, asBob, bobSigns :: (Enrolled Int, Subject)
+thePhone = (Enrolled 0 0, Device phone Owner)
+code = (Enrolled 0 1, RecoveryKey)
+theLaptop = (Enrolled 3 0, Device laptop Bookkeeper)
+asAlice = (Enrolled person 1, Person alice Person.Owner)
+aliceSigns = (Enrolled person 2, Passkey alice aliceKey)
+asBob = (Enrolled person 3, Person bob Person.Member)
+bobSigns = (Enrolled person 4, Passkey bob bobKey)
+
+
+approved :: [(Enrolled Int, Subject)]
+approved = [thePhone, asAlice, aliceSigns]
+
+
+invite :: Int -> DomainEvent
+invite n = inviteUntil n (addUTCTime 3600 checkedNow)
+
+
+inviteUntil :: Int -> UTCTime -> DomainEvent
+inviteUntil n expires =
+    MembershipEvent
+        ( PeerInvited
+            (mkId n)
+            phone
+            expires
+            (Membership.hashInvitationSecret (assured (Membership.mkInvitationSecret (bytes 1))))
+        )
+
+
+adding :: Int -> PeerId -> Int -> MemberRole -> DomainEvent
+adding n d key role = MembershipEvent (PeerAdded (mkId n) d (signing key) (exchange key) role)
+
+
+welcoming :: Int -> ActorId -> DomainEvent
+welcoming n who =
+    ActorEvent
+        ( ActorInvited
+            (mkId n)
+            (ExistingActor who)
+            (Person.hashInvitationSecret secret)
+            (addUTCTime 3600 checkedNow)
+        )
+
+
+secret :: Person.InvitationSecret
+secret = assured (Person.mkInvitationSecret (bytes 1))
+
+
+addKey :: ActorId -> ByteString -> DomainEvent
+addKey who name = ActorEvent (CredentialAdded who (passkey (keyNamed name)))
+
+
+rotated :: DomainEvent
+rotated = MembershipEvent (DataKeyRotated 2)

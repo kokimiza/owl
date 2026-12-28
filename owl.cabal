@@ -168,6 +168,11 @@ library
         Domain.Book.Context.Ingestion
         Domain.Ingestion.Overlap
         Domain.Book.Step.Agent
+        Domain.Book.Step.Directory
+        Domain.Book.Step.Entitlement
+        Domain.Book.Step.Personnel
+        Domain.Book.Step.Refusal
+        Domain.Book.Step.Standpoint
         Domain.Book.Step.Asset
         Domain.Book.Step.Cell
         Domain.Book.Step.CellOf
@@ -1597,6 +1602,7 @@ test-suite owl-test
         Support.TempDirSpec
         Support.Admission
         Support.Devices
+        Support.Personnel
         Support.Stepping
         Support.Store
         Support.Rules
@@ -1918,6 +1924,7 @@ test-suite owl-test
         Domain.Book.Step.ManagementSpec
         Domain.Book.Step.MasterSpec
         Domain.Book.Step.AgentSpec
+        Domain.Book.Step.PersonnelSpec
         Domain.Book.Step.ProductionSpec
         Domain.Book.Step.LifecycleSpec
         Domain.Book.Step.PreservationSpec
