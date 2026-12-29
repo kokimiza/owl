@@ -99,7 +99,7 @@ spec = describe "original erasure seals" do
         body =
             OriginalErasureSealBody
                 identifier 1 book evidence artifact content tx txDigest
-                (firstLocation :| [secondLocation])
+                (Set.fromList [firstLocation, secondLocation])
         seal = OriginalErasureSeal body (OriginalErasureAttestation peer (Epoch 1) now)
         expectSeal =
             either (fail . show) pure
