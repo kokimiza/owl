@@ -83,7 +83,20 @@ runActors lang subject keys peer book action = withSession \session ->
                 Left _ -> pure (failed (badReasonText lang) 2)
                 Right reason' ->
                     administer lang session (\env state -> retireActor env state actor reason')
-                        >>= pure . either id (const (succeeded [retiredText lang (actorNameOf session actor)]))
+                        >>= \case
+                            Left outcome -> pure outcome
+                            Right (after, ()) -> do
+                                -- 引退させても端末の登録は残る。使っていた端末を警告する
+                                used <- devicesUsedBy keys book peer actor
+                                pure
+                                    ( succeeded
+                                        ( retiredText lang (actorNameOf after actor)
+                                            : [retiredDevicesText lang | not (null used)]
+                                                <> [ retiredDeviceText lang (displayId device)
+                                                   | device <- used
+                                                   ]
+                                        )
+                                    )
         RevokePasskeyAction text label reason -> case resolveActor lang session text of
             Left outcome -> pure outcome
             Right actor -> case mkReason reason of

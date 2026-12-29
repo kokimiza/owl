@@ -50,6 +50,7 @@ module Infrastructure.OpenBook
     , syncCounts
     , RevocationReview (..)
     , revocationReview
+    , devicesUsedBy
     , quarantineWaiting
     , FetchError (..)
     , FetchResult (..)
@@ -110,6 +111,7 @@ import Infrastructure.Sync.Control (SyncFailure (..), startSync, stopSync, syncB
 import Infrastructure.Sync.Fetch (FetchError (..), FetchResult (..), fetchOriginal)
 import Infrastructure.Sync.Overview
     ( RevocationReview (..)
+    , devicesUsedBy
     , quarantineWaiting
     , revocationReview
     , syncCounts

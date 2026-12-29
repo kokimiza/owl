@@ -21,6 +21,7 @@ import Domain.Membership
     , memberPeer
     , membershipOrganization
     )
+import Domain.Shared.Actor (claimedActor)
 import Domain.Shared.Id (Id (..), displayId)
 import Domain.Storage.Discovery (LeaseScope (..), mkDiscoveryLease)
 import Infrastructure.Crypto.KeyStore (KeySlot (SigningKey), readKey)
@@ -30,6 +31,7 @@ import Infrastructure.Lineage.Exchange (parcelLimit)
 import Infrastructure.OpenBook
     ( OpenBook (..)
     , RevocationReview (..)
+    , devicesUsedBy
     , resolveConflict
     , revocationReview
     , revokeWithRotation
@@ -160,6 +162,20 @@ spec = do
                         (devicePeer third)
                         (Just "00000000")
                 unknown `shouldSatisfy` either (const True) (const False)
+        it "利用者を外しても残る端末を、その利用者が書いた記録から並べる" $
+            withThree \code owner _ third -> do
+                record third
+                deliver id third owner
+                actor <-
+                    expectJust "利用者" (claimedActor (deviceActor owner))
+                used <-
+                    devicesUsedBy (deviceKeys owner) (deviceRoot owner) (devicePeer owner) actor
+                used `shouldContain` [Id (devicePeer third)]
+                session <- open owner
+                _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+                remaining <-
+                    devicesUsedBy (deviceKeys owner) (deviceRoot owner) (devicePeer owner) actor
+                remaining `shouldNotContain` [Id (devicePeer third)]
         it "FR-DST-008 FR-SYN-009 競合を示し、残す系列を選んで解決でき、件数にも出る" $
             withThree \_ owner second third -> do
                 deliver id owner second

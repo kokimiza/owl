@@ -46,6 +46,8 @@ module Interface.Catalog.Cli.Actor
     , policyRequiredText
     , policyRequiredDoneText
     , retiredText
+    , retiredDevicesText
+    , retiredDeviceText
     , roleChangedText
     , roleMemberText
     , roleNoneText
@@ -193,6 +195,14 @@ policyRequiredDoneText lang = policyRequiredDone (localeOf lang)
 
 retiredText :: Language -> Text -> Text
 retiredText lang p0 = retired (localeOf lang) p0
+
+
+retiredDevicesText :: Language -> Text
+retiredDevicesText lang = retiredDevices (localeOf lang)
+
+
+retiredDeviceText :: Language -> Text -> Text
+retiredDeviceText lang p0 = retiredDevice (localeOf lang) p0
 
 
 roleChangedText :: Language -> Text -> Text -> Text

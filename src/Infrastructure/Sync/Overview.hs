@@ -9,6 +9,7 @@ module Infrastructure.Sync.Overview
     , quarantineWaiting
     , RevocationReview (..)
     , revocationReview
+    , devicesUsedBy
     )
 where
 
@@ -37,6 +38,7 @@ import System.FilePath ((</>))
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
+import Domain.Actor.Registry (ActorId)
 import Domain.Actor.Registry.State (ActorEvent (..))
 import Domain.Authority.Recorded (Name (DeviceName))
 import Domain.Book (bookMembership)
@@ -44,9 +46,15 @@ import Domain.Book.Merge (ConflictReport (..))
 import Domain.Book.Transaction (TxHeader (..))
 import Domain.Book.TxHistory (ancestorsOf)
 import Domain.Event (DomainEvent (..))
-import Domain.Membership (findAllMembers, memberPeer, memberRevokedAt, membershipOrganization)
+import Domain.Membership
+    ( PeerId
+    , findAllMembers
+    , memberPeer
+    , memberRevokedAt
+    , membershipOrganization
+    )
 import Domain.Membership.Event (MembershipEvent (..))
-import Domain.Shared.Actor (declaredUser)
+import Domain.Shared.Actor (claimedActor, declaredUser)
 import Domain.Shared.Id (Id (..), Kind (KTx), parseId)
 import Domain.Shared.IdResolution (ResolutionResult (..), resolveId)
 import Infrastructure.Crypto.KeyStore (KeyStore)
@@ -342,3 +350,31 @@ revocationReview keys root peer revoked trusted =
                         _ -> case resolveId given known of
                             Resolved point -> Right (Just point)
                             _ -> Left given
+
+
+{- | その利用者として書いた記録のある、まだ失効していない端末。
+
+利用者を引退させても端末の登録は残るので、引退のときに警告として並べる。
+端末と利用者の結び付きは登録にはないため、記録の主体から辿る。
+その利用者として一度も書いていない端末は、ここには出ない。
+-}
+devicesUsedBy :: KeyStore -> FilePath -> UUID -> ActorId -> IO [PeerId]
+devicesUsedBy keys root peer actor =
+    lineageIn keys peer root False >>= \case
+        Right (Just (_, chronicle, _)) ->
+            pure [device | device <- Set.toAscList used, device `Set.member` active]
+            where
+                used =
+                    Set.fromList
+                        [ device
+                        | (header, _) <- transcript chronicle
+                        , claimedActor (txActor header) == Just actor
+                        , Just device <- [Map.lookup (txId header) (writtenBy chronicle)]
+                        ]
+                active =
+                    Set.fromList
+                        [ memberPeer member
+                        | member <- findAllMembers (bookMembership (chronicled chronicle))
+                        , isNothing (memberRevokedAt member)
+                        ]
+        _ -> pure []
