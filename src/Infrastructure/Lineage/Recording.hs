@@ -67,6 +67,7 @@ import Domain.Book.Step.Directory (exchangeKeys)
 import Domain.Event (DomainEvent (..))
 import Domain.Membership (MembershipEvent (..), memberExchangeKeyBytes, memberSigningKeyBytes)
 import Domain.Shared.Actor (Actor)
+import Domain.Shared.Id (Id, Kind (KTx))
 import Infrastructure.Crypto.Recovery.Code (RecoveryCode)
 import Infrastructure.Lineage.Application
 import Infrastructure.Lineage.Attesting
