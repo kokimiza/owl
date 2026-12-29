@@ -9,17 +9,21 @@ module Infrastructure.Lineage.OriginalErasure
     , locationErasedAttachment
     , appendSeal
     , appendLocationErased
+    , checkErasureCheckpoint
+    , initializeErasureCheckpoint
     , loadOriginalErasure
     )
 where
 
 import Crypto.Error (maybeCryptoError)
+import Data.Bits ((.|.), shiftL)
 import Data.Aeson (Value, object, (.:), (.=))
 import Data.Aeson.RFC8785 (encodeCanonical)
 import Data.Aeson.Types (parseEither)
 import Data.Foldable (foldl')
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
 import Data.ByteString (ByteString)
+import Data.ByteString.Builder qualified as Builder
 import Data.List.NonEmpty (NonEmpty)
 import Data.List (sortOn)
 import Data.Word (Word64)
@@ -46,6 +50,7 @@ import Domain.Evidence qualified as Evidence
 import Domain.Event (DomainEvent (..))
 import Domain.Membership
     ( PeerId
+    , findAllMembers
     , memberSigningKey
     , memberSigningKeyBytes
     , validAt
@@ -63,7 +68,7 @@ import Infrastructure.Crypto
     , signBody
     , verifyBody
     )
-import Infrastructure.Crypto.KeyStore (KeySlot (SigningKey), readKey)
+import Infrastructure.Crypto.KeyStore (KeySlot (SigningKey), readCredential, readKey, writeCredential)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Lineage.KeyRing (Desk (..), heldKey)
 import Infrastructure.Lineage.Recording
@@ -87,6 +92,10 @@ data OriginalErasureCodecError
     | ErasureSealDigestMismatch
     | ErasureDeclarationMismatch
     | ErasureStateConflict OriginalErasureError
+    | ErasureCheckpointMissing
+    | ErasureCheckpointMalformed
+    | ErasureCheckpointBehind
+    | ErasureCheckpointMismatch
     deriving stock (Eq, Show)
 
 
@@ -275,6 +284,81 @@ encodePayload desk lineage declaration value signature =
                                         (keyNameBytes name <> nonce <> ciphertext)
                                     )
                                 )
+
+
+checkErasureCheckpoint
+    :: Desk
+    -> Chronicle
+    -> OriginalErasureState
+    -> IO (Either OriginalErasureCodecError OriginalErasureState)
+checkErasureCheckpoint desk chronicle state = case (deskBook desk, deskPeer desk) of
+    (Id book, Id peer) ->
+        readCredential (deskStore desk) book peer checkpointLabel >>= \case
+            Left _ -> pure (Left ErasureCheckpointMissing)
+            Right Nothing
+                | null (sealsOf state)
+                    && length (findAllMembers (bookMembership (chronicled chronicle))) == 1 ->
+                    initializeErasureCheckpoint desk state >>= \case
+                        Left failure -> pure (Left failure)
+                        Right () -> pure (Right state)
+                | otherwise -> pure (Left ErasureCheckpointMissing)
+            Right (Just raw) ->
+                let bytes = BA.convert raw
+                in if BS.length bytes /= 72
+                    then pure (Left ErasureCheckpointMalformed)
+                    else do
+                        let
+                            previousCount = decodeCount (BS.take 8 bytes)
+                            current = sealsInOrder state
+                            currentCount = fromIntegral (length current)
+                            previousDigest = BS.drop 8 bytes
+                            prefixDigest = checkpointDigest (take (fromIntegral previousCount) current)
+                        if currentCount < previousCount
+                            then pure (Left ErasureCheckpointBehind)
+                            else if previousDigest /= prefixDigest
+                                then pure (Left ErasureCheckpointMismatch)
+                                else if currentCount > previousCount
+                                    then initializeErasureCheckpoint desk state >>= \case
+                                        Left failure -> pure (Left failure)
+                                        Right () -> pure (Right state)
+                                    else pure (Right state)
+
+
+initializeErasureCheckpoint
+    :: Desk
+    -> OriginalErasureState
+    -> IO (Either OriginalErasureCodecError ())
+initializeErasureCheckpoint desk state = case (deskBook desk, deskPeer desk) of
+    (Id book, Id peer) ->
+        writeCredential (deskStore desk) book peer checkpointLabel (BA.convert (checkpointOf state)) >>= \case
+            Left _ -> pure (Left ErasureKeyUnavailable)
+            Right () -> pure (Right ())
+
+
+checkpointLabel :: String
+checkpointLabel = "original-erasure/checkpoint"
+
+
+checkpointOf :: OriginalErasureState -> ByteString
+checkpointOf state =
+    LBS.toStrict (Builder.toLazyByteString (Builder.word64BE count))
+        <> TE.encodeUtf8 (digestHex (checkpointDigest (sealsInOrder state)))
+    where
+        count = fromIntegral (length (sealsInOrder state))
+
+
+checkpointDigest :: [OriginalErasureSealBody] -> ByteString
+checkpointDigest seals =
+    TE.encodeUtf8
+        ( digestHex
+            (sha256 (LBS.toStrict (encodeCanonical (toStored (map sealId seals))))
+                :: OriginalErasureCheckpointDigest
+            )
+        )
+
+
+decodeCount :: ByteString -> Word64
+decodeCount = BS.foldl' (\count byte -> (shiftL count 8) .|. fromIntegral byte) 0
 
 
 loadOriginalErasure
