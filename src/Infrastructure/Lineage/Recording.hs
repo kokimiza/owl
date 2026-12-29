@@ -165,7 +165,7 @@ recordAttachmentsNamed at (OpenLineage _ _) =
 -- | 検証済みの付帯物を追記する。同じ付帯物は Eyrie が内容名で重複を除く。
 attachRecordAttachments :: Store -> OpenLineage -> [Attachment] -> IO (Either Trouble OpenLineage)
 attachRecordAttachments at lineage ones =
-    attach at ones >>= \\case
+    attach at ones >>= \case
         Left failure -> pure (Left (NotAttached failure))
         Right () -> pure (Right lineage)
 
