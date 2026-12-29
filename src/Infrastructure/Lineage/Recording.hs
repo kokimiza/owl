@@ -16,6 +16,7 @@ module Infrastructure.Lineage.Recording
     , foundLineage
     , openLineage
     , recordAttachments
+    , recordAttachmentsNamed
     , attachRecordAttachments
     , recordKeyNameFor
     , Statement (..)
@@ -156,6 +157,12 @@ openLineage org desk at = runExceptT do
 recordAttachments :: OpenLineage -> IO (Either Trouble [Attachment])
 recordAttachments (OpenLineage r _) =
     first NotAttached . fmap (Map.elems . attachedOnes) <$> attachedTo (store r)
+
+
+-- | 付帯物名も含めて読む。相手が同じ抹消証明を持つか確かめるために使う。
+recordAttachmentsNamed :: OpenLineage -> IO (Either Trouble (Map Name Attachment))
+recordAttachmentsNamed (OpenLineage r _) =
+    first NotAttached . fmap attachedOnes <$> attachedTo (store r)
 
 
 -- | 検証済みの付帯物を追記する。同じ付帯物は Eyrie が内容名で重複を除く。
