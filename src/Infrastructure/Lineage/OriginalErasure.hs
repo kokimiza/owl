@@ -30,8 +30,6 @@ import Data.Foldable (foldl')
 import Data.List (sortOn)
 import Data.Word (Word64)
 import Eyrie
-import Eyrie.Commit (KeyName, keyName, keyNameBytes)
-import Eyrie.Format.Message (Attachment (..), Greeting (..), readGreeting)
 
 import Data.Aeson qualified as Aeson
 import Data.ByteArray qualified as BA
