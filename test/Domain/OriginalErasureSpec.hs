@@ -93,4 +93,4 @@ spec = describe "original erasure seals" do
         seal = OriginalErasureSeal body (OriginalErasureAttestation peer (Epoch 1) now)
         expectSeal =
             either (fail . show) pure
-                (applyOriginalErasureSeal seal (emptyOriginalErasure book))
+                (applyOriginalErasureSeal seal emptyOriginalErasure)
