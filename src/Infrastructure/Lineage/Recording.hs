@@ -50,9 +50,6 @@ import Data.Maybe (listToMaybe, mapMaybe)
 import Data.Set (Set)
 import Data.Time.Clock (UTCTime)
 import Eyrie hiding (Judged, Refusal, Signed (..), Standpoint (..), Trouble)
-import Eyrie.Commit (KeyName)
-import Eyrie.Envelopes (envelopesIn)
-import Eyrie.Format.Envelope (Header (..), readHeader)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
