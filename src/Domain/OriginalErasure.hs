@@ -156,7 +156,6 @@ applyOriginalErasureSeal seal state
     where
         body = erasureSealBody seal
         identifier = sealId body
-        locations = sealLocations body
         conflicts (earlier, _) =
             sealDeclarationTx earlier == sealDeclarationTx body
                 && sealArtifact earlier == sealArtifact body
