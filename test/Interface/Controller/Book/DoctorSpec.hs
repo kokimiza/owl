@@ -25,6 +25,7 @@ import Application.Command.Chart.AddAccount (addAccount)
 import Application.Port.Chart.AddAccount
 import Domain.Shared.Actor (declaredUser)
 import Infrastructure.OpenBook
+import Interface.Catalog.Book.Maintenance (MaintenanceMessage (..))
 import Interface.Controller.Book.Doctor
 import Interface.Presenter.Book.Doctor (Component (..), Finding (..))
 import Support.AppFixtures (createRequest)
@@ -41,17 +42,21 @@ environment :: FilePath -> Environment
 environment dir = Environment (Right testPeer) [(Hushway, dir </> "hushway"), (Shittaka, dir </> "missing")]
 
 
-withBook :: (FilePath -> FilePath -> IO a) -> IO a
+{- | 証言の控えを残す置き場で帳簿を作る。控えを覚えない 'testKeys' で作ると、開くたびに
+確かめられない注意が付き、正常な帳簿でも疑わしく見える（生産の置き場は控えを残す）。
+-}
+withBook :: (KeyStore -> FilePath -> FilePath -> IO a) -> IO a
 withBook run = withTempDir \dir -> do
+    keys <- deviceKeyStore
     let
         root = dir </> "book"
     createDirectory root
     BS.writeFile (dir </> "hushway") mempty
-    blank <- expectRight (openBook testKeys testPeer (declaredUser "owner") root)
+    blank <- expectRight (openBook keys testPeer (declaredUser "owner") root)
     code <- newRecoveryCode
     initial <- expectRight (prepareBook blank code)
     _ <- expectRight (runUseCase initial \env st -> createBook env st createRequest)
-    run dir root
+    run keys dir root
 
 
 spec :: Spec
@@ -63,8 +68,8 @@ spec = describe "UX-022 examineEnvironment" do
             findings <- examineEnvironment testKeys (environment dir) "no-such-book"
             [path | BookAt path <- findings] `shouldBe` [cwd </> "no-such-book"]
     it "UX-022 a sound book reports the keys, the store, no lock and a stopped sync process" do
-        withBook \dir root ->
-            examineEnvironment testKeys (environment dir) root
+        withBook \keys dir root ->
+            examineEnvironment keys (environment dir) root
                 `shouldReturn` [ DeviceFound testPeer
                                , ComponentPresent Hushway (dir </> "hushway")
                                , ComponentAbsent Shittaka (dir </> "missing")
@@ -75,8 +80,7 @@ spec = describe "UX-022 examineEnvironment" do
                                , SyncIdle
                                ]
     it "UX-022 9.4.3 a book folder replaced by an older copy is not reported as sound" do
-        withBook \dir root -> do
-            keys <- deviceKeyStore
+        withBook \keys dir root -> do
             let
                 record n = do
                     b <- expectRight (openBook keys testPeer (declaredUser "owner") root)
@@ -90,12 +94,13 @@ spec = describe "UX-022 examineEnvironment" do
             removeDirectoryRecursive root
             copyTree older root
             findings <- examineEnvironment keys (environment dir) root
-            [length warnings | StoreSuspect warnings <- findings] `shouldSatisfy` any (> 0)
+            -- 控えより古いので巻き戻しの注意になる。控えが読めない注意（SeenUnreadable）とは分ける
+            [warnings | StoreSuspect warnings <- findings] `shouldBe` [[[SyncToCheck]]]
             findings `shouldNotContain` [StoreSound]
     it "UX-022 9.5.3 reports a lock left by an interruption and leaves it in place" do
-        withBook \dir root -> do
+        withBook \keys dir root -> do
             createDirectoryIfMissing True (root </> ".owl" </> "lock")
-            findings <- examineEnvironment testKeys (environment dir) root
+            findings <- examineEnvironment keys (environment dir) root
             findings `shouldContain` [LockRemains Nothing]
             doesDirectoryExist (root </> ".owl" </> "lock") `shouldReturn` True
     it "UX-022 a folder without a book is reported, not treated as damage" do
@@ -104,14 +109,14 @@ spec = describe "UX-022 examineEnvironment" do
             findings `shouldContain` [NoBookHere]
             findings `shouldNotContain` [KeysFound]
     it "UX-022 a book whose keys are not in the key store cannot be opened" do
-        withBook \dir root -> do
+        withBook \_keys dir root -> do
             other <- memoryKeyStore
             findings <- examineEnvironment other (environment dir) root
             [() | BookFailed _ <- findings] `shouldBe` [()]
     it "UX-022 an unreadable device ID skips the book checks" do
-        withBook \dir root ->
+        withBook \keys dir root ->
             examineEnvironment
-                testKeys
+                keys
                 (Environment (Left (dir </> "device-id")) [(Hushway, dir </> "hushway")])
                 root
                 `shouldReturn` [DeviceBroken (dir </> "device-id"), ComponentPresent Hushway (dir </> "hushway")]
