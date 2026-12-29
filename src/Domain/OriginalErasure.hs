@@ -30,7 +30,6 @@ module Domain.OriginalErasure
 where
 
 import Data.Data (Data)
-import Data.List.NonEmpty (NonEmpty)
 import Data.Map.Strict (Map)
 import Data.Set (Set)
 import Data.Time.Clock (UTCTime)
@@ -38,14 +37,13 @@ import Data.Word (Word64)
 import Data.List (sortOn)
 import GHC.Generics (Generic)
 
-import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Domain.Membership (PeerId)
 import Domain.Shared.Digest (ContentHash, OriginalErasureSealDigest, TxDigest)
 import Domain.Shared.Epoch (Epoch)
-import Domain.Shared.Id (Id, Kind (KArtifact, KBook, KEvidence, KTx))
+import Domain.Shared.Id (Id, Kind (KArtifact, KBook, KEvidence, KLocation, KTx))
 import Domain.Storage.Location (LocationId)
 
 
@@ -58,7 +56,7 @@ data OriginalErasureSealBody = OriginalErasureSealBody
     , sealContentHash :: ContentHash
     , sealDeclarationTx :: Id 'KTx
     , sealDeclarationDigest :: TxDigest
-    , sealLocations :: NonEmpty LocationId
+    , sealLocations :: Set LocationId
     }
     deriving stock (Data, Eq, Generic, Show)
 
@@ -114,8 +112,7 @@ data OriginalErasureState = OriginalErasureState
 
 
 data OriginalErasureError
-    = DuplicateSealLocation
-    | SealIdCollision
+    = SealIdCollision
     | ConflictingSealForDeclaration
     | SealSequenceGap
     | SealSequenceConflict
@@ -172,7 +169,7 @@ applyOriginalLocationErased
 applyOriginalLocationErased erased state = case Map.lookup identifier (erasureSeals state) of
     Nothing -> Left UnknownErasureSeal
     Just (body, _)
-        | Set.notMember (erasedLocation erased) (Set.fromList (NE.toList (sealLocations body))) ->
+        | Set.notMember (erasedLocation erased) (sealLocations body) ->
             Left LocationOutsideErasureSeal
         | otherwise ->
             Right state {
@@ -231,6 +228,6 @@ pendingLocations identifier state = case Map.lookup identifier (erasureSeals sta
     Nothing -> []
     Just (body, _) ->
         [ location
-        | location <- NE.toList (sealLocations body)
+        | location <- Set.toAscList (sealLocations body)
         , Set.null (locationAttestationsOf identifier location state)
         ]
