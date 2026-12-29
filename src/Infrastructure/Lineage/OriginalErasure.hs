@@ -14,24 +14,22 @@ where
 import Crypto.Error (maybeCryptoError)
 import Data.Aeson (Value (..), object, (.:), (.=))
 import Data.Aeson.RFC8785 (encodeCanonical)
-import Data.Aeson.Types (Parser, parseEither)
-import Data.ByteArray (ScrubbedBytes)
+import Data.Aeson.Types (parseEither)
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
 import Data.ByteString (ByteString)
 import Data.List.NonEmpty (NonEmpty)
-import Data.Time.Clock (UTCTime)
-import Data.Time.Format (defaultTimeLocale, formatTime)
+import Data.List.NonEmpty qualified as NE
 import Eyrie
 import Eyrie.Commit (KeyName, keyName, keyNameBytes)
 import Eyrie.Format.Message (Attachment (..))
 
 import Data.Aeson qualified as Aeson
-import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
-import Data.Time.Format qualified as Time
 import Data.UUID.Types qualified as UUID
 import Steady.Ed25519 qualified as Ed
 
@@ -40,16 +38,13 @@ import Domain.Book.State (bookEvidence, bookMembership)
 import Domain.Evidence qualified as Evidence
 import Domain.Event (DomainEvent (..))
 import Domain.Membership
-    ( Epoch (..)
-    , PeerId
-    , memberSigningKey
+    ( memberSigningKey
     , memberSigningKeyBytes
     , validAt
     )
 import Domain.Redaction (RedactionEvent (..))
 import Domain.Shared.Digest
-import Domain.Shared.Epoch (Epoch)
-import Domain.Shared.Id (Id (..), Kind (KArtifact, KBook, KEvidence, KLocation, KTx), parseId)
+import Domain.Shared.Id (Id (..), Kind (KArtifact, KBook, KEvidence, KTx), parseId)
 import Domain.Storage.Location (LocationId)
 import Infrastructure.Codec.Stored (Stored (..), exactFields, settled, version)
 import Infrastructure.Crypto
@@ -64,7 +59,6 @@ import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Lineage.KeyRing (Desk (..), heldKey)
 import Infrastructure.Lineage.Recording
     ( OpenLineage
-    , attachRecordAttachments
     , recordAttachments
     , recordKeyNameFor
     )
@@ -140,9 +134,9 @@ sealAttachment desk lineage chronicle seal = do
         membership = bookMembership (chronicled chronicle)
     if sealBook body /= deskBook desk
         then pure (Left ErasureWrongBook)
-        else if attestation.erasureAttestedBy /= deskPeer desk
+        else if erasureAttestedBy attestation /= deskPeer desk
             then pure (Left ErasureSignerNotMember)
-            else if validAt (erasureAttestedBy attestation) (erasureAttestedEpoch attestation) membership == Nothing
+            else if maybe True (const False) (validAt (erasureAttestedBy attestation) (erasureAttestedEpoch attestation) membership)
                 then pure (Left ErasureSignerNotMember)
                 else if sealId body /= sealId (sealBodyFor
                     (sealBook body)
@@ -160,7 +154,7 @@ sealAttachment desk lineage chronicle seal = do
                             Right secret ->
                                 let payload = ErasureSealPayload seal
                                     value = toStored payload
-                                in case signBody secret (T.unpack erasureKind) value of
+                                in case signBody secret erasureKind value of
                                     Left _ -> pure (Left ErasureSigningKeyUnavailable)
                                     Right signature ->
                                         encodePayload desk lineage (sealDeclarationTx body) value signature
@@ -319,7 +313,7 @@ verifyPayload desk chronicle payload signature = do
             case maybeCryptoError (Ed.publicKey (memberSigningKeyBytes (memberSigningKey member))) of
                 Nothing -> pure (Left ErasureSignerNotMember)
                 Just public ->
-                    case verifyBody public (T.unpack erasureKind) (toStored payload) signature of
+                    case verifyBody public erasureKind (toStored payload) signature of
                         Left _ -> pure (Left ErasureSignatureInvalid)
                         Right () -> validatePayload desk chronicle payload
 
