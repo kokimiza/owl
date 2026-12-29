@@ -190,8 +190,10 @@ recordKeyNameFor (OpenLineage r _) tx =
         Right _ -> pure (Left (Faulty "transaction identifier is ambiguous"))
     where
         findTransaction found one =
-            let commit = identity (judgedFootprint one)
-            in if txOf commit == tx then commit : found else found
+            let
+                commit = identity (judgedFootprint one)
+            in
+                if txOf commit == tx then commit : found else found
 
 
 -- | 誰の鍵で書くか。
