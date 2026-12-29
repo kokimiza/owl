@@ -21,6 +21,7 @@ module Domain.Shared.Digest
     , TxDigest
     , ManifestHash
     , ObjectHash
+    , OriginalErasureSealDigest
     )
 where
 
