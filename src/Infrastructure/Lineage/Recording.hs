@@ -17,6 +17,7 @@ module Infrastructure.Lineage.Recording
     , openLineage
     , recordAttachments
     , attachRecordAttachments
+    , recordKeyNameFor
     , Statement (..)
     , Through (..)
     , PlannedRecord
@@ -48,6 +49,9 @@ import Data.Maybe (listToMaybe, mapMaybe)
 import Data.Set (Set)
 import Data.Time.Clock (UTCTime)
 import Eyrie hiding (Judged, Refusal, Signed (..), Standpoint (..), Trouble)
+import Eyrie.Commit (KeyName)
+import Eyrie.Envelopes (envelopesIn)
+import Eyrie.Format.Envelope (Header (..), readHeader)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -159,6 +163,33 @@ attachRecordAttachments lineage@(OpenLineage r _) ones =
     attach (store r) ones >>= \case
         Left failure -> pure (Left (NotAttached failure))
         Right () -> pure (Right lineage)
+
+
+-- | 指定した Tx の暗号化に使った記録鍵の名前。Seal の鍵導出に使う。
+recordKeyNameFor :: OpenLineage -> Id 'KTx -> IO (Either StoreFailure (Maybe KeyName))
+recordKeyNameFor (OpenLineage r _) tx = case Map.lookup (txOf tx) (everyKept r) of
+    Nothing -> pure (Right Nothing)
+    Just kept -> search (Map.keys (copies kept))
+    where
+        search [] = pure (Right Nothing)
+        search (path : paths) = fetch (store r) path >>= \case
+            Left failure -> pure (Left failure)
+            Right Nothing -> search paths
+            Right (Just bytes) ->
+                let (envelopes, unreadable) = envelopesIn path bytes
+                    keys =
+                        [ headerKey header
+                        | envelope <- envelopes
+                        , Right header <- [readHeader envelope]
+                        , headerName header == named kept
+                        ]
+                in case unreadable of
+                    Just _ -> pure (Left (Faulty "record envelope is unreadable"))
+                    Nothing -> case keys of
+                        [] -> search paths
+                        key : rest
+                            | all (== key) rest -> pure (Right (Just key))
+                            | otherwise -> pure (Left (Faulty "record key headers disagree"))
 
 
 -- | 誰の鍵で書くか。
