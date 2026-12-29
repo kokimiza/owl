@@ -226,12 +226,27 @@ appendSeal
     -> OriginalErasureSeal
     -> IO (Either OriginalErasureCodecError OpenLineage)
 appendSeal desk lineage chronicle seal =
-    sealAttachment desk lineage chronicle seal >>= \\case
+    loadOriginalErasure desk lineage chronicle >>= \case
         Left failure -> pure (Left failure)
-        Right attachment -> attachRecordAttachments lineage [attachment] >>= \\case
-            Left _ -> pure (Left ErasureAttachmentStoreFailure)
-            Right updated -> pure (Right updated)
-
+        Right current ->
+            checkErasureCheckpoint desk chronicle current >>= \case
+                Left failure -> pure (Left failure)
+                Right trusted
+                    | sealSequence (erasureSealBody seal) /= nextSealSequence trusted ->
+                        pure (Left (ErasureStateConflict SealSequenceGap))
+                    | otherwise ->
+                        sealAttachment desk lineage chronicle seal >>= \case
+                            Left failure -> pure (Left failure)
+                            Right attachment ->
+                                attachRecordAttachments lineage [attachment] >>= \case
+                                    Left _ -> pure (Left ErasureAttachmentStoreFailure)
+                                    Right updated ->
+                                        loadOriginalErasure desk updated chronicle >>= \case
+                                            Left failure -> pure (Left failure)
+                                            Right latest ->
+                                                initializeErasureCheckpoint desk latest >>= \case
+                                                    Left failure -> pure (Left failure)
+                                                    Right () -> pure (Right updated)
 
 appendLocationErased
     :: Desk
