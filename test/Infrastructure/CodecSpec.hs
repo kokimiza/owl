@@ -5,12 +5,12 @@ import Data.Aeson (Value (..), decode, eitherDecode, encode, object, toJSON, (.=
 import Data.Either (isLeft)
 import Data.Foldable (for_, sequenceA_, toList)
 import Data.Int (Int64)
-import Data.Word (Word64)
 import Data.Kind (Type)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Proxy (Proxy (..))
 import Data.Ratio ((%))
 import Data.Text (Text)
+import Data.Word (Word64)
 import GHC.Generics
 import Test.Hspec
 import Test.QuickCheck (checkCoverage, chooseInteger, cover, forAll, oneof)
