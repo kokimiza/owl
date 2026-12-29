@@ -18,6 +18,8 @@ import System.FilePath ((</>))
 import Data.Text qualified as T
 
 import Domain.Book.Context (findUsableLocations)
+import Domain.Storage.Location (LocationId)
+import Infrastructure.Lineage.OriginalErasure (OriginalErasureCodecError)
 import Infrastructure.OpenBook.Session
 import Infrastructure.Storage.Local
 
@@ -33,6 +35,8 @@ data OriginalError
     | InvalidPeriod
     | OutputMismatch
     | NoLocation
+    | ErasureSealProblem OriginalErasureCodecError
+    | ErasureLocationUnavailable LocationId
     | -- | 保存先の設定（接続先・認証情報）が使えない
       BadStorageConfig
     deriving stock (Eq, Show)

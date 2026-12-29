@@ -64,6 +64,12 @@
     },
     "text": "次の端末が宣言を受け取るのを待っています：{devices}。同期すると進みます。もう使わない端末なら、owl peer revoke で失効させると進みます。"
   },
+  "waitingErasureSeal": {
+    "$params": {
+      "devices": "Text"
+    },
+    "text": "次の端末が原本抹消証明を受け取り、検証するのを待っています：{devices}。同期すると進みます。"
+  },
   "waitingBranches": {
     "text": "分岐した記録がまとまるのを待っています（owl sync conflicts で確かめられます）。"
   },
