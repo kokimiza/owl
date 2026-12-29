@@ -159,6 +159,51 @@ spec = parallel $ describe "FR-MEM-003 FR-MEM-004 9.8.5 端末の盗難と復旧
                 [isJust (currentMember (Id (devicePeer d)) membership) | d <- [replacement, owner, second, third]]
                     `shouldBe` [True, False, False, False]
     it
+        "FR-EYR-115 復旧を書いた分岐を解決で捨てても、復旧の効果は外れない"
+        $ withThree \code owner second third -> do
+            raised <- open owner
+            _ <- changePeerRole raised (Id (devicePeer third)) Owner >>= accepted
+            traverse_ (deliver id owner) [second, third]
+            stolen <- open third
+            _ <-
+                runUseCase stolen (\env st -> revokePeer env st (RevokePeerRequest (Id (devicePeer owner)) lost 2))
+                    >>= accepted
+            session <- open owner
+            _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+            traverse_ (\from -> deliver id from second) [third, owner]
+            earlier <- openedTips <$> open second
+            (replacement, keysPending) <- recoveredFrom code second
+            keysPending `shouldBe` Nothing
+            conflicts <-
+                syncConflicts
+                    (deviceKeys replacement)
+                    (deviceRoot replacement)
+                    (devicePeer replacement)
+                    >>= accepted
+            report <- expectJust "a conflict" conflicts
+            recovered <-
+                expectJust "the recovery record" $
+                    find (`notElem` earlier) (conflictTips (fst report))
+            -- 復旧を書いていない側を残して解決する。支配イベントの効果は残るはずである
+            other <-
+                expectJust "the branch without the recovery" $
+                    find
+                        (\tip -> recovered `notElem` foldMap snd (filter ((== tip) . fst) (conflictBranches (fst report))))
+                        (conflictTips (fst report))
+            resolveConflict
+                (deviceKeys replacement)
+                (deviceRoot replacement)
+                (devicePeer replacement)
+                (declaredUser "owner")
+                (devicePresence replacement)
+                other
+                "復旧していない系列を残す"
+                >>= either (fail . show) (const (pure ()))
+            record replacement
+            membership <- bookMembership . openedState <$> open replacement
+            [isJust (currentMember (Id (devicePeer d)) membership) | d <- [replacement, owner, second, third]]
+                `shouldBe` [True, False, False, False]
+    it
         "FR-MEM-003 a stolen owner does not take the book back with the recovery code that was already used"
         $ withThree \code stolen _ _ -> do
             (replacement, keysPending) <- recoveredFrom code stolen
