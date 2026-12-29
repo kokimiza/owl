@@ -11,6 +11,8 @@ module Infrastructure.Lineage.OriginalErasure
     , appendLocationErased
     , checkErasureCheckpoint
     , initializeErasureCheckpoint
+    , recordPeerReceipt
+    , allPeersHaveSeals
     , loadOriginalErasure
     )
 where
@@ -30,7 +32,7 @@ import Data.Word (Word64)
 import Data.List.NonEmpty qualified as NE
 import Eyrie
 import Eyrie.Commit (KeyName, keyName, keyNameBytes)
-import Eyrie.Format.Message (Attachment (..))
+import Eyrie.Format.Message (Attachment (..), Greeting (..), readGreeting)
 
 import Data.Aeson qualified as Aeson
 import Data.ByteArray qualified as BA
@@ -53,6 +55,8 @@ import Domain.Membership
     , findAllMembers
     , memberSigningKey
     , memberSigningKeyBytes
+    , memberPeer
+    , memberRevokedAt
     , validAt
     )
 import Domain.Redaction (RedactionEvent (..))
@@ -75,6 +79,7 @@ import Infrastructure.Lineage.Recording
     ( OpenLineage
     , attachRecordAttachments
     , recordAttachments
+    , recordAttachmentsNamed
     , recordKeyNameFor
     )
 
@@ -374,6 +379,82 @@ checkpointDigest seals =
 
 decodeCount :: ByteString -> Word64
 decodeCount = BS.foldl' (\count byte -> (shiftL count 8) .|. fromIntegral byte) 0
+
+
+recordPeerReceipt
+    :: Desk
+    -> OpenLineage
+    -> Chronicle
+    -> PeerId
+    -> ByteString
+    -> IO (Either OriginalErasureCodecError Bool)
+recordPeerReceipt desk lineage chronicle peer hello =
+    case readGreeting hello of
+        Left _ -> pure (Left ErasureAttachmentMalformed)
+        Right greeting -> do
+            named <- recordAttachmentsNamed lineage
+            case named of
+                Left _ -> pure (Left ErasureAttachmentStoreFailure)
+                Right local ->
+                    let
+                        active =
+                            any
+                                (\member -> memberPeer member == peer && memberRevokedAt member == Nothing)
+                                (findAllMembers (bookMembership (chronicled chronicle)))
+                        complete = Map.keysSet local == attachmentsHere greeting
+                    in if not active
+                        then pure (Right False)
+                        else do
+                            state <- loadOriginalErasure desk lineage chronicle
+                            let marker = case state of
+                                    Right verified | complete -> checkpointOf verified
+                                    _ -> BS.replicate 72 0
+                            case peerReceiptLabel peer of
+                                Nothing -> pure (Left ErasureAttachmentMalformed)
+                                Just label -> case (deskBook desk, deskPeer desk) of
+                                    (Id book, Id localPeer) ->
+                                        writeCredential (deskStore desk) book localPeer label (BA.convert marker) >>= \case
+                                            Left _ -> pure (Left ErasureKeyUnavailable)
+                                            Right () ->
+                                                if complete && either (const False) (const True) state
+                                                    then do
+                                                        current <- either (const Nothing) Just <$> pure state
+                                                        case current of
+                                                            Nothing -> pure (Right False)
+                                                            Just verified ->
+                                                                allPeersHaveSeals desk chronicle verified >>= \case
+                                                                    False -> pure (Right True)
+                                                                    True ->
+                                                                        initializeErasureCheckpoint desk verified >>= \case
+                                                                            Left failure -> pure (Left failure)
+                                                                            Right () -> pure (Right True)
+                                                    else pure (Right False)
+
+
+allPeersHaveSeals :: Desk -> Chronicle -> OriginalErasureState -> IO Bool
+allPeersHaveSeals desk chronicle state =
+    and <$> traverse hasReceipt peers
+    where
+        peers =
+            [ memberPeer member
+            | member <- findAllMembers (bookMembership (chronicled chronicle))
+            , memberRevokedAt member == Nothing
+            , memberPeer member /= deskPeer desk
+            ]
+        expected = checkpointOf state
+        hasReceipt (Id peer) = case deskBook desk of
+            Id book ->
+                readCredential (deskStore desk) book peer (receiptLabel peer) >>= \case
+                    Right (Just raw) -> pure (BA.convert raw == expected)
+                    _ -> pure False
+
+
+peerReceiptLabel :: PeerId -> Maybe String
+peerReceiptLabel (Id peer) = Just (receiptLabel peer)
+
+
+receiptLabel :: UUID.UUID -> String
+receiptLabel peer = "original-erasure/receipt/" <> T.unpack (UUID.toText peer)
 
 
 loadOriginalErasure
