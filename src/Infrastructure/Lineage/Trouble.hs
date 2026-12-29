@@ -52,6 +52,8 @@ data Notice
       EnvelopesUndelivered
     | -- | 同じ端末から、同じ番号で違う証言が届いた。鍵が複製されているかもしれない
       WitnessContradiction
+    | -- | 上限を超えた失効した著者の記録を捨てられなかった。次に開いたときに試す
+      DiscardFailed
     deriving stock (Eq, Show)
 
 

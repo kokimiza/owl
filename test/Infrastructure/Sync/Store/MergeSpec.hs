@@ -51,7 +51,7 @@ spec = parallel $ around withTempDir do
         it "merges diverged branches and records this terminal's attestation" \root -> do
             _ <- divergedFacts root
             storedTips <$> loaded root >>= (`shouldSatisfy` ((== 2) . length))
-            mergeIfPossible testKeys root testPeer `shouldReturn` Right Nothing
+            mergeIfPossible testKeys root testPeer `shouldReturn` Right (Nothing, [])
             tips <- storedTips <$> loaded root
             length tips `shouldBe` 1
             case tips of
@@ -62,7 +62,7 @@ spec = parallel $ around withTempDir do
             "9.5.3 accepts an attestation it already holds, as after stopping before the quarantine was cleared"
             \root -> do
                 _ <- divergedFacts root
-                mergeIfPossible testKeys root testPeer `shouldReturn` Right Nothing
+                mergeIfPossible testKeys root testPeer `shouldReturn` Right (Nothing, [])
                 held <- listDirectory (attestationsDir root)
                 objectId <- expectJust "the attestation" (UUID.fromString . dropExtension =<< listToMaybe held)
                 bytes <- readStrict (attestationPath root objectId)
@@ -115,7 +115,7 @@ spec = parallel $ around withTempDir do
                 Nothing
                 (txId (committedTx a))
                 "科目表の変更を残す"
-                `shouldReturn` Right ()
+                `shouldReturn` Right []
             stored <- loaded root
             length (storedTips stored) `shouldBe` 1
             -- 除外した系列の Tx は正本に残る
@@ -147,7 +147,7 @@ spec = parallel $ around withTempDir do
                         Nothing
                         (txId (committedTx kept))
                         "残す系列を選んだ"
-                        `shouldReturn` Right ()
+                        `shouldReturn` Right []
                     cached <- loaded inner
                     full <- Tx.loadBookFull testKeys inner testPeer >>= either (fail . show) pure
                     storedState cached `shouldBe` storedState full

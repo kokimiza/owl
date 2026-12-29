@@ -104,7 +104,7 @@ runSyncResolve lang subject keys peer book keep reason =
                                         Left (ResolveNotSaved err) -> storeFailure lang err
                                         Left (ResolveRefused mergeError) -> presentMergeError lang mergeError
                                         Left (ResolveUnapproved failure) -> presentActorFailure lang (Unapproved failure)
-                                        Right () -> presentResolved lang (displayIdAmong tips tip)
+                                        Right notices -> presentResolved lang (displayIdAmong tips tip) notices
                     Ambiguous _ -> pure (presentResolveAmbiguous lang keep)
                     _ -> pure (presentResolveBadTip lang keep)
                 where

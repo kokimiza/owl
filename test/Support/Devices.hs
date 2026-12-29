@@ -289,7 +289,7 @@ deliverSome wanted order from to = do
             (\lineage parcel -> lineage >>= \held -> receiving toDesk at held parcel >>= accepted)
             (pure toLineage)
             (order (filter wanted offered))
-    _ <- settling toDesk at received >>= accepted
+    _ <- settling toDesk at received
     pure ()
 
 
@@ -310,7 +310,6 @@ settle d = do
             (deskFor (deviceKeys d) (devicePeer d) repository)
             (localStore (recordFolder (deviceRoot d)))
             lineage
-            >>= accepted
     _ <- mergeInTurn (deviceKeys d) (deviceRoot d) (devicePeer d) 100
     pure ()
 

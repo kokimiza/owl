@@ -109,7 +109,7 @@ spec = parallel $ describe "FR-MEM-003 FR-MEM-004 9.8.5 端末の盗難と復旧
                         (\lineage parcel -> lineage >>= \held -> receiving thirdDesk at held parcel >>= accepted)
                         (pure thirdLineage)
                         offered
-                _ <- settling thirdDesk at received >>= accepted
+                _ <- settling thirdDesk at received
                 mine <- tipsOf second
                 theirs <- tipsOf third
                 theirs `shouldNotBe` mine

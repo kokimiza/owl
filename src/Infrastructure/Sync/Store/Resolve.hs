@@ -26,6 +26,8 @@ import Eyrie
     , Need (Key)
     , localStore
     , locate
+    , position
+    , refersTo
     , resolve
     , result
     , summary
@@ -87,7 +89,14 @@ import Infrastructure.Lineage.KeyRing (Desk (..), deviceSigner)
 import Infrastructure.Lineage.Recording (OpenLineage (..), lackedKeys, readBranches)
 import Infrastructure.Lineage.Signing (passkeySigner)
 import Infrastructure.Lineage.Spoken (whoIs)
-import Infrastructure.OpenBook.Session.Lineage (deskFor, lineageIn, recordFolder, storeErrorOf)
+import Infrastructure.Lineage.Trouble (noticesOf)
+import Infrastructure.OpenBook.Session.Lineage
+    ( deskFor
+    , lineageIn
+    , noticeChecks
+    , recordFolder
+    , storeErrorOf
+    )
 import Infrastructure.Presence
     ( ApprovalFailure (..)
     , ApprovalRequest (..)
@@ -106,6 +115,7 @@ import Infrastructure.Store.Layout
 import Infrastructure.Store.Object (awaitsRenewedKey, encodeObject, objectPath)
 import Infrastructure.Store.Tx (StoredBook (..), StoredTx (..), loadBook, storedHistory, storedTips)
 import Infrastructure.Sync.Store.Merge
+import Query.NetworkPulse (TrustCheck)
 
 
 syncConflicts
@@ -162,7 +172,7 @@ resolveConflict
     -> Maybe Presence
     -> Id 'KTx
     -> Text
-    -> IO (Either ResolveFailure ())
+    -> IO (Either ResolveFailure [TrustCheck])
 resolveConflict keys root peer actor presence keep reason = do
     recorded <- doesDirectoryExist (recordFolder root)
     if recorded
@@ -178,7 +188,7 @@ resolveStored
     -> Maybe Presence
     -> Id 'KTx
     -> Text
-    -> IO (Either ResolveFailure ())
+    -> IO (Either ResolveFailure [TrustCheck])
 resolveStored keys root peer actor presence keep reason = runExceptT do
     stored <- saved (loadBook keys root peer)
     book <- maybe (throwError (ResolveRefused NothingToMerge)) pure (storedBookId stored)
@@ -230,7 +240,7 @@ resolveStored keys root peer actor presence keep reason = runExceptT do
                     Id objectId <- generateId
                     sealed <- encodeObject keys peer objectId book "Tx" (plainBody body) >>= either fail pure
                     writeDurably root False (objectPath root objectId) sealed
-                    Right <$> updateManifestAfterMerge keys root peer book b approved body
+                    Right . const [] <$> updateManifestAfterMerge keys root peer book b approved body
     where
         saved :: IO (Either StoreError a) -> ExceptT ResolveFailure IO a
         saved = withExceptT ResolveNotSaved . ExceptT
@@ -300,7 +310,7 @@ resolveRecorded
     -> Maybe Presence
     -> Id 'KTx
     -> Text
-    -> IO (Either ResolveFailure ())
+    -> IO (Either ResolveFailure [TrustCheck])
 resolveRecorded keys root peer actor presence keep given = runExceptT do
     reason <-
         liftEither (first (const (ResolveRefused EmptyResolveReason)) (mkReason given))
@@ -382,7 +392,7 @@ resolveRecorded keys root peer actor presence keep given = runExceptT do
             | otherwise -> pure Nothing
     outcome <-
         saved . guarded . withLock root peer $
-            resolveLocked root desk held excluded reason actor approving state
+            resolveLocked keys root peer desk tips excluded reason actor approving state
     liftEither outcome
     where
         saved :: IO (Either StoreError a) -> ExceptT ResolveFailure IO a
@@ -390,17 +400,27 @@ resolveRecorded keys root peer actor presence keep given = runExceptT do
 
 
 resolveLocked
-    :: FilePath
+    :: KeyStore
+    -> FilePath
+    -> UUID
     -> Desk
-    -> OpenLineage
+    -> [Id 'KTx]
     -> [Id 'KTx]
     -> Reason
     -> Actor
     -> Maybe (Presence, ActorId, ActorCredential)
     -> BookState
-    -> IO (Either StoreError (Either ResolveFailure ()))
-resolveLocked root desk (OpenLineage r _) excluded reason actor approving state =
+    -> IO (Either StoreError (Either ResolveFailure [TrustCheck]))
+resolveLocked keys root peer desk tips excluded reason actor approving state =
     fmap Right . runExceptT $ do
+        -- ロックを取った後に最新を読み直し、承認の対象だった末端と変わっていないか確かめる
+        fresh <-
+            withExceptT ResolveNotSaved (ExceptT (lineageIn keys peer root False))
+        (OpenLineage r _, _, _) <-
+            maybe (throwError (ResolveRefused NothingToMerge)) pure fresh
+        when
+            (Set.fromList (map (txOf . refersTo) (Set.toList (position r))) /= Set.fromList tips)
+            (throwError (ResolveRefused NothingToMerge))
         me <-
             withExceptT
                 (const (ResolveNotSaved (StoreFailed RenewedKeyNotArrived)))
@@ -503,14 +523,14 @@ resolveLocked root desk (OpenLineage r _) excluded reason actor approving state 
             Left _ ->
                 throwError (ResolveNotSaved (StoreFailed (ExternalReason "競合を解決できませんでした")))
             Right done -> do
-                _ <-
+                settled <-
                     liftIO
                         ( settling
                             desk
                             (localStore (recordFolder root))
                             (OpenLineage (result done) [])
                         )
-                pure ()
+                pure (noticeChecks (noticesOf settled))
 
 
 -- | この端末が使う権限。名簿の役割から決める。

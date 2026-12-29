@@ -246,10 +246,12 @@ bookSyncHandler keys root peer actor = do
                                     (deskFor keys peer book)
                                     (localStore (recordFolder root))
                                     (noticed heldNotices' held)
-                    case either (const (Left (NotShared NotServed))) id locked of
+                    case locked of
                         Right lineage -> accumulate state (noticesOf lineage)
                         Left _ -> pure ()
-                    void (mergeIfPossible keys root peer)
+                    mergeIfPossible keys root peer >>= \case
+                        Right (_, notices) -> accumulate state notices
+                        Left _ -> pure ()
 
         -- 失効した相手の一覧。接続を切るために、定期的に尋ねられる。
         revokedPeers = do

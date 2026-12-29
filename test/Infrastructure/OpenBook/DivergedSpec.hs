@@ -159,7 +159,7 @@ spec = parallel $ describe "FR-DST-009 9.5.2 分岐中の記録" do
             case filter (/= other) (openedTips saved) of
                 [mine] ->
                     resolveConflict testKeys root testPeer (declaredUser "owner") Nothing mine "自端末の系列を残す"
-                        `shouldReturn` Right ()
+                        `shouldReturn` Right []
                 tips -> expectationFailure ("expected one own tip, got " <> show tips)
             resolved <- reopened root
             openedDiverged resolved `shouldBe` False

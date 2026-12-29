@@ -13,6 +13,7 @@
     "txSealed": { "text": "Tx を確定 sha256:{digest}… · Manifest #{manifest}" },
     "behindControl": { "text": "帳簿のフォルダが控えより古い：巻き戻されているかもしれない" },
     "witnessContradiction": { "text": "同じ端末から矛盾する証言が届いた：鍵が複製されているかもしれない" },
+    "discardFailed": { "text": "上限を超えた記録を捨てられなかった：次に開いたときに試す" },
     "controlUnconfirmed": { "text": "巻き戻しを確かめられません：控えがないか読めない" },
     "attestationSkipped": { "text": "証言を飛ばした：使える鍵か、この端末の登録がない" },
     "attestationFailed": { "text": "証言か、その控えを書けなかった。次に書いたときにもう一度試す" },

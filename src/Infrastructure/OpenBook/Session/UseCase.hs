@@ -156,7 +156,8 @@ decideAgain session env useCase prepared =
 uniteBranches :: OpenBook -> IO (Either StoreError OpenBook)
 uniteBranches session
     | openedDiverged session = runExceptT do
-        conflict <- ExceptT (mergeIfPossible (openedKeys session) (openedRoot session) (openedPeer session))
+        (conflict, _) <-
+            ExceptT (mergeIfPossible (openedKeys session) (openedRoot session) (openedPeer session))
         maybe (ExceptT (reopenBook session)) (const (pure session)) conflict
     | otherwise = pure (Right session)
 

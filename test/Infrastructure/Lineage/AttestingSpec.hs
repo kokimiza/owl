@@ -84,7 +84,7 @@ spec = describe "Infrastructure.Lineage.Attesting" do
         OpenLineage r _ -> do
             let
                 warned = OpenLineage r [StorageNotice DiscardsUnread]
-            once <- settling (desk made) (localStore (folder made)) warned >>= expectRight "始末"
+            once <- settling (desk made) (localStore (folder made)) warned
             noticesOf once `shouldBe` [StorageNotice DiscardsUnread]
             wrote <- rotating (desk made) made once 2 >>= expectRight "記録"
             noticesOf wrote `shouldBe` [StorageNotice DiscardsUnread]

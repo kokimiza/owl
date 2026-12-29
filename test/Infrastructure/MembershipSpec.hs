@@ -9,7 +9,7 @@ import Data.Maybe (isNothing)
 import Data.Time.Clock (UTCTime)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
 import Data.UUID.Types (UUID)
-import System.Directory (doesFileExist)
+import System.Directory (createDirectoryIfMissing, doesFileExist)
 import System.FilePath ((</>))
 import Test.Hspec
 
@@ -46,6 +46,13 @@ spec = do
             accepts revoked `shouldReturn` False
             accepts otherPeer `shouldReturn` False
             accepts recovered `shouldReturn` True
+        it "does not fall back to the old store when a record exists but cannot be read" $ withTempDir \root -> do
+            saveHistory root =<< richHistory
+            let
+                recovered = UUID.fromWords64 0x0196000000007000 0x80000000000000f2
+            isCurrentPeer testKeys root testPeer recovered `shouldReturn` True
+            createDirectoryIfMissing True (root </> "record")
+            isCurrentPeer testKeys root testPeer recovered `shouldReturn` False
         it "discards the list saved at joining once the book records this device" $ withTempDir \root -> do
             saveHistory root =<< richHistory
             saveJoinedMembership root (signedList validUntil)

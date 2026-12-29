@@ -94,7 +94,7 @@ receives to parcels = do
 
 settles :: Device -> IO Device
 settles d = do
-    settled <- settling (own d) (localStore (place d)) (book d) >>= expectRight "始末"
+    settled <- settling (own d) (localStore (place d)) (book d)
     pure d {book = settled}
 
 
@@ -378,7 +378,7 @@ spec = describe "Infrastructure.Lineage.Exchange" do
             got <- parcelsFor there phone' >>= receives here
             within <- settles got
             droppedIn (book within) `shouldBe` 0
-            cut <- settlingWithin 0 (own got) (localStore (place got)) (book got) >>= expectRight "始末"
+            cut <- settlingWithin 0 (own got) (localStore (place got)) (book got)
             droppedIn cut `shouldBe` 1
             headsOf cut `shouldBe` headsOf (book here)
             again <- openLineage (organization made) (own got) (localStore (place got)) >>= expectRight "開く"

@@ -127,7 +127,7 @@ spec = do
                     (devicePresence owner)
                     keep
                     "自端末の系列を残す"
-                    `shouldReturn` Right ()
+                    `shouldReturn` Right []
                 resolvedCounts <- syncCounts (deviceKeys owner) (deviceRoot owner) (devicePeer owner)
                 countsConflict resolvedCounts `shouldBe` Just False
                 deliver id owner second

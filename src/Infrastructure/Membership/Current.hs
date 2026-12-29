@@ -11,6 +11,7 @@ import Data.Functor ((<&>))
 import Data.Maybe (isJust)
 import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
+import System.Directory (doesDirectoryExist)
 
 import Domain.Book (BookId, bookMembership)
 import Domain.Membership
@@ -22,7 +23,7 @@ import Infrastructure.Ipc.Message (exporterBytes)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Membership.Joined
 import Infrastructure.Membership.Proof
-import Infrastructure.OpenBook.Session.Lineage (lineageIn)
+import Infrastructure.OpenBook.Session.Lineage (lineageIn, recordFolder)
 import Infrastructure.Store.Identity (loadIdentity)
 import Infrastructure.Store.Tx (StoredBook (..), loadBook)
 
@@ -67,7 +68,13 @@ currentMembership keys root peer = do
                 else do
                     now <- getCurrentTime
                     fmap (\(org, joined) -> (book, org, joined)) <$> loadJoinedMembership keys root peer now book
-        _ -> storedMembership keys root peer
+        _ -> do
+            -- 記録があるのに読めないときは、古い保存の構成員で認証しない。
+            -- 失効が古い情報で判定されるため
+            recorded <- doesDirectoryExist (recordFolder root)
+            if recorded
+                then pure Nothing
+                else storedMembership keys root peer
 
 
 storedMembership

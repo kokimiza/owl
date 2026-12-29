@@ -24,6 +24,7 @@ module Infrastructure.Lineage.Recording
     , recordIn
     , recoveryKeyFor
     , deliver
+    , delivering
     , tidied
     , agreedOn
     , wordingOf
@@ -330,7 +331,11 @@ delivering desk at lineage =
 -}
 tidied :: OpenLineage -> IO OpenLineage
 tidied lineage@(OpenLineage r _)
-    | isPackDue r = either (const lineage) (noticed (noticesOf lineage) . openedBook) <$> pack r
+    | isPackDue r =
+        either
+            (\failure -> noticed [StorageNotice (PackingUnfinished failure)] lineage)
+            (noticed (noticesOf lineage) . openedBook)
+            <$> pack r
     | otherwise = pure lineage
 
 

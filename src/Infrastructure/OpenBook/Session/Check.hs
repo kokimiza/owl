@@ -10,6 +10,7 @@ module Infrastructure.OpenBook.Session.Check
     , data AttestationFailed
     , data EnvelopesUndelivered
     , data WitnessContradiction
+    , data DiscardFailed
     , data StorageNotice
     , checkBook
     , unlockBook
@@ -58,6 +59,7 @@ type RecordNotice = Trouble.Notice
     , AttestationFailed
     , EnvelopesUndelivered
     , WitnessContradiction
+    , DiscardFailed
     , StorageNotice
     #-}
 
@@ -84,6 +86,10 @@ pattern EnvelopesUndelivered = Trouble.EnvelopesUndelivered
 
 pattern WitnessContradiction :: RecordNotice
 pattern WitnessContradiction = Trouble.WitnessContradiction
+
+
+pattern DiscardFailed :: RecordNotice
+pattern DiscardFailed = Trouble.DiscardFailed
 
 
 pattern StorageNotice :: Warning -> RecordNotice

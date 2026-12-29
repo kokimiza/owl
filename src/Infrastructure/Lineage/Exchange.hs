@@ -13,7 +13,6 @@ module Infrastructure.Lineage.Exchange
 where
 
 import Control.Monad.Except (ExceptT (..), runExceptT, throwError, withExceptT)
-import Control.Monad.IO.Class (liftIO)
 import Data.ByteString (ByteString)
 import Data.Foldable (toList)
 import Data.Maybe (isJust)
@@ -125,17 +124,30 @@ receiving desk at lineage@(OpenLineage r _) bytes = runExceptT do
 渡すと決まっている鍵の封筒を作り、上限を超えた失効した著者の記録を捨て、増えた記録をまとめる。
 捨てるのはやり取りの後だけにする。途中では、まだ要るものまで捨てかねない。
 -}
-settling :: Desk -> Store -> OpenLineage -> IO (Either Trouble OpenLineage)
+
+{- | 始末の失敗は注意として返す。記録はもう保存されているので、失敗として返すと
+同じ記録をもう一度書かせてしまう。鍵の封筒・捨てる作業・まとめる作業・証言の
+どれが失敗しても、注意に残して次に開いたときに試す。
+-}
+settling :: Desk -> Store -> OpenLineage -> IO OpenLineage
 settling = settlingWithin (64 * 1024 * 1024)
 
 
 -- | 失効した著者の記録を置いてよい量（バイト）を決めて始末する。
-settlingWithin :: Int -> Desk -> Store -> OpenLineage -> IO (Either Trouble OpenLineage)
-settlingWithin allowance desk at lineage@(OpenLineage r _) = runExceptT do
-    deliver desk at lineage
-    me <- registered r (deskPeer desk)
-    shed' <- withExceptT NotShed (ExceptT (shed r me allowance))
-    liftIO
-        ( tidied (settledOf [EnvelopesUndelivered] (noticed (noticesOf lineage) (openedBook shed')))
-            >>= attested desk
-        )
+settlingWithin :: Int -> Desk -> Store -> OpenLineage -> IO OpenLineage
+settlingWithin allowance desk at lineage = do
+    delivered <- delivering desk at lineage
+    shed' <- case delivered of
+        OpenLineage r _ ->
+            runExceptT (registered r (deskPeer desk)) >>= \case
+                Left _ -> pure (noticed [DiscardFailed] delivered)
+                Right me ->
+                    shed r me allowance >>= \case
+                        Left _ -> pure (noticed [DiscardFailed] delivered)
+                        Right done ->
+                            pure
+                                ( settledOf
+                                    [DiscardFailed]
+                                    (noticed (noticesOf delivered) (openedBook done))
+                                )
+    tidied shed' >>= attested desk

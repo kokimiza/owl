@@ -69,6 +69,7 @@ noticeWarnings = map \case
     AttestationFailed -> [AttestationFailedMessage]
     EnvelopesUndelivered -> [EnvelopesUndeliveredMessage]
     WitnessContradiction -> [SyncToCheck]
+    DiscardFailed -> [SyncToCheck]
     StorageNotice _ -> [StorageWarningMessage]
 
 
@@ -83,6 +84,7 @@ checkWarnings checks =
             AttestationFailedFound -> [[AttestationFailedMessage]]
             EnvelopesUndeliveredFound -> [[EnvelopesUndeliveredMessage]]
             WitnessContradictionFound -> [[SyncToCheck]]
+            DiscardFailedFound -> [[SyncToCheck]]
             StorageNoticeFound _ _ -> [[StorageWarningMessage]]
             _ -> []
         )

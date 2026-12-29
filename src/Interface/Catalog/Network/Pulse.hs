@@ -131,6 +131,7 @@ telemetryGlyph = \case
         AttestationFailedFound -> "!"
         EnvelopesUndeliveredFound -> "!"
         WitnessContradictionFound -> "✗"
+        DiscardFailedFound -> "!"
         StorageNoticeFound _ _ -> "!"
 
 
@@ -191,6 +192,7 @@ checkText locale = \case
     AttestationFailedFound -> checkAttestationFailed locale
     EnvelopesUndeliveredFound -> checkEnvelopesUndelivered locale
     WitnessContradictionFound -> checkWitnessContradiction locale
+    DiscardFailedFound -> checkDiscardFailed locale
     StorageNoticeFound kind count -> storageNoticeText locale kind count
 
 

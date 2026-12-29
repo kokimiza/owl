@@ -36,10 +36,12 @@ import Infrastructure.OpenBook
 import Interface.Catalog.Cli.Sync
 import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Language (Language)
+import Interface.Catalog.Network.Pulse (checkLineText)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Failure (plainLabels, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
 import Interface.Presenter.Sync.Service.Common
+import Query.NetworkPulse (TrustCheck)
 
 
 -- | 競合の確認（FR-DST-008）。系列ごとの Tx と記録した端末、競合の種類を示す。
@@ -120,8 +122,9 @@ conflictKindText lang displayTx = \case
             TaxPeriodFinding period -> [taxPeriodText period]
 
 
-presentResolved :: Language -> Text -> Outcome
-presentResolved lang tip = succeeded [resolveDoneText lang tip]
+presentResolved :: Language -> Text -> [TrustCheck] -> Outcome
+presentResolved lang tip notices =
+    succeeded (resolveDoneText lang tip : map (checkLineText lang) notices)
 
 
 presentResolveNoConflict :: Language -> Outcome

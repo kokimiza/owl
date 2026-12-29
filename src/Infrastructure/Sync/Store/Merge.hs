@@ -36,7 +36,7 @@ import Infrastructure.IdGen (generateId, newIdSupply)
 import Infrastructure.Lineage.Attesting (registered)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Lineage.Exchange (settling)
-import Infrastructure.Lineage.Trouble (OpenLineage (..))
+import Infrastructure.Lineage.Trouble (Notice, OpenLineage (..), noticesOf)
 import Infrastructure.Membership (signingEpoch)
 import Infrastructure.OpenBook.Session.Lineage (deskFor, lineageIn, recordFolder)
 import Infrastructure.Store.Identity (loadIdentity)
@@ -69,39 +69,40 @@ import Infrastructure.Sync.Store.Quarantine
 記録を一つ受け取るたびには行わない。端末ごとに違う途中の組み合わせを統合すると、別々の統合 Tx ができ、
 それをまた互いに統合し合う。すべての末端がそろってから行えば、どの端末でも同じ一つの統合 Tx になる（9.3.3）。
 -}
-mergeIfPossible :: KeyStore -> FilePath -> UUID -> IO (Either StoreError (Maybe MergeError))
+mergeIfPossible
+    :: KeyStore -> FilePath -> UUID -> IO (Either StoreError (Maybe MergeError, [Notice]))
 mergeIfPossible keys root peer = do
     recorded <- doesDirectoryExist (recordFolder root)
     if recorded
         then guarded $ withLock root peer (mergeRecord keys root peer)
-        else guarded $ withLock root peer (Right <$> mergeLocked keys root peer)
+        else guarded $ withLock root peer (Right . (,[]) <$> mergeLocked keys root peer)
 
 
 -- | 記録のある帳簿の統合。先端が一つなら何もしない。合わない先端は分岐のままにする。
-mergeRecord :: KeyStore -> FilePath -> UUID -> IO (Either StoreError (Maybe MergeError))
+mergeRecord :: KeyStore -> FilePath -> UUID -> IO (Either StoreError (Maybe MergeError, [Notice]))
 mergeRecord keys root peer =
     lineageIn keys peer root False >>= \case
         Left err -> pure (Left err)
-        Right Nothing -> pure (Right Nothing)
+        Right Nothing -> pure (Right (Nothing, []))
         Right (Just (OpenLineage r _, _, _))
-            | Set.size (position r) <= 1 -> pure (Right Nothing)
+            | Set.size (position r) <= 1 -> pure (Right (Nothing, []))
             | otherwise -> do
                 runExceptT (registered r (Id peer)) >>= \case
-                    Left _ -> pure (Right Nothing)
+                    Left _ -> pure (Right (Nothing, []))
                     Right me ->
                         mergeHeads r me >>= \case
-                            Left _ -> pure (Right Nothing)
+                            Left _ -> pure (Right (Nothing, []))
                             Right merged -> do
                                 identity <- loadIdentity root
                                 case identity of
                                     Right (Just book) -> do
-                                        _ <-
+                                        settled <-
                                             settling
                                                 (deskFor keys peer book)
                                                 (localStore (recordFolder root))
                                                 (OpenLineage (result merged) [])
-                                        pure (Right Nothing)
-                                    _ -> pure (Right Nothing)
+                                        pure (Right (Nothing, noticesOf settled))
+                                    _ -> pure (Right (Nothing, []))
 
 
 {- | 受信が落ち着いたとき（正本が @quiet@ 巡の間変わらない）に、自分の順番なら統合する（9.11.7）。
