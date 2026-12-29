@@ -36,6 +36,7 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 import Steady.Ed25519 qualified as Ed
+import Steady.Utf8 qualified as Utf8
 
 import Domain.Book (BookId, TxHeader (..))
 import Domain.Book.State (bookEvidence, bookMembership)
@@ -255,7 +256,7 @@ encodePayload desk lineage declaration value signature =
                                 object
                                     [ "format" .= (1 :: Int)
                                     , "payload" .= value
-                                    , "signature" .= TE.decodeUtf8 (convertToBase Base16 signature)
+                                    , "signature" .= Utf8.decodeUtf8 (convertToBase Base16 signature)
                                     ]
                         aad = associatedData desk name
                     sealBytes key aad plain >>= \case
