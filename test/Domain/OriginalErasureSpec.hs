@@ -1,0 +1,96 @@
+module Domain.OriginalErasureSpec (spec) where
+
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.Set qualified as Set
+import Data.Time.Calendar (fromGregorian)
+import Data.Time.Clock (UTCTime (..))
+import Test.Hspec
+
+import Domain.OriginalErasure
+import Domain.Shared.Digest
+import Domain.Shared.Id (Id, Kind (KArtifact, KBook, KEvidence, KPeer, KTx))
+import Domain.Storage.Location (LocationId)
+import Support.Fixtures (mkId)
+
+
+spec :: Spec
+spec = describe "original erasure seals" do
+    it "makes the original unavailable as soon as a verified seal is applied" do
+        let
+            state = emptyOriginalErasure book
+            sealed = applyOriginalErasureSeal seal state
+        case sealed of
+            Left problem -> expectationFailure (show problem)
+            Right result -> do
+                shouldBe (originalIsErased evidence artifact result) True
+                shouldBe (pendingLocations identifier result) [firstLocation, secondLocation]
+
+    it "merges multiple attestations for the same logical seal" do
+        result <- expectSeal
+        let
+            another = seal {erasureSealAttestation = OriginalErasureAttestation anotherPeer later}
+        merged <- either (fail . show) pure (applyOriginalErasureSeal another result)
+        shouldBe (sealsOf merged) [body]
+        shouldBe (Set.size (attestationsOf identifier merged)) 2
+
+    it "rejects a different seal for the same declaration and artifact" do
+        let
+            conflictingBody = body {sealId = otherIdentifier}
+            conflicting = seal {erasureSealBody = conflictingBody}
+            initial = emptyOriginalErasure book
+            seeded = applyOriginalErasureSeal seal initial
+        state <- either (fail . show) pure seeded
+        shouldBe (applyOriginalErasureSeal conflicting state) (Left ConflictingSealForDeclaration)
+
+    it "rejects a seal from another book and duplicate locations" do
+        shouldBe
+            (applyOriginalErasureSeal (seal {erasureSealBody = body {sealBook = anotherBook}}) (emptyOriginalErasure book))
+            (Left SealForAnotherBook)
+        shouldBe
+            (applyOriginalErasureSeal (seal {erasureSealBody = body {sealLocations = firstLocation :| [firstLocation]}}) (emptyOriginalErasure book))
+            (Left DuplicateSealLocation)
+
+    it "only accepts completion attestations for locations in a known seal" do
+        result <- expectSeal
+        let
+            valid = OriginalLocationErased identifier firstLocation (OriginalLocationAttestation peer now)
+            outside = valid {erasedLocation = outsideLocation}
+            unknown = valid {erasedSealId = otherIdentifier}
+        shouldBe (applyOriginalLocationErased unknown result) (Left UnknownErasureSeal)
+        shouldBe (applyOriginalLocationErased outside result) (Left LocationOutsideErasureSeal)
+        completed <- either (fail . show) pure (applyOriginalLocationErased valid result)
+        shouldBe (pendingLocations identifier completed) [secondLocation]
+
+    it "keeps completion monotonic and idempotent" do
+        result <- expectSeal
+        let
+            done = OriginalLocationErased identifier firstLocation (OriginalLocationAttestation peer now)
+        once <- either (fail . show) pure (applyOriginalLocationErased done result)
+        twice <- either (fail . show) pure (applyOriginalLocationErased done once)
+        shouldBe twice once
+        shouldBe (pendingLocations identifier twice) [secondLocation]
+    where
+        book = mkId 1 :: Id 'KBook
+        anotherBook = mkId 2 :: Id 'KBook
+        evidence = mkId 3 :: Id 'KEvidence
+        artifact = mkId 4 :: Id 'KArtifact
+        tx = mkId 5 :: Id 'KTx
+        peer = mkId 6 :: Id 'KPeer
+        anotherPeer = mkId 7 :: Id 'KPeer
+        firstLocation = mkId 8 :: LocationId
+        secondLocation = mkId 9 :: LocationId
+        outsideLocation = mkId 10 :: LocationId
+        identifier = sha256 "seal" :: OriginalErasureSealDigest
+        otherIdentifier = sha256 "other seal" :: OriginalErasureSealDigest
+        content = sha256 "original" :: ContentHash
+        txDigest = sha256 "declaration" :: TxDigest
+        now = UTCTime (fromGregorian 2026 12 29) 0
+        later = UTCTime (fromGregorian 2026 12 30) 0
+        body =
+            OriginalErasureSealBody
+                identifier book evidence artifact content tx txDigest
+                (firstLocation :| [secondLocation])
+        seal = OriginalErasureSeal body (OriginalErasureAttestation peer now)
+        expectSeal =
+            either (fail . show) pure
+                (applyOriginalErasureSeal seal (emptyOriginalErasure book))
