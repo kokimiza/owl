@@ -175,7 +175,7 @@ recordKeyNameFor :: OpenLineage -> Id 'KTx -> IO (Either StoreFailure (Maybe Key
 recordKeyNameFor (OpenLineage r _) tx
     | Nothing <- locate r wanted = pure (Right Nothing)
     | otherwise =
-        envelopesFor r maxBound [wanted] >>= \\case
+        envelopesFor r maxBound [wanted] >>= \case
             Left (OfferUnread failure) -> pure (Left failure)
             Left OfferMoved -> pure (Left (Faulty "record envelope moved while reading"))
             Left (OfferLocked _) -> pure (Left (Faulty "record envelope key is unavailable"))
