@@ -151,15 +151,15 @@ openLineage org desk at = runExceptT do
 
 
 -- | 記録に付いている付帯物を読む。付帯物の内容の検証は利用側が行う。
-recordAttachments :: OpenLineage -> IO (Either Trouble [Attachment])
-recordAttachments (OpenLineage r _) =
-    first NotAttached . fmap (Map.elems . attachedOnes) <$> attachedTo (store r)
+recordAttachments :: Store -> OpenLineage -> IO (Either Trouble [Attachment])
+recordAttachments at (OpenLineage _ _) =
+    first NotAttached . fmap (Map.elems . attachedOnes) <$> attachedTo at
 
 
 -- | 付帯物名も含めて読む。相手が同じ抹消証明を持つか確かめるために使う。
-recordAttachmentsNamed :: OpenLineage -> IO (Either Trouble (Map Name Attachment))
-recordAttachmentsNamed (OpenLineage r _) =
-    first NotAttached . fmap attachedOnes <$> attachedTo (store r)
+recordAttachmentsNamed :: Store -> OpenLineage -> IO (Either Trouble (Map Name Attachment))
+recordAttachmentsNamed at (OpenLineage _ _) =
+    first NotAttached . fmap attachedOnes <$> attachedTo at
 
 
 -- | 検証済みの付帯物を追記する。同じ付帯物は Eyrie が内容名で重複を除く。
@@ -172,21 +172,26 @@ attachRecordAttachments lineage@(OpenLineage r _) ones =
 
 -- | 指定した Tx の暗号化に使った記録鍵の名前。Seal の鍵導出に使う。
 recordKeyNameFor :: OpenLineage -> Id 'KTx -> IO (Either StoreFailure (Maybe KeyName))
-recordKeyNameFor (OpenLineage r _) tx
-    | Nothing <- locate r wanted = pure (Right Nothing)
-    | otherwise =
-        envelopesFor r maxBound [wanted] >>= \case
-            Left (OfferUnread failure) -> pure (Left failure)
-            Left OfferMoved -> pure (Left (Faulty "record envelope moved while reading"))
-            Left (OfferLocked _) -> pure (Left (Faulty "record envelope key is unavailable"))
-            Right batch -> case traverse (fmap headerKey . readHeader) (carried batch) of
-                Left _ -> pure (Left (Faulty "record envelope is unreadable"))
-                Right [] -> pure (Right Nothing)
-                Right (key : keys)
-                    | all (== key) keys -> pure (Right (Just key))
-                    | otherwise -> pure (Left (Faulty "record key headers disagree"))
+recordKeyNameFor (OpenLineage r _) tx =
+    foldCommits r (wholeRange r) findTransaction [] >>= \case
+        Left _ -> pure (Left (Faulty "record history is unreadable"))
+        Right [] -> pure (Right Nothing)
+        Right [wanted] ->
+            envelopesFor r maxBound [wanted] >>= \case
+                Left (OfferUnread failure) -> pure (Left failure)
+                Left OfferMoved -> pure (Left (Faulty "record envelope moved while reading"))
+                Left (OfferLocked _) -> pure (Left (Faulty "record envelope key is unavailable"))
+                Right batch -> case traverse (fmap headerKey . readHeader) (carried batch) of
+                    Left _ -> pure (Left (Faulty "record envelope is unreadable"))
+                    Right [] -> pure (Right Nothing)
+                    Right (key : keys)
+                        | all (== key) keys -> pure (Right (Just key))
+                        | otherwise -> pure (Left (Faulty "record key headers disagree"))
+        Right _ -> pure (Left (Faulty "transaction identifier is ambiguous"))
     where
-        wanted = txOf tx
+        findTransaction found one =
+            let commit = identity (judgedFootprint one)
+            in if txOf commit == tx then commit : found else found
 
 
 -- | 誰の鍵で書くか。
