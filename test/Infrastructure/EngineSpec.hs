@@ -34,6 +34,7 @@ import Infrastructure.Engine
 import Infrastructure.Ipc.Message
 import Infrastructure.OpenBook (Failure, OpenBook, openBook, runUseCase)
 import Infrastructure.Storage.Discovery (recordLeaseAnnouncement, signLeaseAnnouncement)
+import Infrastructure.Sync.Handler (bookSyncHandler)
 import Query.NetworkPulse
 import Support.AppFixtures (createRequest, purchase)
 import Support.Fixtures (mkId)
@@ -225,10 +226,13 @@ spec = do
         it "FR-SYN-003 a device hears of records committed to the other device's book" $ do
             exe <- hushwayExecutable
             any0 <- loopback "0"
-            withTempDir \book ->
-                withWatched (config exe peerA any0 [] (testAuth peerA)) \alice aliceSeen ->
+            withTempDir \book -> do
+                handler <- bookSyncHandler testKeys book peerA (declaredUser "owner")
+                let
+                    aliceConfig = (config exe peerA any0 [] (testAuth peerA)) {engineSync = handler}
+                withWatched aliceConfig \alice aliceSeen ->
                     bracket
-                        (forkIO (watchBook testKeys 50000 book (config exe peerA any0 [] (testAuth peerA)) alice))
+                        (forkIO (watchBook 50000 book aliceConfig alice))
                         killThread
                         \_ -> do
                             addr <- expectSeen aliceSeen "alice listening" listeningOn
@@ -259,14 +263,15 @@ spec = do
                 any0 <- loopback "0"
                 told <- newChan
                 withTempDir \book -> do
+                    handler <- bookSyncHandler testKeys book peerA (declaredUser "owner")
                     let
                         watched =
                             (config exe peerA any0 [] (testAuth peerA)) {
-                                engineSync = noSync {syncSettled = \quiet -> (quiet >= 3) <$ writeChan told quiet}
+                                engineSync = handler {syncSettled = \quiet -> (quiet >= 3) <$ writeChan told quiet}
                                 }
                         next = timeout 10000000 (readChan told)
                     withWatched watched \alice _ ->
-                        bracket (forkIO (watchBook testKeys 50000 book watched alice)) killThread \_ -> do
+                        bracket (forkIO (watchBook 50000 book watched alice)) killThread \_ -> do
                             -- 帳簿がまだない間は知らせない
                             timeout 300000 (readChan told) `shouldReturn` Nothing
                             created <- recorded =<< runUseCase' book (\env st -> createBook env st createRequest)
@@ -322,7 +327,7 @@ spec = do
                         bobAt <- required "address" . parseAddress =<< expectSeen bobSeen "bob listening" listeningOn
                         withWatched (config exe peerA any0 [bobAt] (testAuth peerA)) \alice _ ->
                             bracket
-                                (forkIO (watchBook testKeys 50000 book (config exe peerA any0 [] (testAuth peerA)) alice))
+                                (forkIO (watchBook 50000 book (config exe peerA any0 [] (testAuth peerA)) alice))
                                 killThread
                                 \_ -> do
                                     next `shouldReturn` Just (peerA, early)

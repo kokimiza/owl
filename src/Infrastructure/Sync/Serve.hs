@@ -15,7 +15,6 @@ import Control.Monad (guard, join)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import Data.Time.Clock (UTCTime, getCurrentTime)
 
-import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Engine
     ( Engine
     , EngineConfig (..)
@@ -32,8 +31,8 @@ import Query.SyncView (SyncView (..), syncView)
 
 -- | 停止を求められるまで動く。@heard@ には、状態が変わるたびに新しい状態を渡す。
 serveBook
-    :: KeyStore -> FilePath -> EngineConfig -> (SyncView -> IO ()) -> IO (Either SyncFailure ())
-serveBook keys root config heard =
+    :: FilePath -> EngineConfig -> (SyncView -> IO ()) -> IO (Either SyncFailure ())
+serveBook root config heard =
     fmap join . whileServing root . interruptible $ do
         started <- getCurrentTime
         pulse <- newIORef emptyPulse
@@ -44,7 +43,7 @@ serveBook keys root config heard =
                     (\telemetry -> getCurrentTime >>= \now -> change (observe now telemetry))
                     (change . loseEngine)
         withEngine config events \engine ->
-            bracket (forkIO (watchBook keys 2000000 root config engine)) killThread \_ ->
+            bracket (forkIO (watchBook 2000000 root config engine)) killThread \_ ->
                 monitor root heard started pulse config engine
     where
         -- Ctrl+C は利用者による停止で、異常終了ではない

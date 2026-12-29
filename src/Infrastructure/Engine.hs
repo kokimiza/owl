@@ -60,7 +60,6 @@ import System.Timeout (timeout)
 
 import Data.Map.Strict qualified as Map
 
-import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Engine.Process
 import Infrastructure.Engine.Types
 import Infrastructure.Ipc.Message
@@ -99,8 +98,8 @@ announce engine n hash = do
 変わっていない間は、何巡そのままかを、受け手が済んだと答えるまで知らせる（分岐の統合の契機。9.11.7）。
 ponytail: 定期的な確認だけ。ファイルの変更通知は確認の間隔が問題になれば足す。
 -}
-watchBook :: KeyStore -> Int -> FilePath -> EngineConfig -> Engine -> IO ()
-watchBook _keys interval root config engine = go Nothing (Just 0)
+watchBook :: Int -> FilePath -> EngineConfig -> Engine -> IO ()
+watchBook interval root config engine = go Nothing (Just 0)
     where
         -- quiet：変わっていない巡の数。受け手が済んだと答えたら 'Nothing'
         go announced quiet = do

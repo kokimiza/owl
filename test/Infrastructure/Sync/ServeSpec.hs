@@ -14,7 +14,7 @@ import Infrastructure.Sync.Serve (serveBook)
 import Query.NetworkPulse
 import Query.SyncView
 import Support.Platform (hushwayExecutable, within)
-import Support.Store (initializeTestBook, testKeys, testPeer)
+import Support.Store (initializeTestBook, testPeer)
 import Support.TempDir (withTempDir)
 
 
@@ -28,11 +28,11 @@ spec :: Spec
 spec = describe "serveBook" $ within 30 do
     it "refuses a folder that is not a book" $ withTempDir \root -> do
         cfg <- config "no-such-hushway"
-        serveBook testKeys root cfg (const (pure ())) `shouldReturn` Left (SyncNoBook root)
+        serveBook root cfg (const (pure ())) `shouldReturn` Left (SyncNoBook root)
     it "NFR-REL-005 ends and keeps the reason when hushway cannot run" $ withTempDir \root -> do
         initializeTestBook testPeer root
         cfg <- config "no-such-hushway"
-        timeout 10000000 (serveBook testKeys root cfg (const (pure ())))
+        timeout 10000000 (serveBook root cfg (const (pure ())))
             `shouldReturn` Just (Left (EngineGaveUp EngineMissing))
         report <- syncReport root
         reportServing report `shouldBe` False
@@ -46,10 +46,10 @@ spec = describe "serveBook" $ within 30 do
         done <- newEmptyMVar
         _ <-
             forkIO
-                (serveBook testKeys root cfg (\v -> atomicModifyIORef' heard \vs -> (v : vs, ())) >>= putMVar done)
+                (serveBook root cfg (\v -> atomicModifyIORef' heard \vs -> (v : vs, ())) >>= putMVar done)
         online <- timeout 10000000 (waitOnline root)
         (syncAddress =<< online) `shouldSatisfy` maybe False (/= "127.0.0.1:0")
-        serveBook testKeys root cfg (const (pure ())) `shouldReturn` Left AlreadyServing
+        serveBook root cfg (const (pure ())) `shouldReturn` Left AlreadyServing
         stopSync root `shouldReturn` Right True
         timeout 5000000 (readMVar done) `shouldReturn` Just (Right ())
         syncReport root `shouldReturn` SyncReport False NoStatus

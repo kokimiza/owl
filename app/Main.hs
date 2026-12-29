@@ -77,7 +77,7 @@ main = do
             if exists then openTui peer launch else failLaunch (UnknownCommand (launchBook launch))
         ServeBook service -> do
             config <- engineConfig peer (serviceBook service) (serviceListen service) (serviceDial service)
-            runService (serveBook osKeyStore (serviceBook service) config) >>= exitWith
+            runService (serveBook (serviceBook service) config) >>= exitWith
         StartSync service -> do
             -- 読めないアドレスは、プロセスを起動する前に断る
             traverse_ address (serviceListen service : serviceDial service)
@@ -134,7 +134,7 @@ address t = maybe (failLaunch (BadAddress t)) pure (parseAddress t)
 -- | hushway を監督しながら、この端末の Manifest の更新を 2 秒ごとに告知する（画面を閉じると止まる）。
 live :: EngineConfig -> FilePath -> (Telemetry -> IO ()) -> (EngineStop -> IO ()) -> IO ()
 live config book heard lost =
-    withEngine config (EngineEvents heard lost) (watchBook osKeyStore 2000000 book config)
+    withEngine config (EngineEvents heard lost) (watchBook 2000000 book config)
 
 
 engineConfig :: UUID -> FilePath -> Text -> [Text] -> IO EngineConfig
