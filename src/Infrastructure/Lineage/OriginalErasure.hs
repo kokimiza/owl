@@ -201,6 +201,35 @@ locationErasedAttachment desk lineage chronicle body erased
                             Left failure -> pure (Left failure)
                             Right () -> encodePayload desk lineage (sealDeclarationTx body) value signature
 
+appendSeal
+    :: Desk
+    -> OpenLineage
+    -> Chronicle
+    -> OriginalErasureSeal
+    -> IO (Either OriginalErasureCodecError OpenLineage)
+appendSeal desk lineage chronicle seal =
+    sealAttachment desk lineage chronicle seal >>= \\case
+        Left failure -> pure (Left failure)
+        Right attachment -> attachRecordAttachments lineage [attachment] >>= \\case
+            Left _ -> pure (Left ErasureAttachmentStoreFailure)
+            Right updated -> pure (Right updated)
+
+
+appendLocationErased
+    :: Desk
+    -> OpenLineage
+    -> Chronicle
+    -> OriginalErasureSealBody
+    -> OriginalLocationErased
+    -> IO (Either OriginalErasureCodecError OpenLineage)
+appendLocationErased desk lineage chronicle body erased =
+    locationErasedAttachment desk lineage chronicle body erased >>= \\case
+        Left failure -> pure (Left failure)
+        Right attachment -> attachRecordAttachments lineage [attachment] >>= \\case
+            Left _ -> pure (Left ErasureAttachmentStoreFailure)
+            Right updated -> pure (Right updated)
+
+
 encodePayload
     :: Desk
     -> OpenLineage
