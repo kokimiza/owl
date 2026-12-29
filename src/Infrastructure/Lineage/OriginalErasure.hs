@@ -296,7 +296,7 @@ appendSeal desk lineage chronicle seal =
                 sealAttachment desk lineage chronicle seal >>= \case
                     Left failure -> pure (Left failure)
                     Right attachment ->
-                        attachRecordAttachments lineage [attachment] >>= \case
+                        attachRecordAttachments (deskStore desk) lineage [attachment] >>= \case
                             Left _ -> pure (Left ErasureAttachmentStoreFailure)
                             Right updated -> pure (Right updated)
 
@@ -312,7 +312,7 @@ appendLocationErased desk lineage chronicle body erased =
     locationErasedAttachment desk lineage chronicle body erased >>= \case
         Left failure -> pure (Left failure)
         Right attachment ->
-            attachRecordAttachments lineage [attachment] >>= \case
+            attachRecordAttachments (deskStore desk) lineage [attachment] >>= \case
                 Left _ -> pure (Left ErasureAttachmentStoreFailure)
                 Right updated -> pure (Right updated)
 
@@ -464,7 +464,7 @@ recordPeerReceipt desk lineage chronicle peer hello =
     case readGreeting hello of
         Left _ -> pure (Left ErasureAttachmentMalformed)
         Right greeting -> do
-            named <- recordAttachmentsNamed lineage
+            named <- recordAttachmentsNamed (deskStore desk) lineage
             case named of
                 Left _ -> pure (Left ErasureAttachmentStoreFailure)
                 Right local -> do
@@ -542,7 +542,7 @@ loadOriginalErasure
     -> Chronicle
     -> IO (Either OriginalErasureCodecError OriginalErasureState)
 loadOriginalErasure desk lineage chronicle =
-    recordAttachments lineage >>= \case
+    recordAttachments (deskStore desk) lineage >>= \case
         Left _ -> pure (Left ErasureAttachmentStoreFailure)
         Right attachments -> do
             let
