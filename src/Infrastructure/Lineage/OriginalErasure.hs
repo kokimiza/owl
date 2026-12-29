@@ -411,12 +411,12 @@ recordPeerReceipt desk lineage chronicle peer hello =
                                     _ -> BS.replicate 72 0
                             case peer of
                                 Id remote ->
-                                    case deskBook desk of
-                                        Id book ->
+                                    case (deskBook desk, deskPeer desk) of
+                                        (Id book, Id localPeer) ->
                                             writeCredential
                                                 (deskStore desk)
                                                 book
-                                                remote
+                                                localPeer
                                                 (receiptLabel remote)
                                                 (BA.convert marker)
                                                 >>= \case
