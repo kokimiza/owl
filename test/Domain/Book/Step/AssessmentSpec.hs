@@ -4,6 +4,7 @@ module Domain.Book.Step.AssessmentSpec (spec) where
 import Control.Monad (void)
 import Data.Foldable (for_)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Time.Clock (UTCTime (..))
 import Test.Hspec
 
 import Domain.Book
@@ -146,6 +147,31 @@ spec = describe "step for assessments" $ do
         received (concluding Assessment.PriorPeriodError) `shouldSatisfy` notAllowed
         received already `shouldSatisfy` notAllowed
         put assessed (4, [1, 2, 3], on entry [assess 40]) `shouldSatisfy` notAllowed
+    it "rejects an assessment whose knowledge date is after its recording day" $ do
+        let
+            future = \case
+                AssessmentEvent (Assessment.AssessmentProposed (Entity.Assessment i content because refs actor recorded policy status)) ->
+                    [ AssessmentEvent
+                        ( Assessment.AssessmentProposed
+                            ( Entity.Assessment
+                                i
+                                (case content of
+                                    Assessment.ErrorContent subjects _ a b c conclusion periods ->
+                                        Assessment.ErrorContent subjects (Fact.Declared (day 2027 3 3)) a b c conclusion periods
+                                    other -> other
+                                )
+                                because
+                                refs
+                                actor
+                                recorded
+                                policy
+                                status
+                            )
+                        )
+                    ]
+                _ -> []
+        putAt (UTCTime (day 2027 3 1) 0) entry (4, [1, 2], future (on entry [assess 41]))
+            `shouldBe` Left (DatedAfterRecording (day 2027 3 3))
     it "E1 copies the stage of a report that the writer knew" $ do
         closed <-
             expectRight
