@@ -26,7 +26,7 @@ import Domain.Reporting.Digest qualified as Digest
 import Domain.Reporting.Figure qualified as Figure
 import Domain.Reporting.State qualified as Saved
 import Domain.Reporting.Statement qualified as Statement
-import Domain.Shared.Check (checkId, notChecked)
+import Domain.Shared.Check (CheckStatus (Warning), checkId, mkCheckResult)
 
 
 spec :: Spec
@@ -171,7 +171,7 @@ spec = describe "step for closings" $ do
                                     map
                                         (\result ->
                                             if checkId result == "CHK-PRS-05"
-                                                then notChecked "CHK-PRS-05"
+                                                then mkCheckResult "CHK-PRS-05" Warning []
                                                 else result
                                         )
                                         (Entity.completedChecks c)
