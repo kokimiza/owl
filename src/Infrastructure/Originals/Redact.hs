@@ -10,27 +10,31 @@ import Control.Monad (foldM)
 import Control.Monad.Except (runExceptT, throwError)
 import Control.Monad.IO.Class (liftIO)
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
-import Data.Map.Strict qualified as Map
-import Data.Set qualified as Set
 import Data.Time.Clock (getCurrentTime)
 import System.Directory (removeFile)
 
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Data.Text qualified as T
 import Steady.Utf8 qualified as Utf8
 
 import Application.Command.Evidence.RedactOriginal (redactOriginal)
 import Application.Port.Evidence.RedactOriginal (RedactOriginalRequest (..))
 import Domain.Book (TxHeader (..), bookRedactions, bookStorage)
-import Domain.Book.Erasure (ErasureHold (..), ErasureTarget (..), declaredErasures, erasureTarget, erasureTx)
+import Domain.Book.Erasure
+    ( ErasureHold (..)
+    , ErasureTarget (..)
+    , declaredErasures
+    , erasureTarget
+    , erasureTx
+    )
 import Domain.Book.State (bookMembership, bookOriginalErasure, withOriginalErasure)
-import Domain.Redaction (RedactionEvent (..), isRedacted)
 import Domain.Event (DomainEvent (..))
 import Domain.Membership (membershipEpoch)
+import Domain.OriginalErasure
+import Domain.Redaction (RedactionEvent (..), isRedacted)
 import Domain.Shared.Id (Id (..))
 import Domain.Storage.Location (LocationId)
-import Domain.OriginalErasure
-import Infrastructure.OpenBook.Redaction (pendingRedactions)
-import Infrastructure.OpenBook.Session
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Lineage.KeyRing (Desk)
 import Infrastructure.Lineage.OriginalErasure
@@ -42,6 +46,8 @@ import Infrastructure.Lineage.OriginalErasure
     , peersWithoutSeals
     , sealBodyFor
     )
+import Infrastructure.OpenBook.Redaction (pendingRedactions)
+import Infrastructure.OpenBook.Session
 import Infrastructure.OpenBook.Session.Lineage (deskFor)
 import Infrastructure.Originals.Operation
 import Infrastructure.Originals.Provider
@@ -131,7 +137,8 @@ ensureSeal b evidence =
     case findExisting of
         [body] -> case (openedRepository b, openedLineage b, openedChronicle b) of
             (Just book, Just lineage, Just chronicle) -> do
-                let desk = deskFor (openedKeys b) (openedPeer b) book
+                let
+                    desk = deskFor (openedKeys b) (openedPeer b) book
                 refreshErasureState b lineage chronicle desk >>= \case
                     Left failure -> pure (Left failure)
                     Right refreshed -> pure (Right (refreshed, body))
@@ -179,17 +186,16 @@ ensureSeal b evidence =
             , sealEvidence body == evidenceId
             , sealArtifact body == artifact
             ]
-        declarationFor = case
-            [ (erasureTx erasure, digest, Set.fromList locations)
-            | erasure <- declaredErasures (openedTxHistory b)
-            , erasureTarget erasure == ErasesOriginal evidenceId
-            , Just digest <- [Map.lookup (erasureTx erasure) (openedHistory b)]
-            , (header, events) <- openedTxHistory b
-            , txId header == erasureTx erasure
-            , RedactionEvent (OriginalRedacted e a _ _ locations) <- events
-            , e == evidenceId
-            , a == artifact
-            ] of
+        declarationFor = case [ (erasureTx erasure, digest, Set.fromList locations)
+                              | erasure <- declaredErasures (openedTxHistory b)
+                              , erasureTarget erasure == ErasesOriginal evidenceId
+                              , Just digest <- [Map.lookup (erasureTx erasure) (openedHistory b)]
+                              , (header, events) <- openedTxHistory b
+                              , txId header == erasureTx erasure
+                              , RedactionEvent (OriginalRedacted e a _ _ locations) <- events
+                              , e == evidenceId
+                              , a == artifact
+                              ] of
             [one] -> Just one
             _ -> Nothing
 
@@ -215,20 +221,21 @@ refreshErasureState b lineage chronicle desk =
                 chronicle' =
                     chronicle {
                         chronicled = withOriginalErasure erasures (chronicled chronicle)
-                    }
+                        }
                 state' = chronicled chronicle'
             in
                 b {
                     openedLineage = Just lineage
                     , openedChronicle = Just chronicle'
                     , openedState = state'
-                }
+                    }
 
 
 erasureReceiptHolds :: OpenBook -> IO [ErasureHold]
 erasureReceiptHolds b = case (openedRepository b, openedChronicle b) of
     (Just book, Just chronicle) -> do
-        let desk = deskFor (openedKeys b) (openedPeer b) book
+        let
+            desk = deskFor (openedKeys b) (openedPeer b) book
         missing <- peersWithoutSeals desk chronicle (bookOriginalErasure (openedState b))
         pure (maybe [] (pure . AwaitsErasureSeal) (nonEmpty missing))
     _ -> pure [BranchesRemain]
@@ -269,6 +276,7 @@ eraseAndAttest disk local evidence body (b, results) locationId =
                                         Right updated ->
                                             pure (Right (updated, results <> [(location, Right ())]))
                         _ -> pure (Left (ErasureSealProblem ErasureAttachmentStoreFailure))
+
 
 -- | 宣言した原本の実体を、まだ消せない理由。
 originalHolds :: OpenBook -> E.EvidenceId -> IO [ErasureHold]

@@ -21,19 +21,21 @@ import System.FilePath ((</>))
 import Domain.Book (BookId)
 import Domain.Book.State (withOriginalErasure)
 import Domain.Management.Tags (SandboxId)
-import Domain.OriginalErasure (unconfirmOriginalErasure, unconfirmedOriginalErasure)
+import Domain.OriginalErasure
+    ( unconfirmOriginalErasure
+    , unconfirmedOriginalErasure
+    )
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Lineage.Chronicle (Chronicle)
 import Infrastructure.Lineage.KeyRing (Desk (..))
 import Infrastructure.Lineage.OriginalErasure (checkErasureCheckpoint, loadOriginalErasure)
-import Domain.OriginalErasure (unconfirmedOriginalErasure, unconfirmOriginalErasure)
 import Infrastructure.Lineage.Recording
     ( Notice (..)
     , OpenLineage
     , Trouble (..)
-    , noticesOf
     , noticed
+    , noticesOf
     , openLineage
     , readBook
     )
@@ -121,8 +123,9 @@ lineageIn keys peer root storedPresent = do
                                             chronicle {
                                                 chronicled =
                                                     withOriginalErasure unconfirmedOriginalErasure (chronicled chronicle)
-                                            }
-                                    in pure (Right (Just (warned, restored, noticesOf warned)))
+                                                }
+                                    in
+                                        pure (Right (Just (warned, restored, noticesOf warned)))
 
 
 {- | eyrie 側の失敗を、今の画面が扱う保存の失敗に言い換える。一箇所だけで行う。
