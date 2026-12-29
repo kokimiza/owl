@@ -21,6 +21,7 @@ import Domain.LegalRule qualified as LegalRule
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Preservation qualified as Preservation
 import Domain.Redaction qualified as Redaction
+import Domain.OriginalErasure qualified as OriginalErasure
 import Domain.Storage qualified as Storage
 import Domain.Taxpayer qualified as Taxpayer
 
@@ -95,7 +96,12 @@ findUsableLocations e state
 isOriginalRedacted :: Evidence.EvidenceId -> BookState -> Bool
 isOriginalRedacted e state =
     any
-        ((`Redaction.isRedacted` bookRedactions state) . Evidence.artifactId . Evidence.originalArtifact)
+        ( \evidence ->
+            let artifact = Evidence.artifactId (Evidence.originalArtifact evidence)
+            in
+                Redaction.isRedacted artifact (bookRedactions state)
+                    || OriginalErasure.originalIsErased e artifact (bookOriginalErasure state)
+        )
         (Evidence.findEvidence e (bookEvidence state))
 
 
