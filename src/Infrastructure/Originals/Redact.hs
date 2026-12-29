@@ -132,7 +132,7 @@ ensureSeal b evidence =
         [body] -> case (openedRepository b, openedLineage b, openedChronicle b) of
             (Just book, Just lineage, Just chronicle) -> do
                 let desk = deskFor (openedKeys b) (openedPeer b) book
-                refreshErasureState b lineage chronicle desk >>= \\case
+                refreshErasureState b lineage chronicle desk >>= \case
                     Left failure -> pure (Left failure)
                     Right refreshed -> pure (Right (refreshed, body))
             _ -> pure (Left (ErasureSealProblem ErasureAttachmentStoreFailure))
