@@ -41,17 +41,14 @@ spec = describe "original erasure seals" do
         let
             conflictingBody = body {sealId = otherIdentifier}
             conflicting = seal {erasureSealBody = conflictingBody}
-            initial = emptyOriginalErasure book
+            initial = emptyOriginalErasure
             seeded = applyOriginalErasureSeal seal initial
         state <- either (fail . show) pure seeded
         shouldBe (applyOriginalErasureSeal conflicting state) (Left ConflictingSealForDeclaration)
 
-    it "rejects a seal from another book and duplicate locations" do
+    it "rejects duplicate locations in a seal" do
         shouldBe
-            (applyOriginalErasureSeal (seal {erasureSealBody = body {sealBook = anotherBook}}) (emptyOriginalErasure book))
-            (Left SealForAnotherBook)
-        shouldBe
-            (applyOriginalErasureSeal (seal {erasureSealBody = body {sealLocations = firstLocation :| [firstLocation]}}) (emptyOriginalErasure book))
+            (applyOriginalErasureSeal (seal {erasureSealBody = body {sealLocations = firstLocation :| [firstLocation]}}) emptyOriginalErasure)
             (Left DuplicateSealLocation)
 
     it "only accepts completion attestations for locations in a known seal" do
