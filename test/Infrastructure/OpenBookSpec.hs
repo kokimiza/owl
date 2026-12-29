@@ -3,8 +3,8 @@ module Infrastructure.OpenBookSpec (spec) where
 
 import Data.Foldable (toList)
 import Data.UUID.Types (fromWords)
-import System.Directory (removeFile)
-import System.FilePath (takeDirectory)
+import System.Directory (listDirectory, removeFile)
+import System.FilePath (takeDirectory, (</>))
 import Test.Hspec
 
 import Data.ByteString qualified as BS
@@ -36,7 +36,7 @@ import Query.NetworkPulse (TrustCheck (..))
 import Support.AppFixtures (createRequest, dummyPeer, purchase)
 import Support.Fixtures (expectJust)
 import Support.Lineage (Made (..), making)
-import Support.Store (initializeTestBook, storedTxCount, testKeys, testPeer)
+import Support.Store (initializeTestBook, memoryKeyStore, storedTxCount, testKeys, testPeer)
 import Support.TempDir (withTempDir)
 
 import Domain.Ledger.Journal qualified as Journal
@@ -195,3 +195,33 @@ spec = describe "OpenBook" $ do
             book <- opened root
             openedChronicle book `shouldBe` Nothing
             openedNotices book `shouldBe` []
+
+        it "FR-EYR-036 記録が壊れていれば、今の保存に落とさず失敗する" $ making \made -> do
+            let
+                root = takeDirectory (folder made)
+                Id peerRaw = dummyPeer
+            saveIdentityWithOrganization root (deskBook (desk made)) (Just (organization made))
+            names <- listDirectory (folder made </> "commits")
+            names `shouldSatisfy` (not . null)
+            mapM_ (\name -> BS.writeFile (folder made </> "commits" </> name) "broken") names
+            result <- openBook (deskStore (desk made)) peerRaw (declaredUser "owner") root
+            either (const True) (const False) result `shouldBe` True
+        it "FR-EYR-036 鍵がなければ、今の保存に落とさず失敗する" $ making \made -> do
+            let
+                root = takeDirectory (folder made)
+                Id peerRaw = dummyPeer
+            saveIdentityWithOrganization root (deskBook (desk made)) (Just (organization made))
+            empty <- memoryKeyStore
+            result <- openBook empty peerRaw (declaredUser "owner") root
+            either (const True) (const False) result `shouldBe` True
+        it "FR-EYR-036 記録だけがあり識別がなければ失敗する" $ making \made -> do
+            let
+                root = takeDirectory (folder made)
+                Id peerRaw = dummyPeer
+            result <- openBook (deskStore (desk made)) peerRaw (declaredUser "owner") root
+            either (const True) (const False) result `shouldBe` True
+        it "FR-EYR-036 組織のある識別だけがあり記録も今の保存もなければ失敗する" $ making \made ->
+            withTempDir \root -> do
+                saveIdentityWithOrganization root (deskBook (desk made)) (Just (organization made))
+                result <- openBook (deskStore (desk made)) testPeer (declaredUser "owner") root
+                either (const True) (const False) result `shouldBe` True

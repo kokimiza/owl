@@ -7,7 +7,7 @@ module Infrastructure.OpenBook.Session.Lineage
     ( recordFolder
     , sandboxRecordFolder
     , deskFor
-    , tryLineage
+    , lineageIn
     , storeErrorOf
     , noticeChecks
     )
@@ -32,7 +32,7 @@ import Infrastructure.Lineage.Recording
     , openLineage
     , readBook
     )
-import Infrastructure.Store.Identity (loadIdentity, loadIdentityOrganization)
+import Infrastructure.Store.Identity (identityFile, loadIdentity, loadIdentityOrganization)
 import Infrastructure.Store.Layout.Failure (StoreError (..), StoreReason (..))
 import Query.NetworkPulse (StorageNoticeKind (..), TrustCheck (..))
 
@@ -51,35 +51,46 @@ deskFor :: KeyStore -> UUID -> BookId -> Desk
 deskFor keys peer book = Desk book (Id peer) keys
 
 
-{- | 識別（@owl.toml@）と記録のフォルダがあるときだけ、eyrie の記録を開いて読む。
+{- | eyrie の記録を開いて読む。
 
-なければ 'Nothing'。開けなくても 'Nothing' とし、呼び手は今の保存で開く。
-失敗の理由は捨てるのではなく、'storeErrorOf' で言い換えられる形にしておく。
-記録が正本になったら、失敗はそのまま返す。
+記録がなければ 'Nothing' で、呼び手は今の保存で開く。記録があるのに開けないときは、
+今の保存に落とさず、理由を付けて失敗を返す。古い帳簿が正常に見え、続きを記録すると
+帳簿が二つに割れるためである。記録だけがあり識別がない、識別だけがあり記録も
+今の保存の帳簿もない、という半端な状態も失敗にする。
 -}
-tryLineage
+lineageIn
     :: KeyStore
     -> UUID
     -> FilePath
-    -> IO (Maybe (OpenLineage, Chronicle, [Notice]))
-tryLineage keys peer root = do
+    -> Bool
+    -- ^ 今の保存に帳簿があるか。識別だけの半端な状態と、記録のない旧帳簿を分ける
+    -> IO (Either StoreError (Maybe (OpenLineage, Chronicle, [Notice])))
+lineageIn keys peer root storedPresent = do
     identity <- loadIdentity root
     organization <- loadIdentityOrganization root
     present <- doesDirectoryExist (recordFolder root)
-    case (identity, organization, present) of
-        (Right (Just book), Right (Just org), True) -> opened book org
-        _ -> pure Nothing
+    case (present, identity, organization) of
+        (False, Right Nothing, _) -> pure (Right Nothing)
+        (False, Right (Just _), Right (Just _))
+            | storedPresent -> pure (Right Nothing)
+            | otherwise -> pure (Left (MissingIdentity (recordFolder root)))
+        (False, Right (Just _), _) -> pure (Right Nothing)
+        (False, Left failure, _) -> pure (Left failure)
+        (True, Right (Just book), Right (Just org)) -> opened book org
+        (True, Left failure, _) -> pure (Left failure)
+        (True, _, Left failure) -> pure (Left failure)
+        (True, _, _) -> pure (Left (MissingIdentity (identityFile root)))
     where
         opened book org = do
             let
                 desk = deskFor keys peer book
             lineage <- openLineage org desk (localStore (recordFolder root))
             case lineage of
-                Left _ -> pure Nothing
+                Left trouble -> pure (Left (storeErrorOf root trouble))
                 Right held ->
                     readBook desk held >>= \case
-                        Left _ -> pure Nothing
-                        Right chronicle -> pure (Just (held, chronicle, noticesOf held))
+                        Left trouble -> pure (Left (storeErrorOf root trouble))
+                        Right chronicle -> pure (Right (Just (held, chronicle, noticesOf held)))
 
 
 {- | eyrie 側の失敗を、今の画面が扱う保存の失敗に言い換える。一箇所だけで行う。

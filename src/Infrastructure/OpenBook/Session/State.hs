@@ -25,7 +25,7 @@ import Infrastructure.Codec (TxBody (..))
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Lineage.Chronicle (Chronicle)
 import Infrastructure.Lineage.Recording (Notice, OpenLineage)
-import Infrastructure.OpenBook.Session.Lineage (noticeChecks, tryLineage)
+import Infrastructure.OpenBook.Session.Lineage (lineageIn, noticeChecks)
 import Infrastructure.Presence (ApprovalFailure (..), Presence (..))
 import Infrastructure.Store.Manifest (Manifest (..), RollbackSign (..))
 import Infrastructure.Store.Tx
@@ -123,10 +123,11 @@ openBookWith sink keys peer actor root = do
         if null ready
             then pure loaded
             else eraseDeclared keys root peer >>= either (pure . Left) (const (loadBook keys root peer))
-    lineage <- case current of
-        Left _ -> pure Nothing
-        Right _ -> tryLineage keys peer root
-    pure (opened lineage <$> current)
+    case current of
+        Left failure -> pure (Left failure)
+        Right stored -> do
+            lineage <- lineageIn keys peer root (not (Map.null (storedTxs stored)))
+            pure (opened <$> lineage <*> pure stored)
     where
         opened lineage b =
             OpenBook
