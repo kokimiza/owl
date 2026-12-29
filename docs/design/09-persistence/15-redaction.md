@@ -138,38 +138,20 @@ nonce               24 bytes
 ciphertext          XChaCha20-Poly1305
 ```
 
-暗号化鍵は、宣言 Tx を復号した記録鍵から `owl/original-erasure/1` の用途で導出する。追加認証データには帳簿 ID、付帯物の種類名、記録鍵名を含める。記録鍵名は付帯物の外側にあるため、鍵を選ぶ前に読める。暗号化・復号・署名検証のどれかに失敗した付帯物は採用しない。弱い方式や別の鍵へのフォールバックはしない。
+暗号化鍵は、宣言 Tx を暗号化した記録鍵から `owl/original-erasure/1` の用途で導出する。追加認証データには帳簿 ID、付帯物の種類名、記録鍵名を含める。記録鍵名は付帯物の外側にあるため、鍵を選ぶ前に読める。暗号化・復号・署名検証のどれかに失敗した付帯物は採用しない。弱い方式や別の鍵へのフォールバックはしない。
 
-復号した本文は RFC 8785 の正規化 JSON とする。
+復号した本文は RFC 8785 の正規化 JSON とする。本文の `payload` は `Infrastructure.Codec.Stored` による `OriginalErasurePayload` の保存形式である。外側の `format` は整数 1、`signature` は Ed25519 署名の小文字 16 進表現とする。署名対象は `owl/original-erasure/1` を用途名とした `payload` の正規化 JSON である。未知の版、未知の欄、未知の構成子は拒否する。
 
-```json
-{
-  "format": 1,
-  "body": {
-    "kind": "OriginalErasureSeal",
-    "repository": "…",
-    "sealId": {"alg": "sha256/original-erasure-seal/1", "value": "…"},
-    "evidence": "…",
-    "artifact": "…",
-    "contentHash": {"alg": "sha256/evidence/1", "value": "…"},
-    "declaration": {
-      "tx": "…",
-      "digest": {"alg": "sha256/tx/1", "value": "…"}
-    },
-    "locations": ["…"],
-    "signer": "…",
-    "epoch": 1,
-    "signedAt": "…"
-  },
-  "signature": {"alg": "ed25519/1", "value": "…"}
-}
-```
+`OriginalErasurePayload` は次の二種類を持つ。
 
-`sealId` は、署名者と署名時刻を除いた Seal の論理本文（帳簿・証憑・Artifact・ContentHash・宣言 Tx と TxDigest・所在 ID の昇順集合）を正規化して SHA-256 した値である。同じ論理本文への複数の署名は同じ Seal ID を持つ。署名は、署名者の端末鍵で `owl/original-erasure/1` と正規化した `body` を署名する。署名者と Epoch は、その帳簿の Membership で当該 Epoch に有効だった登録期間と一致しなければならない。失効後も、失効前の有効な署名は検証できる。
+- `ErasureSealPayload` は `OriginalErasureSeal` を持つ。Seal 本文には帳簿 ID、証憑 ID、Artifact ID、原本の ContentHash、根拠となる宣言 Tx ID と TxDigest、対象所在 ID の集合を含める。署名の証明には Peer ID、Membership Epoch、署名時刻を含める。
+- `ErasureLocationPayload` は `OriginalLocationErased` を持つ。Seal ID、所在 ID、確認 Peer ID、確認 Epoch、確認時刻を含める。
 
-同じ Seal ID の本文が一致しない場合は拒否する。同じ宣言 Tx と Artifact に対して異なる Seal ID が現れた場合も拒否する。Seal の所在集合は宣言 Tx の `OriginalRedacted` に記録された所在集合と完全一致しなければならない。ContentHash と Artifact は宣言および証憑の記録と照合する。
+Seal ID は、署名者・署名時刻・署名を除いた論理本文（帳簿・証憑・Artifact・ContentHash・宣言 Tx と TxDigest・所在 ID の集合）を `Stored` 形式で正規化して SHA-256 した値である。同じ論理本文への複数の署名は同じ Seal ID を持つ。署名者と Epoch は、その帳簿の Membership で当該 Epoch に有効だった登録期間と一致しなければならない。失効後も、失効前の有効な署名は検証できる。
 
-`OriginalLocationErased` は同じ付帯物の形式を使う。本文は `format`、`kind`、帳簿 ID、Seal ID、所在 ID、削除を確認した Peer ID、確認時刻を持つ。削除確認は、その所在の内容ハッシュが宣言時の ContentHash と一致した後に限る。既に不在の場合は削除成功として扱う。異なる端末による同じ所在の完了記録は複数あってよい。
+同じ Seal ID の本文が一致しない場合は拒否する。同じ宣言 Tx と Artifact に対して異なる Seal ID が現れた場合も拒否する。Seal の所在集合は宣言 Tx の `OriginalRedacted` に記録された所在集合と完全一致しなければならない。ContentHash と Artifact は、現在の帳簿状態に証憑がある場合はその原本と照合する。分岐解決で証憑が現在状態から外れていても、宣言 Tx のダイジェストと署名を検証して Seal を保持する。
+
+`OriginalLocationErased` は既知の Seal が対象とする所在に限って受け入れる。削除確認は、その所在の内容ハッシュが宣言時の ContentHash と一致した後に限る。既に不在の場合は削除成功として扱う。異なる端末による同じ所在の完了記録は複数あってよい。
 
 付帯物の暗号化 nonce は毎回 CSPRNG で生成する。付帯物名は暗号化後の全バイト列から Eyrie が導く。Seal ID は暗号化や署名の表現に依存しない論理識別子であり、付帯物名とは別物である。
 
