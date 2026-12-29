@@ -21,6 +21,8 @@ import Data.Foldable (foldl')
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
 import Data.ByteString (ByteString)
 import Data.List.NonEmpty (NonEmpty)
+import Data.List (sortOn)
+import Data.Word (Word64)
 import Data.List.NonEmpty qualified as NE
 import Eyrie
 import Eyrie.Commit (KeyName, keyName, keyNameBytes)
@@ -102,10 +104,10 @@ sealBodyFor
     -> TxDigest
     -> NonEmpty LocationId
     -> OriginalErasureSealBody
-sealBodyFor book evidence artifact contentHash declaration declarationDigest locations =
+sealBodyFor book sequenceNumber evidence artifact contentHash declaration declarationDigest locations =
     OriginalErasureSealBody
-        (sha256 (LBS.toStrict (encodeCanonical (logicalSealValue book evidence artifact contentHash declaration declarationDigest locations))))
-        book evidence artifact contentHash declaration declarationDigest locations
+        (sha256 (LBS.toStrict (encodeCanonical (logicalSealValue book sequenceNumber evidence artifact contentHash declaration declarationDigest locations))))
+        sequenceNumber book evidence artifact contentHash declaration declarationDigest locations
 
 
 logicalSealValue
@@ -117,9 +119,10 @@ logicalSealValue
     -> TxDigest
     -> NonEmpty LocationId
     -> Value
-logicalSealValue book evidence artifact contentHash declaration declarationDigest locations =
+logicalSealValue book sequenceNumber evidence artifact contentHash declaration declarationDigest locations =
     object
         [ "book" .= toStored book
+        , "sequence" .= toStored sequenceNumber
         , "evidence" .= toStored evidence
         , "artifact" .= toStored artifact
         , "contentHash" .= toStored contentHash
@@ -148,6 +151,7 @@ sealAttachment desk lineage chronicle seal = do
                 then pure (Left ErasureSignerNotMember)
                 else if sealId body /= sealId (sealBodyFor
                     (sealBook body)
+                    (sealSequence body)
                     (sealEvidence body)
                     (sealArtifact body)
                     (sealContentHash body)
@@ -290,7 +294,7 @@ loadOriginalErasure desk lineage chronicle =
                     pure $ do
                         payloads <- sequence decoded
                         let
-                            seals = [seal | ErasureSealPayload seal <- payloads]
+                            seals = sortOn (sealSequence . erasureSealBody) [seal | ErasureSealPayload seal <- payloads]
                             locations = [location | ErasureLocationPayload location <- payloads]
                         withSeals <- foldl' applySeal (Right emptyOriginalErasure) seals
                         foldl' applyLocation withSeals locations
@@ -388,6 +392,7 @@ validatePayload desk chronicle payload = case payload of
             then pure (Left ErasureWrongBook)
             else if sealId body /= sealId (sealBodyFor
                 (sealBook body)
+                (sealSequence body)
                 (sealEvidence body)
                 (sealArtifact body)
                 (sealContentHash body)
