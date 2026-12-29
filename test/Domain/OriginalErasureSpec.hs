@@ -26,6 +26,9 @@ spec = describe "original erasure seals" do
                 shouldBe (originalIsErased evidence artifact result) True
                 shouldBe (pendingLocations identifier result) [firstLocation, secondLocation]
 
+    it "blocks original access when the erasure state is unconfirmed" do
+        shouldBe (originalIsErased evidence artifact unconfirmedOriginalErasure) True
+
     it "merges multiple attestations for the same logical seal" do
         result <- expectSeal
         let
