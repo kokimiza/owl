@@ -19,16 +19,20 @@ import System.Directory (doesDirectoryExist)
 import System.FilePath ((</>))
 
 import Domain.Book (BookId)
+import Domain.Book.State (withOriginalErasure)
 import Domain.Management.Tags (SandboxId)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Lineage.Chronicle (Chronicle)
 import Infrastructure.Lineage.KeyRing (Desk (..))
+import Infrastructure.Lineage.OriginalErasure (checkErasureCheckpoint, loadOriginalErasure)
+import Domain.OriginalErasure (unconfirmedOriginalErasure, unconfirmOriginalErasure)
 import Infrastructure.Lineage.Recording
     ( Notice (..)
     , OpenLineage
     , Trouble (..)
     , noticesOf
+    , noticed
     , openLineage
     , readBook
     )
@@ -90,7 +94,32 @@ lineageIn keys peer root storedPresent = do
                 Right held ->
                     readBook desk held >>= \case
                         Left trouble -> pure (Left (storeErrorOf root trouble))
-                        Right chronicle -> pure (Right (Just (held, chronicle, noticesOf held)))
+                        Right chronicle ->
+                            loadOriginalErasure desk held chronicle >>= \\case
+                                Right erasures ->
+                                    checkErasureCheckpoint desk chronicle erasures >>= \\case
+                                        Right verified ->
+                                            let
+                                                restored = chronicle {chronicled = withOriginalErasure verified (chronicled chronicle)}
+                                            in pure (Right (Just (held, restored, noticesOf held)))
+                                        Left _ ->
+                                            let
+                                                warned = noticed [StorageNotice (ErasureUnchecked 1)] held
+                                                restored =
+                                                    chronicle {
+                                                        chronicled =
+                                                            withOriginalErasure (unconfirmOriginalErasure erasures) (chronicled chronicle)
+                                                    }
+                                            in pure (Right (Just (warned, restored, noticesOf warned)))
+                                Left _ ->
+                                    let
+                                        warned = noticed [StorageNotice (ErasureUnchecked 1)] held
+                                        restored =
+                                            chronicle {
+                                                chronicled =
+                                                    withOriginalErasure unconfirmedOriginalErasure (chronicled chronicle)
+                                            }
+                                    in pure (Right (Just (warned, restored, noticesOf warned)))
 
 
 {- | eyrie 側の失敗を、今の画面が扱う保存の失敗に言い換える。一箇所だけで行う。

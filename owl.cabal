@@ -286,6 +286,7 @@ library
         Domain.Tax.Measures
         Domain.Tax.Registration
         Domain.Redaction
+        Domain.OriginalErasure
         Domain.Redaction.Concealment
         Domain.Fact
         Domain.Fact.Content
@@ -879,6 +880,7 @@ library
         Infrastructure.Lineage.Trouble
         Infrastructure.Lineage.Line
         Infrastructure.Lineage.Recording
+        Infrastructure.Lineage.OriginalErasure
         Infrastructure.Lineage.Sandbox
         Infrastructure.Lineage.Exchange
         Infrastructure.Crypto
@@ -1680,6 +1682,7 @@ test-suite owl-test
         Domain.RoyaltySpec
         Domain.TaxReturnSpec
         Domain.RedactionSpec
+        Domain.OriginalErasureSpec
         Domain.Redaction.ConcealmentSpec
         Application.Command.RunSpec
         Application.Command.Closing.ClosePeriodSpec
