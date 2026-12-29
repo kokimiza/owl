@@ -96,10 +96,10 @@ findUnseen :: UTCTime -> BookState -> Closing.PeriodClose -> [CheckResult]
 findUnseen at state close =
     preservationMismatch
         <> [ result
-    | result <- results
-    , isBlocking (checkStatus result)
-        || (requiresAcknowledgement (checkStatus result) && isMissed result)
-    ]
+           | result <- results
+           , isBlocking (checkStatus result)
+               || (requiresAcknowledgement (checkStatus result) && isMissed result)
+           ]
     where
         coverage = Closing.closeCoverage close
         results = readiness (emptyCheckInputs {checkedAt = Just at}) coverage state
