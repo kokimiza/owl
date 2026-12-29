@@ -97,6 +97,7 @@ erasureKind = "owl/original-erasure/1"
 -- | 論理本文から Seal ID を計算し、正規化した所在集合を持つ Seal を作る。
 sealBodyFor
     :: BookId
+    -> Word64
     -> Id 'KEvidence
     -> Id 'KArtifact
     -> ContentHash
@@ -112,6 +113,7 @@ sealBodyFor book sequenceNumber evidence artifact contentHash declaration declar
 
 logicalSealValue
     :: BookId
+    -> Word64
     -> Id 'KEvidence
     -> Id 'KArtifact
     -> ContentHash
