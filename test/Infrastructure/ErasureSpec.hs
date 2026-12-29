@@ -6,6 +6,7 @@ module Infrastructure.ErasureSpec (spec) where
 import Control.Monad (void)
 import Data.Either (isLeft, isRight)
 import Data.Foldable (for_, toList, traverse_)
+import Data.IORef (atomicModifyIORef', newIORef)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import Data.Time.Calendar (addGregorianYearsClip, toGregorian)
@@ -36,6 +37,7 @@ import Domain.Storage (findActiveLocationsOf, locationInput, locationStorage)
 import Domain.Taxpayer (PeriodProfile (..))
 import Infrastructure.Lineage.Exchange (greeting)
 import Infrastructure.Lineage.OriginalErasure (recordPeerReceipt)
+import Infrastructure.Crypto.KeyStore (KeyStore (..))
 import Infrastructure.OpenBook
 import Infrastructure.OpenBook.Session.Lineage (deskFor)
 import Infrastructure.Store.Tx (loadBook, pendingErasures)
@@ -116,6 +118,21 @@ recordErasureReceipt from to = do
 
 awaitingSeal :: [Device] -> [ErasureHold]
 awaitingSeal devices = [AwaitsErasureSeal peers | AwaitsDevices peers <- awaiting devices]
+
+
+-- | 物理削除後、完了証明を作るときの署名鍵読込を一度だけ失敗させる。
+withoutSigningKeyOnce :: KeyStore -> IO KeyStore
+withoutSigningKeyOnce keys = do
+    blocked <- newIORef False
+    pure
+        keys {
+            fetchSecret = \name ->
+                if "/sign" `T.isSuffixOf` T.pack name
+                    then do
+                        first <- atomicModifyIORef' blocked (\done -> (True, not done))
+                        if first then pure (Right Nothing) else fetchSecret keys name
+                    else fetchSecret keys name
+            }
 
 
 {- | 帳簿の保存期間を計算できる帳簿に、摘要に私的な内容を書いた下書きを記録し、三台に届けたところ。
@@ -299,9 +316,15 @@ spec = describe "9.15.4 FR-RET-004 宣言した抹消の実体は、すべての
             for_ [second, third] (deliver id owner)
             for_ [second, third] (recordErasureReceipt owner)
             ready <- open owner
-            redactIn ready >>= \case
+            brokenKeys <- withoutSigningKeyOnce (openedKeys ready)
+            redactIn (ready {openedKeys = brokenKeys}) >>= \case
+                RedactionDone _ results -> map (isLeft . snd) results `shouldBe` [True]
+                _ -> expectationFailure "expected the completion proof to fail after deletion"
+            files `shouldReturn` Set.empty
+            retry <- open owner
+            redactIn retry >>= \case
                 RedactionDone _ results -> map (isRight . snd) results `shouldBe` [True]
-                _ -> expectationFailure "not deleted after seal convergence"
+                _ -> expectationFailure "not recovered after completion proof retry"
             files `shouldReturn` Set.empty
             doesFileExist (disk </> "missing") `shouldReturn` False
     it "gives the value back when the branch without the declaration is kept" $
