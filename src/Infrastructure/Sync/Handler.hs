@@ -170,7 +170,7 @@ bookSyncHandler keys root peer actor = do
             opened <- openedRecord
             case opened of
                 Nothing -> pure ([], False)
-                Just (book, held, _) -> do
+                Just (book, held, chronicle) -> do
                     parcels <- newIORef []
                     answered <-
                         answering
