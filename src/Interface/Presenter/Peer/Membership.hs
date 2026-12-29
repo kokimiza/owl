@@ -31,7 +31,7 @@ import Domain.Membership
     )
 import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..), displayId)
-import Infrastructure.OpenBook (Failure (..), PeerError (..))
+import Infrastructure.OpenBook (Failure (..), PeerError (..), RevocationReview (..))
 import Interface.Catalog.Cli.Peer
 import Interface.Catalog.Language (Language)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
@@ -100,9 +100,22 @@ presentRoleChanged lang peer (Epoch epoch) =
     Outcome (Notice Succeeded [roleChangedText lang (fromIntegral epoch) (displayId peer)]) 0
 
 
-presentRevoked :: Language -> PeerId -> Epoch -> Outcome
-presentRevoked lang peer (Epoch epoch) =
-    Outcome (Notice Succeeded [revokedText lang (fromIntegral epoch) (displayId peer)]) 0
+presentRevoked :: Language -> PeerId -> Epoch -> RevocationReview -> Outcome
+presentRevoked lang peer (Epoch epoch) review =
+    Outcome
+        ( Notice
+            Succeeded
+            ( revokedText lang (fromIntegral epoch) (displayId peer)
+                : reviewHeadingText lang (length (reviewRecords review))
+                : [ reviewRecordText lang (displayId tx) (T.pack (iso8601Show at))
+                  | (tx, at) <- reviewRecords review
+                  ]
+                    <> [reviewDeviceText lang (T.pack (show device)) | device <- reviewDevices review]
+                    <> [reviewUserText lang name | name <- reviewUsers review]
+                    <> [reviewUnadoptedText lang (reviewUnadopted review) | reviewUnadopted review > 0]
+            )
+        )
+        0
 
 
 presentPeerError :: Language -> PeerError -> Outcome

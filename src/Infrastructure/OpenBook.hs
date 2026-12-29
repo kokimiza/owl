@@ -48,6 +48,8 @@ module Infrastructure.OpenBook
     , listQuarantine
     , discardQuarantine
     , syncCounts
+    , RevocationReview (..)
+    , revocationReview
     , quarantineWaiting
     , FetchError (..)
     , FetchResult (..)
@@ -106,7 +108,12 @@ import Infrastructure.Storage.Scan (ScanOutcomeKind (..), ScanReport (..), scanO
 import Infrastructure.Store.BookKey (openLocator)
 import Infrastructure.Sync.Control (SyncFailure (..), startSync, stopSync, syncBook, syncReport)
 import Infrastructure.Sync.Fetch (FetchError (..), FetchResult (..), fetchOriginal)
-import Infrastructure.Sync.Overview (quarantineWaiting, syncCounts)
+import Infrastructure.Sync.Overview
+    ( RevocationReview (..)
+    , quarantineWaiting
+    , revocationReview
+    , syncCounts
+    )
 import Infrastructure.Sync.Store
     ( QuarantineReason (..)
     , Quarantined (..)

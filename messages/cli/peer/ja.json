@@ -109,5 +109,25 @@
   },
   "recoveryRefuses": {
     "text": "これらの端末にだけあって、この帳簿にまだ届いていない記録は、後から同期しても受け入れられなくなります。"
+  },
+  "reviewHeading": {
+    "$params": {"count": "Int"},
+    "text": "失効した端末が書いた記録（見直しの対象。盗まれた時刻は履歴から分かりません）：{count} 件"
+  },
+  "reviewRecord": {
+    "$params": {"tx": "Text", "at": "Text"},
+    "text": "  {tx}（{at}）"
+  },
+  "reviewDevice": {
+    "$params": {"peer": "Text"},
+    "text": "  その端末が登録した端末：{peer}"
+  },
+  "reviewUser": {
+    "$params": {"name": "Text"},
+    "text": "  その端末が登録した利用者：{name}"
+  },
+  "reviewUnadopted": {
+    "$params": {"count": "Int"},
+    "text": "  競合する使用のため採用されていない主体：{count} 件"
   }
 }

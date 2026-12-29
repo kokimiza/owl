@@ -54,6 +54,8 @@ data Notice
       WitnessContradiction
     | -- | 上限を超えた失効した著者の記録を捨てられなかった。次に開いたときに試す
       DiscardFailed
+    | -- | 分岐を統合できなかった。記録は残っており、もう一度試す
+      MergeFailed
     deriving stock (Eq, Show)
 
 

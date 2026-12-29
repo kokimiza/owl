@@ -29,6 +29,11 @@ module Interface.Catalog.Cli.Peer
     , notMemberText
     , roleChangedText
     , revokedText
+    , reviewHeadingText
+    , reviewRecordText
+    , reviewDeviceText
+    , reviewUserText
+    , reviewUnadoptedText
     , peerNotFoundText
     , peerAmbiguousText
     , badInviteCodeText
@@ -157,6 +162,26 @@ roleChangedText lang epoch peer = roleChanged (localeOf lang) epoch peer
 
 revokedText :: Language -> Int -> Text -> Text
 revokedText lang epoch peer = revoked (localeOf lang) epoch peer
+
+
+reviewHeadingText :: Language -> Int -> Text
+reviewHeadingText lang count = reviewHeading (localeOf lang) count
+
+
+reviewRecordText :: Language -> Text -> Text -> Text
+reviewRecordText lang tx at = reviewRecord (localeOf lang) at tx
+
+
+reviewDeviceText :: Language -> Text -> Text
+reviewDeviceText lang peer = reviewDevice (localeOf lang) peer
+
+
+reviewUserText :: Language -> Text -> Text
+reviewUserText lang name = reviewUser (localeOf lang) name
+
+
+reviewUnadoptedText :: Language -> Int -> Text
+reviewUnadoptedText lang count = reviewUnadopted (localeOf lang) count
 
 
 peerNotFoundText :: Language -> Text -> Text

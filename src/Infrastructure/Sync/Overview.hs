@@ -7,18 +7,22 @@ Quarantine の件数だけは示せるよう、部分的に分かったものは
 module Infrastructure.Sync.Overview
     ( syncCounts
     , quarantineWaiting
+    , RevocationReview (..)
+    , revocationReview
     )
 where
 
 import Control.Exception (IOException, try)
 import Data.List.NonEmpty (toList)
 import Data.Maybe (catMaybes, isJust, isNothing, mapMaybe)
+import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
 import Data.UUID.Types (UUID)
 import Eyrie
     ( Reading (..)
     , WitnessSummary (..)
     , calculated
+    , contested
     , equivocal
     , heardWitnesses
     , position
@@ -33,12 +37,16 @@ import System.FilePath ((</>))
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
+import Domain.Actor.Registry.State (ActorEvent (..))
 import Domain.Authority.Recorded (Name (DeviceName))
 import Domain.Book (bookMembership)
 import Domain.Book.Merge (ConflictReport (..))
+import Domain.Book.Transaction (TxHeader (..))
+import Domain.Event (DomainEvent (..))
 import Domain.Membership (findAllMembers, memberPeer, memberRevokedAt, membershipOrganization)
+import Domain.Membership.Event (MembershipEvent (..))
 import Domain.Shared.Actor (declaredUser)
-import Domain.Shared.Id (Id (..))
+import Domain.Shared.Id (Id (..), Kind (KTx))
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Lineage.Application (txOf)
 import Infrastructure.Lineage.Attesting (principalNamed)
@@ -256,3 +264,48 @@ witnessActivity root = do
             pure case catMaybes times of
                 [] -> Nothing
                 found -> Just (maximum found)
+
+
+{- | 失効した端末の見直しの一覧（FR-EYR-133）。
+
+盗まれた時刻は履歴から分からないので、最後に信頼できる時点より後のものだけでなく、
+その端末が書いた記録と、その端末が登録した端末・利用者をすべて並べる。
+採用されていない主体（競合する使用）は、件数だけ示す。
+-}
+data RevocationReview = RevocationReview {
+    reviewRecords :: [(Id 'KTx, UTCTime)]
+    , reviewDevices :: [UUID]
+    , reviewUsers :: [Text]
+    , reviewUnadopted :: Int
+    }
+    deriving stock (Eq, Show)
+
+
+revocationReview :: KeyStore -> FilePath -> UUID -> UUID -> IO RevocationReview
+revocationReview keys root peer revoked =
+    lineageIn keys peer root False >>= \case
+        Right (Just (OpenLineage r _, chronicle, _)) -> do
+            let
+                mine =
+                    [ (header, events)
+                    | (header, events) <- transcript chronicle
+                    , Map.lookup (txId header) (writtenBy chronicle) == Just (Id revoked)
+                    ]
+            pure
+                RevocationReview {
+                    reviewRecords = [(txId header, txRecordedAt header) | (header, _) <- mine]
+                    , reviewDevices =
+                        [ unId added
+                        | (_, events) <- mine
+                        , MembershipEvent (PeerAdded _ added _ _ _) <- events
+                        ]
+                    , reviewUsers =
+                        [ name
+                        | (_, events) <- mine
+                        , ActorEvent (ActorRegistered _ name _) <- events
+                        ]
+                    , reviewUnadopted = Map.size (contested (calculated r))
+                    }
+        _ -> pure (RevocationReview [] [] [] 0)
+    where
+        unId (Id u) = u

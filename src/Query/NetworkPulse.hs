@@ -115,6 +115,8 @@ data TrustCheck
       WitnessContradictionFound
     | -- | 上限を超えた記録を捨てられなかった
       DiscardFailedFound
+    | -- | 分岐を統合できなかった
+      MergeFailedFound
     | -- | 保存の注意（種類と、関係する件数）
       StorageNoticeFound StorageNoticeKind Int
     deriving stock (Eq, Show)
@@ -132,6 +134,7 @@ isNoticeCheck = \case
     EnvelopesUndeliveredFound -> True
     WitnessContradictionFound -> True
     DiscardFailedFound -> True
+    MergeFailedFound -> True
     StorageNoticeFound _ _ -> True
     _ -> False
 

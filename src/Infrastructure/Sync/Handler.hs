@@ -47,7 +47,13 @@ import Infrastructure.Engine (SyncHandler (..))
 import Infrastructure.Lineage.Attesting (Registration (..), registrationOf)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Lineage.Exchange (answering, greeting, receiving, settling)
-import Infrastructure.Lineage.Recording (Notice, OpenLineage (..), Trouble (..), noticed, noticesOf)
+import Infrastructure.Lineage.Recording
+    ( Notice (MergeFailed)
+    , OpenLineage (..)
+    , Trouble (..)
+    , noticed
+    , noticesOf
+    )
 import Infrastructure.Membership (isCurrentPeer)
 import Infrastructure.OpenBook.Session (OpenBook (..), openBook)
 import Infrastructure.OpenBook.Session.Lineage (deskFor, lineageIn, noticeChecks, recordFolder)
@@ -248,10 +254,10 @@ bookSyncHandler keys root peer actor = do
                                     (noticed heldNotices' held)
                     case locked of
                         Right lineage -> accumulate state (noticesOf lineage)
-                        Left _ -> pure ()
+                        Left _ -> accumulate state [MergeFailed]
                     mergeIfPossible keys root peer >>= \case
                         Right (_, notices) -> accumulate state notices
-                        Left _ -> pure ()
+                        Left _ -> accumulate state [MergeFailed]
 
         -- 失効した相手の一覧。接続を切るために、定期的に尋ねられる。
         revokedPeers = do

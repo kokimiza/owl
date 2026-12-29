@@ -154,5 +154,25 @@
   },
   "recoveryRefuses": {
     "text": "Records that only those devices have, and that have not reached this book, will be refused even if they sync later."
+  },
+  "reviewHeading": {
+    "$params": {"count": "Int"},
+    "text": "Records written by the revoked device, to review (the time it was taken cannot be told from the history): {count}"
+  },
+  "reviewRecord": {
+    "$params": {"tx": "Text", "at": "Text"},
+    "text": "  {tx} at {at}"
+  },
+  "reviewDevice": {
+    "$params": {"peer": "Text"},
+    "text": "  device registered by it: {peer}"
+  },
+  "reviewUser": {
+    "$params": {"name": "Text"},
+    "text": "  user registered by it: {name}"
+  },
+  "reviewUnadopted": {
+    "$params": {"count": "Int"},
+    "text": "  principals not adopted because of competing uses: {count}"
   }
 }

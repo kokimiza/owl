@@ -56,6 +56,7 @@ module Infrastructure.OpenBook.Session
     , data EnvelopesUndelivered
     , data WitnessContradiction
     , data DiscardFailed
+    , data MergeFailed
     , data StorageNotice
     , checkBook
     , LockOwner (..)

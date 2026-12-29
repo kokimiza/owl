@@ -113,10 +113,14 @@ runPeers lang subject exe keys peer book = \case
                     case code of
                         Left outcome -> pure outcome
                         Right recovery ->
-                            revokeWithRotation session target reason' recovery
-                                >>= either
-                                    (pure . presentPeerError lang)
-                                    (pure . presentRevoked lang target . snd)
+                            revokeWithRotation session target reason' recovery >>= \case
+                                Left err -> pure (presentPeerError lang err)
+                                Right (_, epoch) -> do
+                                    review <-
+                                        revocationReview keys book peer (unId target)
+                                    pure (presentRevoked lang target epoch review)
+                                    where
+                                        unId (Id u) = u
     where
         withSession act =
             openBookAs lang subject keys peer book

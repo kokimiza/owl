@@ -29,7 +29,9 @@ import Infrastructure.Ipc.Message (ToEngine (..), encodeToEngine, maxMessage)
 import Infrastructure.Lineage.Exchange (parcelLimit)
 import Infrastructure.OpenBook
     ( OpenBook (..)
+    , RevocationReview (..)
     , resolveConflict
+    , revocationReview
     , revokeWithRotation
     , runUseCase
     , syncConflicts
@@ -88,6 +90,20 @@ spec = do
                 evidence `shouldSatisfy` either (const True) (const False)
                 revoked <- syncRevoked handler
                 revoked `shouldContain` [devicePeer third]
+        it "FR-EYR-133 失効した端末が書いた記録を見直しの一覧に並べる" $
+            withThree \code owner _ third -> do
+                record third
+                deliver id third owner
+                session <- open owner
+                _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+                review <-
+                    revocationReview
+                        (deviceKeys owner)
+                        (deviceRoot owner)
+                        (devicePeer owner)
+                        (devicePeer third)
+                reviewRecords review `shouldSatisfy` (not . null)
+                reviewDevices review `shouldBe` []
         it "FR-DST-008 FR-SYN-009 競合を示し、残す系列を選んで解決でき、件数にも出る" $
             withThree \_ owner second third -> do
                 deliver id owner second

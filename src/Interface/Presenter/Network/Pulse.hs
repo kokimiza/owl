@@ -152,4 +152,5 @@ mood = \case
         EnvelopesUndeliveredFound -> Bad
         WitnessContradictionFound -> Bad
         DiscardFailedFound -> Bad
+        MergeFailedFound -> Bad
         StorageNoticeFound _ _ -> Bad
