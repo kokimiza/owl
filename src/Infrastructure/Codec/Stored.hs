@@ -41,7 +41,7 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.Time.Clock (UTCTime (..))
 import Data.UUID.Types (UUID)
-import Data.Word (Word32)
+import Data.Word (Word32, Word64)
 import Eyrie (CommitId, DigestName (..), commitId, commitIdBytes, digestName)
 import GHC.Generics
 
@@ -714,6 +714,11 @@ instance Stored Epoch where
 
 
 instance Stored Word32 where
+    toStored = Aeson.toJSON
+    fromStored = Aeson.parseJSON
+
+
+instance Stored Word64 where
     toStored = Aeson.toJSON
     fromStored = Aeson.parseJSON
 
