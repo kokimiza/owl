@@ -235,23 +235,28 @@ appendSeal desk lineage chronicle seal =
         Left failure -> pure (Left failure)
         Right current ->
             checkErasureCheckpoint desk chronicle current >>= \case
+                Left ErasureCheckpointMissing -> append current False
                 Left failure -> pure (Left failure)
-                Right trusted
-                    | sealSequence (erasureSealBody seal) /= nextSealSequence trusted ->
-                        pure (Left (ErasureStateConflict SealSequenceGap))
-                    | otherwise ->
-                        sealAttachment desk lineage chronicle seal >>= \case
-                            Left failure -> pure (Left failure)
-                            Right attachment ->
-                                attachRecordAttachments lineage [attachment] >>= \case
-                                    Left _ -> pure (Left ErasureAttachmentStoreFailure)
-                                    Right updated ->
-                                        loadOriginalErasure desk updated chronicle >>= \case
-                                            Left failure -> pure (Left failure)
-                                            Right latest ->
-                                                initializeErasureCheckpoint desk latest >>= \case
-                                                    Left failure -> pure (Left failure)
-                                                    Right () -> pure (Right updated)
+                Right trusted -> append trusted True
+    where
+        append current checkpointReady
+            | sealSequence (erasureSealBody seal) /= nextSealSequence current =
+                pure (Left (ErasureStateConflict SealSequenceGap))
+            | otherwise =
+                sealAttachment desk lineage chronicle seal >>= \case
+                    Left failure -> pure (Left failure)
+                    Right attachment ->
+                        attachRecordAttachments lineage [attachment] >>= \case
+                            Left _ -> pure (Left ErasureAttachmentStoreFailure)
+                            Right updated ->
+                                if checkpointReady
+                                    then loadOriginalErasure desk updated chronicle >>= \case
+                                        Left failure -> pure (Left failure)
+                                        Right latest ->
+                                            initializeErasureCheckpoint desk latest >>= \case
+                                                Left failure -> pure (Left failure)
+                                                Right () -> pure (Right updated)
+                                    else pure (Right updated)
 
 appendLocationErased
     :: Desk
