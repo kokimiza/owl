@@ -128,6 +128,50 @@
 - 待っている間は、値も原本も、暗号化した帳簿のファイルと保存先に残る。
 - 端末は、受け取ったと偽ることができる。正しい構成員の端末が正直に動くことを前提とする。
 
+## 9.15.6. 原本抹消証明の形式
+
+付帯物の種類名は `owl/original-erasure/1` とする。ペイロードは次の外側形式を持つ。
+
+```
+record key name     16 bytes
+nonce               24 bytes
+ciphertext          XChaCha20-Poly1305
+```
+
+暗号化鍵は、宣言 Tx を復号した記録鍵から `owl/original-erasure/1` の用途で導出する。追加認証データには帳簿 ID、付帯物の種類名、記録鍵名を含める。記録鍵名は付帯物の外側にあるため、鍵を選ぶ前に読める。暗号化・復号・署名検証のどれかに失敗した付帯物は採用しない。弱い方式や別の鍵へのフォールバックはしない。
+
+復号した本文は RFC 8785 の正規化 JSON とする。
+
+```json
+{
+  "format": 1,
+  "body": {
+    "kind": "OriginalErasureSeal",
+    "repository": "…",
+    "sealId": {"alg": "sha256/original-erasure-seal/1", "value": "…"},
+    "evidence": "…",
+    "artifact": "…",
+    "contentHash": {"alg": "sha256/evidence/1", "value": "…"},
+    "declaration": {
+      "tx": "…",
+      "digest": {"alg": "sha256/tx/1", "value": "…"}
+    },
+    "locations": ["…"],
+    "signer": "…",
+    "signedAt": "…"
+  },
+  "signature": {"alg": "ed25519/1", "value": "…"}
+}
+```
+
+`sealId` は、署名者と署名時刻を除いた Seal の論理本文（帳簿・証憑・Artifact・ContentHash・宣言 Tx と TxDigest・所在 ID の昇順集合）を正規化して SHA-256 した値である。同じ論理本文への複数の署名は同じ Seal ID を持つ。署名は、署名者の端末鍵で `owl/original-erasure/1` と正規化した `body` を署名する。署名者は、その帳簿の現在の Membership で有効な端末でなければならない。
+
+同じ Seal ID の本文が一致しない場合は拒否する。同じ宣言 Tx と Artifact に対して異なる Seal ID が現れた場合も拒否する。Seal の所在集合は宣言 Tx の `OriginalRedacted` に記録された所在集合と完全一致しなければならない。ContentHash と Artifact は宣言および証憑の記録と照合する。
+
+`OriginalLocationErased` は同じ付帯物の形式を使う。本文は `format`、`kind`、帳簿 ID、Seal ID、所在 ID、削除を確認した Peer ID、確認時刻を持つ。削除確認は、その所在の内容ハッシュが宣言時の ContentHash と一致した後に限る。既に不在の場合は削除成功として扱う。異なる端末による同じ所在の完了記録は複数あってよい。
+
+付帯物の暗号化 nonce は毎回 CSPRNG で生成する。付帯物名は暗号化後の全バイト列から Eyrie が導く。Seal ID は暗号化や署名の表現に依存しない論理識別子であり、付帯物名とは別物である。
+
 ## 9.15.5. 消せない写し
 
 抹消の前に作ったバックアップ、書き出したファイル、失効した端末が持つ写し、入力した理由の文は消えない。取り込んだ明細の重複を見つけるための指紋（行のハッシュ）と証憑の内容のハッシュは残り、同じ内容の行やファイルを持つ人は一致を確かめられる。ファイルの置き換えは、記憶装置に残った古い領域の消去までは保証しない（暗号化されている）。この限界は確認の表示と `docs/redaction.md` に示す。
