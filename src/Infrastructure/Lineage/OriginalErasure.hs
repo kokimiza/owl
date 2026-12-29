@@ -28,7 +28,6 @@ import Data.ByteString (ByteString)
 import Data.ByteString.Builder qualified as Builder
 import Data.List (sortOn)
 import Data.Word (Word64)
-import Data.List.NonEmpty qualified as NE
 import Eyrie
 import Eyrie.Commit (KeyName, keyName, keyNameBytes)
 import Eyrie.Format.Message (Attachment (..), Greeting (..), readGreeting)
