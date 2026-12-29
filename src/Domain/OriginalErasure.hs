@@ -30,11 +30,11 @@ module Domain.OriginalErasure
 where
 
 import Data.Data (Data)
+import Data.List (sortOn)
 import Data.Map.Strict (Map)
 import Data.Set (Set)
 import Data.Time.Clock (UTCTime)
 import Data.Word (Word64)
-import Data.List (sortOn)
 import GHC.Generics (Generic)
 
 import Data.Map.Strict qualified as Map
@@ -47,8 +47,7 @@ import Domain.Shared.Id (Id, Kind (KArtifact, KBook, KEvidence, KLocation, KTx))
 import Domain.Storage.Location (LocationId)
 
 
-data OriginalErasureSealBody = OriginalErasureSealBody
-    { sealId :: OriginalErasureSealDigest
+data OriginalErasureSealBody = OriginalErasureSealBody { sealId :: OriginalErasureSealDigest
     , sealSequence :: Word64
     , sealBook :: Id 'KBook
     , sealEvidence :: Id 'KEvidence
@@ -61,31 +60,27 @@ data OriginalErasureSealBody = OriginalErasureSealBody
     deriving stock (Data, Eq, Generic, Show)
 
 
-data OriginalErasureAttestation = OriginalErasureAttestation
-    { erasureAttestedBy :: PeerId
+data OriginalErasureAttestation = OriginalErasureAttestation { erasureAttestedBy :: PeerId
     , erasureAttestedEpoch :: Epoch
     , erasureAttestedAt :: UTCTime
     }
     deriving stock (Data, Eq, Generic, Ord, Show)
 
 
-data OriginalErasureSeal = OriginalErasureSeal
-    { erasureSealBody :: OriginalErasureSealBody
+data OriginalErasureSeal = OriginalErasureSeal { erasureSealBody :: OriginalErasureSealBody
     , erasureSealAttestation :: OriginalErasureAttestation
     }
     deriving stock (Data, Eq, Generic, Show)
 
 
-data OriginalLocationErased = OriginalLocationErased
-    { erasedSealId :: OriginalErasureSealDigest
+data OriginalLocationErased = OriginalLocationErased { erasedSealId :: OriginalErasureSealDigest
     , erasedLocation :: LocationId
     , erasedAttestation :: OriginalLocationAttestation
     }
     deriving stock (Data, Eq, Generic, Show)
 
 
-data OriginalLocationAttestation = OriginalLocationAttestation
-    { locationErasedBy :: PeerId
+data OriginalLocationAttestation = OriginalLocationAttestation { locationErasedBy :: PeerId
     , locationErasedEpoch :: Epoch
     , locationErasedAt :: UTCTime
     }
@@ -103,9 +98,9 @@ data OriginalErasureTrust = ErasureVerified | ErasureUnconfirmed
     deriving stock (Data, Eq, Generic, Show)
 
 
-data OriginalErasureState = OriginalErasureState
-    { erasureTrust :: OriginalErasureTrust
-    , erasureSeals :: Map OriginalErasureSealDigest (OriginalErasureSealBody, Set OriginalErasureAttestation)
+data OriginalErasureState = OriginalErasureState { erasureTrust :: OriginalErasureTrust
+    , erasureSeals
+        :: Map OriginalErasureSealDigest (OriginalErasureSealBody, Set OriginalErasureAttestation)
     , erasedLocations :: Map (OriginalErasureSealDigest, LocationId) (Set OriginalLocationAttestation)
     }
     deriving stock (Data, Eq, Generic, Show)
@@ -141,18 +136,24 @@ applyOriginalErasureSeal seal state
     | Just (earlier, attestations) <- Map.lookup identifier (erasureSeals state) =
         if earlier /= body
             then Left SealIdCollision
-            else Right state {
-                erasureSeals =
-                    Map.insert identifier (earlier, Set.insert (erasureSealAttestation seal) attestations) (erasureSeals state)
-                }
+            else
+                Right
+                    state {
+                        erasureSeals =
+                            Map.insert
+                                identifier
+                                (earlier, Set.insert (erasureSealAttestation seal) attestations)
+                                (erasureSeals state)
+                        }
     | any conflicts (Map.elems (erasureSeals state)) = Left ConflictingSealForDeclaration
     | sealSequence body /= nextSealSequence state = Left SealSequenceGap
     | any ((== sealSequence body) . sealSequence . fst) (Map.elems (erasureSeals state)) = Left SealSequenceConflict
     | otherwise =
-        Right state {
-            erasureSeals =
-                Map.insert identifier (body, Set.singleton (erasureSealAttestation seal)) (erasureSeals state)
-            }
+        Right
+            state {
+                erasureSeals =
+                    Map.insert identifier (body, Set.singleton (erasureSealAttestation seal)) (erasureSeals state)
+                }
     where
         body = erasureSealBody seal
         identifier = sealId body
@@ -160,6 +161,7 @@ applyOriginalErasureSeal seal state
             sealDeclarationTx earlier == sealDeclarationTx body
                 && sealArtifact earlier == sealArtifact body
                 && sealId earlier /= identifier
+
 
 applyOriginalLocationErased
     :: OriginalLocationErased
@@ -171,14 +173,15 @@ applyOriginalLocationErased erased state = case Map.lookup identifier (erasureSe
         | Set.notMember (erasedLocation erased) (sealLocations body) ->
             Left LocationOutsideErasureSeal
         | otherwise ->
-            Right state {
-                erasedLocations =
-                    Map.insertWith
-                        Set.union
-                        (identifier, erasedLocation erased)
-                        (Set.singleton (erasedAttestation erased))
-                        (erasedLocations state)
-                }
+            Right
+                state {
+                    erasedLocations =
+                        Map.insertWith
+                            Set.union
+                            (identifier, erasedLocation erased)
+                            (Set.singleton (erasedAttestation erased))
+                            (erasedLocations state)
+                    }
     where
         identifier = erasedSealId erased
 
@@ -197,7 +200,8 @@ nextSealSequence state = case map sealSequence (sealsOf state) of
     sequences -> maximum sequences + 1
 
 
-attestationsOf :: OriginalErasureSealDigest -> OriginalErasureState -> Set OriginalErasureAttestation
+attestationsOf
+    :: OriginalErasureSealDigest -> OriginalErasureState -> Set OriginalErasureAttestation
 attestationsOf identifier = maybe Set.empty snd . Map.lookup identifier . erasureSeals
 
 

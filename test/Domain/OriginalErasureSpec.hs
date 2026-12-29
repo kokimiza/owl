@@ -1,9 +1,10 @@
 module Domain.OriginalErasureSpec (spec) where
 
-import Data.Set qualified as Set
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..))
 import Test.Hspec
+
+import Data.Set qualified as Set
 
 import Domain.Book.Context (findUsableLocations, isOriginalRedacted)
 import Domain.Book.State (emptyBookState, withOriginalErasure)
@@ -31,7 +32,8 @@ spec = describe "original erasure seals" do
         shouldBe (originalIsErased evidence artifact unconfirmedOriginalErasure) True
 
     it "blocks original locations when the sidecar cannot be verified" do
-        let state = withOriginalErasure unconfirmedOriginalErasure emptyBookState
+        let
+            state = withOriginalErasure unconfirmedOriginalErasure emptyBookState
         shouldBe (isOriginalRedacted evidence state) True
         shouldBe (findUsableLocations evidence state) []
 
@@ -102,5 +104,7 @@ spec = describe "original erasure seals" do
                 (Set.fromList [firstLocation, secondLocation])
         seal = OriginalErasureSeal body (OriginalErasureAttestation peer (Epoch 1) now)
         expectSeal =
-            either (fail . show) pure
+            either
+                (fail . show)
+                pure
                 (applyOriginalErasureSeal seal emptyOriginalErasure)
