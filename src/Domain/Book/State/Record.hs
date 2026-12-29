@@ -29,6 +29,8 @@ module Domain.Book.State.Record
     , bookStorage
     , bookTax
     , bookRedactions
+    , bookOriginalErasure
+    , withOriginalErasure
     , bookMembership
     , bookActors
     , bookManagement
@@ -79,6 +81,7 @@ import Domain.Preservation qualified as Preservation
 import Domain.ProductionProject qualified as ProductionProject
 import Domain.Reconciliation qualified as Reconciliation
 import Domain.Redaction qualified as Redaction
+import Domain.OriginalErasure qualified as OriginalErasure
 import Domain.Reporting qualified as Report
 import Domain.Royalty qualified as Royalty
 import Domain.Storage qualified as Storage
@@ -117,6 +120,7 @@ data BookState = BookState {
     , storageState :: !Storage.StorageState
     , taxState :: !Tax.TaxState
     , redactionState :: !Redaction.RedactionState
+    , originalErasureState :: !OriginalErasure.OriginalErasureState
     , membershipState :: !Membership.MembershipState
     , actorState :: !(Maybe ActorRegistry.ActorRegistry)
     , managementState :: !Management.ManagementState
@@ -165,6 +169,7 @@ emptyBookState =
         Storage.emptyStorage
         Tax.emptyTaxState
         Redaction.emptyRedactions
+        OriginalErasure.emptyOriginalErasure
         Membership.emptyMembership
         Nothing
         Management.emptyManagement
@@ -287,6 +292,14 @@ bookTax = taxState
 
 bookRedactions :: BookState -> Redaction.RedactionState
 bookRedactions = redactionState
+
+
+bookOriginalErasure :: BookState -> OriginalErasure.OriginalErasureState
+bookOriginalErasure = originalErasureState
+
+
+withOriginalErasure :: OriginalErasure.OriginalErasureState -> BookState -> BookState
+withOriginalErasure original state = state {originalErasureState = original}
 
 
 bookMembership :: BookState -> Membership.MembershipState

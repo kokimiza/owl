@@ -60,6 +60,8 @@ data DeclaredErasure = DeclaredErasure {
 data ErasureHold
     = -- | 宣言を受け取ったと確かめられない端末
       AwaitsDevices (NonEmpty PeerId)
+    | -- | 原本抹消証明を受け取り、検証したことを確かめられない端末
+      AwaitsErasureSeal (NonEmpty PeerId)
     | -- | 分岐した記録がまとまっていない
       BranchesRemain
     | -- | 今の記録では、保存しなければならない

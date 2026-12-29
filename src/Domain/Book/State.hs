@@ -29,6 +29,8 @@ module Domain.Book.State
     , bookStorage
     , bookTax
     , bookRedactions
+    , bookOriginalErasure
+    , withOriginalErasure
     , bookMembership
     , bookActors
     , bookManagement
