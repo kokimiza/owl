@@ -26,7 +26,6 @@ import Data.Foldable (foldl')
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
 import Data.ByteString (ByteString)
 import Data.ByteString.Builder qualified as Builder
-import Data.List.NonEmpty (NonEmpty)
 import Data.List (sortOn)
 import Data.Word (Word64)
 import Data.List.NonEmpty qualified as NE
@@ -117,7 +116,7 @@ sealBodyFor
     -> ContentHash
     -> Id 'KTx
     -> TxDigest
-    -> NonEmpty LocationId
+    -> Set LocationId
     -> OriginalErasureSealBody
 sealBodyFor book sequenceNumber evidence artifact contentHash declaration declarationDigest locations =
     OriginalErasureSealBody
@@ -133,7 +132,7 @@ logicalSealValue
     -> ContentHash
     -> Id 'KTx
     -> TxDigest
-    -> NonEmpty LocationId
+    -> Set LocationId
     -> Value
 logicalSealValue book sequenceNumber evidence artifact contentHash declaration declarationDigest locations =
     object
@@ -144,7 +143,7 @@ logicalSealValue book sequenceNumber evidence artifact contentHash declaration d
         , "contentHash" .= toStored contentHash
         , "declarationTx" .= toStored declaration
         , "declarationDigest" .= toStored declarationDigest
-        , "locations" .= toStored (Set.fromList (NE.toList locations))
+        , "locations" .= toStored locations
         ]
 
 
@@ -202,7 +201,7 @@ locationErasedAttachment
     -> IO (Either OriginalErasureCodecError Attachment)
 locationErasedAttachment desk lineage chronicle body erased
     | sealId body /= erasedSealId erased = pure (Left ErasureDeclarationMismatch)
-    | Set.notMember (erasedLocation erased) (Set.fromList (NE.toList (sealLocations body))) =
+    | Set.notMember (erasedLocation erased) (sealLocations body) =
         pure (Left ErasureDeclarationMismatch)
     | locationErasedBy (erasedAttestation erased) /= deskPeer desk =
         pure (Left ErasureSignerNotMember)
@@ -602,8 +601,8 @@ declaresOriginal body chronicle =
         matchesEvent (RedactionEvent (OriginalRedacted evidence artifact _ _ locations)) =
             evidence == sealEvidence body
                 && artifact == sealArtifact body
-                && Set.fromList locations == Set.fromList (NE.toList (sealLocations body))
-                && length locations == length (NE.toList (sealLocations body))
+                && Set.fromList locations == sealLocations body
+                && Set.size (Set.fromList locations) == length locations
         matchesEvent _ = False
 
 
