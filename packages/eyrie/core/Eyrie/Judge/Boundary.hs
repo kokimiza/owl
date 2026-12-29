@@ -186,6 +186,7 @@ judgeBoundary history standing
                     , m /= n
                     , takingOnly m
                     , Just other <- [signedBy =<< lineageAt history m]
+                    , origin (author other) /= origin (author signed)
                     , author other `Set.notMember` muted standing
                     , enrolledBeforeBoth (author signed) n m
                     , enrolledBeforeBoth (author other) n m
@@ -252,7 +253,7 @@ judgeBoundary history standing
         settle found n = case lineageAt history n of
             Nothing -> found
             Just commit
-                | Just signed <- signedBy commit -> record (causesOf n signed)
+                | Just signed <- signedBy commit -> record (causesOf found n signed)
                 | otherwise ->
                     record
                         ( Set.unions
@@ -262,8 +263,10 @@ judgeBoundary history standing
             where
                 record causes = maybe found (\some -> IntMap.insert n some found) (nonEmpty (Set.toList causes))
 
-        causesOf n signed
-            | mutualTaking n signed = Set.empty
+        causesOf found n signed
+            | mutualTaking n signed
+                && all (`IntMap.notMember` found) (parentNumbers history n) =
+                Set.empty
             | otherwise = Set.unions (revokedCauses : withdrawnCauses)
             where
                 self = origin (author signed)

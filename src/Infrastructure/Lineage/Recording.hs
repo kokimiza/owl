@@ -59,7 +59,7 @@ import Domain.Book.Step (Judged (..), Refusal (..))
 import Domain.Book.Step.Claiming (Claim (..), claimAs)
 import Domain.Book.Step.Directory (exchangeKeys)
 import Domain.Event (DomainEvent (..))
-import Domain.Membership (memberExchangeKeyBytes, memberSigningKeyBytes)
+import Domain.Membership (MembershipEvent (..), memberExchangeKeyBytes, memberSigningKeyBytes)
 import Domain.Shared.Actor (Actor)
 import Infrastructure.Crypto.Recovery.Code (RecoveryCode)
 import Infrastructure.Lineage.Application
@@ -77,7 +77,6 @@ import Infrastructure.Lineage.Trouble
 import Infrastructure.Lineage.Unveil (Wording, wordingIn)
 
 import Domain.Authority qualified as Owl
-import Domain.Membership.Event qualified as MembershipEvent
 
 
 -- | 帳簿を作るのに要るもの。
@@ -202,8 +201,8 @@ renewing statement = case through statement of
     ThisDevice ->
         any
             ( \case
-                MembershipEvent (MembershipEvent.DataKeyRotated _) -> True
-                MembershipEvent (MembershipEvent.OwnerRecovered {}) -> True
+                MembershipEvent (DataKeyRotated _) -> True
+                MembershipEvent (OwnerRecovered {}) -> True
                 _ -> False
             )
             (stating statement)

@@ -243,7 +243,7 @@ eventsOf epoch state d = case act d of
         ]
     ChangeRole device role -> [MembershipEvent (PeerRoleChanged (idFor 4 device) role)]
     RevokeDevice device ->
-        [ MembershipEvent (PeerRevoked (idFor 4 device) why)
+        [ MembershipEvent (PeerRevoked (idFor 4 device) why Nothing)
         , MembershipEvent (DataKeyRotated (membershipDataKeyVersion membership + 1))
         ]
     Recover device reset ->

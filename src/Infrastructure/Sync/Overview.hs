@@ -49,13 +49,13 @@ import Domain.Book.Transaction (TxHeader (..))
 import Domain.Book.TxHistory (ancestorsOf)
 import Domain.Event (DomainEvent (..))
 import Domain.Membership
-    ( PeerId
+    ( MembershipEvent (..)
+    , PeerId
     , findAllMembers
     , memberPeer
     , memberRevokedAt
     , membershipOrganization
     )
-import Domain.Membership.Event (MembershipEvent (..))
 import Domain.Shared.Actor (claimedActor, declaredUser)
 import Domain.Shared.Id (Id (..), Kind (KTx), parseId)
 import Domain.Shared.IdResolution (ResolutionResult (..), resolveId)

@@ -265,6 +265,7 @@ defineWithout bounded muted' choice s =
                         , v /= i
                         , takingOnly v
                         , Just other <- [signedBy (line v)]
+                        , source (author other) /= source (author signed)
                         , Set.notMember (author other) muted'
                         , Set.member (enrolledIn (author signed)) (ancestorsOf i)
                             && Set.member (enrolledIn (author signed)) (ancestorsOf v)
@@ -298,7 +299,7 @@ defineWithout bounded muted' choice s =
             Withdraw _ _ -> True
             _ -> False
         within i =
-            not bounded || mutualTaking i || case signedBy (line i) of
+            not bounded || (mutualTaking i && all within (parents i)) || case signedBy (line i) of
                 Nothing -> all within (parents i)
                 Just signed ->
                     and
