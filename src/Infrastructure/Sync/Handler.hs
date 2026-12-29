@@ -47,6 +47,7 @@ import Infrastructure.Engine (SyncHandler (..))
 import Infrastructure.Lineage.Attesting (Registration (..), registrationOf)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Lineage.Exchange (answering, greeting, receiving, settling)
+import Infrastructure.Lineage.OriginalErasure (recordPeerReceipt)
 import Infrastructure.Lineage.Recording
     ( Notice (MergeFailed)
     , OpenLineage (..)
@@ -181,6 +182,7 @@ bookSyncHandler keys root peer actor = do
                     case answered of
                         Right notices -> do
                             accumulate state notices
+                            _ <- recordPeerReceipt (deskFor keys peer book) held chronicle (Id from) hello
                             scheduleSettling state
                             (,False) <$> readIORef parcels
                         Left (NotShared NotServed) -> pure ([], True)
