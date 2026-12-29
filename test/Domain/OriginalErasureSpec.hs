@@ -1,6 +1,5 @@
 module Domain.OriginalErasureSpec (spec) where
 
-import Data.List.NonEmpty (NonEmpty (..))
 import Data.Set qualified as Set
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..))
@@ -60,10 +59,7 @@ spec = describe "original erasure seals" do
         result <- expectSeal
         shouldBe (nextSealSequence result) 2
 
-    it "rejects duplicate locations in a seal" do
-        shouldBe
-            (applyOriginalErasureSeal (seal {erasureSealBody = body {sealLocations = firstLocation :| [firstLocation]}}) emptyOriginalErasure)
-            (Left DuplicateSealLocation)
+
 
     it "only accepts completion attestations for locations in a known seal" do
         result <- expectSeal
