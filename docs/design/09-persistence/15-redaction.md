@@ -148,13 +148,15 @@ ciphertext          XChaCha20-Poly1305
 
 `OriginalErasurePayload` は次の二種類を持つ。
 
-- `ErasureSealPayload` は `OriginalErasureSeal` を持つ。Seal 本文には帳簿 ID、証憑 ID、Artifact ID、原本の ContentHash、根拠となる宣言 Tx ID と TxDigest、対象所在 ID の集合を含める。署名の証明には Peer ID、Membership Epoch、署名時刻を含める。
+- `ErasureSealPayload` は `OriginalErasureSeal` を持つ。Seal 本文には帳簿 ID、連番、証憑 ID、Artifact ID、原本の ContentHash、根拠となる宣言 Tx ID と TxDigest、対象所在 ID の集合を含める。連番は 1 から始まり、既存の最大連番に 1 を足した値だけを追加できる。署名の証明には Peer ID、Membership Epoch、署名時刻を含める。
 - `ErasureLocationPayload` は `OriginalLocationErased` を持つ。Seal ID、所在 ID、確認 Peer ID、確認 Epoch、確認時刻を含める。
 
-Seal ID は、署名者・署名時刻・署名を除いた論理本文（帳簿・証憑・Artifact・ContentHash・宣言 Tx と TxDigest・所在 ID の集合）を `Stored` 形式で正規化して SHA-256 した値である。同じ論理本文への複数の署名は同じ Seal ID を持つ。署名者と Epoch は、その帳簿の Membership で当該 Epoch に有効だった登録期間と一致しなければならない。失効後も、失効前の有効な署名は検証できる。
+Seal ID は、署名者・署名時刻・署名を除いた論理本文（帳簿・連番・証憑・Artifact・ContentHash・宣言 Tx と TxDigest・所在 ID の集合）を `Stored` 形式で正規化して SHA-256 した値である。同じ論理本文への複数の署名は同じ Seal ID を持つ。署名者と Epoch は、その帳簿の Membership で当該 Epoch に有効だった登録期間と一致しなければならない。失効後も、失効前の有効な署名は検証できる。
 
 同じ Seal ID の本文が一致しない場合は拒否する。同じ宣言 Tx と Artifact に対して異なる Seal ID が現れた場合も拒否する。Seal の所在集合は宣言 Tx の `OriginalRedacted` に記録された所在集合と完全一致しなければならない。ContentHash と Artifact は、現在の帳簿状態に証憑がある場合はその原本と照合する。分岐解決で証憑が現在状態から外れていても、宣言 Tx のダイジェストと署名を検証して Seal を保持する。
 
 `OriginalLocationErased` は既知の Seal が対象とする所在に限って受け入れる。削除確認は、その所在の内容ハッシュが宣言時の ContentHash と一致した後に限る。既に不在の場合は削除成功として扱う。異なる端末による同じ所在の完了記録は複数あってよい。
+
+各端末は OS 資格情報ストアに、Seal の連番数と連番順の Seal ID 列の SHA-256 を高水位として保存する。高水位は 8 バイトの連番数と 32 バイトのダイジェストからなる。帳簿を開くとき、現在の Seal 列が高水位の連番まで完全一致することを確かめる。連番が足りない、途中に欠番がある、または同じ連番の Seal が違う場合は、古いバックアップまたは破損として原本を公開しない。現在の列が高水位の後ろに追加されている場合は、既存の接頭辞を検証してから高水位を進める。高水位がない新しい端末は、既存の有効端末から Seal 集合を同期し、その集合の一致を確認するまで原本を公開しない。
 
 付帯物の暗号化 nonce は毎回 CSPRNG で生成する。付帯物名は暗号化後の全バイト列から Eyrie が導く。Seal ID は暗号化や署名の表現に依存しない論理識別子であり、付帯物名とは別物である。
