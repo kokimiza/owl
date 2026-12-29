@@ -25,8 +25,8 @@ import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Lineage.Chronicle (Chronicle)
 import Infrastructure.Lineage.KeyRing (Desk (..))
-import Infrastructure.Lineage.OriginalErasure (loadOriginalErasure)
-import Domain.OriginalErasure (unconfirmedOriginalErasure)
+import Infrastructure.Lineage.OriginalErasure (checkErasureCheckpoint, loadOriginalErasure)
+import Domain.OriginalErasure (unconfirmedOriginalErasure, unconfirmOriginalErasure)
 import Infrastructure.Lineage.Recording
     ( Notice (..)
     , OpenLineage
@@ -97,9 +97,20 @@ lineageIn keys peer root storedPresent = do
                         Right chronicle ->
                             loadOriginalErasure desk held chronicle >>= \\case
                                 Right erasures ->
-                                    let
-                                        restored = chronicle {chronicled = withOriginalErasure erasures (chronicled chronicle)}
-                                    in pure (Right (Just (held, restored, noticesOf held)))
+                                    checkErasureCheckpoint desk chronicle erasures >>= \\case
+                                        Right verified ->
+                                            let
+                                                restored = chronicle {chronicled = withOriginalErasure verified (chronicled chronicle)}
+                                            in pure (Right (Just (held, restored, noticesOf held)))
+                                        Left _ ->
+                                            let
+                                                warned = noticed [StorageNotice (ErasureUnchecked 1)] held
+                                                restored =
+                                                    chronicle {
+                                                        chronicled =
+                                                            withOriginalErasure (unconfirmOriginalErasure erasures) (chronicled chronicle)
+                                                    }
+                                            in pure (Right (Just (warned, restored, noticesOf warned)))
                                 Left _ ->
                                     let
                                         warned = noticed [StorageNotice (ErasureUnchecked 1)] held
