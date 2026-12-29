@@ -59,6 +59,8 @@ data HashPurpose
       PeerInvitationPurpose
     | -- | 抹消できる値（ソルトと値。設計書 9.15.3）
       RedactionPurpose
+    | -- | 原本抹消証明の論理本文（設計書 9.15.6）
+      OriginalErasureSealPurpose
 
 
 class KnownPurpose (p :: HashPurpose) where
@@ -101,6 +103,9 @@ instance KnownPurpose 'PeerInvitationPurpose where purposeLabel _ = "peer-invita
 instance KnownPurpose 'RedactionPurpose where purposeLabel _ = "redaction"
 
 
+instance KnownPurpose 'OriginalErasureSealPurpose where purposeLabel _ = "original-erasure-seal"
+
+
 -- | ハッシュのアルゴリズム。用途と版を合わせた ID（'digestAlgorithm'）は保存・表示のときだけ作る。
 data Algorithm = Sha256
     deriving stock (Data, Eq, Generic, Ord, Show)
@@ -133,6 +138,9 @@ type ManifestHash = Digest 'ManifestPurpose
 
 
 type ObjectHash = Digest 'ObjectPurpose
+
+
+type OriginalErasureSealDigest = Digest 'OriginalErasureSealPurpose
 
 
 sha256Algorithm :: forall p. KnownPurpose p => Proxy p -> Text
