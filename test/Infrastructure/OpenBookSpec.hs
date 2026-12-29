@@ -1,7 +1,7 @@
 -- | 開いている帳簿：ユースケースの実行と Canonical Store への保存（NFR-REL-001, E-STO-002）。
 module Infrastructure.OpenBookSpec (spec) where
 
-import Data.Foldable (toList)
+import Data.Foldable (toList, traverse_)
 import Data.UUID.Types (fromWords)
 import System.Directory (listDirectory, removeFile)
 import System.FilePath (takeDirectory, (</>))
@@ -203,7 +203,7 @@ spec = describe "OpenBook" $ do
             saveIdentityWithOrganization root (deskBook (desk made)) (Just (organization made))
             names <- listDirectory (folder made </> "commits")
             names `shouldSatisfy` (not . null)
-            mapM_ (\name -> BS.writeFile (folder made </> "commits" </> name) "broken") names
+            traverse_ (\name -> BS.writeFile (folder made </> "commits" </> name) "broken") names
             result <- openBook (deskStore (desk made)) peerRaw (declaredUser "owner") root
             either (const True) (const False) result `shouldBe` True
         it "FR-EYR-036 鍵がなければ、今の保存に落とさず失敗する" $ making \made -> do
