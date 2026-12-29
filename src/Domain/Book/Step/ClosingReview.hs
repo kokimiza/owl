@@ -13,11 +13,12 @@ where
 import Data.List (find)
 import Data.Maybe (listToMaybe)
 import Data.Time.Calendar (Day)
+import Data.Time.Clock (UTCTime)
 
 import Domain.Book.Command (BookError (..))
 import Domain.Book.Context (bookPoliciesDuring)
 import Domain.Book.Effect (closingEvent)
-import Domain.Book.Readiness (emptyCheckInputs)
+import Domain.Book.Readiness (CheckInputs (..), emptyCheckInputs)
 import Domain.Book.Reporting (readiness)
 import Domain.Book.State
 import Domain.Event
@@ -91,15 +92,29 @@ isSameEvent a b = isSameButForWording a b
 
 原本のファイルの状態と検証の時刻は渡さない。それによる検査は未実施になるが、本文にその検査があることは確かめる。
 -}
-findUnseen :: BookState -> Closing.PeriodClose -> [CheckResult]
-findUnseen state close =
-    [ result
-    | result <- readiness emptyCheckInputs coverage state
+findUnseen :: UTCTime -> BookState -> Closing.PeriodClose -> [CheckResult]
+findUnseen at state close =
+    preservationMismatch
+        <> [ result
+    | result <- results
     , isBlocking (checkStatus result)
         || (requiresAcknowledgement (checkStatus result) && isMissed result)
     ]
     where
         coverage = Closing.closeCoverage close
+        results = readiness (emptyCheckInputs {checkedAt = Just at}) coverage state
+        recordedPreservation = find ((== "CHK-PRS-05") . checkId) (Closing.closeChecks close)
+        currentPreservation = find ((== "CHK-PRS-05") . checkId) results
+        preservationMismatch = case (recordedPreservation, currentPreservation) of
+            (Just recorded, Just current)
+                | recorded /= current ->
+                    [ if isBlocking (checkStatus current) || requiresAcknowledgement (checkStatus current)
+                        then current
+                        else recorded
+                    ]
+            (Nothing, Just current) -> [current]
+            (Just recorded, Nothing) -> [recorded]
+            _ -> []
         -- 検査そのものが本文にないなら、結果にかかわらず見ていない
         isMissed result = case find ((== checkId result) . checkId) (Closing.closeChecks close) of
             Nothing -> True
