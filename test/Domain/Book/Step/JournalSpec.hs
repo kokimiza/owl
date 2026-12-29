@@ -6,7 +6,7 @@ import Data.Time.Calendar (fromGregorian)
 import Test.Hspec
 
 import Domain.Book
-import Domain.Book.Account (AccountCommand (..), NewAccount (..))
+import Domain.Book.Account (AccountCommand (..), NewAccount (..), Side (..))
 import Domain.Book.Step
 import Domain.Event
 import Domain.Ledger.Journal
@@ -17,9 +17,14 @@ import Domain.Ledger.Journal
     , Origin (..)
     , PostingKey (..)
     )
-import Domain.Management.Tags (Axis (..), AxisRequirement (..))
+import Domain.Management.Tags
+    ( Axis (..)
+    , AxisRequirement (..)
+    , emptyLineTags
+    )
 import Support.AppFixtures (bookCreated)
 import Support.Fixtures
+import Support.ManagementFixtures (postedEntryEvents)
 import Support.Stepping
 
 import Domain.Ledger.Journal qualified as Journal
@@ -44,6 +49,31 @@ spec = describe "step for journals" $ do
             _ -> False
         otherwiseDecided = \case Left (DecidedOtherwise _ _) -> True; _ -> False
 
+    describe "FR-SYN-005 受け取った記録の会計検査" $ do
+        it "accepts a balanced entry" $
+            put
+                base
+                ( 1
+                , []
+                , postedEntryEvents
+                    9101
+                    january
+                    "細工していない仕訳"
+                    [(cash, Debit, 100, emptyLineTags), (owed, Credit, 100, emptyLineTags)]
+                )
+                `shouldSatisfy` \case Right _ -> True; Left _ -> False
+        it "refuses an unbalanced entry" $
+            put
+                base
+                ( 1
+                , []
+                , postedEntryEvents
+                    9102
+                    january
+                    "細工した仕訳"
+                    [(cash, Debit, 100, emptyLineTags), (owed, Credit, 90, emptyLineTags)]
+                )
+                `shouldSatisfy` \case Left _ -> True; Right _ -> False
     describe "転記" $ do
         it "FR-JNL-013 takes two entries that look the same, entered on two devices" $
             outcome (write (posted (mkId 1) sale)) (write (posted (mkId 2) sale)) `shouldBe` Right Together
