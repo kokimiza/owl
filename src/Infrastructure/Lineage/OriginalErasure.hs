@@ -266,9 +266,9 @@ appendLocationErased
     -> OriginalLocationErased
     -> IO (Either OriginalErasureCodecError OpenLineage)
 appendLocationErased desk lineage chronicle body erased =
-    locationErasedAttachment desk lineage chronicle body erased >>= \\case
+    locationErasedAttachment desk lineage chronicle body erased >>= \case
         Left failure -> pure (Left failure)
-        Right attachment -> attachRecordAttachments lineage [attachment] >>= \\case
+        Right attachment -> attachRecordAttachments lineage [attachment] >>= \case
             Left _ -> pure (Left ErasureAttachmentStoreFailure)
             Right updated -> pure (Right updated)
 
