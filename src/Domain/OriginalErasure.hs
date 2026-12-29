@@ -10,8 +10,10 @@ module Domain.OriginalErasure
     , OriginalLocationErased (..)
     , OriginalLocationAttestation (..)
     , OriginalErasureState
+    , OriginalErasureTrust (..)
     , OriginalErasureError (..)
     , emptyOriginalErasure
+    , unconfirmedOriginalErasure
     , applyOriginalErasureSeal
     , applyOriginalLocationErased
     , sealsOf
@@ -84,8 +86,13 @@ data OriginalLocationAttestation = OriginalLocationAttestation
     deriving stock (Data, Eq, Generic, Ord, Show)
 
 
+data OriginalErasureTrust = ErasureVerified | ErasureUnconfirmed
+    deriving stock (Data, Eq, Generic, Show)
+
+
 data OriginalErasureState = OriginalErasureState
-    { erasureSeals :: Map OriginalErasureSealDigest (OriginalErasureSealBody, Set OriginalErasureAttestation)
+    { erasureTrust :: OriginalErasureTrust
+    , erasureSeals :: Map OriginalErasureSealDigest (OriginalErasureSealBody, Set OriginalErasureAttestation)
     , erasedLocations :: Map (OriginalErasureSealDigest, LocationId) (Set OriginalLocationAttestation)
     }
     deriving stock (Data, Eq, Generic, Show)
@@ -101,7 +108,11 @@ data OriginalErasureError
 
 
 emptyOriginalErasure :: OriginalErasureState
-emptyOriginalErasure = OriginalErasureState Map.empty Map.empty
+emptyOriginalErasure = OriginalErasureState ErasureVerified Map.empty Map.empty
+
+
+unconfirmedOriginalErasure :: OriginalErasureState
+unconfirmedOriginalErasure = emptyOriginalErasure {erasureTrust = ErasureUnconfirmed}
 
 
 applyOriginalErasureSeal
