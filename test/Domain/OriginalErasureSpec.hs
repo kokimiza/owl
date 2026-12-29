@@ -18,7 +18,7 @@ spec :: Spec
 spec = describe "original erasure seals" do
     it "makes the original unavailable as soon as a verified seal is applied" do
         let
-            state = emptyOriginalErasure book
+            state = emptyOriginalErasure
             sealed = applyOriginalErasureSeal seal state
         case sealed of
             Left problem -> expectationFailure (show problem)
@@ -72,7 +72,6 @@ spec = describe "original erasure seals" do
         shouldBe (pendingLocations identifier twice) [secondLocation]
     where
         book = mkId 1 :: Id 'KBook
-        anotherBook = mkId 2 :: Id 'KBook
         evidence = mkId 3 :: Id 'KEvidence
         artifact = mkId 4 :: Id 'KArtifact
         tx = mkId 5 :: Id 'KTx
