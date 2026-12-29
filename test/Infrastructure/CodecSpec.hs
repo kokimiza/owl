@@ -5,6 +5,7 @@ import Data.Aeson (Value (..), decode, eitherDecode, encode, object, toJSON, (.=
 import Data.Either (isLeft)
 import Data.Foldable (for_, sequenceA_, toList)
 import Data.Int (Int64)
+import Data.Word (Word64)
 import Data.Kind (Type)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Proxy (Proxy (..))
@@ -473,6 +474,14 @@ spec = do
             let
                 huge = Money JPY (2 ^ (70 :: Int))
             parseStored (toStored huge) `shouldBe` Right huge
+
+        it "round-trips the full Word64 range and rejects values outside it" $ do
+            let
+                largest = maxBound :: Word64
+            parseStored (toStored largest) `shouldBe` Right largest
+            parseStored @Word64 (Number (-1)) `shouldSatisfy` rejected
+            parseStored @Word64 (Number 1.5) `shouldSatisfy` rejected
+            parseStored @Word64 (Number 18446744073709551616) `shouldSatisfy` rejected
 
     describe "DR-052 用途とアルゴリズム ID を持つハッシュ" $ do
         let
