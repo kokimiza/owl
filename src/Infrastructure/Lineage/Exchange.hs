@@ -9,6 +9,7 @@ module Infrastructure.Lineage.Exchange
     , receiving
     , settling
     , settlingWithin
+    , shedAllowance
     )
 where
 
@@ -130,7 +131,18 @@ receiving desk at lineage@(OpenLineage r _) bytes = runExceptT do
 どれが失敗しても、注意に残して次に開いたときに試す。
 -}
 settling :: Desk -> Store -> OpenLineage -> IO OpenLineage
-settling = settlingWithin (64 * 1024 * 1024)
+settling = settlingWithin shedAllowance
+
+
+{- | 失効した著者の、捨ててよい記録を置いてよい量（バイト、11-owl-interplay.md 11.10）。
+
+仮の値である。ふつうの記録は 256 件まとめて約 0.3MB（eyrie設計書 4.5節の実測）なので、
+64MiB はふつうの記録で約 5 万件分、最大の記録（16MiB 弱）で 4 件分に当たる。
+失効した端末が容量を使い切るのをこの量で止めつつ、見直しに要る履歴は残す。
+実物の帳簿と 10 万件の測定では確かめていない。測ったら見直す。
+-}
+shedAllowance :: Int
+shedAllowance = 64 * 1024 * 1024
 
 
 -- | 失効した著者の記録を置いてよい量（バイト）を決めて始末する。

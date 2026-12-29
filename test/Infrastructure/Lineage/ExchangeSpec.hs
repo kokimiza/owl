@@ -369,6 +369,9 @@ spec = describe "Infrastructure.Lineage.Exchange" do
             again <- readBook (own alone) (book alone) >>= expectRight "読み直し"
             shown `shouldBe` again
 
+    it "11.10 捨てる上限は 64MiB（仮。10万件の測定で見直す）" $
+        shedAllowance `shouldBe` 64 * 1024 * 1024
+
     it "FR-EYR-123 失効した端末の記録は、上限を超えた分だけを始末のときに捨て、巻き戻しとは言わない" $
         withDevices [(laptop, Owner)] \made phone' devices -> do
             second <- lastOf "二台目" devices
