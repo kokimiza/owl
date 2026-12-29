@@ -22,6 +22,7 @@ module Domain.Shared.Digest
     , ManifestHash
     , ObjectHash
     , OriginalErasureSealDigest
+    , OriginalErasureCheckpointDigest
     )
 where
 
@@ -62,6 +63,8 @@ data HashPurpose
       RedactionPurpose
     | -- | 原本抹消証明の論理本文（設計書 9.15.6）
       OriginalErasureSealPurpose
+    | -- | 原本抹消証明集合の高水位（設計書 9.15.6）
+      OriginalErasureCheckpointPurpose
 
 
 class KnownPurpose (p :: HashPurpose) where
@@ -107,6 +110,9 @@ instance KnownPurpose 'RedactionPurpose where purposeLabel _ = "redaction"
 instance KnownPurpose 'OriginalErasureSealPurpose where purposeLabel _ = "original-erasure-seal"
 
 
+instance KnownPurpose 'OriginalErasureCheckpointPurpose where purposeLabel _ = "original-erasure-checkpoint"
+
+
 -- | ハッシュのアルゴリズム。用途と版を合わせた ID（'digestAlgorithm'）は保存・表示のときだけ作る。
 data Algorithm = Sha256
     deriving stock (Data, Eq, Generic, Ord, Show)
@@ -142,6 +148,9 @@ type ObjectHash = Digest 'ObjectPurpose
 
 
 type OriginalErasureSealDigest = Digest 'OriginalErasureSealPurpose
+
+
+type OriginalErasureCheckpointDigest = Digest 'OriginalErasureCheckpointPurpose
 
 
 sha256Algorithm :: forall p. KnownPurpose p => Proxy p -> Text
