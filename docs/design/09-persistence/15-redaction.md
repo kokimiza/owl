@@ -110,7 +110,7 @@
 - `OriginalErasureSeal` は、帳簿 ID、証憑 ID、Artifact ID、原本の ContentHash、根拠となる宣言 Tx ID と TxDigest、対象所在 ID の集合、発行 Peer ID、発行時刻を持つ。理由、原本の内容、摘要、取引先、金額は持たない。
 - Seal は削除対象の全所在を含む。Seal を永続化した時点で、その原本は全端末で利用不可となる。保存後に削除が失敗しても、再取得・再登録・読み出しを許さず、未完了の所在だけを再試行する。
 - 物理削除は、Seal の付帯物名をすべての有効端末が Eyrie の挨拶で広告した後に限る。付帯物は Eyrie の通常の付帯物交換で配布する。新しい端末は、すべての有効端末が広告する Seal 集合の一致を確認するまで原本を公開しない。
-- `OriginalLocationErased` は所在 ID、Seal のダイジェスト、確認 Peer ID、確認時刻を持つ。削除成功を確認した所在ごとに追加する。削除に失敗した所在は完了扱いにしない。
+- `OriginalLocationErased` は所在 ID、Seal のダイジェスト、確認 Peer ID、確認 Epoch、確認時刻を持つ。確認者は、その Epoch で有効だった端末でなければならない。削除成功を確認した所在ごとに追加する。削除に失敗した所在は完了扱いにしない。
 - 各端末は帳簿ごとの Seal 集合の件数とダイジェストを OS 資格情報ストアに高水位として保存する。帳簿を開くときに付帯物集合と照合する。高水位より古い帳簿、控えが読めない帳簿、証明集合を検証できない帳簿では、同期が完了するまで原本を公開しない。高水位は証明の代替ではない。
 - 帳簿フォルダと全端末の高水位が同時に失われ、古いバックアップだけが残る場合、失われた Seal を再構成できない。この場合は不可逆性を保証できないと明示する。
 
@@ -158,13 +158,14 @@ ciphertext          XChaCha20-Poly1305
     },
     "locations": ["…"],
     "signer": "…",
+    "epoch": 1,
     "signedAt": "…"
   },
   "signature": {"alg": "ed25519/1", "value": "…"}
 }
 ```
 
-`sealId` は、署名者と署名時刻を除いた Seal の論理本文（帳簿・証憑・Artifact・ContentHash・宣言 Tx と TxDigest・所在 ID の昇順集合）を正規化して SHA-256 した値である。同じ論理本文への複数の署名は同じ Seal ID を持つ。署名は、署名者の端末鍵で `owl/original-erasure/1` と正規化した `body` を署名する。署名者は、その帳簿の現在の Membership で有効な端末でなければならない。
+`sealId` は、署名者と署名時刻を除いた Seal の論理本文（帳簿・証憑・Artifact・ContentHash・宣言 Tx と TxDigest・所在 ID の昇順集合）を正規化して SHA-256 した値である。同じ論理本文への複数の署名は同じ Seal ID を持つ。署名は、署名者の端末鍵で `owl/original-erasure/1` と正規化した `body` を署名する。署名者と Epoch は、その帳簿の Membership で当該 Epoch に有効だった登録期間と一致しなければならない。失効後も、失効前の有効な署名は検証できる。
 
 同じ Seal ID の本文が一致しない場合は拒否する。同じ宣言 Tx と Artifact に対して異なる Seal ID が現れた場合も拒否する。Seal の所在集合は宣言 Tx の `OriginalRedacted` に記録された所在集合と完全一致しなければならない。ContentHash と Artifact は宣言および証憑の記録と照合する。
 

@@ -8,6 +8,7 @@ import Test.Hspec
 
 import Domain.OriginalErasure
 import Domain.Shared.Digest
+import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id, Kind (KArtifact, KBook, KEvidence, KPeer, KTx))
 import Domain.Storage.Location (LocationId)
 import Support.Fixtures (mkId)
@@ -28,7 +29,7 @@ spec = describe "original erasure seals" do
     it "merges multiple attestations for the same logical seal" do
         result <- expectSeal
         let
-            another = seal {erasureSealAttestation = OriginalErasureAttestation anotherPeer later}
+            another = seal {erasureSealAttestation = OriginalErasureAttestation anotherPeer (Epoch 1) later}
         merged <- either (fail . show) pure (applyOriginalErasureSeal another result)
         shouldBe (sealsOf merged) [body]
         shouldBe (Set.size (attestationsOf identifier merged)) 2
@@ -53,7 +54,7 @@ spec = describe "original erasure seals" do
     it "only accepts completion attestations for locations in a known seal" do
         result <- expectSeal
         let
-            valid = OriginalLocationErased identifier firstLocation (OriginalLocationAttestation peer now)
+            valid = OriginalLocationErased identifier firstLocation (OriginalLocationAttestation peer (Epoch 1) now)
             outside = valid {erasedLocation = outsideLocation}
             unknown = valid {erasedSealId = otherIdentifier}
         shouldBe (applyOriginalLocationErased unknown result) (Left UnknownErasureSeal)
@@ -90,7 +91,7 @@ spec = describe "original erasure seals" do
             OriginalErasureSealBody
                 identifier book evidence artifact content tx txDigest
                 (firstLocation :| [secondLocation])
-        seal = OriginalErasureSeal body (OriginalErasureAttestation peer now)
+        seal = OriginalErasureSeal body (OriginalErasureAttestation peer (Epoch 1) now)
         expectSeal =
             either (fail . show) pure
                 (applyOriginalErasureSeal seal (emptyOriginalErasure book))
