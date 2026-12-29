@@ -22,8 +22,8 @@ import Domain.Book.Step (Judged (..))
 import Domain.Book.Step.Claiming (Claim (..))
 import Domain.Book.Step.Directory (Directory)
 import Domain.Book.Step.Renewal (renewalFor)
-import Domain.Event (DomainEvent)
-import Domain.Membership (PeerId)
+import Domain.Event (DomainEvent (..))
+import Domain.Membership (MembershipEvent (..), PeerId)
 import Infrastructure.Lineage.Application (Objection)
 import Infrastructure.Lineage.Spoken
 import Infrastructure.Lineage.Trouble
@@ -60,11 +60,15 @@ lineFor peer events claiming r = case (reading (calculated r), Set.toList (posit
             Right merged -> do
                 line <- lineFor peer events claiming (result merged)
                 pure line {merging = warnings merged <> merging line}
-            Left NoSafeKey -> case listToMaybe (mapMaybe (renewing lines') lines') of
-                Just (line, needed)
-                    | needed == events -> pure line
-                    | otherwise -> throwError (NeedsNewKey needed)
-                Nothing -> throwError (NotRecorded NoSafeKey)
+            Left NoSafeKey
+                -- 復旧は全員を失効させて新しい鍵を作るので、合わせられなくても一方の先に書ける。
+                -- 残す系列は、後で解決で選ぶ
+                | any isRecovery events -> pure first'
+                | otherwise -> case listToMaybe (mapMaybe (renewing lines') lines') of
+                    Just (line, needed)
+                        | needed == events -> pure line
+                        | otherwise -> throwError (NeedsNewKey needed)
+                    Nothing -> throwError (NotRecorded NoSafeKey)
             Left failure -> throwError (NotRecorded failure)
     (Conflicted conflict, _) -> do
         (top, state) <- ownLine peer r conflict
@@ -133,3 +137,9 @@ ownFirst peer r = map fst . sortOn (\(top, count) -> (Down count, refersTo top))
                 , Just (Device d _) <- [subjectOf (permitted (grants enrolment))]
                 , d == peer
                 ]
+
+
+isRecovery :: DomainEvent -> Bool
+isRecovery = \case
+    MembershipEvent OwnerRecovered {} -> True
+    _ -> False

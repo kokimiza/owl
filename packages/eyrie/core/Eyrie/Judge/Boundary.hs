@@ -86,6 +86,7 @@ extendLimits history standing from old = maybe (whole, moved) (,IntSet.empty) qu
             _ -> True
         alone limits n
             | any (`IntSet.member` downstream limits) (parentNumbers history n) = Nothing
+            | bindingAt standing n = Just limits
             | otherwise = Just (maybe limits (turnedAway limits n) (nonEmpty (Set.toList (causes limits n))))
         turnedAway limits n some =
             limits {
@@ -179,7 +180,9 @@ judgeBoundary history standing
         relianceAt n = foldMap reliance (signedBy =<< lineageAt history n)
         -- 取り上げられた権限を、取り上げた者の知らないところで使った記録も、裏書きに数えない
         entitled n relied =
-            trusted n relied && all (IntSet.null . uncurry (withdrawnOutside n)) (Map.toList relied)
+            bindingAt standing n
+                || trusted n relied
+                    && all (IntSet.null . uncurry (withdrawnOutside n)) (Map.toList relied)
         withdrawnOutside n p permissions =
             outside
                 n
@@ -213,7 +216,9 @@ judgeBoundary history standing
             where
                 record causes = maybe found (\some -> IntMap.insert n some found) (nonEmpty (Set.toList causes))
 
-        causesOf n signed = Set.unions (revokedCauses : withdrawnCauses)
+        causesOf n signed
+            | bindingAt standing n = Set.empty
+            | otherwise = Set.unions (revokedCauses : withdrawnCauses)
             where
                 self = origin (author signed)
                 heard = if IntSet.member n (weighty standing) then enrolments else records
@@ -355,3 +360,28 @@ endorsementsOf history standing weight origin counts = foldl' pass IntMap.empty 
             , Just signed <- [signedBy =<< lineageAt history n]
             , counts n (reliance signed)
             ]
+
+
+{- | 権限を取り上げるだけのコミットか（MB7）。
+
+並行して互いを失効・縮小させたら、どちらも効かせる。境界の外に置くと、先に届いた方だけが
+効いて、端末ごとに構成員が違ったままになる。登録を含むものは当たらない。鍵の受け渡しは、
+失効に伴う鍵の更新のために許す。
+-}
+bindingAt :: Standing permission -> Number -> Bool
+bindingAt standing n = case IntMap.lookup n (effectiveControls standing) of
+    Nothing -> False
+    Just controls ->
+        not (Map.null controls)
+            && all onlyTaking (Map.elems controls)
+            && any taking (Map.elems controls)
+    where
+        onlyTaking = \case
+            Revoke _ -> True
+            Withdraw _ _ -> True
+            Entrust _ _ -> True
+            _ -> False
+        taking = \case
+            Revoke _ -> True
+            Withdraw _ _ -> True
+            _ -> False

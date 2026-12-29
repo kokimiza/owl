@@ -17,16 +17,19 @@ import Data.Text (Text)
 import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
 import Eyrie
-    ( AppendFailure (NoSafeKey)
+    ( AppendFailure (KeysMissing, NoSafeKey, Unsound)
     , Choice (..)
     , CommitId
     , Document (Written)
+    , Held (..)
     , KeyFailure (Declined)
+    , Need (Key)
     , localStore
     , locate
     , resolve
     , result
     , summary
+    , waiting
     )
 import System.Directory (doesDirectoryExist)
 
@@ -336,19 +339,30 @@ resolveRecorded keys root peer actor presence keep given = runExceptT do
         required = case bookActors state of
             Just registry -> isApprovalRequired registry epoch link ([] :: [DomainEvent])
             Nothing -> False
-    -- スマートフォンでの承認を求める前に、更新された鍵の待ちを断る
-    let
-        Id repository = book
-    awaiting <-
-        liftIO $
-            awaitsRenewedKey
-                keys
-                repository
-                peer
-                (membershipDataKeyVersion (bookMembership state))
-    when
-        (awaiting || not (Set.null (lackedKeys held)))
-        (throwError (ResolveNotSaved (StoreFailed RenewedKeyNotArrived)))
+    -- 承認を求める前に、競合の系列の外で鍵待ちの記録がないか確かめる（CR4）。
+    -- 外す系列の中の鍵待ちは、解決を止めない
+    case held of
+        OpenLineage r _ -> do
+            let
+                inBranches =
+                    Set.fromList
+                        [ tx
+                        | (_, branch) <- branches
+                        , (header, _) <- transcript branch
+                        , let
+                            tx = txId header
+                        ]
+                waitingOutside =
+                    [ held'
+                    | held' <- Map.elems (waiting r)
+                    , case need held' of
+                        Key _ ->
+                            maybe True ((`Set.notMember` inBranches) . txOf) (heldAs held')
+                        _ -> False
+                    ]
+            when
+                (not (null waitingOutside))
+                (throwError (ResolveNotSaved (StoreFailed RenewedKeyNotArrived)))
     approving <- case (bookActors state, presence) of
         (Just registry, Just givenPresence)
             | required || presenceAlways givenPresence -> do
@@ -481,6 +495,11 @@ resolveLocked root desk (OpenLineage r _) excluded reason actor approving state 
         case resolved of
             Left NoSafeKey ->
                 throwError (ResolveNotSaved (StoreFailed RenewedKeyNotArrived))
+            Left (KeysMissing _) ->
+                throwError (ResolveNotSaved (StoreFailed RenewedKeyNotArrived))
+            Left Unsound
+                | not (Set.null (lackedKeys (OpenLineage r []))) ->
+                    throwError (ResolveNotSaved (StoreFailed RenewedKeyNotArrived))
             Left _ ->
                 throwError (ResolveNotSaved (StoreFailed (ExternalReason "競合を解決できませんでした")))
             Right done -> do
