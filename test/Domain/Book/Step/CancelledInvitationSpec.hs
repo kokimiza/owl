@@ -102,7 +102,7 @@ spec = describe "前に出した招待と、復旧コード" do
                     , (11, onTablet, [invitedFrom tablet 52, welcoming 70 bob])
                     ]
             onTablet = [(Enrolled 10 0, Device tablet Membership.Owner), asAlice, aliceSigns]
-            revoking = [MembershipEvent (PeerRevoked tablet why), rotated]
+            revoking = [MembershipEvent (PeerRevoked tablet why Nothing), rotated]
             after' = above history (12, approved, revoking)
         it "FR-MEM-004 失効した端末が出した招待では、参加できない。ほかの端末の招待は残る" do
             try history approved [adding 52 (mkId 6) 6 Bookkeeper] `shouldReturn` Right ()

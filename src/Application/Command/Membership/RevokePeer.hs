@@ -29,7 +29,12 @@ revokePeer env state request = do
             state
             ( WriteMembership
                 context
-                (RevokePeer (revokePeerId request) (revokeReason request) (revokeNewKeyVersion request))
+                ( RevokePeer
+                    (revokePeerId request)
+                    (revokeReason request)
+                    (revokeTrustedUntil request)
+                    (revokeNewKeyVersion request)
+                )
                 :| []
             )
     pure (respond committed (RevokePeerResponse . membershipEpoch . bookMembership))

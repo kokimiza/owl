@@ -54,6 +54,9 @@ where
 import Data.Text (Text)
 import Haraglide.TH (defaultSettings, haraglideDispatcher, settingsBaseLocale, settingsDirectory)
 
+import Data.Text qualified as T
+
+import Interface.Catalog.Failure (listSeparator)
 import Interface.Catalog.Language (Language, localeOf)
 
 
@@ -182,8 +185,9 @@ reviewUserText :: Language -> Text -> Text
 reviewUserText lang name = reviewUser (localeOf lang) name
 
 
-reviewUnadoptedText :: Language -> Int -> Text
-reviewUnadoptedText lang count = reviewUnadopted (localeOf lang) count
+reviewUnadoptedText :: Language -> Text -> Int -> [Text] -> Text
+reviewUnadoptedText lang enrolled index uses =
+    reviewUnadopted (localeOf lang) enrolled index (T.intercalate listSeparator uses)
 
 
 reviewTrustedText :: Language -> Text -> Text

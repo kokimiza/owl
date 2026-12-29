@@ -17,6 +17,7 @@ import Data.Set qualified as Set
 import Domain.Book.Step.Directory
 import Domain.Event (DomainEvent (..))
 import Domain.Membership (MembershipEvent (..), PeerId)
+import Domain.Shared.Id (Id, Kind (KTx))
 import Domain.Shared.Reason (Reason)
 
 
@@ -27,10 +28,13 @@ nextDataKey isKnownHere directory =
         + maximum (1 : [v | MembershipEvent (DataKeyRotated v) <- notedOn isKnownHere DataKeyPage directory])
 
 
--- | 端末の失効と、そのときの理由。
-revocations :: Directory c -> Map PeerId Reason
+-- | 端末の失効と、そのときの理由と最後に信頼できる時点。
+revocations :: Directory c -> Map PeerId (Reason, Maybe (Id 'KTx))
 revocations directory =
-    Map.fromList [(d, why) | MembershipEvent (PeerRevoked d why) <- deviceEvents (const True) directory]
+    Map.fromList
+        [ (d, (why, trusted))
+        | MembershipEvent (PeerRevoked d why trusted) <- deviceEvents (const True) directory
+        ]
 
 
 {- | 使える鍵を作り直す記録。@gone@ は、ほかの系列で失効したのに、書く先端ではまだ有効な端末。理由は、失効させた者が書いた
@@ -43,7 +47,7 @@ renewalFor isKnownHere directory gone
             ( foldr
                 NE.cons
                 (rotating :| [])
-                [MembershipEvent (PeerRevoked d why) | (d, why) <- Map.toList reasons]
+                [MembershipEvent (PeerRevoked d why trusted) | (d, (why, trusted)) <- Map.toList reasons]
             )
     | otherwise = Nothing
     where

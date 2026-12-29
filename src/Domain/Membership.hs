@@ -103,6 +103,7 @@ import Domain.Membership.Pairing
 import Domain.Membership.Recovery
 import Domain.Membership.State
 import Domain.Shared.Digest (Digest, HashPurpose (PeerInvitationPurpose))
+import Domain.Shared.Id (Id, Kind (KTx))
 import Domain.Shared.Reason (Reason)
 
 
@@ -123,7 +124,7 @@ data MembershipCommand
     | AddPeer InviteId InvitationSecret PeerId MemberSigningKey MemberExchangeKey MemberRole
     | ChangePeerRole PeerId MemberRole
     | -- | 失効と同時に作るデータ暗号化鍵の新しい版（9.8.4）
-      RevokePeer PeerId Reason Word32
+      RevokePeer PeerId Reason (Maybe (Id 'KTx)) Word32
     | -- | 鍵の更新の記録（新しい版は現在の次の版）
       RecordDataKeyRotation Word32
     | -- | Organization Root 鍵の署名による新しい Owner の登録（9.8.5）
@@ -145,7 +146,7 @@ decide context command state = case (membershipOrg state, command) of
     (Just _, AddPeer invite secret peer signing exchange role) ->
         addPeer context invite secret peer signing exchange role state
     (Just _, ChangePeerRole peer role) -> changePeerRole context peer role state
-    (Just _, RevokePeer peer reason version) -> revokePeer context peer reason version state
+    (Just _, RevokePeer peer reason trusted version) -> revokePeer context peer reason trusted version state
     (Just _, RecordDataKeyRotation version) -> recordDataKeyRotation context version state
     (Just org, RecoverOwner peer signing exchange root signature) ->
         recoverOwner context org peer signing exchange root signature state

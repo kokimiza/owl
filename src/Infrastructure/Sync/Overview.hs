@@ -9,6 +9,7 @@ module Infrastructure.Sync.Overview
     , quarantineWaiting
     , RevocationReview (..)
     , revocationReview
+    , unadoptedRelated
     , devicesUsedBy
     )
 where
@@ -20,7 +21,8 @@ import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
 import Data.UUID.Types (UUID)
 import Eyrie
-    ( Reading (..)
+    ( Principal (..)
+    , Reading (..)
     , WitnessSummary (..)
     , calculated
     , contested
@@ -282,13 +284,16 @@ witnessActivity root = do
 その記録とその祖先は見直しから外し、それ以外にその端末が書いた記録と、
 その端末が登録した端末・利用者を並べる。指定しなければ、すべて並べる。
 記録した時刻は書いた者の申告なので、絞り込みには使わない。
-採用されていない主体（競合する使用）は、件数だけ示す。
+指定がなければ、失効の記録に残した信頼できる時点（FR-EYR-133）を使う。
+採用されていない主体（競合する使用）は、その端末が登録したものと、
+その端末が使ったものだけを一覧で示す。ほかの端末の競合は混ぜない。
 -}
 data RevocationReview = RevocationReview {
     reviewRecords :: [(Id 'KTx, UTCTime)]
     , reviewDevices :: [UUID]
     , reviewUsers :: [Text]
-    , reviewUnadopted :: Int
+    , reviewUnadopted :: [(Id 'KTx, Int, [Id 'KTx])]
+    -- ^ 採用されていない主体（登録した記録・その番号・競合する使用の記録）
     , reviewTrusted :: Maybe (Id 'KTx)
     }
     deriving stock (Eq, Show)
@@ -315,6 +320,32 @@ revocationReview keys root peer revoked trusted =
                                 == Just (Id revoked)
                             , txId header `Set.notMember` trustedAncestors
                             ]
+                        written =
+                            Set.fromList
+                                [ txId header
+                                | (header, _) <- transcript chronicle
+                                , Map.lookup (txId header) (writtenBy chronicle)
+                                    == Just (Id revoked)
+                                ]
+                        -- 復旧の記録は復旧の主体が書くので、書いた端末では辿れない。
+                        -- 復旧で登録された端末との関係で拾う
+                        recovered =
+                            Set.fromList
+                                [ txId header
+                                | (header, events) <- transcript chronicle
+                                , MembershipEvent (OwnerRecovered (Id gone) _ _ _ _) <- events
+                                , gone == revoked
+                                ]
+                        unadopted =
+                            unadoptedRelated
+                                written
+                                recovered
+                                [ ( txOf (enrolledIn principal)
+                                  , enrolledAt principal
+                                  , map txOf (Set.toList usedIn)
+                                  )
+                                | (principal, usedIn) <- Map.toList (contested (calculated r))
+                                ]
                     in
                         Right
                             RevocationReview {
@@ -330,16 +361,24 @@ revocationReview keys root peer revoked trusted =
                                     | (_, events) <- mine
                                     , ActorEvent (ActorRegistered _ name _) <- events
                                     ]
-                                , reviewUnadopted = Map.size (contested (calculated r))
+                                , reviewUnadopted = unadopted
                                 , reviewTrusted = point
                                 }
         _ -> pure case trusted of
             Just given -> Left given
-            Nothing -> Right (RevocationReview [] [] [] 0 Nothing)
+            Nothing -> Right (RevocationReview [] [] [] [] Nothing)
     where
         unId (Id u) = u
         trustedPoint chronicle = case trusted of
-            Nothing -> Right Nothing
+            Nothing ->
+                Right
+                    ( case [ point
+                           | (_, events) <- transcript chronicle
+                           , MembershipEvent (PeerRevoked (Id gone) _ point) <- events
+                           , gone == revoked
+                           ] of
+                        points -> foldl' (\_ point -> point) Nothing points
+                    )
             Just given ->
                 let
                     known = map (txId . fst) (transcript chronicle)
@@ -378,3 +417,23 @@ devicesUsedBy keys root peer actor =
                         , isNothing (memberRevokedAt member)
                         ]
         _ -> pure []
+
+
+{- | 採用されていない主体のうち、対象の端末に関係するものだけ（FR-EYR-133）。
+
+関係するのは、その端末が登録したもの（登録した記録をその端末が書いた）と、
+その端末が使ったもの（競合する使用の記録をその端末が書いたか、その使用で
+その端末が復旧により登録された）である。ほかの端末の競合は混ぜない。
+-}
+unadoptedRelated
+    :: Set.Set (Id 'KTx)
+    -> Set.Set (Id 'KTx)
+    -> [(Id 'KTx, Int, [Id 'KTx])]
+    -> [(Id 'KTx, Int, [Id 'KTx])]
+unadoptedRelated written recovered =
+    filter
+        ( \(enrolled, _, uses) ->
+            enrolled `Set.member` written
+                || any (`Set.member` written) uses
+                || any (`Set.member` recovered) uses
+        )

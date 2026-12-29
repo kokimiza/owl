@@ -169,7 +169,7 @@ following b =
                , role <- roles
                , role /= now
                ]
-            <> [MembershipEvent (PeerRevoked d why) | d <- others, Just _ <- [roleOf d]]
+            <> [MembershipEvent (PeerRevoked d why Nothing) | d <- others, Just _ <- [roleOf d]]
             <> [ ActorEvent (ActorRegistered p "someone" role)
                | p <- guests
                , isNothing (Person.findActor p (registry b))
@@ -286,7 +286,7 @@ spec = describe "Domain.Authority.Recorded" do
                 blank {standing = Standing registered registered, verifiers = DeviceVerifier signing <$ registered}
             registered = Map.fromList [(1 :: Int, device Bookkeeper), (2, device Owner)]
             device = permissionsOf . Device (mkId 2)
-        requiredBy twice (MembershipEvent (PeerRevoked (mkId 2) why))
+        requiredBy twice (MembershipEvent (PeerRevoked (mkId 2) why Nothing))
             `shouldBe` Right [plain (Revoking 2), plain (Revoking 1)]
         requiredBy twice (MembershipEvent (PeerRoleChanged (mkId 2) Viewer))
             `shouldBe` Right
@@ -298,7 +298,7 @@ spec = describe "Domain.Authority.Recorded" do
         let
             (r, _) = roster founded
         for_
-            [ (MembershipEvent (PeerRevoked (mkId 2) why), DeviceName (mkId 2))
+            [ (MembershipEvent (PeerRevoked (mkId 2) why Nothing), DeviceName (mkId 2))
             , (MembershipEvent (PeerRoleChanged (mkId 2) Owner), DeviceName (mkId 2))
             , (ActorEvent (ActorRetired (mkId 12) why), PersonName (mkId 12))
             , (ActorEvent (ActorSignedOut (mkId 70)), SessionName (mkId 70))

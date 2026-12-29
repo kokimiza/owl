@@ -101,7 +101,7 @@ spec = describe "step for devices and people" do
         let
             x says = after' 10 known approved says
             y says = after' 11 known approved says
-            revoking d because = [MembershipEvent (PeerRevoked d because), rotated]
+            revoking d because = [MembershipEvent (PeerRevoked d because Nothing), rotated]
         for_
             [ ("別々の端末の招待", [invite 60], [invite 61])
             , ("同じ招待での、二つの端末の追加", [adding 51 (mkId 3) 3 Viewer], [adding 51 (mkId 4) 4 Viewer])
@@ -175,10 +175,10 @@ spec = describe "step for devices and people" do
             try late `shouldReturn` Left (device' (InviteExpired (mkId 51)))
         it "失効と復旧には、新しい鍵が要る。鍵の版は一つずつ進める" $
             tryAll
-                [ (approved, [MembershipEvent (PeerRevoked laptop why)], Left KeepsOldKey)
+                [ (approved, [MembershipEvent (PeerRevoked laptop why Nothing)], Left KeepsOldKey)
                 ,
                     ( approved
-                    , [MembershipEvent (PeerRevoked laptop why), MembershipEvent (DataKeyRotated 3)]
+                    , [MembershipEvent (PeerRevoked laptop why Nothing), MembershipEvent (DataKeyRotated 3)]
                     , Left (device' (DataKeyVersionInvalid 3))
                     )
                 , (approved, [rotated, MembershipEvent (DataKeyRotated 3)], Right ())
@@ -213,7 +213,8 @@ spec = describe "step for devices and people" do
                 dropped = after' 9 known approved [adding 51 (mkId 3) 3 Owner]
                 both = history <> [dropped]
                 next' = (Enrolled person 0, RecoveryKey)
-                revoking = written both 10 (9 : known) approved [MembershipEvent (PeerRevoked (mkId 3) why), rotated]
+                revoking =
+                    written both 10 (9 : known) approved [MembershipEvent (PeerRevoked (mkId 3) why Nothing), rotated]
             judged <- either (fail . show) pure begun
             map change (carries revoking)
                 `shouldBe` [ Revoking (Enrolled 9 0)

@@ -80,7 +80,7 @@ spec = describe "FR-DST-004 9.11.6 受け取った Tx の受け入れ" $ do
                 (header, events) = second b
                 mixed author =
                     let
-                        tx = received (header, events <> [MembershipEvent (PeerRevoked (mkId 72) why)])
+                        tx = received (header, events <> [MembershipEvent (PeerRevoked (mkId 72) why Nothing)])
                     in
                         tx {receivedAuthored = (receivedAuthored tx) {authoredBy = author}}
                 verdict = map snd . admitted [created b] . pure . mixed

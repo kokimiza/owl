@@ -184,7 +184,7 @@ spec = describe "9.15.4 FR-RET-004 宣言した抹消の実体は、すべての
             exchangeManifests second owner >>= accepted >>= (`shouldBe` True)
             inFiles owner `shouldReturn` True
             session <- open owner
-            _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+            _ <- revokeWithRotation session (Id (devicePeer third)) lost Nothing code >>= accepted
             holdsOf owner `shouldReturn` []
             inFiles owner `shouldReturn` False
     it "keeps waiting while a device refers to records that have not arrived here" $

@@ -102,7 +102,7 @@ pagesOf = \case
         PeerInvitationFailed i -> [DeviceInvitePage i]
         PeerAdded i d _ _ _ -> [DeviceInvitePage i, DevicePage d]
         PeerRoleChanged d _ -> [DevicePage d]
-        PeerRevoked d _ -> [DevicePage d]
+        PeerRevoked d _ _ -> [DevicePage d]
         DataKeyRotated _ -> [DataKeyPage]
         OwnerRecovered d _ _ _ _ -> [DevicePage d]
     ActorEvent event -> case event of

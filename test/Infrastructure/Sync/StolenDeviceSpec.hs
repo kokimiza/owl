@@ -48,7 +48,7 @@ spec = parallel $ describe "FR-MEM-003 FR-MEM-004 9.8.5 端末の盗難と復旧
                 stolen <- open third
                 _ <- changePeerRole stolen (Id (devicePeer owner)) Viewer >>= accepted
                 session <- open owner
-                _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+                _ <- revokeWithRotation session (Id (devicePeer third)) lost Nothing code >>= accepted
                 traverse_ (\from -> deliver id from second) (order [third, owner])
                 map quarantinedReason <$> listQuarantine (deviceRoot second) `shouldReturn` []
                 membership <- bookMembership . openedState <$> open second
@@ -71,7 +71,7 @@ spec = parallel $ describe "FR-MEM-003 FR-MEM-004 9.8.5 端末の盗難と復旧
                     runUseCase stolen (\env st -> recordDataKeyRotation env st (RecordDataKeyRotationRequest 2))
                         >>= accepted
                 session <- open owner
-                _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+                _ <- revokeWithRotation session (Id (devicePeer third)) lost Nothing code >>= accepted
                 traverse_ (\from -> deliver id from second) (order [third, owner])
                 settle second
                 record second
@@ -123,11 +123,13 @@ spec = parallel $ describe "FR-MEM-003 FR-MEM-004 9.8.5 端末の盗難と復旧
                 -- 盗まれた端末は、記録だけを書き、新しい鍵をだれにも配らない
                 stolen <- open third
                 _ <-
-                    runUseCase stolen (\env st -> revokePeer env st (RevokePeerRequest (Id (devicePeer owner)) lost 2))
+                    runUseCase
+                        stolen
+                        (\env st -> revokePeer env st (RevokePeerRequest (Id (devicePeer owner)) lost Nothing 2))
                         >>= accepted
                 when answered do
                     session <- open owner
-                    _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+                    _ <- revokeWithRotation session (Id (devicePeer third)) lost Nothing code >>= accepted
                     pure ()
                 traverse_ (\from -> deliver id from second) [third, owner]
                 (replacement, keysPending) <- recoveredFrom code second
@@ -166,10 +168,12 @@ spec = parallel $ describe "FR-MEM-003 FR-MEM-004 9.8.5 端末の盗難と復旧
             traverse_ (deliver id owner) [second, third]
             stolen <- open third
             _ <-
-                runUseCase stolen (\env st -> revokePeer env st (RevokePeerRequest (Id (devicePeer owner)) lost 2))
+                runUseCase
+                    stolen
+                    (\env st -> revokePeer env st (RevokePeerRequest (Id (devicePeer owner)) lost Nothing 2))
                     >>= accepted
             session <- open owner
-            _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+            _ <- revokeWithRotation session (Id (devicePeer third)) lost Nothing code >>= accepted
             traverse_ (\from -> deliver id from second) [third, owner]
             earlier <- openedTips <$> open second
             (replacement, keysPending) <- recoveredFrom code second

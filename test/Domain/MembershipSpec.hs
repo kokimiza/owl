@@ -202,7 +202,7 @@ spec = describe "Membership (6.22)" do
             (InvitePeer (Id (uuid 6)) (addUTCTime 900 now) (hashInvitationSecret secret))
             joined
             `shouldSatisfy` isLeft'
-        decide (ctx second) (RevokePeer owner reason 2) joined `shouldSatisfy` isLeft'
+        decide (ctx second) (RevokePeer owner reason Nothing 2) joined `shouldSatisfy` isLeft'
         decide (ctx third) (ChangePeerRole second Owner) joined `shouldSatisfy` isLeft'
 
     it
@@ -235,7 +235,7 @@ spec = describe "Membership (6.22)" do
             `shouldBe` [Right (), Left NotPermitted, Left NotAMember]
 
     it "MB4 rejects membership changes while diverged" do
-        decide (MembershipContext owner now True) (RevokePeer second reason 2) joined
+        decide (MembershipContext owner now True) (RevokePeer second reason Nothing 2) joined
             `shouldSatisfy` isLeft'
         decide
             (MembershipContext owner now True)
@@ -244,13 +244,13 @@ spec = describe "Membership (6.22)" do
             `shouldSatisfy` isLeft'
 
     it "MB1 keeps at least one active Owner" do
-        decide (ctx owner) (RevokePeer owner reason 2) founded `shouldSatisfy` isLeft'
+        decide (ctx owner) (RevokePeer owner reason Nothing 2) founded `shouldSatisfy` isLeft'
         decide (ctx owner) (ChangePeerRole owner Viewer) founded `shouldSatisfy` isLeft'
 
     it "FR-MEM-003 accepts records from before revocation and rejects from the revocation epoch" do
         let
             revoked =
-                applyAll joined (mustDecide (ctx owner) (RevokePeer second reason 2) joined)
+                applyAll joined (mustDecide (ctx owner) (RevokePeer second reason Nothing 2) joined)
         membershipEpoch revoked `shouldBe` Epoch 3
         validAt second (Epoch 2) revoked `shouldSatisfy` isJust
         validAt second (Epoch 3) revoked `shouldSatisfy` isNothing
@@ -260,7 +260,7 @@ spec = describe "Membership (6.22)" do
     it "MB3 requires new keys when a revoked device rejoins" do
         let
             revoked =
-                applyAll joined (mustDecide (ctx owner) (RevokePeer second reason 2) joined)
+                applyAll joined (mustDecide (ctx owner) (RevokePeer second reason Nothing 2) joined)
             invite2 = Id (uuid 7)
             reinvited =
                 applyAll
@@ -341,7 +341,7 @@ spec = describe "Membership (6.22)" do
                                     )
                             else joinedAs (shapeRole shape)
                     revoked =
-                        applyAll beforeRevoke (mustDecide (ctx owner) (RevokePeer second reason 2) beforeRevoke)
+                        applyAll beforeRevoke (mustDecide (ctx owner) (RevokePeer second reason Nothing 2) beforeRevoke)
                     Epoch revokedAt = membershipEpoch revoked
                     invite2 = Id (uuid 7)
                     reinvited =
@@ -402,7 +402,7 @@ spec = describe "Membership (6.22)" do
             provisional = provisionalMembership org listed
             vouching members inviter granted joining =
                 memberPeer <$> (provisionalMembership org members >>= findVouchingInviter inviter granted joining)
-            revoked = applyAll joined (mustDecide (ctx owner) (RevokePeer second reason 2) joined)
+            revoked = applyAll joined (mustDecide (ctx owner) (RevokePeer second reason Nothing 2) joined)
         it "counts only the attempts of the other side against the invitation" do
             filter (not . isCountedFailure) [minBound ..]
                 `shouldBe` [FingerprintDeclined, RegistrationRefused, ResponseUnprepared]

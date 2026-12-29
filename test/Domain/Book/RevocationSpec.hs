@@ -38,7 +38,7 @@ spec = do
             owner = peerOf 0x0196000000007000 0x8000000000000a02
             other = peerOf 0x0196000000007000 0x8000000000000a03
             reason = assured (either (const Nothing) Just (mkReason "端末の紛失"))
-            revoke = MembershipEvent (PeerRevoked revoked reason)
+            revoke = MembershipEvent (PeerRevoked revoked reason Nothing)
             -- 共通の祖先（帳簿の作成）
             genesis = revocationTx 1 owner 1 [] []
             -- 失効させた端末が知っていた、失効した端末の Tx
@@ -58,7 +58,7 @@ spec = do
                 let
                     -- 失効させた端末が Epoch 2 で失効を記録し、後に Epoch 1 の別の端末に失効させられた
                     laterRevocation = revocationTx 4 owner 2 [2] [revoke]
-                    demotion = revocationTx 7 other 1 [1] [MembershipEvent (PeerRevoked owner reason)]
+                    demotion = revocationTx 7 other 1 [1] [MembershipEvent (PeerRevoked owner reason Nothing)]
                 -- 失効させた端末自身の Tx は、その端末の失効と並行し、誰も基にしていない
                 beyond [genesis, demotion] [known, laterRevocation] `shouldBe` ids [4]
                 beyond [genesis, demotion] [known, laterRevocation, revocationTx 8 other 2 [4] []]
@@ -228,7 +228,7 @@ spec = do
             it "counts what a device admitted after the recovery has built on" $ do
                 let
                     book = [genesis, known, recovery, admitting newcomer]
-                    leaving = revocationTx 9 owner 2 [6] [MembershipEvent (PeerRevoked other reason)]
+                    leaving = revocationTx 9 owner 2 [6] [MembershipEvent (PeerRevoked other reason Nothing)]
                     unseen = revocationTx 10 other 2 [6] []
                 beyond (leaving : book) [unseen] `shouldBe` ids [10]
                 beyond (leaving : book) [unseen, revocationTx 11 newcomer 2 [10] []] `shouldBe` Set.empty
@@ -271,7 +271,7 @@ spec = do
                     book =
                         [genesis, known, recovery, again]
                             <> [ (revocationTx 7 other 3 [6] (authoredEvents joined))
-                               , revocationTx 9 other 3 [7] [MembershipEvent (PeerRevoked owner reason)]
+                               , revocationTx 9 other 3 [7] [MembershipEvent (PeerRevoked owner reason Nothing)]
                                ]
                     unseen = revocationTx 10 owner 2 [4] []
                 beyond book [unseen] `shouldBe` ids [10]

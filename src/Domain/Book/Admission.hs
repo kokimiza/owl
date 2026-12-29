@@ -129,7 +129,7 @@ isBindingWithdrawal known tx = any lowersPeer events && isWithdrawing && (null r
             , Right book <- [ancestorBook known other]
             ]
         isAgainst peer = \case
-            MembershipEvent (PeerRevoked target _) -> target == peer
+            MembershipEvent (PeerRevoked target _ _) -> target == peer
             MembershipEvent (PeerRoleChanged target _) -> target == peer
             _ -> False
 

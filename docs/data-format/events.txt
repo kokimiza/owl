@@ -650,7 +650,7 @@ MembershipEvent.OwnerRecovered Id 'KPeer, MemberSigningKey, MemberExchangeKey, O
 MembershipEvent.PeerAdded Id 'KInvitation, Id 'KPeer, MemberSigningKey, MemberExchangeKey, MemberRole
 MembershipEvent.PeerInvitationFailed Id 'KInvitation
 MembershipEvent.PeerInvited Id 'KInvitation, Id 'KPeer, UTCTime, Digest 'PeerInvitationPurpose
-MembershipEvent.PeerRevoked Id 'KPeer, Reason
+MembershipEvent.PeerRevoked Id 'KPeer, Reason, Maybe (Id 'KTx)
 MembershipEvent.PeerRoleChanged Id 'KPeer, MemberRole
 MethodEligibility.Eligible [LegalRuleRef], [Condition]
 MethodEligibility.MethodNeedsReview [LegalRuleRef], [Unresolved]

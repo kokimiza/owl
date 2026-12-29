@@ -79,7 +79,7 @@ checkDevice at event following directory = case event of
         (writtenAt at < expires) `orDevice` InviteExpired i
         checkNewDevice d signing exchange
     PeerRoleChanged _ _ -> Right ()
-    PeerRevoked _ _ -> checkNewKey
+    PeerRevoked _ _ _ -> checkNewKey
     DataKeyRotated version ->
         (version == nextDataKey (isKnown at) directory)
             `orDevice` DataKeyVersionInvalid version

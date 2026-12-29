@@ -10,13 +10,16 @@ import Test.Hspec
 
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
+import Data.Set qualified as Set
 
+import Application.Command.Actor.Manage (registerActor)
 import Application.Command.Chart.AddSubaccount (addSubaccount)
 import Application.Port.Chart.AddSubaccount (AddSubaccountRequest (..))
 import Domain.Book (bookMembership)
 import Domain.Book.Merge (ConflictReport (..), mergeWaitMicrosFor)
 import Domain.Membership
-    ( currentMember
+    ( MemberRole (Owner)
+    , currentMember
     , findAllMembers
     , memberPeer
     , membershipOrganization
@@ -31,6 +34,7 @@ import Infrastructure.Lineage.Exchange (parcelLimit)
 import Infrastructure.OpenBook
     ( OpenBook (..)
     , RevocationReview (..)
+    , changePeerRole
     , devicesUsedBy
     , resolveConflict
     , revocationReview
@@ -41,11 +45,14 @@ import Infrastructure.OpenBook
     )
 import Infrastructure.Storage.Discovery (loadLeaseAnnouncements, signLeaseAnnouncement)
 import Infrastructure.Sync.Handler (bookSyncHandler)
+import Infrastructure.Sync.Overview (unadoptedRelated)
 import Query.SyncView (SyncCounts (..))
 import Support.ApprovalBook (accepted, approvalBook, approvalKeys, approvalRoot, withApprovalBook)
-import Support.Devices (Device (..), deliver, hasEverythingOf, lost, open, record, withThree)
+import Support.Devices (Device (..), deliver, hasEverythingOf, join, lost, open, record, withThree)
 import Support.Fixtures (expectJust, expectRight, mkId)
 import Support.Store (testPeer)
+
+import Domain.Actor.Registry qualified as Actor
 
 
 handlerOf :: Device -> IO SyncHandler
@@ -76,7 +83,7 @@ spec = do
                 deliver id owner second
                 deliver id owner third
                 session <- open owner
-                _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+                _ <- revokeWithRotation session (Id (devicePeer third)) lost Nothing code >>= accepted
                 handler <- handlerOf owner
                 thirdHandler <- handlerOf third
                 hello <-
@@ -97,7 +104,7 @@ spec = do
                 record third
                 deliver id third owner
                 session <- open owner
-                _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+                _ <- revokeWithRotation session (Id (devicePeer third)) lost Nothing code >>= accepted
                 review <-
                     revocationReview
                         (deviceKeys owner)
@@ -128,15 +135,19 @@ spec = do
                 record third
                 deliver id third owner
                 session <- open owner
-                _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+                _ <-
+                    revokeWithRotation session (Id (devicePeer third)) lost (Just trusted) code
+                        >>= accepted
+                -- 指定しなくても、失効の記録に残した信頼できる時点で絞る
                 review <-
                     revocationReview
                         (deviceKeys owner)
                         (deviceRoot owner)
                         (devicePeer owner)
                         (devicePeer third)
-                        (Just (displayId trusted))
+                        Nothing
                         >>= expectRight "見直しの一覧"
+                reviewTrusted review `shouldBe` Just trusted
                 map fst (reviewRecords review) `shouldSatisfy` (trusted `notElem`)
                 reviewRecords review `shouldSatisfy` (not . null)
                 -- 最新の記録まで信頼すれば、その祖先も含めて見直しは空になる
@@ -162,6 +173,44 @@ spec = do
                         (devicePeer third)
                         (Just "00000000")
                 unknown `shouldSatisfy` either (const True) (const False)
+        it "FR-EYR-133 失効した端末が登録した端末と利用者を見直しの一覧に並べる" $
+            withThree \code owner _ third -> do
+                raised <- open owner
+                _ <- changePeerRole raised (Id (devicePeer third)) Owner >>= accepted
+                deliver id owner third
+                fourth <- join third (deviceRoot third <> "-fourth")
+                session <- open third
+                _ <-
+                    runUseCase
+                        session
+                        (\env st -> registerActor env st "added-by-third" Actor.Member)
+                        >>= accepted
+                deliver id third owner
+                ownerSession <- open owner
+                _ <- revokeWithRotation ownerSession (Id (devicePeer third)) lost Nothing code >>= accepted
+                review <-
+                    revocationReview
+                        (deviceKeys owner)
+                        (deviceRoot owner)
+                        (devicePeer owner)
+                        (devicePeer third)
+                        Nothing
+                        >>= expectRight "見直しの一覧"
+                reviewDevices review `shouldContain` [devicePeer fourth]
+                reviewUsers review `shouldContain` ["added-by-third"]
+        it "FR-EYR-133 採用されていない主体は関係する端末の見直しにだけ並ぶ" do
+            let
+                mine = mkId 1
+                theirs = mkId 2
+                enrolledByMine = (mine, 0, [mkId 3, mkId 4])
+                usedByMine = (mkId 5, 1, [mine, mkId 6])
+                recoveredMine = (mkId 7, 2, [mkId 8, mkId 9])
+                unrelated = (theirs, 0, [mkId 10, mkId 11])
+                all' = [enrolledByMine, usedByMine, recoveredMine, unrelated]
+            unadoptedRelated (Set.singleton mine) (Set.singleton (mkId 8)) all'
+                `shouldBe` [enrolledByMine, usedByMine, recoveredMine]
+            unadoptedRelated (Set.singleton theirs) Set.empty all'
+                `shouldBe` [unrelated]
         it "利用者を外しても残る端末を、その利用者が書いた記録から並べる" $
             withThree \code owner _ third -> do
                 record third
@@ -172,7 +221,7 @@ spec = do
                     devicesUsedBy (deviceKeys owner) (deviceRoot owner) (devicePeer owner) actor
                 used `shouldContain` [Id (devicePeer third)]
                 session <- open owner
-                _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+                _ <- revokeWithRotation session (Id (devicePeer third)) lost Nothing code >>= accepted
                 remaining <-
                     devicesUsedBy (deviceKeys owner) (deviceRoot owner) (devicePeer owner) actor
                 remaining `shouldNotContain` [Id (devicePeer third)]

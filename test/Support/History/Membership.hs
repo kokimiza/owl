@@ -98,7 +98,7 @@ membershipSteps r = do
             revokePeer
                 e
                 s
-                (RevokePeerRequest secondPeer (assured (either (const Nothing) Just (mkReason "端末の交換"))) 2)
+                (RevokePeerRequest secondPeer (assured (either (const Nothing) Just (mkReason "端末の交換"))) Nothing 2)
     _ <- commit r "rotate data key" \e s -> recordDataKeyRotation e s (RecordDataKeyRotationRequest 3)
     _ <-
         commit r "recover owner" \e s ->

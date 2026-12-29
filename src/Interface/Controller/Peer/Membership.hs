@@ -113,12 +113,12 @@ runPeers lang subject exe keys peer book = \case
                     revocationReview keys book peer (unId target) trusted >>= \case
                         Left given ->
                             pure (Outcome (Notice Failed [reviewTrustedUnknownText lang given]) 2)
-                        Right _ -> do
+                        Right checked -> do
                             code <- readRecovery lang
                             case code of
                                 Left outcome -> pure outcome
                                 Right recovery ->
-                                    revokeWithRotation session target reason' recovery >>= \case
+                                    revokeWithRotation session target reason' (reviewTrusted checked) recovery >>= \case
                                         Left err -> pure (presentPeerError lang err)
                                         Right (_, epoch) ->
                                             revocationReview keys book peer (unId target) trusted

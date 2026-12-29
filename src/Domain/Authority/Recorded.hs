@@ -136,7 +136,7 @@ byMembership basis = \case
     PeerInvitationFailed _ -> Right []
     PeerAdded _ d signing _ role -> Right [again d role signing]
     PeerRoleChanged d role -> changing basis (DeviceName d) (Device d role)
-    PeerRevoked d _ -> do
+    PeerRevoked d _ _ -> do
         devices <- stopping basis (DeviceName d)
         let
             gone = [p | Exactly (Carried (Revoking p) _) <- devices]

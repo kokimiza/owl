@@ -24,7 +24,7 @@ import Domain.Actor.Registry qualified as Registry
 isWithdrawal :: BookState -> DomainEvent -> Bool
 isWithdrawal state = \case
     MembershipEvent event -> case event of
-        PeerRevoked _ _ -> True
+        PeerRevoked _ _ _ -> True
         OwnerRecovered {} -> True
         DataKeyRotated _ -> True
         PeerRoleChanged peer role ->
@@ -53,7 +53,7 @@ isWithdrawalOnly state events = any isFromPeer events && all isPeerWithdrawal ev
     where
         isPeerWithdrawal event = isWithdrawal state event && isMembership event
         isFromPeer = \case
-            MembershipEvent (PeerRevoked _ _) -> True
+            MembershipEvent (PeerRevoked _ _ _) -> True
             MembershipEvent (PeerRoleChanged _ _) -> True
             _ -> False
         isMembership = \case

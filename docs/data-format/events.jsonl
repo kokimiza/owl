@@ -129,7 +129,7 @@
 {"contents":{"contents":["01970000-0000-70c1-8000-000000c10001","01960000-0000-7000-8000-0000000000f1","ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c","50a61409b1ddd0325e9b16b700e719e9772c07000b1bd7786e907c653d20495d","Bookkeeper"],"tag":"PeerAdded"},"tag":"MembershipEvent","v":3}
 {"contents":{"contents":"01970000-0000-70c1-8000-000000c10001","tag":"PeerInvitationFailed"},"tag":"MembershipEvent","v":3}
 {"contents":{"contents":["01970000-0000-70c1-8000-000000c10001","0194d0aa-5b1e-7c3d-9e2f-1a2b3c4d5e6f","2027-03-01T01:00:00Z",{"alg":"sha256/peer-invitation/1","value":"19fecf64a34e72aee5f910e5104769976e3789351e4fb8a05e8484df5acfeafd"}],"tag":"PeerInvited"},"tag":"MembershipEvent","v":3}
-{"contents":{"contents":["01960000-0000-7000-8000-0000000000f1","端末の交換"],"tag":"PeerRevoked"},"tag":"MembershipEvent","v":3}
+{"contents":{"contents":["01960000-0000-7000-8000-0000000000f1","端末の交換",null],"tag":"PeerRevoked"},"tag":"MembershipEvent","v":3}
 {"contents":{"contents":["01960000-0000-7000-8000-0000000000f1","Viewer"],"tag":"PeerRoleChanged"},"tag":"MembershipEvent","v":3}
 {"contents":{"contents":["01970000-0000-700f-8000-0000000f0001",{"officeAddress":{"addressLines":["大阪府大阪市北区梅田1-1"],"postalCode":"530-0001","tag":"OfficeAddress"},"officeName":"大阪支店","openedOn":"2027-04-01","tag":"OfficeInput"},"移転"],"tag":"OfficeChanged"},"tag":"OfficeEvent","v":3}
 {"contents":{"contents":["01970000-0000-7001-8000-000000010045","2027-09-30","本店の移転"],"tag":"OfficeClosed"},"tag":"OfficeEvent","v":3}

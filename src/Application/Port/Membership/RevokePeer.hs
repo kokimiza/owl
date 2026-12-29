@@ -9,12 +9,14 @@ import Data.Word (Word32)
 
 import Domain.Membership (PeerId)
 import Domain.Shared.Epoch (Epoch)
+import Domain.Shared.Id (Id, Kind (KTx))
 import Domain.Shared.Reason (Reason)
 
 
 data RevokePeerRequest = RevokePeerRequest {
     revokePeerId :: PeerId
     , revokeReason :: Reason
+    , revokeTrustedUntil :: Maybe (Id 'KTx)
     , revokeNewKeyVersion :: Word32
     }
     deriving stock (Eq, Show)

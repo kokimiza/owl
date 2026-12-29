@@ -41,7 +41,7 @@ spec = describe "Domain.Authority.Carried" do
         refused = Left CarriesOtherChanges
         renaming = decided nothingJudged {judgedBook = created} [ChangeBookSetting (RenameBook "甲") why]
         registering = [ActorEvent (ActorRegistered (mkId 13) "carol" Person.Member)]
-        revokingLaptop = onward approved [MembershipEvent (PeerRevoked laptop why), rotated]
+        revokingLaptop = onward approved [MembershipEvent (PeerRevoked laptop why Nothing), rotated]
         promoting = onward approved [MembershipEvent (PeerRoleChanged laptop Owner)]
         nextCode = (Enrolled person 0, RecoveryKey)
         principals = Set.fromList . map (Already . fst)
@@ -154,7 +154,7 @@ spec = describe "Domain.Authority.Carried" do
 
         it "復旧の鍵を使えば、使い終えた鍵の代わりに、次の鍵に渡す" do
             let
-                r = onward [nextCode] [MembershipEvent (PeerRevoked laptop why), rotated]
+                r = onward [nextCode] [MembershipEvent (PeerRevoked laptop why Nothing), rotated]
                 everyone = Set.insert (EnrolledAlong 0) (principals [thePhone])
             -- 後継は過去の記録も開けなければならないので、これまでの鍵も渡し直す
             handedIn r `shouldBe` [(recordKey n, everyone) | n <- [0, person, 10]]
@@ -212,7 +212,7 @@ spec = describe "Domain.Authority.Carried" do
             try revokingLaptop {carries = map (changing reused) (carries revokingLaptop)} `shouldReturn` refused
 
         it "失効の理由などが違っても、渡し先は変わらない" $
-            handedIn (onward approved [MembershipEvent (PeerRevoked laptop (reason "紛失")), rotated])
+            handedIn (onward approved [MembershipEvent (PeerRevoked laptop (reason "紛失") Nothing), rotated])
                 `shouldBe` handedIn revokingLaptop
 
     describe "断られた記録で登録された主体" do
@@ -252,7 +252,8 @@ spec = describe "Domain.Authority.Carried" do
                     in
                         r {isTaken = False}
                 both = history <> [twin]
-                gone = written both 11 (10 : [0 .. 3]) approved [MembershipEvent (PeerRevoked laptop why), rotated]
+                gone =
+                    written both 11 (10 : [0 .. 3]) approved [MembershipEvent (PeerRevoked laptop why Nothing), rotated]
                 raising = written both 11 (10 : [0 .. 3]) approved [MembershipEvent (PeerRoleChanged laptop Owner)]
             Set.fromList [p | Carried (Revoking p) _ <- carries gone]
                 `shouldBe` Set.fromList [Enrolled 3 0, Enrolled 10 0]

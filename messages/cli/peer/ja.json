@@ -127,8 +127,8 @@
     "text": "  その端末が登録した利用者：{name}"
   },
   "reviewUnadopted": {
-    "$params": {"count": "Int"},
-    "text": "  競合する使用のため採用されていない主体：{count} 件"
+    "$params": {"enrolled": "Text", "index": "Int", "uses": "Text"},
+    "text": "  採用されていない主体（登録した記録 {enrolled} の {index} 番。競合する使用：{uses}）。採用するか捨てるかを決めてください"
   },
   "reviewTrusted": {
     "$params": {"tx": "Text"},

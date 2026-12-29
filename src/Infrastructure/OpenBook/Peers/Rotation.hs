@@ -24,7 +24,7 @@ import Application.Port.Membership.RecordDataKeyRotation (RecordDataKeyRotationR
 import Application.Port.Membership.RevokePeer (RevokePeerRequest (..))
 import Domain.Membership
 import Domain.Shared.Epoch (Epoch (..))
-import Domain.Shared.Id (Id (..))
+import Domain.Shared.Id (Id (..), Kind (KTx))
 import Domain.Shared.Reason (Reason)
 import Infrastructure.Crypto.Recovery (verifyRecoveryPackage)
 import Infrastructure.Lineage.Recording (recoveryKeyFor)
@@ -57,8 +57,13 @@ changePeerRole session peer role = do
 復旧コードが正しいことを先に確かめる。失効後の記録は新しい版の鍵で暗号化される。
 -}
 revokeWithRotation
-    :: OpenBook -> PeerId -> Reason -> RecoveryCode -> IO (Either PeerError (OpenBook, Epoch))
-revokeWithRotation session0 target reason code = runExceptT do
+    :: OpenBook
+    -> PeerId
+    -> Reason
+    -> Maybe (Id 'KTx)
+    -> RecoveryCode
+    -> IO (Either PeerError (OpenBook, Epoch))
+revokeWithRotation session0 target reason trusted code = runExceptT do
     session <- ExceptT (ensureOrganization session0)
     let
         version = nextDataKeyVersion (membershipOf session)
@@ -68,7 +73,7 @@ revokeWithRotation session0 target reason code = runExceptT do
             (session', _) <-
                 ExceptT
                     ( useCase session \env state ->
-                        revokePeer env state (RevokePeerRequest target reason version)
+                        revokePeer env state (RevokePeerRequest target reason trusted version)
                     )
             pure (session', membershipEpoch (membershipOf session'))
         else do
@@ -76,7 +81,7 @@ revokeWithRotation session0 target reason code = runExceptT do
             (session', _) <-
                 ExceptT
                     ( useCase session \env state ->
-                        revokePeer env state (RevokePeerRequest target reason version)
+                        revokePeer env state (RevokePeerRequest target reason trusted version)
                     )
             renewKeys session' code held version
             ExceptT (distributeEnvelopes session')

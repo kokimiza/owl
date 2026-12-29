@@ -19,6 +19,7 @@ import Domain.Membership.Member
 import Domain.Membership.State
 import Domain.Shared.Digest (Digest, HashPurpose (PeerInvitationPurpose))
 import Domain.Shared.Epoch (Epoch (..), nextEpoch)
+import Domain.Shared.Id (Id, Kind (KTx))
 import Domain.Shared.Reason (Reason)
 
 
@@ -28,7 +29,8 @@ data MembershipEvent
     | PeerInvitationFailed InviteId
     | PeerAdded InviteId PeerId MemberSigningKey MemberExchangeKey MemberRole
     | PeerRoleChanged PeerId MemberRole
-    | PeerRevoked PeerId Reason
+    | -- | 端末・理由・最後に信頼できる時点の記録（FR-EYR-133。なければ 'Nothing'）
+      PeerRevoked PeerId Reason (Maybe (Id 'KTx))
     | DataKeyRotated Word32
     | OwnerRecovered PeerId MemberSigningKey MemberExchangeKey OrganizationRootKey ByteString
     deriving stock (Data, Eq, Generic, Show)
@@ -94,7 +96,7 @@ applyEvent state = \case
                             (\member -> member {memberRoles = Map.insert epoch role (memberRoles member)})
                             (organizationMembers org)
                     }
-    PeerRevoked peer reason ->
+    PeerRevoked peer reason _trusted ->
         overOrg \org ->
             let
                 epoch = nextEpoch (organizationEpoch org)

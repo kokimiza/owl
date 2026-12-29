@@ -172,8 +172,8 @@
     "text": "  user registered by it: {name}"
   },
   "reviewUnadopted": {
-    "$params": {"count": "Int"},
-    "text": "  principals not adopted because of competing uses: {count}"
+    "$params": {"enrolled": "Text", "index": "Int", "uses": "Text"},
+    "text": "  unadopted principal (number {index} in record {enrolled}; rival uses: {uses}). Decide whether to adopt or discard it"
   },
   "reviewTrusted": {
     "$params": {"tx": "Text"},

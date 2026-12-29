@@ -19,6 +19,7 @@ import Domain.Membership.Key
 import Domain.Membership.Member
 import Domain.Membership.Recovery
 import Domain.Membership.State
+import Domain.Shared.Id (Id, Kind (KTx))
 import Domain.Shared.Reason (Reason)
 import Domain.Shared.Validation
 
@@ -59,17 +60,18 @@ revokePeer
     :: MembershipContext
     -> PeerId
     -> Reason
+    -> Maybe (Id 'KTx)
     -> Word32
     -> MembershipState
     -> Either [MembershipError] [MembershipEvent]
-revokePeer context peer reason version state =
+revokePeer context peer reason trusted version state =
     toEither $
         validateManager context state
             *> validateUndiverged context
             *> check (isJust (currentMember peer state)) (PeerNotMember peer)
             *> validateOwnerRemains peer state
             *> validateNextKeyVersion version state
-            *> pure [PeerRevoked peer reason, DataKeyRotated version]
+            *> pure [PeerRevoked peer reason trusted, DataKeyRotated version]
 
 
 -- | 鍵を配れるのは構成員を管理できる端末だけなので、更新もその端末だけが記録する（MB2）。

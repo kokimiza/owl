@@ -120,7 +120,7 @@ grantedBy = \case
 
 withdrawnBy :: DomainEvent -> [(PeerId, Permission)]
 withdrawnBy = \case
-    MembershipEvent (PeerRevoked peer _) -> map (peer,) [minBound ..]
+    MembershipEvent (PeerRevoked peer _ _) -> map (peer,) [minBound ..]
     MembershipEvent (PeerRoleChanged peer role) ->
         map (peer,) (filter (`Set.notMember` rolePermissions role) [minBound ..])
     _ -> []

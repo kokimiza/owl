@@ -50,7 +50,7 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
         withThree \code owner second third -> do
             deliver id owner second
             session <- open owner
-            _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+            _ <- revokeWithRotation session (Id (devicePeer third)) lost Nothing code >>= accepted
             record owner
             deliver id owner second
             second `hasEverythingOf` owner
@@ -61,7 +61,7 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
             withThree \code owner second third -> do
                 deliver id owner second
                 session <- open owner
-                _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+                _ <- revokeWithRotation session (Id (devicePeer third)) lost Nothing code >>= accepted
                 deliver order owner second
                 record second
                 deliver id second owner
@@ -71,7 +71,7 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
         $ withThree \code owner second third -> do
             deliver id owner second
             session <- open owner
-            _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+            _ <- revokeWithRotation session (Id (devicePeer third)) lost Nothing code >>= accepted
             deliver id owner second
             -- 正本には鍵の配布があるのに、鍵の置き場には新しい鍵がない
             interrupted <- withoutNewKeys (deviceKeys second)
@@ -86,7 +86,7 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
         $ withThree \code owner second third -> do
             deliver id owner second
             session <- open owner
-            _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+            _ <- revokeWithRotation session (Id (devicePeer third)) lost Nothing code >>= accepted
             deliverWhere (not . isKeyEnvelope) owner second
             -- 鍵の更新の記録は届いたが、新しい鍵はまだない
             earlierTips <- tipsOf second
@@ -115,7 +115,7 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
                     >>= accepted
             deliver id owner second
             session <- open owner
-            _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+            _ <- revokeWithRotation session (Id (devicePeer third)) lost Nothing code >>= accepted
             deliverWhere (not . isKeyEnvelope) owner second
             branches <- tipsOf second
             length branches `shouldBe` 2
@@ -236,7 +236,7 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
                 (gone, stays) =
                     if rounds membership second < rounds membership third then (second, third) else (third, second)
             session <- open owner
-            _ <- revokeWithRotation session (Id (devicePeer gone)) lost code >>= accepted
+            _ <- revokeWithRotation session (Id (devicePeer gone)) lost Nothing code >>= accepted
             remaining <- bookMembership . openedState <$> open owner
             sort (map (rounds remaining) [owner, stays]) `shouldBe` [1, 4]
     it "NFR-REL-001 tries the merge again when it could not be saved" $

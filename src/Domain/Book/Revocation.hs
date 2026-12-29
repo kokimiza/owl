@@ -194,7 +194,7 @@ beyondGiven grounds doubts canonical candidates =
 -- | 記録が失効・停止させるもの。@others@ は、新しい Owner ごとの、復旧が失効させる端末。
 revokedBy :: (PeerId -> Set PeerId) -> DomainEvent -> [Revoked]
 revokedBy others = \case
-    MembershipEvent (PeerRevoked revoked _) -> [RevokedPeerOf revoked]
+    MembershipEvent (PeerRevoked revoked _ _) -> [RevokedPeerOf revoked]
     -- 役割の変更は、新しい役割にない権限を取り上げる
     MembershipEvent (PeerRoleChanged peer role) ->
         [ LoweredPeerOf peer permission

@@ -70,7 +70,7 @@ spec = do
         kept <- stored <$> fork 300 (revising fact) (historyState h)
         dropped <- stored <$> fork 301 (retracting fact) (historyState h)
         let
-            revoking = MembershipEvent (PeerRevoked dummyPeer why)
+            revoking = MembershipEvent (PeerRevoked dummyPeer why Nothing)
             txs = baseTxs h <> [kept, fmap (<> [revoking]) dropped]
         resolved <- resolving 310 (fst kept) txs
         let

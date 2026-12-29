@@ -192,7 +192,7 @@ rotation = MembershipEvent . DataKeyRotated . fromIntegral
 
 
 revoking :: PeerId -> NonEmpty DomainEvent
-revoking peer = MembershipEvent (PeerRevoked peer (reason "紛失")) :| [rotation 2]
+revoking peer = MembershipEvent (PeerRevoked peer (reason "紛失") Nothing) :| [rotation 2]
 
 
 laptop, tablet, oldPhone :: PeerId
@@ -223,7 +223,7 @@ spec = describe "Infrastructure.Lineage.Exchange" do
                 Left (NeedsNewKey events) -> pure events
                 other -> fail (either show (const "使えない鍵で書けた") other)
             toList needed
-                `shouldBe` [MembershipEvent (PeerRevoked oldPhone (reason "紛失")), rotation 3]
+                `shouldBe` [MembershipEvent (PeerRevoked oldPhone (reason "紛失") Nothing), rotation 3]
             renewed <- says a needed
             -- 続きを書くときに、二つの先端を合わせる
             wrote <- says renewed (rotation 4 :| [])

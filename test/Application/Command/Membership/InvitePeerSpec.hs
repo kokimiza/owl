@@ -66,14 +66,14 @@ spec = do
                 ( revokePeer
                     (envOn 6)
                     (committedState changed)
-                    (RevokePeerRequest secondPeer reason 2)
+                    (RevokePeerRequest secondPeer reason Nothing 2)
                 )
         validAt secondPeer (Epoch 3) (bookMembership (committedState revoked)) `shouldSatisfy` isJust
         validAt secondPeer (Epoch 4) (bookMembership (committedState revoked)) `shouldBe` Nothing
         membershipDataKeyVersion (bookMembership (committedState revoked)) `shouldBe` 2
     it "FR-MEM-002 最後の Owner は失効も降格もできない" do
         state <- bookCreated
-        revokePeer (envOn 2) state (RevokePeerRequest dummyPeer reason 2) `shouldSatisfy` isLeft
+        revokePeer (envOn 2) state (RevokePeerRequest dummyPeer reason Nothing 2) `shouldSatisfy` isLeft
         ChangeRoleCmd.changePeerRole (envOn 2) state (ChangePeerRoleRequest dummyPeer Viewer)
             `shouldSatisfy` isLeft
     it "招待の失敗を記録でき、鍵の版の記録は順序を守る" do

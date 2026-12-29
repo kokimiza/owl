@@ -139,7 +139,7 @@ spec = do
                 pure (header {txId = mkId n, txLink = Follows (txId header)}, events)
         it "keeps the revocation and the renewed key" $ do
             (_, membership) <-
-                branching [MembershipEvent (PeerRevoked joining why), MembershipEvent (DataKeyRotated 2)]
+                branching [MembershipEvent (PeerRevoked joining why Nothing), MembershipEvent (DataKeyRotated 2)]
             currentMember joining membership `shouldBe` Nothing
             membershipDataKeyVersion membership `shouldBe` 2
         it "keeps a lowered role" $ do

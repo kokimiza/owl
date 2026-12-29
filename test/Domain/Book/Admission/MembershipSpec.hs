@@ -46,7 +46,7 @@ spec = describe "FR-MEM-003 並行する構成員の変更" $ do
                 receivedAuthored =
                     (receivedAuthored (received e)) {authoredBy = author, authoredEpoch = Epoch epoch}
                 }
-        revoking peer = [MembershipEvent (PeerRevoked peer why), MembershipEvent (DataKeyRotated 2)]
+        revoking peer = [MembershipEvent (PeerRevoked peer why Nothing), MembershipEvent (DataKeyRotated 2)]
         -- 帳簿の作成の後に、Owner の端末を二台足す（Epoch 3）
         joined b = (entry b 501 (idOf (created b)) [adding 21 second'], entry b 502 (mkId 501) [adding 22 third'])
         -- 一件ずつ、届いた順に受け入れる
@@ -107,7 +107,7 @@ spec = describe "FR-MEM-003 並行する構成員の変更" $ do
                         b
                         511
                         (mkId 502)
-                        [MembershipEvent (PeerRevoked dummyPeer why), MembershipEvent (DataKeyRotated 3)]
+                        [MembershipEvent (PeerRevoked dummyPeer why Nothing), MembershipEvent (DataKeyRotated 3)]
                     )
             rotating = by second' 3 (entry b 512 (mkId 502) [MembershipEvent (DataKeyRotated 2)])
             theirs = by second' 3 (entry b 513 (mkId 502) (revoking dummyPeer))
@@ -119,7 +119,7 @@ spec = describe "FR-MEM-003 並行する構成員の変更" $ do
                         b
                         514
                         (mkId 513)
-                        [MembershipEvent (PeerRevoked third' why), MembershipEvent (DataKeyRotated 3)]
+                        [MembershipEvent (PeerRevoked third' why Nothing), MembershipEvent (DataKeyRotated 3)]
                     )
             held = Map.keysSet . arriving (baseOf b)
             added ids = Map.keysSet (baseOf b) <> Set.fromList (map mkId ids)
@@ -128,12 +128,17 @@ spec = describe "FR-MEM-003 並行する構成員の変更" $ do
                 by
                     dummyPeer
                     3
-                    (entry b 510 (mkId 502) (MembershipEvent (PeerRevoked third' why) : revoking second'))
+                    (entry b 510 (mkId 502) (MembershipEvent (PeerRevoked third' why Nothing) : revoking second'))
             raising author target n =
                 by
                     author
                     3
-                    (entry b n (mkId 502) [MembershipEvent (PeerRevoked target why), MembershipEvent (DataKeyRotated 9)])
+                    ( entry
+                        b
+                        n
+                        (mkId 502)
+                        [MembershipEvent (PeerRevoked target why Nothing), MembershipEvent (DataKeyRotated 9)]
+                    )
         held [both, raising second' third' 520, raising third' second' 521] `shouldBe` added [510]
         -- 一度に届いても同じ
         [ idOfReceived tx

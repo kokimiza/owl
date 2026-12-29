@@ -28,7 +28,7 @@ spec = describe "MB3 MB7 6.22.3 権限を取り上げる変更" $ do
     it "counts what stops a device or a user, and what asks for more approval" $
         map
             withdraws
-            [ MembershipEvent (PeerRevoked peer why)
+            [ MembershipEvent (PeerRevoked peer why Nothing)
             , MembershipEvent (DataKeyRotated 2)
             , ActorEvent (ActorRetired actor why)
             , ActorEvent (ActorRoleChanged actor Member)
@@ -50,7 +50,7 @@ spec = describe "MB3 MB7 6.22.3 権限を取り上げる変更" $ do
     it "takes a record as one that only withdraws from devices when every change in it does" $ do
         let
             only = isWithdrawalOnly emptyBookState
-            revoking = MembershipEvent (PeerRevoked peer why)
+            revoking = MembershipEvent (PeerRevoked peer why Nothing)
             rotating = MembershipEvent (DataKeyRotated 2)
         map only [[revoking], [revoking, rotating]] `shouldBe` [True, True]
         map only [[], [rotating], [revoking, invited], [revoking, ActorEvent (ActorRetired actor why)]]
