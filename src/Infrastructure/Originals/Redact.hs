@@ -32,6 +32,7 @@ import Domain.OriginalErasure
 import Infrastructure.OpenBook.Redaction (pendingRedactions)
 import Infrastructure.OpenBook.Session
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
+import Infrastructure.Lineage.KeyRing (Desk)
 import Infrastructure.Lineage.OriginalErasure
     ( OriginalErasureCodecError (..)
     , appendLocationErased
@@ -102,7 +103,7 @@ redactOriginalFile b disk confirmed evidence request = runExceptT do
                 Just holds -> pure (RedactionWaiting saved holds)
                 Nothing -> do
                     (sealedBook, sealBody) <- liftIO (ensureSeal saved evidence) >>= either throwError pure
-                    waiting <- liftIO (erasureReceiptHolds sealedBook sealBody)
+                    waiting <- liftIO (erasureReceiptHolds sealedBook)
                     case nonEmpty waiting of
                         Just holds -> pure (RedactionWaiting sealedBook holds)
                         Nothing -> do
@@ -148,7 +149,7 @@ ensureSeal b evidence =
                                     (nextSealSequence (bookOriginalErasure state))
                                     evidenceId
                                     artifact
-                                    (E.contentHash (E.originalArtifact evidence))
+                                    (E.contentHash evidence)
                                     declaration
                                     digest
                                     locations
@@ -224,8 +225,8 @@ refreshErasureState b lineage chronicle desk =
                 }
 
 
-erasureReceiptHolds :: OpenBook -> OriginalErasureSealBody -> IO [ErasureHold]
-erasureReceiptHolds b body = case (openedRepository b, openedChronicle b) of
+erasureReceiptHolds :: OpenBook -> IO [ErasureHold]
+erasureReceiptHolds b = case (openedRepository b, openedChronicle b) of
     (Just book, Just chronicle) -> do
         let desk = deskFor (openedKeys b) (openedPeer b) book
         missing <- peersWithoutSeals desk chronicle (bookOriginalErasure (openedState b))
