@@ -12,14 +12,14 @@ import Control.Monad.IO.Class (liftIO)
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
 import Data.Time.Clock (getCurrentTime)
 import System.Directory (removeFile)
- import Data.Map.Strict qualified as Map
- import Data.Set qualified as Set
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Data.Text qualified as T
 import Steady.Utf8 qualified as Utf8
 import Application.Command.Evidence.RedactOriginal (redactOriginal)
 import Application.Port.Evidence.RedactOriginal (RedactOriginalRequest (..))
 import Domain.Book (TxHeader (..), bookRedactions, bookStorage)
- import Domain.Book.Erasure
+import Domain.Book.Erasure
      ( ErasureHold (..)
      , ErasureTarget (..)
      , declaredErasures
@@ -29,15 +29,13 @@ import Domain.Book (TxHeader (..), bookRedactions, bookStorage)
 import Domain.Book.State (bookMembership, bookOriginalErasure, withOriginalErasure)
 import Domain.Event (DomainEvent (..))
 import Domain.Membership (membershipEpoch)
- import Domain.OriginalErasure
- import Domain.Redaction (RedactionEvent (..), isRedacted)
+import Domain.OriginalErasure
+import Domain.Redaction (RedactionEvent (..), isRedacted)
 import Domain.Shared.Id (Id (..))
 import Domain.Storage.Location (LocationId)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Lineage.KeyRing (Desk)
-import Infrastructure.Lineage.OriginalErasure
 import Infrastructure.Lineage.KeyRing (Desk)
-import Infrastructure.Lineage.OriginalErasure
     ( OriginalErasureCodecError (..)
     , appendLocationErased
     , appendSeal
@@ -46,8 +44,8 @@ import Infrastructure.Lineage.OriginalErasure
     , peersWithoutSeals
     , sealBodyFor
     )
- import Infrastructure.OpenBook.Redaction (pendingRedactions)
- import Infrastructure.OpenBook.Session
+import Infrastructure.OpenBook.Redaction (pendingRedactions)
+import Infrastructure.OpenBook.Session
 import Infrastructure.OpenBook.Session.Lineage (deskFor)
 import Infrastructure.Originals.Operation
 import Infrastructure.Originals.Provider

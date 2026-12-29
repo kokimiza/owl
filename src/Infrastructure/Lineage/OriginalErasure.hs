@@ -23,10 +23,10 @@ import Crypto.Error (maybeCryptoError)
 import Data.Aeson (Value, object, (.:), (.=))
 import Data.Aeson.RFC8785 (encodeCanonical)
 import Data.Aeson.Types (parseEither)
- import Data.Bits (shiftL, (.|.))
+import Data.Bits (shiftL, (.|.))
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
 import Data.ByteString (ByteString)
- import Data.Foldable (foldl')
+import Data.Foldable (foldl')
 import Data.List (sortOn)
 import Data.Word (Word64)
 import Eyrie
@@ -36,7 +36,7 @@ import Eyrie.Format.Message (Attachment (..), Greeting (..), readGreeting)
 import Data.Aeson qualified as Aeson
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
- import Data.ByteString.Builder qualified as Builder
+import Data.ByteString.Builder qualified as Builder
 import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -58,7 +58,7 @@ import Domain.Membership
      , memberSigningKeyBytes
     , validAt
     )
- import Domain.OriginalErasure
+import Domain.OriginalErasure
 import Domain.Redaction (RedactionEvent (..))
 import Domain.Shared.Digest
 import Domain.Shared.Epoch (Epoch)
@@ -72,7 +72,7 @@ import Infrastructure.Crypto
     , signBody
     , verifyBody
     )
- import Infrastructure.Crypto.KeyStore
+import Infrastructure.Crypto.KeyStore
      ( KeySlot (SigningKey)
      , readCredential
      , readKey
@@ -87,7 +87,7 @@ import Infrastructure.Lineage.Recording
     , recordAttachmentsNamed
     , recordKeyNameFor
     )
- import Domain.Evidence qualified as Evidence
+import Domain.Evidence qualified as Evidence
 data OriginalErasureCodecError
 
 
