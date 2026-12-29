@@ -135,6 +135,40 @@ spec = do
             ]
                 -- 片方が取り上げるだけではないので、互いとはみなさず、どちらも境界で見る
                 `shouldJudge` [(1, Beyond), (2, Beyond)]
+        it "FR-EYR-114 does not treat a revocation written after seeing the other as mutual" $
+            [control 1 origin a (Revoke b), control 2 (sampleId 1) b (Revoke a)]
+                `shouldJudge` [(1, In), (2, Refused)]
+        it "FR-EYR-114 keeps a withdrawal and a revocation inside when they take from each other" $
+            [ control 1 origin a (Withdraw b (Set.singleton Manage))
+            , control 2 origin b (Revoke a)
+            ]
+                `shouldJudge` [(1, In), (2, In)]
+        it "FR-EYR-114 keeps mutual withdrawals inside" $
+            [ control 1 origin a (Withdraw b (Set.singleton Manage))
+            , control 2 origin b (Withdraw a (Set.singleton Manage))
+            ]
+                `shouldJudge` [(1, In), (2, In)]
+        it "FR-EYR-114 does not let a mutual taking lift a commit whose parent is beyond the boundary" $
+            [ control 1 origin a (Revoke c)
+            , entry 2 origin c (bill 2)
+            , control 3 (sampleId 2) a (Revoke b)
+            , control 4 origin b (Revoke a)
+            ]
+                -- 1 も、4 に対しては片側の取り上げなので境界の外に置く
+                `shouldJudge` [(1, Beyond), (2, Beyond), (3, Beyond), (4, In)]
+        it "FR-EYR-114 does not treat a device enrolled beside the revocation as taking back" $
+            [ control 1 origin b (Enrol (Enrolment (Set.fromList [Write, Manage]) Nothing ItsSignature))
+            , control 2 (sampleId 1) (Principal (sampleId 1) 0) (Revoke a)
+            , control 3 origin a (Revoke b)
+            ]
+                -- 3 も、2 に対しては片側の取り上げなので境界の外に置く
+                `shouldJudge` [(1, Beyond), (2, Beyond), (3, Beyond)]
+        it "FR-EYR-114 does not treat the same device enrolled again as another author taking back" $
+            [ control 1 origin a (Enrol (Enrolment (Set.fromList [Write, Manage]) (Just a) ItsSignature))
+            , control 2 (sampleId 1) a (Revoke (Principal (sampleId 1) 0))
+            , control 3 (sampleId 1) (Principal (sampleId 1) 0) (Revoke a)
+            ]
+                `shouldJudge` [(1, In), (2, Beyond), (3, Beyond)]
         it "lets a device record its own revocation" $
             [control 1 origin b (Revoke b), entry 2 origin b (bill 2)] `shouldJudge` [(1, In), (2, Beyond)]
         it "FR-EYR-114 carries a revocation over to the enrolment that succeeds the revoked one" $

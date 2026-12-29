@@ -11,6 +11,8 @@ module Differences
     , reasons
     , unvouched
     , unvouchedInOwl
+    , mutualTakings
+    , takingOnlyDeed
     , owlTakes
     , eyrieTakes
     )
@@ -23,10 +25,12 @@ import Data.Set (Set)
 import Domain.Actor.RecordedEvents (ActorRefusal (..))
 import Domain.Actor.Registry (ActorError (..), ApprovalPolicy (..))
 import Domain.Book.Admission (Admission)
+import Domain.Membership (MemberRole)
 import Eyrie
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
+import Domain.Membership qualified as Device
 
 import Books
 import Lineages
@@ -451,3 +455,96 @@ unvouchedWhere isRevocation isWord c =
                 && (by e /= by d || isRecovery e || holdsAnother d r e)
                 && not (isUnited (books (told c)) (number e))
                 && isWord (number e)
+
+
+{- | 取り上げるだけの操作か。失効と、祖先の役割より下げる役割変更だけを数える。
+上げる変更と、同じ役割への変更は、取り上げではない。
+-}
+takingOnlyDeed :: SideBySide -> Deed -> Bool
+takingOnlyDeed c d = maybe False (const True) (takingTarget c d)
+
+
+-- | 取り上げる相手の端末。取り上げるだけの操作でなければ、ない。
+takingTarget :: SideBySide -> Deed -> Maybe Device
+takingTarget c d = case act d of
+    RevokeDevice target -> Just target
+    ChangeRole target role
+        | Just held <- roleBefore c d target
+        , rank role < rank held ->
+            Just target
+    _ -> Nothing
+    where
+        rank :: MemberRole -> Int
+        rank = \case
+            Device.Owner -> 2
+            Device.Bookkeeper -> 1
+            Device.Viewer -> 0
+
+
+-- | 祖先で最後に決まった役割。並行する決め方が食い違えば、決まらないものとして扱う。
+roleBefore :: SideBySide -> Deed -> Device -> Maybe MemberRole
+roleBefore c d device = case maximal of
+    [] -> Nothing
+    e : es
+        | all ((== roleOf e) . roleOf) es -> roleOf e
+        | otherwise -> Nothing
+    where
+        settings =
+            [ e
+            | e <- story (told c)
+            , Set.member (number e) (before (known c) d)
+            , maybe False (const True) (roleOf e)
+            ]
+        maximal =
+            [ e
+            | e <- settings
+            , not
+                (any (\other -> number e /= number other && Set.member (number e) (before (known c) other)) settings)
+            ]
+        roleOf e = case act e of
+            Found | device == 0 -> Just Device.Owner
+            AddDevice added role | added == device -> Just role
+            ChangeRole changed role | changed == device -> Just role
+            Recover recovered _ | recovered == device -> Just Device.Owner
+            _ -> Nothing
+
+
+{- | 二つの記録が、並行して互いに取り上げ合うか（MB7）。
+
+操作の種類だけでは決めない。互いの著者を相手に取り上げるだけの操作で、どちらも相手の祖先になく、
+著者が別の端末で、両方の著者の登録が両方の記録の祖先にあるときに限る。
+片側だけの失効、第三者への失効、上げる役割変更は、ここに入らない。
+-}
+mutualTakings :: SideBySide -> Deed -> Deed -> Bool
+mutualTakings c d r =
+    by d /= by r
+        && number d `Set.notMember` before (known c) r
+        && number r `Set.notMember` before (known c) d
+        && takingTarget c d == Just (by r)
+        && takingTarget c r == Just (by d)
+        && enrolledBeforeBoth (by d)
+        && enrolledBeforeBoth (by r)
+    where
+        -- 著者の登録のうち、どちらかの祖先で最後のものが、両方の記録の祖先にあること。
+        -- 片方の系列で登録し直した著者は、もう片方から見れば別の登録なので、互いとはみなさない
+        enrolledBeforeBoth device =
+            not (null maximal)
+                && all
+                    (\e -> Set.member (number e) (before (known c) r) && Set.member (number e) (before (known c) d))
+                    maximal
+            where
+                enrolments =
+                    [ e
+                    | e <- story (told c)
+                    , TheDevice device `elem` enrolledBy (act e)
+                    , Set.member (number e) (before (known c) d) || Set.member (number e) (before (known c) r)
+                    ]
+                maximal =
+                    [ e
+                    | e <- enrolments
+                    , not
+                        ( any
+                            (\other -> number e /= number other && Set.member (number e) (before (known c) other))
+                            enrolments
+                        )
+                    ]

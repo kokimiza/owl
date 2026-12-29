@@ -98,13 +98,9 @@ comparison =
                     cover 10 (not (null suspect)) "a revoked device wrote beside its revocation" $
                         [ (d, r)
                         | (d, r) <- suspect
-                        , -- 互いに取り上げ合う記録は、どちらも境界の内側に置く（MB7）
-                        not
-                            ( case act d of
-                                ChangeRole _ _ -> True
-                                RevokeDevice _ -> True
-                                _ -> False
-                            )
+                        , -- 並行して互いに取り上げ合う記録だけは、どちらも境界の内側に置く（MB7）。
+                        -- 片側だけの失効や第三者への失効は、比較の対象に残す
+                        not (mutualTakings c d r)
                         , any eyrieTakes (Map.lookup (number d) (verdictOf c))
                         ]
                             === []
@@ -113,15 +109,76 @@ comparison =
             checkCoverage $ forAllShrinkShow stories fewer shown \ds ->
                 let
                     c = compared ds
-                    -- 権限を取り上げるだけの記録は、境界の外でも効く（6.22.2）
-                    onlyLowers d = case act d of
-                        ChangeRole _ _ -> True
-                        RevokeDevice _ -> True
-                        _ -> False
-                    suspect = [p | p@(d, _) <- unvouchedInOwl c, not (onlyLowers d)]
+                    -- 権限を取り上げるだけの記録は、境界の外でも効く（6.22.2）。
+                    -- 上げる役割変更は取り上げではないので、対象に残す
+                    suspect = [p | p@(d, _) <- unvouchedInOwl c, not (takingOnlyDeed c d)]
                     heeded = [r | (_, r) <- unvouched c, any owlTakes (Map.lookup (number r) (verdictOf c))]
                 in
                     cover 10 (not (null heeded)) "OWL took a revocation that did not know of a record" $ suspect === []
+
+        describe "FR-EYR-116 互いに取り上げ合うかの判定" do
+            let
+                -- 端末 0 と 1（どちらも Owner）と、記録だけの端末 2
+                base =
+                    [ Deed 0 [] 0 Nameless Found
+                    , Deed 1 [0] 0 Nameless (AddDevice 1 Device.Owner)
+                    , Deed 2 [1] 0 Nameless (AddDevice 2 Device.Bookkeeper)
+                    ]
+                -- 述語と、eyrie がその記録を受け入れるかを、組で見る
+                judge ds d r =
+                    let
+                        c = compared ds
+                        find n = case [e | e <- story (told c), number e == n] of
+                            e : _ -> e
+                            [] -> Deed n [] 0 Nameless Enter
+                    in
+                        ( mutualTakings c (find d) (find r)
+                        , any eyrieTakes (Map.lookup d (verdictOf c))
+                        , any eyrieTakes (Map.lookup r (verdictOf c))
+                        )
+            it "片側だけが失効させたら、互いとはみなさず、失効を知らない記録は受け入れない" $
+                judge (base <> [Deed 3 [2] 1 Nameless Enter, Deed 4 [2] 0 Nameless (RevokeDevice 1)]) 3 4
+                    `shouldBe` (False, False, True)
+            it "失効される端末が第三者を失効させても、互いとはみなさない" $
+                judge (base <> [Deed 3 [2] 1 Nameless (RevokeDevice 2), Deed 4 [2] 0 Nameless (RevokeDevice 1)]) 3 4
+                    `shouldBe` (False, False, True)
+            it "並行して互いに失効させたら、どちらも受け入れる" $
+                judge (base <> [Deed 3 [2] 1 Nameless (RevokeDevice 0), Deed 4 [2] 0 Nameless (RevokeDevice 1)]) 3 4
+                    `shouldBe` (True, True, True)
+            it "失効を知った後で失効し返しても、互いとはみなさない" $
+                judge (base <> [Deed 4 [2] 0 Nameless (RevokeDevice 1), Deed 3 [4] 1 Nameless (RevokeDevice 0)]) 3 4
+                    `shouldBe` (False, False, True)
+            it "並行して互いの役割を下げたら、どちらも受け入れる" $
+                judge
+                    ( base
+                        <> [ Deed 3 [2] 1 Nameless (ChangeRole 0 Device.Viewer)
+                           , Deed 4 [2] 0 Nameless (ChangeRole 1 Device.Viewer)
+                           ]
+                    )
+                    3
+                    4
+                    `shouldBe` (True, True, True)
+            it "役割を上げる変更は、取り上げではない" $
+                judge
+                    (base <> [Deed 3 [2] 1 Nameless (ChangeRole 2 Device.Owner), Deed 4 [2] 0 Nameless (RevokeDevice 1)])
+                    3
+                    4
+                    `shouldBe` (False, False, True)
+            it "並行する操作の後に登録された端末の失効は、互いとはみなさない" $
+                judge
+                    ( base
+                        <> [ Deed 3 [2] 1 Nameless (AddDevice 3 Device.Owner)
+                           , Deed 5 [3] 3 Nameless (RevokeDevice 0)
+                           , Deed 4 [2] 0 Nameless (RevokeDevice 1)
+                           ]
+                    )
+                    5
+                    4
+                    -- 4 も 5 に対しては片側の取り上げなので、どちらも境界の外に置く
+                    `shouldBe` (False, False, False)
+            it "同じ端末同士では、互いとはみなさない" $
+                judge (base <> [Deed 3 [2] 1 Nameless (RevokeDevice 1), Deed 4 [2] 1 Nameless (RevokeDevice 1)]) 3 4
+                    `shouldBe` (False, False, False)
 
 
 shown :: Story -> String
