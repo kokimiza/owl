@@ -1,0 +1,383 @@
+{- | 原本抹消証明の付帯物を署名・暗号化し、検証する（設計書 9.15.4、9.15.6）。
+
+付帯物は Eyrie の採否に使わない。OWL は内容を検証してから保存し、開くたびに全件を検証する。
+-}
+module Infrastructure.Lineage.OriginalErasure
+    ( OriginalErasureCodecError (..)
+    , sealBodyFor
+    , sealAttachment
+    , locationErasedAttachment
+    , loadOriginalErasure
+    )
+where
+
+import Crypto.Error (maybeCryptoError)
+import Data.Aeson (Value (..), object, (.:), (.=))
+import Data.Aeson.RFC8785 (encodeCanonical)
+import Data.Aeson.Types (Parser, parseEither)
+import Data.ByteArray (ScrubbedBytes)
+import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
+import Data.ByteString (ByteString)
+import Data.List.NonEmpty (NonEmpty)
+import Data.Time.Clock (UTCTime)
+import Data.Time.Format (defaultTimeLocale, formatTime)
+import Eyrie
+import Eyrie.Commit (KeyName, keyName, keyNameBytes)
+import Eyrie.Format.Message (Attachment (..))
+
+import Data.Aeson qualified as Aeson
+import Data.ByteArray qualified as BA
+import Data.ByteString qualified as BS
+import Data.ByteString.Lazy qualified as LBS
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
+import Data.Time.Format qualified as Time
+import Data.UUID.Types qualified as UUID
+import Steady.Ed25519 qualified as Ed
+
+import Domain.Book (BookId, TxHeader (..))
+import Domain.Book.State (bookEvidence, bookMembership)
+import Domain.Evidence qualified as Evidence
+import Domain.Event (DomainEvent (..))
+import Domain.Membership
+    ( Epoch (..)
+    , PeerId
+    , memberSigningKey
+    , memberSigningKeyBytes
+    , validAt
+    )
+import Domain.Redaction (RedactionEvent (..))
+import Domain.Shared.Digest
+import Domain.Shared.Epoch (Epoch)
+import Domain.Shared.Id (Id (..), Kind (KArtifact, KBook, KEvidence, KLocation, KTx), parseId)
+import Domain.Storage.Location (LocationId)
+import Infrastructure.Codec.Stored (Stored (..), exactFields, settled, version)
+import Infrastructure.Crypto
+    ( deriveFromRecordKey
+    , openBytes
+    , sealBytes
+    , signBody
+    , verifyBody
+    )
+import Infrastructure.Crypto.KeyStore (KeySlot (SigningKey), readKey)
+import Infrastructure.Lineage.Chronicle (Chronicle (..))
+import Infrastructure.Lineage.KeyRing (Desk (..), heldKey)
+import Infrastructure.Lineage.Recording
+    ( OpenLineage
+    , attachRecordAttachments
+    , recordAttachments
+    , recordKeyNameFor
+    )
+
+import Domain.OriginalErasure
+
+
+data OriginalErasureCodecError
+    = ErasureAttachmentStoreFailure
+    | ErasureAttachmentMalformed
+    | ErasureKeyUnavailable
+    | ErasureSigningKeyUnavailable
+    | ErasureSignerNotMember
+    | ErasureSignatureInvalid
+    | ErasureWrongBook
+    | ErasureSealDigestMismatch
+    | ErasureDeclarationMismatch
+    | ErasureStateConflict OriginalErasureError
+    deriving stock (Eq, Show)
+
+
+erasureKind :: T.Text
+erasureKind = "owl/original-erasure/1"
+
+
+-- | 論理本文から Seal ID を計算し、正規化した所在集合を持つ Seal を作る。
+sealBodyFor
+    :: BookId
+    -> Id 'KEvidence
+    -> Id 'KArtifact
+    -> ContentHash
+    -> Id 'KTx
+    -> TxDigest
+    -> NonEmpty LocationId
+    -> OriginalErasureSealBody
+sealBodyFor book evidence artifact contentHash declaration declarationDigest locations =
+    OriginalErasureSealBody
+        (sha256 (LBS.toStrict (encodeCanonical (logicalSealValue book evidence artifact contentHash declaration declarationDigest locations))))
+        book evidence artifact contentHash declaration declarationDigest locations
+
+
+logicalSealValue
+    :: BookId
+    -> Id 'KEvidence
+    -> Id 'KArtifact
+    -> ContentHash
+    -> Id 'KTx
+    -> TxDigest
+    -> NonEmpty LocationId
+    -> Value
+logicalSealValue book evidence artifact contentHash declaration declarationDigest locations =
+    object
+        [ "book" .= toStored book
+        , "evidence" .= toStored evidence
+        , "artifact" .= toStored artifact
+        , "contentHash" .= toStored contentHash
+        , "declarationTx" .= toStored declaration
+        , "declarationDigest" .= toStored declarationDigest
+        , "locations" .= toStored (Set.fromList (NE.toList locations))
+        ]
+
+
+sealAttachment
+    :: Desk
+    -> OpenLineage
+    -> Chronicle
+    -> OriginalErasureSeal
+    -> IO (Either OriginalErasureCodecError Attachment)
+sealAttachment desk lineage chronicle seal = do
+    let
+        body = erasureSealBody seal
+        attestation = erasureSealAttestation seal
+        membership = bookMembership (chronicled chronicle)
+    if sealBook body /= deskBook desk
+        then pure (Left ErasureWrongBook)
+        else if attestation.erasureAttestedBy /= deskPeer desk
+            then pure (Left ErasureSignerNotMember)
+            else if validAt (erasureAttestedBy attestation) (erasureAttestedEpoch attestation) membership == Nothing
+                then pure (Left ErasureSignerNotMember)
+                else if sealId body /= sealId (sealBodyFor
+                    (sealBook body)
+                    (sealEvidence body)
+                    (sealArtifact body)
+                    (sealContentHash body)
+                    (sealDeclarationTx body)
+                    (sealDeclarationDigest body)
+                    (sealLocations body))
+                    then pure (Left ErasureSealDigestMismatch)
+                    else do
+                        signer <- signingSecret desk
+                        case signer of
+                            Left failure -> pure (Left failure)
+                            Right secret ->
+                                let payload = ErasureSealPayload seal
+                                    value = toStored payload
+                                in case signBody secret (T.unpack erasureKind) value of
+                                    Left _ -> pure (Left ErasureSigningKeyUnavailable)
+                                    Right signature ->
+                                        encodePayload desk lineage (sealDeclarationTx body) value signature
+
+
+locationErasedAttachment
+    :: Desk
+    -> OpenLineage
+    -> OriginalErasureSealBody
+    -> OriginalLocationErased
+    -> IO (Either OriginalErasureCodecError Attachment)
+locationErasedAttachment desk lineage body erased
+    | sealId body /= erasedSealId erased = pure (Left ErasureDeclarationMismatch)
+    | otherwise = do
+        signer <- signingSecret desk
+        case signer of
+            Left failure -> pure (Left failure)
+            Right secret ->
+                let value = toStored (ErasureLocationPayload erased)
+                in case signBody secret (T.unpack erasureKind) value of
+                    Left _ -> pure (Left ErasureSigningKeyUnavailable)
+                    Right signature ->
+                        encodePayload desk lineage (sealDeclarationTx body) value signature
+
+
+encodePayload
+    :: Desk
+    -> OpenLineage
+    -> Id 'KTx
+    -> Value
+    -> ByteString
+    -> IO (Either OriginalErasureCodecError Attachment)
+encodePayload desk lineage declaration value signature =
+    recordKeyNameFor lineage declaration >>= \case
+        Left _ -> pure (Left ErasureKeyUnavailable)
+        Right Nothing -> pure (Left ErasureKeyUnavailable)
+        Right (Just name) ->
+            heldKey desk name >>= \case
+                Left _ -> pure (Left ErasureKeyUnavailable)
+                Right Nothing -> pure (Left ErasureKeyUnavailable)
+                Right (Just raw) -> do
+                    let
+                        key = deriveFromRecordKey raw "owl/original-erasure/1"
+                        plain =
+                            LBS.toStrict . encodeCanonical $
+                                object
+                                    [ "format" .= (1 :: Int)
+                                    , "payload" .= value
+                                    , "signature" .= TE.decodeUtf8 (convertToBase Base16 signature)
+                                    ]
+                        aad = associatedData desk name
+                    sealBytes key aad plain >>= \case
+                        Left _ -> pure (Left ErasureAttachmentMalformed)
+                        Right (nonce, ciphertext) ->
+                            pure
+                                ( Right
+                                    ( Attachment
+                                        erasureKind
+                                        (keyNameBytes name <> nonce <> ciphertext)
+                                    )
+                                )
+
+
+loadOriginalErasure
+    :: Desk
+    -> OpenLineage
+    -> Chronicle
+    -> IO (Either OriginalErasureCodecError OriginalErasureState)
+loadOriginalErasure desk lineage chronicle =
+    recordAttachments lineage >>= \case
+        Left _ -> pure (Left ErasureAttachmentStoreFailure)
+        Right attachments -> do
+            let relevant = filter ((== erasureKind) . kind) attachments
+            decoded <- traverse (decodeAttachment desk chronicle) relevant
+            pure $ do
+                payloads <- sequence decoded
+                let
+                    seals = [seal | ErasureSealPayload seal <- payloads]
+                    locations = [location | ErasureLocationPayload location <- payloads]
+                withSeals <- foldl' applySeal (Right emptyOriginalErasure) seals
+                foldl' applyLocation withSeals locations
+    where
+        applySeal result seal = do
+            state <- result
+            either (Left . ErasureStateConflict) Right (applyOriginalErasureSeal seal state)
+        applyLocation result location = do
+            state <- result
+            either (Left . ErasureStateConflict) Right (applyOriginalLocationErased location state)
+
+
+decodeAttachment
+    :: Desk
+    -> Chronicle
+    -> Attachment
+    -> IO (Either OriginalErasureCodecError OriginalErasurePayload)
+decodeAttachment desk chronicle attachment
+    | kind attachment /= erasureKind = pure (Left ErasureAttachmentMalformed)
+    | BS.length bytes < 16 + 24 + 16 = pure (Left ErasureAttachmentMalformed)
+    | otherwise = case keyName (BS.take 16 bytes) of
+        Nothing -> pure (Left ErasureAttachmentMalformed)
+        Just name ->
+            heldKey desk name >>= \case
+                Left _ -> pure (Left ErasureKeyUnavailable)
+                Right Nothing -> pure (Left ErasureKeyUnavailable)
+                Right (Just raw) -> do
+                    let
+                        nonce = BS.take 24 (BS.drop 16 bytes)
+                        ciphertext = BS.drop 40 bytes
+                        key = deriveFromRecordKey raw "owl/original-erasure/1"
+                    case openBytes key nonce (associatedData desk name) ciphertext of
+                        Left _ -> pure (Left ErasureAttachmentMalformed)
+                        Right plain -> case parseEnvelope plain of
+                            Left _ -> pure (Left ErasureAttachmentMalformed)
+                            Right (payload, signature) ->
+                                verifyPayload desk chronicle payload signature
+    where
+        bytes = payload attachment
+
+
+parseEnvelope :: ByteString -> Either String (OriginalErasurePayload, ByteString)
+parseEnvelope bytes = do
+    value <- maybe (Left "invalid envelope") Right (Aeson.decodeStrict' bytes)
+    parseEither parser value
+    where
+        parser = Aeson.withObject "OriginalErasure" \o -> do
+            exactFields "OriginalErasure" ["format", "payload", "signature"] o
+            version "OriginalErasure" 1 =<< o .: "format"
+            payloadValue <- o .: "payload"
+            parsed <- settled (fromStored payloadValue)
+            signatureHex <- o .: "signature"
+            signature <- either (const (fail "invalid signature encoding")) pure
+                (convertFromBase Base16 (TE.encodeUtf8 signatureHex))
+            pure (parsed, signature)
+
+
+verifyPayload
+    :: Desk
+    -> Chronicle
+    -> OriginalErasurePayload
+    -> ByteString
+    -> IO (Either OriginalErasureCodecError OriginalErasurePayload)
+verifyPayload desk chronicle payload signature = do
+    let (peer, epoch) = case payload of
+            ErasureSealPayload seal ->
+                ( erasureAttestedBy (erasureSealAttestation seal)
+                , erasureAttestedEpoch (erasureSealAttestation seal)
+                )
+            ErasureLocationPayload erased ->
+                ( locationErasedBy (erasedAttestation erased)
+                , locationErasedEpoch (erasedAttestation erased)
+                )
+        membership = bookMembership (chronicled chronicle)
+    case validAt peer epoch membership of
+        Nothing -> pure (Left ErasureSignerNotMember)
+        Just member ->
+            case maybeCryptoError (Ed.publicKey (memberSigningKeyBytes (memberSigningKey member))) of
+                Nothing -> pure (Left ErasureSignerNotMember)
+                Just public ->
+                    case verifyBody public (T.unpack erasureKind) (toStored payload) signature of
+                        Left _ -> pure (Left ErasureSignatureInvalid)
+                        Right () -> validatePayload desk chronicle payload
+
+
+validatePayload
+    :: Desk
+    -> Chronicle
+    -> OriginalErasurePayload
+    -> IO (Either OriginalErasureCodecError OriginalErasurePayload)
+validatePayload desk chronicle payload = case payload of
+    ErasureSealPayload seal -> do
+        let body = erasureSealBody seal
+        if sealBook body /= deskBook desk
+            then pure (Left ErasureWrongBook)
+            else if sealId body /= sealId (sealBodyFor
+                (sealBook body)
+                (sealEvidence body)
+                (sealArtifact body)
+                (sealContentHash body)
+                (sealDeclarationTx body)
+                (sealDeclarationDigest body)
+                (sealLocations body))
+                then pure (Left ErasureSealDigestMismatch)
+                else if Map.lookup (sealDeclarationTx body) (txDigests chronicle) /= Just (sealDeclarationDigest body)
+                    then pure (Left ErasureDeclarationMismatch)
+                    else if not (declaresOriginal body chronicle)
+                        then pure (Left ErasureDeclarationMismatch)
+                        else pure (Right payload)
+    ErasureLocationPayload _ -> pure (Right payload)
+
+
+declaresOriginal :: OriginalErasureSealBody -> Chronicle -> Bool
+declaresOriginal body chronicle =
+    any matches (transcript chronicle)
+    where
+        matches (header, events) =
+            txId header == sealDeclarationTx body
+                && any matchesEvent events
+        matchesEvent (RedactionEvent (OriginalRedacted evidence artifact _ _ locations)) =
+            evidence == sealEvidence body
+                && artifact == sealArtifact body
+                && Set.fromList locations == Set.fromList (NE.toList (sealLocations body))
+                && length locations == length (NE.toList (sealLocations body))
+        matchesEvent _ = False
+
+
+signingSecret :: Desk -> IO (Either OriginalErasureCodecError Ed.SecretKey)
+signingSecret desk = case deskBook desk of
+    Id book -> case deskPeer desk of
+        Id peer ->
+            readKey (deskStore desk) book peer SigningKey >>= \case
+                Left _ -> pure (Left ErasureSigningKeyUnavailable)
+                Right Nothing -> pure (Left ErasureSigningKeyUnavailable)
+                Right (Just raw) ->
+                    pure (maybe (Left ErasureSigningKeyUnavailable) Right (maybeCryptoError (Ed.secretKey raw)))
+
+
+associatedData :: Desk -> KeyName -> ByteString
+associatedData desk name =
+    let Id book = deskBook desk
+    in BS.concat ["owl/original-erasure/1", LBS.toStrict (UUID.toByteString book), keyNameBytes name]
