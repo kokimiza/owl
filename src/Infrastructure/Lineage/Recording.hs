@@ -172,32 +172,21 @@ attachRecordAttachments lineage@(OpenLineage r _) ones =
 
 -- | 指定した Tx の暗号化に使った記録鍵の名前。Seal の鍵導出に使う。
 recordKeyNameFor :: OpenLineage -> Id 'KTx -> IO (Either StoreFailure (Maybe KeyName))
-recordKeyNameFor (OpenLineage r _) tx = case Map.lookup (txOf tx) (everyKept r) of
-    Nothing -> pure (Right Nothing)
-    Just kept -> search kept (Map.keys (copies kept))
+recordKeyNameFor (OpenLineage r _) tx
+    | Nothing <- locate r wanted = pure (Right Nothing)
+    | otherwise =
+        envelopesFor r maxBound [wanted] >>= \\case
+            Left (OfferUnread failure) -> pure (Left failure)
+            Left OfferMoved -> pure (Left (Faulty "record envelope moved while reading"))
+            Left (OfferLocked _) -> pure (Left (Faulty "record envelope key is unavailable"))
+            Right batch -> case traverse (fmap headerKey . readHeader) (carried batch) of
+                Left _ -> pure (Left (Faulty "record envelope is unreadable"))
+                Right [] -> pure (Right Nothing)
+                Right (key : keys)
+                    | all (== key) keys -> pure (Right (Just key))
+                    | otherwise -> pure (Left (Faulty "record key headers disagree"))
     where
-        search _ [] = pure (Right Nothing)
-        search kept (path : paths) =
-            fetch (store r) path >>= \case
-                Left failure -> pure (Left failure)
-                Right Nothing -> search paths
-                Right (Just bytes) ->
-                    let
-                        (envelopes, unreadable) = envelopesIn path bytes
-                        keys =
-                            [ headerKey header
-                            | envelope <- envelopes
-                            , Right header <- [readHeader envelope]
-                            , headerName header == named kept
-                            ]
-                    in
-                        case unreadable of
-                            Just _ -> pure (Left (Faulty "record envelope is unreadable"))
-                            Nothing -> case keys of
-                                [] -> search paths
-                                key : rest
-                                    | all (== key) rest -> pure (Right (Just key))
-                                    | otherwise -> pure (Left (Faulty "record key headers disagree"))
+        wanted = txOf tx
 
 
 -- | 誰の鍵で書くか。
