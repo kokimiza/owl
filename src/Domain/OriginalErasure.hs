@@ -141,7 +141,6 @@ applyOriginalErasureSeal
     -> OriginalErasureState
     -> Either OriginalErasureError OriginalErasureState
 applyOriginalErasureSeal seal state
-    | Set.size locations /= length (NE.toList (sealLocations body)) = Left DuplicateSealLocation
     | Just (earlier, attestations) <- Map.lookup identifier (erasureSeals state) =
         if earlier /= body
             then Left SealIdCollision
@@ -160,7 +159,7 @@ applyOriginalErasureSeal seal state
     where
         body = erasureSealBody seal
         identifier = sealId body
-        locations = Set.fromList (NE.toList (sealLocations body))
+        locations = sealLocations body
         conflicts (earlier, _) =
             sealDeclarationTx earlier == sealDeclarationTx body
                 && sealArtifact earlier == sealArtifact body
