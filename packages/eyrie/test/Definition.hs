@@ -253,8 +253,46 @@ defineWithout bounded muted' choice s =
                 ]
         cutFrom p xs = Set.unions [c | x <- Set.toList xs, Just c <- [Map.lookup (p, x) narrowed]]
         enrolsSomeone i = or [True | (i', _, _) <- enrolments, i' == i]
+        -- 互いに取り上げ合うコミットは、どちらも境界の内側に置く（MB7）
+        mutualTaking i = case signedBy (line i) of
+            Nothing -> False
+            Just signed ->
+                takingOnly i
+                    && or
+                        [ source (author other) `elem` targetsOf i
+                        | v <- Set.toList everything
+                        , v /= i
+                        , takingOnly v
+                        , Just other <- [signedBy (line v)]
+                        , source (author signed) `elem` targetsOf v
+                        , Set.notMember v (ancestorsOf i)
+                        , Set.notMember i (ancestorsOf v)
+                        ]
+        takingOnly i =
+            let
+                cs = [c | (i', _, c) <- effects, i' == i]
+            in
+                not (null cs) && all onlyTaking cs && any taking cs
+        targetsOf i =
+            [ source target
+            | (i', _, c) <- effects
+            , i' == i
+            , target <- case c of
+                Revoke target -> [target]
+                Withdraw target _ -> [target]
+                _ -> []
+            ]
+        onlyTaking = \case
+            Revoke _ -> True
+            Withdraw _ _ -> True
+            Entrust _ _ -> True
+            _ -> False
+        taking = \case
+            Revoke _ -> True
+            Withdraw _ _ -> True
+            _ -> False
         within i =
-            not bounded || case signedBy (line i) of
+            not bounded || mutualTaking i || case signedBy (line i) of
                 Nothing -> all within (parents i)
                 Just signed ->
                     and

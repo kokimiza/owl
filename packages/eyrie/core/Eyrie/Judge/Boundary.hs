@@ -86,7 +86,6 @@ extendLimits history standing from old = maybe (whole, moved) (,IntSet.empty) qu
             _ -> True
         alone limits n
             | any (`IntSet.member` downstream limits) (parentNumbers history n) = Nothing
-            | bindingAt standing n = Just limits
             | otherwise = Just (maybe limits (turnedAway limits n) (nonEmpty (Set.toList (causes limits n))))
         turnedAway limits n some =
             limits {
@@ -175,14 +174,52 @@ judgeBoundary history standing
             spreadRevocations knew outside admissions withdrawnFrom (Map.fromListWith IntSet.union revocations)
 
         origin = originOf admissions
+        -- 互いに取り上げ合うコミットは、どちらも境界の内側に置く（MB7）。
+        -- 片方だけ外に置くと、届いた順で効く方が決まり、端末ごとに構成員が食い違う。
+        -- 取り上げるだけのコミットに限る。裏書きには数えない（entitled は別に見る）。
+        mutualTaking n signed =
+            takingOnly n
+                && or
+                    [ origin (author other) `elem` targetsOf n
+                    | m <- IntMap.keys (effectiveControls standing)
+                    , m /= n
+                    , takingOnly m
+                    , Just other <- [signedBy =<< lineageAt history m]
+                    , origin (author signed) `elem` targetsOf m
+                    , not (isWithin history m n)
+                    , not (isWithin history n m)
+                    ]
+        takingOnly n = case IntMap.lookup n (effectiveControls standing) of
+            Nothing -> False
+            Just cs ->
+                not (Map.null cs)
+                    && all onlyTaking (Map.elems cs)
+                    && any taking (Map.elems cs)
+        targetsOf n =
+            [ origin target
+            | cs <- toList (IntMap.lookup n (effectiveControls standing))
+            , control <- Map.elems cs
+            , target <- case control of
+                Revoke target -> [target]
+                Withdraw target _ -> [target]
+                _ -> []
+            ]
+        onlyTaking = \case
+            Revoke _ -> True
+            Withdraw _ _ -> True
+            Entrust _ _ -> True
+            _ -> False
+        taking = \case
+            Revoke _ -> True
+            Withdraw _ _ -> True
+            _ -> False
         -- 失効が知っているコミットは境界の内側なので、その主体が後で止められても、裏書きに数え続ける
         trusted n = all (all (IntSet.null . outside n) . (`Map.lookup` distrusted)) . Map.keys
         relianceAt n = foldMap reliance (signedBy =<< lineageAt history n)
         -- 取り上げられた権限を、取り上げた者の知らないところで使った記録も、裏書きに数えない
         entitled n relied =
-            bindingAt standing n
-                || trusted n relied
-                    && all (IntSet.null . uncurry (withdrawnOutside n)) (Map.toList relied)
+            trusted n relied
+                && all (IntSet.null . uncurry (withdrawnOutside n)) (Map.toList relied)
         withdrawnOutside n p permissions =
             outside
                 n
@@ -217,7 +254,7 @@ judgeBoundary history standing
                 record causes = maybe found (\some -> IntMap.insert n some found) (nonEmpty (Set.toList causes))
 
         causesOf n signed
-            | bindingAt standing n = Set.empty
+            | mutualTaking n signed = Set.empty
             | otherwise = Set.unions (revokedCauses : withdrawnCauses)
             where
                 self = origin (author signed)
@@ -360,28 +397,3 @@ endorsementsOf history standing weight origin counts = foldl' pass IntMap.empty 
             , Just signed <- [signedBy =<< lineageAt history n]
             , counts n (reliance signed)
             ]
-
-
-{- | 権限を取り上げるだけのコミットか（MB7）。
-
-並行して互いを失効・縮小させたら、どちらも効かせる。境界の外に置くと、先に届いた方だけが
-効いて、端末ごとに構成員が違ったままになる。登録を含むものは当たらない。鍵の受け渡しは、
-失効に伴う鍵の更新のために許す。
--}
-bindingAt :: Standing permission -> Number -> Bool
-bindingAt standing n = case IntMap.lookup n (effectiveControls standing) of
-    Nothing -> False
-    Just controls ->
-        not (Map.null controls)
-            && all onlyTaking (Map.elems controls)
-            && any taking (Map.elems controls)
-    where
-        onlyTaking = \case
-            Revoke _ -> True
-            Withdraw _ _ -> True
-            Entrust _ _ -> True
-            _ -> False
-        taking = \case
-            Revoke _ -> True
-            Withdraw _ _ -> True
-            _ -> False

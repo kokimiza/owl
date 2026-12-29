@@ -100,7 +100,7 @@ spec = do
         it "FR-EYR-114 lets both take effect when two devices revoke each other" do
             let
                 ws = [control 1 origin a (Revoke b), control 2 origin b (Revoke a), entry 3 origin c (bill 3)]
-            ws `shouldJudge` [(1, Beyond), (2, Beyond), (3, In)]
+            ws `shouldJudge` [(1, In), (2, In), (3, In)]
             (ws <> [entry 4 (sampleId 1) b (bill 4)]) `shouldJudge` [(4, Refused)]
         it "lets a device record its own revocation" $
             [control 1 origin b (Revoke b), entry 2 origin b (bill 2)] `shouldJudge` [(1, In), (2, Beyond)]
