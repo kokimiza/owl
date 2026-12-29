@@ -15,6 +15,8 @@ module Infrastructure.Lineage.Recording
     , Founding (..)
     , foundLineage
     , openLineage
+    , recordAttachments
+    , attachRecordAttachments
     , Statement (..)
     , Through (..)
     , PlannedRecord
@@ -143,6 +145,20 @@ openLineage org desk at = runExceptT do
                 at
                 (pure . openedBook)
     liftIO (delivering desk at held >>= compared desk)
+
+
+-- | 記録に付いている付帯物を読む。付帯物の内容の検証は利用側が行う。
+recordAttachments :: OpenLineage -> IO (Either Trouble [Attachment])
+recordAttachments (OpenLineage r _) =
+    first NotAttached . fmap (Map.elems . attachedOnes) <$> attachedTo (store r)
+
+
+-- | 検証済みの付帯物を追記する。同じ付帯物は Eyrie が内容名で重複を除く。
+attachRecordAttachments :: OpenLineage -> [Attachment] -> IO (Either Trouble OpenLineage)
+attachRecordAttachments lineage@(OpenLineage r _) ones =
+    attach (store r) ones >>= \case
+        Left failure -> pure (Left (NotAttached failure))
+        Right () -> pure (Right lineage)
 
 
 -- | 誰の鍵で書くか。
