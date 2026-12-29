@@ -53,6 +53,13 @@ spec = describe "original erasure seals" do
         state <- either (fail . show) pure seeded
         shouldBe (applyOriginalErasureSeal conflicting state) (Left ConflictingSealForDeclaration)
 
+    it "requires seals to form a contiguous append-only sequence" do
+        shouldBe
+            (applyOriginalErasureSeal (seal {erasureSealBody = body {sealSequence = 2}}) emptyOriginalErasure)
+            (Left SealSequenceGap)
+        result <- expectSeal
+        shouldBe (nextSealSequence result) 2
+
     it "rejects duplicate locations in a seal" do
         shouldBe
             (applyOriginalErasureSeal (seal {erasureSealBody = body {sealLocations = firstLocation :| [firstLocation]}}) emptyOriginalErasure)
@@ -95,7 +102,7 @@ spec = describe "original erasure seals" do
         later = UTCTime (fromGregorian 2026 12 30) 0
         body =
             OriginalErasureSealBody
-                identifier book evidence artifact content tx txDigest
+                identifier 1 book evidence artifact content tx txDigest
                 (firstLocation :| [secondLocation])
         seal = OriginalErasureSeal body (OriginalErasureAttestation peer (Epoch 1) now)
         expectSeal =
