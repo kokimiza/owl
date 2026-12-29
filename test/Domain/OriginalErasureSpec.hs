@@ -6,6 +6,8 @@ import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..))
 import Test.Hspec
 
+import Domain.Book.Context (findUsableLocations, isOriginalRedacted)
+import Domain.Book.State (emptyBookState, withOriginalErasure)
 import Domain.OriginalErasure
 import Domain.Shared.Digest
 import Domain.Shared.Epoch (Epoch (..))
@@ -28,6 +30,11 @@ spec = describe "original erasure seals" do
 
     it "blocks original access when the erasure state is unconfirmed" do
         shouldBe (originalIsErased evidence artifact unconfirmedOriginalErasure) True
+
+    it "blocks original locations when the sidecar cannot be verified" do
+        let state = withOriginalErasure unconfirmedOriginalErasure emptyBookState
+        shouldBe (isOriginalRedacted evidence state) True
+        shouldBe (findUsableLocations evidence state) []
 
     it "merges multiple attestations for the same logical seal" do
         result <- expectSeal
