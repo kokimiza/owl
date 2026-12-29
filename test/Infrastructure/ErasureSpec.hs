@@ -292,14 +292,14 @@ spec = describe "9.15.4 FR-RET-004 宣言した抹消の実体は、すべての
             traverse_ (\d -> exchangeManifests d owner >>= accepted) [second, third]
             files `shouldReturn` before'
             received <- open owner
-            redactIn received >>= \\case
+            redactIn received >>= \case
                 RedactionWaiting _ holds -> toList holds `shouldBe` awaitingSeal [second, third]
                 _ -> expectationFailure "deletion started before every peer received the seal"
             files `shouldReturn` before'
             for_ [second, third] (deliver id owner)
             for_ [second, third] (recordErasureReceipt owner)
             ready <- open owner
-            redactIn ready >>= \\case
+            redactIn ready >>= \case
                 RedactionDone _ results -> map (isRight . snd) results `shouldBe` [True]
                 _ -> expectationFailure "not deleted after seal convergence"
             files `shouldReturn` Set.empty
