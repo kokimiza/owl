@@ -19,6 +19,7 @@ module Domain.OriginalErasure
     , sealsOf
     , attestationsOf
     , locationAttestationsOf
+    , evidenceIsErased
     , originalIsErased
     , pendingLocations
     )
@@ -184,9 +185,16 @@ locationAttestationsOf identifier location =
     Map.findWithDefault Set.empty (identifier, location) . erasedLocations
 
 
+evidenceIsErased :: Id 'KEvidence -> OriginalErasureState -> Bool
+evidenceIsErased evidence state =
+    erasureTrust state == ErasureUnconfirmed
+        || any ((== evidence) . sealEvidence) (sealsOf state)
+
+
 originalIsErased :: Id 'KEvidence -> Id 'KArtifact -> OriginalErasureState -> Bool
-originalIsErased evidence artifact =
-    any (\body -> sealEvidence body == evidence && sealArtifact body == artifact) . sealsOf
+originalIsErased evidence artifact state =
+    evidenceIsErased evidence state
+        || any (\body -> sealEvidence body == evidence && sealArtifact body == artifact) (sealsOf state)
 
 
 pendingLocations :: OriginalErasureSealDigest -> OriginalErasureState -> [LocationId]
