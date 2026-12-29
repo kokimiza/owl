@@ -85,16 +85,14 @@ data OriginalLocationAttestation = OriginalLocationAttestation
 
 
 data OriginalErasureState = OriginalErasureState
-    { erasureBook :: Id 'KBook
-    , erasureSeals :: Map OriginalErasureSealDigest (OriginalErasureSealBody, Set OriginalErasureAttestation)
+    { erasureSeals :: Map OriginalErasureSealDigest (OriginalErasureSealBody, Set OriginalErasureAttestation)
     , erasedLocations :: Map (OriginalErasureSealDigest, LocationId) (Set OriginalLocationAttestation)
     }
     deriving stock (Data, Eq, Generic, Show)
 
 
 data OriginalErasureError
-    = SealForAnotherBook
-    | DuplicateSealLocation
+    = DuplicateSealLocation
     | SealIdCollision
     | ConflictingSealForDeclaration
     | UnknownErasureSeal
@@ -102,8 +100,8 @@ data OriginalErasureError
     deriving stock (Data, Eq, Generic, Show)
 
 
-emptyOriginalErasure :: Id 'KBook -> OriginalErasureState
-emptyOriginalErasure book = OriginalErasureState book Map.empty Map.empty
+emptyOriginalErasure :: OriginalErasureState
+emptyOriginalErasure = OriginalErasureState Map.empty Map.empty
 
 
 applyOriginalErasureSeal
@@ -111,7 +109,6 @@ applyOriginalErasureSeal
     -> OriginalErasureState
     -> Either OriginalErasureError OriginalErasureState
 applyOriginalErasureSeal seal state
-    | sealBook body /= erasureBook state = Left SealForAnotherBook
     | Set.size locations /= length (NE.toList (sealLocations body)) = Left DuplicateSealLocation
     | Just (earlier, _) <- Map.lookup identifier (erasureSeals state)
     , earlier /= body = Left SealIdCollision
