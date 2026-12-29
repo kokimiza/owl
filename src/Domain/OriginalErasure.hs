@@ -43,7 +43,7 @@ import Data.Set qualified as Set
 import Domain.Membership (PeerId)
 import Domain.Shared.Digest (ContentHash, OriginalErasureSealDigest, TxDigest)
 import Domain.Shared.Epoch (Epoch)
-import Domain.Shared.Id (Id, Kind (KArtifact, KBook, KEvidence, KLocation, KTx))
+import Domain.Shared.Id (Id, Kind (KArtifact, KBook, KEvidence, KTx))
 import Domain.Storage.Location (LocationId)
 
 
