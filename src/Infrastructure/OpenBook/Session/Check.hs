@@ -1,6 +1,11 @@
+{-# LANGUAGE PatternSynonyms #-}
+
 -- | 帳簿の検査と、残ったロックの解除。
 module Infrastructure.OpenBook.Session.Check
     ( BookCheck (..)
+    , RecordNotice
+    , data BehindControl
+    , data ControlUnconfirmed
     , checkBook
     , unlockBook
     )
@@ -18,6 +23,7 @@ import Domain.Book.Erasure (ErasureHold)
 import Domain.Shared.Check (CheckResult, CheckStatus (..), Finding (..), mkCheckResult)
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
+import Infrastructure.Lineage.Trouble (Notice (BehindControl, ControlUnconfirmed))
 import Infrastructure.OpenBook.Session.Lineage (lineageIn, recordFolder)
 import Infrastructure.Storage.Local (StorageError (..), orphans, storageIO)
 import Infrastructure.Store.Tx
@@ -34,6 +40,10 @@ import Infrastructure.Store.Tx
 
 import Domain.Book qualified as Book
 import Domain.Evidence qualified as E
+import Infrastructure.Lineage.Trouble qualified as Trouble
+
+
+type RecordNotice = Trouble.Notice
 
 
 -- | 帳簿の検査（@owl check@）の結果：正本の Tx の数・末端の数・照合の結果。
@@ -47,6 +57,8 @@ data BookCheck = BookCheck {
     , checkedPending :: [(PendingRedaction, [ErasureHold])]
     -- ^ 抹消を宣言したが、実体をまだ消していないもの（9.15.4）
     , checkedOrphans :: Either StorageError [(E.EvidenceId, E.ArtifactId)]
+    , checkedNotices :: [RecordNotice]
+    -- ^ 記録を開いたときの注意。巻き戻しの疑い（'BehindControl'）を捨てない
     }
     deriving stock (Eq, Show)
 
@@ -61,7 +73,7 @@ checkBook keys peer now root = do
             lineageIn keys peer root False >>= \case
                 Left err -> pure (Left err)
                 Right Nothing -> pure (Left (MissingIdentity (recordFolder root)))
-                Right (Just (_, chronicle, _)) -> do
+                Right (Just (_, chronicle, notices)) -> do
                     let
                         state = chronicled chronicle
                         report =
@@ -84,6 +96,7 @@ checkBook keys peer now root = do
                             , checkedReviews = Book.checkBook (inputsFrom report) state
                             , checkedPending = []
                             , checkedOrphans = files
+                            , checkedNotices = notices
                             }
         checkStored =
             loadBookFull keys root peer >>= \case
@@ -102,6 +115,7 @@ checkBook keys peer now root = do
                             , checkedReviews = Book.checkBook (inputsFrom (storedReport b)) state
                             , checkedPending = waiting
                             , checkedOrphans = files
+                            , checkedNotices = []
                             }
         -- 原本のファイルは読まないので、その状態は渡さない（未検証として示す）
         inputsFrom report =

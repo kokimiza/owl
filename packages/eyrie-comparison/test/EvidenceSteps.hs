@@ -191,7 +191,7 @@ evidenceCommands name state =
             ( 2
             , one'
                 WritePreservation
-                ((\o r -> Preservation.ReleaseObligation o r (fromGregorian 2060 1 1)) <$> obligation <*> why)
+                ((\o r -> Preservation.ReleaseObligation o r (fromGregorian 2027 3 1)) <$> obligation <*> why)
             )
         , (3, one' WritePreservation (Preservation.RecordPreservation <$> measured))
         ,

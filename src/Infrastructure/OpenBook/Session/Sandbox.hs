@@ -30,6 +30,7 @@ import Data.Text (Text)
 import Data.Time.Calendar (Day)
 import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
+import System.Directory (doesDirectoryExist, doesFileExist)
 
 import Data.Map.Strict qualified as Map
 
@@ -48,8 +49,9 @@ import Infrastructure.IdGen (generateId)
 import Infrastructure.Lineage.RecoveryKey (newRecoveryKey)
 import Infrastructure.Lineage.Sandbox
 import Infrastructure.Membership (ensurePeerKeys)
+import Infrastructure.OpenBook.Session.Lineage (recordFolder)
 import Infrastructure.OpenBook.Session.State
-import Infrastructure.Store.Identity (saveIdentity)
+import Infrastructure.Store.Identity (identityFile, saveIdentity)
 import Infrastructure.Store.Layout.Failure (StoreReason (..))
 import Infrastructure.Store.Tx
     ( StoreError (..)
@@ -90,6 +92,12 @@ prepareBook :: OpenBook -> RecoveryCode -> IO (Either StoreError OpenBook)
 prepareBook b code = case openedRepository b of
     Just _ -> pure (Right b)
     Nothing -> runExceptT do
+        -- 開いた後に帳簿が作られていたら、新しい鍵で上書きしない
+        identity <- liftIO (doesFileExist (identityFile (openedRoot b)))
+        record <- liftIO (doesDirectoryExist (recordFolder (openedRoot b)))
+        if identity || record
+            then throwError (BookExists (openedRoot b))
+            else pure ()
         book <- liftIO generateId
         let
             Id repository = book

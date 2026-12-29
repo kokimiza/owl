@@ -27,7 +27,10 @@ presentCheck lang = \case
                 | problems@(_ : _) <- [reportProblems report]
                 , line <- [IntegrityErrors (T.intercalate listSeparator (map errorName problems)), ViewOnly]
                 ]
-            warnings = concat (integrityWarnings report)
+            warnings =
+                concat (integrityWarnings report)
+                    <> [SyncToCheck | BehindControl `elem` checkedNotices c]
+                    <> [SeenUnreadable | ControlUnconfirmed `elem` checkedNotices c]
             info = [PendingTxs (length (reportPending report)) | not (null (reportPending report))]
             orphanWarnings = case checkedOrphans c of
                 Right items -> [T.unwords [orphanLabelText lang, T.show (length items)] | not (null items)]

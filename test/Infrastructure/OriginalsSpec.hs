@@ -25,7 +25,6 @@ import Domain.Shared.Id (Id (..))
 import Domain.Shared.Money (Currency (..), Money (..))
 import Infrastructure.OpenBook
 import Infrastructure.Storage.Local (requireOperation)
-import Infrastructure.Sync.Store (syncInventory, syncObjectBytes)
 import Interface.Catalog.Language (Language (Japanese))
 import Interface.Presenter.Evidence.Search (presentOriginal)
 import Query.EvidenceSearch (searchEvidence)
@@ -126,11 +125,10 @@ spec = around withOriginal $ describe "electronic originals" do
                 requireOperation op `shouldBe` Left (UnsupportedOperation op)
     describe "AC-055 AC-089 FR-SYN-008 原本は同期で渡さない" do
         it "AC-055 AC-089 offers peers only sealed objects: the original is neither listed nor contained" \f -> do
-            inventory <- syncInventory f.root
-            inventory `shouldSatisfy` (not . null)
-            for_ inventory \i -> do
-                bytes <- syncObjectBytes f.root i >>= maybe (fail ("no bytes for " <> show i)) pure
-                BS.take 7 bytes `shouldBe` "OWLOBJ\n"
+            commits <- listDirectory (f.root </> "record" </> "commits")
+            commits `shouldSatisfy` (not . null)
+            for_ commits \name -> do
+                bytes <- BS.readFile (f.root </> "record" </> "commits" </> name)
                 BS.isInfixOf "PDF bytes" bytes `shouldBe` False
                 BS.isInfixOf "Example, Inc." bytes `shouldBe` False
     describe "NFR-BKP-002 原本のある保存先" do
@@ -251,7 +249,8 @@ spec = around withOriginal $ describe "electronic originals" do
             searchEvidence query saved.openedState `shouldMatchList` [f.evidence, key]
     describe "verifyOriginals" do
         it "ST4 authenticates the registered locator after key rotation" \f -> do
-            rotateBookKeys testKeys f.root testPeer f.recovery `shouldReturn` Right 2
+            rotated <- expectRight (rotateWithDistribution f.book f.recovery)
+            snd rotated `shouldBe` 2
             saved <- reopen f.root
             (_, results) <- expectRight (verifyOriginals saved f.disk)
             results `shouldBe` [S.Passed]

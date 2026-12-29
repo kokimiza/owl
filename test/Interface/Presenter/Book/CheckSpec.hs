@@ -7,7 +7,7 @@ import Data.Text qualified as T
 
 import Domain.Book (BookState, emptyBookState)
 import Domain.Shared.Check
-import Infrastructure.OpenBook (BookCheck (..), LoadReport (..), checkBook)
+import Infrastructure.OpenBook (BookCheck (..), LoadReport (..), checkBook, data BehindControl)
 import Interface.Catalog.Language (Language (..))
 import Interface.Presenter.Book.Check (presentCheck)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
@@ -32,6 +32,7 @@ soundWith state reviews =
         , checkedReviews = reviews
         , checkedPending = []
         , checkedOrphans = Right []
+        , checkedNotices = []
         }
 
 
@@ -66,6 +67,14 @@ spec = describe "21.3 owl check" do
         noticeTone
             (outcomeNotice (presentCheck Japanese (Right (soundWith s [reviewed "CHK-JNL-01" Error]))))
             `shouldBe` Failed
+    it "shows a rolled-back folder as a warning and ends with 3" do
+        s <- bookCreated
+        let
+            checked = (soundWith s []) {checkedNotices = [BehindControl]}
+            Outcome notice code = presentCheck Japanese (Right checked)
+            Outcome sound _ = presentCheck Japanese (Right (soundWith s []))
+        code `shouldBe` 3
+        length (noticeLines notice) `shouldBe` length (noticeLines sound) + 1
     it "7.1 21.3 checks the stored book itself, and reports the inventory as checked" $
         withTempDir \root -> do
             h <- closingHistory

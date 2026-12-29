@@ -122,7 +122,7 @@ retryingWhileRead :: IO () -> IO ()
 retryingWhileRead action = go (100 :: Int)
     where
         go left = do
-            done <- tryJust (guard . isPermissionError) action
+            done <- tryJust (\failure -> failure <$ guard (isPermissionError failure)) action
             case done of
                 Right () -> pure ()
                 Left failure

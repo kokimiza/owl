@@ -1,3 +1,5 @@
+{-# LANGUAGE PatternSynonyms #-}
+
 {- | 開いている帳簿：純粋なユースケースを包む IO の外殻（Functional Core, Imperative Shell。設計書 3.2）。
 
 帳簿を読み込み（'openBook'）、ユースケースに時計・時間帯・新しい識別子・主体を渡し、確定した Tx を
@@ -46,6 +48,9 @@ module Infrastructure.OpenBook.Session
 
       -- * 帳簿の検査・ロックの解除・バックアップと復元（9.4・9.5.3・9.14）
     , BookCheck (..)
+    , RecordNotice
+    , data BehindControl
+    , data ControlUnconfirmed
     , checkBook
     , LockOwner (..)
     , unlockBook

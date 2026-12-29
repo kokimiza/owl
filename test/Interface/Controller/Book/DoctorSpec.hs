@@ -5,11 +5,15 @@
 -}
 module Interface.Controller.Book.DoctorSpec (spec) where
 
+import Data.Foldable (traverse_)
 import System.Directory
-    ( createDirectory
+    ( copyFile
+    , createDirectory
     , createDirectoryIfMissing
     , doesDirectoryExist
     , getCurrentDirectory
+    , listDirectory
+    , removeDirectoryRecursive
     )
 import System.FilePath ((</>))
 import Test.Hspec
@@ -21,7 +25,6 @@ import Application.Command.Chart.AddAccount (addAccount)
 import Application.Port.Chart.AddAccount
 import Domain.Shared.Actor (declaredUser)
 import Infrastructure.OpenBook
-import Infrastructure.Store.Manifest (manifestPath)
 import Interface.Controller.Book.Doctor
 import Interface.Presenter.Book.Doctor (Component (..), Finding (..))
 import Support.AppFixtures (createRequest)
@@ -80,9 +83,12 @@ spec = describe "UX-022 examineEnvironment" do
                     expectRight
                         (runUseCase b \env st -> addAccount env st (AddAccountRequest n n "51" True False False False))
             _ <- record "5801"
-            older <- BS.readFile (manifestPath root testPeer)
+            let
+                older = dir </> "older"
+            copyTree root older
             _ <- record "5802"
-            BS.writeFile (manifestPath root testPeer) older
+            removeDirectoryRecursive root
+            copyTree older root
             findings <- examineEnvironment keys (environment dir) root
             [length warnings | StoreSuspect warnings <- findings] `shouldSatisfy` any (> 0)
             findings `shouldNotContain` [StoreSound]
@@ -109,3 +115,16 @@ spec = describe "UX-022 examineEnvironment" do
                 (Environment (Left (dir </> "device-id")) [(Hushway, dir </> "hushway")])
                 root
                 `shouldReturn` [DeviceBroken (dir </> "device-id"), ComponentPresent Hushway (dir </> "hushway")]
+
+
+copyTree :: FilePath -> FilePath -> IO ()
+copyTree from to = do
+    createDirectoryIfMissing True to
+    names <- listDirectory from
+    traverse_ copyOne names
+    where
+        copyOne name = do
+            directory <- doesDirectoryExist (from </> name)
+            if directory
+                then copyTree (from </> name) (to </> name)
+                else copyFile (from </> name) (to </> name)

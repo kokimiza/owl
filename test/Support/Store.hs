@@ -27,7 +27,8 @@ import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import Data.List (isSuffixOf)
 import Data.Text (Text)
 import Data.UUID.Types (UUID)
-import System.Directory (doesFileExist)
+import System.Directory (doesDirectoryExist, doesFileExist, listDirectory)
+import System.FilePath ((</>))
 import System.IO.Unsafe (unsafePerformIO)
 
 import Data.ByteArray qualified as BA
@@ -122,9 +123,13 @@ sealObject keys signer objectId book kind body = do
     encodeObject keys signer objectId book kind sealed >>= either fail pure
 
 
--- | 保存オブジェクトの数（保存オブジェクトは Tx だけ）。
+-- | 記録した Tx の数。記録のある帳簿では記録のファイル、ない帳簿では保存オブジェクトを数える。
 storedTxCount :: FilePath -> IO Int
-storedTxCount root = length <$> objectFiles root
+storedTxCount root = do
+    let
+        commits = root </> "record" </> "commits"
+    present <- doesDirectoryExist commits
+    if present then length <$> listDirectory commits else length <$> objectFiles root
 
 
 {- | 既存の決定的な履歴を複数の端末で再生するためのテスト専用鍵。

@@ -11,6 +11,7 @@ module Infrastructure.Lineage.Chronicle
     )
 where
 
+import Data.ByteString (ByteString)
 import Data.Foldable (fold)
 import Data.Map.Strict (Map)
 import Data.Maybe (listToMaybe)
@@ -18,6 +19,7 @@ import Data.Set (Set)
 import Data.Text (Text)
 import Data.Time.Calendar (fromGregorian)
 import Data.Time.Clock (UTCTime (..))
+import Data.Word (Word32)
 import Eyrie hiding (Judged)
 
 import Data.List.NonEmpty qualified as NE
@@ -25,7 +27,9 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Eyrie qualified (Judged (..))
 
-import Domain.Authority (Permission (DeviceOf))
+import Domain.Authority (Change (HandingKey), Permission (DeviceOf))
+import Domain.Authority.Carried (Carried (..))
+import Domain.Authority.Key (recordKeyNameBytes)
 import Domain.Authority.Speaker (claimOf)
 import Domain.Book (BookId, BookState, TxHeader (..), TxLink (..), applyEvent, noteTransaction)
 import Domain.Book.Merge (mergeRule)
@@ -56,7 +60,10 @@ data Chronicle = Chronicle {
     , readUpTo :: Set CommitId
     -- ^ どの先端まで読んだか
     , readWithout :: Set ValueRef
-    -- ^ 読んだときの、抹消の宣言
+    , keyVersions :: Map Word32 ByteString
+    {- ^ 鍵の版ごとの記録の鍵の名前。原本を封じる鍵は、その版の記録の鍵から導く
+    ^ 読んだときの、抹消の宣言
+    -}
     }
     deriving stock (Eq, Show)
 
@@ -67,6 +74,7 @@ data Told = Told {
     , toldEvents :: [DomainEvent]
     , toldBy :: Maybe PeerId
     , toldDigest :: TxDigest
+    , toldKeys :: [ByteString]
     }
 
 
@@ -93,6 +101,7 @@ chronicleOf book range judged r = fmap finished <$> toldIn book range r
                     , beyond = map txOf (Set.toList (Set.difference (adoptedHeads (calculated r)) included))
                     , readUpTo = included
                     , readWithout = erasures r
+                    , keyVersions = versionsOf (reverse told)
                     }
 
 
@@ -126,6 +135,8 @@ followed book earlier r
                             , transcript = transcript earlier <> [(header, events)]
                             , writtenBy = maybe id (Map.insert (txId header)) (toldBy single) (writtenBy earlier)
                             , txDigests = Map.insert (txId header) (toldDigest single) (txDigests earlier)
+                            , keyVersions =
+                                foldl' (assignVersion (toldKeys single)) (keyVersions earlier) (versionsIn events)
                             , readUpTo = Set.singleton (refersTo top)
                             }
                 where
@@ -155,6 +166,7 @@ tell book entry =
         events
         peer
         (sha256 (commitIdBytes (identity print')))
+        keys
     where
         print' = Eyrie.judgedFootprint entry
         remark = Eyrie.judgedEntry entry >>= either (const Nothing) Just . fromRemark . about
@@ -163,6 +175,10 @@ tell book entry =
             -- 統合には、書いた者も時刻もない
             Nothing -> (System mergeRule, UTCTime (fromGregorian 1970 1 1) 0)
         events = [event | Stated event <- foldMap spoken (Eyrie.judgedEntry entry)]
+        keys =
+            [ recordKeyNameBytes name
+            | Carrying (Carried (HandingKey name _) _) <- foldMap spoken (Eyrie.judgedEntry entry)
+            ]
         -- 最初の記録を書いた端末は、その記録で登録される。使った権限には、まだない
         peer = listToMaybe (founders <> [d | DeviceOf d <- Set.toList held])
         founders = [d | MembershipEvent (OrganizationCreated _ _ d _ _) <- events]
@@ -192,3 +208,30 @@ reasonGiven :: Document r -> Text
 reasonGiven = \case
     Written text -> text
     _ -> ""
+
+
+-- | 記録が決める鍵の版。組織の作成が 1、鍵の更新がその版。
+versionsIn :: [DomainEvent] -> [Word32]
+versionsIn events =
+    [1 | MembershipEvent (OrganizationCreated {}) <- events]
+        <> [version | MembershipEvent (DataKeyRotated version) <- events]
+
+
+{- | 版ごとの記録の鍵の名前。版を決める記録で新しく渡した鍵が、その版の鍵である。
+前に渡した鍵を同じ記録で渡し直しても、版の鍵にはならない。
+-}
+versionsOf :: [Told] -> Map Word32 ByteString
+versionsOf = snd . foldl' step (Set.empty, Map.empty)
+    where
+        step (seen, versions) one =
+            ( seen <> Set.fromList (toldKeys one)
+            , foldl' (assignVersion fresh) versions (versionsIn (toldEvents one))
+            )
+            where
+                fresh = [name | name <- toldKeys one, Set.notMember name seen]
+
+
+assignVersion :: [ByteString] -> Map Word32 ByteString -> Word32 -> Map Word32 ByteString
+assignVersion fresh versions version = case fresh of
+    [name] -> Map.insert version name versions
+    _ -> versions
