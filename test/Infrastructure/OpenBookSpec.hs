@@ -1,8 +1,10 @@
 -- | 開いている帳簿：ユースケースの実行と Canonical Store への保存（NFR-REL-001, E-STO-002）。
 module Infrastructure.OpenBookSpec (spec) where
 
+import Data.Foldable (toList)
 import Data.UUID.Types (fromWords)
 import System.Directory (removeFile)
+import System.FilePath (takeDirectory)
 import Test.Hspec
 
 import Data.ByteString qualified as BS
@@ -17,17 +19,23 @@ import Application.Port.Transaction.RecordTransaction (RecordTransactionRequest 
 import Domain.Book
     ( TxHeader (..)
     , TxLink (..)
+    , bookIdentity
     , bookLedger
     , emptyBookState
     )
 import Domain.Shared.Actor (declaredUser)
+import Domain.Shared.Id (Id (..))
+import Infrastructure.Lineage.Chronicle (Chronicle (..))
+import Infrastructure.Lineage.KeyRing (Desk (..))
 import Infrastructure.OpenBook
+import Infrastructure.Store.Identity (saveIdentityWithOrganization)
 import Infrastructure.Store.Manifest (saveManifest, saveSeen, seenFile)
 import Infrastructure.Store.Object (objectPath)
 import Infrastructure.Store.Tx (StoredBook (..), loadBook, stxObject)
 import Query.NetworkPulse (TrustCheck (..))
-import Support.AppFixtures (createRequest, purchase)
+import Support.AppFixtures (createRequest, dummyPeer, purchase)
 import Support.Fixtures (expectJust)
+import Support.Lineage (Made (..), making)
 import Support.Store (initializeTestBook, storedTxCount, testKeys, testPeer)
 import Support.TempDir (withTempDir)
 
@@ -169,3 +177,21 @@ spec = describe "OpenBook" $ do
                     [c | c@(IntegrityBroken _) <- checks] `shouldSatisfy` (not . null)
                     [c | c@(ChainVerified _) <- checks] `shouldBe` []
                 tips -> expectationFailure ("expected one stored tip, got " <> show tips)
+
+    describe "eyrie の記録の器" $ do
+        it "FR-EYR-036 記録で作った帳簿を開くと、Chronicle と注意が器に入る" $ making \made -> do
+            let
+                root = takeDirectory (folder made)
+                Id peerRaw = dummyPeer
+            saveIdentityWithOrganization root (deskBook (desk made)) (Just (organization made))
+            book <-
+                openBook (deskStore (desk made)) peerRaw (declaredUser "owner") root >>= either (fail . show) pure
+            chronicle <- expectJust "Chronicle" (openedChronicle book)
+            bookIdentity (chronicled chronicle) `shouldBe` bookIdentity (created made)
+            map snd (transcript chronicle) `shouldBe` [toList (createdEvents made)]
+            openedNotices book `shouldBe` []
+            openedChecks book `shouldSatisfy` notElem ControlUnconfirmedFound
+        it "FR-EYR-036 記録のない帳簿では器は空で、今までどおり開く" $ withTempDir \root -> do
+            book <- opened root
+            openedChronicle book `shouldBe` Nothing
+            openedNotices book `shouldBe` []

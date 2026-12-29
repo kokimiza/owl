@@ -7,7 +7,9 @@ import Test.Hspec
 import Domain.Period.FiscalYear (PeriodId (..), PeriodLookupResult (..), PeriodStatus (..))
 import Interface.Catalog.Cli.Status
 import Interface.Catalog.Language (Language (..))
+import Interface.Catalog.Network.Pulse (checkLineText)
 import Interface.Presenter.Book.Status
+import Query.NetworkPulse (TrustCheck (..))
 import Query.StatusView (NextAction (..), StatusView (..))
 
 import Interface.Catalog.Book.Maintenance qualified as Maintenance
@@ -37,7 +39,7 @@ quiet =
 
 
 sound :: StoreState
-sound = StoreState 1 False 0 [] 0 Nothing
+sound = StoreState 1 False 0 [] 0 Nothing []
 
 
 spec :: Spec
@@ -66,7 +68,7 @@ spec = describe "FR-BOOK-005 UX-004 UX-005 presentStatus" $ do
         let
             lines' =
                 shown
-                    (StoreState 2 True 3 [] 2 (Just 1))
+                    (StoreState 2 True 3 [] 2 (Just 1) [])
                     quiet {statusPeriod = InPeriod (PeriodId "2027-02") Closed}
         lines' `shouldContain` [say (PeriodClosed "2027-02")]
         lines' `shouldContain` [say Diverged, say (Problems 3)]
@@ -79,3 +81,8 @@ spec = describe "FR-BOOK-005 UX-004 UX-005 presentStatus" $ do
         lines' `shouldContain` (say (Warnings 1) : map (Maintenance.maintenanceText Japanese) suspected)
         lines' `shouldNotContain` [say Sound]
         lines' `shouldEndWith` [say NextHeading, say CheckIntegrity]
+    it "FR-EYR-036 shows a rollback notice instead of claiming that the store is sound" $ do
+        let
+            lines' = shown sound {storeNotices = [BehindControlFound]} quiet
+        lines' `shouldContain` [checkLineText Japanese BehindControlFound]
+        lines' `shouldNotContain` [say Sound]

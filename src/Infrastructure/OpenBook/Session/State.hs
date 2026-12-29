@@ -23,6 +23,9 @@ import Domain.Shared.Digest (TxDigest)
 import Domain.Shared.Id (Id (..), Kind (..))
 import Infrastructure.Codec (TxBody (..))
 import Infrastructure.Crypto.KeyStore (KeyStore)
+import Infrastructure.Lineage.Chronicle (Chronicle)
+import Infrastructure.Lineage.Recording (Notice, OpenLineage)
+import Infrastructure.OpenBook.Session.Lineage (noticeChecks, tryLineage)
 import Infrastructure.Presence (ApprovalFailure (..), Presence (..))
 import Infrastructure.Store.Manifest (Manifest (..), RollbackSign (..))
 import Infrastructure.Store.Tx
@@ -76,6 +79,15 @@ data OpenBook = OpenBook {
     , openedStored :: StoredBook
     -- ^ 読み込んで検証した正本。保存のときに正本が変わっていなければ読み直さない（設計書 12.4）
     , openedSource :: BookSource
+    , openedLineage :: Maybe OpenLineage
+    -- ^ eyrie の記録。識別と記録のフォルダがあり、開けたときだけ入る
+    , openedChronicle :: Maybe Chronicle
+    -- ^ eyrie の記録から読んだ、画面と問い合わせが読む形の帳簿
+    , openedNotices :: [Notice]
+    -- ^ 記録を開く・書く・受け取るたびの注意。画面に出す
+    , openedSandboxLineage :: Maybe OpenLineage
+    -- ^ 仮想帳簿の記録。正本とは別の記録として持つ（8.3節）。正本を開いている間はない
+    , openedSandboxChronicle :: Maybe Chronicle
     }
 
 
@@ -111,9 +123,12 @@ openBookWith sink keys peer actor root = do
         if null ready
             then pure loaded
             else eraseDeclared keys root peer >>= either (pure . Left) (const (loadBook keys root peer))
-    pure (opened <$> current)
+    lineage <- case current of
+        Left _ -> pure Nothing
+        Right _ -> tryLineage keys peer root
+    pure (opened lineage <$> current)
     where
-        opened b =
+        opened lineage b =
             OpenBook
                 root
                 keys
@@ -128,10 +143,15 @@ openBookWith sink keys peer actor root = do
                 (storedHistory b)
                 (Map.map (bodyPeer . stxBody) (storedTxs b))
                 (storedReport b)
-                (trustChecks b)
+                (trustChecks b <> noticeChecks (maybe [] (\(_, _, notices) -> notices) lineage))
                 sink
                 b
                 Canonical
+                ((\(held, _, _) -> held) <$> lineage)
+                ((\(_, chronicle, _) -> chronicle) <$> lineage)
+                (maybe [] (\(_, _, notices) -> notices) lineage)
+                Nothing
+                Nothing
 
 
 -- | 読み込んだ正本について、確かめたこと・確かめられなかったこと（9.4.2・9.4.3・9.5.3）。Tx がなければ何もない。

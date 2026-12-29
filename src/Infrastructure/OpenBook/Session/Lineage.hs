@@ -1,0 +1,131 @@
+{- | eyrie の記録を、開いた帳簿の器に入れる（packages/eyrie/docs/design/08-owl.md 8.3）。
+
+記録は帳簿のフォルダの @record/@ に置く。仮想帳簿は正本とは別の記録として
+@sandbox/<識別子>/record/@ に置き、正本の記録には書かない。
+-}
+module Infrastructure.OpenBook.Session.Lineage
+    ( recordFolder
+    , sandboxRecordFolder
+    , deskFor
+    , tryLineage
+    , storeErrorOf
+    , noticeChecks
+    )
+where
+
+import Data.UUID.Types (UUID)
+import Eyrie (Warning (..), localStore)
+import System.Directory (doesDirectoryExist)
+import System.FilePath ((</>))
+
+import Domain.Book (BookId)
+import Domain.Management.Tags (SandboxId)
+import Domain.Shared.Id (Id (..))
+import Infrastructure.Crypto.KeyStore (KeyStore)
+import Infrastructure.Lineage.Chronicle (Chronicle)
+import Infrastructure.Lineage.KeyRing (Desk (..))
+import Infrastructure.Lineage.Recording
+    ( Notice (..)
+    , OpenLineage
+    , Trouble (..)
+    , noticesOf
+    , openLineage
+    , readBook
+    )
+import Infrastructure.Store.Identity (loadIdentity, loadIdentityOrganization)
+import Infrastructure.Store.Layout.Failure (StoreError (..), StoreReason (..))
+import Query.NetworkPulse (StorageNoticeKind (..), TrustCheck (..))
+
+
+-- | 正本の記録の置き場。
+recordFolder :: FilePath -> FilePath
+recordFolder root = root </> "record"
+
+
+-- | 仮想帳簿の記録の置き場。正本とは別の記録にする。
+sandboxRecordFolder :: FilePath -> SandboxId -> FilePath
+sandboxRecordFolder root (Id sandbox) = root </> "sandbox" </> show sandbox </> "record"
+
+
+deskFor :: KeyStore -> UUID -> BookId -> Desk
+deskFor keys peer book = Desk book (Id peer) keys
+
+
+{- | 識別（@owl.toml@）と記録のフォルダがあるときだけ、eyrie の記録を開いて読む。
+
+なければ 'Nothing'。開けなくても 'Nothing' とし、呼び手は今の保存で開く。
+失敗の理由は捨てるのではなく、'storeErrorOf' で言い換えられる形にしておく。
+記録が正本になったら、失敗はそのまま返す。
+-}
+tryLineage
+    :: KeyStore
+    -> UUID
+    -> FilePath
+    -> IO (Maybe (OpenLineage, Chronicle, [Notice]))
+tryLineage keys peer root = do
+    identity <- loadIdentity root
+    organization <- loadIdentityOrganization root
+    present <- doesDirectoryExist (recordFolder root)
+    case (identity, organization, present) of
+        (Right (Just book), Right (Just org), True) -> opened book org
+        _ -> pure Nothing
+    where
+        opened book org = do
+            let
+                desk = deskFor keys peer book
+            lineage <- openLineage org desk (localStore (recordFolder root))
+            case lineage of
+                Left _ -> pure Nothing
+                Right held ->
+                    readBook desk held >>= \case
+                        Left _ -> pure Nothing
+                        Right chronicle -> pure (Just (held, chronicle, noticesOf held))
+
+
+{- | eyrie 側の失敗を、今の画面が扱う保存の失敗に言い換える。一箇所だけで行う。
+
+鍵がないことは、壊れていることではない（'KeyAbsent'）。分岐で続きを決められないことは、
+末端が動いたことと同じ扱いにし、呼び手が判断をやり直せるようにする。
+-}
+storeErrorOf :: FilePath -> Trouble -> StoreError
+storeErrorOf root = \case
+    KeysUnavailable _ -> StoreFailed KeyStoreUnavailableReason
+    NoDeviceKey -> KeyAbsent root
+    CodeNotSealed _ -> StoreFailed InvalidKeyMaterial
+    NotAttached _ -> StoreFailed (ExternalReason "記録の付帯物を読み書きできません")
+    NotOpened _ -> Unreadable (recordFolder root) "記録を開けません"
+    NotRead _ -> Unreadable (recordFolder root) "記録を読めません"
+    NotPlanned _ -> StoreFailed (ExternalReason "記録を組み立てられません")
+    NotRecorded _ -> Stale [] []
+    NotShared _ -> StoreFailed (ExternalReason "ほかの端末とやり取りできません")
+    NotShed _ -> StoreFailed (ExternalReason "上限を超えた記録を捨てられません")
+    NotAttested _ -> StoreFailed (ExternalReason "証言できません")
+    NeedsNewKey _ -> StoreFailed RenewedKeyNotArrived
+    RecoverySpent -> StoreFailed RecoveryPackageInvalid
+    InConflict -> Stale [] []
+
+
+{- | 注意を、画面が流す確認の形にする。注意の種類を落とさない。
+
+保存の注意は、関係する件数だけを添える。記録の名前や失敗の詳細は画面に出さない。
+-}
+noticeChecks :: [Notice] -> [TrustCheck]
+noticeChecks = map \case
+    BehindControl -> BehindControlFound
+    ControlUnconfirmed -> ControlUnconfirmedFound
+    AttestationSkipped -> AttestationSkippedFound
+    AttestationFailed -> AttestationFailedFound
+    EnvelopesUndelivered -> EnvelopesUndeliveredFound
+    StorageNotice warning -> case warning of
+        ErasureUnfinished _ -> StorageNoticeFound ErasureUnfinishedNotice 0
+        ErasureUnchecked count -> StorageNoticeFound ErasureUncheckedNotice count
+        ErasureWithheld withheld -> StorageNoticeFound ErasureWithheldNotice (length withheld)
+        PackingUnfinished _ -> StorageNoticeFound PackingUnfinishedNotice 0
+        AsideUnwritten _ -> StorageNoticeFound AsideUnwrittenNotice 0
+        LabelUnwritten _ -> StorageNoticeFound LabelUnwrittenNotice 0
+        DiscardsUnread -> StorageNoticeFound DiscardsUnreadNotice 0
+        DiscardingUnfinished _ -> StorageNoticeFound DiscardingUnfinishedNotice 0
+        LeftUnsettled _ -> StorageNoticeFound LeftUnsettledNotice 0
+        CopiesUnwritten _ -> StorageNoticeFound CopiesUnwrittenNotice 0
+        CopiesUnused _ -> StorageNoticeFound CopiesUnusedNotice 0
+        Strays strays -> StorageNoticeFound StraysNotice (length strays)

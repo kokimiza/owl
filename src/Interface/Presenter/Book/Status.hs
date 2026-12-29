@@ -21,6 +21,8 @@ import Interface.Catalog.Book.Maintenance (MaintenanceMessage, maintenanceText)
 import Interface.Catalog.Cli.Status
 import Interface.Catalog.Journal.JournalList (groupDigits)
 import Interface.Catalog.Language (Language)
+import Interface.Catalog.Network.Pulse (checkLineText)
+import Query.NetworkPulse (TrustCheck)
 import Query.StatusView (StatusView (..))
 
 
@@ -35,6 +37,8 @@ data StoreState = StoreState {
     -- ^ 登録されているほかの端末の数（失効した端末を除く）
     , storeConnected :: Maybe Int
     -- ^ 接続中の端末の数。同期のプロセスが動いていなければ 'Nothing'
+    , storeNotices :: [TrustCheck]
+    -- ^ 記録を開いたときの注意（巻き戻し・証言・保存）
     }
     deriving stock (Eq, Show)
 
@@ -106,7 +110,8 @@ presentStatus lang accountText store v =
                 <> [say (Problems (storeProblems store)) | storeProblems store > 0]
                 <> [say (Warnings (length (storeWarnings store))) | not (null (storeWarnings store))]
                 <> map (maintenanceText lang) (concat (storeWarnings store))
-        integrityHolds = storeProblems store == 0 && null (storeWarnings store)
+                <> map (checkLineText lang) (storeNotices store)
+        integrityHolds = storeProblems store == 0 && null (storeWarnings store) && null (storeNotices store)
         next =
             [say CheckIntegrity | not integrityHolds]
                 <> [say CreateYear | statusPeriod v == NoFiscalYear]

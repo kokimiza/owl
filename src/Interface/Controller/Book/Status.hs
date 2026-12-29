@@ -31,6 +31,7 @@ import Interface.Presenter.Book.Maintenance (Outcome (..), integrityWarnings)
 import Interface.Presenter.Book.Status (StoreState (..), presentStatus)
 import Interface.Presenter.Failure (plainLabels, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
+import Query.NetworkPulse (isNoticeCheck)
 import Query.StatusView (statusView)
 import Query.SyncView (SavedStatus (SavedStatus), SyncReport (..), SyncView (syncPeers))
 
@@ -66,6 +67,7 @@ runStatus lang keys peer root wanted =
                             (integrityWarnings (openedReport book))
                             (length others)
                             connected
+                            (filter isNoticeCheck (openedChecks book))
                     shown range =
                         Outcome
                             ( Notice
