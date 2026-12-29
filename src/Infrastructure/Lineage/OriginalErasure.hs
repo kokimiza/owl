@@ -40,12 +40,14 @@ import Domain.Book (BookId, TxHeader (..))
 import Domain.Book.State (bookMembership)
 import Domain.Evidence qualified as Evidence
 import Domain.Membership
-    ( memberSigningKey
+    ( PeerId
+    , memberSigningKey
     , memberSigningKeyBytes
     , validAt
     )
 import Domain.Redaction (RedactionEvent (..))
 import Domain.Shared.Digest
+import Domain.Shared.Epoch (Epoch)
 import Domain.Shared.Id (Id (..), Kind (KArtifact, KEvidence, KTx))
 import Domain.Storage.Location (LocationId)
 import Infrastructure.Codec.Stored (Stored (..), exactFields, settled, version)
@@ -163,7 +165,9 @@ sealAttachment desk lineage chronicle seal = do
                                         in case signBody secret erasureKind value of
                                             Left _ -> pure (Left ErasureSigningKeyUnavailable)
                                             Right signature ->
-                                                encodePayload desk lineage (sealDeclarationTx body) value signature
+                                                case verifySigner chronicle (erasureAttestedBy attestation) (erasureAttestedEpoch attestation) value signature of
+                                                    Left failure -> pure (Left failure)
+                                                    Right () -> encodePayload desk lineage (sealDeclarationTx body) value signature
 
 
 locationErasedAttachment
@@ -193,7 +197,9 @@ locationErasedAttachment desk lineage chronicle body erased
                 case signBody secret erasureKind value of
                     Left _ -> pure (Left ErasureSigningKeyUnavailable)
                     Right signature ->
-                        encodePayload desk lineage (sealDeclarationTx body) value signature
+                        case verifySigner chronicle (locationErasedBy (erasedAttestation erased)) (locationErasedEpoch (erasedAttestation erased)) value signature of
+                            Left failure -> pure (Left failure)
+                            Right () -> encodePayload desk lineage (sealDeclarationTx body) value signature
 
 encodePayload
     :: Desk
@@ -373,6 +379,22 @@ declaresOriginal body chronicle =
                 && Set.fromList locations == Set.fromList (NE.toList (sealLocations body))
                 && length locations == length (NE.toList (sealLocations body))
         matchesEvent _ = False
+
+
+verifySigner
+    :: Chronicle
+    -> PeerId
+    -> Epoch
+    -> Value
+    -> ByteString
+    -> Either OriginalErasureCodecError ()
+verifySigner chronicle peer epoch value signature = do
+    member <- maybe (Left ErasureSignerNotMember) Right
+        (validAt peer epoch (bookMembership (chronicled chronicle)))
+    public <- maybe (Left ErasureSignerNotMember) Right
+        (maybeCryptoError (Ed.publicKey (memberSigningKeyBytes (memberSigningKey member))))
+    either (const (Left ErasureSignatureInvalid)) Right
+        (verifyBody public erasureKind value signature)
 
 
 signingSecret :: Desk -> IO (Either OriginalErasureCodecError Ed.SecretKey)
