@@ -107,6 +107,7 @@ import Domain.Preservation qualified as Preservation
 import Domain.ProductionProject qualified as ProductionProject
 import Domain.Reconciliation qualified as Reconciliation
 import Domain.Redaction qualified as Redaction
+import Domain.OriginalErasure qualified as OriginalErasure
 import Domain.Reporting qualified as Reporting
 import Domain.Royalty qualified as Royalty
 import Domain.Shared.Actor qualified as Actor
@@ -1826,3 +1827,16 @@ instance Stored Redaction.RedactedValue
 
 
 instance Stored Redaction.RedactionEvent
+
+instance Stored OriginalErasure.OriginalErasureSealBody
+
+instance Stored OriginalErasure.OriginalErasureAttestation
+
+instance Stored OriginalErasure.OriginalErasureSeal
+
+instance Stored OriginalErasure.OriginalLocationAttestation
+
+instance Stored OriginalErasure.OriginalLocationErased
+
+instance Stored OriginalErasure.OriginalErasurePayload
+

@@ -15,6 +15,10 @@ module Infrastructure.Lineage.Recording
     , Founding (..)
     , foundLineage
     , openLineage
+    , recordAttachments
+    , recordAttachmentsNamed
+    , attachRecordAttachments
+    , recordKeyNameFor
     , Statement (..)
     , Through (..)
     , PlannedRecord
@@ -46,6 +50,9 @@ import Data.Maybe (listToMaybe, mapMaybe)
 import Data.Set (Set)
 import Data.Time.Clock (UTCTime)
 import Eyrie hiding (Judged, Refusal, Signed (..), Standpoint (..), Trouble)
+import Eyrie.Commit (KeyName)
+import Eyrie.Envelopes (envelopesIn)
+import Eyrie.Format.Envelope (Header (..), readHeader)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -61,6 +68,7 @@ import Domain.Book.Step.Directory (exchangeKeys)
 import Domain.Event (DomainEvent (..))
 import Domain.Membership (MembershipEvent (..), memberExchangeKeyBytes, memberSigningKeyBytes)
 import Domain.Shared.Actor (Actor)
+import Domain.Shared.Id (Id, Kind (KTx))
 import Infrastructure.Crypto.Recovery.Code (RecoveryCode)
 import Infrastructure.Lineage.Application
 import Infrastructure.Lineage.Attesting
@@ -143,6 +151,53 @@ openLineage org desk at = runExceptT do
                 at
                 (pure . openedBook)
     liftIO (delivering desk at held >>= compared desk)
+
+
+-- | 記録に付いている付帯物を読む。付帯物の内容の検証は利用側が行う。
+recordAttachments :: OpenLineage -> IO (Either Trouble [Attachment])
+recordAttachments (OpenLineage r _) =
+    first NotAttached . fmap (Map.elems . attachedOnes) <$> attachedTo (store r)
+
+
+-- | 付帯物名も含めて読む。相手が同じ抹消証明を持つか確かめるために使う。
+recordAttachmentsNamed :: OpenLineage -> IO (Either Trouble (Map Name Attachment))
+recordAttachmentsNamed (OpenLineage r _) =
+    first NotAttached . fmap attachedOnes <$> attachedTo (store r)
+
+
+-- | 検証済みの付帯物を追記する。同じ付帯物は Eyrie が内容名で重複を除く。
+attachRecordAttachments :: OpenLineage -> [Attachment] -> IO (Either Trouble OpenLineage)
+attachRecordAttachments lineage@(OpenLineage r _) ones =
+    attach (store r) ones >>= \case
+        Left failure -> pure (Left (NotAttached failure))
+        Right () -> pure (Right lineage)
+
+
+-- | 指定した Tx の暗号化に使った記録鍵の名前。Seal の鍵導出に使う。
+recordKeyNameFor :: OpenLineage -> Id 'KTx -> IO (Either StoreFailure (Maybe KeyName))
+recordKeyNameFor (OpenLineage r _) tx = case Map.lookup (txOf tx) (everyKept r) of
+    Nothing -> pure (Right Nothing)
+    Just kept -> search kept (Map.keys (copies kept))
+    where
+        search _ [] = pure (Right Nothing)
+        search kept (path : paths) = fetch (store r) path >>= \case
+            Left failure -> pure (Left failure)
+            Right Nothing -> search paths
+            Right (Just bytes) ->
+                let (envelopes, unreadable) = envelopesIn path bytes
+                    keys =
+                        [ headerKey header
+                        | envelope <- envelopes
+                        , Right header <- [readHeader envelope]
+                        , headerName header == named kept
+                        ]
+                in case unreadable of
+                    Just _ -> pure (Left (Faulty "record envelope is unreadable"))
+                    Nothing -> case keys of
+                        [] -> search paths
+                        key : rest
+                            | all (== key) rest -> pure (Right (Just key))
+                            | otherwise -> pure (Left (Faulty "record key headers disagree"))
 
 
 -- | 誰の鍵で書くか。
