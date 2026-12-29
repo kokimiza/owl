@@ -54,9 +54,24 @@ spec = describe "original erasure seals" do
         state <- either (fail . show) pure seeded
         shouldBe (applyOriginalErasureSeal conflicting state) (Left ConflictingSealForDeclaration)
 
+    it "allows concurrent seals in the same unconfirmed sequence" do
+        result <- expectSeal
+        let
+            concurrentBody =
+                body {
+                    sealId = otherIdentifier
+                    , sealEvidence = otherEvidence
+                    , sealArtifact = otherArtifact
+                    , sealDeclarationTx = otherTx
+                }
+            concurrent = seal {erasureSealBody = concurrentBody}
+        merged <- either (fail . show) pure (applyOriginalErasureSeal concurrent result)
+        shouldBe (length (sealsOf merged)) 2
+        shouldBe (nextSealSequence merged) 2
+
     it "requires seals to form a contiguous append-only sequence" do
         shouldBe
-            (applyOriginalErasureSeal (seal {erasureSealBody = body {sealSequence = 2}}) emptyOriginalErasure)
+            (applyOriginalErasureSeal (seal {erasureSealBody = body {sealSequence = 3}}) emptyOriginalErasure)
             (Left SealSequenceGap)
         result <- expectSeal
         shouldBe (nextSealSequence result) 2
@@ -94,6 +109,9 @@ spec = describe "original erasure seals" do
         outsideLocation = mkId 10 :: LocationId
         identifier = sha256 "seal" :: OriginalErasureSealDigest
         otherIdentifier = sha256 "other seal" :: OriginalErasureSealDigest
+        otherEvidence = mkId 11 :: Id 'KEvidence
+        otherArtifact = mkId 12 :: Id 'KArtifact
+        otherTx = mkId 13 :: Id 'KTx
         content = sha256 "original" :: ContentHash
         txDigest = sha256 "declaration" :: TxDigest
         now = UTCTime (fromGregorian 2026 12 29) 0

@@ -110,7 +110,6 @@ data OriginalErasureError
     = SealIdCollision
     | ConflictingSealForDeclaration
     | SealSequenceGap
-    | SealSequenceConflict
     | UnknownErasureSeal
     | LocationOutsideErasureSeal
     deriving stock (Data, Eq, Generic, Show)
@@ -146,8 +145,7 @@ applyOriginalErasureSeal seal state
                                 (erasureSeals state)
                         }
     | any conflicts (Map.elems (erasureSeals state)) = Left ConflictingSealForDeclaration
-    | sealSequence body /= nextSealSequence state = Left SealSequenceGap
-    | any ((== sealSequence body) . sealSequence . fst) (Map.elems (erasureSeals state)) = Left SealSequenceConflict
+    | sealSequence body == 0 || sealSequence body > nextSealSequence state = Left SealSequenceGap
     | otherwise =
         Right
             state {
@@ -191,7 +189,7 @@ sealsOf = map fst . Map.elems . erasureSeals
 
 
 sealsInOrder :: OriginalErasureState -> [OriginalErasureSealBody]
-sealsInOrder = sortOn sealSequence . sealsOf
+sealsInOrder = sortOn (\body -> (sealSequence body, sealId body)) . sealsOf
 
 
 nextSealSequence :: OriginalErasureState -> Word64
