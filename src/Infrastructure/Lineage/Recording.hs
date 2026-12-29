@@ -180,24 +180,27 @@ recordKeyNameFor (OpenLineage r _) tx = case Map.lookup (txOf tx) (everyKept r) 
     Just kept -> search kept (Map.keys (copies kept))
     where
         search _ [] = pure (Right Nothing)
-        search kept (path : paths) = fetch (store r) path >>= \case
-            Left failure -> pure (Left failure)
-            Right Nothing -> search paths
-            Right (Just bytes) ->
-                let (envelopes, unreadable) = envelopesIn path bytes
-                    keys =
-                        [ headerKey header
-                        | envelope <- envelopes
-                        , Right header <- [readHeader envelope]
-                        , headerName header == named kept
-                        ]
-                in case unreadable of
-                    Just _ -> pure (Left (Faulty "record envelope is unreadable"))
-                    Nothing -> case keys of
-                        [] -> search paths
-                        key : rest
-                            | all (== key) rest -> pure (Right (Just key))
-                            | otherwise -> pure (Left (Faulty "record key headers disagree"))
+        search kept (path : paths) =
+            fetch (store r) path >>= \case
+                Left failure -> pure (Left failure)
+                Right Nothing -> search paths
+                Right (Just bytes) ->
+                    let
+                        (envelopes, unreadable) = envelopesIn path bytes
+                        keys =
+                            [ headerKey header
+                            | envelope <- envelopes
+                            , Right header <- [readHeader envelope]
+                            , headerName header == named kept
+                            ]
+                    in
+                        case unreadable of
+                            Just _ -> pure (Left (Faulty "record envelope is unreadable"))
+                            Nothing -> case keys of
+                                [] -> search paths
+                                key : rest
+                                    | all (== key) rest -> pure (Right (Just key))
+                                    | otherwise -> pure (Left (Faulty "record key headers disagree"))
 
 
 -- | 誰の鍵で書くか。

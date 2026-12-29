@@ -21,6 +21,7 @@ import System.FilePath ((</>))
 import Domain.Book (BookId)
 import Domain.Book.State (withOriginalErasure)
 import Domain.Management.Tags (SandboxId)
+import Domain.OriginalErasure (unconfirmOriginalErasure, unconfirmedOriginalErasure)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Lineage.Chronicle (Chronicle)
@@ -101,7 +102,8 @@ lineageIn keys peer root storedPresent = do
                                         Right verified ->
                                             let
                                                 restored = chronicle {chronicled = withOriginalErasure verified (chronicled chronicle)}
-                                            in pure (Right (Just (held, restored, noticesOf held)))
+                                            in
+                                                pure (Right (Just (held, restored, noticesOf held)))
                                         Left _ ->
                                             let
                                                 warned = noticed [StorageNotice (ErasureUnchecked 1)] held
@@ -109,8 +111,9 @@ lineageIn keys peer root storedPresent = do
                                                     chronicle {
                                                         chronicled =
                                                             withOriginalErasure (unconfirmOriginalErasure erasures) (chronicled chronicle)
-                                                    }
-                                            in pure (Right (Just (warned, restored, noticesOf warned)))
+                                                        }
+                                            in
+                                                pure (Right (Just (warned, restored, noticesOf warned)))
                                 Left _ ->
                                     let
                                         warned = noticed [StorageNotice (ErasureUnchecked 1)] held
