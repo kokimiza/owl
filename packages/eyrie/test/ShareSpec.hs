@@ -375,14 +375,14 @@ spec = describe "端末の間で渡す" do
             twos <- branch 2
             (_, later) <- onDisk base \store -> do
                 r <- opening store
-                hear r (theDeputy r) (heads r) (ones <> twos)
+                hear r (Just (theDeputy r)) (heads r) (ones <> twos)
                     >>= (`shouldBe` Right [Contradicts (theFounder r) 1, Contradicts (theFounder r) 2])
-                hear r (theDeputy r) (heads r) (ones <> twos)
+                hear r (Just (theDeputy r)) (heads r) (ones <> twos)
                     >>= (`shouldBe` Right [Contradicts (theFounder r) 2])
             length (filesIn Witnesses later) `shouldBe` 3
             (_, more) <- onDisk base \store -> do
                 r <- opening store
-                hear r (theDeputy r) (heads r) (take 1 ones <> take 1 twos <> drop 1 ones <> drop 1 twos)
+                hear r (Just (theDeputy r)) (heads r) (take 1 ones <> take 1 twos <> drop 1 ones <> drop 1 twos)
                     >>= (`shouldBe` Right [Contradicts (theFounder r) 1, Contradicts (theFounder r) 2])
             length (filesIn Witnesses more) `shouldBe` 3
 
@@ -393,7 +393,7 @@ spec = describe "端末の間で渡す" do
                 deposits 1 r >>= attesting >>= \_ -> pure old
             _ <- onDisk disk \store -> do
                 r <- opening store
-                hear r (theDeputy r) (heads r) [oldOne] >>= (`shouldBe` Right [Outdated (theFounder r) 1])
+                hear r (Just (theDeputy r)) (heads r) [oldOne] >>= (`shouldBe` Right [Outdated (theFounder r) 1])
             pure ()
     where
         successor = EnrolForOneUse (Set.fromList [Write, Manage])

@@ -3,44 +3,53 @@
 -}
 module Support.Devices where
 
-import Control.Monad (mfilter)
 import Data.ByteString (ByteString)
-import Data.Foldable (for_, sequenceA_)
+import Data.Foldable (sequenceA_)
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.List (isSuffixOf, sort)
-import Data.Maybe (isJust)
 import Data.UUID.Types (UUID)
 import Data.Word (Word32, Word64)
+import Eyrie (localStore)
 import System.FilePath ((</>))
 import Test.Hspec
 
-import Data.Aeson qualified as Aeson
 import Data.ByteString qualified as BS
 import Data.Set qualified as Set
 
+import Application.Command.Actor.Manage (addCredential, registerActor)
 import Application.Command.Book.CreateBook (createBook)
 import Application.Command.Fact.RecordFact (recordFact)
 import Application.Port.Fact.RecordFact
+import Domain.Actor (ActorClaim (..), NewCredential (..))
+import Domain.Book (bookMembership)
 import Domain.Event (DomainEvent (..))
 import Domain.Fact (InitialFactStatus (..))
-import Domain.Membership (MemberRole (..), MembershipEvent (..))
-import Domain.Shared.Actor (declaredUser)
+import Domain.Membership
+    ( MemberRole (..)
+    , MembershipEvent (..)
+    , membershipOrganization
+    )
+import Domain.Shared.Actor (Actor (..), declaredUser)
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.Reason (Reason, mkReason)
 import Infrastructure.Codec (TxBody (..))
 import Infrastructure.Crypto.KeyStore (KeyStore (..))
 import Infrastructure.IdGen (generateId)
+import Infrastructure.Lineage.Exchange (answering, greeting, receiving, settling)
 import Infrastructure.Membership (ensurePeerKeys)
 import Infrastructure.OpenBook
+import Infrastructure.OpenBook.Session.Lineage (deskFor, recordFolder)
 import Infrastructure.Store.Manifest (loadCheckpoint, saveCheckpoint)
-import Infrastructure.Store.Tx (StoredBook (..), loadBook, storedTips)
+import Infrastructure.Store.Tx (StoredBook (..), loadBook)
 import Infrastructure.Sync.Store
 import Support.AppFixtures (createRequest, purchaseContent)
-import Support.ApprovalBook (accepted)
+import Support.ApprovalBook (accepted, phone)
 import Support.Fixtures (assured, expectJust)
+import Support.PasskeyFixture (makeEvidence, testCredentialId, testPublicKey)
 import Support.Store (memoryKeyStore, withOwnCheckpoints)
 import Support.TempDir (copyDirectory, withTempDir)
 
+import Domain.Actor qualified as Person
 import Infrastructure.Crypto.Envelope qualified as Envelope
 
 
@@ -49,6 +58,8 @@ data Device = Device {
     devicePeer :: UUID
     , deviceKeys :: KeyStore
     , deviceRoot :: FilePath
+    , deviceActor :: Actor
+    , devicePresence :: Maybe Presence
     }
 
 
@@ -63,21 +74,47 @@ withThree run = withTempDir \root -> do
     code <- newRecoveryCode
     blank <- open owner
     empty <- prepareBook blank code >>= accepted
-    _ <- runUseCase empty (\env st -> createBook env st createRequest) >>= accepted
-    second <- join owner (root </> "second")
-    third <- join owner (root </> "third")
-    run code owner second third
+    (created, _) <- runUseCase empty (\env st -> createBook env st createRequest) >>= accepted
+    organized <- ensureOrganization created >>= accepted
+    -- 端末の登録には Owner の承認が要る。Owner とパスキーを登録し、確認の手段を持たせる
+    (registered, code', actor) <-
+        runRecoveryUseCase organized code noProof (\env st -> registerActor env st "Alice" Person.Owner)
+            >>= accepted
+    organization <-
+        expectJust "an organization" (membershipOrganization (bookMembership (openedState registered)))
+    let
+        prove digest _ = Right . pure <$> makeEvidence organization digest True
+    (_, code'', _) <-
+        runRecoveryUseCase
+            registered {openedActor = User (Registered actor)}
+            code'
+            prove
+            (\env st -> addCredential env st actor (NewCredential testCredentialId testPublicKey "phone"))
+            >>= accepted
+    let
+        owner' = owner {deviceActor = User (Registered actor), devicePresence = Just (phone actor)}
+    second <- join owner' (root </> "second")
+    third <- join owner' (root </> "third")
+    -- Owner のパスキーは本人のもの。役割が上がった端末から参加させるときも、承認は同じ確認で受ける
+    let
+        withPresence d = d {deviceActor = User (Registered actor), devicePresence = Just (phone actor)}
+    run code'' owner' (withPresence second) (withPresence third)
+    where
+        noProof _ _ = pure (Left PasskeyCredentialInvalid)
 
 
 newDevice :: FilePath -> IO Device
 newDevice root = do
     Id peer <- generateId
     keys <- memoryKeyStore
-    pure (Device peer keys root)
+    pure (Device peer keys root (declaredUser "owner") Nothing)
 
 
 open :: Device -> IO OpenBook
-open d = openBook (deviceKeys d) (devicePeer d) (declaredUser "owner") (deviceRoot d) >>= accepted
+open d =
+    fmap (\b -> b {openedPresence = devicePresence d})
+        <$> openBook (deviceKeys d) (devicePeer d) (deviceActor d) (deviceRoot d)
+        >>= accepted
 
 
 -- | 招待から参加の確定まで（9.10.3）。参加する端末の複製は、参加の前に取ったもの。
@@ -97,7 +134,7 @@ join owner root = do
             >>= expectJust "a pair request"
     prepared <-
         admitJoiner invited terms (const (pure True)) exporter (devicePeer joining) request
-            >>= either (fail . show . fst) pure
+            >>= either (fail . show) pure
     _ <-
         acceptPairResponse
             (deviceKeys joining)
@@ -196,7 +233,7 @@ purchaseRequest = RecordFactRequest Nothing purchaseContent AsConfirmed "手入�
 
 -- | 鍵の配布（平文の JSON の外側に署名を持つ）か。ほかの保存オブジェクトは暗号化の外殻を持つ。
 isKeyEnvelope :: ByteString -> Bool
-isKeyEnvelope = isJust . Aeson.decodeStrict @Aeson.Value
+isKeyEnvelope = BS.isInfixOf "owl/record-key/1"
 
 
 keyVersionOf :: Device -> UUID -> IO Word32
@@ -213,7 +250,7 @@ keyVersionIn bytes = Envelope.keyVersion . fst <$> accepted (Envelope.inspectHea
 
 
 -- | @from@ にあって @to@ にない保存オブジェクトを、一度ずつ届ける。
-deliver :: ([UUID] -> [UUID]) -> Device -> Device -> IO ()
+deliver :: ([ByteString] -> [ByteString]) -> Device -> Device -> IO ()
 deliver = deliverSome (const True)
 
 
@@ -222,16 +259,34 @@ deliverWhere :: (ByteString -> Bool) -> Device -> Device -> IO ()
 deliverWhere wanted = deliverSome wanted id
 
 
-deliverSome :: (ByteString -> Bool) -> ([UUID] -> [UUID]) -> Device -> Device -> IO ()
+deliverSome :: (ByteString -> Bool) -> ([ByteString] -> [ByteString]) -> Device -> Device -> IO ()
 deliverSome wanted order from to = do
-    have <- syncInventory (deviceRoot to)
-    offered <- syncInventory (deviceRoot from)
-    for_ (order (sort (filter (`notElem` have) offered))) \objectId -> do
-        -- 相手の Quarantine にあるだけのものは渡されない
-        held <- syncObjectBytes (deviceRoot from) objectId
-        for_ (mfilter wanted held) \bytes ->
-            receiveObject (deviceKeys to) (deviceRoot to) (devicePeer to) (devicePeer from) objectId bytes
-                >>= accepted
+    fromBook <- open from
+    toBook <- open to
+    book <- expectJust "a book" (openedRepository fromBook)
+    fromLineage <- expectJust "a record" (openedLineage fromBook)
+    toLineage <- expectJust "a record" (openedLineage toBook)
+    let
+        fromDesk = deskFor (deviceKeys from) (devicePeer from) book
+        toDesk = deskFor (deviceKeys to) (devicePeer to) book
+        at = localStore (recordFolder (deviceRoot to))
+    hello <- greeting toDesk toLineage >>= accepted
+    parcels <- newIORef []
+    answering
+        fromDesk
+        fromLineage
+        (Id (devicePeer to))
+        hello
+        (\parcel -> modifyIORef' parcels (<> [parcel]))
+        >>= accepted
+    offered <- readIORef parcels
+    received <-
+        foldl'
+            (\lineage parcel -> lineage >>= \held -> receiving toDesk at held parcel >>= accepted)
+            (pure toLineage)
+            (order (filter wanted offered))
+    _ <- settling toDesk at received >>= accepted
+    pure ()
 
 
 -- | すべての組の間で、互いに持っていないものを届ける。
@@ -242,11 +297,22 @@ deliverAll devices =
 
 -- | 受信が落ち着いたとき（9.11.7）。
 settle :: Device -> IO ()
-settle d = mergeIfPossible (deviceKeys d) (deviceRoot d) (devicePeer d) `shouldReturn` Right Nothing
+settle d = do
+    book <- open d
+    repository <- expectJust "a book" (openedRepository book)
+    lineage <- expectJust "a record" (openedLineage book)
+    _ <-
+        settling
+            (deskFor (deviceKeys d) (devicePeer d) repository)
+            (localStore (recordFolder (deviceRoot d)))
+            lineage
+            >>= accepted
+    _ <- mergeInTurn (deviceKeys d) (deviceRoot d) (devicePeer d) 100
+    pure ()
 
 
 tipsOf :: Device -> IO [String]
-tipsOf d = map show . storedTips <$> (loadBook (deviceKeys d) (deviceRoot d) (devicePeer d) >>= accepted)
+tipsOf d = sort . map show . openedTips <$> open d
 
 
 hasEverythingOf :: Device -> Device -> Expectation

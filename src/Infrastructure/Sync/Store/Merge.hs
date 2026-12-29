@@ -11,14 +11,18 @@ module Infrastructure.Sync.Store.Merge
 where
 
 import Control.Monad (forM, void)
+import Control.Monad.Except (runExceptT)
 import Data.Aeson (Value)
 import Data.Either (isRight)
 import Data.Maybe (mapMaybe)
 import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
+import Eyrie (localStore, mergeHeads, position, result)
+import System.Directory (doesDirectoryExist)
 
 import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 
 import Domain.Book
 import Domain.Book.Merge (MergeError (..), Merged (..), mergeBranches, quietRoundsFor)
@@ -29,7 +33,13 @@ import Infrastructure.Codec (canonicalJson, encodeTxBody)
 import Infrastructure.Codec.Redactable (plainBody)
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.IdGen (generateId, newIdSupply)
+import Infrastructure.Lineage.Attesting (registered)
+import Infrastructure.Lineage.Chronicle (Chronicle (..))
+import Infrastructure.Lineage.Exchange (settling)
+import Infrastructure.Lineage.Trouble (OpenLineage (..))
 import Infrastructure.Membership (signingEpoch)
+import Infrastructure.OpenBook.Session.Lineage (deskFor, lineageIn, recordFolder)
+import Infrastructure.Store.Identity (loadIdentity)
 import Infrastructure.Store.Layout (StoreError (..), guarded, withLock, writeDurably)
 import Infrastructure.Store.Manifest (Manifest (..), commitManifest, sealManifest)
 import Infrastructure.Store.MergeAttestation
@@ -60,7 +70,38 @@ import Infrastructure.Sync.Store.Quarantine
 それをまた互いに統合し合う。すべての末端がそろってから行えば、どの端末でも同じ一つの統合 Tx になる（9.3.3）。
 -}
 mergeIfPossible :: KeyStore -> FilePath -> UUID -> IO (Either StoreError (Maybe MergeError))
-mergeIfPossible keys root peer = guarded $ withLock root peer (Right <$> mergeLocked keys root peer)
+mergeIfPossible keys root peer = do
+    recorded <- doesDirectoryExist (recordFolder root)
+    if recorded
+        then guarded $ withLock root peer (mergeRecord keys root peer)
+        else guarded $ withLock root peer (Right <$> mergeLocked keys root peer)
+
+
+-- | 記録のある帳簿の統合。先端が一つなら何もしない。合わない先端は分岐のままにする。
+mergeRecord :: KeyStore -> FilePath -> UUID -> IO (Either StoreError (Maybe MergeError))
+mergeRecord keys root peer =
+    lineageIn keys peer root False >>= \case
+        Left err -> pure (Left err)
+        Right Nothing -> pure (Right Nothing)
+        Right (Just (OpenLineage r _, _, _))
+            | Set.size (position r) <= 1 -> pure (Right Nothing)
+            | otherwise -> do
+                runExceptT (registered r (Id peer)) >>= \case
+                    Left _ -> pure (Right Nothing)
+                    Right me ->
+                        mergeHeads r me >>= \case
+                            Left _ -> pure (Right Nothing)
+                            Right merged -> do
+                                identity <- loadIdentity root
+                                case identity of
+                                    Right (Just book) -> do
+                                        _ <-
+                                            settling
+                                                (deskFor keys peer book)
+                                                (localStore (recordFolder root))
+                                                (OpenLineage (result merged) [])
+                                        pure (Right Nothing)
+                                    _ -> pure (Right Nothing)
 
 
 {- | 受信が落ち着いたとき（正本が @quiet@ 巡の間変わらない）に、自分の順番なら統合する（9.11.7）。
@@ -71,6 +112,23 @@ mergeIfPossible keys root peer = guarded $ withLock root peer (Right <$> mergeLo
 -}
 mergeInTurn :: KeyStore -> FilePath -> UUID -> Int -> IO Bool
 mergeInTurn keys root peer quiet = do
+    recorded <- doesDirectoryExist (recordFolder root)
+    if recorded then mergeRecordInTurn keys root peer quiet else mergeStoredInTurn keys root peer quiet
+
+
+mergeRecordInTurn :: KeyStore -> FilePath -> UUID -> Int -> IO Bool
+mergeRecordInTurn keys root peer quiet =
+    lineageIn keys peer root False >>= \case
+        Right (Just (OpenLineage r _, chronicle, _))
+            | Set.size (position r) <= 1 -> pure True
+            | quiet >= quietRoundsFor (Id peer) (bookMembership (chronicled chronicle)) ->
+                either (const False) (const True) <$> mergeIfPossible keys root peer
+            | otherwise -> pure False
+        _ -> pure False
+
+
+mergeStoredInTurn :: KeyStore -> FilePath -> UUID -> Int -> IO Bool
+mergeStoredInTurn keys root peer quiet = do
     loaded <- loadBook keys root peer
     case loaded of
         Right stored

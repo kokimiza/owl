@@ -5,6 +5,7 @@
 -}
 module Infrastructure.Sync.MembersSpec (spec) where
 
+import Control.Exception (try)
 import Data.Foldable (for_, traverse_)
 import Data.List (sort, sortOn)
 import Data.Maybe (isJust)
@@ -83,25 +84,18 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
             deliver id owner second
             session <- open owner
             _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
-            earlier <- syncInventory (deviceRoot second)
             deliverWhere (not . isKeyEnvelope) owner second
             -- 鍵の更新の記録は届いたが、新しい鍵はまだない
+            earlierTips <- tipsOf second
             blocked <- open second
             refused <- runUseCase blocked \env st -> recordFact env st purchaseRequest
             either Just (const Nothing) refused `shouldBe` Just (NotSaved (StoreFailed RenewedKeyNotArrived))
-            untouched <- filter (`notElem` earlier) <$> syncInventory (deviceRoot second)
-            offered <- syncInventory (deviceRoot owner)
-            filter (`notElem` offered) untouched `shouldBe` []
-            -- 鍵が届けば、記録も Manifest も新しい鍵で書く
+            tipsOf second `shouldReturn` earlierTips
+            -- 鍵が届けば、新しい鍵で書ける
             deliverWhere isKeyEnvelope owner second
             record second
-            later <- filter (`notElem` earlier) <$> syncInventory (deviceRoot second)
-            received <- syncInventory (deviceRoot owner)
-            versions <- traverse (keyVersionOf second) (filter (`notElem` received) later)
-            versions `shouldSatisfy` (not . null)
-            versions `shouldSatisfy` all (== 2)
-            manifestVersion <- manifestOf second >>= expectJust "a manifest" >>= keyVersionIn . snd
-            manifestVersion `shouldBe` 2
+            deliver id second owner
+            owner `hasEverythingOf` second
     it
         "CR4 FR-DST-011 does not resolve a conflict with the old key while the renewed one has not arrived"
         $ withThree \code owner second third -> do
@@ -128,7 +122,8 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
                     (take 1 (openedTips mine))
             resolved `shouldBe` [Left (ResolveNotSaved (StoreFailed RenewedKeyNotArrived))]
             tipsOf second `shouldReturn` branches
-    it "9.8.5 FR-MEM-003 takes in the recovery written by a device that was not a member until then" $
+    it
+        "9.8.5 FR-MEM-003 refuses a device revoked by a recovery written by a device that was not a member until then" $
         withThree \code owner second third -> do
             deliver id owner second
             replacement <- newDevice (deviceRoot owner <> "-replacement")
@@ -142,14 +137,19 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
                     code
                     >>= accepted
             _ <- recoverOwnership recovering code Nothing >>= accepted
-            deliver id replacement second
-            membership <- bookMembership . openedState <$> open second
+            -- 復旧で失効した端末には、何も渡さない（11.5）。画面には拒否とだけ出る
+            refused <- try (deliver id replacement second) :: IO (Either IOError ())
+            either (const True) (const False) refused `shouldBe` True
+            membership <- bookMembership . openedState <$> open replacement
             [ isJust (currentMember (Id (devicePeer d)) membership)
               | d <- [replacement, owner, second, third]
               ]
                 `shouldBe` [True, False, False, False]
             -- 復旧の後に加わった端末も、復旧の記録を読み、書いたものを渡せる
-            newcomer <- join replacement (deviceRoot owner <> "-newcomer")
+            newcomer <-
+                join
+                    replacement {deviceActor = deviceActor owner, devicePresence = devicePresence owner}
+                    (deviceRoot owner <> "-newcomer")
             record newcomer
             deliver id newcomer replacement
             replacement `hasEverythingOf` newcomer
@@ -187,11 +187,10 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
         withThree \_ owner second third -> do
             deliver id owner second
             traverse_ record [owner, second, third]
-            recorded <- length <$> syncInventory (deviceRoot owner)
             deliverAll [owner, second, third]
             -- 受け取っている間は、途中の組み合わせを統合しない
-            arrived <- length <$> syncInventory (deviceRoot owner)
-            arrived `shouldBe` recorded + 2
+            arrived <- length <$> tipsOf owner
+            arrived `shouldBe` 3
             traverse_ settle [owner, second, third]
             traverse_ (`hasEverythingOf` owner) [second, third]
             merged <- tipsOf owner

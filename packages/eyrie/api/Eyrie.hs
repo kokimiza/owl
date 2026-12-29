@@ -145,6 +145,7 @@ module Eyrie
 
       -- * 端末の間でやり取りする
     , greet
+    , greetUnregistered
     , Greeted (..)
     , Asking (..)
     , respond
@@ -154,6 +155,7 @@ module Eyrie
     , limitBytes
     , serves
     , receiveParcel
+    , receiveParcelUnregistered
     , Received (..)
     , ShareFailure (..)
     , Attachment (..)

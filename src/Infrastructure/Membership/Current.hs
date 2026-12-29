@@ -19,8 +19,11 @@ import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore (KeySlot (..), KeyStore, readKey)
 import Infrastructure.Engine (Authenticator (..))
 import Infrastructure.Ipc.Message (exporterBytes)
+import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Membership.Joined
 import Infrastructure.Membership.Proof
+import Infrastructure.OpenBook.Session.Lineage (lineageIn)
+import Infrastructure.Store.Identity (loadIdentity)
 import Infrastructure.Store.Tx (StoredBook (..), loadBook)
 
 
@@ -50,6 +53,26 @@ isCurrentPeer keys root peer from =
 currentMembership
     :: KeyStore -> FilePath -> UUID -> IO (Maybe (BookId, OrganizationId, MembershipState))
 currentMembership keys root peer = do
+    identity <- loadIdentity root
+    lineage <- lineageIn keys peer root False
+    case (identity, lineage) of
+        (Right (Just book), Right (Just (_, chronicle, _))) -> do
+            let
+                membership = bookMembership (chronicled chronicle)
+                recordsSelf = any ((== Id peer) . memberPeer) (findAllMembers membership)
+            if recordsSelf
+                then do
+                    discardJoinedMembership root
+                    pure ((book,,membership) <$> membershipOrganization membership)
+                else do
+                    now <- getCurrentTime
+                    fmap (\(org, joined) -> (book, org, joined)) <$> loadJoinedMembership keys root peer now book
+        _ -> storedMembership keys root peer
+
+
+storedMembership
+    :: KeyStore -> FilePath -> UUID -> IO (Maybe (BookId, OrganizationId, MembershipState))
+storedMembership keys root peer = do
     loaded <- loadBook keys root peer
     case loaded of
         Right stored

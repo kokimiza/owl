@@ -44,8 +44,14 @@ parcelLimit = smallestLimit
 -- | 自分の持つものを知らせる挨拶。
 greeting :: Desk -> OpenLineage -> IO (Either Trouble ByteString)
 greeting desk (OpenLineage r _) = runExceptT do
-    me <- registered r (deskPeer desk)
-    toSend <$> withExceptT NotShared (ExceptT (greet r me))
+    toSend
+        <$> withExceptT
+            NotShared
+            ( ExceptT case registrationOf r (deskPeer desk) of
+                RegisteredNow me -> greet r me
+                NotYetRegistered -> greetUnregistered r
+                NotServedNow -> pure (Left NotServed)
+            )
 
 
 {- | 相手の挨拶に、相手にないものを、伝文に分けて順に渡す。@peer@ は、接続で確かめた相手とする。失効した相手には、何も
@@ -71,8 +77,14 @@ answering desk (OpenLineage r _) peer hello send = runExceptT do
 receiving :: Desk -> Store -> OpenLineage -> ByteString -> IO (Either Trouble OpenLineage)
 receiving desk at lineage@(OpenLineage r _) bytes = runExceptT do
     record <- maybe (throwError NoDeviceKey) pure (deskRecord desk)
-    me <- registered r (deskPeer desk)
-    got <- withExceptT NotShared (ExceptT (receiveParcel r me (isOurs record) bytes))
+    got <-
+        withExceptT
+            NotShared
+            ( ExceptT case registrationOf r (deskPeer desk) of
+                RegisteredNow me -> receiveParcel r me (isOurs record) bytes
+                NotYetRegistered -> receiveParcelUnregistered r (isOurs record) bytes
+                NotServedNow -> pure (Left NotServed)
+            )
     attached <- toList . attachedOnes <$> withExceptT NotAttached (ExceptT (attachedTo at))
     taken <- withExceptT KeysUnavailable (ExceptT (takeDelivered desk attached))
     let

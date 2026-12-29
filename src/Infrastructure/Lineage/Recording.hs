@@ -32,6 +32,7 @@ module Infrastructure.Lineage.Recording
     )
 where
 
+import Control.Monad (when)
 import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Data.Bifunctor (first)
@@ -55,7 +56,7 @@ import Domain.Authority.Speaker (Speaker, speakerOf)
 import Domain.Book.Step (Judged (..), Refusal (..))
 import Domain.Book.Step.Claiming (Claim (..), claimAs)
 import Domain.Book.Step.Directory (exchangeKeys)
-import Domain.Event (DomainEvent)
+import Domain.Event (DomainEvent (..))
 import Domain.Membership (memberExchangeKeyBytes, memberSigningKeyBytes)
 import Domain.Shared.Actor (Actor)
 import Infrastructure.Crypto.Recovery.Code (RecoveryCode)
@@ -74,6 +75,7 @@ import Infrastructure.Lineage.Trouble
 import Infrastructure.Lineage.Unveil (Wording, wordingIn)
 
 import Domain.Authority qualified as Owl
+import Domain.Membership.Event qualified as MembershipEvent
 
 
 -- | 帳簿を作るのに要るもの。
@@ -192,8 +194,28 @@ plannedCosigners (PlannedRecord _ plan _ _ _ _) = cosigners plan
 
 ここで断るものは、署名を求める前に断る。確定できない操作に、本人の確認を求めないためである。
 -}
+renewing :: Statement -> Bool
+renewing statement = case through statement of
+    Recovering {} -> True
+    ThisDevice ->
+        any
+            ( \case
+                MembershipEvent (MembershipEvent.DataKeyRotated _) -> True
+                MembershipEvent (MembershipEvent.OwnerRecovered {}) -> True
+                _ -> False
+            )
+            (stating statement)
+
+
 planIn :: Desk -> OpenLineage -> Statement -> IO (Either Trouble PlannedRecord)
 planIn desk lineage@(OpenLineage before' _) statement = runExceptT do
+    -- 新しい鍵で封じられた記録が鍵待ちなら、古い鍵では何も書かない（CR4）。
+    -- 復旧と鍵の更新そのものは、新しい鍵を作る側なので書ける
+    when
+        ( any (\held -> case need held of Key _ -> True; _ -> False) (Map.elems (waiting before'))
+            && not (renewing statement)
+        )
+        (throwError (NeedsNewKey (stating statement)))
     line@(Line r parent directory now merging) <-
         lineFor (deskPeer desk) (stating statement) claiming before'
     speaker <-

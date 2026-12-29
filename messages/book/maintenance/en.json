@@ -115,5 +115,9 @@
     "$params": { "count": "Int" },
     "plural": { "param": "count", "forms": { "one": "Warning: {count} stored transaction is not part of the book and was left out.", "other": "Warning: {count} stored transactions are not part of the book and were left out." } }
   },
-  "ViewOnly": { "text": "The book can be viewed but not changed until it is restored from a backup or another device." }
+  "ViewOnly": { "text": "The book can be viewed but not changed until it is restored from a backup or another device." },
+  "AttestationSkipped": { "text": "Warning: no key or registration for this device, so the progress attestation was skipped." },
+  "AttestationFailed": { "text": "Warning: the progress attestation or its copy could not be written. It will be retried on the next write." },
+  "EnvelopesUndelivered": { "text": "Warning: record key envelopes could not be placed. Peers cannot read new records yet; they are made on the next open." },
+  "StorageWarning": { "text": "Warning: there is a storage notice. The record opens, but some rewriting or cleanup is unfinished." }
 }

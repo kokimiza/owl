@@ -4,11 +4,13 @@
 -}
 module Eyrie.Share
     ( greet
+    , greetUnregistered
     , Greeted (..)
     , Asking (..)
     , respond
     , serves
     , receiveParcel
+    , receiveParcelUnregistered
     , Received (..)
     , ShareFailure (..)
     )
@@ -73,6 +75,15 @@ data Asking
     deriving stock (Eq, Show)
 
 
+{- | 登録がまだ自分の写しに届いていない端末の挨拶。付帯物の名前だけを知らせる。要約は封ができないので付けない。
+相手は、登録を知らない相手として、登録を含む記録から渡す（設計書 11.5）。
+-}
+greetUnregistered :: Record s permission event state violation -> IO (Either ShareFailure Greeted)
+greetUnregistered r = runExceptT do
+    names <- Map.keysSet . attachedOnes <$> withExceptT ShareUnread (ExceptT (attachedTo (store r)))
+    pure (Greeted (renderGreeting (Greeting names Nothing)) ForAttachmentsOnly)
+
+
 -- | 自分の持つものを知らせる。封ができる鍵がなければ、付帯物の名前だけを知らせる。
 greet
     :: Ord permission
@@ -128,8 +139,12 @@ respond r me peer limit greeting send = runExceptT do
             testimony <- withExceptT WitnessesFailed (testifiedBy r ring peer)
             let
                 unseen = lackedBy r (Set.insert (rootOf r) testimony)
-            -- 相手が鍵を替えた後に登録された端末は、要約を読めず、登録を知られていないので、鍵ももらえない
-            served <$> if enrolledIn me `elem` unseen then commitsOf unseen else pure []
+            -- 相手が鍵を替えた後に登録された端末は、要約を読めず、登録を知られていないので、鍵ももらえない。
+            -- 参加したばかりで自分の登録が写しにない端末も同じで、登録を含む記録が届くまで進めない
+            served
+                <$> if enrolledIn me `elem` unseen || enrolledIn peer `elem` unseen
+                    then commitsOf unseen
+                    else pure []
     where
         served kept' = Done () [ErasureWithheld kept' | not (null kept')]
         most = limitBytes limit - frameSize
@@ -188,7 +203,27 @@ receiveParcel
     -> (Attachment -> Bool)
     -> ByteString
     -> IO (Either ShareFailure (Done (Received s permission event state violation)))
-receiveParcel r me welcome bytes = runExceptT do
+receiveParcel r me = receiveParcelAs r (Just me)
+
+
+-- | 登録がまだ自分の写しに届いていない端末が伝文を受け取る。自分の証言との照合はしない。
+receiveParcelUnregistered
+    :: (Eq violation, Ord permission)
+    => Record s permission event state violation
+    -> (Attachment -> Bool)
+    -> ByteString
+    -> IO (Either ShareFailure (Done (Received s permission event state violation)))
+receiveParcelUnregistered r = receiveParcelAs r Nothing
+
+
+receiveParcelAs
+    :: (Eq violation, Ord permission)
+    => Record s permission event state violation
+    -> Maybe Principal
+    -> (Attachment -> Bool)
+    -> ByteString
+    -> IO (Either ShareFailure (Done (Received s permission event state violation)))
+receiveParcelAs r me welcome bytes = runExceptT do
     parcel <- except (first NotUnderstandable (readParcel bytes))
     let
         (good, bad) = partition welcome (attachments parcel)

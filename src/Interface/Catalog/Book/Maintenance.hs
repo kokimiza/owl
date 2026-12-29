@@ -44,6 +44,10 @@ data MaintenanceMessage
       CopiesDiffered
     | -- | 受け入れた Manifest の番号の記録を読めない
       SeenUnreadable
+    | AttestationSkippedMessage
+    | AttestationFailedMessage
+    | EnvelopesUndeliveredMessage
+    | StorageWarningMessage
     | -- | 中断で残った一時ファイル
       Leftover Text
     | RemoveLeftovers
@@ -101,6 +105,10 @@ maintenanceText lang = \case
     CopiesDiffered -> copiesDiffered loc
     SyncToCheck -> syncToCheck loc
     SeenUnreadable -> seenUnreadable loc
+    AttestationSkippedMessage -> attestationSkipped loc
+    AttestationFailedMessage -> attestationFailed loc
+    EnvelopesUndeliveredMessage -> envelopesUndelivered loc
+    StorageWarningMessage -> storageWarning loc
     Leftover path -> leftover loc path
     RemoveLeftovers -> removeLeftovers loc
     CheckLimits -> checkLimits loc

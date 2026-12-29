@@ -7,6 +7,8 @@ module Infrastructure.Lineage.Attesting
     ( attested
     , compared
     , registered
+    , registrationOf
+    , Registration (..)
     )
 where
 
@@ -74,11 +76,31 @@ compared desk lineage@(OpenLineage r _) =
             withExceptT (NotAttested . AttestUnread) (ExceptT (compareWith r me (convert <$> outside)))
 
 
--- | その端末の登録。いま記録を渡す相手であるものを選ぶ。
-registered :: Record s Grant event state violation -> PeerId -> ExceptT Trouble IO Principal
-registered r peer = maybe (throwError (NotShared NotServed)) pure (find (serves r) candidates)
+-- | その端末の登録の状態。写しに登録がまだ届いていないことと、失効して渡さないことを分ける。
+data Registration
+    = -- | 登録が写しにない。相手に登録を含む記録を渡してもらう
+      NotYetRegistered
+    | -- | 登録はあるが、いま記録を渡す相手ではない
+      NotServedNow
+    | RegisteredNow Principal
+    deriving stock (Eq, Show)
+
+
+registrationOf :: Record s Grant event state violation -> PeerId -> Registration
+registrationOf r peer = case find (serves r) candidates of
+    Just principal -> RegisteredNow principal
+    Nothing
+        | null candidates -> NotYetRegistered
+        | otherwise -> NotServedNow
     where
         candidates =
             foldMap
                 (\now -> standingAs (standingFrom permitted now) (DeviceName peer))
                 (mapMaybe (authorityOf (calculated r)) (Set.toList (adoptedHeads (calculated r))))
+
+
+-- | その端末の登録。いま記録を渡す相手であるものを選ぶ。
+registered :: Record s Grant event state violation -> PeerId -> ExceptT Trouble IO Principal
+registered r peer = case registrationOf r peer of
+    RegisteredNow principal -> pure principal
+    _ -> throwError (NotShared NotServed)

@@ -51,6 +51,10 @@ module Infrastructure.OpenBook.Session
     , RecordNotice
     , data BehindControl
     , data ControlUnconfirmed
+    , data AttestationSkipped
+    , data AttestationFailed
+    , data EnvelopesUndelivered
+    , data StorageNotice
     , checkBook
     , LockOwner (..)
     , unlockBook

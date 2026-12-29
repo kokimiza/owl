@@ -8,7 +8,9 @@ module Infrastructure.Storage.Local
     , objectName
     , readOriginal
     , writeOriginal
+    , clearIncomingOriginals
     , orphans
+    , unlocatedOriginals
     , asResult
     , storageIO
     , mountedCapabilities
@@ -18,6 +20,7 @@ where
 import Control.Exception (bracketOnError)
 import Control.Monad (unless, when)
 import Data.ByteString (ByteString)
+import Data.Foldable (traverse_)
 import Data.Text (Text)
 import System.Directory
 import System.FilePath ((</>))
@@ -157,6 +160,37 @@ orphans dir state = do
         ]
 
 
+-- | 所在の記録がない原本の写し。取得の記録の前に止まると残る。検査で示す。
+unlocatedOriginals :: FilePath -> S.StorageState -> IO [(E.EvidenceId, E.ArtifactId)]
+unlocatedOriginals dir state = do
+    files <- listDirectory dir
+    pure
+        [ (e, a)
+        | name <- files
+        , [left, right] <- [T.splitOn "_" (T.pack name)]
+        , Just e <- [parseId left]
+        , Just a <- [parseId right]
+        , objectName e a == name
+        , null
+            [ ()
+            | location <- S.findLocationsOf e state
+            , S.locationArtifact (S.locationInput location) == a
+            ]
+        ]
+
+
+-- | 取得の途中で止まった原本の写しを消す。専用の場所に置くので、所在のある原本には触らない。
+clearIncomingOriginals :: FilePath -> IO ()
+clearIncomingOriginals dir = do
+    let
+        incoming = dir </> ".owl-incoming"
+    exists <- doesDirectoryExist incoming
+    when exists do
+        names <- listDirectory incoming
+        traverse_ (\name -> removeFile (incoming </> name)) names
+        removeDirectory incoming
+
+
 readOriginal :: FilePath -> E.EvidenceId -> E.ArtifactId -> IO (Either StorageError ByteString)
 readOriginal dir e a = do
     online <- doesDirectoryExist dir
@@ -175,13 +209,16 @@ writeOriginal
 writeOriginal dir e a bytes = storageIO do
     let
         final = dir </> objectName e a
+        incoming = dir </> ".owl-incoming"
         cleanup (tmp, h) = do
             hClose h
             removeFile tmp
-    bracketOnError (openBinaryTempFile dir "owl.tmp") cleanup \(tmp, h) -> do
+    createDirectoryIfMissing True incoming
+    bracketOnError (openBinaryTempFile incoming "owl.tmp") cleanup \(tmp, h) -> do
         BS.hPut h bytes
         hClose h
         syncFile tmp
         checked <- BS.readFile tmp
         unless (E.hashContent checked == E.hashContent bytes) (fail "read back")
         renameDurably False tmp final
+        removeDirectory incoming

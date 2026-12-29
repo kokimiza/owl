@@ -6,6 +6,8 @@
 module Interface.Presenter.Book.Maintenance
     ( Outcome (..)
     , integrityWarnings
+    , noticeWarnings
+    , checkWarnings
     , storeFailure
     , presentUnlock
     , presentBackup
@@ -30,6 +32,7 @@ import Interface.Catalog.Failure.Reason (storeReasonText)
 import Interface.Catalog.Language (Language)
 import Interface.Presenter.Failure (plainLabels, presentFailure)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
+import Query.NetworkPulse (TrustCheck (..))
 import Query.OriginalPlacesView (OriginalPlacesView (..))
 
 
@@ -55,6 +58,33 @@ integrityWarnings report =
         suspected = \case
             OlderThanSeen now before -> RolledBack (fromIntegral now) (fromIntegral before)
             DiffersFromSeen number -> Replaced (fromIntegral number)
+
+
+-- | 記録を開いたときの注意を、すべて警告の文にする。種類を落とさない。
+noticeWarnings :: [RecordNotice] -> [[MaintenanceMessage]]
+noticeWarnings = map \case
+    BehindControl -> [SyncToCheck]
+    ControlUnconfirmed -> [SeenUnreadable, SyncToCheck]
+    AttestationSkipped -> [AttestationSkippedMessage]
+    AttestationFailed -> [AttestationFailedMessage]
+    EnvelopesUndelivered -> [EnvelopesUndeliveredMessage]
+    StorageNotice _ -> [StorageWarningMessage]
+
+
+-- | 開いた帳簿の注意（'openedChecks'）を、すべて警告の文にする。
+checkWarnings :: [TrustCheck] -> [[MaintenanceMessage]]
+checkWarnings checks =
+    concatMap
+        ( \case
+            BehindControlFound -> [[SyncToCheck]]
+            ControlUnconfirmedFound -> [[SeenUnreadable, SyncToCheck]]
+            AttestationSkippedFound -> [[AttestationSkippedMessage]]
+            AttestationFailedFound -> [[AttestationFailedMessage]]
+            EnvelopesUndeliveredFound -> [[EnvelopesUndeliveredMessage]]
+            StorageNoticeFound _ _ -> [[StorageWarningMessage]]
+            _ -> []
+        )
+        checks
 
 
 presentUnlock :: Language -> Either StoreError (Maybe LockOwner) -> Outcome

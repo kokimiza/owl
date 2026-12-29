@@ -122,7 +122,7 @@ heardSoFar r = runExceptT do
 -}
 hear
     :: Record s permission event state violation
-    -> Principal
+    -> Maybe Principal
     -> Set CommitId
     -> [ByteString]
     -> IO (Either WitnessFailure [Finding])
@@ -142,7 +142,7 @@ hear r me before arriving
                 same = [o | o <- there, saidBy o == saidBy h, witnessNumber (witness o) == number]
                 newest = witnessNumber . witness <$> Map.lookup (saidBy h) (latest there)
                 contradicted = Contradicts (saidBy h) number
-                behind = [RolledBack number | saidBy h == me, not (isPast before (witness h))]
+                behind = [RolledBack number | Just (saidBy h) == me, not (isPast before (witness h))]
             (new, kept') <- case same of
                 _ | any ((== witnessDigest (witness h)) . witnessDigest . witness) same -> pure ([], there)
                 [other] | not (proven h there) -> do

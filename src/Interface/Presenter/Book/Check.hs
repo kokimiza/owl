@@ -10,7 +10,12 @@ import Interface.Catalog.Cli.Originals (checkDiskText, orphanLabelText)
 import Interface.Catalog.Failure (listSeparator)
 import Interface.Catalog.Language (Language)
 import Interface.Presenter.Book.Listing.Closing (checkTable)
-import Interface.Presenter.Book.Maintenance (Outcome (..), integrityWarnings, storeFailure)
+import Interface.Presenter.Book.Maintenance
+    ( Outcome (..)
+    , integrityWarnings
+    , noticeWarnings
+    , storeFailure
+    )
 import Interface.Presenter.Failure (errorName)
 import Interface.Presenter.History.PendingRedaction (pendingLines)
 import Interface.Presenter.Notice (Notice (..), Tone (..))
@@ -27,10 +32,7 @@ presentCheck lang = \case
                 | problems@(_ : _) <- [reportProblems report]
                 , line <- [IntegrityErrors (T.intercalate listSeparator (map errorName problems)), ViewOnly]
                 ]
-            warnings =
-                concat (integrityWarnings report)
-                    <> [SyncToCheck | BehindControl `elem` checkedNotices c]
-                    <> [SeenUnreadable | ControlUnconfirmed `elem` checkedNotices c]
+            warnings = concat (integrityWarnings report <> noticeWarnings (checkedNotices c))
             info = [PendingTxs (length (reportPending report)) | not (null (reportPending report))]
             orphanWarnings = case checkedOrphans c of
                 Right items -> [T.unwords [orphanLabelText lang, T.show (length items)] | not (null items)]

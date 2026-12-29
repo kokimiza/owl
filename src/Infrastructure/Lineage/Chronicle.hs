@@ -61,7 +61,10 @@ data Chronicle = Chronicle {
     -- ^ どの先端まで読んだか
     , readWithout :: Set ValueRef
     , keyVersions :: Map Word32 ByteString
-    {- ^ 鍵の版ごとの記録の鍵の名前。原本を封じる鍵は、その版の記録の鍵から導く
+    , handedKeys :: Set ByteString
+    -- ^ これまでに渡された記録の鍵の名前。再配布を新しい鍵と取り違えない
+
+    {- \^ 鍵の版ごとの記録の鍵の名前。原本を封じる鍵は、その版の記録の鍵から導く
     ^ 読んだときの、抹消の宣言
     -}
     }
@@ -101,7 +104,8 @@ chronicleOf book range judged r = fmap finished <$> toldIn book range r
                     , beyond = map txOf (Set.toList (Set.difference (adoptedHeads (calculated r)) included))
                     , readUpTo = included
                     , readWithout = erasures r
-                    , keyVersions = versionsOf (reverse told)
+                    , keyVersions = snd (versionsOf (reverse told))
+                    , handedKeys = fst (versionsOf (reverse told))
                     }
 
 
@@ -136,7 +140,13 @@ followed book earlier r
                             , writtenBy = maybe id (Map.insert (txId header)) (toldBy single) (writtenBy earlier)
                             , txDigests = Map.insert (txId header) (toldDigest single) (txDigests earlier)
                             , keyVersions =
-                                foldl' (assignVersion (toldKeys single)) (keyVersions earlier) (versionsIn events)
+                                foldl'
+                                    ( assignVersion
+                                        [name | name <- toldKeys single, Set.notMember name (handedKeys earlier)]
+                                    )
+                                    (keyVersions earlier)
+                                    (versionsIn events)
+                            , handedKeys = handedKeys earlier <> Set.fromList (toldKeys single)
                             , readUpTo = Set.singleton (refersTo top)
                             }
                 where
@@ -220,8 +230,8 @@ versionsIn events =
 {- | 版ごとの記録の鍵の名前。版を決める記録で新しく渡した鍵が、その版の鍵である。
 前に渡した鍵を同じ記録で渡し直しても、版の鍵にはならない。
 -}
-versionsOf :: [Told] -> Map Word32 ByteString
-versionsOf = snd . foldl' step (Set.empty, Map.empty)
+versionsOf :: [Told] -> (Set ByteString, Map Word32 ByteString)
+versionsOf = foldl' step (Set.empty, Map.empty)
     where
         step (seen, versions) one =
             ( seen <> Set.fromList (toldKeys one)

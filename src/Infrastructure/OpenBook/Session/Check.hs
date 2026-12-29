@@ -6,6 +6,10 @@ module Infrastructure.OpenBook.Session.Check
     , RecordNotice
     , data BehindControl
     , data ControlUnconfirmed
+    , data AttestationSkipped
+    , data AttestationFailed
+    , data EnvelopesUndelivered
+    , data StorageNotice
     , checkBook
     , unlockBook
     )
@@ -13,19 +17,19 @@ where
 
 import Data.Time.Clock (UTCTime)
 import Data.UUID.Types (UUID)
+import Eyrie (Warning)
 import System.Directory (doesDirectoryExist)
 import System.FilePath ((</>))
 
 import Data.Map.Strict qualified as Map
 
-import Domain.Book (BookState, CheckInputs (..), bookEvidence, emptyCheckInputs)
+import Domain.Book (BookState, CheckInputs (..), bookStorage, emptyCheckInputs)
 import Domain.Book.Erasure (ErasureHold)
 import Domain.Shared.Check (CheckResult, CheckStatus (..), Finding (..), mkCheckResult)
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
-import Infrastructure.Lineage.Trouble (Notice (BehindControl, ControlUnconfirmed))
 import Infrastructure.OpenBook.Session.Lineage (lineageIn, recordFolder)
-import Infrastructure.Storage.Local (StorageError (..), orphans, storageIO)
+import Infrastructure.Storage.Local (StorageError (..), storageIO, unlocatedOriginals)
 import Infrastructure.Store.Tx
     ( LoadReport (..)
     , LockOwner (..)
@@ -44,6 +48,40 @@ import Infrastructure.Lineage.Trouble qualified as Trouble
 
 
 type RecordNotice = Trouble.Notice
+
+
+{-# COMPLETE
+    BehindControl
+    , ControlUnconfirmed
+    , AttestationSkipped
+    , AttestationFailed
+    , EnvelopesUndelivered
+    , StorageNotice
+    #-}
+
+
+pattern BehindControl :: RecordNotice
+pattern BehindControl = Trouble.BehindControl
+
+
+pattern ControlUnconfirmed :: RecordNotice
+pattern ControlUnconfirmed = Trouble.ControlUnconfirmed
+
+
+pattern AttestationSkipped :: RecordNotice
+pattern AttestationSkipped = Trouble.AttestationSkipped
+
+
+pattern AttestationFailed :: RecordNotice
+pattern AttestationFailed = Trouble.AttestationFailed
+
+
+pattern EnvelopesUndelivered :: RecordNotice
+pattern EnvelopesUndelivered = Trouble.EnvelopesUndelivered
+
+
+pattern StorageNotice :: Warning -> RecordNotice
+pattern StorageNotice warning = Trouble.StorageNotice warning
 
 
 -- | 帳簿の検査（@owl check@）の結果：正本の Tx の数・末端の数・照合の結果。
@@ -86,7 +124,7 @@ checkBook keys peer now root = do
                                 , reportSeenLost = False
                                 , reportCopiesDiffer = False
                                 }
-                    files <- storageIO (orphans (root </> "originals") (bookEvidence state))
+                    files <- storageIO (unlocatedOriginals (root </> "originals") (bookStorage state))
                     pure . Right $
                         BookCheck {
                             checkedTxs = length (transcript chronicle)
@@ -104,7 +142,7 @@ checkBook keys peer now root = do
                 Right b -> do
                     let
                         state = storedState b
-                    files <- storageIO (orphans (root </> "originals") (bookEvidence state))
+                    files <- storageIO (unlocatedOriginals (root </> "originals") (bookStorage state))
                     waiting <- pendingRedactionsOf keys root peer b
                     pure . Right $
                         BookCheck {

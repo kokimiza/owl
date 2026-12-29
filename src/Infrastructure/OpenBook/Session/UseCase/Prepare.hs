@@ -137,9 +137,17 @@ prepareWith env session useCase = runExceptT do
     case judged of
         Settled committed -> do
             liftEither (refuseBookWide session committed)
-            signing <- ExceptT (planSettled session committed)
-            seed <- liftIO newSaltSeed
-            pure (Prepared seed committed signing)
+            planned <- liftIO (planSettled session committed)
+            case planned of
+                Right signing -> do
+                    seed <- liftIO newSaltSeed
+                    pure (Prepared seed committed signing)
+                -- 方針では承認が任意でも、主体の登録など、権限の層が Owner の承認を求める記録がある。
+                -- 承認を得る手段があれば、承認を伴う形で組み直す
+                Left failure -> case openedPresence session >>= approverFor session of
+                    Just (presence, approver) ->
+                        ExceptT (prepareConfirmed session (Just (presence, approver)) noAddedPasskey useCase)
+                    Nothing -> throwError failure
         NeedsApproval presence approver ->
             ExceptT (prepareConfirmed session (Just (presence, approver)) noAddedPasskey useCase)
     where
@@ -192,11 +200,11 @@ judgeUnapproved session judged = case (judged, openedPresence session) of
     (Right _, Just presence) | presenceAlways presence -> approverOf presence
     (Right committed, _) -> Right (Settled committed)
     where
-        state = openedState session
         approverOf presence =
-            maybe (Left (Unapproved NoApprover)) (Right . NeedsApproval presence) do
-                registry <- bookActors state
-                chooseApprover registry (membershipEpoch (bookMembership state)) (presenceActor presence)
+            maybe
+                (Left (Unapproved NoApprover))
+                (Right . NeedsApproval presence)
+                (snd <$> approverFor session presence)
         isApprovalMissing = \case
             Rejected problems -> BookActorError ApprovalMissing `elem` problems
             _ -> False
@@ -548,3 +556,14 @@ commandEnvFor session = do
             (sha256 "")
             False
         )
+
+
+-- | 承認を得る手段と、承認する利用者。選べなければ、ない。
+approverFor :: OpenBook -> Presence -> Maybe (Presence, ActorId)
+approverFor session presence =
+    (presence,) <$> do
+        registry <- bookActors (openedState session)
+        chooseApprover
+            registry
+            (membershipEpoch (bookMembership (openedState session)))
+            (presenceActor presence)

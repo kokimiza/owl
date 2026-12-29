@@ -10,6 +10,7 @@ module Infrastructure.OpenBook.Session.State
 where
 
 import Data.UUID.Types (UUID)
+import System.FilePath ((</>))
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -31,6 +32,7 @@ import Infrastructure.Lineage.Recording (Notice, OpenLineage)
 import Infrastructure.Lineage.RecoveryKey (RecoveryKey)
 import Infrastructure.OpenBook.Session.Lineage (lineageIn, noticeChecks)
 import Infrastructure.Presence (ApprovalFailure (..), Presence (..))
+import Infrastructure.Storage.Local (clearIncomingOriginals)
 import Infrastructure.Store.Manifest (Manifest (..), RollbackSign (..))
 import Infrastructure.Store.Tx
     ( LoadReport (..)
@@ -123,6 +125,7 @@ openBook keys peer actor root = do
 openBookWith
     :: TimingSink -> KeyStore -> UUID -> Actor -> FilePath -> IO (Either StoreError OpenBook)
 openBookWith sink keys peer actor root = do
+    clearIncomingOriginals (root </> "originals")
     loaded <- measure sink Reading (loadBook keys root peer)
     -- 抹消を宣言した値のうち、消してよいものがこの端末に残っていれば（宣言の直後・同期で宣言や受け取りの証拠を受け取った・
     -- 中断・バックアップからの復元）、消してから開き直す（9.15.3、9.15.4）
