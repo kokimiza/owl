@@ -95,9 +95,9 @@ lineageIn keys peer root storedPresent = do
                     readBook desk held >>= \case
                         Left trouble -> pure (Left (storeErrorOf root trouble))
                         Right chronicle ->
-                            loadOriginalErasure desk held chronicle >>= \\case
+                            loadOriginalErasure desk held chronicle >>= \case
                                 Right erasures ->
-                                    checkErasureCheckpoint desk chronicle erasures >>= \\case
+                                    checkErasureCheckpoint desk chronicle erasures >>= \case
                                         Right verified ->
                                             let
                                                 restored = chronicle {chronicled = withOriginalErasure verified (chronicled chronicle)}
