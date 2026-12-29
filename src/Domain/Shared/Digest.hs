@@ -110,7 +110,8 @@ instance KnownPurpose 'RedactionPurpose where purposeLabel _ = "redaction"
 instance KnownPurpose 'OriginalErasureSealPurpose where purposeLabel _ = "original-erasure-seal"
 
 
-instance KnownPurpose 'OriginalErasureCheckpointPurpose where purposeLabel _ = "original-erasure-checkpoint"
+instance KnownPurpose 'OriginalErasureCheckpointPurpose where
+    purposeLabel _ = "original-erasure-checkpoint"
 
 
 -- | ハッシュのアルゴリズム。用途と版を合わせた ID（'digestAlgorithm'）は保存・表示のときだけ作る。

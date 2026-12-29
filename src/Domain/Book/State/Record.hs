@@ -75,13 +75,13 @@ import Domain.Master.Counterparty qualified as Counterparty
 import Domain.Master.JournalTemplate qualified as JournalTemplate
 import Domain.Master.Office qualified as Office
 import Domain.Membership qualified as Membership
+import Domain.OriginalErasure qualified as OriginalErasure
 import Domain.Period.FiscalYear qualified as Period
 import Domain.Policy qualified as Policy
 import Domain.Preservation qualified as Preservation
 import Domain.ProductionProject qualified as ProductionProject
 import Domain.Reconciliation qualified as Reconciliation
 import Domain.Redaction qualified as Redaction
-import Domain.OriginalErasure qualified as OriginalErasure
 import Domain.Reporting qualified as Report
 import Domain.Royalty qualified as Royalty
 import Domain.Storage qualified as Storage
