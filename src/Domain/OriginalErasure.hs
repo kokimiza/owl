@@ -9,6 +9,7 @@ module Domain.OriginalErasure
     , OriginalErasureSeal (..)
     , OriginalLocationErased (..)
     , OriginalLocationAttestation (..)
+    , OriginalErasurePayload (..)
     , OriginalErasureState
     , OriginalErasureTrust (..)
     , OriginalErasureError (..)
@@ -85,6 +86,13 @@ data OriginalLocationAttestation = OriginalLocationAttestation
     , locationErasedAt :: UTCTime
     }
     deriving stock (Data, Eq, Generic, Ord, Show)
+
+
+-- | Eyrie の付帯物に封じる値。署名はこの値全体に対して行う。
+data OriginalErasurePayload
+    = ErasureSealPayload OriginalErasureSeal
+    | ErasureLocationPayload OriginalLocationErased
+    deriving stock (Data, Eq, Generic, Show)
 
 
 data OriginalErasureTrust = ErasureVerified | ErasureUnconfirmed
