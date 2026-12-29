@@ -28,11 +28,23 @@ import Domain.Shared.Epoch (Epoch)
 
 -- | 記録に含まれる、承認を求める操作。
 operationsIn :: Foldable f => TxLink -> f DomainEvent -> [Operation]
-operationsIn link events = nubOrd (resolution <> foldMap operationsOf events)
+operationsIn link events =
+    nubOrd
+        ( resolution
+            <> [ operation
+               | operation <- foldMap operationsOf events
+               , -- 復旧と同じ記録の鍵の更新は、復旧の鍵が認める。失ったパスキーの承認は求めない
+               operation /= DataKeyRotation || not recovering
+               ]
+        )
     where
         resolution = case link of
             Resolves {} -> [BranchResolution]
             _ -> []
+        recovering = any isRecovery events
+        isRecovery = \case
+            MembershipEvent OwnerRecovered {} -> True
+            _ -> False
 
 
 -- | 一つのイベントに要る、承認を求める操作。

@@ -17,7 +17,12 @@ module Infrastructure.Lineage.Recording
     , openLineage
     , Statement (..)
     , Through (..)
+    , PlannedRecord
+    , planIn
+    , plannedCosigners
+    , recordPlanned
     , recordIn
+    , recoveryKeyFor
     , deliver
     , tidied
     , agreedOn
@@ -43,7 +48,7 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Eyrie qualified
 
-import Domain.Actor.Registry (CredentialId, OrganizationId)
+import Domain.Actor.Registry (ActorId, CredentialId, InvitationId, OrganizationId)
 import Domain.Authority.Key
 import Domain.Authority.Recorded (Unmatched)
 import Domain.Authority.Speaker (Speaker, speakerOf)
@@ -150,6 +155,8 @@ data Statement = Statement {
     , actingAs :: Actor
     , begunWith :: Maybe CredentialId
     -- ^ サインインを始めたパスキー
+    , invitedAs :: Maybe (ActorId, InvitationId)
+    -- ^ 招待で参加するなら、その利用者と招待
     , statedAt :: UTCTime
     , stating :: NonEmpty DomainEvent
     , erasingValues :: [ValueRef]
@@ -158,15 +165,37 @@ data Statement = Statement {
     }
 
 
-{- | 続けて書く。合わせられる先端が二つ以上あれば、先に合わせる。合わなければ、この端末の系列の先に書く
-（'Infrastructure.Lineage.Line.lineFor'）。
+{- | 書くと決めた記録。書く先端と、使う権限と、付ける操作が決まっている。
+
+署名する者は、まだ決めていない。連名する主体（'plannedCosigners'）を見て、呼び出し側が
+署名の手段を用意してから 'recordPlanned' で書く。承認の対象は、eyrie が署名のときに渡す
+署名文そのものである。計画の時点では、まだ決まらない（記録の名前と値のソルトが入るため）。
 -}
-recordIn :: Desk -> Store -> OpenLineage -> Statement -> IO (Either Trouble OpenLineage)
-recordIn desk at lineage@(OpenLineage before' _) statement = runExceptT do
-    signer <- case through statement of
-        ThisDevice -> signerAt desk
-        Recovering key _ _ -> pure (keySigner (recoverySecret key))
-    Line r parent directory now merging <- lineFor (deskPeer desk) (stating statement) claiming before'
+data PlannedRecord
+    = forall s.
+        PlannedRecord
+        (Line s)
+        Planned
+        Principal
+        Through
+        [ValueRef]
+        [Notice]
+
+
+-- | 連名する主体と、その公開鍵。著者は含まない。
+plannedCosigners :: PlannedRecord -> Map Enrollee VerifyingKey
+plannedCosigners (PlannedRecord _ plan _ _ _ _) = cosigners plan
+
+
+{- | 続けて書くものを計画する。合わせられる先端が二つ以上あれば、先に合わせる。合わなければ、
+この端末の系列の先に書く（'Infrastructure.Lineage.Line.lineFor'）。
+
+ここで断るものは、署名を求める前に断る。確定できない操作に、本人の確認を求めないためである。
+-}
+planIn :: Desk -> OpenLineage -> Statement -> IO (Either Trouble PlannedRecord)
+planIn desk lineage@(OpenLineage before' _) statement = runExceptT do
+    line@(Line r parent directory now merging) <-
+        lineFor (deskPeer desk) (stating statement) claiming before'
     speaker <-
         maybe (throwError (NotPlanned (Unspeakable "人でない主体は書けない"))) pure (speakerOf (actingAs statement))
     claim <- claiming now
@@ -185,23 +214,74 @@ recordIn desk at lineage@(OpenLineage before' _) statement = runExceptT do
         Left NeedsRecordKey ->
             withExceptT KeysUnavailable (ExceptT (newRecordKey desk)) >>= planning . planWith . Just
         first' -> planning first'
-    draft <- planning (draftOf (signerFor statement) (erasingValues statement) plan)
-    record <- maybe (throwError NoDeviceKey) pure (deskRecord desk)
-    for_ succeeding \(code, next) -> do
-        sealed <- withExceptT CodeNotSealed (ExceptT (sealedRecovery record code next))
-        withExceptT NotAttached (ExceptT (attach at [sealed]))
-    after <- written (append r parent (principalOf (author claim)) signer draft)
-    let
-        now' = noticed (noticesOf lineage <> map StorageNotice merging) (openedBook after)
-    liftIO (afterWriting desk at now')
+    pure
+        ( PlannedRecord
+            line
+            plan
+            (principalOf (author claim))
+            (through statement)
+            (erasingValues statement)
+            (noticesOf lineage <> map StorageNotice merging)
+        )
     where
         succeeding = case through statement of
             ThisDevice -> Nothing
             Recovering _ code next -> Just (code, next)
         claiming now = case through statement of
             ThisDevice ->
-                unmatched (claimAs (whoseStanding now) (deskPeer desk) (actingAs statement) (begunWith statement))
+                unmatched
+                    ( claimAs
+                        (whoseStanding now)
+                        (deskPeer desk)
+                        (actingAs statement)
+                        (begunWith statement)
+                        (invitedAs statement)
+                    )
             Recovering key _ _ -> maybe (throwError RecoverySpent) pure (claimOf key now)
+
+
+{- | 計画した記録を書く。連名する主体の署名は、@signerOf@ で用意する。
+
+署名は eyrie が記録を組み立てるときに求める。求める署名文への応答が、そのまま承認と
+所有の証明になる。署名を得られなければ、何も書かない。
+-}
+recordPlanned
+    :: Desk -> Store -> PlannedRecord -> (VerifyingKey -> Maybe Signer) -> IO (Either Trouble OpenLineage)
+recordPlanned desk at (PlannedRecord (Line r parent _ _ _) plan author' through' erasing warned) signerOf =
+    runExceptT do
+        signer <- case through' of
+            ThisDevice -> signerAt desk
+            Recovering key _ _ -> pure (keySigner (recoverySecret key))
+        draft <- planning (draftOf signerOf erasing plan)
+        record <- maybe (throwError NoDeviceKey) pure (deskRecord desk)
+        for_ succeeding \(code, next) -> do
+            sealed <- withExceptT CodeNotSealed (ExceptT (sealedRecovery record code next))
+            withExceptT NotAttached (ExceptT (attach at [sealed]))
+        after <- written (append r parent author' signer draft)
+        liftIO (afterWriting desk at (noticed warned (openedBook after)))
+    where
+        succeeding = case through' of
+            ThisDevice -> Nothing
+            Recovering _ code next -> Just (code, next)
+
+
+-- | 計画して、そのまま書く。
+recordIn :: Desk -> Store -> OpenLineage -> Statement -> IO (Either Trouble OpenLineage)
+recordIn desk at lineage statement =
+    planIn desk lineage statement >>= either (pure . Left) \planned' ->
+        recordPlanned desk at planned' (signerFor statement)
+
+
+{- | 復旧コードで開く復旧の鍵。開くものがなければ 'Nothing'。
+
+コードそのものも、開いた鍵も、画面やログに出さない。使い終えた鍵かどうかは、計画のときに
+確かめる（'RecoverySpent'）。
+-}
+recoveryKeyFor :: Desk -> Store -> RecoveryCode -> IO (Either Trouble (Maybe RecoveryKey))
+recoveryKeyFor desk at code = runExceptT do
+    record <- maybe (throwError NoDeviceKey) pure (deskRecord desk)
+    attached <- toList . attachedOnes <$> withExceptT NotAttached (ExceptT (attachedTo at))
+    pure (listToMaybe (openedRecovery record code attached))
 
 
 {- | 書いた後の始末。封筒を作り、まとめ、証言する。

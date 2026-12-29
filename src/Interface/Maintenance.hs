@@ -13,9 +13,7 @@ module Interface.Maintenance
     )
 where
 
-import Control.Exception (bracket_)
 import Data.Foldable (traverse_)
-import Data.Maybe (isJust)
 import Data.Text (Text)
 import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
@@ -25,9 +23,7 @@ import System.IO (hFlush, hIsTerminalDevice, isEOF, stderr, stdin, stdout)
 import Text.Read (readMaybe)
 
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
 import Data.Text.IO qualified as TIO
-import System.Console.ANSI qualified as ANSI
 
 import Application.Command.Book.CreateBook (createBook)
 import Application.Port.Book.CreateBook (CreateBookRequest (..))
@@ -49,7 +45,7 @@ import Interface.Controller.Actor.Setup (Setup (..), askSetup, setupActor)
 import Interface.Controller.Book.Doctor (Environment (..), runDoctor)
 import Interface.Controller.Book.Listing (runListing)
 import Interface.Controller.Book.Operate (runOperation)
-import Interface.Controller.Book.Recovery (confirmHidden)
+import Interface.Controller.Book.Recovery (confirmRecoveryCode)
 import Interface.Controller.Book.Status (runStatus)
 import Interface.Controller.Contract.Manage (runContracts)
 import Interface.Controller.Deadline.Manage (runDeadlines)
@@ -195,7 +191,7 @@ initBook lang keys peer root options = case request of
             else do
                 createDirectoryIfMissing True root
                 code <- newRecoveryCode
-                confirmed <- confirmRecovery lang code
+                confirmed <- confirmRecoveryCode lang code
                 if not confirmed
                     then
                         pure (Outcome (presentFailure lang plainLabels (NotSaved (StoreFailed RecoveryCodeNotConfirmed))) 1)
@@ -208,19 +204,19 @@ initBook lang keys peer root options = case request of
                                     Right opened ->
                                         runUseCase opened (\env state -> createBook env state input) >>= \case
                                             Left _ -> pure (failed (createBookFailedText lang))
-                                            Right (created, _) -> introduce created
+                                            Right (created, _) -> introduce code created
     where
         -- 最初の利用者を続けて登録する（6.25.8）。帳簿はもうできているので、ここで止まっても終了コードは 0 とし、
         -- できなかったことと、後から続ける方法を示す
-        introduce created =
+        introduce code created =
             askSetup lang ask >>= \case
                 Nothing -> pure (made [setupLaterText lang])
                 Just wanted ->
                     ensureOrganization created >>= \case
                         Left problem -> pure (made (noticeLines (outcomeNotice (presentPeerError lang problem))))
                         Right organized -> do
-                            Outcome notice code <- setupActor lang organized wanted
-                            pure (made (noticeLines notice <> [setupLaterText lang | code /= 0 || not (setupPasskey wanted)]))
+                            Outcome notice code' <- setupActor lang organized wanted {setupRecoveryCode = Just code}
+                            pure (made (noticeLines notice <> [setupLaterText lang | code' /= 0 || not (setupPasskey wanted)]))
         made more = Outcome (Notice Succeeded (bookCreatedText lang : more)) 0
         ask question = do
             TIO.hPutStrLn stderr question
@@ -249,45 +245,12 @@ initBook lang keys peer root options = case request of
         failed message = Outcome (Notice Failed [message]) 1
 
 
-{- | 復旧コードを書き留めたことの確かめ（9.8.5）。語は端末の別の画面（代替画面）に示し、隠してから尋ねる。
-代替画面の中身は、閉じた後のさかのぼり表示にも残らない。
--}
-confirmRecovery :: Language -> RecoveryCode -> IO Bool
-confirmRecovery lang code = do
-    hideable <- ANSI.hNowSupportsANSI stderr
-    let
-        present
-            | hideable =
-                bracket_
-                    (ANSI.hUseAlternateScreenBuffer stderr >> wipe)
-                    (wipe >> ANSI.hUseNormalScreenBuffer stderr)
-                    written
-            | otherwise = tell (recoveryCannotHideText lang) >> written
-        written = do
-            tell (recoveryWriteDownText lang)
-            displayRecoveryCode stderr code
-            tell mempty
-            tell (recoveryHideText lang)
-            isJust <$> answer
-        question check = do
-            tell (recoveryConfirmPromptText lang check)
-            answer >>= maybe (pure Nothing) (\first -> fmap (first,) <$> answer)
-    confirmHidden present question (tell (recoveryRetryText lang) >> isJust <$> answer) code
-    where
-        -- 代替画面を持たない端末でも、見えている語は消す
-        wipe = ANSI.hClearScreen stderr >> ANSI.hSetCursorPosition stderr 0 0 >> hFlush stderr
-        tell line = TIO.hPutStrLn stderr line >> hFlush stderr
-        answer = do
-            ended <- isEOF
-            if ended then pure Nothing else Just . TE.encodeUtf8 . T.strip <$> TIO.getLine
-
-
 runMigration :: Language -> KeyStore -> UUID -> FilePath -> Bool -> IO Outcome
 runMigration lang keys peer root dry = do
     terminal <- (&&) <$> hIsTerminalDevice stdin <*> hIsTerminalDevice stderr
     if dry || terminal
         then
-            migrateBook keys root peer dry (confirmRecovery lang) >>= \case
+            migrateBook keys root peer dry (confirmRecoveryCode lang) >>= \case
                 Left e -> pure (Outcome (presentFailure lang plainLabels (NotSaved e)) 1)
                 Right count ->
                     pure

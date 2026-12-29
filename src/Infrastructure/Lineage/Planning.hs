@@ -130,7 +130,13 @@ planned at directory fresh' who now said' claim = do
             first (NotEntitled . NotInForce) (requiredOf (basisWith some) listed)
                 >>= traverse (fulfilled fresh')
         signing self' some carrying =
-            Map.mapKeys (Enrolled . principalOf) (Map.restrictKeys keys (Set.delete self' (Map.keysSet some)))
+            -- 権限を使わず、頼っていることだけを示す主体（サインインを始めたパスキーなど）は連名しない
+            Map.mapKeys
+                (Enrolled . principalOf)
+                ( Map.restrictKeys
+                    keys
+                    (Set.delete self' (Map.keysSet (Map.filter (not . Set.null) some)))
+                )
                 <> Map.fromList
                     [ (EnrolledHere n, key)
                     | (n, Carried (Enrolling _ _ Owl.SignsFromEnrolment) (Just key)) <- zip [0 ..] carrying

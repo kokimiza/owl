@@ -69,6 +69,7 @@ module Domain.Membership
     , applyEvent
     , ownerRecoveryMessage
     , verifyOwnerRecovery
+    , verifyRecoveryWith
     , OrganizationFounder (..)
     , maxInvitationFailures
     , PairingFailure (..)
@@ -126,7 +127,7 @@ data MembershipCommand
     | -- | 鍵の更新の記録（新しい版は現在の次の版）
       RecordDataKeyRotation Word32
     | -- | Organization Root 鍵の署名による新しい Owner の登録（9.8.5）
-      RecoverOwner PeerId MemberSigningKey MemberExchangeKey ByteString
+      RecoverOwner PeerId MemberSigningKey MemberExchangeKey OrganizationRootKey ByteString
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -146,5 +147,5 @@ decide context command state = case (membershipOrg state, command) of
     (Just _, ChangePeerRole peer role) -> changePeerRole context peer role state
     (Just _, RevokePeer peer reason version) -> revokePeer context peer reason version state
     (Just _, RecordDataKeyRotation version) -> recordDataKeyRotation context version state
-    (Just org, RecoverOwner peer signing exchange signature) ->
-        recoverOwner context org peer signing exchange signature state
+    (Just org, RecoverOwner peer signing exchange root signature) ->
+        recoverOwner context org peer signing exchange root signature state

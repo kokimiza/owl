@@ -87,7 +87,7 @@ judgeAuthorship membership tx = case txLink (authoredHeader tx) of
 利用者を作り直せる。同じ記録に入れてよいのは、パスキーの作り直しだけ（6.25.8）。
 -}
 isRecovery :: AuthoredTx -> Bool
-isRecovery tx = case [peer | MembershipEvent (OwnerRecovered peer _ _ _) <- authoredEvents tx] of
+isRecovery tx = case [peer | MembershipEvent (OwnerRecovered peer _ _ _ _) <- authoredEvents tx] of
     [peer] -> peer == authoredBy tx && all isPartOfRecovery (authoredEvents tx)
     _ -> False
     where
@@ -133,7 +133,7 @@ isMembershipAuthorized membership tx = and [isAuthorized event | MembershipEvent
                 && hasPermissionAt (authoredBy tx) ManageMembership epoch membership
         isAuthorized = \case
             OrganizationCreated {} -> null (membershipOrganization membership)
-            OwnerRecovered peer signing exchange signature ->
-                verifyOwnerRecovery membership peer signing exchange signature
+            OwnerRecovered peer signing exchange root signature ->
+                verifyOwnerRecovery membership peer signing exchange root signature
             DataKeyRotated version -> isManager && version == membershipDataKeyVersion membership + 1
             _ -> isManager

@@ -54,7 +54,7 @@ runActors :: Language -> Subject -> KeyStore -> UUID -> FilePath -> ActorAction 
 runActors lang subject keys peer book action = withSession \session ->
     case action of
         SetupActorAction name withPasskey label requireApproval ->
-            setupActor lang session (Setup name withPasskey label requireApproval False)
+            setupActor lang session (Setup name withPasskey label requireApproval False Nothing)
         InviteActorAction name role ->
             inviteNew lang session name role
         InvitePasskeyAction target -> case resolveActor lang session target of

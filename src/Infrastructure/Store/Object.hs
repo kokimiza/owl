@@ -265,7 +265,7 @@ introducedSigner author contents = do
     tx <- rightToMaybe (decodeTxBody (filledBody filled))
     listToMaybe
         [ BA.convert (memberSigningKeyBytes key)
-        | MembershipEvent (OwnerRecovered (Id peer) key _ _) <- bodyEvents tx
+        | MembershipEvent (OwnerRecovered (Id peer) key _ _ _) <- bodyEvents tx
         , peer == author
         ]
     where

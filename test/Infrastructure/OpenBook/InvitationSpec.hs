@@ -14,16 +14,14 @@ import Domain.Book (BookError (BookActorError), bookActors, bookMembership)
 import Domain.Membership (membershipOrganization)
 import Domain.Shared.Actor (Actor (..))
 import Infrastructure.OpenBook hiding (ApprovalRequired)
-import Infrastructure.Store.Tx (StoredBook (..), loadBookFull)
 import Interface.Catalog.Language (Language (..))
 import Interface.Presenter.Actor.Manage (presentInvitations)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Notice (Notice (..))
 import Query.ActorView
 import Support.ApprovalBook
-import Support.Fixtures (assured, expectJust, expectRight, reason)
+import Support.Fixtures (assured, expectJust, reason)
 import Support.PasskeyFixture
-import Support.Store (testPeer)
 
 
 spec :: Spec
@@ -34,10 +32,9 @@ spec = describe "利用者の招待（6.25.8）" do
             stateOf inviting `shouldReturn` [("Bob", AwaitingUse)]
             joined <- joinWith given inviting secret invitation bob >>= accepted
             stateOf (fst joined) `shouldReturn` [("Bob", Used)]
-            -- 写しを使わずに、すべての署名・証明・招待を確かめ直す
-            stored <-
-                expectRight "a full replay" =<< loadBookFull (approvalKeys given) (approvalRoot given) testPeer
-            registry <- expectJust "the registry" (bookActors (storedState stored))
+            -- 開き直して、すべての署名・証明・招待を確かめ直す
+            reopened <- openWith (approvalKeys given) (approvalRoot given)
+            registry <- expectJust "the registry" (bookActors (openedState reopened))
             (map credentialId . findCredentials <$> findActor bob registry) `shouldBe` Just [bobKey]
 
     it "AU9 登録と招待は、一つの記録になる" $
@@ -99,8 +96,9 @@ spec = describe "利用者の招待（6.25.8）" do
         joinWith _ book secret invitation bob = do
             organization <-
                 expectJust "an organization" (membershipOrganization (bookMembership (openedState book)))
-            runProofUseCase
+            runInvitationUseCase
                 book {openedActor = User (Registered bob), openedPresence = Nothing}
+                secret
                 (\digest _ -> Right . pure <$> makeEvidenceFor otherScalar bobKey organization digest True)
                 ( \env st ->
                     joinActor env st invitation secret bob (NewCredential bobKey (publicKeyFor otherScalar) "phone")

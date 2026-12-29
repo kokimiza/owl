@@ -83,19 +83,34 @@ recordDataKeyRotation context version state =
             *> pure [DataKeyRotated version]
 
 
--- | Organization Root 鍵の署名による新しい Owner の登録（9.8.5）。
+{- | 復旧の鍵の署名による新しい Owner の登録（9.8.5）。
+
+署名した鍵そのものを記録に書く。その鍵が今の復旧の鍵であることは、記録のある帳簿では
+step が使った主体の鍵と比べて確かめ、記録のない帳簿では再生時に組織の鍵と比べる。
+-}
 recoverOwner
     :: MembershipContext
     -> Organization
     -> PeerId
     -> MemberSigningKey
     -> MemberExchangeKey
+    -> OrganizationRootKey
     -> ByteString
     -> MembershipState
     -> Either [MembershipError] [MembershipEvent]
-recoverOwner context org peer signing exchange signature state =
+recoverOwner context org peer signing exchange root signature state =
     toEither $
         validateUndiverged context
             *> validateNewPeer peer signing exchange state
-            *> check (verifyRecovery org peer signing exchange signature) RecoverySignatureInvalid
-            *> pure [OwnerRecovered peer signing exchange signature]
+            *> check
+                ( verifyRecoveryWith
+                    root
+                    (organizationId org)
+                    (organizationEpoch org)
+                    peer
+                    signing
+                    exchange
+                    signature
+                )
+                RecoverySignatureInvalid
+            *> pure [OwnerRecovered peer signing exchange root signature]

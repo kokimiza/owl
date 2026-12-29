@@ -18,7 +18,7 @@ import Domain.Authority.Recorded
 import Domain.Book
 import Domain.Book.Step
 import Domain.Event
-import Domain.Membership (MemberRole (..), MembershipEvent (..))
+import Domain.Membership (MemberRole (..), MembershipEvent (..), mkOrganizationRootKey)
 import Support.AppFixtures (bookCreated)
 import Support.Fixtures
 import Support.PasskeyFixture (otherPublicKey, testPublicKey)
@@ -90,7 +90,9 @@ spec = describe "Domain.Authority.Carried" do
                 , ("FR-MEM-003 復旧", onward [nextCode] [recovered, rotated], devices)
                 , ("役割の引き上げ。前の登録と違う鍵に差し替える", promoting, devices)
                 ]
-            recovered = MembershipEvent (OwnerRecovered (mkId 3) (signing 3) (exchange 3) "")
+            recovered =
+                MembershipEvent
+                    (OwnerRecovered (mkId 3) (signing 3) (exchange 3) (assured (mkOrganizationRootKey (bytes 102))) "")
         for_ cases \(what, honest, stranger) -> it what do
             try honest `shouldReturn` Right ()
             let
@@ -263,7 +265,10 @@ spec = describe "Domain.Authority.Carried" do
                 r =
                     next
                         [nextCode]
-                        [MembershipEvent (OwnerRecovered (mkId 3) (signing 5) (exchange 5) ""), rotated]
+                        [ MembershipEvent
+                            (OwnerRecovered (mkId 3) (signing 5) (exchange 5) (assured (mkOrganizationRootKey (bytes 102))) "")
+                        , rotated
+                        ]
             [p | Carried (Revoking p) _ <- carries r] `shouldContain` [Enrolled 10 0]
             attempt above r `shouldReturn` Right ()
         it "ほかの記録に添えて止められる。採用されている主体の失効は、添えられない" do

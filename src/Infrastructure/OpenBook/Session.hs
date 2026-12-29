@@ -34,6 +34,8 @@ module Infrastructure.OpenBook.Session
     , prepareUseCase
     , planUseCase
     , prepareConfirmed
+    , prepareRecovery
+    , prepareInvitation
     , ProofCeremony
     , Prepared
     , preparedTx

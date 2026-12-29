@@ -109,6 +109,7 @@ saying events =
         through = ThisDevice
         , actingAs = declaredUser "owner"
         , begunWith = Nothing
+        , invitedAs = Nothing
         , statedAt = envRecordedAt (envOn 2)
         , stating = events
         , erasingValues = []

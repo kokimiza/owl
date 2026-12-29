@@ -19,7 +19,7 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
 import Domain.Actor.Approval (ActorClaim (..))
-import Domain.Actor.Registry (CredentialId, PasskeyEvidence (..))
+import Domain.Actor.Registry (ActorId, CredentialId, InvitationId, PasskeyEvidence (..))
 import Domain.Authority
 import Domain.Authority.Recorded (Name (..), Unmatched (..), standingAs)
 import Domain.Book.Step.Directory (Directory)
@@ -45,8 +45,15 @@ data Claim p = Claim {
 登録した利用者として書くなら、確かめられていなくても、その利用者に頼ると書く。外された利用者の名前の記録が、並行して入らない。
 -}
 claimAs
-    :: Ord p => Standing p -> PeerId -> Actor -> Maybe CredentialId -> Either Unmatched (Claim p)
-claimAs now device actor begunWith = do
+    :: Ord p
+    => Standing p
+    -> PeerId
+    -> Actor
+    -> Maybe CredentialId
+    -> Maybe (ActorId, InvitationId)
+    -- ^ 招待で参加するなら、その利用者と招待
+    -> Either Unmatched (Claim p)
+claimAs now device actor begunWith invited = do
     self' <- one (DeviceName device)
     (sure, more) <- case actor of
         User (Registered p) -> (\person -> ([(person, Set.empty)], [])) <$> one (PersonName p)
@@ -72,6 +79,11 @@ claimAs now device actor begunWith = do
                 , [(person, Approve) | holds person Approve]
                 )
         _ -> Right ([], [])
+    invitation <- case invited of
+        Nothing -> pure []
+        Just (person, invitationId) ->
+            (\principal -> [(principal, InvitedAs person invitationId)])
+                <$> one (InvitationName invitationId)
     pure
         Claim {
             author = self'
@@ -79,6 +91,7 @@ claimAs now device actor begunWith = do
             , optional =
                 [(self', permission) | permission <- [Write, Manage], holds self' permission]
                     <> more
+                    <> invitation
                     <> [(waiver, Unattended) | waiver <- take 1 (standingAs now WaiverName)]
             }
     where

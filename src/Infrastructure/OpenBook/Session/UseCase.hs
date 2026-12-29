@@ -11,6 +11,8 @@ module Infrastructure.OpenBook.Session.UseCase
     , judgeUnapproved
     , ProofCeremony
     , prepareConfirmed
+    , prepareRecovery
+    , prepareInvitation
     , commandEnvFor
     , saveCommitted
     )
@@ -20,7 +22,8 @@ import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Data.Bifunctor (first)
 import Data.Foldable (toList)
-import Eyrie (localStore)
+import Data.IORef (newIORef, readIORef)
+import Eyrie (AppendFailure (..), localStore)
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -46,17 +49,21 @@ import Infrastructure.Lineage.Recording
     , OpenLineage
     , Statement (..)
     , Through (..)
+    , Trouble (..)
     , foundLineage
     , noticesOf
+    , planIn
     , readBook
     , readOn
-    , recordIn
+    , recordPlanned
     )
 import Infrastructure.Lineage.RecoveryKey (RecoveryKey)
 import Infrastructure.OpenBook.Session.Lineage (deskFor, noticeChecks, recordFolder, storeErrorOf)
 import Infrastructure.OpenBook.Session.Sandbox
 import Infrastructure.OpenBook.Session.State
 import Infrastructure.OpenBook.Session.UseCase.Prepare
+import Infrastructure.Passkey (PasskeyFailure (..))
+import Infrastructure.Presence (ApprovalFailure (..))
 import Infrastructure.Store.Identity (saveIdentityWithOrganization)
 import Infrastructure.Store.Sandbox (appendSandboxTx)
 import Infrastructure.Store.Tx
@@ -134,7 +141,9 @@ decideAgain session env useCase prepared =
             | not (openedDiverged latest)
             , Right (Settled again) <- judgeUnapproved latest (useCase env (openedState latest))
             , toList (committedEvents again) == toList (committedEvents (preparedTx prepared)) ->
-                Just . (latest,) . (`Prepared` again) <$> newSaltSeed
+                prepareWith env latest useCase >>= \case
+                    Right prepared' -> pure (Just (latest, prepared'))
+                    Left _ -> pure Nothing
         _ -> pure Nothing
 
 
@@ -156,13 +165,13 @@ saveCommitted :: OpenBook -> Prepared r -> IO (Either Failure (OpenBook, r))
 saveCommitted session _
     -- 正本に書く唯一の入口なので、仮想帳簿の判断を正本に書かないことをここで守る（MG16）
     | InSandbox _ <- openedSource session = pure (Left (SandboxRefused SandboxCanonicalOnly))
-saveCommitted session prepared@(Prepared _ c)
+saveCommitted session prepared@(Prepared _ c _)
     | Just held <- openedLineage session = saveInLineage session held prepared
     | Just founding <- openedFounding session
     , Just book <- openedRepository session
     , Just org <- membershipOrganization (bookMembership (committedState c)) =
         foundAndSave session founding book org prepared
-saveCommitted session (Prepared seed c) = do
+saveCommitted session (Prepared seed c _) = do
     saved <-
         measure (openedTiming session) Saving $
             appendKnown
@@ -202,9 +211,13 @@ saveCommitted session (Prepared seed c) = do
                 )
 
 
--- | eyrie の記録に書く。保存した後の失敗は注意として返るので、ここで失敗になるのは書く前だけである。
+{- | eyrie の記録に書く。保存した後の失敗は注意として返るので、ここで失敗になるのは書く前だけである。
+
+計画は準備のときに作ってある。承認と所有の証明は、計画した記録への連名としてここで得る。
+得られなければ、承認を得られなかったとして返す。承認なしの確定へは切り替えない（AU5）。
+-}
 saveInLineage :: OpenBook -> OpenLineage -> Prepared r -> IO (Either Failure (OpenBook, r))
-saveInLineage session held (Prepared _ c) = case openedRepository session of
+saveInLineage session held (Prepared _ c signing) = case openedRepository session of
     Nothing -> pure (Left (NotSaved (MissingIdentity (openedRoot session))))
     Just book -> do
         let
@@ -215,20 +228,56 @@ saveInLineage session held (Prepared _ c) = case openedRepository session of
                     ThisDevice
                     (txActor (committedTx c))
                     Nothing
+                    Nothing
                     (txRecordedAt (committedTx c))
                     (committedEvents c)
                     []
                     (const Nothing)
-        written <- measure (openedTiming session) Saving (recordIn desk at held statement)
-        case written of
+        planned' <- case signing of
+            Just plan -> pure (Right plan)
+            Nothing -> do
+                failed <- newIORef Nothing
+                asked <- newIORef False
+                fmap (\record -> SigningPlan record (const Nothing) failed asked)
+                    <$> planIn desk held statement
+        case planned' of
             Left trouble -> pure (Left (NotSaved (storeErrorOf (openedRoot session) trouble)))
-            Right lineage -> do
-                read' <- case openedChronicle session of
-                    Just earlier -> readOn desk earlier lineage
-                    Nothing -> readBook desk lineage
-                pure case read' of
-                    Left trouble -> Left (NotSaved (storeErrorOf (openedRoot session) trouble))
-                    Right chronicle -> Right (withChronicle session lineage chronicle, committedResponse c)
+            Right plan -> do
+                written <-
+                    measure (openedTiming session) Saving $
+                        recordPlanned desk at (signingRecord plan) (signingSigner plan)
+                case written of
+                    Left trouble -> Left <$> recordingFailure session plan trouble
+                    Right lineage -> do
+                        read' <- case openedChronicle session of
+                            Just earlier -> readOn desk earlier lineage
+                            Nothing -> readBook desk lineage
+                        pure case read' of
+                            Left trouble -> Left (NotSaved (storeErrorOf (openedRoot session) trouble))
+                            Right chronicle -> Right (withChronicle session lineage chronicle, committedResponse c)
+
+
+{- | 記録できなかった理由を、呼び出し側が扱う形にする。
+
+署名を得られなかったことと、別の内容への証拠は、承認を得られなかったことである。
+先端が動いていたことは、見ていた末端と今の末端を示して、判断のやり直しに回す。
+-}
+recordingFailure :: OpenBook -> SigningPlan -> Trouble -> IO Failure
+recordingFailure session plan trouble = do
+    failed <- readIORef (signingFailure plan)
+    asked <- readIORef (signingAsked plan)
+    case (failed, trouble) of
+        (Just failure, _) -> pure (Unapproved (PresenceFailed failure))
+        (_, NotRecorded (WrongSigner _))
+            | asked -> pure (Unapproved (PresenceFailed PasskeyCredentialInvalid))
+        (_, NotRecorded HeadsMoved) -> stale
+        (_, NotRecorded NotAHead) -> stale
+        _ -> pure (NotSaved (storeErrorOf (openedRoot session) trouble))
+    where
+        stale =
+            reopenBook session >>= \case
+                Right latest -> pure (NotSaved (Stale (openedTips session) (openedTips latest)))
+                Left _ -> pure (NotSaved (Stale (openedTips session) []))
 
 
 -- | 最初の記録で帳簿を作る。識別に組織を書くのは、記録ができてからにする。
@@ -239,7 +288,7 @@ foundAndSave
     -> OrganizationId
     -> Prepared r
     -> IO (Either Failure (OpenBook, r))
-foundAndSave session (code, recovery) book org (Prepared _ c) = case speakerOf (txActor (committedTx c)) of
+foundAndSave session (code, recovery) book org (Prepared _ c _) = case speakerOf (txActor (committedTx c)) of
     Nothing -> pure (Left (NotSaved (StoreFailed (ExternalReason "作成する主体が分かりません"))))
     Just speaker -> do
         let

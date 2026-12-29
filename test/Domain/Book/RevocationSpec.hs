@@ -130,6 +130,7 @@ spec = do
                                     owner
                                     (assured (mkMemberSigningKey (BS.replicate 32 1)))
                                     (assured (mkMemberExchangeKey (BS.replicate 32 2)))
+                                    (assured (mkOrganizationRootKey (BS.replicate 32 9)))
                                     BS.empty
                                 )
                             ]
@@ -201,7 +202,15 @@ spec = do
                         owner
                         1
                         [2]
-                        [MembershipEvent (OwnerRecovered owner (signing 1) (exchange 2) BS.empty)]
+                        [ MembershipEvent
+                            ( OwnerRecovered
+                                owner
+                                (signing 1)
+                                (exchange 2)
+                                (assured (mkOrganizationRootKey (BS.replicate 32 9)))
+                                BS.empty
+                            )
+                        ]
                 admitting peer =
                     revocationTx
                         6
@@ -249,7 +258,15 @@ spec = do
                             other
                             2
                             [4]
-                            [MembershipEvent (OwnerRecovered other (signing 5) (exchange 6) BS.empty)]
+                            [ MembershipEvent
+                                ( OwnerRecovered
+                                    other
+                                    (signing 5)
+                                    (exchange 6)
+                                    (assured (mkOrganizationRootKey (BS.replicate 32 9)))
+                                    BS.empty
+                                )
+                            ]
                     joined = (admitting newcomer) {authoredBy = other}
                     book =
                         [genesis, known, recovery, again]

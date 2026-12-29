@@ -6,15 +6,22 @@ import Data.Foldable (traverse_)
 import Data.List.NonEmpty (NonEmpty (..))
 import Test.Hspec
 
+import Data.ByteString qualified as BS
+
 import Domain.Actor
 import Domain.Actor.Fixture
 import Domain.Book.Authorization (authorizeOwnRecord, operationsIn)
 import Domain.Book.Transaction (TxLink (..))
 import Domain.Event (DomainEvent (MembershipEvent))
-import Domain.Membership (MembershipEvent (DataKeyRotated))
+import Domain.Membership
+    ( MembershipEvent (DataKeyRotated, OwnerRecovered)
+    , mkMemberExchangeKey
+    , mkMemberSigningKey
+    , mkOrganizationRootKey
+    )
 import Domain.Shared.Actor (Actor (User), declaredUser)
 import Domain.Shared.Epoch (Epoch (..))
-import Support.Fixtures (mkId, reason, shouldRejectWith)
+import Support.Fixtures (assured, mkId, reason, shouldRejectWith)
 
 
 spec :: Spec
@@ -136,6 +143,18 @@ spec = do
             operationsIn link events `shouldBe` [BranchResolution, DataKeyRotation]
             operationsIn (Follows (mkId 1)) (events <> events) `shouldBe` [DataKeyRotation]
             operationsIn (Follows (mkId 1)) [] `shouldBe` []
+            -- 復旧と同じ記録の鍵の更新は、復旧の鍵が認めるので承認を求めない
+            let
+                recovered =
+                    MembershipEvent
+                        ( OwnerRecovered
+                            (mkId 3)
+                            (assured (mkMemberSigningKey (BS.replicate 32 1)))
+                            (assured (mkMemberExchangeKey (BS.replicate 32 2)))
+                            (assured (mkOrganizationRootKey (BS.replicate 32 3)))
+                            BS.empty
+                        )
+            operationsIn (Follows (mkId 1)) (recovered : events) `shouldBe` []
 
         it "AU5 下書きでも、含まれる操作のどれかに役割が足りなければ、確認を求める前に断る" $
             withRegistry required $ \reg -> do

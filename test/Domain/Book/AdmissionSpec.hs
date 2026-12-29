@@ -25,6 +25,7 @@ import Domain.Membership
     ( MembershipEvent (..)
     , mkMemberExchangeKey
     , mkMemberSigningKey
+    , mkOrganizationRootKey
     , ownerRecoveryMessage
     )
 import Domain.Redaction (RedactedValue (..), RedactionBasis (..), RedactionEvent (..))
@@ -99,6 +100,7 @@ spec = describe "FR-DST-004 9.11.6 受け取った Tx の受け入れ" $ do
             let
                 (header, events) = second b
                 newcomer = mkId 71
+                rootKey = assured (mkOrganizationRootKey (BA.convert (Ed.toPublic root)))
                 signing = assured (mkMemberSigningKey (BS.replicate 32 41))
                 exchange = assured (mkMemberExchangeKey (BS.replicate 32 42))
                 signature epoch =
@@ -108,8 +110,8 @@ spec = describe "FR-DST-004 9.11.6 受け取った Tx の受け入れ" $ do
                             (Ed.toPublic root)
                             (ownerRecoveryMessage organization epoch newcomer signing exchange)
                         )
-                recovery = MembershipEvent (OwnerRecovered newcomer signing exchange (signature (Epoch 1)))
-                forged = MembershipEvent (OwnerRecovered newcomer signing exchange (signature (Epoch 2)))
+                recovery = MembershipEvent (OwnerRecovered newcomer signing exchange rootKey (signature (Epoch 1)))
+                forged = MembershipEvent (OwnerRecovered newcomer signing exchange rootKey (signature (Epoch 2)))
                 verdict author epoch es =
                     map
                         snd

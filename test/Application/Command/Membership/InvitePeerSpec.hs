@@ -103,7 +103,7 @@ spec = do
                 ( recoverOwner
                     (envOn 9)
                     state
-                    (RecoverOwnerRequest thirdPeer (signingKey 6) (exchangeKey 7) signature Nothing)
+                    (RecoverOwnerRequest thirdPeer (signingKey 6) (exchangeKey 7) rootKey signature Nothing)
                 )
         let
             afterRecovery = bookMembership (committedState recovered)
@@ -115,7 +115,7 @@ spec = do
         recoverOwner
             (envOn 9)
             state
-            (RecoverOwnerRequest thirdPeer (signingKey 6) (exchangeKey 7) (BS.replicate 64 0) Nothing)
+            (RecoverOwnerRequest thirdPeer (signingKey 6) (exchangeKey 7) rootKey (BS.replicate 64 0) Nothing)
             `shouldSatisfy` isLeft
     where
         isLeft = either (const True) (const False)
@@ -175,6 +175,10 @@ xPublic :: Int -> BS.ByteString
 xPublic n = case X25519.secretKey (BS.replicate 32 (fromIntegral n)) of
     CryptoPassed key' -> BA.convert (X25519.toPublic key')
     CryptoFailed _ -> error "test key"
+
+
+rootKey :: OrganizationRootKey
+rootKey = assured (mkOrganizationRootKey (edPublic 3))
 
 
 rootSignature :: OrganizationId -> Epoch -> PeerId -> BS.ByteString

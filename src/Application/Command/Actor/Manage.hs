@@ -7,6 +7,7 @@
 module Application.Command.Actor.Manage
     ( actorContext
     , registerActor
+    , registerFirstOwner
     , inviteNewActor
     , inviteActor
     , withdrawInvitation
@@ -17,6 +18,7 @@ module Application.Command.Actor.Manage
     , retireActor
     , changeApprovalPolicy
     , signInActor
+    , signInActorByApproval
     , signOutActor
     )
 where
@@ -33,7 +35,7 @@ import Domain.Actor
     , ActorContext (..)
     , ActorError (InvitationInvalid)
     , ActorId
-    , ActorRole
+    , ActorRole (..)
     , ApprovalPolicy
     , CredentialId
     , InvitationFlaw (InvitationUnknown)
@@ -89,6 +91,24 @@ registerActor env state name role =
         actor = freshId 1 env
     in
         (actor <$) <$> runActor env state (RegisterActor actor name role)
+
+
+{- | 最初の利用者を Owner として登録し、パスキーがあれば同じ記録で足す。
+
+登録と最初のパスキーは、復旧コードで一度に認める。分けて記録すると、途中で止まったときに
+新しい復旧コードを利用者が知らないままになる。
+-}
+registerFirstOwner
+    :: CommandEnv -> BookState -> ActorId -> Text -> Maybe NewCredential -> Either AppError (Committed ())
+registerFirstOwner env state actor name credential =
+    commitCommands
+        env
+        state
+        ( WriteActor context (RegisterActor actor name Owner)
+            :| [WriteActor context (AddCredential actor new) | Just new <- [credential]]
+        )
+    where
+        context = actorContext env state
 
 
 -- | 新しい利用者を登録し、同じ記録で、その利用者を招く。
@@ -196,6 +216,12 @@ signInActor
     -> Either AppError (Committed ())
 signInActor env state terms assertion =
     runActor env state (SignIn terms assertion)
+
+
+signInActorByApproval
+    :: CommandEnv -> BookState -> SessionTerms -> CredentialId -> Either AppError (Committed ())
+signInActorByApproval env state terms credential =
+    runActor env state (SignInByApproval terms credential)
 
 
 signOutActor

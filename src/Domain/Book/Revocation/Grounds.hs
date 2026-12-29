@@ -112,7 +112,7 @@ grantedBy = \case
     MembershipEvent (PeerAdded _ peer _ _ role) -> permissionsOf peer role
     MembershipEvent (PeerRoleChanged peer role) -> permissionsOf peer role
     MembershipEvent (OrganizationCreated _ _ peer _ _) -> permissionsOf peer Membership.Owner
-    MembershipEvent (OwnerRecovered peer _ _ _) -> permissionsOf peer Membership.Owner
+    MembershipEvent (OwnerRecovered peer _ _ _ _) -> permissionsOf peer Membership.Owner
     _ -> []
     where
         permissionsOf peer role = map (peer,) (Set.toList (rolePermissions role))

@@ -1,5 +1,6 @@
 {- | Organization Root 鍵による Owner の復旧（9.8.5）。既存の構成員はすべて失効する。
-利用者のパスキーの初期化を求めたときは、同じ Tx で行う（6.25.8）。
+利用者のパスキーの初期化を求めたときは、同じ記録で行う（6.25.8）。鍵の更新も同じ記録に
+含める。復旧した端末だけが新しい鍵を受け取り、失効した端末は続きを読めない。
 -}
 module Application.Command.Membership.RecoverOwner
     ( recoverOwner
@@ -18,7 +19,9 @@ import Domain.Membership
     ( MembershipCommand (..)
     , MembershipContext (..)
     , membershipEpoch
-    , verifyOwnerRecovery
+    , membershipOrganization
+    , nextDataKeyVersion
+    , verifyRecoveryWith
     )
 
 import Domain.Actor qualified as Actor
@@ -36,12 +39,19 @@ recoverOwner env state request = do
         resetContext =
             (actorContext env state) {
                 Actor.ctxRootSigned =
-                    verifyOwnerRecovery
-                        (bookMembership state)
-                        (recoverPeer request)
-                        (recoverSigningKey request)
-                        (recoverExchangeKey request)
-                        (recoverSignature request)
+                    maybe
+                        False
+                        ( \org ->
+                            verifyRecoveryWith
+                                (recoverRootKey request)
+                                org
+                                (membershipEpoch (bookMembership state))
+                                (recoverPeer request)
+                                (recoverSigningKey request)
+                                (recoverExchangeKey request)
+                                (recoverSignature request)
+                        )
+                        (membershipOrganization (bookMembership state))
                 }
     committed <-
         commitCommands
@@ -53,10 +63,15 @@ recoverOwner env state request = do
                     (recoverPeer request)
                     (recoverSigningKey request)
                     (recoverExchangeKey request)
+                    (recoverRootKey request)
                     (recoverSignature request)
                 )
                 :| [ WriteActor resetContext (Actor.RecoverOwner actor new)
                    | Just (actor, new) <- [recoverPasskey request]
+                   ]
+                <> [ WriteMembership
+                        context {contextActor = recoverPeer request}
+                        (RecordDataKeyRotation (nextDataKeyVersion (bookMembership state)))
                    ]
             )
     pure (respond committed (RecoverOwnerResponse . membershipEpoch . bookMembership))

@@ -185,12 +185,28 @@ spec = describe "step for devices and people" do
                 ]
         it "FR-MEM-003 復旧と書けるのは、復旧の鍵を使った記録だけ" do
             let
-                recovering = MembershipEvent (OwnerRecovered (mkId 3) (signing 3) (exchange 3) "")
+                recovering =
+                    MembershipEvent
+                        ( OwnerRecovered
+                            (mkId 3)
+                            (signing 3)
+                            (exchange 3)
+                            (assured (Membership.mkOrganizationRootKey (bytes 102)))
+                            ""
+                        )
                 successor = (Enrolled person 0, RecoveryKey)
             tryAll
                 [ ([successor], [recovering, rotated], Right ())
                 , ([successor], [recovering], Left KeepsOldKey)
                 , (approved, [recovering, rotated], Left (LacksPermission Recovery))
+                ,
+                    ( [successor]
+                    ,
+                        [ MembershipEvent (OwnerRecovered (mkId 3) (signing 3) (exchange 3) rootKey "")
+                        , rotated
+                        ]
+                    , Left (LacksPermission Recovery)
+                    )
                 ]
         it "FR-EYR-115 名簿に載らない、外した分岐で登録された端末も、失効させられる" do
             let

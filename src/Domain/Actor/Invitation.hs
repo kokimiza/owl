@@ -8,6 +8,7 @@ module Domain.Actor.Invitation
     , mkInvitationSecret
     , invitationSecretBytes
     , invitationKeyOf
+    , invitationSigningKey
     , signJoining
     , verifyJoining
     )
@@ -45,6 +46,11 @@ invitationSecretBytes (InvitationSecret secret) = BA.convert secret
 
 invitationKeyOf :: InvitationSecret -> InvitationKey
 invitationKeyOf (InvitationSecret secret) = InvitationKey (BA.convert (Ed.toPublic secret))
+
+
+-- | 参加の記録に連名する鍵。秘密そのものなので、画面やログに出さない。
+invitationSigningKey :: InvitationSecret -> Ed.SecretKey
+invitationSigningKey (InvitationSecret secret) = secret
 
 
 signJoining

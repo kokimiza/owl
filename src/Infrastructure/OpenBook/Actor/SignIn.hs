@@ -11,7 +11,7 @@ import Control.Monad.Except (ExceptT (..), runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Data.Time.Clock (NominalDiffTime, getCurrentTime)
 
-import Application.Command.Actor.Manage (signInActor, signOutActor)
+import Application.Command.Actor.Manage (signInActor, signInActorByApproval, signOutActor)
 import Application.Command.Env (CommandEnv (envRecordedAt))
 import Domain.Actor
     ( ActorCredential
@@ -21,6 +21,8 @@ import Domain.Actor
     , PasskeyAssertion
     , SessionTerms (..)
     , approvalCandidates
+    , assertedEvidence
+    , credentialId
     , sessionDigest
     , sessionEnd
     )
@@ -29,12 +31,12 @@ import Domain.Book (bookActors, bookIdentity, bookMembership)
 import Domain.Book.Settings (bookId)
 import Domain.Membership (membershipEpoch, membershipOrganization)
 import Domain.Shared.Actor (Actor (..), signedOut)
-import Domain.Shared.Digest (Digest, HashPurpose (SessionPurpose))
+import Domain.Shared.Digest (Digest, HashPurpose (SessionPurpose), digestHex, parseSha256)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.OpenBook.Actor.Session
 import Infrastructure.OpenBook.Session
 import Infrastructure.OpenBook.Session.Sandbox (asCanonical, backInto)
-import Infrastructure.Passkey (PasskeyFailure)
+import Infrastructure.Passkey (PasskeyFailure (..))
 
 
 -- | サインインの本人確認。組織・SessionDigest・その利用者のパスキーを受け取り、検証した証拠を返す。
@@ -71,15 +73,40 @@ beginSession ceremony wanted opened actor = runExceptT do
         candidates = filter ((== actor) . fst) (approvalCandidates registry epoch)
         local = LocalSession actor sessionId expires
     when (null candidates) (throwError (Unapproved NoApprover))
-    (_, assertion) <-
-        withExceptT (Unapproved . PresenceFailed) . ExceptT $
-            ceremony org (sessionDigest org terms) candidates
-    (saved, ()) <-
-        ExceptT $
-            runUseCase
-                session {openedActor = User (Registered actor), openedPresence = Nothing}
-                -- 記録日時は、本人確認の対象にした開始の時刻にする（確認を待つ間に時計が進む。6.25.3）
-                (\env current -> signInActor env {envRecordedAt = now} current terms assertion)
+    (saved, ()) <- case openedLineage session of
+        -- 記録のある帳簿では、本人確認はセッション開始の記録への連名である。一度の確認で済む
+        Just _ -> case candidates of
+            (_, credential) : _ -> ExceptT do
+                let
+                    presence =
+                        Presence (Just actor) True \request ->
+                            case parseSha256 (digestHex (requestDigest request)) of
+                                Nothing -> pure (Left PasskeyCredentialInvalid)
+                                Just challenge ->
+                                    fmap (assertedEvidence . snd)
+                                        <$> ceremony
+                                            (requestOrganization request)
+                                            challenge
+                                            [(actor, c) | c <- requestCredentials request]
+                    opened' = session {openedActor = User (Registered actor), openedPresence = Nothing}
+                prepareConfirmed
+                    opened'
+                    (Just (presence, actor))
+                    (\_ _ -> pure (Left PasskeyCredentialInvalid))
+                    ( \env current ->
+                        signInActorByApproval env {envRecordedAt = now} current terms (credentialId credential)
+                    )
+                    >>= either (pure . Left) (saveCommitted opened')
+            [] -> throwError (Unapproved NoApprover)
+        Nothing -> do
+            (_, assertion) <-
+                withExceptT (Unapproved . PresenceFailed) . ExceptT $
+                    ceremony org (sessionDigest org terms) candidates
+            ExceptT $
+                runUseCase
+                    session {openedActor = User (Registered actor), openedPresence = Nothing}
+                    -- 記録日時は、本人確認の対象にした開始の時刻にする（確認を待つ間に時計が進む。6.25.3）
+                    (\env current -> signInActor env {envRecordedAt = now} current terms assertion)
     liftIO (saveLocalSession (openedRoot session) local)
     continued <-
         withExceptT NotSaved . ExceptT $

@@ -144,7 +144,7 @@ byMembership basis = \case
                 <> [plainly (Revoking i) | i <- openInvitations, any (`elem` gone) (Map.lookup i (issuers basis))]
             )
     DataKeyRotated _ -> Right []
-    OwnerRecovered d signing _ _ ->
+    OwnerRecovered d signing _ _ _ ->
         Right $
             [ plainly (Revoking p)
             | (p, permissions) <- Map.toList (active now)

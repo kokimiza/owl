@@ -318,7 +318,17 @@ spec = describe "Domain.Authority.Recorded" do
                             (MembershipEvent (PeerAdded (mkId 80) (mkId 2) signing exchange Owner))
                         )
                     )
-        requiredBy r (MembershipEvent (OwnerRecovered (mkId 3) signing exchange "signature"))
+        requiredBy
+            r
+            ( MembershipEvent
+                ( OwnerRecovered
+                    (mkId 3)
+                    signing
+                    exchange
+                    (assured (Membership.mkOrganizationRootKey (BS.replicate 32 9)))
+                    "signature"
+                )
+            )
             `shouldBe` Right
                 [ plain (Revoking 0)
                 , plain (Revoking 5)

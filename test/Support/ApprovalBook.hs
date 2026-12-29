@@ -70,21 +70,26 @@ withApprovalBook run = withTempDir \root -> do
     empty <- prepareBook blank code >>= accepted
     (created, _) <- runUseCase empty (\env st -> createBook env st createRequest) >>= accepted
     organized <- ensureOrganization created >>= accepted
-    (registered, owner) <-
-        runUseCase organized (\env st -> registerActor env st "Alice" Owner) >>= accepted
+    -- 登録には Owner のパスキーの承認か復旧コードが要る。まだパスキーがないので、復旧コードで登録する
+    (registered, code', owner) <-
+        runRecoveryUseCase organized code noProof (\env st -> registerActor env st "Alice" Owner)
+            >>= accepted
     organization <-
         expectJust "an organization" (membershipOrganization (bookMembership (openedState registered)))
     let
         prove digest _ = Right . pure <$> makeEvidence organization digest True
-    (credentialed, _) <-
-        runProofUseCase
+    (credentialed, code'', _) <-
+        runRecoveryUseCase
             registered {openedActor = User (Registered owner)}
+            code'
             prove
             (\env st -> addCredential env st owner (NewCredential testCredentialId testPublicKey "phone"))
             >>= accepted
     (required, _) <-
         runUseCase credentialed (\env st -> changeApprovalPolicy env st ApprovalRequired) >>= accepted
-    run (ApprovalBook root keys code owner required)
+    run (ApprovalBook root keys code'' owner required)
+    where
+        noProof _ _ = pure (Left PasskeyCredentialInvalid)
 
 
 openWith :: KeyStore -> FilePath -> IO OpenBook

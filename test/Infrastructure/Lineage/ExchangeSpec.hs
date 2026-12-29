@@ -257,7 +257,11 @@ spec = describe "Infrastructure.Lineage.Exchange" do
                     fresh
                     (localStore restored)
                     again
-                    (saying (MembershipEvent (OwnerRecovered tablet signing exchange "") :| [rotation 3])) {
+                    ( saying
+                        ( MembershipEvent (OwnerRecovered tablet signing exchange (assured (recoveryVerifier opened)) "")
+                            :| [rotation 3]
+                        )
+                    ) {
                         through = Recovering opened nextCode nextKey
                         }
                     >>= expectRight "復旧"

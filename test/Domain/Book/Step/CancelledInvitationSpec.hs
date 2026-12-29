@@ -40,7 +40,17 @@ spec = describe "前に出した招待と、復旧コード" do
         tablet = mkId 4
         spare = mkId 5
         withCode = [(Enrolled person 0, RecoveryKey)]
-        recovery = [MembershipEvent (OwnerRecovered spare (signing 5) (exchange 5) ""), rotated]
+        recovery =
+            [ MembershipEvent
+                ( OwnerRecovered
+                    spare
+                    (signing 5)
+                    (exchange 5)
+                    (assured (Membership.mkOrganizationRootKey (bytes 102)))
+                    ""
+                )
+            , rotated
+            ]
         -- その記録で登録した端末
         enrolledBy n d role history =
             case [ Enrolled n at

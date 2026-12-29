@@ -28,6 +28,8 @@ import Domain.Actor.Registry
     , SessionTerms (..)
     )
 import Domain.Authority hiding (Session)
+import Domain.Authority.Carried (Basis (..))
+import Domain.Authority.Key (VerifyingKey (..))
 import Domain.Book (BookError (..))
 import Domain.Book.Step.Directory
 import Domain.Book.Step.Refusal
@@ -40,6 +42,7 @@ import Domain.Membership
     , MemberSigningKey
     , MembershipError (..)
     , MembershipEvent (..)
+    , OrganizationRootKey
     , PeerId
     , maxInvitationFailures
     )
@@ -80,9 +83,9 @@ checkDevice at event following directory = case event of
     DataKeyRotated version ->
         (version == nextDataKey (isKnown at) directory)
             `orDevice` DataKeyVersionInvalid version
-    OwnerRecovered d signing exchange _ -> do
-        -- 復旧と書けるのは、復旧の鍵を使った記録だけ
-        unless (uses at Recovery) (Left (LacksPermission Recovery))
+    OwnerRecovered d signing exchange root _ -> do
+        -- 復旧と書けるのは、復旧の鍵を使った記録だけ。書かれた鍵が、使った主体の鍵と合うこと
+        unless (uses at Recovery && recoveryKeyIs at root) (Left (LacksPermission Recovery))
         checkNewDevice d signing exchange
         checkNewKey
     where
@@ -109,8 +112,20 @@ checkDevice at event following directory = case event of
         usesEither signing exchange = \case
             MembershipEvent (OrganizationCreated _ _ _ s x) -> s == signing || x == exchange
             MembershipEvent (PeerAdded _ _ s x _) -> s == signing || x == exchange
-            MembershipEvent (OwnerRecovered _ s x _) -> s == signing || x == exchange
+            MembershipEvent (OwnerRecovered _ s x _ _) -> s == signing || x == exchange
             _ -> False
+
+
+-- | 記録に書かれた復旧の鍵が、復旧の権限を使った主体の鍵であるか。
+recoveryKeyIs :: Ord c => Standpoint c -> OrganizationRootKey -> Bool
+recoveryKeyIs at root =
+    or
+        [ Map.lookup principal (verifiers basis') == Just (RecoveryVerifier root)
+        | (principal, permissions) <- Map.toList (used basis')
+        , Set.member Recovery permissions
+        ]
+    where
+        basis' = basis (backing at)
 
 
 checkPerson

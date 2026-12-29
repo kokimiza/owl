@@ -38,6 +38,7 @@ import Domain.Membership
     , MemberRole (..)
     , MemberSigningKey
     , OrganizationId
+    , OrganizationRootKey
     , PeerId
     , hashInvitationSecret
     , membershipEpoch
@@ -45,6 +46,7 @@ import Domain.Membership
     , mkInvitationSecret
     , mkMemberExchangeKey
     , mkMemberSigningKey
+    , mkOrganizationRootKey
     , ownerRecoveryMessage
     )
 import Domain.Shared.Epoch (Epoch)
@@ -107,6 +109,7 @@ membershipSteps r = do
                     thirdPeer
                     (memberKey 6)
                     (memberExchange 7)
+                    rootKey
                     ( rootSignature
                         (assured (membershipOrganization (bookMembership s)))
                         (membershipEpoch (bookMembership s))
@@ -118,6 +121,13 @@ membershipSteps r = do
                 )
     _ <- commit r "attach label" \e s -> attachLabel e s (AttachLabelRequest "filed-2027" Nothing)
     pure ()
+
+
+-- | Organization Root 鍵（種 3）の公開鍵。
+rootKey :: OrganizationRootKey
+rootKey = case Ed.secretKey (BS.replicate 32 3) of
+    CryptoPassed secret -> assured (mkOrganizationRootKey (BA.convert (Ed.toPublic secret)))
+    CryptoFailed _ -> error "history root key"
 
 
 -- | Organization Root 鍵（種 3）による復旧の署名。

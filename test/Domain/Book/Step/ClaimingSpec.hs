@@ -45,7 +45,7 @@ spec = describe "使うと書く権限" do
             let
                 basis = basisAfter now known []
             claim <-
-                either (const (Left (NotAllowed []))) Right (claimAs (standing basis) device' actor Nothing)
+                either (const (Left (NotAllowed []))) Right (claimAs (standing basis) device' actor Nothing Nothing)
             leastUses (standpointFor now known events) events noDirectory claim
         standpointFor now known events uses' =
             Standpoint
@@ -119,8 +119,8 @@ spec = describe "使うと書く権限" do
     it "FR-DST-011 登録のない端末と利用者は、名前を挙げて断る" do
         let
             now = standing (basisAfter history [0 .. 3] [])
-        claimAs now (mkId 77) named Nothing `shouldBe` Left (NotStanding (DeviceName (mkId 77)))
-        claimAs now phone (User (Registered (mkId 78))) Nothing
+        claimAs now (mkId 77) named Nothing Nothing `shouldBe` Left (NotStanding (DeviceName (mkId 77)))
+        claimAs now phone (User (Registered (mkId 78))) Nothing Nothing
             `shouldBe` Left (NotStanding (PersonName (mkId 78)))
     where
         firstClosing events = lookupFirst [event | event@(ClosingEvent _) <- events]

@@ -101,8 +101,9 @@ join lang session code label = case decodeActorInviteCode code of
                 case enrolled of
                     Left failure -> pure (presentPasskeyFailure lang failure)
                     Right (new, prove) ->
-                        runProofUseCase
+                        runInvitationUseCase
                             session {openedActor = User (Registered actor)}
+                            (actorCodeSecret inviteCode)
                             prove
                             ( \env state ->
                                 joinActor

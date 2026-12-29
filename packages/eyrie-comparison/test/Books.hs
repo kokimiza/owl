@@ -248,7 +248,13 @@ eventsOf epoch state d = case act d of
         ]
     Recover device reset ->
         MembershipEvent
-            (OwnerRecovered (idFor 4 device) (signingKey (number d)) (exchangeKey (number d)) (signature device))
+            ( OwnerRecovered
+                (idFor 4 device)
+                (signingKey (number d))
+                (exchangeKey (number d))
+                rootKey
+                (signature device)
+            )
             : foldMap (\(p, k) -> [ActorEvent (ActorCredentialsReset (idFor 5 p) (stopped p)), added p k]) reset
     Register p role -> [ActorEvent (ActorRegistered (idFor 5 p) "person" role)]
     ChangePersonRole p role -> [ActorEvent (ActorRoleChanged (idFor 5 p) role)]
@@ -374,8 +380,8 @@ checkSubject ancestor tx = case (txLink header, bookActors ancestor) of
                 , ctxApproval = approval
                 , ctxRootSigned =
                     or
-                        [ verifyOwnerRecovery (bookMembership ancestor) peer signing exchange proof
-                        | MembershipEvent (OwnerRecovered peer signing exchange proof) <- authoredEvents tx
+                        [ verifyOwnerRecovery (bookMembership ancestor) peer signing exchange root proof
+                        | MembershipEvent (OwnerRecovered peer signing exchange root proof) <- authoredEvents tx
                         ]
                 , ctxProofDigest = sha256Text "proof"
                 , ctxProofs =

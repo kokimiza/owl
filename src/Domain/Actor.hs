@@ -73,6 +73,8 @@ data ActorCommand
     | -- | 復旧（6.22.5）に付随する、Owner のパスキーの初期化と追加
       RecoverOwner ActorId NewCredential
     | SignIn SessionTerms (PasskeyAssertion 'SessionPurpose)
+    | -- | 記録へのパスキーの連名で始めるサインイン。本人確認は連名そのもので、証拠は記録に残さない
+      SignInByApproval SessionTerms CredentialId
     | SignOut SessionId
     deriving stock (Eq, Show)
 
@@ -159,26 +161,30 @@ decideCommand ctx cmd reg = case cmd of
             stopped = [credentialId c | c <- findCredentials actor, isNothing (credentialRevocation c)]
         (\() -> [ActorCredentialsReset a stopped, CredentialAdded a new]) <$> newCredential new
     SignIn terms assertion -> do
-        toEither $
-            (\() () () -> ())
-                <$> check
-                    (isNothing (findSession (termsSession terms) reg))
-                    (SessionAlreadyStarted (termsSession terms))
-                <*> check
-                    ( termsPeer terms == ctxPeer ctx
-                        && termsBook terms == ctxBook ctx
-                        && termsEpoch terms == e
-                        && termsStartedAt terms == ctxRecordedAt ctx
-                    )
-                    (SessionInvalid SessionTermsMismatch)
-                <*> check
-                    ( termsStartedAt terms < termsExpiresAt terms
-                        && diffUTCTime (termsExpiresAt terms) (termsStartedAt terms) <= maxSessionLength
-                    )
-                    (SessionInvalid SessionPeriodInvalid)
+        checkSessionTerms terms
         _ <-
             verifyAssertion reg e (sessionDigest (registryOrganization reg) terms) (termsActor terms) assertion
         Right [ActorSignedIn (SessionStart terms (assertedEvidence assertion))]
+    SignInByApproval terms credential -> do
+        checkSessionTerms terms
+        actor <- current (termsActor terms)
+        toEither $
+            (\() () -> [ActorSignedIn (SessionStart terms (PasskeyEvidence credential "" "" ""))])
+                <$> check
+                    ( credential
+                        `elem` map credentialId (activeCredentialsAt e actor)
+                    )
+                    (UnknownCredential credential)
+                <*> check
+                    ( case ctxApproval ctx of
+                        Just by ->
+                            approvedActor by == termsActor terms
+                                && approvedCredential by == credential
+                                && approvedEpoch by == e
+                                && (ctxDraft ctx || approvedIsVerified by)
+                        Nothing -> False
+                    )
+                    ApprovalMissing
     SignOut s -> case findSession s reg of
         Nothing -> Left [SessionInvalid SessionUnknown]
         Just session
@@ -209,6 +215,24 @@ decideCommand ctx cmd reg = case cmd of
                 InvitationWithdrawnFor _ -> Left [InvitationInvalid InvitationWithdrawn]
         within limit expires =
             ctxRecordedAt ctx < expires && diffUTCTime expires (ctxRecordedAt ctx) <= limit
+        checkSessionTerms terms =
+            toEither $
+                (\() () () -> ())
+                    <$> check
+                        (isNothing (findSession (termsSession terms) reg))
+                        (SessionAlreadyStarted (termsSession terms))
+                    <*> check
+                        ( termsPeer terms == ctxPeer ctx
+                            && termsBook terms == ctxBook ctx
+                            && termsEpoch terms == e
+                            && termsStartedAt terms == ctxRecordedAt ctx
+                        )
+                        (SessionInvalid SessionTermsMismatch)
+                    <*> check
+                        ( termsStartedAt terms < termsExpiresAt terms
+                            && diffUTCTime (termsExpiresAt terms) (termsStartedAt terms) <= maxSessionLength
+                        )
+                        (SessionInvalid SessionPeriodInvalid)
 
         -- AU13：利用者の最初のパスキーは ApprovalOptional なら端末の署名で足せる。
         -- それ以外は Owner か本人の既存のパスキーの承認を求める。足すパスキー自身は Tx の Epoch では未登録なので数えられない（AU12）。

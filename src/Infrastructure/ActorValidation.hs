@@ -148,12 +148,13 @@ validateActorTx ancestor value body = case txLink header of
         rootSigned = any recoveryValid events
             where
                 recoveryValid = \case
-                    MembershipEvent (OwnerRecovered peer signing exchange signature) ->
+                    MembershipEvent (OwnerRecovered peer signing exchange root signature) ->
                         verifyOwnerRecovery
                             (bookMembership ancestor)
                             peer
                             signing
                             exchange
+                            root
                             signature
                     _ -> False
 

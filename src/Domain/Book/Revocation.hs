@@ -130,7 +130,7 @@ beyondGiven grounds doubts canonical candidates =
         admissionsIn trusted tx = \case
             MembershipEvent (PeerAdded _ peer _ _ _)
                 | authoredBy tx `Set.member` trusted -> [(peer, reach children [tx])]
-            MembershipEvent (OwnerRecovered peer _ _ _) -> [(peer, Set.insert (authoredId tx) (reach children [tx]))]
+            MembershipEvent (OwnerRecovered peer _ _ _ _) -> [(peer, Set.insert (authoredId tx) (reach children [tx]))]
             _ -> []
         writings = Map.fromListWith (<>) [(authoredBy tx, Set.singleton (authoredId tx)) | tx <- everything]
         -- 失効・停止されたものごとの、それを記録した Tx
@@ -202,7 +202,7 @@ revokedBy others = \case
         , permission `Set.notMember` rolePermissions role
         ]
     -- 復旧は、新しい Owner 以外のすべての端末を失効させる（復旧を書いた既存の端末も含む。6.22.2）
-    MembershipEvent (OwnerRecovered owner _ _ _) -> map RevokedPeerOf (Set.toList (others owner))
+    MembershipEvent (OwnerRecovered owner _ _ _ _) -> map RevokedPeerOf (Set.toList (others owner))
     ActorEvent (ActorRetired actor _) -> [RetiredActorOf actor]
     ActorEvent (CredentialRevoked _ credential _) -> [RevokedCredentialOf credential]
     ActorEvent (ActorCredentialsReset _ credentials) -> map RevokedCredentialOf credentials

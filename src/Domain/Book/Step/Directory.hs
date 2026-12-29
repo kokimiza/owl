@@ -104,7 +104,7 @@ pagesOf = \case
         PeerRoleChanged d _ -> [DevicePage d]
         PeerRevoked d _ -> [DevicePage d]
         DataKeyRotated _ -> [DataKeyPage]
-        OwnerRecovered d _ _ _ -> [DevicePage d]
+        OwnerRecovered d _ _ _ _ -> [DevicePage d]
     ActorEvent event -> case event of
         ActorRegistered a _ _ -> [PersonPage a]
         ActorRoleChanged a _ -> [PersonPage a]
@@ -163,7 +163,7 @@ exchangeKeys directory =
         , (signing, exchange) <- case event of
             OrganizationCreated _ _ _ signing exchange -> [(signing, exchange)]
             PeerAdded _ _ signing exchange _ -> [(signing, exchange)]
-            OwnerRecovered _ signing exchange _ -> [(signing, exchange)]
+            OwnerRecovered _ signing exchange _ _ -> [(signing, exchange)]
             _ -> []
         ]
 

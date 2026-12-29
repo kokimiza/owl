@@ -30,7 +30,7 @@ data MembershipEvent
     | PeerRoleChanged PeerId MemberRole
     | PeerRevoked PeerId Reason
     | DataKeyRotated Word32
-    | OwnerRecovered PeerId MemberSigningKey MemberExchangeKey ByteString
+    | OwnerRecovered PeerId MemberSigningKey MemberExchangeKey OrganizationRootKey ByteString
     deriving stock (Data, Eq, Generic, Show)
 
 
@@ -110,7 +110,7 @@ applyEvent state = \case
     -- 並行する系列の更新を後から反映しても、版は戻らない
     DataKeyRotated version ->
         overOrg (\org -> org {organizationDataKeyVersion = max version (organizationDataKeyVersion org)})
-    OwnerRecovered peer signing exchange _signature ->
+    OwnerRecovered peer signing exchange _root _signature ->
         overOrg \org ->
             let
                 epoch = nextEpoch (organizationEpoch org)

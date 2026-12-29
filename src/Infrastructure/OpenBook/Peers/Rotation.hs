@@ -13,7 +13,9 @@ where
 import Control.Monad.Except (ExceptT (..), runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Data.Foldable (sequenceA_)
+import Data.Maybe (isJust)
 import Data.Word (Word32)
+import Eyrie (localStore)
 
 import Application.Command.Membership.RecordDataKeyRotation (recordDataKeyRotation)
 import Application.Command.Membership.RevokePeer (revokePeer)
@@ -25,9 +27,11 @@ import Domain.Shared.Epoch (Epoch (..))
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.Reason (Reason)
 import Infrastructure.Crypto.Recovery (verifyRecoveryPackage)
+import Infrastructure.Lineage.Recording (recoveryKeyFor)
 import Infrastructure.Membership
 import Infrastructure.OpenBook.Peers.Common
 import Infrastructure.OpenBook.Session
+import Infrastructure.OpenBook.Session.Lineage (deskFor, recordFolder, storeErrorOf)
 import Infrastructure.Store.Initialize (recoveryFile)
 import Infrastructure.Store.Layout (readStrict)
 
@@ -56,15 +60,27 @@ revokeWithRotation
     :: OpenBook -> PeerId -> Reason -> RecoveryCode -> IO (Either PeerError (OpenBook, Epoch))
 revokeWithRotation session0 target reason code = runExceptT do
     session <- ExceptT (ensureOrganization session0)
-    held <- heldKeyVersion session code
     let
         version = nextDataKeyVersion (membershipOf session)
-    (session', _) <-
-        ExceptT
-            (useCase session \env state -> revokePeer env state (RevokePeerRequest target reason version))
-    renewKeys session' code held version
-    ExceptT (distributeEnvelopes session')
-    pure (session', membershipEpoch (membershipOf session'))
+    if isJust (openedLineage session)
+        then do
+            verifyRecoveryCode session code
+            (session', _) <-
+                ExceptT
+                    ( useCase session \env state ->
+                        revokePeer env state (RevokePeerRequest target reason version)
+                    )
+            pure (session', membershipEpoch (membershipOf session'))
+        else do
+            held <- heldKeyVersion session code
+            (session', _) <-
+                ExceptT
+                    ( useCase session \env state ->
+                        revokePeer env state (RevokePeerRequest target reason version)
+                    )
+            renewKeys session' code held version
+            ExceptT (distributeEnvelopes session')
+            pure (session', membershipEpoch (membershipOf session'))
 
 
 {- | 鍵を更新し、記録して、他の構成員へ新しい版を配る（9.8.4）。
@@ -76,18 +92,46 @@ rotateWithDistribution
     :: OpenBook -> RecoveryCode -> IO (Either PeerError (OpenBook, Word32))
 rotateWithDistribution session0 code = runExceptT do
     session <- ExceptT (ensureOrganization session0)
-    held <- heldKeyVersion session code
     let
         version = nextDataKeyVersion (membershipOf session)
-    prepared <-
-        withExceptT PeerFailure . ExceptT $
-            prepareUseCase session \env state ->
-                recordDataKeyRotation env state (RecordDataKeyRotationRequest version)
-    renewKeys session code held version
-    reopened <- withExceptT PeerStore (ExceptT (reopenBook session))
-    (saved, _) <- withExceptT PeerFailure (ExceptT (saveCommitted reopened prepared))
-    ExceptT (distributeEnvelopes saved)
-    pure (saved, version)
+    if isJust (openedLineage session)
+        then do
+            verifyRecoveryCode session code
+            (saved, _) <-
+                ExceptT
+                    ( useCase session \env state ->
+                        recordDataKeyRotation env state (RecordDataKeyRotationRequest version)
+                    )
+            pure (saved, version)
+        else do
+            held <- heldKeyVersion session code
+            prepared <-
+                withExceptT PeerFailure . ExceptT $
+                    prepareUseCase session \env state ->
+                        recordDataKeyRotation env state (RecordDataKeyRotationRequest version)
+            renewKeys session code held version
+            reopened <- withExceptT PeerStore (ExceptT (reopenBook session))
+            (saved, _) <- withExceptT PeerFailure (ExceptT (saveCommitted reopened prepared))
+            ExceptT (distributeEnvelopes saved)
+            pure (saved, version)
+
+
+{- | 記録のある帳簿で、復旧コードが今の復旧の鍵を開くか確かめる（何も変えない）。
+
+鍵の更新そのものは記録に書くことで行い、新しい記録の鍵は受け取る相手への封筒として
+付帯物に置かれる。コードは画面やログに出さない。
+-}
+verifyRecoveryCode :: OpenBook -> RecoveryCode -> ExceptT PeerError IO ()
+verifyRecoveryCode session code = do
+    book <- maybe (throwError PeerNoBook) pure (openedRepository session)
+    let
+        desk = deskFor (openedKeys session) (openedPeer session) book
+        at = localStore (recordFolder (openedRoot session))
+    opened <- liftIO (recoveryKeyFor desk at code)
+    case opened of
+        Left trouble -> throwError (PeerStore (storeErrorOf (openedRoot session) trouble))
+        Right Nothing -> throwError PeerRecoveryCodeMismatch
+        Right (Just _) -> pure ()
 
 
 -- | 復旧コードとこの端末の鍵を確かめ、復旧パッケージの最新の版を返す（何も変えない）。

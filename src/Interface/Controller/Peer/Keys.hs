@@ -7,16 +7,14 @@ module Interface.Controller.Peer.Keys
     )
 where
 
-import Control.Exception (bracket)
 import Control.Monad (unless)
 import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Data.Foldable (traverse_)
 import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
-import System.IO (hFlush, hGetEcho, hIsEOF, hIsTerminalDevice, hSetEcho, stderr, stdin)
+import System.IO (hFlush, hIsEOF, stderr, stdin)
 
-import Data.ByteString.Char8 qualified as BS
 import Data.List.NonEmpty qualified as NE
 import Data.Text.IO qualified as TIO
 
@@ -31,6 +29,7 @@ import Interface.Catalog.Language (Language)
 import Interface.Catalog.Token (isApproval)
 import Interface.Cli (PasskeyResetInput (..), Subject)
 import Interface.Controller.Actor.Enroll (enrollPasskey)
+import Interface.Controller.Book.Recovery (askRecoveryCode, confirmRecoveryCode)
 import Interface.Controller.Subject (declaredName, openBookAs, resolveActor, withPhone)
 import Interface.Presenter.Actor.Manage (failed, presentPasskeyFailure, succeeded)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
@@ -46,7 +45,7 @@ import Interface.Presenter.Peer.Membership (presentPeerError, recoveryPlan)
 -}
 runRecovery :: Language -> KeyStore -> UUID -> FilePath -> Maybe PasskeyResetInput -> IO Outcome
 runRecovery lang keys peer root wanted = fmap (either id id) . runExceptT $ do
-    code <- ExceptT (askRecoveryCode lang)
+    code <- ExceptT (fmap (either (Left . flip failed 1) Right) (askRecoveryCode lang))
     name <- liftIO declaredName
     opened <- peerStep (openForRecovery keys peer (declaredUser name) root code)
     confirmed <- liftIO (askRecovery opened)
@@ -55,19 +54,33 @@ runRecovery lang keys peer root wanted = fmap (either id id) . runExceptT $ do
     let
         approver = (\(PasskeyReset actor _ _) -> actor) <$> reset
     recovered <- peerStep (recoverOwnership (withPhone lang approver False opened) code reset)
+    -- 復旧でコードは使い終える。新しいコードがあれば、保存の後に控え直させる
+    codeConfirmed <- liftIO $ case recoveredNextCode recovered of
+        Nothing -> pure True
+        Just nextCode -> confirmRecoveryCode lang nextCode
     checked <-
         withExceptT
             (\e -> Outcome (presentFailure lang plainLabels (NotSaved e)) 1)
             (ExceptT (getCurrentTime >>= \now -> checkBook keys peer now root))
     let
         done = recoveredVerifiedText lang (checkedTxs checked) : maybe [] (const [passkeyResetText lang]) reset
-    pure case recoveredKeysPending recovered of
-        Nothing -> succeeded done
-        Just problem ->
-            let
-                Outcome notice code' = presentPeerError lang problem
-            in
-                Outcome notice {noticeLines = done <> (recoveredKeysPendingText lang : noticeLines notice)} code'
+    pure
+        if not codeConfirmed
+            then
+                let
+                    notice =
+                        presentFailure lang plainLabels (NotSaved (StoreFailed RecoveryCodeNotConfirmed))
+                in
+                    Outcome notice {noticeLines = done <> noticeLines notice} 1
+            else case recoveredKeysPending recovered of
+                Nothing -> succeeded done
+                Just problem ->
+                    let
+                        Outcome notice code' = presentPeerError lang problem
+                    in
+                        Outcome
+                            notice {noticeLines = done <> (recoveredKeysPendingText lang : noticeLines notice)}
+                            code'
     where
         peerStep :: IO (Either PeerError a) -> ExceptT Outcome IO a
         peerStep = withExceptT (presentPeerError lang) . ExceptT
@@ -96,23 +109,7 @@ runRecovery lang keys peer root wanted = fmap (either id id) . runExceptT $ do
 
 runRotation :: Language -> Subject -> KeyStore -> UUID -> FilePath -> IO Outcome
 runRotation lang subject keys peer root = fmap (either id id) . runExceptT $ do
-    code <- ExceptT (askRecoveryCode lang)
+    code <- ExceptT (fmap (either (Left . flip failed 1) Right) (askRecoveryCode lang))
     session <- ExceptT (openBookAs lang subject keys peer root)
     (_, version) <- withExceptT (presentPeerError lang) (ExceptT (rotateWithDistribution session code))
     pure (succeeded [keysRotatedText lang (fromIntegral version)])
-
-
--- | 復旧コードを、画面に出さずに端末から読む。
-askRecoveryCode :: Language -> IO (Either Outcome RecoveryCode)
-askRecoveryCode lang = do
-    terminal <- hIsTerminalDevice stdin
-    if not terminal
-        then pure (Left (failed (terminalRequiredInputText lang) 1))
-        else do
-            TIO.hPutStrLn stderr (recoveryInputPromptText lang)
-            input <- bracket (hGetEcho stdin) (hSetEcho stdin) \_ -> do
-                hSetEcho stdin False
-                BS.hGetLine stdin
-            pure case readRecoveryCode input of
-                Left _reason -> Left (failed (recoveryCodeUnreadableText lang) 1)
-                Right code -> Right code

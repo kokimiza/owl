@@ -144,6 +144,27 @@ spec = describe "承認を伴う実行（6.25.5）" $ do
             readIORef asked `shouldReturn` 0
             storedTxCount root `shouldReturn` before
 
+    it "AU12 足すパスキーの所有の証明を得られなければ、Owner の承認があっても書かない" $
+        withRequired \root book owner -> do
+            (registered, member) <-
+                runUseCase (withPresence owner book) (\env st -> registerActor env st "Bob" Member)
+                    >>= accepted
+            before <- storedTxCount root
+            let
+                credential =
+                    NewCredential
+                        (assured (mkCredentialId "member-credential"))
+                        (publicKeyFor otherScalar)
+                        "tablet"
+            prepareConfirmed
+                registered
+                (Just (phone owner, owner))
+                (\_ _ -> pure (Left PasskeyCancelled))
+                (\env st -> addCredential env st member credential)
+                >>= either (pure . Left) (saveCommitted registered)
+                >>= refusedWith (Unapproved (PresenceFailed PasskeyCancelled))
+            storedTxCount root `shouldReturn` before
+
 
 -- | 2027 年 1 月を、求められた警告をすべて承知して締める。
 closeJanuary :: UseCase ClosePeriodResponse
