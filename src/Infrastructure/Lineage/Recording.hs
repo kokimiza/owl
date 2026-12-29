@@ -57,7 +57,7 @@ import Eyrie qualified
 
 import Domain.Actor.Registry (ActorId, CredentialId, InvitationId, OrganizationId)
 import Domain.Authority.Key
-import Domain.Authority.Recorded (Unmatched)
+import Domain.Authority.Recorded (Name, Unmatched)
 import Domain.Authority.Speaker (Speaker, speakerOf)
 import Domain.Book.Step (Judged (..), Refusal (..))
 import Domain.Book.Step.Claiming (Claim (..), claimAs)
