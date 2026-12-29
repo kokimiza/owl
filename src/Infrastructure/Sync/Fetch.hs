@@ -140,13 +140,14 @@ fetchFromPeers exe keys peer actor presence root disk session evidenceId wanted 
         authenticated <- newIORef Set.empty
         stopped <- newEmptyMVar
         discovery <- discoveryValue keys root peer actor
+        base <- bookSyncHandler keys root peer actor
         let
             handler =
-                (bookSyncHandler keys root peer actor) {
+                base {
                     syncEvidenceChunk = writeChan events . PieceArrived
                     , syncEvidenceFailed = \from evidence reason ->
                         writeChan events (PieceRefused from evidence reason)
-                    , syncAuthenticated = writeChan events . AuthenticatedPeer
+                    , syncAuthenticated = \peer' -> Nothing <$ writeChan events (AuthenticatedPeer peer')
                     }
             config =
                 EngineConfig {

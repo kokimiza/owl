@@ -23,7 +23,7 @@ import Data.UUID.Types (UUID)
 import Data.Map.Strict qualified as Map
 
 import Domain.Shared.Id (Id, Kind (KTx))
-import Query.NetworkPulse (LinkStatus, NetworkPulseView (..))
+import Query.NetworkPulse (LinkStatus, NetworkPulseView (..), TrustCheck)
 
 
 data SyncView = SyncView {
@@ -34,6 +34,8 @@ data SyncView = SyncView {
     , syncStartedAt :: UTCTime
     , syncChangedAt :: UTCTime
     -- ^ この状態になった時刻（今も変わらないことは、プロセスが動いているかで判断する）
+    , syncExchangeNotices :: [TrustCheck]
+    -- ^ やり取りで蓄積した注意。消えたことにはしない
     }
     deriving stock (Eq, Show)
 
@@ -52,9 +54,15 @@ data SyncReport = SyncReport {
 
 
 -- | 開始した時刻と現在の時刻を添えて、通信の様子から作る。
-syncView :: UTCTime -> UTCTime -> NetworkPulseView -> SyncView
-syncView started now pulse =
-    SyncView (pulseLink pulse) (pulseAddress pulse) (nubOrd (Map.elems (pulsePeers pulse))) started now
+syncView :: UTCTime -> UTCTime -> [TrustCheck] -> NetworkPulseView -> SyncView
+syncView started now notices pulse =
+    SyncView
+        (pulseLink pulse)
+        (pulseAddress pulse)
+        (nubOrd (Map.elems (pulsePeers pulse)))
+        started
+        now
+        notices
 
 
 {- | @owl sync status@ に添える件数（FR-SYN-009）。

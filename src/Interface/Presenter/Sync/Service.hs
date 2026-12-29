@@ -37,7 +37,7 @@ import Domain.Shared.Id (displayId)
 import Infrastructure.OpenBook (SyncFailure (..))
 import Interface.Catalog.Cli.Sync
 import Interface.Catalog.Language (Language)
-import Interface.Catalog.Network.Pulse (StatusText (..), statusText)
+import Interface.Catalog.Network.Pulse (StatusText (..), checkLineText, statusText)
 import Interface.Presenter.Book.Maintenance (Outcome (..))
 import Interface.Presenter.Sync.Service.Common
 import Interface.Presenter.Sync.Service.Conflict
@@ -48,7 +48,10 @@ import Query.SyncView (SavedStatus (..), SyncCounts (..), SyncReport (..), SyncV
 
 -- | 動いているプロセスの今の状態（hushway の様子と、認証済みの端末）。
 presentSyncView :: Language -> SyncView -> [Text]
-presentSyncView lang v = linkText : map (authenticatedPeerText lang . UUID.toText) (syncPeers v)
+presentSyncView lang v =
+    linkText
+        : map (authenticatedPeerText lang . UUID.toText) (syncPeers v)
+            <> map (checkLineText lang) (syncExchangeNotices v)
     where
         linkText = statusText lang False case syncLink v of
             Online -> ListeningWith (syncAddress v) (length (syncPeers v))

@@ -20,6 +20,7 @@ import Infrastructure.Engine
     ( Engine
     , EngineConfig (..)
     , EngineEvents (..)
+    , SyncHandler (syncNotices)
     , givenUp
     , watchBook
     , withEngine
@@ -44,7 +45,7 @@ serveBook keys root config heard =
                     (change . loseEngine)
         withEngine config events \engine ->
             bracket (forkIO (watchBook keys 2000000 root config engine)) killThread \_ ->
-                monitor root heard started pulse engine
+                monitor root heard started pulse config engine
     where
         -- Ctrl+C は利用者による停止で、異常終了ではない
         interruptible = handleJust (guard . (== UserInterrupt)) \() -> Right () <$ clearSyncStatus root
@@ -56,16 +57,18 @@ monitor
     -> (SyncView -> IO ())
     -> UTCTime
     -> IORef NetworkPulseView
+    -> EngineConfig
     -> Engine
     -> IO (Either SyncFailure ())
-monitor root heard started pulse engine = go Nothing Nothing
+monitor root heard started pulse config engine = go Nothing Nothing
     where
         -- 最後に知らせた状態と、書けたことを確かめた最後の状態（書けなければ次の機会に書く）
         go told written = do
             -- 諦めたかを先に見る：その後に読む状態は、諦めた理由を含む
             gaveUp <- givenUp engine
             now <- getCurrentTime
-            current <- syncView started now <$> readIORef pulse
+            notices <- syncNotices (engineSync config)
+            current <- syncView started now notices <$> readIORef pulse
             told' <- if told `matches` current then pure told else Just current <$ heard current
             written' <- if written `matches` current then pure written else record current
             stop <- stopRequested root
@@ -77,4 +80,4 @@ monitor root heard started pulse engine = go Nothing Nothing
             saved <- saveSyncStatus root current
             pure (if saved then Just current else Nothing)
         matches previous current = fmap shown previous == Just (shown current)
-        shown v = (syncLink v, syncAddress v, syncPeers v)
+        shown v = (syncLink v, syncAddress v, syncPeers v, syncExchangeNotices v)

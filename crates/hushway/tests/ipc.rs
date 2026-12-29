@@ -487,7 +487,7 @@ async fn nfr_rel_005_events_keep_flowing_while_the_driver_takes_no_commands() ->
     let driver = tokio::spawn(async move {
         for request in 0..EVENTS {
             outbox
-                .send(Event::InventoryRequest { request })
+                .send(Event::InventoryRequest { request, from: None })
                 .await?;
         }
         for _ in 0..EVENTS {

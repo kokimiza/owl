@@ -25,6 +25,7 @@ import Control.Concurrent.MVar
     , takeMVar
     )
 import Control.Exception (IOException, finally, try)
+import Control.Monad (when)
 import Data.Bits (xor, (.|.))
 import Data.ByteString (ByteString)
 import Data.Char (intToDigit)
@@ -183,7 +184,8 @@ runOnce config events engine = do
                         relay pipes inbox listened challenges
                     ConnectionClosed conn -> relay pipes inbox listened (Map.delete conn challenges)
                     PeerAuthenticated conn peer -> do
-                        syncAuthenticated (engineSync config) peer
+                        greeting <- syncAuthenticated (engineSync config) peer
+                        traverse_ (send pipes . SendGreeting conn) greeting
                         payload <- authPair (engineAuthenticator config) peer
                         case payload >>= limitedPair of
                             Just bytes -> send pipes (PairPayload conn bytes)
@@ -198,15 +200,18 @@ runOnce config events engine = do
                             Just bytes -> send pipes (PairPayload conn bytes)
                             Nothing -> pure ()
                         relay pipes inbox listened challenges
-                    ManifestAnnounced {} -> do
+                    ManifestAnnounced conn origin _seq _hash -> do
                         send pipes (SyncNow 0)
+                        greeting <- syncAuthenticated (engineSync config) origin
+                        traverse_ (send pipes . SendGreeting conn) greeting
                         relay pipes inbox listened challenges
-                    InventoryRequest request -> do
-                        ids <- syncInventory (engineSync config)
+                    InventoryRequest request from -> do
+                        (ids, cut) <- syncInventory (engineSync config) from
                         send pipes (Inventory request (BS.concat (map uuidBytes' ids)))
+                        traverse_ (\peer -> when cut (send pipes (DisconnectPeer peer))) from
                         relay pipes inbox listened challenges
-                    ObjectRequest request objectId -> do
-                        body <- syncObject (engineSync config) objectId
+                    ObjectRequest request objectId from -> do
+                        (body, cut) <- syncObject (engineSync config) from objectId
                         send
                             pipes
                             ( maybe
@@ -214,18 +219,31 @@ runOnce config events engine = do
                                 (\(priority, bytes) -> ObjectData request objectId bytes priority)
                                 body
                             )
+                        when cut (send pipes (DisconnectPeer from))
                         relay pipes inbox listened challenges
                     ManifestRequest request from -> do
-                        manifest <- syncManifest (engineSync config) from
+                        (manifest, cut) <- syncManifest (engineSync config) from
                         case manifest of
                             Just (manifestSeq, body) -> send pipes (ManifestData request manifestSeq body)
                             Nothing -> send pipes (ManifestData request 0 BS.empty)
+                        when cut (send pipes (DisconnectPeer from))
                         relay pipes inbox listened challenges
                     ReceivedObject _ from objectId _hash body -> do
-                        syncReceived (engineSync config) from objectId body
+                        cut <- syncReceived (engineSync config) from objectId body
+                        when cut (send pipes (DisconnectPeer from))
                         relay pipes inbox listened challenges
                     ReceivedManifest _ from body -> do
-                        syncReceivedManifest (engineSync config) from body
+                        cut <- syncReceivedManifest (engineSync config) from body
+                        when cut (send pipes (DisconnectPeer from))
+                        relay pipes inbox listened challenges
+                    GreetingReceived conn from body -> do
+                        (parcels, cut) <- syncGreeting (engineSync config) from body
+                        traverse_ (send pipes . SendParcel conn) parcels
+                        when cut (send pipes (Disconnect conn))
+                        relay pipes inbox listened challenges
+                    ParcelReceived conn from body -> do
+                        cut <- syncParcel (engineSync config) from body
+                        when cut (send pipes (Disconnect conn))
                         relay pipes inbox listened challenges
                     EvidenceRequest request _conn from evidence offset -> do
                         piece <- syncEvidence (engineSync config) from evidence offset

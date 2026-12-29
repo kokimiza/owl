@@ -1,6 +1,7 @@
 -- | 分岐を統合する順番（設計書 9.11.7）。
 module Domain.Book.Merge.Turn
     ( quietRoundsFor
+    , mergeWaitMicrosFor
     )
 where
 
@@ -21,3 +22,13 @@ quietRoundsFor peer membership = 1 + 3 * length (takeWhile (/= peer) turns)
         turns =
             sort
                 [memberPeer m | m <- findAllMembers membership, isJust (currentMember (memberPeer m) membership)]
+
+
+{- | 取り込んでから統合するまでの待ち（マイクロ秒。eyrie 設計書 11.10）。
+
+2 秒待ち、順番ごとに 0.5 秒ずつ長くする。先の端末の統合が届けば、後の端末は統合せずに済む。
+-}
+mergeWaitMicrosFor :: PeerId -> MembershipState -> Int
+mergeWaitMicrosFor peer membership = 2000000 + 500000 * turnIndex
+    where
+        turnIndex = (quietRoundsFor peer membership - 1) `div` 3

@@ -147,6 +147,30 @@ pub enum NodeCommand {
         /// 接続（None はすべて）
         conn: Option<ConnId>,
     },
+    /// 記録の挨拶を相手へ送る
+    SendGreeting {
+        /// 接続
+        conn: ConnId,
+        /// 挨拶のバイト列
+        bytes: Vec<u8>,
+    },
+    /// 記録の伝文を相手へ送る
+    SendParcel {
+        /// 接続
+        conn: ConnId,
+        /// 伝文のバイト列
+        bytes: Vec<u8>,
+    },
+    /// 相手との接続を切る
+    Disconnect {
+        /// 接続
+        conn: ConnId,
+    },
+    /// その端末との接続をすべて切る
+    DisconnectPeer {
+        /// 相手の端末
+        peer: PeerId,
+    },
     /// Discovery Lease の告知（中身は解釈しない。6.21.5）
     AnnounceLease {
         /// owl が署名した告知のバイト列
@@ -195,6 +219,10 @@ impl From<NodeCommand> for Command {
                 Self::FetchEvidence { peer, evidence, offset }
             },
             NodeCommand::SyncNow { conn } => Self::SyncNow { conn },
+            NodeCommand::SendGreeting { conn, bytes } => Self::SendGreeting { conn, bytes },
+            NodeCommand::SendParcel { conn, bytes } => Self::SendParcel { conn, bytes },
+            NodeCommand::Disconnect { conn } => Self::Disconnect { conn },
+            NodeCommand::DisconnectPeer { peer } => Self::DisconnectPeer { peer },
             NodeCommand::AnnounceLease { announcement } => Self::AnnounceLease { announcement },
         }
     }
@@ -283,19 +311,7 @@ pub fn decode_request(bytes: &[u8]) -> Result<Request, IpcError> {
             seq: manifest.seq,
             bytes: manifest.body,
         },
-        Body::EvidenceData(evidence)
-            if evidence.wrapped.len() <= 4096 && evidence.nonce.len() <= 64 =>
-        {
-            NodeCommand::EvidenceData {
-                request: evidence.request,
-                offset: evidence.offset,
-                total: evidence.total,
-                wrapped: evidence.wrapped,
-                nonce: evidence.nonce,
-                ciphertext: evidence.ciphertext,
-                hash: hash32(&evidence.hash)?,
-            }
-        },
+        Body::EvidenceData(evidence) => return evidence_data(evidence),
         Body::EvidenceRefused(refused) => NodeCommand::EvidenceRefused {
             request: refused.request,
             reason: refused.reason,
@@ -314,14 +330,42 @@ pub fn decode_request(bytes: &[u8]) -> Result<Request, IpcError> {
         {
             NodeCommand::AnnounceLease { announcement: lease.announcement }
         },
+        Body::SendGreeting(g) => return carried(g.conn, g.body, true),
+        Body::SendParcel(p) => return carried(p.conn, p.body, false),
+        Body::Disconnect(d) => NodeCommand::Disconnect { conn: ConnId(d.conn) },
+        Body::DisconnectPeer(d) => NodeCommand::DisconnectPeer { peer: peer_id(&d.peer)? },
         Body::ScanStorage(scan) => return decode_scan(scan),
-        Body::AuthProof(_)
-        | Body::PairPayload(_)
-        | Body::Inventory(_)
-        | Body::EvidenceData(_)
-        | Body::LeaseAnnounce(_) => {
+        Body::AuthProof(_) | Body::PairPayload(_) | Body::Inventory(_) | Body::LeaseAnnounce(_) => {
             return Err(IpcError::Malformed);
         },
+    };
+    Ok(Request::Command(command))
+}
+
+/// 挨拶と伝文。中身は解釈せず、空のものは受け付けない。
+fn evidence_data(evidence: wire::EvidenceData) -> Result<Request, IpcError> {
+    if evidence.wrapped.len() > 4096 || evidence.nonce.len() > 64 {
+        return Err(IpcError::Malformed);
+    }
+    Ok(Request::Command(NodeCommand::EvidenceData {
+        request: evidence.request,
+        offset: evidence.offset,
+        total: evidence.total,
+        wrapped: evidence.wrapped,
+        nonce: evidence.nonce,
+        ciphertext: evidence.ciphertext,
+        hash: hash32(&evidence.hash)?,
+    }))
+}
+
+fn carried(conn: u64, bytes: Vec<u8>, greeting: bool) -> Result<Request, IpcError> {
+    if bytes.is_empty() {
+        return Err(IpcError::Malformed);
+    }
+    let command = if greeting {
+        NodeCommand::SendGreeting { conn: ConnId(conn), bytes }
+    } else {
+        NodeCommand::SendParcel { conn: ConnId(conn), bytes }
     };
     Ok(Request::Command(command))
 }

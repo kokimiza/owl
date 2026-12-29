@@ -29,7 +29,7 @@ import Support.TempDir (withTempDir)
 
 
 view :: LinkStatus -> SyncView
-view link = SyncView link (Just "127.0.0.1:4433") [testPeer, otherPeer] at at
+view link = SyncView link (Just "127.0.0.1:4433") [testPeer, otherPeer] at at []
     where
         at = UTCTime (fromGregorian 2026 12 14) 3600
 

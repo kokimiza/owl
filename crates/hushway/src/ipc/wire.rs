@@ -28,7 +28,7 @@ pub enum Role {
 pub struct ToEngine {
     #[prost(
         oneof = "to_engine::Body",
-        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17"
+        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21"
     )]
     pub body: Option<to_engine::Body>,
 }
@@ -74,6 +74,14 @@ pub mod to_engine {
         LeaseAnnounce(super::LeaseAnnounce),
         #[prost(message, tag = "17")]
         ScanStorage(super::ScanStorage),
+        #[prost(message, tag = "18")]
+        SendGreeting(super::SendGreeting),
+        #[prost(message, tag = "19")]
+        SendParcel(super::SendParcel),
+        #[prost(message, tag = "20")]
+        Disconnect(super::Disconnect),
+        #[prost(message, tag = "21")]
+        DisconnectPeer(super::DisconnectPeer),
     }
 }
 
@@ -217,7 +225,7 @@ pub struct LeaseAnnounce {
 pub struct FromEngine {
     #[prost(
         oneof = "from_engine::Body",
-        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19"
+        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21"
     )]
     pub body: Option<from_engine::Body>,
 }
@@ -267,6 +275,10 @@ pub mod from_engine {
         LeaseAnnounced(super::LeaseAnnounced),
         #[prost(message, tag = "19")]
         ScanResult(super::ScanResult),
+        #[prost(message, tag = "20")]
+        GreetingReceived(super::GreetingReceived),
+        #[prost(message, tag = "21")]
+        ParcelReceived(super::ParcelReceived),
     }
 }
 
@@ -426,6 +438,8 @@ pub struct PairPayload {
 pub struct InventoryRequest {
     #[prost(uint64, tag = "1")]
     pub request: u64,
+    #[prost(bytes = "vec", tag = "2")]
+    pub from: Vec<u8>,
 }
 
 #[derive(Clone, PartialEq, Eq, prost::Message)]
@@ -434,6 +448,8 @@ pub struct ObjectRequest {
     pub request: u64,
     #[prost(bytes = "vec", tag = "2")]
     pub id: Vec<u8>,
+    #[prost(bytes = "vec", tag = "3")]
+    pub from: Vec<u8>,
 }
 
 #[derive(Clone, PartialEq, Eq, prost::Message)]
@@ -576,4 +592,52 @@ pub enum ScanFailure {
     RootNotDirectory = 2,
     RootUnreadable = 3,
     InvalidLimits = 4,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct SendGreeting {
+    #[prost(uint64, tag = "1")]
+    pub conn: u64,
+    #[prost(bytes = "vec", tag = "2")]
+    pub body: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct SendParcel {
+    #[prost(uint64, tag = "1")]
+    pub conn: u64,
+    #[prost(bytes = "vec", tag = "2")]
+    pub body: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct Disconnect {
+    #[prost(uint64, tag = "1")]
+    pub conn: u64,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct GreetingReceived {
+    #[prost(uint64, tag = "1")]
+    pub conn: u64,
+    #[prost(bytes = "vec", tag = "2")]
+    pub from: Vec<u8>,
+    #[prost(bytes = "vec", tag = "3")]
+    pub body: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct ParcelReceived {
+    #[prost(uint64, tag = "1")]
+    pub conn: u64,
+    #[prost(bytes = "vec", tag = "2")]
+    pub from: Vec<u8>,
+    #[prost(bytes = "vec", tag = "3")]
+    pub body: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Eq, prost::Message)]
+pub struct DisconnectPeer {
+    #[prost(bytes = "vec", tag = "1")]
+    pub peer: Vec<u8>,
 }

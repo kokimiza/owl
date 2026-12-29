@@ -12,7 +12,6 @@ module Infrastructure.Lineage.Exchange
     )
 where
 
-import Control.Monad (void)
 import Control.Monad.Except (ExceptT (..), runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Data.ByteString (ByteString)
@@ -55,7 +54,8 @@ greeting desk (OpenLineage r _) = runExceptT do
 
 
 {- | 相手の挨拶に、相手にないものを、伝文に分けて順に渡す。@peer@ は、接続で確かめた相手とする。失効した相手には、何も
-渡さない。伝文の大きさは、いつも 'parcelLimit' にする。
+渡さない。登録が写しにない相手と、渡してはならない相手は、区別して返す。伝文の大きさは、いつも 'parcelLimit' にする。
+渡せなかったものの注意は、呼び手が蓄積できるよう返す。
 -}
 answering
     :: Desk
@@ -63,11 +63,15 @@ answering
     -> PeerId
     -> ByteString
     -> (ByteString -> IO ())
-    -> IO (Either Trouble ())
+    -> IO (Either Trouble [Notice])
 answering desk (OpenLineage r _) peer hello send = runExceptT do
     me <- registered r (deskPeer desk)
-    them <- registered r peer
-    void (withExceptT NotShared (ExceptT (respond r me them parcelLimit hello send)))
+    them <- case registrationOf r peer of
+        RegisteredNow principal -> pure principal
+        NotYetRegistered -> throwError (NotShared NotOneOfUs)
+        NotServedNow -> throwError (NotShared NotServed)
+    map StorageNotice . warnings
+        <$> withExceptT NotShared (ExceptT (respond r me them parcelLimit hello send))
 
 
 {- | 届いた伝文を一つ受け取る。

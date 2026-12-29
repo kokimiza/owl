@@ -168,13 +168,31 @@ pub fn encode_event(event: &Event) -> Vec<u8> {
                 hash: hash.as_bytes().to_vec(),
             }))
         },
-        Event::InventoryRequest { request } => {
-            from_engine(Body::InventoryRequest(wire::InventoryRequest { request: *request }))
+        Event::InventoryRequest { request, from } => {
+            from_engine(Body::InventoryRequest(wire::InventoryRequest {
+                request: *request,
+                from: from.map_or_else(Vec::new, |peer| peer.0.to_vec()),
+            }))
         },
-        Event::ObjectRequest { request, id } => {
+        Event::ObjectRequest { request, id, from } => {
             from_engine(Body::ObjectRequest(wire::ObjectRequest {
                 request: *request,
                 id: id.to_vec(),
+                from: from.0.to_vec(),
+            }))
+        },
+        Event::GreetingReceived { conn, from, bytes } => {
+            from_engine(Body::GreetingReceived(wire::GreetingReceived {
+                conn: conn.0,
+                from: from.0.to_vec(),
+                body: bytes.clone(),
+            }))
+        },
+        Event::ParcelReceived { conn, from, bytes } => {
+            from_engine(Body::ParcelReceived(wire::ParcelReceived {
+                conn: conn.0,
+                from: from.0.to_vec(),
+                body: bytes.clone(),
             }))
         },
         Event::ManifestRequest { request, from } => {

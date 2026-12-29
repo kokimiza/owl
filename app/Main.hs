@@ -143,6 +143,7 @@ engineConfig peer book listen dial = do
     listenAt <- address listen
     dialAt <- traverse address dial
     discovery <- discoveryValue osKeyStore book peer (declaredUser "owner")
+    handler <- bookSyncHandler osKeyStore book peer (declaredUser "owner")
     pure
         ( EngineConfig
             exe
@@ -151,7 +152,7 @@ engineConfig peer book listen dial = do
             dialAt
             (membershipAuthenticator osKeyStore book peer)
             (maybe NoDiscovery Advertised discovery)
-            (bookSyncHandler osKeyStore book peer (declaredUser "owner"))
+            handler
         )
 
 

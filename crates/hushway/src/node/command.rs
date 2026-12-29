@@ -77,7 +77,7 @@ impl Driver {
                     && request >= waited
                 {
                     if again {
-                        self.refresh_inventory();
+                        self.refresh_inventory(None);
                     } else {
                         self.refresh = None;
                         if let Some((seq, hash)) = self.held_announcement.take() {
@@ -192,6 +192,38 @@ impl Driver {
                             &mut self.pending,
                         );
                     }
+                }
+            },
+            Command::SendGreeting { conn, bytes } => {
+                if let Some(c) = self
+                    .conns
+                    .iter_mut()
+                    .find(|c| c.id == conn && c.is_authenticated())
+                {
+                    c.send_sync(&SyncFrame::Greeting { bytes }, &mut self.pending);
+                }
+            },
+            Command::SendParcel { conn, bytes } => {
+                if let Some(c) = self
+                    .conns
+                    .iter_mut()
+                    .find(|c| c.id == conn && c.is_authenticated())
+                {
+                    c.send_sync(&SyncFrame::Parcel { bytes }, &mut self.pending);
+                }
+            },
+            Command::Disconnect { conn } => {
+                if let Some(c) = self.conns.iter_mut().find(|c| c.id == conn) {
+                    c.abort();
+                }
+            },
+            Command::DisconnectPeer { peer } => {
+                for c in self
+                    .conns
+                    .iter_mut()
+                    .filter(|c| c.peer == Some(peer))
+                {
+                    c.abort();
                 }
             },
             Command::SyncNow { conn } => {

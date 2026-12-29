@@ -71,13 +71,14 @@ parcelsFor :: Device -> Device -> IO [ByteString]
 parcelsFor from to = do
     hello <- greeting (own to) (book to) >>= expectRight "挨拶"
     sent <- newIORef []
-    answering
-        (own from)
-        (book from)
-        (deskPeer (own to))
-        hello
-        (\one -> modifyIORef' sent (one :))
-        >>= expectRight "返事"
+    _ <-
+        answering
+            (own from)
+            (book from)
+            (deskPeer (own to))
+            hello
+            (\one -> modifyIORef' sent (one :))
+            >>= expectRight "返事"
     reverse <$> readIORef sent
 
 

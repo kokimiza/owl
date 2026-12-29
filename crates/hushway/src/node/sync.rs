@@ -4,6 +4,8 @@ use crate::sync::{
     IdRange, LEAF_IDS, MAX_EVIDENCE_TRANSFERS, SyncFrame, missing, range_digest, range_ids,
 };
 
+use crate::auth::PeerId;
+
 use super::{ConnId, Driver, Event};
 
 impl Driver {
@@ -16,26 +18,36 @@ impl Driver {
     /// 持っている在庫が古くなったので、求め直す。返事を待っている間なら、届いた後にもう一度だけ求める
     /// （同じ問い合わせを重ねて owl を埋めない）。
     pub(super) fn expire_inventory(&mut self) {
+        self.expire_inventory_for(None);
+    }
+
+    /// 照合を始めた相手を付けて、在庫を求め直す。相手が失効していれば、owl が接続を切る。
+    pub(super) fn expire_inventory_for(&mut self, from: Option<PeerId>) {
         self.inventory_known = false;
         match &mut self.refresh {
             Some((_, again)) => *again = true,
-            None => self.refresh_inventory(),
+            None => self.refresh_inventory(from),
         }
     }
 
     /// 在庫を owl に求める。
-    pub(super) fn refresh_inventory(&mut self) {
+    pub(super) fn refresh_inventory(&mut self, from: Option<PeerId>) {
         let request = self.request();
         self.refresh = Some((request, false));
         self.pending
-            .push(Event::InventoryRequest { request });
+            .push(Event::InventoryRequest { request, from });
     }
 
     pub(super) fn start_sync(&mut self, conn_id: ConnId) {
         if !self.inventory_known {
             // 届けば、未開始の接続の照合をまとめて始める
             if self.refresh.is_none() {
-                self.refresh_inventory();
+                let from = self
+                    .conns
+                    .iter()
+                    .find(|c| c.id == conn_id && c.is_authenticated())
+                    .and_then(|c| c.peer);
+                self.refresh_inventory(from);
             }
             return;
         }
@@ -102,7 +114,7 @@ impl Driver {
                             .pending_objects
                             .insert(request, (conn_id, id));
                         self.pending
-                            .push(Event::ObjectRequest { request, id });
+                            .push(Event::ObjectRequest { request, id, from: peer });
                     }
                 },
                 SyncFrame::Object { id, hash, bytes } => {
@@ -117,6 +129,14 @@ impl Driver {
                     });
                 },
                 SyncFrame::ObjectMissing { .. } => {},
+                SyncFrame::Greeting { bytes } => {
+                    self.pending
+                        .push(Event::GreetingReceived { conn: conn_id, from: peer, bytes });
+                },
+                SyncFrame::Parcel { bytes } => {
+                    self.pending
+                        .push(Event::ParcelReceived { conn: conn_id, from: peer, bytes });
+                },
                 SyncFrame::ManifestQuery => {
                     let request = self.request();
                     let _ignored = self.pending_manifests.insert(request, conn_id);

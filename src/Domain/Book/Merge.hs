@@ -19,6 +19,7 @@ module Domain.Book.Merge
     , resolveBranches
     , newErrors
     , quietRoundsFor
+    , mergeWaitMicrosFor
     )
 where
 

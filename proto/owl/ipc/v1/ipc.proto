@@ -47,6 +47,10 @@ message ToEngine {
     SyncNow sync_now = 15;
     LeaseAnnounce lease_announce = 16;
     ScanStorage scan_storage = 17;
+    SendGreeting send_greeting = 18;
+    SendParcel send_parcel = 19;
+    Disconnect disconnect = 20;
+    DisconnectPeer disconnect_peer = 21;
   }
 }
 
@@ -171,6 +175,8 @@ message FromEngine {
     EvidenceFailed evidence_failed = 17;
     LeaseAnnounced lease_announced = 18;
     ScanResult scan_result = 19;
+    GreetingReceived greeting_received = 20;
+    ParcelReceived parcel_received = 21;
   }
 }
 
@@ -277,11 +283,13 @@ enum IoFailure {
 
 message InventoryRequest {
   uint64 request = 1;
+  bytes from = 2;             // 照合を始めた端末（16 バイト、空なら自端末の更新）
 }
 
 message ObjectRequest {
   uint64 request = 1;
   bytes id = 2;               // 16 バイト
+  bytes from = 3;             // 求めた端末（16 バイト）
 }
 
 message ManifestRequest {
@@ -371,4 +379,38 @@ enum ScanFailure {
   SCAN_FAILURE_ROOT_NOT_DIRECTORY = 2;
   SCAN_FAILURE_ROOT_UNREADABLE = 3;
   SCAN_FAILURE_INVALID_LIMITS = 4;
+}
+
+// 記録の挨拶を相手へ送る（eyrie 設計書 5.2）。中身は owl 同士の値で、hushway は解釈しない。
+message SendGreeting {
+  uint64 conn = 1;
+  bytes body = 2;
+}
+
+// 記録の伝文を相手へ送る。中身は解釈しない。16 MiB のフレームに収まる大きさにする。
+message SendParcel {
+  uint64 conn = 1;
+  bytes body = 2;
+}
+
+// 相手との接続を切る（失効した相手など。eyrie 設計書 11.5）。
+message Disconnect {
+  uint64 conn = 1;
+}
+
+message GreetingReceived {
+  uint64 conn = 1;
+  bytes from = 2;             // 送ってきた端末（16 バイト）
+  bytes body = 3;
+}
+
+message ParcelReceived {
+  uint64 conn = 1;
+  bytes from = 2;             // 送ってきた端末（16 バイト）
+  bytes body = 3;
+}
+
+// その端末との接続をすべて切る（失効を取り込んだとき）。
+message DisconnectPeer {
+  bytes peer = 1;             // 16 バイト
 }

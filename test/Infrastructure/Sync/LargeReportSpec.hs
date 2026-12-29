@@ -136,8 +136,10 @@ exchange mine theirs wanted = do
     myKeys <- deviceKeyStore
     theirKeys <- deviceKeyStore
     addresses <- newChan
+    myHandler <- bookSyncHandler myKeys mine testPeer (declaredUser "owner")
+    theirHandler <- bookSyncHandler theirKeys theirs otherPeer (declaredUser "owner")
     let
-        config self keys root dial =
+        config self handler dial =
             EngineConfig
                 exe
                 self
@@ -145,7 +147,7 @@ exchange mine theirs wanted = do
                 dial
                 (testAuth self)
                 NoDiscovery
-                (bookSyncHandler keys root self (declaredUser "owner"))
+                handler
         heard = \case
             Listening at -> writeChan addresses at
             _ -> pure ()
@@ -155,11 +157,11 @@ exchange mine theirs wanted = do
             | otherwise = do
                 now <- count
                 if now >= wanted then pure now else threadDelay 500000 *> settle (n - 1)
-    withEngine (config testPeer myKeys mine []) (EngineEvents heard (const (pure ()))) \_ -> do
+    withEngine (config testPeer myHandler []) (EngineEvents heard (const (pure ()))) \_ -> do
         at <- timeout 10000000 (readChan addresses) >>= maybe (fail "not listening") pure
         dial <- maybe (fail "address") pure (parseAddress at)
         withEngine
-            (config otherPeer theirKeys theirs [dial])
+            (config otherPeer theirHandler [dial])
             (EngineEvents (const (pure ())) (const (pure ())))
             \_ ->
                 -- 最初の接続に失敗すると、hushway は 30 秒待ってからつなぎ直す（9.9.2）。それを越えるまで待つ

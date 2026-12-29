@@ -67,8 +67,10 @@ data FromEngine
     | ManifestAnnounced Word64 UUID Word64 ByteString
     | EngineTelemetry Telemetry
     | PairReceived Word64 ByteString
-    | InventoryRequest Word64
-    | ObjectRequest Word64 UUID
+    | -- | 在庫がほしい（要求番号・照合を始めた端末。自端末の更新なら 'Nothing'）
+      InventoryRequest Word64 (Maybe UUID)
+    | -- | オブジェクトがほしい（要求番号・オブジェクト ID・求めた端末）
+      ObjectRequest Word64 UUID UUID
     | ManifestRequest Word64 UUID
     | -- | 受け取った暗号化オブジェクト（接続・送った端末・オブジェクト ID・ObjectHash・バイト列）
       ReceivedObject Word64 UUID UUID ByteString ByteString
@@ -82,13 +84,17 @@ data FromEngine
       LeaseAnnounced Word64 UUID ByteString
     | -- | 探索の結果（要求番号・候補・飛ばした数・打ち切り・失敗・最後か）
       ScanResult Word64 [ScanCandidate] Word64 Bool (Maybe ScanFailure) Bool
+    | -- | 記録の挨拶が届いた（接続・送ってきた端末・中身）
+      GreetingReceived Word64 UUID ByteString
+    | -- | 記録の伝文が届いた（接続・送ってきた端末・中身）
+      ParcelReceived Word64 UUID ByteString
     deriving stock (Eq, Show)
 
 
 -- | 読めない・定義に合わないメッセージは 'Nothing'。
 decodeFromEngine :: ByteString -> Maybe FromEngine
 decodeFromEngine input = do
-    (n, body) <- decodeFields input >>= lastOf [1 .. 19]
+    (n, body) <- decodeFields input >>= lastOf [1 .. 21]
     fields <- case body of
         Bytes b -> decodeFields b
         _ -> Nothing
@@ -101,6 +107,11 @@ decodeFromEngine input = do
         pair = blob 2 >>= \b -> b <$ guard (BS.length b <= pairPayloadLimit)
         hash i = blob i >>= \b -> b <$ guard (BS.length b >= 1 && BS.length b <= 64)
         lease i = blob i >>= \b -> b <$ guard (BS.length b >= 1 && BS.length b <= 1024)
+        maybePeer i = case blob i of
+            Nothing -> Just Nothing
+            Just b
+                | BS.null b -> Just Nothing
+                | otherwise -> Just <$> uuidOf b
     case n of
         1 -> Hello <$> (u64 1 >>= narrow) <*> sized tokenLength 2
         2 -> StartFailed <$> (u64 1 >>= startFailure)
@@ -111,8 +122,8 @@ decodeFromEngine input = do
         7 -> ManifestAnnounced <$> u64 1 <*> peer 2 <*> u64 3 <*> hash 4
         8 -> EngineTelemetry <$> telemetry fields
         9 -> PairReceived <$> u64 1 <*> pair
-        10 -> InventoryRequest <$> u64 1
-        11 -> ObjectRequest <$> u64 1 <*> peer 2
+        10 -> InventoryRequest <$> u64 1 <*> maybePeer 2
+        11 -> ObjectRequest <$> u64 1 <*> peer 2 <*> peer 3
         12 -> ManifestRequest <$> u64 1 <*> peer 2
         13 -> ReceivedObject <$> u64 1 <*> peer 2 <*> peer 3 <*> hash 4 <*> blob 5
         14 -> ReceivedManifest <$> u64 1 <*> peer 2 <*> blob 3
@@ -138,6 +149,8 @@ decodeFromEngine input = do
                 <*> boolean fields 4
                 <*> (u64 5 >>= scanFailure)
                 <*> boolean fields 6
+        20 -> GreetingReceived <$> u64 1 <*> peer 2 <*> blob 3
+        21 -> ParcelReceived <$> u64 1 <*> peer 2 <*> blob 3
         _ -> Nothing
     where
         boolean fs i =

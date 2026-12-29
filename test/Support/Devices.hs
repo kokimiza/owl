@@ -272,13 +272,14 @@ deliverSome wanted order from to = do
         at = localStore (recordFolder (deviceRoot to))
     hello <- greeting toDesk toLineage >>= accepted
     parcels <- newIORef []
-    answering
-        fromDesk
-        fromLineage
-        (Id (devicePeer to))
-        hello
-        (\parcel -> modifyIORef' parcels (<> [parcel]))
-        >>= accepted
+    _ <-
+        answering
+            fromDesk
+            fromLineage
+            (Id (devicePeer to))
+            hello
+            (\parcel -> modifyIORef' parcels (<> [parcel]))
+            >>= accepted
     offered <- readIORef parcels
     received <-
         foldl'

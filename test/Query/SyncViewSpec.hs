@@ -20,11 +20,11 @@ spec = describe "syncView" $ do
         now = addUTCTime 5 started
         pulse = foldl' (flip (observe started)) emptyPulse
     it "FR-SYN-009 is not online until hushway says it is listening" $ do
-        syncLink (syncView started now emptyPulse) `shouldBe` EngineAbsent
-        syncLink (syncView started now (pulse [Listening "127.0.0.1:1"])) `shouldBe` Online
+        syncLink (syncView started now [] emptyPulse) `shouldBe` EngineAbsent
+        syncLink (syncView started now [] (pulse [Listening "127.0.0.1:1"])) `shouldBe` Online
     it "FR-SYN-009 lists an authenticated device once however many connections it has" $
         syncPeers
-            ( syncView started now $
+            ( syncView started now [] $
                 pulse
                     [ Listening "127.0.0.1:1"
                     , Authenticated (ConnNo 1) testPeer
@@ -36,7 +36,7 @@ spec = describe "syncView" $ do
             `shouldMatchList` [testPeer, otherPeer]
     it "FR-SYN-009 keeps when it started and when it changed apart" $ do
         let
-            v = syncView started now emptyPulse
+            v = syncView started now [] emptyPulse
         (syncStartedAt v, syncChangedAt v) `shouldBe` (started, now)
 
     describe "estimateUnsynced" $ do

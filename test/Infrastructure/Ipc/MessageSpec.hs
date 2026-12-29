@@ -96,7 +96,7 @@ spec = do
     describe "the shared vectors" $ do
         it "covers every vector in the file" $ do
             vs <- loadVectors
-            Map.size vs `shouldBe` 45
+            Map.size vs `shouldBe` 51
         it "encodes every owl-to-engine message exactly as Rust reads it" $ do
             vs <- loadVectors
             let
@@ -135,8 +135,12 @@ spec = do
                     , ("sync-now", Just (SyncNow 3))
                     , ("lease-announce", Just (LeaseAnnounce (BS.pack [1, 2, 3])))
                     , ("scan-storage", Just (ScanStorage 9 "/mnt/nas" 100 4 1024 True))
+                    , ("send-greeting", Just (SendGreeting 3 (BS.pack [1, 2, 3])))
+                    , ("send-parcel", Just (SendParcel 3 (BS.pack [4, 5])))
+                    , ("disconnect", Just (Disconnect 3))
+                    , ("disconnect-peer", DisconnectPeer <$> filled 0xb0)
                     ]
-            length expected `shouldBe` 20
+            length expected `shouldBe` 24
             traverse_
                 (\(name, msg) -> (name, encodeToEngine <$> msg) `shouldBe` (name, vector vs "owl-to-engine" name))
                 expected
@@ -157,8 +161,8 @@ spec = do
                     , ("telemetry-send-failed", Just (EngineTelemetry (SendFailed NetworkUnreachable)))
                     , ("telemetry-announced", Just (EngineTelemetry (Announced 4 2)))
                     , ("pair-payload", Just (PairReceived 7 (BS.pack [1, 2, 3])))
-                    , ("inventory-request", Just (InventoryRequest 9))
-                    , ("object-request", ObjectRequest 9 <$> filled 0xa1)
+                    , ("inventory-request", (\f -> InventoryRequest 9 (Just f)) <$> filled 0xb0)
+                    , ("object-request", ObjectRequest 9 <$> filled 0xa1 <*> filled 0xb0)
                     , ("manifest-request", ManifestRequest 9 <$> filled 0xb0)
                     ,
                         ( "received-object"
@@ -197,8 +201,10 @@ spec = do
                             )
                         )
                     , ("scan-failed", Just (ScanResult 9 [] 0 False (Just ScanRootMissing) True))
+                    , ("greeting-received", (\f -> GreetingReceived 3 f (BS.pack [1, 2, 3])) <$> filled 0xb0)
+                    , ("parcel-received", (\f -> ParcelReceived 3 f (BS.pack [4, 5])) <$> filled 0xb0)
                     ]
-            length expected `shouldBe` 24
+            length expected `shouldBe` 26
             traverse_
                 (\(name, msg) -> (name, vector vs "engine-to-owl" name >>= decodeFromEngine) `shouldBe` (name, msg))
                 expected

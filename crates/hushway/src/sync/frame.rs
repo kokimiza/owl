@@ -73,6 +73,16 @@ pub enum SyncFrame {
         /// `ChunkHash`
         hash: [u8; 32],
     },
+    /// 記録の挨拶（中身は解釈しない）
+    Greeting {
+        /// 挨拶のバイト列
+        bytes: Vec<u8>,
+    },
+    /// 記録の伝文（中身は解釈しない）
+    Parcel {
+        /// 伝文のバイト列
+        bytes: Vec<u8>,
+    },
     /// 原本を渡せない
     EvidenceRefused {
         /// 証憑 ID
@@ -163,6 +173,14 @@ impl SyncFrame {
                 }
                 out.extend_from_slice(hash);
             },
+            Self::Greeting { bytes } => {
+                out.push(11);
+                out.extend_from_slice(bytes);
+            },
+            Self::Parcel { bytes } => {
+                out.push(12);
+                out.extend_from_slice(bytes);
+            },
             Self::EvidenceRefused { evidence, reason } => {
                 out.push(10);
                 out.extend_from_slice(evidence);
@@ -226,6 +244,20 @@ impl SyncFrame {
                     ciphertext,
                     hash,
                 }
+            },
+            11 => {
+                let bytes = cursor.rest().to_vec();
+                if bytes.is_empty() {
+                    return None;
+                }
+                Self::Greeting { bytes }
+            },
+            12 => {
+                let bytes = cursor.rest().to_vec();
+                if bytes.is_empty() {
+                    return None;
+                }
+                Self::Parcel { bytes }
             },
             10 => Self::EvidenceRefused {
                 evidence: cursor.array::<16>()?,

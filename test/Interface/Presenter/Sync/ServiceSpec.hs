@@ -31,7 +31,7 @@ import Support.Store (testPeer)
 
 
 view :: LinkStatus -> SyncView
-view link = SyncView link (Just "127.0.0.1:4433") [testPeer] at at
+view link = SyncView link (Just "127.0.0.1:4433") [testPeer] at at []
     where
         at = UTCTime (fromGregorian 2026 12 14) 3600
 

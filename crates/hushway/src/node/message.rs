@@ -124,6 +124,30 @@ pub enum Command {
         /// owl が署名した告知のバイト列
         announcement: Vec<u8>,
     },
+    /// 記録の挨拶を相手へ送る（中身は解釈しない）
+    SendGreeting {
+        /// 接続
+        conn: ConnId,
+        /// 挨拶のバイト列
+        bytes: Vec<u8>,
+    },
+    /// 記録の伝文を相手へ送る（中身は解釈しない）
+    SendParcel {
+        /// 接続
+        conn: ConnId,
+        /// 伝文のバイト列
+        bytes: Vec<u8>,
+    },
+    /// 相手との接続を切る（失効した相手など）
+    Disconnect {
+        /// 接続
+        conn: ConnId,
+    },
+    /// その端末との接続をすべて切る
+    DisconnectPeer {
+        /// 相手の端末
+        peer: PeerId,
+    },
     /// 今すぐ照合する（接続番号。`None` は認証済みのすべて）
     SyncNow {
         /// 接続
@@ -195,6 +219,8 @@ pub enum Event {
     InventoryRequest {
         /// 要求番号
         request: u64,
+        /// 照合を始めた端末（自端末の更新なら `None`）
+        from: Option<PeerId>,
     },
     /// オブジェクトがほしい
     ObjectRequest {
@@ -202,6 +228,26 @@ pub enum Event {
         request: u64,
         /// オブジェクト ID
         id: ObjectId,
+        /// 求めた端末
+        from: PeerId,
+    },
+    /// 記録の挨拶が届いた
+    GreetingReceived {
+        /// 接続
+        conn: ConnId,
+        /// 送ってきた端末
+        from: PeerId,
+        /// 挨拶のバイト列
+        bytes: Vec<u8>,
+    },
+    /// 記録の伝文が届いた
+    ParcelReceived {
+        /// 接続
+        conn: ConnId,
+        /// 送ってきた端末
+        from: PeerId,
+        /// 伝文のバイト列
+        bytes: Vec<u8>,
     },
     /// 自端末の Manifest がほしい
     ManifestRequest {

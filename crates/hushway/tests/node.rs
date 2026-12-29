@@ -171,10 +171,12 @@ async fn serve_until_keep(
                 log.announced.push((origin, seq));
                 None
             },
-            Event::InventoryRequest { request } => {
+            Event::InventoryRequest { request, .. } => {
                 Some(Command::Inventory { request, ids: Vec::new() })
             },
-            Event::ObjectRequest { request, id } => Some(Command::ObjectMissing { request, id }),
+            Event::ObjectRequest { request, id, .. } => {
+                Some(Command::ObjectMissing { request, id })
+            },
             Event::ManifestRequest { request, .. } => {
                 Some(Command::ManifestData { request, seq: 0, bytes: Vec::new() })
             },
@@ -184,7 +186,9 @@ async fn serve_until_keep(
             | Event::EvidenceRequest { .. }
             | Event::EvidenceChunk { .. }
             | Event::EvidenceFailed { .. }
-            | Event::LeaseAnnounced { .. } => None,
+            | Event::LeaseAnnounced { .. }
+            | Event::GreetingReceived { .. }
+            | Event::ParcelReceived { .. } => None,
             Event::Closed { conn: _ } => {
                 log.closed += 1;
                 None
@@ -790,11 +794,11 @@ async fn fr_syn_004_objects_beyond_the_rate_limit_wait_instead_of_being_dropped(
             tokio::select! {
                 Some(event) = alice.events.recv() => {
                     let reply = match event {
-                        Event::InventoryRequest { request } => Command::Inventory {
+                        Event::InventoryRequest { request, .. } => Command::Inventory {
                             request,
                             ids: sizes.keys().copied().collect(),
                         },
-                        Event::ObjectRequest { request, id } => Command::ObjectData {
+                        Event::ObjectRequest { request, id, .. } => Command::ObjectData {
                             request,
                             id,
                             bytes: vec![7; sizes[&id]],
@@ -808,7 +812,7 @@ async fn fr_syn_004_objects_beyond_the_rate_limit_wait_instead_of_being_dropped(
                     Event::ManifestAnnounced { .. } => {
                         bob.commands.send(Command::SyncNow { conn: None }).await.expect("bob is running");
                     },
-                    Event::InventoryRequest { request } => {
+                    Event::InventoryRequest { request, .. } => {
                         bob.commands
                             .send(Command::Inventory { request, ids: Vec::new() })
                             .await

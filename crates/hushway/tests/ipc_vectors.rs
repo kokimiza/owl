@@ -166,6 +166,16 @@ fn owl_to_engine_vectors_read_into_the_expected_requests() {
             Request::Command(NodeCommand::AnnounceLease { announcement: vec![1, 2, 3] }),
         ),
         (
+            "send-greeting",
+            Request::Command(NodeCommand::SendGreeting { conn: ConnId(3), bytes: vec![1, 2, 3] }),
+        ),
+        (
+            "send-parcel",
+            Request::Command(NodeCommand::SendParcel { conn: ConnId(3), bytes: vec![4, 5] }),
+        ),
+        ("disconnect", Request::Command(NodeCommand::Disconnect { conn: ConnId(3) })),
+        ("disconnect-peer", Request::Command(NodeCommand::DisconnectPeer { peer: B0 })),
+        (
             "scan-storage",
             Request::Scan {
                 request: 9,
@@ -254,10 +264,13 @@ fn engine_to_owl_vectors_are_what_the_engine_writes() {
             "telemetry-announced",
             encode_event(&Event::Telemetry(Telemetry::Announced { seq: 4, peers: 2 })),
         ),
-        ("inventory-request", encode_event(&Event::InventoryRequest { request: 9 })),
+        (
+            "inventory-request",
+            encode_event(&Event::InventoryRequest { request: 9, from: Some(B0) }),
+        ),
         (
             "object-request",
-            encode_event(&Event::ObjectRequest { request: 9, id: [0xa1; 16] }),
+            encode_event(&Event::ObjectRequest { request: 9, id: [0xa1; 16], from: B0 }),
         ),
         (
             "manifest-request",
@@ -350,6 +363,22 @@ fn engine_to_owl_vectors_are_what_the_engine_writes() {
             .expect("one message"),
         ),
         (
+            "greeting-received",
+            encode_event(&Event::GreetingReceived {
+                conn: ConnId(3),
+                from: B0,
+                bytes: vec![1, 2, 3],
+            }),
+        ),
+        (
+            "parcel-received",
+            encode_event(&Event::ParcelReceived {
+                conn: ConnId(3),
+                from: B0,
+                bytes: vec![4, 5],
+            }),
+        ),
+        (
             "scan-failed",
             encode_scan_results(9, &Err(ScanError::RootMissing))
                 .into_iter()
@@ -380,5 +409,5 @@ fn the_auth_challenge_vector_has_the_defined_fields() {
 
 #[test]
 fn every_vector_is_checked() {
-    assert_eq!(vectors().len(), 45, "add a check when a vector is added");
+    assert_eq!(vectors().len(), 51, "add a check when a vector is added");
 }

@@ -66,7 +66,6 @@ import Infrastructure.Engine.Types
 import Infrastructure.Ipc.Message
 import Infrastructure.Ipc.Pipe
 import Infrastructure.Storage.Discovery (liveLeaseAnnouncements)
-import Infrastructure.Store.Manifest (manifestAnnouncement)
 import Query.NetworkPulse (EngineStop (..))
 
 
@@ -94,19 +93,21 @@ announce engine n hash = do
         Just pipes -> either (const False) (const True) <$> writeMessage pipes (encodeToEngine (Announce n hash))
 
 
-{- | 帳簿（@root@）の自端末（@peer@）の Manifest を @interval@ マイクロ秒ごとに確かめ、変わったら番号と要約を告知する（9.9.1）。
+{- | 帳簿（@root@）の自端末の更新を @interval@ マイクロ秒ごとに確かめ、変わったら番号と要約を告知する（9.9.1）。失効した相手との接続は、ここで切る（eyrie 設計書 11.5）。
 保存済みの期限内の Discovery Lease（@owl storage scan@ と受信が保存する）も、増えたら告知する（6.21.5）。
 読めない間は告知せず、次の確認で読めれば告知する。
 変わっていない間は、何巡そのままかを、受け手が済んだと答えるまで知らせる（分岐の統合の契機。9.11.7）。
 ponytail: 定期的な確認だけ。ファイルの変更通知は確認の間隔が問題になれば足す。
 -}
 watchBook :: KeyStore -> Int -> FilePath -> EngineConfig -> Engine -> IO ()
-watchBook keys interval root config engine = go Nothing (Just 0)
+watchBook _keys interval root config engine = go Nothing (Just 0)
     where
-        peer = enginePeer config
         -- quiet：変わっていない巡の数。受け手が済んだと答えたら 'Nothing'
         go announced quiet = do
-            digest <- try @IOException (manifestAnnouncement keys root peer)
+            revoked <- syncRevoked (engineSync config)
+            readMVar (engineCurrent engine) >>= traverse_ \pipes ->
+                traverse_ (writeMessage pipes . encodeToEngine . DisconnectPeer) revoked
+            digest <- try @IOException (syncAnnouncement (engineSync config))
             next <- case digest of
                 Right (Just current@(n, hash))
                     | Just current /= announced -> Just current <$ announce engine n hash

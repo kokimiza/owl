@@ -21,7 +21,7 @@ import Eyrie hiding (Judged, Refusal, Signed (..), Standpoint (..), Trouble)
 
 import Data.Set qualified as Set
 
-import Domain.Authority.Recorded (Name (DeviceName), standingAs)
+import Domain.Authority.Recorded (Name (DeviceName), enrolledAs)
 import Domain.Membership (PeerId)
 import Infrastructure.Lineage.KeyRing
 import Infrastructure.Lineage.Ruling (standingFrom)
@@ -95,7 +95,7 @@ registrationOf r peer = case find (serves r) candidates of
     where
         candidates =
             foldMap
-                (\now -> standingAs (standingFrom permitted now) (DeviceName peer))
+                (\now -> enrolledAs (standingFrom permitted now) (DeviceName peer))
                 (mapMaybe (authorityOf (calculated r)) (Set.toList (adoptedHeads (calculated r))))
 
 

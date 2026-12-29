@@ -56,6 +56,14 @@ data ToEngine
       LeaseAnnounce ByteString
     | -- | 保存先のファイル探索（要求番号・根・件数上限・深さ上限・全体ハッシュの大きさ上限・全体ハッシュを読むか。6.21.5）
       ScanStorage Word64 Text Word64 Word64 Word64 Bool
+    | -- | 記録の挨拶を相手へ送る（接続・中身は解釈しない）
+      SendGreeting Word64 ByteString
+    | -- | 記録の伝文を相手へ送る（接続・中身は解釈しない）
+      SendParcel Word64 ByteString
+    | -- | 相手との接続を切る
+      Disconnect Word64
+    | -- | その端末との接続をすべて切る
+      DisconnectPeer UUID
     deriving stock (Eq, Show)
 
 
@@ -107,6 +115,10 @@ encodeToEngine =
             message 14 (bytes 1 (uuidBytes peer) <> bytes 2 (uuidBytes evidence) <> varint 3 offset)
         SyncNow conn -> message 15 (varint 1 conn)
         LeaseAnnounce announcement -> message 16 (bytes 1 announcement)
+        SendGreeting conn body -> message 18 (varint 1 conn <> bytes 2 body)
+        SendParcel conn body -> message 19 (varint 1 conn <> bytes 2 body)
+        Disconnect conn -> message 20 (varint 1 conn)
+        DisconnectPeer peer -> message 21 (bytes 1 (uuidBytes peer))
         ScanStorage request root entries depth fileBytes full ->
             message
                 17

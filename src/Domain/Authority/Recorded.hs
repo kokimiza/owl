@@ -7,6 +7,7 @@ module Domain.Authority.Recorded
     ( Name (..)
     , nameOf
     , standingAs
+    , enrolledAs
     , Unmatched (..)
     , requiredBy
     , requiredOf
@@ -252,6 +253,11 @@ changing basis name subject = case standingAs now name of
 
 standingAs :: Ord p => Standing p -> Name -> [p]
 standingAs now = filter (`Map.member` active now) . foremost now
+
+
+-- | 登録のある主体。有効かどうかは問わない。失効した登録と、登録がまだ届いていないことを分けるために使う。
+enrolledAs :: Ord p => Standing p -> Name -> [p]
+enrolledAs = foremost
 
 
 lingeringAs :: Basis p -> Name -> [p]

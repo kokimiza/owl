@@ -16,12 +16,21 @@ import Data.List (find)
 import Data.Text (Text)
 import System.Directory (doesFileExist, removeFile)
 import System.FilePath ((</>))
+import Text.Read (readMaybe)
 
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Types qualified as Aeson
+import Data.Text qualified as T
 
 import Infrastructure.Store.Layout (readStrict, stateDir, writeDurably)
-import Query.NetworkPulse (EngineStop (..), IoFailure (..), LinkStatus (..), ListenFailure (..))
+import Query.NetworkPulse
+    ( EngineStop (..)
+    , IoFailure (..)
+    , LinkStatus (..)
+    , ListenFailure (..)
+    , StorageNoticeKind (..)
+    , TrustCheck (..)
+    )
 import Query.SyncView (SavedStatus (..), SyncView (..))
 
 
@@ -81,6 +90,7 @@ statusValue v =
         , "peers" .= syncPeers v
         , "startedAt" .= syncStartedAt v
         , "changedAt" .= syncChangedAt v
+        , "notices" .= map noticeName (syncExchangeNotices v)
         ]
 
 
@@ -90,7 +100,14 @@ statusParser = Aeson.withObject "sync status" \o -> do
     guard (version == statusVersion)
     name <- o .: "link"
     link <- maybe (fail "unknown link") pure (lookup name linkNames)
-    SyncView link <$> o .:? "address" <*> o .: "peers" <*> o .: "startedAt" <*> o .: "changedAt"
+    names <- o .:? "notices" Aeson..!= []
+    notices <- maybe (fail "unknown notice") pure (traverse parseNotice names)
+    SyncView link
+        <$> o .:? "address"
+        <*> o .: "peers"
+        <*> o .: "startedAt"
+        <*> o .: "changedAt"
+        <*> pure notices
 
 
 linkName :: LinkStatus -> Maybe Text
@@ -117,3 +134,63 @@ linkNames =
     , ("tls-failure", EngineLost (ListenFailed TlsFailure))
     , ("listen-failed", EngineLost (ListenFailed OtherListenFailure))
     ]
+
+
+-- | 注意の名前と件数。会計データは含まない。
+noticeName :: TrustCheck -> Text
+noticeName = \case
+    BehindControlFound -> "behind-control"
+    ControlUnconfirmedFound -> "control-unconfirmed"
+    AttestationSkippedFound -> "attestation-skipped"
+    AttestationFailedFound -> "attestation-failed"
+    EnvelopesUndeliveredFound -> "envelopes-undelivered"
+    StorageNoticeFound kind count -> storageNoticeName kind <> ":" <> T.pack (show count)
+    _ -> "other"
+
+
+storageNoticeKinds :: [StorageNoticeKind]
+storageNoticeKinds =
+    [ ErasureUnfinishedNotice
+    , ErasureUncheckedNotice
+    , ErasureWithheldNotice
+    , PackingUnfinishedNotice
+    , AsideUnwrittenNotice
+    , LabelUnwrittenNotice
+    , DiscardsUnreadNotice
+    , DiscardingUnfinishedNotice
+    , LeftUnsettledNotice
+    , CopiesUnwrittenNotice
+    , CopiesUnusedNotice
+    , StraysNotice
+    ]
+
+
+storageNoticeName :: StorageNoticeKind -> Text
+storageNoticeName = \case
+    ErasureUnfinishedNotice -> "erasure-unfinished"
+    ErasureUncheckedNotice -> "erasure-unchecked"
+    ErasureWithheldNotice -> "erasure-withheld"
+    PackingUnfinishedNotice -> "packing-unfinished"
+    AsideUnwrittenNotice -> "aside-unwritten"
+    LabelUnwrittenNotice -> "label-unwritten"
+    DiscardsUnreadNotice -> "discards-unread"
+    DiscardingUnfinishedNotice -> "discarding-unfinished"
+    LeftUnsettledNotice -> "left-unsettled"
+    CopiesUnwrittenNotice -> "copies-unwritten"
+    CopiesUnusedNotice -> "copies-unused"
+    StraysNotice -> "strays"
+
+
+parseNotice :: Text -> Maybe TrustCheck
+parseNotice name = case name of
+    "behind-control" -> Just BehindControlFound
+    "control-unconfirmed" -> Just ControlUnconfirmedFound
+    "attestation-skipped" -> Just AttestationSkippedFound
+    "attestation-failed" -> Just AttestationFailedFound
+    "envelopes-undelivered" -> Just EnvelopesUndeliveredFound
+    _ -> case T.splitOn ":" name of
+        [kind, count] ->
+            StorageNoticeFound
+                <$> lookup kind [(storageNoticeName k, k) | k <- storageNoticeKinds]
+                <*> readMaybe (T.unpack count)
+        _ -> Nothing

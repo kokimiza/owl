@@ -148,6 +148,7 @@ runScan
     -> IO (Either OriginalError ([ScanCandidate], Int, Bool))
 runScan exe keys peer book dir = do
     discovery <- discoveryValue keys (openedRoot book) peer actor
+    handler <- bookSyncHandler keys (openedRoot book) peer actor
     ready <- newEmptyMVar
     let
         config =
@@ -158,7 +159,7 @@ runScan exe keys peer book dir = do
                 , engineDial = []
                 , engineAuthenticator = membershipAuthenticator keys (openedRoot book) peer
                 , engineDiscovery = maybe NoDiscovery BrowseOnly discovery
-                , engineSync = bookSyncHandler keys (openedRoot book) peer actor
+                , engineSync = handler
                 }
         events =
             EngineEvents
