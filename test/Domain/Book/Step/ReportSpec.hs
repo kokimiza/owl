@@ -6,6 +6,8 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (isJust)
 import Test.Hspec
 
+import Data.Map.Strict qualified as Map
+
 import Domain.Assessment (Materiality (..))
 import Domain.Book
 import Domain.Book.Account (AccountCommand (..))
@@ -46,7 +48,7 @@ spec = describe "step for reports" $ do
     (corrected, _, _) <- runIO (issuedThenFound (Just Material))
     head' <- runIO (expectJust "the latest record" (bookHead created))
     let
-        start = nothingJudged {judgedBook = created}
+        start = nothingJudged {judgedBook = created, judgedTransactions = Map.singleton head' 1}
         cash = accountOf created "1011"
         owed = accountOf created "2012"
         entry n = posted (mkId n) (entryOf (day 2027 1 10) cash owed (1000 + fromIntegral n))
