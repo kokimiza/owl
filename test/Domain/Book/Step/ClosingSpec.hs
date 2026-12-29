@@ -26,6 +26,7 @@ import Domain.Reporting.Digest qualified as Digest
 import Domain.Reporting.Figure qualified as Figure
 import Domain.Reporting.State qualified as Saved
 import Domain.Reporting.Statement qualified as Statement
+import Domain.Shared.Check (checkId)
 
 
 spec :: Spec
@@ -151,6 +152,16 @@ spec = describe "step for closings" $ do
             withoutChecks = \case
                 ClosingEvent (Closing.PeriodClosed c) -> ClosingEvent (Closing.PeriodClosed c {Entity.completedChecks = []})
                 other -> other
+            withoutPreservationCheck = \case
+                ClosingEvent (Closing.PeriodClosed c) ->
+                    ClosingEvent
+                        ( Closing.PeriodClosed
+                            c {
+                                Entity.completedChecks =
+                                    filter ((/= "CHK-PRS-05") . checkId) (Entity.completedChecks c)
+                                }
+                        )
+                other -> other
             approved = \case
                 ReportEvent event@(Report.ReportFinalized r)
                     | [approval] <-
@@ -196,6 +207,8 @@ spec = describe "step for closings" $ do
             put base (2, [1], tampered (reworked change)) `shouldSatisfy` isOtherwise
         put base (2, [1], tampered (reworked resealed)) `shouldSatisfy` either (const False) (const True)
         put base (2, [1], tampered withoutChecks) `shouldSatisfy` \case Left (MissedByClosing _) -> True; _ -> False
+        put base (2, [1], tampered withoutPreservationCheck)
+            `shouldSatisfy` \case Left (MissedByClosing _) -> True; _ -> False
         put base (2, [1], tampered approved) `shouldSatisfy` \case Left (DecidedOtherwise _ _) -> True; _ -> False
 
     describe "再開" $ do
