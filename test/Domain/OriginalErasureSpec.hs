@@ -63,7 +63,7 @@ spec = describe "original erasure seals" do
                     , sealEvidence = otherEvidence
                     , sealArtifact = otherArtifact
                     , sealDeclarationTx = otherTx
-                }
+                    }
             concurrent = seal {erasureSealBody = concurrentBody}
         merged <- either (fail . show) pure (applyOriginalErasureSeal concurrent result)
         shouldBe (length (sealsOf merged)) 2
@@ -75,8 +75,6 @@ spec = describe "original erasure seals" do
             (Left SealSequenceGap)
         result <- expectSeal
         shouldBe (nextSealSequence result) 2
-
-
 
     it "only accepts completion attestations for locations in a known seal" do
         result <- expectSeal
@@ -118,7 +116,14 @@ spec = describe "original erasure seals" do
         later = UTCTime (fromGregorian 2026 12 30) 0
         body =
             OriginalErasureSealBody
-                identifier 1 book evidence artifact content tx txDigest
+                identifier
+                1
+                book
+                evidence
+                artifact
+                content
+                tx
+                txDigest
                 (Set.fromList [firstLocation, secondLocation])
         seal = OriginalErasureSeal body (OriginalErasureAttestation peer (Epoch 1) now)
         expectSeal =
