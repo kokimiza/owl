@@ -21,14 +21,15 @@ data PeerAction
     | ListPeersAction
     | ShowPeerAction (Maybe Text)
     | ChangePeerRoleAction Text MemberRole
-    | -- | 端末・失効の理由
-      RevokePeerAction Text Text
+    | -- | 端末・失効の理由・最後に信頼できる時点の記録（FR-EYR-133）
+      RevokePeerAction Text Text (Maybe Text)
     deriving stock (Eq, Show)
 
 
 peerCommand :: [String] -> Maybe (FilePath, PeerAction)
 peerCommand args = do
-    (book, a) <- parsedFilled [] [] ["--listen", "--address", "--role", "--reason"] args
+    (book, a) <-
+        parsedFilled [] [] ["--listen", "--address", "--role", "--reason", "--trusted-until"] args
     (book,) <$> case map T.pack (positional a) of
         ["invite"] -> do
             only ["--listen", "--address", "--role"] a
@@ -39,7 +40,9 @@ peerCommand args = do
         ["show"] -> ShowPeerAction Nothing <$ only [] a
         ["show", peer] -> ShowPeerAction (Just peer) <$ only [] a
         ["role", peer, word] -> only [] a *> (ChangePeerRoleAction peer <$> roleOf word)
-        ["revoke", peer] -> only ["--reason"] a *> (RevokePeerAction peer <$> required "--reason" a)
+        ["revoke", peer] ->
+            only ["--reason", "--trusted-until"] a
+                *> (RevokePeerAction peer <$> required "--reason" a <*> pure (text "--trusted-until" a))
         _ -> Nothing
     where
         roleOf :: Text -> Maybe MemberRole

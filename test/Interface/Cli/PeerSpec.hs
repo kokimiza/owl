@@ -182,7 +182,11 @@ spec = describe "parseLaunch" $ do
             parseInvocation ["peer", "role", "PEER-12345678", "owner"]
                 `shouldBe` Right (Peers "." (ChangePeerRoleAction "PEER-12345678" Owner))
             parseInvocation ["peer", "revoke", "PEER-12345678", "--reason", "紛失"]
-                `shouldBe` Right (Peers "." (RevokePeerAction "PEER-12345678" "紛失"))
+                `shouldBe` Right (Peers "." (RevokePeerAction "PEER-12345678" "紛失" Nothing))
+            parseInvocation
+                ["peer", "revoke", "PEER-12345678", "--reason", "紛失", "--trusted-until", "TX-12345678"]
+                `shouldBe` Right
+                    (Peers "." (RevokePeerAction "PEER-12345678" "紛失" (Just "TX-12345678")))
         it "FR-MEM-003 refuses unknown roles, missing reasons and unknown subcommands" $
             map
                 parseInvocation

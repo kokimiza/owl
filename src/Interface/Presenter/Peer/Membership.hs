@@ -113,6 +113,9 @@ presentRevoked lang peer (Epoch epoch) review =
                     <> [reviewDeviceText lang (T.pack (show device)) | device <- reviewDevices review]
                     <> [reviewUserText lang name | name <- reviewUsers review]
                     <> [reviewUnadoptedText lang (reviewUnadopted review) | reviewUnadopted review > 0]
+                    <> [ reviewTrustedText lang (displayId tx)
+                       | Just tx <- [reviewTrusted review]
+                       ]
             )
         )
         0

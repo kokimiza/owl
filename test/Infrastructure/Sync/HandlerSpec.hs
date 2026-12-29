@@ -21,7 +21,7 @@ import Domain.Membership
     , memberPeer
     , membershipOrganization
     )
-import Domain.Shared.Id (Id (..))
+import Domain.Shared.Id (Id (..), displayId)
 import Domain.Storage.Discovery (LeaseScope (..), mkDiscoveryLease)
 import Infrastructure.Crypto.KeyStore (KeySlot (SigningKey), readKey)
 import Infrastructure.Engine (SyncHandler (..))
@@ -102,8 +102,64 @@ spec = do
                         (deviceRoot owner)
                         (devicePeer owner)
                         (devicePeer third)
+                        Nothing
+                        >>= expectRight "見直しの一覧"
                 reviewRecords review `shouldSatisfy` (not . null)
                 reviewDevices review `shouldBe` []
+        it "FR-EYR-133 最後に信頼できる時点を指定すると、その祖先の記録は見直しから外れる" $
+            withThree \code owner _ third -> do
+                record third
+                deliver id third owner
+                earlier <-
+                    revocationReview
+                        (deviceKeys owner)
+                        (deviceRoot owner)
+                        (devicePeer owner)
+                        (devicePeer third)
+                        Nothing
+                        >>= expectRight "見直しの一覧"
+                trusted <-
+                    expectJust "信頼できる時点の記録" $
+                        case reviewRecords earlier of
+                            (tx, _) : _ -> Just tx
+                            [] -> Nothing
+                record third
+                deliver id third owner
+                session <- open owner
+                _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
+                review <-
+                    revocationReview
+                        (deviceKeys owner)
+                        (deviceRoot owner)
+                        (devicePeer owner)
+                        (devicePeer third)
+                        (Just (displayId trusted))
+                        >>= expectRight "見直しの一覧"
+                map fst (reviewRecords review) `shouldSatisfy` (trusted `notElem`)
+                reviewRecords review `shouldSatisfy` (not . null)
+                -- 最新の記録まで信頼すれば、その祖先も含めて見直しは空になる
+                latest <-
+                    expectJust "最新の記録" $
+                        case reviewRecords review of
+                            (tx, _) : _ -> Just tx
+                            [] -> Nothing
+                settled <-
+                    revocationReview
+                        (deviceKeys owner)
+                        (deviceRoot owner)
+                        (devicePeer owner)
+                        (devicePeer third)
+                        (Just (displayId latest))
+                        >>= expectRight "見直しの一覧"
+                reviewRecords settled `shouldBe` []
+                unknown <-
+                    revocationReview
+                        (deviceKeys owner)
+                        (deviceRoot owner)
+                        (devicePeer owner)
+                        (devicePeer third)
+                        (Just "00000000")
+                unknown `shouldSatisfy` either (const True) (const False)
         it "FR-DST-008 FR-SYN-009 競合を示し、残す系列を選んで解決でき、件数にも出る" $
             withThree \_ owner second third -> do
                 deliver id owner second

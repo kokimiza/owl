@@ -174,5 +174,13 @@
   "reviewUnadopted": {
     "$params": {"count": "Int"},
     "text": "  principals not adopted because of competing uses: {count}"
+  },
+  "reviewTrusted": {
+    "$params": {"tx": "Text"},
+    "text": "  Records up to the last trusted point ({tx}) and its ancestors are left out. Records inside that boundary can still be from after the device was taken."
+  },
+  "reviewTrustedUnknown": {
+    "$params": {"tx": "Text"},
+    "text": "No record in this book matches the last trusted point {tx}. Nothing was revoked. Give a record ID from owl log."
   }
 }

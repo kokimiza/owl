@@ -34,6 +34,8 @@ module Interface.Catalog.Cli.Peer
     , reviewDeviceText
     , reviewUserText
     , reviewUnadoptedText
+    , reviewTrustedText
+    , reviewTrustedUnknownText
     , peerNotFoundText
     , peerAmbiguousText
     , badInviteCodeText
@@ -182,6 +184,14 @@ reviewUserText lang name = reviewUser (localeOf lang) name
 
 reviewUnadoptedText :: Language -> Int -> Text
 reviewUnadoptedText lang count = reviewUnadopted (localeOf lang) count
+
+
+reviewTrustedText :: Language -> Text -> Text
+reviewTrustedText lang tx = reviewTrusted (localeOf lang) tx
+
+
+reviewTrustedUnknownText :: Language -> Text -> Text
+reviewTrustedUnknownText lang tx = reviewTrustedUnknown (localeOf lang) tx
 
 
 peerNotFoundText :: Language -> Text -> Text

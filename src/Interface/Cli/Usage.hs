@@ -442,7 +442,7 @@ commandForms = \case
         , "owl peer list [--book DIR]"
         , "owl peer show [PEER] [--book DIR]"
         , "owl peer role PEER owner|bookkeeper|viewer [--book DIR]"
-        , "owl peer revoke PEER --reason REASON [--book DIR]"
+        , "owl peer revoke PEER --reason REASON [--trusted-until TX] [--book DIR]"
         ]
 
 

@@ -103,24 +103,41 @@ runPeers lang subject exe keys peer book = \case
                     >>= either
                         (pure . presentPeerError lang)
                         (pure . presentRoleChanged lang target . snd)
-    RevokePeerAction text reason -> withSession \session ->
+    RevokePeerAction text reason trusted -> withSession \session ->
         case resolvePeer text (membersOf session) of
             Left outcome -> pure outcome
             Right target -> case mkReason reason of
                 Left _ -> pure (Outcome (Notice Failed [badReasonText lang]) 2)
-                Right reason' -> do
-                    code <- readRecovery lang
-                    case code of
-                        Left outcome -> pure outcome
-                        Right recovery ->
-                            revokeWithRotation session target reason' recovery >>= \case
-                                Left err -> pure (presentPeerError lang err)
-                                Right (_, epoch) -> do
-                                    review <-
-                                        revocationReview keys book peer (unId target)
-                                    pure (presentRevoked lang target epoch review)
-                                    where
-                                        unId (Id u) = u
+                Right reason' ->
+                    -- 信頼できる時点が当たらなければ、失効する前に断る（FR-EYR-133）
+                    revocationReview keys book peer (unId target) trusted >>= \case
+                        Left given ->
+                            pure (Outcome (Notice Failed [reviewTrustedUnknownText lang given]) 2)
+                        Right _ -> do
+                            code <- readRecovery lang
+                            case code of
+                                Left outcome -> pure outcome
+                                Right recovery ->
+                                    revokeWithRotation session target reason' recovery >>= \case
+                                        Left err -> pure (presentPeerError lang err)
+                                        Right (_, epoch) ->
+                                            revocationReview keys book peer (unId target) trusted
+                                                >>= pure
+                                                    . either
+                                                        ( \given ->
+                                                            Outcome
+                                                                ( Notice
+                                                                    Failed
+                                                                    [ reviewTrustedUnknownText
+                                                                        lang
+                                                                        given
+                                                                    ]
+                                                                )
+                                                                2
+                                                        )
+                                                        (presentRevoked lang target epoch)
+        where
+            unId (Id u) = u
     where
         withSession act =
             openBookAs lang subject keys peer book

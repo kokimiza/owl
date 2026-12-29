@@ -129,5 +129,13 @@
   "reviewUnadopted": {
     "$params": {"count": "Int"},
     "text": "  競合する使用のため採用されていない主体：{count} 件"
+  },
+  "reviewTrusted": {
+    "$params": {"tx": "Text"},
+    "text": "  最後に信頼できる時点（{tx}）とその祖先の記録は除いています。その内側の記録も、盗まれた後のものでありえます。"
+  },
+  "reviewTrustedUnknown": {
+    "$params": {"tx": "Text"},
+    "text": "最後に信頼できる時点 {tx} に当たる記録がこの帳簿にありません。失効はしていません。owl log の記録 ID を指定してください。"
   }
 }

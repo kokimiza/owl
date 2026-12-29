@@ -42,11 +42,13 @@ import Domain.Authority.Recorded (Name (DeviceName))
 import Domain.Book (bookMembership)
 import Domain.Book.Merge (ConflictReport (..))
 import Domain.Book.Transaction (TxHeader (..))
+import Domain.Book.TxHistory (ancestorsOf)
 import Domain.Event (DomainEvent (..))
 import Domain.Membership (findAllMembers, memberPeer, memberRevokedAt, membershipOrganization)
 import Domain.Membership.Event (MembershipEvent (..))
 import Domain.Shared.Actor (declaredUser)
-import Domain.Shared.Id (Id (..), Kind (KTx))
+import Domain.Shared.Id (Id (..), Kind (KTx), parseId)
+import Domain.Shared.IdResolution (ResolutionResult (..), resolveId)
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Lineage.Application (txOf)
 import Infrastructure.Lineage.Attesting (principalNamed)
@@ -268,8 +270,10 @@ witnessActivity root = do
 
 {- | 失効した端末の見直しの一覧（FR-EYR-133）。
 
-盗まれた時刻は履歴から分からないので、最後に信頼できる時点より後のものだけでなく、
-その端末が書いた記録と、その端末が登録した端末・利用者をすべて並べる。
+盗まれた時刻は履歴から分からない。最後に信頼できる時点（記録の ID）を指定すれば、
+その記録とその祖先は見直しから外し、それ以外にその端末が書いた記録と、
+その端末が登録した端末・利用者を並べる。指定しなければ、すべて並べる。
+記録した時刻は書いた者の申告なので、絞り込みには使わない。
 採用されていない主体（競合する使用）は、件数だけ示す。
 -}
 data RevocationReview = RevocationReview {
@@ -277,35 +281,64 @@ data RevocationReview = RevocationReview {
     , reviewDevices :: [UUID]
     , reviewUsers :: [Text]
     , reviewUnadopted :: Int
+    , reviewTrusted :: Maybe (Id 'KTx)
     }
     deriving stock (Eq, Show)
 
 
-revocationReview :: KeyStore -> FilePath -> UUID -> UUID -> IO RevocationReview
-revocationReview keys root peer revoked =
+{- | 見直しの一覧を作る。信頼できる時点の指定がこの帳簿の記録に当たらなければ、
+その指定を返して断る。失効の前に確かめられるよう、失効していなくても呼べる。
+-}
+revocationReview
+    :: KeyStore -> FilePath -> UUID -> UUID -> Maybe Text -> IO (Either Text RevocationReview)
+revocationReview keys root peer revoked trusted =
     lineageIn keys peer root False >>= \case
-        Right (Just (OpenLineage r _, chronicle, _)) -> do
-            let
-                mine =
-                    [ (header, events)
-                    | (header, events) <- transcript chronicle
-                    , Map.lookup (txId header) (writtenBy chronicle) == Just (Id revoked)
-                    ]
-            pure
-                RevocationReview {
-                    reviewRecords = [(txId header, txRecordedAt header) | (header, _) <- mine]
-                    , reviewDevices =
-                        [ unId added
-                        | (_, events) <- mine
-                        , MembershipEvent (PeerAdded _ added _ _ _) <- events
-                        ]
-                    , reviewUsers =
-                        [ name
-                        | (_, events) <- mine
-                        , ActorEvent (ActorRegistered _ name _) <- events
-                        ]
-                    , reviewUnadopted = Map.size (contested (calculated r))
-                    }
-        _ -> pure (RevocationReview [] [] [] 0)
+        Right (Just (OpenLineage r _, chronicle, _)) ->
+            pure case trustedPoint chronicle of
+                Left given -> Left given
+                Right point ->
+                    let
+                        trustedAncestors =
+                            maybe Set.empty (ancestorsOf (transcript chronicle)) point
+                        mine =
+                            [ (header, events)
+                            | (header, events) <- transcript chronicle
+                            , Map.lookup (txId header) (writtenBy chronicle)
+                                == Just (Id revoked)
+                            , txId header `Set.notMember` trustedAncestors
+                            ]
+                    in
+                        Right
+                            RevocationReview {
+                                reviewRecords =
+                                    [(txId header, txRecordedAt header) | (header, _) <- mine]
+                                , reviewDevices =
+                                    [ unId added
+                                    | (_, events) <- mine
+                                    , MembershipEvent (PeerAdded _ added _ _ _) <- events
+                                    ]
+                                , reviewUsers =
+                                    [ name
+                                    | (_, events) <- mine
+                                    , ActorEvent (ActorRegistered _ name _) <- events
+                                    ]
+                                , reviewUnadopted = Map.size (contested (calculated r))
+                                , reviewTrusted = point
+                                }
+        _ -> pure case trusted of
+            Just given -> Left given
+            Nothing -> Right (RevocationReview [] [] [] 0 Nothing)
     where
         unId (Id u) = u
+        trustedPoint chronicle = case trusted of
+            Nothing -> Right Nothing
+            Just given ->
+                let
+                    known = map (txId . fst) (transcript chronicle)
+                in
+                    case parseId given of
+                        Just point
+                            | point `elem` known -> Right (Just point)
+                        _ -> case resolveId given known of
+                            Resolved point -> Right (Just point)
+                            _ -> Left given
