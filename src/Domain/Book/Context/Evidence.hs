@@ -95,14 +95,15 @@ findUsableLocations e state
 
 isOriginalRedacted :: Evidence.EvidenceId -> BookState -> Bool
 isOriginalRedacted e state =
-    any
-        ( \evidence ->
-            let artifact = Evidence.artifactId (Evidence.originalArtifact evidence)
-            in
-                Redaction.isRedacted artifact (bookRedactions state)
-                    || OriginalErasure.originalIsErased e artifact (bookOriginalErasure state)
-        )
-        (Evidence.findEvidence e (bookEvidence state))
+    OriginalErasure.evidenceIsErased e (bookOriginalErasure state)
+        || any
+            ( \evidence ->
+                let artifact = Evidence.artifactId (Evidence.originalArtifact evidence)
+                in
+                    Redaction.isRedacted artifact (bookRedactions state)
+                        || OriginalErasure.originalIsErased e artifact (bookOriginalErasure state)
+            )
+            (Evidence.findEvidence e (bookEvidence state))
 
 
 storageContext :: BookState -> Storage.StorageContext
