@@ -13,6 +13,7 @@ module Infrastructure.Lineage.OriginalErasure
     , initializeErasureCheckpoint
     , recordPeerReceipt
     , allPeersHaveSeals
+    , peersWithoutSeals
     , loadOriginalErasure
     )
 where
@@ -430,8 +431,12 @@ recordPeerReceipt desk lineage chronicle peer hello =
                                                         _ -> pure (Right False)
 
 allPeersHaveSeals :: Desk -> Chronicle -> OriginalErasureState -> IO Bool
-allPeersHaveSeals desk chronicle state =
-    and <$> traverse hasReceipt peers
+allPeersHaveSeals desk chronicle state = null <$> peersWithoutSeals desk chronicle state
+
+
+peersWithoutSeals :: Desk -> Chronicle -> OriginalErasureState -> IO [PeerId]
+peersWithoutSeals desk chronicle state =
+    filterM (fmap not . hasReceipt) peers
     where
         peers =
             [ memberPeer member
@@ -445,8 +450,6 @@ allPeersHaveSeals desk chronicle state =
                 readCredential (deskStore desk) book localPeer (receiptLabel peer) >>= \case
                     Right (Just raw) -> pure (BA.convert raw == expected)
                     _ -> pure False
-
-
 
 receiptLabel :: UUID.UUID -> String
 receiptLabel peer = "original-erasure/receipt/" <> T.unpack (UUID.toText peer)
