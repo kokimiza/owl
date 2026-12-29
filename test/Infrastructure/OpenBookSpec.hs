@@ -220,6 +220,18 @@ spec = describe "OpenBook" $ do
                 Id peerRaw = dummyPeer
             result <- openBook (deskStore (desk made)) peerRaw (declaredUser "owner") root
             either (const True) (const False) result `shouldBe` True
+        it "FR-EYR-036 準備して作った帳簿は記録に書かれ、開き直しても同じ" $ withTempDir \root -> do
+            keys <- memoryKeyStore
+            blank <- openBook keys testPeer (declaredUser "owner") root >>= either (fail . show) pure
+            code <- newRecoveryCode
+            prepared <- prepareBook blank code >>= either (fail . show) pure
+            created <- ran (runUseCase prepared \env st -> createBook env st createRequest)
+            recorded <- ran (runUseCase created \env st -> recordTransaction env st purchase)
+            chronicle <- expectJust "Chronicle" (openedChronicle recorded)
+            length (transcript chronicle) `shouldBe` 2
+            reopened <- openBook keys testPeer (declaredUser "owner") root >>= either (fail . show) pure
+            openedState reopened `shouldBe` openedState recorded
+            length (Journal.findPostedEntries (bookLedger (openedState reopened))) `shouldBe` 1
         it "FR-EYR-036 組織のある識別だけがあり記録も今の保存もなければ失敗する" $ making \made ->
             withTempDir \root -> do
                 saveIdentityWithOrganization root (deskBook (desk made)) (Just (organization made))
