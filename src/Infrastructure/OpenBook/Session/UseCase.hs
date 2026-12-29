@@ -18,7 +18,7 @@ module Infrastructure.OpenBook.Session.UseCase
     )
 where
 
-import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, withExceptT)
+import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Data.Bifunctor (first)
 import Data.Foldable (toList)
@@ -36,11 +36,10 @@ import Application.Command.Env
 import Domain.Actor.Registry (OrganizationId)
 import Domain.Authority.Speaker (speakerOf)
 import Domain.Book (BookId, TxHeader (..), bookMembership)
-import Domain.Membership (membershipEpoch, membershipOrganization)
+import Domain.Membership (membershipOrganization)
 import Domain.Sandbox (SandboxBook, SandboxError (SandboxCanonicalOnly), recordInSandbox)
 import Domain.Shared.Digest (digestHex)
 import Domain.Shared.Id (Id (..))
-import Infrastructure.Codec.Redactable (newSaltSeed)
 import Infrastructure.Crypto.Recovery (RecoveryCode)
 import Infrastructure.Lineage.Application (txOf)
 import Infrastructure.Lineage.Chronicle (Chronicle (..))
@@ -58,6 +57,7 @@ import Infrastructure.Lineage.Recording
     , recordPlanned
     )
 import Infrastructure.Lineage.RecoveryKey (RecoveryKey)
+import Infrastructure.Lineage.Sandbox (appendSandboxTx)
 import Infrastructure.OpenBook.Session.Lineage (deskFor, noticeChecks, recordFolder, storeErrorOf)
 import Infrastructure.OpenBook.Session.Sandbox
 import Infrastructure.OpenBook.Session.State
@@ -65,7 +65,6 @@ import Infrastructure.OpenBook.Session.UseCase.Prepare
 import Infrastructure.Passkey (PasskeyFailure (..))
 import Infrastructure.Presence (ApprovalFailure (..))
 import Infrastructure.Store.Identity (saveIdentityWithOrganization)
-import Infrastructure.Store.Sandbox (appendSandboxTx)
 import Infrastructure.Store.Tx
     ( LoadReport (..)
     , StoreError (..)
@@ -98,16 +97,20 @@ simulateUseCase session sandbox useCase = runExceptT do
         header = committedTx committed
         events = toList (committedEvents committed)
     recorded <- liftEither (first SandboxRefused (recordInSandbox header events sandbox))
-    seed <- liftIO newSaltSeed
+    book <- maybe (throwError (SandboxRefused SandboxCanonicalOnly)) pure (openedRepository session)
+    org <-
+        maybe
+            (throwError (SandboxRefused SandboxCanonicalOnly))
+            pure
+            (membershipOrganization (bookMembership (openedState session)))
     digest <-
         withExceptT NotSaved . ExceptT . measure (openedTiming session) Saving $
             appendSandboxTx
                 (openedKeys session)
-                seed
                 (openedRoot session)
                 (openedPeer session)
-                (`Map.lookup` openedHistory session)
-                (membershipEpoch (bookMembership (openedState session)))
+                book
+                org
                 sandbox
                 header
                 events
@@ -318,6 +321,7 @@ withChronicle session lineage chronicle =
         , openedDiverged = not (null (beyond chronicle))
         , openedState = chronicled chronicle
         , openedTxHistory = transcript chronicle
+        , openedHistory = txDigests chronicle
         , openedAuthors = Map.map (\(Id peer) -> peer) (writtenBy chronicle)
         , openedChecks = noticeChecks (noticesOf lineage)
         , openedLineage = Just lineage

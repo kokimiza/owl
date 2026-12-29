@@ -40,22 +40,33 @@ import Data.UUID.Types (UUID)
 import System.Directory (doesDirectoryExist, doesFileExist, makeAbsolute)
 import System.FilePath (dropTrailingPathSeparator, takeFileName, (</>))
 
+import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Steady.Utf8 qualified as Utf8
 
 import Domain.Book (bookMembership)
+import Domain.Membership (membershipEpoch)
+import Domain.Shared.Id (Id (..))
 import Infrastructure.Backup.Catalog
 import Infrastructure.Backup.File
 import Infrastructure.Backup.Restore
 import Infrastructure.Backup.Verify
 import Infrastructure.Codec (canonicalJson)
 import Infrastructure.Codec.Redactable (plainBody)
-import Infrastructure.Crypto.KeyStore (KeyStore)
+import Infrastructure.Crypto.KeyStore (KeySlot (SigningKey), KeyStore, readKey)
 import Infrastructure.IdGen (newIdSupply)
+import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Membership (signingEpoch)
-import Infrastructure.Store.Layout (renameDirectoryDurably, syncTree)
+import Infrastructure.OpenBook.Session.Lineage (lineageIn, recordFolder)
+import Infrastructure.Store.Identity (loadIdentity)
+import Infrastructure.Store.Layout
+    ( StoreReason (..)
+    , renameDirectoryDurably
+    , syncTree
+    , withLock
+    )
 import Infrastructure.Store.Object (sealVerified)
 import Infrastructure.Store.Tx (StoredBook (..), withConsistentBook)
 import Query.OriginalPlacesView (OriginalPlacesView, originalPlaces)
@@ -89,6 +100,12 @@ backupBook keys book peer dest now = guardedIO do
         | taken -> pure (Left (TargetExists final))
         | staging -> pure (Left (TargetExists temporary))
         | otherwise -> do
+            recorded <- doesDirectoryExist (recordFolder book)
+            if recorded
+                then lineageBackup temporary final
+                else storedBackup temporary final
+    where
+        storedBackup temporary final = do
             -- 検証した読込と、その様子の時点のファイルの複製を一組にする（複製の間に正本が書かれたら複製し直す）
             copiedBook <-
                 withConsistentBook keys book peer \stored -> case storedBookId stored of
@@ -133,3 +150,76 @@ backupBook keys book peer dest now = guardedIO do
                                         , backupOriginals = originalPlaces (storedState stored)
                                         }
                                 )
+
+        {- 記録のある帳簿：ロックの下で記録を開いて読み、@record/@ を複製し、読み直して
+        末端と件数が同じことを確かめる。要約にはこの端末の署名の鍵で署名する。
+        -}
+        lineageBackup temporary final = do
+            locked <- withLock book peer do
+                opened <- lineageIn keys peer book False
+                case opened of
+                    Left e -> pure (Right (Left (BackupStore e)))
+                    Right Nothing -> pure (Right (Left (NotABook book)))
+                    Right (Just (_, chronicle, _)) -> do
+                        identity <- loadIdentity book
+                        case identity of
+                            Right (Just repository@(Id repositoryId)) -> do
+                                catalog <-
+                                    copyRecordBook
+                                        book
+                                        temporary
+                                        repository
+                                        now
+                                        (tipsOfChronicle chronicle)
+                                        (length (transcript chronicle))
+                                again <- lineageIn keys peer book False
+                                case again of
+                                    Right (Just (_, reread, _))
+                                        | tipsOfChronicle reread == catalogTips catalog
+                                        , length (transcript reread) == catalogTxCount catalog ->
+                                            Right <$> finishLineage temporary final repositoryId chronicle catalog
+                                    _ -> pure (Right (Left (BackupFailed ChangedWhileReading)))
+                            _ -> pure (Right (Left (NotABook book)))
+            pure (either (Left . BackupStore) id locked)
+
+        finishLineage temporary final repositoryId chronicle catalog = do
+            held <- readKey keys repositoryId peer SigningKey
+            case held of
+                Left _ -> pure (Left (BackupFailed KeyStoreUnavailableReason))
+                Right Nothing -> pure (Left (BackupFailed KeyNotRegistered))
+                Right (Just secret) -> do
+                    let
+                        publicCatalog = encodeCatalog peer catalog
+                        epoch = membershipEpoch (bookMembership (chronicled chronicle))
+                        summary = encodeSummary peer epoch publicCatalog catalog
+                    case signSummary (BA.convert secret) summary of
+                        Nothing -> pure (Left (BackupFailed InvalidKeyMaterial))
+                        Just signature -> do
+                            BS.writeFile
+                                (backupManifestFile temporary)
+                                ( LBS.toStrict
+                                    ( canonicalJson
+                                        ( object
+                                            [ "catalog" .= publicCatalog
+                                            , "summary" .= summary
+                                            , "signature"
+                                                .= Utf8.decodeUtf8 (convertToBase Base16 signature)
+                                            ]
+                                        )
+                                    )
+                                )
+                            checked <- verifyBackup temporary
+                            case checked of
+                                Left e -> pure (Left e)
+                                Right _ -> do
+                                    syncTree temporary
+                                    renameDirectoryDurably temporary final
+                                    pure
+                                        ( Right
+                                            BackupReport {
+                                                backupPath = final
+                                                , backupObjects = Map.size (catalogFiles catalog)
+                                                , backupTxCount = catalogTxCount catalog
+                                                , backupOriginals = originalPlaces (chronicled chronicle)
+                                                }
+                                        )

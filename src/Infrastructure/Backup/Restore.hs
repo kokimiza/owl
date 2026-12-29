@@ -32,13 +32,16 @@ import System.FilePath (dropTrailingPathSeparator, makeRelative, takeDirectory, 
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 
-import Domain.Book (BookId)
+import Domain.Book (bookMembership)
+import Domain.Membership (findAllMembers, memberPeer, memberSigningKey)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Backup.Catalog
 import Infrastructure.Backup.File
 import Infrastructure.Backup.Verify
-import Infrastructure.Crypto.KeyStore (KeySlot (DataKey), KeyStore, readKey)
+import Infrastructure.Crypto.KeyStore (KeySlot (DataKey, SigningKey), KeyStore, readKey)
 import Infrastructure.Crypto.ObjectFailure (describeFailure)
+import Infrastructure.Lineage.Chronicle (Chronicle (..))
+import Infrastructure.OpenBook.Session.Lineage (lineageIn)
 import Infrastructure.Store.Identity (identityFile)
 import Infrastructure.Store.Layout
     ( StoreReason (..)
@@ -48,8 +51,9 @@ import Infrastructure.Store.Layout
     , storeDir
     , syncTree
     )
+import Infrastructure.Store.Layout.Failure (StoreError (..))
 import Infrastructure.Store.Object (decodeObject)
-import Infrastructure.Store.Tx (LoadReport, StoredBook (..), loadBook)
+import Infrastructure.Store.Tx (LoadReport (..), StoredBook (..), loadBook)
 import Query.OriginalPlacesView (OriginalPlacesView, originalPlaces)
 
 
@@ -88,7 +92,7 @@ restoreBook keys backup dir peer = guardedIO $ runExceptT do
         _ <- ExceptT (verifyBackup backup)
         liftIO (copyTree backup temporary)
         (objects, catalogBody, catalog, sealed) <- verifyCopy
-        holds <- holdsKeys (catalogRepository catalog)
+        holds <- holdsKeys catalog
         -- 鍵の有無で変わるのは、中身の検証と結果だけ。確定は共通
         restored <-
             if holds
@@ -110,32 +114,37 @@ restoreBook keys backup dir peer = guardedIO $ runExceptT do
             pure (objects, catalogBody, catalog, sealed)
 
         -- この端末が帳簿の最初の版のデータ鍵を持つか（構成員なら必ず持つ）。資格情報ストアが使えなければ断る
-        holdsKeys :: BookId -> ExceptT BackupError IO Bool
-        holdsKeys (Id repository) = do
-            held <- liftIO (readKey keys repository peer (DataKey 1))
+        holdsKeys :: Catalog -> ExceptT BackupError IO Bool
+        holdsKeys catalog = do
+            let
+                Id repository = catalogRepository catalog
+                slot = if catalogFormat catalog >= 3 then SigningKey else DataKey 1
+            held <- liftIO (readKey keys repository peer slot)
             case held of
                 Left _ -> throwError (BackupFailed KeyStoreUnavailableReason)
                 Right key -> pure (isJust key)
 
         -- 帳簿をすべて読み込んで検証し、暗号化した要約（末端と件数）を目録と照合する
         verifyWithKeys :: Value -> Catalog -> BS.ByteString -> ExceptT BackupError IO RestoreReport
-        verifyWithKeys catalogBody catalog sealed = do
-            stored <- withExceptT RestoredUnreadable (ExceptT (loadBook keys temporary peer))
-            summary <- liftIO (decodeObject keys peer (catalogRepository catalog) Nothing sealed)
-            (tips, count) <-
-                liftEither (first notABackup (first describeFailure summary >>= validateSummary catalogBody))
-            let
-                txCount = Map.size (storedTxs stored)
-            -- 末端の TxDigest と件数が違う帳簿は、開いて使えてしまわないよう確定しない（NFR-BKP-004）
-            unless (tipsOf stored == tips && txCount == count) (throwError (RestoredDiffers txCount count))
-            pure
-                RestoreReport {
-                    restoredPath = dir
-                    , restoredTxCount = txCount
-                    , restoredBackupAt = catalogCreatedAt catalog
-                    , restoredOriginals = originalPlaces (storedState stored)
-                    , restoredReport = storedReport stored
-                    }
+        verifyWithKeys catalogBody catalog sealed
+            | catalogFormat catalog >= 3 = verifyRecord catalogBody catalog sealed
+            | otherwise = do
+                stored <- withExceptT RestoredUnreadable (ExceptT (loadBook keys temporary peer))
+                summary <- liftIO (decodeObject keys peer (catalogRepository catalog) Nothing sealed)
+                (tips, count) <-
+                    liftEither (first notABackup (first describeFailure summary >>= validateSummary catalogBody))
+                let
+                    txCount = Map.size (storedTxs stored)
+                -- 末端の TxDigest と件数が違う帳簿は、開いて使えてしまわないよう確定しない（NFR-BKP-004）
+                unless (tipsOf stored == tips && txCount == count) (throwError (RestoredDiffers txCount count))
+                pure
+                    RestoreReport {
+                        restoredPath = dir
+                        , restoredTxCount = txCount
+                        , restoredBackupAt = catalogCreatedAt catalog
+                        , restoredOriginals = originalPlaces (storedState stored)
+                        , restoredReport = storedReport stored
+                        }
 
         {- 確定：目録を外し、空の（またはない）復元先を作業用のフォルダで置き換える（9.14.2）。
         保全するのは利用者のデータとバックアップで、空の復元先フォルダそのものの属性ではない。
@@ -162,9 +171,54 @@ restoreBook keys backup dir peer = guardedIO $ runExceptT do
         copyTree from to = do
             copyWritable (identityFile from) (identityFile to)
             copyWritable (backupManifestFile from) (backupManifestFile to)
-            files <- filesBelow (storeDir from)
+            recorded <- doesDirectoryExist (from </> "record")
+            files <- filesBelow (if recorded then from </> "record" else storeDir from)
             for_ files \f -> do
                 let
                     target = to </> makeRelative from f
                 createDirectoryIfMissing True (takeDirectory target)
                 copyWritable f target
+
+        -- 記録のある帳簿：記録を開いて読み、要約の署名を作った端末の公開鍵で確かめ、末端と件数を比べる
+        verifyRecord :: Value -> Catalog -> BS.ByteString -> ExceptT BackupError IO RestoreReport
+        verifyRecord catalogBody catalog sealed = do
+            opened <- liftIO (lineageIn keys peer temporary False)
+            chronicle <- case opened of
+                Left e -> throwError (RestoredUnreadable e)
+                Right Nothing -> throwError (RestoredUnreadable (detailStore temporary))
+                Right (Just (_, chronicle, _)) -> pure chronicle
+            (summary, signature) <- liftEither (first notABackup (decodeSignedSummary sealed))
+            creator <- maybe (throwError (notABackup "要約を作った端末が分かりません")) pure (summaryPeer summary)
+            let
+                signers =
+                    [ memberSigningKey member
+                    | member <- findAllMembers (bookMembership (chronicled chronicle))
+                    , memberPeer member == Id creator
+                    ]
+            unless (any (\public -> summarySignedBy public summary signature) signers) $
+                throwError (NotABackup backup BackupCatalogSignatureMismatch)
+            (tips, count) <-
+                liftEither (first notABackup (validateSummary catalogBody ("BackupSummary", summary)))
+            let
+                txCount = length (transcript chronicle)
+            unless (tipsOfChronicle chronicle == tips && txCount == count) $
+                throwError (RestoredDiffers txCount count)
+            pure
+                RestoreReport {
+                    restoredPath = dir
+                    , restoredTxCount = txCount
+                    , restoredBackupAt = catalogCreatedAt catalog
+                    , restoredOriginals = originalPlaces (chronicled chronicle)
+                    , restoredReport =
+                        LoadReport {
+                            reportProblems = []
+                            , reportPending = []
+                            , reportUnreachable = []
+                            , reportRollback = Nothing
+                            , reportLeftovers = []
+                            , reportSeenLost = False
+                            , reportCopiesDiffer = False
+                            }
+                    }
+            where
+                detailStore path = StoreFailed (ExternalReason ("記録がありません：" <> path))

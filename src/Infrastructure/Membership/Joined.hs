@@ -22,7 +22,7 @@ where
 import Control.Exception (IOException, try)
 import Control.Monad (unless, (>=>))
 import Crypto.Error (CryptoFailable (..))
-import Data.Aeson (Value (..), object, (.:), (.=))
+import Data.Aeson (Value (..), object, (.:), (.:?), (.=))
 import Data.ByteArray (ScrubbedBytes)
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
 import Data.ByteString (ByteString)
@@ -201,7 +201,7 @@ discardJoinedMembership root = () <$ try @IOException (removeFile (joinedMembers
 
 
 -- | 参加の応答：署名付きの構成員の一覧と、参加した端末宛てに包装した鍵。
-decodePairResponse :: ByteString -> Maybe (JoinedMembership, [KeyEnvelope])
+decodePairResponse :: ByteString -> Maybe (JoinedMembership, [KeyEnvelope], [ByteString])
 decodePairResponse bytes = do
     value <- Aeson.decodeStrict bytes
     Aeson.parseMaybe
@@ -212,13 +212,16 @@ decodePairResponse bytes = do
             joined <- o .: "membership" >>= decodeJoinedMembership
             envelopeValues <- o .: "envelopes"
             envelopes <- traverse (either fail pure . decodeKeyEnvelope) envelopeValues
-            pure (joined, envelopes)
+            recordHex <- o .:? "recordEnvelopes" >>= maybe (pure []) pure
+            recordEnvelopes <-
+                traverse (either fail pure . convertFromBase Base16 . TE.encodeUtf8) recordHex
+            pure (joined, envelopes, recordEnvelopes)
         )
         value
 
 
-encodePairResponse :: JoinedMembership -> [KeyEnvelope] -> ByteString
-encodePairResponse joined envelopes =
+encodePairResponse :: JoinedMembership -> [KeyEnvelope] -> [ByteString] -> ByteString
+encodePairResponse joined envelopes recordEnvelopes =
     LBS.toStrict
         ( canonicalJson
             ( object
@@ -226,6 +229,8 @@ encodePairResponse joined envelopes =
                 , "kind" .= ("PairResponse" :: Text)
                 , "membership" .= encodeJoinedMembership joined
                 , "envelopes" .= map encodeKeyEnvelope envelopes
+                , "recordEnvelopes"
+                    .= map (Utf8.decodeUtf8 . convertToBase Base16) recordEnvelopes
                 ]
             )
         )

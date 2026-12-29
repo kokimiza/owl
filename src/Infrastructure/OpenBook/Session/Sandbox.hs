@@ -37,7 +37,7 @@ import Domain.Book (BookState, TxHeader (..), bookMembership)
 import Domain.Book.TxHistory (replayUpTo)
 import Domain.Event (DomainEvent (..))
 import Domain.Management.Tags (SandboxId)
-import Domain.Membership (membershipEpoch)
+import Domain.Membership (membershipOrganization)
 import Domain.Sandbox
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Digest (TxDigest)
@@ -46,11 +46,11 @@ import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.Crypto.Recovery (RecoveryCode)
 import Infrastructure.IdGen (generateId)
 import Infrastructure.Lineage.RecoveryKey (newRecoveryKey)
+import Infrastructure.Lineage.Sandbox
 import Infrastructure.Membership (ensurePeerKeys)
 import Infrastructure.OpenBook.Session.State
 import Infrastructure.Store.Identity (saveIdentity)
 import Infrastructure.Store.Layout.Failure (StoreReason (..))
-import Infrastructure.Store.Sandbox
 import Infrastructure.Store.Tx
     ( StoreError (..)
     , StoredBook (..)
@@ -107,6 +107,11 @@ prepareBook b code = case openedRepository b of
 enterSandbox :: OpenBook -> SandboxId -> IO (Either StoreError OpenBook)
 enterSandbox canonical i = runExceptT do
     book <- maybe (throwError (SandboxMissing i)) pure (openedRepository canonical)
+    org <-
+        maybe
+            (throwError (SandboxMissing i))
+            pure
+            (membershipOrganization (bookMembership (openedState canonical)))
     stored <-
         ExceptT
             ( loadSandbox
@@ -114,6 +119,7 @@ enterSandbox canonical i = runExceptT do
                 (openedRoot canonical)
                 (openedPeer canonical)
                 book
+                org
                 (`Map.lookup` openedHistory canonical)
                 i
             )
@@ -143,6 +149,8 @@ enterSandbox canonical i = runExceptT do
                 , openedAuthors =
                     openedAuthors canonical
                         <> Map.fromList [(txId header, openedPeer canonical) | (header, _) <- sandboxTxs sandbox]
+                , openedCanonicalView =
+                    Just (openedTxHistory canonical, openedTips canonical, openedState canonical)
                 }
 
 
@@ -192,15 +200,21 @@ sandboxViewAsOf asOf b = case openedSource b of
     Canonical -> Nothing
     InSandbox sandbox ->
         let
-            canonical = openedStored b
+            (history, tips, state) = case openedCanonicalView b of
+                Just view -> view
+                Nothing ->
+                    let
+                        canonical = openedStored b
+                    in
+                        (storedHistory canonical, storedTips canonical, storedState canonical)
         in
             Just $
                 sandboxView
                     asOf
                     (openedAuthors b)
-                    (storedHistory canonical)
-                    (storedTips canonical)
-                    (storedState canonical)
+                    history
+                    tips
+                    state
                     (openedState b)
                     sandbox
 
@@ -211,6 +225,11 @@ sandboxViewAsOf asOf b = case openedSource b of
 createSandboxBook :: OpenBook -> Text -> Id 'KTx -> IO (Either Failure SandboxBook)
 createSandboxBook canonical name base = runExceptT do
     book <- maybe (throwError (SandboxRefused SandboxCanonicalOnly)) pure (openedRepository canonical)
+    org <-
+        maybe
+            (throwError (SandboxRefused SandboxCanonicalOnly))
+            pure
+            (membershipOrganization (bookMembership (openedState canonical)))
     i <- liftIO generateId
     now <- liftIO getCurrentTime
     sandbox <- liftEither (first SandboxRefused (createSandbox i name base now))
@@ -219,8 +238,8 @@ createSandboxBook canonical name base = runExceptT do
             (openedKeys canonical)
             (openedRoot canonical)
             (openedPeer canonical)
-            (membershipEpoch (bookMembership (openedState canonical)))
             book
+            org
             sandbox
     pure sandbox
 

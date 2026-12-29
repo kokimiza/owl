@@ -8,6 +8,7 @@ where
 
 import Data.Time.Clock (UTCTime)
 import Data.UUID.Types (UUID)
+import System.Directory (doesDirectoryExist)
 import System.FilePath ((</>))
 
 import Data.Map.Strict qualified as Map
@@ -16,6 +17,8 @@ import Domain.Book (BookState, CheckInputs (..), bookEvidence, emptyCheckInputs)
 import Domain.Book.Erasure (ErasureHold)
 import Domain.Shared.Check (CheckResult, CheckStatus (..), Finding (..), mkCheckResult)
 import Infrastructure.Crypto.KeyStore (KeyStore)
+import Infrastructure.Lineage.Chronicle (Chronicle (..))
+import Infrastructure.OpenBook.Session.Lineage (lineageIn, recordFolder)
 import Infrastructure.Storage.Local (StorageError (..), orphans, storageIO)
 import Infrastructure.Store.Tx
     ( LoadReport (..)
@@ -50,25 +53,56 @@ data BookCheck = BookCheck {
 
 -- | 正本をすべて読み込み、照合・線形化・再生する（9.6）。読めなければ 'StoreError'。
 checkBook :: KeyStore -> UUID -> UTCTime -> FilePath -> IO (Either StoreError BookCheck)
-checkBook keys peer now root =
-    loadBookFull keys root peer >>= \case
-        Left err -> pure (Left err)
-        Right b -> do
-            let
-                state = storedState b
-            files <- storageIO (orphans (root </> "originals") (bookEvidence state))
-            waiting <- pendingRedactionsOf keys root peer b
-            pure . Right $
-                BookCheck {
-                    checkedTxs = Map.size (storedTxs b)
-                    , checkedTips = length (storedTips b)
-                    , checkedReport = storedReport b
-                    , checkedState = state
-                    , checkedReviews = Book.checkBook (inputsFrom (storedReport b)) state
-                    , checkedPending = waiting
-                    , checkedOrphans = files
-                    }
+checkBook keys peer now root = do
+    recorded <- doesDirectoryExist (recordFolder root)
+    if recorded then checkRecord else checkStored
     where
+        checkRecord =
+            lineageIn keys peer root False >>= \case
+                Left err -> pure (Left err)
+                Right Nothing -> pure (Left (MissingIdentity (recordFolder root)))
+                Right (Just (_, chronicle, _)) -> do
+                    let
+                        state = chronicled chronicle
+                        report =
+                            LoadReport {
+                                reportProblems = []
+                                , reportPending = []
+                                , reportUnreachable = beyond chronicle
+                                , reportRollback = Nothing
+                                , reportLeftovers = []
+                                , reportSeenLost = False
+                                , reportCopiesDiffer = False
+                                }
+                    files <- storageIO (orphans (root </> "originals") (bookEvidence state))
+                    pure . Right $
+                        BookCheck {
+                            checkedTxs = length (transcript chronicle)
+                            , checkedTips = length (readUpTo chronicle) + length (beyond chronicle)
+                            , checkedReport = report
+                            , checkedState = state
+                            , checkedReviews = Book.checkBook (inputsFrom report) state
+                            , checkedPending = []
+                            , checkedOrphans = files
+                            }
+        checkStored =
+            loadBookFull keys root peer >>= \case
+                Left err -> pure (Left err)
+                Right b -> do
+                    let
+                        state = storedState b
+                    files <- storageIO (orphans (root </> "originals") (bookEvidence state))
+                    waiting <- pendingRedactionsOf keys root peer b
+                    pure . Right $
+                        BookCheck {
+                            checkedTxs = Map.size (storedTxs b)
+                            , checkedTips = length (storedTips b)
+                            , checkedReport = storedReport b
+                            , checkedState = state
+                            , checkedReviews = Book.checkBook (inputsFrom (storedReport b)) state
+                            , checkedPending = waiting
+                            , checkedOrphans = files
+                            }
         -- 原本のファイルは読まないので、その状態は渡さない（未検証として示す）
         inputsFrom report =
             emptyCheckInputs {

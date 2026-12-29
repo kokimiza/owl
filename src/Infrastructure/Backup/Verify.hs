@@ -11,6 +11,7 @@ import Control.Exception (IOException, try)
 import Control.Monad (filterM, forM)
 import Data.Bifunctor (first)
 import System.Directory (doesFileExist)
+import System.FilePath (isAbsolute, splitDirectories, (</>))
 
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
@@ -40,47 +41,53 @@ verifyPresent dir = do
     raw <- try @IOException (readStrict (backupManifestFile dir))
     case first show raw >>= parseBackup of
         Left reason -> pure (Left (NotABackup dir (detailReason reason)))
-        Right (_, catalog, _) -> do
-            identity <- loadIdentity dir
-            packs <- packFiles dir
-            unpacked <- forM packs \file -> (file,) . decodePack <$> readStrict file
-            let
-                -- Pack の中のオブジェクト：同じ ID が二つの Pack にあれば、どちらも照合する
-                packed =
-                    Map.fromListWith
-                        (<>)
-                        [(o, [(file, bytes)]) | (file, Right entries) <- unpacked, (o, bytes) <- entries]
-                checkObject o expected = do
-                    loose <- doesFileExist (objectPath dir o)
-                    case Map.lookup o packed of
-                        Just copies | not loose -> pure [AlteredFile file | (file, bytes) <- copies, altered bytes expected]
-                        _ -> check (objectPath dir o) expected
-            objects <- forM (Map.toList (catalogObjects catalog)) (uncurry checkObject)
-            manifests <- forM (Map.toList (catalogManifests catalog)) \(p, expected) -> check (manifestFile dir p) expected
-            recovery <- maybe (pure []) (check (recoveryFile dir)) (catalogRecovery catalog)
-            present <- filesBelow (storeDir dir)
-            linked <- filterM isLink (identityFile dir : backupManifestFile dir : present)
-            let
-                listed =
-                    Set.fromList $
-                        map (objectPath dir) (Map.keys (catalogObjects catalog))
-                            <> [ file
-                               | (file, content) <- unpacked
-                               , all (all ((`Map.member` catalogObjects catalog) . fst)) content
-                               ]
-                            <> map (manifestFile dir) (Map.keys (catalogManifests catalog))
-                            <> [recoveryFile dir | Just _ <- [catalogRecovery catalog]]
-                unlisted = [UnlistedFile f | f <- present, f `Set.notMember` listed]
-                stranger = [ForeignIdentity | identity /= Right (Just (catalogRepository catalog))]
-                damage =
-                    map LinkedFile linked
-                        <> concat objects
-                        <> [AlteredFile file | (file, Left _) <- unpacked]
-                        <> concat manifests
-                        <> recovery
-                        <> unlisted
-                        <> stranger
-            pure if null damage then Right (Map.size (catalogObjects catalog)) else Left (BackupDamaged damage)
+        Right (_, catalog, _)
+            | catalogFormat catalog >= 3 -> verifyRecord dir catalog
+            | otherwise -> verifyStored dir catalog
+
+
+verifyStored :: FilePath -> Catalog -> IO (Either BackupError Int)
+verifyStored dir catalog = do
+    identity <- loadIdentity dir
+    packs <- packFiles dir
+    unpacked <- forM packs \file -> (file,) . decodePack <$> readStrict file
+    let
+        -- Pack の中のオブジェクト：同じ ID が二つの Pack にあれば、どちらも照合する
+        packed =
+            Map.fromListWith
+                (<>)
+                [(o, [(file, bytes)]) | (file, Right entries) <- unpacked, (o, bytes) <- entries]
+        checkObject o expected = do
+            loose <- doesFileExist (objectPath dir o)
+            case Map.lookup o packed of
+                Just copies | not loose -> pure [AlteredFile file | (file, bytes) <- copies, altered bytes expected]
+                _ -> check (objectPath dir o) expected
+    objects <- forM (Map.toList (catalogObjects catalog)) (uncurry checkObject)
+    manifests <- forM (Map.toList (catalogManifests catalog)) \(p, expected) -> check (manifestFile dir p) expected
+    recovery <- maybe (pure []) (check (recoveryFile dir)) (catalogRecovery catalog)
+    present <- filesBelow (storeDir dir)
+    linked <- filterM isLink (identityFile dir : backupManifestFile dir : present)
+    let
+        listed =
+            Set.fromList $
+                map (objectPath dir) (Map.keys (catalogObjects catalog))
+                    <> [ file
+                       | (file, content) <- unpacked
+                       , all (all ((`Map.member` catalogObjects catalog) . fst)) content
+                       ]
+                    <> map (manifestFile dir) (Map.keys (catalogManifests catalog))
+                    <> [recoveryFile dir | Just _ <- [catalogRecovery catalog]]
+        unlisted = [UnlistedFile f | f <- present, f `Set.notMember` listed]
+        stranger = [ForeignIdentity | identity /= Right (Just (catalogRepository catalog))]
+        damage =
+            map LinkedFile linked
+                <> concat objects
+                <> [AlteredFile file | (file, Left _) <- unpacked]
+                <> concat manifests
+                <> recovery
+                <> unlisted
+                <> stranger
+    pure if null damage then Right (Map.size (catalogObjects catalog)) else Left (BackupDamaged damage)
     where
         check file (hash, size) = do
             exists <- doesFileExist file
@@ -90,3 +97,36 @@ verifyPresent dir = do
                     bytes <- readStrict file
                     pure [AlteredFile file | altered bytes (hash, size)]
         altered bytes (hash, size) = sha256 bytes /= hash || BS.length bytes /= size
+
+
+{- | 形式 3：目録のファイル（@record/@ の下）だけを照合する。目録の外のパスは読まない。
+鍵は要らない。照合したファイルの数を返す。
+-}
+verifyRecord :: FilePath -> Catalog -> IO (Either BackupError Int)
+verifyRecord dir catalog = do
+    identity <- loadIdentity dir
+    let
+        listed = catalogFiles catalog
+        safe path =
+            not (isAbsolute path)
+                && case splitDirectories path of
+                    "record" : rest -> not (null rest) && all (`notElem` ["..", "."]) rest
+                    _ -> False
+        unsafe = [UnlistedFile (dir </> path) | path <- Map.keys listed, not (safe path)]
+    checked <- forM [(path, expected) | (path, expected) <- Map.toList listed, safe path] \(path, expected) -> do
+        let
+            file = dir </> path
+        exists <- doesFileExist file
+        if not exists
+            then pure [MissingFile file]
+            else do
+                bytes <- readStrict file
+                pure [AlteredFile file | sha256 bytes /= fst expected || BS.length bytes /= snd expected]
+    present <- filesBelow (dir </> "record")
+    linked <- filterM isLink (identityFile dir : backupManifestFile dir : present)
+    let
+        expectedFiles = Set.fromList [dir </> path | path <- Map.keys listed, safe path]
+        unlisted = [UnlistedFile f | f <- present, f `Set.notMember` expectedFiles]
+        stranger = [ForeignIdentity | identity /= Right (Just (catalogRepository catalog))]
+        damage = unsafe <> map LinkedFile linked <> concat checked <> unlisted <> stranger
+    pure if null damage then Right (Map.size listed) else Left (BackupDamaged damage)

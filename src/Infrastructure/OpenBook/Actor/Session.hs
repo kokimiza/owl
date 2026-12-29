@@ -100,7 +100,11 @@ currentClaim session chosen usual = do
         -- 利用者とセッションは端末のもの。仮想帳簿を使っていても、正本の今の登録で決める（6.24.8）
         state = case openedSource session of
             Canonical -> openedState session
-            InSandbox _ -> storedState (openedStored session)
+            InSandbox _ ->
+                maybe
+                    (storedState (openedStored session))
+                    (\(_, _, canonical) -> canonical)
+                    (openedCanonicalView session)
         epoch = membershipEpoch (bookMembership state)
 
 

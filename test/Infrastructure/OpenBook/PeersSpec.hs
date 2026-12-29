@@ -41,7 +41,14 @@ import Infrastructure.Membership
     ( ensurePeerKeys
     , membershipAuthenticator
     )
-import Infrastructure.OpenBook (OpenBook, openBook, runUseCase)
+import Infrastructure.OpenBook
+    ( OpenBook
+    , openBook
+    , openedPresence
+    , openedState
+    , openedTxHistory
+    , runUseCase
+    )
 import Infrastructure.OpenBook.Peers
 import Infrastructure.PairingLog
     ( pairingLogFile
@@ -49,6 +56,7 @@ import Infrastructure.PairingLog
 import Infrastructure.Store.Identity (loadIdentity)
 import Query.NetworkPulse (Telemetry (..))
 import Support.AppFixtures (createRequest)
+import Support.ApprovalBook (ApprovalBook (..), phone, withApprovalBook)
 import Support.Fixtures (expectJust)
 import Support.Platform (hushwayExecutable, within)
 import Support.Store (initializeTestBook, memoryKeyStore, otherPeer, testKeys, testPeer)
@@ -107,6 +115,92 @@ inviterWritesLast = describe "FR-MEM-001 9.10.3 招待した端末の書込の�
             readIORef writes `shouldReturn` []
             filter ("trusted/" `isInfixOf`) <$> readIORef writes `shouldReturn` []
             loadIdentity inviting >>= either (fail . show) (const (pure ()))
+
+    it "hands the record keys to the joiner, who opens the copy taken before the organization existed" $
+        withTempDir \inviting -> withTempDir \parent -> do
+            let
+                joining = parent </> "book"
+            initializeTestBook testPeer inviting
+            opened <- openBook testKeys testPeer (declaredUser "owner") inviting >>= either (fail . show) pure
+            (created, _) <-
+                runUseCase opened (\env st -> createBook env st createRequest) >>= either (fail . show) pure
+            copyDirectory inviting joining
+            session <- openBook testKeys testPeer (declaredUser "owner") inviting >>= either (fail . show) pure
+            (session', terms, code) <-
+                issueInvite session "127.0.0.1:47439" Bookkeeper >>= either (fail . show) pure
+            fresh0 <- memoryKeyStore
+            keyWrites <- newIORef []
+            let
+                fresh =
+                    fresh0 {
+                        storeSecret = \name bytes ->
+                            modifyIORef' keyWrites (name :) >> storeSecret fresh0 name bytes
+                        }
+                Id repository = termsBook terms
+            (signing, exchange) <- ensurePeerKeys fresh repository otherPeer >>= either fail pure
+            request <-
+                pairRequest fresh otherPeer code signing exchange exporter >>= expectJust "a pair request"
+            admitted <- admitJoiner session' terms (const (pure True)) exporter otherPeer request
+            admittedJoin <- either (fail . show . fst) pure admitted
+            accepted <-
+                acceptPairResponse
+                    fresh
+                    otherPeer
+                    joining
+                    (termsBook terms)
+                    code
+                    testPeer
+                    (pendingResponse admittedJoin)
+            either (fail . show) (const (pure ())) accepted
+            _ <- commitJoin admittedJoin >>= either (fail . show) pure
+            joinedBook <- openBook fresh otherPeer (declaredUser "owner") joining >>= either (fail . show) pure
+            length (openedTxHistory joinedBook) `shouldSatisfy` (> 0)
+            openedState joinedBook `shouldBe` openedState created
+            withTempDir \backups -> do
+                now <- getCurrentTime
+                report <- backupBook fresh joining otherPeer backups now >>= either (fail . show) pure
+                restoreBook fresh (backupPath report) (backups </> "restored") otherPeer >>= \case
+                    Right (RestoredVerified _) -> pure ()
+                    other -> expectationFailure ("expected a verified restore, got " <> show other)
+
+    it "hands the record keys to the joiner of a lineage book" $
+        withApprovalBook \given -> withTempDir \parent -> do
+            let
+                joining = parent </> "book"
+            copyDirectory (approvalRoot given) joining
+            let
+                session =
+                    (approvalBook given) {openedPresence = Just (phone (approvalOwner given))}
+            (session', terms, code) <-
+                issueInvite session "127.0.0.1:47439" Bookkeeper >>= either (fail . show) pure
+            fresh0 <- memoryKeyStore
+            keyWrites <- newIORef []
+            let
+                fresh =
+                    fresh0 {
+                        storeSecret = \name bytes ->
+                            modifyIORef' keyWrites (name :) >> storeSecret fresh0 name bytes
+                        }
+                Id repository = termsBook terms
+            (signing, exchange) <- ensurePeerKeys fresh repository otherPeer >>= either fail pure
+            request <-
+                pairRequest fresh otherPeer code signing exchange exporter >>= expectJust "a pair request"
+            admitted <- admitJoiner session' terms (const (pure True)) exporter otherPeer request
+            admittedJoin <- either (fail . show . fst) pure admitted
+            accepted <-
+                acceptPairResponse
+                    fresh
+                    otherPeer
+                    joining
+                    (termsBook terms)
+                    code
+                    testPeer
+                    (pendingResponse admittedJoin)
+            either (fail . show) (const (pure ())) accepted
+            filter ("record/" `isInfixOf`) <$> readIORef keyWrites >>= (`shouldSatisfy` (not . null))
+            _ <- commitJoin admittedJoin >>= either (fail . show) pure
+            joinedBook <- openBook fresh otherPeer (declaredUser "owner") joining >>= either (fail . show) pure
+            openedState joinedBook `shouldBe` openedState (approvalBook given)
     where
         exporter = BS.replicate 32 7
 
@@ -168,7 +262,8 @@ pairing = describe "FR-MEM-001 AC-084 ペアリング（9.10.3）" $ sequential 
             exe <- hushwayExecutable
             initializeTestBook testPeer inviting
             opened <- openBook testKeys testPeer (declaredUser "owner") inviting >>= either (fail . show) pure
-            _ <- runUseCase opened (\env st -> createBook env st createRequest) >>= either (fail . show) pure
+            _ <-
+                runUseCase opened (\env st -> createBook env st createRequest) >>= either (fail . show) pure
             copyDirectory inviting joining
             session <- openBook testKeys testPeer (declaredUser "owner") inviting >>= either (fail . show) pure
             listen <- expectJust "the listen address" (parsePeerAddress "127.0.0.1:47433")

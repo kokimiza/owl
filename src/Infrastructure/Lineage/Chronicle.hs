@@ -33,6 +33,7 @@ import Domain.Book.Step (Judged (..))
 import Domain.Event (DomainEvent (..))
 import Domain.Membership (MembershipEvent (..), PeerId)
 import Domain.Shared.Actor (Actor (..))
+import Domain.Shared.Digest (TxDigest, sha256)
 import Domain.Shared.Id (Id (..), Kind (..))
 import Infrastructure.Codec.Remark
 import Infrastructure.Lineage.Application (Objection, txOf)
@@ -46,7 +47,10 @@ data Chronicle = Chronicle {
     , transcript :: [(TxHeader, [DomainEvent])]
     -- ^ 採用された記録。親が子より先に並ぶ。解決で外したものも含む
     , writtenBy :: Map (Id 'KTx) PeerId
-    -- ^ 記録した端末。復旧の鍵で書いた記録と、統合にはない
+    , txDigests :: Map (Id 'KTx) TxDigest
+    {- ^ 記録の識別子から作る Tx のダイジェスト。親の照合に使う
+    ^ 記録した端末。復旧の鍵で書いた記録と、統合にはない
+    -}
     , beyond :: [Id 'KTx]
     -- ^ 合わないので入れていない、ほかの系列の先端。なければ、採用された記録のすべてが入っている
     , readUpTo :: Set CommitId
@@ -62,6 +66,7 @@ data Told = Told {
     toldHeader :: TxHeader
     , toldEvents :: [DomainEvent]
     , toldBy :: Maybe PeerId
+    , toldDigest :: TxDigest
     }
 
 
@@ -84,6 +89,7 @@ chronicleOf book range judged r = fmap finished <$> toldIn book range r
                     chronicled = foldl' noteTransaction (unveil wording (judgedBook judged)) records
                     , transcript = records
                     , writtenBy = Map.fromList [(txId (toldHeader one), peer) | one <- told, Just peer <- [toldBy one]]
+                    , txDigests = Map.fromList [(txId (toldHeader one), toldDigest one) | one <- told]
                     , beyond = map txOf (Set.toList (Set.difference (adoptedHeads (calculated r)) included))
                     , readUpTo = included
                     , readWithout = erasures r
@@ -119,6 +125,7 @@ followed book earlier r
                             chronicled = noteTransaction (foldl' applyEvent (chronicled earlier) events) (header, [])
                             , transcript = transcript earlier <> [(header, events)]
                             , writtenBy = maybe id (Map.insert (txId header)) (toldBy single) (writtenBy earlier)
+                            , txDigests = Map.insert (txId header) (toldDigest single) (txDigests earlier)
                             , readUpTo = Set.singleton (refersTo top)
                             }
                 where
@@ -142,7 +149,12 @@ toldIn book range r = foldWithValues r range gather (Map.empty, [])
 
 
 tell :: BookId -> Eyrie.Judged Grant Spoken violation -> Told
-tell book entry = Told (TxHeader book (txOf (identity print')) link actor at) events peer
+tell book entry =
+    Told
+        (TxHeader book (txOf (identity print')) link actor at)
+        events
+        peer
+        (sha256 (commitIdBytes (identity print')))
     where
         print' = Eyrie.judgedFootprint entry
         remark = Eyrie.judgedEntry entry >>= either (const Nothing) Just . fromRemark . about

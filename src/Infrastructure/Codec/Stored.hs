@@ -76,6 +76,7 @@ import Domain.Authority.Key qualified as Authority
 import Domain.Book.Account qualified as Account
 import Domain.Book.Settings qualified as Settings
 import Domain.Book.Step.Standpoint qualified as Standpoint
+import Domain.Book.Transaction qualified as Transaction
 import Domain.Clearing.Clearing qualified as Clearing
 import Domain.Closing qualified as Closing
 import Domain.Contract qualified as Contract
@@ -838,6 +839,12 @@ instance Stored ActorRegistry.ActorEvent
 
 
 instance Stored DomainEvent
+
+
+instance Stored Transaction.TxLink
+
+
+instance Stored Transaction.TxHeader
 
 
 instance Stored Evidence.Evidence

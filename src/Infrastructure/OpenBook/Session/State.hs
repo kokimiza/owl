@@ -92,6 +92,8 @@ data OpenBook = OpenBook {
     , openedSandboxLineage :: Maybe OpenLineage
     -- ^ 仮想帳簿の記録。正本とは別の記録として持つ（8.3節）。正本を開いている間はない
     , openedSandboxChronicle :: Maybe Chronicle
+    , openedCanonicalView :: Maybe ([(TxHeader, [DomainEvent])], [Id 'KTx], BookState)
+    -- ^ 仮想帳簿を使っている間の、正本の履歴・末端・状態（差分と古さの表示に使う）
     , openedFounding :: Maybe (RecoveryCode, RecoveryKey)
     -- ^ まだ記録のない帳簿を作るときの復旧コードと復旧の鍵。作成の記録を書いたら消す。画面やログに出さない
     }
@@ -148,7 +150,7 @@ openBookWith sink keys peer actor root = do
                     (\(_, chronicle, _) -> map txOf (Set.toList (readUpTo chronicle)) <> beyond chronicle)
                     lineage
                 )
-                (Map.map stxDigest (storedTxs b))
+                (maybe (Map.map stxDigest (storedTxs b)) (\(_, chronicle, _) -> txDigests chronicle) lineage)
                 ( maybe
                     (any isDiverged (storedLineage b))
                     (\(_, chronicle, _) -> not (null (beyond chronicle)))
@@ -169,6 +171,7 @@ openBookWith sink keys peer actor root = do
                 ((\(held, _, _) -> held) <$> lineage)
                 ((\(_, chronicle, _) -> chronicle) <$> lineage)
                 (maybe [] (\(_, _, notices) -> notices) lineage)
+                Nothing
                 Nothing
                 Nothing
                 Nothing

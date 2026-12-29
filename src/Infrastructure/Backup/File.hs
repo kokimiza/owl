@@ -5,6 +5,8 @@ module Infrastructure.Backup.File
     ( withStaging
     , claimDirectory
     , copyBook
+    , copyRecordBook
+    , measuredFile
     , copyWritable
     , manifestFile
     , manifestPeers
@@ -20,6 +22,7 @@ import Control.Monad.Except (ExceptT (..), runExceptT)
 import Data.Bifunctor (first)
 import Data.Either (isLeft)
 import Data.IORef (newIORef, readIORef, writeIORef)
+import Data.Map.Strict (Map)
 import Data.Time.Clock (UTCTime)
 import Data.UUID.Types (UUID)
 import System.Directory
@@ -51,7 +54,8 @@ import Data.Map.Strict qualified as Map
 import Data.UUID.Types qualified as UUID
 
 import Domain.Book (BookId)
-import Domain.Shared.Digest (sha256)
+import Domain.Shared.Digest (ObjectHash, TxDigest, sha256)
+import Domain.Shared.Id (Id, Kind (KTx))
 import Infrastructure.Backup.Catalog
 import Infrastructure.Store.Identity (identityFile)
 import Infrastructure.Store.Initialize (recoveryFile)
@@ -118,13 +122,15 @@ copyBook book target repository now stored = do
             else pure Nothing
     pure
         Catalog {
-            catalogRepository = repository
+            catalogFormat = 2
+            , catalogRepository = repository
             , catalogCreatedAt = now
             , -- ばらのファイルは一覧の先頭にあり、同じ ID の Pack の中のものより優先する
               catalogObjects =
                 Map.fromListWith (\_ first' -> first') [(o, measured bytes) | (o, bytes) <- concat copiedObjects]
             , catalogManifests = Map.fromList copiedManifests
             , catalogRecovery = recovery
+            , catalogFiles = Map.empty
             , catalogTips = tipsOf stored
             , catalogTxCount = Map.size (storedTxs stored)
             }
@@ -186,3 +192,46 @@ isLink path = either (const False) id <$> try @IOException (pathIsSymbolicLink p
 
 guardedIO :: IO (Either BackupError a) -> IO (Either BackupError a)
 guardedIO action = either (Left . BackupFailed . detailReason . show) id <$> try @IOException action
+
+
+{- | @owl.toml@ と @record/@ のすべてのファイルを複製し、形式 3 の目録を作る。
+付帯物（復旧用の封筒・証言）も記録の一部なので含める。仮想帳簿は @.owl/@ の下なので含めない。
+-}
+copyRecordBook
+    :: FilePath
+    -> FilePath
+    -> BookId
+    -> UTCTime
+    -> Map (Id 'KTx) TxDigest
+    -> Int
+    -> IO Catalog
+copyRecordBook book target repository now tips txCount = do
+    createDirectoryIfMissing True target
+    copyWritable (identityFile book) (identityFile target)
+    files <- filesBelow (book </> "record")
+    copied <- forM files \f -> do
+        let
+            relative = makeRelative book f
+            to = target </> relative
+        createDirectoryIfMissing True (takeDirectory to)
+        copyWritable f to
+        (relative,) . measured <$> readStrict to
+    pure
+        Catalog {
+            catalogFormat = backupFormat
+            , catalogRepository = repository
+            , catalogCreatedAt = now
+            , catalogObjects = Map.empty
+            , catalogManifests = Map.empty
+            , catalogRecovery = Nothing
+            , catalogFiles = Map.fromList copied
+            , catalogTips = tips
+            , catalogTxCount = txCount
+            }
+    where
+        measured bytes = (sha256 bytes, BS.length bytes)
+
+
+-- | ファイルのハッシュと大きさ。照合と、複製の前後の比較に使う。
+measuredFile :: FilePath -> IO (ObjectHash, Int)
+measuredFile file = (\bytes -> (sha256 bytes, BS.length bytes)) <$> readStrict file

@@ -15,7 +15,7 @@ import System.Directory
     , listDirectory
     , removeFile
     )
-import System.FilePath (takeDirectory, (</>))
+import System.FilePath (takeFileName, (</>))
 import Test.Hspec
 
 import Data.ByteString qualified as BS
@@ -67,6 +67,15 @@ sandboxes root = root </> ".owl" </> "sandbox"
 
 folder :: FilePath -> SandboxId -> FilePath
 folder root (Id i) = sandboxes root </> UUID.toString i
+
+
+-- | 仮想帳簿の記録のコミットファイル。
+commitFiles :: FilePath -> SandboxId -> IO [FilePath]
+commitFiles root i = do
+    let
+        commits = folder root i </> "record" </> "commits"
+    names <- listDirectory commits
+    pure [commits </> name | name <- names]
 
 
 -- | 今の末端から仮想帳簿を作り、切り替える。
@@ -182,17 +191,17 @@ spec = describe "仮想帳簿（6.24.8）" do
             fst <$> currentClaim again Nothing Nothing `shouldReturn` openedActor signedIn
             ended <- endSession signedIn >>= accepted
             fmap openedSource ended `shouldBe` Just (openedSource opened)
-    it "9.1 仮想帳簿のオブジェクトを正本に写しても、正本の Tx として読まない" $
+    it "9.1 仮想帳簿の記録を正本の記録に写しても、正本の Tx として読まない" $
         withApprovalBook \given -> do
             (i, opened) <- simulated given
-            once <- record opened
-            Id tx <- lastOf "the tips" (openedTips once)
+            _ <- record opened
+            files <- commitFiles (approvalRoot given) i
+            length files `shouldSatisfy` (> 0)
             let
-                name = UUID.toString tx <> ".owl"
-                -- 正本の置き場は、名前の先頭で分けたフォルダ
-                target = approvalRoot given </> "store" </> "objects" </> take 2 (UUID.toString tx) </> name
-            createDirectoryIfMissing True (takeDirectory target)
-            copyFile (folder (approvalRoot given) i </> name) target
+                target = approvalRoot given </> "record" </> "commits"
+            createDirectoryIfMissing True target
+            for_ files \file ->
+                copyFile file (target </> takeFileName file)
             canonical <-
                 openBook (approvalKeys given) testPeer (openedActor (approvalBook given)) (approvalRoot given)
             either (const (openedTips (approvalBook given))) openedTips canonical
@@ -200,19 +209,18 @@ spec = describe "仮想帳簿（6.24.8）" do
     for_
         [
             ( "途中の Tx が欠けた"
-            , \root i txs -> for_ (take 1 txs) \(Id tx) -> removeFile (folder root i </> (UUID.toString tx <> ".owl"))
+            , \root i _ -> commitFiles root i >>= \files -> for_ (take 1 files) removeFile
             )
         ,
             ( "Tx が書き換わった"
-            , \root i txs -> for_ (take 1 txs) \(Id tx) -> do
-                let
-                    file = folder root i </> (UUID.toString tx <> ".owl")
-                bytes <- BS.readFile file
-                BS.writeFile file (BS.map (\b -> if b == 65 then 66 else b) bytes)
+            , \root i _ ->
+                commitFiles root i >>= \files -> for_ (take 1 files) \file -> do
+                    bytes <- BS.readFile file
+                    BS.writeFile file (BS.map (\b -> if b == 65 then 66 else b) bytes)
             )
         ,
             ( "起点の記録がない"
-            , \root i@(Id own) _ -> removeFile (folder root i </> (UUID.toString own <> ".owl"))
+            , \root i _ -> commitFiles root i >>= \files -> for_ files removeFile
             )
         ,
             ( "切り替えの記録が壊れた"
@@ -236,8 +244,9 @@ spec = describe "仮想帳簿（6.24.8）" do
                     openedTips back `shouldBe` openedTips (approvalBook given)
     it "FR-MGT-008 読めない仮想帳簿も一覧に残り、破棄できる" $
         withApprovalBook \given -> do
-            (i@(Id own), _) <- simulated given
-            BS.writeFile (folder (approvalRoot given) i </> (UUID.toString own <> ".owl")) "???"
+            (i, _) <- simulated given
+            files <- commitFiles (approvalRoot given) i
+            for_ files \file -> BS.writeFile file "???"
             listed <- listSandboxes (approvalBook given) >>= accepted
             [(j, either (const False) (const True) book) | (j, book) <- listed] `shouldBe` [(i, False)]
             discardSandboxBook (approvalBook given) i >>= accepted

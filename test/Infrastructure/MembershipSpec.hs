@@ -105,7 +105,7 @@ spec = do
                     book
                     invite
                     own
-                    (encodePairResponse joined misdirected)
+                    (encodePairResponse joined misdirected [])
             either (const True) (const False) accepted `shouldBe` True
             readKey recipientKeys repository claimed (TrustedSigner own 1) `shouldReturn` Right Nothing
             readKey recipientKeys repository claimed (DataKey 1) `shouldReturn` Right Nothing

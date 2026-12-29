@@ -7,8 +7,10 @@ module Infrastructure.Lineage.KeyRing
     , deskRecord
     , custodyOf
     , deviceSigner
+    , deviceVerifier
     , keepRecordKey
     , newRecordKey
+    , newRecordKeyFor
     , heldKey
     , originalKey
     , witnessCopy
@@ -30,6 +32,7 @@ import Data.Set (Set)
 import Data.UUID.Types (UUID)
 import Eyrie
 
+import Data.ByteArray qualified as BA
 import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -37,8 +40,9 @@ import Data.UUID.Types qualified as UUID
 import Steady.Ed25519 qualified as Ed
 import Steady.X25519 qualified as X25519
 
+import Domain.Authority.Key (VerifyingKey (DeviceVerifier))
 import Domain.Book (BookId)
-import Domain.Membership (PeerId)
+import Domain.Membership (PeerId, mkMemberSigningKey)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto (deriveDeviceKey, deriveFromRecordKey)
 import Infrastructure.Crypto.KeyStore
@@ -78,6 +82,15 @@ deviceSigner :: Desk -> IO (Either KeyStoreError (Maybe Signer))
 deviceSigner desk = fmap (>>= fmap keySigner . maybeCryptoError . Ed.secretKey) <$> readSlot desk SigningKey
 
 
+-- | この端末の署名の公開鍵。別の記録に端末を登録するときに使う。
+deviceVerifier :: Desk -> IO (Either KeyStoreError (Maybe VerifyingKey))
+deviceVerifier desk = fmap (>>= verifier) <$> readSlot desk SigningKey
+    where
+        verifier raw = do
+            secret <- maybeCryptoError (Ed.secretKey raw)
+            DeviceVerifier <$> mkMemberSigningKey (BA.convert (Ed.toPublic secret))
+
+
 heldKey :: Desk -> KeyName -> IO (Either KeyStoreError (Maybe ScrubbedBytes))
 heldKey desk = readSlot desk . RecordKeyNamed . keyNameBytes
 
@@ -92,13 +105,24 @@ originalKey desk name = fmap (fmap (`deriveFromRecordKey` "owl/original/1")) <$>
 
 -- | 置き場に入れてから、名前を返す。入れられなければ、その鍵で書いてはならない。
 keepRecordKey :: Desk -> ScrubbedBytes -> IO (Either KeyStoreError KeyName)
-keepRecordKey desk raw = case (,) <$> deskRecord desk <*> recordKey raw of
-    Just (record, key) | Just name <- nameOfKey record key -> (name <$) <$> keepNamed desk (name, raw)
+keepRecordKey desk raw = case deskRecord desk of
+    Just record -> keepRecordKeyFor record desk raw
+    Nothing -> pure (Left InvalidKeySize)
+
+
+-- | 別の記録（仮想帳簿）の鍵。名前は、その記録の名前で計算する。違う名前で付けると、開くときに引けない。
+keepRecordKeyFor :: RecordName -> Desk -> ScrubbedBytes -> IO (Either KeyStoreError KeyName)
+keepRecordKeyFor record desk raw = case recordKey raw of
+    Just key | Just name <- nameOfKey record key -> (name <$) <$> keepNamed desk (name, raw)
     _ -> pure (Left InvalidKeySize)
 
 
 newRecordKey :: Desk -> IO (Either KeyStoreError KeyName)
 newRecordKey desk = getRandomBytes 32 >>= keepRecordKey desk
+
+
+newRecordKeyFor :: RecordName -> Desk -> IO (Either KeyStoreError KeyName)
+newRecordKeyFor record desk = getRandomBytes 32 >>= keepRecordKeyFor record desk
 
 
 {- | 手元の封筒から、足りない鍵を取り込む。取り込んだ鍵の名前を返す。

@@ -15,14 +15,18 @@ where
 import Control.Monad (unless)
 import Data.Aeson (object, (.:), (.=))
 import Data.ByteString (ByteString)
+import Data.Foldable (toList)
 import Data.IORef (IORef, readIORef)
+import Data.Maybe (isJust, mapMaybe)
 import Data.Text (Text)
 import Data.Time.Clock (addUTCTime, getCurrentTime)
 import Data.UUID.Types (UUID)
+import Eyrie (attachedOnes, attachedTo, localStore)
 
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Types qualified as Aeson
 import Data.ByteString.Lazy qualified as LBS
+import Data.Set qualified as Set
 
 import Domain.Book (BookId)
 import Domain.Membership
@@ -31,9 +35,12 @@ import Domain.Shared.Id (Id (..))
 import Infrastructure.Codec (Stored (..), canonicalJson, parseStored)
 import Infrastructure.Crypto.KeyStore (KeySlot (..), KeyStoreError, readKey, stagedKeyStore)
 import Infrastructure.Ipc.Message (Exporter, exporterBytes)
+import Infrastructure.Lineage.Envelope (Addressed (..), addressed, envelopePayload)
+import Infrastructure.Lineage.KeyRing (wrapMissing)
 import Infrastructure.Membership
 import Infrastructure.OpenBook.Peers.Common
 import Infrastructure.OpenBook.Session
+import Infrastructure.OpenBook.Session.Lineage (deskFor, recordFolder)
 import Query.NetworkPulse (ConnRole (..))
 
 
@@ -115,15 +122,19 @@ prepareAsMember session membership terms joined exchange inviterEpoch = do
         org = termsOrganization terms
         members = findAllMembers membership
     wrapped <-
-        wrapKeysForMember
-            (openedKeys session)
-            repository
-            (openedPeer session)
-            org
-            (membershipEpoch membership)
-            joined
-            exchange
-            (membershipDataKeyVersion membership)
+        if isJust (openedLineage session)
+            then pure (Right [])
+            else
+                wrapKeysForMember
+                    (openedKeys session)
+                    repository
+                    (openedPeer session)
+                    org
+                    (membershipEpoch membership)
+                    joined
+                    exchange
+                    (membershipDataKeyVersion membership)
+    recordEnvelopes <- recordEnvelopesFor session book exchange
     (staged, commitPins) <- stagedKeyStore (openedKeys session)
     pinned <- writeTrustedPins staged repository (openedPeer session) members
     seed <- readKey (openedKeys session) repository (openedPeer session) SigningKey
@@ -135,8 +146,9 @@ prepareAsMember session membership terms joined exchange inviterEpoch = do
             Right (Just secret) ->
                 signJoinedMembership secret org book (openedPeer session) inviterEpoch validUntil members
             _ -> Nothing
-    pure case (wrapped, pinned, signedList) of
-        (Right envelopes, Right (), Just signed) -> Right (commitPins, envelopes, encodePairResponse signed envelopes)
+    pure case (wrapped, recordEnvelopes, pinned, signedList) of
+        (Right envelopes, Right recordPayloads, Right (), Just signed) ->
+            Right (commitPins, envelopes, encodePairResponse signed envelopes recordPayloads)
         _ -> Left PeerKeyUnavailable
 
 
@@ -206,3 +218,31 @@ pairRequest keys peer code signing exchange exporter = do
                     )
                 )
             )
+
+
+{- | 記録の鍵の封筒を、参加する端末あてに包む。渡す鍵は、既に封筒のある鍵のうち
+この端末が持っているもの。参加の記録で受け渡しが決まる鍵と、複製を開く鍵が含まれる。
+-}
+recordEnvelopesFor
+    :: OpenBook -> BookId -> MemberExchangeKey -> IO (Either PeerError [ByteString])
+recordEnvelopesFor session book exchange
+    | Nothing <- openedLineage session = pure (Right [])
+    | otherwise = do
+        attached <- attachedTo (localStore (recordFolder (openedRoot session)))
+        case attached of
+            Left _ -> pure (Left PeerKeyUnavailable)
+            Right ones -> do
+                let
+                    held = mapMaybe addressed (toList (attachedOnes ones))
+                    wanted =
+                        Set.fromList
+                            [ Addressed (keyInside one) (memberExchangeKeyBytes exchange)
+                            | one <- held
+                            ]
+                    desk = deskFor (openedKeys session) (openedPeer session) book
+                wrapped <- wrapMissing desk (toList (attachedOnes ones)) wanted
+                pure case wrapped of
+                    Left _ -> Left PeerKeyUnavailable
+                    Right envelopes
+                        | null envelopes && not (null held) -> Left PeerKeyUnavailable
+                        | otherwise -> Right (map envelopePayload envelopes)

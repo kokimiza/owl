@@ -37,12 +37,14 @@ import Infrastructure.Backup.Catalog (Catalog (..), encodeSummary, parseBackup, 
 import Infrastructure.Codec.Redactable (plainBody)
 import Infrastructure.Crypto.KeyStore (KeySlot (DataKey), KeyStore, writeKey)
 import Infrastructure.Membership (signingEpoch)
+import Infrastructure.OpenBook (BookCheck (..), checkBook, openedState, openedTxHistory)
 import Infrastructure.Store.Identity (identityFile, loadIdentity)
 import Infrastructure.Store.Layout (StoreReason (..))
 import Infrastructure.Store.Object (objectFiles, sealVerified)
 import Infrastructure.Store.Pack (encodePack, packFiles, packLoose, packPath)
 import Infrastructure.Store.Tx (LoadReport (..), StoredBook (..), loadBook)
 import Query.OriginalPlacesView (OriginalPlacesView (..), originalPlaces)
+import Support.ApprovalBook (ApprovalBook (..), openWith, withApprovalBook)
 import Support.Fixtures (expectRight)
 import Support.History
 import Support.Store (memoryKeyStore, otherPeer, saveHistory, testKeys, testPeer)
@@ -358,3 +360,68 @@ spec = aroundAll buildOnce $ do
                     Left (BackupStore _) -> True
                     _ -> False
                 listDirectory dest `shouldReturn` []
+    describe "記録のある帳簿のバックアップ・復元・検査" $ do
+        it "backs up the record, verifies without a key, restores verified, and checks" $ \_ ->
+            withApprovalBook \given -> withTempDir \dest -> withTempDir \parent -> do
+                report <-
+                    expectRight "a backup"
+                        =<< backupBook (approvalKeys given) (approvalRoot given) testPeer dest now
+                backupTxCount report `shouldBe` length (openedTxHistory (approvalBook given))
+                verifyBackup (backupPath report) `returnsSatisfying` either (const False) (> 0)
+                doesDirectoryExist (backupPath report </> ".owl") `shouldReturn` False
+                doesDirectoryExist (backupPath report </> "record") `shouldReturn` True
+                manifest <- Aeson.decodeStrict <$> BS.readFile (backupManifestFile (backupPath report))
+                case manifest of
+                    Just (Aeson.Object o) -> KeyMap.keys o `shouldMatchList` ["catalog", "summary", "signature"]
+                    _ -> expectationFailure "no manifest"
+                checked <-
+                    expectRight "a check" =<< checkBook (approvalKeys given) testPeer now (approvalRoot given)
+                checkedTxs checked `shouldBe` backupTxCount report
+                checkedState checked `shouldBe` openedState (approvalBook given)
+                restored <-
+                    restoreBook (approvalKeys given) (backupPath report) (parent </> "restored") testPeer
+                case restored of
+                    Right (RestoredVerified r) -> restoredTxCount r `shouldBe` backupTxCount report
+                    other -> expectationFailure (show other)
+                reopened <- openWith (approvalKeys given) (parent </> "restored")
+                openedState reopened `shouldBe` openedState (approvalBook given)
+        it "places the copy for a device without keys, and refuses altered or unsigned summaries" $ \_ ->
+            withApprovalBook \given -> withTempDir \dest -> withTempDir \parent -> do
+                report <-
+                    expectRight "a backup"
+                        =<< backupBook (approvalKeys given) (approvalRoot given) testPeer dest now
+                fresh <- memoryKeyStore
+                awaiting <- restoreBook fresh (backupPath report) (parent </> "copy") otherPeer
+                case awaiting of
+                    Right (RestoredAwaitingKeys path _ at) -> do
+                        path `shouldBe` parent </> "copy"
+                        at `shouldBe` now
+                        doesDirectoryExist (path </> "record") `shouldReturn` True
+                    other -> expectationFailure (show other)
+                -- 署名を書き換えた目録は、鍵を持つ端末では確定しない
+                raw <- BS.readFile (backupManifestFile (backupPath report))
+                let
+                    marker = "\"signature\":\""
+                    (headPart, rest) = BS.breakSubstring marker raw
+                case BS.uncons (BS.drop (BS.length marker) rest) of
+                    Just (digit, tail') -> do
+                        let
+                            flipped = if digit == 48 then 49 else 48
+                        BS.writeFile
+                            (backupManifestFile (backupPath report))
+                            (headPart <> marker <> BS.cons flipped tail')
+                        restoreBook (approvalKeys given) (backupPath report) (parent </> "forged") testPeer
+                            `returnsSatisfying` \case
+                                Left (NotABackup _ BackupCatalogSignatureMismatch) -> True
+                                _ -> False
+                        doesDirectoryExist (parent </> "forged") `shouldReturn` False
+                    Nothing -> expectationFailure "no signature"
+                -- 記録のファイルを書き換えると、鍵なしの照合で分かる
+                commits <- listDirectory (backupPath report </> "record" </> "commits")
+                case commits of
+                    f : _ -> do
+                        BS.appendFile (backupPath report </> "record" </> "commits" </> f) "x"
+                        verifyBackup (backupPath report) `returnsSatisfying` \case
+                            Left (BackupDamaged _) -> True
+                            _ -> False
+                    [] -> expectationFailure "no commits"

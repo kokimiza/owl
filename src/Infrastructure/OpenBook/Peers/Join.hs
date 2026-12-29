@@ -17,6 +17,7 @@ import Data.Maybe (isJust)
 import Data.Text (Text)
 import Data.Time.Clock (diffUTCTime, getCurrentTime)
 import Data.UUID.Types (UUID)
+import System.Directory (doesDirectoryExist)
 import System.Timeout (timeout)
 
 import Domain.Book (BookId, bookMembership)
@@ -38,10 +39,14 @@ import Infrastructure.Ipc.Message
     , parseAddress
     , unspecifiedFor
     )
+import Infrastructure.Lineage.Chronicle (Chronicle (..))
+import Infrastructure.Lineage.Envelope (recordEnvelope)
+import Infrastructure.Lineage.KeyRing (takeDelivered)
 import Infrastructure.Membership
 import Infrastructure.OpenBook.Peers.Common
 import Infrastructure.OpenBook.Peers.Response
 import Infrastructure.OpenBook.Session
+import Infrastructure.OpenBook.Session.Lineage (deskFor, lineageIn, recordFolder)
 import Infrastructure.Store.Identity (loadIdentity)
 import Infrastructure.Store.Tx (StoredBook (..), loadBook)
 import Query.NetworkPulse (ConnRole (..), Telemetry (..))
@@ -146,24 +151,47 @@ verifyInviter
     -> ByteString
     -> IO Bool
 verifyInviter keys peer root code exporter connRole claimed proof = do
-    loaded <- loadBook keys root peer
-    pure case loaded of
-        Right stored
-            | Just book <- storedBookId stored
-            , membershipOrganization membership == Just (codeOrganization code)
-            , isJust (currentMember (Id claimed) membership) ->
-                verifyPeerProof
-                    membership
-                    (codeOrganization code)
-                    book
-                    peer
-                    connRole
-                    claimed
-                    (exporterBytes exporter)
-                    proof
-            where
-                membership = bookMembership (storedState stored)
-        _ -> True
+    recorded <- doesDirectoryExist (recordFolder root)
+    if recorded
+        then do
+            opened <- lineageIn keys peer root False
+            pure case opened of
+                Right (Just (_, chronicle, _))
+                    | membershipOrganization membership == Just (codeOrganization code)
+                    , isJust (currentMember (Id claimed) membership) ->
+                        verifyPeerProof
+                            membership
+                            (codeOrganization code)
+                            (codeBook code)
+                            peer
+                            connRole
+                            claimed
+                            (exporterBytes exporter)
+                            proof
+                    where
+                        membership = bookMembership (chronicled chronicle)
+                _ -> True
+        else verifyStored
+    where
+        verifyStored = do
+            loaded <- loadBook keys root peer
+            pure case loaded of
+                Right stored
+                    | Just book <- storedBookId stored
+                    , membershipOrganization membership == Just (codeOrganization code)
+                    , isJust (currentMember (Id claimed) membership) ->
+                        verifyPeerProof
+                            membership
+                            (codeOrganization code)
+                            book
+                            peer
+                            connRole
+                            claimed
+                            (exporterBytes exporter)
+                            proof
+                    where
+                        membership = bookMembership (storedState stored)
+                _ -> True
 
 
 -- | 受け取った構成員の一覧と包装された鍵を確かめ、帳簿が読めることを確かめる。
@@ -181,7 +209,7 @@ acceptPairResponse keys peer root book@(Id repository) code claimed payload = do
     -- 検証を終えるまで、鍵の置き場への書込は手元に溜める（9.10.3：検証を副作用の前に置く）
     (staged, commit) <- stagedKeyStore keys
     runExceptT do
-        (joined, envelopes) <- maybe refused pure (decodePairResponse payload)
+        (joined, envelopes, recordPayloads) <- maybe refused pure (decodePairResponse payload)
         let
             org = joinedOrganization joined
             members = joinedMembers joined
@@ -206,9 +234,25 @@ acceptPairResponse keys peer root book@(Id repository) code claimed payload = do
             ( either (const (Left PeerPairingFailed)) Right
                 <$> acceptKeyEnvelopes staged repository peer provisional envelopes
             )
+        -- 記録の鍵の封筒を取り込む。名前と中身の合わない鍵は取り込まれない
+        ExceptT
+            ( either (const (Left PeerPairingFailed)) (const (Right ()))
+                <$> takeDelivered (deskFor staged peer book) (map recordEnvelope recordPayloads)
+            )
         -- 手元の複製は組織の作成・PeerAdded より前のことがある。受け取った鍵で読めることと、組織が食い違わないことを確かめる
-        stored <- ExceptT (either (const (Left PeerPairingFailed)) Right <$> loadBook staged root peer)
-        unless (all (== org) (membershipOrganization (bookMembership (storedState stored)))) refused
+        recorded <- liftIO (doesDirectoryExist (recordFolder root))
+        if recorded
+            then do
+                opened <- liftIO (lineageIn staged peer root False)
+                case opened of
+                    Right (Just (_, chronicle, _)) ->
+                        unless
+                            (all (== org) (membershipOrganization (bookMembership (chronicled chronicle))))
+                            refused
+                    _ -> refused
+            else do
+                stored <- ExceptT (either (const (Left PeerPairingFailed)) Right <$> loadBook staged root peer)
+                unless (all (== org) (membershipOrganization (bookMembership (storedState stored)))) refused
         -- 確定：鍵の置き場への書込（同じ値の書き直しなので、途中で失敗しても参加をやり直せば揃う）、
         -- KeyEnvelope、複製が追いつくまでの同期の認証の根拠となる一覧（9.10.2）
         ExceptT (either (const (Left PeerKeyUnavailable)) Right <$> commit)

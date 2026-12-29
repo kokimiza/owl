@@ -11,6 +11,8 @@ module Infrastructure.Lineage.Envelope
     , wrapped
     , unwrapped
     , pieces
+    , recordEnvelope
+    , envelopePayload
     )
 where
 
@@ -92,3 +94,12 @@ pieces lengths bytes
                 (before, piece) = BS.splitAt (BS.length rest - size) rest
             in
                 (before, piece : taken)
+
+
+-- | 付帯物として置く前の封筒。参加の応答で渡すときも、同じ形にする。
+recordEnvelope :: ByteString -> Attachment
+recordEnvelope = Attachment envelopeKind
+
+
+envelopePayload :: Attachment -> ByteString
+envelopePayload = payload

@@ -1,7 +1,7 @@
 {- | eyrie の記録を、開いた帳簿の器に入れる（packages/eyrie/docs/design/08-owl.md 8.3）。
 
 記録は帳簿のフォルダの @record/@ に置く。仮想帳簿は正本とは別の記録として
-@sandbox/<識別子>/record/@ に置き、正本の記録には書かない。
+@.owl/sandbox/<識別子>/record/@ に置き、正本の記録には書かない。
 -}
 module Infrastructure.OpenBook.Session.Lineage
     ( recordFolder
@@ -44,7 +44,7 @@ recordFolder root = root </> "record"
 
 -- | 仮想帳簿の記録の置き場。正本とは別の記録にする。
 sandboxRecordFolder :: FilePath -> SandboxId -> FilePath
-sandboxRecordFolder root (Id sandbox) = root </> "sandbox" </> show sandbox </> "record"
+sandboxRecordFolder root (Id sandbox) = root </> ".owl" </> "sandbox" </> show sandbox </> "record"
 
 
 deskFor :: KeyStore -> UUID -> BookId -> Desk
