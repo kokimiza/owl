@@ -235,12 +235,13 @@ appendSeal desk lineage chronicle seal =
         Left failure -> pure (Left failure)
         Right current ->
             checkErasureCheckpoint desk chronicle current >>= \case
-                Left ErasureCheckpointMissing -> append current False
+                Left ErasureCheckpointMissing -> append current
                 Left failure -> pure (Left failure)
-                Right trusted -> append trusted True
+                Right trusted -> append trusted
     where
-        append current checkpointReady
-            | sealSequence (erasureSealBody seal) /= nextSealSequence current =
+        append current
+            | sealSequence (erasureSealBody seal) == 0
+                || sealSequence (erasureSealBody seal) > nextSealSequence current =
                 pure (Left (ErasureStateConflict SealSequenceGap))
             | otherwise =
                 sealAttachment desk lineage chronicle seal >>= \case
@@ -248,15 +249,7 @@ appendSeal desk lineage chronicle seal =
                     Right attachment ->
                         attachRecordAttachments lineage [attachment] >>= \case
                             Left _ -> pure (Left ErasureAttachmentStoreFailure)
-                            Right updated ->
-                                if checkpointReady
-                                    then loadOriginalErasure desk updated chronicle >>= \case
-                                        Left failure -> pure (Left failure)
-                                        Right latest ->
-                                            initializeErasureCheckpoint desk latest >>= \case
-                                                Left failure -> pure (Left failure)
-                                                Right () -> pure (Right updated)
-                                    else pure (Right updated)
+                            Right updated -> pure (Right updated)
 
 appendLocationErased
     :: Desk
@@ -318,36 +311,44 @@ checkErasureCheckpoint
     -> IO (Either OriginalErasureCodecError OriginalErasureState)
 checkErasureCheckpoint desk chronicle state = case (deskBook desk, deskPeer desk) of
     (Id book, Id peer) ->
-        readCredential (deskStore desk) book peer checkpointLabel >>= \case
-            Left _ -> pure (Left ErasureCheckpointMissing)
-            Right Nothing
-                | null (sealsOf state)
-                    && length (findAllMembers (bookMembership (chronicled chronicle))) == 1 ->
-                    initializeErasureCheckpoint desk state >>= \case
-                        Left failure -> pure (Left failure)
-                        Right () -> pure (Right state)
-                | otherwise -> pure (Left ErasureCheckpointMissing)
-            Right (Just raw) ->
-                let bytes = BA.convert raw
-                in if BS.length bytes /= 72
-                    then pure (Left ErasureCheckpointMalformed)
-                    else do
-                        let
-                            previousCount = decodeCount (BS.take 8 bytes)
-                            current = sealsInOrder state
-                            currentCount = fromIntegral (length current)
-                            previousDigest = BS.drop 8 bytes
-                            prefixDigest = checkpointDigest (take (fromIntegral previousCount) current)
-                        if currentCount < previousCount
-                            then pure (Left ErasureCheckpointBehind)
-                            else if previousDigest /= prefixDigest
-                                then pure (Left ErasureCheckpointMismatch)
-                                else if currentCount > previousCount
-                                    then initializeErasureCheckpoint desk state >>= \case
-                                        Left failure -> pure (Left failure)
-                                        Right () -> pure (Right state)
-                                    else pure (Right state)
-
+        let
+            otherPeers =
+                [ memberPeer member
+                | member <- findAllMembers (bookMembership (chronicled chronicle))
+                , memberRevokedAt member == Nothing
+                , memberPeer member /= Id peer
+                ]
+            noOtherPeers = null otherPeers
+        in
+            readCredential (deskStore desk) book peer checkpointLabel >>= \case
+                Left _ -> pure (Left ErasureCheckpointMissing)
+                Right Nothing
+                    | null (sealsOf state) && noOtherPeers ->
+                        initializeErasureCheckpoint desk state >>= \case
+                            Left failure -> pure (Left failure)
+                            Right () -> pure (Right state)
+                    | otherwise -> pure (Left ErasureCheckpointMissing)
+                Right (Just raw) ->
+                    let bytes = BA.convert raw
+                    in if BS.length bytes /= 72
+                        then pure (Left ErasureCheckpointMalformed)
+                        else do
+                            let
+                                previousSequence = decodeCount (BS.take 8 bytes)
+                                current = sealsInOrder state
+                                currentSequence = maximum (0 : map sealSequence current)
+                                previousDigest = BS.drop 8 bytes
+                                prefixDigest =
+                                    checkpointDigest (filter ((<= previousSequence) . sealSequence) current)
+                            if currentSequence < previousSequence
+                                then pure (Left ErasureCheckpointBehind)
+                                else if previousDigest /= prefixDigest
+                                    then pure (Left ErasureCheckpointMismatch)
+                                    else if currentSequence > previousSequence && noOtherPeers
+                                        then initializeErasureCheckpoint desk state >>= \case
+                                            Left failure -> pure (Left failure)
+                                            Right () -> pure (Right state)
+                                        else pure (Right state)
 
 initializeErasureCheckpoint
     :: Desk
@@ -366,11 +367,10 @@ checkpointLabel = "original-erasure/checkpoint"
 
 checkpointOf :: OriginalErasureState -> ByteString
 checkpointOf state =
-    LBS.toStrict (Builder.toLazyByteString (Builder.word64BE count))
+    LBS.toStrict (Builder.toLazyByteString (Builder.word64BE sequenceNumber))
         <> TE.encodeUtf8 (digestHex (checkpointDigest (sealsInOrder state)))
     where
-        count = fromIntegral (length (sealsInOrder state))
-
+        sequenceNumber = maximum (0 : map sealSequence (sealsOf state))
 
 checkpointDigest :: [OriginalErasureSealBody] -> ByteString
 checkpointDigest seals =
