@@ -203,7 +203,7 @@ judge at event following judged = case event of
             ClearingEvent (Clearing.ClearingCancelled i _)
                 | Just c <- Clearing.findClearing i (bookClearing book) ->
                     unless (isKnownThroughout at c (judgedClearings judged)) (Left (OverwritesUnknown (ClearingCell i)))
-            ClosingEvent closing | Just close <- closeIn closing -> case findUnseen book close of
+            ClosingEvent closing | Just close <- closeIn closing -> case findUnseen (writtenAt at) book close of
                 [] -> Right ()
                 unseen -> Left (MissedByClosing unseen)
             AssessmentEvent (Assessment.AssessmentProposed assessment) ->
