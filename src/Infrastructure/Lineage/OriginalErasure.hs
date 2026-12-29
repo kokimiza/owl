@@ -18,50 +18,50 @@ module Infrastructure.Lineage.OriginalErasure
     )
 where
 
- import Control.Monad (filterM)
- import Crypto.Error (maybeCryptoError)
- import Data.Aeson (Value, object, (.:), (.=))
- import Data.Aeson.RFC8785 (encodeCanonical)
- import Data.Aeson.Types (parseEither)
+import Control.Monad (filterM)
+import Crypto.Error (maybeCryptoError)
+import Data.Aeson (Value, object, (.:), (.=))
+import Data.Aeson.RFC8785 (encodeCanonical)
+import Data.Aeson.Types (parseEither)
  import Data.Bits (shiftL, (.|.))
- import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
- import Data.ByteString (ByteString)
+import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
+import Data.ByteString (ByteString)
  import Data.Foldable (foldl')
- import Data.List (sortOn)
- import Data.Word (Word64)
- import Eyrie
+import Data.List (sortOn)
+import Data.Word (Word64)
+import Eyrie
 import Eyrie.Commit (KeyName, keyName, keyNameBytes)
 import Eyrie.Format.Message (Attachment (..), Greeting (..), readGreeting)
 
- import Data.Aeson qualified as Aeson
- import Data.ByteArray qualified as BA
- import Data.ByteString qualified as BS
+import Data.Aeson qualified as Aeson
+import Data.ByteArray qualified as BA
+import Data.ByteString qualified as BS
  import Data.ByteString.Builder qualified as Builder
- import Data.ByteString.Lazy qualified as LBS
- import Data.Map.Strict qualified as Map
- import Data.Set qualified as Set
+import Data.ByteString.Lazy qualified as LBS
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.UUID.Types qualified as UUID
 import Steady.Ed25519 qualified as Ed
 import Steady.Utf8 qualified as Utf8
 
- import Domain.Book (BookId, TxHeader (..))
- import Domain.Book.State (bookEvidence, bookMembership)
- import Domain.Event (DomainEvent (..))
- import Domain.Membership
-     ( PeerId
-     , findAllMembers
-     , memberPeer
-     , memberRevokedAt
+import Domain.Book (BookId, TxHeader (..))
+import Domain.Book.State (bookEvidence, bookMembership)
+import Domain.Event (DomainEvent (..))
+import Domain.Membership
+    ( PeerId
+    , findAllMembers
+    , memberPeer
+    , memberRevokedAt
      , memberSigningKey
      , memberSigningKeyBytes
-     , validAt
-     )
+    , validAt
+    )
  import Domain.OriginalErasure
- import Domain.Redaction (RedactionEvent (..))
- import Domain.Shared.Digest
- import Domain.Shared.Epoch (Epoch)
+import Domain.Redaction (RedactionEvent (..))
+import Domain.Shared.Digest
+import Domain.Shared.Epoch (Epoch)
 import Domain.Shared.Id (Id (..), Kind (KArtifact, KEvidence, KTx))
 import Domain.Storage.Location (LocationId)
 import Infrastructure.Codec.Stored (Stored (..), exactFields, settled, version)
@@ -69,26 +69,26 @@ import Infrastructure.Crypto
     ( deriveFromRecordKey
     , openBytes
     , sealBytes
-     , signBody
-     , verifyBody
-     )
+    , signBody
+    , verifyBody
+    )
  import Infrastructure.Crypto.KeyStore
      ( KeySlot (SigningKey)
      , readCredential
      , readKey
      , writeCredential
      )
- import Infrastructure.Lineage.Chronicle (Chronicle (..))
- import Infrastructure.Lineage.KeyRing (Desk (..), heldKey)
- import Infrastructure.Lineage.Recording
+import Infrastructure.Lineage.Chronicle (Chronicle (..))
+import Infrastructure.Lineage.KeyRing (Desk (..), heldKey)
+import Infrastructure.Lineage.Recording
     ( OpenLineage
     , attachRecordAttachments
     , recordAttachments
     , recordAttachmentsNamed
-     , recordKeyNameFor
-     )
+    , recordKeyNameFor
+    )
  import Domain.Evidence qualified as Evidence
- data OriginalErasureCodecError
+data OriginalErasureCodecError
 
 
 data OriginalErasureCodecError
@@ -123,9 +123,9 @@ sealBodyFor
     -> Id 'KTx
     -> TxDigest
     -> Set LocationId
-     -> OriginalErasureSealBody
- sealBodyFor book sequenceNumber evidence artifact contentHash declaration declarationDigest locations =
-     OriginalErasureSealBody
+    -> OriginalErasureSealBody
+sealBodyFor book sequenceNumber evidence artifact contentHash declaration declarationDigest locations =
+    OriginalErasureSealBody
          ( sha256
              ( LBS.toStrict
                  ( encodeCanonical
@@ -150,7 +150,7 @@ sealBodyFor
          declaration
          declarationDigest
          locations
- logicalSealValue
+logicalSealValue
 
 logicalSealValue
     :: BookId
@@ -185,12 +185,12 @@ sealAttachment desk lineage chronicle seal = do
     let
         body = erasureSealBody seal
         attestation = erasureSealAttestation seal
-         membership = bookMembership (chronicled chronicle)
-     if sealBook body /= deskBook desk
-         then pure (Left ErasureWrongBook)
+        membership = bookMembership (chronicled chronicle)
+    if sealBook body /= deskBook desk
+        then pure (Left ErasureWrongBook)
          else
              if erasureAttestedBy attestation /= deskPeer desk
-                 then pure (Left ErasureSignerNotMember)
+                then pure (Left ErasureSignerNotMember)
                  else
                      if maybe
                          True
@@ -234,7 +234,7 @@ sealAttachment desk lineage chronicle seal = do
                                                                      signature of
                                                                      Left failure -> pure (Left failure)
                                                                      Right () -> encodePayload desk lineage (sealDeclarationTx body) value signature
- locationErasedAttachment
+locationErasedAttachment
 
 locationErasedAttachment
     :: Desk
@@ -249,34 +249,34 @@ locationErasedAttachment desk lineage chronicle body erased
         pure (Left ErasureDeclarationMismatch)
     | locationErasedBy (erasedAttestation erased) /= deskPeer desk =
         pure (Left ErasureSignerNotMember)
-     | validAt
-         (locationErasedBy (erasedAttestation erased))
-         (locationErasedEpoch (erasedAttestation erased))
+    | validAt
+        (locationErasedBy (erasedAttestation erased))
+        (locationErasedEpoch (erasedAttestation erased))
          (bookMembership (chronicled chronicle))
          == Nothing =
-         pure (Left ErasureSignerNotMember)
-     | otherwise = do
-         signer <- signingSecret desk
-         case signer of
-             Left failure -> pure (Left failure)
-             Right secret -> do
+        pure (Left ErasureSignerNotMember)
+    | otherwise = do
+        signer <- signingSecret desk
+        case signer of
+            Left failure -> pure (Left failure)
+            Right secret -> do
                  let
                      value = toStored (ErasureLocationPayload erased)
-                 case signBody secret erasureKind value of
-                     Left _ -> pure (Left ErasureSigningKeyUnavailable)
-                     Right signature ->
+                case signBody secret erasureKind value of
+                    Left _ -> pure (Left ErasureSigningKeyUnavailable)
+                    Right signature ->
                          case verifySigner
                              chronicle
                              (locationErasedBy (erasedAttestation erased))
                              (locationErasedEpoch (erasedAttestation erased))
                              value
                              signature of
-                             Left failure -> pure (Left failure)
-                             Right () -> encodePayload desk lineage (sealDeclarationTx body) value signature
+                            Left failure -> pure (Left failure)
+                            Right () -> encodePayload desk lineage (sealDeclarationTx body) value signature
 
- appendSeal
-     :: Desk
-     -> OpenLineage
+appendSeal
+    :: Desk
+    -> OpenLineage
     -> OpenLineage
     -> Chronicle
     -> OriginalErasureSeal
@@ -298,9 +298,9 @@ appendSeal desk lineage chronicle seal =
                     Left failure -> pure (Left failure)
                     Right attachment ->
                         attachRecordAttachments lineage [attachment] >>= \case
-                             Left _ -> pure (Left ErasureAttachmentStoreFailure)
-                             Right updated ->
-                                 if checkpointReady
+                            Left _ -> pure (Left ErasureAttachmentStoreFailure)
+                            Right updated ->
+                                if checkpointReady
                                      then
                                          loadOriginalErasure desk updated chronicle >>= \case
                                              Left failure -> pure (Left failure)
@@ -308,24 +308,24 @@ appendSeal desk lineage chronicle seal =
                                                  initializeErasureCheckpoint desk latest >>= \case
                                                      Left failure -> pure (Left failure)
                                                      Right () -> pure (Right updated)
-                                     else pure (Right updated)
+                                    else pure (Right updated)
 
- appendLocationErased
-     :: Desk
-     -> OpenLineage
+appendLocationErased
+    :: Desk
+    -> OpenLineage
     -> OpenLineage
     -> Chronicle
     -> OriginalErasureSealBody
     -> OriginalLocationErased
     -> IO (Either OriginalErasureCodecError OpenLineage)
- appendLocationErased desk lineage chronicle body erased =
-     locationErasedAttachment desk lineage chronicle body erased >>= \case
-         Left failure -> pure (Left failure)
+appendLocationErased desk lineage chronicle body erased =
+    locationErasedAttachment desk lineage chronicle body erased >>= \case
+        Left failure -> pure (Left failure)
          Right attachment ->
              attachRecordAttachments lineage [attachment] >>= \case
                  Left _ -> pure (Left ErasureAttachmentStoreFailure)
                  Right updated -> pure (Right updated)
- encodePayload
+encodePayload
 
 encodePayload
     :: Desk
@@ -379,9 +379,9 @@ checkErasureCheckpoint desk chronicle state = case (deskBook desk, deskPeer desk
                     && length (findAllMembers (bookMembership (chronicled chronicle))) == 1 ->
                     initializeErasureCheckpoint desk state >>= \case
                         Left failure -> pure (Left failure)
-                         Right () -> pure (Right state)
-                 | otherwise -> pure (Left ErasureCheckpointMissing)
-             Right (Just raw) ->
+                        Right () -> pure (Right state)
+                | otherwise -> pure (Left ErasureCheckpointMissing)
+            Right (Just raw) ->
                  let
                      bytes = BA.convert raw
                  in
@@ -406,7 +406,7 @@ checkErasureCheckpoint desk chronicle state = case (deskBook desk, deskPeer desk
                                                          Left failure -> pure (Left failure)
                                                          Right () -> pure (Right state)
                                                  else pure (Right state)
- initializeErasureCheckpoint
+initializeErasureCheckpoint
 
 initializeErasureCheckpoint
     :: Desk
@@ -432,13 +432,13 @@ checkpointOf state =
 
 
 checkpointDigest :: [OriginalErasureSealBody] -> ByteString
- checkpointDigest seals =
-     TE.encodeUtf8
-         ( digestHex
+checkpointDigest seals =
+    TE.encodeUtf8
+        ( digestHex
              ( sha256 (LBS.toStrict (encodeCanonical (toStored (map sealId seals))))
-                 :: OriginalErasureCheckpointDigest
-             )
-         )
+                :: OriginalErasureCheckpointDigest
+            )
+        )
 
 
 decodeCount :: ByteString -> Word64
@@ -487,9 +487,9 @@ recordPeerReceipt desk lineage chronicle peer hello =
                     localPeer
                     (receiptLabel remote)
                     (BA.convert marker)
-                     >>= \case
-                         Left _ -> pure (Left ErasureKeyUnavailable)
-                         Right () -> case verified of
+                    >>= \case
+                        Left _ -> pure (Left ErasureKeyUnavailable)
+                        Right () -> case verified of
                              Right state
                                  | marker == checkpointOf state && marker /= BS.replicate 72 0 ->
                                      allPeersHaveSeals desk chronicle state >>= \case
@@ -498,11 +498,11 @@ recordPeerReceipt desk lineage chronicle peer hello =
                                              initializeErasureCheckpoint desk state >>= \case
                                                  Left failure -> pure (Left failure)
                                                  Right () -> pure (Right True)
-                             Left failure -> pure (Left failure)
-                             _ -> pure (Right False)
+                            Left failure -> pure (Left failure)
+                            _ -> pure (Right False)
 
- allPeersHaveSeals :: Desk -> Chronicle -> OriginalErasureState -> IO Bool
- allPeersHaveSeals desk chronicle state = null <$> peersWithoutSeals desk chronicle state
+allPeersHaveSeals :: Desk -> Chronicle -> OriginalErasureState -> IO Bool
+allPeersHaveSeals desk chronicle state = null <$> peersWithoutSeals desk chronicle state
 allPeersHaveSeals desk chronicle state = null <$> peersWithoutSeals desk chronicle state
 
 
@@ -520,11 +520,11 @@ peersWithoutSeals desk chronicle state =
         hasReceipt (Id peer) = case (deskBook desk, deskPeer desk) of
             (Id book, Id localPeer) ->
                 readCredential (deskStore desk) book localPeer (receiptLabel peer) >>= \case
-                     Right (Just raw) -> pure (BA.convert raw == expected)
-                     _ -> pure False
+                    Right (Just raw) -> pure (BA.convert raw == expected)
+                    _ -> pure False
 
- receiptLabel :: UUID.UUID -> String
- receiptLabel peer = "original-erasure/receipt/" <> T.unpack (UUID.toText peer)
+receiptLabel :: UUID.UUID -> String
+receiptLabel peer = "original-erasure/receipt/" <> T.unpack (UUID.toText peer)
 receiptLabel peer = "original-erasure/receipt/" <> T.unpack (UUID.toText peer)
 
 
@@ -597,29 +597,29 @@ parseEnvelope bytes = do
         parser = Aeson.withObject "OriginalErasure" \o -> do
             exactFields "OriginalErasure" ["format", "payload", "signature"] o
             version "OriginalErasure" 1 =<< o .: "format"
-             payloadValue <- o .: "payload"
-             parsed <- settled (fromStored payloadValue)
-             signatureHex <- o .: "signature"
+            payloadValue <- o .: "payload"
+            parsed <- settled (fromStored payloadValue)
+            signatureHex <- o .: "signature"
              signature <-
                  either
                      (const (fail "invalid signature encoding"))
                      pure
                      (convertFromBase Base16 (TE.encodeUtf8 signatureHex))
-             pure (parsed, signature)
+            pure (parsed, signature)
 
 
 verifyPayload
     :: Desk
     -> Chronicle
     -> OriginalErasurePayload
-     -> ByteString
-     -> IO (Either OriginalErasureCodecError OriginalErasurePayload)
- verifyPayload desk chronicle payload signature = do
+    -> ByteString
+    -> IO (Either OriginalErasureCodecError OriginalErasurePayload)
+verifyPayload desk chronicle payload signature = do
      let
          (peer, epoch) = case payload of
-             ErasureSealPayload seal ->
-                 ( erasureAttestedBy (erasureSealAttestation seal)
-                 , erasureAttestedEpoch (erasureSealAttestation seal)
+            ErasureSealPayload seal ->
+                ( erasureAttestedBy (erasureSealAttestation seal)
+                , erasureAttestedEpoch (erasureSealAttestation seal)
                 )
             ErasureLocationPayload erased ->
                 ( locationErasedBy (erasedAttestation erased)
@@ -641,13 +641,13 @@ validatePayload
     :: Desk
     -> Chronicle
     -> OriginalErasurePayload
-     -> IO (Either OriginalErasureCodecError OriginalErasurePayload)
- validatePayload desk chronicle payload = case payload of
-     ErasureSealPayload seal -> do
+    -> IO (Either OriginalErasureCodecError OriginalErasurePayload)
+validatePayload desk chronicle payload = case payload of
+    ErasureSealPayload seal -> do
          let
              body = erasureSealBody seal
-         if sealBook body /= deskBook desk
-             then pure (Left ErasureWrongBook)
+        if sealBook body /= deskBook desk
+            then pure (Left ErasureWrongBook)
              else
                  if sealId body
                      /= sealId
@@ -674,7 +674,7 @@ validatePayload
                                                  || Evidence.artifactHash (Evidence.originalArtifact evidence) /= sealContentHash body ->
                                                  pure (Left ErasureDeclarationMismatch)
                                          _ -> pure (Right payload)
-     ErasureLocationPayload _ -> pure (Right payload)
+    ErasureLocationPayload _ -> pure (Right payload)
 
 
 declaresOriginal :: OriginalErasureSealBody -> Chronicle -> Bool
@@ -697,9 +697,9 @@ verifySigner
     -> PeerId
     -> Epoch
     -> Value
-     -> ByteString
-     -> Either OriginalErasureCodecError ()
- verifySigner chronicle peer epoch value signature = do
+    -> ByteString
+    -> Either OriginalErasureCodecError ()
+verifySigner chronicle peer epoch value signature = do
      member <-
          maybe
              (Left ErasureSignerNotMember)
@@ -713,7 +713,7 @@ verifySigner
      either
          (const (Left ErasureSignatureInvalid))
          Right
-         (verifyBody public erasureKind value signature)
+        (verifyBody public erasureKind value signature)
 
 
 signingSecret :: Desk -> IO (Either OriginalErasureCodecError Ed.SecretKey)
@@ -721,13 +721,13 @@ signingSecret desk = case deskBook desk of
     Id book -> case deskPeer desk of
         Id peer ->
             readKey (deskStore desk) book peer SigningKey >>= \case
-                 Left _ -> pure (Left ErasureSigningKeyUnavailable)
-                 Right Nothing -> pure (Left ErasureSigningKeyUnavailable)
-                 Right (Just raw) ->
+                Left _ -> pure (Left ErasureSigningKeyUnavailable)
+                Right Nothing -> pure (Left ErasureSigningKeyUnavailable)
+                Right (Just raw) ->
                      pure
                          (maybe (Left ErasureSigningKeyUnavailable) Right (maybeCryptoError (Ed.secretKey (BA.convert raw))))
- associatedData :: Desk -> KeyName -> ByteString
- associatedData desk name =
+associatedData :: Desk -> KeyName -> ByteString
+associatedData desk name =
      let
          Id book = deskBook desk
      in
