@@ -170,10 +170,10 @@ attachRecordAttachments lineage@(OpenLineage r _) ones =
 recordKeyNameFor :: OpenLineage -> Id 'KTx -> IO (Either StoreFailure (Maybe KeyName))
 recordKeyNameFor (OpenLineage r _) tx = case Map.lookup (txOf tx) (everyKept r) of
     Nothing -> pure (Right Nothing)
-    Just kept -> search (Map.keys (copies kept))
+    Just kept -> search kept (Map.keys (copies kept))
     where
-        search [] = pure (Right Nothing)
-        search (path : paths) = fetch (store r) path >>= \case
+        search _ [] = pure (Right Nothing)
+        search kept (path : paths) = fetch (store r) path >>= \case
             Left failure -> pure (Left failure)
             Right Nothing -> search paths
             Right (Just bytes) ->
