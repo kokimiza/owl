@@ -7,12 +7,14 @@ module Infrastructure.Lineage.OriginalErasure
     , sealBodyFor
     , sealAttachment
     , locationErasedAttachment
+    , appendSeal
+    , appendLocationErased
     , loadOriginalErasure
     )
 where
 
 import Crypto.Error (maybeCryptoError)
-import Data.Aeson (Value (..), object, (.:), (.=))
+import Data.Aeson (Value, object, (.:), (.=))
 import Data.Aeson.RFC8785 (encodeCanonical)
 import Data.Aeson.Types (parseEither)
 import Data.ByteArray.Encoding (Base (Base16), convertFromBase, convertToBase)
@@ -24,6 +26,7 @@ import Eyrie.Commit (KeyName, keyName, keyNameBytes)
 import Eyrie.Format.Message (Attachment (..))
 
 import Data.Aeson qualified as Aeson
+import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
@@ -34,9 +37,8 @@ import Data.UUID.Types qualified as UUID
 import Steady.Ed25519 qualified as Ed
 
 import Domain.Book (BookId, TxHeader (..))
-import Domain.Book.State (bookEvidence, bookMembership)
+import Domain.Book.State (bookMembership)
 import Domain.Evidence qualified as Evidence
-import Domain.Event (DomainEvent (..))
 import Domain.Membership
     ( memberSigningKey
     , memberSigningKeyBytes
@@ -44,7 +46,7 @@ import Domain.Membership
     )
 import Domain.Redaction (RedactionEvent (..))
 import Domain.Shared.Digest
-import Domain.Shared.Id (Id (..), Kind (KArtifact, KBook, KEvidence, KTx), parseId)
+import Domain.Shared.Id (Id (..), Kind (KArtifact, KEvidence, KTx))
 import Domain.Storage.Location (LocationId)
 import Infrastructure.Codec.Stored (Stored (..), exactFields, settled, version)
 import Infrastructure.Crypto
@@ -59,6 +61,7 @@ import Infrastructure.Lineage.Chronicle (Chronicle (..))
 import Infrastructure.Lineage.KeyRing (Desk (..), heldKey)
 import Infrastructure.Lineage.Recording
     ( OpenLineage
+    , attachRecordAttachments
     , recordAttachments
     , recordKeyNameFor
     )
@@ -148,37 +151,49 @@ sealAttachment desk lineage chronicle seal = do
                     (sealLocations body))
                     then pure (Left ErasureSealDigestMismatch)
                     else do
-                        signer <- signingSecret desk
-                        case signer of
+                        validatePayload desk chronicle (ErasureSealPayload seal) >>= \case
                             Left failure -> pure (Left failure)
-                            Right secret ->
-                                let payload = ErasureSealPayload seal
-                                    value = toStored payload
-                                in case signBody secret erasureKind value of
-                                    Left _ -> pure (Left ErasureSigningKeyUnavailable)
-                                    Right signature ->
-                                        encodePayload desk lineage (sealDeclarationTx body) value signature
+                            Right _ -> do
+                                signer <- signingSecret desk
+                                case signer of
+                                    Left failure -> pure (Left failure)
+                                    Right secret ->
+                                        let payload = ErasureSealPayload seal
+                                            value = toStored payload
+                                        in case signBody secret erasureKind value of
+                                            Left _ -> pure (Left ErasureSigningKeyUnavailable)
+                                            Right signature ->
+                                                encodePayload desk lineage (sealDeclarationTx body) value signature
 
 
 locationErasedAttachment
     :: Desk
     -> OpenLineage
+    -> Chronicle
     -> OriginalErasureSealBody
     -> OriginalLocationErased
     -> IO (Either OriginalErasureCodecError Attachment)
-locationErasedAttachment desk lineage body erased
+locationErasedAttachment desk lineage chronicle body erased
     | sealId body /= erasedSealId erased = pure (Left ErasureDeclarationMismatch)
+    | Set.notMember (erasedLocation erased) (Set.fromList (NE.toList (sealLocations body))) =
+        pure (Left ErasureDeclarationMismatch)
+    | locationErasedBy (erasedAttestation erased) /= deskPeer desk =
+        pure (Left ErasureSignerNotMember)
+    | validAt
+        (locationErasedBy (erasedAttestation erased))
+        (locationErasedEpoch (erasedAttestation erased))
+        (bookMembership (chronicled chronicle)) == Nothing =
+        pure (Left ErasureSignerNotMember)
     | otherwise = do
         signer <- signingSecret desk
         case signer of
             Left failure -> pure (Left failure)
-            Right secret ->
+            Right secret -> do
                 let value = toStored (ErasureLocationPayload erased)
-                in case signBody secret (T.unpack erasureKind) value of
+                case signBody secret erasureKind value of
                     Left _ -> pure (Left ErasureSigningKeyUnavailable)
                     Right signature ->
                         encodePayload desk lineage (sealDeclarationTx body) value signature
-
 
 encodePayload
     :: Desk
