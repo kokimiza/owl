@@ -21,7 +21,7 @@ import Application.Command.Book.CreateBook (createBook)
 import Application.Command.Fact.RecordFact (recordFact)
 import Application.Port.Fact.RecordFact
 import Domain.Actor (ActorClaim (..), NewCredential (..))
-import Domain.Book (bookMembership)
+import Domain.Book (bookId, bookIdentity, bookMembership)
 import Domain.Event (DomainEvent (..))
 import Domain.Fact (InitialFactStatus (..))
 import Domain.Membership
@@ -33,13 +33,12 @@ import Domain.Shared.Actor (Actor (..), declaredUser)
 import Domain.Shared.Id (Id (..))
 import Domain.Shared.Reason (Reason, mkReason)
 import Infrastructure.Codec (TxBody (..))
-import Infrastructure.Crypto.KeyStore (KeyStore (..))
+import Infrastructure.Crypto.KeyStore (KeyStore (..), readCredential, writeCredential)
 import Infrastructure.IdGen (generateId)
 import Infrastructure.Lineage.Exchange (answering, greeting, receiving, settling)
 import Infrastructure.Membership (ensurePeerKeys)
 import Infrastructure.OpenBook
 import Infrastructure.OpenBook.Session.Lineage (deskFor, recordFolder)
-import Infrastructure.Store.Manifest (loadCheckpoint, saveCheckpoint)
 import Infrastructure.Store.Tx (StoredBook (..), loadBook)
 import Infrastructure.Sync.Store
 import Support.AppFixtures (createRequest, purchaseContent)
@@ -199,14 +198,18 @@ suspicion d =
 -- | いまの控えを持ち、以後は元の端末と控えを共有しない資格情報ストア。
 frozenCredentials :: Device -> IO KeyStore
 frozenCredentials d = do
+    session <- open d
     book <-
-        loadBook (deviceKeys d) (deviceRoot d) (devicePeer d)
+        expectJust "the book" (bookIdentity (openedState session))
+    let
+        Id repository = bookId book
+    witness <-
+        readCredential (deviceKeys d) repository (devicePeer d) "witness"
             >>= accepted
-            >>= expectJust "the book" . storedBookId
-    checkpoint <-
-        loadCheckpoint (deviceKeys d) book (devicePeer d) >>= accepted >>= expectJust "the checkpoint"
+            >>= expectJust "the witness copy"
     frozen <- withOwnCheckpoints (deviceKeys d)
-    saveCheckpoint frozen book (devicePeer d) checkpoint `shouldReturn` True
+    writeCredential frozen repository (devicePeer d) "witness" witness
+        >>= accepted
     pure frozen
 
 

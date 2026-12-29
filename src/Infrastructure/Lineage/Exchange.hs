@@ -93,17 +93,31 @@ receiving desk at lineage@(OpenLineage r _) bytes = runExceptT do
     taken <- withExceptT KeysUnavailable (ExceptT (takeDelivered desk attached))
     let
         now = recordNow (imported (result got))
+    let
+        found = map findingNotice (findings (result got))
     if Set.null taken
-        then pure (noticed (noticesOf lineage) (OpenLineage now (map StorageNotice (warnings got))))
+        then
+            pure
+                ( noticed
+                    (noticesOf lineage)
+                    (OpenLineage now (map StorageNotice (warnings got) <> found))
+                )
         else
             ( \done ->
                 noticed
                     (noticesOf lineage)
-                    (OpenLineage (recordNow (result done)) (map StorageNotice (warnings got <> warnings done)))
+                    ( OpenLineage
+                        (recordNow (result done))
+                        (map StorageNotice (warnings got <> warnings done) <> found)
+                    )
             )
                 <$> withExceptT (NotShared . NotTaken) (ExceptT (importCommits now []))
     where
         isOurs record one = isJust (addressed one) || not (Map.null (recoveryRecipients record [one]))
+        findingNotice = \case
+            RolledBack _ -> BehindControl
+            Contradicts _ _ -> WitnessContradiction
+            Outdated _ _ -> ControlUnconfirmed
 
 
 {- | やり取りが終わった後の始末（11-owl-interplay.md 11.10）。

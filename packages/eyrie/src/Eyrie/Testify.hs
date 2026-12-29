@@ -14,6 +14,8 @@ module Eyrie.Testify
     , sharedKey
     , everKept
     , testifiedBy
+    , WitnessSummary (..)
+    , heardWitnesses
     )
 where
 
@@ -176,6 +178,36 @@ isPast seen one = Map.keysSet (witnessHeads one) `Set.isSubsetOf` seen
 -- | 持っているものと、持っていたが上限を超えて捨てたもの。これにないものを自分が証言していれば、巻き戻っている。
 everKept :: Record s permission event state violation -> Set CommitId
 everKept r = Set.unions [Map.keysSet (everyKept r), Map.keysSet (listed (discards r)), testified (discards r)]
+
+
+-- | 手元にある証言の要約。同期の様子を示すためのもので、証言そのものではない。
+data WitnessSummary = WitnessSummary {
+    testifiedHeads :: Set CommitId
+    , testifiedCount :: Int
+    , testifiedNumber :: Int
+    }
+    deriving stock (Eq, Show)
+
+
+{- | 著者ごとに、手元にある最新の証言の要約。署名を確かめたものだけを返す。
+古い証言は 'hear' が受け入れないので、ここにあるのは受け入れた最新のものである。
+-}
+heardWitnesses
+    :: Record s permission event state violation
+    -> IO (Either WitnessFailure (Map Principal WitnessSummary))
+heardWitnesses r = runExceptT do
+    ring <- lift (ringOf r)
+    heard <- readStored r ring
+    pure
+        ( fmap
+            ( \h ->
+                WitnessSummary
+                    (Map.keysSet (witnessHeads (witness h)))
+                    (witnessCount (witness h))
+                    (witnessNumber (witness h))
+            )
+            (latest heard)
+        )
 
 
 -- | その主体の、手元にある最新の証言が指す先端。

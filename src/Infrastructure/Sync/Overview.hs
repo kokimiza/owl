@@ -15,18 +15,37 @@ import Data.List.NonEmpty (toList)
 import Data.Maybe (catMaybes, isJust, isNothing, mapMaybe)
 import Data.Time.Clock (UTCTime)
 import Data.UUID.Types (UUID)
-import System.Directory (getModificationTime)
+import Eyrie
+    ( Reading (..)
+    , WitnessSummary (..)
+    , calculated
+    , equivocal
+    , heardWitnesses
+    , position
+    , reading
+    , refersTo
+    , summary
+    , waiting
+    )
+import System.Directory (doesDirectoryExist, getModificationTime, listDirectory)
+import System.FilePath ((</>))
 
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 
+import Domain.Authority.Recorded (Name (DeviceName))
 import Domain.Book (bookMembership)
 import Domain.Book.Merge (ConflictReport (..))
 import Domain.Membership (findAllMembers, memberPeer, memberRevokedAt, membershipOrganization)
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Crypto.KeyStore (KeyStore)
+import Infrastructure.Lineage.Application (txOf)
+import Infrastructure.Lineage.Attesting (principalNamed)
+import Infrastructure.Lineage.Chronicle (Chronicle (..))
+import Infrastructure.Lineage.Recording (OpenLineage (..))
 import Infrastructure.OpenBook.Session (OpenBook (..), openBook)
+import Infrastructure.OpenBook.Session.Lineage (lineageIn, recordFolder)
 import Infrastructure.Store.Manifest (Manifest (..), loadManifest, manifestPath)
 import Infrastructure.Store.Tx (StoredBook (..), StoredTx (..), loadBook)
 import Infrastructure.Sync.Store
@@ -52,6 +71,14 @@ quarantineWaiting = length . filter isWaiting
 -}
 syncCounts :: KeyStore -> FilePath -> UUID -> IO SyncCounts
 syncCounts keys root peer = do
+    recorded <- doesDirectoryExist (recordFolder root)
+    if recorded
+        then recordedCounts keys root peer
+        else storedCounts keys root peer
+
+
+storedCounts :: KeyStore -> FilePath -> UUID -> IO SyncCounts
+storedCounts keys root peer = do
     quarantined <- listQuarantine root
     conflicts <- syncConflicts keys root peer
     opened <- openBook keys peer (declaredUser "owner") root
@@ -128,3 +155,104 @@ syncCounts keys root peer = do
         maximumMaybe = \case
             [] -> Nothing
             times -> Just (maximum times)
+
+
+{- | 記録のある帳簿の同期の件数。
+
+未同期は、ほかの端末の証言から見積もる。証言がない端末については分からないものとし、
+零とは言わない。競合は先端の組から、待っているものは受け取ったが確かめられない記録から数える。
+最後の活動は、証言のファイルをこの端末に書いた時刻のうち最も新しいもの。
+-}
+recordedCounts :: KeyStore -> FilePath -> UUID -> IO SyncCounts
+recordedCounts keys root peer = do
+    opened <- lineageIn keys peer root False
+    case opened of
+        Right (Just ((OpenLineage r _), chronicle, _)) -> do
+            witnesses <- heardWitnesses r
+            activity <- witnessActivity root
+            let
+                state = chronicled chronicle
+                membership = bookMembership state
+                others =
+                    [ memberPeer member
+                    | member <- findAllMembers membership
+                    , isNothing (memberRevokedAt member)
+                    , memberPeer member /= Id peer
+                    ]
+                localIds = map txOf (Set.toList (summary r))
+                summaries = case witnesses of
+                    Left _ -> map (const Nothing) others
+                    Right heard ->
+                        [summaryFor heard other | other <- others]
+                summaryFor heard other =
+                    case [ summary'
+                         | (principal, summary') <- Map.toList heard
+                         , principalNamed r (DeviceName other) == Just principal
+                         ] of
+                        summary' : _
+                            | testifiedHeads summary' == Set.map refersTo (position r) ->
+                                Just (ManifestSummary localIds (Set.size (summary r)))
+                            | otherwise ->
+                                Just
+                                    ( ManifestSummary
+                                        (map txOf (Set.toList (testifiedHeads summary')))
+                                        (testifiedCount summary')
+                                    )
+                        [] -> Nothing
+                (exact, lower) =
+                    estimateUnsynced
+                        (Set.size (summary r))
+                        localIds
+                        (isJust (membershipOrganization membership))
+                        summaries
+                headsCount = Set.size (position r)
+                conflicted = case reading (calculated r) of
+                    Conflicted _ -> True
+                    Agreed _ _ -> False
+                waitingCount = Map.size (waiting r)
+                equivocalCount = Map.size (equivocal r)
+            pure
+                SyncCounts {
+                    countsLastActivityAt = activity
+                    , countsUnsynced = exact
+                    , countsUnsyncedAtLeast = lower
+                    , countsQuarantineWaiting = waitingCount
+                    , countsQuarantineTotal = waitingCount + equivocalCount
+                    , countsConflict = Just conflicted
+                    , countsConflictTips = if headsCount > 1 then headsCount else 0
+                    , countsTooLarge = Just []
+                    }
+        _ ->
+            pure
+                SyncCounts {
+                    countsLastActivityAt = Nothing
+                    , countsUnsynced = Nothing
+                    , countsUnsyncedAtLeast = 0
+                    , countsQuarantineWaiting = 0
+                    , countsQuarantineTotal = 0
+                    , countsConflict = Nothing
+                    , countsConflictTips = 0
+                    , countsTooLarge = Nothing
+                    }
+
+
+-- | 証言のファイルを書いた時刻のうち、最も新しいもの。
+witnessActivity :: FilePath -> IO (Maybe UTCTime)
+witnessActivity root = do
+    let
+        dir = recordFolder root </> "witnesses"
+    present <- doesDirectoryExist dir
+    if not present
+        then pure Nothing
+        else do
+            entries <- listDirectory dir
+            times <-
+                traverse
+                    ( \entry ->
+                        either (const Nothing) Just
+                            <$> try @IOException (getModificationTime (dir </> entry))
+                    )
+                    entries
+            pure case catMaybes times of
+                [] -> Nothing
+                found -> Just (maximum found)

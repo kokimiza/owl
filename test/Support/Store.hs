@@ -78,7 +78,7 @@ withOwnCheckpoints shared = do
 
 
 isCheckpoint :: String -> Bool
-isCheckpoint = ("/manifest" `isSuffixOf`)
+isCheckpoint name = "/manifest" `isSuffixOf` name || "/credential/witness" `isSuffixOf` name
 
 
 -- | テストの間だけ使う、メモリ上の鍵の置き場。プロセスが終われば消える。

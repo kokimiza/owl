@@ -50,6 +50,8 @@ data Notice
       AttestationFailed
     | -- | 記録の鍵の封筒を置けなかった。相手は新しい記録を読めない。次に開いたときに作る
       EnvelopesUndelivered
+    | -- | 同じ端末から、同じ番号で違う証言が届いた。鍵が複製されているかもしれない
+      WitnessContradiction
     deriving stock (Eq, Show)
 
 

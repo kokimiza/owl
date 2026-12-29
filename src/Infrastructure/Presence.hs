@@ -8,6 +8,7 @@ module Infrastructure.Presence
     , ApprovalRequest (..)
     , ApprovalFailure (..)
     , obtainApproval
+    , challengeDigestOf
     , cancellable
     )
 where
@@ -18,6 +19,10 @@ import Control.Exception (SomeException, bracket, throwIO, try)
 import Control.Monad (void, when)
 import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, throwError, withExceptT)
 import Data.Bifunctor (first)
+import Data.ByteArray.Encoding (Base (Base16), convertToBase)
+import Data.ByteString (ByteString)
+
+import Steady.Utf8 qualified as Utf8
 
 import Domain.Actor
     ( ActorClaim (..)
@@ -31,7 +36,7 @@ import Domain.Actor
     , registryOrganization
     )
 import Domain.Event (DomainEvent)
-import Domain.Shared.Digest (Digest, HashPurpose (..))
+import Domain.Shared.Digest (Digest, HashPurpose (..), parseSha256, sha256)
 import Domain.Shared.Epoch (Epoch)
 import Infrastructure.Passkey (PasskeyFailure (..), verifyApprovalEvidence)
 
@@ -107,3 +112,12 @@ cancellable stopped ceremony = do
     where
         -- 通信の終わりは待たない（外部の呼出しの中では、すぐには止まらないことがある）
         stop = void . forkIO . killThread
+
+
+{- | チャレンジを、本人確認の手順が受け取るダイジェストの形にする。
+
+ダイジェストの生のバイト列が、そのままチャレンジである。
+-}
+challengeDigestOf :: ByteString -> Digest p
+challengeDigestOf challenge =
+    maybe (sha256 challenge) id (parseSha256 (Utf8.decodeUtf8 (convertToBase Base16 challenge)))

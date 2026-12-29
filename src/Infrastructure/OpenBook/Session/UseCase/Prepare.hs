@@ -21,7 +21,6 @@ import Control.Monad (when)
 import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Data.Bifunctor (first)
-import Data.ByteArray.Encoding (Base (Base16), convertToBase)
 import Data.ByteString (ByteString)
 import Data.Foldable (toList)
 import Data.IORef (IORef, newIORef, writeIORef)
@@ -31,7 +30,6 @@ import Data.Time.LocalTime (getTimeZone)
 import Eyrie (KeyFailure (..), Signer, localStore)
 
 import Data.Map.Strict qualified as Map
-import Steady.Utf8 qualified as Utf8
 
 import Application.Command.Env (CommandEnv (..), Committed (..), mkIdSupply)
 import Application.Command.Error (AppError (..))
@@ -62,7 +60,7 @@ import Domain.Book
 import Domain.Event (DomainEvent (..))
 import Domain.Membership (OrganizationFounder (..), membershipEpoch, membershipOrganization)
 import Domain.Shared.Actor (Actor (..))
-import Domain.Shared.Digest (Digest, HashPurpose (..), parseSha256, sha256)
+import Domain.Shared.Digest (Digest, HashPurpose (..), sha256)
 import Domain.Shared.Id (Id (..))
 import Infrastructure.Codec (approvalDigest, encodeTxBodyWithProofs, proofDigest)
 import Infrastructure.Codec.Redactable (SaltSeed, SealedBody (..), newSaltSeed, sealBody)
@@ -89,6 +87,7 @@ import Infrastructure.Presence
     ( ApprovalFailure (..)
     , ApprovalRequest (..)
     , Presence (..)
+    , challengeDigestOf
     , obtainApproval
     )
 
@@ -213,7 +212,7 @@ judgeUnapproved session judged = case (judged, openedPresence session) of
 {- | 足すパスキーの所有の証明を得る手順。
 
 チャレンジと、足すパスキー（所有者と内容）を受け取り、証明の証拠を返す。
-eyrie の記録では、チャレンジは署名文の SHA-256 である（'challengeDigest'）。
+eyrie の記録では、チャレンジは署名文の SHA-256 である（'challengeDigestOf'）。
 登録したばかりのパスキーで認証する実装は呼び出し側が渡す。
 -}
 type ProofCeremony =
@@ -371,13 +370,13 @@ prepareInLineage session through' approval invitation ceremony useCase = runExce
                 presence
                 ( ApprovalRequest
                     organization
-                    (challengeDigest challenge)
+                    (challengeDigestOf challenge)
                     actor
                     [credential]
                     events
                 )
         proveWith addedOne challenge =
-            ceremony (challengeDigest challenge) [addedOne] >>= \case
+            ceremony (challengeDigestOf challenge) [addedOne] >>= \case
                 Right (evidence : _) -> pure (Right evidence)
                 Right [] -> pure (Left PasskeyCredentialInvalid)
                 Left failure -> pure (Left failure)
@@ -412,15 +411,6 @@ answering failed asked answer challenge = do
         Left failure -> do
             writeIORef failed (Just failure)
             pure (Left Declined)
-
-
-{- | チャレンジを、本人確認の手順が受け取るダイジェストの形にする。
-
-ダイジェストの生のバイト列が、そのままチャレンジである（'Infrastructure.Passkey.digestChallenge'）。
--}
-challengeDigest :: ByteString -> Digest p
-challengeDigest challenge =
-    maybe (sha256 challenge) id (parseSha256 (Utf8.decodeUtf8 (convertToBase Base16 challenge)))
 
 
 -- | 承認なしで確定できる操作を、eyrie の記録で計画する。連名が要るものは、ここでは書けない。

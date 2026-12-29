@@ -29,6 +29,7 @@ module Infrastructure.Lineage.Recording
     , wordingOf
     , readBook
     , readOn
+    , readBranches
     )
 where
 
@@ -434,6 +435,26 @@ readBook desk (OpenLineage r _) = runExceptT do
             (top, state) <- ownLine (deskPeer desk) r conflict
             pure ((wholeRange r) {upTo = Set.singleton top}, state)
     withExceptT NotRead (ExceptT (chronicleOf (deskBook desk) range judged r))
+
+
+{- | 先端ごとの系列を読む。競合の確認と解決のために、合わない系列もそれぞれ読む。
+合っているときは、系列は一つだけである。
+-}
+readBranches :: Desk -> OpenLineage -> IO (Either Trouble [(CommitId, Chronicle)])
+readBranches desk (OpenLineage r _) = runExceptT do
+    branches <- case reading (calculated r) of
+        Agreed _ state -> pure [(refersTo top, state) | top <- Set.toList (position r)]
+        Conflicted conflict -> pure (Map.toList (branches conflict))
+    traverse
+        ( \(top, state) -> case locate r top of
+            Nothing -> throwError InConflict
+            Just ref ->
+                (top,)
+                    <$> withExceptT
+                        NotRead
+                        (ExceptT (chronicleOf (deskBook desk) ((wholeRange r) {upTo = Set.singleton ref}) state r))
+        )
+        branches
 
 
 -- | この端末が書いた後に、書く前に読んだものへ続きを足す。足せなければ、読み直す（'followed'）。

@@ -57,6 +57,7 @@
       "text": "tx sealed sha256:{digest}… · manifest #{manifest}"
     },
     "behindControl": { "text": "the book folder is older than the witness copy: it may have been rolled back" },
+    "witnessContradiction": { "text": "contradicting attestations from the same device: its key may be copied" },
     "controlUnconfirmed": { "text": "cannot check for rollback: the witness copy is missing or unreadable" },
     "attestationSkipped": { "text": "attestation skipped: no usable key or this device is not registered" },
     "attestationFailed": { "text": "could not write the attestation or its copy; will retry on the next record" },

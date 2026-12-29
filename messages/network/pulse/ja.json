@@ -12,6 +12,7 @@
     "signaturesVerified": { "text": "署名を検証：Tx {count} 件を復号し、署名者の鍵と照合" },
     "txSealed": { "text": "Tx を確定 sha256:{digest}… · Manifest #{manifest}" },
     "behindControl": { "text": "帳簿のフォルダが控えより古い：巻き戻されているかもしれない" },
+    "witnessContradiction": { "text": "同じ端末から矛盾する証言が届いた：鍵が複製されているかもしれない" },
     "controlUnconfirmed": { "text": "巻き戻しを確かめられません：控えがないか読めない" },
     "attestationSkipped": { "text": "証言を飛ばした：使える鍵か、この端末の登録がない" },
     "attestationFailed": { "text": "証言か、その控えを書けなかった。次に書いたときにもう一度試す" },

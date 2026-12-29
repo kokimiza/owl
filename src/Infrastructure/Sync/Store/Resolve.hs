@@ -10,14 +10,44 @@ import Control.Monad (when)
 import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, throwError, withExceptT)
 import Control.Monad.IO.Class (liftIO)
 import Data.Bifunctor (first)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (listToMaybe)
+import Data.Set (Set)
 import Data.Text (Text)
 import Data.Time.Clock (getCurrentTime)
 import Data.UUID.Types (UUID)
+import Eyrie
+    ( AppendFailure (NoSafeKey)
+    , Choice (..)
+    , CommitId
+    , Document (Written)
+    , KeyFailure (Declined)
+    , localStore
+    , locate
+    , resolve
+    , result
+    , summary
+    )
+import System.Directory (doesDirectoryExist)
 
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 
-import Domain.Actor (chooseApprover)
+import Domain.Actor
+    ( ActorCredential
+    , ActorId
+    , approvalCandidates
+    , chooseApprover
+    , credentialId
+    )
 import Domain.Actor.Approval (ActorClaim (..))
+import Domain.Authority
+    ( Permission (..)
+    , Subject (Device)
+    , permissionsOf
+    )
+import Domain.Authority.Recorded (Name (..))
+import Domain.Authority.Speaker (speakerOf)
 import Domain.Book
 import Domain.Book.Authorization (isApprovalRequired)
 import Domain.Book.Merge
@@ -28,15 +58,41 @@ import Domain.Book.Merge
     , conflictReport
     , resolveBranches
     )
+import Domain.Book.TxHistory (TxHistory, ancestorsOf, unionOfAncestors)
 import Domain.Event (DomainEvent (..))
-import Domain.Membership (membershipDataKeyVersion, membershipEpoch)
+import Domain.Membership
+    ( PeerId
+    , currentMember
+    , memberRole
+    , membershipDataKeyVersion
+    , membershipEpoch
+    , membershipOrganization
+    )
 import Domain.Shared.Actor (Actor (..))
 import Domain.Shared.Id (Id (..), Kind (KTx))
+import Domain.Shared.Reason (Reason, mkReason, reasonToText)
 import Infrastructure.Codec (TxBody (..), approvalDigest, encodeTxBody)
 import Infrastructure.Codec.Redactable (plainBody)
+import Infrastructure.Codec.Remark (Remark (..), toRemark)
 import Infrastructure.Crypto.KeyStore (KeyStore)
 import Infrastructure.IdGen (generateId)
-import Infrastructure.Presence (ApprovalFailure (..), Presence (..), obtainApproval)
+import Infrastructure.Lineage.Application (txOf)
+import Infrastructure.Lineage.Attesting (principalNamed, registered)
+import Infrastructure.Lineage.Chronicle (Chronicle (..))
+import Infrastructure.Lineage.Exchange (settling)
+import Infrastructure.Lineage.KeyRing (Desk (..), deviceSigner)
+import Infrastructure.Lineage.Recording (OpenLineage (..), lackedKeys, readBranches)
+import Infrastructure.Lineage.Signing (passkeySigner)
+import Infrastructure.Lineage.Spoken (whoIs)
+import Infrastructure.OpenBook.Session.Lineage (deskFor, lineageIn, recordFolder, storeErrorOf)
+import Infrastructure.Presence
+    ( ApprovalFailure (..)
+    , ApprovalRequest (..)
+    , Presence (..)
+    , challengeDigestOf
+    , obtainApproval
+    )
+import Infrastructure.Store.Identity (loadIdentity)
 import Infrastructure.Store.Layout
     ( StoreError (..)
     , StoreReason (..)
@@ -55,6 +111,18 @@ syncConflicts
     -> UUID
     -> IO (Either StoreError (Maybe (ConflictReport, [(Id 'KTx, UUID)])))
 syncConflicts keys root peer = do
+    recorded <- doesDirectoryExist (recordFolder root)
+    if recorded
+        then recordedConflicts keys root peer
+        else syncStoredConflicts keys root peer
+
+
+syncStoredConflicts
+    :: KeyStore
+    -> FilePath
+    -> UUID
+    -> IO (Either StoreError (Maybe (ConflictReport, [(Id 'KTx, UUID)])))
+syncStoredConflicts keys root peer = do
     loaded <- loadBook keys root peer
     pure case loaded of
         Left e -> Left e
@@ -92,7 +160,23 @@ resolveConflict
     -> Id 'KTx
     -> Text
     -> IO (Either ResolveFailure ())
-resolveConflict keys root peer actor presence keep reason = runExceptT do
+resolveConflict keys root peer actor presence keep reason = do
+    recorded <- doesDirectoryExist (recordFolder root)
+    if recorded
+        then resolveRecorded keys root peer actor presence keep reason
+        else resolveStored keys root peer actor presence keep reason
+
+
+resolveStored
+    :: KeyStore
+    -> FilePath
+    -> UUID
+    -> Actor
+    -> Maybe Presence
+    -> Id 'KTx
+    -> Text
+    -> IO (Either ResolveFailure ())
+resolveStored keys root peer actor presence keep reason = runExceptT do
     stored <- saved (loadBook keys root peer)
     book <- maybe (throwError (ResolveRefused NothingToMerge)) pure (storedBookId stored)
     -- スマートフォンでの承認を求める前に断る
@@ -147,3 +231,272 @@ resolveConflict keys root peer actor presence keep reason = runExceptT do
     where
         saved :: IO (Either StoreError a) -> ExceptT ResolveFailure IO a
         saved = withExceptT ResolveNotSaved . ExceptT
+
+
+-- * 記録のある帳簿の競合と解決
+
+
+-- | 記録のある帳簿の競合。系列ごとに読み、合わせた履歴から競合を求める。
+recordedConflicts
+    :: KeyStore
+    -> FilePath
+    -> UUID
+    -> IO (Either StoreError (Maybe (ConflictReport, [(Id 'KTx, UUID)])))
+recordedConflicts keys root peer = do
+    opened <- lineageIn keys peer root False
+    case opened of
+        Left err -> pure (Left err)
+        Right Nothing -> pure (Right Nothing)
+        Right (Just (held, _, _)) -> do
+            identity <- loadIdentity root
+            case identity of
+                Right (Just book) -> do
+                    branches <- readBranches (deskFor keys peer book) held
+                    pure case branches of
+                        Left trouble -> Left (storeErrorOf root trouble)
+                        Right read' ->
+                            let
+                                history = historyOf read'
+                                written =
+                                    [ (tx, unId by)
+                                    | chronicle <- map snd read'
+                                    , (tx, by) <- Map.toList (writtenBy chronicle)
+                                    ]
+                            in
+                                Right case conflictReport history of
+                                    Left _ -> Nothing
+                                    Right report -> Just (report, written)
+                _ -> pure (Left (MissingIdentity (recordFolder root)))
+    where
+        unId (Id u) = u
+
+
+-- | 系列ごとの履歴を、Tx ごとに一つにまとめる。
+historyOf :: [(CommitId, Chronicle)] -> TxHistory
+historyOf branches =
+    Map.elems
+        ( Map.fromList
+            [ (txId header, (header, events))
+            | (_, chronicle) <- branches
+            , (header, events) <- transcript chronicle
+            ]
+        )
+
+
+{- | 記録のある帳簿で、残す系列を選んで解決する。
+
+承認必須の方針では、承認する利用者のパスキーで連名する。承認が任意なら、管理する端末が
+許し（'Domain.Authority.Unattended'）を使って解決する。どちらでも、解決した記録は
+eyrie の解決として残り、外した系列は正本に残る。
+-}
+resolveRecorded
+    :: KeyStore
+    -> FilePath
+    -> UUID
+    -> Actor
+    -> Maybe Presence
+    -> Id 'KTx
+    -> Text
+    -> IO (Either ResolveFailure ())
+resolveRecorded keys root peer actor presence keep given = runExceptT do
+    reason <-
+        liftEither (first (const (ResolveRefused EmptyResolveReason)) (mkReason given))
+    opened <- saved (lineageIn keys peer root False)
+    (held, chronicle, _) <-
+        maybe (throwError (ResolveRefused NothingToMerge)) pure opened
+    identity <- saved (loadIdentity root)
+    book <-
+        maybe
+            (throwError (ResolveNotSaved (MissingIdentity (recordFolder root))))
+            pure
+            identity
+    let
+        desk = deskFor keys peer book
+    branches <-
+        withExceptT (ResolveNotSaved . storeErrorOf root) (ExceptT (readBranches desk held))
+    let
+        history = historyOf branches
+        tips = map (txOf . fst) branches
+    when (length tips < 2) (throwError (ResolveRefused NothingToMerge))
+    when (keep `notElem` tips) (throwError (ResolveRefused (UnknownLocalTip keep)))
+    let
+        excluded =
+            Set.toList
+                ( unionOfAncestors history tips
+                    `Set.difference` ancestorsOf history keep
+                )
+        state = chronicled chronicle
+        epoch = membershipEpoch (bookMembership state)
+        link =
+            Resolves
+                (keep :| filter (/= keep) tips)
+                []
+                excluded
+                (reasonToText reason)
+        required = case bookActors state of
+            Just registry -> isApprovalRequired registry epoch link ([] :: [DomainEvent])
+            Nothing -> False
+    -- スマートフォンでの承認を求める前に、更新された鍵の待ちを断る
+    let
+        Id repository = book
+    awaiting <-
+        liftIO $
+            awaitsRenewedKey
+                keys
+                repository
+                peer
+                (membershipDataKeyVersion (bookMembership state))
+    when
+        (awaiting || not (Set.null (lackedKeys held)))
+        (throwError (ResolveNotSaved (StoreFailed RenewedKeyNotArrived)))
+    approving <- case (bookActors state, presence) of
+        (Just registry, Just givenPresence)
+            | required || presenceAlways givenPresence -> do
+                approver <-
+                    maybe (throwError (ResolveUnapproved NoApprover)) pure $
+                        chooseApprover registry epoch (presenceActor givenPresence)
+                credential <-
+                    maybe (throwError (ResolveUnapproved NoApprover)) pure $
+                        listToMaybe
+                            [ c
+                            | (holder, c) <- approvalCandidates registry epoch
+                            , holder == approver
+                            ]
+                pure (Just (givenPresence, approver, credential))
+        _
+            | required -> throwError (ResolveRefused ResolveApprovalRequired)
+            | otherwise -> pure Nothing
+    outcome <-
+        saved . guarded . withLock root peer $
+            resolveLocked root desk held excluded reason actor approving state
+    liftEither outcome
+    where
+        saved :: IO (Either StoreError a) -> ExceptT ResolveFailure IO a
+        saved = withExceptT ResolveNotSaved . ExceptT
+
+
+resolveLocked
+    :: FilePath
+    -> Desk
+    -> OpenLineage
+    -> [Id 'KTx]
+    -> Reason
+    -> Actor
+    -> Maybe (Presence, ActorId, ActorCredential)
+    -> BookState
+    -> IO (Either StoreError (Either ResolveFailure ()))
+resolveLocked root desk (OpenLineage r _) excluded reason actor approving state =
+    fmap Right . runExceptT $ do
+        me <-
+            withExceptT
+                (const (ResolveNotSaved (StoreFailed RenewedKeyNotArrived)))
+                (registered r (deskPeer desk))
+        signer <-
+            liftIO (deviceSigner desk) >>= \case
+                Right (Just found) -> pure found
+                _ -> throwError (ResolveNotSaved (StoreFailed KeyStoreUnavailableReason))
+        let
+            byTx = Map.fromList [(txOf commit, commit) | commit <- Set.toList (summary r)]
+            drops =
+                Set.fromList
+                    [ ref
+                    | tx <- excluded
+                    , Just commit <- [Map.lookup tx byTx]
+                    , Just ref <- [locate r commit]
+                    ]
+        when
+            (Set.size drops /= length excluded)
+            (throwError (ResolveNotSaved (StoreFailed (ExternalReason "外す記録を引けません"))))
+        (agreeing, using) <- case approving of
+            Just (presence, approver, credential) -> do
+                person <-
+                    maybe (throwError (ResolveUnapproved NoApprover)) pure $
+                        principalNamed r (PersonName approver)
+                passkey <-
+                    maybe (throwError (ResolveUnapproved NoApprover)) pure $
+                        principalNamed r (PasskeyName (credentialId credential))
+                organization <-
+                    maybe (throwError (ResolveUnapproved NoApprover)) pure $
+                        membershipOrganization (bookMembership state)
+                let
+                    confirm challenge =
+                        first (const Declined)
+                            <$> presenceConfirm
+                                presence
+                                ( ApprovalRequest
+                                    organization
+                                    (challengeDigestOf challenge)
+                                    approver
+                                    [credential]
+                                    []
+                                )
+                pure
+                    ( Map.singleton passkey (passkeySigner confirm)
+                    , Map.fromList
+                        [ (whoIs me, devicePermissions state (deskPeer desk))
+                        , (whoIs person, Set.fromList [PersonOf approver, Approve])
+                        , (whoIs passkey, Set.singleton (PasskeyOf approver (credentialId credential)))
+                        ]
+                    )
+            Nothing -> do
+                waiver <-
+                    maybe
+                        ( throwError
+                            (ResolveNotSaved (StoreFailed (ExternalReason "許しの登録がありません")))
+                        )
+                        pure
+                        (principalNamed r WaiverName)
+                pure
+                    ( Map.empty
+                    , Map.fromList
+                        [ (whoIs me, devicePermissions state (deskPeer desk))
+                        , (whoIs waiver, Set.singleton Unattended)
+                        ]
+                    )
+        now <- liftIO getCurrentTime
+        speaker <-
+            maybe
+                (throwError (ResolveNotSaved (StoreFailed (ExternalReason "人でない主体は解決できません"))))
+                pure
+                (speakerOf actor)
+        remark <-
+            liftEither
+                ( first
+                    (const (ResolveNotSaved (StoreFailed (ExternalReason "付随情報を書けません"))))
+                    (toRemark (Remark speaker now using))
+                )
+        resolved <-
+            liftIO
+                ( resolve
+                    r
+                    me
+                    signer
+                    Choice {
+                        drops = drops
+                        , reason = Written (reasonToText reason)
+                        , remark = remark
+                        , agreeing = agreeing
+                        }
+                )
+        case resolved of
+            Left NoSafeKey ->
+                throwError (ResolveNotSaved (StoreFailed RenewedKeyNotArrived))
+            Left _ ->
+                throwError (ResolveNotSaved (StoreFailed (ExternalReason "競合を解決できませんでした")))
+            Right done -> do
+                _ <-
+                    liftIO
+                        ( settling
+                            desk
+                            (localStore (recordFolder root))
+                            (OpenLineage (result done) [])
+                        )
+                pure ()
+
+
+-- | この端末が使う権限。名簿の役割から決める。
+devicePermissions :: BookState -> PeerId -> Set Permission
+devicePermissions state peer =
+    case currentMember peer (bookMembership state) of
+        Just member -> permissionsOf (Device peer (memberRole member))
+        Nothing -> Set.singleton (DeviceOf peer)

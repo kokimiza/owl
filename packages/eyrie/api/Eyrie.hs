@@ -173,6 +173,8 @@ module Eyrie
     , Finding (..)
     , WitnessFailure (..)
     , compareWith
+    , WitnessSummary (..)
+    , heardWitnesses
     , Progressed (..)
 
       -- ** その部品

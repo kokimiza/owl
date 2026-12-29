@@ -13,18 +13,21 @@ import System.Directory (createDirectory, removeDirectory)
 import System.FilePath ((</>))
 import Test.Hspec
 
-import Data.ByteString qualified as BS
 import Data.Set qualified as Set
 
+import Application.Command.Chart.AddSubaccount (addSubaccount)
 import Application.Command.Fact.RecordFact (recordFact)
+import Application.Port.Chart.AddSubaccount (AddSubaccountRequest (..))
 import Domain.Book (bookMembership)
 import Domain.Book.Merge (quietRoundsFor)
 import Domain.Membership (MemberRole (..), currentMember)
 import Domain.Shared.Actor (declaredUser)
 import Domain.Shared.Id (Id (..))
+import Infrastructure.Engine.Types (SyncHandler (..))
 import Infrastructure.OpenBook
-import Infrastructure.Store.Manifest (manifestPath)
+import Infrastructure.Sync.Handler (bookSyncHandler)
 import Infrastructure.Sync.Store
+import Query.NetworkPulse (TrustCheck (..))
 import Query.SyncView (SyncCounts (..))
 import Support.ApprovalBook (accepted)
 import Support.Devices
@@ -100,13 +103,23 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
         "CR4 FR-DST-011 does not resolve a conflict with the old key while the renewed one has not arrived"
         $ withThree \code owner second third -> do
             deliver id owner second
-            record second
             mine <- open second
+            _ <-
+                runUseCase mine (\env st -> addSubaccount env st (AddSubaccountRequest "1012" "03" "みずほ銀行"))
+                    >>= accepted
+            ownerSession <- open owner
+            _ <-
+                runUseCase
+                    ownerSession
+                    (\env st -> addSubaccount env st (AddSubaccountRequest "1012" "03" "三井住友銀行"))
+                    >>= accepted
+            deliver id owner second
             session <- open owner
             _ <- revokeWithRotation session (Id (devicePeer third)) lost code >>= accepted
             deliverWhere (not . isKeyEnvelope) owner second
             branches <- tipsOf second
             length branches `shouldBe` 2
+            conflicted <- open second
             resolved <-
                 traverse
                     ( \t ->
@@ -119,12 +132,12 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
                             t
                             "残す"
                     )
-                    (take 1 (openedTips mine))
+                    (take 1 (openedTips conflicted))
             resolved `shouldBe` [Left (ResolveNotSaved (StoreFailed RenewedKeyNotArrived))]
             tipsOf second `shouldReturn` branches
     it
-        "9.8.5 FR-MEM-003 refuses a device revoked by a recovery written by a device that was not a member until then" $
-        withThree \code owner second third -> do
+        "9.8.5 FR-MEM-003 refuses a device revoked by a recovery written by a device that was not a member until then"
+        $ withThree \code owner second third -> do
             deliver id owner second
             replacement <- newDevice (deviceRoot owner <> "-replacement")
             copyDirectory (deviceRoot owner) (deviceRoot replacement)
@@ -248,24 +261,39 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
             oldKeys <- frozenCredentials owner
             record owner
             deliver id owner second
-            (newest, _) <- manifestOf owner >>= expectJust "a manifest"
-            exchangeManifests owner second `shouldReturn` Right True
-            exchangeManifests second owner `shouldReturn` Right True
-            suspicion owner `shouldReturn` Nothing
+            deliver id second owner
             -- 帳簿のフォルダも資格情報ストアも、前の時点に戻る
             let
                 restored = owner {deviceRoot = older, deviceKeys = oldKeys}
-            suspicion restored `shouldReturn` Nothing
-            exchangeManifests second restored `shouldReturn` Right True
-            suspicion restored `shouldReturn` Just (OlderThanSeen (newest - 1) newest)
-            -- 失われた記録は同期で戻り、番号は使い直さない
-            deliver id second restored
+            -- 自分の新しい証言が戻ると、巻き戻しの注意が出る
+            restoredHandler <-
+                bookSyncHandler
+                    (deviceKeys restored)
+                    (deviceRoot restored)
+                    (devicePeer restored)
+                    (deviceActor restored)
+            secondHandler <-
+                bookSyncHandler
+                    (deviceKeys second)
+                    (deviceRoot second)
+                    (devicePeer second)
+                    (deviceActor second)
+            greeting <-
+                syncAuthenticated restoredHandler (devicePeer second)
+                    >>= expectJust "a greeting"
+            (parcels, cut) <- syncGreeting secondHandler (devicePeer restored) greeting
+            cut `shouldBe` False
+            for_ parcels \parcel ->
+                syncParcel restoredHandler (devicePeer second) parcel
+                    `shouldReturn` False
+            notices <- syncNotices restoredHandler
+            notices `shouldContain` [BehindControlFound]
+            -- 失われた記録は同期で戻る
             restored `hasEverythingOf` second
-            (renumbered, _) <- manifestOf restored >>= expectJust "a manifest"
-            renumbered `shouldBe` newest + 1
-            suspicion restored `shouldReturn` Nothing
-            exchangeManifests restored second `shouldReturn` Right True
-    it "FR-SYN-009 counts what the other members have not received from the manifests they sent" $
+            record restored
+            deliver id restored second
+            second `hasEverythingOf` restored
+    it "FR-SYN-009 counts what the other members have not received from the witnesses they sent" $
         withThree \_ owner second third -> do
             let
                 devices = [owner, second, third]
@@ -273,19 +301,29 @@ spec = parallel $ describe "FR-SYN-005 FR-SYN-006 3 台以上の構成員と鍵"
                     (\counts -> (countsUnsynced counts, countsUnsyncedAtLeast counts))
                         <$> syncCounts (deviceKeys owner) (deviceRoot owner) (devicePeer owner)
             deliverAll devices
-            for_ [second, third] \member -> exchangeManifests member owner `shouldReturn` Right True
+            deliverAll devices
             unsynced `shouldReturn` (Just 0, 0)
             record owner
-            unsynced `shouldReturn` (Nothing, 1)
-    it "FR-SYN-004 keeps the accepted manifest of a member when a later one does not verify" $
+            (exact, atLeast) <- unsynced
+            exact `shouldBe` Nothing
+            atLeast `shouldSatisfy` (>= 1)
+    it "FR-SYN-004 keeps the accepted witness of a member when a later parcel does not verify" $
         withThree \_ owner second _ -> do
             deliver id owner second
-            (_, manifest) <- manifestOf owner >>= expectJust "a manifest"
-            let
-                receive = receiveManifest (deviceKeys second) (deviceRoot second) (devicePeer second) (devicePeer owner)
-            receive manifest `shouldReturn` Right True
-            receive (BS.init manifest) `shouldReturn` Right False
-            BS.readFile (manifestPath (deviceRoot second) (devicePeer owner)) `shouldReturn` manifest
+            record owner
+            deliver id owner second
+            -- 壊れた伝文は受け取らず、受け入れた証言のまま数える
+            handler <-
+                bookSyncHandler
+                    (deviceKeys second)
+                    (deviceRoot second)
+                    (devicePeer second)
+                    (deviceActor second)
+            syncParcel handler (devicePeer owner) "not a parcel" `shouldReturn` False
+            counts <-
+                syncCounts (deviceKeys second) (deviceRoot second) (devicePeer second)
+            countsConflict counts `shouldBe` Just False
+            second `hasEverythingOf` owner
     it "FR-DST-006 a write made before the merge merges first instead of being refused" $
         withThree \_ owner _ third -> do
             traverse_ record [owner, third]

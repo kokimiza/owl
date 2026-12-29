@@ -9,6 +9,7 @@ module Infrastructure.Lineage.Attesting
     , registered
     , registrationOf
     , Registration (..)
+    , principalNamed
     )
 where
 
@@ -21,7 +22,7 @@ import Eyrie hiding (Judged, Refusal, Signed (..), Standpoint (..), Trouble)
 
 import Data.Set qualified as Set
 
-import Domain.Authority.Recorded (Name (DeviceName), enrolledAs)
+import Domain.Authority.Recorded (Name (DeviceName), enrolledAs, standingAs)
 import Domain.Membership (PeerId)
 import Infrastructure.Lineage.KeyRing
 import Infrastructure.Lineage.Ruling (standingFrom)
@@ -104,3 +105,15 @@ registered :: Record s Grant event state violation -> PeerId -> ExceptT Trouble 
 registered r peer = case registrationOf r peer of
     RegisteredNow principal -> pure principal
     _ -> throwError (NotShared NotServed)
+
+
+-- | 名前で登録した主体。有効なものを先に選ぶ。解決の連名と許しの主体を引くために使う。
+principalNamed :: Record s Grant event state violation -> Name -> Maybe Principal
+principalNamed r name =
+    case active <> enrolled of
+        principal : _ -> Just principal
+        [] -> Nothing
+    where
+        authorities = mapMaybe (authorityOf (calculated r)) (Set.toList (adoptedHeads (calculated r)))
+        active = foldMap (\now -> standingAs (standingFrom permitted now) name) authorities
+        enrolled = foldMap (\now -> enrolledAs (standingFrom permitted now) name) authorities

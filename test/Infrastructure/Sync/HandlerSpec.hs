@@ -3,6 +3,7 @@ module Infrastructure.Sync.HandlerSpec (spec) where
 
 import Data.Foldable (traverse_)
 import Data.List (sort)
+import Data.List.NonEmpty (toList)
 import Data.Time.Clock (addUTCTime, getCurrentTime)
 import Eyrie (limitBytes)
 import Test.Hspec
@@ -10,8 +11,10 @@ import Test.Hspec
 import Data.ByteArray qualified as BA
 import Data.ByteString qualified as BS
 
+import Application.Command.Chart.AddSubaccount (addSubaccount)
+import Application.Port.Chart.AddSubaccount (AddSubaccountRequest (..))
 import Domain.Book (bookMembership)
-import Domain.Book.Merge (mergeWaitMicrosFor)
+import Domain.Book.Merge (ConflictReport (..), mergeWaitMicrosFor)
 import Domain.Membership
     ( currentMember
     , findAllMembers
@@ -24,9 +27,17 @@ import Infrastructure.Crypto.KeyStore (KeySlot (SigningKey), readKey)
 import Infrastructure.Engine (SyncHandler (..))
 import Infrastructure.Ipc.Message (ToEngine (..), encodeToEngine, maxMessage)
 import Infrastructure.Lineage.Exchange (parcelLimit)
-import Infrastructure.OpenBook (OpenBook (..), revokeWithRotation)
+import Infrastructure.OpenBook
+    ( OpenBook (..)
+    , resolveConflict
+    , revokeWithRotation
+    , runUseCase
+    , syncConflicts
+    , syncCounts
+    )
 import Infrastructure.Storage.Discovery (loadLeaseAnnouncements, signLeaseAnnouncement)
 import Infrastructure.Sync.Handler (bookSyncHandler)
+import Query.SyncView (SyncCounts (..))
 import Support.ApprovalBook (accepted, approvalBook, approvalKeys, approvalRoot, withApprovalBook)
 import Support.Devices (Device (..), deliver, hasEverythingOf, lost, open, record, withThree)
 import Support.Fixtures (expectJust, expectRight, mkId)
@@ -77,6 +88,58 @@ spec = do
                 evidence `shouldSatisfy` either (const True) (const False)
                 revoked <- syncRevoked handler
                 revoked `shouldContain` [devicePeer third]
+        it "FR-DST-008 FR-SYN-009 競合を示し、残す系列を選んで解決でき、件数にも出る" $
+            withThree \_ owner second third -> do
+                deliver id owner second
+                ownerSession <- open owner
+                _ <-
+                    runUseCase ownerSession (\env st -> addSubaccount env st (AddSubaccountRequest "1012" "03" "みずほ銀行"))
+                        >>= accepted
+                secondSession <- open second
+                _ <-
+                    runUseCase
+                        secondSession
+                        (\env st -> addSubaccount env st (AddSubaccountRequest "1012" "03" "三井住友銀行"))
+                        >>= accepted
+                deliver id owner second
+                deliver id second owner
+                counts <- syncCounts (deviceKeys owner) (deviceRoot owner) (devicePeer owner)
+                countsConflict counts `shouldBe` Just True
+                countsConflictTips counts `shouldBe` 2
+                found <-
+                    syncConflicts (deviceKeys owner) (deviceRoot owner) (devicePeer owner)
+                        >>= expectRight "競合"
+                        >>= expectJust "競合がある"
+                let
+                    tips = toList (conflictTips (fst found))
+                length tips `shouldBe` 2
+                session <- open owner
+                keep <-
+                    expectJust "自端末の末端" $
+                        case filter (`elem` openedTips session) tips of
+                            tip : _ -> Just tip
+                            [] -> Nothing
+                resolveConflict
+                    (deviceKeys owner)
+                    (deviceRoot owner)
+                    (devicePeer owner)
+                    (deviceActor owner)
+                    (devicePresence owner)
+                    keep
+                    "自端末の系列を残す"
+                    `shouldReturn` Right ()
+                resolvedCounts <- syncCounts (deviceKeys owner) (deviceRoot owner) (devicePeer owner)
+                countsConflict resolvedCounts `shouldBe` Just False
+                deliver id owner second
+                secondCounts <- syncCounts (deviceKeys second) (deviceRoot second) (devicePeer second)
+                countsConflict secondCounts `shouldBe` Just False
+                -- 証言がそろっていない間は、未同期を零と言わない
+                countsUnsynced secondCounts `shouldBe` Nothing
+                deliver id owner third
+                deliver id second owner
+                deliver id third owner
+                settledCounts <- syncCounts (deviceKeys owner) (deviceRoot owner) (devicePeer owner)
+                countsUnsynced settledCounts `shouldBe` Just 0
         it "11.10 伝文の上限は、包む分を入れても 16MiB に収まる" do
             limitBytes parcelLimit + 1 `shouldSatisfy` (<= 16 * 1024 * 1024)
             BS.length (encodeToEngine (SendParcel 1 (BS.replicate (limitBytes parcelLimit) 0)))

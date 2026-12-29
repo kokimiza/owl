@@ -127,6 +127,7 @@ noticeChecks = map \case
     AttestationSkipped -> AttestationSkippedFound
     AttestationFailed -> AttestationFailedFound
     EnvelopesUndelivered -> EnvelopesUndeliveredFound
+    WitnessContradiction -> WitnessContradictionFound
     StorageNotice warning -> case warning of
         ErasureUnfinished _ -> StorageNoticeFound ErasureUnfinishedNotice 0
         ErasureUnchecked count -> StorageNoticeFound ErasureUncheckedNotice count
