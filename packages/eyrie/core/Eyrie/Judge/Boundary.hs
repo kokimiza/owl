@@ -179,16 +179,25 @@ judgeBoundary history standing
         -- 取り上げるだけのコミットに限る。裏書きには数えない（entitled は別に見る）。
         mutualTaking n signed =
             takingOnly n
+                && author signed `Set.notMember` muted standing
                 && or
                     [ origin (author other) `elem` targetsOf n
                     | m <- IntMap.keys (effectiveControls standing)
                     , m /= n
                     , takingOnly m
                     , Just other <- [signedBy =<< lineageAt history m]
+                    , author other `Set.notMember` muted standing
+                    , enrolledBeforeBoth (author signed) n m
+                    , enrolledBeforeBoth (author other) n m
                     , origin (author signed) `elem` targetsOf m
                     , not (isWithin history m n)
                     , not (isWithin history n m)
                     ]
+        -- 両方の著者が、並行する前から登録されていたときだけ互いとみなす。
+        -- 片方の系列で登録された主体が、もう片方を取り上げても、互いではない
+        enrolledBeforeBoth principal n m = case numberOf history (enrolledIn principal) of
+            Nothing -> False
+            Just enrolled -> isWithin history enrolled n && isWithin history enrolled m
         takingOnly n = case IntMap.lookup n (effectiveControls standing) of
             Nothing -> False
             Just cs ->

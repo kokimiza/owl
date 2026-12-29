@@ -263,3 +263,45 @@ spec = parallel $ describe "FR-MEM-003 FR-MEM-004 9.8.5 端末の盗難と復旧
             (replacement, keysPending) <- recoveredFrom code owner
             keysPending `shouldBe` Nothing
             record replacement
+    it "FR-EYR-133 採用されていない主体は実際の競合履歴でも関係する端末にだけ並ぶ" $
+        withThree \code owner second third -> do
+            deliver id owner second
+            (replacement, _) <- recoveredFrom code owner
+            -- 同じ端末が、もう一方の複製からも並行して復旧する（復旧コードの競合する使用）
+            let
+                otherRoot = deviceRoot second <> "-replacement"
+            copyDirectory (deviceRoot second) otherRoot
+            recovering <-
+                openForRecovery
+                    (deviceKeys replacement)
+                    (devicePeer replacement)
+                    (declaredUser "owner")
+                    otherRoot
+                    code
+                    >>= accepted
+            _ <- recoverOwnership recovering code Nothing >>= accepted
+            traverse_
+                ( \part ->
+                    copyDirectory
+                        (recordFolder otherRoot <> "/" <> part)
+                        (recordFolder (deviceRoot replacement) <> "/" <> part)
+                )
+                ["commits", "packs", "witnesses", "attached", "refused", "waiting"]
+            forReplacement <-
+                revocationReview
+                    (deviceKeys replacement)
+                    (deviceRoot replacement)
+                    (devicePeer replacement)
+                    (devicePeer replacement)
+                    Nothing
+                    >>= either (fail . show) pure
+            reviewUnadopted forReplacement `shouldSatisfy` (not . null)
+            forThird <-
+                revocationReview
+                    (deviceKeys replacement)
+                    (deviceRoot replacement)
+                    (devicePeer replacement)
+                    (devicePeer third)
+                    Nothing
+                    >>= either (fail . show) pure
+            reviewUnadopted forThird `shouldBe` []

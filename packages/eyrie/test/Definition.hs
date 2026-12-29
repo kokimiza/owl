@@ -258,12 +258,18 @@ defineWithout bounded muted' choice s =
             Nothing -> False
             Just signed ->
                 takingOnly i
+                    && Set.notMember (author signed) muted'
                     && or
                         [ source (author other) `elem` targetsOf i
                         | v <- Set.toList everything
                         , v /= i
                         , takingOnly v
                         , Just other <- [signedBy (line v)]
+                        , Set.notMember (author other) muted'
+                        , Set.member (enrolledIn (author signed)) (ancestorsOf i)
+                            && Set.member (enrolledIn (author signed)) (ancestorsOf v)
+                        , Set.member (enrolledIn (author other)) (ancestorsOf i)
+                            && Set.member (enrolledIn (author other)) (ancestorsOf v)
                         , source (author signed) `elem` targetsOf v
                         , Set.notMember v (ancestorsOf i)
                         , Set.notMember i (ancestorsOf v)

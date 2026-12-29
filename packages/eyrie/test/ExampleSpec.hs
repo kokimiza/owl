@@ -102,6 +102,39 @@ spec = do
                 ws = [control 1 origin a (Revoke b), control 2 origin b (Revoke a), entry 3 origin c (bill 3)]
             ws `shouldJudge` [(1, In), (2, In), (3, In)]
             (ws <> [entry 4 (sampleId 1) b (bill 4)]) `shouldJudge` [(4, Refused)]
+        it "FR-EYR-114 judges mutual revocations the same whichever arrives first" do
+            let
+                ws = [control 1 origin a (Revoke b), control 2 origin b (Revoke a)]
+                verdicts e = [(i, verdictOf <$> judgementOf e (sampleId i)) | i <- [1, 2]]
+            one <- verdicts . evaluation <$> receive ws (founding origin)
+            other <- verdicts . evaluation <$> receive (reverse ws) (founding origin)
+            oneByOne' <- verdicts <$> oneByOne ws (founding origin)
+            oneByOne'' <- verdicts <$> oneByOne (reverse ws) (founding origin)
+            one `shouldBe` [(1, Just In), (2, Just In)]
+            other `shouldBe` one
+            oneByOne' `shouldBe` one
+            oneByOne'' `shouldBe` one
+        it "FR-EYR-114 keeps mutual revocations inside when a key is handed over with them" $
+            [ controls
+                1
+                origin
+                a
+                [Revoke b, Entrust (sampleKey 1) (Set.singleton (Enrolled a))]
+            , control 2 origin b (Revoke a)
+            ]
+                `shouldJudge` [(1, In), (2, In)]
+        it "FR-EYR-114 does not keep a revocation inside when it also enrols someone" $
+            [ controls
+                1
+                origin
+                a
+                [ Revoke b
+                , Enrol (Enrolment (Set.singleton Write) Nothing ItsSignature)
+                ]
+            , control 2 origin b (Revoke a)
+            ]
+                -- 片方が取り上げるだけではないので、互いとはみなさず、どちらも境界で見る
+                `shouldJudge` [(1, Beyond), (2, Beyond)]
         it "lets a device record its own revocation" $
             [control 1 origin b (Revoke b), entry 2 origin b (bill 2)] `shouldJudge` [(1, In), (2, Beyond)]
         it "FR-EYR-114 carries a revocation over to the enrolment that succeeds the revoked one" $
