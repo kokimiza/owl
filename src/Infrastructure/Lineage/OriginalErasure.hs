@@ -442,9 +442,9 @@ allPeersHaveSeals desk chronicle state =
             , memberPeer member /= deskPeer desk
             ]
         expected = checkpointOf state
-        hasReceipt (Id peer) = case deskBook desk of
-            Id book ->
-                readCredential (deskStore desk) book peer (receiptLabel peer) >>= \case
+        hasReceipt (Id peer) = case (deskBook desk, deskPeer desk) of
+            (Id book, Id localPeer) ->
+                readCredential (deskStore desk) book localPeer (receiptLabel peer) >>= \case
                     Right (Just raw) -> pure (BA.convert raw == expected)
                     _ -> pure False
 
